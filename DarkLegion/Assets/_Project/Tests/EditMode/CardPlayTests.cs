@@ -265,6 +265,65 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(9, hurt.CurrentHP, "2 + floor(15 × 0.5)=7, 최대 HP 10 이하");
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void NEU_ACT_001_Opportunity_CannotDrawItsOwnInstance(bool upgraded)
+        {
+            var deck = _ctx.Player.Deck;
+            var filler = InHand("NEU_MON_003");
+            deck.DiscardFromHand(filler);
+            var opportunity = InHand("NEU_ACT_001", upgraded);
+
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(opportunity, null));
+            _ctx.Queue.Process();
+
+            CollectionAssert.AreEqual(new[] { filler }, deck.Hand);
+            Assert.AreEqual(1, deck.ShuffleCount);
+            Assert.IsTrue(_ctx.ResolveDiscard(filler));
+        }
+
+        [TestCase(1, 5)]
+        [TestCase(2, 6)]
+        public void NEU_ACT_001_Opportunity_CannotLoopShardSacrifices(int copies, int expectedCrystal)
+        {
+            var deck = _ctx.Player.Deck;
+            var filler = InHand("NEU_MON_003");
+            var shard = InHand("NEU_MON_001");
+            for (int i = 0; i < copies; i++) InHand("NEU_ACT_001", upgraded: true);
+            deck.DiscardFromHand(filler);
+
+            SacrificeShard();
+            for (int attempt = 0; attempt < 4; attempt++)
+            {
+                var opportunity = deck.Hand.FirstOrDefault(c => c.CardId == "NEU_ACT_001");
+                if (opportunity == null) break;
+
+                Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(opportunity, null));
+                _ctx.Queue.Process();
+                Assert.IsTrue(_ctx.ResolveDiscard(filler));
+                SacrificeShard();
+            }
+
+            Assert.AreEqual(expectedCrystal, _ctx.Player.CurrentCrystal);
+            Assert.AreEqual(CardZone.DiscardPile, shard.Zone);
+            Assert.AreEqual(copies + 2, deck.TotalCount);
+            Assert.AreEqual(0, deck.Draw(5).Count(c => c.CardId == "NEU_ACT_001"));
+
+            _ctx.EndTurn();
+            _ctx.BeginTurn();
+            deck.Draw(5);
+            Assert.AreEqual(copies, deck.Hand.Count(c => c.CardId == "NEU_ACT_001"));
+
+            void SacrificeShard()
+            {
+                Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(shard, null, SlotPosition.Front));
+                _ctx.Queue.Process();
+                var monster = (RuntimeMonster)_ctx.Field.At(TeamType.Player, SlotPosition.Front);
+                Assert.AreEqual(SacrificeResult.Ok, _ctx.Sacrifice(monster));
+                _ctx.Queue.Process();
+            }
+        }
+
         [Test]
         public void NEU_ACT_001_Opportunity_Draw2ThenDiscardChosen()
         {
