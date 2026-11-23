@@ -4,14 +4,15 @@ using System.Linq;
 namespace DarkLegion.Core
 {
     /// <summary>
-    /// 1단계 유물 8종의 전투 동작 (`24` §1, D-04·D-15·D-69·D-76). 전투를 만들 때 ctx.Relics를 보고 TriggerBus 등에 붙는다.
+    /// 1단계 런타임 유물과 클래스 시작 유물의 전투 동작 (`24` §1, `41` §2.3). 전투를 만들 때 ctx.Relics를 보고 TriggerBus 등에 붙는다.
     /// REL_BOSS_2F는 1단계에서 지급·표시만 한다 (D-69).
     /// </summary>
     public static class RelicEffects
     {
         public static readonly IReadOnlyList<string> Implemented = new[]
         {
-            "REL_BLOOD_CHALICE", "REL_BOSS_1F", "REL_COM_001", "REL_COM_002", "REL_COM_003", "REL_UNC_001", "REL_UNC_002", "REL_UNC_003"
+            "REL_BLOOD_CHALICE", "REL_BOSS_1F", "REL_COM_001", "REL_COM_002", "REL_COM_003", "REL_UNC_001", "REL_UNC_002", "REL_UNC_003",
+            "REL_CORRUPT_CHALICE", "REL_ABYSS_HEART", "REL_FORBIDDEN_CANDLE", "REL_CURSED_SKULL"
         };
 
         public const double GloveChance = 0.1;
@@ -22,6 +23,15 @@ namespace DarkLegion.Core
         public static void Attach(BattleContext ctx)
         {
             var relics = new HashSet<string>(ctx.Relics);
+
+            if (relics.Contains("REL_CURSED_SKULL"))
+            {
+                ctx.Triggers.UnitDied += (c, dead, isSacrifice) =>
+                {
+                    if (dead is RuntimeMonster && dead.Team == TeamType.Player)
+                        c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Draw, "CursedSkullDraw", x => x.Player.Deck.Draw(1)));
+                };
+            }
 
             // 피의 잔(D-04)·굶주린 자의 뼈(D-15): 턴의 첫 희생에 각각 +1, 겹친다
             ctx.FirstSacrificeBonus = (relics.Contains("REL_BLOOD_CHALICE") ? 1 : 0) + (relics.Contains("REL_BOSS_1F") ? 1 : 0);
@@ -103,6 +113,15 @@ namespace DarkLegion.Core
                     gained[attacker] = n + 1;
                     c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "BeastClaw", x => attacker.Attack.AdditiveModifier += 1));
                 };
+            }
+        }
+
+        public static void OnPlayerTurnStart(BattleContext ctx)
+        {
+            if (ctx.Relics.Contains("REL_CORRUPT_CHALICE"))
+            {
+                ctx.Player.Statuses.Apply(StatusType.Burn, 2, ctx);
+                ctx.Player.CurrentCrystal += 1;
             }
         }
     }

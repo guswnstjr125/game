@@ -47,6 +47,9 @@ namespace DarkLegion.UI
         BattleScreenSession _attached;
         GameData _attachedData;
         Action _onResult;
+        internal Action OnBattleFinished;
+        internal Action OpenPause;
+        internal Func<bool> InputBlocked;
 
         /// <summary>
         /// 맵 화면이 만든 전투를 이어받는다 (Start 전에 호출). 전투가 끝나면 "결과 보기" 버튼이 나오고 누르면 onResult를 부른다.
@@ -94,7 +97,7 @@ namespace DarkLegion.UI
 
         void Update()
         {
-            if (_session == null) return;
+            if (_session == null || InputBlocked?.Invoke() == true) return;
             var before = _session.TutorialStep;
             if (before == 4 || before == 5) _session.AdvanceTipClock(Time.unscaledDeltaTime);
             var keys = Keyboard.current;
@@ -112,7 +115,12 @@ namespace DarkLegion.UI
             if (keys.escapeKey.wasPressedThisFrame)
             {
                 if (_modal) CloseModal();
-                else ClearSelection();
+                else if (_selectedCard >= 0 || _selectedAlly != null) ClearSelection();
+                else if (_session.Context.Outcome == BattleOutcome.None)
+                {
+                    OpenPause?.Invoke();
+                    return;
+                }
                 Refresh();
                 return;
             }
@@ -140,7 +148,7 @@ namespace DarkLegion.UI
 
         public void DropOn(SlotPosition position, bool allySlot, int cardInstance, string unitId)
         {
-            if (_session == null || _modal || _session.Context.Outcome != BattleOutcome.None) return;
+            if (_session == null || _modal || InputBlocked?.Invoke() == true || _session.Context.Outcome != BattleOutcome.None) return;
             if (cardInstance >= 0 && allySlot)
             {
                 var card = _session.Capture().Hand.FirstOrDefault(c => c.InstanceId == cardInstance);
@@ -167,6 +175,11 @@ namespace DarkLegion.UI
                 ShowDetail(CardDetail(card));
                 return;
             }
+            if (card.CardId == "HOL_SKL_004")
+            {
+                OpenRevivePicker(card.InstanceId);
+                return;
+            }
             if (card.Type == CardType.Monster || card.NeedsTarget)
             {
                 _selectedCard = card.InstanceId;
@@ -177,6 +190,39 @@ namespace DarkLegion.UI
             _session.TryPlay(card.InstanceId, null);
             ClearSelection();
             Refresh();
+        }
+
+        void OpenRevivePicker(int cardInstance)
+        {
+            ClearReviveTargets();
+            var corpses = _session.Context.Graveyard.OfType<RuntimeMonster>()
+                .Where(m => _session.Context.CanReviveAlly(m)).ToArray();
+            if (corpses.Length == 0) return;
+            ShowModal("부활할 아군을 선택하세요.", CloseModal, "취소");
+            for (int i = 0; i < corpses.Length; i++)
+            {
+                var corpse = corpses[i];
+                var button = ActionButton(_modalRoot, NameOf(corpse.DataId) + " · HP " + corpse.MaxHP.FinalValue,
+                    new Vector2(0f, 140f - i * 64f), () =>
+                    {
+                        _session.TryPlay(cardInstance, corpse.UnitId);
+                        CloseModal();
+                        Refresh();
+                    });
+                button.name = "ReviveTarget_" + corpse.SourceCard.InstanceId;
+                button.GetComponent<RectTransform>().sizeDelta = new Vector2(420f, 48f);
+            }
+        }
+
+        void ClearReviveTargets()
+        {
+            for (int i = _modalRoot.childCount - 1; i >= 0; i--)
+            {
+                var child = _modalRoot.GetChild(i);
+                if (!child.name.StartsWith("ReviveTarget_", StringComparison.Ordinal)) continue;
+                child.gameObject.SetActive(false);
+                Destroy(child.gameObject);
+            }
         }
 
         void ClickAlly(SlotView slot)
@@ -336,7 +382,8 @@ namespace DarkLegion.UI
                 : "  " + string.Join(" ", snap.PlayerStatuses.Select(s => s.Name + s.Amount).ToArray());
             _resources.text = "HP " + snap.Hp + "/" + snap.MaxHp + shield + statuses
                 + "    Crystal " + snap.Crystal
-                + "    융합 충전 " + Pips(snap.FusionCharge);
+                + "    융합 충전 " + Pips(snap.FusionCharge)
+                + (snap.FreeFusion ? "    무료 융합 (충전을 쓰지 않음)" : "");
             _tutorial.text = snap.TutorialMessage ?? "";
             _endTurn.interactable = snap.EndTurnEnabled;
             _sacrifice.interactable = snap.SacrificeEnabled && !string.IsNullOrEmpty(_selectedAlly);
@@ -355,6 +402,9 @@ namespace DarkLegion.UI
             {
                 _outcome.text = (snap.Outcome == BattleOutcome.Victory ? "승리" : "패배")
                     + "\nCore " + snap.Outcome + "\nHP " + snap.Hp + "/" + snap.MaxHp;
+                var finished = OnBattleFinished;
+                OnBattleFinished = null;
+                finished?.Invoke();
             }
         }
 
@@ -495,6 +545,7 @@ namespace DarkLegion.UI
 
         void CloseModal()
         {
+            ClearReviveTargets();
             _modal = false;
             if (_modalRoot != null) _modalRoot.gameObject.SetActive(false);
         }

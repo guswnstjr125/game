@@ -12,12 +12,15 @@ namespace DarkLegion.Core
         public bool IsCritical;
         public bool IgnoreDefense;
         public bool IgnoreShield;
+        public float PenetrationRate;
         /// <summary>Burn·Poison 틱이면 true: 스택 값 그대로, DEF·Weak·Vulnerable 무시 (D-01).</summary>
         public bool IsStatusTick;
         /// <summary>행동 배율 (적 강타 ×1.5, 독물기 ×0.5). 0이면 1.</summary>
         public double Multiplier;
         /// <summary>아군 몬스터의 커맨드 공격(D-27)이면 true. 처리 뒤 공격 시 효과(OnAttack)를 알린다 (D-70).</summary>
         public bool IsAttack;
+        public bool IsExecute;
+        public StatusType? DotType;
 
         public int LastDealt { get; private set; }
 
@@ -26,30 +29,55 @@ namespace DarkLegion.Core
         public override void Execute(BattleContext context)
         {
             if (Target == null || !Target.IsTargetable || Target.Flags.Invincible) return;
+            double damageMultiplier = Multiplier == 0 ? 1 : Multiplier;
+            if (context.IsAbyssHeartEmpowered(Source) && IsAttack) damageMultiplier *= 1.5;
             int damage = IsStatusTick
                 ? DamageCalculator.TickDamage(BaseDamage)
                 : DamageCalculator.AttackDamage(new DamageRequest
                 {
                     BaseDamage = BaseDamage,
-                    Multiplier = Multiplier,
+                    Multiplier = damageMultiplier,
                     IsCritical = IsCritical,
                     // Weak는 유닛 공격에만 (D-01: 플레이어 카드 피해에는 적용 안 함)
                     AttackerWeak = Source != null && !(Source is RuntimePlayer) && Source.Statuses.Has(StatusType.Weak),
                     TargetDef = Target.EffectiveDefense,
                     TargetVulnerable = Target.Statuses.Has(StatusType.Vulnerable),
                     IgnoreDefense = IgnoreDefense,
+                    PenetrationRate = PenetrationRate,
                     FlatReduction = MonsterEffects.DamageReductionFor(context, Target)
                 });
             int absorbed = damage > 0 && !IgnoreShield ? Target.Statuses.Absorb(damage) : 0;
             int hpLoss = damage > 0 ? damage - absorbed : 0;
             int hp = Target.CurrentHP - hpLoss;
             LastDealt = Target.CurrentHP - hp;
+            if (IsStatusTick && DotType.HasValue && Target is RuntimeEnemy)
+            {
+                if (DotType.Value == StatusType.Burn) context.MetaBurnDamage += LastDealt;
+                if (DotType.Value == StatusType.Poison) context.MetaPoisonDamage += LastDealt;
+            }
             Target.CurrentHP = hp;
             bool killed = Target.CurrentHP <= 0 && Target.MarkDead();
             if (killed)
             {
+                if (Target is RuntimeEnemy boss && boss.IsBoss && context.Turn == 1 && context.State != BattleState.EnemyPhase)
+                    context.MetaBossKilledOnFirstTurn = true;
+                if (IsExecute && Source != null && Source.Team == TeamType.Player && Target is RuntimeEnemy) context.MetaExecuteKills++;
                 context.Queue.EnqueueDeath(new DeathAction { Unit = Target });
+                if (Source is RuntimeEnemy killer && Target.Team == TeamType.Player)
+                {
+                    var actions = context.EnemyKits?.Get(killer.DataId);
+                    if (actions != null)
+                        foreach (var action in actions)
+                            if (action.Condition == "Passive:OnKill" && action.ActionType == "Heal")
+                                context.Heal(killer, (int)action.Value);
+                }
             }
+            if (!IsStatusTick && Source != null && Source.Team == TeamType.Player
+                && Target is RuntimeEnemy counter && counter.CounterDamage > 0)
+                context.Queue.EnqueueTrigger(new DamageAction
+                {
+                    Source = counter, Target = Source, BaseDamage = counter.CounterDamage, IsStatusTick = true
+                });
             if (IsAttack && Source is RuntimeMonster attacker) context.Triggers.RaiseAllyAttacked(context, attacker, Target, killed);
             if (!IsStatusTick && Source is RuntimeEnemy enemy && !(Target is RuntimeEnemy)) context.Triggers.RaiseEnemyAttackHit(context, enemy, Target);
         }
@@ -67,6 +95,8 @@ namespace DarkLegion.Core
 
         public override void Execute(BattleContext context)
         {
+            if (Unit is RuntimeMonster deadMonster) deadMonster.LastDeathPosition = context.Field.PositionOf(deadMonster);
+            if (Unit is RuntimeMonster ally && ally.Team == TeamType.Player && !IsSacrifice && ally.DataId != "NEC_ACT_002") context.MetaNonSacrificeAllyDeaths++;
             context.Triggers.RaiseUnitDied(context, Unit, IsSacrifice); // 칸에서 빠지기 전 (`09` §5)
             context.RemoveUnit(Unit);
             if (Unit is RuntimeMonster m && context.Player != null)

@@ -12,7 +12,14 @@ namespace DarkLegion.Core
         Event,
         Rest,
         Shop,
-        Treasure
+        Treasure,
+        Sanctuary
+    }
+
+    public enum RunMode
+    {
+        TwoFloors,
+        FiveFloors
     }
 
     public enum RunOutcome
@@ -39,23 +46,43 @@ namespace DarkLegion.Core
     /// </summary>
     public sealed class RunState
     {
+        public RunState(RunMode mode = RunMode.TwoFloors)
+        {
+            if (mode != RunMode.TwoFloors && mode != RunMode.FiveFloors)
+                throw new System.ArgumentOutOfRangeException(nameof(mode));
+            Mode = mode;
+        }
+
         public string RunId;
         public long RngSeed;
         public string StartClass;
         public int Floor = 1;
         public int StageIndex;
         /// <summary>런 승리 판정 층: 1단계 빌드 2 (D-66), 최종 5.</summary>
-        public int LastFloor = 2;
-        public bool Stage1Build = true;
+        public int LastFloor => Stage1Build ? 2 : 5;
+        public RunMode Mode { get; }
+        public bool Stage1Build => Mode == RunMode.TwoFloors;
+        public bool RareCardsUnlocked { get; internal set; }
+        public bool LegendaryCardsUnlocked { get; internal set; }
+        internal bool FinalJudgmentUsed { get; set; }
         public int CurrentHp;
         public int MaxHp;
         public int Gold;
+        /// <summary>클래스 시작 Crystal. 첫 전투의 첫 턴에 한 번만 적용한다.</summary>
+        public int StartCrystal = RuntimePlayer.DefaultMaxCrystal;
+        /// <summary>런 시작 시 고정한 해금 유물 목록.</summary>
+        public List<string> UnlockedRelicsAtStart = new List<string>();
+        /// <summary>정산 전까지 누적하는 메타 진행도.</summary>
+        public RunMetaProgressDTO MetaProgress = new RunMetaProgressDTO();
         /// <summary>융합 충전 0~3, 층 이동 시 유지 (D-03).</summary>
         public int FusionCharge;
         public List<RunCard> Deck = new List<RunCard>();
         /// <summary>새 카드에만 발급하는 다음 개체 ID. 재사용하지 않는다 (`14` §2, D-73).</summary>
         public int NextCardInstanceId = 1;
         public List<string> Relics = new List<string>();
+        /// <summary>런 단위 유물 상태 (`14` §2). 실제 효과를 가진 유물만 갱신한다.</summary>
+        public Dictionary<string, bool> RelicUsedThisRun = new Dictionary<string, bool>();
+        public Dictionary<string, int> RelicCounters = new Dictionary<string, int>();
         public List<string> VisitedNodeIds = new List<string>();
         /// <summary>이벤트 노드 ID → 나온 이벤트 ID (D-69). 이벤트는 2-3에서 채운다.</summary>
         public Dictionary<string, string> NodeEventIds = new Dictionary<string, string>();
@@ -64,6 +91,11 @@ namespace DarkLegion.Core
         public bool TutorialEnabled;
         /// <summary>안내 전투의 승리 또는 패배를 기록했다. 앱 종료·포기는 완료가 아니다 (`14` §3).</summary>
         public bool TutorialCompleted;
+        public bool FreeFusionUsed;
+        public bool FreeFusionPending;
+        public List<string> Consumables = new List<string>();
+        public int ShopRemovalsUsed;
+        public ShopVisitDTO Shop;
 
         public int Node => StageIndex + 1;
         public string CurrentNodeId => NodeId(Floor, Node);
@@ -104,6 +136,28 @@ namespace DarkLegion.Core
             }
         }
 
+        /// <summary>현재 런의 노드 종류. F3-N3은 노드 시드 첫 추첨으로 이벤트/성소를 고른다 (`03` §5, D-62).</summary>
+        public static NodeKind KindOf(RunState run)
+        {
+            if (run == null) throw new System.ArgumentNullException(nameof(run));
+            return KindOf(run, run.Floor, run.Node);
+        }
+
+        /// <summary>특정 런 맵 칸의 종류. F3-N3은 같은 런 시드로 언제 조회해도 같은 분기.</summary>
+        public static NodeKind KindOf(RunState run, int floor, int node)
+        {
+            if (run == null) throw new System.ArgumentNullException(nameof(run));
+            if (!run.Stage1Build && floor == 3 && node == 3)
+            {
+                int seed = Seeds.NodeSeed(run.RngSeed, floor, node - 1);
+                return new BattleRandom(seed).Chance(0.5) ? NodeKind.Sanctuary : NodeKind.Event;
+            }
+            return KindOf(floor, node, run.Stage1Build);
+        }
+
+        internal static bool IsSanctuaryBranchNode(RunState run) =>
+            run != null && !run.Stage1Build && run.Floor == 3 && run.Node == 3;
+
         /// <summary>데이터의 노드 종류 문자열. Mimic은 Treasure로 폴백한다 (`25` §4, PROG-04). 모르는 값은 예외.</summary>
         public static NodeKind Parse(string s)
         {
@@ -115,6 +169,7 @@ namespace DarkLegion.Core
                 case "Event": return NodeKind.Event;
                 case "Rest": return NodeKind.Rest;
                 case "Shop": return NodeKind.Shop;
+                case "Sanctuary": return NodeKind.Sanctuary;
                 case "Treasure":
                 case "Mimic": return NodeKind.Treasure;
                 default: throw new System.ArgumentException($"unknown node kind '{s}'");
@@ -122,12 +177,33 @@ namespace DarkLegion.Core
         }
     }
 
+    /// <summary>3층 노드 3 융합 성소 (`03` §5, D-03·D-62). 무료 융합권을 지급하고 노드를 완료한다.</summary>
+    public static class SanctuaryFlow
+    {
+        public static bool Visit(RunState run)
+        {
+            if (run == null || run.Outcome != RunOutcome.InProgress || run.Stage1Build
+                || RunMap.KindOf(run) != NodeKind.Sanctuary || run.FreeFusionUsed || run.FreeFusionPending
+                || run.VisitedNodeIds.Contains(run.CurrentNodeId)) return false;
+            run.FreeFusionUsed = true;
+            run.FreeFusionPending = true;
+            RunFlow.CompleteNode(run);
+            return true;
+        }
+    }
+
     /// <summary>런 진행: 새 런, 노드 완료(충전·층 이동·승리, D-03·D-66), 포기.</summary>
     public static class RunFlow
     {
-        public static RunState NewRun(string runId, long rngSeed, string startClass, int maxHp, IEnumerable<string> startDeck, IEnumerable<string> startRelics, bool tutorialEnabled = false)
+        public static RunState NewRun(string runId, long rngSeed, string startClass, int maxHp, IEnumerable<string> startDeck, IEnumerable<string> startRelics, bool tutorialEnabled = false, RunMode mode = RunMode.TwoFloors, MetaSaveDTO meta = null)
         {
-            var run = new RunState { RunId = runId, RngSeed = rngSeed, StartClass = startClass, MaxHp = maxHp, CurrentHp = maxHp, TutorialEnabled = tutorialEnabled };
+            var run = new RunState(mode) { RunId = runId, RngSeed = rngSeed, StartClass = startClass, MaxHp = maxHp, CurrentHp = maxHp, TutorialEnabled = tutorialEnabled };
+            if (!run.Stage1Build)
+            {
+                run.RareCardsUnlocked = meta?.UnlockedCards?.Contains("UNL_CARD_RARE_T1") == true;
+                run.LegendaryCardsUnlocked = meta?.UnlockedCards?.Contains("UNL_CARD_LEG") == true;
+                run.UnlockedRelicsAtStart = meta?.UnlockedRelics == null ? new List<string>() : meta.UnlockedRelics.Distinct().OrderBy(id => id, System.StringComparer.Ordinal).ToList();
+            }
             foreach (var id in startDeck) run.AddCard(id);
             run.Relics.AddRange(startRelics);
             return run;
@@ -140,6 +216,7 @@ namespace DarkLegion.Core
         public static void CompleteNode(RunState run)
         {
             if (run.Outcome != RunOutcome.InProgress) throw new System.InvalidOperationException($"run is over ({run.Outcome})");
+            if (run.Node == RunMap.NodesPerFloor && !run.MetaProgress.ClearedFloors.Contains(run.Floor)) run.MetaProgress.ClearedFloors.Add(run.Floor);
             run.VisitedNodeIds.Add(run.CurrentNodeId);
             if (RunMap.GivesFusionCharge(run.Node)) run.FusionCharge = System.Math.Min(FusionSystem.MaxCharge, run.FusionCharge + 1);
             if (run.Node < RunMap.NodesPerFloor)
@@ -209,9 +286,11 @@ namespace DarkLegion.Core
             return new BattleContext(run.NodeSeed)
             {
                 Cards = data.Cards,
+                FinalJudgmentUsed = run.FinalJudgmentUsed,
                 EnemyKits = data.EnemyKits,
                 BossPatterns = data.BossPatterns,
-                Fusion = data.Fusion
+                Fusion = data.Fusion,
+                StartingCrystal = run.Floor == 1 && run.Node == 1 ? run.StartCrystal : RuntimePlayer.DefaultMaxCrystal
             };
         }
 
@@ -238,9 +317,11 @@ namespace DarkLegion.Core
             ctx.Player = new RuntimePlayer("P", run.MaxHp, deck)
             {
                 CurrentHP = run.CurrentHp,
-                FusionCharge = run.FusionCharge
+                FusionCharge = run.FusionCharge,
+                FreeFusionAvailable = run.FreeFusionPending
             };
             ctx.Relics.AddRange(run.Relics);
+            foreach (var pair in run.RelicUsedThisRun) ctx.RelicUsedThisRun[pair.Key] = pair.Value;
             RelicEffects.Attach(ctx); // 플레이어를 넣은 뒤 (낡은 뼈조각이 Crystal 사용을 구독)
         }
 
@@ -252,13 +333,26 @@ namespace DarkLegion.Core
         {
             run.CurrentHp = System.Math.Max(0, ctx.Player.CurrentHP);
             run.FusionCharge = ctx.Player.FusionCharge;
+            run.FinalJudgmentUsed = ctx.FinalJudgmentUsed;
+            run.MetaProgress.TotalSacrifice += ctx.MetaSacrifices;
+            run.MetaProgress.TotalFusion += ctx.FusionHistory.Count;
+            run.MetaProgress.TotalExecuteKill += ctx.MetaExecuteKills;
+            run.MetaProgress.TotalBurnDamage += ctx.MetaBurnDamage;
+            run.MetaProgress.TotalPoisonDamage += ctx.MetaPoisonDamage;
+            run.MetaProgress.CardsPlayed += ctx.MetaCardsPlayed;
+            run.MetaProgress.ZeroCostCardsPlayed += ctx.MetaZeroCostCardsPlayed;
+            run.RelicUsedThisRun = new Dictionary<string, bool>(ctx.RelicUsedThisRun);
+            if (run.Floor <= 2 && ctx.MetaNonSacrificeAllyDeaths > 0) run.MetaProgress.NoAllyDeathThroughFloor2 = false;
+            if (ctx.MetaBossKilledOnFirstTurn) run.MetaProgress.BossKilledOnFirstTurn = true;
             if (ctx.IsTutorial && ctx.Outcome != BattleOutcome.None) run.TutorialCompleted = true; // 승리·패배 기록 (`14` §3)
             if (ctx.Outcome == BattleOutcome.Defeat)
             {
                 run.Outcome = RunOutcome.Defeat;
+                run.FreeFusionPending = false;
                 return;
             }
             if (ctx.Outcome != BattleOutcome.Victory) throw new System.InvalidOperationException("battle is not over");
+            run.FreeFusionPending = false;
             foreach (var f in ctx.FusionHistory)
             {
                 run.Deck.RemoveAll(c => c.InstanceId == f.MaterialAInstance || c.InstanceId == f.MaterialBInstance);

@@ -66,6 +66,7 @@ namespace DarkLegion.Core
         public BossPatternCatalog BossPatterns { get; } = new BossPatternCatalog();
         /// <summary>`06` Reward_BattleTable·Reward_EliteRelic, `14` Boss_List 보스 유물 (D-16·D-35·D-75).</summary>
         public RewardTables Rewards { get; } = new RewardTables();
+        public ShopCatalog Shop { get; } = new ShopCatalog();
         /// <summary>`06` Event_FloorPool 층별 이벤트 가중치 (D-23·D-69).</summary>
         public EventPool Events { get; } = new EventPool();
         /// <summary>`06` RestNode_Rules REST_HEAL HealPercent (D-69). 기본 0.3.</summary>
@@ -98,10 +99,32 @@ namespace DarkLegion.Core
             ["NEC_ACT_004"] = new[] { "Damage", "HealRatio", null },
             ["NEU_ACT_001"] = new[] { "Draw", "Discard", null },
             ["NEU_ACT_002"] = new[] { "Multiplier", null, null },
+            ["ELE_SKL_001"] = new[] { "Burn", null, null },
+            ["ELE_SKL_002"] = new[] { "Shield", "OnHitBurn", null },
+            ["ELE_SKL_004"] = new[] { "AtkBuff", "EndTurnBurn", null },
+            ["ELE_ACT_001"] = new[] { "Damage", "OnKillSplash", null },
+            ["ELE_ACT_002"] = new[] { "Damage", "BurnedBonus", null },
+            ["ELE_ACT_003"] = new[] { "Burn", "EndTurnBurnConsume", null },
+            ["ELE_ACT_004"] = new[] { "IgniteAllBurnThenApplyBurn", null, null },
+            ["BEA_SKL_001"] = new[] { "Weak", "Vulnerable", null },
+            ["BEA_SKL_002"] = new[] { "DamagePerAlly", null, null },
+            ["BEA_SKL_003"] = new[] { "AtkBuff", "Draw", null },
+            ["BEA_SKL_004"] = new[] { "OnKillBonusDamage", null, null },
+            ["BEA_ACT_001"] = new[] { "Damage", "Vulnerable", null },
+            ["BEA_ACT_002"] = new[] { "ExtraAttackEach", null, null },
+            ["BEA_ACT_003"] = new[] { "AttackCountSet", null, null },
+            ["BEA_ACT_004"] = new[] { "AttackMultiplier", null, null },
+            ["HOL_SKL_001"] = new[] { "Heal", "Cleanse", null },
+            ["HOL_SKL_002"] = new[] { "Shield", null, null },
+            ["HOL_SKL_003"] = new[] { "Damage", "Weak", null },
+            ["HOL_SKL_004"] = new[] { "ReviveHpRatio", null, null },
+            ["HOL_ACT_001"] = new[] { "Damage", null, null },
+            ["HOL_ACT_003"] = new[] { "AtkBuff", "ExecuteBonus", null },
+            ["HOL_ACT_004"] = new[] { "Heal", null, null },
         };
 
         /// <summary>Excel에 백분율 정수로 적힌 수치 (÷100, D-71).</summary>
-        private static readonly HashSet<string> PercentNames = new HashSet<string> { "HealRatio" };
+        private static readonly HashSet<string> PercentNames = new HashSet<string> { "HealRatio", "ReviveHpRatio" };
 
         private static readonly Regex DrainNote = new Regex(@"(\d+)%\s*회복");
 
@@ -115,6 +138,7 @@ namespace DarkLegion.Core
             LoadBosses(data, r);
             LoadEncounters(data, r);
             LoadRewards(data, r);
+            r.Shop.Load(data, r.Errors);
             LoadEventsAndRest(data, r);
             return r;
         }
@@ -150,6 +174,7 @@ namespace DarkLegion.Core
             {
                 var def = defs[row.Str("Card_ID")];
                 def.Exhaust = row.Bool("Exhaust");
+                if (row.Str("Condition") == "HpBelow") def.Params["ExecuteThreshold"] = row.Num("ConditionValue");
                 if (def.Type == CardType.Monster || !ValueNames.TryGetValue(def.Id, out var names)) continue; // 몬스터 수치는 Monster_Effects (D-71)
                 for (int i = 0; i < 3; i++)
                 {
@@ -235,7 +260,20 @@ namespace DarkLegion.Core
                 string effect = row.Str("Effect");
                 if (effect == "SacrificeCrystal") def.SacrificeCrystal = row.Int("Value");
                 else if (effect == "FusionAsClass") r.Fusion.AddClassMimic(cid);
-                else if (row.IsNumber("Value") && seenValue.Add(cid)) def.Params["Value"] = row.Num("Value");
+                else
+                {
+                    def.RequiresMonsterEffectHandler = true;
+                    string key = row.Str("Trigger") + "/" + effect;
+                    if (row.IsNumber("Value")) def.MonsterEffectValues[key] = row.Num("Value");
+                    else if (row.Str("Value").Contains("/"))
+                    {
+                        var values = row.Str("Value").Split('/');
+                        for (int i = 0; i < values.Length; i++)
+                            if (int.TryParse(values[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out int value))
+                                def.MonsterEffectValues[key + "/" + i] = value;
+                    }
+                    if (row.IsNumber("Value") && seenValue.Add(cid)) def.Params["Value"] = row.Num("Value");
+                }
             }
         }
 
@@ -374,9 +412,25 @@ namespace DarkLegion.Core
                     ActionType = type,
                     Value = row.Num("Value"),
                     Status = row.Str("Status"),
-                    Duration = row.Int("Duration"),
+                    Duration = int.TryParse(row.Str("Duration"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int duration) ? duration : row.Int("Duration"),
                     Target = row.Str("Target"),
+                    RepeatCount = id == "ENE_5F_ABY_002" && row.Str("Action_ID") == "DOUBLE" ? 2 : 1,
+                    PenetrationRate = id == "ENE_5F_ELT_002" && row.Str("Action_ID") == "PIERCE" ? 0.5f : 0f,
                 };
+                if (type == "ApplyStatus" && def.Status.Contains("+"))
+                {
+                    var statuses = def.Status.Split('+');
+                    var durations = row.Str("Duration").Split('/');
+                    if (statuses.Length != 2 || durations.Length != 2
+                        || !int.TryParse(durations[0], out def.Duration)
+                        || !int.TryParse(durations[1], out def.SecondaryDuration))
+                    {
+                        r.Errors.Add($"Enemy_Actions/{id}/{def.ActionId}: invalid combined status");
+                        continue;
+                    }
+                    def.Status = statuses[0];
+                    def.SecondaryStatus = statuses[1];
+                }
                 if (type == "Summon")
                 {
                     def.SpawnId = row.Str("Value");

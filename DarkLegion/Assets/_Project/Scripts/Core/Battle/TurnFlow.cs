@@ -15,6 +15,8 @@ namespace DarkLegion.Core
         {
             ctx.BeginTurn();
             ctx.Player.ResetCrystalForTurn();
+            if (ctx.Turn == 1) ctx.Player.CurrentCrystal = ctx.StartingCrystal;
+            RelicEffects.OnPlayerTurnStart(ctx);
             ctx.Player.Deck.Draw(RuntimeDeck.TurnStartDraw);
             ctx.Queue.Process(); // 드로우 시 저주 (D-75)
             if (ctx.Player.CurrentHP <= 0) // 피의 대가 HP 손실로 0이 되면 패배
@@ -27,6 +29,7 @@ namespace DarkLegion.Core
                 a.Command = UnitCommand.Attack;
                 a.AttackTarget = null;
             }
+            MonsterEffects.OnPlayerTurnStart(ctx);
             ctx.Intents.Clear();
             foreach (var e in ctx.Enemies.Where(e => !e.IsDead).ToList())
             {
@@ -54,7 +57,7 @@ namespace DarkLegion.Core
                     if (m.IsDead || !m.Statuses.CanAct) break;
                     var target = m.AttackTarget != null && m.AttackTarget.IsTargetable ? m.AttackTarget : DefaultAllyTarget(ctx);
                     if (target == null) break;
-                    ctx.Queue.EnqueueMain(new DamageAction { Source = m, Target = target, BaseDamage = ctx.EffectiveAttack(m), IsAttack = true });
+                    MonsterEffects.Attack(ctx, m, target);
                     ctx.Queue.Process();
                 }
             }
@@ -63,7 +66,9 @@ namespace DarkLegion.Core
             ctx.State = BattleState.EnemyPhase;
             foreach (var e in EnemyOrder(ctx))
             {
-                if (e.IsDead || !ctx.Intents.TryGetValue(e, out var actions)) continue;
+                if (e.IsDead) continue;
+                e.BeginEnemyTurn();
+                if (!ctx.Intents.TryGetValue(e, out var actions)) continue;
                 if (!e.Statuses.CanAct)
                 {
                     ctx.UndoIntent(e);

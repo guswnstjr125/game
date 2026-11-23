@@ -175,6 +175,20 @@ namespace DarkLegion.Core
             unit.PositionDefBonus = to == SlotPosition.Front ? FrontDefBonus : 0;
         }
 
+        internal SlotPosition? ReviveSlot(RuntimeMonster monster)
+        {
+            if (monster.LastDeathPosition.HasValue && IsAllyFree((int)monster.LastDeathPosition.Value)) return monster.LastDeathPosition;
+            return AutoAllySlot();
+        }
+
+        internal bool RestoreRevivedAlly(RuntimeMonster monster, SlotPosition position, BattleContext context)
+        {
+            int index = (int)position;
+            if (index >= AllySlotCount || !IsAllyFree(index)) return false;
+            Put(index, monster, context);
+            return true;
+        }
+
         /// <summary>SummonAction이 부른다: 예약한 칸에 유닛을 놓는다.</summary>
         internal void Put(int index, RuntimeUnit unit, BattleContext context)
         {

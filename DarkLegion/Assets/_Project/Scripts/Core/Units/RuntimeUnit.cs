@@ -82,6 +82,28 @@ namespace DarkLegion.Core
             return true;
         }
 
+        internal void Revive(int hp, bool clearEffects)
+        {
+            if (clearEffects)
+            {
+                Statuses.ClearAll();
+                MaxHP.AdditiveModifier = 0;
+                MaxHP.MultiplicativeModifier = 1f;
+                Attack.AdditiveModifier = 0;
+                Attack.MultiplicativeModifier = 1f;
+                Defense.AdditiveModifier = 0;
+                Defense.MultiplicativeModifier = 1f;
+                Flags.Invincible = Flags.Untargetable = Flags.Silenced = Flags.Frozen = Flags.CannotHeal = Flags.CannotDraw = false;
+                if (this is RuntimeMonster monster)
+                {
+                    monster.GrowthStacks = 0;
+                    monster.ExecuteThresholdBonus = 0;
+                }
+            }
+            IsDead = false;
+            CurrentHP = System.Math.Max(1, System.Math.Min(MaxHP.FinalValue, hp));
+        }
+
         public override string ToString() => $"{UnitId}({DataId}) HP{CurrentHP}/{MaxHP.FinalValue}";
     }
 
@@ -96,6 +118,8 @@ namespace DarkLegion.Core
 
         /// <summary>융합 충전 (D-03): 런 시작 0, 최대 3, 층 이동 시 유지. 노드 3·6·9 클리어 시 +1 (런 계층이 <see cref="GainFusionCharge"/>).</summary>
         public int FusionCharge { get; set; }
+        /// <summary>현재 전투에서 한 번 사용할 수 있는 3층 융합 성소 허가 (D-62).</summary>
+        public bool FreeFusionAvailable { get; set; }
 
         /// <summary>충전 추가. 최대 3을 넘지 않는다.</summary>
         public void GainFusionCharge(int amount) => FusionCharge = System.Math.Min(FusionSystem.MaxCharge, FusionCharge + amount);
@@ -113,7 +137,7 @@ namespace DarkLegion.Core
         /// <summary>턴 시작: MaxCrystal로 리셋, 이월 없음. 턴 중 상한은 없다 (D-30). 그다음 예약된 NextTurnCrystal을 더한다 (D-70).</summary>
         public void ResetCrystalForTurn()
         {
-            CurrentCrystal = MaxCrystal + NextTurnCrystal;
+            CurrentCrystal = System.Math.Max(0, MaxCrystal + NextTurnCrystal);
             NextTurnCrystal = 0;
         }
 
@@ -133,6 +157,22 @@ namespace DarkLegion.Core
     public sealed class RuntimeEnemy : RuntimeUnit
     {
         public bool IsBoss { get; }
+        internal int CounterDamage { get; set; }
+        private int _temporaryDefense;
+        private int _defenseTurns;
+
+        internal void Fortify(int amount, int turns)
+        {
+            Defense.AdditiveModifier += amount - _temporaryDefense;
+            _temporaryDefense = amount;
+            _defenseTurns = turns;
+        }
+
+        internal void BeginEnemyTurn()
+        {
+            CounterDamage = 0;
+            if (_defenseTurns > 0 && --_defenseTurns == 0) Fortify(0, 0);
+        }
         /// <summary>이 적을 소환한 적 (Self.SummonCount 조건용).</summary>
         public RuntimeEnemy SummonedBy { get; set; }
 
@@ -162,8 +202,11 @@ namespace DarkLegion.Core
         public RuntimeEnemy AttackTarget { get; set; }
         /// <summary>이번 턴 추가 행동 횟수 (신속한 지휘). 턴 시작에 0.</summary>
         public int ExtraActionsThisTurn { get; set; }
+        internal int ExecuteThresholdBonus { get; set; }
         /// <summary>누적형 효과의 쌓인 횟수 (망령 전사 등, 상한 판정용). 전투 동안 유지.</summary>
         public int GrowthStacks { get; set; }
+        internal SlotPosition? LastDeathPosition { get; set; }
+        internal bool ArchangelRevivalUsed { get; set; }
 
         public RuntimeMonster(string unitId, string dataId, int maxHp, int attack, int defense, RuntimeCard sourceCard, bool isToken = false)
             : base(unitId, dataId, TeamType.Player, maxHp, attack, defense)

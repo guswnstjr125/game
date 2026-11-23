@@ -63,13 +63,21 @@ namespace DarkLegion.Tests.EditMode
             CollectionAssert.IsEmpty(HandlerRegistry.Missing(HandlerKind.Card, Stage1Scope.Cards, Data));
         }
 
+        [Test]
+        public void GrowthCards_InventoryHasNoUnresolvedRevivalCards()
+        {
+            var ids = Data.Rows("Cards_Master").Select(r => r.Str("ID")).Except(Stage1Scope.Cards).ToArray();
+            Assert.AreEqual(66, ids.Length);
+            CollectionAssert.IsEmpty(HandlerRegistry.Missing(HandlerKind.Card, ids, Data));
+        }
+
         [TestCase("NEC_SKL_002", true, TestName = "Skill with CardEffects handler")]
         [TestCase("NEC_MON_001", true, TestName = "Monster without effect rows")]
         [TestCase("NEU_MON_001", true, TestName = "Monster with data-only effect (SacrificeCrystal)")]
         [TestCase("NEC_MON_010", true, TestName = "Monster with MonsterEffects handler")]
         [TestCase("NEU_MON_002", true, TestName = "Monster handled by CardEffects + FusionAsClass")]
-        [TestCase("ELE_SKL_001", false, TestName = "Stage 2 skill without handler")]
-        [TestCase("NEC_MON_011", false, TestName = "Stage 2 monster with effect rows, no handler")]
+        [TestCase("ELE_SKL_001", true, TestName = "Stage 2 skill with handler")]
+        [TestCase("NEC_MON_011", true, TestName = "Stage 2 monster with effect rows and handler")]
         [TestCase("NOPE_999", false, TestName = "Unknown card id")]
         public void Cards_Has(string id, bool expected)
         {

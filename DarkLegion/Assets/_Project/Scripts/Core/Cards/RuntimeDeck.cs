@@ -135,6 +135,14 @@ namespace DarkLegion.Core
             if (card != null && _field.Contains(card)) Move(card, CardZone.DiscardPile);
         }
 
+        /// <summary>부활한 몬스터의 원본 카드를 버린 더미에서 OnField로 복구한다. 정확한 인스턴스만 한 번 이동한다 (D-87).</summary>
+        internal bool RestoreFromDiscardToField(RuntimeCard card)
+        {
+            if (card == null || card.Zone != CardZone.DiscardPile || !_discard.Contains(card)) return false;
+            Move(card, CardZone.OnField);
+            return true;
+        }
+
         /// <summary>버린 더미의 카드를 손패로 (묘지 도굴, `17`: "DiscardPile에서"). 손패가 10장이면 버린 더미에 그대로 둔다.</summary>
         public void ReturnToHand(RuntimeCard card)
         {

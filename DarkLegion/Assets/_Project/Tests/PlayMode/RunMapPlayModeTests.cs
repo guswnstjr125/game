@@ -19,16 +19,27 @@ namespace DarkLegion.Tests.PlayMode
     {
         GameObject _root;
         Component _view;
+        string _saveDirectory;
+
+        IEnumerator OpenTitle()
+        {
+            var type = Type.GetType("DarkLegion.UI.RunMapView, Assembly-CSharp");
+            Assert.NotNull(type);
+            _root = new GameObject("RunMap");
+            _view = _root.AddComponent(type);
+            type.GetProperty("SaveDirectory").SetValue(_view, _saveDirectory);
+            yield return null;
+            yield return null;
+        }
+
 
         [UnitySetUp]
         public IEnumerator SetUp()
         {
-            var type = Type.GetType("DarkLegion.UI.RunMapView, Assembly-CSharp");
-            Assert.NotNull(type, "RunMapView를 찾지 못했습니다");
-            _root = new GameObject("RunMap");
-            _view = _root.AddComponent(type);
-            yield return null;
-            yield return null;
+            _saveDirectory = System.IO.Path.Combine(Application.temporaryCachePath, Guid.NewGuid().ToString("N"));
+            yield return OpenTitle();
+            Assert.IsFalse(Buttons.Single(b => b.name == "ContinueGame").interactable);
+            yield return Press(b => b.name == "NewGame", "새 게임");
         }
 
         [TearDown]
@@ -41,9 +52,13 @@ namespace DarkLegion.Tests.PlayMode
                 if (go != null) UnityEngine.Object.DestroyImmediate(go);
             }
             if (_root != null) UnityEngine.Object.DestroyImmediate(_root);
+            if (System.IO.Directory.Exists(_saveDirectory)) System.IO.Directory.Delete(_saveDirectory, true);
         }
 
         RunMapSession Map => (RunMapSession)_view.GetType().GetField("_map", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(_view);
+
+        BattleResultView Result => (BattleResultView)_view.GetType()
+            .GetField("_result", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(_view);
 
         static Button[] Buttons => UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None);
 
@@ -72,7 +87,23 @@ namespace DarkLegion.Tests.PlayMode
         {
             var battle = BattleView();
             var session = (BattleScreenSession)battle.GetType().GetField("_session", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(battle);
-            if (outcome == BattleOutcome.Victory) session.Context.EvaluateOutcome(session.Context.Player.CurrentHP, 0);
+            if (outcome == BattleOutcome.Victory)
+            {
+                var context = session.Context;
+                while (context.PendingWaveCount > 0)
+                {
+                    int pendingWaves = context.PendingWaveCount;
+                    foreach (var enemy in context.Enemies.Where(enemy => !enemy.IsDead).ToArray())
+                    {
+                        enemy.CurrentHP = 1;
+                        context.Queue.EnqueueMain(new DamageAction { Source = context.Player, Target = enemy, BaseDamage = 1, IsStatusTick = true });
+                    }
+                    context.Queue.Process();
+                    Assert.AreEqual(BattleOutcome.None, context.EndTurn(), "중간 웨이브는 전투를 종료하지 않는다");
+                    Assert.AreEqual(pendingWaves - 1, context.PendingWaveCount, "다음 웨이브 진행");
+                }
+                Assert.AreEqual(BattleOutcome.Victory, context.EvaluateOutcome(context.Player.CurrentHP, 0));
+            }
             else
             {
                 session.Context.Player.CurrentHP = 0;
@@ -80,6 +111,229 @@ namespace DarkLegion.Tests.PlayMode
             }
             battle.GetType().GetMethod("Refresh", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(battle, null);
             yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator PauseForfeit_CancelKeepsRunAndConfirmSettlesThenReturnsToTitle()
+        {
+            var store = new SaveFileStore(_saveDirectory);
+            var id = Map.Run.RunId;
+            yield return Press(b => b.name == "PauseGame", "일시정지");
+            yield return Press(b => b.name == "OpenForfeit", "런 포기");
+            yield return Press(b => b.name == "CancelForfeit", "취소");
+            Assert.AreEqual(RunSavePhase.Map, store.LoadRun().Phase);
+
+            yield return Press(b => b.name == "OpenForfeit", "런 포기");
+            yield return Press(b => b.name == "ConfirmForfeit", "런 포기 확인");
+            Assert.AreEqual(RunOutcome.Forfeit, Map.Run.Outcome);
+            Assert.AreEqual(id, store.LoadMeta().LastSettledRunId);
+            yield return Press(b => TextOf(b) == "타이틀로", "결과에서 타이틀로");
+            Assert.IsFalse(store.HasRunSlot);
+        }
+
+        [UnityTest]
+        public IEnumerator PauseFromMap_CanResumeOrReturnToTitleAndContinue()
+        {
+            var id = Map.Run.RunId;
+            yield return Press(b => b.name == "PauseGame", "일시정지");
+            yield return Press(b => TextOf(b).StartsWith("F1-N1"), "정지 중 맵 입력");
+            Assert.IsNull(GameObject.Find("BattleScreen"));
+            yield return Press(b => b.name == "ResumeGame", "계속");
+            Assert.AreEqual(id, Map.Run.RunId);
+
+            yield return Press(b => b.name == "PauseGame", "일시정지");
+            yield return Press(b => b.name == "PauseToTitle", "타이틀로");
+            yield return Press(b => b.name == "ContinueGame", "이어하기");
+            Assert.AreEqual(id, Map.Run.RunId);
+            Assert.AreEqual("F1-N1", Map.Run.CurrentNodeId);
+        }
+
+        [UnityTest]
+        public IEnumerator PauseFromBattle_ResumeKeepsBattleAndTitleKeepsEntrySave()
+        {
+            yield return Press(b => TextOf(b).StartsWith("F1-N1"), "전투");
+            var battle = BattleView();
+            var seed = Map.Run.NodeSeed;
+            yield return Press(b => b.name == "PauseGame", "일시정지");
+            yield return Press(b => b.name == "ResumeGame", "계속");
+            Assert.AreSame(battle, BattleView());
+
+            yield return Press(b => b.name == "PauseGame", "일시정지");
+            yield return Press(b => b.name == "PauseToTitle", "타이틀로");
+            Assert.IsNull(GameObject.Find("BattleScreen"));
+            yield return Press(b => b.name == "ContinueGame", "이어하기");
+            Assert.NotNull(BattleView());
+            Assert.AreEqual(seed, Map.Run.NodeSeed);
+        }
+
+        [Test]
+        public void DisplayResolution_UsesOnlyD59IntegerScaleAndFitsMonitor()
+        {
+            var type = Type.GetType("DarkLegion.UI.RunMapView, Assembly-CSharp");
+            Assert.NotNull(type);
+            var select = type.GetMethod("SelectSupportedResolution", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.NotNull(select);
+            Assert.AreEqual(new Vector2Int(2560, 1440), select.Invoke(null, new object[] { 3840, 2560, 1440 }));
+            Assert.AreEqual(new Vector2Int(1920, 1080), select.Invoke(null, new object[] { 2560, 1920, 1080 }));
+            Assert.AreEqual(new Vector2Int(1280, 720), select.Invoke(null, new object[] { 1280, 1366, 768 }));
+            Assert.AreEqual(new Vector2Int(1280, 720), select.Invoke(null, new object[] { 1280, 1024, 768 }));
+            var scaler = GameObject.Find("MapCanvas").GetComponent<CanvasScaler>();
+            Assert.AreEqual(CanvasScaler.ScreenMatchMode.Expand, scaler.screenMatchMode);
+        }
+
+        [UnityTest]
+        public IEnumerator NewGame_WithActiveSlot_CancelPreservesAndConfirmReplacesOnce()
+        {
+            var store = new SaveFileStore(_saveDirectory);
+            var previous = store.LoadRun();
+            UnityEngine.Object.Destroy(_root);
+            yield return null;
+            yield return null;
+            yield return OpenTitle();
+
+            yield return Press(b => b.name == "NewGame", "새 게임");
+            StringAssert.Contains("기존 런 포기", AllText());
+            yield return Press(b => b.name == "CancelReplaceRun", "취소");
+            Assert.AreEqual(previous.RunId, store.LoadRun().RunId);
+            Assert.IsTrue(Buttons.Single(b => b.name == "ContinueGame").interactable);
+
+            yield return Press(b => b.name == "NewGame", "새 게임");
+            var confirm = Buttons.Single(b => b.name == "ConfirmReplaceRun");
+            confirm.onClick.Invoke();
+            var savedId = store.LoadRun().RunId;
+            confirm.onClick.Invoke();
+            Assert.AreNotEqual(previous.RunId, savedId);
+            Assert.AreEqual(savedId, store.LoadRun().RunId);
+            Assert.AreEqual("F1-N1", Map.Run.CurrentNodeId);
+            Assert.IsNull(store.LoadMeta().LastSettledRunId);
+        }
+
+        [UnityTest]
+        public IEnumerator Continue_RestartsBattleFromItsEntryCheckpoint()
+        {
+            yield return Press(b => TextOf(b).StartsWith("F1-N1"), "F1-N1");
+            var seed = Map.Run.NodeSeed;
+            UnityEngine.Object.Destroy(_root);
+            yield return null;
+            yield return null;
+            yield return OpenTitle();
+
+            Assert.IsTrue(Buttons.Single(b => b.name == "ContinueGame").interactable);
+            yield return Press(b => b.name == "ContinueGame", "이어하기");
+            Assert.NotNull(BattleView());
+            Assert.AreEqual(seed, Map.Run.NodeSeed);
+            Assert.AreEqual("F1-N1", Map.Run.CurrentNodeId);
+        }
+
+        [UnityTest]
+        public IEnumerator Continue_RestoresConfirmedRestWithoutHealingTwice()
+        {
+            yield return ShowNode(1, 8);
+            Map.Run.CurrentHp = 50;
+            yield return Press(b => TextOf(b).StartsWith("F1-N8"), "휴식 노드");
+            yield return Press(b => Named(b, "Heal"), "회복");
+            yield return Press(b => Named(b, "Confirm"), "회복 확정");
+            UnityEngine.Object.Destroy(_root);
+            yield return null;
+            yield return null;
+            yield return OpenTitle();
+
+            yield return Press(b => b.name == "ContinueGame", "이어하기");
+            Assert.AreEqual((8, 74), (Map.Run.Node, Map.Run.CurrentHp));
+            yield return Press(b => Named(b, "Continue"), "휴식 결과 계속");
+            Assert.AreEqual((9, 74), (Map.Run.Node, Map.Run.CurrentHp));
+        }
+
+        [UnityTest]
+        public IEnumerator Continue_RestoresBattleRewardChoiceAndAdvancesOnlyOnce()
+        {
+            var store = new SaveFileStore(_saveDirectory);
+            int goldBefore = Map.Run.Gold;
+            yield return Press(b => TextOf(b).StartsWith("F1-N1"), "F1-N1 전투 진입");
+            yield return EndBattle(BattleOutcome.Victory);
+            yield return Press(b => TextOf(b) == "결과 보기", "전투 보상 열기");
+            var reward = Result;
+            int expectedGold = reward.RewardGold;
+            string expectedCard = reward.CardChoices[1];
+            yield return Press(b => TextOf(b).Contains(expectedCard), "보상 카드 선택");
+            Assert.AreEqual(RunSavePhase.RewardPending, store.LoadRun().Phase);
+
+            UnityEngine.Object.Destroy(_root);
+            yield return null;
+            yield return null;
+            yield return OpenTitle();
+            yield return Press(b => b.name == "ContinueGame", "보상 이어하기");
+            Assert.AreEqual((1, goldBefore), (Map.Run.Node, Map.Run.Gold), "복구 전에는 보상 미지급");
+            Assert.IsTrue(Buttons.Any(b => TextOf(b).Contains(expectedCard)), "선택 후보 복구");
+            yield return Press(b => TextOf(b).StartsWith("확정: "), "보상 확정");
+
+            Assert.AreEqual((2, expectedGold, 11), (Map.Run.Node, Map.Run.Gold, Map.Run.Deck.Count));
+            Assert.AreEqual(expectedCard, Map.Run.Deck.Last().CardId);
+            Assert.AreEqual(RunSavePhase.Map, store.LoadRun().Phase);
+            Assert.AreEqual(1, store.LoadRun().Map.VisitedNodeIds.Count);
+        }
+
+        [UnityTest]
+        public IEnumerator RunMapView_CompletesAllEighteenNodesAcrossBothFloors()
+        {
+            var store = new SaveFileStore(_saveDirectory);
+            var nodeKinds = new[]
+            {
+                "Battle", "Battle", "Event", "Battle", "Elite", "Event", "Battle", "Rest", "Boss",
+                "Battle", "Battle", "Event", "Battle", "Elite", "Event", "Battle", "Rest", "Boss"
+            };
+
+            for (int i = 0; i < nodeKinds.Length; i++)
+            {
+                int floor = i / 9 + 1;
+                int node = i % 9 + 1;
+                string nodeId = "F" + floor + "-N" + node;
+                bool forcedBattle = nodeId == "F1-N3";
+                if (forcedBattle) UseSecondEventBranch("EVT_SOUL_PRISON");
+                yield return Press(b => TextOf(b).StartsWith(nodeId), nodeId + " 진입");
+
+                if (nodeKinds[i] == "Battle" || nodeKinds[i] == "Elite" || nodeKinds[i] == "Boss")
+                {
+                    yield return EndBattle(BattleOutcome.Victory);
+                    yield return Press(b => TextOf(b) == "결과 보기", nodeId + " 전투 결과");
+                    if (nodeKinds[i] == "Elite") yield return Press(b => TextOf(b).StartsWith("유물 "), nodeId + " 유물 선택");
+                    yield return Press(b => TextOf(b) == "카드 건너뛰고 확정", nodeId + " 보상 확정");
+                }
+                else if (nodeKinds[i] == "Event")
+                {
+                    if (forcedBattle)
+                        yield return Press(b => b.name == "Option1", nodeId + " 영혼 감옥 강제 전투 선택");
+                    else yield return Press(b => b.name == "Option3", nodeId + " 이벤트 안전 선택");
+                    yield return Press(b => b.name == "Continue", nodeId + " 이벤트 계속");
+                    if (forcedBattle)
+                    {
+                        Assert.AreEqual(RunSavePhase.BattleEntry, store.LoadRun().Phase, "강제 전투 진입 체크포인트");
+                        Assert.IsTrue(store.LoadRun().BattleEntryEvent.Result.ForcedBattle);
+                        yield return EndBattle(BattleOutcome.Victory);
+                        yield return Press(b => TextOf(b) == "결과 보기", nodeId + " 강제 전투 결과");
+                        yield return Press(b => TextOf(b) == "카드 건너뛰고 확정", nodeId + " 강제 전투 보상 확정");
+                    }
+                }
+                else
+                {
+                    yield return Press(b => b.name == "Upgrade", nodeId + " 휴식 강화 선택");
+                    yield return Press(b => b.name.StartsWith("Card"), nodeId + " 강화 카드 선택");
+                    yield return Press(b => b.name == "Confirm", nodeId + " 강화 확정");
+                    yield return Press(b => b.name == "Continue", nodeId + " 휴식 계속");
+                }
+
+                Assert.AreEqual(i + 1, store.LoadRun().Map.VisitedNodeIds.Count, nodeId + " 방문 기록");
+                if (i < nodeKinds.Length - 1)
+                {
+                    Assert.AreEqual(RunSavePhase.Map, store.LoadRun().Phase, nodeId + " 다음 맵 저장");
+                    Assert.AreEqual(floor == 1 && node == 9 ? (2, 1) : node == 9 ? (2, 1) : (floor, node + 1),
+                        (store.LoadRun().Floor, store.LoadRun().StageIndex + 1), nodeId + " 다음 위치");
+                }
+            }
+
+            Assert.AreEqual(RunOutcome.Victory, Map.Run.Outcome);
+            Assert.AreEqual(18, store.LoadRun().Map.VisitedNodeIds.Count);
+            Assert.AreEqual(2, store.LoadRun().Settlement.ClearedFloors.Count, "두 층 정산 기록");
         }
 
         [UnityTest]
@@ -118,8 +372,8 @@ namespace DarkLegion.Tests.PlayMode
             StringAssert.Contains("F1-N1 전투", AllText());
             StringAssert.Contains("HP 80 → 80 / 80", AllText());
             Assert.AreEqual(1, Map.Capture().Node, "확정하기 전에는 노드가 그대로");
-            Assert.IsFalse(Buttons.Any(b => TextOf(b) == "다시 시작"), "일반 승리에는 다시 시작이 없습니다");
-            var result = Map.Result();
+            Assert.IsFalse(Buttons.Any(b => TextOf(b) == "타이틀로"), "일반 승리에는 다시 시작이 없습니다");
+            var result = Result;
             Assert.AreEqual(3, result.CardChoices.Length);
             foreach (var id in result.CardChoices)
                 Assert.IsTrue(Buttons.Any(b => TextOf(b).Contains(id)), id + " 카드 후보 버튼");
@@ -149,7 +403,7 @@ namespace DarkLegion.Tests.PlayMode
             yield return Press(b => TextOf(b).StartsWith("F1-N1"), "F1-N1");
             yield return EndBattle(BattleOutcome.Victory);
             yield return Press(b => TextOf(b) == "결과 보기", "결과 보기");
-            var gold = Map.Result().RewardGold;
+            var gold = Result.RewardGold;
 
             yield return Press(b => TextOf(b) == "카드 건너뛰고 확정", "건너뛰기 확정");
             Assert.AreEqual(2, Map.Capture().Node);
@@ -171,7 +425,7 @@ namespace DarkLegion.Tests.PlayMode
 
             StringAssert.Contains("승리", AllText());
             StringAssert.Contains("유물 1개를 고르세요", AllText());
-            Assert.IsFalse(Buttons.Any(b => TextOf(b) == "다시 시작"), "유물 선택 대기에서는 재시작 버튼이 없습니다");
+            Assert.IsFalse(Buttons.Any(b => TextOf(b) == "타이틀로"), "유물 선택 대기에서는 재시작 버튼이 없습니다");
             foreach (var id in new[] { "REL_COM_001", "REL_COM_002", "REL_COM_003" })
                 Assert.IsTrue(Buttons.Any(b => TextOf(b).StartsWith("유물 ") && TextOf(b).Contains(id)), id + " 유물 후보 버튼");
 
@@ -246,7 +500,7 @@ namespace DarkLegion.Tests.PlayMode
             yield return EndBattle(BattleOutcome.Victory);
             yield return Press(b => TextOf(b) == "결과 보기", "강제 전투 결과");
             Assert.AreEqual((3, 0, 0), (Map.Run.Node, Map.Run.Gold, Map.Run.FusionCharge));
-            var result = Map.Result();
+            var result = Result;
             Assert.That(result.RewardGold, Is.InRange(5, 10));
             Assert.IsFalse(result.NeedsRelicChoice);
             Assert.AreEqual(3, result.CardChoices.Length);
@@ -278,12 +532,11 @@ namespace DarkLegion.Tests.PlayMode
             UseSecondEventBranch("EVT_DARK_WAGER");
             yield return Press(b => TextOf(b).StartsWith("F2-N6"), "어둠의 내기 노드");
             yield return Press(b => Named(b, "Option1"), "첫 내기");
-            yield return Press(b => Named(b, "Continue"), "이벤트 결과 계속");
             Assert.IsNull(GameObject.Find("EventScreen"));
             Assert.IsNull(GameObject.Find("BattleScreen"));
             StringAssert.Contains("패배 — 런 종료", AllText());
             Assert.AreEqual((RunOutcome.Defeat, 6, 0), (Map.Run.Outcome, Map.Run.Node, Map.Run.FusionCharge));
-            Assert.IsTrue(Buttons.Any(b => TextOf(b) == "다시 시작"));
+            Assert.IsTrue(Buttons.Any(b => TextOf(b) == "타이틀로"));
         }
 
         [UnityTest]
@@ -339,7 +592,8 @@ namespace DarkLegion.Tests.PlayMode
             Assert.IsFalse(Buttons.Any(b => TextOf(b).StartsWith("확정") || TextOf(b).Contains("건너뛰고")), "패배하면 보상 선택이 없습니다");
             Assert.AreEqual(RunOutcome.Defeat, Map.Capture().Outcome);
 
-            yield return Press(b => TextOf(b) == "다시 시작", "다시 시작");
+            yield return Press(b => TextOf(b) == "타이틀로", "타이틀로");
+            yield return Press(b => b.name == "NewGame", "새 게임");
             var snap = Map.Capture();
             Assert.AreEqual(RunOutcome.InProgress, snap.Outcome);
             Assert.AreEqual(1, snap.Node);

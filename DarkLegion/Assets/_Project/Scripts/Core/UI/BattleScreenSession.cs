@@ -137,6 +137,8 @@ namespace DarkLegion.Core
         public int PlayerShield;
         public int Crystal;
         public int FusionCharge;
+        /// <summary>성소에서 받은 무료 융합이 남아 있다 (충전을 쓰지 않는다, D-62).</summary>
+        public bool FreeFusion;
         public int DrawCount;
         public int DiscardCount;
         public int ExhaustCount;
@@ -326,7 +328,8 @@ namespace DarkLegion.Core
                 DiscardCount = deck.DiscardPile.Count,
                 ExhaustCount = deck.ExhaustPile.Count,
                 EndTurnEnabled = Allows(BattleScreenInput.EndTurn),
-                FusionEnabled = Allows(BattleScreenInput.Fusion) && player.FusionCharge > 0,
+                FreeFusion = player.FreeFusionAvailable,
+                FusionEnabled = Allows(BattleScreenInput.Fusion) && (player.FusionCharge > 0 || player.FreeFusionAvailable),
                 SacrificeEnabled = Allows(BattleScreenInput.Sacrifice) && LivingAlly(null) != null,
                 Outcome = Context.Outcome,
                 State = Context.State,
@@ -581,6 +584,8 @@ namespace DarkLegion.Core
             if (string.IsNullOrEmpty(unitId)) return null;
             RuntimeUnit ally = Context.Allies.FirstOrDefault(a => a.UnitId == unitId);
             if (ally != null) return ally;
+            RuntimeUnit corpse = Context.Graveyard.FirstOrDefault(a => a.UnitId == unitId);
+            if (corpse != null) return corpse;
             return Context.Enemies.FirstOrDefault(e => e.UnitId == unitId);
         }
 
@@ -620,7 +625,7 @@ namespace DarkLegion.Core
                 Cost = cost,
                 Upgraded = card.Upgraded,
                 Playable = playable,
-                NeedsTarget = target == CardTarget.SelectedEnemy || target == CardTarget.SelectedAlly || target == CardTarget.AdjacentAlly
+                NeedsTarget = target == CardTarget.SelectedEnemy || target == CardTarget.SelectedAlly || target == CardTarget.AdjacentAlly || target == CardTarget.GraveyardAlly
             };
         }
 
@@ -645,6 +650,8 @@ namespace DarkLegion.Core
                     return Context.Allies.Any(a => a.IsTargetable && !a.SacrificeReserved);
                 case CardTarget.AdjacentAlly:
                     return Context.Field.AutoAllySlot().HasValue && Context.Allies.Any(a => a.IsTargetable);
+                case CardTarget.GraveyardAlly:
+                    return Context.Graveyard.OfType<RuntimeMonster>().Any(Context.CanReviveAlly);
                 default:
                     return false;
             }

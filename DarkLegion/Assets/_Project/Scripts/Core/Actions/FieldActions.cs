@@ -66,6 +66,7 @@ namespace DarkLegion.Core
             int gain = PreviewGain(context, Target);
             context.Player.CurrentCrystal += gain;
             context.SacrificesThisTurn++;
+            context.MetaSacrifices++;
             // OnSacrifice 트리거는 TriggerBus 구현 때 여기에 넣는다 (Crystal 지급 직후, Death 큐 등록 전)
             if (Target.MarkDead())
             {
