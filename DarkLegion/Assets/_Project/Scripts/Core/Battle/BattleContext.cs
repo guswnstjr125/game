@@ -450,6 +450,7 @@ namespace DarkLegion.Core
             }
             Queue.Process();
             foreach (var u in units) u.Statuses.ExpireAtTurnEnd();
+            foreach (var e in Enemies) e.ExpireExecuteAura(Turn);
             foreach (var action in _afterTurnEndTicks) action();
             _afterTurnEndTicks.Clear();
             if (Player != null) Player.Deck.EndTurn();

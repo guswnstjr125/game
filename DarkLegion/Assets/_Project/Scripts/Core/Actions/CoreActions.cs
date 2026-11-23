@@ -19,6 +19,7 @@ namespace DarkLegion.Core
         public double Multiplier;
         /// <summary>아군 몬스터의 커맨드 공격(D-27)이면 true. 처리 뒤 공격 시 효과(OnAttack)를 알린다 (D-70).</summary>
         public bool IsAttack;
+        internal bool IsEnemyAttack;
         public bool IsExecute;
         public StatusType? DotType;
 
@@ -56,6 +57,8 @@ namespace DarkLegion.Core
                 if (DotType.Value == StatusType.Poison) context.MetaPoisonDamage += LastDealt;
             }
             Target.CurrentHP = hp;
+            if (hpLoss > 0 && IsEnemyAttack && Source is RuntimeEnemy auraBoss && auraBoss.CanExecuteWithAura(Target))
+                Target.CurrentHP = 0;
             bool killed = Target.CurrentHP <= 0 && Target.MarkDead();
             if (killed)
             {

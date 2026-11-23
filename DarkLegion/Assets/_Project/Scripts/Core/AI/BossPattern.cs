@@ -95,6 +95,13 @@ namespace DarkLegion.Core
                     }
                     break;
                 }
+                case "ExecuteAura":
+                {
+                    var duration = Regex.Match(StatusEffect, @"(\d+)\s*턴");
+                    list.Add(new EnemyActionDef { ActionId = id, ActionType = Action,
+                        Value = ThresholdPct, Duration = duration.Success ? int.Parse(duration.Groups[1].Value) : 0 });
+                    break;
+                }
                 case "Execute":
                     list.Add(new EnemyActionDef { ActionId = id, ActionType = Action, Value = ThresholdPct, Target = TargetRule });
                     break;

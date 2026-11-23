@@ -105,6 +105,7 @@ namespace DarkLegion.Core
         public string CommandLabel;
         public IntentKind Intent;
         public string IntentLabel;
+        public int ExecuteAuraTurns;
         public string AttackTargetId;
         public StatusView[] Statuses = new StatusView[0];
     }
@@ -685,6 +686,7 @@ namespace DarkLegion.Core
             else if (unit is RuntimeEnemy enemy)
             {
                 view.Atk = enemy.Attack.FinalValue;
+                view.ExecuteAuraTurns = enemy.ExecuteAuraTurns;
                 view.Intent = Context.IntentOf(enemy);
                 view.IntentLabel = BattleScreenRules.IntentLabel(view.Intent);
             }

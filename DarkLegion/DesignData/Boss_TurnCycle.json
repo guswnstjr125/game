@@ -371,7 +371,7 @@
       "TurnIndex": 0,
       "Action": "ExecuteAura",
       "Damage": 0,
-      "StatusEffect": "Execute 임계 25% 상향 2턴",
+      "StatusEffect": "공격 피해 후 HP 25% 이하 처형 2턴",
       "TargetRule": "All",
       "EnqueueTwice": false,
       "Note": "오라",

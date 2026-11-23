@@ -431,6 +431,7 @@ namespace DarkLegion.UI
                 bool highlight = allies && snap.HighlightAllySlot == slot.Position;
                 var box = Box(row, highlight ? new Color(0.55f, 0.42f, 0.12f, 1f) : allies ? AllyColor(slot) : EnemyColor(slot), allies ? 270 : 200, 250);
                 string title = allies ? slot.Position.ToString() : slot.Position + (string.IsNullOrEmpty(slot.IntentLabel) ? "" : "\n" + slot.IntentLabel + " (" + slot.Intent + ")");
+                if (slot.ExecuteAuraTurns > 0) title += "\n처형 오라 " + slot.ExecuteAuraTurns + "턴";
                 if (!slot.Occupied)
                 {
                     Label(box, title + "\n(빈 칸)", 18);

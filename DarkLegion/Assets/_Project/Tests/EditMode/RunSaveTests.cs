@@ -45,6 +45,31 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
+        public void F4Aura_BattleEntryResumeRestartsAura()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var run = RunFlow.NewRun("F4-AURA", 7, "NEC", 80, StageOneBattleSim.NecStartDeck,
+                Array.Empty<string>(), mode: RunMode.FiveFloors);
+            for (int i = 0; i < 35; i++) RunFlow.CompleteNode(run);
+            Assert.AreEqual("F4-N9", run.CurrentNodeId);
+            var checkpoint = SaveJson.Write(RunSave.Capture(run, RunSavePhase.BattleEntry));
+            var battle = RunBattle.Start(run, data);
+            AssertF4AuraStarts(battle);
+            var resumed = RunBattle.Start(RunSave.Restore(SaveJson.Read(checkpoint)), data);
+            AssertF4AuraStarts(resumed);
+        }
+
+        private static void AssertF4AuraStarts(BattleContext battle)
+        {
+            var boss = battle.Enemies.Single(e => e.DataId == "ENE_4F_BOS_001");
+            Assert.AreEqual(0, boss.ExecuteAuraTurns);
+            boss.CurrentHP = 40;
+            battle.StartPlayerTurn();
+            battle.EndPlayerTurn();
+            Assert.AreEqual(2, boss.ExecuteAuraTurns);
+        }
+
+        [Test]
         public void SaveJson_RoundTripsLargeRunSeedExactly_InVersionOneNumericFormat()
         {
             const long seed = 638995968123456789L;

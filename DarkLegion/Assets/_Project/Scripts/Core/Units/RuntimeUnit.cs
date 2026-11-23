@@ -168,6 +168,27 @@ namespace DarkLegion.Core
             _defenseTurns = turns;
         }
 
+        public int ExecuteAuraTurns { get; private set; }
+        private int _executeAuraStartTurn;
+        private int _executeAuraThreshold;
+
+        internal void ActivateExecuteAura(int turn, int duration, int threshold)
+        {
+            ExecuteAuraTurns = duration;
+            _executeAuraStartTurn = turn;
+            _executeAuraThreshold = threshold;
+        }
+
+        internal void ExpireExecuteAura(int turn)
+        {
+            if (ExecuteAuraTurns > 0 && turn > _executeAuraStartTurn) ExecuteAuraTurns--;
+        }
+
+        internal bool CanExecuteWithAura(RuntimeUnit target) =>
+            ExecuteAuraTurns > 0 && !IsDead && target.Team == TeamType.Player
+            && !target.IsDead && target.CurrentHP > 0
+            && (long)target.CurrentHP * 100 <= (long)target.MaxHP.FinalValue * _executeAuraThreshold;
+
         internal void BeginEnemyTurn()
         {
             CounterDamage = 0;

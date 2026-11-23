@@ -247,7 +247,7 @@ namespace DarkLegion.Core
                 case "AoE+SelfDeath":
                     foreach (var t in AllTargets(ctx))
                     {
-                        ctx.Queue.EnqueueMain(new DamageAction { Source = self, Target = t, BaseDamage = (int)d.Value });
+                        ctx.Queue.EnqueueMain(new DamageAction { Source = self, Target = t, BaseDamage = (int)d.Value, IsEnemyAttack = true });
                     }
                     if (d.ActionType == "AoE+SelfDeath")
                     {
@@ -282,6 +282,10 @@ namespace DarkLegion.Core
                     break;
                 case "SelfHeal":
                     ctx.Queue.EnqueueMain(Fx("EnemySelfHeal", x => x.Heal(self, (int)d.Value)));
+                    break;
+                case "ExecuteAura":
+                    if (self.IsBoss && self.DataId == "ENE_4F_BOS_001")
+                        self.ActivateExecuteAura(ctx.Turn, d.Duration, (int)d.Value);
                     break;
                 case "Execute":
                 {
@@ -336,7 +340,7 @@ namespace DarkLegion.Core
 
         private static DamageAction Hit(BattleContext ctx, RuntimeEnemy self, RuntimeUnit target, double multiplier, float penetration = 0)
         {
-            var hit = new DamageAction { Source = self, Target = target, BaseDamage = self.Attack.FinalValue, Multiplier = multiplier, PenetrationRate = penetration };
+            var hit = new DamageAction { Source = self, Target = target, BaseDamage = self.Attack.FinalValue, Multiplier = multiplier, PenetrationRate = penetration, IsEnemyAttack = true };
             ctx.Queue.EnqueueMain(hit);
             return hit;
         }
