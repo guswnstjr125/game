@@ -82,22 +82,28 @@ namespace DarkLegion.Core
         }
 
         /// <summary>n장 드로우. 실제로 손패에 들어간 카드 목록을 돌려준다 (넘친 카드는 버린 더미).</summary>
-        public List<RuntimeCard> Draw(int n)
+        public List<RuntimeCard> Draw(int n) => Draw(n, null);
+
+        internal List<RuntimeCard> Draw(int n, System.Predicate<RuntimeCard> eligible)
         {
             var drawn = new List<RuntimeCard>();
             for (int i = 0; i < n; i++)
             {
-                if (_draw.Count == 0)
+                int index = eligible == null ? _draw.Count - 1 : _draw.FindLastIndex(eligible);
+                if (index < 0)
                 {
-                    if (_discard.Count == 0) break;
-                    _draw.AddRange(_discard);
-                    _discard.Clear();
-                    foreach (var c in _draw) c.Zone = CardZone.DrawPile;
-                    Shuffle(_draw);
+                    var recycled = eligible == null ? _discard : _discard.FindAll(eligible);
+                    if (recycled.Count == 0) break;
+                    foreach (var cardToRecycle in recycled) cardToRecycle.Zone = CardZone.DrawPile;
+                    Shuffle(recycled);
+                    _draw.AddRange(recycled);
+                    if (eligible == null) _discard.Clear();
+                    else _discard.RemoveAll(eligible);
                     ShuffleCount++;
+                    index = _draw.Count - 1;
                 }
-                var card = _draw[_draw.Count - 1];
-                _draw.RemoveAt(_draw.Count - 1);
+                var card = _draw[index];
+                _draw.RemoveAt(index);
                 if (AddToHand(card))
                 {
                     drawn.Add(card);

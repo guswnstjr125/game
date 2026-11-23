@@ -26,10 +26,20 @@ namespace DarkLegion.Core
 
             if (relics.Contains("REL_CURSED_SKULL"))
             {
+                int trackedTurn = -1;
+                var sacrificedCards = new HashSet<RuntimeCard>();
                 ctx.Triggers.UnitDied += (c, dead, isSacrifice) =>
                 {
-                    if (dead is RuntimeMonster && dead.Team == TeamType.Player)
-                        c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Draw, "CursedSkullDraw", x => x.Player.Deck.Draw(1)));
+                    if (!(dead is RuntimeMonster monster) || dead.Team != TeamType.Player) return;
+                    if (trackedTurn != c.Turn)
+                    {
+                        trackedTurn = c.Turn;
+                        sacrificedCards.Clear();
+                    }
+                    // 이번 턴에 희생한 카드끼리 번갈아 뽑는 순환도 막는다.
+                    if (isSacrifice && monster.SourceCard != null) sacrificedCards.Add(monster.SourceCard);
+                    c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Draw, "CursedSkullDraw",
+                        x => x.Player.Deck.Draw(1, card => !sacrificedCards.Contains(card))));
                 };
             }
 

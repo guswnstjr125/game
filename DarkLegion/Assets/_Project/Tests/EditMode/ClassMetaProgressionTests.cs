@@ -192,6 +192,57 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(1, ctx.Player.Deck.Hand.Count);
         }
 
+        [TestCase("NEU_MON_001", 1)]
+        [TestCase("NEU_MON_001", 2)]
+        [TestCase("NEU_MON_007", 1)]
+        [TestCase("NEU_MON_007", 2)]
+        public void CursedSkull_CannotRedrawSameTurnSacrifices(string cardId, int copies)
+        {
+            var run = RunFlow.NewRun("SKULL", 3, "NEU", 80, Enumerable.Repeat(cardId, copies),
+                new[] { "REL_CURSED_SKULL" }, mode: RunMode.FiveFloors);
+            var ctx = new BattleContext(3) { Cards = StageOneCards.Create() };
+            var cards = run.Deck.Select(c => ctx.Cards.Get(c.CardId).CreateCard(c.InstanceId, false)).ToArray();
+            var deck = new RuntimeDeck(new RuntimeCard[0], ctx.Random);
+            deck.AddToHand(cards[0]);
+            ctx.Player = new RuntimePlayer("P", 80, deck);
+            ctx.Relics.Add("REL_CURSED_SKULL");
+            RelicEffects.Attach(ctx);
+            ctx.BeginTurn();
+            ctx.Player.ResetCrystalForTurn();
+
+            for (int i = 0; i < cards.Length; i++)
+            {
+                Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(cards[i], null, SlotPosition.Front));
+                ctx.Queue.Process();
+                if (i + 1 < cards.Length)
+                {
+                    deck.AddToHand(cards[i + 1]);
+                    deck.DiscardFromHand(cards[i + 1]);
+                }
+                var ally = (RuntimeMonster)ctx.Field.At(TeamType.Player, SlotPosition.Front);
+                Assert.AreEqual(SacrificeResult.Ok, ctx.Sacrifice(ally));
+                ctx.Queue.Process();
+                Assert.AreEqual(i == 0 ? 4 : 5, ctx.Player.CurrentCrystal);
+                Assert.AreEqual(i == 0 ? 1 : 2, ctx.MetaSacrifices);
+                Assert.That(deck.DiscardPile, Does.Contain(cards[i]));
+                if (i + 1 < cards.Length) CollectionAssert.AreEqual(new[] { cards[i + 1] }, deck.Hand);
+                else Assert.That(deck.Hand, Is.Empty);
+            }
+
+            Assert.AreEqual(PlayResult.NotInHand, ctx.PlayCard(cards[0], null, SlotPosition.Front));
+            ctx.StartPlayerTurn();
+            CollectionAssert.AreEquivalent(cards, deck.Hand, "다음 턴부터 다시 뽑을 수 있다.");
+
+            ctx.EvaluateOutcome();
+            RunBattle.Finish(run, ctx);
+            RunFlow.Forfeit(run);
+            var meta = MetaSaveDTO.New();
+            meta.Stats.TotalSacrifice = 47;
+            var settlement = MetaProgression.CreateSettlement(run, meta);
+            Assert.AreEqual(copies, settlement.Stats.TotalSacrifice);
+            Assert.That(settlement.NewAchievements, Does.Not.Contain("ACH_SACRIFICE_50"));
+        }
+
         private static RunState RunWithClear(string id, int floor)
         {
             var run = RunFlow.NewRun(id, 11, "NEC", 80, new[] { "NEC_MON_001" }, new[] { "REL_BLOOD_CHALICE" }, mode: RunMode.FiveFloors);
