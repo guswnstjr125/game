@@ -48,6 +48,12 @@ namespace DarkLegion.UI
         Text _status;
         Button _continue;
         RectTransform _replaceDialog;
+        RectTransform _classRoot;
+        RectTransform _classButtons;
+        Text _classInfo;
+        ClassSelectScreenSession _classSession;
+        SaveData _classExpected;
+        bool _newFive;
         Button _replaceConfirm;
         SaveData _replaceExpected;
         bool _startingNew;
@@ -77,6 +83,7 @@ namespace DarkLegion.UI
                 _errorRoot == null || _errorRoot.gameObject.activeSelf) return;
             if (_settingsRoot.gameObject.activeSelf) CloseSettings();
             else if (_creditsRoot.gameObject.activeSelf) CloseCredits();
+            else if (_classRoot.gameObject.activeSelf) CloseClassSelect();
             else if (_forfeitRoot.gameObject.activeSelf) CancelForfeit();
             else if (_pauseRoot.gameObject.activeSelf) ResumePlay();
             else if (_battleGo == null && _mapRoot.gameObject.activeSelf) OpenPause();
@@ -200,6 +207,7 @@ namespace DarkLegion.UI
         void ShowTitle()
         {
             _title.gameObject.SetActive(true);
+            _classRoot.gameObject.SetActive(false);
             _pauseButton.gameObject.SetActive(false);
             _resultRoot.gameObject.SetActive(false);
             _mapRoot.gameObject.SetActive(false);
@@ -215,12 +223,13 @@ namespace DarkLegion.UI
             catch (Exception ex) { _status.text = "저장을 읽을 수 없습니다. " + ex.Message; }
         }
 
-        void StartNew()
+        void StartNew(bool fiveFloors)
         {
             if (!_title.gameObject.activeSelf || _startingNew) return;
+            _newFive = fiveFloors;
             if (!_store.HasRunSlot)
             {
-                BeginNewRun(null);
+                BeginNew(null);
                 return;
             }
 
@@ -248,10 +257,63 @@ namespace DarkLegion.UI
         {
             if (_startingNew || !_replaceDialog.gameObject.activeSelf || _replaceExpected == null) return;
             _replaceConfirm.interactable = false;
-            BeginNewRun(_replaceExpected);
+            BeginNew(_replaceExpected);
         }
 
-        void BeginNewRun(SaveData expected)
+        /// <summary>2층 모드는 바로 시작하고, 5층 모드는 클래스 선택 화면을 거친다.</summary>
+        void BeginNew(SaveData expected)
+        {
+            if (!_newFive)
+            {
+                BeginNewRun(expected, null);
+                return;
+            }
+            Attempt(() => OpenClassSelect(expected));
+        }
+
+        void OpenClassSelect(SaveData expected)
+        {
+            _classExpected = expected;
+            _replaceDialog.gameObject.SetActive(false);
+            _title.gameObject.SetActive(false);
+            _classSession = new ClassSelectScreenSession(_store.LoadMeta());
+            for (int i = _classButtons.childCount - 1; i >= 0; i--) Destroy(_classButtons.GetChild(i).gameObject);
+            var rows = _classSession.Rows();
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var row = rows[i];
+                string body = row.Name + "\n" + row.ClassId + "\n" + (row.Selectable
+                    ? "HP " + row.Hp + "  골드 " + row.Gold + "\n유물 " + NameOf(row.RelicId) + "\n시작 덱 " + row.DeckCount + "장"
+                    : row.UnlockText);
+                var box = Box(_classButtons, row.Selectable ? new Color(0.22f, 0.24f, 0.3f, 1f) : new Color(0.12f, 0.12f, 0.15f, 1f), 340f, 330f);
+                Place(box, -720f + i * 360f, 40f);
+                box.name = "Class_" + row.ClassId;
+                Label(box, body, 21);
+                var button = box.gameObject.AddComponent<Button>();
+                button.targetGraphic = box.GetComponent<Image>();
+                button.interactable = row.Selectable;
+                string classId = row.ClassId;
+                button.onClick.AddListener(() => PickClass(classId));
+            }
+            _classInfo.text = "보유 영혼 " + _classSession.MetaSoul + "  인장 " + _classSession.MetaSigil + "  ·  잠긴 클래스의 해금 구매는 다음 단계에서 열립니다.";
+            _classRoot.gameObject.SetActive(true);
+        }
+
+        void PickClass(string classId)
+        {
+            if (!_classRoot.gameObject.activeSelf || _startingNew || _errorRoot.gameObject.activeSelf) return;
+            BeginNewRun(_classExpected, classId);
+        }
+
+        void CloseClassSelect()
+        {
+            if (_startingNew) return;
+            _classExpected = null;
+            _classRoot.gameObject.SetActive(false);
+            _title.gameObject.SetActive(true);
+        }
+
+        void BeginNewRun(SaveData expected, string classId)
         {
             _startingNew = true;
             SaveData next = null;
@@ -259,8 +321,15 @@ namespace DarkLegion.UI
             {
                 if (next == null)
                 {
-                    var run = RunMapSession.NewNecRun(_loaded, DateTime.UtcNow.Ticks, !_store.LoadMeta().TutorialDone).Run;
-                    run.RunId = Guid.NewGuid().ToString("N");
+                    var meta = _store.LoadMeta();
+                    RunState run;
+                    if (classId == null)
+                    {
+                        run = RunMapSession.NewNecRun(_loaded, DateTime.UtcNow.Ticks, !meta.TutorialDone).Run;
+                        run.RunId = Guid.NewGuid().ToString("N");
+                    }
+                    else run = new ClassSelectScreenSession(meta).Start(Guid.NewGuid().ToString("N"), DateTime.UtcNow.Ticks, classId,
+                        !meta.TutorialDone && classId == "NEC"); // 희생 안내 전투(D-32)의 고정 손패는 NEC 카드다.
                     next = RunSave.Capture(run, RunSavePhase.Map);
                 }
 
@@ -272,6 +341,8 @@ namespace DarkLegion.UI
 
                 _checkpoint = next;
                 _replaceExpected = null;
+                _classExpected = null;
+                _classRoot.gameObject.SetActive(false);
                 _replaceDialog.gameObject.SetActive(false);
                 _startingNew = false;
                 Attempt(() => Resume(next));
@@ -283,6 +354,7 @@ namespace DarkLegion.UI
             if (save == null) throw new InvalidOperationException("이어할 저장이 없습니다.");
             _map = new RunMapSession(RunSave.Restore(save), _loaded);
             _title.gameObject.SetActive(false);
+            _classRoot.gameObject.SetActive(false);
             _resultRoot.gameObject.SetActive(false);
             switch (save.Phase)
             {
@@ -385,8 +457,10 @@ namespace DarkLegion.UI
             foreach (var node in snap.Nodes)
             {
                 float x = (node.Node - 5) * NodeSpacing;
-                float y = node.Floor == 1 ? 170f : -90f;
-                var box = Box(_nodesRoot, NodeColor(node), NodeWidth, 130f);
+                // 2층 모드는 기존 배치, 5층 모드는 5줄로 줄인 배치 (45노드).
+                bool five = snap.Floors > 2;
+                float y = five ? 330f - (node.Floor - 1) * 150f : node.Floor == 1 ? 170f : -90f;
+                var box = Box(_nodesRoot, NodeColor(node), NodeWidth, five ? 120f : 130f);
                 Place(box, x, y);
                 string state = node.State == MapNodeState.Visited ? "완료" : node.State == MapNodeState.Current ? "현재" : "";
                 Label(box, node.Id + "\n" + node.KindLabel + "\n" + state, 22);
@@ -402,7 +476,9 @@ namespace DarkLegion.UI
             {
                 var current = snap.Nodes.First(n => n.State == MapNodeState.Current);
                 _hint.text = current.Enterable
-                    ? current.Id + " " + current.KindLabel + ": 노드를 눌러 " + current.KindLabel + (current.Kind == NodeKind.Event || current.Kind == NodeKind.Rest ? " 화면을 엽니다." : "에 들어갑니다.")
+                    ? current.Id + " " + current.KindLabel + ": 노드를 눌러 " + current.KindLabel + (current.Kind == NodeKind.Event || current.Kind == NodeKind.Rest ? " 화면을 엽니다."
+                        : current.Kind == NodeKind.Shop ? " 노드를 통과합니다 (상점 화면은 다음 단계)."
+                        : current.Kind == NodeKind.Sanctuary ? "에서 무료 융합권을 받습니다 (성소 화면은 다음 단계)." : "에 들어갑니다.")
                     : current.Id + " " + current.KindLabel + ": 이 노드의 화면은 아직 없습니다.";
             }
         }
@@ -424,6 +500,24 @@ namespace DarkLegion.UI
                         break;
                     case NodeKind.Rest:
                         OpenRest(null);
+                        break;
+                    case NodeKind.Shop:
+                        // 상점 화면은 다음 단계다. 입장·퇴장을 각각 원자 저장으로 통과한다.
+                        _checkpoint = _store.LoadRun();
+                        if (RunSave.Restore(_checkpoint).Shop == null)
+                        {
+                            if (!_store.EnterShopAndPersist(_checkpoint, _loaded))
+                                throw new InvalidOperationException("상점 노드 진입을 저장하지 못했습니다.");
+                            _checkpoint = _store.LoadRun();
+                        }
+                        if (!_store.LeaveShopAndPersist(_checkpoint))
+                            throw new InvalidOperationException("상점 노드 통과를 저장하지 못했습니다.");
+                        Attempt(LoadAfterNode);
+                        break;
+                    case NodeKind.Sanctuary:
+                        if (!_store.VisitFusionSanctuaryAndPersist(_checkpoint))
+                            throw new InvalidOperationException("융합 성소 방문을 저장하지 못했습니다.");
+                        Attempt(LoadAfterNode);
                         break;
                     default:
                         WriteCheckpoint(RunSave.Capture(_map.Run, RunSavePhase.BattleEntry));
@@ -561,6 +655,8 @@ namespace DarkLegion.UI
 
         SettlementPendingDTO Settlement(RunState run)
         {
+            // 5층 런의 정산은 Core 고정 정산을 그대로 쓴다. 2층 런은 기존 Meta_Currency 방식을 유지한다.
+            if (!run.Stage1Build) return _store.CreateSettlement(run);
             var settlement = new SettlementPendingDTO
             {
                 RunId = run.RunId, Outcome = run.Outcome,
@@ -674,7 +770,7 @@ namespace DarkLegion.UI
             _resultRoot.gameObject.SetActive(true);
             _mapRoot.gameObject.SetActive(false);
             var snap = _map.Capture();
-            _resultText.text = (snap.Outcome == RunOutcome.Forfeit ? "런 포기" : snap.Outcome == RunOutcome.Victory ? "런 승리\n2층 보스를 처치했습니다." : "패배 — 런 종료")
+            _resultText.text = (snap.Outcome == RunOutcome.Forfeit ? "런 포기" : snap.Outcome == RunOutcome.Victory ? "런 승리\n" + snap.Floors + "층 보스를 처치했습니다." : "패배 — 런 종료")
                 + "\nHP " + snap.Hp + "/" + snap.MaxHp + "  골드 " + snap.Gold;
             _result = null;
             RenderChoices();
@@ -749,8 +845,13 @@ namespace DarkLegion.UI
             _pauseButton = ActionButton(pauseControl, "일시정지", new Vector2(820f, 415f), OpenPause);
             _pauseButton.name = "PauseGame";
             _title = Stretch(_canvasGo.transform, "Title");
-            Label(_title, "다크 레기온", 44).rectTransform.anchoredPosition = new Vector2(0f, 230f);
-            ActionButton(_title, "새 게임", new Vector2(0f, 90f), StartNew).name = "NewGame";
+            Label(_title, "다크 레기온", 44).rectTransform.anchoredPosition = new Vector2(0f, 300f);
+            var newFive = ActionButton(_title, "5층 모드 새 게임", new Vector2(0f, 175f), () => StartNew(true));
+            newFive.name = "NewGameFive";
+            newFive.GetComponent<RectTransform>().sizeDelta = new Vector2(320f, 56f);
+            var newTwo = ActionButton(_title, "2층 모드 새 게임", new Vector2(0f, 90f), () => StartNew(false));
+            newTwo.name = "NewGame";
+            newTwo.GetComponent<RectTransform>().sizeDelta = new Vector2(320f, 56f);
             _continue = ActionButton(_title, "이어하기", new Vector2(0f, 0f), () => Attempt(() => Resume(_checkpoint = _store.LoadRun())));
             _continue.name = "ContinueGame";
             ActionButton(_title, "설정", new Vector2(0f, -85f), () => OpenSettings(false));
@@ -763,6 +864,16 @@ namespace DarkLegion.UI
             _status = Label(_title, "", 24);
             _status.rectTransform.anchoredPosition = new Vector2(0f, -350f);
             _status.raycastTarget = false;
+
+            _classRoot = Stretch(_canvasGo.transform, "ClassSelect");
+            var classBack = Box(_classRoot, new Color(0.06f, 0.06f, 0.08f, 1f), 1920f, 1080f);
+            Place(classBack, 0f, 0f);
+            Label(_classRoot, "클래스 선택 (5층 모드)", 40).rectTransform.anchoredPosition = new Vector2(0f, 400f);
+            _classButtons = Stretch(_classRoot, "ClassButtons");
+            _classInfo = Label(_classRoot, "", 24);
+            _classInfo.rectTransform.anchoredPosition = new Vector2(0f, -250f);
+            ActionButton(_classRoot, "뒤로", new Vector2(0f, -360f), CloseClassSelect).name = "ClassBack";
+            _classRoot.gameObject.SetActive(false);
 
             _replaceDialog = Stretch(_canvasGo.transform, "ReplaceRunDialog");
             var replacePanel = Box(_replaceDialog, new Color(0.08f, 0.08f, 0.1f, 1f), 1000f, 420f);

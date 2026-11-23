@@ -21,6 +21,8 @@ namespace DarkLegion.Core
         public int Target { get; internal set; }
         public bool ConditionMet { get; internal set; }
         public bool HasCurrency { get; internal set; }
+        public int SigilCost { get; internal set; }
+        public string Condition { get; internal set; }
     }
 
     /// <summary>정본 `18` 시작 덱·`04` Player_Stats·`41` 클래스 게이트의 Core 경계. 화면은 별도 계층이다.</summary>
@@ -60,6 +62,8 @@ namespace DarkLegion.Core
                     Availability = progress.ConditionMet && progress.HasCurrency ? ClassAvailability.Purchasable : ClassAvailability.Locked,
                     UnlockId = unlockId,
                     SoulCost = progress.SoulCost,
+                    SigilCost = progress.SigilCost,
+                    Condition = progress.Condition,
                     Progress = progress.Progress,
                     Target = progress.TargetProgress,
                     ConditionMet = progress.ConditionMet,
@@ -98,6 +102,13 @@ namespace DarkLegion.Core
                 ?? throw new ArgumentException("unknown class " + classId, nameof(classId));
             return definition.Deck.ToArray();
         }
+
+        public static int StartHp(string classId) => Find(classId).Hp;
+
+        public static int StartGold(string classId) => Find(classId).Gold;
+
+        private static StartDefinition Find(string classId) => Classes.FirstOrDefault(c => c.Id == classId)
+            ?? throw new ArgumentException("unknown class " + classId, nameof(classId));
 
         public static string StartRelic(string classId)
         {

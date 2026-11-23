@@ -27,6 +27,8 @@ namespace DarkLegion.Core
     {
         public int Floor;
         public int Node;
+        /// <summary>런의 마지막 층 (2층 모드 2, 5층 모드 5).</summary>
+        public int Floors;
         public int Hp;
         public int MaxHp;
         public int Gold;
@@ -121,7 +123,8 @@ namespace DarkLegion.Core
         NodeKind CurrentKind => RunMap.KindOf(Run);
 
         bool CanEnterCurrent => Run.Outcome == RunOutcome.InProgress && _active == null && !_nodeScreenOpen
-            && (IsBattleKind(CurrentKind) || CurrentKind == NodeKind.Rest || CurrentKind == NodeKind.Event || CurrentKind == NodeKind.Sanctuary);
+            && (IsBattleKind(CurrentKind) || CurrentKind == NodeKind.Rest || CurrentKind == NodeKind.Event || CurrentKind == NodeKind.Sanctuary
+                || CurrentKind == NodeKind.Shop);
 
         public bool CanEnter(int floor, int node) => CanEnterCurrent && floor == Run.Floor && node == Run.Node;
 
@@ -131,6 +134,7 @@ namespace DarkLegion.Core
             {
                 Floor = Run.Floor,
                 Node = Run.Node,
+                Floors = Run.LastFloor,
                 Hp = Run.CurrentHp,
                 MaxHp = Run.MaxHp,
                 Gold = Run.Gold,

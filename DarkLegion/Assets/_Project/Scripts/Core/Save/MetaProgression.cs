@@ -26,6 +26,8 @@ namespace DarkLegion.Core
         public int TargetProgress { get; internal set; }
         public int SoulCost { get; internal set; }
         public int SigilCost { get; internal set; }
+        /// <summary>정본 해금 조건 코드 (`06` Meta_Unlocks Condition). 화면 문구용 읽기 전용 값.</summary>
+        public string Condition { get; internal set; }
     }
 
     /// <summary>런 중 메타 목표 판정에 필요한 누계. 런 저장의 버전 2에 선택적으로 왕복한다 (`41` §4.1).</summary>
@@ -148,7 +150,8 @@ namespace DarkLegion.Core
                 Progress = progress,
                 TargetProgress = target,
                 SoulCost = definition.Soul,
-                SigilCost = definition.Sigil
+                SigilCost = definition.Sigil,
+                Condition = definition.Condition
             };
         }
 
