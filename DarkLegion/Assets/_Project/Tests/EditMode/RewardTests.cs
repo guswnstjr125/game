@@ -20,6 +20,154 @@ namespace DarkLegion.Tests.EditMode
                 new[] { "REL_BLOOD_CHALICE" }, mode: stage1 ? RunMode.TwoFloors : RunMode.FiveFloors);
         }
 
+        [Test]
+        public void FiveFloorRewards_RespectMetaUnlockSnapshotAfterJsonRestore()
+        {
+            var meta = new MetaSaveDTO();
+            meta.UnlockedCards.Add("UNL_CARD_RARE_T1");
+            var run = RunFlow.NewRun("RUN-POOL", 7, "ELE", 80, System.Array.Empty<string>(),
+                System.Array.Empty<string>(), mode: RunMode.FiveFloors, meta: meta);
+            meta.UnlockedCards.Clear();
+            var json = SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map));
+            var restored = RunSave.Restore(SaveJson.Read(json));
+            Assert.IsTrue(restored.RareCardsUnlocked);
+            Assert.IsFalse(restored.LegendaryCardsUnlocked);
+
+            var pool = CardPool.Candidates(Data.Cards, restored, NodeKind.Battle);
+            Assert.IsTrue(pool.Any(c => c.Rarity == "R"));
+            Assert.IsFalse(pool.Any(c => c.Rarity == "L"));
+            Assert.IsTrue(pool.Any(c => c.Id == "ELE_SKL_001"));
+            Assert.IsFalse(pool.Any(c => c.Id == "HOL_SKL_004"));
+        }
+
+        [Test]
+        public void GrowthCard_UsesLoadedBurnValueThroughCardPlayer()
+        {
+            var run = Run(7, "ELE", stage1: false);
+            var battle = RunBattle.Start(run, Data);
+            battle.StartPlayerTurn();
+            var card = Data.Cards.Get("ELE_SKL_001").CreateCard(100, true);
+            battle.Player.Deck.AddToHand(card);
+            var enemy = battle.Enemies.First();
+            int crystal = battle.Player.CurrentCrystal;
+
+            Assert.AreEqual(PlayResult.Ok, battle.PlayCard(card, enemy));
+            battle.Queue.Process();
+            Assert.AreEqual(4, enemy.Statuses.Stacks(StatusType.Burn));
+            Assert.AreEqual(crystal, battle.Player.CurrentCrystal);
+        }
+
+        [Test]
+        public void FiveFloorPool_LegendaryRequiresMetaAndKeepsClassFloorRules()
+        {
+            var meta = new MetaSaveDTO();
+            meta.UnlockedCards.Add("UNL_CARD_LEG");
+            var run = RunFlow.NewRun("RUN-LEG", 13, "HOL", 80, System.Array.Empty<string>(),
+                System.Array.Empty<string>(), mode: RunMode.FiveFloors, meta: meta);
+            GoTo(run, 5, 9);
+            var pool = CardPool.Candidates(Data.Cards, run, NodeKind.Boss);
+            CollectionAssert.AreEqual(new[] { "HOL_ACT_002" }, pool.Where(c => c.Rarity == "L").Select(c => c.Id));
+            Assert.AreEqual(0, pool.Count(c => c.Rarity == "R"));
+            Assert.IsFalse(pool.Any(c => c.Id == "HOL_MON_012" || c.Id == "HOL_SKL_004"));
+        }
+
+        [Test]
+        public void GrowthReward_PendingCandidatesAndSelectionSurviveJsonRestore()
+        {
+            var run = Run(11, "BEA", stage1: false);
+            GoTo(run, 3, 1);
+            var reward = RewardFlow.ForBattle(run, NodeKind.Battle, Data);
+            Assert.AreEqual(3, reward.CardChoices.Count);
+            Assert.IsTrue(reward.CardChoices.All(id => Data.Cards.Get(id).Rarity == "C" || Data.Cards.Get(id).Rarity == "U"));
+            var saved = SaveJson.Read(SaveJson.Write(RunSave.CaptureRewardPending(run, reward, selectedCard: 1)));
+            var restored = RunSave.Restore(saved);
+            var pending = RunSave.RestoreReward(saved.Reward);
+            CollectionAssert.AreEqual(reward.CardChoices, pending.CardChoices);
+            Assert.AreEqual(1, saved.Reward.SelectedCard);
+            Assert.IsTrue(RewardFlow.Confirm(restored, pending, saved.Reward.SelectedCard, null));
+            Assert.AreEqual(reward.CardChoices[1], restored.Deck.Last().CardId);
+            Assert.IsFalse(RewardFlow.Confirm(restored, pending, 0, null));
+        }
+
+        [Test]
+        public void GrowthMonster_CompositeSummonStatusAppliesToOneEnemy()
+        {
+            var run = Run(7, "BEA", stage1: false);
+            var battle = RunBattle.Start(run, Data);
+            battle.StartPlayerTurn();
+            var card = Data.Cards.Get("BEA_MON_006").CreateCard(100, false);
+            battle.Player.Deck.AddToHand(card);
+
+            Assert.AreEqual(PlayResult.Ok, battle.PlayCard(card, null));
+            battle.Queue.Process();
+            var affected = battle.Enemies.Single(e => e.Statuses.Has(StatusType.Poison));
+            Assert.AreEqual(2, affected.Statuses.Stacks(StatusType.Poison));
+            Assert.AreEqual(1, affected.Statuses.Stacks(StatusType.Vulnerable));
+            Assert.AreEqual(1, battle.Enemies.Count(e => e.Statuses.Has(StatusType.Vulnerable)));
+        }
+
+        [Test]
+        public void GrowthSkill_TurnAttackBonusExpiresAfterTick()
+        {
+            var run = Run(7, "BEA", stage1: false);
+            var battle = RunBattle.Start(run, Data);
+            battle.StartPlayerTurn();
+            var ally = new RuntimeMonster("ALLY", "BEA_MON_003", 20, 2, 0, null);
+            battle.Field.TrySummonAlly(ally, SlotPosition.Front, battle);
+            battle.Queue.Process();
+            var card = Data.Cards.Get("BEA_SKL_003").CreateCard(100, false);
+            battle.Player.Deck.AddToHand(card);
+
+            Assert.AreEqual(PlayResult.Ok, battle.PlayCard(card, ally));
+            battle.Queue.Process();
+            Assert.AreEqual(7, ally.Attack.FinalValue);
+            battle.EndTurn();
+            Assert.AreEqual(2, ally.Attack.FinalValue);
+        }
+
+        [Test]
+        public void FinalJudgment_ExecutesBossAndCannotBeUsedInNextBattleAfterRestore()
+        {
+            var run = Run(7, "HOL", stage1: false);
+            GoTo(run, 3, 9);
+            var battle = RunBattle.Start(run, Data);
+            battle.StartPlayerTurn();
+            var card = Data.Cards.Get("HOL_ACT_002").CreateCard(100, true);
+            battle.Player.Deck.AddToHand(card);
+            var boss = battle.Enemies.Single();
+            boss.CurrentHP = 36;
+
+            Assert.AreEqual(PlayResult.Ok, battle.PlayCard(card, boss));
+            battle.Queue.Process();
+            Assert.AreEqual(BattleOutcome.Victory, battle.EvaluateOutcome());
+            Assert.AreEqual(CardZone.ExhaustPile, card.Zone);
+            RunBattle.Finish(run, battle);
+            RunFlow.CompleteNode(run);
+            run = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map))));
+
+            battle = RunBattle.Start(run, Data);
+            battle.StartPlayerTurn();
+            card = Data.Cards.Get("HOL_ACT_002").CreateCard(100, true);
+            battle.Player.Deck.AddToHand(card);
+            var enemy = battle.Enemies.First();
+            enemy.CurrentHP = 1;
+            int crystal = battle.Player.CurrentCrystal;
+            Assert.AreEqual(PlayResult.InvalidTarget, battle.PlayCard(card, enemy));
+            Assert.AreEqual((CardZone.Hand, crystal, 1), (card.Zone, battle.Player.CurrentCrystal, enemy.CurrentHP));
+        }
+
+        [Test]
+        public void GrowthMonster_DoubleAttackAppliesOnSummonTurn()
+        {
+            var battle = RunBattle.Start(Run(7, "BEA", stage1: false), Data);
+            battle.StartPlayerTurn();
+            var card = Data.Cards.Get("BEA_MON_007").CreateCard(100, false);
+            battle.Player.Deck.AddToHand(card);
+            Assert.AreEqual(PlayResult.Ok, battle.PlayCard(card, null));
+            battle.Queue.Process();
+            Assert.AreEqual(1, battle.Allies.Single().ExtraActionsThisTurn);
+        }
+
         private static void GoTo(RunState run, int floor, int node)
         {
             run.Floor = floor;

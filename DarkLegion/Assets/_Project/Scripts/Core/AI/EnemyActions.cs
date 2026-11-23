@@ -196,7 +196,7 @@ namespace DarkLegion.Core
                 if (without.Count > 0) allies = without;
             }
             if (allies.Count == 0) return ctx.Player;
-            var taunt = allies.FirstOrDefault(a => a.Statuses.Has(StatusType.Taunt));
+            var taunt = allies.FirstOrDefault(a => MonsterEffects.HasTaunt(ctx, a));
             if (taunt != null) return taunt;
             switch (rule)
             {

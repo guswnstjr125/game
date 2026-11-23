@@ -98,6 +98,27 @@ namespace DarkLegion.Core
             ["NEC_ACT_004"] = new[] { "Damage", "HealRatio", null },
             ["NEU_ACT_001"] = new[] { "Draw", "Discard", null },
             ["NEU_ACT_002"] = new[] { "Multiplier", null, null },
+            ["ELE_SKL_001"] = new[] { "Burn", null, null },
+            ["ELE_SKL_002"] = new[] { "Shield", "OnHitBurn", null },
+            ["ELE_SKL_004"] = new[] { "AtkBuff", "EndTurnBurn", null },
+            ["ELE_ACT_001"] = new[] { "Damage", "OnKillSplash", null },
+            ["ELE_ACT_002"] = new[] { "Damage", "BurnedBonus", null },
+            ["ELE_ACT_003"] = new[] { "Burn", "EndTurnBurnConsume", null },
+            ["ELE_ACT_004"] = new[] { "IgniteAllBurnThenApplyBurn", null, null },
+            ["BEA_SKL_001"] = new[] { "Weak", "Vulnerable", null },
+            ["BEA_SKL_002"] = new[] { "DamagePerAlly", null, null },
+            ["BEA_SKL_003"] = new[] { "AtkBuff", "Draw", null },
+            ["BEA_SKL_004"] = new[] { "OnKillBonusDamage", null, null },
+            ["BEA_ACT_001"] = new[] { "Damage", "Vulnerable", null },
+            ["BEA_ACT_002"] = new[] { "ExtraAttackEach", null, null },
+            ["BEA_ACT_003"] = new[] { "AttackCountSet", null, null },
+            ["BEA_ACT_004"] = new[] { "AttackMultiplier", null, null },
+            ["HOL_SKL_001"] = new[] { "Heal", "Cleanse", null },
+            ["HOL_SKL_002"] = new[] { "Shield", null, null },
+            ["HOL_SKL_003"] = new[] { "Damage", "Weak", null },
+            ["HOL_ACT_001"] = new[] { "Damage", null, null },
+            ["HOL_ACT_003"] = new[] { "AtkBuff", "ExecuteBonus", null },
+            ["HOL_ACT_004"] = new[] { "Heal", null, null },
         };
 
         /// <summary>Excel에 백분율 정수로 적힌 수치 (÷100, D-71).</summary>
@@ -150,6 +171,7 @@ namespace DarkLegion.Core
             {
                 var def = defs[row.Str("Card_ID")];
                 def.Exhaust = row.Bool("Exhaust");
+                if (row.Str("Condition") == "HpBelow") def.Params["ExecuteThreshold"] = row.Num("ConditionValue");
                 if (def.Type == CardType.Monster || !ValueNames.TryGetValue(def.Id, out var names)) continue; // 몬스터 수치는 Monster_Effects (D-71)
                 for (int i = 0; i < 3; i++)
                 {
@@ -235,7 +257,20 @@ namespace DarkLegion.Core
                 string effect = row.Str("Effect");
                 if (effect == "SacrificeCrystal") def.SacrificeCrystal = row.Int("Value");
                 else if (effect == "FusionAsClass") r.Fusion.AddClassMimic(cid);
-                else if (row.IsNumber("Value") && seenValue.Add(cid)) def.Params["Value"] = row.Num("Value");
+                else
+                {
+                    def.RequiresMonsterEffectHandler = true;
+                    string key = row.Str("Trigger") + "/" + effect;
+                    if (row.IsNumber("Value")) def.MonsterEffectValues[key] = row.Num("Value");
+                    else if (row.Str("Value").Contains("/"))
+                    {
+                        var values = row.Str("Value").Split('/');
+                        for (int i = 0; i < values.Length; i++)
+                            if (int.TryParse(values[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out int value))
+                                def.MonsterEffectValues[key + "/" + i] = value;
+                    }
+                    if (row.IsNumber("Value") && seenValue.Add(cid)) def.Params["Value"] = row.Num("Value");
+                }
             }
         }
 

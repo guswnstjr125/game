@@ -71,6 +71,7 @@ namespace DarkLegion.Core
         public TriggerBus Triggers { get; } = new TriggerBus();
         /// <summary>카드 정의 (임포터가 채운다). 없으면 카드를 쓸 수 없다.</summary>
         public CardCatalog Cards { get; set; }
+        internal bool FinalJudgmentUsed { get; set; }
         /// <summary>적 행동표 (임포터가 채운다, `10` Enemy_Actions).</summary>
         public EnemyKitCatalog EnemyKits { get; set; }
         /// <summary>융합 레시피·랜덤 풀 (임포터가 채운다, `09` Fusion_Recipes·Fusion_RandomPool).</summary>
@@ -367,9 +368,19 @@ namespace DarkLegion.Core
         /// <summary>
         /// 턴 종료 (`06` §13.1): Burn·Poison 틱 → Burn −1·Shield 소멸·지속 턴 감소 → 손패 버림 → 승패 판정.
         /// </summary>
+        private readonly System.Collections.Generic.List<System.Action> _beforeTurnEndTicks = new System.Collections.Generic.List<System.Action>();
+        private readonly System.Collections.Generic.List<System.Action> _afterTurnEndTicks = new System.Collections.Generic.List<System.Action>();
+
+        internal void BeforeTurnEndTicks(System.Action action) => _beforeTurnEndTicks.Add(action);
+        internal void AfterTurnEndTicks(System.Action action) => _afterTurnEndTicks.Add(action);
+
         public BattleOutcome EndTurn()
         {
             State = BattleState.TurnEnd;
+            MonsterEffects.BeforeStatusTicks(this);
+            foreach (var action in _beforeTurnEndTicks) action();
+            _beforeTurnEndTicks.Clear();
+            Queue.Process();
             var units = LivingUnits();
             foreach (var u in units)
             {
@@ -384,6 +395,8 @@ namespace DarkLegion.Core
             }
             Queue.Process();
             foreach (var u in units) u.Statuses.ExpireAtTurnEnd();
+            foreach (var action in _afterTurnEndTicks) action();
+            _afterTurnEndTicks.Clear();
             if (Player != null) Player.Deck.EndTurn();
             var outcome = EvaluateOutcome();
             // 중간 Wave를 끝낸 턴: 턴 종료가 끝난 뒤 다음 Wave (D-72). 30턴 패배는 위에서 먼저 정해진다

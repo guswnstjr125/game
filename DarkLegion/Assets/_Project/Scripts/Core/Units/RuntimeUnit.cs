@@ -178,6 +178,7 @@ namespace DarkLegion.Core
         public RuntimeEnemy AttackTarget { get; set; }
         /// <summary>이번 턴 추가 행동 횟수 (신속한 지휘). 턴 시작에 0.</summary>
         public int ExtraActionsThisTurn { get; set; }
+        internal int ExecuteThresholdBonus { get; set; }
         /// <summary>누적형 효과의 쌓인 횟수 (망령 전사 등, 상한 판정용). 전투 동안 유지.</summary>
         public int GrowthStacks { get; set; }
 

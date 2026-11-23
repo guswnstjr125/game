@@ -178,7 +178,7 @@ namespace DarkLegion.Core
 
         private static List<string> NormalCards(RunState run, GameDataLoadResult data, BattleRandom rng, int count)
         {
-            var pool = CardPool.Candidates(data.Cards, run.Floor, run.StartClass, NodeKind.Battle, run.Stage1Build);
+            var pool = CardPool.Candidates(data.Cards, run, NodeKind.Battle);
             return CardRewardRoller.Roll(rng, pool, data.Rewards.Row(NodeKind.Battle, run.Floor), count);
         }
 

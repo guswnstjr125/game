@@ -20,6 +20,9 @@ namespace DarkLegion.Core
     public sealed class SaveData
     {
         public int SaveVersion = RunSave.TwoFloorVersion;
+        public bool RareCardsUnlocked;
+        public bool LegendaryCardsUnlocked;
+        public bool FinalJudgmentUsed;
         public string RunId;
         public bool TutorialEnabled;
         public bool TutorialCompleted;
@@ -150,6 +153,9 @@ namespace DarkLegion.Core
             {
                 SaveVersion = run.Mode == RunMode.FiveFloors ? FiveFloorVersion : TwoFloorVersion,
                 RunId = run.RunId,
+                RareCardsUnlocked = run.RareCardsUnlocked,
+                LegendaryCardsUnlocked = run.LegendaryCardsUnlocked,
+                FinalJudgmentUsed = run.FinalJudgmentUsed,
                 TutorialEnabled = run.TutorialEnabled,
                 TutorialCompleted = run.TutorialCompleted,
                 Phase = phase,
@@ -309,6 +315,9 @@ namespace DarkLegion.Core
             var run = new RunState(mode)
             {
                 RunId = save.RunId,
+                RareCardsUnlocked = mode == RunMode.FiveFloors && save.RareCardsUnlocked,
+                LegendaryCardsUnlocked = mode == RunMode.FiveFloors && save.LegendaryCardsUnlocked,
+                FinalJudgmentUsed = mode == RunMode.FiveFloors && save.FinalJudgmentUsed,
                 RngSeed = save.RngSeed,
                 StartClass = save.StartClass,
                 Floor = save.Floor,
@@ -369,6 +378,12 @@ namespace DarkLegion.Core
             var sb = new StringBuilder();
             sb.Append('{');
             Field(sb, "SaveVersion", save.SaveVersion, true);
+            if (save.SaveVersion == RunSave.FiveFloorVersion)
+            {
+                Field(sb, "RareCardsUnlocked", save.RareCardsUnlocked);
+                Field(sb, "LegendaryCardsUnlocked", save.LegendaryCardsUnlocked);
+                Field(sb, "FinalJudgmentUsed", save.FinalJudgmentUsed);
+            }
             Field(sb, "RunId", save.RunId);
             Field(sb, "TutorialEnabled", save.TutorialEnabled);
             Field(sb, "TutorialCompleted", save.TutorialCompleted);
@@ -480,6 +495,12 @@ namespace DarkLegion.Core
                 Gold = Int(root, "Gold"),
                 FusionCharge = Int(root, "FusionCharge")
             };
+            if (save.SaveVersion == RunSave.FiveFloorVersion)
+            {
+                save.RareCardsUnlocked = OptionalBool(root, "RareCardsUnlocked");
+                save.LegendaryCardsUnlocked = OptionalBool(root, "LegendaryCardsUnlocked");
+                save.FinalJudgmentUsed = OptionalBool(root, "FinalJudgmentUsed");
+            }
             save.FreeFusionUsed = OptionalBool(root, "FreeFusionUsed");
             save.FreeFusionPending = OptionalBool(root, "FreeFusionPending");
             if (root.TryGetValue("Consumables", out var consumables) && consumables != null) save.Consumables = StringList(consumables as List<object> ?? throw new InvalidOperationException("Consumables"));

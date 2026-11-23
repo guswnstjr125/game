@@ -27,6 +27,7 @@ namespace DarkLegion.Core
                 a.Command = UnitCommand.Attack;
                 a.AttackTarget = null;
             }
+            MonsterEffects.OnPlayerTurnStart(ctx);
             ctx.Intents.Clear();
             foreach (var e in ctx.Enemies.Where(e => !e.IsDead).ToList())
             {
@@ -54,7 +55,7 @@ namespace DarkLegion.Core
                     if (m.IsDead || !m.Statuses.CanAct) break;
                     var target = m.AttackTarget != null && m.AttackTarget.IsTargetable ? m.AttackTarget : DefaultAllyTarget(ctx);
                     if (target == null) break;
-                    ctx.Queue.EnqueueMain(new DamageAction { Source = m, Target = target, BaseDamage = ctx.EffectiveAttack(m), IsAttack = true });
+                    MonsterEffects.Attack(ctx, m, target);
                     ctx.Queue.Process();
                 }
             }

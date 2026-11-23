@@ -63,7 +63,10 @@ namespace DarkLegion.Core
                     return true;
                 case StatusType.Burn:
                 case StatusType.Poison:
-                    _values[type] = System.Math.Min(MaxDotStacks, Stacks(type) + amount);
+                    int oldStacks = Stacks(type);
+                    _values[type] = System.Math.Min(MaxDotStacks, oldStacks + amount);
+                    if (type == StatusType.Burn && _owner is RuntimeEnemy && _values[type] > oldStacks && context != null)
+                        MonsterEffects.OnEnemyBurnApplied(context);
                     return true;
                 case StatusType.Taunt:
                     _values[type] = 1;
@@ -77,6 +80,14 @@ namespace DarkLegion.Core
                     }
                     return true;
             }
+        }
+
+        internal void ConsumeBurn(int amount)
+        {
+            if (amount <= 0) return;
+            int rest = Stacks(StatusType.Burn) - amount;
+            if (rest <= 0) Remove(StatusType.Burn);
+            else _values[StatusType.Burn] = rest;
         }
 
         public void Remove(StatusType type)

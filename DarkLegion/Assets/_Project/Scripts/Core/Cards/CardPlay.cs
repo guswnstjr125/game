@@ -26,7 +26,8 @@ namespace DarkLegion.Core
         /// <summary>몬스터 카드: 아군 1마리를 고를 수도 있다(피의 사제). 안 고르면 null.</summary>
         OptionalAlly,
         /// <summary>몬스터 카드: 소환 칸 옆의 아군 1마리 (모방 슬라임, D-70). 둘일 때만 반드시 고른다. 검사는 카드의 Validate.</summary>
-        AdjacentAlly
+        AdjacentAlly,
+        SelectedFriendly
     }
 
     /// <summary>카드 사용 요청 하나 (누가·무엇을·어디에).</summary>
@@ -35,6 +36,7 @@ namespace DarkLegion.Core
         public RuntimeCard Card;
         public CardDefinition Def;
         public RuntimeUnit Target;
+        public RuntimeMonster SelectedAttackerOrAlly;
         public SlotPosition? Position;
         /// <summary>카드를 고르는 효과(묘지 도굴, 기회 포착, 연금술)가 고른 카드.</summary>
         public RuntimeCard ChosenCard;
@@ -72,7 +74,12 @@ namespace DarkLegion.Core
             int cost = play.Def.CostFor(play.Card.Upgraded);
             if (ctx.Player.CurrentCrystal < cost) return PlayResult.NotEnoughCrystal;
 
-            if (play.Def.Type == CardType.Monster) return PlayMonster(ctx, play, cost);
+            if (play.Def.Type == CardType.Monster)
+            {
+                if (play.Def.RequiresMonsterEffectHandler && CardEffects.For(play.Def.Id) == null && !MonsterEffects.Handles(play.Def.Id))
+                    return PlayResult.NotImplemented;
+                return PlayMonster(ctx, play, cost);
+            }
 
             var handler = CardEffects.For(play.Def.Id);
             if (handler == null) return play.Def.Type == CardType.Curse ? PlayResult.Unplayable : PlayResult.NotImplemented;
@@ -91,9 +98,10 @@ namespace DarkLegion.Core
         {
             var handler = CardEffects.For(play.Def.Id);
             var targetRule = handler?.Target ?? CardTarget.None;
-            bool takesAlly = targetRule == CardTarget.OptionalAlly || targetRule == CardTarget.AdjacentAlly;
+            bool takesAlly = targetRule == CardTarget.OptionalAlly || targetRule == CardTarget.AdjacentAlly || targetRule == CardTarget.SelectedFriendly;
+            if (targetRule == CardTarget.SelectedFriendly && !TargetOk(ctx, targetRule, play.Target)) return PlayResult.InvalidTarget;
             if (play.Target != null && !takesAlly) return PlayResult.InvalidTarget;
-            if (play.Target != null && !TargetOk(ctx, CardTarget.SelectedAlly, play.Target)) return PlayResult.InvalidTarget;
+            if (play.Target != null && targetRule != CardTarget.SelectedFriendly && !TargetOk(ctx, CardTarget.SelectedAlly, play.Target)) return PlayResult.InvalidTarget;
             // 효과가 소환 칸을 알아야 하므로(모방 슬라임) 자동 배치 칸을 먼저 정한다. 같은 칸을 지정한 것과 같다
             if (!play.Position.HasValue) play.Position = ctx.Field.AutoAllySlot();
             if (play.Position.HasValue && handler?.Validate != null && !handler.Validate(ctx, play)) return PlayResult.InvalidTarget;
@@ -117,6 +125,8 @@ namespace DarkLegion.Core
                 case CardTarget.None: return target == null;
                 case CardTarget.SelectedEnemy: return target is RuntimeEnemy e && e.IsTargetable && ctx.Enemies.Contains(e);
                 case CardTarget.SelectedAlly: return target is RuntimeMonster m && m.IsTargetable && ctx.Allies.Contains(m) && !m.SacrificeReserved;
+                case CardTarget.SelectedFriendly:
+                    return (target != null && target == ctx.Player && !target.IsDead) || TargetOk(ctx, CardTarget.SelectedAlly, target);
                 case CardTarget.OptionalAlly: return target == null || TargetOk(ctx, CardTarget.SelectedAlly, target);
                 default: return false;
             }

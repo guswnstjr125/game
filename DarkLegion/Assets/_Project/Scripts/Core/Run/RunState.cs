@@ -61,6 +61,9 @@ namespace DarkLegion.Core
         public int LastFloor => Stage1Build ? 2 : 5;
         public RunMode Mode { get; }
         public bool Stage1Build => Mode == RunMode.TwoFloors;
+        public bool RareCardsUnlocked { get; internal set; }
+        public bool LegendaryCardsUnlocked { get; internal set; }
+        internal bool FinalJudgmentUsed { get; set; }
         public int CurrentHp;
         public int MaxHp;
         public int Gold;
@@ -147,9 +150,14 @@ namespace DarkLegion.Core
     /// <summary>런 진행: 새 런, 노드 완료(충전·층 이동·승리, D-03·D-66), 포기.</summary>
     public static class RunFlow
     {
-        public static RunState NewRun(string runId, long rngSeed, string startClass, int maxHp, IEnumerable<string> startDeck, IEnumerable<string> startRelics, bool tutorialEnabled = false, RunMode mode = RunMode.TwoFloors)
+        public static RunState NewRun(string runId, long rngSeed, string startClass, int maxHp, IEnumerable<string> startDeck, IEnumerable<string> startRelics, bool tutorialEnabled = false, RunMode mode = RunMode.TwoFloors, MetaSaveDTO meta = null)
         {
             var run = new RunState(mode) { RunId = runId, RngSeed = rngSeed, StartClass = startClass, MaxHp = maxHp, CurrentHp = maxHp, TutorialEnabled = tutorialEnabled };
+            if (!run.Stage1Build)
+            {
+                run.RareCardsUnlocked = meta?.UnlockedCards?.Contains("UNL_CARD_RARE_T1") == true;
+                run.LegendaryCardsUnlocked = meta?.UnlockedCards?.Contains("UNL_CARD_LEG") == true;
+            }
             foreach (var id in startDeck) run.AddCard(id);
             run.Relics.AddRange(startRelics);
             return run;
@@ -231,6 +239,7 @@ namespace DarkLegion.Core
             return new BattleContext(run.NodeSeed)
             {
                 Cards = data.Cards,
+                FinalJudgmentUsed = run.FinalJudgmentUsed,
                 EnemyKits = data.EnemyKits,
                 BossPatterns = data.BossPatterns,
                 Fusion = data.Fusion
@@ -274,6 +283,7 @@ namespace DarkLegion.Core
         {
             run.CurrentHp = System.Math.Max(0, ctx.Player.CurrentHP);
             run.FusionCharge = ctx.Player.FusionCharge;
+            run.FinalJudgmentUsed = ctx.FinalJudgmentUsed;
             if (ctx.IsTutorial && ctx.Outcome != BattleOutcome.None) run.TutorialCompleted = true; // 승리·패배 기록 (`14` §3)
             if (ctx.Outcome == BattleOutcome.Defeat)
             {
