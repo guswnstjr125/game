@@ -528,6 +528,24 @@ namespace DarkLegion.UI
         RectTransform _errorRoot;
         Text _errorText;
 
+        // Editor QA uses a dedicated directory before any save store operation.
+        public static string EditorQaSaveDirectory(string[] args)
+        {
+#if UNITY_EDITOR
+            if (Array.IndexOf(args, "-darkLegionQa") >= 0)
+            {
+                string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "DarkLegion-QA-45", "6cb99920");
+                var directory = new System.IO.DirectoryInfo(path);
+                for (var parent = directory; parent != null; parent = parent.Parent)
+                    if (parent.Exists && (parent.Attributes & System.IO.FileAttributes.ReparsePoint) != 0)
+                        throw new System.IO.IOException("QA 저장 경로에 연결 경로가 있습니다.");
+                directory.Create();
+                return directory.FullName;
+            }
+#endif
+            return null;
+        }
+
         void Start()
         {
             _font = BattleScreenView.LoadFont();
@@ -545,7 +563,8 @@ namespace DarkLegion.UI
                 foreach (var row in _data.Rows("Relics_MVP")) _texts[row.Str("Relic_ID")] = row.Str("Text_KO");
                 foreach (var row in _data.Rows("Consumables")) _texts[row.Str("CON_ID")] = row.Str("Text_KO");
                 _loaded = GameDataLoader.Load(_data);
-                string directory = SaveDirectory ?? System.IO.Path.Combine(Application.persistentDataPath, "SaveData");
+                string directory = SaveDirectory ?? EditorQaSaveDirectory(Environment.GetCommandLineArgs())
+                    ?? System.IO.Path.Combine(Application.persistentDataPath, "SaveData");
                 _store = new SaveFileStore(directory);
                 _store.CleanupTemporaryFiles();
                 ShowTitle();

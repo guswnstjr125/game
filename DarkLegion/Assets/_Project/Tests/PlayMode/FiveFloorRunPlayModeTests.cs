@@ -73,6 +73,19 @@ namespace DarkLegion.Tests.PlayMode
             return go != null && go.activeInHierarchy;
         }
 
+        [Test]
+        public void EditorQaFlag_UsesDedicatedDirectory()
+        {
+            var type = Type.GetType("DarkLegion.UI.RunMapView, Assembly-CSharp");
+            Assert.NotNull(type);
+            var resolve = type.GetMethod("EditorQaSaveDirectory");
+            Assert.IsNull(resolve.Invoke(null, new object[] { Array.Empty<string>() }));
+            var path = (string)resolve.Invoke(null, new object[] { new[] { "-darkLegionQa" } });
+            Assert.AreEqual(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "DarkLegion-QA-45", "6cb99920"), path);
+            Assert.AreNotEqual(System.IO.Path.Combine(Application.persistentDataPath, "SaveData"), path);
+            Assert.IsTrue(System.IO.Directory.Exists(path));
+        }
+
         [UnityTest]
         public IEnumerator Title_OffersBothModes_AndFiveFloorShowsLockedClassesWithCondition()
         {

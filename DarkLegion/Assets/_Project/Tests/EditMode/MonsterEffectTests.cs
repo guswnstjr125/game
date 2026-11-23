@@ -512,6 +512,31 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(_ctx.Graveyard.Contains(ally)); var second = Summon("NEC_MON_006", SlotPosition.Middle); KillAlly(second); Assert.IsTrue(second.IsDead);
         }
         [Test]
+        public void Archangel_RevivesAnAllyExecutedByF4AuraOnlyOnce()
+        {
+            UseFullCardCatalog();
+            var ally = Summon("NEU_MON_003", SlotPosition.Middle);
+            Summon("HOL_MON_012", SlotPosition.Back);
+            var boss = new RuntimeEnemy("F4", "ENE_4F_BOS_001", 87, 14, 0, true);
+            _ctx.Field.PlaceEnemy(boss, SlotPosition.Front, _ctx);
+            var hit = new EnemyActionDef { ActionType = "AoE", Value = 3 };
+            EnemyAi.Execute(_ctx, boss, new EnemyActionDef { ActionType = "ExecuteAura", Value = 25, Duration = 2 });
+            var card = ally.SourceCard;
+            ally.CurrentHP = 4;
+            EnemyAi.Execute(_ctx, boss, hit);
+            _ctx.Queue.Process();
+            Assert.IsFalse(ally.IsDead);
+            Assert.AreEqual(5, ally.CurrentHP);
+            Assert.AreEqual(SlotPosition.Middle, _ctx.Field.PositionOf(ally));
+            Assert.AreSame(card, _ctx.Player.Deck.OnField.Single(c => c.InstanceId == card.InstanceId));
+
+            ally.CurrentHP = 4;
+            EnemyAi.Execute(_ctx, boss, hit);
+            _ctx.Queue.Process();
+            Assert.IsTrue(ally.IsDead);
+        }
+
+        [Test]
         public void Archangel_ExcludesSacrificeAndTokenButCanReviveItself()
         {
             UseFullCardCatalog(); var angel = Summon("HOL_MON_012", SlotPosition.Back); var sacrificed = Summon("NEC_MON_001", SlotPosition.Front);
