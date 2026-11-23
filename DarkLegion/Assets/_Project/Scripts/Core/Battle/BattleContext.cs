@@ -253,7 +253,11 @@ namespace DarkLegion.Core
                 monster.CurrentHP = System.Math.Min(monster.MaxHP.FinalValue, ratioHp);
             }
             monster.LastDeathPosition = null;
-            if (Field.RestoreRevivedAlly(monster, slot.Value, this)) return true;
+            if (Field.RestoreRevivedAlly(monster, slot.Value, this))
+            {
+                MonsterEffects.ResetExtraActions(this, monster);
+                return true;
+            }
             monster.MarkDead();
             Graveyard.Add(monster);
             Player.Deck.ReturnFromField(monster.SourceCard);

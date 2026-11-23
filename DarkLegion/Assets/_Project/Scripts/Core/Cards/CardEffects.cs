@@ -539,12 +539,19 @@ namespace DarkLegion.Core
             || m.DataId == "BEA_MON_012"
             || (m.DataId == "BEA_MON_010" && c.Field.PositionOf(m) == SlotPosition.Front);
 
+        internal static void ResetExtraActions(BattleContext c, RuntimeMonster m)
+        {
+            m.ExtraActionsThisTurn = m.DataId == "BEA_MON_007"
+                ? MonsterAmount(c, m, "AttackCount/ExtraAttack") - 1
+                : 0;
+        }
+
         internal static void OnPlayerTurnStart(BattleContext c)
         {
             foreach (var m in c.Allies.Where(a => !a.IsDead).ToArray())
             {
                 if (m.DataId == "BEA_MON_007")
-                    m.ExtraActionsThisTurn = MonsterAmount(c, m, "AttackCount/ExtraAttack") - 1;
+                    ResetExtraActions(c, m);
                 if (m.DataId == "HOL_MON_003")
                 {
                     var lowest = c.Allies.Where(a => !a.IsDead).OrderBy(a => a.CurrentHP)
@@ -719,7 +726,7 @@ namespace DarkLegion.Core
                     Trigger(c, "SummonPoison", x => StatusAllEnemies(x, StatusType.Poison, MonsterAmount(x, m, "OnSummon/ApplyStatus:Poison")));
                     break;
                 case "BEA_MON_007":
-                    m.ExtraActionsThisTurn = MonsterAmount(c, m, "AttackCount/ExtraAttack") - 1;
+                    ResetExtraActions(c, m);
                     break;
                 case "BEA_MON_001":
                     for (int i = 0; i < MonsterAmount(c, m, "OnSummon/Attack"); i++)

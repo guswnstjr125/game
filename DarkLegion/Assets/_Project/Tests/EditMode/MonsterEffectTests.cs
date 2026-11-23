@@ -494,6 +494,55 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(PlayResult.InvalidTarget, _ctx.PlayCard(prayer, ally)); Assert.AreEqual(3, _ctx.Player.CurrentCrystal);
             Assert.AreEqual(CardZone.Hand, prayer.Zone); Assert.IsTrue(ally.IsDead); Assert.IsTrue(_ctx.Graveyard.Contains(ally));
         }
+        [TestCase(false, false, 4, 9)]
+        [TestCase(false, true, 5, 9)]
+        [TestCase(true, false, 3, 5)]
+        public void Revival_ClearsFrenzyButPreservesTwinSerpentAttacks(
+            bool archangel, bool upgradedPrayer, int expectedCrystal, int expectedHp)
+        {
+            UseFullCardCatalog();
+            var serpent = Summon("BEA_MON_007", SlotPosition.Front, upgraded: true);
+            if (archangel) Summon("HOL_MON_012", SlotPosition.Back);
+            Enemy(SlotPosition.Front, hp: 100);
+            var frenzy = InHand("BEA_ACT_003");
+            Assert.AreEqual(1, serpent.ExtraActionsThisTurn, "쌍두사의 기본 공격은 2회");
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(frenzy, serpent));
+            _ctx.Queue.Process();
+            Assert.AreEqual(2, serpent.ExtraActionsThisTurn, "광란을 쓰면 공격 3회");
+
+            _ctx.Player.CurrentCrystal = 3;
+            if (archangel)
+            {
+                KillAlly(serpent);
+                Assert.IsEmpty(_ctx.Player.Deck.ExhaustPile);
+            }
+            else
+            {
+                Assert.AreEqual(SacrificeResult.Ok, _ctx.Sacrifice(serpent));
+                _ctx.Queue.Process();
+                Assert.AreEqual(5, _ctx.Player.CurrentCrystal, "희생으로 Crystal 2 획득");
+                var prayer = InHand("HOL_SKL_004", upgraded: upgradedPrayer);
+                Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(prayer, serpent));
+                _ctx.Queue.Process();
+                CollectionAssert.AreEqual(new[] { prayer }, _ctx.Player.Deck.ExhaustPile);
+            }
+
+            Assert.AreEqual(expectedCrystal, _ctx.Player.CurrentCrystal);
+            Assert.AreSame(serpent, _ctx.Field.At(TeamType.Player, SlotPosition.Front));
+            Assert.AreEqual(CardZone.OnField, serpent.SourceCard.Zone);
+            Assert.IsTrue(serpent.SourceCard.Upgraded);
+            Assert.AreEqual(18, serpent.MaxHP.FinalValue);
+            Assert.AreEqual(expectedHp, serpent.CurrentHP);
+
+            int attacks = 0;
+            _ctx.Triggers.AllyAttacked += (_, attacker, target, killed) =>
+            {
+                if (attacker == serpent) attacks++;
+            };
+            _ctx.EndPlayerTurn();
+            Assert.AreEqual(2, attacks, "부활한 턴에는 고유 공격 횟수만 유지");
+        }
+
         [Test]
         public void Archangel_HealsCleansesAndRevivesOneAllyAtFiveHp()
         {
