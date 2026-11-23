@@ -41,6 +41,7 @@ namespace DarkLegion.UI
         Button _fusion;
         RectTransform _modalRoot;
         Text _modalText;
+        RectTransform _reviveScroll;
         Button _resultButton;
         GameObject _canvasGo;
         GameObject _eventsGo;
@@ -198,31 +199,57 @@ namespace DarkLegion.UI
             var corpses = _session.Context.Graveyard.OfType<RuntimeMonster>()
                 .Where(m => _session.Context.CanReviveAlly(m)).ToArray();
             if (corpses.Length == 0) return;
-            ShowModal("부활할 아군을 선택하세요.", CloseModal, "취소");
+            ShowModal("", CloseModal, "취소");
+            var heading = Box(_modalRoot, Color.clear, 620, 40);
+            heading.GetComponent<Image>().raycastTarget = false;
+            Place(heading, 0f, 232f);
+            Label(heading, "부활할 아군을 선택하세요.", 22);
+
+            _reviveScroll = Box(_modalRoot, new Color(0f, 0f, 0f, 0.25f), 620, 360);
+            heading.SetParent(_reviveScroll, true);
+            _reviveScroll.name = "ReviveTargets";
+            var viewport = Stretch(_reviveScroll);
+            viewport.gameObject.AddComponent<RectMask2D>();
+            var content = Stretch(viewport);
+            content.anchorMin = new Vector2(0f, 1f);
+            content.anchorMax = Vector2.one;
+            content.pivot = new Vector2(0.5f, 1f);
+            content.sizeDelta = new Vector2(0f, corpses.Length * 56f + 8f);
+            content.anchoredPosition = Vector2.zero;
+            var scroll = _reviveScroll.gameObject.AddComponent<ScrollRect>();
+            scroll.viewport = viewport;
+            scroll.content = content;
+            scroll.horizontal = false;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 40f;
+
             for (int i = 0; i < corpses.Length; i++)
             {
                 var corpse = corpses[i];
-                var button = ActionButton(_modalRoot, NameOf(corpse.DataId) + " · HP " + corpse.MaxHP.FinalValue,
-                    new Vector2(0f, 140f - i * 64f), () =>
+                // 부활 시 최대 HP의 임시 보정은 초기화된다.
+                int maxHp = corpse.MaxHP.BaseValue;
+                int reviveHp = Math.Max(1, (int)Math.Ceiling(maxHp * 0.5));
+                var button = ActionButton(content,
+                    NameOf(corpse.DataId) + $" · 최대 HP {maxHp} · 부활 HP {reviveHp}",
+                    new Vector2(0f, -32f - i * 56f), () =>
                     {
                         _session.TryPlay(cardInstance, corpse.UnitId);
                         CloseModal();
                         Refresh();
                     });
                 button.name = "ReviveTarget_" + corpse.SourceCard.InstanceId;
-                button.GetComponent<RectTransform>().sizeDelta = new Vector2(420f, 48f);
+                var rect = (RectTransform)button.transform;
+                rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1f);
+                rect.sizeDelta = new Vector2(580f, 48f);
             }
         }
 
         void ClearReviveTargets()
         {
-            for (int i = _modalRoot.childCount - 1; i >= 0; i--)
-            {
-                var child = _modalRoot.GetChild(i);
-                if (!child.name.StartsWith("ReviveTarget_", StringComparison.Ordinal)) continue;
-                child.gameObject.SetActive(false);
-                Destroy(child.gameObject);
-            }
+            if (_reviveScroll == null) return;
+            _reviveScroll.gameObject.SetActive(false);
+            Destroy(_reviveScroll.gameObject);
+            _reviveScroll = null;
         }
 
         void ClickAlly(SlotView slot)

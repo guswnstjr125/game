@@ -87,6 +87,83 @@ namespace DarkLegion.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator RevivePicker_KeepsCancelOutsideScrollableTargets()
+        {
+            var meta = MetaSaveDTO.New();
+            meta.TutorialDone = true;
+            Assert.IsTrue(new SaveFileStore(_saveDirectory).SaveMeta(meta));
+            yield return OpenTitle();
+            yield return Press(b => b.name == "NewGameFive", "5층 모드");
+            yield return Press(b => b.name == "Class_NEC", "강령술사");
+            yield return Press(b => TextOf(b).StartsWith("F1-N1"), "첫 전투");
+            var view = GameObject.Find("BattleScreen").GetComponents<Component>()
+                .Single(c => c.GetType().Name == "BattleScreenView");
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var session = (BattleScreenSession)view.GetType().GetField("_session", flags).GetValue(view);
+            var ctx = session.Context;
+            var deck = ctx.Player.Deck;
+            deck.DiscardHand();
+            var prayer = ctx.Cards.Get("HOL_SKL_004").CreateCard(deck.NextInstanceId(), false);
+            deck.PlaceOnTop(new[] { prayer });
+            deck.Draw(1);
+            ctx.Player.CurrentCrystal = 3;
+            var open = view.GetType().GetMethod("OpenRevivePicker", flags);
+            int added = 0;
+            foreach (int count in new[] { 0, 1, 6, 7, 10 })
+            {
+                while (added < count)
+                {
+                    var card = new RuntimeCard(deck.NextInstanceId(), "NEU_MON_003", 1);
+                    deck.PlaceOnTop(new[] { card });
+                    deck.Draw(1);
+                    deck.DiscardFromHand(card);
+                    var corpse = new RuntimeMonster("QA-" + added++, card.CardId, 11, 1, 0, card);
+                    typeof(RuntimeUnit).GetMethod("MarkDead", flags).Invoke(corpse, null);
+                    ctx.Graveyard.Add(corpse);
+                }
+                open.Invoke(view, new object[] { prayer.InstanceId });
+                yield return null;
+                var scroll = UnityEngine.Object.FindObjectsByType<ScrollRect>(FindObjectsSortMode.None)
+                    .SingleOrDefault(x => x.name == "ReviveTargets");
+                if (count == 0)
+                {
+                    Assert.IsNull(scroll);
+                    continue;
+                }
+
+                Assert.NotNull(scroll);
+                Assert.NotNull(scroll.viewport.GetComponent<RectMask2D>());
+                Assert.AreEqual(count, scroll.content.childCount);
+                var cancel = Named("Cancel");
+                Assert.NotNull(cancel);
+                Assert.IsFalse(cancel.transform.IsChildOf(scroll.transform));
+                Assert.Less(((RectTransform)cancel.transform).anchoredPosition.y + 20,
+                    ((RectTransform)scroll.transform).anchoredPosition.y - scroll.viewport.rect.height / 2);
+                var last = scroll.content.GetChild(count - 1).GetComponent<Button>();
+                StringAssert.Contains("최대 HP 11", TextOf(last));
+                StringAssert.Contains("부활 HP 6", TextOf(last));
+                if (count >= 9)
+                {
+                    scroll.verticalNormalizedPosition = 0;
+                    yield return null;
+                    var pos = scroll.viewport.InverseTransformPoint(last.transform.position);
+                    Assert.IsTrue(scroll.viewport.rect.Contains(new Vector2(pos.x, pos.y)));
+                    last.onClick.Invoke();
+                    Assert.AreEqual(6, ctx.Allies.Single(a => a.UnitId == "QA-9").CurrentHP);
+                    Assert.AreEqual(2, ctx.Player.CurrentCrystal);
+                    CollectionAssert.Contains(deck.ExhaustPile, prayer);
+                }
+                else
+                {
+                    cancel.onClick.Invoke();
+                    Assert.AreEqual(3, ctx.Player.CurrentCrystal);
+                    CollectionAssert.Contains(deck.Hand, prayer);
+                }
+                yield return null;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator Title_OffersBothModes_AndFiveFloorShowsLockedClassesWithCondition()
         {
             yield return OpenTitle();
