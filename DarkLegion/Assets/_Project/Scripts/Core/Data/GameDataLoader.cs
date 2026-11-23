@@ -374,9 +374,25 @@ namespace DarkLegion.Core
                     ActionType = type,
                     Value = row.Num("Value"),
                     Status = row.Str("Status"),
-                    Duration = row.Int("Duration"),
+                    Duration = int.TryParse(row.Str("Duration"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int duration) ? duration : row.Int("Duration"),
                     Target = row.Str("Target"),
+                    RepeatCount = id == "ENE_5F_ABY_002" && row.Str("Action_ID") == "DOUBLE" ? 2 : 1,
+                    PenetrationRate = id == "ENE_5F_ELT_002" && row.Str("Action_ID") == "PIERCE" ? 0.5f : 0f,
                 };
+                if (type == "ApplyStatus" && def.Status.Contains("+"))
+                {
+                    var statuses = def.Status.Split('+');
+                    var durations = row.Str("Duration").Split('/');
+                    if (statuses.Length != 2 || durations.Length != 2
+                        || !int.TryParse(durations[0], out def.Duration)
+                        || !int.TryParse(durations[1], out def.SecondaryDuration))
+                    {
+                        r.Errors.Add($"Enemy_Actions/{id}/{def.ActionId}: invalid combined status");
+                        continue;
+                    }
+                    def.Status = statuses[0];
+                    def.SecondaryStatus = statuses[1];
+                }
                 if (type == "Summon")
                 {
                     def.SpawnId = row.Str("Value");

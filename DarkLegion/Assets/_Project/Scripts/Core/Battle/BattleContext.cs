@@ -126,7 +126,7 @@ namespace DarkLegion.Core
                 return actions;
             }
             var pick = BrainOf(e)?.Decide(e, this);
-            return pick?.Tag is EnemyActionDef d ? new[] { d } : null;
+            return pick?.Tag is EnemyActionDef d ? d.RepeatCount == 1 ? new[] { d } : System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Repeat(d, d.RepeatCount)) : null;
         }
 
         /// <summary>확정한 행동을 Bind·Stun으로 실행하지 못했을 때 결정을 되돌린다 (D-55 #4).</summary>

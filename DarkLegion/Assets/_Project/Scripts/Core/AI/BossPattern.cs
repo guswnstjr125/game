@@ -95,10 +95,10 @@ namespace DarkLegion.Core
                     }
                     break;
                 }
+                case "Execute":
+                    list.Add(new EnemyActionDef { ActionId = id, ActionType = Action, Value = ThresholdPct, Target = TargetRule });
+                    break;
                 default:
-                    // SelfHeal·Execute·ExecuteAura·RemoveShield·CrystalDrain·AddCurseCard는 효과 구현이 범위 밖이다 (D-79).
-                    // 행은 깨지지 않게 행동으로 남긴다. 실행은 EnemyAi가 로그만 남기고 넘어간다.
-                    // ThresholdPct·CurseId는 BossStep에만 있고, 이 행동 정의에는 아직 넣지 않는다.
                     list.Add(new EnemyActionDef { ActionId = id, ActionType = Action, Value = Damage, Target = TargetRule });
                     break;
             }

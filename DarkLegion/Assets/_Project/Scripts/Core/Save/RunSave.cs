@@ -282,7 +282,7 @@ namespace DarkLegion.Core
             if (save.Phase != RunSavePhase.RestPending && save.Rest != null) throw new InvalidOperationException("unexpected rest pending body");
             if (save.Phase != RunSavePhase.SettlementPending && save.Settlement != null) throw new InvalidOperationException("unexpected settlement pending body");
             if (save.BattleEntryEvent != null && (save.Phase != RunSavePhase.BattleEntry || save.BattleEntryEvent.Outcome == null || !save.BattleEntryEvent.Outcome.ForcedBattle || save.BattleEntryEvent.Result == null || !save.BattleEntryEvent.Result.ForcedBattle || save.BattleEntryEvent.NodeId != save.Map?.CurrentNodeId)) throw new InvalidOperationException("unexpected battle-entry event");
-            if (save.Floor < 1 || save.Floor > 5 || save.StageIndex < 0 || save.StageIndex > 8)
+            if (save.Floor < 1 || save.Floor > (mode == RunMode.FiveFloors ? 5 : 2) || save.StageIndex < 0 || save.StageIndex > 8)
                 throw new InvalidOperationException($"bad position F{save.Floor} index {save.StageIndex}");
             if (save.Gold < 0 || save.FusionCharge < 0 || save.FusionCharge > FusionSystem.MaxCharge || save.ShopRemovalsUsed < 0 || save.ShopRemovalsUsed > 2)
                 throw new InvalidOperationException("run economy state is invalid");

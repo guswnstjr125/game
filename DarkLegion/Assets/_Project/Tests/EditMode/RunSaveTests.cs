@@ -210,6 +210,20 @@ namespace DarkLegion.Tests.EditMode
                 (restored.CurrentNodeId, restored.Outcome, restored.VisitedNodeIds.Count));
         }
 
+        [TestCase(1, 3)]
+        [TestCase(2, 6)]
+        public void RunSlot_CannotRestoreFloorBeyondItsMode(int version, int invalidFloor)
+        {
+            var run = RunFlow.NewRun("RUN-5", 7, "NEC", 80,
+                StageOneBattleSim.NecStartDeck, Array.Empty<string>(), mode: RunMode.FiveFloors);
+            for (int i = 0; i < 18; i++) RunFlow.CompleteNode(run);
+            var save = RunSave.Capture(run, RunSavePhase.Map);
+            save.SaveVersion = version;
+            save.Floor = invalidFloor;
+            save.Map.CurrentNodeId = RunState.NodeId(invalidFloor, 1);
+            Assert.Throws<InvalidOperationException>(() => RunSave.Restore(save));
+        }
+
         [Test]
         public void LegacyV1Slot_RestoresTwoFloorsAndWritesV1Again()
         {

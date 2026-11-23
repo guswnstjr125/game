@@ -12,6 +12,7 @@ namespace DarkLegion.Core
         public bool IsCritical;
         public bool IgnoreDefense;
         public bool IgnoreShield;
+        public float PenetrationRate;
         /// <summary>Burn·Poison 틱이면 true: 스택 값 그대로, DEF·Weak·Vulnerable 무시 (D-01).</summary>
         public bool IsStatusTick;
         /// <summary>행동 배율 (적 강타 ×1.5, 독물기 ×0.5). 0이면 1.</summary>
@@ -38,6 +39,7 @@ namespace DarkLegion.Core
                     TargetDef = Target.EffectiveDefense,
                     TargetVulnerable = Target.Statuses.Has(StatusType.Vulnerable),
                     IgnoreDefense = IgnoreDefense,
+                    PenetrationRate = PenetrationRate,
                     FlatReduction = MonsterEffects.DamageReductionFor(context, Target)
                 });
             int absorbed = damage > 0 && !IgnoreShield ? Target.Statuses.Absorb(damage) : 0;
@@ -49,7 +51,21 @@ namespace DarkLegion.Core
             if (killed)
             {
                 context.Queue.EnqueueDeath(new DeathAction { Unit = Target });
+                if (Source is RuntimeEnemy killer && Target.Team == TeamType.Player)
+                {
+                    var actions = context.EnemyKits?.Get(killer.DataId);
+                    if (actions != null)
+                        foreach (var action in actions)
+                            if (action.Condition == "Passive:OnKill" && action.ActionType == "Heal")
+                                context.Heal(killer, (int)action.Value);
+                }
             }
+            if (!IsStatusTick && Source != null && Source.Team == TeamType.Player
+                && Target is RuntimeEnemy counter && counter.CounterDamage > 0)
+                context.Queue.EnqueueTrigger(new DamageAction
+                {
+                    Source = counter, Target = Source, BaseDamage = counter.CounterDamage, IsStatusTick = true
+                });
             if (IsAttack && Source is RuntimeMonster attacker) context.Triggers.RaiseAllyAttacked(context, attacker, Target, killed);
             if (!IsStatusTick && Source is RuntimeEnemy enemy && !(Target is RuntimeEnemy)) context.Triggers.RaiseEnemyAttackHit(context, enemy, Target);
         }

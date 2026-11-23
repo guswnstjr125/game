@@ -53,6 +53,204 @@ namespace DarkLegion.Tests.EditMode
 
         // ---------- 새 런·진행 ----------
 
+        private static BattleContext LaterBattle(int floor, int node, long seed = 1)
+        {
+            var run = RunFlow.NewRun("RUN-LATE", seed, "NEC", 80, StageOneBattleSim.NecStartDeck,
+                new[] { "REL_BLOOD_CHALICE" }, mode: RunMode.FiveFloors);
+            run.Floor = floor;
+            run.StageIndex = node - 1;
+            return RunBattle.Start(run, Loaded);
+        }
+
+        [TestCase(3, "ENE_3F_FLS_002", "ENE_3F_FLS_003", "ENE_3F_FLS_001", "ENE_3F_ELT_001", "ENE_3F_ELT_002")]
+        [TestCase(4, "ENE_4F_JUD_002", "ENE_4F_JUD_003", "ENE_4F_JUD_001", "ENE_4F_ELT_001", "ENE_4F_ELT_001")]
+        [TestCase(5, "ENE_5F_ABY_003", "ENE_5F_ABY_002", "ENE_5F_ABY_001", "ENE_5F_ELT_001", "ENE_5F_ELT_002")]
+        public void LaterEncounters_UseDesignWavesAndEliteVariants(int floor, string first, string second, string waveTwo,
+            string eliteA, string eliteB)
+        {
+            var battle = Enumerable.Range(1, 40).Select(seed => LaterBattle(floor, 2, seed))
+                .First(ctx => ctx.PendingWaveCount == 1);
+            CollectionAssert.AreEqual(new[] { first, second }, battle.Enemies.Select(e => e.DataId));
+            foreach (var enemy in battle.Enemies.ToArray())
+                battle.Queue.EnqueueMain(new DamageAction { Source = battle.Player, Target = enemy, BaseDamage = enemy.CurrentHP, IsStatusTick = true });
+            battle.Queue.Process();
+            Assert.AreEqual(BattleOutcome.None, battle.EndTurn());
+            Assert.AreEqual(0, battle.PendingWaveCount);
+            Assert.AreEqual(waveTwo, battle.Enemies.Single().DataId);
+
+            var elites = Enumerable.Range(1, 40).Select(seed => LaterBattle(floor, 5, seed).Enemies[0].DataId).Distinct();
+            CollectionAssert.AreEquivalent(new[] { eliteA, eliteB }.Distinct(), elites);
+        }
+
+        [Test]
+        public void FloorFiveRegularEnemy_WeakAndBurnUseSeparateAmounts()
+        {
+            var ctx = LaterBattle(5, 1);
+            ctx.StartPlayerTurn();
+            var caster = ctx.Enemies.Single(e => e.DataId == "ENE_5F_ABY_001");
+            Assert.AreEqual(IntentKind.Debuff, ctx.IntentOf(caster));
+            EnemyAi.Execute(ctx, caster, ctx.Intents[caster].Single());
+            ctx.Queue.Process();
+            Assert.AreEqual(1, ctx.Player.Statuses.Stacks(StatusType.Weak));
+            Assert.AreEqual(1, ctx.Player.Statuses.Stacks(StatusType.Burn));
+        }
+
+        [Test]
+        public void FloorFiveRegularEnemy_DoubleRetainsTwoOrderedHits()
+        {
+            var ctx = LaterBattle(5, 1);
+            var attacker = ctx.Enemies.Single(e => e.DataId == "ENE_5F_ABY_002");
+            attacker.CurrentHP = 1;
+            ctx.StartPlayerTurn();
+            var hits = ctx.Intents[attacker];
+            CollectionAssert.AreEqual(new[] { "DOUBLE", "DOUBLE" }, hits.Select(h => h.ActionId));
+        }
+
+        [Test]
+        public void FloorFiveRegularEnemy_DrainAppliesAtNextPlayerTurn()
+        {
+            var ctx = LaterBattle(5, 2);
+            ctx.StartPlayerTurn();
+            var caster = ctx.Enemies.Single(e => e.DataId == "ENE_5F_ABY_003");
+            EnemyAi.Execute(ctx, caster, ctx.Intents[caster].Single());
+            ctx.Queue.Process();
+            ctx.StartPlayerTurn();
+            Assert.AreEqual(2, ctx.Player.CurrentCrystal);
+            ctx.StartPlayerTurn();
+            Assert.AreEqual(3, ctx.Player.CurrentCrystal);
+        }
+
+        [Test]
+        public void FloorFourFortify_ExpiresAtSecondFollowingEnemyTurn()
+        {
+            var ctx = LaterBattle(4, 1);
+            var enemy = ctx.Enemies[0];
+            int baseDefense = enemy.EffectiveDefense;
+            var action = Loaded.EnemyKits.Get(enemy.DataId).Single(d => d.ActionId == "FORTIFY");
+            EnemyAi.Execute(ctx, enemy, action);
+            ctx.Queue.Process();
+            Assert.AreEqual(baseDefense + 1, enemy.EffectiveDefense);
+            ctx.EndPlayerTurn();
+            Assert.AreEqual(baseDefense + 1, enemy.EffectiveDefense);
+            ctx.EndPlayerTurn();
+            Assert.AreEqual(baseDefense, enemy.EffectiveDefense);
+        }
+
+        [Test]
+        public void FloorThreeElite_FeastsOnlyOnItsOwnKill()
+        {
+            var ctx = Enumerable.Range(1, 40).Select(seed => LaterBattle(3, 5, seed))
+                .First(c => c.Enemies[0].DataId == "ENE_3F_ELT_001");
+            var elite = ctx.Enemies[0];
+            elite.CurrentHP = 10;
+            var victim = new RuntimeMonster("ALLY", "ALLY", 4, 1, 0, null);
+            ctx.Field.TrySummonAlly(victim, SlotPosition.Front, ctx);
+            ctx.Queue.EnqueueMain(new DamageAction { Source = elite, Target = victim, BaseDamage = 10 });
+            ctx.Queue.Process();
+            Assert.IsTrue(victim.IsDead);
+            Assert.AreEqual(18, elite.CurrentHP);
+        }
+
+        [Test]
+        public void FloorThreeElite_ReflectsFixedDamageUntilOwnTurn()
+        {
+            var ctx = Enumerable.Range(1, 40).Select(seed => LaterBattle(3, 5, seed))
+                .First(c => c.Enemies[0].DataId == "ENE_3F_ELT_002");
+            var elite = ctx.Enemies[0];
+            var action = Loaded.EnemyKits.Get(elite.DataId).Single(d => d.ActionId == "COUNTER");
+            var attacker = new RuntimeMonster("ALLY", "ALLY", 20, 1, 9, null);
+            ctx.Field.TrySummonAlly(attacker, SlotPosition.Front, ctx);
+            EnemyAi.Execute(ctx, elite, action);
+            ctx.Queue.Process();
+            ctx.Queue.EnqueueMain(new DamageAction { Source = attacker, Target = elite, BaseDamage = 1, IsAttack = true });
+            ctx.Queue.Process();
+            Assert.AreEqual(17, attacker.CurrentHP);
+            attacker.Command = UnitCommand.Defend;
+            ctx.EndPlayerTurn();
+            ctx.Queue.EnqueueMain(new DamageAction { Source = attacker, Target = elite, BaseDamage = 1, IsAttack = true });
+            ctx.Queue.Process();
+            Assert.AreEqual(17, attacker.CurrentHP);
+        }
+
+        [Test]
+        public void FloorFiveBoss_SummonsUnscaledVoidDemonOnEachPhaseTwoT0()
+        {
+            var ctx = LaterBattle(5, 9);
+            var boss = ctx.Enemies.Single();
+            boss.CurrentHP = 50;
+            ctx.StartPlayerTurn();
+            Assert.AreEqual(IntentKind.Summon, ctx.IntentOf(boss));
+            ctx.EndPlayerTurn();
+
+            var summon = ctx.Enemies.Single(e => e.SummonedBy == boss);
+            Assert.AreEqual(("ENE_5F_ABY_002", 26, 10, 1),
+                (summon.DataId, summon.CurrentHP, summon.Attack.FinalValue, summon.Defense.FinalValue));
+            for (int i = 0; i < 3; i++)
+            {
+                ctx.StartPlayerTurn();
+                ctx.EndPlayerTurn();
+            }
+            Assert.AreEqual(2, ctx.Enemies.Count(e => e.SummonedBy == boss));
+        }
+
+        [Test]
+        public void FloorFourBoss_RemovesAllShieldFromPlayerSide()
+        {
+            var ctx = LaterBattle(4, 9);
+            var boss = ctx.Enemies.Single();
+            var ally = new RuntimeMonster("ALLY", "ALLY", 20, 1, 0, null);
+            ctx.Field.TrySummonAlly(ally, SlotPosition.Front, ctx);
+            ctx.Player.Statuses.Apply(StatusType.Shield, 5, ctx);
+            ally.Statuses.Apply(StatusType.Shield, 4, ctx);
+            var action = Loaded.BossPatterns.Get(boss.DataId).Single(d => d.Action == "RemoveShield");
+            EnemyAi.Execute(ctx, boss, action.ToActions(boss.DataId).Single());
+            ctx.Queue.Process();
+            Assert.AreEqual((0, 0), (ctx.Player.Shield, ally.Shield));
+        }
+
+        [TestCase(3, "ENE_3F_BOS_001", 73, 11)]
+        [TestCase(4, "ENE_4F_BOS_001", 87, 14)]
+        [TestCase(5, "ENE_5F_BOS_001", 101, 16)]
+        public void LaterBoss_UsesUnscaledEncounterAndCanBeDefeated(int floor, string id, int hp, int atk)
+        {
+            var ctx = LaterBattle(floor, 9);
+            var boss = ctx.Enemies.Single();
+            Assert.AreEqual((id, hp, atk, true), (boss.DataId, boss.CurrentHP, boss.Attack.FinalValue, boss.IsBoss));
+            ctx.StartPlayerTurn();
+            Assert.IsNotEmpty(ctx.Intents[boss]);
+            ctx.Queue.EnqueueMain(new DamageAction { Source = ctx.Player, Target = boss, BaseDamage = hp, IsStatusTick = true });
+            ctx.Queue.Process();
+            Assert.AreEqual(BattleOutcome.Victory, ctx.EvaluateOutcome());
+        }
+
+        [Test]
+        public void FloorThreeBoss_FinalPhaseAttacksTwiceThenHealsSix()
+        {
+            var ctx = LaterBattle(3, 9);
+            var boss = ctx.Enemies.Single();
+            boss.CurrentHP = 10;
+            ctx.StartPlayerTurn();
+
+            Assert.AreEqual(BattleOutcome.None, ctx.EndPlayerTurn());
+            Assert.AreEqual(58, ctx.Player.CurrentHP);
+            Assert.AreEqual(16, boss.CurrentHP);
+            Assert.AreEqual(3, ctx.BossPhaseOf(boss));
+        }
+
+        [TestCase(24, true)]
+        [TestCase(25, false)]
+        public void FloorFourBoss_ExecuteOnlyAtOrBelowThreshold(int hp, bool defeated)
+        {
+            var ctx = LaterBattle(4, 9);
+            var boss = ctx.Enemies.Single();
+            var execute = Loaded.BossPatterns.Get(boss.DataId).Single(step => step.Action == "Execute");
+            ctx.Player.CurrentHP = hp;
+            EnemyAi.Execute(ctx, boss, execute.ToActions(boss.DataId).Single());
+            ctx.Queue.Process();
+            Assert.AreEqual(defeated, ctx.Player.IsDead);
+            Assert.AreEqual(defeated ? 0 : hp, ctx.Player.CurrentHP);
+        }
+
         [Test]
         public void FiveFloorRun_ContinuesAfterFloorTwoAndWinsAfterFloorFive()
         {

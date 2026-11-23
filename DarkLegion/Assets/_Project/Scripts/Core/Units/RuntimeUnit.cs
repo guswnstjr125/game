@@ -113,7 +113,7 @@ namespace DarkLegion.Core
         /// <summary>턴 시작: MaxCrystal로 리셋, 이월 없음. 턴 중 상한은 없다 (D-30). 그다음 예약된 NextTurnCrystal을 더한다 (D-70).</summary>
         public void ResetCrystalForTurn()
         {
-            CurrentCrystal = MaxCrystal + NextTurnCrystal;
+            CurrentCrystal = System.Math.Max(0, MaxCrystal + NextTurnCrystal);
             NextTurnCrystal = 0;
         }
 
@@ -133,6 +133,22 @@ namespace DarkLegion.Core
     public sealed class RuntimeEnemy : RuntimeUnit
     {
         public bool IsBoss { get; }
+        internal int CounterDamage { get; set; }
+        private int _temporaryDefense;
+        private int _defenseTurns;
+
+        internal void Fortify(int amount, int turns)
+        {
+            Defense.AdditiveModifier += amount - _temporaryDefense;
+            _temporaryDefense = amount;
+            _defenseTurns = turns;
+        }
+
+        internal void BeginEnemyTurn()
+        {
+            CounterDamage = 0;
+            if (_defenseTurns > 0 && --_defenseTurns == 0) Fortify(0, 0);
+        }
         /// <summary>이 적을 소환한 적 (Self.SummonCount 조건용).</summary>
         public RuntimeEnemy SummonedBy { get; set; }
 

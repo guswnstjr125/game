@@ -63,7 +63,9 @@ namespace DarkLegion.Core
             ctx.State = BattleState.EnemyPhase;
             foreach (var e in EnemyOrder(ctx))
             {
-                if (e.IsDead || !ctx.Intents.TryGetValue(e, out var actions)) continue;
+                if (e.IsDead) continue;
+                e.BeginEnemyTurn();
+                if (!ctx.Intents.TryGetValue(e, out var actions)) continue;
                 if (!e.Statuses.CanAct)
                 {
                     ctx.UndoIntent(e);
