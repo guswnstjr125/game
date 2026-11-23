@@ -15,6 +15,12 @@ namespace DarkLegion.Core
         Treasure
     }
 
+    public enum RunMode
+    {
+        TwoFloors,
+        FiveFloors
+    }
+
     public enum RunOutcome
     {
         InProgress,
@@ -39,14 +45,22 @@ namespace DarkLegion.Core
     /// </summary>
     public sealed class RunState
     {
+        public RunState(RunMode mode = RunMode.TwoFloors)
+        {
+            if (mode != RunMode.TwoFloors && mode != RunMode.FiveFloors)
+                throw new System.ArgumentOutOfRangeException(nameof(mode));
+            Mode = mode;
+        }
+
         public string RunId;
         public long RngSeed;
         public string StartClass;
         public int Floor = 1;
         public int StageIndex;
         /// <summary>런 승리 판정 층: 1단계 빌드 2 (D-66), 최종 5.</summary>
-        public int LastFloor = 2;
-        public bool Stage1Build = true;
+        public int LastFloor => Stage1Build ? 2 : 5;
+        public RunMode Mode { get; }
+        public bool Stage1Build => Mode == RunMode.TwoFloors;
         public int CurrentHp;
         public int MaxHp;
         public int Gold;
@@ -133,9 +147,9 @@ namespace DarkLegion.Core
     /// <summary>런 진행: 새 런, 노드 완료(충전·층 이동·승리, D-03·D-66), 포기.</summary>
     public static class RunFlow
     {
-        public static RunState NewRun(string runId, long rngSeed, string startClass, int maxHp, IEnumerable<string> startDeck, IEnumerable<string> startRelics, bool tutorialEnabled = false)
+        public static RunState NewRun(string runId, long rngSeed, string startClass, int maxHp, IEnumerable<string> startDeck, IEnumerable<string> startRelics, bool tutorialEnabled = false, RunMode mode = RunMode.TwoFloors)
         {
-            var run = new RunState { RunId = runId, RngSeed = rngSeed, StartClass = startClass, MaxHp = maxHp, CurrentHp = maxHp, TutorialEnabled = tutorialEnabled };
+            var run = new RunState(mode) { RunId = runId, RngSeed = rngSeed, StartClass = startClass, MaxHp = maxHp, CurrentHp = maxHp, TutorialEnabled = tutorialEnabled };
             foreach (var id in startDeck) run.AddCard(id);
             run.Relics.AddRange(startRelics);
             return run;

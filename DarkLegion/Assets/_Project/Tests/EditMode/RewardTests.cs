@@ -16,9 +16,8 @@ namespace DarkLegion.Tests.EditMode
 
         private static RunState Run(long seed = 1, string startClass = "NEC", bool stage1 = true)
         {
-            var run = RunFlow.NewRun("RUN-R", seed, startClass, 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" });
-            run.Stage1Build = stage1;
-            return run;
+            return RunFlow.NewRun("RUN-R", seed, startClass, 80, StageOneBattleSim.NecStartDeck,
+                new[] { "REL_BLOOD_CHALICE" }, mode: stage1 ? RunMode.TwoFloors : RunMode.FiveFloors);
         }
 
         private static void GoTo(RunState run, int floor, int node)

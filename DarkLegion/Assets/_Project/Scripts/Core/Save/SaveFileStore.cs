@@ -81,7 +81,7 @@ namespace DarkLegion.Core
             if (!_files.Exists(path)) return null;
             string json = _files.ReadAllText(path);
             int version = SaveJson.ReadVersion(json);
-            if (version != 1)
+            if (!RunSave.SupportsVersion(version))
             {
                 _files.Delete(path);
                 throw new UnsupportedRunSaveVersionException(version);

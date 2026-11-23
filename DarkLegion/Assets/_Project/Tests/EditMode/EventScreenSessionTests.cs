@@ -15,9 +15,9 @@ namespace DarkLegion.Tests.EditMode
     {
         static GameDataLoadResult Data => StageOneBattleSim.Loaded();
 
-        static RunState NewRun(int floor, long seed = 1)
+        static RunState NewRun(int floor, long seed = 1, RunMode mode = RunMode.TwoFloors)
         {
-            var run = RunFlow.NewRun("RUN-ES", seed, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" });
+            var run = RunFlow.NewRun("RUN-ES", seed, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" }, mode: mode);
             run.Floor = floor;
             run.StageIndex = 2;
             return run;
@@ -132,8 +132,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual((50, 56, 0), (sa.Result.HpBefore, sa.Result.HpAfter, sa.Result.GoldDelta));
             Assert.AreEqual("사슬이 풀리자 숨을 고를 틈이 생긴다.", sa.Result.Text);
 
-            var b = NewRun(2);
-            b.Stage1Build = false;
+            var b = NewRun(2, mode: RunMode.FiveFloors);
             var sb = Open(b, "EVT_CURSED_CHEST");
             Assert.AreEqual("사슬만 풀어 판다 (골드 40)", sb.Capture().Options[1].Label);
             sb.Choose(2);
@@ -371,8 +370,7 @@ namespace DarkLegion.Tests.EditMode
         {
             for (long seed = 1; seed <= 40; seed++)
             {
-                var run = NewRun(2, seed);
-                run.Stage1Build = false;
+                var run = NewRun(2, seed, RunMode.FiveFloors);
                 var rng = new BattleRandom(run.NodeSeed);
                 rng.NextFloat();
                 if (!rng.Chance(0.5)) continue;

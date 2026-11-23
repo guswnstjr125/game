@@ -24,6 +24,24 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
+        public void FiveFloorRun_ShowsFortyFiveNodes_AndTracksFloorThreeEntry()
+        {
+            var run = RunFlow.NewRun("RUN-5", 7, "NEC", 80, StageOneBattleSim.NecStartDeck,
+                new[] { "REL_BLOOD_CHALICE" }, mode: RunMode.FiveFloors);
+            var map = new RunMapSession(run, Data);
+            var snap = map.Capture();
+            Assert.AreEqual(45, snap.Nodes.Length);
+            Assert.AreEqual(("F1-N1", MapNodeState.Current), (snap.Nodes[0].Id, snap.Nodes[0].State));
+            Assert.AreEqual(("F5-N9", MapNodeState.Upcoming), (snap.Nodes[44].Id, snap.Nodes[44].State));
+            Assert.AreEqual(NodeKind.Shop, snap.Nodes[14].Kind);
+
+            for (int i = 0; i < 18; i++) RunFlow.CompleteNode(run);
+            snap = map.Capture();
+            Assert.AreEqual(("F2-N9", MapNodeState.Visited), (snap.Nodes[17].Id, snap.Nodes[17].State));
+            Assert.AreEqual(("F3-N1", MapNodeState.Current), (snap.Nodes[18].Id, snap.Nodes[18].State));
+        }
+
+        [Test]
         public void NewRun_ShowsEighteenNodes_FirstOneCurrent()
         {
             var snap = NewMap().Capture();

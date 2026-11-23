@@ -54,6 +54,21 @@ namespace DarkLegion.Tests.EditMode
         // ---------- 새 런·진행 ----------
 
         [Test]
+        public void FiveFloorRun_ContinuesAfterFloorTwoAndWinsAfterFloorFive()
+        {
+            var run = RunFlow.NewRun("RUN-5", 1, "NEC", 80, StageOneBattleSim.NecStartDeck,
+                new[] { "REL_BLOOD_CHALICE" }, mode: RunMode.FiveFloors);
+
+            for (int i = 0; i < 18; i++) RunFlow.CompleteNode(run);
+            Assert.AreEqual(("F3-N1", RunOutcome.InProgress), (run.CurrentNodeId, run.Outcome));
+
+            for (int i = 0; i < 26; i++) RunFlow.CompleteNode(run);
+            Assert.AreEqual(("F5-N9", RunOutcome.InProgress), (run.CurrentNodeId, run.Outcome));
+            RunFlow.CompleteNode(run);
+            Assert.AreEqual(("F5-N9", RunOutcome.Victory, 45), (run.CurrentNodeId, run.Outcome, run.VisitedNodeIds.Count));
+        }
+
+        [Test]
         public void NewRun_StartState()
         {
             var run = NewNecRun();

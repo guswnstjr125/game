@@ -19,7 +19,7 @@ namespace DarkLegion.Core
     /// <summary>진행 중 런 (`14` §2, PR #89 1단계 변환). 메타 화폐는 meta.json이다.</summary>
     public sealed class SaveData
     {
-        public int SaveVersion = 1;
+        public int SaveVersion = RunSave.TwoFloorVersion;
         public string RunId;
         public bool TutorialEnabled;
         public bool TutorialCompleted;
@@ -136,6 +136,11 @@ namespace DarkLegion.Core
     /// <summary>RunState와 SaveData를 맞춘다 (`14` §2 1단계 변환표, D-67).</summary>
     public static class RunSave
     {
+        internal const int TwoFloorVersion = 1;
+        internal const int FiveFloorVersion = 2;
+
+        internal static bool SupportsVersion(int version) => version == TwoFloorVersion || version == FiveFloorVersion;
+
         public static SaveData Capture(RunState run, RunSavePhase phase)
         {
             if (run == null) throw new ArgumentNullException(nameof(run));
@@ -143,7 +148,7 @@ namespace DarkLegion.Core
                 throw new InvalidOperationException($"phase {phase} is not captured yet");
             return new SaveData
             {
-                SaveVersion = 1,
+                SaveVersion = run.Mode == RunMode.FiveFloors ? FiveFloorVersion : TwoFloorVersion,
                 RunId = run.RunId,
                 TutorialEnabled = run.TutorialEnabled,
                 TutorialCompleted = run.TutorialCompleted,
@@ -263,7 +268,8 @@ namespace DarkLegion.Core
         public static RunState Restore(SaveData save)
         {
             if (save == null) throw new ArgumentNullException(nameof(save));
-            if (save.SaveVersion != 1) throw new InvalidOperationException($"save version {save.SaveVersion}");
+            if (!SupportsVersion(save.SaveVersion)) throw new InvalidOperationException($"save version {save.SaveVersion}");
+            var mode = save.SaveVersion == FiveFloorVersion ? RunMode.FiveFloors : RunMode.TwoFloors;
             if (save.Phase != RunSavePhase.Map && save.Phase != RunSavePhase.BattleEntry && save.Phase != RunSavePhase.RewardPending && save.Phase != RunSavePhase.RestPending && save.Phase != RunSavePhase.SettlementPending)
                 throw new InvalidOperationException($"phase {save.Phase} is not restored yet");
             if (save.Phase == RunSavePhase.RewardPending && (save.Reward == null || save.Reward.NodeId != save.Map?.CurrentNodeId)) throw new InvalidOperationException("reward pending is invalid");
@@ -300,15 +306,13 @@ namespace DarkLegion.Core
             }
             if (save.NextCardInstanceId <= maxId) throw new InvalidOperationException("next instance id is not greater than existing ids");
 
-            var run = new RunState
+            var run = new RunState(mode)
             {
                 RunId = save.RunId,
                 RngSeed = save.RngSeed,
                 StartClass = save.StartClass,
                 Floor = save.Floor,
                 StageIndex = save.StageIndex,
-                LastFloor = 2,
-                Stage1Build = true,
                 CurrentHp = save.Player.CurrentHp,
                 MaxHp = save.Player.MaxHp,
                 Gold = save.Gold,

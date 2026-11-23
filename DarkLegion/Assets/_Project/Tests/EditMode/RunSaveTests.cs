@@ -185,8 +185,42 @@ namespace DarkLegion.Tests.EditMode
             Assert.Throws<InvalidOperationException>(() => RunSave.Restore(save));
 
             save = RunSave.Capture(Floor2BossEntry(), RunSavePhase.Map);
-            save.SaveVersion = 2;
+            save.SaveVersion = 99;
             Assert.Throws<InvalidOperationException>(() => RunSave.Restore(save));
+        }
+
+        [Test]
+        public void FiveFloorMapSave_RoundTripsThroughFileStore()
+        {
+            var run = RunFlow.NewRun("RUN-5", 7, "NEC", 80, StageOneBattleSim.NecStartDeck,
+                new[] { "REL_BLOOD_CHALICE" }, mode: RunMode.FiveFloors);
+            for (int i = 0; i < 18; i++) RunFlow.CompleteNode(run);
+
+            var files = new MemorySaveFileSystem();
+            var store = new SaveFileStore("save", files);
+            Assert.IsTrue(store.SaveRun(RunSave.Capture(run, RunSavePhase.Map)));
+            var saved = store.LoadRun();
+            Assert.AreEqual(2, saved.SaveVersion);
+            var restored = RunSave.Restore(saved);
+            Assert.AreEqual((RunMode.FiveFloors, 5, false), (restored.Mode, restored.LastFloor, restored.Stage1Build));
+            Assert.AreEqual(("F3-N1", 18, 3), (restored.CurrentNodeId, restored.VisitedNodeIds.Count, restored.FusionCharge));
+
+            for (int i = 0; i < 27; i++) RunFlow.CompleteNode(restored);
+            Assert.AreEqual(("F5-N9", RunOutcome.Victory, 45),
+                (restored.CurrentNodeId, restored.Outcome, restored.VisitedNodeIds.Count));
+        }
+
+        [Test]
+        public void LegacyV1Slot_RestoresTwoFloorsAndWritesV1Again()
+        {
+            var files = new MemorySaveFileSystem();
+            var store = new SaveFileStore("save", files);
+            files.WriteAllText(System.IO.Path.Combine("save", "save_slot_0.json"), VersionOneSaveJson(7));
+            var restored = RunSave.Restore(store.LoadRun());
+            Assert.AreEqual((RunMode.TwoFloors, 2, true), (restored.Mode, restored.LastFloor, restored.Stage1Build));
+            var save = RunSave.Capture(restored, RunSavePhase.Map);
+            Assert.IsTrue(store.SaveRun(save));
+            Assert.AreEqual(1, store.LoadRun().SaveVersion);
         }
 
         [Test]
@@ -204,10 +238,10 @@ namespace DarkLegion.Tests.EditMode
         {
             var files = new MemorySaveFileSystem();
             var store = new SaveFileStore("save", files);
-            files.WriteAllText(System.IO.Path.Combine("save", "save_slot_0.json"), "{\"SaveVersion\":2}");
+            files.WriteAllText(System.IO.Path.Combine("save", "save_slot_0.json"), "{\"SaveVersion\":99}");
 
             var error = Assert.Throws<UnsupportedRunSaveVersionException>(() => store.LoadRun());
-            Assert.AreEqual(2, error.Version);
+            Assert.AreEqual(99, error.Version);
             Assert.IsFalse(files.Exists(System.IO.Path.Combine("save", "save_slot_0.json")));
         }
 
