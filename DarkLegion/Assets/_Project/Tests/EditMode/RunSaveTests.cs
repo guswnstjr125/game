@@ -13,6 +13,49 @@ namespace DarkLegion.Tests.EditMode
     public class RunSaveTests
     {
         [Test]
+        public void BloodSeal_FusionResultKeepsItsOriginAcrossBattlesAndSave()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var run = RunFlow.NewRun("BLOOD-SEAL", 7, "NEC", 80, new[] { "NEC_MON_002", "NEC_MON_002" },
+                new[] { "REL_BOSS_3F" }, mode: RunMode.FiveFloors);
+            for (int i = 0; i < 27; i++) RunFlow.CompleteNode(run);
+            Assert.AreEqual("F4-N1", run.CurrentNodeId);
+            var battle = RunBattle.Start(run, data);
+            battle.StartPlayerTurn();
+            var materials = battle.Player.Deck.Hand.ToArray();
+            var fusion = battle.Fuse(materials[0], materials[1]);
+            Assert.IsTrue(fusion.Ok);
+            Assert.AreEqual("NEC_MON_013", fusion.Result.CardId);
+            battle.Player.CurrentCrystal = 3;
+            Assert.AreEqual(PlayResult.Ok, battle.PlayCard(fusion.Result, null, SlotPosition.Front));
+            battle.Queue.Process();
+            var original = (RuntimeMonster)battle.Field.At(TeamType.Player, SlotPosition.Front);
+            Assert.AreEqual((23, 23), (original.MaxHP.FinalValue, original.CurrentHP));
+
+            Assert.AreEqual(BattleOutcome.Victory, battle.EvaluateOutcome(80, 0));
+            RunBattle.Finish(run, battle);
+            var pending = RunSave.CaptureRewardPending(run, RewardFlow.ForBattle(run, NodeKind.Battle, data));
+            var store = new SaveFileStore("save", new MemorySaveFileSystem());
+            Assert.IsTrue(store.SaveRun(pending));
+            Assert.IsTrue(store.ConfirmRewardAndPersist(pending, null, null));
+            var restored = RunSave.Restore(store.LoadRun());
+            Assert.AreEqual("F4-N2", restored.CurrentNodeId);
+            var saved = restored.Deck.Single();
+            Assert.AreEqual(fusion.Result.InstanceId, saved.InstanceId);
+            Assert.IsTrue(saved.FromFusion);
+
+            var resumed = RunBattle.Start(restored, data);
+            resumed.StartPlayerTurn();
+            var card = resumed.Player.Deck.Hand.Single();
+            Assert.IsTrue(card.FromFusion);
+            Assert.AreEqual(PlayResult.Ok, resumed.PlayCard(card, null, SlotPosition.Front));
+            resumed.Queue.Process();
+            var resummoned = (RuntimeMonster)resumed.Field.At(TeamType.Player, SlotPosition.Front);
+            Assert.AreNotSame(original, resummoned);
+            Assert.AreEqual((23, 23), (resummoned.MaxHP.FinalValue, resummoned.CurrentHP));
+        }
+
+        [Test]
         public void F5Curse_HandUiAllowsVoidButNotUnplayableCurses()
         {
             var run = RunFlow.NewRun("CURSE-UI", 7, "NEC", 80,

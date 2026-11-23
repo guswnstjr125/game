@@ -47,6 +47,7 @@ namespace DarkLegion.Core
         }
 
         private int _shield;
+        private int _summonHealthBonus;
 
         public bool IsDead { get; private set; }
         public bool IsTargetable => !IsDead && !Flags.Untargetable;
@@ -82,12 +83,20 @@ namespace DarkLegion.Core
             return true;
         }
 
+        internal void ApplySummonHealthBonus(int amount)
+        {
+            if (_summonHealthBonus != 0) return;
+            _summonHealthBonus = amount;
+            MaxHP.AdditiveModifier += amount;
+            CurrentHP += amount;
+        }
+
         internal void Revive(int hp, bool clearEffects)
         {
             if (clearEffects)
             {
                 Statuses.ClearAll();
-                MaxHP.AdditiveModifier = 0;
+                MaxHP.AdditiveModifier = _summonHealthBonus; // 소환 보너스는 같은 몬스터 인스턴스에 유지한다.
                 MaxHP.MultiplicativeModifier = 1f;
                 Attack.AdditiveModifier = 0;
                 Attack.MultiplicativeModifier = 1f;

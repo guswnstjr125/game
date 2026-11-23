@@ -12,7 +12,7 @@ namespace DarkLegion.Core
         public static readonly IReadOnlyList<string> Implemented = new[]
         {
             "REL_BLOOD_CHALICE", "REL_BOSS_1F", "REL_COM_001", "REL_COM_002", "REL_COM_003", "REL_UNC_001", "REL_UNC_002", "REL_UNC_003",
-            "REL_CORRUPT_CHALICE", "REL_ABYSS_HEART", "REL_FORBIDDEN_CANDLE", "REL_CURSED_SKULL", "REL_BOSS_2F"
+            "REL_CORRUPT_CHALICE", "REL_ABYSS_HEART", "REL_FORBIDDEN_CANDLE", "REL_CURSED_SKULL", "REL_BOSS_2F", "REL_BOSS_3F"
         };
 
         public const double GloveChance = 0.1;
@@ -23,6 +23,15 @@ namespace DarkLegion.Core
         public static void Attach(BattleContext ctx)
         {
             var relics = new HashSet<string>(ctx.Relics);
+
+            if (relics.Contains("REL_BOSS_3F"))
+            {
+                ctx.Triggers.AllySummoned += (_, monster) =>
+                {
+                    if (!monster.IsToken && monster.SourceCard?.FromFusion == true)
+                        monster.ApplySummonHealthBonus(5);
+                };
+            }
 
             if (relics.Contains("REL_CURSED_SKULL"))
             {

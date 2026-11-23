@@ -49,6 +49,53 @@ namespace DarkLegion.Tests.EditMode
 
         // ---------- 1단계 32장 픽스처 (D-44) ----------
 
+        [TestCase(false, 8)]
+        [TestCase(true, 5)]
+        public void BloodSeal_BothRevivalPathsPreserveMaxHpWithoutReapplying(bool archangel, int revivedHp)
+        {
+            UseFullCardCatalog();
+            _ctx.Relics.Add("REL_BOSS_3F");
+            RelicEffects.Attach(_ctx);
+
+            var normal = Summon("NEC_MON_001", SlotPosition.Middle);
+            Assert.AreEqual((10, 10), (normal.MaxHP.FinalValue, normal.CurrentHP));
+            Assert.AreEqual(SacrificeResult.Ok, _ctx.Sacrifice(normal));
+            _ctx.Queue.Process();
+            var token = MonsterFactory.Token(4, 2, 0);
+            Assert.AreEqual(SummonResult.Placed, _ctx.Field.TrySummonAlly(token, SlotPosition.Middle, _ctx));
+            _ctx.Queue.Process();
+            Assert.AreEqual((4, 4), (token.MaxHP.FinalValue, token.CurrentHP));
+
+            var card = InHand("NEC_MON_001");
+            card.FromFusion = true;
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, null, SlotPosition.Front));
+            _ctx.Queue.Process();
+            var fused = (RuntimeMonster)_ctx.Field.At(TeamType.Player, SlotPosition.Front);
+            Assert.AreEqual((15, 15), (fused.MaxHP.FinalValue, fused.CurrentHP));
+
+            new SummonAction { Unit = fused, Position = SlotPosition.Front }.Execute(_ctx);
+            Assert.AreEqual((15, 15), (fused.MaxHP.FinalValue, fused.CurrentHP));
+            if (archangel) Summon("HOL_MON_012", SlotPosition.Back);
+
+            fused.Attack.AdditiveModifier += 2;
+            fused.MaxHP.AdditiveModifier += 4;
+            fused.Statuses.Apply(StatusType.Burn, 1, _ctx);
+            KillAlly(fused);
+            if (!archangel)
+            {
+                var prayer = InHand("HOL_SKL_004");
+                Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(prayer, fused));
+                _ctx.Queue.Process();
+            }
+
+            Assert.AreSame(fused, _ctx.Field.At(TeamType.Player, SlotPosition.Front));
+            Assert.AreEqual(CardZone.OnField, card.Zone);
+            Assert.AreEqual(archangel ? 19 : 15, fused.MaxHP.FinalValue);
+            Assert.AreEqual(revivedHp, fused.CurrentHP);
+            Assert.AreEqual(archangel ? 5 : 3, fused.Attack.FinalValue);
+            Assert.AreEqual(archangel ? 1 : 0, fused.Statuses.Stacks(StatusType.Burn));
+        }
+
         [Test]
         public void Fixture_HasAllStageOne32Cards()
         {
