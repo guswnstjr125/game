@@ -12,7 +12,8 @@ namespace DarkLegion.Core
         Event,
         Rest,
         Shop,
-        Treasure
+        Treasure,
+        Sanctuary
     }
 
     public enum RunMode
@@ -129,6 +130,28 @@ namespace DarkLegion.Core
             }
         }
 
+        /// <summary>현재 런의 노드 종류. F3-N3은 노드 시드 첫 추첨으로 이벤트/성소를 고른다 (`03` §5, D-62).</summary>
+        public static NodeKind KindOf(RunState run)
+        {
+            if (run == null) throw new System.ArgumentNullException(nameof(run));
+            return KindOf(run, run.Floor, run.Node);
+        }
+
+        /// <summary>특정 런 맵 칸의 종류. F3-N3은 같은 런 시드로 언제 조회해도 같은 분기.</summary>
+        public static NodeKind KindOf(RunState run, int floor, int node)
+        {
+            if (run == null) throw new System.ArgumentNullException(nameof(run));
+            if (!run.Stage1Build && floor == 3 && node == 3)
+            {
+                int seed = Seeds.NodeSeed(run.RngSeed, floor, node - 1);
+                return new BattleRandom(seed).Chance(0.5) ? NodeKind.Sanctuary : NodeKind.Event;
+            }
+            return KindOf(floor, node, run.Stage1Build);
+        }
+
+        internal static bool IsSanctuaryBranchNode(RunState run) =>
+            run != null && !run.Stage1Build && run.Floor == 3 && run.Node == 3;
+
         /// <summary>데이터의 노드 종류 문자열. Mimic은 Treasure로 폴백한다 (`25` §4, PROG-04). 모르는 값은 예외.</summary>
         public static NodeKind Parse(string s)
         {
@@ -140,10 +163,26 @@ namespace DarkLegion.Core
                 case "Event": return NodeKind.Event;
                 case "Rest": return NodeKind.Rest;
                 case "Shop": return NodeKind.Shop;
+                case "Sanctuary": return NodeKind.Sanctuary;
                 case "Treasure":
                 case "Mimic": return NodeKind.Treasure;
                 default: throw new System.ArgumentException($"unknown node kind '{s}'");
             }
+        }
+    }
+
+    /// <summary>3층 노드 3 융합 성소 (`03` §5, D-03·D-62). 무료 융합권을 지급하고 노드를 완료한다.</summary>
+    public static class SanctuaryFlow
+    {
+        public static bool Visit(RunState run)
+        {
+            if (run == null || run.Outcome != RunOutcome.InProgress || run.Stage1Build
+                || RunMap.KindOf(run) != NodeKind.Sanctuary || run.FreeFusionUsed || run.FreeFusionPending
+                || run.VisitedNodeIds.Contains(run.CurrentNodeId)) return false;
+            run.FreeFusionUsed = true;
+            run.FreeFusionPending = true;
+            RunFlow.CompleteNode(run);
+            return true;
         }
     }
 
@@ -269,7 +308,8 @@ namespace DarkLegion.Core
             ctx.Player = new RuntimePlayer("P", run.MaxHp, deck)
             {
                 CurrentHP = run.CurrentHp,
-                FusionCharge = run.FusionCharge
+                FusionCharge = run.FusionCharge,
+                FreeFusionAvailable = run.FreeFusionPending
             };
             ctx.Relics.AddRange(run.Relics);
             RelicEffects.Attach(ctx); // 플레이어를 넣은 뒤 (낡은 뼈조각이 Crystal 사용을 구독)
@@ -288,9 +328,11 @@ namespace DarkLegion.Core
             if (ctx.Outcome == BattleOutcome.Defeat)
             {
                 run.Outcome = RunOutcome.Defeat;
+                run.FreeFusionPending = false;
                 return;
             }
             if (ctx.Outcome != BattleOutcome.Victory) throw new System.InvalidOperationException("battle is not over");
+            run.FreeFusionPending = false;
             foreach (var f in ctx.FusionHistory)
             {
                 run.Deck.RemoveAll(c => c.InstanceId == f.MaterialAInstance || c.InstanceId == f.MaterialBInstance);

@@ -29,7 +29,8 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void Open_RejectsOutOfScopeInput()
         {
-            Assert.Throws<ArgumentException>(() => Open(NewRun(3), "EVT_DARK_WAGER"), "3층은 이 화면 범위 밖");
+            Assert.IsNotNull(Open(NewRun(3, mode: RunMode.FiveFloors), "EVT_GRAVE_WHISPER"), "3층 이벤트 세션 지원");
+            Assert.Throws<ArgumentException>(() => new EventScreenSession(6, "EVT_GRAVE_WHISPER", NewRun(3, mode: RunMode.FiveFloors), Data), "6층은 범위 밖");
             Assert.Throws<ArgumentException>(() => Open(NewRun(2), "EVT_WANDER_MERCHANT"), "방랑 상인 2층 가중치 0");
             Assert.Throws<ArgumentException>(() => Open(NewRun(1), "EVT_DARK_WAGER"), "어둠의 내기 1층 가중치 0");
             Assert.Throws<ArgumentException>(() => Open(NewRun(1), "EVT_GRAVE_WHISPER"), "묘지의 속삭임은 3·4층");
@@ -145,8 +146,8 @@ namespace DarkLegion.Tests.EditMode
         {
             foreach (var id in EventFlow.Implemented)
             {
-                int floor = Data.Events.Floor(1).Any(e => e.id == id) ? 1 : 2;
-                var run = NewRun(floor);
+                int floor = Enumerable.Range(1, 5).First(f => Data.Events.Floor(f).Any(e => e.id == id));
+                var run = NewRun(floor, mode: floor <= 2 ? RunMode.TwoFloors : RunMode.FiveFloors);
                 run.CurrentHp = 50;
                 run.Gold = 20;
                 var s = Open(run, id);

@@ -135,7 +135,7 @@ namespace DarkLegion.Core
             return session;
         }
 
-        /// <param name="floor">이벤트 노드의 층. 1·2층만 받는다.</param>
+        /// <param name="floor">이벤트 노드의 층. 1~5층.</param>
         /// <param name="eventId">EventFlow.Enter가 정한 이벤트 ID. 그 층 풀에 있어야 한다.</param>
         /// <param name="run">현재 노드가 그 이벤트 노드인 런. 확정 때 이 객체를 바꾼다.</param>
         /// <param name="onComplete">결과에서 [계속]을 누르면 한 번 부른다.</param>
@@ -145,7 +145,7 @@ namespace DarkLegion.Core
         {
             _run = run ?? throw new ArgumentNullException(nameof(run));
             _data = data ?? throw new ArgumentNullException(nameof(data));
-            if (floor < 1 || floor > 2) throw new ArgumentException("이벤트 화면은 1·2층만 연다: " + floor, nameof(floor));
+            if (floor < 1 || floor > 5) throw new ArgumentException("이벤트 층은 1~5다: " + floor, nameof(floor));
             if (run.Floor != floor) throw new ArgumentException($"런 층 {run.Floor}과 입력 층 {floor}이 다르다", nameof(floor));
             if (run.Outcome != RunOutcome.InProgress) throw new ArgumentException("끝난 런이다", nameof(run));
             if (!EventFlow.Implemented.Contains(eventId) || !EventScreenText.Has(eventId))

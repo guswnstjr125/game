@@ -136,7 +136,7 @@ namespace DarkLegion.Core
             if (da.Level != db.Level) return FusionError.LevelMismatch;
             if (da.Level > MaxMaterialLevel) return FusionError.LevelCap;
             if (da.Soulbound || db.Soulbound) return FusionError.Soulbound;
-            if (ctx.Player.FusionCharge < 1) return FusionError.NoCharge;
+            if (ctx.Player.FusionCharge < 1 && !ctx.Player.FreeFusionAvailable) return FusionError.NoCharge;
             if (ctx.Player.CurrentCrystal < CostFor(da.Level)) return FusionError.NotEnoughCrystal;
             if (!HasAnyResult(ctx.Fusion, a.CardId, b.CardId, da.Level)) return FusionError.NoResult;
             return FusionError.None;
@@ -149,7 +149,8 @@ namespace DarkLegion.Core
 
             int level = ctx.Cards.Get(a.CardId).Level;
             ctx.Player.TrySpendCrystal(CostFor(level));
-            ctx.Player.FusionCharge--;
+            if (ctx.Player.FreeFusionAvailable) ctx.Player.FreeFusionAvailable = false;
+            else ctx.Player.FusionCharge--;
             var deck = ctx.Player.Deck;
             deck.DestroyFromHand(a);
             deck.DestroyFromHand(b);

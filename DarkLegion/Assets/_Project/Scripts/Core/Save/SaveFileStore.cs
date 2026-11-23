@@ -242,6 +242,9 @@ namespace DarkLegion.Core
         public bool EnterShopAndPersist(SaveData expected, GameDataLoadResult data) =>
             UpdateMapAndPersist(expected, run => ShopFlow.Enter(run, data));
 
+        public bool VisitFusionSanctuaryAndPersist(SaveData expected) =>
+            UpdateMapAndPersist(expected, SanctuaryFlow.Visit);
+
         public bool BuyShopItemAndPersist(SaveData expected, GameDataLoadResult data, int slot) =>
             UpdateMapAndPersist(expected, run => ShopFlow.Buy(run, data, slot));
 

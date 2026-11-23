@@ -113,14 +113,15 @@ namespace DarkLegion.Core
                 case NodeKind.Event: return "이벤트";
                 case NodeKind.Rest: return "휴식";
                 case NodeKind.Shop: return "상점";
+                case NodeKind.Sanctuary: return "융합 성소";
                 default: return "보물";
             }
         }
 
-        NodeKind CurrentKind => RunMap.KindOf(Run.Floor, Run.Node, Run.Stage1Build);
+        NodeKind CurrentKind => RunMap.KindOf(Run);
 
         bool CanEnterCurrent => Run.Outcome == RunOutcome.InProgress && _active == null && !_nodeScreenOpen
-            && (IsBattleKind(CurrentKind) || CurrentKind == NodeKind.Rest || (CurrentKind == NodeKind.Event && Run.Floor <= 2));
+            && (IsBattleKind(CurrentKind) || CurrentKind == NodeKind.Rest || CurrentKind == NodeKind.Event || CurrentKind == NodeKind.Sanctuary);
 
         public bool CanEnter(int floor, int node) => CanEnterCurrent && floor == Run.Floor && node == Run.Node;
 
@@ -145,7 +146,7 @@ namespace DarkLegion.Core
                 for (int n = 1; n <= RunMap.NodesPerFloor; n++)
                 {
                     int index = (f - 1) * RunMap.NodesPerFloor + (n - 1);
-                    var kind = RunMap.KindOf(f, n, Run.Stage1Build);
+                    var kind = RunMap.KindOf(Run, f, n);
                     var state = Run.Outcome == RunOutcome.Victory || index < current ? MapNodeState.Visited
                         : index == current ? MapNodeState.Current : MapNodeState.Upcoming;
                     nodes.Add(new MapNodeView
@@ -183,6 +184,14 @@ namespace DarkLegion.Core
         {
             if (!Result().CanConfirm) throw new InvalidOperationException("확정할 보상이 없습니다.");
             return RunSave.CaptureRewardPending(Run, _reward);
+        }
+
+        public bool VisitFusionSanctuary(Action onComplete = null)
+        {
+            if (!CanEnterCurrent || CurrentKind != NodeKind.Sanctuary) return false;
+            if (!SanctuaryFlow.Visit(Run)) return false;
+            onComplete?.Invoke();
+            return true;
         }
 
         public EventScreenSession EnterEvent(Action<BattleScreenSession> onComplete, Func<string, string> nameOf = null)
