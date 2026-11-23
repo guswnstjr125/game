@@ -74,7 +74,11 @@ namespace DarkLegion.Core
             return ReplaceCheckpoint(expected, next);
         }
 
-        public bool SaveRun(SaveData save) => AtomicWrite(Path.Combine(_directory, RunFileName), SaveJson.Write(save));
+        public bool SaveRun(SaveData save)
+        {
+            lock (RunSlotWriteLock)
+                return AtomicWrite(Path.Combine(_directory, RunFileName), SaveJson.Write(save));
+        }
         public SaveData LoadRun()
         {
             string path = Path.Combine(_directory, RunFileName);
@@ -233,7 +237,45 @@ namespace DarkLegion.Core
             foreach (string path in _files.GetFiles(_directory, "*.tmp")) _files.Delete(path);
         }
 
+        private static readonly object RunSlotWriteLock = new object();
+
+        public bool EnterShopAndPersist(SaveData expected, GameDataLoadResult data) =>
+            UpdateMapAndPersist(expected, run => ShopFlow.Enter(run, data));
+
+        public bool BuyShopItemAndPersist(SaveData expected, GameDataLoadResult data, int slot) =>
+            UpdateMapAndPersist(expected, run => ShopFlow.Buy(run, data, slot));
+
+        public bool RefreshShopAndPersist(SaveData expected, GameDataLoadResult data) =>
+            UpdateMapAndPersist(expected, run => ShopFlow.Refresh(run, data));
+
+        public bool RemoveShopCardAndPersist(SaveData expected, GameDataLoadResult data, int instanceId) =>
+            UpdateMapAndPersist(expected, run => ShopFlow.RemoveCard(run, data, instanceId));
+
+        public bool LeaveShopAndPersist(SaveData expected) =>
+            UpdateMapAndPersist(expected, ShopFlow.Leave);
+
+        public bool UseConsumableAndPersist(SaveData expected, GameDataLoadResult data, int slot, int? targetCard = null) =>
+            UpdateMapAndPersist(expected, run => ConsumableFlow.Use(run, data, slot, targetCard));
+
+        private bool UpdateMapAndPersist(SaveData expected, Func<RunState, bool> update)
+        {
+            if (expected == null || expected.Phase != RunSavePhase.Map) return false;
+            try
+            {
+                var run = RunSave.Restore(expected);
+                if (run.Stage1Build || !update(run)) return false;
+                return ReplaceCheckpoint(expected, RunSave.Capture(run, RunSavePhase.Map));
+            }
+            catch (InvalidOperationException) { return false; }
+        }
+
         private bool ReplaceCheckpoint(SaveData expected, SaveData next)
+        {
+            lock (RunSlotWriteLock)
+                return ReplaceCheckpointLocked(expected, next);
+        }
+
+        private bool ReplaceCheckpointLocked(SaveData expected, SaveData next)
         {
             string path = Path.Combine(_directory, RunFileName);
             try

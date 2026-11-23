@@ -84,14 +84,14 @@ namespace DarkLegion.Core
     {
         private static readonly string[] Order = { "C", "U", "R", "L" };
 
-        public static List<string> Roll(BattleRandom rng, IReadOnlyList<CardDefinition> candidates, RewardRow row, int count, List<string> rarityLog = null)
+        public static List<string> Roll(BattleRandom rng, IReadOnlyList<CardDefinition> candidates, RewardRow row, int count, List<string> rarityLog = null, bool distinctAcrossRolls = false)
         {
             var byRarity = Order.ToDictionary(r => r, r => candidates.Where(c => c.Rarity == r).ToList());
             var weights = Order.Where(r => byRarity[r].Count > 0 && row.Rarity.TryGetValue(r, out var p) && p > 0).Select(r => (r, row.Rarity[r])).ToList();
             var result = new List<string>();
             if (weights.Count == 0) return result;
             double total = weights.Sum(w => w.Item2);
-            while (result.Count < count)
+            while (result.Count < count && weights.Count > 0)
             {
                 double x = rng.NextFloat() * total;
                 string rarity = weights[weights.Count - 1].r;
@@ -114,6 +114,12 @@ namespace DarkLegion.Core
                     pool[i] = pool[j];
                     pool[j] = t;
                     result.Add(pool[i].Id);
+                    if (distinctAcrossRolls) byRarity[rarity].Remove(pool[i]);
+                }
+                if (distinctAcrossRolls && byRarity[rarity].Count == 0)
+                {
+                    weights.RemoveAll(w => w.r == rarity);
+                    total = weights.Sum(w => w.Item2);
                 }
             }
             return result;

@@ -516,6 +516,232 @@ namespace DarkLegion.Tests.EditMode
             public string[] GetFiles(string path, string pattern) => _files.Keys.Where(k => k.EndsWith(".tmp", StringComparison.Ordinal)).ToArray();
         }
 
+        private static RunState ShopRun(int floor = 3, RunMode mode = RunMode.FiveFloors)
+        {
+            var run = RunFlow.NewRun("RUN-SHOP", 7, "NEC", 80, StageOneBattleSim.NecStartDeck,
+                Array.Empty<string>(), mode: mode);
+            run.Floor = floor;
+            run.StageIndex = 5;
+            run.Gold = 500;
+            return run;
+        }
+
+        [TestCase(2)]
+        [TestCase(3)]
+        [TestCase(4)]
+        [TestCase(5)]
+        public void Shop_EntersAtSixAndPersistsStableDistinctStock(int floor)
+        {
+            var data = StageOneBattleSim.Loaded();
+            var run = ShopRun(floor);
+            var store = new SaveFileStore("shop", new MemorySaveFileSystem());
+            var before = RunSave.Capture(run, RunSavePhase.Map);
+            Assert.IsTrue(store.SaveRun(before));
+            Assert.IsTrue(store.EnterShopAndPersist(before, data));
+            Assert.IsFalse(store.EnterShopAndPersist(before, data));
+
+            var restored = RunSave.Restore(store.LoadRun());
+            var offers = ShopFlow.Offers(restored, data);
+            Assert.AreEqual(7, offers.Count);
+            Assert.AreEqual(5, offers.Take(5).Select(x => x.Id).Distinct().Count());
+            Assert.IsTrue(offers.Take(5).All(x => x.Price == 35 || x.Price == 55));
+            Assert.AreEqual(120, offers[5].Price);
+            Assert.AreEqual(25, offers[6].Price);
+
+            var other = ShopRun(floor);
+            var secondStore = new SaveFileStore("shop2", new MemorySaveFileSystem());
+            var otherSave = RunSave.Capture(other, RunSavePhase.Map);
+            Assert.IsTrue(secondStore.SaveRun(otherSave));
+            Assert.IsTrue(secondStore.EnterShopAndPersist(otherSave, data));
+            CollectionAssert.AreEqual(offers.Select(x => x.Id),
+                ShopFlow.Offers(RunSave.Restore(secondStore.LoadRun()), data).Select(x => x.Id));
+        }
+
+        [Test]
+        public void Shop_PurchaseFailureAndStaleReplayNeverDoubleChargeOrGrant()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var files = new MemorySaveFileSystem();
+            var store = new SaveFileStore("shop", files);
+            var initial = RunSave.Capture(ShopRun(), RunSavePhase.Map);
+            Assert.IsTrue(store.SaveRun(initial));
+            Assert.IsTrue(store.EnterShopAndPersist(initial, data));
+
+            var open = store.LoadRun();
+            var card = ShopFlow.Offers(RunSave.Restore(open), data)[0];
+            var serialized = SaveJson.Write(open);
+            files.FailReplace = true;
+            Assert.IsFalse(store.BuyShopItemAndPersist(open, data, card.Slot));
+            Assert.AreEqual(serialized, SaveJson.Write(store.LoadRun()));
+            files.FailReplace = false;
+
+            Assert.IsTrue(store.BuyShopItemAndPersist(open, data, card.Slot));
+            var after = store.LoadRun();
+            Assert.AreEqual(500 - card.Price, after.Gold);
+            Assert.AreEqual(11, after.Deck.Count);
+            Assert.AreEqual(card.Id, after.Deck.Last().CardId);
+            Assert.IsFalse(store.BuyShopItemAndPersist(open, data, card.Slot));
+            Assert.IsFalse(store.BuyShopItemAndPersist(after, data, card.Slot));
+            Assert.AreEqual(SaveJson.Write(after), SaveJson.Write(store.LoadRun()));
+        }
+
+        [Test]
+        public void Shop_RefreshKeepsSoldAndNonCardSlotsAndChargesAfterFreeRefresh()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var store = new SaveFileStore("shop", new MemorySaveFileSystem());
+            var initial = RunSave.Capture(ShopRun(), RunSavePhase.Map);
+            Assert.IsTrue(store.SaveRun(initial));
+            Assert.IsTrue(store.EnterShopAndPersist(initial, data));
+            Assert.IsTrue(store.BuyShopItemAndPersist(store.LoadRun(), data, 0));
+            var before = store.LoadRun();
+            Assert.IsTrue(store.RefreshShopAndPersist(before, data));
+            Assert.IsFalse(store.RefreshShopAndPersist(before, data));
+            var free = store.LoadRun();
+            Assert.AreEqual(before.Gold, free.Gold);
+            Assert.AreEqual(1, free.Shop.RefreshCount);
+            Assert.AreEqual(before.Shop.StockIds[0], free.Shop.StockIds[0]);
+            CollectionAssert.AreEqual(before.Shop.StockIds.Skip(5), free.Shop.StockIds.Skip(5));
+            Assert.AreEqual(5, free.Shop.StockIds.Take(5).Distinct().Count());
+            CollectionAssert.AreEqual(new[] { 0 }, free.Shop.PurchasedSlots);
+            Assert.IsTrue(store.RefreshShopAndPersist(free, data));
+            var paid = store.LoadRun();
+            Assert.AreEqual(before.Gold - 15, paid.Gold);
+            Assert.AreEqual(2, paid.Shop.RefreshCount);
+            Assert.IsTrue(store.LeaveShopAndPersist(paid));
+            Assert.IsFalse(store.LeaveShopAndPersist(paid));
+            var after = store.LoadRun();
+            Assert.IsNull(after.Shop);
+            Assert.AreEqual("F3-N7", after.Map.CurrentNodeId);
+            Assert.AreEqual(1, after.FusionCharge);
+        }
+
+        [Test]
+        public void Shop_RemovalUsesCursePriceAndTwoPerRunLimit()
+        {
+            var run = ShopRun();
+            int curse = run.AddCard("CUR_003").InstanceId;
+            int locked = run.AddCard("CUR_004").InstanceId;
+            var data = StageOneBattleSim.Loaded();
+            var store = new SaveFileStore("shop", new MemorySaveFileSystem());
+            var initial = RunSave.Capture(run, RunSavePhase.Map);
+            Assert.IsTrue(store.SaveRun(initial));
+            Assert.IsTrue(store.EnterShopAndPersist(initial, data));
+            var open = store.LoadRun();
+            Assert.IsFalse(store.RemoveShopCardAndPersist(open, data, locked));
+            Assert.IsTrue(store.RemoveShopCardAndPersist(open, data, curse));
+            var once = store.LoadRun();
+            Assert.AreEqual(380, once.Gold);
+            Assert.IsFalse(store.RemoveShopCardAndPersist(once, data, curse));
+            Assert.IsTrue(store.RemoveShopCardAndPersist(once, data, 1));
+            var twice = store.LoadRun();
+            Assert.AreEqual(300, twice.Gold);
+            Assert.AreEqual(2, twice.ShopRemovalsUsed);
+            Assert.IsFalse(store.RemoveShopCardAndPersist(twice, data, 2));
+        }
+
+        [Test]
+        public void Consumables_OnlyMapUsePersistsHealAndCurseRemoval()
+        {
+            var run = ShopRun();
+            run.StageIndex = 6;
+            run.CurrentHp = 70;
+            run.Consumables.AddRange(new[] { "CON_HP_SMALL", "CON_PURIFY" });
+            int curse = run.AddCard("CUR_003").InstanceId;
+            int locked = run.AddCard("CUR_004").InstanceId;
+            var data = StageOneBattleSim.Loaded();
+            var store = new SaveFileStore("shop", new MemorySaveFileSystem());
+            var entry = RunSave.Capture(run, RunSavePhase.BattleEntry);
+            Assert.IsTrue(store.SaveRun(entry));
+            Assert.IsFalse(store.UseConsumableAndPersist(entry, data, 0));
+
+            var map = RunSave.Capture(run, RunSavePhase.Map);
+            Assert.IsTrue(store.SaveRun(map));
+            Assert.IsTrue(store.UseConsumableAndPersist(map, data, 0));
+            Assert.IsFalse(store.UseConsumableAndPersist(map, data, 0));
+            var healed = store.LoadRun();
+            Assert.AreEqual(80, healed.Player.CurrentHp);
+            CollectionAssert.AreEqual(new[] { "CON_PURIFY" }, healed.Consumables);
+            Assert.IsFalse(store.UseConsumableAndPersist(healed, data, 0, locked));
+            Assert.IsTrue(store.UseConsumableAndPersist(healed, data, 0, curse));
+            var restored = RunSave.Restore(store.LoadRun());
+            Assert.IsEmpty(restored.Consumables);
+            Assert.IsFalse(restored.Deck.Any(c => c.InstanceId == curse));
+            var battle = RunBattle.Start(restored, data);
+            Assert.AreEqual(80, battle.Player.CurrentHP);
+            Assert.IsFalse(battle.Player.Deck.DrawPile.Any(c => c.CardId == "CUR_003"));
+            Assert.IsTrue(battle.Player.Deck.DrawPile.Any(c => c.CardId == "CUR_004"));
+        }
+
+        [Test]
+        public void Shop_RelicAndConsumablePurchaseRespectPriceAndInventoryCapacity()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var run = ShopRun(4);
+            run.Gold = 145;
+            run.Consumables.AddRange(new[] { "CON_HP_SMALL", "CON_PURIFY" });
+            var store = new SaveFileStore("shop", new MemorySaveFileSystem());
+            var initial = RunSave.Capture(run, RunSavePhase.Map);
+            Assert.IsTrue(store.SaveRun(initial));
+            Assert.IsTrue(store.EnterShopAndPersist(initial, data));
+
+            var open = store.LoadRun();
+            var stock = ShopFlow.Offers(RunSave.Restore(open), data);
+            Assert.IsTrue(store.BuyShopItemAndPersist(open, data, 5));
+            var afterRelic = store.LoadRun();
+            Assert.AreEqual(25, afterRelic.Gold);
+            Assert.AreEqual(stock[5].Id, afterRelic.Relics.Single().RelicId);
+            Assert.IsFalse(store.BuyShopItemAndPersist(afterRelic, data, 0));
+
+            var full = ShopRun(4);
+            full.Consumables.AddRange(new[] { "CON_HP_SMALL", "CON_PURIFY", "CON_HP_SMALL" });
+            var fullStore = new SaveFileStore("full", new MemorySaveFileSystem());
+            var fullInitial = RunSave.Capture(full, RunSavePhase.Map);
+            Assert.IsTrue(fullStore.SaveRun(fullInitial));
+            Assert.IsTrue(fullStore.EnterShopAndPersist(fullInitial, data));
+            var fullOpen = fullStore.LoadRun();
+            Assert.IsFalse(fullStore.BuyShopItemAndPersist(fullOpen, data, 6));
+            Assert.AreEqual(SaveJson.Write(fullOpen), SaveJson.Write(fullStore.LoadRun()));
+
+            Assert.IsTrue(store.BuyShopItemAndPersist(afterRelic, data, 6));
+            var afterItem = store.LoadRun();
+            Assert.AreEqual(0, afterItem.Gold);
+            Assert.AreEqual(3, afterItem.Consumables.Count);
+            Assert.AreEqual(stock[6].Id, afterItem.Consumables.Last());
+            Assert.IsFalse(store.BuyShopItemAndPersist(afterItem, data, 6));
+        }
+
+        [Test]
+        public void Shop_SimultaneousRequestsCommitOnlyOnceAcrossStores()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var files = new MemorySaveFileSystem();
+            var a = new SaveFileStore("shop", files);
+            var b = new SaveFileStore("shop", files);
+            var initial = RunSave.Capture(ShopRun(), RunSavePhase.Map);
+            Assert.IsTrue(a.SaveRun(initial));
+            Assert.IsTrue(a.EnterShopAndPersist(initial, data));
+            var open = a.LoadRun();
+            bool first = false, second = false;
+            System.Threading.Tasks.Parallel.Invoke(
+                () => first = a.BuyShopItemAndPersist(open, data, 0),
+                () => second = b.BuyShopItemAndPersist(open, data, 0));
+            Assert.AreNotEqual(first, second);
+            Assert.AreEqual(11, a.LoadRun().Deck.Count);
+        }
+
+        [Test]
+        public void Shop_TwoFloorRunStillUsesEventAndCannotOpenShop()
+        {
+            var run = ShopRun(2, RunMode.TwoFloors);
+            var store = new SaveFileStore("stage-one", new MemorySaveFileSystem());
+            var before = RunSave.Capture(run, RunSavePhase.Map);
+            Assert.IsTrue(store.SaveRun(before));
+            Assert.AreEqual(NodeKind.Event, RunMap.KindOf(run.Floor, run.Node, run.Stage1Build));
+            Assert.IsFalse(store.EnterShopAndPersist(before, StageOneBattleSim.Loaded()));
+            Assert.AreEqual(SaveJson.Write(before), SaveJson.Write(store.LoadRun()));
+        }
+
         private static RunState Floor2BossEntry()
         {
             var run = RunFlow.NewRun("RUN-PROG07", 7, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" }, tutorialEnabled: true);

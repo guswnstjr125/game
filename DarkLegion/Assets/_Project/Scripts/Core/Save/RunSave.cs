@@ -127,6 +127,14 @@ namespace DarkLegion.Core
     {
         public List<int> PurchasedSlots = new List<int>();
         public int RefreshCount;
+        public string NodeId;
+        public List<string> StockIds = new List<string>();
+
+        internal ShopVisitDTO Copy() => new ShopVisitDTO
+        {
+            PurchasedSlots = PurchasedSlots.ToList(), RefreshCount = RefreshCount,
+            NodeId = NodeId, StockIds = StockIds.ToList()
+        };
     }
 
     public sealed class RelicSaveDTO
@@ -185,7 +193,7 @@ namespace DarkLegion.Core
                 FreeFusionPending = run.FreeFusionPending,
                 Consumables = run.Consumables.ToList(),
                 ShopRemovalsUsed = run.ShopRemovalsUsed,
-                Shop = run.Shop == null ? null : new ShopVisitDTO { PurchasedSlots = run.Shop.PurchasedSlots.ToList(), RefreshCount = run.Shop.RefreshCount }
+                Shop = run.Shop?.Copy()
             };
         }
 
@@ -295,6 +303,14 @@ namespace DarkLegion.Core
             if (save.Consumables == null || save.Consumables.Count > 3 || save.Consumables.Any(string.IsNullOrEmpty)) throw new InvalidOperationException("consumables are invalid");
             if (save.Shop != null && (save.Shop.RefreshCount < 0 || save.Shop.PurchasedSlots == null || save.Shop.PurchasedSlots.Any(i => i < 0 || i > 6) || save.Shop.PurchasedSlots.Distinct().Count() != save.Shop.PurchasedSlots.Count)) throw new InvalidOperationException("shop state is invalid");
             string node = RunState.NodeId(save.Floor, save.StageIndex + 1);
+            if (save.Shop != null && save.Shop.NodeId != null &&
+                (save.Phase != RunSavePhase.Map || mode != RunMode.FiveFloors || save.Shop.NodeId != node
+                || RunMap.KindOf(save.Floor, save.StageIndex + 1, false) != NodeKind.Shop
+                || save.Shop.StockIds == null || save.Shop.StockIds.Count != ShopFlow.SlotCount
+                || save.Shop.StockIds.Any(id => id == null)
+                || save.Shop.PurchasedSlots.Any(slot => save.Shop.StockIds[slot].Length == 0)
+                || save.Shop.StockIds.Take(ShopFlow.CardSlots).Where(id => id.Length != 0).GroupBy(id => id).Any(g => g.Count() > 1)))
+                throw new InvalidOperationException("shop inventory is invalid");
             if (save.Map == null || save.Map.CurrentNodeId != node)
                 throw new InvalidOperationException("map node does not match floor and stage");
             if (save.Player == null) throw new InvalidOperationException("player missing");
@@ -330,7 +346,7 @@ namespace DarkLegion.Core
                 FreeFusionPending = save.FreeFusionPending,
                 Consumables = save.Consumables == null ? new List<string>() : save.Consumables.ToList(),
                 ShopRemovalsUsed = save.ShopRemovalsUsed,
-                Shop = save.Shop == null ? null : new ShopVisitDTO { PurchasedSlots = save.Shop.PurchasedSlots.ToList(), RefreshCount = save.Shop.RefreshCount },
+                Shop = save.Shop?.Copy(),
                 NextCardInstanceId = save.NextCardInstanceId,
                 TutorialEnabled = save.TutorialEnabled,
                 TutorialCompleted = save.TutorialCompleted,
@@ -467,7 +483,16 @@ namespace DarkLegion.Core
             Field(sb, "ShopRemovalsUsed", save.ShopRemovalsUsed);
             sb.Append(",\"Shop\":");
             if (save.Shop == null) sb.Append("null");
-            else sb.Append("{\"PurchasedSlots\":[").Append(string.Join(",", save.Shop.PurchasedSlots.Select(n => n.ToString(CultureInfo.InvariantCulture)))).Append("],\"RefreshCount\":").Append(save.Shop.RefreshCount).Append('}');
+            else
+            {
+                sb.Append("{\"PurchasedSlots\":[").Append(string.Join(",", save.Shop.PurchasedSlots.Select(n => n.ToString(CultureInfo.InvariantCulture)))).Append("],\"RefreshCount\":").Append(save.Shop.RefreshCount);
+                if (save.Shop.NodeId != null)
+                {
+                    Field(sb, "NodeId", save.Shop.NodeId);
+                    sb.Append(",\"StockIds\":"); StringArray(sb, save.Shop.StockIds);
+                }
+                sb.Append('}');
+            }
             sb.Append('}');
             return sb.ToString();
         }
@@ -509,6 +534,11 @@ namespace DarkLegion.Core
             {
                 var shop = shopValue as Dictionary<string, object> ?? throw new InvalidOperationException("Shop");
                 save.Shop = new ShopVisitDTO { PurchasedSlots = IntList(Arr(shop, "PurchasedSlots")), RefreshCount = Int(shop, "RefreshCount") };
+                if (shop.ContainsKey("NodeId"))
+                {
+                    save.Shop.NodeId = Str(shop, "NodeId");
+                    save.Shop.StockIds = StringList(Arr(shop, "StockIds"));
+                }
             }
             if (root.TryGetValue("Rest", out var restValue) && restValue != null)
             {

@@ -66,6 +66,7 @@ namespace DarkLegion.Core
         public BossPatternCatalog BossPatterns { get; } = new BossPatternCatalog();
         /// <summary>`06` Reward_BattleTable·Reward_EliteRelic, `14` Boss_List 보스 유물 (D-16·D-35·D-75).</summary>
         public RewardTables Rewards { get; } = new RewardTables();
+        public ShopCatalog Shop { get; } = new ShopCatalog();
         /// <summary>`06` Event_FloorPool 층별 이벤트 가중치 (D-23·D-69).</summary>
         public EventPool Events { get; } = new EventPool();
         /// <summary>`06` RestNode_Rules REST_HEAL HealPercent (D-69). 기본 0.3.</summary>
@@ -136,6 +137,7 @@ namespace DarkLegion.Core
             LoadBosses(data, r);
             LoadEncounters(data, r);
             LoadRewards(data, r);
+            r.Shop.Load(data, r.Errors);
             LoadEventsAndRest(data, r);
             return r;
         }
