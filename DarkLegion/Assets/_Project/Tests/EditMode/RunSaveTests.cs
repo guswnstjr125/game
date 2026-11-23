@@ -414,6 +414,87 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(11, restored.Deck.Count);
         }
 
+        [TestCase(RunMode.TwoFloors)]
+        [TestCase(RunMode.FiveFloors)]
+        public void AshHeart_FloorTwoBossRewardRespectsRunMode(RunMode mode)
+        {
+            const string relic = "REL_BOSS_2F";
+            var data = StageOneBattleSim.Loaded();
+            var run = RunFlow.NewRun("ASH-HEART", 7, "NEC", 80,
+                new[] { "NEC_MON_001", "NEC_MON_001", "HOL_SKL_004" }, Array.Empty<string>(), mode: mode);
+            for (int i = 0; i < 17; i++) RunFlow.CompleteNode(run);
+            Assert.AreEqual("F2-N9", run.CurrentNodeId);
+            var reward = RewardFlow.ForBattle(run, NodeKind.Boss, data);
+            Assert.AreEqual(relic, reward.AutoRelic);
+            var pending = RunSave.CaptureRewardPending(run, reward);
+            var store = new SaveFileStore("save", new MemorySaveFileSystem());
+            Assert.IsTrue(store.SaveRun(pending));
+
+            bool endsRun = mode == RunMode.TwoFloors;
+            var settlement = endsRun ? new SettlementPendingDTO
+            {
+                RunId = run.RunId, Outcome = RunOutcome.Victory, ReachedFloor = 2, ReachedStageIndex = 8
+            } : null;
+            Assert.IsTrue(store.ConfirmRewardAndPersist(pending, null, null, settlement));
+            var committed = store.LoadRun();
+            var restored = RunSave.Restore(committed);
+            CollectionAssert.AreEqual(new[] { relic }, restored.Relics);
+
+            if (endsRun)
+            {
+                Assert.AreEqual(RunSavePhase.SettlementPending, committed.Phase);
+                Assert.AreEqual(RunOutcome.Victory, restored.Outcome);
+                Assert.AreEqual("F2-N9", restored.CurrentNodeId);
+                CollectionAssert.Contains(Stage1Scope.DisplayOnlyRelics, relic);
+                CollectionAssert.DoesNotContain(Stage1Scope.Relics, relic);
+                return;
+            }
+
+            Assert.AreEqual(RunSavePhase.Map, committed.Phase);
+            Assert.AreEqual("F3-N1", restored.CurrentNodeId);
+            var battle = RunBattle.Start(restored, data);
+            battle.StartPlayerTurn();
+            var firstCard = battle.Player.Deck.Hand.First(card => card.CardId == "NEC_MON_001");
+            Assert.AreEqual(PlayResult.Ok, battle.PlayCard(firstCard, null, SlotPosition.Front));
+            battle.Queue.Process();
+            var first = (RuntimeMonster)battle.Field.At(TeamType.Player, SlotPosition.Front);
+            Assert.AreEqual(0, first.Statuses.Stacks(StatusType.Burn));
+            Assert.AreEqual(3, battle.EffectiveAttack(first));
+
+            battle.EndTurn();
+            battle.StartPlayerTurn();
+            Assert.AreEqual(1, first.Statuses.Stacks(StatusType.Burn));
+            Assert.AreEqual(5, battle.EffectiveAttack(first));
+            Assert.AreEqual(0, battle.Player.Statuses.Stacks(StatusType.Burn));
+            Assert.That(battle.Enemies.All(e => e.Statuses.Stacks(StatusType.Burn) == 0));
+
+            var lateCard = battle.Player.Deck.Hand.Single(card => card.CardId == "NEC_MON_001");
+            Assert.AreEqual(PlayResult.Ok, battle.PlayCard(lateCard, null, SlotPosition.Middle));
+            battle.Queue.Process();
+            var late = (RuntimeMonster)battle.Field.At(TeamType.Player, SlotPosition.Middle);
+            Assert.AreEqual(0, late.Statuses.Stacks(StatusType.Burn));
+            Assert.AreEqual(3, battle.EffectiveAttack(late));
+
+            battle.Queue.EnqueueMain(new DamageAction { Target = first, BaseDamage = 99, IsStatusTick = true });
+            battle.Queue.Process();
+            Assert.IsTrue(first.IsDead);
+            var prayer = battle.Player.Deck.Hand.Single(card => card.CardId == "HOL_SKL_004");
+            Assert.AreEqual(PlayResult.Ok, battle.PlayCard(prayer, first));
+            battle.Queue.Process();
+            Assert.IsFalse(first.IsDead);
+            Assert.AreEqual(0, first.Statuses.Stacks(StatusType.Burn));
+            Assert.AreEqual(5, battle.EffectiveAttack(first));
+
+            battle.EndTurn();
+            Assert.AreEqual(3, battle.EffectiveAttack(first));
+            Assert.AreEqual(3, battle.EffectiveAttack(late));
+            battle.StartPlayerTurn();
+            Assert.AreEqual(1, first.Statuses.Stacks(StatusType.Burn));
+            Assert.AreEqual(1, late.Statuses.Stacks(StatusType.Burn));
+            Assert.AreEqual(5, battle.EffectiveAttack(first));
+            Assert.AreEqual(5, battle.EffectiveAttack(late));
+        }
+
         [Test]
         public void RewardConfirmation_WriteFailureLeavesPendingRewardForSafeRetry()
         {

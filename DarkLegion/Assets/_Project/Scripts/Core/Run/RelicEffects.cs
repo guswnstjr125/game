@@ -4,7 +4,7 @@ using System.Linq;
 namespace DarkLegion.Core
 {
     /// <summary>
-    /// 1단계 런타임 유물과 클래스 시작 유물의 전투 동작 (`24` §1, `41` §2.3). 전투를 만들 때 ctx.Relics를 보고 TriggerBus 등에 붙는다.
+    /// 런타임 유물의 전투 동작 (`24` §1, `41` §2.3). 전투를 만들 때 ctx.Relics를 보고 TriggerBus 등에 붙는다.
     /// REL_BOSS_2F는 1단계에서 지급·표시만 한다 (D-69).
     /// </summary>
     public static class RelicEffects
@@ -12,7 +12,7 @@ namespace DarkLegion.Core
         public static readonly IReadOnlyList<string> Implemented = new[]
         {
             "REL_BLOOD_CHALICE", "REL_BOSS_1F", "REL_COM_001", "REL_COM_002", "REL_COM_003", "REL_UNC_001", "REL_UNC_002", "REL_UNC_003",
-            "REL_CORRUPT_CHALICE", "REL_ABYSS_HEART", "REL_FORBIDDEN_CANDLE", "REL_CURSED_SKULL"
+            "REL_CORRUPT_CHALICE", "REL_ABYSS_HEART", "REL_FORBIDDEN_CANDLE", "REL_CURSED_SKULL", "REL_BOSS_2F"
         };
 
         public const double GloveChance = 0.1;
@@ -132,6 +132,20 @@ namespace DarkLegion.Core
             {
                 ctx.Player.Statuses.Apply(StatusType.Burn, 2, ctx);
                 ctx.Player.CurrentCrystal += 1;
+            }
+
+            if (ctx.Relics.Contains("REL_BOSS_2F"))
+            {
+                var allies = new HashSet<RuntimeMonster>(ctx.Allies.Where(ally => !ally.IsDead));
+                int turn = ctx.Turn;
+                foreach (var ally in allies) ally.Statuses.Apply(StatusType.Burn, 1, ctx);
+
+                // 부활로 능력치가 초기화되어도 임시 보너스를 기본 ATK에서 빼지 않는다.
+                int AshHeartAttackBonus(BattleContext battle, RuntimeMonster ally) =>
+                    battle.Turn == turn && !ally.IsDead && allies.Contains(ally) ? 2 : 0;
+
+                ctx.AttackBonuses.Add(AshHeartAttackBonus);
+                ctx.AfterTurnEndTicks(() => ctx.AttackBonuses.Remove(AshHeartAttackBonus));
             }
         }
     }
