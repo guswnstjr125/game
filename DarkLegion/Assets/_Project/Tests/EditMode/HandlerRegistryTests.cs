@@ -64,12 +64,11 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void GrowthCards_InventoryTracksTwoUnresolvedRevivalCards()
+        public void GrowthCards_InventoryHasNoUnresolvedRevivalCards()
         {
             var ids = Data.Rows("Cards_Master").Select(r => r.Str("ID")).Except(Stage1Scope.Cards).ToArray();
             Assert.AreEqual(66, ids.Length);
-            CollectionAssert.AreEquivalent(new[] { "HOL_SKL_004", "HOL_MON_012" },
-                HandlerRegistry.Missing(HandlerKind.Card, ids, Data));
+            CollectionAssert.IsEmpty(HandlerRegistry.Missing(HandlerKind.Card, ids, Data));
         }
 
         [TestCase("NEC_SKL_002", true, TestName = "Skill with CardEffects handler")]

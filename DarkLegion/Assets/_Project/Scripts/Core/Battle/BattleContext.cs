@@ -216,6 +216,33 @@ namespace DarkLegion.Core
         public int FirstSacrificeBonus { get; set; }
         public System.Collections.Generic.List<RuntimeMonster> Allies { get; } = new System.Collections.Generic.List<RuntimeMonster>();
         public System.Collections.Generic.List<RuntimeEnemy> Enemies { get; } = new System.Collections.Generic.List<RuntimeEnemy>();
+        public bool CanReviveAlly(RuntimeMonster monster)
+        {
+            return Player != null && monster != null && monster.IsDead && !monster.IsToken && monster.SourceCard != null
+                && Graveyard.Contains(monster) && monster.SourceCard.Zone == CardZone.DiscardPile
+                && Field.ReviveSlot(monster).HasValue;
+        }
+
+        internal bool TryReviveAlly(RuntimeMonster monster, int hp, bool clearEffects, double? maxHpRatio = null)
+        {
+            if (!CanReviveAlly(monster)) return false;
+            var slot = Field.ReviveSlot(monster);
+            if (!slot.HasValue || !Player.Deck.RestoreFromDiscardToField(monster.SourceCard)) return false;
+            Graveyard.Remove(monster);
+            monster.Revive(hp, clearEffects);
+            if (maxHpRatio.HasValue)
+            {
+                int ratioHp = System.Math.Max(1, (int)System.Math.Ceiling(monster.MaxHP.FinalValue * maxHpRatio.Value));
+                monster.CurrentHP = System.Math.Min(monster.MaxHP.FinalValue, ratioHp);
+            }
+            monster.LastDeathPosition = null;
+            if (Field.RestoreRevivedAlly(monster, slot.Value, this)) return true;
+            monster.MarkDead();
+            Graveyard.Add(monster);
+            Player.Deck.ReturnFromField(monster.SourceCard);
+            return false;
+        }
+
         /// <summary>사망한 유닛 (`06` §12.2 Graveyard). 순서 = 사망 순서.</summary>
         public System.Collections.Generic.List<RuntimeUnit> Graveyard { get; } = new System.Collections.Generic.List<RuntimeUnit>();
 

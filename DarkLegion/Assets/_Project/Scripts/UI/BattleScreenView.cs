@@ -175,6 +175,11 @@ namespace DarkLegion.UI
                 ShowDetail(CardDetail(card));
                 return;
             }
+            if (card.CardId == "HOL_SKL_004")
+            {
+                OpenRevivePicker(card.InstanceId);
+                return;
+            }
             if (card.Type == CardType.Monster || card.NeedsTarget)
             {
                 _selectedCard = card.InstanceId;
@@ -185,6 +190,39 @@ namespace DarkLegion.UI
             _session.TryPlay(card.InstanceId, null);
             ClearSelection();
             Refresh();
+        }
+
+        void OpenRevivePicker(int cardInstance)
+        {
+            ClearReviveTargets();
+            var corpses = _session.Context.Graveyard.OfType<RuntimeMonster>()
+                .Where(m => _session.Context.CanReviveAlly(m)).ToArray();
+            if (corpses.Length == 0) return;
+            ShowModal("부활할 아군을 선택하세요.", CloseModal, "취소");
+            for (int i = 0; i < corpses.Length; i++)
+            {
+                var corpse = corpses[i];
+                var button = ActionButton(_modalRoot, NameOf(corpse.DataId) + " · HP " + corpse.MaxHP.FinalValue,
+                    new Vector2(0f, 140f - i * 64f), () =>
+                    {
+                        _session.TryPlay(cardInstance, corpse.UnitId);
+                        CloseModal();
+                        Refresh();
+                    });
+                button.name = "ReviveTarget_" + corpse.SourceCard.InstanceId;
+                button.GetComponent<RectTransform>().sizeDelta = new Vector2(420f, 48f);
+            }
+        }
+
+        void ClearReviveTargets()
+        {
+            for (int i = _modalRoot.childCount - 1; i >= 0; i--)
+            {
+                var child = _modalRoot.GetChild(i);
+                if (!child.name.StartsWith("ReviveTarget_", StringComparison.Ordinal)) continue;
+                child.gameObject.SetActive(false);
+                Destroy(child.gameObject);
+            }
         }
 
         void ClickAlly(SlotView slot)
@@ -507,6 +545,7 @@ namespace DarkLegion.UI
 
         void CloseModal()
         {
+            ClearReviveTargets();
             _modal = false;
             if (_modalRoot != null) _modalRoot.gameObject.SetActive(false);
         }

@@ -584,6 +584,8 @@ namespace DarkLegion.Core
             if (string.IsNullOrEmpty(unitId)) return null;
             RuntimeUnit ally = Context.Allies.FirstOrDefault(a => a.UnitId == unitId);
             if (ally != null) return ally;
+            RuntimeUnit corpse = Context.Graveyard.FirstOrDefault(a => a.UnitId == unitId);
+            if (corpse != null) return corpse;
             return Context.Enemies.FirstOrDefault(e => e.UnitId == unitId);
         }
 
@@ -623,7 +625,7 @@ namespace DarkLegion.Core
                 Cost = cost,
                 Upgraded = card.Upgraded,
                 Playable = playable,
-                NeedsTarget = target == CardTarget.SelectedEnemy || target == CardTarget.SelectedAlly || target == CardTarget.AdjacentAlly
+                NeedsTarget = target == CardTarget.SelectedEnemy || target == CardTarget.SelectedAlly || target == CardTarget.AdjacentAlly || target == CardTarget.GraveyardAlly
             };
         }
 
@@ -648,6 +650,8 @@ namespace DarkLegion.Core
                     return Context.Allies.Any(a => a.IsTargetable && !a.SacrificeReserved);
                 case CardTarget.AdjacentAlly:
                     return Context.Field.AutoAllySlot().HasValue && Context.Allies.Any(a => a.IsTargetable);
+                case CardTarget.GraveyardAlly:
+                    return Context.Graveyard.OfType<RuntimeMonster>().Any(Context.CanReviveAlly);
                 default:
                     return false;
             }

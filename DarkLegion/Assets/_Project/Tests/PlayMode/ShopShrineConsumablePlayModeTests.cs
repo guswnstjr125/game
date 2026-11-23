@@ -268,7 +268,13 @@ namespace DarkLegion.Tests.PlayMode
             Assert.AreEqual("F3-N3", Saved(Store).CurrentNodeId);
             Assert.IsFalse(Saved(Store).FreeFusionPending);
 
-            yield return Press(b => TextOf(b).StartsWith("F3-N3"), "성소 노드");
+            // 나중에로 닫은 상태에서 앱을 다시 열어도 노드는 미완료라 재진입할 수 있다.
+            CloseAll();
+            yield return ContinueRun();
+            Assert.AreEqual("F3-N3", Map.Run.CurrentNodeId);
+            Assert.IsFalse(Map.Run.FreeFusionPending);
+            yield return Press(b => TextOf(b).StartsWith("F3-N3"), "성소 노드 재진입");
+
             yield return PressNamed("AcceptShrine");
             var after = Saved(Store);
             Assert.IsTrue(after.FreeFusionPending);

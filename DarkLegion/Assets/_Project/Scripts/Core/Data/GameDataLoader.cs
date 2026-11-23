@@ -117,13 +117,14 @@ namespace DarkLegion.Core
             ["HOL_SKL_001"] = new[] { "Heal", "Cleanse", null },
             ["HOL_SKL_002"] = new[] { "Shield", null, null },
             ["HOL_SKL_003"] = new[] { "Damage", "Weak", null },
+            ["HOL_SKL_004"] = new[] { "ReviveHpRatio", null, null },
             ["HOL_ACT_001"] = new[] { "Damage", null, null },
             ["HOL_ACT_003"] = new[] { "AtkBuff", "ExecuteBonus", null },
             ["HOL_ACT_004"] = new[] { "Heal", null, null },
         };
 
         /// <summary>Excel에 백분율 정수로 적힌 수치 (÷100, D-71).</summary>
-        private static readonly HashSet<string> PercentNames = new HashSet<string> { "HealRatio" };
+        private static readonly HashSet<string> PercentNames = new HashSet<string> { "HealRatio", "ReviveHpRatio" };
 
         private static readonly Regex DrainNote = new Regex(@"(\d+)%\s*회복");
 

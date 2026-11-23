@@ -97,6 +97,7 @@ DeathAction.Execute
 
 - `IsDead=true` 동안 슬롯 **점유 유지** (06_전투_코어_상세설계.md 정본)
 - DeathAction **끝**에서만 Occupant 제거
+- D-87 부활은 사망 개체가 비운 원래 슬롯을 우선 사용한다. 그 슬롯을 점유했으면 Back → Middle → Front 순서의 첫 빈 슬롯을 사용하며, 세 칸 모두 점유·예약 상태면 부활하지 않는다.
 
 ---
 

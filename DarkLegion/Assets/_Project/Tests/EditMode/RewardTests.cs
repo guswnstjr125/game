@@ -68,7 +68,8 @@ namespace DarkLegion.Tests.EditMode
             var pool = CardPool.Candidates(Data.Cards, run, NodeKind.Boss);
             CollectionAssert.AreEqual(new[] { "HOL_ACT_002" }, pool.Where(c => c.Rarity == "L").Select(c => c.Id));
             Assert.AreEqual(0, pool.Count(c => c.Rarity == "R"));
-            Assert.IsFalse(pool.Any(c => c.Id == "HOL_MON_012" || c.Id == "HOL_SKL_004"));
+            CollectionAssert.AreEqual(new[] { "HOL_SKL_004" },
+                pool.Where(c => c.Id == "HOL_MON_012" || c.Id == "HOL_SKL_004").Select(c => c.Id));
         }
 
         [Test]

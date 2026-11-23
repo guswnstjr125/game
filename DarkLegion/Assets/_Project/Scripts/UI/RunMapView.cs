@@ -772,8 +772,9 @@ namespace DarkLegion.UI
         void OpenShrine()
         {
             var run = _map.Run;
-            _shrineText.text = "두 영혼을 하나로 묶는 제단이다. 다음 전투에서 한 번, 충전 없이 융합할 수 있다.\n\n"
-                + "효과: 무료 융합 1회 (융합 충전을 쓰지 않고, Crystal 비용은 그대로)\n"
+            _shrineText.text = "두 영혼을 하나로 묶는 제단이다. 축복을 받으면 다음 전투에서 한 번, 충전 없이 융합할 수 있다.\n\n"
+                + "[축복을 받는다]를 선택해야 무료 융합 1회를 저장하고 이 노드를 완료한다. [나중에]는 화면만 닫으며, 노드는 미완료라 다시 방문할 수 있다.\n"
+                + "효과: 무료 융합 1회 (융합 충전은 쓰지 않고, Crystal 비용은 그대로)\n"
                 + "현재 융합 충전 " + run.FusionCharge + "/" + FusionSystem.MaxCharge + "\n\n"
                 + "전투 중 손패의 같은 레벨 몬스터 카드 2장을 골라 [융합]을 누르면 더 강한 몬스터 카드 1장이 됩니다.";
             _shrineRoot.gameObject.SetActive(true);

@@ -27,7 +27,9 @@ namespace DarkLegion.Core
         OptionalAlly,
         /// <summary>몬스터 카드: 소환 칸 옆의 아군 1마리 (모방 슬라임, D-70). 둘일 때만 반드시 고른다. 검사는 카드의 Validate.</summary>
         AdjacentAlly,
-        SelectedFriendly
+        SelectedFriendly,
+        /// <summary>이번 전투 묘지의 부활 가능한 아군 (D-87).</summary>
+        GraveyardAlly
     }
 
     /// <summary>카드 사용 요청 하나 (누가·무엇을·어디에).</summary>
@@ -130,6 +132,7 @@ namespace DarkLegion.Core
                 case CardTarget.SelectedFriendly:
                     return (target != null && target == ctx.Player && !target.IsDead) || TargetOk(ctx, CardTarget.SelectedAlly, target);
                 case CardTarget.OptionalAlly: return target == null || TargetOk(ctx, CardTarget.SelectedAlly, target);
+                case CardTarget.GraveyardAlly: return target is RuntimeMonster dead && ctx.CanReviveAlly(dead);
                 default: return false;
             }
         }

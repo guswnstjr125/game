@@ -212,6 +212,16 @@ namespace DarkLegion.Core
                     ally.Statuses.Apply(StatusType.Shield, Amount(p, "Shield"), c);
             }),
             ["HOL_SKL_003"] = DamageAndStatus(StatusType.Weak, "Weak"),
+            ["HOL_SKL_004"] = new CardHandler
+            {
+                Target = CardTarget.GraveyardAlly,
+                Validate = (c, p) => c.CanReviveAlly(p.Target as RuntimeMonster),
+                Enqueue = (c, p) => c.Queue.EnqueueMain(Fx("PrayerOfRebirth", x =>
+                {
+                    var monster = (RuntimeMonster)p.Target;
+                    x.TryReviveAlly(monster, 1, clearEffects: true, maxHpRatio: p.P("ReviveHpRatio", 0.5));
+                }))
+            },
             // ---- 스킬 ----
             ["NEC_SKL_001"] = new CardHandler
             {
@@ -492,7 +502,7 @@ namespace DarkLegion.Core
             "BEA_MON_001", "BEA_MON_002", "BEA_MON_004", "BEA_MON_005", "BEA_MON_006", "BEA_MON_007",
             "BEA_MON_008", "BEA_MON_009", "BEA_MON_010", "BEA_MON_011", "BEA_MON_012", "BEA_MON_013",
             "ELE_MON_008", "HOL_MON_001", "HOL_MON_003", "HOL_MON_005", "HOL_MON_006", "HOL_MON_007",
-            "HOL_MON_008", "HOL_MON_009", "HOL_MON_010", "HOL_MON_011", "HOL_MON_013"
+            "HOL_MON_008", "HOL_MON_009", "HOL_MON_010", "HOL_MON_011", "HOL_MON_012", "HOL_MON_013"
         };
 
         public static bool Handles(string cardId) => cardId != null && Handled.Contains(cardId);
@@ -732,6 +742,16 @@ namespace DarkLegion.Core
                 case "HOL_MON_013":
                     Trigger(c, "SelfShield", x => m.Statuses.Apply(StatusType.Shield, MonsterAmount(x, m, "OnSummon/GainShield"), x));
                     break;
+                case "HOL_MON_012":
+                    Trigger(c, "ArchangelSummon", x =>
+                    {
+                        foreach (var ally in x.Allies.Where(a => !a.IsDead).ToArray())
+                        {
+                            CardEffects.Cleanse(ally, int.MaxValue);
+                            x.Heal(ally, MonsterAmount(x, m, "OnSummon/CleanseAll+Heal"));
+                        }
+                    });
+                    break;
                 case "HOL_MON_009":
                     Trigger(c, "SummonCleanse", x =>
                     {
@@ -772,6 +792,18 @@ namespace DarkLegion.Core
         private static void OnDied(BattleContext c, RuntimeUnit dead, bool isSacrifice)
         {
             if (!(dead is RuntimeMonster dm)) return;
+            if (!isSacrifice && !dm.IsToken)
+            {
+                foreach (var angel in c.Allies.Where(a => a.DataId == "HOL_MON_012" && (!a.IsDead || ReferenceEquals(a, dm))).ToArray())
+                {
+                    if (angel.ArchangelRevivalUsed) continue;
+                    Trigger(c, "ArchangelRevive", x =>
+                    {
+                        if (angel.ArchangelRevivalUsed || !x.CanReviveAlly(dm)) return;
+                        if (x.TryReviveAlly(dm, 5, clearEffects: false)) angel.ArchangelRevivalUsed = true;
+                    });
+                }
+            }
             if (dm.DataId == "ELE_MON_003")
             {
                 var position = c.Field.PositionOf(dm);

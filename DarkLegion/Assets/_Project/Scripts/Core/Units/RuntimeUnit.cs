@@ -82,6 +82,28 @@ namespace DarkLegion.Core
             return true;
         }
 
+        internal void Revive(int hp, bool clearEffects)
+        {
+            if (clearEffects)
+            {
+                Statuses.ClearAll();
+                MaxHP.AdditiveModifier = 0;
+                MaxHP.MultiplicativeModifier = 1f;
+                Attack.AdditiveModifier = 0;
+                Attack.MultiplicativeModifier = 1f;
+                Defense.AdditiveModifier = 0;
+                Defense.MultiplicativeModifier = 1f;
+                Flags.Invincible = Flags.Untargetable = Flags.Silenced = Flags.Frozen = Flags.CannotHeal = Flags.CannotDraw = false;
+                if (this is RuntimeMonster monster)
+                {
+                    monster.GrowthStacks = 0;
+                    monster.ExecuteThresholdBonus = 0;
+                }
+            }
+            IsDead = false;
+            CurrentHP = System.Math.Max(1, System.Math.Min(MaxHP.FinalValue, hp));
+        }
+
         public override string ToString() => $"{UnitId}({DataId}) HP{CurrentHP}/{MaxHP.FinalValue}";
     }
 
@@ -183,6 +205,8 @@ namespace DarkLegion.Core
         internal int ExecuteThresholdBonus { get; set; }
         /// <summary>누적형 효과의 쌓인 횟수 (망령 전사 등, 상한 판정용). 전투 동안 유지.</summary>
         public int GrowthStacks { get; set; }
+        internal SlotPosition? LastDeathPosition { get; set; }
+        internal bool ArchangelRevivalUsed { get; set; }
 
         public RuntimeMonster(string unitId, string dataId, int maxHp, int attack, int defense, RuntimeCard sourceCard, bool isToken = false)
             : base(unitId, dataId, TeamType.Player, maxHp, attack, defense)
