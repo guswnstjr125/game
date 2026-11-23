@@ -60,6 +60,15 @@ namespace DarkLegion.UI
         Action _retry;
         public string SaveDirectory { get; set; }
 
+        RectTransform _metaRoot;
+        RectTransform _metaContent;
+        RectTransform _metaConfirmRoot;
+        Text _metaBalance;
+        Text _metaNotice;
+        Text _metaConfirmText;
+        string _metaConfirmUnlockId;
+        bool _showMetaAchievements;
+
         RectTransform _pauseRoot;
         RectTransform _settingsRoot;
         RectTransform _creditsRoot;
@@ -92,6 +101,8 @@ namespace DarkLegion.UI
                 _errorRoot == null || _errorRoot.gameObject.activeSelf) return;
             if (_mapPick != null) CloseMapPick();
             else if (_shrineRoot.gameObject.activeSelf) CloseShrine();
+            else if (_metaConfirmRoot.gameObject.activeSelf) _metaConfirmRoot.gameObject.SetActive(false);
+            else if (_metaRoot.gameObject.activeSelf) CloseMetaGrowth();
             else if (_settingsRoot.gameObject.activeSelf) CloseSettings();
             else if (_creditsRoot.gameObject.activeSelf) CloseCredits();
             else if (_classRoot.gameObject.activeSelf) CloseClassSelect();
@@ -166,6 +177,99 @@ namespace DarkLegion.UI
         {
             _creditsRoot.gameObject.SetActive(false);
             _title.gameObject.SetActive(true);
+        }
+
+        void OpenMetaGrowth()
+        {
+            _title.gameObject.SetActive(false);
+            _metaRoot.gameObject.SetActive(true);
+            _showMetaAchievements = false;
+            _metaNotice.text = "";
+            RefreshMetaGrowth();
+        }
+
+        void CloseMetaGrowth()
+        {
+            _metaConfirmUnlockId = null;
+            _metaConfirmRoot.gameObject.SetActive(false);
+            _metaRoot.gameObject.SetActive(false);
+            _title.gameObject.SetActive(true);
+        }
+
+        void RefreshMetaGrowth()
+        {
+            var session = new MetaGrowthScreenSession(_store);
+            _metaBalance.text = "타락의 영혼  " + session.MetaSoul + "      심연 인장  " + session.MetaSigil;
+            for (int i = _metaContent.childCount - 1; i >= 0; i--) Destroy(_metaContent.GetChild(i).gameObject);
+            if (!_showMetaAchievements)
+            {
+                var rows = session.Unlocks();
+                for (int i = 0; i < rows.Count; i++)
+                {
+                    var row = rows[i];
+                    int column = i % 2;
+                    int line = i / 2;
+                    var box = Box(_metaContent, row.Unlocked ? new Color(0.14f, 0.28f, 0.22f, 1f) : new Color(0.15f, 0.17f, 0.22f, 1f), 850f, 210f);
+                    Place(box, column == 0 ? -445f : 445f, 205f - line * 230f);
+                    box.name = "MetaUnlock_" + row.UnlockId;
+                    string cost = row.SigilCost > 0 ? "영혼 " + row.SoulCost + " · 인장 " + row.SigilCost : "영혼 " + row.SoulCost;
+                    string state = row.Unlocked ? "언락됨" : row.PurchaseAvailable ? "구매 가능" : row.ConditionText + " · " + (row.SoulCost > session.MetaSoul || row.SigilCost > session.MetaSigil ? "화폐 부족" : "조건 미충족");
+                    var body = Label(box, row.Name + "\n" + row.Effect + "\n" + cost + "\n" + state, 21);
+                    body.rectTransform.offsetMin = new Vector2(12f, 8f);
+                    body.rectTransform.offsetMax = new Vector2(-195f, -8f);
+                    body.alignment = TextAnchor.MiddleLeft;
+                    if (!row.Unlocked)
+                    {
+                        string unlockId = row.UnlockId;
+                        string unlockName = row.Name;
+                        var buy = ActionButton(box, row.PurchaseAvailable ? "언락" : "잠김", new Vector2(315f, -70f), () => OpenMetaConfirmation(unlockId, unlockName, row.SoulCost, row.SigilCost));
+                        buy.name = "MetaBuy_" + unlockId;
+                        buy.interactable = row.PurchaseAvailable;
+                    }
+                }
+            }
+            else
+            {
+                var rows = session.Achievements();
+                for (int i = 0; i < rows.Count; i++)
+                {
+                    var row = rows[i];
+                    int column = i / 6;
+                    int line = i % 6;
+                    var box = Box(_metaContent, row.Achieved ? new Color(0.14f, 0.28f, 0.22f, 1f) : new Color(0.15f, 0.17f, 0.22f, 1f), 850f, 108f);
+                    Place(box, column == 0 ? -445f : 445f, 205f - line * 114f);
+                    box.name = "MetaAchievement_" + row.AchievementId;
+                    string progress = row.Achieved ? "달성" : row.Progress + "/" + row.Target;
+                    string reward = row.SoulReward > 0 ? "영혼 " + row.SoulReward : "";
+                    if (row.SigilReward > 0) reward += (reward.Length > 0 ? " · " : "") + "인장 " + row.SigilReward;
+                    Label(box, row.Name + "  " + progress + "\n" + row.ConditionText + "\n보상: " + reward, 20);
+                }
+            }
+        }
+
+        void SelectMetaTab(bool achievements)
+        {
+            _showMetaAchievements = achievements;
+            _metaNotice.text = "";
+            RefreshMetaGrowth();
+        }
+
+        void OpenMetaConfirmation(string unlockId, string name, int soul, int sigil)
+        {
+            _metaConfirmUnlockId = unlockId;
+            string cost = sigil > 0 ? "영혼 " + soul + "과 인장 " + sigil : "영혼 " + soul;
+            _metaConfirmText.text = cost + "을 사용해 " + name + "을(를) 언락할까요?";
+            _metaConfirmRoot.gameObject.SetActive(true);
+        }
+
+        void ConfirmMetaPurchase()
+        {
+            if (string.IsNullOrEmpty(_metaConfirmUnlockId)) return;
+            var result = new MetaGrowthScreenSession(_store).Purchase(_metaConfirmUnlockId);
+            _metaConfirmUnlockId = null;
+            _metaConfirmRoot.gameObject.SetActive(false);
+            _metaNotice.text = result == MetaUnlockResult.Purchased ? "언락을 저장했습니다. 다음 런부터 적용됩니다." : "언락하지 못했습니다: " + result;
+            RefreshMetaGrowth();
         }
 
         void OpenForfeit()
@@ -980,6 +1084,23 @@ namespace DarkLegion.UI
             var snap = _map.Capture();
             _resultText.text = (snap.Outcome == RunOutcome.Forfeit ? "런 포기" : snap.Outcome == RunOutcome.Victory ? "런 승리\n" + snap.Floors + "층 보스를 처치했습니다." : "패배 — 런 종료")
                 + "\nHP " + snap.Hp + "/" + snap.MaxHp + "  골드 " + snap.Gold;
+            var meta = _store.LoadMeta();
+            var receipt = meta.LastSettlement;
+            if (receipt != null && _map != null && receipt.RunId == _map.Run.RunId)
+            {
+                _resultText.text += "\n획득 메타 재화: 영혼 +" + receipt.MetaSoul + " · 인장 +" + receipt.MetaSigil;
+                if (receipt.NewAchievements.Count > 0)
+                {
+                    var names = new MetaGrowthScreenSession(_store).Achievements()
+                        .Where(row => receipt.NewAchievements.Contains(row.AchievementId)).Select(row => row.Name);
+                    _resultText.text += "\n새 업적: " + string.Join(", ", names);
+                }
+                _resultText.text += "\n현재 보유: 영혼 " + meta.MetaSoul + " · 인장 " + meta.MetaSigil;
+                _resultText.text += "\n누적 희생 " + meta.Stats.TotalSacrifice + "/50 · 융합 " + meta.Stats.TotalFusion + "/30 · 처형 " + meta.Stats.TotalExecuteKill + "/100";
+                var achievementRows = new MetaGrowthScreenSession(_store).Achievements();
+                _resultText.text += "\n업적 달성 " + achievementRows.Count(row => row.Achieved) + "/" + achievementRows.Count;
+                _resultText.text += " · 층 클리어 " + string.Join(" ", meta.Stats.FloorClearCount.Select((count, index) => "F" + (index + 1) + " " + (count > 0 ? 1 : 0) + "/1"));
+            }
             _result = null;
             RenderChoices();
             _restart.gameObject.SetActive(true);
@@ -1054,24 +1175,25 @@ namespace DarkLegion.UI
             _pauseButton = ActionButton(pauseControl, "일시정지", new Vector2(820f, 415f), OpenPause);
             _pauseButton.name = "PauseGame";
             _title = Stretch(_canvasGo.transform, "Title");
-            Label(_title, "다크 레기온", 44).rectTransform.anchoredPosition = new Vector2(0f, 300f);
-            var newFive = ActionButton(_title, "5층 모드 새 게임", new Vector2(0f, 175f), () => StartNew(true));
+            Label(_title, "다크 레기온", 44).rectTransform.anchoredPosition = new Vector2(0f, 400f);
+            var newFive = ActionButton(_title, "5층 모드 새 게임", new Vector2(0f, 300f), () => StartNew(true));
             newFive.name = "NewGameFive";
             newFive.GetComponent<RectTransform>().sizeDelta = new Vector2(320f, 56f);
-            var newTwo = ActionButton(_title, "2층 모드 새 게임", new Vector2(0f, 90f), () => StartNew(false));
+            var newTwo = ActionButton(_title, "2층 모드 새 게임", new Vector2(0f, 210f), () => StartNew(false));
             newTwo.name = "NewGame";
             newTwo.GetComponent<RectTransform>().sizeDelta = new Vector2(320f, 56f);
-            _continue = ActionButton(_title, "이어하기", new Vector2(0f, 0f), () => Attempt(() => Resume(_checkpoint = _store.LoadRun())));
+            _continue = ActionButton(_title, "이어하기", new Vector2(0f, 120f), () => Attempt(() => Resume(_checkpoint = _store.LoadRun())));
             _continue.name = "ContinueGame";
-            ActionButton(_title, "설정", new Vector2(0f, -85f), () => OpenSettings(false));
-            ActionButton(_title, "크레딧", new Vector2(0f, -170f), () =>
+            ActionButton(_title, "메타 성장", new Vector2(0f, 30f), OpenMetaGrowth).name = "OpenMetaGrowth";
+            ActionButton(_title, "설정", new Vector2(0f, -60f), () => OpenSettings(false));
+            ActionButton(_title, "크레딧", new Vector2(0f, -150f), () =>
             {
                 _title.gameObject.SetActive(false);
                 _creditsRoot.gameObject.SetActive(true);
             });
-            ActionButton(_title, "종료", new Vector2(0f, -255f), () => Application.Quit());
+            ActionButton(_title, "종료", new Vector2(0f, -240f), () => Application.Quit());
             _status = Label(_title, "", 24);
-            _status.rectTransform.anchoredPosition = new Vector2(0f, -350f);
+            _status.rectTransform.anchoredPosition = new Vector2(0f, -330f);
             _status.raycastTarget = false;
 
             _classRoot = Stretch(_canvasGo.transform, "ClassSelect");
@@ -1083,6 +1205,31 @@ namespace DarkLegion.UI
             _classInfo.rectTransform.anchoredPosition = new Vector2(0f, -250f);
             ActionButton(_classRoot, "뒤로", new Vector2(0f, -360f), CloseClassSelect).name = "ClassBack";
             _classRoot.gameObject.SetActive(false);
+
+            _metaRoot = Stretch(_canvasGo.transform, "MetaGrowthRoot");
+            var metaBackdrop = _metaRoot.gameObject.AddComponent<Image>();
+            metaBackdrop.color = new Color(0.035f, 0.04f, 0.055f, 0.98f);
+            var metaPanel = Box(_metaRoot, new Color(0.08f, 0.09f, 0.12f, 1f), 1840f, 980f);
+            Place(metaPanel, 0f, 0f);
+            Label(metaPanel, "메타 성장", 38).rectTransform.anchoredPosition = new Vector2(0f, 438f);
+            _metaBalance = Label(metaPanel, "", 25);
+            _metaBalance.rectTransform.anchoredPosition = new Vector2(0f, 385f);
+            ActionButton(metaPanel, "언락", new Vector2(-100f, 330f), () => SelectMetaTab(false)).name = "MetaUnlockTab";
+            ActionButton(metaPanel, "업적", new Vector2(100f, 330f), () => SelectMetaTab(true)).name = "MetaAchievementTab";
+            _metaContent = Stretch(metaPanel, "MetaContent");
+            _metaNotice = Label(metaPanel, "", 20);
+            _metaNotice.rectTransform.anchoredPosition = new Vector2(0f, 285f);
+            ActionButton(metaPanel, "뒤로", new Vector2(0f, -455f), CloseMetaGrowth).name = "MetaBack";
+            _metaRoot.gameObject.SetActive(false);
+
+            _metaConfirmRoot = Stretch(_canvasGo.transform, "MetaConfirmRoot");
+            var metaConfirmPanel = Box(_metaConfirmRoot, new Color(0.08f, 0.09f, 0.12f, 1f), 800f, 360f);
+            Place(metaConfirmPanel, 0f, 0f);
+            _metaConfirmText = Label(metaConfirmPanel, "", 28);
+            _metaConfirmText.rectTransform.anchoredPosition = new Vector2(0f, 55f);
+            ActionButton(metaConfirmPanel, "언락 확인", new Vector2(-170f, -100f), ConfirmMetaPurchase).name = "ConfirmMetaPurchase";
+            ActionButton(metaConfirmPanel, "취소", new Vector2(170f, -100f), () => _metaConfirmRoot.gameObject.SetActive(false)).name = "CancelMetaPurchase";
+            _metaConfirmRoot.gameObject.SetActive(false);
 
             _replaceDialog = Stretch(_canvasGo.transform, "ReplaceRunDialog");
             var replacePanel = Box(_replaceDialog, new Color(0.08f, 0.08f, 0.1f, 1f), 1000f, 420f);

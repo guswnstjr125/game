@@ -342,6 +342,67 @@ namespace DarkLegion.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator MetaGrowth_TitleShowsUnlocksAndAchievements_PurchasePersistsAcrossViewReopen()
+        {
+            var meta = MetaSaveDTO.New();
+            meta.MetaSoul = 80;
+            meta.Stats.TotalSacrifice = 32;
+            meta.Stats.TotalFusion = 12;
+            Assert.IsTrue(Store.SaveMeta(meta));
+
+            yield return OpenTitle();
+            yield return PressNamed("OpenMetaGrowth");
+            Assert.IsTrue(Active("MetaGrowthRoot"));
+            StringAssert.Contains("타락의 영혼  80", TextIn("MetaGrowthRoot"));
+            StringAssert.Contains("네크로맨서", TextIn("MetaGrowthRoot"));
+            StringAssert.Contains("정령 클래스", TextIn("MetaGrowthRoot"));
+            StringAssert.Contains("1층 클리어 3회 0/3", TextIn("MetaGrowthRoot"));
+            Assert.IsTrue(Named("MetaBuy_UNL_CLASS_ELE").interactable);
+            Assert.IsFalse(Named("MetaBuy_UNL_CLASS_BEA").interactable);
+
+            yield return PressNamed("MetaBuy_UNL_CLASS_ELE");
+            Assert.IsTrue(Active("MetaConfirmRoot"));
+            StringAssert.Contains("영혼 80", TextIn("MetaConfirmRoot"));
+            yield return PressNamed("ConfirmMetaPurchase");
+            Assert.AreEqual(0, Store.LoadMeta().MetaSoul);
+            Assert.IsTrue(MetaProgression.IsClassUnlocked(Store.LoadMeta(), "ELE"));
+            StringAssert.Contains("언락됨", TextIn("MetaGrowthRoot"));
+
+            yield return PressNamed("MetaAchievementTab");
+            StringAssert.Contains("누적 희생 50회", TextIn("MetaGrowthRoot"));
+            StringAssert.Contains("32/50", TextIn("MetaGrowthRoot"));
+            StringAssert.Contains("누적 융합 30회", TextIn("MetaGrowthRoot"));
+            StringAssert.Contains("12/30", TextIn("MetaGrowthRoot"));
+            Assert.NotNull(GameObject.Find("MetaAchievement_ACH_ALL_CLASS_WIN"));
+
+            CloseAll();
+            yield return OpenTitle();
+            yield return PressNamed("OpenMetaGrowth");
+            StringAssert.Contains("타락의 영혼  0", TextIn("MetaGrowthRoot"));
+            StringAssert.Contains("정령 클래스", TextIn("MetaGrowthRoot"));
+            Assert.IsNull(Named("MetaBuy_UNL_CLASS_ELE"));
+        }
+
+        [UnityTest]
+        public IEnumerator RunSettlement_ShowsMetaPayoutNewAchievementAndSavedProgress()
+        {
+            var run = ClassSelectionFlow.StartNewRun("PM-META-SETTLE", 11, "NEC", MetaSaveDTO.New());
+            run.MetaProgress.ClearedFloors.Add(1);
+            run.Outcome = RunOutcome.Defeat;
+            var settlement = Store.CreateSettlement(run);
+            Assert.AreEqual(70, settlement.MetaSoul, "F1 보상 40 + 첫 1층 클리어 업적 30");
+            Assert.IsTrue(Store.SaveRun(RunSave.CaptureSettlement(run, settlement)));
+
+            yield return OpenTitle();
+            yield return PressNamed("ContinueGame");
+            StringAssert.Contains("획득 메타 재화: 영혼 +70", TextIn("ResultRoot"));
+            StringAssert.Contains("새 업적: 1층 클리어", TextIn("ResultRoot"));
+            StringAssert.Contains("업적 달성 1/12", TextIn("ResultRoot"));
+            StringAssert.Contains("층 클리어 F1 1/1", TextIn("ResultRoot"));
+            Assert.AreEqual(70, Store.LoadMeta().MetaSoul);
+        }
+
+        [UnityTest]
         public IEnumerator Consumables_PurifyWithoutCurse_ShowsWhyItCannotBeUsed()
         {
             SaveAt(1, 0, r => r.Consumables.AddRange(new[] { "CON_PURIFY", "CON_HP_SMALL", "CON_HP_SMALL" }));

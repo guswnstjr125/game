@@ -81,6 +81,8 @@ namespace DarkLegion.Core
         private sealed class AchievementDefinition
         {
             public string Id;
+            public string Name;
+            public string Condition;
             public int Soul;
             public int Sigil;
         }
@@ -107,18 +109,18 @@ namespace DarkLegion.Core
 
         private static readonly AchievementDefinition[] Achievements =
         {
-            new AchievementDefinition { Id = "ACH_CLEAR_F1", Soul = 30 },
-            new AchievementDefinition { Id = "ACH_CLEAR_F5", Soul = 120, Sigil = 1 },
-            new AchievementDefinition { Id = "ACH_NO_DEATH_F2", Soul = 40 },
-            new AchievementDefinition { Id = "ACH_SACRIFICE_50", Soul = 30 },
-            new AchievementDefinition { Id = "ACH_FUSION_30", Soul = 30 },
-            new AchievementDefinition { Id = "ACH_EXECUTE_100", Soul = 40 },
-            new AchievementDefinition { Id = "ACH_BURN_999", Soul = 40 },
-            new AchievementDefinition { Id = "ACH_POISON_999", Soul = 40 },
-            new AchievementDefinition { Id = "ACH_BOSS_1TURN", Sigil = 1 },
-            new AchievementDefinition { Id = "ACH_ZERO_COST_WIN", Soul = 60 },
-            new AchievementDefinition { Id = "ACH_NO_RELIC_WIN", Sigil = 1 },
-            new AchievementDefinition { Id = "ACH_ALL_CLASS_WIN", Soul = 120 }
+            new AchievementDefinition { Id = "ACH_CLEAR_F1", Name = "1층 클리어", Condition = "1층 보스 처치", Soul = 30 },
+            new AchievementDefinition { Id = "ACH_CLEAR_F5", Name = "5층 클리어", Condition = "5층 보스 처치로 런 승리", Soul = 120, Sigil = 1 },
+            new AchievementDefinition { Id = "ACH_NO_DEATH_F2", Name = "2층까지 아군 무사망", Condition = "한 런에서 2층 보스를 처치할 때까지 희생 외 아군 사망 0", Soul = 40 },
+            new AchievementDefinition { Id = "ACH_SACRIFICE_50", Name = "누적 희생 50회", Condition = "희생 누적 50회", Soul = 30 },
+            new AchievementDefinition { Id = "ACH_FUSION_30", Name = "누적 융합 30회", Condition = "융합 누적 30회", Soul = 30 },
+            new AchievementDefinition { Id = "ACH_EXECUTE_100", Name = "누적 처형 100회", Condition = "처형 누적 100회", Soul = 40 },
+            new AchievementDefinition { Id = "ACH_BURN_999", Name = "누적 Burn 피해 999", Condition = "Burn 틱 피해 누적 999", Soul = 40 },
+            new AchievementDefinition { Id = "ACH_POISON_999", Name = "누적 Poison 피해 999", Condition = "Poison 틱 피해 누적 999", Soul = 40 },
+            new AchievementDefinition { Id = "ACH_BOSS_1TURN", Name = "보스를 첫 턴에 처치", Condition = "첫 플레이어 턴 종료 전 보스 처치", Sigil = 1 },
+            new AchievementDefinition { Id = "ACH_ZERO_COST_WIN", Name = "0 Crystal 카드로 승리", Condition = "런 승리 + 사용 카드의 60% 이상이 0 Crystal", Soul = 60 },
+            new AchievementDefinition { Id = "ACH_NO_RELIC_WIN", Name = "유물 없이 승리", Condition = "시작·보스 유물 외 유물 없이 런 승리", Sigil = 1 },
+            new AchievementDefinition { Id = "ACH_ALL_CLASS_WIN", Name = "다섯 클래스로 승리", Condition = "다섯 클래스 모두 1회 이상 승리", Soul = 120 }
         };
 
         private static readonly string[] Classes = { "NEC", "ELE", "BEA", "HOL", "NEU" };
@@ -154,6 +156,45 @@ namespace DarkLegion.Core
                 Condition = definition.Condition
             };
         }
+
+        /// <summary>메타 화면용 업적 현황. 보상·달성 판정은 기존 정산 로직과 동일한 저장값을 읽는다.</summary>
+        public static IReadOnlyList<MetaAchievementView> ListAchievementProgress(MetaSaveDTO meta)
+        {
+            meta = meta ?? MetaSaveDTO.New();
+            var stats = meta.Stats ?? new MetaStatsDTO();
+            return Achievements.Select(definition =>
+            {
+                bool achieved = meta.AchievementFlags?.TryGetValue(definition.Id, out bool flag) == true && flag;
+                int progress;
+                int target;
+                switch (definition.Id)
+                {
+                    case "ACH_CLEAR_F1": progress = FloorCount(stats, 0) > 0 ? 1 : 0; target = 1; break;
+                    case "ACH_CLEAR_F5": progress = FloorCount(stats, 4) > 0 ? 1 : 0; target = 1; break;
+                    case "ACH_SACRIFICE_50": progress = stats.TotalSacrifice; target = 50; break;
+                    case "ACH_FUSION_30": progress = stats.TotalFusion; target = 30; break;
+                    case "ACH_EXECUTE_100": progress = stats.TotalExecuteKill; target = 100; break;
+                    case "ACH_BURN_999": progress = stats.TotalBurnDamage; target = 999; break;
+                    case "ACH_POISON_999": progress = stats.TotalPoisonDamage; target = 999; break;
+                    case "ACH_ALL_CLASS_WIN": progress = Classes.Count(id => stats.ClassWins != null && stats.ClassWins.TryGetValue(id, out int wins) && wins > 0); target = Classes.Length; break;
+                    default: progress = achieved ? 1 : 0; target = 1; break;
+                }
+                return new MetaAchievementView
+                {
+                    AchievementId = definition.Id,
+                    Name = definition.Name,
+                    ConditionText = definition.Condition,
+                    SoulReward = definition.Soul,
+                    SigilReward = definition.Sigil,
+                    Achieved = achieved,
+                    Progress = Math.Min(progress, target),
+                    Target = target
+                };
+            }).ToArray();
+        }
+
+        private static int FloorCount(MetaStatsDTO stats, int index) =>
+            stats.FloorClearCount != null && stats.FloorClearCount.Length > index ? stats.FloorClearCount[index] : 0;
 
         public static MetaUnlockResult PurchaseUnlock(MetaSaveDTO meta, string unlockId)
         {
