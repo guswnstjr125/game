@@ -91,6 +91,7 @@ namespace DarkLegion.Core
             handler.Enqueue(ctx, play);
             play.Card.ExhaustOnUse = play.Def.Exhaust;
             ctx.Player.Deck.MoveAfterUse(play.Card, isMonster: false);
+            ctx.RecordCardPlayed(cost);
             return PlayResult.Ok;
         }
 
@@ -115,6 +116,7 @@ namespace DarkLegion.Core
             play.Summoned = monster;
             handler?.Enqueue?.Invoke(ctx, play);
             ctx.Player.Deck.MoveAfterUse(play.Card, isMonster: true);
+            ctx.RecordCardPlayed(cost);
             return PlayResult.Ok;
         }
 

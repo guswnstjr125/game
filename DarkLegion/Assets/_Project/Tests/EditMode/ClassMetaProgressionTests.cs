@@ -1,0 +1,216 @@
+using System.Collections.Generic;
+using System.Linq;
+using DarkLegion.Core;
+using NUnit.Framework;
+
+namespace DarkLegion.Tests.EditMode
+{
+    [Category("Stage2")]
+    public sealed class ClassMetaProgressionTests
+    {
+        [Test]
+        public void FreshMeta_OnlyNecStartsAndUnlockedClassUsesItsCanonicalLoadoutAndSnapshot()
+        {
+            var meta = MetaSaveDTO.New();
+            var options = ClassSelectionFlow.List(meta);
+            Assert.AreEqual(new[] { "NEC", "ELE", "BEA", "HOL", "NEU" }, options.Select(x => x.ClassId).ToArray());
+            Assert.AreEqual(ClassAvailability.Unlocked, options[0].Availability);
+            Assert.AreEqual(ClassAvailability.Locked, options[1].Availability);
+            meta.MetaSoul = 80;
+            Assert.AreEqual(ClassAvailability.Purchasable, ClassSelectionFlow.List(meta)[1].Availability);
+            Assert.AreEqual(ClassAvailability.Locked, options[2].Availability);
+            Assert.AreEqual(0, options[2].Progress);
+            Assert.AreEqual(1, options[2].Target);
+            Assert.Throws<System.InvalidOperationException>(() => ClassSelectionFlow.StartNewRun("LOCKED", 2, "BEA", meta));
+
+            meta.UnlockedClasses.Add("ELE");
+            meta.UnlockedCards.Add("UNL_CARD_RARE_T1");
+            meta.UnlockedCards.Add("UNL_CARD_LEG");
+            meta.UnlockedRelics.Add("UNL_RELIC_BOSS");
+            var run = ClassSelectionFlow.StartNewRun("ELE-RUN", 3, "ELE", meta);
+            CollectionAssert.AreEqual(new[]
+            {
+                "ELE_MON_001", "ELE_MON_002", "ELE_MON_003", "ELE_MON_004", "ELE_SKL_001",
+                "ELE_SKL_002", "ELE_ACT_001", "NEU_MON_003", "NEU_MON_006", "NEU_ACT_001"
+            }, run.Deck.Select(c => c.CardId));
+            CollectionAssert.AreEqual(new[] { "REL_CORRUPT_CHALICE" }, run.Relics);
+            Assert.AreEqual(80, run.MaxHp);
+            Assert.AreEqual(0, run.Gold);
+            Assert.IsTrue(run.RareCardsUnlocked);
+            Assert.IsTrue(run.LegendaryCardsUnlocked);
+            CollectionAssert.AreEqual(new[] { "UNL_RELIC_BOSS" }, run.UnlockedRelicsAtStart);
+            Assert.AreEqual("ELE", meta.Stats.LastClass);
+
+            run.MetaProgress.TotalSacrifice = 12;
+            run.MetaProgress.ZeroCostCardsPlayed = 2;
+            run.MetaProgress.CardsPlayed = 3;
+            var restored = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map))));
+            Assert.AreEqual(3, restored.StartCrystal);
+            Assert.IsTrue(restored.RareCardsUnlocked);
+            Assert.IsTrue(restored.LegendaryCardsUnlocked);
+            CollectionAssert.AreEqual(new[] { "UNL_RELIC_BOSS" }, restored.UnlockedRelicsAtStart);
+            Assert.AreEqual(12, restored.MetaProgress.TotalSacrifice);
+            Assert.AreEqual(2, restored.MetaProgress.ZeroCostCardsPlayed);
+        }
+
+        [Test]
+        public void UnlockPurchase_RequiresProgressAndCannotSpendTwice()
+        {
+            var meta = MetaSaveDTO.New();
+            meta.MetaSoul = 120;
+            Assert.AreEqual(MetaUnlockResult.ConditionNotMet,
+                MetaProgression.PurchaseUnlock(meta, "UNL_CLASS_BEA"));
+            Assert.AreEqual(120, meta.MetaSoul);
+
+            meta.Stats.FloorClearCount[1] = 1;
+            Assert.AreEqual(MetaUnlockResult.Purchased, MetaProgression.PurchaseUnlock(meta, "UNL_CLASS_BEA"));
+            Assert.AreEqual(0, meta.MetaSoul);
+            CollectionAssert.Contains(meta.UnlockedClasses, "BEA");
+            Assert.AreEqual(MetaUnlockResult.AlreadyUnlocked, MetaProgression.PurchaseUnlock(meta, "UNL_CLASS_BEA"));
+            Assert.AreEqual(0, meta.MetaSoul);
+            Assert.AreEqual(MetaUnlockResult.PostMvp, MetaProgression.PurchaseUnlock(meta, "UNL_RELIC_BOSS"));
+            Assert.IsFalse(MetaProgression.GetUnlockProgress(meta, "UNL_RELIC_BOSS").Unlocked);
+
+            meta.MetaSoul = 100;
+            meta.Stats.FloorClearCount[0] = 3;
+            Assert.AreEqual(MetaUnlockResult.Purchased, MetaProgression.PurchaseUnlock(meta, "UNL_CARD_RARE_T1"));
+            Assert.AreEqual(0, meta.MetaSoul);
+            meta.MetaSoul = 220;
+            meta.MetaSigil = 2;
+            meta.Stats.FloorClearCount[3] = 1;
+            Assert.AreEqual(MetaUnlockResult.Purchased, MetaProgression.PurchaseUnlock(meta, "UNL_CARD_LEG"));
+            Assert.AreEqual(0, meta.MetaSoul);
+            Assert.AreEqual(0, meta.MetaSigil);
+
+            var store = new SaveFileStore("meta-purchase", new MemoryFiles());
+            meta.UnlockedClasses.Remove("BEA");
+            meta.MetaSoul = 120;
+            Assert.IsTrue(store.SaveMeta(meta));
+            Assert.AreEqual(MetaUnlockResult.Purchased, store.PurchaseUnlockAndPersist("UNL_CLASS_BEA"));
+            Assert.AreEqual(MetaUnlockResult.AlreadyUnlocked, store.PurchaseUnlockAndPersist("UNL_CLASS_BEA"));
+            Assert.AreEqual(0, store.LoadMeta().MetaSoul);
+        }
+
+        [Test]
+        public void ClassSelection_StartsEachUnlockedClassWithCanonicalStatsAndRelic()
+        {
+            var meta = MetaSaveDTO.New();
+            meta.UnlockedClasses.AddRange(new[] { "ELE", "BEA", "HOL", "NEU" });
+            foreach (string classId in new[] { "NEC", "ELE", "BEA", "HOL", "NEU" })
+            {
+                var run = ClassSelectionFlow.StartNewRun("RUN-" + classId, 17, classId, meta);
+                CollectionAssert.AreEqual(ClassSelectionFlow.StartDeck(classId), run.Deck.Select(card => card.CardId));
+                CollectionAssert.AreEqual(new[] { ClassSelectionFlow.StartRelic(classId) }, run.Relics);
+            }
+            Assert.AreEqual(85, ClassSelectionFlow.StartNewRun("HOL", 17, "HOL", meta).MaxHp);
+            Assert.AreEqual(40, ClassSelectionFlow.StartNewRun("NEU", 17, "NEU", meta).Gold);
+            Assert.AreEqual("NEU", ClassSelectionFlow.LastSelectedClass(meta));
+        }
+
+        [Test]
+        public void OldVersionTwoSaveWithoutClassMetaFields_RestoresWithSafeDefaults()
+        {
+            const string json = "{\"SaveVersion\":2,\"RareCardsUnlocked\":false,\"LegendaryCardsUnlocked\":false,\"FinalJudgmentUsed\":false,\"RunId\":\"OLD-V2\",\"TutorialEnabled\":false,\"TutorialCompleted\":false,\"Phase\":\"Map\",\"Reward\":null,\"Player\":{\"CurrentHp\":80,\"MaxHp\":80},\"Deck\":[{\"InstanceId\":1,\"CardId\":\"NEC_MON_001\",\"UpgradeLevel\":0,\"FromFusion\":false}],\"NextCardInstanceId\":2,\"Map\":{\"CurrentNodeId\":\"F1-N1\",\"VisitedNodeIds\":[],\"NodeEventIds\":{}},\"Relics\":[],\"RngSeed\":11,\"StartClass\":\"NEC\",\"Floor\":1,\"StageIndex\":0,\"Gold\":0,\"FusionCharge\":0}";
+            var restored = RunSave.Restore(SaveJson.Read(json));
+            Assert.AreEqual(3, restored.StartCrystal);
+            Assert.IsEmpty(restored.UnlockedRelicsAtStart);
+            Assert.IsEmpty(restored.MetaProgress.ClearedFloors);
+            Assert.IsTrue(restored.MetaProgress.NoAllyDeathThroughFloor2);
+        }
+
+        [Test]
+        public void Settlement_AwardsFloorAndFirstClearAchievementOnceAcrossSaveRestore()
+        {
+            var files = new MemoryFiles();
+            var store = new SaveFileStore("meta-settlement", files);
+            var meta = MetaSaveDTO.New();
+            Assert.IsTrue(store.SaveMeta(meta));
+
+            var first = RunWithClear("META-F1-A", 1);
+            first.MetaProgress.TotalSacrifice = 10;
+            var settlement = MetaProgression.CreateSettlement(first, store.LoadMeta());
+            Assert.AreEqual(70, settlement.MetaSoul, "층 클리어 40 + 첫 1층 업적 30");
+            CollectionAssert.AreEqual(new[] { "ACH_CLEAR_F1" }, settlement.NewAchievements);
+            Assert.AreEqual(1, settlement.Stats.FloorClearCount[0]);
+            Assert.AreEqual(10, settlement.Stats.TotalSacrifice);
+            Assert.IsTrue(store.SaveRun(RunSave.Capture(first, RunSavePhase.Map)), "기존 진행 중 런 체크포인트");
+            Assert.IsTrue(store.SettleRunAndPersist(first));
+            Assert.AreEqual(RunSavePhase.SettlementPending, store.LoadRun().Phase);
+            Assert.IsTrue(store.ApplySettlement(SaveJson.Read(SaveJson.Write(store.LoadRun())).Settlement));
+            Assert.IsTrue(store.ApplySettlement(settlement), "재시도는 런 ID로 멱등 처리");
+            Assert.AreEqual(70, store.LoadMeta().MetaSoul);
+            Assert.AreEqual(1, store.LoadMeta().Stats.FloorClearCount[0]);
+
+            var second = RunWithClear("META-F1-B", 1);
+            var secondSettlement = MetaProgression.CreateSettlement(second, store.LoadMeta());
+            Assert.AreEqual(40, secondSettlement.MetaSoul, "첫 클리어 업적은 재지급되지 않는다");
+            Assert.AreEqual(0, secondSettlement.NewAchievements.Count);
+            Assert.IsTrue(store.ApplySettlement(secondSettlement));
+            Assert.AreEqual(110, store.LoadMeta().MetaSoul);
+            Assert.AreEqual(2, store.LoadMeta().Stats.FloorClearCount[0]);
+        }
+
+        [Test]
+        public void ClassStartingRelics_ApplyCrystalBurnAbyssAndCandleRules()
+        {
+            var ctx = new BattleContext(9)
+            {
+                StartingCrystal = 3,
+                Player = new RuntimePlayer("P", 80, new RuntimeDeck(new RuntimeCard[0], new BattleRandom(9)))
+            };
+            ctx.Player.CurrentHP = 40;
+            ctx.Relics.Add("REL_CORRUPT_CHALICE");
+            ctx.Relics.Add("REL_ABYSS_HEART");
+            RelicEffects.Attach(ctx);
+
+            ctx.StartPlayerTurn();
+            Assert.AreEqual(4, ctx.Player.CurrentCrystal, "기본 시작 Crystal 3 + 잔 효과 1");
+            Assert.AreEqual(2, ctx.Player.Statuses.Stacks(StatusType.Burn));
+            ctx.Relics.Add("REL_FORBIDDEN_CANDLE");
+            Assert.IsFalse(ctx.Player.Statuses.Apply(StatusType.Poison, 1, ctx), "촛불은 첫 부정 상태 적용을 막는다");
+            Assert.IsTrue(ctx.Player.Statuses.Apply(StatusType.Poison, 1, ctx), "한 번 쓴 뒤에는 적용된다");
+
+            var source = new RuntimeMonster("A", "BEA_MON_001", 10, 10, 0, null);
+            var target = new RuntimeEnemy("E", "TEST", 100, 0, 0, false);
+            new DamageAction { Source = source, Target = target, BaseDamage = 10, IsAttack = true }.Execute(ctx);
+            Assert.AreEqual(85, target.CurrentHP, "공격 10 × 1.5 = 15 피해");
+        }
+
+        [Test]
+        public void CursedSkull_DrawsOneWhenAnAllyMonsterDies()
+        {
+            var random = new BattleRandom(3);
+            var ctx = new BattleContext(3)
+            {
+                Player = new RuntimePlayer("P", 80, new RuntimeDeck(new[] { new RuntimeCard(1, "TEST", 0) }, random))
+            };
+            ctx.Relics.Add("REL_CURSED_SKULL");
+            RelicEffects.Attach(ctx);
+            var ally = new RuntimeMonster("A", "NEC_MON_001", 5, 1, 0, null);
+            new DeathAction { Unit = ally }.Execute(ctx);
+            ctx.Queue.Process();
+            Assert.AreEqual(1, ctx.Player.Deck.Hand.Count);
+        }
+
+        private static RunState RunWithClear(string id, int floor)
+        {
+            var run = RunFlow.NewRun(id, 11, "NEC", 80, new[] { "NEC_MON_001" }, new[] { "REL_BLOOD_CHALICE" }, mode: RunMode.FiveFloors);
+            run.MetaProgress.ClearedFloors.Add(floor);
+            run.Outcome = floor == 5 ? RunOutcome.Victory : RunOutcome.Defeat;
+            return run;
+        }
+
+        private sealed class MemoryFiles : ISaveFileSystem
+        {
+            private readonly Dictionary<string, string> _files = new Dictionary<string, string>();
+            public void CreateDirectory(string path) { }
+            public bool Exists(string path) => _files.ContainsKey(path);
+            public string ReadAllText(string path) => _files[path];
+            public void WriteAllText(string path, string contents) => _files[path] = contents;
+            public void Move(string source, string destination) { _files[destination] = _files[source]; _files.Remove(source); }
+            public void Replace(string source, string destination) { _files[destination] = _files[source]; _files.Remove(source); }
+            public void Delete(string path) => _files.Remove(path);
+            public string[] GetFiles(string path, string pattern) => _files.Keys.Where(key => key.EndsWith(".tmp")).ToArray();
+        }
+    }
+}

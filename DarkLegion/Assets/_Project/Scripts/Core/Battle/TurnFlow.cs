@@ -15,6 +15,8 @@ namespace DarkLegion.Core
         {
             ctx.BeginTurn();
             ctx.Player.ResetCrystalForTurn();
+            if (ctx.Turn == 1) ctx.Player.CurrentCrystal = ctx.StartingCrystal;
+            RelicEffects.OnPlayerTurnStart(ctx);
             ctx.Player.Deck.Draw(RuntimeDeck.TurnStartDraw);
             ctx.Queue.Process(); // 드로우 시 저주 (D-75)
             if (ctx.Player.CurrentHP <= 0) // 피의 대가 HP 손실로 0이 되면 패배

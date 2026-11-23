@@ -399,7 +399,7 @@ namespace DarkLegion.Core
 
         internal static void Execute(BattleContext c, RuntimeUnit source, RuntimeUnit target, bool isAttack = false) =>
             c.Queue.EnqueueMain(new DamageAction { Source = source, Target = target, BaseDamage = target.CurrentHP,
-                IsStatusTick = true, IgnoreShield = true, IsAttack = isAttack });
+                IsStatusTick = true, IgnoreShield = true, IsAttack = isAttack, IsExecute = true });
 
         private static bool IsLivingAlly(BattleContext c, RuntimeMonster monster) =>
             monster != null && monster.IsTargetable && !monster.SacrificeReserved && c.Allies.Contains(monster);

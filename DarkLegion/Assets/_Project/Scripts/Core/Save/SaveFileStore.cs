@@ -98,6 +98,24 @@ namespace DarkLegion.Core
         public MetaSaveDTO LoadMeta() => _files.Exists(Path.Combine(_directory, MetaFileName))
             ? MetaSaveJson.Read(_files.ReadAllText(Path.Combine(_directory, MetaFileName))) : MetaSaveDTO.New();
 
+        /// <summary>메타 해금을 재화 차감과 같은 원자 저장으로 확정한다.</summary>
+        public MetaUnlockResult PurchaseUnlockAndPersist(string unlockId)
+        {
+            lock (RunSlotWriteLock)
+            {
+                MetaSaveDTO meta;
+                try { meta = LoadMeta(); }
+                catch (InvalidOperationException) { return MetaUnlockResult.SaveFailed; }
+                catch (FormatException) { return MetaUnlockResult.SaveFailed; }
+                var result = MetaProgression.PurchaseUnlock(meta, unlockId);
+                if (result != MetaUnlockResult.Purchased) return result;
+                return SaveMeta(meta) ? MetaUnlockResult.Purchased : MetaUnlockResult.SaveFailed;
+            }
+        }
+
+        /// <summary>종료한 5층 런의 고정 정산을 만든다. 정산 대기 저장 뒤 ApplySettlement로 한 번만 반영한다.</summary>
+        public SettlementPendingDTO CreateSettlement(RunState run) => MetaProgression.CreateSettlement(run, LoadMeta());
+
         /// <summary>`14` §3: 복구한 런에서 안내 전투 완료가 확인되면 전역 플래그를 멱등 반영한다.</summary>
         public bool ReconcileTutorialCompletion(SaveData runSave)
         {
@@ -229,6 +247,40 @@ namespace DarkLegion.Core
                 return SaveMeta(meta);
             }
             catch (OverflowException) { return false; }
+        }
+
+        /// <summary>런 종료를 정산 대기 슬롯로 먼저 저장한 뒤 메타 보상을 멱등 반영한다.</summary>
+        public bool SettleRunAndPersist(RunState run)
+        {
+            if (run == null || run.Outcome == RunOutcome.InProgress) return false;
+            if (HasRunSlot)
+            {
+                SaveData existing;
+                try { existing = LoadRun(); }
+                catch (InvalidOperationException) { return false; }
+                catch (FormatException) { return false; }
+                if (existing.RunId != run.RunId) return false;
+                if (existing.Phase == RunSavePhase.SettlementPending) return ApplySettlement(existing.Settlement);
+                try
+                {
+                    SettlementPendingDTO existingRunSettlement = CreateSettlement(run);
+                    return ReplaceCheckpoint(existing, RunSave.CaptureSettlement(run, existingRunSettlement))
+                        && ApplySettlement(existingRunSettlement);
+                }
+                catch (InvalidOperationException) { return false; }
+                catch (FormatException) { return false; }
+            }
+            SettlementPendingDTO settlement;
+            SaveData pending;
+            try
+            {
+                settlement = CreateSettlement(run);
+                pending = RunSave.CaptureSettlement(run, settlement);
+            }
+            catch (InvalidOperationException) { return false; }
+            catch (FormatException) { return false; }
+            if (!SaveRun(pending)) return false;
+            return ApplySettlement(settlement);
         }
 
         /// <summary>앱 시작 시 미확정 임시 파일만 정리한다. 확정 슬롯은 건드리지 않는다.</summary>

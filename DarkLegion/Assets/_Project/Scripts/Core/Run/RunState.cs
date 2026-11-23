@@ -68,6 +68,12 @@ namespace DarkLegion.Core
         public int CurrentHp;
         public int MaxHp;
         public int Gold;
+        /// <summary>클래스 시작 Crystal. 첫 전투의 첫 턴에 한 번만 적용한다.</summary>
+        public int StartCrystal = RuntimePlayer.DefaultMaxCrystal;
+        /// <summary>런 시작 시 고정한 해금 유물 목록.</summary>
+        public List<string> UnlockedRelicsAtStart = new List<string>();
+        /// <summary>정산 전까지 누적하는 메타 진행도.</summary>
+        public RunMetaProgressDTO MetaProgress = new RunMetaProgressDTO();
         /// <summary>융합 충전 0~3, 층 이동 시 유지 (D-03).</summary>
         public int FusionCharge;
         public List<RunCard> Deck = new List<RunCard>();
@@ -196,6 +202,7 @@ namespace DarkLegion.Core
             {
                 run.RareCardsUnlocked = meta?.UnlockedCards?.Contains("UNL_CARD_RARE_T1") == true;
                 run.LegendaryCardsUnlocked = meta?.UnlockedCards?.Contains("UNL_CARD_LEG") == true;
+                run.UnlockedRelicsAtStart = meta?.UnlockedRelics == null ? new List<string>() : meta.UnlockedRelics.Distinct().OrderBy(id => id, System.StringComparer.Ordinal).ToList();
             }
             foreach (var id in startDeck) run.AddCard(id);
             run.Relics.AddRange(startRelics);
@@ -209,6 +216,7 @@ namespace DarkLegion.Core
         public static void CompleteNode(RunState run)
         {
             if (run.Outcome != RunOutcome.InProgress) throw new System.InvalidOperationException($"run is over ({run.Outcome})");
+            if (run.Node == RunMap.NodesPerFloor && !run.MetaProgress.ClearedFloors.Contains(run.Floor)) run.MetaProgress.ClearedFloors.Add(run.Floor);
             run.VisitedNodeIds.Add(run.CurrentNodeId);
             if (RunMap.GivesFusionCharge(run.Node)) run.FusionCharge = System.Math.Min(FusionSystem.MaxCharge, run.FusionCharge + 1);
             if (run.Node < RunMap.NodesPerFloor)
@@ -281,7 +289,8 @@ namespace DarkLegion.Core
                 FinalJudgmentUsed = run.FinalJudgmentUsed,
                 EnemyKits = data.EnemyKits,
                 BossPatterns = data.BossPatterns,
-                Fusion = data.Fusion
+                Fusion = data.Fusion,
+                StartingCrystal = run.Floor == 1 && run.Node == 1 ? run.StartCrystal : RuntimePlayer.DefaultMaxCrystal
             };
         }
 
@@ -312,6 +321,7 @@ namespace DarkLegion.Core
                 FreeFusionAvailable = run.FreeFusionPending
             };
             ctx.Relics.AddRange(run.Relics);
+            foreach (var pair in run.RelicUsedThisRun) ctx.RelicUsedThisRun[pair.Key] = pair.Value;
             RelicEffects.Attach(ctx); // 플레이어를 넣은 뒤 (낡은 뼈조각이 Crystal 사용을 구독)
         }
 
@@ -324,6 +334,16 @@ namespace DarkLegion.Core
             run.CurrentHp = System.Math.Max(0, ctx.Player.CurrentHP);
             run.FusionCharge = ctx.Player.FusionCharge;
             run.FinalJudgmentUsed = ctx.FinalJudgmentUsed;
+            run.MetaProgress.TotalSacrifice += ctx.MetaSacrifices;
+            run.MetaProgress.TotalFusion += ctx.FusionHistory.Count;
+            run.MetaProgress.TotalExecuteKill += ctx.MetaExecuteKills;
+            run.MetaProgress.TotalBurnDamage += ctx.MetaBurnDamage;
+            run.MetaProgress.TotalPoisonDamage += ctx.MetaPoisonDamage;
+            run.MetaProgress.CardsPlayed += ctx.MetaCardsPlayed;
+            run.MetaProgress.ZeroCostCardsPlayed += ctx.MetaZeroCostCardsPlayed;
+            run.RelicUsedThisRun = new Dictionary<string, bool>(ctx.RelicUsedThisRun);
+            if (run.Floor <= 2 && ctx.MetaNonSacrificeAllyDeaths > 0) run.MetaProgress.NoAllyDeathThroughFloor2 = false;
+            if (ctx.MetaBossKilledOnFirstTurn) run.MetaProgress.BossKilledOnFirstTurn = true;
             if (ctx.IsTutorial && ctx.Outcome != BattleOutcome.None) run.TutorialCompleted = true; // 승리·패배 기록 (`14` §3)
             if (ctx.Outcome == BattleOutcome.Defeat)
             {

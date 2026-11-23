@@ -19,6 +19,8 @@ namespace DarkLegion.Core
         public double Multiplier;
         /// <summary>아군 몬스터의 커맨드 공격(D-27)이면 true. 처리 뒤 공격 시 효과(OnAttack)를 알린다 (D-70).</summary>
         public bool IsAttack;
+        public bool IsExecute;
+        public StatusType? DotType;
 
         public int LastDealt { get; private set; }
 
@@ -27,12 +29,14 @@ namespace DarkLegion.Core
         public override void Execute(BattleContext context)
         {
             if (Target == null || !Target.IsTargetable || Target.Flags.Invincible) return;
+            double damageMultiplier = Multiplier == 0 ? 1 : Multiplier;
+            if (context.IsAbyssHeartEmpowered(Source) && IsAttack) damageMultiplier *= 1.5;
             int damage = IsStatusTick
                 ? DamageCalculator.TickDamage(BaseDamage)
                 : DamageCalculator.AttackDamage(new DamageRequest
                 {
                     BaseDamage = BaseDamage,
-                    Multiplier = Multiplier,
+                    Multiplier = damageMultiplier,
                     IsCritical = IsCritical,
                     // Weak는 유닛 공격에만 (D-01: 플레이어 카드 피해에는 적용 안 함)
                     AttackerWeak = Source != null && !(Source is RuntimePlayer) && Source.Statuses.Has(StatusType.Weak),
@@ -46,10 +50,18 @@ namespace DarkLegion.Core
             int hpLoss = damage > 0 ? damage - absorbed : 0;
             int hp = Target.CurrentHP - hpLoss;
             LastDealt = Target.CurrentHP - hp;
+            if (IsStatusTick && DotType.HasValue && Target is RuntimeEnemy)
+            {
+                if (DotType.Value == StatusType.Burn) context.MetaBurnDamage += LastDealt;
+                if (DotType.Value == StatusType.Poison) context.MetaPoisonDamage += LastDealt;
+            }
             Target.CurrentHP = hp;
             bool killed = Target.CurrentHP <= 0 && Target.MarkDead();
             if (killed)
             {
+                if (Target is RuntimeEnemy boss && boss.IsBoss && context.Turn == 1 && context.State != BattleState.EnemyPhase)
+                    context.MetaBossKilledOnFirstTurn = true;
+                if (IsExecute && Source != null && Source.Team == TeamType.Player && Target is RuntimeEnemy) context.MetaExecuteKills++;
                 context.Queue.EnqueueDeath(new DeathAction { Unit = Target });
                 if (Source is RuntimeEnemy killer && Target.Team == TeamType.Player)
                 {
@@ -83,6 +95,7 @@ namespace DarkLegion.Core
 
         public override void Execute(BattleContext context)
         {
+            if (Unit is RuntimeMonster ally && ally.Team == TeamType.Player && !IsSacrifice && ally.DataId != "NEC_ACT_002") context.MetaNonSacrificeAllyDeaths++;
             context.Triggers.RaiseUnitDied(context, Unit, IsSacrifice); // 칸에서 빠지기 전 (`09` §5)
             context.RemoveUnit(Unit);
             if (Unit is RuntimeMonster m && context.Player != null)

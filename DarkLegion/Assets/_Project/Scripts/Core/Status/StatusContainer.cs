@@ -56,6 +56,7 @@ namespace DarkLegion.Core
         public bool Apply(StatusType type, int amount, BattleContext context)
         {
             if (amount <= 0 || _owner.IsDead) return false;
+            if (context != null && context.TryNegatePlayerStatus(_owner, type)) return false;
             switch (type)
             {
                 case StatusType.Shield:

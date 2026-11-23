@@ -41,6 +41,9 @@ namespace DarkLegion.Core
         public int Floor;
         public int StageIndex;
         public int Gold;
+        public int StartCrystal = RuntimePlayer.DefaultMaxCrystal;
+        public List<string> UnlockedRelicsAtStart = new List<string>();
+        public RunMetaProgressDTO MetaProgress = new RunMetaProgressDTO();
         public int FusionCharge;
         public bool FreeFusionUsed;
         public bool FreeFusionPending;
@@ -188,6 +191,9 @@ namespace DarkLegion.Core
                 Floor = run.Floor,
                 StageIndex = run.StageIndex,
                 Gold = run.Gold,
+                StartCrystal = run.StartCrystal,
+                UnlockedRelicsAtStart = run.UnlockedRelicsAtStart.ToList(),
+                MetaProgress = run.MetaProgress.Copy(),
                 FusionCharge = run.FusionCharge,
                 FreeFusionUsed = run.FreeFusionUsed,
                 FreeFusionPending = run.FreeFusionPending,
@@ -300,6 +306,8 @@ namespace DarkLegion.Core
                 throw new InvalidOperationException($"bad position F{save.Floor} index {save.StageIndex}");
             if (save.Gold < 0 || save.FusionCharge < 0 || save.FusionCharge > FusionSystem.MaxCharge || save.ShopRemovalsUsed < 0 || save.ShopRemovalsUsed > 2)
                 throw new InvalidOperationException("run economy state is invalid");
+            if (mode == RunMode.FiveFloors && (save.StartCrystal < 3 || save.StartCrystal > 4 || save.UnlockedRelicsAtStart == null || save.UnlockedRelicsAtStart.Any(string.IsNullOrEmpty) || save.UnlockedRelicsAtStart.Distinct().Count() != save.UnlockedRelicsAtStart.Count || !ValidMetaProgress(save.MetaProgress)))
+                throw new InvalidOperationException("run meta state is invalid");
             if (save.Consumables == null || save.Consumables.Count > 3 || save.Consumables.Any(string.IsNullOrEmpty)) throw new InvalidOperationException("consumables are invalid");
             if (save.Shop != null && (save.Shop.RefreshCount < 0 || save.Shop.PurchasedSlots == null || save.Shop.PurchasedSlots.Any(i => i < 0 || i > 6) || save.Shop.PurchasedSlots.Distinct().Count() != save.Shop.PurchasedSlots.Count)) throw new InvalidOperationException("shop state is invalid");
             string node = RunState.NodeId(save.Floor, save.StageIndex + 1);
@@ -341,6 +349,9 @@ namespace DarkLegion.Core
                 CurrentHp = save.Player.CurrentHp,
                 MaxHp = save.Player.MaxHp,
                 Gold = save.Gold,
+                StartCrystal = mode == RunMode.FiveFloors ? save.StartCrystal : RuntimePlayer.DefaultMaxCrystal,
+                UnlockedRelicsAtStart = mode == RunMode.FiveFloors ? save.UnlockedRelicsAtStart.ToList() : new List<string>(),
+                MetaProgress = mode == RunMode.FiveFloors ? save.MetaProgress.Copy() : new RunMetaProgressDTO(),
                 FusionCharge = save.FusionCharge,
                 FreeFusionUsed = save.FreeFusionUsed,
                 FreeFusionPending = save.FreeFusionPending,
@@ -377,6 +388,12 @@ namespace DarkLegion.Core
             }
             return run;
         }
+
+        private static bool ValidMetaProgress(RunMetaProgressDTO progress)
+        {
+            if (progress == null || progress.ClearedFloors == null || progress.ClearedFloors.Any(f => f < 1 || f > 5) || progress.ClearedFloors.Distinct().Count() != progress.ClearedFloors.Count) return false;
+            return progress.TotalSacrifice >= 0 && progress.TotalFusion >= 0 && progress.TotalExecuteKill >= 0 && progress.TotalBurnDamage >= 0 && progress.TotalPoisonDamage >= 0 && progress.CardsPlayed >= 0 && progress.ZeroCostCardsPlayed >= 0 && progress.ZeroCostCardsPlayed <= progress.CardsPlayed;
+        }
     }
 
     /// <summary>SaveData JSON. 읽기는 Core <see cref="Json"/> (D-74). 파일 교체는 하지 않는다.</summary>
@@ -399,6 +416,9 @@ namespace DarkLegion.Core
                 Field(sb, "RareCardsUnlocked", save.RareCardsUnlocked);
                 Field(sb, "LegendaryCardsUnlocked", save.LegendaryCardsUnlocked);
                 Field(sb, "FinalJudgmentUsed", save.FinalJudgmentUsed);
+                Field(sb, "StartCrystal", save.StartCrystal);
+                sb.Append(",\"UnlockedRelicsAtStart\":"); StringArray(sb, save.UnlockedRelicsAtStart);
+                sb.Append(",\"MetaProgress\":"); WriteRunMetaProgress(sb, save.MetaProgress);
             }
             Field(sb, "RunId", save.RunId);
             Field(sb, "TutorialEnabled", save.TutorialEnabled);
@@ -525,6 +545,9 @@ namespace DarkLegion.Core
                 save.RareCardsUnlocked = OptionalBool(root, "RareCardsUnlocked");
                 save.LegendaryCardsUnlocked = OptionalBool(root, "LegendaryCardsUnlocked");
                 save.FinalJudgmentUsed = OptionalBool(root, "FinalJudgmentUsed");
+                save.StartCrystal = OptionalInt(root, "StartCrystal", RuntimePlayer.DefaultMaxCrystal);
+                save.UnlockedRelicsAtStart = root.TryGetValue("UnlockedRelicsAtStart", out var unlockedRelics) && unlockedRelics != null ? StringList(unlockedRelics as List<object> ?? throw new InvalidOperationException("UnlockedRelicsAtStart")) : new List<string>();
+                if (root.TryGetValue("MetaProgress", out var metaProgress) && metaProgress != null) save.MetaProgress = ReadRunMetaProgress(metaProgress as Dictionary<string, object> ?? throw new InvalidOperationException("MetaProgress"));
             }
             save.FreeFusionUsed = OptionalBool(root, "FreeFusionUsed");
             save.FreeFusionPending = OptionalBool(root, "FreeFusionPending");
@@ -619,6 +642,27 @@ namespace DarkLegion.Core
 
         private static string NullableInt(int? value) => value.HasValue ? value.Value.ToString(CultureInfo.InvariantCulture) : "null";
         private static int? OptionalInt(Dictionary<string, object> o, string key) { if (!o.TryGetValue(key, out var v) || v == null) return null; return IntValue(v); }
+
+        private static int OptionalInt(Dictionary<string, object> o, string key, int fallback) => o.TryGetValue(key, out var value) ? IntValue(value) : fallback;
+
+        private static void WriteRunMetaProgress(StringBuilder sb, RunMetaProgressDTO progress)
+        {
+            var p = progress ?? new RunMetaProgressDTO();
+            sb.Append("{\"ClearedFloors\":[").Append(string.Join(",", p.ClearedFloors.Select(n => n.ToString(CultureInfo.InvariantCulture)))).Append(']');
+            sb.Append(",\"TotalSacrifice\":").Append(p.TotalSacrifice).Append(",\"TotalFusion\":").Append(p.TotalFusion).Append(",\"TotalExecuteKill\":").Append(p.TotalExecuteKill);
+            sb.Append(",\"TotalBurnDamage\":").Append(p.TotalBurnDamage).Append(",\"TotalPoisonDamage\":").Append(p.TotalPoisonDamage);
+            sb.Append(",\"NoAllyDeathThroughFloor2\":").Append(p.NoAllyDeathThroughFloor2 ? "true" : "false").Append(",\"BossKilledOnFirstTurn\":").Append(p.BossKilledOnFirstTurn ? "true" : "false");
+            sb.Append(",\"CardsPlayed\":").Append(p.CardsPlayed).Append(",\"ZeroCostCardsPlayed\":").Append(p.ZeroCostCardsPlayed).Append('}');
+        }
+
+        private static RunMetaProgressDTO ReadRunMetaProgress(Dictionary<string, object> o) => new RunMetaProgressDTO
+        {
+            ClearedFloors = IntList(Arr(o, "ClearedFloors")),
+            TotalSacrifice = Int(o, "TotalSacrifice"), TotalFusion = Int(o, "TotalFusion"), TotalExecuteKill = Int(o, "TotalExecuteKill"),
+            TotalBurnDamage = Int(o, "TotalBurnDamage"), TotalPoisonDamage = Int(o, "TotalPoisonDamage"),
+            NoAllyDeathThroughFloor2 = Bool(o, "NoAllyDeathThroughFloor2"), BossKilledOnFirstTurn = Bool(o, "BossKilledOnFirstTurn"),
+            CardsPlayed = Int(o, "CardsPlayed"), ZeroCostCardsPlayed = Int(o, "ZeroCostCardsPlayed")
+        };
 
         private static void WriteStats(StringBuilder sb, MetaStatsDTO stats)
         {

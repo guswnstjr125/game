@@ -53,6 +53,34 @@ namespace DarkLegion.Core
 
         /// <summary>1층 노드 1 희생 안내 전투 (D-32). 화면이 안내 3단계를 띄울지 판단한다 (#46).</summary>
         public bool IsTutorial { get; set; }
+        public int StartingCrystal { get; set; } = RuntimePlayer.DefaultMaxCrystal;
+        public int MetaSacrifices { get; internal set; }
+        public int MetaExecuteKills { get; internal set; }
+        public int MetaBurnDamage { get; internal set; }
+        public int MetaPoisonDamage { get; internal set; }
+        public int MetaNonSacrificeAllyDeaths { get; internal set; }
+        public bool MetaBossKilledOnFirstTurn { get; internal set; }
+        public int MetaCardsPlayed { get; private set; }
+        public int MetaZeroCostCardsPlayed { get; private set; }
+        public System.Collections.Generic.Dictionary<string, bool> RelicUsedThisRun { get; } = new System.Collections.Generic.Dictionary<string, bool>();
+
+        internal void RecordCardPlayed(int cost)
+        {
+            MetaCardsPlayed++;
+            if (cost == 0) MetaZeroCostCardsPlayed++;
+        }
+
+        internal bool TryNegatePlayerStatus(RuntimeUnit owner, StatusType type)
+        {
+            if (owner != Player || !Relics.Contains("REL_FORBIDDEN_CANDLE")
+                || type == StatusType.Shield || type == StatusType.Taunt
+                || RelicUsedThisRun.TryGetValue("REL_FORBIDDEN_CANDLE", out bool used) && used) return false;
+            RelicUsedThisRun["REL_FORBIDDEN_CANDLE"] = true;
+            return true;
+        }
+
+        internal bool IsAbyssHeartEmpowered(RuntimeUnit source) => source is RuntimeMonster
+            && Relics.Contains("REL_ABYSS_HEART") && Player != null && Player.CurrentHP * 2 <= Player.MaxHP.FinalValue;
 
         /// <summary>이 전투의 유물 (런에서 가져온다, `24` §1). 동작은 RelicEffects.Attach가 붙인다.</summary>
         public System.Collections.Generic.List<string> Relics { get; } = new System.Collections.Generic.List<string>();
@@ -389,7 +417,7 @@ namespace DarkLegion.Core
                     int stacks = u.Statuses.Stacks(dot);
                     if (stacks > 0)
                     {
-                        Queue.EnqueueMain(new DamageAction { Target = u, BaseDamage = stacks, IsStatusTick = true });
+                        Queue.EnqueueMain(new DamageAction { Target = u, BaseDamage = stacks, IsStatusTick = true, DotType = dot });
                     }
                 }
             }
