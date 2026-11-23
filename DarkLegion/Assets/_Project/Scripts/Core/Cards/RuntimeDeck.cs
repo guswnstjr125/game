@@ -192,6 +192,12 @@ namespace DarkLegion.Core
             return System.Math.Max(max + 1, MinNextInstanceId);
         }
 
+        internal void InsertAtRandomInDrawPile(RuntimeCard card)
+        {
+            card.Zone = CardZone.DrawPile;
+            _draw.Insert(_random.Next(0, _draw.Count + 1), card);
+        }
+
         public void ExhaustFromHand(RuntimeCard card)
         {
             if (card.Zone == CardZone.Hand) Move(card, CardZone.ExhaustPile);

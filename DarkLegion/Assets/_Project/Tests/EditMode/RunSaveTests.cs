@@ -13,6 +13,73 @@ namespace DarkLegion.Tests.EditMode
     public class RunSaveTests
     {
         [Test]
+        public void F5Curse_HandUiAllowsVoidButNotUnplayableCurses()
+        {
+            var run = RunFlow.NewRun("CURSE-UI", 7, "NEC", 80,
+                new[] { "CUR_001", "CUR_002" }, Array.Empty<string>(), mode: RunMode.FiveFloors);
+            var session = BattleScreenSession.Start(run, StageOneBattleSim.Loaded());
+            session.Context.Player.CurrentCrystal = 3;
+            var hand = session.Capture().Hand;
+            var playable = hand.Single(c => c.CardId == "CUR_001");
+            var unplayable = hand.Single(c => c.CardId == "CUR_002");
+            Assert.IsTrue(playable.Playable);
+            Assert.IsFalse(unplayable.Playable);
+            Assert.IsFalse(session.TryPlay(unplayable.InstanceId, null));
+            Assert.IsTrue(session.TryPlay(playable.InstanceId, null));
+            Assert.AreEqual(2, session.Context.Player.CurrentCrystal);
+            Assert.AreEqual(playable.InstanceId, session.Context.Player.Deck.ExhaustPile.Single().InstanceId);
+        }
+
+        [Test]
+        public void F5Curse_DistinctExecutionsPersistOnlyAfterBattleSettlement()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var run = RunFlow.NewRun("F5-CURSE", 7, "NEC", 80, StageOneBattleSim.NecStartDeck,
+                Array.Empty<string>(), mode: RunMode.FiveFloors);
+            for (int i = 0; i < 44; i++) RunFlow.CompleteNode(run);
+            var existing = run.AddCard("CUR_001");
+            var checkpoint = SaveJson.Write(RunSave.Capture(run, RunSavePhase.BattleEntry));
+            var battle = RunBattle.Start(run, data);
+            var boss = battle.Enemies.Single(e => e.DataId == "ENE_5F_BOS_001");
+            var step = data.BossPatterns.Get(boss.DataId).Single(s => s.Action == "AddCurseCard");
+
+            battle.BeginTurn();
+            var action = step.ToActions(boss.DataId).Single();
+            EnemyAi.Execute(battle, boss, action);
+            EnemyAi.Execute(battle, boss, action);
+            battle.Queue.Process();
+            var first = battle.Player.Deck.DrawPile.Single(c => c.CardId == "CUR_001" && c.InstanceId != existing.InstanceId);
+            Assert.AreEqual(1, first.Cost);
+            Assert.IsTrue(first.ExhaustOnUse);
+
+            battle.BeginTurn();
+            EnemyAi.Execute(battle, boss, step.ToActions(boss.DataId).Single());
+            battle.Queue.Process();
+            var added = battle.Player.Deck.DrawPile.Where(c => c.CardId == "CUR_001" && c.InstanceId != existing.InstanceId).ToArray();
+            Assert.AreEqual(2, added.Select(c => c.InstanceId).Distinct().Count());
+            battle.Player.Deck.Draw(20);
+            battle.State = BattleState.PlayerPhase;
+            battle.Player.CurrentCrystal = 3;
+            Assert.AreEqual(PlayResult.Ok, battle.PlayCard(first, null));
+            battle.Queue.Process();
+            Assert.AreEqual(2, battle.Player.CurrentCrystal);
+            CollectionAssert.Contains(battle.Player.Deck.ExhaustPile, first);
+
+            var restarted = RunBattle.Start(RunSave.Restore(SaveJson.Read(checkpoint)), data);
+            CollectionAssert.AreEqual(new[] { existing.InstanceId },
+                restarted.Player.Deck.DrawPile.Where(c => c.CardId == "CUR_001").Select(c => c.InstanceId));
+            Assert.AreEqual(1, run.Deck.Count(c => c.CardId == "CUR_001"));
+
+            Assert.AreEqual(BattleOutcome.Victory, battle.EvaluateOutcome(battle.Player.CurrentHP, 0));
+            RunBattle.Finish(run, battle);
+            RunBattle.Finish(run, battle); // 같은 저주 인스턴스의 정산은 중복되지 않는다.
+            var saved = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map))));
+            CollectionAssert.AreEquivalent(added.Select(c => c.InstanceId).Append(existing.InstanceId),
+                saved.Deck.Where(c => c.CardId == "CUR_001").Select(c => c.InstanceId));
+            Assert.Greater(saved.NextCardInstanceId, added.Max(c => c.InstanceId));
+        }
+
+        [Test]
         public void PROG_07_MapAndBattleEntryJsonRestoreSameRunAndBossOpening()
         {
             var data = StageOneBattleSim.Loaded();

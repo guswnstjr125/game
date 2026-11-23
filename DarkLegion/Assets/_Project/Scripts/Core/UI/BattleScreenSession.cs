@@ -367,7 +367,8 @@ namespace DarkLegion.Core
             if (!Allows(BattleScreenInput.PlaySkillOrAction)) return false;
             var card = FindHand(instanceId);
             var def = card == null ? null : Context.Cards?.Get(card.CardId);
-            if (def == null || def.Type == CardType.Monster || def.Type == CardType.Curse || !TutorialPlay(card.CardId, targetUnitId))
+            if (def == null || def.Type == CardType.Monster
+                || (def.Type == CardType.Curse && CardEffects.For(card.CardId) == null) || !TutorialPlay(card.CardId, targetUnitId))
                 return false;
             var target = FindUnit(targetUnitId);
             return Commit(() => Context.PlayCard(card, target) == PlayResult.Ok, () =>
@@ -610,7 +611,7 @@ namespace DarkLegion.Core
             bool monster = def != null && def.Type == CardType.Monster;
             int cost = def == null ? card.Cost : def.CostFor(card.Upgraded);
             bool playable = false;
-            if (Context.Outcome == BattleOutcome.None && def != null && def.Type != CardType.Curse
+            if (Context.Outcome == BattleOutcome.None && def != null && (def.Type != CardType.Curse || handler != null)
                 && Context.Player.CurrentCrystal >= cost)
             {
                 if (monster)

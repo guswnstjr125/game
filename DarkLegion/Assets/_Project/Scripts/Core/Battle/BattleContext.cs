@@ -105,6 +105,23 @@ namespace DarkLegion.Core
         /// <summary>융합 레시피·랜덤 풀 (임포터가 채운다, `09` Fusion_Recipes·Fusion_RandomPool).</summary>
         public FusionCatalog Fusion { get; set; }
         /// <summary>이번 전투의 융합 기록. 런 계층이 전투 뒤 런 덱에 반영한다.</summary>
+        private readonly System.Collections.Generic.List<RuntimeCard> _bossCurses = new System.Collections.Generic.List<RuntimeCard>();
+        private readonly System.Collections.Generic.HashSet<(RuntimeEnemy, string, int)> _bossCurseExecutions =
+            new System.Collections.Generic.HashSet<(RuntimeEnemy, string, int)>();
+
+        internal System.Collections.Generic.IReadOnlyList<RuntimeCard> BossCurses => _bossCurses;
+
+        internal void AddBossCurse(RuntimeEnemy boss, string actionId, int turn, string curseId)
+        {
+            var definition = Cards?.Get(curseId);
+            if (definition == null || definition.Type != CardType.Curse || Player == null
+                || !_bossCurseExecutions.Add((boss, actionId, turn))) return;
+            var deck = Player.Deck;
+            var card = definition.CreateCard(deck.NextInstanceId(), upgraded: false);
+            deck.InsertAtRandomInDrawPile(card);
+            _bossCurses.Add(card);
+        }
+
         public System.Collections.Generic.List<FusionRecord> FusionHistory { get; } = new System.Collections.Generic.List<FusionRecord>();
 
         /// <summary>융합 요청 (`13` §4 RequestFusion). 검사에 실패하면 아무것도 바꾸지 않고 이유를 돌려준다.</summary>

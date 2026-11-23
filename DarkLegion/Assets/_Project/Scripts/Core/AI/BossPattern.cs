@@ -95,6 +95,9 @@ namespace DarkLegion.Core
                     }
                     break;
                 }
+                case "AddCurseCard":
+                    list.Add(new EnemyActionDef { ActionId = id, ActionType = Action, Target = TargetRule, CurseId = CurseId });
+                    break;
                 case "ExecuteAura":
                 {
                     var duration = Regex.Match(StatusEffect, @"(\d+)\s*턴");

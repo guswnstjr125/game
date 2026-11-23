@@ -35,6 +35,7 @@ namespace DarkLegion.Core
         public float PenetrationRate;
         public string Target;
         public string SpawnId;
+        public string CurseId;
         /// <summary>흡혈 회복 비율 (Note "피해의 N% 회복"). 기본 0.5.</summary>
         public double DrainRatio = 0.5;
     }
@@ -283,6 +284,12 @@ namespace DarkLegion.Core
                 case "SelfHeal":
                     ctx.Queue.EnqueueMain(Fx("EnemySelfHeal", x => x.Heal(self, (int)d.Value)));
                     break;
+                case "AddCurseCard":
+                {
+                    int turn = ctx.Turn;
+                    ctx.Queue.EnqueueMain(Fx("BossAddCurseCard", x => x.AddBossCurse(self, d.ActionId, turn, d.CurseId)));
+                    break;
+                }
                 case "ExecuteAura":
                     if (self.IsBoss && self.DataId == "ENE_4F_BOS_001")
                         self.ActivateExecuteAura(ctx.Turn, d.Duration, (int)d.Value);

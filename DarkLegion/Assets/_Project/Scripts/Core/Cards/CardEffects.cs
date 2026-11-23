@@ -11,6 +11,7 @@ namespace DarkLegion.Core
     {
         private static readonly Dictionary<string, CardHandler> Handlers = new Dictionary<string, CardHandler>
         {
+            ["CUR_001"] = new CardHandler { Target = CardTarget.None, Enqueue = (c, p) => { } },
             ["ELE_SKL_002"] = Effect(CardTarget.None, (c, p) =>
             {
                 foreach (var ally in c.Allies.Where(a => !a.IsDead))
