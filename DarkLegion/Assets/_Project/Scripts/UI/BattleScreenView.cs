@@ -344,7 +344,8 @@ namespace DarkLegion.UI
                 : "  " + string.Join(" ", snap.PlayerStatuses.Select(s => s.Name + s.Amount).ToArray());
             _resources.text = "HP " + snap.Hp + "/" + snap.MaxHp + shield + statuses
                 + "    Crystal " + snap.Crystal
-                + "    융합 충전 " + Pips(snap.FusionCharge);
+                + "    융합 충전 " + Pips(snap.FusionCharge)
+                + (snap.FreeFusion ? "    무료 융합 (충전을 쓰지 않음)" : "");
             _tutorial.text = snap.TutorialMessage ?? "";
             _endTurn.interactable = snap.EndTurnEnabled;
             _sacrifice.interactable = snap.SacrificeEnabled && !string.IsNullOrEmpty(_selectedAlly);

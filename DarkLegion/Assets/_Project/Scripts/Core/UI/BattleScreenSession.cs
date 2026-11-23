@@ -137,6 +137,8 @@ namespace DarkLegion.Core
         public int PlayerShield;
         public int Crystal;
         public int FusionCharge;
+        /// <summary>성소에서 받은 무료 융합이 남아 있다 (충전을 쓰지 않는다, D-62).</summary>
+        public bool FreeFusion;
         public int DrawCount;
         public int DiscardCount;
         public int ExhaustCount;
@@ -326,7 +328,8 @@ namespace DarkLegion.Core
                 DiscardCount = deck.DiscardPile.Count,
                 ExhaustCount = deck.ExhaustPile.Count,
                 EndTurnEnabled = Allows(BattleScreenInput.EndTurn),
-                FusionEnabled = Allows(BattleScreenInput.Fusion) && player.FusionCharge > 0,
+                FreeFusion = player.FreeFusionAvailable,
+                FusionEnabled = Allows(BattleScreenInput.Fusion) && (player.FusionCharge > 0 || player.FreeFusionAvailable),
                 SacrificeEnabled = Allows(BattleScreenInput.Sacrifice) && LivingAlly(null) != null,
                 Outcome = Context.Outcome,
                 State = Context.State,

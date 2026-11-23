@@ -74,14 +74,25 @@ namespace DarkLegion.UI
         static readonly int[] ResolutionWidths = { 1280, 1920, 2560, 3840 };
         static readonly string[] DisplayModes = { "전체 화면", "창", "테두리 없는 창" };
 
+        // 상점·성소·소모품 연결 (2차 MVP, `37` §2.8·§2.10·§2.11)
+        RectTransform _shrineRoot;
+        Text _shrineText;
+        RectTransform _conRoot;
+        int _conSelected = -1;
+        CardPickView _mapPick;
+        readonly System.Collections.Generic.Dictionary<string, string> _texts = new System.Collections.Generic.Dictionary<string, string>();
+
         bool InputBlocked() => _pauseRoot.gameObject.activeSelf || _settingsRoot.gameObject.activeSelf ||
-            _forfeitRoot.gameObject.activeSelf || _errorRoot.gameObject.activeSelf || _pauseFrame == Time.frameCount;
+            _forfeitRoot.gameObject.activeSelf || _errorRoot.gameObject.activeSelf || _pauseFrame == Time.frameCount ||
+            _shrineRoot.gameObject.activeSelf || _mapPick != null;
 
         void Update()
         {
             if (Keyboard.current?.escapeKey.wasPressedThisFrame != true || _pauseFrame == Time.frameCount ||
                 _errorRoot == null || _errorRoot.gameObject.activeSelf) return;
-            if (_settingsRoot.gameObject.activeSelf) CloseSettings();
+            if (_mapPick != null) CloseMapPick();
+            else if (_shrineRoot.gameObject.activeSelf) CloseShrine();
+            else if (_settingsRoot.gameObject.activeSelf) CloseSettings();
             else if (_creditsRoot.gameObject.activeSelf) CloseCredits();
             else if (_classRoot.gameObject.activeSelf) CloseClassSelect();
             else if (_forfeitRoot.gameObject.activeSelf) CancelForfeit();
@@ -358,7 +369,11 @@ namespace DarkLegion.UI
             _resultRoot.gameObject.SetActive(false);
             switch (save.Phase)
             {
-                case RunSavePhase.Map: RefreshMap(); break;
+                case RunSavePhase.Map:
+                    // 상점에 들어간 채 저장했으면 같은 진열(구매 상태 포함)로 상점을 다시 연다.
+                    if (_map.Run.Shop != null && ShopScreenSession.IsOpen(_map.Run, _loaded)) OpenShop();
+                    else RefreshMap();
+                    break;
                 case RunSavePhase.BattleEntry:
                     ShowBattle(save.BattleEntryEvent == null ? _map.EnterBattle() : _map.ResumeForcedBattle());
                     break;
@@ -421,6 +436,10 @@ namespace DarkLegion.UI
                 foreach (var row in _data.Rows("Cards_Text")) _names[row.Str("Card_ID")] = row.Str("Name_KO");
                 foreach (var row in _data.Rows("Curse_Cards")) _names[row.Str("Curse_ID")] = row.Str("Name_KO");
                 foreach (var row in _data.Rows("Relics_MVP")) _names[row.Str("Relic_ID")] = row.Str("Name_KO");
+                foreach (var row in _data.Rows("Consumables")) _names[row.Str("CON_ID")] = row.Str("Name_KO");
+                foreach (var row in _data.Rows("Cards_Text")) _texts[row.Str("Card_ID")] = row.Str("Text_KO");
+                foreach (var row in _data.Rows("Relics_MVP")) _texts[row.Str("Relic_ID")] = row.Str("Text_KO");
+                foreach (var row in _data.Rows("Consumables")) _texts[row.Str("CON_ID")] = row.Str("Text_KO");
                 _loaded = GameDataLoader.Load(_data);
                 string directory = SaveDirectory ?? System.IO.Path.Combine(Application.persistentDataPath, "SaveData");
                 _store = new SaveFileStore(directory);
@@ -450,7 +469,7 @@ namespace DarkLegion.UI
             _mapRoot.gameObject.SetActive(true);
             var snap = _map.Capture();
             _top.text = "층 " + snap.Floor + " · 노드 " + snap.Node + "    HP " + snap.Hp + "/" + snap.MaxHp
-                + "    골드 " + snap.Gold + "    융합 충전 " + snap.FusionCharge + "/3    덱 " + snap.DeckCount + "장"
+                + "    골드 " + snap.Gold + "    융합 충전 " + snap.FusionCharge + "/3" + (snap.FreeFusionPending ? " (+무료 융합 1회)" : "") + "    덱 " + snap.DeckCount + "장"
                 + "    유물 " + (snap.Relics.Length == 0 ? "없음" : string.Join(", ", snap.Relics));
 
             for (int i = _nodesRoot.childCount - 1; i >= 0; i--) Destroy(_nodesRoot.GetChild(i).gameObject);
@@ -476,11 +495,203 @@ namespace DarkLegion.UI
             {
                 var current = snap.Nodes.First(n => n.State == MapNodeState.Current);
                 _hint.text = current.Enterable
-                    ? current.Id + " " + current.KindLabel + ": 노드를 눌러 " + current.KindLabel + (current.Kind == NodeKind.Event || current.Kind == NodeKind.Rest ? " 화면을 엽니다."
-                        : current.Kind == NodeKind.Shop ? " 노드를 통과합니다 (상점 화면은 다음 단계)."
-                        : current.Kind == NodeKind.Sanctuary ? "에서 무료 융합권을 받습니다 (성소 화면은 다음 단계)." : "에 들어갑니다.")
+                    ? current.Id + " " + current.KindLabel + ": 노드를 눌러 " + current.KindLabel + (current.Kind == NodeKind.Event || current.Kind == NodeKind.Rest
+                        || current.Kind == NodeKind.Shop || current.Kind == NodeKind.Sanctuary ? " 화면을 엽니다." : "에 들어갑니다.")
                     : current.Id + " " + current.KindLabel + ": 이 노드의 화면은 아직 없습니다.";
             }
+            RenderConsumables();
+        }
+
+        // ---- 소모품 칸 (`37` §2.10, D-62): 맵에서만 쓰고 최대 3칸 ----
+
+        void RenderConsumables()
+        {
+            for (int i = _conRoot.childCount - 1; i >= 0; i--) Destroy(_conRoot.GetChild(i).gameObject);
+            var con = ConsumableScreen.Capture(_map.Run, _loaded);
+            if (_conSelected >= con.Slots.Length) _conSelected = -1;
+            var bar = Box(_conRoot, new Color(0.08f, 0.08f, 0.1f, 1f), 1900f, 92f);
+            Place(bar, 0f, -482f);
+            bar.GetComponent<Image>().raycastTarget = false;
+            var head = Label(bar, "소모품 " + con.Count + "/" + ConsumableSnapshot.Limit, 22);
+            head.rectTransform.anchorMin = head.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            head.rectTransform.sizeDelta = new Vector2(200f, 60f);
+            head.rectTransform.anchoredPosition = new Vector2(-800f, 0f);
+            for (int i = 0; i < ConsumableSnapshot.Limit; i++)
+            {
+                bool filled = i < con.Slots.Length;
+                var slotBox = Box(bar, !filled ? new Color(0.12f, 0.12f, 0.15f, 1f)
+                    : i == _conSelected ? new Color(0.6f, 0.45f, 0.12f, 1f) : new Color(0.22f, 0.24f, 0.3f, 1f), 270f, 64f);
+                Place(slotBox, -560f + i * 290f, 0f);
+                slotBox.name = "ConsumableSlot" + i;
+                Label(slotBox, filled ? NameOf(con.Slots[i].Id) : "빈 칸", 22);
+                var button = slotBox.gameObject.AddComponent<Button>();
+                button.targetGraphic = slotBox.GetComponent<Image>();
+                button.interactable = filled;
+                int index = i;
+                button.onClick.AddListener(() => { if (!InputBlocked()) { _conSelected = index; RenderConsumables(); } });
+            }
+            var selected = _conSelected >= 0 ? con.Slots[_conSelected] : null;
+            var use = Box(bar, selected != null && selected.Usable ? new Color(0.22f, 0.4f, 0.28f, 1f) : new Color(0.12f, 0.12f, 0.15f, 1f), 150f, 64f);
+            Place(use, 150f, 0f);
+            use.name = "UseConsumable";
+            Label(use, "사용", 24);
+            var useButton = use.gameObject.AddComponent<Button>();
+            useButton.targetGraphic = use.GetComponent<Image>();
+            useButton.interactable = selected != null && selected.Usable;
+            useButton.onClick.AddListener(UseSelectedConsumable);
+            string info = "전투 중에는 쓸 수 없고 맵에서만 씁니다. 최대 " + ConsumableSnapshot.Limit + "칸.";
+            if (selected != null)
+            {
+                _texts.TryGetValue(selected.Id, out var text);
+                info = NameOf(selected.Id) + ": " + text + "\n"
+                    + (selected.Usable ? "사용 가능 (맵)" : "사용 불가") + (selected.Note.Length > 0 ? " — " + selected.Note : "");
+            }
+            var infoBox = Box(bar, new Color(0f, 0f, 0f, 0f), 760f, 80f);
+            Place(infoBox, 690f, 0f);
+            infoBox.name = "ConsumableInfo";
+            infoBox.GetComponent<Image>().raycastTarget = false;
+            Label(infoBox, info, 17);
+        }
+
+        void UseSelectedConsumable()
+        {
+            if (InputBlocked() || _conSelected < 0) return;
+            var con = ConsumableScreen.Capture(_map.Run, _loaded);
+            if (_conSelected >= con.Slots.Length || !con.Slots[_conSelected].Usable) return;
+            var slot = con.Slots[_conSelected];
+            if (!slot.NeedsTarget)
+            {
+                CommitConsumable(slot.Slot, null);
+                return;
+            }
+            var rows = _map.Run.Deck.Select(c => new CardPickRow
+            {
+                InstanceId = c.InstanceId,
+                Label = NameOf(c.CardId),
+                Enabled = slot.TargetInstanceIds.Contains(c.InstanceId),
+                Note = slot.TargetInstanceIds.Contains(c.InstanceId) ? "" : "저주만 고를 수 있습니다."
+            }).OrderBy(r => r.Enabled ? 0 : 1);
+            _mapPick = CardPickView.Open("제거할 저주 카드를 고르세요.", "제거", rows,
+                id => { var card = _map.Run.Deck.FirstOrDefault(c => c.InstanceId == id); return card == null ? "" : CardLine(card.CardId); },
+                id => { CloseMapPick(); CommitConsumable(slot.Slot, id); },
+                CloseMapPick);
+        }
+
+        void CloseMapPick()
+        {
+            if (_mapPick != null) _mapPick.Close();
+            _mapPick = null;
+        }
+
+        void CommitConsumable(int slot, int? target)
+        {
+            Attempt(() =>
+            {
+                _checkpoint = _store.LoadRun();
+                bool ok = _store.UseConsumableAndPersist(_checkpoint, _loaded, slot, target);
+                _conSelected = -1;
+                if (!ok)
+                {
+                    RenderConsumables();
+                    _hint.text = "소모품을 사용하지 못했습니다. 사용 조건을 확인해 주세요.";
+                    return;
+                }
+                Resume(_checkpoint = _store.LoadRun());
+            });
+        }
+
+        string CardLine(string id)
+        {
+            var def = _loaded.Cards.Get(id);
+            _texts.TryGetValue(id, out var text);
+            if (def == null) return NameOf(id);
+            string type = def.Type == CardType.Monster ? "몬스터" : def.Type == CardType.Skill ? "스킬" : def.Type == CardType.Action ? "행동" : "저주";
+            string stats = def.Type == CardType.Monster ? " · Lv" + def.Level + " HP " + def.Hp + " ATK " + def.Atk + " DEF " + def.Def : "";
+            return NameOf(id) + "  [" + type + " · 비용 " + def.Cost + stats + "]" + (string.IsNullOrEmpty(text) ? "" : "\n" + text);
+        }
+
+        // ---- 상점 (`37` §2.8, D-62) ----
+
+        void OpenShop()
+        {
+            _pauseButton.gameObject.SetActive(false);
+            _mapRoot.gameObject.SetActive(false);
+            _resultRoot.gameObject.SetActive(false);
+            _nodeGo = new GameObject("ShopScreen");
+            var view = _nodeGo.AddComponent<ShopScreenView>();
+            view.NodeId = _map.Run.CurrentNodeId;
+            view.NameOf = NameOf;
+            view.Capture = () => ShopScreenSession.Capture(_map.Run, _loaded);
+            view.Describe = offer => offer.Kind == ShopItemKind.Card ? CardLine(offer.Id).Substring(NameOf(offer.Id).Length).Trim()
+                : _texts.TryGetValue(offer.Id, out var text) ? text : "";
+            view.CardLine = CardLine;
+            view.OnBuy = slot => ShopCommit(view, () => _store.BuyShopItemAndPersist(_checkpoint, _loaded, slot), "구매할 수 없습니다.");
+            view.OnRefresh = () => ShopCommit(view, () => _store.RefreshShopAndPersist(_checkpoint, _loaded), "새로고침할 수 없습니다.");
+            view.OnRemove = id => ShopCommit(view, () =>
+            {
+                bool ok = _store.RemoveShopCardAndPersist(_checkpoint, _loaded, id);
+                view.ClosePick();
+                return ok;
+            }, "카드를 제거할 수 없습니다.");
+            view.OnLeave = () =>
+            {
+                if (_nodeGo != view.gameObject || InputBlocked()) return;
+                Attempt(() =>
+                {
+                    _checkpoint = _store.LoadRun();
+                    if (!_store.LeaveShopAndPersist(_checkpoint)) throw new InvalidOperationException("상점 노드 완료를 저장하지 못했습니다.");
+                    Attempt(LoadAfterNode);
+                });
+            };
+        }
+
+        /// <summary>상점의 변경 하나를 Core 규칙과 원자 저장으로 확정하고 화면을 다시 그린다. 규칙상 안 되면 저장하지 않고 이유만 보인다.</summary>
+        void ShopCommit(ShopScreenView view, Func<bool> commit, string failure)
+        {
+            if (_nodeGo != view.gameObject || InputBlocked()) return;
+            Attempt(() =>
+            {
+                _checkpoint = _store.LoadRun();
+                bool ok = commit();
+                if (ok)
+                {
+                    _checkpoint = _store.LoadRun();
+                    _map = new RunMapSession(RunSave.Restore(_checkpoint), _loaded);
+                }
+                view.Notice = ok ? "" : failure;
+                view.Refresh();
+            });
+        }
+
+        // ---- 융합 성소 (`37` §2.11, D-62) ----
+
+        void OpenShrine()
+        {
+            var run = _map.Run;
+            _shrineText.text = "두 영혼을 하나로 묶는 제단이다. 다음 전투에서 한 번, 충전 없이 융합할 수 있다.\n\n"
+                + "효과: 무료 융합 1회 (융합 충전을 쓰지 않고, Crystal 비용은 그대로)\n"
+                + "현재 융합 충전 " + run.FusionCharge + "/" + FusionSystem.MaxCharge + "\n\n"
+                + "전투 중 손패의 같은 레벨 몬스터 카드 2장을 골라 [융합]을 누르면 더 강한 몬스터 카드 1장이 됩니다.";
+            _shrineRoot.gameObject.SetActive(true);
+        }
+
+        void CloseShrine()
+        {
+            _pauseFrame = Time.frameCount;
+            _shrineRoot.gameObject.SetActive(false);
+        }
+
+        void AcceptShrine()
+        {
+            if (!_shrineRoot.gameObject.activeSelf || _errorRoot.gameObject.activeSelf) return;
+            Attempt(() =>
+            {
+                _checkpoint = _store.LoadRun();
+                if (!_store.VisitFusionSanctuaryAndPersist(_checkpoint))
+                    throw new InvalidOperationException("융합 성소 방문을 저장하지 못했습니다.");
+                _shrineRoot.gameObject.SetActive(false);
+                Attempt(LoadAfterNode);
+            });
         }
 
         void ClickNode(MapNodeView node)
@@ -502,7 +713,7 @@ namespace DarkLegion.UI
                         OpenRest(null);
                         break;
                     case NodeKind.Shop:
-                        // 상점 화면은 다음 단계다. 입장·퇴장을 각각 원자 저장으로 통과한다.
+                        // 입장을 원자 저장한 뒤 진열을 보인다. 이미 입장했으면 저장된 같은 진열을 다시 연다.
                         _checkpoint = _store.LoadRun();
                         if (RunSave.Restore(_checkpoint).Shop == null)
                         {
@@ -510,14 +721,11 @@ namespace DarkLegion.UI
                                 throw new InvalidOperationException("상점 노드 진입을 저장하지 못했습니다.");
                             _checkpoint = _store.LoadRun();
                         }
-                        if (!_store.LeaveShopAndPersist(_checkpoint))
-                            throw new InvalidOperationException("상점 노드 통과를 저장하지 못했습니다.");
-                        Attempt(LoadAfterNode);
+                        _map = new RunMapSession(RunSave.Restore(_checkpoint), _loaded);
+                        OpenShop();
                         break;
                     case NodeKind.Sanctuary:
-                        if (!_store.VisitFusionSanctuaryAndPersist(_checkpoint))
-                            throw new InvalidOperationException("융합 성소 방문을 저장하지 못했습니다.");
-                        Attempt(LoadAfterNode);
+                        OpenShrine();
                         break;
                     default:
                         WriteCheckpoint(RunSave.Capture(_map.Run, RunSavePhase.BattleEntry));
@@ -824,6 +1032,7 @@ namespace DarkLegion.UI
             var hintBar = Box(_mapRoot, new Color(0.1f, 0.1f, 0.12f, 1f), 1900f, 56f);
             Place(hintBar, 0f, -400f);
             _hint = Label(hintBar, "", 24);
+            _conRoot = Stretch(_mapRoot, "Consumables");
 
             _resultRoot = Stretch(_canvasGo.transform, "ResultRoot");
             var panel = Box(_resultRoot, new Color(0f, 0f, 0f, 0.9f), 1100f, 720f);
@@ -912,6 +1121,12 @@ namespace DarkLegion.UI
             ActionButton(pause, "설정", new Vector2(0f, 0f), () => OpenSettings(true));
             ActionButton(pause, "런 포기", new Vector2(0f, -90f), OpenForfeit).name = "OpenForfeit";
             ActionButton(pause, "타이틀로", new Vector2(0f, -180f), ReturnToTitle).name = "PauseToTitle";
+
+            var shrine = BuildMenu("Shrine", 72, "융합 성소", out _shrineRoot);
+            _shrineText = Label(shrine, "", 24);
+            _shrineText.rectTransform.anchoredPosition = new Vector2(0f, 10f);
+            ActionButton(shrine, "축복을 받는다", new Vector2(-170f, -210f), AcceptShrine).name = "AcceptShrine";
+            ActionButton(shrine, "나중에", new Vector2(170f, -210f), CloseShrine).name = "CloseShrine";
 
             var settings = BuildMenu("Settings", 71, "화면 설정", out _settingsRoot);
             _displayOptions = Label(settings, "", 24);

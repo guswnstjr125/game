@@ -33,6 +33,8 @@ namespace DarkLegion.Core
         public int MaxHp;
         public int Gold;
         public int FusionCharge;
+        /// <summary>융합 성소에서 받은 무료 융합이 다음 전투를 기다린다 (D-62).</summary>
+        public bool FreeFusionPending;
         public int DeckCount;
         public string[] Relics = new string[0];
         public RunOutcome Outcome;
@@ -139,6 +141,7 @@ namespace DarkLegion.Core
                 MaxHp = Run.MaxHp,
                 Gold = Run.Gold,
                 FusionCharge = Run.FusionCharge,
+                FreeFusionPending = Run.FreeFusionPending,
                 DeckCount = Run.Deck.Count,
                 Relics = Run.Relics.ToArray(),
                 Outcome = Run.Outcome

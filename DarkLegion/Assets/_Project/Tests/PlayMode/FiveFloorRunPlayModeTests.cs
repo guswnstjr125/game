@@ -40,7 +40,7 @@ namespace DarkLegion.Tests.PlayMode
         [TearDown]
         public void TearDown()
         {
-            foreach (var name in new[] { "BattleScreen", "EventScreen", "RestScreen", "MapCanvas", "BattleCanvas", "EventCanvas", "RestCanvas", "EventSystem" })
+            foreach (var name in new[] { "BattleScreen", "EventScreen", "RestScreen", "ShopScreen", "CardPick", "MapCanvas", "BattleCanvas", "EventCanvas", "RestCanvas", "ShopCanvas", "CardPickCanvas", "EventSystem" })
             {
                 var go = GameObject.Find(name);
                 if (go != null) UnityEngine.Object.DestroyImmediate(go);
@@ -133,7 +133,7 @@ namespace DarkLegion.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator FiveFloor_ContinueFromFloorThree_PassesShopNodeAndKeepsPosition()
+        public IEnumerator FiveFloor_ContinueFromFloorTwo_ShopNodeOpensShopInsteadOfPassingThrough()
         {
             var store = new SaveFileStore(_saveDirectory);
             var run = ClassSelectionFlow.StartNewRun("PM-SHOP", 11, "NEC", MetaSaveDTO.New());
@@ -145,6 +145,11 @@ namespace DarkLegion.Tests.PlayMode
             yield return Press(b => b.name == "ContinueGame", "이어하기");
             Assert.AreEqual("F2-N6", Map.Run.CurrentNodeId);
             yield return Press(b => TextOf(b).StartsWith("F2-N6"), "상점 노드");
+            // 임시 자동 통과는 없다: 상점 화면이 열리고 노드는 떠나기 전까지 그대로다.
+            Assert.IsNotNull(GameObject.Find("ShopCanvas"));
+            Assert.AreEqual("F2-N6", Map.Run.CurrentNodeId);
+            Assert.IsNotNull(RunSave.Restore(store.LoadRun()).Shop);
+            yield return Press(b => b.name == "LeaveShop", "떠나기");
             Assert.AreEqual("F2-N7", Map.Run.CurrentNodeId);
             Assert.AreEqual("F2-N7", RunSave.Restore(store.LoadRun()).CurrentNodeId);
             Assert.IsNull(RunSave.Restore(store.LoadRun()).Shop);
