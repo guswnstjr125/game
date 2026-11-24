@@ -46,6 +46,31 @@ namespace DarkLegion.Core
         public const string MetaFileName = "meta.json";
         private readonly string _directory;
         private readonly ISaveFileSystem _files;
+#if CHECKPOINT_DIAGNOSTICS
+        public sealed class CheckpointDiagnostic
+        {
+            public string Code { get; internal set; }
+            public string Stage { get; internal set; }
+            public string ExceptionType { get; internal set; }
+        }
+
+        public CheckpointDiagnostic LastCheckpointDiagnostic { get; private set; }
+#endif
+        [System.Diagnostics.Conditional("CHECKPOINT_DIAGNOSTICS")]
+        private void RecordCheckpointDiagnostic(string code, string stage, Exception exception = null)
+        {
+#if CHECKPOINT_DIAGNOSTICS
+            LastCheckpointDiagnostic = new CheckpointDiagnostic { Code = code, Stage = stage, ExceptionType = exception?.GetType().Name };
+#endif
+        }
+
+        [System.Diagnostics.Conditional("CHECKPOINT_DIAGNOSTICS")]
+        private void ClearCheckpointDiagnostic()
+        {
+#if CHECKPOINT_DIAGNOSTICS
+            LastCheckpointDiagnostic = null;
+#endif
+        }
 
         public SaveFileStore(string directory, ISaveFileSystem files = null)
         {
@@ -314,16 +339,21 @@ namespace DarkLegion.Core
 
         private bool UpdateMapAndPersist(SaveData expected, Func<RunState, bool> update)
         {
-            if (expected == null || expected.Phase != RunSavePhase.Map) return false;
+            ClearCheckpointDiagnostic();
+            if (expected == null) { RecordCheckpointDiagnostic("EXPECTED_CHECKPOINT_MISSING", "UpdateMapAndPersist"); return false; }
+            if (expected.Phase != RunSavePhase.Map) { RecordCheckpointDiagnostic("INVALID_RUN_PHASE", "UpdateMapAndPersist"); return false; }
+            string stage = "Restore";
             try
             {
                 var run = RunSave.Restore(expected);
-                if (run.Stage1Build || !update(run)) return false;
+                stage = "Action";
+                if (run.Stage1Build) { RecordCheckpointDiagnostic("STAGE_ONE_REJECTED", stage); return false; }
+                if (!update(run)) { RecordCheckpointDiagnostic("ACTION_REJECTED", stage); return false; }
+                stage = "Capture";
                 return ReplaceCheckpoint(expected, RunSave.Capture(run, RunSavePhase.Map));
             }
-            catch (InvalidOperationException) { return false; }
+            catch (InvalidOperationException ex) { RecordCheckpointDiagnostic(stage == "Restore" ? "RESTORE_FAILED" : stage == "Action" ? "ACTION_FAILED" : "CAPTURE_FAILED", stage, ex); return false; }
         }
-
         private bool ReplaceCheckpoint(SaveData expected, SaveData next)
         {
             lock (RunSlotWriteLock)
@@ -333,35 +363,42 @@ namespace DarkLegion.Core
         private bool ReplaceCheckpointLocked(SaveData expected, SaveData next)
         {
             string path = Path.Combine(_directory, RunFileName);
+            string stage = "CheckSlot";
             try
             {
-                if (!_files.Exists(path)) return false;
+                if (!_files.Exists(path)) { RecordCheckpointDiagnostic("CHECKPOINT_MISSING", "ReplaceCheckpointLocked"); return false; }
+                stage = "ReadSlot";
                 var current = SaveJson.Read(_files.ReadAllText(path));
+                stage = "CompareCheckpoint";
                 if (!string.Equals(SaveJson.Write(current), SaveJson.Write(expected), StringComparison.Ordinal))
-                    return false;
+                { RecordCheckpointDiagnostic("CHECKPOINT_MISMATCH", "ReplaceCheckpointLocked"); return false; }
+                stage = "SaveRun";
                 return SaveRun(next);
             }
-            catch (IOException) { return false; }
-            catch (UnauthorizedAccessException) { return false; }
-            catch (FormatException) { return false; }
-            catch (InvalidOperationException) { return false; }
-            catch (ArgumentException) { return false; }
+            catch (IOException ex) { RecordCheckpointDiagnostic("SAVE_READ_FAILED", stage, ex); return false; }
+            catch (UnauthorizedAccessException ex) { RecordCheckpointDiagnostic("SAVE_READ_FAILED", stage, ex); return false; }
+            catch (FormatException ex) { RecordCheckpointDiagnostic("SAVE_READ_FAILED", stage, ex); return false; }
+            catch (InvalidOperationException ex) { RecordCheckpointDiagnostic("SAVE_READ_FAILED", stage, ex); return false; }
+            catch (ArgumentException ex) { RecordCheckpointDiagnostic("SAVE_READ_FAILED", stage, ex); return false; }
         }
 
         private bool AtomicWrite(string path, string contents)
         {
             string temp = path + ".tmp";
+            string stage = "CreateDirectory";
             try
             {
                 _files.CreateDirectory(_directory);
+                stage = "WriteTemporary";
                 _files.WriteAllText(temp, contents);
-                if (_files.Exists(path)) _files.Replace(temp, path);
-                else _files.Move(temp, path);
+                stage = "CheckDestination";
+                if (_files.Exists(path)) { stage = "ReplaceFile"; _files.Replace(temp, path); }
+                else { stage = "MoveFile"; _files.Move(temp, path); }
                 return true;
             }
-            catch (IOException) { TryDelete(temp); return false; }
-            catch (UnauthorizedAccessException) { TryDelete(temp); return false; }
-            catch (NotSupportedException) { TryDelete(temp); return false; }
+            catch (IOException ex) { TryDelete(temp); RecordCheckpointDiagnostic("SAVE_WRITE_FAILED", stage, ex); return false; }
+            catch (UnauthorizedAccessException ex) { TryDelete(temp); RecordCheckpointDiagnostic("SAVE_WRITE_FAILED", stage, ex); return false; }
+            catch (NotSupportedException ex) { TryDelete(temp); RecordCheckpointDiagnostic("SAVE_WRITE_FAILED", stage, ex); return false; }
         }
 
         private void TryDelete(string path)

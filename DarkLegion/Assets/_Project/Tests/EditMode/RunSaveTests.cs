@@ -834,9 +834,10 @@ namespace DarkLegion.Tests.EditMode
         {
             readonly System.Collections.Generic.Dictionary<string, string> _files = new System.Collections.Generic.Dictionary<string, string>();
             public bool FailReplace;
+            public bool FailRead { get; set; }
             public void CreateDirectory(string path) { }
             public bool Exists(string path) => _files.ContainsKey(path);
-            public string ReadAllText(string path) => _files[path];
+            public string ReadAllText(string path) => FailRead ? throw new System.IO.IOException("simulated read failure") : _files[path];
             public void WriteAllText(string path, string contents) => _files[path] = contents;
             public void Move(string source, string destination) { _files[destination] = _files[source]; _files.Remove(source); }
             public void Replace(string source, string destination) { if (FailReplace) throw new System.IO.IOException("simulated replace failure"); _files[destination] = _files[source]; _files.Remove(source); }
@@ -844,6 +845,56 @@ namespace DarkLegion.Tests.EditMode
             public string[] GetFiles(string path, string pattern) => _files.Keys.Where(k => k.EndsWith(".tmp", StringComparison.Ordinal)).ToArray();
         }
 
+#if CHECKPOINT_DIAGNOSTICS
+        [Test]
+        public void CheckpointDiagnostics_DistinguishesMissingCheckpointAndRejectedAction()
+        {
+            var store = new SaveFileStore("isolated", new MemorySaveFileSystem());
+            var before = RunSave.Capture(ShopRun(), RunSavePhase.Map);
+            Assert.IsFalse(store.EnterShopAndPersist(before, StageOneBattleSim.Loaded()));
+            Assert.AreEqual("CHECKPOINT_MISSING", store.LastCheckpointDiagnostic.Code);
+            Assert.IsFalse(store.LeaveShopAndPersist(before));
+            Assert.AreEqual("ACTION_REJECTED", store.LastCheckpointDiagnostic.Code);
+        }
+        [Test]
+        public void CheckpointDiagnostics_ClassifiesFailuresAndClearsPreviousResult()
+        {
+            var files = new MemorySaveFileSystem();
+            var store = new SaveFileStore("isolated", files);
+            var data = StageOneBattleSim.Loaded();
+            var before = RunSave.Capture(ShopRun(), RunSavePhase.Map);
+            Assert.IsFalse(store.EnterShopAndPersist(null, data));
+            Assert.AreEqual("EXPECTED_CHECKPOINT_MISSING", store.LastCheckpointDiagnostic.Code);
+            var wrongPhase = RunSave.Capture(ShopRun(), RunSavePhase.BattleEntry);
+            Assert.IsFalse(store.EnterShopAndPersist(wrongPhase, data));
+            Assert.AreEqual("INVALID_RUN_PHASE", store.LastCheckpointDiagnostic.Code);
+            var invalid = RunSave.Capture(ShopRun(), RunSavePhase.Map);
+            invalid.SaveVersion = -1;
+            Assert.IsFalse(store.EnterShopAndPersist(invalid, data));
+            Assert.AreEqual("RESTORE_FAILED", store.LastCheckpointDiagnostic.Code);
+            Assert.AreEqual("InvalidOperationException", store.LastCheckpointDiagnostic.ExceptionType);
+            Assert.IsTrue(store.SaveRun(before));
+            files.FailRead = true;
+            Assert.IsFalse(store.EnterShopAndPersist(before, data));
+            Assert.AreEqual("SAVE_READ_FAILED", store.LastCheckpointDiagnostic.Code);
+            Assert.AreEqual("ReadSlot", store.LastCheckpointDiagnostic.Stage);
+            Assert.AreEqual("IOException", store.LastCheckpointDiagnostic.ExceptionType);
+            files.FailRead = false;
+            files.FailReplace = true;
+            Assert.IsFalse(store.EnterShopAndPersist(before, data));
+            Assert.AreEqual("SAVE_WRITE_FAILED", store.LastCheckpointDiagnostic.Code);
+            Assert.AreEqual("ReplaceFile", store.LastCheckpointDiagnostic.Stage);
+            Assert.AreEqual("IOException", store.LastCheckpointDiagnostic.ExceptionType);
+            files.FailReplace = false;
+            Assert.IsTrue(store.EnterShopAndPersist(before, data));
+            Assert.IsNull(store.LastCheckpointDiagnostic);
+            Assert.IsFalse(store.EnterShopAndPersist(before, data));
+            Assert.AreEqual("CHECKPOINT_MISMATCH", store.LastCheckpointDiagnostic.Code);
+            var stageOne = RunSave.Capture(ShopRun(2, RunMode.TwoFloors), RunSavePhase.Map);
+            Assert.IsFalse(store.EnterShopAndPersist(stageOne, data));
+            Assert.AreEqual("STAGE_ONE_REJECTED", store.LastCheckpointDiagnostic.Code);
+        }
+#endif
         private static RunState ShopRun(int floor = 3, RunMode mode = RunMode.FiveFloors)
         {
             var run = RunFlow.NewRun("RUN-SHOP", 7, "NEC", 80, StageOneBattleSim.NecStartDeck,
