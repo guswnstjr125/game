@@ -229,6 +229,89 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(_ctx.RelicUsedThisRun["REL_RARE_001"]);
         }
 
+        [TestCase(1, true, 6)]
+        [TestCase(2, true, 9)]
+        [TestCase(3, true, 12)]
+        [TestCase(4, true, 12)]
+        [TestCase(4, false, 3)]
+        public void DeathCrown_AccumulatesFromDeathsAndConsumesOnOneAttack(int deaths, bool owned, int expected)
+        {
+            if (owned) _ctx.Relics.Add("REL_LEG_001");
+            RelicEffects.Attach(_ctx);
+            var attacker = Summon("NEC_MON_001", SlotPosition.Front);
+            for (int i = 0; i < deaths; i++)
+                KillAlly(Summon("NEC_MON_001", SlotPosition.Middle), sacrifice: i % 2 == 0);
+            var target = Enemy(SlotPosition.Middle, hp: 100);
+
+            new DamageAction { Source = attacker, IsAttack = true, BaseDamage = 3 }.Execute(_ctx);
+            new DamageAction { Source = _ctx.Player, Target = target, BaseDamage = 1 }.Execute(_ctx);
+            new DamageAction { Source = attacker, Target = target, BaseDamage = 1, IsStatusTick = true }.Execute(_ctx);
+            Assert.AreEqual(98, target.CurrentHP);
+
+            _ctx.EndPlayerTurn();
+            Assert.AreEqual(98 - expected, target.CurrentHP);
+            Assert.AreEqual(3, _ctx.EffectiveAttack(attacker));
+            _ctx.StartPlayerTurn();
+            _ctx.EndPlayerTurn();
+            Assert.AreEqual(95 - expected, target.CurrentHP);
+        }
+
+        [Test]
+        public void DeathCrown_ShieldAbsorbsFirstHitAndSecondHitGetsNoBonus()
+        {
+            UseFullCardCatalog();
+            _ctx.Relics.Add("REL_LEG_001");
+            RelicEffects.Attach(_ctx);
+            Summon("BEA_MON_007", SlotPosition.Front);
+            KillAlly(Summon("NEC_MON_001", SlotPosition.Middle));
+            var target = Enemy(SlotPosition.Middle, hp: 100);
+            target.Statuses.Apply(StatusType.Shield, 8, _ctx);
+
+            _ctx.EndPlayerTurn();
+            Assert.AreEqual(0, target.Shield);
+            Assert.AreEqual(95, target.CurrentHP, "첫 타격 8은 Shield로 모두 흡수, 두 번째 타격은 5");
+        }
+
+        [TestCase(100, 89, 0)]
+        [TestCase(45, 0, 1)]
+        public void DeathCrown_AreaAttackConsumesOnlyOnFirstValidTarget(int hp, int remaining, int executions)
+        {
+            UseFullCardCatalog();
+            _ctx.Relics.AddRange(new[] { "REL_LEG_001", "REL_BOSS_4F" });
+            RelicEffects.Attach(_ctx);
+            Summon("HOL_MON_011", SlotPosition.Front);
+            KillAlly(Summon("NEC_MON_001", SlotPosition.Middle));
+            var untouchable = Enemy(SlotPosition.Front, hp: 100);
+            untouchable.Flags.Invincible = true;
+            var first = Enemy(SlotPosition.Middle, hp: 100);
+            first.CurrentHP = hp;
+            var second = Enemy(SlotPosition.Back, hp: 100);
+
+            _ctx.EndPlayerTurn();
+            Assert.AreEqual(100, untouchable.CurrentHP);
+            Assert.AreEqual(remaining, first.CurrentHP);
+            Assert.AreEqual(92, second.CurrentHP);
+            Assert.AreEqual(executions, _ctx.MetaExecuteKills);
+        }
+
+        [Test]
+        public void DeathCrown_BeastChargeConsumesBonusBeforeDefense()
+        {
+            UseFullCardCatalog();
+            _ctx.Relics.Add("REL_LEG_001");
+            RelicEffects.Attach(_ctx);
+            Summon("BEA_MON_001", SlotPosition.Front);
+            KillAlly(Summon("NEC_MON_001", SlotPosition.Middle));
+            var target = Enemy(SlotPosition.Front, hp: 100, def: 2);
+            var charge = InHand("BEA_ACT_002");
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(charge, null));
+            _ctx.Queue.Process();
+
+            Assert.AreEqual(98, target.CurrentHP, "기존 돌진 피해 2 + 왕관 3 - DEF 3");
+            _ctx.EndPlayerTurn();
+            Assert.AreEqual(97, target.CurrentHP);
+        }
+
         [Test]
         public void Fixture_HasAllStageOne32Cards()
         {

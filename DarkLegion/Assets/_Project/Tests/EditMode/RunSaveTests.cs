@@ -13,6 +13,48 @@ namespace DarkLegion.Tests.EditMode
     public class RunSaveTests
     {
         [Test]
+        public void DeathCrown_ResumedBattleKeepsRelicButStartsWithoutPendingDamage()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var run = RunFlow.NewRun("DEATH-CROWN", 7, "NEC", 80,
+                new[] { "NEC_MON_001", "NEC_MON_001" }, new[] { "REL_LEG_001" }, mode: RunMode.FiveFloors);
+            for (int i = 0; i < 27; i++) RunFlow.CompleteNode(run);
+            var battle = RunBattle.Start(run, data);
+            SummonPair(battle);
+            Assert.AreEqual(BattleOutcome.Victory, battle.EvaluateOutcome(80, 0));
+            RunBattle.Finish(run, battle);
+            RunFlow.CompleteNode(run);
+
+            var restored = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map))));
+            var resumed = RunBattle.Start(restored, data);
+            var attacker = SummonPair(resumed, sacrifice: false);
+            var target = new RuntimeEnemy("CROWN-TARGET", "TEST", 100, 0, 0, false);
+            new DamageAction { Source = attacker, Target = target, IsAttack = true, BaseDamage = 3 }.Execute(resumed);
+            Assert.AreEqual(97, target.CurrentHP);
+            Assert.AreEqual(SacrificeResult.Ok, resumed.Sacrifice(
+                (RuntimeMonster)resumed.Field.At(TeamType.Player, SlotPosition.Middle)));
+            resumed.Queue.Process();
+            new DamageAction { Source = attacker, Target = target, IsAttack = true, BaseDamage = 3 }.Execute(resumed);
+            Assert.AreEqual(91, target.CurrentHP);
+
+            RuntimeMonster SummonPair(BattleContext ctx, bool sacrifice = true)
+            {
+                ctx.StartPlayerTurn();
+                var cards = ctx.Player.Deck.Hand.ToArray();
+                Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(cards[0], null, SlotPosition.Front));
+                Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(cards[1], null, SlotPosition.Middle));
+                ctx.Queue.Process();
+                if (sacrifice)
+                {
+                    Assert.AreEqual(SacrificeResult.Ok, ctx.Sacrifice(
+                        (RuntimeMonster)ctx.Field.At(TeamType.Player, SlotPosition.Middle)));
+                    ctx.Queue.Process();
+                }
+                return (RuntimeMonster)ctx.Field.At(TeamType.Player, SlotPosition.Front);
+            }
+        }
+
+        [Test]
         public void ImmortalCandle_UsageCommitsOnlyWithTheBattleResult()
         {
             var data = StageOneBattleSim.Loaded();

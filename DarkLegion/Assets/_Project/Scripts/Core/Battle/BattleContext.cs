@@ -55,6 +55,7 @@ namespace DarkLegion.Core
         public bool IsTutorial { get; set; }
         public int StartingCrystal { get; set; } = RuntimePlayer.DefaultMaxCrystal;
         public int MetaSacrifices { get; internal set; }
+        internal int PendingDeathCrownDamage { get; set; }
         public int MetaExecuteKills { get; internal set; }
         public int MetaBurnDamage { get; internal set; }
         public int MetaPoisonDamage { get; internal set; }

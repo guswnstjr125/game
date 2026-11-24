@@ -52,12 +52,13 @@ namespace DarkLegion.Core
             }
             foreach (var m in order.Where(m => m.Command == UnitCommand.Attack))
             {
+                var attackSequence = new AttackSequence();
                 for (int i = 0; i <= m.ExtraActionsThisTurn; i++)
                 {
                     if (m.IsDead || !m.Statuses.CanAct) break;
                     var target = m.AttackTarget != null && m.AttackTarget.IsTargetable ? m.AttackTarget : DefaultAllyTarget(ctx);
                     if (target == null) break;
-                    MonsterEffects.Attack(ctx, m, target);
+                    MonsterEffects.Attack(ctx, m, target, attackSequence);
                     ctx.Queue.Process();
                 }
             }

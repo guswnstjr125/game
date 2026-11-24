@@ -415,9 +415,9 @@ namespace DarkLegion.Core
             && (allowBoss || !(target is RuntimeEnemy enemy && enemy.IsBoss))
             && target.CurrentHP * 100 <= target.MaxHP.FinalValue * threshold;
 
-        internal static void Execute(BattleContext c, RuntimeUnit source, RuntimeUnit target, bool isAttack = false) =>
+        internal static void Execute(BattleContext c, RuntimeUnit source, RuntimeUnit target, bool isAttack = false, AttackSequence attackSequence = null) =>
             c.Queue.EnqueueMain(new DamageAction { Source = source, Target = target, BaseDamage = target.CurrentHP,
-                IsStatusTick = true, IgnoreShield = true, IsAttack = isAttack, IsExecute = true });
+                IsStatusTick = true, IgnoreShield = true, IsAttack = isAttack, IsExecute = true, AttackSequence = attackSequence });
 
         private static bool IsLivingAlly(BattleContext c, RuntimeMonster monster) =>
             monster != null && monster.IsTargetable && !monster.SacrificeReserved && c.Allies.Contains(monster);
@@ -587,7 +587,7 @@ namespace DarkLegion.Core
             }
         }
 
-        internal static void Attack(BattleContext c, RuntimeMonster ally, RuntimeUnit target)
+        internal static void Attack(BattleContext c, RuntimeMonster ally, RuntimeUnit target, AttackSequence attackSequence)
         {
             var targets = ally.DataId == "HOL_MON_011"
                 ? c.Enemies.Where(e => e.IsTargetable).Cast<RuntimeUnit>().ToArray()
@@ -596,11 +596,11 @@ namespace DarkLegion.Core
             {
                 int threshold = MonsterAmount(c, ally, "AttackModifier/Execute");
                 if (CardEffects.CanExecuteNormally(c, victim, threshold, ally.ExecuteThresholdBonus))
-                    CardEffects.Execute(c, ally, victim, isAttack: true);
+                    CardEffects.Execute(c, ally, victim, isAttack: true, attackSequence: attackSequence);
                 else
                     c.Queue.EnqueueMain(new DamageAction
                     {
-                        Source = ally, Target = victim, IsAttack = true,
+                        Source = ally, Target = victim, IsAttack = true, AttackSequence = attackSequence,
                         BaseDamage = c.EffectiveAttack(ally),
                         Multiplier = AttackMultiplier(c, ally, victim), IgnoreShield = ally.DataId == "HOL_MON_010"
                     });

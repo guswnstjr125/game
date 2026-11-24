@@ -12,7 +12,7 @@ namespace DarkLegion.Core
         public static readonly IReadOnlyList<string> Implemented = new[]
         {
             "REL_BLOOD_CHALICE", "REL_BOSS_1F", "REL_COM_001", "REL_COM_002", "REL_COM_003", "REL_UNC_001", "REL_UNC_002", "REL_UNC_003",
-            "REL_CORRUPT_CHALICE", "REL_ABYSS_HEART", "REL_FORBIDDEN_CANDLE", "REL_CURSED_SKULL", "REL_BOSS_2F", "REL_BOSS_3F", "REL_BOSS_4F", "REL_BOSS_5F", "REL_RARE_001", "REL_RARE_003"
+            "REL_CORRUPT_CHALICE", "REL_ABYSS_HEART", "REL_FORBIDDEN_CANDLE", "REL_CURSED_SKULL", "REL_BOSS_2F", "REL_BOSS_3F", "REL_BOSS_4F", "REL_BOSS_5F", "REL_RARE_001", "REL_RARE_003", "REL_LEG_001"
         };
 
         public const double GloveChance = 0.1;
@@ -23,6 +23,15 @@ namespace DarkLegion.Core
         public static void Attach(BattleContext ctx)
         {
             var relics = new HashSet<string>(ctx.Relics);
+
+            if (relics.Contains("REL_LEG_001"))
+            {
+                ctx.Triggers.UnitDied += (c, dead, _) =>
+                {
+                    if (dead is RuntimeMonster && dead.Team == TeamType.Player)
+                        c.PendingDeathCrownDamage = System.Math.Min(9, c.PendingDeathCrownDamage + 3);
+                };
+            }
 
             const string immortalCandle = "REL_RARE_001";
             if (relics.Contains(immortalCandle))

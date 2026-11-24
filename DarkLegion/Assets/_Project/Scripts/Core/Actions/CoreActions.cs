@@ -1,5 +1,11 @@
 namespace DarkLegion.Core
 {
+    /// <summary>한 커맨드의 다중 타격과 광역 대상에서 첫 유효 타격을 공유한다.</summary>
+    internal sealed class AttackSequence
+    {
+        public bool HitResolved;
+    }
+
     /// <summary>
     /// 피해 액션 (`06` §11). D-01 계산 → Shield → HP → HP ≤ 0이면 IsDead + Death Queue.
     /// 피해 감소(수정 골렘)는 틱이 아닐 때 D-01 계산 안에서 뺀다 (D-70). 아군 커맨드 공격이면 처리 뒤 AllyAttacked를 알린다.
@@ -20,6 +26,7 @@ namespace DarkLegion.Core
         /// <summary>아군 몬스터의 커맨드 공격(D-27)이면 true. 처리 뒤 공격 시 효과(OnAttack)를 알린다 (D-70).</summary>
         public bool IsAttack;
         internal bool IsEnemyAttack;
+        internal AttackSequence AttackSequence;
         public bool IsExecute;
         public StatusType? DotType;
 
@@ -30,13 +37,23 @@ namespace DarkLegion.Core
         public override void Execute(BattleContext context)
         {
             if (Target == null || !Target.IsTargetable || Target.Flags.Invincible) return;
+            int baseDamage = BaseDamage;
+            if (IsAttack && (!IsStatusTick || IsExecute)
+                && Source is RuntimeMonster attackingMonster && attackingMonster.Team == TeamType.Player
+                && AttackSequence?.HitResolved != true)
+            {
+                if (AttackSequence != null) AttackSequence.HitResolved = true;
+                // 처형 공격도 사용하지만 즉사 피해는 기존 값 그대로 계산한다.
+                if (!IsExecute) baseDamage += context.PendingDeathCrownDamage;
+                context.PendingDeathCrownDamage = 0;
+            }
             double damageMultiplier = Multiplier == 0 ? 1 : Multiplier;
             if (context.IsAbyssHeartEmpowered(Source) && IsAttack) damageMultiplier *= 1.5;
             int damage = IsStatusTick
                 ? DamageCalculator.TickDamage(BaseDamage)
                 : DamageCalculator.AttackDamage(new DamageRequest
                 {
-                    BaseDamage = BaseDamage,
+                    BaseDamage = baseDamage,
                     Multiplier = damageMultiplier,
                     IsCritical = IsCritical,
                     // Weak는 유닛 공격에만 (D-01: 플레이어 카드 피해에는 적용 안 함)
