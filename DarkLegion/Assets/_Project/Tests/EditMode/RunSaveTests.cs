@@ -13,6 +13,39 @@ namespace DarkLegion.Tests.EditMode
     public class RunSaveTests
     {
         [Test]
+        public void FusionCatalyst_PromotedCardSurvivesResumeAndReceivesBloodSealHp()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var run = RunFlow.NewRun("FUSION-CATALYST", 1, "NEC", 80, new[] { "NEC_MON_002", "NEC_MON_002" },
+                new[] { "REL_RARE_002", "REL_BOSS_3F" }, mode: RunMode.FiveFloors);
+            for (int i = 0; i < 27; i++) RunFlow.CompleteNode(run);
+            var battle = RunBattle.Start(run, data);
+            battle.StartPlayerTurn();
+            var materials = battle.Player.Deck.Hand.ToArray();
+            var fused = battle.Fuse(materials[0], materials[1]);
+            Assert.IsTrue(fused.Ok);
+            Assert.AreEqual("FUS_001", fused.RecipeId);
+            Assert.AreEqual("NEC_MON_015", fused.Result.CardId);
+            Assert.IsTrue(fused.Result.FromFusion);
+
+            Assert.AreEqual(BattleOutcome.Victory, battle.EvaluateOutcome(80, 0));
+            RunBattle.Finish(run, battle);
+            RunFlow.CompleteNode(run);
+            var restored = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map))));
+            var saved = restored.Deck.Single();
+            Assert.AreEqual("NEC_MON_015", saved.CardId);
+            Assert.AreEqual(fused.Result.InstanceId, saved.InstanceId);
+            Assert.IsTrue(saved.FromFusion);
+
+            var next = RunBattle.Start(restored, data);
+            next.StartPlayerTurn();
+            Assert.AreEqual(PlayResult.Ok, next.PlayCard(next.Player.Deck.Hand.Single(), null, SlotPosition.Front));
+            next.Queue.Process();
+            var summoned = (RuntimeMonster)next.Field.At(TeamType.Player, SlotPosition.Front);
+            Assert.AreEqual((33, 33), (summoned.MaxHP.FinalValue, summoned.CurrentHP));
+        }
+
+        [Test]
         public void DeathCrown_ResumedBattleKeepsRelicButStartsWithoutPendingDamage()
         {
             var data = StageOneBattleSim.Loaded();

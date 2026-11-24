@@ -90,7 +90,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.Throws<System.ArgumentNullException>(() => HandlerRegistry.Has(HandlerKind.Card, "NEC_SKL_002", null));
             Assert.IsTrue(HandlerRegistry.Has(HandlerKind.Relic, "REL_BLOOD_CHALICE", null), "유물은 데이터 없이 ID로");
             Assert.IsTrue(HandlerRegistry.Has(HandlerKind.Relic, "REL_RARE_001", null));
-            Assert.IsFalse(HandlerRegistry.Has(HandlerKind.Relic, "REL_RARE_002", null), "미구현 유물");
+            Assert.IsTrue(HandlerRegistry.Has(HandlerKind.Relic, "REL_RARE_002", null));
+            Assert.IsFalse(HandlerRegistry.Has(HandlerKind.Relic, "REL_UNKNOWN", null), "등록되지 않은 유물");
         }
 
         [Test]

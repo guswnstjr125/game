@@ -25,6 +25,66 @@ namespace DarkLegion.Tests.EditMode
 
         private RuntimeCard InHand(string id, int skip = 0) => _ctx.Player.Deck.Hand.Where(c => c.CardId == id).Skip(skip).First();
 
+        [TestCase(20, true, "NEC_MON_001", "NEC_MON_014", 1110261428u)]
+        [TestCase(20, true, "NEC_MON_013", "NEC_MON_011", 1110261428u)]
+        [TestCase(1, true, "NEC_MON_001", "NEC_MON_001", 1423115009u)]
+        [TestCase(1, true, "NEC_MON_013", "NEC_MON_013", 1423115009u)]
+        [TestCase(20, false, "NEC_MON_013", "NEC_MON_013", 81733695u)]
+        [TestCase(20, true, "NEC_MON_011", "NEC_MON_011", 81733695u)]
+        [TestCase(20, true, "NEU_MON_007", "NEU_MON_007", 991130528u)]
+        public void FusionCatalyst_FixedResultRespectsLevelChanceAndRng(
+            int seed, bool owned, string basic, string expected, uint next)
+        {
+            Setup(seed, "NEC_MON_002", "NEC_MON_002");
+            var loaded = StageOneBattleSim.Loaded();
+            _ctx.Cards = loaded.Cards;
+            _ctx.Fusion = new FusionCatalog();
+            _ctx.Fusion.AddFixed("FUS_TEST", "NEC_MON_002", "NEC_MON_002", basic);
+            foreach (var entry in loaded.Fusion.Pool("NEC", 1))
+                _ctx.Fusion.AddPool("NEC", 1, entry.card, entry.weight);
+            foreach (var entry in loaded.Fusion.Pool("NEC", 2))
+                _ctx.Fusion.AddPool("NEC", 2, entry.card, entry.weight);
+            if (owned) _ctx.Relics.Add("REL_RARE_002");
+            var a = InHand("NEC_MON_002");
+            var b = InHand("NEC_MON_002", 1);
+
+            var fused = _ctx.Fuse(a, b);
+
+            Assert.IsTrue(fused.Ok);
+            Assert.AreEqual("FUS_TEST", fused.RecipeId);
+            Assert.AreEqual(expected, fused.Result.CardId);
+            Assert.AreEqual(expected, _ctx.FusionHistory.Single().Result);
+            Assert.IsTrue(fused.Result.FromFusion);
+            Assert.AreEqual(next, _ctx.Random.NextUInt());
+            Assert.AreEqual(1, _ctx.Player.CurrentCrystal);
+            Assert.AreEqual(0, _ctx.Player.FusionCharge);
+            Assert.AreEqual(CardZone.Destroyed, a.Zone);
+            Assert.AreEqual(CardZone.Destroyed, b.Zone);
+        }
+
+        [TestCase(5, false, "NEC_MON_014", 514477511u)]
+        [TestCase(5, true, "NEC_MON_012", 39624109u)]
+        [TestCase(3, true, "NEC_MON_014", 2928480156u)]
+        public void FusionCatalyst_RandomResultIsReproducible(int seed, bool owned, string expected, uint next)
+        {
+            for (int repeat = 0; repeat < 2; repeat++)
+            {
+                Setup(seed, "NEC_MON_001", "NEC_MON_001");
+                var loaded = StageOneBattleSim.Loaded();
+                _ctx.Cards = loaded.Cards;
+                _ctx.Fusion = loaded.Fusion;
+                if (owned) _ctx.Relics.Add("REL_RARE_002");
+
+                var fused = _ctx.Fuse(InHand("NEC_MON_001"), InHand("NEC_MON_001", 1));
+
+                Assert.IsTrue(fused.Ok);
+                Assert.IsNull(fused.RecipeId);
+                Assert.AreEqual(expected, fused.Result.CardId);
+                Assert.IsTrue(fused.Result.FromFusion);
+                Assert.AreEqual(next, _ctx.Random.NextUInt());
+            }
+        }
+
         [Test]
         public void FUS_02_FixedRecipe_GhoulPlusGhoul_IsCannibalGhoul()
         {
