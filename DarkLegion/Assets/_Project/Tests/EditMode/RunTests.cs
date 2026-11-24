@@ -427,6 +427,102 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(10, run.Deck.Count);
         }
 
+        // 테스트 드라이버: 실제 맵·전투·보상·이벤트 API와 저장 경계를 거친다.
+        private sealed class NodeQaDriver
+        {
+            private readonly SaveFileStore _store;
+            private readonly GameDataLoadResult _data;
+            private readonly SimBot _bot = new SimBot();
+            public RunState Run { get; private set; }
+
+            public NodeQaDriver(string directory, GameDataLoadResult data, long seed)
+            {
+                _store = new SaveFileStore(directory);
+                _data = data;
+                Run = ClassSelectionFlow.StartNewRun("QA-NODES", seed, "NEC", MetaSaveDTO.New());
+                Assert.IsTrue(_store.SaveRun(RunSave.Capture(Run, RunSavePhase.Map)), "F1-N1 Battle: initial save");
+                Reload();
+            }
+
+            private void Reload() => Run = RunSave.Restore(_store.LoadRun());
+
+            public void Advance(NodeKind expected, int floor, int node)
+            {
+                string stage = "map";
+                string context = $"F{floor}-N{node} {expected}";
+                try
+                {
+                    Assert.AreEqual((floor, node, expected), (Run.Floor, Run.Node, RunMap.KindOf(Run)), context + " map");
+                    var map = new RunMapSession(Run, _data);
+                    Assert.IsTrue(map.CanEnter(floor, node), context + " enterable");
+                    if (expected == NodeKind.Battle)
+                    {
+                        stage = "battle entry save";
+                        Assert.IsTrue(_store.SaveRun(RunSave.Capture(Run, RunSavePhase.BattleEntry)), context + " " + stage);
+                        stage = "battle";
+                        var battle = map.EnterBattle().Context;
+                        int turns = 0;
+                        while (battle.Outcome == BattleOutcome.None && turns++ < 50)
+                        {
+                            _bot.PlayMainPhase(battle);
+                            battle.EndPlayerTurn();
+                            if (battle.Outcome == BattleOutcome.None) battle.StartPlayerTurn();
+                        }
+                        Assert.AreEqual(BattleOutcome.Victory, battle.Outcome, context + " " + stage);
+                        stage = "reward pending save";
+                        var result = map.Result();
+                        Assert.IsTrue(result.CanConfirm, context + " " + stage);
+                        var pending = map.CaptureBattleReward();
+                        Assert.IsTrue(_store.SaveRun(pending), context + " " + stage);
+                        Assert.AreEqual(RunSavePhase.RewardPending, _store.LoadRun().Phase, context + " " + stage);
+                        stage = "reward confirmation";
+                        Assert.IsTrue(_store.ConfirmRewardAndPersist(_store.LoadRun(), 0, null), context + " " + stage);
+                    }
+                    else if (expected == NodeKind.Event)
+                    {
+                        stage = "event entry";
+                        var screen = map.EnterEvent(_ => { });
+                        Assert.IsTrue(_store.SaveRun(RunSave.CaptureEventPending(Run, screen.CapturePending())), context + " " + stage);
+                        stage = "event choice";
+                        Assert.IsTrue(screen.Choose(3), context + " " + stage);
+                        Assert.AreEqual(EventScreenPhase.Result, screen.Phase, context + " " + stage);
+                        Assert.IsFalse(screen.Result.ForcedBattle, context + " " + stage);
+                        stage = "event result save";
+                        Assert.IsTrue(_store.SaveEventResult(Run, screen.CapturePending()), context + " " + stage);
+                        stage = "event continue";
+                        Assert.IsTrue(_store.ContinueEventAndPersist(_store.LoadRun()), context + " " + stage);
+                    }
+                    else Assert.Fail(context + " unsupported node type");
+                    stage = "reload";
+                    Reload();
+                    Assert.AreEqual(RunOutcome.InProgress, Run.Outcome, context + " " + stage);
+                    Assert.Contains(RunState.NodeId(floor, node), Run.VisitedNodeIds, context + " " + stage);
+                }
+                catch (System.Exception ex)
+                {
+                    Assert.Fail($"{context} stage={stage}: {ex.GetType().Name}: {ex.Message}");
+                }
+            }
+        }
+        [Test]
+        public void FiveFloorQa_AdvancesTwoBattlesAndEventWithSavedRewards()
+        {
+            string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dl-node-qa-" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                var qa = new NodeQaDriver(directory, Loaded, 2026);
+                qa.Advance(NodeKind.Battle, 1, 1);
+                qa.Advance(NodeKind.Battle, 1, 2);
+                qa.Advance(NodeKind.Event, 1, 3);
+                Assert.AreEqual("F1-N4", qa.Run.CurrentNodeId);
+                CollectionAssert.AreEqual(new[] { "F1-N1", "F1-N2", "F1-N3" }, qa.Run.VisitedNodeIds);
+                Assert.AreEqual(1, qa.Run.FusionCharge);
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(directory)) System.IO.Directory.Delete(directory, true);
+            }
+        }
         // ---------- PROG-01 ----------
 
         [Test]
