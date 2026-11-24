@@ -455,7 +455,7 @@ namespace DarkLegion.Tests.EditMode
                     Assert.AreEqual((floor, node, expected), (Run.Floor, Run.Node, RunMap.KindOf(Run)), context + " map");
                     var map = new RunMapSession(Run, _data);
                     Assert.IsTrue(map.CanEnter(floor, node), context + " enterable");
-                    if (expected == NodeKind.Battle)
+                    if (RunMapSession.IsBattleKind(expected))
                     {
                         stage = "battle entry save";
                         Assert.IsTrue(_store.SaveRun(RunSave.Capture(Run, RunSavePhase.BattleEntry)), context + " " + stage);
@@ -472,11 +472,17 @@ namespace DarkLegion.Tests.EditMode
                         stage = "reward pending save";
                         var result = map.Result();
                         Assert.IsTrue(result.CanConfirm, context + " " + stage);
+                        int goldBeforeReward = Run.Gold;
+                        int deckBeforeReward = Run.Deck.Count;
                         var pending = map.CaptureBattleReward();
                         Assert.IsTrue(_store.SaveRun(pending), context + " " + stage);
                         Assert.AreEqual(RunSavePhase.RewardPending, _store.LoadRun().Phase, context + " " + stage);
                         stage = "reward confirmation";
-                        Assert.IsTrue(_store.ConfirmRewardAndPersist(_store.LoadRun(), 0, null), context + " " + stage);
+                        int? relic = result.NeedsRelicChoice ? 0 : (int?)null;
+                        Assert.IsTrue(_store.ConfirmRewardAndPersist(_store.LoadRun(), 0, relic), context + " " + stage);
+                        var rewarded = _store.LoadRun();
+                        Assert.AreEqual(goldBeforeReward + result.RewardGold, rewarded.Gold, context + " reward gold");
+                        Assert.AreEqual(deckBeforeReward + 1, rewarded.Deck.Count, context + " reward card");
                     }
                     else if (expected == NodeKind.Event)
                     {
@@ -492,6 +498,33 @@ namespace DarkLegion.Tests.EditMode
                         stage = "event continue";
                         Assert.IsTrue(_store.ContinueEventAndPersist(_store.LoadRun()), context + " " + stage);
                     }
+                    else if (expected == NodeKind.Rest)
+                    {
+                        stage = "rest entry";
+                        var screen = map.EnterRest();
+                        var options = screen.Capture();
+                        if (options.CanHeal)
+                        {
+                            stage = "rest choose heal";
+                            Assert.IsTrue(screen.ChooseHeal(), context + " " + stage);
+                            stage = "rest confirm";
+                            Assert.IsTrue(screen.Confirm(), context + " " + stage);
+                        }
+                        else if (options.CanUpgrade)
+                        {
+                            stage = "rest choose upgrade";
+                            Assert.IsTrue(screen.ChooseUpgrade(), context + " " + stage);
+                            Assert.IsTrue(screen.SelectUpgrade(screen.Capture().UpgradeCandidates[0].InstanceId), context + " " + stage);
+                            stage = "rest confirm";
+                            Assert.IsTrue(screen.Confirm(), context + " " + stage);
+                        }
+                        else Assert.Fail(context + " rest has no heal or upgrade option");
+                        stage = "rest result save";
+                        Assert.IsTrue(_store.SaveRestResult(Run, screen.Result), context + " " + stage);
+                        Assert.AreEqual(RunSavePhase.RestPending, _store.LoadRun().Phase, context + " " + stage);
+                        stage = "rest continue";
+                        Assert.IsTrue(_store.ContinueRestAndPersist(_store.LoadRun()), context + " " + stage);
+                    }
                     else Assert.Fail(context + " unsupported node type");
                     stage = "reload";
                     Reload();
@@ -500,7 +533,13 @@ namespace DarkLegion.Tests.EditMode
                 }
                 catch (System.Exception ex)
                 {
-                    Assert.Fail($"{context} stage={stage}: {ex.GetType().Name}: {ex.Message}");
+#if CHECKPOINT_DIAGNOSTICS
+                    var diagnostic = _store.LastCheckpointDiagnostic;
+                    string detail = diagnostic == null ? "unavailable" : $"code={diagnostic.Code}, stage={diagnostic.Stage}, exception={diagnostic.ExceptionType ?? "none"}";
+#else
+                    const string detail = "unavailable";
+#endif
+                    Assert.Fail($"{context} stage={stage} diagnostic={detail}: {ex.GetType().Name}: {ex.Message}");
                 }
             }
         }
@@ -517,6 +556,31 @@ namespace DarkLegion.Tests.EditMode
                 Assert.AreEqual("F1-N4", qa.Run.CurrentNodeId);
                 CollectionAssert.AreEqual(new[] { "F1-N1", "F1-N2", "F1-N3" }, qa.Run.VisitedNodeIds);
                 Assert.AreEqual(1, qa.Run.FusionCharge);
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(directory)) System.IO.Directory.Delete(directory, true);
+            }
+        }
+        [Test]
+        public void FiveFloorQa_CompletesFirstFloorAndEntersSecondFloor()
+        {
+            string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dl-node-qa-" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                var qa = new NodeQaDriver(directory, Loaded, 2026);
+                var nodes = new[] { NodeKind.Battle, NodeKind.Battle, NodeKind.Event, NodeKind.Battle,
+                    NodeKind.Elite, NodeKind.Event, NodeKind.Battle, NodeKind.Rest, NodeKind.Boss };
+                for (int i = 0; i < nodes.Length; i++)
+                {
+                    qa.Advance(nodes[i], 1, i + 1);
+                    Assert.AreEqual((i == 8 ? 2 : 1, i == 8 ? 1 : i + 2, RunOutcome.InProgress),
+                        (qa.Run.Floor, qa.Run.Node, qa.Run.Outcome), $"F1-N{i + 1} {nodes[i]} next node");
+                    TestContext.Progress.WriteLine($"완료 F1-N{i + 1} {nodes[i]}");
+                }
+                CollectionAssert.AreEqual(Enumerable.Range(1, 9).Select(i => "F1-N" + i), qa.Run.VisitedNodeIds);
+                CollectionAssert.Contains(qa.Run.MetaProgress.ClearedFloors, 1);
+                Assert.AreEqual("F2-N1", qa.Run.CurrentNodeId);
             }
             finally
             {
