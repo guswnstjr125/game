@@ -79,7 +79,7 @@ namespace DarkLegion.Core
                     Damage(c, p.Target, Amount(p, "Damage"));
                     c.Queue.EnqueueMain(Fx("JudgmentStrike", x =>
                     {
-                        if (CanExecute(p.Target, Amount(p, "ExecuteThreshold"))) Execute(x, x.Player, p.Target);
+                        if (CanExecuteNormally(x, p.Target, Amount(p, "ExecuteThreshold"))) Execute(x, x.Player, p.Target);
                     }));
                 }
             },
@@ -403,6 +403,13 @@ namespace DarkLegion.Core
 
         public static CardHandler For(string cardId) => cardId != null && Handlers.TryGetValue(cardId, out var h) ? h : null;
 
+        internal static bool CanExecuteNormally(BattleContext ctx, RuntimeUnit target, int baseThreshold, int bonus = 0)
+        {
+            if (baseThreshold <= 0) return false;
+            if (ctx.Relics.Contains("REL_BOSS_4F")) bonus += 5;
+            return CanExecute(target, System.Math.Min(45, baseThreshold + bonus));
+        }
+
         internal static bool CanExecute(RuntimeUnit target, int threshold, bool allowBoss = false) =>
             !target.IsDead && target.IsTargetable && !target.Flags.Invincible
             && (allowBoss || !(target is RuntimeEnemy enemy && enemy.IsBoss))
@@ -588,7 +595,7 @@ namespace DarkLegion.Core
             foreach (var victim in targets)
             {
                 int threshold = MonsterAmount(c, ally, "AttackModifier/Execute");
-                if (threshold > 0 && CardEffects.CanExecute(victim, System.Math.Min(45, threshold + ally.ExecuteThresholdBonus)))
+                if (CardEffects.CanExecuteNormally(c, victim, threshold, ally.ExecuteThresholdBonus))
                     CardEffects.Execute(c, ally, victim, isAttack: true);
                 else
                     c.Queue.EnqueueMain(new DamageAction

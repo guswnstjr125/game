@@ -242,6 +242,7 @@ namespace DarkLegion.Tests.EditMode
         public void FloorFourBoss_ExecuteOnlyAtOrBelowThreshold(int hp, bool defeated)
         {
             var ctx = LaterBattle(4, 9);
+            ctx.Relics.Add("REL_BOSS_4F");
             var boss = ctx.Enemies.Single();
             var execute = Loaded.BossPatterns.Get(boss.DataId).Single(step => step.Action == "Execute");
             ctx.Player.CurrentHP = hp;

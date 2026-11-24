@@ -50,6 +50,7 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void F4Aura_CastThenAoE_ExecutesOnlyEligibleTargets()
         {
+            _ctx.Relics.Add("REL_BOSS_4F");
             const string id = "ENE_4F_BOS_001";
             _ctx.BossPatterns.Add(id,
                 new BossStep(2, 0, "ExecuteAura", 0, "2턴", "All", false, thresholdPct: 25),

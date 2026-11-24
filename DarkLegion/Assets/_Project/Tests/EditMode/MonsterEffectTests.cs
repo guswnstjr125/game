@@ -96,6 +96,49 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(archangel ? 1 : 0, fused.Statuses.Stacks(StatusType.Burn));
         }
 
+        [TestCase("HOL_MON_011", true, false, 45, true)]
+        [TestCase("HOL_MON_011", true, false, 46, false)]
+        [TestCase("HOL_MON_011", false, false, 45, false)]
+        [TestCase("HOL_MON_011", true, true, 45, true)]
+        [TestCase("HOL_MON_011", true, true, 46, false)]
+        [TestCase("HOL_MON_004", true, true, 5, false)]
+        public void JudgmentSeal_MonsterExecuteRespectsExistingAbilityAndCap(
+            string monsterId, bool relic, bool crusade, int hp, bool executed)
+        {
+            UseFullCardCatalog();
+            if (relic) _ctx.Relics.Add("REL_BOSS_4F");
+            Summon(monsterId, SlotPosition.Front);
+            var target = Enemy(SlotPosition.Front, hp: 100);
+            target.CurrentHP = hp;
+            if (crusade)
+            {
+                Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(InHand("HOL_ACT_003"), null));
+                _ctx.Queue.Process();
+            }
+
+            _ctx.EndPlayerTurn();
+            Assert.AreEqual(executed ? 1 : 0, _ctx.MetaExecuteKills);
+        }
+
+        [TestCase(true, 52, false, true)]
+        [TestCase(true, 53, false, false)]
+        [TestCase(false, 52, false, false)]
+        [TestCase(true, 52, true, false)]
+        public void JudgmentSeal_JudgmentStrikeChecksRemainingHpAndBossRestriction(
+            bool relic, int hp, bool isBoss, bool executed)
+        {
+            UseFullCardCatalog();
+            if (relic) _ctx.Relics.Add("REL_BOSS_4F");
+            var target = new RuntimeEnemy("E", "ENE_TEST", 100, 0, 0, isBoss);
+            _ctx.Field.PlaceEnemy(target, SlotPosition.Middle, _ctx);
+            target.CurrentHP = hp;
+
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(InHand("HOL_ACT_001"), target));
+            _ctx.Queue.Process();
+            Assert.AreEqual(executed ? 0 : hp - 12, target.CurrentHP);
+            Assert.AreEqual(executed ? 1 : 0, _ctx.MetaExecuteKills);
+        }
+
         [Test]
         public void Fixture_HasAllStageOne32Cards()
         {

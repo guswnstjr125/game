@@ -127,16 +127,44 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
+        public void JudgmentSeal_FloorFourBossRewardAppliesAfterResume()
+        {
+            var run = RunFlow.NewRun("JUDGMENT-SEAL", 7, "HOL", 85, new[] { "HOL_MON_011" },
+                new string[0], mode: RunMode.FiveFloors);
+            GoTo(run, 4, 9);
+            var reward = RewardFlow.ForBattle(run, NodeKind.Boss, Data);
+            Assert.AreEqual("REL_BOSS_4F", reward.AutoRelic);
+            Assert.IsTrue(RewardFlow.Confirm(run, reward, null, null));
+            RunFlow.CompleteNode(run);
+            var restored = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map))));
+            Assert.AreEqual("F5-N1", restored.CurrentNodeId);
+
+            var battle = RunBattle.Start(restored, Data);
+            battle.StartPlayerTurn();
+            var enemy = battle.Enemies.First();
+            enemy.MaxHP.BaseValue = 100;
+            enemy.CurrentHP = 45;
+            Assert.AreEqual(PlayResult.Ok, battle.PlayCard(battle.Player.Deck.Hand.Single(), null));
+            battle.Queue.Process();
+            battle.EndPlayerTurn();
+
+            Assert.IsTrue(enemy.IsDead);
+            Assert.AreEqual(1, battle.MetaExecuteKills);
+        }
+
+        [Test]
         public void FinalJudgment_ExecutesBossAndCannotBeUsedInNextBattleAfterRestore()
         {
             var run = Run(7, "HOL", stage1: false);
+            run.Relics.Add("REL_BOSS_4F");
             GoTo(run, 3, 9);
             var battle = RunBattle.Start(run, Data);
             battle.StartPlayerTurn();
             var card = Data.Cards.Get("HOL_ACT_002").CreateCard(100, true);
             battle.Player.Deck.AddToHand(card);
             var boss = battle.Enemies.Single();
-            boss.CurrentHP = 36;
+            boss.MaxHP.BaseValue = 100;
+            boss.CurrentHP = 50;
 
             Assert.AreEqual(PlayResult.Ok, battle.PlayCard(card, boss));
             battle.Queue.Process();
