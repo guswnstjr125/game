@@ -140,6 +140,96 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
+        public void ImmortalCandle_RevivesOnceAndResetsTemporaryEffectsAndExtraActions()
+        {
+            UseFullCardCatalog();
+            _ctx.Relics.Add("REL_RARE_001");
+            RelicEffects.Attach(_ctx);
+            var ally = Summon("NEC_MON_001", SlotPosition.Front);
+            var card = ally.SourceCard;
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(InHand("NEU_SKL_001"), ally, SlotPosition.Middle));
+            _ctx.Queue.Process();
+            Assert.AreEqual(1, ally.ExtraActionsThisTurn);
+            ally.Statuses.Apply(StatusType.Burn, 1, _ctx);
+            ally.Attack.AdditiveModifier += 2;
+
+            KillAlly(ally);
+            Assert.AreSame(ally, _ctx.Field.At(TeamType.Player, SlotPosition.Middle));
+            Assert.AreEqual(1, ally.CurrentHP);
+            Assert.AreEqual(3, ally.Attack.FinalValue);
+            Assert.AreEqual(0, ally.Statuses.Stacks(StatusType.Burn));
+            Assert.AreEqual(0, ally.ExtraActionsThisTurn);
+            Assert.AreEqual(CardZone.OnField, card.Zone);
+            CollectionAssert.DoesNotContain(_ctx.Graveyard, ally);
+            Assert.IsTrue(_ctx.RelicUsedThisRun["REL_RARE_001"]);
+
+            KillAlly(ally);
+            Assert.IsTrue(ally.IsDead);
+            Assert.AreEqual(CardZone.DiscardPile, card.Zone);
+        }
+
+        [Test]
+        public void ImmortalCandle_AllowsArchangelToReviveItselfFirst()
+        {
+            UseFullCardCatalog();
+            _ctx.Relics.Add("REL_RARE_001");
+            RelicEffects.Attach(_ctx);
+            var angel = Summon("HOL_MON_012", SlotPosition.Back);
+
+            KillAlly(angel);
+            Assert.AreEqual(5, angel.CurrentHP);
+            Assert.IsFalse(_ctx.RelicUsedThisRun.TryGetValue("REL_RARE_001", out bool used) && used);
+            KillAlly(angel);
+            Assert.AreSame(angel, _ctx.Field.At(TeamType.Player, SlotPosition.Back));
+            Assert.AreEqual(1, angel.CurrentHP);
+            Assert.IsTrue(_ctx.RelicUsedThisRun["REL_RARE_001"]);
+            KillAlly(angel);
+            Assert.IsTrue(angel.IsDead);
+        }
+
+        [Test]
+        public void ImmortalCandle_SkipsSacrificeTokensMissingCardsAndBlockedSlots()
+        {
+            var blocked = Summon("NEC_MON_001", SlotPosition.Front);
+            var later = Summon("NEC_MON_001", SlotPosition.Middle);
+            var sacrificed = Summon("NEC_MON_001", SlotPosition.Back);
+            _ctx.Triggers.UnitDied += (battle, dead, _) =>
+            {
+                if (!ReferenceEquals(dead, blocked)) return;
+                battle.Queue.EnqueueTrigger(new SummonAction
+                {
+                    Unit = MonsterFactory.Token(4, 2, 0), Position = SlotPosition.Front
+                });
+            };
+            _ctx.Relics.Add("REL_RARE_001");
+            RelicEffects.Attach(_ctx);
+
+            Assert.AreEqual(SacrificeResult.Ok, _ctx.Sacrifice(sacrificed));
+            _ctx.Queue.Process();
+            Assert.IsTrue(sacrificed.IsDead);
+            var token = MonsterFactory.Token(4, 2, 0);
+            Assert.AreEqual(SummonResult.Placed, _ctx.Field.TrySummonAlly(token, SlotPosition.Back, _ctx));
+            _ctx.Queue.Process();
+            KillAlly(token);
+            Assert.IsTrue(token.IsDead);
+            var withoutCard = new RuntimeMonster("NO-CARD", "NEC_MON_001", 10, 3, 1, null);
+            Assert.AreEqual(SummonResult.Placed, _ctx.Field.TrySummonAlly(withoutCard, SlotPosition.Back, _ctx));
+            _ctx.Queue.Process();
+            KillAlly(withoutCard);
+            Assert.IsTrue(withoutCard.IsDead);
+
+            Summon("NEC_MON_001", SlotPosition.Back);
+            KillAlly(blocked);
+            Assert.IsTrue(blocked.IsDead);
+            Assert.IsFalse(_ctx.CanReviveAlly(blocked));
+            Assert.IsFalse(_ctx.RelicUsedThisRun.TryGetValue("REL_RARE_001", out bool used) && used);
+
+            KillAlly(later);
+            Assert.AreEqual(1, later.CurrentHP);
+            Assert.IsTrue(_ctx.RelicUsedThisRun["REL_RARE_001"]);
+        }
+
+        [Test]
         public void Fixture_HasAllStageOne32Cards()
         {
             string[] ids =

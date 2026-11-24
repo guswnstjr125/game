@@ -13,6 +13,43 @@ namespace DarkLegion.Tests.EditMode
     public class RunSaveTests
     {
         [Test]
+        public void ImmortalCandle_UsageCommitsOnlyWithTheBattleResult()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var run = RunFlow.NewRun("IMMORTAL-CANDLE", 7, "NEC", 80, new[] { "NEC_MON_001" },
+                new[] { "REL_RARE_001" }, mode: RunMode.FiveFloors);
+            for (int i = 0; i < 27; i++) RunFlow.CompleteNode(run);
+            var checkpoint = SaveJson.Write(RunSave.Capture(run, RunSavePhase.BattleEntry));
+
+            var original = RunBattle.Start(run, data);
+            Assert.IsFalse(KillSummonedMonster(original).IsDead);
+            var replay = RunBattle.Start(RunSave.Restore(SaveJson.Read(checkpoint)), data);
+            Assert.IsFalse(KillSummonedMonster(replay).IsDead);
+
+            Assert.AreEqual(BattleOutcome.Victory, original.EvaluateOutcome(80, 0));
+            RunBattle.Finish(run, original);
+            var pending = RunSave.CaptureRewardPending(run, RewardFlow.ForBattle(run, NodeKind.Battle, data));
+            var store = new SaveFileStore("save", new MemorySaveFileSystem());
+            Assert.IsTrue(store.SaveRun(pending));
+            Assert.IsTrue(store.ConfirmRewardAndPersist(pending, null, null));
+            var restored = RunSave.Restore(store.LoadRun());
+            Assert.AreEqual("F4-N2", restored.CurrentNodeId);
+            Assert.IsTrue(restored.RelicUsedThisRun["REL_RARE_001"]);
+            Assert.IsTrue(KillSummonedMonster(RunBattle.Start(restored, data)).IsDead);
+
+            RuntimeMonster KillSummonedMonster(BattleContext battle)
+            {
+                battle.StartPlayerTurn();
+                Assert.AreEqual(PlayResult.Ok, battle.PlayCard(battle.Player.Deck.Hand.Single(), null, SlotPosition.Front));
+                battle.Queue.Process();
+                var ally = (RuntimeMonster)battle.Field.At(TeamType.Player, SlotPosition.Front);
+                battle.Queue.EnqueueMain(new DamageAction { Target = ally, BaseDamage = 99, IsStatusTick = true });
+                battle.Queue.Process();
+                return ally;
+            }
+        }
+
+        [Test]
         public void BloodSeal_FusionResultKeepsItsOriginAcrossBattlesAndSave()
         {
             var data = StageOneBattleSim.Loaded();
