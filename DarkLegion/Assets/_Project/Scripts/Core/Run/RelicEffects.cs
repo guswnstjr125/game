@@ -12,7 +12,7 @@ namespace DarkLegion.Core
         public static readonly IReadOnlyList<string> Implemented = new[]
         {
             "REL_BLOOD_CHALICE", "REL_BOSS_1F", "REL_COM_001", "REL_COM_002", "REL_COM_003", "REL_UNC_001", "REL_UNC_002", "REL_UNC_003",
-            "REL_CORRUPT_CHALICE", "REL_ABYSS_HEART", "REL_FORBIDDEN_CANDLE", "REL_CURSED_SKULL", "REL_BOSS_2F", "REL_BOSS_3F", "REL_BOSS_4F", "REL_RARE_001", "REL_RARE_003"
+            "REL_CORRUPT_CHALICE", "REL_ABYSS_HEART", "REL_FORBIDDEN_CANDLE", "REL_CURSED_SKULL", "REL_BOSS_2F", "REL_BOSS_3F", "REL_BOSS_4F", "REL_BOSS_5F", "REL_RARE_001", "REL_RARE_003"
         };
 
         public const double GloveChance = 0.1;
@@ -51,22 +51,32 @@ namespace DarkLegion.Core
                 };
             }
 
-            if (relics.Contains("REL_CURSED_SKULL"))
+            bool cursedSkull = relics.Contains("REL_CURSED_SKULL");
+            bool despairShard = relics.Contains("REL_BOSS_5F");
+            if (cursedSkull || despairShard)
             {
                 int trackedTurn = -1;
                 var sacrificedCards = new HashSet<RuntimeCard>();
                 ctx.Triggers.UnitDied += (c, dead, isSacrifice) =>
                 {
                     if (!(dead is RuntimeMonster monster) || dead.Team != TeamType.Player) return;
-                    if (trackedTurn != c.Turn)
+                    bool firstDeath = trackedTurn != c.Turn;
+                    if (firstDeath)
                     {
                         trackedTurn = c.Turn;
                         sacrificedCards.Clear();
                     }
-                    // 이번 턴에 희생한 카드끼리 번갈아 뽑는 순환도 막는다.
+                    // 두 유물이 이번 턴에 희생한 카드 인스턴스를 함께 제외한다.
                     if (isSacrifice && monster.SourceCard != null) sacrificedCards.Add(monster.SourceCard);
-                    c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Draw, "CursedSkullDraw",
-                        x => x.Player.Deck.Draw(1, card => !sacrificedCards.Contains(card))));
+                    if (cursedSkull)
+                        c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Draw, "CursedSkullDraw",
+                            x => x.Player.Deck.Draw(1, card => !sacrificedCards.Contains(card))));
+                    if (despairShard)
+                        c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Draw, "DespairShardDraw", x =>
+                        {
+                            if (firstDeath) x.Player.CurrentCrystal++;
+                            x.Player.Deck.Draw(1, card => !sacrificedCards.Contains(card));
+                        }));
                 };
             }
 

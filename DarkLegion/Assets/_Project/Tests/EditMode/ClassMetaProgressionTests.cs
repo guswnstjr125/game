@@ -192,20 +192,24 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(1, ctx.Player.Deck.Hand.Count);
         }
 
-        [TestCase("NEU_MON_001", 1)]
-        [TestCase("NEU_MON_001", 2)]
-        [TestCase("NEU_MON_007", 1)]
-        [TestCase("NEU_MON_007", 2)]
-        public void CursedSkull_CannotRedrawSameTurnSacrifices(string cardId, int copies)
+        [TestCase("NEU_MON_001", 1, "REL_CURSED_SKULL", 0)]
+        [TestCase("NEU_MON_001", 2, "REL_CURSED_SKULL", 0)]
+        [TestCase("NEU_MON_007", 1, "REL_CURSED_SKULL", 0)]
+        [TestCase("NEU_MON_007", 2, "REL_CURSED_SKULL", 0)]
+        [TestCase("NEU_MON_001", 1, "REL_BOSS_5F", 1)]
+        [TestCase("NEU_MON_001", 2, "REL_BOSS_5F", 1)]
+        [TestCase("NEU_MON_007", 1, "REL_BOSS_5F", 1)]
+        [TestCase("NEU_MON_007", 2, "REL_BOSS_5F", 1)]
+        public void DeathDrawRelics_CannotRedrawSameTurnSacrifices(string cardId, int copies, string relic, int bonus)
         {
             var run = RunFlow.NewRun("SKULL", 3, "NEU", 80, Enumerable.Repeat(cardId, copies),
-                new[] { "REL_CURSED_SKULL" }, mode: RunMode.FiveFloors);
+                new[] { relic }, mode: RunMode.FiveFloors);
             var ctx = new BattleContext(3) { Cards = StageOneCards.Create() };
             var cards = run.Deck.Select(c => ctx.Cards.Get(c.CardId).CreateCard(c.InstanceId, false)).ToArray();
             var deck = new RuntimeDeck(new RuntimeCard[0], ctx.Random);
             deck.AddToHand(cards[0]);
             ctx.Player = new RuntimePlayer("P", 80, deck);
-            ctx.Relics.Add("REL_CURSED_SKULL");
+            ctx.Relics.Add(relic);
             RelicEffects.Attach(ctx);
             ctx.BeginTurn();
             ctx.Player.ResetCrystalForTurn();
@@ -222,7 +226,7 @@ namespace DarkLegion.Tests.EditMode
                 var ally = (RuntimeMonster)ctx.Field.At(TeamType.Player, SlotPosition.Front);
                 Assert.AreEqual(SacrificeResult.Ok, ctx.Sacrifice(ally));
                 ctx.Queue.Process();
-                Assert.AreEqual(i == 0 ? 4 : 5, ctx.Player.CurrentCrystal);
+                Assert.AreEqual((i == 0 ? 4 : 5) + bonus, ctx.Player.CurrentCrystal);
                 Assert.AreEqual(i == 0 ? 1 : 2, ctx.MetaSacrifices);
                 Assert.That(deck.DiscardPile, Does.Contain(cards[i]));
                 if (i + 1 < cards.Length) CollectionAssert.AreEqual(new[] { cards[i + 1] }, deck.Hand);
@@ -241,6 +245,94 @@ namespace DarkLegion.Tests.EditMode
             var settlement = MetaProgression.CreateSettlement(run, meta);
             Assert.AreEqual(copies, settlement.Stats.TotalSacrifice);
             Assert.That(settlement.NewAchievements, Does.Not.Contain("ACH_SACRIFICE_50"));
+        }
+
+        [TestCase(true, 4)]
+        [TestCase(false, 3)]
+        public void DespairShard_NormalDeathsDrawAndGrantCrystalOnlyOnTheFirst(bool owned, int expectedCrystal)
+        {
+            var ctx = new BattleContext(3) { Cards = StageOneCards.Create() };
+            var deck = new RuntimeDeck(new RuntimeCard[0], ctx.Random);
+            ctx.Player = new RuntimePlayer("P", 80, deck);
+            if (owned) ctx.Relics.Add("REL_BOSS_5F");
+            RelicEffects.Attach(ctx);
+
+            ctx.StartPlayerTurn();
+            KillAllyAndCheckDraw(1);
+            KillAllyAndCheckDraw(3);
+            ctx.StartPlayerTurn();
+            KillAllyAndCheckDraw(5);
+
+            void KillAllyAndCheckDraw(int id)
+            {
+                var card = ctx.Cards.Get("NEU_MON_001").CreateCard(id, false);
+                deck.AddToHand(card);
+                Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(card, null, SlotPosition.Front));
+                ctx.Queue.Process();
+                var ally = (RuntimeMonster)ctx.Field.At(TeamType.Player, SlotPosition.Front);
+                var draw = ctx.Cards.Get("NEC_MON_001").CreateCard(id + 1, false);
+                deck.PlaceOnTop(new[] { draw });
+                ctx.Queue.EnqueueMain(new DamageAction { Target = ally, BaseDamage = 99, IsStatusTick = true });
+                ctx.Queue.Process();
+                Assert.AreEqual(owned ? CardZone.Hand : CardZone.DrawPile, draw.Zone);
+                Assert.AreEqual(expectedCrystal, ctx.Player.CurrentCrystal);
+            }
+        }
+
+        [Test]
+        public void DespairShard_DeathDrawsStackWithSkullBrokenCrystalAndVoidEcho()
+        {
+            var ctx = new BattleContext(3) { Cards = StageOneCards.Create() };
+            var deck = new RuntimeDeck(new RuntimeCard[0], ctx.Random);
+            ctx.Player = new RuntimePlayer("P", 80, deck);
+            ctx.Relics.AddRange(new[] { "REL_BOSS_5F", "REL_CURSED_SKULL", "REL_UNC_001", "REL_RARE_003" });
+            RelicEffects.Attach(ctx);
+            ctx.StartPlayerTurn();
+
+            var shard = ctx.Cards.Get("NEU_MON_001").CreateCard(1, false);
+            deck.AddToHand(shard);
+            Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(shard, null, SlotPosition.Front));
+            ctx.Queue.Process();
+            var draws = Enumerable.Range(2, 3).Select(id => ctx.Cards.Get("NEC_ACT_001").CreateCard(id, false)).ToArray();
+            deck.PlaceOnTop(draws);
+            var ally = (RuntimeMonster)ctx.Field.At(TeamType.Player, SlotPosition.Front);
+            Assert.AreEqual(SacrificeResult.Ok, ctx.Sacrifice(ally));
+            ctx.Queue.Process();
+
+            CollectionAssert.AreEquivalent(draws, deck.Hand);
+            Assert.AreEqual(CardZone.DiscardPile, shard.Zone);
+            Assert.AreEqual(7, ctx.Player.CurrentCrystal, "기본 3 + 희생 1 + 절망 1 + 공허 2");
+        }
+
+        [Test]
+        public void DespairShard_FloorFiveEliteRewardWorksAfterResume()
+        {
+            var run = RunFlow.NewRun("DESPAIR-SHARD", 7, "NEC", 80, new[] { "NEU_MON_001" },
+                new string[0], mode: RunMode.FiveFloors);
+            for (int i = 0; i < 40; i++) RunFlow.CompleteNode(run);
+            Assert.AreEqual("F5-N5", run.CurrentNodeId);
+            var data = StageOneBattleSim.Loaded();
+            var reward = RewardFlow.ForBattle(run, NodeKind.Elite, data);
+            int index = reward.RelicChoices.IndexOf("REL_BOSS_5F");
+            Assert.GreaterOrEqual(index, 0);
+            Assert.IsTrue(RewardFlow.Confirm(run, reward, null, index));
+            RunFlow.CompleteNode(run);
+            RunFlow.CompleteNode(run);
+            var restored = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map))));
+            Assert.AreEqual("F5-N7", restored.CurrentNodeId);
+
+            var battle = RunBattle.Start(restored, data);
+            battle.StartPlayerTurn();
+            var deck = battle.Player.Deck;
+            Assert.AreEqual(PlayResult.Ok, battle.PlayCard(deck.Hand.Single(), null, SlotPosition.Front));
+            battle.Queue.Process();
+            var draw = data.Cards.Get("NEC_MON_001").CreateCard(2, false);
+            deck.PlaceOnTop(new[] { draw });
+            Assert.AreEqual(SacrificeResult.Ok, battle.Sacrifice((RuntimeMonster)battle.Field.At(TeamType.Player, SlotPosition.Front)));
+            battle.Queue.Process();
+
+            CollectionAssert.AreEqual(new[] { draw }, deck.Hand);
+            Assert.AreEqual(5, battle.Player.CurrentCrystal);
         }
 
         [TestCase(true, 4, 5)]
