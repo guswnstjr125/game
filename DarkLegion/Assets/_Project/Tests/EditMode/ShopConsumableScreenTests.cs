@@ -31,6 +31,35 @@ namespace DarkLegion.Tests.EditMode
             if (Directory.Exists(_dir)) Directory.Delete(_dir, true);
         }
 
+        void AssertSaveSucceeded(bool result)
+        {
+            if (result) return;
+#if CHECKPOINT_DIAGNOSTICS
+            var diagnostic = _store.LastCheckpointDiagnostic;
+            if (diagnostic != null)
+                Assert.Fail($"저장 실패: code={diagnostic.Code}, stage={diagnostic.Stage}, exception={diagnostic.ExceptionType ?? "none"}");
+#endif
+            Assert.Fail("저장 실패: diagnostic unavailable");
+        }
+
+        [Test]
+        public void SaveAssertion_IncludesDiagnosticOrUnavailableMessage()
+        {
+            var unavailable = Assert.Throws<AssertionException>(() => AssertSaveSucceeded(false));
+            StringAssert.Contains("diagnostic unavailable", unavailable.Message);
+            var invalid = RunSave.Capture(ShopRun(), RunSavePhase.Map);
+            invalid.SaveVersion = -1;
+            bool result = _store.EnterShopAndPersist(invalid, Data);
+            var failure = Assert.Throws<AssertionException>(() => AssertSaveSucceeded(result));
+#if CHECKPOINT_DIAGNOSTICS
+            StringAssert.Contains("code=RESTORE_FAILED", failure.Message);
+            StringAssert.Contains("stage=Restore", failure.Message);
+            StringAssert.Contains("exception=InvalidOperationException", failure.Message);
+#else
+            StringAssert.Contains("diagnostic unavailable", failure.Message);
+#endif
+        }
+
         static RunState ShopRun(int gold = 500)
         {
             var run = RunFlow.NewRun("RUN-SHOP-UI", 7, "NEC", 80, StageOneBattleSim.NecStartDeck, Array.Empty<string>(), mode: RunMode.FiveFloors);
@@ -43,8 +72,8 @@ namespace DarkLegion.Tests.EditMode
         SaveData OpenShop(RunState run)
         {
             var map = RunSave.Capture(run, RunSavePhase.Map);
-            Assert.IsTrue(_store.SaveRun(map));
-            Assert.IsTrue(_store.EnterShopAndPersist(map, Data));
+            AssertSaveSucceeded(_store.SaveRun(map));
+            AssertSaveSucceeded(_store.EnterShopAndPersist(map, Data));
             return _store.LoadRun();
         }
 
@@ -308,16 +337,16 @@ namespace DarkLegion.Tests.EditMode
             int curseId = run.Deck.Single(c => c.CardId == "CUR_001").InstanceId;
             int deckBefore = run.Deck.Count;
             var map = RunSave.Capture(run, RunSavePhase.Map);
-            Assert.IsTrue(_store.SaveRun(map));
+            AssertSaveSucceeded(_store.SaveRun(map));
 
             Assert.IsFalse(_store.UseConsumableAndPersist(map, Data, 1, null), "정화의 물은 대상이 필요하다");
-            Assert.IsTrue(_store.UseConsumableAndPersist(map, Data, 0, null));
+            AssertSaveSucceeded(_store.UseConsumableAndPersist(map, Data, 0, null));
             var healed = RunSave.Restore(_store.LoadRun());
             Assert.AreEqual(55, healed.CurrentHp);
             CollectionAssert.AreEqual(new[] { "CON_PURIFY" }, healed.Consumables);
 
             Assert.IsFalse(_store.UseConsumableAndPersist(_store.LoadRun(), Data, 0, 999), "저주가 아닌 대상");
-            Assert.IsTrue(_store.UseConsumableAndPersist(_store.LoadRun(), Data, 0, curseId));
+            AssertSaveSucceeded(_store.UseConsumableAndPersist(_store.LoadRun(), Data, 0, curseId));
             var purified = RunSave.Restore(_store.LoadRun());
             Assert.IsEmpty(purified.Consumables);
             Assert.AreEqual(deckBefore - 1, purified.Deck.Count);
