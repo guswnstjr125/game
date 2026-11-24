@@ -243,6 +243,101 @@ namespace DarkLegion.Tests.EditMode
             Assert.That(settlement.NewAchievements, Does.Not.Contain("ACH_SACRIFICE_50"));
         }
 
+        [TestCase(true, 4, 5)]
+        [TestCase(false, 3, 3)]
+        public void VoidEcho_SharesDrawLimitAcrossTurnStartRelicAndCard(bool ownsEcho, int firstDraw, int limited)
+        {
+            var ctx = new BattleContext(3) { Cards = StageOneCards.Create() };
+            var first = ctx.Cards.Get("NEC_ACT_001").CreateCard(1, false);
+            var second = ctx.Cards.Get("NEC_ACT_001").CreateCard(2, false);
+            var third = ctx.Cards.Get("NEC_ACT_001").CreateCard(3, false);
+            var deck = new RuntimeDeck(new[] { first }, ctx.Random);
+            ctx.Player = new RuntimePlayer("P", 80, deck);
+            ctx.Relics.Add("REL_CURSED_SKULL");
+            if (ownsEcho) ctx.Relics.Add("REL_RARE_003");
+            RelicEffects.Attach(ctx);
+
+            ctx.StartPlayerTurn();
+            Assert.AreEqual(firstDraw, ctx.Player.CurrentCrystal);
+            deck.PlaceOnTop(new[] { second });
+            var shard = ctx.Cards.Get("NEU_MON_001").CreateCard(4, false);
+            deck.AddToHand(shard);
+            Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(shard, null, SlotPosition.Front));
+            ctx.Queue.Process();
+            var monster = (RuntimeMonster)ctx.Field.At(TeamType.Player, SlotPosition.Front);
+            Assert.AreEqual(SacrificeResult.Ok, ctx.Sacrifice(monster));
+            ctx.Queue.Process();
+            Assert.AreEqual(CardZone.Hand, second.Zone);
+            Assert.AreEqual(limited + 1, ctx.Player.CurrentCrystal, "희생 +1과 두개골의 드로우 결과");
+
+            deck.PlaceOnTop(new[] { third });
+            var opportunity = ctx.Cards.Get("NEU_ACT_001").CreateCard(5, false);
+            deck.AddToHand(opportunity);
+            Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(opportunity, null));
+            ctx.Queue.Process();
+            Assert.AreEqual(CardZone.Hand, third.Zone);
+            Assert.AreEqual(limited + 1, ctx.Player.CurrentCrystal);
+            Assert.IsTrue(ctx.ResolveDiscard(shard));
+
+            deck.ExhaustFromHand(second);
+            deck.ExhaustFromHand(third);
+            deck.EndTurn();
+            ctx.StartPlayerTurn();
+            Assert.AreEqual(CardZone.Hand, first.Zone, "같은 인스턴스를 다음 턴에 다시 드로우");
+            Assert.AreEqual(firstDraw, ctx.Player.CurrentCrystal);
+        }
+
+        [Test]
+        public void VoidEcho_RequiresAnExhaustCardActuallyDrawnIntoHand()
+        {
+            var ctx = new BattleContext(3) { Cards = StageOneCards.Create() };
+            var ethereal = ctx.Cards.Get("NEU_ACT_001").CreateCard(1, false);
+            var deck = new RuntimeDeck(new[] { ethereal }, ctx.Random);
+            ctx.Player = new RuntimePlayer("P", 80, deck);
+            ctx.Relics.Add("REL_RARE_003");
+            RelicEffects.Attach(ctx);
+
+            ctx.StartPlayerTurn();
+            Assert.AreEqual(CardZone.Hand, ethereal.Zone);
+            Assert.AreEqual(3, ctx.Player.CurrentCrystal);
+            var direct = ctx.Cards.Get("NEC_ACT_001").CreateCard(2, false);
+            Assert.IsTrue(deck.AddToHand(direct));
+            Assert.AreEqual(3, ctx.Player.CurrentCrystal);
+            for (int id = 3; id <= 10; id++)
+                Assert.IsTrue(deck.AddToHand(ctx.Cards.Get("NEC_MON_001").CreateCard(id, false)));
+
+            var overflow = ctx.Cards.Get("NEC_ACT_001").CreateCard(11, false);
+            deck.PlaceOnTop(new[] { overflow });
+            Assert.IsEmpty(deck.Draw(1));
+            Assert.AreEqual(CardZone.DiscardPile, overflow.Zone);
+            Assert.AreEqual(3, ctx.Player.CurrentCrystal);
+            deck.DiscardFromHand(ethereal);
+            deck.PlaceOnTop(new[] { ctx.Cards.Get("NEC_ACT_001").CreateCard(12, false) });
+            Assert.AreEqual(1, deck.Draw(1).Count);
+            Assert.AreEqual(4, ctx.Player.CurrentCrystal);
+        }
+
+        [Test]
+        public void VoidEcho_WorksInNextBattleAfterRunSaveRoundTrip()
+        {
+            var run = RunFlow.NewRun("VOID-ECHO", 3, "NEC", 80, new[] { "NEC_ACT_001" },
+                new[] { "REL_RARE_003" }, mode: RunMode.FiveFloors);
+            for (int i = 0; i < 36; i++) RunFlow.CompleteNode(run);
+            var data = StageOneBattleSim.Loaded();
+            var battle = RunBattle.Start(run, data);
+            battle.StartPlayerTurn();
+            Assert.AreEqual(4, battle.Player.CurrentCrystal);
+
+            Assert.AreEqual(BattleOutcome.Victory, battle.EvaluateOutcome(80, 0));
+            RunBattle.Finish(run, battle);
+            RunFlow.CompleteNode(run);
+            var restored = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map))));
+            Assert.AreEqual("F5-N2", restored.CurrentNodeId);
+            var next = RunBattle.Start(restored, data);
+            next.StartPlayerTurn();
+            Assert.AreEqual(4, next.Player.CurrentCrystal);
+        }
+
         private static RunState RunWithClear(string id, int floor)
         {
             var run = RunFlow.NewRun(id, 11, "NEC", 80, new[] { "NEC_MON_001" }, new[] { "REL_BLOOD_CHALICE" }, mode: RunMode.FiveFloors);

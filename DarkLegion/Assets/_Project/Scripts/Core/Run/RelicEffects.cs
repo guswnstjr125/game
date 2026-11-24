@@ -12,7 +12,7 @@ namespace DarkLegion.Core
         public static readonly IReadOnlyList<string> Implemented = new[]
         {
             "REL_BLOOD_CHALICE", "REL_BOSS_1F", "REL_COM_001", "REL_COM_002", "REL_COM_003", "REL_UNC_001", "REL_UNC_002", "REL_UNC_003",
-            "REL_CORRUPT_CHALICE", "REL_ABYSS_HEART", "REL_FORBIDDEN_CANDLE", "REL_CURSED_SKULL", "REL_BOSS_2F", "REL_BOSS_3F"
+            "REL_CORRUPT_CHALICE", "REL_ABYSS_HEART", "REL_FORBIDDEN_CANDLE", "REL_CURSED_SKULL", "REL_BOSS_2F", "REL_BOSS_3F", "REL_RARE_003"
         };
 
         public const double GloveChance = 0.1;
@@ -93,6 +93,23 @@ namespace DarkLegion.Core
                     {
                         if (!target.IsDead) target.Statuses.Apply(StatusType.Vulnerable, 1, x);
                     }));
+                };
+            }
+
+            if (relics.Contains("REL_RARE_003") && ctx.Player != null)
+            {
+                int turn = -1, count = 0;
+                ctx.Player.Deck.DrawnToHand += card =>
+                {
+                    if (!card.ExhaustOnUse) return;
+                    if (turn != ctx.Turn)
+                    {
+                        turn = ctx.Turn;
+                        count = 0;
+                    }
+                    if (count >= 2) return;
+                    count++;
+                    ctx.Player.CurrentCrystal++;
                 };
             }
 
