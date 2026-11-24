@@ -70,6 +70,100 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual((0, 3), (snap.ConsumableCount, snap.ConsumableLimit));
         }
 
+        [TestCase("REL_COM_001")]
+        [TestCase("REL_RARE_003")]
+        [TestCase("REL_LEG_001")]
+        [TestCase("")]
+        public void Shop_FloorFiveStocksOnlyEligibleRelicsAndPreservesPurchases(string remaining)
+        {
+            var run = ShopRun();
+            run.Floor = 5;
+            run.Relics.AddRange(StageOneBattleSim.Data().Rows("Relics_MVP").Select(row => row.Str("Relic_ID"))
+                .Where(id => !ClassSelectionFlow.IsBossRelic(id) && id != remaining));
+
+            var open = OpenShop(run);
+            var visible = Snap(open);
+            Assert.IsFalse(visible.Offers.Any(o => ClassSelectionFlow.IsBossRelic(o.Id)));
+            Assert.AreEqual(5, visible.Offers.Count(o => o.Kind == ShopItemKind.Card));
+            Assert.AreEqual(1, visible.Offers.Count(o => o.Kind == ShopItemKind.Consumable));
+            if (remaining.Length == 0)
+            {
+                Assert.AreEqual("", open.Shop.StockIds[5]);
+                Assert.IsFalse(visible.Offers.Any(o => o.Kind == ShopItemKind.Relic));
+                Assert.AreEqual(6, visible.Offers.Length);
+                Assert.IsFalse(_store.BuyShopItemAndPersist(open, Data, 5));
+                Assert.AreEqual(500, _store.LoadRun().Gold);
+                return;
+            }
+
+            var relic = visible.Offers.Single(o => o.Kind == ShopItemKind.Relic);
+            Assert.AreEqual(remaining, relic.Id);
+            Assert.IsTrue(relic.CanBuy);
+            Assert.AreEqual(120, relic.Price);
+            Assert.IsTrue(_store.BuyShopItemAndPersist(open, Data, relic.Slot));
+            var saved = _store.LoadRun();
+            var restored = RunSave.Restore(saved);
+            Assert.AreEqual(380, restored.Gold);
+            Assert.AreEqual(1, restored.Relics.Count(id => id == remaining));
+            Assert.IsTrue(Snap(saved).Offers.Single(o => o.Id == remaining).Sold);
+            Assert.IsFalse(_store.BuyShopItemAndPersist(saved, Data, relic.Slot));
+        }
+
+        [TestCase("REL_BOSS_1F")]
+        [TestCase("REL_BOSS_2F")]
+        [TestCase("REL_BOSS_3F")]
+        [TestCase("REL_BOSS_4F")]
+        [TestCase("REL_BOSS_5F")]
+        public void Shop_ResumeReplacesLegacyBossOfferWithoutRerollingOtherSlots(string boss)
+        {
+            var run = ShopRun();
+            run.Floor = 5;
+            run.Relics.Add("REL_LEG_001");
+            var old = OpenShop(run);
+            Assert.IsTrue(_store.BuyShopItemAndPersist(old, Data, 0));
+            old = _store.LoadRun();
+            Assert.IsTrue(_store.RefreshShopAndPersist(old, Data));
+            old = _store.LoadRun();
+            old.Shop.StockIds[5] = boss;
+            Assert.IsTrue(_store.SaveRun(old));
+
+            var resumed = _store.LoadRun();
+            var visible = Snap(resumed);
+            var relic = visible.Offers.Single(o => o.Kind == ShopItemKind.Relic);
+            Assert.AreEqual("REL_RARE_003", relic.Id);
+            Assert.IsTrue(relic.CanBuy);
+            Assert.AreEqual(1, resumed.Shop.RefreshCount);
+            Assert.IsTrue(visible.Offers.Single(o => o.Slot == 0).Sold);
+            CollectionAssert.AreEqual(old.Shop.StockIds.Where((_, slot) => slot != 5),
+                visible.Offers.Where(o => o.Slot != 5).Select(o => o.Id));
+
+            Assert.IsTrue(_store.BuyShopItemAndPersist(resumed, Data, relic.Slot));
+            var bought = _store.LoadRun();
+            Assert.AreEqual("REL_RARE_003", bought.Shop.StockIds[5]);
+            Assert.AreEqual(resumed.Gold - 120, bought.Gold);
+            Assert.IsTrue(Snap(bought).Offers.Single(o => o.Slot == 5).Sold);
+        }
+
+        [TestCase(NodeKind.Elite, 5)]
+        [TestCase(NodeKind.Boss, 9)]
+        public void Shop_BossRelicSaleRestrictionDoesNotAffectRewards(NodeKind kind, int node)
+        {
+            var run = ShopRun();
+            run.Floor = 5;
+            run.StageIndex = node - 1;
+            var reward = RewardFlow.ForBattle(run, kind, Data);
+            int? choice = null;
+            if (kind == NodeKind.Elite)
+            {
+                choice = reward.RelicChoices.IndexOf("REL_BOSS_5F");
+                Assert.GreaterOrEqual(choice.Value, 0);
+            }
+            else Assert.AreEqual("REL_BOSS_5F", reward.AutoRelic);
+
+            Assert.IsTrue(RewardFlow.Confirm(run, reward, null, choice));
+            CollectionAssert.Contains(run.Relics, "REL_BOSS_5F");
+        }
+
         [Test]
         public void Shop_ExplainsWhyAnItemCannotBeBought()
         {

@@ -90,15 +90,23 @@ namespace DarkLegion.Core
             var stock = DrawCards(run, data, rng, CardSlots, Array.Empty<string>());
             while (stock.Count < CardSlots) stock.Add("");
 
-            var relics = data.Rewards.EliteRelicPool(run.Floor).Where(id => data.Shop.Relics.Contains(id) && !run.Relics.Contains(id)).Distinct().ToArray();
-            if (relics.Length == 0)
-                relics = data.Shop.Relics.Where(id => !id.StartsWith("REL_BOSS_", StringComparison.Ordinal) && !run.Relics.Contains(id))
-                    .OrderBy(id => id, StringComparer.Ordinal).ToArray();
-            stock.Add(relics.Length == 0 ? "" : relics[rng.Next(0, relics.Length)]);
+            stock.Add(PickRelic(run, data, rng));
             var consumables = data.Shop.Consumables.Keys.OrderBy(id => id, StringComparer.Ordinal).ToArray();
             stock.Add(consumables[rng.Next(0, consumables.Length)]);
             run.Shop = new ShopVisitDTO { NodeId = run.CurrentNodeId, StockIds = stock };
             return true;
+        }
+
+        private static bool IsSellableRelic(GameDataLoadResult data, string id) =>
+            !ClassSelectionFlow.IsBossRelic(id) && data.Shop.Relics.Contains(id);
+
+        private static string PickRelic(RunState run, GameDataLoadResult data, BattleRandom rng)
+        {
+            bool Eligible(string id) => IsSellableRelic(data, id) && !run.Relics.Contains(id);
+            var candidates = data.Rewards.EliteRelicPool(run.Floor).Where(Eligible).Distinct().ToArray();
+            if (candidates.Length == 0)
+                candidates = data.Shop.Relics.Where(Eligible).OrderBy(id => id, StringComparer.Ordinal).ToArray();
+            return candidates.Length == 0 ? "" : candidates[rng.Next(0, candidates.Length)];
         }
 
         public static IReadOnlyList<ShopOffer> Offers(RunState run, GameDataLoadResult data)
@@ -108,6 +116,10 @@ namespace DarkLegion.Core
             for (int slot = 0; slot < SlotCount; slot++)
             {
                 string id = run.Shop.StockIds[slot];
+                bool sold = run.Shop.PurchasedSlots.Contains(slot);
+                // 이전 저장의 구매 불가 유물만 같은 노드 시드로 대체한다.
+                if (slot == RelicSlot && !sold && ClassSelectionFlow.IsBossRelic(id))
+                    id = PickRelic(run, data, new BattleRandom(run.NodeSeed));
                 if (id.Length == 0) continue;
                 var kind = slot < CardSlots ? ShopItemKind.Card : slot == RelicSlot ? ShopItemKind.Relic : ShopItemKind.Consumable;
                 string priceKey;
@@ -119,7 +131,7 @@ namespace DarkLegion.Core
                 }
                 else if (kind == ShopItemKind.Relic)
                 {
-                    if (!data.Shop.Relics.Contains(id)) continue;
+                    if (!IsSellableRelic(data, id)) continue;
                     priceKey = "SHOP_RELIC";
                 }
                 else
@@ -128,7 +140,7 @@ namespace DarkLegion.Core
                     priceKey = "SHOP_CONSUMABLE";
                 }
                 if (data.Shop.Prices.TryGetValue(priceKey, out int price))
-                    offers.Add(new ShopOffer(slot, kind, id, price, run.Shop.PurchasedSlots.Contains(slot)));
+                    offers.Add(new ShopOffer(slot, kind, id, price, sold));
             }
             return offers;
         }
@@ -146,8 +158,9 @@ namespace DarkLegion.Core
                     run.AddCard(offer.Id);
                     break;
                 case ShopItemKind.Relic:
-                    if (run.Relics.Contains(offer.Id) || offer.Id.StartsWith("REL_BOSS_", StringComparison.Ordinal)) return false;
+                    if (run.Relics.Contains(offer.Id)) return false;
                     run.Relics.Add(offer.Id);
+                    run.Shop.StockIds[slot] = offer.Id;
                     break;
                 case ShopItemKind.Consumable:
                     if (run.Consumables.Count >= InventoryLimit) return false;
