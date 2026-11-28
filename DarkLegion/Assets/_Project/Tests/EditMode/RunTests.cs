@@ -498,6 +498,16 @@ namespace DarkLegion.Tests.EditMode
                         stage = "event continue";
                         Assert.IsTrue(_store.ContinueEventAndPersist(_store.LoadRun()), context + " " + stage);
                     }
+                    else if (expected == NodeKind.Shop)
+                    {
+                        stage = "shop entry";
+                        Assert.IsTrue(_store.EnterShopAndPersist(_store.LoadRun(), _data), context + " " + stage);
+                        var shopSave = _store.LoadRun();
+                        var shopRun = RunSave.Restore(shopSave);
+                        Assert.IsNotEmpty(ShopFlow.Offers(shopRun, _data), context + " shop offers");
+                        stage = "shop leave";
+                        Assert.IsTrue(_store.LeaveShopAndPersist(shopSave), context + " " + stage);
+                    }
                     else if (expected == NodeKind.Rest)
                     {
                         stage = "rest entry";
@@ -581,6 +591,35 @@ namespace DarkLegion.Tests.EditMode
                 CollectionAssert.AreEqual(Enumerable.Range(1, 9).Select(i => "F1-N" + i), qa.Run.VisitedNodeIds);
                 CollectionAssert.Contains(qa.Run.MetaProgress.ClearedFloors, 1);
                 Assert.AreEqual("F2-N1", qa.Run.CurrentNodeId);
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(directory)) System.IO.Directory.Delete(directory, true);
+            }
+        }
+        [Test]
+        public void FiveFloorQa_CompletesSecondFloorAndEntersThirdFloor()
+        {
+            string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dl-node-qa-" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                var qa = new NodeQaDriver(directory, Loaded, 2026);
+                var first = new[] { NodeKind.Battle, NodeKind.Battle, NodeKind.Event, NodeKind.Battle,
+                    NodeKind.Elite, NodeKind.Event, NodeKind.Battle, NodeKind.Rest, NodeKind.Boss };
+                var second = new[] { NodeKind.Battle, NodeKind.Battle, NodeKind.Event, NodeKind.Battle,
+                    NodeKind.Elite, NodeKind.Shop, NodeKind.Battle, NodeKind.Rest, NodeKind.Boss };
+                for (int i = 0; i < first.Length; i++) qa.Advance(first[i], 1, i + 1);
+                for (int i = 0; i < second.Length; i++)
+                {
+                    qa.Advance(second[i], 2, i + 1);
+                    Assert.AreEqual((i == 8 ? 3 : 2, i == 8 ? 1 : i + 2, RunOutcome.InProgress),
+                        (qa.Run.Floor, qa.Run.Node, qa.Run.Outcome), $"F2-N{i + 1} {second[i]} next node");
+                    TestContext.Progress.WriteLine($"완료 F2-N{i + 1} {second[i]}");
+                }
+                CollectionAssert.AreEqual(Enumerable.Range(1, 9).Select(i => "F1-N" + i)
+                    .Concat(Enumerable.Range(1, 9).Select(i => "F2-N" + i)), qa.Run.VisitedNodeIds);
+                CollectionAssert.Contains(qa.Run.MetaProgress.ClearedFloors, 2);
+                Assert.AreEqual("F3-N1", qa.Run.CurrentNodeId);
             }
             finally
             {
