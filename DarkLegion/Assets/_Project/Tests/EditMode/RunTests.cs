@@ -461,14 +461,36 @@ namespace DarkLegion.Tests.EditMode
                         Assert.IsTrue(_store.SaveRun(RunSave.Capture(Run, RunSavePhase.BattleEntry)), context + " " + stage);
                         stage = "battle";
                         var battle = map.EnterBattle().Context;
+                        if (floor == 3 && node == 4)
+                            Assert.IsTrue(battle.Player.FreeFusionAvailable, context + " sanctuary free fusion available");
                         int turns = 0;
+                        bool freeFusionUsed = false;
                         while (battle.Outcome == BattleOutcome.None && turns++ < 50)
                         {
+                            if (floor == 3 && node == 4 && battle.Player.FreeFusionAvailable)
+                            {
+                                var hand = battle.Player.Deck.Hand.ToArray();
+                                for (int i = 0; i < hand.Length && !freeFusionUsed; i++)
+                                    for (int j = i + 1; j < hand.Length && !freeFusionUsed; j++)
+                                    {
+                                        if (FusionSystem.Validate(battle, hand[i], hand[j]) != FusionError.None) continue;
+                                        int charge = battle.Player.FusionCharge;
+                                        int crystal = battle.Player.CurrentCrystal;
+                                        int cost = FusionSystem.CostFor(battle.Cards.Get(hand[i].CardId).Level);
+                                        Assert.AreEqual(FusionError.None, battle.Fuse(hand[i], hand[j]).Error, context + " free fusion");
+                                        Assert.AreEqual(charge, battle.Player.FusionCharge, context + " free fusion charge");
+                                        Assert.AreEqual(crystal - cost, battle.Player.CurrentCrystal, context + " free fusion crystal");
+                                        Assert.IsFalse(battle.Player.FreeFusionAvailable, context + " free fusion consumed");
+                                        freeFusionUsed = true;
+                                    }
+                            }
                             _bot.PlayMainPhase(battle);
                             battle.EndPlayerTurn();
                             if (battle.Outcome == BattleOutcome.None) battle.StartPlayerTurn();
                         }
                         Assert.AreEqual(BattleOutcome.Victory, battle.Outcome, context + " " + stage);
+                        if (floor == 3 && node == 4)
+                            Assert.IsTrue(freeFusionUsed, context + " no legal free fusion occurred");
                         stage = "reward pending save";
                         var result = map.Result();
                         Assert.IsTrue(result.CanConfirm, context + " " + stage);
@@ -497,6 +519,20 @@ namespace DarkLegion.Tests.EditMode
                         Assert.IsTrue(_store.SaveEventResult(Run, screen.CapturePending()), context + " " + stage);
                         stage = "event continue";
                         Assert.IsTrue(_store.ContinueEventAndPersist(_store.LoadRun()), context + " " + stage);
+                    }
+                    else if (expected == NodeKind.Sanctuary)
+                    {
+                        stage = "sanctuary defer and reload";
+                        var before = _store.LoadRun();
+                        var deferred = RunSave.Restore(_store.LoadRun());
+                        Assert.AreEqual(("F3-N3", false, false), (deferred.CurrentNodeId, deferred.FreeFusionUsed, deferred.FreeFusionPending), context + " deferred");
+                        Assert.IsTrue(new RunMapSession(deferred, _data).CanEnter(floor, node), context + " reenter");
+                        stage = "sanctuary accept";
+                        Assert.IsTrue(_store.VisitFusionSanctuaryAndPersist(before), context + " " + stage);
+                        Assert.IsFalse(_store.VisitFusionSanctuaryAndPersist(before), context + " duplicate");
+                        var accepted = RunSave.Restore(_store.LoadRun());
+                        Assert.AreEqual(("F3-N4", true, true), (accepted.CurrentNodeId, accepted.FreeFusionUsed, accepted.FreeFusionPending), context + " accepted reload");
+                        Assert.IsFalse(SanctuaryFlow.Visit(accepted), context + " repeat");
                     }
                     else if (expected == NodeKind.Shop)
                     {
@@ -540,6 +576,8 @@ namespace DarkLegion.Tests.EditMode
                     Reload();
                     Assert.AreEqual(RunOutcome.InProgress, Run.Outcome, context + " " + stage);
                     Assert.Contains(RunState.NodeId(floor, node), Run.VisitedNodeIds, context + " " + stage);
+                    if (floor == 3 && node == 4)
+                        Assert.IsFalse(Run.FreeFusionPending, context + " free fusion expires after battle");
                 }
                 catch (System.Exception ex)
                 {
@@ -620,6 +658,34 @@ namespace DarkLegion.Tests.EditMode
                     .Concat(Enumerable.Range(1, 9).Select(i => "F2-N" + i)), qa.Run.VisitedNodeIds);
                 CollectionAssert.Contains(qa.Run.MetaProgress.ClearedFloors, 2);
                 Assert.AreEqual("F3-N1", qa.Run.CurrentNodeId);
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(directory)) System.IO.Directory.Delete(directory, true);
+            }
+        }
+        [Test]
+        public void FiveFloorQa_CompletesThirdFloorAndEntersFourthFloor()
+        {
+            string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dl-node-qa-" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                var qa = new NodeQaDriver(directory, Loaded, 2);
+                var first = new[] { NodeKind.Battle, NodeKind.Battle, NodeKind.Event, NodeKind.Battle, NodeKind.Elite, NodeKind.Event, NodeKind.Battle, NodeKind.Rest, NodeKind.Boss };
+                var second = new[] { NodeKind.Battle, NodeKind.Battle, NodeKind.Event, NodeKind.Battle, NodeKind.Elite, NodeKind.Shop, NodeKind.Battle, NodeKind.Rest, NodeKind.Boss };
+                var third = new[] { NodeKind.Battle, NodeKind.Battle, NodeKind.Sanctuary, NodeKind.Battle, NodeKind.Elite, NodeKind.Shop, NodeKind.Battle, NodeKind.Rest, NodeKind.Boss };
+                for (int i = 0; i < 9; i++) qa.Advance(first[i], 1, i + 1);
+                for (int i = 0; i < 9; i++) qa.Advance(second[i], 2, i + 1);
+                for (int i = 0; i < 9; i++)
+                {
+                    qa.Advance(third[i], 3, i + 1);
+                    Assert.AreEqual((i == 8 ? 4 : 3, i == 8 ? 1 : i + 2, RunOutcome.InProgress),
+                        (qa.Run.Floor, qa.Run.Node, qa.Run.Outcome), $"F3-N{i + 1} {third[i]} next node");
+                    TestContext.Progress.WriteLine($"완료 F3-N{i + 1} {third[i]}");
+                }
+                CollectionAssert.AreEqual(Enumerable.Range(1, 3).SelectMany(f => Enumerable.Range(1, 9).Select(n => $"F{f}-N{n}")), qa.Run.VisitedNodeIds);
+                CollectionAssert.Contains(qa.Run.MetaProgress.ClearedFloors, 3);
+                Assert.AreEqual("F4-N1", qa.Run.CurrentNodeId);
             }
             finally
             {
