@@ -1150,6 +1150,17 @@ namespace DarkLegion.UI
 
         void Build()
         {
+            // 오버레이 Canvas 뒤의 화면을 매 프레임 초기화할 카메라가 필요하다.
+            if (!Camera.allCameras.Any(camera => camera.targetDisplay == 0 && camera.targetTexture == null))
+            {
+                var background = new GameObject("RunBackgroundCamera");
+                background.transform.SetParent(transform, false);
+                var camera = background.AddComponent<Camera>();
+                camera.clearFlags = CameraClearFlags.SolidColor;
+                camera.backgroundColor = new Color(0.06f, 0.06f, 0.08f, 1f);
+                camera.cullingMask = 0;
+            }
+
             _canvasGo = new GameObject("MapCanvas");
             var canvas = _canvasGo.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;

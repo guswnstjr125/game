@@ -42,6 +42,24 @@ namespace DarkLegion.Tests.PlayMode
             yield return Press(b => b.name == "NewGame", "새 게임");
         }
 
+        [UnityTest]
+        public IEnumerator RunScreens_RenderOnDisplayOneAndRetirePreviousInputImmediately()
+        {
+            Assert.IsTrue(Camera.allCameras.Any(camera => camera.targetDisplay == 0 && camera.targetTexture == null));
+            Assert.IsNull(GameObject.Find("Title"));
+            yield return Press(b => TextOf(b).StartsWith("F1-N1"), "F1-N1");
+            Assert.IsNull(GameObject.Find("MapRoot"));
+            var battle = GameObject.Find("BattleScreen");
+            Assert.NotNull(battle);
+            Assert.NotNull(GameObject.Find("BattleCanvas")?.GetComponent<GraphicRaycaster>());
+            battle.SetActive(false);
+            Assert.IsNull(GameObject.Find("BattleCanvas"));
+            battle.SetActive(true);
+            yield return EndBattle(BattleOutcome.Victory);
+            yield return Press(b => TextOf(b) == "결과 보기", "결과 보기");
+            Assert.IsNull(GameObject.Find("BattleCanvas"));
+        }
+
         [TearDown]
         public void TearDown()
         {

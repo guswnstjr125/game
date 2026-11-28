@@ -42,6 +42,16 @@ namespace DarkLegion.UI
             Refresh();
         }
 
+        void OnEnable()
+        {
+            if (_canvasGo != null) _canvasGo.SetActive(true);
+        }
+
+        void OnDisable()
+        {
+            if (_canvasGo != null) _canvasGo.SetActive(false);
+        }
+
         void OnDestroy()
         {
             ClosePick();

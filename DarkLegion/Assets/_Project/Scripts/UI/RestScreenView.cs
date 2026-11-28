@@ -45,6 +45,16 @@ namespace DarkLegion.UI
 
         internal RestScreenSession Session => _session;
 
+        void OnEnable()
+        {
+            if (_canvasGo != null) _canvasGo.SetActive(true);
+        }
+
+        void OnDisable()
+        {
+            if (_canvasGo != null) _canvasGo.SetActive(false);
+        }
+
         void OnDestroy()
         {
             if (_canvasGo != null) Destroy(_canvasGo);
