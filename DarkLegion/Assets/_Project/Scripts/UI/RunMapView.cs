@@ -527,13 +527,17 @@ namespace DarkLegion.UI
         RectTransform _errorRoot;
         Text _errorText;
 
-        // Editor QA uses a dedicated directory before any save store operation.
+        // QA uses distinct editor and player directories before any save store operation.
         public static string EditorQaSaveDirectory(string[] args)
         {
-#if UNITY_EDITOR
             if (Array.IndexOf(args, "-darkLegionQa") >= 0)
             {
-                string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "DarkLegion-QA-45", "6cb99920");
+#if UNITY_EDITOR
+                const string qaFolder = "DarkLegion-QA-45";
+#else
+                const string qaFolder = "DarkLegion-Player-QA";
+#endif
+                string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), qaFolder, "6cb99920");
                 var directory = new System.IO.DirectoryInfo(path);
                 for (var parent = directory; parent != null; parent = parent.Parent)
                     if (parent.Exists && (parent.Attributes & System.IO.FileAttributes.ReparsePoint) != 0)
@@ -541,7 +545,6 @@ namespace DarkLegion.UI
                 directory.Create();
                 return directory.FullName;
             }
-#endif
             return null;
         }
 

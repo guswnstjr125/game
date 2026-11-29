@@ -549,6 +549,26 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(11, restored.Deck.Count);
         }
 
+#if UNITY_EDITOR
+        [Test]
+        public void FirstBuildScene_ContainsAnEnabledRunMapView()
+        {
+            var entry = System.Array.Find(UnityEditor.EditorBuildSettings.scenes, scene => scene.enabled);
+            Assert.NotNull(entry);
+            var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenPreviewScene(entry.path);
+            try
+            {
+                Assert.IsTrue(scene.GetRootGameObjects().Any(root =>
+                    root.GetComponentsInChildren<UnityEngine.MonoBehaviour>().Any(view =>
+                        view != null && view.enabled && view.GetType().FullName == "DarkLegion.UI.RunMapView")));
+            }
+            finally
+            {
+                UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(scene);
+            }
+        }
+#endif
+
         [Test]
         public void RewardConfirmation_RejectsBattleEntryAndStaleRewardAtNextNode()
         {
