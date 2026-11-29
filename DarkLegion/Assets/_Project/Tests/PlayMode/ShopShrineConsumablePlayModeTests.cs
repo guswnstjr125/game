@@ -375,6 +375,17 @@ namespace DarkLegion.Tests.PlayMode
             StringAssert.Contains("1층 클리어 3회 0/3", TextIn("MetaGrowthRoot"));
             Assert.IsTrue(Named("MetaBuy_UNL_CLASS_ELE").interactable);
             Assert.IsFalse(Named("MetaBuy_UNL_CLASS_BEA").interactable);
+            Canvas.ForceUpdateCanvases();
+            var legendary = (RectTransform)GameObject.Find("MetaUnlock_UNL_CARD_LEG").transform;
+            var panel = (RectTransform)legendary.parent.parent;
+            var back = (RectTransform)Named("MetaBack").transform;
+            var corners = new Vector3[4];
+            legendary.GetWorldCorners(corners);
+            float legendaryBottom = panel.InverseTransformPoint(corners[0]).y;
+            back.GetWorldCorners(corners);
+            float backTop = panel.InverseTransformPoint(corners[1]).y;
+            Assert.Greater(legendaryBottom, panel.rect.yMin, "전설 카드 풀 전체가 패널 안에 표시되어야 합니다.");
+            Assert.Greater(legendaryBottom, backTop, "전설 카드 풀과 뒤로가기 영역은 분리되어야 합니다.");
 
             yield return PressNamed("MetaBuy_UNL_CLASS_ELE");
             Assert.IsTrue(Active("MetaConfirmRoot"));
@@ -411,7 +422,11 @@ namespace DarkLegion.Tests.PlayMode
 
             yield return OpenTitle();
             yield return PressNamed("ContinueGame");
-            StringAssert.Contains("획득 메타 재화: 영혼 +70", TextIn("ResultRoot"));
+            string result = TextIn("ResultRoot");
+            StringAssert.Contains("획득 메타 재화: 영혼 +70 · 인장 +0", result);
+            StringAssert.Contains("현재 보유: 영혼 70 · 인장 0", result);
+            Assert.AreEqual(1, result.Split(new[] { "영혼 +70" }, StringSplitOptions.None).Length - 1);
+            Assert.AreEqual(1, result.Split(new[] { "인장 +0" }, StringSplitOptions.None).Length - 1);
             StringAssert.Contains("새 업적: 1층 클리어", TextIn("ResultRoot"));
             StringAssert.Contains("업적 달성 1/12", TextIn("ResultRoot"));
             StringAssert.Contains("층 클리어 F1 1/1", TextIn("ResultRoot"));

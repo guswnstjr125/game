@@ -209,8 +209,8 @@ namespace DarkLegion.UI
                     var row = rows[i];
                     int column = i % 2;
                     int line = i / 2;
-                    var box = Box(_metaContent, row.Unlocked ? new Color(0.14f, 0.28f, 0.22f, 1f) : new Color(0.15f, 0.17f, 0.22f, 1f), 850f, 210f);
-                    Place(box, column == 0 ? -445f : 445f, 205f - line * 230f);
+                    var box = Box(_metaContent, row.Unlocked ? new Color(0.14f, 0.28f, 0.22f, 1f) : new Color(0.15f, 0.17f, 0.22f, 1f), 850f, 158f);
+                    Place(box, column == 0 ? -445f : 445f, 180f - line * 172f);
                     box.name = "MetaUnlock_" + row.UnlockId;
                     string cost = row.SigilCost > 0 ? "영혼 " + row.SoulCost + " · 인장 " + row.SigilCost : "영혼 " + row.SoulCost;
                     string state = row.Unlocked ? "언락됨" : row.PurchaseAvailable ? "구매 가능" : row.ConditionText + " · " + (row.SoulCost > session.MetaSoul || row.SigilCost > session.MetaSigil ? "화폐 부족" : "조건 미충족");
@@ -222,7 +222,7 @@ namespace DarkLegion.UI
                     {
                         string unlockId = row.UnlockId;
                         string unlockName = row.Name;
-                        var buy = ActionButton(box, row.PurchaseAvailable ? "언락" : "잠김", new Vector2(315f, -70f), () => OpenMetaConfirmation(unlockId, unlockName, row.SoulCost, row.SigilCost));
+                        var buy = ActionButton(box, row.PurchaseAvailable ? "언락" : "잠김", new Vector2(315f, -45f), () => OpenMetaConfirmation(unlockId, unlockName, row.SoulCost, row.SigilCost));
                         buy.name = "MetaBuy_" + unlockId;
                         buy.interactable = row.PurchaseAvailable;
                     }
@@ -503,7 +503,6 @@ namespace DarkLegion.UI
                 case RunSavePhase.SettlementPending:
                     if (!_store.ApplySettlement(save.Settlement)) throw new InvalidOperationException("정산을 저장할 수 없습니다.");
                     ShowRunEnd();
-                    _resultText.text += "\n영혼 +" + save.Settlement.MetaSoul + "  인장 +" + save.Settlement.MetaSigil;
                     break;
             }
         }
