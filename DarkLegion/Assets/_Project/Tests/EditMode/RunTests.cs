@@ -1,5 +1,6 @@
 using System.Linq;
 using DarkLegion.Core;
+using DarkLegion.Sim;
 using NUnit.Framework;
 
 namespace DarkLegion.Tests.EditMode

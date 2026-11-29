@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Unity 없이 코어 원본을 컴파일하는 헤드리스 런 시뮬레이터.
+    코어가 이 프로젝트를 참조하지 않는다. NUnit과 UnityEngine은 넣지 않는다.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../DarkLegion/Assets/_Project/Scripts/Core/**/*.cs" />
+  </ItemGroup>
+</Project>

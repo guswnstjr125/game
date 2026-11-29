@@ -17,6 +17,7 @@
   <ItemGroup>
     <Compile Include="../../../DarkLegion/Assets/_Project/Scripts/Core/**/*.cs" />
     <Compile Include="../../../DarkLegion/Assets/_Project/Tests/EditMode/**/*.cs" />
+    <Compile Include="../DarkLegion.Sim/SimBot.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
