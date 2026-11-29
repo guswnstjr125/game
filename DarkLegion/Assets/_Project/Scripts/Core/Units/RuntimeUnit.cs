@@ -236,7 +236,7 @@ namespace DarkLegion.Core
         /// <summary>누적형 효과의 쌓인 횟수 (망령 전사 등, 상한 판정용). 전투 동안 유지.</summary>
         public int GrowthStacks { get; set; }
         internal SlotPosition? LastDeathPosition { get; set; }
-        internal bool ArchangelRevivalUsed { get; set; }
+        public bool ArchangelRevivalUsed { get; internal set; }
 
         public RuntimeMonster(string unitId, string dataId, int maxHp, int attack, int defense, RuntimeCard sourceCard, bool isToken = false)
             : base(unitId, dataId, TeamType.Player, maxHp, attack, defense)
