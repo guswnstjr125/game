@@ -81,11 +81,15 @@ namespace DarkLegion.UI
                 else if (offer.Kind == ShopItemKind.Relic) { x = -360f; y = -35f; w = 500f; }
                 else { x = 360f; y = -35f; w = 500f; }
                 string kind = offer.Kind == ShopItemKind.Card ? "카드" : offer.Kind == ShopItemKind.Relic ? "유물" : "소모품";
-                string body = kind + "\n" + NameOf(offer.Id) + "\n" + Describe(offer);
-                float h = offer.Kind == ShopItemKind.Card ? 190f : 170f;
-                var info = AddBox(body, 20, x, y, w, h, offer.Sold ? new Color(0.1f, 0.1f, 0.12f, 1f) : new Color(0.16f, 0.17f, 0.22f, 1f),
-                    "Offer" + offer.Slot);
-                if (offer.Sold) info.GetComponentInChildren<Text>().color = new Color(0.55f, 0.55f, 0.6f, 1f);
+                float h = offer.Kind == ShopItemKind.Card ? 210f : 184f;
+                var info = Box(_content, offer.Sold ? new Color(0.1f, 0.1f, 0.12f, 1f) : new Color(0.16f, 0.17f, 0.22f, 1f),
+                    w, h, x, y, "Offer" + offer.Slot);
+                var color = offer.Sold ? new Color(0.55f, 0.55f, 0.6f, 1f) : Color.white;
+                var title = Label(info, kind + " · " + NameOf(offer.Id), 21);
+                title.rectTransform.anchorMin = new Vector2(0f, 1f);
+                title.rectTransform.offsetMin = new Vector2(8f, -48f);
+                title.color = color;
+                AddOfferDescription(info, Describe(offer), color, w);
                 string label = offer.Sold ? "판매 완료" : "구매 (" + offer.Price + " 골드)";
                 int slot = offer.Slot;
                 var buy = AddButton(label, x, y - h / 2f - 38f, w, 56f, "Buy" + offer.Slot, () => OnBuy(slot));
@@ -200,12 +204,41 @@ namespace DarkLegion.UI
             return label;
         }
 
-        RectTransform AddBox(string text, int size, float x, float y, float w, float h, Color color, string name)
+        void AddOfferDescription(RectTransform offer, string description, Color color, float width)
         {
-            var box = Box(_content, color, w, h, x, y, name);
-            box.GetComponent<Image>().raycastTarget = false;
-            Label(box, text, size);
-            return box;
+            var viewport = NewRect("Description", offer);
+            Stretch(viewport);
+            viewport.offsetMin = new Vector2(0f, 8f);
+            viewport.offsetMax = new Vector2(0f, -48f);
+            viewport.gameObject.AddComponent<RectMask2D>();
+
+            var label = Label(viewport, description, 20);
+            label.alignment = TextAnchor.UpperCenter;
+            label.color = color;
+            float space = offer.sizeDelta.y - 56f;
+            var settings = label.GetGenerationSettings(new Vector2(width - 16f, 0f));
+            float requiredHeight = label.cachedTextGeneratorForLayout.GetPreferredHeight(description, settings) / label.pixelsPerUnit + 12f;
+            if (requiredHeight <= space) return;
+
+            viewport.offsetMin = new Vector2(0f, 32f);
+            var hint = Label(offer, "설명 스크롤", 16);
+            hint.rectTransform.anchorMax = new Vector2(1f, 0f);
+            hint.rectTransform.offsetMax = new Vector2(-8f, 28f);
+            hint.color = color;
+
+            var content = label.rectTransform;
+            content.anchorMin = new Vector2(0f, 1f);
+            content.anchorMax = new Vector2(1f, 1f);
+            content.pivot = new Vector2(0.5f, 1f);
+            content.sizeDelta = new Vector2(-16f, requiredHeight);
+            content.anchoredPosition = new Vector2(0f, -6f);
+            var scroll = viewport.gameObject.AddComponent<ScrollRect>();
+            scroll.viewport = viewport;
+            scroll.content = content;
+            scroll.horizontal = false;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 36f;
+            label.raycastTarget = true;
         }
 
         void AddText(string text, int size, float x, float y, float w, float h, string name, Color color)

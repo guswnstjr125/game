@@ -120,10 +120,10 @@ namespace DarkLegion.Tests.PlayMode
             Assert.Greater(candidates.Length, 0);
             Assert.IsFalse(Named("Confirm").interactable, "카드를 고르기 전에는 확인이 눌리지 않는다");
 
-            int pick = candidates[0].InstanceId;
+            int pick = candidates.Single(c => c.CardId == "NEC_SKL_003").InstanceId;
             yield return Press("Card" + pick);
-            StringAssert.Contains("강화 전:", AllText());
-            StringAssert.Contains("강화 후:", AllText());
+            StringAssert.Contains("강화 전: 크리스탈 비용 1", AllText());
+            StringAssert.Contains("강화 후: 크리스탈 비용 0", AllText());
             Assert.IsTrue(Named("Confirm").interactable);
             Assert.AreEqual(pick, Session.Capture().SelectedUpgrade);
 

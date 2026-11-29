@@ -104,8 +104,8 @@ namespace DarkLegion.UI
         {
             foreach (var row in data.Rows("Cards_Upgrade"))
             {
-                _before[row.Str("Card_ID")] = row.Str("Before");
-                _after[row.Str("Card_ID")] = row.Str("After");
+                _before[row.Str("Card_ID")] = UpgradeDisplayText(row.Str("Before"));
+                _after[row.Str("Card_ID")] = UpgradeDisplayText(row.Str("After"));
             }
             foreach (var row in data.Rows("Cards_Text"))
             {
@@ -113,6 +113,17 @@ namespace DarkLegion.UI
                 if (!_before.ContainsKey(id) || _before[id].Length == 0) _before[id] = row.Str("Text_KO");
                 if (!_after.ContainsKey(id) || _after[id].Length == 0) _after[id] = row.Str("Text_Up_KO");
             }
+        }
+
+        static string UpgradeDisplayText(string value)
+        {
+            const string cost = "Crystal";
+            const string bonus = "BonusCrystal";
+            if (value.StartsWith(cost, StringComparison.Ordinal) && int.TryParse(value.Substring(cost.Length), out int costAmount))
+                return "크리스탈 비용 " + costAmount;
+            if (value.StartsWith(bonus, StringComparison.Ordinal) && int.TryParse(value.Substring(bonus.Length), out int bonusAmount))
+                return "추가 크리스탈 +" + bonusAmount;
+            return value;
         }
 
         string NameOf(string id)

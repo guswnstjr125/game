@@ -593,7 +593,7 @@ namespace DarkLegion.UI
             var snap = _map.Capture();
             _top.text = "층 " + snap.Floor + " · 노드 " + snap.Node + "    HP " + snap.Hp + "/" + snap.MaxHp
                 + "    골드 " + snap.Gold + "    융합 충전 " + snap.FusionCharge + "/3" + (snap.FreeFusionPending ? " (+무료 융합 1회)" : "") + "    덱 " + snap.DeckCount + "장"
-                + "    유물 " + (snap.Relics.Length == 0 ? "없음" : string.Join(", ", snap.Relics));
+                + "\n유물 " + (snap.Relics.Length == 0 ? "없음" : string.Join(", ", snap.Relics.Select(NameOf)));
 
             for (int i = _nodesRoot.childCount - 1; i >= 0; i--) Destroy(_nodesRoot.GetChild(i).gameObject);
             foreach (var node in snap.Nodes)
@@ -629,7 +629,12 @@ namespace DarkLegion.UI
 
         void RenderConsumables()
         {
-            for (int i = _conRoot.childCount - 1; i >= 0; i--) Destroy(_conRoot.GetChild(i).gameObject);
+            for (int i = _conRoot.childCount - 1; i >= 0; i--)
+            {
+                var previousBar = _conRoot.GetChild(i).gameObject;
+                previousBar.SetActive(false);
+                Destroy(previousBar);
+            }
             var con = ConsumableScreen.Capture(_map.Run, _loaded);
             if (_conSelected >= con.Slots.Length) _conSelected = -1;
             var bar = Box(_conRoot, new Color(0.08f, 0.08f, 0.1f, 1f), 1900f, 92f);
@@ -643,8 +648,8 @@ namespace DarkLegion.UI
             {
                 bool filled = i < con.Slots.Length;
                 var slotBox = Box(bar, !filled ? new Color(0.12f, 0.12f, 0.15f, 1f)
-                    : i == _conSelected ? new Color(0.6f, 0.45f, 0.12f, 1f) : new Color(0.22f, 0.24f, 0.3f, 1f), 270f, 64f);
-                Place(slotBox, -560f + i * 290f, 0f);
+                    : i == _conSelected ? new Color(0.6f, 0.45f, 0.12f, 1f) : new Color(0.22f, 0.24f, 0.3f, 1f), 219f, 64f);
+                Place(slotBox, -593f + i * 235f, 0f);
                 slotBox.name = "ConsumableSlot" + i;
                 Label(slotBox, filled ? NameOf(con.Slots[i].Id) : "빈 칸", 22);
                 var button = slotBox.gameObject.AddComponent<Button>();
@@ -655,7 +660,7 @@ namespace DarkLegion.UI
             }
             var selected = _conSelected >= 0 ? con.Slots[_conSelected] : null;
             var use = Box(bar, selected != null && selected.Usable ? new Color(0.22f, 0.4f, 0.28f, 1f) : new Color(0.12f, 0.12f, 0.15f, 1f), 150f, 64f);
-            Place(use, 150f, 0f);
+            Place(use, 78f, 0f);
             use.name = "UseConsumable";
             Label(use, "사용", 24);
             var useButton = use.gameObject.AddComponent<Button>();
@@ -670,10 +675,13 @@ namespace DarkLegion.UI
                     + (selected.Usable ? "사용 가능 (맵)" : "사용 불가") + (selected.Note.Length > 0 ? " — " + selected.Note : "");
             }
             var infoBox = Box(bar, new Color(0f, 0f, 0f, 0f), 760f, 80f);
-            Place(infoBox, 690f, 0f);
+            Place(infoBox, 552f, 0f);
             infoBox.name = "ConsumableInfo";
             infoBox.GetComponent<Image>().raycastTarget = false;
-            Label(infoBox, info, 17);
+            var infoLabel = Label(infoBox, info, 19);
+            infoLabel.resizeTextForBestFit = true;
+            infoLabel.resizeTextMinSize = 16;
+            infoLabel.resizeTextMaxSize = 19;
         }
 
         void UseSelectedConsumable()
@@ -1177,7 +1185,7 @@ namespace DarkLegion.UI
             }
 
             _mapRoot = Stretch(_canvasGo.transform, "MapRoot");
-            var topBar = Box(_mapRoot, new Color(0.08f, 0.08f, 0.1f, 1f), 1900f, 56f);
+            var topBar = Box(_mapRoot, new Color(0.08f, 0.08f, 0.1f, 1f), 1900f, 72f);
             Place(topBar, 0f, 490f);
             _top = Label(topBar, "", 22);
             _nodesRoot = Stretch(_mapRoot, "Nodes");

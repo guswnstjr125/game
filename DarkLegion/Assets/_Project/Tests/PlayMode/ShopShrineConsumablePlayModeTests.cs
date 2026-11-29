@@ -297,12 +297,22 @@ namespace DarkLegion.Tests.PlayMode
             SaveAt(1, 0, r =>
             {
                 r.CurrentHp = 40;
+                r.Relics.Add("REL_ABYSS_HEART");
                 r.Consumables.AddRange(new[] { "CON_HP_SMALL", "CON_PURIFY" });
                 r.AddCard("CUR_001");
                 r.AddCard("CUR_004");
             });
             yield return ContinueRun();
             StringAssert.Contains("소모품 2/3", TextIn("Consumables"));
+            StringAssert.Contains("심연의 심장", TextIn("MapRoot"));
+            StringAssert.DoesNotContain("REL_ABYSS_HEART", TextIn("MapRoot"));
+            var useRect = (RectTransform)Named("UseConsumable").transform;
+            var bar = (RectTransform)useRect.parent;
+            var lastSlot = (RectTransform)Named("ConsumableSlot2").transform;
+            var infoRect = (RectTransform)bar.Find("ConsumableInfo");
+            Assert.Less(lastSlot.anchoredPosition.x + lastSlot.rect.xMax, useRect.anchoredPosition.x + useRect.rect.xMin);
+            Assert.Less(useRect.anchoredPosition.x + useRect.rect.xMax, infoRect.anchoredPosition.x + infoRect.rect.xMin);
+            Assert.Less(infoRect.anchoredPosition.x + infoRect.rect.xMax, bar.rect.xMax);
             Assert.IsTrue(Named("ConsumableSlot0").interactable);
             Assert.IsTrue(Named("ConsumableSlot1").interactable);
             Assert.IsFalse(Named("ConsumableSlot2").interactable);
