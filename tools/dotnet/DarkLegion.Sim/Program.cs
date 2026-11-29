@@ -68,7 +68,9 @@ namespace DarkLegion.Sim
                 + "단일 실행 JSON은 --metrics가 없으면 이전과 같다. count>1 또는 ALL은 실행 목록과 집계 JSON이다.\n"
                 + "종료 코드: 0 전부 완료·런 승리, 1 규칙상 패배가 있음, 2 패배 없이 중단, 3 입력·오류\n"
                 + "5층 클리어율은 max-floor 5인 floor 실행에서만 계산한다. 순 HP는 피해 총량이 아니다.\n"
-                + "카드별 피해, 직접 피해 누적, 회복 누적, 토큰 소환, 부활은 미수집이다.";
+                + "--metrics의 directDamage는 플레이어가 실제로 잃은 HP, heal은 적용된 회복, overheal은 상한으로 잘린 회복이다.\n"
+                + "cardDamage는 카드가 직접 넣은 피해만 담는다. 지속 피해·연쇄·소환수 공격은 카드에 넣지 않는다.\n"
+                + "tokenSummons는 놓인 토큰 수, revives는 부활 성공 수다. 층·노드 합계는 metrics.floors와 metrics.nodes에 있다.";
         }
     }
 }

@@ -59,6 +59,20 @@ namespace DarkLegion.Core
         public int MetaExecuteKills { get; internal set; }
         public int MetaBurnDamage { get; internal set; }
         public int MetaPoisonDamage { get; internal set; }
+        /// <summary>플레이어 HP가 실제로 줄어든 양. 보호막으로 막힌 양과 순 HP 변화는 빠진다.</summary>
+        public int MetaPlayerDirectDamage { get; internal set; }
+        /// <summary>플레이어에게 적용된 회복. 최대 HP를 넘긴 양은 여기 넣지 않는다.</summary>
+        public int MetaPlayerHeal { get; internal set; }
+        /// <summary>회복 요청 중 최대 HP 때문에 적용되지 않은 양. 회복 불가·사망은 세지 않는다.</summary>
+        public int MetaPlayerOverheal { get; internal set; }
+        /// <summary>전장에 놓인 토큰 수. 소환 카드를 낸 횟수와 다르다.</summary>
+        public int MetaTokenSummons { get; internal set; }
+        /// <summary>아군 부활에 성공한 횟수.</summary>
+        public int MetaRevives { get; internal set; }
+        /// <summary>플레이어 편이 적에게 준 피해 중 카드에 귀속하지 않은 양.</summary>
+        public int MetaUnattributedDamage { get; internal set; }
+        /// <summary>카드가 직접 넣은 적 HP 피해. 키는 카드 ID.</summary>
+        public System.Collections.Generic.Dictionary<string, int> MetaCardDamage { get; } = new System.Collections.Generic.Dictionary<string, int>();
         public int MetaNonSacrificeAllyDeaths { get; internal set; }
         public bool MetaBossKilledOnFirstTurn { get; internal set; }
         public int MetaCardsPlayed { get; private set; }
@@ -257,6 +271,7 @@ namespace DarkLegion.Core
             if (Field.RestoreRevivedAlly(monster, slot.Value, this))
             {
                 MonsterEffects.ResetExtraActions(this, monster);
+                MetaRevives++;
                 return true;
             }
             monster.MarkDead();
@@ -314,7 +329,51 @@ namespace DarkLegion.Core
         public void Heal(RuntimeUnit unit, int amount)
         {
             if (unit == null || unit.IsDead || unit.Flags.CannotHeal || amount <= 0) return;
-            unit.CurrentHP = System.Math.Min(unit.MaxHP.FinalValue, unit.CurrentHP + amount);
+            int before = unit.CurrentHP;
+            int after = System.Math.Min(unit.MaxHP.FinalValue, before + amount);
+            unit.CurrentHP = after;
+            if (unit is RuntimePlayer)
+            {
+                MetaPlayerHeal += after - before;
+                MetaPlayerOverheal += amount - (after - before);
+            }
+        }
+
+        /// <summary>
+        /// 피해 계산이 끝난 뒤 HP 변화만 기록한다. 피해량 공식은 바꾸지 않는다.
+        /// 카드 ID가 있으면 그 카드의 직접 피해다. 플레이어 편의 다른 피해는 미귀속으로 둔다.
+        /// 턴 종료 지속 피해는 출처가 없어 카드 합계와 미귀속 합계 어디에도 넣지 않는다.
+        /// </summary>
+        internal void ObserveDamage(RuntimeUnit target, int hpBefore, string cardId, TeamType? sourceTeam)
+        {
+            if (target == null) return;
+            int actual = System.Math.Max(0, hpBefore - System.Math.Max(0, target.CurrentHP));
+            if (actual <= 0) return;
+            if (target is RuntimePlayer)
+            {
+                NotePlayerDirectDamage(actual);
+                return;
+            }
+            if (!(target is RuntimeEnemy)) return;
+            if (!string.IsNullOrEmpty(cardId)) NoteCardDamage(cardId, actual);
+            else if (sourceTeam == TeamType.Player) NoteUnattributedDamage(actual);
+        }
+
+        internal void NotePlayerDirectDamage(int amount)
+        {
+            if (amount > 0) MetaPlayerDirectDamage += amount;
+        }
+
+        internal void NoteCardDamage(string cardId, int amount)
+        {
+            if (amount <= 0 || string.IsNullOrEmpty(cardId)) return;
+            MetaCardDamage.TryGetValue(cardId, out int current);
+            MetaCardDamage[cardId] = current + amount;
+        }
+
+        internal void NoteUnattributedDamage(int amount)
+        {
+            if (amount > 0) MetaUnattributedDamage += amount;
         }
 
         private readonly System.Collections.Generic.List<(RuntimeUnit unit, int draw, int turn)> _deathDrawWatchers =

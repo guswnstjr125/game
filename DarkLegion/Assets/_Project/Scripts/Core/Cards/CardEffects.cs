@@ -76,7 +76,7 @@ namespace DarkLegion.Core
                 Target = CardTarget.SelectedEnemy,
                 Enqueue = (c, p) =>
                 {
-                    Damage(c, p.Target, Amount(p, "Damage"));
+                    Damage(c, p.Target, Amount(p, "Damage"), cardId: p.Def.Id);
                     c.Queue.EnqueueMain(Fx("JudgmentStrike", x =>
                     {
                         if (CanExecuteNormally(x, p.Target, Amount(p, "ExecuteThreshold"))) Execute(x, x.Player, p.Target);
@@ -90,7 +90,7 @@ namespace DarkLegion.Core
                 Enqueue = (c, p) =>
                 {
                     c.FinalJudgmentUsed = true;
-                    Execute(c, c.Player, p.Target);
+                    Execute(c, c.Player, p.Target, cardId: p.Def.Id);
                 }
             },
             ["HOL_ACT_003"] = Effect(CardTarget.None, (c, p) =>
@@ -148,7 +148,7 @@ namespace DarkLegion.Core
                 Enqueue = (c, p) =>
                 {
                     var position = c.Field.PositionOf(p.Target);
-                    Damage(c, p.Target, Amount(p, "Damage"));
+                    Damage(c, p.Target, Amount(p, "Damage"), cardId: p.Def.Id);
                     c.Queue.EnqueueMain(Fx("ChainBlast", x =>
                     {
                         if (!p.Target.IsDead || !position.HasValue) return;
@@ -163,7 +163,7 @@ namespace DarkLegion.Core
                 Enqueue = (c, p) =>
                 {
                     foreach (var e in c.Enemies.Where(e => e.IsTargetable))
-                        Damage(c, e, Amount(p, "Damage") + (e.Statuses.Has(StatusType.Burn) ? Amount(p, "BurnedBonus") : 0));
+                        Damage(c, e, Amount(p, "Damage") + (e.Statuses.Has(StatusType.Burn) ? Amount(p, "BurnedBonus") : 0), cardId: p.Def.Id);
                 }
             },
             ["ELE_ACT_004"] = Effect(CardTarget.None, (c, p) =>
@@ -171,7 +171,7 @@ namespace DarkLegion.Core
                 foreach (var e in c.Enemies.Where(e => e.IsTargetable))
                 {
                     int burn = e.Statuses.Stacks(StatusType.Burn);
-                    if (burn > 0) Damage(c, e, burn, fixedDamage: true);
+                    if (burn > 0) Damage(c, e, burn, fixedDamage: true, cardId: p.Def.Id);
                     c.Queue.EnqueueMain(Fx("ReapplyBurn", x =>
                     {
                         if (!e.IsDead)
@@ -196,7 +196,7 @@ namespace DarkLegion.Core
                 Enqueue = (c, p) =>
                 {
                     foreach (var ally in c.Allies.Where(a => !a.IsDead && c.Cards.Get(a.DataId)?.Class == "BEA"))
-                        Damage(c, p.Target, Amount(p, "DamagePerAlly"));
+                        Damage(c, p.Target, Amount(p, "DamagePerAlly"), cardId: p.Def.Id);
                 }
             },
             ["BEA_ACT_001"] = DamageAndStatus(StatusType.Vulnerable, "Vulnerable"),
@@ -419,9 +419,9 @@ namespace DarkLegion.Core
             && (allowBoss || !(target is RuntimeEnemy enemy && enemy.IsBoss))
             && target.CurrentHP * 100 <= target.MaxHP.FinalValue * threshold;
 
-        internal static void Execute(BattleContext c, RuntimeUnit source, RuntimeUnit target, bool isAttack = false, AttackSequence attackSequence = null) =>
+        internal static void Execute(BattleContext c, RuntimeUnit source, RuntimeUnit target, bool isAttack = false, AttackSequence attackSequence = null, string cardId = null) =>
             c.Queue.EnqueueMain(new DamageAction { Source = source, Target = target, BaseDamage = target.CurrentHP,
-                IsStatusTick = true, IgnoreShield = true, IsAttack = isAttack, IsExecute = true, AttackSequence = attackSequence });
+                IsStatusTick = true, IgnoreShield = true, IsAttack = isAttack, IsExecute = true, AttackSequence = attackSequence, AttributionCardId = cardId });
 
         private static bool IsLivingAlly(BattleContext c, RuntimeMonster monster) =>
             monster != null && monster.IsTargetable && !monster.SacrificeReserved && c.Allies.Contains(monster);
@@ -440,15 +440,15 @@ namespace DarkLegion.Core
             Enqueue = (c, p) => c.Queue.EnqueueMain(Fx(p.Def.Id, x => run(x, p)))
         };
 
-        private static void Damage(BattleContext c, RuntimeUnit target, int amount, bool fixedDamage = false) =>
-            c.Queue.EnqueueMain(new DamageAction { Source = c.Player, Target = target, BaseDamage = amount, IsStatusTick = fixedDamage });
+        private static void Damage(BattleContext c, RuntimeUnit target, int amount, bool fixedDamage = false, string cardId = null) =>
+            c.Queue.EnqueueMain(new DamageAction { Source = c.Player, Target = target, BaseDamage = amount, IsStatusTick = fixedDamage, AttributionCardId = cardId });
 
         private static CardHandler DamageAndStatus(StatusType status, string key) => new CardHandler
         {
             Target = CardTarget.SelectedEnemy,
             Enqueue = (c, p) =>
             {
-                Damage(c, p.Target, Amount(p, "Damage"));
+                Damage(c, p.Target, Amount(p, "Damage"), cardId: p.Def.Id);
                 c.Queue.EnqueueMain(Fx(p.Def.Id, x =>
                 {
                     if (!p.Target.IsDead) p.Target.Statuses.Apply(status, Amount(p, key), x);
@@ -488,7 +488,12 @@ namespace DarkLegion.Core
                     c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "CurseBrand", x => x.Player.Statuses.Apply(StatusType.Burn, value, x)));
                     break;
                 case "CUR_004":
-                    c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "BloodPrice", x => x.Player.CurrentHP -= value));
+                    c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "BloodPrice", x =>
+                    {
+                        int before = x.Player.CurrentHP;
+                        x.Player.CurrentHP = before - value;
+                        x.NotePlayerDirectDamage(System.Math.Max(0, before - System.Math.Max(0, x.Player.CurrentHP)));
+                    }));
                     break;
             }
         }

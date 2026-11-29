@@ -8,23 +8,40 @@ using DarkLegion.Core;
 namespace DarkLegion.Sim
 {
     /// <summary>
-    /// 전투 관찰. 코어 규칙과 난수 순서는 바꾸지 않고 이벤트와 기존 합계만 읽는다.
-    /// 카드별 피해, 직접 피해 누적, 회복 누적, 토큰 소환, 부활은 합계가 없어 미수집이다.
+    /// 전투 관찰. 코어 규칙과 난수 순서는 바꾸지 않고 합계만 읽는다.
+    /// directDamage는 플레이어 HP가 실제로 줄어든 양이고 netHp와 다르다.
+    /// heal은 적용된 회복, overheal은 최대 HP 때문에 잘린 양이다.
+    /// cardDamage는 카드가 직접 넣은 적 HP 피해만 담는다.
+    /// 지속 피해, 처형 후속, 연쇄 피해, 소환수 공격은 unattributedDamage 또는 상태 피해 합계에만 둔다.
+    /// tokenSummons는 놓인 토큰 수이고, 소환 카드를 낸 횟수가 아니다.
     /// </summary>
     public sealed class SimMetrics
     {
         public readonly List<BattleMetrics> Battles = new List<BattleMetrics>();
         public List<string> OwnedRelics = new List<string>();
 
+        public int DirectDamage => Battles.Sum(b => b.PlayerDirectDamage);
+        public int Heal => Battles.Sum(b => b.PlayerHeal);
+        public int Overheal => Battles.Sum(b => b.PlayerOverheal);
+        public int TokenSummons => Battles.Sum(b => b.TokenSummons);
+        public int Revives => Battles.Sum(b => b.Revives);
+        public int UnattributedDamage => Battles.Sum(b => b.UnattributedDamage);
+
         public void AppendJson(StringBuilder b)
         {
             b.Append("  \"metrics\": {\n");
-            b.Append("    \"directDamage\": null,\n");
-            b.Append("    \"heal\": null,\n");
-            b.Append("    \"cardDamage\": null,\n");
-            b.Append("    \"tokenSummons\": null,\n");
-            b.Append("    \"revives\": null,\n");
+            b.Append("    \"directDamage\": ").Append(DirectDamage.ToString(CultureInfo.InvariantCulture)).Append(",\n");
+            b.Append("    \"heal\": ").Append(Heal.ToString(CultureInfo.InvariantCulture)).Append(",\n");
+            b.Append("    \"overheal\": ").Append(Overheal.ToString(CultureInfo.InvariantCulture)).Append(",\n");
+            b.Append("    \"cardDamage\": ");
+            Map(b, CardDamage());
+            b.Append(",\n");
+            b.Append("    \"unattributedDamage\": ").Append(UnattributedDamage.ToString(CultureInfo.InvariantCulture)).Append(",\n");
+            b.Append("    \"tokenSummons\": ").Append(TokenSummons.ToString(CultureInfo.InvariantCulture)).Append(",\n");
+            b.Append("    \"revives\": ").Append(Revives.ToString(CultureInfo.InvariantCulture)).Append(",\n");
             b.Append("    \"netHpIsNotDamage\": true,\n");
+            AppendGroups(b, false);
+            AppendGroups(b, true);
             b.Append("    \"battles\": [\n");
             for (int i = 0; i < Battles.Count; i++)
             {
@@ -40,6 +57,76 @@ namespace DarkLegion.Sim
                 b.Append(Quote(OwnedRelics[i]));
             }
             b.Append("]\n  }");
+        }
+
+        public Dictionary<string, int> CardDamage()
+        {
+            var cards = new Dictionary<string, int>();
+            foreach (var battle in Battles)
+            {
+                foreach (var pair in battle.CardDamage)
+                {
+                    cards.TryGetValue(pair.Key, out int n);
+                    cards[pair.Key] = n + pair.Value;
+                }
+            }
+            return cards;
+        }
+
+        void AppendGroups(StringBuilder b, bool byNode)
+        {
+            var order = new List<string>();
+            var direct = new Dictionary<string, int>();
+            var heal = new Dictionary<string, int>();
+            var over = new Dictionary<string, int>();
+            foreach (var battle in Battles)
+            {
+                string key = byNode
+                    ? battle.Floor.ToString(CultureInfo.InvariantCulture) + ":" + battle.Node.ToString(CultureInfo.InvariantCulture)
+                    : battle.Floor.ToString(CultureInfo.InvariantCulture);
+                if (!direct.ContainsKey(key))
+                {
+                    order.Add(key);
+                    direct[key] = 0;
+                    heal[key] = 0;
+                    over[key] = 0;
+                }
+                direct[key] += battle.PlayerDirectDamage;
+                heal[key] += battle.PlayerHeal;
+                over[key] += battle.PlayerOverheal;
+            }
+            b.Append("    \"").Append(byNode ? "nodes" : "floors").Append("\": [\n");
+            for (int i = 0; i < order.Count; i++)
+            {
+                string key = order[i];
+                b.Append("      { ");
+                if (byNode)
+                {
+                    string[] parts = key.Split(':');
+                    b.Append("\"floor\": ").Append(parts[0]).Append(", \"node\": ").Append(parts[1]);
+                }
+                else b.Append("\"floor\": ").Append(key);
+                b.Append(", \"directDamage\": ").Append(direct[key].ToString(CultureInfo.InvariantCulture));
+                b.Append(", \"heal\": ").Append(heal[key].ToString(CultureInfo.InvariantCulture));
+                b.Append(", \"overheal\": ").Append(over[key].ToString(CultureInfo.InvariantCulture));
+                b.Append(" }");
+                if (i + 1 < order.Count) b.Append(',');
+                b.Append('\n');
+            }
+            b.Append("    ],\n");
+        }
+
+        static void Map(StringBuilder b, Dictionary<string, int> map)
+        {
+            b.Append('{');
+            bool first = true;
+            foreach (string key in map.Keys.OrderBy(k => k, StringComparer.Ordinal))
+            {
+                if (!first) b.Append(", ");
+                first = false;
+                b.Append(Quote(key)).Append(": ").Append(map[key].ToString(CultureInfo.InvariantCulture));
+            }
+            b.Append('}');
         }
 
         public static string Quote(string value)
@@ -66,6 +153,13 @@ namespace DarkLegion.Sim
         public int PoisonDamage;
         public int ExecuteKills;
         public int NetHp;
+        public int PlayerDirectDamage;
+        public int PlayerHeal;
+        public int PlayerOverheal;
+        public int TokenSummons;
+        public int Revives;
+        public int UnattributedDamage;
+        public Dictionary<string, int> CardDamage = new Dictionary<string, int>();
         public bool QueueEmergency;
         public bool TriggerDropped;
         public bool ActionLimit;
@@ -91,6 +185,15 @@ namespace DarkLegion.Sim
             Line(b, "poisonDamage", PoisonDamage.ToString(CultureInfo.InvariantCulture), true);
             Line(b, "executeKills", ExecuteKills.ToString(CultureInfo.InvariantCulture), true);
             Line(b, "netHp", NetHp.ToString(CultureInfo.InvariantCulture), true);
+            Line(b, "playerDirectDamage", PlayerDirectDamage.ToString(CultureInfo.InvariantCulture), true);
+            Line(b, "playerHeal", PlayerHeal.ToString(CultureInfo.InvariantCulture), true);
+            Line(b, "playerOverheal", PlayerOverheal.ToString(CultureInfo.InvariantCulture), true);
+            Line(b, "tokenSummons", TokenSummons.ToString(CultureInfo.InvariantCulture), true);
+            Line(b, "revives", Revives.ToString(CultureInfo.InvariantCulture), true);
+            Line(b, "unattributedDamage", UnattributedDamage.ToString(CultureInfo.InvariantCulture), true);
+            b.Append("        \"cardDamage\": ");
+            Map(b, CardDamage);
+            b.Append(",\n");
             Line(b, "queueEmergency", QueueEmergency ? "true" : "false", true);
             Line(b, "triggerDropped", TriggerDropped ? "true" : "false", true);
             Line(b, "actionLimit", ActionLimit ? "true" : "false", false);
@@ -182,6 +285,13 @@ namespace DarkLegion.Sim
                 PoisonDamage = battle.MetaPoisonDamage,
                 ExecuteKills = battle.MetaExecuteKills,
                 NetHp = hpEnd - hpStart,
+                PlayerDirectDamage = battle.MetaPlayerDirectDamage,
+                PlayerHeal = battle.MetaPlayerHeal,
+                PlayerOverheal = battle.MetaPlayerOverheal,
+                TokenSummons = battle.MetaTokenSummons,
+                Revives = battle.MetaRevives,
+                UnattributedDamage = battle.MetaUnattributedDamage,
+                CardDamage = new Dictionary<string, int>(battle.MetaCardDamage),
                 QueueEmergency = QueueEmergency || battle.Queue.EmergencyStopped,
                 TriggerDropped = TriggerDropped,
                 ActionLimit = ActionLimit

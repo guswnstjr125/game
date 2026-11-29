@@ -422,6 +422,8 @@ namespace DarkLegion.Tests.EditMode
             ctx.Player.Shield = 10;
             ctx.StartPlayerTurn();
             Assert.AreEqual((77, 10), (ctx.Player.CurrentHP, ctx.Player.Shield), "HP 손실 3, Shield 그대로");
+            Assert.AreEqual(3, ctx.MetaPlayerDirectDamage, "피의 대가 3은 직접 HP 손실이다");
+            Assert.AreEqual(0, ctx.MetaPlayerHeal);
         }
 
         [Test]

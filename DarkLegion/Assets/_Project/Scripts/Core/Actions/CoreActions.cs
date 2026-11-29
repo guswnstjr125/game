@@ -29,6 +29,11 @@ namespace DarkLegion.Core
         internal AttackSequence AttackSequence;
         public bool IsExecute;
         public StatusType? DotType;
+        /// <summary>
+        /// 이 피해를 낸 카드. 카드가 직접 넣은 피해에만 채운다.
+        /// 지속 피해, 연쇄, 소환수 공격은 비워 두고 카드 합계에 넣지 않는다.
+        /// </summary>
+        public string AttributionCardId;
 
         public int LastDealt { get; private set; }
 
@@ -66,8 +71,9 @@ namespace DarkLegion.Core
                 });
             int absorbed = damage > 0 && !IgnoreShield ? Target.Statuses.Absorb(damage) : 0;
             int hpLoss = damage > 0 ? damage - absorbed : 0;
-            int hp = Target.CurrentHP - hpLoss;
-            LastDealt = Target.CurrentHP - hp;
+            int hpBefore = Target.CurrentHP;
+            int hp = hpBefore - hpLoss;
+            LastDealt = hpBefore - hp;
             if (IsStatusTick && DotType.HasValue && Target is RuntimeEnemy)
             {
                 if (DotType.Value == StatusType.Burn) context.MetaBurnDamage += LastDealt;
@@ -76,6 +82,7 @@ namespace DarkLegion.Core
             Target.CurrentHP = hp;
             if (hpLoss > 0 && IsEnemyAttack && Source is RuntimeEnemy auraBoss && auraBoss.CanExecuteWithAura(Target))
                 Target.CurrentHP = 0;
+            context.ObserveDamage(Target, hpBefore, AttributionCardId, Source == null ? (TeamType?)null : Source.Team);
             bool killed = Target.CurrentHP <= 0 && Target.MarkDead();
             if (killed)
             {

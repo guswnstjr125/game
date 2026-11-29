@@ -483,7 +483,9 @@ namespace DarkLegion.Sim.Tests
                 batch.Runs.Add(new RunSimulator().Run(plain));
                 batch.WriteCsv(csv);
                 string text = File.ReadAllText(csv);
+                Assert.That(text, Does.StartWith("classId,runs,completed,completedRate,victories,runClearRate,defeats,stopped,errors,denominator,avgNodes,avgFloor,avgTurns,avgNetHp,avgEndHp,avgCardsPlayed,avgSacrifices,avgFusions,concentratedNode,reasons"));
                 Assert.That(text, Does.Not.Contain("sumEnemyDeaths"));
+                Assert.That(text, Does.Not.Contain("sumDirectDamage"));
 
                 var measuredOptions = SimOptions.Parse(new[] { "--class", "NEC", "--seed", "2026", "--scope", "battle", "--policy", "common-v1", "--metrics", "--output", json, "--csv", csv }, out error);
                 Assert.IsNull(error, error);
@@ -492,13 +494,164 @@ namespace DarkLegion.Sim.Tests
                 measured.WriteCsv(csv);
                 string with = File.ReadAllText(csv);
                 Assert.That(with, Does.Contain("sumEnemyDeaths"));
-                Assert.That(with, Does.Contain("cardPlays"));
+                Assert.That(with, Does.Contain("cardPlays,sumDirectDamage,sumHeal,sumOverheal,sumTokenSummons,sumRevives,sumUnattributedDamage,cardDamage"));
                 Assert.That(with, Does.Contain("NEC_"));
             }
             finally
             {
                 if (Directory.Exists(dir)) Directory.Delete(dir, true);
             }
+        }
+
+        [Test]
+        public void Metrics_SeparatesDirectDamageHealOverhealAndCardCredit()
+        {
+            var loaded = StageOneBattleSim.Loaded();
+            var ctx = new BattleContext(3)
+            {
+                Cards = loaded.Cards,
+                Fusion = loaded.Fusion,
+                EnemyKits = loaded.EnemyKits
+            };
+            var card = loaded.Cards.Get("ELE_ACT_002").CreateCard(1, false);
+            ctx.Player = new RuntimePlayer("P", 40, new RuntimeDeck(new List<RuntimeCard> { card }, ctx.Random, shuffle: false))
+            {
+                CurrentHP = 30
+            };
+            Assert.IsTrue(ctx.Field.PlaceEnemy(new RuntimeEnemy("E1", "ENE_TEST", 40, 1, 0, false), SlotPosition.Front, ctx));
+            ctx.StartPlayerTurn();
+            var played = ctx.Player.Deck.Hand.Single(c => c.CardId == "ELE_ACT_002");
+            Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(played, null));
+            ctx.Queue.Process();
+            // 카드 피해 5, 앞줄 DEF 1 → max(1, floor(5-1)) = 4. 화상 추가 없음.
+            Assert.AreEqual(36, ctx.Enemies[0].CurrentHP);
+            Assert.AreEqual(4, ctx.MetaCardDamage["ELE_ACT_002"]);
+            Assert.AreEqual(0, ctx.MetaUnattributedDamage);
+
+            var ally = new RuntimeMonster("A", "ALLY", 20, 6, 0, null);
+            new DamageAction { Source = ally, Target = ctx.Enemies[0], BaseDamage = 6, IsAttack = true }.Execute(ctx);
+            // 소환수 공격 6, DEF 1 → 5. 카드에 넣지 않는다.
+            Assert.AreEqual(31, ctx.Enemies[0].CurrentHP);
+            Assert.AreEqual(5, ctx.MetaUnattributedDamage);
+            Assert.AreEqual(4, ctx.MetaCardDamage["ELE_ACT_002"]);
+
+            new DamageAction { Target = ctx.Enemies[0], BaseDamage = 3, IsStatusTick = true, DotType = StatusType.Burn }.Execute(ctx);
+            Assert.AreEqual(28, ctx.Enemies[0].CurrentHP);
+            Assert.AreEqual(3, ctx.MetaBurnDamage);
+            Assert.AreEqual(4, ctx.MetaCardDamage["ELE_ACT_002"]);
+            Assert.AreEqual(5, ctx.MetaUnattributedDamage);
+
+            new DamageAction { Source = ctx.Enemies[0], Target = ctx.Player, BaseDamage = 9 }.Execute(ctx);
+            Assert.AreEqual(21, ctx.Player.CurrentHP);
+            ctx.Player.Shield = 4;
+            new DamageAction { Source = ctx.Enemies[0], Target = ctx.Player, BaseDamage = 9 }.Execute(ctx);
+            // 9 중 보호막 4, HP 손실 5. 누적 직접 피해 9+5.
+            Assert.AreEqual(16, ctx.Player.CurrentHP);
+            Assert.AreEqual(14, ctx.MetaPlayerDirectDamage);
+
+            ctx.Heal(ctx.Player, 50);
+            Assert.AreEqual(40, ctx.Player.CurrentHP);
+            Assert.AreEqual(24, ctx.MetaPlayerHeal);
+            Assert.AreEqual(26, ctx.MetaPlayerOverheal);
+
+            new DamageAction { Target = ctx.Player, BaseDamage = 2, IsStatusTick = true, DotType = StatusType.Burn }.Execute(ctx);
+            Assert.AreEqual(38, ctx.Player.CurrentHP);
+            Assert.AreEqual(16, ctx.MetaPlayerDirectDamage);
+            Assert.AreEqual(3, ctx.MetaBurnDamage);
+            Assert.AreEqual(8, ctx.Player.CurrentHP - 30);
+            Assert.AreEqual(ctx.Player.CurrentHP, 30 - ctx.MetaPlayerDirectDamage + ctx.MetaPlayerHeal);
+
+            Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(MonsterFactory.Token(4, 1, 0), SlotPosition.Back, ctx));
+            ctx.Queue.Process();
+            Assert.AreEqual(1, ctx.MetaTokenSummons);
+            var body = loaded.Cards.Get("NEC_MON_001").CreateCard(2, false);
+            var monster = new RuntimeMonster("M", "NEC_MON_001", 10, 3, 1, body);
+            Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(monster, SlotPosition.Middle, ctx));
+            ctx.Queue.Process();
+            Assert.AreEqual(1, ctx.MetaTokenSummons, "몬스터 카드 소환은 토큰 수가 아니다");
+        }
+
+        [Test]
+        public void Metrics_Revive_CountsSuccessfulRestoreOnly()
+        {
+            var loaded = StageOneBattleSim.Loaded();
+            var ctx = new BattleContext(5)
+            {
+                Cards = loaded.Cards,
+                Fusion = loaded.Fusion,
+                EnemyKits = loaded.EnemyKits
+            };
+            var monsterCard = loaded.Cards.Get("NEC_MON_001").CreateCard(1, false);
+            var revive = loaded.Cards.Get("HOL_SKL_004").CreateCard(2, false);
+            ctx.Player = new RuntimePlayer("P", 40, new RuntimeDeck(new List<RuntimeCard> { monsterCard, revive }, ctx.Random, shuffle: false));
+            Assert.IsTrue(ctx.Field.PlaceEnemy(new RuntimeEnemy("E1", "ENE_TEST", 30, 1, 0, false), SlotPosition.Front, ctx));
+            ctx.StartPlayerTurn();
+            var summon = ctx.Player.Deck.Hand.Single(c => c.CardId == "NEC_MON_001");
+            Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(summon, null, SlotPosition.Front));
+            ctx.Queue.Process();
+            var ally = ctx.Allies.Single();
+            Assert.AreEqual(10, ally.CurrentHP);
+            new DamageAction { Source = ctx.Enemies[0], Target = ally, BaseDamage = 40 }.Execute(ctx);
+            ctx.Queue.Process();
+            Assert.IsTrue(ally.IsDead);
+            Assert.AreEqual(0, ctx.MetaRevives);
+            ctx.Player.CurrentCrystal = 3;
+            var prayer = ctx.Player.Deck.Hand.Single(c => c.CardId == "HOL_SKL_004");
+            Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(prayer, ally));
+            ctx.Queue.Process();
+            // 최대 HP 10 × 0.5, 올림, 최소 1 → 5.
+            Assert.AreEqual(1, ctx.MetaRevives);
+            Assert.IsFalse(ally.IsDead);
+            Assert.AreEqual(5, ally.CurrentHP);
+            Assert.IsFalse(ctx.TryReviveAlly(ally, 5, true));
+            Assert.AreEqual(1, ctx.MetaRevives);
+        }
+
+        [Test]
+        public void Metrics_FloorAndNodeSums_MatchBattles()
+        {
+            var metrics = new SimMetrics();
+            metrics.Battles.Add(new BattleMetrics
+            {
+                Floor = 1, Node = 2, PlayerDirectDamage = 4, PlayerHeal = 1, PlayerOverheal = 2,
+                CardDamage = { ["A"] = 3 }
+            });
+            metrics.Battles.Add(new BattleMetrics
+            {
+                Floor = 1, Node = 3, PlayerDirectDamage = 6, PlayerHeal = 3, PlayerOverheal = 0,
+                CardDamage = { ["A"] = 5, ["B"] = 1 }
+            });
+            metrics.Battles.Add(new BattleMetrics
+            {
+                Floor = 2, Node = 1, PlayerDirectDamage = 1, PlayerHeal = 0, PlayerOverheal = 4
+            });
+            var text = new System.Text.StringBuilder();
+            metrics.AppendJson(text);
+            string json = text.ToString();
+            Assert.That(json, Does.Contain("\"directDamage\": 11"));
+            Assert.That(json, Does.Contain("\"heal\": 4"));
+            Assert.That(json, Does.Contain("\"overheal\": 6"));
+            Assert.That(json, Does.Contain("\"A\": 8"));
+            Assert.That(json, Does.Contain("\"B\": 1"));
+            Assert.That(json, Does.Contain("\"floor\": 1, \"directDamage\": 10, \"heal\": 4, \"overheal\": 2"));
+            Assert.That(json, Does.Contain("\"floor\": 2, \"directDamage\": 1, \"heal\": 0, \"overheal\": 4"));
+            Assert.That(json, Does.Contain("\"floor\": 1, \"node\": 2, \"directDamage\": 4, \"heal\": 1, \"overheal\": 2"));
+            Assert.That(json, Does.Contain("\"floor\": 1, \"node\": 3, \"directDamage\": 6, \"heal\": 3, \"overheal\": 0"));
+            Assert.That(json, Does.Not.Contain("\"directDamage\": null"));
+        }
+
+        [Test]
+        public void Metrics_RunHpIdentity_HoldsOnFirstBattle()
+        {
+            var report = Run("NEC", "battle", "nec-bot", metrics: true);
+            var battle = report.Battles[0];
+            var metrics = report.Metrics.Battles[0];
+            Assert.AreEqual(battle.HpEnd - battle.HpStart, battle.NetHp);
+            Assert.AreEqual(battle.HpEnd, battle.HpStart - metrics.PlayerDirectDamage + metrics.PlayerHeal);
+            string json = report.ToJson();
+            Assert.That(json, Does.Not.Contain("\"directDamage\": null"));
+            Assert.That(json, Does.Contain("\"floors\""));
+            Assert.That(json, Does.Contain("\"nodes\""));
         }
 
         [Test]

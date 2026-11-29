@@ -113,7 +113,7 @@ namespace DarkLegion.Sim
             var b = new StringBuilder();
             bool metrics = Runs.Any(r => r.Metrics != null);
             b.Append("classId,runs,completed,completedRate,victories,runClearRate,defeats,stopped,errors,denominator,avgNodes,avgFloor,avgTurns,avgNetHp,avgEndHp,avgCardsPlayed,avgSacrifices,avgFusions,concentratedNode,reasons");
-            if (metrics) b.Append(",sumSacrifices,sumFusions,sumAllyDeaths,sumAllySacrificeDeaths,sumEnemyDeaths,sumBurnDamage,sumPoisonDamage,sumExecuteKills,queueEmergencies,triggerDrops,actionLimits,cardPlays");
+            if (metrics) b.Append(",sumSacrifices,sumFusions,sumAllyDeaths,sumAllySacrificeDeaths,sumEnemyDeaths,sumBurnDamage,sumPoisonDamage,sumExecuteKills,queueEmergencies,triggerDrops,actionLimits,cardPlays,sumDirectDamage,sumHeal,sumOverheal,sumTokenSummons,sumRevives,sumUnattributedDamage,cardDamage");
             b.Append('\n');
             foreach (string classId in Runs.Select(r => r.ClassId).Distinct())
             {
@@ -160,6 +160,17 @@ namespace DarkLegion.Sim
                 }
             }
             string cardText = string.Join(";", cards.Select(p => p.Key + ":" + p.Value.ToString(CultureInfo.InvariantCulture)));
+            var dealt = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            foreach (var row in rows)
+            {
+                foreach (var pair in row.CardDamage)
+                {
+                    int n;
+                    dealt.TryGetValue(pair.Key, out n);
+                    dealt[pair.Key] = n + pair.Value;
+                }
+            }
+            string dealtText = string.Join(";", dealt.Select(p => p.Key + ":" + p.Value.ToString(CultureInfo.InvariantCulture)));
             return string.Join(",",
                 rows.Sum(r => r.Sacrifices).ToString(CultureInfo.InvariantCulture),
                 rows.Sum(r => r.Fusions).ToString(CultureInfo.InvariantCulture),
@@ -172,7 +183,14 @@ namespace DarkLegion.Sim
                 rows.Count(r => r.QueueEmergency).ToString(CultureInfo.InvariantCulture),
                 rows.Count(r => r.TriggerDropped).ToString(CultureInfo.InvariantCulture),
                 rows.Count(r => r.ActionLimit).ToString(CultureInfo.InvariantCulture),
-                CsvText(cardText));
+                CsvText(cardText),
+                rows.Sum(r => r.PlayerDirectDamage).ToString(CultureInfo.InvariantCulture),
+                rows.Sum(r => r.PlayerHeal).ToString(CultureInfo.InvariantCulture),
+                rows.Sum(r => r.PlayerOverheal).ToString(CultureInfo.InvariantCulture),
+                rows.Sum(r => r.TokenSummons).ToString(CultureInfo.InvariantCulture),
+                rows.Sum(r => r.Revives).ToString(CultureInfo.InvariantCulture),
+                rows.Sum(r => r.UnattributedDamage).ToString(CultureInfo.InvariantCulture),
+                CsvText(dealtText));
         }
 
         void WriteClass(StringBuilder b, string classId)
@@ -214,8 +232,86 @@ namespace DarkLegion.Sim
             Field(b, "cardContribution", "null", true, 4);
             Field(b, "statusDamage", "null", true, 4);
             Field(b, "infiniteLoop", "null", true, 4);
-            Field(b, "runClear", Quote(row.RunClearBand), false, 4);
-            b.Append("      }\n    }");
+            var measuredRuns = Runs.Where(r => r.ClassId == classId && r.Metrics != null).ToList();
+            bool measured = measuredRuns.Count > 0;
+            Field(b, "runClear", Quote(row.RunClearBand), measured, 4);
+            b.Append("      }");
+            if (measured)
+            {
+                b.Append(",\n      \"measured\": ");
+                AppendMeasured(b, measuredRuns);
+            }
+            b.Append("\n    }");
+        }
+
+        static void AppendMeasured(StringBuilder b, List<SimReport> runs)
+        {
+            var battles = runs.SelectMany(r => r.Metrics.Battles).ToList();
+            var cards = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            var floors = new List<string>();
+            var floorDirect = new Dictionary<string, int>();
+            var floorHeal = new Dictionary<string, int>();
+            var floorOver = new Dictionary<string, int>();
+            var nodes = new List<string>();
+            var nodeDirect = new Dictionary<string, int>();
+            var nodeHeal = new Dictionary<string, int>();
+            var nodeOver = new Dictionary<string, int>();
+            foreach (var battle in battles)
+            {
+                foreach (var pair in battle.CardDamage)
+                {
+                    int n;
+                    cards.TryGetValue(pair.Key, out n);
+                    cards[pair.Key] = n + pair.Value;
+                }
+                string floor = battle.Floor.ToString(CultureInfo.InvariantCulture);
+                AddGroup(floors, floorDirect, floorHeal, floorOver, floor, battle);
+                string node = "F" + floor + "-N" + battle.Node.ToString(CultureInfo.InvariantCulture);
+                AddGroup(nodes, nodeDirect, nodeHeal, nodeOver, node, battle);
+            }
+            b.Append("{\n");
+            Field(b, "directDamage", battles.Sum(x => x.PlayerDirectDamage).ToString(CultureInfo.InvariantCulture), true, 4);
+            Field(b, "heal", battles.Sum(x => x.PlayerHeal).ToString(CultureInfo.InvariantCulture), true, 4);
+            Field(b, "overheal", battles.Sum(x => x.PlayerOverheal).ToString(CultureInfo.InvariantCulture), true, 4);
+            Field(b, "tokenSummons", battles.Sum(x => x.TokenSummons).ToString(CultureInfo.InvariantCulture), true, 4);
+            Field(b, "revives", battles.Sum(x => x.Revives).ToString(CultureInfo.InvariantCulture), true, 4);
+            Field(b, "unattributedDamage", battles.Sum(x => x.UnattributedDamage).ToString(CultureInfo.InvariantCulture), true, 4);
+            b.Append("        \"cardDamage\": {");
+            WriteMap(b, cards);
+            b.Append("},\n        \"floors\": {");
+            WriteGroup(b, floors, floorDirect, floorHeal, floorOver);
+            b.Append("},\n        \"nodes\": {");
+            WriteGroup(b, nodes, nodeDirect, nodeHeal, nodeOver);
+            b.Append("}\n      }");
+        }
+
+        static void AddGroup(List<string> order, Dictionary<string, int> direct, Dictionary<string, int> heal, Dictionary<string, int> over, string key, BattleMetrics battle)
+        {
+            if (!direct.ContainsKey(key))
+            {
+                order.Add(key);
+                direct[key] = 0;
+                heal[key] = 0;
+                over[key] = 0;
+            }
+            direct[key] += battle.PlayerDirectDamage;
+            heal[key] += battle.PlayerHeal;
+            over[key] += battle.PlayerOverheal;
+        }
+
+        static void WriteGroup(StringBuilder b, List<string> order, Dictionary<string, int> direct, Dictionary<string, int> heal, Dictionary<string, int> over)
+        {
+            bool first = true;
+            foreach (string key in order)
+            {
+                if (!first) b.Append(", ");
+                first = false;
+                b.Append(Quote(key)).Append(": {\"directDamage\": ")
+                    .Append(direct[key].ToString(CultureInfo.InvariantCulture))
+                    .Append(", \"heal\": ").Append(heal[key].ToString(CultureInfo.InvariantCulture))
+                    .Append(", \"overheal\": ").Append(over[key].ToString(CultureInfo.InvariantCulture))
+                    .Append('}');
+            }
         }
 
         ClassRow Aggregate(string classId)
