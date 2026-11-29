@@ -63,10 +63,12 @@ namespace DarkLegion.Sim
                 + "--policy <이름>               기본 nec-bot. common-v1, class-v1, nec-v1, ele-v1, bea-v1, hol-v1, greedy, random\n"
                 + "                              class-v1은 클래스별 전략으로 바뀐다. 정책 난수는 전투 난수와 분리된다\n"
                 + "--verbose                     노드 로그\n"
-                + "단일 실행 JSON은 이전과 같다. count>1 또는 ALL은 실행 목록과 집계 JSON이다.\n"
+                + "--metrics                    카드 사용, 사망, 화상·독 피해, 큐 한도를 JSON과 CSV에 넣는다\n"
+                + "                              없으면 출력 형식은 이전과 같다. nec-bot의 카드별 횟수는 미수집\n"
+                + "단일 실행 JSON은 --metrics가 없으면 이전과 같다. count>1 또는 ALL은 실행 목록과 집계 JSON이다.\n"
                 + "종료 코드: 0 전부 완료·런 승리, 1 규칙상 패배가 있음, 2 패배 없이 중단, 3 입력·오류\n"
                 + "5층 클리어율은 max-floor 5인 floor 실행에서만 계산한다. 순 HP는 피해 총량이 아니다.\n"
-                + "소환 횟수·카드별 피해·상태이상 분해는 수집하지 않는다.";
+                + "카드별 피해, 직접 피해 누적, 회복 누적, 토큰 소환, 부활은 미수집이다.";
         }
     }
 }

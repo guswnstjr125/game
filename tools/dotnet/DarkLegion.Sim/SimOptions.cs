@@ -14,6 +14,7 @@ namespace DarkLegion.Sim
         public int MaxActions;
         public string OutputPath;
         public bool Verbose;
+        public bool Metrics;
         public string Policy;
 
         public static SimOptions Parse(string[] args, out string error)
@@ -30,15 +31,17 @@ namespace DarkLegion.Sim
             int? count = null;
             string policy = null;
             bool verbose = false;
+            bool metrics = false;
             var seen = new HashSet<string>(StringComparer.Ordinal);
 
             for (int i = 0; i < args.Length; i++)
             {
                 string key = args[i];
-                if (key == "--verbose")
+                if (key == "--verbose" || key == "--metrics")
                 {
-                    if (!seen.Add(key)) { error = "같은 옵션이 두 번입니다: --verbose"; return null; }
-                    verbose = true;
+                    if (!seen.Add(key)) { error = "같은 옵션이 두 번입니다: " + key; return null; }
+                    if (key == "--verbose") verbose = true;
+                    else metrics = true;
                     continue;
                 }
                 if (key == "--class" || key == "--seed" || key == "--scope" || key == "--max-floor"
@@ -166,6 +169,7 @@ namespace DarkLegion.Sim
                 CsvPath = csvFull,
                 Count = runs,
                 Verbose = verbose,
+                Metrics = metrics,
                 Policy = policy
             };
         }
@@ -186,6 +190,7 @@ namespace DarkLegion.Sim
                 MaxActions = MaxActions,
                 OutputPath = OutputPath,
                 Verbose = Verbose,
+                Metrics = Metrics,
                 Count = 1,
                 Policy = Policy
             };

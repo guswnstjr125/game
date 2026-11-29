@@ -22,7 +22,8 @@ namespace DarkLegion.Sim
                 Seed = options.Seed,
                 Policy = PolicyName,
                 Scope = options.Scope,
-                MaxFloor = options.MaxFloor
+                MaxFloor = options.MaxFloor,
+                Metrics = options.Metrics ? new SimMetrics() : null
             };
             string directory = null;
             try
@@ -138,42 +139,51 @@ namespace DarkLegion.Sim
             int node = run.Node;
             int hpStart = run.CurrentHp;
             var battle = session.Context;
+            BattleWatch watch = options.Metrics ? BattleWatch.Attach(battle) : null;
+            void Record(string rewardCard, string rewardRelic, string stopReason, int? settledHp = null)
+            {
+                AddBattle(report, battle, kind, floor, node, hpStart, rewardCard, rewardRelic, stopReason, settledHp);
+                if (report.Metrics == null) return;
+                var source = watch ?? new BattleWatch();
+                report.Metrics.Battles.Add(source.Capture(battle, policy, floor, node, hpStart, settledHp));
+            }
             int spins = 0;
             while (battle.Outcome == BattleOutcome.None)
             {
                 if (++spins > BattleLimits.MaxTurnCount + 2)
                 {
-                    AddBattle(report, battle, kind, floor, node, hpStart, null, null, "LoopGuard");
+                    Record(null, null, "LoopGuard");
                     status = "Error";
                     reason = "LoopGuard";
                     return run;
                 }
                 if (battle.Turn > options.MaxTurns)
                 {
-                    AddBattle(report, battle, kind, floor, node, hpStart, null, null, "TurnBudget");
+                    Record(null, null, "TurnBudget");
                     status = "Stopped";
                     reason = "TurnBudget";
                     return run;
                 }
                 policy.PlayMainPhase(battle, options.MaxActions);
+                if (watch != null && policy.HitActionLimit) watch.ActionLimit = true;
                 if (battle.State == BattleState.WaitingReplace || battle.State == BattleState.WaitingDiscard)
                 {
                     string why = string.IsNullOrEmpty(policy.BlockReason) ? "UnsupportedAction" : policy.BlockReason;
-                    AddBattle(report, battle, kind, floor, node, hpStart, null, null, why);
+                    Record(null, null, why);
                     status = "Stopped";
                     reason = policy.Name == "nec-bot" ? "UnsupportedAction" : why;
                     return run;
                 }
                 if (!string.IsNullOrEmpty(policy.BlockReason) && battle.Outcome == BattleOutcome.None)
                 {
-                    AddBattle(report, battle, kind, floor, node, hpStart, null, null, policy.BlockReason);
+                    Record(null, null, policy.BlockReason);
                     status = "Stopped";
                     reason = policy.BlockReason;
                     return run;
                 }
                 if (policy.HitActionLimit && options.MaxActions < SimBot.DefaultActionCap)
                 {
-                    AddBattle(report, battle, kind, floor, node, hpStart, null, null, "ActionBudget");
+                    Record(null, null, "ActionBudget");
                     status = "Stopped";
                     reason = "ActionBudget";
                     return run;
@@ -182,7 +192,7 @@ namespace DarkLegion.Sim
                 if (battle.Outcome != BattleOutcome.None) break;
                 if (battle.Turn >= options.MaxTurns && options.MaxTurns < BattleLimits.MaxTurnCount)
                 {
-                    AddBattle(report, battle, kind, floor, node, hpStart, null, null, "TurnBudget");
+                    Record(null, null, "TurnBudget");
                     status = "Stopped";
                     reason = "TurnBudget";
                     return run;
@@ -194,14 +204,14 @@ namespace DarkLegion.Sim
             int settledHp = run.CurrentHp;
             if (battle.Outcome == BattleOutcome.Defeat)
             {
-                AddBattle(report, battle, kind, floor, node, hpStart, null, null, null, settledHp);
+                Record(null, null, null, settledHp);
                 status = "Defeat";
                 reason = DefeatReason(battle, settledHp);
                 return run;
             }
             if (battle.Outcome != BattleOutcome.Victory || !view.CanConfirm || view.CardChoices == null || view.CardChoices.Length == 0)
             {
-                AddBattle(report, battle, kind, floor, node, hpStart, null, null, "InvalidChoice", settledHp);
+                Record(null, null, "InvalidChoice", settledHp);
                 status = "Stopped";
                 reason = "InvalidChoice";
                 return run;
@@ -209,7 +219,7 @@ namespace DarkLegion.Sim
             int cardIndex = policy.ChooseRewardCard(data.Cards, run.StartClass, run.Deck.Select(c => c.CardId).ToList(), view.CardChoices);
             if (cardIndex < 0 || cardIndex >= view.CardChoices.Length)
             {
-                AddBattle(report, battle, kind, floor, node, hpStart, null, null, "InvalidChoice", settledHp);
+                Record(null, null, "InvalidChoice", settledHp);
                 status = "Stopped";
                 reason = "InvalidChoice";
                 return run;
@@ -220,7 +230,7 @@ namespace DarkLegion.Sim
             {
                 if (view.RelicChoices == null || view.RelicChoices.Length == 0)
                 {
-                    AddBattle(report, battle, kind, floor, node, hpStart, null, null, "InvalidChoice", settledHp);
+                    Record(null, null, "InvalidChoice", settledHp);
                     status = "Stopped";
                     reason = "InvalidChoice";
                     return run;
@@ -228,7 +238,7 @@ namespace DarkLegion.Sim
                 int relicIndex = policy.ChooseRewardRelic(run.StartClass, run.Relics, view.RelicChoices);
                 if (relicIndex < 0 || relicIndex >= view.RelicChoices.Length)
                 {
-                    AddBattle(report, battle, kind, floor, node, hpStart, null, null, "InvalidChoice", settledHp);
+                    Record(null, null, "InvalidChoice", settledHp);
                     status = "Stopped";
                     reason = "InvalidChoice";
                     return run;
@@ -240,12 +250,12 @@ namespace DarkLegion.Sim
             RunState rewarded;
             if (!store.SaveRun(map.CaptureBattleReward()) || !ConfirmReward(store, floor, node, cardIndex, relic, out rewarded))
             {
-                AddBattle(report, battle, kind, floor, node, hpStart, null, null, "InvalidChoice", settledHp);
+                Record(null, null, "InvalidChoice", settledHp);
                 status = "Stopped";
                 reason = "InvalidChoice";
                 return run;
             }
-            AddBattle(report, battle, kind, floor, node, hpStart, cardId, relicId, null, settledHp);
+            Record(cardId, relicId, null, settledHp);
             run = rewarded;
             if (options.Verbose)
                 Console.WriteLine("  victory turns=" + battle.Turn + " hp=" + battle.Player.CurrentHP + " reward=" + cardId);
@@ -433,6 +443,10 @@ namespace DarkLegion.Sim
             report.Run.RelicCount = run.Relics.Count;
             report.Run.GainedCards = Added(startCards, run.Deck.Select(c => c.CardId).ToList());
             report.Run.GainedRelics = Added(startRelics, run.Relics);
+            if (report.Metrics != null)
+            {
+                report.Metrics.OwnedRelics = run.Relics.OrderBy(id => id, StringComparer.Ordinal).ToList();
+            }
             return report;
         }
 

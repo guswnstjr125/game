@@ -49,6 +49,7 @@ namespace DarkLegion.Sim
         public string Reason;
         public List<BattleRecord> Battles = new List<BattleRecord>();
         public RunRecord Run = new RunRecord();
+        public SimMetrics Metrics;
 
         public int ExitCode
         {
@@ -134,7 +135,15 @@ namespace DarkLegion.Sim
             Strings(b, Run.GainedCards);
             b.Append(",\n    \"gainedRelics\": ");
             Strings(b, Run.GainedRelics);
-            b.Append("\n  }\n}\n");
+            b.Append("\n  }");
+            if (Metrics != null)
+            {
+                b.Append(",\n");
+                Metrics.AppendJson(b);
+                b.Append('\n');
+            }
+            else b.Append('\n');
+            b.Append("}\n");
             return b.ToString();
         }
 

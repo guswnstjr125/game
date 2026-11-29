@@ -111,7 +111,10 @@ namespace DarkLegion.Sim
         public void WriteCsv(string path)
         {
             var b = new StringBuilder();
-            b.Append("classId,runs,completed,completedRate,victories,runClearRate,defeats,stopped,errors,denominator,avgNodes,avgFloor,avgTurns,avgNetHp,avgEndHp,avgCardsPlayed,avgSacrifices,avgFusions,concentratedNode,reasons\n");
+            bool metrics = Runs.Any(r => r.Metrics != null);
+            b.Append("classId,runs,completed,completedRate,victories,runClearRate,defeats,stopped,errors,denominator,avgNodes,avgFloor,avgTurns,avgNetHp,avgEndHp,avgCardsPlayed,avgSacrifices,avgFusions,concentratedNode,reasons");
+            if (metrics) b.Append(",sumSacrifices,sumFusions,sumAllyDeaths,sumAllySacrificeDeaths,sumEnemyDeaths,sumBurnDamage,sumPoisonDamage,sumExecuteKills,queueEmergencies,triggerDrops,actionLimits,cardPlays");
+            b.Append('\n');
             foreach (string classId in Runs.Select(r => r.ClassId).Distinct())
             {
                 var row = Aggregate(classId);
@@ -136,9 +139,40 @@ namespace DarkLegion.Sim
                     CsvNum(row.AvgFusions),
                     CsvText(row.ConcentratedNode),
                     CsvText(row.ReasonText)));
+                if (metrics) b.Append(',').Append(MetricsCsv(classId));
                 b.Append('\n');
             }
             File.WriteAllText(path, b.ToString(), new UTF8Encoding(false));
+        }
+
+        string MetricsCsv(string classId)
+        {
+            var rows = Runs.Where(r => r.ClassId == classId && r.Metrics != null).SelectMany(r => r.Metrics.Battles).ToList();
+            var cards = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            foreach (var row in rows)
+            {
+                if (!row.CardPlaysKnown) continue;
+                foreach (var pair in row.Played)
+                {
+                    int n;
+                    cards.TryGetValue(pair.Key, out n);
+                    cards[pair.Key] = n + pair.Value;
+                }
+            }
+            string cardText = string.Join(";", cards.Select(p => p.Key + ":" + p.Value.ToString(CultureInfo.InvariantCulture)));
+            return string.Join(",",
+                rows.Sum(r => r.Sacrifices).ToString(CultureInfo.InvariantCulture),
+                rows.Sum(r => r.Fusions).ToString(CultureInfo.InvariantCulture),
+                rows.Sum(r => r.AllyDeaths).ToString(CultureInfo.InvariantCulture),
+                rows.Sum(r => r.AllySacrificeDeaths).ToString(CultureInfo.InvariantCulture),
+                rows.Sum(r => r.EnemyDeaths).ToString(CultureInfo.InvariantCulture),
+                rows.Sum(r => r.BurnDamage).ToString(CultureInfo.InvariantCulture),
+                rows.Sum(r => r.PoisonDamage).ToString(CultureInfo.InvariantCulture),
+                rows.Sum(r => r.ExecuteKills).ToString(CultureInfo.InvariantCulture),
+                rows.Count(r => r.QueueEmergency).ToString(CultureInfo.InvariantCulture),
+                rows.Count(r => r.TriggerDropped).ToString(CultureInfo.InvariantCulture),
+                rows.Count(r => r.ActionLimit).ToString(CultureInfo.InvariantCulture),
+                CsvText(cardText));
         }
 
         void WriteClass(StringBuilder b, string classId)

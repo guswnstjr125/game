@@ -405,7 +405,103 @@ namespace DarkLegion.Sim.Tests
             finally { Cleanup(path); }
         }
 
-        static SimReport Run(string classId, string scope, string policy, int maxFloor = 1, int? maxActions = null, long seed = 2026)
+        [Test]
+        public void Watch_CountsOneSacrificeDeath()
+        {
+            var ctx = Scripted(new[] { "NEC_ACT_001", "NEC_MON_001", "NEC_MON_011" }, 80, null, true, 2);
+            var watch = BattleWatch.Attach(ctx);
+            var policy = PolicyFactory.Create("nec-v1", "NEC", 2026);
+            policy.BeginBattle();
+            policy.PlayMainPhase(ctx, 1);
+            Assert.AreEqual(0, policy.RejectedPlays);
+            Assert.AreEqual(1, ctx.MetaSacrifices);
+            Assert.AreEqual(1, watch.AllySacrificeDeaths);
+            Assert.AreEqual(0, watch.AllyDeaths);
+            Assert.AreEqual(0, ctx.MetaNonSacrificeAllyDeaths);
+            watch.Note("[Queue] trigger depth 9 > 8, dropped Damage");
+            watch.Note("[Queue] EMERGENCY: queue count");
+            Assert.IsTrue(watch.TriggerDropped);
+            Assert.IsTrue(watch.QueueEmergency);
+        }
+
+        [Test]
+        public void Metrics_DoNotChangeNecBotResult_AndLeaveCardCountsUnknown()
+        {
+            var plain = Run("NEC", "battle", "nec-bot");
+            var measured = Run("NEC", "battle", "nec-bot", metrics: true);
+            var metrics = measured.Metrics;
+            measured.Metrics = null;
+            Assert.AreEqual(plain.ToJson(), measured.ToJson());
+            Assert.IsFalse(metrics.Battles[0].CardPlaysKnown);
+            Assert.AreEqual(0, metrics.Battles[0].Played.Count);
+            Assert.IsNull(metrics.Battles[0].SummonCardPlays);
+            Assert.AreEqual(plain.Battles[0].SacrificeCount, metrics.Battles[0].Sacrifices);
+            Assert.AreEqual(plain.Battles[0].FusionCount, metrics.Battles[0].Fusions);
+            Assert.AreEqual(plain.Battles[0].NetHp, metrics.Battles[0].NetHp);
+            Assert.AreEqual(plain.Battles[0].SacrificeCount, metrics.Battles[0].AllySacrificeDeaths);
+            Assert.That(metrics.OwnedRelics, Does.Contain("REL_BLOOD_CHALICE"));
+        }
+
+        [Test]
+        public void Metrics_CommonV1_CardUsesMatchCoreCount()
+        {
+            var report = Run("NEC", "battle", "common-v1", metrics: true);
+            var battle = report.Battles[0];
+            var metrics = report.Metrics.Battles[0];
+            Assert.IsTrue(metrics.CardPlaysKnown);
+            Assert.AreEqual(battle.CardsPlayed, metrics.Played.Values.Sum());
+            Assert.AreEqual(0, metrics.Failed.Values.Sum());
+            Assert.AreEqual(battle.SacrificeCount, metrics.Sacrifices);
+            Assert.AreEqual(battle.SacrificeCount, metrics.AllySacrificeDeaths);
+            Assert.AreEqual(battle.FusionCount, metrics.Fusions);
+            Assert.Greater(metrics.EnemyDeaths, 0);
+            Assert.Greater(metrics.SummonCardPlays.Value, 0);
+            Assert.IsFalse(metrics.QueueEmergency);
+            Assert.IsFalse(metrics.ActionLimit);
+        }
+
+        [Test]
+        public void Metrics_ActionLimit_IsRecorded()
+        {
+            var report = Run("NEC", "battle", "common-v1", maxActions: 1, metrics: true);
+            Assert.AreEqual("ActionBudget", report.Reason);
+            Assert.IsTrue(report.Metrics.Battles[0].ActionLimit);
+        }
+
+        [Test]
+        public void Metrics_CsvAddsColumns_DefaultCsvDoesNot()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "dl-metrics-" + System.Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                string json = Path.Combine(dir, "out.json");
+                string csv = Path.Combine(dir, "out.csv");
+                var plain = SimOptions.Parse(new[] { "--class", "NEC", "--seed", "2026", "--scope", "battle", "--policy", "nec-bot", "--output", json, "--csv", csv }, out string error);
+                Assert.IsNull(error, error);
+                var batch = new SimBatch { Scope = plain.Scope, MaxFloor = plain.MaxFloor, SeedStart = plain.Seed, Count = 1, Policy = plain.Policy };
+                batch.Runs.Add(new RunSimulator().Run(plain));
+                batch.WriteCsv(csv);
+                string text = File.ReadAllText(csv);
+                Assert.That(text, Does.Not.Contain("sumEnemyDeaths"));
+
+                var measuredOptions = SimOptions.Parse(new[] { "--class", "NEC", "--seed", "2026", "--scope", "battle", "--policy", "common-v1", "--metrics", "--output", json, "--csv", csv }, out error);
+                Assert.IsNull(error, error);
+                var measured = new SimBatch { Scope = measuredOptions.Scope, MaxFloor = measuredOptions.MaxFloor, SeedStart = measuredOptions.Seed, Count = 1, Policy = "common-v1" };
+                measured.Runs.Add(new RunSimulator().Run(measuredOptions));
+                measured.WriteCsv(csv);
+                string with = File.ReadAllText(csv);
+                Assert.That(with, Does.Contain("sumEnemyDeaths"));
+                Assert.That(with, Does.Contain("cardPlays"));
+                Assert.That(with, Does.Contain("NEC_"));
+            }
+            finally
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+        }
+
+        static SimReport Run(string classId, string scope, string policy, int maxFloor = 1, int? maxActions = null, long seed = 2026, bool metrics = false)
         {
             string path = TempOutput();
             try
@@ -415,6 +511,7 @@ namespace DarkLegion.Sim.Tests
                     "--class", classId, "--seed", seed.ToString(), "--scope", scope, "--policy", policy,
                     "--max-floor", maxFloor.ToString(), "--output", path
                 };
+                if (metrics) args.Add("--metrics");
                 if (maxActions.HasValue)
                 {
                     args.Add("--max-actions");
