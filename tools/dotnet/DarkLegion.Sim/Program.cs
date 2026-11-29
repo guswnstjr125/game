@@ -48,7 +48,7 @@ namespace DarkLegion.Sim
 
         static string Help()
         {
-            return "DarkLegion.Sim — 헤드리스 시뮬레이터 (정책 nec-bot)\n"
+            return "DarkLegion.Sim — 헤드리스 시뮬레이터\n"
                 + "dotnet run --project tools/dotnet/DarkLegion.Sim -- --class NEC --seed 2026 --scope battle --output <파일>\n"
                 + "dotnet run --project tools/dotnet/DarkLegion.Sim -- --class ALL --seed 2026 --count 10 --scope floor --max-floor 1 --output <파일> --csv <파일>\n"
                 + "--class NEC|ELE|BEA|HOL|ALL   필수. ALL은 네 클래스가 같은 시드 목록을 순서대로 돈다\n"
@@ -60,6 +60,8 @@ namespace DarkLegion.Sim
                 + "--max-actions 1~40            기본 40. 40 미만으로 턴이 막히면 ActionBudget\n"
                 + "--output <파일>               필수. 있으면 덮어쓴다. QA·사용자 저장은 거부\n"
                 + "--csv <파일>                  클래스별 집계. 없으면 만들지 않는다\n"
+                + "--policy <이름>               기본 nec-bot. common-v1, class-v1, nec-v1, ele-v1, bea-v1, hol-v1, greedy, random\n"
+                + "                              class-v1은 클래스별 전략으로 바뀐다. 정책 난수는 전투 난수와 분리된다\n"
                 + "--verbose                     노드 로그\n"
                 + "단일 실행 JSON은 이전과 같다. count>1 또는 ALL은 실행 목록과 집계 JSON이다.\n"
                 + "종료 코드: 0 전부 완료·런 승리, 1 규칙상 패배가 있음, 2 패배 없이 중단, 3 입력·오류\n"

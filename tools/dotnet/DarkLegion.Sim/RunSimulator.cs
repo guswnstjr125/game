@@ -45,7 +45,8 @@ namespace DarkLegion.Sim
                 run = RunSave.Restore(store.LoadRun());
                 var startCards = run.Deck.Select(c => c.CardId).ToList();
                 var startRelics = run.Relics.ToList();
-                var bot = new SimBot();
+                var policy = PolicyFactory.Create(options.Policy, options.ClassId, options.Seed);
+                report.Policy = policy.Name;
                 int steps = 0;
                 while (report.Status == null)
                 {
@@ -58,7 +59,7 @@ namespace DarkLegion.Sim
 
                     string stopStatus;
                     string stopReason;
-                    run = Advance(options, data, store, bot, run, report, out stopStatus, out stopReason);
+                    run = Advance(options, data, store, policy, run, report, out stopStatus, out stopReason);
                     if (stopStatus != null) return Finish(report, run, startCards, startRelics, stopStatus, stopReason);
                 }
             }
@@ -86,7 +87,7 @@ namespace DarkLegion.Sim
             return report;
         }
 
-        static RunState Advance(SimOptions options, GameDataLoadResult data, SaveFileStore store, SimBot bot, RunState run, SimReport report, out string status, out string reason)
+        static RunState Advance(SimOptions options, GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, SimReport report, out string status, out string reason)
         {
             status = null;
             reason = null;
@@ -101,9 +102,9 @@ namespace DarkLegion.Sim
                 return run;
             }
             if (RunMapSession.IsBattleKind(kind))
-                return Battle(options, store, bot, run, map, kind, report, out status, out reason);
+                return Battle(options, data, store, policy, run, map, kind, report, out status, out reason);
             if (kind == NodeKind.Event)
-                return Event(options, data, store, bot, run, map, report, out status, out reason);
+                return Event(options, data, store, policy, run, map, report, out status, out reason);
             if (kind == NodeKind.Rest)
                 return Rest(store, run, map, out status, out reason);
             if (kind == NodeKind.Shop)
@@ -115,7 +116,7 @@ namespace DarkLegion.Sim
             return run;
         }
 
-        static RunState Battle(SimOptions options, SaveFileStore store, SimBot bot, RunState run, RunMapSession map, NodeKind kind, SimReport report, out string status, out string reason)
+        static RunState Battle(SimOptions options, GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, RunMapSession map, NodeKind kind, SimReport report, out string status, out string reason)
         {
             status = null;
             reason = null;
@@ -125,13 +126,14 @@ namespace DarkLegion.Sim
                 reason = "SaveFailed";
                 return run;
             }
-            return Play(options, store, bot, run, map, map.EnterBattle(), kind, report, out status, out reason);
+            return Play(options, data, store, policy, run, map, map.EnterBattle(), kind, report, out status, out reason);
         }
 
-        static RunState Play(SimOptions options, SaveFileStore store, SimBot bot, RunState run, RunMapSession map, BattleScreenSession session, NodeKind kind, SimReport report, out string status, out string reason)
+        static RunState Play(SimOptions options, GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, RunMapSession map, BattleScreenSession session, NodeKind kind, SimReport report, out string status, out string reason)
         {
             status = null;
             reason = null;
+            policy.BeginBattle();
             int floor = run.Floor;
             int node = run.Node;
             int hpStart = run.CurrentHp;
@@ -153,15 +155,23 @@ namespace DarkLegion.Sim
                     reason = "TurnBudget";
                     return run;
                 }
-                bot.PlayMainPhase(battle, options.MaxActions);
+                policy.PlayMainPhase(battle, options.MaxActions);
                 if (battle.State == BattleState.WaitingReplace || battle.State == BattleState.WaitingDiscard)
                 {
-                    AddBattle(report, battle, kind, floor, node, hpStart, null, null, "UnsupportedAction");
+                    string why = string.IsNullOrEmpty(policy.BlockReason) ? "UnsupportedAction" : policy.BlockReason;
+                    AddBattle(report, battle, kind, floor, node, hpStart, null, null, why);
                     status = "Stopped";
-                    reason = "UnsupportedAction";
+                    reason = policy.Name == "nec-bot" ? "UnsupportedAction" : why;
                     return run;
                 }
-                if (bot.HitActionLimit && options.MaxActions < SimBot.DefaultActionCap)
+                if (!string.IsNullOrEmpty(policy.BlockReason) && battle.Outcome == BattleOutcome.None)
+                {
+                    AddBattle(report, battle, kind, floor, node, hpStart, null, null, policy.BlockReason);
+                    status = "Stopped";
+                    reason = policy.BlockReason;
+                    return run;
+                }
+                if (policy.HitActionLimit && options.MaxActions < SimBot.DefaultActionCap)
                 {
                     AddBattle(report, battle, kind, floor, node, hpStart, null, null, "ActionBudget");
                     status = "Stopped";
@@ -196,6 +206,14 @@ namespace DarkLegion.Sim
                 reason = "InvalidChoice";
                 return run;
             }
+            int cardIndex = policy.ChooseRewardCard(data.Cards, run.StartClass, run.Deck.Select(c => c.CardId).ToList(), view.CardChoices);
+            if (cardIndex < 0 || cardIndex >= view.CardChoices.Length)
+            {
+                AddBattle(report, battle, kind, floor, node, hpStart, null, null, "InvalidChoice", settledHp);
+                status = "Stopped";
+                reason = "InvalidChoice";
+                return run;
+            }
             int? relic = null;
             string relicId = null;
             if (view.NeedsRelicChoice)
@@ -207,12 +225,20 @@ namespace DarkLegion.Sim
                     reason = "InvalidChoice";
                     return run;
                 }
-                relic = 0;
-                relicId = view.RelicChoices[0];
+                int relicIndex = policy.ChooseRewardRelic(run.StartClass, run.Relics, view.RelicChoices);
+                if (relicIndex < 0 || relicIndex >= view.RelicChoices.Length)
+                {
+                    AddBattle(report, battle, kind, floor, node, hpStart, null, null, "InvalidChoice", settledHp);
+                    status = "Stopped";
+                    reason = "InvalidChoice";
+                    return run;
+                }
+                relic = relicIndex;
+                relicId = view.RelicChoices[relicIndex];
             }
-            string cardId = view.CardChoices[0];
+            string cardId = view.CardChoices[cardIndex];
             RunState rewarded;
-            if (!store.SaveRun(map.CaptureBattleReward()) || !ConfirmReward(store, floor, node, 0, relic, out rewarded))
+            if (!store.SaveRun(map.CaptureBattleReward()) || !ConfirmReward(store, floor, node, cardIndex, relic, out rewarded))
             {
                 AddBattle(report, battle, kind, floor, node, hpStart, null, null, "InvalidChoice", settledHp);
                 status = "Stopped";
@@ -277,7 +303,7 @@ namespace DarkLegion.Sim
             return true;
         }
 
-        static RunState Event(SimOptions options, GameDataLoadResult data, SaveFileStore store, SimBot bot, RunState run, RunMapSession map, SimReport report, out string status, out string reason)
+        static RunState Event(SimOptions options, GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, RunMapSession map, SimReport report, out string status, out string reason)
         {
             status = null;
             reason = null;
@@ -311,7 +337,7 @@ namespace DarkLegion.Sim
                     return run;
                 }
                 if (options.Verbose) Console.WriteLine("  forced battle");
-                return Play(options, store, bot, run, forced, forced.ResumeForcedBattle(), NodeKind.Battle, report, out status, out reason);
+                return Play(options, data, store, policy, run, forced, forced.ResumeForcedBattle(), NodeKind.Battle, report, out status, out reason);
             }
             if (!store.SaveEventResult(run, screen.CapturePending()) || !store.ContinueEventAndPersist(store.LoadRun()))
             {

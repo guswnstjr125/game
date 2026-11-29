@@ -15,6 +15,7 @@ namespace DarkLegion.Sim
         public int MaxFloor;
         public long SeedStart;
         public int Count;
+        public string Policy;
 
         public static SimBatch Execute(SimOptions options)
         {
@@ -23,7 +24,8 @@ namespace DarkLegion.Sim
                 Scope = options.Scope,
                 MaxFloor = options.MaxFloor,
                 SeedStart = options.Seed,
-                Count = options.Count
+                Count = options.Count,
+                Policy = options.Policy
             };
             string[] classes = options.ClassId == "ALL" ? AllClasses : new[] { options.ClassId };
             var sim = new RunSimulator();
@@ -43,7 +45,7 @@ namespace DarkLegion.Sim
                         {
                             ClassId = classId,
                             Seed = seed,
-                            Policy = RunSimulator.PolicyName,
+                            Policy = PolicyFactory.Resolve(options.Policy, classId),
                             Scope = options.Scope,
                             MaxFloor = options.MaxFloor,
                             Status = "Error",
@@ -81,7 +83,7 @@ namespace DarkLegion.Sim
         {
             var b = new StringBuilder();
             b.Append("{\n");
-            b.Append("  \"policy\": \"nec-bot\",\n");
+            b.Append("  \"policy\": ").Append(Quote(string.IsNullOrEmpty(Policy) ? "nec-bot" : Policy)).Append(",\n");
             b.Append("  \"scope\": ").Append(Quote(Scope)).Append(",\n");
             b.Append("  \"maxFloor\": ").Append(MaxFloor.ToString(CultureInfo.InvariantCulture)).Append(",\n");
             b.Append("  \"seedStart\": ").Append(SeedStart.ToString(CultureInfo.InvariantCulture)).Append(",\n");
@@ -167,7 +169,7 @@ namespace DarkLegion.Sim
             b.Append("},\n      \"reasons\": {");
             WriteMap(b, row.Reasons);
             b.Append("},\n      \"flags\": {\n");
-            Field(b, "policy", "\"nec-bot\"", true, 4);
+            Field(b, "policy", Quote(string.IsNullOrEmpty(Policy) ? "nec-bot" : Policy), true, 4);
             Field(b, "longBattles", row.LongBattles.ToString(CultureInfo.InvariantCulture), true, 4);
             Field(b, "coreTurnLimitDefeats", row.CoreTurnLimits.ToString(CultureInfo.InvariantCulture), true, 4);
             Field(b, "actionBudgetStops", row.ActionBudgets.ToString(CultureInfo.InvariantCulture), true, 4);

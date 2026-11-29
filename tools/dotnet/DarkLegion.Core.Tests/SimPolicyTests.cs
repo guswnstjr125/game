@@ -1,0 +1,255 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using DarkLegion.Core;
+using DarkLegion.Sim;
+using DarkLegion.Tests.EditMode;
+using NUnit.Framework;
+
+namespace DarkLegion.Sim.Tests
+{
+    /// <summary>
+    /// 시뮬레이터 정책. nec-bot 결과는 시드 2026 첫 전투의 기존 숫자이고, common-v1은 완주를 강제하지 않는다.
+    /// </summary>
+    public class SimPolicyTests
+    {
+        [TestCase("NEC", 4, 80, "NEU_MON_002")]
+        [TestCase("ELE", 5, 66, "NEU_ACT_002")]
+        [TestCase("BEA", 5, 80, "NEU_ACT_002")]
+        [TestCase("HOL", 7, 85, "NEC_ACT_002")]
+        public void NecBot_Seed2026FirstBattle_MatchesExistingResult(string classId, int turns, int hp, string reward)
+        {
+            var report = Run(classId, "battle", "nec-bot");
+            Assert.AreEqual("nec-bot", report.Policy);
+            Assert.AreEqual("ScopeCompleted", report.Status);
+            Assert.IsNull(report.Reason);
+            Assert.AreEqual("F1-N2", report.Run.NextNode);
+            Assert.AreEqual(1, report.Battles.Count);
+            Assert.AreEqual(turns, report.Battles[0].Turns);
+            Assert.AreEqual(hp, report.Battles[0].HpEnd);
+            Assert.AreEqual("Victory", report.Battles[0].Outcome);
+            Assert.AreEqual(reward, report.Battles[0].RewardCard);
+        }
+
+        [TestCase("NEC")]
+        [TestCase("ELE")]
+        [TestCase("BEA")]
+        [TestCase("HOL")]
+        public void CommonV1_FirstBattle_FinishesWithoutIllegalPlay(string classId)
+        {
+            var report = Run(classId, "battle", "common-v1");
+            Assert.AreEqual("common-v1", report.Policy);
+            Assert.That(report.Status, Is.EqualTo("ScopeCompleted").Or.EqualTo("Defeat"));
+            if (report.Status == "Defeat")
+                Assert.That(report.Reason, Is.EqualTo("HPDepleted").Or.EqualTo("CoreTurnLimit").Or.EqualTo("RulesDefeat"));
+            else
+            {
+                Assert.IsNull(report.Reason);
+                Assert.AreEqual("F1-N2", report.Run.NextNode);
+                Assert.AreEqual("Victory", report.Battles[0].Outcome);
+            }
+            Assert.AreEqual(Run(classId, "battle", "common-v1").ToJson(), report.ToJson());
+        }
+
+        [Test]
+        public void CommonV1_ActionBudget_StopsWithoutForcingVictory()
+        {
+            var report = Run("NEC", "battle", "common-v1", maxActions: 1);
+            Assert.AreEqual("Stopped", report.Status);
+            Assert.AreEqual("ActionBudget", report.Reason);
+            Assert.AreEqual("ActionBudget", report.Battles[0].StopReason);
+        }
+
+        [Test]
+        public void UnknownPolicy_IsRejected()
+        {
+            string path = TempOutput();
+            try
+            {
+                var options = SimOptions.Parse(new[] { "--class", "NEC", "--seed", "2026", "--scope", "battle", "--policy", "nope", "--output", path }, out string error);
+                Assert.IsNull(options);
+                Assert.That(error, Does.Contain("정책"));
+            }
+            finally { Cleanup(path); }
+        }
+
+        [Test]
+        public void RewardChoice_NecBotStaysFirst_CommonPrefersClassCard()
+        {
+            var cards = StageOneBattleSim.Loaded().Cards;
+            var choices = new[] { "NEC_MON_001", "ELE_MON_001" };
+            var nec = PolicyFactory.Create("nec-bot", "ELE", 2026);
+            var common = PolicyFactory.Create("common-v1", "ELE", 2026);
+            Assert.AreEqual("ele-v1", PolicyFactory.Create("class-v1", "ELE", 2026).Name);
+            Assert.AreEqual(0, nec.ChooseRewardCard(cards, "ELE", new string[0], choices));
+            Assert.AreEqual(1, common.ChooseRewardCard(cards, "ELE", new string[0], choices));
+            Assert.AreEqual(0, nec.ChooseRewardRelic("NEC", new string[0], new[] { "REL_ABYSS_HEART", "REL_BLOOD_CHALICE" }));
+        }
+
+        [Test]
+        public void CommonV1_FusesWhenFieldIsFull_AndRefusesWithoutCharge()
+        {
+            var loaded = StageOneBattleSim.Loaded();
+            var withCharge = FullField(loaded, 1);
+            var policy = (HeuristicPolicy)PolicyFactory.Create("common-v1", "NEC", 1);
+            policy.BeginBattle();
+            policy.PlayMainPhase(withCharge, 8);
+            Assert.AreEqual(0, policy.RejectedPlays);
+            Assert.IsNull(policy.BlockReason);
+            Assert.GreaterOrEqual(withCharge.FusionHistory.Count, 1);
+            Assert.AreNotEqual(BattleState.WaitingDiscard, withCharge.State);
+            Assert.AreNotEqual(BattleState.WaitingReplace, withCharge.State);
+
+            var noCharge = FullField(loaded, 0);
+            var blocked = PolicyFactory.Create("common-v1", "NEC", 1);
+            blocked.BeginBattle();
+            blocked.PlayMainPhase(noCharge, 8);
+            Assert.AreEqual(0, blocked.RejectedPlays);
+            Assert.AreEqual(0, noCharge.FusionHistory.Count);
+        }
+
+        [TestCase("common-v1")]
+        [TestCase("greedy")]
+        [TestCase("random")]
+        public void Policies_DoNotConsumeBattleRandomWhenOnlyChoosing(string policyName)
+        {
+            var idle = CommandOnly();
+            var played = CommandOnly();
+            var policy = PolicyFactory.Create(policyName, "NEC", 99);
+            policy.BeginBattle();
+            policy.PlayMainPhase(played, 5);
+            Assert.AreEqual(0, policy.RejectedPlays, policy.BlockReason);
+            Assert.AreEqual(idle.Random.NextUInt(), played.Random.NextUInt());
+        }
+
+        [Test]
+        public void RandomPolicy_SameSeed_ReplaysFirstBattle()
+        {
+            string once = PlayDirect("random", "BEA");
+            string twice = PlayDirect("random", "BEA");
+            Assert.AreEqual(once, twice);
+        }
+
+        [TestCase("NEC")]
+        [TestCase("ELE")]
+        [TestCase("BEA")]
+        [TestCase("HOL")]
+        public void CommonV1_DirectBattle_ResolvesWaitsAndRejectsNothing(string classId)
+        {
+            var loaded = StageOneBattleSim.Loaded();
+            var meta = MetaSaveDTO.New();
+            if (classId != "NEC") meta.UnlockedClasses.Add(classId);
+            var run = ClassSelectionFlow.StartNewRun("SIM-POLICY", 2026, classId, meta);
+            var ctx = RunBattle.Start(run, loaded);
+            var policy = PolicyFactory.Create("common-v1", classId, 2026);
+            policy.BeginBattle();
+            int guard = 0;
+            while (ctx.Outcome == BattleOutcome.None && guard++ < 40)
+            {
+                ctx.StartPlayerTurn();
+                if (ctx.Outcome != BattleOutcome.None) break;
+                policy.PlayMainPhase(ctx, 40);
+                Assert.AreEqual(0, policy.RejectedPlays, policy.BlockReason + " " + string.Join(";", policy.Notes));
+                Assert.IsNull(policy.BlockReason);
+                Assert.AreNotEqual(BattleState.WaitingDiscard, ctx.State);
+                Assert.AreNotEqual(BattleState.WaitingReplace, ctx.State);
+                ctx.EndPlayerTurn();
+            }
+            Assert.AreNotEqual(BattleOutcome.None, ctx.Outcome);
+        }
+
+        static string PlayDirect(string policyName, string classId)
+        {
+            var loaded = StageOneBattleSim.Loaded();
+            var meta = MetaSaveDTO.New();
+            if (classId != "NEC") meta.UnlockedClasses.Add(classId);
+            var run = ClassSelectionFlow.StartNewRun("SIM-REPLAY", 2026, classId, meta);
+            var ctx = RunBattle.Start(run, loaded);
+            var policy = PolicyFactory.Create(policyName, classId, 2026);
+            policy.BeginBattle();
+            int guard = 0;
+            while (ctx.Outcome == BattleOutcome.None && guard++ < 40)
+            {
+                ctx.StartPlayerTurn();
+                if (ctx.Outcome != BattleOutcome.None) break;
+                policy.PlayMainPhase(ctx, 40);
+                ctx.EndPlayerTurn();
+            }
+            return ctx.Outcome + ":" + ctx.Turn + ":" + ctx.Player.CurrentHP + ":" + ctx.MetaCardsPlayed + ":" + ctx.MetaSacrifices + ":" + ctx.FusionHistory.Count;
+        }
+
+        static BattleContext FullField(GameDataLoadResult loaded, int charge)
+        {
+            var ctx = new BattleContext(1)
+            {
+                Cards = loaded.Cards,
+                Fusion = loaded.Fusion,
+                EnemyKits = loaded.EnemyKits
+            };
+            int id = 0;
+            var cards = new[] { "NEC_MON_001", "NEC_MON_001" }.Select(cardId => ctx.Cards.Get(cardId).CreateCard(++id, false)).ToList();
+            ctx.Player = new RuntimePlayer("P", 80, new RuntimeDeck(cards, ctx.Random, shuffle: false)) { FusionCharge = charge };
+            for (int i = 0; i < 3; i++)
+            {
+                var token = MonsterFactory.Token(10, 1, 0);
+                Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(token, (SlotPosition)i, ctx));
+            }
+            ctx.Queue.Process();
+            Assert.IsTrue(ctx.Field.PlaceEnemy(new RuntimeEnemy("E1", "ENE_TEST", 80, 1, 0, false), SlotPosition.Front, ctx));
+            ctx.StartPlayerTurn();
+            return ctx;
+        }
+
+        static BattleContext CommandOnly()
+        {
+            var loaded = StageOneBattleSim.Loaded();
+            var ctx = new BattleContext(4)
+            {
+                Cards = loaded.Cards,
+                Fusion = loaded.Fusion,
+                EnemyKits = loaded.EnemyKits
+            };
+            ctx.Player = new RuntimePlayer("P", 80, new RuntimeDeck(new List<RuntimeCard>(), ctx.Random, shuffle: false));
+            Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(MonsterFactory.Token(8, 2, 0), SlotPosition.Front, ctx));
+            ctx.Queue.Process();
+            Assert.IsTrue(ctx.Field.PlaceEnemy(new RuntimeEnemy("E1", "ENE_TEST", 40, 1, 0, false), SlotPosition.Front, ctx));
+            ctx.StartPlayerTurn();
+            return ctx;
+        }
+
+        static SimReport Run(string classId, string scope, string policy, int maxFloor = 1, int? maxActions = null, long seed = 2026)
+        {
+            string path = TempOutput();
+            try
+            {
+                var args = new List<string>
+                {
+                    "--class", classId, "--seed", seed.ToString(), "--scope", scope, "--policy", policy,
+                    "--max-floor", maxFloor.ToString(), "--output", path
+                };
+                if (maxActions.HasValue)
+                {
+                    args.Add("--max-actions");
+                    args.Add(maxActions.Value.ToString());
+                }
+                var options = SimOptions.Parse(args.ToArray(), out string error);
+                Assert.IsNull(error, error);
+                return new RunSimulator().Run(options);
+            }
+            finally { Cleanup(path); }
+        }
+
+        static string TempOutput()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "dl-policy-" + System.Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            return Path.Combine(dir, "out.json");
+        }
+
+        static void Cleanup(string path)
+        {
+            string dir = Path.GetDirectoryName(path);
+            if (dir != null && Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+}

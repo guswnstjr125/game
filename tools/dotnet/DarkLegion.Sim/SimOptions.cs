@@ -14,6 +14,7 @@ namespace DarkLegion.Sim
         public int MaxActions;
         public string OutputPath;
         public bool Verbose;
+        public string Policy;
 
         public static SimOptions Parse(string[] args, out string error)
         {
@@ -27,6 +28,7 @@ namespace DarkLegion.Sim
             string output = null;
             string csv = null;
             int? count = null;
+            string policy = null;
             bool verbose = false;
             var seen = new HashSet<string>(StringComparer.Ordinal);
 
@@ -40,7 +42,8 @@ namespace DarkLegion.Sim
                     continue;
                 }
                 if (key == "--class" || key == "--seed" || key == "--scope" || key == "--max-floor"
-                    || key == "--max-turns" || key == "--max-actions" || key == "--output" || key == "--count" || key == "--csv")
+                    || key == "--max-turns" || key == "--max-actions" || key == "--output" || key == "--count" || key == "--csv"
+                    || key == "--policy")
                 {
                     if (!seen.Add(key)) { error = "같은 옵션이 두 번입니다: " + key; return null; }
                     if (i + 1 >= args.Length || args[i + 1].StartsWith("--")) { error = "값이 없습니다: " + key; return null; }
@@ -79,12 +82,19 @@ namespace DarkLegion.Sim
                         if (!int.TryParse(value, out parsed)) { error = "count는 정수여야 합니다."; return null; }
                         count = parsed;
                     }
+                    else if (key == "--policy") policy = value;
                     continue;
                 }
                 error = "알 수 없는 옵션입니다: " + key;
                 return null;
             }
 
+            if (string.IsNullOrEmpty(policy)) policy = "nec-bot";
+            if (!PolicyFactory.Known(policy))
+            {
+                error = "정책은 nec-bot, common-v1, class-v1, nec-v1, ele-v1, bea-v1, hol-v1, greedy, random 중 하나여야 합니다.";
+                return null;
+            }
             if (classId != "NEC" && classId != "ELE" && classId != "BEA" && classId != "HOL" && classId != "ALL")
             {
                 error = "클래스는 NEC, ELE, BEA, HOL, ALL 중 하나여야 합니다.";
@@ -155,7 +165,8 @@ namespace DarkLegion.Sim
                 OutputPath = full,
                 CsvPath = csvFull,
                 Count = runs,
-                Verbose = verbose
+                Verbose = verbose,
+                Policy = policy
             };
         }
 
@@ -175,7 +186,8 @@ namespace DarkLegion.Sim
                 MaxActions = MaxActions,
                 OutputPath = OutputPath,
                 Verbose = Verbose,
-                Count = 1
+                Count = 1,
+                Policy = Policy
             };
         }
 
