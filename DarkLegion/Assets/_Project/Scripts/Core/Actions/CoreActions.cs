@@ -83,6 +83,13 @@ namespace DarkLegion.Core
             if (hpLoss > 0 && IsEnemyAttack && Source is RuntimeEnemy auraBoss && auraBoss.CanExecuteWithAura(Target))
                 Target.CurrentHP = 0;
             context.ObserveDamage(Target, hpBefore, AttributionCardId, Source == null ? (TeamType?)null : Source.Team);
+            if (IsStatusTick && DotType == StatusType.Burn && Target is RuntimePlayer && context.Player != null)
+            {
+                int actual = System.Math.Max(0, hpBefore - System.Math.Max(0, Target.CurrentHP));
+                int relic = context.Player.CorruptChaliceBurn;
+                if (relic > 0 && actual > 0)
+                    context.MetaChaliceTickDamage += actual < relic ? actual : relic;
+            }
             bool killed = Target.CurrentHP <= 0 && Target.MarkDead();
             if (killed)
             {

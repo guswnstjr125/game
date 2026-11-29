@@ -193,7 +193,13 @@ namespace DarkLegion.Core
         {
             if (ctx.Relics.Contains("REL_CORRUPT_CHALICE"))
             {
-                ctx.Player.Statuses.Apply(StatusType.Burn, 2, ctx);
+                var statuses = ctx.Player.Statuses;
+                int strip = System.Math.Min(ctx.Player.CorruptChaliceBurn, statuses.Stacks(StatusType.Burn));
+                if (strip > 0) statuses.ConsumeBurn(strip);
+                ctx.Player.CorruptChaliceBurn = 0;
+                int before = statuses.Stacks(StatusType.Burn);
+                statuses.Apply(StatusType.Burn, 2, ctx);
+                ctx.Player.CorruptChaliceBurn = statuses.Stacks(StatusType.Burn) - before;
                 ctx.Player.CurrentCrystal += 1;
             }
 

@@ -129,6 +129,11 @@ namespace DarkLegion.Core
         public int FusionCharge { get; set; }
         /// <summary>현재 전투에서 한 번 사용할 수 있는 3층 융합 성소 허가 (D-62).</summary>
         public bool FreeFusionAvailable { get; set; }
+        /// <summary>
+        /// 타락한 성배가 플레이어 Burn 안에 남겨 둔 스택 (D-90). 전투 객체에만 있고 저장하지 않는다.
+        /// 다음 턴 시작에 이 만큼만 걷어 내고 Burn 2를 다시 건다. 다른 출처의 Burn은 남긴다.
+        /// </summary>
+        internal int CorruptChaliceBurn;
 
         /// <summary>충전 추가. 최대 3을 넘지 않는다.</summary>
         public void GainFusionCharge(int amount) => FusionCharge = System.Math.Min(FusionSystem.MaxCharge, FusionCharge + amount);

@@ -154,6 +154,7 @@ namespace DarkLegion.Sim
         public int ExecuteKills;
         public int NetHp;
         public int PlayerDirectDamage;
+        public int ChaliceTickDamage;
         public int PlayerHeal;
         public int PlayerOverheal;
         public int TokenSummons;
@@ -186,6 +187,7 @@ namespace DarkLegion.Sim
             Line(b, "executeKills", ExecuteKills.ToString(CultureInfo.InvariantCulture), true);
             Line(b, "netHp", NetHp.ToString(CultureInfo.InvariantCulture), true);
             Line(b, "playerDirectDamage", PlayerDirectDamage.ToString(CultureInfo.InvariantCulture), true);
+            Line(b, "chaliceTickDamage", ChaliceTickDamage.ToString(CultureInfo.InvariantCulture), true);
             Line(b, "playerHeal", PlayerHeal.ToString(CultureInfo.InvariantCulture), true);
             Line(b, "playerOverheal", PlayerOverheal.ToString(CultureInfo.InvariantCulture), true);
             Line(b, "tokenSummons", TokenSummons.ToString(CultureInfo.InvariantCulture), true);
@@ -286,6 +288,7 @@ namespace DarkLegion.Sim
                 ExecuteKills = battle.MetaExecuteKills,
                 NetHp = hpEnd - hpStart,
                 PlayerDirectDamage = battle.MetaPlayerDirectDamage,
+                ChaliceTickDamage = battle.MetaChaliceTickDamage,
                 PlayerHeal = battle.MetaPlayerHeal,
                 PlayerOverheal = battle.MetaPlayerOverheal,
                 TokenSummons = battle.MetaTokenSummons,

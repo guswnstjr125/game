@@ -113,7 +113,7 @@ namespace DarkLegion.Sim
             var b = new StringBuilder();
             bool metrics = Runs.Any(r => r.Metrics != null);
             b.Append("classId,runs,completed,completedRate,victories,runClearRate,defeats,stopped,errors,denominator,avgNodes,avgFloor,avgTurns,avgNetHp,avgEndHp,avgCardsPlayed,avgSacrifices,avgFusions,concentratedNode,reasons");
-            if (metrics) b.Append(",sumSacrifices,sumFusions,sumAllyDeaths,sumAllySacrificeDeaths,sumEnemyDeaths,sumBurnDamage,sumPoisonDamage,sumExecuteKills,queueEmergencies,triggerDrops,actionLimits,cardPlays,sumDirectDamage,sumHeal,sumOverheal,sumTokenSummons,sumRevives,sumUnattributedDamage,cardDamage");
+            if (metrics) b.Append(",sumSacrifices,sumFusions,sumAllyDeaths,sumAllySacrificeDeaths,sumEnemyDeaths,sumBurnDamage,sumPoisonDamage,sumExecuteKills,queueEmergencies,triggerDrops,actionLimits,cardPlays,sumDirectDamage,sumHeal,sumOverheal,sumTokenSummons,sumRevives,sumUnattributedDamage,cardDamage,sumChaliceTickDamage");
             b.Append('\n');
             foreach (string classId in Runs.Select(r => r.ClassId).Distinct())
             {
@@ -190,7 +190,8 @@ namespace DarkLegion.Sim
                 rows.Sum(r => r.TokenSummons).ToString(CultureInfo.InvariantCulture),
                 rows.Sum(r => r.Revives).ToString(CultureInfo.InvariantCulture),
                 rows.Sum(r => r.UnattributedDamage).ToString(CultureInfo.InvariantCulture),
-                CsvText(dealtText));
+                CsvText(dealtText),
+                rows.Sum(r => r.ChaliceTickDamage).ToString(CultureInfo.InvariantCulture));
         }
 
         void WriteClass(StringBuilder b, string classId)
@@ -271,6 +272,7 @@ namespace DarkLegion.Sim
             }
             b.Append("{\n");
             Field(b, "directDamage", battles.Sum(x => x.PlayerDirectDamage).ToString(CultureInfo.InvariantCulture), true, 4);
+            Field(b, "chaliceTickDamage", battles.Sum(x => x.ChaliceTickDamage).ToString(CultureInfo.InvariantCulture), true, 4);
             Field(b, "heal", battles.Sum(x => x.PlayerHeal).ToString(CultureInfo.InvariantCulture), true, 4);
             Field(b, "overheal", battles.Sum(x => x.PlayerOverheal).ToString(CultureInfo.InvariantCulture), true, 4);
             Field(b, "tokenSummons", battles.Sum(x => x.TokenSummons).ToString(CultureInfo.InvariantCulture), true, 4);

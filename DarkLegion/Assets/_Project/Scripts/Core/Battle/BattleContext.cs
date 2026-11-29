@@ -61,6 +61,8 @@ namespace DarkLegion.Core
         public int MetaPoisonDamage { get; internal set; }
         /// <summary>플레이어 HP가 실제로 줄어든 양. 보호막으로 막힌 양과 순 HP 변화는 빠진다.</summary>
         public int MetaPlayerDirectDamage { get; internal set; }
+        /// <summary>플레이어 Burn 틱으로 잃은 HP 중 타락한 성배 스택을 넘지 않는 양 (D-90). 적 화상 틱은 넣지 않는다.</summary>
+        public int MetaChaliceTickDamage { get; internal set; }
         /// <summary>플레이어에게 적용된 회복. 최대 HP를 넘긴 양은 여기 넣지 않는다.</summary>
         public int MetaPlayerHeal { get; internal set; }
         /// <summary>회복 요청 중 최대 HP 때문에 적용되지 않은 양. 회복 불가·사망은 세지 않는다.</summary>
