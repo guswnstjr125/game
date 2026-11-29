@@ -385,6 +385,35 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(RunOutcome.Victory, run.Outcome, "보스 보상 확정 후 승리 (D-66)");
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void FloorFiveBoss_FixedRelicRemainsUniqueAfterConfirmAndRestore(bool alreadyOwned)
+        {
+            const string shard = "REL_BOSS_5F";
+            var run = Run(11, stage1: false);
+            GoTo(run, 5, 5);
+            run.Relics.AddRange(new[] { "REL_LEG_001", "REL_RARE_003" });
+            if (alreadyOwned) run.Relics.Add(shard);
+
+            var elite = RewardFlow.ForBattle(run, NodeKind.Elite, Data);
+            CollectionAssert.AreEqual(alreadyOwned ? new string[0] : new[] { shard }, elite.RelicChoices);
+            GoTo(run, 5, 9);
+            var pending = RewardFlow.ForBattle(run, NodeKind.Boss, Data);
+            Assert.AreEqual(shard, pending.AutoRelic, "D-16: 고정 유물 보상 표기");
+            var checkpoint = SaveJson.Read(SaveJson.Write(RunSave.CaptureRewardPending(run, pending)));
+            var restored = RunSave.Restore(checkpoint);
+            Assert.AreEqual(alreadyOwned ? 1 : 0, restored.Relics.Count(id => id == shard));
+            int gold = restored.Gold;
+
+            var restoredReward = RunSave.RestoreReward(checkpoint.Reward);
+            Assert.IsTrue(RewardFlow.Confirm(restored, restoredReward, null, null));
+            Assert.IsFalse(RewardFlow.Confirm(restored, restoredReward, null, null));
+            Assert.AreEqual(gold + pending.Gold, restored.Gold);
+            CollectionAssert.AreEqual(new[] { "REL_BLOOD_CHALICE", "REL_LEG_001", "REL_RARE_003", shard }, restored.Relics);
+            RunFlow.CompleteNode(restored);
+            Assert.AreEqual(RunOutcome.Victory, restored.Outcome);
+        }
+
         [Test]
         public void Confirm_AddsCardAsNewInstance_OnlyOnce_D67()
         {
