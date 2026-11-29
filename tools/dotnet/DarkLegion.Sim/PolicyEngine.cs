@@ -9,7 +9,14 @@ namespace DarkLegion.Sim
     {
         Score,
         Greedy,
-        Random
+        Random,
+        /// <summary>
+        /// 정령사 비교용. 기존 Score·Greedy·Random 점수는 쓰지 않는다.
+        /// 적이 공격·광역을 예고하면 화염 장벽과 방어를 먼저 고른다.
+        /// 플레이어 HP가 낮거나 화상을 입었으면 회복을 공격보다 앞세운다.
+        /// 즉사 위험이 없으면 화상 누적과 그 화상을 소모하는 피해를 고르고, 비용이 큰 카드는 점수를 깎는다.
+        /// </summary>
+        Guard
     }
 
     /// <summary>
@@ -626,6 +633,7 @@ namespace DarkLegion.Sim
         {
             if (_kind == PickKind.Random) return 1;
             if (_kind == PickKind.Greedy) return GreedyScore(draft);
+            if (_kind == PickKind.Guard) return GuardScore(ctx, draft);
             if (draft.Kind == "sacrifice")
             {
                 int score = 480 + draft.CrystalGain * 15;
@@ -644,6 +652,67 @@ namespace DarkLegion.Sim
             if (draft.Kind == "target") return 70;
             if (draft.Kind == "move") return 160;
             return CardScore(ctx, draft);
+        }
+
+        int GuardScore(BattleContext ctx, Draft draft)
+        {
+            bool threatened = IncomingAttack(ctx);
+            int ratio = HpRatio(ctx);
+            bool pressed = threatened && ratio <= 55;
+            if (draft.Kind == "command")
+            {
+                bool defend = draft.Key != null && draft.Key.EndsWith(":Defend", System.StringComparison.Ordinal);
+                if (threatened && defend) return 900;
+                if (!threatened && !defend) return 80;
+                return 30;
+            }
+            if (draft.Kind == "target") return threatened ? 40 : 120;
+            if (draft.Kind == "move") return 20;
+            if (draft.Kind == "sacrifice") return pressed ? 10 : 80 + draft.CrystalGain;
+            if (draft.Kind == "fuse") return pressed ? 10 : 200;
+            var def = ctx.Cards == null ? null : ctx.Cards.Get(draft.CardId);
+            if (def == null) return 1;
+            if (def.Id == "ELE_SKL_002") return threatened ? 1400 : 500;
+            if (draft.Survival)
+            {
+                int score = 400;
+                if (threatened) score += 700;
+                if (ratio < 60) score += 400;
+                if (PlayerBurned(ctx) && def.Params.ContainsKey("Heal")) score += 300;
+                return score - draft.Cost * 10;
+            }
+            int enemyBurn = EnemyBurnStacks(ctx);
+            if (def.Id == "ELE_ACT_004" || def.Id == "ELE_SKL_003")
+                return pressed ? 200 : 800 + enemyBurn * 20 - draft.Cost * 10;
+            if (def.Params.ContainsKey("Burn") && !pressed)
+                return 700 + (enemyBurn < 6 ? 200 : 0) - draft.Cost * 10;
+            if (draft.Kill && !pressed) return 1100 + draft.EstimatedDamage - draft.Cost * 10;
+            if (draft.EstimatedDamage > 0)
+                return (pressed ? 300 : 650) + draft.EstimatedDamage * 2 - draft.Cost * 15;
+            if (draft.IsSummon)
+                return pressed ? 250 : 600 + draft.Level * 20 - draft.Cost * 10;
+            return pressed ? 50 : 200 - draft.Cost * 5;
+        }
+
+        bool IncomingAttack(BattleContext ctx)
+        {
+            foreach (var enemy in ctx.Enemies)
+            {
+                if (!enemy.IsTargetable) continue;
+                var kind = ctx.IntentOf(enemy);
+                if (kind == IntentKind.SingleAttack || kind == IntentKind.AoE) return true;
+            }
+            return false;
+        }
+
+        static int EnemyBurnStacks(BattleContext ctx)
+        {
+            int stacks = 0;
+            foreach (var enemy in ctx.Enemies)
+            {
+                if (enemy.IsTargetable) stacks += enemy.Statuses.Stacks(StatusType.Burn);
+            }
+            return stacks;
         }
 
         int GreedyScore(Draft draft)
@@ -803,6 +872,7 @@ namespace DarkLegion.Sim
 
         UnitCommand DesiredCommand(BattleContext ctx)
         {
+            if (_kind == PickKind.Guard && IncomingAttack(ctx)) return UnitCommand.Defend;
             int ratio = HpRatio(ctx);
             if (_bias == "BEA") return ratio <= 15 ? UnitCommand.Defend : UnitCommand.Attack;
             if (_bias == "HOL" || _bias == "ELE") return ratio <= 40 ? UnitCommand.Defend : UnitCommand.Attack;

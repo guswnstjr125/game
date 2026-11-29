@@ -59,6 +59,7 @@ namespace DarkLegion.Sim
                 case "hol-v1":
                 case "greedy":
                 case "random":
+                case "ele-guard-v1":
                     return true;
                 default:
                     return false;
@@ -88,6 +89,7 @@ namespace DarkLegion.Sim
                 case "hol-v1": return new HeuristicPolicy("hol-v1", "HOL", PickKind.Score, policySeed);
                 case "greedy": return new HeuristicPolicy("greedy", string.IsNullOrEmpty(classId) ? "common" : classId, PickKind.Greedy, policySeed);
                 case "random": return new HeuristicPolicy("random", string.IsNullOrEmpty(classId) ? "common" : classId, PickKind.Random, policySeed);
+                case "ele-guard-v1": return new HeuristicPolicy("ele-guard-v1", "ELE", PickKind.Guard, policySeed);
                 default: throw new System.InvalidOperationException("unknown policy " + requested);
             }
         }

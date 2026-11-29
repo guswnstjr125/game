@@ -655,6 +655,53 @@ namespace DarkLegion.Sim.Tests
         }
 
         [Test]
+        public void EleGuard_PrefersFlameBarrierWhenEnemyWillAttack()
+        {
+            Assert.IsTrue(PolicyFactory.Known("ele-guard-v1"));
+            Assert.AreEqual("ele-v1", PolicyFactory.Resolve("class-v1", "ELE"));
+            Assert.AreEqual("ele-guard-v1", PolicyFactory.Create("ele-guard-v1", "ELE", 1).Name);
+
+            var threatened = GuardChoice(true);
+            var calm = GuardChoice(false);
+            Assert.AreEqual("ELE_ACT_002", PlayedBy("ele-v1", threatened));
+            Assert.AreEqual("ELE_SKL_002", PlayedBy("ele-guard-v1", threatened));
+            Assert.AreEqual("ELE_ACT_002", PlayedBy("ele-guard-v1", calm));
+        }
+
+        static string PlayedBy(string policyName, BattleContext ctx)
+        {
+            var policy = PolicyFactory.Create(policyName, "ELE", 7);
+            policy.BeginBattle();
+            policy.PlayMainPhase(ctx, 1);
+            Assert.AreEqual(0, policy.RejectedPlays, policy.BlockReason);
+            Assert.AreEqual(1, policy.Tally.Played.Count);
+            return policy.Tally.Played.Keys.Single();
+        }
+
+        static BattleContext GuardChoice(bool attackIntent)
+        {
+            var loaded = StageOneBattleSim.Loaded();
+            var ctx = new BattleContext(11)
+            {
+                Cards = loaded.Cards,
+                Fusion = loaded.Fusion,
+                EnemyKits = loaded.EnemyKits
+            };
+            int id = 0;
+            var cards = new[] { "ELE_SKL_002", "ELE_ACT_002" }.Select(cardId => loaded.Cards.Get(cardId).CreateCard(++id, false)).ToList();
+            ctx.Player = new RuntimePlayer("P", 80, new RuntimeDeck(cards, ctx.Random, shuffle: false)) { CurrentHP = 70 };
+            Assert.IsTrue(ctx.Field.PlaceEnemy(new RuntimeEnemy("E1", "ENE_TEST", 40, 6, 0, false), SlotPosition.Front, ctx));
+            ctx.StartPlayerTurn();
+            ctx.Player.CurrentHP = 70;
+            ctx.Player.CurrentCrystal = 3;
+            var intent = attackIntent
+                ? new EnemyActionDef { ActionType = "Attack", Value = 8 }
+                : new EnemyActionDef { ActionType = "GainShield", Value = 4 };
+            ctx.Intents[ctx.Enemies[0]] = new List<EnemyActionDef> { intent };
+            return ctx;
+        }
+
+        [Test]
         public void SaveFailed_Seed2389_IsLethalEventNotASaveBug()
         {
             var report = Run("HOL", "floor", "random", maxFloor: 5, seed: 2389);
