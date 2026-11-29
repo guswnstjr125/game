@@ -849,6 +849,35 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
+        public void Archangel_RevivesItselfOnceWhenF4AuraExecutesIt()
+        {
+            // 대천사 최대 HP 30, 뒷열 DEF 5. 오라 25%는 HP*100 <= 750, 즉 7 이하.
+            // 공격 6 - DEF 5 = 1. 8 → 7 이면 처형. 같은 사망은 1회이고 자신은 HP 5로 돌아온다 (D-87·D-88).
+            UseFullCardCatalog();
+            var angel = Summon("HOL_MON_012", SlotPosition.Back);
+            var card = angel.SourceCard;
+            var boss = new RuntimeEnemy("F4", "ENE_4F_BOS_001", 87, 14, 0, true);
+            _ctx.Field.PlaceEnemy(boss, SlotPosition.Front, _ctx);
+            EnemyAi.Execute(_ctx, boss, new EnemyActionDef { ActionType = "ExecuteAura", Value = 25, Duration = 2 });
+            var hit = new EnemyActionDef { ActionType = "AoE", Value = 6 };
+            angel.CurrentHP = 8;
+            EnemyAi.Execute(_ctx, boss, hit);
+            _ctx.Queue.Process();
+            Assert.IsFalse(angel.IsDead);
+            Assert.AreEqual(5, angel.CurrentHP);
+            Assert.IsTrue(angel.ArchangelRevivalUsed);
+            Assert.AreEqual(SlotPosition.Back, _ctx.Field.PositionOf(angel));
+            Assert.AreSame(card, _ctx.Player.Deck.OnField.Single(c => c.InstanceId == card.InstanceId));
+            Assert.IsFalse(_ctx.Graveyard.Contains(angel));
+
+            angel.CurrentHP = 8;
+            EnemyAi.Execute(_ctx, boss, hit);
+            _ctx.Queue.Process();
+            Assert.IsTrue(angel.IsDead);
+            Assert.AreEqual(1, _ctx.Graveyard.Count(m => ReferenceEquals(m, angel)));
+        }
+
+        [Test]
         public void Archangel_ExcludesSacrificeAndTokenButCanReviveItself()
         {
             UseFullCardCatalog(); var angel = Summon("HOL_MON_012", SlotPosition.Back); var sacrificed = Summon("NEC_MON_001", SlotPosition.Front);
