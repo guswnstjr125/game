@@ -116,6 +116,59 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(1, _ctx.Graveyard.Count(m => ReferenceEquals(m, sacrificed)));
         }
 
+        [TestCase(17, 4)] // 17 -> 11 -> 5, then Burn -> 4 without execution.
+        [TestCase(16, 0)] // 16 -> 10 -> 4: the second attack executes.
+        [TestCase(4, 0)]  // Already below the threshold: the first attack leaves 3 HP.
+        public void F4Aura_PhaseThreeAttacksBeforeStatusTicks(int startingHp, int expectedHp)
+        {
+            var loaded = LoadDesign();
+            Assert.IsEmpty(loaded.Errors, string.Join("\n", loaded.Errors));
+            _ctx.BossPatterns = loaded.BossPatterns;
+            var knight = Ally(SlotPosition.Front, hp: 19, def: 3);
+            var boss = Boss("ENE_4F_BOS_001", hp: 87, atk: 14, def: 3);
+            boss.CurrentHP = 40;
+            Turn();
+            Assert.AreEqual(2, boss.ExecuteAuraTurns);
+
+            knight.CurrentHP = startingHp;
+            knight.Statuses.Apply(StatusType.Burn, 1, _ctx);
+            boss.CurrentHP = 16;
+            boss.Statuses.Apply(StatusType.Poison, 16, _ctx);
+            boss.Statuses.Apply(StatusType.Weak, 1, _ctx);
+            if (startingHp == 4)
+                knight.Statuses.Apply(StatusType.Shield, 5, _ctx);
+
+            Turn();
+
+            Assert.AreEqual(3, _ctx.BossPhaseOf(boss));
+            Assert.AreEqual(BattleOutcome.Victory, _ctx.Outcome);
+            Assert.AreEqual(expectedHp, knight.CurrentHP);
+            Assert.AreEqual(expectedHp == 0, knight.IsDead);
+            if (expectedHp > 0)
+                Assert.AreEqual(2, knight.Statuses.Stacks(StatusType.Vulnerable));
+        }
+
+        [Test]
+        public void F4Aura_DefeatedBossSkipsAnnouncedAttacks()
+        {
+            var loaded = LoadDesign();
+            Assert.IsEmpty(loaded.Errors, string.Join("\n", loaded.Errors));
+            _ctx.BossPatterns = loaded.BossPatterns;
+            var ally = Ally(SlotPosition.Front, hp: 40, atk: 8);
+            var boss = Boss("ENE_4F_BOS_001", hp: 87, atk: 14, def: 3);
+            boss.CurrentHP = 40;
+            Turn();
+            Assert.AreEqual(2, boss.ExecuteAuraTurns);
+
+            ally.CurrentHP = 10;
+            boss.CurrentHP = 4;
+            _ctx.StartPlayerTurn();
+            Assert.AreEqual(IntentKind.SingleAttack, _ctx.IntentOf(boss));
+            Assert.AreEqual(BattleOutcome.Victory, _ctx.EndPlayerTurn());
+            Assert.AreEqual(10, ally.CurrentHP);
+            Assert.AreEqual(0, ally.Statuses.Stacks(StatusType.Vulnerable));
+        }
+
         [Test]
         public void BOSS_1F_P1_T0_SingleAttackOnFront()
         {
