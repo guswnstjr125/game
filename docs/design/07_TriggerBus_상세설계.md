@@ -94,9 +94,9 @@ public class TriggerDefinition : ScriptableObject
 | EventType | Payload 타입 | 필드 예 |
 |-----------|--------------|---------|
 | OnDamageTaken / OnDamageDealt | `DamageEventPayload` | BaseDamage, FinalDamage, IsCritical, DamageType |
-| OnDeath | `DeathEventPayload` | WasPlayerUnit, DeathrattlePending |
+| OnDeath | Core `UnitDied` | 사망 개체, 희생 여부 |
 | OnCardPlayed | `CardPlayedPayload` | RuntimeCard, CardData.Id |
-| OnSacrifice | `SacrificePayload` | SacrificedUnit, CrystalGained |
+| OnSacrifice | 희생 표시가 있는 `UnitDied` | 희생 개체. Crystal은 앞서 지급 |
 | OnStatusApplied | `StatusAppliedPayload` | StatusId, Stack, Duration |
 | OnDraw | `DrawPayload` | RuntimeCard |
 | OnStatusApplyAttempt | `StatusApplyAttemptPayload` | StatusId, Stack, WasNegated |
@@ -169,10 +169,10 @@ public void Publish(TriggerContext ctx)
 | 시점 | EventType | 호출 주체 |
 |------|-----------|-----------|
 | DamageAction Execute 내 | OnDamageTaken / OnDamageDealt | DamageAction (파이프라인 06_전투_코어_상세설계.md §11) |
-| DeathAction Execute 내 | OnDeath | DeathAction |
+| DeathAction Execute 내, 슬롯 제거 전 | UnitDied (OnDeath) | 사망 개체와 희생 여부 전달 |
 | TurnManager | OnTurnStart / OnTurnEnd | TurnManager |
 | CardResolver 완료 후 | OnCardPlayed | CardResolver |
-| SacrificeAction | OnSacrifice | SacrificeAction |
+| SacrificeAction | Crystal 지급 → 희생 표시가 있는 DeathAction 등록 | 희생 전용 효과는 UnitDied에서 희생 여부로 판별 |
 | SummonAction | OnSummon | SummonAction |
 
 ### 5.3 Priority 충돌·상쇄
@@ -182,7 +182,7 @@ public void Publish(TriggerContext ctx)
 | 동일 Priority 다수 | OrderInPriority → 등록 순 (결정적) |
 | Before에서 무효화 | `NegateStatusApply` 등은 Payload에 `WasNegated=true` 설정, After 구독자는 스킵 |
 | 서로 반대 효과 | **별도 Merge 없음** — Queue 순서대로 실행. 기획 의도는 OrderInPriority로 조정 |
-| OnDeath 연쇄 | Death Queue Flush **이후** Trigger Flush에서 Deathrattle 처리 (06_전투_코어_상세설계.md §12) |
+| OnDeath 연쇄 | Death Queue Flush **이후** Trigger Flush에서 Deathrattle·자동 부활 처리. 부활 자체는 UnitDied를 발행하지 않는다 (`06` §12) |
 
 ---
 

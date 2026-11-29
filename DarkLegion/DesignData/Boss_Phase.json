@@ -106,8 +106,8 @@
       "Phase": 2,
       "HP_Pct_Min": 20,
       "HP_Pct_Max": 50,
-      "Summary": "Execute 상향",
-      "TurnCycle_T0": "Execute 임계 25%로 상향 오라 2턴",
+      "Summary": "공격 피해 후 처형 오라",
+      "TurnCycle_T0": "오라 2턴 발동, 공격으로 HP를 잃고 생존한 대상은 HP 25% 이하 시 처형",
       "TurnCycle_T1": "광역 7",
       "TurnCycle_T2": "Shield 제거"
     },
