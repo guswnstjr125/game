@@ -655,6 +655,16 @@ namespace DarkLegion.Sim.Tests
         }
 
         [Test]
+        public void SaveFailed_Seed2389_IsLethalEventNotASaveBug()
+        {
+            var report = Run("HOL", "floor", "random", maxFloor: 5, seed: 2389);
+            Assert.AreEqual("Defeat", report.Status, report.Summary());
+            Assert.AreEqual("HPDepleted", report.Reason);
+            Assert.AreEqual(0, report.Run.Hp);
+            Assert.AreEqual("F2-N3", report.Run.NextNode);
+        }
+
+        [Test]
         public void RulesDefeat_Seed2037_IsStaleRunHpNotACombatRule()
         {
             var report = Run("BEA", "floor", "greedy", maxFloor: 5, seed: 2037, metrics: true);

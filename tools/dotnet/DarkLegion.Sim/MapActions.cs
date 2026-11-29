@@ -115,6 +115,19 @@ namespace DarkLegion.Sim
                 reason = "InvalidChoice";
                 return RunSave.Restore(store.LoadRun());
             }
+            if (run.Outcome != RunOutcome.InProgress)
+            {
+                if (!SaveTerminalEvent(store, run))
+                {
+                    status = "Error";
+                    reason = "SaveFailed";
+                    return run;
+                }
+                status = "Defeat";
+                reason = run.CurrentHp <= 0 ? "HPDepleted" : "RulesDefeat";
+                if (options.Verbose) Console.WriteLine("  event defeat option=" + screen.Result.Option + " hp=" + run.CurrentHp);
+                return run;
+            }
             if (screen.Result.ForcedBattle)
             {
                 if (!store.SaveEventResult(run, screen.CapturePending()) || !store.ContinueEventAndPersist(store.LoadRun()))
@@ -138,6 +151,23 @@ namespace DarkLegion.Sim
             run = RunSave.Restore(store.LoadRun());
             if (options.Verbose) Console.WriteLine("  event option=" + screen.Result.Option + " next=" + run.CurrentNodeId);
             return run;
+        }
+
+        static bool SaveTerminalEvent(SaveFileStore store, RunState run)
+        {
+            try
+            {
+                var settlement = MetaProgression.CreateSettlement(run, MetaSaveDTO.New());
+                return store.SaveRun(RunSave.CaptureSettlement(run, settlement));
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+            catch (FormatException)
+            {
+                return false;
+            }
         }
 
         public static RunState PlayRest(SaveFileStore store, GameDataLoadResult data, IBattlePolicy policy, RunState run, RunMapSession map, out string status, out string reason)
