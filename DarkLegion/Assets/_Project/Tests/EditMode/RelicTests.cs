@@ -378,6 +378,148 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(4, both.Player.CurrentCrystal, "둘째 +1");
         }
 
+        // ---------- 타락한 성배: 자기 화상은 매 턴 2, 다른 화상은 유지 ----------
+
+        private static BattleContext CorruptChaliceFight(bool withRelic)
+        {
+            var ctx = new BattleContext(4)
+            {
+                Player = new RuntimePlayer("P", 80, new RuntimeDeck(new RuntimeCard[0], new BattleRandom(4)))
+            };
+            ctx.Player.CurrentHP = 80;
+            if (withRelic) ctx.Relics.Add("REL_CORRUPT_CHALICE");
+            RelicEffects.Attach(ctx);
+            Assert.IsTrue(ctx.Field.PlaceEnemy(new RuntimeEnemy("E", "ENE_1F_GHO_001", 500, 0, 0, false), SlotPosition.Front, ctx));
+            return ctx;
+        }
+
+        private static int CloseTurn(BattleContext ctx)
+        {
+            int before = ctx.Player.CurrentHP;
+            ctx.EndPlayerTurn();
+            return before - System.Math.Max(0, ctx.Player.CurrentHP);
+        }
+
+        [Test]
+        public void CorruptChalice_Alone_Deals2PerTurn_AndFourTurnsTotal8()
+        {
+            var ctx = CorruptChaliceFight(true);
+            ctx.StartPlayerTurn();
+            int sum = 0;
+            for (int turn = 1; turn <= 10; turn++)
+            {
+                Assert.AreEqual(2, ctx.Player.Statuses.Stacks(StatusType.Burn), "턴 " + turn + " 시작 스택");
+                Assert.AreEqual(4, ctx.Player.CurrentCrystal, "턴 " + turn + " Crystal 3+1");
+                int loss = CloseTurn(ctx);
+                Assert.AreEqual(2, loss, "턴 " + turn + " 틱");
+                Assert.AreEqual(1, ctx.Player.Statuses.Stacks(StatusType.Burn), "턴 " + turn + " 종료 후 -1");
+                sum += loss;
+                if (turn == 4) Assert.AreEqual(8, sum, "4턴 합은 8. 누적이면 2+3+4+5=14");
+                if (turn < 10) ctx.StartPlayerTurn();
+            }
+            Assert.AreEqual(20, sum, "10턴 합 20");
+            Assert.AreEqual(60, ctx.Player.CurrentHP);
+            Assert.AreEqual(20, ctx.MetaChaliceTickDamage, "잃은 HP 20이 모두 성배 틱이다");
+        }
+
+        [Test]
+        public void CorruptChalice_KeepsOtherBurn_WhileItsOwnStacksRefresh()
+        {
+            var ctx = CorruptChaliceFight(true);
+            ctx.StartPlayerTurn();
+            ctx.Player.Statuses.Apply(StatusType.Burn, 3, ctx);
+            Assert.AreEqual(5, ctx.Player.Statuses.Stacks(StatusType.Burn));
+            Assert.AreEqual(5, CloseTurn(ctx), "유물 2 + 다른 화상 3");
+            Assert.AreEqual(4, ctx.Player.Statuses.Stacks(StatusType.Burn));
+
+            ctx.StartPlayerTurn();
+            Assert.AreEqual(4, ctx.Player.Statuses.Stacks(StatusType.Burn), "다른 화상 2 + 유물 2");
+            Assert.AreEqual(4, CloseTurn(ctx));
+            ctx.StartPlayerTurn();
+            Assert.AreEqual(3, ctx.Player.Statuses.Stacks(StatusType.Burn), "다른 화상 1 + 유물 2");
+            Assert.AreEqual(3, CloseTurn(ctx));
+            ctx.StartPlayerTurn();
+            Assert.AreEqual(2, ctx.Player.Statuses.Stacks(StatusType.Burn), "다른 화상은 사라지고 유물 2만");
+            Assert.AreEqual(2, CloseTurn(ctx));
+        }
+
+        [Test]
+        public void CorruptChalice_CurseBrandBurn_DecaysOnItsOwn()
+        {
+            var loaded = StageOneBattleSim.Loaded();
+            var ctx = CorruptChaliceFight(true);
+            ctx.Cards = loaded.Cards;
+            ctx.StartPlayerTurn();
+            var curse = loaded.Cards.Get("CUR_002").CreateCard(9, false);
+            CurseEffects.OnDrawn(ctx, curse);
+            ctx.Queue.Process();
+            Assert.AreEqual(4, ctx.Player.Statuses.Stacks(StatusType.Burn), "유물 2 + 저주 2");
+            Assert.AreEqual(4, CloseTurn(ctx));
+            ctx.StartPlayerTurn();
+            Assert.AreEqual(3, ctx.Player.Statuses.Stacks(StatusType.Burn), "저주 잔여 1 + 유물 2");
+            Assert.AreEqual(3, CloseTurn(ctx));
+        }
+
+        [Test]
+        public void CorruptChalice_RemoveClearsItsMark_SoLaterBurnIsNotStripped()
+        {
+            var ctx = CorruptChaliceFight(true);
+            ctx.StartPlayerTurn();
+            ctx.Player.Statuses.Remove(StatusType.Burn);
+            Assert.AreEqual(0, CloseTurn(ctx));
+            ctx.Player.Statuses.Apply(StatusType.Burn, 4, ctx);
+            ctx.StartPlayerTurn();
+            Assert.AreEqual(6, ctx.Player.Statuses.Stacks(StatusType.Burn), "남은 다른 화상 4 + 유물 2");
+            Assert.AreEqual(6, CloseTurn(ctx));
+        }
+
+        [Test]
+        public void CorruptChalice_DoesNotChangeEnemyBurnOrAPlayerWithoutTheRelic()
+        {
+            int EnemyAfter(bool relic)
+            {
+                var ctx = CorruptChaliceFight(relic);
+                ctx.StartPlayerTurn();
+                ctx.Enemies[0].Statuses.Apply(StatusType.Burn, 4, ctx);
+                ctx.EndPlayerTurn();
+                return ctx.Enemies[0].Statuses.Stacks(StatusType.Burn);
+            }
+            Assert.AreEqual(3, EnemyAfter(false), "적 화상 4는 턴 종료에 3");
+            Assert.AreEqual(3, EnemyAfter(true));
+
+            var plain = CorruptChaliceFight(false);
+            plain.StartPlayerTurn();
+            Assert.AreEqual(3, plain.Player.CurrentCrystal);
+            plain.Player.Statuses.Apply(StatusType.Burn, 3, plain);
+            Assert.AreEqual(3, CloseTurn(plain));
+            Assert.AreEqual(2, plain.Player.Statuses.Stacks(StatusType.Burn));
+            plain.StartPlayerTurn();
+            Assert.AreEqual(2, CloseTurn(plain), "유물 없는 화상은 2, 1로 줄어든다");
+            Assert.AreEqual(1, plain.Player.Statuses.Stacks(StatusType.Burn));
+        }
+
+        [Test]
+        public void CorruptChalice_BattleEndClearsBurn_AndSaveOmitsTheBattleMark()
+        {
+            var ctx = CorruptChaliceFight(true);
+            ctx.StartPlayerTurn();
+            Assert.AreEqual(2, ctx.Player.Statuses.Stacks(StatusType.Burn));
+            ctx.EndBattleCleanup();
+            Assert.AreEqual(0, ctx.Player.Statuses.Stacks(StatusType.Burn));
+            ctx.StartPlayerTurn();
+            Assert.AreEqual(2, CloseTurn(ctx));
+
+            var meta = MetaSaveDTO.New();
+            meta.UnlockedClasses.Add("ELE");
+            var run = ClassSelectionFlow.StartNewRun("CHALICE-SAVE", 3, "ELE", meta);
+            var save = RunSave.Capture(run, RunSavePhase.Map);
+            string json = SaveJson.Write(save);
+            Assert.That(json, Does.Not.Contain("CorruptChaliceBurn"));
+            var restored = RunSave.Restore(SaveJson.Read(json));
+            Assert.AreEqual("REL_CORRUPT_CHALICE", restored.Relics[0]);
+            Assert.AreEqual(80, restored.CurrentHp);
+        }
+
         // ---------- 등록 ----------
 
         [Test]

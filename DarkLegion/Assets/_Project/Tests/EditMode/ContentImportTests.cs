@@ -217,5 +217,20 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(got.Errors.Any(e => e.Contains("REL_BLOOD_CHALICE") && e.Contains("핸들러")));
             Assert.AreEqual(7, got.Errors.Count(e => e.Contains("1단계 유물") && e.Contains("없습니다")));
         }
+        [Test]
+        public void BOSS_4F_P2_ExecuteAuraHasNoExecuteStepAndRemainsDesignBlocked()
+        {
+            var steps = StageOneBattleSim.Loaded().BossPatterns.Get("ENE_4F_BOS_001");
+            var phase2 = steps.Where(step => step.Phase == 2).ToArray();
+            var aura = phase2.Single(step => step.TurnIndex == 0);
+            Assert.AreEqual("ExecuteAura", aura.Action);
+            Assert.AreEqual(25, aura.ThresholdPct);
+            Assert.AreEqual("All", aura.TargetRule);
+            Assert.IsFalse(phase2.Any(step => step.Action == "Execute"),
+                "D-87: P2에 강화할 기존 Execute가 없어 새 처형 행동을 만들지 않는다");
+            Assert.IsTrue(steps.Any(step => step.Phase == 1 && step.Action == "Execute"),
+                "기존 Execute는 P1에만 있다");
+        }
+
     }
 }

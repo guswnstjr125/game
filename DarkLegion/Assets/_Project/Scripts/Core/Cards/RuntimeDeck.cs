@@ -11,7 +11,9 @@ namespace DarkLegion.Core
         /// <summary>소환된 몬스터 카드. 몬스터가 죽으면 버린 더미로 간다 (`04` §4).</summary>
         OnField,
         /// <summary>융합 재료로 영구 소멸 (DeadCard, `13` §3.2). 런 덱에서도 빠진다.</summary>
-        Destroyed
+        Destroyed,
+        /// <summary>사용한 기회 포착. 턴이 끝나면 버린 더미로 간다.</summary>
+        PlayedThisTurn
     }
 
     /// <summary>전투 중 카드 한 장 (인스턴스). 정의는 CardId로 데이터에서 찾는다 (`10`).</summary>
@@ -56,6 +58,7 @@ namespace DarkLegion.Core
         private readonly List<RuntimeCard> _exhaust = new List<RuntimeCard>();
         private readonly List<RuntimeCard> _field = new List<RuntimeCard>();
         private readonly List<RuntimeCard> _destroyed = new List<RuntimeCard>();
+        private readonly List<RuntimeCard> _playedThisTurn = new List<RuntimeCard>();
         private readonly BattleRandom _random;
 
         public IReadOnlyList<RuntimeCard> DrawPile => _draw;
@@ -79,22 +82,28 @@ namespace DarkLegion.Core
         }
 
         /// <summary>n장 드로우. 실제로 손패에 들어간 카드 목록을 돌려준다 (넘친 카드는 버린 더미).</summary>
-        public List<RuntimeCard> Draw(int n)
+        public List<RuntimeCard> Draw(int n) => Draw(n, null);
+
+        internal List<RuntimeCard> Draw(int n, System.Predicate<RuntimeCard> eligible)
         {
             var drawn = new List<RuntimeCard>();
             for (int i = 0; i < n; i++)
             {
-                if (_draw.Count == 0)
+                int index = eligible == null ? _draw.Count - 1 : _draw.FindLastIndex(eligible);
+                if (index < 0)
                 {
-                    if (_discard.Count == 0) break;
-                    _draw.AddRange(_discard);
-                    _discard.Clear();
-                    foreach (var c in _draw) c.Zone = CardZone.DrawPile;
-                    Shuffle(_draw);
+                    var recycled = eligible == null ? _discard : _discard.FindAll(eligible);
+                    if (recycled.Count == 0) break;
+                    foreach (var cardToRecycle in recycled) cardToRecycle.Zone = CardZone.DrawPile;
+                    Shuffle(recycled);
+                    _draw.AddRange(recycled);
+                    if (eligible == null) _discard.Clear();
+                    else _discard.RemoveAll(eligible);
                     ShuffleCount++;
+                    index = _draw.Count - 1;
                 }
-                var card = _draw[_draw.Count - 1];
-                _draw.RemoveAt(_draw.Count - 1);
+                var card = _draw[index];
+                _draw.RemoveAt(index);
                 if (AddToHand(card))
                 {
                     drawn.Add(card);
@@ -123,16 +132,26 @@ namespace DarkLegion.Core
         /// 카드 사용 후 이동. 몬스터는 필드로, ExhaustOnUse는 소멸, 나머지는 버린 더미.
         /// 비용 지불과 효과 실행은 호출하는 쪽(카드 리졸버, #39)이 한다.
         /// </summary>
-        public void MoveAfterUse(RuntimeCard card, bool isMonster)
+        public void MoveAfterUse(RuntimeCard card, bool isMonster, bool deferDiscard = false)
         {
             if (!_hand.Contains(card)) throw new System.InvalidOperationException($"{card} is not in hand");
-            Move(card, isMonster ? CardZone.OnField : card.ExhaustOnUse ? CardZone.ExhaustPile : CardZone.DiscardPile);
+            var destination = isMonster ? CardZone.OnField : card.ExhaustOnUse ? CardZone.ExhaustPile
+                : deferDiscard ? CardZone.PlayedThisTurn : CardZone.DiscardPile;
+            Move(card, destination);
         }
 
         /// <summary>필드의 몬스터가 죽거나 희생되면 그 카드를 버린 더미로 (`04` §4).</summary>
         public void ReturnFromField(RuntimeCard card)
         {
             if (card != null && _field.Contains(card)) Move(card, CardZone.DiscardPile);
+        }
+
+        /// <summary>부활한 몬스터의 원본 카드를 버린 더미에서 OnField로 복구한다. 정확한 인스턴스만 한 번 이동한다 (D-87).</summary>
+        internal bool RestoreFromDiscardToField(RuntimeCard card)
+        {
+            if (card == null || card.Zone != CardZone.DiscardPile || !_discard.Contains(card)) return false;
+            Move(card, CardZone.OnField);
+            return true;
         }
 
         /// <summary>버린 더미의 카드를 손패로 (묘지 도굴, `17`: "DiscardPile에서"). 손패가 10장이면 버린 더미에 그대로 둔다.</summary>
@@ -177,11 +196,17 @@ namespace DarkLegion.Core
         public int NextInstanceId()
         {
             int max = 0;
-            foreach (var list in new[] { _draw, _hand, _discard, _exhaust, _field, _destroyed })
+            foreach (var list in new[] { _draw, _hand, _discard, _exhaust, _field, _destroyed, _playedThisTurn })
             {
                 foreach (var c in list) if (c.InstanceId > max) max = c.InstanceId;
             }
             return System.Math.Max(max + 1, MinNextInstanceId);
+        }
+
+        internal void InsertAtRandomInDrawPile(RuntimeCard card)
+        {
+            card.Zone = CardZone.DrawPile;
+            _draw.Insert(_random.Next(0, _draw.Count + 1), card);
         }
 
         public void ExhaustFromHand(RuntimeCard card)
@@ -192,13 +217,14 @@ namespace DarkLegion.Core
         /// <summary>턴 종료: Ethereal은 소멸, 나머지 손패는 전부 버린 더미 (`04` §4, `06` §13.1).</summary>
         public void EndTurn()
         {
+            foreach (var card in _playedThisTurn.ToArray()) Move(card, CardZone.DiscardPile);
             foreach (var card in _hand.ToArray())
             {
                 Move(card, card.IsEthereal ? CardZone.ExhaustPile : CardZone.DiscardPile);
             }
         }
 
-        public int TotalCount => _draw.Count + _hand.Count + _discard.Count + _exhaust.Count + _field.Count;
+        public int TotalCount => _draw.Count + _hand.Count + _discard.Count + _exhaust.Count + _field.Count + _playedThisTurn.Count;
 
         private void Move(RuntimeCard card, CardZone to)
         {
@@ -216,6 +242,7 @@ namespace DarkLegion.Core
                 case CardZone.DiscardPile: return _discard;
                 case CardZone.ExhaustPile: return _exhaust;
                 case CardZone.Destroyed: return _destroyed;
+                case CardZone.PlayedThisTurn: return _playedThisTurn;
                 default: return _field;
             }
         }

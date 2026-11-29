@@ -27,10 +27,14 @@ namespace DarkLegion.Core
     {
         public int Floor;
         public int Node;
+        /// <summary>런의 마지막 층 (2층 모드 2, 5층 모드 5).</summary>
+        public int Floors;
         public int Hp;
         public int MaxHp;
         public int Gold;
         public int FusionCharge;
+        /// <summary>융합 성소에서 받은 무료 융합이 다음 전투를 기다린다 (D-62).</summary>
+        public bool FreeFusionPending;
         public int DeckCount;
         public string[] Relics = new string[0];
         public RunOutcome Outcome;
@@ -113,14 +117,16 @@ namespace DarkLegion.Core
                 case NodeKind.Event: return "이벤트";
                 case NodeKind.Rest: return "휴식";
                 case NodeKind.Shop: return "상점";
+                case NodeKind.Sanctuary: return "융합 성소";
                 default: return "보물";
             }
         }
 
-        NodeKind CurrentKind => RunMap.KindOf(Run.Floor, Run.Node, Run.Stage1Build);
+        NodeKind CurrentKind => RunMap.KindOf(Run);
 
         bool CanEnterCurrent => Run.Outcome == RunOutcome.InProgress && _active == null && !_nodeScreenOpen
-            && (IsBattleKind(CurrentKind) || CurrentKind == NodeKind.Rest || (CurrentKind == NodeKind.Event && Run.Floor <= 2));
+            && (IsBattleKind(CurrentKind) || CurrentKind == NodeKind.Rest || CurrentKind == NodeKind.Event || CurrentKind == NodeKind.Sanctuary
+                || CurrentKind == NodeKind.Shop);
 
         public bool CanEnter(int floor, int node) => CanEnterCurrent && floor == Run.Floor && node == Run.Node;
 
@@ -130,10 +136,12 @@ namespace DarkLegion.Core
             {
                 Floor = Run.Floor,
                 Node = Run.Node,
+                Floors = Run.LastFloor,
                 Hp = Run.CurrentHp,
                 MaxHp = Run.MaxHp,
                 Gold = Run.Gold,
                 FusionCharge = Run.FusionCharge,
+                FreeFusionPending = Run.FreeFusionPending,
                 DeckCount = Run.Deck.Count,
                 Relics = Run.Relics.ToArray(),
                 Outcome = Run.Outcome
@@ -145,7 +153,7 @@ namespace DarkLegion.Core
                 for (int n = 1; n <= RunMap.NodesPerFloor; n++)
                 {
                     int index = (f - 1) * RunMap.NodesPerFloor + (n - 1);
-                    var kind = RunMap.KindOf(f, n, Run.Stage1Build);
+                    var kind = RunMap.KindOf(Run, f, n);
                     var state = Run.Outcome == RunOutcome.Victory || index < current ? MapNodeState.Visited
                         : index == current ? MapNodeState.Current : MapNodeState.Upcoming;
                     nodes.Add(new MapNodeView
@@ -170,6 +178,27 @@ namespace DarkLegion.Core
             if (!CanEnterCurrent || !IsBattleKind(CurrentKind))
                 throw new InvalidOperationException($"{Run.CurrentNodeId}에는 전투로 들어갈 수 없다");
             return StartBattle(CurrentKind, forced: false);
+        }
+
+        public BattleScreenSession ResumeForcedBattle()
+        {
+            if (!CanEnterCurrent || CurrentKind != NodeKind.Event)
+                throw new InvalidOperationException("강제 전투를 재개할 수 없습니다.");
+            return StartBattle(NodeKind.Battle, forced: true);
+        }
+
+        public SaveData CaptureBattleReward()
+        {
+            if (!Result().CanConfirm) throw new InvalidOperationException("확정할 보상이 없습니다.");
+            return RunSave.CaptureRewardPending(Run, _reward);
+        }
+
+        public bool VisitFusionSanctuary(Action onComplete = null)
+        {
+            if (!CanEnterCurrent || CurrentKind != NodeKind.Sanctuary) return false;
+            if (!SanctuaryFlow.Visit(Run)) return false;
+            onComplete?.Invoke();
+            return true;
         }
 
         public EventScreenSession EnterEvent(Action<BattleScreenSession> onComplete, Func<string, string> nameOf = null)

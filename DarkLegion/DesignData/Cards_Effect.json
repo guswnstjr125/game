@@ -467,7 +467,7 @@
       "Class": "HOL",
       "Crystal": 1,
       "EffectType": "Special",
-      "Target": "Graveyard",
+      "Target": "GraveyardAlly",
       "Value1": 50,
       "Value2": 0,
       "Value3": 0,
@@ -475,7 +475,7 @@
       "Condition": "None",
       "ConditionValue": 0,
       "Exhaust": true,
-      "Notes": "Revive Hp%"
+      "Notes": "ReviveHpRatio=50%, ceil, min 1 (D-87)"
     },
     {
       "Card_ID": "HOL_ACT_001",

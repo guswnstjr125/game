@@ -42,6 +42,21 @@ namespace DarkLegion.Core
     /// <summary>카드 보상 후보 풀 (D-75): 해금층 ≤ 현재 층(시작 클래스면 IfStartClass) ∧ 그 전투 종류의 DropPool ∧ (1단계면 Stage1CardPool).</summary>
     public static class CardPool
     {
+        public static List<CardDefinition> Candidates(CardCatalog cards, RunState run, NodeKind kind)
+        {
+            var candidates = Candidates(cards, run.Floor, run.StartClass, kind, run.Stage1Build);
+            if (run.Stage1Build) return candidates;
+
+            candidates.RemoveAll(c => (c.Rarity == "R" && !run.RareCardsUnlocked)
+                || (c.Rarity == "L" && !run.LegendaryCardsUnlocked)
+                || !CanResolve(c));
+            return candidates;
+        }
+
+        private static bool CanResolve(CardDefinition card) =>
+            CardEffects.For(card.Id) != null || (card.Type == CardType.Monster
+                && (!card.RequiresMonsterEffectHandler || MonsterEffects.Handles(card.Id)));
+
         public static List<CardDefinition> Candidates(CardCatalog cards, int floor, string startClass, NodeKind kind, bool stage1)
         {
             var stage1Set = new HashSet<string>(Stage1Scope.Cards);
@@ -69,14 +84,14 @@ namespace DarkLegion.Core
     {
         private static readonly string[] Order = { "C", "U", "R", "L" };
 
-        public static List<string> Roll(BattleRandom rng, IReadOnlyList<CardDefinition> candidates, RewardRow row, int count, List<string> rarityLog = null)
+        public static List<string> Roll(BattleRandom rng, IReadOnlyList<CardDefinition> candidates, RewardRow row, int count, List<string> rarityLog = null, bool distinctAcrossRolls = false)
         {
             var byRarity = Order.ToDictionary(r => r, r => candidates.Where(c => c.Rarity == r).ToList());
             var weights = Order.Where(r => byRarity[r].Count > 0 && row.Rarity.TryGetValue(r, out var p) && p > 0).Select(r => (r, row.Rarity[r])).ToList();
             var result = new List<string>();
             if (weights.Count == 0) return result;
             double total = weights.Sum(w => w.Item2);
-            while (result.Count < count)
+            while (result.Count < count && weights.Count > 0)
             {
                 double x = rng.NextFloat() * total;
                 string rarity = weights[weights.Count - 1].r;
@@ -99,6 +114,12 @@ namespace DarkLegion.Core
                     pool[i] = pool[j];
                     pool[j] = t;
                     result.Add(pool[i].Id);
+                    if (distinctAcrossRolls) byRarity[rarity].Remove(pool[i]);
+                }
+                if (distinctAcrossRolls && byRarity[rarity].Count == 0)
+                {
+                    weights.RemoveAll(w => w.r == rarity);
+                    total = weights.Sum(w => w.Item2);
                 }
             }
             return result;
@@ -145,7 +166,7 @@ namespace DarkLegion.Core
                 Source = kind == NodeKind.Elite ? RewardSource.Elite : kind == NodeKind.Boss ? RewardSource.Boss : RewardSource.Battle,
                 Gold = rng.Next(row.GoldMin, row.GoldMax + 1)
             };
-            var pool = CardPool.Candidates(data.Cards, run.Floor, run.StartClass, kind, run.Stage1Build);
+            var pool = CardPool.Candidates(data.Cards, run, kind);
             reward.CardChoices = CardRewardRoller.Roll(rng, pool, row, 3, reward.RarityRolls);
             if (kind == NodeKind.Elite) reward.RelicChoices = data.Rewards.EliteRelicPool(run.Floor).Where(r => !run.Relics.Contains(r)).ToList();
             if (kind == NodeKind.Boss) reward.AutoRelic = data.Rewards.BossRelic(run.Floor);

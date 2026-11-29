@@ -112,7 +112,30 @@ namespace DarkLegion.Core
         public EventScreenResult Result => _result;
         public bool Completed => _completed;
 
-        /// <param name="floor">이벤트 노드의 층. 1·2층만 받는다.</param>
+        /// <summary>D-67: 선택 중 상태와 이미 적용된 결과를 저장 DTO로 내보낸다.</summary>
+        public EventPendingDTO CapturePending() => RunSave.CloneEventPending(new EventPendingDTO
+        {
+            NodeId = _nodeId, EventId = EventId, Phase = Phase, Outcome = _outcome, Choice = _choice, Result = _result
+        });
+
+        /// <summary>이벤트 진행 복구. Result 상태는 저장 결과만 표시하고 EventFlow.Confirm을 다시 부르지 않는다.</summary>
+        public static EventScreenSession RestorePending(RunState run, GameDataLoadResult data, EventPendingDTO pending,
+            Action<EventScreenResult> onComplete = null, Func<string, string> nameOf = null)
+        {
+            if (run == null || pending == null || pending.NodeId != run.CurrentNodeId) throw new InvalidOperationException("event pending does not match run");
+            var clone = RunSave.CloneEventPending(pending);
+            var session = new EventScreenSession(run.Floor, pending.EventId, run, data, onComplete, nameOf)
+            {
+                Phase = clone.Phase, _outcome = clone.Outcome, _choice = clone.Choice ?? new EventChoice(), _result = clone.Result
+            };
+            session._selectedCard = session._choice.CardIndex ?? -1;
+            session._selectedRelic = session._choice.RelicIndex ?? -1;
+            if (pending.Phase == EventScreenPhase.Result && (pending.Result == null || pending.Outcome == null || !pending.Outcome.Confirmed))
+                throw new InvalidOperationException("confirmed event result is missing");
+            return session;
+        }
+
+        /// <param name="floor">이벤트 노드의 층. 1~5층.</param>
         /// <param name="eventId">EventFlow.Enter가 정한 이벤트 ID. 그 층 풀에 있어야 한다.</param>
         /// <param name="run">현재 노드가 그 이벤트 노드인 런. 확정 때 이 객체를 바꾼다.</param>
         /// <param name="onComplete">결과에서 [계속]을 누르면 한 번 부른다.</param>
@@ -122,7 +145,7 @@ namespace DarkLegion.Core
         {
             _run = run ?? throw new ArgumentNullException(nameof(run));
             _data = data ?? throw new ArgumentNullException(nameof(data));
-            if (floor < 1 || floor > 2) throw new ArgumentException("이벤트 화면은 1·2층만 연다: " + floor, nameof(floor));
+            if (floor < 1 || floor > 5) throw new ArgumentException("이벤트 층은 1~5다: " + floor, nameof(floor));
             if (run.Floor != floor) throw new ArgumentException($"런 층 {run.Floor}과 입력 층 {floor}이 다르다", nameof(floor));
             if (run.Outcome != RunOutcome.InProgress) throw new ArgumentException("끝난 런이다", nameof(run));
             if (!EventFlow.Implemented.Contains(eventId) || !EventScreenText.Has(eventId))

@@ -27,7 +27,11 @@ namespace DarkLegion.Core
         public override void Execute(BattleContext context)
         {
             context.Field.Put((int)Position, Unit, context);
-            if (Unit is RuntimeMonster m) context.Triggers.RaiseAllySummoned(context, m);
+            if (Unit is RuntimeMonster m)
+            {
+                if (m.IsToken) context.MetaTokenSummons++;
+                context.Triggers.RaiseAllySummoned(context, m);
+            }
         }
 
         public override string ToString() => $"Summon {Unit?.UnitId} → {Position}";
@@ -66,6 +70,7 @@ namespace DarkLegion.Core
             int gain = PreviewGain(context, Target);
             context.Player.CurrentCrystal += gain;
             context.SacrificesThisTurn++;
+            context.MetaSacrifices++;
             // OnSacrifice 트리거는 TriggerBus 구현 때 여기에 넣는다 (Crystal 지급 직후, Death 큐 등록 전)
             if (Target.MarkDead())
             {

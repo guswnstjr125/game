@@ -1,0 +1,463 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+namespace DarkLegion.Sim
+{
+    public sealed class SimBatch
+    {
+        public static readonly string[] AllClasses = { "NEC", "ELE", "BEA", "HOL" };
+        public readonly List<SimReport> Runs = new List<SimReport>();
+        public string Scope;
+        public int MaxFloor;
+        public long SeedStart;
+        public int Count;
+        public string Policy;
+
+        public static SimBatch Execute(SimOptions options)
+        {
+            var batch = new SimBatch
+            {
+                Scope = options.Scope,
+                MaxFloor = options.MaxFloor,
+                SeedStart = options.Seed,
+                Count = options.Count,
+                Policy = options.Policy
+            };
+            string[] classes = options.ClassId == "ALL" ? AllClasses : new[] { options.ClassId };
+            var sim = new RunSimulator();
+            foreach (string classId in classes)
+            {
+                for (int i = 0; i < options.Count; i++)
+                {
+                    long seed = options.Seed + i;
+                    SimReport report;
+                    try
+                    {
+                        report = sim.Run(options.ForRun(classId, seed));
+                    }
+                    catch (Exception ex)
+                    {
+                        report = new SimReport
+                        {
+                            ClassId = classId,
+                            Seed = seed,
+                            Policy = PolicyFactory.Resolve(options.Policy, classId),
+                            Scope = options.Scope,
+                            MaxFloor = options.MaxFloor,
+                            Status = "Error",
+                            Reason = ex.GetType().Name + ": " + ex.Message
+                        };
+                    }
+                    batch.Runs.Add(report);
+                    Console.WriteLine(report.Summary());
+                }
+            }
+            return batch;
+        }
+
+        public int ExitCode
+        {
+            get
+            {
+                if (Runs.Any(r => r.Status != "ScopeCompleted" && r.Status != "RunVictory" && r.Status != "Defeat" && r.Status != "Stopped")) return 3;
+                if (Runs.Any(r => r.Status == "Defeat")) return 1;
+                if (Runs.Any(r => r.Status == "Stopped")) return 2;
+                return 0;
+            }
+        }
+
+        public string Totals()
+        {
+            int done = Runs.Count(r => r.Status == "ScopeCompleted" || r.Status == "RunVictory");
+            int defeat = Runs.Count(r => r.Status == "Defeat");
+            int stopped = Runs.Count(r => r.Status == "Stopped");
+            int errors = Runs.Count - done - defeat - stopped;
+            return "runs=" + Runs.Count + " completedOrVictory=" + done + " defeat=" + defeat + " stopped=" + stopped + " error=" + errors + " exit=" + ExitCode;
+        }
+
+        public void Write(string path)
+        {
+            var b = new StringBuilder();
+            b.Append("{\n");
+            b.Append("  \"policy\": ").Append(Quote(string.IsNullOrEmpty(Policy) ? "nec-bot" : Policy)).Append(",\n");
+            b.Append("  \"scope\": ").Append(Quote(Scope)).Append(",\n");
+            b.Append("  \"maxFloor\": ").Append(MaxFloor.ToString(CultureInfo.InvariantCulture)).Append(",\n");
+            b.Append("  \"seedStart\": ").Append(SeedStart.ToString(CultureInfo.InvariantCulture)).Append(",\n");
+            b.Append("  \"count\": ").Append(Count.ToString(CultureInfo.InvariantCulture)).Append(",\n");
+            b.Append("  \"overwrite\": true,\n");
+            b.Append("  \"runs\": [\n");
+            for (int i = 0; i < Runs.Count; i++)
+            {
+                b.Append(Runs[i].ToJson().TrimEnd());
+                if (i + 1 < Runs.Count) b.Append(',');
+                b.Append('\n');
+            }
+            b.Append("  ],\n  \"classes\": [\n");
+            var classes = Runs.Select(r => r.ClassId).Distinct().ToList();
+            for (int i = 0; i < classes.Count; i++)
+            {
+                WriteClass(b, classes[i]);
+                if (i + 1 < classes.Count) b.Append(',');
+                b.Append('\n');
+            }
+            b.Append("  ]\n}\n");
+            File.WriteAllText(path, b.ToString(), new UTF8Encoding(false));
+        }
+
+        public void WriteCsv(string path)
+        {
+            var b = new StringBuilder();
+            bool metrics = Runs.Any(r => r.Metrics != null);
+            b.Append("classId,runs,completed,completedRate,victories,runClearRate,defeats,stopped,errors,denominator,avgNodes,avgFloor,avgTurns,avgNetHp,avgEndHp,avgCardsPlayed,avgSacrifices,avgFusions,concentratedNode,reasons");
+            if (metrics) b.Append(",sumSacrifices,sumFusions,sumAllyDeaths,sumAllySacrificeDeaths,sumEnemyDeaths,sumBurnDamage,sumPoisonDamage,sumExecuteKills,queueEmergencies,triggerDrops,actionLimits,cardPlays,sumDirectDamage,sumHeal,sumOverheal,sumTokenSummons,sumRevives,sumUnattributedDamage,cardDamage,sumChaliceTickDamage");
+            b.Append('\n');
+            foreach (string classId in Runs.Select(r => r.ClassId).Distinct())
+            {
+                var row = Aggregate(classId);
+                b.Append(string.Join(",",
+                    row.ClassId,
+                    row.Runs.ToString(CultureInfo.InvariantCulture),
+                    row.Completed.ToString(CultureInfo.InvariantCulture),
+                    CsvNum(row.CompletedRate),
+                    row.Victories.ToString(CultureInfo.InvariantCulture),
+                    CsvNum(row.RunClearRate),
+                    row.Defeats.ToString(CultureInfo.InvariantCulture),
+                    row.Stopped.ToString(CultureInfo.InvariantCulture),
+                    row.Errors.ToString(CultureInfo.InvariantCulture),
+                    row.Runs.ToString(CultureInfo.InvariantCulture),
+                    CsvNum(row.AvgNodes),
+                    CsvNum(row.AvgFloor),
+                    CsvNum(row.AvgTurns),
+                    CsvNum(row.AvgNetHp),
+                    CsvNum(row.AvgEndHp),
+                    CsvNum(row.AvgCards),
+                    CsvNum(row.AvgSacrifices),
+                    CsvNum(row.AvgFusions),
+                    CsvText(row.ConcentratedNode),
+                    CsvText(row.ReasonText)));
+                if (metrics) b.Append(',').Append(MetricsCsv(classId));
+                b.Append('\n');
+            }
+            File.WriteAllText(path, b.ToString(), new UTF8Encoding(false));
+        }
+
+        string MetricsCsv(string classId)
+        {
+            var rows = Runs.Where(r => r.ClassId == classId && r.Metrics != null).SelectMany(r => r.Metrics.Battles).ToList();
+            var cards = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            foreach (var row in rows)
+            {
+                if (!row.CardPlaysKnown) continue;
+                foreach (var pair in row.Played)
+                {
+                    int n;
+                    cards.TryGetValue(pair.Key, out n);
+                    cards[pair.Key] = n + pair.Value;
+                }
+            }
+            string cardText = string.Join(";", cards.Select(p => p.Key + ":" + p.Value.ToString(CultureInfo.InvariantCulture)));
+            var dealt = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            foreach (var row in rows)
+            {
+                foreach (var pair in row.CardDamage)
+                {
+                    int n;
+                    dealt.TryGetValue(pair.Key, out n);
+                    dealt[pair.Key] = n + pair.Value;
+                }
+            }
+            string dealtText = string.Join(";", dealt.Select(p => p.Key + ":" + p.Value.ToString(CultureInfo.InvariantCulture)));
+            return string.Join(",",
+                rows.Sum(r => r.Sacrifices).ToString(CultureInfo.InvariantCulture),
+                rows.Sum(r => r.Fusions).ToString(CultureInfo.InvariantCulture),
+                rows.Sum(r => r.AllyDeaths).ToString(CultureInfo.InvariantCulture),
+                rows.Sum(r => r.AllySacrificeDeaths).ToString(CultureInfo.InvariantCulture),
+                rows.Sum(r => r.EnemyDeaths).ToString(CultureInfo.InvariantCulture),
+                rows.Sum(r => r.BurnDamage).ToString(CultureInfo.InvariantCulture),
+                rows.Sum(r => r.PoisonDamage).ToString(CultureInfo.InvariantCulture),
+                rows.Sum(r => r.ExecuteKills).ToString(CultureInfo.InvariantCulture),
+                rows.Count(r => r.QueueEmergency).ToString(CultureInfo.InvariantCulture),
+                rows.Count(r => r.TriggerDropped).ToString(CultureInfo.InvariantCulture),
+                rows.Count(r => r.ActionLimit).ToString(CultureInfo.InvariantCulture),
+                CsvText(cardText),
+                rows.Sum(r => r.PlayerDirectDamage).ToString(CultureInfo.InvariantCulture),
+                rows.Sum(r => r.PlayerHeal).ToString(CultureInfo.InvariantCulture),
+                rows.Sum(r => r.PlayerOverheal).ToString(CultureInfo.InvariantCulture),
+                rows.Sum(r => r.TokenSummons).ToString(CultureInfo.InvariantCulture),
+                rows.Sum(r => r.Revives).ToString(CultureInfo.InvariantCulture),
+                rows.Sum(r => r.UnattributedDamage).ToString(CultureInfo.InvariantCulture),
+                CsvText(dealtText),
+                rows.Sum(r => r.ChaliceTickDamage).ToString(CultureInfo.InvariantCulture));
+        }
+
+        void WriteClass(StringBuilder b, string classId)
+        {
+            var row = Aggregate(classId);
+            b.Append("    {\n");
+            Field(b, "classId", Quote(row.ClassId), true);
+            Field(b, "runs", row.Runs.ToString(CultureInfo.InvariantCulture), true);
+            Field(b, "completed", row.Completed.ToString(CultureInfo.InvariantCulture), true);
+            Field(b, "completedRate", Num(row.CompletedRate), true);
+            Field(b, "victories", row.Victories.ToString(CultureInfo.InvariantCulture), true);
+            Field(b, "runClearRate", Num(row.RunClearRate), true);
+            Field(b, "defeats", row.Defeats.ToString(CultureInfo.InvariantCulture), true);
+            Field(b, "stopped", row.Stopped.ToString(CultureInfo.InvariantCulture), true);
+            Field(b, "errors", row.Errors.ToString(CultureInfo.InvariantCulture), true);
+            Field(b, "denominator", row.Runs.ToString(CultureInfo.InvariantCulture), true);
+            Field(b, "avgNodes", Num(row.AvgNodes), true);
+            Field(b, "avgFloor", Num(row.AvgFloor), true);
+            Field(b, "avgTurns", Num(row.AvgTurns), true);
+            Field(b, "battleCount", row.BattleCount.ToString(CultureInfo.InvariantCulture), true);
+            Field(b, "avgNetHp", Num(row.AvgNetHp), true);
+            Field(b, "avgEndHp", Num(row.AvgEndHp), true);
+            Field(b, "avgCardsPlayed", Num(row.AvgCards), true);
+            Field(b, "avgSacrifices", Num(row.AvgSacrifices), true);
+            Field(b, "avgFusions", Num(row.AvgFusions), true);
+            b.Append("      \"defeatNodes\": {");
+            WriteMap(b, row.DefeatNodes);
+            b.Append("},\n      \"reasons\": {");
+            WriteMap(b, row.Reasons);
+            b.Append("},\n      \"flags\": {\n");
+            Field(b, "policy", Quote(string.IsNullOrEmpty(Policy) ? "nec-bot" : Policy), true, 4);
+            Field(b, "longBattles", row.LongBattles.ToString(CultureInfo.InvariantCulture), true, 4);
+            Field(b, "coreTurnLimitDefeats", row.CoreTurnLimits.ToString(CultureInfo.InvariantCulture), true, 4);
+            Field(b, "actionBudgetStops", row.ActionBudgets.ToString(CultureInfo.InvariantCulture), true, 4);
+            Field(b, "concentratedNode", Quote(row.ConcentratedNode), true, 4);
+            Field(b, "otkBattles", row.OtkBattles.ToString(CultureInfo.InvariantCulture), true, 4);
+            Field(b, "netHpIsNotDamage", "true", true, 4);
+            Field(b, "hpLossFlag", "null", true, 4);
+            Field(b, "cardContribution", "null", true, 4);
+            Field(b, "statusDamage", "null", true, 4);
+            Field(b, "infiniteLoop", "null", true, 4);
+            var measuredRuns = Runs.Where(r => r.ClassId == classId && r.Metrics != null).ToList();
+            bool measured = measuredRuns.Count > 0;
+            Field(b, "runClear", Quote(row.RunClearBand), false, 4);
+            b.Append("      }");
+            if (measured)
+            {
+                b.Append(",\n      \"measured\": ");
+                AppendMeasured(b, measuredRuns);
+            }
+            b.Append("\n    }");
+        }
+
+        static void AppendMeasured(StringBuilder b, List<SimReport> runs)
+        {
+            var battles = runs.SelectMany(r => r.Metrics.Battles).ToList();
+            var cards = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            var floors = new List<string>();
+            var floorDirect = new Dictionary<string, int>();
+            var floorHeal = new Dictionary<string, int>();
+            var floorOver = new Dictionary<string, int>();
+            var nodes = new List<string>();
+            var nodeDirect = new Dictionary<string, int>();
+            var nodeHeal = new Dictionary<string, int>();
+            var nodeOver = new Dictionary<string, int>();
+            foreach (var battle in battles)
+            {
+                foreach (var pair in battle.CardDamage)
+                {
+                    int n;
+                    cards.TryGetValue(pair.Key, out n);
+                    cards[pair.Key] = n + pair.Value;
+                }
+                string floor = battle.Floor.ToString(CultureInfo.InvariantCulture);
+                AddGroup(floors, floorDirect, floorHeal, floorOver, floor, battle);
+                string node = "F" + floor + "-N" + battle.Node.ToString(CultureInfo.InvariantCulture);
+                AddGroup(nodes, nodeDirect, nodeHeal, nodeOver, node, battle);
+            }
+            b.Append("{\n");
+            Field(b, "directDamage", battles.Sum(x => x.PlayerDirectDamage).ToString(CultureInfo.InvariantCulture), true, 4);
+            Field(b, "chaliceTickDamage", battles.Sum(x => x.ChaliceTickDamage).ToString(CultureInfo.InvariantCulture), true, 4);
+            Field(b, "heal", battles.Sum(x => x.PlayerHeal).ToString(CultureInfo.InvariantCulture), true, 4);
+            Field(b, "overheal", battles.Sum(x => x.PlayerOverheal).ToString(CultureInfo.InvariantCulture), true, 4);
+            Field(b, "tokenSummons", battles.Sum(x => x.TokenSummons).ToString(CultureInfo.InvariantCulture), true, 4);
+            Field(b, "revives", battles.Sum(x => x.Revives).ToString(CultureInfo.InvariantCulture), true, 4);
+            Field(b, "unattributedDamage", battles.Sum(x => x.UnattributedDamage).ToString(CultureInfo.InvariantCulture), true, 4);
+            b.Append("        \"cardDamage\": {");
+            WriteMap(b, cards);
+            b.Append("},\n        \"floors\": {");
+            WriteGroup(b, floors, floorDirect, floorHeal, floorOver);
+            b.Append("},\n        \"nodes\": {");
+            WriteGroup(b, nodes, nodeDirect, nodeHeal, nodeOver);
+            b.Append("}\n      }");
+        }
+
+        static void AddGroup(List<string> order, Dictionary<string, int> direct, Dictionary<string, int> heal, Dictionary<string, int> over, string key, BattleMetrics battle)
+        {
+            if (!direct.ContainsKey(key))
+            {
+                order.Add(key);
+                direct[key] = 0;
+                heal[key] = 0;
+                over[key] = 0;
+            }
+            direct[key] += battle.PlayerDirectDamage;
+            heal[key] += battle.PlayerHeal;
+            over[key] += battle.PlayerOverheal;
+        }
+
+        static void WriteGroup(StringBuilder b, List<string> order, Dictionary<string, int> direct, Dictionary<string, int> heal, Dictionary<string, int> over)
+        {
+            bool first = true;
+            foreach (string key in order)
+            {
+                if (!first) b.Append(", ");
+                first = false;
+                b.Append(Quote(key)).Append(": {\"directDamage\": ")
+                    .Append(direct[key].ToString(CultureInfo.InvariantCulture))
+                    .Append(", \"heal\": ").Append(heal[key].ToString(CultureInfo.InvariantCulture))
+                    .Append(", \"overheal\": ").Append(over[key].ToString(CultureInfo.InvariantCulture))
+                    .Append('}');
+            }
+        }
+
+        ClassRow Aggregate(string classId)
+        {
+            var runs = Runs.Where(r => r.ClassId == classId).ToList();
+            var battles = runs.SelectMany(r => r.Battles).ToList();
+            var defeats = battles.Where(b => b.Outcome == "Defeat").ToList();
+            var nodes = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            foreach (var battle in defeats)
+            {
+                string key = "F" + battle.Floor.ToString(CultureInfo.InvariantCulture) + "-N" + battle.Node.ToString(CultureInfo.InvariantCulture);
+                int n;
+                nodes.TryGetValue(key, out n);
+                nodes[key] = n + 1;
+            }
+            string concentrated = null;
+            if (defeats.Count >= 2)
+            {
+                var top = nodes.OrderByDescending(p => p.Value).ThenBy(p => p.Key, StringComparer.Ordinal).First();
+                if (top.Value * 2 >= defeats.Count) concentrated = top.Key;
+            }
+            var reasons = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            foreach (var run in runs)
+            {
+                if (run.Status != "Defeat" && run.Status != "Stopped" && run.Status != "Error") continue;
+                string key = run.Reason ?? run.Status;
+                int n;
+                reasons.TryGetValue(key, out n);
+                reasons[key] = n + 1;
+            }
+            bool clearApplicable = Scope == "floor" && MaxFloor == 5;
+            int victories = runs.Count(r => r.Status == "RunVictory");
+            double? clearRate = clearApplicable ? (double)victories / runs.Count : (double?)null;
+            string band = null;
+            if (clearRate.HasValue)
+            {
+                if (clearRate.Value < 0.30) band = "low";
+                else if (clearRate.Value > 0.45) band = "high";
+                else band = "inside";
+            }
+            return new ClassRow
+            {
+                ClassId = classId,
+                Runs = runs.Count,
+                Completed = runs.Count(r => r.Status == "ScopeCompleted"),
+                Victories = victories,
+                Defeats = runs.Count(r => r.Status == "Defeat"),
+                Stopped = runs.Count(r => r.Status == "Stopped"),
+                Errors = runs.Count(r => r.Status != "ScopeCompleted" && r.Status != "RunVictory" && r.Status != "Defeat" && r.Status != "Stopped"),
+                CompletedRate = (double)runs.Count(r => r.Status == "ScopeCompleted") / runs.Count,
+                RunClearRate = clearRate,
+                RunClearBand = band,
+                AvgNodes = runs.Average(r => (double)r.Run.NodesCompleted),
+                AvgFloor = runs.Average(r => (double)r.Run.FloorReached),
+                AvgTurns = battles.Count == 0 ? (double?)null : battles.Average(b => (double)b.Turns),
+                AvgNetHp = battles.Count == 0 ? (double?)null : battles.Average(b => (double)b.NetHp),
+                AvgEndHp = runs.Average(r => (double)r.Run.Hp),
+                AvgCards = runs.Average(r => (double)r.Battles.Sum(b => b.CardsPlayed)),
+                AvgSacrifices = runs.Average(r => (double)r.Battles.Sum(b => b.SacrificeCount)),
+                AvgFusions = runs.Average(r => (double)r.Battles.Sum(b => b.FusionCount)),
+                BattleCount = battles.Count,
+                LongBattles = battles.Count(b => b.Turns > 10),
+                CoreTurnLimits = runs.Count(r => r.Reason == "CoreTurnLimit"),
+                ActionBudgets = runs.Count(r => r.Reason == "ActionBudget"),
+                OtkBattles = battles.Count(b => b.Outcome == "Victory" && b.Turns <= 1),
+                ConcentratedNode = concentrated,
+                DefeatNodes = nodes,
+                Reasons = reasons,
+                ReasonText = string.Join(";", reasons.Select(p => p.Key + "=" + p.Value.ToString(CultureInfo.InvariantCulture)))
+            };
+        }
+
+        static void WriteMap(StringBuilder b, IDictionary<string, int> map)
+        {
+            bool first = true;
+            foreach (var pair in map)
+            {
+                if (!first) b.Append(", ");
+                first = false;
+                b.Append(Quote(pair.Key)).Append(": ").Append(pair.Value.ToString(CultureInfo.InvariantCulture));
+            }
+        }
+
+        static void Field(StringBuilder b, string name, string json, bool comma, int indent = 3)
+        {
+            b.Append(' ', indent * 2);
+            b.Append('"').Append(name).Append("\": ").Append(json);
+            if (comma) b.Append(',');
+            b.Append('\n');
+        }
+
+        static string Num(double? value)
+        {
+            if (!value.HasValue) return "null";
+            return value.Value.ToString("0.####", CultureInfo.InvariantCulture);
+        }
+
+        static string CsvNum(double? value)
+        {
+            return value.HasValue ? value.Value.ToString("0.####", CultureInfo.InvariantCulture) : "";
+        }
+
+        static string CsvText(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return "";
+            if (value.IndexOfAny(new[] { ',', '"', '\n', '\r' }) < 0) return value;
+            return "\"" + value.Replace("\"", "\"\"") + "\"";
+        }
+
+        static string Quote(string value)
+        {
+            if (value == null) return "null";
+            return "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+        }
+
+        sealed class ClassRow
+        {
+            public string ClassId;
+            public int Runs;
+            public int Completed;
+            public int Victories;
+            public int Defeats;
+            public int Stopped;
+            public int Errors;
+            public double CompletedRate;
+            public double? RunClearRate;
+            public string RunClearBand;
+            public double AvgNodes;
+            public double AvgFloor;
+            public double? AvgTurns;
+            public double? AvgNetHp;
+            public double AvgEndHp;
+            public double AvgCards;
+            public double AvgSacrifices;
+            public double AvgFusions;
+            public int BattleCount;
+            public int LongBattles;
+            public int CoreTurnLimits;
+            public int ActionBudgets;
+            public int OtkBattles;
+            public string ConcentratedNode;
+            public SortedDictionary<string, int> DefeatNodes;
+            public SortedDictionary<string, int> Reasons;
+            public string ReasonText;
+        }
+    }
+}

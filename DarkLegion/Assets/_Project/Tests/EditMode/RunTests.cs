@@ -1,5 +1,6 @@
 using System.Linq;
 using DarkLegion.Core;
+using DarkLegion.Sim;
 using NUnit.Framework;
 
 namespace DarkLegion.Tests.EditMode
@@ -52,6 +53,220 @@ namespace DarkLegion.Tests.EditMode
         }
 
         // ---------- 새 런·진행 ----------
+
+        private static BattleContext LaterBattle(int floor, int node, long seed = 1)
+        {
+            var run = RunFlow.NewRun("RUN-LATE", seed, "NEC", 80, StageOneBattleSim.NecStartDeck,
+                new[] { "REL_BLOOD_CHALICE" }, mode: RunMode.FiveFloors);
+            run.Floor = floor;
+            run.StageIndex = node - 1;
+            return RunBattle.Start(run, Loaded);
+        }
+
+        [TestCase(3, "ENE_3F_FLS_002", "ENE_3F_FLS_003", "ENE_3F_FLS_001", "ENE_3F_ELT_001", "ENE_3F_ELT_002")]
+        [TestCase(4, "ENE_4F_JUD_002", "ENE_4F_JUD_003", "ENE_4F_JUD_001", "ENE_4F_ELT_001", "ENE_4F_ELT_001")]
+        [TestCase(5, "ENE_5F_ABY_003", "ENE_5F_ABY_002", "ENE_5F_ABY_001", "ENE_5F_ELT_001", "ENE_5F_ELT_002")]
+        public void LaterEncounters_UseDesignWavesAndEliteVariants(int floor, string first, string second, string waveTwo,
+            string eliteA, string eliteB)
+        {
+            var battle = Enumerable.Range(1, 40).Select(seed => LaterBattle(floor, 2, seed))
+                .First(ctx => ctx.PendingWaveCount == 1);
+            CollectionAssert.AreEqual(new[] { first, second }, battle.Enemies.Select(e => e.DataId));
+            foreach (var enemy in battle.Enemies.ToArray())
+                battle.Queue.EnqueueMain(new DamageAction { Source = battle.Player, Target = enemy, BaseDamage = enemy.CurrentHP, IsStatusTick = true });
+            battle.Queue.Process();
+            Assert.AreEqual(BattleOutcome.None, battle.EndTurn());
+            Assert.AreEqual(0, battle.PendingWaveCount);
+            Assert.AreEqual(waveTwo, battle.Enemies.Single().DataId);
+
+            var elites = Enumerable.Range(1, 40).Select(seed => LaterBattle(floor, 5, seed).Enemies[0].DataId).Distinct();
+            CollectionAssert.AreEquivalent(new[] { eliteA, eliteB }.Distinct(), elites);
+        }
+
+        [Test]
+        public void FloorFiveRegularEnemy_WeakAndBurnUseSeparateAmounts()
+        {
+            var ctx = LaterBattle(5, 1);
+            ctx.StartPlayerTurn();
+            var caster = ctx.Enemies.Single(e => e.DataId == "ENE_5F_ABY_001");
+            Assert.AreEqual(IntentKind.Debuff, ctx.IntentOf(caster));
+            EnemyAi.Execute(ctx, caster, ctx.Intents[caster].Single());
+            ctx.Queue.Process();
+            Assert.AreEqual(1, ctx.Player.Statuses.Stacks(StatusType.Weak));
+            Assert.AreEqual(1, ctx.Player.Statuses.Stacks(StatusType.Burn));
+        }
+
+        [Test]
+        public void FloorFiveRegularEnemy_DoubleRetainsTwoOrderedHits()
+        {
+            var ctx = LaterBattle(5, 1);
+            var attacker = ctx.Enemies.Single(e => e.DataId == "ENE_5F_ABY_002");
+            attacker.CurrentHP = 1;
+            ctx.StartPlayerTurn();
+            var hits = ctx.Intents[attacker];
+            CollectionAssert.AreEqual(new[] { "DOUBLE", "DOUBLE" }, hits.Select(h => h.ActionId));
+        }
+
+        [Test]
+        public void FloorFiveRegularEnemy_DrainAppliesAtNextPlayerTurn()
+        {
+            var ctx = LaterBattle(5, 2);
+            ctx.StartPlayerTurn();
+            var caster = ctx.Enemies.Single(e => e.DataId == "ENE_5F_ABY_003");
+            EnemyAi.Execute(ctx, caster, ctx.Intents[caster].Single());
+            ctx.Queue.Process();
+            ctx.StartPlayerTurn();
+            Assert.AreEqual(2, ctx.Player.CurrentCrystal);
+            ctx.StartPlayerTurn();
+            Assert.AreEqual(3, ctx.Player.CurrentCrystal);
+        }
+
+        [Test]
+        public void FloorFourFortify_ExpiresAtSecondFollowingEnemyTurn()
+        {
+            var ctx = LaterBattle(4, 1);
+            var enemy = ctx.Enemies[0];
+            int baseDefense = enemy.EffectiveDefense;
+            var action = Loaded.EnemyKits.Get(enemy.DataId).Single(d => d.ActionId == "FORTIFY");
+            EnemyAi.Execute(ctx, enemy, action);
+            ctx.Queue.Process();
+            Assert.AreEqual(baseDefense + 1, enemy.EffectiveDefense);
+            ctx.EndPlayerTurn();
+            Assert.AreEqual(baseDefense + 1, enemy.EffectiveDefense);
+            ctx.EndPlayerTurn();
+            Assert.AreEqual(baseDefense, enemy.EffectiveDefense);
+        }
+
+        [Test]
+        public void FloorThreeElite_FeastsOnlyOnItsOwnKill()
+        {
+            var ctx = Enumerable.Range(1, 40).Select(seed => LaterBattle(3, 5, seed))
+                .First(c => c.Enemies[0].DataId == "ENE_3F_ELT_001");
+            var elite = ctx.Enemies[0];
+            elite.CurrentHP = 10;
+            var victim = new RuntimeMonster("ALLY", "ALLY", 4, 1, 0, null);
+            ctx.Field.TrySummonAlly(victim, SlotPosition.Front, ctx);
+            ctx.Queue.EnqueueMain(new DamageAction { Source = elite, Target = victim, BaseDamage = 10 });
+            ctx.Queue.Process();
+            Assert.IsTrue(victim.IsDead);
+            Assert.AreEqual(18, elite.CurrentHP);
+        }
+
+        [Test]
+        public void FloorThreeElite_ReflectsFixedDamageUntilOwnTurn()
+        {
+            var ctx = Enumerable.Range(1, 40).Select(seed => LaterBattle(3, 5, seed))
+                .First(c => c.Enemies[0].DataId == "ENE_3F_ELT_002");
+            var elite = ctx.Enemies[0];
+            var action = Loaded.EnemyKits.Get(elite.DataId).Single(d => d.ActionId == "COUNTER");
+            var attacker = new RuntimeMonster("ALLY", "ALLY", 20, 1, 9, null);
+            ctx.Field.TrySummonAlly(attacker, SlotPosition.Front, ctx);
+            EnemyAi.Execute(ctx, elite, action);
+            ctx.Queue.Process();
+            ctx.Queue.EnqueueMain(new DamageAction { Source = attacker, Target = elite, BaseDamage = 1, IsAttack = true });
+            ctx.Queue.Process();
+            Assert.AreEqual(17, attacker.CurrentHP);
+            attacker.Command = UnitCommand.Defend;
+            ctx.EndPlayerTurn();
+            ctx.Queue.EnqueueMain(new DamageAction { Source = attacker, Target = elite, BaseDamage = 1, IsAttack = true });
+            ctx.Queue.Process();
+            Assert.AreEqual(17, attacker.CurrentHP);
+        }
+
+        [Test]
+        public void FloorFiveBoss_SummonsUnscaledVoidDemonOnEachPhaseTwoT0()
+        {
+            var ctx = LaterBattle(5, 9);
+            var boss = ctx.Enemies.Single();
+            boss.CurrentHP = 50;
+            ctx.StartPlayerTurn();
+            Assert.AreEqual(IntentKind.Summon, ctx.IntentOf(boss));
+            ctx.EndPlayerTurn();
+
+            var summon = ctx.Enemies.Single(e => e.SummonedBy == boss);
+            Assert.AreEqual(("ENE_5F_ABY_002", 26, 10, 1),
+                (summon.DataId, summon.CurrentHP, summon.Attack.FinalValue, summon.Defense.FinalValue));
+            for (int i = 0; i < 3; i++)
+            {
+                ctx.StartPlayerTurn();
+                ctx.EndPlayerTurn();
+            }
+            Assert.AreEqual(2, ctx.Enemies.Count(e => e.SummonedBy == boss));
+        }
+
+        [Test]
+        public void FloorFourBoss_RemovesAllShieldFromPlayerSide()
+        {
+            var ctx = LaterBattle(4, 9);
+            var boss = ctx.Enemies.Single();
+            var ally = new RuntimeMonster("ALLY", "ALLY", 20, 1, 0, null);
+            ctx.Field.TrySummonAlly(ally, SlotPosition.Front, ctx);
+            ctx.Player.Statuses.Apply(StatusType.Shield, 5, ctx);
+            ally.Statuses.Apply(StatusType.Shield, 4, ctx);
+            var action = Loaded.BossPatterns.Get(boss.DataId).Single(d => d.Action == "RemoveShield");
+            EnemyAi.Execute(ctx, boss, action.ToActions(boss.DataId).Single());
+            ctx.Queue.Process();
+            Assert.AreEqual((0, 0), (ctx.Player.Shield, ally.Shield));
+        }
+
+        [TestCase(3, "ENE_3F_BOS_001", 73, 11)]
+        [TestCase(4, "ENE_4F_BOS_001", 87, 14)]
+        [TestCase(5, "ENE_5F_BOS_001", 101, 16)]
+        public void LaterBoss_UsesUnscaledEncounterAndCanBeDefeated(int floor, string id, int hp, int atk)
+        {
+            var ctx = LaterBattle(floor, 9);
+            var boss = ctx.Enemies.Single();
+            Assert.AreEqual((id, hp, atk, true), (boss.DataId, boss.CurrentHP, boss.Attack.FinalValue, boss.IsBoss));
+            ctx.StartPlayerTurn();
+            Assert.IsNotEmpty(ctx.Intents[boss]);
+            ctx.Queue.EnqueueMain(new DamageAction { Source = ctx.Player, Target = boss, BaseDamage = hp, IsStatusTick = true });
+            ctx.Queue.Process();
+            Assert.AreEqual(BattleOutcome.Victory, ctx.EvaluateOutcome());
+        }
+
+        [Test]
+        public void FloorThreeBoss_FinalPhaseAttacksTwiceThenHealsSix()
+        {
+            var ctx = LaterBattle(3, 9);
+            var boss = ctx.Enemies.Single();
+            boss.CurrentHP = 10;
+            ctx.StartPlayerTurn();
+
+            Assert.AreEqual(BattleOutcome.None, ctx.EndPlayerTurn());
+            Assert.AreEqual(58, ctx.Player.CurrentHP);
+            Assert.AreEqual(16, boss.CurrentHP);
+            Assert.AreEqual(3, ctx.BossPhaseOf(boss));
+        }
+
+        [TestCase(24, true)]
+        [TestCase(25, false)]
+        public void FloorFourBoss_ExecuteOnlyAtOrBelowThreshold(int hp, bool defeated)
+        {
+            var ctx = LaterBattle(4, 9);
+            ctx.Relics.Add("REL_BOSS_4F");
+            var boss = ctx.Enemies.Single();
+            var execute = Loaded.BossPatterns.Get(boss.DataId).Single(step => step.Action == "Execute");
+            ctx.Player.CurrentHP = hp;
+            EnemyAi.Execute(ctx, boss, execute.ToActions(boss.DataId).Single());
+            ctx.Queue.Process();
+            Assert.AreEqual(defeated, ctx.Player.IsDead);
+            Assert.AreEqual(defeated ? 0 : hp, ctx.Player.CurrentHP);
+        }
+
+        [Test]
+        public void FiveFloorRun_ContinuesAfterFloorTwoAndWinsAfterFloorFive()
+        {
+            var run = RunFlow.NewRun("RUN-5", 1, "NEC", 80, StageOneBattleSim.NecStartDeck,
+                new[] { "REL_BLOOD_CHALICE" }, mode: RunMode.FiveFloors);
+
+            for (int i = 0; i < 18; i++) RunFlow.CompleteNode(run);
+            Assert.AreEqual(("F3-N1", RunOutcome.InProgress), (run.CurrentNodeId, run.Outcome));
+
+            for (int i = 0; i < 26; i++) RunFlow.CompleteNode(run);
+            Assert.AreEqual(("F5-N9", RunOutcome.InProgress), (run.CurrentNodeId, run.Outcome));
+            RunFlow.CompleteNode(run);
+            Assert.AreEqual(("F5-N9", RunOutcome.Victory, 45), (run.CurrentNodeId, run.Outcome, run.VisitedNodeIds.Count));
+        }
 
         [Test]
         public void NewRun_StartState()
@@ -213,6 +428,335 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(10, run.Deck.Count);
         }
 
+        // 테스트 드라이버: 실제 맵·전투·보상·이벤트 API와 저장 경계를 거친다.
+        private sealed class NodeQaDriver
+        {
+            private readonly SaveFileStore _store;
+            private readonly GameDataLoadResult _data;
+            private readonly SimBot _bot = new SimBot();
+            private readonly long _seed;
+            public RunState Run { get; private set; }
+            public int LastBattleTurns { get; private set; }
+            public int LastBattleHp { get; private set; }
+
+            public NodeQaDriver(string directory, GameDataLoadResult data, long seed, string classId = "NEC", MetaSaveDTO meta = null)
+            {
+                _store = new SaveFileStore(directory);
+                _data = data;
+                _seed = seed;
+                Run = ClassSelectionFlow.StartNewRun("QA-NODES", seed, classId, meta ?? MetaSaveDTO.New());
+                Assert.IsTrue(_store.SaveRun(RunSave.Capture(Run, RunSavePhase.Map)), "F1-N1 Battle: initial save");
+                Reload();
+            }
+
+            private void Reload() => Run = RunSave.Restore(_store.LoadRun());
+
+            public void Advance(NodeKind expected, int floor, int node)
+            {
+                string stage = "map";
+                string context = $"F{floor}-N{node} {expected}";
+                try
+                {
+                    Assert.AreEqual((floor, node, expected), (Run.Floor, Run.Node, RunMap.KindOf(Run)), context + " map");
+                    var map = new RunMapSession(Run, _data);
+                    Assert.IsTrue(map.CanEnter(floor, node), context + " enterable");
+                    if (RunMapSession.IsBattleKind(expected))
+                    {
+                        stage = "battle entry save";
+                        Assert.IsTrue(_store.SaveRun(RunSave.Capture(Run, RunSavePhase.BattleEntry)), context + " " + stage);
+                        stage = "battle";
+                        var battle = map.EnterBattle().Context;
+                        if (floor == 3 && node == 4)
+                            Assert.IsTrue(battle.Player.FreeFusionAvailable, context + " sanctuary free fusion available");
+                        int turns = 0;
+                        bool freeFusionUsed = false;
+                        while (battle.Outcome == BattleOutcome.None && turns++ < 50)
+                        {
+                            if (floor == 3 && node == 4 && battle.Player.FreeFusionAvailable)
+                            {
+                                var hand = battle.Player.Deck.Hand.ToArray();
+                                for (int i = 0; i < hand.Length && !freeFusionUsed; i++)
+                                    for (int j = i + 1; j < hand.Length && !freeFusionUsed; j++)
+                                    {
+                                        if (FusionSystem.Validate(battle, hand[i], hand[j]) != FusionError.None) continue;
+                                        int charge = battle.Player.FusionCharge;
+                                        int crystal = battle.Player.CurrentCrystal;
+                                        int cost = FusionSystem.CostFor(battle.Cards.Get(hand[i].CardId).Level);
+                                        Assert.AreEqual(FusionError.None, battle.Fuse(hand[i], hand[j]).Error, context + " free fusion");
+                                        Assert.AreEqual(charge, battle.Player.FusionCharge, context + " free fusion charge");
+                                        Assert.AreEqual(crystal - cost, battle.Player.CurrentCrystal, context + " free fusion crystal");
+                                        Assert.IsFalse(battle.Player.FreeFusionAvailable, context + " free fusion consumed");
+                                        freeFusionUsed = true;
+                                    }
+                            }
+                            _bot.PlayMainPhase(battle);
+                            battle.EndPlayerTurn();
+                            if (battle.Outcome == BattleOutcome.None) battle.StartPlayerTurn();
+                        }
+                        LastBattleTurns = battle.Turn;
+                        LastBattleHp = battle.Player.CurrentHP;
+                        if (battle.Outcome != BattleOutcome.Victory)
+                        {
+                            string hand = string.Join(",", battle.Player.Deck.Hand.Select(c => c.CardId));
+                            Assert.Fail(context + " " + stage
+                                + " class=" + Run.StartClass + " seed=" + _seed
+                                + " turn=" + battle.Turn + " hp=" + battle.Player.CurrentHP
+                                + " crystal=" + battle.Player.CurrentCrystal + " hand=" + hand
+                                + " outcome=" + battle.Outcome);
+                        }
+                        if (floor == 3 && node == 4)
+                            Assert.IsTrue(freeFusionUsed, context + " no legal free fusion occurred");
+                        stage = "reward pending save";
+                        var result = map.Result();
+                        Assert.IsTrue(result.CanConfirm, context + " " + stage);
+                        int goldBeforeReward = Run.Gold;
+                        int deckBeforeReward = Run.Deck.Count;
+                        var pending = map.CaptureBattleReward();
+                        Assert.IsTrue(_store.SaveRun(pending), context + " " + stage);
+                        Assert.AreEqual(RunSavePhase.RewardPending, _store.LoadRun().Phase, context + " " + stage);
+                        stage = "reward confirmation";
+                        int? relic = result.NeedsRelicChoice ? 0 : (int?)null;
+                        Assert.IsTrue(_store.ConfirmRewardAndPersist(_store.LoadRun(), 0, relic), context + " " + stage);
+                        var rewarded = _store.LoadRun();
+                        Assert.AreEqual(goldBeforeReward + result.RewardGold, rewarded.Gold, context + " reward gold");
+                        Assert.AreEqual(deckBeforeReward + 1, rewarded.Deck.Count, context + " reward card");
+                    }
+                    else if (expected == NodeKind.Event)
+                    {
+                        stage = "event entry";
+                        var screen = map.EnterEvent(_ => { });
+                        Assert.IsTrue(_store.SaveRun(RunSave.CaptureEventPending(Run, screen.CapturePending())), context + " " + stage);
+                        stage = "event choice";
+                        Assert.IsTrue(screen.Choose(3), context + " " + stage);
+                        Assert.AreEqual(EventScreenPhase.Result, screen.Phase, context + " " + stage);
+                        Assert.IsFalse(screen.Result.ForcedBattle, context + " " + stage);
+                        stage = "event result save";
+                        Assert.IsTrue(_store.SaveEventResult(Run, screen.CapturePending()), context + " " + stage);
+                        stage = "event continue";
+                        Assert.IsTrue(_store.ContinueEventAndPersist(_store.LoadRun()), context + " " + stage);
+                    }
+                    else if (expected == NodeKind.Sanctuary)
+                    {
+                        stage = "sanctuary defer and reload";
+                        var before = _store.LoadRun();
+                        var deferred = RunSave.Restore(_store.LoadRun());
+                        Assert.AreEqual(("F3-N3", false, false), (deferred.CurrentNodeId, deferred.FreeFusionUsed, deferred.FreeFusionPending), context + " deferred");
+                        Assert.IsTrue(new RunMapSession(deferred, _data).CanEnter(floor, node), context + " reenter");
+                        stage = "sanctuary accept";
+                        Assert.IsTrue(_store.VisitFusionSanctuaryAndPersist(before), context + " " + stage);
+                        Assert.IsFalse(_store.VisitFusionSanctuaryAndPersist(before), context + " duplicate");
+                        var accepted = RunSave.Restore(_store.LoadRun());
+                        Assert.AreEqual(("F3-N4", true, true), (accepted.CurrentNodeId, accepted.FreeFusionUsed, accepted.FreeFusionPending), context + " accepted reload");
+                        Assert.IsFalse(SanctuaryFlow.Visit(accepted), context + " repeat");
+                    }
+                    else if (expected == NodeKind.Shop)
+                    {
+                        stage = "shop entry";
+                        Assert.IsTrue(_store.EnterShopAndPersist(_store.LoadRun(), _data), context + " " + stage);
+                        var shopSave = _store.LoadRun();
+                        var shopRun = RunSave.Restore(shopSave);
+                        Assert.IsNotEmpty(ShopFlow.Offers(shopRun, _data), context + " shop offers");
+                        stage = "shop leave";
+                        Assert.IsTrue(_store.LeaveShopAndPersist(shopSave), context + " " + stage);
+                    }
+                    else if (expected == NodeKind.Rest)
+                    {
+                        stage = "rest entry";
+                        var screen = map.EnterRest();
+                        var options = screen.Capture();
+                        if (options.CanHeal)
+                        {
+                            stage = "rest choose heal";
+                            Assert.IsTrue(screen.ChooseHeal(), context + " " + stage);
+                            stage = "rest confirm";
+                            Assert.IsTrue(screen.Confirm(), context + " " + stage);
+                        }
+                        else if (options.CanUpgrade)
+                        {
+                            stage = "rest choose upgrade";
+                            Assert.IsTrue(screen.ChooseUpgrade(), context + " " + stage);
+                            Assert.IsTrue(screen.SelectUpgrade(screen.Capture().UpgradeCandidates[0].InstanceId), context + " " + stage);
+                            stage = "rest confirm";
+                            Assert.IsTrue(screen.Confirm(), context + " " + stage);
+                        }
+                        else Assert.Fail(context + " rest has no heal or upgrade option");
+                        stage = "rest result save";
+                        Assert.IsTrue(_store.SaveRestResult(Run, screen.Result), context + " " + stage);
+                        Assert.AreEqual(RunSavePhase.RestPending, _store.LoadRun().Phase, context + " " + stage);
+                        stage = "rest continue";
+                        Assert.IsTrue(_store.ContinueRestAndPersist(_store.LoadRun()), context + " " + stage);
+                    }
+                    else Assert.Fail(context + " unsupported node type");
+                    stage = "reload";
+                    Reload();
+                    Assert.AreEqual(RunOutcome.InProgress, Run.Outcome, context + " " + stage);
+                    Assert.Contains(RunState.NodeId(floor, node), Run.VisitedNodeIds, context + " " + stage);
+                    if (floor == 3 && node == 4)
+                        Assert.IsFalse(Run.FreeFusionPending, context + " free fusion expires after battle");
+                }
+                catch (System.Exception ex)
+                {
+#if CHECKPOINT_DIAGNOSTICS
+                    var diagnostic = _store.LastCheckpointDiagnostic;
+                    string detail = diagnostic == null ? "unavailable" : $"code={diagnostic.Code}, stage={diagnostic.Stage}, exception={diagnostic.ExceptionType ?? "none"}";
+#else
+                    const string detail = "unavailable";
+#endif
+                    Assert.Fail($"{context} stage={stage} diagnostic={detail}: {ex.GetType().Name}: {ex.Message}");
+                }
+            }
+        }
+        /// <summary>
+        /// 4클래스 시작 덱으로 5층 런의 첫 전투를 실제 규칙으로 이기고, 보상 확정과 맵 복귀, 저장 복원까지 확인한다.
+        /// 시드 2026. 자동 플레이는 기존 <see cref="SimBot"/>이며 최적 전략이 아니다. 마우스 QA를 대신하지 않는다.
+        /// </summary>
+        [TestCase("NEC", 80, "REL_BLOOD_CHALICE")]
+        [TestCase("ELE", 80, "REL_CORRUPT_CHALICE")]
+        [TestCase("BEA", 80, "REL_ABYSS_HEART")]
+        [TestCase("HOL", 85, "REL_FORBIDDEN_CANDLE")]
+        public void FourClassSmoke_FirstBattleRewardMapAndResume(string classId, int hp, string relic)
+        {
+            const long seed = 2026;
+            string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dl-class-smoke-" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                var meta = MetaSaveDTO.New();
+                if (classId != "NEC") meta.UnlockedClasses.Add(classId);
+                var qa = new NodeQaDriver(directory, Loaded, seed, classId, meta);
+                CollectionAssert.AreEqual(ClassSelectionFlow.StartDeck(classId), qa.Run.Deck.Select(c => c.CardId).ToArray());
+                Assert.AreEqual((RunMode.FiveFloors, classId, hp, 0, relic, "F1-N1"),
+                    (qa.Run.Mode, qa.Run.StartClass, qa.Run.MaxHp, qa.Run.Gold, qa.Run.Relics.Single(), qa.Run.CurrentNodeId));
+                var pool = CardPool.Candidates(Loaded.Cards, qa.Run, NodeKind.Battle).Select(c => c.Id).ToArray();
+                Assert.IsNotEmpty(pool, classId + " reward pool");
+                var before = qa.Run.Deck.Select(c => c.CardId).ToList();
+
+                qa.Advance(NodeKind.Battle, 1, 1);
+
+                Assert.AreEqual("F1-N2", qa.Run.CurrentNodeId);
+                CollectionAssert.AreEqual(new[] { "F1-N1" }, qa.Run.VisitedNodeIds);
+                Assert.IsTrue(new RunMapSession(qa.Run, Loaded).CanEnter(1, 2), classId + " next node");
+                Assert.AreEqual(relic, qa.Run.Relics.Single());
+                Assert.AreEqual(classId, qa.Run.StartClass);
+                var added = qa.Run.Deck.Select(c => c.CardId).ToList();
+                Assert.AreEqual(before.Count + 1, added.Count);
+                string reward = added.First(id => before.Count(x => x == id) < added.Count(x => x == id));
+                Assert.Contains(reward, pool);
+                Assert.Greater(qa.LastBattleHp, 0, classId + " survived");
+                TestContext.Progress.WriteLine(classId + " seed=" + seed + " turns=" + qa.LastBattleTurns + " hp=" + qa.LastBattleHp + " reward=" + reward);
+
+                var saved = RunSave.Capture(qa.Run, RunSavePhase.Map);
+                var restored = RunSave.Restore(saved);
+                Assert.AreEqual((classId, relic, "F1-N2", added.Count),
+                    (restored.StartClass, restored.Relics.Single(), restored.CurrentNodeId, restored.Deck.Count));
+                Assert.IsTrue(new RunMapSession(restored, Loaded).CanEnter(1, 2), classId + " restored next node");
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(directory)) System.IO.Directory.Delete(directory, true);
+            }
+        }
+
+        [Test]
+        public void FiveFloorQa_AdvancesTwoBattlesAndEventWithSavedRewards()
+        {
+            string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dl-node-qa-" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                var qa = new NodeQaDriver(directory, Loaded, 2026);
+                qa.Advance(NodeKind.Battle, 1, 1);
+                qa.Advance(NodeKind.Battle, 1, 2);
+                qa.Advance(NodeKind.Event, 1, 3);
+                Assert.AreEqual("F1-N4", qa.Run.CurrentNodeId);
+                CollectionAssert.AreEqual(new[] { "F1-N1", "F1-N2", "F1-N3" }, qa.Run.VisitedNodeIds);
+                Assert.AreEqual(1, qa.Run.FusionCharge);
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(directory)) System.IO.Directory.Delete(directory, true);
+            }
+        }
+        [Test]
+        public void FiveFloorQa_CompletesFirstFloorAndEntersSecondFloor()
+        {
+            string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dl-node-qa-" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                var qa = new NodeQaDriver(directory, Loaded, 2026);
+                var nodes = new[] { NodeKind.Battle, NodeKind.Battle, NodeKind.Event, NodeKind.Battle,
+                    NodeKind.Elite, NodeKind.Event, NodeKind.Battle, NodeKind.Rest, NodeKind.Boss };
+                for (int i = 0; i < nodes.Length; i++)
+                {
+                    qa.Advance(nodes[i], 1, i + 1);
+                    Assert.AreEqual((i == 8 ? 2 : 1, i == 8 ? 1 : i + 2, RunOutcome.InProgress),
+                        (qa.Run.Floor, qa.Run.Node, qa.Run.Outcome), $"F1-N{i + 1} {nodes[i]} next node");
+                    TestContext.Progress.WriteLine($"완료 F1-N{i + 1} {nodes[i]}");
+                }
+                CollectionAssert.AreEqual(Enumerable.Range(1, 9).Select(i => "F1-N" + i), qa.Run.VisitedNodeIds);
+                CollectionAssert.Contains(qa.Run.MetaProgress.ClearedFloors, 1);
+                Assert.AreEqual("F2-N1", qa.Run.CurrentNodeId);
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(directory)) System.IO.Directory.Delete(directory, true);
+            }
+        }
+        [Test]
+        public void FiveFloorQa_CompletesSecondFloorAndEntersThirdFloor()
+        {
+            string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dl-node-qa-" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                var qa = new NodeQaDriver(directory, Loaded, 2026);
+                var first = new[] { NodeKind.Battle, NodeKind.Battle, NodeKind.Event, NodeKind.Battle,
+                    NodeKind.Elite, NodeKind.Event, NodeKind.Battle, NodeKind.Rest, NodeKind.Boss };
+                var second = new[] { NodeKind.Battle, NodeKind.Battle, NodeKind.Event, NodeKind.Battle,
+                    NodeKind.Elite, NodeKind.Shop, NodeKind.Battle, NodeKind.Rest, NodeKind.Boss };
+                for (int i = 0; i < first.Length; i++) qa.Advance(first[i], 1, i + 1);
+                for (int i = 0; i < second.Length; i++)
+                {
+                    qa.Advance(second[i], 2, i + 1);
+                    Assert.AreEqual((i == 8 ? 3 : 2, i == 8 ? 1 : i + 2, RunOutcome.InProgress),
+                        (qa.Run.Floor, qa.Run.Node, qa.Run.Outcome), $"F2-N{i + 1} {second[i]} next node");
+                    TestContext.Progress.WriteLine($"완료 F2-N{i + 1} {second[i]}");
+                }
+                CollectionAssert.AreEqual(Enumerable.Range(1, 9).Select(i => "F1-N" + i)
+                    .Concat(Enumerable.Range(1, 9).Select(i => "F2-N" + i)), qa.Run.VisitedNodeIds);
+                CollectionAssert.Contains(qa.Run.MetaProgress.ClearedFloors, 2);
+                Assert.AreEqual("F3-N1", qa.Run.CurrentNodeId);
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(directory)) System.IO.Directory.Delete(directory, true);
+            }
+        }
+        [Test]
+        public void FiveFloorQa_CompletesThirdFloorAndEntersFourthFloor()
+        {
+            string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dl-node-qa-" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                var qa = new NodeQaDriver(directory, Loaded, 2);
+                var first = new[] { NodeKind.Battle, NodeKind.Battle, NodeKind.Event, NodeKind.Battle, NodeKind.Elite, NodeKind.Event, NodeKind.Battle, NodeKind.Rest, NodeKind.Boss };
+                var second = new[] { NodeKind.Battle, NodeKind.Battle, NodeKind.Event, NodeKind.Battle, NodeKind.Elite, NodeKind.Shop, NodeKind.Battle, NodeKind.Rest, NodeKind.Boss };
+                var third = new[] { NodeKind.Battle, NodeKind.Battle, NodeKind.Sanctuary, NodeKind.Battle, NodeKind.Elite, NodeKind.Shop, NodeKind.Battle, NodeKind.Rest, NodeKind.Boss };
+                for (int i = 0; i < 9; i++) qa.Advance(first[i], 1, i + 1);
+                for (int i = 0; i < 9; i++) qa.Advance(second[i], 2, i + 1);
+                for (int i = 0; i < 9; i++)
+                {
+                    qa.Advance(third[i], 3, i + 1);
+                    Assert.AreEqual((i == 8 ? 4 : 3, i == 8 ? 1 : i + 2, RunOutcome.InProgress),
+                        (qa.Run.Floor, qa.Run.Node, qa.Run.Outcome), $"F3-N{i + 1} {third[i]} next node");
+                    TestContext.Progress.WriteLine($"완료 F3-N{i + 1} {third[i]}");
+                }
+                CollectionAssert.AreEqual(Enumerable.Range(1, 3).SelectMany(f => Enumerable.Range(1, 9).Select(n => $"F{f}-N{n}")), qa.Run.VisitedNodeIds);
+                CollectionAssert.Contains(qa.Run.MetaProgress.ClearedFloors, 3);
+                Assert.AreEqual("F4-N1", qa.Run.CurrentNodeId);
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(directory)) System.IO.Directory.Delete(directory, true);
+            }
+        }
         // ---------- PROG-01 ----------
 
         [Test]

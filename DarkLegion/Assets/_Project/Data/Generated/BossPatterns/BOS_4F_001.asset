@@ -73,7 +73,7 @@ MonoBehaviour:
     turnIndex: 0
     action: ExecuteAura
     damage: 0
-    statusEffect: "Execute \uC784\uACC4 25% \uC0C1\uD5A5 2\uD134"
+    statusEffect: "\uACF5\uACA9 \uD53C\uD574 \uD6C4 HP 25% \uC774\uD558 \uCC98\uD615 2\uD134"
     targetRule: All
     enqueueTwice: 0
     note: "\uC624\uB77C"

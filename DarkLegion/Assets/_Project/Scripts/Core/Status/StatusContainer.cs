@@ -56,6 +56,7 @@ namespace DarkLegion.Core
         public bool Apply(StatusType type, int amount, BattleContext context)
         {
             if (amount <= 0 || _owner.IsDead) return false;
+            if (context != null && context.TryNegatePlayerStatus(_owner, type)) return false;
             switch (type)
             {
                 case StatusType.Shield:
@@ -63,7 +64,10 @@ namespace DarkLegion.Core
                     return true;
                 case StatusType.Burn:
                 case StatusType.Poison:
-                    _values[type] = System.Math.Min(MaxDotStacks, Stacks(type) + amount);
+                    int oldStacks = Stacks(type);
+                    _values[type] = System.Math.Min(MaxDotStacks, oldStacks + amount);
+                    if (type == StatusType.Burn && _owner is RuntimeEnemy && _values[type] > oldStacks && context != null)
+                        MonsterEffects.OnEnemyBurnApplied(context);
                     return true;
                 case StatusType.Taunt:
                     _values[type] = 1;
@@ -79,6 +83,15 @@ namespace DarkLegion.Core
             }
         }
 
+        internal void ConsumeBurn(int amount)
+        {
+            if (amount <= 0) return;
+            int rest = Stacks(StatusType.Burn) - amount;
+            if (rest <= 0) Remove(StatusType.Burn);
+            else _values[StatusType.Burn] = rest;
+            ClampCorruptChaliceBurn();
+        }
+
         public void Remove(StatusType type)
         {
             if (type == StatusType.Shield)
@@ -89,6 +102,7 @@ namespace DarkLegion.Core
             }
             _values.Remove(type);
             _skipNextExpiry.Remove(type);
+            if (type == StatusType.Burn) ClampCorruptChaliceBurn();
         }
 
         /// <summary>턴 종료: Burn −1, 일반 Shield만 제거, 지속형 −1 (`11` §1, D-78). 틱 피해는 BattleContext.EndTurn이 먼저 넣는다.</summary>
@@ -112,6 +126,7 @@ namespace DarkLegion.Core
             _normalShield = 0;
             _enemyPhaseShield = 0;
             _owner.SetShieldAmount(0);
+            if (_owner is RuntimePlayer player) player.CorruptChaliceBurn = 0;
         }
 
         /// <summary>다음 턴이 시작되면 지난 Enemy Phase분은 그 턴의 일반분이 된다 (D-78).</summary>
@@ -168,6 +183,14 @@ namespace DarkLegion.Core
             if (v <= 0) return;
             if (v == 1) _values.Remove(type);
             else _values[type] = v - 1;
+            if (type == StatusType.Burn) ClampCorruptChaliceBurn();
+        }
+
+        /// <summary>성배 표식은 실제 Burn보다 많아질 수 없다. 다른 출처를 다음 턴에 걷어 내지 않게 한다 (D-90).</summary>
+        private void ClampCorruptChaliceBurn()
+        {
+            if (_owner is RuntimePlayer player && player.CorruptChaliceBurn > Stacks(StatusType.Burn))
+                player.CorruptChaliceBurn = Stacks(StatusType.Burn);
         }
     }
 }

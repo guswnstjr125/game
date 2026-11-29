@@ -53,6 +53,51 @@ namespace DarkLegion.Core
 
         /// <summary>1층 노드 1 희생 안내 전투 (D-32). 화면이 안내 3단계를 띄울지 판단한다 (#46).</summary>
         public bool IsTutorial { get; set; }
+        public int StartingCrystal { get; set; } = RuntimePlayer.DefaultMaxCrystal;
+        public int MetaSacrifices { get; internal set; }
+        internal int PendingDeathCrownDamage { get; set; }
+        public int MetaExecuteKills { get; internal set; }
+        public int MetaBurnDamage { get; internal set; }
+        public int MetaPoisonDamage { get; internal set; }
+        /// <summary>플레이어 HP가 실제로 줄어든 양. 보호막으로 막힌 양과 순 HP 변화는 빠진다.</summary>
+        public int MetaPlayerDirectDamage { get; internal set; }
+        /// <summary>플레이어 Burn 틱으로 잃은 HP 중 타락한 성배 스택을 넘지 않는 양 (D-90). 적 화상 틱은 넣지 않는다.</summary>
+        public int MetaChaliceTickDamage { get; internal set; }
+        /// <summary>플레이어에게 적용된 회복. 최대 HP를 넘긴 양은 여기 넣지 않는다.</summary>
+        public int MetaPlayerHeal { get; internal set; }
+        /// <summary>회복 요청 중 최대 HP 때문에 적용되지 않은 양. 회복 불가·사망은 세지 않는다.</summary>
+        public int MetaPlayerOverheal { get; internal set; }
+        /// <summary>전장에 놓인 토큰 수. 소환 카드를 낸 횟수와 다르다.</summary>
+        public int MetaTokenSummons { get; internal set; }
+        /// <summary>아군 부활에 성공한 횟수.</summary>
+        public int MetaRevives { get; internal set; }
+        /// <summary>플레이어 편이 적에게 준 피해 중 카드에 귀속하지 않은 양.</summary>
+        public int MetaUnattributedDamage { get; internal set; }
+        /// <summary>카드가 직접 넣은 적 HP 피해. 키는 카드 ID.</summary>
+        public System.Collections.Generic.Dictionary<string, int> MetaCardDamage { get; } = new System.Collections.Generic.Dictionary<string, int>();
+        public int MetaNonSacrificeAllyDeaths { get; internal set; }
+        public bool MetaBossKilledOnFirstTurn { get; internal set; }
+        public int MetaCardsPlayed { get; private set; }
+        public int MetaZeroCostCardsPlayed { get; private set; }
+        public System.Collections.Generic.Dictionary<string, bool> RelicUsedThisRun { get; } = new System.Collections.Generic.Dictionary<string, bool>();
+
+        internal void RecordCardPlayed(int cost)
+        {
+            MetaCardsPlayed++;
+            if (cost == 0) MetaZeroCostCardsPlayed++;
+        }
+
+        internal bool TryNegatePlayerStatus(RuntimeUnit owner, StatusType type)
+        {
+            if (owner != Player || !Relics.Contains("REL_FORBIDDEN_CANDLE")
+                || type == StatusType.Shield || type == StatusType.Taunt
+                || RelicUsedThisRun.TryGetValue("REL_FORBIDDEN_CANDLE", out bool used) && used) return false;
+            RelicUsedThisRun["REL_FORBIDDEN_CANDLE"] = true;
+            return true;
+        }
+
+        internal bool IsAbyssHeartEmpowered(RuntimeUnit source) => source is RuntimeMonster
+            && Relics.Contains("REL_ABYSS_HEART") && Player != null && Player.CurrentHP * 2 <= Player.MaxHP.FinalValue;
 
         /// <summary>이 전투의 유물 (런에서 가져온다, `24` §1). 동작은 RelicEffects.Attach가 붙인다.</summary>
         public System.Collections.Generic.List<string> Relics { get; } = new System.Collections.Generic.List<string>();
@@ -71,11 +116,29 @@ namespace DarkLegion.Core
         public TriggerBus Triggers { get; } = new TriggerBus();
         /// <summary>카드 정의 (임포터가 채운다). 없으면 카드를 쓸 수 없다.</summary>
         public CardCatalog Cards { get; set; }
+        internal bool FinalJudgmentUsed { get; set; }
         /// <summary>적 행동표 (임포터가 채운다, `10` Enemy_Actions).</summary>
         public EnemyKitCatalog EnemyKits { get; set; }
         /// <summary>융합 레시피·랜덤 풀 (임포터가 채운다, `09` Fusion_Recipes·Fusion_RandomPool).</summary>
         public FusionCatalog Fusion { get; set; }
         /// <summary>이번 전투의 융합 기록. 런 계층이 전투 뒤 런 덱에 반영한다.</summary>
+        private readonly System.Collections.Generic.List<RuntimeCard> _bossCurses = new System.Collections.Generic.List<RuntimeCard>();
+        private readonly System.Collections.Generic.HashSet<(RuntimeEnemy, string, int)> _bossCurseExecutions =
+            new System.Collections.Generic.HashSet<(RuntimeEnemy, string, int)>();
+
+        internal System.Collections.Generic.IReadOnlyList<RuntimeCard> BossCurses => _bossCurses;
+
+        internal void AddBossCurse(RuntimeEnemy boss, string actionId, int turn, string curseId)
+        {
+            var definition = Cards?.Get(curseId);
+            if (definition == null || definition.Type != CardType.Curse || Player == null
+                || !_bossCurseExecutions.Add((boss, actionId, turn))) return;
+            var deck = Player.Deck;
+            var card = definition.CreateCard(deck.NextInstanceId(), upgraded: false);
+            deck.InsertAtRandomInDrawPile(card);
+            _bossCurses.Add(card);
+        }
+
         public System.Collections.Generic.List<FusionRecord> FusionHistory { get; } = new System.Collections.Generic.List<FusionRecord>();
 
         /// <summary>융합 요청 (`13` §4 RequestFusion). 검사에 실패하면 아무것도 바꾸지 않고 이유를 돌려준다.</summary>
@@ -126,7 +189,7 @@ namespace DarkLegion.Core
                 return actions;
             }
             var pick = BrainOf(e)?.Decide(e, this);
-            return pick?.Tag is EnemyActionDef d ? new[] { d } : null;
+            return pick?.Tag is EnemyActionDef d ? d.RepeatCount == 1 ? new[] { d } : System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Repeat(d, d.RepeatCount)) : null;
         }
 
         /// <summary>확정한 행동을 Bind·Stun으로 실행하지 못했을 때 결정을 되돌린다 (D-55 #4).</summary>
@@ -187,6 +250,38 @@ namespace DarkLegion.Core
         public int FirstSacrificeBonus { get; set; }
         public System.Collections.Generic.List<RuntimeMonster> Allies { get; } = new System.Collections.Generic.List<RuntimeMonster>();
         public System.Collections.Generic.List<RuntimeEnemy> Enemies { get; } = new System.Collections.Generic.List<RuntimeEnemy>();
+        public bool CanReviveAlly(RuntimeMonster monster)
+        {
+            return Player != null && monster != null && monster.IsDead && !monster.IsToken && monster.SourceCard != null
+                && Graveyard.Contains(monster) && monster.SourceCard.Zone == CardZone.DiscardPile
+                && Field.ReviveSlot(monster).HasValue;
+        }
+
+        internal bool TryReviveAlly(RuntimeMonster monster, int hp, bool clearEffects, double? maxHpRatio = null)
+        {
+            if (!CanReviveAlly(monster)) return false;
+            var slot = Field.ReviveSlot(monster);
+            if (!slot.HasValue || !Player.Deck.RestoreFromDiscardToField(monster.SourceCard)) return false;
+            Graveyard.Remove(monster);
+            monster.Revive(hp, clearEffects);
+            if (maxHpRatio.HasValue)
+            {
+                int ratioHp = System.Math.Max(1, (int)System.Math.Ceiling(monster.MaxHP.FinalValue * maxHpRatio.Value));
+                monster.CurrentHP = System.Math.Min(monster.MaxHP.FinalValue, ratioHp);
+            }
+            monster.LastDeathPosition = null;
+            if (Field.RestoreRevivedAlly(monster, slot.Value, this))
+            {
+                MonsterEffects.ResetExtraActions(this, monster);
+                MetaRevives++;
+                return true;
+            }
+            monster.MarkDead();
+            Graveyard.Add(monster);
+            Player.Deck.ReturnFromField(monster.SourceCard);
+            return false;
+        }
+
         /// <summary>사망한 유닛 (`06` §12.2 Graveyard). 순서 = 사망 순서.</summary>
         public System.Collections.Generic.List<RuntimeUnit> Graveyard { get; } = new System.Collections.Generic.List<RuntimeUnit>();
 
@@ -236,7 +331,51 @@ namespace DarkLegion.Core
         public void Heal(RuntimeUnit unit, int amount)
         {
             if (unit == null || unit.IsDead || unit.Flags.CannotHeal || amount <= 0) return;
-            unit.CurrentHP = System.Math.Min(unit.MaxHP.FinalValue, unit.CurrentHP + amount);
+            int before = unit.CurrentHP;
+            int after = System.Math.Min(unit.MaxHP.FinalValue, before + amount);
+            unit.CurrentHP = after;
+            if (unit is RuntimePlayer)
+            {
+                MetaPlayerHeal += after - before;
+                MetaPlayerOverheal += amount - (after - before);
+            }
+        }
+
+        /// <summary>
+        /// 피해 계산이 끝난 뒤 HP 변화만 기록한다. 피해량 공식은 바꾸지 않는다.
+        /// 카드 ID가 있으면 그 카드의 직접 피해다. 플레이어 편의 다른 피해는 미귀속으로 둔다.
+        /// 턴 종료 지속 피해는 출처가 없어 카드 합계와 미귀속 합계 어디에도 넣지 않는다.
+        /// </summary>
+        internal void ObserveDamage(RuntimeUnit target, int hpBefore, string cardId, TeamType? sourceTeam)
+        {
+            if (target == null) return;
+            int actual = System.Math.Max(0, hpBefore - System.Math.Max(0, target.CurrentHP));
+            if (actual <= 0) return;
+            if (target is RuntimePlayer)
+            {
+                NotePlayerDirectDamage(actual);
+                return;
+            }
+            if (!(target is RuntimeEnemy)) return;
+            if (!string.IsNullOrEmpty(cardId)) NoteCardDamage(cardId, actual);
+            else if (sourceTeam == TeamType.Player) NoteUnattributedDamage(actual);
+        }
+
+        internal void NotePlayerDirectDamage(int amount)
+        {
+            if (amount > 0) MetaPlayerDirectDamage += amount;
+        }
+
+        internal void NoteCardDamage(string cardId, int amount)
+        {
+            if (amount <= 0 || string.IsNullOrEmpty(cardId)) return;
+            MetaCardDamage.TryGetValue(cardId, out int current);
+            MetaCardDamage[cardId] = current + amount;
+        }
+
+        internal void NoteUnattributedDamage(int amount)
+        {
+            if (amount > 0) MetaUnattributedDamage += amount;
         }
 
         private readonly System.Collections.Generic.List<(RuntimeUnit unit, int draw, int turn)> _deathDrawWatchers =
@@ -367,9 +506,19 @@ namespace DarkLegion.Core
         /// <summary>
         /// 턴 종료 (`06` §13.1): Burn·Poison 틱 → Burn −1·Shield 소멸·지속 턴 감소 → 손패 버림 → 승패 판정.
         /// </summary>
+        private readonly System.Collections.Generic.List<System.Action> _beforeTurnEndTicks = new System.Collections.Generic.List<System.Action>();
+        private readonly System.Collections.Generic.List<System.Action> _afterTurnEndTicks = new System.Collections.Generic.List<System.Action>();
+
+        internal void BeforeTurnEndTicks(System.Action action) => _beforeTurnEndTicks.Add(action);
+        internal void AfterTurnEndTicks(System.Action action) => _afterTurnEndTicks.Add(action);
+
         public BattleOutcome EndTurn()
         {
             State = BattleState.TurnEnd;
+            MonsterEffects.BeforeStatusTicks(this);
+            foreach (var action in _beforeTurnEndTicks) action();
+            _beforeTurnEndTicks.Clear();
+            Queue.Process();
             var units = LivingUnits();
             foreach (var u in units)
             {
@@ -378,12 +527,15 @@ namespace DarkLegion.Core
                     int stacks = u.Statuses.Stacks(dot);
                     if (stacks > 0)
                     {
-                        Queue.EnqueueMain(new DamageAction { Target = u, BaseDamage = stacks, IsStatusTick = true });
+                        Queue.EnqueueMain(new DamageAction { Target = u, BaseDamage = stacks, IsStatusTick = true, DotType = dot });
                     }
                 }
             }
             Queue.Process();
             foreach (var u in units) u.Statuses.ExpireAtTurnEnd();
+            foreach (var e in Enemies) e.ExpireExecuteAura(Turn);
+            foreach (var action in _afterTurnEndTicks) action();
+            _afterTurnEndTicks.Clear();
             if (Player != null) Player.Deck.EndTurn();
             var outcome = EvaluateOutcome();
             // 중간 Wave를 끝낸 턴: 턴 종료가 끝난 뒤 다음 Wave (D-72). 30턴 패배는 위에서 먼저 정해진다

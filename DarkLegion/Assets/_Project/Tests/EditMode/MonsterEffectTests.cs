@@ -49,6 +49,269 @@ namespace DarkLegion.Tests.EditMode
 
         // ---------- 1단계 32장 픽스처 (D-44) ----------
 
+        [TestCase(false, 8)]
+        [TestCase(true, 5)]
+        public void BloodSeal_BothRevivalPathsPreserveMaxHpWithoutReapplying(bool archangel, int revivedHp)
+        {
+            UseFullCardCatalog();
+            _ctx.Relics.Add("REL_BOSS_3F");
+            RelicEffects.Attach(_ctx);
+
+            var normal = Summon("NEC_MON_001", SlotPosition.Middle);
+            Assert.AreEqual((10, 10), (normal.MaxHP.FinalValue, normal.CurrentHP));
+            Assert.AreEqual(SacrificeResult.Ok, _ctx.Sacrifice(normal));
+            _ctx.Queue.Process();
+            var token = MonsterFactory.Token(4, 2, 0);
+            Assert.AreEqual(SummonResult.Placed, _ctx.Field.TrySummonAlly(token, SlotPosition.Middle, _ctx));
+            _ctx.Queue.Process();
+            Assert.AreEqual((4, 4), (token.MaxHP.FinalValue, token.CurrentHP));
+
+            var card = InHand("NEC_MON_001");
+            card.FromFusion = true;
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, null, SlotPosition.Front));
+            _ctx.Queue.Process();
+            var fused = (RuntimeMonster)_ctx.Field.At(TeamType.Player, SlotPosition.Front);
+            Assert.AreEqual((15, 15), (fused.MaxHP.FinalValue, fused.CurrentHP));
+
+            new SummonAction { Unit = fused, Position = SlotPosition.Front }.Execute(_ctx);
+            Assert.AreEqual((15, 15), (fused.MaxHP.FinalValue, fused.CurrentHP));
+            if (archangel) Summon("HOL_MON_012", SlotPosition.Back);
+
+            fused.Attack.AdditiveModifier += 2;
+            fused.MaxHP.AdditiveModifier += 4;
+            fused.Statuses.Apply(StatusType.Burn, 1, _ctx);
+            KillAlly(fused);
+            if (!archangel)
+            {
+                var prayer = InHand("HOL_SKL_004");
+                Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(prayer, fused));
+                _ctx.Queue.Process();
+            }
+
+            Assert.AreSame(fused, _ctx.Field.At(TeamType.Player, SlotPosition.Front));
+            Assert.AreEqual(CardZone.OnField, card.Zone);
+            Assert.AreEqual(archangel ? 19 : 15, fused.MaxHP.FinalValue);
+            Assert.AreEqual(revivedHp, fused.CurrentHP);
+            Assert.AreEqual(archangel ? 5 : 3, fused.Attack.FinalValue);
+            Assert.AreEqual(archangel ? 1 : 0, fused.Statuses.Stacks(StatusType.Burn));
+        }
+
+        [TestCase("HOL_MON_011", true, false, 45, true)]
+        [TestCase("HOL_MON_011", true, false, 46, false)]
+        [TestCase("HOL_MON_011", false, false, 45, false)]
+        [TestCase("HOL_MON_011", true, true, 45, true)]
+        [TestCase("HOL_MON_011", true, true, 46, false)]
+        [TestCase("HOL_MON_004", true, true, 5, false)]
+        public void JudgmentSeal_MonsterExecuteRespectsExistingAbilityAndCap(
+            string monsterId, bool relic, bool crusade, int hp, bool executed)
+        {
+            UseFullCardCatalog();
+            if (relic) _ctx.Relics.Add("REL_BOSS_4F");
+            Summon(monsterId, SlotPosition.Front);
+            var target = Enemy(SlotPosition.Front, hp: 100);
+            target.CurrentHP = hp;
+            if (crusade)
+            {
+                Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(InHand("HOL_ACT_003"), null));
+                _ctx.Queue.Process();
+            }
+
+            _ctx.EndPlayerTurn();
+            Assert.AreEqual(executed ? 1 : 0, _ctx.MetaExecuteKills);
+        }
+
+        [TestCase(true, 52, false, true)]
+        [TestCase(true, 53, false, false)]
+        [TestCase(false, 52, false, false)]
+        [TestCase(true, 52, true, false)]
+        public void JudgmentSeal_JudgmentStrikeChecksRemainingHpAndBossRestriction(
+            bool relic, int hp, bool isBoss, bool executed)
+        {
+            UseFullCardCatalog();
+            if (relic) _ctx.Relics.Add("REL_BOSS_4F");
+            var target = new RuntimeEnemy("E", "ENE_TEST", 100, 0, 0, isBoss);
+            _ctx.Field.PlaceEnemy(target, SlotPosition.Middle, _ctx);
+            target.CurrentHP = hp;
+
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(InHand("HOL_ACT_001"), target));
+            _ctx.Queue.Process();
+            Assert.AreEqual(executed ? 0 : hp - 12, target.CurrentHP);
+            Assert.AreEqual(executed ? 1 : 0, _ctx.MetaExecuteKills);
+        }
+
+        [Test]
+        public void ImmortalCandle_RevivesOnceAndResetsTemporaryEffectsAndExtraActions()
+        {
+            UseFullCardCatalog();
+            _ctx.Relics.Add("REL_RARE_001");
+            RelicEffects.Attach(_ctx);
+            var ally = Summon("NEC_MON_001", SlotPosition.Front);
+            var card = ally.SourceCard;
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(InHand("NEU_SKL_001"), ally, SlotPosition.Middle));
+            _ctx.Queue.Process();
+            Assert.AreEqual(1, ally.ExtraActionsThisTurn);
+            ally.Statuses.Apply(StatusType.Burn, 1, _ctx);
+            ally.Attack.AdditiveModifier += 2;
+
+            KillAlly(ally);
+            Assert.AreSame(ally, _ctx.Field.At(TeamType.Player, SlotPosition.Middle));
+            Assert.AreEqual(1, ally.CurrentHP);
+            Assert.AreEqual(3, ally.Attack.FinalValue);
+            Assert.AreEqual(0, ally.Statuses.Stacks(StatusType.Burn));
+            Assert.AreEqual(0, ally.ExtraActionsThisTurn);
+            Assert.AreEqual(CardZone.OnField, card.Zone);
+            CollectionAssert.DoesNotContain(_ctx.Graveyard, ally);
+            Assert.IsTrue(_ctx.RelicUsedThisRun["REL_RARE_001"]);
+
+            KillAlly(ally);
+            Assert.IsTrue(ally.IsDead);
+            Assert.AreEqual(CardZone.DiscardPile, card.Zone);
+        }
+
+        [Test]
+        public void ImmortalCandle_AllowsArchangelToReviveItselfFirst()
+        {
+            UseFullCardCatalog();
+            _ctx.Relics.Add("REL_RARE_001");
+            RelicEffects.Attach(_ctx);
+            var angel = Summon("HOL_MON_012", SlotPosition.Back);
+
+            KillAlly(angel);
+            Assert.AreEqual(5, angel.CurrentHP);
+            Assert.IsFalse(_ctx.RelicUsedThisRun.TryGetValue("REL_RARE_001", out bool used) && used);
+            KillAlly(angel);
+            Assert.AreSame(angel, _ctx.Field.At(TeamType.Player, SlotPosition.Back));
+            Assert.AreEqual(1, angel.CurrentHP);
+            Assert.IsTrue(_ctx.RelicUsedThisRun["REL_RARE_001"]);
+            KillAlly(angel);
+            Assert.IsTrue(angel.IsDead);
+        }
+
+        [Test]
+        public void ImmortalCandle_SkipsSacrificeTokensMissingCardsAndBlockedSlots()
+        {
+            var blocked = Summon("NEC_MON_001", SlotPosition.Front);
+            var later = Summon("NEC_MON_001", SlotPosition.Middle);
+            var sacrificed = Summon("NEC_MON_001", SlotPosition.Back);
+            _ctx.Triggers.UnitDied += (battle, dead, _) =>
+            {
+                if (!ReferenceEquals(dead, blocked)) return;
+                battle.Queue.EnqueueTrigger(new SummonAction
+                {
+                    Unit = MonsterFactory.Token(4, 2, 0), Position = SlotPosition.Front
+                });
+            };
+            _ctx.Relics.Add("REL_RARE_001");
+            RelicEffects.Attach(_ctx);
+
+            Assert.AreEqual(SacrificeResult.Ok, _ctx.Sacrifice(sacrificed));
+            _ctx.Queue.Process();
+            Assert.IsTrue(sacrificed.IsDead);
+            var token = MonsterFactory.Token(4, 2, 0);
+            Assert.AreEqual(SummonResult.Placed, _ctx.Field.TrySummonAlly(token, SlotPosition.Back, _ctx));
+            _ctx.Queue.Process();
+            KillAlly(token);
+            Assert.IsTrue(token.IsDead);
+            var withoutCard = new RuntimeMonster("NO-CARD", "NEC_MON_001", 10, 3, 1, null);
+            Assert.AreEqual(SummonResult.Placed, _ctx.Field.TrySummonAlly(withoutCard, SlotPosition.Back, _ctx));
+            _ctx.Queue.Process();
+            KillAlly(withoutCard);
+            Assert.IsTrue(withoutCard.IsDead);
+
+            Summon("NEC_MON_001", SlotPosition.Back);
+            KillAlly(blocked);
+            Assert.IsTrue(blocked.IsDead);
+            Assert.IsFalse(_ctx.CanReviveAlly(blocked));
+            Assert.IsFalse(_ctx.RelicUsedThisRun.TryGetValue("REL_RARE_001", out bool used) && used);
+
+            KillAlly(later);
+            Assert.AreEqual(1, later.CurrentHP);
+            Assert.IsTrue(_ctx.RelicUsedThisRun["REL_RARE_001"]);
+        }
+
+        [TestCase(1, true, 6)]
+        [TestCase(2, true, 9)]
+        [TestCase(3, true, 12)]
+        [TestCase(4, true, 12)]
+        [TestCase(4, false, 3)]
+        public void DeathCrown_AccumulatesFromDeathsAndConsumesOnOneAttack(int deaths, bool owned, int expected)
+        {
+            if (owned) _ctx.Relics.Add("REL_LEG_001");
+            RelicEffects.Attach(_ctx);
+            var attacker = Summon("NEC_MON_001", SlotPosition.Front);
+            for (int i = 0; i < deaths; i++)
+                KillAlly(Summon("NEC_MON_001", SlotPosition.Middle), sacrifice: i % 2 == 0);
+            var target = Enemy(SlotPosition.Middle, hp: 100);
+
+            new DamageAction { Source = attacker, IsAttack = true, BaseDamage = 3 }.Execute(_ctx);
+            new DamageAction { Source = _ctx.Player, Target = target, BaseDamage = 1 }.Execute(_ctx);
+            new DamageAction { Source = attacker, Target = target, BaseDamage = 1, IsStatusTick = true }.Execute(_ctx);
+            Assert.AreEqual(98, target.CurrentHP);
+
+            _ctx.EndPlayerTurn();
+            Assert.AreEqual(98 - expected, target.CurrentHP);
+            Assert.AreEqual(3, _ctx.EffectiveAttack(attacker));
+            _ctx.StartPlayerTurn();
+            _ctx.EndPlayerTurn();
+            Assert.AreEqual(95 - expected, target.CurrentHP);
+        }
+
+        [Test]
+        public void DeathCrown_ShieldAbsorbsFirstHitAndSecondHitGetsNoBonus()
+        {
+            UseFullCardCatalog();
+            _ctx.Relics.Add("REL_LEG_001");
+            RelicEffects.Attach(_ctx);
+            Summon("BEA_MON_007", SlotPosition.Front);
+            KillAlly(Summon("NEC_MON_001", SlotPosition.Middle));
+            var target = Enemy(SlotPosition.Middle, hp: 100);
+            target.Statuses.Apply(StatusType.Shield, 8, _ctx);
+
+            _ctx.EndPlayerTurn();
+            Assert.AreEqual(0, target.Shield);
+            Assert.AreEqual(95, target.CurrentHP, "첫 타격 8은 Shield로 모두 흡수, 두 번째 타격은 5");
+        }
+
+        [TestCase(100, 89, 0)]
+        [TestCase(45, 0, 1)]
+        public void DeathCrown_AreaAttackConsumesOnlyOnFirstValidTarget(int hp, int remaining, int executions)
+        {
+            UseFullCardCatalog();
+            _ctx.Relics.AddRange(new[] { "REL_LEG_001", "REL_BOSS_4F" });
+            RelicEffects.Attach(_ctx);
+            Summon("HOL_MON_011", SlotPosition.Front);
+            KillAlly(Summon("NEC_MON_001", SlotPosition.Middle));
+            var untouchable = Enemy(SlotPosition.Front, hp: 100);
+            untouchable.Flags.Invincible = true;
+            var first = Enemy(SlotPosition.Middle, hp: 100);
+            first.CurrentHP = hp;
+            var second = Enemy(SlotPosition.Back, hp: 100);
+
+            _ctx.EndPlayerTurn();
+            Assert.AreEqual(100, untouchable.CurrentHP);
+            Assert.AreEqual(remaining, first.CurrentHP);
+            Assert.AreEqual(92, second.CurrentHP);
+            Assert.AreEqual(executions, _ctx.MetaExecuteKills);
+        }
+
+        [Test]
+        public void DeathCrown_BeastChargeConsumesBonusBeforeDefense()
+        {
+            UseFullCardCatalog();
+            _ctx.Relics.Add("REL_LEG_001");
+            RelicEffects.Attach(_ctx);
+            Summon("BEA_MON_001", SlotPosition.Front);
+            KillAlly(Summon("NEC_MON_001", SlotPosition.Middle));
+            var target = Enemy(SlotPosition.Front, hp: 100, def: 2);
+            var charge = InHand("BEA_ACT_002");
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(charge, null));
+            _ctx.Queue.Process();
+
+            Assert.AreEqual(98, target.CurrentHP, "기존 돌진 피해 2 + 왕관 3 - DEF 3");
+            _ctx.EndPlayerTurn();
+            Assert.AreEqual(97, target.CurrentHP);
+        }
+
         [Test]
         public void Fixture_HasAllStageOne32Cards()
         {
@@ -428,6 +691,201 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(7, DamageCalculator.AttackDamage(new DamageRequest { BaseDamage = 8, TargetDef = 1, TargetVulnerable = true, FlatReduction = 1 }));
             Assert.AreEqual(1, DamageCalculator.AttackDamage(new DamageRequest { BaseDamage = 2, TargetDef = 5, FlatReduction = 1 }));
             Assert.AreEqual(6, DamageCalculator.AttackDamage(new DamageRequest { BaseDamage = 8, TargetDef = 1, FlatReduction = 1 }));
+        }
+
+        private void UseFullCardCatalog() => _ctx.Cards = StageOneBattleSim.Loaded().Cards;
+        private void KillAlly(RuntimeMonster ally, bool sacrifice = false)
+        {
+            if (sacrifice) { _ctx.Sacrifice(ally); _ctx.Queue.Process(); return; }
+            _ctx.Queue.EnqueueMain(new DamageAction { Source = _ctx.Player, Target = ally, BaseDamage = ally.CurrentHP + 100, IgnoreDefense = true, IgnoreShield = true });
+            _ctx.Queue.Process();
+        }
+        [TestCase("NEC_MON_001", 10, 5)] [TestCase("NEU_MON_003", 11, 6)] [TestCase("NEU_MON_005", 1, 1)]
+        public void PrayerOfRebirth_UsesCeilingHalfAndPreservesSameRuntimeCard(string id, int maxHp, int expectedHp)
+        {
+            UseFullCardCatalog(); var ally = Summon(id, SlotPosition.Front); var source = ally.SourceCard; KillAlly(ally);
+            var prayer = InHand("HOL_SKL_004"); _ctx.Player.CurrentCrystal = 3;
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(prayer, ally)); _ctx.Queue.Process();
+            Assert.AreEqual(expectedHp, ally.CurrentHP, "ceil(" + maxHp + "/2)"); Assert.IsFalse(ally.IsDead);
+            Assert.AreEqual(2, _ctx.Player.CurrentCrystal, "부활 성공은 Crystal 1을 소비한다");
+            Assert.AreEqual(SlotPosition.Front, _ctx.Field.PositionOf(ally));
+            Assert.AreSame(source, _ctx.Player.Deck.OnField.Single(c => c.InstanceId == source.InstanceId));
+            Assert.IsFalse(_ctx.Graveyard.Contains(ally)); Assert.IsFalse(_ctx.Player.Deck.DiscardPile.Contains(source));
+            Assert.AreEqual(CardZone.ExhaustPile, prayer.Zone);
+        }
+        [Test]
+        public void PrayerOfRebirth_UsesFreeSlotAndClearsStatusesShieldAndStatBuffs()
+        {
+            UseFullCardCatalog(); var ally = Summon("NEU_MON_003", SlotPosition.Front);
+            ally.Statuses.Apply(StatusType.Poison, 2, _ctx); ally.Statuses.Apply(StatusType.Weak, 2, _ctx);
+            ally.Statuses.Apply(StatusType.Vulnerable, 2, _ctx); ally.Statuses.Apply(StatusType.Bind, 2, _ctx);
+            ally.Statuses.Apply(StatusType.Stun, 2, _ctx); ally.Statuses.Apply(StatusType.Taunt, 1, _ctx);
+            ally.Statuses.Apply(StatusType.Shield, 4, _ctx); ally.Attack.AdditiveModifier = 3;
+            ally.MaxHP.AdditiveModifier = 2; ally.MaxHP.MultiplicativeModifier = 1.2f;
+            KillAlly(ally); ally.Flags.Invincible = ally.Flags.Frozen = true;
+            Summon("NEC_MON_001", SlotPosition.Front); var prayer = InHand("HOL_SKL_004"); _ctx.Player.CurrentCrystal = 3;
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(prayer, ally)); _ctx.Queue.Process();
+            Assert.AreEqual(SlotPosition.Back, _ctx.Field.PositionOf(ally)); Assert.AreEqual(6, ally.CurrentHP, "ceil(11 × 0.5), after temporary MaxHP modifiers clear");
+            Assert.AreEqual(11, ally.MaxHP.FinalValue);
+            Assert.AreEqual(0, ally.Shield); Assert.IsFalse(ally.Statuses.Has(StatusType.Poison));
+            Assert.IsFalse(ally.Statuses.Has(StatusType.Weak)); Assert.IsFalse(ally.Statuses.Has(StatusType.Vulnerable));
+            Assert.IsFalse(ally.Statuses.Has(StatusType.Bind)); Assert.IsFalse(ally.Statuses.Has(StatusType.Stun));
+            Assert.IsFalse(ally.Statuses.Has(StatusType.Taunt)); Assert.IsFalse(ally.Flags.Invincible); Assert.IsFalse(ally.Flags.Frozen);
+            Assert.AreEqual(0, ally.Attack.AdditiveModifier); Assert.IsFalse(_ctx.Graveyard.Contains(ally));
+        }
+        [Test]
+        public void PrayerOfRebirth_TheSameMonsterCanDieAgainAndReturnWithAnotherCard()
+        {
+            UseFullCardCatalog(); var ally = Summon("NEU_MON_003", SlotPosition.Front); KillAlly(ally);
+            var first = InHand("HOL_SKL_004"); var second = InHand("HOL_SKL_004"); _ctx.Player.CurrentCrystal = 3;
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(first, ally)); _ctx.Queue.Process();
+            KillAlly(ally);
+            Assert.IsTrue(_ctx.Graveyard.Contains(ally));
+            Assert.IsTrue(_ctx.Player.Deck.DiscardPile.Contains(ally.SourceCard));
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(second, ally)); _ctx.Queue.Process();
+            Assert.IsFalse(ally.IsDead); Assert.AreEqual(6, ally.CurrentHP);
+            Assert.AreEqual(2, _ctx.Player.Deck.ExhaustPile.Count(c => c.CardId == "HOL_SKL_004"));
+            Assert.AreEqual(1, _ctx.Player.Deck.OnField.Count(c => c.InstanceId == ally.SourceCard.InstanceId));
+        }
+
+        [Test]
+        public void PrayerOfRebirth_WithFullFieldDoesNotSpendCrystalOrExhaust()
+        {
+            UseFullCardCatalog(); var ally = Summon("NEU_MON_003", SlotPosition.Front); KillAlly(ally);
+            Summon("NEC_MON_001", SlotPosition.Front); Summon("NEC_MON_006", SlotPosition.Middle); Summon("NEC_MON_008", SlotPosition.Back);
+            var prayer = InHand("HOL_SKL_004"); _ctx.Player.CurrentCrystal = 3;
+            Assert.AreEqual(PlayResult.InvalidTarget, _ctx.PlayCard(prayer, ally)); Assert.AreEqual(3, _ctx.Player.CurrentCrystal);
+            Assert.AreEqual(CardZone.Hand, prayer.Zone); Assert.IsTrue(ally.IsDead); Assert.IsTrue(_ctx.Graveyard.Contains(ally));
+        }
+        [TestCase(false, false, 4, 9)]
+        [TestCase(false, true, 5, 9)]
+        [TestCase(true, false, 3, 5)]
+        public void Revival_ClearsFrenzyButPreservesTwinSerpentAttacks(
+            bool archangel, bool upgradedPrayer, int expectedCrystal, int expectedHp)
+        {
+            UseFullCardCatalog();
+            var serpent = Summon("BEA_MON_007", SlotPosition.Front, upgraded: true);
+            if (archangel) Summon("HOL_MON_012", SlotPosition.Back);
+            Enemy(SlotPosition.Front, hp: 100);
+            var frenzy = InHand("BEA_ACT_003");
+            Assert.AreEqual(1, serpent.ExtraActionsThisTurn, "쌍두사의 기본 공격은 2회");
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(frenzy, serpent));
+            _ctx.Queue.Process();
+            Assert.AreEqual(2, serpent.ExtraActionsThisTurn, "광란을 쓰면 공격 3회");
+
+            _ctx.Player.CurrentCrystal = 3;
+            if (archangel)
+            {
+                KillAlly(serpent);
+                Assert.IsEmpty(_ctx.Player.Deck.ExhaustPile);
+            }
+            else
+            {
+                Assert.AreEqual(SacrificeResult.Ok, _ctx.Sacrifice(serpent));
+                _ctx.Queue.Process();
+                Assert.AreEqual(5, _ctx.Player.CurrentCrystal, "희생으로 Crystal 2 획득");
+                var prayer = InHand("HOL_SKL_004", upgraded: upgradedPrayer);
+                Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(prayer, serpent));
+                _ctx.Queue.Process();
+                CollectionAssert.AreEqual(new[] { prayer }, _ctx.Player.Deck.ExhaustPile);
+            }
+
+            Assert.AreEqual(expectedCrystal, _ctx.Player.CurrentCrystal);
+            Assert.AreSame(serpent, _ctx.Field.At(TeamType.Player, SlotPosition.Front));
+            Assert.AreEqual(CardZone.OnField, serpent.SourceCard.Zone);
+            Assert.IsTrue(serpent.SourceCard.Upgraded);
+            Assert.AreEqual(18, serpent.MaxHP.FinalValue);
+            Assert.AreEqual(expectedHp, serpent.CurrentHP);
+
+            int attacks = 0;
+            _ctx.Triggers.AllyAttacked += (_, attacker, target, killed) =>
+            {
+                if (attacker == serpent) attacks++;
+            };
+            _ctx.EndPlayerTurn();
+            Assert.AreEqual(2, attacks, "부활한 턴에는 고유 공격 횟수만 유지");
+        }
+
+        [Test]
+        public void Archangel_HealsCleansesAndRevivesOneAllyAtFiveHp()
+        {
+            UseFullCardCatalog(); var ally = Summon("NEU_MON_003", SlotPosition.Front); ally.CurrentHP = 4;
+            ally.Statuses.Apply(StatusType.Burn, 2, _ctx); ally.Statuses.Apply(StatusType.Poison, 1, _ctx);
+            ally.Statuses.Apply(StatusType.Weak, 2, _ctx); ally.Statuses.Apply(StatusType.Vulnerable, 2, _ctx);
+            ally.Statuses.Apply(StatusType.Bind, 2, _ctx); ally.Statuses.Apply(StatusType.Stun, 2, _ctx);
+            ally.Statuses.Apply(StatusType.Taunt, 1, _ctx); ally.Statuses.Apply(StatusType.Shield, 3, _ctx);
+            Summon("HOL_MON_012", SlotPosition.Back); Assert.AreEqual(11, ally.CurrentHP, "HP 4 + 8 capped at max HP 11");
+            Assert.IsFalse(ally.Statuses.Has(StatusType.Burn)); Assert.IsFalse(ally.Statuses.Has(StatusType.Poison));
+            Assert.IsFalse(ally.Statuses.Has(StatusType.Weak)); Assert.IsFalse(ally.Statuses.Has(StatusType.Vulnerable));
+            Assert.IsFalse(ally.Statuses.Has(StatusType.Bind)); Assert.IsFalse(ally.Statuses.Has(StatusType.Stun));
+            Assert.IsTrue(ally.Statuses.Has(StatusType.Taunt)); Assert.AreEqual(3, ally.Shield);
+            var source = ally.SourceCard; KillAlly(ally); Assert.IsFalse(ally.IsDead); Assert.AreEqual(5, ally.CurrentHP);
+            Assert.AreEqual(SlotPosition.Front, _ctx.Field.PositionOf(ally)); Assert.AreSame(source, _ctx.Player.Deck.OnField.Single(c => c.InstanceId == source.InstanceId));
+            Assert.IsFalse(_ctx.Graveyard.Contains(ally)); var second = Summon("NEC_MON_006", SlotPosition.Middle); KillAlly(second); Assert.IsTrue(second.IsDead);
+        }
+        [Test]
+        public void Archangel_RevivesAnAllyExecutedByF4AuraOnlyOnce()
+        {
+            UseFullCardCatalog();
+            var ally = Summon("NEU_MON_003", SlotPosition.Middle);
+            Summon("HOL_MON_012", SlotPosition.Back);
+            var boss = new RuntimeEnemy("F4", "ENE_4F_BOS_001", 87, 14, 0, true);
+            _ctx.Field.PlaceEnemy(boss, SlotPosition.Front, _ctx);
+            var hit = new EnemyActionDef { ActionType = "AoE", Value = 3 };
+            EnemyAi.Execute(_ctx, boss, new EnemyActionDef { ActionType = "ExecuteAura", Value = 25, Duration = 2 });
+            var card = ally.SourceCard;
+            ally.CurrentHP = 4;
+            EnemyAi.Execute(_ctx, boss, hit);
+            _ctx.Queue.Process();
+            Assert.IsFalse(ally.IsDead);
+            Assert.AreEqual(5, ally.CurrentHP);
+            Assert.AreEqual(SlotPosition.Middle, _ctx.Field.PositionOf(ally));
+            Assert.AreSame(card, _ctx.Player.Deck.OnField.Single(c => c.InstanceId == card.InstanceId));
+
+            ally.CurrentHP = 4;
+            EnemyAi.Execute(_ctx, boss, hit);
+            _ctx.Queue.Process();
+            Assert.IsTrue(ally.IsDead);
+        }
+
+        [Test]
+        public void Archangel_RevivesItselfOnceWhenF4AuraExecutesIt()
+        {
+            // 대천사 최대 HP 30, 뒷열 DEF 5. 오라 25%는 HP*100 <= 750, 즉 7 이하.
+            // 공격 6 - DEF 5 = 1. 8 → 7 이면 처형. 같은 사망은 1회이고 자신은 HP 5로 돌아온다 (D-87·D-88).
+            UseFullCardCatalog();
+            var angel = Summon("HOL_MON_012", SlotPosition.Back);
+            var card = angel.SourceCard;
+            var boss = new RuntimeEnemy("F4", "ENE_4F_BOS_001", 87, 14, 0, true);
+            _ctx.Field.PlaceEnemy(boss, SlotPosition.Front, _ctx);
+            EnemyAi.Execute(_ctx, boss, new EnemyActionDef { ActionType = "ExecuteAura", Value = 25, Duration = 2 });
+            var hit = new EnemyActionDef { ActionType = "AoE", Value = 6 };
+            angel.CurrentHP = 8;
+            EnemyAi.Execute(_ctx, boss, hit);
+            _ctx.Queue.Process();
+            Assert.IsFalse(angel.IsDead);
+            Assert.AreEqual(5, angel.CurrentHP);
+            Assert.IsTrue(angel.ArchangelRevivalUsed);
+            Assert.AreEqual(SlotPosition.Back, _ctx.Field.PositionOf(angel));
+            Assert.AreSame(card, _ctx.Player.Deck.OnField.Single(c => c.InstanceId == card.InstanceId));
+            Assert.IsFalse(_ctx.Graveyard.Contains(angel));
+
+            angel.CurrentHP = 8;
+            EnemyAi.Execute(_ctx, boss, hit);
+            _ctx.Queue.Process();
+            Assert.IsTrue(angel.IsDead);
+            Assert.AreEqual(1, _ctx.Graveyard.Count(m => ReferenceEquals(m, angel)));
+        }
+
+        [Test]
+        public void Archangel_ExcludesSacrificeAndTokenButCanReviveItself()
+        {
+            UseFullCardCatalog(); var angel = Summon("HOL_MON_012", SlotPosition.Back); var sacrificed = Summon("NEC_MON_001", SlotPosition.Front);
+            KillAlly(sacrificed, true); Assert.IsTrue(sacrificed.IsDead);
+            var token = MonsterFactory.Token(4, 2, 0); Assert.AreEqual(SummonResult.Placed, _ctx.Field.TrySummonAlly(token, SlotPosition.Middle, _ctx));
+            _ctx.Queue.Process(); KillAlly(token); Assert.IsTrue(token.IsDead);
+            KillAlly(angel); Assert.IsFalse(angel.IsDead, "D-61 has no owner-alive restriction"); Assert.AreEqual(5, angel.CurrentHP);
+            Assert.AreEqual(SlotPosition.Back, _ctx.Field.PositionOf(angel));
         }
     }
 }

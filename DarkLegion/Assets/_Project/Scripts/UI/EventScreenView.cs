@@ -40,7 +40,19 @@ namespace DarkLegion.UI
             _attachedNames = nameOf;
         }
 
+        internal Action<string, Action> HandleInput;
+
         internal EventScreenSession Session => _session;
+
+        void OnEnable()
+        {
+            if (_canvasGo != null) _canvasGo.SetActive(true);
+        }
+
+        void OnDisable()
+        {
+            if (_canvasGo != null) _canvasGo.SetActive(false);
+        }
 
         void OnDestroy()
         {
@@ -271,7 +283,7 @@ namespace DarkLegion.UI
             Label(box, text, 20);
             var button = box.gameObject.AddComponent<Button>();
             button.targetGraphic = box.GetComponent<Image>();
-            button.onClick.AddListener(() => action());
+            button.onClick.AddListener(() => { if (HandleInput == null) action(); else HandleInput(name, action); });
             return button;
         }
     }

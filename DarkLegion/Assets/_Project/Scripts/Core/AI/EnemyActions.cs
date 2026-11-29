@@ -29,8 +29,13 @@ namespace DarkLegion.Core
         public double Value;
         public string Status = "";
         public int Duration;
+        public string SecondaryStatus;
+        public int SecondaryDuration;
+        public int RepeatCount = 1;
+        public float PenetrationRate;
         public string Target;
         public string SpawnId;
+        public string CurseId;
         /// <summary>흡혈 회복 비율 (Note "피해의 N% 회복"). 기본 0.5.</summary>
         public double DrainRatio = 0.5;
     }
@@ -69,7 +74,7 @@ namespace DarkLegion.Core
     {
         public static EnemyBrain BuildBrain(IReadOnlyList<EnemyActionDef> defs)
         {
-            return new EnemyBrain(defs.Select(d => new EnemyActionOption(
+            return new EnemyBrain(defs.Where(d => d.Condition != "Passive:OnKill").Select(d => new EnemyActionOption(
                 d.ActionId,
                 ConditionFor(d),
                 d.Chance) { Tag = d }));
@@ -111,6 +116,7 @@ namespace DarkLegion.Core
                 case "LifeSteal":
                     return IntentKind.Special; // D-48
                 case "GainShield":
+                case "SelfHeal":
                 case "ModifyDef":
                 case "GainCounter":
                     return IntentKind.Buff;
@@ -130,6 +136,7 @@ namespace DarkLegion.Core
         // ---------- 조건 (`21` §1.1, Enemy_Actions Condition) ----------
 
         private static readonly Regex Cmp = new Regex(@"^Self\.(HpPct|Hp|SummonCount)(<=|>=|<|>)(\d+)$");
+        private static readonly Regex AnyHpPct = new Regex(@"^AnyTarget\.HpPct<=(\d+)$");
         private static readonly Regex AnyNo = new Regex(@"^AnyTarget\.NoStatus\((\w+)\)$");
         private static readonly Regex AnyAtLeast = new Regex(@"^AnyTarget\.Status\((\w+)\)>=(\d+)$");
         private static readonly Regex SelfNo = new Regex(@"^Self\.NoStatus\((\w+)\)$");
@@ -155,6 +162,7 @@ namespace DarkLegion.Core
                     default: return v >= n;
                 }
             }
+            if ((m = AnyHpPct.Match(cond)).Success) return PlayerSide(ctx).Any(u => AtOrBelowHpPct(u, int.Parse(m.Groups[1].Value)));
             if ((m = AnyNo.Match(cond)).Success) return PlayerSide(ctx).Any(u => !u.Statuses.Has(Parse(m.Groups[1].Value)));
             if ((m = AnyAtLeast.Match(cond)).Success) return PlayerSide(ctx).Any(u => u.Statuses.Stacks(Parse(m.Groups[1].Value)) >= int.Parse(m.Groups[2].Value));
             if ((m = SelfNo.Match(cond)).Success) return !self.Statuses.Has(Parse(m.Groups[1].Value));
@@ -162,6 +170,8 @@ namespace DarkLegion.Core
             ctx.Log($"[AI] unknown condition '{cond}' → false");
             return false;
         }
+
+        private static bool AtOrBelowHpPct(RuntimeUnit unit, int pct) => unit.CurrentHP * 100 <= unit.MaxHP.FinalValue * pct;
 
         private static StatusType Parse(string s) => (StatusType)System.Enum.Parse(typeof(StatusType), s);
 
@@ -187,7 +197,7 @@ namespace DarkLegion.Core
                 if (without.Count > 0) allies = without;
             }
             if (allies.Count == 0) return ctx.Player;
-            var taunt = allies.FirstOrDefault(a => a.Statuses.Has(StatusType.Taunt));
+            var taunt = allies.FirstOrDefault(a => MonsterEffects.HasTaunt(ctx, a));
             if (taunt != null) return taunt;
             switch (rule)
             {
@@ -222,7 +232,7 @@ namespace DarkLegion.Core
             switch (d.ActionType)
             {
                 case "Attack":
-                    Hit(ctx, self, SingleTarget(ctx, d.Target), d.Value);
+                    Hit(ctx, self, SingleTarget(ctx, d.Target), d.Value, d.PenetrationRate);
                     break;
                 case "Attack+Status":
                 {
@@ -238,7 +248,7 @@ namespace DarkLegion.Core
                 case "AoE+SelfDeath":
                     foreach (var t in AllTargets(ctx))
                     {
-                        ctx.Queue.EnqueueMain(new DamageAction { Source = self, Target = t, BaseDamage = (int)d.Value });
+                        ctx.Queue.EnqueueMain(new DamageAction { Source = self, Target = t, BaseDamage = (int)d.Value, IsEnemyAttack = true });
                     }
                     if (d.ActionType == "AoE+SelfDeath")
                     {
@@ -256,10 +266,50 @@ namespace DarkLegion.Core
                     int amount = d.Duration > 0 ? d.Duration : 1;
                     ctx.Queue.EnqueueMain(Fx("EnemyApplyStatus", x =>
                     {
-                        foreach (var t in targets.Where(u => !u.IsDead)) t.Statuses.Apply(Parse(d.Status), amount, x);
+                        foreach (var t in targets.Where(u => !u.IsDead))
+                        {
+                            t.Statuses.Apply(Parse(d.Status), amount, x);
+                            if (!string.IsNullOrEmpty(d.SecondaryStatus))
+                                t.Statuses.Apply(Parse(d.SecondaryStatus), d.SecondaryDuration, x);
+                        }
                     }));
                     break;
                 }
+                case "ModifyDef":
+                    ctx.Queue.EnqueueMain(Fx("EnemyFortify", x => self.Fortify((int)d.Value, d.Duration)));
+                    break;
+                case "GainCounter":
+                    ctx.Queue.EnqueueMain(Fx("EnemyCounter", x => self.CounterDamage = (int)d.Value));
+                    break;
+                case "SelfHeal":
+                    ctx.Queue.EnqueueMain(Fx("EnemySelfHeal", x => x.Heal(self, (int)d.Value)));
+                    break;
+                case "AddCurseCard":
+                {
+                    int turn = ctx.Turn;
+                    ctx.Queue.EnqueueMain(Fx("BossAddCurseCard", x => x.AddBossCurse(self, d.ActionId, turn, d.CurseId)));
+                    break;
+                }
+                case "ExecuteAura":
+                    if (self.IsBoss && self.DataId == "ENE_4F_BOS_001")
+                        self.ActivateExecuteAura(ctx.Turn, d.Duration, (int)d.Value);
+                    break;
+                case "Execute":
+                {
+                    var target = SingleTarget(ctx, d.Target);
+                    if (target != null && AtOrBelowHpPct(target, (int)d.Value))
+                        ctx.Queue.EnqueueMain(new DamageAction { Source = self, Target = target, BaseDamage = target.CurrentHP, IsStatusTick = true, IgnoreShield = true });
+                    break;
+                }
+                case "CrystalDrain":
+                    ctx.Queue.EnqueueMain(Fx("EnemyCrystalDrain", x => x.Player.NextTurnCrystal -= (int)d.Value));
+                    break;
+                case "RemoveShield":
+                    ctx.Queue.EnqueueMain(Fx("EnemyRemoveShield", x =>
+                    {
+                        foreach (var target in AllTargets(x)) target.Statuses.Remove(StatusType.Shield);
+                    }));
+                    break;
                 case "GainShield":
                     ctx.Queue.EnqueueMain(Fx("EnemyShield", x => self.Statuses.Apply(StatusType.Shield, (int)d.Value, x)));
                     break;
@@ -295,9 +345,9 @@ namespace DarkLegion.Core
             return lost > 0 ? lost : 0;
         }
 
-        private static DamageAction Hit(BattleContext ctx, RuntimeEnemy self, RuntimeUnit target, double multiplier)
+        private static DamageAction Hit(BattleContext ctx, RuntimeEnemy self, RuntimeUnit target, double multiplier, float penetration = 0)
         {
-            var hit = new DamageAction { Source = self, Target = target, BaseDamage = self.Attack.FinalValue, Multiplier = multiplier };
+            var hit = new DamageAction { Source = self, Target = target, BaseDamage = self.Attack.FinalValue, Multiplier = multiplier, PenetrationRate = penetration, IsEnemyAttack = true };
             ctx.Queue.EnqueueMain(hit);
             return hit;
         }

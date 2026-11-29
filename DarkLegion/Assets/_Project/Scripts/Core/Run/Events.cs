@@ -119,7 +119,7 @@ namespace DarkLegion.Core
     {
         public static readonly IReadOnlyList<string> Implemented = new[]
         {
-            "EVT_DEVIL_PACT", "EVT_BLOOD_ALTAR", "EVT_CURSED_CHEST", "EVT_SOUL_PRISON", "EVT_WANDER_MERCHANT", "EVT_FORGOTTEN_SHRINE", "EVT_DARK_WAGER"
+            "EVT_DEVIL_PACT", "EVT_BLOOD_ALTAR", "EVT_CURSED_CHEST", "EVT_SOUL_PRISON", "EVT_WANDER_MERCHANT", "EVT_FORGOTTEN_SHRINE", "EVT_DARK_WAGER", "EVT_GRAVE_WHISPER"
         };
 
         /// <summary>
@@ -128,10 +128,13 @@ namespace DarkLegion.Core
         /// </summary>
         public static string Enter(RunState run, GameDataLoadResult data)
         {
+            if (RunMap.KindOf(run) != NodeKind.Event) throw new System.InvalidOperationException($"{run.CurrentNodeId} is not an event node");
             if (run.NodeEventIds.TryGetValue(run.CurrentNodeId, out var saved)) return saved;
             var cands = Weighted(run, data);
             if (cands.Count == 0) throw new System.InvalidOperationException($"no events for floor {run.Floor}");
-            double x = new BattleRandom(run.NodeSeed).NextFloat() * cands.Sum(e => e.weight);
+            var rng = new BattleRandom(run.NodeSeed);
+            if (RunMap.IsSanctuaryBranchNode(run)) rng.NextFloat(); // F3-N3: 첫 값은 이벤트/성소 분기
+            double x = rng.NextFloat() * cands.Sum(e => e.weight);
             string pick = cands[cands.Count - 1].id;
             foreach (var (id, w) in cands)
             {
@@ -169,7 +172,8 @@ namespace DarkLegion.Core
         private static BattleRandom InnerRandom(RunState run)
         {
             var rng = new BattleRandom(run.NodeSeed);
-            rng.NextFloat();
+            if (RunMap.IsSanctuaryBranchNode(run)) rng.NextFloat(); // 먼저 F3-N3 분기 추첨
+            rng.NextFloat(); // 이벤트 ID 추첨
             return rng;
         }
 
@@ -178,7 +182,7 @@ namespace DarkLegion.Core
 
         private static List<string> NormalCards(RunState run, GameDataLoadResult data, BattleRandom rng, int count)
         {
-            var pool = CardPool.Candidates(data.Cards, run.Floor, run.StartClass, NodeKind.Battle, run.Stage1Build);
+            var pool = CardPool.Candidates(data.Cards, run, NodeKind.Battle);
             return CardRewardRoller.Roll(rng, pool, data.Rewards.Row(NodeKind.Battle, run.Floor), count);
         }
 
@@ -197,7 +201,8 @@ namespace DarkLegion.Core
                 case "EVT_SOUL_PRISON": return true;
                 case "EVT_WANDER_MERCHANT": return option == 1 ? run.Gold >= 8 : run.CurrentHp > 4;
                 case "EVT_FORGOTTEN_SHRINE": return option == 1 || RunDeckRules.MapSacrificeCandidates(run, data.Cards).Count > 0;
-                case "EVT_DARK_WAGER": return true;
+                case "EVT_DARK_WAGER":
+                case "EVT_GRAVE_WHISPER": return true;
                 default: return false;
             }
         }
@@ -292,6 +297,15 @@ namespace DarkLegion.Core
                     }
                     else if (rng.Chance(0.5)) o.CardChoices = NormalCards(run, data, rng, 1);
                     else o.CursesToAdd.Add("CUR_002");
+                    break;
+                case "EVT_GRAVE_WHISPER":
+                    if (option == 1)
+                    {
+                        o.CursesToAdd.Add("CUR_005");
+                        o.CardChoices = NormalCards(run, data, rng, 3);
+                        o.CardChooseOne = true;
+                    }
+                    else if (option == 2) o.HpDelta = 8;
                     break;
             }
             return o;

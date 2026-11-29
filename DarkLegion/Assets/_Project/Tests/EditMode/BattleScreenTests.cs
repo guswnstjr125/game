@@ -281,6 +281,169 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(session.TryEndTurn());
         }
 
+        // ---- GUI-08: 선택 대기 상태 안내 (기회 포착 버리기 D-63, 토큰 교체 `09` §3) ----
+
+        [Test]
+        public void GUI08_DiscardWait_ShowsPrompt_HandSelectable_BlocksOtherInputs()
+        {
+            var session = BattleScreenSession.Start(NewRun(false), Data);
+            Give(session, "NEC_MON_001", 901);
+            Give(session, "NEU_ACT_001", 900);
+            Assert.IsTrue(session.TryPlay(900, null));
+
+            var snap = session.Capture();
+            Assert.AreEqual(BattleChoiceMode.Discard, snap.Choice);
+            StringAssert.Contains("버릴 카드", snap.ChoicePrompt);
+            Assert.AreEqual(1, snap.PendingDiscards);
+            Assert.IsTrue(snap.Hand.All(c => c.Selectable), "손패는 전부 버릴 수 있다");
+            Assert.IsTrue(snap.Hand.All(c => !c.Playable), "대기 중에는 카드를 쓸 수 없다");
+            Assert.IsTrue(snap.Allies.All(a => !a.Selectable));
+            Assert.IsFalse(snap.EndTurnEnabled);
+            StringAssert.Contains("버릴 카드", snap.EndTurnBlockedReason, "턴 종료가 막힌 이유");
+            Assert.IsFalse(session.TryEndTurn());
+            Assert.IsFalse(session.TrySummon(901, SlotPosition.Back));
+            Assert.AreEqual(BattleChoiceMode.Discard, session.Capture().Choice, "다른 입력으로 대기가 풀리지 않는다");
+        }
+
+        [Test]
+        public void GUI08_DiscardPick_RestoresNormalUi_IgnoresSecondPick()
+        {
+            var session = BattleScreenSession.Start(NewRun(false), Data);
+            Give(session, "NEU_ACT_001", 900);
+            Assert.IsTrue(session.TryPlay(900, null));
+            var waiting = session.Capture();
+            int handBefore = waiting.Hand.Length;
+            int discardBefore = waiting.DiscardCount;
+
+            Assert.IsTrue(session.TryDiscard(waiting.Hand[0].InstanceId));
+            var after = session.Capture();
+            Assert.AreEqual(BattleChoiceMode.None, after.Choice);
+            Assert.IsNull(after.ChoicePrompt);
+            Assert.AreEqual(0, after.PendingDiscards);
+            Assert.IsNull(after.EndTurnBlockedReason);
+            Assert.IsTrue(after.EndTurnEnabled, "고른 뒤 턴 종료가 다시 열린다");
+            Assert.IsTrue(after.Hand.All(c => !c.Selectable));
+            Assert.AreEqual(handBefore - 1, after.Hand.Length);
+            Assert.AreEqual(discardBefore + 1, after.DiscardCount);
+
+            Assert.IsFalse(session.TryDiscard(after.Hand[0].InstanceId), "대기가 끝난 뒤의 버리기 입력은 무시");
+            Assert.AreEqual(handBefore - 1, session.Capture().Hand.Length, "두 번 버리지 않는다");
+            Assert.IsTrue(session.TryEndTurn());
+        }
+
+        [Test]
+        public void GUI08_ReplaceWait_OnlyFrontSelectable_ThenRestores()
+        {
+            var session = BattleScreenSession.Start(NewRun(false), Data);
+            var ctx = session.Context;
+            for (int i = 0; i < 3; i++)
+            {
+                Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(MonsterFactory.Token(4, 2, 0), null, ctx));
+                ctx.Queue.Process();
+            }
+            Assert.AreEqual(SummonResult.WaitingReplace, ctx.Field.TrySummonAlly(MonsterFactory.Token(4, 2, 0), null, ctx));
+
+            var snap = session.Capture();
+            Assert.AreEqual(BattleChoiceMode.Replace, snap.Choice);
+            StringAssert.Contains("교체", snap.ChoicePrompt);
+            Assert.IsTrue(snap.Allies[(int)SlotPosition.Front].Selectable, "Front 아군만 고른다 (`09` §3)");
+            Assert.IsFalse(snap.Allies[(int)SlotPosition.Middle].Selectable);
+            Assert.IsFalse(snap.Allies[(int)SlotPosition.Back].Selectable);
+            Assert.IsTrue(snap.Hand.All(c => !c.Selectable && !c.Playable));
+            Assert.IsFalse(snap.EndTurnEnabled);
+            StringAssert.Contains("교체", snap.EndTurnBlockedReason);
+
+            Assert.IsFalse(session.TryReplace(snap.Allies[(int)SlotPosition.Middle].UnitId), "Front가 아니면 거부");
+            Assert.AreEqual(BattleChoiceMode.Replace, session.Capture().Choice);
+
+            string front = snap.Allies[(int)SlotPosition.Front].UnitId;
+            Assert.IsTrue(session.TryReplace(front));
+            var after = session.Capture();
+            Assert.AreEqual(BattleChoiceMode.None, after.Choice);
+            Assert.IsTrue(after.Allies[(int)SlotPosition.Front].Occupied);
+            Assert.AreNotEqual(front, after.Allies[(int)SlotPosition.Front].UnitId, "Front가 새 토큰으로 바뀐다");
+            Assert.IsTrue(after.EndTurnEnabled);
+            Assert.IsFalse(session.TryReplace(after.Allies[(int)SlotPosition.Front].UnitId), "대기가 끝난 뒤 교체 입력은 무시");
+        }
+
+        // ---- GUI-09: 고른 카드가 필요한 카드 (묘지 도굴, 연금술) ----
+
+        [Test]
+        public void GUI09_GraveRob_NoMonsterInDiscard_NotPlayable()
+        {
+            var session = BattleScreenSession.Start(NewRun(false), Data);
+            var deck = session.Context.Player.Deck;
+            session.Context.Player.CurrentCrystal = 3;
+            Give(session, "NEC_SKL_004", 900);
+            deck.DiscardFromHand(Give(session, "NEC_SKL_003", 901));
+
+            var view = session.Capture().Hand.Single(c => c.InstanceId == 900);
+            Assert.AreEqual(CardPick.DiscardMonster, view.Pick);
+            Assert.IsFalse(view.Playable, "버린 더미에 몬스터가 없으면 쓸 수 없다");
+            Assert.IsEmpty(session.CardChoices(900));
+            Assert.IsFalse(session.TryPlayWithCard(900, 901));
+            Assert.AreEqual(3, session.Context.Player.CurrentCrystal);
+        }
+
+        [Test]
+        public void GUI09_GraveRob_PicksDiscardMonster_ToHand_Once()
+        {
+            var session = BattleScreenSession.Start(NewRun(false), Data);
+            var deck = session.Context.Player.Deck;
+            session.Context.Player.CurrentCrystal = 3;
+            var rob = Give(session, "NEC_SKL_004", 900);
+            var ghoul = Give(session, "NEC_MON_002", 901);
+            var skill = Give(session, "NEC_SKL_003", 902);
+            deck.DiscardFromHand(ghoul);
+            deck.DiscardFromHand(skill);
+
+            Assert.IsTrue(session.Capture().Hand.Single(c => c.InstanceId == 900).Playable);
+            CollectionAssert.AreEqual(new[] { 901 }, session.CardChoices(900).Select(c => c.InstanceId).ToArray(),
+                "버린 더미의 몬스터만 (`17` NEC_SKL_004)");
+            Assert.IsFalse(session.TryPlay(900, null), "고르지 않고는 쓸 수 없다");
+            Assert.IsFalse(session.TryPlayWithCard(900, 902), "몬스터가 아닌 카드는 고를 수 없다");
+            Assert.AreEqual(3, session.Context.Player.CurrentCrystal, "거부되면 비용을 쓰지 않는다");
+
+            Assert.IsTrue(session.TryPlayWithCard(900, 901));
+            Assert.AreEqual(2, session.Context.Player.CurrentCrystal, "비용 1");
+            Assert.AreEqual(CardZone.Hand, ghoul.Zone, "고른 몬스터가 손패로");
+            Assert.AreNotEqual(CardZone.Hand, rob.Zone);
+            Assert.AreEqual(CardZone.DiscardPile, skill.Zone);
+
+            Assert.IsFalse(session.TryPlayWithCard(900, 901), "같은 카드로 두 번 쓰지 않는다");
+            Assert.AreEqual(2, session.Context.Player.CurrentCrystal);
+        }
+
+        [Test]
+        public void GUI09_Alchemy_PicksHandMonster_NotItself()
+        {
+            var session = BattleScreenSession.Start(NewRun(false), Data);
+            session.Context.Player.CurrentCrystal = 3;
+            var alchemy = Give(session, "NEU_ACT_002", 900);
+            var ghoul = Give(session, "NEC_MON_002", 901);
+            int ghoulCost = session.Context.Cards.Get("NEC_MON_002").CostFor(false);
+            int alchemyCost = session.Context.Cards.Get("NEU_ACT_002").CostFor(false);
+
+            var view = session.Capture().Hand.Single(c => c.InstanceId == 900);
+            Assert.AreEqual(CardPick.HandMonster, view.Pick);
+            var choices = session.CardChoices(900);
+            CollectionAssert.Contains(choices.Select(c => c.InstanceId).ToArray(), 901);
+            Assert.IsFalse(choices.Any(c => c.InstanceId == 900), "자기 자신은 고르지 않는다");
+            Assert.IsTrue(choices.All(c => c.Type == CardType.Monster));
+
+            Assert.IsTrue(session.TryPlayWithCard(900, 901));
+            Assert.AreEqual(CardZone.ExhaustPile, ghoul.Zone, "고른 몬스터는 소멸 (`10`)");
+            Assert.AreEqual(3 - alchemyCost + ghoulCost * 2, session.Context.Player.CurrentCrystal, "비용 × 2 Crystal");
+            Assert.AreNotEqual(CardZone.Hand, alchemy.Zone);
+        }
+
+        static RuntimeCard Give(BattleScreenSession session, string cardId, int instanceId)
+        {
+            var card = session.Context.Cards.Get(cardId).CreateCard(instanceId, false);
+            Assert.IsTrue(session.Context.Player.Deck.AddToHand(card));
+            return card;
+        }
+
         static BattleScreenSession Guide(SlotPosition boneSlot, SlotPosition ghoulSlot)
         {
             var session = BattleScreenSession.Start(NewRun(true), Data);

@@ -136,7 +136,7 @@ namespace DarkLegion.Core
             if (da.Level != db.Level) return FusionError.LevelMismatch;
             if (da.Level > MaxMaterialLevel) return FusionError.LevelCap;
             if (da.Soulbound || db.Soulbound) return FusionError.Soulbound;
-            if (ctx.Player.FusionCharge < 1) return FusionError.NoCharge;
+            if (ctx.Player.FusionCharge < 1 && !ctx.Player.FreeFusionAvailable) return FusionError.NoCharge;
             if (ctx.Player.CurrentCrystal < CostFor(da.Level)) return FusionError.NotEnoughCrystal;
             if (!HasAnyResult(ctx.Fusion, a.CardId, b.CardId, da.Level)) return FusionError.NoResult;
             return FusionError.None;
@@ -149,12 +149,14 @@ namespace DarkLegion.Core
 
             int level = ctx.Cards.Get(a.CardId).Level;
             ctx.Player.TrySpendCrystal(CostFor(level));
-            ctx.Player.FusionCharge--;
+            if (ctx.Player.FreeFusionAvailable) ctx.Player.FreeFusionAvailable = false;
+            else ctx.Player.FusionCharge--;
             var deck = ctx.Player.Deck;
             deck.DestroyFromHand(a);
             deck.DestroyFromHand(b);
 
             string resultId = Resolve(ctx.Fusion, a.CardId, b.CardId, level, ctx.Random, out var recipeId);
+            resultId = PromoteWithCatalyst(ctx, resultId);
             var card = ctx.Cards.Get(resultId).CreateCard(deck.NextInstanceId(), false);
             card.FromFusion = true;
             deck.AddToHand(card);
@@ -186,18 +188,37 @@ namespace DarkLegion.Core
                 pool = catalog.Pool(side, level).Where(p => ClassOf(p.card) == side).ToList();
             }
 
-            if (pool.Count > 0)
-            {
-                int total = pool.Sum(p => p.weight);
-                int roll = random.Next(0, total);
-                foreach (var p in pool)
-                {
-                    if (roll < p.weight) return p.card;
-                    roll -= p.weight;
-                }
-            }
+            if (pool.Count > 0) return RollWeighted(pool, random);
             var commons = catalog.Commons(ca, level + 1);
             return commons.Count > 0 ? commons[random.Next(0, commons.Count)] : null;
+        }
+
+        private static string PromoteWithCatalyst(BattleContext ctx, string resultId)
+        {
+            if (!ctx.Relics.Contains("REL_RARE_002")) return resultId;
+            int level = ctx.Cards.Get(resultId).Level;
+            if (level < 1 || level >= 3 || !ctx.Random.Chance(0.15)) return resultId;
+
+            // 기본 결과의 클래스를 유지하고 다음 레벨의 기존 융합 가중치를 사용한다.
+            string cardClass = ClassOf(resultId);
+            bool IsPromotionCandidate(string id) => ClassOf(id) == cardClass
+                && ctx.Cards.Get(id) is CardDefinition card && card.Type == CardType.Monster && card.Level == level + 1;
+
+            var pool = ctx.Fusion.Pool(cardClass, level).Where(p => IsPromotionCandidate(p.card)).ToList();
+            if (pool.Count > 0) return RollWeighted(pool, ctx.Random);
+            var commons = ctx.Fusion.Commons(cardClass, level + 1).Where(IsPromotionCandidate).ToList();
+            return commons.Count > 0 ? commons[ctx.Random.Next(0, commons.Count)] : resultId;
+        }
+
+        private static string RollWeighted(IReadOnlyList<(string card, int weight)> pool, BattleRandom random)
+        {
+            int roll = random.Next(0, pool.Sum(p => p.weight));
+            foreach (var (card, weight) in pool)
+            {
+                if (roll < weight) return card;
+                roll -= weight;
+            }
+            return null;
         }
 
         /// <summary>

@@ -11,6 +11,218 @@ namespace DarkLegion.Core
     {
         private static readonly Dictionary<string, CardHandler> Handlers = new Dictionary<string, CardHandler>
         {
+            ["CUR_001"] = new CardHandler { Target = CardTarget.None, Enqueue = (c, p) => { } },
+            ["ELE_SKL_002"] = Effect(CardTarget.None, (c, p) =>
+            {
+                foreach (var ally in c.Allies.Where(a => !a.IsDead))
+                    ally.Statuses.Apply(StatusType.Shield, Amount(p, "Shield"), c);
+                void BurnAttacker(BattleContext x, RuntimeEnemy enemy, RuntimeUnit target)
+                {
+                    if (target is RuntimeMonster && !enemy.IsDead)
+                        enemy.Statuses.Apply(StatusType.Burn, Amount(p, "OnHitBurn"), x);
+                }
+                c.Triggers.EnemyAttackHit += BurnAttacker;
+                c.AfterTurnEndTicks(() => c.Triggers.EnemyAttackHit -= BurnAttacker);
+            }),
+            ["ELE_SKL_004"] = Effect(CardTarget.SelectedAlly, (c, p) =>
+            {
+                BuffAttack(c, p.Target, Amount(p, "AtkBuff"));
+                c.BeforeTurnEndTicks(() =>
+                {
+                    if (!p.Target.IsDead) p.Target.Statuses.Apply(StatusType.Burn, Amount(p, "EndTurnBurn"), c);
+                });
+            }),
+            ["ELE_ACT_003"] = Effect(CardTarget.None, (c, p) =>
+            {
+                foreach (var enemy in c.Enemies.Where(e => e.IsTargetable))
+                    enemy.Statuses.Apply(StatusType.Burn, Amount(p, "Burn"), c);
+                c.AfterTurnEndTicks(() =>
+                {
+                    foreach (var enemy in c.Enemies.Where(e => e.IsTargetable))
+                    {
+                        enemy.Statuses.ConsumeBurn(Amount(p, "EndTurnBurnConsume"));
+                    }
+                });
+            }),
+            ["BEA_SKL_003"] = Effect(CardTarget.SelectedAlly, (c, p) =>
+            {
+                BuffAttack(c, p.Target, Amount(p, "AtkBuff"));
+                c.Player.Deck.Draw(Amount(p, "Draw"));
+            }),
+            ["BEA_SKL_004"] = Effect(CardTarget.None, (c, p) =>
+            {
+                void OnKill(BattleContext x, RuntimeMonster attacker, RuntimeUnit target, bool killed)
+                {
+                    if (!killed || x.Cards.Get(attacker.DataId)?.Class != "BEA") return;
+                    var enemies = x.Enemies.Where(e => e.IsTargetable).ToList();
+                    if (enemies.Count > 0) Damage(x, enemies[x.Random.Next(0, enemies.Count)], Amount(p, "OnKillBonusDamage"));
+                }
+                c.Triggers.AllyAttacked += OnKill;
+                c.AfterTurnEndTicks(() => c.Triggers.AllyAttacked -= OnKill);
+            }),
+            ["BEA_ACT_002"] = Effect(CardTarget.None, (c, p) =>
+            {
+                foreach (var ally in c.Allies.Where(a => !a.IsDead && c.Cards.Get(a.DataId)?.Class == "BEA"))
+                    c.Queue.EnqueueMain(Fx("ChargeAttack", x =>
+                    {
+                        var enemy = TurnFlow.DefaultAllyTarget(x);
+                        if (!ally.IsDead && ally.Statuses.CanAct && enemy != null)
+                            new DamageAction { Source = ally, Target = enemy, IsAttack = true,
+                                BaseDamage = x.EffectiveAttack(ally) + Amount(p, "ExtraAttackDamage") }.Execute(x);
+                    }));
+            }),
+            ["HOL_ACT_001"] = new CardHandler
+            {
+                Target = CardTarget.SelectedEnemy,
+                Enqueue = (c, p) =>
+                {
+                    Damage(c, p.Target, Amount(p, "Damage"), cardId: p.Def.Id);
+                    c.Queue.EnqueueMain(Fx("JudgmentStrike", x =>
+                    {
+                        if (CanExecuteNormally(x, p.Target, Amount(p, "ExecuteThreshold"))) Execute(x, x.Player, p.Target);
+                    }));
+                }
+            },
+            ["HOL_ACT_002"] = new CardHandler
+            {
+                Target = CardTarget.SelectedEnemy,
+                Validate = (c, p) => !c.FinalJudgmentUsed && CanExecute(p.Target, Amount(p, "ExecuteThreshold"), allowBoss: true),
+                Enqueue = (c, p) =>
+                {
+                    c.FinalJudgmentUsed = true;
+                    Execute(c, c.Player, p.Target, cardId: p.Def.Id);
+                }
+            },
+            ["HOL_ACT_003"] = Effect(CardTarget.None, (c, p) =>
+            {
+                foreach (var ally in c.Allies.Where(a => !a.IsDead && c.Cards.Get(a.DataId)?.Class == "HOL"))
+                {
+                    BuffAttack(c, ally, Amount(p, "AtkBuff"));
+                    int bonus = Amount(p, "ExecuteBonus");
+                    ally.ExecuteThresholdBonus += bonus;
+                    c.AfterTurnEndTicks(() => ally.ExecuteThresholdBonus -= bonus);
+                }
+            }),
+            ["HOL_ACT_004"] = Effect(CardTarget.None, (c, p) =>
+            {
+                foreach (var ally in c.Allies.Where(a => !a.IsDead))
+                {
+                    c.Heal(ally, Amount(p, "Heal"));
+                    Cleanse(ally, int.MaxValue);
+                    bool wasInvincible = ally.Flags.Invincible;
+                    ally.Flags.Invincible = true;
+                    if (!wasInvincible) c.AfterTurnEndTicks(() => ally.Flags.Invincible = false);
+                }
+            }),
+            ["ELE_SKL_003"] = new CardHandler
+            {
+                Target = CardTarget.SelectedEnemy,
+                Validate = (c, p) => IsLivingAlly(c, p.SelectedAttackerOrAlly),
+                Enqueue = (c, p) => c.Queue.EnqueueMain(Fx("AbsorbBurn", x =>
+                {
+                    int burn = p.Target.Statuses.Stacks(StatusType.Burn);
+                    p.Target.Statuses.Remove(StatusType.Burn);
+                    BuffAttack(x, p.SelectedAttackerOrAlly, burn);
+                }))
+            },
+            ["BEA_ACT_004"] = new CardHandler
+            {
+                Target = CardTarget.SelectedEnemy,
+                Validate = (c, p) => IsLivingAlly(c, p.SelectedAttackerOrAlly) && p.SelectedAttackerOrAlly.Statuses.CanAct,
+                Enqueue = (c, p) =>
+                {
+                    var attacker = p.SelectedAttackerOrAlly;
+                    c.Queue.EnqueueMain(new DamageAction { Source = attacker, Target = p.Target,
+                        BaseDamage = c.EffectiveAttack(attacker), IsAttack = true, Multiplier = p.P("AttackMultiplier") });
+                    c.Queue.EnqueueMain(Fx("PredationHeal", x =>
+                    {
+                        if (p.Target.IsDead) x.Heal(attacker, attacker.MaxHP.FinalValue);
+                    }));
+                }
+            },
+            ["HOL_MON_002"] = Effect(CardTarget.SelectedFriendly, (c, p) => Cleanse(p.Target, 1)),
+            ["ELE_SKL_001"] = Effect(CardTarget.SelectedEnemy, (c, p) => p.Target.Statuses.Apply(StatusType.Burn, Amount(p, "Burn"), c)),
+            ["ELE_ACT_001"] = new CardHandler
+            {
+                Target = CardTarget.SelectedEnemy,
+                Enqueue = (c, p) =>
+                {
+                    var position = c.Field.PositionOf(p.Target);
+                    Damage(c, p.Target, Amount(p, "Damage"), cardId: p.Def.Id);
+                    c.Queue.EnqueueMain(Fx("ChainBlast", x =>
+                    {
+                        if (!p.Target.IsDead || !position.HasValue) return;
+                        foreach (var e in x.Enemies.Where(e => e.IsTargetable && x.Field.PositionOf(e).HasValue
+                            && System.Math.Abs((int)x.Field.PositionOf(e).Value - (int)position.Value) == 1))
+                            Damage(x, e, Amount(p, "OnKillSplash"));
+                    }));
+                }
+            },
+            ["ELE_ACT_002"] = new CardHandler
+            {
+                Enqueue = (c, p) =>
+                {
+                    foreach (var e in c.Enemies.Where(e => e.IsTargetable))
+                        Damage(c, e, Amount(p, "Damage") + (e.Statuses.Has(StatusType.Burn) ? Amount(p, "BurnedBonus") : 0), cardId: p.Def.Id);
+                }
+            },
+            ["ELE_ACT_004"] = Effect(CardTarget.None, (c, p) =>
+            {
+                foreach (var e in c.Enemies.Where(e => e.IsTargetable))
+                {
+                    int burn = e.Statuses.Stacks(StatusType.Burn);
+                    if (burn > 0) Damage(c, e, burn, fixedDamage: true, cardId: p.Def.Id);
+                    c.Queue.EnqueueMain(Fx("ReapplyBurn", x =>
+                    {
+                        if (!e.IsDead)
+                        {
+                            e.Statuses.Remove(StatusType.Burn);
+                            e.Statuses.Apply(StatusType.Burn, Amount(p, "IgniteAllBurnThenApplyBurn"), x);
+                        }
+                    }));
+                }
+            }),
+            ["BEA_SKL_001"] = Effect(CardTarget.None, (c, p) =>
+            {
+                foreach (var e in c.Enemies.Where(e => e.IsTargetable))
+                {
+                    e.Statuses.Apply(StatusType.Weak, Amount(p, "Weak"), c);
+                    e.Statuses.Apply(StatusType.Vulnerable, Amount(p, "Vulnerable"), c);
+                }
+            }),
+            ["BEA_SKL_002"] = new CardHandler
+            {
+                Target = CardTarget.SelectedEnemy,
+                Enqueue = (c, p) =>
+                {
+                    foreach (var ally in c.Allies.Where(a => !a.IsDead && c.Cards.Get(a.DataId)?.Class == "BEA"))
+                        Damage(c, p.Target, Amount(p, "DamagePerAlly"), cardId: p.Def.Id);
+                }
+            },
+            ["BEA_ACT_001"] = DamageAndStatus(StatusType.Vulnerable, "Vulnerable"),
+            ["BEA_ACT_003"] = Effect(CardTarget.SelectedAlly, (c, p) =>
+                ((RuntimeMonster)p.Target).ExtraActionsThisTurn = Amount(p, "AttackCountSet") - 1),
+            ["HOL_SKL_001"] = Effect(CardTarget.SelectedAlly, (c, p) =>
+            {
+                c.Heal(p.Target, Amount(p, "Heal"));
+                Cleanse(p.Target, Amount(p, "Cleanse"));
+            }),
+            ["HOL_SKL_002"] = Effect(CardTarget.None, (c, p) =>
+            {
+                foreach (var ally in c.Allies.Where(a => !a.IsDead))
+                    ally.Statuses.Apply(StatusType.Shield, Amount(p, "Shield"), c);
+            }),
+            ["HOL_SKL_003"] = DamageAndStatus(StatusType.Weak, "Weak"),
+            ["HOL_SKL_004"] = new CardHandler
+            {
+                Target = CardTarget.GraveyardAlly,
+                Validate = (c, p) => c.CanReviveAlly(p.Target as RuntimeMonster),
+                Enqueue = (c, p) => c.Queue.EnqueueMain(Fx("PrayerOfRebirth", x =>
+                {
+                    var monster = (RuntimeMonster)p.Target;
+                    x.TryReviveAlly(monster, 1, clearEffects: true, maxHpRatio: p.P("ReviveHpRatio", 0.5));
+                }))
+            },
             // ---- 스킬 ----
             ["NEC_SKL_001"] = new CardHandler
             {
@@ -43,6 +255,7 @@ namespace DarkLegion.Core
             ["NEC_SKL_004"] = new CardHandler
             {
                 // 묘지 도굴: 버린 더미의 Monster 카드 1장을 손패로
+                Pick = CardPick.DiscardMonster,
                 Validate = (c, p) => p.ChosenCard != null && p.ChosenCard.Zone == CardZone.DiscardPile && IsMonster(c, p.ChosenCard),
                 Enqueue = (c, p) => c.Queue.EnqueueMain(Fx("GraveRob", x => x.Player.Deck.ReturnToHand(p.ChosenCard)))
             },
@@ -86,6 +299,8 @@ namespace DarkLegion.Core
                     int count = (int)p.P("Tokens", 3);
                     for (int i = 0; i < count; i++)
                     {
+                        // 여러 개를 소환하므로 교체 선택(`09` §3)을 쓰지 않는다. 빈 칸이 없으면 남은 토큰은 사라진다 (D-63)
+                        if (!c.Field.AutoAllySlot().HasValue) break;
                         var t = MonsterFactory.Token((int)p.P("TokenHp", 4), (int)p.P("TokenAtk", 2), 0);
                         if (c.Field.TrySummonAlly(t, null, c) != SummonResult.Placed) break;
                     }
@@ -134,6 +349,7 @@ namespace DarkLegion.Core
             ["NEU_ACT_002"] = new CardHandler
             {
                 // 연금술: 손패의 Monster 카드 1장을 소멸시키고 그 비용 × 2 Crystal
+                Pick = CardPick.HandMonster,
                 Validate = (c, p) => p.ChosenCard != null && p.ChosenCard.Zone == CardZone.Hand && IsMonster(c, p.ChosenCard),
                 Enqueue = (c, p) => c.Queue.EnqueueMain(Fx("Alchemy", x =>
                 {
@@ -191,6 +407,62 @@ namespace DarkLegion.Core
 
         public static CardHandler For(string cardId) => cardId != null && Handlers.TryGetValue(cardId, out var h) ? h : null;
 
+        internal static bool CanExecuteNormally(BattleContext ctx, RuntimeUnit target, int baseThreshold, int bonus = 0)
+        {
+            if (baseThreshold <= 0) return false;
+            if (ctx.Relics.Contains("REL_BOSS_4F")) bonus += 5;
+            return CanExecute(target, System.Math.Min(45, baseThreshold + bonus));
+        }
+
+        internal static bool CanExecute(RuntimeUnit target, int threshold, bool allowBoss = false) =>
+            !target.IsDead && target.IsTargetable && !target.Flags.Invincible
+            && (allowBoss || !(target is RuntimeEnemy enemy && enemy.IsBoss))
+            && target.CurrentHP * 100 <= target.MaxHP.FinalValue * threshold;
+
+        internal static void Execute(BattleContext c, RuntimeUnit source, RuntimeUnit target, bool isAttack = false, AttackSequence attackSequence = null, string cardId = null) =>
+            c.Queue.EnqueueMain(new DamageAction { Source = source, Target = target, BaseDamage = target.CurrentHP,
+                IsStatusTick = true, IgnoreShield = true, IsAttack = isAttack, IsExecute = true, AttackSequence = attackSequence, AttributionCardId = cardId });
+
+        private static bool IsLivingAlly(BattleContext c, RuntimeMonster monster) =>
+            monster != null && monster.IsTargetable && !monster.SacrificeReserved && c.Allies.Contains(monster);
+
+        private static void BuffAttack(BattleContext c, RuntimeUnit target, int amount)
+        {
+            target.Attack.AdditiveModifier += amount;
+            c.AfterTurnEndTicks(() => target.Attack.AdditiveModifier -= amount);
+        }
+
+        private static int Amount(CardPlay play, string key) => (int)play.P(key);
+
+        private static CardHandler Effect(CardTarget target, System.Action<BattleContext, CardPlay> run) => new CardHandler
+        {
+            Target = target,
+            Enqueue = (c, p) => c.Queue.EnqueueMain(Fx(p.Def.Id, x => run(x, p)))
+        };
+
+        private static void Damage(BattleContext c, RuntimeUnit target, int amount, bool fixedDamage = false, string cardId = null) =>
+            c.Queue.EnqueueMain(new DamageAction { Source = c.Player, Target = target, BaseDamage = amount, IsStatusTick = fixedDamage, AttributionCardId = cardId });
+
+        private static CardHandler DamageAndStatus(StatusType status, string key) => new CardHandler
+        {
+            Target = CardTarget.SelectedEnemy,
+            Enqueue = (c, p) =>
+            {
+                Damage(c, p.Target, Amount(p, "Damage"), cardId: p.Def.Id);
+                c.Queue.EnqueueMain(Fx(p.Def.Id, x =>
+                {
+                    if (!p.Target.IsDead) p.Target.Statuses.Apply(status, Amount(p, key), x);
+                }));
+            }
+        };
+
+        internal static void Cleanse(RuntimeUnit target, int count)
+        {
+            var harmful = new[] { StatusType.Burn, StatusType.Poison, StatusType.Weak, StatusType.Vulnerable, StatusType.Bind, StatusType.Stun };
+            foreach (var type in harmful.Where(target.Statuses.Has).OrderByDescending(target.Statuses.Stacks).Take(count).ToArray())
+                target.Statuses.Remove(type);
+        }
+
         private static bool IsMonster(BattleContext c, RuntimeCard card) => c.Cards.Get(card.CardId)?.Type == CardType.Monster;
 
         private static EffectAction Fx(string label, System.Action<BattleContext> run) => new EffectAction(BattleActionType.Trigger, label, run);
@@ -216,7 +488,12 @@ namespace DarkLegion.Core
                     c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "CurseBrand", x => x.Player.Statuses.Apply(StatusType.Burn, value, x)));
                     break;
                 case "CUR_004":
-                    c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "BloodPrice", x => x.Player.CurrentHP -= value));
+                    c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "BloodPrice", x =>
+                    {
+                        int before = x.Player.CurrentHP;
+                        x.Player.CurrentHP = before - value;
+                        x.NotePlayerDirectDamage(System.Math.Max(0, before - System.Math.Max(0, x.Player.CurrentHP)));
+                    }));
                     break;
             }
         }
@@ -235,7 +512,14 @@ namespace DarkLegion.Core
         private static readonly HashSet<string> Handled = new HashSet<string>
         {
             "NEC_MON_002", "NEC_MON_003", "NEC_MON_004", "NEC_MON_005", "NEC_MON_009", "NEC_MON_010", "NEC_MON_013", "NEC_MON_014",
-            "NEU_MON_004", "NEU_MON_007", "NEU_MON_008"
+            "NEU_MON_004", "NEU_MON_007", "NEU_MON_008",
+            "NEC_MON_011", "NEC_MON_012", "NEC_MON_015",
+            "ELE_MON_001", "ELE_MON_002", "ELE_MON_003", "ELE_MON_005", "ELE_MON_007", "ELE_MON_009",
+            "ELE_MON_010", "ELE_MON_011", "ELE_MON_012", "ELE_MON_013",
+            "BEA_MON_001", "BEA_MON_002", "BEA_MON_004", "BEA_MON_005", "BEA_MON_006", "BEA_MON_007",
+            "BEA_MON_008", "BEA_MON_009", "BEA_MON_010", "BEA_MON_011", "BEA_MON_012", "BEA_MON_013",
+            "ELE_MON_008", "HOL_MON_001", "HOL_MON_003", "HOL_MON_005", "HOL_MON_006", "HOL_MON_007",
+            "HOL_MON_008", "HOL_MON_009", "HOL_MON_010", "HOL_MON_011", "HOL_MON_012", "HOL_MON_013"
         };
 
         public static bool Handles(string cardId) => cardId != null && Handled.Contains(cardId);
@@ -245,6 +529,7 @@ namespace DarkLegion.Core
             ctx.Triggers.AllySummoned += OnSummoned;
             ctx.Triggers.UnitDied += OnDied;
             ctx.Triggers.AllyAttacked += OnAllyAttacked;
+            ctx.Triggers.EnemyAttackHit += OnEnemyAttackHit;
         }
 
         /// <summary>
@@ -259,14 +544,140 @@ namespace DarkLegion.Core
             {
                 total += Value(c, front, 1);
             }
+            if (target.DataId == "ELE_MON_007" && c.Field.PositionOf(target) == SlotPosition.Front)
+                total += MonsterAmount(c, (RuntimeMonster)target, "Aura/DamageReduction");
+            if (c.Field.At(TeamType.Player, SlotPosition.Front) is RuntimeMonster holy && !holy.IsDead && holy.DataId == "HOL_MON_005")
+                total += MonsterAmount(c, holy, "Aura/DamageReduction");
             return total;
         }
+
+        internal static bool HasTaunt(BattleContext c, RuntimeMonster m) => m.Statuses.Has(StatusType.Taunt)
+            || m.DataId == "BEA_MON_012"
+            || (m.DataId == "BEA_MON_010" && c.Field.PositionOf(m) == SlotPosition.Front);
+
+        internal static void ResetExtraActions(BattleContext c, RuntimeMonster m)
+        {
+            m.ExtraActionsThisTurn = m.DataId == "BEA_MON_007"
+                ? MonsterAmount(c, m, "AttackCount/ExtraAttack") - 1
+                : 0;
+        }
+
+        internal static void OnPlayerTurnStart(BattleContext c)
+        {
+            foreach (var m in c.Allies.Where(a => !a.IsDead).ToArray())
+            {
+                if (m.DataId == "BEA_MON_007")
+                    ResetExtraActions(c, m);
+                if (m.DataId == "HOL_MON_003")
+                {
+                    var lowest = c.Allies.Where(a => !a.IsDead).OrderBy(a => a.CurrentHP)
+                        .ThenBy(a => c.Field.PositionOf(a)).First();
+                    c.Heal(lowest, MonsterAmount(c, m, "OnTurnStart/Heal"));
+                }
+                if (m.DataId == "HOL_MON_008")
+                    ShieldAllies(c, MonsterAmount(c, m, "OnTurnStart/GainShield"));
+            }
+        }
+
+        internal static void BeforeStatusTicks(BattleContext c)
+        {
+            foreach (var m in c.Allies.Where(a => !a.IsDead && a.DataId == "NEC_MON_011"))
+                StatusAllEnemies(c, StatusType.Poison, MonsterAmount(c, m, "OnTurnEnd/ApplyStatus:Poison"));
+        }
+
+        internal static void OnEnemyBurnApplied(BattleContext c)
+        {
+            foreach (var ally in c.Allies.Where(a => !a.IsDead && a.DataId == "ELE_MON_008"))
+            {
+                int gain = System.Math.Min(5 - ally.GrowthStacks, MonsterAmount(c, ally, "OnEnemyStatusApplied:Burn/ModifyAtk"));
+                if (gain <= 0) continue;
+                ally.GrowthStacks += gain;
+                ally.Attack.AdditiveModifier += gain;
+            }
+        }
+
+        internal static void Attack(BattleContext c, RuntimeMonster ally, RuntimeUnit target, AttackSequence attackSequence)
+        {
+            var targets = ally.DataId == "HOL_MON_011"
+                ? c.Enemies.Where(e => e.IsTargetable).Cast<RuntimeUnit>().ToArray()
+                : new[] { target };
+            foreach (var victim in targets)
+            {
+                int threshold = MonsterAmount(c, ally, "AttackModifier/Execute");
+                if (CardEffects.CanExecuteNormally(c, victim, threshold, ally.ExecuteThresholdBonus))
+                    CardEffects.Execute(c, ally, victim, isAttack: true, attackSequence: attackSequence);
+                else
+                    c.Queue.EnqueueMain(new DamageAction
+                    {
+                        Source = ally, Target = victim, IsAttack = true, AttackSequence = attackSequence,
+                        BaseDamage = c.EffectiveAttack(ally),
+                        Multiplier = AttackMultiplier(c, ally, victim), IgnoreShield = ally.DataId == "HOL_MON_010"
+                    });
+            }
+        }
+
+        private static double AttackMultiplier(BattleContext c, RuntimeMonster ally, RuntimeUnit target) =>
+            ally.DataId == "ELE_MON_011" && target.Statuses.Has(StatusType.Burn)
+                ? MonsterParameter(c, ally, "AttackModifier/DamageMultiplier") : 1;
+
+        private static void OnEnemyAttackHit(BattleContext c, RuntimeEnemy enemy, RuntimeUnit target)
+        {
+            if (!(target is RuntimeMonster m) || enemy.IsDead) return;
+            switch (m.DataId)
+            {
+                case "ELE_MON_005":
+                case "ELE_MON_012":
+                    Trigger(c, "BurnAttacker", x => enemy.Statuses.Apply(StatusType.Burn,
+                        MonsterAmount(x, m, "OnDamagedByAttack/ApplyStatus:Burn"), x));
+                    break;
+                case "BEA_MON_005":
+                case "BEA_MON_012":
+                    c.Queue.EnqueueTrigger(new DamageAction { Source = m, Target = enemy,
+                        BaseDamage = MonsterAmount(c, m, "OnDamagedByAttack/Reflect"), IsStatusTick = true });
+                    break;
+                case "BEA_MON_009":
+                    int gain = System.Math.Min(6 - m.GrowthStacks, MonsterAmount(c, m, "OnDamagedByAttack/ModifyAtk"));
+                    if (gain > 0)
+                    {
+                        m.GrowthStacks += gain;
+                        m.Attack.AdditiveModifier += gain;
+                    }
+                    break;
+            }
+        }
+
+        private static void ShieldAllies(BattleContext c, int amount)
+        {
+            foreach (var ally in c.Allies.Where(a => !a.IsDead)) ally.Statuses.Apply(StatusType.Shield, amount, c);
+        }
+
+        private static void StatusAllEnemies(BattleContext c, StatusType status, int amount)
+        {
+            foreach (var enemy in c.Enemies.Where(a => a.IsTargetable)) enemy.Statuses.Apply(status, amount, c);
+        }
+
+        private static double MonsterParameter(BattleContext c, RuntimeMonster m, string key) =>
+            c.Cards?.Get(m.DataId) is CardDefinition def && def.MonsterEffectValues.TryGetValue(key, out double value) ? value : 0;
+
+        private static int MonsterAmount(BattleContext c, RuntimeMonster m, string key) => (int)MonsterParameter(c, m, key);
 
         /// <summary>커맨드 공격 1회마다 (D-70). 공격 피해가 처리된 뒤 실행된다.</summary>
         private static void OnAllyAttacked(BattleContext c, RuntimeMonster m, RuntimeUnit target, bool killed)
         {
             switch (m.DataId)
             {
+                case "ELE_MON_002":
+                case "BEA_MON_002":
+                case "BEA_MON_004":
+                case "BEA_MON_008":
+                case "BEA_MON_013":
+                    var status = m.DataId == "ELE_MON_002" ? StatusType.Burn
+                        : m.DataId == "BEA_MON_002" ? StatusType.Vulnerable : StatusType.Poison;
+                    Trigger(c, "MonsterAttackStatus", x =>
+                    {
+                        if (!target.IsDead) target.Statuses.Apply(status, MonsterAmount(x, m, "OnAttack/ApplyStatus:" + status), x);
+                    });
+                    break;
                 case "NEC_MON_004": // 역병 쥐: 공격 대상 Poison 1
                 case "NEC_MON_014": // 저주 기사: 공격 대상 Poison 1
                     int poison = Value(c, m, 1);
@@ -291,6 +702,90 @@ namespace DarkLegion.Core
         {
             switch (m.DataId)
             {
+                case "NEC_MON_011":
+                case "NEC_MON_015":
+                    Trigger(c, "SummonWeak", x => StatusAllEnemies(x, StatusType.Weak, MonsterAmount(x, m, "OnSummon/ApplyStatus:Weak")));
+                    break;
+                case "NEC_MON_012":
+                    Trigger(c, "SummonSkeletons", x =>
+                    {
+                        int count = MonsterAmount(x, m, "OnSummon/SummonToken:Skeleton");
+                        for (int i = 0; i < count; i++)
+                        {
+                            var slot = x.Field.AutoAllySlot();
+                            if (!slot.HasValue) break;
+                            x.Field.TrySummonAlly(MonsterFactory.Token(4, 2, 0), slot, x);
+                        }
+                    });
+                    break;
+                case "ELE_MON_001":
+                case "ELE_MON_013":
+                case "BEA_MON_006":
+                    Trigger(c, "SummonRandomStatus", x =>
+                    {
+                        var enemies = x.Enemies.Where(e => e.IsTargetable).ToList();
+                        if (enemies.Count == 0) return;
+                        var e = enemies[x.Random.Next(0, enemies.Count)];
+                        if (m.DataId == "BEA_MON_006")
+                        {
+                            e.Statuses.Apply(StatusType.Poison, MonsterAmount(x, m, "OnSummon/ApplyStatus:Poison+Vulnerable/0"), x);
+                            e.Statuses.Apply(StatusType.Vulnerable, MonsterAmount(x, m, "OnSummon/ApplyStatus:Poison+Vulnerable/1"), x);
+                        }
+                        else e.Statuses.Apply(StatusType.Burn, MonsterAmount(x, m, "OnSummon/ApplyStatus:Burn"), x);
+                    });
+                    break;
+                case "ELE_MON_009":
+                case "ELE_MON_011":
+                    Trigger(c, "SummonBurn", x => StatusAllEnemies(x, StatusType.Burn, MonsterAmount(x, m, "OnSummon/ApplyStatus:Burn")));
+                    break;
+                case "BEA_MON_008":
+                    Trigger(c, "SummonPoison", x => StatusAllEnemies(x, StatusType.Poison, MonsterAmount(x, m, "OnSummon/ApplyStatus:Poison")));
+                    break;
+                case "BEA_MON_007":
+                    ResetExtraActions(c, m);
+                    break;
+                case "BEA_MON_001":
+                    for (int i = 0; i < MonsterAmount(c, m, "OnSummon/Attack"); i++)
+                        Trigger(c, "SummonAttack", x =>
+                        {
+                            var target = x.Field.FrontLine(TeamType.Enemy);
+                            if (!m.IsDead && target != null)
+                                new DamageAction { Source = m, Target = target, BaseDamage = x.EffectiveAttack(m) }.Execute(x);
+                        });
+                    break;
+                case "BEA_MON_011":
+                    Trigger(c, "SummonPack", x =>
+                    {
+                        foreach (var ally in x.Allies.Where(a => !a.IsDead && x.Cards.Get(a.DataId)?.Class == "BEA"))
+                            ally.Attack.AdditiveModifier += MonsterAmount(x, m, "OnSummon/ModifyAtk");
+                    });
+                    break;
+                case "HOL_MON_006":
+                    Trigger(c, "SummonShield", x => ShieldAllies(x, MonsterAmount(x, m, "OnSummon/GainShield")));
+                    break;
+                case "HOL_MON_013":
+                    Trigger(c, "SelfShield", x => m.Statuses.Apply(StatusType.Shield, MonsterAmount(x, m, "OnSummon/GainShield"), x));
+                    break;
+                case "HOL_MON_012":
+                    Trigger(c, "ArchangelSummon", x =>
+                    {
+                        foreach (var ally in x.Allies.Where(a => !a.IsDead).ToArray())
+                        {
+                            CardEffects.Cleanse(ally, int.MaxValue);
+                            x.Heal(ally, MonsterAmount(x, m, "OnSummon/CleanseAll+Heal"));
+                        }
+                    });
+                    break;
+                case "HOL_MON_009":
+                    Trigger(c, "SummonCleanse", x =>
+                    {
+                        foreach (var ally in x.Allies.Where(a => !a.IsDead))
+                        {
+                            CardEffects.Cleanse(ally, int.MaxValue);
+                            x.Heal(ally, MonsterAmount(x, m, "OnSummon/CleanseAll+Heal"));
+                        }
+                    });
+                    break;
                 case "NEC_MON_003": // 소환 시 무작위 적 1명에게 Poison 1 (값은 Monster_Effects → Params "Value")
                     int poison = Value(c, m, 1);
                     Trigger(c, "CursedSkeleton", x =>
@@ -321,6 +816,41 @@ namespace DarkLegion.Core
         private static void OnDied(BattleContext c, RuntimeUnit dead, bool isSacrifice)
         {
             if (!(dead is RuntimeMonster dm)) return;
+            if (!isSacrifice && !dm.IsToken)
+            {
+                foreach (var angel in c.Allies.Where(a => a.DataId == "HOL_MON_012" && (!a.IsDead || ReferenceEquals(a, dm))).ToArray())
+                {
+                    if (angel.ArchangelRevivalUsed) continue;
+                    Trigger(c, "ArchangelRevive", x =>
+                    {
+                        if (angel.ArchangelRevivalUsed || !x.CanReviveAlly(dm)) return;
+                        if (x.TryReviveAlly(dm, 5, clearEffects: false)) angel.ArchangelRevivalUsed = true;
+                    });
+                }
+            }
+            if (dm.DataId == "ELE_MON_003")
+            {
+                var position = c.Field.PositionOf(dm);
+                Trigger(c, "DeathBurn", x =>
+                {
+                    if (!position.HasValue) return;
+                    foreach (var enemy in x.Enemies.Where(e => e.IsTargetable && x.Field.PositionOf(e).HasValue
+                        && System.Math.Abs((int)x.Field.PositionOf(e).Value - (int)position.Value) <= 1))
+                        enemy.Statuses.Apply(StatusType.Burn, MonsterAmount(x, dm, "OnDeath/ApplyStatus:Burn"), x);
+                });
+            }
+            if (dm.DataId == "ELE_MON_010")
+            {
+                Trigger(c, "DeathIgnite", x =>
+                {
+                    var enemy = x.Enemies.Where(e => e.IsTargetable && e.Statuses.Has(StatusType.Burn))
+                        .OrderByDescending(e => e.Statuses.Stacks(StatusType.Burn)).ThenBy(e => x.Field.PositionOf(e)).FirstOrDefault();
+                    if (enemy == null) return;
+                    int burn = enemy.Statuses.Stacks(StatusType.Burn);
+                    x.Queue.EnqueueMain(new DamageAction { Source = dm, Target = enemy, BaseDamage = burn, IsStatusTick = true });
+                    x.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "RemoveIgnitedBurn", _ => enemy.Statuses.Remove(StatusType.Burn)));
+                });
+            }
             if (dm.DataId == "NEC_MON_002") // 죽을 때 무작위 아군 1명 HP 3 회복
             {
                 int heal = Value(c, dm, 3);
@@ -332,6 +862,8 @@ namespace DarkLegion.Core
             }
             foreach (var ally in c.Allies.Where(a => a != dm && !a.IsDead).ToList())
             {
+                if (ally.DataId == "NEC_MON_012")
+                    Trigger(c, "AllyDeathHeal", x => x.Heal(ally, MonsterAmount(x, ally, "OnAllyDeath/Heal")));
                 if (ally.DataId == "NEC_MON_005") // 아군 사망마다 ATK +1, 최대 +4 (희생·토큰 포함, D-61)
                 {
                     Trigger(c, "WraithRage", x =>
