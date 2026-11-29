@@ -1025,8 +1025,9 @@ namespace DarkLegion.UI
             string head = result.NodeId + " " + kind + "\nHP " + result.HpBefore + " → " + result.HpAfter + " / " + result.MaxHp;
             if (result.Battle == BattleOutcome.Victory)
             {
+                bool newBossRelic = !string.IsNullOrEmpty(result.AutoRelic) && _map != null && !_map.Run.Relics.Contains(result.AutoRelic);
                 _resultText.text = "승리\n" + head + "\n보상 골드 +" + result.RewardGold
-                    + (result.AutoRelic != null ? "\n보스 유물 " + NameOf(result.AutoRelic) + " 획득" : "")
+                    + (newBossRelic ? "\n보스 유물 " + NameOf(result.AutoRelic) + " 획득" : "")
                     + (result.NeedsRelicChoice ? "\n유물 1개를 고르세요. 카드는 고르거나 건너뛸 수 있습니다." : "\n카드 1장을 고르거나 건너뛰세요.");
             }
             else
@@ -1057,7 +1058,7 @@ namespace DarkLegion.UI
             {
                 int index = i;
                 bool picked = _pickRelic == i;
-                var b = ChoiceButton("유물 " + NameOf(_result.RelicChoices[i]) + "\n" + _result.RelicChoices[i], new Vector2(-340f + i * 340f, -140f), picked);
+                var b = ChoiceButton("유물 " + NameOf(_result.RelicChoices[i]), new Vector2(-340f + i * 340f, -140f), picked);
                 b.onClick.AddListener(() => { SaveChoice(_pickCard, index); });
             }
 
@@ -1258,7 +1259,7 @@ namespace DarkLegion.UI
             _metaContent = Stretch(metaPanel, "MetaContent");
             _metaNotice = Label(metaPanel, "", 20);
             _metaNotice.rectTransform.anchoredPosition = new Vector2(0f, 285f);
-            ActionButton(metaPanel, "뒤로", new Vector2(0f, -455f), CloseMetaGrowth).name = "MetaBack";
+            ActionButton(metaPanel, "뒤로", new Vector2(760f, -455f), CloseMetaGrowth).name = "MetaBack";
             _metaRoot.gameObject.SetActive(false);
 
             _metaConfirmRoot = Stretch(_canvasGo.transform, "MetaConfirmRoot");

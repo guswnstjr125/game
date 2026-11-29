@@ -755,7 +755,7 @@ namespace DarkLegion.UI
             var outcomeBackdrop = Box(root, new Color(0f, 0f, 0f, 0.35f), 1900, 1080);
             Place(outcomeBackdrop, 0f, 0f);
             var outcomePanel = Box(outcomeBackdrop, new Color(0.1f, 0.1f, 0.13f, 1f), 560, 208);
-            Place(outcomePanel, 0f, -220f);
+            Place(outcomePanel, 0f, 100f);
             _outcome = Label(outcomePanel, "", 42);
             _outcome.rectTransform.offsetMin = new Vector2(6f, 80f);
             _resultButton = ActionButton(outcomePanel, "결과 보기", new Vector2(0f, -52f), () => { if (_onResult != null) _onResult(); });
