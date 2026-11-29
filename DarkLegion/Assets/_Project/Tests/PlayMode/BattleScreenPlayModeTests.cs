@@ -102,6 +102,22 @@ namespace DarkLegion.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator CurseDetail_UsesDesignNameAndEffect()
+        {
+            var curse = Session.Context.Cards.Get("CUR_001").CreateCard(999, false);
+            Session.Context.Player.Deck.AddToHand(curse);
+            var card = Snap.Hand.Single(c => c.InstanceId == 999);
+            var detail = (string)_view.GetType().GetMethod("CardDetail", BindingFlags.NonPublic | BindingFlags.Instance)
+                .Invoke(_view, new object[] { card });
+            StringAssert.StartsWith("허무\n비용 1\n", detail);
+            StringAssert.Contains("아무 효과 없음", detail);
+            StringAssert.Contains("소멸", detail);
+            StringAssert.DoesNotContain("CUR_001", detail);
+            Assert.IsTrue(Session.Context.Cards.Get("CUR_001").Exhaust);
+            yield break;
+        }
+
+        [UnityTest]
         public IEnumerator Tutorial_LocksEndTurnAndFusion()
         {
             yield return ClickButton("턴 종료");

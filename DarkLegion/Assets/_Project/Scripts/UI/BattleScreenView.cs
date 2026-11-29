@@ -40,6 +40,8 @@ namespace DarkLegion.UI
         Button _sacrifice;
         Button _fusion;
         RectTransform _modalRoot;
+        RectTransform _modalBackdrop;
+        Button _modalConfirm;
         Text _modalText;
         RectTransform _reviveScroll;
         Button _resultButton;
@@ -391,48 +393,85 @@ namespace DarkLegion.UI
             if (_modal || !_session.Capture().FusionEnabled) return;
             _fuseA = -1;
             _fuseB = -1;
-            ShowModal(FusionBody(), ConfirmFusion, "융합");
+            ShowModal("", ConfirmFusion, "융합 확정");
+            var text = _modalText.rectTransform;
+            text.anchorMin = new Vector2(0f, 0.5f);
+            text.anchorMax = Vector2.one;
+            text.offsetMin = new Vector2(24f, 30f);
+            text.offsetMax = new Vector2(-24f, -24f);
             var monsters = _session.Capture().Hand.Where(c => c.Type == CardType.Monster).ToArray();
             for (int i = 0; i < monsters.Length; i++)
             {
                 var card = monsters[i];
-                var button = ActionButton(_modalRoot, NameOf(card.CardId), new Vector2(-280f + (i % 4) * 180f, 80f - (i / 4) * 48f), () => PickFusion(card.InstanceId));
+                var button = ActionButton(_modalRoot, "", new Vector2(-315f + (i % 4) * 210f, -22f - (i / 4) * 59f), () => PickFusion(card.InstanceId));
                 button.name = "Pick";
-                button.GetComponent<RectTransform>().sizeDelta = new Vector2(160f, 40f);
+                button.GetComponent<RectTransform>().sizeDelta = new Vector2(198f, 50f);
             }
+            RefreshFusion();
         }
 
         void ClearPicks()
         {
-            if (_modalRoot == null) return;
             for (int i = _modalRoot.childCount - 1; i >= 0; i--)
             {
                 var child = _modalRoot.GetChild(i);
-                if (child.name == "Pick") Destroy(child.gameObject);
+                if (child.name != "Pick") continue;
+                child.gameObject.SetActive(false);
+                Destroy(child.gameObject);
             }
         }
 
-        string FusionBody()
+        void RefreshFusion()
         {
-            var lines = new List<string> { "같은 레벨 몬스터 2장. 비용·충전·예상 결과." };
-            var hand = _session.Capture().Hand.Where(c => c.Type == CardType.Monster).ToArray();
-            foreach (var card in hand)
+            var snap = _session.Capture();
+            var preview = _session.PreviewFusion(_fuseA, _fuseB);
+            _modalConfirm.interactable = preview.CanConfirm;
+            string selection = _fuseA < 0 || _fuseB < 0
+                ? "같은 레벨의 몬스터 카드 2장을 선택하세요."
+                : preview.CanConfirm ? "융합할 수 있습니다." : "융합 불가 · " + FusionErrorText(preview.Error);
+            string result = preview.Random ? "무작위" : NameOf(preview.ResultCardId);
+            string availableCharge = snap.FreeFusion ? "무료 융합 가능" : "융합 충전 " + snap.FusionCharge + "/3";
+            _modalText.text = "카드 융합\n크리스탈 " + snap.Crystal + " · " + availableCharge + "\n" + selection;
+            if (preview.Cost > 0)
+                _modalText.text += "\n비용 " + preview.Cost + " 크리스탈 · " + (snap.FreeFusion ? "충전 소모 없음" : "충전 1 소모")
+                    + (string.IsNullOrEmpty(result) ? "" : "\n예상 결과 " + result);
+
+            var cards = snap.Hand.Where(c => c.Type == CardType.Monster).ToArray();
+            var buttons = _modalRoot.GetComponentsInChildren<Button>().Where(b => b.name == "Pick").ToArray();
+            for (int i = 0; i < buttons.Length; i++)
             {
-                string mark = card.InstanceId == _fuseA || card.InstanceId == _fuseB ? "[선택] " : "";
-                lines.Add(mark + NameOf(card.CardId) + " (" + card.CardId + ") 비용 " + card.Cost);
+                var card = cards[i];
+                bool selected = card.InstanceId == _fuseA || card.InstanceId == _fuseB;
+                int level = _session.Context.Cards.Get(card.CardId).Level;
+                buttons[i].GetComponentInChildren<Text>().text = (selected ? "[선택] " : "") + NameOf(card.CardId) + " · Lv" + level;
+                Tint(buttons[i], selected);
             }
-            if (_fuseA >= 0 && _fuseB >= 0)
+        }
+
+        static string FusionErrorText(FusionError error)
+        {
+            switch (error)
             {
-                var preview = _session.PreviewFusion(_fuseA, _fuseB);
-                string result = preview.Random ? "랜덤" : NameOf(preview.ResultCardId) + " (" + preview.ResultCardId + ")";
-                lines.Add("비용 " + preview.Cost + " / 결과 " + result);
+                case FusionError.LevelMismatch: return "재료의 레벨이 다릅니다.";
+                case FusionError.LevelCap: return "Lv3 카드는 융합할 수 없습니다.";
+                case FusionError.NotEnoughCrystal: return "크리스탈이 부족합니다.";
+                case FusionError.NoCharge: return "융합 충전이 부족합니다.";
+                case FusionError.Soulbound: return "영혼 귀속 카드는 재료로 쓸 수 없습니다.";
+                case FusionError.NoResult: return "융합 결과 카드가 없습니다.";
+                case FusionError.InvalidPhase: return "지금은 융합할 수 없습니다.";
+                case FusionError.SameCard: return "서로 다른 카드 개체를 고르세요.";
+                default: return "선택한 카드를 재료로 쓸 수 없습니다.";
             }
-            return string.Join("\n", lines.ToArray());
         }
 
         void ConfirmFusion()
         {
-            if (_fuseA >= 0 && _fuseB >= 0) _session.TryFuse(_fuseA, _fuseB);
+            if (!_modal || !_modalConfirm.interactable) return;
+            if (!_session.TryFuse(_fuseA, _fuseB))
+            {
+                RefreshFusion();
+                return;
+            }
             CloseModal();
             ClearSelection();
             Refresh();
@@ -440,14 +479,16 @@ namespace DarkLegion.UI
 
         void PickFusion(int instanceId)
         {
-            if (_fuseA < 0) _fuseA = instanceId;
-            else if (_fuseA == instanceId) _fuseA = -1;
-            else if (_fuseB < 0) _fuseB = instanceId;
+            if (_fuseA == instanceId)
+            {
+                _fuseA = _fuseB;
+                _fuseB = -1;
+            }
             else if (_fuseB == instanceId) _fuseB = -1;
+            else if (_fuseA < 0) _fuseA = instanceId;
             else _fuseB = instanceId;
-            if (_modalText != null) _modalText.text = FusionBody();
+            RefreshFusion();
         }
-
         void ShowPile(string title, string[] ids)
         {
             string body = ids.Length == 0 ? "(없음)" : string.Join("\n", ids.Select(NameOf).ToArray());
@@ -460,9 +501,9 @@ namespace DarkLegion.UI
         {
             string text;
             _cardText.TryGetValue(card.CardId, out text);
-            if (string.IsNullOrEmpty(text)) text = "비용 " + card.Cost;
+
             string up = card.Upgraded ? " 강화" : "";
-            return NameOf(card.CardId) + " (" + card.CardId + ")" + up + "\n비용 " + card.Cost + "\n" + text;
+            return DisplayCard(card.CardId) + up + "\n비용 " + card.Cost + (string.IsNullOrEmpty(text) ? "" : "\n" + text);
         }
 
         void Refresh()
@@ -493,7 +534,7 @@ namespace DarkLegion.UI
             Rebuild(_allyRow, snap.Allies, true, snap);
             Rebuild(_enemyRow, snap.Enemies, false, snap);
             RebuildHand(snap);
-            _outcome.rectTransform.parent.GetComponent<Image>().raycastTarget = snap.Outcome != BattleOutcome.None;
+            _outcome.rectTransform.parent.parent.gameObject.SetActive(snap.Outcome != BattleOutcome.None);
             _resultButton.gameObject.SetActive(_onResult != null && snap.Outcome != BattleOutcome.None);
             if (snap.Outcome == BattleOutcome.None)
             {
@@ -501,8 +542,7 @@ namespace DarkLegion.UI
             }
             else
             {
-                _outcome.text = (snap.Outcome == BattleOutcome.Victory ? "승리" : "패배")
-                    + "\nCore " + snap.Outcome + "\nHP " + snap.Hp + "/" + snap.MaxHp;
+                _outcome.text = (snap.Outcome == BattleOutcome.Victory ? "승리" : "패배");
                 var finished = OnBattleFinished;
                 OnBattleFinished = null;
                 finished?.Invoke();
@@ -540,7 +580,7 @@ namespace DarkLegion.UI
                 else
                 {
                     string command = allies ? "\n" + slot.CommandLabel + " (" + slot.Command + ")" : "";
-                    Label(box, title + "\n" + NameOf(slot.DataId) + " (" + slot.DataId + ")"
+                    Label(box, title + "\n" + DisplayCard(slot.DataId)
                         + "\nHP " + slot.Hp + "/" + slot.MaxHp
                         + "  ATK " + slot.Atk + "  DEF " + slot.Def
                         + "  Shield " + slot.Shield
@@ -585,7 +625,7 @@ namespace DarkLegion.UI
                 bool selected = card.InstanceId == _selectedCard;
                 var box = Box(_handRow, CardColor(card, selected, snap), 170, 140);
                 string key = i < 9 ? (i + 1).ToString() : "0";
-                Label(box, key + "  " + NameOf(card.CardId) + " (" + card.CardId + ")"
+                Label(box, key + "  " + DisplayCard(card.CardId)
                     + (card.Upgraded ? " 강화" : "")
                     + "\n비용 " + card.Cost
                     + (card.Selectable ? "\n[버리기 선택]" : card.Playable ? "" : "\n사용 불가"), 16);
@@ -627,7 +667,7 @@ namespace DarkLegion.UI
 
         string UnitDetail(SlotView slot)
         {
-            return NameOf(slot.DataId) + " (" + slot.DataId + ")\nHP " + slot.Hp + "/" + slot.MaxHp
+            return DisplayCard(slot.DataId) + "\nHP " + slot.Hp + "/" + slot.MaxHp
                 + " ATK " + slot.Atk + " DEF " + slot.Def + " Shield " + slot.Shield
                 + "\n" + string.Join(" ", slot.Statuses.Select(s => s.Name + " " + s.Amount).ToArray());
         }
@@ -642,20 +682,24 @@ namespace DarkLegion.UI
         {
             _modal = true;
             ClearPicks();
-            _modalRoot.gameObject.SetActive(true);
+            _modalBackdrop.gameObject.SetActive(true);
+            _modalText.rectTransform.anchorMin = Vector2.zero;
+            _modalText.rectTransform.offsetMin = new Vector2(6f, 6f);
+            _modalText.rectTransform.offsetMax = new Vector2(-6f, -6f);
             _modalText.text = body;
             var confirmButton = _modalRoot.Find("Confirm").GetComponent<Button>();
             confirmButton.onClick.RemoveAllListeners();
             confirmButton.onClick.AddListener(() => confirm());
             confirmButton.GetComponentInChildren<Text>().text = confirmLabel;
             confirmButton.gameObject.SetActive(true);
+            confirmButton.interactable = true;
         }
 
         void CloseModal()
         {
             ClearReviveTargets();
             _modal = false;
-            if (_modalRoot != null) _modalRoot.gameObject.SetActive(false);
+            if (_modalBackdrop != null) _modalBackdrop.gameObject.SetActive(false);
         }
 
         void BuildChrome()
@@ -708,21 +752,25 @@ namespace DarkLegion.UI
             var tutorialBar = Box(root, new Color(0.12f, 0.1f, 0.05f, 1f), 1900, 72);
             Place(tutorialBar, 0f, -500f);
             _tutorial = Label(tutorialBar, "", 20);
-            var outcomeBar = Box(root, new Color(0f, 0f, 0f, 0.72f), 1900, 1080);
-            Place(outcomeBar, 0f, 0f);
-            outcomeBar.GetComponent<Image>().raycastTarget = false;
-            _outcome = Label(outcomeBar, "", 48);
-            _outcome.raycastTarget = false;
-            _resultButton = ActionButton(root, "결과 보기", new Vector2(0f, -140f), () => { if (_onResult != null) _onResult(); });
-            _resultButton.gameObject.SetActive(false);
+            var outcomeBackdrop = Box(root, new Color(0f, 0f, 0f, 0.35f), 1900, 1080);
+            Place(outcomeBackdrop, 0f, 0f);
+            var outcomePanel = Box(outcomeBackdrop, new Color(0.1f, 0.1f, 0.13f, 1f), 560, 208);
+            Place(outcomePanel, 0f, -220f);
+            _outcome = Label(outcomePanel, "", 42);
+            _outcome.rectTransform.offsetMin = new Vector2(6f, 80f);
+            _resultButton = ActionButton(outcomePanel, "결과 보기", new Vector2(0f, -52f), () => { if (_onResult != null) _onResult(); });
+            outcomeBackdrop.gameObject.SetActive(false);
 
-            _modalRoot = Box(root, new Color(0f, 0f, 0f, 0.86f), 900, 640);
+            _modalBackdrop = Box(root, new Color(0f, 0f, 0f, 0.35f), 1900, 1080);
+            Place(_modalBackdrop, 0f, 0f);
+            _modalRoot = Box(_modalBackdrop, new Color(0.1f, 0.1f, 0.13f, 1f), 900, 640);
             Place(_modalRoot, 0f, 0f);
             _modalText = Label(_modalRoot, "", 22);
             var confirm = ActionButton(_modalRoot, "확인", new Vector2(-120f, -260f), () => { });
             confirm.name = "Confirm";
+            _modalConfirm = confirm;
             ActionButton(_modalRoot, "취소", new Vector2(120f, -260f), () => { CloseModal(); Refresh(); }).name = "Cancel";
-            _modalRoot.gameObject.SetActive(false);
+            _modalBackdrop.gameObject.SetActive(false);
         }
 
         Button Tiny(RectTransform parent, string text, Vector2 pos, Action action)
@@ -810,6 +858,13 @@ namespace DarkLegion.UI
             return rt;
         }
 
+        string DisplayCard(string id)
+        {
+            string name = NameOf(id);
+            return id == "TOKEN_SKELETON" || _session.Context.Cards.Get(id)?.Type == CardType.Curse
+                ? name : name + " (" + id + ")";
+        }
+
         string NameOf(string id)
         {
             if (string.IsNullOrEmpty(id)) return "";
@@ -857,6 +912,14 @@ namespace DarkLegion.UI
                 _names[row.Str("Card_ID")] = row.Str("Name_KO");
                 _cardText[row.Str("Card_ID")] = row.Str("Text_KO");
             }
+            foreach (var row in data.Rows("Curse_Cards"))
+            {
+                string id = row.Str("Curse_ID");
+                _names[id] = row.Str("Name_KO");
+                _cardText[id] = row.Str("Effect").Replace("Exhaust.", "사용 후 소멸합니다.");
+            }
+            foreach (var row in data.Rows("Monsters_Master").Where(row => row.Str("MON_ID") == "MON_NEC_L1_007"))
+                _names["TOKEN_SKELETON"] = row.Str("Name_KO");
             foreach (var row in data.Rows("Enemies_Master")) _names[row.Str("ENE_ID")] = row.Str("Name_KO");
         }
     }
