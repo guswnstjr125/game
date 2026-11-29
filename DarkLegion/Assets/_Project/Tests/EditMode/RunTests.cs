@@ -433,13 +433,17 @@ namespace DarkLegion.Tests.EditMode
             private readonly SaveFileStore _store;
             private readonly GameDataLoadResult _data;
             private readonly SimBot _bot = new SimBot();
+            private readonly long _seed;
             public RunState Run { get; private set; }
+            public int LastBattleTurns { get; private set; }
+            public int LastBattleHp { get; private set; }
 
-            public NodeQaDriver(string directory, GameDataLoadResult data, long seed)
+            public NodeQaDriver(string directory, GameDataLoadResult data, long seed, string classId = "NEC", MetaSaveDTO meta = null)
             {
                 _store = new SaveFileStore(directory);
                 _data = data;
-                Run = ClassSelectionFlow.StartNewRun("QA-NODES", seed, "NEC", MetaSaveDTO.New());
+                _seed = seed;
+                Run = ClassSelectionFlow.StartNewRun("QA-NODES", seed, classId, meta ?? MetaSaveDTO.New());
                 Assert.IsTrue(_store.SaveRun(RunSave.Capture(Run, RunSavePhase.Map)), "F1-N1 Battle: initial save");
                 Reload();
             }
@@ -488,7 +492,17 @@ namespace DarkLegion.Tests.EditMode
                             battle.EndPlayerTurn();
                             if (battle.Outcome == BattleOutcome.None) battle.StartPlayerTurn();
                         }
-                        Assert.AreEqual(BattleOutcome.Victory, battle.Outcome, context + " " + stage);
+                        LastBattleTurns = battle.Turn;
+                        LastBattleHp = battle.Player.CurrentHP;
+                        if (battle.Outcome != BattleOutcome.Victory)
+                        {
+                            string hand = string.Join(",", battle.Player.Deck.Hand.Select(c => c.CardId));
+                            Assert.Fail(context + " " + stage
+                                + " class=" + Run.StartClass + " seed=" + _seed
+                                + " turn=" + battle.Turn + " hp=" + battle.Player.CurrentHP
+                                + " crystal=" + battle.Player.CurrentCrystal + " hand=" + hand
+                                + " outcome=" + battle.Outcome);
+                        }
                         if (floor == 3 && node == 4)
                             Assert.IsTrue(freeFusionUsed, context + " no legal free fusion occurred");
                         stage = "reward pending save";
@@ -591,6 +605,56 @@ namespace DarkLegion.Tests.EditMode
                 }
             }
         }
+        /// <summary>
+        /// 4클래스 시작 덱으로 5층 런의 첫 전투를 실제 규칙으로 이기고, 보상 확정과 맵 복귀, 저장 복원까지 확인한다.
+        /// 시드 2026. 자동 플레이는 기존 <see cref="SimBot"/>이며 최적 전략이 아니다. 마우스 QA를 대신하지 않는다.
+        /// </summary>
+        [TestCase("NEC", 80, "REL_BLOOD_CHALICE")]
+        [TestCase("ELE", 80, "REL_CORRUPT_CHALICE")]
+        [TestCase("BEA", 80, "REL_ABYSS_HEART")]
+        [TestCase("HOL", 85, "REL_FORBIDDEN_CANDLE")]
+        public void FourClassSmoke_FirstBattleRewardMapAndResume(string classId, int hp, string relic)
+        {
+            const long seed = 2026;
+            string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dl-class-smoke-" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                var meta = MetaSaveDTO.New();
+                if (classId != "NEC") meta.UnlockedClasses.Add(classId);
+                var qa = new NodeQaDriver(directory, Loaded, seed, classId, meta);
+                CollectionAssert.AreEqual(ClassSelectionFlow.StartDeck(classId), qa.Run.Deck.Select(c => c.CardId).ToArray());
+                Assert.AreEqual((RunMode.FiveFloors, classId, hp, 0, relic, "F1-N1"),
+                    (qa.Run.Mode, qa.Run.StartClass, qa.Run.MaxHp, qa.Run.Gold, qa.Run.Relics.Single(), qa.Run.CurrentNodeId));
+                var pool = CardPool.Candidates(Loaded.Cards, qa.Run, NodeKind.Battle).Select(c => c.Id).ToArray();
+                Assert.IsNotEmpty(pool, classId + " reward pool");
+                var before = qa.Run.Deck.Select(c => c.CardId).ToList();
+
+                qa.Advance(NodeKind.Battle, 1, 1);
+
+                Assert.AreEqual("F1-N2", qa.Run.CurrentNodeId);
+                CollectionAssert.AreEqual(new[] { "F1-N1" }, qa.Run.VisitedNodeIds);
+                Assert.IsTrue(new RunMapSession(qa.Run, Loaded).CanEnter(1, 2), classId + " next node");
+                Assert.AreEqual(relic, qa.Run.Relics.Single());
+                Assert.AreEqual(classId, qa.Run.StartClass);
+                var added = qa.Run.Deck.Select(c => c.CardId).ToList();
+                Assert.AreEqual(before.Count + 1, added.Count);
+                string reward = added.First(id => before.Count(x => x == id) < added.Count(x => x == id));
+                Assert.Contains(reward, pool);
+                Assert.Greater(qa.LastBattleHp, 0, classId + " survived");
+                TestContext.Progress.WriteLine(classId + " seed=" + seed + " turns=" + qa.LastBattleTurns + " hp=" + qa.LastBattleHp + " reward=" + reward);
+
+                var saved = RunSave.Capture(qa.Run, RunSavePhase.Map);
+                var restored = RunSave.Restore(saved);
+                Assert.AreEqual((classId, relic, "F1-N2", added.Count),
+                    (restored.StartClass, restored.Relics.Single(), restored.CurrentNodeId, restored.Deck.Count));
+                Assert.IsTrue(new RunMapSession(restored, Loaded).CanEnter(1, 2), classId + " restored next node");
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(directory)) System.IO.Directory.Delete(directory, true);
+            }
+        }
+
         [Test]
         public void FiveFloorQa_AdvancesTwoBattlesAndEventWithSavedRewards()
         {
