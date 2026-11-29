@@ -86,6 +86,83 @@ namespace DarkLegion.Sim.Tests
             Assert.AreEqual(0, nec.ChooseRewardRelic("NEC", new string[0], new[] { "REL_ABYSS_HEART", "REL_BLOOD_CHALICE" }));
         }
 
+        [TestCase("NEC", "REL_BLOOD_CHALICE", 80)]
+        [TestCase("ELE", "REL_CORRUPT_CHALICE", 80)]
+        [TestCase("BEA", "REL_ABYSS_HEART", 80)]
+        [TestCase("HOL", "REL_FORBIDDEN_CANDLE", 85)]
+        public void ClassStrategy_UsesStartDeckAndRelic(string classId, string relic, int hp)
+        {
+            Assert.AreEqual(relic, ClassSelectionFlow.StartRelic(classId));
+            Assert.AreEqual(hp, ClassSelectionFlow.StartHp(classId));
+            Assert.AreEqual(10, ClassSelectionFlow.StartDeck(classId).Count);
+            var meta = MetaSaveDTO.New();
+            if (classId != "NEC") meta.UnlockedClasses.Add(classId);
+            var run = ClassSelectionFlow.StartNewRun("SIM-CLASS", 2026, classId, meta);
+            Assert.AreEqual(relic, run.Relics.Single());
+            CollectionAssert.AreEqual(ClassSelectionFlow.StartDeck(classId).ToArray(), run.Deck.Select(c => c.CardId).ToArray());
+        }
+
+        [Test]
+        public void ClassStrategy_ElePlaysBurnBeforeSummon_CommonSummons()
+        {
+            var ele = Scripted(new[] { "ELE_SKL_001", "ELE_MON_001" }, 80, "REL_CORRUPT_CHALICE", false, null);
+            var common = Scripted(new[] { "ELE_SKL_001", "ELE_MON_001" }, 80, "REL_CORRUPT_CHALICE", false, null);
+            PlayOne(ele, "ele-v1", "ELE");
+            PlayOne(common, "common-v1", "ELE");
+            Assert.IsFalse(InHand(ele, "ELE_SKL_001"));
+            Assert.IsTrue(InHand(ele, "ELE_MON_001"));
+            Assert.IsTrue(InHand(common, "ELE_SKL_001"));
+            Assert.IsFalse(InHand(common, "ELE_MON_001"));
+        }
+
+        [Test]
+        public void ClassStrategy_NecPlaysBloodRiteWhenCrystalIsShort_CommonSummons()
+        {
+            var nec = Scripted(new[] { "NEC_ACT_001", "NEC_MON_001", "NEC_MON_011" }, 80, null, true, 2);
+            var common = Scripted(new[] { "NEC_ACT_001", "NEC_MON_001", "NEC_MON_011" }, 80, null, true, 2);
+            PlayOne(nec, "nec-v1", "NEC");
+            PlayOne(common, "common-v1", "NEC");
+            Assert.IsFalse(InHand(nec, "NEC_ACT_001"));
+            Assert.IsTrue(InHand(nec, "NEC_MON_001"));
+            Assert.IsTrue(InHand(common, "NEC_ACT_001"));
+            Assert.IsFalse(InHand(common, "NEC_MON_001"));
+        }
+
+        [Test]
+        public void ClassStrategy_HolHealsHurtPlayerBoard_CommonSummons()
+        {
+            var hol = Scripted(new[] { "HOL_SKL_001", "ELE_MON_001" }, 40, "REL_FORBIDDEN_CANDLE", true, null);
+            var common = Scripted(new[] { "HOL_SKL_001", "ELE_MON_001" }, 40, "REL_FORBIDDEN_CANDLE", true, null);
+            PlayOne(hol, "hol-v1", "HOL");
+            PlayOne(common, "common-v1", "HOL");
+            Assert.IsFalse(InHand(hol, "HOL_SKL_001"));
+            Assert.IsTrue(InHand(hol, "ELE_MON_001"));
+            Assert.IsTrue(InHand(common, "HOL_SKL_001"));
+            Assert.IsFalse(InHand(common, "ELE_MON_001"));
+        }
+
+        [Test]
+        public void ClassStrategy_BeaRoarsWhenAllyExists_CommonSummons()
+        {
+            var bea = Scripted(new[] { "BEA_SKL_001", "ELE_MON_001" }, 80, "REL_ABYSS_HEART", true, null);
+            var common = Scripted(new[] { "BEA_SKL_001", "ELE_MON_001" }, 80, "REL_ABYSS_HEART", true, null);
+            PlayOne(bea, "bea-v1", "BEA");
+            PlayOne(common, "common-v1", "BEA");
+            Assert.IsFalse(InHand(bea, "BEA_SKL_001"));
+            Assert.IsTrue(InHand(bea, "ELE_MON_001"));
+            Assert.IsTrue(InHand(common, "BEA_SKL_001"));
+            Assert.IsFalse(InHand(common, "ELE_MON_001"));
+        }
+
+        [TestCase("nec-v1", "NEC")]
+        [TestCase("ele-v1", "ELE")]
+        [TestCase("bea-v1", "BEA")]
+        [TestCase("hol-v1", "HOL")]
+        public void ClassStrategy_SameSeed_ReplaysFirstBattle(string policy, string classId)
+        {
+            Assert.AreEqual(Run(classId, "battle", policy).ToJson(), Run(classId, "battle", policy).ToJson());
+        }
+
         [Test]
         public void CommonV1_FusesWhenFieldIsFull_AndRefusesWithoutCharge()
         {
@@ -197,6 +274,41 @@ namespace DarkLegion.Sim.Tests
             ctx.Queue.Process();
             Assert.IsTrue(ctx.Field.PlaceEnemy(new RuntimeEnemy("E1", "ENE_TEST", 80, 1, 0, false), SlotPosition.Front, ctx));
             ctx.StartPlayerTurn();
+            return ctx;
+        }
+
+        static void PlayOne(BattleContext ctx, string policyName, string classId)
+        {
+            var policy = PolicyFactory.Create(policyName, classId, 2026);
+            policy.BeginBattle();
+            policy.PlayMainPhase(ctx, 1);
+            Assert.AreEqual(0, policy.RejectedPlays, policy.BlockReason);
+            Assert.IsNull(policy.BlockReason);
+        }
+
+        static bool InHand(BattleContext ctx, string cardId) => ctx.Player.Deck.Hand.Any(c => c.CardId == cardId);
+
+        static BattleContext Scripted(string[] ids, int hp, string relic, bool ally, int? crystal)
+        {
+            var loaded = StageOneBattleSim.Loaded();
+            var ctx = new BattleContext(7)
+            {
+                Cards = loaded.Cards,
+                Fusion = loaded.Fusion,
+                EnemyKits = loaded.EnemyKits
+            };
+            int id = 0;
+            var cards = ids.Select(cardId => ctx.Cards.Get(cardId).CreateCard(++id, false)).ToList();
+            ctx.Player = new RuntimePlayer("P", 80, new RuntimeDeck(cards, ctx.Random, shuffle: false)) { CurrentHP = hp };
+            if (relic != null) ctx.Relics.Add(relic);
+            if (ally)
+            {
+                Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(MonsterFactory.Token(4, 1, 0), SlotPosition.Front, ctx));
+                ctx.Queue.Process();
+            }
+            Assert.IsTrue(ctx.Field.PlaceEnemy(new RuntimeEnemy("E1", "ENE_TEST", 40, 1, 0, false), SlotPosition.Front, ctx));
+            ctx.StartPlayerTurn();
+            if (crystal.HasValue) ctx.Player.CurrentCrystal = crystal.Value;
             return ctx;
         }
 

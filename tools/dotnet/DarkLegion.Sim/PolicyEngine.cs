@@ -683,8 +683,12 @@ namespace DarkLegion.Sim
             if (def.Id == "NEC_ACT_001")
             {
                 int score = 560 + draft.CrystalGain * 10;
-                if (_bias == "NEC") score += 200;
-                if (_bias == "NEC" && ctx.SacrificesThisTurn == 0 && ctx.FirstSacrificeBonus > 0) score += 80;
+                if (_bias == "NEC" && (WantsCrystal(ctx) || FieldBlocked(ctx)))
+                {
+                    score += 800;
+                    if (ctx.SacrificesThisTurn == 0 && ctx.FirstSacrificeBonus > 0) score += 80;
+                }
+                else if (_bias == "NEC") score += 40;
                 return score;
             }
             if (def.Id == "NEC_SKL_001") return _bias == "NEC" ? 700 : 300;
@@ -712,7 +716,14 @@ namespace DarkLegion.Sim
             {
                 int score = 740;
                 if (_bias == "ELE" || _bias == "NEC") score += 80;
+                if (_bias == "ELE" && def.Params.ContainsKey("Burn"))
+                {
+                    score += 500;
+                    if (ctx.Relics.Contains("REL_CORRUPT_CHALICE")) score += 40;
+                }
                 if (_bias == "BEA" && def.Params.ContainsKey("Vulnerable")) score += 80;
+                if (_bias == "BEA" && LivingAllies(ctx).Count > 0
+                    && (def.Params.ContainsKey("Vulnerable") || def.Params.ContainsKey("Weak"))) score += 450;
                 return score;
             }
             return 360 + (_bias != "common" && def.Class == _bias ? 40 : 0);
