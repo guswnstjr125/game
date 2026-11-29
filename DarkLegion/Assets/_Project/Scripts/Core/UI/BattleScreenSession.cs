@@ -21,6 +21,19 @@ namespace DarkLegion.Core
     }
 
     /// <summary>
+    /// 효과가 플레이어의 선택을 기다리는 상태 (GUI-08). 선택을 마치기 전에는 다른 입력·턴 종료가 막힌다.
+    /// 둘 다 효과의 일부라 취소가 없다 (D-63 버리기, `09` §3.2 "선택 필수").
+    /// </summary>
+    public enum BattleChoiceMode
+    {
+        None,
+        /// <summary>손패에서 버릴 카드 (기회 포착, D-63).</summary>
+        Discard,
+        /// <summary>토큰을 놓을 칸이 없어 교체할 Front 아군 (`09` §3).</summary>
+        Replace
+    }
+
+    /// <summary>
     /// 페이즈별 입력 잠금. Main Phase 밖에서는 `37` §2.1 표대로 막고, 커맨드·턴 종료만 Command Phase에서도 연다.
     /// 상세 보기는 항상. 버릴 카드·토큰 교체는 Core가 그 상태로 들어갈 때만 (`09` §3.2, D-63).
     /// </summary>
@@ -85,6 +98,10 @@ namespace DarkLegion.Core
         public bool Upgraded;
         public bool Playable;
         public bool NeedsTarget;
+        /// <summary>버릴 카드 선택 대기에서 고를 수 있다 (GUI-08).</summary>
+        public bool Selectable;
+        /// <summary>쓰기 전에 카드 1장을 골라야 한다 (GUI-09). 후보는 <see cref="BattleScreenSession.CardChoices"/>.</summary>
+        public CardPick Pick;
     }
 
     /// <summary>아군 3칸·적 5칸 (`37` §2.1).</summary>
@@ -107,6 +124,8 @@ namespace DarkLegion.Core
         public string IntentLabel;
         public int ExecuteAuraTurns;
         public string AttackTargetId;
+        /// <summary>토큰 교체 대기에서 고를 수 있는 아군 (Front, GUI-08).</summary>
+        public bool Selectable;
         public StatusView[] Statuses = new StatusView[0];
     }
 
@@ -160,6 +179,12 @@ namespace DarkLegion.Core
         public bool HighlightCommands;
         public bool WaitingDiscard;
         public bool WaitingReplace;
+        /// <summary>지금 기다리는 선택과 그 안내 (GUI-08). None이면 안내는 null.</summary>
+        public BattleChoiceMode Choice;
+        public string ChoicePrompt;
+        public int PendingDiscards;
+        /// <summary>선택 대기 때문에 턴 종료가 막힌 이유. 막히지 않았거나 다른 이유면 null.</summary>
+        public string EndTurnBlockedReason;
         public HandCardView[] Hand = new HandCardView[0];
         public SlotView[] Allies = new SlotView[BattleField.AllySlotCount];
         public SlotView[] Enemies = new SlotView[BattleField.EnemySlotCount];
@@ -350,7 +375,78 @@ namespace DarkLegion.Core
                 snap.Allies[i] = ViewSlot(TeamType.Player, (SlotPosition)i);
             for (int i = 0; i < BattleField.EnemySlotCount; i++)
                 snap.Enemies[i] = ViewSlot(TeamType.Enemy, (SlotPosition)i);
+            FillChoice(snap);
             return snap;
+        }
+
+        /// <summary>선택 대기 안내와 고를 수 있는 대상 (GUI-08). 결과 화면에서는 대기가 없다.</summary>
+        void FillChoice(BattleScreenSnapshot snap)
+        {
+            if (Context.Outcome != BattleOutcome.None) return;
+            if (Context.State == BattleState.WaitingDiscard)
+            {
+                snap.Choice = BattleChoiceMode.Discard;
+                snap.PendingDiscards = Context.PendingDiscards;
+                snap.ChoicePrompt = "버릴 카드를 손패에서 " + Context.PendingDiscards + "장 고르세요. (기회 포착)";
+                snap.EndTurnBlockedReason = "버릴 카드를 먼저 고르세요.";
+            }
+            else if (Context.State == BattleState.WaitingReplace)
+            {
+                snap.Choice = BattleChoiceMode.Replace;
+                snap.ChoicePrompt = "토큰을 놓을 빈 칸이 없습니다. 교체할 Front 아군을 고르세요.";
+                snap.EndTurnBlockedReason = "교체할 Front 아군을 먼저 고르세요.";
+                var front = Context.Field.At(TeamType.Player, SlotPosition.Front) as RuntimeMonster;
+                snap.Allies[(int)SlotPosition.Front].Selectable = front != null && !front.IsDead && !front.SacrificeReserved;
+            }
+        }
+
+        /// <summary>고른 카드가 필요한 카드(<see cref="CardPick"/>)의 후보. 고를 필요가 없거나 손패에 없으면 빈 배열 (GUI-09).</summary>
+        public HandCardView[] CardChoices(int instanceId)
+        {
+            var card = FindHand(instanceId);
+            return card == null ? new HandCardView[0] : Candidates(card).Select(ChoiceView).ToArray();
+        }
+
+        /// <summary>고른 카드와 함께 쓴다 (묘지 도굴·연금술). 후보가 아니면 아무것도 바꾸지 않는다 (GUI-09).</summary>
+        public bool TryPlayWithCard(int instanceId, int chosenInstanceId)
+        {
+            if (!Allows(BattleScreenInput.PlaySkillOrAction)) return false;
+            var card = FindHand(instanceId);
+            if (card == null || !TutorialPlay(card.CardId, null)) return false;
+            var chosen = Candidates(card).FirstOrDefault(c => c.InstanceId == chosenInstanceId);
+            if (chosen == null) return false;
+            return Commit(() => Context.PlayCard(card, null, null, chosen) == PlayResult.Ok, null);
+        }
+
+        IEnumerable<RuntimeCard> Candidates(RuntimeCard card)
+        {
+            var handler = CardEffects.For(card.CardId);
+            var deck = Context.Player.Deck;
+            switch (handler == null ? CardPick.None : handler.Pick)
+            {
+                case CardPick.DiscardMonster:
+                    return deck.DiscardPile.Where(IsMonsterCard);
+                case CardPick.HandMonster:
+                    return deck.Hand.Where(c => c != card && IsMonsterCard(c));
+                default:
+                    return Enumerable.Empty<RuntimeCard>();
+            }
+        }
+
+        bool IsMonsterCard(RuntimeCard card) => Context.Cards?.Get(card.CardId)?.Type == CardType.Monster;
+
+        HandCardView ChoiceView(RuntimeCard card)
+        {
+            var def = Context.Cards?.Get(card.CardId);
+            return new HandCardView
+            {
+                InstanceId = card.InstanceId,
+                CardId = card.CardId,
+                Type = def == null ? CardType.Skill : def.Type,
+                Cost = def == null ? card.Cost : def.CostFor(card.Upgraded),
+                Upgraded = card.Upgraded,
+                Selectable = true
+            };
         }
 
         public bool TrySummon(int instanceId, SlotPosition slot)
@@ -617,10 +713,12 @@ namespace DarkLegion.Core
                 if (monster)
                     playable = Allows(BattleScreenInput.Summon) && TutorialCard(card.CardId) && Context.Field.AutoAllySlot().HasValue;
                 else if (Allows(BattleScreenInput.PlaySkillOrAction) && TutorialPlay(card.CardId, ExtractTargetId()))
-                    playable = TargetAvailable(target);
+                    playable = TargetAvailable(target) && (handler == null || handler.Pick == CardPick.None || Candidates(card).Any());
             }
             return new HandCardView
             {
+                Selectable = Context.Outcome == BattleOutcome.None && Context.State == BattleState.WaitingDiscard,
+                Pick = handler == null ? CardPick.None : handler.Pick,
                 InstanceId = card.InstanceId,
                 CardId = card.CardId,
                 Type = def == null ? CardType.Skill : def.Type,

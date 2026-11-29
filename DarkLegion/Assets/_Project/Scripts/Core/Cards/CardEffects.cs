@@ -255,6 +255,7 @@ namespace DarkLegion.Core
             ["NEC_SKL_004"] = new CardHandler
             {
                 // 묘지 도굴: 버린 더미의 Monster 카드 1장을 손패로
+                Pick = CardPick.DiscardMonster,
                 Validate = (c, p) => p.ChosenCard != null && p.ChosenCard.Zone == CardZone.DiscardPile && IsMonster(c, p.ChosenCard),
                 Enqueue = (c, p) => c.Queue.EnqueueMain(Fx("GraveRob", x => x.Player.Deck.ReturnToHand(p.ChosenCard)))
             },
@@ -298,6 +299,8 @@ namespace DarkLegion.Core
                     int count = (int)p.P("Tokens", 3);
                     for (int i = 0; i < count; i++)
                     {
+                        // 여러 개를 소환하므로 교체 선택(`09` §3)을 쓰지 않는다. 빈 칸이 없으면 남은 토큰은 사라진다 (D-63)
+                        if (!c.Field.AutoAllySlot().HasValue) break;
                         var t = MonsterFactory.Token((int)p.P("TokenHp", 4), (int)p.P("TokenAtk", 2), 0);
                         if (c.Field.TrySummonAlly(t, null, c) != SummonResult.Placed) break;
                     }
@@ -346,6 +349,7 @@ namespace DarkLegion.Core
             ["NEU_ACT_002"] = new CardHandler
             {
                 // 연금술: 손패의 Monster 카드 1장을 소멸시키고 그 비용 × 2 Crystal
+                Pick = CardPick.HandMonster,
                 Validate = (c, p) => p.ChosenCard != null && p.ChosenCard.Zone == CardZone.Hand && IsMonster(c, p.ChosenCard),
                 Enqueue = (c, p) => c.Queue.EnqueueMain(Fx("Alchemy", x =>
                 {

@@ -32,6 +32,16 @@ namespace DarkLegion.Core
         GraveyardAlly
     }
 
+    /// <summary>사용 전에 카드 1장을 골라야 하는 카드의 후보 위치 (<see cref="CardPlay.ChosenCard"/>).</summary>
+    public enum CardPick
+    {
+        None,
+        /// <summary>버린 더미의 Monster 카드 (묘지 도굴 `NEC_SKL_004`).</summary>
+        DiscardMonster,
+        /// <summary>손패의 다른 Monster 카드 (연금술 `NEU_ACT_002`).</summary>
+        HandMonster
+    }
+
     /// <summary>카드 사용 요청 하나 (누가·무엇을·어디에).</summary>
     public sealed class CardPlay
     {
@@ -52,6 +62,8 @@ namespace DarkLegion.Core
     public sealed class CardHandler
     {
         public CardTarget Target = CardTarget.None;
+        /// <summary>사용 전에 고를 카드의 위치. None이면 고르지 않는다. 고른 카드의 검사는 Validate가 한다.</summary>
+        public CardPick Pick = CardPick.None;
         /// <summary>대상 외의 추가 검사 (고른 카드, 칸 등). null이면 통과.</summary>
         public System.Func<BattleContext, CardPlay, bool> Validate;
         public System.Action<BattleContext, CardPlay> Enqueue;

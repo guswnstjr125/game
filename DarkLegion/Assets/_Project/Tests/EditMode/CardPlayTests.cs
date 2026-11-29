@@ -235,6 +235,22 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(4, tokens[0].MaxHP.FinalValue);
             Assert.AreEqual(2, tokens[0].Attack.FinalValue);
             Assert.AreEqual(CardZone.ExhaustPile, card.Zone);
+            Assert.AreEqual(BattleState.PlayerPhase, _ctx.State, "남는 토큰은 사라지고 교체 대기로 가지 않는다 (D-63)");
+        }
+
+        [Test]
+        public void NEC_ACT_002_UndeadArmy_FullField_NoTokens_NoReplaceWait()
+        {
+            Ally("NEC_MON_001", SlotPosition.Front);
+            Ally("NEC_MON_001", SlotPosition.Middle);
+            Ally("NEC_MON_001", SlotPosition.Back);
+            _ctx.Player.CurrentCrystal = 2;
+            var card = InHand("NEC_ACT_002");
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, null));
+            _ctx.Queue.Process();
+            Assert.AreEqual(0, _ctx.Allies.Count(a => a.IsToken), "빈 칸 0개 → 토큰 0 (D-63)");
+            Assert.AreEqual(3, _ctx.Allies.Count(a => !a.IsDead), "교체로 아군이 죽지 않는다");
+            Assert.AreEqual(BattleState.PlayerPhase, _ctx.State, "교체 선택은 토큰 1개 소환일 때만 (D-63)");
         }
 
         [Test]
