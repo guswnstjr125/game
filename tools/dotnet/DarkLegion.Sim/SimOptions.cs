@@ -115,9 +115,9 @@ namespace DarkLegion.Sim
                 return null;
             }
             int runs = count ?? 1;
-            if (runs < 1 || runs > 100)
+            if (runs < 1 || runs > 1000)
             {
-                error = "count는 1~100입니다.";
+                error = "count는 1~1000입니다.";
                 return null;
             }
             long startSeed = seed ?? 2026L;

@@ -54,7 +54,7 @@ namespace DarkLegion.Sim
                 + "--class NEC|ELE|BEA|HOL|ALL   필수. ALL은 네 클래스가 같은 시드 목록을 순서대로 돈다\n"
                 + "--scope battle|floor          필수. battle은 첫 전투와 보상, floor는 요청 층까지\n"
                 + "--seed <정수>                 시작 시드. 기본 2026. count만큼 연속 정수\n"
-                + "--count 1~100                 클래스별 반복. 기본 1\n"
+                + "--count 1~1000                클래스별 반복. 기본 1\n"
                 + "--max-floor 1~5               기본 1\n"
                 + "--max-turns 1~30              기본 30. 30 미만이면 TurnBudget\n"
                 + "--max-actions 1~40            기본 40. 40 미만으로 턴이 막히면 ActionBudget\n"

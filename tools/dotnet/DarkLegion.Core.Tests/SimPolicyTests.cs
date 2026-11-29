@@ -502,6 +502,22 @@ namespace DarkLegion.Sim.Tests
         }
 
         [Test]
+        public void Count_Allows1000_AndRejects1001()
+        {
+            string path = TempOutput();
+            try
+            {
+                var ok = SimOptions.Parse(new[] { "--class", "NEC", "--seed", "2026", "--count", "1000", "--scope", "battle", "--output", path }, out string error);
+                Assert.IsNull(error, error);
+                Assert.AreEqual(1000, ok.Count);
+                var bad = SimOptions.Parse(new[] { "--class", "NEC", "--seed", "2026", "--count", "1001", "--scope", "battle", "--output", path }, out error);
+                Assert.IsNull(bad);
+                Assert.That(error, Does.Contain("1000"));
+            }
+            finally { Cleanup(path); }
+        }
+
+        [Test]
         public void NecBot_Seed2026Floor1_StillSkipsShopPurchases()
         {
             var report = Run("NEC", "floor", "nec-bot");
