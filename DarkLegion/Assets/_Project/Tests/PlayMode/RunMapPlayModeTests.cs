@@ -263,6 +263,34 @@ namespace DarkLegion.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator RepeatedNodeAndRewardCallbacks_AdvanceExactlyOneNode()
+        {
+            var store = new SaveFileStore(_saveDirectory);
+            var node = Buttons.Single(b => TextOf(b).StartsWith("F1-N1"));
+            node.onClick.Invoke();
+            var battle = BattleView();
+            node.onClick.Invoke();
+            Assert.AreSame(battle, BattleView());
+            Assert.AreEqual(RunSavePhase.BattleEntry, store.LoadRun().Phase);
+            yield return null;
+
+            yield return EndBattle(BattleOutcome.Victory);
+            var result = Buttons.Single(b => TextOf(b) == "결과 보기");
+            result.onClick.Invoke();
+            result.onClick.Invoke();
+            Assert.AreEqual(RunSavePhase.RewardPending, store.LoadRun().Phase);
+            Assert.AreEqual("F1-N1", store.LoadRun().Map.CurrentNodeId);
+
+            var confirm = Buttons.Single(b => TextOf(b) == "카드 건너뛰고 확정");
+            confirm.onClick.Invoke();
+            confirm.onClick.Invoke();
+            var save = store.LoadRun();
+            Assert.AreEqual(RunSavePhase.Map, save.Phase);
+            Assert.AreEqual("F1-N2", save.Map.CurrentNodeId);
+            CollectionAssert.AreEqual(new[] { "F1-N1" }, save.Map.VisitedNodeIds);
+        }
+
+        [UnityTest]
         public IEnumerator Continue_RestoresBattleRewardChoiceAndAdvancesOnlyOnce()
         {
             var store = new SaveFileStore(_saveDirectory);
@@ -444,8 +472,8 @@ namespace DarkLegion.Tests.PlayMode
             StringAssert.Contains("승리", AllText());
             StringAssert.Contains("유물 1개를 고르세요", AllText());
             Assert.IsFalse(Buttons.Any(b => TextOf(b) == "타이틀로"), "유물 선택 대기에서는 재시작 버튼이 없습니다");
-            foreach (var id in new[] { "REL_COM_001", "REL_COM_002", "REL_COM_003" })
-                Assert.IsTrue(Buttons.Any(b => TextOf(b).StartsWith("유물 ") && TextOf(b).Contains(id)), id + " 유물 후보 버튼");
+            foreach (var name in new[] { "낡은 뼈조각", "독이 든 가시", "피 묻은 장갑" })
+                Assert.IsTrue(Buttons.Any(b => TextOf(b) == "유물 " + name), name + " 유물 후보 버튼");
 
             var confirm = Buttons.First(b => TextOf(b) == "유물을 고르세요");
             Assert.IsFalse(confirm.interactable, "유물을 고르기 전에는 확정 버튼이 눌리지 않습니다");
@@ -454,7 +482,7 @@ namespace DarkLegion.Tests.PlayMode
             Assert.AreEqual(5, Map.Capture().Node, "유물을 고르지 않고 확정해도 노드는 그대로");
             Assert.AreEqual(0, Map.Capture().Gold);
 
-            yield return Press(b => TextOf(b).StartsWith("유물 ") && TextOf(b).Contains("REL_COM_002"), "REL_COM_002");
+            yield return Press(b => TextOf(b) == "유물 독이 든 가시", "REL_COM_002");
             Assert.IsTrue(Buttons.Any(b => TextOf(b) == "카드 건너뛰고 확정" && b.interactable));
             yield return Press(b => TextOf(b) == "카드 건너뛰고 확정", "확정");
 

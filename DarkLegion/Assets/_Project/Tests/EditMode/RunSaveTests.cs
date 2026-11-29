@@ -550,6 +550,32 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
+        public void RewardConfirmation_RejectsBattleEntryAndStaleRewardAtNextNode()
+        {
+            var run = RunFlow.NewRun("RUN-REWARD-STALE", 22, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" });
+            var store = new SaveFileStore("save", new MemorySaveFileSystem());
+            var entry = RunSave.Capture(run, RunSavePhase.BattleEntry);
+            Assert.IsTrue(store.SaveRun(entry));
+            Assert.IsFalse(store.ConfirmRewardAndPersist(store.LoadRun(), null, null));
+            Assert.AreEqual("F1-N1", RunSave.Restore(store.LoadRun()).CurrentNodeId);
+
+            var reward = new PendingReward { NodeId = "F1-N1", Source = RewardSource.Battle, Gold = 12 };
+            var pending = RunSave.CaptureRewardPending(run, reward);
+            Assert.IsTrue(store.SaveRun(pending));
+            Assert.AreEqual("F1-N1", RunSave.Restore(store.LoadRun()).CurrentNodeId);
+            Assert.IsTrue(store.ConfirmRewardAndPersist(store.LoadRun(), null, null));
+
+            var nextRun = RunSave.Restore(store.LoadRun());
+            Assert.AreEqual("F1-N2", nextRun.CurrentNodeId);
+            Assert.IsTrue(store.SaveRun(RunSave.Capture(nextRun, RunSavePhase.BattleEntry)));
+            Assert.IsFalse(store.ConfirmRewardAndPersist(pending, null, null));
+            var resumed = store.LoadRun();
+            Assert.AreEqual(RunSavePhase.BattleEntry, resumed.Phase);
+            Assert.AreEqual("F1-N2", RunSave.Restore(resumed).CurrentNodeId);
+            Assert.AreEqual(12, RunSave.Restore(resumed).Gold);
+        }
+
+        [Test]
         public void RewardConfirmation_PersistsPayoutAndNodeAdvanceAsOneRunTransition()
         {
             var run = RunFlow.NewRun("RUN-REWARD-STORE", 22, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" });

@@ -827,7 +827,7 @@ namespace DarkLegion.UI
 
         void ClickNode(MapNodeView node)
         {
-            if (InputBlocked() || !node.Enterable || !_map.CanEnter(node.Floor, node.Node)) return;
+            if (!_mapRoot.gameObject.activeInHierarchy || InputBlocked() || !node.Enterable || !_map.CanEnter(node.Floor, node.Node)) return;
             Attempt(() =>
             {
                 switch (node.Kind)
