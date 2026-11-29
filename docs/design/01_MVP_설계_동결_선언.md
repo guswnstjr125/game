@@ -1348,7 +1348,7 @@ D-42와 §4의 "Claude가 단 댓글은 사용자 승인이 아니다"는 D-60�
 
 **결정 주체**: 사용자 위임, 개임 개발 분석 선정(2026-11-22). 위임 문장: 「Apply these decisions (user delegated the choice; selected by the '개임 개발' analysis)」. 겹침은 분석의 A안(일반분이 먼저 만료, D-64 문자 그대로)이다. 근거는 [PR #97](https://github.com/guswnstjr125/game/pull/97) 본문이다.
 
-**배경**: D-64는 출처가 하나일 때만 정한다. 일반 Shield는 그 턴 종료에 사라지고, Enemy Phase에 얻은 Shield는 다음 턴 종료에 사라진다. Core `StatusContainer`는 Shield를 값 하나와 `_shieldSurvivesTurnEnd` 플래그 하나로 둔다. Enemy Phase에서 1이라도 얻으면 턴 종료에 **남은 전부**를 남긴다. 일반 5 다음에 Enemy Phase 4를 얻으면 종료 뒤 Shield는 9다. D-64를 글자 그대로 읽으면 4가 남아야 한다. 연속으로 Enemy Phase +4 다음 턴 +3이면 구현은 7이 남고, 글자 그대로는 3이다. 겹침·연속 부여 테스트는 없다.
+**배경**: D-64는 출처가 하나일 때만 정한다. 일반 Shield는 그 턴 종료에 사라지고, Enemy Phase에 얻은 Shield는 다음 턴 종료에 사라진다. 결정 당시 Core `StatusContainer`는 Shield를 값 하나와 `_shieldSurvivesTurnEnd` 플래그 하나로 관리했다. Enemy Phase에서 1이라도 얻으면 턴 종료에 **남은 전부**를 남긴다. 일반 5 다음에 Enemy Phase 4를 얻으면 종료 뒤 Shield는 9다. D-64를 글자 그대로 읽으면 4가 남아야 한다. 연속으로 Enemy Phase +4 다음 턴 +3이면 구현은 7이 남고, 글자 그대로는 3이다. 겹침·연속 부여 테스트는 없다.
 
 **결정**: 한 유닛의 Shield는 일반분과 Enemy Phase분으로 나눈다. 화면에 보이는 양은 둘의 합이고, 상한 99는 합에 적용한다.
 
@@ -1368,7 +1368,7 @@ D-42와 §4의 "Claude가 단 댓글은 사용자 승인이 아니다"는 D-60�
 | 같은 시작에서 피해 7 | 일반 5를 모두 쓰고 Enemy Phase 4→2, 종료 후 **2** |
 | N턴 Enemy Phase +4(피해 0) 뒤 N+1턴 Enemy Phase +3(피해 0) | N 종료 후 4. N+1에서 그 4는 일반분, +3은 Enemy Phase분. N+1 종료 후 **3** |
 
-지금 구현(합 9, 연속 7)은 이 결정과 다르다. **Core `StatusContainer`를 이 표대로 바꿔야 한다.** 이 결정은 설계만 고친다. Shield 구현 코드는 고치지 않는다.
+결정 당시 구현의 잔량(합 9, 연속 7)을 정정하는 규칙이다. DESIGN-01 기준 커밋의 Core `StatusContainer`에서 이 표의 흡수·만료·전환을 확인했다.
 
 ### D-79. 3~5층 보스 데이터 표기와 3층 P2 소환 1회 (사용자 위임)
 

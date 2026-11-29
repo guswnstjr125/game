@@ -6,7 +6,7 @@
       "Name_KO": "Burn",
       "StackType": "Stack",
       "TickTiming": "TurnEnd",
-      "Effect": "damage = stacks × 1 (ignoreDef)",
+      "Effect": "스택 수만큼 틱 피해 (DEF·Weak·Vulnerable 무시, Shield 적용)",
       "MaxStack": 20,
       "DurationTurns": null,
       "Notes": "턴종 stacks-1"
@@ -16,7 +16,7 @@
       "Name_KO": "Poison",
       "StackType": "Stack",
       "TickTiming": "TurnEnd",
-      "Effect": "damage = stacks × 1",
+      "Effect": "스택 수만큼 틱 피해 (DEF·Weak·Vulnerable 무시, Shield 적용)",
       "MaxStack": 20,
       "DurationTurns": null,
       "Notes": "전투 종료 시 제거. 상한 20 (D-08). Wave 간 유지, 20 초과 불가"
@@ -26,7 +26,7 @@
       "Name_KO": "Weak",
       "StackType": "Duration",
       "TickTiming": null,
-      "Effect": "ATK ×0.75",
+      "Effect": "유닛 공격 피해 ×0.75 (DEF 차감 전)",
       "MaxStack": null,
       "DurationTurns": 2,
       "Notes": "Damage 전 곱연산"
@@ -46,10 +46,10 @@
       "Name_KO": "Shield",
       "StackType": "Stack",
       "TickTiming": "TurnEnd",
-      "Effect": "피해 흡수 후 차감",
+      "Effect": "일반분 → Enemy Phase분 순으로 피해 흡수",
       "MaxStack": 99,
       "DurationTurns": null,
-      "Notes": "턴종 전량 소멸"
+      "Notes": "합산 상한 99. 턴 종료에 일반분 제거, 다음 턴 시작에 Enemy Phase분을 일반분으로 전환 (D-64·D-78)"
     },
     {
       "Status_ID": "STATUS_TAUNT",
