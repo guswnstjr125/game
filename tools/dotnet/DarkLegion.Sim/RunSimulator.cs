@@ -107,9 +107,9 @@ namespace DarkLegion.Sim
             if (kind == NodeKind.Event)
                 return Event(options, data, store, policy, run, map, report, out status, out reason);
             if (kind == NodeKind.Rest)
-                return Rest(store, run, map, out status, out reason);
+                return Rest(data, store, policy, run, map, out status, out reason);
             if (kind == NodeKind.Shop)
-                return Shop(options, data, store, run, out status, out reason);
+                return Shop(options, data, store, policy, run, out status, out reason);
             if (kind == NodeKind.Sanctuary)
                 return Sanctuary(options, store, run, out status, out reason);
             status = "Stopped";
@@ -121,6 +121,7 @@ namespace DarkLegion.Sim
         {
             status = null;
             reason = null;
+            run = MapActions.UseMapConsumables(store, data, policy, run);
             if (!store.SaveRun(RunSave.Capture(run, RunSavePhase.BattleEntry)))
             {
                 status = "Error";
@@ -315,103 +316,27 @@ namespace DarkLegion.Sim
 
         static RunState Event(SimOptions options, GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, RunMapSession map, SimReport report, out string status, out string reason)
         {
-            status = null;
-            reason = null;
-            var screen = map.EnterEvent(_ => { });
-            if (!store.SaveRun(RunSave.CaptureEventPending(run, screen.CapturePending())))
+            bool forced;
+            run = MapActions.PlayEvent(options, data, store, policy, run, map, out forced, out status, out reason);
+            if (status != null || !forced) return run;
+            var forcedMap = new RunMapSession(run, data);
+            if (!forcedMap.CanEnter(run.Floor, run.Node))
             {
                 status = "Error";
-                reason = "SaveFailed";
+                reason = "CannotEnter";
                 return run;
             }
-            if (!screen.IsEnabled(3) || !screen.Choose(3) || screen.Phase != EventScreenPhase.Result || screen.Result == null)
-            {
-                status = "Stopped";
-                reason = "InvalidChoice";
-                return RunSave.Restore(store.LoadRun());
-            }
-            if (screen.Result.ForcedBattle)
-            {
-                if (!store.SaveEventResult(run, screen.CapturePending()) || !store.ContinueEventAndPersist(store.LoadRun()))
-                {
-                    status = "Error";
-                    reason = "SaveFailed";
-                    return run;
-                }
-                run = RunSave.Restore(store.LoadRun());
-                var forced = new RunMapSession(run, data);
-                if (!forced.CanEnter(run.Floor, run.Node))
-                {
-                    status = "Error";
-                    reason = "CannotEnter";
-                    return run;
-                }
-                if (options.Verbose) Console.WriteLine("  forced battle");
-                return Play(options, data, store, policy, run, forced, forced.ResumeForcedBattle(), NodeKind.Battle, report, out status, out reason);
-            }
-            if (!store.SaveEventResult(run, screen.CapturePending()) || !store.ContinueEventAndPersist(store.LoadRun()))
-            {
-                status = "Error";
-                reason = "SaveFailed";
-                return run;
-            }
-            run = RunSave.Restore(store.LoadRun());
-            if (options.Verbose) Console.WriteLine("  event option=3 next=" + run.CurrentNodeId);
-            return run;
+            return Play(options, data, store, policy, run, forcedMap, forcedMap.ResumeForcedBattle(), NodeKind.Battle, report, out status, out reason);
         }
 
-        static RunState Rest(SaveFileStore store, RunState run, RunMapSession map, out string status, out string reason)
+        static RunState Rest(GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, RunMapSession map, out string status, out string reason)
         {
-            status = null;
-            reason = null;
-            var screen = map.EnterRest();
-            var options = screen.Capture();
-            bool ok;
-            if (options.CanHeal) ok = screen.ChooseHeal() && screen.Confirm();
-            else if (options.CanUpgrade)
-            {
-                ok = screen.ChooseUpgrade();
-                var candidates = ok ? screen.Capture().UpgradeCandidates : null;
-                ok = ok && candidates != null && candidates.Length > 0
-                    && screen.SelectUpgrade(candidates[0].InstanceId) && screen.Confirm();
-            }
-            else ok = false;
-            if (!ok)
-            {
-                status = "Stopped";
-                reason = "InvalidChoice";
-                return run;
-            }
-            if (!store.SaveRestResult(run, screen.Result) || !store.ContinueRestAndPersist(store.LoadRun()))
-            {
-                status = "Error";
-                reason = "SaveFailed";
-                return run;
-            }
-            return RunSave.Restore(store.LoadRun());
+            return MapActions.PlayRest(store, data, policy, run, map, out status, out reason);
         }
 
-        static RunState Shop(SimOptions options, GameDataLoadResult data, SaveFileStore store, RunState run, out string status, out string reason)
+        static RunState Shop(SimOptions options, GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, out string status, out string reason)
         {
-            status = null;
-            reason = null;
-            var before = store.LoadRun();
-            if (!store.EnterShopAndPersist(before, data))
-            {
-                status = "Stopped";
-                reason = "UnsupportedNode:Shop";
-                return run;
-            }
-            var opened = store.LoadRun();
-            if (!store.LeaveShopAndPersist(opened))
-            {
-                status = "Error";
-                reason = "SaveFailed";
-                return run;
-            }
-            run = RunSave.Restore(store.LoadRun());
-            if (options.Verbose) Console.WriteLine("  shop leave next=" + run.CurrentNodeId);
-            return run;
+            return MapActions.PlayShop(options, data, store, policy, run, out status, out reason);
         }
 
         static RunState Sanctuary(SimOptions options, SaveFileStore store, RunState run, out string status, out string reason)

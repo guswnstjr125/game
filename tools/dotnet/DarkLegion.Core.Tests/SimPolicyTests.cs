@@ -501,6 +501,214 @@ namespace DarkLegion.Sim.Tests
             }
         }
 
+        [Test]
+        public void NecBot_Seed2026Floor1_StillSkipsShopPurchases()
+        {
+            var report = Run("NEC", "floor", "nec-bot");
+            Assert.AreEqual("ScopeCompleted", report.Status);
+            Assert.IsNull(report.Reason);
+            Assert.AreEqual("F2-N1", report.Run.NextNode);
+            Assert.AreEqual(80, report.Run.Hp);
+            Assert.AreEqual(74, report.Run.Gold);
+            Assert.AreEqual(16, report.Run.DeckSize);
+            Assert.AreEqual(3, report.Run.RelicCount);
+        }
+
+        [Test]
+        public void Shop_NecBotLeavesGold_CommonBuysSomething()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var necRun = ShopRun();
+            var commonRun = ShopRun();
+            string necDir = TempDir();
+            string commonDir = TempDir();
+            try
+            {
+                var necStore = new SaveFileStore(necDir);
+                var commonStore = new SaveFileStore(commonDir);
+                Assert.IsTrue(necStore.SaveRun(RunSave.Capture(necRun, RunSavePhase.Map)));
+                Assert.IsTrue(commonStore.SaveRun(RunSave.Capture(commonRun, RunSavePhase.Map)));
+                var nec = MapActions.PlayShop(new SimOptions(), data, necStore, PolicyFactory.Create("nec-bot", "NEC", 7), necRun, out string necStatus, out string necReason);
+                var common = MapActions.PlayShop(new SimOptions(), data, commonStore, PolicyFactory.Create("common-v1", "NEC", 7), commonRun, out string commonStatus, out string commonReason);
+                Assert.IsNull(necStatus, necReason);
+                Assert.IsNull(commonStatus, commonReason);
+                Assert.AreEqual(500, nec.Gold);
+                Assert.AreEqual(necRun.Deck.Count, nec.Deck.Count);
+                Assert.AreEqual(0, nec.Relics.Count);
+                Assert.AreEqual(0, nec.Consumables.Count);
+                Assert.IsNull(nec.Shop);
+                Assert.AreEqual(7, nec.Node);
+                Assert.Less(common.Gold, 500);
+                Assert.IsNull(common.Shop);
+                Assert.AreEqual(7, common.Node);
+                Assert.Greater(common.Deck.Count + common.Relics.Count + common.Consumables.Count, necRun.Deck.Count);
+            }
+            finally
+            {
+                DeleteDir(necDir);
+                DeleteDir(commonDir);
+            }
+        }
+
+        [Test]
+        public void Shop_CannotBuyWithoutGold_AndConsumablesFollowRules()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var broke = ShopRun();
+            broke.Gold = 0;
+            string shopDir = TempDir();
+            string healDir = TempDir();
+            string purifyDir = TempDir();
+            try
+            {
+                var shop = new SaveFileStore(shopDir);
+                Assert.IsTrue(shop.SaveRun(RunSave.Capture(broke, RunSavePhase.Map)));
+                var left = MapActions.PlayShop(new SimOptions(), data, shop, PolicyFactory.Create("common-v1", "NEC", 7), broke, out string status, out string reason);
+                Assert.IsNull(status, reason);
+                Assert.AreEqual(0, left.Gold);
+                Assert.AreEqual(broke.Deck.Count, left.Deck.Count);
+                Assert.IsNull(left.Shop);
+
+                var hurt = BattleRun();
+                hurt.CurrentHp = 40;
+                hurt.Consumables.Add("CON_HP_SMALL");
+                var heal = new SaveFileStore(healDir);
+                var healed = MapActions.UseMapConsumables(heal, data, PolicyFactory.Create("common-v1", "NEC", 1), hurt);
+                Assert.AreEqual(55, healed.CurrentHp);
+                Assert.AreEqual(0, healed.Consumables.Count);
+                var necHurt = BattleRun();
+                necHurt.CurrentHp = 40;
+                necHurt.Consumables.Add("CON_HP_SMALL");
+                var untouched = MapActions.UseMapConsumables(heal, data, PolicyFactory.Create("nec-bot", "NEC", 1), necHurt);
+                Assert.AreEqual(40, untouched.CurrentHp);
+                Assert.AreEqual(1, untouched.Consumables.Count);
+
+                var cursed = BattleRun();
+                cursed.AddCard("CUR_002");
+                cursed.Consumables.Add("CON_PURIFY");
+                int before = cursed.Deck.Count;
+                var purify = new SaveFileStore(purifyDir);
+                var cleaned = MapActions.UseMapConsumables(purify, data, PolicyFactory.Create("common-v1", "NEC", 1), cursed);
+                Assert.AreEqual(before - 1, cleaned.Deck.Count);
+                Assert.IsFalse(cleaned.Deck.Any(c => c.CardId == "CUR_002"));
+                Assert.AreEqual(0, cleaned.Consumables.Count);
+            }
+            finally
+            {
+                DeleteDir(shopDir);
+                DeleteDir(healDir);
+                DeleteDir(purifyDir);
+            }
+        }
+
+        [Test]
+        public void EventAndRest_NecSkipsRisk_CommonCanChangeTheRun()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var run = BattleRun();
+            Assert.AreEqual(3, MapActions.EventOption(PolicyFactory.Create("nec-bot", "NEC", 1), "EVT_CURSED_CHEST", run, data));
+            Assert.AreEqual(2, MapActions.EventOption(PolicyFactory.Create("common-v1", "NEC", 1), "EVT_CURSED_CHEST", run, data));
+            Assert.AreEqual(3, MapActions.EventOption(PolicyFactory.Create("common-v1", "NEC", 1), "EVT_DEVIL_PACT", run, data));
+            Assert.AreEqual(3, MapActions.EventOption(PolicyFactory.Create("common-v1", "NEC", 1), "EVT_DARK_WAGER", run, data));
+
+            var necEvent = EventRun();
+            var commonEvent = EventRun();
+            string necDir = TempDir();
+            string commonDir = TempDir();
+            string restDir = TempDir();
+            try
+            {
+                var necStore = new SaveFileStore(necDir);
+                var commonStore = new SaveFileStore(commonDir);
+                Assert.IsTrue(necStore.SaveRun(RunSave.Capture(necEvent, RunSavePhase.Map)));
+                Assert.IsTrue(commonStore.SaveRun(RunSave.Capture(commonEvent, RunSavePhase.Map)));
+                var necMap = new RunMapSession(necEvent, data);
+                var commonMap = new RunMapSession(commonEvent, data);
+                var necAfter = MapActions.PlayEvent(new SimOptions(), data, necStore, PolicyFactory.Create("nec-bot", "NEC", 1), necEvent, necMap, out bool necForced, out string necStatus, out string necReason);
+                var commonAfter = MapActions.PlayEvent(new SimOptions(), data, commonStore, PolicyFactory.Create("common-v1", "NEC", 1), commonEvent, commonMap, out bool commonForced, out string commonStatus, out string commonReason);
+                Assert.IsNull(necStatus, necReason);
+                Assert.IsNull(commonStatus, commonReason);
+                Assert.IsFalse(necForced);
+                Assert.IsFalse(commonForced);
+                Assert.AreEqual(4, necAfter.Node);
+                Assert.AreEqual(4, commonAfter.Node);
+                Assert.AreEqual(0, necAfter.Gold);
+
+                var restRun = RestRun();
+                int hp = restRun.CurrentHp;
+                var restStore = new SaveFileStore(restDir);
+                var rested = MapActions.PlayRest(restStore, data, PolicyFactory.Create("common-v1", "NEC", 1), restRun, new RunMapSession(restRun, data), out string restStatus, out string restReason);
+                Assert.IsNull(restStatus, restReason);
+                Assert.AreEqual(hp, rested.CurrentHp);
+                Assert.IsTrue(rested.Deck.Any(c => c.Upgraded));
+                Assert.AreEqual(9, rested.Node);
+            }
+            finally
+            {
+                DeleteDir(necDir);
+                DeleteDir(commonDir);
+                DeleteDir(restDir);
+            }
+        }
+
+        [Test]
+        public void FreeFusion_FusesWithoutCharge()
+        {
+            var loaded = StageOneBattleSim.Loaded();
+            var ctx = FullField(loaded, 0);
+            ctx.Player.FreeFusionAvailable = true;
+            var policy = PolicyFactory.Create("common-v1", "NEC", 1);
+            policy.BeginBattle();
+            policy.PlayMainPhase(ctx, 8);
+            Assert.AreEqual(0, policy.RejectedPlays);
+            Assert.GreaterOrEqual(ctx.FusionHistory.Count, 1);
+            Assert.IsFalse(ctx.Player.FreeFusionAvailable);
+        }
+
+        static RunState ShopRun()
+        {
+            var run = RunFlow.NewRun("SHOP", 7, "NEC", 80, StageOneBattleSim.NecStartDeck, System.Array.Empty<string>(), mode: RunMode.FiveFloors);
+            run.Floor = 3;
+            run.StageIndex = 5;
+            run.Gold = 500;
+            return run;
+        }
+
+        static RunState BattleRun()
+        {
+            var run = RunFlow.NewRun("MAP", 2026, "NEC", 80, StageOneBattleSim.NecStartDeck, System.Array.Empty<string>(), mode: RunMode.FiveFloors);
+            run.Floor = 1;
+            run.StageIndex = 0;
+            return run;
+        }
+
+        static RunState EventRun()
+        {
+            var run = BattleRun();
+            run.StageIndex = 2;
+            return run;
+        }
+
+        static RunState RestRun()
+        {
+            var run = BattleRun();
+            run.StageIndex = 7;
+            run.CurrentHp = 75;
+            return run;
+        }
+
+        static string TempDir()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "dl-map-" + System.Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
+
+        static void DeleteDir(string dir)
+        {
+            if (dir != null && Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+
         static SimReport Run(string classId, string scope, string policy, int maxFloor = 1, int? maxActions = null, long seed = 2026, bool metrics = false)
         {
             string path = TempOutput();
