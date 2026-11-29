@@ -655,6 +655,19 @@ namespace DarkLegion.Sim.Tests
         }
 
         [Test]
+        public void RulesDefeat_Seed2037_IsStaleRunHpNotACombatRule()
+        {
+            var report = Run("BEA", "floor", "greedy", maxFloor: 5, seed: 2037, metrics: true);
+            Assert.AreNotEqual("RulesDefeat", report.Reason, report.Summary());
+            foreach (var battle in report.Battles)
+            {
+                if (battle.Outcome != "Defeat") continue;
+                Assert.LessOrEqual(battle.HpEnd, 0);
+                Assert.AreEqual("HPDepleted", report.Reason);
+            }
+        }
+
+        [Test]
         public void Count_Allows1000_AndRejects1001()
         {
             string path = TempOutput();

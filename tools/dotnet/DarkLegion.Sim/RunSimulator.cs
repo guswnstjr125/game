@@ -122,6 +122,17 @@ namespace DarkLegion.Sim
             status = null;
             reason = null;
             run = MapActions.UseMapConsumables(store, data, policy, run);
+            // 소모품은 저장을 복원해 새 RunState를 만든다. 맵이 옛 객체를 들고 있으면 전투는 그 객체에서 죽고, 기록은 회복된 객체의 HP를 읽어 RulesDefeat가 된다.
+            if (!ReferenceEquals(run, map.Run))
+            {
+                map = new RunMapSession(run, data);
+                if (!map.CanEnter(run.Floor, run.Node))
+                {
+                    status = "Error";
+                    reason = "CannotEnter";
+                    return run;
+                }
+            }
             if (!store.SaveRun(RunSave.Capture(run, RunSavePhase.BattleEntry)))
             {
                 status = "Error";
