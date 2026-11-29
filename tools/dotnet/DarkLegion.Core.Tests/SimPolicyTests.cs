@@ -655,6 +655,33 @@ namespace DarkLegion.Sim.Tests
         }
 
         [Test]
+        public void Metrics_BatchJson_ParsesWhenMeasured()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "dl-batch-json-" + System.Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                string json = Path.Combine(dir, "out.json");
+                var options = SimOptions.Parse(new[]
+                {
+                    "--class", "ELE", "--seed", "2026", "--scope", "battle", "--policy", "ele-guard-v1",
+                    "--metrics", "--output", json
+                }, out string error);
+                Assert.IsNull(error, error);
+                var batch = SimBatch.Execute(options);
+                batch.Write(json);
+                string text = File.ReadAllText(json);
+                Assert.That(text, Does.Contain("\"measured\""));
+                Assert.That(text, Does.Contain("\"directDamage\""));
+                System.Text.Json.JsonDocument.Parse(text);
+            }
+            finally
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+        }
+
+        [Test]
         public void EleGuard_PrefersFlameBarrierWhenEnemyWillAttack()
         {
             Assert.IsTrue(PolicyFactory.Known("ele-guard-v1"));

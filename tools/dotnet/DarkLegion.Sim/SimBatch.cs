@@ -234,7 +234,7 @@ namespace DarkLegion.Sim
             Field(b, "infiniteLoop", "null", true, 4);
             var measuredRuns = Runs.Where(r => r.ClassId == classId && r.Metrics != null).ToList();
             bool measured = measuredRuns.Count > 0;
-            Field(b, "runClear", Quote(row.RunClearBand), measured, 4);
+            Field(b, "runClear", Quote(row.RunClearBand), false, 4);
             b.Append("      }");
             if (measured)
             {
