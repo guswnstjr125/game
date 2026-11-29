@@ -154,6 +154,60 @@ namespace DarkLegion.Sim.Tests
             Assert.IsFalse(InHand(common, "ELE_MON_001"));
         }
 
+        [TestCase("greedy")]
+        [TestCase("random")]
+        public void GreedyAndRandom_EvaluationDoesNotChangeState(string policyName)
+        {
+            var idle = Scripted(new[] { "NEC_ACT_001", "NEC_MON_001", "ELE_SKL_001" }, 80, null, true, null);
+            var probed = Scripted(new[] { "NEC_ACT_001", "NEC_MON_001", "ELE_SKL_001" }, 80, null, true, null);
+            var policy = (HeuristicPolicy)PolicyFactory.Create(policyName, "NEC", 2026);
+            Assert.IsTrue(policy.EvaluationLeavesState(probed, out int legal));
+            Assert.Greater(legal, 0);
+            Assert.AreEqual(idle.Random.NextUInt(), probed.Random.NextUInt());
+            Assert.AreEqual(idle.Player.CurrentCrystal, probed.Player.CurrentCrystal);
+            Assert.AreEqual(idle.Player.CurrentHP, probed.Player.CurrentHP);
+        }
+
+        [TestCase("greedy", "NEC")]
+        [TestCase("greedy", "ELE")]
+        [TestCase("greedy", "BEA")]
+        [TestCase("greedy", "HOL")]
+        [TestCase("random", "NEC")]
+        [TestCase("random", "ELE")]
+        [TestCase("random", "BEA")]
+        [TestCase("random", "HOL")]
+        public void GreedyAndRandom_FirstBattle_ReplaysWithoutIllegalStop(string policy, string classId)
+        {
+            var once = Run(classId, "battle", policy);
+            var twice = Run(classId, "battle", policy);
+            Assert.AreEqual(once.ToJson(), twice.ToJson());
+            Assert.That(once.Status, Is.EqualTo("ScopeCompleted").Or.EqualTo("Defeat"));
+            if (once.Status == "Defeat")
+                Assert.That(once.Reason, Is.EqualTo("HPDepleted").Or.EqualTo("CoreTurnLimit").Or.EqualTo("RulesDefeat"));
+            else
+            {
+                Assert.IsNull(once.Reason);
+                Assert.AreEqual("Victory", once.Battles[0].Outcome);
+            }
+        }
+
+        [TestCase("greedy")]
+        [TestCase("random")]
+        public void GreedyAndRandom_ActionBudget_StopsWithoutVictory(string policy)
+        {
+            var report = Run("NEC", "battle", policy, maxActions: 1);
+            Assert.AreEqual("Stopped", report.Status);
+            Assert.AreEqual("ActionBudget", report.Reason);
+            Assert.AreNotEqual("Victory", report.Battles[0].Outcome);
+        }
+
+        [TestCase("greedy")]
+        [TestCase("random")]
+        public void GreedyAndRandom_RepeatBatch_Replays(string policy)
+        {
+            Assert.AreEqual(BatchText(policy), BatchText(policy));
+        }
+
         [TestCase("nec-v1", "NEC")]
         [TestCase("ele-v1", "ELE")]
         [TestCase("bea-v1", "BEA")]
@@ -327,6 +381,28 @@ namespace DarkLegion.Sim.Tests
             Assert.IsTrue(ctx.Field.PlaceEnemy(new RuntimeEnemy("E1", "ENE_TEST", 40, 1, 0, false), SlotPosition.Front, ctx));
             ctx.StartPlayerTurn();
             return ctx;
+        }
+
+        static string BatchText(string policy)
+        {
+            string path = TempOutput();
+            try
+            {
+                var options = SimOptions.Parse(new[]
+                {
+                    "--class", "ALL", "--seed", "2026", "--count", "2", "--scope", "battle",
+                    "--policy", policy, "--output", path
+                }, out string error);
+                Assert.IsNull(error, error);
+                var batch = SimBatch.Execute(options);
+                var text = new System.Text.StringBuilder();
+                text.Append(batch.Totals());
+                foreach (var run in batch.Runs) text.Append('\n').Append(run.ToJson());
+                Assert.AreEqual(8, batch.Runs.Count);
+                Assert.AreEqual(0, batch.Runs.Count(r => r.Status == "Error" || r.Status == "Stopped"));
+                return text.ToString();
+            }
+            finally { Cleanup(path); }
         }
 
         static SimReport Run(string classId, string scope, string policy, int maxFloor = 1, int? maxActions = null, long seed = 2026)

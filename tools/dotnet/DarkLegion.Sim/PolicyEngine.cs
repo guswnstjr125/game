@@ -305,7 +305,7 @@ namespace DarkLegion.Sim
                     var capturedSlot = slot;
                     var draft = new Draft
                     {
-                        Key = "play:" + card.InstanceId + ":" + UnitKey(target) + ":" + (int)slot + ":-",
+                        Key = "play:" + card.InstanceId + ":" + StableUnit(ctx, target) + ":" + (int)slot + ":-",
                         Kind = "play",
                         CardId = def.Id,
                         Cost = cost,
@@ -338,7 +338,7 @@ namespace DarkLegion.Sim
                         var capturedSlot = slot;
                         yield return new Draft
                         {
-                            Key = "play:" + card.InstanceId + ":" + ally.UnitId + ":" + (int)slot + ":-",
+                            Key = "play:" + card.InstanceId + ":" + StableUnit(ctx, ally) + ":" + (int)slot + ":-",
                             Kind = "play",
                             CardId = def.Id,
                             Cost = cost,
@@ -367,7 +367,7 @@ namespace DarkLegion.Sim
                     var capturedChosen = chosen;
                     var draft = new Draft
                     {
-                        Key = "play:" + card.InstanceId + ":" + UnitKey(target) + ":-:" + (chosen == null ? "-" : chosen.InstanceId.ToString()),
+                        Key = "play:" + card.InstanceId + ":" + StableUnit(ctx, target) + ":-:" + (chosen == null ? "-" : chosen.InstanceId.ToString()),
                         Kind = "play",
                         CardId = def.Id,
                         Cost = cost,
@@ -400,7 +400,7 @@ namespace DarkLegion.Sim
                 var captured = ally;
                 yield return new Draft
                 {
-                    Key = "sacrifice:" + ally.UnitId,
+                    Key = "sacrifice:" + StableUnit(ctx, ally),
                     Kind = "sacrifice",
                     CardId = ally.DataId,
                     Level = ally.Level,
@@ -512,7 +512,7 @@ namespace DarkLegion.Sim
                     var capturedSlot = slot;
                     yield return new Draft
                     {
-                        Key = "move:" + ally.UnitId + ":" + (int)slot,
+                        Key = "move:" + StableUnit(ctx, ally) + ":" + (int)slot,
                         Kind = "move",
                         Score = forward ? 1 : 1,
                         Apply = () =>
@@ -533,7 +533,7 @@ namespace DarkLegion.Sim
             var capturedCmd = cmd;
             return new Draft
             {
-                Key = "command:" + ally.UnitId + ":" + cmd,
+                Key = "command:" + StableUnit(ctx, ally) + ":" + cmd,
                 Kind = "command",
                 Apply = () =>
                 {
@@ -552,7 +552,7 @@ namespace DarkLegion.Sim
             var capturedEnemy = enemy;
             return new Draft
             {
-                Key = "target:" + ally.UnitId + ":" + enemy.UnitId,
+                Key = "target:" + StableUnit(ctx, ally) + ":" + StableUnit(ctx, enemy),
                 Kind = "target",
                 TargetHp = enemy.CurrentHP,
                 Apply = () =>
@@ -956,6 +956,13 @@ namespace DarkLegion.Sim
             }
         }
 
+        internal bool EvaluationLeavesState(BattleContext ctx, out int legal)
+        {
+            string before = Fingerprint(ctx);
+            legal = Build(ctx, new HashSet<string>()).Count;
+            return Fingerprint(ctx) == before;
+        }
+
         static string Fingerprint(BattleContext ctx)
         {
             var text = new StringBuilder();
@@ -971,7 +978,18 @@ namespace DarkLegion.Sim
             return text.ToString();
         }
 
-        static string UnitKey(RuntimeUnit unit) => unit == null ? "-" : unit.UnitId;
+        static string StableUnit(BattleContext ctx, RuntimeUnit unit)
+        {
+            if (unit == null) return "-";
+            if (unit is RuntimePlayer) return "player";
+            var pos = ctx.Field.PositionOf(unit);
+            if (pos.HasValue) return unit.Team + ":" + ((int)pos.Value).ToString() + ":" + unit.DataId;
+            for (int i = 0; i < ctx.Graveyard.Count; i++)
+            {
+                if (ReferenceEquals(ctx.Graveyard[i], unit)) return "grave:" + i.ToString() + ":" + unit.DataId;
+            }
+            return "off:" + unit.DataId;
+        }
 
         static int StableIndex(long seed, int turn, int step, int count)
         {
