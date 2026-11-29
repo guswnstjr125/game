@@ -18,35 +18,53 @@ namespace DarkLegion.Sim
                 Console.Error.WriteLine(error);
                 return 3;
             }
-            SimReport report = new RunSimulator().Run(options);
             try
             {
-                report.Write(options.OutputPath);
+                if (!options.IsBatch)
+                {
+                    SimReport report = new RunSimulator().Run(options);
+                    report.Write(options.OutputPath);
+                    if (options.CsvPath != null)
+                    {
+                        var one = new SimBatch { Scope = options.Scope, MaxFloor = options.MaxFloor, SeedStart = options.Seed, Count = 1 };
+                        one.Runs.Add(report);
+                        one.WriteCsv(options.CsvPath);
+                    }
+                    Console.WriteLine(report.Summary());
+                    return report.ExitCode;
+                }
+                SimBatch batch = SimBatch.Execute(options);
+                batch.Write(options.OutputPath);
+                if (options.CsvPath != null) batch.WriteCsv(options.CsvPath);
+                Console.WriteLine(batch.Totals());
+                return batch.ExitCode;
             }
             catch (Exception ex)
             {
                 Console.Error.WriteLine("출력을 쓰지 못했습니다: " + ex.Message);
                 return 3;
             }
-            Console.WriteLine(report.Summary());
-            return report.ExitCode;
         }
 
         static string Help()
         {
-            return "DarkLegion.Sim — 헤드리스 1층 시뮬레이터 (정책 nec-bot)\n"
+            return "DarkLegion.Sim — 헤드리스 시뮬레이터 (정책 nec-bot)\n"
                 + "dotnet run --project tools/dotnet/DarkLegion.Sim -- --class NEC --seed 2026 --scope battle --output <파일>\n"
-                + "dotnet run --project tools/dotnet/DarkLegion.Sim -- --class NEC --seed 2026 --scope floor --max-floor 1 --output <파일>\n"
-                + "--class NEC|ELE|BEA|HOL   필수\n"
-                + "--scope battle|floor      필수. battle은 첫 전투와 보상, floor는 1층 전체\n"
-                + "--seed <정수>             기본 2026\n"
-                + "--max-floor 1             기본 1. 다른 값은 오류\n"
-                + "--max-turns 1~30          기본 30. 30 미만이면 그 턴 뒤 TurnBudget으로 중단\n"
-                + "--max-actions 1~40        기본 40. 40 미만으로 턴이 막히면 ActionBudget으로 중단\n"
-                + "--output <파일>           필수. QA 저장과 사용자 저장은 거부\n"
-                + "--verbose                 노드 로그\n"
-                + "종료 코드: 0 완료·런 승리, 1 규칙상 패배, 2 중단, 3 입력·데이터·예외\n"
-                + "소환 횟수는 코어에 없어 JSON에 null이다. 순 HP는 종료 HP에서 시작 HP를 뺀 값이다.";
+                + "dotnet run --project tools/dotnet/DarkLegion.Sim -- --class ALL --seed 2026 --count 10 --scope floor --max-floor 1 --output <파일> --csv <파일>\n"
+                + "--class NEC|ELE|BEA|HOL|ALL   필수. ALL은 네 클래스가 같은 시드 목록을 순서대로 돈다\n"
+                + "--scope battle|floor          필수. battle은 첫 전투와 보상, floor는 요청 층까지\n"
+                + "--seed <정수>                 시작 시드. 기본 2026. count만큼 연속 정수\n"
+                + "--count 1~100                 클래스별 반복. 기본 1\n"
+                + "--max-floor 1~5               기본 1\n"
+                + "--max-turns 1~30              기본 30. 30 미만이면 TurnBudget\n"
+                + "--max-actions 1~40            기본 40. 40 미만으로 턴이 막히면 ActionBudget\n"
+                + "--output <파일>               필수. 있으면 덮어쓴다. QA·사용자 저장은 거부\n"
+                + "--csv <파일>                  클래스별 집계. 없으면 만들지 않는다\n"
+                + "--verbose                     노드 로그\n"
+                + "단일 실행 JSON은 이전과 같다. count>1 또는 ALL은 실행 목록과 집계 JSON이다.\n"
+                + "종료 코드: 0 전부 완료·런 승리, 1 규칙상 패배가 있음, 2 패배 없이 중단, 3 입력·오류\n"
+                + "5층 클리어율은 max-floor 5인 floor 실행에서만 계산한다. 순 HP는 피해 총량이 아니다.\n"
+                + "소환 횟수·카드별 피해·상태이상 분해는 수집하지 않는다.";
         }
     }
 }

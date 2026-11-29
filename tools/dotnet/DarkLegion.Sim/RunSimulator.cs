@@ -7,7 +7,8 @@ using DarkLegion.Core;
 namespace DarkLegion.Sim
 {
     /// <summary>
-    /// 5층 런의 1층까지를 코어 API로 진행한다. 정책은 nec-bot(기존 SimBot)이고, 보상은 0번, 이벤트는 3번이다.
+    /// 5층 런을 코어 API로 진행한다. 정책은 nec-bot이고, 보상은 0번, 이벤트는 3번이다.
+    /// 상점은 입장 뒤 구매 없이 나가고, 성소는 무료 융합권 수령이다.
     /// </summary>
     public sealed class RunSimulator
     {
@@ -48,7 +49,7 @@ namespace DarkLegion.Sim
                 int steps = 0;
                 while (report.Status == null)
                 {
-                    if (++steps > 12) return Fail(report, run, "Error", "LoopGuard");
+                    if (++steps > 50) return Fail(report, run, "Error", "LoopGuard");
                     if (run.Outcome == RunOutcome.Victory) return Finish(report, run, startCards, startRelics, "RunVictory", null);
                     if (run.Outcome == RunOutcome.Defeat) return Finish(report, run, startCards, startRelics, "Defeat", "RulesDefeat");
                     if (run.Outcome != RunOutcome.InProgress) return Fail(report, run, "Error", run.Outcome.ToString());
@@ -102,9 +103,13 @@ namespace DarkLegion.Sim
             if (RunMapSession.IsBattleKind(kind))
                 return Battle(options, store, bot, run, map, kind, report, out status, out reason);
             if (kind == NodeKind.Event)
-                return Event(options, store, run, map, out status, out reason);
+                return Event(options, data, store, bot, run, map, report, out status, out reason);
             if (kind == NodeKind.Rest)
                 return Rest(store, run, map, out status, out reason);
+            if (kind == NodeKind.Shop)
+                return Shop(options, data, store, run, out status, out reason);
+            if (kind == NodeKind.Sanctuary)
+                return Sanctuary(options, store, run, out status, out reason);
             status = "Stopped";
             reason = "UnsupportedNode:" + kind;
             return run;
@@ -114,16 +119,23 @@ namespace DarkLegion.Sim
         {
             status = null;
             reason = null;
-            int floor = run.Floor;
-            int node = run.Node;
-            int hpStart = run.CurrentHp;
             if (!store.SaveRun(RunSave.Capture(run, RunSavePhase.BattleEntry)))
             {
                 status = "Error";
                 reason = "SaveFailed";
                 return run;
             }
-            var battle = map.EnterBattle().Context;
+            return Play(options, store, bot, run, map, map.EnterBattle(), kind, report, out status, out reason);
+        }
+
+        static RunState Play(SimOptions options, SaveFileStore store, SimBot bot, RunState run, RunMapSession map, BattleScreenSession session, NodeKind kind, SimReport report, out string status, out string reason)
+        {
+            status = null;
+            reason = null;
+            int floor = run.Floor;
+            int node = run.Node;
+            int hpStart = run.CurrentHp;
+            var battle = session.Context;
             int spins = 0;
             while (battle.Outcome == BattleOutcome.None)
             {
@@ -174,7 +186,7 @@ namespace DarkLegion.Sim
             {
                 AddBattle(report, battle, kind, floor, node, hpStart, null, null, null, settledHp);
                 status = "Defeat";
-                reason = "RulesDefeat";
+                reason = DefeatReason(battle, settledHp);
                 return run;
             }
             if (battle.Outcome != BattleOutcome.Victory || !view.CanConfirm || view.CardChoices == null || view.CardChoices.Length == 0)
@@ -199,7 +211,8 @@ namespace DarkLegion.Sim
                 relicId = view.RelicChoices[0];
             }
             string cardId = view.CardChoices[0];
-            if (!store.SaveRun(map.CaptureBattleReward()) || !store.ConfirmRewardAndPersist(store.LoadRun(), 0, relic))
+            RunState rewarded;
+            if (!store.SaveRun(map.CaptureBattleReward()) || !ConfirmReward(store, floor, node, 0, relic, out rewarded))
             {
                 AddBattle(report, battle, kind, floor, node, hpStart, null, null, "InvalidChoice", settledHp);
                 status = "Stopped";
@@ -207,7 +220,7 @@ namespace DarkLegion.Sim
                 return run;
             }
             AddBattle(report, battle, kind, floor, node, hpStart, cardId, relicId, null, settledHp);
-            run = RunSave.Restore(store.LoadRun());
+            run = rewarded;
             if (options.Verbose)
                 Console.WriteLine("  victory turns=" + battle.Turn + " hp=" + battle.Player.CurrentHP + " reward=" + cardId);
             return run;
@@ -236,7 +249,35 @@ namespace DarkLegion.Sim
             });
         }
 
-        static RunState Event(SimOptions options, SaveFileStore store, RunState run, RunMapSession map, out string status, out string reason)
+        static string DefeatReason(BattleContext battle, int settledHp)
+        {
+            if (settledHp <= 0) return "HPDepleted";
+            if (battle.Turn >= BattleLimits.MaxTurnCount) return "CoreTurnLimit";
+            return "RulesDefeat";
+        }
+
+        static bool ConfirmReward(SaveFileStore store, int floor, int node, int card, int? relic, out RunState run)
+        {
+            run = null;
+            var pending = store.LoadRun();
+            if (store.ConfirmRewardAndPersist(pending, card, relic))
+            {
+                run = RunSave.Restore(store.LoadRun());
+                return true;
+            }
+            if (floor != 5 || node != RunMap.NodesPerFloor) return false;
+            var copy = RunSave.Restore(pending);
+            var reward = RunSave.RestoreReward(pending.Reward);
+            if (!RewardFlow.Confirm(copy, reward, card, relic)) return false;
+            RunFlow.CompleteNode(copy);
+            if (copy.Outcome == RunOutcome.InProgress) return false;
+            var settlement = MetaProgression.CreateSettlement(copy, MetaSaveDTO.New());
+            if (!store.SaveRun(RunSave.CaptureSettlement(copy, settlement))) return false;
+            run = copy;
+            return true;
+        }
+
+        static RunState Event(SimOptions options, GameDataLoadResult data, SaveFileStore store, SimBot bot, RunState run, RunMapSession map, SimReport report, out string status, out string reason)
         {
             status = null;
             reason = null;
@@ -255,9 +296,22 @@ namespace DarkLegion.Sim
             }
             if (screen.Result.ForcedBattle)
             {
-                status = "Stopped";
-                reason = "UnsupportedNode:ForcedBattle";
-                return RunSave.Restore(store.LoadRun());
+                if (!store.SaveEventResult(run, screen.CapturePending()) || !store.ContinueEventAndPersist(store.LoadRun()))
+                {
+                    status = "Error";
+                    reason = "SaveFailed";
+                    return run;
+                }
+                run = RunSave.Restore(store.LoadRun());
+                var forced = new RunMapSession(run, data);
+                if (!forced.CanEnter(run.Floor, run.Node))
+                {
+                    status = "Error";
+                    reason = "CannotEnter";
+                    return run;
+                }
+                if (options.Verbose) Console.WriteLine("  forced battle");
+                return Play(options, store, bot, run, forced, forced.ResumeForcedBattle(), NodeKind.Battle, report, out status, out reason);
             }
             if (!store.SaveEventResult(run, screen.CapturePending()) || !store.ContinueEventAndPersist(store.LoadRun()))
             {
@@ -299,6 +353,44 @@ namespace DarkLegion.Sim
                 return run;
             }
             return RunSave.Restore(store.LoadRun());
+        }
+
+        static RunState Shop(SimOptions options, GameDataLoadResult data, SaveFileStore store, RunState run, out string status, out string reason)
+        {
+            status = null;
+            reason = null;
+            var before = store.LoadRun();
+            if (!store.EnterShopAndPersist(before, data))
+            {
+                status = "Stopped";
+                reason = "UnsupportedNode:Shop";
+                return run;
+            }
+            var opened = store.LoadRun();
+            if (!store.LeaveShopAndPersist(opened))
+            {
+                status = "Error";
+                reason = "SaveFailed";
+                return run;
+            }
+            run = RunSave.Restore(store.LoadRun());
+            if (options.Verbose) Console.WriteLine("  shop leave next=" + run.CurrentNodeId);
+            return run;
+        }
+
+        static RunState Sanctuary(SimOptions options, SaveFileStore store, RunState run, out string status, out string reason)
+        {
+            status = null;
+            reason = null;
+            if (!store.VisitFusionSanctuaryAndPersist(store.LoadRun()))
+            {
+                status = "Stopped";
+                reason = "InvalidChoice";
+                return run;
+            }
+            run = RunSave.Restore(store.LoadRun());
+            if (options.Verbose) Console.WriteLine("  sanctuary next=" + run.CurrentNodeId);
+            return run;
         }
 
         static SimReport Finish(SimReport report, RunState run, List<string> startCards, List<string> startRelics, string status, string reason)

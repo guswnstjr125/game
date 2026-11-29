@@ -25,6 +25,8 @@ namespace DarkLegion.Sim
             int? maxTurns = null;
             int? maxActions = null;
             string output = null;
+            string csv = null;
+            int? count = null;
             bool verbose = false;
             var seen = new HashSet<string>(StringComparer.Ordinal);
 
@@ -38,7 +40,7 @@ namespace DarkLegion.Sim
                     continue;
                 }
                 if (key == "--class" || key == "--seed" || key == "--scope" || key == "--max-floor"
-                    || key == "--max-turns" || key == "--max-actions" || key == "--output")
+                    || key == "--max-turns" || key == "--max-actions" || key == "--output" || key == "--count" || key == "--csv")
                 {
                     if (!seen.Add(key)) { error = "같은 옵션이 두 번입니다: " + key; return null; }
                     if (i + 1 >= args.Length || args[i + 1].StartsWith("--")) { error = "값이 없습니다: " + key; return null; }
@@ -69,16 +71,23 @@ namespace DarkLegion.Sim
                         if (!int.TryParse(value, out parsed)) { error = "max-actions는 정수여야 합니다."; return null; }
                         maxActions = parsed;
                     }
-                    else output = value;
+                    else if (key == "--output") output = value;
+                    else if (key == "--csv") csv = value;
+                    else if (key == "--count")
+                    {
+                        int parsed;
+                        if (!int.TryParse(value, out parsed)) { error = "count는 정수여야 합니다."; return null; }
+                        count = parsed;
+                    }
                     continue;
                 }
                 error = "알 수 없는 옵션입니다: " + key;
                 return null;
             }
 
-            if (classId != "NEC" && classId != "ELE" && classId != "BEA" && classId != "HOL")
+            if (classId != "NEC" && classId != "ELE" && classId != "BEA" && classId != "HOL" && classId != "ALL")
             {
-                error = "클래스는 NEC, ELE, BEA, HOL 중 하나여야 합니다.";
+                error = "클래스는 NEC, ELE, BEA, HOL, ALL 중 하나여야 합니다.";
                 return null;
             }
             if (scope != "battle" && scope != "floor")
@@ -87,9 +96,21 @@ namespace DarkLegion.Sim
                 return null;
             }
             int floor = maxFloor ?? 1;
-            if (floor != 1)
+            if (floor < 1 || floor > 5)
             {
-                error = "이번 버전은 max-floor 1만 지원합니다.";
+                error = "max-floor는 1~5입니다.";
+                return null;
+            }
+            int runs = count ?? 1;
+            if (runs < 1 || runs > 100)
+            {
+                error = "count는 1~100입니다.";
+                return null;
+            }
+            long startSeed = seed ?? 2026L;
+            if (runs > 1 && startSeed > long.MaxValue - (runs - 1))
+            {
+                error = "시드 범위가 정수 한계를 넘습니다.";
                 return null;
             }
             int turns = maxTurns ?? 30;
@@ -109,6 +130,58 @@ namespace DarkLegion.Sim
                 error = "출력 경로가 필요합니다. --output <파일>";
                 return null;
             }
+            string full = CheckOutput(output, out error);
+            if (full == null) return null;
+            string csvFull = null;
+            if (!string.IsNullOrWhiteSpace(csv))
+            {
+                csvFull = CheckOutput(csv, out error);
+                if (csvFull == null) return null;
+                if (csvFull.Equals(full, StringComparison.OrdinalIgnoreCase))
+                {
+                    error = "CSV 경로는 JSON 출력과 달라야 합니다.";
+                    return null;
+                }
+            }
+
+            return new SimOptions
+            {
+                ClassId = classId,
+                Seed = startSeed,
+                Scope = scope,
+                MaxFloor = floor,
+                MaxTurns = turns,
+                MaxActions = actions,
+                OutputPath = full,
+                CsvPath = csvFull,
+                Count = runs,
+                Verbose = verbose
+            };
+        }
+
+        public int Count;
+        public string CsvPath;
+        public bool IsBatch => Count > 1 || ClassId == "ALL";
+
+        public SimOptions ForRun(string classId, long seed)
+        {
+            return new SimOptions
+            {
+                ClassId = classId,
+                Seed = seed,
+                Scope = Scope,
+                MaxFloor = MaxFloor,
+                MaxTurns = MaxTurns,
+                MaxActions = MaxActions,
+                OutputPath = OutputPath,
+                Verbose = Verbose,
+                Count = 1
+            };
+        }
+
+        public static string CheckOutput(string output, out string error)
+        {
+            error = null;
             string full;
             try { full = Path.GetFullPath(output); }
             catch (Exception ex) { error = "출력 경로가 잘못되었습니다: " + ex.Message; return null; }
@@ -131,18 +204,7 @@ namespace DarkLegion.Sim
                 error = "QA 저장과 사용자 저장에는 쓸 수 없습니다.";
                 return null;
             }
-
-            return new SimOptions
-            {
-                ClassId = classId,
-                Seed = seed ?? 2026L,
-                Scope = scope,
-                MaxFloor = floor,
-                MaxTurns = turns,
-                MaxActions = actions,
-                OutputPath = full,
-                Verbose = verbose
-            };
+            return full;
         }
 
         public static bool IsProtected(string fullPath)
