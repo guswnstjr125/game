@@ -39,8 +39,8 @@ public class SaveData
     public int StageIndex;
     public int Gold;
     public int FusionCharge;     // 0~3, 층 이동 시 유지 (01 D-03)
-    public bool FreeFusionUsed;  // 3층 융합 성소 무료 1회 사용 여부 (D-03, 2단계)
-    public bool FreeFusionPending; // 성소의 축복을 수락해 저장한 무료 융합을 아직 안 씀 (다음 융합 1회 충전 미소모, Crystal 비용 유지, `01` D-62·D-87)
+    public bool FreeFusionUsed;  // 융합 성소 축복 수락 이력 (D-62·D-87)
+    public bool FreeFusionPending; // 축복 수락 후 다음 전투 종료까지 유지하는 전투 진입용 권리 (D-62·D-87)
     public List<string> Consumables; // 소모품 ID, 최대 3 (`25` §3, D-62)
     public int ShopRemovalsUsed;     // 런 카드 제거 횟수, 최대 2 (`24` §3)
     public ShopVisitDTO Shop;        // 현재 노드가 상점일 때만. 진열은 노드 시드로 다시 만든다

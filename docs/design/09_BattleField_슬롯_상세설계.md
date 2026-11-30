@@ -48,7 +48,8 @@ public class RuntimeBattleField
 |------|------|------|
 | 몬스터 카드 소환, 빈 슬롯 있음 | 지정/자동 Position에 배치 | 기본 |
 | 몬스터 카드 소환, **3슬롯 전부 점유** | **소환 거부(Reject)** — 카드 Cost 소모 없음, 패는 Hand 유지 | 덱 낭비·실수 방지 |
-| 스킬/액션 토큰 소환, 슬롯 가득 | **Front 슬롯 유닛 1체 선택 UI** → 선택 유닛 Death Queue (희생 아님, Crystal 없음). 토큰을 여러 개 소환하는 효과는 빈 칸만큼만 놓고 나머지는 사라진다 (`01` D-63) | 토큰은 임시·교체 허용 |
+| 플레이어 페이즈 단일 토큰 자동 배치, 슬롯 가득 | Front의 살아 있고 희생 예약되지 않은 아군을 선택하면 교체 사망 처리 후 그 칸에 토큰을 배치한다. 희생 Crystal은 지급하지 않는다. | 토큰 교체 |
+| 복수 토큰 소환 | 빈 칸까지만 배치하고 나머지는 소환하지 않는다. 칸이 0개여도 교체 절차로 들어가지 않는다 (`01` D-63). | 소환 수 제한 |
 | 보스 스킬 다수 소환 (적) | 적 Extra 슬롯 사용, 가득 시 **가장 오래된 Extra 제거** (AI) | 적 필드 5칸 활용 |
 
 > **희생**은 슬롯 비우기 수단이지만 **플레이어 의도** 필요 → 자동 교체와 분리.
@@ -58,7 +59,8 @@ public class RuntimeBattleField
 ```
 ValidateSummon(cardOrTemplate, position)
   → if Ally full && type==MonsterCard → ValidationResult.Reject(FullField)
-  → if Ally full && type==Token → RequestReplaceTarget UI (BattleState.WaitingReplace)
+  → if Ally full && 단일 토큰 자동 배치 && Player Phase → WaitingReplace
+  → 복수 토큰 효과는 빈 칸이 있는 동안만 소환 요청
   → else Place
 ```
 
