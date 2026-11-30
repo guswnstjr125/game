@@ -27,6 +27,7 @@ namespace DarkLegion.Core
     /// </summary>
     public sealed class BattleContext
     {
+        internal bool RunSettlementApplied;
         public BattleRandom Random { get; }
         public QueueProcessor Queue { get; }
         public BattleState State { get; set; } = BattleState.Idle;

@@ -413,6 +413,9 @@ namespace DarkLegion.Tests.EditMode
             var result = run.Deck.Single(c => c.InstanceId == 6);
             Assert.AreEqual(("NEC_MON_013", true), (result.CardId, result.FromFusion));
             Assert.AreEqual(7, run.NextCardInstanceId);
+            RunBattle.Finish(run, ctx);
+            Assert.AreEqual(1, run.MetaProgress.TotalFusion);
+            CollectionAssert.AreEqual(new[] { 3, 4, 6 }, run.Deck.Select(c => c.InstanceId).OrderBy(x => x).ToArray());
         }
 
         [Test]
@@ -426,6 +429,30 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(RunOutcome.Defeat, run.Outcome);
             Assert.AreEqual(0, run.CurrentHp);
             Assert.AreEqual(10, run.Deck.Count);
+            RunBattle.Finish(run, ctx);
+            Assert.AreEqual(RunOutcome.Defeat, run.Outcome);
+            Assert.AreEqual(10, run.Deck.Count);
+        }
+
+        [Test]
+        public void Finish_SeparateNextBattleStillAppliesItsResult()
+        {
+            var run = NewNecRun();
+            var first = RunBattle.Start(run, Loaded);
+            foreach (var enemy in first.Enemies.ToList()) first.Queue.EnqueueMain(new DamageAction { Target = enemy, BaseDamage = 999, IsStatusTick = true });
+            first.Queue.Process();
+            Assert.AreEqual(BattleOutcome.Victory, first.EvaluateOutcome());
+            RunBattle.Finish(run, first);
+            RunFlow.CompleteNode(run);
+            var second = RunBattle.Start(run, Loaded);
+            second.Player.CurrentHP = 0;
+            Assert.AreEqual(BattleOutcome.Defeat, second.EvaluateOutcome());
+            RunBattle.Finish(run, second);
+            Assert.AreEqual(RunOutcome.Defeat, run.Outcome);
+            Assert.AreEqual(0, run.CurrentHp);
+            RunBattle.Finish(run, first);
+            Assert.AreEqual(RunOutcome.Defeat, run.Outcome);
+            Assert.AreEqual(0, run.CurrentHp);
         }
 
         // 테스트 드라이버: 실제 맵·전투·보상·이벤트 API와 저장 경계를 거친다.

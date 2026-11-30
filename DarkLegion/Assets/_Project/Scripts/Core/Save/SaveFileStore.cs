@@ -165,7 +165,7 @@ namespace DarkLegion.Core
             RunState run;
             try { run = RunSave.Restore(pendingSave); }
             catch (InvalidOperationException) { return false; }
-            var reward = RunSave.RestoreReward(pendingSave.Reward);
+            var reward = RunSave.RestoreReward(pendingSave, run);
             if (!RewardFlow.Confirm(run, reward, cardIndex, relicIndex)) return false;
             RunFlow.CompleteNode(run);
             SaveData next;

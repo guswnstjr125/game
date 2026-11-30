@@ -21,6 +21,57 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
+        public void Confirm_RejectsRewardFromAnotherRunWithoutChanges()
+        {
+            var first = Run();
+            var second = Run();
+            var reward = RewardFlow.ForBattle(first, NodeKind.Battle, Data);
+            var deck = second.Deck.Select(c => c.InstanceId).ToArray();
+            Assert.IsFalse(RewardFlow.Confirm(second, reward, 0, null));
+            Assert.AreEqual(0, second.Gold);
+            CollectionAssert.AreEqual(deck, second.Deck.Select(c => c.InstanceId));
+            Assert.AreEqual(1, second.Node);
+            Assert.IsFalse(reward.Confirmed);
+        }
+
+        [Test]
+        public void Confirm_RejectsPreviousAndAlreadyClaimedNodeRewards_ThenAllowsNextNode()
+        {
+            var run = Run();
+            var first = RewardFlow.ForBattle(run, NodeKind.Battle, Data);
+            var duplicate = RewardFlow.ForBattle(run, NodeKind.Battle, Data);
+            Assert.IsTrue(RewardFlow.Confirm(run, first, null, null));
+            int gold = run.Gold;
+            var deck = run.Deck.Select(c => c.InstanceId).ToArray();
+            var relics = run.Relics.ToArray();
+            Assert.IsFalse(RewardFlow.Confirm(run, duplicate, 0, null));
+            Assert.AreEqual(gold, run.Gold);
+            CollectionAssert.AreEqual(deck, run.Deck.Select(c => c.InstanceId));
+            CollectionAssert.AreEqual(relics, run.Relics);
+            Assert.AreEqual(1, run.Node);
+            Assert.Throws<System.InvalidOperationException>(() => RunSave.CaptureRewardPending(run, duplicate));
+            RunFlow.CompleteNode(run);
+            Assert.IsFalse(RewardFlow.Confirm(run, duplicate, 0, null));
+            Assert.AreEqual(gold, run.Gold);
+            CollectionAssert.AreEqual(deck, run.Deck.Select(c => c.InstanceId));
+            CollectionAssert.AreEqual(relics, run.Relics);
+            Assert.AreEqual(2, run.Node);
+            var next = RewardFlow.ForBattle(run, NodeKind.Battle, Data);
+            Assert.IsTrue(RewardFlow.Confirm(run, next, 0, null));
+        }
+
+        [Test]
+        public void RestoreReward_RejectsCheckpointFromAnotherRun()
+        {
+            var first = RunFlow.NewRun("first", 1, "NEC", 80, StageOneBattleSim.NecStartDeck, new string[0]);
+            var other = RunFlow.NewRun("other", 1, "NEC", 80, StageOneBattleSim.NecStartDeck, new string[0]);
+            var save = RunSave.CaptureRewardPending(first, RewardFlow.ForBattle(first, NodeKind.Battle, Data));
+            Assert.Throws<System.InvalidOperationException>(() => RunSave.RestoreReward(save, other));
+            Assert.AreEqual(0, other.Gold);
+            Assert.AreEqual(1, other.Node);
+        }
+
+        [Test]
         public void FiveFloorRewards_RespectMetaUnlockSnapshotAfterJsonRestore()
         {
             var meta = new MetaSaveDTO();
@@ -82,7 +133,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(reward.CardChoices.All(id => Data.Cards.Get(id).Rarity == "C" || Data.Cards.Get(id).Rarity == "U"));
             var saved = SaveJson.Read(SaveJson.Write(RunSave.CaptureRewardPending(run, reward, selectedCard: 1)));
             var restored = RunSave.Restore(saved);
-            var pending = RunSave.RestoreReward(saved.Reward);
+            var pending = RunSave.RestoreReward(saved, restored);
             CollectionAssert.AreEqual(reward.CardChoices, pending.CardChoices);
             Assert.AreEqual(1, saved.Reward.SelectedCard);
             Assert.IsTrue(RewardFlow.Confirm(restored, pending, saved.Reward.SelectedCard, null));
@@ -405,7 +456,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(alreadyOwned ? 1 : 0, restored.Relics.Count(id => id == shard));
             int gold = restored.Gold;
 
-            var restoredReward = RunSave.RestoreReward(checkpoint.Reward);
+            var restoredReward = RunSave.RestoreReward(checkpoint, restored);
             Assert.IsTrue(RewardFlow.Confirm(restored, restoredReward, null, null));
             Assert.IsFalse(RewardFlow.Confirm(restored, restoredReward, null, null));
             Assert.AreEqual(gold + pending.Gold, restored.Gold);

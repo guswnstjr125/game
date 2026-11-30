@@ -219,7 +219,9 @@ namespace DarkLegion.Core
         public static SaveData CaptureRewardPending(RunState run, PendingReward reward, int selectedCard = -1, int selectedRelic = -1)
         {
             if (run == null) throw new ArgumentNullException(nameof(run));
-            if (reward == null || reward.Confirmed || reward.NodeId != run.CurrentNodeId) throw new InvalidOperationException("invalid pending reward");
+            if (reward == null || reward.Owner != run || reward.Confirmed || reward.NodeId != run.CurrentNodeId
+                || run.Outcome != RunOutcome.InProgress || run.ConfirmedRewardNodeId == run.CurrentNodeId
+                || run.VisitedNodeIds.Contains(run.CurrentNodeId)) throw new InvalidOperationException("invalid pending reward");
             if (selectedCard < -1 || selectedCard >= reward.CardChoices.Count || selectedRelic < -1 || selectedRelic >= reward.RelicChoices.Count) throw new ArgumentOutOfRangeException("reward selection");
             var save = Capture(run, RunSavePhase.Map);
             save.Phase = RunSavePhase.RewardPending;
@@ -227,10 +229,14 @@ namespace DarkLegion.Core
             return save;
         }
 
-        public static PendingReward RestoreReward(RewardPendingDTO dto)
+        public static PendingReward RestoreReward(SaveData save, RunState run)
         {
-            if (dto == null) throw new ArgumentNullException(nameof(dto));
-            return new PendingReward { NodeId = dto.NodeId, Source = dto.Source, Gold = dto.Gold, CardChoices = dto.CardChoices?.ToList() ?? new List<string>(), RelicChoices = dto.RelicChoices?.ToList() ?? new List<string>(), AutoRelic = dto.AutoRelic };
+            if (save == null) throw new ArgumentNullException(nameof(save));
+            if (run == null) throw new ArgumentNullException(nameof(run));
+            if (save.Phase != RunSavePhase.RewardPending || save.RunId != run.RunId || save.Reward == null || save.Reward.Event != null || save.Reward.NodeId != run.CurrentNodeId)
+                throw new InvalidOperationException("reward does not match run");
+            var dto = save.Reward;
+            return new PendingReward { Owner = run, NodeId = dto.NodeId, Source = dto.Source, Gold = dto.Gold, CardChoices = dto.CardChoices?.ToList() ?? new List<string>(), RelicChoices = dto.RelicChoices?.ToList() ?? new List<string>(), AutoRelic = dto.AutoRelic };
         }
 
         public static SaveData CaptureEventPending(RunState run, EventPendingDTO pending)

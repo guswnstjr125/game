@@ -65,6 +65,7 @@ namespace DarkLegion.Core
         public bool RareCardsUnlocked { get; internal set; }
         public bool LegendaryCardsUnlocked { get; internal set; }
         internal bool FinalJudgmentUsed { get; set; }
+        internal string ConfirmedRewardNodeId { get; set; }
         public int CurrentHp;
         public int MaxHp;
         public int Gold;
@@ -332,6 +333,7 @@ namespace DarkLegion.Core
         public static void Finish(RunState run, BattleContext ctx)
         {
             if (ctx.Outcome == BattleOutcome.None) throw new System.InvalidOperationException("battle is not over");
+            if (ctx.RunSettlementApplied) return;
             foreach (var curse in ctx.BossCurses)
             {
                 if (run.Deck.Any(c => c.InstanceId == curse.InstanceId)) continue;
@@ -356,6 +358,7 @@ namespace DarkLegion.Core
             {
                 run.Outcome = RunOutcome.Defeat;
                 run.FreeFusionPending = false;
+                ctx.RunSettlementApplied = true;
                 return;
             }
             run.FreeFusionPending = false;
@@ -365,6 +368,7 @@ namespace DarkLegion.Core
                 run.Deck.Add(new RunCard { InstanceId = f.ResultInstance, CardId = f.Result, FromFusion = true });
                 run.NextCardInstanceId = System.Math.Max(run.NextCardInstanceId, f.ResultInstance + 1);
             }
+            ctx.RunSettlementApplied = true;
         }
     }
 

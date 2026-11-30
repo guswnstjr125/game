@@ -536,10 +536,12 @@ namespace DarkLegion.Tests.EditMode
         public void RewardPending_RoundTripsCandidatesAndPreventsDuplicateConfirmation()
         {
             var run = RunFlow.NewRun("RUN-REWARD", 9, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" });
-            var pending = new PendingReward { NodeId = run.CurrentNodeId, Source = RewardSource.Battle, Gold = 12, CardChoices = { "NEC_MON_004", "NEC_MON_006" } };
+            var pending = RewardFlow.ForBattle(run, NodeKind.Battle, StageOneBattleSim.Loaded());
+            pending.Gold = 12;
+            pending.CardChoices = new System.Collections.Generic.List<string> { "NEC_MON_004", "NEC_MON_006" };
             var save = SaveJson.Read(SaveJson.Write(RunSave.CaptureRewardPending(run, pending, selectedCard: 1)));
             var restored = RunSave.Restore(save);
-            var reward = RunSave.RestoreReward(save.Reward);
+            var reward = RunSave.RestoreReward(save, restored);
 
             Assert.AreEqual(RunSavePhase.RewardPending, save.Phase);
             Assert.AreEqual(1, save.Reward.SelectedCard);
@@ -579,7 +581,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(store.ConfirmRewardAndPersist(store.LoadRun(), null, null));
             Assert.AreEqual("F1-N1", RunSave.Restore(store.LoadRun()).CurrentNodeId);
 
-            var reward = new PendingReward { NodeId = "F1-N1", Source = RewardSource.Battle, Gold = 12 };
+            var reward = RewardFlow.ForBattle(run, NodeKind.Battle, StageOneBattleSim.Loaded());
+            reward.Gold = 12;
             var pending = RunSave.CaptureRewardPending(run, reward);
             Assert.IsTrue(store.SaveRun(pending));
             Assert.AreEqual("F1-N1", RunSave.Restore(store.LoadRun()).CurrentNodeId);
@@ -599,7 +602,9 @@ namespace DarkLegion.Tests.EditMode
         public void RewardConfirmation_PersistsPayoutAndNodeAdvanceAsOneRunTransition()
         {
             var run = RunFlow.NewRun("RUN-REWARD-STORE", 22, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" });
-            var reward = new PendingReward { NodeId = run.CurrentNodeId, Source = RewardSource.Battle, Gold = 12, CardChoices = { "NEC_MON_004" } };
+            var reward = RewardFlow.ForBattle(run, NodeKind.Battle, StageOneBattleSim.Loaded());
+            reward.Gold = 12;
+            reward.CardChoices = new System.Collections.Generic.List<string> { "NEC_MON_004" };
             var pending = RunSave.CaptureRewardPending(run, reward);
             var store = new SaveFileStore("save", new MemorySaveFileSystem());
 
@@ -700,7 +705,9 @@ namespace DarkLegion.Tests.EditMode
         public void RewardConfirmation_WriteFailureLeavesPendingRewardForSafeRetry()
         {
             var run = RunFlow.NewRun("RUN-REWARD-FAIL", 23, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" });
-            var pending = RunSave.CaptureRewardPending(run, new PendingReward { NodeId = run.CurrentNodeId, Source = RewardSource.Battle, Gold = 7 });
+            var reward = RewardFlow.ForBattle(run, NodeKind.Battle, StageOneBattleSim.Loaded());
+            reward.Gold = 7;
+            var pending = RunSave.CaptureRewardPending(run, reward);
             var files = new MemorySaveFileSystem();
             var store = new SaveFileStore("save", files);
             Assert.IsTrue(store.SaveRun(pending));

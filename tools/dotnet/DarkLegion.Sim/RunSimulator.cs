@@ -315,7 +315,7 @@ namespace DarkLegion.Sim
             }
             if (floor != 5 || node != RunMap.NodesPerFloor) return false;
             var copy = RunSave.Restore(pending);
-            var reward = RunSave.RestoreReward(pending.Reward);
+            var reward = RunSave.RestoreReward(pending, copy);
             if (!RewardFlow.Confirm(copy, reward, card, relic)) return false;
             RunFlow.CompleteNode(copy);
             if (copy.Outcome == RunOutcome.InProgress) return false;
