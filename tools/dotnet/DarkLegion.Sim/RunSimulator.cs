@@ -37,13 +37,13 @@ namespace DarkLegion.Sim
                 }
                 Directory.CreateDirectory(directory);
                 var data = DesignDataFiles.Load();
-                var store = new SaveFileStore(directory);
+                var store = new SaveFileStore(directory, data);
                 var meta = MetaSaveDTO.New();
                 if (options.ClassId != "NEC") meta.UnlockedClasses.Add(options.ClassId);
                 RunState run = ClassSelectionFlow.StartNewRun("SIM-RUN", options.Seed, options.ClassId, meta);
                 if (!store.SaveRun(RunSave.Capture(run, RunSavePhase.Map)))
                     return Fail(report, run, "Error", "SaveFailed");
-                run = RunSave.Restore(store.LoadRun());
+                run = store.RestoreRun(store.LoadRun());
                 var startCards = run.Deck.Select(c => c.CardId).ToList();
                 var startRelics = run.Relics.ToList();
                 var policy = PolicyFactory.Create(options.Policy, options.ClassId, options.Seed);
@@ -325,12 +325,12 @@ namespace DarkLegion.Sim
             var pending = store.LoadRun();
             if (store.ConfirmRewardAndPersist(pending, card, relic))
             {
-                run = RunSave.Restore(store.LoadRun());
+                run = store.RestoreRun(store.LoadRun());
                 return true;
             }
             if (floor != 5 || node != RunMap.NodesPerFloor) return false;
-            var copy = RunSave.Restore(pending);
-            var reward = RunSave.RestoreReward(pending, copy);
+            var copy = store.RestoreRun(pending);
+            var reward = store.RestoreReward(pending, copy);
             if (!RewardFlow.Confirm(copy, reward, card, relic)) return false;
             RunFlow.CompleteNode(copy);
             if (copy.Outcome == RunOutcome.InProgress) return false;
@@ -375,7 +375,7 @@ namespace DarkLegion.Sim
                 reason = "InvalidChoice";
                 return run;
             }
-            run = RunSave.Restore(store.LoadRun());
+            run = store.RestoreRun(store.LoadRun());
             if (options.Verbose) Console.WriteLine("  sanctuary next=" + run.CurrentNodeId);
             return run;
         }

@@ -73,9 +73,12 @@ namespace DarkLegion.Core
 #endif
         }
 
-        public SaveFileStore(string directory, ISaveFileSystem files = null, GameDataLoadResult catalog = null)
+        public SaveFileStore(string directory, GameDataLoadResult catalog) : this(directory, null, catalog) { }
+
+        public SaveFileStore(string directory, ISaveFileSystem files, GameDataLoadResult catalog)
         {
             if (string.IsNullOrWhiteSpace(directory)) throw new ArgumentException("directory is required", nameof(directory));
+            if (catalog == null) throw new ArgumentNullException(nameof(catalog));
             _directory = directory;
             _files = files ?? new PhysicalSaveFileSystem();
             _catalog = catalog;
@@ -83,7 +86,8 @@ namespace DarkLegion.Core
 
         public bool HasRunSlot => _files.Exists(Path.Combine(_directory, RunFileName));
 
-        private RunState RestoreRun(SaveData save) => _catalog == null ? RunSave.Restore(save) : RunSave.Restore(save, _catalog);
+        public RunState RestoreRun(SaveData save) => RunSave.Restore(save, _catalog);
+        public PendingReward RestoreReward(SaveData save, RunState run) => RunSave.RestoreReward(save, run, _catalog);
 
         public void DeleteSettledRun()
         {
@@ -120,7 +124,7 @@ namespace DarkLegion.Core
                 throw new UnsupportedRunSaveVersionException(version);
             }
             var save = SaveJson.Read(json);
-            if (_catalog != null) RunSave.Restore(save, _catalog);
+            RunSave.Restore(save, _catalog);
             if (save.TutorialCompleted && !ReconcileTutorialCompletion(save)) throw new InvalidOperationException("tutorial meta reconciliation failed");
             return save;
         }
@@ -170,7 +174,7 @@ namespace DarkLegion.Core
             RunState run;
             try { run = RestoreRun(pendingSave); }
             catch (InvalidOperationException) { return false; }
-            var reward = RunSave.RestoreReward(pendingSave, run);
+            var reward = RestoreReward(pendingSave, run);
             if (!RewardFlow.Confirm(run, reward, cardIndex, relicIndex)) return false;
             RunFlow.CompleteNode(run);
             SaveData next;

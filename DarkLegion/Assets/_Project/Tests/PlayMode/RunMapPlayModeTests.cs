@@ -17,6 +17,13 @@ namespace DarkLegion.Tests.PlayMode
     /// </summary>
     public sealed class RunMapPlayModeTests
     {
+        static GameDataLoadResult TestCatalog()
+        {
+            string dir = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", "DesignData"));
+            var sheets = System.IO.Directory.GetFiles(dir, "*.json").ToDictionary(f => System.IO.Path.GetFileNameWithoutExtension(f), f => System.IO.File.ReadAllText(f));
+            return GameDataLoader.Load(GameData.FromJson(sheets));
+        }
+
         GameObject _root;
         Component _view;
         string _saveDirectory;
@@ -134,7 +141,7 @@ namespace DarkLegion.Tests.PlayMode
         [UnityTest]
         public IEnumerator PauseForfeit_CancelKeepsRunAndConfirmSettlesThenReturnsToTitle()
         {
-            var store = new SaveFileStore(_saveDirectory);
+            var store = new SaveFileStore(_saveDirectory, TestCatalog());
             var id = Map.Run.RunId;
             yield return Press(b => b.name == "PauseGame", "일시정지");
             yield return Press(b => b.name == "OpenForfeit", "런 포기");
@@ -202,7 +209,7 @@ namespace DarkLegion.Tests.PlayMode
         [UnityTest]
         public IEnumerator NewGame_WithActiveSlot_CancelPreservesAndConfirmReplacesOnce()
         {
-            var store = new SaveFileStore(_saveDirectory);
+            var store = new SaveFileStore(_saveDirectory, TestCatalog());
             var previous = store.LoadRun();
             UnityEngine.Object.Destroy(_root);
             yield return null;
@@ -265,7 +272,7 @@ namespace DarkLegion.Tests.PlayMode
         [UnityTest]
         public IEnumerator RepeatedNodeAndRewardCallbacks_AdvanceExactlyOneNode()
         {
-            var store = new SaveFileStore(_saveDirectory);
+            var store = new SaveFileStore(_saveDirectory, TestCatalog());
             var node = Buttons.Single(b => TextOf(b).StartsWith("F1-N1"));
             node.onClick.Invoke();
             var battle = BattleView();
@@ -293,7 +300,7 @@ namespace DarkLegion.Tests.PlayMode
         [UnityTest]
         public IEnumerator Continue_RestoresBattleRewardChoiceAndAdvancesOnlyOnce()
         {
-            var store = new SaveFileStore(_saveDirectory);
+            var store = new SaveFileStore(_saveDirectory, TestCatalog());
             int goldBefore = Map.Run.Gold;
             yield return Press(b => TextOf(b).StartsWith("F1-N1"), "F1-N1 전투 진입");
             yield return EndBattle(BattleOutcome.Victory);
@@ -322,7 +329,7 @@ namespace DarkLegion.Tests.PlayMode
         [UnityTest]
         public IEnumerator RunMapView_CompletesAllEighteenNodesAcrossBothFloors()
         {
-            var store = new SaveFileStore(_saveDirectory);
+            var store = new SaveFileStore(_saveDirectory, TestCatalog());
             var nodeKinds = new[]
             {
                 "Battle", "Battle", "Event", "Battle", "Elite", "Event", "Battle", "Rest", "Boss",

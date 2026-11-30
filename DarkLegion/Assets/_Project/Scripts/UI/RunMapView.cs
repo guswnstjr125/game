@@ -1099,7 +1099,7 @@ namespace DarkLegion.UI
             Attempt(() =>
             {
                 var run = RestoreRun(_checkpoint);
-                var reward = RunSave.RestoreReward(_checkpoint, run);
+                var reward = RunSave.RestoreReward(_checkpoint, run, _loaded);
                 WriteCheckpoint(RunSave.CaptureRewardPending(run, reward, card ?? -1, relic ?? -1));
                 _pickCard = card;
                 _pickRelic = relic;

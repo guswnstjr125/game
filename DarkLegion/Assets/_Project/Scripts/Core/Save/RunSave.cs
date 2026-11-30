@@ -229,10 +229,11 @@ namespace DarkLegion.Core
             return save;
         }
 
-        public static PendingReward RestoreReward(SaveData save, RunState run)
+        public static PendingReward RestoreReward(SaveData save, RunState run, GameDataLoadResult data)
         {
             if (save == null) throw new ArgumentNullException(nameof(save));
             if (run == null) throw new ArgumentNullException(nameof(run));
+            Restore(save, data);
             if (save.Phase != RunSavePhase.RewardPending || save.RunId != run.RunId || save.Reward == null || save.Reward.Event != null || save.Reward.NodeId != run.CurrentNodeId)
                 throw new InvalidOperationException("reward does not match run");
             var dto = save.Reward;
@@ -295,7 +296,7 @@ namespace DarkLegion.Core
         {
             if (save == null) throw new ArgumentNullException(nameof(save));
             if (data == null) throw new ArgumentNullException(nameof(data));
-            var run = Restore(save);
+            var run = RestoreStructure(save);
             if (save.Deck != null)
                 foreach (var card in save.Deck)
                     if (card != null && !string.IsNullOrEmpty(card.CardId) && data.Cards.Get(card.CardId) == null)
@@ -306,8 +307,8 @@ namespace DarkLegion.Core
                         throw new InvalidOperationException("unknown relic id: " + relic.RelicId);
             if (save.UnlockedRelicsAtStart != null)
                 foreach (var id in save.UnlockedRelicsAtStart)
-                    if (!string.IsNullOrEmpty(id) && !data.RelicIds.Contains(id))
-                        throw new InvalidOperationException("unknown relic id: " + id);
+                    if (!string.IsNullOrEmpty(id) && !data.RelicIds.Contains(id) && !data.RelicPoolUnlockIds.Contains(id))
+                        throw new InvalidOperationException("unknown relic unlock id: " + id);
             void Card(string id)
             {
                 if (!string.IsNullOrEmpty(id) && data.Cards.Get(id) == null)
@@ -343,7 +344,7 @@ namespace DarkLegion.Core
             return run;
         }
 
-        public static RunState Restore(SaveData save)
+        private static RunState RestoreStructure(SaveData save)
         {
             if (save == null) throw new ArgumentNullException(nameof(save));
             if (!SupportsVersion(save.SaveVersion)) throw new InvalidOperationException($"save version {save.SaveVersion}");

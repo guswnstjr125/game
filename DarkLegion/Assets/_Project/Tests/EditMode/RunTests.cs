@@ -468,7 +468,7 @@ namespace DarkLegion.Tests.EditMode
 
             public NodeQaDriver(string directory, GameDataLoadResult data, long seed, string classId = "NEC", MetaSaveDTO meta = null)
             {
-                _store = new SaveFileStore(directory);
+                _store = new SaveFileStore(directory, StageOneBattleSim.Loaded());
                 _data = data;
                 _seed = seed;
                 Run = ClassSelectionFlow.StartNewRun("QA-NODES", seed, classId, meta ?? MetaSaveDTO.New());
@@ -476,7 +476,7 @@ namespace DarkLegion.Tests.EditMode
                 Reload();
             }
 
-            private void Reload() => Run = RunSave.Restore(_store.LoadRun());
+            private void Reload() => Run = RunSave.Restore(_store.LoadRun(), StageOneBattleSim.Loaded());
 
             public void Advance(NodeKind expected, int floor, int node)
             {
@@ -566,13 +566,13 @@ namespace DarkLegion.Tests.EditMode
                     {
                         stage = "sanctuary defer and reload";
                         var before = _store.LoadRun();
-                        var deferred = RunSave.Restore(_store.LoadRun());
+                        var deferred = RunSave.Restore(_store.LoadRun(), StageOneBattleSim.Loaded());
                         Assert.AreEqual(("F3-N3", false, false), (deferred.CurrentNodeId, deferred.FreeFusionUsed, deferred.FreeFusionPending), context + " deferred");
                         Assert.IsTrue(new RunMapSession(deferred, _data).CanEnter(floor, node), context + " reenter");
                         stage = "sanctuary accept";
                         Assert.IsTrue(_store.VisitFusionSanctuaryAndPersist(before), context + " " + stage);
                         Assert.IsFalse(_store.VisitFusionSanctuaryAndPersist(before), context + " duplicate");
-                        var accepted = RunSave.Restore(_store.LoadRun());
+                        var accepted = RunSave.Restore(_store.LoadRun(), StageOneBattleSim.Loaded());
                         Assert.AreEqual(("F3-N4", true, true), (accepted.CurrentNodeId, accepted.FreeFusionUsed, accepted.FreeFusionPending), context + " accepted reload");
                         Assert.IsFalse(SanctuaryFlow.Visit(accepted), context + " repeat");
                     }
@@ -581,7 +581,7 @@ namespace DarkLegion.Tests.EditMode
                         stage = "shop entry";
                         Assert.IsTrue(_store.EnterShopAndPersist(_store.LoadRun(), _data), context + " " + stage);
                         var shopSave = _store.LoadRun();
-                        var shopRun = RunSave.Restore(shopSave);
+                        var shopRun = RunSave.Restore(shopSave, StageOneBattleSim.Loaded());
                         Assert.IsNotEmpty(ShopFlow.Offers(shopRun, _data), context + " shop offers");
                         stage = "shop leave";
                         Assert.IsTrue(_store.LeaveShopAndPersist(shopSave), context + " " + stage);
@@ -672,7 +672,7 @@ namespace DarkLegion.Tests.EditMode
                 TestContext.Progress.WriteLine(classId + " seed=" + seed + " turns=" + qa.LastBattleTurns + " hp=" + qa.LastBattleHp + " reward=" + reward);
 
                 var saved = RunSave.Capture(qa.Run, RunSavePhase.Map);
-                var restored = RunSave.Restore(saved);
+                var restored = RunSave.Restore(saved, StageOneBattleSim.Loaded());
                 Assert.AreEqual((classId, relic, "F1-N2", added.Count),
                     (restored.StartClass, restored.Relics.Single(), restored.CurrentNodeId, restored.Deck.Count));
                 Assert.IsTrue(new RunMapSession(restored, Loaded).CanEnter(1, 2), classId + " restored next node");

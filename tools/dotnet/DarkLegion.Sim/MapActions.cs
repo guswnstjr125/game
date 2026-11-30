@@ -28,7 +28,7 @@ namespace DarkLegion.Sim
                 bool refreshed = false;
                 for (int step = 0; step < 8; step++)
                 {
-                    var open = RunSave.Restore(store.LoadRun());
+                    var open = store.RestoreRun(store.LoadRun());
                     var offers = ShopFlow.Offers(open, data);
                     int slot = ChooseOffer(policy, open, data, offers, banned);
                     if (slot >= 0)
@@ -55,7 +55,7 @@ namespace DarkLegion.Sim
                 reason = "SaveFailed";
                 return run;
             }
-            run = RunSave.Restore(store.LoadRun());
+            run = store.RestoreRun(store.LoadRun());
             if (options != null && options.Verbose) Console.WriteLine("  shop leave next=" + run.CurrentNodeId);
             return run;
         }
@@ -76,7 +76,7 @@ namespace DarkLegion.Sim
                 }
                 if (!store.SaveRun(RunSave.Capture(run, RunSavePhase.Map))) return run;
                 if (!store.UseConsumableAndPersist(store.LoadRun(), data, slot, target)) return run;
-                run = RunSave.Restore(store.LoadRun());
+                run = store.RestoreRun(store.LoadRun());
             }
             return run;
         }
@@ -105,7 +105,7 @@ namespace DarkLegion.Sim
                     {
                         status = "Stopped";
                         reason = "InvalidChoice";
-                        return RunSave.Restore(store.LoadRun());
+                        return store.RestoreRun(store.LoadRun());
                     }
                 }
             }
@@ -113,7 +113,7 @@ namespace DarkLegion.Sim
             {
                 status = "Stopped";
                 reason = "InvalidChoice";
-                return RunSave.Restore(store.LoadRun());
+                return store.RestoreRun(store.LoadRun());
             }
             if (run.Outcome != RunOutcome.InProgress)
             {
@@ -136,7 +136,7 @@ namespace DarkLegion.Sim
                     reason = "SaveFailed";
                     return run;
                 }
-                run = RunSave.Restore(store.LoadRun());
+                run = store.RestoreRun(store.LoadRun());
                 run = UseMapConsumables(store, data, policy, run);
                 forcedBattle = true;
                 if (options.Verbose) Console.WriteLine("  forced battle");
@@ -148,7 +148,7 @@ namespace DarkLegion.Sim
                 reason = "SaveFailed";
                 return run;
             }
-            run = RunSave.Restore(store.LoadRun());
+            run = store.RestoreRun(store.LoadRun());
             if (options.Verbose) Console.WriteLine("  event option=" + screen.Result.Option + " next=" + run.CurrentNodeId);
             return run;
         }
@@ -203,7 +203,7 @@ namespace DarkLegion.Sim
                 reason = "SaveFailed";
                 return run;
             }
-            return RunSave.Restore(store.LoadRun());
+            return store.RestoreRun(store.LoadRun());
         }
 
         public static int EventOption(IBattlePolicy policy, string eventId, RunState run, GameDataLoadResult data)

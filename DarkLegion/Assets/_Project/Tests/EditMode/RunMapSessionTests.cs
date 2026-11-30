@@ -35,7 +35,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(result.CanConfirm);
             RunBattle.Finish(map.Run, battle.Context);
             Assert.AreEqual(before, SaveJson.Write(checkpoint));
-            var retry = new RunMapSession(RunSave.Restore(checkpoint), Data).EnterBattle();
+            var retry = new RunMapSession(RunSave.Restore(checkpoint, StageOneBattleSim.Loaded()), Data).EnterBattle();
             Assert.AreEqual(80, retry.Context.Player.CurrentHP);
             Assert.IsFalse(retry.Context.Queue.EmergencyStopped);
         }
@@ -534,7 +534,7 @@ namespace DarkLegion.Tests.EditMode
                 if (i < kinds.Length - 1)
                 {
                     var checkpoint = RunSave.Capture(map.Run, RunSavePhase.Map);
-                    map = new RunMapSession(RunSave.Restore(SaveJson.Read(SaveJson.Write(checkpoint))), Data);
+                    map = new RunMapSession(RunSave.Restore(SaveJson.Read(SaveJson.Write(checkpoint)), StageOneBattleSim.Loaded()), Data);
                     var restored = map.Capture().Nodes.Single(n => n.State == MapNodeState.Current);
                     Assert.AreEqual(i < 8 ? "F1-N" + (i + 2) : "F2-N" + (i - 7), restored.Id, "복구 후 다음 노드");
                 }

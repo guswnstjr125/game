@@ -515,7 +515,7 @@ namespace DarkLegion.Tests.EditMode
             var save = RunSave.Capture(run, RunSavePhase.Map);
             string json = SaveJson.Write(save);
             Assert.That(json, Does.Not.Contain("CorruptChaliceBurn"));
-            var restored = RunSave.Restore(SaveJson.Read(json));
+            var restored = RunSave.Restore(SaveJson.Read(json), StageOneBattleSim.Loaded());
             Assert.AreEqual("REL_CORRUPT_CHALICE", restored.Relics[0]);
             Assert.AreEqual(80, restored.CurrentHp);
         }

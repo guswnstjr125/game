@@ -826,8 +826,8 @@ namespace DarkLegion.Sim.Tests
             string commonDir = TempDir();
             try
             {
-                var necStore = new SaveFileStore(necDir);
-                var commonStore = new SaveFileStore(commonDir);
+                var necStore = new SaveFileStore(necDir, StageOneBattleSim.Loaded());
+                var commonStore = new SaveFileStore(commonDir, StageOneBattleSim.Loaded());
                 Assert.IsTrue(necStore.SaveRun(RunSave.Capture(necRun, RunSavePhase.Map)));
                 Assert.IsTrue(commonStore.SaveRun(RunSave.Capture(commonRun, RunSavePhase.Map)));
                 var nec = MapActions.PlayShop(new SimOptions(), data, necStore, PolicyFactory.Create("nec-bot", "NEC", 7), necRun, out string necStatus, out string necReason);
@@ -863,7 +863,7 @@ namespace DarkLegion.Sim.Tests
             string purifyDir = TempDir();
             try
             {
-                var shop = new SaveFileStore(shopDir);
+                var shop = new SaveFileStore(shopDir, StageOneBattleSim.Loaded());
                 Assert.IsTrue(shop.SaveRun(RunSave.Capture(broke, RunSavePhase.Map)));
                 var left = MapActions.PlayShop(new SimOptions(), data, shop, PolicyFactory.Create("common-v1", "NEC", 7), broke, out string status, out string reason);
                 Assert.IsNull(status, reason);
@@ -874,7 +874,7 @@ namespace DarkLegion.Sim.Tests
                 var hurt = BattleRun();
                 hurt.CurrentHp = 40;
                 hurt.Consumables.Add("CON_HP_SMALL");
-                var heal = new SaveFileStore(healDir);
+                var heal = new SaveFileStore(healDir, StageOneBattleSim.Loaded());
                 var healed = MapActions.UseMapConsumables(heal, data, PolicyFactory.Create("common-v1", "NEC", 1), hurt);
                 Assert.AreEqual(55, healed.CurrentHp);
                 Assert.AreEqual(0, healed.Consumables.Count);
@@ -889,7 +889,7 @@ namespace DarkLegion.Sim.Tests
                 cursed.AddCard("CUR_002");
                 cursed.Consumables.Add("CON_PURIFY");
                 int before = cursed.Deck.Count;
-                var purify = new SaveFileStore(purifyDir);
+                var purify = new SaveFileStore(purifyDir, StageOneBattleSim.Loaded());
                 var cleaned = MapActions.UseMapConsumables(purify, data, PolicyFactory.Create("common-v1", "NEC", 1), cursed);
                 Assert.AreEqual(before - 1, cleaned.Deck.Count);
                 Assert.IsFalse(cleaned.Deck.Any(c => c.CardId == "CUR_002"));
@@ -920,8 +920,8 @@ namespace DarkLegion.Sim.Tests
             string restDir = TempDir();
             try
             {
-                var necStore = new SaveFileStore(necDir);
-                var commonStore = new SaveFileStore(commonDir);
+                var necStore = new SaveFileStore(necDir, StageOneBattleSim.Loaded());
+                var commonStore = new SaveFileStore(commonDir, StageOneBattleSim.Loaded());
                 Assert.IsTrue(necStore.SaveRun(RunSave.Capture(necEvent, RunSavePhase.Map)));
                 Assert.IsTrue(commonStore.SaveRun(RunSave.Capture(commonEvent, RunSavePhase.Map)));
                 var necMap = new RunMapSession(necEvent, data);
@@ -938,7 +938,7 @@ namespace DarkLegion.Sim.Tests
 
                 var restRun = RestRun();
                 int hp = restRun.CurrentHp;
-                var restStore = new SaveFileStore(restDir);
+                var restStore = new SaveFileStore(restDir, StageOneBattleSim.Loaded());
                 var rested = MapActions.PlayRest(restStore, data, PolicyFactory.Create("common-v1", "NEC", 1), restRun, new RunMapSession(restRun, data), out string restStatus, out string restReason);
                 Assert.IsNull(restStatus, restReason);
                 Assert.AreEqual(hp, rested.CurrentHp);

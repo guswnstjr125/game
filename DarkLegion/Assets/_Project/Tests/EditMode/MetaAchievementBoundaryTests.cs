@@ -78,7 +78,7 @@ namespace DarkLegion.Tests.EditMode
         public void FIX16_AlreadyUnlockedNoDeath_StaysUnlockedWithoutAnotherReward()
         {
             var files = new MemoryFiles();
-            var store = new SaveFileStore("fix16-keep", files);
+            var store = new SaveFileStore("fix16-keep", files, StageOneBattleSim.Loaded());
             var meta = MetaSaveDTO.New();
             meta.AchievementFlags["ACH_NO_DEATH_F2"] = true;
             meta.AchievementFlags["ACH_CLEAR_F1"] = true;
@@ -191,7 +191,7 @@ namespace DarkLegion.Tests.EditMode
         public void FIX17_ExistingBossAchievement_StaysWhenLaterBattleMissesTheWindow()
         {
             var files = new MemoryFiles();
-            var store = new SaveFileStore("fix17-keep", files);
+            var store = new SaveFileStore("fix17-keep", files, StageOneBattleSim.Loaded());
             var meta = MetaSaveDTO.New();
             meta.AchievementFlags["ACH_BOSS_1TURN"] = true;
             meta.MetaSigil = 1;

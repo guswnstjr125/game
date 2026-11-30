@@ -80,14 +80,14 @@ namespace DarkLegion.Tests.EditMode
         public void FiveFloorSave_RoundTripsClassAndTwoFloorSaveKeepsVersionOne()
         {
             var five = ClassSelectionFlow.StartNewRun("R-SAVE", 9, "BEA", UnlockedMeta("BEA"));
-            var restored = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(five, RunSavePhase.Map))));
+            var restored = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(five, RunSavePhase.Map))), StageOneBattleSim.Loaded());
             Assert.AreEqual((RunMode.FiveFloors, "BEA"), (restored.Mode, restored.StartClass));
             CollectionAssert.AreEqual(five.Relics, restored.Relics);
 
             var two = RunMapSession.NewNecRun(StageOneBattleSim.Loaded(), 5, false).Run;
             var twoSave = RunSave.Capture(two, RunSavePhase.Map);
             Assert.AreEqual(1, twoSave.SaveVersion);
-            Assert.AreEqual(RunMode.TwoFloors, RunSave.Restore(SaveJson.Read(SaveJson.Write(twoSave))).Mode);
+            Assert.AreEqual(RunMode.TwoFloors, RunSave.Restore(SaveJson.Read(SaveJson.Write(twoSave)), StageOneBattleSim.Loaded()).Mode);
             Assert.AreEqual(2, RunMapSession.NewNecRun(StageOneBattleSim.Loaded(), 5, false).Capture().Floors);
         }
 

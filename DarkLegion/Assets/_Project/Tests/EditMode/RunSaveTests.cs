@@ -12,6 +12,22 @@ namespace DarkLegion.Tests.EditMode
     [Category("Stage1")]
     public class RunSaveTests
     {
+        [Test]
+        public void Restore_WithoutCatalogMustNotReturnUnvalidatedRun()
+        {
+            Assert.IsNull(typeof(RunSave).GetMethod("Restore", new[] { typeof(SaveData) }));
+            Assert.IsNull(typeof(RunSave).GetMethod("RestoreReward", new[] { typeof(SaveData), typeof(RunState) }));
+            var run = RunFlow.NewRun("RUN-BYPASS", 1, "NEC", 80, new[] { "NEC_MON_001" }, Array.Empty<string>());
+            Assert.Throws<ArgumentNullException>(() => RunSave.Restore(RunSave.Capture(run, RunSavePhase.Map), null));
+        }
+
+        [Test]
+        public void Store_WithoutCatalogMustNotPermitUnvalidatedRestore()
+        {
+            Assert.Throws<ArgumentNullException>(() => new SaveFileStore("isolated-bypass", new MemorySaveFileSystem(), null));
+            Assert.IsNull(typeof(SaveFileStore).GetConstructor(new[] { typeof(string) }));
+            Assert.IsNull(typeof(SaveFileStore).GetConstructor(new[] { typeof(string), typeof(ISaveFileSystem) }));
+        }
         [TestCase("missing-card", false)]
         [TestCase("CUR_UNKNOWN", false)]
         [TestCase("missing-relic", true)]
@@ -24,19 +40,23 @@ namespace DarkLegion.Tests.EditMode
             Assert.Throws<InvalidOperationException>(() => RunSave.Restore(save, StageOneBattleSim.Loaded()));
         }
 
-        [Test]
-        public void LoadRun_RejectsUnknownContentWithoutChangingSavedFile()
+        [TestCase("unknown-card", false)]
+        [TestCase("CUR_UNKNOWN", false)]
+        [TestCase("unknown-relic", true)]
+        public void LoadRun_RejectsUnknownContentWithoutChangingSavedFile(string id, bool relic)
         {
             var files = new MemorySaveFileSystem();
             var store = new SaveFileStore("isolated-catalog", files, StageOneBattleSim.Loaded());
             var run = RunFlow.NewRun("RUN-INVALID", 1, "NEC", 80, new[] { "NEC_MON_001", "CUR_001" }, new[] { "REL_BLOOD_CHALICE" });
             var save = RunSave.Capture(run, RunSavePhase.BattleEntry);
-            save.Deck[0].CardId = "unknown-card";
+            if (relic) save.Relics[0].RelicId = id;
+            else save.Deck[0].CardId = id;
             Assert.IsTrue(store.SaveRun(save));
             string path = System.IO.Path.Combine("isolated-catalog", SaveFileStore.RunFileName);
             string original = files.ReadAllText(path);
+            Assert.IsNotNull(SaveJson.Read(original), "DTO 역직렬화는 콘텐츠 검증과 별개다");
             var ex = Assert.Throws<InvalidOperationException>(() => store.LoadRun());
-            StringAssert.Contains("unknown card id", ex.Message);
+            StringAssert.Contains(relic ? "unknown relic id" : "unknown card id", ex.Message);
             Assert.AreEqual(original, files.ReadAllText(path));
             Assert.IsFalse(files.Exists(System.IO.Path.Combine("isolated-catalog", SaveFileStore.MetaFileName)));
         }
@@ -50,6 +70,29 @@ namespace DarkLegion.Tests.EditMode
             CollectionAssert.AreEqual(new[] { "REL_BLOOD_CHALICE" }, restored.Relics);
         }
 
+        [TestCase(3)]
+        [TestCase(4)]
+        public void Restore_PreservesLegacyStartCrystal(int value)
+        {
+            var run = RunFlow.NewRun("RUN-CRYSTAL", 1, "NEC", 80, new[] { "NEC_MON_001" }, new[] { "REL_BLOOD_CHALICE" }, mode: RunMode.FiveFloors);
+            run.StartCrystal = value;
+            var save = SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.BattleEntry)));
+            Assert.AreEqual(value, RunSave.Restore(save, StageOneBattleSim.Loaded()).StartCrystal);
+        }
+
+        [Test]
+        public void Restore_RecognizesRegisteredRelicPoolUnlockAndRejectsUnknownSnapshotId()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var run = RunFlow.NewRun("RUN-UNLOCK", 1, "NEC", 80, new[] { "NEC_MON_001" }, new[] { "REL_BLOOD_CHALICE" }, mode: RunMode.FiveFloors);
+            run.UnlockedRelicsAtStart.Add("UNL_RELIC_BOSS");
+            var save = RunSave.Capture(run, RunSavePhase.Map);
+            CollectionAssert.AreEqual(new[] { "UNL_RELIC_BOSS" }, RunSave.Restore(save, data).UnlockedRelicsAtStart);
+            save.UnlockedRelicsAtStart[0] = "UNL_RELIC_UNKNOWN";
+            Assert.Throws<InvalidOperationException>(() => RunSave.Restore(save, data));
+        }
+
+
         [Test]
         public void Restore_RejectsUnknownPendingRewardBeforeSelection()
         {
@@ -57,8 +100,10 @@ namespace DarkLegion.Tests.EditMode
             var run = RunFlow.NewRun("RUN-REWARD-INVALID", 1, "NEC", 80, new[] { "NEC_MON_001" }, new[] { "REL_BLOOD_CHALICE" });
             var reward = RewardFlow.ForBattle(run, NodeKind.Battle, data);
             var save = RunSave.CaptureRewardPending(run, reward);
+            var restored = RunSave.Restore(save, data);
             save.Reward.CardChoices[0] = "unknown-reward-card";
             Assert.Throws<InvalidOperationException>(() => RunSave.Restore(save, data));
+            Assert.Throws<InvalidOperationException>(() => RunSave.RestoreReward(save, restored, data));
         }
 
         [Test]
@@ -110,7 +155,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(BattleOutcome.Victory, battle.EvaluateOutcome(80, 0));
             RunBattle.Finish(run, battle);
             RunFlow.CompleteNode(run);
-            var restored = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map))));
+            var restored = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map))), StageOneBattleSim.Loaded());
             var saved = restored.Deck.Single();
             Assert.AreEqual("NEC_MON_015", saved.CardId);
             Assert.AreEqual(fused.Result.InstanceId, saved.InstanceId);
@@ -137,7 +182,7 @@ namespace DarkLegion.Tests.EditMode
             RunBattle.Finish(run, battle);
             RunFlow.CompleteNode(run);
 
-            var restored = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map))));
+            var restored = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map))), StageOneBattleSim.Loaded());
             var resumed = RunBattle.Start(restored, data);
             var attacker = SummonPair(resumed, sacrifice: false);
             var target = new RuntimeEnemy("CROWN-TARGET", "TEST", 100, 0, 0, false);
@@ -177,16 +222,16 @@ namespace DarkLegion.Tests.EditMode
 
             var original = RunBattle.Start(run, data);
             Assert.IsFalse(KillSummonedMonster(original).IsDead);
-            var replay = RunBattle.Start(RunSave.Restore(SaveJson.Read(checkpoint)), data);
+            var replay = RunBattle.Start(RunSave.Restore(SaveJson.Read(checkpoint), StageOneBattleSim.Loaded()), data);
             Assert.IsFalse(KillSummonedMonster(replay).IsDead);
 
             Assert.AreEqual(BattleOutcome.Victory, original.EvaluateOutcome(80, 0));
             RunBattle.Finish(run, original);
             var pending = RunSave.CaptureRewardPending(run, RewardFlow.ForBattle(run, NodeKind.Battle, data));
-            var store = new SaveFileStore("save", new MemorySaveFileSystem());
+            var store = new SaveFileStore("save", new MemorySaveFileSystem(), StageOneBattleSim.Loaded());
             Assert.IsTrue(store.SaveRun(pending));
             Assert.IsTrue(store.ConfirmRewardAndPersist(pending, null, null));
-            var restored = RunSave.Restore(store.LoadRun());
+            var restored = RunSave.Restore(store.LoadRun(), StageOneBattleSim.Loaded());
             Assert.AreEqual("F4-N2", restored.CurrentNodeId);
             Assert.IsTrue(restored.RelicUsedThisRun["REL_RARE_001"]);
             Assert.IsTrue(KillSummonedMonster(RunBattle.Start(restored, data)).IsDead);
@@ -226,10 +271,10 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(BattleOutcome.Victory, battle.EvaluateOutcome(80, 0));
             RunBattle.Finish(run, battle);
             var pending = RunSave.CaptureRewardPending(run, RewardFlow.ForBattle(run, NodeKind.Battle, data));
-            var store = new SaveFileStore("save", new MemorySaveFileSystem());
+            var store = new SaveFileStore("save", new MemorySaveFileSystem(), StageOneBattleSim.Loaded());
             Assert.IsTrue(store.SaveRun(pending));
             Assert.IsTrue(store.ConfirmRewardAndPersist(pending, null, null));
-            var restored = RunSave.Restore(store.LoadRun());
+            var restored = RunSave.Restore(store.LoadRun(), StageOneBattleSim.Loaded());
             Assert.AreEqual("F4-N2", restored.CurrentNodeId);
             var saved = restored.Deck.Single();
             Assert.AreEqual(fusion.Result.InstanceId, saved.InstanceId);
@@ -299,7 +344,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(2, battle.Player.CurrentCrystal);
             CollectionAssert.Contains(battle.Player.Deck.ExhaustPile, first);
 
-            var restarted = RunBattle.Start(RunSave.Restore(SaveJson.Read(checkpoint)), data);
+            var restarted = RunBattle.Start(RunSave.Restore(SaveJson.Read(checkpoint), StageOneBattleSim.Loaded()), data);
             CollectionAssert.AreEqual(new[] { existing.InstanceId },
                 restarted.Player.Deck.DrawPile.Where(c => c.CardId == "CUR_001").Select(c => c.InstanceId));
             Assert.AreEqual(1, run.Deck.Count(c => c.CardId == "CUR_001"));
@@ -307,7 +352,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(BattleOutcome.Victory, battle.EvaluateOutcome(battle.Player.CurrentHP, 0));
             RunBattle.Finish(run, battle);
             RunBattle.Finish(run, battle); // 같은 저주 인스턴스의 정산은 중복되지 않는다.
-            var saved = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map))));
+            var saved = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map))), StageOneBattleSim.Loaded());
             CollectionAssert.AreEquivalent(added.Select(c => c.InstanceId).Append(existing.InstanceId),
                 saved.Deck.Where(c => c.CardId == "CUR_001").Select(c => c.InstanceId));
             Assert.Greater(saved.NextCardInstanceId, added.Max(c => c.InstanceId));
@@ -329,8 +374,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsNull(map.Reward);
             Assert.IsNull(battle.Reward);
 
-            var fromMap = RunSave.Restore(map);
-            var fromBattle = RunSave.Restore(battle);
+            var fromMap = RunSave.Restore(map, StageOneBattleSim.Loaded());
+            var fromBattle = RunSave.Restore(battle, StageOneBattleSim.Loaded());
             AssertRun(fromMap);
             AssertRun(fromBattle);
             Assert.AreEqual(6797, fromBattle.NodeSeed);
@@ -356,7 +401,7 @@ namespace DarkLegion.Tests.EditMode
             var checkpoint = SaveJson.Write(RunSave.Capture(run, RunSavePhase.BattleEntry));
             var battle = RunBattle.Start(run, data);
             AssertF4AuraStarts(battle);
-            var resumed = RunBattle.Start(RunSave.Restore(SaveJson.Read(checkpoint)), data);
+            var resumed = RunBattle.Start(RunSave.Restore(SaveJson.Read(checkpoint), StageOneBattleSim.Loaded()), data);
             AssertF4AuraStarts(resumed);
         }
 
@@ -379,7 +424,7 @@ namespace DarkLegion.Tests.EditMode
             string json = SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map));
 
             StringAssert.Contains("\"RngSeed\":638995968123456789", json);
-            var restored = RunSave.Restore(SaveJson.Read(json));
+            var restored = RunSave.Restore(SaveJson.Read(json), StageOneBattleSim.Loaded());
 
             Assert.AreEqual(seed, restored.RngSeed);
         }
@@ -396,7 +441,7 @@ namespace DarkLegion.Tests.EditMode
             run.ShopRemovalsUsed = 1;
             run.Shop = new ShopVisitDTO { PurchasedSlots = { 0, 5 }, RefreshCount = 2 };
 
-            var restored = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map))));
+            var restored = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map))), StageOneBattleSim.Loaded());
 
             Assert.IsTrue(restored.RelicUsedThisRun["REL_BLOOD_CHALICE"]);
             Assert.AreEqual(3, restored.RelicCounters["REL_BLOOD_CHALICE"]);
@@ -411,7 +456,7 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void SaveJson_ReadsExistingVersionOneNumericSeed()
         {
-            var run = RunSave.Restore(SaveJson.Read(VersionOneSaveJson(7)));
+            var run = RunSave.Restore(SaveJson.Read(VersionOneSaveJson(7)), StageOneBattleSim.Loaded());
 
             Assert.AreEqual(7L, run.RngSeed);
             Assert.AreEqual("F1-N1", run.CurrentNodeId);
@@ -428,7 +473,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(RestFlow.Heal(run, data));
             var result = new RestScreenResult { NodeId = run.CurrentNodeId, Healed = true, HpBefore = before, HpAfter = run.CurrentHp, MaxHp = run.MaxHp };
             var saved = SaveJson.Read(SaveJson.Write(RunSave.CaptureRest(run, result)));
-            var restored = RunSave.Restore(saved);
+            var restored = RunSave.Restore(saved, StageOneBattleSim.Loaded());
             int restoredHp = restored.CurrentHp;
             int completions = 0;
             var session = RestScreenSession.RestorePending(restored, data, saved.Rest, _ => { completions++; RunFlow.CompleteNode(restored); });
@@ -453,7 +498,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(RestFlow.Upgrade(run, data, card.InstanceId));
             var result = new RestScreenResult { NodeId = run.CurrentNodeId, Upgraded = true, HpBefore = run.CurrentHp, HpAfter = run.CurrentHp, MaxHp = run.MaxHp, UpgradedInstanceId = card.InstanceId, UpgradedCardId = card.CardId };
             var save = SaveJson.Read(SaveJson.Write(RunSave.CaptureRest(run, result)));
-            var restored = RunSave.Restore(save);
+            var restored = RunSave.Restore(save, StageOneBattleSim.Loaded());
             var before = restored.Deck.Select(c => c.Upgraded).ToArray();
             int complete = 0;
             var session = RestScreenSession.RestorePending(restored, data, save.Rest, _ => { complete++; RunFlow.CompleteNode(restored); });
@@ -475,13 +520,13 @@ namespace DarkLegion.Tests.EditMode
             int before = run.CurrentHp;
             Assert.IsTrue(RestFlow.Heal(run, data));
             var result = new RestScreenResult { NodeId = run.CurrentNodeId, Healed = true, HpBefore = before, HpAfter = run.CurrentHp, MaxHp = run.MaxHp };
-            var store = new SaveFileStore("save", new MemorySaveFileSystem());
+            var store = new SaveFileStore("save", new MemorySaveFileSystem(), StageOneBattleSim.Loaded());
 
             Assert.IsTrue(store.SaveRestResult(run, result));
             Assert.AreEqual(RunSavePhase.RestPending, store.LoadRun().Phase);
             Assert.IsTrue(store.ContinueRestAndPersist(store.LoadRun()));
             var next = store.LoadRun();
-            var restored = RunSave.Restore(next);
+            var restored = RunSave.Restore(next, StageOneBattleSim.Loaded());
             Assert.AreEqual(RunSavePhase.Map, next.Phase);
             Assert.AreEqual("F1-N9", restored.CurrentNodeId);
             Assert.AreEqual(1, restored.VisitedNodeIds.Count(id => id == "F1-N8"));
@@ -496,23 +541,23 @@ namespace DarkLegion.Tests.EditMode
         {
             var save = RunSave.Capture(Floor2BossEntry(), RunSavePhase.Map);
             save.NextCardInstanceId = save.Deck.Max(c => c.InstanceId);
-            Assert.Throws<InvalidOperationException>(() => RunSave.Restore(save));
+            Assert.Throws<InvalidOperationException>(() => RunSave.Restore(save, StageOneBattleSim.Loaded()));
 
             save = RunSave.Capture(Floor2BossEntry(), RunSavePhase.Map);
             save.Deck[1].InstanceId = save.Deck[0].InstanceId;
-            Assert.Throws<InvalidOperationException>(() => RunSave.Restore(save));
+            Assert.Throws<InvalidOperationException>(() => RunSave.Restore(save, StageOneBattleSim.Loaded()));
 
             save = RunSave.Capture(Floor2BossEntry(), RunSavePhase.Map);
             save.Floor = 0;
-            Assert.Throws<InvalidOperationException>(() => RunSave.Restore(save));
+            Assert.Throws<InvalidOperationException>(() => RunSave.Restore(save, StageOneBattleSim.Loaded()));
 
             save = RunSave.Capture(Floor2BossEntry(), RunSavePhase.Map);
             save.StageIndex = 9;
-            Assert.Throws<InvalidOperationException>(() => RunSave.Restore(save));
+            Assert.Throws<InvalidOperationException>(() => RunSave.Restore(save, StageOneBattleSim.Loaded()));
 
             save = RunSave.Capture(Floor2BossEntry(), RunSavePhase.Map);
             save.SaveVersion = 99;
-            Assert.Throws<InvalidOperationException>(() => RunSave.Restore(save));
+            Assert.Throws<InvalidOperationException>(() => RunSave.Restore(save, StageOneBattleSim.Loaded()));
         }
 
         [Test]
@@ -523,11 +568,11 @@ namespace DarkLegion.Tests.EditMode
             for (int i = 0; i < 18; i++) RunFlow.CompleteNode(run);
 
             var files = new MemorySaveFileSystem();
-            var store = new SaveFileStore("save", files);
+            var store = new SaveFileStore("save", files, StageOneBattleSim.Loaded());
             Assert.IsTrue(store.SaveRun(RunSave.Capture(run, RunSavePhase.Map)));
             var saved = store.LoadRun();
             Assert.AreEqual(2, saved.SaveVersion);
-            var restored = RunSave.Restore(saved);
+            var restored = RunSave.Restore(saved, StageOneBattleSim.Loaded());
             Assert.AreEqual((RunMode.FiveFloors, 5, false), (restored.Mode, restored.LastFloor, restored.Stage1Build));
             Assert.AreEqual(("F3-N1", 18, 3), (restored.CurrentNodeId, restored.VisitedNodeIds.Count, restored.FusionCharge));
 
@@ -547,16 +592,16 @@ namespace DarkLegion.Tests.EditMode
             save.SaveVersion = version;
             save.Floor = invalidFloor;
             save.Map.CurrentNodeId = RunState.NodeId(invalidFloor, 1);
-            Assert.Throws<InvalidOperationException>(() => RunSave.Restore(save));
+            Assert.Throws<InvalidOperationException>(() => RunSave.Restore(save, StageOneBattleSim.Loaded()));
         }
 
         [Test]
         public void LegacyV1Slot_RestoresTwoFloorsAndWritesV1Again()
         {
             var files = new MemorySaveFileSystem();
-            var store = new SaveFileStore("save", files);
+            var store = new SaveFileStore("save", files, StageOneBattleSim.Loaded());
             files.WriteAllText(System.IO.Path.Combine("save", "save_slot_0.json"), VersionOneSaveJson(7));
-            var restored = RunSave.Restore(store.LoadRun());
+            var restored = RunSave.Restore(store.LoadRun(), StageOneBattleSim.Loaded());
             Assert.AreEqual((RunMode.TwoFloors, 2, true), (restored.Mode, restored.LastFloor, restored.Stage1Build));
             var save = RunSave.Capture(restored, RunSavePhase.Map);
             Assert.IsTrue(store.SaveRun(save));
@@ -568,16 +613,16 @@ namespace DarkLegion.Tests.EditMode
         {
             Assert.Throws<FormatException>(() => SaveJson.Read("{broken"));
             string json = VersionOneSaveJson(7).Replace("\"SaveVersion\":1", "\"SaveVersion\":99");
-            Assert.Throws<InvalidOperationException>(() => RunSave.Restore(SaveJson.Read(json)));
+            Assert.Throws<InvalidOperationException>(() => RunSave.Restore(SaveJson.Read(json), StageOneBattleSim.Loaded()));
             string exponentSeed = VersionOneSaveJson(7).Replace("\"RngSeed\":7", "\"RngSeed\":7e0");
-            Assert.Throws<InvalidOperationException>(() => RunSave.Restore(SaveJson.Read(exponentSeed)));
+            Assert.Throws<InvalidOperationException>(() => RunSave.Restore(SaveJson.Read(exponentSeed), StageOneBattleSim.Loaded()));
         }
 
         [Test]
         public void SaveFileStore_DiscardsUnsupportedRunVersion()
         {
             var files = new MemorySaveFileSystem();
-            var store = new SaveFileStore("save", files);
+            var store = new SaveFileStore("save", files, StageOneBattleSim.Loaded());
             files.WriteAllText(System.IO.Path.Combine("save", "save_slot_0.json"), "{\"SaveVersion\":99}");
 
             var error = Assert.Throws<UnsupportedRunSaveVersionException>(() => store.LoadRun());
@@ -599,7 +644,7 @@ namespace DarkLegion.Tests.EditMode
         public void SaveFileStore_ReplaceFailurePreservesPreviousValidSlot()
         {
             var files = new MemorySaveFileSystem();
-            var store = new SaveFileStore("save", files);
+            var store = new SaveFileStore("save", files, StageOneBattleSim.Loaded());
             var first = RunSave.Capture(RunFlow.NewRun("RUN-OLD", 3, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" }), RunSavePhase.Map);
             Assert.IsTrue(store.SaveRun(first));
             var oldJson = files.ReadAllText(System.IO.Path.Combine("save", "save_slot_0.json"));
@@ -619,8 +664,8 @@ namespace DarkLegion.Tests.EditMode
             pending.Gold = 12;
             pending.CardChoices = new System.Collections.Generic.List<string> { "NEC_MON_004", "NEC_MON_006" };
             var save = SaveJson.Read(SaveJson.Write(RunSave.CaptureRewardPending(run, pending, selectedCard: 1)));
-            var restored = RunSave.Restore(save);
-            var reward = RunSave.RestoreReward(save, restored);
+            var restored = RunSave.Restore(save, StageOneBattleSim.Loaded());
+            var reward = RunSave.RestoreReward(save, restored, StageOneBattleSim.Loaded());
 
             Assert.AreEqual(RunSavePhase.RewardPending, save.Phase);
             Assert.AreEqual(1, save.Reward.SelectedCard);
@@ -654,27 +699,27 @@ namespace DarkLegion.Tests.EditMode
         public void RewardConfirmation_RejectsBattleEntryAndStaleRewardAtNextNode()
         {
             var run = RunFlow.NewRun("RUN-REWARD-STALE", 22, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" });
-            var store = new SaveFileStore("save", new MemorySaveFileSystem());
+            var store = new SaveFileStore("save", new MemorySaveFileSystem(), StageOneBattleSim.Loaded());
             var entry = RunSave.Capture(run, RunSavePhase.BattleEntry);
             Assert.IsTrue(store.SaveRun(entry));
             Assert.IsFalse(store.ConfirmRewardAndPersist(store.LoadRun(), null, null));
-            Assert.AreEqual("F1-N1", RunSave.Restore(store.LoadRun()).CurrentNodeId);
+            Assert.AreEqual("F1-N1", RunSave.Restore(store.LoadRun(), StageOneBattleSim.Loaded()).CurrentNodeId);
 
             var reward = RewardFlow.ForBattle(run, NodeKind.Battle, StageOneBattleSim.Loaded());
             reward.Gold = 12;
             var pending = RunSave.CaptureRewardPending(run, reward);
             Assert.IsTrue(store.SaveRun(pending));
-            Assert.AreEqual("F1-N1", RunSave.Restore(store.LoadRun()).CurrentNodeId);
+            Assert.AreEqual("F1-N1", RunSave.Restore(store.LoadRun(), StageOneBattleSim.Loaded()).CurrentNodeId);
             Assert.IsTrue(store.ConfirmRewardAndPersist(store.LoadRun(), null, null));
 
-            var nextRun = RunSave.Restore(store.LoadRun());
+            var nextRun = RunSave.Restore(store.LoadRun(), StageOneBattleSim.Loaded());
             Assert.AreEqual("F1-N2", nextRun.CurrentNodeId);
             Assert.IsTrue(store.SaveRun(RunSave.Capture(nextRun, RunSavePhase.BattleEntry)));
             Assert.IsFalse(store.ConfirmRewardAndPersist(pending, null, null));
             var resumed = store.LoadRun();
             Assert.AreEqual(RunSavePhase.BattleEntry, resumed.Phase);
-            Assert.AreEqual("F1-N2", RunSave.Restore(resumed).CurrentNodeId);
-            Assert.AreEqual(12, RunSave.Restore(resumed).Gold);
+            Assert.AreEqual("F1-N2", RunSave.Restore(resumed, StageOneBattleSim.Loaded()).CurrentNodeId);
+            Assert.AreEqual(12, RunSave.Restore(resumed, StageOneBattleSim.Loaded()).Gold);
         }
 
         [Test]
@@ -685,13 +730,13 @@ namespace DarkLegion.Tests.EditMode
             reward.Gold = 12;
             reward.CardChoices = new System.Collections.Generic.List<string> { "NEC_MON_004" };
             var pending = RunSave.CaptureRewardPending(run, reward);
-            var store = new SaveFileStore("save", new MemorySaveFileSystem());
+            var store = new SaveFileStore("save", new MemorySaveFileSystem(), StageOneBattleSim.Loaded());
 
             Assert.IsTrue(store.SaveRun(pending));
             Assert.IsTrue(store.ConfirmRewardAndPersist(pending, 0, null));
             Assert.IsFalse(store.ConfirmRewardAndPersist(pending, null, null));
             var next = store.LoadRun();
-            var restored = RunSave.Restore(next);
+            var restored = RunSave.Restore(next, StageOneBattleSim.Loaded());
             Assert.AreEqual(RunSavePhase.Map, next.Phase);
             Assert.AreEqual("F1-N2", restored.CurrentNodeId);
             Assert.IsTrue(restored.VisitedNodeIds.Contains("F1-N1"));
@@ -712,7 +757,7 @@ namespace DarkLegion.Tests.EditMode
             var reward = RewardFlow.ForBattle(run, NodeKind.Boss, data);
             Assert.AreEqual(relic, reward.AutoRelic);
             var pending = RunSave.CaptureRewardPending(run, reward);
-            var store = new SaveFileStore("save", new MemorySaveFileSystem());
+            var store = new SaveFileStore("save", new MemorySaveFileSystem(), StageOneBattleSim.Loaded());
             Assert.IsTrue(store.SaveRun(pending));
 
             bool endsRun = mode == RunMode.TwoFloors;
@@ -722,7 +767,7 @@ namespace DarkLegion.Tests.EditMode
             } : null;
             Assert.IsTrue(store.ConfirmRewardAndPersist(pending, null, null, settlement));
             var committed = store.LoadRun();
-            var restored = RunSave.Restore(committed);
+            var restored = RunSave.Restore(committed, StageOneBattleSim.Loaded());
             CollectionAssert.AreEqual(new[] { relic }, restored.Relics);
 
             if (endsRun)
@@ -788,7 +833,7 @@ namespace DarkLegion.Tests.EditMode
             reward.Gold = 7;
             var pending = RunSave.CaptureRewardPending(run, reward);
             var files = new MemorySaveFileSystem();
-            var store = new SaveFileStore("save", files);
+            var store = new SaveFileStore("save", files, StageOneBattleSim.Loaded());
             Assert.IsTrue(store.SaveRun(pending));
             string committed = files.ReadAllText(System.IO.Path.Combine("save", "save_slot_0.json"));
             files.FailReplace = true;
@@ -805,9 +850,9 @@ namespace DarkLegion.Tests.EditMode
             RunFlow.Forfeit(run);
             var settlement = new SettlementPendingDTO { RunId = run.RunId, Outcome = run.Outcome, ReachedFloor = 1, ReachedStageIndex = 3, MetaSoul = 9, Stats = new MetaStatsDTO { TotalFusion = 2, FloorClearCount = new[] { 1, 0, 0, 0, 0 } }, NewAchievements = { "ACH_TEST" } };
             var save = SaveJson.Read(SaveJson.Write(RunSave.CaptureSettlement(run, settlement)));
-            Assert.AreEqual(RunOutcome.Forfeit, RunSave.Restore(save).Outcome);
+            Assert.AreEqual(RunOutcome.Forfeit, RunSave.Restore(save, StageOneBattleSim.Loaded()).Outcome);
             var files = new MemorySaveFileSystem();
-            var store = new SaveFileStore("save", files);
+            var store = new SaveFileStore("save", files, StageOneBattleSim.Loaded());
 
             Assert.IsTrue(store.ApplySettlement(save.Settlement));
             Assert.IsTrue(store.ApplySettlement(save.Settlement));
@@ -825,7 +870,7 @@ namespace DarkLegion.Tests.EditMode
             var run = RunFlow.NewRun("RUN-TUTORIAL-SAVE", 26, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" }, tutorialEnabled: true);
             run.TutorialCompleted = true;
             var save = RunSave.Capture(run, RunSavePhase.Map);
-            var store = new SaveFileStore("save", new MemorySaveFileSystem());
+            var store = new SaveFileStore("save", new MemorySaveFileSystem(), StageOneBattleSim.Loaded());
 
             Assert.IsTrue(store.SaveRun(save));
             Assert.IsTrue(store.LoadRun().TutorialCompleted);
@@ -844,7 +889,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(session.Choose(1));
             Assert.AreEqual(75, run.CurrentHp);
             var save = SaveJson.Read(SaveJson.Write(RunSave.CaptureEventPending(run, session.CapturePending())));
-            var restoredRun = RunSave.Restore(save);
+            var restoredRun = RunSave.Restore(save, StageOneBattleSim.Loaded());
             int hp = restoredRun.CurrentHp;
             int continued = 0;
             var restoredSession = EventScreenSession.RestorePending(restoredRun, data, save.Reward.Event, _ => { continued++; RunFlow.CompleteNode(restoredRun); });
@@ -870,7 +915,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(9, run.Gold, "선택 중에는 비용을 적용하지 않는다");
             Assert.IsTrue(session.SelectCard(1));
             var save = SaveJson.Read(SaveJson.Write(RunSave.CaptureEventPending(run, session.CapturePending())));
-            var restored = RunSave.Restore(save);
+            var restored = RunSave.Restore(save, StageOneBattleSim.Loaded());
             var pending = EventScreenSession.RestorePending(restored, data, save.Reward.Event);
 
             Assert.AreEqual(EventScreenPhase.Picking, pending.Phase);
@@ -894,7 +939,7 @@ namespace DarkLegion.Tests.EditMode
                 Outcome = new EventOutcome { NodeId = run.CurrentNodeId, EventId = "EVT_SOUL_PRISON", Option = 1, HpDelta = -12, ForcedBattle = true, Confirmed = true },
                 Choice = new EventChoice(), Result = new EventScreenResult { NodeId = run.CurrentNodeId, EventId = "EVT_SOUL_PRISON", Option = 1, HpBefore = 80, HpAfter = 68, MaxHpBefore = 80, MaxHpAfter = 80, ForcedBattle = true, RunOutcome = RunOutcome.InProgress } };
             var save = SaveJson.Read(SaveJson.Write(RunSave.CaptureForcedBattleEntry(run, pending)));
-            var restored = RunSave.Restore(save);
+            var restored = RunSave.Restore(save, StageOneBattleSim.Loaded());
 
             Assert.AreEqual(RunSavePhase.BattleEntry, save.Phase);
             Assert.AreEqual(68, restored.CurrentHp);
@@ -912,20 +957,20 @@ namespace DarkLegion.Tests.EditMode
             var pending = new EventPendingDTO { NodeId = run.CurrentNodeId, EventId = "EVT_SOUL_PRISON", Phase = EventScreenPhase.Result,
                 Outcome = new EventOutcome { NodeId = run.CurrentNodeId, EventId = "EVT_SOUL_PRISON", Option = 1, ForcedBattle = true, Confirmed = true },
                 Choice = new EventChoice(), Result = new EventScreenResult { NodeId = run.CurrentNodeId, EventId = "EVT_SOUL_PRISON", Option = 1, Text = "전투", HpBefore = 80, HpAfter = 80, MaxHpBefore = 80, MaxHpAfter = 80, ForcedBattle = true, RunOutcome = RunOutcome.InProgress } };
-            var store = new SaveFileStore("save", new MemorySaveFileSystem());
+            var store = new SaveFileStore("save", new MemorySaveFileSystem(), StageOneBattleSim.Loaded());
 
             Assert.IsTrue(store.SaveEventResult(run, pending));
             Assert.IsTrue(store.ContinueEventAndPersist(store.LoadRun()));
             var save = store.LoadRun();
             Assert.AreEqual(RunSavePhase.BattleEntry, save.Phase);
             Assert.IsTrue(save.BattleEntryEvent.Outcome.ForcedBattle);
-            Assert.AreEqual("F1-N3", RunSave.Restore(save).CurrentNodeId);
+            Assert.AreEqual("F1-N3", RunSave.Restore(save, StageOneBattleSim.Loaded()).CurrentNodeId);
         }
 
         [Test]
         public void DeleteSettledRun_PreservesSlotUntilMetaPayoutIsCommitted()
         {
-            var store = new SaveFileStore("save", new MemorySaveFileSystem());
+            var store = new SaveFileStore("save", new MemorySaveFileSystem(), StageOneBattleSim.Loaded());
             Assert.IsFalse(store.HasRunSlot);
             var run = Floor2BossEntry();
             RunFlow.Forfeit(run);
@@ -944,7 +989,7 @@ namespace DarkLegion.Tests.EditMode
         public void ReplaceActiveRun_PreservesSlotOnFailureAndRejectsRepeatedConfirmation()
         {
             var files = new MemorySaveFileSystem();
-            var store = new SaveFileStore("save", files);
+            var store = new SaveFileStore("save", files, StageOneBattleSim.Loaded());
             var previous = RunSave.Capture(Floor2BossEntry(), RunSavePhase.Map);
             var newRun = RunFlow.NewRun("NEW-RUN", 99, "NEC", 80, StageOneBattleSim.NecStartDeck, Array.Empty<string>());
             var next = RunSave.Capture(newRun, RunSavePhase.Map);
@@ -981,7 +1026,7 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void CheckpointDiagnostics_DistinguishesMissingCheckpointAndRejectedAction()
         {
-            var store = new SaveFileStore("isolated", new MemorySaveFileSystem());
+            var store = new SaveFileStore("isolated", new MemorySaveFileSystem(), StageOneBattleSim.Loaded());
             var before = RunSave.Capture(ShopRun(), RunSavePhase.Map);
             Assert.IsFalse(store.EnterShopAndPersist(before, StageOneBattleSim.Loaded()));
             Assert.AreEqual("CHECKPOINT_MISSING", store.LastCheckpointDiagnostic.Code);
@@ -992,7 +1037,7 @@ namespace DarkLegion.Tests.EditMode
         public void CheckpointDiagnostics_ClassifiesFailuresAndClearsPreviousResult()
         {
             var files = new MemorySaveFileSystem();
-            var store = new SaveFileStore("isolated", files);
+            var store = new SaveFileStore("isolated", files, StageOneBattleSim.Loaded());
             var data = StageOneBattleSim.Loaded();
             var before = RunSave.Capture(ShopRun(), RunSavePhase.Map);
             Assert.IsFalse(store.EnterShopAndPersist(null, data));
@@ -1045,13 +1090,13 @@ namespace DarkLegion.Tests.EditMode
         {
             var data = StageOneBattleSim.Loaded();
             var run = ShopRun(floor);
-            var store = new SaveFileStore("shop", new MemorySaveFileSystem());
+            var store = new SaveFileStore("shop", new MemorySaveFileSystem(), StageOneBattleSim.Loaded());
             var before = RunSave.Capture(run, RunSavePhase.Map);
             Assert.IsTrue(store.SaveRun(before));
             Assert.IsTrue(store.EnterShopAndPersist(before, data));
             Assert.IsFalse(store.EnterShopAndPersist(before, data));
 
-            var restored = RunSave.Restore(store.LoadRun());
+            var restored = RunSave.Restore(store.LoadRun(), StageOneBattleSim.Loaded());
             var offers = ShopFlow.Offers(restored, data);
             Assert.AreEqual(7, offers.Count);
             Assert.AreEqual(5, offers.Take(5).Select(x => x.Id).Distinct().Count());
@@ -1060,12 +1105,12 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(25, offers[6].Price);
 
             var other = ShopRun(floor);
-            var secondStore = new SaveFileStore("shop2", new MemorySaveFileSystem());
+            var secondStore = new SaveFileStore("shop2", new MemorySaveFileSystem(), StageOneBattleSim.Loaded());
             var otherSave = RunSave.Capture(other, RunSavePhase.Map);
             Assert.IsTrue(secondStore.SaveRun(otherSave));
             Assert.IsTrue(secondStore.EnterShopAndPersist(otherSave, data));
             CollectionAssert.AreEqual(offers.Select(x => x.Id),
-                ShopFlow.Offers(RunSave.Restore(secondStore.LoadRun()), data).Select(x => x.Id));
+                ShopFlow.Offers(RunSave.Restore(secondStore.LoadRun(), StageOneBattleSim.Loaded()), data).Select(x => x.Id));
         }
 
         [Test]
@@ -1073,13 +1118,13 @@ namespace DarkLegion.Tests.EditMode
         {
             var data = StageOneBattleSim.Loaded();
             var files = new MemorySaveFileSystem();
-            var store = new SaveFileStore("shop", files);
+            var store = new SaveFileStore("shop", files, StageOneBattleSim.Loaded());
             var initial = RunSave.Capture(ShopRun(), RunSavePhase.Map);
             Assert.IsTrue(store.SaveRun(initial));
             Assert.IsTrue(store.EnterShopAndPersist(initial, data));
 
             var open = store.LoadRun();
-            var card = ShopFlow.Offers(RunSave.Restore(open), data)[0];
+            var card = ShopFlow.Offers(RunSave.Restore(open, StageOneBattleSim.Loaded()), data)[0];
             var serialized = SaveJson.Write(open);
             files.FailReplace = true;
             Assert.IsFalse(store.BuyShopItemAndPersist(open, data, card.Slot));
@@ -1100,7 +1145,7 @@ namespace DarkLegion.Tests.EditMode
         public void Shop_RefreshKeepsSoldAndNonCardSlotsAndChargesAfterFreeRefresh()
         {
             var data = StageOneBattleSim.Loaded();
-            var store = new SaveFileStore("shop", new MemorySaveFileSystem());
+            var store = new SaveFileStore("shop", new MemorySaveFileSystem(), StageOneBattleSim.Loaded());
             var initial = RunSave.Capture(ShopRun(), RunSavePhase.Map);
             Assert.IsTrue(store.SaveRun(initial));
             Assert.IsTrue(store.EnterShopAndPersist(initial, data));
@@ -1134,7 +1179,7 @@ namespace DarkLegion.Tests.EditMode
             int curse = run.AddCard("CUR_003").InstanceId;
             int locked = run.AddCard("CUR_004").InstanceId;
             var data = StageOneBattleSim.Loaded();
-            var store = new SaveFileStore("shop", new MemorySaveFileSystem());
+            var store = new SaveFileStore("shop", new MemorySaveFileSystem(), StageOneBattleSim.Loaded());
             var initial = RunSave.Capture(run, RunSavePhase.Map);
             Assert.IsTrue(store.SaveRun(initial));
             Assert.IsTrue(store.EnterShopAndPersist(initial, data));
@@ -1161,7 +1206,7 @@ namespace DarkLegion.Tests.EditMode
             int curse = run.AddCard("CUR_003").InstanceId;
             int locked = run.AddCard("CUR_004").InstanceId;
             var data = StageOneBattleSim.Loaded();
-            var store = new SaveFileStore("shop", new MemorySaveFileSystem());
+            var store = new SaveFileStore("shop", new MemorySaveFileSystem(), StageOneBattleSim.Loaded());
             var entry = RunSave.Capture(run, RunSavePhase.BattleEntry);
             Assert.IsTrue(store.SaveRun(entry));
             Assert.IsFalse(store.UseConsumableAndPersist(entry, data, 0));
@@ -1175,7 +1220,7 @@ namespace DarkLegion.Tests.EditMode
             CollectionAssert.AreEqual(new[] { "CON_PURIFY" }, healed.Consumables);
             Assert.IsFalse(store.UseConsumableAndPersist(healed, data, 0, locked));
             Assert.IsTrue(store.UseConsumableAndPersist(healed, data, 0, curse));
-            var restored = RunSave.Restore(store.LoadRun());
+            var restored = RunSave.Restore(store.LoadRun(), StageOneBattleSim.Loaded());
             Assert.IsEmpty(restored.Consumables);
             Assert.IsFalse(restored.Deck.Any(c => c.InstanceId == curse));
             var battle = RunBattle.Start(restored, data);
@@ -1191,13 +1236,13 @@ namespace DarkLegion.Tests.EditMode
             var run = ShopRun(4);
             run.Gold = 145;
             run.Consumables.AddRange(new[] { "CON_HP_SMALL", "CON_PURIFY" });
-            var store = new SaveFileStore("shop", new MemorySaveFileSystem());
+            var store = new SaveFileStore("shop", new MemorySaveFileSystem(), StageOneBattleSim.Loaded());
             var initial = RunSave.Capture(run, RunSavePhase.Map);
             Assert.IsTrue(store.SaveRun(initial));
             Assert.IsTrue(store.EnterShopAndPersist(initial, data));
 
             var open = store.LoadRun();
-            var stock = ShopFlow.Offers(RunSave.Restore(open), data);
+            var stock = ShopFlow.Offers(RunSave.Restore(open, StageOneBattleSim.Loaded()), data);
             Assert.IsTrue(store.BuyShopItemAndPersist(open, data, 5));
             var afterRelic = store.LoadRun();
             Assert.AreEqual(25, afterRelic.Gold);
@@ -1206,7 +1251,7 @@ namespace DarkLegion.Tests.EditMode
 
             var full = ShopRun(4);
             full.Consumables.AddRange(new[] { "CON_HP_SMALL", "CON_PURIFY", "CON_HP_SMALL" });
-            var fullStore = new SaveFileStore("full", new MemorySaveFileSystem());
+            var fullStore = new SaveFileStore("full", new MemorySaveFileSystem(), StageOneBattleSim.Loaded());
             var fullInitial = RunSave.Capture(full, RunSavePhase.Map);
             Assert.IsTrue(fullStore.SaveRun(fullInitial));
             Assert.IsTrue(fullStore.EnterShopAndPersist(fullInitial, data));
@@ -1227,8 +1272,8 @@ namespace DarkLegion.Tests.EditMode
         {
             var data = StageOneBattleSim.Loaded();
             var files = new MemorySaveFileSystem();
-            var a = new SaveFileStore("shop", files);
-            var b = new SaveFileStore("shop", files);
+            var a = new SaveFileStore("shop", files, StageOneBattleSim.Loaded());
+            var b = new SaveFileStore("shop", files, StageOneBattleSim.Loaded());
             var initial = RunSave.Capture(ShopRun(), RunSavePhase.Map);
             Assert.IsTrue(a.SaveRun(initial));
             Assert.IsTrue(a.EnterShopAndPersist(initial, data));
@@ -1245,7 +1290,7 @@ namespace DarkLegion.Tests.EditMode
         public void Shop_TwoFloorRunStillUsesEventAndCannotOpenShop()
         {
             var run = ShopRun(2, RunMode.TwoFloors);
-            var store = new SaveFileStore("stage-one", new MemorySaveFileSystem());
+            var store = new SaveFileStore("stage-one", new MemorySaveFileSystem(), StageOneBattleSim.Loaded());
             var before = RunSave.Capture(run, RunSavePhase.Map);
             Assert.IsTrue(store.SaveRun(before));
             Assert.AreEqual(NodeKind.Event, RunMap.KindOf(run.Floor, run.Node, run.Stage1Build));

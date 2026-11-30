@@ -22,7 +22,7 @@ namespace DarkLegion.Tests.EditMode
         public void SetUp()
         {
             _dir = Path.Combine(Path.GetTempPath(), "dl-shop-" + Guid.NewGuid().ToString("N"));
-            _store = new SaveFileStore(_dir);
+            _store = new SaveFileStore(_dir, StageOneBattleSim.Loaded());
         }
 
         [TearDown]
@@ -77,7 +77,7 @@ namespace DarkLegion.Tests.EditMode
             return _store.LoadRun();
         }
 
-        static ShopSnapshot Snap(SaveData save) => ShopScreenSession.Capture(RunSave.Restore(save), Data);
+        static ShopSnapshot Snap(SaveData save) => ShopScreenSession.Capture(RunSave.Restore(save, StageOneBattleSim.Loaded()), Data);
 
         [Test]
         public void Shop_ShowsFiveCardsOneRelicOneConsumableWithPricesGoldAndLimits()
@@ -131,7 +131,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(120, relic.Price);
             Assert.IsTrue(_store.BuyShopItemAndPersist(open, Data, relic.Slot));
             var saved = _store.LoadRun();
-            var restored = RunSave.Restore(saved);
+            var restored = RunSave.Restore(saved, StageOneBattleSim.Loaded());
             Assert.AreEqual(380, restored.Gold);
             Assert.AreEqual(1, restored.Relics.Count(id => id == remaining));
             Assert.IsTrue(Snap(saved).Offers.Single(o => o.Id == remaining).Sold);
@@ -222,10 +222,10 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(after.Offers.Single(o => o.Slot == card.Slot).Sold);
             Assert.IsFalse(after.Offers.Single(o => o.Slot == card.Slot).CanBuy);
             CollectionAssert.AreEqual(before.Offers.Select(o => o.Id), after.Offers.Select(o => o.Id));
-            Assert.AreEqual(11, RunSave.Restore(_store.LoadRun()).Deck.Count);
+            Assert.AreEqual(11, RunSave.Restore(_store.LoadRun(), StageOneBattleSim.Loaded()).Deck.Count);
 
             // 재진입: 같은 노드를 다시 열어도 새 진열을 뽑지 않는다.
-            var again = RunSave.Restore(_store.LoadRun());
+            var again = RunSave.Restore(_store.LoadRun(), StageOneBattleSim.Loaded());
             Assert.IsTrue(ShopScreenSession.IsOpen(again, Data));
             Assert.IsFalse(_store.EnterShopAndPersist(_store.LoadRun(), Data));
             CollectionAssert.AreEqual(after.Offers.Select(o => (o.Slot, o.Id, o.Sold)), Snap(_store.LoadRun()).Offers.Select(o => (o.Slot, o.Id, o.Sold)));
@@ -285,7 +285,7 @@ namespace DarkLegion.Tests.EditMode
         {
             var open = OpenShop(ShopRun(500));
             Assert.IsTrue(_store.LeaveShopAndPersist(open));
-            var run = RunSave.Restore(_store.LoadRun());
+            var run = RunSave.Restore(_store.LoadRun(), StageOneBattleSim.Loaded());
             Assert.IsNull(run.Shop);
             Assert.AreEqual("F3-N7", run.CurrentNodeId);
             Assert.IsFalse(ShopScreenSession.IsOpen(run, Data));
@@ -320,7 +320,7 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void Consumables_AreBlockedInsideShop()
         {
-            var run = RunSave.Restore(OpenShop(ShopRun()));
+            var run = RunSave.Restore(OpenShop(ShopRun()), StageOneBattleSim.Loaded());
             run.Consumables.Add("CON_HP_SMALL");
             var slot = ConsumableScreen.Capture(run, Data).Slots[0];
             Assert.IsFalse(slot.Usable);
@@ -341,13 +341,13 @@ namespace DarkLegion.Tests.EditMode
 
             Assert.IsFalse(_store.UseConsumableAndPersist(map, Data, 1, null), "정화의 물은 대상이 필요하다");
             AssertSaveSucceeded(_store.UseConsumableAndPersist(map, Data, 0, null));
-            var healed = RunSave.Restore(_store.LoadRun());
+            var healed = RunSave.Restore(_store.LoadRun(), StageOneBattleSim.Loaded());
             Assert.AreEqual(55, healed.CurrentHp);
             CollectionAssert.AreEqual(new[] { "CON_PURIFY" }, healed.Consumables);
 
             Assert.IsFalse(_store.UseConsumableAndPersist(_store.LoadRun(), Data, 0, 999), "저주가 아닌 대상");
             AssertSaveSucceeded(_store.UseConsumableAndPersist(_store.LoadRun(), Data, 0, curseId));
-            var purified = RunSave.Restore(_store.LoadRun());
+            var purified = RunSave.Restore(_store.LoadRun(), StageOneBattleSim.Loaded());
             Assert.IsEmpty(purified.Consumables);
             Assert.AreEqual(deckBefore - 1, purified.Deck.Count);
             Assert.AreEqual(55, purified.CurrentHp);
@@ -372,15 +372,15 @@ namespace DarkLegion.Tests.EditMode
             var run = SanctuaryRun();
             var map = RunSave.Capture(run, RunSavePhase.Map);
             Assert.IsTrue(_store.SaveRun(map));
-            var before = new RunMapSession(RunSave.Restore(map), Data).Capture();
+            var before = new RunMapSession(RunSave.Restore(map, StageOneBattleSim.Loaded()), Data).Capture();
             Assert.IsFalse(before.FreeFusionPending);
 
             Assert.IsTrue(_store.VisitFusionSanctuaryAndPersist(map));
             var saved = _store.LoadRun();
-            var after = new RunMapSession(RunSave.Restore(saved), Data).Capture();
+            var after = new RunMapSession(RunSave.Restore(saved, StageOneBattleSim.Loaded()), Data).Capture();
             Assert.IsTrue(after.FreeFusionPending);
             Assert.AreEqual(before.FusionCharge + 1, after.FusionCharge, "노드 3은 어느 종류든 충전 +1 (D-66)");
-            Assert.AreEqual("F3-N4", RunSave.Restore(saved).CurrentNodeId);
+            Assert.AreEqual("F3-N4", RunSave.Restore(saved, StageOneBattleSim.Loaded()).CurrentNodeId);
             Assert.IsFalse(_store.VisitFusionSanctuaryAndPersist(map), "같은 저장으로 다시 받을 수 없다");
         }
 

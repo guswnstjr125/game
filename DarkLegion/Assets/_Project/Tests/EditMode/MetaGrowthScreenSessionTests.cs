@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using DarkLegion.Core;
+using DarkLegion.Tests.EditMode;
 using NUnit.Framework;
 
 namespace DarkLegion.Tests
@@ -47,7 +48,7 @@ namespace DarkLegion.Tests
         public void MetaScreen_PurchaseUsesCoreRulesAndPersistsWithoutDuplicateCharge()
         {
             var files = new MemoryFiles();
-            var store = new SaveFileStore("meta-ui", files);
+            var store = new SaveFileStore("meta-ui", files, StageOneBattleSim.Loaded());
             var meta = MetaSaveDTO.New();
             meta.MetaSoul = 80;
             Assert.IsTrue(store.SaveMeta(meta));
