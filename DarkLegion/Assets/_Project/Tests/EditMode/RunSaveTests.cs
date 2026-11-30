@@ -67,6 +67,14 @@ namespace DarkLegion.Tests.EditMode
             var data = StageOneBattleSim.Loaded();
             var files = new MemorySaveFileSystem();
             var store = new SaveFileStore("emergency-isolated", files, data);
+            var meta = MetaSaveDTO.New();
+            meta.MetaSoul = 37;
+            meta.MetaSigil = 4;
+            meta.AchievementFlags["ACH_TEST"] = true;
+            meta.UnlockedCards.Add("UNL_CARD_RARE_T1");
+            Assert.IsTrue(store.SaveMeta(meta));
+            string metaPath = System.IO.Path.Combine("emergency-isolated", SaveFileStore.MetaFileName);
+            string beforeMeta = files.ReadAllText(metaPath);
             var map = RunMapSession.NewNecRun(data, 9, false);
             Assert.IsTrue(store.SaveRun(RunSave.Capture(map.Run, RunSavePhase.BattleEntry)));
             string path = System.IO.Path.Combine("emergency-isolated", SaveFileStore.RunFileName);
@@ -78,7 +86,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(BattleOutcome.EmergencyStopped, session.Context.EvaluateOutcome());
             Assert.AreEqual(BattleOutcome.EmergencyStopped, map.Result().Battle);
             Assert.AreEqual(before, files.ReadAllText(path));
-            Assert.IsFalse(files.Exists(System.IO.Path.Combine("emergency-isolated", SaveFileStore.MetaFileName)));
+            Assert.AreEqual(beforeMeta, files.ReadAllText(metaPath));
             var retry = new RunMapSession(RunSave.Restore(store.LoadRun(), data), data).EnterBattle();
             Assert.AreEqual(80, retry.Context.Player.CurrentHP);
             Assert.AreEqual(BattleOutcome.None, retry.Context.Outcome);
