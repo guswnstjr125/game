@@ -126,7 +126,7 @@ public class MapSaveDTO
 | `Relics` | 소유 유물 ID는 `RelicSaveDTO.RelicId`에 저장한다. 유물별 사용 여부와 카운터는 해당 DTO 필드로 왕복한다. |
 | `VisitedNodeIds`, `NodeEventIds`, `CurrentNodeId` | `Map`에 저장한다. 현재 노드 ID는 층과 노드 인덱스에서 D-73 형식으로 계산한다. |
 | `Stage1Build`, `LastFloor` | 런 저장 v1은 2층, v2는 5층으로 복원한다. v1을 v2로 변환하지 않는다 (D-59·D-66). |
-| v2 확장 | 시작 Crystal, 시작 시 희귀도·유물 해금 스냅샷, 최후의 심판 사용 플래그, 런 통계를 저장한다. 구 v2에서 누락된 시작 Crystal은 3, 누락된 플래그·런 집계는 빈 기본값을 적용한다. |
+| v2 확장 | 시작 Crystal, 시작 시 희귀도·유물 해금 스냅샷, 최후의 심판 사용 플래그, 런 통계를 저장한다. 구 v2에서 누락된 시작 Crystal은 3, 누락된 희귀도 플래그는 false, 유물 언락 스냅샷은 빈 목록, 런 집계는 초기 상태로 복원한다. 진행 중인 런을 현재 메타 값으로 다시 초기화하지 않는다. |
 | 전투 전용 상태 | 턴·Wave·큐·전투 난수 커서·현재 전투 Crystal·전투 중 유닛 상태는 저장하지 않는다. 무료 융합권의 전투 내 사용 여부도 전투 진입 재시작 정책을 따른다. |
 
 `Map`과 `BattleEntry`로 복구한 런은 진행 중 상태다. `RewardPending`은 저장된 후보·선택을 열고, 보상을 확정할 때 지급과 다음 상태를 함께 반영한다. 최종 보스의 전투 승리 후에도 `RewardPending`은 진행 중 런으로 복원한다. 최종 보상·노드 완료가 확정되면 `SettlementPending`으로 전환한다. `SettlementPending`은 저장된 종료 결과로 §4의 정산을 재개한다.
