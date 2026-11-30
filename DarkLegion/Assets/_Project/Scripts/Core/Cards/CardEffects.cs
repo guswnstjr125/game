@@ -285,11 +285,7 @@ namespace DarkLegion.Core
                 // 피의 의식: 지정 아군 희생 + Crystal 보너스 1 (강화 2), Exhaust (D-20·D-24)
                 Target = CardTarget.SelectedAlly,
                 Validate = (c, p) => !((RuntimeMonster)p.Target).IsSoulbound,
-                Enqueue = (c, p) =>
-                {
-                    c.Sacrifice((RuntimeMonster)p.Target);
-                    c.Queue.EnqueueMain(Fx("BloodRiteBonus", x => x.Player.CurrentCrystal += (int)p.P("CrystalBonus", 1)));
-                }
+                Enqueue = (c, p) => c.Sacrifice((RuntimeMonster)p.Target, (int)p.P("CrystalBonus", 1))
             },
             ["NEC_ACT_002"] = new CardHandler
             {
@@ -377,6 +373,17 @@ namespace DarkLegion.Core
                 // 타락한 의지: 아군 몬스터 1마리 Weak 2턴. 아군이 없으면 쓸 수 없다. Exhaust
                 Target = CardTarget.SelectedAlly,
                 Enqueue = (c, p) => c.Queue.EnqueueMain(Fx("CorruptWill", x => p.Target.Statuses.Apply(StatusType.Weak, (int)p.P("Duration", 2), x)))
+            },
+            ["CUR_005"] = new CardHandler
+            {
+                // 망각: 사용한 저주는 카드 사용 경로에서 먼저 Exhaust로 이동한다.
+                Target = CardTarget.None,
+                Enqueue = (c, p) => c.Queue.EnqueueMain(Fx("Oblivion", x =>
+                {
+                    var deck = x.Player.Deck;
+                    if (deck.Hand.Count > 0)
+                        deck.ExhaustFromHand(deck.Hand[x.Random.Next(0, deck.Hand.Count)]);
+                }))
             },
             ["NEU_MON_002"] = new CardHandler
             {
@@ -474,8 +481,8 @@ namespace DarkLegion.Core
     /// </summary>
     public static class CurseEffects
     {
-        /// <summary>동작이 구현된 저주 (핸들러 검사, `38` §5). CUR_003은 사용 효과라 CardEffects에 있다.</summary>
-        public static readonly IReadOnlyList<string> Implemented = new[] { "CUR_002", "CUR_003", "CUR_004" };
+        /// <summary>동작이 구현된 저주 (핸들러 검사, `38` §5). CUR_003·005는 사용 효과라 CardEffects에 있다.</summary>
+        public static readonly IReadOnlyList<string> Implemented = new[] { "CUR_002", "CUR_003", "CUR_004", "CUR_005" };
 
         public static void OnDrawn(BattleContext c, RuntimeCard card)
         {

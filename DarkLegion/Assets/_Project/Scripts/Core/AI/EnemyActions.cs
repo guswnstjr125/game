@@ -213,7 +213,12 @@ namespace DarkLegion.Core
                     }
                     return ctx.Field.FrontLine(TeamType.Player) ?? ctx.Player;
                 default:
-                    return ctx.Field.FrontLine(TeamType.Player) ?? ctx.Player;
+                    for (int i = 0; i < BattleField.AllySlotCount; i++)
+                    {
+                        if (ctx.Field.At(TeamType.Player, (SlotPosition)i) is RuntimeMonster ally && allies.Contains(ally))
+                            return ally;
+                    }
+                    return ctx.Player;
             }
         }
 

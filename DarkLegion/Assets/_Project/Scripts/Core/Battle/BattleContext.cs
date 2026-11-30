@@ -425,7 +425,9 @@ namespace DarkLegion.Core
         /// 희생 요청 (`13` §2). Player Phase에서만, 아군 몬스터만, Soulbound 불가. Bind는 막지 않는다 (`11` §2).
         /// 통과하면 대상을 예약하고 SacrificeAction을 Main 큐에 넣는다 (즉시 제거 금지).
         /// </summary>
-        public SacrificeResult Sacrifice(RuntimeMonster target)
+        public SacrificeResult Sacrifice(RuntimeMonster target) => Sacrifice(target, 0);
+
+        internal SacrificeResult Sacrifice(RuntimeMonster target, int crystalBonus)
         {
             if (State != BattleState.PlayerPhase) return SacrificeResult.InvalidPhase;
             if (target == null || !Allies.Contains(target)) return SacrificeResult.NotAlly;
@@ -433,7 +435,7 @@ namespace DarkLegion.Core
             if (target.SacrificeReserved) return SacrificeResult.AlreadyReserved;
             if (target.IsSoulbound) return SacrificeResult.Soulbound;
             target.SacrificeReserved = true; // 예약만 한다. 칸과 타겟팅은 SacrificeAction이 실행될 때까지 그대로 (`13` §2.2)
-            Queue.EnqueueMain(new SacrificeAction { Target = target });
+            Queue.EnqueueMain(new SacrificeAction { Target = target, CrystalBonus = crystalBonus });
             return SacrificeResult.Ok;
         }
 
