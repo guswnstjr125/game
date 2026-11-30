@@ -13,6 +13,41 @@ namespace DarkLegion.Sim.Tests
     /// </summary>
     public class SimPolicyTests
     {
+        sealed class EmergencyPolicy : IBattlePolicy
+        {
+            public string Name => "test";
+            public int RejectedPlays => 0;
+            public bool HitActionLimit => false;
+            public string BlockReason => null;
+            public IReadOnlyList<string> Notes => System.Array.Empty<string>();
+            public PolicyTally Tally { get; } = new PolicyTally();
+            public void BeginBattle() { }
+            public void PlayMainPhase(BattleContext ctx, int maxActions)
+            {
+                for (int i = 0; i <= BattleLimits.MaxQueueCount; i++)
+                    ctx.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "test", c => { }));
+            }
+            public int ChooseRewardCard(CardCatalog cards, string classId, IReadOnlyList<string> deck, string[] choices) => 0;
+            public int ChooseRewardRelic(string classId, IReadOnlyList<string> owned, string[] choices) => 0;
+        }
+
+        [Test]
+        public void QueueEmergency_IsSimulationErrorAndDoesNotAwardReward()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var map = RunMapSession.NewNecRun(data, 2026, false);
+            var battle = map.EnterBattle();
+            var report = new SimReport();
+            var options = new SimOptions { MaxTurns = 30, MaxActions = 20 };
+            var method = typeof(RunSimulator).GetMethod("Play", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            object[] args = { options, data, null, new EmergencyPolicy(), map.Run, map, battle, NodeKind.Battle, report, null, null };
+            method.Invoke(null, args);
+            Assert.AreEqual("Error", args[9]);
+            Assert.AreEqual("simulation_error", args[10]);
+            Assert.AreEqual("QueueEmergency", report.Battles.Single().StopReason);
+            Assert.IsNull(report.Battles.Single().RewardCard);
+            Assert.AreEqual(RunOutcome.InProgress, map.Run.Outcome);
+        }
         [TestCase("NEC", 4, 80, "NEU_MON_002")]
         // ELE 종료 HP 72: 시드 2026 첫 전투는 5턴이고 틱은 4번이다. D-90으로 틱이 2, 2, 2, 2(합 8)이라 예전 2+3+4+5=14보다 6 높다. 66+6=72.
         [TestCase("ELE", 5, 72, "NEU_ACT_002")]

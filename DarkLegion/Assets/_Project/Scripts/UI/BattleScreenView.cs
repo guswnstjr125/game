@@ -46,12 +46,14 @@ namespace DarkLegion.UI
         Text _modalText;
         RectTransform _reviveScroll;
         Button _resultButton;
+        Button _emergencyTitleButton;
         GameObject _canvasGo;
         GameObject _eventsGo;
         BattleScreenSession _attached;
         GameData _attachedData;
         Action _onResult;
         internal Action OnBattleFinished;
+        internal Action OnEmergencyTitle;
         internal Action OpenPause;
         internal Func<bool> InputBlocked;
 
@@ -554,13 +556,15 @@ namespace DarkLegion.UI
             RebuildHand(snap);
             _outcome.rectTransform.parent.parent.gameObject.SetActive(snap.Outcome != BattleOutcome.None);
             _resultButton.gameObject.SetActive(_onResult != null && snap.Outcome != BattleOutcome.None);
+            _emergencyTitleButton.gameObject.SetActive(snap.Outcome == BattleOutcome.EmergencyStopped && OnEmergencyTitle != null);
+            _resultButton.GetComponentInChildren<Text>().text = snap.Outcome == BattleOutcome.EmergencyStopped ? "재시도" : "결과 보기";
             if (snap.Outcome == BattleOutcome.None)
             {
                 _outcome.text = "";
             }
             else
             {
-                _outcome.text = (snap.Outcome == BattleOutcome.Victory ? "승리" : "패배");
+                _outcome.text = snap.Outcome == BattleOutcome.Victory ? "승리" : snap.Outcome == BattleOutcome.Defeat ? "패배" : "전투가 중단되었습니다";
                 var finished = OnBattleFinished;
                 OnBattleFinished = null;
                 finished?.Invoke();
@@ -778,6 +782,7 @@ namespace DarkLegion.UI
             _outcome = Label(outcomePanel, "", 42);
             _outcome.rectTransform.offsetMin = new Vector2(6f, 80f);
             _resultButton = ActionButton(outcomePanel, "결과 보기", new Vector2(0f, -52f), () => { if (_onResult != null) _onResult(); });
+            _emergencyTitleButton = ActionButton(outcomePanel, "타이틀로", new Vector2(0f, -105f), () => OnEmergencyTitle?.Invoke());
             outcomeBackdrop.gameObject.SetActive(false);
 
             _modalBackdrop = Box(root, new Color(0f, 0f, 0f, 0.35f), 1900, 1080);

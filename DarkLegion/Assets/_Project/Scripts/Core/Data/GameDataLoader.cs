@@ -61,6 +61,7 @@ namespace DarkLegion.Core
     public sealed class GameDataLoadResult
     {
         public CardCatalog Cards { get; } = new CardCatalog();
+        public HashSet<string> RelicIds { get; } = new HashSet<string>();
         public FusionCatalog Fusion { get; } = new FusionCatalog();
         public EnemyKitCatalog EnemyKits { get; } = new EnemyKitCatalog();
         public BossPatternCatalog BossPatterns { get; } = new BossPatternCatalog();
@@ -131,6 +132,7 @@ namespace DarkLegion.Core
         public static GameDataLoadResult Load(GameData data)
         {
             var r = new GameDataLoadResult();
+            foreach (var row in data.Rows("Relics_MVP")) r.RelicIds.Add(row.Str("Relic_ID"));
             var monToCard = MonsterIdToCard(data, r.Errors);
             LoadCards(data, r);
             LoadFusion(data, monToCard, r);

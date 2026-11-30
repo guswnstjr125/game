@@ -44,21 +44,21 @@ namespace DarkLegion.Core
                 Log?.Invoke($"[Queue] trigger depth {action.TriggerDepth} > {BattleLimits.MaxTriggerDepth}, dropped {action}");
                 return false;
             }
-            Enqueue(_trigger, action);
-            return true;
+            return Enqueue(_trigger, action);
         }
 
-        private void Enqueue(Queue<BattleAction> queue, BattleAction action)
+        private bool Enqueue(Queue<BattleAction> queue, BattleAction action)
         {
-            if (EmergencyStopped) return;
-            TotalEnqueued++;
+            if (EmergencyStopped) return false;
             // 한도는 한 번에 쌓인 수다. 전투 전체 누적으로 세면 긴 전투가 비상 정지된다 (`06` §9.5)
             if (_main.Count + _trigger.Count + _death.Count >= BattleLimits.MaxQueueCount)
             {
                 EmergencyCleanup($"queue count > {BattleLimits.MaxQueueCount}");
-                return;
+                return false;
             }
             queue.Enqueue(action);
+            TotalEnqueued++;
+            return true;
         }
 
         public void Process()

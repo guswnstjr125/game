@@ -12,6 +12,77 @@ namespace DarkLegion.Tests.EditMode
     [Category("Stage1")]
     public class RunSaveTests
     {
+        [TestCase("missing-card", false)]
+        [TestCase("CUR_UNKNOWN", false)]
+        [TestCase("missing-relic", true)]
+        public void Restore_RejectsUnknownCatalogIds(string id, bool relic)
+        {
+            var run = RunFlow.NewRun("RUN-INVALID", 1, "NEC", 80, new[] { "NEC_MON_001", "CUR_001" }, new[] { "REL_BLOOD_CHALICE" });
+            var save = RunSave.Capture(run, RunSavePhase.Map);
+            if (relic) save.Relics[0].RelicId = id;
+            else save.Deck[0].CardId = id;
+            Assert.Throws<InvalidOperationException>(() => RunSave.Restore(save, StageOneBattleSim.Loaded()));
+        }
+
+        [Test]
+        public void LoadRun_RejectsUnknownContentWithoutChangingSavedFile()
+        {
+            var files = new MemorySaveFileSystem();
+            var store = new SaveFileStore("isolated-catalog", files, StageOneBattleSim.Loaded());
+            var run = RunFlow.NewRun("RUN-INVALID", 1, "NEC", 80, new[] { "NEC_MON_001", "CUR_001" }, new[] { "REL_BLOOD_CHALICE" });
+            var save = RunSave.Capture(run, RunSavePhase.BattleEntry);
+            save.Deck[0].CardId = "unknown-card";
+            Assert.IsTrue(store.SaveRun(save));
+            string path = System.IO.Path.Combine("isolated-catalog", SaveFileStore.RunFileName);
+            string original = files.ReadAllText(path);
+            var ex = Assert.Throws<InvalidOperationException>(() => store.LoadRun());
+            StringAssert.Contains("unknown card id", ex.Message);
+            Assert.AreEqual(original, files.ReadAllText(path));
+            Assert.IsFalse(files.Exists(System.IO.Path.Combine("isolated-catalog", SaveFileStore.MetaFileName)));
+        }
+
+        [Test]
+        public void Restore_CatalogAllowsKnownCardCurseAndRelic()
+        {
+            var run = RunFlow.NewRun("RUN-VALID", 1, "NEC", 80, new[] { "NEC_MON_001", "CUR_001" }, new[] { "REL_BLOOD_CHALICE" });
+            var restored = RunSave.Restore(RunSave.Capture(run, RunSavePhase.Map), StageOneBattleSim.Loaded());
+            CollectionAssert.AreEqual(new[] { "NEC_MON_001", "CUR_001" }, restored.Deck.Select(c => c.CardId));
+            CollectionAssert.AreEqual(new[] { "REL_BLOOD_CHALICE" }, restored.Relics);
+        }
+
+        [Test]
+        public void Restore_RejectsUnknownPendingRewardBeforeSelection()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var run = RunFlow.NewRun("RUN-REWARD-INVALID", 1, "NEC", 80, new[] { "NEC_MON_001" }, new[] { "REL_BLOOD_CHALICE" });
+            var reward = RewardFlow.ForBattle(run, NodeKind.Battle, data);
+            var save = RunSave.CaptureRewardPending(run, reward);
+            save.Reward.CardChoices[0] = "unknown-reward-card";
+            Assert.Throws<InvalidOperationException>(() => RunSave.Restore(save, data));
+        }
+
+        [Test]
+        public void Emergency_PreservesStoredCheckpointAndMetaForRetry()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var files = new MemorySaveFileSystem();
+            var store = new SaveFileStore("emergency-isolated", files, data);
+            var map = RunMapSession.NewNecRun(data, 9, false);
+            Assert.IsTrue(store.SaveRun(RunSave.Capture(map.Run, RunSavePhase.BattleEntry)));
+            string path = System.IO.Path.Combine("emergency-isolated", SaveFileStore.RunFileName);
+            string before = files.ReadAllText(path);
+            var session = map.EnterBattle();
+            session.Context.Player.CurrentHP = 1;
+            for (int i = 0; i <= BattleLimits.MaxQueueCount; i++)
+                session.Context.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "test", c => { }));
+            Assert.AreEqual(BattleOutcome.EmergencyStopped, session.Context.EvaluateOutcome());
+            Assert.AreEqual(BattleOutcome.EmergencyStopped, map.Result().Battle);
+            Assert.AreEqual(before, files.ReadAllText(path));
+            Assert.IsFalse(files.Exists(System.IO.Path.Combine("emergency-isolated", SaveFileStore.MetaFileName)));
+            var retry = new RunMapSession(RunSave.Restore(store.LoadRun(), data), data).EnterBattle();
+            Assert.AreEqual(80, retry.Context.Player.CurrentHP);
+            Assert.AreEqual(BattleOutcome.None, retry.Context.Outcome);
+        }
         [Test]
         public void FusionCatalyst_PromotedCardSurvivesResumeAndReceivesBloodSealHp()
         {

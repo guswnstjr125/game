@@ -678,6 +678,7 @@ namespace DarkLegion.Core
             _busy = true;
             bool ok = act();
             if (ok) Context.Queue.Process();
+            if (Context.Queue.EmergencyStopped) Context.EvaluateOutcome();
             _busy = false;
             if (!ok) return false;
             after?.Invoke();
@@ -693,7 +694,7 @@ namespace DarkLegion.Core
 
         public void Settle()
         {
-            if (_finished || Context.Outcome == BattleOutcome.None) return;
+            if (_finished || Context.Outcome == BattleOutcome.None || Context.Outcome == BattleOutcome.EmergencyStopped) return;
             RunBattle.Finish(_run, Context);
             _finished = true;
         }

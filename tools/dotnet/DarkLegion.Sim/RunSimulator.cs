@@ -177,6 +177,14 @@ namespace DarkLegion.Sim
                     return run;
                 }
                 policy.PlayMainPhase(battle, options.MaxActions);
+                if (battle.Queue.EmergencyStopped)
+                {
+                    battle.EvaluateOutcome();
+                    Record(null, null, "QueueEmergency");
+                    status = "Error";
+                    reason = "simulation_error";
+                    return run;
+                }
                 if (watch != null && policy.HitActionLimit) watch.ActionLimit = true;
                 if (battle.State == BattleState.WaitingReplace || battle.State == BattleState.WaitingDiscard)
                 {
@@ -212,6 +220,13 @@ namespace DarkLegion.Sim
                 battle.StartPlayerTurn();
             }
 
+            if (battle.Queue.EmergencyStopped || battle.Outcome == BattleOutcome.EmergencyStopped)
+            {
+                Record(null, null, "QueueEmergency");
+                status = "Error";
+                reason = "simulation_error";
+                return run;
+            }
             var view = map.Result();
             int settledHp = run.CurrentHp;
             if (battle.Outcome == BattleOutcome.Defeat)

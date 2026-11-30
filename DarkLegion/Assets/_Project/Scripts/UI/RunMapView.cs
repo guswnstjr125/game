@@ -289,7 +289,7 @@ namespace DarkLegion.UI
             if (!_forfeitRoot.gameObject.activeSelf || _errorRoot.gameObject.activeSelf) return;
             Attempt(() =>
             {
-                var run = RunSave.Restore(_checkpoint);
+                var run = RestoreRun(_checkpoint);
                 RunFlow.Forfeit(run);
                 WriteCheckpoint(RunSave.CaptureSettlement(run, Settlement(run)));
                 _forfeitRoot.gameObject.SetActive(false);
@@ -319,7 +319,7 @@ namespace DarkLegion.UI
             _battleGo = null;
         }
 
-        void ShowTitle()
+        void ShowTitle(bool preserveCheckpoint = false)
         {
             _title.gameObject.SetActive(true);
             _classRoot.gameObject.SetActive(false);
@@ -328,11 +328,11 @@ namespace DarkLegion.UI
             _mapRoot.gameObject.SetActive(false);
             _status.text = "";
             _continue.interactable = false;
-            _checkpoint = null;
+            if (!preserveCheckpoint) _checkpoint = null;
             try
             {
-                _checkpoint = _store.LoadRun();
-                if (_checkpoint != null) RunSave.Restore(_checkpoint);
+                if (!preserveCheckpoint) _checkpoint = _store.LoadRun();
+                if (_checkpoint != null) RestoreRun(_checkpoint);
                 _continue.interactable = _checkpoint != null;
             }
             catch (Exception ex) { _status.text = "저장을 읽을 수 없습니다. " + ex.Message; }
@@ -464,10 +464,12 @@ namespace DarkLegion.UI
             });
         }
 
+        RunState RestoreRun(SaveData save) => RunSave.Restore(save, _loaded);
+
         void Resume(SaveData save)
         {
             if (save == null) throw new InvalidOperationException("이어할 저장이 없습니다.");
-            _map = new RunMapSession(RunSave.Restore(save), _loaded);
+            _map = new RunMapSession(RestoreRun(save), _loaded);
             _title.gameObject.SetActive(false);
             _classRoot.gameObject.SetActive(false);
             _resultRoot.gameObject.SetActive(false);
@@ -567,7 +569,7 @@ namespace DarkLegion.UI
                 _loaded = GameDataLoader.Load(_data);
                 string directory = SaveDirectory ?? EditorQaSaveDirectory(Environment.GetCommandLineArgs())
                     ?? System.IO.Path.Combine(Application.persistentDataPath, "SaveData");
-                _store = new SaveFileStore(directory);
+                _store = new SaveFileStore(directory, catalog: _loaded);
                 _store.CleanupTemporaryFiles();
                 ShowTitle();
             }
@@ -789,7 +791,7 @@ namespace DarkLegion.UI
                 if (ok)
                 {
                     _checkpoint = _store.LoadRun();
-                    _map = new RunMapSession(RunSave.Restore(_checkpoint), _loaded);
+                    _map = new RunMapSession(RestoreRun(_checkpoint), _loaded);
                 }
                 view.Notice = ok ? "" : failure;
                 view.Refresh();
@@ -849,13 +851,13 @@ namespace DarkLegion.UI
                     case NodeKind.Shop:
                         // 입장을 원자 저장한 뒤 진열을 보인다. 이미 입장했으면 저장된 같은 진열을 다시 연다.
                         _checkpoint = _store.LoadRun();
-                        if (RunSave.Restore(_checkpoint).Shop == null)
+                        if (RestoreRun(_checkpoint).Shop == null)
                         {
                             if (!_store.EnterShopAndPersist(_checkpoint, _loaded))
                                 throw new InvalidOperationException("상점 노드 진입을 저장하지 못했습니다.");
                             _checkpoint = _store.LoadRun();
                         }
-                        _map = new RunMapSession(RunSave.Restore(_checkpoint), _loaded);
+                        _map = new RunMapSession(RestoreRun(_checkpoint), _loaded);
                         OpenShop();
                         break;
                     case NodeKind.Sanctuary:
@@ -955,6 +957,7 @@ namespace DarkLegion.UI
             var view = _battleGo.AddComponent<BattleScreenView>();
             view.Attach(session, _data, OnBattleDone);
             view.OnBattleFinished = () => Attempt(SaveBattleOutcome);
+            view.OnEmergencyTitle = () => { CloseBattle(); ShowTitle(preserveCheckpoint: true); };
             view.OpenPause = OpenPause;
             view.InputBlocked = InputBlocked;
         }
@@ -968,6 +971,11 @@ namespace DarkLegion.UI
 
         void SaveBattleOutcome()
         {
+            if (_map.Result().Battle == BattleOutcome.EmergencyStopped)
+            {
+                _pauseButton.gameObject.SetActive(false);
+                return;
+            }
             if (_checkpoint.Phase == RunSavePhase.BattleEntry)
             {
                 var result = _map.Result();
@@ -987,6 +995,12 @@ namespace DarkLegion.UI
             if (_battleGo == null) return;
             Attempt(() =>
             {
+                if (_map.Result().Battle == BattleOutcome.EmergencyStopped)
+                {
+                    CloseBattle();
+                    Resume(_checkpoint);
+                    return;
+                }
                 SaveBattleOutcome();
                 var result = _map.Result();
                 CloseBattle();
@@ -1084,7 +1098,7 @@ namespace DarkLegion.UI
         {
             Attempt(() =>
             {
-                var run = RunSave.Restore(_checkpoint);
+                var run = RestoreRun(_checkpoint);
                 var reward = RunSave.RestoreReward(_checkpoint, run);
                 WriteCheckpoint(RunSave.CaptureRewardPending(run, reward, card ?? -1, relic ?? -1));
                 _pickCard = card;
@@ -1098,7 +1112,7 @@ namespace DarkLegion.UI
             if (_result == null || !_result.CanConfirm || !_confirm.interactable) return;
             Attempt(() =>
             {
-                var run = RunSave.Restore(_checkpoint);
+                var run = RestoreRun(_checkpoint);
                 RunFlow.CompleteNode(run);
                 var settlement = run.Outcome == RunOutcome.Victory ? Settlement(run) : null;
                 if (!_store.ConfirmRewardAndPersist(_checkpoint, _pickCard, _pickRelic, settlement))

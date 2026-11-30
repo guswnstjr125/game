@@ -44,8 +44,8 @@ namespace DarkLegion.Tests.EditMode
             var d2 = new Probe("D2", log);
             m1.OnExecute = c =>
             {
-                c.Queue.EnqueueTrigger(t1);
-                c.Queue.EnqueueTrigger(t2);
+                Assert.IsTrue(c.Queue.EnqueueTrigger(t1));
+                Assert.IsTrue(c.Queue.EnqueueTrigger(t2));
                 c.Queue.EnqueueDeath(d1);
             };
             t1.OnExecute = c => c.Queue.EnqueueDeath(d2);
@@ -85,7 +85,7 @@ namespace DarkLegion.Tests.EditMode
 
             Assert.IsTrue(ctx.Queue.EmergencyStopped);
             Assert.LessOrEqual(log.Count, 1 + BattleLimits.MaxTriggerIterationsPerFlush);
-            Assert.AreEqual(BattleOutcome.Defeat, ctx.EvaluateOutcome(playerHp: 50, livingEnemies: 1));
+            Assert.AreNotEqual(BattleOutcome.Defeat, ctx.EvaluateOutcome(playerHp: 50, livingEnemies: 1), "비상 중단은 정상 패배가 아니다");
         }
 
         [Test]
@@ -119,6 +119,30 @@ namespace DarkLegion.Tests.EditMode
             var deep = new Probe("deep", new List<string>()) { TriggerDepth = BattleLimits.MaxTriggerDepth + 1 };
             Assert.IsFalse(ctx.Queue.EnqueueTrigger(deep));
             Assert.AreEqual(0, ctx.Queue.TriggerCount);
+        }
+
+        [Test]
+        public void TriggerEnqueueAfterEmergency_ReturnsFalseWithoutChangingQueue()
+        {
+            var ctx = new BattleContext(1);
+            var log = new List<string>();
+            for (int i = 0; i <= BattleLimits.MaxQueueCount; i++) ctx.Queue.EnqueueMain(new Probe("a", log));
+            int total = ctx.Queue.TotalEnqueued;
+            Assert.IsFalse(ctx.Queue.EnqueueTrigger(new Probe("ignored", log)));
+            Assert.AreEqual(total, ctx.Queue.TotalEnqueued);
+            Assert.AreEqual(0, ctx.Queue.TriggerCount);
+        }
+
+        [Test]
+        public void TriggerEnqueueAtCapacity_ReturnsFalseAndStopsQueue()
+        {
+            var ctx = new BattleContext(1);
+            var log = new List<string>();
+            for (int i = 0; i < BattleLimits.MaxQueueCount; i++) ctx.Queue.EnqueueMain(new Probe("a", log));
+            Assert.IsFalse(ctx.Queue.EnqueueTrigger(new Probe("overflow", log)));
+            Assert.IsTrue(ctx.Queue.EmergencyStopped);
+            Assert.AreEqual(BattleLimits.MaxQueueCount, ctx.Queue.TotalEnqueued);
+            Assert.AreEqual(0, ctx.Queue.MainCount + ctx.Queue.TriggerCount + ctx.Queue.DeathCount);
         }
 
         [Test]

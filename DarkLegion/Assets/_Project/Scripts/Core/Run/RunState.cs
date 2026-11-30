@@ -333,6 +333,7 @@ namespace DarkLegion.Core
         public static void Finish(RunState run, BattleContext ctx)
         {
             if (ctx.Outcome == BattleOutcome.None) throw new System.InvalidOperationException("battle is not over");
+            if (ctx.Outcome == BattleOutcome.EmergencyStopped || ctx.Queue.EmergencyStopped) return;
             if (ctx.RunSettlementApplied) return;
             foreach (var curse in ctx.BossCurses)
             {

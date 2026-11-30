@@ -19,7 +19,8 @@ namespace DarkLegion.Core
     {
         None,
         Victory,
-        Defeat
+        Defeat,
+        EmergencyStopped
     }
 
     /// <summary>
@@ -560,12 +561,16 @@ namespace DarkLegion.Core
 
         /// <summary>
         /// 승패 판정 진입점 (`06` §13.1 끝). 적이 모두 죽으면 승리, 플레이어 HP ≤ 0이면 패배,
-        /// 30턴째 턴 종료에도 끝나지 않으면 패배 (`03` §2 노드 30턴 초과). 큐 비상 정지도 패배로 끝낸다.
+        /// 30턴째 턴 종료에도 끝나지 않으면 패배. 큐 비상 정지는 정상 승패와 구분한다 (D-91).
         /// </summary>
         public BattleOutcome EvaluateOutcome(int playerHp, int livingEnemies)
         {
             if (Outcome != BattleOutcome.None) return Outcome;
-            if (playerHp <= 0 || Queue.EmergencyStopped)
+            if (Queue.EmergencyStopped)
+            {
+                Outcome = BattleOutcome.EmergencyStopped;
+            }
+            else if (playerHp <= 0)
             {
                 Outcome = BattleOutcome.Defeat;
             }
