@@ -1053,7 +1053,7 @@ namespace DarkLegion.UI
             {
                 int index = i;
                 bool picked = _pickCard == i;
-                var b = ChoiceButton(NameOf(_result.CardChoices[i]) + "\n" + _result.CardChoices[i], new Vector2(-340f + i * 340f, -20f), picked);
+                var b = ChoiceButton(NameOf(_result.CardChoices[i]), new Vector2(-340f + i * 340f, -20f), picked);
                 b.onClick.AddListener(() => { SaveChoice(_pickCard == index ? (int?)null : index, _pickRelic); });
             }
             for (int i = 0; i < _result.RelicChoices.Length; i++)

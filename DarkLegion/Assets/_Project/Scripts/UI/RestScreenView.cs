@@ -179,7 +179,7 @@ namespace DarkLegion.UI
                 int col = i % 5, row = i / 5;
                 bool picked = snap.SelectedUpgrade == card.InstanceId;
                 int id = card.InstanceId;
-                var button = AddButton(card.Name + "\n" + card.CardId, -560f + col * 280f, 320f - row * 90f - 60f, 260f, 76f, "Card" + id, () => { _session.SelectUpgrade(id); Refresh(); });
+                var button = AddButton(card.Name, -560f + col * 280f, 320f - row * 90f - 60f, 260f, 76f, "Card" + id, () => { _session.SelectUpgrade(id); Refresh(); });
                 button.GetComponent<Image>().color = picked ? new Color(0.6f, 0.45f, 0.12f, 1f) : new Color(0.22f, 0.24f, 0.3f, 1f);
             }
             if (snap.SelectedUpgrade >= 0)

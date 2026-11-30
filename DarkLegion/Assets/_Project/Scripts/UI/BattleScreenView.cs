@@ -21,6 +21,7 @@ namespace DarkLegion.UI
         GameData _data;
         readonly Dictionary<string, string> _names = new Dictionary<string, string>();
         readonly Dictionary<string, string> _cardText = new Dictionary<string, string>();
+        readonly Dictionary<string, string> _upgradedCardText = new Dictionary<string, string>();
         Font _font;
         Sprite _white;
         int _selectedCard = -1;
@@ -162,21 +163,25 @@ namespace DarkLegion.UI
         public void DropOn(SlotPosition position, bool allySlot, int cardInstance, string unitId)
         {
             if (_session == null || _modal || InputBlocked?.Invoke() == true || _session.Context.Outcome != BattleOutcome.None) return;
+            _session.ClearError();
+            bool ok = false;
             if (cardInstance >= 0 && allySlot)
             {
                 var card = _session.Capture().Hand.FirstOrDefault(c => c.InstanceId == cardInstance);
-                if (card != null && card.Type == CardType.Monster) _session.TrySummon(cardInstance, position);
+                if (card != null && card.Type == CardType.Monster) ok = _session.TrySummon(cardInstance, position);
             }
             else if (!string.IsNullOrEmpty(unitId) && allySlot)
             {
-                _session.TryMove(unitId, position);
+                ok = _session.TryMove(unitId, position);
             }
             ClearSelection();
             Refresh();
+            if (!ok) ShowDetail(_session.LastError ?? "올바른 대상을 선택하세요.");
         }
 
         void ClickCard(HandCardView card)
         {
+            _session.ClearError();
             var choice = _session.Capture().Choice;
             if (choice == BattleChoiceMode.Discard)
             {
@@ -187,7 +192,7 @@ namespace DarkLegion.UI
             if (choice != BattleChoiceMode.None) return;
             if (!card.Playable)
             {
-                ShowDetail(CardDetail(card));
+                ShowDetail(CardDetail(card) + "\n" + _session.CardUnavailableReason(card.InstanceId));
                 return;
             }
             if (card.CardId == "HOL_SKL_004")
@@ -207,9 +212,10 @@ namespace DarkLegion.UI
                 Refresh();
                 return;
             }
-            _session.TryPlay(card.InstanceId, null);
+            bool played = _session.TryPlay(card.InstanceId, null);
             ClearSelection();
             Refresh();
+            if (!played) ShowDetail(_session.LastError ?? "이 행동을 할 수 없습니다.");
         }
 
         void OpenRevivePicker(int cardInstance)
@@ -243,7 +249,7 @@ namespace DarkLegion.UI
                 : NameOf(card.CardId) + ": 손패에서 소멸시킬 몬스터를 고르세요.";
             ShowPicker(heading, "CardChoices", choices.Select(choice => new PickerItem(
                 "CardChoice_" + choice.InstanceId,
-                NameOf(choice.CardId) + " (" + choice.CardId + ")" + (choice.Upgraded ? " 강화" : "") + " · 비용 " + choice.Cost,
+                BattleScreenRules.CardLabel(NameOf(choice.CardId), choice.Upgraded, choice.Cost),
                 () => _session.TryPlayWithCard(card.InstanceId, choice.InstanceId))).ToArray());
         }
 
@@ -305,6 +311,7 @@ namespace DarkLegion.UI
                     CloseModal();
                     ClearSelection();
                     Refresh();
+                    if (!string.IsNullOrEmpty(_session.LastError)) ShowDetail(_session.LastError);
                 });
                 button.name = item.Name;
                 var rect = (RectTransform)button.transform;
@@ -323,6 +330,7 @@ namespace DarkLegion.UI
 
         void ClickAlly(SlotView slot)
         {
+            _session.ClearError();
             var snap = _session.Capture();
             if (snap.Choice == BattleChoiceMode.Replace)
             {
@@ -335,19 +343,20 @@ namespace DarkLegion.UI
             if (_selectedCard >= 0)
             {
                 var card = snap.Hand.FirstOrDefault(c => c.InstanceId == _selectedCard);
-                if (card != null && card.Type == CardType.Monster && !slot.Occupied)
-                    _session.TrySummon(_selectedCard, slot.Position);
-                else if (card != null && card.NeedsTarget && slot.Occupied)
-                    _session.TryPlay(_selectedCard, slot.UnitId);
+                bool ok = card != null && (card.Type == CardType.Monster && !slot.Occupied
+                    ? _session.TrySummon(_selectedCard, slot.Position)
+                    : card.NeedsTarget && slot.Occupied && _session.TryPlay(_selectedCard, slot.UnitId));
                 ClearSelection();
                 Refresh();
+                if (!ok) ShowDetail(_session.LastError ?? "올바른 대상을 선택하세요.");
                 return;
             }
             if (_selectedAlly != null && !slot.Occupied)
             {
-                _session.TryMove(_selectedAlly, slot.Position);
+                bool ok = _session.TryMove(_selectedAlly, slot.Position);
                 ClearSelection();
                 Refresh();
+                if (!ok) ShowDetail("올바른 대상을 선택하세요.");
                 return;
             }
             _selectedAlly = slot.Occupied ? slot.UnitId : null;
@@ -356,18 +365,21 @@ namespace DarkLegion.UI
 
         void ClickEnemy(SlotView slot)
         {
-            if (!slot.Occupied) return;
+            _session.ClearError();
             var snap = _session.Capture();
             if (snap.Choice != BattleChoiceMode.None) return;
             if (_selectedCard >= 0)
             {
                 var card = snap.Hand.FirstOrDefault(c => c.InstanceId == _selectedCard);
-                if (card != null && card.NeedsTarget) _session.TryPlay(_selectedCard, slot.UnitId);
+                bool ok = slot.Occupied && card != null && card.NeedsTarget && _session.TryPlay(_selectedCard, slot.UnitId);
                 ClearSelection();
                 Refresh();
+                if (!ok) ShowDetail(_session.LastError ?? "올바른 대상을 선택하세요.");
                 return;
             }
-            if (_selectedAlly != null) _session.TrySetAttackTarget(_selectedAlly, slot.UnitId);
+            if (!slot.Occupied) return;
+            if (_selectedAlly != null && !_session.TrySetAttackTarget(_selectedAlly, slot.UnitId))
+                ShowDetail(_session.LastError ?? "올바른 대상을 선택하세요.");
             Refresh();
         }
 
@@ -376,7 +388,12 @@ namespace DarkLegion.UI
             if (_modal || string.IsNullOrEmpty(_selectedAlly)) return;
             if (!_session.Allows(BattleScreenInput.Sacrifice)) return;
             int gain = _session.SacrificeGain(_selectedAlly);
-            if (gain <= 0) return;
+            if (gain <= 0)
+            {
+                var ally = _session.Context.Allies.FirstOrDefault(a => a.UnitId == _selectedAlly);
+                if (ally != null && ally.IsSoulbound) ShowDetail("영혼 결속 몬스터는 희생할 수 없습니다.");
+                return;
+            }
             ShowModal("희생\nCrystal +" + gain + "\n확인하면 그 아군을 희생한다.", ConfirmSacrifice, "확인");
         }
 
@@ -499,8 +516,9 @@ namespace DarkLegion.UI
 
         string CardDetail(HandCardView card)
         {
-            string text;
-            _cardText.TryGetValue(card.CardId, out text);
+            _cardText.TryGetValue(card.CardId, out var normal);
+            _upgradedCardText.TryGetValue(card.CardId, out var upgraded);
+            string text = BattleScreenRules.CardEffect(normal, upgraded, card.Upgraded);
 
             string up = card.Upgraded ? " 강화" : "";
             return DisplayCard(card.CardId) + up + "\n비용 " + card.Cost + (string.IsNullOrEmpty(text) ? "" : "\n" + text);
@@ -528,7 +546,7 @@ namespace DarkLegion.UI
                 : snap.TutorialMessage ?? "";
             _tutorial.color = snap.Choice != BattleChoiceMode.None ? new Color(1f, 0.85f, 0.35f, 1f) : Color.white;
             _endTurn.interactable = snap.EndTurnEnabled;
-            _sacrifice.interactable = snap.SacrificeEnabled && !string.IsNullOrEmpty(_selectedAlly);
+            _sacrifice.interactable = _session.Allows(BattleScreenInput.Sacrifice) && !string.IsNullOrEmpty(_selectedAlly);
             _fusion.interactable = snap.FusionEnabled;
             Tint(_sacrifice, snap.HighlightSacrifice);
             Rebuild(_allyRow, snap.Allies, true, snap);
@@ -609,8 +627,9 @@ namespace DarkLegion.UI
                     string unitId = slot.UnitId;
                     cmdClick.Left = () =>
                     {
-                        _session.ToggleCommand(unitId);
+                        bool ok = _session.ToggleCommand(unitId);
                         Refresh();
+                        if (!ok) ShowDetail(_session.LastError ?? "지금은 할 수 없습니다.");
                     };
                 }
             }
@@ -860,9 +879,7 @@ namespace DarkLegion.UI
 
         string DisplayCard(string id)
         {
-            string name = NameOf(id);
-            return id == "TOKEN_SKELETON" || _session.Context.Cards.Get(id)?.Type == CardType.Curse
-                ? name : name + " (" + id + ")";
+            return NameOf(id);
         }
 
         string NameOf(string id)
@@ -911,12 +928,14 @@ namespace DarkLegion.UI
             {
                 _names[row.Str("Card_ID")] = row.Str("Name_KO");
                 _cardText[row.Str("Card_ID")] = row.Str("Text_KO");
+                _upgradedCardText[row.Str("Card_ID")] = row.Str("Text_Up_KO");
             }
             foreach (var row in data.Rows("Curse_Cards"))
             {
                 string id = row.Str("Curse_ID");
                 _names[id] = row.Str("Name_KO");
                 _cardText[id] = row.Str("Effect").Replace("Exhaust.", "사용 후 소멸합니다.");
+                _upgradedCardText[id] = _cardText[id];
             }
             foreach (var row in data.Rows("Monsters_Master").Where(row => row.Str("MON_ID") == "MON_NEC_L1_007"))
                 _names["TOKEN_SKELETON"] = row.Str("Name_KO");
