@@ -50,6 +50,12 @@ namespace DarkLegion.Sim
         public string BlockReason { get; private set; }
         public IReadOnlyList<string> Notes => _notes;
         public PolicyTally Tally { get; } = new PolicyTally();
+        public System.Action<TraceEntry> TraceSink { get; set; }
+
+        void EmitTrace(TraceEntry entry)
+        {
+            if (TraceSink != null && entry != null) TraceSink(entry);
+        }
 
         public void BeginBattle()
         {
@@ -133,16 +139,19 @@ namespace DarkLegion.Sim
                         BlockReason = "WaitingDiscard";
                         return false;
                     }
+                    EmitTrace(new TraceEntry { Kind = "discard", Turn = ctx.Turn, Action = "discard", CardId = card.CardId, InstanceId = card.InstanceId });
                     continue;
                 }
                 if (ctx.State == BattleState.WaitingReplace)
                 {
                     var front = ctx.Field.At(TeamType.Player, SlotPosition.Front) as RuntimeMonster;
+                    string targetKey = front == null ? null : StableUnit(ctx, front);
                     if (front == null || !ctx.Field.ResolveReplace(front, ctx))
                     {
                         BlockReason = "WaitingReplace";
                         return false;
                     }
+                    EmitTrace(new TraceEntry { Kind = "replace", Turn = ctx.Turn, Action = "replace", CardId = front.DataId, Target = targetKey });
                     ctx.Queue.Process();
                     continue;
                 }
@@ -495,6 +504,7 @@ namespace DarkLegion.Sim
                     Fodder = IsFodder(ally),
                     Apply = () =>
                     {
+                        string targetKey = StableUnit(ctx, captured);
                         var result = ctx.Sacrifice(captured);
                         if (result != SacrificeResult.Ok)
                         {
@@ -502,6 +512,15 @@ namespace DarkLegion.Sim
                             return false;
                         }
                         Tally.Sacrifices++;
+                        EmitTrace(new TraceEntry
+                        {
+                            Kind = "action",
+                            Turn = ctx.Turn,
+                            Action = "sacrifice",
+                            CardId = captured.DataId,
+                            InstanceId = captured.SourceCard == null ? (int?)null : captured.SourceCard.InstanceId,
+                            Target = targetKey
+                        });
                         return true;
                     }
                 };
@@ -559,6 +578,17 @@ namespace DarkLegion.Sim
                                 return false;
                             }
                             Tally.Fusions++;
+                            EmitTrace(new TraceEntry
+                            {
+                                Kind = "action",
+                                Turn = ctx.Turn,
+                                Action = "fuse",
+                                CardId = capturedA.CardId + "+" + capturedB.CardId,
+                                InstanceId = capturedA.InstanceId,
+                                SecondInstanceId = capturedB.InstanceId,
+                                RecipeId = outcome.RecipeId,
+                                ResultId = outcome.Result == null ? null : outcome.Result.CardId
+                            });
                             return true;
                         }
                     };
@@ -626,9 +656,18 @@ namespace DarkLegion.Sim
                         Score = forward ? 1 : 1,
                         Apply = () =>
                         {
+                            string unitKey = StableUnit(ctx, captured);
                             if (!ctx.TryMoveAlly(captured, capturedSlot)) return false;
                             _moved = true;
                             Tally.Moves++;
+                            EmitTrace(new TraceEntry
+                            {
+                                Kind = "action",
+                                Turn = ctx.Turn,
+                                Action = "move",
+                                CardId = captured.DataId,
+                                Target = unitKey + "->" + capturedSlot
+                            });
                             return true;
                         }
                     };
@@ -650,10 +689,19 @@ namespace DarkLegion.Sim
                 SurvivalValue = _kind == PickKind.OfficialGreedy ? defendShield : 0,
                 Apply = () =>
                 {
+                    string unitKey = StableUnit(ctx, captured);
                     if (!ctx.SetCommand(captured, capturedCmd)) return false;
                     _commanded.Add(captured.UnitId);
                     _targeted.Add(captured.UnitId);
                     Tally.Commands++;
+                    EmitTrace(new TraceEntry
+                    {
+                        Kind = "action",
+                        Turn = ctx.Turn,
+                        Action = "command",
+                        CardId = captured.DataId,
+                        Target = unitKey + ":" + capturedCmd
+                    });
                     return true;
                 }
             };
@@ -670,10 +718,20 @@ namespace DarkLegion.Sim
                 TargetHp = enemy.CurrentHP,
                 Apply = () =>
                 {
+                    string allyKey = StableUnit(ctx, captured);
+                    string enemyKey = StableUnit(ctx, capturedEnemy);
                     if (!ctx.SetAttackTarget(captured, capturedEnemy)) return false;
                     _commanded.Add(captured.UnitId);
                     _targeted.Add(captured.UnitId);
                     Tally.Commands++;
+                    EmitTrace(new TraceEntry
+                    {
+                        Kind = "action",
+                        Turn = ctx.Turn,
+                        Action = "target",
+                        CardId = captured.DataId,
+                        Target = allyKey + "->" + enemyKey
+                    });
                     return true;
                 }
             };
@@ -745,6 +803,17 @@ namespace DarkLegion.Sim
                                 return false;
                             }
                             Tally.Fusions++;
+                            EmitTrace(new TraceEntry
+                            {
+                                Kind = "action",
+                                Turn = ctx.Turn,
+                                Action = "fuse",
+                                CardId = a.CardId + "+" + b.CardId,
+                                InstanceId = a.InstanceId,
+                                SecondInstanceId = b.InstanceId,
+                                RecipeId = outcome.RecipeId,
+                                ResultId = outcome.Result == null ? null : outcome.Result.CardId
+                            });
                             return true;
                         }
                     };
@@ -1398,6 +1467,7 @@ namespace DarkLegion.Sim
 
         bool Play(BattleContext ctx, RuntimeCard card, RuntimeUnit target, SlotPosition? position, RuntimeCard chosen, bool summon)
         {
+            string targetKey = target != null ? StableUnit(ctx, target) : (position.HasValue ? position.Value.ToString() : null);
             var result = ctx.PlayCard(card, target, position, chosen);
             if (result != PlayResult.Ok)
             {
@@ -1406,6 +1476,16 @@ namespace DarkLegion.Sim
             }
             Add(Tally.Played, card.CardId);
             if (summon) Tally.SummonCards++;
+            EmitTrace(new TraceEntry
+            {
+                Kind = "action",
+                Turn = ctx.Turn,
+                Action = summon ? "summon" : "play",
+                CardId = card.CardId,
+                InstanceId = card.InstanceId,
+                SecondInstanceId = chosen == null ? (int?)null : chosen.InstanceId,
+                Target = targetKey
+            });
             return true;
         }
 

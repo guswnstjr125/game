@@ -16,6 +16,9 @@ namespace DarkLegion.Sim
         public long SeedStart;
         public int Count;
         public string Policy;
+        public string Snapshot;
+        public string[] EligibleClasses = Array.Empty<string>();
+        public string[] IneligibleClasses = Array.Empty<string>();
 
         public static SimBatch Execute(SimOptions options)
         {
@@ -25,15 +28,22 @@ namespace DarkLegion.Sim
                 MaxFloor = options.MaxFloor,
                 SeedStart = options.Seed,
                 Count = options.Count,
-                Policy = options.Policy
+                Policy = options.Policy,
+                Snapshot = options.Snapshot
             };
             string[] classes = options.ClassId == "ALL" ? AllClasses : new[] { options.ClassId };
             if (options.Snapshot != null)
             {
-                var meta = RunSimulator.CreateSnapshot(options.Snapshot);
+                var eligibleAll = RunSimulator.EligibleClassesFor(options.Snapshot);
+                batch.EligibleClasses = eligibleAll;
+                batch.IneligibleClasses = RunSimulator.AllFiveClasses.Where(id => !eligibleAll.Contains(id)).ToArray();
                 classes = options.ClassId == "ALL"
-                    ? new[] { "NEC", "ELE", "BEA", "HOL", "NEU" }.Where(id => id == "NEC" || meta.UnlockedClasses.Contains(id)).ToArray()
-                    : classes.Where(id => id == "NEC" || meta.UnlockedClasses.Contains(id)).ToArray();
+                    ? eligibleAll
+                    : classes.Where(id => eligibleAll.Contains(id)).ToArray();
+            }
+            else
+            {
+                batch.EligibleClasses = classes;
             }
             var sim = new RunSimulator();
             foreach (string classId in classes)
@@ -52,9 +62,14 @@ namespace DarkLegion.Sim
                         {
                             ClassId = classId,
                             Seed = seed,
+                            BaseSeed = options.Seed,
+                            RunIndex = i,
+                            Snapshot = options.Snapshot,
                             Policy = PolicyFactory.Resolve(options.Policy, classId),
                             Scope = options.Scope,
                             MaxFloor = options.MaxFloor,
+                            MaxTurns = options.MaxTurns,
+                            MaxActions = options.MaxActions,
                             Status = "Error",
                             Reason = ex.GetType().Name + ": " + ex.Message
                         };
@@ -90,10 +105,20 @@ namespace DarkLegion.Sim
         {
             var b = new StringBuilder();
             string effectivePolicy = string.IsNullOrEmpty(Policy) ? "nec-bot" : Policy;
+            string contentHash = Runs.Select(r => r.ContentHash).FirstOrDefault(h => !string.IsNullOrEmpty(h));
+            string metaHash = Runs.Select(r => r.MetaHash).FirstOrDefault(h => !string.IsNullOrEmpty(h));
             b.Append("{\n");
             b.Append("  \"policy\": ").Append(Quote(effectivePolicy)).Append(",\n");
             b.Append("  \"policy_role\": ").Append(Quote(PolicyFactory.RoleOf(effectivePolicy))).Append(",\n");
             b.Append("  \"policy_version\": ").Append(Quote(PolicyFactory.VersionOf(effectivePolicy))).Append(",\n");
+            b.Append("  \"meta_snapshot\": ").Append(Quote(Snapshot)).Append(",\n");
+            b.Append("  \"meta_snapshot_hash\": ").Append(Quote(metaHash)).Append(",\n");
+            b.Append("  \"data_snapshot_hash\": ").Append(Quote(contentHash)).Append(",\n");
+            b.Append("  \"implementation_id\": ").Append(Quote(SimReport.ImplementationId)).Append(",\n");
+            b.Append("  \"run_seed_version\": ").Append(Quote("RUNSEED-ADD-INDEX-v1")).Append(",\n");
+            b.Append("  \"game_rng_stream\": ").Append(Quote("CORE_GAME-v1")).Append(",\n");
+            b.Append("  \"policy_rng_stream\": ").Append(Quote("BOT_POLICY-v1")).Append(",\n");
+            b.Append("  \"base_seed\": ").Append(Quote(SeedStart.ToString(CultureInfo.InvariantCulture))).Append(",\n");
             b.Append("  \"scope\": ").Append(Quote(Scope)).Append(",\n");
             b.Append("  \"maxFloor\": ").Append(MaxFloor.ToString(CultureInfo.InvariantCulture)).Append(",\n");
             b.Append("  \"seedStart\": ").Append(SeedStart.ToString(CultureInfo.InvariantCulture)).Append(",\n");

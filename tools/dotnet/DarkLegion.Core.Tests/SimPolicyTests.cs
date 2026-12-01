@@ -1547,15 +1547,138 @@ namespace DarkLegion.Sim.Tests
                 var nonHol = new[] { "NEC_MON_001", "NEC_MON_002", "NEC_MON_003", "NEC_MON_004", "NEC_MON_005" };
                 for (int i = 0; i < 5; i++) opened.Shop.StockIds[i] = nonHol[i];
                 Assert.IsTrue(rStore.SaveRun(RunSave.Capture(opened, RunSavePhase.Map)));
-                var officialShop = PolicyFactory.Create(PolicyFactory.OfficialPolicy, "HOL", 7);
-                // Re-invoke official shop helper on opened shop via reflection or direct flow:
-                // Use PlayShop on a fresh shop by verifying refresh happens when stock has no class card
-                var method = typeof(MapActions).GetMethod("PlayOfficialShop", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
-                method.Invoke(null, new object[] { data, rStore });
+                MapActions.PlayOfficialShop(data, rStore);
                 var afterRefresh = rStore.RestoreRun(rStore.LoadRun());
                 Assert.AreEqual(1, afterRefresh.Shop.RefreshCount, "클래스 카드가 없고 무료 새로고침이 가능하면 정확히 1회 새로고침해야 한다");
             }
             finally { DeleteDir(refreshDir); }
+        }
+
+        [Test]
+        public void Reproducibility_FullRunFiveFloors_IdenticalSeedMatchesTraceOutcomeAndSeparatesRuntimeMetadata()
+        {
+            var first = Run("NEC", "floor", PolicyFactory.OfficialPolicy, maxFloor: 5, seed: 2026, snapshot: "M2");
+            var second = Run("NEC", "floor", PolicyFactory.OfficialPolicy, maxFloor: 5, seed: 2026, snapshot: "M2");
+
+            Assert.That(first.Status, Is.EqualTo("RunVictory").Or.EqualTo("Defeat"),
+                "전체 5층 런은 정상 승리 또는 정상 패배로 종료해야 한다: " + first.Summary());
+            Assert.IsNull(first.ErrorCategory);
+            Assert.AreEqual(first.Status, second.Status);
+            Assert.AreEqual(first.Reason, second.Reason);
+            Assert.AreEqual(first.Run.FloorReached, second.Run.FloorReached);
+            Assert.AreEqual(first.Run.NodesCompleted, second.Run.NodesCompleted);
+            Assert.AreEqual(first.Run.Hp, second.Run.Hp);
+            Assert.AreEqual(first.Run.Gold, second.Run.Gold);
+            Assert.AreEqual(first.Run.DeckSize, second.Run.DeckSize);
+            Assert.AreEqual(first.ChoiceTrace.Count, second.ChoiceTrace.Count);
+            Assert.Greater(first.ChoiceTrace.Count, 10, "전체 런 실행 기록에 노드·전투·선택 이력이 남아야 한다");
+            Assert.IsTrue(first.ChoiceTrace.Any(e => e.Kind == "node_enter"));
+            Assert.IsTrue(first.ChoiceTrace.Any(e => e.Kind == "turn_start"));
+            Assert.IsTrue(first.ChoiceTrace.Any(e => e.Kind == "action" && e.InstanceId.HasValue));
+            Assert.IsTrue(first.ChoiceTrace.Any(e => e.Kind == "battle_end"));
+            Assert.IsTrue(first.ChoiceTrace.Any(e => e.Kind == "run_end"));
+
+            string json1 = first.ToJson();
+            string json2 = second.ToJson();
+            Assert.AreEqual(json1, json2, "동일 조건 2회 전체 런의 재현용 JSON은 완전히 일치해야 한다");
+
+            using var doc = System.Text.Json.JsonDocument.Parse(json1);
+            var root = doc.RootElement;
+            Assert.AreEqual("2026", root.GetProperty("base_seed").GetString());
+            Assert.AreEqual(0, root.GetProperty("run_index").GetInt32());
+            Assert.AreEqual("2026", root.GetProperty("run_seed").GetString());
+            Assert.AreEqual("RUNSEED-ADD-INDEX-v1", root.GetProperty("run_seed_version").GetString());
+            Assert.AreEqual("CORE_GAME-v1", root.GetProperty("game_rng_stream").GetString());
+            Assert.AreEqual("BOT_POLICY-v1", root.GetProperty("policy_rng_stream").GetString());
+            Assert.AreEqual(PolicyFactory.OfficialPolicy, root.GetProperty("policy").GetString());
+            Assert.AreEqual("v1", root.GetProperty("policy_version").GetString());
+            Assert.AreEqual("official", root.GetProperty("policy_role").GetString());
+            Assert.AreEqual("M2", root.GetProperty("meta_snapshot").GetString());
+            Assert.IsNotEmpty(root.GetProperty("meta_snapshot_hash").GetString());
+            Assert.IsNotEmpty(root.GetProperty("data_snapshot_hash").GetString());
+            Assert.IsNotEmpty(root.GetProperty("implementation_id").GetString());
+            Assert.AreEqual(5, root.GetProperty("settings").GetProperty("maxFloor").GetInt32());
+            Assert.AreEqual(30, root.GetProperty("settings").GetProperty("maxTurns").GetInt32());
+            Assert.AreEqual(SimBot.DefaultActionCap, root.GetProperty("settings").GetProperty("maxActions").GetInt32());
+
+            // 비결정적 실행 메타데이터는 별도 필드로 구분돼 있고 재현용 JSON 본문에 섞이지 않는다
+            Assert.IsNotNull(first.RuntimeMetadata);
+            Assert.IsNotEmpty(first.RuntimeMetadata.StartedAtUtc);
+            Assert.GreaterOrEqual(first.RuntimeMetadata.DurationMs, 0);
+            Assert.That(json1, Does.Not.Contain("StartedAtUtc"));
+        }
+
+        [Test]
+        public void Reproducibility_TracingDoesNotAffectRngOrGameState()
+        {
+            var data = StageOneBattleSim.Loaded();
+            BattleContext BuildCtx()
+            {
+                var run = ClassSelectionFlow.StartNewRun("TRACE-TEST", 2026, "NEC", RunSimulator.CreateSnapshot("M2"));
+                var ctx = RunBattle.Start(run, data);
+                ctx.StartPlayerTurn();
+                return ctx;
+            }
+            var traced = BuildCtx();
+            var untraced = BuildCtx();
+            var p1 = (HeuristicPolicy)PolicyFactory.Create(PolicyFactory.OfficialPolicy, "NEC", 2026);
+            var p2 = (HeuristicPolicy)PolicyFactory.Create(PolicyFactory.OfficialPolicy, "NEC", 2026);
+            var entries = new List<TraceEntry>();
+            p1.TraceSink = entries.Add;
+            p1.BeginBattle();
+            p2.BeginBattle();
+            p1.PlayMainPhase(traced, 40);
+            p2.PlayMainPhase(untraced, 40);
+            Assert.Greater(entries.Count, 0);
+            Assert.AreEqual(untraced.Random.NextUInt(), traced.Random.NextUInt());
+            Assert.AreEqual(untraced.Player.CurrentCrystal, traced.Player.CurrentCrystal);
+            Assert.AreEqual(untraced.Player.CurrentHP, traced.Player.CurrentHP);
+            Assert.AreEqual(untraced.MetaCardsPlayed, traced.MetaCardsPlayed);
+            Assert.AreEqual(untraced.Allies.Count, traced.Allies.Count);
+        }
+
+        [Test]
+        public void Snapshot_LockedClassIsRejectedAsInvalidScenarioAndBatchIsolatesRuns()
+        {
+            // M0에서는 ELE가 잠겨 있으므로 invalid_scenario로 거절된다
+            var locked = Run("ELE", "battle", PolicyFactory.OfficialPolicy, seed: 2026, snapshot: "M0");
+            Assert.AreEqual("Error", locked.Status);
+            Assert.AreEqual("invalid_scenario", locked.Reason);
+            Assert.AreEqual("invalid_scenario", locked.ErrorCategory);
+            Assert.IsTrue(locked.ChoiceTrace.Any(e => e.Kind == "error" && e.Reason == "invalid_scenario"));
+
+            // 알 수 없는 스냅샷 옵션은 파싱 단계에서 거절된다
+            string path = TempOutput();
+            try
+            {
+                var bad = SimOptions.Parse(new[] { "--class", "NEC", "--seed", "2026", "--scope", "battle", "--snapshot", "M9", "--output", path }, out string error);
+                Assert.IsNull(bad);
+                Assert.That(error, Does.Contain("스냅샷"));
+
+                // M2 배치에서 연속 2런은 서로 동일한 메타 스냅샷 해시로 독립 시작한다
+                var opts = SimOptions.Parse(new[]
+                {
+                    "--class", "NEU", "--seed", "2026", "--count", "2", "--scope", "battle",
+                    "--policy", PolicyFactory.OfficialPolicy, "--snapshot", "M2", "--output", path
+                }, out error);
+                Assert.IsNull(error, error);
+                var batch = SimBatch.Execute(opts);
+                Assert.AreEqual(2, batch.Runs.Count);
+                Assert.AreEqual(0, batch.Runs[0].RunIndex);
+                Assert.AreEqual(1, batch.Runs[1].RunIndex);
+                Assert.AreEqual(2026L, batch.Runs[0].BaseSeed);
+                Assert.AreEqual(2026L, batch.Runs[1].BaseSeed);
+                Assert.AreEqual(2026L, batch.Runs[0].Seed);
+                Assert.AreEqual(2027L, batch.Runs[1].Seed);
+                Assert.AreEqual(batch.Runs[0].MetaHash, batch.Runs[1].MetaHash);
+                // 2번째 런을 단독으로 실행해도 배치의 2번째 런과 완전히 동일하다 (이전 런 메타 누적 없음)
+                var soloSecond = Run("NEU", "battle", PolicyFactory.OfficialPolicy, seed: 2027, snapshot: "M2");
+                Assert.AreEqual(batch.Runs[1].Status, soloSecond.Status);
+                Assert.AreEqual(batch.Runs[1].Run.Hp, soloSecond.Run.Hp);
+                Assert.AreEqual(batch.Runs[1].Run.Gold, soloSecond.Run.Gold);
+                Assert.AreEqual(batch.Runs[1].ChoiceTrace.Count, soloSecond.ChoiceTrace.Count);
+            }
+            finally { Cleanup(path); }
         }
 
         [TestCase("NEC")]

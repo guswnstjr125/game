@@ -14,6 +14,30 @@ namespace DarkLegion.Sim
     {
         public const string PolicyName = "nec-bot";
 
+        public static readonly string[] AllFiveClasses = { "NEC", "ELE", "BEA", "HOL", "NEU" };
+
+        public static bool IsValidSnapshot(string snapshot)
+        {
+            switch (snapshot)
+            {
+                case "M0":
+                case "M1-ELE":
+                case "M1-RARE":
+                case "M1-BEA":
+                case "M1-HOL":
+                case "M2":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        public static string[] EligibleClassesFor(string snapshot)
+        {
+            var meta = CreateSnapshot(snapshot);
+            return AllFiveClasses.Where(id => id == "NEC" || meta.UnlockedClasses.Contains(id)).ToArray();
+        }
+
         internal static MetaSaveDTO CreateSnapshot(string snapshot)
         {
             var meta = MetaSaveDTO.New();
@@ -46,15 +70,21 @@ namespace DarkLegion.Sim
 
         public SimReport Run(SimOptions options)
         {
+            var startedAt = DateTime.UtcNow;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             var report = new SimReport
             {
                 ClassId = options.ClassId,
                 Snapshot = options.Snapshot,
                 RunIndex = options.RunIndex,
                 Seed = options.Seed,
-                Policy = PolicyName,
+                BaseSeed = options.BaseSeed ?? (options.Seed - options.RunIndex),
+                Policy = PolicyFactory.Resolve(string.IsNullOrEmpty(options.Policy) ? PolicyName : options.Policy, options.ClassId),
                 Scope = options.Scope,
                 MaxFloor = options.MaxFloor,
+                MaxTurns = options.MaxTurns,
+                MaxActions = options.MaxActions,
+                MetricsEnabled = options.Metrics,
                 Metrics = options.Metrics ? new SimMetrics() : null
             };
             string directory = null;
@@ -65,12 +95,21 @@ namespace DarkLegion.Sim
                 {
                     report.Status = "Error";
                     report.Reason = "TempPathRejected";
+                    report.ChoiceTrace.Add(new TraceEntry { Kind = "error", Action = "init", Outcome = report.Status, Reason = report.Reason });
                     return report;
                 }
                 Directory.CreateDirectory(directory);
                 var data = DesignDataFiles.Load(out report.ContentHash);
                 var store = new SaveFileStore(directory, data);
                 var meta = options.Snapshot == null ? MetaSaveDTO.New() : CreateSnapshot(options.Snapshot);
+                if (options.Snapshot != null && options.ClassId != "NEC" && !meta.UnlockedClasses.Contains(options.ClassId))
+                {
+                    report.MetaHash = DesignDataFiles.Hash(MetaSaveJson.Write(meta));
+                    report.Status = "Error";
+                    report.Reason = "invalid_scenario";
+                    report.ChoiceTrace.Add(new TraceEntry { Kind = "error", Action = "eligibility", ResultId = options.ClassId, Outcome = report.Status, Reason = report.Reason });
+                    return report;
+                }
                 if (options.Snapshot == null && options.ClassId != "NEC") meta.UnlockedClasses.Add(options.ClassId);
                 report.MetaHash = DesignDataFiles.Hash(MetaSaveJson.Write(meta));
                 RunState run = ClassSelectionFlow.StartNewRun("SIM-RUN", options.Seed, options.ClassId, meta);
@@ -103,10 +142,17 @@ namespace DarkLegion.Sim
                 {
                     report.Status = "Error";
                     report.Reason = ex.GetType().Name + ": " + ex.Message;
+                    report.ChoiceTrace.Add(new TraceEntry { Kind = "error", Action = "exception", Outcome = report.Status, Reason = report.Reason });
                 }
             }
             finally
             {
+                watch.Stop();
+                report.RuntimeMetadata = new RunRuntimeMetadata
+                {
+                    StartedAtUtc = startedAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+                    DurationMs = watch.ElapsedMilliseconds
+                };
                 if (directory != null && Directory.Exists(directory))
                 {
                     try { Directory.Delete(directory, true); }
@@ -117,6 +163,7 @@ namespace DarkLegion.Sim
             {
                 report.Status = "Error";
                 report.Reason = "NoResult";
+                report.ChoiceTrace.Add(new TraceEntry { Kind = "error", Action = "run_end", Outcome = report.Status, Reason = report.Reason });
             }
             return report;
         }
@@ -126,6 +173,7 @@ namespace DarkLegion.Sim
             status = null;
             reason = null;
             NodeKind kind = RunMap.KindOf(run);
+            report.ChoiceTrace.Add(new TraceEntry { Kind = "node_enter", Floor = run.Floor, Node = run.Node, NodeId = run.CurrentNodeId, Action = kind.ToString() });
             if (options.Verbose)
                 Console.WriteLine(run.CurrentNodeId + " " + kind + " hp=" + run.CurrentHp + " gold=" + run.Gold);
             var map = new RunMapSession(run, data);
@@ -133,6 +181,7 @@ namespace DarkLegion.Sim
             {
                 status = "Error";
                 reason = "CannotEnter";
+                report.ChoiceTrace.Add(new TraceEntry { Kind = "error", Floor = run.Floor, Node = run.Node, NodeId = run.CurrentNodeId, Action = "node_enter", Outcome = status, Reason = reason });
                 return run;
             }
             if (RunMapSession.IsBattleKind(kind))
@@ -140,13 +189,14 @@ namespace DarkLegion.Sim
             if (kind == NodeKind.Event)
                 return Event(options, data, store, policy, run, map, report, out status, out reason);
             if (kind == NodeKind.Rest)
-                return Rest(data, store, policy, run, map, out status, out reason);
+                return Rest(data, store, policy, run, map, report, out status, out reason);
             if (kind == NodeKind.Shop)
-                return Shop(options, data, store, policy, run, out status, out reason);
+                return Shop(options, data, store, policy, run, report, out status, out reason);
             if (kind == NodeKind.Sanctuary)
-                return Sanctuary(options, store, run, out status, out reason);
+                return Sanctuary(options, store, run, report, out status, out reason);
             status = "Stopped";
             reason = "UnsupportedNode:" + kind;
+            report.ChoiceTrace.Add(new TraceEntry { Kind = "error", Floor = run.Floor, Node = run.Node, NodeId = run.CurrentNodeId, Action = "node_enter", Outcome = status, Reason = reason });
             return run;
         }
 
@@ -154,7 +204,7 @@ namespace DarkLegion.Sim
         {
             status = null;
             reason = null;
-            run = MapActions.UseMapConsumables(store, data, policy, run);
+            run = MapActions.UseMapConsumables(store, data, policy, run, report.ChoiceTrace);
             // 소모품은 저장을 복원해 새 RunState를 만든다. 맵이 옛 객체를 들고 있으면 전투는 그 객체에서 죽고, 기록은 회복된 객체의 HP를 읽어 RulesDefeat가 된다.
             if (!ReferenceEquals(run, map.Run))
             {
@@ -163,6 +213,7 @@ namespace DarkLegion.Sim
                 {
                     status = "Error";
                     reason = "CannotEnter";
+                    report.ChoiceTrace.Add(new TraceEntry { Kind = "error", Floor = run.Floor, Node = run.Node, NodeId = run.CurrentNodeId, Action = "battle_enter", Outcome = status, Reason = reason });
                     return run;
                 }
             }
@@ -170,6 +221,7 @@ namespace DarkLegion.Sim
             {
                 status = "Error";
                 reason = "SaveFailed";
+                report.ChoiceTrace.Add(new TraceEntry { Kind = "error", Floor = run.Floor, Node = run.Node, NodeId = run.CurrentNodeId, Action = "battle_save", Outcome = status, Reason = reason });
                 return run;
             }
             return Play(options, data, store, policy, run, map, map.EnterBattle(), kind, report, out status, out reason);
@@ -182,16 +234,43 @@ namespace DarkLegion.Sim
             policy.BeginBattle();
             int floor = run.Floor;
             int node = run.Node;
+            string nodeId = RunState.NodeId(floor, node);
             int hpStart = run.CurrentHp;
             var battle = session.Context;
+            bool forced = kind == NodeKind.Battle && RunMap.KindOf(run) == NodeKind.Event;
+            report.ChoiceTrace.Add(new TraceEntry { Kind = "battle_start", Floor = floor, Node = node, NodeId = nodeId, Action = forced ? "Forced" : kind.ToString() });
+            var heuristic = policy as HeuristicPolicy;
+            if (heuristic != null)
+            {
+                heuristic.TraceSink = entry =>
+                {
+                    entry.Floor = floor;
+                    entry.Node = node;
+                    entry.NodeId = nodeId;
+                    report.ChoiceTrace.Add(entry);
+                };
+            }
             BattleWatch watch = options.Metrics ? BattleWatch.Attach(battle) : null;
             void Record(string rewardCard, string rewardRelic, string stopReason, int? settledHp = null)
             {
-                AddBattle(report, battle, kind, floor, node, hpStart, rewardCard, rewardRelic, stopReason, settledHp, kind == NodeKind.Battle && RunMap.KindOf(run) == NodeKind.Event);
+                AddBattle(report, battle, kind, floor, node, hpStart, rewardCard, rewardRelic, stopReason, settledHp, forced);
+                report.ChoiceTrace.Add(new TraceEntry
+                {
+                    Kind = "battle_end",
+                    Floor = floor,
+                    Node = node,
+                    NodeId = nodeId,
+                    Turn = battle.Turn,
+                    Action = forced ? "Forced" : kind.ToString(),
+                    Outcome = stopReason == null ? battle.Outcome.ToString() : "None",
+                    Reason = stopReason
+                });
                 if (report.Metrics == null) return;
                 var source = watch ?? new BattleWatch();
                 report.Metrics.Battles.Add(source.Capture(battle, policy, floor, node, hpStart, settledHp));
             }
+            try
+            {
             int spins = 0;
             while (battle.Outcome == BattleOutcome.None)
             {
@@ -209,6 +288,7 @@ namespace DarkLegion.Sim
                     reason = "TurnBudget";
                     return run;
                 }
+                report.ChoiceTrace.Add(new TraceEntry { Kind = "turn_start", Floor = floor, Node = node, NodeId = nodeId, Turn = battle.Turn });
                 policy.PlayMainPhase(battle, options.MaxActions);
                 if (battle.Queue.EmergencyStopped)
                 {
@@ -316,11 +396,27 @@ namespace DarkLegion.Sim
                 reason = "SaveFailed";
                 return run;
             }
+            report.ChoiceTrace.Add(new TraceEntry
+            {
+                Kind = "reward",
+                Floor = floor,
+                Node = node,
+                NodeId = nodeId,
+                Action = cardId == null ? "skip_card" : "pick_card",
+                CardId = cardId,
+                ResultId = relicId,
+                Option = cardIndex
+            });
             Record(cardId, relicId, null, settledHp);
             run = rewarded;
             if (options.Verbose)
                 Console.WriteLine("  victory turns=" + battle.Turn + " hp=" + battle.Player.CurrentHP + " reward=" + cardId);
             return run;
+            }
+            finally
+            {
+                if (heuristic != null) heuristic.TraceSink = null;
+            }
         }
 
         static void AddBattle(SimReport report, BattleContext battle, NodeKind kind, int floor, int node, int hpStart, string rewardCard, string rewardRelic, string stopReason, int? settledHp, bool forced)
@@ -377,38 +473,44 @@ namespace DarkLegion.Sim
         static RunState Event(SimOptions options, GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, RunMapSession map, SimReport report, out string status, out string reason)
         {
             bool forced;
-            run = MapActions.PlayEvent(options, data, store, policy, run, map, out forced, out status, out reason);
+            run = MapActions.PlayEvent(options, data, store, policy, run, map, out forced, out status, out reason, report.ChoiceTrace);
             if (status != null || !forced) return run;
             var forcedMap = new RunMapSession(run, data);
             if (!forcedMap.CanEnter(run.Floor, run.Node))
             {
                 status = "Error";
                 reason = "CannotEnter";
+                report.ChoiceTrace.Add(new TraceEntry { Kind = "error", Floor = run.Floor, Node = run.Node, NodeId = run.CurrentNodeId, Action = "forced_battle_enter", Outcome = status, Reason = reason });
                 return run;
             }
             return Play(options, data, store, policy, run, forcedMap, forcedMap.ResumeForcedBattle(), NodeKind.Battle, report, out status, out reason);
         }
 
-        static RunState Rest(GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, RunMapSession map, out string status, out string reason)
+        static RunState Rest(GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, RunMapSession map, SimReport report, out string status, out string reason)
         {
-            return MapActions.PlayRest(store, data, policy, run, map, out status, out reason);
+            return MapActions.PlayRest(store, data, policy, run, map, out status, out reason, report.ChoiceTrace);
         }
 
-        static RunState Shop(SimOptions options, GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, out string status, out string reason)
+        static RunState Shop(SimOptions options, GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, SimReport report, out string status, out string reason)
         {
-            return MapActions.PlayShop(options, data, store, policy, run, out status, out reason);
+            return MapActions.PlayShop(options, data, store, policy, run, out status, out reason, report.ChoiceTrace);
         }
 
-        static RunState Sanctuary(SimOptions options, SaveFileStore store, RunState run, out string status, out string reason)
+        static RunState Sanctuary(SimOptions options, SaveFileStore store, RunState run, SimReport report, out string status, out string reason)
         {
             status = null;
             reason = null;
+            int floor = run.Floor;
+            int node = run.Node;
+            string nodeId = run.CurrentNodeId;
             if (!store.VisitFusionSanctuaryAndPersist(store.LoadRun()))
             {
                 status = "Stopped";
                 reason = "InvalidChoice";
+                report.ChoiceTrace.Add(new TraceEntry { Kind = "error", Floor = floor, Node = node, NodeId = nodeId, Action = "sanctuary", Outcome = status, Reason = reason });
                 return run;
             }
+            report.ChoiceTrace.Add(new TraceEntry { Kind = "sanctuary", Floor = floor, Node = node, NodeId = nodeId, Action = "free_fusion" });
             run = store.RestoreRun(store.LoadRun());
             if (options.Verbose) Console.WriteLine("  sanctuary next=" + run.CurrentNodeId);
             return run;
@@ -428,6 +530,7 @@ namespace DarkLegion.Sim
             report.Run.RelicCount = run.Relics.Count;
             report.Run.GainedCards = Added(startCards, run.Deck.Select(c => c.CardId).ToList());
             report.Run.GainedRelics = Added(startRelics, run.Relics);
+            report.ChoiceTrace.Add(new TraceEntry { Kind = "run_end", Floor = run.Floor, Node = run.Node, NodeId = run.CurrentNodeId, Outcome = status, Reason = reason });
             if (report.Metrics != null)
             {
                 report.Metrics.OwnedRelics = run.Relics.OrderBy(id => id, StringComparer.Ordinal).ToList();
@@ -448,6 +551,11 @@ namespace DarkLegion.Sim
                 report.Run.Gold = run.Gold;
                 report.Run.DeckSize = run.Deck.Count;
                 report.Run.RelicCount = run.Relics.Count;
+                report.ChoiceTrace.Add(new TraceEntry { Kind = "error", Floor = run.Floor, Node = run.Node, NodeId = run.CurrentNodeId, Outcome = status, Reason = reason });
+            }
+            else
+            {
+                report.ChoiceTrace.Add(new TraceEntry { Kind = "error", Outcome = status, Reason = reason });
             }
             return report;
         }

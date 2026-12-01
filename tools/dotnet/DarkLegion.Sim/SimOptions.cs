@@ -8,6 +8,7 @@ namespace DarkLegion.Sim
     {
         public string ClassId;
         public long Seed;
+        public long? BaseSeed;
         public string Snapshot;
         public int RunIndex;
         public string Scope;
@@ -102,6 +103,11 @@ namespace DarkLegion.Sim
                 error = "정책은 RULE-GREEDY-v1, nec-bot, common-v1, class-v1, nec-v1, ele-v1, bea-v1, hol-v1, greedy, random, ele-guard-v1 중 하나여야 합니다.";
                 return null;
             }
+            if (!string.IsNullOrEmpty(snapshot) && !RunSimulator.IsValidSnapshot(snapshot))
+            {
+                error = "스냅샷은 M0, M1-ELE, M1-RARE, M1-BEA, M1-HOL, M2 중 하나여야 합니다.";
+                return null;
+            }
             if (classId != "NEC" && classId != "ELE" && classId != "BEA" && classId != "HOL" && classId != "NEU" && classId != "ALL")
             {
                 error = "클래스는 NEC, ELE, BEA, HOL, NEU, ALL 중 하나여야 합니다.";
@@ -189,6 +195,7 @@ namespace DarkLegion.Sim
             {
                 ClassId = classId,
                 Seed = seed,
+                BaseSeed = BaseSeed ?? Seed,
                 RunIndex = index,
                 Snapshot = Snapshot,
                 Scope = Scope,
