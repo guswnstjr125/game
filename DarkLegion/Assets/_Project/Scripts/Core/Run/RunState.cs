@@ -315,6 +315,8 @@ namespace DarkLegion.Core
             }
             var deck = new RuntimeDeck(cards.Where(c => !fixedHand.Contains(c)), ctx.Random) { MinNextInstanceId = run.NextCardInstanceId };
             deck.PlaceOnTop(fixedHand);
+            ctx.MetaEntryHp = run.CurrentHp;
+            ctx.MetaEntryMaxHp = run.MaxHp;
             ctx.Player = new RuntimePlayer("P", run.MaxHp, deck)
             {
                 CurrentHP = run.CurrentHp,

@@ -235,8 +235,9 @@ namespace DarkLegion.Sim
             int floor = run.Floor;
             int node = run.Node;
             string nodeId = RunState.NodeId(floor, node);
-            int hpStart = run.CurrentHp;
             var battle = session.Context;
+            int hpStart = battle.MetaEntryHp >= 0 ? battle.MetaEntryHp : run.CurrentHp;
+            int maxHpStart = battle.MetaEntryMaxHp > 0 ? battle.MetaEntryMaxHp : run.MaxHp;
             bool forced = kind == NodeKind.Battle && RunMap.KindOf(run) == NodeKind.Event;
             report.ChoiceTrace.Add(new TraceEntry { Kind = "battle_start", Floor = floor, Node = node, NodeId = nodeId, Action = forced ? "Forced" : kind.ToString() });
             var heuristic = policy as HeuristicPolicy;
@@ -253,7 +254,7 @@ namespace DarkLegion.Sim
             BattleWatch watch = options.Metrics ? BattleWatch.Attach(battle) : null;
             void Record(string rewardCard, string rewardRelic, string stopReason, int? settledHp = null)
             {
-                AddBattle(report, battle, kind, floor, node, hpStart, rewardCard, rewardRelic, stopReason, settledHp, forced);
+                AddBattle(report, battle, kind, floor, node, hpStart, maxHpStart, rewardCard, rewardRelic, stopReason, settledHp, forced);
                 report.ChoiceTrace.Add(new TraceEntry
                 {
                     Kind = "battle_end",
@@ -419,9 +420,10 @@ namespace DarkLegion.Sim
             }
         }
 
-        static void AddBattle(SimReport report, BattleContext battle, NodeKind kind, int floor, int node, int hpStart, string rewardCard, string rewardRelic, string stopReason, int? settledHp, bool forced)
+        static void AddBattle(SimReport report, BattleContext battle, NodeKind kind, int floor, int node, int hpStart, int maxHpStart, string rewardCard, string rewardRelic, string stopReason, int? settledHp, bool forced)
         {
             int hpEnd = settledHp ?? battle.Player.CurrentHP;
+            int maxHpEnd = battle.Player == null ? maxHpStart : battle.Player.MaxHP.FinalValue;
             report.Battles.Add(new BattleRecord
             {
                 Floor = floor,
@@ -435,6 +437,8 @@ namespace DarkLegion.Sim
                 CombatOutcome = battle.Outcome.ToString(),
                 ActualHpDamage = battle.MetaPlayerActualDamage,
                 ActualHpHeal = battle.MetaPlayerHeal,
+                HpCost = battle.MetaPlayerHpCost,
+                MaxHpChange = maxHpEnd - maxHpStart,
                 CardsPlayed = battle.MetaCardsPlayed,
                 SummonCount = null,
                 SacrificeCount = battle.MetaSacrifices,

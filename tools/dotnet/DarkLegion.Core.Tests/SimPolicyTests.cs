@@ -1681,6 +1681,218 @@ namespace DarkLegion.Sim.Tests
             finally { Cleanup(path); }
         }
 
+        [Test]
+        public void HpLossBoundary_StartEffectCur004LethalAndMaxHpChange_RecordedWithoutDamageMiscount()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var method = typeof(RunSimulator).GetMethod("Play", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+
+            // 1) 전투 시작 효과(1턴 드로우 CUR_004)로 진입 즉시 패배: 진입 HP 2 -> 종료 HP 0, 순 HP 손실 2, HP 비용 2, 전투 피해 0!
+            var lethalRun = RunFlow.NewRun("CUR004-LETHAL", 42, "NEC", 80, new[] { "CUR_004", "CUR_004", "CUR_004", "CUR_004", "CUR_004" }, System.Array.Empty<string>(), mode: RunMode.FiveFloors);
+            lethalRun.CurrentHp = 2;
+            var map = new RunMapSession(lethalRun, data);
+            var session = map.EnterBattle(); // StartPlayerTurn draws CUR_004 -> HP <= 0 -> settles run.CurrentHp = 0!
+            Assert.AreEqual(BattleOutcome.Defeat, session.Context.Outcome);
+            Assert.AreEqual(0, lethalRun.CurrentHp, "전투 진입 중 즉시 패배 정산으로 run.CurrentHp는 이미 0이어야 한다");
+            Assert.AreEqual(2, session.Context.MetaEntryHp, "MetaEntryHp는 전투 시작 효과 직전 진입 HP(2)를 보존해야 한다");
+            var report = new SimReport { ClassId = "NEC", Scope = "floor", MaxFloor = 5 };
+            object[] args = { new SimOptions { MaxTurns = 30, MaxActions = 40 }, data, null, PolicyFactory.Create(PolicyFactory.OfficialPolicy, "NEC", 42),
+                lethalRun, map, session, NodeKind.Battle, report, null, null };
+            method.Invoke(null, args);
+            Assert.AreEqual("Defeat", args[9]);
+            var record = report.Battles.Single();
+            Assert.AreEqual(2, record.HpStart);
+            Assert.AreEqual(0, record.HpEnd);
+            Assert.AreEqual(2, record.NetHpLoss);
+            Assert.AreEqual(2, record.HpCost);
+            Assert.AreEqual(0, record.ActualHpDamage, "HP 비용(CUR_004)을 전투 피해로 잘못 집계하면 안 된다");
+            Assert.AreEqual(0, record.ActualHpHeal);
+
+            // 2) 최대 HP 변경은 전투 피해·회복으로 오집계하지 않고 MaxHpChange로 별도 기록한다
+            var maxHpRun = RunFlow.NewRun("MAXHP-TEST", 43, "NEC", 80, StageOneBattleSim.NecStartDeck, System.Array.Empty<string>(), mode: RunMode.FiveFloors);
+            maxHpRun.CurrentHp = 60;
+            var maxMap = new RunMapSession(maxHpRun, data);
+            var maxSession = maxMap.EnterBattle();
+            maxSession.Context.Player.MaxHP.AdditiveModifier += 10;
+            Assert.AreEqual(BattleOutcome.Victory, maxSession.Context.EvaluateOutcome(60, 0));
+            var files = new RewardFiles();
+            var store = new SaveFileStore("maxhp-test", files, data);
+            var maxReport = new SimReport { ClassId = "NEC", Scope = "floor", MaxFloor = 5 };
+            object[] maxArgs = { new SimOptions { MaxTurns = 30, MaxActions = 40 }, data, store, PolicyFactory.Create(PolicyFactory.OfficialPolicy, "NEC", 43),
+                maxHpRun, maxMap, maxSession, NodeKind.Battle, maxReport, null, null };
+            method.Invoke(null, maxArgs);
+            var maxRec = maxReport.Battles.Single();
+            Assert.AreEqual(60, maxRec.HpStart);
+            Assert.AreEqual(60, maxRec.HpEnd);
+            Assert.AreEqual(0, maxRec.NetHpLoss);
+            Assert.AreEqual(0, maxRec.ActualHpDamage);
+            Assert.AreEqual(0, maxRec.ActualHpHeal);
+            Assert.AreEqual(10, maxRec.MaxHpChange);
+        }
+
+        [Test]
+        public void HpLossBoundary_EndEffectMultiWaveDuplicateSettlementAndPostBattleRestExcluded()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var method = typeof(RunSimulator).GetMethod("Play", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+
+            // 1) 다중 웨이브(Wave 1 + Wave 2) + 턴 종료 효과(Burn 틱)를 단일 전투 1건으로 집계하고, 전투 후 휴식 회복을 제외한다
+            var run = RunFlow.NewRun("WAVE-TEST", 44, "NEC", 80, new[] { "NEC_MON_001", "NEC_MON_002", "NEC_MON_003", "NEC_MON_004", "NEC_MON_005" }, System.Array.Empty<string>(), mode: RunMode.FiveFloors);
+            run.CurrentHp = 80;
+            var map = new RunMapSession(run, data);
+            var session = map.EnterBattle();
+            var ctx = session.Context;
+            // Wave 1 정리 + Wave 2 예약
+            foreach (var e in ctx.Enemies.ToArray()) ctx.RemoveUnit(e);
+            Assert.IsTrue(ctx.Field.PlaceEnemy(new RuntimeEnemy("W1", "ENE_TEST", 2, 0, 0, false), SlotPosition.Front, ctx));
+            ctx.QueueWave(new RuntimeEnemy("W2", "ENE_TEST", 2, 0, 0, false));
+            // Wave 1에서 플레이어 HP 5 피해 + Wave 1 적 처치 -> 턴 종료로 Wave 2 진입
+            new DamageAction { Target = ctx.Player, BaseDamage = 5 }.Execute(ctx);
+            new DamageAction { Target = ctx.Enemies[0], BaseDamage = 5 }.Execute(ctx);
+            ctx.Queue.Process();
+            Assert.AreEqual(BattleOutcome.None, ctx.EndPlayerTurn(), "Wave 2가 남았으므로 Wave 1 종료는 전투 종료가 아니다");
+            Assert.AreEqual(1, ctx.Enemies.Count, "Wave 2 적이 배치돼야 한다");
+            // Wave 2에서 플레이어에게 Burn 3, 적에게 Poison 5 부여 -> 턴 종료 효과로 적 사망 및 플레이어 3 피해 동시 발생
+            ctx.StartPlayerTurn();
+            ctx.Player.Statuses.Apply(StatusType.Burn, 3, ctx);
+            ctx.Enemies[0].Statuses.Apply(StatusType.Poison, 5, ctx);
+            Assert.AreEqual(BattleOutcome.Victory, ctx.EndPlayerTurn());
+            // 중복 정산 호출해도 HP·통계가 변하지 않아야 한다 (FIX-11)
+            RunBattle.Finish(run, ctx);
+            int hpAfterFirstSettle = run.CurrentHp;
+            int totalSacBefore = run.MetaProgress.TotalSacrifice;
+            RunBattle.Finish(run, ctx);
+            Assert.AreEqual(hpAfterFirstSettle, run.CurrentHp);
+            Assert.AreEqual(totalSacBefore, run.MetaProgress.TotalSacrifice);
+
+            var files = new RewardFiles();
+            var store = new SaveFileStore("wave-test", files, data);
+            var report = new SimReport { ClassId = "NEC", Scope = "floor", MaxFloor = 5 };
+            object[] args = { new SimOptions { MaxTurns = 30, MaxActions = 40 }, data, store, PolicyFactory.Create(PolicyFactory.OfficialPolicy, "NEC", 44),
+                run, map, session, NodeKind.Battle, report, null, null };
+            var afterBattle = (RunState)method.Invoke(null, args);
+            Assert.AreEqual(1, report.Battles.Count, "다중 웨이브는 전투 1건으로 집계돼야 한다");
+            var rec = report.Battles.Single();
+            Assert.AreEqual(80, rec.HpStart);
+            Assert.AreEqual(72, rec.HpEnd, "Wave 1 피해 5 + Wave 2 종료 Burn 틱 3 = 종료 HP 72");
+            Assert.AreEqual(8, rec.NetHpLoss);
+            Assert.AreEqual(8, rec.ActualHpDamage);
+            // 전투 종료 이후 휴식 회복을 적용해도 이미 기록된 전투 종료 HP와 순 HP 손실은 변하지 않는다
+            afterBattle.StageIndex = 7;
+            Assert.IsTrue(RestFlow.Heal(afterBattle, data));
+            Assert.Greater(afterBattle.CurrentHp, 72);
+            Assert.AreEqual(72, rec.HpEnd);
+            Assert.AreEqual(8, rec.NetHpLoss);
+        }
+
+        [Test]
+        public void OfficialM2Report_SmokeAndSyntheticFullSamples_VerifyWilsonVerdictsAndFields()
+        {
+            string path = TempOutput();
+            string syntheticPath = TempOutput();
+            try
+            {
+                // 1) M2 5개 클래스 소규모 스모크(count=1): 공식 정책·M2·5클래스 보고 구조 검증 + 공식 합격 미표시 확인
+                var opts = SimOptions.Parse(new[]
+                {
+                    "--class", "ALL", "--seed", "2026", "--count", "1", "--scope", "floor", "--max-floor", "5",
+                    "--policy", PolicyFactory.OfficialPolicy, "--snapshot", "M2", "--output", path
+                }, out string error);
+                Assert.IsNull(error, error);
+                var batch = SimBatch.Execute(opts);
+                Assert.AreEqual(5, batch.Runs.Count);
+                CollectionAssert.AreEqual(new[] { "NEC", "ELE", "BEA", "HOL", "NEU" }, batch.EligibleClasses);
+                Assert.IsEmpty(batch.IneligibleClasses);
+                batch.Write(path);
+
+                using (var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path)))
+                {
+                    var root = doc.RootElement;
+                    Assert.AreEqual(PolicyFactory.OfficialPolicy, root.GetProperty("policy").GetString());
+                    Assert.AreEqual("official", root.GetProperty("policy_role").GetString());
+                    Assert.AreEqual("M2", root.GetProperty("meta_snapshot").GetString());
+                    Assert.AreEqual("RUNSEED-ADD-INDEX-v1", root.GetProperty("run_seed_version").GetString());
+                    Assert.AreEqual("CORE_GAME-v1", root.GetProperty("game_rng_stream").GetString());
+                    Assert.AreEqual("BOT_POLICY-v1", root.GetProperty("policy_rng_stream").GetString());
+                    Assert.IsNotEmpty(root.GetProperty("data_snapshot_hash").GetString());
+                    Assert.IsNotEmpty(root.GetProperty("meta_snapshot_hash").GetString());
+                    var classes = root.GetProperty("classes");
+                    Assert.AreEqual(5, classes.GetArrayLength());
+                    foreach (var cls in classes.EnumerateArray())
+                    {
+                        var assess = cls.GetProperty("assessment");
+                        Assert.IsTrue(assess.GetProperty("applicable").GetBoolean());
+                        Assert.IsFalse(assess.GetProperty("isOfficialMeasurement").GetBoolean(), "소규모 스모크를 공식 측정으로 표시하면 안 된다");
+                        Assert.IsTrue(assess.GetProperty("isSmokeOnly").GetBoolean());
+                        Assert.AreEqual("NotOfficialSample", assess.GetProperty("officialVerdict").GetString());
+                        Assert.AreEqual(1000, assess.GetProperty("initialSampleTarget").GetInt32());
+                        Assert.AreEqual(4000, assess.GetProperty("maxSampleTarget").GetInt32());
+                        Assert.IsTrue(assess.GetProperty("needsMoreSamples").GetBoolean());
+                        var hpKind = cls.GetProperty("hpLossByKind");
+                        Assert.IsTrue(hpKind.TryGetProperty("Battle", out _));
+                        Assert.IsTrue(hpKind.TryGetProperty("Elite", out _));
+                        Assert.IsTrue(hpKind.TryGetProperty("Boss", out _));
+                        Assert.IsTrue(hpKind.TryGetProperty("Forced", out _));
+                    }
+                    var total = root.GetProperty("profileTotal");
+                    Assert.AreEqual("M2", total.GetProperty("snapshot").GetString());
+                    Assert.AreEqual(5, total.GetProperty("attempted").GetInt32());
+                }
+
+                // 2) 합성 1,000런 보고서로 5종 판정(Go / NoGo Low / NoGo High / Inconclusive / Invalid) 및 0유효런 null 검증
+                var synth = new SimBatch
+                {
+                    Policy = PolicyFactory.OfficialPolicy,
+                    Snapshot = "M2",
+                    Scope = "floor",
+                    MaxFloor = 5,
+                    SeedStart = 2026,
+                    Count = 1000,
+                    EligibleClasses = RunSimulator.AllFiveClasses
+                };
+                void AddRuns(string cls, int wins, int losses, int errors)
+                {
+                    for (int i = 0; i < wins; i++) synth.Runs.Add(new SimReport { ClassId = cls, Status = "RunVictory", Policy = PolicyFactory.OfficialPolicy, Snapshot = "M2" });
+                    for (int i = 0; i < losses; i++) synth.Runs.Add(new SimReport { ClassId = cls, Status = "Defeat", Policy = PolicyFactory.OfficialPolicy, Snapshot = "M2" });
+                    for (int i = 0; i < errors; i++) synth.Runs.Add(new SimReport { ClassId = cls, Status = "Error", Reason = "simulation_error", Policy = PolicyFactory.OfficialPolicy, Snapshot = "M2" });
+                }
+                AddRuns("NEC", 375, 615, 10);  // 1.0% error -> Go
+                AddRuns("ELE", 200, 800, 0);   // NoGo Low
+                AddRuns("BEA", 600, 400, 0);   // NoGo High
+                AddRuns("HOL", 300, 700, 0);   // Inconclusive, additionalSamples = 1000
+                AddRuns("NEU", 0, 0, 1000);    // 0 valid runs -> Invalid, clearRate = null
+                synth.Write(syntheticPath);
+
+                using (var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(syntheticPath)))
+                {
+                    var mapByClass = doc.RootElement.GetProperty("classes").EnumerateArray()
+                        .ToDictionary(c => c.GetProperty("classId").GetString(), c => c);
+                    Assert.AreEqual("Go", mapByClass["NEC"].GetProperty("assessment").GetProperty("officialVerdict").GetString());
+                    Assert.IsTrue(mapByClass["NEC"].GetProperty("assessment").GetProperty("isOfficialMeasurement").GetBoolean());
+                    Assert.AreEqual(0, mapByClass["NEC"].GetProperty("assessment").GetProperty("additionalSamples").GetInt32());
+
+                    Assert.AreEqual("NoGo Low", mapByClass["ELE"].GetProperty("assessment").GetProperty("officialVerdict").GetString());
+                    Assert.AreEqual("NoGo High", mapByClass["BEA"].GetProperty("assessment").GetProperty("officialVerdict").GetString());
+
+                    Assert.AreEqual("Inconclusive", mapByClass["HOL"].GetProperty("assessment").GetProperty("officialVerdict").GetString());
+                    Assert.IsTrue(mapByClass["HOL"].GetProperty("assessment").GetProperty("needsMoreSamples").GetBoolean());
+                    Assert.AreEqual(1000, mapByClass["HOL"].GetProperty("assessment").GetProperty("additionalSamples").GetInt32());
+
+                    var neuAssess = mapByClass["NEU"].GetProperty("assessment");
+                    Assert.AreEqual("Invalid", neuAssess.GetProperty("officialVerdict").GetString());
+                    Assert.AreEqual(0, neuAssess.GetProperty("validRuns").GetInt32());
+                    Assert.AreEqual(System.Text.Json.JsonValueKind.Null, neuAssess.GetProperty("clearRate").ValueKind);
+                    Assert.AreEqual(System.Text.Json.JsonValueKind.Null, neuAssess.GetProperty("wilsonLower").ValueKind);
+                    Assert.AreEqual(System.Text.Json.JsonValueKind.Null, neuAssess.GetProperty("wilsonUpper").ValueKind);
+                }
+            }
+            finally
+            {
+                Cleanup(path);
+                Cleanup(syntheticPath);
+            }
+        }
+
         [TestCase("NEC")]
         [TestCase("ELE")]
         [TestCase("BEA")]

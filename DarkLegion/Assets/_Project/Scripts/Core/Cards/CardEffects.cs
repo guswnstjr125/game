@@ -499,7 +499,9 @@ namespace DarkLegion.Core
                     {
                         int before = x.Player.CurrentHP;
                         x.Player.CurrentHP = before - value;
-                        x.NotePlayerDirectDamage(System.Math.Max(0, before - System.Math.Max(0, x.Player.CurrentHP)));
+                        int actual = System.Math.Max(0, before - System.Math.Max(0, x.Player.CurrentHP));
+                        x.NotePlayerHpCost(actual);
+                        x.NotePlayerDirectDamage(actual);
                     }));
                     break;
             }

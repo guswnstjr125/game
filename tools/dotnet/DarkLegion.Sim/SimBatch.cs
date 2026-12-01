@@ -119,7 +119,12 @@ namespace DarkLegion.Sim
             b.Append("  \"game_rng_stream\": ").Append(Quote("CORE_GAME-v1")).Append(",\n");
             b.Append("  \"policy_rng_stream\": ").Append(Quote("BOT_POLICY-v1")).Append(",\n");
             b.Append("  \"base_seed\": ").Append(Quote(SeedStart.ToString(CultureInfo.InvariantCulture))).Append(",\n");
-            b.Append("  \"scope\": ").Append(Quote(Scope)).Append(",\n");
+            b.Append("  \"paired\": false,\n");
+            b.Append("  \"eligible_classes\": ");
+            WriteStrings(b, EligibleClasses);
+            b.Append(",\n  \"ineligible_classes\": ");
+            WriteStrings(b, IneligibleClasses);
+            b.Append(",\n  \"scope\": ").Append(Quote(Scope)).Append(",\n");
             b.Append("  \"maxFloor\": ").Append(MaxFloor.ToString(CultureInfo.InvariantCulture)).Append(",\n");
             b.Append("  \"seedStart\": ").Append(SeedStart.ToString(CultureInfo.InvariantCulture)).Append(",\n");
             b.Append("  \"count\": ").Append(Count.ToString(CultureInfo.InvariantCulture)).Append(",\n");
@@ -139,8 +144,50 @@ namespace DarkLegion.Sim
                 if (i + 1 < classes.Count) b.Append(',');
                 b.Append('\n');
             }
-            b.Append("  ]\n}\n");
+            b.Append("  ],\n  \"profileTotal\": ");
+            WriteProfileTotal(b);
+            b.Append("\n}\n");
             File.WriteAllText(path, b.ToString(), new UTF8Encoding(false));
+        }
+
+        static void WriteStrings(StringBuilder b, string[] values)
+        {
+            b.Append('[');
+            if (values != null)
+            {
+                for (int i = 0; i < values.Length; i++)
+                {
+                    if (i > 0) b.Append(", ");
+                    b.Append(Quote(values[i]));
+                }
+            }
+            b.Append(']');
+        }
+
+        void WriteProfileTotal(StringBuilder b)
+        {
+            int attempts = Runs.Count;
+            int victories = Runs.Count(r => r.Status == "RunVictory");
+            int defeats = Runs.Count(r => r.Status == "Defeat");
+            int stopped = Runs.Count(r => r.Status == "Stopped");
+            int completed = Runs.Count(r => r.Status == "ScopeCompleted");
+            int errors = attempts - completed - victories - defeats - stopped;
+            int valid = victories + defeats;
+            int nonValidErrors = errors + stopped;
+            bool clearApplicable = Scope == "floor" && MaxFloor == 5;
+            double? clearRate = clearApplicable && valid > 0 ? (double)victories / valid : (double?)null;
+            double? errorRate = attempts > 0 ? (double)nonValidErrors / attempts : (double?)null;
+            b.Append("{\n");
+            Field(b, "snapshot", Quote(Snapshot), true, 2);
+            Field(b, "attempted", attempts.ToString(CultureInfo.InvariantCulture), true, 2);
+            Field(b, "validResults", valid.ToString(CultureInfo.InvariantCulture), true, 2);
+            Field(b, "victories", victories.ToString(CultureInfo.InvariantCulture), true, 2);
+            Field(b, "defeats", defeats.ToString(CultureInfo.InvariantCulture), true, 2);
+            Field(b, "stopped", stopped.ToString(CultureInfo.InvariantCulture), true, 2);
+            Field(b, "errors", errors.ToString(CultureInfo.InvariantCulture), true, 2);
+            Field(b, "errorRate", Num(errorRate), true, 2);
+            Field(b, "runClearRate", Num(clearRate), false, 2);
+            b.Append("  }");
         }
 
         public void WriteCsv(string path)
@@ -239,12 +286,15 @@ namespace DarkLegion.Sim
             Field(b, "completedRate", Num(row.CompletedRate), true);
             Field(b, "victories", row.Victories.ToString(CultureInfo.InvariantCulture), true);
             Field(b, "validResults", (row.Victories + row.Defeats).ToString(CultureInfo.InvariantCulture), true);
-            Field(b, "errorRate", Num((double)row.Errors / row.Runs), true);
+            Field(b, "errorRate", Num(row.Runs == 0 ? (double?)null : (double)(row.Errors + row.Stopped) / row.Runs), true);
             Field(b, "runClearRate", Num(row.RunClearRate), true);
             Field(b, "defeats", row.Defeats.ToString(CultureInfo.InvariantCulture), true);
             Field(b, "stopped", row.Stopped.ToString(CultureInfo.InvariantCulture), true);
             Field(b, "errors", row.Errors.ToString(CultureInfo.InvariantCulture), true);
             Field(b, "denominator", row.Runs.ToString(CultureInfo.InvariantCulture), true);
+            b.Append("      \"assessment\": {\n");
+            WriteAssessment(b, row);
+            b.Append("      },\n");
             Field(b, "avgNodes", Num(row.AvgNodes), true);
             Field(b, "avgFloor", Num(row.AvgFloor), true);
             Field(b, "avgTurns", Num(row.AvgTurns), true);
@@ -259,10 +309,12 @@ namespace DarkLegion.Sim
             for (int i = 0; i < kinds.Length; i++)
             {
                 var (name, min, max) = kinds[i];
-                var matchingRuns = Runs.Where(r => r.ClassId == classId);
+                var matchingRuns = Runs.Where(r => r.ClassId == classId).ToArray();
                 var samples = matchingRuns.SelectMany(r => r.Battles)
                     .Where(battle => battle.Kind == name && battle.HpLossEligible).ToArray();
                 int fromErrorRuns = matchingRuns.Where(r => r.ExitCode == 3)
+                    .SelectMany(r => r.Battles).Count(battle => battle.Kind == name && battle.HpLossEligible);
+                int fromValidRuns = matchingRuns.Where(r => r.Status == "RunVictory" || r.Status == "Defeat")
                     .SelectMany(r => r.Battles).Count(battle => battle.Kind == name && battle.HpLossEligible);
                 var wins = samples.Where(battle => battle.CombatOutcome == "Victory").ToArray();
                 var losses = samples.Where(battle => battle.CombatOutcome == "Defeat").ToArray();
@@ -270,6 +322,7 @@ namespace DarkLegion.Sim
                     Num(records.Length == 0 ? (double?)null : records.Average(value));
                 b.Append("        ").Append(Quote(name)).Append(": {\n");
                 Field(b, "samples", samples.Length.ToString(CultureInfo.InvariantCulture), true, 5);
+                Field(b, "samplesFromValidRuns", fromValidRuns.ToString(CultureInfo.InvariantCulture), true, 5);
                 Field(b, "samplesFromErrorRuns", fromErrorRuns.ToString(CultureInfo.InvariantCulture), true, 5);
                 Field(b, "wins", wins.Length.ToString(CultureInfo.InvariantCulture), true, 5);
                 Field(b, "losses", losses.Length.ToString(CultureInfo.InvariantCulture), true, 5);
@@ -281,6 +334,8 @@ namespace DarkLegion.Sim
                 Field(b, "damageMean", Average(samples, x => x.ActualHpDamage), true, 5);
                 Field(b, "healTotal", samples.Sum(x => x.ActualHpHeal).ToString(CultureInfo.InvariantCulture), true, 5);
                 Field(b, "healMean", Average(samples, x => x.ActualHpHeal), true, 5);
+                Field(b, "hpCostTotal", samples.Sum(x => x.HpCost).ToString(CultureInfo.InvariantCulture), true, 5);
+                Field(b, "maxHpChangeTotal", samples.Sum(x => x.MaxHpChange).ToString(CultureInfo.InvariantCulture), true, 5);
                 Field(b, "targetMin", min.ToString(CultureInfo.InvariantCulture), true, 5);
                 Field(b, "targetMax", max.ToString(CultureInfo.InvariantCulture), false, 5);
                 b.Append(i + 1 == kinds.Length ? "        }\n" : "        },\n");
@@ -312,6 +367,41 @@ namespace DarkLegion.Sim
                 AppendMeasured(b, measuredRuns);
             }
             b.Append("\n    }");
+        }
+
+        void WriteAssessment(StringBuilder b, ClassRow row)
+        {
+            string effectivePolicy = string.IsNullOrEmpty(Policy) ? "nec-bot" : Policy;
+            bool applicable = Scope == "floor" && MaxFloor == 5;
+            int nonValid = row.Errors + row.Stopped;
+            int valid = row.Victories + row.Defeats;
+            var assessment = Assess(row.Runs, row.Victories, row.Defeats, nonValid);
+            bool isOfficialMeasurement = applicable && PolicyFactory.IsOfficial(effectivePolicy) && Snapshot == "M2" && row.Runs >= 1000;
+            bool isSmokeOnly = row.Runs < 1000;
+            string decision = applicable ? assessment.Decision : "NotApplicable";
+            string officialVerdict = isOfficialMeasurement ? assessment.Decision : "NotOfficialSample";
+            int additional = !applicable ? 0 : (row.Runs < 1000 ? 1000 - row.Runs : assessment.Additional);
+            bool needsMore = applicable && additional > 0;
+            Field(b, "applicable", applicable ? "true" : "false", true, 4);
+            Field(b, "isOfficialMeasurement", isOfficialMeasurement ? "true" : "false", true, 4);
+            Field(b, "isSmokeOnly", isSmokeOnly ? "true" : "false", true, 4);
+            Field(b, "initialSampleTarget", "1000", true, 4);
+            Field(b, "maxSampleTarget", "4000", true, 4);
+            Field(b, "targetMin", "0.3", true, 4);
+            Field(b, "targetMax", "0.45", true, 4);
+            Field(b, "attempts", row.Runs.ToString(CultureInfo.InvariantCulture), true, 4);
+            Field(b, "validRuns", valid.ToString(CultureInfo.InvariantCulture), true, 4);
+            Field(b, "victories", row.Victories.ToString(CultureInfo.InvariantCulture), true, 4);
+            Field(b, "defeats", row.Defeats.ToString(CultureInfo.InvariantCulture), true, 4);
+            Field(b, "errors", nonValid.ToString(CultureInfo.InvariantCulture), true, 4);
+            Field(b, "errorRate", Num(row.Runs == 0 ? (double?)null : (double)nonValid / row.Runs), true, 4);
+            Field(b, "clearRate", Num(applicable ? assessment.Rate : (double?)null), true, 4);
+            Field(b, "wilsonLower", Num(applicable ? assessment.Lower : (double?)null), true, 4);
+            Field(b, "wilsonUpper", Num(applicable ? assessment.Upper : (double?)null), true, 4);
+            Field(b, "decision", Quote(decision), true, 4);
+            Field(b, "officialVerdict", Quote(officialVerdict), true, 4);
+            Field(b, "needsMoreSamples", needsMore ? "true" : "false", true, 4);
+            Field(b, "additionalSamples", additional.ToString(CultureInfo.InvariantCulture), false, 4);
         }
 
         static void AppendMeasured(StringBuilder b, List<SimReport> runs)
@@ -454,17 +544,17 @@ namespace DarkLegion.Sim
                 Defeats = runs.Count(r => r.Status == "Defeat"),
                 Stopped = runs.Count(r => r.Status == "Stopped"),
                 Errors = runs.Count(r => r.Status != "ScopeCompleted" && r.Status != "RunVictory" && r.Status != "Defeat" && r.Status != "Stopped"),
-                CompletedRate = (double)runs.Count(r => r.Status == "ScopeCompleted") / runs.Count,
+                CompletedRate = runs.Count == 0 ? 0 : (double)runs.Count(r => r.Status == "ScopeCompleted") / runs.Count,
                 RunClearRate = clearRate,
                 RunClearBand = band,
-                AvgNodes = runs.Average(r => (double)r.Run.NodesCompleted),
-                AvgFloor = runs.Average(r => (double)r.Run.FloorReached),
+                AvgNodes = runs.Count == 0 ? 0 : runs.Average(r => (double)r.Run.NodesCompleted),
+                AvgFloor = runs.Count == 0 ? 0 : runs.Average(r => (double)r.Run.FloorReached),
                 AvgTurns = battles.Count == 0 ? (double?)null : battles.Average(b => (double)b.Turns),
                 AvgNetHp = battles.Count == 0 ? (double?)null : battles.Average(b => (double)b.NetHp),
-                AvgEndHp = runs.Average(r => (double)r.Run.Hp),
-                AvgCards = runs.Average(r => (double)r.Battles.Sum(b => b.CardsPlayed)),
-                AvgSacrifices = runs.Average(r => (double)r.Battles.Sum(b => b.SacrificeCount)),
-                AvgFusions = runs.Average(r => (double)r.Battles.Sum(b => b.FusionCount)),
+                AvgEndHp = runs.Count == 0 ? 0 : runs.Average(r => (double)r.Run.Hp),
+                AvgCards = runs.Count == 0 ? 0 : runs.Average(r => (double)r.Battles.Sum(b => b.CardsPlayed)),
+                AvgSacrifices = runs.Count == 0 ? 0 : runs.Average(r => (double)r.Battles.Sum(b => b.SacrificeCount)),
+                AvgFusions = runs.Count == 0 ? 0 : runs.Average(r => (double)r.Battles.Sum(b => b.FusionCount)),
                 BattleCount = battles.Count,
                 LongBattles = battles.Count(b => b.Turns > 10),
                 CoreTurnLimits = runs.Count(r => r.Reason == "CoreTurnLimit"),

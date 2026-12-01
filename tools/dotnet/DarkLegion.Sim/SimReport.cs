@@ -19,6 +19,8 @@ namespace DarkLegion.Sim
         public string CombatOutcome;
         public int ActualHpDamage;
         public int ActualHpHeal;
+        public int HpCost;
+        public int MaxHpChange;
         public bool HpLossEligible => CombatOutcome == "Victory" || CombatOutcome == "Defeat";
         public int NetHpLoss => Math.Max(0, HpStart - HpEnd);
         public int CardsPlayed;
@@ -190,6 +192,8 @@ namespace DarkLegion.Sim
                 Field(b, 3, "netHpLoss", battle.HpLossEligible ? battle.NetHpLoss.ToString(CultureInfo.InvariantCulture) : "null", true);
                 Field(b, 3, "actualHpDamage", battle.ActualHpDamage.ToString(CultureInfo.InvariantCulture), true);
                 Field(b, 3, "actualHpHeal", battle.ActualHpHeal.ToString(CultureInfo.InvariantCulture), true);
+                Field(b, 3, "hpCost", battle.HpCost.ToString(CultureInfo.InvariantCulture), true);
+                Field(b, 3, "maxHpChange", battle.MaxHpChange.ToString(CultureInfo.InvariantCulture), true);
                 Field(b, 3, "netHp", battle.NetHp.ToString(CultureInfo.InvariantCulture), true);
                 Field(b, 3, "cardsPlayed", battle.CardsPlayed.ToString(CultureInfo.InvariantCulture), true);
                 Field(b, 3, "summonCount", battle.SummonCount.HasValue ? battle.SummonCount.Value.ToString(CultureInfo.InvariantCulture) : "null", true);
