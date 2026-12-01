@@ -40,6 +40,8 @@ namespace DarkLegion.Sim
 
     public sealed class SimReport
     {
+        // MVID identifies the compiled simulator and its linked game core.
+        static readonly string ImplementationId = typeof(RunSimulator).Module.ModuleVersionId.ToString("D");
         public string ClassId;
         public long Seed;
         public string Snapshot;
@@ -100,6 +102,7 @@ namespace DarkLegion.Sim
             Field(b, 1, "run_index", RunIndex.ToString(CultureInfo.InvariantCulture), true);
             Field(b, 1, "base_seed", (Seed - RunIndex).ToString(CultureInfo.InvariantCulture), true);
             Field(b, 1, "meta_snapshot", Q(Snapshot), true);
+            Field(b, 1, "implementation_id", Q(ImplementationId), true);
             Field(b, 1, "meta_snapshot_hash", Q(MetaHash), true);
             Field(b, 1, "data_snapshot_hash", Q(ContentHash), true);
             Field(b, 1, "run_seed_version", Q("RUNSEED-ADD-INDEX-v1"), true);

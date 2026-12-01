@@ -46,6 +46,72 @@ namespace DarkLegion.Sim.Tests
             Assert.AreEqual(classes, RunSimulator.CreateSnapshot(name).UnlockedClasses.Count);
         }
 
+        sealed class RewardFiles : ISaveFileSystem
+        {
+            readonly Dictionary<string, string> files = new Dictionary<string, string>();
+            public int Replaces;
+            public int Writes;
+            public bool FailReplace;
+            public void CreateDirectory(string path) { }
+            public bool Exists(string path) => files.ContainsKey(path);
+            public string ReadAllText(string path) => files[path];
+            public void WriteAllText(string path, string contents) { Writes++; files[path] = contents; }
+            public void Move(string source, string destination) { files[destination] = files[source]; files.Remove(source); }
+            public void Replace(string source, string destination)
+            {
+                Replaces++;
+                if (FailReplace) throw new IOException("injected");
+                Move(source, destination);
+            }
+            public void Delete(string path) => files.Remove(path);
+            public string[] GetFiles(string path, string pattern) => System.Array.Empty<string>();
+        }
+
+        [TestCase(NodeKind.Battle, false, false, false, true)]
+        [TestCase(NodeKind.Battle, true, false, false, true)]
+        [TestCase(NodeKind.Battle, false, true, false, true)]
+        [TestCase(NodeKind.Elite, false, false, false, false)]
+        [TestCase(NodeKind.Elite, false, false, true, true)]
+        [TestCase(NodeKind.Boss, false, false, false, true)]
+        public void SimulatorReward_ConfirmsLegalChoices(NodeKind kind, bool skip, bool empty, bool pickRelic, bool succeeds)
+        {
+            var data = StageOneBattleSim.Loaded();
+            var files = new RewardFiles();
+            var store = new SaveFileStore("reward-test", files, data);
+            var run = ClassSelectionFlow.StartNewRun("reward-test", 42, "NEC", MetaSaveDTO.New());
+            run.Floor = kind == NodeKind.Boss ? 5 : 1;
+            run.StageIndex = kind == NodeKind.Boss ? 8 : kind == NodeKind.Elite ? 4 : 0;
+            var reward = RewardFlow.ForBattle(run, kind, data);
+            if (empty) reward.CardChoices.Clear();
+            Assert.IsTrue(store.SaveRun(RunSave.CaptureRewardPending(run, reward)));
+            Assert.AreEqual(succeeds, RunSimulator.ConfirmReward(store, run.Floor, run.Node,
+                skip || empty ? (int?)null : 0, pickRelic ? 0 : (int?)null, out var restored));
+            if (!succeeds) { Assert.IsNull(restored); Assert.AreEqual(0, files.Replaces); return; }
+            Assert.AreEqual(run.Deck.Count + (skip || empty ? 0 : 1), restored.Deck.Count);
+            Assert.AreEqual(kind == NodeKind.Boss ? RunOutcome.Victory : RunOutcome.InProgress, restored.Outcome);
+            Assert.AreEqual(1, files.Replaces);
+        }
+
+        [Test]
+        public void SimulatorFinalReward_ReplaceFailurePreservesPendingAndAttemptsOneWrite()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var files = new RewardFiles();
+            var store = new SaveFileStore("reward-test", files, data);
+            var run = ClassSelectionFlow.StartNewRun("reward-test", 42, "NEC", MetaSaveDTO.New());
+            run.Floor = 5;
+            run.StageIndex = 8;
+            Assert.IsTrue(store.SaveRun(RunSave.CaptureRewardPending(run, RewardFlow.ForBattle(run, NodeKind.Boss, data))));
+            string before = files.ReadAllText(Path.Combine("reward-test", SaveFileStore.RunFileName));
+            int writesBefore = files.Writes;
+            files.FailReplace = true;
+            Assert.IsFalse(RunSimulator.ConfirmReward(store, 5, 9, null, null, out var restored));
+            Assert.IsNull(restored);
+            Assert.AreEqual(1, files.Replaces);
+            Assert.AreEqual(writesBefore + 1, files.Writes);
+            Assert.AreEqual(before, files.ReadAllText(Path.Combine("reward-test", SaveFileStore.RunFileName)));
+        }
+
         sealed class EmergencyPolicy : IBattlePolicy
         {
             public string Name => "test";
@@ -376,6 +442,33 @@ namespace DarkLegion.Sim.Tests
                 ctx.EndPlayerTurn();
             }
             return ctx.Outcome + ":" + ctx.Turn + ":" + ctx.Player.CurrentHP + ":" + ctx.MetaCardsPlayed + ":" + ctx.MetaSacrifices + ":" + ctx.FusionHistory.Count;
+        }
+
+        [Test]
+        public void OfficialFusion_UsesFixedRecipeAndNumericPairWithoutChangingStateOrRng()
+        {
+            var data = StageOneBattleSim.Loaded();
+            BattleContext Prepare()
+            {
+                var ctx = new BattleContext(47) { Cards = data.Cards, Fusion = new FusionCatalog() };
+                var cards = new[] { 10, 8, 2 }.Select(id => data.Cards.Get("NEC_MON_001").CreateCard(id, false));
+                ctx.Player = new RuntimePlayer("P", 80, new RuntimeDeck(cards.ToList(), ctx.Random, shuffle: false));
+                ctx.Player.FreeFusionAvailable = true;
+                ctx.StartPlayerTurn();
+                return ctx;
+            }
+            var battle = Prepare();
+            var control = Prepare();
+            Assert.IsNull(HeuristicPolicy.SelectOfficialFusion(battle));
+            battle.Fusion.AddFixed("FUS_TEST", "NEC_MON_001", "NEC_MON_001", "NEC_MON_005");
+            var selected = HeuristicPolicy.SelectOfficialFusion(battle);
+            Assert.IsTrue(selected.HasValue);
+            Assert.AreEqual((2, 8), (selected.Value.First.InstanceId, selected.Value.Second.InstanceId));
+            Assert.AreEqual(3, battle.Player.Deck.Hand.Count);
+            Assert.IsTrue(battle.Player.FreeFusionAvailable);
+            Assert.AreEqual(control.Random.NextUInt(), battle.Random.NextUInt());
+            Assert.IsTrue(battle.Fuse(selected.Value.First, selected.Value.Second).Ok);
+            Assert.IsFalse(battle.Player.FreeFusionAvailable);
         }
 
         static BattleContext FullField(GameDataLoadResult loaded, int charge)
@@ -1044,7 +1137,19 @@ namespace DarkLegion.Sim.Tests
             if (dir != null && Directory.Exists(dir)) Directory.Delete(dir, true);
         }
 
-        static SimReport Run(string classId, string scope, string policy, int maxFloor = 1, int? maxActions = null, long seed = 2026, bool metrics = false)
+        [Test]
+        public void SnapshotRun_M2NeuReplaysWithSameReport()
+        {
+            var first = Run("NEU", "battle", "nec-bot", snapshot: "M2");
+            var second = Run("NEU", "battle", "nec-bot", snapshot: "M2");
+            Assert.That(first.Status, Is.EqualTo("ScopeCompleted").Or.EqualTo("Defeat"));
+            Assert.AreEqual("M2", first.Snapshot);
+            Assert.IsNotEmpty(first.ContentHash);
+            Assert.IsNotEmpty(first.MetaHash);
+            Assert.AreEqual(first.ToJson(), second.ToJson());
+        }
+
+        static SimReport Run(string classId, string scope, string policy, int maxFloor = 1, int? maxActions = null, long seed = 2026, bool metrics = false, string snapshot = null)
         {
             string path = TempOutput();
             try
@@ -1054,6 +1159,7 @@ namespace DarkLegion.Sim.Tests
                     "--class", classId, "--seed", seed.ToString(), "--scope", scope, "--policy", policy,
                     "--max-floor", maxFloor.ToString(), "--output", path
                 };
+                if (snapshot != null) args.AddRange(new[] { "--snapshot", snapshot });
                 if (metrics) args.Add("--metrics");
                 if (maxActions.HasValue)
                 {

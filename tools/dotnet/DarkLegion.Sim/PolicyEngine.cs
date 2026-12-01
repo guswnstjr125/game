@@ -429,6 +429,29 @@ namespace DarkLegion.Sim
             }
         }
 
+        internal static (RuntimeCard First, RuntimeCard Second, string Recipe)? SelectOfficialFusion(BattleContext ctx)
+        {
+            if (ctx.Fusion == null) return null;
+            var hand = ctx.Player.Deck.Hand.OrderBy(card => card.InstanceId).ToArray();
+            (RuntimeCard First, RuntimeCard Second, string Recipe)? best = null;
+            for (int first = 0; first < hand.Length; first++)
+            for (int second = first + 1; second < hand.Length; second++)
+            {
+                var a = hand[first];
+                var b = hand[second];
+                if (!ctx.Fusion.TryGetFixed(a.CardId, b.CardId, out var recipe, out _)) continue;
+                if (FusionSystem.Validate(ctx, a, b) != FusionError.None)
+                {
+                    if (FusionSystem.Validate(ctx, b, a) != FusionError.None) continue;
+                    (a, b) = (b, a);
+                }
+                // 숫자형 재료 쌍 순으로 순회하므로 같은 레시피의 첫 합법 조합을 유지한다.
+                if (!best.HasValue || string.CompareOrdinal(recipe, best.Value.Recipe) < 0)
+                    best = (a, b, recipe);
+            }
+            return best;
+        }
+
         IEnumerable<Draft> FusionDrafts(BattleContext ctx)
         {
             var monsters = ctx.Player.Deck.Hand.Where(c => IsMonster(ctx, c)).OrderBy(c => c.InstanceId).ToList();

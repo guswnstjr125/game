@@ -353,7 +353,7 @@ namespace DarkLegion.Sim
             return "RulesDefeat";
         }
 
-        static bool ConfirmReward(SaveFileStore store, int floor, int node, int? card, int? relic, out RunState run)
+        internal static bool ConfirmReward(SaveFileStore store, int floor, int node, int? card, int? relic, out RunState run)
         {
             run = null;
             var pending = store.LoadRun();
