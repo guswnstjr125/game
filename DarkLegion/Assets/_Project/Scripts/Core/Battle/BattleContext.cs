@@ -62,6 +62,7 @@ namespace DarkLegion.Core
         public int MetaBurnDamage { get; internal set; }
         public int MetaPoisonDamage { get; internal set; }
         /// <summary>플레이어 HP가 실제로 줄어든 양. 보호막으로 막힌 양과 순 HP 변화는 빠진다.</summary>
+        public int MetaPlayerActualDamage { get; private set; }
         public int MetaPlayerDirectDamage { get; internal set; }
         /// <summary>플레이어 Burn 틱으로 잃은 HP 중 타락한 성배 스택을 넘지 않는 양 (D-90). 적 화상 틱은 넣지 않는다.</summary>
         public int MetaChaliceTickDamage { get; internal set; }
@@ -355,6 +356,7 @@ namespace DarkLegion.Core
             if (actual <= 0) return;
             if (target is RuntimePlayer)
             {
+                MetaPlayerActualDamage += actual;
                 NotePlayerDirectDamage(actual);
                 return;
             }

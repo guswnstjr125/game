@@ -46,6 +46,57 @@ namespace DarkLegion.Sim.Tests
             Assert.AreEqual(classes, RunSimulator.CreateSnapshot(name).UnlockedClasses.Count);
         }
 
+        [Test]
+        public void ActualPlayerDamageAndHealing_ExcludeShieldAndExcess()
+        {
+            var map = RunMapSession.NewNecRun(StageOneBattleSim.Loaded(), 42, false);
+            var battle = map.EnterBattle().Context;
+            battle.Player.Shield = 40;
+            new DamageAction { Target = battle.Player, BaseDamage = 10 }.Execute(battle);
+            Assert.AreEqual(0, battle.MetaPlayerActualDamage);
+            battle.Player.Shield = 0;
+            battle.Player.CurrentHP = 74;
+            battle.Heal(battle.Player, 20);
+            Assert.AreEqual(6, battle.MetaPlayerHeal);
+            battle.Player.CurrentHP = 3;
+            new DamageAction { Target = battle.Player, BaseDamage = 20 }.Execute(battle);
+            Assert.AreEqual(3, battle.MetaPlayerActualDamage);
+        }
+
+        [TestCase(80, 60, 20)]
+        [TestCase(80, 72, 8)]
+        [TestCase(50, 60, 0)]
+        public void OfficialHpLoss_UsesEntryAndExitHp(int entry, int exit, int loss)
+        {
+            var battle = new BattleRecord { HpStart = entry, HpEnd = exit, CombatOutcome = "Victory" };
+            Assert.AreEqual(loss, battle.NetHpLoss);
+        }
+
+        [Test]
+        public void HpLossReport_IncludesCompletedCombatFromErrorRunAndExcludesInterruptedCombat()
+        {
+            var batch = new SimBatch { Scope = "floor", MaxFloor = 5 };
+            var report = new SimReport { ClassId = "NEC", Status = "Error" };
+            report.Battles.Add(new BattleRecord { Kind = "Battle", CombatOutcome = "Victory", HpStart = 80, HpEnd = 72, ActualHpDamage = 20, ActualHpHeal = 12 });
+            report.Battles.Add(new BattleRecord { Kind = "Elite", CombatOutcome = "Defeat", HpStart = 20, HpEnd = 0 });
+            report.Battles.Add(new BattleRecord { Kind = "Boss", CombatOutcome = "EmergencyStopped", HpStart = 80, HpEnd = 1 });
+            batch.Runs.Add(report);
+            string path = TempOutput();
+            try
+            {
+                batch.Write(path);
+                using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+                var hp = json.RootElement.GetProperty("classes")[0].GetProperty("hpLossByKind");
+                Assert.AreEqual(8, hp.GetProperty("Battle").GetProperty("winMean").GetDouble());
+                Assert.AreEqual(20, hp.GetProperty("Battle").GetProperty("damageTotal").GetInt32());
+                Assert.AreEqual(12, hp.GetProperty("Battle").GetProperty("healTotal").GetInt32());
+                Assert.AreEqual(20, hp.GetProperty("Elite").GetProperty("lossMean").GetDouble());
+                Assert.AreEqual(0, hp.GetProperty("Boss").GetProperty("samples").GetInt32());
+                Assert.AreEqual(System.Text.Json.JsonValueKind.Null, hp.GetProperty("Boss").GetProperty("netHpLossMean").ValueKind);
+            }
+            finally { Cleanup(path); }
+        }
+
         sealed class RewardFiles : ISaveFileSystem
         {
             readonly Dictionary<string, string> files = new Dictionary<string, string>();

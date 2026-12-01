@@ -226,6 +226,38 @@ namespace DarkLegion.Sim
             Field(b, "avgCardsPlayed", Num(row.AvgCards), true);
             Field(b, "avgSacrifices", Num(row.AvgSacrifices), true);
             Field(b, "avgFusions", Num(row.AvgFusions), true);
+            b.Append("      \"hpLossByKind\": {\n");
+            var kinds = new[] { ("Battle", 2, 4), ("Elite", 6, 10), ("Boss", 10, 15), ("Forced", 2, 4) };
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                var (name, min, max) = kinds[i];
+                var matchingRuns = Runs.Where(r => r.ClassId == classId);
+                var samples = matchingRuns.SelectMany(r => r.Battles)
+                    .Where(battle => battle.Kind == name && battle.HpLossEligible).ToArray();
+                int fromErrorRuns = matchingRuns.Where(r => r.ExitCode == 3)
+                    .SelectMany(r => r.Battles).Count(battle => battle.Kind == name && battle.HpLossEligible);
+                var wins = samples.Where(battle => battle.CombatOutcome == "Victory").ToArray();
+                var losses = samples.Where(battle => battle.CombatOutcome == "Defeat").ToArray();
+                string Average(BattleRecord[] records, Func<BattleRecord, int> value) =>
+                    Num(records.Length == 0 ? (double?)null : records.Average(value));
+                b.Append("        ").Append(Quote(name)).Append(": {\n");
+                Field(b, "samples", samples.Length.ToString(CultureInfo.InvariantCulture), true, 5);
+                Field(b, "samplesFromErrorRuns", fromErrorRuns.ToString(CultureInfo.InvariantCulture), true, 5);
+                Field(b, "wins", wins.Length.ToString(CultureInfo.InvariantCulture), true, 5);
+                Field(b, "losses", losses.Length.ToString(CultureInfo.InvariantCulture), true, 5);
+                Field(b, "netHpLossTotal", samples.Sum(x => x.NetHpLoss).ToString(CultureInfo.InvariantCulture), true, 5);
+                Field(b, "netHpLossMean", Average(samples, x => x.NetHpLoss), true, 5);
+                Field(b, "winMean", Average(wins, x => x.NetHpLoss), true, 5);
+                Field(b, "lossMean", Average(losses, x => x.NetHpLoss), true, 5);
+                Field(b, "damageTotal", samples.Sum(x => x.ActualHpDamage).ToString(CultureInfo.InvariantCulture), true, 5);
+                Field(b, "damageMean", Average(samples, x => x.ActualHpDamage), true, 5);
+                Field(b, "healTotal", samples.Sum(x => x.ActualHpHeal).ToString(CultureInfo.InvariantCulture), true, 5);
+                Field(b, "healMean", Average(samples, x => x.ActualHpHeal), true, 5);
+                Field(b, "targetMin", min.ToString(CultureInfo.InvariantCulture), true, 5);
+                Field(b, "targetMax", max.ToString(CultureInfo.InvariantCulture), false, 5);
+                b.Append(i + 1 == kinds.Length ? "        }\n" : "        },\n");
+            }
+            b.Append("      },\n");
             b.Append("      \"defeatNodes\": {");
             WriteMap(b, row.DefeatNodes);
             b.Append("},\n      \"reasons\": {");

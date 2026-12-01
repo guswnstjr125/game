@@ -187,7 +187,7 @@ namespace DarkLegion.Sim
             BattleWatch watch = options.Metrics ? BattleWatch.Attach(battle) : null;
             void Record(string rewardCard, string rewardRelic, string stopReason, int? settledHp = null)
             {
-                AddBattle(report, battle, kind, floor, node, hpStart, rewardCard, rewardRelic, stopReason, settledHp);
+                AddBattle(report, battle, kind, floor, node, hpStart, rewardCard, rewardRelic, stopReason, settledHp, kind == NodeKind.Battle && RunMap.KindOf(run) == NodeKind.Event);
                 if (report.Metrics == null) return;
                 var source = watch ?? new BattleWatch();
                 report.Metrics.Battles.Add(source.Capture(battle, policy, floor, node, hpStart, settledHp));
@@ -323,19 +323,22 @@ namespace DarkLegion.Sim
             return run;
         }
 
-        static void AddBattle(SimReport report, BattleContext battle, NodeKind kind, int floor, int node, int hpStart, string rewardCard, string rewardRelic, string stopReason, int? settledHp = null)
+        static void AddBattle(SimReport report, BattleContext battle, NodeKind kind, int floor, int node, int hpStart, string rewardCard, string rewardRelic, string stopReason, int? settledHp, bool forced)
         {
             int hpEnd = settledHp ?? battle.Player.CurrentHP;
             report.Battles.Add(new BattleRecord
             {
                 Floor = floor,
                 Node = node,
-                Kind = kind.ToString(),
+                Kind = forced ? "Forced" : kind.ToString(),
                 Outcome = stopReason == null ? battle.Outcome.ToString() : "None",
                 Turns = battle.Turn,
                 HpStart = hpStart,
                 HpEnd = hpEnd,
                 NetHp = hpEnd - hpStart,
+                CombatOutcome = battle.Outcome.ToString(),
+                ActualHpDamage = battle.MetaPlayerActualDamage,
+                ActualHpHeal = battle.MetaPlayerHeal,
                 CardsPlayed = battle.MetaCardsPlayed,
                 SummonCount = null,
                 SacrificeCount = battle.MetaSacrifices,
