@@ -1228,6 +1228,364 @@ namespace DarkLegion.Sim.Tests
         }
 
         [Test]
+        public void OfficialGreedy_PrioritizesSurvivalKillLv3SacrificeAttackInOrder()
+        {
+            var data = StageOneBattleSim.Loaded();
+
+            // 1) HP < 30% (23/80 = 28.75%): Survival beats Kill! (ally already Defending so card survival competes cleanly)
+            var lowHp = Scripted(new[] { "HOL_SKL_001", "HOL_SKL_003" }, 23, null, true, 3);
+            lowHp.Allies[0].Command = UnitCommand.Defend;
+            lowHp.Allies[0].CurrentHP = 1; // max 4 -> can heal 3 (V=3)
+            lowHp.Enemies[0].CurrentHP = 2; // HOL_SKL_003 (dmg 5) can kill (K=1)
+            PlayOne(lowHp, PolicyFactory.OfficialPolicy, "HOL");
+            Assert.IsFalse(InHand(lowHp, "HOL_SKL_001"), "HP < 30%에서는 생존이 처치보다 우선해야 한다");
+            Assert.IsTrue(InHand(lowHp, "HOL_SKL_003"));
+
+            // 1b) HP == 30% (24/80 = 30.0%): NOT < 30%, so Kill beats Survival!
+            var at30 = Scripted(new[] { "HOL_SKL_001", "HOL_SKL_003" }, 24, null, true, 3);
+            at30.Allies[0].Command = UnitCommand.Defend;
+            at30.Allies[0].CurrentHP = 1;
+            at30.Enemies[0].CurrentHP = 2;
+            PlayOne(at30, PolicyFactory.OfficialPolicy, "HOL");
+            Assert.IsFalse(InHand(at30, "HOL_SKL_003"), "HP 30% 정확히는 미만 조건이 아니므로 처치가 우선해야 한다");
+            Assert.IsTrue(InHand(at30, "HOL_SKL_001"));
+
+            // 2) Kill beats Lv3 summon
+            var killVsLv3 = Scripted(new[] { "HOL_SKL_003", "NEC_MON_011" }, 80, null, false, 3);
+            killVsLv3.Enemies[0].CurrentHP = 2;
+            PlayOne(killVsLv3, PolicyFactory.OfficialPolicy, "NEC");
+            Assert.IsFalse(InHand(killVsLv3, "HOL_SKL_003"));
+            Assert.IsTrue(InHand(killVsLv3, "NEC_MON_011"));
+
+            // 3) Lv3 summon beats Sacrifice/Crystal (NEU_ACT_002 with 2-cost monster NEC_MON_008 -> G=2)
+            var lv3VsCrystal = Scripted(new[] { "NEC_MON_011", "NEU_ACT_002", "NEC_MON_008" }, 80, null, false, 3);
+            PlayOne(lv3VsCrystal, PolicyFactory.OfficialPolicy, "NEC");
+            Assert.IsFalse(InHand(lv3VsCrystal, "NEC_MON_011"));
+            Assert.IsTrue(InHand(lv3VsCrystal, "NEU_ACT_002"));
+
+            // 4) Sacrifice/Crystal (G > 0) beats Attack
+            // NEC_ACT_001 (cost 1) with FirstSacrificeBonus=1 on Lv1 ally -> gain 1+1+1 = 3, G = 2 > 0
+            var sacVsAttack = Scripted(new[] { "NEC_ACT_001", "HOL_SKL_003" }, 80, "REL_BLOOD_CHALICE", true, 3);
+            sacVsAttack.FirstSacrificeBonus = 1;
+            PlayOne(sacVsAttack, PolicyFactory.OfficialPolicy, "NEC");
+            Assert.IsFalse(InHand(sacVsAttack, "NEC_ACT_001"));
+            Assert.IsTrue(InHand(sacVsAttack, "HOL_SKL_003"));
+
+            // 5) Attack beats Lv1 summon fallback
+            var atkVsLv1 = Scripted(new[] { "HOL_SKL_003", "NEC_MON_001" }, 80, null, false, 3);
+            PlayOne(atkVsLv1, PolicyFactory.OfficialPolicy, "NEC");
+            Assert.IsFalse(InHand(atkVsLv1, "HOL_SKL_003"));
+            Assert.IsTrue(InHand(atkVsLv1, "NEC_MON_001"));
+        }
+
+        [Test]
+        public void OfficialGreedy_EvaluatesSurvivalHealCapShieldCapAndRatioExact()
+        {
+            // Overheal excluded: ally at 3/4 HP -> HOL_SKL_001 (heal 5, cost 1) gives actual V=1,
+            // while HOL_SKL_002 (shield 4, cost 1) gives V=4 -> HOL_SKL_002 wins!
+            var overheal = Scripted(new[] { "HOL_SKL_001", "HOL_SKL_002" }, 20, null, true, 3);
+            overheal.Allies[0].Command = UnitCommand.Defend;
+            overheal.Allies[0].CurrentHP = 3; // max 4 -> missing 1
+            PlayOne(overheal, PolicyFactory.OfficialPolicy, "HOL");
+            Assert.IsFalse(InHand(overheal, "HOL_SKL_002"));
+            Assert.IsTrue(InHand(overheal, "HOL_SKL_001"));
+
+            // Shield cap 99 & no double-count on NEC_SKL_002 (allies 3 + Front 2 = 5, capped to 2 when Shield=97)
+            // vs HOL_SKL_001 healing 3 -> V(HOL_SKL_001)=3 > V(NEC_SKL_002)=2 at same cost 1!
+            var capped = Scripted(new[] { "NEC_SKL_002", "HOL_SKL_001" }, 20, null, true, 3);
+            capped.Allies[0].Command = UnitCommand.Defend;
+            capped.Allies[0].CurrentHP = 1; // missing 3
+            capped.Allies[0].Shield = 97;   // room only 2 (99 - 97)
+            PlayOne(capped, PolicyFactory.OfficialPolicy, "HOL");
+            Assert.IsFalse(InHand(capped, "HOL_SKL_001"), "보호막 상한 99 반영으로 V=2인 방벽보다 실제 회복 V=3이 우선해야 한다");
+            Assert.IsTrue(InHand(capped, "NEC_SKL_002"));
+
+            // Exact V/D ratio: HOL_SKL_002 (V=4, C=1 -> 4/1=4) beats HOL_ACT_004 (V=8, C=3 -> 8/3=2.67)
+            var ratio = Scripted(new[] { "HOL_ACT_004", "HOL_SKL_002" }, 20, null, true, 3);
+            ratio.Allies[0].Command = UnitCommand.Defend;
+            ratio.Allies[0].MaxHP.BaseValue = 20;
+            ratio.Allies[0].CurrentHP = 12; // missing 8
+            PlayOne(ratio, PolicyFactory.OfficialPolicy, "HOL");
+            Assert.IsFalse(InHand(ratio, "HOL_SKL_002"));
+            Assert.IsTrue(InHand(ratio, "HOL_ACT_004"));
+
+            // Defend command (C=0, D=1, V=4) beats cost-1 HOL_SKL_002 (C=1, D=1, V=4) on lower cost C=0 < C=1!
+            var defendWins = Scripted(new[] { "HOL_SKL_002" }, 20, null, true, 3);
+            PlayOne(defendWins, PolicyFactory.OfficialPolicy, "HOL");
+            Assert.AreEqual(UnitCommand.Defend, defendWins.Allies[0].Command);
+            Assert.IsTrue(InHand(defendWins, "HOL_SKL_002"));
+        }
+
+        [Test]
+        public void OfficialGreedy_EvaluatesKillCountCostEffectiveDamageAndShieldOverkill()
+        {
+            var data = StageOneBattleSim.Loaded();
+
+            // Kill stage: K desc -> C asc -> E desc
+            // Two enemies at HP 3: ELE_ACT_002 (AoE 5, cost 2 -> K=2) beats HOL_SKL_003 (single 5, cost 1 -> K=1)
+            var multiKill = Scripted(new[] { "HOL_SKL_003", "ELE_ACT_002" }, 80, null, false, 3);
+            multiKill.Enemies[0].CurrentHP = 3;
+            Assert.IsTrue(multiKill.Field.PlaceEnemy(new RuntimeEnemy("E2", "ENE_TEST", 40, 1, 0, false) { CurrentHP = 3 }, SlotPosition.Middle, multiKill));
+            PlayOne(multiKill, PolicyFactory.OfficialPolicy, "ELE");
+            Assert.IsFalse(InHand(multiKill, "ELE_ACT_002"));
+            Assert.IsTrue(InHand(multiKill, "HOL_SKL_003"));
+
+            // Attack stage: Shield reduces E, overkill excluded, multi-hit BEA_SKL_002 caps at remaining HP!
+            // Enemy1 (Front, DEF 1): Shield 10, HP 10 -> HOL_SKL_003 (raw 4) gives E=0 on Enemy1!
+            // Enemy2 (Middle, DEF 0): Shield 0, HP 10 -> HOL_SKL_003 (raw 5) gives E=5 on Enemy2 -> targets Enemy2!
+            var shieldCtx = Scripted(new[] { "HOL_SKL_003" }, 80, null, false, 3);
+            shieldCtx.Enemies[0].Shield = 10;
+            var e2 = new RuntimeEnemy("E2", "ENE_TEST", 10, 1, 0, false);
+            Assert.IsTrue(shieldCtx.Field.PlaceEnemy(e2, SlotPosition.Middle, shieldCtx));
+            PlayOne(shieldCtx, PolicyFactory.OfficialPolicy, "HOL");
+            Assert.AreEqual(10, shieldCtx.Enemies[0].Shield, "보호막에 막혀 유효 피해 0인 적 대신 유효 피해가 큰 적을 골라야 한다");
+            Assert.AreEqual(5, e2.CurrentHP);
+
+            // Multi-hit overkill cap: 3 BEA allies -> BEA_SKL_002 deals 3 hits of 3 (raw 2 each vs Front DEF 1 = 6 total),
+            // against enemy HP 4 -> capped to E=4 (cost 1 -> E/D=4).
+            // Compare with ELE_ACT_002 (cost 2, 1 enemy HP 4 -> raw 4, E=4, E/D=2): BEA_SKL_002 wins on E/D (4 > 2) and on C (1 < 2)!
+            var multiHit = Scripted(new[] { "BEA_SKL_002", "ELE_ACT_002" }, 80, null, false, 3);
+            for (int i = 0; i < 3; i++)
+            {
+                var m = MonsterFactory.FromCard(multiHit, data.Cards.Get("BEA_MON_001"), data.Cards.Get("BEA_MON_001").CreateCard(100 + i, false));
+                Assert.AreEqual(SummonResult.Placed, multiHit.Field.TrySummonAlly(m, (SlotPosition)i, multiHit));
+            }
+            multiHit.Queue.Process();
+            multiHit.Enemies[0].CurrentHP = 5; // BEA_SKL_002 kills (K=1, C=1) vs ELE_ACT_002 (raw 4, K=0)
+            PlayOne(multiHit, PolicyFactory.OfficialPolicy, "BEA");
+            Assert.IsFalse(InHand(multiHit, "BEA_SKL_002"));
+            Assert.IsTrue(InHand(multiHit, "ELE_ACT_002"));
+        }
+
+        [Test]
+        public void OfficialGreedy_EvaluatesSacrificeLevelAndNetCrystalGain()
+        {
+            // NEU_ACT_002 (cost 2, banishing 2-cost NEC_MON_008 -> gain 4, G=2, SacLevel=0)
+            // vs NEC_ACT_001 (cost 1, sacrificing Lv1 ally with FirstSacrificeBonus=1 -> gain 1+1+1=3, G=2, SacLevel=1)
+            // Same G=2 -> SacLevel 0 (NEU_ACT_002) beats SacLevel 1 (NEC_ACT_001)!
+            var ctx = Scripted(new[] { "NEC_ACT_001", "NEU_ACT_002", "NEC_MON_008" }, 80, "REL_BLOOD_CHALICE", true, 3);
+            ctx.FirstSacrificeBonus = 1;
+            PlayOne(ctx, PolicyFactory.OfficialPolicy, "NEC");
+            Assert.IsFalse(InHand(ctx, "NEU_ACT_002"), "동일 순증가 G=2에서는 희생 레벨 0(희생 없음)이 희생 레벨 1보다 우선해야 한다");
+            Assert.IsTrue(InHand(ctx, "NEC_ACT_001"));
+            Assert.AreEqual(1, ctx.Allies.Count);
+
+            // FIX-06 condition: Soulbound ally cannot be sacrificed by Sacrifice or NEC_ACT_001
+            var soulbound = Scripted(new[] { "NEC_ACT_001", "HOL_SKL_003" }, 80, null, true, 3);
+            soulbound.Allies[0].Tags.Add("Soulbound");
+            PlayOne(soulbound, PolicyFactory.OfficialPolicy, "NEC");
+            Assert.IsTrue(InHand(soulbound, "NEC_ACT_001"), "영혼 결속 아군은 희생할 수 없으므로 공격으로 넘어가야 한다");
+            Assert.IsFalse(InHand(soulbound, "HOL_SKL_003"));
+
+            // Ordinal tie-break: two identical HOL_SKL_003 cards (instance 1 and 2) -> lowest ordinal key ("play:1:...") wins
+            var tie = Scripted(new[] { "HOL_SKL_003", "HOL_SKL_003" }, 80, null, false, 3);
+            int firstId = tie.Player.Deck.Hand.Min(c => c.InstanceId);
+            PlayOne(tie, PolicyFactory.OfficialPolicy, "HOL");
+            Assert.IsFalse(tie.Player.Deck.Hand.Any(c => c.InstanceId == firstId), "완전 동점에서는 ordinal 후보 키가 앞선 카드가 선택돼야 한다");
+        }
+
+        [Test]
+        public void OfficialGreedy_EvaluationLeavesStateAndRngUnchanged()
+        {
+            var idle = Scripted(new[] { "NEC_ACT_001", "NEC_MON_001", "ELE_ACT_002", "HOL_SKL_001" }, 20, "REL_BLOOD_CHALICE", true, 3);
+            var probed = Scripted(new[] { "NEC_ACT_001", "NEC_MON_001", "ELE_ACT_002", "HOL_SKL_001" }, 20, "REL_BLOOD_CHALICE", true, 3);
+            var policy = (HeuristicPolicy)PolicyFactory.Create(PolicyFactory.OfficialPolicy, "NEC", 2026);
+            Assert.IsTrue(policy.EvaluationLeavesState(probed, out int legal));
+            Assert.Greater(legal, 0);
+            Assert.AreEqual(idle.Random.NextUInt(), probed.Random.NextUInt());
+            Assert.AreEqual(idle.Player.CurrentCrystal, probed.Player.CurrentCrystal);
+            Assert.AreEqual(idle.Player.CurrentHP, probed.Player.CurrentHP);
+            Assert.AreEqual(idle.Player.FreeFusionAvailable, probed.Player.FreeFusionAvailable);
+        }
+
+        [Test]
+        public void OfficialGreedy_FusionSelectsLowestFixedRecipeAndSkipsRandomFusion()
+        {
+            var data = StageOneBattleSim.Loaded();
+            // Multiple fixed recipes: FUS_A (2, 10) beats FUS_B (2, 8) by recipe ID ordinal!
+            var ctx = new BattleContext(51) { Cards = data.Cards, Fusion = new FusionCatalog() };
+            var c10 = data.Cards.Get("NEC_MON_002").CreateCard(10, false);
+            var c8 = data.Cards.Get("NEC_MON_001").CreateCard(8, false);
+            var c2 = data.Cards.Get("NEC_MON_001").CreateCard(2, false);
+            ctx.Player = new RuntimePlayer("P", 80, new RuntimeDeck(new List<RuntimeCard> { c10, c8, c2 }, ctx.Random, shuffle: false))
+            {
+                FreeFusionAvailable = true
+            };
+            // Soulbound tokens occupy all 3 slots so neither summon nor sacrifice is legal, isolating fusion!
+            for (int i = 0; i < 3; i++)
+            {
+                var tok = MonsterFactory.Token(10, 1, 0);
+                tok.Tags.Add("Soulbound");
+                Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(tok, (SlotPosition)i, ctx));
+            }
+            ctx.Queue.Process();
+            Assert.IsTrue(ctx.Field.PlaceEnemy(new RuntimeEnemy("E1", "ENE_TEST", 40, 1, 0, false), SlotPosition.Front, ctx));
+            ctx.StartPlayerTurn();
+            // Random-only fusion must be skipped while other legal actions (e.g. target) continue!
+            ctx.Fusion.AddPool("NEC", 1, "NEC_MON_005", 100);
+            var policy = PolicyFactory.Create(PolicyFactory.OfficialPolicy, "NEC", 51);
+            policy.BeginBattle();
+            policy.PlayMainPhase(ctx, 10);
+            Assert.AreEqual(0, ctx.FusionHistory.Count, "랜덤 융합만 가능하면 융합을 생략해야 한다");
+            Assert.Greater(policy.Tally.Commands, 0, "랜덤 융합 생략 후에도 다른 합법 행동은 계속 평가돼야 한다");
+            Assert.IsTrue(ctx.Player.FreeFusionAvailable, "성소 무료 융합 권리는 실제 성공 전까지 유지돼야 한다");
+
+            // Now add two fixed recipes and verify FUS_A is chosen over FUS_B, consuming FreeFusionAvailable!
+            ctx.Fusion.AddFixed("FUS_B", "NEC_MON_001", "NEC_MON_001", "NEC_MON_005");
+            ctx.Fusion.AddFixed("FUS_A", "NEC_MON_001", "NEC_MON_002", "NEC_MON_006");
+            policy.PlayMainPhase(ctx, 1);
+            Assert.AreEqual(1, ctx.FusionHistory.Count);
+            Assert.AreEqual("FUS_A", ctx.FusionHistory[0].RecipeId);
+            Assert.AreEqual(2, ctx.FusionHistory[0].MaterialAInstance);
+            Assert.AreEqual(10, ctx.FusionHistory[0].MaterialBInstance);
+            Assert.IsFalse(ctx.Player.FreeFusionAvailable);
+        }
+
+        [Test]
+        public void OfficialGreedy_NonCombatPoliciesMatchD92AndContinueOnlyRestWorks()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var official = PolicyFactory.Create(PolicyFactory.OfficialPolicy, "ELE", 2026);
+
+            // 1) Card reward: class > rarity (L > R > U > C) > ordinal CardId; empty -> -1
+            Assert.AreEqual(-1, official.ChooseRewardCard(data.Cards, "ELE", new string[0], System.Array.Empty<string>()));
+            // ELE Common beats NEC Rare (class priority first)
+            Assert.AreEqual(1, official.ChooseRewardCard(data.Cards, "ELE", new string[0], new[] { "NEC_MON_011", "ELE_MON_001" }));
+            // Within same class, higher rarity wins (ELE_MON_011 is R/L > ELE_MON_001 C)
+            Assert.AreEqual(1, official.ChooseRewardCard(data.Cards, "ELE", new string[0], new[] { "ELE_MON_001", "ELE_MON_011" }));
+            // Same class & rarity -> ordinal CardId ascending
+            Assert.AreEqual(1, official.ChooseRewardCard(data.Cards, "ELE", new string[0], new[] { "ELE_MON_002", "ELE_MON_001" }));
+
+            // 2) Relic reward: unowned > owned, ordinal RelicId ascending
+            Assert.AreEqual(-1, official.ChooseRewardRelic("ELE", new string[0], System.Array.Empty<string>()));
+            Assert.AreEqual(2, official.ChooseRewardRelic("ELE", new[] { "REL_COM_001" }, new[] { "REL_COM_001", "REL_COM_003", "REL_COM_002" }));
+
+            // 3) Event: avoid lethal option (EVT_DARK_WAGER opt 1 when HP <= 12 -> picks opt 2), else min enabled (opt 1)
+            var eventRun = BattleRun();
+            eventRun.CurrentHp = 12;
+            Assert.AreEqual(2, MapActions.EventOption(official, "EVT_DARK_WAGER", eventRun, data));
+            eventRun.CurrentHp = 13;
+            Assert.AreEqual(1, MapActions.EventOption(official, "EVT_DARK_WAGER", eventRun, data));
+
+            // 4) Rest: numeric InstanceId sort (2 < 8 < 10) for class upgrade, <30% heal, ContinueOnly completes node!
+            var restDir1 = TempDir();
+            var restDir2 = TempDir();
+            var restDir3 = TempDir();
+            try
+            {
+                // 4a) HP >= 30% -> upgrade class card with smallest numeric InstanceId (2 before 8 before 10)
+                var upRun = RestRun();
+                upRun.CurrentHp = 60; // 75% >= 30%
+                upRun.Deck.Clear();
+                upRun.Deck.Add(new RunCard { InstanceId = 10, CardId = "NEC_MON_001" });
+                upRun.Deck.Add(new RunCard { InstanceId = 8, CardId = "NEC_MON_002" });
+                upRun.Deck.Add(new RunCard { InstanceId = 2, CardId = "NEC_MON_003" });
+                upRun.Deck.Add(new RunCard { InstanceId = 1, CardId = "NEU_MON_001" }); // non-class ignored when class exists
+                var s1 = new SaveFileStore(restDir1, data);
+                var afterUp = MapActions.PlayRest(s1, data, PolicyFactory.Create(PolicyFactory.OfficialPolicy, "NEC", 1), upRun, new RunMapSession(upRun, data), out string st1, out string r1);
+                Assert.IsNull(st1, r1);
+                Assert.IsTrue(afterUp.Deck.Single(c => c.InstanceId == 2).Upgraded, "클래스 카드 중 숫자 인스턴스 ID 최소(2)를 강화해야 한다");
+                Assert.IsFalse(afterUp.Deck.Single(c => c.InstanceId == 10).Upgraded);
+                Assert.AreEqual(9, afterUp.Node);
+
+                // 4b) HP < 30% (20/80 = 25%) -> heal prioritized over upgrade
+                var healRun = RestRun();
+                healRun.CurrentHp = 20;
+                var s2 = new SaveFileStore(restDir2, data);
+                var afterHeal = MapActions.PlayRest(s2, data, PolicyFactory.Create(PolicyFactory.OfficialPolicy, "NEC", 1), healRun, new RunMapSession(healRun, data), out string st2, out string r2);
+                Assert.IsNull(st2, r2);
+                Assert.Greater(afterHeal.CurrentHp, 20);
+                Assert.IsFalse(afterHeal.Deck.Any(c => c.Upgraded));
+                Assert.AreEqual(9, afterHeal.Node);
+
+                // 4c) ContinueOnly (full HP + all cards upgraded) -> completes node cleanly without Stopped/InvalidChoice!
+                var contRun = RestRun();
+                contRun.CurrentHp = contRun.MaxHp;
+                foreach (var c in contRun.Deck) c.Upgraded = true;
+                var s3 = new SaveFileStore(restDir3, data);
+                var afterCont = MapActions.PlayRest(s3, data, PolicyFactory.Create(PolicyFactory.OfficialPolicy, "NEC", 1), contRun, new RunMapSession(contRun, data), out string st3, out string r3);
+                Assert.IsNull(st3, r3);
+                Assert.AreEqual(9, afterCont.Node);
+            }
+            finally
+            {
+                DeleteDir(restDir1);
+                DeleteDir(restDir2);
+                DeleteDir(restDir3);
+            }
+
+            // 5) Shop: class card > curse removal > unowned relic, and 1x free refresh when no class card displayed
+            var shopDir = TempDir();
+            try
+            {
+                var shopRun = ShopRun();
+                shopRun.Gold = 500;
+                shopRun.AddCard("CUR_002");
+                var store = new SaveFileStore(shopDir, data);
+                Assert.IsTrue(store.SaveRun(RunSave.Capture(shopRun, RunSavePhase.Map)));
+                var afterShop = MapActions.PlayShop(new SimOptions(), data, store, PolicyFactory.Create(PolicyFactory.OfficialPolicy, "NEC", 7), shopRun, out string st, out string rsn);
+                Assert.IsNull(st, rsn);
+                Assert.IsNull(afterShop.Shop);
+                Assert.AreEqual(7, afterShop.Node);
+                Assert.IsFalse(afterShop.Deck.Any(c => c.CardId == "CUR_002"), "공식 상점 정책은 저주를 제거해야 한다");
+                Assert.AreEqual(0, afterShop.Consumables.Count, "공식 상점 정책은 소모품을 구매하지 않는다");
+            }
+            finally { DeleteDir(shopDir); }
+
+            // 5b) Shop free refresh: when no class card is displayed and RefreshCount == 0, executes 1 free refresh
+            var refreshDir = TempDir();
+            try
+            {
+                var rRun = ShopRun();
+                rRun.StartClass = "HOL";
+                rRun.Gold = 0; // cannot buy anything; only free refresh when no HOL card in initial stock
+                var rStore = new SaveFileStore(refreshDir, data);
+                Assert.IsTrue(rStore.SaveRun(RunSave.Capture(rRun, RunSavePhase.Map)));
+                Assert.IsTrue(rStore.EnterShopAndPersist(rStore.LoadRun(), data));
+                var opened = rStore.RestoreRun(rStore.LoadRun());
+                // Force all 5 card slots to distinct non-HOL cards so free refresh triggers deterministically
+                var nonHol = new[] { "NEC_MON_001", "NEC_MON_002", "NEC_MON_003", "NEC_MON_004", "NEC_MON_005" };
+                for (int i = 0; i < 5; i++) opened.Shop.StockIds[i] = nonHol[i];
+                Assert.IsTrue(rStore.SaveRun(RunSave.Capture(opened, RunSavePhase.Map)));
+                var officialShop = PolicyFactory.Create(PolicyFactory.OfficialPolicy, "HOL", 7);
+                // Re-invoke official shop helper on opened shop via reflection or direct flow:
+                // Use PlayShop on a fresh shop by verifying refresh happens when stock has no class card
+                var method = typeof(MapActions).GetMethod("PlayOfficialShop", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+                method.Invoke(null, new object[] { data, rStore });
+                var afterRefresh = rStore.RestoreRun(rStore.LoadRun());
+                Assert.AreEqual(1, afterRefresh.Shop.RefreshCount, "클래스 카드가 없고 무료 새로고침이 가능하면 정확히 1회 새로고침해야 한다");
+            }
+            finally { DeleteDir(refreshDir); }
+        }
+
+        [TestCase("NEC")]
+        [TestCase("ELE")]
+        [TestCase("BEA")]
+        [TestCase("HOL")]
+        [TestCase("NEU")]
+        public void OfficialGreedy_M2AllFiveClasses_MinimalFirstBattleSmoke(string classId)
+        {
+            var report = Run(classId, "battle", PolicyFactory.OfficialPolicy, seed: 2026, snapshot: "M2");
+            Assert.AreEqual(PolicyFactory.OfficialPolicy, report.Policy);
+            Assert.AreEqual("M2", report.Snapshot);
+            Assert.That(report.Status, Is.EqualTo("ScopeCompleted").Or.EqualTo("Defeat"));
+            StringAssert.Contains("\"policy_role\": \"official\"", report.ToJson());
+        }
+
+        [Test]
+        public void OfficialAndComparisonPolicies_AreSeparatedInReportsAndRunMinimalSmoke()
+        {
+            var official = Run("NEC", "battle", PolicyFactory.OfficialPolicy, seed: 2026, snapshot: "M2");
+            var comparison = Run("NEC", "battle", "greedy", seed: 2026, snapshot: "M2");
+            StringAssert.Contains("\"policy_role\": \"official\"", official.ToJson());
+            StringAssert.Contains("\"policy\": \"RULE-GREEDY-v1\"", official.ToJson());
+            StringAssert.Contains("\"policy_role\": \"comparison\"", comparison.ToJson());
+            StringAssert.Contains("\"policy\": \"greedy\"", comparison.ToJson());
+            Assert.That(official.Status, Is.EqualTo("ScopeCompleted").Or.EqualTo("Defeat"));
+            Assert.AreEqual(official.ToJson(), Run("NEC", "battle", PolicyFactory.OfficialPolicy, seed: 2026, snapshot: "M2").ToJson());
+        }
+
+        [Test]
         public void SnapshotRun_M2NeuReplaysWithSameReport()
         {
             var first = Run("NEU", "battle", "nec-bot", snapshot: "M2");

@@ -46,10 +46,25 @@ namespace DarkLegion.Sim
 
     public static class PolicyFactory
     {
+        public const string OfficialPolicy = "RULE-GREEDY-v1";
+
+        public static bool IsOfficial(string name) =>
+            string.Equals(name, OfficialPolicy, System.StringComparison.Ordinal);
+
+        public static string RoleOf(string name) => IsOfficial(name) ? "official" : "comparison";
+
+        public static string VersionOf(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return "legacy";
+            if (IsOfficial(name) || name.EndsWith("-v1", System.StringComparison.Ordinal)) return "v1";
+            return "legacy";
+        }
+
         public static bool Known(string name)
         {
             switch (name)
             {
+                case OfficialPolicy:
                 case "nec-bot":
                 case "common-v1":
                 case "class-v1":
@@ -81,6 +96,7 @@ namespace DarkLegion.Sim
             string name = Resolve(string.IsNullOrEmpty(requested) ? "nec-bot" : requested, classId);
             switch (name)
             {
+                case OfficialPolicy: return new HeuristicPolicy(OfficialPolicy, "official", PickKind.OfficialGreedy, policySeed);
                 case "nec-bot": return new NecBotPolicy();
                 case "common-v1": return new HeuristicPolicy("common-v1", "common", PickKind.Score, policySeed);
                 case "nec-v1": return new HeuristicPolicy("nec-v1", "NEC", PickKind.Score, policySeed);

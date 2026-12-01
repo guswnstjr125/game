@@ -89,8 +89,11 @@ namespace DarkLegion.Sim
         public void Write(string path)
         {
             var b = new StringBuilder();
+            string effectivePolicy = string.IsNullOrEmpty(Policy) ? "nec-bot" : Policy;
             b.Append("{\n");
-            b.Append("  \"policy\": ").Append(Quote(string.IsNullOrEmpty(Policy) ? "nec-bot" : Policy)).Append(",\n");
+            b.Append("  \"policy\": ").Append(Quote(effectivePolicy)).Append(",\n");
+            b.Append("  \"policy_role\": ").Append(Quote(PolicyFactory.RoleOf(effectivePolicy))).Append(",\n");
+            b.Append("  \"policy_version\": ").Append(Quote(PolicyFactory.VersionOf(effectivePolicy))).Append(",\n");
             b.Append("  \"scope\": ").Append(Quote(Scope)).Append(",\n");
             b.Append("  \"maxFloor\": ").Append(MaxFloor.ToString(CultureInfo.InvariantCulture)).Append(",\n");
             b.Append("  \"seedStart\": ").Append(SeedStart.ToString(CultureInfo.InvariantCulture)).Append(",\n");

@@ -22,7 +22,11 @@ namespace DarkLegion.Sim
                 reason = "UnsupportedNode:Shop";
                 return run;
             }
-            if (policy != null && policy.Name != "nec-bot")
+            if (policy != null && PolicyFactory.IsOfficial(policy.Name))
+            {
+                PlayOfficialShop(data, store);
+            }
+            else if (policy != null && policy.Name != "nec-bot")
             {
                 var banned = new HashSet<int>();
                 bool refreshed = false;
@@ -176,28 +180,49 @@ namespace DarkLegion.Sim
             reason = null;
             var screen = map.EnterRest();
             var options = screen.Capture();
+            bool official = policy != null && PolicyFactory.IsOfficial(policy.Name);
             bool nec = policy == null || policy.Name == "nec-bot";
-            bool hurt = run.MaxHp > 0 && run.CurrentHp * 100 / run.MaxHp < 70;
+            bool hurt = official
+                ? run.MaxHp > 0 && (long)run.CurrentHp * 100L < (long)run.MaxHp * 30L
+                : run.MaxHp > 0 && run.CurrentHp * 100 / run.MaxHp < 70;
             bool ok;
-            if ((nec || hurt) && options.CanHeal) ok = screen.ChooseHeal() && screen.Confirm();
+            RestScreenResult restResult = null;
+            if ((nec || hurt) && options.CanHeal)
+            {
+                ok = screen.ChooseHeal() && screen.Confirm();
+                restResult = screen.Result;
+            }
             else if (options.CanUpgrade)
             {
                 ok = screen.ChooseUpgrade();
                 var candidates = ok ? screen.Capture().UpgradeCandidates : null;
                 int instance = nec || candidates == null || candidates.Length == 0
                     ? (candidates != null && candidates.Length > 0 ? candidates[0].InstanceId : -1)
-                    : UpgradeInstance(candidates, run.StartClass, data);
+                    : official
+                        ? OfficialUpgradeInstance(candidates, run.StartClass, data)
+                        : UpgradeInstance(candidates, run.StartClass, data);
                 ok = ok && instance >= 0 && screen.SelectUpgrade(instance) && screen.Confirm();
+                restResult = screen.Result;
             }
-            else if (options.CanHeal) ok = screen.ChooseHeal() && screen.Confirm();
+            else if (options.CanHeal)
+            {
+                ok = screen.ChooseHeal() && screen.Confirm();
+                restResult = screen.Result;
+            }
+            else if (options.ContinueOnly)
+            {
+                var standalone = new RestScreenSession(run, data);
+                ok = standalone.Continue();
+                restResult = standalone.Result;
+            }
             else ok = false;
-            if (!ok)
+            if (!ok || restResult == null)
             {
                 status = "Stopped";
                 reason = "InvalidChoice";
                 return run;
             }
-            if (!store.SaveRestResult(run, screen.Result) || !store.ContinueRestAndPersist(store.LoadRun()))
+            if (!store.SaveRestResult(run, restResult) || !store.ContinueRestAndPersist(store.LoadRun()))
             {
                 status = "Error";
                 reason = "SaveFailed";
@@ -209,6 +234,8 @@ namespace DarkLegion.Sim
         public static int EventOption(IBattlePolicy policy, string eventId, RunState run, GameDataLoadResult data)
         {
             if (policy == null || policy.Name == "nec-bot") return 3;
+            if (PolicyFactory.IsOfficial(policy.Name))
+                return OfficialEventOption(eventId, run, data);
             bool first = EventFlow.IsEnabled(run, data, eventId, 1);
             bool second = EventFlow.IsEnabled(run, data, eventId, 2);
             if (policy.Name == "random")
@@ -267,16 +294,178 @@ namespace DarkLegion.Sim
             snap = screen.Capture();
             if (snap.NeedsSacrifice)
             {
-                int instance = SacrificeInstance(snap.SacrificeCandidates, data.Cards, run.StartClass);
+                int instance = policy != null && PolicyFactory.IsOfficial(policy.Name)
+                    ? OfficialSacrificeInstance(snap.SacrificeCandidates, data.Cards, run.StartClass)
+                    : SacrificeInstance(snap.SacrificeCandidates, data.Cards, run.StartClass);
                 if (instance < 0 || !screen.SelectSacrifice(instance)) return false;
             }
             snap = screen.Capture();
             if (snap.NeedsUpgrade)
             {
-                int instance = UpgradeInstance(snap.UpgradeCandidates, run.StartClass, data);
+                int instance = policy != null && PolicyFactory.IsOfficial(policy.Name)
+                    ? OfficialUpgradeInstance(snap.UpgradeCandidates, run.StartClass, data)
+                    : UpgradeInstance(snap.UpgradeCandidates, run.StartClass, data);
                 if (instance < 0 || !screen.SelectUpgrade(instance)) return false;
             }
             return true;
+        }
+
+        public static int OfficialEventOption(string eventId, RunState run, GameDataLoadResult data)
+        {
+            var enabled = new List<int>();
+            for (int opt = 1; opt <= 3; opt++)
+            {
+                if (EventFlow.IsEnabled(run, data, eventId, opt)) enabled.Add(opt);
+            }
+            if (enabled.Count == 0) return 3;
+            var safe = enabled.Where(opt => !CanEventOptionBeLethal(eventId, opt, run)).ToList();
+            return safe.Count > 0 ? safe[0] : enabled[0];
+        }
+
+        internal static bool CanEventOptionBeLethal(string eventId, int option, RunState run)
+        {
+            if (run == null) return false;
+            switch (eventId)
+            {
+                case "EVT_DARK_WAGER": return option == 1 && run.CurrentHp <= 12;
+                case "EVT_BLOOD_ALTAR": return option == 1 && run.CurrentHp <= 20;
+                case "EVT_WANDER_MERCHANT": return option == 2 && run.CurrentHp <= 4;
+                case "EVT_DEVIL_PACT": return option == 1 && run.MaxHp <= 10;
+                default: return false;
+            }
+        }
+
+        public static int OfficialUpgradeInstance(RestCardView[] cards, string classId, GameDataLoadResult data)
+        {
+            if (cards == null || cards.Length == 0 || data == null) return -1;
+            RestCardView best = null;
+            foreach (var card in cards)
+            {
+                if (best == null || CompareOfficialUpgrade(card.CardId, card.InstanceId, best.CardId, best.InstanceId, classId, data.Cards) < 0)
+                    best = card;
+            }
+            return best == null ? -1 : best.InstanceId;
+        }
+
+        static int OfficialUpgradeInstance(EventCardView[] cards, string classId, GameDataLoadResult data)
+        {
+            if (cards == null || cards.Length == 0 || data == null) return -1;
+            var views = cards.Select(c => new RestCardView { InstanceId = c.InstanceId, CardId = c.CardId }).ToArray();
+            return OfficialUpgradeInstance(views, classId, data);
+        }
+
+        static int CompareOfficialUpgrade(string aCardId, int aInstanceId, string bCardId, int bInstanceId, string classId, CardCatalog cards)
+        {
+            var aDef = cards == null ? null : cards.Get(aCardId);
+            var bDef = cards == null ? null : cards.Get(bCardId);
+            int classA = aDef != null && aDef.Class == classId ? 0 : 1;
+            int classB = bDef != null && bDef.Class == classId ? 0 : 1;
+            if (classA != classB) return classA.CompareTo(classB);
+            return aInstanceId.CompareTo(bInstanceId);
+        }
+
+        static int OfficialSacrificeInstance(EventCardView[] cards, CardCatalog catalog, string classId)
+        {
+            if (cards == null || cards.Length == 0) return -1;
+            EventCardView best = null;
+            foreach (var card in cards)
+            {
+                if (best == null || CompareOfficialSacrifice(card, best, catalog, classId) < 0)
+                    best = card;
+            }
+            return best == null ? -1 : best.InstanceId;
+        }
+
+        static int CompareOfficialSacrifice(EventCardView a, EventCardView b, CardCatalog catalog, string classId)
+        {
+            var aDef = catalog == null ? null : catalog.Get(a.CardId);
+            var bDef = catalog == null ? null : catalog.Get(b.CardId);
+            int curseA = aDef != null && aDef.Type == CardType.Curse ? 0 : 1;
+            int curseB = bDef != null && bDef.Type == CardType.Curse ? 0 : 1;
+            if (curseA != curseB) return curseA.CompareTo(curseB);
+            int nonClassA = aDef != null && aDef.Class != classId ? 0 : 1;
+            int nonClassB = bDef != null && bDef.Class != classId ? 0 : 1;
+            if (nonClassA != nonClassB) return nonClassA.CompareTo(nonClassB);
+            int levelA = aDef == null ? int.MaxValue : aDef.Level;
+            int levelB = bDef == null ? int.MaxValue : bDef.Level;
+            if (levelA != levelB) return levelA.CompareTo(levelB);
+            return a.InstanceId.CompareTo(b.InstanceId);
+        }
+
+        static void PlayOfficialShop(GameDataLoadResult data, SaveFileStore store)
+        {
+            var banned = new HashSet<int>();
+            bool refreshed = false;
+            for (int step = 0; step < 16; step++)
+            {
+                var open = store.RestoreRun(store.LoadRun());
+                var offers = ShopFlow.Offers(open, data);
+
+                // 1) 클래스 카드 구매 (낮은 슬롯 우선)
+                int classCardSlot = ChooseOfficialShopCardSlot(open, data, offers, banned);
+                if (classCardSlot >= 0)
+                {
+                    if (!store.BuyShopItemAndPersist(store.LoadRun(), data, classCardSlot)) banned.Add(classCardSlot);
+                    else banned.Clear();
+                    continue;
+                }
+
+                // 2) 진열에 클래스 카드가 없고 무료 새로고침(RefreshCount == 0)이 가능하면 1회 실행
+                bool hasUnsoldClassCard = offers.Any(o => !o.Sold && !banned.Contains(o.Slot)
+                    && o.Kind == ShopItemKind.Card && data.Cards.Get(o.Id)?.Class == open.StartClass);
+                if (!hasUnsoldClassCard && !refreshed && open.Shop != null && open.Shop.RefreshCount == 0 && HasUnsoldCard(open))
+                {
+                    refreshed = true;
+                    if (store.RefreshShopAndPersist(store.LoadRun(), data))
+                    {
+                        banned.Clear();
+                        continue;
+                    }
+                }
+
+                // 3) 저주 제거 (최저가 → 최소 숫자 인스턴스 ID)
+                int remove = ChooseRemoval(open, data);
+                if (remove >= 0 && store.RemoveShopCardAndPersist(store.LoadRun(), data, remove)) continue;
+
+                // 4) 미보유 유물 구매 (낮은 슬롯 우선)
+                int relicSlot = ChooseOfficialShopRelicSlot(open, offers, banned);
+                if (relicSlot >= 0)
+                {
+                    if (!store.BuyShopItemAndPersist(store.LoadRun(), data, relicSlot)) banned.Add(relicSlot);
+                    else banned.Clear();
+                    continue;
+                }
+
+                break;
+            }
+        }
+
+        static int ChooseOfficialShopCardSlot(RunState run, GameDataLoadResult data, IReadOnlyList<ShopOffer> offers, HashSet<int> banned)
+        {
+            int bestSlot = -1;
+            var elitePool = CardPool.Candidates(data.Cards, run, NodeKind.Elite);
+            foreach (var offer in offers)
+            {
+                if (offer.Sold || banned.Contains(offer.Slot) || offer.Kind != ShopItemKind.Card) continue;
+                if (run.Gold < offer.Price || !CanTake(run, data, offer)) continue;
+                var def = data.Cards.Get(offer.Id);
+                if (def == null || def.Class != run.StartClass) continue;
+                if (!elitePool.Any(c => c.Id == offer.Id)) continue;
+                if (bestSlot < 0 || offer.Slot < bestSlot) bestSlot = offer.Slot;
+            }
+            return bestSlot;
+        }
+
+        static int ChooseOfficialShopRelicSlot(RunState run, IReadOnlyList<ShopOffer> offers, HashSet<int> banned)
+        {
+            int bestSlot = -1;
+            foreach (var offer in offers)
+            {
+                if (offer.Sold || banned.Contains(offer.Slot) || offer.Kind != ShopItemKind.Relic) continue;
+                if (run.Gold < offer.Price || run.Relics.Contains(offer.Id)) continue;
+                if (bestSlot < 0 || offer.Slot < bestSlot) bestSlot = offer.Slot;
+            }
+            return bestSlot;
         }
 
         public static int SacrificeInstance(EventCardView[] cards, CardCatalog catalog, string classId)

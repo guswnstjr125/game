@@ -99,7 +99,7 @@ namespace DarkLegion.Sim
             if (string.IsNullOrEmpty(policy)) policy = "nec-bot";
             if (!PolicyFactory.Known(policy))
             {
-                error = "정책은 nec-bot, common-v1, class-v1, nec-v1, ele-v1, bea-v1, hol-v1, greedy, random 중 하나여야 합니다.";
+                error = "정책은 RULE-GREEDY-v1, nec-bot, common-v1, class-v1, nec-v1, ele-v1, bea-v1, hol-v1, greedy, random, ele-guard-v1 중 하나여야 합니다.";
                 return null;
             }
             if (classId != "NEC" && classId != "ELE" && classId != "BEA" && classId != "HOL" && classId != "NEU" && classId != "ALL")
