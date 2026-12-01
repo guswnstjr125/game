@@ -13,6 +13,39 @@ namespace DarkLegion.Sim.Tests
     /// </summary>
     public class SimPolicyTests
     {
+        [TestCase(1000, 375, 615, 10, "Go", 0)]
+        [TestCase(1000, 375, 614, 11, "Invalid", 0)]
+        [TestCase(1000, 0, 0, 0, "Invalid", 0)]
+        [TestCase(1000, 200, 800, 0, "NoGo Low", 0)]
+        [TestCase(1000, 600, 400, 0, "NoGo High", 0)]
+        [TestCase(1000, 300, 700, 0, "Inconclusive", 1000)]
+        [TestCase(4000, 1200, 2800, 0, "Inconclusive", 0)]
+        public void OfficialAssessment_UsesValidResultsAndWilsonBoundaries(int attempts, int wins, int losses, int errors, string expected, int additional)
+        {
+            var result = SimBatch.Assess(attempts, wins, losses, errors);
+            Assert.AreEqual(expected, result.Decision);
+            Assert.AreEqual(additional, result.Additional);
+            if (wins + losses == 0) Assert.IsNull(result.Rate);
+            else Assert.AreEqual((double)wins / (wins + losses), result.Rate);
+        }
+
+        [TestCase("M0", 0, 0)]
+        [TestCase("M1-ELE", 1, 0)]
+        [TestCase("M1-RARE", 0, 1)]
+        [TestCase("M1-BEA", 2, 1)]
+        [TestCase("M1-HOL", 3, 1)]
+        [TestCase("M2", 4, 2)]
+        public void Snapshot_UsesIndependentRegisteredUnlocks(string name, int classes, int pools)
+        {
+            var meta = RunSimulator.CreateSnapshot(name);
+            Assert.AreEqual(classes, meta.UnlockedClasses.Count);
+            Assert.AreEqual(pools, meta.UnlockedCards.Count);
+            Assert.IsEmpty(meta.UnlockedRelics);
+            if (name == "M2") CollectionAssert.AreEquivalent(new[] { "ELE", "BEA", "HOL", "NEU" }, meta.UnlockedClasses);
+            meta.UnlockedClasses.Clear();
+            Assert.AreEqual(classes, RunSimulator.CreateSnapshot(name).UnlockedClasses.Count);
+        }
+
         sealed class EmergencyPolicy : IBattlePolicy
         {
             public string Name => "test";

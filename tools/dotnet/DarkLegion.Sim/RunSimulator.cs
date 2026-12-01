@@ -14,11 +14,43 @@ namespace DarkLegion.Sim
     {
         public const string PolicyName = "nec-bot";
 
+        internal static MetaSaveDTO CreateSnapshot(string snapshot)
+        {
+            var meta = MetaSaveDTO.New();
+            switch (snapshot)
+            {
+                case "M2":
+                    meta.UnlockedClasses.Add("NEU");
+                    meta.UnlockedCards.Add("UNL_CARD_LEG");
+                    goto case "M1-HOL";
+                case "M1-HOL":
+                    meta.UnlockedClasses.Add("HOL");
+                    goto case "M1-BEA";
+                case "M1-BEA":
+                    meta.UnlockedClasses.Add("BEA");
+                    meta.UnlockedClasses.Add("ELE");
+                    goto case "M1-RARE";
+                case "M1-RARE":
+                    meta.UnlockedCards.Add("UNL_CARD_RARE_T1");
+                    break;
+                case "M1-ELE":
+                    meta.UnlockedClasses.Add("ELE");
+                    break;
+                case "M0":
+                    break;
+                default:
+                    throw new ArgumentException("Unknown snapshot: " + snapshot, nameof(snapshot));
+            }
+            return meta;
+        }
+
         public SimReport Run(SimOptions options)
         {
             var report = new SimReport
             {
                 ClassId = options.ClassId,
+                Snapshot = options.Snapshot,
+                RunIndex = options.RunIndex,
                 Seed = options.Seed,
                 Policy = PolicyName,
                 Scope = options.Scope,
@@ -36,10 +68,11 @@ namespace DarkLegion.Sim
                     return report;
                 }
                 Directory.CreateDirectory(directory);
-                var data = DesignDataFiles.Load();
+                var data = DesignDataFiles.Load(out report.ContentHash);
                 var store = new SaveFileStore(directory, data);
-                var meta = MetaSaveDTO.New();
-                if (options.ClassId != "NEC") meta.UnlockedClasses.Add(options.ClassId);
+                var meta = options.Snapshot == null ? MetaSaveDTO.New() : CreateSnapshot(options.Snapshot);
+                if (options.Snapshot == null && options.ClassId != "NEC") meta.UnlockedClasses.Add(options.ClassId);
+                report.MetaHash = DesignDataFiles.Hash(MetaSaveJson.Write(meta));
                 RunState run = ClassSelectionFlow.StartNewRun("SIM-RUN", options.Seed, options.ClassId, meta);
                 if (!store.SaveRun(RunSave.Capture(run, RunSavePhase.Map)))
                     return Fail(report, run, "Error", "SaveFailed");
@@ -236,18 +269,18 @@ namespace DarkLegion.Sim
                 reason = DefeatReason(battle, settledHp);
                 return run;
             }
-            if (battle.Outcome != BattleOutcome.Victory || !view.CanConfirm || view.CardChoices == null || view.CardChoices.Length == 0)
+            if (battle.Outcome != BattleOutcome.Victory || !view.CanConfirm)
             {
                 Record(null, null, "InvalidChoice", settledHp);
-                status = "Stopped";
+                status = "Error";
                 reason = "InvalidChoice";
                 return run;
             }
-            int cardIndex = policy.ChooseRewardCard(data.Cards, run.StartClass, run.Deck.Select(c => c.CardId).ToList(), view.CardChoices);
-            if (cardIndex < 0 || cardIndex >= view.CardChoices.Length)
+            int choice = view.CardChoices.Length == 0 ? -1 : policy.ChooseRewardCard(data.Cards, run.StartClass, run.Deck.Select(c => c.CardId).ToList(), view.CardChoices);
+            if (choice < -1 || choice >= view.CardChoices.Length)
             {
                 Record(null, null, "InvalidChoice", settledHp);
-                status = "Stopped";
+                status = "Error";
                 reason = "InvalidChoice";
                 return run;
             }
@@ -258,7 +291,7 @@ namespace DarkLegion.Sim
                 if (view.RelicChoices == null || view.RelicChoices.Length == 0)
                 {
                     Record(null, null, "InvalidChoice", settledHp);
-                    status = "Stopped";
+                    status = "Error";
                     reason = "InvalidChoice";
                     return run;
                 }
@@ -266,20 +299,21 @@ namespace DarkLegion.Sim
                 if (relicIndex < 0 || relicIndex >= view.RelicChoices.Length)
                 {
                     Record(null, null, "InvalidChoice", settledHp);
-                    status = "Stopped";
+                    status = "Error";
                     reason = "InvalidChoice";
                     return run;
                 }
                 relic = relicIndex;
                 relicId = view.RelicChoices[relicIndex];
             }
-            string cardId = view.CardChoices[cardIndex];
+            int? cardIndex = choice < 0 ? (int?)null : choice;
+            string cardId = cardIndex.HasValue ? view.CardChoices[cardIndex.Value] : null;
             RunState rewarded;
             if (!store.SaveRun(map.CaptureBattleReward()) || !ConfirmReward(store, floor, node, cardIndex, relic, out rewarded))
             {
-                Record(null, null, "InvalidChoice", settledHp);
-                status = "Stopped";
-                reason = "InvalidChoice";
+                Record(null, null, "SaveFailed", settledHp);
+                status = "Error";
+                reason = "SaveFailed";
                 return run;
             }
             Record(cardId, relicId, null, settledHp);
@@ -319,24 +353,21 @@ namespace DarkLegion.Sim
             return "RulesDefeat";
         }
 
-        static bool ConfirmReward(SaveFileStore store, int floor, int node, int card, int? relic, out RunState run)
+        static bool ConfirmReward(SaveFileStore store, int floor, int node, int? card, int? relic, out RunState run)
         {
             run = null;
             var pending = store.LoadRun();
-            if (store.ConfirmRewardAndPersist(pending, card, relic))
+            SettlementPendingDTO settlement = null;
+            if (floor == 5 && node == RunMap.NodesPerFloor)
             {
-                run = store.RestoreRun(store.LoadRun());
-                return true;
+                var preview = store.RestoreRun(pending);
+                var reward = store.RestoreReward(pending, preview);
+                if (!RewardFlow.Confirm(preview, reward, card, relic)) return false;
+                RunFlow.CompleteNode(preview);
+                settlement = store.CreateSettlement(preview);
             }
-            if (floor != 5 || node != RunMap.NodesPerFloor) return false;
-            var copy = store.RestoreRun(pending);
-            var reward = store.RestoreReward(pending, copy);
-            if (!RewardFlow.Confirm(copy, reward, card, relic)) return false;
-            RunFlow.CompleteNode(copy);
-            if (copy.Outcome == RunOutcome.InProgress) return false;
-            var settlement = MetaProgression.CreateSettlement(copy, MetaSaveDTO.New());
-            if (!store.SaveRun(RunSave.CaptureSettlement(copy, settlement))) return false;
-            run = copy;
+            if (!store.ConfirmRewardAndPersist(pending, card, relic, settlement)) return false;
+            run = store.RestoreRun(store.LoadRun());
             return true;
         }
 

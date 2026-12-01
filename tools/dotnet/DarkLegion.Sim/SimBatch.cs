@@ -28,16 +28,23 @@ namespace DarkLegion.Sim
                 Policy = options.Policy
             };
             string[] classes = options.ClassId == "ALL" ? AllClasses : new[] { options.ClassId };
+            if (options.Snapshot != null)
+            {
+                var meta = RunSimulator.CreateSnapshot(options.Snapshot);
+                classes = options.ClassId == "ALL"
+                    ? new[] { "NEC", "ELE", "BEA", "HOL", "NEU" }.Where(id => id == "NEC" || meta.UnlockedClasses.Contains(id)).ToArray()
+                    : classes.Where(id => id == "NEC" || meta.UnlockedClasses.Contains(id)).ToArray();
+            }
             var sim = new RunSimulator();
             foreach (string classId in classes)
             {
                 for (int i = 0; i < options.Count; i++)
                 {
-                    long seed = options.Seed + i;
+                    long seed = checked(options.Seed + i);
                     SimReport report;
                     try
                     {
-                        report = sim.Run(options.ForRun(classId, seed));
+                        report = sim.Run(options.ForRun(classId, seed, i));
                     }
                     catch (Exception ex)
                     {
@@ -203,6 +210,8 @@ namespace DarkLegion.Sim
             Field(b, "completed", row.Completed.ToString(CultureInfo.InvariantCulture), true);
             Field(b, "completedRate", Num(row.CompletedRate), true);
             Field(b, "victories", row.Victories.ToString(CultureInfo.InvariantCulture), true);
+            Field(b, "validResults", (row.Victories + row.Defeats).ToString(CultureInfo.InvariantCulture), true);
+            Field(b, "errorRate", Num((double)row.Errors / row.Runs), true);
             Field(b, "runClearRate", Num(row.RunClearRate), true);
             Field(b, "defeats", row.Defeats.ToString(CultureInfo.InvariantCulture), true);
             Field(b, "stopped", row.Stopped.ToString(CultureInfo.InvariantCulture), true);
@@ -316,6 +325,27 @@ namespace DarkLegion.Sim
             }
         }
 
+        internal static (double? Rate, double? Lower, double? Upper, string Decision, int Additional) Assess(
+            int attempts, int victories, int defeats, int errors)
+        {
+            int valid = victories + defeats;
+            if (valid == 0) return (null, null, null, "Invalid", 0);
+            double rate = (double)victories / valid;
+            const double z = 1.959963984540054;
+            double adjustment = z * z / valid;
+            double center = (rate + adjustment / 2) / (1 + adjustment);
+            double radius = z * Math.Sqrt((rate * (1 - rate) + adjustment / 4) / valid) / (1 + adjustment);
+            double lower = Math.Max(0, center - radius);
+            double upper = Math.Min(1, center + radius);
+            string decision = 100L * errors > attempts ? "Invalid"
+                : upper < .30 ? "NoGo Low"
+                : lower > .45 ? "NoGo High"
+                : lower >= .30 && upper <= .45 ? "Go"
+                : "Inconclusive";
+            int additional = decision == "Inconclusive" ? Math.Max(0, Math.Min(1000, 4000 - attempts)) : 0;
+            return (rate, lower, upper, decision, additional);
+        }
+
         ClassRow Aggregate(string classId)
         {
             var runs = Runs.Where(r => r.ClassId == classId).ToList();
@@ -346,7 +376,8 @@ namespace DarkLegion.Sim
             }
             bool clearApplicable = Scope == "floor" && MaxFloor == 5;
             int victories = runs.Count(r => r.Status == "RunVictory");
-            double? clearRate = clearApplicable ? (double)victories / runs.Count : (double?)null;
+            int valid = victories + runs.Count(r => r.Status == "Defeat");
+            double? clearRate = clearApplicable && valid > 0 ? (double)victories / valid : (double?)null;
             string band = null;
             if (clearRate.HasValue)
             {

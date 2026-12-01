@@ -42,6 +42,10 @@ namespace DarkLegion.Sim
     {
         public string ClassId;
         public long Seed;
+        public string Snapshot;
+        public string ContentHash;
+        public string MetaHash;
+        public int RunIndex;
         public string Policy;
         public string Scope;
         public int MaxFloor;
@@ -93,6 +97,15 @@ namespace DarkLegion.Sim
             b.Append("{\n");
             Field(b, 1, "classId", Q(ClassId), true);
             Field(b, 1, "seed", Seed.ToString(CultureInfo.InvariantCulture), true);
+            Field(b, 1, "run_index", RunIndex.ToString(CultureInfo.InvariantCulture), true);
+            Field(b, 1, "base_seed", (Seed - RunIndex).ToString(CultureInfo.InvariantCulture), true);
+            Field(b, 1, "meta_snapshot", Q(Snapshot), true);
+            Field(b, 1, "meta_snapshot_hash", Q(MetaHash), true);
+            Field(b, 1, "data_snapshot_hash", Q(ContentHash), true);
+            Field(b, 1, "run_seed_version", Q("RUNSEED-ADD-INDEX-v1"), true);
+            Field(b, 1, "game_rng_stream", Q("CORE_GAME-v1"), true);
+            Field(b, 1, "policy_rng_stream", Q("BOT_POLICY-v1"), true);
+            Field(b, 1, "policy_role", Q("comparison"), true);
             Field(b, 1, "policy", Q(Policy), true);
             Field(b, 1, "scope", Q(Scope), true);
             Field(b, 1, "maxFloor", MaxFloor.ToString(CultureInfo.InvariantCulture), true);
