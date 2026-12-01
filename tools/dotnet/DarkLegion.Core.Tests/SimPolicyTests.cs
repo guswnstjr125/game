@@ -112,6 +112,45 @@ namespace DarkLegion.Sim.Tests
             Assert.AreEqual(before, files.ReadAllText(Path.Combine("reward-test", SaveFileStore.RunFileName)));
         }
 
+        [Test]
+        public void SimulatorPlay_FinalRewardFailureReportsErrorAndPreservesPending()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var files = new RewardFiles();
+            var store = new SaveFileStore("reward-test", files, data);
+            var run = ClassSelectionFlow.StartNewRun("reward-test", 42, "NEC", MetaSaveDTO.New());
+            run.Floor = 5;
+            run.StageIndex = 8;
+            var map = new RunMapSession(run, data);
+            var session = map.EnterBattle();
+            Assert.AreEqual(BattleOutcome.Victory, session.Context.EvaluateOutcome(80, 0));
+            string expected = SaveJson.Write(map.CaptureBattleReward());
+            files.FailReplace = true;
+            var report = new SimReport { ClassId = "NEC", Scope = "floor", MaxFloor = 5 };
+            var method = typeof(RunSimulator).GetMethod("Play", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            object[] args = { new SimOptions(), data, store, PolicyFactory.Create("nec-bot", "NEC", 42),
+                run, map, session, NodeKind.Boss, report, null, null };
+            method.Invoke(null, args);
+            report.Status = (string)args[9];
+            report.Reason = (string)args[10];
+            Assert.AreEqual("Error", report.Status);
+            Assert.AreEqual("SaveFailed", report.Reason);
+            Assert.AreEqual("SaveFailed", report.Battles.Single().StopReason);
+            Assert.AreEqual(expected, files.ReadAllText(Path.Combine("reward-test", SaveFileStore.RunFileName)));
+            Assert.AreEqual(1, files.Replaces);
+            Assert.AreEqual(2, files.Writes);
+            var batch = new SimBatch { Scope = "floor", MaxFloor = 5 };
+            batch.Runs.Add(report);
+            string output = TempOutput();
+            try
+            {
+                batch.Write(output);
+                StringAssert.Contains("\"validResults\": 0", File.ReadAllText(output));
+                StringAssert.Contains("\"errorRate\": 1", File.ReadAllText(output));
+            }
+            finally { Cleanup(output); }
+        }
+
         sealed class EmergencyPolicy : IBattlePolicy
         {
             public string Name => "test";
