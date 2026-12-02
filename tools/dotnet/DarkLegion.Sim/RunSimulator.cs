@@ -7,12 +7,11 @@ using DarkLegion.Core;
 namespace DarkLegion.Sim
 {
     /// <summary>
-    /// 5층 런을 코어 API로 진행한다. 정책은 nec-bot이고, 보상은 0번, 이벤트는 3번이다.
-    /// 상점은 입장 뒤 구매 없이 나가고, 성소는 무료 융합권 수령이다.
+    /// 5층 런을 코어 API와 선택된 시뮬레이터 정책으로 진행한다.
     /// </summary>
     public sealed class RunSimulator
     {
-        public const string PolicyName = "nec-bot";
+        public const string PolicyName = PolicyFactory.OfficialPolicy;
 
         public static readonly string[] AllFiveClasses = { "NEC", "ELE", "BEA", "HOL", "NEU" };
 

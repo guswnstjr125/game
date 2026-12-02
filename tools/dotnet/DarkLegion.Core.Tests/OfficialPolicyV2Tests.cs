@@ -13,7 +13,7 @@ namespace DarkLegion.Sim.Tests
     public class OfficialPolicyV2Tests
     {
         const string V1 = PolicyFactory.OfficialPolicyV1;
-        const string V2 = PolicyFactory.OfficialPolicy;
+        const string V2 = PolicyFactory.OfficialPolicyV2;
 
         /// <summary>손패(최대 5장)와 필드 아군 1명. 아군은 실제 카드로 소환하거나 토큰이다.</summary>
         static BattleContext Scene(string[] hand, string allyCard, int crystal, bool token = false)
@@ -183,12 +183,95 @@ namespace DarkLegion.Sim.Tests
             Assert.AreEqual(Pick(V2, new string[0], "NEC_MON_004", "NEC_MON_003"), 1, "순서와 무관하게 같은 카드");
         }
 
+        [Test]
+        public void Registry_V3IsDefaultAndCanBeExplicitlySelected()
+        {
+            const string policyName = "RULE-GREEDY-v3";
+            string path = Path.Combine(Path.GetTempPath(), "dl-v3-registry-" + System.Guid.NewGuid().ToString("N") + ".json");
+            var args = new[] { "--class", "NEC", "--scope", "battle", "--output", path };
+            Assert.AreEqual(policyName, PolicyFactory.OfficialPolicy);
+            Assert.AreEqual(policyName, SimOptions.Parse(args, out _).Policy);
+            Assert.AreEqual(policyName, PolicyFactory.Create(null, "NEC", 1).Name);
+            Assert.AreEqual(policyName, SimOptions.Parse(args.Concat(new[] { "--policy", policyName }).ToArray(), out _).Policy);
+            Assert.AreEqual("v3", PolicyFactory.VersionOf(policyName));
+            Assert.AreEqual("official", PolicyFactory.RoleOf(policyName));
+        }
+
+        [TestCase(V2, 100, 69, true, "upgrade", 69)]
+        [TestCase(V2, 100, 70, true, "upgrade", 70)]
+        [TestCase(V2, 100, 71, true, "upgrade", 71)]
+        [TestCase(V2, 80, 55, true, "upgrade", 55)]
+        [TestCase(V2, 80, 56, true, "upgrade", 56)]
+        [TestCase(V2, 80, 57, true, "upgrade", 57)]
+        [TestCase(V2, 85, 59, true, "upgrade", 59)]
+        [TestCase(V2, 85, 60, true, "upgrade", 60)]
+        [TestCase(V2, 75, 53, true, "upgrade", 53)]
+        [TestCase(V2, 75, 52, true, "upgrade", 52)]
+        [TestCase(V2, 80, 76, false, "heal", 80)]
+        [TestCase(V2, 80, 80, true, "upgrade", 80)]
+        [TestCase(V2, 80, 80, false, "continue", 80)]
+        [TestCase(V2, 80, 23, true, "heal", 47)]
+        [TestCase(V2, 80, 24, true, "upgrade", 24)]
+        [TestCase(PolicyFactory.OfficialPolicy, 100, 69, true, "heal", 99)]
+        [TestCase(PolicyFactory.OfficialPolicy, 100, 70, true, "upgrade", 70)]
+        [TestCase(PolicyFactory.OfficialPolicy, 100, 71, true, "upgrade", 71)]
+        [TestCase(PolicyFactory.OfficialPolicy, 80, 55, true, "heal", 79)]
+        [TestCase(PolicyFactory.OfficialPolicy, 80, 56, true, "upgrade", 56)]
+        [TestCase(PolicyFactory.OfficialPolicy, 80, 57, true, "upgrade", 57)]
+        [TestCase(PolicyFactory.OfficialPolicy, 85, 59, true, "heal", 84)]
+        [TestCase(PolicyFactory.OfficialPolicy, 85, 60, true, "upgrade", 60)]
+        [TestCase(PolicyFactory.OfficialPolicy, 75, 53, true, "upgrade", 53)]
+        [TestCase(PolicyFactory.OfficialPolicy, 75, 52, true, "heal", 74)]
+        [TestCase(PolicyFactory.OfficialPolicy, 80, 76, false, "heal", 80)]
+        [TestCase(PolicyFactory.OfficialPolicy, 80, 80, true, "upgrade", 80)]
+        [TestCase(PolicyFactory.OfficialPolicy, 80, 80, false, "continue", 80)]
+        [TestCase(PolicyFactory.OfficialPolicy, 80, 23, true, "heal", 47)]
+        [TestCase(PolicyFactory.OfficialPolicy, 80, 24, true, "heal", 48)]
+        [TestCase(V1, 80, 23, true, "heal", 47)]
+        [TestCase(V1, 80, 24, true, "upgrade", 24)]
+        [TestCase(V1, 80, 25, true, "upgrade", 25)]
+        public void Rest_UsesVersionedThresholdAndPersistsChosenResult(
+            string policy, int maxHp, int hp, bool canUpgrade, string action, int hpAfter)
+        {
+            var data = DesignDataFiles.Load();
+            var run = RunFlow.NewRun("REST-VERSION", 500000, "NEC", maxHp,
+                ClassSelectionFlow.StartDeck("NEC"), System.Array.Empty<string>(), mode: RunMode.FiveFloors);
+            run.StageIndex = 7;
+            run.CurrentHp = hp;
+            if (!canUpgrade)
+                foreach (var card in run.Deck) card.Upgraded = true;
+
+            string directory = Path.Combine(Path.GetTempPath(), "dl-rest-v3-" + System.Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            try
+            {
+                var store = new SaveFileStore(directory, data);
+                Assert.IsTrue(store.SaveRun(RunSave.Capture(run, RunSavePhase.Map)));
+                var trace = new System.Collections.Generic.List<TraceEntry>();
+                var restored = MapActions.PlayRest(store, data, PolicyFactory.Create(policy, "NEC", 1),
+                    run, new RunMapSession(run, data), out string status, out string reason, trace);
+                Assert.IsNull(status, reason);
+                Assert.AreEqual(action, trace.Single(e => e.Kind == "rest").Action);
+                Assert.AreEqual(hpAfter, restored.CurrentHp);
+                Assert.AreEqual(9, restored.Node);
+                Assert.AreEqual(canUpgrade ? (action == "upgrade" ? 1 : 0) : run.Deck.Count,
+                    restored.Deck.Count(card => card.Upgraded));
+                var reread = store.RestoreRun(store.LoadRun());
+                Assert.AreEqual(9, reread.Node);
+                Assert.AreEqual(hpAfter, reread.CurrentHp);
+            }
+            finally
+            {
+                Directory.Delete(directory, true);
+            }
+        }
+
         // ---------- 등록·기록·재현 ----------
 
         [Test]
-        public void Registry_V2IsOfficialDefault_V1Preserved()
+        public void Registry_ExplicitV1AndV2PreserveTheirIdentity()
         {
-            Assert.AreEqual("RULE-GREEDY-v2", PolicyFactory.OfficialPolicy);
+            Assert.AreEqual("RULE-GREEDY-v2", PolicyFactory.OfficialPolicyV2);
             Assert.AreEqual("RULE-GREEDY-v1", PolicyFactory.OfficialPolicyV1);
             Assert.IsTrue(PolicyFactory.Known(V1));
             Assert.IsTrue(PolicyFactory.Known(V2));
@@ -200,8 +283,6 @@ namespace DarkLegion.Sim.Tests
             Assert.AreEqual("comparison", PolicyFactory.RoleOf("class-v1"));
             Assert.AreEqual(V1, PolicyFactory.Create(V1, "NEC", 1).Name);
             Assert.AreEqual(V2, PolicyFactory.Create(V2, "NEC", 1).Name);
-            Assert.IsFalse(PolicyFactory.Known("RULE-GREEDY-v3"));
-            Assert.Throws<System.InvalidOperationException>(() => PolicyFactory.Create("RULE-GREEDY-v3", "NEC", 1));
         }
 
         static SimReport FullRun(string policy, long seed)

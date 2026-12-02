@@ -104,11 +104,12 @@ namespace DarkLegion.Sim
         public void Write(string path)
         {
             var b = new StringBuilder();
-            string effectivePolicy = string.IsNullOrEmpty(Policy) ? "nec-bot" : Policy;
+            string effectivePolicy = string.IsNullOrEmpty(Policy) ? PolicyFactory.OfficialPolicy : Policy;
             string contentHash = Runs.Select(r => r.ContentHash).FirstOrDefault(h => !string.IsNullOrEmpty(h));
             string metaHash = Runs.Select(r => r.MetaHash).FirstOrDefault(h => !string.IsNullOrEmpty(h));
             b.Append("{\n");
             b.Append("  \"policy\": ").Append(Quote(effectivePolicy)).Append(",\n");
+            b.Append("  \"policy_id\": ").Append(Quote(effectivePolicy)).Append(",\n");
             b.Append("  \"policy_role\": ").Append(Quote(PolicyFactory.RoleOf(effectivePolicy))).Append(",\n");
             b.Append("  \"policy_version\": ").Append(Quote(PolicyFactory.VersionOf(effectivePolicy))).Append(",\n");
             b.Append("  \"meta_snapshot\": ").Append(Quote(Snapshot)).Append(",\n");
@@ -346,7 +347,7 @@ namespace DarkLegion.Sim
             b.Append("},\n      \"reasons\": {");
             WriteMap(b, row.Reasons);
             b.Append("},\n      \"flags\": {\n");
-            Field(b, "policy", Quote(string.IsNullOrEmpty(Policy) ? "nec-bot" : Policy), true, 4);
+            Field(b, "policy", Quote(string.IsNullOrEmpty(Policy) ? PolicyFactory.OfficialPolicy : Policy), true, 4);
             Field(b, "longBattles", row.LongBattles.ToString(CultureInfo.InvariantCulture), true, 4);
             Field(b, "coreTurnLimitDefeats", row.CoreTurnLimits.ToString(CultureInfo.InvariantCulture), true, 4);
             Field(b, "actionBudgetStops", row.ActionBudgets.ToString(CultureInfo.InvariantCulture), true, 4);
@@ -371,7 +372,7 @@ namespace DarkLegion.Sim
 
         void WriteAssessment(StringBuilder b, ClassRow row)
         {
-            string effectivePolicy = string.IsNullOrEmpty(Policy) ? "nec-bot" : Policy;
+            string effectivePolicy = string.IsNullOrEmpty(Policy) ? PolicyFactory.OfficialPolicy : Policy;
             bool applicable = Scope == "floor" && MaxFloor == 5;
             int nonValid = row.Errors + row.Stopped;
             int valid = row.Victories + row.Defeats;

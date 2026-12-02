@@ -237,8 +237,9 @@ namespace DarkLegion.Sim
             var options = screen.Capture();
             bool official = policy != null && PolicyFactory.IsOfficial(policy.Name);
             bool nec = policy == null || policy.Name == "nec-bot";
+            int officialRestThreshold = policy?.Name == PolicyFactory.OfficialPolicy ? 70 : 30;
             bool hurt = official
-                ? run.MaxHp > 0 && (long)run.CurrentHp * 100L < (long)run.MaxHp * 30L
+                ? run.MaxHp > 0 && (long)run.CurrentHp * 100L < (long)run.MaxHp * officialRestThreshold
                 : run.MaxHp > 0 && run.CurrentHp * 100 / run.MaxHp < 70;
             bool ok;
             RestScreenResult restResult = null;

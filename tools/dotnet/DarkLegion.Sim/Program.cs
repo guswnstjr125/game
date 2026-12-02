@@ -60,7 +60,7 @@ namespace DarkLegion.Sim
                 + "--max-actions 1~40            기본 40. 40 미만으로 턴이 막히면 ActionBudget\n"
                 + "--output <파일>               필수. 있으면 덮어쓴다. QA·사용자 저장은 거부\n"
                 + "--csv <파일>                  클래스별 집계. 없으면 만들지 않는다\n"
-                + "--policy <이름>               기본 nec-bot. 공식 RULE-GREEDY-v1, 비교 common-v1, class-v1, nec-v1, ele-v1, bea-v1, hol-v1, greedy, random, ele-guard-v1\n"
+                + "--policy <이름>               기본 RULE-GREEDY-v3. 이전 공식 RULE-GREEDY-v1/v2, 비교 nec-bot, common-v1, class-v1, nec-v1, ele-v1, bea-v1, hol-v1, greedy, random, ele-guard-v1\n"
                 + "                              ele-guard-v1은 정령사 비교용이다. 공격 예고가 있으면 방어·화염 장벽을 먼저 고른다\n"
                 + "                              class-v1은 클래스별 전략으로 바뀐다. 정책 난수는 전투 난수와 분리된다\n"
                 + "--verbose                     노드 로그\n"

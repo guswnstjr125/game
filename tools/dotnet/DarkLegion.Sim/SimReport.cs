@@ -162,6 +162,7 @@ namespace DarkLegion.Sim
             Field(b, 1, "run_seed_version", Q("RUNSEED-ADD-INDEX-v1"), true);
             Field(b, 1, "game_rng_stream", Q("CORE_GAME-v1"), true);
             Field(b, 1, "policy_rng_stream", Q("BOT_POLICY-v1"), true);
+            Field(b, 1, "policy_id", Q(Policy), true);
             Field(b, 1, "policy_role", Q(PolicyFactory.RoleOf(Policy)), true);
             Field(b, 1, "policy_version", Q(PolicyFactory.VersionOf(Policy)), true);
             Field(b, 1, "policy", Q(Policy), true);
