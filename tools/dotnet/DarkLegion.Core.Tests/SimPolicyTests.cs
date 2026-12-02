@@ -297,8 +297,8 @@ namespace DarkLegion.Sim.Tests
             Assert.IsTrue(report.Battles.Any(b => b.Floor == 5 && b.Node == 7), "DESIGN-18 최대 누적 전투까지 진행한다");
         }
         [TestCase("NEC", 4, 80, "NEU_MON_002")]
-        // ELE 종료 HP 72: 시드 2026 첫 전투는 5턴이고 틱은 4번이다. D-90으로 틱이 2, 2, 2, 2(합 8)이라 예전 2+3+4+5=14보다 6 높다. 66+6=72.
-        [TestCase("ELE", 5, 72, "NEU_ACT_002")]
+        // 시드 2026 ELE 첫 전투는 5턴이고 성배 틱은 4번이다. D-97로 80 - (4 × 1) = 76.
+        [TestCase("ELE", 5, 76, "NEU_ACT_002")]
         [TestCase("BEA", 5, 80, "NEU_ACT_002")]
         [TestCase("HOL", 7, 85, "NEC_ACT_002")]
         public void NecBot_Seed2026FirstBattle_MatchesExistingResult(string classId, int turns, int hp, string reward)

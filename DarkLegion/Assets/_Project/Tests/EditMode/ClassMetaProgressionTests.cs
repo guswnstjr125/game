@@ -165,7 +165,7 @@ namespace DarkLegion.Tests.EditMode
 
             ctx.StartPlayerTurn();
             Assert.AreEqual(4, ctx.Player.CurrentCrystal, "기본 시작 Crystal 3 + 잔 효과 1");
-            Assert.AreEqual(2, ctx.Player.Statuses.Stacks(StatusType.Burn));
+            Assert.AreEqual(1, ctx.Player.Statuses.Stacks(StatusType.Burn));
             ctx.Relics.Add("REL_FORBIDDEN_CANDLE");
             Assert.IsFalse(ctx.Player.Statuses.Apply(StatusType.Poison, 1, ctx), "촛불은 첫 부정 상태 적용을 막는다");
             Assert.IsTrue(ctx.Player.Statuses.Apply(StatusType.Poison, 1, ctx), "한 번 쓴 뒤에는 적용된다");

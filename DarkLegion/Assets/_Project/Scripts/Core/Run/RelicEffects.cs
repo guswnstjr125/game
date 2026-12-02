@@ -198,7 +198,7 @@ namespace DarkLegion.Core
                 if (strip > 0) statuses.ConsumeBurn(strip);
                 ctx.Player.CorruptChaliceBurn = 0;
                 int before = statuses.Stacks(StatusType.Burn);
-                statuses.Apply(StatusType.Burn, 2, ctx);
+                statuses.Apply(StatusType.Burn, 1, ctx);
                 ctx.Player.CorruptChaliceBurn = statuses.Stacks(StatusType.Burn) - before;
                 ctx.Player.CurrentCrystal += 1;
             }

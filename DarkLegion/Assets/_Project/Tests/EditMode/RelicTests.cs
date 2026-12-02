@@ -378,7 +378,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(4, both.Player.CurrentCrystal, "둘째 +1");
         }
 
-        // ---------- 타락한 성배: 자기 화상은 매 턴 2, 다른 화상은 유지 ----------
+        // ---------- 타락한 성배: 자기 화상은 매 턴 1, 다른 화상은 유지 ----------
 
         private static BattleContext CorruptChaliceFight(bool withRelic)
         {
@@ -401,25 +401,25 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void CorruptChalice_Alone_Deals2PerTurn_AndFourTurnsTotal8()
+        public void CorruptChalice_Alone_Deals1PerTurn_AndFourTurnsTotal4()
         {
             var ctx = CorruptChaliceFight(true);
             ctx.StartPlayerTurn();
             int sum = 0;
             for (int turn = 1; turn <= 10; turn++)
             {
-                Assert.AreEqual(2, ctx.Player.Statuses.Stacks(StatusType.Burn), "턴 " + turn + " 시작 스택");
+                Assert.AreEqual(1, ctx.Player.Statuses.Stacks(StatusType.Burn), "턴 " + turn + " 시작 스택");
                 Assert.AreEqual(4, ctx.Player.CurrentCrystal, "턴 " + turn + " Crystal 3+1");
                 int loss = CloseTurn(ctx);
-                Assert.AreEqual(2, loss, "턴 " + turn + " 틱");
-                Assert.AreEqual(1, ctx.Player.Statuses.Stacks(StatusType.Burn), "턴 " + turn + " 종료 후 -1");
+                Assert.AreEqual(1, loss, "턴 " + turn + " 틱");
+                Assert.AreEqual(0, ctx.Player.Statuses.Stacks(StatusType.Burn), "턴 " + turn + " 종료 후 -1");
                 sum += loss;
-                if (turn == 4) Assert.AreEqual(8, sum, "4턴 합은 8. 누적이면 2+3+4+5=14");
+                if (turn == 4) Assert.AreEqual(4, sum, "4턴 합은 4");
                 if (turn < 10) ctx.StartPlayerTurn();
             }
-            Assert.AreEqual(20, sum, "10턴 합 20");
-            Assert.AreEqual(60, ctx.Player.CurrentHP);
-            Assert.AreEqual(20, ctx.MetaChaliceTickDamage, "잃은 HP 20이 모두 성배 틱이다");
+            Assert.AreEqual(10, sum, "10턴 합 10");
+            Assert.AreEqual(70, ctx.Player.CurrentHP);
+            Assert.AreEqual(10, ctx.MetaChaliceTickDamage, "잃은 HP 10이 모두 성배 틱이다");
         }
 
         [Test]
@@ -428,19 +428,19 @@ namespace DarkLegion.Tests.EditMode
             var ctx = CorruptChaliceFight(true);
             ctx.StartPlayerTurn();
             ctx.Player.Statuses.Apply(StatusType.Burn, 3, ctx);
-            Assert.AreEqual(5, ctx.Player.Statuses.Stacks(StatusType.Burn));
-            Assert.AreEqual(5, CloseTurn(ctx), "유물 2 + 다른 화상 3");
             Assert.AreEqual(4, ctx.Player.Statuses.Stacks(StatusType.Burn));
+            Assert.AreEqual(4, CloseTurn(ctx), "유물 1 + 다른 화상 3");
+            Assert.AreEqual(3, ctx.Player.Statuses.Stacks(StatusType.Burn));
 
             ctx.StartPlayerTurn();
-            Assert.AreEqual(4, ctx.Player.Statuses.Stacks(StatusType.Burn), "다른 화상 2 + 유물 2");
-            Assert.AreEqual(4, CloseTurn(ctx));
-            ctx.StartPlayerTurn();
-            Assert.AreEqual(3, ctx.Player.Statuses.Stacks(StatusType.Burn), "다른 화상 1 + 유물 2");
+            Assert.AreEqual(3, ctx.Player.Statuses.Stacks(StatusType.Burn), "다른 화상 2 + 유물 1");
             Assert.AreEqual(3, CloseTurn(ctx));
             ctx.StartPlayerTurn();
-            Assert.AreEqual(2, ctx.Player.Statuses.Stacks(StatusType.Burn), "다른 화상은 사라지고 유물 2만");
+            Assert.AreEqual(2, ctx.Player.Statuses.Stacks(StatusType.Burn), "다른 화상 1 + 유물 1");
             Assert.AreEqual(2, CloseTurn(ctx));
+            ctx.StartPlayerTurn();
+            Assert.AreEqual(1, ctx.Player.Statuses.Stacks(StatusType.Burn), "다른 화상은 사라지고 유물 1만");
+            Assert.AreEqual(1, CloseTurn(ctx));
         }
 
         [Test]
@@ -453,11 +453,11 @@ namespace DarkLegion.Tests.EditMode
             var curse = loaded.Cards.Get("CUR_002").CreateCard(9, false);
             CurseEffects.OnDrawn(ctx, curse);
             ctx.Queue.Process();
-            Assert.AreEqual(4, ctx.Player.Statuses.Stacks(StatusType.Burn), "유물 2 + 저주 2");
-            Assert.AreEqual(4, CloseTurn(ctx));
-            ctx.StartPlayerTurn();
-            Assert.AreEqual(3, ctx.Player.Statuses.Stacks(StatusType.Burn), "저주 잔여 1 + 유물 2");
+            Assert.AreEqual(3, ctx.Player.Statuses.Stacks(StatusType.Burn), "유물 1 + 저주 2");
             Assert.AreEqual(3, CloseTurn(ctx));
+            ctx.StartPlayerTurn();
+            Assert.AreEqual(2, ctx.Player.Statuses.Stacks(StatusType.Burn), "저주 잔여 1 + 유물 1");
+            Assert.AreEqual(2, CloseTurn(ctx));
         }
 
         [Test]
@@ -469,8 +469,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(0, CloseTurn(ctx));
             ctx.Player.Statuses.Apply(StatusType.Burn, 4, ctx);
             ctx.StartPlayerTurn();
-            Assert.AreEqual(6, ctx.Player.Statuses.Stacks(StatusType.Burn), "남은 다른 화상 4 + 유물 2");
-            Assert.AreEqual(6, CloseTurn(ctx));
+            Assert.AreEqual(5, ctx.Player.Statuses.Stacks(StatusType.Burn), "남은 다른 화상 4 + 유물 1");
+            Assert.AreEqual(5, CloseTurn(ctx));
         }
 
         [Test]
@@ -503,11 +503,11 @@ namespace DarkLegion.Tests.EditMode
         {
             var ctx = CorruptChaliceFight(true);
             ctx.StartPlayerTurn();
-            Assert.AreEqual(2, ctx.Player.Statuses.Stacks(StatusType.Burn));
+            Assert.AreEqual(1, ctx.Player.Statuses.Stacks(StatusType.Burn));
             ctx.EndBattleCleanup();
             Assert.AreEqual(0, ctx.Player.Statuses.Stacks(StatusType.Burn));
             ctx.StartPlayerTurn();
-            Assert.AreEqual(2, CloseTurn(ctx));
+            Assert.AreEqual(1, CloseTurn(ctx));
 
             var meta = MetaSaveDTO.New();
             meta.UnlockedClasses.Add("ELE");
