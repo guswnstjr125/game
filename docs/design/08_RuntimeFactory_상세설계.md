@@ -151,16 +151,18 @@ public RuntimeCard CreateCard(string cardDataId, int upgradeLevel = 0)
 {
     var data = _cards.Get(cardDataId);
     return new RuntimeCard {
-        InstanceId = Guid.NewGuid().ToString("N"),
+        InstanceId = nextCardInstanceId, // 정수. 런 NextCardInstanceId, 재사용 금지 (D-73)
         Data = data,
         RuntimeCost = data.Crystal + data.UpgradeCostDelta(upgradeLevel),
-        UpgradeLevel = upgradeLevel,
+        UpgradeLevel = upgradeLevel, // 0 또는 1 (D-75). 수치는 CardData가 아니라 Up_Params (D-31)
         Temporary = false,
         ExhaustWhenPlayed = data.HasKeyword(Keyword.Exhaust),
         Ethereal = data.HasKeyword(Keyword.Ethereal),
     };
 }
 ```
+
+카드 개체 ID는 GUID가 아니다. 확정 계약은 D-73의 정수 `NextCardInstanceId`와 D-75의 강화 단계 0·1이다. 같은 카드 ID를 여러 장 가질 수 있고, 강화·제거·융합 재료는 개체 ID로 구분한다.
 
 ---
 

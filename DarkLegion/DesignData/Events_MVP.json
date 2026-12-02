@@ -26,7 +26,7 @@
       "Event_ID": "EVT_BLOOD_ALTAR",
       "Name_KO": "피의 제단",
       "Option": 1,
-      "Condition": "HP>20",
+      "Condition": "HP>20, 강화 가능한 카드가 있음",
       "Result": "HP-20 → 카드 강화"
     },
     {
