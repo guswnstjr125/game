@@ -43,6 +43,8 @@ public class BattleRunner
 
 우선순위: 생존(HP<30% Shield) → 킬 가능 → Lv3 소환 → 희생(+Crystal) → 기본 공격 카드
 
+공식 기준 `RULE-GREEDY-v2`(D-96)는 희생을 "얻을 Crystal로 지금 못 내는 손패 카드를 실제로 낼 수 있을 때"로 제한한다. 세부 조건은 `45` §4다.
+
 ---
 
 ## 4. ResultCollector
