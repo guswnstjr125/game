@@ -60,8 +60,14 @@ namespace DarkLegion.Sim
             if (TraceSink != null && entry != null) TraceSink(entry);
         }
 
+        int _lastMainTurn = -1;
+        int _lastMainHp;
+        int? _previousMainHp;
+
         public void BeginBattle()
         {
+            _lastMainTurn = -1;
+            _previousMainHp = null;
             RejectedPlays = 0;
             HitActionLimit = false;
             BlockReason = null;
@@ -71,6 +77,13 @@ namespace DarkLegion.Sim
 
         public void PlayMainPhase(BattleContext ctx, int maxActions)
         {
+            // D-100: 이번 메인 시작 HP는 다음 턴에만 비교 기준이 된다.
+            if (Name == PolicyFactory.OfficialPolicyV4 && ctx.Player != null)
+            {
+                _previousMainHp = _lastMainTurn == ctx.Turn - 1 ? _lastMainHp : (int?)null;
+                _lastMainTurn = ctx.Turn;
+                _lastMainHp = ctx.Player.CurrentHP;
+            }
             HitActionLimit = false;
             BlockReason = null;
             _commanded.Clear();
@@ -678,6 +691,8 @@ namespace DarkLegion.Sim
         {
             var desired = DesiredCommand(ctx);
             var enemies = ctx.Enemies.Where(e => e.IsTargetable).OrderBy(e => e.CurrentHP).ThenBy(e => e.UnitId, System.StringComparer.Ordinal).ToList();
+            if (_kind == PickKind.OfficialGreedy && Name == PolicyFactory.OfficialPolicyV4)
+                enemies = enemies.OrderByDescending(e => enemies.Any(child => object.ReferenceEquals(child.SummonedBy, e))).ToList();
             foreach (var ally in LivingAllies(ctx))
             {
                 if (!ally.Statuses.CanAct) continue;
@@ -1628,7 +1643,13 @@ namespace DarkLegion.Sim
 
         UnitCommand DesiredCommand(BattleContext ctx)
         {
-            if (_kind == PickKind.OfficialGreedy) return IsLowHp(ctx) ? UnitCommand.Defend : UnitCommand.Attack;
+            if (_kind == PickKind.OfficialGreedy)
+            {
+                if (!IsLowHp(ctx)) return UnitCommand.Attack;
+                if (Name == PolicyFactory.OfficialPolicyV4 && _previousMainHp.HasValue && ctx.Player.CurrentHP >= _previousMainHp.Value)
+                    return UnitCommand.Attack;
+                return UnitCommand.Defend;
+            }
             if (_kind == PickKind.Guard && IncomingAttack(ctx)) return UnitCommand.Defend;
             int ratio = HpRatio(ctx);
             if (_bias == "BEA") return ratio <= 15 ? UnitCommand.Defend : UnitCommand.Attack;

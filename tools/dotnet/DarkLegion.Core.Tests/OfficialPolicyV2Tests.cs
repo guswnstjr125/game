@@ -50,6 +50,122 @@ namespace DarkLegion.Sim.Tests
             return policy;
         }
 
+        [Test]
+        public void Registry_V4IsDefaultAndExplicitlySelectable()
+        {
+            const string v4 = "RULE-GREEDY-v4";
+            string path = Path.Combine(Path.GetTempPath(), "dl-v4-" + System.Guid.NewGuid().ToString("N") + ".json");
+            var args = new[] { "--class", "NEC", "--scope", "battle", "--output", path };
+            Assert.AreEqual(v4, SimOptions.Parse(args, out _).Policy);
+            Assert.AreEqual(v4, PolicyFactory.Create(null, "NEC", 1).Name);
+            Assert.AreEqual(v4, SimOptions.Parse(args.Concat(new[] { "--policy", v4 }).ToArray(), out _).Policy);
+            Assert.AreEqual("v4", PolicyFactory.VersionOf(v4));
+            Assert.AreEqual("official", PolicyFactory.RoleOf(v4));
+        }
+
+        [TestCase("RULE-GREEDY-v3", false, false, false, false)]
+        [TestCase("RULE-GREEDY-v4", false, false, false, true)]
+        [TestCase("RULE-GREEDY-v4", true, false, false, false)]
+        [TestCase("RULE-GREEDY-v4", false, true, false, false)]
+        [TestCase("RULE-GREEDY-v4", false, false, true, false)]
+        public void SummonerPriority_UsesOnlyTargetableSummonerAndChild(
+            string policy, bool childUnavailable, bool sourceUnavailable, bool noRelation, bool sourceFirst)
+        {
+            var ctx = Scene(System.Array.Empty<string>(), null, 0, token: true);
+            var source = ctx.Enemies.Single();
+            var child = new RuntimeEnemy("E2", "ENE_CHILD", 8, 1, 0, false)
+                { SummonedBy = noRelation ? null : source };
+            Assert.IsTrue(ctx.Field.PlaceEnemy(child, SlotPosition.Middle, ctx));
+            var other = new RuntimeEnemy("E3", "ENE_OTHER", 10, 1, 0, false);
+            Assert.IsTrue(ctx.Field.PlaceEnemy(other, SlotPosition.Back, ctx));
+            child.Flags.Untargetable = childUnavailable;
+            source.Flags.Untargetable = sourceUnavailable;
+            PlayOne(ctx, policy);
+            Assert.AreSame(sourceFirst ? source : childUnavailable ? other : child, ctx.Allies.Single().AttackTarget);
+        }
+
+        [Test]
+        public void SummonerPriority_DropsDeadChildAndSortsMultipleParentsByHpAndOrdinalId()
+        {
+            var ctx = Scene(System.Array.Empty<string>(), null, 0, token: true);
+            var a = ctx.Enemies.Single();
+            var b = new RuntimeEnemy("E2", "ENE_MIDDLE", 40, 1, 0, false) { SummonedBy = a };
+            var c = new RuntimeEnemy("E3", "ENE_CHILD", 5, 1, 0, false) { SummonedBy = b };
+            Assert.IsTrue(ctx.Field.PlaceEnemy(b, SlotPosition.Middle, ctx));
+            Assert.IsTrue(ctx.Field.PlaceEnemy(c, SlotPosition.Back, ctx));
+            PlayOne(ctx, "RULE-GREEDY-v4");
+            Assert.AreSame(a, ctx.Allies.Single().AttackTarget);
+            b.CurrentHP = 30;
+            PlayOne(ctx, "RULE-GREEDY-v4");
+            Assert.AreSame(b, ctx.Allies.Single().AttackTarget);
+            b.SummonedBy = null;
+            c.CurrentHP = 0;
+            Assert.IsTrue(c.MarkDead());
+            PlayOne(ctx, "RULE-GREEDY-v4");
+            Assert.AreSame(b, ctx.Allies.Single().AttackTarget);
+        }
+
+        [TestCase("RULE-GREEDY-v3", UnitCommand.Defend)]
+        [TestCase("RULE-GREEDY-v4", UnitCommand.Attack)]
+        public void LowHpCommand_UsesPriorMainEntryAndResetsBetweenBattles(string policyName, UnitCommand expected)
+        {
+            var policy = PolicyFactory.Create(policyName, "NEC", 1);
+            var ctx = Scene(System.Array.Empty<string>(), null, 0, token: true);
+            policy.BeginBattle();
+            void Choose(int hp, UnitCommand expectedCommand)
+            {
+                ctx.Player.CurrentHP = hp;
+                policy.PlayMainPhase(ctx, 4);
+                Assert.AreEqual(expectedCommand, ctx.Allies.Single().Command);
+            }
+            void Next() { ctx.EndPlayerTurn(); ctx.StartPlayerTurn(); }
+
+            Choose(20, UnitCommand.Defend);
+            Next();
+            Choose(20, expected);
+            Next();
+            Choose(21, expected);
+            Next();
+            Choose(19, UnitCommand.Defend);
+            Next();
+            Choose(24, UnitCommand.Attack);
+            policy.BeginBattle();
+            ctx = Scene(System.Array.Empty<string>(), null, 0, token: true);
+            Choose(23, UnitCommand.Defend);
+        }
+
+        [Test]
+        public void SummonerPriority_PreservesCoreTauntFallbackAndCommandLegality()
+        {
+            var ctx = Scene(System.Array.Empty<string>(), null, 0, token: true);
+            var parent = ctx.Enemies.Single();
+            var child = new RuntimeEnemy("E2", "ENE_CHILD", 8, 1, 0, false) { SummonedBy = parent };
+            Assert.IsTrue(ctx.Field.PlaceEnemy(child, SlotPosition.Middle, ctx));
+            Assert.IsTrue(child.Statuses.Apply(StatusType.Taunt, 1, ctx));
+            Assert.AreSame(child, TurnFlow.DefaultAllyTarget(ctx));
+            var ally = ctx.Allies.Single();
+            Assert.IsTrue(ally.Statuses.Apply(StatusType.Stun, 1, ctx));
+            PlayOne(ctx, "RULE-GREEDY-v4");
+            Assert.IsNull(ally.AttackTarget);
+        }
+
+        [Test]
+        public void LowHpCommand_BurnBetweenMainEntriesKeepsDefense()
+        {
+            var ctx = Scene(System.Array.Empty<string>(), null, 0, token: true);
+            var policy = PolicyFactory.Create("RULE-GREEDY-v4", "NEC", 1);
+            policy.BeginBattle();
+            ctx.Player.CurrentHP = 20;
+            policy.PlayMainPhase(ctx, 4);
+            Assert.AreEqual(UnitCommand.Defend, ctx.Allies.Single().Command);
+            Assert.IsTrue(ctx.Player.Statuses.Apply(StatusType.Burn, 2, ctx));
+            ctx.EndPlayerTurn();
+            ctx.StartPlayerTurn();
+            Assert.Less(ctx.Player.CurrentHP, 20);
+            policy.PlayMainPhase(ctx, 4);
+            Assert.AreEqual(UnitCommand.Defend, ctx.Allies.Single().Command);
+        }
+
         // ---------- 희생 허용 조건 ----------
 
         [Test]
@@ -184,14 +300,12 @@ namespace DarkLegion.Sim.Tests
         }
 
         [Test]
-        public void Registry_V3IsDefaultAndCanBeExplicitlySelected()
+        public void Registry_V3RemainsExplicitlySelectable()
         {
             const string policyName = "RULE-GREEDY-v3";
             string path = Path.Combine(Path.GetTempPath(), "dl-v3-registry-" + System.Guid.NewGuid().ToString("N") + ".json");
             var args = new[] { "--class", "NEC", "--scope", "battle", "--output", path };
-            Assert.AreEqual(policyName, PolicyFactory.OfficialPolicy);
-            Assert.AreEqual(policyName, SimOptions.Parse(args, out _).Policy);
-            Assert.AreEqual(policyName, PolicyFactory.Create(null, "NEC", 1).Name);
+            Assert.AreEqual(policyName, PolicyFactory.Create(policyName, "NEC", 1).Name);
             Assert.AreEqual(policyName, SimOptions.Parse(args.Concat(new[] { "--policy", policyName }).ToArray(), out _).Policy);
             Assert.AreEqual("v3", PolicyFactory.VersionOf(policyName));
             Assert.AreEqual("official", PolicyFactory.RoleOf(policyName));
@@ -212,21 +326,23 @@ namespace DarkLegion.Sim.Tests
         [TestCase(V2, 80, 80, false, "continue", 80)]
         [TestCase(V2, 80, 23, true, "heal", 47)]
         [TestCase(V2, 80, 24, true, "upgrade", 24)]
-        [TestCase(PolicyFactory.OfficialPolicy, 100, 69, true, "heal", 99)]
-        [TestCase(PolicyFactory.OfficialPolicy, 100, 70, true, "upgrade", 70)]
-        [TestCase(PolicyFactory.OfficialPolicy, 100, 71, true, "upgrade", 71)]
-        [TestCase(PolicyFactory.OfficialPolicy, 80, 55, true, "heal", 79)]
-        [TestCase(PolicyFactory.OfficialPolicy, 80, 56, true, "upgrade", 56)]
-        [TestCase(PolicyFactory.OfficialPolicy, 80, 57, true, "upgrade", 57)]
-        [TestCase(PolicyFactory.OfficialPolicy, 85, 59, true, "heal", 84)]
-        [TestCase(PolicyFactory.OfficialPolicy, 85, 60, true, "upgrade", 60)]
-        [TestCase(PolicyFactory.OfficialPolicy, 75, 53, true, "upgrade", 53)]
-        [TestCase(PolicyFactory.OfficialPolicy, 75, 52, true, "heal", 74)]
-        [TestCase(PolicyFactory.OfficialPolicy, 80, 76, false, "heal", 80)]
-        [TestCase(PolicyFactory.OfficialPolicy, 80, 80, true, "upgrade", 80)]
-        [TestCase(PolicyFactory.OfficialPolicy, 80, 80, false, "continue", 80)]
-        [TestCase(PolicyFactory.OfficialPolicy, 80, 23, true, "heal", 47)]
-        [TestCase(PolicyFactory.OfficialPolicy, 80, 24, true, "heal", 48)]
+        [TestCase(PolicyFactory.OfficialPolicyV3, 100, 69, true, "heal", 99)]
+        [TestCase(PolicyFactory.OfficialPolicyV3, 100, 70, true, "upgrade", 70)]
+        [TestCase(PolicyFactory.OfficialPolicyV3, 100, 71, true, "upgrade", 71)]
+        [TestCase(PolicyFactory.OfficialPolicyV3, 80, 55, true, "heal", 79)]
+        [TestCase(PolicyFactory.OfficialPolicyV3, 80, 56, true, "upgrade", 56)]
+        [TestCase(PolicyFactory.OfficialPolicyV4, 80, 55, true, "heal", 79)]
+        [TestCase(PolicyFactory.OfficialPolicyV4, 80, 56, true, "upgrade", 56)]
+        [TestCase(PolicyFactory.OfficialPolicyV3, 80, 57, true, "upgrade", 57)]
+        [TestCase(PolicyFactory.OfficialPolicyV3, 85, 59, true, "heal", 84)]
+        [TestCase(PolicyFactory.OfficialPolicyV3, 85, 60, true, "upgrade", 60)]
+        [TestCase(PolicyFactory.OfficialPolicyV3, 75, 53, true, "upgrade", 53)]
+        [TestCase(PolicyFactory.OfficialPolicyV3, 75, 52, true, "heal", 74)]
+        [TestCase(PolicyFactory.OfficialPolicyV3, 80, 76, false, "heal", 80)]
+        [TestCase(PolicyFactory.OfficialPolicyV3, 80, 80, true, "upgrade", 80)]
+        [TestCase(PolicyFactory.OfficialPolicyV3, 80, 80, false, "continue", 80)]
+        [TestCase(PolicyFactory.OfficialPolicyV3, 80, 23, true, "heal", 47)]
+        [TestCase(PolicyFactory.OfficialPolicyV3, 80, 24, true, "heal", 48)]
         [TestCase(V1, 80, 23, true, "heal", 47)]
         [TestCase(V1, 80, 24, true, "upgrade", 24)]
         [TestCase(V1, 80, 25, true, "upgrade", 25)]

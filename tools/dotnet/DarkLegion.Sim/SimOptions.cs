@@ -100,7 +100,7 @@ namespace DarkLegion.Sim
             if (string.IsNullOrEmpty(policy)) policy = PolicyFactory.OfficialPolicy;
             if (!PolicyFactory.Known(policy))
             {
-                error = "정책은 RULE-GREEDY-v1, RULE-GREEDY-v2, RULE-GREEDY-v3, nec-bot, common-v1, class-v1, nec-v1, ele-v1, bea-v1, hol-v1, greedy, random, ele-guard-v1 중 하나여야 합니다.";
+                error = "정책은 RULE-GREEDY-v1, RULE-GREEDY-v2, RULE-GREEDY-v3, RULE-GREEDY-v4, nec-bot, common-v1, class-v1, nec-v1, ele-v1, bea-v1, hol-v1, greedy, random, ele-guard-v1 중 하나여야 합니다.";
                 return null;
             }
             if (!string.IsNullOrEmpty(snapshot) && !RunSimulator.IsValidSnapshot(snapshot))
