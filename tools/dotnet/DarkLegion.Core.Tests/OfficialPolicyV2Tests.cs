@@ -99,10 +99,11 @@ namespace DarkLegion.Sim.Tests
             PlayOne(ctx, "RULE-GREEDY-v4");
             Assert.AreSame(b, ctx.Allies.Single().AttackTarget);
             b.SummonedBy = null;
+            b.CurrentHP = 41;
             c.CurrentHP = 0;
             Assert.IsTrue(c.MarkDead());
             PlayOne(ctx, "RULE-GREEDY-v4");
-            Assert.AreSame(b, ctx.Allies.Single().AttackTarget);
+            Assert.AreSame(a, ctx.Allies.Single().AttackTarget);
         }
 
         [TestCase("RULE-GREEDY-v3", UnitCommand.Defend)]
