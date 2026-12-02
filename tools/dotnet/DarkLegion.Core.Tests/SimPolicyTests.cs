@@ -237,6 +237,65 @@ namespace DarkLegion.Sim.Tests
             Assert.IsNull(report.Battles.Single().RewardCard);
             Assert.AreEqual(RunOutcome.InProgress, map.Run.Outcome);
         }
+
+        /// <summary>FIX-04: 대기열 1개로 끝없이 이어지는 Main 연쇄. 예산 1,000에서 비상 중단된다.</summary>
+        sealed class BudgetEmergencyPolicy : IBattlePolicy
+        {
+            public int Executed;
+            public string Name => "test";
+            public int RejectedPlays => 0;
+            public bool HitActionLimit => false;
+            public string BlockReason => null;
+            public IReadOnlyList<string> Notes => System.Array.Empty<string>();
+            public PolicyTally Tally { get; } = new PolicyTally();
+            public void BeginBattle() { }
+            EffectAction Self() => new EffectAction(BattleActionType.Trigger, "loop", c => { if (++Executed < 100000) c.Queue.EnqueueMain(Self()); });
+            public void PlayMainPhase(BattleContext ctx, int maxActions)
+            {
+                ctx.Queue.EnqueueMain(Self());
+                ctx.Queue.Process();
+            }
+            public int ChooseRewardCard(CardCatalog cards, string classId, IReadOnlyList<string> deck, string[] choices) => 0;
+            public int ChooseRewardRelic(string classId, IReadOnlyList<string> owned, string[] choices) => 0;
+        }
+
+        [Test]
+        public void FIX04_ExecuteBudgetEmergency_IsSimulationErrorOutsideWinRateDenominator()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var map = RunMapSession.NewNecRun(data, 2026, false);
+            var battle = map.EnterBattle();
+            var report = new SimReport();
+            var options = new SimOptions { MaxTurns = 30, MaxActions = 20 };
+            var policy = new BudgetEmergencyPolicy();
+            var method = typeof(RunSimulator).GetMethod("Play", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            object[] args = { options, data, null, policy, map.Run, map, battle, NodeKind.Battle, report, null, null };
+            method.Invoke(null, args);
+            Assert.AreEqual(BattleLimits.MaxExecutePerProcess, policy.Executed, "1,001번째 시도에서 멈춘다");
+            Assert.AreEqual("Error", args[9]);
+            Assert.AreEqual("simulation_error", args[10]);
+            Assert.AreEqual("QueueEmergency", report.Battles.Single().StopReason);
+            Assert.IsNull(report.Battles.Single().RewardCard);
+            Assert.AreEqual(RunOutcome.InProgress, map.Run.Outcome, "정상 패배가 아니다");
+            // 오류 1건은 승패 분모에서 빠지고 오류로 따로 센다 (D-86, FIX-22)
+            var assessed = SimBatch.Assess(2, 1, 0, 1);
+            Assert.AreEqual(1.0, assessed.Rate);
+        }
+
+        [Test]
+        public void FIX04_Design18HeaviestBattleSeed_RunsWithoutQueueEmergency()
+        {
+            // DESIGN-18 전투 누적 최대(1,433건): NEC, 시드 2066, RULE-GREEDY-v1, 기본 메타, 5층 노드 7
+            string output = Path.Combine(Path.GetTempPath(), "dl-fix04-" + System.Guid.NewGuid().ToString("N") + ".json");
+            var report = new RunSimulator().Run(new SimOptions
+            {
+                ClassId = "NEC", Seed = 2066, BaseSeed = 2026, RunIndex = 40, Scope = "floor", MaxFloor = 5, MaxTurns = 30,
+                MaxActions = SimBot.DefaultActionCap, Policy = PolicyFactory.OfficialPolicy, OutputPath = output
+            });
+            Assert.AreNotEqual("simulation_error", report.Reason);
+            Assert.IsFalse(report.Battles.Any(b => b.StopReason == "QueueEmergency"));
+            Assert.IsTrue(report.Battles.Any(b => b.Floor == 5 && b.Node == 7), "DESIGN-18 최대 누적 전투까지 진행한다");
+        }
         [TestCase("NEC", 4, 80, "NEU_MON_002")]
         // ELE 종료 HP 72: 시드 2026 첫 전투는 5턴이고 틱은 4번이다. D-90으로 틱이 2, 2, 2, 2(합 8)이라 예전 2+3+4+5=14보다 6 높다. 66+6=72.
         [TestCase("ELE", 5, 72, "NEU_ACT_002")]
