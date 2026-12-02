@@ -512,12 +512,17 @@ namespace DarkLegion.Tests.EditMode
             var meta = MetaSaveDTO.New();
             meta.UnlockedClasses.Add("ELE");
             var run = ClassSelectionFlow.StartNewRun("CHALICE-SAVE", 3, "ELE", meta);
-            var save = RunSave.Capture(run, RunSavePhase.Map);
+            var save = RunSave.Capture(run, RunSavePhase.BattleEntry);
             string json = SaveJson.Write(save);
             Assert.That(json, Does.Not.Contain("CorruptChaliceBurn"));
-            var restored = RunSave.Restore(SaveJson.Read(json), StageOneBattleSim.Loaded());
+            var data = StageOneBattleSim.Loaded();
+            var restored = RunSave.Restore(SaveJson.Read(json), data);
             Assert.AreEqual("REL_CORRUPT_CHALICE", restored.Relics[0]);
             Assert.AreEqual(80, restored.CurrentHp);
+
+            var reentered = new RunMapSession(restored, data).EnterBattle().Context;
+            Assert.AreEqual(1, reentered.Player.Statuses.Stacks(StatusType.Burn));
+            Assert.AreEqual(4, reentered.Player.CurrentCrystal);
         }
 
         // ---------- 등록 ----------
