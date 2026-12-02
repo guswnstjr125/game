@@ -290,7 +290,7 @@ namespace DarkLegion.Sim.Tests
             var report = new RunSimulator().Run(new SimOptions
             {
                 ClassId = "NEC", Seed = 2066, BaseSeed = 2026, RunIndex = 40, Scope = "floor", MaxFloor = 5, MaxTurns = 30,
-                MaxActions = SimBot.DefaultActionCap, Policy = PolicyFactory.OfficialPolicy, OutputPath = output
+                MaxActions = SimBot.DefaultActionCap, Policy = PolicyFactory.OfficialPolicyV1, OutputPath = output
             });
             Assert.AreNotEqual("simulation_error", report.Reason);
             Assert.IsFalse(report.Battles.Any(b => b.StopReason == "QueueEmergency"));
@@ -1296,7 +1296,7 @@ namespace DarkLegion.Sim.Tests
             lowHp.Allies[0].Command = UnitCommand.Defend;
             lowHp.Allies[0].CurrentHP = 1; // max 4 -> can heal 3 (V=3)
             lowHp.Enemies[0].CurrentHP = 2; // HOL_SKL_003 (dmg 5) can kill (K=1)
-            PlayOne(lowHp, PolicyFactory.OfficialPolicy, "HOL");
+            PlayOne(lowHp, PolicyFactory.OfficialPolicyV1, "HOL");
             Assert.IsFalse(InHand(lowHp, "HOL_SKL_001"), "HP < 30%에서는 생존이 처치보다 우선해야 한다");
             Assert.IsTrue(InHand(lowHp, "HOL_SKL_003"));
 
@@ -1305,20 +1305,20 @@ namespace DarkLegion.Sim.Tests
             at30.Allies[0].Command = UnitCommand.Defend;
             at30.Allies[0].CurrentHP = 1;
             at30.Enemies[0].CurrentHP = 2;
-            PlayOne(at30, PolicyFactory.OfficialPolicy, "HOL");
+            PlayOne(at30, PolicyFactory.OfficialPolicyV1, "HOL");
             Assert.IsFalse(InHand(at30, "HOL_SKL_003"), "HP 30% 정확히는 미만 조건이 아니므로 처치가 우선해야 한다");
             Assert.IsTrue(InHand(at30, "HOL_SKL_001"));
 
             // 2) Kill beats Lv3 summon
             var killVsLv3 = Scripted(new[] { "HOL_SKL_003", "NEC_MON_011" }, 80, null, false, 3);
             killVsLv3.Enemies[0].CurrentHP = 2;
-            PlayOne(killVsLv3, PolicyFactory.OfficialPolicy, "NEC");
+            PlayOne(killVsLv3, PolicyFactory.OfficialPolicyV1, "NEC");
             Assert.IsFalse(InHand(killVsLv3, "HOL_SKL_003"));
             Assert.IsTrue(InHand(killVsLv3, "NEC_MON_011"));
 
             // 3) Lv3 summon beats Sacrifice/Crystal (NEU_ACT_002 with 2-cost monster NEC_MON_008 -> G=2)
             var lv3VsCrystal = Scripted(new[] { "NEC_MON_011", "NEU_ACT_002", "NEC_MON_008" }, 80, null, false, 3);
-            PlayOne(lv3VsCrystal, PolicyFactory.OfficialPolicy, "NEC");
+            PlayOne(lv3VsCrystal, PolicyFactory.OfficialPolicyV1, "NEC");
             Assert.IsFalse(InHand(lv3VsCrystal, "NEC_MON_011"));
             Assert.IsTrue(InHand(lv3VsCrystal, "NEU_ACT_002"));
 
@@ -1326,13 +1326,13 @@ namespace DarkLegion.Sim.Tests
             // NEC_ACT_001 (cost 1) with FirstSacrificeBonus=1 on Lv1 ally -> gain 1+1+1 = 3, G = 2 > 0
             var sacVsAttack = Scripted(new[] { "NEC_ACT_001", "HOL_SKL_003" }, 80, "REL_BLOOD_CHALICE", true, 3);
             sacVsAttack.FirstSacrificeBonus = 1;
-            PlayOne(sacVsAttack, PolicyFactory.OfficialPolicy, "NEC");
+            PlayOne(sacVsAttack, PolicyFactory.OfficialPolicyV1, "NEC");
             Assert.IsFalse(InHand(sacVsAttack, "NEC_ACT_001"));
             Assert.IsTrue(InHand(sacVsAttack, "HOL_SKL_003"));
 
             // 5) Attack beats Lv1 summon fallback
             var atkVsLv1 = Scripted(new[] { "HOL_SKL_003", "NEC_MON_001" }, 80, null, false, 3);
-            PlayOne(atkVsLv1, PolicyFactory.OfficialPolicy, "NEC");
+            PlayOne(atkVsLv1, PolicyFactory.OfficialPolicyV1, "NEC");
             Assert.IsFalse(InHand(atkVsLv1, "HOL_SKL_003"));
             Assert.IsTrue(InHand(atkVsLv1, "NEC_MON_001"));
         }
@@ -1345,7 +1345,7 @@ namespace DarkLegion.Sim.Tests
             var overheal = Scripted(new[] { "HOL_SKL_001", "HOL_SKL_002" }, 20, null, true, 3);
             overheal.Allies[0].Command = UnitCommand.Defend;
             overheal.Allies[0].CurrentHP = 3; // max 4 -> missing 1
-            PlayOne(overheal, PolicyFactory.OfficialPolicy, "HOL");
+            PlayOne(overheal, PolicyFactory.OfficialPolicyV1, "HOL");
             Assert.IsFalse(InHand(overheal, "HOL_SKL_002"));
             Assert.IsTrue(InHand(overheal, "HOL_SKL_001"));
 
@@ -1355,7 +1355,7 @@ namespace DarkLegion.Sim.Tests
             capped.Allies[0].Command = UnitCommand.Defend;
             capped.Allies[0].CurrentHP = 1; // missing 3
             capped.Allies[0].Shield = 97;   // room only 2 (99 - 97)
-            PlayOne(capped, PolicyFactory.OfficialPolicy, "HOL");
+            PlayOne(capped, PolicyFactory.OfficialPolicyV1, "HOL");
             Assert.IsFalse(InHand(capped, "HOL_SKL_001"), "보호막 상한 99 반영으로 V=2인 방벽보다 실제 회복 V=3이 우선해야 한다");
             Assert.IsTrue(InHand(capped, "NEC_SKL_002"));
 
@@ -1364,13 +1364,13 @@ namespace DarkLegion.Sim.Tests
             ratio.Allies[0].Command = UnitCommand.Defend;
             ratio.Allies[0].MaxHP.BaseValue = 20;
             ratio.Allies[0].CurrentHP = 12; // missing 8
-            PlayOne(ratio, PolicyFactory.OfficialPolicy, "HOL");
+            PlayOne(ratio, PolicyFactory.OfficialPolicyV1, "HOL");
             Assert.IsFalse(InHand(ratio, "HOL_SKL_002"));
             Assert.IsTrue(InHand(ratio, "HOL_ACT_004"));
 
             // Defend command (C=0, D=1, V=4) beats cost-1 HOL_SKL_002 (C=1, D=1, V=4) on lower cost C=0 < C=1!
             var defendWins = Scripted(new[] { "HOL_SKL_002" }, 20, null, true, 3);
-            PlayOne(defendWins, PolicyFactory.OfficialPolicy, "HOL");
+            PlayOne(defendWins, PolicyFactory.OfficialPolicyV1, "HOL");
             Assert.AreEqual(UnitCommand.Defend, defendWins.Allies[0].Command);
             Assert.IsTrue(InHand(defendWins, "HOL_SKL_002"));
         }
@@ -1385,7 +1385,7 @@ namespace DarkLegion.Sim.Tests
             var multiKill = Scripted(new[] { "HOL_SKL_003", "ELE_ACT_002" }, 80, null, false, 3);
             multiKill.Enemies[0].CurrentHP = 3;
             Assert.IsTrue(multiKill.Field.PlaceEnemy(new RuntimeEnemy("E2", "ENE_TEST", 40, 1, 0, false) { CurrentHP = 3 }, SlotPosition.Middle, multiKill));
-            PlayOne(multiKill, PolicyFactory.OfficialPolicy, "ELE");
+            PlayOne(multiKill, PolicyFactory.OfficialPolicyV1, "ELE");
             Assert.IsFalse(InHand(multiKill, "ELE_ACT_002"));
             Assert.IsTrue(InHand(multiKill, "HOL_SKL_003"));
 
@@ -1396,7 +1396,7 @@ namespace DarkLegion.Sim.Tests
             shieldCtx.Enemies[0].Shield = 10;
             var e2 = new RuntimeEnemy("E2", "ENE_TEST", 10, 1, 0, false);
             Assert.IsTrue(shieldCtx.Field.PlaceEnemy(e2, SlotPosition.Middle, shieldCtx));
-            PlayOne(shieldCtx, PolicyFactory.OfficialPolicy, "HOL");
+            PlayOne(shieldCtx, PolicyFactory.OfficialPolicyV1, "HOL");
             Assert.AreEqual(10, shieldCtx.Enemies[0].Shield, "보호막에 막혀 유효 피해 0인 적 대신 유효 피해가 큰 적을 골라야 한다");
             Assert.AreEqual(5, e2.CurrentHP);
 
@@ -1411,7 +1411,7 @@ namespace DarkLegion.Sim.Tests
             }
             multiHit.Queue.Process();
             multiHit.Enemies[0].CurrentHP = 5; // BEA_SKL_002 kills (K=1, C=1) vs ELE_ACT_002 (raw 4, K=0)
-            PlayOne(multiHit, PolicyFactory.OfficialPolicy, "BEA");
+            PlayOne(multiHit, PolicyFactory.OfficialPolicyV1, "BEA");
             Assert.IsFalse(InHand(multiHit, "BEA_SKL_002"));
             Assert.IsTrue(InHand(multiHit, "ELE_ACT_002"));
         }
@@ -1424,7 +1424,7 @@ namespace DarkLegion.Sim.Tests
             // Same G=2 -> SacLevel 0 (NEU_ACT_002) beats SacLevel 1 (NEC_ACT_001)!
             var ctx = Scripted(new[] { "NEC_ACT_001", "NEU_ACT_002", "NEC_MON_008" }, 80, "REL_BLOOD_CHALICE", true, 3);
             ctx.FirstSacrificeBonus = 1;
-            PlayOne(ctx, PolicyFactory.OfficialPolicy, "NEC");
+            PlayOne(ctx, PolicyFactory.OfficialPolicyV1, "NEC");
             Assert.IsFalse(InHand(ctx, "NEU_ACT_002"), "동일 순증가 G=2에서는 희생 레벨 0(희생 없음)이 희생 레벨 1보다 우선해야 한다");
             Assert.IsTrue(InHand(ctx, "NEC_ACT_001"));
             Assert.AreEqual(1, ctx.Allies.Count);
@@ -1432,14 +1432,14 @@ namespace DarkLegion.Sim.Tests
             // FIX-06 condition: Soulbound ally cannot be sacrificed by Sacrifice or NEC_ACT_001
             var soulbound = Scripted(new[] { "NEC_ACT_001", "HOL_SKL_003" }, 80, null, true, 3);
             soulbound.Allies[0].Tags.Add("Soulbound");
-            PlayOne(soulbound, PolicyFactory.OfficialPolicy, "NEC");
+            PlayOne(soulbound, PolicyFactory.OfficialPolicyV1, "NEC");
             Assert.IsTrue(InHand(soulbound, "NEC_ACT_001"), "영혼 결속 아군은 희생할 수 없으므로 공격으로 넘어가야 한다");
             Assert.IsFalse(InHand(soulbound, "HOL_SKL_003"));
 
             // Ordinal tie-break: two identical HOL_SKL_003 cards (instance 1 and 2) -> lowest ordinal key ("play:1:...") wins
             var tie = Scripted(new[] { "HOL_SKL_003", "HOL_SKL_003" }, 80, null, false, 3);
             int firstId = tie.Player.Deck.Hand.Min(c => c.InstanceId);
-            PlayOne(tie, PolicyFactory.OfficialPolicy, "HOL");
+            PlayOne(tie, PolicyFactory.OfficialPolicyV1, "HOL");
             Assert.IsFalse(tie.Player.Deck.Hand.Any(c => c.InstanceId == firstId), "완전 동점에서는 ordinal 후보 키가 앞선 카드가 선택돼야 한다");
         }
 
@@ -1448,7 +1448,7 @@ namespace DarkLegion.Sim.Tests
         {
             var idle = Scripted(new[] { "NEC_ACT_001", "NEC_MON_001", "ELE_ACT_002", "HOL_SKL_001" }, 20, "REL_BLOOD_CHALICE", true, 3);
             var probed = Scripted(new[] { "NEC_ACT_001", "NEC_MON_001", "ELE_ACT_002", "HOL_SKL_001" }, 20, "REL_BLOOD_CHALICE", true, 3);
-            var policy = (HeuristicPolicy)PolicyFactory.Create(PolicyFactory.OfficialPolicy, "NEC", 2026);
+            var policy = (HeuristicPolicy)PolicyFactory.Create(PolicyFactory.OfficialPolicyV1, "NEC", 2026);
             Assert.IsTrue(policy.EvaluationLeavesState(probed, out int legal));
             Assert.Greater(legal, 0);
             Assert.AreEqual(idle.Random.NextUInt(), probed.Random.NextUInt());
@@ -1482,7 +1482,7 @@ namespace DarkLegion.Sim.Tests
             ctx.StartPlayerTurn();
             // Random-only fusion must be skipped while other legal actions (e.g. target) continue!
             ctx.Fusion.AddPool("NEC", 1, "NEC_MON_005", 100);
-            var policy = PolicyFactory.Create(PolicyFactory.OfficialPolicy, "NEC", 51);
+            var policy = PolicyFactory.Create(PolicyFactory.OfficialPolicyV1, "NEC", 51);
             policy.BeginBattle();
             policy.PlayMainPhase(ctx, 10);
             Assert.AreEqual(0, ctx.FusionHistory.Count, "랜덤 융합만 가능하면 융합을 생략해야 한다");
@@ -1504,7 +1504,7 @@ namespace DarkLegion.Sim.Tests
         public void OfficialGreedy_NonCombatPoliciesMatchD92AndContinueOnlyRestWorks()
         {
             var data = StageOneBattleSim.Loaded();
-            var official = PolicyFactory.Create(PolicyFactory.OfficialPolicy, "ELE", 2026);
+            var official = PolicyFactory.Create(PolicyFactory.OfficialPolicyV1, "ELE", 2026);
 
             // 1) Card reward: class > rarity (L > R > U > C) > ordinal CardId; empty -> -1
             Assert.AreEqual(-1, official.ChooseRewardCard(data.Cards, "ELE", new string[0], System.Array.Empty<string>()));
@@ -1541,7 +1541,7 @@ namespace DarkLegion.Sim.Tests
                 upRun.Deck.Add(new RunCard { InstanceId = 2, CardId = "NEC_MON_003" });
                 upRun.Deck.Add(new RunCard { InstanceId = 1, CardId = "NEU_MON_001" }); // non-class ignored when class exists
                 var s1 = new SaveFileStore(restDir1, data);
-                var afterUp = MapActions.PlayRest(s1, data, PolicyFactory.Create(PolicyFactory.OfficialPolicy, "NEC", 1), upRun, new RunMapSession(upRun, data), out string st1, out string r1);
+                var afterUp = MapActions.PlayRest(s1, data, PolicyFactory.Create(PolicyFactory.OfficialPolicyV1, "NEC", 1), upRun, new RunMapSession(upRun, data), out string st1, out string r1);
                 Assert.IsNull(st1, r1);
                 Assert.IsTrue(afterUp.Deck.Single(c => c.InstanceId == 2).Upgraded, "클래스 카드 중 숫자 인스턴스 ID 최소(2)를 강화해야 한다");
                 Assert.IsFalse(afterUp.Deck.Single(c => c.InstanceId == 10).Upgraded);
@@ -1551,7 +1551,7 @@ namespace DarkLegion.Sim.Tests
                 var healRun = RestRun();
                 healRun.CurrentHp = 20;
                 var s2 = new SaveFileStore(restDir2, data);
-                var afterHeal = MapActions.PlayRest(s2, data, PolicyFactory.Create(PolicyFactory.OfficialPolicy, "NEC", 1), healRun, new RunMapSession(healRun, data), out string st2, out string r2);
+                var afterHeal = MapActions.PlayRest(s2, data, PolicyFactory.Create(PolicyFactory.OfficialPolicyV1, "NEC", 1), healRun, new RunMapSession(healRun, data), out string st2, out string r2);
                 Assert.IsNull(st2, r2);
                 Assert.Greater(afterHeal.CurrentHp, 20);
                 Assert.IsFalse(afterHeal.Deck.Any(c => c.Upgraded));
@@ -1562,7 +1562,7 @@ namespace DarkLegion.Sim.Tests
                 contRun.CurrentHp = contRun.MaxHp;
                 foreach (var c in contRun.Deck) c.Upgraded = true;
                 var s3 = new SaveFileStore(restDir3, data);
-                var afterCont = MapActions.PlayRest(s3, data, PolicyFactory.Create(PolicyFactory.OfficialPolicy, "NEC", 1), contRun, new RunMapSession(contRun, data), out string st3, out string r3);
+                var afterCont = MapActions.PlayRest(s3, data, PolicyFactory.Create(PolicyFactory.OfficialPolicyV1, "NEC", 1), contRun, new RunMapSession(contRun, data), out string st3, out string r3);
                 Assert.IsNull(st3, r3);
                 Assert.AreEqual(9, afterCont.Node);
             }
@@ -1582,7 +1582,7 @@ namespace DarkLegion.Sim.Tests
                 shopRun.AddCard("CUR_002");
                 var store = new SaveFileStore(shopDir, data);
                 Assert.IsTrue(store.SaveRun(RunSave.Capture(shopRun, RunSavePhase.Map)));
-                var afterShop = MapActions.PlayShop(new SimOptions(), data, store, PolicyFactory.Create(PolicyFactory.OfficialPolicy, "NEC", 7), shopRun, out string st, out string rsn);
+                var afterShop = MapActions.PlayShop(new SimOptions(), data, store, PolicyFactory.Create(PolicyFactory.OfficialPolicyV1, "NEC", 7), shopRun, out string st, out string rsn);
                 Assert.IsNull(st, rsn);
                 Assert.IsNull(afterShop.Shop);
                 Assert.AreEqual(7, afterShop.Node);
@@ -1616,8 +1616,8 @@ namespace DarkLegion.Sim.Tests
         [Test]
         public void Reproducibility_FullRunFiveFloors_IdenticalSeedMatchesTraceOutcomeAndSeparatesRuntimeMetadata()
         {
-            var first = Run("NEC", "floor", PolicyFactory.OfficialPolicy, maxFloor: 5, seed: 2026, snapshot: "M2");
-            var second = Run("NEC", "floor", PolicyFactory.OfficialPolicy, maxFloor: 5, seed: 2026, snapshot: "M2");
+            var first = Run("NEC", "floor", PolicyFactory.OfficialPolicyV1, maxFloor: 5, seed: 2026, snapshot: "M2");
+            var second = Run("NEC", "floor", PolicyFactory.OfficialPolicyV1, maxFloor: 5, seed: 2026, snapshot: "M2");
 
             Assert.That(first.Status, Is.EqualTo("RunVictory").Or.EqualTo("Defeat"),
                 "전체 5층 런은 정상 승리 또는 정상 패배로 종료해야 한다: " + first.Summary());
@@ -1649,7 +1649,7 @@ namespace DarkLegion.Sim.Tests
             Assert.AreEqual("RUNSEED-ADD-INDEX-v1", root.GetProperty("run_seed_version").GetString());
             Assert.AreEqual("CORE_GAME-v1", root.GetProperty("game_rng_stream").GetString());
             Assert.AreEqual("BOT_POLICY-v1", root.GetProperty("policy_rng_stream").GetString());
-            Assert.AreEqual(PolicyFactory.OfficialPolicy, root.GetProperty("policy").GetString());
+            Assert.AreEqual(PolicyFactory.OfficialPolicyV1, root.GetProperty("policy").GetString());
             Assert.AreEqual("v1", root.GetProperty("policy_version").GetString());
             Assert.AreEqual("official", root.GetProperty("policy_role").GetString());
             Assert.AreEqual("M2", root.GetProperty("meta_snapshot").GetString());
@@ -1680,8 +1680,8 @@ namespace DarkLegion.Sim.Tests
             }
             var traced = BuildCtx();
             var untraced = BuildCtx();
-            var p1 = (HeuristicPolicy)PolicyFactory.Create(PolicyFactory.OfficialPolicy, "NEC", 2026);
-            var p2 = (HeuristicPolicy)PolicyFactory.Create(PolicyFactory.OfficialPolicy, "NEC", 2026);
+            var p1 = (HeuristicPolicy)PolicyFactory.Create(PolicyFactory.OfficialPolicyV1, "NEC", 2026);
+            var p2 = (HeuristicPolicy)PolicyFactory.Create(PolicyFactory.OfficialPolicyV1, "NEC", 2026);
             var entries = new List<TraceEntry>();
             p1.TraceSink = entries.Add;
             p1.BeginBattle();
@@ -1700,7 +1700,7 @@ namespace DarkLegion.Sim.Tests
         public void Snapshot_LockedClassIsRejectedAsInvalidScenarioAndBatchIsolatesRuns()
         {
             // M0에서는 ELE가 잠겨 있으므로 invalid_scenario로 거절된다
-            var locked = Run("ELE", "battle", PolicyFactory.OfficialPolicy, seed: 2026, snapshot: "M0");
+            var locked = Run("ELE", "battle", PolicyFactory.OfficialPolicyV1, seed: 2026, snapshot: "M0");
             Assert.AreEqual("Error", locked.Status);
             Assert.AreEqual("invalid_scenario", locked.Reason);
             Assert.AreEqual("invalid_scenario", locked.ErrorCategory);
@@ -1718,7 +1718,7 @@ namespace DarkLegion.Sim.Tests
                 var opts = SimOptions.Parse(new[]
                 {
                     "--class", "NEU", "--seed", "2026", "--count", "2", "--scope", "battle",
-                    "--policy", PolicyFactory.OfficialPolicy, "--snapshot", "M2", "--output", path
+                    "--policy", PolicyFactory.OfficialPolicyV1, "--snapshot", "M2", "--output", path
                 }, out error);
                 Assert.IsNull(error, error);
                 var batch = SimBatch.Execute(opts);
@@ -1731,7 +1731,7 @@ namespace DarkLegion.Sim.Tests
                 Assert.AreEqual(2027L, batch.Runs[1].Seed);
                 Assert.AreEqual(batch.Runs[0].MetaHash, batch.Runs[1].MetaHash);
                 // 2번째 런을 단독으로 실행해도 배치의 2번째 런과 완전히 동일하다 (이전 런 메타 누적 없음)
-                var soloSecond = Run("NEU", "battle", PolicyFactory.OfficialPolicy, seed: 2027, snapshot: "M2");
+                var soloSecond = Run("NEU", "battle", PolicyFactory.OfficialPolicyV1, seed: 2027, snapshot: "M2");
                 Assert.AreEqual(batch.Runs[1].Status, soloSecond.Status);
                 Assert.AreEqual(batch.Runs[1].Run.Hp, soloSecond.Run.Hp);
                 Assert.AreEqual(batch.Runs[1].Run.Gold, soloSecond.Run.Gold);
@@ -1755,7 +1755,7 @@ namespace DarkLegion.Sim.Tests
             Assert.AreEqual(0, lethalRun.CurrentHp, "전투 진입 중 즉시 패배 정산으로 run.CurrentHp는 이미 0이어야 한다");
             Assert.AreEqual(2, session.Context.MetaEntryHp, "MetaEntryHp는 전투 시작 효과 직전 진입 HP(2)를 보존해야 한다");
             var report = new SimReport { ClassId = "NEC", Scope = "floor", MaxFloor = 5 };
-            object[] args = { new SimOptions { MaxTurns = 30, MaxActions = 40 }, data, null, PolicyFactory.Create(PolicyFactory.OfficialPolicy, "NEC", 42),
+            object[] args = { new SimOptions { MaxTurns = 30, MaxActions = 40 }, data, null, PolicyFactory.Create(PolicyFactory.OfficialPolicyV1, "NEC", 42),
                 lethalRun, map, session, NodeKind.Battle, report, null, null };
             method.Invoke(null, args);
             Assert.AreEqual("Defeat", args[9]);
@@ -1777,7 +1777,7 @@ namespace DarkLegion.Sim.Tests
             var files = new RewardFiles();
             var store = new SaveFileStore("maxhp-test", files, data);
             var maxReport = new SimReport { ClassId = "NEC", Scope = "floor", MaxFloor = 5 };
-            object[] maxArgs = { new SimOptions { MaxTurns = 30, MaxActions = 40 }, data, store, PolicyFactory.Create(PolicyFactory.OfficialPolicy, "NEC", 43),
+            object[] maxArgs = { new SimOptions { MaxTurns = 30, MaxActions = 40 }, data, store, PolicyFactory.Create(PolicyFactory.OfficialPolicyV1, "NEC", 43),
                 maxHpRun, maxMap, maxSession, NodeKind.Battle, maxReport, null, null };
             method.Invoke(null, maxArgs);
             var maxRec = maxReport.Battles.Single();
@@ -1827,7 +1827,7 @@ namespace DarkLegion.Sim.Tests
             var files = new RewardFiles();
             var store = new SaveFileStore("wave-test", files, data);
             var report = new SimReport { ClassId = "NEC", Scope = "floor", MaxFloor = 5 };
-            object[] args = { new SimOptions { MaxTurns = 30, MaxActions = 40 }, data, store, PolicyFactory.Create(PolicyFactory.OfficialPolicy, "NEC", 44),
+            object[] args = { new SimOptions { MaxTurns = 30, MaxActions = 40 }, data, store, PolicyFactory.Create(PolicyFactory.OfficialPolicyV1, "NEC", 44),
                 run, map, session, NodeKind.Battle, report, null, null };
             var afterBattle = (RunState)method.Invoke(null, args);
             Assert.AreEqual(1, report.Battles.Count, "다중 웨이브는 전투 1건으로 집계돼야 한다");
@@ -1855,7 +1855,7 @@ namespace DarkLegion.Sim.Tests
                 var opts = SimOptions.Parse(new[]
                 {
                     "--class", "ALL", "--seed", "2026", "--count", "1", "--scope", "floor", "--max-floor", "5",
-                    "--policy", PolicyFactory.OfficialPolicy, "--snapshot", "M2", "--output", path
+                    "--policy", PolicyFactory.OfficialPolicyV1, "--snapshot", "M2", "--output", path
                 }, out string error);
                 Assert.IsNull(error, error);
                 var batch = SimBatch.Execute(opts);
@@ -1867,7 +1867,7 @@ namespace DarkLegion.Sim.Tests
                 using (var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path)))
                 {
                     var root = doc.RootElement;
-                    Assert.AreEqual(PolicyFactory.OfficialPolicy, root.GetProperty("policy").GetString());
+                    Assert.AreEqual(PolicyFactory.OfficialPolicyV1, root.GetProperty("policy").GetString());
                     Assert.AreEqual("official", root.GetProperty("policy_role").GetString());
                     Assert.AreEqual("M2", root.GetProperty("meta_snapshot").GetString());
                     Assert.AreEqual("RUNSEED-ADD-INDEX-v1", root.GetProperty("run_seed_version").GetString());
@@ -1901,7 +1901,7 @@ namespace DarkLegion.Sim.Tests
                 // 2) 합성 1,000런 보고서로 5종 판정(Go / NoGo Low / NoGo High / Inconclusive / Invalid) 및 0유효런 null 검증
                 var synth = new SimBatch
                 {
-                    Policy = PolicyFactory.OfficialPolicy,
+                    Policy = PolicyFactory.OfficialPolicyV1,
                     Snapshot = "M2",
                     Scope = "floor",
                     MaxFloor = 5,
@@ -1911,9 +1911,9 @@ namespace DarkLegion.Sim.Tests
                 };
                 void AddRuns(string cls, int wins, int losses, int errors)
                 {
-                    for (int i = 0; i < wins; i++) synth.Runs.Add(new SimReport { ClassId = cls, Status = "RunVictory", Policy = PolicyFactory.OfficialPolicy, Snapshot = "M2" });
-                    for (int i = 0; i < losses; i++) synth.Runs.Add(new SimReport { ClassId = cls, Status = "Defeat", Policy = PolicyFactory.OfficialPolicy, Snapshot = "M2" });
-                    for (int i = 0; i < errors; i++) synth.Runs.Add(new SimReport { ClassId = cls, Status = "Error", Reason = "simulation_error", Policy = PolicyFactory.OfficialPolicy, Snapshot = "M2" });
+                    for (int i = 0; i < wins; i++) synth.Runs.Add(new SimReport { ClassId = cls, Status = "RunVictory", Policy = PolicyFactory.OfficialPolicyV1, Snapshot = "M2" });
+                    for (int i = 0; i < losses; i++) synth.Runs.Add(new SimReport { ClassId = cls, Status = "Defeat", Policy = PolicyFactory.OfficialPolicyV1, Snapshot = "M2" });
+                    for (int i = 0; i < errors; i++) synth.Runs.Add(new SimReport { ClassId = cls, Status = "Error", Reason = "simulation_error", Policy = PolicyFactory.OfficialPolicyV1, Snapshot = "M2" });
                 }
                 AddRuns("NEC", 375, 615, 10);  // 1.0% error -> Go
                 AddRuns("ELE", 200, 800, 0);   // NoGo Low
@@ -1959,8 +1959,8 @@ namespace DarkLegion.Sim.Tests
         [TestCase("NEU")]
         public void OfficialGreedy_M2AllFiveClasses_MinimalFirstBattleSmoke(string classId)
         {
-            var report = Run(classId, "battle", PolicyFactory.OfficialPolicy, seed: 2026, snapshot: "M2");
-            Assert.AreEqual(PolicyFactory.OfficialPolicy, report.Policy);
+            var report = Run(classId, "battle", PolicyFactory.OfficialPolicyV1, seed: 2026, snapshot: "M2");
+            Assert.AreEqual(PolicyFactory.OfficialPolicyV1, report.Policy);
             Assert.AreEqual("M2", report.Snapshot);
             Assert.That(report.Status, Is.EqualTo("ScopeCompleted").Or.EqualTo("Defeat"));
             StringAssert.Contains("\"policy_role\": \"official\"", report.ToJson());
@@ -1969,14 +1969,14 @@ namespace DarkLegion.Sim.Tests
         [Test]
         public void OfficialAndComparisonPolicies_AreSeparatedInReportsAndRunMinimalSmoke()
         {
-            var official = Run("NEC", "battle", PolicyFactory.OfficialPolicy, seed: 2026, snapshot: "M2");
+            var official = Run("NEC", "battle", PolicyFactory.OfficialPolicyV1, seed: 2026, snapshot: "M2");
             var comparison = Run("NEC", "battle", "greedy", seed: 2026, snapshot: "M2");
             StringAssert.Contains("\"policy_role\": \"official\"", official.ToJson());
             StringAssert.Contains("\"policy\": \"RULE-GREEDY-v1\"", official.ToJson());
             StringAssert.Contains("\"policy_role\": \"comparison\"", comparison.ToJson());
             StringAssert.Contains("\"policy\": \"greedy\"", comparison.ToJson());
             Assert.That(official.Status, Is.EqualTo("ScopeCompleted").Or.EqualTo("Defeat"));
-            Assert.AreEqual(official.ToJson(), Run("NEC", "battle", PolicyFactory.OfficialPolicy, seed: 2026, snapshot: "M2").ToJson());
+            Assert.AreEqual(official.ToJson(), Run("NEC", "battle", PolicyFactory.OfficialPolicyV1, seed: 2026, snapshot: "M2").ToJson());
         }
 
         [Test]

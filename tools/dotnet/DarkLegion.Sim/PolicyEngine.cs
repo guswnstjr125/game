@@ -36,6 +36,9 @@ namespace DarkLegion.Sim
         readonly HashSet<string> _targeted = new HashSet<string>();
         bool _moved;
 
+        /// <summary>RULE-GREEDY-v2 (D-96): 공식 v1 규칙에 희생 허용 조건과 보상 중복·고비용 조건을 더한다. false면 v1과 같다.</summary>
+        public bool OfficialV2 { get; set; }
+
         public HeuristicPolicy(string name, string bias, PickKind kind, long seed)
         {
             Name = name;
@@ -170,6 +173,7 @@ namespace DarkLegion.Sim
         public int ChooseRewardCard(CardCatalog cards, string classId, IReadOnlyList<string> deck, string[] choices)
         {
             if (choices == null || choices.Length == 0) return -1;
+            if (_kind == PickKind.OfficialGreedy && OfficialV2) return ChooseOfficialRewardCardV2(cards, classId, deck, choices);
             if (_kind == PickKind.OfficialGreedy) return ChooseOfficialRewardCard(cards, classId, choices);
             var have = new HashSet<string>();
             if (deck != null)
@@ -262,6 +266,79 @@ namespace DarkLegion.Sim
                     best = i;
             }
             return best;
+        }
+
+        /// <summary>
+        /// v2 희생 허용 (D-96, `45` §4): 얻을 Crystal(현재 + 예상 획득)로 지금 못 내는 손패 카드를 낼 수 있을 때만.
+        /// 그 카드가 몬스터면 대상이 토큰이거나, 카드 레벨이 더 높거나, 대상 기본 ATK 0·카드 ATK &gt; 0일 때만.
+        /// 스킬·액션이면 대상이 소모용이거나 기본 ATK 0일 때만. 지금 낼 수 있는 카드와 저주는 근거가 아니다.
+        /// </summary>
+        static bool SacrificeEnablesPlay(BattleContext ctx, RuntimeMonster victim, int gain)
+        {
+            int crystal = ctx.Player.CurrentCrystal;
+            int after = crystal + gain;
+            int freeNow = FreeSlots(ctx).Count;
+            var victimDef = ctx.Cards.Get(victim.DataId);
+            int victimAtk = victimDef == null ? 0 : victimDef.Atk;
+            foreach (var card in ctx.Player.Deck.Hand)
+            {
+                var def = ctx.Cards.Get(card.CardId);
+                if (def == null || def.Type == CardType.Curse) continue;
+                int cost = def.CostFor(card.Upgraded);
+                bool monster = def.Type == CardType.Monster;
+                bool playableNow = cost <= crystal && (!monster || freeNow > 0);
+                if (playableNow || cost > after) continue;
+                if (monster)
+                {
+                    if (victim.IsToken || def.Level > victim.Level || (victimAtk == 0 && def.Atk > 0)) return true;
+                }
+                else if (IsFodder(victim) || victimAtk == 0) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// v2 보상 (D-96, `45` §4): 덱에 같은 카드 ID가 2장 이상이면 제외하고, 모두 제외면 건너뛴다(-1).
+        /// 남은 후보는 클래스 카드 → 덱의 비용 3 이상 비저주 카드가 2장 이상이면 비용 3 이상 후순위 → 보유 수 → 희귀도 → ID.
+        /// </summary>
+        internal static int ChooseOfficialRewardCardV2(CardCatalog cards, string classId, IReadOnlyList<string> deck, string[] choices)
+        {
+            var copies = new Dictionary<string, int>();
+            int highCost = 0;
+            if (deck != null)
+            {
+                foreach (var id in deck)
+                {
+                    copies[id] = copies.TryGetValue(id, out var n) ? n + 1 : 1;
+                    var d = cards == null ? null : cards.Get(id);
+                    if (d != null && d.Type != CardType.Curse && d.CostFor(false) >= 3) highCost++;
+                }
+            }
+            int best = -1;
+            for (int i = 0; i < choices.Length; i++)
+            {
+                if (copies.TryGetValue(choices[i], out var c) && c >= 2) continue;
+                if (best < 0 || CompareOfficialCardV2(cards, classId, choices[i], choices[best], copies, highCost) < 0) best = i;
+            }
+            return best;
+        }
+
+        static int CompareOfficialCardV2(CardCatalog cards, string classId, string aId, string bId, Dictionary<string, int> copies, int highCost)
+        {
+            var a = cards == null ? null : cards.Get(aId);
+            var b = cards == null ? null : cards.Get(bId);
+            int classA = a != null && a.Class == classId ? 0 : 1;
+            int classB = b != null && b.Class == classId ? 0 : 1;
+            if (classA != classB) return classA.CompareTo(classB);
+            int heavyA = a != null && highCost >= 2 && a.CostFor(false) >= 3 ? 1 : 0;
+            int heavyB = b != null && highCost >= 2 && b.CostFor(false) >= 3 ? 1 : 0;
+            if (heavyA != heavyB) return heavyA.CompareTo(heavyB);
+            int countA = copies.TryGetValue(aId, out var x) ? x : 0;
+            int countB = copies.TryGetValue(bId, out var y) ? y : 0;
+            if (countA != countB) return countA.CompareTo(countB);
+            int rarity = RarityRank(b == null ? null : b.Rarity).CompareTo(RarityRank(a == null ? null : a.Rarity));
+            if (rarity != 0) return rarity;
+            return string.CompareOrdinal(aId, bId);
         }
 
         int RewardScore(CardCatalog cards, string classId, string id, HashSet<string> have)
@@ -491,6 +568,7 @@ namespace DarkLegion.Sim
                 else if (!want || !IsFodder(ally)) continue;
                 var captured = ally;
                 int gain = SacrificeAction.PreviewGain(ctx, ally);
+                if (_kind == PickKind.OfficialGreedy && OfficialV2 && !SacrificeEnablesPlay(ctx, ally, gain)) continue;
                 yield return new Draft
                 {
                     Key = "sacrifice:" + StableUnit(ctx, ally),
