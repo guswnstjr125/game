@@ -8,6 +8,9 @@ namespace DarkLegion.Sim
     {
         public string ClassId;
         public long Seed;
+        public long? BaseSeed;
+        public string Snapshot;
+        public int RunIndex;
         public string Scope;
         public int MaxFloor;
         public int MaxTurns;
@@ -30,6 +33,7 @@ namespace DarkLegion.Sim
             string csv = null;
             int? count = null;
             string policy = null;
+            string snapshot = null;
             bool verbose = false;
             bool metrics = false;
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -46,7 +50,7 @@ namespace DarkLegion.Sim
                 }
                 if (key == "--class" || key == "--seed" || key == "--scope" || key == "--max-floor"
                     || key == "--max-turns" || key == "--max-actions" || key == "--output" || key == "--count" || key == "--csv"
-                    || key == "--policy")
+                    || key == "--policy" || key == "--snapshot")
                 {
                     if (!seen.Add(key)) { error = "같은 옵션이 두 번입니다: " + key; return null; }
                     if (i + 1 >= args.Length || args[i + 1].StartsWith("--")) { error = "값이 없습니다: " + key; return null; }
@@ -85,6 +89,7 @@ namespace DarkLegion.Sim
                         if (!int.TryParse(value, out parsed)) { error = "count는 정수여야 합니다."; return null; }
                         count = parsed;
                     }
+                    else if (key == "--snapshot") snapshot = value;
                     else if (key == "--policy") policy = value;
                     continue;
                 }
@@ -92,15 +97,20 @@ namespace DarkLegion.Sim
                 return null;
             }
 
-            if (string.IsNullOrEmpty(policy)) policy = "nec-bot";
+            if (string.IsNullOrEmpty(policy)) policy = PolicyFactory.OfficialPolicy;
             if (!PolicyFactory.Known(policy))
             {
-                error = "정책은 nec-bot, common-v1, class-v1, nec-v1, ele-v1, bea-v1, hol-v1, greedy, random 중 하나여야 합니다.";
+                error = "정책은 RULE-GREEDY-v1, RULE-GREEDY-v2, RULE-GREEDY-v3, RULE-GREEDY-v4, nec-bot, common-v1, class-v1, nec-v1, ele-v1, bea-v1, hol-v1, greedy, random, ele-guard-v1 중 하나여야 합니다.";
                 return null;
             }
-            if (classId != "NEC" && classId != "ELE" && classId != "BEA" && classId != "HOL" && classId != "ALL")
+            if (!string.IsNullOrEmpty(snapshot) && !RunSimulator.IsValidSnapshot(snapshot))
             {
-                error = "클래스는 NEC, ELE, BEA, HOL, ALL 중 하나여야 합니다.";
+                error = "스냅샷은 M0, M1-ELE, M1-RARE, M1-BEA, M1-HOL, M2 중 하나여야 합니다.";
+                return null;
+            }
+            if (classId != "NEC" && classId != "ELE" && classId != "BEA" && classId != "HOL" && classId != "NEU" && classId != "ALL")
+            {
+                error = "클래스는 NEC, ELE, BEA, HOL, NEU, ALL 중 하나여야 합니다.";
                 return null;
             }
             if (scope != "battle" && scope != "floor")
@@ -161,6 +171,7 @@ namespace DarkLegion.Sim
             {
                 ClassId = classId,
                 Seed = startSeed,
+                Snapshot = snapshot,
                 Scope = scope,
                 MaxFloor = floor,
                 MaxTurns = turns,
@@ -178,12 +189,15 @@ namespace DarkLegion.Sim
         public string CsvPath;
         public bool IsBatch => Count > 1 || ClassId == "ALL";
 
-        public SimOptions ForRun(string classId, long seed)
+        public SimOptions ForRun(string classId, long seed, int index = 0)
         {
             return new SimOptions
             {
                 ClassId = classId,
                 Seed = seed,
+                BaseSeed = BaseSeed ?? Seed,
+                RunIndex = index,
+                Snapshot = Snapshot,
                 Scope = Scope,
                 MaxFloor = MaxFloor,
                 MaxTurns = MaxTurns,

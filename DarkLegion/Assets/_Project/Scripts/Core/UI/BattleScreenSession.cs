@@ -39,6 +39,11 @@ namespace DarkLegion.Core
     /// </summary>
     public static class BattleScreenRules
     {
+        public static string CardLabel(string name, bool upgraded, int cost)
+            => name + (upgraded ? " 강화" : "") + " · 비용 " + cost;
+
+        public static string CardEffect(string normal, string upgradedText, bool upgraded)
+            => upgraded ? upgradedText : normal;
         /// <summary>2턴 팁이 닫히는 시간 (`37` §3, 단계 4·5).</summary>
         public const int TipDismissSeconds = 3;
 
@@ -201,6 +206,40 @@ namespace DarkLegion.Core
     /// </summary>
     public sealed class BattleScreenSession
     {
+        public string LastError { get; private set; }
+        public void ClearError() => LastError = null;
+
+        public static string PlayError(PlayResult result)
+        {
+            switch (result)
+            {
+                case PlayResult.Ok: return null;
+                case PlayResult.NotEnoughCrystal: return "Crystal이 부족합니다.";
+                case PlayResult.FieldFull: return "아군 칸이 가득 찼습니다.";
+                case PlayResult.InvalidTarget: return "올바른 대상을 선택하세요.";
+                case PlayResult.InvalidPhase: return "지금은 할 수 없습니다.";
+                case PlayResult.Unplayable: return "사용할 수 없는 카드입니다.";
+                default: return "이 행동을 할 수 없습니다.";
+            }
+        }
+
+        public string CardUnavailableReason(int instanceId)
+        {
+            var card = FindHand(instanceId);
+            var def = card == null ? null : Context.Cards?.Get(card.CardId);
+            if (def == null) return PlayError(PlayResult.NotInHand);
+            if (!Allows(def.Type == CardType.Monster ? BattleScreenInput.Summon : BattleScreenInput.PlaySkillOrAction) || TutorialBlocking)
+                return PlayError(PlayResult.InvalidPhase);
+            if (Context.Player.CurrentCrystal < def.CostFor(card.Upgraded)) return PlayError(PlayResult.NotEnoughCrystal);
+            if (def.Type == CardType.Monster && !Context.Field.AutoAllySlot().HasValue) return PlayError(PlayResult.FieldFull);
+            if (def.Type == CardType.Curse && CardEffects.For(card.CardId) == null) return PlayError(PlayResult.Unplayable);
+            return PlayError(PlayResult.InvalidTarget);
+        }
+
+        bool CommitPlay(Func<PlayResult> act, Action after)
+        {
+            return Commit(() => { var result = act(); LastError = PlayError(result); return result == PlayResult.Ok; }, after);
+        }
         /// <summary>`18` §2 NEC 시작 덱 10장.</summary>
         public static readonly string[] NecStartDeck =
         {
@@ -415,7 +454,7 @@ namespace DarkLegion.Core
             if (card == null || !TutorialPlay(card.CardId, null)) return false;
             var chosen = Candidates(card).FirstOrDefault(c => c.InstanceId == chosenInstanceId);
             if (chosen == null) return false;
-            return Commit(() => Context.PlayCard(card, null, null, chosen) == PlayResult.Ok, null);
+            return CommitPlay(() => Context.PlayCard(card, null, null, chosen), null);
         }
 
         IEnumerable<RuntimeCard> Candidates(RuntimeCard card)
@@ -455,7 +494,7 @@ namespace DarkLegion.Core
             var card = FindHand(instanceId);
             var def = card == null ? null : Context.Cards?.Get(card.CardId);
             if (def == null || def.Type != CardType.Monster || !TutorialCard(card.CardId)) return false;
-            return Commit(() => Context.PlayCard(card, null, slot) == PlayResult.Ok, AfterSummon);
+            return CommitPlay(() => Context.PlayCard(card, null, slot), AfterSummon);
         }
 
         public bool TryPlay(int instanceId, string targetUnitId)
@@ -467,7 +506,7 @@ namespace DarkLegion.Core
                 || (def.Type == CardType.Curse && CardEffects.For(card.CardId) == null) || !TutorialPlay(card.CardId, targetUnitId))
                 return false;
             var target = FindUnit(targetUnitId);
-            return Commit(() => Context.PlayCard(card, target) == PlayResult.Ok, () =>
+            return CommitPlay(() => Context.PlayCard(card, target), () =>
             {
                 if (_guide == Guide.Extract) _guide = Guide.Sacrifice;
             });
@@ -530,19 +569,25 @@ namespace DarkLegion.Core
 
         public bool ToggleCommand(string unitId)
         {
+            LastError = null;
             if (!Allows(BattleScreenInput.ToggleCommand)) return false;
             var ally = LivingAlly(unitId);
             if (ally == null) return false;
+            if (ally.Statuses.Has(StatusType.Bind)) LastError = "속박된 몬스터는 행동할 수 없습니다.";
+            else if (ally.Statuses.Has(StatusType.Stun)) LastError = "기절한 몬스터는 행동할 수 없습니다.";
             var next = ally.Command == UnitCommand.Attack ? UnitCommand.Defend : UnitCommand.Attack;
             return Context.SetCommand(ally, next);
         }
 
         public bool TrySetAttackTarget(string allyId, string enemyId)
         {
+            LastError = null;
             if (!Allows(BattleScreenInput.SetAttackTarget)) return false;
             var ally = LivingAlly(allyId);
             var enemy = FindUnit(enemyId) as RuntimeEnemy;
             if (ally == null || enemy == null) return false;
+            if (ally.Statuses.Has(StatusType.Bind)) LastError = "속박된 몬스터는 행동할 수 없습니다.";
+            else if (ally.Statuses.Has(StatusType.Stun)) LastError = "기절한 몬스터는 행동할 수 없습니다.";
             return Context.SetAttackTarget(ally, enemy);
         }
 
@@ -633,6 +678,7 @@ namespace DarkLegion.Core
             _busy = true;
             bool ok = act();
             if (ok) Context.Queue.Process();
+            if (Context.Queue.EmergencyStopped) Context.EvaluateOutcome();
             _busy = false;
             if (!ok) return false;
             after?.Invoke();
@@ -648,7 +694,7 @@ namespace DarkLegion.Core
 
         public void Settle()
         {
-            if (_finished || Context.Outcome == BattleOutcome.None) return;
+            if (_finished || Context.Outcome == BattleOutcome.None || Context.Outcome == BattleOutcome.EmergencyStopped) return;
             RunBattle.Finish(_run, Context);
             _finished = true;
         }

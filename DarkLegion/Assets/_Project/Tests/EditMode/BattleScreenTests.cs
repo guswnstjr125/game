@@ -14,6 +14,94 @@ namespace DarkLegion.Tests.EditMode
         static GameDataLoadResult Data => StageOneBattleSim.Loaded();
 
         [Test]
+        public void CardPresentation_ShowsNameAndActualUpgradeText()
+        {
+            var row = StageOneBattleSim.Data().Rows("Cards_Text").Single(r => r.Str("Card_ID") == "NEC_SKL_001");
+            var name = row.Str("Name_KO");
+            Assert.AreEqual("영혼 추출 강화 · 비용 0", BattleScreenRules.CardLabel(name, true, 0));
+        }
+
+        [Test]
+        public void CardPresentation_UsesUpgradeText()
+        {
+            var row = StageOneBattleSim.Data().Rows("Cards_Text").Single(r => r.Str("Card_ID") == "NEC_SKL_001");
+            Assert.AreEqual("아군 몬스터 1마리를 지정한다. 이번 턴 해당 몬스터가 사망하면 카드 3장을 드로우한다. 희생으로 죽어도 발동한다.", BattleScreenRules.CardEffect(row.Str("Text_KO"), row.Str("Text_Up_KO"), true));
+            Assert.AreEqual(row.Str("Text_KO"), BattleScreenRules.CardEffect(row.Str("Text_KO"), row.Str("Text_Up_KO"), false));
+        }
+
+        [Test]
+        public void FailedPlay_ReportsCrystalAndPreservesState_ThenSuccessClearsError()
+        {
+            var session = BattleScreenSession.Start(NewRun(false), Data);
+            var card = Data.Cards.Get("NEC_MON_001").CreateCard(900, false);
+            session.Context.Player.Deck.AddToHand(card);
+            session.Context.Player.CurrentCrystal = 0;
+            int count = session.Context.Player.Deck.Hand.Count;
+            Assert.IsFalse(session.TrySummon(900, SlotPosition.Front));
+            Assert.AreEqual("Crystal이 부족합니다.", session.LastError);
+            Assert.AreEqual(0, session.Context.Player.CurrentCrystal);
+            Assert.AreEqual(count, session.Context.Player.Deck.Hand.Count);
+            Assert.IsEmpty(session.Context.Allies);
+            session.Context.Player.CurrentCrystal = 1;
+            Assert.IsTrue(session.TrySummon(900, SlotPosition.Front));
+            Assert.IsNull(session.LastError);
+        }
+
+        [Test]
+        public void InvalidTarget_ReportsReasonWithoutSpendingOrMovingCard()
+        {
+            var session = BattleScreenSession.Start(NewRun(false), Data);
+            var card = Data.Cards.Get("NEC_SKL_003").CreateCard(901, false);
+            session.Context.Player.Deck.AddToHand(card);
+            int crystal = session.Context.Player.CurrentCrystal;
+            int count = session.Context.Player.Deck.Hand.Count;
+            Assert.IsFalse(session.TryPlay(901, null));
+            Assert.AreEqual("올바른 대상을 선택하세요.", session.LastError);
+            Assert.AreEqual(crystal, session.Context.Player.CurrentCrystal);
+            Assert.AreEqual(count, session.Context.Player.Deck.Hand.Count);
+            Assert.AreEqual(CardZone.Hand, card.Zone);
+        }
+
+        [Test]
+        public void FullField_DisabledMonsterReportsReasonWithoutChangingState()
+        {
+            var session = BattleScreenSession.Start(NewRun(false), Data);
+            for (int i = 0; i < 3; i++)
+            {
+                var ally = Data.Cards.Get("NEC_MON_001").CreateCard(910 + i, false);
+                session.Context.Player.Deck.AddToHand(ally);
+                session.Context.Player.CurrentCrystal = 3;
+                Assert.IsTrue(session.TrySummon(ally.InstanceId, (SlotPosition)i));
+            }
+            var card = Data.Cards.Get("NEC_MON_001").CreateCard(920, false);
+            session.Context.Player.Deck.AddToHand(card);
+            int crystal = session.Context.Player.CurrentCrystal;
+            Assert.IsFalse(session.Capture().Hand.Single(c => c.InstanceId == 920).Playable);
+            Assert.AreEqual("아군 칸이 가득 찼습니다.", session.CardUnavailableReason(920));
+            Assert.AreEqual(crystal, session.Context.Player.CurrentCrystal);
+            Assert.AreEqual(CardZone.Hand, card.Zone);
+            Assert.AreEqual(3, session.Context.Allies.Count);
+        }
+
+        [Test]
+        public void BoundAlly_CommandFailureReportsReason_ThenSuccessClearsIt()
+        {
+            var session = BattleScreenSession.Start(NewRun(false), Data);
+            var card = Data.Cards.Get("NEC_MON_001").CreateCard(930, false);
+            session.Context.Player.Deck.AddToHand(card);
+            Assert.IsTrue(session.TrySummon(card.InstanceId, SlotPosition.Front));
+            var ally = session.Context.Allies.Single();
+            ally.Statuses.Apply(StatusType.Bind, 1, session.Context);
+            var command = ally.Command;
+            Assert.IsFalse(session.ToggleCommand(ally.UnitId));
+            Assert.AreEqual("속박된 몬스터는 행동할 수 없습니다.", session.LastError);
+            Assert.AreEqual(command, ally.Command);
+            ally.Statuses.Remove(StatusType.Bind);
+            Assert.IsTrue(session.ToggleCommand(ally.UnitId));
+            Assert.IsNull(session.LastError);
+        }
+
+        [Test]
         public void PhaseAllows_MainAndCommand_FollowsScreenTable()
         {
             Assert.IsTrue(BattleScreenRules.PhaseAllows(BattleScreenInput.Summon, BattleState.PlayerPhase));

@@ -93,7 +93,7 @@ namespace DarkLegion.Core
             bool killed = Target.CurrentHP <= 0 && Target.MarkDead();
             if (killed)
             {
-                if (Target is RuntimeEnemy boss && boss.IsBoss && context.Turn == 1 && context.State != BattleState.EnemyPhase)
+                if (CountsForFirstPlayerTurnBossKill(context, Target))
                     context.MetaBossKilledOnFirstTurn = true;
                 if (IsExecute && Source != null && Source.Team == TeamType.Player && Target is RuntimeEnemy) context.MetaExecuteKills++;
                 context.Queue.EnqueueDeath(new DeathAction { Unit = Target });
@@ -116,6 +116,26 @@ namespace DarkLegion.Core
             if (!IsStatusTick && Source is RuntimeEnemy enemy && !(Target is RuntimeEnemy)) context.Triggers.RaiseEnemyAttackHit(context, enemy, Target);
         }
 
+        /// <summary>
+        /// 첫 플레이어 턴의 플레이어 행동·아군 Resolve에서만 기록한다 (`41` §4.3, `06` §13.1).
+        /// 턴 번호는 Enemy Phase와 TurnEnd까지 1이므로, 구간은 상태로 가른다.
+        /// </summary>
+        private static bool CountsForFirstPlayerTurnBossKill(BattleContext context, RuntimeUnit target)
+        {
+            if (context.Turn != 1 || !(target is RuntimeEnemy boss) || !boss.IsBoss) return false;
+            switch (context.State)
+            {
+                case BattleState.PlayerPhase:
+                case BattleState.CommandPhase:
+                case BattleState.WaitingReplace:
+                case BattleState.WaitingDiscard:
+                case BattleState.Resolving:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
         public override string ToString() => $"Damage {BaseDamage} → {Target?.UnitId}";
     }
 
@@ -130,7 +150,7 @@ namespace DarkLegion.Core
         public override void Execute(BattleContext context)
         {
             if (Unit is RuntimeMonster deadMonster) deadMonster.LastDeathPosition = context.Field.PositionOf(deadMonster);
-            if (Unit is RuntimeMonster ally && ally.Team == TeamType.Player && !IsSacrifice && ally.DataId != "NEC_ACT_002") context.MetaNonSacrificeAllyDeaths++;
+            if (Unit is RuntimeMonster ally && ally.Team == TeamType.Player && !IsSacrifice && ally.DataId != "TOKEN_SKELETON") context.MetaNonSacrificeAllyDeaths++;
             context.Triggers.RaiseUnitDied(context, Unit, IsSacrifice); // 칸에서 빠지기 전 (`09` §5)
             context.RemoveUnit(Unit);
             if (Unit is RuntimeMonster m && context.Player != null)

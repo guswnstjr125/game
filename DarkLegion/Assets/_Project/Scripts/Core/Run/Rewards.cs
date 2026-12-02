@@ -138,6 +138,7 @@ namespace DarkLegion.Core
     /// </summary>
     public sealed class PendingReward
     {
+        internal RunState Owner;
         public string NodeId;
         public RewardSource Source;
         public int Gold;
@@ -162,6 +163,7 @@ namespace DarkLegion.Core
             var row = data.Rewards.Row(kind, run.Floor);
             var reward = new PendingReward
             {
+                Owner = run,
                 NodeId = run.CurrentNodeId,
                 Source = kind == NodeKind.Elite ? RewardSource.Elite : kind == NodeKind.Boss ? RewardSource.Boss : RewardSource.Battle,
                 Gold = rng.Next(row.GoldMin, row.GoldMax + 1)
@@ -179,7 +181,10 @@ namespace DarkLegion.Core
         /// </summary>
         public static bool Confirm(RunState run, PendingReward reward, int? cardIndex, int? relicIndex)
         {
-            if (reward == null || reward.Confirmed) return false;
+            if (run == null || reward == null || reward.Confirmed || reward.Owner != run
+                || run.Outcome != RunOutcome.InProgress || reward.NodeId != run.CurrentNodeId
+                || run.ConfirmedRewardNodeId == run.CurrentNodeId
+                || run.VisitedNodeIds.Contains(run.CurrentNodeId)) return false;
             if (cardIndex.HasValue && (cardIndex < 0 || cardIndex >= reward.CardChoices.Count)) return false;
             if (reward.RelicChoices.Count > 0)
             {
@@ -192,6 +197,7 @@ namespace DarkLegion.Core
             if (!string.IsNullOrEmpty(reward.AutoRelic) && !run.Relics.Contains(reward.AutoRelic)) run.Relics.Add(reward.AutoRelic);
             if (cardIndex.HasValue) run.AddCard(reward.CardChoices[cardIndex.Value]);
             reward.Confirmed = true;
+            run.ConfirmedRewardNodeId = run.CurrentNodeId;
             return true;
         }
     }

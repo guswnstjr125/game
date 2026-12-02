@@ -46,6 +46,7 @@ namespace DarkLegion.Core
     public sealed class SacrificeAction : BattleAction
     {
         public RuntimeMonster Target;
+        internal int CrystalBonus;
 
         public override BattleActionType Type => BattleActionType.Sacrifice;
 
@@ -66,16 +67,13 @@ namespace DarkLegion.Core
         {
             if (Target == null) return;
             Target.SacrificeReserved = false;
-            if (Target.IsDead) return;
-            int gain = PreviewGain(context, Target);
+            if (!context.Allies.Contains(Target) || !context.Field.PositionOf(Target).HasValue || !Target.MarkDead()) return;
+            int gain = PreviewGain(context, Target) + CrystalBonus;
             context.Player.CurrentCrystal += gain;
             context.SacrificesThisTurn++;
             context.MetaSacrifices++;
             // OnSacrifice 트리거는 TriggerBus 구현 때 여기에 넣는다 (Crystal 지급 직후, Death 큐 등록 전)
-            if (Target.MarkDead())
-            {
-                context.Queue.EnqueueDeath(new DeathAction { Unit = Target, IsSacrifice = true });
-            }
+            context.Queue.EnqueueDeath(new DeathAction { Unit = Target, IsSacrifice = true });
         }
 
         public override string ToString() => $"Sacrifice {Target?.UnitId}";

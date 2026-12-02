@@ -223,6 +223,38 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
+        public void BloodRite_NoCrystalWhenQueuedSacrificeLosesTarget([Values] bool remove)
+        {
+            var ally = Ally("NEC_MON_001", SlotPosition.Front);
+            if (remove)
+                _ctx.Queue.EnqueueMain(new RemoveTokenAction { Token = ally });
+            else
+                _ctx.Queue.EnqueueMain(new DamageAction { Target = ally, BaseDamage = 99, IsStatusTick = true });
+
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(InHand("NEC_ACT_001"), ally));
+            _ctx.Queue.Process();
+
+            Assert.AreEqual(2, _ctx.Player.CurrentCrystal);
+            Assert.AreEqual(0, _ctx.SacrificesThisTurn);
+            Assert.IsFalse(ally.SacrificeReserved);
+        }
+
+        [Test]
+        public void BloodRite_RejectsInvalidTargetWithoutSpendingOrSacrificing()
+        {
+            var ally = Ally("NEC_MON_001", SlotPosition.Front);
+            ally.Flags.Untargetable = true;
+            var card = InHand("NEC_ACT_001");
+
+            Assert.AreEqual(PlayResult.InvalidTarget, _ctx.PlayCard(card, ally));
+            _ctx.Queue.Process();
+
+            Assert.AreEqual(3, _ctx.Player.CurrentCrystal);
+            Assert.AreEqual(0, _ctx.SacrificesThisTurn);
+            Assert.AreEqual(CardZone.Hand, card.Zone);
+        }
+
+        [Test]
         public void NEC_ACT_002_UndeadArmy_ThreeSkeletons_FitWhatFits()
         {
             Ally("NEC_MON_001", SlotPosition.Front);

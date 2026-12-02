@@ -16,6 +16,13 @@ namespace DarkLegion.Tests.PlayMode
     /// </summary>
     public sealed class FiveFloorRunPlayModeTests
     {
+        static GameDataLoadResult TestCatalog()
+        {
+            string dir = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", "DesignData"));
+            var sheets = System.IO.Directory.GetFiles(dir, "*.json").ToDictionary(f => System.IO.Path.GetFileNameWithoutExtension(f), f => System.IO.File.ReadAllText(f));
+            return GameDataLoader.Load(GameData.FromJson(sheets));
+        }
+
         GameObject _root;
         Component _view;
         string _saveDirectory;
@@ -91,7 +98,7 @@ namespace DarkLegion.Tests.PlayMode
         {
             var meta = MetaSaveDTO.New();
             meta.TutorialDone = true;
-            Assert.IsTrue(new SaveFileStore(_saveDirectory).SaveMeta(meta));
+            Assert.IsTrue(new SaveFileStore(_saveDirectory, TestCatalog()).SaveMeta(meta));
             yield return OpenTitle();
             yield return Press(b => b.name == "NewGameFive", "5층 모드");
             yield return Press(b => b.name == "Class_NEC", "강령술사");
@@ -185,7 +192,7 @@ namespace DarkLegion.Tests.PlayMode
         [UnityTest]
         public IEnumerator FiveFloor_NewRunWithUnlockedClass_AppliesLoadoutShows45NodesAndSavesVersionTwo()
         {
-            var seed = new SaveFileStore(_saveDirectory);
+            var seed = new SaveFileStore(_saveDirectory, TestCatalog());
             var meta = MetaSaveDTO.New();
             meta.UnlockedClasses.Add("NEU");
             Assert.IsTrue(seed.SaveMeta(meta));
@@ -201,7 +208,7 @@ namespace DarkLegion.Tests.PlayMode
             CollectionAssert.AreEqual(ClassSelectionFlow.StartDeck("NEU"), run.Deck.Select(c => c.CardId).ToArray());
             Assert.AreEqual(45, Buttons.Count(b => TextOf(b).StartsWith("F") && TextOf(b).Contains("-N")));
 
-            var saved = new SaveFileStore(_saveDirectory).LoadRun();
+            var saved = new SaveFileStore(_saveDirectory, TestCatalog()).LoadRun();
             Assert.AreEqual(2, saved.SaveVersion);
             Assert.AreEqual(RunSavePhase.Map, saved.Phase);
 
@@ -218,14 +225,14 @@ namespace DarkLegion.Tests.PlayMode
             yield return Press(b => b.name == "NewGame", "2층 모드");
             Assert.IsFalse(Active("ClassSelect"));
             Assert.AreEqual(RunMode.TwoFloors, Map.Run.Mode);
-            Assert.AreEqual(1, new SaveFileStore(_saveDirectory).LoadRun().SaveVersion);
+            Assert.AreEqual(1, new SaveFileStore(_saveDirectory, TestCatalog()).LoadRun().SaveVersion);
             Assert.AreEqual(18, Buttons.Count(b => TextOf(b).StartsWith("F") && TextOf(b).Contains("-N")));
         }
 
         [UnityTest]
         public IEnumerator FiveFloor_ContinueFromFloorTwo_ShopNodeOpensShopInsteadOfPassingThrough()
         {
-            var store = new SaveFileStore(_saveDirectory);
+            var store = new SaveFileStore(_saveDirectory, TestCatalog());
             var run = ClassSelectionFlow.StartNewRun("PM-SHOP", 11, "NEC", MetaSaveDTO.New());
             run.Floor = 2;
             run.StageIndex = 5;
@@ -238,11 +245,11 @@ namespace DarkLegion.Tests.PlayMode
             // 임시 자동 통과는 없다: 상점 화면이 열리고 노드는 떠나기 전까지 그대로다.
             Assert.IsNotNull(GameObject.Find("ShopCanvas"));
             Assert.AreEqual("F2-N6", Map.Run.CurrentNodeId);
-            Assert.IsNotNull(RunSave.Restore(store.LoadRun()).Shop);
+            Assert.IsNotNull(RunSave.Restore(store.LoadRun(), TestCatalog()).Shop);
             yield return Press(b => b.name == "LeaveShop", "떠나기");
             Assert.AreEqual("F2-N7", Map.Run.CurrentNodeId);
-            Assert.AreEqual("F2-N7", RunSave.Restore(store.LoadRun()).CurrentNodeId);
-            Assert.IsNull(RunSave.Restore(store.LoadRun()).Shop);
+            Assert.AreEqual("F2-N7", RunSave.Restore(store.LoadRun(), TestCatalog()).CurrentNodeId);
+            Assert.IsNull(RunSave.Restore(store.LoadRun(), TestCatalog()).Shop);
         }
     }
 }

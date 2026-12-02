@@ -22,8 +22,8 @@
       "Name_KO": "타락한 성배",
       "Rarity": "Rare",
       "Trigger": "OnTurnStart",
-      "Effect": "Burn 2 self, Crystal +1",
-      "Text_KO": "턴이 시작될 때 Burn 2를 받고 Crystal을 1 얻는다."
+      "Effect": "Burn 1 self, Crystal +1",
+      "Text_KO": "턴이 시작될 때 성배가 남긴 화상만 제거하고 Burn 1을 받으며 Crystal을 1 얻는다."
     },
     {
       "Relic_ID": "REL_ABYSS_HEART",

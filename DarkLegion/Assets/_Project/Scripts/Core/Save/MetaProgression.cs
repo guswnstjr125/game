@@ -284,7 +284,7 @@ namespace DarkLegion.Core
             {
                 case "ACH_CLEAR_F1": return floors[0] > 0;
                 case "ACH_CLEAR_F5": return run.Outcome == RunOutcome.Victory && floors[4] > 0;
-                case "ACH_NO_DEATH_F2": return floors[1] > 0 && progress.NoAllyDeathThroughFloor2;
+                case "ACH_NO_DEATH_F2": return progress.NoAllyDeathThroughFloor2 && ClearedThisRun(run, progress, 2);
                 case "ACH_SACRIFICE_50": return sacrifices >= 50;
                 case "ACH_FUSION_30": return fusions >= 30;
                 case "ACH_EXECUTE_100": return executes >= 100;
@@ -305,6 +305,12 @@ namespace DarkLegion.Core
                     return true;
                 default: return false;
             }
+        }
+
+        private static bool ClearedThisRun(RunState run, RunMetaProgressDTO progress, int floor)
+        {
+            var cleared = progress.ClearedFloors;
+            return cleared != null && floor >= 1 && floor <= run.LastFloor && cleared.Contains(floor);
         }
 
         private static bool HasNoNonStartRelics(RunState run)

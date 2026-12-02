@@ -16,6 +16,9 @@ namespace DarkLegion.Sim
         public long SeedStart;
         public int Count;
         public string Policy;
+        public string Snapshot;
+        public string[] EligibleClasses = Array.Empty<string>();
+        public string[] IneligibleClasses = Array.Empty<string>();
 
         public static SimBatch Execute(SimOptions options)
         {
@@ -25,19 +28,33 @@ namespace DarkLegion.Sim
                 MaxFloor = options.MaxFloor,
                 SeedStart = options.Seed,
                 Count = options.Count,
-                Policy = options.Policy
+                Policy = options.Policy,
+                Snapshot = options.Snapshot
             };
             string[] classes = options.ClassId == "ALL" ? AllClasses : new[] { options.ClassId };
+            if (options.Snapshot != null)
+            {
+                var eligibleAll = RunSimulator.EligibleClassesFor(options.Snapshot);
+                batch.EligibleClasses = eligibleAll;
+                batch.IneligibleClasses = RunSimulator.AllFiveClasses.Where(id => !eligibleAll.Contains(id)).ToArray();
+                classes = options.ClassId == "ALL"
+                    ? eligibleAll
+                    : classes.Where(id => eligibleAll.Contains(id)).ToArray();
+            }
+            else
+            {
+                batch.EligibleClasses = classes;
+            }
             var sim = new RunSimulator();
             foreach (string classId in classes)
             {
                 for (int i = 0; i < options.Count; i++)
                 {
-                    long seed = options.Seed + i;
+                    long seed = checked(options.Seed + i);
                     SimReport report;
                     try
                     {
-                        report = sim.Run(options.ForRun(classId, seed));
+                        report = sim.Run(options.ForRun(classId, seed, i));
                     }
                     catch (Exception ex)
                     {
@@ -45,9 +62,14 @@ namespace DarkLegion.Sim
                         {
                             ClassId = classId,
                             Seed = seed,
+                            BaseSeed = options.Seed,
+                            RunIndex = i,
+                            Snapshot = options.Snapshot,
                             Policy = PolicyFactory.Resolve(options.Policy, classId),
                             Scope = options.Scope,
                             MaxFloor = options.MaxFloor,
+                            MaxTurns = options.MaxTurns,
+                            MaxActions = options.MaxActions,
                             Status = "Error",
                             Reason = ex.GetType().Name + ": " + ex.Message
                         };
@@ -82,9 +104,28 @@ namespace DarkLegion.Sim
         public void Write(string path)
         {
             var b = new StringBuilder();
+            string effectivePolicy = string.IsNullOrEmpty(Policy) ? PolicyFactory.OfficialPolicy : Policy;
+            string contentHash = Runs.Select(r => r.ContentHash).FirstOrDefault(h => !string.IsNullOrEmpty(h));
+            string metaHash = Runs.Select(r => r.MetaHash).FirstOrDefault(h => !string.IsNullOrEmpty(h));
             b.Append("{\n");
-            b.Append("  \"policy\": ").Append(Quote(string.IsNullOrEmpty(Policy) ? "nec-bot" : Policy)).Append(",\n");
-            b.Append("  \"scope\": ").Append(Quote(Scope)).Append(",\n");
+            b.Append("  \"policy\": ").Append(Quote(effectivePolicy)).Append(",\n");
+            b.Append("  \"policy_id\": ").Append(Quote(effectivePolicy)).Append(",\n");
+            b.Append("  \"policy_role\": ").Append(Quote(PolicyFactory.RoleOf(effectivePolicy))).Append(",\n");
+            b.Append("  \"policy_version\": ").Append(Quote(PolicyFactory.VersionOf(effectivePolicy))).Append(",\n");
+            b.Append("  \"meta_snapshot\": ").Append(Quote(Snapshot)).Append(",\n");
+            b.Append("  \"meta_snapshot_hash\": ").Append(Quote(metaHash)).Append(",\n");
+            b.Append("  \"data_snapshot_hash\": ").Append(Quote(contentHash)).Append(",\n");
+            b.Append("  \"implementation_id\": ").Append(Quote(SimReport.ImplementationId)).Append(",\n");
+            b.Append("  \"run_seed_version\": ").Append(Quote("RUNSEED-ADD-INDEX-v1")).Append(",\n");
+            b.Append("  \"game_rng_stream\": ").Append(Quote("CORE_GAME-v1")).Append(",\n");
+            b.Append("  \"policy_rng_stream\": ").Append(Quote("BOT_POLICY-v1")).Append(",\n");
+            b.Append("  \"base_seed\": ").Append(Quote(SeedStart.ToString(CultureInfo.InvariantCulture))).Append(",\n");
+            b.Append("  \"paired\": false,\n");
+            b.Append("  \"eligible_classes\": ");
+            WriteStrings(b, EligibleClasses);
+            b.Append(",\n  \"ineligible_classes\": ");
+            WriteStrings(b, IneligibleClasses);
+            b.Append(",\n  \"scope\": ").Append(Quote(Scope)).Append(",\n");
             b.Append("  \"maxFloor\": ").Append(MaxFloor.ToString(CultureInfo.InvariantCulture)).Append(",\n");
             b.Append("  \"seedStart\": ").Append(SeedStart.ToString(CultureInfo.InvariantCulture)).Append(",\n");
             b.Append("  \"count\": ").Append(Count.ToString(CultureInfo.InvariantCulture)).Append(",\n");
@@ -104,8 +145,50 @@ namespace DarkLegion.Sim
                 if (i + 1 < classes.Count) b.Append(',');
                 b.Append('\n');
             }
-            b.Append("  ]\n}\n");
+            b.Append("  ],\n  \"profileTotal\": ");
+            WriteProfileTotal(b);
+            b.Append("\n}\n");
             File.WriteAllText(path, b.ToString(), new UTF8Encoding(false));
+        }
+
+        static void WriteStrings(StringBuilder b, string[] values)
+        {
+            b.Append('[');
+            if (values != null)
+            {
+                for (int i = 0; i < values.Length; i++)
+                {
+                    if (i > 0) b.Append(", ");
+                    b.Append(Quote(values[i]));
+                }
+            }
+            b.Append(']');
+        }
+
+        void WriteProfileTotal(StringBuilder b)
+        {
+            int attempts = Runs.Count;
+            int victories = Runs.Count(r => r.Status == "RunVictory");
+            int defeats = Runs.Count(r => r.Status == "Defeat");
+            int stopped = Runs.Count(r => r.Status == "Stopped");
+            int completed = Runs.Count(r => r.Status == "ScopeCompleted");
+            int errors = attempts - completed - victories - defeats - stopped;
+            int valid = victories + defeats;
+            int nonValidErrors = errors + stopped;
+            bool clearApplicable = Scope == "floor" && MaxFloor == 5;
+            double? clearRate = clearApplicable && valid > 0 ? (double)victories / valid : (double?)null;
+            double? errorRate = attempts > 0 ? (double)nonValidErrors / attempts : (double?)null;
+            b.Append("{\n");
+            Field(b, "snapshot", Quote(Snapshot), true, 2);
+            Field(b, "attempted", attempts.ToString(CultureInfo.InvariantCulture), true, 2);
+            Field(b, "validResults", valid.ToString(CultureInfo.InvariantCulture), true, 2);
+            Field(b, "victories", victories.ToString(CultureInfo.InvariantCulture), true, 2);
+            Field(b, "defeats", defeats.ToString(CultureInfo.InvariantCulture), true, 2);
+            Field(b, "stopped", stopped.ToString(CultureInfo.InvariantCulture), true, 2);
+            Field(b, "errors", errors.ToString(CultureInfo.InvariantCulture), true, 2);
+            Field(b, "errorRate", Num(errorRate), true, 2);
+            Field(b, "runClearRate", Num(clearRate), false, 2);
+            b.Append("  }");
         }
 
         public void WriteCsv(string path)
@@ -203,11 +286,16 @@ namespace DarkLegion.Sim
             Field(b, "completed", row.Completed.ToString(CultureInfo.InvariantCulture), true);
             Field(b, "completedRate", Num(row.CompletedRate), true);
             Field(b, "victories", row.Victories.ToString(CultureInfo.InvariantCulture), true);
+            Field(b, "validResults", (row.Victories + row.Defeats).ToString(CultureInfo.InvariantCulture), true);
+            Field(b, "errorRate", Num(row.Runs == 0 ? (double?)null : (double)(row.Errors + row.Stopped) / row.Runs), true);
             Field(b, "runClearRate", Num(row.RunClearRate), true);
             Field(b, "defeats", row.Defeats.ToString(CultureInfo.InvariantCulture), true);
             Field(b, "stopped", row.Stopped.ToString(CultureInfo.InvariantCulture), true);
             Field(b, "errors", row.Errors.ToString(CultureInfo.InvariantCulture), true);
             Field(b, "denominator", row.Runs.ToString(CultureInfo.InvariantCulture), true);
+            b.Append("      \"assessment\": {\n");
+            WriteAssessment(b, row);
+            b.Append("      },\n");
             Field(b, "avgNodes", Num(row.AvgNodes), true);
             Field(b, "avgFloor", Num(row.AvgFloor), true);
             Field(b, "avgTurns", Num(row.AvgTurns), true);
@@ -217,12 +305,49 @@ namespace DarkLegion.Sim
             Field(b, "avgCardsPlayed", Num(row.AvgCards), true);
             Field(b, "avgSacrifices", Num(row.AvgSacrifices), true);
             Field(b, "avgFusions", Num(row.AvgFusions), true);
+            b.Append("      \"hpLossByKind\": {\n");
+            var kinds = new[] { ("Battle", 2, 4), ("Elite", 6, 10), ("Boss", 10, 15), ("Forced", 2, 4) };
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                var (name, min, max) = kinds[i];
+                var matchingRuns = Runs.Where(r => r.ClassId == classId).ToArray();
+                var samples = matchingRuns.SelectMany(r => r.Battles)
+                    .Where(battle => battle.Kind == name && battle.HpLossEligible).ToArray();
+                int fromErrorRuns = matchingRuns.Where(r => r.ExitCode == 3)
+                    .SelectMany(r => r.Battles).Count(battle => battle.Kind == name && battle.HpLossEligible);
+                int fromValidRuns = matchingRuns.Where(r => r.Status == "RunVictory" || r.Status == "Defeat")
+                    .SelectMany(r => r.Battles).Count(battle => battle.Kind == name && battle.HpLossEligible);
+                var wins = samples.Where(battle => battle.CombatOutcome == "Victory").ToArray();
+                var losses = samples.Where(battle => battle.CombatOutcome == "Defeat").ToArray();
+                string Average(BattleRecord[] records, Func<BattleRecord, int> value) =>
+                    Num(records.Length == 0 ? (double?)null : records.Average(value));
+                b.Append("        ").Append(Quote(name)).Append(": {\n");
+                Field(b, "samples", samples.Length.ToString(CultureInfo.InvariantCulture), true, 5);
+                Field(b, "samplesFromValidRuns", fromValidRuns.ToString(CultureInfo.InvariantCulture), true, 5);
+                Field(b, "samplesFromErrorRuns", fromErrorRuns.ToString(CultureInfo.InvariantCulture), true, 5);
+                Field(b, "wins", wins.Length.ToString(CultureInfo.InvariantCulture), true, 5);
+                Field(b, "losses", losses.Length.ToString(CultureInfo.InvariantCulture), true, 5);
+                Field(b, "netHpLossTotal", samples.Sum(x => x.NetHpLoss).ToString(CultureInfo.InvariantCulture), true, 5);
+                Field(b, "netHpLossMean", Average(samples, x => x.NetHpLoss), true, 5);
+                Field(b, "winMean", Average(wins, x => x.NetHpLoss), true, 5);
+                Field(b, "lossMean", Average(losses, x => x.NetHpLoss), true, 5);
+                Field(b, "damageTotal", samples.Sum(x => x.ActualHpDamage).ToString(CultureInfo.InvariantCulture), true, 5);
+                Field(b, "damageMean", Average(samples, x => x.ActualHpDamage), true, 5);
+                Field(b, "healTotal", samples.Sum(x => x.ActualHpHeal).ToString(CultureInfo.InvariantCulture), true, 5);
+                Field(b, "healMean", Average(samples, x => x.ActualHpHeal), true, 5);
+                Field(b, "hpCostTotal", samples.Sum(x => x.HpCost).ToString(CultureInfo.InvariantCulture), true, 5);
+                Field(b, "maxHpChangeTotal", samples.Sum(x => x.MaxHpChange).ToString(CultureInfo.InvariantCulture), true, 5);
+                Field(b, "targetMin", min.ToString(CultureInfo.InvariantCulture), true, 5);
+                Field(b, "targetMax", max.ToString(CultureInfo.InvariantCulture), false, 5);
+                b.Append(i + 1 == kinds.Length ? "        }\n" : "        },\n");
+            }
+            b.Append("      },\n");
             b.Append("      \"defeatNodes\": {");
             WriteMap(b, row.DefeatNodes);
             b.Append("},\n      \"reasons\": {");
             WriteMap(b, row.Reasons);
             b.Append("},\n      \"flags\": {\n");
-            Field(b, "policy", Quote(string.IsNullOrEmpty(Policy) ? "nec-bot" : Policy), true, 4);
+            Field(b, "policy", Quote(string.IsNullOrEmpty(Policy) ? PolicyFactory.OfficialPolicy : Policy), true, 4);
             Field(b, "longBattles", row.LongBattles.ToString(CultureInfo.InvariantCulture), true, 4);
             Field(b, "coreTurnLimitDefeats", row.CoreTurnLimits.ToString(CultureInfo.InvariantCulture), true, 4);
             Field(b, "actionBudgetStops", row.ActionBudgets.ToString(CultureInfo.InvariantCulture), true, 4);
@@ -243,6 +368,41 @@ namespace DarkLegion.Sim
                 AppendMeasured(b, measuredRuns);
             }
             b.Append("\n    }");
+        }
+
+        void WriteAssessment(StringBuilder b, ClassRow row)
+        {
+            string effectivePolicy = string.IsNullOrEmpty(Policy) ? PolicyFactory.OfficialPolicy : Policy;
+            bool applicable = Scope == "floor" && MaxFloor == 5;
+            int nonValid = row.Errors + row.Stopped;
+            int valid = row.Victories + row.Defeats;
+            var assessment = Assess(row.Runs, row.Victories, row.Defeats, nonValid);
+            bool isOfficialMeasurement = applicable && PolicyFactory.IsOfficial(effectivePolicy) && Snapshot == "M2" && row.Runs >= 1000;
+            bool isSmokeOnly = row.Runs < 1000;
+            string decision = applicable ? assessment.Decision : "NotApplicable";
+            string officialVerdict = isOfficialMeasurement ? assessment.Decision : "NotOfficialSample";
+            int additional = !applicable ? 0 : (row.Runs < 1000 ? 1000 - row.Runs : assessment.Additional);
+            bool needsMore = applicable && additional > 0;
+            Field(b, "applicable", applicable ? "true" : "false", true, 4);
+            Field(b, "isOfficialMeasurement", isOfficialMeasurement ? "true" : "false", true, 4);
+            Field(b, "isSmokeOnly", isSmokeOnly ? "true" : "false", true, 4);
+            Field(b, "initialSampleTarget", "1000", true, 4);
+            Field(b, "maxSampleTarget", "4000", true, 4);
+            Field(b, "targetMin", "0.3", true, 4);
+            Field(b, "targetMax", "0.45", true, 4);
+            Field(b, "attempts", row.Runs.ToString(CultureInfo.InvariantCulture), true, 4);
+            Field(b, "validRuns", valid.ToString(CultureInfo.InvariantCulture), true, 4);
+            Field(b, "victories", row.Victories.ToString(CultureInfo.InvariantCulture), true, 4);
+            Field(b, "defeats", row.Defeats.ToString(CultureInfo.InvariantCulture), true, 4);
+            Field(b, "errors", nonValid.ToString(CultureInfo.InvariantCulture), true, 4);
+            Field(b, "errorRate", Num(row.Runs == 0 ? (double?)null : (double)nonValid / row.Runs), true, 4);
+            Field(b, "clearRate", Num(applicable ? assessment.Rate : (double?)null), true, 4);
+            Field(b, "wilsonLower", Num(applicable ? assessment.Lower : (double?)null), true, 4);
+            Field(b, "wilsonUpper", Num(applicable ? assessment.Upper : (double?)null), true, 4);
+            Field(b, "decision", Quote(decision), true, 4);
+            Field(b, "officialVerdict", Quote(officialVerdict), true, 4);
+            Field(b, "needsMoreSamples", needsMore ? "true" : "false", true, 4);
+            Field(b, "additionalSamples", additional.ToString(CultureInfo.InvariantCulture), false, 4);
         }
 
         static void AppendMeasured(StringBuilder b, List<SimReport> runs)
@@ -316,6 +476,27 @@ namespace DarkLegion.Sim
             }
         }
 
+        internal static (double? Rate, double? Lower, double? Upper, string Decision, int Additional) Assess(
+            int attempts, int victories, int defeats, int errors)
+        {
+            int valid = victories + defeats;
+            if (valid == 0) return (null, null, null, "Invalid", 0);
+            double rate = (double)victories / valid;
+            const double z = 1.959963984540054;
+            double adjustment = z * z / valid;
+            double center = (rate + adjustment / 2) / (1 + adjustment);
+            double radius = z * Math.Sqrt((rate * (1 - rate) + adjustment / 4) / valid) / (1 + adjustment);
+            double lower = Math.Max(0, center - radius);
+            double upper = Math.Min(1, center + radius);
+            string decision = 100L * errors > attempts ? "Invalid"
+                : upper < .30 ? "NoGo Low"
+                : lower > .45 ? "NoGo High"
+                : lower >= .30 && upper <= .45 ? "Go"
+                : "Inconclusive";
+            int additional = decision == "Inconclusive" ? Math.Max(0, Math.Min(1000, 4000 - attempts)) : 0;
+            return (rate, lower, upper, decision, additional);
+        }
+
         ClassRow Aggregate(string classId)
         {
             var runs = Runs.Where(r => r.ClassId == classId).ToList();
@@ -346,7 +527,8 @@ namespace DarkLegion.Sim
             }
             bool clearApplicable = Scope == "floor" && MaxFloor == 5;
             int victories = runs.Count(r => r.Status == "RunVictory");
-            double? clearRate = clearApplicable ? (double)victories / runs.Count : (double?)null;
+            int valid = victories + runs.Count(r => r.Status == "Defeat");
+            double? clearRate = clearApplicable && valid > 0 ? (double)victories / valid : (double?)null;
             string band = null;
             if (clearRate.HasValue)
             {
@@ -363,17 +545,17 @@ namespace DarkLegion.Sim
                 Defeats = runs.Count(r => r.Status == "Defeat"),
                 Stopped = runs.Count(r => r.Status == "Stopped"),
                 Errors = runs.Count(r => r.Status != "ScopeCompleted" && r.Status != "RunVictory" && r.Status != "Defeat" && r.Status != "Stopped"),
-                CompletedRate = (double)runs.Count(r => r.Status == "ScopeCompleted") / runs.Count,
+                CompletedRate = runs.Count == 0 ? 0 : (double)runs.Count(r => r.Status == "ScopeCompleted") / runs.Count,
                 RunClearRate = clearRate,
                 RunClearBand = band,
-                AvgNodes = runs.Average(r => (double)r.Run.NodesCompleted),
-                AvgFloor = runs.Average(r => (double)r.Run.FloorReached),
+                AvgNodes = runs.Count == 0 ? 0 : runs.Average(r => (double)r.Run.NodesCompleted),
+                AvgFloor = runs.Count == 0 ? 0 : runs.Average(r => (double)r.Run.FloorReached),
                 AvgTurns = battles.Count == 0 ? (double?)null : battles.Average(b => (double)b.Turns),
                 AvgNetHp = battles.Count == 0 ? (double?)null : battles.Average(b => (double)b.NetHp),
-                AvgEndHp = runs.Average(r => (double)r.Run.Hp),
-                AvgCards = runs.Average(r => (double)r.Battles.Sum(b => b.CardsPlayed)),
-                AvgSacrifices = runs.Average(r => (double)r.Battles.Sum(b => b.SacrificeCount)),
-                AvgFusions = runs.Average(r => (double)r.Battles.Sum(b => b.FusionCount)),
+                AvgEndHp = runs.Count == 0 ? 0 : runs.Average(r => (double)r.Run.Hp),
+                AvgCards = runs.Count == 0 ? 0 : runs.Average(r => (double)r.Battles.Sum(b => b.CardsPlayed)),
+                AvgSacrifices = runs.Count == 0 ? 0 : runs.Average(r => (double)r.Battles.Sum(b => b.SacrificeCount)),
+                AvgFusions = runs.Count == 0 ? 0 : runs.Average(r => (double)r.Battles.Sum(b => b.FusionCount)),
                 BattleCount = battles.Count,
                 LongBattles = battles.Count(b => b.Turns > 10),
                 CoreTurnLimits = runs.Count(r => r.Reason == "CoreTurnLimit"),

@@ -16,6 +16,13 @@ namespace DarkLegion.Tests.PlayMode
     /// </summary>
     public sealed class ShopShrineConsumablePlayModeTests
     {
+        static GameDataLoadResult TestCatalog()
+        {
+            string dir = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", "DesignData"));
+            var sheets = System.IO.Directory.GetFiles(dir, "*.json").ToDictionary(f => System.IO.Path.GetFileNameWithoutExtension(f), f => System.IO.File.ReadAllText(f));
+            return GameDataLoader.Load(GameData.FromJson(sheets));
+        }
+
         GameObject _root;
         Component _view;
         string _saveDirectory;
@@ -89,7 +96,7 @@ namespace DarkLegion.Tests.PlayMode
 
         IEnumerator PressNamed(string name) => Press(b => b.name == name, name);
 
-        SaveFileStore Store => new SaveFileStore(_saveDirectory);
+        SaveFileStore Store => new SaveFileStore(_saveDirectory, TestCatalog());
 
         RunState SaveAt(int floor, int stageIndex, Action<RunState> setup = null)
         {
@@ -101,7 +108,7 @@ namespace DarkLegion.Tests.PlayMode
             return run;
         }
 
-        static RunState Saved(SaveFileStore store) => RunSave.Restore(store.LoadRun());
+        static RunState Saved(SaveFileStore store) => RunSave.Restore(store.LoadRun(), TestCatalog());
 
         IEnumerator ContinueRun()
         {

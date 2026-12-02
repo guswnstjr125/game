@@ -9,6 +9,7 @@ namespace DarkLegion.Sim
     {
         Score,
         Greedy,
+        OfficialGreedy,
         Random,
         /// <summary>
         /// 정령사 비교용. 기존 Score·Greedy·Random 점수는 쓰지 않는다.
@@ -35,6 +36,9 @@ namespace DarkLegion.Sim
         readonly HashSet<string> _targeted = new HashSet<string>();
         bool _moved;
 
+        /// <summary>RULE-GREEDY-v2 (D-96): 공식 v1 규칙에 희생 허용 조건과 보상 중복·고비용 조건을 더한다. false면 v1과 같다.</summary>
+        public bool OfficialV2 { get; set; }
+
         public HeuristicPolicy(string name, string bias, PickKind kind, long seed)
         {
             Name = name;
@@ -49,9 +53,21 @@ namespace DarkLegion.Sim
         public string BlockReason { get; private set; }
         public IReadOnlyList<string> Notes => _notes;
         public PolicyTally Tally { get; } = new PolicyTally();
+        public System.Action<TraceEntry> TraceSink { get; set; }
+
+        void EmitTrace(TraceEntry entry)
+        {
+            if (TraceSink != null && entry != null) TraceSink(entry);
+        }
+
+        int _lastMainTurn = -1;
+        int _lastMainHp;
+        int? _previousMainHp;
 
         public void BeginBattle()
         {
+            _lastMainTurn = -1;
+            _previousMainHp = null;
             RejectedPlays = 0;
             HitActionLimit = false;
             BlockReason = null;
@@ -61,6 +77,13 @@ namespace DarkLegion.Sim
 
         public void PlayMainPhase(BattleContext ctx, int maxActions)
         {
+            // D-100: 이번 메인 시작 HP는 다음 턴에만 비교 기준이 된다.
+            if (Name == PolicyFactory.OfficialPolicyV4 && ctx.Player != null)
+            {
+                _previousMainHp = _lastMainTurn == ctx.Turn - 1 ? _lastMainHp : (int?)null;
+                _lastMainTurn = ctx.Turn;
+                _lastMainHp = ctx.Player.CurrentHP;
+            }
             HitActionLimit = false;
             BlockReason = null;
             _commanded.Clear();
@@ -85,7 +108,7 @@ namespace DarkLegion.Sim
                 }
 
                 var drafts = Build(ctx, banned);
-                var pick = Select(ctx, drafts, step);
+                var pick = Select(ctx, drafts, step, banned);
                 if (pick == null) return;
 
                 string before = Fingerprint(ctx);
@@ -132,16 +155,19 @@ namespace DarkLegion.Sim
                         BlockReason = "WaitingDiscard";
                         return false;
                     }
+                    EmitTrace(new TraceEntry { Kind = "discard", Turn = ctx.Turn, Action = "discard", CardId = card.CardId, InstanceId = card.InstanceId });
                     continue;
                 }
                 if (ctx.State == BattleState.WaitingReplace)
                 {
                     var front = ctx.Field.At(TeamType.Player, SlotPosition.Front) as RuntimeMonster;
+                    string targetKey = front == null ? null : StableUnit(ctx, front);
                     if (front == null || !ctx.Field.ResolveReplace(front, ctx))
                     {
                         BlockReason = "WaitingReplace";
                         return false;
                     }
+                    EmitTrace(new TraceEntry { Kind = "replace", Turn = ctx.Turn, Action = "replace", CardId = front.DataId, Target = targetKey });
                     ctx.Queue.Process();
                     continue;
                 }
@@ -160,6 +186,8 @@ namespace DarkLegion.Sim
         public int ChooseRewardCard(CardCatalog cards, string classId, IReadOnlyList<string> deck, string[] choices)
         {
             if (choices == null || choices.Length == 0) return -1;
+            if (_kind == PickKind.OfficialGreedy && OfficialV2) return ChooseOfficialRewardCardV2(cards, classId, deck, choices);
+            if (_kind == PickKind.OfficialGreedy) return ChooseOfficialRewardCard(cards, classId, choices);
             var have = new HashSet<string>();
             if (deck != null)
             {
@@ -182,6 +210,7 @@ namespace DarkLegion.Sim
         public int ChooseRewardRelic(string classId, IReadOnlyList<string> owned, string[] choices)
         {
             if (choices == null || choices.Length == 0) return -1;
+            if (_kind == PickKind.OfficialGreedy) return ChooseOfficialRewardRelic(owned, choices);
             int best = 0;
             int bestScore = int.MinValue;
             for (int i = 0; i < choices.Length; i++)
@@ -195,6 +224,134 @@ namespace DarkLegion.Sim
                 }
             }
             return best;
+        }
+
+        internal static int ChooseOfficialRewardCard(CardCatalog cards, string classId, string[] choices)
+        {
+            if (choices == null || choices.Length == 0) return -1;
+            int best = 0;
+            for (int i = 1; i < choices.Length; i++)
+            {
+                if (CompareOfficialCard(cards, classId, choices[i], choices[best]) < 0)
+                    best = i;
+            }
+            return best;
+        }
+
+        static int CompareOfficialCard(CardCatalog cards, string classId, string aId, string bId)
+        {
+            var a = cards == null ? null : cards.Get(aId);
+            var b = cards == null ? null : cards.Get(bId);
+            int classA = a != null && a.Class == classId ? 0 : 1;
+            int classB = b != null && b.Class == classId ? 0 : 1;
+            if (classA != classB) return classA.CompareTo(classB);
+            int rarity = RarityRank(b == null ? null : b.Rarity).CompareTo(RarityRank(a == null ? null : a.Rarity));
+            if (rarity != 0) return rarity;
+            return string.CompareOrdinal(aId, bId);
+        }
+
+        static int RarityRank(string rarity)
+        {
+            switch (rarity)
+            {
+                case "L": return 4;
+                case "R": return 3;
+                case "U": return 2;
+                case "C": return 1;
+                default: return 0;
+            }
+        }
+
+        internal static int ChooseOfficialRewardRelic(IReadOnlyList<string> owned, string[] choices)
+        {
+            if (choices == null || choices.Length == 0) return -1;
+            int best = 0;
+            for (int i = 1; i < choices.Length; i++)
+            {
+                bool aOwned = owned != null && owned.Contains(choices[i]);
+                bool bOwned = owned != null && owned.Contains(choices[best]);
+                if (aOwned != bOwned)
+                {
+                    if (!aOwned) best = i;
+                    continue;
+                }
+                if (string.CompareOrdinal(choices[i], choices[best]) < 0)
+                    best = i;
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// v2 희생 허용 (D-96, `45` §4): 얻을 Crystal(현재 + 예상 획득)로 지금 못 내는 손패 카드를 낼 수 있을 때만.
+        /// 그 카드가 몬스터면 대상이 토큰이거나, 카드 레벨이 더 높거나, 대상 기본 ATK 0·카드 ATK &gt; 0일 때만.
+        /// 스킬·액션이면 대상이 소모용이거나 기본 ATK 0일 때만. 지금 낼 수 있는 카드와 저주는 근거가 아니다.
+        /// </summary>
+        static bool SacrificeEnablesPlay(BattleContext ctx, RuntimeMonster victim, int gain)
+        {
+            int crystal = ctx.Player.CurrentCrystal;
+            int after = crystal + gain;
+            int freeNow = FreeSlots(ctx).Count;
+            var victimDef = ctx.Cards.Get(victim.DataId);
+            int victimAtk = victimDef == null ? 0 : victimDef.Atk;
+            foreach (var card in ctx.Player.Deck.Hand)
+            {
+                var def = ctx.Cards.Get(card.CardId);
+                if (def == null || def.Type == CardType.Curse) continue;
+                int cost = def.CostFor(card.Upgraded);
+                bool monster = def.Type == CardType.Monster;
+                bool playableNow = cost <= crystal && (!monster || freeNow > 0);
+                if (playableNow || cost > after) continue;
+                if (monster)
+                {
+                    if (victim.IsToken || def.Level > victim.Level || (victimAtk == 0 && def.Atk > 0)) return true;
+                }
+                else if (IsFodder(victim) || victimAtk == 0) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// v2 보상 (D-96, `45` §4): 덱에 같은 카드 ID가 2장 이상이면 제외하고, 모두 제외면 건너뛴다(-1).
+        /// 남은 후보는 클래스 카드 → 덱의 비용 3 이상 비저주 카드가 2장 이상이면 비용 3 이상 후순위 → 보유 수 → 희귀도 → ID.
+        /// </summary>
+        internal static int ChooseOfficialRewardCardV2(CardCatalog cards, string classId, IReadOnlyList<string> deck, string[] choices)
+        {
+            var copies = new Dictionary<string, int>();
+            int highCost = 0;
+            if (deck != null)
+            {
+                foreach (var id in deck)
+                {
+                    copies[id] = copies.TryGetValue(id, out var n) ? n + 1 : 1;
+                    var d = cards == null ? null : cards.Get(id);
+                    if (d != null && d.Type != CardType.Curse && d.CostFor(false) >= 3) highCost++;
+                }
+            }
+            int best = -1;
+            for (int i = 0; i < choices.Length; i++)
+            {
+                if (copies.TryGetValue(choices[i], out var c) && c >= 2) continue;
+                if (best < 0 || CompareOfficialCardV2(cards, classId, choices[i], choices[best], copies, highCost) < 0) best = i;
+            }
+            return best;
+        }
+
+        static int CompareOfficialCardV2(CardCatalog cards, string classId, string aId, string bId, Dictionary<string, int> copies, int highCost)
+        {
+            var a = cards == null ? null : cards.Get(aId);
+            var b = cards == null ? null : cards.Get(bId);
+            int classA = a != null && a.Class == classId ? 0 : 1;
+            int classB = b != null && b.Class == classId ? 0 : 1;
+            if (classA != classB) return classA.CompareTo(classB);
+            int heavyA = a != null && highCost >= 2 && a.CostFor(false) >= 3 ? 1 : 0;
+            int heavyB = b != null && highCost >= 2 && b.CostFor(false) >= 3 ? 1 : 0;
+            if (heavyA != heavyB) return heavyA.CompareTo(heavyB);
+            int countA = copies.TryGetValue(aId, out var x) ? x : 0;
+            int countB = copies.TryGetValue(bId, out var y) ? y : 0;
+            if (countA != countB) return countA.CompareTo(countB);
+            int rarity = RarityRank(b == null ? null : b.Rarity).CompareTo(RarityRank(a == null ? null : a.Rarity));
+            if (rarity != 0) return rarity;
+            return string.CompareOrdinal(aId, bId);
         }
 
         int RewardScore(CardCatalog cards, string classId, string id, HashSet<string> have)
@@ -237,10 +394,17 @@ namespace DarkLegion.Sim
             public int Level;
             public int EstimatedDamage;
             public int CrystalGain;
+            public int SurvivalValue;
+            public int KillCount;
+            public int EffectiveDamage;
+            public int EffectiveCrystalGain;
+            public int SacrificeLevel;
+            public int NetCrystalGain => EffectiveCrystalGain - Cost;
             public int TargetHp;
             public bool Survival;
             public bool Kill;
             public bool IsSummon;
+            public bool IsCurse;
             public bool Fodder;
             public bool HasTarget;
             public int Slot = -1;
@@ -253,6 +417,11 @@ namespace DarkLegion.Sim
             foreach (var draft in Enumerate(ctx))
             {
                 if (banned.Contains(draft.Key)) continue;
+                if (_kind == PickKind.OfficialGreedy)
+                {
+                    list.Add(draft);
+                    continue;
+                }
                 draft.Score = ScoreOf(ctx, draft);
                 if (draft.Score <= 0) continue;
                 list.Add(draft);
@@ -287,7 +456,10 @@ namespace DarkLegion.Sim
                 foreach (var draft in SkillDrafts(ctx, card, def, handler, cost)) yield return draft;
             }
             foreach (var draft in SacrificeDrafts(ctx)) yield return draft;
-            foreach (var draft in FusionDrafts(ctx)) yield return draft;
+            if (_kind != PickKind.OfficialGreedy)
+            {
+                foreach (var draft in FusionDrafts(ctx)) yield return draft;
+            }
             foreach (var draft in CommandDrafts(ctx)) yield return draft;
         }
 
@@ -325,6 +497,7 @@ namespace DarkLegion.Sim
                         Apply = () => Play(ctx, capturedCard, capturedTarget, capturedSlot, null, true)
                     };
                     FillCardFlags(ctx, def, card, target, draft);
+                    if (_kind == PickKind.OfficialGreedy) EvaluateOfficialCard(ctx, def, card, target, null, draft);
                     yield return draft;
                 }
             }
@@ -363,8 +536,8 @@ namespace DarkLegion.Sim
             if (harm && _kind != PickKind.Random) yield break;
             foreach (var target in targets)
             {
-                if (def.Id == "NEC_ACT_001" && _kind != PickKind.Random && !(target is RuntimeMonster rite && IsFodder(rite))) continue;
-                if (def.Id == "NEC_SKL_001" && _kind != PickKind.Random && !(target is RuntimeMonster soul && IsFodder(soul))) continue;
+                if (def.Id == "NEC_ACT_001" && _kind != PickKind.Random && _kind != PickKind.OfficialGreedy && !(target is RuntimeMonster rite && IsFodder(rite))) continue;
+                if (def.Id == "NEC_SKL_001" && _kind != PickKind.Random && _kind != PickKind.OfficialGreedy && !(target is RuntimeMonster soul && IsFodder(soul))) continue;
                 foreach (var chosen in chosenCards)
                 {
                     var play = new CardPlay { Card = card, Def = def, Target = target, ChosenCard = chosen };
@@ -378,6 +551,7 @@ namespace DarkLegion.Sim
                         Kind = "play",
                         CardId = def.Id,
                         Cost = cost,
+                        IsCurse = def.Type == CardType.Curse,
                         Fodder = target is RuntimeMonster fodder && IsFodder(fodder),
                         TargetHp = target == null ? 0 : target.CurrentHP,
                         CrystalGain = def.Id == "NEC_ACT_001" && target is RuntimeMonster victim
@@ -386,6 +560,7 @@ namespace DarkLegion.Sim
                         Apply = () => Play(ctx, card, capturedTarget, null, capturedChosen, false)
                     };
                     FillCardFlags(ctx, def, card, target, draft);
+                    if (_kind == PickKind.OfficialGreedy) EvaluateOfficialCard(ctx, def, card, target, chosen, draft);
                     if (harm) draft.Survival = false;
                     yield return draft;
                 }
@@ -397,25 +572,30 @@ namespace DarkLegion.Sim
             bool want = WantsCrystal(ctx) || FieldBlocked(ctx);
             foreach (var ally in LivingAllies(ctx))
             {
-                if (ally.SacrificeReserved || ally.IsSoulbound) continue;
+                if (ally.SacrificeReserved || ally.IsSoulbound || !ctx.Field.PositionOf(ally).HasValue) continue;
                 if (_kind == PickKind.Random) { }
-                else if (_kind == PickKind.Greedy)
+                else if (_kind == PickKind.Greedy || _kind == PickKind.OfficialGreedy)
                 {
                     if (!want) continue;
                 }
                 else if (!want || !IsFodder(ally)) continue;
                 var captured = ally;
+                int gain = SacrificeAction.PreviewGain(ctx, ally);
+                if (_kind == PickKind.OfficialGreedy && OfficialV2 && !SacrificeEnablesPlay(ctx, ally, gain)) continue;
                 yield return new Draft
                 {
                     Key = "sacrifice:" + StableUnit(ctx, ally),
                     Kind = "sacrifice",
                     CardId = ally.DataId,
                     Level = ally.Level,
-                    CrystalGain = SacrificeAction.PreviewGain(ctx, ally),
+                    CrystalGain = gain,
+                    EffectiveCrystalGain = gain,
+                    SacrificeLevel = ally.Level,
                     TargetHp = ally.CurrentHP,
                     Fodder = IsFodder(ally),
                     Apply = () =>
                     {
+                        string targetKey = StableUnit(ctx, captured);
                         var result = ctx.Sacrifice(captured);
                         if (result != SacrificeResult.Ok)
                         {
@@ -423,10 +603,42 @@ namespace DarkLegion.Sim
                             return false;
                         }
                         Tally.Sacrifices++;
+                        EmitTrace(new TraceEntry
+                        {
+                            Kind = "action",
+                            Turn = ctx.Turn,
+                            Action = "sacrifice",
+                            CardId = captured.DataId,
+                            InstanceId = captured.SourceCard == null ? (int?)null : captured.SourceCard.InstanceId,
+                            Target = targetKey
+                        });
                         return true;
                     }
                 };
             }
+        }
+
+        internal static (RuntimeCard First, RuntimeCard Second, string Recipe)? SelectOfficialFusion(BattleContext ctx)
+        {
+            if (ctx.Fusion == null) return null;
+            var hand = ctx.Player.Deck.Hand.OrderBy(card => card.InstanceId).ToArray();
+            (RuntimeCard First, RuntimeCard Second, string Recipe)? best = null;
+            for (int first = 0; first < hand.Length; first++)
+            for (int second = first + 1; second < hand.Length; second++)
+            {
+                var a = hand[first];
+                var b = hand[second];
+                if (!ctx.Fusion.TryGetFixed(a.CardId, b.CardId, out var recipe, out _)) continue;
+                if (FusionSystem.Validate(ctx, a, b) != FusionError.None)
+                {
+                    if (FusionSystem.Validate(ctx, b, a) != FusionError.None) continue;
+                    (a, b) = (b, a);
+                }
+                // 숫자형 재료 쌍 순으로 순회하므로 같은 레시피의 첫 합법 조합을 유지한다.
+                if (!best.HasValue || string.CompareOrdinal(recipe, best.Value.Recipe) < 0)
+                    best = (a, b, recipe);
+            }
+            return best;
         }
 
         IEnumerable<Draft> FusionDrafts(BattleContext ctx)
@@ -457,6 +669,17 @@ namespace DarkLegion.Sim
                                 return false;
                             }
                             Tally.Fusions++;
+                            EmitTrace(new TraceEntry
+                            {
+                                Kind = "action",
+                                Turn = ctx.Turn,
+                                Action = "fuse",
+                                CardId = capturedA.CardId + "+" + capturedB.CardId,
+                                InstanceId = capturedA.InstanceId,
+                                SecondInstanceId = capturedB.InstanceId,
+                                RecipeId = outcome.RecipeId,
+                                ResultId = outcome.Result == null ? null : outcome.Result.CardId
+                            });
                             return true;
                         }
                     };
@@ -468,6 +691,8 @@ namespace DarkLegion.Sim
         {
             var desired = DesiredCommand(ctx);
             var enemies = ctx.Enemies.Where(e => e.IsTargetable).OrderBy(e => e.CurrentHP).ThenBy(e => e.UnitId, System.StringComparer.Ordinal).ToList();
+            if (_kind == PickKind.OfficialGreedy && Name == PolicyFactory.OfficialPolicyV4)
+                enemies = enemies.OrderByDescending(e => enemies.Any(child => object.ReferenceEquals(child.SummonedBy, e))).ToList();
             foreach (var ally in LivingAllies(ctx))
             {
                 if (!ally.Statuses.CanAct) continue;
@@ -524,9 +749,18 @@ namespace DarkLegion.Sim
                         Score = forward ? 1 : 1,
                         Apply = () =>
                         {
+                            string unitKey = StableUnit(ctx, captured);
                             if (!ctx.TryMoveAlly(captured, capturedSlot)) return false;
                             _moved = true;
                             Tally.Moves++;
+                            EmitTrace(new TraceEntry
+                            {
+                                Kind = "action",
+                                Turn = ctx.Turn,
+                                Action = "move",
+                                CardId = captured.DataId,
+                                Target = unitKey + "->" + capturedSlot
+                            });
                             return true;
                         }
                     };
@@ -538,16 +772,29 @@ namespace DarkLegion.Sim
         {
             var captured = ally;
             var capturedCmd = cmd;
+            int defendShield = cmd == UnitCommand.Defend && !ally.IsDead && ally.Statuses.CanAct
+                ? System.Math.Min(TurnFlow.DefendShieldBase + ally.EffectiveDefense, System.Math.Max(0, StatusContainer.MaxShield - ally.Shield))
+                : 0;
             return new Draft
             {
                 Key = "command:" + StableUnit(ctx, ally) + ":" + cmd,
                 Kind = "command",
+                SurvivalValue = _kind == PickKind.OfficialGreedy ? defendShield : 0,
                 Apply = () =>
                 {
+                    string unitKey = StableUnit(ctx, captured);
                     if (!ctx.SetCommand(captured, capturedCmd)) return false;
                     _commanded.Add(captured.UnitId);
                     _targeted.Add(captured.UnitId);
                     Tally.Commands++;
+                    EmitTrace(new TraceEntry
+                    {
+                        Kind = "action",
+                        Turn = ctx.Turn,
+                        Action = "command",
+                        CardId = captured.DataId,
+                        Target = unitKey + ":" + capturedCmd
+                    });
                     return true;
                 }
             };
@@ -564,17 +811,28 @@ namespace DarkLegion.Sim
                 TargetHp = enemy.CurrentHP,
                 Apply = () =>
                 {
+                    string allyKey = StableUnit(ctx, captured);
+                    string enemyKey = StableUnit(ctx, capturedEnemy);
                     if (!ctx.SetAttackTarget(captured, capturedEnemy)) return false;
                     _commanded.Add(captured.UnitId);
                     _targeted.Add(captured.UnitId);
                     Tally.Commands++;
+                    EmitTrace(new TraceEntry
+                    {
+                        Kind = "action",
+                        Turn = ctx.Turn,
+                        Action = "target",
+                        CardId = captured.DataId,
+                        Target = allyKey + "->" + enemyKey
+                    });
                     return true;
                 }
             };
         }
 
-        Draft Select(BattleContext ctx, List<Draft> drafts, int step)
+        Draft Select(BattleContext ctx, List<Draft> drafts, int step, HashSet<string> banned)
         {
+            if (_kind == PickKind.OfficialGreedy) return SelectOfficialGreedy(ctx, drafts, banned);
             if (drafts.Count == 0) return null;
             if (_kind == PickKind.Random)
             {
@@ -588,6 +846,508 @@ namespace DarkLegion.Sim
                 return score != 0 ? score : string.CompareOrdinal(a.Key, b.Key);
             });
             return drafts[0];
+        }
+
+        Draft SelectOfficialGreedy(BattleContext ctx, List<Draft> drafts, HashSet<string> banned)
+        {
+            // 1. HP 30% 미만 생존: V > 0 -> V/D desc, V desc, C asc, ordinal Key asc
+            if (IsLowHp(ctx))
+            {
+                Draft survival = BestBy(drafts.Where(d => d.SurvivalValue > 0), CompareSurvival);
+                if (survival != null) return survival;
+            }
+            // 2. 처치: K > 0 -> K desc, C asc, E desc, ordinal Key asc
+            Draft kill = BestBy(drafts.Where(d => d.KillCount > 0), CompareKill);
+            if (kill != null) return kill;
+            // 3. Lv3 이상 소환: Level desc, C asc, ordinal Key asc
+            Draft lv3 = BestBy(drafts.Where(d => d.IsSummon && d.Level >= 3), CompareSummon);
+            if (lv3 != null) return lv3;
+            // 4. 희생·Crystal: G = EffectiveCrystalGain - C > 0 -> G desc, SacrificeLevel asc, C asc, ordinal Key asc
+            Draft crystal = BestBy(drafts.Where(d => d.NetCrystalGain > 0), CompareCrystal);
+            if (crystal != null) return crystal;
+            // 5. 공격: E > 0 -> E/D desc, E desc, C asc, ordinal Key asc
+            Draft attack = BestBy(drafts.Where(d => d.EffectiveDamage > 0), CompareAttack);
+            if (attack != null) return attack;
+
+            // 6. 고정 융합 (D-93, 45 §10): 다섯 단계에 후보가 없을 때만 평가, 랜덤 융합 생략
+            var fusion = SelectOfficialFusion(ctx);
+            if (fusion.HasValue)
+            {
+                var a = fusion.Value.First;
+                var b = fusion.Value.Second;
+                int minId = System.Math.Min(a.InstanceId, b.InstanceId);
+                int maxId = System.Math.Max(a.InstanceId, b.InstanceId);
+                string key = "fuse:" + fusion.Value.Recipe + ":" + minId + ":" + maxId;
+                if (banned == null || !banned.Contains(key))
+                {
+                    int level = ctx.Cards.Get(a.CardId).Level;
+                    return new Draft
+                    {
+                        Key = key,
+                        Kind = "fuse",
+                        Cost = FusionSystem.CostFor(level),
+                        Level = level,
+                        Apply = () =>
+                        {
+                            var outcome = ctx.Fuse(a, b);
+                            if (!outcome.Ok)
+                            {
+                                Reject("fuse");
+                                return false;
+                            }
+                            Tally.Fusions++;
+                            EmitTrace(new TraceEntry
+                            {
+                                Kind = "action",
+                                Turn = ctx.Turn,
+                                Action = "fuse",
+                                CardId = a.CardId + "+" + b.CardId,
+                                InstanceId = a.InstanceId,
+                                SecondInstanceId = b.InstanceId,
+                                RecipeId = outcome.RecipeId,
+                                ResultId = outcome.Result == null ? null : outcome.Result.CardId
+                            });
+                            return true;
+                        }
+                    };
+                }
+            }
+
+            // 7. 잔여 합법 행동 폴백 (비저주 소환 → 비저주 스킬·액션 → 커맨드·타겟·이동)
+            Draft summon = BestBy(drafts.Where(d => d.IsSummon), CompareSummon);
+            if (summon != null) return summon;
+            Draft utility = BestBy(drafts.Where(d => d.Kind == "play" && !d.IsSummon && !d.IsCurse), CompareUtility);
+            if (utility != null) return utility;
+            return BestBy(drafts.Where(d => d.Kind == "target" || d.Kind == "command" || d.Kind == "move"),
+                (a, b) => string.CompareOrdinal(a.Key, b.Key));
+        }
+
+        static Draft BestBy(IEnumerable<Draft> source, System.Comparison<Draft> compare)
+        {
+            Draft best = null;
+            foreach (var draft in source)
+            {
+                if (best == null || compare(draft, best) < 0) best = draft;
+            }
+            return best;
+        }
+
+        static int CompareRatioDesc(int valueA, int costA, int valueB, int costB)
+        {
+            long dA = System.Math.Max(1, costA);
+            long dB = System.Math.Max(1, costB);
+            long lhs = (long)valueA * dB;
+            long rhs = (long)valueB * dA;
+            return rhs.CompareTo(lhs);
+        }
+
+        static int CompareSurvival(Draft a, Draft b)
+        {
+            int ratio = CompareRatioDesc(a.SurvivalValue, a.Cost, b.SurvivalValue, b.Cost);
+            if (ratio != 0) return ratio;
+            int value = b.SurvivalValue.CompareTo(a.SurvivalValue);
+            if (value != 0) return value;
+            int cost = a.Cost.CompareTo(b.Cost);
+            if (cost != 0) return cost;
+            return string.CompareOrdinal(a.Key, b.Key);
+        }
+
+        static int CompareKill(Draft a, Draft b)
+        {
+            int kills = b.KillCount.CompareTo(a.KillCount);
+            if (kills != 0) return kills;
+            int cost = a.Cost.CompareTo(b.Cost);
+            if (cost != 0) return cost;
+            int dmg = b.EffectiveDamage.CompareTo(a.EffectiveDamage);
+            if (dmg != 0) return dmg;
+            return string.CompareOrdinal(a.Key, b.Key);
+        }
+
+        static int CompareSummon(Draft a, Draft b)
+        {
+            int level = b.Level.CompareTo(a.Level);
+            if (level != 0) return level;
+            int cost = a.Cost.CompareTo(b.Cost);
+            if (cost != 0) return cost;
+            return string.CompareOrdinal(a.Key, b.Key);
+        }
+
+        static int CompareCrystal(Draft a, Draft b)
+        {
+            int gain = b.NetCrystalGain.CompareTo(a.NetCrystalGain);
+            if (gain != 0) return gain;
+            int sacLevel = a.SacrificeLevel.CompareTo(b.SacrificeLevel);
+            if (sacLevel != 0) return sacLevel;
+            int cost = a.Cost.CompareTo(b.Cost);
+            if (cost != 0) return cost;
+            return string.CompareOrdinal(a.Key, b.Key);
+        }
+
+        static int CompareAttack(Draft a, Draft b)
+        {
+            int ratio = CompareRatioDesc(a.EffectiveDamage, a.Cost, b.EffectiveDamage, b.Cost);
+            if (ratio != 0) return ratio;
+            int dmg = b.EffectiveDamage.CompareTo(a.EffectiveDamage);
+            if (dmg != 0) return dmg;
+            int cost = a.Cost.CompareTo(b.Cost);
+            if (cost != 0) return cost;
+            return string.CompareOrdinal(a.Key, b.Key);
+        }
+
+        static int CompareUtility(Draft a, Draft b)
+        {
+            int cost = a.Cost.CompareTo(b.Cost);
+            if (cost != 0) return cost;
+            return string.CompareOrdinal(a.Key, b.Key);
+        }
+
+        static bool IsLowHp(BattleContext ctx)
+        {
+            int max = ctx.Player == null ? 0 : ctx.Player.MaxHP.FinalValue;
+            return max > 0 && (long)ctx.Player.CurrentHP * 100L < (long)max * 30L;
+        }
+
+        static void EvaluateOfficialCard(BattleContext ctx, CardDefinition def, RuntimeCard card, RuntimeUnit target, RuntimeCard chosen, Draft draft)
+        {
+            // 1) 확정 피해·처치 (보호막·피해 감소·초과 피해 제외, 다중 대상·다단 공격 중복 계산 방지)
+            var sim = new Dictionary<RuntimeEnemy, (int Shield, int Hp)>();
+            foreach (var enemy in ctx.Enemies)
+            {
+                if (enemy.IsTargetable) sim[enemy] = (enemy.Shield, enemy.CurrentHP);
+            }
+            int kills = 0;
+            int effDamage = 0;
+            int pendingCrown = ctx.PendingDeathCrownDamage;
+            int lifeDrainDealt = 0;
+
+            switch (def.Id)
+            {
+                case "ELE_ACT_001":
+                    if (target is RuntimeEnemy blastTarget)
+                    {
+                        var pos = ctx.Field.PositionOf(blastTarget);
+                        SimHit(ctx, sim, blastTarget, (int)def.Param("Damage", card.Upgraded, 0),
+                            ref kills, ref effDamage, ref pendingCrown);
+                        if (pos.HasValue && sim.TryGetValue(blastTarget, out var blastAfter) && blastAfter.Hp <= 0)
+                        {
+                            int splash = (int)def.Param("OnKillSplash", card.Upgraded, 0);
+                            foreach (var e in ctx.Enemies)
+                            {
+                                if (e == blastTarget || !e.IsTargetable) continue;
+                                var ePos = ctx.Field.PositionOf(e);
+                                if (ePos.HasValue && System.Math.Abs((int)ePos.Value - (int)pos.Value) == 1)
+                                    SimHit(ctx, sim, e, splash, ref kills, ref effDamage, ref pendingCrown);
+                            }
+                        }
+                    }
+                    break;
+                case "ELE_ACT_002":
+                    {
+                        int baseDmg = (int)def.Param("Damage", card.Upgraded, 0);
+                        int burnBonus = (int)def.Param("BurnedBonus", card.Upgraded, 0);
+                        foreach (var e in ctx.Enemies)
+                        {
+                            if (!e.IsTargetable) continue;
+                            int dmg = baseDmg + (e.Statuses.Has(StatusType.Burn) ? burnBonus : 0);
+                            SimHit(ctx, sim, e, dmg, ref kills, ref effDamage, ref pendingCrown);
+                        }
+                    }
+                    break;
+                case "ELE_ACT_004":
+                    foreach (var e in ctx.Enemies)
+                    {
+                        if (!e.IsTargetable) continue;
+                        int burn = e.Statuses.Stacks(StatusType.Burn);
+                        if (burn > 0)
+                            SimHit(ctx, sim, e, burn, ref kills, ref effDamage, ref pendingCrown, isStatusTick: true);
+                    }
+                    break;
+                case "BEA_SKL_002":
+                    if (target is RuntimeEnemy packTarget)
+                    {
+                        int perAlly = (int)def.Param("DamagePerAlly", card.Upgraded, 0);
+                        foreach (var ally in ctx.Allies)
+                        {
+                            if (ally.IsDead || ctx.Cards.Get(ally.DataId)?.Class != "BEA") continue;
+                            SimHit(ctx, sim, packTarget, perAlly, ref kills, ref effDamage, ref pendingCrown);
+                        }
+                    }
+                    break;
+                case "BEA_ACT_001":
+                case "HOL_SKL_003":
+                    if (target is RuntimeEnemy singleTarget)
+                        SimHit(ctx, sim, singleTarget, (int)def.Param("Damage", card.Upgraded, 0),
+                            ref kills, ref effDamage, ref pendingCrown);
+                    break;
+                case "BEA_ACT_002":
+                    {
+                        int extra = (int)def.Param("ExtraAttackDamage", card.Upgraded, 0);
+                        foreach (var ally in ctx.Allies)
+                        {
+                            if (ally.IsDead || !ally.Statuses.CanAct || ctx.Cards.Get(ally.DataId)?.Class != "BEA") continue;
+                            var chargeTarget = SimDefaultAllyTarget(ctx, sim);
+                            if (chargeTarget == null) break;
+                            SimHit(ctx, sim, chargeTarget, ctx.EffectiveAttack(ally) + extra,
+                                ref kills, ref effDamage, ref pendingCrown, isAttack: true, source: ally);
+                        }
+                    }
+                    break;
+                case "HOL_ACT_001":
+                    if (target is RuntimeEnemy judgeTarget)
+                    {
+                        SimHit(ctx, sim, judgeTarget, (int)def.Param("Damage", card.Upgraded, 0),
+                            ref kills, ref effDamage, ref pendingCrown);
+                        if (sim.TryGetValue(judgeTarget, out var afterJudge) && afterJudge.Hp > 0 && !judgeTarget.Flags.Invincible && !judgeTarget.IsBoss)
+                        {
+                            int threshold = (int)def.Param("ExecuteThreshold", card.Upgraded, 0);
+                            if (threshold > 0)
+                            {
+                                int effectiveThreshold = System.Math.Min(45, threshold + (ctx.Relics.Contains("REL_BOSS_4F") ? 5 : 0));
+                                if ((long)afterJudge.Hp * 100L <= (long)judgeTarget.MaxHP.FinalValue * effectiveThreshold)
+                                    SimHit(ctx, sim, judgeTarget, afterJudge.Hp, ref kills, ref effDamage, ref pendingCrown, isStatusTick: true, ignoreShield: true);
+                            }
+                        }
+                    }
+                    break;
+                case "HOL_ACT_002":
+                    if (target is RuntimeEnemy finalTarget && sim.TryGetValue(finalTarget, out var finalState) && finalState.Hp > 0 && !finalTarget.Flags.Invincible)
+                        SimHit(ctx, sim, finalTarget, finalState.Hp, ref kills, ref effDamage, ref pendingCrown, isStatusTick: true, ignoreShield: true);
+                    break;
+                case "NEC_ACT_003":
+                    {
+                        double mult = def.Param("DamageMult", card.Upgraded, 1.0);
+                        foreach (var ally in ctx.Allies)
+                        {
+                            if (ally.IsDead) continue;
+                            var pos = ctx.Field.PositionOf(ally);
+                            RuntimeEnemy vortexTarget = null;
+                            if (pos.HasValue && ctx.Field.At(TeamType.Enemy, pos.Value) is RuntimeEnemy opposite
+                                && sim.TryGetValue(opposite, out var oppState) && oppState.Hp > 0)
+                                vortexTarget = opposite;
+                            else
+                                vortexTarget = SimFrontLine(ctx, sim);
+                            if (vortexTarget == null) continue;
+                            int dmg = (int)System.Math.Floor(ally.CurrentHP * mult);
+                            SimHit(ctx, sim, vortexTarget, dmg, ref kills, ref effDamage, ref pendingCrown);
+                        }
+                    }
+                    break;
+                case "NEC_ACT_004":
+                    if (target is RuntimeEnemy drainTarget)
+                        lifeDrainDealt = SimHit(ctx, sim, drainTarget, (int)def.Param("Damage", card.Upgraded, 15),
+                            ref kills, ref effDamage, ref pendingCrown);
+                    break;
+                case "BEA_MON_001":
+                    {
+                        int hits = (int)MonsterParam(def, "OnSummon/Attack");
+                        int atk = card.Upgraded && def.UpAtk.HasValue ? def.UpAtk.Value : def.Atk;
+                        if (ctx.Relics.Contains("REL_UNC_002"))
+                            atk += System.Math.Min(RelicEffects.SealMaxBonus, ctx.Enemies.Count(e => !e.IsDead && e.Statuses.Has(StatusType.Burn)));
+                        for (int i = 0; i < hits; i++)
+                        {
+                            var front = SimFrontLine(ctx, sim);
+                            if (front == null) break;
+                            SimHit(ctx, sim, front, atk, ref kills, ref effDamage, ref pendingCrown);
+                        }
+                    }
+                    break;
+                default:
+                    {
+                        int genericDmg = (int)def.Param("Damage", card.Upgraded, 0);
+                        if (genericDmg > 0)
+                        {
+                            if (target is RuntimeEnemy one)
+                                SimHit(ctx, sim, one, genericDmg, ref kills, ref effDamage, ref pendingCrown);
+                            else if (target == null)
+                            {
+                                foreach (var e in ctx.Enemies)
+                                {
+                                    if (e.IsTargetable)
+                                        SimHit(ctx, sim, e, genericDmg, ref kills, ref effDamage, ref pendingCrown);
+                                }
+                            }
+                        }
+                    }
+                    break;
+            }
+
+            draft.KillCount = kills;
+            draft.EffectiveDamage = effDamage;
+            draft.Kill = kills > 0;
+            draft.EstimatedDamage = effDamage;
+
+            // 2) 확정 생존 V (실제 회복 가능 HP + 상한·유지 반영 추가 유효 보호막, 중복 계산 방지)
+            var healRoom = new Dictionary<RuntimeUnit, int>();
+            var shieldRoom = new Dictionary<RuntimeUnit, int>();
+            int AddHeal(RuntimeUnit unit, int amount)
+            {
+                if (unit == null || unit.IsDead || unit.Flags.CannotHeal || amount <= 0) return 0;
+                if (!healRoom.TryGetValue(unit, out int room))
+                    room = System.Math.Max(0, unit.MaxHP.FinalValue - unit.CurrentHP);
+                int gain = System.Math.Min(amount, room);
+                healRoom[unit] = room - gain;
+                return gain;
+            }
+            int AddShield(RuntimeUnit unit, int amount)
+            {
+                if (unit == null || unit.IsDead || amount <= 0) return 0;
+                if (!shieldRoom.TryGetValue(unit, out int room))
+                    room = System.Math.Max(0, StatusContainer.MaxShield - unit.Shield);
+                int gain = System.Math.Min(amount, room);
+                shieldRoom[unit] = room - gain;
+                return gain;
+            }
+
+            int survival = 0;
+            switch (def.Id)
+            {
+                case "HOL_SKL_001":
+                    survival += AddHeal(target, (int)def.Param("Heal", card.Upgraded, 0));
+                    break;
+                case "HOL_ACT_004":
+                    {
+                        int heal = (int)def.Param("Heal", card.Upgraded, 0);
+                        foreach (var ally in ctx.Allies) survival += AddHeal(ally, heal);
+                    }
+                    break;
+                case "HOL_MON_012":
+                    {
+                        int heal = (int)MonsterParam(def, "OnSummon/CleanseAll+Heal");
+                        foreach (var ally in ctx.Allies) survival += AddHeal(ally, heal);
+                    }
+                    break;
+                case "NEC_SKL_002":
+                    {
+                        int baseShield = (int)def.Param("Shield", card.Upgraded, 3);
+                        int frontBonus = (int)def.Param("FrontBonus", card.Upgraded, 2);
+                        foreach (var ally in ctx.Allies)
+                        {
+                            survival += AddShield(ally, baseShield);
+                            if (ctx.Field.PositionOf(ally) == SlotPosition.Front)
+                                survival += AddShield(ally, frontBonus);
+                        }
+                    }
+                    break;
+                case "ELE_SKL_002":
+                case "HOL_SKL_002":
+                    {
+                        int shield = (int)def.Param("Shield", card.Upgraded, 0);
+                        foreach (var ally in ctx.Allies) survival += AddShield(ally, shield);
+                    }
+                    break;
+                case "HOL_MON_006":
+                    {
+                        int shield = (int)MonsterParam(def, "OnSummon/GainShield");
+                        foreach (var ally in ctx.Allies) survival += AddShield(ally, shield);
+                        if (shield > 0) survival += System.Math.Min(shield, StatusContainer.MaxShield);
+                    }
+                    break;
+                case "HOL_MON_013":
+                    {
+                        int shield = (int)MonsterParam(def, "OnSummon/GainShield");
+                        if (shield > 0) survival += System.Math.Min(shield, StatusContainer.MaxShield);
+                    }
+                    break;
+                case "NEC_ACT_004":
+                    if (lifeDrainDealt > 0)
+                    {
+                        var low = ctx.Allies.Where(a => !a.IsDead).OrderBy(a => a.CurrentHP)
+                            .ThenBy(a => (int?)ctx.Field.PositionOf(a) ?? 9).FirstOrDefault();
+                        if (low != null)
+                            survival += AddHeal(low, (int)System.Math.Floor(lifeDrainDealt * def.Param("HealRatio", card.Upgraded, 0.5)));
+                    }
+                    break;
+                default:
+                    {
+                        int genericHeal = (int)def.Param("Heal", card.Upgraded, 0);
+                        int genericShield = (int)def.Param("Shield", card.Upgraded, 0);
+                        if (genericHeal > 0) survival += AddHeal(target ?? ctx.Player, genericHeal);
+                        if (genericShield > 0) survival += AddShield(target ?? ctx.Player, genericShield);
+                    }
+                    break;
+            }
+            draft.SurvivalValue = survival;
+            draft.Survival = survival > 0;
+
+            // 3) 희생·Crystal 확보 (유효 획득량, 소비량과 독립 계산, FIX-06 조건 유지)
+            if (def.Id == "NEC_ACT_001" && target is RuntimeMonster riteVictim
+                && !riteVictim.IsDead && !riteVictim.IsSoulbound && !riteVictim.SacrificeReserved
+                && ctx.Field.PositionOf(riteVictim).HasValue)
+            {
+                draft.EffectiveCrystalGain = SacrificeAction.PreviewGain(ctx, riteVictim) + (int)def.Param("CrystalBonus", card.Upgraded, 1);
+                draft.SacrificeLevel = riteVictim.Level;
+            }
+            else if (def.Id == "NEU_ACT_002" && chosen != null)
+            {
+                draft.EffectiveCrystalGain = chosen.Cost * (int)def.Param("Multiplier", card.Upgraded, 2);
+                draft.SacrificeLevel = 0;
+            }
+            else if (def.Id == "NEC_MON_007" && target is RuntimeMonster priestVictim
+                && !priestVictim.IsDead && !priestVictim.IsSoulbound && !priestVictim.SacrificeReserved
+                && ctx.Field.PositionOf(priestVictim).HasValue)
+            {
+                draft.EffectiveCrystalGain = SacrificeAction.PreviewGain(ctx, priestVictim);
+                draft.SacrificeLevel = priestVictim.Level;
+            }
+        }
+
+        static double MonsterParam(CardDefinition def, string key) =>
+            def != null && def.MonsterEffectValues.TryGetValue(key, out double val) ? val : 0;
+
+        static int SimHit(BattleContext ctx, Dictionary<RuntimeEnemy, (int Shield, int Hp)> sim, RuntimeEnemy enemy,
+            int baseDamage, ref int kills, ref int effectiveDamage, ref int pendingCrown,
+            bool isStatusTick = false, bool ignoreShield = false, bool isAttack = false, RuntimeUnit source = null, double multiplier = 1.0)
+        {
+            if (enemy == null || !sim.TryGetValue(enemy, out var state) || state.Hp <= 0 || enemy.Flags.Invincible) return 0;
+            int dmgBase = baseDamage;
+            if (isAttack && !isStatusTick && source is RuntimeMonster && source.Team == TeamType.Player && pendingCrown > 0)
+            {
+                dmgBase += pendingCrown;
+                pendingCrown = 0;
+            }
+            double mult = multiplier == 0 ? 1.0 : multiplier;
+            if (isAttack && ctx.IsAbyssHeartEmpowered(source)) mult *= 1.5;
+            int raw = isStatusTick
+                ? DamageCalculator.TickDamage(dmgBase)
+                : DamageCalculator.AttackDamage(new DamageRequest
+                {
+                    BaseDamage = dmgBase,
+                    Multiplier = mult,
+                    AttackerWeak = source != null && !(source is RuntimePlayer) && source.Statuses.Has(StatusType.Weak),
+                    TargetDef = enemy.EffectiveDefense,
+                    TargetVulnerable = enemy.Statuses.Has(StatusType.Vulnerable),
+                    FlatReduction = MonsterEffects.DamageReductionFor(ctx, enemy)
+                });
+            int absorbed = raw > 0 && !ignoreShield ? System.Math.Min(raw, state.Shield) : 0;
+            int newShield = state.Shield - absorbed;
+            int hpDmg = raw > 0 ? raw - absorbed : 0;
+            int actual = System.Math.Min(hpDmg, state.Hp);
+            int newHp = state.Hp - actual;
+            sim[enemy] = (newShield, newHp);
+            effectiveDamage += actual;
+            if (state.Hp > 0 && newHp <= 0) kills++;
+            return actual;
+        }
+
+        static RuntimeEnemy SimFrontLine(BattleContext ctx, Dictionary<RuntimeEnemy, (int Shield, int Hp)> sim)
+        {
+            for (int i = 0; i < BattleField.EnemySlotCount; i++)
+            {
+                if (ctx.Field.At(TeamType.Enemy, (SlotPosition)i) is RuntimeEnemy e
+                    && sim.TryGetValue(e, out var state) && state.Hp > 0)
+                    return e;
+            }
+            return null;
+        }
+
+        static RuntimeEnemy SimDefaultAllyTarget(BattleContext ctx, Dictionary<RuntimeEnemy, (int Shield, int Hp)> sim)
+        {
+            foreach (var e in ctx.Enemies)
+            {
+                if (sim.TryGetValue(e, out var state) && state.Hp > 0 && e.Statuses.Has(StatusType.Taunt))
+                    return e;
+            }
+            return SimFrontLine(ctx, sim);
         }
 
         Draft SelectGreedy(BattleContext ctx, List<Draft> drafts)
@@ -800,6 +1560,7 @@ namespace DarkLegion.Sim
 
         bool Play(BattleContext ctx, RuntimeCard card, RuntimeUnit target, SlotPosition? position, RuntimeCard chosen, bool summon)
         {
+            string targetKey = target != null ? StableUnit(ctx, target) : (position.HasValue ? position.Value.ToString() : null);
             var result = ctx.PlayCard(card, target, position, chosen);
             if (result != PlayResult.Ok)
             {
@@ -808,6 +1569,16 @@ namespace DarkLegion.Sim
             }
             Add(Tally.Played, card.CardId);
             if (summon) Tally.SummonCards++;
+            EmitTrace(new TraceEntry
+            {
+                Kind = "action",
+                Turn = ctx.Turn,
+                Action = summon ? "summon" : "play",
+                CardId = card.CardId,
+                InstanceId = card.InstanceId,
+                SecondInstanceId = chosen == null ? (int?)null : chosen.InstanceId,
+                Target = targetKey
+            });
             return true;
         }
 
@@ -872,6 +1643,13 @@ namespace DarkLegion.Sim
 
         UnitCommand DesiredCommand(BattleContext ctx)
         {
+            if (_kind == PickKind.OfficialGreedy)
+            {
+                if (!IsLowHp(ctx)) return UnitCommand.Attack;
+                if (Name == PolicyFactory.OfficialPolicyV4 && _previousMainHp.HasValue && ctx.Player.CurrentHP >= _previousMainHp.Value)
+                    return UnitCommand.Attack;
+                return UnitCommand.Defend;
+            }
             if (_kind == PickKind.Guard && IncomingAttack(ctx)) return UnitCommand.Defend;
             int ratio = HpRatio(ctx);
             if (_bias == "BEA") return ratio <= 15 ? UnitCommand.Defend : UnitCommand.Attack;
@@ -1029,7 +1807,10 @@ namespace DarkLegion.Sim
         internal bool EvaluationLeavesState(BattleContext ctx, out int legal)
         {
             string before = Fingerprint(ctx);
-            legal = Build(ctx, new HashSet<string>()).Count;
+            var banned = new HashSet<string>();
+            var drafts = Build(ctx, banned);
+            legal = drafts.Count;
+            Select(ctx, drafts, 0, banned);
             return Fingerprint(ctx) == before;
         }
 

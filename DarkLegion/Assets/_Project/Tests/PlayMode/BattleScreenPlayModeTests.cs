@@ -118,6 +118,24 @@ namespace DarkLegion.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator CardDetail_ShowsUpgradedEffectAndHidesInternalId()
+        {
+            var normal = Session.Context.Cards.Get("NEC_SKL_001").CreateCard(997, false);
+            var upgraded = Session.Context.Cards.Get("NEC_SKL_001").CreateCard(998, true);
+            Session.Context.Player.Deck.AddToHand(normal);
+            Session.Context.Player.Deck.AddToHand(upgraded);
+            var method = _view.GetType().GetMethod("CardDetail", BindingFlags.NonPublic | BindingFlags.Instance);
+            string a = (string)method.Invoke(_view, new object[] { Snap.Hand.Single(c => c.InstanceId == 997) });
+            string b = (string)method.Invoke(_view, new object[] { Snap.Hand.Single(c => c.InstanceId == 998) });
+            StringAssert.Contains("카드 2장을", a);
+            StringAssert.Contains("카드 3장을", b);
+            StringAssert.Contains("영혼 추출 강화", b);
+            StringAssert.DoesNotContain("NEC_SKL_001", a);
+            StringAssert.DoesNotContain("NEC_SKL_001", b);
+            yield break;
+        }
+
+        [UnityTest]
         public IEnumerator Tutorial_LocksEndTurnAndFusion()
         {
             yield return ClickButton("턴 종료");

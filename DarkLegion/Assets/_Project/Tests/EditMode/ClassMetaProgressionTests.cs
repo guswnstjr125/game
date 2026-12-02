@@ -44,7 +44,7 @@ namespace DarkLegion.Tests.EditMode
             run.MetaProgress.TotalSacrifice = 12;
             run.MetaProgress.ZeroCostCardsPlayed = 2;
             run.MetaProgress.CardsPlayed = 3;
-            var restored = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map))));
+            var restored = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map))), StageOneBattleSim.Loaded());
             Assert.AreEqual(3, restored.StartCrystal);
             Assert.IsTrue(restored.RareCardsUnlocked);
             Assert.IsTrue(restored.LegendaryCardsUnlocked);
@@ -82,7 +82,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(0, meta.MetaSoul);
             Assert.AreEqual(0, meta.MetaSigil);
 
-            var store = new SaveFileStore("meta-purchase", new MemoryFiles());
+            var store = new SaveFileStore("meta-purchase", new MemoryFiles(), StageOneBattleSim.Loaded());
             meta.UnlockedClasses.Remove("BEA");
             meta.MetaSoul = 120;
             Assert.IsTrue(store.SaveMeta(meta));
@@ -111,7 +111,7 @@ namespace DarkLegion.Tests.EditMode
         public void OldVersionTwoSaveWithoutClassMetaFields_RestoresWithSafeDefaults()
         {
             const string json = "{\"SaveVersion\":2,\"RareCardsUnlocked\":false,\"LegendaryCardsUnlocked\":false,\"FinalJudgmentUsed\":false,\"RunId\":\"OLD-V2\",\"TutorialEnabled\":false,\"TutorialCompleted\":false,\"Phase\":\"Map\",\"Reward\":null,\"Player\":{\"CurrentHp\":80,\"MaxHp\":80},\"Deck\":[{\"InstanceId\":1,\"CardId\":\"NEC_MON_001\",\"UpgradeLevel\":0,\"FromFusion\":false}],\"NextCardInstanceId\":2,\"Map\":{\"CurrentNodeId\":\"F1-N1\",\"VisitedNodeIds\":[],\"NodeEventIds\":{}},\"Relics\":[],\"RngSeed\":11,\"StartClass\":\"NEC\",\"Floor\":1,\"StageIndex\":0,\"Gold\":0,\"FusionCharge\":0}";
-            var restored = RunSave.Restore(SaveJson.Read(json));
+            var restored = RunSave.Restore(SaveJson.Read(json), StageOneBattleSim.Loaded());
             Assert.AreEqual(3, restored.StartCrystal);
             Assert.IsEmpty(restored.UnlockedRelicsAtStart);
             Assert.IsEmpty(restored.MetaProgress.ClearedFloors);
@@ -122,7 +122,7 @@ namespace DarkLegion.Tests.EditMode
         public void Settlement_AwardsFloorAndFirstClearAchievementOnceAcrossSaveRestore()
         {
             var files = new MemoryFiles();
-            var store = new SaveFileStore("meta-settlement", files);
+            var store = new SaveFileStore("meta-settlement", files, StageOneBattleSim.Loaded());
             var meta = MetaSaveDTO.New();
             Assert.IsTrue(store.SaveMeta(meta));
 
@@ -165,7 +165,7 @@ namespace DarkLegion.Tests.EditMode
 
             ctx.StartPlayerTurn();
             Assert.AreEqual(4, ctx.Player.CurrentCrystal, "기본 시작 Crystal 3 + 잔 효과 1");
-            Assert.AreEqual(2, ctx.Player.Statuses.Stacks(StatusType.Burn));
+            Assert.AreEqual(1, ctx.Player.Statuses.Stacks(StatusType.Burn));
             ctx.Relics.Add("REL_FORBIDDEN_CANDLE");
             Assert.IsFalse(ctx.Player.Statuses.Apply(StatusType.Poison, 1, ctx), "촛불은 첫 부정 상태 적용을 막는다");
             Assert.IsTrue(ctx.Player.Statuses.Apply(StatusType.Poison, 1, ctx), "한 번 쓴 뒤에는 적용된다");
@@ -318,7 +318,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(RewardFlow.Confirm(run, reward, null, index));
             RunFlow.CompleteNode(run);
             RunFlow.CompleteNode(run);
-            var restored = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map))));
+            var restored = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map))), StageOneBattleSim.Loaded());
             Assert.AreEqual("F5-N7", restored.CurrentNodeId);
 
             var battle = RunBattle.Start(restored, data);
@@ -423,7 +423,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(BattleOutcome.Victory, battle.EvaluateOutcome(80, 0));
             RunBattle.Finish(run, battle);
             RunFlow.CompleteNode(run);
-            var restored = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map))));
+            var restored = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map))), StageOneBattleSim.Loaded());
             Assert.AreEqual("F5-N2", restored.CurrentNodeId);
             var next = RunBattle.Start(restored, data);
             next.StartPlayerTurn();

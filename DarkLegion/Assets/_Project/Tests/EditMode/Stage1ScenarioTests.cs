@@ -50,6 +50,20 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
+        public void FrontLine_SkipsUntargetableInFavorOfNextEligibleSlot()
+        {
+            var ctx = EmptyBattle();
+            var front = Ally(ctx, SlotPosition.Front, 10);
+            var middle = Ally(ctx, SlotPosition.Middle, 10);
+            Assert.AreSame(front, EnemyAi.SingleTarget(ctx, "FrontLine"));
+
+            front.Flags.Untargetable = true;
+            Assert.AreSame(middle, EnemyAi.SingleTarget(ctx, "FrontLine"));
+            middle.Flags.Untargetable = true;
+            Assert.AreSame(ctx.Player, EnemyAi.SingleTarget(ctx, "FrontLine"));
+        }
+
+        [Test]
         public void AI_03_NoTargetFallback()
         {
             var ctx = EmptyBattle();

@@ -464,6 +464,54 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
+        public void Cur005_ExhaustsExactlyOneOtherHandCardAndRejectsReplay()
+        {
+            var run = RunFlow.NewRun("RUN-CUR005", 1, "NEC", 80,
+                new[] { "CUR_005", "NEC_SKL_003", "NEC_SKL_003" }, new string[0]);
+            var ctx = RunBattle.Start(run, Data);
+            ctx.StartPlayerTurn();
+            var curse = ctx.Player.Deck.Hand.Single(c => c.CardId == "CUR_005");
+            var otherCards = ctx.Player.Deck.Hand.Where(c => c != curse).ToArray();
+            ctx.Player.CurrentCrystal = 0;
+            Assert.AreEqual(PlayResult.NotEnoughCrystal, ctx.PlayCard(curse, null));
+            Assert.AreEqual(CardZone.Hand, curse.Zone);
+
+            ctx.Player.CurrentCrystal = 3;
+            Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(curse, null));
+            ctx.Queue.Process();
+
+            Assert.AreEqual(2, ctx.Player.CurrentCrystal);
+            Assert.AreEqual(CardZone.ExhaustPile, curse.Zone);
+            Assert.AreEqual(1, otherCards.Count(c => c.Zone == CardZone.ExhaustPile));
+            Assert.AreEqual(1, otherCards.Count(c => c.Zone == CardZone.Hand));
+            Assert.AreEqual(PlayResult.NotInHand, ctx.PlayCard(curse, null));
+            ctx.Queue.Process();
+            Assert.AreEqual(2, ctx.Player.CurrentCrystal);
+            Assert.AreEqual(1, otherCards.Count(c => c.Zone == CardZone.Hand));
+
+            ctx.Player.CurrentHP = 0;
+            Assert.AreEqual(BattleOutcome.Defeat, ctx.EvaluateOutcome());
+            RunBattle.Finish(run, ctx);
+            CollectionAssert.AreEquivalent(new[] { "CUR_005", "NEC_SKL_003", "NEC_SKL_003" },
+                run.Deck.Select(c => c.CardId));
+        }
+
+        [Test]
+        public void Cur005_OnlyCardInHand_ExhaustsItselfWithoutExtraEffect()
+        {
+            var ctx = BattleWith("CUR_005");
+            ctx.StartPlayerTurn();
+            var curse = ctx.Player.Deck.Hand.Single();
+
+            Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(curse, null));
+            ctx.Queue.Process();
+
+            Assert.AreEqual(2, ctx.Player.CurrentCrystal);
+            Assert.AreEqual(CardZone.ExhaustPile, curse.Zone);
+            Assert.AreEqual(0, ctx.Player.Deck.Hand.Count);
+        }
+
+        [Test]
         public void Curses_NotRewardsNotFusionNotUpgrade()
         {
             Assert.IsFalse(CardPool.Candidates(Data.Cards, 2, "NEC", NodeKind.Battle, stage1: false).Any(c => c.Type == CardType.Curse));

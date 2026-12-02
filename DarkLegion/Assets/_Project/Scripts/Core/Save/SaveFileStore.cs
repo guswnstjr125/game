@@ -46,6 +46,7 @@ namespace DarkLegion.Core
         public const string MetaFileName = "meta.json";
         private readonly string _directory;
         private readonly ISaveFileSystem _files;
+        private readonly GameDataLoadResult _catalog;
 #if CHECKPOINT_DIAGNOSTICS
         public sealed class CheckpointDiagnostic
         {
@@ -72,14 +73,21 @@ namespace DarkLegion.Core
 #endif
         }
 
-        public SaveFileStore(string directory, ISaveFileSystem files = null)
+        public SaveFileStore(string directory, GameDataLoadResult catalog) : this(directory, null, catalog) { }
+
+        public SaveFileStore(string directory, ISaveFileSystem files, GameDataLoadResult catalog)
         {
             if (string.IsNullOrWhiteSpace(directory)) throw new ArgumentException("directory is required", nameof(directory));
+            if (catalog == null) throw new ArgumentNullException(nameof(catalog));
             _directory = directory;
             _files = files ?? new PhysicalSaveFileSystem();
+            _catalog = catalog;
         }
 
         public bool HasRunSlot => _files.Exists(Path.Combine(_directory, RunFileName));
+
+        public RunState RestoreRun(SaveData save) => RunSave.Restore(save, _catalog);
+        public PendingReward RestoreReward(SaveData save, RunState run) => RunSave.RestoreReward(save, run, _catalog);
 
         public void DeleteSettledRun()
         {
@@ -116,6 +124,7 @@ namespace DarkLegion.Core
                 throw new UnsupportedRunSaveVersionException(version);
             }
             var save = SaveJson.Read(json);
+            RunSave.Restore(save, _catalog);
             if (save.TutorialCompleted && !ReconcileTutorialCompletion(save)) throw new InvalidOperationException("tutorial meta reconciliation failed");
             return save;
         }
@@ -163,9 +172,9 @@ namespace DarkLegion.Core
         {
             if (pendingSave == null || pendingSave.Phase != RunSavePhase.RewardPending || pendingSave.Reward?.Event != null) return false;
             RunState run;
-            try { run = RunSave.Restore(pendingSave); }
+            try { run = RestoreRun(pendingSave); }
             catch (InvalidOperationException) { return false; }
-            var reward = RunSave.RestoreReward(pendingSave.Reward);
+            var reward = RestoreReward(pendingSave, run);
             if (!RewardFlow.Confirm(run, reward, cardIndex, relicIndex)) return false;
             RunFlow.CompleteNode(run);
             SaveData next;
@@ -197,7 +206,7 @@ namespace DarkLegion.Core
         {
             if (eventSave == null || eventSave.Phase != RunSavePhase.RewardPending || eventSave.Reward?.Event == null || eventSave.Reward.Event.Phase != EventScreenPhase.Result) return false;
             RunState run;
-            try { run = RunSave.Restore(eventSave); }
+            try { run = RestoreRun(eventSave); }
             catch (InvalidOperationException) { return false; }
             var eventResult = eventSave.Reward.Event;
             SaveData next;
@@ -230,7 +239,7 @@ namespace DarkLegion.Core
         {
             if (restSave == null || restSave.Phase != RunSavePhase.RestPending) return false;
             RunState run;
-            try { run = RunSave.Restore(restSave); }
+            try { run = RestoreRun(restSave); }
             catch (InvalidOperationException) { return false; }
             RunFlow.CompleteNode(run);
             SaveData next;
@@ -345,7 +354,7 @@ namespace DarkLegion.Core
             string stage = "Restore";
             try
             {
-                var run = RunSave.Restore(expected);
+                var run = RestoreRun(expected);
                 stage = "Action";
                 if (run.Stage1Build) { RecordCheckpointDiagnostic("STAGE_ONE_REJECTED", stage); return false; }
                 if (!update(run)) { RecordCheckpointDiagnostic("ACTION_REJECTED", stage); return false; }

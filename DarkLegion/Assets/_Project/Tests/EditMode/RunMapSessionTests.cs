@@ -16,6 +16,30 @@ namespace DarkLegion.Tests.EditMode
 
         static RunMapSession NewMap(bool tutorial = false) => RunMapSession.NewNecRun(Data, 20260601L, tutorial);
 
+        [Test]
+        public void Emergency_LeavesRunAndEntryCheckpointUnchanged_AndCanRetry()
+        {
+            var map = NewMap();
+            var checkpoint = RunSave.Capture(map.Run, RunSavePhase.BattleEntry);
+            string before = SaveJson.Write(checkpoint);
+            var battle = map.EnterBattle();
+            battle.Context.Player.CurrentHP = 1;
+            for (int i = 0; i <= BattleLimits.MaxQueueCount; i++)
+                battle.Context.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "test", c => { }));
+            Assert.AreEqual(BattleOutcome.EmergencyStopped, battle.Context.EvaluateOutcome());
+            var result = map.Result();
+            Assert.AreEqual(BattleOutcome.EmergencyStopped, result.Battle);
+            Assert.AreEqual(RunOutcome.InProgress, map.Run.Outcome);
+            Assert.AreEqual(80, map.Run.CurrentHp);
+            Assert.AreEqual(0, map.Run.MetaProgress.TotalFusion);
+            Assert.IsFalse(result.CanConfirm);
+            RunBattle.Finish(map.Run, battle.Context);
+            Assert.AreEqual(before, SaveJson.Write(checkpoint));
+            var retry = new RunMapSession(RunSave.Restore(checkpoint, StageOneBattleSim.Loaded()), Data).EnterBattle();
+            Assert.AreEqual(80, retry.Context.Player.CurrentHP);
+            Assert.IsFalse(retry.Context.Queue.EmergencyStopped);
+        }
+
         static BattleResultView Win(RunMapSession map)
         {
             var session = map.EnterBattle();
@@ -510,7 +534,7 @@ namespace DarkLegion.Tests.EditMode
                 if (i < kinds.Length - 1)
                 {
                     var checkpoint = RunSave.Capture(map.Run, RunSavePhase.Map);
-                    map = new RunMapSession(RunSave.Restore(SaveJson.Read(SaveJson.Write(checkpoint))), Data);
+                    map = new RunMapSession(RunSave.Restore(SaveJson.Read(SaveJson.Write(checkpoint)), StageOneBattleSim.Loaded()), Data);
                     var restored = map.Capture().Nodes.Single(n => n.State == MapNodeState.Current);
                     Assert.AreEqual(i < 8 ? "F1-N" + (i + 2) : "F2-N" + (i - 7), restored.Id, "복구 후 다음 노드");
                 }

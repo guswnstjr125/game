@@ -219,7 +219,9 @@ namespace DarkLegion.Core
         public static SaveData CaptureRewardPending(RunState run, PendingReward reward, int selectedCard = -1, int selectedRelic = -1)
         {
             if (run == null) throw new ArgumentNullException(nameof(run));
-            if (reward == null || reward.Confirmed || reward.NodeId != run.CurrentNodeId) throw new InvalidOperationException("invalid pending reward");
+            if (reward == null || reward.Owner != run || reward.Confirmed || reward.NodeId != run.CurrentNodeId
+                || run.Outcome != RunOutcome.InProgress || run.ConfirmedRewardNodeId == run.CurrentNodeId
+                || run.VisitedNodeIds.Contains(run.CurrentNodeId)) throw new InvalidOperationException("invalid pending reward");
             if (selectedCard < -1 || selectedCard >= reward.CardChoices.Count || selectedRelic < -1 || selectedRelic >= reward.RelicChoices.Count) throw new ArgumentOutOfRangeException("reward selection");
             var save = Capture(run, RunSavePhase.Map);
             save.Phase = RunSavePhase.RewardPending;
@@ -227,10 +229,15 @@ namespace DarkLegion.Core
             return save;
         }
 
-        public static PendingReward RestoreReward(RewardPendingDTO dto)
+        public static PendingReward RestoreReward(SaveData save, RunState run, GameDataLoadResult data)
         {
-            if (dto == null) throw new ArgumentNullException(nameof(dto));
-            return new PendingReward { NodeId = dto.NodeId, Source = dto.Source, Gold = dto.Gold, CardChoices = dto.CardChoices?.ToList() ?? new List<string>(), RelicChoices = dto.RelicChoices?.ToList() ?? new List<string>(), AutoRelic = dto.AutoRelic };
+            if (save == null) throw new ArgumentNullException(nameof(save));
+            if (run == null) throw new ArgumentNullException(nameof(run));
+            Restore(save, data);
+            if (save.Phase != RunSavePhase.RewardPending || save.RunId != run.RunId || save.Reward == null || save.Reward.Event != null || save.Reward.NodeId != run.CurrentNodeId)
+                throw new InvalidOperationException("reward does not match run");
+            var dto = save.Reward;
+            return new PendingReward { Owner = run, NodeId = dto.NodeId, Source = dto.Source, Gold = dto.Gold, CardChoices = dto.CardChoices?.ToList() ?? new List<string>(), RelicChoices = dto.RelicChoices?.ToList() ?? new List<string>(), AutoRelic = dto.AutoRelic };
         }
 
         public static SaveData CaptureEventPending(RunState run, EventPendingDTO pending)
@@ -285,7 +292,59 @@ namespace DarkLegion.Core
             return save;
         }
 
-        public static RunState Restore(SaveData save)
+        public static RunState Restore(SaveData save, GameDataLoadResult data)
+        {
+            if (save == null) throw new ArgumentNullException(nameof(save));
+            if (data == null) throw new ArgumentNullException(nameof(data));
+            var run = RestoreStructure(save);
+            if (save.Deck != null)
+                foreach (var card in save.Deck)
+                    if (card != null && !string.IsNullOrEmpty(card.CardId) && data.Cards.Get(card.CardId) == null)
+                        throw new InvalidOperationException("unknown card id: " + card.CardId);
+            if (save.Relics != null)
+                foreach (var relic in save.Relics)
+                    if (relic != null && !string.IsNullOrEmpty(relic.RelicId) && !data.RelicIds.Contains(relic.RelicId))
+                        throw new InvalidOperationException("unknown relic id: " + relic.RelicId);
+            if (save.UnlockedRelicsAtStart != null)
+                foreach (var id in save.UnlockedRelicsAtStart)
+                    if (!string.IsNullOrEmpty(id) && !data.RelicIds.Contains(id) && !data.RelicPoolUnlockIds.Contains(id))
+                        throw new InvalidOperationException("unknown relic unlock id: " + id);
+            void Card(string id)
+            {
+                if (!string.IsNullOrEmpty(id) && data.Cards.Get(id) == null)
+                    throw new InvalidOperationException("unknown card id: " + id);
+            }
+            void Relic(string id)
+            {
+                if (!string.IsNullOrEmpty(id) && !data.RelicIds.Contains(id))
+                    throw new InvalidOperationException("unknown relic id: " + id);
+            }
+            void Event(EventPendingDTO pending)
+            {
+                var outcome = pending?.Outcome;
+                if (outcome == null) return;
+                foreach (var id in outcome.CursesToAdd) Card(id);
+                foreach (var id in outcome.CardChoices) Card(id);
+                foreach (var id in outcome.RelicChoices) Relic(id);
+                Relic(outcome.AutoRelic);
+            }
+            if (save.Reward != null)
+            {
+                foreach (var id in save.Reward.CardChoices) Card(id);
+                foreach (var id in save.Reward.RelicChoices) Relic(id);
+                Relic(save.Reward.AutoRelic);
+                Event(save.Reward.Event);
+            }
+            Event(save.BattleEntryEvent);
+            if (save.Shop?.NodeId != null && save.Shop.StockIds != null)
+            {
+                for (int i = 0; i < save.Shop.StockIds.Count && i < ShopFlow.CardSlots; i++) Card(save.Shop.StockIds[i]);
+                if (save.Shop.StockIds.Count > ShopFlow.RelicSlot) Relic(save.Shop.StockIds[ShopFlow.RelicSlot]);
+            }
+            return run;
+        }
+
+        private static RunState RestoreStructure(SaveData save)
         {
             if (save == null) throw new ArgumentNullException(nameof(save));
             if (!SupportsVersion(save.SaveVersion)) throw new InvalidOperationException($"save version {save.SaveVersion}");

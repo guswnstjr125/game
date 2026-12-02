@@ -46,10 +46,41 @@ namespace DarkLegion.Sim
 
     public static class PolicyFactory
     {
+        /// <summary>현재 공식 기준 정책 (D-99·D-100). 새 공식 측정은 이 정책을 쓴다.</summary>
+        public const string OfficialPolicy = OfficialPolicyV4;
+        public const string OfficialPolicyV4 = "RULE-GREEDY-v4";
+        public const string OfficialPolicyV3 = "RULE-GREEDY-v3";
+        public const string OfficialPolicyV2 = "RULE-GREEDY-v2";
+        /// <summary>첫 공식 측정(QA-BALANCE-01)의 기준 정책. 코드·명령·결과를 그대로 보존한다 (D-96).</summary>
+        public const string OfficialPolicyV1 = "RULE-GREEDY-v1";
+
+        /// <summary>공식 규칙 계열(v1·v2·v3·v4). 보고 역할과 공식 판정 표식은 공통이며 결과는 policy_version으로 구분한다.</summary>
+        public static bool IsOfficial(string name) =>
+            string.Equals(name, OfficialPolicyV4, System.StringComparison.Ordinal)
+            || string.Equals(name, OfficialPolicyV3, System.StringComparison.Ordinal)
+            || string.Equals(name, OfficialPolicyV2, System.StringComparison.Ordinal)
+            || string.Equals(name, OfficialPolicyV1, System.StringComparison.Ordinal);
+
+        public static string RoleOf(string name) => IsOfficial(name) ? "official" : "comparison";
+
+        public static string VersionOf(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return "legacy";
+            if (string.Equals(name, OfficialPolicyV4, System.StringComparison.Ordinal)) return "v4";
+            if (string.Equals(name, OfficialPolicyV3, System.StringComparison.Ordinal)) return "v3";
+            if (string.Equals(name, OfficialPolicyV2, System.StringComparison.Ordinal)) return "v2";
+            if (IsOfficial(name) || name.EndsWith("-v1", System.StringComparison.Ordinal)) return "v1";
+            return "legacy";
+        }
+
         public static bool Known(string name)
         {
             switch (name)
             {
+                case OfficialPolicyV4:
+                case OfficialPolicyV3:
+                case OfficialPolicyV2:
+                case OfficialPolicyV1:
                 case "nec-bot":
                 case "common-v1":
                 case "class-v1":
@@ -78,9 +109,14 @@ namespace DarkLegion.Sim
 
         public static IBattlePolicy Create(string requested, string classId, long policySeed)
         {
-            string name = Resolve(string.IsNullOrEmpty(requested) ? "nec-bot" : requested, classId);
+            string name = Resolve(string.IsNullOrEmpty(requested) ? OfficialPolicy : requested, classId);
             switch (name)
             {
+                case OfficialPolicyV4:
+                case OfficialPolicyV3:
+                case OfficialPolicyV2:
+                    return new HeuristicPolicy(name, "official", PickKind.OfficialGreedy, policySeed) { OfficialV2 = true };
+                case OfficialPolicyV1: return new HeuristicPolicy(OfficialPolicyV1, "official", PickKind.OfficialGreedy, policySeed);
                 case "nec-bot": return new NecBotPolicy();
                 case "common-v1": return new HeuristicPolicy("common-v1", "common", PickKind.Score, policySeed);
                 case "nec-v1": return new HeuristicPolicy("nec-v1", "NEC", PickKind.Score, policySeed);

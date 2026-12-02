@@ -21,7 +21,7 @@ namespace DarkLegion.Tests.EditMode
             var data = StageOneBattleSim.Loaded();
             string eventId = EventFlow.Enter(eventRun, data);
             Assert.IsTrue(data.Events.Floor(3).Any(item => item.id == eventId));
-            var restored = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(eventRun, RunSavePhase.Map))));
+            var restored = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(eventRun, RunSavePhase.Map))), StageOneBattleSim.Loaded());
             Assert.AreEqual(eventId, EventFlow.Enter(restored, data), "저장된 F3 이벤트는 같은 ID로 다시 열린다");
         }
 
@@ -30,7 +30,7 @@ namespace DarkLegion.Tests.EditMode
         {
             var data = StageOneBattleSim.Loaded();
             var files = new MemoryFiles();
-            var store = new SaveFileStore("sanctuary", files);
+            var store = new SaveFileStore("sanctuary", files, StageOneBattleSim.Loaded());
             var mapRun = RunAt(2, 3, 3);
             var map = new RunMapSession(mapRun, data);
             var sanctuaryNode = map.Capture().Nodes.Single(node => node.Id == "F3-N3");
@@ -45,7 +45,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(store.VisitFusionSanctuaryAndPersist(before));
             Assert.IsFalse(store.VisitFusionSanctuaryAndPersist(before), "낡은 체크포인트 재생은 두 번째 충전을 지급하지 않는다");
             var save = SaveJson.Read(SaveJson.Write(store.LoadRun()));
-            var restored = RunSave.Restore(save);
+            var restored = RunSave.Restore(save, StageOneBattleSim.Loaded());
             Assert.AreEqual(("F3-N4", 1, true, true),
                 (restored.CurrentNodeId, restored.FusionCharge, restored.FreeFusionUsed, restored.FreeFusionPending));
             CollectionAssert.AreEqual(new[] { "F3-N3" }, restored.VisitedNodeIds);
@@ -108,18 +108,18 @@ namespace DarkLegion.Tests.EditMode
             var gainedCard = screen.Result.CardsGained.Single();
 
             var files = new MemoryFiles();
-            var store = new SaveFileStore("grave-whisper", files);
+            var store = new SaveFileStore("grave-whisper", files, StageOneBattleSim.Loaded());
             Assert.IsTrue(store.SaveRun(RunSave.Capture(run, RunSavePhase.Map)));
             Assert.IsTrue(store.SaveEventResult(run, screen.CapturePending()));
             var pending = store.LoadRun();
-            var restoredRun = RunSave.Restore(pending);
+            var restoredRun = RunSave.Restore(pending, StageOneBattleSim.Loaded());
             var restoredScreen = EventScreenSession.RestorePending(restoredRun, data, pending.Reward.Event);
             Assert.AreEqual(EventScreenPhase.Result, restoredScreen.Phase);
             Assert.AreEqual(gainedCard, restoredScreen.Result.CardsGained.Single());
             Assert.AreEqual(1, restoredRun.Deck.Count(card => card.CardId == "CUR_005"));
             Assert.IsTrue(store.ContinueEventAndPersist(pending));
             Assert.IsFalse(store.ContinueEventAndPersist(pending), "확정된 이벤트 결과는 한 번만 완료된다");
-            var after = RunSave.Restore(store.LoadRun());
+            var after = RunSave.Restore(store.LoadRun(), StageOneBattleSim.Loaded());
             Assert.AreEqual("F3-N4", after.CurrentNodeId);
             Assert.AreEqual(1, after.Deck.Count(card => card.CardId == "CUR_005"));
             Assert.AreEqual(1, after.Deck.Count(card => card.CardId == gainedCard));

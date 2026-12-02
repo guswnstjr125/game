@@ -39,10 +39,11 @@ Main 1건 뒤 Death를 비우고 Trigger를 처리한다. Trigger 1건 뒤 Death
 | `MaxTriggerDepth` | 32 | `EnqueueTrigger`가 전달받은 깊이가 32를 초과하면 해당 액션을 드롭하고 로그를 남기며 false를 반환한다. 전투는 계속한다. |
 | `MaxTriggerIterationsPerFlush` | 20 | Trigger Flush의 21번째 처리 시도에 비상 중단한다. 취소된 항목도 시도 횟수에 포함한다. |
 | `MaxQueueCount` | 500 | Main·Trigger·Death의 대기 항목 합이다. 500개 상태에서 새 항목을 넣으면 비상 중단한다. 전투 전체 누적 건수에는 적용하지 않는다. |
+| `MaxExecutePerProcess` | 1,000 | 가장 바깥 `Process` 호출 1회에서 세 큐의 실행 시도(취소 포함)를 센다. 안쪽 `Process`와 FIX-02 반복은 같은 카운터를 쓴다. 1,001번째 시도는 실행하지 않고 비상 중단한다. 다음 바깥 호출에서 0으로 시작하며 전투 전체 누적에는 적용하지 않는다 (D-95). |
 
 깊이 자동 전파는 구현되어 있지 않다. 현재 한도는 명시적으로 전달된 깊이만 검사한다. 깊이 드롭은 `QueueProcessor.Log`로 관찰할 수 있다. 비상 중단은 세 큐를 비우고 사유와 시드를 기록하며 이후 큐 실행을 막는다 (`06` §9.5). 별도의 드롭 카운터와 복구 계약은 없다.
 
-FIX-04 예산(D-95)은 아직 구현되지 않았다. 구현 시 `MaxExecutePerProcess` 1,000을 둔다. 가장 바깥 `Process` 호출 1회에서 세 큐의 실행 시도(취소 포함)를 세고, 1,001번째 시도에 비상 중단한다. 위 세 한도는 그대로 유지한다.
+`MaxExecutePerProcess`는 FIX-04로 구현됐다. 대기 500·Flush당 20·깊이 32 한도는 그대로 유지한다. 비상 중단 로그는 `execute budget > 1000`과 시드를 남긴다.
 
 ---
 

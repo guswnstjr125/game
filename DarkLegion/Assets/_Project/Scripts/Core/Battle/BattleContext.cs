@@ -19,7 +19,8 @@ namespace DarkLegion.Core
     {
         None,
         Victory,
-        Defeat
+        Defeat,
+        EmergencyStopped
     }
 
     /// <summary>
@@ -27,6 +28,7 @@ namespace DarkLegion.Core
     /// </summary>
     public sealed class BattleContext
     {
+        internal bool RunSettlementApplied;
         public BattleRandom Random { get; }
         public QueueProcessor Queue { get; }
         public BattleState State { get; set; } = BattleState.Idle;
@@ -59,7 +61,13 @@ namespace DarkLegion.Core
         public int MetaExecuteKills { get; internal set; }
         public int MetaBurnDamage { get; internal set; }
         public int MetaPoisonDamage { get; internal set; }
+        /// <summary>전투 시작 효과 직전의 플레이어 진입 HP·최대 HP (D-94).</summary>
+        public int MetaEntryHp { get; internal set; } = -1;
+        public int MetaEntryMaxHp { get; internal set; } = -1;
         /// <summary>플레이어 HP가 실제로 줄어든 양. 보호막으로 막힌 양과 순 HP 변화는 빠진다.</summary>
+        public int MetaPlayerActualDamage { get; private set; }
+        /// <summary>전투 중 HP 비용(예: CUR_004 피의 대가)으로 잃은 실제 HP. 전투 피해와 분리한다 (D-94).</summary>
+        public int MetaPlayerHpCost { get; private set; }
         public int MetaPlayerDirectDamage { get; internal set; }
         /// <summary>플레이어 Burn 틱으로 잃은 HP 중 타락한 성배 스택을 넘지 않는 양 (D-90). 적 화상 틱은 넣지 않는다.</summary>
         public int MetaChaliceTickDamage { get; internal set; }
@@ -353,6 +361,7 @@ namespace DarkLegion.Core
             if (actual <= 0) return;
             if (target is RuntimePlayer)
             {
+                MetaPlayerActualDamage += actual;
                 NotePlayerDirectDamage(actual);
                 return;
             }
@@ -364,6 +373,11 @@ namespace DarkLegion.Core
         internal void NotePlayerDirectDamage(int amount)
         {
             if (amount > 0) MetaPlayerDirectDamage += amount;
+        }
+
+        internal void NotePlayerHpCost(int amount)
+        {
+            if (amount > 0) MetaPlayerHpCost += amount;
         }
 
         internal void NoteCardDamage(string cardId, int amount)
@@ -425,7 +439,9 @@ namespace DarkLegion.Core
         /// 희생 요청 (`13` §2). Player Phase에서만, 아군 몬스터만, Soulbound 불가. Bind는 막지 않는다 (`11` §2).
         /// 통과하면 대상을 예약하고 SacrificeAction을 Main 큐에 넣는다 (즉시 제거 금지).
         /// </summary>
-        public SacrificeResult Sacrifice(RuntimeMonster target)
+        public SacrificeResult Sacrifice(RuntimeMonster target) => Sacrifice(target, 0);
+
+        internal SacrificeResult Sacrifice(RuntimeMonster target, int crystalBonus)
         {
             if (State != BattleState.PlayerPhase) return SacrificeResult.InvalidPhase;
             if (target == null || !Allies.Contains(target)) return SacrificeResult.NotAlly;
@@ -433,7 +449,7 @@ namespace DarkLegion.Core
             if (target.SacrificeReserved) return SacrificeResult.AlreadyReserved;
             if (target.IsSoulbound) return SacrificeResult.Soulbound;
             target.SacrificeReserved = true; // 예약만 한다. 칸과 타겟팅은 SacrificeAction이 실행될 때까지 그대로 (`13` §2.2)
-            Queue.EnqueueMain(new SacrificeAction { Target = target });
+            Queue.EnqueueMain(new SacrificeAction { Target = target, CrystalBonus = crystalBonus });
             return SacrificeResult.Ok;
         }
 
@@ -557,12 +573,16 @@ namespace DarkLegion.Core
 
         /// <summary>
         /// 승패 판정 진입점 (`06` §13.1 끝). 적이 모두 죽으면 승리, 플레이어 HP ≤ 0이면 패배,
-        /// 30턴째 턴 종료에도 끝나지 않으면 패배 (`03` §2 노드 30턴 초과). 큐 비상 정지도 패배로 끝낸다.
+        /// 30턴째 턴 종료에도 끝나지 않으면 패배. 큐 비상 정지는 정상 승패와 구분한다 (D-91).
         /// </summary>
         public BattleOutcome EvaluateOutcome(int playerHp, int livingEnemies)
         {
             if (Outcome != BattleOutcome.None) return Outcome;
-            if (playerHp <= 0 || Queue.EmergencyStopped)
+            if (Queue.EmergencyStopped)
+            {
+                Outcome = BattleOutcome.EmergencyStopped;
+            }
+            else if (playerHp <= 0)
             {
                 Outcome = BattleOutcome.Defeat;
             }
