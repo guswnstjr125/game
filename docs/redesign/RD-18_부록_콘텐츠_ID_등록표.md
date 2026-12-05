@@ -1,6 +1,6 @@
 # RD-18 부록. 콘텐츠 ID 등록표
 
-> 2026-12-05 · 기준 HEAD `c93738585e3839cf31945a0a75feee668a8428e1`에 A1~A12, P1~P4, NB1, NBP1~4를 반영. RD-18 최종 완료는 아니다.
+> 2026-12-05 · A1~A12, P1~P4, NB1, NBP1~4, COST1 반영. RD-18 설계 완료. 피의 제단 ① 비용 8은 이벤트 본문이며 새 ID가 아니다.
 
 이 표의 ID는 정의 식별자다. 배열 순서나 표시 이름이 아니다.
 
@@ -426,7 +426,7 @@
 | `STATUS_CANNOT_HEAL` | 회복 불가 | RD-10. Taunt 상태는 등록하지 않음 |
 | `FD.CRUSADE_PRESSURE` | 성전 압박 | RD-16 §11 |
 | `EVT_DEVIL_PACT` | 악마 계약 | RD-12 |
-| `EVT_BLOOD_ALTAR` | 피의 제단 | RD-12 |
+| `EVT_BLOOD_ALTAR` | 피의 제단 | RD-12. ① 현재 HP 8 |
 | `EVT_CURSED_CHEST` | 저주 상자 | RD-12 |
 | `EVT_SOUL_PRISON` | 영혼 감옥 | RD-12 |
 | `EVT_WANDER_MERCHANT` | 방랑 상인 | RD-12 |
