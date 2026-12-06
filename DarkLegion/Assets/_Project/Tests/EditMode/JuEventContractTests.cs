@@ -329,5 +329,137 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsNotInstanceOf<List<JudgmentEventBatch>>(batches);
             Assert.Throws<NotSupportedException>(() => ((IList<JudgmentEventBatch>)batches).Clear());
         }
+
+        private sealed class DelegateBattleEventSink : IBattleEventSink
+        {
+            private readonly Action<JudgmentEventBatch> _handler;
+            public DelegateBattleEventSink(Action<JudgmentEventBatch> handler) => _handler = handler;
+            public void OnJudgmentSettled(JudgmentEventBatch batch) => _handler(batch);
+        }
+
+        [Test]
+        public void SinkException_IsIsolatedAndObservable_WithoutAlteringCoreOrBlockingNextJu_AndCoreErrorsPropagate()
+        {
+            var observedFailures = new List<(JudgmentUnitId juId, Exception ex)>();
+            var ctx = StartRealBattle("RUN-SINK-ERR", 5050L, "RD18-V1.0",
+                new DelegateBattleEventSink(_ => throw new InvalidOperationException("sink failure")));
+            var baseline = StartRealBattle("RUN-SINK-ERR", 5050L, "RD18-V1.0", NullBattleEventSink.Instance);
+
+            ctx.Events.SinkDeliveryFailed += (b, ex) => observedFailures.Add((b.JuId, ex));
+
+            var enemy = ctx.Enemies[0];
+            var baseEnemy = baseline.Enemies[0];
+
+            // 1) 수신부 예외가 발생해도 정착된 배치는 정상 반환되고 Core 상태·RNG·순번은 대조군과 100% 일치
+            var ju1 = ctx.ExecuteJudgment(
+                new JudgmentInputRecord("Hit1", ctx.Player.EntityId, enemy.EntityId),
+                c => c.Queue.EnqueueMain(new DamageAction { Source = c.Player, Target = enemy, BaseDamage = 5 }));
+            var baseJu1 = baseline.ExecuteJudgment(
+                new JudgmentInputRecord("Hit1", baseline.Player.EntityId, baseEnemy.EntityId),
+                c => c.Queue.EnqueueMain(new DamageAction { Source = c.Player, Target = baseEnemy, BaseDamage = 5 }));
+
+            Assert.AreEqual(baseJu1, ju1);
+            Assert.AreEqual(baseEnemy.CurrentHP, enemy.CurrentHP);
+            Assert.AreEqual(baseline.Random.ConsumedCount, ctx.Random.ConsumedCount);
+            Assert.AreEqual(baseline.Events.NextEventSequence, ctx.Events.NextEventSequence);
+            Assert.IsFalse(ctx.Events.HasActiveJu);
+            Assert.IsFalse(ctx.Events.IsDeliveringToSink);
+
+            // 2) 예외는 숨기지 않고 LastSinkException + SinkDeliveryFailed로 관측 가능
+            Assert.IsInstanceOf<InvalidOperationException>(ctx.Events.LastSinkException);
+            Assert.AreEqual("sink failure", ctx.Events.LastSinkException.Message);
+            Assert.AreEqual(1, observedFailures.Count);
+            Assert.AreEqual(ju1.JuId, observedFailures[0].juId);
+
+            // 3) 다음 JU는 오염 없이 정상 실행 가능(중복 판정 없음)
+            ctx.EventSink = NullBattleEventSink.Instance;
+            var ju2 = ctx.ExecuteJudgment(
+                new JudgmentInputRecord("Hit2", ctx.Player.EntityId, enemy.EntityId),
+                c => c.Queue.EnqueueMain(new DamageAction { Source = c.Player, Target = enemy, BaseDamage = 3 }));
+            Assert.AreEqual(2, ju2.JuId.Sequence);
+            Assert.IsNull(ctx.Events.LastSinkException);
+            Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(ju2).IsValid);
+
+            // 4) Core 실행 자체의 예외는 숨기지 않고 호출자에게 그대로 전파하며 반열린 JU를 정리한다
+            Assert.Throws<ApplicationException>(() =>
+                ctx.ExecuteJudgment(new JudgmentInputRecord("CoreBug"), _ => throw new ApplicationException("core error")));
+            Assert.IsFalse(ctx.Events.HasActiveJu);
+        }
+
+        [Test]
+        public void SinkReentrancyAndCoreMutationDuringDelivery_AreBlockedWithoutPollutingJuOrSequence()
+        {
+            var ctx = StartRealBattle("RUN-REENTER", 6060L, "RD18-V1.0", NullBattleEventSink.Instance);
+
+            var card = new RuntimeCard(ctx.Player.Deck.NextInstanceId(), "NEC_MON_001", 1);
+            ctx.Player.Deck.AddToHand(card);
+            ctx.Player.Deck.MoveAfterUse(card, isMonster: true);
+            var ally = new RuntimeMonster("A1", "NEC_MON_001", 10, 4, 0, card);
+            ctx.Field.TrySummonAlly(ally, SlotPosition.Front, ctx);
+            ctx.Queue.Process();
+            var enemy = ctx.Enemies[0];
+            var handCard = ctx.Player.Deck.Hand[0];
+
+            bool reentrantExecuteBlocked = false;
+            bool reentrantBeginBlocked = false;
+            bool queueMutateBlocked = false;
+            bool setCommandResult = true;
+            bool setTargetResult = true;
+            bool moveResult = true;
+            SacrificeResult sacrificeResult = SacrificeResult.Ok;
+            PlayResult playResult = PlayResult.Ok;
+
+            ctx.EventSink = new DelegateBattleEventSink(_ =>
+            {
+                Assert.IsTrue(ctx.Events.IsDeliveringToSink);
+                try { ctx.ExecuteJudgment(new JudgmentInputRecord("Nested"), __ => { }); }
+                catch (InvalidOperationException) { reentrantExecuteBlocked = true; }
+
+                try { ctx.Events.BeginJudgment(new JudgmentInputRecord("NestedBegin"), ctx.DataVersion); }
+                catch (InvalidOperationException) { reentrantBeginBlocked = true; }
+
+                try { ctx.Queue.EnqueueMain(new DamageAction { Target = enemy, BaseDamage = 1 }); }
+                catch (InvalidOperationException) { queueMutateBlocked = true; }
+
+                setCommandResult = ctx.SetCommand(ally, UnitCommand.Defend);
+                setTargetResult = ctx.SetAttackTarget(ally, enemy);
+                sacrificeResult = ctx.Sacrifice(ally);
+                moveResult = ctx.TryMoveAlly(ally, SlotPosition.Middle);
+                playResult = ctx.PlayCard(handCard, enemy);
+            });
+
+            long rngBefore = ctx.Random.ConsumedCount;
+            var ju1 = ctx.ExecuteJudgment(
+                new JudgmentInputRecord("Attack", ally.EntityId, enemy.EntityId),
+                c => c.Queue.EnqueueMain(new DamageAction { Source = ally, Target = enemy, BaseDamage = 4, IsAttack = true }));
+
+            Assert.IsTrue(reentrantExecuteBlocked, "전달 중 ExecuteJudgment 재진입은 차단되어야 한다");
+            Assert.IsTrue(reentrantBeginBlocked, "전달 중 BeginJudgment 재진입은 차단되어야 한다");
+            Assert.IsTrue(queueMutateBlocked, "전달 중 액션 큐 변조는 차단되어야 한다");
+            Assert.IsFalse(setCommandResult);
+            Assert.IsFalse(setTargetResult);
+            Assert.AreEqual(SacrificeResult.InvalidPhase, sacrificeResult);
+            Assert.IsFalse(moveResult);
+            Assert.AreEqual(PlayResult.InvalidPhase, playResult);
+
+            // Core 상태·JU 번호·사건 순번·RNG 오염 0
+            Assert.AreEqual(UnitCommand.Attack, ally.Command);
+            Assert.IsNull(ally.AttackTarget);
+            Assert.IsFalse(ally.SacrificeReserved);
+            Assert.AreEqual(SlotPosition.Front, ctx.Field.PositionOf(ally));
+            Assert.AreEqual(2, ctx.Events.NextJuSequence);
+            Assert.AreEqual(ju1.Events[ju1.Events.Count - 1].Sequence + 1, ctx.Events.NextEventSequence);
+            Assert.AreEqual(rngBefore, ctx.Random.ConsumedCount);
+            Assert.IsFalse(ctx.Events.IsDeliveringToSink);
+
+            // 전달 종료 후 후속 JU는 정상 실행 및 원인/근원 정합 유지
+            ctx.EventSink = NullBattleEventSink.Instance;
+            var ju2 = ctx.ExecuteJudgment(
+                new JudgmentInputRecord("FollowUp", ally.EntityId, enemy.EntityId),
+                c => c.Queue.EnqueueMain(new DamageAction { Source = ally, Target = enemy, BaseDamage = 2, IsAttack = true }));
+            Assert.AreEqual(2, ju2.JuId.Sequence);
+            Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(ju2).IsValid);
+            Assert.Less(ju1.Events[ju1.Events.Count - 1].Sequence, ju2.Events[0].Sequence);
+        }
     }
 }

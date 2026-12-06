@@ -27,7 +27,14 @@ namespace DarkLegion.Core
         public int NextJuSequence { get; private set; } = 1;
         public int NextEventSequence { get; private set; } = 1;
         public bool HasActiveJu => _activeJuId.HasValue;
+        public bool IsDeliveringToSink { get; private set; }
         public int? CurrentCauseSequence => _causeStack.Count > 0 ? (int?)_causeStack.Peek() : null;
+
+        /// <summary>가장 최근 수신부 전달 실패 예외(격리 기록, 무음 은폐 금지).</summary>
+        public Exception LastSinkException { get; private set; }
+
+        /// <summary>수신부 전달 중 예외가 발생했을 때 진단용으로 알린다. Core 판정 결과·상태·RNG에는 영향을 주지 않는다.</summary>
+        public event Action<JudgmentEventBatch, Exception> SinkDeliveryFailed;
 
         /// <summary>정착 완료된 불변 사건 목록을 전달받을 수신부. null을 넣으면 <see cref="NullBattleEventSink.Instance"/>로 설정된다.</summary>
         public IBattleEventSink Sink
@@ -46,6 +53,7 @@ namespace DarkLegion.Core
         /// <summary>전투 시작 전 세션 ID가 런 레지스트리 세션으로 교체될 때 호출한다. 이미 JU가 시작된 뒤에는 교체를 금지한다.</summary>
         internal void RebindSession(BattleSessionId sessionId)
         {
+            if (IsDeliveringToSink) throw new InvalidOperationException("cannot rebind battle session during read-only event sink delivery");
             if (!sessionId.IsValid) throw new ArgumentException("invalid battle session id", nameof(sessionId));
             if (HasActiveJu || NextJuSequence > 1 || NextEventSequence > 1)
             {
@@ -54,9 +62,10 @@ namespace DarkLegion.Core
             SessionId = sessionId;
         }
 
-        /// <summary>유효 검증 통과 직후 JU를 연다 (`RD-01` §4.2). 무효 입력은 이 메서드를 부르지 않는다.</summary>
+        /// <summary>유효 검증 통과 직후 JU를 연다 (`RD-01` §4.2). 무효 입력이나 수신부 전달 중 재진입은 거부한다.</summary>
         public JudgmentUnitId BeginJudgment(JudgmentInputRecord input, string dataVersion)
         {
+            if (IsDeliveringToSink) throw new InvalidOperationException("cannot start a new judgment unit during read-only event sink delivery");
             if (HasActiveJu) throw new InvalidOperationException($"judgment unit {_activeJuId} is already active");
             if (input == null) throw new ArgumentNullException(nameof(input));
             if (string.IsNullOrWhiteSpace(dataVersion))
@@ -107,6 +116,7 @@ namespace DarkLegion.Core
             string intentId = null,
             string resolutionReason = null)
         {
+            if (IsDeliveringToSink) throw new InvalidOperationException("cannot record events during read-only event sink delivery");
             if (!HasActiveJu) throw new InvalidOperationException("no active judgment unit");
             if (!Enum.IsDefined(typeof(BattleEventStage), stage)) throw new ArgumentOutOfRangeException(nameof(stage));
             if (!Enum.IsDefined(typeof(BattleEventKind), kind)) throw new ArgumentOutOfRangeException(nameof(kind));
@@ -162,6 +172,7 @@ namespace DarkLegion.Core
         /// <summary>정착 사건을 기록하고 JU를 닫아 불변 <see cref="JudgmentEventBatch"/>를 반환·전달한다 (`RD-01` §4.2).</summary>
         public JudgmentEventBatch SettleJudgment(JudgmentResultCode resultCode, string detailCode = null)
         {
+            if (IsDeliveringToSink) throw new InvalidOperationException("cannot settle a judgment unit during read-only event sink delivery");
             if (!HasActiveJu) throw new InvalidOperationException("no active judgment unit to settle");
             if (!Enum.IsDefined(typeof(JudgmentResultCode), resultCode))
             {
@@ -201,9 +212,39 @@ namespace DarkLegion.Core
             _activeJuEventRoots.Clear();
             _causeStack.Clear();
 
-            // 수신부 전달은 JU가 완전히 닫힌 뒤 1회만 수행한다 (`RD01-E03`, `RD01-E11`)
-            _sink.OnJudgmentSettled(batch);
+            // 수신부 전달은 JU가 완전히 닫힌 뒤 1회만 수행한다 (`RD01-E03`, `RD01-E11`).
+            // 수신부 예외와 재진입 시도는 격리하되 LastSinkException·SinkDeliveryFailed로 명시적으로 관측 가능하게 남긴다.
+            LastSinkException = null;
+            IsDeliveringToSink = true;
+            try
+            {
+                _sink.OnJudgmentSettled(batch);
+            }
+            catch (Exception ex)
+            {
+                LastSinkException = ex;
+                var handler = SinkDeliveryFailed;
+                if (handler != null)
+                {
+                    try { handler(batch, ex); } catch { /* 진단 콜백 예외로 이미 정착된 Core 배치를 손실시키지 않는다 */ }
+                }
+            }
+            finally
+            {
+                IsDeliveringToSink = false;
+            }
             return batch;
+        }
+
+        /// <summary>Core 판정 실행 자체에서 예외가 발생했을 때 반열린 JU 상태를 정리한다(Core 예외 자체는 호출자에게 그대로 전파).</summary>
+        internal void AbortActiveJudgmentOnCoreError()
+        {
+            _activeJuId = null;
+            _activeInput = null;
+            _activeDataVersion = null;
+            _activeJuEvents.Clear();
+            _activeJuEventRoots.Clear();
+            _causeStack.Clear();
         }
 
         /// <summary>사건 참조가 현재 전투 세션에 실제로 기록된 사건인지 난수 소비 없이 검증한다.</summary>

@@ -35,6 +35,7 @@ namespace DarkLegion.Core
         /// <summary>트리거 액션. 깊이가 MaxTriggerDepth를 넘으면 넣지 않는다.</summary>
         public bool EnqueueTrigger(BattleAction action)
         {
+            if (_context.IsDeliveringEvents) throw new System.InvalidOperationException("cannot enqueue trigger action during read-only event sink delivery");
             if (action.TriggerDepth > BattleLimits.MaxTriggerDepth)
             {
                 Log?.Invoke($"[Queue] trigger depth {action.TriggerDepth} > {BattleLimits.MaxTriggerDepth}, dropped {action}");
@@ -54,9 +55,17 @@ namespace DarkLegion.Core
             return true;
         }
 
-        public void EnqueueMain(BattleAction action) => Enqueue(_main, action, inheritCause: false);
+        public void EnqueueMain(BattleAction action)
+        {
+            if (_context.IsDeliveringEvents) throw new System.InvalidOperationException("cannot enqueue main action during read-only event sink delivery");
+            Enqueue(_main, action, inheritCause: false);
+        }
 
-        public void EnqueueDeath(BattleAction action) => Enqueue(_death, action, inheritCause: true);
+        public void EnqueueDeath(BattleAction action)
+        {
+            if (_context.IsDeliveringEvents) throw new System.InvalidOperationException("cannot enqueue death action during read-only event sink delivery");
+            Enqueue(_death, action, inheritCause: true);
+        }
 
         private void Enqueue(Queue<BattleAction> queue, BattleAction action, bool inheritCause)
         {
@@ -77,6 +86,7 @@ namespace DarkLegion.Core
 
         public void Process()
         {
+            if (_context.IsDeliveringEvents) throw new System.InvalidOperationException("cannot process action queue during read-only event sink delivery");
             while (_main.Count > 0 && !EmergencyStopped)
             {
                 Run(_main.Dequeue());
