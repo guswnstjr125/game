@@ -484,11 +484,9 @@ namespace DarkLegion.Tests.EditMode
         private static Dictionary<string, List<DataRow>> TablesWithSacrificeSkill()
         {
             var tables = ValidTables();
-            int i = tables[SchemaTableNames.CardDef].FindIndex(r => r.Str("id") == "RD15_C_S001");
-            // IMP-037C T8-21: 희생만 있는 스킬은 거부되므로 companionEffectId를 함께 둔다.
-            tables[SchemaTableNames.CardDef][i] = With(
-                With(tables[SchemaTableNames.CardDef][i], "effectId", "Sacrifice"),
-                "companionEffectId", "EFF.DMG");
+            // FIX-04: companionEffectId 별칭 금지. 희생+추가효과는 몬스터 카드 monsterId(소환)만 승인.
+            int i = tables[SchemaTableNames.CardDef].FindIndex(r => r.Str("id") == "RD15_C_M001");
+            tables[SchemaTableNames.CardDef][i] = With(tables[SchemaTableNames.CardDef][i], "effectId", "Sacrifice");
             return tables;
         }
 
@@ -527,7 +525,7 @@ namespace DarkLegion.Tests.EditMode
         {
             var catalog = LoadValid(TablesWithSacrificeSkill());
 
-            Assert.IsTrue(catalog.TryGetEffectLink(SchemaTableNames.CardDef, "RD15_C_S001", out var link));
+            Assert.IsTrue(catalog.TryGetEffectLink(SchemaTableNames.CardDef, "RD15_C_M001", out var link));
             Assert.AreEqual(EffectLinkKind.Handler, link.Kind);
             Assert.AreEqual("Sacrifice", link.TargetId);
             Assert.IsNull(link.EffectKind);

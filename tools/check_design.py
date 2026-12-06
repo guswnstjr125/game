@@ -12,6 +12,7 @@ PR 본문에는 이 출력을 통째로 붙인다.
 의존성: openpyxl
 """
 import collections
+import os
 import json
 import math
 import pathlib
@@ -605,13 +606,44 @@ def r16_data_completeness():
 
 
 def r17_official_catalog():
-    """IMP-037C: 공식 카탈로그 게이트·exporter Excel/JSON 일치·레거시 미대체."""
+    """IMP-037C FIX-03: 실제 프로젝트 공식 카탈로그 판정. 합성 픽스처 회귀는 EditMode/Python 테스트로 분리."""
     root = pathlib.Path(__file__).resolve().parents[1]
     catalog_dir = root / "DarkLegion" / "OfficialCatalog"
+    workbook = root / "DarkLegion" / "OfficialCatalog.xlsx"
+    env_catalog = pathlib.Path(os.environ["DARKLEGION_OFFICIAL_CATALOG"]).resolve() if os.environ.get("DARKLEGION_OFFICIAL_CATALOG") else catalog_dir
+    env_book = pathlib.Path(os.environ["DARKLEGION_OFFICIAL_CATALOG_XLSX"]).resolve() if os.environ.get("DARKLEGION_OFFICIAL_CATALOG_XLSX") else workbook
     validator = root / "tools" / "dotnet" / "DarkLegion.CatalogCheck"
     export = root / "tools" / "export_game_data.py"
+    excel_check = root / "tools" / "official_catalog_excel_check.py"
 
-    # 1) 레거시 DesignData 32종 --check (원본 수정 금지 경로)
+    def run_gate(directory, mode, workbook_path=None, timeout=180):
+        cmd = ["dotnet", "run", "--project", str(validator), "--verbosity", "quiet",
+               "--", "--gate", str(directory), mode]
+        if workbook_path is not None:
+            cmd.extend(["--workbook", str(workbook_path)])
+        try:
+            return subprocess.run(
+                cmd, cwd=str(root), capture_output=True, text=True, encoding="utf-8",
+                errors="replace", timeout=timeout)
+        except subprocess.TimeoutExpired as error:
+            class _Timeout:
+                returncode = 124
+                stdout = ""
+                stderr = f"timeout: {error}"
+            return _Timeout()
+
+    def expect_fail(name, completed, where, detail):
+        """도구 비정상(타임아웃·크래시)과 데이터 검증 실패를 구분한다."""
+        if completed.returncode == 124:
+            check(name, False, where, (completed.stderr or "")[:240], "timeout이 아닌 검증 실패(exit!=0)")
+            return
+        if completed.returncode < 0:
+            check(name, False, where, (completed.stderr or completed.stdout or "")[:240], "비정상 종료가 아닌 검증 실패")
+            return
+        check(name, completed.returncode != 0, where,
+              ((completed.stdout or "") + (completed.stderr or ""))[:300], detail)
+
+    # 1) 레거시 DesignData 32종 --check
     legacy = root / "DarkLegion" / "DesignData"
     if legacy.is_dir():
         r = subprocess.run(
@@ -620,71 +652,82 @@ def r17_official_catalog():
             errors="replace", timeout=180)
         check("R17 legacy DesignData --check", r.returncode == 0,
               "tools/export_game_data.py --check DesignData",
-              (r.stdout or "")[-200:] + (r.stderr or "")[-200:], "exit 0")
+              ((r.stdout or "") + (r.stderr or ""))[-240:], "exit 0")
     else:
         check("R17 legacy DesignData present", False, "DarkLegion/DesignData", "missing", "32 json")
 
-    # 2) 공식 카탈로그 디렉터리 상태
-    exists = catalog_dir.is_dir()
-    entries = list(catalog_dir.iterdir()) if exists else []
-    if not exists or len(entries) == 0:
-        # 개발 모드: 전체 미확보는 허용 메시지. 필수 모드는 CatalogCheck --gate 로 실패해야 한다.
-        r_dev = subprocess.run(
-            ["dotnet", "run", "--project", str(validator), "--verbosity", "quiet",
-             "--", "--gate", str(catalog_dir), "development"],
-            cwd=str(root), capture_output=True, text=True, encoding="utf-8",
-            errors="replace", timeout=180)
-        check("R17 gate development absent OK", r_dev.returncode == 0,
-              "CatalogCheck --gate development", (r_dev.stdout or "")[:240], "success/absent")
-        r_req = subprocess.run(
-            ["dotnet", "run", "--project", str(validator), "--verbosity", "quiet",
-             "--", "--gate", str(catalog_dir), "required"],
-            cwd=str(root), capture_output=True, text=True, encoding="utf-8",
-            errors="replace", timeout=180)
-        check("R17 gate required absent FAIL", r_req.returncode != 0,
-              "CatalogCheck --gate required", (r_req.stdout or "")[:240], "non-zero")
-        check("R17 official catalog deferred to IMP-044/MS-05", True,
-              "DarkLegion/OfficialCatalog", "absent or empty", "synthetic fixtures cover validation")
+    # 2) 잘못된 게이트 모드: Development 자동 전환 금지 (실제 경로와 무관)
+    r_bad_mode = run_gate(env_catalog, "prod")
+    expect_fail("R17 invalid gate mode fails", r_bad_mode,
+                "CatalogCheck --gate prod", "non-zero (invalid enum)")
+
+    # 3) 실제 프로젝트 OfficialCatalog 상태
+    try:
+        exists = env_catalog.exists()
+        is_dir = env_catalog.is_dir()
+        is_file = env_catalog.is_file()
+        entries = list(env_catalog.iterdir()) if is_dir else []
+    except OSError as error:
+        check("R17 official catalog accessible", False, str(env_catalog), str(error), "readable path")
         return
 
-    # 일부만 있으면 두 모드 모두 실패
-    names = sorted(p.name for p in entries)
-    expected = [f"{t}.json" for t in (
-        "ClassDef", "CardDef", "AllyMonsterDef", "EnemyDef", "BossPatternDef",
-        "EncounterDef", "StatusDef", "FloorEffectDef", "RelicDef", "EffectDef",
-        "FusionRecipeDef", "EvolutionPathDef", "PoolDef", "EventDef",
-        "MapSlotTemplate", "NodeBuffDef")]
-    if set(names) != set(expected):
-        r_dev = subprocess.run(
-            ["dotnet", "run", "--project", str(validator), "--verbosity", "quiet",
-             "--", "--gate", str(catalog_dir), "development"],
-            cwd=str(root), capture_output=True, text=True, encoding="utf-8",
-            errors="replace", timeout=180)
-        r_req = subprocess.run(
-            ["dotnet", "run", "--project", str(validator), "--verbosity", "quiet",
-             "--", "--gate", str(catalog_dir), "required"],
-            cwd=str(root), capture_output=True, text=True, encoding="utf-8",
-            errors="replace", timeout=180)
-        check("R17 partial official rejected (dev)", r_dev.returncode != 0,
-              "CatalogCheck --gate development", names, "fail")
-        check("R17 partial official rejected (req)", r_req.returncode != 0,
-              "CatalogCheck --gate required", names, "fail")
+    mode_env = os.environ.get("DARKLEGION_REQUIRE_OFFICIAL_CATALOG", "").strip()
+    if mode_env and mode_env.lower() not in {
+            "development", "dev", "0", "false",
+            "required", "official", "officialrequired", "1", "true", "yes"}:
+        check("R17 env mode invalid noted", True,
+              "DARKLEGION_REQUIRE_OFFICIAL_CATALOG", mode_env, "invalid must fail closed")
+    required = mode_env.lower() in {"1", "true", "yes", "required", "official", "officialrequired"}
+
+    if is_file and not is_dir:
+        r = run_gate(env_catalog, "development")
+        expect_fail("R17 real path is file FAIL", r, str(env_catalog), "non-zero")
         return
 
-    r_dir = subprocess.run(
-        ["dotnet", "run", "--project", str(validator), "--verbosity", "quiet",
-         "--", "--dir", str(catalog_dir)],
-        cwd=str(root), capture_output=True, text=True, timeout=180)
-    check("R17 official 16 load", r_dir.returncode == 0,
-          "CatalogCheck --dir OfficialCatalog", (r_dir.stdout or "")[:300], "exit 0")
-    for mode in ("development", "required"):
-        r = subprocess.run(
-            ["dotnet", "run", "--project", str(validator), "--verbosity", "quiet",
-             "--", "--gate", str(catalog_dir), mode],
-            cwd=str(root), capture_output=True, text=True, encoding="utf-8",
-            errors="replace", timeout=180)
-        check(f"R17 gate {mode} full OK", r.returncode == 0,
-              f"CatalogCheck --gate {mode}", (r.stdout or "")[:240], "success")
+    if not exists:
+        r_dev = run_gate(env_catalog, "development")
+        check("R17 real absent development exit 0", r_dev.returncode == 0,
+              "CatalogCheck --gate development (real absent)",
+              (r_dev.stdout or "")[:240], "exit 0 + absent")
+        absent_ok = False
+        try:
+            payload = json.loads(r_dev.stdout or "{}")
+            absent_ok = bool(payload.get("absent")) and bool(payload.get("success"))
+        except json.JSONDecodeError:
+            absent_ok = "absent" in (r_dev.stdout or "").lower()
+        check("R17 real absent development marks absent", absent_ok,
+              "gate JSON absent flag", (r_dev.stdout or "")[:240], "success+absent")
+        r_req = run_gate(env_catalog, "required")
+        expect_fail("R17 real absent required FAIL exit", r_req,
+                    "CatalogCheck --gate required (real absent)", "non-zero")
+        check("R17 official catalog deferred note", True,
+              "DarkLegion/OfficialCatalog", "absent",
+              "MS-05; synthetic EditMode/Python cover mismatch paths")
+        return
+
+    if is_dir and len(entries) == 0:
+        r = run_gate(env_catalog, "development")
+        expect_fail("R17 real empty catalog FAIL", r, str(env_catalog), "non-zero")
+        return
+
+    # 일부/전체 존재: JSON 게이트 + Excel 일치 생략 금지
+    wb = env_book if env_book.exists() else None
+    r_json = run_gate(env_catalog, "required" if required else "development", workbook_path=wb)
+    if wb is None:
+        expect_fail("R17 real catalog without workbook FAIL", r_json,
+                    str(env_book), "non-zero (Excel match not skipped)")
+        return
+
+    check("R17 real official gate exit 0", r_json.returncode == 0,
+          "CatalogCheck --gate + workbook",
+          ((r_json.stdout or "") + (r_json.stderr or ""))[:300], "exit 0")
+    r_xlsx = subprocess.run(
+        [sys.executable, str(excel_check), "--input", str(env_book), "--out", str(env_catalog)],
+        cwd=str(root), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
+    check("R17 real Excel/JSON match exit 0", r_xlsx.returncode == 0,
+          "official_catalog_excel_check.py",
+          ((r_xlsx.stdout or "") + (r_xlsx.stderr or ""))[:300], "exit 0")
+
 
 
 RULES = (r1_boss, r2_sacrifice, r3_status, r4_unlock, r5_fusion, r6_cards,

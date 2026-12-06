@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -12,14 +13,15 @@ namespace DarkLegion.Editor
 {
     /// <summary>
     /// Windows 빌드 전처리: 레거시 DesignData 32종 검사·복사(기존) + 공식 카탈로그 게이트(IMP-037C).
-    /// 모드: 환경변수 DARKLEGION_REQUIRE_OFFICIAL_CATALOG=1|true|yes|required → OfficialRequired, 그 외 Development.
-    /// 공식 경로: DARKLEGION_OFFICIAL_CATALOG 또는 &lt;Unity프로젝트&gt;/OfficialCatalog.
+    /// 모드: DARKLEGION_REQUIRE_OFFICIAL_CATALOG (미설정=Development, 잘못된 값=빌드 실패).
+    /// 공식 JSON: DARKLEGION_OFFICIAL_CATALOG 또는 &lt;Unity프로젝트&gt;/OfficialCatalog.
+    /// 공식 Excel: DARKLEGION_OFFICIAL_CATALOG_XLSX 또는 &lt;Unity프로젝트&gt;/OfficialCatalog.xlsx
+    /// 공식 JSON이 존재하거나 OfficialRequired이면 Excel 일치 검증을 생략하지 않는다.
     /// </summary>
     public sealed class DesignDataBuildProcessor : IPreprocessBuildWithReport, IPostprocessBuildWithReport
     {
         private const string DirectoryName = "DesignData";
 
-        // 배포 계약은 tools/export_game_data.py의 SHEETS 목록과 동일하다.
         private static readonly string[] RequiredTables =
         {
             "Boss_List", "Boss_Phase", "Boss_TurnCycle", "Cards_Effect",
@@ -38,7 +40,7 @@ namespace DarkLegion.Editor
         {
             if (!IsWindows(report.summary.platform)) return;
             ValidateSource(SourceDirectory());
-            ValidateOfficialCatalogOrThrow(UnityProjectRoot(), OfficialCatalogGate.ModeFromEnvironment());
+            ValidateOfficialCatalogOrThrow(UnityProjectRoot(), ResolveModeOrThrow());
         }
 
         public void OnPostprocessBuild(BuildReport report)
@@ -52,7 +54,7 @@ namespace DarkLegion.Editor
                 throw new BuildFailedException("Windows 빌드 출력은 Unity 프로젝트 외부의 별도 폴더를 사용하세요.");
 
             ValidateSource(source);
-            ValidateOfficialCatalogOrThrow(UnityProjectRoot(), OfficialCatalogGate.ModeFromEnvironment());
+            ValidateOfficialCatalogOrThrow(UnityProjectRoot(), ResolveModeOrThrow());
             try
             {
                 Directory.CreateDirectory(destination);
@@ -68,33 +70,158 @@ namespace DarkLegion.Editor
             }
         }
 
-        /// <summary>EditMode·도구에서 빌드 게이트와 같은 경로를 검증한다. 실패 시 예외.</summary>
+        public static OfficialCatalogGateMode ResolveModeOrThrow()
+        {
+            try
+            {
+                return OfficialCatalogGate.ModeFromEnvironment();
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new BuildFailedException(ex.Message);
+            }
+        }
+
         public static OfficialCatalogGateResult ValidateOfficialCatalogOrThrow(string unityProjectRoot, OfficialCatalogGateMode mode)
         {
             string catalogDirectory = ResolveOfficialCatalogDirectory(unityProjectRoot);
             var result = OfficialCatalogGate.Validate(catalogDirectory, mode);
             LogGateResult(result, mode, catalogDirectory);
             if (!result.IsSuccess)
-            {
                 throw new BuildFailedException(FormatFailure(result, mode, catalogDirectory));
+
+            if (!result.OfficialCatalogAbsent)
+            {
+                string workbook = OfficialCatalogGate.ResolveCatalogWorkbook(unityProjectRoot);
+                if (!VerifyExcelMatch(catalogDirectory, workbook, out string excelMessage))
+                    throw new BuildFailedException(
+                        $"공식 Excel/JSON 일치 검증 실패 (dir={catalogDirectory}, xlsx={workbook ?? "<missing>"}). {excelMessage}");
+                UnityEngine.Debug.Log($"[IMP-037C] {excelMessage}");
+            }
+
+            return result;
+        }
+
+        public static OfficialCatalogGateResult EvaluateOfficialCatalog(string unityProjectRoot, OfficialCatalogGateMode mode)
+        {
+            string catalogDirectory = ResolveOfficialCatalogDirectory(unityProjectRoot);
+            var result = OfficialCatalogGate.Validate(catalogDirectory, mode);
+            if (!result.IsSuccess || result.OfficialCatalogAbsent) return result;
+            string workbook = OfficialCatalogGate.ResolveCatalogWorkbook(unityProjectRoot);
+            if (!VerifyExcelMatch(catalogDirectory, workbook, out string excelMessage))
+            {
+                return OfficialCatalogGateResult.Failed(
+                    excelMessage,
+                    new[]
+                    {
+                        new DataValidationError("", "", "workbook", SchemaErrorKind.RuleInvariantViolation,
+                            workbook ?? "<missing>", excelMessage)
+                    },
+                    result.Warnings);
             }
             return result;
         }
 
-        /// <summary>예외 없이 게이트만 실행 (테스트용).</summary>
-        public static OfficialCatalogGateResult EvaluateOfficialCatalog(string unityProjectRoot, OfficialCatalogGateMode mode)
+        public static string ResolveOfficialCatalogDirectory(string unityProjectRoot) =>
+            OfficialCatalogGate.ResolveCatalogDirectory(unityProjectRoot);
+
+        public static bool VerifyExcelMatch(string catalogDirectory, string workbook, out string message)
         {
-            string catalogDirectory = ResolveOfficialCatalogDirectory(unityProjectRoot);
-            return OfficialCatalogGate.Validate(catalogDirectory, mode);
+            message = null;
+            if (string.IsNullOrWhiteSpace(workbook))
+            {
+                message = "공식 Excel 경로가 없습니다. DARKLEGION_OFFICIAL_CATALOG_XLSX 또는 <UnityProject>/OfficialCatalog.xlsx";
+                return false;
+            }
+            if (!File.Exists(workbook))
+            {
+                message = "공식 Excel 원본이 없습니다: " + workbook;
+                return false;
+            }
+
+            string repoRoot = FindRepoRoot(unityProjectRootHint: null);
+            string checker = Path.Combine(repoRoot, "tools", "official_catalog_excel_check.py");
+            if (!File.Exists(checker))
+            {
+                message = "공식 Excel 검증 도구가 없습니다: " + checker;
+                return false;
+            }
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = FindPython(),
+                WorkingDirectory = repoRoot,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            psi.ArgumentList.Add(checker);
+            psi.ArgumentList.Add("--input");
+            psi.ArgumentList.Add(workbook);
+            psi.ArgumentList.Add("--out");
+            psi.ArgumentList.Add(catalogDirectory);
+
+            try
+            {
+                using var proc = Process.Start(psi);
+                if (proc == null)
+                {
+                    message = "공식 Excel 검증 프로세스를 시작하지 못했습니다.";
+                    return false;
+                }
+                string stdout = proc.StandardOutput.ReadToEnd();
+                string stderr = proc.StandardError.ReadToEnd();
+                if (!proc.WaitForExit(180000))
+                {
+                    try { proc.Kill(); } catch { /* ignore */ }
+                    message = "공식 Excel/JSON 일치 검증 타임아웃";
+                    return false;
+                }
+                if (proc.ExitCode != 0)
+                {
+                    message = (stderr + "\n" + stdout).Trim();
+                    if (string.IsNullOrEmpty(message))
+                        message = "공식 Excel/JSON 일치 검증 실패 exit=" + proc.ExitCode;
+                    return false;
+                }
+                message = "official Excel/JSON match OK";
+                return true;
+            }
+            catch (Exception ex)
+            {
+                message = "공식 Excel 검증 도구 실행 실패: " + ex.Message;
+                return false;
+            }
         }
 
-        public static string ResolveOfficialCatalogDirectory(string unityProjectRoot)
+        private static string FindRepoRoot(string unityProjectRootHint)
         {
-            string env = Environment.GetEnvironmentVariable(OfficialCatalogGate.OfficialCatalogPathEnvVar);
-            if (!string.IsNullOrWhiteSpace(env)) return Path.GetFullPath(env);
-            if (string.IsNullOrWhiteSpace(unityProjectRoot))
-                return Path.GetFullPath(OfficialCatalogGate.DefaultRelativeDirectoryName);
-            return Path.GetFullPath(Path.Combine(unityProjectRoot, OfficialCatalogGate.DefaultRelativeDirectoryName));
+            string env = Environment.GetEnvironmentVariable("DARKLEGION_REPO_ROOT");
+            if (!string.IsNullOrWhiteSpace(env) && Directory.Exists(env)) return Path.GetFullPath(env);
+
+            string start = unityProjectRootHint;
+            if (string.IsNullOrWhiteSpace(start))
+                start = Path.GetFullPath(Path.Combine(Application.dataPath, "..", ".."));
+            var dir = new DirectoryInfo(start);
+            while (dir != null)
+            {
+                if (File.Exists(Path.Combine(dir.FullName, "tools", "export_game_data.py")))
+                    return dir.FullName;
+                dir = dir.Parent;
+            }
+            return Path.GetFullPath(Path.Combine(Application.dataPath, "..", ".."));
+        }
+
+        private static string FindPython()
+        {
+            string env = Environment.GetEnvironmentVariable("DARKLEGION_PYTHON");
+            if (!string.IsNullOrWhiteSpace(env)) return env;
+            string local = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Programs", "Python", "Python312", "python.exe");
+            if (File.Exists(local)) return local;
+            return "python";
         }
 
         private static void LogGateResult(OfficialCatalogGateResult result, OfficialCatalogGateMode mode, string directory)
@@ -102,22 +229,18 @@ namespace DarkLegion.Editor
             string prefix = $"[IMP-037C OfficialCatalogGate mode={mode} dir={directory}] ";
             if (result.OfficialCatalogAbsent)
             {
-                Debug.LogWarning(prefix + result.Message + " 공식 데이터 검증을 PASS로 기록하지 않습니다.");
+                UnityEngine.Debug.LogWarning(prefix + result.Message + " 공식 데이터 검증을 PASS로 기록하지 않습니다.");
                 return;
             }
             if (!result.IsSuccess)
             {
-                Debug.LogError(prefix + result.Message + "\n" + FormatErrors(result));
+                UnityEngine.Debug.LogError(prefix + result.Message + "\n" + FormatErrors(result));
                 return;
             }
             if (result.Warnings != null && result.Warnings.Count > 0)
-            {
-                Debug.LogWarning(prefix + result.Message + $" 경고 {result.Warnings.Count}건.\n" + FormatWarnings(result));
-            }
+                UnityEngine.Debug.LogWarning(prefix + result.Message + $" 경고 {result.Warnings.Count}건.\n" + FormatWarnings(result));
             else
-            {
-                Debug.Log(prefix + result.Message);
-            }
+                UnityEngine.Debug.Log(prefix + result.Message);
         }
 
         private static string FormatFailure(OfficialCatalogGateResult result, OfficialCatalogGateMode mode, string directory)

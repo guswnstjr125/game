@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using DarkLegion.Core;
@@ -7,7 +6,7 @@ using NUnit.Framework;
 
 namespace DarkLegion.Tests.EditMode
 {
-    /// <summary>IMP-037C OfficialCatalogGate / 빌드 모드 계약.</summary>
+    /// <summary>IMP-037C OfficialCatalogGate / 빌드 모드 계약 (FIX-01).</summary>
     [Category("Stage1")]
     public class OfficialCatalogGateTests
     {
@@ -66,6 +65,24 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
+        public void RegularFilePath_FailsInBothModes()
+        {
+            string file = Path.Combine(_dir, "not-a-dir.json");
+            File.WriteAllText(file, "{}");
+            Assert.IsFalse(OfficialCatalogGate.Validate(file, OfficialCatalogGateMode.Development).IsSuccess);
+            Assert.IsFalse(OfficialCatalogGate.Validate(file, OfficialCatalogGateMode.OfficialRequired).IsSuccess);
+        }
+
+        [Test]
+        public void InvalidPathCharacters_FailClosed()
+        {
+            // GetFullPath가 던지거나 존재하지 않는 잘못된 경로 → 미확보 또는 실패. Directory.Exists false만으로 성공 확정하지 않음.
+            var result = OfficialCatalogGate.Validate("::bad::path::", OfficialCatalogGateMode.Development);
+            // Windows에서는 예외→Failed, 또는 미존재→Absent. Absent는 Development만 허용.
+            Assert.IsTrue(result.IsSuccess == result.OfficialCatalogAbsent || !result.IsSuccess);
+        }
+
+        [Test]
         public void ValidSixteen_PassesBothModes()
         {
             WriteValidCatalog();
@@ -98,7 +115,20 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void ModeFromEnvironment_ReadsRequireFlag()
+        public void TryParseMode_AcceptsOnlyApprovedValues()
+        {
+            Assert.IsTrue(OfficialCatalogGate.TryParseMode(null, out var m0, out _));
+            Assert.AreEqual(OfficialCatalogGateMode.Development, m0);
+            Assert.IsTrue(OfficialCatalogGate.TryParseMode("development", out var m1, out _));
+            Assert.AreEqual(OfficialCatalogGateMode.Development, m1);
+            Assert.IsTrue(OfficialCatalogGate.TryParseMode("required", out var m2, out _));
+            Assert.AreEqual(OfficialCatalogGateMode.OfficialRequired, m2);
+            Assert.IsFalse(OfficialCatalogGate.TryParseMode("prod", out _, out string err));
+            Assert.IsTrue(err.Contains("허용되지 않은"));
+        }
+
+        [Test]
+        public void ModeFromEnvironment_InvalidValue_Throws_NotSilentDevelopment()
         {
             string prev = Environment.GetEnvironmentVariable(OfficialCatalogGate.RequireOfficialEnvVar);
             try
@@ -107,10 +137,52 @@ namespace DarkLegion.Tests.EditMode
                 Assert.AreEqual(OfficialCatalogGateMode.OfficialRequired, OfficialCatalogGate.ModeFromEnvironment());
                 Environment.SetEnvironmentVariable(OfficialCatalogGate.RequireOfficialEnvVar, null);
                 Assert.AreEqual(OfficialCatalogGateMode.Development, OfficialCatalogGate.ModeFromEnvironment());
+                Environment.SetEnvironmentVariable(OfficialCatalogGate.RequireOfficialEnvVar, "staging");
+                Assert.Throws<InvalidOperationException>(() => OfficialCatalogGate.ModeFromEnvironment());
             }
             finally
             {
                 Environment.SetEnvironmentVariable(OfficialCatalogGate.RequireOfficialEnvVar, prev);
+            }
+        }
+
+        [Test]
+        public void Junction_FailsClosed_WhenCreatable()
+        {
+            // Unity EditMode 런타임에는 Directory.CreateSymbolicLink가 없을 수 있어 mklink /J를 사용한다.
+            WriteValidCatalog();
+            string link = Path.Combine(Path.GetTempPath(), "dl-gate-junc-" + Guid.NewGuid().ToString("N"));
+            bool created = false;
+            try
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "cmd.exe",
+                    Arguments = "/c mklink /J \"" + link + "\" \"" + _dir + "\"",
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true
+                };
+                using (var proc = System.Diagnostics.Process.Start(psi))
+                {
+                    proc.WaitForExit(15000);
+                    created = proc.ExitCode == 0 && Directory.Exists(link);
+                }
+
+                if (!created)
+                    Assert.Ignore("정션 생성 불가(권한·플랫폼). OfficialCatalogLoader 재분석 회귀로 대체 검증.");
+
+                var result = OfficialCatalogGate.Validate(link, OfficialCatalogGateMode.Development);
+                Assert.IsFalse(result.IsSuccess, "재분석 지점은 Directory.Exists만으로 미확보 처리하면 안 된다");
+                Assert.IsTrue(result.Errors.Any(e => (e.Reason != null && e.Reason.Contains("재분석")) || e.Field == "directory"));
+            }
+            finally
+            {
+                if (created)
+                {
+                    try { Directory.Delete(link); } catch { /* ignore */ }
+                }
             }
         }
     }

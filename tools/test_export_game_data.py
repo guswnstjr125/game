@@ -260,22 +260,18 @@ class CoreLoaderCompatibilityTests(unittest.TestCase):
         self.assertEqual(report["handlerIds"], [])
 
     def test_core_loader_links_handler_id_from_exporter_output(self):
-        def sacrifice_skill(book):
+        def sacrifice_monster(book):
             sheet = book["CardDef"]
             header = [cell.value for cell in sheet[1]]
-            # IMP-037C T8-21: 희생만 있는 스킬은 거부되므로 companionEffectId를 함께 둔다.
-            if "companionEffectId" not in header:
-                sheet.cell(1, len(header) + 1).value = "companionEffectId"
-                header.append("companionEffectId")
+            # FIX-04: companionEffectId 별칭 금지. 희생+추가효과는 몬스터 monsterId(소환)만 승인.
             for row in sheet.iter_rows(min_row=2):
-                if row[header.index("id")].value == "RD15_C_S001":
+                if row[header.index("id")].value == "RD15_C_M001":
                     row[header.index("effectId")].value = "Sacrifice"
                     row[header.index("classId")].value = "CLASS.NEC"
-                    row[header.index("companionEffectId")].value = "EFF.DMG"
-        self.export(sacrifice_skill)
+        self.export(sacrifice_monster)
         code, report, stderr = self.load()
         self.assertEqual(code, 0, stderr)
-        self.assertEqual(report["effectLinks"], 108)
+        self.assertEqual(report["effectLinks"], 109)
         self.assertEqual(report["handlerIds"], ["Sacrifice"])
 
     def test_core_loader_rejects_directory_with_foreign_file(self):
