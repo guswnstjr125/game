@@ -154,11 +154,11 @@ namespace DarkLegion.Core
     /// <summary>전투 보상 만들기·확정 (`03` §8, `37` §2.3, D-16·D-37·D-66·D-67·D-75).</summary>
     public static class RewardFlow
     {
-        /// <summary>현재 노드의 전투 보상. 보상 난수 = BattleRandom(RewardSeed(NodeSeed)), 골드 → 카드 순 (D-75).</summary>
+        /// <summary>현재 노드의 전투 보상. 보상 난수 = Reward 스트림 시드(RewardSeed(NodeSeed)), 골드 → 카드 순 (D-75, RD01-D04).</summary>
         public static PendingReward ForBattle(RunState run, NodeKind kind, GameDataLoadResult data)
         {
             if (kind != NodeKind.Battle && kind != NodeKind.Elite && kind != NodeKind.Boss) throw new System.ArgumentException($"{kind} has no battle reward", nameof(kind));
-            var rng = new BattleRandom(Seeds.RewardSeed(run.NodeSeed));
+            var rng = new BattleRandom(Seeds.StreamSeed(run.RngSeed, RngStreamKind.Reward, run.Floor, run.StageIndex));
             var row = data.Rewards.Row(kind, run.Floor);
             var reward = new PendingReward
             {
