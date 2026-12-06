@@ -371,5 +371,88 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(battle1.Ids.IsActive);
             Assert.AreEqual(IdValidationError.RetiredOrRemoved, battle1.Ids.ValidateUnitReference(token2).Error);
         }
+
+        [Test]
+        public void UnregisteredAndEndedSessionEntities_AreRejectedAcrossAllInputs_WithZeroStateMutation()
+        {
+            var run = RunFlow.NewRun("RUN-UNREG", 99L, "NEC", 80, StageOneBattleSim.NecStartDeck,
+                Array.Empty<string>(), tutorialEnabled: false, mode: RunMode.TwoFloors);
+            var ctx = RunBattle.Start(run, Data);
+            ctx.StartPlayerTurn();
+
+            // 정상 등록된 아군 1기
+            var validCard = new RuntimeCard(ctx.Player.Deck.NextInstanceId(), "NEC_MON_001", 1);
+            ctx.Player.Deck.AddToHand(validCard);
+            ctx.Player.Deck.MoveAfterUse(validCard, isMonster: true);
+            var registeredAlly = new RuntimeMonster("A_REG", "NEC_MON_001", 10, 3, 0, validCard);
+            Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(registeredAlly, SlotPosition.Front, ctx));
+            ctx.Queue.Process();
+            var registeredEnemy = ctx.Enemies[0];
+
+            // 미등록 개체(EntityId == null)를 강제로 Allies/Enemies 목록에 끼워 넣어도 4개 입력 경로가 모두 거부해야 한다 (`RD04-S06`)
+            var unregAlly = new RuntimeMonster("A_UNREG", "NEC_MON_001", 10, 3, 0, sourceCard: null);
+            var unregEnemy = new RuntimeEnemy("E_UNREG", "ENE_1F_GHO_001", 10, 3, 0, isBoss: false);
+            ctx.Allies.Add(unregAlly);
+            ctx.Enemies.Add(unregEnemy);
+            Assert.IsFalse(unregAlly.EntityId.HasValue);
+            Assert.IsFalse(unregEnemy.EntityId.HasValue);
+
+            int crystalBefore = ctx.Player.CurrentCrystal;
+
+            Assert.IsFalse(ctx.SetCommand(unregAlly, UnitCommand.Defend));
+            Assert.AreEqual(UnitCommand.Attack, unregAlly.Command, "거부 시 Command 상태 변경 0");
+
+            Assert.IsFalse(ctx.SetAttackTarget(unregAlly, registeredEnemy));
+            Assert.IsNull(unregAlly.AttackTarget, "거부 시 AttackTarget 상태 변경 0");
+
+            Assert.IsFalse(ctx.SetAttackTarget(registeredAlly, unregEnemy));
+            Assert.IsNull(registeredAlly.AttackTarget, "미등록 적 대상 지정 거부 시 상태 변경 0");
+
+            Assert.AreEqual(SacrificeResult.NotAlly, ctx.Sacrifice(unregAlly));
+            Assert.IsFalse(unregAlly.SacrificeReserved, "희생 거부 시 SacrificeReserved 변경 0");
+            Assert.AreEqual(crystalBefore, ctx.Player.CurrentCrystal);
+
+            Assert.IsFalse(ctx.TryMoveAlly(unregAlly, SlotPosition.Middle));
+            Assert.IsNull(ctx.Field.PositionOf(unregAlly));
+
+            // 세션 종료 후에는 정상 등록됐던 아군·적에 대해서도 4개 입력 경로가 모두 거부되고 상태 변화가 없다 (`RD-02` §8)
+            ctx.Ids.EndSession();
+            Assert.IsFalse(ctx.SetCommand(registeredAlly, UnitCommand.Defend));
+            Assert.AreEqual(UnitCommand.Attack, registeredAlly.Command);
+            Assert.IsFalse(ctx.SetAttackTarget(registeredAlly, registeredEnemy));
+            Assert.IsNull(registeredAlly.AttackTarget);
+            Assert.AreEqual(SacrificeResult.NotAlly, ctx.Sacrifice(registeredAlly));
+            Assert.IsFalse(registeredAlly.SacrificeReserved);
+            Assert.IsFalse(ctx.TryMoveAlly(registeredAlly, SlotPosition.Middle));
+            Assert.AreEqual(SlotPosition.Front, ctx.Field.PositionOf(registeredAlly));
+        }
+
+        [Test]
+        public void RunDeckAndIdRegistry_StaySynchronizedAcrossAddRemoveAndEventRemoval()
+        {
+            var run = RunFlow.NewRun("RUN-SYNC", 123L, "NEC", 80, StageOneBattleSim.NecStartDeck,
+                Array.Empty<string>(), tutorialEnabled: false, mode: RunMode.FiveFloors);
+            int initialCount = run.Deck.Count;
+            var added = run.AddCard("NEC_MON_001");
+            var addedId = new RunInstanceId(run.IdRegistry.RunId, RunInstanceKind.Card, added.InstanceId);
+            Assert.IsTrue(run.IdRegistry.Validate(addedId, RunInstanceKind.Card).IsValid);
+
+            // 직접 제거 시 덱과 레지스트리가 함께 폐기 상태로 전환되고 재발급되지 않는다
+            Assert.IsTrue(run.RemoveCard(added));
+            Assert.IsFalse(run.Deck.Contains(added));
+            Assert.AreEqual(IdValidationError.RetiredOrRemoved, run.IdRegistry.Validate(addedId, RunInstanceKind.Card).Error);
+            var afterRemove = run.AddCard("NEC_MON_001");
+            Assert.Greater(afterRemove.InstanceId, added.InstanceId);
+            Assert.AreEqual(initialCount + 1, run.Deck.Count);
+
+            // 실제 이벤트 카드 제거(제단 희생) 경로에서도 덱과 레지스트리가 함께 폐기 상태로 동기화된다
+            var sacrificeCandidate = RunDeckRules.MapSacrificeCandidates(run, Data.Cards).First();
+            var sacrificeId = new RunInstanceId(run.IdRegistry.RunId, RunInstanceKind.Card, sacrificeCandidate.InstanceId);
+            Assert.IsTrue(run.IdRegistry.Validate(sacrificeId, RunInstanceKind.Card).IsValid);
+            var outcome = new EventOutcome { NeedsSacrificeChoice = true };
+            Assert.IsTrue(EventFlow.Confirm(run, Data, outcome, new EventChoice { SacrificeInstanceId = sacrificeCandidate.InstanceId }));
+            Assert.IsFalse(run.Deck.Any(c => c.InstanceId == sacrificeCandidate.InstanceId));
+            Assert.AreEqual(IdValidationError.RetiredOrRemoved, run.IdRegistry.Validate(sacrificeId, RunInstanceKind.Card).Error);
+        }
     }
 }

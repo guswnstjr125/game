@@ -335,7 +335,7 @@ namespace DarkLegion.Core
                 if (upgrade == null || upgrade == sacrifice || !RunDeckRules.IsUpgradable(upgrade, data.Cards)) return false;
             }
 
-            if (sacrifice != null) run.Deck.Remove(sacrifice); // 전투 희생 트리거 없음 (D-68)
+            if (sacrifice != null) run.RemoveCard(sacrifice); // 전투 희생 트리거 없음 (D-68)
             if (o.RandomUpgradeAfterSacrifice)
             {
                 var ups = run.Deck.Where(c => RunDeckRules.IsUpgradable(c, data.Cards)).ToList();

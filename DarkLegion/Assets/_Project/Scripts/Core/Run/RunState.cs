@@ -145,6 +145,17 @@ namespace DarkLegion.Core
             }
             return card;
         }
+
+        /// <summary>런 덱에서 카드를 제거하고 활성 <see cref="IdRegistry"/>에도 폐기 상태를 동기화한다.</summary>
+        public bool RemoveCard(RunCard card)
+        {
+            if (card == null || !Deck.Remove(card)) return false;
+            if (IdRegistry != null && card.InstanceId >= 1)
+            {
+                IdRegistry.Retire(new RunInstanceId(IdRegistry.RunId, RunInstanceKind.Card, card.InstanceId));
+            }
+            return true;
+        }
     }
 
     /// <summary>층당 9노드 단일 경로 (`03` §2, D-11). 1단계 빌드는 2층 노드 6도 이벤트 (D-34).</summary>

@@ -263,11 +263,7 @@ namespace DarkLegion.Core
         {
             if (unit == null || unit.IsDead) return false;
             if (requireTargetable && !unit.IsTargetable) return false;
-            if (unit.EntityId.HasValue)
-            {
-                return Ids.ValidateUnitReference(unit, requireTargetable).IsValid;
-            }
-            return Ids.IsActive;
+            return Ids.ValidateUnitReference(unit, requireTargetable).IsValid;
         }
 
         bool AcceptsCommandInput => State == BattleState.PlayerPhase || State == BattleState.CommandPhase;
@@ -457,8 +453,9 @@ namespace DarkLegion.Core
         public SacrificeResult Sacrifice(RuntimeMonster target)
         {
             if (State != BattleState.PlayerPhase) return SacrificeResult.InvalidPhase;
-            if (target == null || !Allies.Contains(target) || (target.EntityId.HasValue && !Ids.ValidateUnitReference(target).IsValid)) return SacrificeResult.NotAlly;
+            if (target == null || !Allies.Contains(target)) return SacrificeResult.NotAlly;
             if (target.IsDead) return SacrificeResult.TargetDead;
+            if (!Ids.ValidateUnitReference(target).IsValid) return SacrificeResult.NotAlly;
             if (target.SacrificeReserved) return SacrificeResult.AlreadyReserved;
             if (target.IsSoulbound) return SacrificeResult.Soulbound;
             target.SacrificeReserved = true; // 예약만 한다. 칸과 타겟팅은 SacrificeAction이 실행될 때까지 그대로 (`13` §2.2)
