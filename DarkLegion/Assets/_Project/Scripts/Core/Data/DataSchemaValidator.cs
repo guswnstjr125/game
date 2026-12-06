@@ -60,6 +60,7 @@ namespace DarkLegion.Core
         public static SchemaValidationResult Validate(GameData data, SchemaValidationOptions options = null)
         {
             var errors = new List<DataValidationError>();
+            var warnings = new List<DataValidationError>();
             if (data == null)
             {
                 errors.Add(new DataValidationError("", "", "", SchemaErrorKind.MissingTable, "null", "GameData 입력이 null입니다."));
@@ -142,12 +143,12 @@ namespace DarkLegion.Core
             ValidateStatusDefs(indexedTables[SchemaTableNames.StatusDef], tableKinds[SchemaTableNames.StatusDef], errors);
             ValidateEffectDefs(indexedTables[SchemaTableNames.EffectDef], tableKinds[SchemaTableNames.EffectDef], staticIndex, globalIdKinds, errors);
             ValidateFloorEffectDefs(indexedTables[SchemaTableNames.FloorEffectDef], staticIndex, globalIdKinds, errors);
-            ValidateAllyMonsterDefs(indexedTables[SchemaTableNames.AllyMonsterDef], indexedTables[SchemaTableNames.ClassDef], staticIndex, globalIdKinds, errors);
-            ValidateCardDefs(indexedTables[SchemaTableNames.CardDef], tableKinds[SchemaTableNames.CardDef], indexedTables[SchemaTableNames.ClassDef], staticIndex, globalIdKinds, errors);
-            ValidateEnemyDefs(indexedTables[SchemaTableNames.EnemyDef], staticIndex, globalIdKinds, errors);
+            ValidateAllyMonsterDefs(indexedTables[SchemaTableNames.AllyMonsterDef], indexedTables[SchemaTableNames.ClassDef], tableKinds[SchemaTableNames.EffectDef], staticIndex, globalIdKinds, errors);
+            ValidateCardDefs(indexedTables[SchemaTableNames.CardDef], tableKinds[SchemaTableNames.CardDef], indexedTables[SchemaTableNames.ClassDef], tableKinds[SchemaTableNames.EffectDef], indexedTables[SchemaTableNames.EffectDef], staticIndex, globalIdKinds, errors, warnings);
+            ValidateEnemyDefs(indexedTables[SchemaTableNames.EnemyDef], tableKinds[SchemaTableNames.EnemyDef], staticIndex, globalIdKinds, errors);
             ValidateBossPatternDefs(indexedTables[SchemaTableNames.BossPatternDef], tableKinds[SchemaTableNames.EnemyDef], staticIndex, globalIdKinds, errors);
-            ValidateEncounterDefs(indexedTables[SchemaTableNames.EncounterDef], staticIndex, globalIdKinds, errors);
-            ValidateRelicDefs(indexedTables[SchemaTableNames.RelicDef], staticIndex, globalIdKinds, errors);
+            ValidateEncounterDefs(indexedTables[SchemaTableNames.EncounterDef], tableKinds[SchemaTableNames.EncounterDef], staticIndex, globalIdKinds, errors);
+            ValidateRelicDefs(indexedTables[SchemaTableNames.RelicDef], tableKinds[SchemaTableNames.EffectDef], staticIndex, globalIdKinds, errors);
             ValidateNodeBuffDefs(indexedTables[SchemaTableNames.NodeBuffDef], staticIndex, globalIdKinds, errors);
             ValidateFusionRecipeDefs(indexedTables[SchemaTableNames.FusionRecipeDef], tableKinds[SchemaTableNames.AllyMonsterDef], staticIndex, globalIdKinds, errors);
             ValidateEvolutionPathDefs(indexedTables[SchemaTableNames.EvolutionPathDef], tableKinds[SchemaTableNames.AllyMonsterDef], staticIndex, globalIdKinds, errors);
@@ -173,7 +174,7 @@ namespace DarkLegion.Core
                 }
                 readOnlyTables[kv.Key] = new ReadOnlyCollection<DataRow>(frozenRows);
             }
-            return SchemaValidationResult.Succeeded(new ValidatedSchemaCatalog(readOnlyTables, staticIndex));
+            return SchemaValidationResult.Succeeded(new ValidatedSchemaCatalog(readOnlyTables, staticIndex), warnings);
         }
 
         private static void ValidateClassDefs(Dictionary<string, DataRow> rows, List<DataValidationError> errors)
@@ -303,6 +304,7 @@ namespace DarkLegion.Core
         private static void ValidateAllyMonsterDefs(
             Dictionary<string, DataRow> rows,
             Dictionary<string, DataRow> classRows,
+            Dictionary<string, string> effectKinds,
             Dictionary<StaticContentId, string> staticIndex,
             Dictionary<string, StaticContentKind?> globalIdKinds,
             List<DataValidationError> errors)
@@ -320,6 +322,7 @@ namespace DarkLegion.Core
                     ValidateEffectOrHandlerReference(SchemaTableNames.AllyMonsterDef, id, row, "effectId", allowHandlerId: true, staticIndex, globalIdKinds, errors);
                 }
                 ValidateLimitFields(SchemaTableNames.AllyMonsterDef, id, row, errors);
+                DataSchemaContentRules.ValidateAllyMonsterContent(id, row, effectKinds, errors);
             }
         }
 
@@ -327,9 +330,12 @@ namespace DarkLegion.Core
             Dictionary<string, DataRow> rows,
             Dictionary<string, string> kinds,
             Dictionary<string, DataRow> classRows,
+            Dictionary<string, string> effectKinds,
+            Dictionary<string, DataRow> effectRows,
             Dictionary<StaticContentId, string> staticIndex,
             Dictionary<string, StaticContentKind?> globalIdKinds,
-            List<DataValidationError> errors)
+            List<DataValidationError> errors,
+            List<DataValidationError> warnings)
         {
             foreach (var kv in rows)
             {
@@ -379,11 +385,14 @@ namespace DarkLegion.Core
                 {
                     ValidateReferenceField(SchemaTableNames.CardDef, id, row, "poolId", StaticContentKind.Pool, staticIndex, globalIdKinds, errors);
                 }
+
+                DataSchemaContentRules.ValidateCardContent(id, row, kind, effectKinds, effectRows, errors, warnings);
             }
         }
 
         private static void ValidateEnemyDefs(
             Dictionary<string, DataRow> rows,
+            Dictionary<string, string> kinds,
             Dictionary<StaticContentId, string> staticIndex,
             Dictionary<string, StaticContentKind?> globalIdKinds,
             List<DataValidationError> errors)
@@ -399,6 +408,8 @@ namespace DarkLegion.Core
                 {
                     ValidateEffectOrHandlerReference(SchemaTableNames.EnemyDef, id, row, "effectId", allowHandlerId: true, staticIndex, globalIdKinds, errors);
                 }
+                kinds.TryGetValue(id, out string kind);
+                DataSchemaContentRules.ValidateEnemyContent(id, row, kind, errors);
             }
         }
 
@@ -448,11 +459,13 @@ namespace DarkLegion.Core
                         }
                     }
                 }
+                DataSchemaContentRules.ValidateBossPatternContent(id, row, errors);
             }
         }
 
         private static void ValidateEncounterDefs(
             Dictionary<string, DataRow> rows,
+            Dictionary<string, string> kinds,
             Dictionary<StaticContentId, string> staticIndex,
             Dictionary<string, StaticContentKind?> globalIdKinds,
             List<DataValidationError> errors)
@@ -483,11 +496,14 @@ namespace DarkLegion.Core
                         }
                     }
                 }
+                kinds.TryGetValue(id, out string kind);
+                DataSchemaContentRules.ValidateEncounterContent(id, row, kind, errors);
             }
         }
 
         private static void ValidateRelicDefs(
             Dictionary<string, DataRow> rows,
+            Dictionary<string, string> effectKinds,
             Dictionary<StaticContentId, string> staticIndex,
             Dictionary<string, StaticContentKind?> globalIdKinds,
             List<DataValidationError> errors)
@@ -516,6 +532,7 @@ namespace DarkLegion.Core
                 }
 
                 ValidateLimitFields(SchemaTableNames.RelicDef, id, row, errors, requireSuccessRuleWhenLimited: true);
+                DataSchemaContentRules.ValidateRelicContent(id, row, effectKinds, errors);
             }
         }
 

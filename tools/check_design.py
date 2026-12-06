@@ -604,10 +604,93 @@ def r16_data_completeness():
           "27 §2", None, "아군 ×3, 적 ×5")
 
 
+def r17_official_catalog():
+    """IMP-037C: 공식 카탈로그 게이트·exporter Excel/JSON 일치·레거시 미대체."""
+    root = pathlib.Path(__file__).resolve().parents[1]
+    catalog_dir = root / "DarkLegion" / "OfficialCatalog"
+    validator = root / "tools" / "dotnet" / "DarkLegion.CatalogCheck"
+    export = root / "tools" / "export_game_data.py"
+
+    # 1) 레거시 DesignData 32종 --check (원본 수정 금지 경로)
+    legacy = root / "DarkLegion" / "DesignData"
+    if legacy.is_dir():
+        r = subprocess.run(
+            [sys.executable, str(export), "--check", "--out", str(legacy)],
+            cwd=str(root), capture_output=True, text=True, encoding="utf-8",
+            errors="replace", timeout=180)
+        check("R17 legacy DesignData --check", r.returncode == 0,
+              "tools/export_game_data.py --check DesignData",
+              (r.stdout or "")[-200:] + (r.stderr or "")[-200:], "exit 0")
+    else:
+        check("R17 legacy DesignData present", False, "DarkLegion/DesignData", "missing", "32 json")
+
+    # 2) 공식 카탈로그 디렉터리 상태
+    exists = catalog_dir.is_dir()
+    entries = list(catalog_dir.iterdir()) if exists else []
+    if not exists or len(entries) == 0:
+        # 개발 모드: 전체 미확보는 허용 메시지. 필수 모드는 CatalogCheck --gate 로 실패해야 한다.
+        r_dev = subprocess.run(
+            ["dotnet", "run", "--project", str(validator), "--verbosity", "quiet",
+             "--", "--gate", str(catalog_dir), "development"],
+            cwd=str(root), capture_output=True, text=True, encoding="utf-8",
+            errors="replace", timeout=180)
+        check("R17 gate development absent OK", r_dev.returncode == 0,
+              "CatalogCheck --gate development", (r_dev.stdout or "")[:240], "success/absent")
+        r_req = subprocess.run(
+            ["dotnet", "run", "--project", str(validator), "--verbosity", "quiet",
+             "--", "--gate", str(catalog_dir), "required"],
+            cwd=str(root), capture_output=True, text=True, encoding="utf-8",
+            errors="replace", timeout=180)
+        check("R17 gate required absent FAIL", r_req.returncode != 0,
+              "CatalogCheck --gate required", (r_req.stdout or "")[:240], "non-zero")
+        check("R17 official catalog deferred to IMP-044/MS-05", True,
+              "DarkLegion/OfficialCatalog", "absent or empty", "synthetic fixtures cover validation")
+        return
+
+    # 일부만 있으면 두 모드 모두 실패
+    names = sorted(p.name for p in entries)
+    expected = [f"{t}.json" for t in (
+        "ClassDef", "CardDef", "AllyMonsterDef", "EnemyDef", "BossPatternDef",
+        "EncounterDef", "StatusDef", "FloorEffectDef", "RelicDef", "EffectDef",
+        "FusionRecipeDef", "EvolutionPathDef", "PoolDef", "EventDef",
+        "MapSlotTemplate", "NodeBuffDef")]
+    if set(names) != set(expected):
+        r_dev = subprocess.run(
+            ["dotnet", "run", "--project", str(validator), "--verbosity", "quiet",
+             "--", "--gate", str(catalog_dir), "development"],
+            cwd=str(root), capture_output=True, text=True, encoding="utf-8",
+            errors="replace", timeout=180)
+        r_req = subprocess.run(
+            ["dotnet", "run", "--project", str(validator), "--verbosity", "quiet",
+             "--", "--gate", str(catalog_dir), "required"],
+            cwd=str(root), capture_output=True, text=True, encoding="utf-8",
+            errors="replace", timeout=180)
+        check("R17 partial official rejected (dev)", r_dev.returncode != 0,
+              "CatalogCheck --gate development", names, "fail")
+        check("R17 partial official rejected (req)", r_req.returncode != 0,
+              "CatalogCheck --gate required", names, "fail")
+        return
+
+    r_dir = subprocess.run(
+        ["dotnet", "run", "--project", str(validator), "--verbosity", "quiet",
+         "--", "--dir", str(catalog_dir)],
+        cwd=str(root), capture_output=True, text=True, timeout=180)
+    check("R17 official 16 load", r_dir.returncode == 0,
+          "CatalogCheck --dir OfficialCatalog", (r_dir.stdout or "")[:300], "exit 0")
+    for mode in ("development", "required"):
+        r = subprocess.run(
+            ["dotnet", "run", "--project", str(validator), "--verbosity", "quiet",
+             "--", "--gate", str(catalog_dir), mode],
+            cwd=str(root), capture_output=True, text=True, encoding="utf-8",
+            errors="replace", timeout=180)
+        check(f"R17 gate {mode} full OK", r.returncode == 0,
+              f"CatalogCheck --gate {mode}", (r.stdout or "")[:240], "success")
+
+
 RULES = (r1_boss, r2_sacrifice, r3_status, r4_unlock, r5_fusion, r6_cards,
          r7_text, r8_damage, r9_events, r10_exhaust, r11_monster_effects, r12_master_sync,
          r13_classify_contract, r14_ops_xlsx, r15_doc_structure,
-         r16_data_completeness)
+         r16_data_completeness, r17_official_catalog)
 
 
 def git_revision():

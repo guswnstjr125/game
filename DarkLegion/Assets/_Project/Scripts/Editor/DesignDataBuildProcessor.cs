@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text;
+using DarkLegion.Core;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -8,6 +10,11 @@ using UnityEngine;
 
 namespace DarkLegion.Editor
 {
+    /// <summary>
+    /// Windows 빌드 전처리: 레거시 DesignData 32종 검사·복사(기존) + 공식 카탈로그 게이트(IMP-037C).
+    /// 모드: 환경변수 DARKLEGION_REQUIRE_OFFICIAL_CATALOG=1|true|yes|required → OfficialRequired, 그 외 Development.
+    /// 공식 경로: DARKLEGION_OFFICIAL_CATALOG 또는 &lt;Unity프로젝트&gt;/OfficialCatalog.
+    /// </summary>
     public sealed class DesignDataBuildProcessor : IPreprocessBuildWithReport, IPostprocessBuildWithReport
     {
         private const string DirectoryName = "DesignData";
@@ -29,8 +36,9 @@ namespace DarkLegion.Editor
 
         public void OnPreprocessBuild(BuildReport report)
         {
-            if (IsWindows(report.summary.platform))
-                ValidateSource(SourceDirectory());
+            if (!IsWindows(report.summary.platform)) return;
+            ValidateSource(SourceDirectory());
+            ValidateOfficialCatalogOrThrow(UnityProjectRoot(), OfficialCatalogGate.ModeFromEnvironment());
         }
 
         public void OnPostprocessBuild(BuildReport report)
@@ -44,6 +52,7 @@ namespace DarkLegion.Editor
                 throw new BuildFailedException("Windows 빌드 출력은 Unity 프로젝트 외부의 별도 폴더를 사용하세요.");
 
             ValidateSource(source);
+            ValidateOfficialCatalogOrThrow(UnityProjectRoot(), OfficialCatalogGate.ModeFromEnvironment());
             try
             {
                 Directory.CreateDirectory(destination);
@@ -59,8 +68,87 @@ namespace DarkLegion.Editor
             }
         }
 
+        /// <summary>EditMode·도구에서 빌드 게이트와 같은 경로를 검증한다. 실패 시 예외.</summary>
+        public static OfficialCatalogGateResult ValidateOfficialCatalogOrThrow(string unityProjectRoot, OfficialCatalogGateMode mode)
+        {
+            string catalogDirectory = ResolveOfficialCatalogDirectory(unityProjectRoot);
+            var result = OfficialCatalogGate.Validate(catalogDirectory, mode);
+            LogGateResult(result, mode, catalogDirectory);
+            if (!result.IsSuccess)
+            {
+                throw new BuildFailedException(FormatFailure(result, mode, catalogDirectory));
+            }
+            return result;
+        }
+
+        /// <summary>예외 없이 게이트만 실행 (테스트용).</summary>
+        public static OfficialCatalogGateResult EvaluateOfficialCatalog(string unityProjectRoot, OfficialCatalogGateMode mode)
+        {
+            string catalogDirectory = ResolveOfficialCatalogDirectory(unityProjectRoot);
+            return OfficialCatalogGate.Validate(catalogDirectory, mode);
+        }
+
+        public static string ResolveOfficialCatalogDirectory(string unityProjectRoot)
+        {
+            string env = Environment.GetEnvironmentVariable(OfficialCatalogGate.OfficialCatalogPathEnvVar);
+            if (!string.IsNullOrWhiteSpace(env)) return Path.GetFullPath(env);
+            if (string.IsNullOrWhiteSpace(unityProjectRoot))
+                return Path.GetFullPath(OfficialCatalogGate.DefaultRelativeDirectoryName);
+            return Path.GetFullPath(Path.Combine(unityProjectRoot, OfficialCatalogGate.DefaultRelativeDirectoryName));
+        }
+
+        private static void LogGateResult(OfficialCatalogGateResult result, OfficialCatalogGateMode mode, string directory)
+        {
+            string prefix = $"[IMP-037C OfficialCatalogGate mode={mode} dir={directory}] ";
+            if (result.OfficialCatalogAbsent)
+            {
+                Debug.LogWarning(prefix + result.Message + " 공식 데이터 검증을 PASS로 기록하지 않습니다.");
+                return;
+            }
+            if (!result.IsSuccess)
+            {
+                Debug.LogError(prefix + result.Message + "\n" + FormatErrors(result));
+                return;
+            }
+            if (result.Warnings != null && result.Warnings.Count > 0)
+            {
+                Debug.LogWarning(prefix + result.Message + $" 경고 {result.Warnings.Count}건.\n" + FormatWarnings(result));
+            }
+            else
+            {
+                Debug.Log(prefix + result.Message);
+            }
+        }
+
+        private static string FormatFailure(OfficialCatalogGateResult result, OfficialCatalogGateMode mode, string directory)
+        {
+            var sb = new StringBuilder();
+            sb.Append("공식 카탈로그 빌드 검증 실패 (mode=").Append(mode).Append(", dir=").Append(directory).Append("). ");
+            sb.Append(result.Message).Append(' ');
+            sb.Append("레거시 DesignData로 대체하지 않습니다. ");
+            sb.Append(FormatErrors(result));
+            return sb.ToString();
+        }
+
+        private static string FormatErrors(OfficialCatalogGateResult result)
+        {
+            if (result.Errors == null || result.Errors.Count == 0) return "";
+            return string.Join(" | ", result.Errors.Take(20).Select(e =>
+                $"{e.Table}/{e.RecordId}.{e.Field}[{e.ErrorKind}] {e.Reason}"));
+        }
+
+        private static string FormatWarnings(OfficialCatalogGateResult result)
+        {
+            if (result.Warnings == null || result.Warnings.Count == 0) return "";
+            return string.Join(" | ", result.Warnings.Take(20).Select(e =>
+                $"{e.Table}/{e.RecordId}.{e.Field} {e.Reason}"));
+        }
+
         private static bool IsWindows(BuildTarget target) =>
             target == BuildTarget.StandaloneWindows || target == BuildTarget.StandaloneWindows64;
+
+        private static string UnityProjectRoot() =>
+            Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
 
         private static string SourceDirectory() =>
             Path.GetFullPath(Path.Combine(Application.dataPath, "..", DirectoryName));

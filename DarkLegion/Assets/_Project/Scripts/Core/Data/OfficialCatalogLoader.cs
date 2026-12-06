@@ -142,6 +142,7 @@ namespace DarkLegion.Core
     public sealed class OfficialCatalogLoadResult
     {
         public IReadOnlyList<DataValidationError> Errors { get; }
+        public IReadOnlyList<DataValidationError> Warnings { get; }
         public OfficialCatalog Catalog { get; }
         public bool IsValid => Errors.Count == 0 && Catalog != null;
 
@@ -153,20 +154,39 @@ namespace DarkLegion.Core
                 $"공식 카탈로그 검증 오류 {Errors.Count}건으로 카탈로그를 사용할 수 없습니다:\n" + string.Join("\n", Errors.Take(20)));
         }
 
-        private OfficialCatalogLoadResult(IReadOnlyList<DataValidationError> errors, OfficialCatalog catalog)
+        private OfficialCatalogLoadResult(
+            IReadOnlyList<DataValidationError> errors,
+            IReadOnlyList<DataValidationError> warnings,
+            OfficialCatalog catalog)
         {
             Errors = errors;
+            Warnings = warnings ?? new ReadOnlyCollection<DataValidationError>(Array.Empty<DataValidationError>());
             Catalog = catalog;
         }
 
-        internal static OfficialCatalogLoadResult Succeeded(OfficialCatalog catalog) =>
-            new OfficialCatalogLoadResult(new ReadOnlyCollection<DataValidationError>(Array.Empty<DataValidationError>()), catalog);
+        internal static OfficialCatalogLoadResult Succeeded(
+            OfficialCatalog catalog,
+            IReadOnlyList<DataValidationError> warnings = null)
+        {
+            var warn = warnings == null || warnings.Count == 0
+                ? (IReadOnlyList<DataValidationError>)new ReadOnlyCollection<DataValidationError>(Array.Empty<DataValidationError>())
+                : new ReadOnlyCollection<DataValidationError>(new List<DataValidationError>(warnings));
+            return new OfficialCatalogLoadResult(
+                new ReadOnlyCollection<DataValidationError>(Array.Empty<DataValidationError>()),
+                warn,
+                catalog);
+        }
 
-        internal static OfficialCatalogLoadResult Failed(IEnumerable<DataValidationError> errors)
+        internal static OfficialCatalogLoadResult Failed(
+            IEnumerable<DataValidationError> errors,
+            IReadOnlyList<DataValidationError> warnings = null)
         {
             var copy = errors.ToList();
             if (copy.Count == 0) throw new ArgumentException("failed load result must contain at least one error", nameof(errors));
-            return new OfficialCatalogLoadResult(new ReadOnlyCollection<DataValidationError>(copy), null);
+            var warn = warnings == null || warnings.Count == 0
+                ? (IReadOnlyList<DataValidationError>)new ReadOnlyCollection<DataValidationError>(Array.Empty<DataValidationError>())
+                : new ReadOnlyCollection<DataValidationError>(new List<DataValidationError>(warnings));
+            return new OfficialCatalogLoadResult(new ReadOnlyCollection<DataValidationError>(copy), warn, null);
         }
     }
 
@@ -321,10 +341,12 @@ namespace DarkLegion.Core
             if (errors.Count > 0) return OfficialCatalogLoadResult.Failed(errors);
 
             var schema = GameDataLoader.LoadValidatedSchema(sheets);
-            if (!schema.IsValid) return OfficialCatalogLoadResult.Failed(schema.Errors);
+            if (!schema.IsValid) return OfficialCatalogLoadResult.Failed(schema.Errors, schema.Warnings);
             var linkErrors = new List<DataValidationError>();
             var catalog = OfficialCatalog.Create(schema.Catalog, linkErrors);
-            return catalog == null ? OfficialCatalogLoadResult.Failed(linkErrors) : OfficialCatalogLoadResult.Succeeded(catalog);
+            return catalog == null
+                ? OfficialCatalogLoadResult.Failed(linkErrors, schema.Warnings)
+                : OfficialCatalogLoadResult.Succeeded(catalog, schema.Warnings);
         }
 
         /// <summary>카탈로그 입력 항목 하나: 읽은 내용 또는 읽지 못한 이유.</summary>
