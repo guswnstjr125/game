@@ -7,9 +7,8 @@ using NUnit.Framework;
 namespace DarkLegion.Tests.EditMode
 {
     /// <summary>
-    /// IMP-037C 역사 테스트 12건의 DATA_VALIDATION 범위 (FIX-04/05).
-    /// T6-24·T7-27·T7-40은 RD-18 스키마에 keywords/rangeType 등이 없어 BLOCKED(스키마 임의 확장 금지).
-    /// 미승인 별칭 필드는 ForbiddenField로 거부한다.
+    /// IMP-037C 역사 테스트 12건의 DATA_VALIDATION 범위 (FIX-04/05/08B).
+    /// T6-24·T7-27·T7-40은 FIX-08B 스키마 보완 후 본검증한다. 미승인 별칭은 ForbiddenField.
     /// </summary>
     [Category("Stage1")]
     public class Imp037cHistoricalDataValidationTests
@@ -46,55 +45,65 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void T6_24_UnapprovedAoEAliasFields_AreForbidden_AndSchemaJudgmentBlocked()
+        public void T6_24_AoEWithoutRangeType_Fails_AndIsAoeAliasForbidden()
         {
-            // RD-18에 rangeType/isAoe 필드가 없어 광역 본검증은 BLOCKED. 임의 별칭으로 통과·확장하지 않는다.
+            var missingRange = ValidateMutated(tables =>
+            {
+                tables[SchemaTableNames.BossPatternDef][0] = Row(
+                    ("id", "BP.F1"), ("displayName", "1층 보스"), ("kind", "Cycle"),
+                    ("bossId", "RD16-B01"), ("phaseTransitionCount", 1.0), ("effectId", "EFF.DMG"),
+                    ("actionClass", "MonsterAoE"));
+            });
+            Assert.IsFalse(missingRange.IsValid);
+            Assert.IsTrue(missingRange.Errors.Any(e => e.RecordId == "BP.F1" && e.Field == "rangeType" && e.Reason.Contains("T6-24")));
+
             var withAlias = ValidateMutated(tables =>
             {
                 tables[SchemaTableNames.BossPatternDef][0] = Row(
                     ("id", "BP.F1"), ("displayName", "1층 보스"), ("kind", "Cycle"),
                     ("bossId", "RD16-B01"), ("phaseTransitionCount", 1.0), ("effectId", "EFF.DMG"),
-                    ("isAoe", true), ("rangeType", "MonsterAoE"));
+                    ("actionClass", "MonsterAoE"), ("rangeType", "MonsterAoE"), ("isAoe", true));
             });
-            Assert.IsFalse(withAlias.IsValid);
             Assert.IsTrue(withAlias.Errors.Any(e => e.RecordId == "BP.F1" && e.Field == "isAoe" && e.ErrorKind == SchemaErrorKind.ForbiddenField));
-            Assert.IsTrue(withAlias.Errors.Any(e => e.RecordId == "BP.F1" && e.Field == "rangeType" && e.ErrorKind == SchemaErrorKind.ForbiddenField));
-
-            var singleTarget = ValidateMutated(_ => { });
-            Assert.IsFalse(singleTarget.Errors.Any(e => e.Table == SchemaTableNames.BossPatternDef && e.Field == "rangeType"));
         }
 
         [Test]
-        public void T7_27_UnapprovedKeywordAlias_IsForbidden_AndEchoJudgmentBlocked()
+        public void T7_27_EchoOnMonster_Fails_AndKeywordsAliasForbidden()
         {
-            // RD-18 CardDef에 keywords 필드 없음 → Echo 타입 본검증 BLOCKED. 별칭으로 우회/확장 금지.
-            var result = ValidateMutated(tables =>
+            var echoMonster = ValidateMutated(tables =>
+            {
+                tables[SchemaTableNames.CardDef][0] = Row(
+                    ("id", "RD15_C_M001"), ("displayName", "몬스터1"), ("kind", "Monster"),
+                    ("classId", "CLASS.NEC"), ("cost", 1.0), ("monsterId", "RD15_M_N01"),
+                    ("echo", true));
+            });
+            Assert.IsFalse(echoMonster.IsValid);
+            Assert.IsTrue(echoMonster.Errors.Any(e => e.RecordId == "RD15_C_M001" && e.Field == "echo" && e.Reason.Contains("T7-27")));
+
+            var alias = ValidateMutated(tables =>
             {
                 tables[SchemaTableNames.CardDef][0] = Row(
                     ("id", "RD15_C_M001"), ("displayName", "몬스터1"), ("kind", "Monster"),
                     ("classId", "CLASS.NEC"), ("cost", 1.0), ("monsterId", "RD15_M_N01"),
                     ("keywords", new List<object> { "Echo" }));
             });
-            Assert.IsFalse(result.IsValid);
-            Assert.IsTrue(result.Errors.Any(e => e.RecordId == "RD15_C_M001" && e.Field == "keywords" && e.ErrorKind == SchemaErrorKind.ForbiddenField));
+            Assert.IsTrue(alias.Errors.Any(e => e.RecordId == "RD15_C_M001" && e.Field == "keywords" && e.ErrorKind == SchemaErrorKind.ForbiddenField));
         }
 
         [Test]
-        public void T7_40_RepeatComboWarning_BlockedWithoutMultiEffectSchema()
+        public void T7_40_RepeatCombo_Warns_NotError()
         {
-            // RD07-O12 경고는 유지 정책이나, 단일 effectId 스키마로는 Draw+CrystalGain 동시 표현이 없어 BLOCKED.
-            // 임의 필드(effectIds/draw on card)로 경고를 흉내 내지 않으며, 오류로 승격하지 않는다.
             var result = ValidateMutated(tables =>
             {
-                tables[SchemaTableNames.EffectDef].Add(Row(
-                    ("id", "EFF.LOOP"), ("displayName", "루프"), ("kind", "CrystalGain")));
+                tables[SchemaTableNames.EffectDef].Add(Row(("id", "EFF.DRAW"), ("displayName", "드로우"), ("kind", "Draw"), ("amount", 1.0)));
+                tables[SchemaTableNames.EffectDef].Add(Row(("id", "EFF.CG"), ("displayName", "수정"), ("kind", "CrystalGain"), ("amount", 1.0)));
                 tables[SchemaTableNames.CardDef][90] = Row(
                     ("id", "RD15_C_S001"), ("displayName", "루프스킬"), ("kind", "Skill"),
-                    ("classId", "CLASS.NEC"), ("cost", 0.0), ("effectId", "EFF.LOOP"));
+                    ("classId", "CLASS.NEC"), ("cost", 0.0),
+                    ("effectIds", new List<object> { "EFF.DRAW", "EFF.CG" }));
             });
             Assert.IsTrue(result.IsValid, string.Join(";", result.Errors.Select(e => e.Reason)));
-            Assert.IsFalse(result.Warnings.Any(w => w.Reason != null && w.Reason.Contains("T7-40")),
-                "스키마 확장 없이 T7-40 경고를 임의 생성하지 않는다 (BLOCKED)");
+            Assert.IsTrue(result.Warnings.Any(w => w.Reason != null && w.Reason.Contains("T7-40")));
             Assert.IsFalse(result.Errors.Any(e => e.Reason != null && e.Reason.Contains("T7-40")),
                 "T7-40을 오류로 바꾸지 않는다");
         }

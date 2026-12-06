@@ -256,6 +256,10 @@ namespace DarkLegion.Core
                 string id = kv.Key;
                 var row = kv.Value;
                 ValidateLimitFields(SchemaTableNames.EffectDef, id, row, errors);
+                if (row.ContainsColumn("amount"))
+                {
+                    TryReadRequiredInt(SchemaTableNames.EffectDef, id, row, "amount", 0, int.MaxValue, errors, out _);
+                }
 
                 if (row.ContainsColumn("statusId"))
                 {
@@ -365,20 +369,19 @@ namespace DarkLegion.Core
                     }
                 }
 
-                if (kind == "Skill")
+                bool hasEffectId = row.ContainsColumn("effectId");
+                bool hasEffectIds = row.ContainsColumn("effectIds");
+                if (hasEffectId && hasEffectIds)
                 {
-                    if (!row.ContainsColumn("effectId"))
-                    {
-                        errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "effectId", SchemaErrorKind.MissingRequiredField, "", "스킬 카드는 effectId가 필수입니다."));
-                    }
-                    else
-                    {
-                        ValidateEffectOrHandlerReference(SchemaTableNames.CardDef, id, row, "effectId", allowHandlerId: true, staticIndex, globalIdKinds, errors);
-                    }
+                    // 상세 메시지는 ContentRules. FIX-08B-03.
                 }
-                else if (row.ContainsColumn("effectId"))
+                else if (hasEffectId)
                 {
                     ValidateEffectOrHandlerReference(SchemaTableNames.CardDef, id, row, "effectId", allowHandlerId: true, staticIndex, globalIdKinds, errors);
+                }
+                else if (hasEffectIds)
+                {
+                    ValidateEffectIdsArray(SchemaTableNames.CardDef, id, row, allowHandlerId: true, staticIndex, globalIdKinds, errors);
                 }
 
                 if (row.ContainsColumn("poolId"))
@@ -907,7 +910,36 @@ namespace DarkLegion.Core
             List<DataValidationError> errors)
         {
             if (!TryReadNonEmptyOptionalString(table, id, row, field, errors, out string target)) return;
+            ValidateEffectOrHandlerValue(table, id, field, target, allowHandlerId, staticIndex, globalIdKinds, errors);
+        }
 
+        private static void ValidateEffectIdsArray(
+            string table,
+            string id,
+            DataRow row,
+            bool allowHandlerId,
+            Dictionary<StaticContentId, string> staticIndex,
+            Dictionary<string, StaticContentKind?> globalIdKinds,
+            List<DataValidationError> errors)
+        {
+            if (!TryReadRequiredStringArray(table, id, row, "effectIds", requireNonEmpty: true, errors, out var ids))
+                return;
+            for (int i = 0; i < ids.Count; i++)
+            {
+                ValidateEffectOrHandlerValue(table, id, $"effectIds[{i}]", ids[i], allowHandlerId, staticIndex, globalIdKinds, errors);
+            }
+        }
+
+        private static void ValidateEffectOrHandlerValue(
+            string table,
+            string id,
+            string field,
+            string target,
+            bool allowHandlerId,
+            Dictionary<StaticContentId, string> staticIndex,
+            Dictionary<string, StaticContentKind?> globalIdKinds,
+            List<DataValidationError> errors)
+        {
             if (ApprovedHandlerIds.Contains(target))
             {
                 if (!allowHandlerId)

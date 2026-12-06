@@ -1,13 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace DarkLegion.Core
 {
     /// <summary>
-    /// IMP-037C 역사 테스트용 정적 콘텐츠 규칙 (RD-07·08·09·10·15·18).
-    /// RD-18 승인 필드(effectId, classId, kind, monsterId, cost 등)와 HandlerId/EffectDef kind만 사용한다.
-    /// companionEffectId·keywords·rangeType·healTarget 등 미승인 별칭/선택 필드로 검증을 우회하거나 확장하지 않는다.
-    /// T6-24·T7-27·T7-40은 공식 스키마 표현이 부족해 이 계층에서 판정하지 않는다(BLOCKED, PM 보고).
+    /// IMP-037C 역사 테스트용 정적 콘텐츠 규칙 (RD-06·07·08·09·10·15·18, FIX-08B).
+    /// 승인 필드만 사용한다. keywords/isAoe 등 미승인 별칭은 거부한다.
     /// </summary>
     internal static class DataSchemaContentRules
     {
@@ -18,7 +17,40 @@ namespace DarkLegion.Core
 
         private static readonly HashSet<string> UnapprovedCompanionAliases = new HashSet<string>(StringComparer.Ordinal)
         {
-            "companionEffectId", "secondaryEffectId", "bonusEffectId", "rewardEffectId", "effectIds"
+            "companionEffectId", "secondaryEffectId", "bonusEffectId", "rewardEffectId"
+        };
+
+        private static readonly HashSet<string> UnapprovedKeywordAliases = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "keywords", "keyword"
+        };
+
+        private static readonly HashSet<string> UnapprovedAoEAliases = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "isAoe", "rangeClass"
+        };
+
+        /// <summary>RD-06 §9·§12 행동 분류 (영문 코드).</summary>
+        internal static readonly HashSet<string> ApprovedActionClasses = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "DirectAttack", "SingleSpecial", "MonsterAoE", "AllAoE", "PlayerOnly",
+            "AoEStatus", "StatusApply", "Buff", "Summon", "OtherSpecial", "SelfSide"
+        };
+
+        /// <summary>RD-06 §12 범위 유형 (영문 코드).</summary>
+        internal static readonly HashSet<string> ApprovedRangeTypes = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "MonsterAoE", "AllAoE", "PlayerOnly", "SelfMonsters", "SelfAll"
+        };
+
+        private static readonly HashSet<string> AoEActionClasses = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "MonsterAoE", "AllAoE", "PlayerOnly", "AoEStatus", "SelfSide"
+        };
+
+        private static readonly HashSet<string> StatusActionsNeedingRange = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "AoEStatus"
         };
 
         public static string ClassCode(string classId)
@@ -52,41 +84,41 @@ namespace DarkLegion.Core
             List<DataValidationError> errors,
             List<DataValidationError> warnings)
         {
-            _ = effectRows;
-            _ = warnings; // T7-40은 스키마에 Draw+CrystalGain 동시 표현이 없어 경고 판정하지 않는다.
-
             RejectUnapprovedAliases(SchemaTableNames.CardDef, id, row, errors);
+            ValidateCardKeywords(id, row, kind, errors);
+            ValidateCardEffectRefs(id, row, kind, effectKinds, errors);
+            ValidateT740RepeatComboWarning(id, row, kind, effectKinds, effectRows, warnings);
 
             string classId = row.ContainsColumn("classId") ? row.Str("classId") : "";
             string classCode = ClassCode(classId);
-            string effectId = row.ContainsColumn("effectId") ? AsNonEmptyString(row, "effectId") : null;
 
-            if (!string.IsNullOrEmpty(effectId) && DataSchemaValidator.IsApprovedHandlerId(effectId))
+            foreach (string effectId in EnumerateCardEffectTargets(row))
             {
-                if (!AllowsHandler(classCode, effectId))
+                if (DataSchemaValidator.IsApprovedHandlerId(effectId))
                 {
-                    errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "effectId", SchemaErrorKind.RuleInvariantViolation, effectId,
-                        $"클래스 '{classCode}'는 HandlerId '{effectId}'를 가질 수 없습니다 (RD-08·09 / T8·T9·T15-06)."));
-                }
-
-                // T8-21 / RD08-S02: 희생 외 효과는 RD-18 승인 표현만 인정한다.
-                // 몬스터 카드의 monsterId(소환)만 추가 효과로 인정. 미승인 companion* 별칭은 위에서 거부한다.
-                if (effectId == "Sacrifice")
-                {
-                    bool monsterSummon = kind == "Monster" && HasNonEmptyString(row, "monsterId");
-                    if (!monsterSummon)
+                    if (!AllowsHandler(classCode, effectId))
                     {
-                        errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "effectId", SchemaErrorKind.RuleInvariantViolation, "Sacrifice",
-                            "희생 전용(칸만 비우는) 카드는 허용되지 않습니다. 희생 외 효과(몬스터 소환 monsterId 등)가 필요합니다 (RD-08 S02 / T8-21)."));
+                        errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "effectId", SchemaErrorKind.RuleInvariantViolation, effectId,
+                            $"클래스 '{classCode}'는 HandlerId '{effectId}'를 가질 수 없습니다 (RD-08·09 / T8·T9·T15-06)."));
+                    }
+
+                    if (effectId == "Sacrifice")
+                    {
+                        bool monsterSummon = kind == "Monster" && HasNonEmptyString(row, "monsterId");
+                        if (!monsterSummon)
+                        {
+                            errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "effectId", SchemaErrorKind.RuleInvariantViolation, "Sacrifice",
+                                "희생 전용(칸만 비우는) 카드는 허용되지 않습니다. 희생 외 효과(몬스터 소환 monsterId 등)가 필요합니다 (RD-08 S02 / T8-21)."));
+                        }
                     }
                 }
-            }
-            else if (!string.IsNullOrEmpty(effectId) && effectKinds != null && effectKinds.TryGetValue(effectId, out string effectKind))
-            {
-                if (effectKind == "Heal" && !AllowsCombatHeal(classCode))
+                else if (effectKinds != null && effectKinds.TryGetValue(effectId, out string effectKind))
                 {
-                    errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "effectId", SchemaErrorKind.RuleInvariantViolation, effectId,
-                        $"클래스 '{classCode}'는 전투 중 전용 회복(Heal)을 가질 수 없습니다 (RD-08 H02 / T8-24·T15-06)."));
+                    if (effectKind == "Heal" && !AllowsCombatHeal(classCode))
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "effectId", SchemaErrorKind.RuleInvariantViolation, effectId,
+                            $"클래스 '{classCode}'는 전투 중 전용 회복(Heal)을 가질 수 없습니다 (RD-08 H02 / T8-24·T15-06)."));
+                    }
                 }
             }
         }
@@ -124,7 +156,6 @@ namespace DarkLegion.Core
             Dictionary<string, string> effectKinds,
             List<DataValidationError> errors)
         {
-            // RD-18에 없는 대상 별칭으로 검증을 우회·모호하게 만들지 않는다.
             foreach (string field in UnapprovedTargetAliases)
             {
                 if (!row.ContainsColumn(field)) continue;
@@ -141,13 +172,9 @@ namespace DarkLegion.Core
                 return;
             }
 
-            // HandlerId(Revive 등)는 기존 allowHandlerId:false로 이미 거부된다.
-            // Heal: F113 H5 — 조건부 공용 유물의 플레이어 회복은 대상 필드 없이 플레이어로 확정된다.
-            // 몬스터 회복을 별도 필드로 표현하는 공식 계약이 없으므로, 미승인 대상 별칭은 위에서 거부하고
-            // 순수 Heal EffectDef만 H5 플레이어 회복으로 허용한다.
             if (effectKinds != null && effectKinds.TryGetValue(effectId, out string kind) && kind == "Heal")
             {
-                // bare Heal on relic => allowed player heal (H5). Nothing else to do.
+                // F113 H5 bare Heal = player heal.
             }
         }
 
@@ -171,8 +198,9 @@ namespace DarkLegion.Core
 
         public static void ValidateEnemyContent(string id, DataRow row, string kind, List<DataValidationError> errors)
         {
-            // T6-24 본검증은 RD-18에 rangeType이 없어 BLOCKED. 미승인 별칭은 거부한다.
             RejectUnapprovedAliases(SchemaTableNames.EnemyDef, id, row, errors);
+            ValidateActionRangeContract(SchemaTableNames.EnemyDef, id, row, errors);
+
             if (!string.Equals(kind, "Normal", StringComparison.Ordinal)) return;
             if (!row.ContainsColumn("effectId")) return;
             string effectId = AsNonEmptyString(row, "effectId");
@@ -185,8 +213,211 @@ namespace DarkLegion.Core
 
         public static void ValidateBossPatternContent(string id, DataRow row, List<DataValidationError> errors)
         {
-            // T6-24 본검증 BLOCKED(스키마에 광역 식별 필드 없음). 임의 isAoe/rangeType 별칭으로 우회·확장 금지.
             RejectUnapprovedAliases(SchemaTableNames.BossPatternDef, id, row, errors);
+            ValidateActionRangeContract(SchemaTableNames.BossPatternDef, id, row, errors);
+        }
+
+        /// <summary>
+        /// FIX-08B-02: effectId·actionClass·rangeType이 하나라도 있으면 행동 정의로 본다.
+        /// 능력치만 있는 EnemyDef 행에는 actionClass를 강제하지 않는다.
+        /// </summary>
+        internal static void ValidateActionRangeContract(string table, string id, DataRow row, List<DataValidationError> errors)
+        {
+            bool hasEffect = row.ContainsColumn("effectId");
+            bool hasAction = row.ContainsColumn("actionClass");
+            bool hasRange = row.ContainsColumn("rangeType");
+            if (!hasEffect && !hasAction && !hasRange) return;
+
+            string actionClass = null;
+            if (hasAction)
+            {
+                if (!TryReadRequiredEnumString(table, id, row, "actionClass", ApprovedActionClasses, errors, out actionClass))
+                    actionClass = null;
+            }
+            else
+            {
+                errors.Add(new DataValidationError(table, id, "actionClass", SchemaErrorKind.MissingRequiredField, "",
+                    "행동 정의(effectId 또는 범위 필드가 있는 행)는 actionClass가 필수입니다 (RD06-W01 / T6-24)."));
+            }
+
+            string rangeType = null;
+            if (hasRange)
+            {
+                if (!TryReadRequiredEnumString(table, id, row, "rangeType", ApprovedRangeTypes, errors, out rangeType))
+                    rangeType = null;
+            }
+
+            if (actionClass == null) return;
+
+            bool needsRange = AoEActionClasses.Contains(actionClass) || StatusActionsNeedingRange.Contains(actionClass);
+            if (needsRange && rangeType == null)
+            {
+                errors.Add(new DataValidationError(table, id, "rangeType", SchemaErrorKind.MissingRequiredField, "",
+                    $"actionClass '{actionClass}'는 rangeType이 필수입니다 (RD06-W01 / T6-24). 누락을 비광역으로 해석하지 않습니다."));
+            }
+
+            if (!needsRange && rangeType != null)
+            {
+                errors.Add(new DataValidationError(table, id, "rangeType", SchemaErrorKind.RuleInvariantViolation, rangeType,
+                    $"actionClass '{actionClass}'에는 rangeType을 둘 수 없습니다 (행동 분류와 범위 모순, RD-06 §12)."));
+            }
+
+            if (actionClass != null && rangeType != null && !IsActionRangeConsistent(actionClass, rangeType))
+            {
+                errors.Add(new DataValidationError(table, id, "rangeType", SchemaErrorKind.RuleInvariantViolation, rangeType,
+                    $"actionClass '{actionClass}'와 rangeType '{rangeType}'가 모순됩니다 (RD-06 §12 / T6-24)."));
+            }
+
+            // F89 / RD-16·18: 1~2층 전체 광역 금지. floor가 있으면 검사하고, AllAoE인데 floor 없으면 우회 불가로 오류.
+            bool isAllAoE = actionClass == "AllAoE" || rangeType == "AllAoE"
+                || (actionClass == "AoEStatus" && rangeType == "AllAoE");
+            if (isAllAoE)
+            {
+                if (!row.ContainsColumn("floor"))
+                {
+                    errors.Add(new DataValidationError(table, id, "floor", SchemaErrorKind.MissingRequiredField, "",
+                        "전체 광역(AllAoE) 행동은 층별 제한(F89) 검증을 위해 floor가 필수입니다 (RD-18)."));
+                }
+                else if (TryReadOptionalInt(table, id, row, "floor", 1, 5, errors, out int floor) && floor <= 2)
+                {
+                    errors.Add(new DataValidationError(table, id, "rangeType", SchemaErrorKind.RuleInvariantViolation, rangeType ?? actionClass,
+                        $"1~2층에는 전체 광역을 둘 수 없습니다 (F89 / RD-06 §12 / RD-18)."));
+                }
+            }
+        }
+
+        private static bool IsActionRangeConsistent(string actionClass, string rangeType)
+        {
+            switch (actionClass)
+            {
+                case "MonsterAoE": return rangeType == "MonsterAoE";
+                case "AllAoE": return rangeType == "AllAoE";
+                case "PlayerOnly": return rangeType == "PlayerOnly";
+                case "AoEStatus": return rangeType == "MonsterAoE" || rangeType == "AllAoE";
+                case "SelfSide": return rangeType == "SelfMonsters" || rangeType == "SelfAll";
+                default: return false;
+            }
+        }
+
+        private static void ValidateCardKeywords(string id, DataRow row, string kind, List<DataValidationError> errors)
+        {
+            bool exhaust = false, ethereal = false, echo = false;
+            if (row.ContainsColumn("exhaust") && !TryReadOptionalBool(SchemaTableNames.CardDef, id, row, "exhaust", errors, out exhaust))
+                return;
+            if (row.ContainsColumn("ethereal") && !TryReadOptionalBool(SchemaTableNames.CardDef, id, row, "ethereal", errors, out ethereal))
+                return;
+            if (row.ContainsColumn("echo") && !TryReadOptionalBool(SchemaTableNames.CardDef, id, row, "echo", errors, out echo))
+                return;
+
+            if (echo && !string.Equals(kind, "Skill", StringComparison.Ordinal))
+            {
+                errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "echo", SchemaErrorKind.RuleInvariantViolation, "true",
+                    $"Echo는 Skill 카드만 허용합니다 (RD07-Y02 / U07-4 / T7-27). kind={kind}"));
+            }
+
+            _ = exhaust;
+            _ = ethereal;
+        }
+
+        private static void ValidateCardEffectRefs(
+            string id,
+            DataRow row,
+            string kind,
+            Dictionary<string, string> effectKinds,
+            List<DataValidationError> errors)
+        {
+            bool hasId = row.ContainsColumn("effectId");
+            bool hasIds = row.ContainsColumn("effectIds");
+            if (hasId && hasIds)
+            {
+                errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "effectIds", SchemaErrorKind.RuleInvariantViolation, "effectId+effectIds",
+                    "effectId와 effectIds를 동시에 지정할 수 없습니다 (RD-18 FIX-08B-03)."));
+            }
+
+            if (hasIds)
+            {
+                if (!TryReadNonEmptyStringArray(SchemaTableNames.CardDef, id, row, "effectIds", errors, out var ids))
+                    return;
+                foreach (string target in ids)
+                {
+                    if (DataSchemaValidator.IsApprovedHandlerId(target)) continue;
+                    if (effectKinds == null || !effectKinds.ContainsKey(target))
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "effectIds", SchemaErrorKind.MissingReference, target,
+                            $"effectIds 요소 '{target}'가 EffectDef나 승인 HandlerId가 아닙니다."));
+                    }
+                }
+            }
+
+            if (string.Equals(kind, "Skill", StringComparison.Ordinal) && !hasId && !hasIds)
+            {
+                errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "effectId", SchemaErrorKind.MissingRequiredField, "",
+                    "스킬 카드는 effectId 또는 effectIds가 필수입니다 (RD-18 §5 / FIX-08B-03)."));
+            }
+        }
+
+        /// <summary>
+        /// RD07-O12 / T7-40: 비용 ≤ 크리스탈 획득량이고 Draw가 있으며 Exhaust가 아닌 카드 → 경고.
+        /// amount가 없는 CrystalGain은 판정하지 않는다(수치 발명 금지).
+        /// </summary>
+        private static void ValidateT740RepeatComboWarning(
+            string id,
+            DataRow row,
+            string kind,
+            Dictionary<string, string> effectKinds,
+            Dictionary<string, DataRow> effectRows,
+            List<DataValidationError> warnings)
+        {
+            if (warnings == null) return;
+            if (!string.Equals(kind, "Skill", StringComparison.Ordinal) && !string.Equals(kind, "Curse", StringComparison.Ordinal))
+                return;
+
+            bool exhaust = row.ContainsColumn("exhaust") && row.Bool("exhaust");
+            if (exhaust) return;
+
+            if (!row.ContainsColumn("cost") || !row.TryGetRaw("cost", out object costRaw) || !(costRaw is double costD))
+                return;
+            int cost = (int)Math.Round(costD);
+
+            bool hasDraw = false;
+            int? crystalGain = null;
+            foreach (string effectId in EnumerateCardEffectTargets(row))
+            {
+                if (effectKinds == null || !effectKinds.TryGetValue(effectId, out string ekind)) continue;
+                if (ekind == "Draw") hasDraw = true;
+                if (ekind == "CrystalGain")
+                {
+                    if (effectRows == null || !effectRows.TryGetValue(effectId, out DataRow erow) || !erow.ContainsColumn("amount"))
+                        return; // amount 없으면 O12 수치를 발명하지 않고 경고 생략
+                    if (!erow.TryGetRaw("amount", out object amtRaw) || !(amtRaw is double amtD) || Math.Floor(amtD) != amtD)
+                        return;
+                    int amt = (int)amtD;
+                    crystalGain = (crystalGain ?? 0) + amt;
+                }
+            }
+
+            if (hasDraw && crystalGain.HasValue && cost <= crystalGain.Value)
+            {
+                warnings.Add(new DataValidationError(SchemaTableNames.CardDef, id, "effectIds", SchemaErrorKind.RuleInvariantViolation,
+                    $"cost={cost},crystalGain={crystalGain.Value}",
+                    "0비용·드로우·크리스탈 획득 반복 조합 후보입니다 (RD07-O12 / T7-40 경고)."));
+            }
+        }
+
+        private static IEnumerable<string> EnumerateCardEffectTargets(DataRow row)
+        {
+            if (row.ContainsColumn("effectId"))
+            {
+                string one = AsNonEmptyString(row, "effectId");
+                if (!string.IsNullOrEmpty(one)) yield return one;
+                yield break;
+            }
+            if (!row.ContainsColumn("effectIds")) yield break;
+            if (!row.TryGetRaw("effectIds", out object raw) || !(raw is IReadOnlyList<object> list)) yield break;
+            foreach (object item in list)
+            {
+                if (item is string s && !string.IsNullOrWhiteSpace(s)) yield return s;
+            }
         }
 
         private static void RejectUnapprovedAliases(string table, string id, DataRow row, List<DataValidationError> errors)
@@ -203,12 +434,129 @@ namespace DarkLegion.Core
                 errors.Add(new DataValidationError(table, id, field, SchemaErrorKind.ForbiddenField, DescribeRaw(row, field),
                     $"'{field}'는 RD-18 승인 필드가 아닙니다 (FIX-04/05)."));
             }
-            foreach (string field in new[] { "keywords", "keyword", "isAoe", "actionClass", "rangeClass", "rangeType" })
+            foreach (string field in UnapprovedKeywordAliases)
             {
                 if (!row.ContainsColumn(field)) continue;
                 errors.Add(new DataValidationError(table, id, field, SchemaErrorKind.ForbiddenField, DescribeRaw(row, field),
-                    $"'{field}'는 RD-18 승인 필드가 아닙니다. Echo/광역 검증용 임의 필드를 허용하지 않습니다 (FIX-04, T6-24/T7-27 BLOCKED)."));
+                    $"'{field}'는 RD-18 승인 필드가 아닙니다. CardDef는 exhaust/ethereal/echo bool을 사용합니다 (FIX-08B-01)."));
             }
+            foreach (string field in UnapprovedAoEAliases)
+            {
+                if (!row.ContainsColumn(field)) continue;
+                errors.Add(new DataValidationError(table, id, field, SchemaErrorKind.ForbiddenField, DescribeRaw(row, field),
+                    $"'{field}'는 RD-18 승인 필드가 아닙니다. actionClass/rangeType을 사용합니다 (FIX-08B-02)."));
+            }
+        }
+
+        private static bool TryReadOptionalBool(
+            string table, string id, DataRow row, string field, List<DataValidationError> errors, out bool value)
+        {
+            value = false;
+            if (!row.TryGetRaw(field, out object raw) || raw == null)
+            {
+                errors.Add(new DataValidationError(table, id, field, SchemaErrorKind.InvalidType, "null",
+                    $"필드 '{field}'는 JSON boolean이어야 합니다 (null 금지, 기본값은 필드 생략)."));
+                return false;
+            }
+            if (!(raw is bool b))
+            {
+                errors.Add(new DataValidationError(table, id, field, SchemaErrorKind.InvalidType, DescribeRaw(row, field),
+                    $"필드 '{field}'는 JSON boolean만 허용합니다 (문자열·숫자 묵시 변환 금지)."));
+                return false;
+            }
+            value = b;
+            return true;
+        }
+
+        private static bool TryReadRequiredEnumString(
+            string table, string id, DataRow row, string field, HashSet<string> allowed,
+            List<DataValidationError> errors, out string value)
+        {
+            value = null;
+            if (!row.TryGetRaw(field, out object raw) || raw == null)
+            {
+                errors.Add(new DataValidationError(table, id, field, SchemaErrorKind.MissingRequiredField, "null",
+                    $"필수 필드 '{field}'가 누락되었습니다."));
+                return false;
+            }
+            if (!(raw is string s) || string.IsNullOrWhiteSpace(s))
+            {
+                errors.Add(new DataValidationError(table, id, field, SchemaErrorKind.InvalidType, DescribeRaw(row, field),
+                    $"필드 '{field}'는 비어 있지 않은 문자열 열거형이어야 합니다."));
+                return false;
+            }
+            if (!allowed.Contains(s))
+            {
+                errors.Add(new DataValidationError(table, id, field, SchemaErrorKind.InvalidEnum, s,
+                    $"필드 '{field}' 값 '{s}'는 허용 열거형이 아닙니다 (RD-06 §12)."));
+                return false;
+            }
+            value = s;
+            return true;
+        }
+
+        private static bool TryReadOptionalInt(
+            string table, string id, DataRow row, string field, int min, int max,
+            List<DataValidationError> errors, out int value)
+        {
+            value = 0;
+            if (!row.TryGetRaw(field, out object raw) || raw == null)
+            {
+                errors.Add(new DataValidationError(table, id, field, SchemaErrorKind.MissingRequiredField, "null",
+                    $"필드 '{field}'가 누락되었습니다."));
+                return false;
+            }
+            if (!(raw is double d) || Math.Floor(d) != d)
+            {
+                errors.Add(new DataValidationError(table, id, field, SchemaErrorKind.InvalidType, DescribeRaw(row, field),
+                    $"필드 '{field}'는 정수여야 합니다."));
+                return false;
+            }
+            int parsed = (int)d;
+            if (parsed < min || parsed > max)
+            {
+                errors.Add(new DataValidationError(table, id, field, SchemaErrorKind.OutOfRange, parsed.ToString(CultureInfo.InvariantCulture),
+                    $"필드 '{field}' 값 {parsed}가 허용 범위 [{min}, {max}] 밖입니다."));
+                return false;
+            }
+            value = parsed;
+            return true;
+        }
+
+        private static bool TryReadNonEmptyStringArray(
+            string table, string id, DataRow row, string field, List<DataValidationError> errors, out List<string> values)
+        {
+            values = new List<string>();
+            if (!row.TryGetRaw(field, out object raw) || raw == null)
+            {
+                errors.Add(new DataValidationError(table, id, field, SchemaErrorKind.MissingRequiredField, "null",
+                    $"필수 배열 필드 '{field}'가 누락되었습니다."));
+                return false;
+            }
+            if (!(raw is IReadOnlyList<object> list))
+            {
+                errors.Add(new DataValidationError(table, id, field, SchemaErrorKind.InvalidType, DescribeRaw(row, field),
+                    $"필드 '{field}'는 배열이어야 합니다."));
+                return false;
+            }
+            if (list.Count == 0)
+            {
+                errors.Add(new DataValidationError(table, id, field, SchemaErrorKind.OutOfRange, "[]",
+                    $"배열 필드 '{field}'는 비어 있을 수 없습니다."));
+                return false;
+            }
+            bool ok = true;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (!(list[i] is string s) || string.IsNullOrWhiteSpace(s))
+                {
+                    errors.Add(new DataValidationError(table, id, $"{field}[{i}]", SchemaErrorKind.InvalidType, DescribeRaw(row, field),
+                        "effectIds 요소는 비어 있지 않은 문자열이어야 합니다."));
+                    ok = false;
+                }
+                else values.Add(s);
+            }
+            return ok;
         }
 
         private static bool HasNonEmptyString(DataRow row, string field)
@@ -225,7 +573,6 @@ namespace DarkLegion.Core
                 s = s.Trim();
                 return s.Length == 0 ? null : s;
             }
-            // 문자열 외 타입의 effectId/monsterId는 무효
             return null;
         }
 
@@ -233,6 +580,7 @@ namespace DarkLegion.Core
         {
             if (!row.TryGetRaw(field, out object raw) || raw == null) return "<null>";
             if (raw is string s) return s;
+            if (raw is bool b) return b ? "true" : "false";
             return raw.GetType().Name + ":" + raw;
         }
     }

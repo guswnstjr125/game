@@ -59,7 +59,7 @@ def write_fixture(path, change=lambda book: None):
     for floor in range(1, 6):
         boss_fields = {"curseCardId": "CUR_001"} if floor == 5 else {}
         add("BossPatternDef", f"BP.F{floor}", "Cycle", bossId=f"RD16-B{floor:02}",
-            phaseTransitionCount=1, effectId="EFF.DMG", **boss_fields)
+            phaseTransitionCount=1, effectId="EFF.DMG", actionClass="SingleSpecial", **boss_fields)
         for pos, enc, kind, enemy in [
             (1, "N1", "Battle", f"N{(floor-1)*3+1:02}"), (2, "N2", "Battle", f"N{(floor-1)*3+2:02}"),
             (7, "N3", "Battle", f"N{(floor-1)*3+3:02}"), (5, "E1", "Elite", f"E{floor:02}"),
