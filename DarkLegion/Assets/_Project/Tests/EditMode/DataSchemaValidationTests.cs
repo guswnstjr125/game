@@ -20,7 +20,7 @@ namespace DarkLegion.Tests.EditMode
             return new DataRow(dict);
         }
 
-        private static Dictionary<string, List<DataRow>> BuildValidFullCatalogRows()
+        internal static Dictionary<string, List<DataRow>> BuildValidFullCatalogRows()
         {
             var tables = new Dictionary<string, List<DataRow>>(StringComparer.Ordinal);
             foreach (string name in SchemaTableNames.All) tables[name] = new List<DataRow>();

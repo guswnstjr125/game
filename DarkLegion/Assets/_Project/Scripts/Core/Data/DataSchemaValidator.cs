@@ -52,6 +52,8 @@ namespace DarkLegion.Core
             "Sacrifice", "Fusion", "Evolution", "Revive", "Execute", "BossPhase", "CreateBattleCurse", "CrusadePressure"
         };
 
+        internal static bool IsApprovedHandlerId(string id) => id != null && ApprovedHandlerIds.Contains(id);
+
         private static readonly HashSet<int> FixedNormalBattlePositions = new HashSet<int> { 1, 2, 7 };
         private static readonly HashSet<int> NonBattlePositions = new HashSet<int> { 3, 4, 6, 8 };
 
