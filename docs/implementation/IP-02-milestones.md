@@ -18,6 +18,8 @@
 | MS-08 | 시뮬레이터·밸런스 시스템 | 8 |
 | MS-09 | 통합 QA·빌드 시스템 | 6 |
 
+MS-07의 35개는 UI 17개와 아트·음향 등 18개로 구성한다.
+
 ## Milestone별 포함 작업
 
 [작업 분해](IP-03-work-breakdown.md)와 [Milestone 데이터](data/milestones.json)의 포함 ID를 참조한다.

@@ -51,6 +51,15 @@ REUSE는 기존 기반 유지, MODIFY는 기반 유지 후 규칙 변경, REIMPL
 
 PR #121·#123은 변경 단위로 검토해 필요한 부분을 선별한다. 보존 태그 archive/legacy-shield-status, archive/legacy-design-review, archive/legacy-mvp-alignment, archive/legacy-save-handoff의 원본과 보호 worktree를 유지한다.
 
+| 보존 태그 | 태그 객체 SHA | 대상 커밋 SHA |
+| --- | --- | --- |
+| archive/legacy-shield-status | 8805addf72a347c082021787203851472e2576ed | 5a4adee8c30730b14d0ff61f2103c9e7ae7ced3f |
+| archive/legacy-design-review | 2cf3f86fb359fbde802f1c716a32bfc368589d7a | 5774b69011264bb6065dfc975d78c907651ced65 |
+| archive/legacy-mvp-alignment | 6731ee892bdc41e7c0e58a3c374df2f5f6e6d71a | 8b5c4ef2b424f39867e0d753d95d59d9bdbcf403 |
+| archive/legacy-save-handoff | 1735a2db47203f22eb2ec750ffd9c6288464abca | 1a05f72e224e65dbf9afa4352b7eee643488dcbf |
+
+SETUP-07B의 #123 선별 검토 단서는 실행 예산 65b5edb0, 비상 중단 e18a2bcd, 저장 원본 보호 dae7a48a, 중복 정산 방지 1694aa7c와 Queue 후속 처리·입력 및 구독·업적 안정성이다. 개별 적용은 Ready 검토에서 관련 호출부와 공식 계약을 확인한 뒤 결정한다.
+
 ## MVP 제외 기능 및 Post-MVP 범위
 
 SETUP-07B §4의 12개 제외 범위는 전열·중열·후열 보너스, 공격·방어 명령, 일괄 Resolve, Wave 전환, 전투 30턴 제한, 카드 강화, 영구 융합, 소비 아이템, Soul·Sigil 메타 성장, 카드·유물 구매 언락, 융합 성소, NEU 플레이 클래스다. 코드 제거 여부는 관련 참조와 테스트를 별도로 검토하고 승인받는다.

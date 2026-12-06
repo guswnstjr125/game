@@ -110,6 +110,8 @@
 | AC-11 | 승인된 PR 병합 및 반영 결과 검증 |
 | AC-12 | Issue 종료 및 Projects Done 반영 |
 
+읽기 전용 작업에서 PR 관련 조건을 적용하지 않는 경우 그 사유를 기록한다.
+
 ## PM 검증 판정 기준
 
 PASS, CONDITIONAL PASS, PARTIAL PASS, FAIL, BLOCKED로 기록한다. 필수 검증과 증거를 충족한 PASS만 일반 완료 및 병합 승인 대상으로 제안한다.
