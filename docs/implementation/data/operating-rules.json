@@ -1,0 +1,1164 @@
+{
+  "official_policy_count": 214,
+  "rule_count": 59,
+  "policy_review": "직접 관련 조항과 대조. XL은 P114 분할 원칙, Priority는 P110 기본값과 기존 일괄 승인값의 적용 시점, Backlog/Ready는 P122·P148과 승인 게이트를 함께 보존한다.",
+  "rules": [
+    {
+      "id": "DUP-01",
+      "rule": "동일 테스트 ID의 복수 Issue 참조 허용",
+      "related_official_policies": {
+        "P102": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 18,
+          "policy": "RD 문서 개수와 Issue 개수를 일치시키지 않는다."
+        },
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "DUP-02",
+      "rule": "데이터 검증·구현·공통 계약·통합·회귀 책임 구분",
+      "related_official_policies": {
+        "P104": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 20,
+          "policy": "Issue당 대표 유형 하나를 지정한다."
+        },
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        },
+        "P164": {
+          "path": "docs/pm/PM-06-project-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "Milestone 완료에는 단계별 통합 검증이 필요하다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "DUP-03",
+      "rule": "동일 목적의 테스트 코드 중복 작성 방지",
+      "related_official_policies": {
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "DUP-04",
+      "rule": "선행 Issue에 후속 기능 구현을 강제하지 않음",
+      "related_official_policies": {
+        "P111": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 32,
+          "policy": "우선순위보다 필수 의존성을 우선한다."
+        },
+        "P116": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 42,
+          "policy": "작업 포함·제외 범위를 명시한다."
+        },
+        "P117": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 43,
+          "policy": "공식 설계 근거와 선행 Issue를 명시한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "DUP-05",
+      "rule": "구체적인 필수 테스트 범위는 Ready 전 확정",
+      "related_official_policies": {
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        },
+        "P157": {
+          "path": "docs/pm/PM-06-project-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 27,
+          "policy": "Ready 상태를 신규 작업 선정 기준으로 사용한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "DUP-06",
+      "rule": "참조 존재와 실제 테스트 성공을 구분",
+      "related_official_policies": {
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        },
+        "P160": {
+          "path": "docs/pm/PM-06-project-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 35,
+          "policy": "최종 완료 조건을 충족한 Issue만 완료율에 반영한다."
+        },
+        "P206": {
+          "path": "docs/pm/PM-08-governance.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 39,
+          "policy": "CI 필수 검사와 변경 영역별 검증 정책의 정합성을 확인한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "DUP-07",
+      "rule": "통합 및 회귀 검증 책임 보존",
+      "related_official_policies": {
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        },
+        "P164": {
+          "path": "docs/pm/PM-06-project-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "Milestone 완료에는 단계별 통합 검증이 필요하다."
+        },
+        "P206": {
+          "path": "docs/pm/PM-08-governance.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 39,
+          "policy": "CI 필수 검사와 변경 영역별 검증 정책의 정합성을 확인한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "HIST-01",
+      "rule": "역사 테스트 501개 기준 보존",
+      "related_official_policies": {
+        "P117": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 43,
+          "policy": "공식 설계 근거와 선행 Issue를 명시한다."
+        },
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "HIST-02",
+      "rule": "VERIFIED 7개 매핑 기록 유지",
+      "related_official_policies": {
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "HIST-03",
+      "rule": "CANDIDATE 440개는 관련 Issue Ready 전 검토",
+      "related_official_policies": {
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        },
+        "P157": {
+          "path": "docs/pm/PM-06-project-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 27,
+          "policy": "Ready 상태를 신규 작업 선정 기준으로 사용한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "HIST-04",
+      "rule": "UNRESOLVED 54개 원문 미확보 상태 보존",
+      "related_official_policies": {
+        "P117": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 43,
+          "policy": "공식 설계 근거와 선행 Issue를 명시한다."
+        },
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "HIST-05",
+      "rule": "미연결 원문 188개 담당 추적",
+      "related_official_policies": {
+        "P117": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 43,
+          "policy": "공식 설계 근거와 선행 Issue를 명시한다."
+        },
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "HIST-06",
+      "rule": "RD-04 보충 35개 별도 관리",
+      "related_official_policies": {
+        "P117": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 43,
+          "policy": "공식 설계 근거와 선행 Issue를 명시한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "HIST-07",
+      "rule": "과거 테스트 성공으로 신규 구현 성공을 대체하지 않음",
+      "related_official_policies": {
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        },
+        "P160": {
+          "path": "docs/pm/PM-06-project-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 35,
+          "policy": "최종 완료 조건을 충족한 Issue만 완료율에 반영한다."
+        },
+        "P206": {
+          "path": "docs/pm/PM-08-governance.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 39,
+          "policy": "CI 필수 검사와 변경 영역별 검증 정책의 정합성을 확인한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "HIST-08",
+      "rule": "기존 449개 매핑 목록 정확한 동일성 미확인 명시",
+      "related_official_policies": {
+        "P117": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 43,
+          "policy": "공식 설계 근거와 선행 Issue를 명시한다."
+        },
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "RC-01",
+      "rule": "역사 테스트와 별도 관리",
+      "related_official_policies": {
+        "P117": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 43,
+          "policy": "공식 설계 근거와 선행 Issue를 명시한다."
+        },
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "RC-02",
+      "rule": "현재 공식 RP/RD 기준으로 재정의",
+      "related_official_policies": {
+        "P101": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 17,
+          "policy": "공식 설계와 승인된 구현 계획을 근거로 Issue를 생성한다."
+        },
+        "P117": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 43,
+          "policy": "공식 설계 근거와 선행 Issue를 명시한다."
+        },
+        "P203": {
+          "path": "docs/pm/PM-08-governance.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 36,
+          "policy": "공식 설계 문서 불일치 상태에서 관련 구현을 금지한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "RC-03",
+      "rule": "기존 번호별 계약 복원으로 표기하지 않음",
+      "related_official_policies": {
+        "P117": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 43,
+          "policy": "공식 설계 근거와 선행 Issue를 명시한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "RC-04",
+      "rule": "개별 계약에 사용자 승인 필요",
+      "related_official_policies": {
+        "P101": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 17,
+          "policy": "공식 설계와 승인된 구현 계획을 근거로 Issue를 생성한다."
+        },
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "RC-05",
+      "rule": "RC-SAVE-16 표기 문제를 계약 확정 시 해결",
+      "related_official_policies": {
+        "P117": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 43,
+          "policy": "공식 설계 근거와 선행 Issue를 명시한다."
+        },
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "RC-06",
+      "rule": "RC-PLAN01~04 담당 배정을 계약 확정 시 해결",
+      "related_official_policies": {
+        "P117": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 43,
+          "policy": "공식 설계 근거와 선행 Issue를 명시한다."
+        },
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "RC-07",
+      "rule": "UI 설계 변경 승인 후 영향 범위 재검토",
+      "related_official_policies": {
+        "P101": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 17,
+          "policy": "공식 설계와 승인된 구현 계획을 근거로 Issue를 생성한다."
+        },
+        "P116": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 42,
+          "policy": "작업 포함·제외 범위를 명시한다."
+        },
+        "P203": {
+          "path": "docs/pm/PM-08-governance.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 36,
+          "policy": "공식 설계 문서 불일치 상태에서 관련 구현을 금지한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "RC-08",
+      "rule": "관련 Issue Ready 전 필수 계약 확정",
+      "related_official_policies": {
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        },
+        "P157": {
+          "path": "docs/pm/PM-06-project-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 27,
+          "policy": "Ready 상태를 신규 작업 선정 기준으로 사용한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "RC-09",
+      "rule": "역사 테스트 501개에 합산하지 않음",
+      "related_official_policies": {
+        "P117": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 43,
+          "policy": "공식 설계 근거와 선행 Issue를 명시한다."
+        },
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "META-01",
+      "rule": "현재 133개 Priority 일괄 승인",
+      "related_official_policies": {
+        "P109": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 30,
+          "policy": "우선순위를 P0~P3으로 분류한다."
+        },
+        "P110": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 31,
+          "policy": "기본 우선순위는 P2로 설정한다."
+        },
+        "P152": {
+          "path": "docs/pm/PM-06-project-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 22,
+          "policy": "우선순위와 작업 크기는 Projects 필드로 관리한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "META-02",
+      "rule": "현재 133개 Size 일괄 승인",
+      "related_official_policies": {
+        "P112": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 33,
+          "policy": "작업 크기를 S·M·L·XL로 분류한다."
+        },
+        "P113": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 34,
+          "policy": "S~M 크기의 Issue를 기본으로 한다."
+        },
+        "P152": {
+          "path": "docs/pm/PM-06-project-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 22,
+          "policy": "우선순위와 작업 크기는 Projects 필드로 관리한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "META-03",
+      "rule": "Ready 전 실제 작업 범위 재확인",
+      "related_official_policies": {
+        "P116": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 42,
+          "policy": "작업 포함·제외 범위를 명시한다."
+        },
+        "P157": {
+          "path": "docs/pm/PM-06-project-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 27,
+          "policy": "Ready 상태를 신규 작업 선정 기준으로 사용한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "META-04",
+      "rule": "Priority보다 선행 의존성 우선",
+      "related_official_policies": {
+        "P111": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 32,
+          "policy": "우선순위보다 필수 의존성을 우선한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "META-05",
+      "rule": "L 작업 시작 전 분할 필요성 검토",
+      "related_official_policies": {
+        "P113": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 34,
+          "policy": "S~M 크기의 Issue를 기본으로 한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "META-06",
+      "rule": "XL 발생 시 작업 분할 검토 및 공식 P114 원칙 적용",
+      "related_official_policies": {
+        "P114": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 35,
+          "policy": "XL 작업은 원칙적으로 분할한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "META-07",
+      "rule": "AI 사용량에 따른 Size 변경 금지",
+      "related_official_policies": {
+        "P112": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 33,
+          "policy": "작업 크기를 S·M·L·XL로 분류한다."
+        },
+        "P119": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 45,
+          "policy": "AI별 Label 및 AI별 Issue 분할을 사용하지 않는다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "META-08",
+      "rule": "값 변경 시 사유 기록 및 사용자 승인",
+      "related_official_policies": {
+        "P152": {
+          "path": "docs/pm/PM-06-project-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 22,
+          "policy": "우선순위와 작업 크기는 Projects 필드로 관리한다."
+        },
+        "P208": {
+          "path": "docs/pm/PM-08-governance.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 41,
+          "policy": "PR 승인 시 검토 대상 HEAD SHA를 기록한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "META-09",
+      "rule": "Size를 진척률 가중치로 사용하지 않음",
+      "related_official_policies": {
+        "P159": {
+          "path": "docs/pm/PM-06-project-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 34,
+          "policy": "유효 Issue 개수를 기준으로 개발 진행률을 산정한다."
+        },
+        "P162": {
+          "path": "docs/pm/PM-06-project-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 37,
+          "policy": "작업 크기별 진행률 가중치는 사용하지 않는다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "BL-01",
+      "rule": "고유 Issue ID 및 제목 확정",
+      "related_official_policies": {
+        "P101": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 17,
+          "policy": "공식 설계와 승인된 구현 계획을 근거로 Issue를 생성한다."
+        },
+        "P115": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 41,
+          "policy": "표준 Issue 템플릿을 사용한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "BL-02",
+      "rule": "목적과 포함·제외 범위 확정",
+      "related_official_policies": {
+        "P115": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 41,
+          "policy": "표준 Issue 템플릿을 사용한다."
+        },
+        "P116": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 42,
+          "policy": "작업 포함·제외 범위를 명시한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "BL-03",
+      "rule": "공식 RP/RD 및 PM 정책 근거 명시",
+      "related_official_policies": {
+        "P101": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 17,
+          "policy": "공식 설계와 승인된 구현 계획을 근거로 Issue를 생성한다."
+        },
+        "P117": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 43,
+          "policy": "공식 설계 근거와 선행 Issue를 명시한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "BL-04",
+      "rule": "Type·Area·Priority·Size 확정",
+      "related_official_policies": {
+        "P103": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 19,
+          "policy": "Issue 유형을 7종으로 표준화한다."
+        },
+        "P105": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 21,
+          "policy": "게임 시스템 영역을 12종으로 분류한다."
+        },
+        "P109": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 30,
+          "policy": "우선순위를 P0~P3으로 분류한다."
+        },
+        "P112": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 33,
+          "policy": "작업 크기를 S·M·L·XL로 분류한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "BL-05",
+      "rule": "Milestone 배정 확정, DESIGN-UI-01 예외",
+      "related_official_policies": {
+        "P147": {
+          "path": "docs/pm/PM-06-project-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 17,
+          "policy": "GitHub Milestone을 단계별 개발 목표 관리에 사용한다."
+        },
+        "P148": {
+          "path": "docs/pm/PM-06-project-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 18,
+          "policy": "Milestone은 승인된 신규 구현 계획을 근거로 구성한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "BL-06",
+      "rule": "선행 의존성·외부 차단 조건 확정",
+      "related_official_policies": {
+        "P111": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 32,
+          "policy": "우선순위보다 필수 의존성을 우선한다."
+        },
+        "P117": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 43,
+          "policy": "공식 설계 근거와 선행 Issue를 명시한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "BL-07",
+      "rule": "기본 완료 조건 및 테스트 유형 명시",
+      "related_official_policies": {
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "BL-08",
+      "rule": "미확정 테스트·RC 계약 명시",
+      "related_official_policies": {
+        "P117": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 43,
+          "policy": "공식 설계 근거와 선행 Issue를 명시한다."
+        },
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "BL-09",
+      "rule": "기존 Issue·PR 관계 기록",
+      "related_official_policies": {
+        "P115": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 41,
+          "policy": "표준 Issue 템플릿을 사용한다."
+        },
+        "P120": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 46,
+          "policy": "기존 Issue와 신규 Issue의 대체 관계를 기록한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "BL-10",
+      "rule": "공식 구현 계획 승인 및 문서 반영",
+      "related_official_policies": {
+        "P101": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 17,
+          "policy": "공식 설계와 승인된 구현 계획을 근거로 Issue를 생성한다."
+        },
+        "P122": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 48,
+          "policy": "신규 개발 Issue의 실제 생성은 구현 계획 승인 이후 진행한다."
+        },
+        "P148": {
+          "path": "docs/pm/PM-06-project-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 18,
+          "policy": "Milestone은 승인된 신규 구현 계획을 근거로 구성한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "BL-11",
+      "rule": "등록 데이터 최종 검증 통과",
+      "related_official_policies": {
+        "P115": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 41,
+          "policy": "표준 Issue 템플릿을 사용한다."
+        },
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        },
+        "P122": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 48,
+          "policy": "신규 개발 Issue의 실제 생성은 구현 계획 승인 이후 진행한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "BL-12",
+      "rule": "사용자 등록 실행 승인",
+      "related_official_policies": {
+        "P122": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 48,
+          "policy": "신규 개발 Issue의 실제 생성은 구현 계획 승인 이후 진행한다."
+        },
+        "P148": {
+          "path": "docs/pm/PM-06-project-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 18,
+          "policy": "Milestone은 승인된 신규 구현 계획을 근거로 구성한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "RDY-01",
+      "rule": "공식 구현 계획과 Issue 범위 일치",
+      "related_official_policies": {
+        "P101": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 17,
+          "policy": "공식 설계와 승인된 구현 계획을 근거로 Issue를 생성한다."
+        },
+        "P116": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 42,
+          "policy": "작업 포함·제외 범위를 명시한다."
+        },
+        "P157": {
+          "path": "docs/pm/PM-06-project-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 27,
+          "policy": "Ready 상태를 신규 작업 선정 기준으로 사용한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "RDY-02",
+      "rule": "모든 필수 선행 Issue Done",
+      "related_official_policies": {
+        "P111": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 32,
+          "policy": "우선순위보다 필수 의존성을 우선한다."
+        },
+        "P117": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 43,
+          "policy": "공식 설계 근거와 선행 Issue를 명시한다."
+        },
+        "P157": {
+          "path": "docs/pm/PM-06-project-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 27,
+          "policy": "Ready 상태를 신규 작업 선정 기준으로 사용한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "RDY-03",
+      "rule": "외부 설계 차단 해소",
+      "related_official_policies": {
+        "P111": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 32,
+          "policy": "우선순위보다 필수 의존성을 우선한다."
+        },
+        "P157": {
+          "path": "docs/pm/PM-06-project-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 27,
+          "policy": "Ready 상태를 신규 작업 선정 기준으로 사용한다."
+        },
+        "P203": {
+          "path": "docs/pm/PM-08-governance.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 36,
+          "policy": "공식 설계 문서 불일치 상태에서 관련 구현을 금지한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "RDY-04",
+      "rule": "관련 RP/RD 요구사항 확인",
+      "related_official_policies": {
+        "P117": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 43,
+          "policy": "공식 설계 근거와 선행 Issue를 명시한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "RDY-05",
+      "rule": "관련 역사 테스트 담당 및 적용 여부 확정",
+      "related_official_policies": {
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "RDY-06",
+      "rule": "관련 RC 검증 계약 확정 및 승인",
+      "related_official_policies": {
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        },
+        "P157": {
+          "path": "docs/pm/PM-06-project-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 27,
+          "policy": "Ready 상태를 신규 작업 선정 기준으로 사용한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "RDY-07",
+      "rule": "필수 테스트 및 회귀 검증 범위 확정",
+      "related_official_policies": {
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        },
+        "P206": {
+          "path": "docs/pm/PM-08-governance.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 39,
+          "policy": "CI 필수 검사와 변경 영역별 검증 정책의 정합성을 확인한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "RDY-08",
+      "rule": "완료 조건과 수동 QA 범위 확정",
+      "related_official_policies": {
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        },
+        "P206": {
+          "path": "docs/pm/PM-08-governance.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 39,
+          "policy": "CI 필수 검사와 변경 영역별 검증 정책의 정합성을 확인한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "RDY-09",
+      "rule": "레거시 코드 재사용·수정 범위 확인",
+      "related_official_policies": {
+        "P116": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 42,
+          "policy": "작업 포함·제외 범위를 명시한다."
+        },
+        "P120": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 46,
+          "policy": "기존 Issue와 신규 Issue의 대체 관계를 기록한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "RDY-10",
+      "rule": "Priority·Size 및 분할 필요성 확인",
+      "related_official_policies": {
+        "P109": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 30,
+          "policy": "우선순위를 P0~P3으로 분류한다."
+        },
+        "P112": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 33,
+          "policy": "작업 크기를 S·M·L·XL로 분류한다."
+        },
+        "P113": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 34,
+          "policy": "S~M 크기의 Issue를 기본으로 한다."
+        },
+        "P114": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 35,
+          "policy": "XL 작업은 원칙적으로 분할한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "RDY-11",
+      "rule": "개발 환경 및 검증 가능 여부 확인",
+      "related_official_policies": {
+        "P118": {
+          "path": "docs/pm/PM-04-issue-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 44,
+          "policy": "착수 전에 완료 조건과 필수 검증 범위를 정의한다."
+        },
+        "P206": {
+          "path": "docs/pm/PM-08-governance.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 39,
+          "policy": "CI 필수 검사와 변경 영역별 검증 정책의 정합성을 확인한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "RDY-12",
+      "rule": "동시 작업 충돌 여부 확인",
+      "related_official_policies": {
+        "P157": {
+          "path": "docs/pm/PM-06-project-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 27,
+          "policy": "Ready 상태를 신규 작업 선정 기준으로 사용한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "RDY-13",
+      "rule": "PM Ready 적격 판정",
+      "related_official_policies": {
+        "P157": {
+          "path": "docs/pm/PM-06-project-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 27,
+          "policy": "Ready 상태를 신규 작업 선정 기준으로 사용한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    },
+    {
+      "id": "RDY-14",
+      "rule": "사용자 Ready 전환 승인",
+      "related_official_policies": {
+        "P151": {
+          "path": "docs/pm/PM-06-project-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 21,
+          "policy": "작업 상태는 Projects의 Status 필드에서 관리한다."
+        },
+        "P157": {
+          "path": "docs/pm/PM-06-project-management.md",
+          "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+          "line": 27,
+          "policy": "Ready 상태를 신규 작업 선정 기준으로 사용한다."
+        }
+      },
+      "relationship": "세부 운영 기준. 공식 정책 원문과 적용 순서 유지."
+    }
+  ]
+}

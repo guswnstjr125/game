@@ -1,0 +1,2171 @@
+{
+  "entries": [
+    {
+      "group_id": "RC-PLAN01",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-00_전체_세부_설계_계획.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 795,
+        "section": "### 14.2 단계별 검증"
+      },
+      "notes": "IMP-069/070은 요청에서 전달된 참조. 번호별 승인 원본 미확보.",
+      "master_assignments": [],
+      "alternate_spelling_assignments": [],
+      "registration_status": "MISSING",
+      "unassigned_issue_scopes": [
+        {
+          "issue_id": "IMP-069",
+          "file": "DarkLegion_MS09_registration.json",
+          "title": "[IMP-069] 최종 결함 및 출시 조건 검증",
+          "included": "- RP 114개 요구사항 추적 및 RD-22 정합성 대조\n- 결함 목록·회귀 결과·필수 검증 누락 확인\n- 별도 승인된 결함 Issue 및 수정 PR의 완료 확인",
+          "excluded": "미승인 설계·수치 변경, 임의 결함 수정, 레거시 성공 기록으로 신규 검증 대체, 실제 출시 및 배포.",
+          "completion": "차단 결함 및 미실행 필수 테스트 0; PM PASS 및 사용자 승인; 설계 변경은 별도 Issue. 읽기 전용 검증은 PR 없이 종료 가능; 변경이 필요한 경우 승인된 범위의 PR 및 병합 후 검증 필요.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T03",
+            "T04",
+            "T11"
+          ]
+        },
+        {
+          "issue_id": "IMP-070",
+          "file": "DarkLegion_MS09_registration.json",
+          "title": "[IMP-070] Windows 빌드 및 안정 버전 검증",
+          "included": "- Unity Windows x64 빌드 및 필수 JSON 배포 검증\n- 빌드 실행·새 런·이어하기·정산 스모크 테스트\n- develop 통합 결과 및 main 안정 버전 후보 SHA·CI 확인",
+          "excluded": "미승인 설계·수치 변경, 임의 결함 수정, 레거시 성공 기록으로 신규 검증 대체, 실제 출시 및 배포.",
+          "completion": "빌드 성공 및 실행 증거, 데이터 무결성, 필수 테스트 통과; 안정 버전 병합·출시 별도 사용자 승인. 읽기 전용 검증은 PR 없이 종료 가능; 변경이 필요한 경우 승인된 범위의 PR 및 병합 후 검증 필요.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T07",
+            "T11",
+            "T13"
+          ]
+        }
+      ],
+      "prior08B02": {
+        "ref": "RC-PLAN01",
+        "candidate_issues": [
+          "IMP-069",
+          "IMP-070"
+        ],
+        "status": "unassigned_pending_original_contract",
+        "evidence": "두 Issue 본문에 RC-PLAN01~04 추적 대기 명시; 번호별 배정 근거 없음"
+      }
+    },
+    {
+      "group_id": "RC-PLAN02",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-00_전체_세부_설계_계획.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 795,
+        "section": "### 14.2 단계별 검증"
+      },
+      "notes": "IMP-069/070은 요청에서 전달된 참조. 번호별 승인 원본 미확보.",
+      "master_assignments": [],
+      "alternate_spelling_assignments": [],
+      "registration_status": "MISSING",
+      "unassigned_issue_scopes": [
+        {
+          "issue_id": "IMP-069",
+          "file": "DarkLegion_MS09_registration.json",
+          "title": "[IMP-069] 최종 결함 및 출시 조건 검증",
+          "included": "- RP 114개 요구사항 추적 및 RD-22 정합성 대조\n- 결함 목록·회귀 결과·필수 검증 누락 확인\n- 별도 승인된 결함 Issue 및 수정 PR의 완료 확인",
+          "excluded": "미승인 설계·수치 변경, 임의 결함 수정, 레거시 성공 기록으로 신규 검증 대체, 실제 출시 및 배포.",
+          "completion": "차단 결함 및 미실행 필수 테스트 0; PM PASS 및 사용자 승인; 설계 변경은 별도 Issue. 읽기 전용 검증은 PR 없이 종료 가능; 변경이 필요한 경우 승인된 범위의 PR 및 병합 후 검증 필요.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T03",
+            "T04",
+            "T11"
+          ]
+        },
+        {
+          "issue_id": "IMP-070",
+          "file": "DarkLegion_MS09_registration.json",
+          "title": "[IMP-070] Windows 빌드 및 안정 버전 검증",
+          "included": "- Unity Windows x64 빌드 및 필수 JSON 배포 검증\n- 빌드 실행·새 런·이어하기·정산 스모크 테스트\n- develop 통합 결과 및 main 안정 버전 후보 SHA·CI 확인",
+          "excluded": "미승인 설계·수치 변경, 임의 결함 수정, 레거시 성공 기록으로 신규 검증 대체, 실제 출시 및 배포.",
+          "completion": "빌드 성공 및 실행 증거, 데이터 무결성, 필수 테스트 통과; 안정 버전 병합·출시 별도 사용자 승인. 읽기 전용 검증은 PR 없이 종료 가능; 변경이 필요한 경우 승인된 범위의 PR 및 병합 후 검증 필요.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T07",
+            "T11",
+            "T13"
+          ]
+        }
+      ],
+      "prior08B02": {
+        "ref": "RC-PLAN02",
+        "candidate_issues": [
+          "IMP-069",
+          "IMP-070"
+        ],
+        "status": "unassigned_pending_original_contract",
+        "evidence": "두 Issue 본문에 RC-PLAN01~04 추적 대기 명시; 번호별 배정 근거 없음"
+      }
+    },
+    {
+      "group_id": "RC-PLAN03",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-00_전체_세부_설계_계획.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 795,
+        "section": "### 14.2 단계별 검증"
+      },
+      "notes": "IMP-069/070은 요청에서 전달된 참조. 번호별 승인 원본 미확보.",
+      "master_assignments": [],
+      "alternate_spelling_assignments": [],
+      "registration_status": "MISSING",
+      "unassigned_issue_scopes": [
+        {
+          "issue_id": "IMP-069",
+          "file": "DarkLegion_MS09_registration.json",
+          "title": "[IMP-069] 최종 결함 및 출시 조건 검증",
+          "included": "- RP 114개 요구사항 추적 및 RD-22 정합성 대조\n- 결함 목록·회귀 결과·필수 검증 누락 확인\n- 별도 승인된 결함 Issue 및 수정 PR의 완료 확인",
+          "excluded": "미승인 설계·수치 변경, 임의 결함 수정, 레거시 성공 기록으로 신규 검증 대체, 실제 출시 및 배포.",
+          "completion": "차단 결함 및 미실행 필수 테스트 0; PM PASS 및 사용자 승인; 설계 변경은 별도 Issue. 읽기 전용 검증은 PR 없이 종료 가능; 변경이 필요한 경우 승인된 범위의 PR 및 병합 후 검증 필요.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T03",
+            "T04",
+            "T11"
+          ]
+        },
+        {
+          "issue_id": "IMP-070",
+          "file": "DarkLegion_MS09_registration.json",
+          "title": "[IMP-070] Windows 빌드 및 안정 버전 검증",
+          "included": "- Unity Windows x64 빌드 및 필수 JSON 배포 검증\n- 빌드 실행·새 런·이어하기·정산 스모크 테스트\n- develop 통합 결과 및 main 안정 버전 후보 SHA·CI 확인",
+          "excluded": "미승인 설계·수치 변경, 임의 결함 수정, 레거시 성공 기록으로 신규 검증 대체, 실제 출시 및 배포.",
+          "completion": "빌드 성공 및 실행 증거, 데이터 무결성, 필수 테스트 통과; 안정 버전 병합·출시 별도 사용자 승인. 읽기 전용 검증은 PR 없이 종료 가능; 변경이 필요한 경우 승인된 범위의 PR 및 병합 후 검증 필요.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T07",
+            "T11",
+            "T13"
+          ]
+        }
+      ],
+      "prior08B02": {
+        "ref": "RC-PLAN03",
+        "candidate_issues": [
+          "IMP-069",
+          "IMP-070"
+        ],
+        "status": "unassigned_pending_original_contract",
+        "evidence": "두 Issue 본문에 RC-PLAN01~04 추적 대기 명시; 번호별 배정 근거 없음"
+      }
+    },
+    {
+      "group_id": "RC-PLAN04",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-00_전체_세부_설계_계획.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 795,
+        "section": "### 14.2 단계별 검증"
+      },
+      "notes": "IMP-069/070은 요청에서 전달된 참조. 번호별 승인 원본 미확보.",
+      "master_assignments": [],
+      "alternate_spelling_assignments": [],
+      "registration_status": "MISSING",
+      "unassigned_issue_scopes": [
+        {
+          "issue_id": "IMP-069",
+          "file": "DarkLegion_MS09_registration.json",
+          "title": "[IMP-069] 최종 결함 및 출시 조건 검증",
+          "included": "- RP 114개 요구사항 추적 및 RD-22 정합성 대조\n- 결함 목록·회귀 결과·필수 검증 누락 확인\n- 별도 승인된 결함 Issue 및 수정 PR의 완료 확인",
+          "excluded": "미승인 설계·수치 변경, 임의 결함 수정, 레거시 성공 기록으로 신규 검증 대체, 실제 출시 및 배포.",
+          "completion": "차단 결함 및 미실행 필수 테스트 0; PM PASS 및 사용자 승인; 설계 변경은 별도 Issue. 읽기 전용 검증은 PR 없이 종료 가능; 변경이 필요한 경우 승인된 범위의 PR 및 병합 후 검증 필요.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T03",
+            "T04",
+            "T11"
+          ]
+        },
+        {
+          "issue_id": "IMP-070",
+          "file": "DarkLegion_MS09_registration.json",
+          "title": "[IMP-070] Windows 빌드 및 안정 버전 검증",
+          "included": "- Unity Windows x64 빌드 및 필수 JSON 배포 검증\n- 빌드 실행·새 런·이어하기·정산 스모크 테스트\n- develop 통합 결과 및 main 안정 버전 후보 SHA·CI 확인",
+          "excluded": "미승인 설계·수치 변경, 임의 결함 수정, 레거시 성공 기록으로 신규 검증 대체, 실제 출시 및 배포.",
+          "completion": "빌드 성공 및 실행 증거, 데이터 무결성, 필수 테스트 통과; 안정 버전 병합·출시 별도 사용자 승인. 읽기 전용 검증은 PR 없이 종료 가능; 변경이 필요한 경우 승인된 범위의 PR 및 병합 후 검증 필요.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T07",
+            "T11",
+            "T13"
+          ]
+        }
+      ],
+      "prior08B02": {
+        "ref": "RC-PLAN04",
+        "candidate_issues": [
+          "IMP-069",
+          "IMP-070"
+        ],
+        "status": "unassigned_pending_original_contract",
+        "evidence": "두 Issue 본문에 RC-PLAN01~04 추적 대기 명시; 번호별 배정 근거 없음"
+      }
+    },
+    {
+      "group_id": "RC-SAVE01",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-19_저장_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 113,
+        "section": "## 11. 추가 사례"
+      },
+      "notes": "18건 집계 확인. RC 번호 대응표 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-045A",
+          "file": "DarkLegion_MS06_registration.json",
+          "title": "[IMP-045A] 런 저장 스키마",
+          "included": "런 ID·버전·맵·노드·덱·후보·체크포인트 상태의 DTO 및 유효성 검사.",
+          "excluded": "수동 저장, 복수 슬롯, 전투 중간 저장, 레거시 저장 변환, 미승인 스키마 변경, UI 구현(별도 IMP-057B).",
+          "completion": "단일 런 스키마, 참조 무결성, 미지원 버전 거부; 전투 중간 상태 저장 금지. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T02",
+            "T05",
+            "T08"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT"
+    },
+    {
+      "group_id": "RC-SAVE02",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-19_저장_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 113,
+        "section": "## 11. 추가 사례"
+      },
+      "notes": "18건 집계 확인. RC 번호 대응표 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-045A",
+          "file": "DarkLegion_MS06_registration.json",
+          "title": "[IMP-045A] 런 저장 스키마",
+          "included": "런 ID·버전·맵·노드·덱·후보·체크포인트 상태의 DTO 및 유효성 검사.",
+          "excluded": "수동 저장, 복수 슬롯, 전투 중간 저장, 레거시 저장 변환, 미승인 스키마 변경, UI 구현(별도 IMP-057B).",
+          "completion": "단일 런 스키마, 참조 무결성, 미지원 버전 거부; 전투 중간 상태 저장 금지. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T02",
+            "T05",
+            "T08"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT"
+    },
+    {
+      "group_id": "RC-SAVE03",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-19_저장_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 113,
+        "section": "## 11. 추가 사례"
+      },
+      "notes": "18건 집계 확인. RC 번호 대응표 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-045A",
+          "file": "DarkLegion_MS06_registration.json",
+          "title": "[IMP-045A] 런 저장 스키마",
+          "included": "런 ID·버전·맵·노드·덱·후보·체크포인트 상태의 DTO 및 유효성 검사.",
+          "excluded": "수동 저장, 복수 슬롯, 전투 중간 저장, 레거시 저장 변환, 미승인 스키마 변경, UI 구현(별도 IMP-057B).",
+          "completion": "단일 런 스키마, 참조 무결성, 미지원 버전 거부; 전투 중간 상태 저장 금지. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T02",
+            "T05",
+            "T08"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT"
+    },
+    {
+      "group_id": "RC-SAVE04",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-19_저장_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 113,
+        "section": "## 11. 추가 사례"
+      },
+      "notes": "18건 집계 확인. RC 번호 대응표 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-045B",
+          "file": "DarkLegion_MS06_registration.json",
+          "title": "[IMP-045B] 프로필 저장 스키마 및 버전",
+          "included": "프로필 버전·클래스 해금·클리어·업적·정산 영수증 스키마.",
+          "excluded": "수동 저장, 복수 슬롯, 전투 중간 저장, 레거시 저장 변환, 미승인 스키마 변경, UI 구현(별도 IMP-057B).",
+          "completion": "NEU 기록만 유지; 영수증 식별자 중복 금지; 잘못된 버전 및 참조 거부. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T02",
+            "T05",
+            "T08"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT"
+    },
+    {
+      "group_id": "RC-SAVE05",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-19_저장_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 113,
+        "section": "## 11. 추가 사례"
+      },
+      "notes": "18건 집계 확인. RC 번호 대응표 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-045B",
+          "file": "DarkLegion_MS06_registration.json",
+          "title": "[IMP-045B] 프로필 저장 스키마 및 버전",
+          "included": "프로필 버전·클래스 해금·클리어·업적·정산 영수증 스키마.",
+          "excluded": "수동 저장, 복수 슬롯, 전투 중간 저장, 레거시 저장 변환, 미승인 스키마 변경, UI 구현(별도 IMP-057B).",
+          "completion": "NEU 기록만 유지; 영수증 식별자 중복 금지; 잘못된 버전 및 참조 거부. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T02",
+            "T05",
+            "T08"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT"
+    },
+    {
+      "group_id": "RC-SAVE06",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-19_저장_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 113,
+        "section": "## 11. 추가 사례"
+      },
+      "notes": "18건 집계 확인. RC 번호 대응표 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-047",
+          "file": "DarkLegion_MS06_registration.json",
+          "title": "[IMP-047] 체크포인트 저장 및 이어하기",
+          "included": "런 시작·노드 진입·후보 공개 전·효과①·노드②·층 이동·런 종료 체크포인트 및 이어하기.",
+          "excluded": "수동 저장, 복수 슬롯, 전투 중간 저장, 레거시 저장 변환, 미승인 스키마 변경, UI 구현(별도 IMP-057B).",
+          "completion": "후보 고정, 효과 재실행 없음, 전투 재시작 시 새 세션 ID; 저장 성공 전 공개 금지. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T02",
+            "T04",
+            "T05",
+            "T06",
+            "T08"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT"
+    },
+    {
+      "group_id": "RC-SAVE07",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-19_저장_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 113,
+        "section": "## 11. 추가 사례"
+      },
+      "notes": "18건 집계 확인. RC 번호 대응표 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-047",
+          "file": "DarkLegion_MS06_registration.json",
+          "title": "[IMP-047] 체크포인트 저장 및 이어하기",
+          "included": "런 시작·노드 진입·후보 공개 전·효과①·노드②·층 이동·런 종료 체크포인트 및 이어하기.",
+          "excluded": "수동 저장, 복수 슬롯, 전투 중간 저장, 레거시 저장 변환, 미승인 스키마 변경, UI 구현(별도 IMP-057B).",
+          "completion": "후보 고정, 효과 재실행 없음, 전투 재시작 시 새 세션 ID; 저장 성공 전 공개 금지. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T02",
+            "T04",
+            "T05",
+            "T06",
+            "T08"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT"
+    },
+    {
+      "group_id": "RC-SAVE08",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-19_저장_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 113,
+        "section": "## 11. 추가 사례"
+      },
+      "notes": "18건 집계 확인. RC 번호 대응표 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-047",
+          "file": "DarkLegion_MS06_registration.json",
+          "title": "[IMP-047] 체크포인트 저장 및 이어하기",
+          "included": "런 시작·노드 진입·후보 공개 전·효과①·노드②·층 이동·런 종료 체크포인트 및 이어하기.",
+          "excluded": "수동 저장, 복수 슬롯, 전투 중간 저장, 레거시 저장 변환, 미승인 스키마 변경, UI 구현(별도 IMP-057B).",
+          "completion": "후보 고정, 효과 재실행 없음, 전투 재시작 시 새 세션 ID; 저장 성공 전 공개 금지. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T02",
+            "T04",
+            "T05",
+            "T06",
+            "T08"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT"
+    },
+    {
+      "group_id": "RC-SAVE09",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-19_저장_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 113,
+        "section": "## 11. 추가 사례"
+      },
+      "notes": "18건 집계 확인. RC 번호 대응표 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-047",
+          "file": "DarkLegion_MS06_registration.json",
+          "title": "[IMP-047] 체크포인트 저장 및 이어하기",
+          "included": "런 시작·노드 진입·후보 공개 전·효과①·노드②·층 이동·런 종료 체크포인트 및 이어하기.",
+          "excluded": "수동 저장, 복수 슬롯, 전투 중간 저장, 레거시 저장 변환, 미승인 스키마 변경, UI 구현(별도 IMP-057B).",
+          "completion": "후보 고정, 효과 재실행 없음, 전투 재시작 시 새 세션 ID; 저장 성공 전 공개 금지. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T02",
+            "T04",
+            "T05",
+            "T06",
+            "T08"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT"
+    },
+    {
+      "group_id": "RC-SAVE10",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-19_저장_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 113,
+        "section": "## 11. 추가 사례"
+      },
+      "notes": "18건 집계 확인. RC 번호 대응표 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-047",
+          "file": "DarkLegion_MS06_registration.json",
+          "title": "[IMP-047] 체크포인트 저장 및 이어하기",
+          "included": "런 시작·노드 진입·후보 공개 전·효과①·노드②·층 이동·런 종료 체크포인트 및 이어하기.",
+          "excluded": "수동 저장, 복수 슬롯, 전투 중간 저장, 레거시 저장 변환, 미승인 스키마 변경, UI 구현(별도 IMP-057B).",
+          "completion": "후보 고정, 효과 재실행 없음, 전투 재시작 시 새 세션 ID; 저장 성공 전 공개 금지. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T02",
+            "T04",
+            "T05",
+            "T06",
+            "T08"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT"
+    },
+    {
+      "group_id": "RC-SAVE11",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-19_저장_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 113,
+        "section": "## 11. 추가 사례"
+      },
+      "notes": "18건 집계 확인. RC 번호 대응표 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-048",
+          "file": "DarkLegion_MS06_registration.json",
+          "title": "[IMP-048] 프로필 저장 및 정산 복구",
+          "included": "정산 대상 기록→프로필 및 영수증 저장→런 종료 순서와 중단 복구.",
+          "excluded": "수동 저장, 복수 슬롯, 전투 중간 저장, 레거시 저장 변환, 미승인 스키마 변경, UI 구현(별도 IMP-057B).",
+          "completion": "각 단계 실패 후 재시도 시 정산 정확히 1회; 미완료 정산 중 신규 런 차단. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T02",
+            "T06",
+            "T08"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT"
+    },
+    {
+      "group_id": "RC-SAVE12",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-19_저장_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 113,
+        "section": "## 11. 추가 사례"
+      },
+      "notes": "18건 집계 확인. RC 번호 대응표 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-048",
+          "file": "DarkLegion_MS06_registration.json",
+          "title": "[IMP-048] 프로필 저장 및 정산 복구",
+          "included": "정산 대상 기록→프로필 및 영수증 저장→런 종료 순서와 중단 복구.",
+          "excluded": "수동 저장, 복수 슬롯, 전투 중간 저장, 레거시 저장 변환, 미승인 스키마 변경, UI 구현(별도 IMP-057B).",
+          "completion": "각 단계 실패 후 재시도 시 정산 정확히 1회; 미완료 정산 중 신규 런 차단. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T02",
+            "T06",
+            "T08"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT"
+    },
+    {
+      "group_id": "RC-SAVE13",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-19_저장_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 113,
+        "section": "## 11. 추가 사례"
+      },
+      "notes": "18건 집계 확인. RC 번호 대응표 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-048",
+          "file": "DarkLegion_MS06_registration.json",
+          "title": "[IMP-048] 프로필 저장 및 정산 복구",
+          "included": "정산 대상 기록→프로필 및 영수증 저장→런 종료 순서와 중단 복구.",
+          "excluded": "수동 저장, 복수 슬롯, 전투 중간 저장, 레거시 저장 변환, 미승인 스키마 변경, UI 구현(별도 IMP-057B).",
+          "completion": "각 단계 실패 후 재시도 시 정산 정확히 1회; 미완료 정산 중 신규 런 차단. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T02",
+            "T06",
+            "T08"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT"
+    },
+    {
+      "group_id": "RC-SAVE14",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-19_저장_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 113,
+        "section": "## 11. 추가 사례"
+      },
+      "notes": "18건 집계 확인. RC 번호 대응표 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-049A",
+          "file": "DarkLegion_MS06_registration.json",
+          "title": "[IMP-049A] 복원 및 후보 데이터 통합 검증",
+          "included": "고정 후보·런 상태·상태 키 수명·유예·기간 복원 및 데이터 참조 통합.",
+          "excluded": "수동 저장, 복수 슬롯, 전투 중간 저장, 레거시 저장 변환, 미승인 스키마 변경, UI 구현(별도 IMP-057B).",
+          "completion": "T10-24: 지속 효과·일회성 발동·만료 유예·노드 차감 중복 0; 동일 체크포인트 결과 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T03",
+            "T04",
+            "T05",
+            "T06",
+            "T08"
+          ],
+          "responsibility": "INTEGRATION_VERIFICATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT"
+    },
+    {
+      "group_id": "RC-SAVE15",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-19_저장_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 113,
+        "section": "## 11. 추가 사례"
+      },
+      "notes": "18건 집계 확인. RC 번호 대응표 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-049A",
+          "file": "DarkLegion_MS06_registration.json",
+          "title": "[IMP-049A] 복원 및 후보 데이터 통합 검증",
+          "included": "고정 후보·런 상태·상태 키 수명·유예·기간 복원 및 데이터 참조 통합.",
+          "excluded": "수동 저장, 복수 슬롯, 전투 중간 저장, 레거시 저장 변환, 미승인 스키마 변경, UI 구현(별도 IMP-057B).",
+          "completion": "T10-24: 지속 효과·일회성 발동·만료 유예·노드 차감 중복 0; 동일 체크포인트 결과 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T03",
+            "T04",
+            "T05",
+            "T06",
+            "T08"
+          ],
+          "responsibility": "INTEGRATION_VERIFICATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT"
+    },
+    {
+      "group_id": "RC-SAVE16",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-19_저장_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 113,
+        "section": "## 11. 추가 사례"
+      },
+      "notes": "18건 집계 확인. RC 번호 대응표 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-049B",
+          "file": "DarkLegion_MS06_registration.json",
+          "title": "[IMP-049B] 저장 실패·원본 보호·정산 검증",
+          "included": "저장 단계별 실패 주입·손상 파일·원본 보호·정산 복구·입력 잠금 계약 검증.",
+          "excluded": "수동 저장, 복수 슬롯, 전투 중간 저장, 레거시 저장 변환, 미승인 스키마 변경, UI 구현(별도 IMP-057B).",
+          "completion": "원본 훼손 및 효과 재실행 0; 오류 시 진행 차단; 재시도 및 허용된 종료 경로 검증. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T03",
+            "T04",
+            "T05",
+            "T06",
+            "T08"
+          ],
+          "responsibility": "INTEGRATION_VERIFICATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [
+        {
+          "issue_id": "IMP-046",
+          "file": "DarkLegion_MS01_registration.json",
+          "title": "[IMP-046] 저장 파일 원본 보호",
+          "included": "- 파일 쓰기 실패·손상 시 기존 정상본 보호\n- 재시도 기반",
+          "excluded": "후속 IMP의 기능 구현, 승인 없는 설계·콘텐츠·패키지 변경, 레거시 일괄 병합 및 삭제.",
+          "completion": "오류 주입 후 원본 보존; 실패를 성공으로 보고하지 않음",
+          "test_types": [
+            "T01",
+            "T14",
+            "T02",
+            "T06",
+            "T08"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "registration_status": "PRESENT"
+    },
+    {
+      "group_id": "RC-SAVE17",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-19_저장_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 113,
+        "section": "## 11. 추가 사례"
+      },
+      "notes": "18건 집계 확인. RC 번호 대응표 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-049B",
+          "file": "DarkLegion_MS06_registration.json",
+          "title": "[IMP-049B] 저장 실패·원본 보호·정산 검증",
+          "included": "저장 단계별 실패 주입·손상 파일·원본 보호·정산 복구·입력 잠금 계약 검증.",
+          "excluded": "수동 저장, 복수 슬롯, 전투 중간 저장, 레거시 저장 변환, 미승인 스키마 변경, UI 구현(별도 IMP-057B).",
+          "completion": "원본 훼손 및 효과 재실행 0; 오류 시 진행 차단; 재시도 및 허용된 종료 경로 검증. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T03",
+            "T04",
+            "T05",
+            "T06",
+            "T08"
+          ],
+          "responsibility": "INTEGRATION_VERIFICATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT"
+    },
+    {
+      "group_id": "RC-SAVE18",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-19_저장_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 113,
+        "section": "## 11. 추가 사례"
+      },
+      "notes": "18건 집계 확인. RC 번호 대응표 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-049B",
+          "file": "DarkLegion_MS06_registration.json",
+          "title": "[IMP-049B] 저장 실패·원본 보호·정산 검증",
+          "included": "저장 단계별 실패 주입·손상 파일·원본 보호·정산 복구·입력 잠금 계약 검증.",
+          "excluded": "수동 저장, 복수 슬롯, 전투 중간 저장, 레거시 저장 변환, 미승인 스키마 변경, UI 구현(별도 IMP-057B).",
+          "completion": "원본 훼손 및 효과 재실행 0; 오류 시 진행 차단; 재시도 및 허용된 종료 경로 검증. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T03",
+            "T04",
+            "T05",
+            "T06",
+            "T08"
+          ],
+          "responsibility": "INTEGRATION_VERIFICATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT"
+    },
+    {
+      "group_id": "RC-UI01",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-050A",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-050A] Core·Unity 바인딩 및 프리팹",
+          "included": "Core 읽기 모델과 화면 생명주기 연결; 구독 해제 및 새 세션 초기화.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "Core 상태를 UI가 직접 변경하지 않으며 화면 전환 후 이전 구독이 남지 않는다. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI02",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-050A",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-050A] Core·Unity 바인딩 및 프리팹",
+          "included": "Core 읽기 모델과 화면 생명주기 연결; 구독 해제 및 새 세션 초기화.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "Core 상태를 UI가 직접 변경하지 않으며 화면 전환 후 이전 구독이 남지 않는다. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI03",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-050B",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-050B] 입력 잠금·소유권·복구",
+          "included": "프레임당 유효 입력 1회, 즉시 잠금, 입력 버퍼 금지, 조회 분리.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "14 상태×6 입력 계약 및 중복·이전 요청 거부; 오류 중 잠금 유지. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI04",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-050B",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-050B] 입력 잠금·소유권·복구",
+          "included": "프레임당 유효 입력 1회, 즉시 잠금, 입력 버퍼 금지, 조회 분리.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "14 상태×6 입력 계약 및 중복·이전 요청 거부; 오류 중 잠금 유지. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI05",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-050B",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-050B] 입력 잠금·소유권·복구",
+          "included": "프레임당 유효 입력 1회, 즉시 잠금, 입력 버퍼 금지, 조회 분리.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "14 상태×6 입력 계약 및 중복·이전 요청 거부; 오류 중 잠금 유지. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI06",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-050C",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-050C] TMP·한글 폰트·문자열 적용",
+          "included": "079 사전 검증 결과 적용, 문자열 키 및 폰트 폴백.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "한글 누락 글리프 없음; 승인 없는 패키지 추가 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI07",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-050C",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-050C] TMP·한글 폰트·문자열 적용",
+          "included": "079 사전 검증 결과 적용, 문자열 키 및 폰트 폴백.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "한글 누락 글리프 없음; 승인 없는 패키지 추가 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI08",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-051",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-051] 타이틀 및 클래스 선택",
+          "included": "새 런·이어하기·클래스 선택·해금 표시.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "미완료 정산 중 새 런 차단; NEU 플레이 불가; 유효 이어하기만 활성. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI09",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-051",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-051] 타이틀 및 클래스 선택",
+          "included": "새 런·이어하기·클래스 선택·해금 표시.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "미완료 정산 중 새 런 차단; NEU 플레이 불가; 유효 이어하기만 활성. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI10",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-052A",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-052A] 전장 배치 및 슬롯 UI",
+          "included": "공식 전장 계약과 승인 후 상하 대치·곡선 슬롯·고정 카메라 적용.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "아군4 적4 독립 보스 표시; 위치 기반 신규 전투 규칙 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI11",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-052A",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-052A] 전장 배치 및 슬롯 UI",
+          "included": "공식 전장 계약과 승인 후 상하 대치·곡선 슬롯·고정 카메라 적용.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "아군4 적4 독립 보스 표시; 위치 기반 신규 전투 규칙 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI12",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-052B",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-052B] 전투 HUD·행동 예고·상태 표시",
+          "included": "HP·Crystal·Shield·상태·공격 가능 여부·적 예고 표시.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "Core 읽기 전용 정보와 일치; 조회 난수 소비 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI13",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-052B",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-052B] 전투 HUD·행동 예고·상태 표시",
+          "included": "HP·Crystal·Shield·상태·공격 가능 여부·적 예고 표시.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "Core 읽기 전용 정보와 일치; 조회 난수 소비 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI14",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-053",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-053] 카드 프레임·손패·대상 선택",
+          "included": "손패 최대10, 카드 필수 정보, 선택·취소·대상 표시; 승인 후 카드 디자인 적용.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "유효 대상만 선택; 취소 무변경; 손패 겹침에도 정보 확인 가능. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI15",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-053",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-053] 카드 프레임·손패·대상 선택",
+          "included": "손패 최대10, 카드 필수 정보, 선택·취소·대상 표시; 승인 후 카드 디자인 적용.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "유효 대상만 선택; 취소 무변경; 손패 겹침에도 정보 확인 가능. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI16",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-053",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-053] 카드 프레임·손패·대상 선택",
+          "included": "손패 최대10, 카드 필수 정보, 선택·취소·대상 표시; 승인 후 카드 디자인 적용.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "유효 대상만 선택; 취소 무변경; 손패 겹침에도 정보 확인 가능. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI17",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-054A",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-054A] NEC·HOL 특수 선택 UI",
+          "included": "희생·회복·부활 선택 및 요청 ID 연결.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "유효 후보·예약 상태 표시; 중복 제출 거부; 비용 재차감 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI18",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-054A",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-054A] NEC·HOL 특수 선택 UI",
+          "included": "희생·회복·부활 선택 및 요청 ID 연결.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "유효 후보·예약 상태 표시; 중복 제출 거부; 비용 재차감 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI19",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-054B",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-054B] ELE·BEA 특수 선택 UI",
+          "included": "융합 재료·결과 및 진화 정보 표시, 원소 변환 선택.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "유효 레시피 및 카드 형태 표시; 자동 진화에 불필요한 입력 요구 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI20",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-054B",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-054B] ELE·BEA 특수 선택 UI",
+          "included": "융합 재료·결과 및 진화 정보 표시, 원소 변환 선택.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "유효 레시피 및 카드 형태 표시; 자동 진화에 불필요한 입력 요구 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI21",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-055",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-055] 맵 및 노드 UI",
+          "included": "5층45노드 진행·현재 노드·다음 노드·완료 표시.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "단일 경로 일치; 중복 진입 및 완료 방지. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI22",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-056A",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-056A] 보상 및 상점 UI",
+          "included": "카드·골드·회복·유물 보상 및 상점 구매·제거.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "저장 성공 전 후보 공개 금지; 구매 중복 방지; 마지막 카드 제거 제한. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI23",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-056A",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-056A] 보상 및 상점 UI",
+          "included": "카드·골드·회복·유물 보상 및 상점 구매·제거.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "저장 성공 전 후보 공개 금지; 구매 중복 방지; 마지막 카드 제거 제한. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI24",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-056B",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-056B] 이벤트 및 휴식 UI",
+          "included": "이벤트 선택·특수 전투·휴식 회복·버프·정화.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "제단 HP≤7 비활성, HP8 치명 확인 기본 취소, HP9 이상 정상; 선택 1회. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI25",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-056B",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-056B] 이벤트 및 휴식 UI",
+          "included": "이벤트 선택·특수 전투·휴식 회복·버프·정화.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "제단 HP≤7 비활성, HP8 치명 확인 기본 취소, HP9 이상 정상; 선택 1회. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI26",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-057A",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-057A] 결과·프로필·해금·업적 UI",
+          "included": "승패·포기 결과, 통계·해금·업적 표시.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "정산 결과 1회 표시; NEU 기록만 표시; 신규 성장 기능 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI27",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-057B",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-057B] 저장·복구·정산·오류 UI",
+          "included": "이어하기·재시도·오류 모달·입력 잠금.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "재시도 항상 제공; RD20 오류 유형별 복귀·종료 허용 구분; 원본 보호. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI28",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-057B",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-057B] 저장·복구·정산·오류 UI",
+          "included": "이어하기·재시도·오류 모달·입력 잠금.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "재시도 항상 제공; RD20 오류 유형별 복귀·종료 허용 구분; 원본 보호. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI29",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-059A",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-059A] UI 전환·입력·재생 통합",
+          "included": "화면 전환·특수 선택·아트·음향·이벤트 재생 연결.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "이전 화면 입력·구독 제거; 연타 및 스킵 후 상태 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11",
+            "T04"
+          ],
+          "responsibility": "INTEGRATION_VERIFICATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI30",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-059B",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-059B] 가독성·해상도·오류 통합 QA",
+          "included": "720p·1080p·4K, 손패10, 전장 최대 배치, 저장 오류·복원 검증.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "필수 정보 가림 없음; 오류 복구 및 입력 잠금 검증; 필수 수동 QA 통과. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11",
+            "T04"
+          ],
+          "responsibility": "INTEGRATION_VERIFICATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI31",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-059B",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-059B] 가독성·해상도·오류 통합 QA",
+          "included": "720p·1080p·4K, 손패10, 전장 최대 배치, 저장 오류·복원 검증.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "필수 정보 가림 없음; 오류 복구 및 입력 잠금 검증; 필수 수동 QA 통과. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11",
+            "T04"
+          ],
+          "responsibility": "INTEGRATION_VERIFICATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    },
+    {
+      "group_id": "RC-UI32",
+      "mapping_status": "UNRESOLVED",
+      "original_contract": null,
+      "primary_implementation_imp": null,
+      "integration_verification_imp": null,
+      "related_official_scope": {
+        "path": "docs/redesign/RD-20_UI_상세설계.md",
+        "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
+        "line": 429,
+        "section": "### 15.1 기존 RD-20-R1 대표 사례 32건 결과 재사용 및 조건부 2건 해소"
+      },
+      "notes": "32건 집계 확인. R1 번호와 RC 번호가 같다는 근거 미확보.",
+      "master_assignments": [
+        {
+          "issue_id": "IMP-080",
+          "file": "DarkLegion_MS07_UI_registration.json",
+          "title": "[IMP-080] 이벤트 재생·속도·스킵",
+          "included": "Core 이벤트 순서 기반 1/1.5/2배 및 스킵·스냅샷 동기화.",
+          "excluded": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+          "completion": "재생 속도와 스킵이 Core 상태·RNG에 영향 없음; 최종 스냅샷 동일. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+          "test_types": [
+            "T01",
+            "T14",
+            "T09",
+            "T10",
+            "T11",
+            "T04"
+          ],
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "comparison": "CANDIDATE",
+          "reason": "원문 기대 결과 및 포함·제외 범위와 완료 조건 대조. CANDIDATE는 구체 검증 조합 확인 필요."
+        }
+      ],
+      "alternate_spelling_assignments": [],
+      "registration_status": "PRESENT",
+      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+    }
+  ],
+  "approved_contracts": 0,
+  "requiring_original_or_approved_redefinition": 54,
+  "provisional_scope": [
+    {
+      "group": "PLAN",
+      "issues": [
+        "IMP-069",
+        "IMP-070"
+      ],
+      "basis": "RP 추적·결함 검증과 빌드·안정 버전 스모크 범위. 번호 배정 보류."
+    },
+    {
+      "group": "SAVE16",
+      "issues": [
+        "IMP-046",
+        "IMP-049B"
+      ],
+      "basis": "RD-19 §9·§11: 파일 계층 정상본 유지와 통합 실패·정산·재시도 검증. RC 동일성 미확정."
+    },
+    {
+      "group": "UI",
+      "basis": "RD-20 §15의 대표 사례 및 최신 보완 계약을 기반으로 PM이 번호별 재정의 검토."
+    }
+  ],
+  "prior_alias": {
+    "issue": "IMP-046",
+    "old": "RC-SAVE-16",
+    "candidate": "RC-SAVE16",
+    "other_issue": "IMP-049B",
+    "status": "pending_original_contract",
+    "candidate_roles": {
+      "IMP-046": "component_original_protection",
+      "IMP-049B": "integration_failure_recovery"
+    }
+  },
+  "alias_equivalence": "UNRESOLVED",
+  "resolution_status": "READY 전 계약 재정의·사용자 승인 대기",
+  "redefinition_basis": "현행 공식 RP/RD. 기존 번호별 계약의 복원으로 표기하지 않음.",
+  "pending_changes": [
+    {
+      "issue_id": "IMP-046",
+      "field": "test_refs",
+      "status": "DEFERRED",
+      "current": [
+        "RC-SAVE-16"
+      ]
+    },
+    {
+      "issue_id": "IMP-069",
+      "field": "test_refs",
+      "status": "DEFERRED",
+      "current": []
+    },
+    {
+      "issue_id": "IMP-070",
+      "field": "test_refs",
+      "status": "DEFERRED",
+      "current": []
+    }
+  ]
+}
