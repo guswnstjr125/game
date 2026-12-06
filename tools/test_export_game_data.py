@@ -259,6 +259,19 @@ class CoreLoaderCompatibilityTests(unittest.TestCase):
         self.assertEqual(report["effectLinks"], 108)
         self.assertEqual(report["handlerIds"], [])
 
+    def test_core_loader_links_handler_id_from_exporter_output(self):
+        def sacrifice_skill(book):
+            sheet = book["CardDef"]
+            header = [cell.value for cell in sheet[1]]
+            for row in sheet.iter_rows(min_row=2):
+                if row[header.index("id")].value == "RD15_C_S001":
+                    row[header.index("effectId")].value = "Sacrifice"
+        self.export(sacrifice_skill)
+        code, report, stderr = self.load()
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(report["effectLinks"], 108)
+        self.assertEqual(report["handlerIds"], ["Sacrifice"])
+
     def test_core_loader_rejects_directory_with_foreign_file(self):
         self.export()
         (self.output / "Cards_Master.json").write_text('{"source": "legacy", "rows": []}\n', encoding="utf-8")

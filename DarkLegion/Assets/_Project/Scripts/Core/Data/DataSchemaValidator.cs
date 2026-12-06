@@ -52,18 +52,7 @@ namespace DarkLegion.Core
             "Sacrifice", "Fusion", "Evolution", "Revive", "Execute", "BossPhase", "CreateBattleCurse", "CrusadePressure"
         };
 
-        /// <summary>RD-18 §6 승인 HandlerId 목록 (서수 정렬). IMP-037B 연결·등록 대조가 같은 정본을 쓴다.</summary>
-        internal static readonly IReadOnlyList<string> ApprovedHandlerIdList =
-            new ReadOnlyCollection<string>(SortedOrdinal(ApprovedHandlerIds));
-
         internal static bool IsApprovedHandlerId(string id) => id != null && ApprovedHandlerIds.Contains(id);
-
-        private static string[] SortedOrdinal(IEnumerable<string> values)
-        {
-            var list = new List<string>(values);
-            list.Sort(StringComparer.Ordinal);
-            return list.ToArray();
-        }
 
         private static readonly HashSet<int> FixedNormalBattlePositions = new HashSet<int> { 1, 2, 7 };
         private static readonly HashSet<int> NonBattlePositions = new HashSet<int> { 3, 4, 6, 8 };

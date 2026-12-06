@@ -195,26 +195,25 @@ namespace DarkLegion.Core
                 });
             }
 
-            var documents = new List<KeyValuePair<string, string>>();
-            var errors = new List<DataValidationError>();
+            var entries = new List<CatalogEntry>();
             foreach (string path in Directory.GetFileSystemEntries(directory).OrderBy(p => Path.GetFileName(p), StringComparer.Ordinal))
             {
                 string name = Path.GetFileName(path);
                 if (!File.Exists(path))
                 {
-                    documents.Add(new KeyValuePair<string, string>(name, null));
+                    entries.Add(CatalogEntry.Unreadable(name, "카탈로그 항목이 일반 파일이 아닙니다."));
                     continue;
                 }
                 try
                 {
-                    documents.Add(new KeyValuePair<string, string>(name, File.ReadAllText(path, new UTF8Encoding(false, true))));
+                    entries.Add(CatalogEntry.Read(name, File.ReadAllText(path, new UTF8Encoding(false, true))));
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is DecoderFallbackException)
                 {
-                    errors.Add(new DataValidationError(TableOf(name), "", "file", SchemaErrorKind.InvalidType, name, $"카탈로그 파일을 읽을 수 없습니다: {ex.Message}"));
+                    entries.Add(CatalogEntry.Unreadable(name, $"카탈로그 파일을 읽을 수 없습니다: {ex.Message}"));
                 }
             }
-            return errors.Count > 0 ? OfficialCatalogLoadResult.Failed(errors) : Load(documents);
+            return LoadEntries(entries);
         }
 
         /// <summary>파일 이름 → JSON 문자열. 공식 파일 16개만 허용하며 입력 순서와 무관하게 같은 결과를 낸다.</summary>
@@ -227,29 +226,38 @@ namespace DarkLegion.Core
                     new DataValidationError("", "", "files", SchemaErrorKind.MissingTable, "null", "카탈로그 파일 입력이 null입니다.")
                 });
             }
+            return LoadEntries(files.Select(kv => kv.Value == null
+                ? CatalogEntry.Unreadable(kv.Key, "카탈로그 파일 내용이 없습니다 (null).")
+                : CatalogEntry.Read(kv.Key, kv.Value)));
+        }
 
+        /// <summary>
+        /// 파일 단위 검사를 한 번에 모아 보고한다: 공식 이름 밖 항목(UnsupportedContent), 중복(DuplicateId),
+        /// 읽지 못한 공식 파일(InvalidType, field "file"), 없는 공식 파일(MissingTable). 그다음에만 IMP-036 검증과 효과 연결을 한다.
+        /// </summary>
+        private static OfficialCatalogLoadResult LoadEntries(IEnumerable<CatalogEntry> entries)
+        {
             var sheets = new List<KeyValuePair<string, string>>();
             var errors = new List<DataValidationError>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var kv in files.OrderBy(f => f.Key ?? "", StringComparer.Ordinal))
+            foreach (var entry in entries.OrderBy(e => e.Name, StringComparer.Ordinal))
             {
-                string name = kv.Key ?? "";
-                if (!FileNames.Contains(name))
+                if (!FileNames.Contains(entry.Name))
                 {
-                    errors.Add(new DataValidationError("", "", "file", SchemaErrorKind.UnsupportedContent, name, "공식 카탈로그 파일이 아닙니다 (RD-18 §11 승인 범위 밖)."));
+                    errors.Add(new DataValidationError("", "", "file", SchemaErrorKind.UnsupportedContent, entry.Name, "공식 카탈로그 파일이 아닙니다 (RD-18 §11 승인 범위 밖)."));
                     continue;
                 }
-                if (!seen.Add(name))
+                if (!seen.Add(entry.Name))
                 {
-                    errors.Add(new DataValidationError(TableOf(name), "", "file", SchemaErrorKind.DuplicateId, name, "같은 카탈로그 파일이 두 번 들어왔습니다."));
+                    errors.Add(new DataValidationError(TableOf(entry.Name), "", "file", SchemaErrorKind.DuplicateId, entry.Name, "같은 카탈로그 파일이 두 번 들어왔습니다."));
                     continue;
                 }
-                if (kv.Value == null)
+                if (entry.Problem != null)
                 {
-                    errors.Add(new DataValidationError(TableOf(name), "", "file", SchemaErrorKind.InvalidType, name, "카탈로그 항목이 일반 파일이 아닙니다."));
+                    errors.Add(new DataValidationError(TableOf(entry.Name), "", "file", SchemaErrorKind.InvalidType, entry.Name, entry.Problem));
                     continue;
                 }
-                sheets.Add(new KeyValuePair<string, string>(TableOf(name), kv.Value));
+                sheets.Add(new KeyValuePair<string, string>(TableOf(entry.Name), entry.Content));
             }
             foreach (string name in FileNames.Where(n => !seen.Contains(n)))
             {
@@ -262,6 +270,24 @@ namespace DarkLegion.Core
             var linkErrors = new List<DataValidationError>();
             var catalog = OfficialCatalog.Create(schema.Catalog, linkErrors);
             return catalog == null ? OfficialCatalogLoadResult.Failed(linkErrors) : OfficialCatalogLoadResult.Succeeded(catalog);
+        }
+
+        /// <summary>카탈로그 입력 항목 하나: 읽은 내용 또는 읽지 못한 이유.</summary>
+        private sealed class CatalogEntry
+        {
+            public string Name { get; }
+            public string Content { get; }
+            public string Problem { get; }
+
+            private CatalogEntry(string name, string content, string problem)
+            {
+                Name = name ?? "";
+                Content = content;
+                Problem = problem;
+            }
+
+            public static CatalogEntry Read(string name, string content) => new CatalogEntry(name, content, null);
+            public static CatalogEntry Unreadable(string name, string problem) => new CatalogEntry(name, null, problem);
         }
 
         private static string TableOf(string fileName) =>

@@ -185,6 +185,33 @@ namespace DarkLegion.Tests.EditMode
             AssertFailedClosed(OfficialCatalogLoader.LoadDirectory(_dir), SchemaTableNames.ClassDef, SchemaErrorKind.InvalidType);
         }
 
+        [Test]
+        public void UnreadableFile_IsReportedTogetherWithOtherFileErrors()
+        {
+            var docs = ExporterDocuments(ValidTables());
+            docs.Remove("PoolDef.json");
+            WriteDirectory(docs);
+            File.WriteAllBytes(Path.Combine(_dir, "ClassDef.json"), new byte[] { 0x7B, 0xFF, 0x7D });
+            File.WriteAllText(Path.Combine(_dir, "notes.txt"), "x");
+
+            var result = OfficialCatalogLoader.LoadDirectory(_dir);
+
+            AssertFailedClosed(result, SchemaTableNames.ClassDef, SchemaErrorKind.InvalidType);
+            AssertFailedClosed(result, SchemaTableNames.PoolDef, SchemaErrorKind.MissingTable);
+            Assert.IsTrue(result.Errors.Any(e => e.ErrorKind == SchemaErrorKind.UnsupportedContent && e.ActualOrTargetValue == "notes.txt"));
+            Assert.IsFalse(result.Errors.Any(e => e.Table == SchemaTableNames.ClassDef && e.ErrorKind == SchemaErrorKind.MissingTable),
+                "읽지 못한 파일을 누락으로 이중 보고하지 않는다");
+        }
+
+        [Test]
+        public void NullDocumentContent_FailsClosed()
+        {
+            var docs = ExporterDocuments(ValidTables()).ToList();
+            docs = docs.Select(kv => kv.Key == "EnemyDef.json" ? new KeyValuePair<string, string>(kv.Key, null) : kv).ToList();
+
+            AssertFailedClosed(OfficialCatalogLoader.Load(docs), SchemaTableNames.EnemyDef, SchemaErrorKind.InvalidType);
+        }
+
         // ---------- 5. 중복 ID·잘못된 참조 ----------
 
         [Test]
