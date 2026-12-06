@@ -1,0 +1,479 @@
+"""IMP-037A CLI 검증. 픽스처는 임시 디렉터리에서만 만든다."""
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import shutil
+import tempfile
+import unittest
+from unittest import mock
+
+import openpyxl
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import export_game_data  # noqa: E402
+
+EXPORTER = pathlib.Path(__file__).with_name("export_game_data.py")
+REPO = EXPORTER.parent.parent
+TABLES = (
+    "ClassDef", "CardDef", "AllyMonsterDef", "EnemyDef", "BossPatternDef",
+    "EncounterDef", "StatusDef", "FloorEffectDef", "RelicDef", "EffectDef",
+    "FusionRecipeDef", "EvolutionPathDef", "PoolDef", "EventDef",
+    "MapSlotTemplate", "NodeBuffDef",
+)
+ENV = dict(os.environ, PYTHONIOENCODING="utf-8")
+
+
+def write_fixture(path, change=lambda book: None):
+    book = openpyxl.Workbook()
+    book.remove(book.active)
+    data = {name: [] for name in TABLES}
+
+    def add(table, identifier, kind, **fields):
+        data[table].append(dict(id=identifier, displayName=f"시험 {identifier}", kind=kind, **fields))
+
+    for class_id in ("CLASS.NEC", "CLASS.ELE", "CLASS.BEA", "CLASS.HOL"):
+        add("ClassDef", class_id, "Playable", startDeckSize=10, baseCrystal=3, handLimit=10)
+    for identifier, kind, count in [
+        ("BURN", "Burn", 20), ("POISON", "Poison", 20), ("SHIELD", "Shield", 99),
+        ("WEAK", "Weak", None), ("VULN", "Vulnerable", None), ("BIND", "Bind", None),
+        ("STUN", "Stun", None), ("CANNOT_HEAL", "CannotHeal", None),
+    ]:
+        add("StatusDef", f"ST.{identifier}", kind, maxStacks=count)
+    for code, kind, count in [("N", "Normal", 83), ("TOK", "Token", 3),
+                              ("FUS", "Fusion", 7), ("EVO", "Evolution", 7)]:
+        for i in range(1, count + 1):
+            add("AllyMonsterDef", f"RD15_M_{code}{i:02}", kind, classId="CLASS.NEC", hp=6, atk=2, def_=0)
+
+    add("EffectDef", "EFF.DMG", "Damage")
+    add("EffectDef", "EFF.SHIELD", "Shield")
+    add("EffectDef", "EFF.CRYSTAL", "CrystalGain")
+    add("EffectDef", "EFF.ALLY_ATK", "AllyAtkAdd")
+    add("EffectDef", "EFF.APPLY_VULN", "ApplyStatus", statusId="ST.VULN")
+    add("FloorEffectDef", "FD.CRUSADE_PRESSURE", "FloorDebuff", floor=5, effectId="EFF.APPLY_VULN")
+    for code, kind, count in [("N", "Normal", 15), ("E", "Elite", 5), ("B", "Boss", 5)]:
+        for i in range(1, count + 1):
+            add("EnemyDef", f"RD16-{code}{i:02}", kind, hp=12, atk=4, def_=0)
+
+    for floor in range(1, 6):
+        boss_fields = {"curseCardId": "CUR_001"} if floor == 5 else {}
+        add("BossPatternDef", f"BP.F{floor}", "Cycle", bossId=f"RD16-B{floor:02}",
+            phaseTransitionCount=1, effectId="EFF.DMG", **boss_fields)
+        for pos, enc, kind, enemy in [
+            (1, "N1", "Battle", f"N{(floor-1)*3+1:02}"), (2, "N2", "Battle", f"N{(floor-1)*3+2:02}"),
+            (7, "N3", "Battle", f"N{(floor-1)*3+3:02}"), (5, "E1", "Elite", f"E{floor:02}"),
+            (9, "B1", "Boss", f"B{floor:02}"), (3, None, "Event", None),
+            (4, None, "Event", None), (6, None, "Shop", None), (8, None, "Rest", None),
+        ]:
+            enc_id = f"ENC.F{floor}.{enc}" if enc else None
+            if enc:
+                add("EncounterDef", enc_id, "Normal" if kind == "Battle" else kind,
+                    floor=floor, enemyIds=[f"RD16-{enemy}"], queueEnemyIds=[])
+            add("MapSlotTemplate", f"NODE.F{floor}.P{pos}", kind, floor=floor, position=pos, encounterId=enc_id)
+
+    buff_ids = []
+    for name, effect in [("ALLY_ATK", "ALLY_ATK"), ("FIRST_CRYSTAL", "CRYSTAL"), ("PLAYER_SHIELD", "SHIELD")]:
+        buff_ids.append(f"NB.{name}")
+        add("NodeBuffDef", f"NB.{name}", "NodeBuff", poolId="POOL.NODE_BUFF",
+            effectId=f"EFF.{effect}", value=4 if name == "PLAYER_SHIELD" else 1)
+    add("PoolDef", "POOL.NODE_BUFF", "NodeBuff", entries=buff_ids)
+    for code, kind, count in [("N", "Normal", 8), ("B", "Boss", 4)]:
+        pool = f"POOL.RELIC.{kind.upper()}"
+        refs = [f"RD17-{code}{i:02}" for i in range(1, count+1)]
+        for identifier in refs:
+            limits = dict(limitScope="Combat", limitCount=1, successRule="ActualGainAtLeastOne") if kind == "Normal" else {}
+            add("RelicDef", identifier, kind, poolId=pool, effectId="EFF.SHIELD", **limits)
+        add("PoolDef", pool, "Relic", entries=refs)
+    for i in range(1, 91):
+        add("CardDef", f"RD15_C_M{i:03}", "Monster", classId="CLASS.NEC", cost=1,
+            monsterId=f"RD15_M_N{(i-1)%83+1:02}")
+    for i in range(1, 88):
+        add("CardDef", f"RD15_C_S{i:03}", "Skill", classId="COM" if i > 75 else "CLASS.NEC",
+            cost=1, effectId="EFF.DMG")
+    for i in range(1, 6):
+        add("CardDef", f"CUR_{i:03}", "Curse", classId="CUR", cost=1)
+    for i in range(1, 8):
+        add("FusionRecipeDef", f"FUS_{i:02}", "Recipe", materialAId="RD15_M_N01",
+            materialBId="RD15_M_N02", resultMonsterId=f"RD15_M_FUS{i:02}")
+    add("EvolutionPathDef", "EVO_01", "Evolution", fromMonsterId="RD15_M_N01", toMonsterId="RD15_M_EVO01", weight=90)
+    add("EventDef", "EVT_BLOOD_ALTAR", "BloodAltar", nodeBuffPoolId="POOL.NODE_BUFF", option1HpCost=8)
+
+    for name, rows in data.items():
+        sheet = book.create_sheet(name)
+        columns = list(dict.fromkeys(key for row in rows for key in row))
+        sheet.append(["def" if key == "def_" else key for key in columns])
+        for row in rows:
+            values = [row.get(key) for key in columns]
+            sheet.append([json.dumps(value) if isinstance(value, list) else value for value in values])
+    change(book)
+    book.save(path)
+    book.close()
+
+
+class CatalogExportTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = pathlib.Path(temporary.name)
+        self.workbook = self.root / "fixture.xlsx"
+        self.output = self.root / "json"
+
+    def invoke(self, *args, output=None):
+        return subprocess.run(
+            [sys.executable, str(EXPORTER), "--catalog", "--input", str(self.workbook),
+             "--out", str(output or self.output), *args],
+            capture_output=True, text=True, encoding="utf-8", timeout=120, env=ENV,
+        )
+
+    def test_missing_workbook_does_not_create_output(self):
+        result = self.invoke()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("fixture.xlsx", result.stderr)
+        self.assertFalse(self.output.exists())
+
+    def test_mapping_order_optional_fields_and_deterministic_bytes(self):
+        write_fixture(self.workbook)
+        first = self.invoke()
+        self.assertEqual(first.returncode, 0, first.stderr)
+        files = {f.name: f.read_bytes() for f in self.output.glob("*.json")}
+        self.assertEqual(set(files), {f"{name}.json" for name in TABLES})
+        other = self.root / "other"
+        second = self.invoke(output=other)
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertEqual(files, {f.name: f.read_bytes() for f in other.glob("*.json")})
+        self.assertTrue(all(payload.endswith(b"\n") and b"\r" not in payload for payload in files.values()))
+        doc = json.loads(files["CardDef.json"])
+        self.assertEqual(doc["source"], "fixture.xlsx/CardDef")
+        self.assertEqual(doc["rows"][0], dict(classId="CLASS.NEC", cost=1, displayName="시험 RD15_C_M001",
+                                             id="RD15_C_M001", kind="Monster", monsterId="RD15_M_N01"))
+        self.assertEqual(list(doc["rows"][0]), sorted(doc["rows"][0]))
+        self.assertEqual(doc["rows"][1]["id"], "RD15_C_M002")
+        encounter = json.loads(files["EncounterDef.json"])["rows"][0]
+        self.assertEqual((encounter["enemyIds"], encounter["queueEnemyIds"]), (["RD16-N01"], []))
+
+    def test_validation_errors_keep_previous_output_even_in_check(self):
+        self.output.mkdir()
+        existing = self.output / "ClassDef.json"
+        existing.write_bytes(b"previous")
+        for marker, change in [
+            ("필수 시트 누락", lambda b: b.remove(b["CardDef"])),
+            ("필수 필드 누락", lambda b: setattr(b["CardDef"]["A1"], "value", "unknown")),
+            ("DuplicateId", lambda b: setattr(b["CardDef"]["A3"], "value", "RD15_C_M001")),
+            ("MissingReference", lambda b: setattr(b["CardDef"]["F2"], "value", "RD15_M_MISSING")),
+            ("ReferenceKindMismatch", lambda b: setattr(b["CardDef"]["F2"], "value", "EFF.DMG")),
+            ("InvalidType", lambda b: setattr(b["CardDef"]["E2"], "value", "1")),
+            ("CountInvariantViolation", lambda b: b["CardDef"].delete_rows(2)),
+            ("Excel 수식 또는 오류", lambda b: setattr(b["CardDef"]["B2"], "value", "#REF!")),
+            ("Excel 수식 또는 오류", lambda b: setattr(b["CardDef"]["G2"], "value", "=1/0")),
+        ]:
+            with self.subTest(error=marker):
+                write_fixture(self.workbook, change)
+                for flag in ((), ("--check",)):
+                    result = self.invoke(*flag)
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertIn(marker, result.stderr)
+                self.assertEqual(list(self.output.iterdir()), [existing])
+                self.assertEqual(existing.read_bytes(), b"previous")
+
+    def test_check_is_read_only_for_current_missing_and_mismatched_output(self):
+        write_fixture(self.workbook)
+        self.assertNotEqual(self.invoke("--check").returncode, 0)
+        self.assertFalse(self.output.exists())
+        result = self.invoke()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        class_file = self.output / "ClassDef.json"
+        before = class_file.stat().st_mtime_ns
+        self.assertEqual(self.invoke("--check").returncode, 0)
+        self.assertEqual(class_file.stat().st_mtime_ns, before)
+        class_file.write_bytes(b"mismatch")
+        (self.output / "CardDef.json").unlink()
+        result = self.invoke("--check")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("[STALE] CardDef.json", result.stdout)
+        self.assertIn("[STALE] ClassDef.json", result.stdout)
+        self.assertEqual(class_file.read_bytes(), b"mismatch")
+        self.assertFalse((self.output / "CardDef.json").exists())
+
+    def test_legacy_32_outputs_remain_separate_and_unchanged(self):
+        default_output = REPO / "DarkLegion" / "DesignData"
+        self.assertNotEqual(self.invoke(output=default_output).returncode, 0)
+        legacy = self.root / "legacy"
+        result = subprocess.run([sys.executable, str(EXPORTER), "--out", str(legacy)],
+                                capture_output=True, text=True, encoding="utf-8", env=ENV, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        files = list(legacy.glob("*.json"))
+        self.assertEqual(len(files), 32)
+        for path in files:
+            self.assertEqual(path.read_text(encoding="utf-8"),
+                             (default_output / path.name).read_text(encoding="utf-8"))
+        self.assertFalse((legacy / "ClassDef.json").exists())
+
+
+def snapshot(directory):
+    """링크는 따라가지 않고 이름·종류·바이트·수정 시각을 기록한다."""
+    result = {}
+    for path in sorted(directory.iterdir()):
+        if path.is_symlink() or path.is_junction():
+            result[path.name] = ("link", os.readlink(path))
+        elif path.is_dir():
+            result[path.name] = ("dir", snapshot(path))
+        else:
+            result[path.name] = ("file", path.read_bytes(), path.stat().st_mtime_ns)
+    return result
+
+
+def make_junction(link, target):
+    if os.name != "nt":
+        raise unittest.SkipTest("정션은 Windows 전용")
+    result = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)],
+                            capture_output=True, text=True)
+    if result.returncode:
+        raise unittest.SkipTest(f"정션 생성 불가: {result.stdout}{result.stderr}")
+
+
+def make_symlink(link, target, directory=False):
+    try:
+        os.symlink(target, link, target_is_directory=directory)
+    except (OSError, NotImplementedError) as error:
+        raise unittest.SkipTest(f"심볼릭 링크 생성 불가: {error}")
+
+
+class CatalogCheckForeignEntryTests(unittest.TestCase):
+    """FIX-01: 공식 16종 JSON 이외의 항목이 있으면 --check와 게시 모두 실패하고 출력은 그대로다."""
+
+    @classmethod
+    def setUpClass(cls):
+        temporary = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temporary.cleanup)
+        cls.root = pathlib.Path(temporary.name)
+        cls.workbook = cls.root / "fixture.xlsx"
+        write_fixture(cls.workbook)
+        cls.reference = cls.root / "reference"
+        result = cls.run_cli(cls.reference)
+        assert result.returncode == 0, result.stderr
+        cls.outside = cls.root / "outside"
+        cls.outside.mkdir()
+        (cls.outside / "target.json").write_bytes(b"outside")
+
+    @classmethod
+    def run_cli(cls, output, *args):
+        return subprocess.run(
+            [sys.executable, str(EXPORTER), "--catalog", "--input", str(cls.workbook),
+             "--out", str(output), *args],
+            capture_output=True, text=True, encoding="utf-8", timeout=120, env=ENV,
+        )
+
+    def setUp(self):
+        self.output = self.root / f"out-{self._testMethodName}"
+        shutil.copytree(self.reference, self.output)
+        self.addCleanup(self.remove_output)
+        self.assertEqual(self.run_cli(self.output, "--check").returncode, 0)
+
+    def remove_output(self):
+        for path in self.output.iterdir():
+            if path.is_junction() or path.is_symlink() and path.is_dir():
+                os.rmdir(path)  # 링크만 지우고 대상은 건드리지 않는다
+            elif path.is_symlink():
+                path.unlink()
+        shutil.rmtree(self.output)
+
+    def assert_rejected(self, *names):
+        before = snapshot(self.output)
+        outside = snapshot(self.outside)
+        for flag in (("--check",), ()):
+            with self.subTest(flag=flag):
+                result = self.run_cli(self.output, *flag)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("카탈로그 전용 파일 이외의 항목", result.stderr)
+                for name in names:
+                    self.assertIn(name, result.stderr)
+                self.assertNotIn("validated", result.stdout)
+                self.assertEqual(snapshot(self.output), before)
+                self.assertEqual(snapshot(self.outside), outside)
+        leftovers = [p.name for p in self.output.parent.iterdir()
+                     if p.name.startswith(".catalog-") or p.name.endswith(".catalog-lock")]
+        self.assertEqual(leftovers, [])
+
+    def test_extra_regular_files(self):
+        (self.output / "notes.txt").write_bytes(b"memo")
+        (self.output / ".gitkeep").write_bytes(b"")
+        (self.output / "Extra.json").write_bytes(b"{}")
+        self.assert_rejected("notes.txt", ".gitkeep", "Extra.json")
+
+    def test_extra_directory(self):
+        (self.output / "nested").mkdir()
+        (self.output / "nested" / "CardDef.json").write_bytes(b"{}")
+        self.assert_rejected("nested")
+
+    def test_directory_with_official_name(self):
+        official = self.output / "CardDef.json"
+        official.unlink()
+        official.mkdir()
+        self.assert_rejected("CardDef.json")
+
+    def test_symlink_to_identical_official_file(self):
+        official = self.output / "ClassDef.json"
+        copy = self.outside / "ClassDef.json"
+        shutil.copyfile(official, copy)
+        self.addCleanup(copy.unlink)
+        official.unlink()
+        make_symlink(official, copy)
+        self.assert_rejected("ClassDef.json")
+
+    def test_extra_symlink_file(self):
+        make_symlink(self.output / "Link.json", self.outside / "target.json")
+        self.assert_rejected("Link.json")
+
+    def test_extra_junction(self):
+        make_junction(self.output / "junction", self.outside)
+        self.assert_rejected("junction")
+
+    def test_clean_catalog_check_still_passes_after_removal(self):
+        extra = self.output / "notes.txt"
+        extra.write_bytes(b"memo")
+        self.assertEqual(self.run_cli(self.output, "--check").returncode, 1)
+        extra.unlink()
+        result = self.run_cli(self.output, "--check")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, "")
+
+
+def catalog_documents(tag):
+    return {f"{name}.json": f"{{\"{tag}\": \"{name}\"}}\n".encode() for name in TABLES}
+
+
+class PublishCatalogRecoveryTests(unittest.TestCase):
+    """FIX-02: 출력 교체 실패 시 데이터 보존 계약. 실패는 Path.rename/write_bytes 대체로만 주입한다."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.parent = pathlib.Path(temporary.name)
+        self.output = self.parent / "catalog"
+        self.old = catalog_documents("old")
+        self.new = catalog_documents("new")
+        export_game_data.publish_catalog(self.output, self.old)
+        self.assert_catalog(self.output, self.old)
+        self.lock = self.parent / ".catalog.catalog-lock"
+
+    def assert_catalog(self, directory, documents):
+        self.assertTrue(directory.is_dir() and not directory.is_symlink())
+        self.assertEqual({p.name: p.read_bytes() for p in directory.iterdir()}, documents)
+        self.assertTrue(all(p.is_file() for p in directory.iterdir()))
+
+    def temporaries(self):
+        return sorted(p.name for p in self.parent.iterdir() if p.name != "catalog")
+
+    def fail_rename(self, *rules):
+        """rules: (원본 이름, 대상 이름) 조합의 rename만 OSError로 바꾼다."""
+        original = pathlib.Path.rename
+        calls = []
+
+        def rename(path, target):
+            key = (pathlib.Path(path).name, pathlib.Path(target).name)
+            calls.append(key)
+            if key in rules:
+                raise OSError(f"주입된 실패: {key}")
+            return original(path, target)
+        patcher = mock.patch.object(pathlib.Path, "rename", rename)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return calls
+
+    def test_swap_failure_restores_previous_catalog(self):
+        calls = self.fail_rename(("new", "catalog"))
+        with self.assertRaisesRegex(OSError, "주입된 실패"):
+            export_game_data.publish_catalog(self.output, self.new)
+        self.assertEqual(calls, [("catalog", "previous"), ("new", "catalog"), ("previous", "catalog")])
+        self.assert_catalog(self.output, self.old)
+        self.assertEqual(self.temporaries(), [])
+
+    def test_restore_failure_preserves_backup_in_reported_location(self):
+        self.fail_rename(("new", "catalog"), ("previous", "catalog"))
+        with self.assertRaises(OSError) as raised:
+            export_game_data.publish_catalog(self.output, self.new)
+        message = str(raised.exception)
+        self.assertIn("이전 정상 카탈로그를 복원할 수 없습니다", message)
+        backup = pathlib.Path(message.split("보존 위치: ", 1)[1])
+        self.assertEqual(backup.name, "previous")
+        self.assertEqual(backup.parent.parent, self.parent)
+        self.assert_catalog(backup, self.old)
+        self.assertEqual(sorted(p.name for p in backup.parent.iterdir()), ["previous"])
+        self.assertFalse(self.output.exists())
+        self.assertFalse(self.lock.exists())
+        self.assertEqual(self.temporaries(), [backup.parent.name])
+        mock.patch.stopall()
+        backup.rename(self.output)
+        self.assert_catalog(self.output, self.old)
+
+    def test_backup_move_failure_leaves_output_untouched(self):
+        before = snapshot(self.output)
+        self.fail_rename(("catalog", "previous"))
+        with self.assertRaisesRegex(OSError, "주입된 실패"):
+            export_game_data.publish_catalog(self.output, self.new)
+        self.assertEqual(snapshot(self.output), before)
+        self.assertEqual(self.temporaries(), [])
+
+    def test_staging_write_failure_leaves_output_untouched(self):
+        before = snapshot(self.output)
+        original = pathlib.Path.write_bytes
+        count = []
+
+        def write_bytes(path, data):
+            count.append(path.name)
+            if len(count) == 3:
+                raise OSError("주입된 쓰기 실패")
+            return original(path, data)
+        with mock.patch.object(pathlib.Path, "write_bytes", write_bytes):
+            with self.assertRaisesRegex(OSError, "주입된 쓰기 실패"):
+                export_game_data.publish_catalog(self.output, self.new)
+        self.assertEqual(snapshot(self.output), before)
+        self.assertEqual(self.temporaries(), [])
+
+    def test_existing_lock_blocks_without_touching_output_or_lock(self):
+        before = snapshot(self.output)
+        self.lock.mkdir()
+        with self.assertRaises(FileExistsError):
+            export_game_data.publish_catalog(self.output, self.new)
+        self.assertTrue(self.lock.is_dir())
+        self.assertEqual(snapshot(self.output), before)
+        self.assertEqual(self.temporaries(), [self.lock.name])
+
+    def test_successful_publish_replaces_with_exact_official_set(self):
+        export_game_data.publish_catalog(self.output, self.new)
+        self.assert_catalog(self.output, self.new)
+        self.assertEqual(sorted(p.name for p in self.output.iterdir()),
+                         sorted(f"{name}.json" for name in export_game_data.CATALOG_TABLES))
+        self.assertEqual(self.temporaries(), [])
+        fresh = self.parent / "fresh"
+        export_game_data.publish_catalog(fresh, self.new)
+        self.assert_catalog(fresh, self.new)
+        self.assertEqual(self.temporaries(), ["fresh"])
+
+    def test_symlink_detection_without_os_privilege(self):
+        """심볼릭 링크 생성 권한이 없는 환경에서도 linked() 분기를 검증한다."""
+        before = snapshot(self.output)
+        original = pathlib.Path.is_symlink
+
+        def is_symlink(path):
+            return path.name == "ClassDef.json" or original(path)
+        with mock.patch.object(pathlib.Path, "is_symlink", is_symlink):
+            with self.assertRaisesRegex(ValueError, "ClassDef.json"):
+                export_game_data.catalog_entries(self.output, self.old)
+            with self.assertRaisesRegex(ValueError, "ClassDef.json"):
+                export_game_data.publish_catalog(self.output, self.new)
+        self.assertEqual(snapshot(self.output), before)
+        self.assertEqual(self.temporaries(), [])
+
+    def test_publish_refuses_foreign_entries_before_staging(self):
+        (self.output / "notes.txt").write_bytes(b"memo")
+        before = snapshot(self.output)
+        with self.assertRaisesRegex(ValueError, "notes.txt"):
+            export_game_data.publish_catalog(self.output, self.new)
+        self.assertEqual(snapshot(self.output), before)
+        self.assertEqual(self.temporaries(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

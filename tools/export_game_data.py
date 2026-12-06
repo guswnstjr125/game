@@ -10,13 +10,20 @@
 - 내보내는 시트와 이름은 SHEETS 표 하나에만 둔다. `38` §3 표와 같다.
 - check_design.py가 0 failed가 아니면 내보내지 않는다 (--check는 예외: 비교만 한다).
 - 생성된 JSON은 손으로 고치지 않는다. Excel을 고친 뒤 다시 내보낸다.
-의존성: openpyxl
+RD-18: python3 tools/export_game_data.py --catalog --input BOOK.xlsx --out DIR [--check]
+공식 이름의 시트 16개를 사용하며 배열 셀은 JSON 배열 텍스트로 입력한다.
+수식·오류 셀은 입력 워크북에서 값으로 확정한다.
+의존성: openpyxl, 카탈로그 모드에는 .NET 8 SDK
 """
+import argparse
 import json
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
+import zipfile
 
 import openpyxl
 
@@ -135,8 +142,213 @@ def design_ok():
     return r.returncode == 0, r.stdout.strip().splitlines()[-1:] if r.stdout else []
 
 
+CATALOG_TABLES = (
+    "ClassDef", "CardDef", "AllyMonsterDef", "EnemyDef", "BossPatternDef",
+    "EncounterDef", "StatusDef", "FloorEffectDef", "RelicDef", "EffectDef",
+    "FusionRecipeDef", "EvolutionPathDef", "PoolDef", "EventDef",
+    "MapSlotTemplate", "NodeBuffDef",
+)
+ARRAY_FIELDS = {
+    "EncounterDef": {"enemyIds", "queueEnemyIds"},
+    "PoolDef": {"entries"},
+}
+VALIDATOR = ROOT / "tools" / "dotnet" / "DarkLegion.CatalogCheck"
+
+
+def catalog_rows(sheet, label):
+    rows = sheet.iter_rows()
+    header = [cell.value for cell in next(rows, ())]
+    while header and header[-1] is None:
+        header.pop()
+    if not header or any(not isinstance(key, str) or not key.strip() for key in header):
+        raise ValueError(f"{label}:1 필드 이름이 비어 있거나 문자열이 아닙니다")
+    header = [key.strip() for key in header]
+    if len(set(header)) != len(header):
+        raise ValueError(f"{label}:1 중복 필드 이름")
+    expected = {"id", "displayName", "kind"}
+    if expected - set(header):
+        raise ValueError(f"{label}:1 필수 필드 누락: {', '.join(sorted(expected - set(header)))}")
+
+    result = []
+    positions = {}
+    for number, raw in enumerate(rows, 2):
+        for index, cell in enumerate(raw):
+            if cell.data_type in {"e", "f"}:
+                key = header[index] if index < len(header) else index + 1
+                raise ValueError(f"{label}:{number} {key}: Excel 수식 또는 오류 셀은 값으로 확정해야 합니다")
+        cells = [cell.value for cell in raw]
+        if all(v is None or isinstance(v, str) and not v.strip() for v in cells):
+            continue
+        if any(v is not None for v in cells[len(header):]):
+            raise ValueError(f"{label}:{number} 필드 이름 없는 열에 값이 있습니다")
+        row = {}
+        for key, value in zip(header, cells):
+            if isinstance(value, str):
+                value = value.strip()
+                if not value:
+                    continue
+                if key in ARRAY_FIELDS.get(sheet.title, ()):
+                    try:
+                        value = json.loads(value)
+                    except ValueError as error:
+                        raise ValueError(f"{label}:{number} {key}: JSON 배열을 읽을 수 없습니다") from error
+            elif value is None:
+                continue
+            else:
+                value = convert(value)
+            try:
+                json.dumps(value, allow_nan=False)
+            except (TypeError, ValueError) as error:
+                raise ValueError(f"{label}:{number} {key}: JSON으로 변환할 수 없는 값") from error
+            row[key] = value
+        index = len(result)
+        identifier = row.get("id")
+        positions.setdefault(f"row[{index}]", []).append(number)
+        if isinstance(identifier, str):
+            positions.setdefault(identifier, []).append(number)
+        result.append(row)
+    return result, positions
+
+
+def render_catalog(workbook):
+    if not workbook.is_file():
+        raise ValueError(f"입력 Excel 파일 누락: {workbook}")
+    book = openpyxl.load_workbook(workbook, data_only=False, read_only=True)
+    documents = {}
+    locations = {}
+    try:
+        missing = [name for name in CATALOG_TABLES if name not in book.sheetnames]
+        if missing:
+            raise ValueError(f"{workbook}: 필수 시트 누락: {', '.join(missing)}")
+        for name in CATALOG_TABLES:
+            label = f"{workbook.name}/{name}"
+            rows, locations[name] = catalog_rows(book[name], label)
+            documents[name] = json.dumps({"source": label, "rows": rows}, ensure_ascii=False,
+                                         sort_keys=True, indent=2, allow_nan=False) + "\n"
+    finally:
+        book.close()
+    validate_catalog(documents, locations, workbook)
+    return {f"{name}.json": text.encode("utf-8") for name, text in documents.items()}
+
+
+def validate_catalog(documents, locations, workbook):
+    result = subprocess.run(
+        ["dotnet", "run", "--project", str(VALIDATOR), "--verbosity", "quiet"],
+        input=json.dumps(documents, ensure_ascii=True), capture_output=True,
+        encoding="utf-8", timeout=120,
+    )
+    try:
+        errors = json.loads(result.stdout)
+        if not isinstance(errors, list):
+            raise ValueError("검증 결과가 배열이 아닙니다")
+    except ValueError as error:
+        raise ValueError(f"IMP-036 검증기 실행 실패: {result.stderr.strip() or result.stdout.strip()}") from error
+    if errors:
+        messages = []
+        for error in errors:
+            table, identifier = error["Table"], error["RecordId"]
+            positions = locations.get(table, {}).get(identifier, [])
+            rows = f":{','.join(map(str, positions))}" if positions else ""
+            messages.append(f"{workbook.name}/{table}{rows} [{error['Kind']}] "
+                            f"{identifier}.{error['Field']} ({error['ActualOrTargetValue']}): {error['Reason']}")
+        raise ValueError("\n".join(messages))
+    if result.returncode:
+        raise ValueError(f"IMP-036 검증기 비정상 종료: {result.returncode}")
+
+
+def linked(path):
+    return path.is_symlink() or path.is_junction()
+
+
+def catalog_entries(output, documents):
+    """출력 디렉터리에는 공식 JSON 이름의 일반 파일만 허용한다 (--check·게시 공통)."""
+    entries = {path.name: path for path in output.iterdir()} if output.exists() else {}
+    foreign = sorted(name for name, path in entries.items()
+                     if name not in documents or linked(path) or not path.is_file())
+    if foreign:
+        raise ValueError(f"{output}: 카탈로그 전용 파일 이외의 항목이 있습니다: {', '.join(foreign)}")
+    return entries
+
+
+def publish_catalog(output, documents):
+    """검증된 카탈로그를 준비하고 기존 디렉터리를 복구 가능하게 교체한다."""
+    output.parent.mkdir(parents=True, exist_ok=True)
+    lock = output.with_name(f".{output.name}.catalog-lock")
+    lock.mkdir()
+    staging = None
+    preserve_backup = False
+    try:
+        if linked(output):
+            raise ValueError(f"출력 경로가 연결 경로입니다: {output}")
+        catalog_entries(output, documents)
+        staging = pathlib.Path(tempfile.mkdtemp(prefix=".catalog-", dir=output.parent))
+        incoming = staging / "new"
+        incoming.mkdir()
+        for name, payload in documents.items():
+            (incoming / name).write_bytes(payload)
+        backup = staging / "previous"
+        if output.exists():
+            output.rename(backup)
+        try:
+            incoming.rename(output)
+        except OSError:
+            if backup.exists():
+                try:
+                    backup.rename(output)
+                except OSError as error:
+                    preserve_backup = True
+                    shutil.rmtree(incoming, ignore_errors=True)
+                    raise OSError(f"이전 정상 카탈로그를 복원할 수 없습니다. 보존 위치: {backup}") from error
+            raise
+    finally:
+        try:
+            if staging is not None and not preserve_backup:
+                shutil.rmtree(staging)
+        finally:
+            lock.rmdir()
+
+
+def catalog_main(args):
+    parser = argparse.ArgumentParser(description="RD-18 논리 시트 16개를 분리된 JSON 카탈로그로 변환합니다.")
+    parser.add_argument("--catalog", action="store_true", help="RD-18 카탈로그 모드")
+    parser.add_argument("--input", type=pathlib.Path, required=True, help="공식 이름의 시트를 담은 .xlsx")
+    parser.add_argument("--out", type=pathlib.Path, required=True, help="카탈로그 전용 출력 디렉터리")
+    parser.add_argument("--check", action="store_true", help="검증 및 바이트 비교만 수행")
+    options = parser.parse_args(args)
+    output = options.out.resolve()
+    workbook = options.input.resolve()
+    try:
+        for protected in (DEFAULT_OUT.resolve(), DESIGN.resolve(), workbook):
+            if output == protected or output in protected.parents or protected in output.parents:
+                raise ValueError("카탈로그 출력은 입력 Excel 및 레거시 경로와 분리해야 합니다")
+        if linked(options.out):
+            raise ValueError("출력 경로에 심볼릭 링크나 정션을 사용할 수 없습니다")
+        documents = render_catalog(workbook)
+        entries = catalog_entries(output, documents)
+        stale = [name for name, payload in documents.items()
+                 if name not in entries or entries[name].read_bytes() != payload]
+        if options.check:
+            for name in stale:
+                print(f"[STALE] {name}")
+            return int(bool(stale))
+        if stale:
+            publish_catalog(output, documents)
+        print(f"{len(documents)} catalog file(s) validated → {output}")
+        return 0
+    except (OSError, ValueError, openpyxl.utils.exceptions.InvalidFileException,
+            zipfile.BadZipFile, subprocess.TimeoutExpired) as error:
+        print(error, file=sys.stderr)
+        return 1
+
+
+
+
 def main():
     args = sys.argv[1:]
+    if "--catalog" in args:
+        sys.exit(catalog_main(args))
+    if any(arg == "--input" or arg.startswith("--input=") for arg in args):
+        sys.exit("--input은 --catalog 모드에서만 사용할 수 있습니다")
     check_only = "--check" in args
     out_dir = pathlib.Path(args[args.index("--out") + 1]) if "--out" in args else DEFAULT_OUT
     if not check_only:
