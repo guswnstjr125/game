@@ -165,14 +165,18 @@ namespace DarkLegion.Core
                 && System.Math.Abs(t - (int)from.Value) == 1 && IsAllyFree(t);
         }
 
-        /// <summary>위치 변경. MoveUnit 효과(액션)에서만 부른다.</summary>
-        internal void MoveAlly(RuntimeUnit unit, SlotPosition to)
+        /// <summary>위치 변경. MoveUnit 효과(액션)에서만 부른다. 자리 이동은 기존 전장 개체 ID를 유지한다 (`RD04-S05`).</summary>
+        internal void MoveAlly(RuntimeUnit unit, SlotPosition to, BattleContext context = null)
         {
             if (!CanMoveAlly(unit, to)) return;
             int from = (int)PositionOf(unit).Value;
             _allies[from] = null;
             _allies[(int)to] = unit;
             unit.PositionDefBonus = to == SlotPosition.Front ? FrontDefBonus : 0;
+            if (context != null && unit.EntityId.HasValue)
+            {
+                context.Ids.RecordMove(unit.EntityId.Value, to);
+            }
         }
 
         internal SlotPosition? ReviveSlot(RuntimeMonster monster)
@@ -185,13 +189,20 @@ namespace DarkLegion.Core
         {
             int index = (int)position;
             if (index >= AllySlotCount || !IsAllyFree(index)) return false;
-            Put(index, monster, context);
+            Put(index, monster, context, BattleEntityOrigin.Revive);
             return true;
         }
 
-        /// <summary>SummonAction이 부른다: 예약한 칸에 유닛을 놓는다.</summary>
-        internal void Put(int index, RuntimeUnit unit, BattleContext context)
+        /// <summary>SummonAction이 부른다: 예약한 칸에 유닛을 놓고 전투 개체 ID를 발급·등록한다.</summary>
+        internal void Put(int index, RuntimeUnit unit, BattleContext context, BattleEntityOrigin? originOverride = null)
         {
+            var origin = originOverride ?? (unit is RuntimeMonster rm
+                ? (rm.IsToken ? BattleEntityOrigin.Token : BattleEntityOrigin.NormalSummon)
+                : unit is RuntimeEnemy re
+                    ? (re.IsBoss ? BattleEntityOrigin.BossSpawn : BattleEntityOrigin.EnemySpawn)
+                    : BattleEntityOrigin.Player);
+            context.Ids.RegisterUnit(unit, origin, (SlotPosition)index);
+
             var slots = Slots(unit.Team);
             slots[index] = unit;
             if (unit.Team != TeamType.Enemy) _allyReserved[index] = false;

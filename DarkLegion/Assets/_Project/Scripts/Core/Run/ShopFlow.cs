@@ -209,7 +209,7 @@ namespace DarkLegion.Core
             else if (!data.Shop.Prices.TryGetValue("SHOP_REMOVE", out price)) return false;
             if (run.Gold < price) return false;
 
-            run.Deck.Remove(card);
+            run.RemoveCard(card);
             run.Gold -= price;
             run.ShopRemovalsUsed++;
             return true;
@@ -247,7 +247,7 @@ namespace DarkLegion.Core
             {
                 var curse = run.Deck.FirstOrDefault(c => c.InstanceId == targetCard);
                 if (curse == null || !data.Shop.CurseRemovalPrices.ContainsKey(curse.CardId)) return false;
-                run.Deck.Remove(curse);
+                run.RemoveCard(curse);
             }
             else return false;
 

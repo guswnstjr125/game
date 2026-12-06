@@ -101,14 +101,60 @@ namespace DarkLegion.Core
         public string CurrentNodeId => NodeId(Floor, Node);
         public int NodeSeed => Seeds.NodeSeed(RngSeed, Floor, StageIndex);
 
+        /// <summary>런 범위 ID 수명 레지스트리 (`RD-03` §4, `RD-18` §10, `RD-19` §5).</summary>
+        public RunIdRegistry IdRegistry { get; private set; }
+
+        /// <summary>런 ID 레지스트리를 반환한다. 미초기화 상태이면 현재 덱과 카운터를 반영해 생성한다.</summary>
+        public RunIdRegistry EnsureIdRegistry()
+        {
+            if (IdRegistry != null) return IdRegistry;
+            string effectiveRunId = string.IsNullOrWhiteSpace(RunId) ? "RUN-UNASSIGNED" : RunId;
+            var registry = new RunIdRegistry(new RunLifetimeId(effectiveRunId));
+            foreach (var card in Deck)
+            {
+                if (card != null && card.InstanceId >= 1 && !string.IsNullOrWhiteSpace(card.CardId))
+                {
+                    registry.RegisterCardSequence(card.InstanceId, new StaticContentId(StaticContentKind.Card, card.CardId));
+                }
+            }
+            registry.EnsureNextCardSequenceAtLeast(NextCardInstanceId);
+            IdRegistry = registry;
+            return IdRegistry;
+        }
+
         /// <summary>노드 ID `F{층}-N{노드}` (D-73).</summary>
         public static string NodeId(int floor, int node) => $"F{floor}-N{node}";
 
         public RunCard AddCard(string cardId, bool upgraded = false, bool fromFusion = false)
         {
-            var card = new RunCard { InstanceId = NextCardInstanceId++, CardId = cardId, Upgraded = upgraded, FromFusion = fromFusion };
+            if (string.IsNullOrWhiteSpace(cardId))
+                throw new System.ArgumentException("cardId must not be null or whitespace", nameof(cardId));
+            int maxExisting = 0;
+            foreach (var existing in Deck)
+            {
+                if (existing != null && existing.InstanceId > maxExisting) maxExisting = existing.InstanceId;
+            }
+            if (NextCardInstanceId <= maxExisting) NextCardInstanceId = maxExisting + 1;
+            int instanceId = NextCardInstanceId++;
+            var card = new RunCard { InstanceId = instanceId, CardId = cardId, Upgraded = upgraded, FromFusion = fromFusion };
             Deck.Add(card);
+            if (IdRegistry != null)
+            {
+                IdRegistry.RegisterCardSequence(instanceId, new StaticContentId(StaticContentKind.Card, cardId));
+                IdRegistry.EnsureNextCardSequenceAtLeast(NextCardInstanceId);
+            }
             return card;
+        }
+
+        /// <summary>런 덱에서 카드를 제거하고 활성 <see cref="IdRegistry"/>에도 폐기 상태를 동기화한다.</summary>
+        public bool RemoveCard(RunCard card)
+        {
+            if (card == null || !Deck.Remove(card)) return false;
+            if (IdRegistry != null && card.InstanceId >= 1)
+            {
+                IdRegistry.Retire(new RunInstanceId(IdRegistry.RunId, RunInstanceKind.Card, card.InstanceId));
+            }
+            return true;
         }
     }
 
@@ -198,6 +244,7 @@ namespace DarkLegion.Core
         public static RunState NewRun(string runId, long rngSeed, string startClass, int maxHp, IEnumerable<string> startDeck, IEnumerable<string> startRelics, bool tutorialEnabled = false, RunMode mode = RunMode.TwoFloors, MetaSaveDTO meta = null)
         {
             var run = new RunState(mode) { RunId = runId, RngSeed = rngSeed, StartClass = startClass, MaxHp = maxHp, CurrentHp = maxHp, TutorialEnabled = tutorialEnabled };
+            run.EnsureIdRegistry();
             if (!run.Stage1Build)
             {
                 run.RareCardsUnlocked = meta?.UnlockedCards?.Contains("UNL_CARD_RARE_T1") == true;
@@ -283,7 +330,7 @@ namespace DarkLegion.Core
 
         private static BattleContext NewContext(RunState run, GameDataLoadResult data)
         {
-            return new BattleContext(run.NodeSeed)
+            var ctx = new BattleContext(run.NodeSeed)
             {
                 Cards = data.Cards,
                 FinalJudgmentUsed = run.FinalJudgmentUsed,
@@ -292,6 +339,8 @@ namespace DarkLegion.Core
                 Fusion = data.Fusion,
                 StartingCrystal = run.Floor == 1 && run.Node == 1 ? run.StartCrystal : RuntimePlayer.DefaultMaxCrystal
             };
+            ctx.AttachIdRegistry(run.EnsureIdRegistry().BeginBattleSession());
+            return ctx;
         }
 
         private static void AttachPlayer(RunState run, GameDataLoadResult data, BattleContext ctx, bool tutorial = false)
@@ -337,6 +386,11 @@ namespace DarkLegion.Core
                 if (run.Deck.Any(c => c.InstanceId == curse.InstanceId)) continue;
                 run.Deck.Add(new RunCard { InstanceId = curse.InstanceId, CardId = curse.CardId });
                 run.NextCardInstanceId = System.Math.Max(run.NextCardInstanceId, curse.InstanceId + 1);
+                if (run.IdRegistry != null)
+                {
+                    run.IdRegistry.RegisterCardSequence(curse.InstanceId, new StaticContentId(StaticContentKind.Card, curse.CardId));
+                    run.IdRegistry.EnsureNextCardSequenceAtLeast(run.NextCardInstanceId);
+                }
             }
             run.CurrentHp = System.Math.Max(0, ctx.Player.CurrentHP);
             run.FusionCharge = ctx.Player.FusionCharge;
@@ -356,6 +410,7 @@ namespace DarkLegion.Core
             {
                 run.Outcome = RunOutcome.Defeat;
                 run.FreeFusionPending = false;
+                ctx.Ids.EndSession();
                 return;
             }
             run.FreeFusionPending = false;
@@ -364,7 +419,15 @@ namespace DarkLegion.Core
                 run.Deck.RemoveAll(c => c.InstanceId == f.MaterialAInstance || c.InstanceId == f.MaterialBInstance);
                 run.Deck.Add(new RunCard { InstanceId = f.ResultInstance, CardId = f.Result, FromFusion = true });
                 run.NextCardInstanceId = System.Math.Max(run.NextCardInstanceId, f.ResultInstance + 1);
+                if (run.IdRegistry != null)
+                {
+                    run.IdRegistry.Retire(new RunInstanceId(run.IdRegistry.RunId, RunInstanceKind.Card, f.MaterialAInstance));
+                    run.IdRegistry.Retire(new RunInstanceId(run.IdRegistry.RunId, RunInstanceKind.Card, f.MaterialBInstance));
+                    run.IdRegistry.RegisterCardSequence(f.ResultInstance, new StaticContentId(StaticContentKind.Card, f.Result));
+                    run.IdRegistry.EnsureNextCardSequenceAtLeast(run.NextCardInstanceId);
+                }
             }
+            ctx.Ids.EndSession();
         }
     }
 

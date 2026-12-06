@@ -91,6 +91,7 @@ namespace DarkLegion.Core
         public override void Execute(BattleContext context)
         {
             context.Field.Remove(Token);
+            context.Ids.RetireUnit(Token);
             context.Allies.Remove(Token);
         }
 
