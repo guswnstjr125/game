@@ -33,6 +33,10 @@ namespace DarkLegion.Core
         public string UnitId { get; }
         public string DataId { get; }
         public TeamType Team { get; }
+        /// <summary>전투 세션 범위의 전장 개체 ID (`RD-03` §4, `RD-04` §4.3). 전투 배치·등록 시 발급된다.</summary>
+        public BattleEntityId? EntityId { get; internal set; }
+        /// <summary>정적 정의 참조 ID (`RD-03` §4, `RD-18` §10).</summary>
+        public abstract StaticContentId StaticDefinitionId { get; }
 
         public RuntimeStat MaxHP { get; }
         public RuntimeStat Attack { get; }
@@ -63,6 +67,10 @@ namespace DarkLegion.Core
 
         protected RuntimeUnit(string unitId, string dataId, TeamType team, int maxHp, int attack, int defense)
         {
+            if (string.IsNullOrWhiteSpace(unitId))
+                throw new System.ArgumentException("unitId must not be null or whitespace", nameof(unitId));
+            if (string.IsNullOrWhiteSpace(dataId))
+                throw new System.ArgumentException("dataId must not be null or whitespace", nameof(dataId));
             UnitId = unitId;
             DataId = dataId;
             Team = team;
@@ -141,6 +149,7 @@ namespace DarkLegion.Core
 
         /// <summary>플레이어 DEF는 0 (D-01). Shield만 적용된다.</summary>
         public override int EffectiveDefense => 0;
+        public override StaticContentId StaticDefinitionId => new StaticContentId(StaticContentKind.Class, DataId);
 
         public RuntimePlayer(string unitId, int maxHp, RuntimeDeck deck)
             : base(unitId, "PLAYER", TeamType.Player, maxHp, 0, 0)
@@ -171,6 +180,7 @@ namespace DarkLegion.Core
     public sealed class RuntimeEnemy : RuntimeUnit
     {
         public bool IsBoss { get; }
+        public override StaticContentId StaticDefinitionId => new StaticContentId(StaticContentKind.Enemy, DataId);
         internal int CounterDamage { get; set; }
         private int _temporaryDefense;
         private int _defenseTurns;
@@ -224,6 +234,8 @@ namespace DarkLegion.Core
     {
         public RuntimeCard SourceCard { get; }
         public bool IsToken { get; }
+        public override StaticContentId StaticDefinitionId =>
+            new StaticContentId(IsToken ? StaticContentKind.Token : StaticContentKind.AllyMonster, DataId);
         /// <summary>몬스터 레벨. 희생 Crystal의 기본값이다 (`13` §2.3). 해골 토큰은 Lv1 (`17` NEC_ACT_002).</summary>
         public int Level { get; set; } = 1;
         /// <summary>레벨과 다른 희생 Crystal (파편 +1, 수정 골렘 Lv2 +3).</summary>

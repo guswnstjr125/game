@@ -29,6 +29,9 @@ namespace DarkLegion.Core
     {
         public BattleRandom Random { get; }
         public QueueProcessor Queue { get; }
+        /// <summary>전투 세션 범위의 개체·전투 생성 카드 ID 레지스트리 (`RD-02` §8, `RD-03` §4, `RD-04` §4.3).</summary>
+        public BattleIdRegistry Ids { get; private set; }
+        public BattleSessionId SessionId => Ids.SessionId;
         public BattleState State { get; set; } = BattleState.Idle;
         public BattleOutcome Outcome { get; private set; } = BattleOutcome.None;
 
@@ -37,7 +40,7 @@ namespace DarkLegion.Core
 
         private RuntimePlayer _player;
 
-        /// <summary>플레이어. 넣을 때 덱의 드로우 알림을 구독한다 (드로우 시 저주, D-75).</summary>
+        /// <summary>플레이어. 넣을 때 덱의 드로우 알림을 구독하고 전투 세션에 등록한다 (드로우 시 저주, D-75).</summary>
         public RuntimePlayer Player
         {
             get => _player;
@@ -45,7 +48,20 @@ namespace DarkLegion.Core
             {
                 if (_player != null) _player.Deck.DrawnToHand -= OnCardDrawn;
                 _player = value;
-                if (_player?.Deck != null) _player.Deck.DrawnToHand += OnCardDrawn;
+                if (_player != null)
+                {
+                    if (_player.Deck != null) _player.Deck.DrawnToHand += OnCardDrawn;
+                    Ids.RegisterUnit(_player, BattleEntityOrigin.Player);
+                }
+            }
+        }
+
+        internal void AttachIdRegistry(BattleIdRegistry registry)
+        {
+            Ids = registry ?? throw new System.ArgumentNullException(nameof(registry));
+            if (_player != null)
+            {
+                Ids.RegisterUnit(_player, BattleEntityOrigin.Player);
             }
         }
 
@@ -135,6 +151,7 @@ namespace DarkLegion.Core
                 || !_bossCurseExecutions.Add((boss, actionId, turn))) return;
             var deck = Player.Deck;
             var card = definition.CreateCard(deck.NextInstanceId(), upgraded: false);
+            card.BattleCardId = Ids.IssueBattleCard(new StaticContentId(StaticContentKind.Card, definition.Id), card.InstanceId);
             deck.InsertAtRandomInDrawPile(card);
             _bossCurses.Add(card);
         }
@@ -216,7 +233,7 @@ namespace DarkLegion.Core
         /// <summary>커맨드 변경 (D-27, `37` §2.1). Main(Player Phase)과 Command Phase에서만, Bind·Stun이면 불가.</summary>
         public bool SetCommand(RuntimeMonster m, UnitCommand cmd)
         {
-            if (!AcceptsCommandInput || m == null || m.IsDead || !Allies.Contains(m) || !m.Statuses.CanAct) return false;
+            if (!AcceptsCommandInput || !IsValidLiveUnit(m, requireTargetable: false) || !Allies.Contains(m) || !m.Statuses.CanAct) return false;
             m.Command = cmd;
             return true;
         }
@@ -224,8 +241,8 @@ namespace DarkLegion.Core
         /// <summary>공격 대상 변경 (D-27, `37` §2.1). 살아 있는 적만. 고르면 커맨드는 공격이 된다.</summary>
         public bool SetAttackTarget(RuntimeMonster m, RuntimeEnemy target)
         {
-            if (!AcceptsCommandInput || m == null || m.IsDead || !Allies.Contains(m) || !m.Statuses.CanAct
-                || target == null || !target.IsTargetable || !Enemies.Contains(target)) return false;
+            if (!AcceptsCommandInput || !IsValidLiveUnit(m, requireTargetable: false) || !Allies.Contains(m) || !m.Statuses.CanAct
+                || !IsValidLiveUnit(target, requireTargetable: true) || !Enemies.Contains(target)) return false;
             m.Command = UnitCommand.Attack;
             m.AttackTarget = target;
             return true;
@@ -237,9 +254,20 @@ namespace DarkLegion.Core
         /// </summary>
         public bool TryMoveAlly(RuntimeMonster unit, SlotPosition to)
         {
-            if (State != BattleState.PlayerPhase || unit == null || !Field.CanMoveAlly(unit, to)) return false;
-            Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "MoveAlly", c => c.Field.MoveAlly(unit, to)));
+            if (State != BattleState.PlayerPhase || !IsValidLiveUnit(unit, requireTargetable: false) || !Field.CanMoveAlly(unit, to)) return false;
+            Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "MoveAlly", c => c.Field.MoveAlly(unit, to, c)));
             return true;
+        }
+
+        internal bool IsValidLiveUnit(RuntimeUnit unit, bool requireTargetable)
+        {
+            if (unit == null || unit.IsDead) return false;
+            if (requireTargetable && !unit.IsTargetable) return false;
+            if (unit.EntityId.HasValue)
+            {
+                return Ids.ValidateUnitReference(unit, requireTargetable).IsValid;
+            }
+            return Ids.IsActive;
         }
 
         bool AcceptsCommandInput => State == BattleState.PlayerPhase || State == BattleState.CommandPhase;
@@ -288,6 +316,7 @@ namespace DarkLegion.Core
         public BattleContext(int seed)
         {
             Random = new BattleRandom(seed);
+            Ids = BattleIdRegistry.CreateStandalone();
             Queue = new QueueProcessor(this);
             MonsterEffects.Attach(this);
             Triggers.UnitDied += FireDeathDrawWatchers;
@@ -428,7 +457,7 @@ namespace DarkLegion.Core
         public SacrificeResult Sacrifice(RuntimeMonster target)
         {
             if (State != BattleState.PlayerPhase) return SacrificeResult.InvalidPhase;
-            if (target == null || !Allies.Contains(target)) return SacrificeResult.NotAlly;
+            if (target == null || !Allies.Contains(target) || (target.EntityId.HasValue && !Ids.ValidateUnitReference(target).IsValid)) return SacrificeResult.NotAlly;
             if (target.IsDead) return SacrificeResult.TargetDead;
             if (target.SacrificeReserved) return SacrificeResult.AlreadyReserved;
             if (target.IsSoulbound) return SacrificeResult.Soulbound;
@@ -473,6 +502,7 @@ namespace DarkLegion.Core
         internal void RemoveUnit(RuntimeUnit unit)
         {
             Field.Remove(unit);
+            Ids.RetireUnit(unit);
             bool removed = unit is RuntimeMonster m ? Allies.Remove(m) : unit is RuntimeEnemy e && Enemies.Remove(e);
             if (removed) Graveyard.Add(unit);
         }

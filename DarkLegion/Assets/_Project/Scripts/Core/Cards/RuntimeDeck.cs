@@ -21,6 +21,10 @@ namespace DarkLegion.Core
     {
         public int InstanceId { get; }
         public string CardId { get; }
+        /// <summary>정적 카드 정의 참조 ID (`RD-03` §4, `RD-18` §10).</summary>
+        public StaticContentId StaticCardId { get; }
+        /// <summary>전투 생성 임시/저주 카드의 전투 범위 ID (`RD-18` §10). 런 카드는 null.</summary>
+        public BattleCardInstanceId? BattleCardId { get; internal set; }
         public int Cost { get; set; }
         public bool IsEthereal { get; set; }
         public bool ExhaustOnUse { get; set; }
@@ -32,8 +36,11 @@ namespace DarkLegion.Core
 
         public RuntimeCard(int instanceId, string cardId, int cost, bool ethereal = false, bool exhaustOnUse = false)
         {
+            if (instanceId < 1) throw new System.ArgumentOutOfRangeException(nameof(instanceId), "instanceId must be >= 1");
+            if (string.IsNullOrWhiteSpace(cardId)) throw new System.ArgumentException("cardId must not be null or whitespace", nameof(cardId));
             InstanceId = instanceId;
             CardId = cardId;
+            StaticCardId = new StaticContentId(StaticContentKind.Card, cardId);
             Cost = cost;
             IsEthereal = ethereal;
             ExhaustOnUse = exhaustOnUse;
@@ -60,6 +67,7 @@ namespace DarkLegion.Core
         private readonly List<RuntimeCard> _destroyed = new List<RuntimeCard>();
         private readonly List<RuntimeCard> _playedThisTurn = new List<RuntimeCard>();
         private readonly BattleRandom _random;
+        private int _highestIssuedInstanceId;
 
         public IReadOnlyList<RuntimeCard> DrawPile => _draw;
         public IReadOnlyList<RuntimeCard> Hand => _hand;
@@ -77,6 +85,7 @@ namespace DarkLegion.Core
             {
                 c.Zone = CardZone.DrawPile;
                 _draw.Add(c);
+                TrackInstanceId(c.InstanceId);
             }
             if (shuffle) Shuffle(_draw);
         }
@@ -186,27 +195,36 @@ namespace DarkLegion.Core
             {
                 c.Zone = CardZone.DrawPile;
                 _draw.Add(c);
+                TrackInstanceId(c.InstanceId);
             }
         }
 
         /// <summary>새 카드 ID의 하한: 런의 NextCardInstanceId. 런에서 빠진 카드의 ID를 다시 쓰지 않게 한다 (`14` §2, D-73).</summary>
         public int MinNextInstanceId { get; set; } = 1;
 
-        /// <summary>새로 만드는 카드(융합 결과 등)의 인스턴스 ID: max(이 덱에서 쓴 가장 큰 값 + 1, MinNextInstanceId).</summary>
+        /// <summary>새로 만드는 카드(융합 결과·전투 저주 등)의 인스턴스 ID: 단조 증가하며 폐기 ID를 재사용하지 않는다.</summary>
         public int NextInstanceId()
         {
-            int max = 0;
+            int max = _highestIssuedInstanceId;
             foreach (var list in new[] { _draw, _hand, _discard, _exhaust, _field, _destroyed, _playedThisTurn })
             {
                 foreach (var c in list) if (c.InstanceId > max) max = c.InstanceId;
             }
-            return System.Math.Max(max + 1, MinNextInstanceId);
+            int next = System.Math.Max(max + 1, MinNextInstanceId);
+            _highestIssuedInstanceId = next;
+            return next;
         }
 
         internal void InsertAtRandomInDrawPile(RuntimeCard card)
         {
             card.Zone = CardZone.DrawPile;
+            TrackInstanceId(card.InstanceId);
             _draw.Insert(_random.Next(0, _draw.Count + 1), card);
+        }
+
+        private void TrackInstanceId(int id)
+        {
+            if (id > _highestIssuedInstanceId) _highestIssuedInstanceId = id;
         }
 
         public void ExhaustFromHand(RuntimeCard card)
