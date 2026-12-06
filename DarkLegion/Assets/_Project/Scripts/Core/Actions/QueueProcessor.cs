@@ -3,8 +3,9 @@ using System.Collections.Generic;
 namespace DarkLegion.Core
 {
     /// <summary>
-    /// Main·Trigger·Death 세 큐 (`06` §9). Main 액션 1회 실행 직후
-    /// Death → Trigger 순으로 비우고, Trigger 1건마다 Death를 다시 비운다.
+    /// Main·Death·Trigger 세 큐 (`06` §9, `RD-01` §3.3·§6.1, `RD-05` §10.4 `RD05-F07`~`F13`).
+    /// 각 큐는 FIFO이며 Main 1건 → Death 전부 → Trigger 1건마다 Death 전부 순으로 처리한다.
+    /// 꼬리 Flush 중 파생 Main·Death·Trigger가 생기면 3개 큐가 모두 빌 때까지 재처리한다 (FIX-02).
     /// </summary>
     public sealed class QueueProcessor
     {
@@ -12,6 +13,7 @@ namespace DarkLegion.Core
         private readonly Queue<BattleAction> _trigger = new Queue<BattleAction>();
         private readonly Queue<BattleAction> _death = new Queue<BattleAction>();
         private readonly BattleContext _context;
+        private int _processDepth;
 
         /// <summary>실행·취소·비상 정리를 알리는 로깅 훅. 연출(Presentation)은 이것을 구독하지 않고 PresentationEvent를 쓴다.</summary>
         public event System.Action<string> Log;
@@ -20,6 +22,7 @@ namespace DarkLegion.Core
         public bool EmergencyStopped { get; private set; }
 
         public int TotalEnqueued { get; private set; }
+        public int TotalExecuted { get; private set; }
 
         internal void WriteLog(string message) => Log?.Invoke(message);
 
@@ -31,11 +34,16 @@ namespace DarkLegion.Core
         public int MainCount => _main.Count;
         public int TriggerCount => _trigger.Count;
         public int DeathCount => _death.Count;
+        public int PendingCount => _main.Count + _death.Count + _trigger.Count;
+        public bool HasPendingActions => PendingCount > 0;
+        public bool IsProcessing => _processDepth > 0;
 
         /// <summary>트리거 액션. 깊이가 MaxTriggerDepth를 넘으면 넣지 않는다.</summary>
         public bool EnqueueTrigger(BattleAction action)
         {
+            if (action == null) throw new System.ArgumentNullException(nameof(action));
             if (_context.IsDeliveringEvents) throw new System.InvalidOperationException("cannot enqueue trigger action during read-only event sink delivery");
+            if (EmergencyStopped) return false;
             if (action.TriggerDepth > BattleLimits.MaxTriggerDepth)
             {
                 Log?.Invoke($"[Queue] trigger depth {action.TriggerDepth} > {BattleLimits.MaxTriggerDepth}, dropped {action}");
@@ -57,12 +65,14 @@ namespace DarkLegion.Core
 
         public void EnqueueMain(BattleAction action)
         {
+            if (action == null) throw new System.ArgumentNullException(nameof(action));
             if (_context.IsDeliveringEvents) throw new System.InvalidOperationException("cannot enqueue main action during read-only event sink delivery");
-            Enqueue(_main, action, inheritCause: false);
+            Enqueue(_main, action, inheritCause: true);
         }
 
         public void EnqueueDeath(BattleAction action)
         {
+            if (action == null) throw new System.ArgumentNullException(nameof(action));
             if (_context.IsDeliveringEvents) throw new System.InvalidOperationException("cannot enqueue death action during read-only event sink delivery");
             Enqueue(_death, action, inheritCause: true);
         }
@@ -84,18 +94,47 @@ namespace DarkLegion.Core
             queue.Enqueue(action);
         }
 
-        public void Process()
+        public void Process() => Process(onQueuesDrained: null);
+
+        /// <summary>
+        /// Main·Death·Trigger 3개 큐가 모두 비거나 비상 중단될 때까지 결정적 FIFO 순서로 처리한다.
+        /// <paramref name="onQueuesDrained"/>가 지정된 경우 3개 큐가 모두 비었을 때만 호출되며(`RD05-F11`·`F13`),
+        /// 그 콜백이 새 액션을 등록하면 다시 3개 큐가 모두 빌 때까지 반복한다.
+        /// </summary>
+        public void Process(System.Action<BattleContext> onQueuesDrained)
         {
             if (_context.IsDeliveringEvents) throw new System.InvalidOperationException("cannot process action queue during read-only event sink delivery");
-            while (_main.Count > 0 && !EmergencyStopped)
+            _processDepth++;
+            try
             {
-                Run(_main.Dequeue());
-                FlushDeath();
-                FlushTrigger();
+                do
+                {
+                    do
+                    {
+                        while (_main.Count > 0 && !EmergencyStopped)
+                        {
+                            Run(_main.Dequeue());
+                            FlushDeath();
+                            FlushTrigger();
+                        }
+                        if (!EmergencyStopped)
+                        {
+                            FlushDeath();
+                            // Main 액션 없이 들어온 트리거 (턴 시작 드로우의 저주 등, D-75)
+                            FlushTrigger();
+                        }
+                    } while (HasPendingActions && !EmergencyStopped);
+
+                    if (onQueuesDrained != null && !EmergencyStopped && !HasPendingActions)
+                    {
+                        onQueuesDrained(_context);
+                    }
+                } while (HasPendingActions && !EmergencyStopped);
             }
-            FlushDeath();
-            // Main 액션 없이 들어온 트리거 (턴 시작 드로우의 저주 등, D-75)
-            FlushTrigger();
+            finally
+            {
+                _processDepth--;
+            }
         }
 
         private void FlushDeath()
@@ -139,6 +178,7 @@ namespace DarkLegion.Core
                 return;
             }
             Log?.Invoke($"[Queue] execute {action}");
+            TotalExecuted++;
 
             bool emitsOwnEvent = action is DamageAction || action is DeathAction || action is SummonAction;
             int? pushedSeq = null;
