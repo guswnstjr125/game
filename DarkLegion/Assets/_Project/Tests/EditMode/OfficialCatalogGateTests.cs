@@ -149,25 +149,40 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void Junction_FailsClosed_WhenCreatable()
         {
-            // Unity EditMode 런타임에는 Directory.CreateSymbolicLink가 없을 수 있어 mklink /J를 사용한다.
+            // Windows 전용: Linux CI에는 cmd.exe/mklink가 없다. 재분석 본검증은 OfficialCatalogLoader 회귀로 커버.
+            if (!System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(
+                    System.Runtime.InteropServices.OSPlatform.Windows))
+            {
+                Assert.Ignore("정션 생성은 Windows 전용. OfficialCatalogLoader 재분석 회귀로 대체 검증.");
+            }
+
             WriteValidCatalog();
             string link = Path.Combine(Path.GetTempPath(), "dl-gate-junc-" + Guid.NewGuid().ToString("N"));
             bool created = false;
             try
             {
-                var psi = new System.Diagnostics.ProcessStartInfo
+                try
                 {
-                    FileName = "cmd.exe",
-                    Arguments = "/c mklink /J \"" + link + "\" \"" + _dir + "\"",
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    CreateNoWindow = true
-                };
-                using (var proc = System.Diagnostics.Process.Start(psi))
+                    var psi = new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = "cmd.exe",
+                        Arguments = "/c mklink /J \"" + link + "\" \"" + _dir + "\"",
+                        UseShellExecute = false,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        CreateNoWindow = true
+                    };
+                    using (var proc = System.Diagnostics.Process.Start(psi))
+                    {
+                        if (proc == null)
+                            Assert.Ignore("정션 프로세스 시작 실패. OfficialCatalogLoader 재분석 회귀로 대체 검증.");
+                        proc.WaitForExit(15000);
+                        created = proc.ExitCode == 0 && Directory.Exists(link);
+                    }
+                }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is System.IO.IOException)
                 {
-                    proc.WaitForExit(15000);
-                    created = proc.ExitCode == 0 && Directory.Exists(link);
+                    Assert.Ignore("정션 생성 불가: " + ex.Message);
                 }
 
                 if (!created)
