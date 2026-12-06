@@ -1,0 +1,138 @@
+{
+  "edges": [
+    {
+      "issue_id": "IMP-052A",
+      "blocker": "DESIGN-UI-01"
+    },
+    {
+      "issue_id": "IMP-052B",
+      "blocker": "DESIGN-UI-01"
+    },
+    {
+      "issue_id": "IMP-053",
+      "blocker": "DESIGN-UI-01"
+    },
+    {
+      "issue_id": "IMP-054A",
+      "blocker": "DESIGN-UI-01"
+    },
+    {
+      "issue_id": "IMP-054B",
+      "blocker": "DESIGN-UI-01"
+    },
+    {
+      "issue_id": "IMP-058A1",
+      "blocker": "DESIGN-UI-01"
+    },
+    {
+      "issue_id": "IMP-058A2a",
+      "blocker": "DESIGN-UI-01"
+    },
+    {
+      "issue_id": "IMP-058A2b",
+      "blocker": "DESIGN-UI-01"
+    },
+    {
+      "issue_id": "IMP-058A2c",
+      "blocker": "DESIGN-UI-01"
+    },
+    {
+      "issue_id": "IMP-058A2d",
+      "blocker": "DESIGN-UI-01"
+    },
+    {
+      "issue_id": "IMP-058A2e",
+      "blocker": "DESIGN-UI-01"
+    },
+    {
+      "issue_id": "IMP-058A2f",
+      "blocker": "DESIGN-UI-01"
+    },
+    {
+      "issue_id": "IMP-058A2g",
+      "blocker": "DESIGN-UI-01"
+    },
+    {
+      "issue_id": "IMP-058A3a",
+      "blocker": "DESIGN-UI-01"
+    },
+    {
+      "issue_id": "IMP-058A3b",
+      "blocker": "DESIGN-UI-01"
+    },
+    {
+      "issue_id": "IMP-058A3c",
+      "blocker": "DESIGN-UI-01"
+    },
+    {
+      "issue_id": "IMP-058A3d",
+      "blocker": "DESIGN-UI-01"
+    },
+    {
+      "issue_id": "IMP-058A3e",
+      "blocker": "DESIGN-UI-01"
+    },
+    {
+      "issue_id": "IMP-058A3f",
+      "blocker": "DESIGN-UI-01"
+    },
+    {
+      "issue_id": "IMP-058A3g",
+      "blocker": "DESIGN-UI-01"
+    },
+    {
+      "issue_id": "IMP-058A4",
+      "blocker": "DESIGN-UI-01"
+    },
+    {
+      "issue_id": "IMP-058A5",
+      "blocker": "DESIGN-UI-01"
+    },
+    {
+      "issue_id": "IMP-059A",
+      "blocker": "DESIGN-UI-01"
+    },
+    {
+      "issue_id": "IMP-059B",
+      "blocker": "DESIGN-UI-01"
+    },
+    {
+      "issue_id": "IMP-080",
+      "blocker": "DESIGN-UI-01"
+    }
+  ],
+  "reverse_blocks": [
+    "IMP-058A1",
+    "IMP-058A2a",
+    "IMP-058A2b",
+    "IMP-058A2c",
+    "IMP-058A2d",
+    "IMP-058A2e",
+    "IMP-058A2f",
+    "IMP-058A2g",
+    "IMP-058A3a",
+    "IMP-058A3b",
+    "IMP-058A3c",
+    "IMP-058A3d",
+    "IMP-058A3e",
+    "IMP-058A3f",
+    "IMP-058A3g",
+    "IMP-058A4",
+    "IMP-058A5",
+    "IMP-052A",
+    "IMP-052B",
+    "IMP-053",
+    "IMP-054A",
+    "IMP-054B",
+    "IMP-059A",
+    "IMP-059B",
+    "IMP-080"
+  ],
+  "removed": {
+    "issue_id": "IMP-058B",
+    "blocker": "DESIGN-UI-01"
+  },
+  "product_edge_count": 288,
+  "external_edge_count": 25,
+  "combined_edge_count": 313
+}

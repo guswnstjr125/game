@@ -17,6 +17,8 @@ jobs:
       - run: pip install openpyxl
       - name: check_design
         run: python3 tools/check_design.py
+      - name: check_implementation_plan
+        run: python3 tools/check_implementation_plan.py
       - name: generated xlsx are up to date
         run: |
           python3 tools/build_ops_xlsx.py --check

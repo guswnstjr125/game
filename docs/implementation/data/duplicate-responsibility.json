@@ -1,0 +1,527 @@
+{
+  "prior_assignments": 47,
+  "retained_assignments": 41,
+  "removed_assignments": [
+    {
+      "test_ref": "T21-02",
+      "issue_id": "IMP-077"
+    },
+    {
+      "test_ref": "T21-09",
+      "issue_id": "IMP-077"
+    },
+    {
+      "test_ref": "T21-10",
+      "issue_id": "IMP-030B"
+    },
+    {
+      "test_ref": "T21-11",
+      "issue_id": "IMP-032A"
+    },
+    {
+      "test_ref": "T21-12",
+      "issue_id": "IMP-032A"
+    },
+    {
+      "test_ref": "T21-13",
+      "issue_id": "IMP-076"
+    }
+  ],
+  "new_assignments": [
+    {
+      "test_ref": "T21-02",
+      "issue_id": "IMP-025A",
+      "responsibility": "PRIMARY_IMPLEMENTATION"
+    },
+    {
+      "test_ref": "T21-02",
+      "issue_id": "IMP-075",
+      "responsibility": "SHARED_CONTRACT"
+    },
+    {
+      "test_ref": "T21-09",
+      "issue_id": "IMP-039E",
+      "responsibility": "DATA_VALIDATION"
+    },
+    {
+      "test_ref": "T21-09",
+      "issue_id": "IMP-026A",
+      "responsibility": "PRIMARY_IMPLEMENTATION"
+    },
+    {
+      "test_ref": "T21-10",
+      "issue_id": "IMP-039E",
+      "responsibility": "DATA_VALIDATION"
+    },
+    {
+      "test_ref": "T21-10",
+      "issue_id": "IMP-026A",
+      "responsibility": "PRIMARY_IMPLEMENTATION"
+    },
+    {
+      "test_ref": "T21-11",
+      "issue_id": "IMP-039E",
+      "responsibility": "DATA_VALIDATION"
+    },
+    {
+      "test_ref": "T21-11",
+      "issue_id": "IMP-026A",
+      "responsibility": "PRIMARY_IMPLEMENTATION"
+    },
+    {
+      "test_ref": "T21-12",
+      "issue_id": "IMP-077",
+      "responsibility": "PRIMARY_IMPLEMENTATION"
+    },
+    {
+      "test_ref": "T21-12",
+      "issue_id": "IMP-030B",
+      "responsibility": "PRIMARY_IMPLEMENTATION"
+    },
+    {
+      "test_ref": "T21-13",
+      "issue_id": "IMP-032A",
+      "responsibility": "PRIMARY_IMPLEMENTATION"
+    }
+  ],
+  "unchanged_T21_11_IMP_013": true,
+  "duplicate_ids": 23,
+  "responsibility_counts": {
+    "DATA_VALIDATION": 13,
+    "PRIMARY_IMPLEMENTATION": 22,
+    "SHARED_CONTRACT": 6,
+    "REGRESSION_VERIFICATION": 10,
+    "INTEGRATION_VERIFICATION": 1
+  },
+  "entries": [
+    {
+      "test_ref": "T10-17",
+      "assignments": [
+        {
+          "issue_id": "IMP-037C",
+          "responsibility": "DATA_VALIDATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-026B",
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        }
+      ]
+    },
+    {
+      "test_ref": "T21-02",
+      "assignments": [
+        {
+          "issue_id": "IMP-025A",
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "origin": "08B-05 재배정",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-075",
+          "responsibility": "SHARED_CONTRACT",
+          "origin": "08B-05 재배정",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-064",
+          "responsibility": "REGRESSION_VERIFICATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        }
+      ]
+    },
+    {
+      "test_ref": "T21-08",
+      "assignments": [
+        {
+          "issue_id": "IMP-072",
+          "responsibility": "SHARED_CONTRACT",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-064",
+          "responsibility": "REGRESSION_VERIFICATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        }
+      ]
+    },
+    {
+      "test_ref": "T21-09",
+      "assignments": [
+        {
+          "issue_id": "IMP-026A",
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "origin": "08B-05 재배정",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-039E",
+          "responsibility": "DATA_VALIDATION",
+          "origin": "08B-05 재배정",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-064",
+          "responsibility": "REGRESSION_VERIFICATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        }
+      ]
+    },
+    {
+      "test_ref": "T21-10",
+      "assignments": [
+        {
+          "issue_id": "IMP-026A",
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "origin": "08B-05 재배정",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-039E",
+          "responsibility": "DATA_VALIDATION",
+          "origin": "08B-05 재배정",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-064",
+          "responsibility": "REGRESSION_VERIFICATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        }
+      ]
+    },
+    {
+      "test_ref": "T21-11",
+      "assignments": [
+        {
+          "issue_id": "IMP-013",
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-026A",
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "origin": "08B-05 재배정",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-039E",
+          "responsibility": "DATA_VALIDATION",
+          "origin": "08B-05 재배정",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-064",
+          "responsibility": "REGRESSION_VERIFICATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        }
+      ]
+    },
+    {
+      "test_ref": "T21-12",
+      "assignments": [
+        {
+          "issue_id": "IMP-030B",
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "origin": "08B-05 재배정",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-077",
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "origin": "08B-05 재배정",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-064",
+          "responsibility": "REGRESSION_VERIFICATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        }
+      ]
+    },
+    {
+      "test_ref": "T21-13",
+      "assignments": [
+        {
+          "issue_id": "IMP-032A",
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "origin": "08B-05 재배정",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-064",
+          "responsibility": "REGRESSION_VERIFICATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        }
+      ]
+    },
+    {
+      "test_ref": "T21-14",
+      "assignments": [
+        {
+          "issue_id": "IMP-032A",
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-064",
+          "responsibility": "REGRESSION_VERIFICATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        }
+      ]
+    },
+    {
+      "test_ref": "T21-15",
+      "assignments": [
+        {
+          "issue_id": "IMP-032A",
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-064",
+          "responsibility": "REGRESSION_VERIFICATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        }
+      ]
+    },
+    {
+      "test_ref": "T7-08",
+      "assignments": [
+        {
+          "issue_id": "IMP-072",
+          "responsibility": "SHARED_CONTRACT",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-022",
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        }
+      ]
+    },
+    {
+      "test_ref": "T7-27",
+      "assignments": [
+        {
+          "issue_id": "IMP-037C",
+          "responsibility": "DATA_VALIDATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-074",
+          "responsibility": "REGRESSION_VERIFICATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        }
+      ]
+    },
+    {
+      "test_ref": "T7-30",
+      "assignments": [
+        {
+          "issue_id": "IMP-072",
+          "responsibility": "SHARED_CONTRACT",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-022",
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        }
+      ]
+    },
+    {
+      "test_ref": "T7-38",
+      "assignments": [
+        {
+          "issue_id": "IMP-072",
+          "responsibility": "SHARED_CONTRACT",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-022",
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        }
+      ]
+    },
+    {
+      "test_ref": "T7-40",
+      "assignments": [
+        {
+          "issue_id": "IMP-037C",
+          "responsibility": "DATA_VALIDATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-044",
+          "responsibility": "INTEGRATION_VERIFICATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        }
+      ]
+    },
+    {
+      "test_ref": "T8-03",
+      "assignments": [
+        {
+          "issue_id": "IMP-072",
+          "responsibility": "SHARED_CONTRACT",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-024A",
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        }
+      ]
+    },
+    {
+      "test_ref": "T8-17",
+      "assignments": [
+        {
+          "issue_id": "IMP-037C",
+          "responsibility": "DATA_VALIDATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-019",
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        }
+      ]
+    },
+    {
+      "test_ref": "T8-18",
+      "assignments": [
+        {
+          "issue_id": "IMP-037C",
+          "responsibility": "DATA_VALIDATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-019",
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        }
+      ]
+    },
+    {
+      "test_ref": "T8-21",
+      "assignments": [
+        {
+          "issue_id": "IMP-037C",
+          "responsibility": "DATA_VALIDATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-024A",
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        }
+      ]
+    },
+    {
+      "test_ref": "T8-24",
+      "assignments": [
+        {
+          "issue_id": "IMP-037C",
+          "responsibility": "DATA_VALIDATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-019",
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        }
+      ]
+    },
+    {
+      "test_ref": "T8-25",
+      "assignments": [
+        {
+          "issue_id": "IMP-037C",
+          "responsibility": "DATA_VALIDATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-019",
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        }
+      ]
+    },
+    {
+      "test_ref": "T8-30",
+      "assignments": [
+        {
+          "issue_id": "IMP-037C",
+          "responsibility": "DATA_VALIDATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-019",
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        }
+      ]
+    },
+    {
+      "test_ref": "T9-23",
+      "assignments": [
+        {
+          "issue_id": "IMP-037C",
+          "responsibility": "DATA_VALIDATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        },
+        {
+          "issue_id": "IMP-019",
+          "responsibility": "PRIMARY_IMPLEMENTATION",
+          "origin": "08B-04 유지",
+          "ready_test_scope": "PENDING"
+        }
+      ]
+    }
+  ],
+  "policy": "DUP-01~07",
+  "actual_tests_run": false
+}

@@ -1,0 +1,3849 @@
+{
+  "max_parallel_implementation": 2,
+  "items": [
+    {
+      "id": "DESIGN-UI-01",
+      "title": "[DESIGN-UI-01] UI-REV01~12 공식 UI 설계 변경",
+      "milestone": null,
+      "type": "docs",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14"
+      ],
+      "test_refs": [],
+      "product_issue": false,
+      "scope": "- UI-REV01: 상하 대치형 전장\n- UI-REV02: 2D 3/4 고정 카메라\n- UI-REV03: 곡선 슬롯\n- UI-REV04: 고해상도 픽셀 아트\n- UI-REV05: 캐릭터 HUD\n- UI-REV06: 현대적 카드 프레임 및 픽셀 이미지\n- UI-REV07: 손패 겹침·확대·대상 선택\n- UI-REV08: 레이어 배경\n- UI-REV09: 층별 기본 및 보스 배경 10종\n- UI-REV10: 정적 스프라이트 및 공용 VFX\n- UI-REV11: Core 이벤트 기반 재생\n- UI-REV12: 통합 QA\n- RD-22의 Post-MVP 그래픽·애니메이션 범위와 충돌 검토. 기본 아트/VFX의 MVP 포함 여부를 명시적으로 승인받는다.\n- 4+4+독립 보스, 손패10, 입력 잠금, Core 결정성 및 기존 필수 UI 정보 유지. 720p/1080p/4K 검증 기준 명시. 후보 픽셀 크기·카드 비율·배경 레이어는 검증 후 확정.",
+      "exclusions": "실제 코드·아트·음원 제작, 전투 위치/지형 메커니즘 추가, 임의 패키지 변경, 미승인 수치 변경, 고급 프레임 애니메이션의 자동 MVP 편입.",
+      "completion": "12개 후보 각각 승인/수정/보류 결정 및 근거 기록. 승인 변경만 공식 문서에 반영하고 상충 규칙 제거. 필수 문서 검증 통과, PM PASS, 사용자 승인, PR 병합 및 병합 후 검증 완료. 미승인 후보로 구현 차단을 해제하지 않는다.",
+      "official_basis": "RP-06, RD-00, RD-20, RD-22, TECH-01B 및 PM-01~08. 정확한 절과 정책 번호는 원문 대조 후 확정한다.",
+      "ready_check": "DESIGN-UI-01"
+    },
+    {
+      "id": "IMP-001",
+      "title": "[IMP-001] Core 아키텍처 및 기존 구조 검증",
+      "milestone": "MS-01",
+      "type": "refactor",
+      "areas": [
+        "core"
+      ],
+      "priority": "P1",
+      "size": "S",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T03"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- Core/Unity 의존성 분리\n- C#9/.NET8/Unity 버전 및 기존 테스트 구조 확인",
+      "exclusions": "후속 IMP의 기능 구현, 승인 없는 설계·콘텐츠·패키지 변경, 레거시 일괄 병합 및 삭제.",
+      "completion": "Core에 UnityEngine 의존 없음; 기존 구조 및 회귀 결과 기록\n공식 범위 준수, 필수 검증 통과, 미검증 필수 항목 없음. 변경 작업은 승인 후 PR 병합 및 병합 후 검증; 읽기 전용 작업은 PR 불필요.",
+      "official_basis": "TECH-01B; RP-06; RD-00\nPM-01~08 적용. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-001"
+    },
+    {
+      "id": "IMP-002",
+      "title": "[IMP-002] 결정적 RNG 기반",
+      "milestone": "MS-01",
+      "type": "feature",
+      "areas": [
+        "core",
+        "sim"
+      ],
+      "priority": "P1",
+      "size": "S",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T05"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 시드 기반 RNG\n- 용도별 스트림\n- 조회 무소비",
+      "exclusions": "후속 IMP의 기능 구현, 승인 없는 설계·콘텐츠·패키지 변경, 레거시 일괄 병합 및 삭제.",
+      "completion": "동일 시드·입력 재현; 스트림 분리; 조회 시 소비 0\n공식 범위 준수, 필수 검증 통과, 미검증 필수 항목 없음. 변경 작업은 승인 후 PR 병합 및 병합 후 검증; 읽기 전용 작업은 PR 불필요.",
+      "official_basis": "RD-01~04; RD-19; RD-21\nPM-01~08 적용. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-002"
+    },
+    {
+      "id": "IMP-003",
+      "title": "[IMP-003] Action Queue 실행 기반",
+      "milestone": "MS-01",
+      "type": "feature",
+      "areas": [
+        "core",
+        "battle"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T03",
+        "T06"
+      ],
+      "test_refs": [
+        "T5-57",
+        "T5-75"
+      ],
+      "product_issue": true,
+      "scope": "- Main/Death/Trigger 처리\n- 꼬리 Flush 후 Main 재처리\n- 실행 순서",
+      "exclusions": "후속 IMP의 기능 구현, 승인 없는 설계·콘텐츠·패키지 변경, 레거시 일괄 병합 및 삭제.",
+      "completion": "큐 순서와 후속 실행 보장; 잔존 작업 누락 없음\n공식 범위 준수, 필수 검증 통과, 미검증 필수 항목 없음. 변경 작업은 승인 후 PR 병합 및 병합 후 검증; 읽기 전용 작업은 PR 불필요.",
+      "official_basis": "RD-01~05\nPM-01~08 적용. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-003"
+    },
+    {
+      "id": "IMP-004",
+      "title": "[IMP-004] TriggerBus 및 Flush",
+      "milestone": "MS-01",
+      "type": "feature",
+      "areas": [
+        "core",
+        "battle"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [
+        "T5-28",
+        "T5-30",
+        "T5-56",
+        "T5-60",
+        "T5-61"
+      ],
+      "product_issue": true,
+      "scope": "- 트리거 등록·해제·발동\n- Flush 반복 상한20\n- 대기 상한500",
+      "exclusions": "후속 IMP의 기능 구현, 승인 없는 설계·콘텐츠·패키지 변경, 레거시 일괄 병합 및 삭제.",
+      "completion": "순서·중복·상한 경계 검증; 후속 작업 누락 없음\n공식 범위 준수, 필수 검증 통과, 미검증 필수 항목 없음. 변경 작업은 승인 후 PR 병합 및 병합 후 검증; 읽기 전용 작업은 PR 불필요.",
+      "official_basis": "RD-01~05\nPM-01~08 적용. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-004"
+    },
+    {
+      "id": "IMP-005",
+      "title": "[IMP-005] 실행 예산 및 깊이 제한",
+      "milestone": "MS-01",
+      "type": "feature",
+      "areas": [
+        "core",
+        "battle"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T05",
+        "T06"
+      ],
+      "test_refs": [
+        "T5-44",
+        "T5-65"
+      ],
+      "product_issue": true,
+      "scope": "- Process 전체 실행 시도1000\n- 중첩 합산\n- 깊이32",
+      "exclusions": "후속 IMP의 기능 구현, 승인 없는 설계·콘텐츠·패키지 변경, 레거시 일괄 병합 및 삭제.",
+      "completion": "1001번째 시도 및 깊이33에서 비상 중단; 정상 경계 유지\n공식 범위 준수, 필수 검증 통과, 미검증 필수 항목 없음. 변경 작업은 승인 후 PR 병합 및 병합 후 검증; 읽기 전용 작업은 PR 불필요.",
+      "official_basis": "RD-01~05\nPM-01~08 적용. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-005"
+    },
+    {
+      "id": "IMP-006",
+      "title": "[IMP-006] 비상 중단 및 오류 계약",
+      "milestone": "MS-01",
+      "type": "feature",
+      "areas": [
+        "core",
+        "battle",
+        "save"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [
+        "T5-43",
+        "T5-45",
+        "T5-46",
+        "T5-66"
+      ],
+      "product_issue": true,
+      "scope": "- 비상 정리\n- 정상 패배와 분리\n- 체크포인트 보호\n- simulation_error 계약",
+      "exclusions": "후속 IMP의 기능 구현, 승인 없는 설계·콘텐츠·패키지 변경, 레거시 일괄 병합 및 삭제.",
+      "completion": "정상 정산·저장 덮어쓰기 없음; 오류 전파 및 입력 차단 계약\n공식 범위 준수, 필수 검증 통과, 미검증 필수 항목 없음. 변경 작업은 승인 후 PR 병합 및 병합 후 검증; 읽기 전용 작업은 PR 불필요.",
+      "official_basis": "RD-01~05; RD-19\nPM-01~08 적용. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-006"
+    },
+    {
+      "id": "IMP-007",
+      "title": "[IMP-007] 런타임 데이터 및 ID 수명",
+      "milestone": "MS-01",
+      "type": "feature",
+      "areas": [
+        "core",
+        "data"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T03"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 정적/런/전투 ID 구분\n- 인스턴스 수명 및 참조 검증",
+      "exclusions": "후속 IMP의 기능 구현, 승인 없는 설계·콘텐츠·패키지 변경, 레거시 일괄 병합 및 삭제.",
+      "completion": "고유성·수명·잘못된 참조 거부; 복원 계약과 호환\n공식 범위 준수, 필수 검증 통과, 미검증 필수 항목 없음. 변경 작업은 승인 후 PR 병합 및 병합 후 검증; 읽기 전용 작업은 PR 불필요.",
+      "official_basis": "RD-01~04; RD-18\nPM-01~08 적용. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-007"
+    },
+    {
+      "id": "IMP-008",
+      "title": "[IMP-008] Core 기반 통합 검증",
+      "milestone": "MS-01",
+      "type": "test",
+      "areas": [
+        "core"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T03",
+        "T04",
+        "T05",
+        "T06"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- RNG·큐·트리거·JU·선택 기반 통합\n- 정상/오류 경로",
+      "exclusions": "후속 IMP의 기능 구현, 승인 없는 설계·콘텐츠·패키지 변경, 레거시 일괄 병합 및 삭제.",
+      "completion": "선행 계약 통합 및 회귀 통과; 결정성·오류 경계 증거\n공식 범위 준수, 필수 검증 통과, 미검증 필수 항목 없음. 변경 작업은 승인 후 PR 병합 및 병합 후 검증; 읽기 전용 작업은 PR 불필요.",
+      "official_basis": "RD-01~04; TECH-01B\nPM-01~08 적용. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-008"
+    },
+    {
+      "id": "IMP-036",
+      "title": "[IMP-036] 데이터 스키마 및 공통 검증",
+      "milestone": "MS-01",
+      "type": "feature",
+      "areas": [
+        "data",
+        "core"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T07"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 논리 테이블 스키마\n- 필수 필드·타입·참조·ID 검증",
+      "exclusions": "후속 IMP의 기능 구현, 승인 없는 설계·콘텐츠·패키지 변경, 레거시 일괄 병합 및 삭제.",
+      "completion": "잘못된 데이터 거부; 승인 스키마 및 참조 규칙 일치\n공식 범위 준수, 필수 검증 통과, 미검증 필수 항목 없음. 변경 작업은 승인 후 PR 병합 및 병합 후 검증; 읽기 전용 작업은 PR 불필요.",
+      "official_basis": "RD-18\nPM-01~08 적용. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-036"
+    },
+    {
+      "id": "IMP-037A",
+      "title": "[IMP-037A] Excel→JSON 내보내기",
+      "milestone": "MS-01",
+      "type": "feature",
+      "areas": [
+        "data"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T03",
+        "T07"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 공식 Excel 변환\n- 결정적 JSON\n- 기존 export_game_data.py 확장",
+      "exclusions": "후속 IMP의 기능 구현, 승인 없는 설계·콘텐츠·패키지 변경, 레거시 일괄 병합 및 삭제.",
+      "completion": "동일 입력 동일 출력; 누락·중복·잘못된 참조 오류; --check 검증\n공식 범위 준수, 필수 검증 통과, 미검증 필수 항목 없음. 변경 작업은 승인 후 PR 병합 및 병합 후 검증; 읽기 전용 작업은 PR 불필요.",
+      "official_basis": "RD-18; TECH-01B\nPM-01~08 적용. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-037A"
+    },
+    {
+      "id": "IMP-037B",
+      "title": "[IMP-037B] Core JSON 로더",
+      "milestone": "MS-01",
+      "type": "feature",
+      "areas": [
+        "data",
+        "core"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T03",
+        "T07"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- JSON 정본 로딩\n- 타입·참조 검증\n- EffectDef/HandlerId 연결",
+      "exclusions": "후속 IMP의 기능 구현, 승인 없는 설계·콘텐츠·패키지 변경, 레거시 일괄 병합 및 삭제.",
+      "completion": "유효 데이터 로딩; 잘못된 데이터 fail closed; 레거시 fallback 금지\n공식 범위 준수, 필수 검증 통과, 미검증 필수 항목 없음. 변경 작업은 승인 후 PR 병합 및 병합 후 검증; 읽기 전용 작업은 PR 불필요.",
+      "official_basis": "RD-18\nPM-01~08 적용. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-037B"
+    },
+    {
+      "id": "IMP-037C",
+      "title": "[IMP-037C] 데이터 검증 및 Unity 빌드 연결",
+      "milestone": "MS-01",
+      "type": "feature",
+      "areas": [
+        "data",
+        "ui"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T03",
+        "T07",
+        "T09"
+      ],
+      "test_refs": [
+        "T6-24",
+        "T7-27",
+        "T7-40",
+        "T8-17",
+        "T8-18",
+        "T8-21",
+        "T8-24",
+        "T8-25",
+        "T8-30",
+        "T9-23",
+        "T10-17",
+        "T15-06"
+      ],
+      "product_issue": true,
+      "scope": "- check_design.py 및 빌드 검증 확장\n- SO426 보존\n- JSON 일치 검증",
+      "exclusions": "후속 IMP의 기능 구현, 승인 없는 설계·콘텐츠·패키지 변경, 레거시 일괄 병합 및 삭제.",
+      "completion": "잘못된 데이터 빌드 차단; 기존 SO 보존; 데이터 회귀 검증\n공식 범위 준수, 필수 검증 통과, 미검증 필수 항목 없음. 변경 작업은 승인 후 PR 병합 및 병합 후 검증; 읽기 전용 작업은 PR 불필요.",
+      "official_basis": "RD-18; TECH-01B\nPM-01~08 적용. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-037C"
+    },
+    {
+      "id": "IMP-046",
+      "title": "[IMP-046] 저장 파일 원본 보호",
+      "milestone": "MS-01",
+      "type": "feature",
+      "areas": [
+        "save",
+        "core"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T06",
+        "T08"
+      ],
+      "test_refs": [
+        "RC-SAVE-16"
+      ],
+      "product_issue": true,
+      "scope": "- 파일 쓰기 실패·손상 시 기존 정상본 보호\n- 재시도 기반",
+      "exclusions": "후속 IMP의 기능 구현, 승인 없는 설계·콘텐츠·패키지 변경, 레거시 일괄 병합 및 삭제.",
+      "completion": "오류 주입 후 원본 보존; 실패를 성공으로 보고하지 않음\n공식 범위 준수, 필수 검증 통과, 미검증 필수 항목 없음. 변경 작업은 승인 후 PR 병합 및 병합 후 검증; 읽기 전용 작업은 PR 불필요.",
+      "official_basis": "RD-19\nPM-01~08 적용. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-046"
+    },
+    {
+      "id": "IMP-071",
+      "title": "[IMP-071] JU 및 이벤트 계약",
+      "milestone": "MS-01",
+      "type": "feature",
+      "areas": [
+        "core",
+        "battle"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T05",
+        "T06"
+      ],
+      "test_refs": [
+        "T5-47",
+        "T5-48",
+        "T6-27"
+      ],
+      "product_issue": true,
+      "scope": "- JU ID·순서·원인·root·결과·버전·RNG 기록 계약",
+      "exclusions": "후속 IMP의 기능 구현, 승인 없는 설계·콘텐츠·패키지 변경, 레거시 일괄 병합 및 삭제.",
+      "completion": "이벤트 순서와 식별자 일관성; 읽기 전용 소비 계약\n공식 범위 준수, 필수 검증 통과, 미검증 필수 항목 없음. 변경 작업은 승인 후 PR 병합 및 병합 후 검증; 읽기 전용 작업은 PR 불필요.",
+      "official_basis": "RD-01~06\nPM-01~08 적용. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-071"
+    },
+    {
+      "id": "IMP-072",
+      "title": "[IMP-072] 공통 선택 및 AwaitChoice",
+      "milestone": "MS-01",
+      "type": "feature",
+      "areas": [
+        "core",
+        "battle"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [
+        "T7-08",
+        "T7-30",
+        "T7-38",
+        "T8-03",
+        "T21-08"
+      ],
+      "product_issue": true,
+      "scope": "- 선택 요청 ID\n- JU1/JU2\n- 취소·무효 입력\n- 중간 선택 보존",
+      "exclusions": "후속 IMP의 기능 구현, 승인 없는 설계·콘텐츠·패키지 변경, 레거시 일괄 병합 및 삭제.",
+      "completion": "사전 취소 무변경; 중간 취소 JU1 보존; 중복·오래된 요청 거부\n공식 범위 준수, 필수 검증 통과, 미검증 필수 항목 없음. 변경 작업은 승인 후 PR 병합 및 병합 후 검증; 읽기 전용 작업은 PR 불필요.",
+      "official_basis": "RD-01~08\nPM-01~08 적용. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-072"
+    },
+    {
+      "id": "IMP-079",
+      "title": "[IMP-079] TMP 및 한글 폰트 사전 검증",
+      "milestone": "MS-01",
+      "type": "analysis",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- TMP 설치 상태\n- 한글 글리프·라이선스\n- 패키지 및 적용 가능성 조사",
+      "exclusions": "후속 IMP의 기능 구현, 승인 없는 설계·콘텐츠·패키지 변경, 레거시 일괄 병합 및 삭제.",
+      "completion": "검증 환경·라이선스·누락 글리프·적용 제약 보고; 승인 없는 설치 금지\n공식 범위 준수, 필수 검증 통과, 미검증 필수 항목 없음. 변경 작업은 승인 후 PR 병합 및 병합 후 검증; 읽기 전용 작업은 PR 불필요.",
+      "official_basis": "TECH-01B; RD-20; RD-22\nPM-01~08 적용. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-079"
+    },
+    {
+      "id": "IMP-009",
+      "title": "[IMP-009] BattleContext 및 전투 수명",
+      "milestone": "MS-02",
+      "type": "feature",
+      "areas": [
+        "core",
+        "battle"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [
+        "T5-37",
+        "T5-39",
+        "T5-40",
+        "T5-62"
+      ],
+      "product_issue": true,
+      "scope": "- 전투 진입 및 초기화\n- 전투 세션 ID 및 안정 경계\n- 승패 확정과 종료 상태",
+      "exclusions": "후속 IMP의 기능, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. UI 및 실제 콘텐츠 전체 적용은 별도 작업.",
+      "completion": "새 세션 초기화 및 종료 중복 방지; 이전 전투 상태 잔존 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-05; RD-19; PM-01~08. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-009"
+    },
+    {
+      "id": "IMP-010",
+      "title": "[IMP-010] 전장 슬롯 및 독립 보스",
+      "milestone": "MS-02",
+      "type": "feature",
+      "areas": [
+        "core",
+        "battle"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T06"
+      ],
+      "test_refs": [
+        "T5-21"
+      ],
+      "product_issue": true,
+      "scope": "- 아군4·적4 슬롯\n- 독립 보스 본체\n- 슬롯 점유 및 대상 적격성",
+      "exclusions": "후속 IMP의 기능, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. UI 및 실제 콘텐츠 전체 적용은 별도 작업.",
+      "completion": "보스가 일반 슬롯을 소비하지 않으며 만석·빈칸 경계 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-05; RD-06; PM-01~08. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-010"
+    },
+    {
+      "id": "IMP-011",
+      "title": "[IMP-011] 라운드 및 턴 진행",
+      "milestone": "MS-02",
+      "type": "feature",
+      "areas": [
+        "core",
+        "battle"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T05"
+      ],
+      "test_refs": [
+        "T5-03",
+        "T5-04",
+        "T5-05",
+        "T5-07",
+        "T5-08",
+        "T5-09",
+        "T5-42",
+        "T5-49"
+      ],
+      "product_issue": true,
+      "scope": "- 라운드 경계와 플레이어·적 단계\n- 공격 횟수 초기화\n- 상태 처리 경계 및 턴 제한 제거",
+      "exclusions": "후속 IMP의 기능, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. UI 및 실제 콘텐츠 전체 적용은 별도 작업.",
+      "completion": "정상 라운드 순서와 공격 초기화; 30턴 강제 패배 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-05; PM-01~08. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-011"
+    },
+    {
+      "id": "IMP-012",
+      "title": "[IMP-012] 공격·대상 선택·도발",
+      "milestone": "MS-02",
+      "type": "feature",
+      "areas": [
+        "core",
+        "battle"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T06"
+      ],
+      "test_refs": [
+        "T5-01",
+        "T5-02",
+        "T5-06",
+        "T5-10",
+        "T5-54",
+        "T6-01",
+        "T6-02",
+        "T6-04"
+      ],
+      "product_issue": true,
+      "scope": "- 공격 가능 여부와 횟수\n- 합법 대상 및 도발 우선\n- 무효 입력 거부",
+      "exclusions": "후속 IMP의 기능, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. UI 및 실제 콘텐츠 전체 적용은 별도 작업.",
+      "completion": "불법 대상 및 공격 불가 입력은 상태·난수·횟수 변경 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-05; RD-06; PM-01~08. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-012"
+    },
+    {
+      "id": "IMP-013",
+      "title": "[IMP-013] 피해·방어·반격",
+      "milestone": "MS-02",
+      "type": "feature",
+      "areas": [
+        "core",
+        "battle"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [
+        "T5-11",
+        "T5-12",
+        "T5-13",
+        "T5-14",
+        "T5-15",
+        "T5-16",
+        "T5-17",
+        "T5-19",
+        "T5-20",
+        "T5-22",
+        "T5-23",
+        "T5-52",
+        "T5-53",
+        "T6-21",
+        "T14-09",
+        "T21-11"
+      ],
+      "product_issue": true,
+      "scope": "- 공식 피해·DEF·Shield 산식\n- 직접 공격 및 반격 적격성\n- 피해 그룹과 반격 사전 계산",
+      "exclusions": "후속 IMP의 기능, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. UI 및 실제 콘텐츠 전체 적용은 별도 작업.",
+      "completion": "공식 산식과 경계 일치; 반격 예외 및 피해 그룹 검증. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-05; RD-06; RD-14; PM-01~08. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-013"
+    },
+    {
+      "id": "IMP-014",
+      "title": "[IMP-014] 사망 그룹 및 제거",
+      "milestone": "MS-02",
+      "type": "feature",
+      "areas": [
+        "core",
+        "battle"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [
+        "T5-18",
+        "T5-24",
+        "T5-25",
+        "T5-29",
+        "T5-31",
+        "T5-51",
+        "T5-58",
+        "T5-59",
+        "T5-73",
+        "T5-77"
+      ],
+      "product_issue": true,
+      "scope": "- 동일 피해 그룹 사망 확정\n- 제거 및 슬롯 예약\n- 사망 사건과 후속 효과 순서",
+      "exclusions": "후속 IMP의 기능, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. UI 및 실제 콘텐츠 전체 적용은 별도 작업.",
+      "completion": "사망 중복 없음; 예약 슬롯 보호 및 후속 효과 순서 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-05; RD-08; PM-01~08. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-014"
+    },
+    {
+      "id": "IMP-015",
+      "title": "[IMP-015] 적 대기열 및 즉시 충원",
+      "milestone": "MS-02",
+      "type": "feature",
+      "areas": [
+        "core",
+        "enemy"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T05",
+        "T06"
+      ],
+      "test_refs": [
+        "T5-26",
+        "T5-32",
+        "T5-33",
+        "T5-50",
+        "T5-55",
+        "T6-22"
+      ],
+      "product_issue": true,
+      "scope": "- 활성 적 및 대기열 예산\n- 예약 충원 우선\n- 즉시 충원 및 같은 라운드 행동 제한",
+      "exclusions": "후속 IMP의 기능, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. UI 및 실제 콘텐츠 전체 적용은 별도 작업.",
+      "completion": "A+Q≤10; 보스 제외; 예약 우선 및 신규 적 동일 라운드 행동 금지. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-05; RD-06; PM-01~08. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-015"
+    },
+    {
+      "id": "IMP-016A",
+      "title": "[IMP-016A] 적 AI 행동 예고",
+      "milestone": "MS-02",
+      "type": "feature",
+      "areas": [
+        "core",
+        "enemy"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T05"
+      ],
+      "test_refs": [
+        "T5-34",
+        "T5-35",
+        "T6-05",
+        "T6-06",
+        "T6-07",
+        "T6-13",
+        "T6-14",
+        "T6-16",
+        "T6-18",
+        "T6-26",
+        "T6-32"
+      ],
+      "product_issue": true,
+      "scope": "- 결정적 행동 예고 및 대상\n- Stun·Bind 등 상태 적격성\n- 읽기 전용 예고와 행동 ID",
+      "exclusions": "후속 IMP의 기능, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. UI 및 실제 콘텐츠 전체 적용은 별도 작업.",
+      "completion": "예고 조회 난수 소비 없음; Stun 시 행동 단계 진행 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-06; RD-16; PM-01~08. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-016A"
+    },
+    {
+      "id": "IMP-016B",
+      "title": "[IMP-016B] 적 행동 실행 및 재선택",
+      "milestone": "MS-02",
+      "type": "feature",
+      "areas": [
+        "core",
+        "enemy"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T05"
+      ],
+      "test_refs": [
+        "T5-36",
+        "T6-08",
+        "T6-10",
+        "T6-11",
+        "T6-12",
+        "T6-15",
+        "T6-17",
+        "T6-19",
+        "T6-20",
+        "T6-23",
+        "T6-31",
+        "T6-33"
+      ],
+      "product_issue": true,
+      "scope": "- 예고 행동 실행\n- 대상 소실 시 재선택 및 차단\n- 행동 단계 갱신과 신규 적 제한",
+      "exclusions": "후속 IMP의 기능, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. UI 및 실제 콘텐츠 전체 적용은 별도 작업.",
+      "completion": "예고와 실행 계약 일치; 무효 대상 및 상태 경계 처리. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-06; RD-16; PM-01~08. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-016B"
+    },
+    {
+      "id": "IMP-017",
+      "title": "[IMP-017] 보스 패턴 및 페이즈",
+      "milestone": "MS-02",
+      "type": "feature",
+      "areas": [
+        "core",
+        "enemy"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [
+        "T6-09",
+        "T6-28"
+      ],
+      "product_issue": true,
+      "scope": "- 보스 패턴 단계 및 페이즈 계약\n- 4층 처형 및 5층 페이즈 전환\n- 보스 사망 후 정착 및 승리",
+      "exclusions": "후속 IMP의 기능, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. UI 및 실제 콘텐츠 전체 적용은 별도 작업.",
+      "completion": "4층 처형과 5층 전환 공식 경계 검증; 하수인 잔존 시에도 보스 승리 계약 준수. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-05; RD-06; RD-16; PM-01~08. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-017"
+    },
+    {
+      "id": "IMP-018",
+      "title": "[IMP-018] 전투 시스템 통합 검증",
+      "milestone": "MS-02",
+      "type": "test",
+      "areas": [
+        "core",
+        "battle"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T03",
+        "T04",
+        "T05",
+        "T06"
+      ],
+      "test_refs": [
+        "T5-27",
+        "T5-38",
+        "T5-41",
+        "T5-63",
+        "T5-64",
+        "T5-72"
+      ],
+      "product_issue": true,
+      "scope": "- 전투 진입부터 종료까지 통합\n- 피해·사망·충원·AI·보스 연쇄\n- 결정성 및 오류 회귀",
+      "exclusions": "후속 IMP의 기능, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. UI 및 실제 콘텐츠 전체 적용은 별도 작업.",
+      "completion": "통합 시나리오 및 필수 회귀 통과; 비상 중단과 정상 종료 구분. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-05; RD-06; RD-22; PM-01~08. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-018"
+    },
+    {
+      "id": "IMP-073",
+      "title": "[IMP-073] 전투 포기 및 세션 종료",
+      "milestone": "MS-02",
+      "type": "feature",
+      "areas": [
+        "core",
+        "battle"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [
+        "T5-67",
+        "T5-68",
+        "T5-69",
+        "T5-71",
+        "T5-76",
+        "T13-13"
+      ],
+      "product_issue": true,
+      "scope": "- 안정 상태의 포기 요청\n- 미결 선택 요청 폐기\n- 정상 패배 정산 연결 및 비상 중단 분리",
+      "exclusions": "후속 IMP의 기능, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. UI 및 실제 콘텐츠 전체 적용은 별도 작업.",
+      "completion": "포기 시 JU·RNG·롤백 없음; 정산 1회 계약; 보상 및 이어하기 금지. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-05; RD-13; RD-19; PM-01~08. 세부 절 및 정책 번호는 Ready 전 대조.",
+      "ready_check": "IMP-073"
+    },
+    {
+      "id": "IMP-019",
+      "title": "[IMP-019] 클래스 및 플레이어 상태",
+      "milestone": "MS-03",
+      "type": "feature",
+      "areas": [
+        "core",
+        "battle"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T06"
+      ],
+      "test_refs": [
+        "T8-17",
+        "T8-18",
+        "T8-24",
+        "T8-25",
+        "T8-26",
+        "T8-30",
+        "T9-23"
+      ],
+      "product_issue": true,
+      "scope": "- NEC/ELE/BEA/HOL 클래스 상태 및 권한 검사\n- NEU 플레이 불가 및 언락 기록 계약\n- HP·클래스별 시작 상태 계약",
+      "exclusions": "후속 IMP의 콘텐츠 전체 적용, UI, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. 선행 계약만 사용하며 후속 기능을 선행 구현하지 않음.",
+      "completion": "클래스 권한 위반 거부; NEU 선택 불가; 시작 상태 정의와 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-07; RD-08; RD-09; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-019"
+    },
+    {
+      "id": "IMP-020",
+      "title": "[IMP-020] Crystal 자원 관리",
+      "milestone": "MS-03",
+      "type": "feature",
+      "areas": [
+        "core",
+        "card"
+      ],
+      "priority": "P1",
+      "size": "S",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T06"
+      ],
+      "test_refs": [
+        "T7-06",
+        "T7-07",
+        "T7-12",
+        "T7-37"
+      ],
+      "product_issue": true,
+      "scope": "- 기본 Crystal 3 및 예약 증감\n- 비용 검증과 단일 차감\n- 턴 경계 이월 금지 및 음수 방지",
+      "exclusions": "후속 IMP의 콘텐츠 전체 적용, UI, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. 선행 계약만 사용하며 후속 기능을 선행 구현하지 않음.",
+      "completion": "비용 부족 무변경; 0비용 허용; 예약 +1이면 4, -2이면 1. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-07; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-020"
+    },
+    {
+      "id": "IMP-021",
+      "title": "[IMP-021] 덱·드로우·손패·버림",
+      "milestone": "MS-03",
+      "type": "feature",
+      "areas": [
+        "core",
+        "card"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T05",
+        "T06"
+      ],
+      "test_refs": [
+        "T7-01",
+        "T7-02",
+        "T7-03",
+        "T7-04",
+        "T7-05",
+        "T7-33"
+      ],
+      "product_issue": true,
+      "scope": "- 런 덱 원본과 전투 인스턴스 분리\n- 결정적 셔플 및 재순환\n- 손패 상한 10 및 영역 단일성",
+      "exclusions": "후속 IMP의 콘텐츠 전체 적용, UI, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. 선행 계약만 사용하며 후속 기능을 선행 구현하지 않음.",
+      "completion": "동일 시드 순서 동일; 초과 일반 카드 버림; 빈 덱 벌칙 없음; 사용 중 카드 재순환 제외. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-07; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-021"
+    },
+    {
+      "id": "IMP-022",
+      "title": "[IMP-022] 공통 카드 사용 및 효과 실행",
+      "milestone": "MS-03",
+      "type": "feature",
+      "areas": [
+        "core",
+        "card"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [
+        "T7-08",
+        "T7-30",
+        "T7-34",
+        "T7-38"
+      ],
+      "product_issue": true,
+      "scope": "- 몬스터·스킬·저주 타입 계약\n- 사전 검증과 비용/효과/최종 이동\n- JU-1/JU-2 중간 선택 및 중복 차단\n- 다중 타격 대상 고정",
+      "exclusions": "후속 IMP의 콘텐츠 전체 적용, UI, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. 선행 계약만 사용하며 후속 기능을 선행 구현하지 않음.",
+      "completion": "취소 및 거부 무변경; 중간 선택 비용·최종 이동 1회; 죽은 후속 타격 대상 재선택 금지; 시스템 JU 선택 금지. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-07; RD-08; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-022"
+    },
+    {
+      "id": "IMP-023",
+      "title": "[IMP-023] 몬스터 생성 및 소환",
+      "milestone": "MS-03",
+      "type": "feature",
+      "areas": [
+        "core",
+        "monster"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [
+        "T7-09",
+        "T7-10",
+        "T7-11",
+        "T7-35",
+        "T8-05",
+        "T8-15",
+        "T8-16",
+        "T8-39"
+      ],
+      "product_issue": true,
+      "scope": "- 빈 슬롯 및 카드 연결\n- 토큰 생성 요청/실제 수량\n- 사망 카드 이동과 재소환 새 ID\n- 등장 라운드 공격 제한",
+      "exclusions": "후속 IMP의 콘텐츠 전체 적용, UI, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. 선행 계약만 사용하며 후속 기능을 선행 구현하지 않음.",
+      "completion": "만석 일반 소환 거부; 토큰은 빈 슬롯만 생성하고 사망 시 카드 이동 없음; 재소환 최대 HP 및 상태 초기화. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-07; RD-08; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-023"
+    },
+    {
+      "id": "IMP-024A",
+      "title": "[IMP-024A] NEC 희생 및 사망 효과",
+      "milestone": "MS-03",
+      "type": "feature",
+      "areas": [
+        "core",
+        "monster",
+        "card"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [
+        "T8-01",
+        "T8-02",
+        "T8-03",
+        "T8-04",
+        "T8-06",
+        "T8-07",
+        "T8-08",
+        "T8-09",
+        "T8-10",
+        "T8-12",
+        "T8-13",
+        "T8-14",
+        "T8-19",
+        "T8-20",
+        "T8-21",
+        "T8-41"
+      ],
+      "product_issue": true,
+      "scope": "- 필수 희생 대상과 예약 슬롯\n- 비용→희생→보상 순서\n- 실제 희생 수 및 사망 트리거\n- 실패 및 비상 중단 경계",
+      "exclusions": "후속 IMP의 콘텐츠 전체 적용, UI, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. 선행 계약만 사용하며 후속 기능을 선행 구현하지 않음.",
+      "completion": "예약 침범 및 잔존 없음; 처치 효과 미발동; 공통 Crystal 보상 없음; 무효 직접 희생 금지. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-08; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-024A"
+    },
+    {
+      "id": "IMP-024B",
+      "title": "[IMP-024B] HOL 회복 및 부활",
+      "milestone": "MS-03",
+      "type": "feature",
+      "areas": [
+        "core",
+        "monster",
+        "card"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [
+        "T7-32",
+        "T8-22",
+        "T8-27",
+        "T8-28",
+        "T8-29",
+        "T8-31",
+        "T8-32",
+        "T8-33",
+        "T8-34",
+        "T8-35",
+        "T8-36",
+        "T8-37",
+        "T8-38",
+        "T8-42"
+      ],
+      "product_issue": true,
+      "scope": "- 회복 요청/실제/초과 기록 및 HP0 확정 보호\n- 사망 표식 카드 부활 및 새 개체\n- 부활 대상·빈 슬롯 검증\n- OnSummon 제외 및 재사망 처리",
+      "exclusions": "후속 IMP의 콘텐츠 전체 적용, UI, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. 선행 계약만 사용하며 후속 기능을 선행 구현하지 않음.",
+      "completion": "사망 확정 대상 회복 불가; 부활 카드 이동 1회; 토큰/Exhaust/융합 결과 제외; 부활 라운드 공격 금지; 대상 추가 비용 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-08; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-024B"
+    },
+    {
+      "id": "IMP-025A",
+      "title": "[IMP-025A] ELE 융합",
+      "milestone": "MS-03",
+      "type": "feature",
+      "areas": [
+        "core",
+        "monster",
+        "card"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [
+        "T7-31",
+        "T8-11",
+        "T9-01",
+        "T9-02",
+        "T9-03",
+        "T9-04",
+        "T9-05",
+        "T9-06",
+        "T9-07",
+        "T9-08",
+        "T9-09",
+        "T9-10",
+        "T9-11",
+        "T9-20",
+        "T9-21",
+        "T9-22",
+        "T9-24",
+        "T21-02"
+      ],
+      "product_issue": true,
+      "scope": "- 전장 융합 및 만석 손패 융합\n- 레시피·재료·예약 슬롯 검증\n- 재료 제거 및 결과 카드 수명\n- 원본 런 덱 복원",
+      "exclusions": "후속 IMP의 콘텐츠 전체 적용, UI, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. 선행 계약만 사용하며 후속 기능을 선행 구현하지 않음.",
+      "completion": "재료 제거에 사망/처치/희생 효과 없음; 결과 중복 없음; 손패 결과 유지 및 순환 요청 제거; 결과 배치 라운드 기본 공격 금지. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-09; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-025A"
+    },
+    {
+      "id": "IMP-025B",
+      "title": "[IMP-025B] BEA 진화",
+      "milestone": "MS-03",
+      "type": "feature",
+      "areas": [
+        "core",
+        "monster"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [
+        "T9-12",
+        "T9-13",
+        "T9-14",
+        "T9-15",
+        "T9-16",
+        "T9-17"
+      ],
+      "product_issue": true,
+      "scope": "- 생존 라운드 계수와 진화 순서\n- 동일 개체 및 카드 연결 유지\n- HP·상태·공격 소비 유지 및 오라 교체\n- 첫 늑대 진화 90/10 Core RNG",
+      "exclusions": "후속 IMP의 콘텐츠 전체 적용, UI, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. 선행 계약만 사용하며 후속 기능을 선행 구현하지 않음.",
+      "completion": "소환 라운드 계수 0; 사망 후보 제외; 진화 자체 소환/사망 사건 없음; 원래 카드 재소환/부활 정의 복귀. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-09; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-025B"
+    },
+    {
+      "id": "IMP-026A",
+      "title": "[IMP-026A] 전투 상태이상 및 Shield",
+      "milestone": "MS-03",
+      "type": "feature",
+      "areas": [
+        "core",
+        "status"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [
+        "T10-01",
+        "T10-02",
+        "T10-03",
+        "T10-04",
+        "T10-05",
+        "T10-06",
+        "T10-07",
+        "T10-27",
+        "T10-30",
+        "T21-09",
+        "T21-10",
+        "T21-11"
+      ],
+      "product_issue": true,
+      "scope": "- Burn/Poison 및 기간·스택 제한\n- Shield 일반/적 단계 합산 상한 99\n- Stun/Bind/Weak 등 행동 및 틱 경계\n- 상태 수명 키와 재부여",
+      "exclusions": "후속 IMP의 콘텐츠 전체 적용, UI, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. 선행 계약만 사용하며 후속 기능을 선행 구현하지 않음.",
+      "completion": "스택 상한 20 및 Shield 99; 틱 제거/재부여 구분; Bind 직접 공격만 차단, Stun 능동 행동 차단, 반격 유지. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-10; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-026A"
+    },
+    {
+      "id": "IMP-026B",
+      "title": "[IMP-026B] 노드 버프·층 디버프·정화",
+      "milestone": "MS-03",
+      "type": "feature",
+      "areas": [
+        "core",
+        "status",
+        "run"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [
+        "T10-11",
+        "T10-12",
+        "T10-13",
+        "T10-14",
+        "T10-15",
+        "T10-16",
+        "T10-17",
+        "T10-18",
+        "T10-19",
+        "T10-20",
+        "T10-23",
+        "T10-29"
+      ],
+      "product_issue": true,
+      "scope": "- 노드 버프 기간 1/2/3 및 70/25/5 추첨\n- 완료 시 기존 기간만 차감\n- 층 디버프 획득·정상 정산·층 이동 제거\n- 휴식 정화 계약",
+      "exclusions": "후속 IMP의 콘텐츠 전체 적용, UI, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. 선행 계약만 사용하며 후속 기능을 선행 구현하지 않음.",
+      "completion": "취소 난수 0; 신규 버프 획득 노드 차감 없음; 완료 중복 차감 없음; 정화 실패 기회 미소비; 저주 카드 이동 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-10; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-026B"
+    },
+    {
+      "id": "IMP-026C",
+      "title": "[IMP-026C] 고유 능력·오라·효과 출처",
+      "milestone": "MS-03",
+      "type": "feature",
+      "areas": [
+        "core",
+        "status",
+        "monster"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [
+        "T10-08",
+        "T10-09",
+        "T10-10",
+        "T10-28"
+      ],
+      "product_issue": true,
+      "scope": "- 원천/대상/효과별 지속 효과 식별\n- 오라 및 구독 적용·해제\n- 진화·제거·부활 시 재평가\n- 일회성 발동과 지속 적용 분리",
+      "exclusions": "후속 IMP의 콘텐츠 전체 적용, UI, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. 선행 계약만 사용하며 후속 기능을 선행 구현하지 않음.",
+      "completion": "원천 제거 시 해당 몫만 제거; 독립 상태 유지; 재평가 일회성 효과 중복 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-10; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-026C"
+    },
+    {
+      "id": "IMP-027",
+      "title": "[IMP-027] 플레이어 시스템 통합 검증",
+      "milestone": "MS-03",
+      "type": "test",
+      "areas": [
+        "core",
+        "battle",
+        "card",
+        "monster",
+        "status"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T03",
+        "T04",
+        "T05",
+        "T06"
+      ],
+      "test_refs": [
+        "T7-36",
+        "T7-39",
+        "T8-40",
+        "T9-18",
+        "T9-19",
+        "T10-25",
+        "T10-26"
+      ],
+      "product_issue": true,
+      "scope": "- 네 클래스 실제 핸들러 통합\n- 카드 영역 및 JU 정착 불변식\n- 결정성·비상 중단·전투 종료 회귀\n- 교차 클래스 권한 검증",
+      "exclusions": "후속 IMP의 콘텐츠 전체 적용, UI, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. 선행 계약만 사용하며 후속 기능을 선행 구현하지 않음.",
+      "completion": "같은 시드/입력 사건 및 ID 동일; 비상 중단 저장/정산 없음; 런 덱 원본 유지; 필수 회귀 통과. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-07; RD-08; RD-09; RD-10; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-027"
+    },
+    {
+      "id": "IMP-074",
+      "title": "[IMP-074] 카드 키워드 및 임시 카드 수명",
+      "milestone": "MS-03",
+      "type": "feature",
+      "areas": [
+        "core",
+        "card"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [
+        "T7-13",
+        "T7-14",
+        "T7-15",
+        "T7-16",
+        "T7-17",
+        "T7-18",
+        "T7-19",
+        "T7-20",
+        "T7-21",
+        "T7-22",
+        "T7-23",
+        "T7-24",
+        "T7-25",
+        "T7-26",
+        "T7-27",
+        "T7-28",
+        "T7-29",
+        "T10-21",
+        "T10-22"
+      ],
+      "product_issue": true,
+      "scope": "- Exhaust/Ethereal/Echo 처리 우선순위\n- Echo 예약·복제·비용·손패 초과\n- 전투 생성 저주와 런 저주 구분\n- 전투 종료 임시 카드 정리",
+      "exclusions": "후속 IMP의 콘텐츠 전체 적용, UI, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. 선행 계약만 사용하며 후속 기능을 선행 구현하지 않음.",
+      "completion": "Echo 복제 재예약 없음; 복제 비용 정의값; 초과 복제 제거; Exhaust 전투 한정; 전투 저주 런 덱 미편입. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-07; RD-10; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-074"
+    },
+    {
+      "id": "IMP-075",
+      "title": "[IMP-075] 원소 변환 및 카드 형태 유지",
+      "milestone": "MS-03",
+      "type": "feature",
+      "areas": [
+        "core",
+        "card",
+        "monster"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [
+        "T21-02"
+      ],
+      "product_issue": true,
+      "scope": "- ELE 단일 원소 변환 권한 및 적용\n- 전투 카드 순환 중 변환 형태 유지\n- 융합 결과에 원소 부여 상속 금지\n- 전투 종료 원본 복원",
+      "exclusions": "후속 IMP의 콘텐츠 전체 적용, UI, 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합. 선행 계약만 사용하며 후속 기능을 선행 구현하지 않음.",
+      "completion": "비정령 대상 허용 규칙 및 1회 부여 준수; 순환 시 형태 유지; 융합 상속 없음; 원본 런 덱 불변. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-07; RD-09; RD-15; RD-21; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-075"
+    },
+    {
+      "id": "IMP-028",
+      "title": "[IMP-028] 런 상태 및 시작",
+      "milestone": "MS-04",
+      "type": "feature",
+      "areas": [
+        "core",
+        "run"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 런 ID 및 초기 상태\n- 클래스 선택과 시작 덱 계약\n- 프로필 조회 인터페이스",
+      "exclusions": "후속 콘텐츠 전체 적용, UI, 실제 파일 저장 구현(별도 MS-06), 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합.",
+      "completion": "해금된 클래스만 시작; 미완료 정산 시 신규 런 차단; 초기 HP80 및 Crystal3 계약. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-11; RD-13; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-028"
+    },
+    {
+      "id": "IMP-029A",
+      "title": "[IMP-029A] 5층 45노드 맵 생성",
+      "milestone": "MS-04",
+      "type": "feature",
+      "areas": [
+        "core",
+        "run"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T05"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 층별 9노드 단일 경로\n- 전체 맵 최초 1회 생성\n- Core RNG로 허용 슬롯 배치",
+      "exclusions": "후속 콘텐츠 전체 적용, UI, 실제 파일 저장 구현(별도 MS-06), 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합.",
+      "completion": "45노드, 일반15 정예5 보스5 휴식10 이벤트6 상점4; 허용 배치 48종; 동일 시드 동일 맵. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-11; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-029A"
+    },
+    {
+      "id": "IMP-029B",
+      "title": "[IMP-029B] 노드 및 층 이동",
+      "milestone": "MS-04",
+      "type": "feature",
+      "areas": [
+        "core",
+        "run"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T05",
+        "T06"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 효과 확정과 노드 완료 분리\n- 노드 완료 중복 방지\n- 층 종료 처리 및 버프 제거",
+      "exclusions": "후속 콘텐츠 전체 적용, UI, 실제 파일 저장 구현(별도 MS-06), 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합.",
+      "completion": "효과① 이후 완료②; 기간 차감 1회; F1~4 층 이동 최대 HP 재계산 및 완전 회복; F5 회복 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-10; RD-11; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-029B"
+    },
+    {
+      "id": "IMP-030A",
+      "title": "[IMP-030A] 카드·골드·회복·TOP 보상",
+      "milestone": "MS-04",
+      "type": "feature",
+      "areas": [
+        "core",
+        "run"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 일반·정예·보스 보상 분기\n- 후보 고정 및 선택 계약\n- TOP 중복 획득 방지",
+      "exclusions": "후속 콘텐츠 전체 적용, UI, 실제 파일 저장 구현(별도 MS-06), 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합.",
+      "completion": "일반 클래스 카드 3후보; 정예 유물 추가; F3 TOP 필수; F5 보상 없음; 층 골드 40/60/80/100/120 기준. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-11; RD-12; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-030A"
+    },
+    {
+      "id": "IMP-030B",
+      "title": "[IMP-030B] 유물 획득 및 보유 관리",
+      "milestone": "MS-04",
+      "type": "feature",
+      "areas": [
+        "core",
+        "run"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [
+        "T21-12"
+      ],
+      "product_issue": true,
+      "scope": "- 유물 소유권 및 획득 후보\n- 층별 보스 풀\n- 중복 및 고갈 처리",
+      "exclusions": "후속 콘텐츠 전체 적용, UI, 실제 파일 저장 구현(별도 MS-06), 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합.",
+      "completion": "보스 풀 F1 B01~04, F2 B01/B03/B04, F3~4 B01/B04; F5 없음; 고갈 시 대체 골드 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-12; RD-17; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-030B"
+    },
+    {
+      "id": "IMP-031",
+      "title": "[IMP-031] 상점·경제·카드 제거",
+      "milestone": "MS-04",
+      "type": "feature",
+      "areas": [
+        "core",
+        "run"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 상품 후보와 구매 검증\n- 골드 차감 및 제거\n- 방문별 제한",
+      "exclusions": "후속 콘텐츠 전체 적용, UI, 실제 파일 저장 구현(별도 MS-06), 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합.\n소비형 아이템 시스템 제외 준수 확인. 레거시 코드 삭제 결정은 별도 승인 대상이다.",
+      "completion": "카드3×35G, 유물1×60G, 버프1×25G, 제거30G 1회; 잔액 부족 무변경; 영구 덱 0 패배 처리. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-12; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.\nRP-06-F83 승인 추적 · 상점 제외 범위.",
+      "ready_check": "IMP-031"
+    },
+    {
+      "id": "IMP-032A",
+      "title": "[IMP-032A] 이벤트 시스템",
+      "milestone": "MS-04",
+      "type": "feature",
+      "areas": [
+        "core",
+        "run"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [
+        "T21-14",
+        "T21-15",
+        "T21-13"
+      ],
+      "product_issue": true,
+      "scope": "- 8개 이벤트 실행 계약\n- 선택 후보 고정\n- 비용·효과 및 중복 방지",
+      "exclusions": "후속 콘텐츠 전체 적용, UI, 실제 파일 저장 구현(별도 MS-06), 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합.",
+      "completion": "취소 무변경; 유효 선택 1회; 치명 선택 확인 계약; 특수 전투는 076에 위임. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-12; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-032A"
+    },
+    {
+      "id": "IMP-032B",
+      "title": "[IMP-032B] 휴식·버프·정화",
+      "milestone": "MS-04",
+      "type": "feature",
+      "areas": [
+        "core",
+        "run"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 휴식 선택 및 회복\n- 버프 선택\n- 층 디버프 정화",
+      "exclusions": "후속 콘텐츠 전체 적용, UI, 실제 파일 저장 구현(별도 MS-06), 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합.",
+      "completion": "최대 HP 기준 30% 내림 회복; 버프 3종; 정화 1개; 무효·취소 기회 미소비. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-10; RD-12; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-032B"
+    },
+    {
+      "id": "IMP-033A",
+      "title": "[IMP-033A] 런 종료·정산·영수증",
+      "milestone": "MS-04",
+      "type": "feature",
+      "areas": [
+        "core",
+        "meta"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 승리·패배·포기·오류 구분\n- 정산 대상 및 영수증 계약\n- 중복 정산 방지",
+      "exclusions": "후속 콘텐츠 전체 적용, UI, 실제 파일 저장 구현(별도 MS-06), 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합.",
+      "completion": "정상 종료 정산 1회; 비상 중단 정산 없음; 미완료 정산 신규 런 차단; 파일 기록은 048 담당. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-13; RD-19; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-033A"
+    },
+    {
+      "id": "IMP-033B",
+      "title": "[IMP-033B] 통계·시간·결과 스냅샷",
+      "milestone": "MS-04",
+      "type": "feature",
+      "areas": [
+        "core",
+        "run"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 런 통계 누적\n- 시간 측정 계약\n- 종료 결과 불변 스냅샷",
+      "exclusions": "후속 콘텐츠 전체 적용, UI, 실제 파일 저장 구현(별도 MS-06), 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합.",
+      "completion": "동일 사건 중복 집계 없음; 종료 결과 고정; UI 조회 무변경. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-13; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-033B"
+    },
+    {
+      "id": "IMP-034A",
+      "title": "[IMP-034A] 프로필·클래스 해금",
+      "milestone": "MS-04",
+      "type": "feature",
+      "areas": [
+        "core",
+        "meta"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T06"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 클래스별 클리어 기록\n- 순차 해금\n- 프로필 갱신 계약",
+      "exclusions": "후속 콘텐츠 전체 적용, UI, 실제 파일 저장 구현(별도 MS-06), 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합.\nNEU 전용 기능 개발은 Post-MVP 범위다.",
+      "completion": "NEC→ELE→BEA→HOL→NEU 기록; NEU 플레이 불가; 영구 성장·재화 없음; 기본 난이도만. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-13; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.\nRP-06-F110 승인 추적 · NEU 해금 기록.",
+      "ready_check": "IMP-034A"
+    },
+    {
+      "id": "IMP-034B",
+      "title": "[IMP-034B] 업적 관리",
+      "milestone": "MS-04",
+      "type": "feature",
+      "areas": [
+        "core",
+        "meta"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T06"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 업적 판정 및 중복 방지\n- 승인된 업적 범위 검사\n- 프로필 기록 계약",
+      "exclusions": "후속 콘텐츠 전체 적용, UI, 실제 파일 저장 구현(별도 MS-06), 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합.",
+      "completion": "ACH_CLEAR_F1/F5 후보의 공식 승인 범위 확인; 보류 10종 미구현; 중복 지급 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-13; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-034B"
+    },
+    {
+      "id": "IMP-035",
+      "title": "[IMP-035] 런·프로필 통합 검증",
+      "milestone": "MS-04",
+      "type": "test",
+      "areas": [
+        "core",
+        "run"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T03",
+        "T04",
+        "T05",
+        "T06"
+      ],
+      "test_refs": [
+        "T8-23"
+      ],
+      "product_issue": true,
+      "scope": "- 45노드 흐름 통합\n- 보상·상점·휴식·이벤트·정산 연결\n- 공통 플레이어 회복 검증",
+      "exclusions": "후속 콘텐츠 전체 적용, UI, 실제 파일 저장 구현(별도 MS-06), 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합.",
+      "completion": "NEC 포함 모든 클래스의 휴식·승리·층 이동·이벤트 회복 허용(T8-23); 정상 정산 1회; 오류 경로 분리. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-08; RD-11; RD-12; RD-13; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-035"
+    },
+    {
+      "id": "IMP-076",
+      "title": "[IMP-076] 이벤트 특수 전투",
+      "milestone": "MS-04",
+      "type": "feature",
+      "areas": [
+        "core",
+        "run"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T05",
+        "T06"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 동일 이벤트 노드 내 전투 연결\n- 진입 체크포인트 계약\n- 후보 및 정산 중복 방지",
+      "exclusions": "후속 콘텐츠 전체 적용, UI, 실제 파일 저장 구현(별도 MS-06), 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합.",
+      "completion": "영혼 감옥 ENC.F{floor}.N3 계약; 이벤트 노드 중복 완료·보상 없음; 오류 시 진입 상태 보호. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-11; RD-12; RD-19; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-076"
+    },
+    {
+      "id": "IMP-077",
+      "title": "[IMP-077] 유물 효과 실행 및 제한",
+      "milestone": "MS-04",
+      "type": "feature",
+      "areas": [
+        "core",
+        "battle"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T06"
+      ],
+      "test_refs": [
+        "T21-12"
+      ],
+      "product_issue": true,
+      "scope": "- 유물 효과 출처 및 발동 조건\n- Round/Combat 등 제한 범위\n- 클래스 권한 및 실제 효과량 검증",
+      "exclusions": "후속 콘텐츠 전체 적용, UI, 실제 파일 저장 구현(별도 MS-06), 미승인 설계·데이터·패키지 변경, 레거시 일괄 병합.",
+      "completion": "철 조각 실제 Shield 증가 첫 적격 아군 1회/라운드 상한99; B01 첫 피격 고정 감소 최소1 1회/전투; 우회 클래스 효과 거부. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-10; RD-17; RD-18; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-077"
+    },
+    {
+      "id": "IMP-038",
+      "title": "[IMP-038] 클래스 및 시작 덱",
+      "milestone": "MS-05",
+      "type": "feature",
+      "areas": [
+        "card",
+        "data"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T07"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 클래스 정의\n- 시작 카드 및 몬스터 참조\n- 시작 덱 구성 검증",
+      "exclusions": "미승인 밸런스·스키마·설계 변경, 신규 Core 기능 임의 구현, 아트/UI 제작, 레거시 데이터 일괄 복사. 불일치는 별도 보고.",
+      "completion": "4개 플레이 클래스, HP80·Crystal3·덱10·손패5; 시작 몬스터 5장, 클래스 스킬2장, 공용3장; NEU 플레이 제외. 승인 데이터와 ID·수치·효과·참조 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-14, RD-15; RD-18; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-038"
+    },
+    {
+      "id": "IMP-039A",
+      "title": "[IMP-039A] NEC 카드",
+      "milestone": "MS-05",
+      "type": "feature",
+      "areas": [
+        "card",
+        "data"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T07"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- NEC 카드 정의\n- 희생 조건 및 보상 참조\n- 클래스 권한 검증",
+      "exclusions": "미승인 밸런스·스키마·설계 변경, 신규 Core 기능 임의 구현, 아트/UI 제작, 레거시 데이터 일괄 복사. 불일치는 별도 보고.",
+      "completion": "승인 카드 ID·비용·효과 일치; 희생 전용 효과의 공용 우회 금지. 승인 데이터와 ID·수치·효과·참조 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-07, RD-08, RD-15; RD-18; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-039A"
+    },
+    {
+      "id": "IMP-039B",
+      "title": "[IMP-039B] ELE 카드",
+      "milestone": "MS-05",
+      "type": "feature",
+      "areas": [
+        "card",
+        "data"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T07"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- ELE 카드 정의\n- 융합 및 원소 효과 참조\n- 클래스 권한 검증",
+      "exclusions": "미승인 밸런스·스키마·설계 변경, 신규 Core 기능 임의 구현, 아트/UI 제작, 레거시 데이터 일괄 복사. 불일치는 별도 보고.",
+      "completion": "승인 비용·효과·레시피 참조 일치; 원소 변환 계약 검증. 승인 데이터와 ID·수치·효과·참조 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-07, RD-09, RD-15; RD-18; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-039B"
+    },
+    {
+      "id": "IMP-039C",
+      "title": "[IMP-039C] BEA 카드",
+      "milestone": "MS-05",
+      "type": "feature",
+      "areas": [
+        "card",
+        "data"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T07"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- BEA 카드 정의\n- 진화 관련 효과 참조\n- 클래스 권한 검증",
+      "exclusions": "미승인 밸런스·스키마·설계 변경, 신규 Core 기능 임의 구현, 아트/UI 제작, 레거시 데이터 일괄 복사. 불일치는 별도 보고.",
+      "completion": "승인 비용·효과 일치; 타 클래스 전용 효과 금지. 승인 데이터와 ID·수치·효과·참조 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-07, RD-09, RD-15; RD-18; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-039C"
+    },
+    {
+      "id": "IMP-039D",
+      "title": "[IMP-039D] HOL 카드",
+      "milestone": "MS-05",
+      "type": "feature",
+      "areas": [
+        "card",
+        "data"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T07"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- HOL 카드 정의\n- 회복 및 부활 효과 참조\n- 클래스 권한 검증",
+      "exclusions": "미승인 밸런스·스키마·설계 변경, 신규 Core 기능 임의 구현, 아트/UI 제작, 레거시 데이터 일괄 복사. 불일치는 별도 보고.",
+      "completion": "회복·부활 권한 및 대상 계약 일치; 지정 Exhaust만 적용. 승인 데이터와 ID·수치·효과·참조 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-07, RD-08, RD-15; RD-18; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-039D"
+    },
+    {
+      "id": "IMP-039E",
+      "title": "[IMP-039E] 공용 카드 및 저주",
+      "milestone": "MS-05",
+      "type": "feature",
+      "areas": [
+        "card",
+        "data"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T07"
+      ],
+      "test_refs": [
+        "T21-09",
+        "T21-10",
+        "T21-11"
+      ],
+      "product_issue": true,
+      "scope": "- 공용 카드 정의\n- 저주 5종 정의\n- 키워드 및 권한 검증",
+      "exclusions": "미승인 밸런스·스키마·설계 변경, 신규 Core 기능 임의 구현, 아트/UI 제작, 레거시 데이터 일괄 복사. 불일치는 별도 보고.",
+      "completion": "클래스 전용 우회 금지; 전투 생성 저주와 런 저주 구분. 승인 데이터와 ID·수치·효과·참조 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-07, RD-10, RD-15; RD-18; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-039E"
+    },
+    {
+      "id": "IMP-040A",
+      "title": "[IMP-040A] NEC 몬스터 및 토큰",
+      "milestone": "MS-05",
+      "type": "feature",
+      "areas": [
+        "monster",
+        "data"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T07"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- NEC 몬스터 정의\n- 토큰 참조\n- 사망 효과 데이터",
+      "exclusions": "미승인 밸런스·스키마·설계 변경, 신규 Core 기능 임의 구현, 아트/UI 제작, 레거시 데이터 일괄 복사. 불일치는 별도 보고.",
+      "completion": "토큰은 카드 순환 대상 아님; 승인 스탯 및 효과 참조 일치. 승인 데이터와 ID·수치·효과·참조 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-08, RD-15; RD-18; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-040A"
+    },
+    {
+      "id": "IMP-040B",
+      "title": "[IMP-040B] ELE 몬스터 및 융합",
+      "milestone": "MS-05",
+      "type": "feature",
+      "areas": [
+        "monster",
+        "data"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T07"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- ELE 몬스터 정의\n- 융합 레시피 및 결과\n- 원소 참조",
+      "exclusions": "미승인 밸런스·스키마·설계 변경, 신규 Core 기능 임의 구현, 아트/UI 제작, 레거시 데이터 일괄 복사. 불일치는 별도 보고.",
+      "completion": "승인 융합 7종 및 원소 변환 참조 일치; 융합 결과 재료 금지. 승인 데이터와 ID·수치·효과·참조 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-09, RD-15; RD-18; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-040B"
+    },
+    {
+      "id": "IMP-040C",
+      "title": "[IMP-040C] BEA 몬스터 및 진화",
+      "milestone": "MS-05",
+      "type": "feature",
+      "areas": [
+        "monster",
+        "data"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T07"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- BEA 몬스터 정의\n- 진화 단계 및 조건\n- 단계별 효과 참조",
+      "exclusions": "미승인 밸런스·스키마·설계 변경, 신규 Core 기능 임의 구현, 아트/UI 제작, 레거시 데이터 일괄 복사. 불일치는 별도 보고.",
+      "completion": "승인 진화 8종; 늑대 첫 진화 90/10 Core RNG; 단계 참조 유효. 승인 데이터와 ID·수치·효과·참조 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-09, RD-15; RD-18; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-040C"
+    },
+    {
+      "id": "IMP-040D",
+      "title": "[IMP-040D] HOL 몬스터",
+      "milestone": "MS-05",
+      "type": "feature",
+      "areas": [
+        "monster",
+        "data"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T07"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- HOL 몬스터 정의\n- 회복 및 부활 효과 참조\n- 스탯 검증",
+      "exclusions": "미승인 밸런스·스키마·설계 변경, 신규 Core 기능 임의 구현, 아트/UI 제작, 레거시 데이터 일괄 복사. 불일치는 별도 보고.",
+      "completion": "승인 스탯·권한·효과 일치; 부활 후보 규칙 위반 없음. 승인 데이터와 ID·수치·효과·참조 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-08, RD-15; RD-18; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-040D"
+    },
+    {
+      "id": "IMP-040E",
+      "title": "[IMP-040E] 공용 몬스터",
+      "milestone": "MS-05",
+      "type": "feature",
+      "areas": [
+        "monster",
+        "data"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T07"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 공용 몬스터 정의\n- 카드 연결 및 효과 참조\n- 스탯 검증",
+      "exclusions": "미승인 밸런스·스키마·설계 변경, 신규 Core 기능 임의 구현, 아트/UI 제작, 레거시 데이터 일괄 복사. 불일치는 별도 보고.",
+      "completion": "승인 스탯·ID 일치; 클래스 전용 효과 우회 없음. 승인 데이터와 ID·수치·효과·참조 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-15; RD-18; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-040E"
+    },
+    {
+      "id": "IMP-041A",
+      "title": "[IMP-041A] 일반·정예 적",
+      "milestone": "MS-05",
+      "type": "feature",
+      "areas": [
+        "enemy",
+        "data"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T07"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 일반 및 정예 적 정의\n- 행동 패턴 참조\n- 대상 및 상태 조건",
+      "exclusions": "미승인 밸런스·스키마·설계 변경, 신규 Core 기능 임의 구현, 아트/UI 제작, 레거시 데이터 일괄 복사. 불일치는 별도 보고.",
+      "completion": "승인 적 스탯·행동 참조 일치; Stun/Bind 계약과 일치. 승인 데이터와 ID·수치·효과·참조 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-16; RD-18; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-041A"
+    },
+    {
+      "id": "IMP-041B",
+      "title": "[IMP-041B] 보스 및 패턴",
+      "milestone": "MS-05",
+      "type": "feature",
+      "areas": [
+        "enemy",
+        "data"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T07"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 보스 5종 정의\n- 페이즈 및 행동 단계\n- 처형 및 특수 효과 참조",
+      "exclusions": "미승인 밸런스·스키마·설계 변경, 신규 Core 기능 임의 구현, 아트/UI 제작, 레거시 데이터 일괄 복사. 불일치는 별도 보고.",
+      "completion": "B4 단계3/6/9 HP50% 이하 처형; B5 HP50/25 페이즈 및 단계별 AoE4 계약 검증. 승인 데이터와 ID·수치·효과·참조 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-16; RD-18; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-041B"
+    },
+    {
+      "id": "IMP-041C",
+      "title": "[IMP-041C] 전투 인카운터",
+      "milestone": "MS-05",
+      "type": "feature",
+      "areas": [
+        "enemy",
+        "data"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T07"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 인카운터 정의\n- 층 및 전투 유형 참조\n- 적 배치 및 대기열 검증",
+      "exclusions": "미승인 밸런스·스키마·설계 변경, 신규 Core 기능 임의 구현, 아트/UI 제작, 레거시 데이터 일괄 복사. 불일치는 별도 보고.",
+      "completion": "승인 인카운터25종; 활성 적+대기열 최대10, 독립 보스 제외; 모든 적 참조 유효. 승인 데이터와 ID·수치·효과·참조 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-11, RD-16; RD-18; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-041C"
+    },
+    {
+      "id": "IMP-042",
+      "title": "[IMP-042] 상태이상 및 노드 버프",
+      "milestone": "MS-05",
+      "type": "feature",
+      "areas": [
+        "status",
+        "data"
+      ],
+      "priority": "P2",
+      "size": "S",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T07"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 상태 정의 및 수명 참조\n- 노드 버프3종\n- 기간 분포 및 적용 순서",
+      "exclusions": "미승인 밸런스·스키마·설계 변경, 신규 Core 기능 임의 구현, 아트/UI 제작, 레거시 데이터 일괄 복사. 불일치는 별도 보고.",
+      "completion": "ATK+1/첫 턴 Crystal+1/플레이어 Shield4; 기간1/2/3 분포70/25/5; 층→노드→유물 순서. 승인 데이터와 ID·수치·효과·참조 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-10, RD-18; RD-18; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-042"
+    },
+    {
+      "id": "IMP-043A",
+      "title": "[IMP-043A] 유물 데이터",
+      "milestone": "MS-05",
+      "type": "feature",
+      "areas": [
+        "data",
+        "run"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T07"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 일반 및 보스 유물 정의\n- 발동 조건 및 제한 범위\n- 획득 풀 참조",
+      "exclusions": "미승인 밸런스·스키마·설계 변경, 신규 Core 기능 임의 구현, 아트/UI 제작, 레거시 데이터 일괄 복사. 불일치는 별도 보고.",
+      "completion": "일반8·보스4 총12; 철 조각 실제 Shield 증가 조건 및 라운드 제한; 풀 참조 유효. 승인 데이터와 ID·수치·효과·참조 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-17, RD-18; RD-18; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-043A"
+    },
+    {
+      "id": "IMP-043B",
+      "title": "[IMP-043B] 이벤트·보상·런 데이터",
+      "milestone": "MS-05",
+      "type": "feature",
+      "areas": [
+        "data",
+        "run"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T07"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 이벤트8종\n- 보상 및 상점 풀\n- 맵·런 데이터 참조",
+      "exclusions": "미승인 밸런스·스키마·설계 변경, 신규 Core 기능 임의 구현, 아트/UI 제작, 레거시 데이터 일괄 복사. 불일치는 별도 보고.",
+      "completion": "이벤트 비용·효과·특수 전투 참조 일치; 승인 가격 및 보상 규칙; 45노드 계약. 승인 데이터와 ID·수치·효과·참조 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-11, RD-12, RD-13, RD-18; RD-18; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-043B"
+    },
+    {
+      "id": "IMP-044",
+      "title": "[IMP-044] 전체 콘텐츠 데이터 통합",
+      "milestone": "MS-05",
+      "type": "test",
+      "areas": [
+        "data",
+        "core"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T03",
+        "T04",
+        "T07",
+        "T09"
+      ],
+      "test_refs": [
+        "T7-40"
+      ],
+      "product_issue": true,
+      "scope": "- 전체 데이터 수량 및 참조 검사\n- Excel→JSON→Core 및 Unity 연결 검증\n- 반복 카드 조합 경고 검사",
+      "exclusions": "미승인 밸런스·스키마·설계 변경, 신규 Core 기능 임의 구현, 아트/UI 제작, 레거시 데이터 일괄 복사. 불일치는 별도 보고.\n소비형 아이템 시스템 제외 준수 확인. 레거시 코드 삭제 결정은 별도 승인 대상이다.",
+      "completion": "카드182(몬스터90/스킬87/저주5), 아군100, 적25, 인카운터25, 유물12, 이벤트8, 융합7, 진화8, 노드 버프3; 16개 논리 테이블; SO426 보존; 잘못된 데이터 로드 거부; T7-40 반복 조합 경고. 승인 데이터와 ID·수치·효과·참조 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-14~18, RD-21; RD-18; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.\nRP-06-F83 승인 추적 · 공식 콘텐츠 및 데이터 제외 범위.",
+      "ready_check": "IMP-044"
+    },
+    {
+      "id": "IMP-045A",
+      "title": "[IMP-045A] 런 저장 스키마",
+      "milestone": "MS-06",
+      "type": "feature",
+      "areas": [
+        "run",
+        "save",
+        "data"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T05",
+        "T08"
+      ],
+      "test_refs": [
+        "RC-SAVE01",
+        "RC-SAVE02",
+        "RC-SAVE03"
+      ],
+      "product_issue": true,
+      "scope": "런 ID·버전·맵·노드·덱·후보·체크포인트 상태의 DTO 및 유효성 검사.",
+      "exclusions": "수동 저장, 복수 슬롯, 전투 중간 저장, 레거시 저장 변환, 미승인 스키마 변경, UI 구현(별도 IMP-057B).",
+      "completion": "단일 런 스키마, 참조 무결성, 미지원 버전 거부; 전투 중간 상태 저장 금지. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-19; RD-10(상태 복원 관련); PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-045A"
+    },
+    {
+      "id": "IMP-045B",
+      "title": "[IMP-045B] 프로필 저장 스키마 및 버전",
+      "milestone": "MS-06",
+      "type": "feature",
+      "areas": [
+        "meta",
+        "save",
+        "data"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T05",
+        "T08"
+      ],
+      "test_refs": [
+        "RC-SAVE04",
+        "RC-SAVE05"
+      ],
+      "product_issue": true,
+      "scope": "프로필 버전·클래스 해금·클리어·업적·정산 영수증 스키마.",
+      "exclusions": "수동 저장, 복수 슬롯, 전투 중간 저장, 레거시 저장 변환, 미승인 스키마 변경, UI 구현(별도 IMP-057B).",
+      "completion": "NEU 기록만 유지; 영수증 식별자 중복 금지; 잘못된 버전 및 참조 거부. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-19; RD-10(상태 복원 관련); PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-045B"
+    },
+    {
+      "id": "IMP-047",
+      "title": "[IMP-047] 체크포인트 저장 및 이어하기",
+      "milestone": "MS-06",
+      "type": "feature",
+      "areas": [
+        "run",
+        "save"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T05",
+        "T06",
+        "T08"
+      ],
+      "test_refs": [
+        "RC-SAVE06",
+        "RC-SAVE07",
+        "RC-SAVE08",
+        "RC-SAVE09",
+        "RC-SAVE10"
+      ],
+      "product_issue": true,
+      "scope": "런 시작·노드 진입·후보 공개 전·효과①·노드②·층 이동·런 종료 체크포인트 및 이어하기.",
+      "exclusions": "수동 저장, 복수 슬롯, 전투 중간 저장, 레거시 저장 변환, 미승인 스키마 변경, UI 구현(별도 IMP-057B).",
+      "completion": "후보 고정, 효과 재실행 없음, 전투 재시작 시 새 세션 ID; 저장 성공 전 공개 금지. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-19; RD-10(상태 복원 관련); PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-047"
+    },
+    {
+      "id": "IMP-048",
+      "title": "[IMP-048] 프로필 저장 및 정산 복구",
+      "milestone": "MS-06",
+      "type": "feature",
+      "areas": [
+        "meta",
+        "save"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T06",
+        "T08"
+      ],
+      "test_refs": [
+        "RC-SAVE11",
+        "RC-SAVE12",
+        "RC-SAVE13"
+      ],
+      "product_issue": true,
+      "scope": "정산 대상 기록→프로필 및 영수증 저장→런 종료 순서와 중단 복구.",
+      "exclusions": "수동 저장, 복수 슬롯, 전투 중간 저장, 레거시 저장 변환, 미승인 스키마 변경, UI 구현(별도 IMP-057B).",
+      "completion": "각 단계 실패 후 재시도 시 정산 정확히 1회; 미완료 정산 중 신규 런 차단. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-19; RD-10(상태 복원 관련); PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-048"
+    },
+    {
+      "id": "IMP-049A",
+      "title": "[IMP-049A] 복원 및 후보 데이터 통합 검증",
+      "milestone": "MS-06",
+      "type": "test",
+      "areas": [
+        "run",
+        "save",
+        "status"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T03",
+        "T04",
+        "T05",
+        "T06",
+        "T08"
+      ],
+      "test_refs": [
+        "RC-SAVE14",
+        "RC-SAVE15",
+        "T10-24"
+      ],
+      "product_issue": true,
+      "scope": "고정 후보·런 상태·상태 키 수명·유예·기간 복원 및 데이터 참조 통합.",
+      "exclusions": "수동 저장, 복수 슬롯, 전투 중간 저장, 레거시 저장 변환, 미승인 스키마 변경, UI 구현(별도 IMP-057B).",
+      "completion": "T10-24: 지속 효과·일회성 발동·만료 유예·노드 차감 중복 0; 동일 체크포인트 결과 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-19; RD-10(상태 복원 관련); PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-049A"
+    },
+    {
+      "id": "IMP-049B",
+      "title": "[IMP-049B] 저장 실패·원본 보호·정산 검증",
+      "milestone": "MS-06",
+      "type": "test",
+      "areas": [
+        "save",
+        "run",
+        "meta"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T03",
+        "T04",
+        "T05",
+        "T06",
+        "T08"
+      ],
+      "test_refs": [
+        "RC-SAVE16",
+        "RC-SAVE17",
+        "RC-SAVE18"
+      ],
+      "product_issue": true,
+      "scope": "저장 단계별 실패 주입·손상 파일·원본 보호·정산 복구·입력 잠금 계약 검증.",
+      "exclusions": "수동 저장, 복수 슬롯, 전투 중간 저장, 레거시 저장 변환, 미승인 스키마 변경, UI 구현(별도 IMP-057B).",
+      "completion": "원본 훼손 및 효과 재실행 0; 오류 시 진행 차단; 재시도 및 허용된 종료 경로 검증. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-19; RD-10(상태 복원 관련); PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-049B"
+    },
+    {
+      "id": "IMP-078",
+      "title": "[IMP-078] RNG 상태 직렬화 및 복원",
+      "milestone": "MS-06",
+      "type": "feature",
+      "areas": [
+        "core",
+        "save"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T05",
+        "T08"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "Core RNG 상태 직렬화·복원·버전 및 잘못된 상태 검사.",
+      "exclusions": "수동 저장, 복수 슬롯, 전투 중간 저장, 레거시 저장 변환, 미승인 스키마 변경, UI 구현(별도 IMP-057B).",
+      "completion": "동일 상태 복원 후 난수열 일치; 조회·취소 난수 소비 0; 후보 재추첨 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-19; RD-10(상태 복원 관련); PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-078"
+    },
+    {
+      "id": "IMP-058A1",
+      "title": "[IMP-058A1] 픽셀 아트 제작 규격",
+      "milestone": "MS-07",
+      "type": "docs",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "공식 변경 승인 후 픽셀 밀도·시점·해상도·팔레트·투명 여백·파일명·임포트 규격 및 샘플 검증. 자산 목록, 정의 ID 매핑(해당 시), 출처·라이선스 및 임포트 검증 기록.",
+      "exclusions": "Core 규칙·수치 변경, 미승인 패키지 추가, 승인되지 않은 고급 애니메이션 및 추가 자산 제작. 실제 화면 통합은 IMP-059A/B와 구분.",
+      "completion": "승인 규격과 샘플 일치, Point 필터 등 승인된 임포트 설정 검증. 승인 목록 대비 누락 없음, 필수 검증 통과, 미검증 필수 항목 없음. 사용자 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-22; TECH-01B; PM-01~08. UI-REV01~12는 변경 후보이며 DESIGN-UI-01 병합 후 공식 기준을 적용한다. 세부 절 및 정책 번호 최종 대조 필요.",
+      "ready_check": "IMP-058A1"
+    },
+    {
+      "id": "IMP-058A2a",
+      "title": "[IMP-058A2a] NEC 몬스터·토큰 이미지",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "NEC 몬스터 및 토큰 정의별 이미지와 ID 매핑. 자산 목록, 정의 ID 매핑(해당 시), 출처·라이선스 및 임포트 검증 기록.",
+      "exclusions": "Core 규칙·수치 변경, 미승인 패키지 추가, 승인되지 않은 고급 애니메이션 및 추가 자산 제작. 실제 화면 통합은 IMP-059A/B와 구분.",
+      "completion": "희생 토큰 포함 누락·중복 매핑 없음. 승인 목록 대비 누락 없음, 필수 검증 통과, 미검증 필수 항목 없음. 사용자 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-22; TECH-01B; PM-01~08. UI-REV01~12는 변경 후보이며 DESIGN-UI-01 병합 후 공식 기준을 적용한다. 세부 절 및 정책 번호 최종 대조 필요.",
+      "ready_check": "IMP-058A2a"
+    },
+    {
+      "id": "IMP-058A2b",
+      "title": "[IMP-058A2b] ELE 몬스터·융합 이미지",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "ELE 기본·융합·원소 변환 형태별 이미지 매핑. 자산 목록, 정의 ID 매핑(해당 시), 출처·라이선스 및 임포트 검증 기록.",
+      "exclusions": "Core 규칙·수치 변경, 미승인 패키지 추가, 승인되지 않은 고급 애니메이션 및 추가 자산 제작. 실제 화면 통합은 IMP-059A/B와 구분.",
+      "completion": "융합 결과와 원소 형태 식별 가능, 정의별 매핑 검증. 승인 목록 대비 누락 없음, 필수 검증 통과, 미검증 필수 항목 없음. 사용자 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-22; TECH-01B; PM-01~08. UI-REV01~12는 변경 후보이며 DESIGN-UI-01 병합 후 공식 기준을 적용한다. 세부 절 및 정책 번호 최종 대조 필요.",
+      "ready_check": "IMP-058A2b"
+    },
+    {
+      "id": "IMP-058A2c",
+      "title": "[IMP-058A2c] BEA 몬스터·진화 이미지",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "BEA 기본 및 진화 단계별 이미지 매핑. 자산 목록, 정의 ID 매핑(해당 시), 출처·라이선스 및 임포트 검증 기록.",
+      "exclusions": "Core 규칙·수치 변경, 미승인 패키지 추가, 승인되지 않은 고급 애니메이션 및 추가 자산 제작. 실제 화면 통합은 IMP-059A/B와 구분.",
+      "completion": "진화 단계 구분 및 동일 개체 표시 전환 검증. 승인 목록 대비 누락 없음, 필수 검증 통과, 미검증 필수 항목 없음. 사용자 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-22; TECH-01B; PM-01~08. UI-REV01~12는 변경 후보이며 DESIGN-UI-01 병합 후 공식 기준을 적용한다. 세부 절 및 정책 번호 최종 대조 필요.",
+      "ready_check": "IMP-058A2c"
+    },
+    {
+      "id": "IMP-058A2d",
+      "title": "[IMP-058A2d] HOL 몬스터 이미지",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "HOL 몬스터 정의별 이미지 매핑. 자산 목록, 정의 ID 매핑(해당 시), 출처·라이선스 및 임포트 검증 기록.",
+      "exclusions": "Core 규칙·수치 변경, 미승인 패키지 추가, 승인되지 않은 고급 애니메이션 및 추가 자산 제작. 실제 화면 통합은 IMP-059A/B와 구분.",
+      "completion": "부활 시 기본 정의 이미지 표시 및 누락 없음. 승인 목록 대비 누락 없음, 필수 검증 통과, 미검증 필수 항목 없음. 사용자 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-22; TECH-01B; PM-01~08. UI-REV01~12는 변경 후보이며 DESIGN-UI-01 병합 후 공식 기준을 적용한다. 세부 절 및 정책 번호 최종 대조 필요.",
+      "ready_check": "IMP-058A2d"
+    },
+    {
+      "id": "IMP-058A2e",
+      "title": "[IMP-058A2e] 공용 몬스터 이미지",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "공용 몬스터 정의별 이미지 매핑. 자산 목록, 정의 ID 매핑(해당 시), 출처·라이선스 및 임포트 검증 기록.",
+      "exclusions": "Core 규칙·수치 변경, 미승인 패키지 추가, 승인되지 않은 고급 애니메이션 및 추가 자산 제작. 실제 화면 통합은 IMP-059A/B와 구분.",
+      "completion": "클래스 전용 이미지와 혼동 없고 정의 누락 없음. 승인 목록 대비 누락 없음, 필수 검증 통과, 미검증 필수 항목 없음. 사용자 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-22; TECH-01B; PM-01~08. UI-REV01~12는 변경 후보이며 DESIGN-UI-01 병합 후 공식 기준을 적용한다. 세부 절 및 정책 번호 최종 대조 필요.",
+      "ready_check": "IMP-058A2e"
+    },
+    {
+      "id": "IMP-058A2f",
+      "title": "[IMP-058A2f] 일반·정예 적 이미지",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "일반·정예 적 정의별 이미지 및 등급 구분. 자산 목록, 정의 ID 매핑(해당 시), 출처·라이선스 및 임포트 검증 기록.",
+      "exclusions": "Core 규칙·수치 변경, 미승인 패키지 추가, 승인되지 않은 고급 애니메이션 및 추가 자산 제작. 실제 화면 통합은 IMP-059A/B와 구분.",
+      "completion": "적 정의 누락 없음, 정예 식별 가능. 승인 목록 대비 누락 없음, 필수 검증 통과, 미검증 필수 항목 없음. 사용자 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-22; TECH-01B; PM-01~08. UI-REV01~12는 변경 후보이며 DESIGN-UI-01 병합 후 공식 기준을 적용한다. 세부 절 및 정책 번호 최종 대조 필요.",
+      "ready_check": "IMP-058A2f"
+    },
+    {
+      "id": "IMP-058A2g",
+      "title": "[IMP-058A2g] 보스 5종 이미지",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "보스 5종 이미지 및 승인된 페이즈 표현. 자산 목록, 정의 ID 매핑(해당 시), 출처·라이선스 및 임포트 검증 기록.",
+      "exclusions": "Core 규칙·수치 변경, 미승인 패키지 추가, 승인되지 않은 고급 애니메이션 및 추가 자산 제작. 실제 화면 통합은 IMP-059A/B와 구분.",
+      "completion": "5종 매핑 및 독립 보스 슬롯 가독성 확인. 승인 목록 대비 누락 없음, 필수 검증 통과, 미검증 필수 항목 없음. 사용자 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-22; TECH-01B; PM-01~08. UI-REV01~12는 변경 후보이며 DESIGN-UI-01 병합 후 공식 기준을 적용한다. 세부 절 및 정책 번호 최종 대조 필요.",
+      "ready_check": "IMP-058A2g"
+    },
+    {
+      "id": "IMP-058A3a",
+      "title": "[IMP-058A3a] NEC 카드 이미지",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "NEC 카드 정의별 이미지 및 몬스터 이미지 재사용 매핑. 자산 목록, 정의 ID 매핑(해당 시), 출처·라이선스 및 임포트 검증 기록.",
+      "exclusions": "Core 규칙·수치 변경, 미승인 패키지 추가, 승인되지 않은 고급 애니메이션 및 추가 자산 제작. 실제 화면 통합은 IMP-059A/B와 구분.",
+      "completion": "희생 효과 카드 식별, 카드 ID 누락 없음. 승인 목록 대비 누락 없음, 필수 검증 통과, 미검증 필수 항목 없음. 사용자 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-22; TECH-01B; PM-01~08. UI-REV01~12는 변경 후보이며 DESIGN-UI-01 병합 후 공식 기준을 적용한다. 세부 절 및 정책 번호 최종 대조 필요.",
+      "ready_check": "IMP-058A3a"
+    },
+    {
+      "id": "IMP-058A3b",
+      "title": "[IMP-058A3b] ELE 카드 이미지",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "ELE 카드 및 원소별 이미지 매핑. 자산 목록, 정의 ID 매핑(해당 시), 출처·라이선스 및 임포트 검증 기록.",
+      "exclusions": "Core 규칙·수치 변경, 미승인 패키지 추가, 승인되지 않은 고급 애니메이션 및 추가 자산 제작. 실제 화면 통합은 IMP-059A/B와 구분.",
+      "completion": "원소 변환 표시 일치, 카드 ID 누락 없음. 승인 목록 대비 누락 없음, 필수 검증 통과, 미검증 필수 항목 없음. 사용자 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-22; TECH-01B; PM-01~08. UI-REV01~12는 변경 후보이며 DESIGN-UI-01 병합 후 공식 기준을 적용한다. 세부 절 및 정책 번호 최종 대조 필요.",
+      "ready_check": "IMP-058A3b"
+    },
+    {
+      "id": "IMP-058A3c",
+      "title": "[IMP-058A3c] BEA 카드 이미지",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "BEA 카드 이미지 및 진화 관련 표현. 자산 목록, 정의 ID 매핑(해당 시), 출처·라이선스 및 임포트 검증 기록.",
+      "exclusions": "Core 규칙·수치 변경, 미승인 패키지 추가, 승인되지 않은 고급 애니메이션 및 추가 자산 제작. 실제 화면 통합은 IMP-059A/B와 구분.",
+      "completion": "카드 ID 누락 없음, 진화 관련 카드 구분. 승인 목록 대비 누락 없음, 필수 검증 통과, 미검증 필수 항목 없음. 사용자 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-22; TECH-01B; PM-01~08. UI-REV01~12는 변경 후보이며 DESIGN-UI-01 병합 후 공식 기준을 적용한다. 세부 절 및 정책 번호 최종 대조 필요.",
+      "ready_check": "IMP-058A3c"
+    },
+    {
+      "id": "IMP-058A3d",
+      "title": "[IMP-058A3d] HOL 카드 이미지",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "HOL 카드 이미지 및 회복·부활 표현. 자산 목록, 정의 ID 매핑(해당 시), 출처·라이선스 및 임포트 검증 기록.",
+      "exclusions": "Core 규칙·수치 변경, 미승인 패키지 추가, 승인되지 않은 고급 애니메이션 및 추가 자산 제작. 실제 화면 통합은 IMP-059A/B와 구분.",
+      "completion": "카드 ID 누락 없음, 회복·부활 카드 구분. 승인 목록 대비 누락 없음, 필수 검증 통과, 미검증 필수 항목 없음. 사용자 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-22; TECH-01B; PM-01~08. UI-REV01~12는 변경 후보이며 DESIGN-UI-01 병합 후 공식 기준을 적용한다. 세부 절 및 정책 번호 최종 대조 필요.",
+      "ready_check": "IMP-058A3d"
+    },
+    {
+      "id": "IMP-058A3e",
+      "title": "[IMP-058A3e] 공용 카드·저주 이미지",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "공용 카드 및 저주 5종 이미지 매핑. 자산 목록, 정의 ID 매핑(해당 시), 출처·라이선스 및 임포트 검증 기록.",
+      "exclusions": "Core 규칙·수치 변경, 미승인 패키지 추가, 승인되지 않은 고급 애니메이션 및 추가 자산 제작. 실제 화면 통합은 IMP-059A/B와 구분.",
+      "completion": "저주와 일반 카드 구분, 정의 누락 없음. 승인 목록 대비 누락 없음, 필수 검증 통과, 미검증 필수 항목 없음. 사용자 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-22; TECH-01B; PM-01~08. UI-REV01~12는 변경 후보이며 DESIGN-UI-01 병합 후 공식 기준을 적용한다. 세부 절 및 정책 번호 최종 대조 필요.",
+      "ready_check": "IMP-058A3e"
+    },
+    {
+      "id": "IMP-058A3f",
+      "title": "[IMP-058A3f] 유물 이미지",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "유물 12종 이미지 매핑. 자산 목록, 정의 ID 매핑(해당 시), 출처·라이선스 및 임포트 검증 기록.",
+      "exclusions": "Core 규칙·수치 변경, 미승인 패키지 추가, 승인되지 않은 고급 애니메이션 및 추가 자산 제작. 실제 화면 통합은 IMP-059A/B와 구분.",
+      "completion": "12종 식별 및 ID 매핑 일치. 승인 목록 대비 누락 없음, 필수 검증 통과, 미검증 필수 항목 없음. 사용자 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-22; TECH-01B; PM-01~08. UI-REV01~12는 변경 후보이며 DESIGN-UI-01 병합 후 공식 기준을 적용한다. 세부 절 및 정책 번호 최종 대조 필요.",
+      "ready_check": "IMP-058A3f"
+    },
+    {
+      "id": "IMP-058A3g",
+      "title": "[IMP-058A3g] 카드 프레임·UI 아이콘",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "승인된 카드 프레임·클래스 색상과 기호·상태 아이콘. 자산 목록, 정의 ID 매핑(해당 시), 출처·라이선스 및 임포트 검증 기록.",
+      "exclusions": "Core 규칙·수치 변경, 미승인 패키지 추가, 승인되지 않은 고급 애니메이션 및 추가 자산 제작. 실제 화면 통합은 IMP-059A/B와 구분.",
+      "completion": "비용·이름·효과·수치 가독성, 색상 외 구분 수단. 승인 목록 대비 누락 없음, 필수 검증 통과, 미검증 필수 항목 없음. 사용자 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-22; TECH-01B; PM-01~08. UI-REV01~12는 변경 후보이며 DESIGN-UI-01 병합 후 공식 기준을 적용한다. 세부 절 및 정책 번호 최종 대조 필요.",
+      "ready_check": "IMP-058A3g"
+    },
+    {
+      "id": "IMP-058A4",
+      "title": "[IMP-058A4] 전투 배경 10종",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "층별 기본 5종 및 보스 5종 배경, 승인된 레이어 구성. 자산 목록, 정의 ID 매핑(해당 시), 출처·라이선스 및 임포트 검증 기록.",
+      "exclusions": "Core 규칙·수치 변경, 미승인 패키지 추가, 승인되지 않은 고급 애니메이션 및 추가 자산 제작. 실제 화면 통합은 IMP-059A/B와 구분.",
+      "completion": "10종 매핑, 720p/1080p/4K 전장 및 HUD 가독성. 승인 목록 대비 누락 없음, 필수 검증 통과, 미검증 필수 항목 없음. 사용자 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-22; TECH-01B; PM-01~08. UI-REV01~12는 변경 후보이며 DESIGN-UI-01 병합 후 공식 기준을 적용한다. 세부 절 및 정책 번호 최종 대조 필요.",
+      "ready_check": "IMP-058A4"
+    },
+    {
+      "id": "IMP-058A5",
+      "title": "[IMP-058A5] 공용 픽셀 VFX",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "승인된 공격·피격·클래스 효과 연출 및 Core 이벤트 연결. 자산 목록, 정의 ID 매핑(해당 시), 출처·라이선스 및 임포트 검증 기록.",
+      "exclusions": "Core 규칙·수치 변경, 미승인 패키지 추가, 승인되지 않은 고급 애니메이션 및 추가 자산 제작. 실제 화면 통합은 IMP-059A/B와 구분.",
+      "completion": "재생·스킵 후 상태 동일, RNG 및 전투 규칙 영향 없음. 승인 목록 대비 누락 없음, 필수 검증 통과, 미검증 필수 항목 없음. 사용자 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-22; TECH-01B; PM-01~08. UI-REV01~12는 변경 후보이며 DESIGN-UI-01 병합 후 공식 기준을 적용한다. 세부 절 및 정책 번호 최종 대조 필요.",
+      "ready_check": "IMP-058A5"
+    },
+    {
+      "id": "IMP-058B",
+      "title": "[IMP-058B] 사운드·배경 음악",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "승인된 음원·효과음 목록, 재생 및 화면 전환 수명 관리. 자산 목록, 정의 ID 매핑(해당 시), 출처·라이선스 및 임포트 검증 기록.",
+      "exclusions": "Core 규칙·수치 변경, 미승인 패키지 추가, 승인되지 않은 고급 애니메이션 및 추가 자산 제작. 실제 화면 통합은 IMP-059A/B와 구분.",
+      "completion": "음원 권리 확인, 중복 재생·이전 세션 잔존 없음. 승인 목록 대비 누락 없음, 필수 검증 통과, 미검증 필수 항목 없음. 사용자 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-22; TECH-01B; PM-01~08. 세부 절 및 정책 번호 최종 대조 필요.",
+      "ready_check": "IMP-058B"
+    },
+    {
+      "id": "IMP-050A",
+      "title": "[IMP-050A] Core·Unity 바인딩 및 프리팹",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [
+        "RC-UI01",
+        "RC-UI02"
+      ],
+      "product_issue": true,
+      "scope": "Core 읽기 모델과 화면 생명주기 연결; 구독 해제 및 새 세션 초기화.",
+      "exclusions": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+      "completion": "Core 상태를 UI가 직접 변경하지 않으며 화면 전환 후 이전 구독이 남지 않는다. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-19(저장 관련); TECH-01B; PM-01~08. 세부 절 및 정책 번호 최종 대조 필요. UI-REV01~12는 공식 변경 전 후보.",
+      "ready_check": "IMP-050A"
+    },
+    {
+      "id": "IMP-050B",
+      "title": "[IMP-050B] 입력 잠금·소유권·복구",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [
+        "RC-UI03",
+        "RC-UI04",
+        "RC-UI05"
+      ],
+      "product_issue": true,
+      "scope": "프레임당 유효 입력 1회, 즉시 잠금, 입력 버퍼 금지, 조회 분리.",
+      "exclusions": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+      "completion": "14 상태×6 입력 계약 및 중복·이전 요청 거부; 오류 중 잠금 유지. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-19(저장 관련); TECH-01B; PM-01~08. 세부 절 및 정책 번호 최종 대조 필요. UI-REV01~12는 공식 변경 전 후보.",
+      "ready_check": "IMP-050B"
+    },
+    {
+      "id": "IMP-050C",
+      "title": "[IMP-050C] TMP·한글 폰트·문자열 적용",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [
+        "RC-UI06",
+        "RC-UI07"
+      ],
+      "product_issue": true,
+      "scope": "079 사전 검증 결과 적용, 문자열 키 및 폰트 폴백.",
+      "exclusions": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+      "completion": "한글 누락 글리프 없음; 승인 없는 패키지 추가 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-19(저장 관련); TECH-01B; PM-01~08. 세부 절 및 정책 번호 최종 대조 필요. UI-REV01~12는 공식 변경 전 후보.",
+      "ready_check": "IMP-050C"
+    },
+    {
+      "id": "IMP-051",
+      "title": "[IMP-051] 타이틀 및 클래스 선택",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [
+        "RC-UI08",
+        "RC-UI09"
+      ],
+      "product_issue": true,
+      "scope": "새 런·이어하기·클래스 선택·해금 표시.",
+      "exclusions": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.\nNEU 전용 기능 개발은 Post-MVP 범위다.",
+      "completion": "미완료 정산 중 새 런 차단; NEU 플레이 불가; 유효 이어하기만 활성. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-19(저장 관련); TECH-01B; PM-01~08. 세부 절 및 정책 번호 최종 대조 필요. UI-REV01~12는 공식 변경 전 후보.\nRP-06-F110 승인 추적 · NEU 플레이 제한.",
+      "ready_check": "IMP-051"
+    },
+    {
+      "id": "IMP-052A",
+      "title": "[IMP-052A] 전장 배치 및 슬롯 UI",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [
+        "RC-UI10",
+        "RC-UI11"
+      ],
+      "product_issue": true,
+      "scope": "공식 전장 계약과 승인 후 상하 대치·곡선 슬롯·고정 카메라 적용.",
+      "exclusions": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+      "completion": "아군4 적4 독립 보스 표시; 위치 기반 신규 전투 규칙 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-19(저장 관련); TECH-01B; PM-01~08. 세부 절 및 정책 번호 최종 대조 필요. UI-REV01~12는 공식 변경 전 후보.",
+      "ready_check": "IMP-052A"
+    },
+    {
+      "id": "IMP-052B",
+      "title": "[IMP-052B] 전투 HUD·행동 예고·상태 표시",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [
+        "RC-UI12",
+        "RC-UI13"
+      ],
+      "product_issue": true,
+      "scope": "HP·Crystal·Shield·상태·공격 가능 여부·적 예고 표시.",
+      "exclusions": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+      "completion": "Core 읽기 전용 정보와 일치; 조회 난수 소비 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-19(저장 관련); TECH-01B; PM-01~08. 세부 절 및 정책 번호 최종 대조 필요. UI-REV01~12는 공식 변경 전 후보.",
+      "ready_check": "IMP-052B"
+    },
+    {
+      "id": "IMP-053",
+      "title": "[IMP-053] 카드 프레임·손패·대상 선택",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [
+        "RC-UI14",
+        "RC-UI15",
+        "RC-UI16"
+      ],
+      "product_issue": true,
+      "scope": "손패 최대10, 카드 필수 정보, 선택·취소·대상 표시; 승인 후 카드 디자인 적용.",
+      "exclusions": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+      "completion": "유효 대상만 선택; 취소 무변경; 손패 겹침에도 정보 확인 가능. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-19(저장 관련); TECH-01B; PM-01~08. 세부 절 및 정책 번호 최종 대조 필요. UI-REV01~12는 공식 변경 전 후보.",
+      "ready_check": "IMP-053"
+    },
+    {
+      "id": "IMP-054A",
+      "title": "[IMP-054A] NEC·HOL 특수 선택 UI",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [
+        "RC-UI17",
+        "RC-UI18"
+      ],
+      "product_issue": true,
+      "scope": "희생·회복·부활 선택 및 요청 ID 연결.",
+      "exclusions": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+      "completion": "유효 후보·예약 상태 표시; 중복 제출 거부; 비용 재차감 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-19(저장 관련); TECH-01B; PM-01~08. 세부 절 및 정책 번호 최종 대조 필요. UI-REV01~12는 공식 변경 전 후보.",
+      "ready_check": "IMP-054A"
+    },
+    {
+      "id": "IMP-054B",
+      "title": "[IMP-054B] ELE·BEA 특수 선택 UI",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [
+        "RC-UI19",
+        "RC-UI20"
+      ],
+      "product_issue": true,
+      "scope": "융합 재료·결과 및 진화 정보 표시, 원소 변환 선택.",
+      "exclusions": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+      "completion": "유효 레시피 및 카드 형태 표시; 자동 진화에 불필요한 입력 요구 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-19(저장 관련); TECH-01B; PM-01~08. 세부 절 및 정책 번호 최종 대조 필요. UI-REV01~12는 공식 변경 전 후보.",
+      "ready_check": "IMP-054B"
+    },
+    {
+      "id": "IMP-055",
+      "title": "[IMP-055] 맵 및 노드 UI",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [
+        "RC-UI21"
+      ],
+      "product_issue": true,
+      "scope": "5층45노드 진행·현재 노드·다음 노드·완료 표시.",
+      "exclusions": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+      "completion": "단일 경로 일치; 중복 진입 및 완료 방지. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-19(저장 관련); TECH-01B; PM-01~08. 세부 절 및 정책 번호 최종 대조 필요. UI-REV01~12는 공식 변경 전 후보.",
+      "ready_check": "IMP-055"
+    },
+    {
+      "id": "IMP-056A",
+      "title": "[IMP-056A] 보상 및 상점 UI",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [
+        "RC-UI22",
+        "RC-UI23"
+      ],
+      "product_issue": true,
+      "scope": "카드·골드·회복·유물 보상 및 상점 구매·제거.",
+      "exclusions": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.\n소비형 아이템 시스템 제외 준수 확인. 레거시 코드 삭제 결정은 별도 승인 대상이다.",
+      "completion": "저장 성공 전 후보 공개 금지; 구매 중복 방지; 마지막 카드 제거 제한. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-19(저장 관련); TECH-01B; PM-01~08. 세부 절 및 정책 번호 최종 대조 필요. UI-REV01~12는 공식 변경 전 후보.\nRP-06-F83 승인 추적 · 보상·상점 UI 제외 범위.",
+      "ready_check": "IMP-056A"
+    },
+    {
+      "id": "IMP-056B",
+      "title": "[IMP-056B] 이벤트 및 휴식 UI",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [
+        "RC-UI24",
+        "RC-UI25"
+      ],
+      "product_issue": true,
+      "scope": "이벤트 선택·특수 전투·휴식 회복·버프·정화.",
+      "exclusions": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+      "completion": "제단 HP≤7 비활성, HP8 치명 확인 기본 취소, HP9 이상 정상; 선택 1회. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-19(저장 관련); TECH-01B; PM-01~08. 세부 절 및 정책 번호 최종 대조 필요. UI-REV01~12는 공식 변경 전 후보.",
+      "ready_check": "IMP-056B"
+    },
+    {
+      "id": "IMP-057A",
+      "title": "[IMP-057A] 결과·프로필·해금·업적 UI",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [
+        "RC-UI26"
+      ],
+      "product_issue": true,
+      "scope": "승패·포기 결과, 통계·해금·업적 표시.",
+      "exclusions": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.\nNEU 전용 기능 개발은 Post-MVP 범위다.",
+      "completion": "정산 결과 1회 표시; NEU 기록만 표시; 신규 성장 기능 없음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-19(저장 관련); TECH-01B; PM-01~08. 세부 절 및 정책 번호 최종 대조 필요. UI-REV01~12는 공식 변경 전 후보.\nRP-06-F110 승인 추적 · NEU 해금 결과 표시.",
+      "ready_check": "IMP-057A"
+    },
+    {
+      "id": "IMP-057B",
+      "title": "[IMP-057B] 저장·복구·정산·오류 UI",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11"
+      ],
+      "test_refs": [
+        "RC-UI27",
+        "RC-UI28"
+      ],
+      "product_issue": true,
+      "scope": "이어하기·재시도·오류 모달·입력 잠금.",
+      "exclusions": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+      "completion": "재시도 항상 제공; RD20 오류 유형별 복귀·종료 허용 구분; 원본 보호. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-19(저장 관련); TECH-01B; PM-01~08. 세부 절 및 정책 번호 최종 대조 필요. UI-REV01~12는 공식 변경 전 후보.",
+      "ready_check": "IMP-057B"
+    },
+    {
+      "id": "IMP-059A",
+      "title": "[IMP-059A] UI 전환·입력·재생 통합",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11",
+        "T04"
+      ],
+      "test_refs": [
+        "RC-UI29"
+      ],
+      "product_issue": true,
+      "scope": "화면 전환·특수 선택·아트·음향·이벤트 재생 연결.",
+      "exclusions": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+      "completion": "이전 화면 입력·구독 제거; 연타 및 스킵 후 상태 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-19(저장 관련); TECH-01B; PM-01~08. 세부 절 및 정책 번호 최종 대조 필요. UI-REV01~12는 공식 변경 전 후보.",
+      "ready_check": "IMP-059A"
+    },
+    {
+      "id": "IMP-059B",
+      "title": "[IMP-059B] 가독성·해상도·오류 통합 QA",
+      "milestone": "MS-07",
+      "type": "test",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11",
+        "T04"
+      ],
+      "test_refs": [
+        "RC-UI30",
+        "RC-UI31"
+      ],
+      "product_issue": true,
+      "scope": "720p·1080p·4K, 손패10, 전장 최대 배치, 저장 오류·복원 검증.",
+      "exclusions": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+      "completion": "필수 정보 가림 없음; 오류 복구 및 입력 잠금 검증; 필수 수동 QA 통과. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-19(저장 관련); TECH-01B; PM-01~08. 세부 절 및 정책 번호 최종 대조 필요. UI-REV01~12는 공식 변경 전 후보.",
+      "ready_check": "IMP-059B"
+    },
+    {
+      "id": "IMP-080",
+      "title": "[IMP-080] 이벤트 재생·속도·스킵",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "ui"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10",
+        "T11",
+        "T04"
+      ],
+      "test_refs": [
+        "RC-UI32"
+      ],
+      "product_issue": true,
+      "scope": "Core 이벤트 순서 기반 1/1.5/2배 및 스킵·스냅샷 동기화.",
+      "exclusions": "Core 전투 규칙 변경, 미승인 UI 설계 적용, 신규 패키지 임의 추가, 별도 아트 제작 작업.",
+      "completion": "재생 속도와 스킵이 Core 상태·RNG에 영향 없음; 최종 스냅샷 동일. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-20; RD-19(저장 관련); TECH-01B; PM-01~08. 세부 절 및 정책 번호 최종 대조 필요. UI-REV01~12는 공식 변경 전 후보.",
+      "ready_check": "IMP-080"
+    },
+    {
+      "id": "IMP-060",
+      "title": "[IMP-060] 시뮬레이터 기반 및 공통 정책",
+      "milestone": "MS-08",
+      "type": "feature",
+      "areas": [
+        "sim",
+        "core"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T04",
+        "T05"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- Core 실행 어댑터\n- 정책 인터페이스\n- 시드 및 오류 결과 계약",
+      "exclusions": "미승인 밸런스 수치·설계 변경, 레거시 봇 결과를 신규 결과로 대체, Unity UI 제작, 임의 강제 패배 및 Core 규칙 우회.",
+      "completion": "Unity 비의존 실행, 실제 Core 규칙 재사용, simulation_error를 패배와 분리, 동일 입력 재현. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-21; RD-22; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-060"
+    },
+    {
+      "id": "IMP-061A",
+      "title": "[IMP-061A] BOT-TEMPO 정책",
+      "milestone": "MS-08",
+      "type": "feature",
+      "areas": [
+        "sim",
+        "core"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T05",
+        "T12"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 합법 행동 열거\n- 공격 및 템포 우선 평가\n- 결정적 동점 처리",
+      "exclusions": "미승인 밸런스 수치·설계 변경, 레거시 봇 결과를 신규 결과로 대체, Unity UI 제작, 임의 강제 패배 및 Core 규칙 우회.",
+      "completion": "승리 우선, 합법 행동만 선택, Core RNG 계약 준수, 다른 정책과 독립 비교 가능. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-21; RD-22; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-061A"
+    },
+    {
+      "id": "IMP-061B",
+      "title": "[IMP-061B] BOT-SURVIVE 정책",
+      "milestone": "MS-08",
+      "type": "feature",
+      "areas": [
+        "sim",
+        "core"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T05",
+        "T12"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 합법 행동 열거\n- 생존 및 피해 위험 평가\n- 결정적 동점 처리",
+      "exclusions": "미승인 밸런스 수치·설계 변경, 레거시 봇 결과를 신규 결과로 대체, Unity UI 제작, 임의 강제 패배 및 Core 규칙 우회.",
+      "completion": "패배 회피 우선, 생존 평가가 불법 회복이나 숨은 정보 사용으로 이어지지 않음, 동일 시드 재현. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-21; RD-22; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-061B"
+    },
+    {
+      "id": "IMP-061C",
+      "title": "[IMP-061C] BOT-SYNERGY 정책",
+      "milestone": "MS-08",
+      "type": "feature",
+      "areas": [
+        "sim",
+        "core"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T05",
+        "T12"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 합법 행동 열거\n- 클래스 시너지 평가\n- 결정적 동점 처리",
+      "exclusions": "미승인 밸런스 수치·설계 변경, 레거시 봇 결과를 신규 결과로 대체, Unity UI 제작, 임의 강제 패배 및 Core 규칙 우회.",
+      "completion": "NEC 희생·ELE 융합·BEA 진화·HOL 회복/부활의 합법 선택 평가, 클래스 권한 우회 금지. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-21; RD-22; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-061C"
+    },
+    {
+      "id": "IMP-062",
+      "title": "[IMP-062] 전체 런 실행 정책",
+      "milestone": "MS-08",
+      "type": "feature",
+      "areas": [
+        "sim",
+        "core"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T05",
+        "T12"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 맵·보상·상점·이벤트·휴식 선택\n- 런 종료 및 오류 분류\n- 세 봇 연결",
+      "exclusions": "미승인 밸런스 수치·설계 변경, 레거시 봇 결과를 신규 결과로 대체, Unity UI 제작, 임의 강제 패배 및 Core 규칙 우회.",
+      "completion": "45노드 런의 합법 진행, 정상 승패와 포기·오류 구분, 30턴 강제 패배 없음, 미완료 별도 기록. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-21; RD-22; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-062"
+    },
+    {
+      "id": "IMP-063",
+      "title": "[IMP-063] 통계·재현성·결과 보고",
+      "milestone": "MS-08",
+      "type": "feature",
+      "areas": [
+        "sim",
+        "core"
+      ],
+      "priority": "P2",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T05",
+        "T12"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 고정 시드 및 CRN 비교\n- Wilson 95% 구간\n- 카드 ΔWinRate·entropy·HHI\n- 클래스·정책·층·보스별 집계",
+      "exclusions": "미승인 밸런스 수치·설계 변경, 레거시 봇 결과를 신규 결과로 대체, Unity UI 제작, 임의 강제 패배 및 Core 규칙 우회.",
+      "completion": "표본수와 분모 공개, 오류 및 미완료 분리, 동일 입력 결과 재현, 비교 정책 및 데이터 버전 기록. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-21; RD-22; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-063"
+    },
+    {
+      "id": "IMP-064",
+      "title": "[IMP-064] 공식 밸런스 평가",
+      "milestone": "MS-08",
+      "type": "test",
+      "areas": [
+        "sim",
+        "core"
+      ],
+      "priority": "P1",
+      "size": "L",
+      "test_types": [
+        "T01",
+        "T14",
+        "T04",
+        "T05",
+        "T12"
+      ],
+      "test_refs": [
+        "T21-01",
+        "T21-02",
+        "T21-03",
+        "T21-04",
+        "T21-05",
+        "T21-06",
+        "T21-07",
+        "T21-08",
+        "T21-09",
+        "T21-10",
+        "T21-11",
+        "T21-12",
+        "T21-13",
+        "T21-14",
+        "T21-15",
+        "T21-16"
+      ],
+      "product_issue": true,
+      "scope": "- 4클래스×3봇 평가\n- DL-HBE 결과와 실제 런 비교\n- RD-21 회귀 사례\n- 이상 및 개선 후보 보고",
+      "exclusions": "미승인 밸런스 수치·설계 변경, 레거시 봇 결과를 신규 결과로 대체, Unity UI 제작, 임의 강제 패배 및 Core 규칙 우회.",
+      "completion": "권장 5000런/조합 총60000, 빠른 검증 1000/조합 별도; 클래스별 30~45% 잠정 기준, 평균으로 상쇄 금지; 오류>0 차단, R20+ 미완료>0.1% 및 entropy<0.70 경고; 수치 변경 별도 승인. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-21; RD-22; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-064"
+    },
+    {
+      "id": "IMP-081",
+      "title": "[IMP-081] DL-HBE v1 평가 엔진",
+      "milestone": "MS-08",
+      "type": "feature",
+      "areas": [
+        "sim",
+        "data"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T05",
+        "T07"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 공식 17개 산식 및 5개 Gate\n- 동일 Crystal 예산 Pareto 비교\n- 정적 평가 보고",
+      "exclusions": "미승인 밸런스 수치·설계 변경, 레거시 봇 결과를 신규 결과로 대체, Unity UI 제작, 임의 강제 패배 및 Core 규칙 우회.",
+      "completion": "공식 산식·Gate 원문과 결과 대조, 승패 우선 평가, 기존 B/E/P(c)는 참고만, 정적 결과를 실제 승률로 간주하지 않음. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-21; RD-22; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.",
+      "ready_check": "IMP-081"
+    },
+    {
+      "id": "IMP-065",
+      "title": "[IMP-065] 전체 Core 회귀 검증",
+      "milestone": "MS-09",
+      "type": "test",
+      "areas": [
+        "core",
+        "battle",
+        "run",
+        "save",
+        "data"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T03",
+        "T04"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 신규 RP/RD 기준 전체 Core 테스트 실행\n- 레거시 테스트 재사용·수정·폐기 근거 기록\n- 데이터·전투·런·저장 경계 회귀 검증",
+      "exclusions": "미승인 설계·수치 변경, 임의 결함 수정, 레거시 성공 기록으로 신규 검증 대체, 실제 출시 및 배포.",
+      "completion": "필수 테스트 전부 통과; 기존 752건 성공을 신규 증거로 대체하지 않음. 읽기 전용 검증은 PR 없이 종료 가능; 변경이 필요한 경우 승인된 범위의 PR 및 병합 후 검증 필요.",
+      "official_basis": "RP-06; RD-22; RD-19/20/21 관련 검증 계약; PM-01~08. 세부 절 및 정책 번호 대조 필요.",
+      "ready_check": "IMP-065"
+    },
+    {
+      "id": "IMP-066",
+      "title": "[IMP-066] 전체 런 자동화 검증",
+      "milestone": "MS-09",
+      "type": "test",
+      "areas": [
+        "sim",
+        "run",
+        "core"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T04",
+        "T05",
+        "T06",
+        "T12"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 4개 클래스와 3개 봇 정책의 전체 런 실행\n- 45노드 진행 및 보상·정산·저장 경계 검증\n- 고정 시드 재현 및 오류·미완료 분리",
+      "exclusions": "미승인 설계·수치 변경, 임의 결함 수정, 레거시 성공 기록으로 신규 검증 대체, 실제 출시 및 배포.",
+      "completion": "정상 승패·포기·오류 구분, 중복 정산 없음, 30턴 강제 패배 없음; 필수 시나리오 통과. 읽기 전용 검증은 PR 없이 종료 가능; 변경이 필요한 경우 승인된 범위의 PR 및 병합 후 검증 필요.",
+      "official_basis": "RP-06; RD-22; RD-19/20/21 관련 검증 계약; PM-01~08. 세부 절 및 정책 번호 대조 필요.",
+      "ready_check": "IMP-066"
+    },
+    {
+      "id": "IMP-067",
+      "title": "[IMP-067] Unity EditMode·PlayMode 통합 검증",
+      "milestone": "MS-09",
+      "type": "test",
+      "areas": [
+        "ui",
+        "core",
+        "data"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T09",
+        "T10"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- Unity 6000.3.29f1에서 EditMode 및 PlayMode 전체 필수 테스트\n- Core 이벤트와 UI 상태 일치 및 화면 전환·구독 검증\n- 입력 잠금·스킵·복원·데이터 로딩 검증",
+      "exclusions": "미승인 설계·수치 변경, 임의 결함 수정, 레거시 성공 기록으로 신규 검증 대체, 실제 출시 및 배포.",
+      "completion": "필수 테스트 실패·미실행 0건; 로그와 환경 기록. 읽기 전용 검증은 PR 없이 종료 가능; 변경이 필요한 경우 승인된 범위의 PR 및 병합 후 검증 필요.",
+      "official_basis": "RP-06; RD-22; RD-19/20/21 관련 검증 계약; PM-01~08. 세부 절 및 정책 번호 대조 필요.",
+      "ready_check": "IMP-067"
+    },
+    {
+      "id": "IMP-068",
+      "title": "[IMP-068] 45노드 실제 플레이 QA",
+      "milestone": "MS-09",
+      "type": "test",
+      "areas": [
+        "ui",
+        "battle",
+        "run",
+        "save"
+      ],
+      "priority": "P1",
+      "size": "L",
+      "test_types": [
+        "T01",
+        "T14",
+        "T08",
+        "T11"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- 실제 Unity 입력으로 5층 45노드 완주 및 최종 보스 승리 확인\n- 4층 처형·5층 페이즈 공정성, 첫 상점 88G 및 이벤트 위험 검증\n- 저장·이어하기·오류 잠금·정산·프로필 대조\n- 720p/1080p/4K 가독성, 연타·이전 입력·스킵 결과 동일 검증",
+      "exclusions": "미승인 설계·수치 변경, 임의 결함 수정, 레거시 성공 기록으로 신규 검증 대체, 실제 출시 및 배포.",
+      "completion": "45노드 완주 증거와 필수 시나리오별 결과 기록; 미검증 필수 항목 0; 자동화로 수동 QA 대체 금지. 읽기 전용 검증은 PR 없이 종료 가능; 변경이 필요한 경우 승인된 범위의 PR 및 병합 후 검증 필요.",
+      "official_basis": "RP-06; RD-22; RD-19/20/21 관련 검증 계약; PM-01~08. 세부 절 및 정책 번호 대조 필요.",
+      "ready_check": "IMP-068"
+    },
+    {
+      "id": "IMP-069",
+      "title": "[IMP-069] 최종 결함 및 출시 조건 검증",
+      "milestone": "MS-09",
+      "type": "test",
+      "areas": [
+        "core",
+        "ui",
+        "data",
+        "save"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T03",
+        "T04",
+        "T11"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- RP 114개 요구사항 추적 및 RD-22 정합성 대조\n- 결함 목록·회귀 결과·필수 검증 누락 확인\n- 별도 승인된 결함 Issue 및 수정 PR의 완료 확인",
+      "exclusions": "미승인 설계·수치 변경, 임의 결함 수정, 레거시 성공 기록으로 신규 검증 대체, 실제 출시 및 배포.\nNEU 전용 기능 개발은 Post-MVP 범위다.",
+      "completion": "차단 결함 및 미실행 필수 테스트 0; PM PASS 및 사용자 승인; 설계 변경은 별도 Issue. 읽기 전용 검증은 PR 없이 종료 가능; 변경이 필요한 경우 승인된 범위의 PR 및 병합 후 검증 필요.\n소비형 아이템 시스템 제외 준수 확인. 레거시 코드 삭제 결정은 별도 승인 대상이다.",
+      "official_basis": "RP-06; RD-22; RD-19/20/21 관련 검증 계약; PM-01~08. 세부 절 및 정책 번호 대조 필요.\nRP-06-F83 승인 추적 · 최종 MVP 제외 범위 검증.\nRP-06-F110 승인 추적 · 최종 MVP 범위 준수 검증.",
+      "ready_check": "IMP-069"
+    },
+    {
+      "id": "IMP-070",
+      "title": "[IMP-070] Windows 빌드 및 안정 버전 검증",
+      "milestone": "MS-09",
+      "type": "test",
+      "areas": [
+        "ui",
+        "data",
+        "core",
+        "save"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T14",
+        "T07",
+        "T11",
+        "T13"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- Unity Windows x64 빌드 및 필수 JSON 배포 검증\n- 빌드 실행·새 런·이어하기·정산 스모크 테스트\n- develop 통합 결과 및 main 안정 버전 후보 SHA·CI 확인",
+      "exclusions": "미승인 설계·수치 변경, 임의 결함 수정, 레거시 성공 기록으로 신규 검증 대체, 실제 출시 및 배포.",
+      "completion": "빌드 성공 및 실행 증거, 데이터 무결성, 필수 테스트 통과; 안정 버전 병합·출시 별도 사용자 승인. 읽기 전용 검증은 PR 없이 종료 가능; 변경이 필요한 경우 승인된 범위의 PR 및 병합 후 검증 필요.",
+      "official_basis": "RP-06; RD-22; RD-19/20/21 관련 검증 계약; PM-01~08. 세부 절 및 정책 번호 대조 필요.",
+      "ready_check": "IMP-070"
+    }
+  ]
+}
