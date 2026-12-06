@@ -223,6 +223,51 @@ def snapshot(directory):
     return result
 
 
+class CoreLoaderCompatibilityTests(unittest.TestCase):
+    """IMP-037B: IMP-037A가 게시한 디렉터리를 Core 로더(OfficialCatalogLoader.LoadDirectory)가 그대로 읽는다."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = pathlib.Path(temporary.name)
+        self.workbook = self.root / "fixture.xlsx"
+        self.output = self.root / "json"
+
+    def export(self, change=lambda book: None):
+        write_fixture(self.workbook, change)
+        result = subprocess.run(
+            [sys.executable, str(EXPORTER), "--catalog", "--input", str(self.workbook), "--out", str(self.output)],
+            capture_output=True, text=True, encoding="utf-8", timeout=180, env=ENV,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def load(self):
+        result = subprocess.run(
+            ["dotnet", "run", "--project", str(export_game_data.VALIDATOR), "--verbosity", "quiet",
+             "--", "--dir", str(self.output)],
+            capture_output=True, text=True, encoding="utf-8", timeout=180,
+        )
+        return result.returncode, json.loads(result.stdout), result.stderr
+
+    def test_core_loader_reads_exporter_output_and_links_effects(self):
+        self.export()
+        code, report, stderr = self.load()
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(report["errors"], [])
+        self.assertEqual(report["tables"]["CardDef"], 182)
+        self.assertEqual(len(report["tables"]), 16)
+        self.assertEqual(report["effectLinks"], 108)
+        self.assertEqual(report["handlerIds"], [])
+
+    def test_core_loader_rejects_directory_with_foreign_file(self):
+        self.export()
+        (self.output / "Cards_Master.json").write_text('{"source": "legacy", "rows": []}\n', encoding="utf-8")
+        code, report, _ = self.load()
+        self.assertEqual(code, 1)
+        self.assertIsNone(report["tables"])
+        self.assertIn("UnsupportedContent", {error["Kind"] for error in report["errors"]})
+
+
 def make_junction(link, target):
     if os.name != "nt":
         raise unittest.SkipTest("정션은 Windows 전용")
