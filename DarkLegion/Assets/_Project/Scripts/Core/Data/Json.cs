@@ -214,6 +214,64 @@ namespace DarkLegion.Core
         /// <summary>값이 있다 (null이 아니다).</summary>
         public bool Has(string column) => _values.TryGetValue(column, out var v) && v != null;
 
+        /// <summary>컬럼 키가 행에 존재하는지 여부(null 값 포함). 생략과 명시적 null을 구분한다.</summary>
+        public bool ContainsColumn(string column) => column != null && _values.ContainsKey(column);
+
+        /// <summary>묵시적 형변환 없이 원본 JSON 값을 읽는다 (`RD-18` §5·§11).</summary>
+        public bool TryGetRaw(string column, out object value)
+        {
+            if (column != null && _values.TryGetValue(column, out value)) return true;
+            value = null;
+            return false;
+        }
+
+        /// <summary>
+        /// 검증 완료 카탈로그용 깊은 불변 복제본을 만든다.
+        /// 원본 Dictionary·중첩 배열·중첩 객체의 참조를 끊고 읽기 전용 컬렉션으로 동결한다.
+        /// </summary>
+        internal DataRow DeepCopyFrozen()
+        {
+            var copy = new Dictionary<string, object>(_values.Count, System.StringComparer.Ordinal);
+            foreach (var kv in _values)
+            {
+                copy[kv.Key] = FreezeValue(kv.Value);
+            }
+            return new DataRow(new System.Collections.ObjectModel.ReadOnlyDictionary<string, object>(copy));
+        }
+
+        private static object FreezeValue(object value)
+        {
+            if (value == null || value is string || value is double || value is long || value is int || value is bool)
+            {
+                return value;
+            }
+            if (value is IReadOnlyList<object> roList)
+            {
+                var arr = new object[roList.Count];
+                for (int i = 0; i < roList.Count; i++) arr[i] = FreezeValue(roList[i]);
+                return new System.Collections.ObjectModel.ReadOnlyCollection<object>(arr);
+            }
+            if (value is IList<object> list)
+            {
+                var arr = new object[list.Count];
+                for (int i = 0; i < list.Count; i++) arr[i] = FreezeValue(list[i]);
+                return new System.Collections.ObjectModel.ReadOnlyCollection<object>(arr);
+            }
+            if (value is IReadOnlyDictionary<string, object> roDict)
+            {
+                var dictCopy = new Dictionary<string, object>(roDict.Count, System.StringComparer.Ordinal);
+                foreach (var kv in roDict) dictCopy[kv.Key] = FreezeValue(kv.Value);
+                return new System.Collections.ObjectModel.ReadOnlyDictionary<string, object>(dictCopy);
+            }
+            if (value is IDictionary<string, object> dict)
+            {
+                var dictCopy = new Dictionary<string, object>(dict.Count, System.StringComparer.Ordinal);
+                foreach (var kv in dict) dictCopy[kv.Key] = FreezeValue(kv.Value);
+                return new System.Collections.ObjectModel.ReadOnlyDictionary<string, object>(dictCopy);
+            }
+            return value;
+        }
+
         public bool IsNumber(string column) => _values.TryGetValue(column, out var v) && v is double;
 
         public string Str(string column)

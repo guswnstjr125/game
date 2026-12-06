@@ -17,6 +17,8 @@ namespace DarkLegion.Core
 
         public IEnumerable<DataSheet> Sheets => _sheets.Values;
 
+        public bool HasSheet(string sheet) => sheet != null && _sheets.ContainsKey(sheet);
+
         public IReadOnlyList<DataRow> Rows(string sheet) => _sheets.TryGetValue(sheet, out var s) ? s.Rows : (IReadOnlyList<DataRow>)new List<DataRow>();
 
         /// <summary>시트 이름 → JSON 문자열. 파일 읽기는 호출하는 쪽(에디터 임포터·테스트)이 한다.</summary>
@@ -141,6 +143,84 @@ namespace DarkLegion.Core
             r.Shop.Load(data, r.Errors);
             LoadEventsAndRest(data, r);
             return r;
+        }
+
+        /// <summary>
+        /// RD-18 공식 논리 테이블 16종 스키마 및 공통 검증 진입점 (`RD-18` §2~§12, `RD-03` §3~§4).
+        /// 검증 오류가 1건이라도 있으면 <see cref="SchemaValidationResult.Catalog"/>는 null이며 레거시 카탈로그로 폴백하지 않는다.
+        /// </summary>
+        public static SchemaValidationResult ValidateSchema(GameData data, SchemaValidationOptions options = null)
+        {
+            return DataSchemaValidator.Validate(data, options);
+        }
+
+        /// <summary>
+        /// JSON 시트 묶음을 파싱한 뒤 RD-18 전체 엄격 스키마 검증까지 일괄 수행하는 기본 로딩 경계.
+        /// 파싱 실패나 검증 오류가 있으면 정상 카탈로그를 반환하지 않는다.
+        /// </summary>
+        public static SchemaValidationResult LoadValidatedSchema(IEnumerable<KeyValuePair<string, string>> sheetJson)
+        {
+            return LoadValidatedSchema(sheetJson, SchemaValidationOptions.StrictFullCatalog);
+        }
+
+        /// <summary>
+        /// JSON 시트 묶음을 파싱한 뒤 지정 옵션으로 RD-18 스키마 검증을 수행하는 로딩 경계.
+        /// 파싱 실패나 검증 오류가 있으면 정상 카탈로그를 반환하지 않는다.
+        /// </summary>
+        public static SchemaValidationResult LoadValidatedSchema(
+            IEnumerable<KeyValuePair<string, string>> sheetJson,
+            SchemaValidationOptions options)
+        {
+            if (sheetJson == null)
+            {
+                return SchemaValidationResult.Failed(new[]
+                {
+                    new DataValidationError("", "", "", SchemaErrorKind.MissingTable, "null", "시트 JSON 입력이 null입니다.")
+                });
+            }
+            var sheets = new List<DataSheet>();
+            var parseErrors = new List<DataValidationError>();
+            var seenNames = new HashSet<string>(System.StringComparer.Ordinal);
+            foreach (var kv in sheetJson)
+            {
+                string name = kv.Key ?? "";
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    parseErrors.Add(new DataValidationError("", "", "table", SchemaErrorKind.EmptyId, name, "시트 이름이 비어 있습니다."));
+                    continue;
+                }
+                if (!seenNames.Add(name))
+                {
+                    parseErrors.Add(new DataValidationError(name, "", "table", SchemaErrorKind.DuplicateId, name, "중복된 시트 이름입니다."));
+                    continue;
+                }
+                try
+                {
+                    sheets.Add(DataSheet.FromJson(name, kv.Value));
+                }
+                catch (System.FormatException ex)
+                {
+                    parseErrors.Add(new DataValidationError(name, "", "json", SchemaErrorKind.InvalidType, "", ex.Message));
+                }
+            }
+            if (parseErrors.Count > 0)
+            {
+                return SchemaValidationResult.Failed(parseErrors);
+            }
+            return DataSchemaValidator.Validate(new GameData(sheets.ToArray()), options);
+        }
+
+        /// <summary>검증을 통과한 공식 카탈로그만 출력한다. 실패 시 catalog는 null이다.</summary>
+        public static bool TryValidateSchema(
+            GameData data,
+            out ValidatedSchemaCatalog catalog,
+            out IReadOnlyList<DataValidationError> errors,
+            SchemaValidationOptions options = null)
+        {
+            var result = ValidateSchema(data, options);
+            catalog = result.Catalog;
+            errors = result.Errors;
+            return result.IsValid;
         }
 
         // ---------- 카드 (`08` Cards_*, `09` Monsters_Master·Monster_Effects) ----------
