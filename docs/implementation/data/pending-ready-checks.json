@@ -1,0 +1,2792 @@
+{
+  "registration_ready": false,
+  "implementation_ready": false,
+  "ready_issue_count": 0,
+  "registration_gates": [
+    "BL-10 공식 계획 승인·문서 반영",
+    "BL-12 사용자 등록 실행 승인"
+  ],
+  "implementation_gates": [
+    "SETUP-10",
+    "사용자 개발 착수 승인"
+  ],
+  "global_unassigned_history_count": 188,
+  "rc_contracts_pending": 54,
+  "issues": [
+    {
+      "issue_id": "DESIGN-UI-01",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-001",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-002",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-001"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-003",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-071"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T5-57",
+        "T5-75"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-004",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-003"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T5-28",
+        "T5-30",
+        "T5-56",
+        "T5-60",
+        "T5-61"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-005",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-004"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T5-44",
+        "T5-65"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-006",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-005"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T5-43",
+        "T5-45",
+        "T5-46",
+        "T5-66"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-007",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-001"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-008",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-002",
+        "IMP-072"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-036",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-007"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-037A",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-036"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-037B",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-037A"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-037C",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-037B"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T6-24",
+        "T7-27",
+        "T7-40",
+        "T8-17",
+        "T8-18",
+        "T8-21",
+        "T8-24",
+        "T8-25",
+        "T8-30",
+        "T9-23",
+        "T10-17",
+        "T15-06"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-046",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-001"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [
+        "RC-SAVE-16"
+      ],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-071",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-007"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T5-47",
+        "T5-48",
+        "T6-27"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-072",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-006"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T7-08",
+        "T7-30",
+        "T7-38",
+        "T8-03",
+        "T21-08"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-079",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-001"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-009",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-008"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T5-37",
+        "T5-39",
+        "T5-40",
+        "T5-62"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-010",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-009"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T5-21"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-011",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-009"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T5-03",
+        "T5-04",
+        "T5-05",
+        "T5-07",
+        "T5-08",
+        "T5-09",
+        "T5-42",
+        "T5-49"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-012",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-010",
+        "IMP-011"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T5-01",
+        "T5-02",
+        "T5-06",
+        "T5-10",
+        "T5-54",
+        "T6-01",
+        "T6-02",
+        "T6-04"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-013",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-012"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T5-11",
+        "T5-12",
+        "T5-13",
+        "T5-14",
+        "T5-15",
+        "T5-16",
+        "T5-17",
+        "T5-19",
+        "T5-20",
+        "T5-22",
+        "T5-23",
+        "T5-52",
+        "T5-53",
+        "T6-21",
+        "T14-09",
+        "T21-11"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-014",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-013"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T5-18",
+        "T5-24",
+        "T5-25",
+        "T5-29",
+        "T5-31",
+        "T5-51",
+        "T5-58",
+        "T5-59",
+        "T5-73",
+        "T5-77"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-015",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-014"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T5-26",
+        "T5-32",
+        "T5-33",
+        "T5-50",
+        "T5-55",
+        "T6-22"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-016A",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-015",
+        "IMP-026A"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T5-34",
+        "T5-35",
+        "T6-05",
+        "T6-06",
+        "T6-07",
+        "T6-13",
+        "T6-14",
+        "T6-16",
+        "T6-18",
+        "T6-26",
+        "T6-32"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-016B",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-016A"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T5-36",
+        "T6-08",
+        "T6-10",
+        "T6-11",
+        "T6-12",
+        "T6-15",
+        "T6-17",
+        "T6-19",
+        "T6-20",
+        "T6-23",
+        "T6-31",
+        "T6-33"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-017",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-016B"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T6-09",
+        "T6-28"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-018",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-017",
+        "IMP-073"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T5-27",
+        "T5-38",
+        "T5-41",
+        "T5-63",
+        "T5-64",
+        "T5-72"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-073",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-009",
+        "IMP-072"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T5-67",
+        "T5-68",
+        "T5-69",
+        "T5-71",
+        "T5-76",
+        "T13-13"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-019",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-009"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T8-17",
+        "T8-18",
+        "T8-24",
+        "T8-25",
+        "T8-26",
+        "T8-30",
+        "T9-23"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-020",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-011",
+        "IMP-019"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T7-06",
+        "T7-07",
+        "T7-12",
+        "T7-37"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-021",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-011",
+        "IMP-019"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T7-01",
+        "T7-02",
+        "T7-03",
+        "T7-04",
+        "T7-05",
+        "T7-33"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-022",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-020",
+        "IMP-023",
+        "IMP-072",
+        "IMP-074"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T7-08",
+        "T7-30",
+        "T7-34",
+        "T7-38"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-023",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-010",
+        "IMP-014"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T7-09",
+        "T7-10",
+        "T7-11",
+        "T7-35",
+        "T8-05",
+        "T8-15",
+        "T8-16",
+        "T8-39"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-024A",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-023",
+        "IMP-072"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T8-01",
+        "T8-02",
+        "T8-03",
+        "T8-04",
+        "T8-06",
+        "T8-07",
+        "T8-08",
+        "T8-09",
+        "T8-10",
+        "T8-12",
+        "T8-13",
+        "T8-14",
+        "T8-19",
+        "T8-20",
+        "T8-21",
+        "T8-41"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-024B",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-023",
+        "IMP-072"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T7-32",
+        "T8-22",
+        "T8-27",
+        "T8-28",
+        "T8-29",
+        "T8-31",
+        "T8-32",
+        "T8-33",
+        "T8-34",
+        "T8-35",
+        "T8-36",
+        "T8-37",
+        "T8-38",
+        "T8-42"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-025A",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-023",
+        "IMP-072"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T7-31",
+        "T8-11",
+        "T9-01",
+        "T9-02",
+        "T9-03",
+        "T9-04",
+        "T9-05",
+        "T9-06",
+        "T9-07",
+        "T9-08",
+        "T9-09",
+        "T9-10",
+        "T9-11",
+        "T9-20",
+        "T9-21",
+        "T9-22",
+        "T9-24",
+        "T21-02"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-025B",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-023",
+        "IMP-072"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T9-12",
+        "T9-13",
+        "T9-14",
+        "T9-15",
+        "T9-16",
+        "T9-17"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-026A",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-014"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T10-01",
+        "T10-02",
+        "T10-03",
+        "T10-04",
+        "T10-05",
+        "T10-06",
+        "T10-07",
+        "T10-27",
+        "T10-30",
+        "T21-09",
+        "T21-10",
+        "T21-11"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-026B",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-026A"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T10-11",
+        "T10-12",
+        "T10-13",
+        "T10-14",
+        "T10-15",
+        "T10-16",
+        "T10-17",
+        "T10-18",
+        "T10-19",
+        "T10-20",
+        "T10-23",
+        "T10-29"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-026C",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-023",
+        "IMP-026A"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T10-08",
+        "T10-09",
+        "T10-10",
+        "T10-28"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-027",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-022",
+        "IMP-024A",
+        "IMP-024B",
+        "IMP-025A",
+        "IMP-025B",
+        "IMP-026B",
+        "IMP-026C",
+        "IMP-075"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T7-36",
+        "T7-39",
+        "T8-40",
+        "T9-18",
+        "T9-19",
+        "T10-25",
+        "T10-26"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-074",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-021"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T7-13",
+        "T7-14",
+        "T7-15",
+        "T7-16",
+        "T7-17",
+        "T7-18",
+        "T7-19",
+        "T7-20",
+        "T7-21",
+        "T7-22",
+        "T7-23",
+        "T7-24",
+        "T7-25",
+        "T7-26",
+        "T7-27",
+        "T7-28",
+        "T7-29",
+        "T10-21",
+        "T10-22"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-075",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-025A",
+        "IMP-074"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T21-02"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-028",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-018",
+        "IMP-027"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-029A",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-002",
+        "IMP-028"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-029B",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-026B",
+        "IMP-029A"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-030A",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-029A",
+        "IMP-030B"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-030B",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-028"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T21-12"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-031",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-030A",
+        "IMP-077"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [
+        [
+          "RP-06-F83",
+          "상점 제외 범위"
+        ]
+      ],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-032A",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-029A",
+        "IMP-077"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T21-14",
+        "T21-15",
+        "T21-13"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-032B",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-026B",
+        "IMP-029A"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-033A",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-029B",
+        "IMP-031",
+        "IMP-032B",
+        "IMP-033B",
+        "IMP-073",
+        "IMP-076"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-033B",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-028"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-034A",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-033A"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [
+        [
+          "RP-06-F110",
+          "NEU 해금 기록"
+        ]
+      ],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-034B",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-034A"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-035",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-033A",
+        "IMP-034B"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T8-23"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-076",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-018",
+        "IMP-032A"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-077",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-026C",
+        "IMP-030B"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T21-12"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-038",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-019",
+        "IMP-037C"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-039A",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-022",
+        "IMP-037C"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-039B",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-022",
+        "IMP-037C"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-039C",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-022",
+        "IMP-037C"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-039D",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-022",
+        "IMP-037C"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-039E",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-022",
+        "IMP-037C"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T21-09",
+        "T21-10",
+        "T21-11"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-040A",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-024A",
+        "IMP-037C"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-040B",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-037C",
+        "IMP-075"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-040C",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-025B",
+        "IMP-037C"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-040D",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-024B",
+        "IMP-037C"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-040E",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-023",
+        "IMP-037C"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-041A",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-016B",
+        "IMP-037C"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-041B",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-017",
+        "IMP-037C"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-041C",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-041A",
+        "IMP-041B"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-042",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-026B",
+        "IMP-026C",
+        "IMP-037C"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-043A",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-037C",
+        "IMP-077"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-043B",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-030A",
+        "IMP-031",
+        "IMP-032B",
+        "IMP-037C",
+        "IMP-076"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-044",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-038",
+        "IMP-039A",
+        "IMP-039B",
+        "IMP-039C",
+        "IMP-039D",
+        "IMP-039E",
+        "IMP-040A",
+        "IMP-040B",
+        "IMP-040C",
+        "IMP-040D",
+        "IMP-040E",
+        "IMP-041C",
+        "IMP-042",
+        "IMP-043A",
+        "IMP-043B"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T7-40"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [
+        [
+          "RP-06-F83",
+          "공식 콘텐츠 및 데이터 제외 범위"
+        ]
+      ],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-045A",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-028",
+        "IMP-036"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [
+        "RC-SAVE01",
+        "RC-SAVE02",
+        "RC-SAVE03"
+      ],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-045B",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-034B",
+        "IMP-036"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [
+        "RC-SAVE04",
+        "RC-SAVE05"
+      ],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-047",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-035",
+        "IMP-045A",
+        "IMP-046",
+        "IMP-078"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [
+        "RC-SAVE06",
+        "RC-SAVE07",
+        "RC-SAVE08",
+        "RC-SAVE09",
+        "RC-SAVE10"
+      ],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-048",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-033A",
+        "IMP-045B",
+        "IMP-046"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [
+        "RC-SAVE11",
+        "RC-SAVE12",
+        "RC-SAVE13"
+      ],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-049A",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-044",
+        "IMP-047",
+        "IMP-048"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T10-24"
+      ],
+      "rc_refs": [
+        "RC-SAVE14",
+        "RC-SAVE15"
+      ],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-049B",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-049A"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [
+        "RC-SAVE16",
+        "RC-SAVE17",
+        "RC-SAVE18"
+      ],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-078",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-002",
+        "IMP-036"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-058A1",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-079"
+      ],
+      "external_blockers": [
+        "DESIGN-UI-01"
+      ],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-058A2a",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-058A1"
+      ],
+      "external_blockers": [
+        "DESIGN-UI-01"
+      ],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-058A2b",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-058A1"
+      ],
+      "external_blockers": [
+        "DESIGN-UI-01"
+      ],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-058A2c",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-058A1"
+      ],
+      "external_blockers": [
+        "DESIGN-UI-01"
+      ],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-058A2d",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-058A1"
+      ],
+      "external_blockers": [
+        "DESIGN-UI-01"
+      ],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-058A2e",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-058A1"
+      ],
+      "external_blockers": [
+        "DESIGN-UI-01"
+      ],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-058A2f",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-058A1"
+      ],
+      "external_blockers": [
+        "DESIGN-UI-01"
+      ],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-058A2g",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-058A1"
+      ],
+      "external_blockers": [
+        "DESIGN-UI-01"
+      ],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-058A3a",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-058A1"
+      ],
+      "external_blockers": [
+        "DESIGN-UI-01"
+      ],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-058A3b",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-058A1"
+      ],
+      "external_blockers": [
+        "DESIGN-UI-01"
+      ],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-058A3c",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-058A1"
+      ],
+      "external_blockers": [
+        "DESIGN-UI-01"
+      ],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-058A3d",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-058A1"
+      ],
+      "external_blockers": [
+        "DESIGN-UI-01"
+      ],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-058A3e",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-058A1"
+      ],
+      "external_blockers": [
+        "DESIGN-UI-01"
+      ],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-058A3f",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-058A1"
+      ],
+      "external_blockers": [
+        "DESIGN-UI-01"
+      ],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-058A3g",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-058A1"
+      ],
+      "external_blockers": [
+        "DESIGN-UI-01"
+      ],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-058A4",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-058A1"
+      ],
+      "external_blockers": [
+        "DESIGN-UI-01"
+      ],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-058A5",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-018",
+        "IMP-027",
+        "IMP-058A1"
+      ],
+      "external_blockers": [
+        "DESIGN-UI-01"
+      ],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-058B",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-050A"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-050A",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-008",
+        "IMP-079"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [
+        "RC-UI01",
+        "RC-UI02"
+      ],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-050B",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-050A",
+        "IMP-072"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [
+        "RC-UI03",
+        "RC-UI04",
+        "RC-UI05"
+      ],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-050C",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-050A",
+        "IMP-079"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [
+        "RC-UI06",
+        "RC-UI07"
+      ],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-051",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-034A",
+        "IMP-038",
+        "IMP-050B",
+        "IMP-050C"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [
+        "RC-UI08",
+        "RC-UI09"
+      ],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [
+        [
+          "RP-06-F110",
+          "NEU 플레이 제한"
+        ]
+      ],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-052A",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-010",
+        "IMP-050A"
+      ],
+      "external_blockers": [
+        "DESIGN-UI-01"
+      ],
+      "history_refs": [],
+      "rc_refs": [
+        "RC-UI10",
+        "RC-UI11"
+      ],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-052B",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-018",
+        "IMP-050C",
+        "IMP-052A"
+      ],
+      "external_blockers": [
+        "DESIGN-UI-01"
+      ],
+      "history_refs": [],
+      "rc_refs": [
+        "RC-UI12",
+        "RC-UI13"
+      ],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-053",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-022",
+        "IMP-050B",
+        "IMP-052B"
+      ],
+      "external_blockers": [
+        "DESIGN-UI-01"
+      ],
+      "history_refs": [],
+      "rc_refs": [
+        "RC-UI14",
+        "RC-UI15",
+        "RC-UI16"
+      ],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-054A",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-024A",
+        "IMP-024B",
+        "IMP-053"
+      ],
+      "external_blockers": [
+        "DESIGN-UI-01"
+      ],
+      "history_refs": [],
+      "rc_refs": [
+        "RC-UI17",
+        "RC-UI18"
+      ],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-054B",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-025A",
+        "IMP-025B",
+        "IMP-053",
+        "IMP-075"
+      ],
+      "external_blockers": [
+        "DESIGN-UI-01"
+      ],
+      "history_refs": [],
+      "rc_refs": [
+        "RC-UI19",
+        "RC-UI20"
+      ],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-055",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-029B",
+        "IMP-050B",
+        "IMP-050C"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [
+        "RC-UI21"
+      ],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-056A",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-031",
+        "IMP-055"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [
+        "RC-UI22",
+        "RC-UI23"
+      ],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [
+        [
+          "RP-06-F83",
+          "보상·상점 UI 제외 범위"
+        ]
+      ],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-056B",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-032B",
+        "IMP-055",
+        "IMP-076"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [
+        "RC-UI24",
+        "RC-UI25"
+      ],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-057A",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-034B",
+        "IMP-051"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [
+        "RC-UI26"
+      ],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [
+        [
+          "RP-06-F110",
+          "NEU 해금 결과 표시"
+        ]
+      ],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-057B",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-049B",
+        "IMP-050B",
+        "IMP-050C"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [
+        "RC-UI27",
+        "RC-UI28"
+      ],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-059A",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-051",
+        "IMP-054A",
+        "IMP-054B",
+        "IMP-056A",
+        "IMP-056B",
+        "IMP-057A",
+        "IMP-057B",
+        "IMP-058A2a",
+        "IMP-058A2b",
+        "IMP-058A2c",
+        "IMP-058A2d",
+        "IMP-058A2e",
+        "IMP-058A2f",
+        "IMP-058A2g",
+        "IMP-058A3a",
+        "IMP-058A3b",
+        "IMP-058A3c",
+        "IMP-058A3d",
+        "IMP-058A3e",
+        "IMP-058A3f",
+        "IMP-058A3g",
+        "IMP-058A4",
+        "IMP-058A5",
+        "IMP-058B",
+        "IMP-080"
+      ],
+      "external_blockers": [
+        "DESIGN-UI-01"
+      ],
+      "history_refs": [],
+      "rc_refs": [
+        "RC-UI29"
+      ],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-059B",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-049B",
+        "IMP-059A"
+      ],
+      "external_blockers": [
+        "DESIGN-UI-01"
+      ],
+      "history_refs": [],
+      "rc_refs": [
+        "RC-UI30",
+        "RC-UI31"
+      ],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-080",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-050B",
+        "IMP-052B",
+        "IMP-071"
+      ],
+      "external_blockers": [
+        "DESIGN-UI-01"
+      ],
+      "history_refs": [],
+      "rc_refs": [
+        "RC-UI32"
+      ],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-060",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-008"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-061A",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-018",
+        "IMP-027",
+        "IMP-060"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-061B",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-018",
+        "IMP-027",
+        "IMP-060"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-061C",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-018",
+        "IMP-027",
+        "IMP-060"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-062",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-035",
+        "IMP-061A",
+        "IMP-061B",
+        "IMP-061C"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-063",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-060"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-064",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-044",
+        "IMP-062",
+        "IMP-063",
+        "IMP-081"
+      ],
+      "external_blockers": [],
+      "history_refs": [
+        "T21-01",
+        "T21-02",
+        "T21-03",
+        "T21-04",
+        "T21-05",
+        "T21-06",
+        "T21-07",
+        "T21-08",
+        "T21-09",
+        "T21-10",
+        "T21-11",
+        "T21-12",
+        "T21-13",
+        "T21-14",
+        "T21-15",
+        "T21-16"
+      ],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": true,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-081",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-036",
+        "IMP-060"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-065",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-035",
+        "IMP-044",
+        "IMP-049B"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-066",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-062",
+        "IMP-063",
+        "IMP-065"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-067",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-059B",
+        "IMP-065"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-068",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-064",
+        "IMP-066",
+        "IMP-067"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": true,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-069",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-068"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": "RC-PLAN01~04",
+      "rp_approved_links": [
+        [
+          "RP-06-F83",
+          "최종 MVP 제외 범위 검증"
+        ],
+        [
+          "RP-06-F110",
+          "최종 MVP 범위 준수 검증"
+        ]
+      ],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-070",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-069"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": "RC-PLAN01~04",
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    }
+  ]
+}
