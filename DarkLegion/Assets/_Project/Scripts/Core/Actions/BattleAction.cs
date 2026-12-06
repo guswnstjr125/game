@@ -21,6 +21,9 @@ namespace DarkLegion.Core
         /// <summary>트리거가 만든 액션의 중첩 깊이. TriggerBus가 Enqueue할 때 검사한다 (MaxTriggerDepth).</summary>
         public int TriggerDepth { get; set; }
 
+        /// <summary>활성 JU 안에서 이 액션을 직접 유발한 사건 순번 (`RD-01` §4.4, `T5-48`).</summary>
+        internal int? CauseEventSequence { get; set; }
+
         /// <summary>실행 전 취소되면 Execute를 부르지 않는다 (Before 트리거의 무효화 등).</summary>
         public bool IsCancelled { get; private set; }
 

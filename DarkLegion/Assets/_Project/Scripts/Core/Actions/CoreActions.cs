@@ -91,29 +91,58 @@ namespace DarkLegion.Core
                     context.MetaChaliceTickDamage += actual < relic ? actual : relic;
             }
             bool killed = Target.CurrentHP <= 0 && Target.MarkDead();
-            if (killed)
+            int? damageEventSeq = null;
+            if (context.Events.HasActiveJu)
             {
-                if (Target is RuntimeEnemy boss && boss.IsBoss && context.Turn == 1 && context.State != BattleState.EnemyPhase)
-                    context.MetaBossKilledOnFirstTurn = true;
-                if (IsExecute && Source != null && Source.Team == TeamType.Player && Target is RuntimeEnemy) context.MetaExecuteKills++;
-                context.Queue.EnqueueDeath(new DeathAction { Unit = Target });
-                if (Source is RuntimeEnemy killer && Target.Team == TeamType.Player)
-                {
-                    var actions = context.EnemyKits?.Get(killer.DataId);
-                    if (actions != null)
-                        foreach (var action in actions)
-                            if (action.Condition == "Passive:OnKill" && action.ActionType == "Heal")
-                                context.Heal(killer, (int)action.Value);
-                }
+                int? cause = CauseEventSequence ?? context.Events.CurrentCauseSequence;
+                var sourceKind = IsStatusTick ? BattleEventSource.StatusTick
+                    : IsAttack ? BattleEventSource.DirectAttack
+                    : cause.HasValue ? BattleEventSource.Trigger
+                    : BattleEventSource.Skill;
+                var ev = context.Events.RecordEvent(
+                    stage: cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                    kind: BattleEventKind.DamageApplied,
+                    source: sourceKind,
+                    causeSequence: cause,
+                    actorEntityId: Source?.EntityId,
+                    targetEntityId: Target?.EntityId,
+                    deltaValue: -LastDealt,
+                    afterValue: Target.CurrentHP,
+                    detailCode: AttributionCardId ?? (IsStatusTick ? DotType?.ToString() : "Damage"));
+                context.Events.PushCause(ev.Sequence);
+                damageEventSeq = ev.Sequence;
             }
-            if (!IsStatusTick && Source != null && Source.Team == TeamType.Player
-                && Target is RuntimeEnemy counter && counter.CounterDamage > 0)
-                context.Queue.EnqueueTrigger(new DamageAction
+            try
+            {
+                if (killed)
                 {
-                    Source = counter, Target = Source, BaseDamage = counter.CounterDamage, IsStatusTick = true
-                });
-            if (IsAttack && Source is RuntimeMonster attacker) context.Triggers.RaiseAllyAttacked(context, attacker, Target, killed);
-            if (!IsStatusTick && Source is RuntimeEnemy enemy && !(Target is RuntimeEnemy)) context.Triggers.RaiseEnemyAttackHit(context, enemy, Target);
+                    if (Target is RuntimeEnemy boss && boss.IsBoss && context.Turn == 1 && context.State != BattleState.EnemyPhase)
+                        context.MetaBossKilledOnFirstTurn = true;
+                    if (IsExecute && Source != null && Source.Team == TeamType.Player && Target is RuntimeEnemy) context.MetaExecuteKills++;
+                    context.Queue.EnqueueDeath(new DeathAction { Unit = Target, CauseEventSequence = damageEventSeq });
+                    if (Source is RuntimeEnemy killer && Target.Team == TeamType.Player)
+                    {
+                        var actions = context.EnemyKits?.Get(killer.DataId);
+                        if (actions != null)
+                            foreach (var action in actions)
+                                if (action.Condition == "Passive:OnKill" && action.ActionType == "Heal")
+                                    context.Heal(killer, (int)action.Value);
+                    }
+                }
+                if (!IsStatusTick && Source != null && Source.Team == TeamType.Player
+                    && Target is RuntimeEnemy counter && counter.CounterDamage > 0)
+                    context.Queue.EnqueueTrigger(new DamageAction
+                    {
+                        Source = counter, Target = Source, BaseDamage = counter.CounterDamage, IsStatusTick = true,
+                        CauseEventSequence = damageEventSeq
+                    });
+                if (IsAttack && Source is RuntimeMonster attacker) context.Triggers.RaiseAllyAttacked(context, attacker, Target, killed);
+                if (!IsStatusTick && Source is RuntimeEnemy enemy && !(Target is RuntimeEnemy)) context.Triggers.RaiseEnemyAttackHit(context, enemy, Target);
+            }
+            finally
+            {
+                if (damageEventSeq.HasValue) context.Events.PopCause(damageEventSeq.Value);
+            }
         }
 
         public override string ToString() => $"Damage {BaseDamage} → {Target?.UnitId}";
@@ -131,7 +160,29 @@ namespace DarkLegion.Core
         {
             if (Unit is RuntimeMonster deadMonster) deadMonster.LastDeathPosition = context.Field.PositionOf(deadMonster);
             if (Unit is RuntimeMonster ally && ally.Team == TeamType.Player && !IsSacrifice && ally.DataId != "NEC_ACT_002") context.MetaNonSacrificeAllyDeaths++;
-            context.Triggers.RaiseUnitDied(context, Unit, IsSacrifice); // 칸에서 빠지기 전 (`09` §5)
+            int? deathEventSeq = null;
+            if (context.Events.HasActiveJu)
+            {
+                int? cause = CauseEventSequence ?? context.Events.CurrentCauseSequence;
+                var ev = context.Events.RecordEvent(
+                    stage: cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                    kind: BattleEventKind.UnitDied,
+                    source: IsSacrifice ? BattleEventSource.Sacrifice : BattleEventSource.System,
+                    causeSequence: cause,
+                    targetEntityId: Unit?.EntityId,
+                    afterValue: 0,
+                    detailCode: IsSacrifice ? "SacrificeDeath" : "Death");
+                context.Events.PushCause(ev.Sequence);
+                deathEventSeq = ev.Sequence;
+            }
+            try
+            {
+                context.Triggers.RaiseUnitDied(context, Unit, IsSacrifice); // 칸에서 빠지기 전 (`09` §5)
+            }
+            finally
+            {
+                if (deathEventSeq.HasValue) context.Events.PopCause(deathEventSeq.Value);
+            }
             context.RemoveUnit(Unit);
             if (Unit is RuntimeMonster m && context.Player != null)
             {
