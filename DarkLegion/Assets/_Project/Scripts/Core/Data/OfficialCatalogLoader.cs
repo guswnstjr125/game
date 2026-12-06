@@ -184,7 +184,10 @@ namespace DarkLegion.Core
         public static readonly IReadOnlyList<string> FileNames =
             new ReadOnlyCollection<string>(SchemaTableNames.All.Select(t => t + FileExtension).ToArray());
 
-        /// <summary>IMP-037A 출력 디렉터리를 읽는다. 파일 읽기 실패도 검증 오류로 돌려준다.</summary>
+        /// <summary>
+        /// IMP-037A 출력 디렉터리를 읽는다. 파일 읽기 실패·재분석 지점·열거 실패도 검증 오류로 돌려준다.
+        /// 심볼릭 링크·정션 등 재분석 지점은 따라가지 않으며, 링크 대상은 읽거나 바꾸지 않는다.
+        /// </summary>
         public static OfficialCatalogLoadResult LoadDirectory(string directory)
         {
             if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
@@ -195,15 +198,67 @@ namespace DarkLegion.Core
                 });
             }
 
+            try
+            {
+                if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+                {
+                    return OfficialCatalogLoadResult.Failed(new[]
+                    {
+                        new DataValidationError("", "", "directory", SchemaErrorKind.InvalidType, directory,
+                            "카탈로그 디렉터리가 심볼릭 링크·정션 등 재분석 지점입니다.")
+                    });
+                }
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                return OfficialCatalogLoadResult.Failed(new[]
+                {
+                    new DataValidationError("", "", "directory", SchemaErrorKind.InvalidType, directory,
+                        $"카탈로그 디렉터리를 검사할 수 없습니다: {ex.Message}")
+                });
+            }
+
+            string[] paths;
+            try
+            {
+                paths = Directory.GetFileSystemEntries(directory);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                return OfficialCatalogLoadResult.Failed(new[]
+                {
+                    new DataValidationError("", "", "directory", SchemaErrorKind.InvalidType, directory,
+                        $"카탈로그 디렉터리를 열거할 수 없습니다: {ex.Message}")
+                });
+            }
+
             var entries = new List<CatalogEntry>();
-            foreach (string path in Directory.GetFileSystemEntries(directory).OrderBy(p => Path.GetFileName(p), StringComparer.Ordinal))
+            foreach (string path in paths.OrderBy(p => Path.GetFileName(p), StringComparer.Ordinal))
             {
                 string name = Path.GetFileName(path);
-                if (!File.Exists(path))
+                FileAttributes attrs;
+                try
+                {
+                    attrs = File.GetAttributes(path);
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    entries.Add(CatalogEntry.Unreadable(name, $"카탈로그 항목을 검사할 수 없습니다: {ex.Message}"));
+                    continue;
+                }
+
+                if ((attrs & FileAttributes.ReparsePoint) != 0)
+                {
+                    entries.Add(CatalogEntry.Unreadable(name, "카탈로그 항목이 심볼릭 링크·정션 등 재분석 지점입니다."));
+                    continue;
+                }
+
+                if ((attrs & FileAttributes.Directory) != 0 || !File.Exists(path))
                 {
                     entries.Add(CatalogEntry.Unreadable(name, "카탈로그 항목이 일반 파일이 아닙니다."));
                     continue;
                 }
+
                 try
                 {
                     entries.Add(CatalogEntry.Read(name, File.ReadAllText(path, new UTF8Encoding(false, true))));

@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using DarkLegion.Core;
 using NUnit.Framework;
@@ -29,7 +31,8 @@ namespace DarkLegion.Tests.EditMode
         [TearDown]
         public void TearDown()
         {
-            if (Directory.Exists(_dir)) Directory.Delete(_dir, true);
+            RestoreDirectoryEnumerable(_dir);
+            DeleteTreePreferringReparsePoints(_dir);
         }
 
         // ---------- 픽스처: IMP-037A 출력 형식 ----------
@@ -313,6 +316,133 @@ namespace DarkLegion.Tests.EditMode
             Assert.Throws<InvalidOperationException>(() => result.RequireCatalog());
         }
 
+        // ---------- FIX-01. 심볼릭 링크·정션·재분석 지점 차단 ----------
+
+        [Test]
+        public void SymlinkOfficialJson_FailsClosedWithoutReadingOrChangingTarget()
+        {
+            var docs = ExporterDocuments(ValidTables());
+            WriteDirectory(docs);
+            string target = Path.Combine(Path.GetTempPath(), "dl-imp037b-target-" + Guid.NewGuid().ToString("N") + ".json");
+            string marker = "TARGET_UNCHANGED_" + Guid.NewGuid().ToString("N");
+            File.WriteAllText(target, marker, new UTF8Encoding(false));
+            string official = Path.Combine(_dir, "CardDef.json");
+            File.Delete(official);
+            try
+            {
+                CreateFileSymbolicLinkOrIgnore(official, target);
+
+                var result = OfficialCatalogLoader.LoadDirectory(_dir);
+
+                AssertFailedClosed(result, SchemaTableNames.CardDef, SchemaErrorKind.InvalidType);
+                Assert.Throws<InvalidOperationException>(() => result.RequireCatalog());
+                Assert.AreEqual(marker, File.ReadAllText(target), "링크 대상 파일을 읽거나 바꾸면 안 된다");
+            }
+            finally
+            {
+                if (File.Exists(target)) File.Delete(target);
+            }
+        }
+
+        [Test]
+        public void JunctionEntry_FailsClosedAsNonRegularFile()
+        {
+            if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                Assert.Ignore("정션은 Windows 전용");
+
+            var docs = ExporterDocuments(ValidTables());
+            docs.Remove("EventDef.json");
+            WriteDirectory(docs);
+            string outside = Path.Combine(Path.GetTempPath(), "dl-imp037b-junc-tgt-" + Guid.NewGuid().ToString("N"));
+            string junction = Path.Combine(_dir, "EventDef.json");
+            Directory.CreateDirectory(outside);
+            try
+            {
+                CreateJunctionOrIgnore(junction, outside);
+
+                var result = OfficialCatalogLoader.LoadDirectory(_dir);
+
+                AssertFailedClosed(result, SchemaTableNames.EventDef, SchemaErrorKind.InvalidType);
+                Assert.IsNull(result.Catalog);
+                Assert.IsTrue(Directory.Exists(outside), "정션 대상 디렉터리를 삭제·변경하면 안 된다");
+            }
+            finally
+            {
+                TryDeleteReparsePoint(junction);
+                if (Directory.Exists(outside)) Directory.Delete(outside, true);
+            }
+        }
+
+        [Test]
+        public void CatalogRootReparsePoint_FailsClosedWithoutPartialCatalog()
+        {
+            WriteDirectory(ExporterDocuments(ValidTables()));
+            string link = Path.Combine(Path.GetTempPath(), "dl-imp037b-root-link-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                    CreateJunctionOrIgnore(link, _dir);
+                else
+                    CreateDirectorySymbolicLinkOrIgnore(link, _dir);
+
+                var result = OfficialCatalogLoader.LoadDirectory(link);
+
+                Assert.IsFalse(result.IsValid);
+                Assert.IsNull(result.Catalog, "루트 재분석 지점에서 부분 카탈로그를 내면 안 된다");
+                Assert.IsTrue(result.Errors.Any(e => e.Field == "directory" && e.ErrorKind == SchemaErrorKind.InvalidType),
+                    "루트 재분석 지점 오류 없음:\n" + string.Join("\n", result.Errors));
+                Assert.Throws<InvalidOperationException>(() => result.RequireCatalog());
+                Assert.IsTrue(Directory.Exists(_dir), "링크 대상 카탈로그 디렉터리를 변경하면 안 된다");
+            }
+            finally
+            {
+                TryDeleteReparsePoint(link);
+            }
+        }
+
+        [Test]
+        public void RegularOfficialJsonFiles_RemainLoadable_PlatformIndependentRegression()
+        {
+            WriteDirectory(ExporterDocuments(ValidTables()));
+            foreach (string name in OfficialCatalogLoader.FileNames)
+            {
+                string path = Path.Combine(_dir, name);
+                Assert.IsFalse((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0,
+                    name + " 픽스처가 재분석 지점이면 회귀 테스트가 무효다");
+                Assert.IsTrue(File.Exists(path) && !Directory.Exists(path));
+            }
+
+            var result = OfficialCatalogLoader.LoadDirectory(_dir);
+
+            Assert.IsTrue(result.IsValid, string.Join("\n", result.Errors));
+            Assert.AreEqual(16, result.Catalog.Schema.TableCounts.Count);
+        }
+
+        // ---------- FIX-02. 디렉터리 열거 오류 처리 ----------
+
+        [Test]
+        public void DirectoryEnumerationFailure_FailsClosedWithDataValidationError()
+        {
+            WriteDirectory(ExporterDocuments(ValidTables()));
+            if (!TryMakeDirectoryUnenumerable(_dir, out string restoreError))
+                Assert.Ignore("디렉터리 열거 거부 환경을 만들지 못함: " + restoreError);
+
+            try
+            {
+                var result = OfficialCatalogLoader.LoadDirectory(_dir);
+
+                Assert.IsFalse(result.IsValid);
+                Assert.IsNull(result.Catalog, "열거 실패 시 부분 카탈로그를 반환하면 안 된다");
+                Assert.IsTrue(result.Errors.Any(e => e.Field == "directory" && e.ErrorKind == SchemaErrorKind.InvalidType),
+                    "열거 오류가 DataValidationError로 보고되지 않음:\n" + string.Join("\n", result.Errors));
+                Assert.Throws<InvalidOperationException>(() => result.RequireCatalog());
+            }
+            finally
+            {
+                RestoreDirectoryEnumerable(_dir);
+            }
+        }
+
         // ---------- 10. 결정성 ----------
 
         [Test]
@@ -474,6 +604,196 @@ namespace DarkLegion.Tests.EditMode
         {
             var d = row.Columns.Where(c => c != column).ToDictionary(c => c, c => { row.TryGetRaw(c, out var v); return v; }, StringComparer.Ordinal);
             return new DataRow(d);
+        }
+
+        // ---------- FIX-01·02 링크·권한 도우미 (Unity/.NET Standard 호환: 프로세스 기반) ----------
+
+        private static void CreateFileSymbolicLinkOrIgnore(string link, string target)
+        {
+            string output;
+            int code;
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                code = RunCaptured("cmd.exe", "/c mklink \"" + link + "\" \"" + target + "\"", out output);
+            else
+                code = RunCaptured("ln", "-s \"" + target + "\" \"" + link + "\"", out output);
+            if (code != 0 || !File.Exists(link))
+                Assert.Ignore("심볼릭 링크 생성 불가(권한·플랫폼): " + output.Trim());
+        }
+
+        private static void CreateDirectorySymbolicLinkOrIgnore(string link, string target)
+        {
+            string output;
+            int code;
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                code = RunCaptured("cmd.exe", "/c mklink /D \"" + link + "\" \"" + target + "\"", out output);
+            else
+                code = RunCaptured("ln", "-s \"" + target + "\" \"" + link + "\"", out output);
+            if (code != 0 || !Directory.Exists(link))
+                Assert.Ignore("디렉터리 심볼릭 링크 생성 불가(권한·플랫폼): " + output.Trim());
+        }
+
+        private static void CreateJunctionOrIgnore(string link, string target)
+        {
+            int code = RunCaptured("cmd.exe", "/c mklink /J \"" + link + "\" \"" + target + "\"", out string output);
+            if (code != 0 || !Directory.Exists(link))
+                Assert.Ignore("정션 생성 불가: " + output.Trim());
+        }
+
+        private static int RunCaptured(string fileName, string arguments, out string output)
+        {
+            var psi = new ProcessStartInfo(fileName, arguments)
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            using (var process = Process.Start(psi))
+            {
+                if (process == null)
+                {
+                    output = fileName + " 실행 실패";
+                    return -1;
+                }
+                output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
+                process.WaitForExit();
+                return process.ExitCode;
+            }
+        }
+
+        private static void TryDeleteReparsePoint(string path)
+        {
+            try
+            {
+                if (!File.Exists(path) && !Directory.Exists(path)) return;
+                var attrs = File.GetAttributes(path);
+                if ((attrs & FileAttributes.ReparsePoint) != 0 && (attrs & FileAttributes.Directory) != 0)
+                    Directory.Delete(path);
+                else if ((attrs & FileAttributes.ReparsePoint) != 0)
+                    File.Delete(path);
+                else if ((attrs & FileAttributes.Directory) != 0)
+                    Directory.Delete(path, true);
+                else
+                    File.Delete(path);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+
+        private static void DeleteTreePreferringReparsePoints(string root)
+        {
+            if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return;
+            try
+            {
+                foreach (string path in Directory.GetFileSystemEntries(root))
+                {
+                    try
+                    {
+                        var attrs = File.GetAttributes(path);
+                        if ((attrs & FileAttributes.ReparsePoint) != 0)
+                            TryDeleteReparsePoint(path);
+                        else if ((attrs & FileAttributes.Directory) != 0)
+                            DeleteTreePreferringReparsePoints(path);
+                        else
+                            File.Delete(path);
+                    }
+                    catch (IOException)
+                    {
+                    }
+                    catch (UnauthorizedAccessException)
+                    {
+                    }
+                }
+                Directory.Delete(root, false);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+
+        private static bool TryMakeDirectoryUnenumerable(string directory, out string error)
+        {
+            error = null;
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            {
+                string user = Environment.UserName;
+                var psi = new ProcessStartInfo("icacls", "\"" + directory + "\" /deny \"" + user + "\":(OI)(CI)(R)")
+                {
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true
+                };
+                using (var process = Process.Start(psi))
+                {
+                    if (process == null)
+                    {
+                        error = "icacls 실행 실패";
+                        return false;
+                    }
+                    string output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
+                    process.WaitForExit();
+                    if (process.ExitCode != 0)
+                    {
+                        error = output.Trim();
+                        return false;
+                    }
+                }
+                try
+                {
+                    Directory.GetFileSystemEntries(directory);
+                    RestoreDirectoryEnumerable(directory);
+                    error = "icacls deny 후에도 열거가 가능함";
+                    return false;
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    return true;
+                }
+            }
+
+            int code = RunCaptured("chmod", "000 \"" + directory + "\"", out string chmodOut);
+            if (code != 0)
+            {
+                error = chmodOut.Trim();
+                return false;
+            }
+            try
+            {
+                Directory.GetFileSystemEntries(directory);
+                RestoreDirectoryEnumerable(directory);
+                error = "권한 0 설정 후에도 열거가 가능함";
+                return false;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+        }
+
+        private static void RestoreDirectoryEnumerable(string directory)
+        {
+            if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory)) return;
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            {
+                string user = Environment.UserName;
+                RunCaptured("icacls", "\"" + directory + "\" /remove:d \"" + user + "\"", out _);
+                return;
+            }
+
+            RunCaptured("chmod", "755 \"" + directory + "\"", out _);
         }
     }
 }
