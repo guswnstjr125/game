@@ -1,0 +1,415 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+
+namespace DarkLegion.Core
+{
+    /// <summary>전투 세션 안의 판정 단위(JU) 식별자 (`RD-01` §4.3, `RD-03` §4).</summary>
+    public readonly struct JudgmentUnitId : IEquatable<JudgmentUnitId>
+    {
+        public BattleSessionId SessionId { get; }
+        public int Sequence { get; }
+
+        public bool IsValid => SessionId.IsValid && Sequence >= 1;
+
+        public JudgmentUnitId(BattleSessionId sessionId, int sequence)
+        {
+            if (!sessionId.IsValid) throw new ArgumentException("invalid battle session id", nameof(sessionId));
+            if (sequence < 1) throw new ArgumentOutOfRangeException(nameof(sequence), sequence, "JU sequence must be >= 1");
+            SessionId = sessionId;
+            Sequence = sequence;
+        }
+
+        public bool Equals(JudgmentUnitId other) => SessionId.Equals(other.SessionId) && Sequence == other.Sequence;
+        public override bool Equals(object obj) => obj is JudgmentUnitId other && Equals(other);
+
+        public override int GetHashCode()
+        {
+            unchecked { return (SessionId.GetHashCode() * 397) ^ Sequence; }
+        }
+
+        public static bool operator ==(JudgmentUnitId left, JudgmentUnitId right) => left.Equals(right);
+        public static bool operator !=(JudgmentUnitId left, JudgmentUnitId right) => !left.Equals(right);
+        public override string ToString() => $"{SessionId}/JU#{Sequence}";
+    }
+
+    /// <summary>전투 밖에서 특정 사건을 지시할 때 쓰는 전투 식별 + 순번 참조 (`RD-03` §4).</summary>
+    public readonly struct BattleEventRef : IEquatable<BattleEventRef>
+    {
+        public BattleSessionId SessionId { get; }
+        public int Sequence { get; }
+
+        public bool IsValid => SessionId.IsValid && Sequence >= 1;
+
+        public BattleEventRef(BattleSessionId sessionId, int sequence)
+        {
+            if (!sessionId.IsValid) throw new ArgumentException("invalid battle session id", nameof(sessionId));
+            if (sequence < 1) throw new ArgumentOutOfRangeException(nameof(sequence), sequence, "event sequence must be >= 1");
+            SessionId = sessionId;
+            Sequence = sequence;
+        }
+
+        public bool Equals(BattleEventRef other) => SessionId.Equals(other.SessionId) && Sequence == other.Sequence;
+        public override bool Equals(object obj) => obj is BattleEventRef other && Equals(other);
+
+        public override int GetHashCode()
+        {
+            unchecked { return (SessionId.GetHashCode() * 397) ^ Sequence; }
+        }
+
+        public static bool operator ==(BattleEventRef left, BattleEventRef right) => left.Equals(right);
+        public static bool operator !=(BattleEventRef left, BattleEventRef right) => !left.Equals(right);
+        public override string ToString() => $"{SessionId}/EV#{Sequence}";
+    }
+
+    /// <summary>JU 정착 결과 코드 (`RD-01` §4.3).</summary>
+    public enum JudgmentResultCode
+    {
+        Ok = 0,
+        AwaitChoice = 1,
+        BattleEndedVictory = 2,
+        BattleEndedDefeat = 3,
+        EmergencyStopped = 4
+    }
+
+    /// <summary>사건 단계 구분 (`RD-01` §4.3 `RD01-J05`).</summary>
+    public enum BattleEventStage
+    {
+        Primary = 0,
+        Derived = 1,
+        Settled = 2
+    }
+
+    /// <summary>
+    /// 사건 공통 종류 (`RD-01` §4.8 최소 공통 4종 + Core 행동 실행 경로 연결 및 T6-27 계약 수용).
+    /// 개별 규칙 사건 확장은 각 후속 RD 담당 Issue에서 추가한다.
+    /// </summary>
+    public enum BattleEventKind
+    {
+        JuStarted = 0,
+        ActionExecuted = 1,
+        DamageApplied = 2,
+        UnitDied = 3,
+        UnitSummoned = 4,
+        EnemyActionResolved = 5,
+        Diagnostic = 6,
+        EmergencyStopped = 7,
+        Settled = 8
+    }
+
+    /// <summary>사건 원천 표시 (`RD-01` §4.3).</summary>
+    public enum BattleEventSource
+    {
+        System = 0,
+        DirectAttack = 1,
+        Skill = 2,
+        Area = 3,
+        StatusTick = 4,
+        Counter = 5,
+        Trigger = 6,
+        Summon = 7,
+        Sacrifice = 8,
+        EnemyAction = 9,
+        Diagnostic = 10
+    }
+
+    /// <summary>JU를 만든 입력 기록 (`RD-01` §4.3). 불변 값이며 시각·프레임·객체 주소를 담지 않는다.</summary>
+    public sealed class JudgmentInputRecord : IEquatable<JudgmentInputRecord>
+    {
+        public string ActionKind { get; }
+        public BattleEntityId? ActorEntityId { get; }
+        public BattleEntityId? TargetEntityId { get; }
+        public int? CardInstanceId { get; }
+
+        public JudgmentInputRecord(
+            string actionKind,
+            BattleEntityId? actorEntityId = null,
+            BattleEntityId? targetEntityId = null,
+            int? cardInstanceId = null)
+        {
+            if (string.IsNullOrWhiteSpace(actionKind))
+            {
+                throw new ArgumentException("actionKind must not be null or whitespace", nameof(actionKind));
+            }
+            if (actorEntityId.HasValue && !actorEntityId.Value.IsValid)
+            {
+                throw new ArgumentException("invalid actor entity id", nameof(actorEntityId));
+            }
+            if (targetEntityId.HasValue && !targetEntityId.Value.IsValid)
+            {
+                throw new ArgumentException("invalid target entity id", nameof(targetEntityId));
+            }
+            if (cardInstanceId.HasValue && cardInstanceId.Value < 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(cardInstanceId), "cardInstanceId must be >= 1");
+            }
+            ActionKind = actionKind;
+            ActorEntityId = actorEntityId;
+            TargetEntityId = targetEntityId;
+            CardInstanceId = cardInstanceId;
+        }
+
+        public bool Equals(JudgmentInputRecord other)
+        {
+            if (ReferenceEquals(other, null)) return false;
+            return string.Equals(ActionKind, other.ActionKind, StringComparison.Ordinal)
+                && Nullable.Equals(ActorEntityId, other.ActorEntityId)
+                && Nullable.Equals(TargetEntityId, other.TargetEntityId)
+                && CardInstanceId == other.CardInstanceId;
+        }
+
+        public override bool Equals(object obj) => Equals(obj as JudgmentInputRecord);
+
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                int hash = StringComparer.Ordinal.GetHashCode(ActionKind);
+                hash = (hash * 397) ^ ActorEntityId.GetHashCode();
+                hash = (hash * 397) ^ TargetEntityId.GetHashCode();
+                hash = (hash * 397) ^ CardInstanceId.GetHashCode();
+                return hash;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 사건 1건의 불변 공통 기록 (`RD-01` §4.3~§4.4, `RD-03` §4, `RD-05` `T5-47`/`T5-48`, `RD-06` `T6-27` 공통 필드 계약).
+    /// Unity 객체·Core 객체 참조·시스템 시각·프레임 번호를 일체 담지 않으며 외부에서 변경할 수 없다.
+    /// </summary>
+    public sealed class BattleEventRecord : IEquatable<BattleEventRecord>
+    {
+        public RunLifetimeId RunId => SessionId.RunId;
+        public BattleSessionId SessionId { get; }
+        public JudgmentUnitId JuId { get; }
+        public int Sequence { get; }
+        public BattleEventRef EventRef => new BattleEventRef(SessionId, Sequence);
+        public int? CauseSequence { get; }
+        public int RootSequence { get; }
+        public BattleEventStage Stage { get; }
+        public BattleEventKind Kind { get; }
+        public BattleEventSource Source { get; }
+        public BattleEntityId? ActorEntityId { get; }
+        public BattleEntityId? TargetEntityId { get; }
+        public int? CardInstanceId { get; }
+        public int? DeltaValue { get; }
+        public int? AfterValue { get; }
+        public string DetailCode { get; }
+        /// <summary>T6-27 공통 계약 필드: 적 행동 사건과 예고 확정 사건을 연결하는 예고 ID (`IMP-016A/B`에서 발행).</summary>
+        public string IntentId { get; }
+        /// <summary>T6-27 공통 계약 필드: 적 행동 변경·차단·대상 없음 사유 추적 코드 (`IMP-016A/B`에서 발행).</summary>
+        public string ResolutionReason { get; }
+
+        internal BattleEventRecord(
+            BattleSessionId sessionId,
+            JudgmentUnitId juId,
+            int sequence,
+            int? causeSequence,
+            int rootSequence,
+            BattleEventStage stage,
+            BattleEventKind kind,
+            BattleEventSource source,
+            BattleEntityId? actorEntityId,
+            BattleEntityId? targetEntityId,
+            int? cardInstanceId,
+            int? deltaValue,
+            int? afterValue,
+            string detailCode,
+            string intentId,
+            string resolutionReason)
+        {
+            SessionId = sessionId;
+            JuId = juId;
+            Sequence = sequence;
+            CauseSequence = causeSequence;
+            RootSequence = rootSequence;
+            Stage = stage;
+            Kind = kind;
+            Source = source;
+            ActorEntityId = actorEntityId;
+            TargetEntityId = targetEntityId;
+            CardInstanceId = cardInstanceId;
+            DeltaValue = deltaValue;
+            AfterValue = afterValue;
+            DetailCode = detailCode ?? string.Empty;
+            IntentId = intentId;
+            ResolutionReason = resolutionReason;
+        }
+
+        public bool Equals(BattleEventRecord other)
+        {
+            if (ReferenceEquals(other, null)) return false;
+            return SessionId.Equals(other.SessionId)
+                && JuId.Equals(other.JuId)
+                && Sequence == other.Sequence
+                && CauseSequence == other.CauseSequence
+                && RootSequence == other.RootSequence
+                && Stage == other.Stage
+                && Kind == other.Kind
+                && Source == other.Source
+                && Nullable.Equals(ActorEntityId, other.ActorEntityId)
+                && Nullable.Equals(TargetEntityId, other.TargetEntityId)
+                && CardInstanceId == other.CardInstanceId
+                && DeltaValue == other.DeltaValue
+                && AfterValue == other.AfterValue
+                && string.Equals(DetailCode, other.DetailCode, StringComparison.Ordinal)
+                && string.Equals(IntentId, other.IntentId, StringComparison.Ordinal)
+                && string.Equals(ResolutionReason, other.ResolutionReason, StringComparison.Ordinal);
+        }
+
+        public override bool Equals(object obj) => Equals(obj as BattleEventRecord);
+
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                int hash = SessionId.GetHashCode();
+                hash = (hash * 397) ^ JuId.GetHashCode();
+                hash = (hash * 397) ^ Sequence;
+                hash = (hash * 397) ^ CauseSequence.GetHashCode();
+                hash = (hash * 397) ^ RootSequence;
+                hash = (hash * 397) ^ (int)Stage;
+                hash = (hash * 397) ^ (int)Kind;
+                hash = (hash * 397) ^ (int)Source;
+                hash = (hash * 397) ^ ActorEntityId.GetHashCode();
+                hash = (hash * 397) ^ TargetEntityId.GetHashCode();
+                hash = (hash * 397) ^ CardInstanceId.GetHashCode();
+                hash = (hash * 397) ^ DeltaValue.GetHashCode();
+                hash = (hash * 397) ^ AfterValue.GetHashCode();
+                hash = (hash * 397) ^ StringComparer.Ordinal.GetHashCode(DetailCode);
+                hash = (hash * 397) ^ (IntentId != null ? StringComparer.Ordinal.GetHashCode(IntentId) : 0);
+                hash = (hash * 397) ^ (ResolutionReason != null ? StringComparer.Ordinal.GetHashCode(ResolutionReason) : 0);
+                return hash;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 닫힌 JU 1건의 불변 사건 목록 (`RD-01` §4.2~§4.3).
+    /// 내부 이벤트 배열은 복제 후 <see cref="ReadOnlyCollection{T}"/>로 감싸 외부 변조가 원천 불가능하다.
+    /// </summary>
+    public sealed class JudgmentEventBatch : IEquatable<JudgmentEventBatch>
+    {
+        public RunLifetimeId RunId => SessionId.RunId;
+        public BattleSessionId SessionId { get; }
+        public int BattleSeed { get; }
+        public JudgmentUnitId JuId { get; }
+        public JudgmentInputRecord Input { get; }
+        public string DataVersion { get; }
+        public long RngConsumedStart { get; }
+        public long RngConsumedEnd { get; }
+        public long RngConsumedDelta => RngConsumedEnd - RngConsumedStart;
+        public JudgmentResultCode ResultCode { get; }
+        public IReadOnlyList<BattleEventRecord> Events { get; }
+
+        internal JudgmentEventBatch(
+            BattleSessionId sessionId,
+            int battleSeed,
+            JudgmentUnitId juId,
+            JudgmentInputRecord input,
+            string dataVersion,
+            long rngConsumedStart,
+            long rngConsumedEnd,
+            JudgmentResultCode resultCode,
+            BattleEventRecord[] closedEvents)
+        {
+            SessionId = sessionId;
+            BattleSeed = battleSeed;
+            JuId = juId;
+            Input = input;
+            DataVersion = dataVersion;
+            RngConsumedStart = rngConsumedStart;
+            RngConsumedEnd = rngConsumedEnd;
+            ResultCode = resultCode;
+            var copy = new BattleEventRecord[closedEvents.Length];
+            Array.Copy(closedEvents, copy, closedEvents.Length);
+            Events = new ReadOnlyCollection<BattleEventRecord>(copy);
+        }
+
+        public bool Equals(JudgmentEventBatch other)
+        {
+            if (ReferenceEquals(other, null)) return false;
+            if (!SessionId.Equals(other.SessionId)
+                || BattleSeed != other.BattleSeed
+                || !JuId.Equals(other.JuId)
+                || !Input.Equals(other.Input)
+                || !string.Equals(DataVersion, other.DataVersion, StringComparison.Ordinal)
+                || RngConsumedStart != other.RngConsumedStart
+                || RngConsumedEnd != other.RngConsumedEnd
+                || ResultCode != other.ResultCode
+                || Events.Count != other.Events.Count)
+            {
+                return false;
+            }
+            for (int i = 0; i < Events.Count; i++)
+            {
+                if (!Events[i].Equals(other.Events[i])) return false;
+            }
+            return true;
+        }
+
+        public override bool Equals(object obj) => Equals(obj as JudgmentEventBatch);
+
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                int hash = SessionId.GetHashCode();
+                hash = (hash * 397) ^ BattleSeed;
+                hash = (hash * 397) ^ JuId.GetHashCode();
+                hash = (hash * 397) ^ Input.GetHashCode();
+                hash = (hash * 397) ^ StringComparer.Ordinal.GetHashCode(DataVersion);
+                hash = (hash * 397) ^ RngConsumedStart.GetHashCode();
+                hash = (hash * 397) ^ RngConsumedEnd.GetHashCode();
+                hash = (hash * 397) ^ (int)ResultCode;
+                hash = (hash * 397) ^ Events.Count;
+                return hash;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 정착된 불변 사건 목록의 읽기 전용 수신부 (`RD-01` §4.1 `RD01-E03`, §4.7 `RD01-E11·E12`).
+    /// Core는 판정 중 수신부에서 값을 읽지 않는다.
+    /// </summary>
+    public interface IBattleEventSink
+    {
+        void OnJudgmentSettled(JudgmentEventBatch batch);
+    }
+
+    /// <summary>사건을 폐기하는 수신부(시뮬레이터 고속 경로 등, `RD-01` `RD01-E12`·`TP-05`).</summary>
+    public sealed class NullBattleEventSink : IBattleEventSink
+    {
+        public static readonly NullBattleEventSink Instance = new NullBattleEventSink();
+        private NullBattleEventSink() { }
+        public void OnJudgmentSettled(JudgmentEventBatch batch) { }
+    }
+
+    /// <summary>닫힌 불변 JU 사건 목록을 보관하고 방어적 읽기 전용 스냅숏으로 조회하는 수신부.</summary>
+    public sealed class RecordingBattleEventSink : IBattleEventSink
+    {
+        private readonly List<JudgmentEventBatch> _batches = new List<JudgmentEventBatch>();
+
+        public int BatchCount => _batches.Count;
+
+        public void OnJudgmentSettled(JudgmentEventBatch batch)
+        {
+            if (batch != null) _batches.Add(batch);
+        }
+
+        public IReadOnlyList<JudgmentEventBatch> SnapshotBatches()
+        {
+            return new ReadOnlyCollection<JudgmentEventBatch>(_batches.ToArray());
+        }
+
+        public IReadOnlyList<BattleEventRecord> SnapshotAllEvents()
+        {
+            var all = new List<BattleEventRecord>();
+            foreach (var b in _batches)
+            {
+                for (int i = 0; i < b.Events.Count; i++) all.Add(b.Events[i]);
+            }
+            return new ReadOnlyCollection<BattleEventRecord>(all.ToArray());
+        }
+    }
+}

@@ -32,6 +32,16 @@ namespace DarkLegion.Core
         /// <summary>전투 세션 범위의 개체·전투 생성 카드 ID 레지스트리 (`RD-02` §8, `RD-03` §4, `RD-04` §4.3).</summary>
         public BattleIdRegistry Ids { get; private set; }
         public BattleSessionId SessionId => Ids.SessionId;
+        /// <summary>판정 사건 목록 헤더에 기록하는 데이터 버전 식별값 (`RD-01` §4.3).</summary>
+        public string DataVersion { get; set; } = "DATA-V1";
+        /// <summary>JU ID·사건 순번·원인/근원 사슬·RNG 소비 기록기 (`RD-01` §4, `IMP-071`).</summary>
+        public JudgmentRecorder Events { get; private set; }
+        /// <summary>정착된 불변 사건 목록의 읽기 전용 수신부 (`RD-01` `RD01-E11·E12`).</summary>
+        public IBattleEventSink EventSink
+        {
+            get => Events.Sink;
+            set => Events.Sink = value;
+        }
         public BattleState State { get; set; } = BattleState.Idle;
         public BattleOutcome Outcome { get; private set; } = BattleOutcome.None;
 
@@ -59,10 +69,38 @@ namespace DarkLegion.Core
         internal void AttachIdRegistry(BattleIdRegistry registry)
         {
             Ids = registry ?? throw new System.ArgumentNullException(nameof(registry));
+            Events.RebindSession(Ids.SessionId);
             if (_player != null)
             {
                 Ids.RegisterUnit(_player, BattleEntityOrigin.Player);
             }
+        }
+
+        /// <summary>
+        /// 공식 JU 경계 안에서 행동을 실행하고 큐를 정착시킨 뒤 불변 <see cref="JudgmentEventBatch"/>를 반환한다 (`RD-01` §4.2~§4.3).
+        /// 종료된 세션에서는 거부하며, 수신부 유무가 판정 결과나 난수 소비에 영향을 주지 않는다 (`RD01-E12`).
+        /// </summary>
+        public JudgmentEventBatch ExecuteJudgment(JudgmentInputRecord input, System.Action<BattleContext> execute)
+        {
+            if (execute == null) throw new System.ArgumentNullException(nameof(execute));
+            if (!Ids.IsActive) throw new System.InvalidOperationException($"battle session {SessionId} has ended");
+
+            Events.BeginJudgment(input, DataVersion);
+            execute(this);
+            Queue.Process();
+
+            var resultCode = DetermineJudgmentResultCode();
+            return Events.SettleJudgment(resultCode);
+        }
+
+        private JudgmentResultCode DetermineJudgmentResultCode()
+        {
+            if (Queue.EmergencyStopped) return JudgmentResultCode.EmergencyStopped;
+            if (Outcome == BattleOutcome.Victory) return JudgmentResultCode.BattleEndedVictory;
+            if (Outcome == BattleOutcome.Defeat) return JudgmentResultCode.BattleEndedDefeat;
+            if (State == BattleState.WaitingDiscard || State == BattleState.WaitingReplace)
+                return JudgmentResultCode.AwaitChoice;
+            return JudgmentResultCode.Ok;
         }
 
         private void OnCardDrawn(RuntimeCard card) => CurseEffects.OnDrawn(this, card);
@@ -313,6 +351,7 @@ namespace DarkLegion.Core
         {
             Random = new BattleRandom(seed);
             Ids = BattleIdRegistry.CreateStandalone();
+            Events = new JudgmentRecorder(Ids.SessionId, Random);
             Queue = new QueueProcessor(this);
             MonsterEffects.Attach(this);
             Triggers.UnitDied += FireDeathDrawWatchers;

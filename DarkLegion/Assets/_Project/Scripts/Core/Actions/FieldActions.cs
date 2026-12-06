@@ -27,10 +27,31 @@ namespace DarkLegion.Core
         public override void Execute(BattleContext context)
         {
             context.Field.Put((int)Position, Unit, context);
-            if (Unit is RuntimeMonster m)
+            int? summonEventSeq = null;
+            if (context.Events.HasActiveJu)
             {
-                if (m.IsToken) context.MetaTokenSummons++;
-                context.Triggers.RaiseAllySummoned(context, m);
+                int? cause = CauseEventSequence ?? context.Events.CurrentCauseSequence;
+                var ev = context.Events.RecordEvent(
+                    stage: cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                    kind: BattleEventKind.UnitSummoned,
+                    source: BattleEventSource.Summon,
+                    causeSequence: cause,
+                    targetEntityId: Unit?.EntityId,
+                    detailCode: Position.ToString());
+                context.Events.PushCause(ev.Sequence);
+                summonEventSeq = ev.Sequence;
+            }
+            try
+            {
+                if (Unit is RuntimeMonster m)
+                {
+                    if (m.IsToken) context.MetaTokenSummons++;
+                    context.Triggers.RaiseAllySummoned(context, m);
+                }
+            }
+            finally
+            {
+                if (summonEventSeq.HasValue) context.Events.PopCause(summonEventSeq.Value);
             }
         }
 
