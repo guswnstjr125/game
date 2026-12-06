@@ -261,10 +261,12 @@ def linked(path):
 
 
 def catalog_entries(output, documents):
+    """출력 디렉터리에는 공식 JSON 이름의 일반 파일만 허용한다 (--check·게시 공통)."""
     entries = {path.name: path for path in output.iterdir()} if output.exists() else {}
-    extra = sorted(entries.keys() - documents.keys())
-    if extra or any(linked(path) or not path.is_file() for path in entries.values()):
-        raise ValueError(f"{output}: 카탈로그 전용 파일 이외의 항목이 있습니다: {', '.join(extra)}")
+    foreign = sorted(name for name, path in entries.items()
+                     if name not in documents or linked(path) or not path.is_file())
+    if foreign:
+        raise ValueError(f"{output}: 카탈로그 전용 파일 이외의 항목이 있습니다: {', '.join(foreign)}")
     return entries
 
 
@@ -295,6 +297,7 @@ def publish_catalog(output, documents):
                     backup.rename(output)
                 except OSError as error:
                     preserve_backup = True
+                    shutil.rmtree(incoming, ignore_errors=True)
                     raise OSError(f"이전 정상 카탈로그를 복원할 수 없습니다. 보존 위치: {backup}") from error
             raise
     finally:

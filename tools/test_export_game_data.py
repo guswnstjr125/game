@@ -4,10 +4,15 @@ import os
 import pathlib
 import subprocess
 import sys
+import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 import openpyxl
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import export_game_data  # noqa: E402
 
 EXPORTER = pathlib.Path(__file__).with_name("export_game_data.py")
 REPO = EXPORTER.parent.parent
@@ -203,6 +208,271 @@ class CatalogExportTests(unittest.TestCase):
             self.assertEqual(path.read_text(encoding="utf-8"),
                              (default_output / path.name).read_text(encoding="utf-8"))
         self.assertFalse((legacy / "ClassDef.json").exists())
+
+
+def snapshot(directory):
+    """링크는 따라가지 않고 이름·종류·바이트·수정 시각을 기록한다."""
+    result = {}
+    for path in sorted(directory.iterdir()):
+        if path.is_symlink() or path.is_junction():
+            result[path.name] = ("link", os.readlink(path))
+        elif path.is_dir():
+            result[path.name] = ("dir", snapshot(path))
+        else:
+            result[path.name] = ("file", path.read_bytes(), path.stat().st_mtime_ns)
+    return result
+
+
+def make_junction(link, target):
+    if os.name != "nt":
+        raise unittest.SkipTest("정션은 Windows 전용")
+    result = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)],
+                            capture_output=True, text=True)
+    if result.returncode:
+        raise unittest.SkipTest(f"정션 생성 불가: {result.stdout}{result.stderr}")
+
+
+def make_symlink(link, target, directory=False):
+    try:
+        os.symlink(target, link, target_is_directory=directory)
+    except (OSError, NotImplementedError) as error:
+        raise unittest.SkipTest(f"심볼릭 링크 생성 불가: {error}")
+
+
+class CatalogCheckForeignEntryTests(unittest.TestCase):
+    """FIX-01: 공식 16종 JSON 이외의 항목이 있으면 --check와 게시 모두 실패하고 출력은 그대로다."""
+
+    @classmethod
+    def setUpClass(cls):
+        temporary = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temporary.cleanup)
+        cls.root = pathlib.Path(temporary.name)
+        cls.workbook = cls.root / "fixture.xlsx"
+        write_fixture(cls.workbook)
+        cls.reference = cls.root / "reference"
+        result = cls.run_cli(cls.reference)
+        assert result.returncode == 0, result.stderr
+        cls.outside = cls.root / "outside"
+        cls.outside.mkdir()
+        (cls.outside / "target.json").write_bytes(b"outside")
+
+    @classmethod
+    def run_cli(cls, output, *args):
+        return subprocess.run(
+            [sys.executable, str(EXPORTER), "--catalog", "--input", str(cls.workbook),
+             "--out", str(output), *args],
+            capture_output=True, text=True, encoding="utf-8", timeout=120, env=ENV,
+        )
+
+    def setUp(self):
+        self.output = self.root / f"out-{self._testMethodName}"
+        shutil.copytree(self.reference, self.output)
+        self.addCleanup(self.remove_output)
+        self.assertEqual(self.run_cli(self.output, "--check").returncode, 0)
+
+    def remove_output(self):
+        for path in self.output.iterdir():
+            if path.is_junction() or path.is_symlink() and path.is_dir():
+                os.rmdir(path)  # 링크만 지우고 대상은 건드리지 않는다
+            elif path.is_symlink():
+                path.unlink()
+        shutil.rmtree(self.output)
+
+    def assert_rejected(self, *names):
+        before = snapshot(self.output)
+        outside = snapshot(self.outside)
+        for flag in (("--check",), ()):
+            with self.subTest(flag=flag):
+                result = self.run_cli(self.output, *flag)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("카탈로그 전용 파일 이외의 항목", result.stderr)
+                for name in names:
+                    self.assertIn(name, result.stderr)
+                self.assertNotIn("validated", result.stdout)
+                self.assertEqual(snapshot(self.output), before)
+                self.assertEqual(snapshot(self.outside), outside)
+        leftovers = [p.name for p in self.output.parent.iterdir()
+                     if p.name.startswith(".catalog-") or p.name.endswith(".catalog-lock")]
+        self.assertEqual(leftovers, [])
+
+    def test_extra_regular_files(self):
+        (self.output / "notes.txt").write_bytes(b"memo")
+        (self.output / ".gitkeep").write_bytes(b"")
+        (self.output / "Extra.json").write_bytes(b"{}")
+        self.assert_rejected("notes.txt", ".gitkeep", "Extra.json")
+
+    def test_extra_directory(self):
+        (self.output / "nested").mkdir()
+        (self.output / "nested" / "CardDef.json").write_bytes(b"{}")
+        self.assert_rejected("nested")
+
+    def test_directory_with_official_name(self):
+        official = self.output / "CardDef.json"
+        official.unlink()
+        official.mkdir()
+        self.assert_rejected("CardDef.json")
+
+    def test_symlink_to_identical_official_file(self):
+        official = self.output / "ClassDef.json"
+        copy = self.outside / "ClassDef.json"
+        shutil.copyfile(official, copy)
+        self.addCleanup(copy.unlink)
+        official.unlink()
+        make_symlink(official, copy)
+        self.assert_rejected("ClassDef.json")
+
+    def test_extra_symlink_file(self):
+        make_symlink(self.output / "Link.json", self.outside / "target.json")
+        self.assert_rejected("Link.json")
+
+    def test_extra_junction(self):
+        make_junction(self.output / "junction", self.outside)
+        self.assert_rejected("junction")
+
+    def test_clean_catalog_check_still_passes_after_removal(self):
+        extra = self.output / "notes.txt"
+        extra.write_bytes(b"memo")
+        self.assertEqual(self.run_cli(self.output, "--check").returncode, 1)
+        extra.unlink()
+        result = self.run_cli(self.output, "--check")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, "")
+
+
+def catalog_documents(tag):
+    return {f"{name}.json": f"{{\"{tag}\": \"{name}\"}}\n".encode() for name in TABLES}
+
+
+class PublishCatalogRecoveryTests(unittest.TestCase):
+    """FIX-02: 출력 교체 실패 시 데이터 보존 계약. 실패는 Path.rename/write_bytes 대체로만 주입한다."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.parent = pathlib.Path(temporary.name)
+        self.output = self.parent / "catalog"
+        self.old = catalog_documents("old")
+        self.new = catalog_documents("new")
+        export_game_data.publish_catalog(self.output, self.old)
+        self.assert_catalog(self.output, self.old)
+        self.lock = self.parent / ".catalog.catalog-lock"
+
+    def assert_catalog(self, directory, documents):
+        self.assertTrue(directory.is_dir() and not directory.is_symlink())
+        self.assertEqual({p.name: p.read_bytes() for p in directory.iterdir()}, documents)
+        self.assertTrue(all(p.is_file() for p in directory.iterdir()))
+
+    def temporaries(self):
+        return sorted(p.name for p in self.parent.iterdir() if p.name != "catalog")
+
+    def fail_rename(self, *rules):
+        """rules: (원본 이름, 대상 이름) 조합의 rename만 OSError로 바꾼다."""
+        original = pathlib.Path.rename
+        calls = []
+
+        def rename(path, target):
+            key = (pathlib.Path(path).name, pathlib.Path(target).name)
+            calls.append(key)
+            if key in rules:
+                raise OSError(f"주입된 실패: {key}")
+            return original(path, target)
+        patcher = mock.patch.object(pathlib.Path, "rename", rename)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return calls
+
+    def test_swap_failure_restores_previous_catalog(self):
+        calls = self.fail_rename(("new", "catalog"))
+        with self.assertRaisesRegex(OSError, "주입된 실패"):
+            export_game_data.publish_catalog(self.output, self.new)
+        self.assertEqual(calls, [("catalog", "previous"), ("new", "catalog"), ("previous", "catalog")])
+        self.assert_catalog(self.output, self.old)
+        self.assertEqual(self.temporaries(), [])
+
+    def test_restore_failure_preserves_backup_in_reported_location(self):
+        self.fail_rename(("new", "catalog"), ("previous", "catalog"))
+        with self.assertRaises(OSError) as raised:
+            export_game_data.publish_catalog(self.output, self.new)
+        message = str(raised.exception)
+        self.assertIn("이전 정상 카탈로그를 복원할 수 없습니다", message)
+        backup = pathlib.Path(message.split("보존 위치: ", 1)[1])
+        self.assertEqual(backup.name, "previous")
+        self.assertEqual(backup.parent.parent, self.parent)
+        self.assert_catalog(backup, self.old)
+        self.assertEqual(sorted(p.name for p in backup.parent.iterdir()), ["previous"])
+        self.assertFalse(self.output.exists())
+        self.assertFalse(self.lock.exists())
+        self.assertEqual(self.temporaries(), [backup.parent.name])
+        mock.patch.stopall()
+        backup.rename(self.output)
+        self.assert_catalog(self.output, self.old)
+
+    def test_backup_move_failure_leaves_output_untouched(self):
+        before = snapshot(self.output)
+        self.fail_rename(("catalog", "previous"))
+        with self.assertRaisesRegex(OSError, "주입된 실패"):
+            export_game_data.publish_catalog(self.output, self.new)
+        self.assertEqual(snapshot(self.output), before)
+        self.assertEqual(self.temporaries(), [])
+
+    def test_staging_write_failure_leaves_output_untouched(self):
+        before = snapshot(self.output)
+        original = pathlib.Path.write_bytes
+        count = []
+
+        def write_bytes(path, data):
+            count.append(path.name)
+            if len(count) == 3:
+                raise OSError("주입된 쓰기 실패")
+            return original(path, data)
+        with mock.patch.object(pathlib.Path, "write_bytes", write_bytes):
+            with self.assertRaisesRegex(OSError, "주입된 쓰기 실패"):
+                export_game_data.publish_catalog(self.output, self.new)
+        self.assertEqual(snapshot(self.output), before)
+        self.assertEqual(self.temporaries(), [])
+
+    def test_existing_lock_blocks_without_touching_output_or_lock(self):
+        before = snapshot(self.output)
+        self.lock.mkdir()
+        with self.assertRaises(FileExistsError):
+            export_game_data.publish_catalog(self.output, self.new)
+        self.assertTrue(self.lock.is_dir())
+        self.assertEqual(snapshot(self.output), before)
+        self.assertEqual(self.temporaries(), [self.lock.name])
+
+    def test_successful_publish_replaces_with_exact_official_set(self):
+        export_game_data.publish_catalog(self.output, self.new)
+        self.assert_catalog(self.output, self.new)
+        self.assertEqual(sorted(p.name for p in self.output.iterdir()),
+                         sorted(f"{name}.json" for name in export_game_data.CATALOG_TABLES))
+        self.assertEqual(self.temporaries(), [])
+        fresh = self.parent / "fresh"
+        export_game_data.publish_catalog(fresh, self.new)
+        self.assert_catalog(fresh, self.new)
+        self.assertEqual(self.temporaries(), ["fresh"])
+
+    def test_symlink_detection_without_os_privilege(self):
+        """심볼릭 링크 생성 권한이 없는 환경에서도 linked() 분기를 검증한다."""
+        before = snapshot(self.output)
+        original = pathlib.Path.is_symlink
+
+        def is_symlink(path):
+            return path.name == "ClassDef.json" or original(path)
+        with mock.patch.object(pathlib.Path, "is_symlink", is_symlink):
+            with self.assertRaisesRegex(ValueError, "ClassDef.json"):
+                export_game_data.catalog_entries(self.output, self.old)
+            with self.assertRaisesRegex(ValueError, "ClassDef.json"):
+                export_game_data.publish_catalog(self.output, self.new)
+        self.assertEqual(snapshot(self.output), before)
+        self.assertEqual(self.temporaries(), [])
+
+    def test_publish_refuses_foreign_entries_before_staging(self):
+        (self.output / "notes.txt").write_bytes(b"memo")
+        before = snapshot(self.output)
+        with self.assertRaisesRegex(ValueError, "notes.txt"):
+            export_game_data.publish_catalog(self.output, self.new)
+        self.assertEqual(snapshot(self.output), before)
+        self.assertEqual(self.temporaries(), [])
 
 
 if __name__ == "__main__":
