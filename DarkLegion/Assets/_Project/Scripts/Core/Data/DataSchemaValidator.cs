@@ -164,7 +164,12 @@ namespace DarkLegion.Core
             var readOnlyTables = new Dictionary<string, IReadOnlyList<DataRow>>(StringComparer.Ordinal);
             foreach (var kv in tableRows)
             {
-                readOnlyTables[kv.Key] = new ReadOnlyCollection<DataRow>(new List<DataRow>(kv.Value));
+                var frozenRows = new DataRow[kv.Value.Count];
+                for (int i = 0; i < kv.Value.Count; i++)
+                {
+                    frozenRows[i] = kv.Value[i].DeepCopyFrozen();
+                }
+                readOnlyTables[kv.Key] = new ReadOnlyCollection<DataRow>(frozenRows);
             }
             return SchemaValidationResult.Succeeded(new ValidatedSchemaCatalog(readOnlyTables, staticIndex));
         }
@@ -1111,7 +1116,7 @@ namespace DarkLegion.Core
                 errors.Add(new DataValidationError(table, recordId, field, SchemaErrorKind.MissingRequiredField, "null", $"필수 배열 필드 '{field}'가 누락되었습니다."));
                 return false;
             }
-            if (!(raw is List<object> list))
+            if (!(raw is IReadOnlyList<object> list))
             {
                 errors.Add(new DataValidationError(table, recordId, field, SchemaErrorKind.InvalidType, DescribeValue(raw), $"필드 '{field}'는 배열이어야 합니다."));
                 return false;
@@ -1152,8 +1157,8 @@ namespace DarkLegion.Core
             if (raw == null) return "null";
             if (raw is bool b) return b ? "true" : "false";
             if (raw is double d) return d.ToString(CultureInfo.InvariantCulture);
-            if (raw is List<object> list) return $"Array({list.Count})";
-            if (raw is Dictionary<string, object> dict) return $"Object({dict.Count})";
+            if (raw is IReadOnlyList<object> list) return $"Array({list.Count})";
+            if (raw is IReadOnlyDictionary<string, object> dict) return $"Object({dict.Count})";
             return raw.ToString();
         }
     }

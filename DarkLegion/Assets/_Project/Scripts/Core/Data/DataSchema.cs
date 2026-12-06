@@ -129,21 +129,20 @@ namespace DarkLegion.Core
             $"[{ErrorKind}] {Table}/{RecordId}.{Field} (value='{ActualOrTargetValue}'): {Reason}";
     }
 
-    /// <summary>스키마 검증 옵션. 기본값은 전체 공식 수량 불변량까지 강제한다.</summary>
+    /// <summary>불변 스키마 검증 옵션. 기본값은 전체 공식 수량 불변량까지 강제하며 외부에서 변경할 수 없다.</summary>
     public sealed class SchemaValidationOptions
     {
-        public static readonly SchemaValidationOptions StrictFullCatalog = new SchemaValidationOptions
-        {
-            EnforceExactCatalogCounts = true
-        };
+        public static readonly SchemaValidationOptions StrictFullCatalog = new SchemaValidationOptions(enforceExactCatalogCounts: true);
 
-        public static readonly SchemaValidationOptions StructuralOnly = new SchemaValidationOptions
-        {
-            EnforceExactCatalogCounts = false
-        };
+        public static readonly SchemaValidationOptions StructuralOnly = new SchemaValidationOptions(enforceExactCatalogCounts: false);
 
         /// <summary>true이면 RD-18 §3·§11의 정확한 전체 카탈로그 수량(182/100/25/25/12/3/1/45/7)을 강제한다.</summary>
-        public bool EnforceExactCatalogCounts { get; set; } = true;
+        public bool EnforceExactCatalogCounts { get; }
+
+        public SchemaValidationOptions(bool enforceExactCatalogCounts = true)
+        {
+            EnforceExactCatalogCounts = enforceExactCatalogCounts;
+        }
     }
 
     /// <summary>

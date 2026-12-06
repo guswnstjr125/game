@@ -225,6 +225,53 @@ namespace DarkLegion.Core
             return false;
         }
 
+        /// <summary>
+        /// 검증 완료 카탈로그용 깊은 불변 복제본을 만든다.
+        /// 원본 Dictionary·중첩 배열·중첩 객체의 참조를 끊고 읽기 전용 컬렉션으로 동결한다.
+        /// </summary>
+        internal DataRow DeepCopyFrozen()
+        {
+            var copy = new Dictionary<string, object>(_values.Count, System.StringComparer.Ordinal);
+            foreach (var kv in _values)
+            {
+                copy[kv.Key] = FreezeValue(kv.Value);
+            }
+            return new DataRow(new System.Collections.ObjectModel.ReadOnlyDictionary<string, object>(copy));
+        }
+
+        private static object FreezeValue(object value)
+        {
+            if (value == null || value is string || value is double || value is long || value is int || value is bool)
+            {
+                return value;
+            }
+            if (value is IReadOnlyList<object> roList)
+            {
+                var arr = new object[roList.Count];
+                for (int i = 0; i < roList.Count; i++) arr[i] = FreezeValue(roList[i]);
+                return new System.Collections.ObjectModel.ReadOnlyCollection<object>(arr);
+            }
+            if (value is IList<object> list)
+            {
+                var arr = new object[list.Count];
+                for (int i = 0; i < list.Count; i++) arr[i] = FreezeValue(list[i]);
+                return new System.Collections.ObjectModel.ReadOnlyCollection<object>(arr);
+            }
+            if (value is IReadOnlyDictionary<string, object> roDict)
+            {
+                var dictCopy = new Dictionary<string, object>(roDict.Count, System.StringComparer.Ordinal);
+                foreach (var kv in roDict) dictCopy[kv.Key] = FreezeValue(kv.Value);
+                return new System.Collections.ObjectModel.ReadOnlyDictionary<string, object>(dictCopy);
+            }
+            if (value is IDictionary<string, object> dict)
+            {
+                var dictCopy = new Dictionary<string, object>(dict.Count, System.StringComparer.Ordinal);
+                foreach (var kv in dict) dictCopy[kv.Key] = FreezeValue(kv.Value);
+                return new System.Collections.ObjectModel.ReadOnlyDictionary<string, object>(dictCopy);
+            }
+            return value;
+        }
+
         public bool IsNumber(string column) => _values.TryGetValue(column, out var v) && v is double;
 
         public string Str(string column)

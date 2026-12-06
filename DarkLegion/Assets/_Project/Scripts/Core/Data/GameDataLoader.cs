@@ -155,12 +155,21 @@ namespace DarkLegion.Core
         }
 
         /// <summary>
-        /// JSON 시트 묶음을 파싱한 뒤 RD-18 스키마 검증까지 일괄 수행하는 실제 로딩 경계.
+        /// JSON 시트 묶음을 파싱한 뒤 RD-18 전체 엄격 스키마 검증까지 일괄 수행하는 기본 로딩 경계.
+        /// 파싱 실패나 검증 오류가 있으면 정상 카탈로그를 반환하지 않는다.
+        /// </summary>
+        public static SchemaValidationResult LoadValidatedSchema(IEnumerable<KeyValuePair<string, string>> sheetJson)
+        {
+            return LoadValidatedSchema(sheetJson, SchemaValidationOptions.StrictFullCatalog);
+        }
+
+        /// <summary>
+        /// JSON 시트 묶음을 파싱한 뒤 지정 옵션으로 RD-18 스키마 검증을 수행하는 로딩 경계.
         /// 파싱 실패나 검증 오류가 있으면 정상 카탈로그를 반환하지 않는다.
         /// </summary>
         public static SchemaValidationResult LoadValidatedSchema(
             IEnumerable<KeyValuePair<string, string>> sheetJson,
-            SchemaValidationOptions options = null)
+            SchemaValidationOptions options)
         {
             if (sheetJson == null)
             {

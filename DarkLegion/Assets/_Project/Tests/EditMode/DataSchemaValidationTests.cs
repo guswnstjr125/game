@@ -462,5 +462,79 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(legacyLoaded.Ok);
             Assert.IsNotNull(legacyLoaded.Cards.Get("NEC_MON_001"));
         }
+
+        [Test]
+        public void ValidationOptions_AreImmutableAndIndependentAcrossValidations()
+        {
+            // StrictFullCatalog와 StructuralOnly의 EnforceExactCatalogCounts는 외부 변경(setter)이 불가해야 한다
+            var prop = typeof(SchemaValidationOptions).GetProperty(nameof(SchemaValidationOptions.EnforceExactCatalogCounts));
+            Assert.IsNotNull(prop);
+            Assert.IsNull(prop.SetMethod, "SchemaValidationOptions.EnforceExactCatalogCounts는 불변이어야 한다");
+            Assert.IsTrue(SchemaValidationOptions.StrictFullCatalog.EnforceExactCatalogCounts);
+            Assert.IsFalse(SchemaValidationOptions.StructuralOnly.EnforceExactCatalogCounts);
+
+            // 부분 검증(StructuralOnly)을 먼저 수행해도 이후 기본 엄격 검증이 오염되지 않는다
+            var incomplete = BuildValidFullCatalogRows();
+            incomplete[SchemaTableNames.CardDef].RemoveAt(0); // 182 -> 181
+            var partialOk = GameDataLoader.ValidateSchema(ToGameData(incomplete), SchemaValidationOptions.StructuralOnly);
+            Assert.IsTrue(partialOk.IsValid, string.Join("\n", partialOk.Errors));
+
+            var defaultStrict = GameDataLoader.ValidateSchema(ToGameData(incomplete));
+            Assert.IsFalse(defaultStrict.IsValid, "이전 부분 검증이 이후 기본 엄격 검증을 약화시키면 안 된다");
+            Assert.IsNull(defaultStrict.Catalog);
+            Assert.IsTrue(defaultStrict.Errors.Any(e => e.ErrorKind == SchemaErrorKind.CountInvariantViolation));
+
+            // LoadValidatedSchema 기본 오버로드는 항상 StrictFullCatalog 적용
+            var singleSheet = new Dictionary<string, string>
+            {
+                [SchemaTableNames.ClassDef] = "{\"source\":\"test\",\"rows\":[{\"id\":\"CLASS.NEC\",\"displayName\":\"네크로맨서\",\"kind\":\"Playable\"}]}"
+            };
+            var loadDefault = GameDataLoader.LoadValidatedSchema(singleSheet);
+            Assert.IsFalse(loadDefault.IsValid);
+            Assert.IsNull(loadDefault.Catalog);
+        }
+
+        [Test]
+        public void ValidatedSchemaCatalog_IsDeeplyImmutableAgainstSourceAndCallerMutation()
+        {
+            var tables = BuildValidFullCatalogRows();
+            // 원본 Dictionary와 중첩 배열 참조를 유지한 채 검증 수행
+            var mutableEnemyList = new List<object> { "RD16-N01" };
+            var mutableEncounterDict = new Dictionary<string, object>(StringComparer.Ordinal)
+            {
+                ["id"] = "ENC.F1.N1",
+                ["displayName"] = "1층 일반 1",
+                ["kind"] = "Normal",
+                ["floor"] = 1.0,
+                ["enemyIds"] = mutableEnemyList
+            };
+            tables[SchemaTableNames.EncounterDef][0] = new DataRow(mutableEncounterDict);
+
+            var result = GameDataLoader.ValidateSchema(ToGameData(tables), SchemaValidationOptions.StrictFullCatalog);
+            Assert.IsTrue(result.IsValid, string.Join("\n", result.Errors));
+            var catalog = result.Catalog;
+
+            // 1) 검증 후 원본 Dictionary·중첩 배열·원본 테이블 리스트를 변경해도 ValidatedSchemaCatalog는 불변이다
+            mutableEncounterDict["id"] = "CORRUPTED_ID";
+            mutableEncounterDict["floor"] = 999.0;
+            mutableEnemyList.Clear();
+            mutableEnemyList.Add("INVALID_ENEMY");
+            tables[SchemaTableNames.EncounterDef].Clear();
+
+            var validatedRow = catalog.RowsOf(SchemaTableNames.EncounterDef)[0];
+            Assert.AreEqual("ENC.F1.N1", validatedRow.Str("id"));
+            Assert.AreEqual(1, validatedRow.Int("floor"));
+            Assert.IsTrue(validatedRow.TryGetRaw("enemyIds", out object rawEnemies));
+            var readOnlyEnemies = rawEnemies as IReadOnlyList<object>;
+            Assert.IsNotNull(readOnlyEnemies);
+            Assert.AreEqual(1, readOnlyEnemies.Count);
+            Assert.AreEqual("RD16-N01", readOnlyEnemies[0]);
+
+            // 2) TryGetRaw로 반환된 중첩 배열·RowsOf·TableCounts 모두 외부 변조 불가
+            Assert.IsNotInstanceOf<List<object>>(rawEnemies);
+            Assert.Throws<NotSupportedException>(() => ((IList<object>)rawEnemies).Add("HACK"));
+            Assert.Throws<NotSupportedException>(() => ((IList<DataRow>)catalog.RowsOf(SchemaTableNames.EncounterDef)).Clear());
+            Assert.Throws<NotSupportedException>(() => ((IDictionary<string, int>)catalog.TableCounts)["CardDef"] = 0);
+        }
     }
 }
