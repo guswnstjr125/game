@@ -1,0 +1,1160 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+
+namespace DarkLegion.Core
+{
+    /// <summary>
+    /// RD-18 논리 테이블 16종 스키마 및 공통 검증기 (`RD-18` §2~§12, `RD-03` §3~§4).
+    /// 누락 필드 자동 보정, 묵시적 타입 변환, 중복 ID 덮어쓰기, 잘못된 참조 대체, 레거시 폴백을 일체 금지한다.
+    /// 오류가 1건이라도 수집되면 <see cref="SchemaValidationResult.Catalog"/>는 항상 null을 반환한다.
+    /// </summary>
+    public static class DataSchemaValidator
+    {
+        private static readonly HashSet<string> CardKinds = new HashSet<string>(StringComparer.Ordinal) { "Monster", "Skill", "Curse" };
+        private static readonly HashSet<string> AllyMonsterKinds = new HashSet<string>(StringComparer.Ordinal) { "Normal", "Token", "Fusion", "Evolution" };
+        private static readonly HashSet<string> EnemyKinds = new HashSet<string>(StringComparer.Ordinal) { "Normal", "Elite", "Boss" };
+        private static readonly HashSet<string> RelicKinds = new HashSet<string>(StringComparer.Ordinal) { "Normal", "Boss" };
+        private static readonly HashSet<string> MapSlotKinds = new HashSet<string>(StringComparer.Ordinal) { "Battle", "Elite", "Boss", "Event", "Rest", "Shop" };
+        private static readonly HashSet<string> PoolKinds = new HashSet<string>(StringComparer.Ordinal) { "Card", "Relic", "NodeBuff", "Event", "Enemy" };
+        private static readonly HashSet<string> LimitScopes = new HashSet<string>(StringComparer.Ordinal) { "None", "Round", "Combat", "Visit", "OriginalCard" };
+        private static readonly HashSet<string> ClassKinds = new HashSet<string>(StringComparer.Ordinal) { "Playable", "Reserved" };
+        private static readonly HashSet<string> FloorEffectKinds = new HashSet<string>(StringComparer.Ordinal) { "FloorDebuff", "FloorRule" };
+        private static readonly HashSet<string> EventKinds = new HashSet<string>(StringComparer.Ordinal) { "Standard", "BloodAltar", "SpecialCombat" };
+        private static readonly HashSet<string> NodeBuffKinds = new HashSet<string>(StringComparer.Ordinal) { "NodeBuff" };
+        private static readonly HashSet<string> BossPatternKinds = new HashSet<string>(StringComparer.Ordinal) { "Cycle", "Phase" };
+        private static readonly HashSet<string> FusionRecipeKinds = new HashSet<string>(StringComparer.Ordinal) { "Recipe" };
+        private static readonly HashSet<string> EvolutionPathKinds = new HashSet<string>(StringComparer.Ordinal) { "Evolution" };
+
+        /// <summary>RD-18 §6 승인 전투형 상태 8종. STATUS_TAUNT·Silenced·Frozen·CannotDraw는 금지된다.</summary>
+        private static readonly HashSet<string> ApprovedStatusKinds = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Burn", "Poison", "Weak", "Vulnerable", "Shield", "Bind", "Stun", "CannotHeal"
+        };
+
+        /// <summary>RD-18 §6 금지 상태 키워드/ID.</summary>
+        private static readonly HashSet<string> ForbiddenStatuses = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "STATUS_TAUNT", "Taunt", "Silenced", "Frozen", "CannotDraw"
+        };
+
+        /// <summary>RD-18 §6 승인 EffectDef 유형.</summary>
+        private static readonly HashSet<string> ApprovedEffectKinds = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Damage", "DirectAttackModify", "Shield", "Heal", "CrystalRefund", "CrystalGain",
+            "Draw", "Discard", "Exhaust", "ApplyStatus", "RemoveStatus", "CreateToken", "AllyAtkAdd"
+        };
+
+        /// <summary>RD-18 §6 특수 규칙 HandlerId (유물과 노드 버프는 호출 금지).</summary>
+        private static readonly HashSet<string> ApprovedHandlerIds = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Sacrifice", "Fusion", "Evolution", "Revive", "Execute", "BossPhase", "CreateBattleCurse", "CrusadePressure"
+        };
+
+        private static readonly HashSet<int> FixedNormalBattlePositions = new HashSet<int> { 1, 2, 7 };
+        private static readonly HashSet<int> NonBattlePositions = new HashSet<int> { 3, 4, 6, 8 };
+
+        public static SchemaValidationResult Validate(GameData data, SchemaValidationOptions options = null)
+        {
+            var errors = new List<DataValidationError>();
+            if (data == null)
+            {
+                errors.Add(new DataValidationError("", "", "", SchemaErrorKind.MissingTable, "null", "GameData 입력이 null입니다."));
+                return SchemaValidationResult.Failed(errors);
+            }
+
+            var effectiveOptions = options ?? SchemaValidationOptions.StrictFullCatalog;
+
+            // 1) 필수 논리 테이블 16종 존재 검증
+            var tableRows = new Dictionary<string, IReadOnlyList<DataRow>>(StringComparer.Ordinal);
+            foreach (string tableName in SchemaTableNames.All)
+            {
+                if (!data.HasSheet(tableName))
+                {
+                    errors.Add(new DataValidationError(tableName, "", "table", SchemaErrorKind.MissingTable, tableName, "필수 RD-18 논리 테이블이 누락되었습니다."));
+                }
+                else
+                {
+                    tableRows[tableName] = data.Rows(tableName);
+                }
+            }
+
+            // 2) 1차 패스: 모든 테이블의 ID 유일성(카탈로그 전역 + 테이블 내부), 필수 공통 필드, 기본 타입·범위·열거형 검증
+            var globalIds = new Dictionary<string, string>(StringComparer.Ordinal);
+            var globalIdKinds = new Dictionary<string, StaticContentKind?>(StringComparer.Ordinal);
+            var staticIndex = new Dictionary<StaticContentId, string>();
+            var indexedTables = new Dictionary<string, Dictionary<string, DataRow>>(StringComparer.Ordinal);
+            var tableKinds = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+
+            foreach (string tableName in SchemaTableNames.All)
+            {
+                indexedTables[tableName] = new Dictionary<string, DataRow>(StringComparer.Ordinal);
+                tableKinds[tableName] = new Dictionary<string, string>(StringComparer.Ordinal);
+                if (!tableRows.TryGetValue(tableName, out var rows)) continue;
+
+                for (int i = 0; i < rows.Count; i++)
+                {
+                    var row = rows[i];
+                    string fallbackId = $"row[{i}]";
+                    if (!TryReadRequiredString(tableName, fallbackId, row, "id", errors, out string id, isIdField: true))
+                    {
+                        continue;
+                    }
+
+                    if (indexedTables[tableName].ContainsKey(id))
+                    {
+                        errors.Add(new DataValidationError(tableName, id, "id", SchemaErrorKind.DuplicateId, id, "테이블 내 중복 ID는 허용되지 않습니다."));
+                        continue;
+                    }
+                    if (globalIds.TryGetValue(id, out string ownerTable))
+                    {
+                        errors.Add(new DataValidationError(tableName, id, "id", SchemaErrorKind.DuplicateId, id, $"카탈로그 전역 중복 ID입니다 (이미 {ownerTable}에 등록됨)."));
+                        continue;
+                    }
+
+                    // displayName 필수(비어 있지 않은 문자열, ID와 별개)
+                    TryReadRequiredString(tableName, id, row, "displayName", errors, out _);
+
+                    // kind 필수 + 테이블별 허용 열거형 검증
+                    if (TryReadRequiredString(tableName, id, row, "kind", errors, out string kind))
+                    {
+                        ValidateTableKindEnum(tableName, id, kind, errors);
+                        tableKinds[tableName][id] = kind;
+                    }
+
+                    indexedTables[tableName][id] = row;
+                    globalIds[id] = tableName;
+
+                    StaticContentKind? staticKind = StaticKindFor(tableName, tableKinds[tableName].TryGetValue(id, out string resolvedKind) ? resolvedKind : null);
+                    globalIdKinds[id] = staticKind;
+                    if (staticKind.HasValue)
+                    {
+                        staticIndex[new StaticContentId(staticKind.Value, id)] = tableName;
+                    }
+                }
+            }
+
+            // 3) 2차 패스: 테이블별 필수 필드, 타입, 범위, 참조 무결성, 종류 불일치 및 도메인 규칙 검증
+            ValidateClassDefs(indexedTables[SchemaTableNames.ClassDef], errors);
+            ValidateStatusDefs(indexedTables[SchemaTableNames.StatusDef], tableKinds[SchemaTableNames.StatusDef], errors);
+            ValidateEffectDefs(indexedTables[SchemaTableNames.EffectDef], tableKinds[SchemaTableNames.EffectDef], staticIndex, globalIdKinds, errors);
+            ValidateFloorEffectDefs(indexedTables[SchemaTableNames.FloorEffectDef], staticIndex, globalIdKinds, errors);
+            ValidateAllyMonsterDefs(indexedTables[SchemaTableNames.AllyMonsterDef], indexedTables[SchemaTableNames.ClassDef], staticIndex, globalIdKinds, errors);
+            ValidateCardDefs(indexedTables[SchemaTableNames.CardDef], tableKinds[SchemaTableNames.CardDef], indexedTables[SchemaTableNames.ClassDef], staticIndex, globalIdKinds, errors);
+            ValidateEnemyDefs(indexedTables[SchemaTableNames.EnemyDef], staticIndex, globalIdKinds, errors);
+            ValidateBossPatternDefs(indexedTables[SchemaTableNames.BossPatternDef], tableKinds[SchemaTableNames.EnemyDef], staticIndex, globalIdKinds, errors);
+            ValidateEncounterDefs(indexedTables[SchemaTableNames.EncounterDef], staticIndex, globalIdKinds, errors);
+            ValidateRelicDefs(indexedTables[SchemaTableNames.RelicDef], staticIndex, globalIdKinds, errors);
+            ValidateNodeBuffDefs(indexedTables[SchemaTableNames.NodeBuffDef], staticIndex, globalIdKinds, errors);
+            ValidateFusionRecipeDefs(indexedTables[SchemaTableNames.FusionRecipeDef], tableKinds[SchemaTableNames.AllyMonsterDef], staticIndex, globalIdKinds, errors);
+            ValidateEvolutionPathDefs(indexedTables[SchemaTableNames.EvolutionPathDef], tableKinds[SchemaTableNames.AllyMonsterDef], staticIndex, globalIdKinds, errors);
+            ValidatePoolDefs(indexedTables[SchemaTableNames.PoolDef], tableKinds[SchemaTableNames.PoolDef], staticIndex, globalIdKinds, errors);
+            ValidateEventDefs(indexedTables[SchemaTableNames.EventDef], tableKinds[SchemaTableNames.EventDef], staticIndex, globalIdKinds, errors);
+            ValidateMapSlotTemplates(indexedTables[SchemaTableNames.MapSlotTemplate], tableKinds[SchemaTableNames.MapSlotTemplate], staticIndex, globalIdKinds, errors);
+
+            // 4) 3차 패스: 공식 수량 및 전역 관계 불변량 검증 (`RD-18` §3·§11)
+            ValidateCatalogInvariants(tableRows, tableKinds, indexedTables, effectiveOptions, errors);
+
+            if (errors.Count > 0)
+            {
+                return SchemaValidationResult.Failed(errors);
+            }
+
+            var readOnlyTables = new Dictionary<string, IReadOnlyList<DataRow>>(StringComparer.Ordinal);
+            foreach (var kv in tableRows)
+            {
+                readOnlyTables[kv.Key] = new ReadOnlyCollection<DataRow>(new List<DataRow>(kv.Value));
+            }
+            return SchemaValidationResult.Succeeded(new ValidatedSchemaCatalog(readOnlyTables, staticIndex));
+        }
+
+        private static void ValidateClassDefs(Dictionary<string, DataRow> rows, List<DataValidationError> errors)
+        {
+            foreach (var kv in rows)
+            {
+                string id = kv.Key;
+                var row = kv.Value;
+                if (!id.StartsWith("CLASS.", StringComparison.Ordinal))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.ClassDef, id, "id", SchemaErrorKind.RuleInvariantViolation, id, "ClassDef ID는 'CLASS.' 접두사여야 합니다."));
+                }
+                if (row.ContainsColumn("startDeckSize"))
+                {
+                    if (TryReadRequiredInt(SchemaTableNames.ClassDef, id, row, "startDeckSize", 1, int.MaxValue, errors, out int deckSize)
+                        && deckSize != SchemaInvariants.StartDeckSize)
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.ClassDef, id, "startDeckSize", SchemaErrorKind.RuleInvariantViolation, deckSize.ToString(CultureInfo.InvariantCulture), $"시작 덱 크기는 {SchemaInvariants.StartDeckSize}이어야 합니다."));
+                    }
+                }
+                if (row.ContainsColumn("baseCrystal"))
+                {
+                    if (TryReadRequiredInt(SchemaTableNames.ClassDef, id, row, "baseCrystal", 0, int.MaxValue, errors, out int crystal)
+                        && crystal != SchemaInvariants.BaseCrystal)
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.ClassDef, id, "baseCrystal", SchemaErrorKind.RuleInvariantViolation, crystal.ToString(CultureInfo.InvariantCulture), $"기본 Crystal은 {SchemaInvariants.BaseCrystal}이어야 합니다."));
+                    }
+                }
+                if (row.ContainsColumn("handLimit"))
+                {
+                    if (TryReadRequiredInt(SchemaTableNames.ClassDef, id, row, "handLimit", 1, int.MaxValue, errors, out int hand)
+                        && hand != SchemaInvariants.HandLimit)
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.ClassDef, id, "handLimit", SchemaErrorKind.RuleInvariantViolation, hand.ToString(CultureInfo.InvariantCulture), $"손패 상한은 {SchemaInvariants.HandLimit}이어야 합니다."));
+                    }
+                }
+            }
+        }
+
+        private static void ValidateStatusDefs(
+            Dictionary<string, DataRow> rows,
+            Dictionary<string, string> kinds,
+            List<DataValidationError> errors)
+        {
+            foreach (var kv in rows)
+            {
+                string id = kv.Key;
+                var row = kv.Value;
+                if (ForbiddenStatuses.Contains(id))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.StatusDef, id, "id", SchemaErrorKind.UnsupportedContent, id, "RD-18 §6 금지 상태 ID는 등록할 수 없습니다."));
+                }
+                if (row.ContainsColumn("maxStacks") && kinds.TryGetValue(id, out string kind))
+                {
+                    if (TryReadRequiredInt(SchemaTableNames.StatusDef, id, row, "maxStacks", 1, int.MaxValue, errors, out int maxStacks))
+                    {
+                        if ((kind == "Burn" || kind == "Poison") && maxStacks != SchemaInvariants.MaxBurnOrPoisonStacks)
+                        {
+                            errors.Add(new DataValidationError(SchemaTableNames.StatusDef, id, "maxStacks", SchemaErrorKind.RuleInvariantViolation, maxStacks.ToString(CultureInfo.InvariantCulture), $"{kind} 최대 스택은 {SchemaInvariants.MaxBurnOrPoisonStacks}이어야 합니다."));
+                        }
+                        else if (kind == "Shield" && maxStacks != SchemaInvariants.MaxShield)
+                        {
+                            errors.Add(new DataValidationError(SchemaTableNames.StatusDef, id, "maxStacks", SchemaErrorKind.RuleInvariantViolation, maxStacks.ToString(CultureInfo.InvariantCulture), $"Shield 최대치는 {SchemaInvariants.MaxShield}이어야 합니다."));
+                        }
+                    }
+                }
+            }
+        }
+
+        private static void ValidateEffectDefs(
+            Dictionary<string, DataRow> rows,
+            Dictionary<string, string> kinds,
+            Dictionary<StaticContentId, string> staticIndex,
+            Dictionary<string, StaticContentKind?> globalIdKinds,
+            List<DataValidationError> errors)
+        {
+            foreach (var kv in rows)
+            {
+                string id = kv.Key;
+                var row = kv.Value;
+                ValidateLimitFields(SchemaTableNames.EffectDef, id, row, errors);
+
+                if (row.ContainsColumn("statusId"))
+                {
+                    ValidateReferenceField(SchemaTableNames.EffectDef, id, row, "statusId", StaticContentKind.Status, staticIndex, globalIdKinds, errors);
+                }
+                if (row.ContainsColumn("tokenId"))
+                {
+                    ValidateReferenceField(SchemaTableNames.EffectDef, id, row, "tokenId", StaticContentKind.Token, staticIndex, globalIdKinds, errors);
+                }
+                if (row.ContainsColumn("curseCardId"))
+                {
+                    if (TryReadNonEmptyOptionalString(SchemaTableNames.EffectDef, id, row, "curseCardId", errors, out string curseId))
+                    {
+                        ValidateStaticReferenceValue(SchemaTableNames.EffectDef, id, "curseCardId", curseId, StaticContentKind.Card, staticIndex, globalIdKinds, errors);
+                        if (curseId != SchemaInvariants.BattleGeneratedCurseId)
+                        {
+                            errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "curseCardId", SchemaErrorKind.RuleInvariantViolation, curseId, $"전투 생성 저주는 {SchemaInvariants.BattleGeneratedCurseId}만 허용됩니다 (RD-18 §11)."));
+                        }
+                    }
+                }
+                if (kinds.TryGetValue(id, out string kind) && kind == "CreateToken" && !row.ContainsColumn("tokenId"))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "tokenId", SchemaErrorKind.MissingRequiredField, "", "CreateToken 효과는 tokenId가 필수입니다."));
+                }
+            }
+        }
+
+        private static void ValidateFloorEffectDefs(
+            Dictionary<string, DataRow> rows,
+            Dictionary<StaticContentId, string> staticIndex,
+            Dictionary<string, StaticContentKind?> globalIdKinds,
+            List<DataValidationError> errors)
+        {
+            foreach (var kv in rows)
+            {
+                string id = kv.Key;
+                var row = kv.Value;
+                TryReadRequiredInt(SchemaTableNames.FloorEffectDef, id, row, "floor", 1, SchemaInvariants.FloorCount, errors, out _);
+                if (row.ContainsColumn("effectId"))
+                {
+                    ValidateEffectOrHandlerReference(SchemaTableNames.FloorEffectDef, id, row, "effectId", allowHandlerId: true, staticIndex, globalIdKinds, errors);
+                }
+            }
+        }
+
+        private static void ValidateAllyMonsterDefs(
+            Dictionary<string, DataRow> rows,
+            Dictionary<string, DataRow> classRows,
+            Dictionary<StaticContentId, string> staticIndex,
+            Dictionary<string, StaticContentKind?> globalIdKinds,
+            List<DataValidationError> errors)
+        {
+            foreach (var kv in rows)
+            {
+                string id = kv.Key;
+                var row = kv.Value;
+                ValidateClassScopeField(SchemaTableNames.AllyMonsterDef, id, row, allowCurseScope: false, classRows, errors);
+                TryReadRequiredInt(SchemaTableNames.AllyMonsterDef, id, row, "hp", 1, int.MaxValue, errors, out _);
+                TryReadRequiredInt(SchemaTableNames.AllyMonsterDef, id, row, "atk", 0, int.MaxValue, errors, out _);
+                TryReadRequiredInt(SchemaTableNames.AllyMonsterDef, id, row, "def", 0, int.MaxValue, errors, out _);
+                if (row.ContainsColumn("effectId"))
+                {
+                    ValidateEffectOrHandlerReference(SchemaTableNames.AllyMonsterDef, id, row, "effectId", allowHandlerId: true, staticIndex, globalIdKinds, errors);
+                }
+                ValidateLimitFields(SchemaTableNames.AllyMonsterDef, id, row, errors);
+            }
+        }
+
+        private static void ValidateCardDefs(
+            Dictionary<string, DataRow> rows,
+            Dictionary<string, string> kinds,
+            Dictionary<string, DataRow> classRows,
+            Dictionary<StaticContentId, string> staticIndex,
+            Dictionary<string, StaticContentKind?> globalIdKinds,
+            List<DataValidationError> errors)
+        {
+            foreach (var kv in rows)
+            {
+                string id = kv.Key;
+                var row = kv.Value;
+                ValidateClassScopeField(SchemaTableNames.CardDef, id, row, allowCurseScope: true, classRows, errors);
+                TryReadRequiredInt(SchemaTableNames.CardDef, id, row, "cost", 0, int.MaxValue, errors, out _);
+                ValidateLimitFields(SchemaTableNames.CardDef, id, row, errors);
+
+                kinds.TryGetValue(id, out string kind);
+                if (kind == "Monster")
+                {
+                    if (!row.ContainsColumn("monsterId"))
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "monsterId", SchemaErrorKind.MissingRequiredField, "", "몬스터 카드는 monsterId가 필수입니다."));
+                    }
+                    else
+                    {
+                        ValidateReferenceField(SchemaTableNames.CardDef, id, row, "monsterId", StaticContentKind.AllyMonster, staticIndex, globalIdKinds, errors);
+                    }
+                }
+                else if (kind == "Skill" || kind == "Curse")
+                {
+                    if (row.ContainsColumn("monsterId"))
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "monsterId", SchemaErrorKind.ForbiddenField, DescribeRaw(row, "monsterId"), $"{kind} 카드에는 monsterId를 둘 수 없습니다 (RD-18 §5)."));
+                    }
+                }
+
+                if (kind == "Skill")
+                {
+                    if (!row.ContainsColumn("effectId"))
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "effectId", SchemaErrorKind.MissingRequiredField, "", "스킬 카드는 effectId가 필수입니다."));
+                    }
+                    else
+                    {
+                        ValidateEffectOrHandlerReference(SchemaTableNames.CardDef, id, row, "effectId", allowHandlerId: true, staticIndex, globalIdKinds, errors);
+                    }
+                }
+                else if (row.ContainsColumn("effectId"))
+                {
+                    ValidateEffectOrHandlerReference(SchemaTableNames.CardDef, id, row, "effectId", allowHandlerId: true, staticIndex, globalIdKinds, errors);
+                }
+
+                if (row.ContainsColumn("poolId"))
+                {
+                    ValidateReferenceField(SchemaTableNames.CardDef, id, row, "poolId", StaticContentKind.Pool, staticIndex, globalIdKinds, errors);
+                }
+            }
+        }
+
+        private static void ValidateEnemyDefs(
+            Dictionary<string, DataRow> rows,
+            Dictionary<StaticContentId, string> staticIndex,
+            Dictionary<string, StaticContentKind?> globalIdKinds,
+            List<DataValidationError> errors)
+        {
+            foreach (var kv in rows)
+            {
+                string id = kv.Key;
+                var row = kv.Value;
+                TryReadRequiredInt(SchemaTableNames.EnemyDef, id, row, "hp", 1, int.MaxValue, errors, out _);
+                TryReadRequiredInt(SchemaTableNames.EnemyDef, id, row, "atk", 0, int.MaxValue, errors, out _);
+                TryReadRequiredInt(SchemaTableNames.EnemyDef, id, row, "def", 0, int.MaxValue, errors, out _);
+                if (row.ContainsColumn("effectId"))
+                {
+                    ValidateEffectOrHandlerReference(SchemaTableNames.EnemyDef, id, row, "effectId", allowHandlerId: true, staticIndex, globalIdKinds, errors);
+                }
+            }
+        }
+
+        private static void ValidateBossPatternDefs(
+            Dictionary<string, DataRow> rows,
+            Dictionary<string, string> enemyKinds,
+            Dictionary<StaticContentId, string> staticIndex,
+            Dictionary<string, StaticContentKind?> globalIdKinds,
+            List<DataValidationError> errors)
+        {
+            foreach (var kv in rows)
+            {
+                string id = kv.Key;
+                var row = kv.Value;
+                if (!row.ContainsColumn("bossId"))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.BossPatternDef, id, "bossId", SchemaErrorKind.MissingRequiredField, "", "BossPatternDef는 bossId가 필수입니다."));
+                }
+                else if (TryReadNonEmptyOptionalString(SchemaTableNames.BossPatternDef, id, row, "bossId", errors, out string bossId))
+                {
+                    ValidateStaticReferenceValue(SchemaTableNames.BossPatternDef, id, "bossId", bossId, StaticContentKind.Enemy, staticIndex, globalIdKinds, errors);
+                    if (enemyKinds.TryGetValue(bossId, out string enemyKind) && enemyKind != "Boss")
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.BossPatternDef, id, "bossId", SchemaErrorKind.ReferenceKindMismatch, bossId, $"bossId는 Boss 종류의 EnemyDef여야 합니다 (실제: {enemyKind})."));
+                    }
+                }
+                if (row.ContainsColumn("phaseTransitionCount"))
+                {
+                    if (TryReadRequiredInt(SchemaTableNames.BossPatternDef, id, row, "phaseTransitionCount", 0, int.MaxValue, errors, out int phases)
+                        && phases != SchemaInvariants.BossPhaseTransitionCount)
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.BossPatternDef, id, "phaseTransitionCount", SchemaErrorKind.RuleInvariantViolation, phases.ToString(CultureInfo.InvariantCulture), $"보스 페이즈 전환은 {SchemaInvariants.BossPhaseTransitionCount}회여야 합니다 (RD-18 §11)."));
+                    }
+                }
+                if (row.ContainsColumn("effectId"))
+                {
+                    ValidateEffectOrHandlerReference(SchemaTableNames.BossPatternDef, id, row, "effectId", allowHandlerId: true, staticIndex, globalIdKinds, errors);
+                }
+                if (row.ContainsColumn("curseCardId"))
+                {
+                    if (TryReadNonEmptyOptionalString(SchemaTableNames.BossPatternDef, id, row, "curseCardId", errors, out string curseId))
+                    {
+                        ValidateStaticReferenceValue(SchemaTableNames.BossPatternDef, id, "curseCardId", curseId, StaticContentKind.Card, staticIndex, globalIdKinds, errors);
+                        if (curseId != SchemaInvariants.BattleGeneratedCurseId)
+                        {
+                            errors.Add(new DataValidationError(SchemaTableNames.BossPatternDef, id, "curseCardId", SchemaErrorKind.RuleInvariantViolation, curseId, $"전투 생성 저주는 {SchemaInvariants.BattleGeneratedCurseId}만 허용됩니다 (RD-18 §11)."));
+                        }
+                    }
+                }
+            }
+        }
+
+        private static void ValidateEncounterDefs(
+            Dictionary<string, DataRow> rows,
+            Dictionary<StaticContentId, string> staticIndex,
+            Dictionary<string, StaticContentKind?> globalIdKinds,
+            List<DataValidationError> errors)
+        {
+            foreach (var kv in rows)
+            {
+                string id = kv.Key;
+                var row = kv.Value;
+                TryReadRequiredInt(SchemaTableNames.EncounterDef, id, row, "floor", 1, SchemaInvariants.FloorCount, errors, out _);
+                if (TryReadRequiredStringArray(SchemaTableNames.EncounterDef, id, row, "enemyIds", requireNonEmpty: true, errors, out var enemyIds))
+                {
+                    if (enemyIds.Count > SchemaInvariants.MaxSimultaneousSlots)
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.EncounterDef, id, "enemyIds", SchemaErrorKind.OutOfRange, enemyIds.Count.ToString(CultureInfo.InvariantCulture), $"초기 전장 적 수는 동시 상한 {SchemaInvariants.MaxSimultaneousSlots}을 초과할 수 없습니다 (RD-18 §9)."));
+                    }
+                    foreach (string enemyId in enemyIds)
+                    {
+                        ValidateStaticReferenceValue(SchemaTableNames.EncounterDef, id, "enemyIds", enemyId, StaticContentKind.Enemy, staticIndex, globalIdKinds, errors);
+                    }
+                }
+                if (row.ContainsColumn("queueEnemyIds"))
+                {
+                    if (TryReadRequiredStringArray(SchemaTableNames.EncounterDef, id, row, "queueEnemyIds", requireNonEmpty: false, errors, out var queueIds))
+                    {
+                        foreach (string qid in queueIds)
+                        {
+                            ValidateStaticReferenceValue(SchemaTableNames.EncounterDef, id, "queueEnemyIds", qid, StaticContentKind.Enemy, staticIndex, globalIdKinds, errors);
+                        }
+                    }
+                }
+            }
+        }
+
+        private static void ValidateRelicDefs(
+            Dictionary<string, DataRow> rows,
+            Dictionary<StaticContentId, string> staticIndex,
+            Dictionary<string, StaticContentKind?> globalIdKinds,
+            List<DataValidationError> errors)
+        {
+            foreach (var kv in rows)
+            {
+                string id = kv.Key;
+                var row = kv.Value;
+                if (!row.ContainsColumn("poolId"))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "poolId", SchemaErrorKind.MissingRequiredField, "", "RelicDef는 poolId가 필수입니다."));
+                }
+                else
+                {
+                    ValidateReferenceField(SchemaTableNames.RelicDef, id, row, "poolId", StaticContentKind.Pool, staticIndex, globalIdKinds, errors);
+                }
+
+                if (!row.ContainsColumn("effectId"))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "effectId", SchemaErrorKind.MissingRequiredField, "", "RelicDef는 effectId가 필수입니다."));
+                }
+                else
+                {
+                    // RD-18 §6: 유물과 노드 버프는 특수 HandlerId 호출 금지
+                    ValidateEffectOrHandlerReference(SchemaTableNames.RelicDef, id, row, "effectId", allowHandlerId: false, staticIndex, globalIdKinds, errors);
+                }
+
+                ValidateLimitFields(SchemaTableNames.RelicDef, id, row, errors, requireSuccessRuleWhenLimited: true);
+            }
+        }
+
+        private static void ValidateNodeBuffDefs(
+            Dictionary<string, DataRow> rows,
+            Dictionary<StaticContentId, string> staticIndex,
+            Dictionary<string, StaticContentKind?> globalIdKinds,
+            List<DataValidationError> errors)
+        {
+            foreach (var kv in rows)
+            {
+                string id = kv.Key;
+                var row = kv.Value;
+                if (row.ContainsColumn("classId"))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.NodeBuffDef, id, "classId", SchemaErrorKind.ForbiddenField, DescribeRaw(row, "classId"), "노드 버프에는 클래스 제한(classId)을 둘 수 없습니다 (RD-18 §11)."));
+                }
+                if (row.ContainsColumn("durationProbs"))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.NodeBuffDef, id, "durationProbs", SchemaErrorKind.ForbiddenField, DescribeRaw(row, "durationProbs"), "기간 확률 표는 노드 버프 행에 중복 복사할 수 없습니다 (RD-18 §7·§11)."));
+                }
+                TryReadRequiredInt(SchemaTableNames.NodeBuffDef, id, row, "value", 1, int.MaxValue, errors, out _);
+
+                if (!row.ContainsColumn("poolId"))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.NodeBuffDef, id, "poolId", SchemaErrorKind.MissingRequiredField, "", "NodeBuffDef는 poolId가 필수입니다."));
+                }
+                else if (TryReadNonEmptyOptionalString(SchemaTableNames.NodeBuffDef, id, row, "poolId", errors, out string poolId))
+                {
+                    ValidateStaticReferenceValue(SchemaTableNames.NodeBuffDef, id, "poolId", poolId, StaticContentKind.Pool, staticIndex, globalIdKinds, errors);
+                    if (poolId != SchemaInvariants.NodeBuffPoolId)
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.NodeBuffDef, id, "poolId", SchemaErrorKind.RuleInvariantViolation, poolId, $"노드 버프 풀은 '{SchemaInvariants.NodeBuffPoolId}'여야 합니다 (RD-18 §7)."));
+                    }
+                }
+
+                if (!row.ContainsColumn("effectId"))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.NodeBuffDef, id, "effectId", SchemaErrorKind.MissingRequiredField, "", "NodeBuffDef는 effectId가 필수입니다."));
+                }
+                else
+                {
+                    // RD-18 §6·§11: StatusDef, FloorEffectDef, HandlerId 참조 금지 (EffectDef만 허용)
+                    ValidateEffectOrHandlerReference(SchemaTableNames.NodeBuffDef, id, row, "effectId", allowHandlerId: false, staticIndex, globalIdKinds, errors);
+                }
+            }
+        }
+
+        private static void ValidateFusionRecipeDefs(
+            Dictionary<string, DataRow> rows,
+            Dictionary<string, string> allyMonsterKinds,
+            Dictionary<StaticContentId, string> staticIndex,
+            Dictionary<string, StaticContentKind?> globalIdKinds,
+            List<DataValidationError> errors)
+        {
+            foreach (var kv in rows)
+            {
+                string id = kv.Key;
+                var row = kv.Value;
+                if (!row.ContainsColumn("materialAId"))
+                    errors.Add(new DataValidationError(SchemaTableNames.FusionRecipeDef, id, "materialAId", SchemaErrorKind.MissingRequiredField, "", "materialAId가 필수입니다."));
+                else
+                    ValidateReferenceField(SchemaTableNames.FusionRecipeDef, id, row, "materialAId", StaticContentKind.AllyMonster, staticIndex, globalIdKinds, errors);
+
+                if (!row.ContainsColumn("materialBId"))
+                    errors.Add(new DataValidationError(SchemaTableNames.FusionRecipeDef, id, "materialBId", SchemaErrorKind.MissingRequiredField, "", "materialBId가 필수입니다."));
+                else
+                    ValidateReferenceField(SchemaTableNames.FusionRecipeDef, id, row, "materialBId", StaticContentKind.AllyMonster, staticIndex, globalIdKinds, errors);
+
+                if (!row.ContainsColumn("resultMonsterId"))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.FusionRecipeDef, id, "resultMonsterId", SchemaErrorKind.MissingRequiredField, "", "resultMonsterId가 필수입니다."));
+                }
+                else if (TryReadNonEmptyOptionalString(SchemaTableNames.FusionRecipeDef, id, row, "resultMonsterId", errors, out string resultId))
+                {
+                    ValidateStaticReferenceValue(SchemaTableNames.FusionRecipeDef, id, "resultMonsterId", resultId, StaticContentKind.AllyMonster, staticIndex, globalIdKinds, errors);
+                    if (allyMonsterKinds.TryGetValue(resultId, out string resultKind) && resultKind != "Fusion")
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.FusionRecipeDef, id, "resultMonsterId", SchemaErrorKind.ReferenceKindMismatch, resultId, $"융합 결과는 Fusion 종류의 AllyMonsterDef여야 합니다 (실제: {resultKind})."));
+                    }
+                }
+            }
+        }
+
+        private static void ValidateEvolutionPathDefs(
+            Dictionary<string, DataRow> rows,
+            Dictionary<string, string> allyMonsterKinds,
+            Dictionary<StaticContentId, string> staticIndex,
+            Dictionary<string, StaticContentKind?> globalIdKinds,
+            List<DataValidationError> errors)
+        {
+            foreach (var kv in rows)
+            {
+                string id = kv.Key;
+                var row = kv.Value;
+                if (!row.ContainsColumn("fromMonsterId"))
+                    errors.Add(new DataValidationError(SchemaTableNames.EvolutionPathDef, id, "fromMonsterId", SchemaErrorKind.MissingRequiredField, "", "fromMonsterId가 필수입니다."));
+                else
+                    ValidateReferenceField(SchemaTableNames.EvolutionPathDef, id, row, "fromMonsterId", StaticContentKind.AllyMonster, staticIndex, globalIdKinds, errors);
+
+                if (!row.ContainsColumn("toMonsterId"))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.EvolutionPathDef, id, "toMonsterId", SchemaErrorKind.MissingRequiredField, "", "toMonsterId가 필수입니다."));
+                }
+                else if (TryReadNonEmptyOptionalString(SchemaTableNames.EvolutionPathDef, id, row, "toMonsterId", errors, out string toId))
+                {
+                    ValidateStaticReferenceValue(SchemaTableNames.EvolutionPathDef, id, "toMonsterId", toId, StaticContentKind.AllyMonster, staticIndex, globalIdKinds, errors);
+                    if (allyMonsterKinds.TryGetValue(toId, out string toKind) && toKind != "Evolution")
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.EvolutionPathDef, id, "toMonsterId", SchemaErrorKind.ReferenceKindMismatch, toId, $"진화 대상은 Evolution 종류의 AllyMonsterDef여야 합니다 (실제: {toKind})."));
+                    }
+                }
+
+                TryReadRequiredInt(SchemaTableNames.EvolutionPathDef, id, row, "weight", 1, int.MaxValue, errors, out _);
+            }
+        }
+
+        private static void ValidatePoolDefs(
+            Dictionary<string, DataRow> rows,
+            Dictionary<string, string> kinds,
+            Dictionary<StaticContentId, string> staticIndex,
+            Dictionary<string, StaticContentKind?> globalIdKinds,
+            List<DataValidationError> errors)
+        {
+            foreach (var kv in rows)
+            {
+                string id = kv.Key;
+                var row = kv.Value;
+                if (!TryReadRequiredStringArray(SchemaTableNames.PoolDef, id, row, "entries", requireNonEmpty: true, errors, out var entries))
+                {
+                    continue;
+                }
+                if (!kinds.TryGetValue(id, out string poolKind)) continue;
+                StaticContentKind? targetKind = PoolEntryKindFor(poolKind);
+                if (!targetKind.HasValue) continue;
+                foreach (string entry in entries)
+                {
+                    ValidateStaticReferenceValue(SchemaTableNames.PoolDef, id, "entries", entry, targetKind.Value, staticIndex, globalIdKinds, errors);
+                }
+            }
+        }
+
+        private static void ValidateEventDefs(
+            Dictionary<string, DataRow> rows,
+            Dictionary<string, string> kinds,
+            Dictionary<StaticContentId, string> staticIndex,
+            Dictionary<string, StaticContentKind?> globalIdKinds,
+            List<DataValidationError> errors)
+        {
+            foreach (var kv in rows)
+            {
+                string id = kv.Key;
+                var row = kv.Value;
+                if (row.ContainsColumn("poolId"))
+                {
+                    ValidateReferenceField(SchemaTableNames.EventDef, id, row, "poolId", StaticContentKind.Pool, staticIndex, globalIdKinds, errors);
+                }
+                if (row.ContainsColumn("nodeBuffPoolId"))
+                {
+                    ValidateReferenceField(SchemaTableNames.EventDef, id, row, "nodeBuffPoolId", StaticContentKind.Pool, staticIndex, globalIdKinds, errors);
+                }
+
+                kinds.TryGetValue(id, out string kind);
+                bool isBloodAltar = kind == "BloodAltar" || id == "EVT_BLOOD_ALTAR";
+                if (isBloodAltar)
+                {
+                    if (TryReadRequiredInt(SchemaTableNames.EventDef, id, row, "option1HpCost", 1, int.MaxValue, errors, out int cost)
+                        && cost != SchemaInvariants.BloodAltarOption1HpCost)
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.EventDef, id, "option1HpCost", SchemaErrorKind.RuleInvariantViolation, cost.ToString(CultureInfo.InvariantCulture), $"피의 제단 ① 비용은 {SchemaInvariants.BloodAltarOption1HpCost}이어야 합니다 (RD-18 §8·§11)."));
+                    }
+                }
+            }
+        }
+
+        private static void ValidateMapSlotTemplates(
+            Dictionary<string, DataRow> rows,
+            Dictionary<string, string> kinds,
+            Dictionary<StaticContentId, string> staticIndex,
+            Dictionary<string, StaticContentKind?> globalIdKinds,
+            List<DataValidationError> errors)
+        {
+            var seenCoords = new HashSet<(int floor, int pos)>();
+            foreach (var kv in rows)
+            {
+                string id = kv.Key;
+                var row = kv.Value;
+                bool floorOk = TryReadRequiredInt(SchemaTableNames.MapSlotTemplate, id, row, "floor", 1, SchemaInvariants.FloorCount, errors, out int floor);
+                bool posOk = TryReadRequiredInt(SchemaTableNames.MapSlotTemplate, id, row, "position", 1, SchemaInvariants.NodesPerFloor, errors, out int pos);
+                if (floorOk && posOk && !seenCoords.Add((floor, pos)))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.MapSlotTemplate, id, "position", SchemaErrorKind.DuplicateId, $"F{floor}.P{pos}", "동일 (floor, position) 칸 템플릿이 중복되었습니다."));
+                }
+
+                if (posOk && kinds.TryGetValue(id, out string kind))
+                {
+                    if (FixedNormalBattlePositions.Contains(pos))
+                    {
+                        if (kind != "Battle")
+                            errors.Add(new DataValidationError(SchemaTableNames.MapSlotTemplate, id, "kind", SchemaErrorKind.RuleInvariantViolation, kind, $"위치 {pos}는 일반 전투(Battle) 칸이어야 합니다 (RD-18 §9)."));
+                        RequireEncounterId(id, row, staticIndex, globalIdKinds, errors);
+                    }
+                    else if (pos == 5)
+                    {
+                        if (kind != "Elite")
+                            errors.Add(new DataValidationError(SchemaTableNames.MapSlotTemplate, id, "kind", SchemaErrorKind.RuleInvariantViolation, kind, "위치 5는 정예(Elite) 칸이어야 합니다 (RD-18 §9)."));
+                        RequireEncounterId(id, row, staticIndex, globalIdKinds, errors);
+                    }
+                    else if (pos == 9)
+                    {
+                        if (kind != "Boss")
+                            errors.Add(new DataValidationError(SchemaTableNames.MapSlotTemplate, id, "kind", SchemaErrorKind.RuleInvariantViolation, kind, "위치 9는 보스(Boss) 칸이어야 합니다 (RD-18 §9)."));
+                        RequireEncounterId(id, row, staticIndex, globalIdKinds, errors);
+                    }
+                    else if (NonBattlePositions.Contains(pos) && row.ContainsColumn("encounterId"))
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.MapSlotTemplate, id, "encounterId", SchemaErrorKind.ForbiddenField, DescribeRaw(row, "encounterId"), $"비전투 위치 {pos}에는 encounterId를 둘 수 없습니다 (RD-18 §9)."));
+                    }
+                }
+            }
+        }
+
+        private static void RequireEncounterId(
+            string id,
+            DataRow row,
+            Dictionary<StaticContentId, string> staticIndex,
+            Dictionary<string, StaticContentKind?> globalIdKinds,
+            List<DataValidationError> errors)
+        {
+            if (!row.ContainsColumn("encounterId"))
+            {
+                errors.Add(new DataValidationError(SchemaTableNames.MapSlotTemplate, id, "encounterId", SchemaErrorKind.MissingRequiredField, "", "고정 전투 칸은 encounterId가 필수입니다 (RD-18 §9)."));
+            }
+            else
+            {
+                ValidateReferenceField(SchemaTableNames.MapSlotTemplate, id, row, "encounterId", StaticContentKind.Encounter, staticIndex, globalIdKinds, errors);
+            }
+        }
+
+        private static void ValidateCatalogInvariants(
+            Dictionary<string, IReadOnlyList<DataRow>> tableRows,
+            Dictionary<string, Dictionary<string, string>> tableKinds,
+            Dictionary<string, Dictionary<string, DataRow>> indexedTables,
+            SchemaValidationOptions options,
+            List<DataValidationError> errors)
+        {
+            // POOL.NODE_BUFF 존재 여부 (테이블이 있을 때 항상 확인)
+            if (indexedTables.TryGetValue(SchemaTableNames.PoolDef, out var pools)
+                && tableRows.ContainsKey(SchemaTableNames.PoolDef)
+                && !pools.ContainsKey(SchemaInvariants.NodeBuffPoolId))
+            {
+                errors.Add(new DataValidationError(SchemaTableNames.PoolDef, SchemaInvariants.NodeBuffPoolId, "id", SchemaErrorKind.RuleInvariantViolation, SchemaInvariants.NodeBuffPoolId, "필수 노드 버프 풀 'POOL.NODE_BUFF'가 누락되었습니다 (RD-18 §7·§11)."));
+            }
+
+            if (!options.EnforceExactCatalogCounts) return;
+
+            CheckCount(SchemaTableNames.CardDef, "total", indexedTables[SchemaTableNames.CardDef].Count, SchemaInvariants.TotalCardCount, errors);
+            CheckCount(SchemaTableNames.CardDef, "kind=Monster", CountKind(tableKinds[SchemaTableNames.CardDef], "Monster"), SchemaInvariants.MonsterCardCount, errors);
+            CheckCount(SchemaTableNames.CardDef, "kind=Skill", CountKind(tableKinds[SchemaTableNames.CardDef], "Skill"), SchemaInvariants.SkillCardCount, errors);
+            CheckCount(SchemaTableNames.CardDef, "kind=Curse", CountKind(tableKinds[SchemaTableNames.CardDef], "Curse"), SchemaInvariants.CurseCardCount, errors);
+
+            CheckCount(SchemaTableNames.AllyMonsterDef, "total", indexedTables[SchemaTableNames.AllyMonsterDef].Count, SchemaInvariants.AllyMonsterCount, errors);
+
+            CheckCount(SchemaTableNames.EnemyDef, "total", indexedTables[SchemaTableNames.EnemyDef].Count, SchemaInvariants.TotalEnemyCount, errors);
+            CheckCount(SchemaTableNames.EnemyDef, "kind=Normal", CountKind(tableKinds[SchemaTableNames.EnemyDef], "Normal"), SchemaInvariants.NormalEnemyCount, errors);
+            CheckCount(SchemaTableNames.EnemyDef, "kind=Elite", CountKind(tableKinds[SchemaTableNames.EnemyDef], "Elite"), SchemaInvariants.EliteEnemyCount, errors);
+            CheckCount(SchemaTableNames.EnemyDef, "kind=Boss", CountKind(tableKinds[SchemaTableNames.EnemyDef], "Boss"), SchemaInvariants.BossEnemyCount, errors);
+
+            CheckCount(SchemaTableNames.EncounterDef, "total", indexedTables[SchemaTableNames.EncounterDef].Count, SchemaInvariants.EncounterCount, errors);
+
+            CheckCount(SchemaTableNames.RelicDef, "total", indexedTables[SchemaTableNames.RelicDef].Count, SchemaInvariants.TotalRelicCount, errors);
+            CheckCount(SchemaTableNames.RelicDef, "kind=Normal", CountKind(tableKinds[SchemaTableNames.RelicDef], "Normal"), SchemaInvariants.NormalRelicCount, errors);
+            CheckCount(SchemaTableNames.RelicDef, "kind=Boss", CountKind(tableKinds[SchemaTableNames.RelicDef], "Boss"), SchemaInvariants.BossRelicCount, errors);
+
+            CheckCount(SchemaTableNames.NodeBuffDef, "total", indexedTables[SchemaTableNames.NodeBuffDef].Count, SchemaInvariants.NodeBuffCount, errors);
+            CheckCount(SchemaTableNames.PoolDef, "kind=NodeBuff", CountKind(tableKinds[SchemaTableNames.PoolDef], "NodeBuff"), SchemaInvariants.NodeBuffPoolCount, errors);
+            CheckCount(SchemaTableNames.MapSlotTemplate, "total", indexedTables[SchemaTableNames.MapSlotTemplate].Count, SchemaInvariants.MapSlotTemplateCount, errors);
+            CheckCount(SchemaTableNames.FusionRecipeDef, "total", indexedTables[SchemaTableNames.FusionRecipeDef].Count, SchemaInvariants.FusionRecipeCount, errors);
+        }
+
+        private static void CheckCount(string table, string field, int actual, int expected, List<DataValidationError> errors)
+        {
+            if (actual != expected)
+            {
+                errors.Add(new DataValidationError(table, "*", field, SchemaErrorKind.CountInvariantViolation, actual.ToString(CultureInfo.InvariantCulture), $"공식 수량 불변량 위반: 기대 {expected}, 실제 {actual} (RD-18 §3·§11)."));
+            }
+        }
+
+        private static int CountKind(Dictionary<string, string> kinds, string target)
+        {
+            int n = 0;
+            foreach (var v in kinds.Values) if (v == target) n++;
+            return n;
+        }
+
+        private static void ValidateClassScopeField(
+            string table,
+            string id,
+            DataRow row,
+            bool allowCurseScope,
+            Dictionary<string, DataRow> classRows,
+            List<DataValidationError> errors)
+        {
+            if (!TryReadRequiredString(table, id, row, "classId", errors, out string classId)) return;
+            if (classId == "COM") return;
+            if (allowCurseScope && classId == "CUR") return;
+            if (classId.StartsWith("CLASS.", StringComparison.Ordinal))
+            {
+                if (!classRows.ContainsKey(classId))
+                {
+                    errors.Add(new DataValidationError(table, id, "classId", SchemaErrorKind.MissingReference, classId, $"존재하지 않는 ClassDef 참조 '{classId}'입니다."));
+                }
+                return;
+            }
+            string allowed = allowCurseScope ? "CLASS.* / COM / CUR" : "CLASS.* / COM";
+            errors.Add(new DataValidationError(table, id, "classId", SchemaErrorKind.InvalidEnum, classId, $"classId는 {allowed} 형식이어야 합니다 (RD-18 §5)."));
+        }
+
+        private static void ValidateLimitFields(
+            string table,
+            string id,
+            DataRow row,
+            List<DataValidationError> errors,
+            bool requireSuccessRuleWhenLimited = false)
+        {
+            bool hasScope = row.ContainsColumn("limitScope");
+            bool hasCount = row.ContainsColumn("limitCount");
+            if (!hasScope && !hasCount) return;
+
+            if (!hasScope && hasCount)
+            {
+                errors.Add(new DataValidationError(table, id, "limitScope", SchemaErrorKind.MissingRequiredField, "", "limitCount를 지정하면 limitScope가 필수입니다."));
+                return;
+            }
+
+            if (!TryReadRequiredString(table, id, row, "limitScope", errors, out string scope)) return;
+            if (!LimitScopes.Contains(scope))
+            {
+                errors.Add(new DataValidationError(table, id, "limitScope", SchemaErrorKind.InvalidEnum, scope, "허용되지 않은 limitScope 열거형입니다 (None/Round/Combat/Visit/OriginalCard)."));
+                return;
+            }
+
+            if (scope == "None")
+            {
+                if (hasCount)
+                {
+                    errors.Add(new DataValidationError(table, id, "limitCount", SchemaErrorKind.ForbiddenField, DescribeRaw(row, "limitCount"), "limitScope가 None이면 limitCount를 지정할 수 없습니다 (무제한에 -1 금지, RD-18 §5)."));
+                }
+            }
+            else
+            {
+                TryReadRequiredInt(table, id, row, "limitCount", 1, int.MaxValue, errors, out _);
+                if (requireSuccessRuleWhenLimited && !row.ContainsColumn("successRule"))
+                {
+                    errors.Add(new DataValidationError(table, id, "successRule", SchemaErrorKind.MissingRequiredField, "", "한도가 있는 유물/효과는 successRule이 필수입니다 (RD-18 §5)."));
+                }
+                else if (row.ContainsColumn("successRule"))
+                {
+                    TryReadRequiredString(table, id, row, "successRule", errors, out _);
+                }
+            }
+        }
+
+        private static void ValidateEffectOrHandlerReference(
+            string table,
+            string id,
+            DataRow row,
+            string field,
+            bool allowHandlerId,
+            Dictionary<StaticContentId, string> staticIndex,
+            Dictionary<string, StaticContentKind?> globalIdKinds,
+            List<DataValidationError> errors)
+        {
+            if (!TryReadNonEmptyOptionalString(table, id, row, field, errors, out string target)) return;
+
+            if (ApprovedHandlerIds.Contains(target))
+            {
+                if (!allowHandlerId)
+                {
+                    errors.Add(new DataValidationError(table, id, field, SchemaErrorKind.UnsupportedContent, target, $"{table}은 특수 HandlerId('{target}')를 호출할 수 없습니다 (RD-18 §6)."));
+                }
+                return;
+            }
+
+            ValidateStaticReferenceValue(table, id, field, target, StaticContentKind.Effect, staticIndex, globalIdKinds, errors);
+        }
+
+        private static void ValidateReferenceField(
+            string table,
+            string id,
+            DataRow row,
+            string field,
+            StaticContentKind expectedKind,
+            Dictionary<StaticContentId, string> staticIndex,
+            Dictionary<string, StaticContentKind?> globalIdKinds,
+            List<DataValidationError> errors)
+        {
+            if (!TryReadNonEmptyOptionalString(table, id, row, field, errors, out string target)) return;
+            ValidateStaticReferenceValue(table, id, field, target, expectedKind, staticIndex, globalIdKinds, errors);
+        }
+
+        private static void ValidateStaticReferenceValue(
+            string table,
+            string id,
+            string field,
+            string targetId,
+            StaticContentKind expectedKind,
+            Dictionary<StaticContentId, string> staticIndex,
+            Dictionary<string, StaticContentKind?> globalIdKinds,
+            List<DataValidationError> errors)
+        {
+            if (string.IsNullOrWhiteSpace(targetId))
+            {
+                errors.Add(new DataValidationError(table, id, field, SchemaErrorKind.EmptyId, targetId ?? "", "참조 없음은 빈 문자열이 아니라 필드를 생략해야 합니다 (RD-18 §5)."));
+                return;
+            }
+            var expected = new StaticContentId(expectedKind, targetId);
+            if (staticIndex.ContainsKey(expected)) return;
+
+            if (globalIdKinds.TryGetValue(targetId, out var actualKind))
+            {
+                string actualLabel = actualKind.HasValue ? actualKind.Value.ToString() : "Unknown";
+                errors.Add(new DataValidationError(table, id, field, SchemaErrorKind.ReferenceKindMismatch, targetId, $"참조 종류 불일치: 기대 {expectedKind}, 실제 {actualLabel} ('{targetId}')."));
+            }
+            else
+            {
+                errors.Add(new DataValidationError(table, id, field, SchemaErrorKind.MissingReference, targetId, $"존재하지 않는 {expectedKind} 참조 '{targetId}'입니다."));
+            }
+        }
+
+        private static void ValidateTableKindEnum(string table, string id, string kind, List<DataValidationError> errors)
+        {
+            HashSet<string> allowed;
+            switch (table)
+            {
+                case SchemaTableNames.ClassDef: allowed = ClassKinds; break;
+                case SchemaTableNames.CardDef: allowed = CardKinds; break;
+                case SchemaTableNames.AllyMonsterDef: allowed = AllyMonsterKinds; break;
+                case SchemaTableNames.EnemyDef: allowed = EnemyKinds; break;
+                case SchemaTableNames.BossPatternDef: allowed = BossPatternKinds; break;
+                case SchemaTableNames.EncounterDef: allowed = EnemyKinds; break;
+                case SchemaTableNames.StatusDef: allowed = ApprovedStatusKinds; break;
+                case SchemaTableNames.FloorEffectDef: allowed = FloorEffectKinds; break;
+                case SchemaTableNames.RelicDef: allowed = RelicKinds; break;
+                case SchemaTableNames.EffectDef: allowed = ApprovedEffectKinds; break;
+                case SchemaTableNames.FusionRecipeDef: allowed = FusionRecipeKinds; break;
+                case SchemaTableNames.EvolutionPathDef: allowed = EvolutionPathKinds; break;
+                case SchemaTableNames.PoolDef: allowed = PoolKinds; break;
+                case SchemaTableNames.EventDef: allowed = EventKinds; break;
+                case SchemaTableNames.MapSlotTemplate: allowed = MapSlotKinds; break;
+                case SchemaTableNames.NodeBuffDef: allowed = NodeBuffKinds; break;
+                default: return;
+            }
+
+            if (!allowed.Contains(kind))
+            {
+                var errorKind = table == SchemaTableNames.StatusDef && ForbiddenStatuses.Contains(kind)
+                    ? SchemaErrorKind.UnsupportedContent
+                    : SchemaErrorKind.InvalidEnum;
+                errors.Add(new DataValidationError(table, id, "kind", errorKind, kind, $"{table}에서 지원하지 않는 kind 값 '{kind}'입니다."));
+            }
+        }
+
+        private static StaticContentKind? StaticKindFor(string table, string rowKind)
+        {
+            switch (table)
+            {
+                case SchemaTableNames.ClassDef: return StaticContentKind.Class;
+                case SchemaTableNames.CardDef: return StaticContentKind.Card;
+                case SchemaTableNames.AllyMonsterDef: return rowKind == "Token" ? StaticContentKind.Token : StaticContentKind.AllyMonster;
+                case SchemaTableNames.EnemyDef: return StaticContentKind.Enemy;
+                case SchemaTableNames.BossPatternDef: return StaticContentKind.BossPattern;
+                case SchemaTableNames.EncounterDef: return StaticContentKind.Encounter;
+                case SchemaTableNames.StatusDef: return StaticContentKind.Status;
+                case SchemaTableNames.FloorEffectDef: return StaticContentKind.FloorEffect;
+                case SchemaTableNames.RelicDef: return StaticContentKind.Relic;
+                case SchemaTableNames.EffectDef: return StaticContentKind.Effect;
+                case SchemaTableNames.PoolDef: return StaticContentKind.Pool;
+                case SchemaTableNames.EventDef: return StaticContentKind.Event;
+                case SchemaTableNames.MapSlotTemplate: return StaticContentKind.MapSlotTemplate;
+                case SchemaTableNames.NodeBuffDef: return StaticContentKind.NodeBuff;
+                default: return null;
+            }
+        }
+
+        private static StaticContentKind? PoolEntryKindFor(string poolKind)
+        {
+            switch (poolKind)
+            {
+                case "Card": return StaticContentKind.Card;
+                case "Relic": return StaticContentKind.Relic;
+                case "NodeBuff": return StaticContentKind.NodeBuff;
+                case "Event": return StaticContentKind.Event;
+                case "Enemy": return StaticContentKind.Enemy;
+                default: return null;
+            }
+        }
+
+        private static bool TryReadRequiredString(
+            string table,
+            string recordId,
+            DataRow row,
+            string field,
+            List<DataValidationError> errors,
+            out string value,
+            bool isIdField = false)
+        {
+            value = string.Empty;
+            if (!row.TryGetRaw(field, out object raw) || raw == null)
+            {
+                errors.Add(new DataValidationError(table, recordId, field, isIdField ? SchemaErrorKind.EmptyId : SchemaErrorKind.MissingRequiredField, "null", $"필수 문자열 필드 '{field}'가 누락되었습니다."));
+                return false;
+            }
+            if (!(raw is string s))
+            {
+                errors.Add(new DataValidationError(table, recordId, field, SchemaErrorKind.InvalidType, DescribeValue(raw), $"필드 '{field}'는 문자열이어야 합니다 (묵시적 변환 금지)."));
+                return false;
+            }
+            if (string.IsNullOrWhiteSpace(s))
+            {
+                errors.Add(new DataValidationError(table, recordId, field, isIdField ? SchemaErrorKind.EmptyId : SchemaErrorKind.MissingRequiredField, s, $"필드 '{field}'가 비어 있습니다."));
+                return false;
+            }
+            value = s;
+            return true;
+        }
+
+        private static bool TryReadNonEmptyOptionalString(
+            string table,
+            string recordId,
+            DataRow row,
+            string field,
+            List<DataValidationError> errors,
+            out string value)
+        {
+            value = string.Empty;
+            if (!row.TryGetRaw(field, out object raw)) return false;
+            if (raw == null)
+            {
+                errors.Add(new DataValidationError(table, recordId, field, SchemaErrorKind.EmptyId, "null", $"참조 필드 '{field}'는 null 대신 생략해야 합니다 (RD-18 §5)."));
+                return false;
+            }
+            if (!(raw is string s))
+            {
+                errors.Add(new DataValidationError(table, recordId, field, SchemaErrorKind.InvalidType, DescribeValue(raw), $"필드 '{field}'는 문자열이어야 합니다."));
+                return false;
+            }
+            if (string.IsNullOrWhiteSpace(s))
+            {
+                errors.Add(new DataValidationError(table, recordId, field, SchemaErrorKind.EmptyId, s, $"참조 없음은 빈 문자열이 아니라 필드 '{field}'를 생략해야 합니다 (RD-18 §5)."));
+                return false;
+            }
+            value = s;
+            return true;
+        }
+
+        private static bool TryReadRequiredInt(
+            string table,
+            string recordId,
+            DataRow row,
+            string field,
+            int min,
+            int max,
+            List<DataValidationError> errors,
+            out int value)
+        {
+            value = 0;
+            if (!row.TryGetRaw(field, out object raw) || raw == null)
+            {
+                errors.Add(new DataValidationError(table, recordId, field, SchemaErrorKind.MissingRequiredField, "null", $"필수 정수 필드 '{field}'가 누락되었습니다."));
+                return false;
+            }
+            if (!(raw is double d) || double.IsNaN(d) || double.IsInfinity(d) || Math.Floor(d) != d || d < int.MinValue || d > int.MaxValue)
+            {
+                errors.Add(new DataValidationError(table, recordId, field, SchemaErrorKind.InvalidType, DescribeValue(raw), $"필드 '{field}'는 정수여야 합니다 (문자열·소수·불리언 묵시적 변환 금지)."));
+                return false;
+            }
+            int parsed = (int)d;
+            if (parsed < min || parsed > max)
+            {
+                errors.Add(new DataValidationError(table, recordId, field, SchemaErrorKind.OutOfRange, parsed.ToString(CultureInfo.InvariantCulture), $"필드 '{field}' 값 {parsed}가 허용 범위 [{min}, {max}] 밖입니다."));
+                return false;
+            }
+            value = parsed;
+            return true;
+        }
+
+        private static bool TryReadRequiredStringArray(
+            string table,
+            string recordId,
+            DataRow row,
+            string field,
+            bool requireNonEmpty,
+            List<DataValidationError> errors,
+            out List<string> values)
+        {
+            values = new List<string>();
+            if (!row.TryGetRaw(field, out object raw) || raw == null)
+            {
+                errors.Add(new DataValidationError(table, recordId, field, SchemaErrorKind.MissingRequiredField, "null", $"필수 배열 필드 '{field}'가 누락되었습니다."));
+                return false;
+            }
+            if (!(raw is List<object> list))
+            {
+                errors.Add(new DataValidationError(table, recordId, field, SchemaErrorKind.InvalidType, DescribeValue(raw), $"필드 '{field}'는 배열이어야 합니다."));
+                return false;
+            }
+            if (requireNonEmpty && list.Count == 0)
+            {
+                errors.Add(new DataValidationError(table, recordId, field, SchemaErrorKind.OutOfRange, "[]", $"배열 필드 '{field}'는 비어 있을 수 없습니다."));
+                return false;
+            }
+            bool ok = true;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (!(list[i] is string s))
+                {
+                    errors.Add(new DataValidationError(table, recordId, $"{field}[{i}]", SchemaErrorKind.InvalidType, DescribeValue(list[i]), "배열 요소는 문자열이어야 합니다."));
+                    ok = false;
+                }
+                else if (string.IsNullOrWhiteSpace(s))
+                {
+                    errors.Add(new DataValidationError(table, recordId, $"{field}[{i}]", SchemaErrorKind.EmptyId, s, "배열 요소 ID가 비어 있습니다."));
+                    ok = false;
+                }
+                else
+                {
+                    values.Add(s);
+                }
+            }
+            return ok;
+        }
+
+        private static string DescribeRaw(DataRow row, string field)
+        {
+            return row.TryGetRaw(field, out object raw) ? DescribeValue(raw) : "<missing>";
+        }
+
+        private static string DescribeValue(object raw)
+        {
+            if (raw == null) return "null";
+            if (raw is bool b) return b ? "true" : "false";
+            if (raw is double d) return d.ToString(CultureInfo.InvariantCulture);
+            if (raw is List<object> list) return $"Array({list.Count})";
+            if (raw is Dictionary<string, object> dict) return $"Object({dict.Count})";
+            return raw.ToString();
+        }
+    }
+}

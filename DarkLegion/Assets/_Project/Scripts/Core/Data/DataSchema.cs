@@ -1,0 +1,216 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+
+namespace DarkLegion.Core
+{
+    /// <summary>RD-18 승인 논리 테이블 16종 이름 상수 (`RD-18` §5).</summary>
+    public static class SchemaTableNames
+    {
+        public const string ClassDef = "ClassDef";
+        public const string CardDef = "CardDef";
+        public const string AllyMonsterDef = "AllyMonsterDef";
+        public const string EnemyDef = "EnemyDef";
+        public const string BossPatternDef = "BossPatternDef";
+        public const string EncounterDef = "EncounterDef";
+        public const string StatusDef = "StatusDef";
+        public const string FloorEffectDef = "FloorEffectDef";
+        public const string RelicDef = "RelicDef";
+        public const string EffectDef = "EffectDef";
+        public const string FusionRecipeDef = "FusionRecipeDef";
+        public const string EvolutionPathDef = "EvolutionPathDef";
+        public const string PoolDef = "PoolDef";
+        public const string EventDef = "EventDef";
+        public const string MapSlotTemplate = "MapSlotTemplate";
+        public const string NodeBuffDef = "NodeBuffDef";
+
+        public static readonly IReadOnlyList<string> All = new ReadOnlyCollection<string>(new[]
+        {
+            ClassDef,
+            CardDef,
+            AllyMonsterDef,
+            EnemyDef,
+            BossPatternDef,
+            EncounterDef,
+            StatusDef,
+            FloorEffectDef,
+            RelicDef,
+            EffectDef,
+            FusionRecipeDef,
+            EvolutionPathDef,
+            PoolDef,
+            EventDef,
+            MapSlotTemplate,
+            NodeBuffDef
+        });
+    }
+
+    /// <summary>RD-18 공식 수량 및 수치 불변량 상수 (`RD-18` §3·§7~§12).</summary>
+    public static class SchemaInvariants
+    {
+        public const int MonsterCardCount = 90;
+        public const int SkillCardCount = 87;
+        public const int CurseCardCount = 5;
+        public const int TotalCardCount = 182;
+        public const int AllyMonsterCount = 100;
+        public const int NormalEnemyCount = 15;
+        public const int EliteEnemyCount = 5;
+        public const int BossEnemyCount = 5;
+        public const int TotalEnemyCount = 25;
+        public const int EncounterCount = 25;
+        public const int NormalRelicCount = 8;
+        public const int BossRelicCount = 4;
+        public const int TotalRelicCount = 12;
+        public const int NodeBuffCount = 3;
+        public const int NodeBuffPoolCount = 1;
+        public const int FloorCount = 5;
+        public const int NodesPerFloor = 9;
+        public const int MapSlotTemplateCount = 45;
+        public const int FusionRecipeCount = 7;
+
+        public const int MaxSimultaneousSlots = 4;
+        public const int StartDeckSize = 10;
+        public const int HandLimit = 10;
+        public const int MaxShield = 99;
+        public const int BaseCrystal = 3;
+        public const int MaxBurnOrPoisonStacks = 20;
+        public const int BloodAltarOption1HpCost = 8;
+        public const int BossPhaseTransitionCount = 1;
+        public const string NodeBuffPoolId = "POOL.NODE_BUFF";
+        public const string BattleGeneratedCurseId = "CUR_001";
+        public const string CrusadePressureId = "FD.CRUSADE_PRESSURE";
+    }
+
+    /// <summary>데이터 스키마 검증 오류 유형 (`RD-18` §11).</summary>
+    public enum SchemaErrorKind
+    {
+        MissingTable = 0,
+        MissingRequiredField = 1,
+        InvalidType = 2,
+        OutOfRange = 3,
+        InvalidEnum = 4,
+        EmptyId = 5,
+        DuplicateId = 6,
+        MissingReference = 7,
+        ReferenceKindMismatch = 8,
+        ForbiddenField = 9,
+        UnsupportedContent = 10,
+        CountInvariantViolation = 11,
+        RuleInvariantViolation = 12
+    }
+
+    /// <summary>구조화된 스키마 검증 오류 기록 (`RD-18` §11).</summary>
+    public sealed class DataValidationError
+    {
+        public string Table { get; }
+        public string RecordId { get; }
+        public string Field { get; }
+        public SchemaErrorKind ErrorKind { get; }
+        public string ActualOrTargetValue { get; }
+        public string Reason { get; }
+
+        public DataValidationError(
+            string table,
+            string recordId,
+            string field,
+            SchemaErrorKind errorKind,
+            string actualOrTargetValue,
+            string reason)
+        {
+            Table = table ?? string.Empty;
+            RecordId = recordId ?? string.Empty;
+            Field = field ?? string.Empty;
+            ErrorKind = errorKind;
+            ActualOrTargetValue = actualOrTargetValue ?? string.Empty;
+            Reason = reason ?? string.Empty;
+        }
+
+        public override string ToString() =>
+            $"[{ErrorKind}] {Table}/{RecordId}.{Field} (value='{ActualOrTargetValue}'): {Reason}";
+    }
+
+    /// <summary>스키마 검증 옵션. 기본값은 전체 공식 수량 불변량까지 강제한다.</summary>
+    public sealed class SchemaValidationOptions
+    {
+        public static readonly SchemaValidationOptions StrictFullCatalog = new SchemaValidationOptions
+        {
+            EnforceExactCatalogCounts = true
+        };
+
+        public static readonly SchemaValidationOptions StructuralOnly = new SchemaValidationOptions
+        {
+            EnforceExactCatalogCounts = false
+        };
+
+        /// <summary>true이면 RD-18 §3·§11의 정확한 전체 카탈로그 수량(182/100/25/25/12/3/1/45/7)을 강제한다.</summary>
+        public bool EnforceExactCatalogCounts { get; set; } = true;
+    }
+
+    /// <summary>
+    /// 검증을 통과한 읽기 전용 공식 스키마 카탈로그.
+    /// 오류가 0건일 때만 <see cref="DataSchemaValidator"/>가 생성한다.
+    /// </summary>
+    public sealed class ValidatedSchemaCatalog
+    {
+        private readonly Dictionary<string, IReadOnlyList<DataRow>> _tables;
+        private readonly Dictionary<StaticContentId, string> _staticIndex;
+        private readonly Dictionary<string, int> _counts;
+
+        internal ValidatedSchemaCatalog(
+            Dictionary<string, IReadOnlyList<DataRow>> tables,
+            Dictionary<StaticContentId, string> staticIndex)
+        {
+            _tables = tables;
+            _staticIndex = staticIndex;
+            _counts = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var kv in tables)
+            {
+                _counts[kv.Key] = kv.Value.Count;
+            }
+        }
+
+        public IReadOnlyDictionary<string, int> TableCounts => new ReadOnlyDictionary<string, int>(_counts);
+
+        public bool ContainsStaticId(StaticContentId id) => id.IsValid && _staticIndex.ContainsKey(id);
+
+        public IReadOnlyList<DataRow> RowsOf(string tableName)
+        {
+            if (tableName == null || !_tables.TryGetValue(tableName, out var rows))
+            {
+                throw new KeyNotFoundException($"table '{tableName}' is not in validated catalog");
+            }
+            return rows;
+        }
+    }
+
+    /// <summary>RD-18 스키마 검증 결과. 오류가 1건이라도 있으면 <see cref="Catalog"/>는 항상 null이다.</summary>
+    public sealed class SchemaValidationResult
+    {
+        public bool IsValid => Errors.Count == 0 && Catalog != null;
+        public IReadOnlyList<DataValidationError> Errors { get; }
+        public ValidatedSchemaCatalog Catalog { get; }
+
+        private SchemaValidationResult(IReadOnlyList<DataValidationError> errors, ValidatedSchemaCatalog catalog)
+        {
+            Errors = errors;
+            Catalog = catalog;
+        }
+
+        internal static SchemaValidationResult Succeeded(ValidatedSchemaCatalog catalog)
+        {
+            if (catalog == null) throw new ArgumentNullException(nameof(catalog));
+            return new SchemaValidationResult(new ReadOnlyCollection<DataValidationError>(Array.Empty<DataValidationError>()), catalog);
+        }
+
+        public static SchemaValidationResult Failed(IReadOnlyList<DataValidationError> errors)
+        {
+            if (errors == null || errors.Count == 0)
+            {
+                throw new ArgumentException("failed validation result must contain at least one error", nameof(errors));
+            }
+            var copy = new List<DataValidationError>(errors.Count);
+            copy.AddRange(errors);
+            return new SchemaValidationResult(new ReadOnlyCollection<DataValidationError>(copy), null);
+        }
+    }
+}

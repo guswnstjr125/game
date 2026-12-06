@@ -214,6 +214,17 @@ namespace DarkLegion.Core
         /// <summary>값이 있다 (null이 아니다).</summary>
         public bool Has(string column) => _values.TryGetValue(column, out var v) && v != null;
 
+        /// <summary>컬럼 키가 행에 존재하는지 여부(null 값 포함). 생략과 명시적 null을 구분한다.</summary>
+        public bool ContainsColumn(string column) => column != null && _values.ContainsKey(column);
+
+        /// <summary>묵시적 형변환 없이 원본 JSON 값을 읽는다 (`RD-18` §5·§11).</summary>
+        public bool TryGetRaw(string column, out object value)
+        {
+            if (column != null && _values.TryGetValue(column, out value)) return true;
+            value = null;
+            return false;
+        }
+
         public bool IsNumber(string column) => _values.TryGetValue(column, out var v) && v is double;
 
         public string Str(string column)
