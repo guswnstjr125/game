@@ -371,6 +371,138 @@ namespace DarkLegion.Tests.EditMode
             CollectionAssert.Contains(okLogs, "[Queue] execute normal");
         }
 
+        // ---------- FIX-005-02: 큐 항목별 등록 깊이 보존 ----------
+
+        [Test]
+        public void Fix005_02_01_DepthChangedAfterRegistration_DoesNotChangeExecutionDepth()
+        {
+            var ctx = NewCtx(); var seen = new Dictionary<string, int>();
+            EffectAction c = null, b = null;
+            c = new EffectAction(BattleActionType.Trigger, "C", x => seen["C"] = x.Queue.CurrentTriggerDepth);
+            b = new EffectAction(BattleActionType.Trigger, "B", x => { seen["B"] = x.Queue.CurrentTriggerDepth; x.Queue.EnqueueTrigger(c); });
+            var a = new EffectAction(BattleActionType.Trigger, "A", x =>
+            {
+                seen["A"] = x.Queue.CurrentTriggerDepth;
+                x.Queue.EnqueueTrigger(b); // 등록 깊이 2
+                x.Queue.EnqueueDeath(new EffectAction(BattleActionType.Death, "mut", _ => b.TriggerDepth = 0)); // B 실행 전에 공개 값을 바꾼다
+            });
+            ctx.Queue.EnqueueTrigger(a);
+            ctx.Queue.Process();
+            Assert.AreEqual(1, seen["A"]);
+            Assert.AreEqual(2, seen["B"], "등록 시 확정한 깊이로 실행된다");
+            Assert.AreEqual(3, seen["C"], "후속 Trigger는 깊이 3");
+        }
+
+        [Test]
+        public void Fix005_02_02_Depth32_ChangedToZero_StillStopsAtDepth33()
+        {
+            var ctx = NewCtx(); int t33Ran = 0, afterRan = 0; var seen = new List<int>();
+            Action<BattleContext, int> stage = null;
+            stage = (x, depth) =>
+            {
+                seen.Add(x.Queue.CurrentTriggerDepth);
+                if (depth == 32)
+                {
+                    x.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "after", _ => afterRan++));
+                    x.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "t33", _ => t33Ran++));
+                    return;
+                }
+                if (depth == 31)
+                {
+                    var t32 = new EffectAction(BattleActionType.Trigger, "t32", y => stage(y, 32));
+                    x.Queue.EnqueueTrigger(t32);
+                    x.Queue.EnqueueDeath(new EffectAction(BattleActionType.Death, "mut", _ => t32.TriggerDepth = 0));
+                    return;
+                }
+                x.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "hop", y => y.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "t", z => stage(z, depth + 1)))));
+            };
+            ctx.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "t1", z => stage(z, 1)));
+            ctx.Queue.Process();
+            CollectionAssert.AreEqual(Enumerable.Range(1, 32), seen, "깊이 32는 유지되어 실행된다");
+            Assert.IsTrue(ctx.Queue.EmergencyStopped, "후속 Trigger는 깊이 33이므로 비상 중단");
+            Assert.AreEqual(0, t33Ran, "33번째 Trigger는 실행되지 않는다");
+            Assert.AreEqual(0, afterRan, "추가 행동 실행 차단");
+            Assert.AreEqual(0, ctx.Queue.PendingCount);
+        }
+
+        [Test]
+        public void Fix005_02_03_DerivedMainAndDeath_KeepRegisteredInheritedDepth()
+        {
+            var ctx = NewCtx(); var seen = new Dictionary<string, int>();
+            var m = new EffectAction(BattleActionType.Trigger, "M", x =>
+            {
+                seen["M"] = x.Queue.CurrentTriggerDepth;
+                x.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "fromM", y => seen["fromM"] = y.Queue.CurrentTriggerDepth));
+            });
+            var d = new EffectAction(BattleActionType.Death, "D", x =>
+            {
+                seen["D"] = x.Queue.CurrentTriggerDepth;
+                x.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "fromD", y => seen["fromD"] = y.Queue.CurrentTriggerDepth));
+            });
+            ctx.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "T1", x =>
+            {
+                x.Queue.EnqueueMain(m); x.Queue.EnqueueDeath(d);
+                m.TriggerDepth = 0; d.TriggerDepth = 0; // 등록 뒤 변경
+            }));
+            ctx.Queue.Process();
+            Assert.AreEqual(1, seen["D"]); Assert.AreEqual(1, seen["M"]);
+            Assert.AreEqual(2, seen["fromD"]); Assert.AreEqual(2, seen["fromM"]);
+        }
+
+        [Test]
+        public void Fix005_02_04_SameActionObjectRegisteredAtDifferentDepths_KeepsEachEntryDepth()
+        {
+            var ctx = NewCtx(); var seen = new List<int>();
+            var s = new EffectAction(BattleActionType.Trigger, "S", x => seen.Add(x.Queue.CurrentTriggerDepth));
+            ctx.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "T1", x =>
+            {
+                x.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "T2", y => y.Queue.EnqueueTrigger(s))); // S 두 번째 등록: 깊이 3
+                x.Queue.EnqueueTrigger(s); // S 첫 번째 등록: 깊이 2
+            }));
+            ctx.Queue.Process();
+            CollectionAssert.AreEqual(new[] { 2, 3 }, seen, "각 등록의 깊이가 서로 덮어쓰이지 않는다");
+        }
+
+        [Test]
+        public void Fix005_02_05_DepthRestored_AfterExceptionAndNestedProcess()
+        {
+            var ctx = NewCtx();
+            ctx.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "boom", _ => throw new InvalidOperationException("x")));
+            Assert.Throws<InvalidOperationException>(() => ctx.Queue.Process());
+            Assert.AreEqual(0, ctx.Queue.CurrentTriggerDepth, "예외 뒤 깊이 복원");
+            Assert.IsFalse(ctx.Queue.IsProcessing);
+
+            int inner = -1, after = -1;
+            ctx.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "outer", x =>
+            {
+                x.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "inner", y => inner = y.Queue.CurrentTriggerDepth));
+                x.Queue.Process();
+                after = x.Queue.CurrentTriggerDepth;
+            }));
+            ctx.Queue.Process();
+            Assert.AreEqual(2, inner); Assert.AreEqual(1, after, "중첩 Process 뒤 바깥 행동의 깊이로 복원");
+            Assert.AreEqual(0, ctx.Queue.CurrentTriggerDepth);
+        }
+
+        [Test]
+        public void Fix005_02_CancelledLogCallbackCausesEmergency_NoCancelledDiagnosticAfterStop()
+        {
+            var ctx = NewCtx();
+            ctx.Queue.Log += m =>
+            {
+                if (m.Contains("cancelled")) ctx.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "deep", _ => { }).WithDepth(BattleLimits.MaxTriggerDepth + 1));
+            };
+            var batch = ctx.ExecuteJudgment(new JudgmentInputRecord("Cancel-log"), c =>
+            {
+                var cancelled = new EffectAction(BattleActionType.Trigger, "cx", _ => { });
+                cancelled.Cancel();
+                c.Queue.EnqueueMain(cancelled);
+            });
+            Assert.IsTrue(ctx.Queue.EmergencyStopped);
+            Assert.AreEqual(1, batch.Events.Count(e => e.Kind == BattleEventKind.EmergencyStopped));
+            Assert.IsFalse(batch.Events.Any(e => e.Kind == BattleEventKind.Diagnostic && e.DetailCode.StartsWith("Cancelled:", StringComparison.Ordinal)), "비상 중단 이후 취소 진단을 추가하지 않는다");
+        }
+
         // ---------- IMP-071 사건 기록 ----------
 
         [Test]
