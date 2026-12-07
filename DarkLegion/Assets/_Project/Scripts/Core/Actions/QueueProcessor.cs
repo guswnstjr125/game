@@ -180,6 +180,8 @@ namespace DarkLegion.Core
             {
                 action.Cancel(); // 실행 자격 상실: 그 효과만 실행하지 않는다 (`RD05-X11`)
             }
+            // 자격 검사 콜백이 중첩 Process·한도 초과로 비상 중단을 일으켰다면 아직 시작하지 않은 이 행동은 실행하지 않는다.
+            if (EmergencyStopped) return;
             if (action.IsCancelled)
             {
                 Log?.Invoke($"[Queue] cancelled {action}");
@@ -196,6 +198,7 @@ namespace DarkLegion.Core
                 return;
             }
             Log?.Invoke($"[Queue] execute {action}");
+            if (EmergencyStopped) return; // 로그 콜백이 비상 중단을 일으킨 경우도 같다 (이미 센 실행 시도는 유지)
             TotalExecuted++;
 
             bool emitsOwnEvent = action is DamageAction || action is DeathAction || action is SummonAction;

@@ -299,6 +299,78 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(1, ctx.Queue.TotalEnqueued, "거부된 33은 누적에 세지 않는다");
         }
 
+        // ---------- FIX-005-01: 실행 직전 비상 중단 재확인 ----------
+
+        private static void AssertNoExecutionAfterEmergency(BattleContext ctx, JudgmentEventBatch batch, string name, bool ran, int totalExecutedBefore)
+        {
+            Assert.IsTrue(ctx.Queue.EmergencyStopped);
+            Assert.IsFalse(ran, "비상 중단 이후 시작하지 않은 행동은 실행하지 않는다");
+            Assert.AreEqual(totalExecutedBefore, ctx.Queue.TotalExecuted, "TotalExecuted는 증가하지 않는다");
+            Assert.IsFalse(batch.Events.Any(e => e.Kind == BattleEventKind.ActionExecuted && e.DetailCode == name), "정상 ActionExecuted 사건 없음");
+            Assert.AreEqual(1, batch.Events.Count(e => e.Kind == BattleEventKind.EmergencyStopped), "비상 중단 진단은 한 번만");
+            Assert.IsFalse(batch.Events.Any(e => e.Kind == BattleEventKind.Diagnostic && e.DetailCode.StartsWith("Cancelled:", StringComparison.Ordinal)), "비상 중단 뒤 취소 진단도 남기지 않는다");
+        }
+
+        [Test]
+        public void Fix005_01_QualificationTriggersNestedProcessBudgetOverflow_OuterActionIsNotExecuted()
+        {
+            var ctx = NewCtx(); bool ran = false;
+            var batch = ctx.ExecuteJudgment(new JudgmentInputRecord("Q-nested"), c =>
+            {
+                var outer = new EffectAction(BattleActionType.Trigger, "outer", _ => ran = true);
+                outer.ExecutionQualification = cc =>
+                {
+                    int n = 0; Action<BattleContext> step = null;
+                    step = x => { n++; x.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "m", step)); };
+                    cc.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "m", step));
+                    cc.Queue.Process(); // 중첩 Process가 같은 예산을 소진한다
+                    return true;
+                };
+                c.Queue.EnqueueMain(outer);
+            });
+            AssertNoExecutionAfterEmergency(ctx, batch, "outer", ran, ctx.Queue.TotalExecuted);
+            Assert.AreEqual(999, ctx.Queue.TotalExecuted, "중첩에서 이미 실행된 999건은 유지, 바깥 행동은 미실행");
+        }
+
+        [Test]
+        public void Fix005_01_QualificationRegistersDepth33_OuterActionIsNotExecuted()
+        {
+            var ctx = NewCtx(); bool ran = false;
+            var batch = ctx.ExecuteJudgment(new JudgmentInputRecord("Q-depth"), c =>
+            {
+                var outer = new EffectAction(BattleActionType.Trigger, "outer", _ => ran = true);
+                outer.ExecutionQualification = cc =>
+                {
+                    cc.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "deep", _ => { }).WithDepth(BattleLimits.MaxTriggerDepth + 1));
+                    return true;
+                };
+                c.Queue.EnqueueMain(outer);
+            });
+            AssertNoExecutionAfterEmergency(ctx, batch, "outer", ran, 0);
+        }
+
+        [Test]
+        public void Fix005_01_LogCallbackCausesEmergency_OuterActionIsNotExecuted_NormalLogAndQualificationUnchanged()
+        {
+            var ctx = NewCtx(); bool ran = false; var logs = new List<string>();
+            ctx.Queue.Log += m =>
+            {
+                logs.Add(m);
+                if (m.Contains("execute outer")) ctx.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "deep", _ => { }).WithDepth(BattleLimits.MaxTriggerDepth + 1));
+            };
+            var batch = ctx.ExecuteJudgment(new JudgmentInputRecord("Log-emergency"), c =>
+                c.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "outer", _ => ran = true)));
+            AssertNoExecutionAfterEmergency(ctx, batch, "outer", ran, 0);
+
+            // 정상 경로: 로그 호출과 자격 검사는 그대로
+            var ok = NewCtx(); var okLogs = new List<string>(); int qual = 0; bool okRan = false;
+            ok.Queue.Log += m => okLogs.Add(m);
+            var act = new EffectAction(BattleActionType.Trigger, "normal", _ => okRan = true) { ExecutionQualification = _ => { qual++; return true; } };
+            ok.Queue.EnqueueMain(act); ok.Queue.Process();
+            Assert.IsTrue(okRan); Assert.AreEqual(1, qual); Assert.AreEqual(1, ok.Queue.TotalExecuted);
+            CollectionAssert.Contains(okLogs, "[Queue] execute normal");
+        }
+
         // ---------- IMP-071 사건 기록 ----------
 
         [Test]
