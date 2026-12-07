@@ -181,6 +181,7 @@ namespace DarkLegion.Core
         public bool WaitingReplace;
         /// <summary>지금 기다리는 선택과 그 안내 (GUI-08). None이면 안내는 null.</summary>
         public BattleChoiceMode Choice;
+        public BattleChoiceId? ChoiceRequestId;
         public string ChoicePrompt;
         public int PendingDiscards;
         /// <summary>선택 대기 때문에 턴 종료가 막힌 이유. 막히지 않았거나 다른 이유면 null.</summary>
@@ -327,6 +328,9 @@ namespace DarkLegion.Core
             if (_busy) return false;
             SyncEmergencyOutcome();
             if (Context.Outcome != BattleOutcome.None) return input == BattleScreenInput.Inspect;
+            if (Context.BlocksNormalInput && input != BattleScreenInput.Inspect
+                && !(input == BattleScreenInput.ChooseDiscard && Context.State == BattleState.WaitingDiscard)
+                && !(input == BattleScreenInput.ChooseReplace && Context.State == BattleState.WaitingReplace)) return false;
             if (!BattleScreenRules.PhaseAllows(input, Context.State)) return false;
             if (!TutorialBlocking) return true;
             switch (_guide)
@@ -371,6 +375,7 @@ namespace DarkLegion.Core
                 TutorialStep = TutorialStep,
                 TutorialMessage = TutorialMessage,
                 TutorialBlocking = TutorialBlocking,
+                ChoiceRequestId = Context.ActiveChoice?.Id,
                 WaitingDiscard = Context.State == BattleState.WaitingDiscard,
                 WaitingReplace = Context.State == BattleState.WaitingReplace,
                 Hand = deck.Hand.Select(ViewOf).ToArray(),
@@ -476,7 +481,8 @@ namespace DarkLegion.Core
                 || (def.Type == CardType.Curse && CardEffects.For(card.CardId) == null) || !TutorialPlay(card.CardId, targetUnitId))
                 return false;
             var target = FindUnit(targetUnitId);
-            return Commit(() => Context.PlayCard(card, target) == PlayResult.Ok, () =>
+            return Commit(() => CardPlayer.Play(Context, new CardPlay { Card = card, Target = target },
+                bridgeLegacyChoice: true) == PlayResult.Ok, () =>
             {
                 if (_guide == Guide.Extract) _guide = Guide.Sacrifice;
             });
@@ -574,20 +580,25 @@ namespace DarkLegion.Core
             return true;
         }
 
-        public bool TryDiscard(int instanceId)
+        public bool TryDiscard(int instanceId) => TryDiscard(instanceId, Context.ActiveChoice?.Id);
+
+        public bool TryDiscard(int instanceId, BattleChoiceId? requestId)
         {
-            if (!Allows(BattleScreenInput.ChooseDiscard)) return false;
+            if (!Nullable.Equals(requestId, Context.ActiveChoice?.Id) || !Allows(BattleScreenInput.ChooseDiscard)) return false;
             var card = FindHand(instanceId);
             if (card == null) return false;
             _busy = true;
             bool ok = Context.ResolveDiscard(card);
             _busy = false;
+            if (ok) Settle();
             return ok;
         }
 
-        public bool TryReplace(string unitId)
+        public bool TryReplace(string unitId) => TryReplace(unitId, Context.ActiveChoice?.Id);
+
+        public bool TryReplace(string unitId, BattleChoiceId? requestId)
         {
-            if (!Allows(BattleScreenInput.ChooseReplace)) return false;
+            if (!Nullable.Equals(requestId, Context.ActiveChoice?.Id) || !Allows(BattleScreenInput.ChooseReplace)) return false;
             var ally = FindUnit(unitId);
             if (ally == null) return false;
             return Commit(() => Context.Field.ResolveReplace(ally, Context), null);

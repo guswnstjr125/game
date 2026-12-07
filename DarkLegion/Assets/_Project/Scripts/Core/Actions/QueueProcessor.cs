@@ -92,7 +92,7 @@ namespace DarkLegion.Core
         /// <summary>큐에 실제로 넣었으면 true. 비상 정지 중이거나 한도로 거부되면 false (`RD05-B02`)</summary>
         private bool Enqueue(Queue<Entry> queue, BattleAction action, int depth, bool inheritCause)
         {
-            if (EmergencyStopped) return false;
+            if (EmergencyStopped || _context.BlocksNormalInput) return false;
             if (inheritCause && _context.Events.HasActiveJu && !action.CauseEventSequence.HasValue && _context.Events.CurrentCauseSequence.HasValue)
             {
                 action.CauseEventSequence = _context.Events.CurrentCauseSequence.Value;
@@ -118,6 +118,7 @@ namespace DarkLegion.Core
         public void Process(System.Action<BattleContext> onQueuesDrained)
         {
             if (_context.IsDeliveringEvents) throw new System.InvalidOperationException("cannot process action queue during read-only event sink delivery");
+            if (_context.BlocksNormalInput) return;
             if (_processDepth == 0) _executeAttempts = 0; // 가장 바깥 Process만 새 예산 (중첩은 공유)
             _processDepth++;
             try

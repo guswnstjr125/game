@@ -27,7 +27,7 @@ namespace DarkLegion.Core
     /// <summary>
     /// 전투 하나의 런타임 상태 진입점 (`06` §14). 유닛·카드·트리거는 이후 이슈(#37·#38·#40)에서 붙인다.
     /// </summary>
-    public sealed class BattleContext
+    public sealed partial class BattleContext
     {
         public BattleRandom Random { get; }
         public QueueProcessor Queue { get; }
@@ -86,34 +86,62 @@ namespace DarkLegion.Core
         /// 종료된 세션이나 읽기 전용 사건 수신부 전달 중 재진입은 거부하며, Core 자체 예외는 숨기지 않고 그대로 전파한다.
         /// </summary>
         public JudgmentEventBatch ExecuteJudgment(JudgmentInputRecord input, System.Action<BattleContext> execute)
+            => ExecuteJudgment(input, execute, JudgmentInputKind.System);
+
+        public JudgmentEventBatch ExecuteJudgment(JudgmentInputRecord input, System.Action<BattleContext> execute, JudgmentInputKind kind)
+        {
+            if (_submittingChoice) throw new System.InvalidOperationException("cannot execute another judgment during choice submission");
+            return ExecuteJudgmentCore(input, execute, kind);
+        }
+
+        private JudgmentEventBatch ExecuteJudgmentCore(JudgmentInputRecord input, System.Action<BattleContext> execute, JudgmentInputKind kind)
         {
             if (execute == null) throw new System.ArgumentNullException(nameof(execute));
             if (IsDeliveringEvents) throw new System.InvalidOperationException("cannot start a new judgment unit during read-only event sink delivery");
             if (!Ids.IsActive) throw new System.InvalidOperationException($"battle session {SessionId} has ended");
 
-            Events.BeginJudgment(input, DataVersion);
+            if (_choice != null) throw new System.InvalidOperationException("an active choice must be submitted before starting a judgment");
+            var judgment = Events.BeginJudgment(input, DataVersion);
+            bool hadCombatants = Player != null && Enemies.Count > 0;
+            _choiceEnabledJudgment = kind == JudgmentInputKind.Player ? judgment : (JudgmentUnitId?)null;
             try
             {
-                execute(this);
-                Queue.Process();
+                if (!ChoiceEmergencyStopped)
+                {
+                    execute(this);
+                    Queue.Process();
+                    if (kind == JudgmentInputKind.Player && (hadCombatants || Player?.CurrentHP <= 0 || ChoiceEmergencyStopped))
+                        EvaluateOutcome();
+                }
             }
             catch
             {
+                _pendingChoice = null;
                 Events.AbortActiveJudgmentOnCoreError();
                 throw;
             }
 
+            finally
+            {
+                _choiceEnabledJudgment = null;
+            }
+
             var resultCode = DetermineJudgmentResultCode();
+            if (resultCode == JudgmentResultCode.AwaitChoice)
+            {
+                var id = new BattleChoiceId(SessionId, checked(++_choiceSequence));
+                _choice = _pendingChoice(id);
+            }
+            _pendingChoice = null;
             return Events.SettleJudgment(resultCode);
         }
 
         private JudgmentResultCode DetermineJudgmentResultCode()
         {
-            if (Queue.EmergencyStopped) return JudgmentResultCode.EmergencyStopped;
+            if (ChoiceEmergencyStopped) return JudgmentResultCode.EmergencyStopped;
             if (Outcome == BattleOutcome.Victory) return JudgmentResultCode.BattleEndedVictory;
             if (Outcome == BattleOutcome.Defeat) return JudgmentResultCode.BattleEndedDefeat;
-            if (State == BattleState.WaitingDiscard || State == BattleState.WaitingReplace)
-                return JudgmentResultCode.AwaitChoice;
+            if (_pendingChoice != null && !ChoiceBattleEnded) return JudgmentResultCode.AwaitChoice;
             return JudgmentResultCode.Ok;
         }
 
@@ -281,19 +309,19 @@ namespace DarkLegion.Core
         public void StartPlayerTurn()
         {
             if (IsDeliveringEvents) throw new System.InvalidOperationException("cannot start player turn during read-only event sink delivery");
-            TurnFlow.StartPlayerTurn(this);
+            if (!BlocksNormalInput) TurnFlow.StartPlayerTurn(this);
         }
 
         public BattleOutcome EndPlayerTurn()
         {
             if (IsDeliveringEvents) throw new System.InvalidOperationException("cannot end player turn during read-only event sink delivery");
-            return TurnFlow.EndPlayerTurn(this);
+            return BlocksNormalInput ? Outcome : TurnFlow.EndPlayerTurn(this);
         }
 
         /// <summary>커맨드 변경 (D-27, `37` §2.1). Main(Player Phase)과 Command Phase에서만, Bind·Stun이면 불가.</summary>
         public bool SetCommand(RuntimeMonster m, UnitCommand cmd)
         {
-            if (IsDeliveringEvents || !AcceptsCommandInput || !IsValidLiveUnit(m, requireTargetable: false) || !Allies.Contains(m) || !m.Statuses.CanAct) return false;
+            if (IsDeliveringEvents || BlocksNormalInput || !AcceptsCommandInput || !IsValidLiveUnit(m, requireTargetable: false) || !Allies.Contains(m) || !m.Statuses.CanAct) return false;
             m.Command = cmd;
             return true;
         }
@@ -301,7 +329,7 @@ namespace DarkLegion.Core
         /// <summary>공격 대상 변경 (D-27, `37` §2.1). 살아 있는 적만. 고르면 커맨드는 공격이 된다.</summary>
         public bool SetAttackTarget(RuntimeMonster m, RuntimeEnemy target)
         {
-            if (IsDeliveringEvents || !AcceptsCommandInput || !IsValidLiveUnit(m, requireTargetable: false) || !Allies.Contains(m) || !m.Statuses.CanAct
+            if (IsDeliveringEvents || BlocksNormalInput || !AcceptsCommandInput || !IsValidLiveUnit(m, requireTargetable: false) || !Allies.Contains(m) || !m.Statuses.CanAct
                 || !IsValidLiveUnit(target, requireTargetable: true) || !Enemies.Contains(target)) return false;
             m.Command = UnitCommand.Attack;
             m.AttackTarget = target;
@@ -314,7 +342,7 @@ namespace DarkLegion.Core
         /// </summary>
         public bool TryMoveAlly(RuntimeMonster unit, SlotPosition to)
         {
-            if (IsDeliveringEvents || State != BattleState.PlayerPhase || !IsValidLiveUnit(unit, requireTargetable: false) || !Field.CanMoveAlly(unit, to)) return false;
+            if (IsDeliveringEvents || BlocksNormalInput || State != BattleState.PlayerPhase || !IsValidLiveUnit(unit, requireTargetable: false) || !Field.CanMoveAlly(unit, to)) return false;
             Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "MoveAlly", c => c.Field.MoveAlly(unit, to, c)));
             return true;
         }
@@ -388,7 +416,7 @@ namespace DarkLegion.Core
         /// </summary>
         public PlayResult PlayCard(RuntimeCard card, RuntimeUnit target, SlotPosition? position = null, RuntimeCard chosenCard = null)
         {
-            if (IsDeliveringEvents) return PlayResult.InvalidPhase;
+            if (IsDeliveringEvents || BlocksNormalInput) return PlayResult.InvalidPhase;
             return CardPlayer.Play(this, new CardPlay { Card = card, Target = target, Position = position, ChosenCard = chosenCard });
         }
 
@@ -397,22 +425,46 @@ namespace DarkLegion.Core
         /// <summary>손패에서 n장을 골라 버리게 한다 (효과 실행 중에 부른다). 손패가 비면 아무것도 하지 않는다.</summary>
         internal void RequestDiscard(int n)
         {
-            if (Player.Deck.Hand.Count == 0 || n <= 0) return;
+            if (!CanOpenLegacyChoice || Player.Deck.Hand.Count == 0 || n <= 0) return;
             PendingDiscards = System.Math.Min(n, Player.Deck.Hand.Count);
             State = BattleState.WaitingDiscard;
+            if (Events.HasActiveJu) OpenJudgmentDiscard();
         }
 
         /// <summary>버릴 카드 선택. 손패의 카드만. 다 고르면 Player Phase로 돌아간다.</summary>
         public bool ResolveDiscard(RuntimeCard card)
         {
-            if (IsDeliveringEvents || State != BattleState.WaitingDiscard || card == null || card.Zone != CardZone.Hand) return false;
+            if (!CanResolveLegacyChoice || !IsDiscardCandidate(card)) return false;
+            if (ActiveChoice is BattleChoiceRequest<RuntimeCard> request && request.IsLegacy)
+                return SubmitChoice(request.Id, card).Status == ChoiceSubmissionStatus.Accepted;
+            if (ActiveChoice != null) return false;
+            ApplyDiscard(card);
+            return true;
+        }
+
+        private bool IsDiscardCandidate(RuntimeCard card)
+        {
+            return State == BattleState.WaitingDiscard && card != null && card.Zone == CardZone.Hand
+                && System.Linq.Enumerable.Contains(Player.Deck.Hand, card);
+        }
+
+        private void OpenJudgmentDiscard()
+        {
+            RequestChoice<RuntimeCard>(IsDiscardCandidate, (context, card) =>
+            {
+                context.ApplyDiscard(card);
+                if (context.PendingDiscards > 0) context.OpenJudgmentDiscard();
+            }, legacy: true);
+        }
+
+        private void ApplyDiscard(RuntimeCard card)
+        {
             Player.Deck.DiscardFromHand(card);
             if (--PendingDiscards <= 0 || Player.Deck.Hand.Count == 0)
             {
                 PendingDiscards = 0;
                 State = BattleState.PlayerPhase;
             }
-            return true;
         }
 
         /// <summary>회복: 최대 HP를 넘지 않는다. CannotHeal이면 무시.</summary>
@@ -515,7 +567,7 @@ namespace DarkLegion.Core
         /// </summary>
         public SacrificeResult Sacrifice(RuntimeMonster target)
         {
-            if (IsDeliveringEvents || State != BattleState.PlayerPhase) return SacrificeResult.InvalidPhase;
+            if (IsDeliveringEvents || BlocksNormalInput || State != BattleState.PlayerPhase) return SacrificeResult.InvalidPhase;
             if (target == null || !Allies.Contains(target)) return SacrificeResult.NotAlly;
             if (target.IsDead) return SacrificeResult.TargetDead;
             if (!Ids.ValidateUnitReference(target).IsValid) return SacrificeResult.NotAlly;
@@ -550,6 +602,7 @@ namespace DarkLegion.Core
         /// </summary>
         public void StartNextWave()
         {
+            if (BlocksNormalInput) return;
             foreach (var a in Allies.ToArray())
             {
                 if (a.IsToken) Queue.EnqueueMain(new RemoveTokenAction { Token = a });
@@ -575,6 +628,7 @@ namespace DarkLegion.Core
 
         public void BeginTurn()
         {
+            if (BlocksNormalInput) return;
             Turn++;
             SacrificesThisTurn = 0;
             _deathDrawWatchers.RemoveAll(w => w.turn < Turn);
@@ -604,6 +658,7 @@ namespace DarkLegion.Core
 
         public BattleOutcome EndTurn()
         {
+            if (BlocksNormalInput) return Outcome;
             State = BattleState.TurnEnd;
             MonsterEffects.BeforeStatusTicks(this);
             foreach (var action in _beforeTurnEndTicks) action();

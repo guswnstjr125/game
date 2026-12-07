@@ -340,6 +340,7 @@ namespace DarkLegion.Core
             ["NEU_ACT_001"] = new CardHandler
             {
                 // 기회 포착: 2장(강화 3) 드로우한 뒤 손패 1장을 골라 버린다. 방금 뽑은 카드도 고를 수 있다 (D-63). Ethereal
+                OpensLegacyChoice = true,
                 Enqueue = (c, p) => c.Queue.EnqueueMain(Fx("Opportunity", x =>
                 {
                     x.Player.Deck.Draw((int)p.P("Draw", 2));

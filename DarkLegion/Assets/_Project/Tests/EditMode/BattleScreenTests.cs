@@ -315,7 +315,12 @@ namespace DarkLegion.Tests.EditMode
             int handBefore = waiting.Hand.Length;
             int discardBefore = waiting.DiscardCount;
 
-            Assert.IsTrue(session.TryDiscard(waiting.Hand[0].InstanceId));
+            Assert.IsNotNull(waiting.ChoiceRequestId, "제품 카드 사용이 선택 JU를 정착시킨다");
+            Assert.AreEqual(1, session.Context.Events.NextJuSequence - 1);
+            Assert.IsFalse(session.TryDiscard(waiting.Hand[0].InstanceId, default));
+            Assert.AreEqual(waiting.ChoiceRequestId, session.Capture().ChoiceRequestId);
+            Assert.IsTrue(session.TryDiscard(waiting.Hand[0].InstanceId, waiting.ChoiceRequestId));
+            Assert.AreEqual(2, session.Context.Events.NextJuSequence - 1);
             var after = session.Capture();
             Assert.AreEqual(BattleChoiceMode.None, after.Choice);
             Assert.IsNull(after.ChoicePrompt);

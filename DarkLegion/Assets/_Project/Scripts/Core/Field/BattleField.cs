@@ -101,6 +101,7 @@ namespace DarkLegion.Core
         /// </summary>
         public SummonResult TrySummonAlly(RuntimeMonster monster, SlotPosition? position, BattleContext context)
         {
+            if (context.BlocksNormalInput) return SummonResult.RejectedFullField;
             int index;
             if (position.HasValue)
             {
@@ -114,9 +115,11 @@ namespace DarkLegion.Core
                 index = auto.HasValue ? (int)auto.Value : -1;
                 if (index < 0)
                 {
-                    if (!monster.IsToken || context.State != BattleState.PlayerPhase) return SummonResult.RejectedFullField;
+                    if (!monster.IsToken || context.State != BattleState.PlayerPhase || !context.CanOpenLegacyChoice) return SummonResult.RejectedFullField;
                     _pendingToken = monster;
                     context.State = BattleState.WaitingReplace;
+                    if (context.Events.HasActiveJu)
+                        context.RequestChoice<RuntimeUnit>(victim => IsReplaceCandidate(victim, context), (battle, victim) => ApplyReplace(victim, battle), legacy: true);
                     return SummonResult.WaitingReplace;
                 }
             }
@@ -131,9 +134,23 @@ namespace DarkLegion.Core
         /// </summary>
         public bool ResolveReplace(RuntimeUnit victim, BattleContext context)
         {
-            if (_pendingToken == null || context.State != BattleState.WaitingReplace) return false;
-            if (victim == null || victim != _allies[(int)SlotPosition.Front] || victim.IsDead) return false;
-            if (victim is RuntimeMonster vm && vm.SacrificeReserved) return false;
+            if (!context.CanResolveLegacyChoice || !IsReplaceCandidate(victim, context)) return false;
+            if (context.ActiveChoice is BattleChoiceRequest<RuntimeUnit> request && request.IsLegacy)
+                return context.SubmitChoice(request.Id, victim).Status == ChoiceSubmissionStatus.Accepted;
+            if (context.ActiveChoice != null) return false;
+            ApplyReplace(victim, context);
+            return true;
+        }
+
+        private bool IsReplaceCandidate(RuntimeUnit victim, BattleContext context)
+        {
+            return _pendingToken != null && context.State == BattleState.WaitingReplace
+                && victim != null && victim == _allies[(int)SlotPosition.Front]
+                && !victim.IsDead && !(victim is RuntimeMonster monster && monster.SacrificeReserved);
+        }
+
+        private void ApplyReplace(RuntimeUnit victim, BattleContext context)
+        {
             var token = _pendingToken;
             _pendingToken = null;
             victim.MarkDead();
@@ -141,7 +158,6 @@ namespace DarkLegion.Core
             context.Queue.EnqueueDeath(new DeathAction { Unit = victim });
             context.Queue.EnqueueMain(new SummonAction { Unit = token, Position = SlotPosition.Front });
             context.State = BattleState.PlayerPhase;
-            return true;
         }
 
         /// <summary>
