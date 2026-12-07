@@ -81,7 +81,7 @@ namespace DarkLegion.Core
 
         internal static PlayResult Play(BattleContext ctx, CardPlay play, bool bridgeLegacyChoice)
         {
-            if (ctx.IsDeliveringEvents || ctx.BlocksNormalInput || ctx.State != BattleState.PlayerPhase) return PlayResult.InvalidPhase;
+            if (ctx.IsReadOnlyCallback || ctx.BlocksNormalInput || ctx.State != BattleState.PlayerPhase) return PlayResult.InvalidPhase;
             if (play.Card == null || play.Card.Zone != CardZone.Hand) return PlayResult.NotInHand;
             play.Def = ctx.Cards?.Get(play.Card.CardId);
             if (play.Def == null)

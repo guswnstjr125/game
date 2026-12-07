@@ -178,14 +178,21 @@ namespace DarkLegion.UI
 
         void ClickCard(HandCardView card, BattleChoiceId? requestId)
         {
-            var choice = _session.Capture().Choice;
-            if (choice == BattleChoiceMode.Discard)
+            var snap = _session.Capture();
+            if (requestId.HasValue)
+            {
+                if (snap.Choice == BattleChoiceMode.Discard && Nullable.Equals(requestId, snap.ChoiceRequestId) && card.Selectable)
+                    _session.TryDiscard(card.InstanceId, requestId);
+                Refresh();
+                return;
+            }
+            if (snap.Choice == BattleChoiceMode.Discard)
             {
                 if (card.Selectable) _session.TryDiscard(card.InstanceId, requestId);
                 Refresh();
                 return;
             }
-            if (choice != BattleChoiceMode.None) return;
+            if (snap.Choice != BattleChoiceMode.None) return;
             if (!card.Playable)
             {
                 ShowDetail(CardDetail(card));
@@ -325,6 +332,13 @@ namespace DarkLegion.UI
         void ClickAlly(SlotView slot, BattleChoiceId? requestId)
         {
             var snap = _session.Capture();
+            if (requestId.HasValue)
+            {
+                if (snap.Choice == BattleChoiceMode.Replace && Nullable.Equals(requestId, snap.ChoiceRequestId) && slot.Selectable)
+                    _session.TryReplace(slot.UnitId, requestId);
+                Refresh();
+                return;
+            }
             if (snap.Choice == BattleChoiceMode.Replace)
             {
                 // 교체 대기에서는 고를 수 있는 Front 아군만 받는다 (`09` §3)

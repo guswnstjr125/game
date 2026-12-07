@@ -61,7 +61,7 @@ namespace DarkLegion.Core
         public bool EnqueueTrigger(BattleAction action)
         {
             if (action == null) throw new System.ArgumentNullException(nameof(action));
-            if (_context.IsDeliveringEvents) throw new System.InvalidOperationException("cannot enqueue trigger action during read-only event sink delivery");
+            if (_context.IsReadOnlyCallback) throw new System.InvalidOperationException("cannot enqueue trigger action during read-only callback");
             if (EmergencyStopped) return false;
             // 공통 깊이 전파 (`RD05-F12`): 등록한 효과 깊이 + 1. 낮게 지정하거나 설정하지 않은 호출은 올려 받고,
             // 이미 올바르게(또는 더 높게) 지정된 깊이는 다시 더하지 않는다.
@@ -78,14 +78,14 @@ namespace DarkLegion.Core
         public void EnqueueMain(BattleAction action)
         {
             if (action == null) throw new System.ArgumentNullException(nameof(action));
-            if (_context.IsDeliveringEvents) throw new System.InvalidOperationException("cannot enqueue main action during read-only event sink delivery");
+            if (_context.IsReadOnlyCallback) throw new System.InvalidOperationException("cannot enqueue main action during read-only callback");
             Enqueue(_main, action, System.Math.Max(action.TriggerDepth, CurrentTriggerDepth), inheritCause: true);
         }
 
         public void EnqueueDeath(BattleAction action)
         {
             if (action == null) throw new System.ArgumentNullException(nameof(action));
-            if (_context.IsDeliveringEvents) throw new System.InvalidOperationException("cannot enqueue death action during read-only event sink delivery");
+            if (_context.IsReadOnlyCallback) throw new System.InvalidOperationException("cannot enqueue death action during read-only callback");
             Enqueue(_death, action, System.Math.Max(action.TriggerDepth, CurrentTriggerDepth), inheritCause: true);
         }
 
@@ -117,7 +117,7 @@ namespace DarkLegion.Core
         /// </summary>
         public void Process(System.Action<BattleContext> onQueuesDrained)
         {
-            if (_context.IsDeliveringEvents) throw new System.InvalidOperationException("cannot process action queue during read-only event sink delivery");
+            if (_context.IsReadOnlyCallback) throw new System.InvalidOperationException("cannot process action queue during read-only callback");
             if (_context.BlocksNormalInput) return;
             if (_processDepth == 0) _executeAttempts = 0; // 가장 바깥 Process만 새 예산 (중첩은 공유)
             _processDepth++;

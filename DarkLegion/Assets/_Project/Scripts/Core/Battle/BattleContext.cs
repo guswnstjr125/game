@@ -45,6 +45,7 @@ namespace DarkLegion.Core
             set => Events.Sink = value;
         }
         internal bool IsDeliveringEvents => Events != null && Events.IsDeliveringToSink;
+        internal bool IsReadOnlyCallback => IsDeliveringEvents || IsValidatingChoice;
         public BattleState State { get; set; } = BattleState.Idle;
         public BattleOutcome Outcome { get; private set; } = BattleOutcome.None;
         /// <summary>정상 승패 정산이 Finish에 한 번 적용됐는지. 비상 중단은 정산하지 않으므로 켜지지 않는다 (`RD-01` §6.3).</summary>
@@ -97,7 +98,7 @@ namespace DarkLegion.Core
         private JudgmentEventBatch ExecuteJudgmentCore(JudgmentInputRecord input, System.Action<BattleContext> execute, JudgmentInputKind kind)
         {
             if (execute == null) throw new System.ArgumentNullException(nameof(execute));
-            if (IsDeliveringEvents) throw new System.InvalidOperationException("cannot start a new judgment unit during read-only event sink delivery");
+            if (IsReadOnlyCallback) throw new System.InvalidOperationException("cannot start a new judgment unit during read-only callback");
             if (!Ids.IsActive) throw new System.InvalidOperationException($"battle session {SessionId} has ended");
 
             if (_choice != null) throw new System.InvalidOperationException("an active choice must be submitted before starting a judgment");
@@ -308,20 +309,20 @@ namespace DarkLegion.Core
 
         public void StartPlayerTurn()
         {
-            if (IsDeliveringEvents) throw new System.InvalidOperationException("cannot start player turn during read-only event sink delivery");
+            if (IsReadOnlyCallback) throw new System.InvalidOperationException("cannot start player turn during read-only callback");
             if (!BlocksNormalInput) TurnFlow.StartPlayerTurn(this);
         }
 
         public BattleOutcome EndPlayerTurn()
         {
-            if (IsDeliveringEvents) throw new System.InvalidOperationException("cannot end player turn during read-only event sink delivery");
+            if (IsReadOnlyCallback) throw new System.InvalidOperationException("cannot end player turn during read-only callback");
             return BlocksNormalInput ? Outcome : TurnFlow.EndPlayerTurn(this);
         }
 
         /// <summary>커맨드 변경 (D-27, `37` §2.1). Main(Player Phase)과 Command Phase에서만, Bind·Stun이면 불가.</summary>
         public bool SetCommand(RuntimeMonster m, UnitCommand cmd)
         {
-            if (IsDeliveringEvents || BlocksNormalInput || !AcceptsCommandInput || !IsValidLiveUnit(m, requireTargetable: false) || !Allies.Contains(m) || !m.Statuses.CanAct) return false;
+            if (IsReadOnlyCallback || BlocksNormalInput || !AcceptsCommandInput || !IsValidLiveUnit(m, requireTargetable: false) || !Allies.Contains(m) || !m.Statuses.CanAct) return false;
             m.Command = cmd;
             return true;
         }
@@ -329,7 +330,7 @@ namespace DarkLegion.Core
         /// <summary>공격 대상 변경 (D-27, `37` §2.1). 살아 있는 적만. 고르면 커맨드는 공격이 된다.</summary>
         public bool SetAttackTarget(RuntimeMonster m, RuntimeEnemy target)
         {
-            if (IsDeliveringEvents || BlocksNormalInput || !AcceptsCommandInput || !IsValidLiveUnit(m, requireTargetable: false) || !Allies.Contains(m) || !m.Statuses.CanAct
+            if (IsReadOnlyCallback || BlocksNormalInput || !AcceptsCommandInput || !IsValidLiveUnit(m, requireTargetable: false) || !Allies.Contains(m) || !m.Statuses.CanAct
                 || !IsValidLiveUnit(target, requireTargetable: true) || !Enemies.Contains(target)) return false;
             m.Command = UnitCommand.Attack;
             m.AttackTarget = target;
@@ -342,7 +343,7 @@ namespace DarkLegion.Core
         /// </summary>
         public bool TryMoveAlly(RuntimeMonster unit, SlotPosition to)
         {
-            if (IsDeliveringEvents || BlocksNormalInput || State != BattleState.PlayerPhase || !IsValidLiveUnit(unit, requireTargetable: false) || !Field.CanMoveAlly(unit, to)) return false;
+            if (IsReadOnlyCallback || BlocksNormalInput || State != BattleState.PlayerPhase || !IsValidLiveUnit(unit, requireTargetable: false) || !Field.CanMoveAlly(unit, to)) return false;
             Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "MoveAlly", c => c.Field.MoveAlly(unit, to, c)));
             return true;
         }
@@ -416,7 +417,7 @@ namespace DarkLegion.Core
         /// </summary>
         public PlayResult PlayCard(RuntimeCard card, RuntimeUnit target, SlotPosition? position = null, RuntimeCard chosenCard = null)
         {
-            if (IsDeliveringEvents || BlocksNormalInput) return PlayResult.InvalidPhase;
+            if (IsReadOnlyCallback || BlocksNormalInput) return PlayResult.InvalidPhase;
             return CardPlayer.Play(this, new CardPlay { Card = card, Target = target, Position = position, ChosenCard = chosenCard });
         }
 
@@ -567,7 +568,7 @@ namespace DarkLegion.Core
         /// </summary>
         public SacrificeResult Sacrifice(RuntimeMonster target)
         {
-            if (IsDeliveringEvents || BlocksNormalInput || State != BattleState.PlayerPhase) return SacrificeResult.InvalidPhase;
+            if (IsReadOnlyCallback || BlocksNormalInput || State != BattleState.PlayerPhase) return SacrificeResult.InvalidPhase;
             if (target == null || !Allies.Contains(target)) return SacrificeResult.NotAlly;
             if (target.IsDead) return SacrificeResult.TargetDead;
             if (!Ids.ValidateUnitReference(target).IsValid) return SacrificeResult.NotAlly;

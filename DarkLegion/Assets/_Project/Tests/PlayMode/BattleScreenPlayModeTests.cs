@@ -184,5 +184,133 @@ namespace DarkLegion.Tests.PlayMode
             yield return new WaitForSecondsRealtime(3.3f);
             Assert.AreEqual(0, Snap.TutorialStep);
         }
+
+        [UnityTest]
+        public IEnumerator FIX072_01_StaleChoiceClicks_DoNotFallThroughToCardPlayOrAllyCommand()
+        {
+            // 실제 BattleScreenView Clicker 콜백을 사용해 오래된 선택 요청 ID 재제출 시
+            // 일반 카드 사용·선택 또는 아군 명령·선택으로 폴스루하지 않고 비용·상태·RNG·JU·사건이 불변임을 검증한다.
+            var loaded = GameDataLoader.Load(Field<GameData>("_data"));
+            var session = BattleScreenSession.StartFirstNecBattle(loaded, 17L, tutorialEnabled: false);
+            var ctx = session.Context;
+            var sink = new RecordingBattleEventSink();
+            ctx.EventSink = sink;
+            ctx.Player.CurrentCrystal = 6;
+            _view.GetType().GetField("_session", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(_view, session);
+            var refresh = _view.GetType().GetMethod("Refresh", BindingFlags.NonPublic | BindingFlags.Instance);
+            refresh.Invoke(_view, null);
+            yield return null;
+
+            // 1) Discard 2장 선택 요청(기회 포착): 요청 #1 화면의 Clicker 2개 캡처
+            var opp = ctx.Cards.Get("NEU_ACT_001").CreateCard(950, upgraded: false);
+            ctx.Player.Deck.AddToHand(opp);
+            Assert.IsTrue(session.TryPlay(opp.InstanceId, null));
+            refresh.Invoke(_view, null);
+            yield return null;
+
+            var snap1 = Snap;
+            Assert.AreEqual(BattleChoiceMode.Discard, snap1.Choice);
+            Assert.IsTrue(snap1.ChoiceRequestId.HasValue);
+            var handRow = Field<RectTransform>("_handRow");
+            var clicker0 = ClickerOn(handRow.GetChild(0));
+            var clicker1 = ClickerOn(handRow.GetChild(1));
+            var staleCardAction0 = clicker0.GetType().GetField("Left").GetValue(clicker0) as Action;
+            var staleCardAction1 = clicker1.GetType().GetField("Left").GetValue(clicker1) as Action;
+            Assert.NotNull(staleCardAction0);
+            Assert.NotNull(staleCardAction1);
+
+            // 첫 Discard 완료 → 다음 선택 요청(#2) 생성 또는 선택 종료
+            staleCardAction0();
+            yield return null;
+
+            int crystalBefore = ctx.Player.CurrentCrystal;
+            int handBefore = ctx.Player.Deck.Hand.Count;
+            long rngBefore = ctx.Random.ConsumedCount;
+            int juBefore = ctx.Events.NextJuSequence;
+            int evBefore = ctx.Events.NextEventSequence;
+            int batchBefore = sink.BatchCount;
+            var stateBefore = ctx.State;
+
+            // 이전 요청(#1)의 오래된 카드 클릭 재제출 → 거부 및 상태·비용·RNG·JU·사건 불변
+            staleCardAction1();
+            yield return null;
+
+            Assert.AreEqual(crystalBefore, ctx.Player.CurrentCrystal);
+            Assert.AreEqual(handBefore, ctx.Player.Deck.Hand.Count);
+            Assert.AreEqual(rngBefore, ctx.Random.ConsumedCount);
+            Assert.AreEqual(juBefore, ctx.Events.NextJuSequence);
+            Assert.AreEqual(evBefore, ctx.Events.NextEventSequence);
+            Assert.AreEqual(batchBefore, sink.BatchCount);
+            Assert.AreEqual(stateBefore, ctx.State);
+            Assert.AreEqual(-1, Field<int>("_selectedCard"));
+
+            // 선택 완전 종료 후에도 이전 요청(#1) 클릭이 일반 카드 사용·선택으로 폴스루하지 않음
+            while (Snap.Choice == BattleChoiceMode.Discard)
+                Assert.IsTrue(session.TryDiscard(Snap.Hand[0].InstanceId, Snap.ChoiceRequestId));
+            refresh.Invoke(_view, null);
+            yield return null;
+            Assert.AreEqual(BattleChoiceMode.None, Snap.Choice);
+
+            crystalBefore = ctx.Player.CurrentCrystal;
+            handBefore = ctx.Player.Deck.Hand.Count;
+            rngBefore = ctx.Random.ConsumedCount;
+            juBefore = ctx.Events.NextJuSequence;
+            evBefore = ctx.Events.NextEventSequence;
+            batchBefore = sink.BatchCount;
+
+            staleCardAction1();
+            yield return null;
+
+            Assert.AreEqual(crystalBefore, ctx.Player.CurrentCrystal);
+            Assert.AreEqual(handBefore, ctx.Player.Deck.Hand.Count);
+            Assert.AreEqual(rngBefore, ctx.Random.ConsumedCount);
+            Assert.AreEqual(juBefore, ctx.Events.NextJuSequence);
+            Assert.AreEqual(evBefore, ctx.Events.NextEventSequence);
+            Assert.AreEqual(batchBefore, sink.BatchCount);
+            Assert.AreEqual(-1, Field<int>("_selectedCard"));
+
+            // 2) Replace 선택 요청 시점의 Front 아군 Clicker 캡처 → 교체 완료 후 재호출 시 아군 명령/선택으로 폴스루 금지
+            for (int i = 0; i < BattleField.AllySlotCount; i++)
+            {
+                ctx.Field.TrySummonAlly(MonsterFactory.Token(4, 2, 0), (SlotPosition)i, ctx);
+                ctx.Queue.Process();
+            }
+            ctx.ExecuteJudgment(new JudgmentInputRecord("TokenReplace"), c =>
+                Assert.AreEqual(SummonResult.WaitingReplace, c.Field.TrySummonAlly(MonsterFactory.Token(5, 3, 0), null, c)),
+                JudgmentInputKind.Player);
+            refresh.Invoke(_view, null);
+            yield return null;
+
+            Assert.AreEqual(BattleChoiceMode.Replace, Snap.Choice);
+            Assert.IsTrue(Snap.ChoiceRequestId.HasValue);
+            var allyRow = Field<RectTransform>("_allyRow");
+            var allyClicker = ClickerOn(allyRow.GetChild(0));
+            var staleAllyAction = allyClicker.GetType().GetField("Left").GetValue(allyClicker) as Action;
+            Assert.NotNull(staleAllyAction);
+
+            // 정상 교체 1회 완료
+            staleAllyAction();
+            yield return null;
+            Assert.AreEqual(BattleChoiceMode.None, Snap.Choice);
+
+            crystalBefore = ctx.Player.CurrentCrystal;
+            rngBefore = ctx.Random.ConsumedCount;
+            juBefore = ctx.Events.NextJuSequence;
+            evBefore = ctx.Events.NextEventSequence;
+            batchBefore = sink.BatchCount;
+            string frontUnitId = Snap.Allies[0].UnitId;
+
+            // 선택 종료 후 오래된 Replace 아군 클릭 재제출 → 거부 및 _selectedAlly·상태·비용·RNG·JU·사건 불변
+            staleAllyAction();
+            yield return null;
+
+            Assert.AreEqual(crystalBefore, ctx.Player.CurrentCrystal);
+            Assert.AreEqual(rngBefore, ctx.Random.ConsumedCount);
+            Assert.AreEqual(juBefore, ctx.Events.NextJuSequence);
+            Assert.AreEqual(evBefore, ctx.Events.NextEventSequence);
+            Assert.AreEqual(batchBefore, sink.BatchCount);
+            Assert.AreEqual(frontUnitId, Snap.Allies[0].UnitId);
+            Assert.IsNull(Field<string>("_selectedAlly"));
+        }
     }
 }

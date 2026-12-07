@@ -315,5 +315,135 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(3, battle.Events.NextJuSequence);
         }
 
+        [Test]
+        public void FIX072_02_ValidationCallbacksBlockReentrancyAndKeepStateEventsRngUnchanged()
+        {
+            var battle = CreateBattle();
+            var ally = battle.Allies[0];
+            var enemy = battle.Enemies[0];
+            var handCard = battle.Player.Deck.Hand[0];
+            var before = Snapshot(battle);
+
+            void AssertCoreReentrancyBlocked()
+            {
+                Assert.AreEqual(0, battle.QueryPreselection(battle.Allies, _ => true).Count);
+                Assert.AreEqual(ChoiceSubmissionStatus.Busy,
+                    battle.SubmitPreselection(new JudgmentInputRecord("NestedPre"), ally, _ => true, (_, __) => Assert.Fail()).Status);
+                Assert.Throws<InvalidOperationException>(() =>
+                    battle.ExecuteJudgment(new JudgmentInputRecord("NestedJu"), _ => Assert.Fail(), JudgmentInputKind.Player));
+                Assert.Throws<InvalidOperationException>(() => battle.StartPlayerTurn());
+                Assert.Throws<InvalidOperationException>(() => battle.EndPlayerTurn());
+                Assert.Throws<InvalidOperationException>(() =>
+                    battle.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "Blocked", _ => Assert.Fail())));
+                Assert.Throws<InvalidOperationException>(() => battle.Queue.Process());
+                Assert.AreEqual(PlayResult.InvalidPhase, battle.PlayCard(handCard, enemy));
+                Assert.AreEqual(SacrificeResult.InvalidPhase, battle.Sacrifice(ally));
+                Assert.IsFalse(battle.SetCommand(ally, UnitCommand.Defend));
+                Assert.IsFalse(battle.SetAttackTarget(ally, enemy));
+                Assert.IsFalse(battle.TryMoveAlly(ally, SlotPosition.Middle));
+            }
+
+            // 1) QueryPreselection 검증 콜백 내 재진입 차단 및 상태·RNG·사건 불변
+            bool queryPreRan = false;
+            var preResult = battle.QueryPreselection(battle.Allies, candidate =>
+            {
+                queryPreRan = true;
+                AssertCoreReentrancyBlocked();
+                return !candidate.IsDead;
+            });
+            Assert.IsTrue(queryPreRan);
+            Assert.AreEqual(1, preResult.Count);
+            CollectionAssert.AreEqual(before, Snapshot(battle));
+
+            // 2) SubmitPreselection 무효 검증 콜백 내 재진입 차단 및 상태·RNG·사건 불변
+            bool submitPreRan = false;
+            var rejectedPre = battle.SubmitPreselection(
+                new JudgmentInputRecord("PreInvalid"),
+                ally,
+                candidate =>
+                {
+                    submitPreRan = true;
+                    AssertCoreReentrancyBlocked();
+                    return false;
+                },
+                (_, __) => Assert.Fail("무효 검증 후 실행 금지"));
+            Assert.IsTrue(submitPreRan);
+            Assert.AreEqual(ChoiceSubmissionStatus.InvalidSelection, rejectedPre.Status);
+            CollectionAssert.AreEqual(before, Snapshot(battle));
+
+            // 3) QueryChoice 및 SubmitChoice 무효 검증 콜백 내 재진입 차단 + 예외 후 요청 보존
+            bool throwInValidator = false;
+            BattleChoiceId activeId = default;
+            battle.ExecuteJudgment(new JudgmentInputRecord("OpenForValidate"), context =>
+            {
+                Assert.IsTrue(context.RequestChoice<int>(
+                    value =>
+                    {
+                        if (throwInValidator) throw new InvalidOperationException("validator bug");
+                        Assert.AreEqual(0, context.QueryChoice(activeId, new[] { 1, 2 }).Count);
+                        Assert.AreEqual(ChoiceSubmissionStatus.Busy, context.SubmitChoice(activeId, 1).Status);
+                        AssertCoreReentrancyBlocked();
+                        return value == 1;
+                    },
+                    (_, __) => { }));
+            }, JudgmentInputKind.Player);
+            activeId = battle.ActiveChoice.Id;
+            var afterOpen = Snapshot(battle);
+
+            CollectionAssert.AreEqual(new[] { 1 }, battle.QueryChoice(activeId, new[] { 1, 2 }));
+            Assert.AreEqual(ChoiceSubmissionStatus.InvalidSelection, battle.SubmitChoice(activeId, 2).Status);
+            CollectionAssert.AreEqual(afterOpen, Snapshot(battle));
+            Assert.AreEqual(activeId, battle.ActiveChoice.Id);
+
+            // 검증 콜백 예외 발생 시에도 상태·요청이 소비되지 않고 가드가 복원된다
+            throwInValidator = true;
+            Assert.Throws<InvalidOperationException>(() => battle.SubmitChoice(activeId, 1));
+            throwInValidator = false;
+            Assert.AreEqual(activeId, battle.ActiveChoice.Id);
+            CollectionAssert.AreEqual(afterOpen, Snapshot(battle));
+            Assert.AreEqual(ChoiceSubmissionStatus.Accepted, battle.SubmitChoice(activeId, 1).Status);
+        }
+
+        [Test]
+        public void FIX072_01_SessionTryDiscardAndTryReplace_RejectStaleIdAfterCompletionAndNextRequest()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var session = BattleScreenSession.StartFirstNecBattle(data, 7L, tutorialEnabled: false);
+            var ctx = session.Context;
+            ctx.EventSink = new RecordingBattleEventSink();
+            ctx.Player.CurrentCrystal = 5;
+
+            var oppDef = ctx.Cards.Get("NEU_ACT_001");
+            var opp = oppDef.CreateCard(900, upgraded: false);
+            ctx.Player.Deck.AddToHand(opp);
+            Assert.IsTrue(session.TryPlay(opp.InstanceId, null));
+
+            var snap1 = session.Capture();
+            Assert.AreEqual(BattleChoiceMode.Discard, snap1.Choice);
+            Assert.IsTrue(snap1.ChoiceRequestId.HasValue);
+            var firstId = snap1.ChoiceRequestId.Value;
+
+            // 첫 번째 버리기 완료 → 다음 버리기 요청 생성(또는 선택 종료)
+            Assert.IsTrue(session.TryDiscard(snap1.Hand[0].InstanceId, firstId));
+            var snap2 = session.Capture();
+            var stateAfterFirst = Snapshot(ctx);
+
+            // 이전 요청 ID 재제출 거부(선택 종료 또는 다음 요청 어느 경우든 불변)
+            Assert.IsFalse(session.TryDiscard(snap2.Hand[0].InstanceId, firstId));
+            CollectionAssert.AreEqual(stateAfterFirst, Snapshot(ctx));
+
+            // 다음 선택 요청이 남아 있다면 정상 완료 후 다시 이전 ID 재제출 거부
+            if (snap2.Choice == BattleChoiceMode.Discard && snap2.ChoiceRequestId.HasValue)
+            {
+                var secondId = snap2.ChoiceRequestId.Value;
+                Assert.AreNotEqual(firstId, secondId);
+                Assert.IsTrue(session.TryDiscard(snap2.Hand[0].InstanceId, secondId));
+                var afterDone = Snapshot(ctx);
+                Assert.IsFalse(session.TryDiscard(session.Capture().Hand[0].InstanceId, secondId));
+                Assert.IsFalse(session.TryDiscard(session.Capture().Hand[0].InstanceId, firstId));
+                CollectionAssert.AreEqual(afterDone, Snapshot(ctx));
+            }
+        }
+
     }
 }
