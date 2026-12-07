@@ -645,6 +645,13 @@ namespace DarkLegion.Core
             _busy = false;
             if (!ok) return false;
             SyncEmergencyOutcome();
+            // FIX-006-02: 비상 중단이 확정되면 튜토리얼·정상 후속 콜백을 실행하지 않는다.
+            // act() 자체는 성공했으므로 true를 유지하되, after로 정상 진행을 이어가지 않는다.
+            if (Context.Outcome == BattleOutcome.EmergencyStopped)
+            {
+                Settle();
+                return true;
+            }
             after?.Invoke();
             Settle();
             return true;

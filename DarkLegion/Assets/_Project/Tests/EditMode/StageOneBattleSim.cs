@@ -32,6 +32,8 @@ namespace DarkLegion.Tests.EditMode
             public BattleOutcome Outcome;
             public int Turns;
             public int HpLoss;
+            /// <summary>시뮬레이터 전달 분류. 비상 중단은 <c>simulation_error</c>이며 정상 패배 집계에 넣지 않는다 (IMP-006).</summary>
+            public string Classification => BattleOutcomeClassification.ForSimulation(Outcome);
         }
 
         private static GameData _data;

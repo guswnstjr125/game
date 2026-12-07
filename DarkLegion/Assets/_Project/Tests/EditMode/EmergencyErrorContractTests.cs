@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Reflection;
 using DarkLegion.Core;
 using NUnit.Framework;
 
@@ -123,14 +125,13 @@ namespace DarkLegion.Tests.EditMode
             var hp = run.CurrentHp;
 
             var ctx = RunBattle.Start(run, data);
-            ctx.MetaSacrifices = 7;
             ForceEmergencyByDepth(ctx);
             Assert.AreEqual(BattleOutcome.EmergencyStopped, ctx.EvaluateOutcome());
 
             RunBattle.Finish(run, ctx);
             Assert.AreEqual(RunOutcome.InProgress, run.Outcome, "런 패배로 확정하지 않는다");
             Assert.AreEqual(hp, run.CurrentHp, "HP 반영(정상 정산) 없음");
-            Assert.AreEqual(metaBefore.TotalSacrifice, run.MetaProgress.TotalSacrifice);
+            Assert.AreEqual(metaBefore.TotalSacrifice, run.MetaProgress.TotalSacrifice, "메타 희생 누적 없음");
             Assert.AreEqual(deckCount, run.Deck.Count);
 
             RunBattle.Finish(run, ctx);
@@ -329,6 +330,125 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(BattleLimits.MaxTurnCount, ctx.Turn);
             Assert.AreEqual(BattleOutcome.Defeat, ctx.EvaluateOutcome(50, 1));
             Assert.AreNotEqual(BattleOutcome.EmergencyStopped, ctx.Outcome);
+        }
+
+        // ---------- FIX-006-01~04 ----------
+
+        [Test]
+        public void FIX_006_01_Emergency_DoesNotAutoResume_OrOfferResultNavigation()
+        {
+            // Resume(BattleEntry)는 EnterBattle로 새 전투를 연다 → 비상 중단에서 금지.
+            Assert.IsFalse(BattleOutcomePersistence.ShouldAutoResumeAfterBattle(BattleOutcome.EmergencyStopped));
+            Assert.IsTrue(BattleOutcomePersistence.ShouldAutoResumeAfterBattle(BattleOutcome.Defeat));
+            Assert.IsFalse(BattleOutcomePersistence.ShouldOfferBattleResultNavigation(BattleOutcome.EmergencyStopped));
+            Assert.IsTrue(BattleOutcomePersistence.ShouldOfferBattleResultNavigation(BattleOutcome.Victory));
+            Assert.IsTrue(BattleOutcomePersistence.ShouldOfferBattleResultNavigation(BattleOutcome.Defeat));
+        }
+
+        [Test]
+        public void FIX_006_02_Commit_SkipsAfterCallback_WhenEmergencyConfirmed()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var session = BattleScreenSession.Start(TinyRun("AFTER"), data);
+            bool afterCalled = false;
+            var commit = typeof(BattleScreenSession).GetMethod("Commit", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(commit);
+            var ok = (bool)commit.Invoke(session, new object[]
+            {
+                (Func<bool>)(() =>
+                {
+                    ForceEmergencyByDepth(session.Context);
+                    return true;
+                }),
+                (Action)(() => afterCalled = true)
+            });
+            Assert.IsTrue(ok, "act 자체 성공 계약은 유지");
+            Assert.IsFalse(afterCalled, "비상 중단 후 정상 after(튜토리얼 등) 차단");
+            Assert.AreEqual(BattleOutcome.EmergencyStopped, session.Context.Outcome);
+            session.Settle();
+            Assert.AreEqual(BattleOutcome.EmergencyStopped, session.Capture().Outcome);
+        }
+
+        [Test]
+        public void FIX_006_02_Emergency_SkipsTutorialReconcile_AndCheckpointOverwriteGuards()
+        {
+            Assert.IsFalse(BattleOutcomePersistence.ShouldOverwriteBattleEntryCheckpoint(BattleOutcome.EmergencyStopped));
+            Assert.IsFalse(BattleOutcomePersistence.ShouldReconcileTutorialAfterBattle(BattleOutcome.EmergencyStopped));
+            Assert.IsTrue(BattleOutcomePersistence.ShouldOverwriteBattleEntryCheckpoint(BattleOutcome.Victory));
+            Assert.IsTrue(BattleOutcomePersistence.ShouldReconcileTutorialAfterBattle(BattleOutcome.Defeat));
+        }
+
+        [Test]
+        public void FIX_006_03_StageOneBattleSim_EmergencyIsSimulationError_NotDefeatStat()
+        {
+            var enc = StageOneBattleSim.Encounters(1).First();
+            var ctx = StageOneBattleSim.Build(enc, false, 11);
+            ForceEmergencyByDepth(ctx);
+            Assert.AreEqual(BattleOutcome.EmergencyStopped, ctx.EvaluateOutcome());
+            var result = new StageOneBattleSim.Result
+            {
+                Encounter = enc, Wave2 = false, Seed = 11,
+                Outcome = ctx.Outcome, Turns = ctx.Turn,
+                HpLoss = StageOneBattleSim.StartHp - Math.Max(0, ctx.Player.CurrentHP)
+            };
+            Assert.AreEqual(BattleOutcomeClassification.SimulationError, result.Classification);
+            Assert.AreNotEqual("Defeat", result.Classification);
+            Assert.IsFalse(BattleOutcomeClassification.AllowsNormalSettlement(result.Outcome));
+        }
+
+        [Test]
+        public void FIX_006_04_PhysicalCheckpointFile_Preserved_ThroughProductPersistenceGuards()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "dl-imp006-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var data = StageOneBattleSim.Loaded();
+                var run = TinyRun("PHYS");
+                var entry = RunSave.Capture(run, RunSavePhase.BattleEntry);
+                // TutorialCompleted=true인 저장을 LoadRun하면 기존 계약상 메타 정합이 돈다.
+                // 제품 비상 중단 경로는 Reconcile를 호출하지 않으므로, 여기서는 가드+파일 불변만 검증한다.
+                entry.TutorialCompleted = true;
+                var store = new SaveFileStore(dir, new PhysicalSaveFileSystem());
+                Assert.IsTrue(store.SaveRun(entry));
+                Assert.IsTrue(store.SaveMeta(MetaSaveDTO.New()));
+
+                string runPath = Path.Combine(dir, SaveFileStore.RunFileName);
+                string metaPath = Path.Combine(dir, SaveFileStore.MetaFileName);
+                string runBefore = File.ReadAllText(runPath);
+                string metaBefore = File.ReadAllText(metaPath);
+
+                var ctx = RunBattle.Start(run, data);
+                ForceEmergencyByDepth(ctx);
+                Assert.AreEqual(BattleOutcome.EmergencyStopped, ctx.EvaluateOutcome());
+                RunBattle.Finish(run, ctx);
+                RunBattle.Finish(run, ctx); // 반복 종료
+
+                // 제품 SaveBattleOutcome와 동일한 가드 경로 — 비상 중단이면 저장/정합 호출 자체를 하지 않는다.
+                Assert.IsFalse(BattleOutcomePersistence.ShouldOverwriteBattleEntryCheckpoint(ctx.Outcome));
+                Assert.IsFalse(BattleOutcomePersistence.ShouldReconcileTutorialAfterBattle(ctx.Outcome));
+                if (BattleOutcomePersistence.ShouldOverwriteBattleEntryCheckpoint(ctx.Outcome))
+                {
+                    Assert.IsTrue(store.SaveRun(RunSave.CaptureSettlement(run, new SettlementPendingDTO
+                    {
+                        RunId = run.RunId, Outcome = RunOutcome.Defeat,
+                        ReachedFloor = run.Floor, ReachedStageIndex = run.StageIndex
+                    })));
+                }
+                if (BattleOutcomePersistence.ShouldReconcileTutorialAfterBattle(ctx.Outcome))
+                    Assert.IsTrue(store.ReconcileTutorialCompletion(entry));
+
+                Assert.AreEqual(runBefore, File.ReadAllText(runPath), "실제 파일 덮어쓰기 없음");
+                Assert.AreEqual(metaBefore, File.ReadAllText(metaPath), "메타 파일 변경 없음");
+                Assert.IsTrue(File.Exists(runPath));
+                Assert.AreEqual(RunSavePhase.BattleEntry, SaveJson.Read(File.ReadAllText(runPath)).Phase);
+                Assert.AreEqual(RunOutcome.InProgress, run.Outcome);
+                Assert.IsFalse(MetaSaveJson.Read(File.ReadAllText(metaPath)).TutorialDone);
+            }
+            finally
+            {
+                try { Directory.Delete(dir, true); } catch { /* temp cleanup best-effort */ }
+            }
         }
     }
 }

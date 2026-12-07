@@ -53,14 +53,20 @@ namespace DarkLegion.Tests.EditMode
             {
                 for (int seed = 1; seed <= Seeds; seed++) results.Add(StageOneBattleSim.Run(enc, wave2, seed));
             }
-            Assert.IsTrue(results.All(r => r.Outcome != BattleOutcome.None), "모든 전투가 승패로 끝난다");
+            Assert.IsTrue(results.All(r => r.Outcome != BattleOutcome.None), "모든 전투가 종료된다");
+            Assert.IsTrue(results.All(r =>
+                    r.Outcome != BattleOutcome.EmergencyStopped
+                    || r.Classification == BattleOutcomeClassification.SimulationError),
+                "비상 중단은 simulation_error로 분류한다");
 
             var sb = new StringBuilder();
             sb.AppendLine($"[SIM] NEC 시작 덱 10장 + 피의 잔, 전투마다 HP {StageOneBattleSim.StartHp}에서 시작, 시드 {Seeds}개");
             sb.AppendLine("편성 | Wave2 | 승률 | 평균 턴 | 평균 손실 | 최대 손실");
             foreach (var g in results.GroupBy(r => (r.Encounter.Label, r.Wave2)))
             {
-                var l = g.ToList();
+                // simulation_error는 정상 승/패 통계 분모에서 제외한다 (IMP-006 FIX-006-03).
+                var l = g.Where(r => r.Classification != BattleOutcomeClassification.SimulationError).ToList();
+                if (l.Count == 0) continue;
                 sb.AppendLine($"{g.Key.Label} | {(g.Key.Wave2 ? "O" : "-")} | {100.0 * l.Count(r => r.Outcome == BattleOutcome.Victory) / l.Count:0}% | {l.Average(r => r.Turns):0.0} | {l.Average(r => r.HpLoss):0.0} | {l.Max(r => r.HpLoss)}");
             }
 

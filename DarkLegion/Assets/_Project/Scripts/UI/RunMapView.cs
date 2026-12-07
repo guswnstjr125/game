@@ -968,25 +968,25 @@ namespace DarkLegion.UI
 
         void SaveBattleOutcome()
         {
-            if (_checkpoint.Phase == RunSavePhase.BattleEntry)
+            var result = _map.Result();
+            // IMP-006 FIX-006-01/02: 비상 중단은 저장 덮어쓰기·튜토리얼 메타 정합·자동 복구를 하지 않는다.
+            if (!BattleOutcomePersistence.ShouldOverwriteBattleEntryCheckpoint(result.Battle))
             {
-                var result = _map.Result();
-                // IMP-006: 비상 중단은 정상 정산·보상 저장으로 BattleEntry를 덮어쓰지 않는다 (`RD-01` §6.3, `RD-19`).
-                if (result.Battle == BattleOutcome.EmergencyStopped)
-                {
-                    _pauseButton.gameObject.SetActive(false);
-                }
-                else
-                {
-                    var save = result.Battle == BattleOutcome.Victory
-                        ? _map.CaptureBattleReward()
-                        : RunSave.CaptureSettlement(_map.Run, Settlement(_map.Run));
-                    WriteCheckpoint(save);
-                    _pauseButton.gameObject.SetActive(false);
-                }
+                _pauseButton.gameObject.SetActive(false);
+                return;
             }
 
-            if (!_store.ReconcileTutorialCompletion(_checkpoint))
+            if (_checkpoint.Phase == RunSavePhase.BattleEntry)
+            {
+                var save = result.Battle == BattleOutcome.Victory
+                    ? _map.CaptureBattleReward()
+                    : RunSave.CaptureSettlement(_map.Run, Settlement(_map.Run));
+                WriteCheckpoint(save);
+                _pauseButton.gameObject.SetActive(false);
+            }
+
+            if (BattleOutcomePersistence.ShouldReconcileTutorialAfterBattle(result.Battle)
+                && !_store.ReconcileTutorialCompletion(_checkpoint))
                 throw new InvalidOperationException("안내 전투 완료를 저장하지 못했습니다.");
         }
 
@@ -995,13 +995,20 @@ namespace DarkLegion.UI
             if (_battleGo == null) return;
             Attempt(() =>
             {
-                SaveBattleOutcome();
                 var result = _map.Result();
+                // FIX-006-01: EmergencyStopped에서 Resume(BattleEntry)→EnterBattle 자동 복귀를 제거한다.
+                // 전투 화면의 "비상 중단" 표시와 입력 차단을 유지한다 (신규 복구 UX 없음).
+                if (result.Battle == BattleOutcome.EmergencyStopped)
+                {
+                    SaveBattleOutcome();
+                    return;
+                }
+
+                SaveBattleOutcome();
                 CloseBattle();
                 if (result.Battle == BattleOutcome.Victory) ShowResult(result);
-                else if (result.Battle == BattleOutcome.EmergencyStopped)
-                    Attempt(() => Resume(_checkpoint)); // 보존된 BattleEntry로 복귀. 패배 화면·정산 없음.
-                else Attempt(() => Resume(_checkpoint));
+                else if (BattleOutcomePersistence.ShouldAutoResumeAfterBattle(result.Battle))
+                    Attempt(() => Resume(_checkpoint));
             });
         }
 

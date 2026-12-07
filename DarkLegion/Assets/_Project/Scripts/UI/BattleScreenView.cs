@@ -535,7 +535,9 @@ namespace DarkLegion.UI
             Rebuild(_enemyRow, snap.Enemies, false, snap);
             RebuildHand(snap);
             _outcome.rectTransform.parent.parent.gameObject.SetActive(snap.Outcome != BattleOutcome.None);
-            _resultButton.gameObject.SetActive(_onResult != null && snap.Outcome != BattleOutcome.None);
+            // FIX-006-01: 비상 중단은 결과 버튼으로 보상/패배/Resume 흐름에 들어가지 않는다.
+            _resultButton.gameObject.SetActive(_onResult != null
+                && BattleOutcomePersistence.ShouldOfferBattleResultNavigation(snap.Outcome));
             if (snap.Outcome == BattleOutcome.None)
             {
                 _outcome.text = "";
@@ -545,6 +547,7 @@ namespace DarkLegion.UI
                 _outcome.text = snap.Outcome == BattleOutcome.Victory ? "승리"
                     : snap.Outcome == BattleOutcome.EmergencyStopped ? "비상 중단"
                     : "패배";
+                // 비상 중단은 체크포인트 보호용 OnBattleFinished(Save)만 1회 호출하고 자동 복귀하지 않는다.
                 var finished = OnBattleFinished;
                 OnBattleFinished = null;
                 finished?.Invoke();
