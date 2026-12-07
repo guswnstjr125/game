@@ -20,14 +20,28 @@ namespace DarkLegion.Core
             System.Func<BattleContext, TriggerEventInfo, BattleAction> handler)
         {
             if (handler == null) throw new System.ArgumentNullException(nameof(handler));
-            if (source != null && source.EntityId.HasValue && _sessionGuard != null && !source.EntityId.Value.SessionId.Equals(_sessionGuard()))
-                throw new System.InvalidOperationException($"source {source.UnitId} belongs to another battle session");
+            if (source != null) ValidateSourceOwnership(source);
             var sub = new TriggerSubscription(this, kind, effectClass, source, handler, _nextOrdinal++);
             _subscriptions.Add(sub);
             return sub;
         }
 
-        internal System.Func<BattleSessionId> _sessionGuard;
+        internal System.Func<BattleIdRegistry> _idRegistry;
+
+        /// <summary>
+        /// 출처 개체가 이 전투의 IMP-007 개체 레지스트리에 발급·등록된 바로 그 인스턴스인지 확인한다.
+        /// 기본 생성 전투는 세션 ID가 같을 수 있어 ID 비교만으로는 부족하므로 레지스트리 기록의 유닛 참조까지 대조한다.
+        /// 사망·제거(Retired)된 개체도 사망 효과 출처가 되므로 허용한다.
+        /// </summary>
+        private void ValidateSourceOwnership(RuntimeUnit source)
+        {
+            var registry = _idRegistry?.Invoke();
+            if (registry == null) return;
+            if (!source.EntityId.HasValue)
+                throw new System.InvalidOperationException($"source {source.UnitId} has no battle entity id");
+            if (!registry.TryGetEntity(source.EntityId.Value, out var record) || !ReferenceEquals(record.Unit, source))
+                throw new System.InvalidOperationException($"source {source.UnitId} is not registered in this battle");
+        }
 
         /// <summary>구독 해제. 이미 해제됐으면 false. 해제된 구독은 다시 발동하지 않는다 (재등록은 새 구독).</summary>
         public bool Unregister(TriggerSubscription subscription)

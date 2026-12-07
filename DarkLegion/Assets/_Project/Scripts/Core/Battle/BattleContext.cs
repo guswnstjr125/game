@@ -371,7 +371,7 @@ namespace DarkLegion.Core
             Ids = BattleIdRegistry.CreateStandalone();
             Events = new JudgmentRecorder(Ids.SessionId, Random);
             Queue = new QueueProcessor(this);
-            Triggers._sessionGuard = () => Ids.SessionId;
+            Triggers._idRegistry = () => Ids;
             MonsterEffects.Attach(this);
             Triggers.UnitDied += FireDeathDrawWatchers;
         }

@@ -475,5 +475,25 @@ namespace DarkLegion.Tests.EditMode
             RunQualification(null, false, out ex, out diag, out hp);
             Assert.IsFalse(ex); Assert.IsTrue(diag);
         }
+
+        [Test]
+        public void Fix04_Register_SourceOwnership_SameDefaultSessionIdDifferentContexts()
+        {
+            var ctx1 = NewCtx(); var ctx2 = NewCtx();
+            Assert.AreEqual(ctx1.SessionId, ctx2.SessionId, "기본 생성 컨텍스트는 같은 세션 ID를 쓴다");
+            Func<BattleContext, TriggerEventInfo, BattleAction> h = (c, i) => null;
+            var own = NewEnemy(ctx1, "own");
+            var foreign = NewEnemy(ctx2, "foreign"); // 같은 세션 ID·같은 순번을 받지만 ctx2의 개체
+            Assert.AreEqual(own.EntityId, foreign.EntityId);
+            Assert.Throws<InvalidOperationException>(() =>
+                ctx1.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Other, foreign, h));
+            var unissued = new RuntimeEnemy("raw", "ENEMY_TEST", 10, 1, 0, false);
+            Assert.Throws<InvalidOperationException>(() =>
+                ctx1.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Other, unissued, h));
+            Assert.AreEqual(0, ctx1.Triggers.ActiveSubscriptionCount, "거부된 등록은 구독을 남기지 않는다");
+            Assert.IsTrue(ctx1.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Other, own, h).IsActive);
+            Assert.IsTrue(ctx1.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Other, null, h).IsActive);
+            Assert.AreEqual(2, ctx1.Triggers.ActiveSubscriptionCount);
+        }
     }
 }
