@@ -160,6 +160,21 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
+        public void T8_21_SacrificeSkillWithApprovedExtraEffectIds_IsAllowed()
+        {
+            var result = ValidateMutated(tables =>
+            {
+                tables[SchemaTableNames.EffectDef].Add(Row(("id", "EFF.DRAW"), ("displayName", "드로우"), ("kind", "Draw"), ("amount", 1.0)));
+                tables[SchemaTableNames.CardDef][90] = Row(
+                    ("id", "RD15_C_S001"), ("displayName", "피의의식"), ("kind", "Skill"),
+                    ("classId", "CLASS.NEC"), ("cost", 1.0),
+                    ("effectIds", new List<object> { "Sacrifice", "EFF.DRAW" }));
+            });
+            Assert.IsFalse(result.Errors.Any(e => e.RecordId == "RD15_C_S001" && e.Reason != null && e.Reason.Contains("T8-21")),
+                string.Join(";", result.Errors.Select(e => e.Reason)));
+        }
+
+        [Test]
         public void T8_21_SacrificeMonsterEmptyOrBadMonsterId_IsRejected()
         {
             var empty = ValidateMutated(tables =>

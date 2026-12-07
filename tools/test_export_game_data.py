@@ -535,5 +535,100 @@ class PublishCatalogRecoveryTests(unittest.TestCase):
         self.assertEqual(self.temporaries(), [])
 
 
+class Fix10EEffectIdsRoundtripTests(unittest.TestCase):
+    """FIX-10E: CardDef.effectIds Excel→JSON→Loader 왕복 (합성 fixture만, 공식 콘텐츠 아님)."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = pathlib.Path(temporary.name)
+        self.workbook = self.root / "fixture.xlsx"
+        self.output = self.root / "json"
+        self.official_xlsx = REPO / "docs" / "design" / "data"
+        self.legacy_json = REPO / "DarkLegion" / "DesignData"
+
+    def invoke(self, *args, output=None):
+        return subprocess.run(
+            [sys.executable, str(EXPORTER), "--catalog", "--input", str(self.workbook),
+             "--out", str(output or self.output), *args],
+            capture_output=True, text=True, encoding="utf-8", timeout=180, env=ENV,
+        )
+
+    def load(self):
+        return subprocess.run(
+            ["dotnet", "run", "--project", str(export_game_data.VALIDATOR), "--verbosity", "quiet",
+             "--", "--dir", str(self.output)],
+            capture_output=True, text=True, encoding="utf-8", timeout=180,
+        )
+
+    def _set_skill_effect_ids(self, book, effect_ids_json, clear_effect_id=True):
+        sheet = book["CardDef"]
+        header = [cell.value for cell in sheet[1]]
+        if "effectIds" not in header:
+            sheet.cell(1, len(header) + 1, "effectIds")
+            header = [cell.value for cell in sheet[1]]
+        eid_col = header.index("effectId") + 1
+        ids_col = header.index("effectIds") + 1
+        id_col = header.index("id") + 1
+        for row_idx in range(2, sheet.max_row + 1):
+            if sheet.cell(row_idx, id_col).value == "RD15_C_S001":
+                if clear_effect_id:
+                    sheet.cell(row_idx, eid_col).value = None
+                sheet.cell(row_idx, ids_col).value = effect_ids_json
+                return
+        raise AssertionError("RD15_C_S001 not found")
+
+    def test_effect_ids_array_roundtrip_loader_and_check(self):
+        before_legacy = {p.name: p.read_bytes() for p in self.legacy_json.glob("*.json")}
+        write_fixture(self.workbook, lambda b: self._set_skill_effect_ids(b, '["EFF.DMG","EFF.SHIELD"]'))
+        result = self.invoke()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        card = json.loads((self.output / "CardDef.json").read_text(encoding="utf-8"))
+        skill = next(row for row in card["rows"] if row["id"] == "RD15_C_S001")
+        self.assertEqual(skill["effectIds"], ["EFF.DMG", "EFF.SHIELD"])
+        self.assertIsInstance(skill["effectIds"], list)
+        self.assertNotIn("effectId", skill)
+        self.assertTrue(isinstance(skill["cost"], int))
+        load = self.load()
+        self.assertEqual(load.returncode, 0, load.stderr)
+        report = json.loads(load.stdout)
+        self.assertEqual(report["errors"], [])
+        check = self.invoke("--check")
+        self.assertEqual(check.returncode, 0, check.stderr)
+        after_legacy = {p.name: p.read_bytes() for p in self.legacy_json.glob("*.json")}
+        self.assertEqual(before_legacy, after_legacy)
+
+    def test_effect_ids_empty_and_bad_json_rejected(self):
+        write_fixture(self.workbook, lambda b: self._set_skill_effect_ids(b, "[]"))
+        self.assertNotEqual(self.invoke().returncode, 0)
+        write_fixture(self.workbook, lambda b: self._set_skill_effect_ids(b, "not-json"))
+        self.assertNotEqual(self.invoke().returncode, 0)
+        write_fixture(self.workbook, lambda b: self._set_skill_effect_ids(b, '["EFF.NOPE"]'))
+        self.assertNotEqual(self.invoke().returncode, 0)
+
+    def test_effect_ids_on_relic_sheet_rejected(self):
+        def poison(book):
+            sheet = book["RelicDef"]
+            sheet.cell(1, sheet.max_column + 1, "effectIds")
+            sheet.cell(2, sheet.max_column, '["EFF.SHIELD"]')
+        write_fixture(self.workbook, poison)
+        result = self.invoke()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("CardDef 전용", result.stderr)
+
+    def test_check_fails_when_effect_ids_json_stale(self):
+        write_fixture(self.workbook, lambda b: self._set_skill_effect_ids(b, '["EFF.DMG","EFF.SHIELD"]'))
+        self.assertEqual(self.invoke().returncode, 0)
+        card_path = self.output / "CardDef.json"
+        doc = json.loads(card_path.read_text(encoding="utf-8"))
+        for row in doc["rows"]:
+            if row["id"] == "RD15_C_S001":
+                row["effectIds"] = ["EFF.SHIELD", "EFF.DMG"]
+        card_path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        result = self.invoke("--check")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("STALE", result.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

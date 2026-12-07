@@ -110,14 +110,15 @@ namespace DarkLegion.Tests.EditMode
             });
             Assert.IsFalse(monster.Errors.Any(e => e.RecordId == "RD16-N01"), string.Join(";", monster.Errors.Select(e => e.Reason)));
 
+            // RD16-N07 = 3층 배치 (ENC.F3.N1). FIX-10A: 선언 floor와 실제 배치를 일치시킨다.
             var all = ValidateMutated(tables =>
             {
-                tables[SchemaTableNames.EnemyDef][0] = Row(
-                    ("id", "RD16-N01"), ("displayName", "일반"), ("kind", "Normal"),
+                tables[SchemaTableNames.EnemyDef][6] = Row(
+                    ("id", "RD16-N07"), ("displayName", "일반"), ("kind", "Normal"),
                     ("hp", 12.0), ("atk", 4.0), ("def", 0.0), ("effectId", "EFF.DMG"),
                     ("actionClass", "AllAoE"), ("rangeType", "AllAoE"), ("floor", 3.0));
             });
-            Assert.IsFalse(all.Errors.Any(e => e.RecordId == "RD16-N01"), string.Join(";", all.Errors.Select(e => e.Reason)));
+            Assert.IsFalse(all.Errors.Any(e => e.RecordId == "RD16-N07"), string.Join(";", all.Errors.Select(e => e.Reason)));
 
             var player = ValidateMutated(tables =>
             {

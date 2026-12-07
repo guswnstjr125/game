@@ -159,6 +159,13 @@ namespace DarkLegion.Core
             // 4) 3차 패스: 공식 수량 및 전역 관계 불변량 검증 (`RD-18` §3·§11)
             ValidateCatalogInvariants(tableRows, tableKinds, indexedTables, effectiveOptions, errors);
 
+            // 5) AllAoE × EncounterDef 실제 배치 층 교차 검증 (F89 / FIX-10A)
+            DataSchemaContentRules.ValidateAllAoEPlacementCrossCheck(
+                indexedTables[SchemaTableNames.EnemyDef],
+                indexedTables[SchemaTableNames.BossPatternDef],
+                indexedTables[SchemaTableNames.EncounterDef],
+                errors);
+
             if (errors.Count > 0)
             {
                 return SchemaValidationResult.Failed(errors);
@@ -570,6 +577,12 @@ namespace DarkLegion.Core
                     {
                         errors.Add(new DataValidationError(SchemaTableNames.NodeBuffDef, id, "poolId", SchemaErrorKind.RuleInvariantViolation, poolId, $"노드 버프 풀은 '{SchemaInvariants.NodeBuffPoolId}'여야 합니다 (RD-18 §7)."));
                     }
+                }
+
+                if (row.ContainsColumn("effectIds"))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.NodeBuffDef, id, "effectIds", SchemaErrorKind.ForbiddenField, DescribeRaw(row, "effectIds"),
+                        "effectIds는 CardDef 전용입니다. 노드 버프에서 콘텐츠 제한을 우회할 수 없습니다 (RD-18 / FIX-10D)."));
                 }
 
                 if (!row.ContainsColumn("effectId"))

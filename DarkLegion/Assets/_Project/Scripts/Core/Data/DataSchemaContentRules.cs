@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 
 namespace DarkLegion.Core
 {
@@ -92,6 +93,10 @@ namespace DarkLegion.Core
             string classId = row.ContainsColumn("classId") ? row.Str("classId") : "";
             string classCode = ClassCode(classId);
 
+            bool hasSacrifice = false;
+            bool hasNonSacrificeCompanion = false;
+            int sacrificeRefs = 0;
+
             foreach (string effectId in EnumerateCardEffectTargets(row))
             {
                 if (DataSchemaValidator.IsApprovedHandlerId(effectId))
@@ -102,14 +107,14 @@ namespace DarkLegion.Core
                             $"클래스 '{classCode}'는 HandlerId '{effectId}'를 가질 수 없습니다 (RD-08·09 / T8·T9·T15-06)."));
                     }
 
-                    if (effectId == "Sacrifice")
+                    if (string.Equals(effectId, "Sacrifice", StringComparison.Ordinal))
                     {
-                        bool monsterSummon = kind == "Monster" && HasNonEmptyString(row, "monsterId");
-                        if (!monsterSummon)
-                        {
-                            errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "effectId", SchemaErrorKind.RuleInvariantViolation, "Sacrifice",
-                                "희생 전용(칸만 비우는) 카드는 허용되지 않습니다. 희생 외 효과(몬스터 소환 monsterId 등)가 필요합니다 (RD-08 S02 / T8-21)."));
-                        }
+                        hasSacrifice = true;
+                        sacrificeRefs++;
+                    }
+                    else
+                    {
+                        hasNonSacrificeCompanion = true;
                     }
                 }
                 else if (effectKinds != null && effectKinds.TryGetValue(effectId, out string effectKind))
@@ -118,6 +123,35 @@ namespace DarkLegion.Core
                     {
                         errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "effectId", SchemaErrorKind.RuleInvariantViolation, effectId,
                             $"클래스 '{classCode}'는 전투 중 전용 회복(Heal)을 가질 수 없습니다 (RD-08 H02 / T8-24·T15-06)."));
+                    }
+
+                    if (string.Equals(effectKind, "Sacrifice", StringComparison.Ordinal))
+                    {
+                        hasSacrifice = true;
+                        sacrificeRefs++;
+                    }
+                    else
+                    {
+                        hasNonSacrificeCompanion = true;
+                    }
+                }
+            }
+
+            // RD08-S02 / FIX-10C: 희생은 Monster+monsterId 소환이거나 effectIds의 비-Sacrifice 공식 추가 효과와 함께만 허용.
+            if (hasSacrifice)
+            {
+                bool monsterSummon = string.Equals(kind, "Monster", StringComparison.Ordinal) && HasNonEmptyString(row, "monsterId");
+                if (!monsterSummon)
+                {
+                    if (sacrificeRefs > 1 && !hasNonSacrificeCompanion)
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "effectIds", SchemaErrorKind.RuleInvariantViolation, "Sacrifice",
+                            "Sacrifice만 반복 참조하는 카드는 추가 효과로 인정하지 않습니다 (RD-08 S02 / T8-21 / FIX-10C)."));
+                    }
+                    else if (!hasNonSacrificeCompanion)
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "effectId", SchemaErrorKind.RuleInvariantViolation, "Sacrifice",
+                            "희생 전용(칸만 비우는) 카드는 허용되지 않습니다. Monster+monsterId 소환이거나 effectIds에 Sacrifice 외 공식 추가 효과가 필요합니다 (RD-08 S02 / T8-21 / FIX-10C)."));
                     }
                 }
             }
@@ -130,6 +164,7 @@ namespace DarkLegion.Core
             List<DataValidationError> errors)
         {
             RejectUnapprovedAliases(SchemaTableNames.AllyMonsterDef, id, row, errors);
+            RejectEffectIdsOutsideCardDef(SchemaTableNames.AllyMonsterDef, id, row, errors);
 
             string classCode = ClassCode(row.ContainsColumn("classId") ? row.Str("classId") : "");
             string effectId = row.ContainsColumn("effectId") ? AsNonEmptyString(row, "effectId") : null;
@@ -162,6 +197,8 @@ namespace DarkLegion.Core
                 errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, field, SchemaErrorKind.ForbiddenField, DescribeRaw(row, field),
                     $"RelicDef의 '{field}'는 RD-18 승인 필드가 아닙니다. 대상 별칭으로 Heal/부활 검증을 우회할 수 없습니다 (FIX-05)."));
             }
+
+            RejectEffectIdsOutsideCardDef(SchemaTableNames.RelicDef, id, row, errors);
 
             if (!row.ContainsColumn("effectId")) return;
             string effectId = AsNonEmptyString(row, "effectId");
@@ -199,6 +236,7 @@ namespace DarkLegion.Core
         public static void ValidateEnemyContent(string id, DataRow row, string kind, List<DataValidationError> errors)
         {
             RejectUnapprovedAliases(SchemaTableNames.EnemyDef, id, row, errors);
+            RejectEffectIdsOutsideCardDef(SchemaTableNames.EnemyDef, id, row, errors);
             ValidateActionRangeContract(SchemaTableNames.EnemyDef, id, row, errors);
 
             if (!string.Equals(kind, "Normal", StringComparison.Ordinal)) return;
@@ -214,6 +252,7 @@ namespace DarkLegion.Core
         public static void ValidateBossPatternContent(string id, DataRow row, List<DataValidationError> errors)
         {
             RejectUnapprovedAliases(SchemaTableNames.BossPatternDef, id, row, errors);
+            RejectEffectIdsOutsideCardDef(SchemaTableNames.BossPatternDef, id, row, errors);
             ValidateActionRangeContract(SchemaTableNames.BossPatternDef, id, row, errors);
         }
 
@@ -268,9 +307,8 @@ namespace DarkLegion.Core
                     $"actionClass '{actionClass}'와 rangeType '{rangeType}'가 모순됩니다 (RD-06 §12 / T6-24)."));
             }
 
-            // F89 / RD-16·18: 1~2층 전체 광역 금지. floor가 있으면 검사하고, AllAoE인데 floor 없으면 우회 불가로 오류.
-            bool isAllAoE = actionClass == "AllAoE" || rangeType == "AllAoE"
-                || (actionClass == "AoEStatus" && rangeType == "AllAoE");
+            // F89 / RD-16·18: 선언 floor 1~2 금지. 실제 Encounter 배치 교차는 ValidateAllAoEPlacementCrossCheck(FIX-10A).
+            bool isAllAoE = IsAllAoEAction(actionClass, rangeType);
             if (isAllAoE)
             {
                 if (!row.ContainsColumn("floor"))
@@ -284,6 +322,136 @@ namespace DarkLegion.Core
                         $"1~2층에는 전체 광역을 둘 수 없습니다 (F89 / RD-06 §12 / RD-18)."));
                 }
             }
+        }
+
+        /// <summary>
+        /// FIX-10A: EncounterDef 실제 배치 층과 AllAoE(및 AoEStatus+AllAoE) 선언 floor를 교차 검증한다.
+        /// ID/표시 이름으로 층을 추정하지 않으며, 배치를 확인할 수 없으면 오류다.
+        /// </summary>
+        public static void ValidateAllAoEPlacementCrossCheck(
+            IReadOnlyDictionary<string, DataRow> enemyRows,
+            IReadOnlyDictionary<string, DataRow> bossPatternRows,
+            IReadOnlyDictionary<string, DataRow> encounterRows,
+            List<DataValidationError> errors)
+        {
+            if (errors == null) return;
+            var floorsByEnemy = BuildEnemyPlacementFloors(encounterRows);
+
+            if (enemyRows != null)
+            {
+                foreach (var kv in enemyRows)
+                {
+                    if (!TryReadAllAoEDeclaredFloor(kv.Value, out int declaredFloor)) continue;
+                    ValidateAllAoEAgainstPlacement(
+                        SchemaTableNames.EnemyDef, kv.Key, kv.Key, declaredFloor, floorsByEnemy, errors);
+                }
+            }
+
+            if (bossPatternRows != null)
+            {
+                foreach (var kv in bossPatternRows)
+                {
+                    if (!TryReadAllAoEDeclaredFloor(kv.Value, out int declaredFloor)) continue;
+                    string bossId = AsNonEmptyString(kv.Value, "bossId");
+                    if (string.IsNullOrEmpty(bossId)) continue;
+                    ValidateAllAoEAgainstPlacement(
+                        SchemaTableNames.BossPatternDef, kv.Key, bossId, declaredFloor, floorsByEnemy, errors);
+                }
+            }
+        }
+
+        private static Dictionary<string, HashSet<int>> BuildEnemyPlacementFloors(
+            IReadOnlyDictionary<string, DataRow> encounterRows)
+        {
+            var map = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
+            if (encounterRows == null) return map;
+
+            foreach (var kv in encounterRows)
+            {
+                DataRow row = kv.Value;
+                if (!TryPeekPositiveInt(row, "floor", out int floor) || floor < 1 || floor > 5)
+                    continue;
+
+                AddEncounterEnemyIds(map, row, "enemyIds", floor);
+                AddEncounterEnemyIds(map, row, "queueEnemyIds", floor);
+            }
+
+            return map;
+        }
+
+        private static void AddEncounterEnemyIds(
+            Dictionary<string, HashSet<int>> map, DataRow row, string field, int floor)
+        {
+            if (!row.ContainsColumn(field)) return;
+            if (!row.TryGetRaw(field, out object raw) || !(raw is IReadOnlyList<object> list)) return;
+            foreach (object item in list)
+            {
+                if (!(item is string enemyId) || string.IsNullOrWhiteSpace(enemyId)) continue;
+                if (!map.TryGetValue(enemyId, out HashSet<int> floors))
+                {
+                    floors = new HashSet<int>();
+                    map[enemyId] = floors;
+                }
+                floors.Add(floor);
+            }
+        }
+
+        private static void ValidateAllAoEAgainstPlacement(
+            string table,
+            string recordId,
+            string placementEnemyId,
+            int declaredFloor,
+            Dictionary<string, HashSet<int>> floorsByEnemy,
+            List<DataValidationError> errors)
+        {
+            if (!floorsByEnemy.TryGetValue(placementEnemyId, out HashSet<int> actual) || actual == null || actual.Count == 0)
+            {
+                errors.Add(new DataValidationError(table, recordId, "floor", SchemaErrorKind.RuleInvariantViolation,
+                    declaredFloor.ToString(CultureInfo.InvariantCulture),
+                    $"전체 광역(AllAoE)의 실제 배치 층을 EncounterDef에서 확인할 수 없습니다. ID/이름으로 추정하지 않습니다 (F89 / FIX-10A). enemyId={placementEnemyId}"));
+                return;
+            }
+
+            if (actual.Any(f => f <= 2))
+            {
+                string floors = string.Join(",", actual.OrderBy(f => f));
+                errors.Add(new DataValidationError(table, recordId, "rangeType", SchemaErrorKind.RuleInvariantViolation, "AllAoE",
+                    $"1~2층 실제 배치에는 전체 광역을 둘 수 없습니다 (F89 / RD-06 §12 / FIX-10A). 배치층=[{floors}]"));
+            }
+
+            if (!actual.Contains(declaredFloor))
+            {
+                string floors = string.Join(",", actual.OrderBy(f => f));
+                errors.Add(new DataValidationError(table, recordId, "floor", SchemaErrorKind.RuleInvariantViolation,
+                    declaredFloor.ToString(CultureInfo.InvariantCulture),
+                    $"AllAoE 선언 floor={declaredFloor}가 EncounterDef 실제 배치 층 [{floors}]과 일치하지 않습니다 (F89 / FIX-10A)."));
+            }
+        }
+
+        private static bool TryReadAllAoEDeclaredFloor(DataRow row, out int declaredFloor)
+        {
+            declaredFloor = 0;
+            string actionClass = row.ContainsColumn("actionClass") ? AsNonEmptyString(row, "actionClass") : null;
+            string rangeType = row.ContainsColumn("rangeType") ? AsNonEmptyString(row, "rangeType") : null;
+            if (!IsAllAoEAction(actionClass, rangeType)) return false;
+            return TryPeekPositiveInt(row, "floor", out declaredFloor) && declaredFloor >= 1 && declaredFloor <= 5;
+        }
+
+        private static bool IsAllAoEAction(string actionClass, string rangeType)
+        {
+            return actionClass == "AllAoE" || rangeType == "AllAoE"
+                || (actionClass == "AoEStatus" && rangeType == "AllAoE");
+        }
+
+        private static bool TryPeekPositiveInt(DataRow row, string field, out int value)
+        {
+            value = 0;
+            if (!row.ContainsColumn(field)) return false;
+            if (!row.TryGetRaw(field, out object raw) || !(raw is double d) || double.IsNaN(d) || double.IsInfinity(d))
+                return false;
+            if (Math.Floor(d) != d) return false;
+            value = (int)d;
+            return true;
         }
 
         private static bool IsActionRangeConsistent(string actionClass, string rangeType)
@@ -358,7 +526,7 @@ namespace DarkLegion.Core
 
         /// <summary>
         /// RD07-O12 / T7-40: 비용 ≤ 크리스탈 획득량이고 Draw가 있으며 Exhaust가 아닌 카드 → 경고.
-        /// amount가 없는 CrystalGain은 판정하지 않는다(수치 발명 금지).
+        /// amount가 누락되어 판정할 수 없으면 별도 판정 불가 경고를 남긴다(수치 발명 금지, FIX-10B).
         /// </summary>
         private static void ValidateT740RepeatComboWarning(
             string id,
@@ -380,6 +548,8 @@ namespace DarkLegion.Core
             int cost = (int)Math.Round(costD);
 
             bool hasDraw = false;
+            bool sawCrystalGain = false;
+            bool amountMissing = false;
             int? crystalGain = null;
             foreach (string effectId in EnumerateCardEffectTargets(row))
             {
@@ -387,16 +557,31 @@ namespace DarkLegion.Core
                 if (ekind == "Draw") hasDraw = true;
                 if (ekind == "CrystalGain")
                 {
+                    sawCrystalGain = true;
                     if (effectRows == null || !effectRows.TryGetValue(effectId, out DataRow erow) || !erow.ContainsColumn("amount"))
-                        return; // amount 없으면 O12 수치를 발명하지 않고 경고 생략
+                    {
+                        amountMissing = true;
+                        continue;
+                    }
                     if (!erow.TryGetRaw("amount", out object amtRaw) || !(amtRaw is double amtD) || Math.Floor(amtD) != amtD)
+                    {
+                        // 잘못된 amount 자료형/범위는 기존 스키마 오류 경로에 맡긴다.
                         return;
+                    }
                     int amt = (int)amtD;
                     crystalGain = (crystalGain ?? 0) + amt;
                 }
             }
 
-            if (hasDraw && crystalGain.HasValue && cost <= crystalGain.Value)
+            if (hasDraw && amountMissing)
+            {
+                warnings.Add(new DataValidationError(SchemaTableNames.CardDef, id, "effectIds", SchemaErrorKind.RuleInvariantViolation,
+                    "CrystalGain.amount missing",
+                    "T7-40 판정 불가: Draw+CrystalGain 반복 조합이지만 CrystalGain.amount가 없어 한도를 판정할 수 없습니다 (RD07-O12 / FIX-10B)."));
+                return;
+            }
+
+            if (hasDraw && sawCrystalGain && crystalGain.HasValue && cost <= crystalGain.Value)
             {
                 warnings.Add(new DataValidationError(SchemaTableNames.CardDef, id, "effectIds", SchemaErrorKind.RuleInvariantViolation,
                     $"cost={cost},crystalGain={crystalGain.Value}",
@@ -418,6 +603,13 @@ namespace DarkLegion.Core
             {
                 if (item is string s && !string.IsNullOrWhiteSpace(s)) yield return s;
             }
+        }
+
+        private static void RejectEffectIdsOutsideCardDef(string table, string id, DataRow row, List<DataValidationError> errors)
+        {
+            if (!row.ContainsColumn("effectIds")) return;
+            errors.Add(new DataValidationError(table, id, "effectIds", SchemaErrorKind.ForbiddenField, DescribeRaw(row, "effectIds"),
+                "effectIds는 CardDef 전용입니다. 다른 테이블에서 클래스/콘텐츠 제한을 우회할 수 없습니다 (RD-18 / FIX-10D)."));
         }
 
         private static void RejectUnapprovedAliases(string table, string id, DataRow row, List<DataValidationError> errors)
