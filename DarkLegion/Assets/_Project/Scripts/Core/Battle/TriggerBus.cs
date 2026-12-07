@@ -22,7 +22,7 @@ namespace DarkLegion.Core
             if (handler == null) throw new System.ArgumentNullException(nameof(handler));
             if (source != null && source.EntityId.HasValue && _sessionGuard != null && !source.EntityId.Value.SessionId.Equals(_sessionGuard()))
                 throw new System.InvalidOperationException($"source {source.UnitId} belongs to another battle session");
-            var sub = new TriggerSubscription(kind, effectClass, source, handler, _nextOrdinal++);
+            var sub = new TriggerSubscription(this, kind, effectClass, source, handler, _nextOrdinal++);
             _subscriptions.Add(sub);
             return sub;
         }
@@ -32,7 +32,7 @@ namespace DarkLegion.Core
         /// <summary>구독 해제. 이미 해제됐으면 false. 해제된 구독은 다시 발동하지 않는다 (재등록은 새 구독).</summary>
         public bool Unregister(TriggerSubscription subscription)
         {
-            if (subscription == null || !subscription.IsActive) return false;
+            if (subscription == null || !ReferenceEquals(subscription.Owner, this) || !subscription.IsActive) return false; // 다른 버스의 구독은 건드리지 않는다
             subscription.Deactivate();
             _subscriptions.Remove(subscription);
             return true;
@@ -50,6 +50,9 @@ namespace DarkLegion.Core
         {
             if (ctx == null) throw new System.ArgumentNullException(nameof(ctx));
             if (info == null) throw new System.ArgumentNullException(nameof(info));
+            // 이 버스가 속한 전투의 컨텍스트만 허용한다 (IMP-007 세션 수명). 핸들러 호출·큐 등록 전에 거부한다.
+            if (!ReferenceEquals(ctx.Triggers, this))
+                throw new System.InvalidOperationException("dispatch context does not own this TriggerBus");
             var matches = new List<TriggerSubscription>();
             foreach (var sub in _subscriptions)
             {
@@ -65,7 +68,10 @@ namespace DarkLegion.Core
                 action.TriggerDepth = ctx.Queue.CurrentTriggerDepth + 1;
                 var captured = sub;
                 var capturedInfo = info;
-                action.ExecutionQualification = c => IsExecutionQualified(captured, capturedInfo);
+                var existing = action.ExecutionQualification; // 액션이 이미 가진 자격은 보존하고 출처 자격과 모두 충족해야 한다
+                action.ExecutionQualification = existing == null
+                    ? (System.Func<BattleContext, bool>)(c => IsExecutionQualified(captured, capturedInfo))
+                    : c => existing(c) && IsExecutionQualified(captured, capturedInfo);
                 if (ctx.Queue.EnqueueTrigger(action)) registered++;
                 else if (ctx.Queue.EmergencyStopped) break;
             }
@@ -189,11 +195,12 @@ namespace DarkLegion.Core
         public bool IsActive { get; private set; } = true;
         internal System.Func<BattleContext, TriggerEventInfo, BattleAction> Handler { get; }
         internal int Ordinal { get; }
+        internal TriggerBus Owner { get; }
 
-        internal TriggerSubscription(TriggerEventKind kind, TriggerEffectClass cls, RuntimeUnit source,
+        internal TriggerSubscription(TriggerBus owner, TriggerEventKind kind, TriggerEffectClass cls, RuntimeUnit source,
             System.Func<BattleContext, TriggerEventInfo, BattleAction> handler, int ordinal)
         {
-            Kind = kind; EffectClass = cls; Source = source; Handler = handler; Ordinal = ordinal;
+            Owner = owner; Kind = kind; EffectClass = cls; Source = source; Handler = handler; Ordinal = ordinal;
         }
 
         internal void Deactivate() => IsActive = false;

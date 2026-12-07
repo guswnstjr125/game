@@ -398,5 +398,82 @@ namespace DarkLegion.Tests.EditMode
             ctx.Queue.Process();
             CollectionAssert.AreEqual(new[] { "legacy", "registry" }, log);
         }
+
+        // ---------- PM 검수 보완 FIX-004-01~03 ----------
+
+        [Test]
+        public void Fix01_Unregister_FromOtherBus_IsRejected_StateUnchanged_OwnUnregisterAndNoDedupePreserved()
+        {
+            var ctx1 = NewCtx(); var ctx2 = NewCtx(); var log = new List<string>();
+            var a = NewEnemy(ctx1, "A");
+            var s1 = Sub(ctx1, TriggerEventKind.UnitDied, TriggerEffectClass.Other, a, log, "s1");
+            Assert.AreEqual(1, ctx1.Triggers.ActiveSubscriptionCount);
+            Assert.IsFalse(ctx2.Triggers.Unregister(s1), "다른 버스가 발급한 구독은 해제할 수 없다");
+            Assert.IsTrue(s1.IsActive);
+            Assert.AreEqual(1, ctx1.Triggers.ActiveSubscriptionCount);
+            Assert.AreEqual(0, ctx2.Triggers.ActiveSubscriptionCount);
+            Assert.IsTrue(ctx1.Triggers.Unregister(s1));
+            Assert.IsFalse(s1.IsActive);
+            Assert.AreEqual(0, ctx1.Triggers.ActiveSubscriptionCount);
+            Assert.IsFalse(ctx1.Triggers.Unregister(s1), "재해제 계약 유지");
+            Func<BattleContext, TriggerEventInfo, BattleAction> h = (c, i) => null;
+            ctx1.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Other, a, h);
+            ctx1.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Other, a, h);
+            Assert.AreEqual(2, ctx1.Triggers.ActiveSubscriptionCount);
+        }
+
+        [Test]
+        public void Fix02_Dispatch_WithForeignContext_IsRejected_NoHandlerNoEnqueue_NormalDispatchWorks()
+        {
+            var ctx1 = NewCtx(); var ctx2 = NewCtx(); var log = new List<string>();
+            var a = NewEnemy(ctx1, "A"); var d = NewEnemy(ctx1, "D"); Kill(d);
+            int handlerCalls = 0;
+            ctx1.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Other, a, (c, i) => { handlerCalls++; return Probe(log, "x"); });
+            Assert.Throws<InvalidOperationException>(() => ctx1.Triggers.Dispatch(ctx2, Died(d)));
+            Assert.AreEqual(0, handlerCalls);
+            Assert.AreEqual(0, ctx1.Queue.PendingCount);
+            Assert.AreEqual(0, ctx2.Queue.PendingCount);
+            Assert.AreEqual(1, ctx1.Triggers.ActiveSubscriptionCount);
+            Assert.AreEqual(1, ctx1.Triggers.Dispatch(ctx1, Died(d)));
+            ctx1.Queue.Process();
+            CollectionAssert.AreEqual(new[] { "x" }, log);
+        }
+
+        private static void RunQualification(bool? existing, bool sourceAlive, out bool executed, out bool cancelledDiag, out int hp)
+        {
+            var ctx = NewCtx(); var log = new List<string>();
+            var src = NewEnemy(ctx, "src"); var d = NewEnemy(ctx, "d"); Kill(d);
+            ctx.Events.BeginJudgment(new JudgmentInputRecord("Test"), ctx.DataVersion);
+            ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Other, src, (c, i) =>
+            {
+                var act = Probe(log, "eff");
+                if (existing.HasValue) { bool v = existing.Value; act.ExecutionQualification = cc => v; }
+                return act;
+            });
+            ctx.Triggers.Dispatch(ctx, Died(d));
+            src.CurrentHP -= 3; // 이미 적용된 피해
+            if (!sourceAlive) Kill(src);
+            ctx.Queue.Process();
+            var batch = ctx.Events.SettleJudgment(JudgmentResultCode.Ok);
+            executed = log.Count == 1;
+            cancelledDiag = batch.Events.Any(e => e.Kind == BattleEventKind.Diagnostic && e.DetailCode.StartsWith("Cancelled:"));
+            hp = src.CurrentHP;
+        }
+
+        [Test]
+        public void Fix03_ExistingQualification_IsPreserved_AndCombinedWithSourceQualification()
+        {
+            bool ex, diag; int hp;
+            RunQualification(false, true, out ex, out diag, out hp);
+            Assert.IsFalse(ex); Assert.IsTrue(diag); Assert.AreEqual(7, hp);
+            RunQualification(true, false, out ex, out diag, out hp);
+            Assert.IsFalse(ex); Assert.IsTrue(diag); Assert.AreEqual(7, hp);
+            RunQualification(true, true, out ex, out diag, out hp);
+            Assert.IsTrue(ex); Assert.IsFalse(diag);
+            RunQualification(null, true, out ex, out diag, out hp);
+            Assert.IsTrue(ex); Assert.IsFalse(diag);
+            RunQualification(null, false, out ex, out diag, out hp);
+            Assert.IsFalse(ex); Assert.IsTrue(diag);
+        }
     }
 }
