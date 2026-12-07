@@ -240,10 +240,6 @@ namespace DarkLegion.Tests.EditMode
                     var cancelled = new EffectAction(BattleActionType.Trigger, "CancelledProbe", _ => { });
                     cancelled.Cancel();
                     c.Queue.EnqueueMain(cancelled);
-                    c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "TooDeep", _ => { })
-                    {
-                        TriggerDepth = BattleLimits.MaxTriggerDepth + 1
-                    });
                     // 버린 더미 셔플을 통해 실제 BattleRandom 소비 발생
                     c.Queue.EnqueueMain(new EffectAction(BattleActionType.Draw, "DrawTriggerShuffle", x =>
                     {
@@ -259,7 +255,17 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(rngAfter, batch.RngConsumedEnd);
             Assert.Greater(batch.RngConsumedDelta, 0L, "실제 난수 소비량이 JU 헤더에 반영되어야 한다");
             Assert.IsTrue(batch.Events.Any(e => e.Kind == BattleEventKind.Diagnostic && e.DetailCode.StartsWith("Cancelled:", StringComparison.Ordinal)));
-            Assert.IsTrue(batch.Events.Any(e => e.Kind == BattleEventKind.Diagnostic && e.DetailCode.StartsWith("MaxTriggerDepthExceeded:", StringComparison.Ordinal)));
+            // IMP-005 개정 (RD05-B04): 깊이 초과는 진단 후 계속이 아니라 비상 중단이다. 이 테스트의 나머지 책임(난수·취소 진단)은 그대로 둔다.
+            var depthCtx = StartRealBattle("RUN-DEPTH-JU", 31415L, "RD18-V2.1", new RecordingBattleEventSink());
+            var depthBatch = depthCtx.ExecuteJudgment(
+                new JudgmentInputRecord("TooDeep", depthCtx.Player.EntityId),
+                c => c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "TooDeep", _ => { })
+                {
+                    TriggerDepth = BattleLimits.MaxTriggerDepth + 1
+                }));
+            Assert.AreEqual(JudgmentResultCode.EmergencyStopped, depthBatch.ResultCode);
+            Assert.AreEqual(1, depthBatch.Events.Count(e => e.Kind == BattleEventKind.EmergencyStopped));
+            Assert.IsFalse(depthBatch.Events.Any(e => e.DetailCode != null && e.DetailCode.StartsWith("MaxTriggerDepthExceeded:", StringComparison.Ordinal)));
 
             // 사건 조회·검증·스냅숏 과정에서 RNG 소비 0
             var stateBeforeQuery = ctx.Random.CaptureState();

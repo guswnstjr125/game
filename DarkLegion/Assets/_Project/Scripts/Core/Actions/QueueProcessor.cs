@@ -9,11 +9,20 @@ namespace DarkLegion.Core
     /// </summary>
     public sealed class QueueProcessor
     {
-        private readonly Queue<BattleAction> _main = new Queue<BattleAction>();
-        private readonly Queue<BattleAction> _trigger = new Queue<BattleAction>();
-        private readonly Queue<BattleAction> _death = new Queue<BattleAction>();
+        /// <summary>큐 항목. 등록 시 검증·확정한 트리거 깊이를 항목별로 보존한다 (등록 뒤 <see cref="BattleAction.TriggerDepth"/>가 바뀌어도 실행 깊이는 불변).</summary>
+        private readonly struct Entry
+        {
+            public readonly BattleAction Action;
+            public readonly int Depth;
+            public Entry(BattleAction action, int depth) { Action = action; Depth = depth; }
+        }
+
+        private readonly Queue<Entry> _main = new Queue<Entry>();
+        private readonly Queue<Entry> _trigger = new Queue<Entry>();
+        private readonly Queue<Entry> _death = new Queue<Entry>();
         private readonly BattleContext _context;
         private int _processDepth;
+        private int _executeAttempts;
 
         /// <summary>실행·취소·비상 정리를 알리는 로깅 훅. 연출(Presentation)은 이것을 구독하지 않고 PresentationEvent를 쓴다.</summary>
         public event System.Action<string> Log;
@@ -22,7 +31,14 @@ namespace DarkLegion.Core
         public bool EmergencyStopped { get; private set; }
 
         public int TotalEnqueued { get; private set; }
+        /// <summary>취소되지 않고 실제로 실행된 행동 수 (전투 전체 누적). 실행 시도 예산과는 다른 값이다.</summary>
         public int TotalExecuted { get; private set; }
+
+        /// <summary>
+        /// 현재(또는 마지막) 가장 바깥 <see cref="Process()"/>의 실행 시도 수 (`RD01-B01`).
+        /// 취소된 행동도 세고, 중첩 Process는 같은 값을 쓴다. 최상위 Process가 시작될 때만 0으로 시작한다.
+        /// </summary>
+        public int ExecuteAttempts => _executeAttempts;
 
         internal void WriteLog(string message) => Log?.Invoke(message);
 
@@ -47,40 +63,34 @@ namespace DarkLegion.Core
             if (action == null) throw new System.ArgumentNullException(nameof(action));
             if (_context.IsDeliveringEvents) throw new System.InvalidOperationException("cannot enqueue trigger action during read-only event sink delivery");
             if (EmergencyStopped) return false;
-            if (action.TriggerDepth > BattleLimits.MaxTriggerDepth)
+            // 공통 깊이 전파 (`RD05-F12`): 등록한 효과 깊이 + 1. 낮게 지정하거나 설정하지 않은 호출은 올려 받고,
+            // 이미 올바르게(또는 더 높게) 지정된 깊이는 다시 더하지 않는다.
+            int depth = System.Math.Max(action.TriggerDepth, CurrentTriggerDepth + 1);
+            if (depth > BattleLimits.MaxTriggerDepth)
             {
-                Log?.Invoke($"[Queue] trigger depth {action.TriggerDepth} > {BattleLimits.MaxTriggerDepth}, dropped {action}");
-                if (_context.Events.HasActiveJu)
-                {
-                    int? cause = action.CauseEventSequence ?? _context.Events.CurrentCauseSequence;
-                    _context.Events.RecordEvent(
-                        stage: cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
-                        kind: BattleEventKind.Diagnostic,
-                        source: BattleEventSource.Diagnostic,
-                        causeSequence: cause,
-                        detailCode: $"MaxTriggerDepthExceeded:{action}");
-                }
+                // RD05-B04: 깊이 33은 해당 트리거만 버리지 않고 비상 중단한다.
+                EmergencyCleanup($"trigger depth {depth} > {BattleLimits.MaxTriggerDepth}");
                 return false;
             }
-            return Enqueue(_trigger, action, inheritCause: true);
+            return Enqueue(_trigger, action, depth, inheritCause: true);
         }
 
         public void EnqueueMain(BattleAction action)
         {
             if (action == null) throw new System.ArgumentNullException(nameof(action));
             if (_context.IsDeliveringEvents) throw new System.InvalidOperationException("cannot enqueue main action during read-only event sink delivery");
-            Enqueue(_main, action, inheritCause: true);
+            Enqueue(_main, action, System.Math.Max(action.TriggerDepth, CurrentTriggerDepth), inheritCause: true);
         }
 
         public void EnqueueDeath(BattleAction action)
         {
             if (action == null) throw new System.ArgumentNullException(nameof(action));
             if (_context.IsDeliveringEvents) throw new System.InvalidOperationException("cannot enqueue death action during read-only event sink delivery");
-            Enqueue(_death, action, inheritCause: true);
+            Enqueue(_death, action, System.Math.Max(action.TriggerDepth, CurrentTriggerDepth), inheritCause: true);
         }
 
         /// <summary>큐에 실제로 넣었으면 true. 비상 정지 중이거나 한도로 거부되면 false (`RD05-B02`)</summary>
-        private bool Enqueue(Queue<BattleAction> queue, BattleAction action, bool inheritCause)
+        private bool Enqueue(Queue<Entry> queue, BattleAction action, int depth, bool inheritCause)
         {
             if (EmergencyStopped) return false;
             if (inheritCause && _context.Events.HasActiveJu && !action.CauseEventSequence.HasValue && _context.Events.CurrentCauseSequence.HasValue)
@@ -94,7 +104,7 @@ namespace DarkLegion.Core
                 return false;
             }
             TotalEnqueued++;
-            queue.Enqueue(action);
+            queue.Enqueue(new Entry(action, depth)); // 파생 Main·Death는 만든 효과의 깊이를 잇는다
             return true;
         }
 
@@ -108,6 +118,7 @@ namespace DarkLegion.Core
         public void Process(System.Action<BattleContext> onQueuesDrained)
         {
             if (_context.IsDeliveringEvents) throw new System.InvalidOperationException("cannot process action queue during read-only event sink delivery");
+            if (_processDepth == 0) _executeAttempts = 0; // 가장 바깥 Process만 새 예산 (중첩은 공유)
             _processDepth++;
             try
             {
@@ -164,15 +175,25 @@ namespace DarkLegion.Core
             }
         }
 
-        private void Run(BattleAction action)
+        private void Run(Entry entry)
         {
+            var action = entry.Action;
+            // 실행 시도 예산: 취소 여부를 검사하기 전에 센다 (`RD01-B01`). 1,001번째 시도는 실행하지 않는다.
+            if (++_executeAttempts > BattleLimits.MaxExecutePerProcess)
+            {
+                EmergencyCleanup($"execute attempts > {BattleLimits.MaxExecutePerProcess}");
+                return;
+            }
             if (!action.IsCancelled && action.ExecutionQualification != null && !action.ExecutionQualification(_context))
             {
                 action.Cancel(); // 실행 자격 상실: 그 효과만 실행하지 않는다 (`RD05-X11`)
             }
+            // 자격 검사 콜백이 중첩 Process·한도 초과로 비상 중단을 일으켰다면 아직 시작하지 않은 이 행동은 실행하지 않는다.
+            if (EmergencyStopped) return;
             if (action.IsCancelled)
             {
                 Log?.Invoke($"[Queue] cancelled {action}");
+                if (EmergencyStopped) return; // 로그 콜백이 비상 중단을 일으켰다면 취소 진단을 더하지 않는다
                 if (_context.Events.HasActiveJu)
                 {
                     int? cause = action.CauseEventSequence ?? _context.Events.CurrentCauseSequence;
@@ -186,6 +207,7 @@ namespace DarkLegion.Core
                 return;
             }
             Log?.Invoke($"[Queue] execute {action}");
+            if (EmergencyStopped) return; // 로그 콜백이 비상 중단을 일으킨 경우도 같다 (이미 센 실행 시도는 유지)
             TotalExecuted++;
 
             bool emitsOwnEvent = action is DamageAction || action is DeathAction || action is SummonAction;
@@ -203,7 +225,7 @@ namespace DarkLegion.Core
                 pushedSeq = ev.Sequence;
             }
             int previousDepth = CurrentTriggerDepth;
-            CurrentTriggerDepth = action.TriggerDepth;
+            CurrentTriggerDepth = entry.Depth;
             try
             {
                 action.Execute(_context);
@@ -217,6 +239,7 @@ namespace DarkLegion.Core
 
         private void EmergencyCleanup(string reason)
         {
+            if (EmergencyStopped) return; // 비상 중단 진단은 한 번만 남긴다
             EmergencyStopped = true;
             _main.Clear();
             _trigger.Clear();
