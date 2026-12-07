@@ -77,7 +77,9 @@ namespace DarkLegion.Tests.EditMode
             while (ctx.Outcome == BattleOutcome.None && ctx.Turn < BattleLimits.MaxTurnCount)
             {
                 ctx.StartPlayerTurn();
+                if (ctx.Queue.EmergencyStopped) { ctx.EvaluateOutcome(); break; }
                 bot.PlayMainPhase(ctx);
+                if (ctx.Queue.EmergencyStopped) { ctx.EvaluateOutcome(); break; }
                 ctx.EndPlayerTurn();
             }
             return new Result

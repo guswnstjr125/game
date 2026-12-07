@@ -542,7 +542,9 @@ namespace DarkLegion.UI
             }
             else
             {
-                _outcome.text = (snap.Outcome == BattleOutcome.Victory ? "승리" : "패배");
+                _outcome.text = snap.Outcome == BattleOutcome.Victory ? "승리"
+                    : snap.Outcome == BattleOutcome.EmergencyStopped ? "비상 중단"
+                    : "패배";
                 var finished = OnBattleFinished;
                 OnBattleFinished = null;
                 finished?.Invoke();

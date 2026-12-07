@@ -376,11 +376,14 @@ namespace DarkLegion.Core
 
         /// <summary>
         /// 전투 결과를 런에 반영한다. HP·충전은 항상, 융합 결과는 승리일 때만 개체 ID로 (D-73). 패배면 런 패배.
+        /// 비상 중단은 정상 승패 정산·메타 누적·런 진행을 하지 않는다 (`RD-01` §6.3, IMP-006).
         /// 전투 중 소멸·버림은 런 덱에 반영하지 않는다 (`14` §2).
         /// </summary>
         public static void Finish(RunState run, BattleContext ctx)
         {
             if (ctx.Outcome == BattleOutcome.None) throw new System.InvalidOperationException("battle is not over");
+            if (ctx.Outcome == BattleOutcome.EmergencyStopped || ctx.Queue.EmergencyStopped) return;
+            if (ctx.RunSettlementApplied) return;
             foreach (var curse in ctx.BossCurses)
             {
                 if (run.Deck.Any(c => c.InstanceId == curse.InstanceId)) continue;
@@ -410,6 +413,7 @@ namespace DarkLegion.Core
             {
                 run.Outcome = RunOutcome.Defeat;
                 run.FreeFusionPending = false;
+                ctx.RunSettlementApplied = true;
                 ctx.Ids.EndSession();
                 return;
             }
@@ -427,6 +431,7 @@ namespace DarkLegion.Core
                     run.IdRegistry.EnsureNextCardSequenceAtLeast(run.NextCardInstanceId);
                 }
             }
+            ctx.RunSettlementApplied = true;
             ctx.Ids.EndSession();
         }
     }

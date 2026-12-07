@@ -315,9 +315,17 @@ namespace DarkLegion.Core
         public bool TutorialBlocking =>
             _guide == Guide.Shard || _guide == Guide.Extract || _guide == Guide.Sacrifice || _guide == Guide.Legion;
 
+        /// <summary>큐 비상 중단이 Outcome에 아직 반영되지 않았으면 즉시 동기화한다 (IMP-006).</summary>
+        void SyncEmergencyOutcome()
+        {
+            if (Context.Queue.EmergencyStopped && Context.Outcome != BattleOutcome.EmergencyStopped)
+                Context.EvaluateOutcome();
+        }
+
         public bool Allows(BattleScreenInput input)
         {
             if (_busy) return false;
+            SyncEmergencyOutcome();
             if (Context.Outcome != BattleOutcome.None) return input == BattleScreenInput.Inspect;
             if (!BattleScreenRules.PhaseAllows(input, Context.State)) return false;
             if (!TutorialBlocking) return true;
@@ -337,6 +345,7 @@ namespace DarkLegion.Core
 
         public BattleScreenSnapshot Capture()
         {
+            SyncEmergencyOutcome();
             var player = Context.Player;
             var deck = player.Deck;
             var snap = new BattleScreenSnapshot
@@ -635,6 +644,7 @@ namespace DarkLegion.Core
             if (ok) Context.Queue.Process();
             _busy = false;
             if (!ok) return false;
+            SyncEmergencyOutcome();
             after?.Invoke();
             Settle();
             return true;
@@ -648,6 +658,7 @@ namespace DarkLegion.Core
 
         public void Settle()
         {
+            SyncEmergencyOutcome();
             if (_finished || Context.Outcome == BattleOutcome.None) return;
             RunBattle.Finish(_run, Context);
             _finished = true;

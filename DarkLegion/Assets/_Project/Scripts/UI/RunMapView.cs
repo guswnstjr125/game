@@ -971,11 +971,19 @@ namespace DarkLegion.UI
             if (_checkpoint.Phase == RunSavePhase.BattleEntry)
             {
                 var result = _map.Result();
-                var save = result.Battle == BattleOutcome.Victory
-                    ? _map.CaptureBattleReward()
-                    : RunSave.CaptureSettlement(_map.Run, Settlement(_map.Run));
-                WriteCheckpoint(save);
-                _pauseButton.gameObject.SetActive(false);
+                // IMP-006: 비상 중단은 정상 정산·보상 저장으로 BattleEntry를 덮어쓰지 않는다 (`RD-01` §6.3, `RD-19`).
+                if (result.Battle == BattleOutcome.EmergencyStopped)
+                {
+                    _pauseButton.gameObject.SetActive(false);
+                }
+                else
+                {
+                    var save = result.Battle == BattleOutcome.Victory
+                        ? _map.CaptureBattleReward()
+                        : RunSave.CaptureSettlement(_map.Run, Settlement(_map.Run));
+                    WriteCheckpoint(save);
+                    _pauseButton.gameObject.SetActive(false);
+                }
             }
 
             if (!_store.ReconcileTutorialCompletion(_checkpoint))
@@ -991,6 +999,8 @@ namespace DarkLegion.UI
                 var result = _map.Result();
                 CloseBattle();
                 if (result.Battle == BattleOutcome.Victory) ShowResult(result);
+                else if (result.Battle == BattleOutcome.EmergencyStopped)
+                    Attempt(() => Resume(_checkpoint)); // 보존된 BattleEntry로 복귀. 패배 화면·정산 없음.
                 else Attempt(() => Resume(_checkpoint));
             });
         }
@@ -1037,7 +1047,7 @@ namespace DarkLegion.UI
                 _resultText.text = "패배 — 런 종료\n" + head;
             }
             RenderChoices();
-            // 다시 시작은 패배 때만. 확정 버튼은 승리하고 아직 확정하지 않았을 때만 보인다.
+            // 다시 시작은 정상 패배 때만. 비상 중단은 패배 결과 화면으로 오지 않는다 (IMP-006).
             _restart.gameObject.SetActive(result.Battle == BattleOutcome.Defeat);
         }
 
