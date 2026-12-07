@@ -151,6 +151,8 @@ CATALOG_TABLES = (
 ARRAY_FIELDS = {
     "EncounterDef": {"enemyIds", "queueEnemyIds"},
     "PoolDef": {"entries"},
+    # FIX-10E: CardDef.effectIds는 공식 JSON 배열로 보존한다 (단일 effectId와 배타, 순서 유지).
+    "CardDef": {"effectIds"},
 }
 VALIDATOR = ROOT / "tools" / "dotnet" / "DarkLegion.CatalogCheck"
 
@@ -192,10 +194,20 @@ def catalog_rows(sheet, label):
                         value = json.loads(value)
                     except ValueError as error:
                         raise ValueError(f"{label}:{number} {key}: JSON 배열을 읽을 수 없습니다") from error
+                    if not isinstance(value, list):
+                        raise ValueError(f"{label}:{number} {key}: JSON 배열이어야 합니다")
+                elif key == "effectIds" and sheet.title != "CardDef":
+                    raise ValueError(
+                        f"{label}:{number} effectIds: CardDef 전용 필드입니다 (RD-18 / FIX-10E)"
+                    )
             elif value is None:
                 continue
             else:
                 value = convert(value)
+                if key == "effectIds" and sheet.title != "CardDef":
+                    raise ValueError(
+                        f"{label}:{number} effectIds: CardDef 전용 필드입니다 (RD-18 / FIX-10E)"
+                    )
             try:
                 json.dumps(value, allow_nan=False)
             except (TypeError, ValueError) as error:

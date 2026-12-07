@@ -182,23 +182,36 @@ namespace DarkLegion.Core
         }
     }
 
-    /// <summary>RD-18 스키마 검증 결과. 오류가 1건이라도 있으면 <see cref="Catalog"/>는 항상 null이다.</summary>
+    /// <summary>RD-18 스키마 검증 결과. 오류가 1건이라도 있으면 <see cref="Catalog"/>는 항상 null이다. 경고만 있으면 카탈로그는 유효하다.</summary>
     public sealed class SchemaValidationResult
     {
         public bool IsValid => Errors.Count == 0 && Catalog != null;
         public IReadOnlyList<DataValidationError> Errors { get; }
+        public IReadOnlyList<DataValidationError> Warnings { get; }
         public ValidatedSchemaCatalog Catalog { get; }
 
-        private SchemaValidationResult(IReadOnlyList<DataValidationError> errors, ValidatedSchemaCatalog catalog)
+        private SchemaValidationResult(
+            IReadOnlyList<DataValidationError> errors,
+            IReadOnlyList<DataValidationError> warnings,
+            ValidatedSchemaCatalog catalog)
         {
             Errors = errors;
+            Warnings = warnings ?? new ReadOnlyCollection<DataValidationError>(Array.Empty<DataValidationError>());
             Catalog = catalog;
         }
 
-        internal static SchemaValidationResult Succeeded(ValidatedSchemaCatalog catalog)
+        internal static SchemaValidationResult Succeeded(
+            ValidatedSchemaCatalog catalog,
+            IReadOnlyList<DataValidationError> warnings = null)
         {
             if (catalog == null) throw new ArgumentNullException(nameof(catalog));
-            return new SchemaValidationResult(new ReadOnlyCollection<DataValidationError>(Array.Empty<DataValidationError>()), catalog);
+            var warn = warnings == null || warnings.Count == 0
+                ? (IReadOnlyList<DataValidationError>)new ReadOnlyCollection<DataValidationError>(Array.Empty<DataValidationError>())
+                : new ReadOnlyCollection<DataValidationError>(new List<DataValidationError>(warnings));
+            return new SchemaValidationResult(
+                new ReadOnlyCollection<DataValidationError>(Array.Empty<DataValidationError>()),
+                warn,
+                catalog);
         }
 
         public static SchemaValidationResult Failed(IReadOnlyList<DataValidationError> errors)
@@ -209,7 +222,10 @@ namespace DarkLegion.Core
             }
             var copy = new List<DataValidationError>(errors.Count);
             copy.AddRange(errors);
-            return new SchemaValidationResult(new ReadOnlyCollection<DataValidationError>(copy), null);
+            return new SchemaValidationResult(
+                new ReadOnlyCollection<DataValidationError>(copy),
+                new ReadOnlyCollection<DataValidationError>(Array.Empty<DataValidationError>()),
+                null);
         }
     }
 }

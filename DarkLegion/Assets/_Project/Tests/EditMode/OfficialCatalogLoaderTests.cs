@@ -38,7 +38,7 @@ namespace DarkLegion.Tests.EditMode
         // ---------- 픽스처: IMP-037A 출력 형식 ----------
 
         /// <summary>IMP-036 합성 카탈로그를 IMP-037A 문서 형식으로 바꾼다 (키 정렬, 2칸 들여쓰기, UTF-8 LF).</summary>
-        private static Dictionary<string, string> ExporterDocuments(Dictionary<string, List<DataRow>> tables)
+        internal static Dictionary<string, string> ExporterDocuments(Dictionary<string, List<DataRow>> tables)
         {
             var docs = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var kv in tables)
@@ -484,9 +484,17 @@ namespace DarkLegion.Tests.EditMode
         private static Dictionary<string, List<DataRow>> TablesWithSacrificeSkill()
         {
             var tables = ValidTables();
-            int i = tables[SchemaTableNames.CardDef].FindIndex(r => r.Str("id") == "RD15_C_S001");
+            // FIX-04: companionEffectId 별칭 금지. 희생+추가효과는 몬스터 카드 monsterId(소환)만 승인.
+            int i = tables[SchemaTableNames.CardDef].FindIndex(r => r.Str("id") == "RD15_C_M001");
             tables[SchemaTableNames.CardDef][i] = With(tables[SchemaTableNames.CardDef][i], "effectId", "Sacrifice");
             return tables;
+        }
+
+        /// <summary>IMP-037C 게이트 테스트용: 디렉터리에 공식 16종 픽스처를 쓴다.</summary>
+        internal static void WriteOfficialCatalogFixture(string directory, Dictionary<string, List<DataRow>> tables)
+        {
+            foreach (var kv in ExporterDocuments(tables))
+                File.WriteAllText(Path.Combine(directory, kv.Key), kv.Value, new UTF8Encoding(false));
         }
 
         [Test]
@@ -517,7 +525,7 @@ namespace DarkLegion.Tests.EditMode
         {
             var catalog = LoadValid(TablesWithSacrificeSkill());
 
-            Assert.IsTrue(catalog.TryGetEffectLink(SchemaTableNames.CardDef, "RD15_C_S001", out var link));
+            Assert.IsTrue(catalog.TryGetEffectLink(SchemaTableNames.CardDef, "RD15_C_M001", out var link));
             Assert.AreEqual(EffectLinkKind.Handler, link.Kind);
             Assert.AreEqual("Sacrifice", link.TargetId);
             Assert.IsNull(link.EffectKind);

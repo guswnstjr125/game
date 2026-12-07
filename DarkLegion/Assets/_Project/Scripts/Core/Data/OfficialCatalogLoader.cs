@@ -84,7 +84,10 @@ namespace DarkLegion.Core
         {
             Schema = schema;
             EffectLinks = new ReadOnlyCollection<EffectLink>(links);
-            _linkIndex = links.ToDictionary(l => (l.OwnerTable, l.OwnerId));
+            // effectIds로 동일 Owner에 여러 연결이 있을 수 있다. TryGetEffectLink는 첫 연결(순서 유지)을 반환한다.
+            _linkIndex = links
+                .GroupBy(l => (l.OwnerTable, l.OwnerId))
+                .ToDictionary(g => g.Key, g => g.First());
             HandlerIds = new ReadOnlyCollection<string>(links.Where(l => l.Kind == EffectLinkKind.Handler)
                 .Select(l => l.TargetId).Distinct().OrderBy(h => h, StringComparer.Ordinal).ToArray());
         }
@@ -116,25 +119,49 @@ namespace DarkLegion.Core
             {
                 foreach (var row in schema.RowsOf(table))
                 {
-                    if (!row.ContainsColumn("effectId")) continue;
                     string owner = row.Str("id");
-                    string target = row.TryGetRaw("effectId", out var raw) ? raw as string : null;
-                    if (DataSchemaValidator.IsApprovedHandlerId(target))
+                    if (row.ContainsColumn("effectId"))
                     {
-                        links.Add(new EffectLink(table, owner, EffectLinkKind.Handler, target, null));
+                        string target = row.TryGetRaw("effectId", out var raw) ? raw as string : null;
+                        AppendEffectLink(table, owner, "effectId", target, effectKinds, links, errors);
                     }
-                    else if (target != null && effectKinds.TryGetValue(target, out string kind))
+                    else if (row.ContainsColumn("effectIds")
+                             && row.TryGetRaw("effectIds", out var idsRaw)
+                             && idsRaw is IReadOnlyList<object> idList)
                     {
-                        links.Add(new EffectLink(table, owner, EffectLinkKind.EffectDef, target, kind));
-                    }
-                    else
-                    {
-                        errors.Add(new DataValidationError(table, owner, "effectId", SchemaErrorKind.MissingReference, target ?? "",
-                            "effectId가 EffectDef나 승인 HandlerId로 연결되지 않습니다 (RD-18 §6)."));
+                        for (int i = 0; i < idList.Count; i++)
+                        {
+                            string target = idList[i] as string;
+                            AppendEffectLink(table, owner, $"effectIds[{i}]", target, effectKinds, links, errors);
+                        }
                     }
                 }
             }
             return errors.Count == 0 ? new OfficialCatalog(schema, links) : null;
+        }
+
+        private static void AppendEffectLink(
+            string table,
+            string owner,
+            string field,
+            string target,
+            Dictionary<string, string> effectKinds,
+            List<EffectLink> links,
+            List<DataValidationError> errors)
+        {
+            if (DataSchemaValidator.IsApprovedHandlerId(target))
+            {
+                links.Add(new EffectLink(table, owner, EffectLinkKind.Handler, target, null));
+            }
+            else if (target != null && effectKinds.TryGetValue(target, out string kind))
+            {
+                links.Add(new EffectLink(table, owner, EffectLinkKind.EffectDef, target, kind));
+            }
+            else
+            {
+                errors.Add(new DataValidationError(table, owner, field, SchemaErrorKind.MissingReference, target ?? "",
+                    $"{field}가 EffectDef나 승인 HandlerId로 연결되지 않습니다 (RD-18 §6 / FIX-08B-03)."));
+            }
         }
     }
 
@@ -142,6 +169,7 @@ namespace DarkLegion.Core
     public sealed class OfficialCatalogLoadResult
     {
         public IReadOnlyList<DataValidationError> Errors { get; }
+        public IReadOnlyList<DataValidationError> Warnings { get; }
         public OfficialCatalog Catalog { get; }
         public bool IsValid => Errors.Count == 0 && Catalog != null;
 
@@ -153,20 +181,39 @@ namespace DarkLegion.Core
                 $"공식 카탈로그 검증 오류 {Errors.Count}건으로 카탈로그를 사용할 수 없습니다:\n" + string.Join("\n", Errors.Take(20)));
         }
 
-        private OfficialCatalogLoadResult(IReadOnlyList<DataValidationError> errors, OfficialCatalog catalog)
+        private OfficialCatalogLoadResult(
+            IReadOnlyList<DataValidationError> errors,
+            IReadOnlyList<DataValidationError> warnings,
+            OfficialCatalog catalog)
         {
             Errors = errors;
+            Warnings = warnings ?? new ReadOnlyCollection<DataValidationError>(Array.Empty<DataValidationError>());
             Catalog = catalog;
         }
 
-        internal static OfficialCatalogLoadResult Succeeded(OfficialCatalog catalog) =>
-            new OfficialCatalogLoadResult(new ReadOnlyCollection<DataValidationError>(Array.Empty<DataValidationError>()), catalog);
+        internal static OfficialCatalogLoadResult Succeeded(
+            OfficialCatalog catalog,
+            IReadOnlyList<DataValidationError> warnings = null)
+        {
+            var warn = warnings == null || warnings.Count == 0
+                ? (IReadOnlyList<DataValidationError>)new ReadOnlyCollection<DataValidationError>(Array.Empty<DataValidationError>())
+                : new ReadOnlyCollection<DataValidationError>(new List<DataValidationError>(warnings));
+            return new OfficialCatalogLoadResult(
+                new ReadOnlyCollection<DataValidationError>(Array.Empty<DataValidationError>()),
+                warn,
+                catalog);
+        }
 
-        internal static OfficialCatalogLoadResult Failed(IEnumerable<DataValidationError> errors)
+        internal static OfficialCatalogLoadResult Failed(
+            IEnumerable<DataValidationError> errors,
+            IReadOnlyList<DataValidationError> warnings = null)
         {
             var copy = errors.ToList();
             if (copy.Count == 0) throw new ArgumentException("failed load result must contain at least one error", nameof(errors));
-            return new OfficialCatalogLoadResult(new ReadOnlyCollection<DataValidationError>(copy), null);
+            var warn = warnings == null || warnings.Count == 0
+                ? (IReadOnlyList<DataValidationError>)new ReadOnlyCollection<DataValidationError>(Array.Empty<DataValidationError>())
+                : new ReadOnlyCollection<DataValidationError>(new List<DataValidationError>(warnings));
+            return new OfficialCatalogLoadResult(new ReadOnlyCollection<DataValidationError>(copy), warn, null);
         }
     }
 
@@ -321,10 +368,12 @@ namespace DarkLegion.Core
             if (errors.Count > 0) return OfficialCatalogLoadResult.Failed(errors);
 
             var schema = GameDataLoader.LoadValidatedSchema(sheets);
-            if (!schema.IsValid) return OfficialCatalogLoadResult.Failed(schema.Errors);
+            if (!schema.IsValid) return OfficialCatalogLoadResult.Failed(schema.Errors, schema.Warnings);
             var linkErrors = new List<DataValidationError>();
             var catalog = OfficialCatalog.Create(schema.Catalog, linkErrors);
-            return catalog == null ? OfficialCatalogLoadResult.Failed(linkErrors) : OfficialCatalogLoadResult.Succeeded(catalog);
+            return catalog == null
+                ? OfficialCatalogLoadResult.Failed(linkErrors, schema.Warnings)
+                : OfficialCatalogLoadResult.Succeeded(catalog, schema.Warnings);
         }
 
         /// <summary>카탈로그 입력 항목 하나: 읽은 내용 또는 읽지 못한 이유.</summary>

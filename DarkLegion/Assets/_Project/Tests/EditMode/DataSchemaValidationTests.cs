@@ -112,13 +112,14 @@ namespace DarkLegion.Tests.EditMode
                     ("hp", 60.0), ("atk", 10.0), ("def", 1.0)));
             }
 
-            // 7) BossPatternDef
+            // 7) BossPatternDef (행동 정의: actionClass 필수 — FIX-08B-02)
             for (int i = 1; i <= 5; i++)
             {
                 var pairs = new List<(string, object)>
                 {
                     ("id", $"BP.F{i}"), ("displayName", $"{i}층 보스 패턴"), ("kind", "Cycle"),
-                    ("bossId", $"RD16-B{i:D2}"), ("phaseTransitionCount", 1.0), ("effectId", "EFF.DMG")
+                    ("bossId", $"RD16-B{i:D2}"), ("phaseTransitionCount", 1.0), ("effectId", "EFF.DMG"),
+                    ("actionClass", "SingleSpecial")
                 };
                 if (i == 5) pairs.Add(("curseCardId", SchemaInvariants.BattleGeneratedCurseId));
                 tables[SchemaTableNames.BossPatternDef].Add(Row(pairs.ToArray()));
@@ -353,7 +354,8 @@ namespace DarkLegion.Tests.EditMode
             // 전투 생성 저주 CUR_001 외 금지
             tables[SchemaTableNames.BossPatternDef][4] = Row(
                 ("id", "BP.F5"), ("displayName", "5층 보스"), ("kind", "Cycle"),
-                ("bossId", "RD16-B05"), ("phaseTransitionCount", 1.0), ("effectId", "EFF.DMG"), ("curseCardId", "CUR_002"));
+                ("bossId", "RD16-B05"), ("phaseTransitionCount", 1.0), ("effectId", "EFF.DMG"),
+                ("actionClass", "SingleSpecial"), ("curseCardId", "CUR_002"));
             // 스킬 카드에 monsterId 금지
             tables[SchemaTableNames.CardDef][90] = Row(
                 ("id", "RD15_C_S001"), ("displayName", "스킬1"), ("kind", "Skill"),
