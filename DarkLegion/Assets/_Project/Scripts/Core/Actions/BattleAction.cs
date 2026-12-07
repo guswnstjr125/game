@@ -24,6 +24,12 @@ namespace DarkLegion.Core
         /// <summary>활성 JU 안에서 이 액션을 직접 유발한 사건 순번 (`RD-01` §4.4, `T5-48`).</summary>
         internal int? CauseEventSequence { get; set; }
 
+        /// <summary>
+        /// 실행 자격 (`RD-05` `RD05-X11`). null이면 확인하지 않는다. 실행 직전에 false면 실행하지 않고
+        /// "취소된 행동" 진단 사건을 남긴다. 이미 적용된 피해·상태는 되돌리지 않는다.
+        /// </summary>
+        public System.Func<BattleContext, bool> ExecutionQualification { get; set; }
+
         /// <summary>실행 전 취소되면 Execute를 부르지 않는다 (Before 트리거의 무효화 등).</summary>
         public bool IsCancelled { get; private set; }
 

@@ -38,6 +38,9 @@ namespace DarkLegion.Core
         public bool HasPendingActions => PendingCount > 0;
         public bool IsProcessing => _processDepth > 0;
 
+        /// <summary>지금 실행 중인 액션의 트리거 깊이. 바깥 행동 처리는 0이라 거기서 등록된 효과는 1이다 (`RD05-F12`).</summary>
+        public int CurrentTriggerDepth { get; private set; }
+
         /// <summary>트리거 액션. 깊이가 MaxTriggerDepth를 넘으면 넣지 않는다.</summary>
         public bool EnqueueTrigger(BattleAction action)
         {
@@ -59,8 +62,7 @@ namespace DarkLegion.Core
                 }
                 return false;
             }
-            Enqueue(_trigger, action, inheritCause: true);
-            return true;
+            return Enqueue(_trigger, action, inheritCause: true);
         }
 
         public void EnqueueMain(BattleAction action)
@@ -77,21 +79,23 @@ namespace DarkLegion.Core
             Enqueue(_death, action, inheritCause: true);
         }
 
-        private void Enqueue(Queue<BattleAction> queue, BattleAction action, bool inheritCause)
+        /// <summary>큐에 실제로 넣었으면 true. 비상 정지 중이거나 한도로 거부되면 false (`RD05-B02`)</summary>
+        private bool Enqueue(Queue<BattleAction> queue, BattleAction action, bool inheritCause)
         {
-            if (EmergencyStopped) return;
+            if (EmergencyStopped) return false;
             if (inheritCause && _context.Events.HasActiveJu && !action.CauseEventSequence.HasValue && _context.Events.CurrentCauseSequence.HasValue)
             {
                 action.CauseEventSequence = _context.Events.CurrentCauseSequence.Value;
             }
-            TotalEnqueued++;
             // 한도는 한 번에 쌓인 수다. 전투 전체 누적으로 세면 긴 전투가 비상 정지된다 (`06` §9.5)
             if (_main.Count + _trigger.Count + _death.Count >= BattleLimits.MaxQueueCount)
             {
                 EmergencyCleanup($"queue count > {BattleLimits.MaxQueueCount}");
-                return;
+                return false;
             }
+            TotalEnqueued++;
             queue.Enqueue(action);
+            return true;
         }
 
         public void Process() => Process(onQueuesDrained: null);
@@ -162,6 +166,10 @@ namespace DarkLegion.Core
 
         private void Run(BattleAction action)
         {
+            if (!action.IsCancelled && action.ExecutionQualification != null && !action.ExecutionQualification(_context))
+            {
+                action.Cancel(); // 실행 자격 상실: 그 효과만 실행하지 않는다 (`RD05-X11`)
+            }
             if (action.IsCancelled)
             {
                 Log?.Invoke($"[Queue] cancelled {action}");
@@ -194,12 +202,15 @@ namespace DarkLegion.Core
                 _context.Events.PushCause(ev.Sequence);
                 pushedSeq = ev.Sequence;
             }
+            int previousDepth = CurrentTriggerDepth;
+            CurrentTriggerDepth = action.TriggerDepth;
             try
             {
                 action.Execute(_context);
             }
             finally
             {
+                CurrentTriggerDepth = previousDepth;
                 if (pushedSeq.HasValue) _context.Events.PopCause(pushedSeq.Value);
             }
         }

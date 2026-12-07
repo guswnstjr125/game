@@ -8,6 +8,114 @@ namespace DarkLegion.Core
     /// </summary>
     public sealed class TriggerBus
     {
+        private readonly List<TriggerSubscription> _subscriptions = new List<TriggerSubscription>();
+        private int _nextOrdinal = 1;
+
+        /// <summary>
+        /// 결정적 구독 등록 (`RD-05` `RD05-X07`·`X08`, `RD-01` `RD01-J11`). 발동 순서는 C# 이벤트 구독 순서가 아니라
+        /// <see cref="Dispatch"/>가 정한다. 핸들러는 상태를 바꾸지 않고 큐에 넣을 액션만 돌려준다 (null이면 없음).
+        /// 공식 문서에 구독 중복 제거 규칙이 없으므로 구독 객체 동일성만 계약이다 (같은 핸들러 2회 등록 = 구독 2개).
+        /// </summary>
+        public TriggerSubscription Register(TriggerEventKind kind, TriggerEffectClass effectClass, RuntimeUnit source,
+            System.Func<BattleContext, TriggerEventInfo, BattleAction> handler)
+        {
+            if (handler == null) throw new System.ArgumentNullException(nameof(handler));
+            if (source != null && source.EntityId.HasValue && _sessionGuard != null && !source.EntityId.Value.SessionId.Equals(_sessionGuard()))
+                throw new System.InvalidOperationException($"source {source.UnitId} belongs to another battle session");
+            var sub = new TriggerSubscription(kind, effectClass, source, handler, _nextOrdinal++);
+            _subscriptions.Add(sub);
+            return sub;
+        }
+
+        internal System.Func<BattleSessionId> _sessionGuard;
+
+        /// <summary>구독 해제. 이미 해제됐으면 false. 해제된 구독은 다시 발동하지 않는다 (재등록은 새 구독).</summary>
+        public bool Unregister(TriggerSubscription subscription)
+        {
+            if (subscription == null || !subscription.IsActive) return false;
+            subscription.Deactivate();
+            _subscriptions.Remove(subscription);
+            return true;
+        }
+
+        public int ActiveSubscriptionCount => _subscriptions.Count;
+
+        /// <summary>
+        /// 사건 하나에 반응하는 구독을 결정적 순서로 Trigger 큐에 등록한다 (`RD05-F08` 3, `RD05-X07`):
+        /// 처치 → 사망 → 그 밖의 효과(출처 개체의 등장 순서 = <see cref="BattleEntityId"/> 발급 순).
+        /// 개체가 아닌 출처는 개체 뒤에 등록 순번으로만 고정한다 (정식 순서는 RD-17). 칸 번호·컬렉션 열거·문자열 ID는 쓰지 않는다.
+        /// 등록 자격이 없는 효과는 등록하지 않는다 (`RD05-X11`). 큐에 넣은 개수를 돌려준다.
+        /// </summary>
+        public int Dispatch(BattleContext ctx, TriggerEventInfo info)
+        {
+            if (ctx == null) throw new System.ArgumentNullException(nameof(ctx));
+            if (info == null) throw new System.ArgumentNullException(nameof(info));
+            var matches = new List<TriggerSubscription>();
+            foreach (var sub in _subscriptions)
+            {
+                if (sub.Kind == info.Kind && IsRegistrationQualified(sub, info)) matches.Add(sub);
+            }
+            matches.Sort(CompareOrder);
+            int registered = 0;
+            foreach (var sub in matches)
+            {
+                if (!sub.IsActive) continue; // 앞선 효과가 해제한 구독은 발동하지 않는다
+                var action = sub.Handler(ctx, info);
+                if (action == null) continue;
+                action.TriggerDepth = ctx.Queue.CurrentTriggerDepth + 1;
+                var captured = sub;
+                var capturedInfo = info;
+                action.ExecutionQualification = c => IsExecutionQualified(captured, capturedInfo);
+                if (ctx.Queue.EnqueueTrigger(action)) registered++;
+                else if (ctx.Queue.EmergencyStopped) break;
+            }
+            return registered;
+        }
+
+        private static bool IsRegistrationQualified(TriggerSubscription sub, TriggerEventInfo info)
+        {
+            switch (sub.EffectClass)
+            {
+                case TriggerEffectClass.Kill:
+                    if (sub.Source == null || !ReferenceEquals(sub.Source, info.Killer)) return false;
+                    return !sub.Source.IsDead || info.KillerDiedInSameBundle;
+                case TriggerEffectClass.Death:
+                    return sub.Source != null && ReferenceEquals(sub.Source, info.Subject);
+                default:
+                    return sub.Source == null || !sub.Source.IsDead;
+            }
+        }
+
+        private static bool IsExecutionQualified(TriggerSubscription sub, TriggerEventInfo info)
+        {
+            if (!sub.IsActive) return false;
+            switch (sub.EffectClass)
+            {
+                case TriggerEffectClass.Death:
+                    return true; // 사망 기록이 그 JU 안에 있다 (`RD05-X11`)
+                case TriggerEffectClass.Kill:
+                    return sub.Source != null && (!sub.Source.IsDead || info.KillerDiedInSameBundle);
+                default:
+                    return sub.Source == null || !sub.Source.IsDead;
+            }
+        }
+
+        private static int Rank(TriggerEffectClass c) => c == TriggerEffectClass.Kill ? 0 : c == TriggerEffectClass.Death ? 1 : 2;
+
+        private static int CompareOrder(TriggerSubscription a, TriggerSubscription b)
+        {
+            int c = Rank(a.EffectClass).CompareTo(Rank(b.EffectClass));
+            if (c != 0) return c;
+            bool ae = a.Source?.EntityId.HasValue == true, be = b.Source?.EntityId.HasValue == true;
+            if (ae != be) return ae ? -1 : 1; // 개체 출처가 먼저
+            if (ae) // 등장 순서 = 개체 ID 발급 순 (`RD05-E06`)
+            {
+                c = a.Source.EntityId.Value.Sequence.CompareTo(b.Source.EntityId.Value.Sequence);
+                if (c != 0) return c;
+            }
+            return a.Ordinal.CompareTo(b.Ordinal); // 같은 출처 안의 최종 안정화
+        }
+
         /// <summary>유닛이 죽을 때 (칸에서 빠지기 직전, `09` §5). isSacrifice = 희생으로 죽음.</summary>
         public event System.Action<BattleContext, RuntimeUnit, bool> UnitDied;
 
@@ -20,16 +128,75 @@ namespace DarkLegion.Core
         /// </summary>
         public event System.Action<BattleContext, RuntimeMonster, RuntimeUnit, bool> AllyAttacked;
 
-        internal void RaiseAllyAttacked(BattleContext ctx, RuntimeMonster attacker, RuntimeUnit target, bool killed) => AllyAttacked?.Invoke(ctx, attacker, target, killed);
+        internal void RaiseAllyAttacked(BattleContext ctx, RuntimeMonster attacker, RuntimeUnit target, bool killed)
+        {
+            AllyAttacked?.Invoke(ctx, attacker, target, killed);
+            Dispatch(ctx, new TriggerEventInfo(TriggerEventKind.AllyAttacked, target) { Actor = attacker });
+        }
 
         /// <summary>적의 공격 피해 1건이 아군 몬스터·플레이어에게 처리된 뒤 (틱 제외, D-76 "피격"). Shield가 다 막아도 알린다.</summary>
         public event System.Action<BattleContext, RuntimeEnemy, RuntimeUnit> EnemyAttackHit;
 
-        internal void RaiseEnemyAttackHit(BattleContext ctx, RuntimeEnemy attacker, RuntimeUnit target) => EnemyAttackHit?.Invoke(ctx, attacker, target);
+        internal void RaiseEnemyAttackHit(BattleContext ctx, RuntimeEnemy attacker, RuntimeUnit target)
+        {
+            EnemyAttackHit?.Invoke(ctx, attacker, target);
+            Dispatch(ctx, new TriggerEventInfo(TriggerEventKind.EnemyAttackHit, target) { Actor = attacker });
+        }
 
-        internal void RaiseUnitDied(BattleContext ctx, RuntimeUnit unit, bool isSacrifice) => UnitDied?.Invoke(ctx, unit, isSacrifice);
+        // 레거시 C# 이벤트 구독자를 먼저 호출한 뒤 결정적 구독을 등록한다 (기존 호출부 호환).
+        internal void RaiseUnitDied(BattleContext ctx, RuntimeUnit unit, bool isSacrifice)
+        {
+            UnitDied?.Invoke(ctx, unit, isSacrifice);
+            Dispatch(ctx, new TriggerEventInfo(TriggerEventKind.UnitDied, unit) { IsSacrifice = isSacrifice });
+        }
 
-        internal void RaiseAllySummoned(BattleContext ctx, RuntimeMonster m) => AllySummoned?.Invoke(ctx, m);
+        internal void RaiseAllySummoned(BattleContext ctx, RuntimeMonster m)
+        {
+            AllySummoned?.Invoke(ctx, m);
+            Dispatch(ctx, new TriggerEventInfo(TriggerEventKind.AllySummoned, m));
+        }
+    }
+
+    public enum TriggerEventKind { UnitDied, AllySummoned, AllyAttacked, EnemyAttackHit }
+
+    /// <summary>같은 사건에서의 등록 순서 분류 (`RD05-X07`): 처치 → 사망 → 그 밖.</summary>
+    public enum TriggerEffectClass { Kill, Death, Other }
+
+    /// <summary>트리거 사건 정보. 사망 기록의 자격·출처 정보(누가·처치자)만 싣는다 (`RD05-X10`).</summary>
+    public sealed class TriggerEventInfo
+    {
+        public TriggerEventKind Kind { get; }
+        /// <summary>사건의 주체 (죽은 유닛, 소환된 유닛, 공격받은 대상 등).</summary>
+        public RuntimeUnit Subject { get; }
+        public RuntimeUnit Actor { get; set; }
+        public RuntimeUnit Killer { get; set; }
+        public bool IsSacrifice { get; set; }
+        /// <summary>처치자가 대상과 같은 피해 묶음에서 사망했다 (`RD05-X11`, U05-16).</summary>
+        public bool KillerDiedInSameBundle { get; set; }
+
+        public TriggerEventInfo(TriggerEventKind kind, RuntimeUnit subject)
+        {
+            Kind = kind;
+            Subject = subject;
+        }
+    }
+
+    public sealed class TriggerSubscription
+    {
+        public TriggerEventKind Kind { get; }
+        public TriggerEffectClass EffectClass { get; }
+        public RuntimeUnit Source { get; }
+        public bool IsActive { get; private set; } = true;
+        internal System.Func<BattleContext, TriggerEventInfo, BattleAction> Handler { get; }
+        internal int Ordinal { get; }
+
+        internal TriggerSubscription(TriggerEventKind kind, TriggerEffectClass cls, RuntimeUnit source,
+            System.Func<BattleContext, TriggerEventInfo, BattleAction> handler, int ordinal)
+        {
+            Kind = kind; EffectClass = cls; Source = source; Handler = handler; Ordinal = ordinal;
+        }
+
+        internal void Deactivate() => IsActive = false;
     }
 
     /// <summary>
