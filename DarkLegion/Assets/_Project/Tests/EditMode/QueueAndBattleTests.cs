@@ -113,12 +113,22 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void TriggerDepthOverLimitIsDropped()
+        public void TriggerDepthOverLimitIsAnEmergencyStop()
         {
+            // IMP-005 개정 (RD05-B04): 깊이 33은 해당 트리거만 버리고 계속하지 않고 비상 중단한다. (이전: 버림 후 정상 계속)
+            var ok = new BattleContext(1);
+            Assert.IsTrue(ok.Queue.EnqueueTrigger(new Probe("d32", new List<string>()) { TriggerDepth = BattleLimits.MaxTriggerDepth }));
+            Assert.IsFalse(ok.Queue.EmergencyStopped);
+
             var ctx = new BattleContext(1);
-            var deep = new Probe("deep", new List<string>()) { TriggerDepth = BattleLimits.MaxTriggerDepth + 1 };
+            var log = new List<string>();
+            var deep = new Probe("deep", log) { TriggerDepth = BattleLimits.MaxTriggerDepth + 1 };
             Assert.IsFalse(ctx.Queue.EnqueueTrigger(deep));
+            Assert.IsTrue(ctx.Queue.EmergencyStopped);
             Assert.AreEqual(0, ctx.Queue.TriggerCount);
+            Assert.AreEqual(0, ctx.Queue.PendingCount);
+            ctx.Queue.Process();
+            CollectionAssert.IsEmpty(log, "깊이 33 트리거와 이후 행동은 실행되지 않는다");
         }
 
         [Test]

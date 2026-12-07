@@ -460,6 +460,15 @@ namespace DarkLegion.Tests.EditMode
             int enqueuedAfterEmergency = emergencyCtx.Queue.TotalEnqueued;
             emergencyCtx.Queue.EnqueueMain(new ProbeAction("IgnoredMain", log));
             Assert.IsFalse(emergencyCtx.Queue.EnqueueTrigger(new ProbeAction("IgnoredDeep", log) { TriggerDepth = BattleLimits.MaxTriggerDepth + 5 }));
+            // IMP-005 개정 (RD05-B04): 깊이 초과 자체도 비상 중단이다 (이전 기대: 해당 트리거만 버림). 진행 중이던 큐도 함께 정리된다.
+            var depthCtx = new BattleContext(101);
+            var depthLog = new List<string>();
+            depthCtx.Queue.EnqueueMain(new ProbeAction("PendingMain", depthLog));
+            Assert.IsFalse(depthCtx.Queue.EnqueueTrigger(new ProbeAction("Deep33", depthLog) { TriggerDepth = BattleLimits.MaxTriggerDepth + 1 }));
+            Assert.IsTrue(depthCtx.Queue.EmergencyStopped);
+            Assert.AreEqual(0, depthCtx.Queue.PendingCount);
+            depthCtx.Queue.Process();
+            CollectionAssert.IsEmpty(depthLog, "대기 중이던 Main도 실행되지 않는다");
             Assert.AreEqual(enqueuedAfterEmergency, emergencyCtx.Queue.TotalEnqueued);
             Assert.AreEqual(0, emergencyCtx.Queue.PendingCount);
         }
