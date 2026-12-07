@@ -152,10 +152,11 @@ namespace DarkLegion.UI
                 Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5,
                 Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9, Key.Digit0
             };
-            var hand = _session.Capture().Hand;
+            var snapshot = _session.Capture();
+            var hand = snapshot.Hand;
             for (int i = 0; i < digits.Length && i < hand.Length; i++)
             {
-                if (keys[digits[i]].wasPressedThisFrame) ClickCard(hand[i]);
+                if (keys[digits[i]].wasPressedThisFrame) ClickCard(hand[i], snapshot.ChoiceRequestId);
             }
         }
 
@@ -175,16 +176,23 @@ namespace DarkLegion.UI
             Refresh();
         }
 
-        void ClickCard(HandCardView card)
+        void ClickCard(HandCardView card, BattleChoiceId? requestId)
         {
-            var choice = _session.Capture().Choice;
-            if (choice == BattleChoiceMode.Discard)
+            var snap = _session.Capture();
+            if (requestId.HasValue)
             {
-                if (card.Selectable) _session.TryDiscard(card.InstanceId);
+                if (snap.Choice == BattleChoiceMode.Discard && Nullable.Equals(requestId, snap.ChoiceRequestId) && card.Selectable)
+                    _session.TryDiscard(card.InstanceId, requestId);
                 Refresh();
                 return;
             }
-            if (choice != BattleChoiceMode.None) return;
+            if (snap.Choice == BattleChoiceMode.Discard)
+            {
+                if (card.Selectable) _session.TryDiscard(card.InstanceId, requestId);
+                Refresh();
+                return;
+            }
+            if (snap.Choice != BattleChoiceMode.None) return;
             if (!card.Playable)
             {
                 ShowDetail(CardDetail(card));
@@ -321,13 +329,20 @@ namespace DarkLegion.UI
             _reviveScroll = null;
         }
 
-        void ClickAlly(SlotView slot)
+        void ClickAlly(SlotView slot, BattleChoiceId? requestId)
         {
             var snap = _session.Capture();
+            if (requestId.HasValue)
+            {
+                if (snap.Choice == BattleChoiceMode.Replace && Nullable.Equals(requestId, snap.ChoiceRequestId) && slot.Selectable)
+                    _session.TryReplace(slot.UnitId, requestId);
+                Refresh();
+                return;
+            }
             if (snap.Choice == BattleChoiceMode.Replace)
             {
                 // 교체 대기에서는 고를 수 있는 Front 아군만 받는다 (`09` §3)
-                if (slot.Selectable) _session.TryReplace(slot.UnitId);
+                if (slot.Selectable) _session.TryReplace(slot.UnitId, requestId);
                 Refresh();
                 return;
             }
@@ -594,7 +609,7 @@ namespace DarkLegion.UI
                 }
                 var click = box.gameObject.AddComponent<Clicker>();
                 var captured = slot;
-                click.Left = () => { if (allies) ClickAlly(captured); else ClickEnemy(captured); };
+                click.Left = () => { if (allies) ClickAlly(captured, snap.ChoiceRequestId); else ClickEnemy(captured); };
                 click.Right = () => { if (captured.Occupied) ShowDetail(UnitDetail(captured)); };
                 var drag = box.gameObject.AddComponent<DragSource>();
                 drag.Owner = this;
@@ -636,7 +651,7 @@ namespace DarkLegion.UI
                     + (card.Selectable ? "\n[버리기 선택]" : card.Playable ? "" : "\n사용 불가"), 16);
                 var click = box.gameObject.AddComponent<Clicker>();
                 var captured = card;
-                click.Left = () => ClickCard(captured);
+                click.Left = () => ClickCard(captured, snap.ChoiceRequestId);
                 click.Right = () => ShowDetail(CardDetail(captured));
                 var drag = box.gameObject.AddComponent<DragSource>();
                 drag.Owner = this;

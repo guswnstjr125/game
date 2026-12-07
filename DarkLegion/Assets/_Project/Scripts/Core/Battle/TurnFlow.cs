@@ -13,6 +13,7 @@ namespace DarkLegion.Core
 
         public static void StartPlayerTurn(BattleContext ctx)
         {
+            if (ctx.BlocksNormalInput) return;
             ctx.BeginTurn();
             ctx.Player.ResetCrystalForTurn();
             if (ctx.Turn == 1) ctx.Player.CurrentCrystal = ctx.StartingCrystal;
@@ -40,6 +41,7 @@ namespace DarkLegion.Core
 
         public static BattleOutcome EndPlayerTurn(BattleContext ctx)
         {
+            if (ctx.BlocksNormalInput) return ctx.Outcome;
             ctx.State = BattleState.Resolving;
             var order = Enumerable.Range(0, BattleField.AllySlotCount)
                 .Select(i => ctx.Field.At(TeamType.Player, (SlotPosition)i) as RuntimeMonster)
