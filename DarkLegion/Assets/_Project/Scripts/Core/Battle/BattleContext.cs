@@ -17,9 +17,11 @@ namespace DarkLegion.Core
 
     public enum BattleOutcome
     {
-        None,
-        Victory,
-        Defeat
+        None = 0,
+        Victory = 1,
+        Defeat = 2,
+        /// <summary>실행 예산·큐·깊이 한도 또는 내부 오류로 중단. 정상 승패가 아니다 (`RD-01` D-91, `RD-05` §15).</summary>
+        EmergencyStopped = 3
     }
 
     /// <summary>
@@ -45,6 +47,8 @@ namespace DarkLegion.Core
         internal bool IsDeliveringEvents => Events != null && Events.IsDeliveringToSink;
         public BattleState State { get; set; } = BattleState.Idle;
         public BattleOutcome Outcome { get; private set; } = BattleOutcome.None;
+        /// <summary>정상 승패 정산이 Finish에 한 번 적용됐는지. 비상 중단은 정산하지 않으므로 켜지지 않는다 (`RD-01` §6.3).</summary>
+        internal bool RunSettlementApplied { get; set; }
 
         /// <summary>현재 턴 (1부터). <see cref="BeginTurn"/>마다 1 증가.</summary>
         public int Turn { get; private set; }
@@ -642,13 +646,21 @@ namespace DarkLegion.Core
         }
 
         /// <summary>
-        /// 승패 판정 진입점 (`06` §13.1 끝). 적이 모두 죽으면 승리, 플레이어 HP ≤ 0이면 패배,
-        /// 30턴째 턴 종료에도 끝나지 않으면 패배 (`03` §2 노드 30턴 초과). 큐 비상 정지도 패배로 끝낸다.
+        /// 승패 판정 진입점 (`06` §13.1 끝, `RD-01` D-91). 적이 모두 죽으면 승리, 플레이어 HP ≤ 0이면 패배,
+        /// 30턴째 턴 종료에도 끝나지 않으면 패배 (`03` §2 노드 30턴 초과).
+        /// 큐 비상 중단은 정상 패배와 분리하여 <see cref="BattleOutcome.EmergencyStopped"/>로 확정한다 (`RD-05` §15).
+        /// 이미 승리·패배가 잡혀 있어도 비상 중단이 있으면 비상 중단이 우선한다 (`RD05-S02`).
         /// </summary>
         public BattleOutcome EvaluateOutcome(int playerHp, int livingEnemies)
         {
+            if (Queue.EmergencyStopped)
+            {
+                Outcome = BattleOutcome.EmergencyStopped;
+                State = BattleState.End;
+                return Outcome;
+            }
             if (Outcome != BattleOutcome.None) return Outcome;
-            if (playerHp <= 0 || Queue.EmergencyStopped)
+            if (playerHp <= 0)
             {
                 Outcome = BattleOutcome.Defeat;
             }

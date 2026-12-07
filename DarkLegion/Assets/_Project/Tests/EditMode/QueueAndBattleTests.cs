@@ -85,7 +85,7 @@ namespace DarkLegion.Tests.EditMode
 
             Assert.IsTrue(ctx.Queue.EmergencyStopped);
             Assert.LessOrEqual(log.Count, 1 + BattleLimits.MaxTriggerIterationsPerFlush);
-            Assert.AreEqual(BattleOutcome.Defeat, ctx.EvaluateOutcome(playerHp: 50, livingEnemies: 1));
+            Assert.AreEqual(BattleOutcome.EmergencyStopped, ctx.EvaluateOutcome(playerHp: 50, livingEnemies: 1));
         }
 
         [Test]

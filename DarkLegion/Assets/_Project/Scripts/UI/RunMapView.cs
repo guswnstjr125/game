@@ -968,9 +968,16 @@ namespace DarkLegion.UI
 
         void SaveBattleOutcome()
         {
+            var result = _map.Result();
+            // IMP-006 FIX-006-01/02: 비상 중단은 저장 덮어쓰기·튜토리얼 메타 정합·자동 복구를 하지 않는다.
+            if (!BattleOutcomePersistence.ShouldOverwriteBattleEntryCheckpoint(result.Battle))
+            {
+                _pauseButton.gameObject.SetActive(false);
+                return;
+            }
+
             if (_checkpoint.Phase == RunSavePhase.BattleEntry)
             {
-                var result = _map.Result();
                 var save = result.Battle == BattleOutcome.Victory
                     ? _map.CaptureBattleReward()
                     : RunSave.CaptureSettlement(_map.Run, Settlement(_map.Run));
@@ -978,7 +985,8 @@ namespace DarkLegion.UI
                 _pauseButton.gameObject.SetActive(false);
             }
 
-            if (!_store.ReconcileTutorialCompletion(_checkpoint))
+            if (BattleOutcomePersistence.ShouldReconcileTutorialAfterBattle(result.Battle)
+                && !_store.ReconcileTutorialCompletion(_checkpoint))
                 throw new InvalidOperationException("안내 전투 완료를 저장하지 못했습니다.");
         }
 
@@ -987,11 +995,20 @@ namespace DarkLegion.UI
             if (_battleGo == null) return;
             Attempt(() =>
             {
-                SaveBattleOutcome();
                 var result = _map.Result();
+                // FIX-006-01: EmergencyStopped에서 Resume(BattleEntry)→EnterBattle 자동 복귀를 제거한다.
+                // 전투 화면의 "비상 중단" 표시와 입력 차단을 유지한다 (신규 복구 UX 없음).
+                if (result.Battle == BattleOutcome.EmergencyStopped)
+                {
+                    SaveBattleOutcome();
+                    return;
+                }
+
+                SaveBattleOutcome();
                 CloseBattle();
                 if (result.Battle == BattleOutcome.Victory) ShowResult(result);
-                else Attempt(() => Resume(_checkpoint));
+                else if (BattleOutcomePersistence.ShouldAutoResumeAfterBattle(result.Battle))
+                    Attempt(() => Resume(_checkpoint));
             });
         }
 
@@ -1037,7 +1054,7 @@ namespace DarkLegion.UI
                 _resultText.text = "패배 — 런 종료\n" + head;
             }
             RenderChoices();
-            // 다시 시작은 패배 때만. 확정 버튼은 승리하고 아직 확정하지 않았을 때만 보인다.
+            // 다시 시작은 정상 패배 때만. 비상 중단은 패배 결과 화면으로 오지 않는다 (IMP-006).
             _restart.gameObject.SetActive(result.Battle == BattleOutcome.Defeat);
         }
 
