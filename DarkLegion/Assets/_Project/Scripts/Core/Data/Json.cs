@@ -155,6 +155,7 @@ namespace DarkLegion.Core
                     if (c == '"') return sb.ToString();
                     if (c != '\\')
                     {
+                        if (_exactIntegers && c < ' ') throw Error("unescaped control character");
                         sb.Append(c);
                         continue;
                     }
@@ -190,6 +191,8 @@ namespace DarkLegion.Core
                 string token = _s.Substring(start, _i - start);
                 if (_exactIntegers && token.IndexOfAny(new[] { '.', 'e', 'E' }) < 0)
                 {
+                    int digits = token[0] == '-' ? 1 : 0;
+                    if (token.Length > digits + 1 && token[digits] == '0') throw Error("leading zero");
                     if (long.TryParse(token, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long integer)) return integer;
                     throw Error($"integer out of range {token}");
                 }
