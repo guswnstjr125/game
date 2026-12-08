@@ -61,7 +61,9 @@ namespace DarkLegion.Core
                 .Select(i => ctx.Field.At(TeamType.Player, (SlotPosition)i) as RuntimeMonster)
                 .Where(m => m != null && !m.IsDead).ToList();
 
-            foreach (var m in order.Where(m => m.Command == UnitCommand.Defend && m.Statuses.CanAct))
+            // 임시 호환 정책 (FIX-012-02, 최종 설계 아님): 이번 턴에 개별 공격을 한 몬스터는 방어 보호막을 받지 않는다.
+            // 방어 명령 몬스터는 아래 일괄 공격에서 빠지므로 이 시점의 소비 횟수는 개별 공격뿐이다.
+            foreach (var m in order.Where(m => m.Command == UnitCommand.Defend && m.Statuses.CanAct && m.AttacksConsumedThisTurn == 0))
             {
                 m.Statuses.Apply(StatusType.Shield, DefendShieldBase + m.EffectiveDefense, ctx);
             }
@@ -74,8 +76,7 @@ namespace DarkLegion.Core
                 {
                     if (m.IsDead || !m.Statuses.CanAct) break;
                     // FIX-011-03: 유효 대상 확정 후에만 U 소비. 대상 없으면 U 불변.
-                    var target = ctx.IsValidLiveUnit(m.AttackTarget, requireTargetable: true)
-                        ? m.AttackTarget : DefaultAllyTarget(ctx);
+                    var target = ctx.BatchAttackTarget(m);
                     if (target == null) break;
                     if (!ctx.ResolveAttack(m, target, attackSequence)) break;
                     if (ctx.EvaluateOutcome() != BattleOutcome.None) return ctx.Outcome;

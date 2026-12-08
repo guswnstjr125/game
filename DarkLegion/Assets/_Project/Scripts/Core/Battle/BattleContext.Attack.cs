@@ -52,7 +52,12 @@ namespace DarkLegion.Core
         public AttackRejection CheckAttack(RuntimeMonster attacker, RuntimeEnemy target)
         {
             var rejection = CheckAttacker(attacker);
-            if (rejection != AttackRejection.None) return rejection;
+            return rejection != AttackRejection.None ? rejection : CheckAttackTarget(target);
+        }
+
+        /// <summary>대상 쪽 검사 (`RD05-K01` 6·7). 개별 공격과 임시 일괄 공격이 함께 쓴다.</summary>
+        private AttackRejection CheckAttackTarget(RuntimeEnemy target)
+        {
             if (!IsAttackableEnemy(target)) return AttackRejection.InvalidTarget;
             if (!target.Statuses.Has(StatusType.Taunt) && Enemies.Any(IsValidTaunt)) return AttackRejection.TauntRestricted;
             return AttackRejection.None;
@@ -73,6 +78,18 @@ namespace DarkLegion.Core
             if (attacker.RemainingAttacks <= 0) return AttackRejection.NoAttacksRemaining;
             if (!attacker.Statuses.CanAct) return AttackRejection.ActionBlocked;
             return AttackRejection.None;
+        }
+
+        /// <summary>
+        /// 임시 호환 일괄 공격의 대상. 지정 대상이 개별 공격과 같은 검사를 통과하면 그대로 쓴다.
+        /// 아니면 도발 적 중 등장 순서(개체 ID 발급 순, `RD06-A04`·`P07`)가 가장 이른 개체,
+        /// 도발이 없으면 기존 기본 대상. 공격할 대상이 없으면 null.
+        /// </summary>
+        internal RuntimeEnemy BatchAttackTarget(RuntimeMonster attacker)
+        {
+            if (CheckAttackTarget(attacker.AttackTarget) == AttackRejection.None) return attacker.AttackTarget;
+            return Enemies.Where(IsValidTaunt).OrderBy(e => e.EntityId.Value.Sequence).FirstOrDefault()
+                ?? TurnFlow.DefaultAllyTarget(this);
         }
 
         private bool IsAttackableEnemy(RuntimeEnemy enemy) =>
