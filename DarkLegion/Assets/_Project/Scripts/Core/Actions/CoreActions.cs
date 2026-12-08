@@ -72,6 +72,7 @@ namespace DarkLegion.Core
             int absorbed = damage > 0 && !IgnoreShield ? Target.Statuses.Absorb(damage) : 0;
             int hpLoss = damage > 0 ? damage - absorbed : 0;
             int hpBefore = Target.CurrentHP;
+            bool wasDeadBefore = Target.IsDead;
             int hp = hpBefore - hpLoss;
             LastDealt = hpBefore - hp;
             if (IsStatusTick && DotType.HasValue && Target is RuntimeEnemy)
@@ -90,7 +91,7 @@ namespace DarkLegion.Core
                 if (relic > 0 && actual > 0)
                     context.MetaChaliceTickDamage += actual < relic ? actual : relic;
             }
-            bool killed = Target.CurrentHP <= 0 && Target.MarkDead();
+            bool killed = !wasDeadBefore && Target.CurrentHP <= 0 && (Target.MarkDead() || Target.IsDead);
             int? damageEventSeq = null;
             if (context.Events.HasActiveJu)
             {

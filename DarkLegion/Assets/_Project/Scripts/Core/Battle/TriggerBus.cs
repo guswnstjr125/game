@@ -54,6 +54,20 @@ namespace DarkLegion.Core
 
         public int ActiveSubscriptionCount => _subscriptions.Count;
 
+        /// <summary>전투 세션 종료 시 모든 트리거 구독과 레거시 이벤트 핸들러를 해제한다 (`IMP-009`, `RD-02` §8).</summary>
+        internal void ClearAllSubscriptions()
+        {
+            for (int i = 0; i < _subscriptions.Count; i++)
+            {
+                _subscriptions[i].Deactivate();
+            }
+            _subscriptions.Clear();
+            UnitDied = null;
+            AllySummoned = null;
+            AllyAttacked = null;
+            EnemyAttackHit = null;
+        }
+
         /// <summary>
         /// 사건 하나에 반응하는 구독을 결정적 순서로 Trigger 큐에 등록한다 (`RD05-F08` 3, `RD05-X07`):
         /// 처치 → 사망 → 그 밖의 효과(출처 개체의 등장 순서 = <see cref="BattleEntityId"/> 발급 순).

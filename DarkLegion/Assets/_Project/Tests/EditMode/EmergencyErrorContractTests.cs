@@ -312,12 +312,18 @@ namespace DarkLegion.Tests.EditMode
         public void JudgmentResultCode_MatchesBattleOutcome_OnEmergency()
         {
             var ctx = NewCtx();
-            ForceEmergencyByBudget(ctx);
+            var batch = ctx.ExecuteJudgment(new JudgmentInputRecord("IMP006-JU"), c => ForceEmergencyByBudget(c));
             Assert.IsTrue(ctx.Queue.EmergencyStopped);
-            ctx.EvaluateOutcome(50, 1);
-            var batch = ctx.ExecuteJudgment(new JudgmentInputRecord("IMP006-JU"), _ => { });
             Assert.AreEqual(JudgmentResultCode.EmergencyStopped, batch.ResultCode);
             Assert.AreEqual(BattleOutcome.EmergencyStopped, ctx.Outcome);
+
+            // IMP-009 FIX-009-02: 이미 비상 중단된 전투에서 추가 JU 생성 금지(순번 불변)
+            int nextJu = ctx.Events.NextJuSequence;
+            int nextEv = ctx.Events.NextEventSequence;
+            Assert.Throws<InvalidOperationException>(() =>
+                ctx.ExecuteJudgment(new JudgmentInputRecord("IMP006-JU-AFTER"), _ => Assert.Fail()));
+            Assert.AreEqual(nextJu, ctx.Events.NextJuSequence);
+            Assert.AreEqual(nextEv, ctx.Events.NextEventSequence);
         }
 
         [Test]

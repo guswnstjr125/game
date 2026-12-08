@@ -54,6 +54,14 @@ namespace DarkLegion.Core
         public bool HasPendingActions => PendingCount > 0;
         public bool IsProcessing => _processDepth > 0;
 
+        /// <summary>전투 세션 종료 정리 시 대기 중인 액션을 비상 중단 플래그 변경 없이 비운다 (`IMP-009`).</summary>
+        internal void ClearPending()
+        {
+            _main.Clear();
+            _trigger.Clear();
+            _death.Clear();
+        }
+
         /// <summary>지금 실행 중인 액션의 트리거 깊이. 바깥 행동 처리는 0이라 거기서 등록된 효과는 1이다 (`RD05-F12`).</summary>
         public int CurrentTriggerDepth { get; private set; }
 
