@@ -527,7 +527,7 @@ namespace DarkLegion.UI
             var snap = _session.Capture();
             _shownTip = snap.TutorialStep;
             _top.text = "층 " + snap.Floor + " · 노드 " + snap.Node
-                + "    턴 " + snap.Turn + "/" + snap.MaxTurn
+                + "    턴 " + snap.Turn
                 + "    덱 " + snap.DrawCount + "  버림 " + snap.DiscardCount + "  소멸 " + snap.ExhaustCount;
             string shield = snap.PlayerShield > 0 ? "  Shield " + snap.PlayerShield : "";
             string statuses = snap.PlayerStatuses.Length == 0

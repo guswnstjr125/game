@@ -13,8 +13,11 @@ namespace DarkLegion.Core
 
         public static void StartPlayerTurn(BattleContext ctx)
         {
-            // FIX-011-01: 직접 호출(JU 픽스처)도 동일 적격성. 제품 경로는 BattleContext.StartPlayerTurn에서 선검사.
-            if (!ctx.CanStartPlayerTurn()) return;
+            if (ctx.CanStartPlayerTurn()) ApplyPlayerTurnStart(ctx);
+        }
+
+        internal static void ApplyPlayerTurnStart(BattleContext ctx)
+        {
             ctx.BeginTurn();
             ctx.Player.ResetCrystalForTurn();
             if (ctx.Turn == 1) ctx.Player.CurrentCrystal = ctx.StartingCrystal;
@@ -71,7 +74,8 @@ namespace DarkLegion.Core
                 {
                     if (m.IsDead || !m.Statuses.CanAct) break;
                     // FIX-011-03: 유효 대상 확정 후에만 U 소비. 대상 없으면 U 불변.
-                    var target = m.AttackTarget != null && m.AttackTarget.IsTargetable ? m.AttackTarget : DefaultAllyTarget(ctx);
+                    var target = ctx.IsValidLiveUnit(m.AttackTarget, requireTargetable: true)
+                        ? m.AttackTarget : DefaultAllyTarget(ctx);
                     if (target == null) break;
                     if (!m.TryConsumeAttack()) break;
                     MonsterEffects.Attack(ctx, m, target, attackSequence);
@@ -160,11 +164,16 @@ namespace DarkLegion.Core
         /// <summary>아군 공격의 기본 대상: Taunt 적, 없으면 적 앞줄, 없으면 독립 보스 (D-27, IMP-010).</summary>
         public static RuntimeEnemy DefaultAllyTarget(BattleContext ctx)
         {
-            var taunt = ctx.Enemies.FirstOrDefault(e => e.IsTargetable && e.Statuses.Has(StatusType.Taunt));
+            var taunt = ctx.Enemies.FirstOrDefault(e => e.Statuses.Has(StatusType.Taunt)
+                && ctx.IsValidLiveUnit(e, requireTargetable: true));
             if (taunt != null) return taunt;
-            if (ctx.Field.FrontLine(TeamType.Enemy) is RuntimeEnemy front) return front;
+            for (int i = 0; i < BattleField.EnemySlotCount; i++)
+            {
+                var enemy = ctx.Field.At(TeamType.Enemy, (SlotPosition)i) as RuntimeEnemy;
+                if (ctx.IsValidLiveUnit(enemy, requireTargetable: true)) return enemy;
+            }
             var boss = ctx.Field.Boss;
-            return boss != null && boss.IsTargetable ? boss : null;
+            return ctx.IsValidLiveUnit(boss, requireTargetable: true) ? boss : null;
         }
 
         /// <summary>

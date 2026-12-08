@@ -94,6 +94,7 @@ namespace DarkLegion.Tests.PlayMode
             Assert.AreEqual(3, s.Crystal);
             Assert.AreEqual(5, s.Hand.Length);
             Assert.AreEqual(1, s.Turn);
+            StringAssert.Contains("턴 1    덱", Field<Text>("_top").text);
             Assert.AreEqual(1, s.TutorialStep);
             Assert.AreEqual(5, Field<RectTransform>("_handRow").childCount);
             Assert.AreEqual(2, s.Enemies.Count(e => e.Occupied));

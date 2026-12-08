@@ -118,6 +118,7 @@ namespace DarkLegion.Core
 
             if (_choice != null) throw new System.InvalidOperationException("an active choice must be submitted before starting a judgment");
             var judgment = Events.BeginJudgment(input, DataVersion);
+            int previousRoundEnd = _roundEndedOnTurn;
             bool hadCombatants = Player != null && (HasAnyEnemyRecord() || HasPendingEnemies);
             _choiceEnabledJudgment = kind == JudgmentInputKind.Player ? judgment : (JudgmentUnitId?)null;
             try
@@ -140,6 +141,7 @@ namespace DarkLegion.Core
                             _inJudgmentSettlement = false;
                         }
                     }
+                    if (_roundEndedOnTurn != previousRoundEnd) AdvanceWaveIfReady();
                 }
             }
             catch
@@ -340,7 +342,7 @@ namespace DarkLegion.Core
             // FIX-011-01: 중복·비적격 시작은 JU·상태 모두 불변
             if (!CanStartPlayerTurn()) return;
             // 단계 2: 플레이어 턴 시작 시스템 JU (`RD05` §3.2, SAFE-011-08)
-            RunSystemPhase("PlayerTurnStart", TurnFlow.StartPlayerTurn);
+            RunSystemPhase("PlayerTurnStart", TurnFlow.ApplyPlayerTurnStart);
         }
 
         /// <summary>
@@ -349,7 +351,7 @@ namespace DarkLegion.Core
         /// </summary>
         internal bool CanStartPlayerTurn()
         {
-            if (BlocksNormalInput || IsBattleEnded || IsSessionClosed) return false;
+            if (Events.HasActiveJu || Queue.IsProcessing || IsReadOnlyCallback || BlocksNormalInput) return false;
             if (Turn == 0)
                 return State == BattleState.Idle || State == BattleState.PlayerPhase || State == BattleState.TurnEnd;
             return State == BattleState.TurnEnd || State == BattleState.Idle;
@@ -707,8 +709,9 @@ namespace DarkLegion.Core
         public void QueueWave(params RuntimeEnemy[] enemies) => _pendingWaves.Add(enemies);
 
         /// <summary>D-72: 토큰 제거·적 칸 비우기(StartNextWave) → 예약한 적을 빈 칸 앞쪽부터 배치.</summary>
-        private void AdvanceWave()
+        private void AdvanceWaveIfReady()
         {
+            if (IsBattleEnded || IsSessionClosed || LivingEnemyCount != 0 || _pendingWaves.Count == 0) return;
             var next = _pendingWaves[0];
             _pendingWaves.RemoveAt(0);
             StartNextWave();
@@ -883,8 +886,8 @@ namespace DarkLegion.Core
                 || (Player != null && (Player.IsDead || Player.CurrentHP <= 0))
                 || HasAnyEnemyRecord();
             var outcome = canResolveOutcome ? EvaluateOutcome() : Outcome;
-            // 중간 Wave를 끝낸 라운드: 라운드 종료 뒤 다음 Wave (D-72).
-            if (outcome == BattleOutcome.None && LivingEnemyCount == 0 && _pendingWaves.Count > 0) AdvanceWave();
+            // JU 경로는 최종 큐 처리와 승패 판정 뒤에 다음 Wave를 배치한다 (D-72).
+            if (!Events.HasActiveJu) AdvanceWaveIfReady();
             return outcome;
         }
 

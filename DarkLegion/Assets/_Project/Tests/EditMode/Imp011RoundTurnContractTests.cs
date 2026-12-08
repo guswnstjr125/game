@@ -375,6 +375,100 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
+        public void FIX011_01_RoundEndQueueCallbackCannotStartNextRound()
+        {
+            var ctx = NewBattle(406);
+            var ally = Ally("A", atk: 0);
+            ally.Command = UnitCommand.Defend;
+            Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(ally, null, ctx));
+            ctx.Queue.Process();
+            Assert.IsTrue(ctx.Field.PlaceEnemy(IdleEnemy(), null, ctx));
+            ctx.StartPlayerTurn();
+            ally.Command = UnitCommand.Defend;
+            ally.AttacksConsumedThisTurn = 1;
+            ctx.Player.CurrentCrystal = 1;
+            ctx.Player.Deck.AddToHand(new RuntimeCard(1, "NEC_MON_001", 1));
+            ctx.Player.Deck.AddToHand(new RuntimeCard(2, "NEC_MON_002", 2));
+            ctx.Player.Statuses.Apply(StatusType.Burn, 1, ctx);
+            var sink = new RecordingBattleEventSink();
+            ctx.EventSink = sink;
+            int attempts = 0;
+            void OnLog(string message)
+            {
+                if (ctx.State != BattleState.TurnEnd || attempts != 0) return;
+                attempts++;
+                var before = Snapshot();
+                ctx.StartPlayerTurn();
+                CollectionAssert.AreEqual(before, Snapshot(), "정착 중 재진입은 상태와 기록을 바꾸지 않는다");
+                TurnFlow.StartPlayerTurn(ctx);
+                CollectionAssert.AreEqual(before, Snapshot(), "직접 호출에도 같은 시작 조건을 적용한다");
+            }
+            object[] Snapshot() => new object[]
+            {
+                ctx.Turn, ctx.State, ctx.Player.CurrentCrystal,
+                ctx.Player.Deck.Hand.Select(card => card.InstanceId).ToArray(),
+                ally.AttacksConsumedThisTurn, ally.BonusAttacksThisTurn, ctx.Random.ConsumedCount,
+                ctx.Events.NextJuSequence, ctx.Events.NextEventSequence, sink.BatchCount
+            };
+            ctx.Queue.Log += OnLog;
+            Assert.AreEqual(BattleOutcome.None, ctx.EndPlayerTurn());
+            ctx.Queue.Log -= OnLog;
+            Assert.AreEqual(1, attempts);
+            Assert.AreEqual(1, ctx.Turn);
+            ctx.StartPlayerTurn();
+            Assert.AreEqual(2, ctx.Turn);
+            Assert.AreEqual("PlayerTurnStart", sink.SnapshotBatches().Last().Input.ActionKind);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void FIX011_03_SkipsUntargetableFrontBeforeConsumingAttack(bool hasValidTarget)
+        {
+            var ctx = NewBattle(407);
+            var ally = Ally("A", atk: 3);
+            var hidden = IdleEnemy("Hidden");
+            hidden.Flags.Untargetable = true;
+            var visible = IdleEnemy("Visible");
+            Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(ally, null, ctx));
+            ctx.Queue.Process();
+            Assert.IsTrue(ctx.Field.PlaceEnemy(hidden, SlotPosition.Front, ctx));
+            if (hasValidTarget) Assert.IsTrue(ctx.Field.PlaceEnemy(visible, SlotPosition.Middle, ctx));
+            ctx.StartPlayerTurn();
+
+            Assert.AreEqual(BattleOutcome.None, ctx.EndPlayerTurn());
+
+            Assert.AreEqual(hasValidTarget ? 1 : 0, ally.AttacksConsumedThisTurn);
+            Assert.AreEqual(50, hidden.CurrentHP);
+            Assert.AreEqual(hasValidTarget ? 47 : 50, visible.CurrentHP);
+        }
+
+        [Test]
+        public void FIX011_04_LethalRoundEndTickPreventsWavePlacement()
+        {
+            var ctx = NewBattle(408);
+            Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(Ally("A", atk: 3), null, ctx));
+            ctx.Queue.Process();
+            Assert.IsTrue(ctx.Field.PlaceEnemy(IdleEnemy("First", hp: 1), null, ctx));
+            var next = IdleEnemy("Next");
+            ctx.QueueWave(next);
+            ctx.Player.CurrentHP = 1;
+            ctx.Player.Statuses.Apply(StatusType.Burn, 1, ctx);
+            ctx.StartPlayerTurn();
+            var sink = new RecordingBattleEventSink();
+            ctx.EventSink = sink;
+
+            Assert.AreEqual(BattleOutcome.Defeat, ctx.EndPlayerTurn());
+
+            var batches = sink.SnapshotBatches();
+            CollectionAssert.AreEqual(new[] { "PlayerTurnEnd", "EnemyTurnStart", "RoundEnd" },
+                batches.Select(batch => batch.Input.ActionKind).ToArray());
+            Assert.AreEqual(JudgmentResultCode.BattleEndedDefeat, batches.Last().ResultCode);
+            Assert.AreEqual(1, ctx.PendingWaveCount);
+            Assert.IsFalse(ctx.Field.PositionOf(next).HasValue);
+            Assert.IsFalse(next.EntityId.HasValue);
+        }
+
+        [Test]
         public void FIX011_04_EnemyActionsStopOnBattleEnd()
         {
             // HIT_01_NoAlly 경로: 아군 없음 → 첫 적 단일 공격이 플레이어를 때림
@@ -387,15 +481,19 @@ namespace DarkLegion.Tests.EditMode
             ctx.StartPlayerTurn();
             Assert.AreEqual(IntentKind.SingleAttack, ctx.IntentOf(e1));
             Assert.AreEqual(IntentKind.SingleAttack, ctx.IntentOf(e2));
-            int juBeforeEnemy = ctx.Events.NextJuSequence;
+            var sink = new RecordingBattleEventSink();
+            ctx.EventSink = sink;
             var outcome = ctx.EndPlayerTurn();
             Assert.AreEqual(BattleOutcome.Defeat, outcome);
             Assert.IsTrue(ctx.IsBattleEnded);
             Assert.AreEqual(BattleState.End, ctx.State);
-            // 두 번째 적 EnemyAction JU가 돌지 않음 — 첫 패배 후 중단 (SAFE-011-11)
-            // PlayerTurnEnd + EnemyTurnStart + EnemyAction(1) 정도만 추가
-            Assert.Less(ctx.Events.NextJuSequence - juBeforeEnemy, 6,
-                "패배 후 후속 적 행동·라운드 종료 JU가 과다 실행되지 않음");
+            var batches = sink.SnapshotBatches();
+            CollectionAssert.AreEqual(new[] { "PlayerTurnEnd", "EnemyTurnStart", "EnemyAction" },
+                batches.Select(batch => batch.Input.ActionKind).ToArray());
+            Assert.AreEqual(JudgmentResultCode.BattleEndedDefeat, batches.Last().ResultCode);
+            var sources = batches.Last().Events.Where(record => record.Kind == BattleEventKind.DamageApplied)
+                .Select(record => record.ActorEntityId).ToArray();
+            CollectionAssert.AreEqual(new[] { e1.EntityId }, sources);
         }
 
         [Test]
