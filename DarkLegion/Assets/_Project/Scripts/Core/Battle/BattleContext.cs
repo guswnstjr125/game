@@ -48,8 +48,15 @@ namespace DarkLegion.Core
         internal bool IsReadOnlyCallback => IsDeliveringEvents || IsValidatingChoice;
         public BattleState State { get; set; } = BattleState.Idle;
         public BattleOutcome Outcome { get; private set; } = BattleOutcome.None;
+        /// <summary>전투가 정상 종료 또는 비상 중단 상태인지 (`IMP-009`, `RD-02` §4).</summary>
+        public bool IsBattleEnded => Outcome != BattleOutcome.None || Queue.EmergencyStopped;
+        /// <summary>전투 세션이 닫혀 추가 실행과 참조가 영구 차단되었는지 (`IMP-009`, `RD-02` §8).</summary>
+        public bool IsSessionClosed => _sessionClosed || !Ids.IsActive;
+        /// <summary>활성 JU·큐 처리·대기 행동·읽기 전용 콜백이 없는 안정 경계인지 (`IMP-009`, `RD-05` §3·§11).</summary>
+        public bool IsStableBoundary => !Events.HasActiveJu && !Queue.IsProcessing && !Queue.HasPendingActions && !IsReadOnlyCallback;
         /// <summary>정상 승패 정산이 Finish에 한 번 적용됐는지. 비상 중단은 정산하지 않으므로 켜지지 않는다 (`RD-01` §6.3).</summary>
         internal bool RunSettlementApplied { get; set; }
+        private bool _sessionClosed;
 
         /// <summary>현재 턴 (1부터). <see cref="BeginTurn"/>마다 1 증가.</summary>
         public int Turn { get; private set; }
@@ -99,11 +106,13 @@ namespace DarkLegion.Core
         {
             if (execute == null) throw new System.ArgumentNullException(nameof(execute));
             if (IsReadOnlyCallback) throw new System.InvalidOperationException("cannot start a new judgment unit during read-only callback");
-            if (!Ids.IsActive) throw new System.InvalidOperationException($"battle session {SessionId} has ended");
+            if (IsSessionClosed) throw new System.InvalidOperationException($"battle session {SessionId} has ended");
+            if (Outcome == BattleOutcome.Victory || Outcome == BattleOutcome.Defeat)
+                throw new System.InvalidOperationException($"battle session {SessionId} has already ended with outcome {Outcome}");
 
             if (_choice != null) throw new System.InvalidOperationException("an active choice must be submitted before starting a judgment");
             var judgment = Events.BeginJudgment(input, DataVersion);
-            bool hadCombatants = Player != null && Enemies.Count > 0;
+            bool hadCombatants = Player != null && (HasAnyEnemyRecord() || HasPendingEnemies);
             _choiceEnabledJudgment = kind == JudgmentInputKind.Player ? judgment : (JudgmentUnitId?)null;
             try
             {
@@ -111,7 +120,9 @@ namespace DarkLegion.Core
                 {
                     execute(this);
                     Queue.Process();
-                    if (kind == JudgmentInputKind.Player && (hadCombatants || Player?.CurrentHP <= 0 || ChoiceEmergencyStopped))
+                    bool playerDeadOrZero = Player != null && (Player.IsDead || Player.CurrentHP <= 0);
+                    bool hasCombatContext = hadCombatants || (Player != null && HasAnyEnemyRecord());
+                    if (ChoiceEmergencyStopped || playerDeadOrZero || (hasCombatContext && !Queue.HasPendingActions))
                         EvaluateOutcome();
                 }
             }
@@ -140,8 +151,8 @@ namespace DarkLegion.Core
         private JudgmentResultCode DetermineJudgmentResultCode()
         {
             if (ChoiceEmergencyStopped) return JudgmentResultCode.EmergencyStopped;
-            if (Outcome == BattleOutcome.Victory) return JudgmentResultCode.BattleEndedVictory;
             if (Outcome == BattleOutcome.Defeat) return JudgmentResultCode.BattleEndedDefeat;
+            if (Outcome == BattleOutcome.Victory) return JudgmentResultCode.BattleEndedVictory;
             if (_pendingChoice != null && !ChoiceBattleEnded) return JudgmentResultCode.AwaitChoice;
             return JudgmentResultCode.Ok;
         }
@@ -468,10 +479,34 @@ namespace DarkLegion.Core
             }
         }
 
-        /// <summary>회복: 최대 HP를 넘지 않는다. CannotHeal이면 무시.</summary>
+        /// <summary>
+        /// 회복: 최대 HP를 넘지 않는다. CannotHeal이면 무시.
+        /// 사망 확정된 개체(특히 HP ≤ 0 플레이어)에 대한 회복은 무효이며, 활성 JU 안에서는 대상 무효 진단 사건을 기록한다 (`RD-05` `RD05-V07`·`X12`, `T5-40`·`T5-62`).
+        /// </summary>
         public void Heal(RuntimeUnit unit, int amount)
         {
-            if (unit == null || unit.IsDead || unit.Flags.CannotHeal || amount <= 0) return;
+            if (amount <= 0) return;
+            if (unit is RuntimePlayer && unit.CurrentHP <= 0) unit.MarkDead();
+            if (unit == null || unit.IsDead)
+            {
+                if (Events.HasActiveJu)
+                {
+                    int? cause = Events.CurrentCauseSequence;
+                    BattleEntityId? targetId = unit != null && unit.EntityId.HasValue && unit.EntityId.Value.SessionId.Equals(SessionId)
+                        ? unit.EntityId
+                        : null;
+                    Events.RecordEvent(
+                        stage: cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                        kind: BattleEventKind.Diagnostic,
+                        source: BattleEventSource.Diagnostic,
+                        causeSequence: cause,
+                        targetEntityId: targetId,
+                        afterValue: unit?.CurrentHP,
+                        detailCode: "InvalidTarget:Heal");
+                }
+                return;
+            }
+            if (unit.Flags.CannotHeal) return;
             int before = unit.CurrentHP;
             int after = System.Math.Min(unit.MaxHP.FinalValue, before + amount);
             unit.CurrentHP = after;
@@ -568,7 +603,8 @@ namespace DarkLegion.Core
         /// </summary>
         public SacrificeResult Sacrifice(RuntimeMonster target)
         {
-            if (IsReadOnlyCallback || BlocksNormalInput || State != BattleState.PlayerPhase) return SacrificeResult.InvalidPhase;
+            if (IsReadOnlyCallback || (_choice != null && !Events.HasActiveJu) || Outcome != BattleOutcome.None || Queue.EmergencyStopped || State != BattleState.PlayerPhase)
+                return SacrificeResult.InvalidPhase;
             if (target == null || !Allies.Contains(target)) return SacrificeResult.NotAlly;
             if (target.IsDead) return SacrificeResult.TargetDead;
             if (!Ids.ValidateUnitReference(target).IsValid) return SacrificeResult.NotAlly;
@@ -580,9 +616,37 @@ namespace DarkLegion.Core
         }
 
         private readonly System.Collections.Generic.List<RuntimeEnemy[]> _pendingWaves = new System.Collections.Generic.List<RuntimeEnemy[]>();
+        private int _pendingReserveEnemyCount;
 
         /// <summary>아직 나오지 않은 Wave 수. 0보다 크면 적이 모두 죽어도 승리가 아니다 (D-72, CORE-03).</summary>
         public int PendingWaveCount => _pendingWaves.Count;
+
+        /// <summary>후속 적 대기열(Q) 잔존 수 경계 (`IMP-009` A안, `T5-37`). 실제 충원은 `IMP-015`가 담당한다.</summary>
+        public int PendingReserveEnemyCount => _pendingReserveEnemyCount;
+
+        /// <summary>기존 Wave 대기 적과 대기열(Q) 잔존 적 수의 합 (`IMP-009` A안).</summary>
+        public int PendingEnemyCount
+        {
+            get
+            {
+                int total = _pendingReserveEnemyCount;
+                foreach (var wave in _pendingWaves)
+                {
+                    if (wave != null) total += wave.Length;
+                }
+                return total;
+            }
+        }
+
+        /// <summary>아직 나오지 않은 Wave 또는 적 대기열(Q)이 남아 있는지 (`RD-05` `RD05-V02`, `T5-37`).</summary>
+        public bool HasPendingEnemies => _pendingWaves.Count > 0 || _pendingReserveEnemyCount > 0;
+
+        /// <summary>적 대기열(Q) 잔존 수를 설정한다 (`IMP-009` A안 최소 경계, `IMP-015` 연결 지점).</summary>
+        public void SetPendingEnemyQueueCount(int count)
+        {
+            if (count < 0) throw new System.ArgumentOutOfRangeException(nameof(count), count, "pending enemy queue count must be >= 0");
+            _pendingReserveEnemyCount = count;
+        }
 
         /// <summary>다음 Wave 적을 예약한다 (전투를 만드는 쪽이 Encounters 순서대로). 배치는 중간 Wave를 끝낸 턴 종료 뒤 (D-72).</summary>
         public void QueueWave(params RuntimeEnemy[] enemies) => _pendingWaves.Add(enemies);
@@ -624,7 +688,43 @@ namespace DarkLegion.Core
         /// <summary>현재 상태로 승패 판정 (플레이어·적 목록 사용).</summary>
         public BattleOutcome EvaluateOutcome()
         {
-            return EvaluateOutcome(Player != null ? Player.CurrentHP : 1, LivingEnemyCount);
+            int playerHp = Player != null ? (Player.IsDead ? 0 : Player.CurrentHP) : 1;
+            return EvaluateOutcome(playerHp, LivingEnemyCount);
+        }
+
+        private bool HasAnyEnemyRecord()
+        {
+            if (Enemies.Count > 0) return true;
+            foreach (var u in Graveyard)
+                if (u is RuntimeEnemy) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// 보스 전투에서 보스 본체가 모두 사망 확정되었는지 (`IMP-009` C안, `RD-05` `RD05-V02`).
+        /// 일반 적 전투에서는 항상 false를 반환하며 특정 콘텐츠 ID나 층 번호를 하드코딩하지 않는다.
+        /// </summary>
+        private bool IsBossDefeated()
+        {
+            bool hasBoss = false;
+            foreach (var e in Enemies)
+            {
+                if (!e.IsBoss) continue;
+                hasBoss = true;
+                if (!e.IsDead) return false;
+            }
+            if (!hasBoss)
+            {
+                foreach (var u in Graveyard)
+                {
+                    if (u is RuntimeEnemy deadEnemy && deadEnemy.IsBoss)
+                    {
+                        hasBoss = true;
+                        break;
+                    }
+                }
+            }
+            return hasBoss;
         }
 
         public void BeginTurn()
@@ -683,14 +783,27 @@ namespace DarkLegion.Core
             foreach (var action in _afterTurnEndTicks) action();
             _afterTurnEndTicks.Clear();
             if (Player != null) Player.Deck.EndTurn();
-            var outcome = EvaluateOutcome();
+            bool canResolveOutcome = Queue.EmergencyStopped
+                || (Player != null && (Player.IsDead || Player.CurrentHP <= 0))
+                || HasAnyEnemyRecord()
+                || Turn >= BattleLimits.MaxTurnCount;
+            var outcome = canResolveOutcome ? EvaluateOutcome() : Outcome;
             // 중간 Wave를 끝낸 턴: 턴 종료가 끝난 뒤 다음 Wave (D-72). 30턴 패배는 위에서 먼저 정해진다
             if (outcome == BattleOutcome.None && LivingEnemyCount == 0 && _pendingWaves.Count > 0) AdvanceWave();
             return outcome;
         }
 
-        /// <summary>전투가 끝나면 상태이상을 전부 지운다 (Poison 포함, D-08). Wave 전환에서는 부르지 않는다.</summary>
+        /// <summary>
+        /// 전투가 끝나면 상태이상을 전부 지운다 (Poison 포함, D-08). Wave 전환에서는 부르지 않는다.
+        /// 전투가 이미 종료(승리·패배·비상 중단)된 상태이면 세션 수명 정리(<see cref="CloseSession"/>)도 멱등하게 수행한다 (`IMP-009`).
+        /// </summary>
         public void EndBattleCleanup()
+        {
+            ClearBattleTemporaryState();
+            if (IsBattleEnded) CloseSession();
+        }
+
+        private void ClearBattleTemporaryState()
         {
             foreach (var a in Allies) a.Statuses.ClearAll();
             foreach (var e in Enemies) e.Statuses.ClearAll();
@@ -698,37 +811,86 @@ namespace DarkLegion.Core
             {
                 Player.Statuses.ClearAll();
                 Player.NextTurnCrystal = 0; // 다음 턴 Crystal은 전투 안에서만 (D-70)
+                Player.CorruptChaliceBurn = 0;
             }
+            PendingDeathCrownDamage = 0;
+            ClearPendingChoices();
+            PendingDiscards = 0;
+        }
+
+        /// <summary>비상 중단 Finish 등에서 휘발성 훅·대기열·선택을 비우되 세션 조회/결과 코드는 보존한다.</summary>
+        internal void CleanupVolatileBattleHooks()
+        {
+            ClearPendingChoices();
+            PendingDiscards = 0;
+            _deathDrawWatchers.Clear();
+            _beforeTurnEndTicks.Clear();
+            _afterTurnEndTicks.Clear();
+            Intents.Clear();
+            _brains.Clear();
+            _bossBrains.Clear();
+            _pendingWaves.Clear();
+            _pendingReserveEnemyCount = 0;
+            Queue.ClearPending();
         }
 
         /// <summary>
-        /// 승패 판정 진입점 (`06` §13.1 끝, `RD-01` D-91). 적이 모두 죽으면 승리, 플레이어 HP ≤ 0이면 패배,
-        /// 30턴째 턴 종료에도 끝나지 않으면 패배 (`03` §2 노드 30턴 초과).
-        /// 큐 비상 중단은 정상 패배와 분리하여 <see cref="BattleOutcome.EmergencyStopped"/>로 확정한다 (`RD-05` §15).
-        /// 이미 승리·패배가 잡혀 있어도 비상 중단이 있으면 비상 중단이 우선한다 (`RD05-S02`).
+        /// 전투 세션을 멱등하게 종료하고 구독·워처·대기 큐·선택 요청·세션 ID 수명을 정리한다 (`IMP-009`, `RD-02` §4·§8).
+        /// 결과 화면·진단·최종 JU 배치 조회에 필요한 Outcome·State·HP·Events 기록은 보존한다.
+        /// </summary>
+        public void CloseSession()
+        {
+            if (_sessionClosed) return;
+            _sessionClosed = true;
+            ClearBattleTemporaryState();
+            if (_player != null && _player.Deck != null)
+            {
+                _player.Deck.DrawnToHand -= OnCardDrawn;
+            }
+            CleanupVolatileBattleHooks();
+            AttackBonuses.Clear();
+            Triggers.ClearAllSubscriptions();
+            Ids.EndSession();
+        }
+
+        private void ConfirmOutcome(BattleOutcome outcome)
+        {
+            Outcome = outcome;
+            State = BattleState.End;
+            ClearPendingChoices();
+            PendingDiscards = 0;
+        }
+
+        /// <summary>
+        /// 승패 판정 진입점 (`06` §13.1 끝, `RD-01` D-91, `RD-05` §11).
+        /// 우선순위: EmergencyStopped → Defeat(플레이어 사망 확정) → Victory(보스 본체 사망 또는 일반 적 전멸·대기열 0) → 30턴 패배(B안 호환).
+        /// 대기 중인 큐 액션이 남아 있는 불안정 상태에서는 정상 승패를 조기 확정하지 않는다 (`IMP-009` `LIFE-009-02`).
         /// </summary>
         public BattleOutcome EvaluateOutcome(int playerHp, int livingEnemies)
         {
             if (Queue.EmergencyStopped)
             {
-                Outcome = BattleOutcome.EmergencyStopped;
-                State = BattleState.End;
+                ConfirmOutcome(BattleOutcome.EmergencyStopped);
                 return Outcome;
             }
             if (Outcome != BattleOutcome.None) return Outcome;
-            if (playerHp <= 0)
+            if (Queue.HasPendingActions) return Outcome;
+            if (playerHp <= 0 || (Player != null && Player.IsDead))
             {
-                Outcome = BattleOutcome.Defeat;
+                if (Player != null && playerHp <= 0) Player.MarkDead();
+                ConfirmOutcome(BattleOutcome.Defeat);
+                return Outcome;
             }
-            else if (livingEnemies <= 0 && _pendingWaves.Count == 0)
+            if (IsBossDefeated() || (livingEnemies <= 0 && !HasPendingEnemies))
             {
-                Outcome = BattleOutcome.Victory; // 마지막 Wave까지 끝났을 때만 (D-72)
+                ConfirmOutcome(BattleOutcome.Victory);
+                return Outcome;
             }
-            else if (Turn >= BattleLimits.MaxTurnCount && State == BattleState.TurnEnd)
+            if (Turn >= BattleLimits.MaxTurnCount && State == BattleState.TurnEnd)
             {
-                Outcome = BattleOutcome.Defeat;
+                ConfirmOutcome(BattleOutcome.Defeat);
+                return Outcome;
             }
-            if (Outcome != BattleOutcome.None) State = BattleState.End;
             return Outcome;
         }
     }

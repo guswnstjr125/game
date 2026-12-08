@@ -736,7 +736,9 @@ namespace DarkLegion.Sim.Tests
             Assert.AreEqual("Defeat", report.Status, report.Summary());
             Assert.AreEqual("HPDepleted", report.Reason);
             Assert.AreEqual(0, report.Run.Hp);
-            Assert.AreEqual("F2-N3", report.Run.NextNode);
+            // IMP-009 C안(RD05-V02): F1-N9 보스 본체 사망 즉시 승리(15턴 HP 30 vs 기존 19턴 HP 15)로
+            // F2-N3 이벤트를 HP 4로 통과한 뒤 F2-N4 전투에서 HPDepleted 패배한다. SaveFailed는 발생하지 않는다.
+            Assert.AreEqual("F2-N4", report.Run.NextNode);
         }
 
         [Test]

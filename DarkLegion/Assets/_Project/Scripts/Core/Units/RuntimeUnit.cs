@@ -42,7 +42,12 @@ namespace DarkLegion.Core
         public RuntimeStat Attack { get; }
         public RuntimeStat Defense { get; }
 
-        public int CurrentHP { get; set; }
+        private int _currentHp;
+        public virtual int CurrentHP
+        {
+            get => _currentHp;
+            set => _currentHp = value;
+        }
         /// <summary>일반분과 Enemy Phase분의 합 (`01` D-78). 직접 대입은 그 양을 일반분으로 둔다.</summary>
         public int Shield
         {
@@ -142,6 +147,17 @@ namespace DarkLegion.Core
         /// 다음 턴 시작에 이 만큼만 걷어 내고 Burn 2를 다시 건다. 다른 출처의 Burn은 남긴다.
         /// </summary>
         internal int CorruptChaliceBurn;
+
+        /// <summary>플레이어 HP가 0 이하가 되는 순간 즉시 사망 확정한다 (`RD-05` `RD05-V07`, `U05-10`).</summary>
+        public override int CurrentHP
+        {
+            get => base.CurrentHP;
+            set
+            {
+                base.CurrentHP = value;
+                if (value <= 0) MarkDead();
+            }
+        }
 
         /// <summary>충전 추가. 최대 3을 넘지 않는다.</summary>
         public void GainFusionCharge(int amount) => FusionCharge = System.Math.Min(FusionSystem.MaxCharge, FusionCharge + amount);
