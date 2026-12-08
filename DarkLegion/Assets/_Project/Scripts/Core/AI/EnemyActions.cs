@@ -187,8 +187,28 @@ namespace DarkLegion.Core
 
         /// <summary>
         /// 단일 대상. preferWithout이 있으면 그 상태가 없는 아군을 먼저 고른다 (`12` §7 상태이상 부여 대상 우선).
+        /// 일반 적·하수인 경로: 대상 가능 아군이 없으면 플레이어 (F30).
         /// </summary>
         public static RuntimeUnit SingleTarget(BattleContext ctx, string rule, StatusType? preferWithout = null)
+        {
+            var chosen = PickTargetableAlly(ctx, rule, preferWithout);
+            return chosen ?? ctx.Player;
+        }
+
+        /// <summary>
+        /// 보스 본체 기본 공격 대상 (`RD04-T03` / PM-02).
+        /// 살아 있는 아군이 1마리라도 있으면 플레이어는 후보가 아니다(대상 지정 가능 여부와 무관).
+        /// 살아 있는 아군은 있으나 유효 대상이 없으면 null(대상 없음). 일반 적 AI는 변경하지 않는다.
+        /// </summary>
+        public static RuntimeUnit BossBasicAttackTarget(BattleContext ctx, string rule)
+        {
+            bool livingAlly = ctx.Allies.Any(a => a != null && !a.IsDead);
+            var chosen = PickTargetableAlly(ctx, rule, preferWithout: null);
+            if (chosen != null) return chosen;
+            return livingAlly ? null : ctx.Player;
+        }
+
+        private static RuntimeUnit PickTargetableAlly(BattleContext ctx, string rule, StatusType? preferWithout)
         {
             var allies = ctx.Allies.Where(a => a.IsTargetable).ToList();
             if (preferWithout.HasValue)
@@ -196,7 +216,7 @@ namespace DarkLegion.Core
                 var without = allies.Where(a => !a.Statuses.Has(preferWithout.Value)).ToList();
                 if (without.Count > 0) allies = without;
             }
-            if (allies.Count == 0) return ctx.Player;
+            if (allies.Count == 0) return null;
             var taunt = allies.FirstOrDefault(a => MonsterEffects.HasTaunt(ctx, a));
             if (taunt != null) return taunt;
             switch (rule)
@@ -211,9 +231,9 @@ namespace DarkLegion.Core
                         var u = ctx.Field.At(TeamType.Player, (SlotPosition)i);
                         if (u != null && u.IsTargetable) return u;
                     }
-                    return ctx.Field.FrontLine(TeamType.Player) ?? ctx.Player;
+                    return ctx.Field.FrontLine(TeamType.Player);
                 default:
-                    return ctx.Field.FrontLine(TeamType.Player) ?? ctx.Player;
+                    return ctx.Field.FrontLine(TeamType.Player);
             }
         }
 
@@ -232,8 +252,15 @@ namespace DarkLegion.Core
             switch (d.ActionType)
             {
                 case "Attack":
-                    Hit(ctx, self, SingleTarget(ctx, d.Target), d.Value, d.PenetrationRate);
+                {
+                    // 보스 본체 기본 공격만 RD04-T03. 특수(LifeSteal 등)·일반 적은 SingleTarget 유지.
+                    var target = self.IsBoss
+                        ? BossBasicAttackTarget(ctx, d.Target)
+                        : SingleTarget(ctx, d.Target);
+                    if (target != null)
+                        Hit(ctx, self, target, d.Value, d.PenetrationRate);
                     break;
+                }
                 case "Attack+Status":
                 {
                     var t = SingleTarget(ctx, d.Target, Parse(d.Status));

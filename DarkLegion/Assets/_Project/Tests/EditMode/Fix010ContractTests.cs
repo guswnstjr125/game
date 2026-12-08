@@ -143,26 +143,60 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void FIX010_02_BossBasicAttack_TargetsPlayer_WhenNoTargetableAllies()
+        public void FINAL010_01_BossBasicAttack_PlayerOnly_WhenZeroLivingAllies()
         {
+            // RD04-T03 / PM-02: 살아 있는 아군 0일 때만 플레이어. Untargetable 생존도 플레이어 불가.
             var ctx = NewBattle(104);
             Assert.IsTrue(ctx.Field.PlaceBoss(Boss("B0"), ctx));
 
-            // 생존 아군 0체 → 플레이어
-            var t0 = EnemyAi.SingleTarget(ctx, "Front");
-            Assert.AreSame(ctx.Player, t0, "RD04-T03: 아군 0 → 플레이어");
+            Assert.AreSame(ctx.Player, EnemyAi.BossBasicAttackTarget(ctx, "Front"), "아군 0 → 플레이어");
+            // 일반 적 AI는 기존대로 아군 0 → 플레이어 (변경 없음)
+            Assert.AreSame(ctx.Player, EnemyAi.SingleTarget(ctx, "Front"));
 
             var ghost = Ally("U");
             Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(ghost, SlotPosition.Front, ctx));
             ctx.Queue.Process();
             ghost.Flags.Untargetable = true;
             Assert.IsFalse(ghost.IsTargetable);
-            var t1 = EnemyAi.SingleTarget(ctx, "Front");
-            Assert.AreSame(ctx.Player, t1, "RD04-T03: Untargetable만 생존 → 플레이어");
+            Assert.IsNull(EnemyAi.BossBasicAttackTarget(ctx, "Front"),
+                "RD04-T03: 살아 있는 Untargetable 아군 → 플레이어 전환 금지(대상 없음)");
+            // 일반 적·하수인은 F30: 대상 가능 아군 없으면 플레이어 가능
+            Assert.AreSame(ctx.Player, EnemyAi.SingleTarget(ctx, "Front"), "일반 적 AI 유지");
 
             ghost.Flags.Untargetable = false;
-            var t2 = EnemyAi.SingleTarget(ctx, "Front");
-            Assert.AreSame(ghost, t2, "대상 가능 아군이 있으면 아군");
+            Assert.AreSame(ghost, EnemyAi.BossBasicAttackTarget(ctx, "Front"), "대상 가능 아군 → 아군");
+        }
+
+        [Test]
+        public void FINAL010_02_DuplicateAllySummon_NoSideEffects()
+        {
+            var ctx = NewBattle(108);
+            var a = Ally("DUP");
+            Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(a, SlotPosition.Front, ctx));
+            // 큐 처리 전 동일 개체 재요청
+            var beforePending = FieldSnapshot(ctx);
+            Assert.AreEqual(SummonResult.RejectedOccupied,
+                ctx.Field.TrySummonAlly(a, SlotPosition.Middle, ctx), "대기 중 동일 개체 재요청");
+            CollectionAssert.AreEqual(beforePending, FieldSnapshot(ctx));
+            Assert.AreEqual(1, ctx.Queue.PendingCount);
+
+            ctx.Queue.Process();
+            Assert.AreEqual(SlotPosition.Front, ctx.Field.PositionOf(a));
+            var beforePlaced = FieldSnapshot(ctx);
+            Assert.AreEqual(SummonResult.RejectedOccupied,
+                ctx.Field.TrySummonAlly(a, SlotPosition.Middle, ctx), "배치된 개체 빈 칸 재배치");
+            CollectionAssert.AreEqual(beforePlaced, FieldSnapshot(ctx));
+
+            // 이전 세션 개체 재사용
+            ctx.CloseSession();
+            Assert.IsTrue(a.EntityId.HasValue, "종료 후에도 진단용 EntityId 보존");
+            var ctx2 = NewBattle(109);
+            var beforeStale = FieldSnapshot(ctx2);
+            Assert.AreEqual(SummonResult.RejectedOccupied,
+                ctx2.Field.TrySummonAlly(a, null, ctx2), "이전 세션 EntityId 재사용 거부");
+            CollectionAssert.AreEqual(beforeStale, FieldSnapshot(ctx2));
+            Assert.AreEqual(0, ctx2.Allies.Count);
+            Assert.IsFalse(ctx2.Ids.ValidateEntityReference(a.EntityId.Value).IsValid);
         }
 
         // ---------- FIX-010-03 ----------

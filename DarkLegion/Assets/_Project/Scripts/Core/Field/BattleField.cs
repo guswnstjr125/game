@@ -41,6 +41,9 @@ namespace DarkLegion.Core
         private readonly RuntimeUnit[] _allies = new RuntimeUnit[AllySlotCount];
         private readonly RuntimeUnit[] _enemies = new RuntimeUnit[EnemySlotCount];
         private readonly bool[] _allyReserved = new bool[AllySlotCount];
+        /// <summary>SummonAction 대기 중인 동일 아군 개체. 중복 예약 방지 (FINAL-010-02).</summary>
+        private readonly System.Collections.Generic.HashSet<RuntimeMonster> _queuedAllySummons =
+            new System.Collections.Generic.HashSet<RuntimeMonster>();
         private RuntimeMonster _pendingToken;
 
         /// <summary>슬롯 밖 독립 보스 본체. 일반 적 슬롯을 점유하지 않는다.</summary>
@@ -103,7 +106,15 @@ namespace DarkLegion.Core
         /// </summary>
         public SummonResult TrySummonAlly(RuntimeMonster monster, SlotPosition? position, BattleContext context)
         {
-            if (context.BlocksNormalInput) return SummonResult.RejectedFullField;
+            if (monster == null || context == null) return SummonResult.RejectedFullField;
+            if (context.BlocksNormalInput || context.IsSessionClosed || !context.Ids.IsActive)
+                return SummonResult.RejectedFullField;
+            // 동일 개체 재배치·대기 중 재요청·이전 세션 EntityId 재사용 거부 (FINAL-010-02).
+            if (PositionOf(monster).HasValue
+                || context.Allies.Contains(monster)
+                || _queuedAllySummons.Contains(monster)
+                || monster.EntityId.HasValue)
+                return SummonResult.RejectedOccupied;
             int index;
             if (position.HasValue)
             {
@@ -117,6 +128,7 @@ namespace DarkLegion.Core
                 if (index < 0) return SummonResult.RejectedFullField;
             }
             _allyReserved[index] = true;
+            _queuedAllySummons.Add(monster);
             context.Queue.EnqueueMain(new SummonAction { Unit = monster, Position = (SlotPosition)index });
             return SummonResult.Placed;
         }
@@ -269,7 +281,11 @@ namespace DarkLegion.Core
             slots[index] = unit;
             if (unit.Team != TeamType.Enemy) _allyReserved[index] = false;
             unit.PositionDefBonus = 0;
-            if (unit is RuntimeMonster m && !context.Allies.Contains(m)) context.Allies.Add(m);
+            if (unit is RuntimeMonster m)
+            {
+                _queuedAllySummons.Remove(m);
+                if (!context.Allies.Contains(m)) context.Allies.Add(m);
+            }
             if (unit is RuntimeEnemy e && !context.Enemies.Contains(e)) context.Enemies.Add(e);
         }
 
