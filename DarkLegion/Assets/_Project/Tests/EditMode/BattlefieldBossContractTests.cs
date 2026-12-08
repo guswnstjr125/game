@@ -228,6 +228,7 @@ namespace DarkLegion.Tests.EditMode
             ctx.CloseSession();
             Assert.IsFalse(ctx.Ids.IsActive);
             Assert.IsFalse(ctx.Ids.ValidateEntityReference(id).IsValid);
+            Assert.IsNull(ctx.Field.Boss, "FIX-010-01: 세션 종료 후 독립 보스 참조 정리");
         }
     }
 }

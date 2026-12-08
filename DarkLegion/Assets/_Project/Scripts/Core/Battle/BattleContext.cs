@@ -838,6 +838,8 @@ namespace DarkLegion.Core
         {
             foreach (var a in Allies) a.Statuses.ClearAll();
             foreach (var e in Enemies) e.Statuses.ClearAll();
+            // 사망해 Graveyard로 옮긴 독립 보스·유닛 상태이상도 전투 종료 시 정리 (FIX-010-01, D-08).
+            foreach (var u in Graveyard) u.Statuses.ClearAll();
             if (Player != null)
             {
                 Player.Statuses.ClearAll();
@@ -887,6 +889,8 @@ namespace DarkLegion.Core
             CleanupVolatileBattleHooks();
             AttackBonuses.Clear();
             Triggers.ClearAllSubscriptions();
+            // 독립 보스 필드 참조 정리. Enemies/Graveyard·Events·Outcome은 진단·결과 화면용으로 유지 (FIX-010-01).
+            Field.ClearSessionBossReference();
             Ids.EndSession();
         }
 

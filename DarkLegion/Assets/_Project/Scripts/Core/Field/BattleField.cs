@@ -157,6 +157,8 @@ namespace DarkLegion.Core
         public bool PlaceEnemy(RuntimeEnemy enemy, SlotPosition? position, BattleContext context)
         {
             if (enemy == null || enemy.IsBoss) return false;
+            if (context == null || context.IsSessionClosed || !context.Ids.IsActive) return false;
+            if (ReferenceEquals(enemy, Boss) || PositionOf(enemy).HasValue) return false;
             int index;
             if (position.HasValue)
             {
@@ -192,13 +194,21 @@ namespace DarkLegion.Core
         public bool PlaceBoss(RuntimeEnemy boss, BattleContext context)
         {
             if (boss == null || !boss.IsBoss) return false;
+            if (context == null || context.IsSessionClosed || !context.Ids.IsActive) return false;
             if (Boss != null) return false;
             if (PositionOf(boss).HasValue) return false;
+            if (boss.EntityId.HasValue) return false;
             context.Ids.RegisterUnit(boss, BattleEntityOrigin.BossSpawn, null);
             Boss = boss;
             boss.PositionDefBonus = 0;
             if (!context.Enemies.Contains(boss)) context.Enemies.Add(boss);
             return true;
+        }
+
+        /// <summary>세션 종료 시 독립 보스 필드 참조만 끊는다. 진단용 유닛·사건 기록은 호출측이 보존한다 (FIX-010-01).</summary>
+        internal void ClearSessionBossReference()
+        {
+            Boss = null;
         }
 
         /// <summary>아군을 인접한 빈 칸으로 옮길 수 있는지.</summary>
