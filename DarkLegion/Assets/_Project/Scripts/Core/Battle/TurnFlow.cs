@@ -77,9 +77,7 @@ namespace DarkLegion.Core
                     var target = ctx.IsValidLiveUnit(m.AttackTarget, requireTargetable: true)
                         ? m.AttackTarget : DefaultAllyTarget(ctx);
                     if (target == null) break;
-                    if (!m.TryConsumeAttack()) break;
-                    MonsterEffects.Attack(ctx, m, target, attackSequence);
-                    ctx.Queue.Process();
+                    if (!ctx.ResolveAttack(m, target, attackSequence)) break;
                     if (ctx.EvaluateOutcome() != BattleOutcome.None) return ctx.Outcome;
                 }
             }
