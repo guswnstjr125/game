@@ -114,7 +114,12 @@ namespace DarkLegion.Core
                     if (attacker.IsDead) return;
                     c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "PoisonThorn", x =>
                     {
-                        if (!attacker.IsDead) attacker.Statuses.Apply(StatusType.Poison, 1, x);
+                        if (attacker.IsDead)
+                        {
+                            x.RecordInvalidTarget("PoisonThorn", attacker);
+                            return;
+                        }
+                        attacker.Statuses.Apply(StatusType.Poison, 1, x);
                     }));
                 };
             }
@@ -184,7 +189,15 @@ namespace DarkLegion.Core
                     gained.TryGetValue(attacker, out int n);
                     if (n >= ClawMaxBonus) return;
                     gained[attacker] = n + 1;
-                    c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "BeastClaw", x => attacker.Attack.AdditiveModifier += 1));
+                    c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "BeastClaw", x =>
+                    {
+                        if (attacker.IsDead)
+                        {
+                            x.RecordInvalidTarget("BeastClaw", attacker);
+                            return;
+                        }
+                        attacker.Attack.AdditiveModifier += 1;
+                    }));
                 };
             }
         }

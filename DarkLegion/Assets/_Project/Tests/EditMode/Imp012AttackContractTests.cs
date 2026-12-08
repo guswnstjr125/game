@@ -420,7 +420,8 @@ namespace DarkLegion.Tests.EditMode
 
             _ctx.EndPlayerTurn();
 
-            Assert.AreEqual(13, a.CurrentHP);
+            // IMP-013 / RD05-C02: 개별 공격 시 반격 7(8−1) + 적 턴 공격 7(방어 보호막 미지급) = 14 → 20−14=6
+            Assert.AreEqual(6, a.CurrentHP);
             Assert.AreEqual(1, a.AttacksConsumedThisTurn);
         }
 
@@ -446,12 +447,14 @@ namespace DarkLegion.Tests.EditMode
             _ctx.StartPlayerTurn();
             AssertAccepted(a, hitter);
             _ctx.EndPlayerTurn();
-            Assert.AreEqual(10, a.CurrentHP, "공격한 턴만 보호막 미지급");
+            // IMP-013 / RD05-C02: 공격 턴 반격 7 + 적 턴 공격 7(보호막 미지급) → 17−14=3
+            Assert.AreEqual(3, a.CurrentHP, "공격한 턴만 보호막 미지급");
 
             _ctx.StartPlayerTurn();
             Assert.IsTrue(_ctx.SetCommand(a, UnitCommand.Defend));
             _ctx.EndPlayerTurn();
-            Assert.AreEqual(7, a.CurrentHP, "다음 턴에는 다시 지급");
+            // 다음 턴 방어 보호막 4(3+1) 재지급 → 7−4=3 감소 → 3−3=0 (보호막 미지급 시 -4)
+            Assert.AreEqual(0, a.CurrentHP, "다음 턴에는 다시 지급");
         }
     }
 }

@@ -110,7 +110,8 @@ namespace DarkLegion.Core
         Summon = 7,
         Sacrifice = 8,
         EnemyAction = 9,
-        Diagnostic = 10
+        Diagnostic = 10,
+        Reflect = 11
     }
 
     /// <summary>JU를 만든 입력 기록 (`RD-01` §4.3). 불변 값이며 시각·프레임·객체 주소를 담지 않는다.</summary>

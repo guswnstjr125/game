@@ -527,6 +527,28 @@ namespace DarkLegion.Core
             }
         }
 
+        internal void RecordInvalidTarget(string actionCode, RuntimeUnit target, int? explicitCause = null)
+        {
+            RecordDiagnostic($"InvalidTarget:{actionCode}", target, explicitCause);
+        }
+
+        internal void RecordDiagnostic(string detailCode, RuntimeUnit target = null, int? explicitCause = null)
+        {
+            if (!Events.HasActiveJu) return;
+            int? cause = explicitCause ?? Events.CurrentCauseSequence;
+            BattleEntityId? targetId = target != null && target.EntityId.HasValue && target.EntityId.Value.SessionId.Equals(SessionId)
+                ? target.EntityId
+                : null;
+            Events.RecordEvent(
+                stage: cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                kind: BattleEventKind.Diagnostic,
+                source: BattleEventSource.Diagnostic,
+                causeSequence: cause,
+                targetEntityId: targetId,
+                afterValue: target?.CurrentHP,
+                detailCode: detailCode);
+        }
+
         /// <summary>
         /// 회복: 최대 HP를 넘지 않는다. CannotHeal이면 무시.
         /// 사망 확정된 개체(특히 HP ≤ 0 플레이어)에 대한 회복은 무효이며, 활성 JU 안에서는 대상 무효 진단 사건을 기록한다 (`RD-05` `RD05-V07`·`X12`, `T5-40`·`T5-62`).
@@ -537,21 +559,7 @@ namespace DarkLegion.Core
             if (unit is RuntimePlayer && unit.CurrentHP <= 0) unit.MarkDead();
             if (unit == null || unit.IsDead)
             {
-                if (Events.HasActiveJu)
-                {
-                    int? cause = Events.CurrentCauseSequence;
-                    BattleEntityId? targetId = unit != null && unit.EntityId.HasValue && unit.EntityId.Value.SessionId.Equals(SessionId)
-                        ? unit.EntityId
-                        : null;
-                    Events.RecordEvent(
-                        stage: cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
-                        kind: BattleEventKind.Diagnostic,
-                        source: BattleEventSource.Diagnostic,
-                        causeSequence: cause,
-                        targetEntityId: targetId,
-                        afterValue: unit?.CurrentHP,
-                        detailCode: "InvalidTarget:Heal");
-                }
+                RecordInvalidTarget("Heal", unit);
                 return;
             }
             if (unit.Flags.CannotHeal) return;

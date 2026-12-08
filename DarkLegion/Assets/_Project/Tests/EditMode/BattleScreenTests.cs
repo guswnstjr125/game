@@ -170,9 +170,9 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual("방어", session.Capture().Allies[0].CommandLabel);
 
             Assert.IsTrue(session.TryEndTurn());
-            // IMP-011 / RD05-R10: 안내에서 소환한 턴에는 기본 공격 불가. 변경 전: 구울이 앞 적에 1 피해(14→13).
-            Assert.AreEqual(14, session.Context.Field.At(TeamType.Enemy, SlotPosition.Front).CurrentHP);
-            Assert.AreEqual(14, session.Context.Field.At(TeamType.Enemy, SlotPosition.Middle).CurrentHP);
+            // IMP-011 / RD05-R10: 소환 턴 기본 공격 불가. IMP-013 / RD05-C02·N04: 두 적 직접 공격 시 소환 턴 아군(ATK 3) 반격(3-1=2) → 각 14-2=12.
+            Assert.AreEqual(12, session.Context.Field.At(TeamType.Enemy, SlotPosition.Front).CurrentHP);
+            Assert.AreEqual(12, session.Context.Field.At(TeamType.Enemy, SlotPosition.Middle).CurrentHP);
             Assert.AreEqual(2, session.Context.Turn);
             Assert.AreEqual(4, session.TutorialStep);
         }
@@ -198,9 +198,9 @@ namespace DarkLegion.Tests.EditMode
             var back = session.Context.Enemies.Single(e => session.Context.Field.PositionOf(e) == SlotPosition.Middle);
             Assert.IsTrue(session.TrySetAttackTarget(Ally(session, "NEC_MON_001").UnitId, front.UnitId));
             Assert.IsTrue(session.TryEndTurn());
-            // IMP-011 / RD05-R10: 소환 턴 기본 공격 불가. 변경 전: 뼈+구울 합 3 피해(14→11).
-            Assert.AreEqual(14, front.CurrentHP);
-            Assert.AreEqual(14, back.CurrentHP);
+            // IMP-011 / RD05-R10: 소환 턴 기본 공격 불가. IMP-013 / RD05-C02·N04: 두 적 직접 공격 시 소환 턴 아군(ATK 3) 반격(3-1=2) → 각 14-2=12.
+            Assert.AreEqual(12, front.CurrentHP);
+            Assert.AreEqual(12, back.CurrentHP);
             Assert.AreEqual(2, session.Context.Turn);
             Assert.AreEqual(3, session.Context.Player.CurrentCrystal, "턴 시작 MaxCrystal 3");
             var snap = session.Capture();

@@ -258,13 +258,13 @@ namespace DarkLegion.Core
                         ? BossBasicAttackTarget(ctx, d.Target)
                         : SingleTarget(ctx, d.Target);
                     if (target != null)
-                        Hit(ctx, self, target, d.Value, d.PenetrationRate);
+                        Hit(ctx, self, target, d.Value, d.PenetrationRate, isDirectAttack: true, eventSource: BattleEventSource.DirectAttack);
                     break;
                 }
                 case "Attack+Status":
                 {
                     var t = SingleTarget(ctx, d.Target, Parse(d.Status));
-                    Hit(ctx, self, t, d.Value);
+                    Hit(ctx, self, t, d.Value, isDirectAttack: false, eventSource: BattleEventSource.EnemyAction);
                     ctx.Queue.EnqueueMain(Fx("EnemyStatus", x =>
                     {
                         if (!t.IsDead) t.Statuses.Apply(Parse(d.Status), d.Duration, x);
@@ -275,7 +275,11 @@ namespace DarkLegion.Core
                 case "AoE+SelfDeath":
                     foreach (var t in AllTargets(ctx))
                     {
-                        ctx.Queue.EnqueueMain(new DamageAction { Source = self, Target = t, BaseDamage = (int)d.Value, IsEnemyAttack = true });
+                        ctx.Queue.EnqueueMain(new DamageAction
+                        {
+                            Source = self, Target = t, BaseDamage = (int)d.Value,
+                            IsEnemyAttack = true, IsArea = true, EventSource = BattleEventSource.Area
+                        });
                     }
                     if (d.ActionType == "AoE+SelfDeath")
                     {
@@ -325,7 +329,11 @@ namespace DarkLegion.Core
                 {
                     var target = SingleTarget(ctx, d.Target);
                     if (target != null && AtOrBelowHpPct(target, (int)d.Value))
-                        ctx.Queue.EnqueueMain(new DamageAction { Source = self, Target = target, BaseDamage = target.CurrentHP, IsStatusTick = true, IgnoreShield = true });
+                        ctx.Queue.EnqueueMain(new DamageAction
+                        {
+                            Source = self, Target = target, BaseDamage = target.CurrentHP,
+                            IsStatusTick = true, IgnoreShield = true, EventSource = BattleEventSource.EnemyAction
+                        });
                     break;
                 }
                 case "CrystalDrain":
@@ -343,7 +351,7 @@ namespace DarkLegion.Core
                 case "LifeSteal":
                 {
                     var t = SingleTarget(ctx, d.Target);
-                    var hit = Hit(ctx, self, t, d.Value);
+                    var hit = Hit(ctx, self, t, d.Value, isDirectAttack: false, eventSource: BattleEventSource.EnemyAction);
                     // 회복은 실제로 깎인 HP만. HP 4에 피해 8이면 4이고, 0 아래는 넣지 않는다 (32 BOSS-03).
                     ctx.Queue.EnqueueMain(Fx("EnemyDrain", x => x.Heal(self, (int)System.Math.Floor(HpActuallyLost(t, hit.LastDealt) * d.DrainRatio))));
                     break;
@@ -372,9 +380,22 @@ namespace DarkLegion.Core
             return lost > 0 ? lost : 0;
         }
 
-        private static DamageAction Hit(BattleContext ctx, RuntimeEnemy self, RuntimeUnit target, double multiplier, float penetration = 0)
+        private static DamageAction Hit(
+            BattleContext ctx, RuntimeEnemy self, RuntimeUnit target,
+            double multiplier, float penetration = 0,
+            bool isDirectAttack = false, BattleEventSource? eventSource = null)
         {
-            var hit = new DamageAction { Source = self, Target = target, BaseDamage = self.Attack.FinalValue, Multiplier = multiplier, PenetrationRate = penetration, IsEnemyAttack = true };
+            var hit = new DamageAction
+            {
+                Source = self,
+                Target = target,
+                BaseDamage = self.Attack.FinalValue,
+                Multiplier = multiplier,
+                PenetrationRate = penetration,
+                IsEnemyAttack = true,
+                IsDirectAttack = isDirectAttack,
+                EventSource = eventSource
+            };
             ctx.Queue.EnqueueMain(hit);
             return hit;
         }

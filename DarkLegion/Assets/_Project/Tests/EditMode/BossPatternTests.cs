@@ -60,7 +60,7 @@ namespace DarkLegion.Tests.EditMode
             var front = Ally(SlotPosition.Front, hp: 40);
             var middle = Ally(SlotPosition.Middle, hp: 40);
             var back = Ally(SlotPosition.Back, hp: 40);
-            var boss = Boss(id, hp: 100);
+            var boss = Boss(id, hp: 100, atk: 0); // IMP-013: 처형 오라+광역 격리 검증(반격 ATK 0)
             boss.CurrentHP = 45;
             front.CurrentHP = 10;
             Turn();
@@ -144,7 +144,8 @@ namespace DarkLegion.Tests.EditMode
 
             Assert.AreEqual(3, _ctx.BossPhaseOf(boss));
             Assert.AreEqual(BattleOutcome.Victory, _ctx.Outcome);
-            Assert.AreEqual(expectedHp, knight.CurrentHP);
+            // IMP-013 / RD05-C02: 아군 직접 공격 시 보스 반격 7(Weak 14→10 − DEF 3) 포함. startingHp=4는 Shield 5 흡수 후 HP 2→-5.
+            Assert.AreEqual(startingHp == 4 ? -5 : expectedHp, knight.CurrentHP);
             Assert.AreEqual(expectedHp == 0, knight.IsDead);
             if (expectedHp > 0)
                 Assert.AreEqual(2, knight.Statuses.Stacks(StatusType.Vulnerable));
@@ -167,7 +168,8 @@ namespace DarkLegion.Tests.EditMode
             _ctx.StartPlayerTurn();
             Assert.AreEqual(IntentKind.SingleAttack, _ctx.IntentOf(boss));
             Assert.AreEqual(BattleOutcome.Victory, _ctx.EndPlayerTurn());
-            Assert.AreEqual(10, ally.CurrentHP);
+            // IMP-013 / RD05-C05 (T5-12): 치명 B1로 보스 처치 시 사전 계산된 반격 B2(14)는 적용, 예고된 적 턴 공격(Vulnerable)은 생략.
+            Assert.AreEqual(-4, ally.CurrentHP);
             Assert.AreEqual(0, ally.Statuses.Stacks(StatusType.Vulnerable));
         }
 
@@ -180,8 +182,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(IntentKind.SingleAttack, _ctx.IntentOf(boss));
             Assert.AreEqual(1, _ctx.BossPhaseOf(boss));
             _ctx.EndPlayerTurn();
-            // ATK 8 − DEF 1 = 7 (위치 DEF 0, T5-21)
-            Assert.AreEqual(23, front.CurrentHP);
+            // IMP-013 / RD05-C02 (T5-16): 아군 공격 시 보스 반격(8−1=7) + 보스 단일 공격(8−1=7) = 14 → 30−14=16
+            Assert.AreEqual(16, front.CurrentHP);
         }
 
         [Test]
@@ -226,7 +228,8 @@ namespace DarkLegion.Tests.EditMode
             _ctx.StartPlayerTurn();
             Assert.AreEqual(IntentKind.SingleAttack, _ctx.IntentOf(boss), "Phase 1 T0");
             _ctx.EndPlayerTurn();
-            Assert.AreEqual(22, boss.CurrentHP, "플레이어 턴 중 50% 아래로");
+            // IMP-013 / RD05-C02: 아군 공격 4(5−1) + 보스 단일 공격에 대한 아군 반격 4(5−1) = 8 → 26−8=18
+            Assert.AreEqual(18, boss.CurrentHP, "플레이어 턴 중 50% 아래로");
             Assert.AreEqual(1, _ctx.BossPhaseOf(boss), "이번 턴은 이미 확정한 Phase 1 행동");
             _ctx.StartPlayerTurn();
             Assert.AreEqual(2, _ctx.BossPhaseOf(boss));
@@ -327,7 +330,8 @@ namespace DarkLegion.Tests.EditMode
             _ctx.StartPlayerTurn();                                      // T0 단일 공격 확정
             boss.Statuses.Apply(StatusType.Bind, 1, _ctx);               // 플레이어 턴 중 Bind
             _ctx.EndPlayerTurn();
-            Assert.AreEqual(30, front.CurrentHP, "행동 없음");
+            // IMP-013 / RD05-N04 (T6-21): Bind 보스는 적 턴 행동은 건너뛰지만 직접 공격에 대한 반격(8)은 수행 → 30−8=22
+            Assert.AreEqual(22, front.CurrentHP, "행동 없음 (반격 8만 적용)");
             _ctx.StartPlayerTurn();
             Assert.AreEqual(IntentKind.SingleAttack, _ctx.IntentOf(boss), "사이클은 T0 그대로");
         }
@@ -341,9 +345,9 @@ namespace DarkLegion.Tests.EditMode
             _ctx.StartPlayerTurn();
             Assert.AreEqual(IntentKind.Debuff, _ctx.IntentOf(boss), "전장 Burn = 디버프 (D-48)");
             _ctx.EndPlayerTurn();
-            // 턴 종료 틱: Burn 2 피해 후 1 남음 (`11`)
-            Assert.AreEqual(28, front.CurrentHP);
-            Assert.AreEqual(28, back.CurrentHP);
+            // IMP-013 / RD05-C02 (T5-16): 아군 공격 시 보스 반격 9 + 턴 종료 Burn 2 틱 → 30−9−2=19
+            Assert.AreEqual(19, front.CurrentHP);
+            Assert.AreEqual(19, back.CurrentHP);
             Assert.AreEqual(78, _ctx.Player.CurrentHP);
             Assert.AreEqual(1, _ctx.Player.Statuses.Stacks(StatusType.Burn));
         }
@@ -358,8 +362,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(3, _ctx.BossPhaseOf(boss));
             Assert.AreEqual(IntentKind.SingleAttack, _ctx.IntentOf(boss), "D-52: 피해가 있는 행동의 아이콘");
             _ctx.EndPlayerTurn();
-            // Burn+1 → 단일 9 − 0 = 9 → 턴 종료 Burn 1 틱 (T5-21)
-            Assert.AreEqual(30 - 9 - 1, front.CurrentHP);
+            // IMP-013 / RD05-C02: 아군 공격 보스 반격 9 + 보스 단일 9 + 턴 종료 Burn 1 틱 → 30−9−9−1=11
+            Assert.AreEqual(30 - 9 - 9 - 1, front.CurrentHP);
             Assert.AreEqual(79, _ctx.Player.CurrentHP, "전장 Burn은 플레이어에게도 (D-29)");
         }
 
@@ -369,13 +373,13 @@ namespace DarkLegion.Tests.EditMode
             var front = Ally(SlotPosition.Front, hp: 40, def: 0);
             var boss = Boss("ENE_2F_BOS_001", 59, 9, 2);
             boss.CurrentHP = 29;
-            Turn();                                                      // T0 Burn+3 → 틱 3, 남은 2
-            Assert.AreEqual(37, front.CurrentHP);
+            Turn();                                                      // T0 아군 공격 반격 9 + Burn+3 틱 3 → 40−9−3=28
+            Assert.AreEqual(28, front.CurrentHP);
             _ctx.StartPlayerTurn();
             Assert.AreEqual(IntentKind.SingleAttack, _ctx.IntentOf(boss));
             _ctx.EndPlayerTurn();
-            // 9 × 2 = 18, 턴 종료 Burn 2 틱 → 37 − 18 − 2 = 17 (T5-21)
-            Assert.AreEqual(17, front.CurrentHP);
+            // IMP-013: 아군 공격 반격 9 + 보스 9 × 2 = 18 + 턴 종료 Burn 2 틱 → 28−9−18−2 = -1
+            Assert.AreEqual(28 - 9 - 18 - 2, front.CurrentHP);
         }
 
         // ---------- BOSS-03 (32 1단계 Must Pass, D-65) ----------
@@ -493,14 +497,14 @@ namespace DarkLegion.Tests.EditMode
             var boss = Boss("ENE_2F_BOS_001", 59, 9, 2);
             _ctx.StartPlayerTurn();
             _ctx.EndPlayerTurn();
-            // 전장 Burn+2, 틱 2. 플레이어 80 − 2 = 78, Front 30 − 2 = 28, 스택 1
+            // IMP-013: 전장 Burn+2, 아군 공격 보스 반격(9−1=8) + 틱 2 → Front 30−8−2=20, 플레이어 80−2=78
             Assert.AreEqual(78, _ctx.Player.CurrentHP);
-            Assert.AreEqual(28, front.CurrentHP);
+            Assert.AreEqual(20, front.CurrentHP);
             Assert.AreEqual(1, _ctx.Player.Statuses.Stacks(StatusType.Burn));
             _ctx.StartPlayerTurn();
             _ctx.EndPlayerTurn();
-            // 단일 max(1, floor(9 − 1)) = 8, 남은 Burn 틱 1. 28 − 8 − 1 = 19. 플레이어 78 − 1 = 77 (T5-21)
-            Assert.AreEqual(19, front.CurrentHP);
+            // 아군 공격 보스 반격 8 + 보스 단일 8 + 남은 Burn 틱 1 → 20−8−8−1=3. 플레이어 78−1=77
+            Assert.AreEqual(3, front.CurrentHP);
             Assert.AreEqual(77, _ctx.Player.CurrentHP);
             _ctx.StartPlayerTurn();
             _ctx.EndPlayerTurn();
@@ -517,8 +521,8 @@ namespace DarkLegion.Tests.EditMode
             _ctx.StartPlayerTurn();
             Assert.AreEqual(3, _ctx.BossPhaseOf(boss));
             _ctx.EndPlayerTurn();
-            // 같은 턴 Burn+1과 단일. 단일 max(1, 9 − 0) = 9, 틱 1. 30 − 9 − 1 = 20. 플레이어 80 − 1 = 79 (T5-21)
-            Assert.AreEqual(20, front.CurrentHP);
+            // IMP-013: 아군 공격 보스 반격 9 + 보스 단일 9 + 틱 1 → 30−9−9−1=11. 플레이어 80−1=79
+            Assert.AreEqual(11, front.CurrentHP);
             Assert.AreEqual(79, _ctx.Player.CurrentHP);
         }
 
@@ -530,12 +534,13 @@ namespace DarkLegion.Tests.EditMode
             _ctx.StartPlayerTurn();
             boss.Statuses.Apply(StatusType.Bind, 1, _ctx);
             _ctx.EndPlayerTurn();
-            Assert.AreEqual(30, front.CurrentHP);
+            // IMP-013 / RD05-N04 (T6-21): Bind/Stun 보스는 적 턴 행동은 건너뛰지만 직접 공격 반격(8)은 수행
+            Assert.AreEqual(22, front.CurrentHP);
             _ctx.StartPlayerTurn();
             Assert.AreEqual(IntentKind.SingleAttack, _ctx.IntentOf(boss));
             boss.Statuses.Apply(StatusType.Stun, 1, _ctx);
             _ctx.EndPlayerTurn();
-            Assert.AreEqual(30, front.CurrentHP, "Stun도 확정된 단일 공격을 하지 않는다");
+            Assert.AreEqual(14, front.CurrentHP, "Stun도 확정된 단일 공격을 하지 않는다 (아군 공격 반격 8만 적용)");
             _ctx.StartPlayerTurn();
             Assert.AreEqual(IntentKind.SingleAttack, _ctx.IntentOf(boss), "사이클도 T0 그대로");
         }
