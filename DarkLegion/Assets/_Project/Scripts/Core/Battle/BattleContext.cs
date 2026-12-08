@@ -57,6 +57,7 @@ namespace DarkLegion.Core
         /// <summary>정상 승패 정산이 Finish에 한 번 적용됐는지. 비상 중단은 정산하지 않으므로 켜지지 않는다 (`RD-01` §6.3).</summary>
         internal bool RunSettlementApplied { get; set; }
         private bool _sessionClosed;
+        private bool _inJudgmentSettlement;
 
         /// <summary>현재 턴 (1부터). <see cref="BeginTurn"/>마다 1 증가.</summary>
         public int Turn { get; private set; }
@@ -107,8 +108,8 @@ namespace DarkLegion.Core
             if (execute == null) throw new System.ArgumentNullException(nameof(execute));
             if (IsReadOnlyCallback) throw new System.InvalidOperationException("cannot start a new judgment unit during read-only callback");
             if (IsSessionClosed) throw new System.InvalidOperationException($"battle session {SessionId} has ended");
-            if (Outcome == BattleOutcome.Victory || Outcome == BattleOutcome.Defeat)
-                throw new System.InvalidOperationException($"battle session {SessionId} has already ended with outcome {Outcome}");
+            if (IsBattleEnded)
+                throw new System.InvalidOperationException($"battle session {SessionId} has already ended with outcome {(Queue.EmergencyStopped ? BattleOutcome.EmergencyStopped : Outcome)}");
 
             if (_choice != null) throw new System.InvalidOperationException("an active choice must be submitted before starting a judgment");
             var judgment = Events.BeginJudgment(input, DataVersion);
@@ -123,7 +124,17 @@ namespace DarkLegion.Core
                     bool playerDeadOrZero = Player != null && (Player.IsDead || Player.CurrentHP <= 0);
                     bool hasCombatContext = hadCombatants || (Player != null && HasAnyEnemyRecord());
                     if (ChoiceEmergencyStopped || playerDeadOrZero || (hasCombatContext && !Queue.HasPendingActions))
-                        EvaluateOutcome();
+                    {
+                        _inJudgmentSettlement = true;
+                        try
+                        {
+                            EvaluateOutcome();
+                        }
+                        finally
+                        {
+                            _inJudgmentSettlement = false;
+                        }
+                    }
                 }
             }
             catch
@@ -644,6 +655,10 @@ namespace DarkLegion.Core
         /// <summary>적 대기열(Q) 잔존 수를 설정한다 (`IMP-009` A안 최소 경계, `IMP-015` 연결 지점).</summary>
         public void SetPendingEnemyQueueCount(int count)
         {
+            if (IsReadOnlyCallback)
+                throw new System.InvalidOperationException("cannot modify pending enemy queue count during read-only callback");
+            if (IsSessionClosed || IsBattleEnded)
+                throw new System.InvalidOperationException($"cannot modify pending enemy queue count after battle session {SessionId} has ended");
             if (count < 0) throw new System.ArgumentOutOfRangeException(nameof(count), count, "pending enemy queue count must be >= 0");
             _pendingReserveEnemyCount = count;
         }
@@ -796,9 +811,16 @@ namespace DarkLegion.Core
         /// <summary>
         /// 전투가 끝나면 상태이상을 전부 지운다 (Poison 포함, D-08). Wave 전환에서는 부르지 않는다.
         /// 전투가 이미 종료(승리·패배·비상 중단)된 상태이면 세션 수명 정리(<see cref="CloseSession"/>)도 멱등하게 수행한다 (`IMP-009`).
+        /// 활성 JU·큐 처리·읽기 전용 콜백 중 재진입은 거부한다 (`FIX-009-03`).
         /// </summary>
         public void EndBattleCleanup()
         {
+            if (IsReadOnlyCallback)
+                throw new System.InvalidOperationException("cannot run battle cleanup during read-only callback");
+            if (Events.HasActiveJu)
+                throw new System.InvalidOperationException("cannot run battle cleanup while a judgment unit is active");
+            if (Queue.IsProcessing)
+                throw new System.InvalidOperationException("cannot run battle cleanup while action queue is processing");
             ClearBattleTemporaryState();
             if (IsBattleEnded) CloseSession();
         }
@@ -818,8 +840,7 @@ namespace DarkLegion.Core
             PendingDiscards = 0;
         }
 
-        /// <summary>비상 중단 Finish 등에서 휘발성 훅·대기열·선택을 비우되 세션 조회/결과 코드는 보존한다.</summary>
-        internal void CleanupVolatileBattleHooks()
+        private void CleanupVolatileBattleHooks()
         {
             ClearPendingChoices();
             PendingDiscards = 0;
@@ -837,9 +858,16 @@ namespace DarkLegion.Core
         /// <summary>
         /// 전투 세션을 멱등하게 종료하고 구독·워처·대기 큐·선택 요청·세션 ID 수명을 정리한다 (`IMP-009`, `RD-02` §4·§8).
         /// 결과 화면·진단·최종 JU 배치 조회에 필요한 Outcome·State·HP·Events 기록은 보존한다.
+        /// 활성 JU·큐 처리·읽기 전용 콜백 중 재진입은 거부한다 (`FIX-009-03`).
         /// </summary>
         public void CloseSession()
         {
+            if (IsReadOnlyCallback)
+                throw new System.InvalidOperationException("cannot close battle session during read-only callback");
+            if (Events.HasActiveJu)
+                throw new System.InvalidOperationException("cannot close battle session while a judgment unit is active");
+            if (Queue.IsProcessing)
+                throw new System.InvalidOperationException("cannot close battle session while action queue is processing");
             if (_sessionClosed) return;
             _sessionClosed = true;
             ClearBattleTemporaryState();
@@ -864,17 +892,19 @@ namespace DarkLegion.Core
         /// <summary>
         /// 승패 판정 진입점 (`06` §13.1 끝, `RD-01` D-91, `RD-05` §11).
         /// 우선순위: EmergencyStopped → Defeat(플레이어 사망 확정) → Victory(보스 본체 사망 또는 일반 적 전멸·대기열 0) → 30턴 패배(B안 호환).
-        /// 대기 중인 큐 액션이 남아 있는 불안정 상태에서는 정상 승패를 조기 확정하지 않는다 (`IMP-009` `LIFE-009-02`).
+        /// 읽기 전용 콜백이나 큐 처리·JU ④ 이전의 불안정 경계에서는 정상 승패를 조기 확정하지 않는다 (`IMP-009` `LIFE-009-02`, `FIX-009-01`).
         /// </summary>
         public BattleOutcome EvaluateOutcome(int playerHp, int livingEnemies)
         {
+            if (IsReadOnlyCallback) return Outcome;
             if (Queue.EmergencyStopped)
             {
                 ConfirmOutcome(BattleOutcome.EmergencyStopped);
                 return Outcome;
             }
             if (Outcome != BattleOutcome.None) return Outcome;
-            if (Queue.HasPendingActions) return Outcome;
+            if (Queue.HasPendingActions || Queue.IsProcessing || (Events.HasActiveJu && !_inJudgmentSettlement))
+                return Outcome;
             if (playerHp <= 0 || (Player != null && Player.IsDead))
             {
                 if (Player != null && playerHp <= 0) Player.MarkDead();

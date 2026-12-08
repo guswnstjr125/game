@@ -707,13 +707,19 @@ namespace DarkLegion.Tests.EditMode
                     (_, __) => Assert.Fail("비상 중단 후 사전 선택 실행 금지"));
                 Assert.AreEqual(ChoiceSubmissionStatus.EmergencyStopped, afterPre.Status);
 
+                // IMP-009 FIX-009-02: 이미 비상 중단된 전투에서는 추가 JU 자체를 생성하지 않고 순번·배치를 보존한다.
                 bool followUpExecuted = false;
-                var afterJu = depthRep.Context.ExecuteJudgment(
+                int juSeqBefore = depthRep.Context.Events.NextJuSequence;
+                int evSeqBefore = depthRep.Context.Events.NextEventSequence;
+                int sinkCountBefore = recSink.BatchCount;
+                Assert.Throws<InvalidOperationException>(() => depthRep.Context.ExecuteJudgment(
                     new JudgmentInputRecord("AfterEmergencyJu"),
                     _ => followUpExecuted = true,
-                    JudgmentInputKind.Player);
+                    JudgmentInputKind.Player));
                 Assert.IsFalse(followUpExecuted, "비상 중단 후 후속 JU 본문은 실행되면 안 된다");
-                Assert.AreEqual(JudgmentResultCode.EmergencyStopped, afterJu.ResultCode);
+                Assert.AreEqual(juSeqBefore, depthRep.Context.Events.NextJuSequence);
+                Assert.AreEqual(evSeqBefore, depthRep.Context.Events.NextEventSequence);
+                Assert.AreEqual(sinkCountBefore, recSink.BatchCount);
 
                 // 2) 나머지 3종 공식 한도(실행 시도 1,000 / 대기 큐 500 / Flush 20)도 JU-1 선택 예약 중 비상 중단 계약 충족
                 var extraLimits = new[]
@@ -866,10 +872,16 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(ChoiceSubmissionStatus.EmergencyStopped,
                 ctx.SubmitPreselection(new JudgmentInputRecord("AfterJu2Em"), 1, _ => true, (_, __) => Assert.Fail()).Status);
 
+            // IMP-009 FIX-009-02: 이미 비상 중단된 전투에서는 추가 JU 자체를 생성하지 않고 순번·배치를 보존한다.
             bool ranAfterEm = false;
-            var blockedBatch = ctx.ExecuteJudgment(new JudgmentInputRecord("BlockedAfterJu2Em"), _ => ranAfterEm = true, JudgmentInputKind.Player);
+            int juSeqAfterJu2 = ctx.Events.NextJuSequence;
+            int evSeqAfterJu2 = ctx.Events.NextEventSequence;
+            Assert.Throws<InvalidOperationException>(() =>
+                ctx.ExecuteJudgment(new JudgmentInputRecord("BlockedAfterJu2Em"), _ => ranAfterEm = true, JudgmentInputKind.Player));
             Assert.IsFalse(ranAfterEm);
-            Assert.AreEqual(JudgmentResultCode.EmergencyStopped, blockedBatch.ResultCode);
+            Assert.AreEqual(juSeqAfterJu2, ctx.Events.NextJuSequence);
+            Assert.AreEqual(evSeqAfterJu2, ctx.Events.NextEventSequence);
+            Assert.AreEqual(2, sink.BatchCount);
 
             Assert.AreEqual("simulation_error", BattleOutcomeClassification.ForSimulation(ctx.Outcome));
             int runHpBefore = run.CurrentHp;

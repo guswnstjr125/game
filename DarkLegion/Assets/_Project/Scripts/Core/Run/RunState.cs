@@ -384,7 +384,8 @@ namespace DarkLegion.Core
             if (ctx.Outcome == BattleOutcome.None) throw new System.InvalidOperationException("battle is not over");
             if (ctx.Outcome == BattleOutcome.EmergencyStopped || ctx.Queue.EmergencyStopped)
             {
-                ctx.CleanupVolatileBattleHooks();
+                ctx.EvaluateOutcome();
+                ctx.CloseSession();
                 return;
             }
             if (ctx.RunSettlementApplied) return;

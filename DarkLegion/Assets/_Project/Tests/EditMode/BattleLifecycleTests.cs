@@ -832,5 +832,333 @@ namespace DarkLegion.Tests.EditMode
             turn30Ctx.State = BattleState.TurnEnd;
             Assert.AreEqual(BattleOutcome.Defeat, turn30Ctx.EvaluateOutcome(50, 1));
         }
+
+        private sealed class CallbackEventSink : IBattleEventSink
+        {
+            public Action<JudgmentEventBatch> Callback;
+            public void OnJudgmentSettled(JudgmentEventBatch batch) => Callback?.Invoke(batch);
+        }
+
+        // =========================================================================
+        // FIX-009-01: 안정 경계 승패 확정 보호 (마지막 액션 실행 중·JU execute 내부·읽기 전용 콜백)
+        // =========================================================================
+        [Test]
+        public void FIX009_01_EvaluateOutcome_DoesNotConfirmNormalOutcomeBeforeStableBoundaryOrInReadOnlyCallbacks()
+        {
+            // 1) Queue.IsProcessing == true && PendingCount == 0인 마지막 행동 내부에서 EvaluateOutcome 호출 -> 조기 승리 금지
+            var ctxLastAction = StartControlledBattle("IMP009-FIX01-LAST", 9101L, out _, out _);
+            KillAllExistingEnemiesOutsideJu(ctxLastAction);
+            var soleEnemy = new RuntimeEnemy("SOLE_E", "ENE_TEST_S", 5, 2, 0, isBoss: false);
+            Assert.IsTrue(ctxLastAction.Field.PlaceEnemy(soleEnemy, SlotPosition.Front, ctxLastAction));
+
+            bool sawProcessingWithZeroPending = false;
+            BattleOutcome outcomeDuringLastAction = BattleOutcome.Victory;
+            ctxLastAction.Queue.EnqueueMain(new DamageAction
+            {
+                Source = ctxLastAction.Player,
+                Target = soleEnemy,
+                BaseDamage = 10,
+                IgnoreDefense = true
+            });
+            ctxLastAction.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "LastActionEvaluate", x =>
+            {
+                sawProcessingWithZeroPending = x.Queue.IsProcessing && x.Queue.PendingCount == 0;
+                outcomeDuringLastAction = x.EvaluateOutcome();
+            }));
+            ctxLastAction.Queue.Process();
+
+            Assert.IsTrue(sawProcessingWithZeroPending, "마지막 행동 실행 중에는 IsProcessing==true, PendingCount==0이어야 한다");
+            Assert.AreEqual(BattleOutcome.None, outcomeDuringLastAction, "마지막 행동 실행 중에는 정상 승패를 조기 확정하면 안 된다");
+            Assert.AreEqual(BattleOutcome.None, ctxLastAction.Outcome, "큐 처리 완료 전에는 승리가 확정되지 않아야 한다");
+            Assert.AreEqual(BattleOutcome.Victory, ctxLastAction.EvaluateOutcome(), "안정 경계 도달 후에는 정상 승리가 확정되어야 한다");
+
+            // 2) 활성 JU의 execute 콜백 내부 조기 승리 시도 이후 같은 JU에서 플레이어 사망 -> 최종 패배 우선
+            var ctxEarlyWin = StartControlledBattle("IMP009-FIX01-EARLY", 9102L, out _, out var sinkEarlyWin);
+            KillAllExistingEnemiesOutsideJu(ctxEarlyWin);
+            var lastE = new RuntimeEnemy("EARLY_E", "ENE_TEST_E", 5, 2, 0, isBoss: false);
+            Assert.IsTrue(ctxEarlyWin.Field.PlaceEnemy(lastE, SlotPosition.Front, ctxEarlyWin));
+
+            BattleOutcome outcomeInExecute = BattleOutcome.Victory;
+            var batchEarly = ctxEarlyWin.ExecuteJudgment(
+                new JudgmentInputRecord("EarlyWinThenPlayerDeath", ctxEarlyWin.Player.EntityId),
+                c =>
+                {
+                    c.Queue.EnqueueMain(new DamageAction { Source = c.Player, Target = lastE, BaseDamage = 10, IgnoreDefense = true });
+                    c.Queue.Process();
+                    // JU execute 내부(④ 정착 전): 조기 EvaluateOutcome 호출은 승리를 확정하면 안 된다
+                    outcomeInExecute = c.EvaluateOutcome();
+                    // 같은 JU 안에서 이어서 플레이어가 사망하면 최종 ④에서 패배가 확정되어야 한다
+                    c.Queue.EnqueueMain(new DamageAction { Source = lastE, Target = c.Player, BaseDamage = c.Player.CurrentHP + 10, IgnoreDefense = true });
+                },
+                JudgmentInputKind.Player);
+
+            Assert.AreEqual(BattleOutcome.None, outcomeInExecute, "JU ④ 정착 이전 execute 내부 호출은 승리를 조기 확정하면 안 된다");
+            Assert.AreEqual(JudgmentResultCode.BattleEndedDefeat, batchEarly.ResultCode);
+            Assert.AreEqual(BattleOutcome.Defeat, ctxEarlyWin.Outcome);
+            Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(batchEarly).IsValid);
+            Assert.AreEqual(1, sinkEarlyWin.BatchCount);
+
+            // 3) EventSink 및 선택 검증 콜백 내부 EvaluateOutcome 호출 -> 상태 변경 금지
+            var ctxReadOnly = StartControlledBattle("IMP009-FIX01-RO", 9103L, out _, out _);
+            var cbSink = new CallbackEventSink();
+            ctxReadOnly.EventSink = cbSink;
+
+            BattleOutcome sinkObserved = BattleOutcome.Victory;
+            cbSink.Callback = _ =>
+            {
+                sinkObserved = ctxReadOnly.EvaluateOutcome(80, 0);
+            };
+            var openBatch = ctxReadOnly.ExecuteJudgment(
+                new JudgmentInputRecord("OpenForRoEval", ctxReadOnly.Player.EntityId),
+                c => Assert.IsTrue(c.RequestChoice<int>(
+                    v =>
+                    {
+                        var inValidator = c.EvaluateOutcome(0, 1);
+                        Assert.AreEqual(BattleOutcome.None, inValidator, "선택 검증 콜백에서 상태 변경 금지");
+                        return v == 1;
+                    },
+                    (_, __) => { })),
+                JudgmentInputKind.Player);
+
+            Assert.AreEqual(JudgmentResultCode.AwaitChoice, openBatch.ResultCode);
+            Assert.AreEqual(BattleOutcome.None, sinkObserved, "EventSink 전달 중 EvaluateOutcome은 상태를 변경하면 안 된다");
+            Assert.AreEqual(BattleOutcome.None, ctxReadOnly.Outcome);
+            Assert.IsNotNull(ctxReadOnly.ActiveChoice);
+            Assert.IsNull(ctxReadOnly.Events.LastSinkException);
+
+            // QueryChoice 검증 콜백 실행 확인
+            var validOpts = ctxReadOnly.QueryChoice(ctxReadOnly.ActiveChoice.Id, new[] { 1, 2 });
+            CollectionAssert.AreEqual(new[] { 1 }, validOpts);
+            Assert.AreEqual(BattleOutcome.None, ctxReadOnly.Outcome);
+            Assert.IsNotNull(ctxReadOnly.ActiveChoice);
+        }
+
+        // =========================================================================
+        // FIX-009-02: 비상 중단 이후 추가 JU 생성 금지 + 실제 제품 종료 경로(Settle/Finish) 세션 폐기
+        // =========================================================================
+        [Test]
+        public void FIX009_02_EmergencyStopped_BlocksFollowUpJuCreation_AndProductFinishClosesSession()
+        {
+            var data = StageOneBattleSim.Loaded();
+            string dir = Path.Combine(Path.GetTempPath(), "dl-imp009-fix02-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var run = NewCleanRun("IMP009-FIX02", 9111L);
+                var store = new SaveFileStore(dir, new PhysicalSaveFileSystem());
+                Assert.IsTrue(store.SaveRun(RunSave.Capture(run, RunSavePhase.BattleEntry)));
+                string runPath = Path.Combine(dir, SaveFileStore.RunFileName);
+                string checkpointBefore = File.ReadAllText(runPath);
+
+                var session = BattleScreenSession.Start(run, data);
+                var ctx = session.Context;
+                var sink = new RecordingBattleEventSink();
+                ctx.EventSink = sink;
+
+                var ally = new RuntimeMonster("FIX02_ALLY", "NEC_MON_001", 10, 2, 0, null);
+                Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(ally, SlotPosition.Front, ctx));
+                ctx.Queue.Process();
+                var emEntityId = ally.EntityId.Value;
+                var emSub = ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Other, ally, (_, __) => null);
+                Assert.IsTrue(emSub.IsActive);
+
+                // JU-1 정상 정착(비용 소비) -> JU-2 실제 비상 중단
+                var ju1 = ctx.ExecuteJudgment(
+                    new JudgmentInputRecord("Fix02Ju1", ctx.Player.EntityId),
+                    c =>
+                    {
+                        c.Player.CurrentCrystal -= 1;
+                        Assert.IsTrue(c.RequestChoice<int>(v => v == 1, (next, _) =>
+                        {
+                            next.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "Depth33", _ => { })
+                            {
+                                TriggerDepth = BattleLimits.MaxTriggerDepth + 1
+                            });
+                        }));
+                    },
+                    JudgmentInputKind.Player);
+                Assert.AreEqual(JudgmentResultCode.AwaitChoice, ju1.ResultCode);
+                int crystalAfterJu1 = ctx.Player.CurrentCrystal;
+                var emChoiceId = ctx.ActiveChoice.Id;
+                var emEventRef = ju1.Events[0].EventRef;
+
+                var ju2 = ctx.SubmitChoice(emChoiceId, 1);
+                Assert.AreEqual(ChoiceSubmissionStatus.Accepted, ju2.Status);
+                Assert.AreEqual(JudgmentResultCode.EmergencyStopped, ju2.Batch.ResultCode);
+                Assert.AreEqual(BattleOutcome.EmergencyStopped, ctx.Outcome);
+                Assert.AreEqual(2, sink.BatchCount);
+
+                // 1) JU 내부 비상 중단 확정 직후(Settle/Finish 전): 추가 Player/System JU 생성 금지 + 순번/RNG/배치 불변
+                int juSeqBefore = ctx.Events.NextJuSequence;
+                int evSeqBefore = ctx.Events.NextEventSequence;
+                var rngBefore = ctx.Random.CaptureState();
+
+                Assert.Throws<InvalidOperationException>(() =>
+                    ctx.ExecuteJudgment(new JudgmentInputRecord("PostEmPlayer"), _ => Assert.Fail(), JudgmentInputKind.Player));
+                Assert.Throws<InvalidOperationException>(() =>
+                    ctx.ExecuteJudgment(new JudgmentInputRecord("PostEmSystem"), _ => Assert.Fail(), JudgmentInputKind.System));
+
+                Assert.AreEqual(juSeqBefore, ctx.Events.NextJuSequence);
+                Assert.AreEqual(evSeqBefore, ctx.Events.NextEventSequence);
+                Assert.AreEqual(rngBefore, ctx.Random.CaptureState());
+                Assert.AreEqual(2, sink.BatchCount);
+
+                // 2) 실제 제품 종료 경로(BattleScreenSession.Settle -> RunBattle.Finish):
+                //    CloseSession 직접 호출 없이 실제 제품 경로만으로 세션 ID 수명 종료·구독 정리 보장 + 정상 정산 차단 + 체크포인트 보존
+                session.Settle();
+                RunBattle.Finish(run, ctx); // 반복 호출 멱등성
+
+                Assert.IsTrue(ctx.IsSessionClosed, "실제 제품 Finish/Settle 경로에서 비상 중단 세션 수명이 종료되어야 한다");
+                Assert.IsFalse(ctx.Ids.IsActive, "비상 중단 Finish 후 BattleIdRegistry 수명이 종료되어야 한다");
+                Assert.IsFalse(emSub.IsActive, "비상 중단 Finish 후 TriggerBus 구독이 해제되어야 한다");
+                Assert.AreEqual(0, ctx.Triggers.ActiveSubscriptionCount);
+                Assert.AreEqual(BattleOutcome.EmergencyStopped, ctx.Outcome);
+                Assert.AreEqual(BattleOutcome.EmergencyStopped, session.Capture().Outcome);
+                Assert.AreEqual(crystalAfterJu1, ctx.Player.CurrentCrystal, "정착한 JU-1 결과 임의 롤백 금지");
+                Assert.AreEqual(2, sink.BatchCount, "최종 비상 중단 진단 배치 보존");
+                Assert.AreEqual(RunOutcome.InProgress, run.Outcome, "비상 중단 정상 정산 금지");
+                Assert.AreEqual(run.MaxHp, run.CurrentHp);
+                Assert.AreEqual(checkpointBefore, File.ReadAllText(runPath));
+
+                // Settle/Finish 이후 추가 JU 요청도 차단 및 불변
+                Assert.Throws<InvalidOperationException>(() =>
+                    ctx.ExecuteJudgment(new JudgmentInputRecord("PostSettleEm"), _ => Assert.Fail(), JudgmentInputKind.Player));
+                Assert.AreEqual(juSeqBefore, ctx.Events.NextJuSequence);
+                Assert.AreEqual(evSeqBefore, ctx.Events.NextEventSequence);
+                Assert.AreEqual(2, sink.BatchCount);
+
+                // 3) 이전 비상 중단 세션 참조를 다음 새 전투에서 사용하려는 경로 전면 거부 + 새 전투 불변
+                var nextBattle = RunBattle.Start(run, data);
+                var nextSink = new RecordingBattleEventSink();
+                nextBattle.EventSink = nextSink;
+                var nextRng = nextBattle.Random.CaptureState();
+
+                Assert.AreNotEqual(ctx.SessionId, nextBattle.SessionId);
+                Assert.AreEqual(IdValidationError.BattleSessionMismatch, nextBattle.Ids.ValidateEntityReference(emEntityId).Error);
+                Assert.AreEqual(ChoiceSubmissionStatus.WrongSession, nextBattle.SubmitChoice(emChoiceId, 1).Status);
+                Assert.AreEqual(IdValidationError.BattleSessionMismatch, nextBattle.Events.ValidateEventRef(emEventRef).Error);
+                Assert.Throws<InvalidOperationException>(() =>
+                    nextBattle.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Other, ally, (_, __) => null));
+                Assert.AreEqual(nextRng, nextBattle.Random.CaptureState());
+                Assert.AreEqual(1, nextBattle.Events.NextJuSequence);
+                Assert.AreEqual(0, nextSink.BatchCount);
+            }
+            finally
+            {
+                try { Directory.Delete(dir, true); } catch { }
+            }
+        }
+
+        // =========================================================================
+        // FIX-009-03: CloseSession / EndBattleCleanup / SetPendingEnemyQueueCount 재진입 및 종료 후 보호
+        // =========================================================================
+        [Test]
+        public void FIX009_03_CloseSession_EndBattleCleanup_AndPendingQueueSetter_BlockReentrancyAndPostEnd()
+        {
+            // 1) 활성 JU 실행 중 및 Queue 처리 중 CloseSession / EndBattleCleanup 거부 -> 큐·선택·구독·최종 JU 보존
+            var ctx = StartControlledBattle("IMP009-FIX03-JU", 9121L, out _, out var sink);
+            var ally = new RuntimeMonster("FIX03_ALLY", "NEC_MON_001", 10, 2, 0, null);
+            Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(ally, SlotPosition.Front, ctx));
+            ctx.Queue.Process();
+            var sub = ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Other, ally, (_, __) => null);
+
+            bool pendingActionRanAfterRejectedClose = false;
+            var juBatch = ctx.ExecuteJudgment(
+                new JudgmentInputRecord("ReentryInJuAndQueue", ctx.Player.EntityId),
+                c =>
+                {
+                    Assert.IsTrue(c.RequestChoice<int>(v => v == 1, (_, __) => { }));
+                    // 활성 JU 내부 직접 호출 거부
+                    Assert.Throws<InvalidOperationException>(() => c.CloseSession());
+                    Assert.Throws<InvalidOperationException>(() => c.EndBattleCleanup());
+
+                    // Queue 처리 중 호출 거부 및 후속 대기 액션 보존
+                    c.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "TryCloseInQueue", x =>
+                    {
+                        Assert.Throws<InvalidOperationException>(() => x.CloseSession());
+                        Assert.Throws<InvalidOperationException>(() => x.EndBattleCleanup());
+                    }));
+                    c.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "MustStillRun", _ =>
+                    {
+                        pendingActionRanAfterRejectedClose = true;
+                    }));
+                },
+                JudgmentInputKind.Player);
+
+            Assert.IsTrue(pendingActionRanAfterRejectedClose, "재진입 거부 후 대기 큐 액션이 유실되면 안 된다");
+            Assert.AreEqual(JudgmentResultCode.AwaitChoice, juBatch.ResultCode);
+            Assert.IsNotNull(ctx.ActiveChoice, "정착 전 선택 요청이 임의 제거되면 안 된다");
+            Assert.IsTrue(sub.IsActive, "정착 전 트리거 구독이 임의 제거되면 안 된다");
+            Assert.IsFalse(ctx.IsSessionClosed);
+            Assert.AreEqual(1, sink.BatchCount);
+            Assert.AreEqual(juBatch, sink.SnapshotBatches()[0]);
+
+            // 2) 선택 후보 검증 및 선택 유효성 검사 콜백 중 CloseSession / EndBattleCleanup / SetPendingEnemyQueueCount 거부
+            var ctxVal = StartControlledBattle("IMP009-FIX03-VAL", 9122L, out _, out _);
+            ctxVal.SetPendingEnemyQueueCount(2);
+            bool validatorChecked = false;
+            var openVal = ctxVal.ExecuteJudgment(
+                new JudgmentInputRecord("OpenForValGuard", ctxVal.Player.EntityId),
+                c => Assert.IsTrue(c.RequestChoice<int>(
+                    v =>
+                    {
+                        validatorChecked = true;
+                        Assert.Throws<InvalidOperationException>(() => c.CloseSession());
+                        Assert.Throws<InvalidOperationException>(() => c.EndBattleCleanup());
+                        Assert.Throws<InvalidOperationException>(() => c.SetPendingEnemyQueueCount(0));
+                        return v == 7;
+                    },
+                    (_, __) => { })),
+                JudgmentInputKind.Player);
+            Assert.AreEqual(JudgmentResultCode.AwaitChoice, openVal.ResultCode);
+            var valChoiceId = ctxVal.ActiveChoice.Id;
+            CollectionAssert.AreEqual(new[] { 7 }, ctxVal.QueryChoice(valChoiceId, new[] { 7, 8 }));
+            Assert.IsTrue(validatorChecked);
+            Assert.AreEqual(2, ctxVal.PendingReserveEnemyCount);
+            Assert.IsFalse(ctxVal.IsSessionClosed);
+            Assert.AreEqual(ChoiceSubmissionStatus.InvalidSelection, ctxVal.SubmitChoice(valChoiceId, 8).Status);
+            Assert.AreEqual(2, ctxVal.PendingReserveEnemyCount);
+            Assert.IsFalse(ctxVal.IsSessionClosed);
+
+            // 3) EventSink 전달 중 CloseSession / EndBattleCleanup / SetPendingEnemyQueueCount 거부 -> 세션 유지 + 최종 JU 보존
+            var ctxSink = StartControlledBattle("IMP009-FIX03-SINK", 9123L, out _, out _);
+            ctxSink.SetPendingEnemyQueueCount(1);
+            var cbSink = new CallbackEventSink();
+            ctxSink.EventSink = cbSink;
+            bool sinkRan = false;
+            cbSink.Callback = _ =>
+            {
+                sinkRan = true;
+                Assert.Throws<InvalidOperationException>(() => ctxSink.CloseSession());
+                Assert.Throws<InvalidOperationException>(() => ctxSink.EndBattleCleanup());
+                Assert.Throws<InvalidOperationException>(() => ctxSink.SetPendingEnemyQueueCount(0));
+            };
+            var sinkBatch = ctxSink.ExecuteJudgment(new JudgmentInputRecord("SinkGuard", ctxSink.Player.EntityId), _ => { }, JudgmentInputKind.Player);
+            Assert.IsTrue(sinkRan);
+            Assert.IsNull(ctxSink.Events.LastSinkException, "Assert.Throws가 예외를 확인했으므로 싱크 자체는 정상 완료된다");
+            Assert.AreEqual(JudgmentResultCode.Ok, sinkBatch.ResultCode);
+            Assert.AreEqual(1, ctxSink.PendingReserveEnemyCount);
+            Assert.IsFalse(ctxSink.IsSessionClosed);
+
+            // 4) 정상 종료 후 SetPendingEnemyQueueCount 호출 차단 및 CloseSession/EndBattleCleanup 반복 멱등성
+            ctxSink.SetPendingEnemyQueueCount(0);
+            var endBatch = ctxSink.ExecuteJudgment(
+                new JudgmentInputRecord("FinishForPostEndSetter", ctxSink.Player.EntityId),
+                c =>
+                {
+                    foreach (var enemy in c.Enemies.ToArray())
+                        c.Queue.EnqueueMain(new DamageAction { Source = c.Player, Target = enemy, BaseDamage = 999, IgnoreDefense = true });
+                },
+                JudgmentInputKind.Player);
+            Assert.AreEqual(JudgmentResultCode.BattleEndedVictory, endBatch.ResultCode);
+            Assert.Throws<InvalidOperationException>(() => ctxSink.SetPendingEnemyQueueCount(3));
+            Assert.AreEqual(0, ctxSink.PendingReserveEnemyCount);
+
+            ctxSink.EndBattleCleanup();
+            ctxSink.CloseSession();
+            ctxSink.CloseSession();
+            Assert.IsTrue(ctxSink.IsSessionClosed);
+            Assert.Throws<InvalidOperationException>(() => ctxSink.SetPendingEnemyQueueCount(1));
+        }
     }
 }
