@@ -162,8 +162,10 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void CORE_04_Turn30EndWithoutWinIsDefeat()
+        public void CORE_04_Turn30EndWithoutWin_Continues_NoForcedDefeat()
         {
+            // IMP-011: RP-06 F26 / RD05-L01 — 30턴 강제 패배 제거.
+            // 변경 전: TurnEnd에서 Turn>=30이면 Defeat. 변경 후: 라운드 수만으로 승패 없음.
             var ctx = new BattleContext(1);
             for (int i = 0; i < 29; i++)
             {
@@ -176,8 +178,8 @@ namespace DarkLegion.Tests.EditMode
             ctx.State = BattleState.EnemyPhase;
             Assert.AreEqual(BattleOutcome.None, ctx.EvaluateOutcome(50, 1), "30턴 도중에는 아직 진행");
             ctx.State = BattleState.TurnEnd;
-            Assert.AreEqual(BattleOutcome.Defeat, ctx.EvaluateOutcome(50, 1));
-            Assert.AreEqual(BattleState.End, ctx.State);
+            Assert.AreEqual(BattleOutcome.None, ctx.EvaluateOutcome(50, 1), "30턴 종료도 강제 패배 아님");
+            Assert.AreNotEqual(BattleState.End, ctx.State);
         }
 
         [Test]

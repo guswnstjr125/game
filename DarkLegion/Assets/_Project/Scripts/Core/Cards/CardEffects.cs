@@ -201,7 +201,9 @@ namespace DarkLegion.Core
             },
             ["BEA_ACT_001"] = DamageAndStatus(StatusType.Vulnerable, "Vulnerable"),
             ["BEA_ACT_003"] = Effect(CardTarget.SelectedAlly, (c, p) =>
-                ((RuntimeMonster)p.Target).ExtraActionsThisTurn = Amount(p, "AttackCountSet") - 1),
+                // AttackCountSet = 이번 턴 총 공격 가능 수 T → X = T − 1 − M (`RD05` §5)
+                ((RuntimeMonster)p.Target).BonusAttacksThisTurn =
+                    System.Math.Max(0, Amount(p, "AttackCountSet") - 1 - ((RuntimeMonster)p.Target).InherentMultiAttackBonus)),
             ["HOL_SKL_001"] = Effect(CardTarget.SelectedAlly, (c, p) =>
             {
                 c.Heal(p.Target, Amount(p, "Heal"));
@@ -267,7 +269,7 @@ namespace DarkLegion.Core
                 Enqueue = (c, p) => c.Queue.EnqueueMain(Fx("QuickCommand", x =>
                 {
                     x.Field.MoveAlly(p.Target, p.Position.Value);
-                    ((RuntimeMonster)p.Target).ExtraActionsThisTurn += (int)p.P("ExtraAction", 1);
+                    ((RuntimeMonster)p.Target).BonusAttacksThisTurn += (int)p.P("ExtraAction", 1);
                 }))
             },
             ["NEU_SKL_002"] = new CardHandler
@@ -558,9 +560,12 @@ namespace DarkLegion.Core
 
         internal static void ResetExtraActions(BattleContext c, RuntimeMonster m)
         {
-            m.ExtraActionsThisTurn = m.DataId == "BEA_MON_007"
-                ? MonsterAmount(c, m, "AttackCount/ExtraAttack") - 1
-                : 0;
+            // 고유 다회 공격 M만 재확정. X·U는 BeginTurn에서 이미 0 (`RD05-N05`).
+            if (m.DataId == "BEA_MON_007")
+            {
+                int total = MonsterAmount(c, m, "AttackCount/ExtraAttack");
+                m.InherentMultiAttackBonus = System.Math.Max(0, total - 1);
+            }
         }
 
         internal static void OnPlayerTurnStart(BattleContext c)

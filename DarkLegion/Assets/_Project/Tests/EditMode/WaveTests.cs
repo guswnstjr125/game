@@ -85,8 +85,10 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void CORE_03_MidWaveClearedOnTurn30_DefeatWithoutNextWave()
+        public void CORE_03_MidWaveClearedOnTurn30_AdvancesNextWave_NoForcedDefeat()
         {
+            // IMP-011: 30턴 강제 패배 제거. 중간 Wave 전멸 시 라운드 종료 후 다음 Wave (D-72).
+            // 변경 전: 30턴 종료 Defeat·다음 Wave 없음. 변경 후: Defeat 없이 w2 등장.
             Ally(SlotPosition.Front, hp: 50, atk: 1);
             var w1 = Enemy(hp: 1000);
             _ctx.Field.PlaceEnemy(w1, null, _ctx);
@@ -99,9 +101,9 @@ namespace DarkLegion.Tests.EditMode
             }
             _ctx.StartPlayerTurn();
             w1.CurrentHP = 1; // 30턴째에 중간 Wave를 끝낸다: ATK 1 − DEF 0 = 1
-            Assert.AreEqual(BattleOutcome.Defeat, _ctx.EndPlayerTurn(), "31턴 진입 없이 패배");
+            Assert.AreEqual(BattleOutcome.None, _ctx.EndPlayerTurn(), "30턴에서도 강제 패배 없음");
             Assert.IsTrue(w1.IsDead);
-            Assert.IsFalse(_ctx.Enemies.Contains(w2), "다음 Wave는 나오지 않는다");
+            Assert.IsTrue(_ctx.Enemies.Contains(w2), "다음 Wave가 나온다");
         }
 
         [Test]

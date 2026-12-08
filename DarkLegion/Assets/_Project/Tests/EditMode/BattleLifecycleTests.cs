@@ -825,12 +825,14 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(JudgmentResultCode.Ok, partialKill.ResultCode);
             Assert.AreEqual(BattleOutcome.None, normalCtx.Outcome);
 
-            // 4) 승인 B안: 30턴 제한 호환 유지 확인 (제거는 IMP-011 책임)
-            Assert.AreEqual(30, BattleLimits.MaxTurnCount);
+            // 4) IMP-011: 30턴 강제 패배 제거. MaxTurnCount는 측정 가드이며 제품 Defeat가 아니다.
+            // 변경 전: MaxTurnCount==30, TurnEnd에서 Defeat. 변경 후: MeasurementTurnGuard, Defeat 없음.
+            Assert.AreEqual(BattleLimits.MeasurementTurnGuard, BattleLimits.MaxTurnCount);
+            Assert.AreNotEqual(30, BattleLimits.MaxTurnCount);
             var turn30Ctx = new BattleContext(9074);
-            for (int t = 0; t < BattleLimits.MaxTurnCount; t++) turn30Ctx.BeginTurn();
+            for (int t = 0; t < 30; t++) turn30Ctx.BeginTurn();
             turn30Ctx.State = BattleState.TurnEnd;
-            Assert.AreEqual(BattleOutcome.Defeat, turn30Ctx.EvaluateOutcome(50, 1));
+            Assert.AreEqual(BattleOutcome.None, turn30Ctx.EvaluateOutcome(50, 1));
         }
 
         private sealed class CallbackEventSink : IBattleEventSink

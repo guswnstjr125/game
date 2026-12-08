@@ -213,6 +213,7 @@ namespace DarkLegion.Core
             context.Ids.RegisterUnit(boss, BattleEntityOrigin.BossSpawn, null);
             Boss = boss;
             boss.PositionDefBonus = 0;
+            boss.SpawnRound = context.Turn;
             if (!context.Enemies.Contains(boss)) context.Enemies.Add(boss);
             return true;
         }
@@ -281,6 +282,8 @@ namespace DarkLegion.Core
             slots[index] = unit;
             if (unit.Team != TeamType.Enemy) _allyReserved[index] = false;
             unit.PositionDefBonus = 0;
+            // 배치 시점의 라운드 번호 기록. 전투 시작 전(Turn=0) 배치는 라운드 0 (`RD05-R12`).
+            unit.SpawnRound = context.Turn;
             if (unit is RuntimeMonster m)
             {
                 _queuedAllySummons.Remove(m);

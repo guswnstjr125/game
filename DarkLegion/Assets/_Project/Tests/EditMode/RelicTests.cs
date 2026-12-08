@@ -26,6 +26,8 @@ namespace DarkLegion.Tests.EditMode
             var m = new RuntimeMonster("A" + pos, "NEC_MON_001", hp, atk, 0, null);
             ctx.Field.TrySummonAlly(m, pos, ctx);
             ctx.Queue.Process();
+            // 유물 검증용 픽스처: 전투 시작 배치(등장 라운드 0)로 취급해 기본 공격 자격을 준다 (RD05-R10).
+            m.SpawnRound = 0;
             return m;
         }
 

@@ -59,8 +59,13 @@ namespace DarkLegion.Core
         private bool _sessionClosed;
         private bool _inJudgmentSettlement;
 
-        /// <summary>현재 턴 (1부터). <see cref="BeginTurn"/>마다 1 증가.</summary>
+        /// <summary>
+        /// 현재 라운드 번호 r. 플레이어 턴 시작(<see cref="BeginTurn"/>)에서만 1 증가한다 (`RD05-R12`).
+        /// 전투 시작 배치 구간은 0이다.
+        /// </summary>
         public int Turn { get; private set; }
+        /// <summary><see cref="Turn"/>과 같다. RD-05 라운드 번호 별칭 (IMP-011).</summary>
+        public int Round => Turn;
 
         private RuntimePlayer _player;
 
@@ -332,13 +337,30 @@ namespace DarkLegion.Core
         public void StartPlayerTurn()
         {
             if (IsReadOnlyCallback) throw new System.InvalidOperationException("cannot start player turn during read-only callback");
-            if (!BlocksNormalInput) TurnFlow.StartPlayerTurn(this);
+            if (BlocksNormalInput) return;
+            // 단계 2: 플레이어 턴 시작 시스템 JU (`RD05` §3.2, SAFE-011-08)
+            RunSystemPhase("PlayerTurnStart", TurnFlow.StartPlayerTurn);
         }
 
         public BattleOutcome EndPlayerTurn()
         {
             if (IsReadOnlyCallback) throw new System.InvalidOperationException("cannot end player turn during read-only callback");
             return BlocksNormalInput ? Outcome : TurnFlow.EndPlayerTurn(this);
+        }
+
+        /// <summary>
+        /// 시스템 단계 JU. 이미 JU 안이면 본문만 실행하고 결과 코드 정착은 바깥 JU에 맡긴다 (`RD05-R01·R03`).
+        /// </summary>
+        internal void RunSystemPhase(string phaseName, System.Action<BattleContext> body)
+        {
+            if (body == null) throw new System.ArgumentNullException(nameof(body));
+            if (IsBattleEnded || IsSessionClosed) return;
+            if (Events.HasActiveJu)
+            {
+                body(this);
+                return;
+            }
+            ExecuteJudgment(new JudgmentInputRecord(phaseName), body);
         }
 
         /// <summary>커맨드 변경 (D-27, `37` §2.1). Main(Player Phase)과 Command Phase에서만, Bind·Stun이면 불가.</summary>
@@ -754,10 +776,16 @@ namespace DarkLegion.Core
         public void BeginTurn()
         {
             if (BlocksNormalInput) return;
+            // 라운드 번호는 플레이어 턴 시작에서만 증가 (SAFE-011-01, RD05-R12).
             Turn++;
             SacrificesThisTurn = 0;
             _deathDrawWatchers.RemoveAll(w => w.turn < Turn);
-            foreach (var a in Allies) a.ExtraActionsThisTurn = 0;
+            // U·X 초기화. M(InherentMultiAttackBonus)은 유지 (`RD05-N05`).
+            foreach (var a in Allies)
+            {
+                a.AttacksConsumedThisTurn = 0;
+                a.BonusAttacksThisTurn = 0;
+            }
             foreach (var u in LivingUnits()) u.Statuses.PromoteEnemyPhaseShield();
             State = BattleState.PlayerPhase;
         }
@@ -781,7 +809,25 @@ namespace DarkLegion.Core
         internal void BeforeTurnEndTicks(System.Action action) => _beforeTurnEndTicks.Add(action);
         internal void AfterTurnEndTicks(System.Action action) => _afterTurnEndTicks.Add(action);
 
-        public BattleOutcome EndTurn()
+        /// <summary>
+        /// 플레이어 턴 종료 효과 (단계 6): 손패 처리. DoT·Shield 만료는 <see cref="EndRound"/> (`RD05` §3.2, TURN-011-05).
+        /// </summary>
+        public BattleOutcome EndPlayerPhase()
+        {
+            if (BlocksNormalInput) return Outcome;
+            if (Player != null) Player.Deck.EndTurn();
+            Queue.Process();
+            bool canResolveOutcome = Queue.EmergencyStopped
+                || (Player != null && (Player.IsDead || Player.CurrentHP <= 0))
+                || HasAnyEnemyRecord();
+            return canResolveOutcome ? EvaluateOutcome() : Outcome;
+        }
+
+        /// <summary>
+        /// 라운드 종료 효과 (단계 9): Burn·Poison 틱 → Shield 소멸·지속 턴 감소 (`RD05` §3.2).
+        /// 손패 처리는 <see cref="EndPlayerPhase"/>에서만 한다 (SAFE-011-09).
+        /// </summary>
+        public BattleOutcome EndRound()
         {
             if (BlocksNormalInput) return Outcome;
             State = BattleState.TurnEnd;
@@ -806,15 +852,26 @@ namespace DarkLegion.Core
             foreach (var e in Enemies) e.ExpireExecuteAura(Turn);
             foreach (var action in _afterTurnEndTicks) action();
             _afterTurnEndTicks.Clear();
-            if (Player != null) Player.Deck.EndTurn();
+            // 라운드 수만으로 승패를 열지 않는다 (RD05-L01). HP·적·비상 중단만 본다.
             bool canResolveOutcome = Queue.EmergencyStopped
                 || (Player != null && (Player.IsDead || Player.CurrentHP <= 0))
-                || HasAnyEnemyRecord()
-                || Turn >= BattleLimits.MaxTurnCount;
+                || HasAnyEnemyRecord();
             var outcome = canResolveOutcome ? EvaluateOutcome() : Outcome;
-            // 중간 Wave를 끝낸 턴: 턴 종료가 끝난 뒤 다음 Wave (D-72). 30턴 패배는 위에서 먼저 정해진다
+            // 중간 Wave를 끝낸 라운드: 라운드 종료 뒤 다음 Wave (D-72).
             if (outcome == BattleOutcome.None && LivingEnemyCount == 0 && _pendingWaves.Count > 0) AdvanceWave();
             return outcome;
+        }
+
+        /// <summary>
+        /// 레거시 호환: 손패 처리(<see cref="EndPlayerPhase"/>) + 라운드 종료(<see cref="EndRound"/>).
+        /// TurnFlow는 단계를 나눠 각각 호출한다.
+        /// </summary>
+        public BattleOutcome EndTurn()
+        {
+            if (BlocksNormalInput) return Outcome;
+            EndPlayerPhase();
+            if (IsBattleEnded) return Outcome;
+            return EndRound();
         }
 
         /// <summary>
@@ -904,7 +961,8 @@ namespace DarkLegion.Core
 
         /// <summary>
         /// 승패 판정 진입점 (`06` §13.1 끝, `RD-01` D-91, `RD-05` §11).
-        /// 우선순위: EmergencyStopped → Defeat(플레이어 사망 확정) → Victory(보스 본체 사망 또는 일반 적 전멸·대기열 0) → 30턴 패배(B안 호환).
+        /// 우선순위: EmergencyStopped → Defeat(플레이어 사망 확정) → Victory(보스 본체 사망 또는 일반 적 전멸·대기열 0).
+        /// 라운드 수 강제 패배는 없다 (`RP-06` F26, `RD05-L01`, IMP-011).
         /// 읽기 전용 콜백이나 큐 처리·JU ④ 이전의 불안정 경계에서는 정상 승패를 조기 확정하지 않는다 (`IMP-009` `LIFE-009-02`, `FIX-009-01`).
         /// </summary>
         public BattleOutcome EvaluateOutcome(int playerHp, int livingEnemies)
@@ -927,11 +985,6 @@ namespace DarkLegion.Core
             if (IsBossDefeated() || (livingEnemies <= 0 && !HasPendingEnemies))
             {
                 ConfirmOutcome(BattleOutcome.Victory);
-                return Outcome;
-            }
-            if (Turn >= BattleLimits.MaxTurnCount && State == BattleState.TurnEnd)
-            {
-                ConfirmOutcome(BattleOutcome.Defeat);
                 return Outcome;
             }
             return Outcome;

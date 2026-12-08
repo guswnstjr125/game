@@ -125,14 +125,19 @@ namespace DarkLegion.Tests.EditMode
         public void FloorFourFortify_ExpiresAtSecondFollowingEnemyTurn()
         {
             var ctx = LaterBattle(4, 1);
+            ctx.StartPlayerTurn();
             var enemy = ctx.Enemies[0];
             int baseDefense = enemy.EffectiveDefense;
             var action = Loaded.EnemyKits.Get(enemy.DataId).Single(d => d.ActionId == "FORTIFY");
             EnemyAi.Execute(ctx, enemy, action);
             ctx.Queue.Process();
             Assert.AreEqual(baseDefense + 1, enemy.EffectiveDefense);
+            // 의도 비워 재강화 없이 BeginEnemyTurn만 두 번 지나게 한다.
+            ctx.Intents.Clear();
             ctx.EndPlayerTurn();
             Assert.AreEqual(baseDefense + 1, enemy.EffectiveDefense);
+            ctx.StartPlayerTurn();
+            ctx.Intents.Clear();
             ctx.EndPlayerTurn();
             Assert.AreEqual(baseDefense, enemy.EffectiveDefense);
         }
@@ -157,10 +162,13 @@ namespace DarkLegion.Tests.EditMode
         {
             var ctx = Enumerable.Range(1, 40).Select(seed => LaterBattle(3, 5, seed))
                 .First(c => c.Enemies[0].DataId == "ENE_3F_ELT_002");
+            ctx.StartPlayerTurn();
             var elite = ctx.Enemies[0];
             var action = Loaded.EnemyKits.Get(elite.DataId).Single(d => d.ActionId == "COUNTER");
             var attacker = new RuntimeMonster("ALLY", "ALLY", 20, 1, 9, null);
             ctx.Field.TrySummonAlly(attacker, SlotPosition.Front, ctx);
+            ctx.Queue.Process();
+            attacker.SpawnRound = 0; // 반사 검증용 — 소환 턴 자격과 분리
             EnemyAi.Execute(ctx, elite, action);
             ctx.Queue.Process();
             ctx.Queue.EnqueueMain(new DamageAction { Source = attacker, Target = elite, BaseDamage = 1, IsAttack = true });

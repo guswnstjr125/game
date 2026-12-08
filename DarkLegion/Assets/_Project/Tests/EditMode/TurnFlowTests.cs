@@ -112,13 +112,16 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void SUM_01_SummonedThisTurnActsThisTurn()
+        public void SUM_01_SummonedThisTurn_CannotBasicAttack()
         {
+            // IMP-011 / RD05-R10·F21: 소환 턴 기본 공격 불가 (구 D-02 폐기).
+            // 변경 전: 소환 턴 ATK 적용. 변경 후: 피해 0.
             var e = Enemy("ENE_TEST_IDLE", SlotPosition.Front, hp: 20);
             _ctx.StartPlayerTurn();
             var a = Ally(SlotPosition.Front, atk: 3);
             _ctx.EndPlayerTurn();
-            Assert.AreEqual(17, e.CurrentHP, "D-02: 소환 턴에 행동 (ATK 3 − DEF 0)");
+            Assert.AreEqual(20, e.CurrentHP, "소환 턴 기본 공격 불가");
+            Assert.IsFalse(a.CanBasicAttack(_ctx.Turn));
         }
 
         [Test]
