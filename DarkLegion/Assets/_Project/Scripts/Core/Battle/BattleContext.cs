@@ -604,9 +604,14 @@ namespace DarkLegion.Core
             {
                 int n = 0;
                 foreach (var e in Enemies) if (!e.IsDead) n++;
+                // Field.Boss가 Enemies에 누락된 경우에도 독립 보스를 빠뜨리지 않는다 (이중 가산 방지: Contains).
+                if (Field.Boss != null && !Field.Boss.IsDead && !Enemies.Contains(Field.Boss)) n++;
                 return n;
             }
         }
+
+        /// <summary>일반 적 슬롯 점유 수(독립 보스 제외).</summary>
+        public int OccupiedEnemySlotCount => Field.OccupiedEnemySlotCount;
 
         /// <summary>
         /// 희생 요청 (`13` §2). Player Phase에서만, 아군 몬스터만, Soulbound 불가. Bind는 막지 않는다 (`11` §2).
@@ -689,7 +694,9 @@ namespace DarkLegion.Core
             }
             Queue.Process();
             Field.ResetForNextWave(this);
+            var boss = Field.Boss;
             Enemies.Clear();
+            if (boss != null) Enemies.Add(boss);
         }
 
         internal void RemoveUnit(RuntimeUnit unit)
@@ -709,6 +716,7 @@ namespace DarkLegion.Core
 
         private bool HasAnyEnemyRecord()
         {
+            if (Field.Boss != null) return true;
             if (Enemies.Count > 0) return true;
             foreach (var u in Graveyard)
                 if (u is RuntimeEnemy) return true;
@@ -716,11 +724,12 @@ namespace DarkLegion.Core
         }
 
         /// <summary>
-        /// 보스 전투에서 보스 본체가 모두 사망 확정되었는지 (`IMP-009` C안, `RD-05` `RD05-V02`).
-        /// 일반 적 전투에서는 항상 false를 반환하며 특정 콘텐츠 ID나 층 번호를 하드코딩하지 않는다.
+        /// 보스 전투에서 독립 보스 본체가 사망 확정되었는지 (`IMP-009` C안, `RD-05` `RD05-V02`, IMP-010).
+        /// 일반 적 전투에서는 항상 false. 하수인 생존과 무관하게 본체 사망이면 true.
         /// </summary>
         private bool IsBossDefeated()
         {
+            if (Field.Boss != null) return Field.Boss.IsDead;
             bool hasBoss = false;
             foreach (var e in Enemies)
             {

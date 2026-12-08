@@ -76,8 +76,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(snap.Hand.Single(c => c.CardId == "NEC_MON_001").Playable);
             Assert.AreEqual("단일 공격", snap.Enemies[0].IntentLabel);
             Assert.AreEqual("단일 공격", snap.Enemies[1].IntentLabel);
+            // SAFE-010-08: 적 슬롯 5→4. Extra1(index 3)만 숨김 칸. 근거 RD04-S01.
             Assert.IsTrue(snap.Enemies[3].Hidden);
-            Assert.IsTrue(snap.Enemies[4].Hidden);
             Assert.AreEqual(14, snap.Enemies[0].Hp, "스테이지 0은 배율 1, 구울 HP 14");
             Assert.AreEqual(14, snap.Enemies[1].Hp);
 
@@ -96,7 +96,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(4, session.Context.Player.Deck.Hand.Count);
             Assert.AreEqual(5, shard.CurrentHP);
             Assert.AreEqual(0, session.Context.EffectiveAttack(shard));
-            Assert.AreEqual(1, shard.EffectiveDefense, "DEF 0 + Front 1");
+            Assert.AreEqual(0, shard.EffectiveDefense, "DEF 0 + Front 0 (T5-21)");
             Assert.IsFalse(session.Allows(BattleScreenInput.EndTurn));
             Assert.IsFalse(session.Allows(BattleScreenInput.Fusion));
 
@@ -128,7 +128,7 @@ namespace DarkLegion.Tests.EditMode
             var bone = Ally(session, "NEC_MON_001");
             var ghoul = Ally(session, "NEC_MON_002");
             Assert.AreEqual(3, session.Context.EffectiveAttack(bone));
-            Assert.AreEqual(2, bone.EffectiveDefense, "DEF 1 + Front 1");
+            Assert.AreEqual(1, bone.EffectiveDefense, "DEF 1 + Front 0 (T5-21)");
             Assert.AreEqual(2, session.Context.EffectiveAttack(ghoul));
             Assert.AreEqual(0, ghoul.EffectiveDefense);
             Assert.AreEqual(3, session.Context.Player.Deck.Hand.Count);
@@ -147,10 +147,10 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(session.TryMove(bone.UnitId, SlotPosition.Front), "가운데에서 앞은 인접하지만 구울이 있다");
             Assert.AreEqual(SlotPosition.Middle, session.Context.Field.PositionOf(bone));
             Assert.IsTrue(session.TryMove(bone.UnitId, SlotPosition.Back));
-            Assert.AreEqual(1, bone.EffectiveDefense, "DEF 1, Front 보너스 없음");
+            Assert.AreEqual(1, bone.EffectiveDefense, "DEF 1, 위치 보너스 없음");
             Assert.IsFalse(session.TryMove(bone.UnitId, SlotPosition.Front), "뒤와 앞은 인접하지 않다");
             Assert.AreEqual(SlotPosition.Back, session.Context.Field.PositionOf(bone));
-            Assert.AreEqual(1, ghoul.EffectiveDefense, "앞줄 DEF 0 + 1");
+            Assert.AreEqual(0, ghoul.EffectiveDefense, "앞줄 DEF 0 + 0 (T5-21)");
             Assert.IsTrue(session.TryMove(ghoul.UnitId, SlotPosition.Middle));
             Assert.AreEqual(0, ghoul.EffectiveDefense);
             Assert.AreEqual(crystal, session.Context.Player.CurrentCrystal, "위치 변경은 Crystal을 쓰지 않는다");
@@ -199,8 +199,8 @@ namespace DarkLegion.Tests.EditMode
             var back = session.Context.Enemies.Single(e => session.Context.Field.PositionOf(e) == SlotPosition.Middle);
             Assert.IsTrue(session.TrySetAttackTarget(Ally(session, "NEC_MON_001").UnitId, front.UnitId));
             Assert.IsTrue(session.TryEndTurn());
-            // 뼈 ATK 3 - DEF 2 = 1, 구울 ATK 2 - DEF 2 = 0 → 1. 합 2. 14 - 2 = 12. 가운데 적은 0.
-            Assert.AreEqual(12, front.CurrentHP);
+            // 뼈 ATK 3 - DEF 1 = 2, 구울 ATK 2 - DEF 1 = 1. 합 3. 14 - 3 = 11 (T5-21).
+            Assert.AreEqual(11, front.CurrentHP);
             Assert.AreEqual(14, back.CurrentHP);
             Assert.AreEqual(80, session.Context.Player.CurrentHP);
             Assert.AreEqual(2, session.Context.Turn);
@@ -337,38 +337,22 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void GUI08_ReplaceWait_OnlyFrontSelectable_ThenRestores()
+        public void GUI08_FullField_TokenSummonRejected_NoReplaceChoice()
         {
+            // SAFE-010-08: WaitingReplace UI → 만석 거부. 근거 IMP-010 A안. 공통 선택은 Discard 경로로 유지.
             var session = BattleScreenSession.Start(NewRun(false), Data);
             var ctx = session.Context;
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < BattleField.AllySlotCount; i++)
             {
                 Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(MonsterFactory.Token(4, 2, 0), null, ctx));
                 ctx.Queue.Process();
             }
-            Assert.AreEqual(SummonResult.WaitingReplace, ctx.Field.TrySummonAlly(MonsterFactory.Token(4, 2, 0), null, ctx));
+            Assert.AreEqual(SummonResult.RejectedFullField, ctx.Field.TrySummonAlly(MonsterFactory.Token(4, 2, 0), null, ctx));
 
             var snap = session.Capture();
-            Assert.AreEqual(BattleChoiceMode.Replace, snap.Choice);
-            StringAssert.Contains("교체", snap.ChoicePrompt);
-            Assert.IsTrue(snap.Allies[(int)SlotPosition.Front].Selectable, "Front 아군만 고른다 (`09` §3)");
-            Assert.IsFalse(snap.Allies[(int)SlotPosition.Middle].Selectable);
-            Assert.IsFalse(snap.Allies[(int)SlotPosition.Back].Selectable);
-            Assert.IsTrue(snap.Hand.All(c => !c.Selectable && !c.Playable));
-            Assert.IsFalse(snap.EndTurnEnabled);
-            StringAssert.Contains("교체", snap.EndTurnBlockedReason);
-
-            Assert.IsFalse(session.TryReplace(snap.Allies[(int)SlotPosition.Middle].UnitId), "Front가 아니면 거부");
-            Assert.AreEqual(BattleChoiceMode.Replace, session.Capture().Choice);
-
-            string front = snap.Allies[(int)SlotPosition.Front].UnitId;
-            Assert.IsTrue(session.TryReplace(front));
-            var after = session.Capture();
-            Assert.AreEqual(BattleChoiceMode.None, after.Choice);
-            Assert.IsTrue(after.Allies[(int)SlotPosition.Front].Occupied);
-            Assert.AreNotEqual(front, after.Allies[(int)SlotPosition.Front].UnitId, "Front가 새 토큰으로 바뀐다");
-            Assert.IsTrue(after.EndTurnEnabled);
-            Assert.IsFalse(session.TryReplace(after.Allies[(int)SlotPosition.Front].UnitId), "대기가 끝난 뒤 교체 입력은 무시");
+            Assert.AreEqual(BattleChoiceMode.None, snap.Choice);
+            Assert.AreEqual(BattleField.AllySlotCount, ctx.Allies.Count);
+            Assert.IsFalse(session.TryReplace(snap.Allies[(int)SlotPosition.Front].UnitId), "교체 대기 없으면 교체 입력 무시");
         }
 
         // ---- GUI-09: 고른 카드가 필요한 카드 (묘지 도굴, 연금술) ----

@@ -47,7 +47,7 @@ namespace DarkLegion.Tests.EditMode
             _ctx.StartPlayerTurn();
             front.Statuses.Apply(StatusType.Poison, 2, _ctx);
             var outcome = _ctx.EndPlayerTurn();
-            // 뼈 병사 ATK 5 − (DEF 0 + Front 1) = 4 → 적 HP 4 → 0. 토큰은 대상이 없어 공격하지 않는다
+            // 뼈 병사 ATK 5 − DEF 0 = 5 → 적 HP 4 → 0. 토큰은 대상이 없어 공격하지 않는다 (T5-21)
             Assert.IsTrue(w1.IsDead);
             Assert.AreEqual(BattleOutcome.None, outcome, "중간 Wave는 승리가 아니다");
             Assert.AreEqual(8, front.CurrentHP, "턴 종료는 평소대로: Poison 2 틱 → 10 − 2");
@@ -98,7 +98,7 @@ namespace DarkLegion.Tests.EditMode
                 Assert.AreEqual(BattleOutcome.None, _ctx.EndPlayerTurn(), $"turn {t}");
             }
             _ctx.StartPlayerTurn();
-            w1.CurrentHP = 1; // 30턴째에 중간 Wave를 끝낸다: ATK 1 − Front 1 → 최소 1
+            w1.CurrentHP = 1; // 30턴째에 중간 Wave를 끝낸다: ATK 1 − DEF 0 = 1
             Assert.AreEqual(BattleOutcome.Defeat, _ctx.EndPlayerTurn(), "31턴 진입 없이 패배");
             Assert.IsTrue(w1.IsDead);
             Assert.IsFalse(_ctx.Enemies.Contains(w2), "다음 Wave는 나오지 않는다");

@@ -1,6 +1,8 @@
 namespace DarkLegion.Core
 {
-    /// <summary>슬롯 위치 (`09` §1). 아군은 Front·Middle·Back, 적은 Extra1·Extra2까지.</summary>
+    /// <summary>
+    /// 슬롯 위치. 실제 용량은 아군·적 각 0~3(4칸). <see cref="Extra2"/>는 호환용이며 점유할 수 없다 (`RD-04` RD04-S01·S08, IMP-010).
+    /// </summary>
     public enum SlotPosition
     {
         Front = 0,
@@ -10,49 +12,52 @@ namespace DarkLegion.Core
         Extra2 = 4
     }
 
-    /// <summary>아군 소환 요청의 결과 (`09` §3).</summary>
+    /// <summary>아군 소환 요청의 결과 (`09` §3, `RD-04`). 만석 토큰 자동 교체는 하지 않는다 (IMP-010).</summary>
     public enum SummonResult
     {
         /// <summary>칸을 잡았고 SummonAction을 큐에 넣었다.</summary>
         Placed,
-        /// <summary>몬스터 카드인데 3칸이 다 찼거나, 토큰인데 Player Phase가 아니다. 거부, 비용을 쓰지 않는다.</summary>
+        /// <summary>만석이거나 배치 불가. 비용·ID·사건을 소비하지 않는다.</summary>
         RejectedFullField,
-        /// <summary>토큰인데 3칸이 다 찼다. Front 아군을 고를 때까지 대기 (BattleState.WaitingReplace).</summary>
+        /// <summary>레거시 호환 값. IMP-010 신규 전장에서는 만석 소환이 이 값을 반환하지 않는다.</summary>
         WaitingReplace,
         /// <summary>지정한 칸이 차 있다.</summary>
         RejectedOccupied,
-        /// <summary>아군에게 없는 칸(Extra1·Extra2)을 지정했다.</summary>
+        /// <summary>아군/적 용량(0~3) 밖 칸을 지정했다.</summary>
         InvalidPosition
     }
 
     /// <summary>
-    /// 아군 3 / 적 5 슬롯 (`09`). 유닛 배치는 SummonAction·DeathAction·RemoveTokenAction을 거쳐서만 바뀐다 (`06` §2).
-    /// 소환 요청은 칸을 예약하고 큐에 넣으므로, 큐를 처리하기 전에 두 번 소환해도 같은 칸을 고르지 않는다.
-    /// Front 위치의 유닛은 DEF +1 (`04` Position_Bonus, D-01). 사망 후 자동 당김은 없다.
+    /// 아군 4 / 일반 적·하수인 4 슬롯 + 슬롯 밖 독립 보스 본체 (`RD-04`, IMP-010).
+    /// 자동 배치 = 가장 작은 번호의 빈 칸. 위치 DEF 보너스 없음. 사망 후 자동 당김 없음.
     /// </summary>
     public sealed class BattleField
     {
-        public const int AllySlotCount = 3;
-        public const int EnemySlotCount = 5;
-        public const int FrontDefBonus = 1;
+        public const int AllySlotCount = 4;
+        public const int EnemySlotCount = 4;
+        /// <summary>위치 DEF 보너스 제거 (`RD04-S07`, T5-21). 호환 상수로 0을 유지한다.</summary>
+        public const int FrontDefBonus = 0;
 
         private readonly RuntimeUnit[] _allies = new RuntimeUnit[AllySlotCount];
         private readonly RuntimeUnit[] _enemies = new RuntimeUnit[EnemySlotCount];
         private readonly bool[] _allyReserved = new bool[AllySlotCount];
         private RuntimeMonster _pendingToken;
 
-        /// <summary>그 칸의 유닛. 비었으면 null.</summary>
+        /// <summary>슬롯 밖 독립 보스 본체. 일반 적 슬롯을 점유하지 않는다.</summary>
+        public RuntimeEnemy Boss { get; private set; }
+
+        /// <summary>그 칸의 유닛. 비었거나 용량 밖이면 null.</summary>
         public RuntimeUnit At(TeamType team, SlotPosition pos)
         {
             var slots = Slots(team);
             int i = (int)pos;
-            return i < slots.Length ? slots[i] : null;
+            return i >= 0 && i < slots.Length ? slots[i] : null;
         }
 
-        /// <summary>유닛이 있는 칸. 필드에 없으면 null.</summary>
+        /// <summary>유닛이 있는 칸. 필드에 없거나 독립 보스면 null.</summary>
         public SlotPosition? PositionOf(RuntimeUnit unit)
         {
-            if (unit == null) return null;
+            if (unit == null || ReferenceEquals(unit, Boss)) return null;
             var slots = Slots(unit.Team);
             for (int i = 0; i < slots.Length; i++)
             {
@@ -61,30 +66,28 @@ namespace DarkLegion.Core
             return null;
         }
 
-        public bool HasFreeEnemySlot => System.Array.IndexOf(_enemies, null) >= 0;
+        public bool HasFreeEnemySlot => FirstFreeEnemyIndex() >= 0;
+        public bool HasFreeAllySlot => FirstFreeAllyIndex() >= 0;
 
-        /// <summary>앞줄 = 살아 있는 유닛이 있는 첫 칸 Front → Middle → Back (`09` §7).</summary>
+        /// <summary>앞줄 = 살아 있는 유닛이 있는 첫 칸(번호 작은 순, `RD04-S08`).</summary>
         public RuntimeUnit FrontLine(TeamType team)
         {
             var slots = Slots(team);
-            for (int i = 0; i < AllySlotCount; i++)
+            for (int i = 0; i < slots.Length; i++)
             {
                 if (slots[i] != null && !slots[i].IsDead) return slots[i];
             }
             return null;
         }
 
-        /// <summary>칸을 지정하지 않은 소환이 놓일 칸: Back → Middle → Front 첫 빈 칸 (`09` §2.1). 다 찼으면 null.</summary>
+        /// <summary>지정 없는 소환 칸: 가장 작은 번호의 빈 칸 (`RD04-S08`).</summary>
         public SlotPosition? AutoAllySlot()
         {
-            for (int i = AllySlotCount - 1; i >= 0; i--)
-            {
-                if (IsAllyFree(i)) return (SlotPosition)i;
-            }
-            return null;
+            int i = FirstFreeAllyIndex();
+            return i >= 0 ? (SlotPosition)i : (SlotPosition?)null;
         }
 
-        /// <summary>그 칸의 옆 칸(슬롯 번호 ±1)에 있는 살아 있는 아군 (D-70 모방 슬라임).</summary>
+        /// <summary>그 칸의 옆 칸(슬롯 번호 ±1)에 있는 살아 있는 아군.</summary>
         public System.Collections.Generic.List<RuntimeMonster> AdjacentAllies(SlotPosition pos)
         {
             var list = new System.Collections.Generic.List<RuntimeMonster>();
@@ -96,8 +99,7 @@ namespace DarkLegion.Core
         }
 
         /// <summary>
-        /// 아군 소환 요청. 칸을 고르고(지정이 없으면 Back → Middle → Front 첫 빈 칸, `09` §2.1) 예약한 뒤 SummonAction을 Main 큐에 넣는다.
-        /// 3칸이 다 차면 몬스터 카드는 거부, 토큰은 Player Phase에서만 교체 대기로 들어간다 (`09` §3·§3.2).
+        /// 아군 소환 요청. 만석이면 몬스터·토큰 모두 거부하며 WaitingReplace에 들어가지 않는다 (IMP-010).
         /// </summary>
         public SummonResult TrySummonAlly(RuntimeMonster monster, SlotPosition? position, BattleContext context)
         {
@@ -106,32 +108,20 @@ namespace DarkLegion.Core
             if (position.HasValue)
             {
                 index = (int)position.Value;
-                if (index >= AllySlotCount) return SummonResult.InvalidPosition;
+                if (index < 0 || index >= AllySlotCount) return SummonResult.InvalidPosition;
                 if (!IsAllyFree(index)) return SummonResult.RejectedOccupied;
             }
             else
             {
-                var auto = AutoAllySlot();
-                index = auto.HasValue ? (int)auto.Value : -1;
-                if (index < 0)
-                {
-                    if (!monster.IsToken || context.State != BattleState.PlayerPhase || !context.CanOpenLegacyChoice) return SummonResult.RejectedFullField;
-                    _pendingToken = monster;
-                    context.State = BattleState.WaitingReplace;
-                    if (context.Events.HasActiveJu)
-                        context.RequestChoice<RuntimeUnit>(victim => IsReplaceCandidate(victim, context), (battle, victim) => ApplyReplace(victim, battle), legacy: true);
-                    return SummonResult.WaitingReplace;
-                }
+                index = FirstFreeAllyIndex();
+                if (index < 0) return SummonResult.RejectedFullField;
             }
             _allyReserved[index] = true;
             context.Queue.EnqueueMain(new SummonAction { Unit = monster, Position = (SlotPosition)index });
             return SummonResult.Placed;
         }
 
-        /// <summary>
-        /// 토큰 교체 대상 선택 (`09` §3). Front 칸의 살아 있는 아군만 고를 수 있다. 잘못 고르면 false이고 대기 상태를 유지한다.
-        /// 고른 아군은 사망 처리(희생 아님, Crystal 없음)되고, 그 다음에 SummonAction이 같은 칸에 토큰을 놓는다.
-        /// </summary>
+        /// <summary>레거시 토큰 교체 API. IMP-010에서는 만석 소환이 WaitingReplace에 들어가지 않으므로 항상 false.</summary>
         public bool ResolveReplace(RuntimeUnit victim, BattleContext context)
         {
             if (!context.CanResolveLegacyChoice || !IsReplaceCandidate(victim, context)) return false;
@@ -161,50 +151,91 @@ namespace DarkLegion.Core
         }
 
         /// <summary>
-        /// 적 배치 (`09` §2.1, 지정이 없으면 Front부터). Wave를 시작할 때의 전투 준비라서 큐를 거치지 않는다.
-        /// 전투 중 적 소환은 SummonAction을 쓴다. 빈 칸이 없으면 false.
+        /// 일반 적·하수인 배치. 독립 보스(<see cref="RuntimeEnemy.IsBoss"/>)는 거부한다. 용량 밖(Extra2) 거부.
+        /// 지정이 없으면 가장 작은 빈 칸 (`RD04-S08`).
         /// </summary>
         public bool PlaceEnemy(RuntimeEnemy enemy, SlotPosition? position, BattleContext context)
         {
-            int index = position.HasValue ? (int)position.Value : System.Array.IndexOf(_enemies, null);
-            if (index < 0 || _enemies[index] != null) return false;
+            if (enemy == null || enemy.IsBoss) return false;
+            int index;
+            if (position.HasValue)
+            {
+                index = (int)position.Value;
+                if (index < 0 || index >= EnemySlotCount) return false;
+                if (_enemies[index] != null) return false;
+            }
+            else
+            {
+                index = FirstFreeEnemyIndex();
+                if (index < 0) return false;
+            }
             Put(index, enemy, context);
             return true;
         }
 
-        /// <summary>아군을 인접한 빈 칸으로 옮길 수 있는지 (`09` §4: 인접 빈 칸만).</summary>
+        /// <summary>복수 하수인 배치. 가능한 수만큼만 성공하고 개수를 반환한다 (부분 배치).</summary>
+        public int PlaceEnemies(System.Collections.Generic.IEnumerable<RuntimeEnemy> enemies, BattleContext context)
+        {
+            int placed = 0;
+            if (enemies == null) return 0;
+            foreach (var e in enemies)
+            {
+                if (!PlaceEnemy(e, null, context)) break;
+                placed++;
+            }
+            return placed;
+        }
+
+        /// <summary>
+        /// 슬롯 밖 독립 보스 본체 등록 (`RD-04`, IMP-010). Slot=null, BossSpawn. 중복 등록·슬롯 점유 금지.
+        /// </summary>
+        public bool PlaceBoss(RuntimeEnemy boss, BattleContext context)
+        {
+            if (boss == null || !boss.IsBoss) return false;
+            if (Boss != null) return false;
+            if (PositionOf(boss).HasValue) return false;
+            context.Ids.RegisterUnit(boss, BattleEntityOrigin.BossSpawn, null);
+            Boss = boss;
+            boss.PositionDefBonus = 0;
+            if (!context.Enemies.Contains(boss)) context.Enemies.Add(boss);
+            return true;
+        }
+
+        /// <summary>아군을 인접한 빈 칸으로 옮길 수 있는지.</summary>
         public bool CanMoveAlly(RuntimeUnit unit, SlotPosition to)
         {
             var from = PositionOf(unit);
             int t = (int)to;
-            return from.HasValue && unit.Team == TeamType.Player && t < AllySlotCount
+            return from.HasValue && unit.Team == TeamType.Player && t >= 0 && t < AllySlotCount
                 && System.Math.Abs(t - (int)from.Value) == 1 && IsAllyFree(t);
         }
 
-        /// <summary>위치 변경. MoveUnit 효과(액션)에서만 부른다. 자리 이동은 기존 전장 개체 ID를 유지한다 (`RD04-S05`).</summary>
+        /// <summary>위치 변경. EntityId 유지 (`RD04-S05`). 위치 DEF는 항상 0.</summary>
         internal void MoveAlly(RuntimeUnit unit, SlotPosition to, BattleContext context = null)
         {
             if (!CanMoveAlly(unit, to)) return;
             int from = (int)PositionOf(unit).Value;
             _allies[from] = null;
             _allies[(int)to] = unit;
-            unit.PositionDefBonus = to == SlotPosition.Front ? FrontDefBonus : 0;
+            unit.PositionDefBonus = 0;
             if (context != null && unit.EntityId.HasValue)
-            {
                 context.Ids.RecordMove(unit.EntityId.Value, to);
-            }
         }
 
         internal SlotPosition? ReviveSlot(RuntimeMonster monster)
         {
-            if (monster.LastDeathPosition.HasValue && IsAllyFree((int)monster.LastDeathPosition.Value)) return monster.LastDeathPosition;
+            if (monster.LastDeathPosition.HasValue)
+            {
+                int i = (int)monster.LastDeathPosition.Value;
+                if (i >= 0 && i < AllySlotCount && IsAllyFree(i)) return monster.LastDeathPosition;
+            }
             return AutoAllySlot();
         }
 
         internal bool RestoreRevivedAlly(RuntimeMonster monster, SlotPosition position, BattleContext context)
         {
             int index = (int)position;
-            if (index >= AllySlotCount || !IsAllyFree(index)) return false;
+            if (index < 0 || index >= AllySlotCount || !IsAllyFree(index)) return false;
             Put(index, monster, context, BattleEntityOrigin.Revive);
             return true;
         }
@@ -212,24 +243,35 @@ namespace DarkLegion.Core
         /// <summary>SummonAction이 부른다: 예약한 칸에 유닛을 놓고 전투 개체 ID를 발급·등록한다.</summary>
         internal void Put(int index, RuntimeUnit unit, BattleContext context, BattleEntityOrigin? originOverride = null)
         {
+            if (unit is RuntimeEnemy be && be.IsBoss)
+                throw new System.InvalidOperationException("independent boss cannot occupy a field slot");
+            if (index < 0 || index >= (unit.Team == TeamType.Enemy ? EnemySlotCount : AllySlotCount))
+                throw new System.ArgumentOutOfRangeException(nameof(index));
+
             var origin = originOverride ?? (unit is RuntimeMonster rm
                 ? (rm.IsToken ? BattleEntityOrigin.Token : BattleEntityOrigin.NormalSummon)
-                : unit is RuntimeEnemy re
-                    ? (re.IsBoss ? BattleEntityOrigin.BossSpawn : BattleEntityOrigin.EnemySpawn)
+                : unit is RuntimeEnemy
+                    ? BattleEntityOrigin.EnemySpawn
                     : BattleEntityOrigin.Player);
             context.Ids.RegisterUnit(unit, origin, (SlotPosition)index);
 
             var slots = Slots(unit.Team);
             slots[index] = unit;
             if (unit.Team != TeamType.Enemy) _allyReserved[index] = false;
-            unit.PositionDefBonus = index == (int)SlotPosition.Front ? FrontDefBonus : 0;
+            unit.PositionDefBonus = 0;
             if (unit is RuntimeMonster m && !context.Allies.Contains(m)) context.Allies.Add(m);
             if (unit is RuntimeEnemy e && !context.Enemies.Contains(e)) context.Enemies.Add(e);
         }
 
-        /// <summary>칸에서 뺀다. DeathAction·RemoveTokenAction이 부른다.</summary>
+        /// <summary>칸에서 뺀다. DeathAction·RemoveTokenAction이 부른다. 독립 보스도 해제한다.</summary>
         internal void Remove(RuntimeUnit unit)
         {
+            if (ReferenceEquals(unit, Boss))
+            {
+                Boss = null;
+                unit.PositionDefBonus = 0;
+                return;
+            }
             var slots = Slots(unit.Team);
             for (int i = 0; i < slots.Length; i++)
             {
@@ -241,12 +283,38 @@ namespace DarkLegion.Core
             }
         }
 
-        /// <summary>Wave 전환: 적 칸을 비우고, 대기 중인 토큰 교체를 취소한다.</summary>
+        /// <summary>Wave 전환: 일반 적 칸만 비운다. 독립 보스는 유지한다.</summary>
         internal void ResetForNextWave(BattleContext context)
         {
             for (int i = 0; i < EnemySlotCount; i++) _enemies[i] = null;
             _pendingToken = null;
             if (context.State == BattleState.WaitingReplace) context.State = BattleState.PlayerPhase;
+        }
+
+        /// <summary>일반 적 슬롯에 점유된 살아 있는 유닛 수(독립 보스 제외).</summary>
+        public int OccupiedEnemySlotCount
+        {
+            get
+            {
+                int n = 0;
+                for (int i = 0; i < EnemySlotCount; i++)
+                    if (_enemies[i] != null) n++;
+                return n;
+            }
+        }
+
+        private int FirstFreeAllyIndex()
+        {
+            for (int i = 0; i < AllySlotCount; i++)
+                if (IsAllyFree(i)) return i;
+            return -1;
+        }
+
+        private int FirstFreeEnemyIndex()
+        {
+            for (int i = 0; i < EnemySlotCount; i++)
+                if (_enemies[i] == null) return i;
+            return -1;
         }
 
         private bool IsAllyFree(int index) => _allies[index] == null && !_allyReserved[index];

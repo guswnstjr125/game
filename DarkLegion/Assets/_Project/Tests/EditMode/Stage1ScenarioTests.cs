@@ -152,8 +152,8 @@ namespace DarkLegion.Tests.EditMode
             int hp = target.CurrentHP;
             ctx.PlayCard(ctx.Player.Deck.Hand.First(c => c.CardId == "NEC_ACT_004"), target);
             ctx.Queue.Process();
-            // 생명력 흡수 Up_Params Damage=19 − Front 구울(DEF 1 + 1) = 17 → HP 14가 0 이하로
-            Assert.AreEqual(System.Math.Max(0, hp - 17), System.Math.Max(0, target.CurrentHP));
+            // 생명력 흡수 Up_Params Damage=19 − Front 구울 DEF 1 = 18 (T5-21)
+            Assert.AreEqual(System.Math.Max(0, hp - 18), System.Math.Max(0, target.CurrentHP));
         }
 
         // ---------- TUT-01 (코어 절반) ----------

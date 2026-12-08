@@ -48,12 +48,14 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void PlayerDefenseIsZero_FrontBonusApplies()
+        public void PlayerDefenseIsZero_PositionDefBonusIsNotAppliedByProductPath()
         {
+            // SAFE-010-08: FrontBonusApplies → 위치 DEF 0. 근거 RD04-S07 / T5-21.
             var player = new RuntimePlayer("P", 80, new RuntimeDeck(Cards(0), new BattleRandom(1)));
             Assert.AreEqual(0, player.EffectiveDefense);
-            var enemy = new RuntimeEnemy("E1", "ENE_1F_GHO_001", 14, 5, 1, false) { PositionDefBonus = 1 };
-            Assert.AreEqual(2, enemy.EffectiveDefense);
+            var enemy = new RuntimeEnemy("E1", "ENE_1F_GHO_001", 14, 5, 1, false);
+            Assert.AreEqual(0, enemy.PositionDefBonus);
+            Assert.AreEqual(1, enemy.EffectiveDefense);
         }
 
         [Test]

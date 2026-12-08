@@ -13,11 +13,11 @@ namespace DarkLegion.Sim.Tests
     /// </summary>
     public class SimPolicyTests
     {
-        [TestCase("NEC", 4, 80, "NEU_MON_002")]
-        // ELE 종료 HP 72: 시드 2026 첫 전투는 5턴이고 틱은 4번이다. D-90으로 틱이 2, 2, 2, 2(합 8)이라 예전 2+3+4+5=14보다 6 높다. 66+6=72.
-        [TestCase("ELE", 5, 72, "NEU_ACT_002")]
-        [TestCase("BEA", 5, 80, "NEU_ACT_002")]
-        [TestCase("HOL", 7, 85, "NEC_ACT_002")]
+        // SAFE-010-08: T5-21 위치 DEF 0으로 전투 턴 수가 1씩 줄었다 (IMP-010 B안).
+        [TestCase("NEC", 3, 80, "NEU_MON_002")]
+        [TestCase("ELE", 4, 74, "NEU_ACT_002")]
+        [TestCase("BEA", 4, 80, "NEU_ACT_002")]
+        [TestCase("HOL", 6, 85, "NEC_ACT_002")]
         public void NecBot_Seed2026FirstBattle_MatchesExistingResult(string classId, int turns, int hp, string reward)
         {
             var report = Run(classId, "battle", "nec-bot");
@@ -524,23 +524,23 @@ namespace DarkLegion.Sim.Tests
             var played = ctx.Player.Deck.Hand.Single(c => c.CardId == "ELE_ACT_002");
             Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(played, null));
             ctx.Queue.Process();
-            // 카드 피해 5, 앞줄 DEF 1 → max(1, floor(5-1)) = 4. 화상 추가 없음.
-            Assert.AreEqual(36, ctx.Enemies[0].CurrentHP);
-            Assert.AreEqual(4, ctx.MetaCardDamage["ELE_ACT_002"]);
+            // 카드 피해 5, 앞줄 DEF 0 → 5 (T5-21). 화상 추가 없음.
+            Assert.AreEqual(35, ctx.Enemies[0].CurrentHP);
+            Assert.AreEqual(5, ctx.MetaCardDamage["ELE_ACT_002"]);
             Assert.AreEqual(0, ctx.MetaUnattributedDamage);
 
             var ally = new RuntimeMonster("A", "ALLY", 20, 6, 0, null);
             new DamageAction { Source = ally, Target = ctx.Enemies[0], BaseDamage = 6, IsAttack = true }.Execute(ctx);
-            // 소환수 공격 6, DEF 1 → 5. 카드에 넣지 않는다.
-            Assert.AreEqual(31, ctx.Enemies[0].CurrentHP);
-            Assert.AreEqual(5, ctx.MetaUnattributedDamage);
-            Assert.AreEqual(4, ctx.MetaCardDamage["ELE_ACT_002"]);
+            // 소환수 공격 6, DEF 0 → 6. 카드에 넣지 않는다.
+            Assert.AreEqual(29, ctx.Enemies[0].CurrentHP);
+            Assert.AreEqual(6, ctx.MetaUnattributedDamage);
+            Assert.AreEqual(5, ctx.MetaCardDamage["ELE_ACT_002"]);
 
             new DamageAction { Target = ctx.Enemies[0], BaseDamage = 3, IsStatusTick = true, DotType = StatusType.Burn }.Execute(ctx);
-            Assert.AreEqual(28, ctx.Enemies[0].CurrentHP);
+            Assert.AreEqual(26, ctx.Enemies[0].CurrentHP);
             Assert.AreEqual(3, ctx.MetaBurnDamage);
-            Assert.AreEqual(4, ctx.MetaCardDamage["ELE_ACT_002"]);
-            Assert.AreEqual(5, ctx.MetaUnattributedDamage);
+            Assert.AreEqual(5, ctx.MetaCardDamage["ELE_ACT_002"]);
+            Assert.AreEqual(6, ctx.MetaUnattributedDamage);
 
             new DamageAction { Source = ctx.Enemies[0], Target = ctx.Player, BaseDamage = 9 }.Execute(ctx);
             Assert.AreEqual(21, ctx.Player.CurrentHP);
@@ -736,9 +736,9 @@ namespace DarkLegion.Sim.Tests
             Assert.AreEqual("Defeat", report.Status, report.Summary());
             Assert.AreEqual("HPDepleted", report.Reason);
             Assert.AreEqual(0, report.Run.Hp);
-            // IMP-009 C안(RD05-V02): F1-N9 보스 본체 사망 즉시 승리(15턴 HP 30 vs 기존 19턴 HP 15)로
-            // F2-N3 이벤트를 HP 4로 통과한 뒤 F2-N4 전투에서 HPDepleted 패배한다. SaveFailed는 발생하지 않는다.
-            Assert.AreEqual("F2-N4", report.Run.NextNode);
+            // IMP-010: 위치 DEF 제거·독립 보스로 전투 경과가 바뀌어 F2-N5에서 HPDepleted.
+            // SaveFailed는 발생하지 않는다 (기존 안전 계약 유지).
+            Assert.AreEqual("F2-N5", report.Run.NextNode);
         }
 
         [Test]

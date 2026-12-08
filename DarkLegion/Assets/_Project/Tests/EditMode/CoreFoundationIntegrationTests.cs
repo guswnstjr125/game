@@ -71,7 +71,7 @@ namespace DarkLegion.Tests.EditMode
         {
             foreach (SlotPosition pos in new[]
             {
-                SlotPosition.Front, SlotPosition.Middle, SlotPosition.Back, SlotPosition.Extra1, SlotPosition.Extra2
+                SlotPosition.Front, SlotPosition.Middle, SlotPosition.Back, SlotPosition.Extra1
             })
             {
                 if (ctx.Field.At(TeamType.Enemy, pos) == null) return pos;
@@ -1078,45 +1078,28 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(RunOutcome.InProgress, winRun.Outcome);
             Assert.IsFalse(winCtx.Ids.IsActive);
 
-            // --- 6B: 정상 Replace + 오래된 요청 ID 차단 ---
+            // --- 6B: 만석 토큰 소환 거부(IMP-010) + Discard 선택 요청 ID 차단 ---
+            // SAFE-010-08: WaitingReplace 경로 → RejectedFullField. 공통 선택은 Discard로 검증.
             var repRun = NewCleanRun("INT008-PROD-REP", 6102L, tutorialEnabled: false);
             var repSession = BattleScreenSession.Start(repRun, data);
             var repCtx = repSession.Context;
             var repSink = new RecordingBattleEventSink();
             repCtx.EventSink = repSink;
 
-            var frontAlly = new RuntimeMonster("FRONT_ALLY", "NEC_MON_001", 10, 2, 0, null);
-            var midTok = MonsterFactory.Token(4, 2, 0);
-            var backTok = MonsterFactory.Token(4, 2, 0);
-            Assert.AreEqual(SummonResult.Placed, repCtx.Field.TrySummonAlly(frontAlly, SlotPosition.Front, repCtx));
-            Assert.AreEqual(SummonResult.Placed, repCtx.Field.TrySummonAlly(midTok, SlotPosition.Middle, repCtx));
-            Assert.AreEqual(SummonResult.Placed, repCtx.Field.TrySummonAlly(backTok, SlotPosition.Back, repCtx));
+            for (int i = 0; i < BattleField.AllySlotCount; i++)
+            {
+                Assert.AreEqual(SummonResult.Placed, repCtx.Field.TrySummonAlly(MonsterFactory.Token(4, 2, 0), (SlotPosition)i, repCtx));
+            }
             repCtx.Queue.Process();
-
             var incomingToken = MonsterFactory.Token(4, 2, 0);
-            var openReplace = repCtx.ExecuteJudgment(
-                new JudgmentInputRecord("SummonReplaceToken"),
-                c => Assert.AreEqual(SummonResult.WaitingReplace, c.Field.TrySummonAlly(incomingToken, null, c)),
+            var rejectSummon = repCtx.ExecuteJudgment(
+                new JudgmentInputRecord("SummonFullReject"),
+                c => Assert.AreEqual(SummonResult.RejectedFullField, c.Field.TrySummonAlly(incomingToken, null, c)),
                 JudgmentInputKind.Player);
-            Assert.AreEqual(JudgmentResultCode.AwaitChoice, openReplace.ResultCode);
-
-            var snapRep = repSession.Capture();
-            Assert.AreEqual(BattleChoiceMode.Replace, snapRep.Choice);
-            Assert.IsTrue(snapRep.ChoiceRequestId.HasValue);
-            var replaceId = snapRep.ChoiceRequestId.Value;
-
-            // Front가 아닌 아군 지정 거부
-            Assert.IsFalse(repSession.TryReplace(midTok.UnitId, replaceId));
-            Assert.IsTrue(repSession.TryReplace(frontAlly.UnitId, replaceId));
-            Assert.IsTrue(frontAlly.IsDead);
-            Assert.AreEqual(SlotPosition.Front, repCtx.Field.PositionOf(incomingToken));
-            Assert.IsTrue(incomingToken.EntityId.HasValue);
-            Assert.AreNotEqual(frontAlly.EntityId.Value, incomingToken.EntityId.Value);
-
-            // 완료 후 이전 Replace ID 재제출 거부 + 불변
-            var snapAfterRep = CaptureFullSnapshot(repCtx, repSink);
-            Assert.IsFalse(repSession.TryReplace(incomingToken.UnitId, replaceId));
-            CollectionAssert.AreEqual(snapAfterRep, CaptureFullSnapshot(repCtx, repSink));
+            Assert.AreNotEqual(JudgmentResultCode.AwaitChoice, rejectSummon.ResultCode);
+            Assert.AreNotEqual(BattleState.WaitingReplace, repCtx.State);
+            Assert.IsFalse(incomingToken.EntityId.HasValue);
+            // 공통 선택 요청 ID/중복 거부는 위 6A Discard 경로에서 유지 검증.
 
             // --- 6C: 비상 중단 시 BattleScreenSession.Commit after 콜백 차단 + 물리 체크포인트 보존 ---
             string dir = Path.Combine(Path.GetTempPath(), "dl-imp008-prod-" + Guid.NewGuid().ToString("N"));
