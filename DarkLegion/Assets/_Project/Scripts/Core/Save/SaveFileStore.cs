@@ -28,8 +28,16 @@ namespace DarkLegion.Core
     {
         public void CreateDirectory(string path) => Directory.CreateDirectory(path);
         public bool Exists(string path) => File.Exists(path);
-        public string ReadAllText(string path) => File.ReadAllText(path, Encoding.UTF8);
-        public void WriteAllText(string path, string contents) => File.WriteAllText(path, contents, new UTF8Encoding(false));
+        private static readonly UTF8Encoding SaveEncoding = new UTF8Encoding(false, true);
+
+        public string ReadAllText(string path)
+        {
+            var bytes = File.ReadAllBytes(path);
+            int start = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
+            try { return SaveEncoding.GetString(bytes, start, bytes.Length - start); }
+            catch (DecoderFallbackException ex) { throw new FormatException("invalid UTF-8 in save file", ex); }
+        }
+        public void WriteAllText(string path, string contents) => File.WriteAllText(path, contents, SaveEncoding);
         public void Move(string source, string destination) => File.Move(source, destination);
         public void Replace(string source, string destination) => File.Replace(source, destination, null);
         public void Delete(string path) => File.Delete(path);
@@ -46,7 +54,6 @@ namespace DarkLegion.Core
         public const string MetaFileName = "meta.json";
         private readonly string _directory;
         private readonly ISaveFileSystem _files;
-#if CHECKPOINT_DIAGNOSTICS
         public sealed class CheckpointDiagnostic
         {
             public string Code { get; internal set; }
@@ -55,22 +62,13 @@ namespace DarkLegion.Core
         }
 
         public CheckpointDiagnostic LastCheckpointDiagnostic { get; private set; }
-#endif
-        [System.Diagnostics.Conditional("CHECKPOINT_DIAGNOSTICS")]
+
         private void RecordCheckpointDiagnostic(string code, string stage, Exception exception = null)
         {
-#if CHECKPOINT_DIAGNOSTICS
             LastCheckpointDiagnostic = new CheckpointDiagnostic { Code = code, Stage = stage, ExceptionType = exception?.GetType().Name };
-#endif
         }
 
-        [System.Diagnostics.Conditional("CHECKPOINT_DIAGNOSTICS")]
-        private void ClearCheckpointDiagnostic()
-        {
-#if CHECKPOINT_DIAGNOSTICS
-            LastCheckpointDiagnostic = null;
-#endif
-        }
+        private void ClearCheckpointDiagnostic() => LastCheckpointDiagnostic = null;
 
         public SaveFileStore(string directory, ISaveFileSystem files = null)
         {
@@ -83,11 +81,14 @@ namespace DarkLegion.Core
 
         public void DeleteSettledRun()
         {
-            var run = LoadRun();
-            if (run == null) return;
-            if (run.Phase != RunSavePhase.SettlementPending || LoadMeta().LastSettledRunId != run.RunId)
-                throw new InvalidOperationException("정산된 런만 삭제할 수 있습니다.");
-            _files.Delete(Path.Combine(_directory, RunFileName));
+            lock (SaveWriteLock)
+            {
+                var run = LoadRun();
+                if (run == null) return;
+                if (run.Phase != RunSavePhase.SettlementPending || LoadMeta().LastSettledRunId != run.RunId)
+                    throw new InvalidOperationException("정산된 런만 삭제할 수 있습니다.");
+                _files.Delete(Path.Combine(_directory, RunFileName));
+            }
         }
 
         /// <summary>D-85: 진행 중 슬롯을 새 런으로 교체한다. 정산과 메타 파일에는 손대지 않는다.</summary>
@@ -99,34 +100,48 @@ namespace DarkLegion.Core
             return ReplaceCheckpoint(expected, next);
         }
 
-        public bool SaveRun(SaveData save)
-        {
-            lock (RunSlotWriteLock)
-                return AtomicWrite(Path.Combine(_directory, RunFileName), SaveJson.Write(save));
-        }
+        public bool SaveRun(SaveData save) => SaveRun(save, out _);
+
+        public bool SaveRun(SaveData save, out CheckpointDiagnostic failure) =>
+            SaveFile(RunFileName, () => SaveJson.Write(save), ValidateRunFile, out failure);
         public SaveData LoadRun()
         {
             string path = Path.Combine(_directory, RunFileName);
             if (!_files.Exists(path)) return null;
             string json = _files.ReadAllText(path);
-            int version = SaveJson.ReadVersion(json);
-            if (!RunSave.SupportsVersion(version))
-            {
-                _files.Delete(path);
-                throw new UnsupportedRunSaveVersionException(version);
-            }
-            var save = SaveJson.Read(json);
+            var save = ReadRunFile(json);
             if (save.TutorialCompleted && !ReconcileTutorialCompletion(save)) throw new InvalidOperationException("tutorial meta reconciliation failed");
             return save;
         }
-        public bool SaveMeta(MetaSaveDTO meta) => AtomicWrite(Path.Combine(_directory, MetaFileName), MetaSaveJson.Write(meta));
+        public bool SaveMeta(MetaSaveDTO meta) => SaveMeta(meta, out _);
+
+        public bool SaveMeta(MetaSaveDTO meta, out CheckpointDiagnostic failure) =>
+            SaveFile(MetaFileName, () => MetaSaveJson.Write(meta), ValidateMetaFile, out failure);
+
+        private static SaveData ReadRunFile(string json)
+        {
+            int version = SaveJson.ReadVersion(json);
+            if (!RunSave.SupportsVersion(version)) throw new UnsupportedRunSaveVersionException(version);
+            var save = SaveJson.Read(json);
+            RunSave.Restore(save);
+            return save;
+        }
+
+        private static void ValidateRunFile(string json) => ReadRunFile(json);
+
+        private static void ValidateMetaFile(string json)
+        {
+            // 기존 v0 읽기 호환은 유지하되 파일을 새 버전으로 덮어쓰지 않는다.
+            if (SaveJson.ReadVersion(json) == 0) throw new InvalidOperationException("legacy meta file is protected");
+            MetaSaveJson.Read(json);
+        }
         public MetaSaveDTO LoadMeta() => _files.Exists(Path.Combine(_directory, MetaFileName))
             ? MetaSaveJson.Read(_files.ReadAllText(Path.Combine(_directory, MetaFileName))) : MetaSaveDTO.New();
 
         /// <summary>메타 해금을 재화 차감과 같은 원자 저장으로 확정한다.</summary>
         public MetaUnlockResult PurchaseUnlockAndPersist(string unlockId)
         {
-            lock (RunSlotWriteLock)
+            lock (SaveWriteLock)
             {
                 MetaSaveDTO meta;
                 try { meta = LoadMeta(); }
@@ -311,10 +326,26 @@ namespace DarkLegion.Core
         /// <summary>앱 시작 시 미확정 임시 파일만 정리한다. 확정 슬롯은 건드리지 않는다.</summary>
         public void CleanupTemporaryFiles()
         {
-            foreach (string path in _files.GetFiles(_directory, "*.tmp")) _files.Delete(path);
+            lock (SaveWriteLock)
+            {
+                foreach (string path in _files.GetFiles(_directory, "*.tmp"))
+                {
+                    string name = Path.GetFileName(path);
+                    if (IsSaveTemporaryFile(name, RunFileName) || IsSaveTemporaryFile(name, MetaFileName))
+                        TryDelete(path);
+                }
+            }
         }
 
-        private static readonly object RunSlotWriteLock = new object();
+        private static bool IsSaveTemporaryFile(string name, string fileName)
+        {
+            if (name == fileName + ".tmp") return true;
+            return name.Length == fileName.Length + 37 && name.StartsWith(fileName + ".", StringComparison.Ordinal)
+                && name.EndsWith(".tmp", StringComparison.Ordinal)
+                && Guid.TryParseExact(name.Substring(fileName.Length + 1, 32), "N", out _);
+        }
+
+        private static readonly object SaveWriteLock = new object();
 
         public bool EnterShopAndPersist(SaveData expected, GameDataLoadResult data) =>
             UpdateMapAndPersist(expected, run => ShopFlow.Enter(run, data));
@@ -356,7 +387,7 @@ namespace DarkLegion.Core
         }
         private bool ReplaceCheckpoint(SaveData expected, SaveData next)
         {
-            lock (RunSlotWriteLock)
+            lock (SaveWriteLock)
                 return ReplaceCheckpointLocked(expected, next);
         }
 
@@ -382,23 +413,51 @@ namespace DarkLegion.Core
             catch (ArgumentException ex) { RecordCheckpointDiagnostic("SAVE_READ_FAILED", stage, ex); return false; }
         }
 
-        private bool AtomicWrite(string path, string contents)
+        private bool SaveFile(string fileName, Func<string> serialize, Action<string> validate, out CheckpointDiagnostic failure)
         {
-            string temp = path + ".tmp";
-            string stage = "CreateDirectory";
+            lock (SaveWriteLock)
+            {
+                ClearCheckpointDiagnostic();
+                bool saved = AtomicWrite(Path.Combine(_directory, fileName), serialize, validate, out failure);
+                LastCheckpointDiagnostic = failure;
+                return saved;
+            }
+        }
+
+        private bool AtomicWrite(string path, Func<string> serialize, Action<string> validate, out CheckpointDiagnostic failure)
+        {
+            failure = null;
+            string temp = null;
+            string stage = "Serialize";
+            string code = "SAVE_SERIALIZE_FAILED";
             try
             {
+                string contents = serialize();
+                validate(contents);
+
+                stage = "CheckDestination";
+                code = "SAVE_READ_FAILED";
+                bool replace = _files.Exists(path);
+                if (replace) validate(_files.ReadAllText(path));
+
+                code = "SAVE_WRITE_FAILED";
+                stage = "CreateDirectory";
                 _files.CreateDirectory(_directory);
                 stage = "WriteTemporary";
+                temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 _files.WriteAllText(temp, contents);
-                stage = "CheckDestination";
-                if (_files.Exists(path)) { stage = "ReplaceFile"; _files.Replace(temp, path); }
+                if (replace) { stage = "ReplaceFile"; _files.Replace(temp, path); }
                 else { stage = "MoveFile"; _files.Move(temp, path); }
                 return true;
             }
-            catch (IOException ex) { TryDelete(temp); RecordCheckpointDiagnostic("SAVE_WRITE_FAILED", stage, ex); return false; }
-            catch (UnauthorizedAccessException ex) { TryDelete(temp); RecordCheckpointDiagnostic("SAVE_WRITE_FAILED", stage, ex); return false; }
-            catch (NotSupportedException ex) { TryDelete(temp); RecordCheckpointDiagnostic("SAVE_WRITE_FAILED", stage, ex); return false; }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException ||
+                ex is NotSupportedException || ex is InvalidOperationException || ex is FormatException ||
+                ex is ArgumentException || ex is OverflowException || (stage == "Serialize" && ex is NullReferenceException))
+            {
+                failure = new CheckpointDiagnostic { Code = code, Stage = stage, ExceptionType = ex.GetType().Name };
+                if (temp != null) TryDelete(temp);
+                return false;
+            }
         }
 
         private void TryDelete(string path)
@@ -406,6 +465,7 @@ namespace DarkLegion.Core
             try { if (_files.Exists(path)) _files.Delete(path); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
+            catch (NotSupportedException) { }
         }
     }
 }

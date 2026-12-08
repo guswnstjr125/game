@@ -495,15 +495,27 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void SaveFileStore_DiscardsUnsupportedRunVersion()
+        public void SaveFileStore_PreservesUnsupportedRunVersion()
         {
-            var files = new MemorySaveFileSystem();
-            var store = new SaveFileStore("save", files);
-            files.WriteAllText(System.IO.Path.Combine("save", "save_slot_0.json"), "{\"SaveVersion\":99}");
+            string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "IMP046-" + System.Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(directory);
+            string path = System.IO.Path.Combine(directory, SaveFileStore.RunFileName);
+            try
+            {
+                byte[] original = System.Text.Encoding.UTF8.GetBytes("{\"SaveVersion\":99}\r\n");
+                System.IO.File.WriteAllBytes(path, original);
+                var store = new SaveFileStore(directory);
 
-            var error = Assert.Throws<UnsupportedRunSaveVersionException>(() => store.LoadRun());
-            Assert.AreEqual(99, error.Version);
-            Assert.IsFalse(files.Exists(System.IO.Path.Combine("save", "save_slot_0.json")));
+                var error = Assert.Throws<UnsupportedRunSaveVersionException>(() => store.LoadRun());
+                Assert.AreEqual(99, error.Version);
+                Assert.IsTrue(System.IO.File.Exists(path));
+                CollectionAssert.AreEqual(original, System.IO.File.ReadAllBytes(path));
+            }
+            finally
+            {
+                System.IO.File.Delete(path);
+                System.IO.Directory.Delete(directory);
+            }
         }
 
         [Test]
