@@ -80,7 +80,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(2, m.RemainingAttacks);
             Assert.IsFalse(m.CanBasicAttack(ctx.Turn), "소환 턴·즉시공격 없음 → 자격 없음");
             Assert.AreEqual(BattleOutcome.None, ctx.EndPlayerTurn());
-            ctx.StartPlayerTurn(); // r=2: X 초기화
+            Assert.AreEqual(0, m.BonusAttacksThisTurn, "FIX-011-02 / RD05-N06: 플레이어 턴 종료 직후 X=0");
+            ctx.StartPlayerTurn(); // r=2: U·X 초기화(이미 X=0)
             Assert.AreEqual(0, m.BonusAttacksThisTurn);
             Assert.AreEqual(0, m.AttacksConsumedThisTurn);
             Assert.IsTrue(m.CanBasicAttack(ctx.Turn));
@@ -262,6 +263,155 @@ namespace DarkLegion.Tests.EditMode
             // Burn 틱 2 → HP -2, 스택 -1 (라운드 종료 1회)
             Assert.AreEqual(hpBefore - 2, ally.CurrentHP);
             Assert.AreEqual(1, ally.Statuses.Stacks(StatusType.Burn));
+        }
+
+        [Test]
+        public void FIX011_01_DuplicateStartPlayerTurn_PreservesAllState()
+        {
+            var ctx = NewBattle(401);
+            Assert.IsTrue(ctx.Field.PlaceEnemy(IdleEnemy("D", 80), null, ctx));
+            var m = Ally("Dup");
+            m.InherentMultiAttackBonus = 1;
+            Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(m, null, ctx));
+            ctx.Queue.Process();
+            ctx.StartPlayerTurn();
+            m.BonusAttacksThisTurn = 2;
+            m.AttacksConsumedThisTurn = 1;
+            int round = ctx.Round;
+            int crystal = ctx.Player.CurrentCrystal;
+            int hand = ctx.Player.Deck.Hand.Count;
+            long rng = ctx.Random.ConsumedCount;
+            int ju = ctx.Events.NextJuSequence;
+            int ev = ctx.Events.NextEventSequence;
+            var intentKeys = ctx.Intents.Keys.Select(e => e.UnitId).OrderBy(x => x).ToArray();
+
+            ctx.StartPlayerTurn(); // 진행 중 중복 → 거부
+
+            Assert.AreEqual(round, ctx.Round);
+            Assert.AreEqual(crystal, ctx.Player.CurrentCrystal);
+            Assert.AreEqual(hand, ctx.Player.Deck.Hand.Count);
+            Assert.AreEqual(2, m.BonusAttacksThisTurn);
+            Assert.AreEqual(1, m.AttacksConsumedThisTurn);
+            Assert.AreEqual(1, m.InherentMultiAttackBonus);
+            Assert.AreEqual(rng, ctx.Random.ConsumedCount);
+            Assert.AreEqual(ju, ctx.Events.NextJuSequence);
+            Assert.AreEqual(ev, ctx.Events.NextEventSequence);
+            CollectionAssert.AreEqual(intentKeys, ctx.Intents.Keys.Select(e => e.UnitId).OrderBy(x => x).ToArray());
+            Assert.AreEqual(BattleState.PlayerPhase, ctx.State);
+        }
+
+        [Test]
+        public void FIX011_01_DuplicateEndPlayerPhaseAndEndRound_NoDoubleEffects()
+        {
+            var ctx = NewBattle(402);
+            var deck = new RuntimeDeck(new[]
+            {
+                new RuntimeCard(1, "NEC_MON_001", 1),
+                new RuntimeCard(2, "NEC_MON_001", 1),
+                new RuntimeCard(3, "NEC_MON_001", 1),
+            }, ctx.Random);
+            ctx.Player = new RuntimePlayer("P", 80, deck);
+            var ally = Ally("Ph", hp: 20);
+            Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(ally, null, ctx));
+            ctx.Queue.Process();
+            ally.Statuses.Apply(StatusType.Burn, 3, ctx);
+            Assert.IsTrue(ctx.Field.PlaceEnemy(IdleEnemy("P2", 50), null, ctx));
+            ctx.StartPlayerTurn();
+            ally.BonusAttacksThisTurn = 2;
+            ctx.Player.Deck.Draw(1);
+            Assert.Greater(ctx.Player.Deck.Hand.Count, 0);
+
+            Assert.AreEqual(BattleOutcome.None, ctx.EndPlayerPhase());
+            Assert.AreEqual(0, ally.BonusAttacksThisTurn);
+            Assert.AreEqual(0, ctx.Player.Deck.Hand.Count);
+            int hpAfter = ally.CurrentHP;
+            int burnAfter = ally.Statuses.Stacks(StatusType.Burn);
+
+            Assert.AreEqual(BattleOutcome.None, ctx.EndPlayerPhase()); // 중복
+            Assert.AreEqual(0, ctx.Player.Deck.Hand.Count);
+            Assert.AreEqual(hpAfter, ally.CurrentHP);
+
+            Assert.AreEqual(BattleOutcome.None, ctx.EndRound());
+            Assert.AreEqual(hpAfter - 3, ally.CurrentHP);
+            Assert.AreEqual(burnAfter - 1, ally.Statuses.Stacks(StatusType.Burn));
+            int hpRound = ally.CurrentHP;
+            int burnRound = ally.Statuses.Stacks(StatusType.Burn);
+
+            Assert.AreEqual(BattleOutcome.None, ctx.EndRound()); // 중복
+            Assert.AreEqual(hpRound, ally.CurrentHP);
+            Assert.AreEqual(burnRound, ally.Statuses.Stacks(StatusType.Burn));
+        }
+
+        [Test]
+        public void FIX011_02_BonusAttacksClearedAtPlayerTurnEnd_KeepsM()
+        {
+            var ctx = NewBattle(403);
+            Assert.IsTrue(ctx.Field.PlaceEnemy(IdleEnemy("X0", 80), null, ctx));
+            var m = Ally("Xm");
+            m.InherentMultiAttackBonus = 1;
+            Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(m, null, ctx));
+            ctx.Queue.Process();
+            ctx.StartPlayerTurn();
+            m.BonusAttacksThisTurn = 3;
+            Assert.AreEqual(BattleOutcome.None, ctx.EndPlayerTurn());
+            Assert.AreEqual(0, m.BonusAttacksThisTurn);
+            Assert.AreEqual(1, m.InherentMultiAttackBonus);
+        }
+
+        [Test]
+        public void FIX011_03_NoTarget_DoesNotConsumeAttack()
+        {
+            var ctx = NewBattle(404);
+            // 적 없음 → DefaultAllyTarget null
+            var m = Ally("Nt", atk: 5);
+            Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(m, null, ctx));
+            ctx.Queue.Process();
+            ctx.StartPlayerTurn();
+            Assert.AreEqual(0, m.AttacksConsumedThisTurn);
+            // 적 전멸 승리로 끝날 수 있으므로 평가 전에 U만 본다 — EndPlayerTurn 중 대상 없으면 U 불변 후 승리 가능
+            var outcome = ctx.EndPlayerTurn();
+            Assert.AreEqual(0, m.AttacksConsumedThisTurn, "유효 대상 없으면 U 불변");
+            Assert.That(outcome == BattleOutcome.None || outcome == BattleOutcome.Victory);
+        }
+
+        [Test]
+        public void FIX011_04_EnemyActionsStopOnBattleEnd()
+        {
+            // HIT_01_NoAlly 경로: 아군 없음 → 첫 적 단일 공격이 플레이어를 때림
+            var ctx = NewBattle(405);
+            var e1 = new RuntimeEnemy("E1", "ENE_TEST_HIT8", 50, 8, 0, false);
+            var e2 = new RuntimeEnemy("E2", "ENE_TEST_HIT8", 50, 8, 0, false);
+            Assert.IsTrue(ctx.Field.PlaceEnemy(e1, SlotPosition.Front, ctx));
+            Assert.IsTrue(ctx.Field.PlaceEnemy(e2, SlotPosition.Middle, ctx));
+            ctx.Player.CurrentHP = 1;
+            ctx.StartPlayerTurn();
+            Assert.AreEqual(IntentKind.SingleAttack, ctx.IntentOf(e1));
+            Assert.AreEqual(IntentKind.SingleAttack, ctx.IntentOf(e2));
+            int juBeforeEnemy = ctx.Events.NextJuSequence;
+            var outcome = ctx.EndPlayerTurn();
+            Assert.AreEqual(BattleOutcome.Defeat, outcome);
+            Assert.IsTrue(ctx.IsBattleEnded);
+            Assert.AreEqual(BattleState.End, ctx.State);
+            // 두 번째 적 EnemyAction JU가 돌지 않음 — 첫 패배 후 중단 (SAFE-011-11)
+            // PlayerTurnEnd + EnemyTurnStart + EnemyAction(1) 정도만 추가
+            Assert.Less(ctx.Events.NextJuSequence - juBeforeEnemy, 6,
+                "패배 후 후속 적 행동·라운드 종료 JU가 과다 실행되지 않음");
+        }
+
+        [Test]
+        public void FIX011_04_BattleScreenSession_SystemJuOnEndTurn()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var run = RunFlow.NewRun("FIX011-BSS", 11, "NEC", BattleScreenSession.StartHp,
+                BattleScreenSession.NecStartDeck, new[] { BattleScreenSession.StartRelicId }, tutorialEnabled: false);
+            var session = BattleScreenSession.Start(run, data);
+            int juAfterStart = session.Context.Events.NextJuSequence;
+            Assert.GreaterOrEqual(juAfterStart, 1, "진입 시 PlayerTurnStart System JU");
+
+            // 손패에서 소환 없이 턴 종료만 (적 있음)
+            Assert.IsTrue(session.TryEndTurn());
+            Assert.Greater(session.Context.Events.NextJuSequence, juAfterStart, "턴 종료 경로 단계별 System JU");
+            Assert.AreEqual(2, session.Context.Turn);
         }
     }
 }

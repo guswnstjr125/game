@@ -13,7 +13,8 @@ namespace DarkLegion.Core
 
         public static void StartPlayerTurn(BattleContext ctx)
         {
-            if (ctx.BlocksNormalInput) return;
+            // FIX-011-01: 직접 호출(JU 픽스처)도 동일 적격성. 제품 경로는 BattleContext.StartPlayerTurn에서 선검사.
+            if (!ctx.CanStartPlayerTurn()) return;
             ctx.BeginTurn();
             ctx.Player.ResetCrystalForTurn();
             if (ctx.Turn == 1) ctx.Player.CurrentCrystal = ctx.StartingCrystal;
@@ -69,9 +70,10 @@ namespace DarkLegion.Core
                 while (m.RemainingAttacks > 0)
                 {
                     if (m.IsDead || !m.Statuses.CanAct) break;
-                    if (!m.TryConsumeAttack()) break;
+                    // FIX-011-03: 유효 대상 확정 후에만 U 소비. 대상 없으면 U 불변.
                     var target = m.AttackTarget != null && m.AttackTarget.IsTargetable ? m.AttackTarget : DefaultAllyTarget(ctx);
                     if (target == null) break;
+                    if (!m.TryConsumeAttack()) break;
                     MonsterEffects.Attack(ctx, m, target, attackSequence);
                     ctx.Queue.Process();
                     if (ctx.EvaluateOutcome() != BattleOutcome.None) return ctx.Outcome;

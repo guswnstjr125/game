@@ -234,6 +234,8 @@ namespace DarkLegion.Tests.EditMode
             }
 
             Assert.AreEqual(PlayResult.NotInHand, ctx.PlayCard(cards[0], null, SlotPosition.Front));
+            // BeginTurn 직후 PlayerPhase → FIX-011-01 중복 시작 거부. 라운드 경계로만 다음 턴.
+            ctx.State = BattleState.TurnEnd;
             ctx.StartPlayerTurn();
             CollectionAssert.AreEquivalent(cards, deck.Hand, "다음 턴부터 다시 뽑을 수 있다.");
 
@@ -260,6 +262,8 @@ namespace DarkLegion.Tests.EditMode
             ctx.StartPlayerTurn();
             KillAllyAndCheckDraw(1);
             KillAllyAndCheckDraw(3);
+            // FIX-011-01: 진행 중 중복 StartPlayerTurn 거부 → TurnEnd 후 다음 턴 진입
+            ctx.State = BattleState.TurnEnd;
             ctx.StartPlayerTurn();
             KillAllyAndCheckDraw(5);
 
@@ -374,6 +378,8 @@ namespace DarkLegion.Tests.EditMode
             deck.ExhaustFromHand(second);
             deck.ExhaustFromHand(third);
             deck.EndTurn();
+            // FIX-011-01: 진행 중 StartPlayerTurn 거부 → TurnEnd 경계
+            ctx.State = BattleState.TurnEnd;
             ctx.StartPlayerTurn();
             Assert.AreEqual(CardZone.Hand, first.Zone, "같은 인스턴스를 다음 턴에 다시 드로우");
             Assert.AreEqual(firstDraw, ctx.Player.CurrentCrystal);

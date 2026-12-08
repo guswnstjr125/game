@@ -115,8 +115,13 @@ namespace DarkLegion.Tests.EditMode
             var caster = ctx.Enemies.Single(e => e.DataId == "ENE_5F_ABY_003");
             EnemyAi.Execute(ctx, caster, ctx.Intents[caster].Single());
             ctx.Queue.Process();
+            // FIX-011-01: 중복 StartPlayerTurn 금지 → 공식 라운드 경계로 다음 턴 진입
+            ctx.Intents.Clear();
+            ctx.EndPlayerTurn();
             ctx.StartPlayerTurn();
             Assert.AreEqual(2, ctx.Player.CurrentCrystal);
+            ctx.Intents.Clear();
+            ctx.EndPlayerTurn();
             ctx.StartPlayerTurn();
             Assert.AreEqual(3, ctx.Player.CurrentCrystal);
         }

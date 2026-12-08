@@ -508,6 +508,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(2, ctx.Player.Statuses.Stacks(StatusType.Burn));
             ctx.EndBattleCleanup();
             Assert.AreEqual(0, ctx.Player.Statuses.Stacks(StatusType.Burn));
+            // 전투 정리 후에도 진행 중 단계면 StartPlayerTurn 거부 (FIX-011-01) → 경계 맞춘 뒤 재적용 확인
+            ctx.State = BattleState.TurnEnd;
             ctx.StartPlayerTurn();
             Assert.AreEqual(2, CloseTurn(ctx));
 

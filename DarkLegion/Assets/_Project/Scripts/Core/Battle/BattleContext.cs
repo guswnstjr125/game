@@ -337,9 +337,22 @@ namespace DarkLegion.Core
         public void StartPlayerTurn()
         {
             if (IsReadOnlyCallback) throw new System.InvalidOperationException("cannot start player turn during read-only callback");
-            if (BlocksNormalInput) return;
+            // FIX-011-01: 중복·비적격 시작은 JU·상태 모두 불변
+            if (!CanStartPlayerTurn()) return;
             // 단계 2: 플레이어 턴 시작 시스템 JU (`RD05` §3.2, SAFE-011-08)
             RunSystemPhase("PlayerTurnStart", TurnFlow.StartPlayerTurn);
+        }
+
+        /// <summary>
+        /// 플레이어 턴 시작 적격성 (FIX-011-01).
+        /// 최초(r=0)는 Idle·셋업 PlayerPhase 허용. 이후에는 TurnEnd만 허용해 진행 중 중복 시작을 거부한다.
+        /// </summary>
+        internal bool CanStartPlayerTurn()
+        {
+            if (BlocksNormalInput || IsBattleEnded || IsSessionClosed) return false;
+            if (Turn == 0)
+                return State == BattleState.Idle || State == BattleState.PlayerPhase || State == BattleState.TurnEnd;
+            return State == BattleState.TurnEnd || State == BattleState.Idle;
         }
 
         public BattleOutcome EndPlayerTurn()
@@ -773,6 +786,9 @@ namespace DarkLegion.Core
             return hasBoss;
         }
 
+        private int _playerPhaseEndedOnTurn = -1;
+        private int _roundEndedOnTurn = -1;
+
         public void BeginTurn()
         {
             if (BlocksNormalInput) return;
@@ -781,6 +797,7 @@ namespace DarkLegion.Core
             SacrificesThisTurn = 0;
             _deathDrawWatchers.RemoveAll(w => w.turn < Turn);
             // U·X 초기화. M(InherentMultiAttackBonus)은 유지 (`RD05-N05`).
+            // X는 플레이어 턴 종료에서도 소멸한다 (`RD05-N06`, FIX-011-02).
             foreach (var a in Allies)
             {
                 a.AttacksConsumedThisTurn = 0;
@@ -810,11 +827,17 @@ namespace DarkLegion.Core
         internal void AfterTurnEndTicks(System.Action action) => _afterTurnEndTicks.Add(action);
 
         /// <summary>
-        /// 플레이어 턴 종료 효과 (단계 6): 손패 처리. DoT·Shield 만료는 <see cref="EndRound"/> (`RD05` §3.2, TURN-011-05).
+        /// 플레이어 턴 종료 효과 (단계 6): 손패 처리 + X 소멸. DoT·Shield 만료는 <see cref="EndRound"/> (`RD05` §3.2, TURN-011-05, FIX-011-02).
+        /// 동일 라운드 중복 호출은 무시한다 (FIX-011-01, SAFE-011-09).
         /// </summary>
         public BattleOutcome EndPlayerPhase()
         {
             if (BlocksNormalInput) return Outcome;
+            if (_playerPhaseEndedOnTurn == Turn) return Outcome;
+            _playerPhaseEndedOnTurn = Turn;
+            // RD05-N06: 추가 공격 X는 획득한 플레이어 턴 종료 시 소멸. M·U는 유지(U는 다음 턴 시작에 초기화).
+            foreach (var a in Allies)
+                a.BonusAttacksThisTurn = 0;
             if (Player != null) Player.Deck.EndTurn();
             Queue.Process();
             bool canResolveOutcome = Queue.EmergencyStopped
@@ -826,10 +849,13 @@ namespace DarkLegion.Core
         /// <summary>
         /// 라운드 종료 효과 (단계 9): Burn·Poison 틱 → Shield 소멸·지속 턴 감소 (`RD05` §3.2).
         /// 손패 처리는 <see cref="EndPlayerPhase"/>에서만 한다 (SAFE-011-09).
+        /// 동일 라운드 중복 호출은 무시한다 (FIX-011-01).
         /// </summary>
         public BattleOutcome EndRound()
         {
             if (BlocksNormalInput) return Outcome;
+            if (_roundEndedOnTurn == Turn) return Outcome;
+            _roundEndedOnTurn = Turn;
             State = BattleState.TurnEnd;
             MonsterEffects.BeforeStatusTicks(this);
             foreach (var action in _beforeTurnEndTicks) action();
