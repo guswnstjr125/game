@@ -50,20 +50,20 @@ namespace DarkLegion.Tests.EditMode
             _ctx.StartPlayerTurn();
             Assert.AreEqual(UnitCommand.Attack, a.Command, "기본값 공격");
             _ctx.EndPlayerTurn();
-            // ATK 3 − (DEF 0 + Front 1) = 2
-            Assert.AreEqual(18, e.CurrentHP);
+            // ATK 3 − DEF 0 = 3 (위치 DEF 0, T5-21)
+            Assert.AreEqual(17, e.CurrentHP);
         }
 
         [Test]
         public void CMD_01_DefendShieldIs3PlusCurrentDef_BossHitExample()
         {
-            // D-27 예: 뼈 병사(DEF 1) Front 방어 → Shield 3 + 2 = 5. ATK 8 단일 → 8 − 2 = 6, Shield 5 → HP 피해 1
+            // D-27 + T5-21: 뼈 병사(DEF 1) Front 방어 → Shield 3 + 1 = 4. ATK 8 → 8 − 1 = 7, Shield 4 → HP 피해 3
             var a = Ally(SlotPosition.Front, hp: 10, atk: 3, def: 1);
             Enemy("ENE_TEST_HIT8", SlotPosition.Front, atk: 8);
             _ctx.StartPlayerTurn();
             Assert.IsTrue(_ctx.SetCommand(a, UnitCommand.Defend));
             _ctx.EndPlayerTurn();
-            Assert.AreEqual(9, a.CurrentHP);
+            Assert.AreEqual(7, a.CurrentHP);
             Assert.AreEqual(0, a.Shield, "턴 종료에 소멸");
         }
 
@@ -118,7 +118,7 @@ namespace DarkLegion.Tests.EditMode
             _ctx.StartPlayerTurn();
             var a = Ally(SlotPosition.Front, atk: 3);
             _ctx.EndPlayerTurn();
-            Assert.AreEqual(18, e.CurrentHP, "D-02: 소환 턴에 행동");
+            Assert.AreEqual(17, e.CurrentHP, "D-02: 소환 턴에 행동 (ATK 3 − DEF 0)");
         }
 
         [Test]
@@ -129,7 +129,7 @@ namespace DarkLegion.Tests.EditMode
             _ctx.StartPlayerTurn();
             a.ExtraActionsThisTurn = 1; // 신속한 지휘 (D-63)
             _ctx.EndPlayerTurn();
-            Assert.AreEqual(16, e.CurrentHP);
+            Assert.AreEqual(14, e.CurrentHP, "3×2 − DEF 0 (T5-21)");
         }
 
         // ---------- D-28 의도 ----------
@@ -175,7 +175,7 @@ namespace DarkLegion.Tests.EditMode
             _ctx.StartPlayerTurn();
             _ctx.EndPlayerTurn();
             Assert.AreEqual(80, _ctx.Player.CurrentHP);
-            Assert.AreEqual(20 - 7, a.CurrentHP, "8 − Front 1");
+            Assert.AreEqual(20 - 8, a.CurrentHP, "8 − DEF 0");
         }
 
         [Test]
@@ -195,7 +195,7 @@ namespace DarkLegion.Tests.EditMode
             Enemy("ENE_TEST_AOE4", SlotPosition.Front);
             _ctx.StartPlayerTurn();
             _ctx.EndPlayerTurn();
-            Assert.AreEqual(20 - 3, a.CurrentHP, "광역 4 − Front 1");
+            Assert.AreEqual(20 - 4, a.CurrentHP, "광역 4 − DEF 0");
             Assert.AreEqual(16, b.CurrentHP);
             Assert.AreEqual(76, _ctx.Player.CurrentHP);
         }
@@ -209,15 +209,16 @@ namespace DarkLegion.Tests.EditMode
             Enemy("ENE_1F_GHO_002", SlotPosition.Front, atk: 6);
             _ctx.StartPlayerTurn();
             _ctx.EndPlayerTurn();
-            // 독물기: ATK×0.5 = 3 − Front 1 = 2, Poison 2 → 턴 종료 틱 2
-            Assert.AreEqual(20 - 2 - 2, a.CurrentHP);
+            // 독물기: ATK×0.5 = 3 − DEF 0 = 3, Poison 2 → 턴 종료 틱 2
+            Assert.AreEqual(20 - 3 - 2, a.CurrentHP);
             Assert.AreEqual(2, a.Statuses.Stacks(StatusType.Poison));
         }
 
         [Test]
         public void AI_GHO_003_SelfDestructWhenHpAtMost3()
         {
-            var a = Ally(SlotPosition.Front, hp: 20, def: 0);
+            // ATK 0: T5-21 이후 Front DEF 0이면 기본 ATK 3이 자폭 전에 적을 처치한다.
+            var a = Ally(SlotPosition.Front, hp: 20, atk: 0, def: 0);
             var e = Enemy("ENE_1F_GHO_003", SlotPosition.Front, hp: 3, atk: 5);
             _ctx.StartPlayerTurn();
             Assert.AreEqual(IntentKind.AoE, _ctx.IntentOf(e));
@@ -278,7 +279,7 @@ namespace DarkLegion.Tests.EditMode
             _ctx.EndPlayerTurn();          // 적: Shield +4
             Assert.AreEqual(4, e.Shield);
             _ctx.StartPlayerTurn();
-            _ctx.EndPlayerTurn();          // 아군 공격 3 − (DEF 0 + Front 1) = 2 → Shield 4 → 2
+            _ctx.EndPlayerTurn();          // 아군 공격 3 − DEF 0 = 3 → Shield 4 → 1, 턴 종료 소멸
             Assert.AreEqual(30, e.CurrentHP);
             Assert.AreEqual(0, e.Shield, "다음 턴 종료에 소멸");
         }
@@ -288,7 +289,7 @@ namespace DarkLegion.Tests.EditMode
         {
             Ally(SlotPosition.Front, hp: 50);
             var elite = Enemy("ENE_1F_ELT_001", SlotPosition.Front, hp: 30, atk: 7);
-            foreach (var pos in new[] { SlotPosition.Middle, SlotPosition.Back, SlotPosition.Extra1, SlotPosition.Extra2 })
+            foreach (var pos in new[] { SlotPosition.Middle, SlotPosition.Back, SlotPosition.Extra1 })
                 Enemy("ENE_TEST_IDLE", pos);
             _ctx.StartPlayerTurn();
             Assert.AreNotEqual(IntentKind.Summon, _ctx.IntentOf(elite), "칸이 없으면 소환 조건 거짓 (Enemy_Actions Note)");

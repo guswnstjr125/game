@@ -295,24 +295,23 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void LegacyReplaceRunsOnceInItsContinuationJudgment()
+        public void FullFieldTokenSummon_RejectedWithoutAwaitChoice()
         {
+            // SAFE-010-08: WaitingReplace JU → RejectedFullField. 근거 IMP-010 A안.
+            // 공통 선택(요청 ID·연속성)은 Discard 계열 테스트로 유지.
             var battle = CreateBattle();
-            var victim = battle.Allies[0];
             battle.Field.TrySummonAlly(MonsterFactory.Token(4, 2, 0), SlotPosition.Middle, battle);
             battle.Field.TrySummonAlly(MonsterFactory.Token(4, 2, 0), SlotPosition.Back, battle);
+            battle.Field.TrySummonAlly(MonsterFactory.Token(4, 2, 0), SlotPosition.Extra1, battle);
             battle.Queue.Process();
             var token = MonsterFactory.Token(4, 2, 0);
             var batch = battle.ExecuteJudgment(new JudgmentInputRecord("Token"), context =>
-                Assert.AreEqual(SummonResult.WaitingReplace, context.Field.TrySummonAlly(token, null, context)),
+                Assert.AreEqual(SummonResult.RejectedFullField, context.Field.TrySummonAlly(token, null, context)),
                 JudgmentInputKind.Player);
-            Assert.AreEqual(JudgmentResultCode.AwaitChoice, batch.ResultCode);
-            Assert.IsFalse(battle.Field.ResolveReplace(battle.Allies[1], battle));
-            Assert.IsTrue(battle.Field.ResolveReplace(victim, battle));
-            Assert.IsFalse(battle.Field.ResolveReplace(victim, battle));
-            Assert.IsTrue(victim.IsDead);
-            Assert.AreEqual(SlotPosition.Front, battle.Field.PositionOf(token));
-            Assert.AreEqual(3, battle.Events.NextJuSequence);
+            Assert.AreNotEqual(JudgmentResultCode.AwaitChoice, batch.ResultCode);
+            Assert.AreNotEqual(BattleState.WaitingReplace, battle.State);
+            Assert.IsFalse(token.EntityId.HasValue);
+            Assert.AreEqual(4, battle.Allies.Count);
         }
 
         [Test]

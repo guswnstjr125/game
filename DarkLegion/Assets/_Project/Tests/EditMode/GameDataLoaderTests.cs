@@ -277,7 +277,7 @@ namespace DarkLegion.Tests.EditMode
             var ctx = new BattleContext(1);
             ctx.Player = new RuntimePlayer("P", 80, new RuntimeDeck(new RuntimeCard[0], ctx.Random));
             var boss = new RuntimeEnemy("B", "ENE_3F_BOS_001", 73, 11, 2, true);
-            ctx.Field.PlaceEnemy(boss, SlotPosition.Front, ctx);
+            Assert.IsTrue(ctx.Field.PlaceBoss(boss, ctx));
             Assert.DoesNotThrow(() =>
             {
                 foreach (var step in steps)

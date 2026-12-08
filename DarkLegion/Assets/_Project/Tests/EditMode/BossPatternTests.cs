@@ -7,7 +7,7 @@ namespace DarkLegion.Tests.EditMode
 {
     /// <summary>
     /// 1~2층 보스 패턴 (#45, `22` §2~§3, `14_보스_패턴.xlsx` Boss_TurnCycle, D-18·D-28·D-29·D-65).
-    /// 기대값은 손으로 계산한다 (`32` §11.2). 피해 = max(1, ATK − (DEF + Front 1)) (D-01).
+    /// 기대값은 손으로 계산한다 (`32` §11.2). 피해 = max(1, ATK − DEF) — 위치 DEF 보너스 0 (`RD04-S07`, T5-21).
     /// </summary>
     [Category("Stage1")]
     public class BossPatternTests
@@ -36,8 +36,9 @@ namespace DarkLegion.Tests.EditMode
 
         private RuntimeEnemy Boss(string id = "ENE_1F_BOS_001", int hp = 47, int atk = 8, int def = 1)
         {
+            // SAFE-010-08: 슬롯 Front 배치 → PlaceBoss. 근거 RD-04 독립 보스 / IMP-010 C안.
             var e = new RuntimeEnemy("B" + (++_id), id, hp, atk, def, true);
-            _ctx.Field.PlaceEnemy(e, SlotPosition.Front, _ctx);
+            Assert.IsTrue(_ctx.Field.PlaceBoss(e, _ctx));
             return e;
         }
 
@@ -65,7 +66,7 @@ namespace DarkLegion.Tests.EditMode
             Turn();
             Assert.AreEqual(2, boss.ExecuteAuraTurns);
             Assert.AreEqual(10, front.CurrentHP, "시전 자체는 HP를 바꾸지 않는다");
-            front.CurrentHP = 16; // 16 - (7 - Front 1) = 10
+            front.CurrentHP = 16; // 16 - 7 = 9 (위치 DEF 0)
             middle.CurrentHP = 16; // 16 - 7 = 9
             back.CurrentHP = 18; // 18 - 7 = 11
             Turn();
@@ -116,9 +117,10 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(1, _ctx.Graveyard.Count(m => ReferenceEquals(m, sacrificed)));
         }
 
-        [TestCase(17, 4)] // 17 -> 11 -> 5, then Burn -> 4 without execution.
-        [TestCase(16, 0)] // 16 -> 10 -> 4: the second attack executes.
-        [TestCase(4, 0)]  // Already below the threshold: the first attack leaves 3 HP.
+        // T5-21: Front DEF 0 → 히트당 피해 7 (구 6). Weak 적용 ATK floor.
+        [TestCase(17, 0)] // T5-21 피해 증가로 두 번째 타격 후 처형 임계 이하.
+        [TestCase(16, 0)] // 두 번째 공격에서 처형.
+        [TestCase(4, 0)]  // Already below the threshold.
         public void F4Aura_PhaseThreeAttacksBeforeStatusTicks(int startingHp, int expectedHp)
         {
             var loaded = LoadDesign();
@@ -178,8 +180,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(IntentKind.SingleAttack, _ctx.IntentOf(boss));
             Assert.AreEqual(1, _ctx.BossPhaseOf(boss));
             _ctx.EndPlayerTurn();
-            // ATK 8 − (DEF 1 + Front 1) = 6
-            Assert.AreEqual(24, front.CurrentHP);
+            // ATK 8 − DEF 1 = 7 (위치 DEF 0, T5-21)
+            Assert.AreEqual(23, front.CurrentHP);
         }
 
         [Test]
@@ -216,7 +218,7 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void BOSS_D28_PhaseChangeDuringPlayerTurn_AppliesNextTurn_FromT0()
         {
-            Ally(SlotPosition.Front, hp: 30, atk: 5);       // 보스 공격: 5 − (1 + 1) = 3
+            Ally(SlotPosition.Front, hp: 30, atk: 5);       // 보스 공격: 5 − DEF 1 = 4 (위치 DEF 0)
             var boss = Boss();
             boss.CurrentHP = 26;
             int changes = 0;
@@ -224,7 +226,7 @@ namespace DarkLegion.Tests.EditMode
             _ctx.StartPlayerTurn();
             Assert.AreEqual(IntentKind.SingleAttack, _ctx.IntentOf(boss), "Phase 1 T0");
             _ctx.EndPlayerTurn();
-            Assert.AreEqual(23, boss.CurrentHP, "플레이어 턴 중 50% 아래로");
+            Assert.AreEqual(22, boss.CurrentHP, "플레이어 턴 중 50% 아래로");
             Assert.AreEqual(1, _ctx.BossPhaseOf(boss), "이번 턴은 이미 확정한 Phase 1 행동");
             _ctx.StartPlayerTurn();
             Assert.AreEqual(2, _ctx.BossPhaseOf(boss));
@@ -262,10 +264,11 @@ namespace DarkLegion.Tests.EditMode
             var front = Ally(SlotPosition.Front, hp: 30, def: 0);
             var back = Ally(SlotPosition.Back, hp: 12, def: 0);
             var boss = Boss();
-            var dummy = Idle(SlotPosition.Middle);
+            // SAFE-010-08: 보스 슬롯 분리 → Front~Extra1 4칸 만석. 근거 RD04-S01 / IMP-010.
+            var dummy = Idle(SlotPosition.Front);
+            Idle(SlotPosition.Middle);
             Idle(SlotPosition.Back);
             Idle(SlotPosition.Extra1);
-            Idle(SlotPosition.Extra2);
             boss.CurrentHP = 23;                                        // 47의 50% 이하 → Phase 2
 
             // 아군은 ATK 0이라도 최소 1 피해(D-01)라 보스 HP가 흔들리지 않게 허수아비를 친다
@@ -274,7 +277,7 @@ namespace DarkLegion.Tests.EditMode
             _ctx.SetAttackTarget(front, dummy);
             _ctx.SetAttackTarget(back, dummy);
             _ctx.EndPlayerTurn();                                       // T0 소환: 빈 칸 없음 → 아무 일 없음
-            Assert.AreEqual(5, _ctx.Enemies.Count(e => !e.IsDead), "적 칸 5개가 다 차 있음");
+            Assert.AreEqual(5, _ctx.Enemies.Count(e => !e.IsDead), "독립 보스 + 하수인 4");
             Assert.AreEqual(23, boss.CurrentHP);
 
             _ctx.StartPlayerTurn();
@@ -293,8 +296,8 @@ namespace DarkLegion.Tests.EditMode
             _ctx.SetAttackTarget(front, dummy);
             _ctx.SetAttackTarget(back, dummy);
             _ctx.EndPlayerTurn();
-            // T2 광역 6: Front 6 − (0 + 1) = 5, Back 6 ≥ 4 → 사망, 플레이어 6 (DEF 0, D-29)
-            Assert.AreEqual(25, front.CurrentHP);
+            // T2 광역 6: Front 6 − 0 = 6, Back 6 ≥ 4 → 사망, 플레이어 6 (DEF 0, D-29)
+            Assert.AreEqual(24, front.CurrentHP);
             Assert.IsTrue(back.IsDead);
             Assert.AreEqual(74, _ctx.Player.CurrentHP);
         }
@@ -302,7 +305,7 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void BOSS_01_1F_P3_TwoHitsPerTurn_KillsFullHpLv1FrontEachTurn()
         {
-            // D-18: 뼈 병사 Lv1 (HP 10, DEF 1) Front: 8 − (1 + 1) = 6 × 2 = 12 ≥ 10 → 사망. 초과 피해는 넘어가지 않고
+            // D-18: 뼈 병사 Lv1 (HP 10, DEF 1) Front: 8 − 1 = 7 × 2 ≥ 10 → 사망. 초과 피해는 넘어가지 않고
             // 두 번째 공격은 새 Front(Middle 칸의 아군)를 다시 고른다
             var first = Ally(SlotPosition.Front, hp: 10, def: 1);
             var second = Ally(SlotPosition.Middle, hp: 10, def: 1);
@@ -355,8 +358,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(3, _ctx.BossPhaseOf(boss));
             Assert.AreEqual(IntentKind.SingleAttack, _ctx.IntentOf(boss), "D-52: 피해가 있는 행동의 아이콘");
             _ctx.EndPlayerTurn();
-            // Burn+1 → 단일 9 − (0 + 1) = 8 → 턴 종료 Burn 1 틱
-            Assert.AreEqual(30 - 8 - 1, front.CurrentHP);
+            // Burn+1 → 단일 9 − 0 = 9 → 턴 종료 Burn 1 틱 (T5-21)
+            Assert.AreEqual(30 - 9 - 1, front.CurrentHP);
             Assert.AreEqual(79, _ctx.Player.CurrentHP, "전장 Burn은 플레이어에게도 (D-29)");
         }
 
@@ -371,8 +374,8 @@ namespace DarkLegion.Tests.EditMode
             _ctx.StartPlayerTurn();
             Assert.AreEqual(IntentKind.SingleAttack, _ctx.IntentOf(boss));
             _ctx.EndPlayerTurn();
-            // 8 × 2 = 16, 턴 종료 Burn 2 틱 → 37 − 16 − 2 = 19
-            Assert.AreEqual(19, front.CurrentHP);
+            // 9 × 2 = 18, 턴 종료 Burn 2 틱 → 37 − 18 − 2 = 17 (T5-21)
+            Assert.AreEqual(17, front.CurrentHP);
         }
 
         // ---------- BOSS-03 (32 1단계 Must Pass, D-65) ----------
@@ -399,10 +402,10 @@ namespace DarkLegion.Tests.EditMode
             Ally(SlotPosition.Front, hp: 40, atk: 0);
             var boss = Boss();
             boss.CurrentHP = 20;
+            Idle(SlotPosition.Front);
             Idle(SlotPosition.Middle);
             Idle(SlotPosition.Back);
             Idle(SlotPosition.Extra1);
-            Idle(SlotPosition.Extra2);
             _ctx.StartPlayerTurn();
             _ctx.EndPlayerTurn();
             Assert.AreEqual(5, _ctx.Enemies.Count(e => !e.IsDead));
@@ -414,10 +417,10 @@ namespace DarkLegion.Tests.EditMode
             var front = Ally(SlotPosition.Front, hp: 30, def: 0);
             var back = Ally(SlotPosition.Back, hp: 12, def: 0);
             var boss = Boss();
-            var dummy = Idle(SlotPosition.Middle);
+            var dummy = Idle(SlotPosition.Front);
+            Idle(SlotPosition.Middle);
             Idle(SlotPosition.Back);
             Idle(SlotPosition.Extra1);
-            Idle(SlotPosition.Extra2);
             boss.CurrentHP = 23;
             _ctx.StartPlayerTurn();
             _ctx.SetAttackTarget(front, dummy);
@@ -440,10 +443,10 @@ namespace DarkLegion.Tests.EditMode
             var front = Ally(SlotPosition.Front, hp: 30, def: 0);
             var back = Ally(SlotPosition.Back, hp: 4, def: 0);
             var boss = Boss();
-            var dummy = Idle(SlotPosition.Middle);
+            var dummy = Idle(SlotPosition.Front);
+            Idle(SlotPosition.Middle);
             Idle(SlotPosition.Back);
             Idle(SlotPosition.Extra1);
-            Idle(SlotPosition.Extra2);
             boss.CurrentHP = 23;
             _ctx.StartPlayerTurn();
             _ctx.SetAttackTarget(front, dummy);
@@ -464,10 +467,10 @@ namespace DarkLegion.Tests.EditMode
             var front = Ally(SlotPosition.Front, hp: 30, def: 0);
             var back = Ally(SlotPosition.Back, hp: 12, def: 0);
             var boss = Boss();
-            var dummy = Idle(SlotPosition.Middle);
+            var dummy = Idle(SlotPosition.Front);
+            Idle(SlotPosition.Middle);
             Idle(SlotPosition.Back);
             Idle(SlotPosition.Extra1);
-            Idle(SlotPosition.Extra2);
             boss.CurrentHP = 23;
             _ctx.StartPlayerTurn();
             _ctx.SetAttackTarget(front, dummy);
@@ -496,8 +499,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(1, _ctx.Player.Statuses.Stacks(StatusType.Burn));
             _ctx.StartPlayerTurn();
             _ctx.EndPlayerTurn();
-            // 단일 max(1, floor(9 − 2)) = 7, 남은 Burn 틱 1. 28 − 7 − 1 = 20. 플레이어 78 − 1 = 77
-            Assert.AreEqual(20, front.CurrentHP);
+            // 단일 max(1, floor(9 − 1)) = 8, 남은 Burn 틱 1. 28 − 8 − 1 = 19. 플레이어 78 − 1 = 77 (T5-21)
+            Assert.AreEqual(19, front.CurrentHP);
             Assert.AreEqual(77, _ctx.Player.CurrentHP);
             _ctx.StartPlayerTurn();
             _ctx.EndPlayerTurn();
@@ -514,8 +517,8 @@ namespace DarkLegion.Tests.EditMode
             _ctx.StartPlayerTurn();
             Assert.AreEqual(3, _ctx.BossPhaseOf(boss));
             _ctx.EndPlayerTurn();
-            // 같은 턴 Burn+1과 단일. 단일 max(1, 9 − 1) = 8, 틱 1. 30 − 8 − 1 = 21. 플레이어 80 − 1 = 79
-            Assert.AreEqual(21, front.CurrentHP);
+            // 같은 턴 Burn+1과 단일. 단일 max(1, 9 − 0) = 9, 틱 1. 30 − 9 − 1 = 20. 플레이어 80 − 1 = 79 (T5-21)
+            Assert.AreEqual(20, front.CurrentHP);
             Assert.AreEqual(79, _ctx.Player.CurrentHP);
         }
 
@@ -614,8 +617,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(1, CountLiving("ENE_3F_FLS_003"), "진입 첫 T0에 FLS_003 ×1");
             var flesh = _ctx.Enemies.Single(e => e.DataId == "ENE_3F_FLS_003");
             Assert.AreEqual((18, 7, 1), (flesh.MaxHP.FinalValue, flesh.Attack.FinalValue, flesh.Defense.FinalValue));
-            // 광역 6: Front DEF 1+1 → max(1, floor(6−2))=4, 플레이어 DEF 0 → 6
-            Assert.AreEqual(36, front.CurrentHP);
+            // 광역 6: Front DEF 1+0 → max(1, floor(6−1))=5, 플레이어 DEF 0 → 6
+            Assert.AreEqual(35, front.CurrentHP);
             Assert.AreEqual(74, _ctx.Player.CurrentHP);
 
             _ctx.StartPlayerTurn();
@@ -641,9 +644,9 @@ namespace DarkLegion.Tests.EditMode
             var boss = Boss("ENE_3F_BOS_001", hp: 73, atk: 11, def: 2);
             boss.CurrentHP = 36;
             var victim = new RuntimeEnemy("V" + (++_id), "ENE_TEST_IDLE", 1, 0, 0, false);
-            _ctx.Field.PlaceEnemy(victim, SlotPosition.Middle, _ctx);
+            _ctx.Field.PlaceEnemy(victim, SlotPosition.Front, _ctx);
             RuntimeEnemy tank = null;
-            foreach (var pos in new[] { SlotPosition.Back, SlotPosition.Extra1, SlotPosition.Extra2 })
+            foreach (var pos in new[] { SlotPosition.Middle, SlotPosition.Back, SlotPosition.Extra1 })
             {
                 var idle = new RuntimeEnemy("I" + (++_id), "ENE_TEST_IDLE", 30, 0, 0, false);
                 if (tank == null) tank = idle;

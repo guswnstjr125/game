@@ -15,15 +15,15 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void DMG_01_Atk8_To_FrontBoneSoldier_Is6()
         {
-            // 뼈 병사 DEF1 + Front 1 = 2 → 8 − 2 = 6
-            Assert.AreEqual(6, DamageCalculator.AttackDamage(Hit(8, 1 + DamageCalculator.FrontDefBonus)));
+            // 뼈 병사 DEF1 + Front 0 = 1 → 8 − 1 = 7 (T5-21)
+            Assert.AreEqual(7, DamageCalculator.AttackDamage(Hit(8, 1 + DamageCalculator.FrontDefBonus)));
         }
 
         [Test]
         public void DMG_01_Atk8_To_FrontPlagueRat_Is3()
         {
-            // 역병 쥐 DEF4 + Front 1 = 5 → 8 − 5 = 3
-            Assert.AreEqual(3, DamageCalculator.AttackDamage(Hit(8, 4 + DamageCalculator.FrontDefBonus)));
+            // 역병 쥐 DEF4 + Front 0 = 4 → 8 − 4 = 4 (T5-21)
+            Assert.AreEqual(4, DamageCalculator.AttackDamage(Hit(8, 4 + DamageCalculator.FrontDefBonus)));
         }
 
         [Test]

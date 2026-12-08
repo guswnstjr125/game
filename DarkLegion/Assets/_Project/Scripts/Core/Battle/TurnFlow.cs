@@ -89,18 +89,31 @@ namespace DarkLegion.Core
             return ctx.EndTurn();
         }
 
-        /// <summary>아군 공격의 기본 대상: Taunt 적, 없으면 적 앞줄 (D-27).</summary>
+        /// <summary>아군 공격의 기본 대상: Taunt 적, 없으면 적 앞줄, 없으면 독립 보스 (D-27, IMP-010).</summary>
         public static RuntimeEnemy DefaultAllyTarget(BattleContext ctx)
         {
             var taunt = ctx.Enemies.FirstOrDefault(e => e.IsTargetable && e.Statuses.Has(StatusType.Taunt));
-            return taunt ?? ctx.Field.FrontLine(TeamType.Enemy) as RuntimeEnemy;
+            if (taunt != null) return taunt;
+            if (ctx.Field.FrontLine(TeamType.Enemy) is RuntimeEnemy front) return front;
+            var boss = ctx.Field.Boss;
+            return boss != null && boss.IsTargetable ? boss : null;
         }
 
+        /// <summary>
+        /// 적 행동 순서: 독립 보스 본체 1회 + 일반 슬롯 Front→Extra1.
+        /// 보스를 슬롯과 Enemies에서 두 번 순회하지 않는다 (SAFE-010-04).
+        /// </summary>
         private static List<RuntimeEnemy> EnemyOrder(BattleContext ctx)
         {
-            return Enumerable.Range(0, BattleField.EnemySlotCount)
-                .Select(i => ctx.Field.At(TeamType.Enemy, (SlotPosition)i) as RuntimeEnemy)
-                .Where(e => e != null).ToList();
+            var list = new List<RuntimeEnemy>();
+            if (ctx.Field.Boss != null) list.Add(ctx.Field.Boss);
+            for (int i = 0; i < BattleField.EnemySlotCount; i++)
+            {
+                if (ctx.Field.At(TeamType.Enemy, (SlotPosition)i) is RuntimeEnemy e
+                    && !ReferenceEquals(e, ctx.Field.Boss))
+                    list.Add(e);
+            }
+            return list;
         }
     }
 }

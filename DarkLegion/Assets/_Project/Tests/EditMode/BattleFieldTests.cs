@@ -31,12 +31,13 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void FIELD_AutoPlacement_AllyBackFirst_EnemyFrontFirst()
+        public void FIELD_AutoPlacement_AllySmallestIndexFirst_EnemyFrontFirst()
         {
+            // SAFE-010-08: 기존 Back-first → 최소 번호 빈 칸(Front-first). 근거 RD04-S08 / IMP-010 A안.
             var ctx = NewBattle();
             Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(Mon("A1"), null, ctx));
             ctx.Queue.Process();
-            Assert.AreEqual(SlotPosition.Back, ctx.Field.PositionOf(ctx.Allies[0]));
+            Assert.AreEqual(SlotPosition.Front, ctx.Field.PositionOf(ctx.Allies[0]));
             Summon(ctx, Mon("A2"), null);
             ctx.Queue.Process();
             Assert.AreEqual(SlotPosition.Middle, ctx.Field.PositionOf(ctx.Allies[1]));
@@ -47,42 +48,43 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void DMG_01_FrontGetsDefBonus_OthersDoNot()
+        public void DMG_01_NoPositionDefBonus_OnAnySlot()
         {
+            // SAFE-010-08: Front DEF+1 → 0. 근거 RD04-S07 / T5-21 / IMP-010 B안.
             var ctx = NewBattle();
             var front = Mon("A1");
             var back = Mon("A2");
             Summon(ctx, front, SlotPosition.Front);
             Summon(ctx, back, SlotPosition.Back);
-            Assert.AreEqual(2, front.EffectiveDefense, "DEF 1 + Front 1");
+            Assert.AreEqual(1, front.EffectiveDefense, "DEF 1 + Front 0");
             Assert.AreEqual(1, back.EffectiveDefense);
+            Assert.AreEqual(0, front.PositionDefBonus);
+            Assert.AreEqual(0, back.PositionDefBonus);
         }
 
         [Test]
         public void SUM_FullField_MonsterCardRejected()
         {
+            // SAFE-010-08: 용량 3→4. 근거 RD04-S01 / IMP-010 A안.
             var ctx = NewBattle();
-            for (int i = 0; i < 3; i++) Summon(ctx, Mon("A" + i), null);
+            for (int i = 0; i < 4; i++) Summon(ctx, Mon("A" + i), null);
             Assert.AreEqual(SummonResult.RejectedFullField, ctx.Field.TrySummonAlly(Mon("A4"), null, ctx));
-            Assert.AreEqual(3, ctx.Allies.Count);
+            Assert.AreEqual(4, ctx.Allies.Count);
         }
 
         [Test]
-        public void SUM_FullField_TokenWaitsForReplace_ReplacedUnitDiesWithoutCrystal()
+        public void SUM_FullField_TokenRejected_NoWaitingReplace()
         {
+            // SAFE-010-08: WaitingReplace 기대 → RejectedFullField. 근거 IMP-010 A안(만석 자동 교체 금지).
+            // 공통 선택 계약(요청 ID·JU 연속성)은 BattleChoiceTests Discard 경로로 유지.
             var ctx = NewBattle();
-            for (int i = 0; i < 3; i++) Summon(ctx, Mon("A" + i), null);
+            for (int i = 0; i < 4; i++) Summon(ctx, Mon("A" + i), null);
             var token = Mon("T1", token: true);
-            Assert.AreEqual(SummonResult.WaitingReplace, ctx.Field.TrySummonAlly(token, null, ctx));
-            Assert.AreEqual(BattleState.WaitingReplace, ctx.State);
-
-            var victim = ctx.Field.At(TeamType.Player, SlotPosition.Front);
-            ctx.Field.ResolveReplace(victim, ctx);
-            ctx.Queue.Process();
-            Assert.IsTrue(victim.IsDead);
-            Assert.AreEqual(SlotPosition.Front, ctx.Field.PositionOf(token));
-            Assert.AreEqual(3, ctx.Player.CurrentCrystal, "교체는 희생이 아니다: Crystal 없음");
-            Assert.AreEqual(BattleState.PlayerPhase, ctx.State);
+            Assert.AreEqual(SummonResult.RejectedFullField, ctx.Field.TrySummonAlly(token, null, ctx));
+            Assert.AreNotEqual(BattleState.WaitingReplace, ctx.State);
+            Assert.AreEqual(4, ctx.Allies.Count);
+            Assert.AreEqual(3, ctx.Player.CurrentCrystal, "실패 시 Crystal 미소비");
+            Assert.IsFalse(token.EntityId.HasValue);
         }
 
         [Test]
@@ -254,27 +256,23 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void SUM_Replace_OnlyFrontAllowed_InvalidPickKeepsWaiting()
+        public void SUM_FullField_ResolveReplaceDoesNothing()
         {
+            // SAFE-010-08: 만석 교체 UI 경로 제거. ResolveReplace는 pending이 없어 항상 false.
             var ctx = NewBattle();
-            for (int i = 0; i < 3; i++) ctx.Field.TrySummonAlly(Mon("A" + i), null, ctx);
+            for (int i = 0; i < 4; i++) ctx.Field.TrySummonAlly(Mon("A" + i), null, ctx);
             ctx.Queue.Process();
-            var token = Mon("T1", token: true);
-            Summon(ctx, token, null);
-            var back = ctx.Field.At(TeamType.Player, SlotPosition.Back);
-            Assert.IsFalse(ctx.Field.ResolveReplace(back, ctx), "`09` §3: Front 슬롯 유닛만 고를 수 있다");
-            Assert.AreEqual(BattleState.WaitingReplace, ctx.State);
-            Assert.IsFalse(back.IsDead);
-            Assert.IsTrue(ctx.Field.ResolveReplace(ctx.Field.At(TeamType.Player, SlotPosition.Front), ctx));
-            ctx.Queue.Process();
-            Assert.AreEqual(SlotPosition.Front, ctx.Field.PositionOf(token));
+            var front = ctx.Field.At(TeamType.Player, SlotPosition.Front);
+            Assert.IsFalse(ctx.Field.ResolveReplace(front, ctx));
+            Assert.IsFalse(front.IsDead);
+            Assert.AreEqual(BattleState.PlayerPhase, ctx.State);
         }
 
         [Test]
-        public void SUM_WaitingReplace_OnlyFromPlayerPhase()
+        public void SUM_FullField_TokenRejected_EvenInEnemyPhase()
         {
             var ctx = NewBattle();
-            for (int i = 0; i < 3; i++) ctx.Field.TrySummonAlly(Mon("A" + i), null, ctx);
+            for (int i = 0; i < 4; i++) ctx.Field.TrySummonAlly(Mon("A" + i), null, ctx);
             ctx.Queue.Process();
             ctx.State = BattleState.EnemyPhase;
             Assert.AreEqual(SummonResult.RejectedFullField, ctx.Field.TrySummonAlly(Mon("T1", token: true), null, ctx));
@@ -284,13 +282,14 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void SUM_TwoSummonsBeforeProcess_GetDifferentSlots()
         {
+            // SAFE-010-08: Back/Middle → Front/Middle (최소 번호). 근거 RD04-S08.
             var ctx = NewBattle();
             var a = Mon("A1");
             var b = Mon("A2");
             ctx.Field.TrySummonAlly(a, null, ctx);
             ctx.Field.TrySummonAlly(b, null, ctx);
             ctx.Queue.Process();
-            Assert.AreEqual(SlotPosition.Back, ctx.Field.PositionOf(a));
+            Assert.AreEqual(SlotPosition.Front, ctx.Field.PositionOf(a));
             Assert.AreEqual(SlotPosition.Middle, ctx.Field.PositionOf(b));
         }
     }

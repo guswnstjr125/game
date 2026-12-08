@@ -446,9 +446,10 @@ namespace DarkLegion.Core
     {
         public static void Spawn(BattleContext ctx, Encounter enc, bool includeWave2, int stageIndex)
         {
-            bool boss = RunMap.Parse(enc.NodeType) == NodeKind.Boss;
+            bool bossFight = RunMap.Parse(enc.NodeType) == NodeKind.Boss;
             int id = 0;
             bool first = true;
+            bool bossPlaced = false;
             foreach (var kv in enc.Waves)
             {
                 if (kv.Key >= 2 && !includeWave2) continue;
@@ -456,12 +457,26 @@ namespace DarkLegion.Core
                 foreach (var (eid, count) in kv.Value)
                 {
                     var stats = ctx.EnemyKits?.SpawnStats(eid) ?? throw new System.InvalidOperationException($"no Enemies_Master stats for {eid}");
-                    var (hp, atk, def) = EnemyScaler.Scale(stats.hp, stats.atk, stats.def, stageIndex, boss);
-                    for (int i = 0; i < count; i++) enemies.Add(new RuntimeEnemy($"E{++id}", eid, hp, atk, def, boss));
+                    for (int i = 0; i < count; i++)
+                    {
+                        bool asBossBody = bossFight && first && !bossPlaced;
+                        var (hp, atk, def) = EnemyScaler.Scale(stats.hp, stats.atk, stats.def, stageIndex, asBossBody);
+                        enemies.Add(new RuntimeEnemy($"E{++id}", eid, hp, atk, def, asBossBody));
+                        if (asBossBody) bossPlaced = true;
+                    }
                 }
                 if (first)
                 {
-                    foreach (var e in enemies) ctx.Field.PlaceEnemy(e, null, ctx);
+                    foreach (var e in enemies)
+                    {
+                        if (e.IsBoss)
+                        {
+                            if (!ctx.Field.PlaceBoss(e, ctx))
+                                throw new System.InvalidOperationException("failed to place independent boss body");
+                        }
+                        else if (!ctx.Field.PlaceEnemy(e, null, ctx))
+                            throw new System.InvalidOperationException("failed to place enemy minion on 4-slot field");
+                    }
                     first = false;
                 }
                 else ctx.QueueWave(enemies.ToArray());

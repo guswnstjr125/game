@@ -269,48 +269,21 @@ namespace DarkLegion.Tests.PlayMode
             Assert.AreEqual(batchBefore, sink.BatchCount);
             Assert.AreEqual(-1, Field<int>("_selectedCard"));
 
-            // 2) Replace 선택 요청 시점의 Front 아군 Clicker 캡처 → 교체 완료 후 재호출 시 아군 명령/선택으로 폴스루 금지
+            // 2) 만석 토큰 소환은 WaitingReplace 없이 거부 (IMP-010 A안). Discard 경로의 오래된 클릭 거부는 위에서 검증.
             for (int i = 0; i < BattleField.AllySlotCount; i++)
             {
+                if (ctx.Field.At(TeamType.Player, (SlotPosition)i) != null) continue;
                 ctx.Field.TrySummonAlly(MonsterFactory.Token(4, 2, 0), (SlotPosition)i, ctx);
                 ctx.Queue.Process();
             }
-            ctx.ExecuteJudgment(new JudgmentInputRecord("TokenReplace"), c =>
-                Assert.AreEqual(SummonResult.WaitingReplace, c.Field.TrySummonAlly(MonsterFactory.Token(5, 3, 0), null, c)),
+            ctx.ExecuteJudgment(new JudgmentInputRecord("TokenFullReject"), c =>
+                Assert.AreEqual(SummonResult.RejectedFullField, c.Field.TrySummonAlly(MonsterFactory.Token(5, 3, 0), null, c)),
                 JudgmentInputKind.Player);
             refresh.Invoke(_view, null);
             yield return null;
 
-            Assert.AreEqual(BattleChoiceMode.Replace, Snap.Choice);
-            Assert.IsTrue(Snap.ChoiceRequestId.HasValue);
-            var allyRow = Field<RectTransform>("_allyRow");
-            var allyClicker = ClickerOn(allyRow.GetChild(0));
-            var staleAllyAction = allyClicker.GetType().GetField("Left").GetValue(allyClicker) as Action;
-            Assert.NotNull(staleAllyAction);
-
-            // 정상 교체 1회 완료
-            staleAllyAction();
-            yield return null;
             Assert.AreEqual(BattleChoiceMode.None, Snap.Choice);
-
-            crystalBefore = ctx.Player.CurrentCrystal;
-            rngBefore = ctx.Random.ConsumedCount;
-            juBefore = ctx.Events.NextJuSequence;
-            evBefore = ctx.Events.NextEventSequence;
-            batchBefore = sink.BatchCount;
-            string frontUnitId = Snap.Allies[0].UnitId;
-
-            // 선택 종료 후 오래된 Replace 아군 클릭 재제출 → 거부 및 _selectedAlly·상태·비용·RNG·JU·사건 불변
-            staleAllyAction();
-            yield return null;
-
-            Assert.AreEqual(crystalBefore, ctx.Player.CurrentCrystal);
-            Assert.AreEqual(rngBefore, ctx.Random.ConsumedCount);
-            Assert.AreEqual(juBefore, ctx.Events.NextJuSequence);
-            Assert.AreEqual(evBefore, ctx.Events.NextEventSequence);
-            Assert.AreEqual(batchBefore, sink.BatchCount);
-            Assert.AreEqual(frontUnitId, Snap.Allies[0].UnitId);
-            Assert.IsNull(Field<string>("_selectedAlly"));
+            Assert.AreEqual(BattleField.AllySlotCount, ctx.Allies.Count);
         }
     }
 }

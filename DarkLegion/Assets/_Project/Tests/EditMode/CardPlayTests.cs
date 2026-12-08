@@ -89,6 +89,7 @@ namespace DarkLegion.Tests.EditMode
             Ally("NEC_MON_001", SlotPosition.Front);
             Ally("NEC_MON_001", SlotPosition.Middle);
             Ally("NEC_MON_001", SlotPosition.Back);
+            Ally("NEC_MON_001", SlotPosition.Extra1);
             var card = InHand("NEC_MON_001");
             Assert.AreEqual(PlayResult.FieldFull, _ctx.PlayCard(card, null));
             Assert.AreEqual(3, _ctx.Player.CurrentCrystal, "`09` §3: Cost 미소모");
@@ -231,7 +232,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, null));
             _ctx.Queue.Process();
             var tokens = _ctx.Allies.Where(a => a.IsToken).ToList();
-            Assert.AreEqual(2, tokens.Count, "빈 칸 2개만큼만 (D-63)");
+            // SAFE-010-08: 3칸→4칸. Front 1 점유 시 빈 칸 3 → 토큰 3 (카드 상한). 근거 RD04-S01.
+            Assert.AreEqual(3, tokens.Count, "빈 칸 3개만큼 (D-63, 4슬롯)");
             Assert.AreEqual(4, tokens[0].MaxHP.FinalValue);
             Assert.AreEqual(2, tokens[0].Attack.FinalValue);
             Assert.AreEqual(CardZone.ExhaustPile, card.Zone);
@@ -244,12 +246,13 @@ namespace DarkLegion.Tests.EditMode
             Ally("NEC_MON_001", SlotPosition.Front);
             Ally("NEC_MON_001", SlotPosition.Middle);
             Ally("NEC_MON_001", SlotPosition.Back);
+            Ally("NEC_MON_001", SlotPosition.Extra1);
             _ctx.Player.CurrentCrystal = 2;
             var card = InHand("NEC_ACT_002");
             Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, null));
             _ctx.Queue.Process();
             Assert.AreEqual(0, _ctx.Allies.Count(a => a.IsToken), "빈 칸 0개 → 토큰 0 (D-63)");
-            Assert.AreEqual(3, _ctx.Allies.Count(a => !a.IsDead), "교체로 아군이 죽지 않는다");
+            Assert.AreEqual(4, _ctx.Allies.Count(a => !a.IsDead), "교체로 아군이 죽지 않는다");
             Assert.AreEqual(BattleState.PlayerPhase, _ctx.State, "교체 선택은 토큰 1개 소환일 때만 (D-63)");
         }
 
@@ -263,8 +266,8 @@ namespace DarkLegion.Tests.EditMode
             var back = Enemy(SlotPosition.Back, hp: 30, def: 0);
             _ctx.PlayCard(InHand("NEC_ACT_003"), null);
             _ctx.Queue.Process();
-            // 카드 피해 D-01: Front 적 DEF 1 + Front 보너스 1 = 2 → 7 − 2 = 5. Back 적 4 − 0 = 4
-            Assert.AreEqual(25, front.CurrentHP);
+            // 카드 피해 D-01: Front 적 DEF 1 + 0 = 1 → 7 − 1 = 6. Back 적 4 − 0 = 4 (T5-21)
+            Assert.AreEqual(24, front.CurrentHP);
             Assert.AreEqual(26, back.CurrentHP);
         }
 
@@ -490,11 +493,11 @@ namespace DarkLegion.Tests.EditMode
             var e = Enemy(SlotPosition.Front, hp: 60, def: 0);
             _ctx.PlayCard(InHand("NEC_ACT_003", upgraded: true), null);
             _ctx.Queue.Process();
-            // floor(10 × 1.2) = 12, Front 적 DEF 0 + 1 = 1 → 11
-            Assert.AreEqual(49, e.CurrentHP);
+            // floor(10 × 1.2) = 12, Front 적 DEF 0 → 12 (T5-21)
+            Assert.AreEqual(48, e.CurrentHP);
             _ctx.PlayCard(InHand("NEC_ACT_004", upgraded: true), e);
             _ctx.Queue.Process();
-            Assert.AreEqual(49 - (19 - 1), e.CurrentHP, "19 − Front DEF 1");
+            Assert.AreEqual(48 - 19, e.CurrentHP, "19 − DEF 0");
             _ctx.Sacrifice(a);
             _ctx.Queue.Process();
             Assert.AreEqual(hand + 3, _ctx.Player.Deck.Hand.Count, "DeathThisTurnDraw=3");

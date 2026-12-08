@@ -45,7 +45,7 @@ namespace DarkLegion.Tests.EditMode
         {
             foreach (SlotPosition pos in new[]
             {
-                SlotPosition.Front, SlotPosition.Middle, SlotPosition.Back, SlotPosition.Extra1, SlotPosition.Extra2
+                SlotPosition.Front, SlotPosition.Middle, SlotPosition.Back, SlotPosition.Extra1
             })
             {
                 if (ctx.Field.At(TeamType.Enemy, pos) == null) return pos;
@@ -230,7 +230,7 @@ namespace DarkLegion.Tests.EditMode
             KillAllExistingEnemiesOutsideJu(ctxBoss);
             var boss = new RuntimeEnemy("BOSS_1", "ENE_TEST_BOSS", 20, 5, 0, isBoss: true);
             var minion = new RuntimeEnemy("MINION_1", "ENE_TEST_MINION", 20, 2, 0, isBoss: false);
-            Assert.IsTrue(ctxBoss.Field.PlaceEnemy(boss, SlotPosition.Front, ctxBoss));
+            Assert.IsTrue(ctxBoss.Field.PlaceBoss(boss, ctxBoss));
             Assert.IsTrue(ctxBoss.Field.PlaceEnemy(minion, SlotPosition.Middle, ctxBoss));
 
             var batchBoss = ctxBoss.ExecuteJudgment(
@@ -768,7 +768,7 @@ namespace DarkLegion.Tests.EditMode
             var boss = new RuntimeEnemy("BOSS_MAIN", "ENE_TEST_BOSS", 15, 4, 0, isBoss: true);
             var minion1 = new RuntimeEnemy("MINION_A", "ENE_TEST_M1", 10, 2, 0, isBoss: false);
             var minion2 = new RuntimeEnemy("MINION_B", "ENE_TEST_M2", 10, 2, 0, isBoss: false);
-            Assert.IsTrue(bossCtx.Field.PlaceEnemy(boss, SlotPosition.Front, bossCtx));
+            Assert.IsTrue(bossCtx.Field.PlaceBoss(boss, bossCtx));
             Assert.IsTrue(bossCtx.Field.PlaceEnemy(minion1, SlotPosition.Middle, bossCtx));
             Assert.IsTrue(bossCtx.Field.PlaceEnemy(minion2, SlotPosition.Back, bossCtx));
 
@@ -794,7 +794,7 @@ namespace DarkLegion.Tests.EditMode
             var bossEmCtx = StartControlledBattle("IMP009-BOSS-EM", 9072L, out _, out _);
             KillAllExistingEnemiesOutsideJu(bossEmCtx);
             var boss2 = new RuntimeEnemy("BOSS_EM", "ENE_TEST_BOSS", 10, 4, 0, isBoss: true);
-            Assert.IsTrue(bossEmCtx.Field.PlaceEnemy(boss2, SlotPosition.Front, bossEmCtx));
+            Assert.IsTrue(bossEmCtx.Field.PlaceBoss(boss2, bossEmCtx));
             var bossEmBatch = bossEmCtx.ExecuteJudgment(
                 new JudgmentInputRecord("BossDeathThenEmergency", bossEmCtx.Player.EntityId, boss2.EntityId),
                 c =>

@@ -207,8 +207,8 @@ namespace DarkLegion.Tests.EditMode
             front.Statuses.Apply(StatusType.Burn, 1, ctx);
             int hp = front.CurrentHP;
             ctx.EndPlayerTurn();
-            // ATK 3 + 1 = 4 − (DEF 1 + Front 1) = 2, 턴 종료 Burn 1 틱 → 3
-            Assert.AreEqual(hp - 2 - 1, front.CurrentHP);
+            // ATK 3 + 1 = 4 − DEF 1 = 3, 턴 종료 Burn 1 틱 → 4 (T5-21)
+            Assert.AreEqual(hp - 3 - 1, front.CurrentHP);
         }
 
         // ---------- REL_UNC_003 맹수의 발톱 (D-76) ----------
@@ -221,7 +221,7 @@ namespace DarkLegion.Tests.EditMode
             for (int i = 0; i < 7; i++)
             {
                 var e = new RuntimeEnemy("K" + i, "ENE_1F_GHO_001", 1, 1, 0, false);
-                ctx.Field.PlaceEnemy(e, SlotPosition.Extra2, ctx);
+                Assert.IsTrue(ctx.Field.PlaceEnemy(e, SlotPosition.Front, ctx) || ctx.Field.PlaceEnemy(e, null, ctx));
                 Hit(ctx, a, e, 5, attack: true);
                 Assert.IsTrue(e.IsDead);
             }
@@ -229,7 +229,7 @@ namespace DarkLegion.Tests.EditMode
 
             var b = Ally(ctx, SlotPosition.Middle, atk: 3);
             var c = new RuntimeEnemy("C", "ENE_1F_GHO_001", 1, 1, 0, false);
-            ctx.Field.PlaceEnemy(c, SlotPosition.Extra2, ctx);
+            Assert.IsTrue(ctx.Field.PlaceEnemy(c, SlotPosition.Front, ctx) || ctx.Field.PlaceEnemy(c, null, ctx));
             Hit(ctx, ctx.Player, c, 5); // 카드 피해
             Assert.AreEqual(3, b.Attack.FinalValue, "카드 피해 처치는 아니다");
         }
@@ -350,7 +350,7 @@ namespace DarkLegion.Tests.EditMode
             for (int i = 0; i < 6; i++)
             {
                 var e = new RuntimeEnemy("K" + i, "ENE_1F_GHO_001", 1, 1, 0, false);
-                ctx.Field.PlaceEnemy(e, SlotPosition.Extra2, ctx);
+                Assert.IsTrue(ctx.Field.PlaceEnemy(e, SlotPosition.Front, ctx) || ctx.Field.PlaceEnemy(e, null, ctx));
                 Hit(ctx, a, e, 5, attack: true);
             }
             Assert.AreEqual(8, a.Attack.FinalValue, "처치 6회여도 몬스터당 +5에서 멈춤");

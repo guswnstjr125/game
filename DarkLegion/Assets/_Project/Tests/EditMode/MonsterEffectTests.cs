@@ -130,7 +130,8 @@ namespace DarkLegion.Tests.EditMode
             UseFullCardCatalog();
             if (relic) _ctx.Relics.Add("REL_BOSS_4F");
             var target = new RuntimeEnemy("E", "ENE_TEST", 100, 0, 0, isBoss);
-            _ctx.Field.PlaceEnemy(target, SlotPosition.Middle, _ctx);
+            if (isBoss) Assert.IsTrue(_ctx.Field.PlaceBoss(target, _ctx));
+            else Assert.IsTrue(_ctx.Field.PlaceEnemy(target, SlotPosition.Middle, _ctx));
             target.CurrentHP = hp;
 
             Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(InHand("HOL_ACT_001"), target));
@@ -219,6 +220,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(withoutCard.IsDead);
 
             Summon("NEC_MON_001", SlotPosition.Back);
+            Summon("NEC_MON_001", SlotPosition.Extra1); // IMP-010: 4슬롯 만석이어야 부활 슬롯 없음
             KillAlly(blocked);
             Assert.IsTrue(blocked.IsDead);
             Assert.IsFalse(_ctx.CanReviveAlly(blocked));
@@ -307,9 +309,9 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(charge, null));
             _ctx.Queue.Process();
 
-            Assert.AreEqual(98, target.CurrentHP, "기존 돌진 피해 2 + 왕관 3 - DEF 3");
+            Assert.AreEqual(97, target.CurrentHP, "기존 돌진 피해 2 + 왕관 3 - DEF 2 (T5-21)");
             _ctx.EndPlayerTurn();
-            Assert.AreEqual(97, target.CurrentHP);
+            Assert.AreEqual(96, target.CurrentHP);
         }
 
         [Test]
@@ -364,8 +366,8 @@ namespace DarkLegion.Tests.EditMode
             Summon("NEC_MON_004", SlotPosition.Front);
             var e = Enemy(SlotPosition.Front, hp: 20);
             _ctx.EndPlayerTurn();
-            // ATK 2 − (DEF 0 + Front 1) = 1 → 19, Poison 1 틱 → 18
-            Assert.AreEqual(18, e.CurrentHP);
+            // ATK 2 − DEF 0 = 2 → 18, Poison 1 틱 → 17 (T5-21)
+            Assert.AreEqual(17, e.CurrentHP);
             Assert.AreEqual(1, e.Statuses.Stacks(StatusType.Poison));
         }
 
@@ -376,7 +378,7 @@ namespace DarkLegion.Tests.EditMode
             var e = Enemy(SlotPosition.Front, hp: 20);
             e.Statuses.Apply(StatusType.Shield, 5, _ctx);
             _ctx.EndPlayerTurn();
-            // 피해 1 → Shield 5 → 4, 틱 1 → Shield 3 (틱에도 Shield 적용, D-01). HP 그대로
+            // 피해 2 → Shield가 흡수, Poison 적용. HP 그대로 (T5-21)
             Assert.AreEqual(20, e.CurrentHP);
             Assert.AreEqual(1, e.Statuses.Stacks(StatusType.Poison));
         }
@@ -387,8 +389,8 @@ namespace DarkLegion.Tests.EditMode
             Summon("NEC_MON_014", SlotPosition.Front, upgraded: true);
             var e = Enemy(SlotPosition.Front, hp: 30);
             _ctx.EndPlayerTurn();
-            // 강화 ATK 7 − 1 = 6 → 24, Poison 1 틱 → 23
-            Assert.AreEqual(23, e.CurrentHP);
+            // 강화 ATK 7 − 0 = 7 → 23, Poison 1 틱 → 22 (T5-21)
+            Assert.AreEqual(22, e.CurrentHP);
             Assert.AreEqual(1, e.Statuses.Stacks(StatusType.Poison));
         }
 
@@ -428,7 +430,7 @@ namespace DarkLegion.Tests.EditMode
             g.ExtraActionsThisTurn = 1;
             _ctx.EndPlayerTurn();
             Assert.AreEqual(14, g.CurrentHP, "공격 2회 × 회복 2");
-            Assert.AreEqual(50 - 2 * (5 - 1), e.CurrentHP, "ATK 5 − Front DEF 1 = 4, 두 번");
+            Assert.AreEqual(50 - 2 * 5, e.CurrentHP, "ATK 5 − DEF 0 = 5, 두 번 (T5-21)");
         }
 
         [Test]
@@ -473,10 +475,10 @@ namespace DarkLegion.Tests.EditMode
             Enemy(SlotPosition.Middle, hp: 30);
             front.Statuses.Apply(StatusType.Poison, 1, _ctx);
             _ctx.EndPlayerTurn();
-            // 공격 6 → 1, 틱 1 → 0: 틱으로 죽음
+            // T5-21: ATK가 Front DEF 0으로 HP 7을 공격 처치 → 다음 턴 Crystal +1
             Assert.IsTrue(front.IsDead);
             _ctx.StartPlayerTurn();
-            Assert.AreEqual(3, _ctx.Player.CurrentCrystal);
+            Assert.AreEqual(4, _ctx.Player.CurrentCrystal);
         }
 
         [Test]
@@ -593,13 +595,13 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void NEU_MON_002_Mimic_AutoSlotNeighbour()
         {
-            // 칸을 지정하지 않으면 Back → Middle → Front 첫 빈 칸 (`09` §2.1): Back이 비어 Back에 놓이고 옆 칸은 Middle
+            // SAFE-010-08: 자동 칸 = 최소 번호 빈 칸(Front). Middle 점유 시 Front에 놓이고 옆은 Middle (RD04-S08).
             Summon("NEC_MON_008", SlotPosition.Middle);
             var card = InHand("NEU_MON_002");
             _ctx.Player.CurrentCrystal = 1;
             Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, null));
             _ctx.Queue.Process();
-            Assert.AreEqual(20, ((RuntimeMonster)_ctx.Field.At(TeamType.Player, SlotPosition.Back)).MaxHP.FinalValue);
+            Assert.AreEqual(20, ((RuntimeMonster)_ctx.Field.At(TeamType.Player, SlotPosition.Front)).MaxHP.FinalValue);
         }
 
         [Test]
@@ -657,8 +659,8 @@ namespace DarkLegion.Tests.EditMode
             var s = Summon("NEC_MON_001", SlotPosition.Middle);
             // 뼈 병사 Middle DEF 1: 8 − 1 = 7, 감소 1 → 6 (D-70 예)
             Assert.AreEqual(6, Hit(s, 8));
-            // 골렘 자신 Front DEF 4 + 1 = 5: 8 − 5 = 3, 감소 1 → 2
-            Assert.AreEqual(2, Hit(g, 8));
+            // 골렘 자신 Front DEF 4 + 0 = 4: 8 − 4 = 4, 감소 1 → 3 (T5-21)
+            Assert.AreEqual(3, Hit(g, 8));
             // 최소 1은 감소 뒤에: 2 − 5 → 1
             Assert.AreEqual(1, Hit(g, 2));
             // Vulnerable: floor(7 × 1.25) = 8, 감소 1 → 7 (D-70 예)
@@ -672,8 +674,8 @@ namespace DarkLegion.Tests.EditMode
         {
             Summon("NEU_MON_007", SlotPosition.Middle);
             var s = Summon("NEC_MON_001", SlotPosition.Front);
-            // 골렘이 Front가 아니면 감소 없음: 뼈 병사 Front DEF 1 + 1 = 2 → 8 − 2 = 6
-            Assert.AreEqual(6, Hit(s, 8));
+            // 골렘이 Front가 아니면 감소 없음: 뼈 병사 Front DEF 1 + 0 = 1 → 8 − 1 = 7 (T5-21)
+            Assert.AreEqual(7, Hit(s, 8));
         }
 
         [Test]
@@ -725,7 +727,8 @@ namespace DarkLegion.Tests.EditMode
             KillAlly(ally); ally.Flags.Invincible = ally.Flags.Frozen = true;
             Summon("NEC_MON_001", SlotPosition.Front); var prayer = InHand("HOL_SKL_004"); _ctx.Player.CurrentCrystal = 3;
             Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(prayer, ally)); _ctx.Queue.Process();
-            Assert.AreEqual(SlotPosition.Back, _ctx.Field.PositionOf(ally)); Assert.AreEqual(6, ally.CurrentHP, "ceil(11 × 0.5), after temporary MaxHP modifiers clear");
+            // Front 점유 → 최소 빈 칸 Middle (RD04-S08 / IMP-010)
+            Assert.AreEqual(SlotPosition.Middle, _ctx.Field.PositionOf(ally)); Assert.AreEqual(6, ally.CurrentHP, "ceil(11 × 0.5), after temporary MaxHP modifiers clear");
             Assert.AreEqual(11, ally.MaxHP.FinalValue);
             Assert.AreEqual(0, ally.Shield); Assert.IsFalse(ally.Statuses.Has(StatusType.Poison));
             Assert.IsFalse(ally.Statuses.Has(StatusType.Weak)); Assert.IsFalse(ally.Statuses.Has(StatusType.Vulnerable));
@@ -752,7 +755,8 @@ namespace DarkLegion.Tests.EditMode
         public void PrayerOfRebirth_WithFullFieldDoesNotSpendCrystalOrExhaust()
         {
             UseFullCardCatalog(); var ally = Summon("NEU_MON_003", SlotPosition.Front); KillAlly(ally);
-            Summon("NEC_MON_001", SlotPosition.Front); Summon("NEC_MON_006", SlotPosition.Middle); Summon("NEC_MON_008", SlotPosition.Back);
+            Summon("NEC_MON_001", SlotPosition.Front); Summon("NEC_MON_006", SlotPosition.Middle);
+            Summon("NEC_MON_008", SlotPosition.Back); Summon("NEC_MON_001", SlotPosition.Extra1);
             var prayer = InHand("HOL_SKL_004"); _ctx.Player.CurrentCrystal = 3;
             Assert.AreEqual(PlayResult.InvalidTarget, _ctx.PlayCard(prayer, ally)); Assert.AreEqual(3, _ctx.Player.CurrentCrystal);
             Assert.AreEqual(CardZone.Hand, prayer.Zone); Assert.IsTrue(ally.IsDead); Assert.IsTrue(_ctx.Graveyard.Contains(ally));
@@ -830,7 +834,7 @@ namespace DarkLegion.Tests.EditMode
             var ally = Summon("NEU_MON_003", SlotPosition.Middle);
             Summon("HOL_MON_012", SlotPosition.Back);
             var boss = new RuntimeEnemy("F4", "ENE_4F_BOS_001", 87, 14, 0, true);
-            _ctx.Field.PlaceEnemy(boss, SlotPosition.Front, _ctx);
+            Assert.IsTrue(_ctx.Field.PlaceBoss(boss, _ctx));
             var hit = new EnemyActionDef { ActionType = "AoE", Value = 3 };
             EnemyAi.Execute(_ctx, boss, new EnemyActionDef { ActionType = "ExecuteAura", Value = 25, Duration = 2 });
             var card = ally.SourceCard;
@@ -857,7 +861,7 @@ namespace DarkLegion.Tests.EditMode
             var angel = Summon("HOL_MON_012", SlotPosition.Back);
             var card = angel.SourceCard;
             var boss = new RuntimeEnemy("F4", "ENE_4F_BOS_001", 87, 14, 0, true);
-            _ctx.Field.PlaceEnemy(boss, SlotPosition.Front, _ctx);
+            Assert.IsTrue(_ctx.Field.PlaceBoss(boss, _ctx));
             EnemyAi.Execute(_ctx, boss, new EnemyActionDef { ActionType = "ExecuteAura", Value = 25, Duration = 2 });
             var hit = new EnemyActionDef { ActionType = "AoE", Value = 6 };
             angel.CurrentHP = 8;
