@@ -327,14 +327,16 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void F_MaxTurnCountDefeat_StillExists_NotRemoved()
+        public void F_MaxTurnCount_IsMeasurementGuard_NotProductDefeat()
         {
-            // F안: 레거시 턴 제한 제거 보류 — 턴 초과 패배 계약 보존
+            // IMP-011: MaxTurnCount는 시뮬 측정 가드(MeasurementTurnGuard)이며 제품 패배 조건이 아니다 (SAFE-011-06·10).
+            // 변경 전: Turn>=MaxTurnCount 종료 시 Defeat. 변경 후: 라운드 수만으로 Defeat/EmergencyStopped 없음.
             var ctx = NewCtx();
-            for (int i = 0; i < BattleLimits.MaxTurnCount; i++) ctx.BeginTurn();
+            Assert.AreEqual(BattleLimits.MeasurementTurnGuard, BattleLimits.MaxTurnCount);
+            for (int i = 0; i < 35; i++) ctx.BeginTurn();
             ctx.State = BattleState.TurnEnd;
-            Assert.AreEqual(BattleLimits.MaxTurnCount, ctx.Turn);
-            Assert.AreEqual(BattleOutcome.Defeat, ctx.EvaluateOutcome(50, 1));
+            Assert.AreEqual(35, ctx.Turn);
+            Assert.AreEqual(BattleOutcome.None, ctx.EvaluateOutcome(50, 1));
             Assert.AreNotEqual(BattleOutcome.EmergencyStopped, ctx.Outcome);
         }
 

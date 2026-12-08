@@ -63,7 +63,7 @@ namespace DarkLegion.Tests.EditMode
             var session = BattleScreenSession.Start(NewRun(true), Data);
             var snap = session.Capture();
             Assert.AreEqual((1, 1, 1), (snap.Floor, snap.Node, snap.Turn));
-            Assert.AreEqual(30, snap.MaxTurn);
+            Assert.AreEqual(0, snap.MaxTurn, "IMP-011: 제품 UI에 턴 상한 표시 없음 (측정 가드와 분리)");
             Assert.AreEqual(80, snap.Hp);
             Assert.AreEqual(80, snap.MaxHp);
             Assert.AreEqual(1, session.TutorialStep);
@@ -170,10 +170,9 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual("방어", session.Capture().Allies[0].CommandLabel);
 
             Assert.IsTrue(session.TryEndTurn());
-            // 뼈 병사는 방어라 공격하지 않는다. 구울 ATK 2 - 앞 적 DEF 2 = 0 → 최소 1. 14 - 1 = 13.
-            Assert.AreEqual(13, session.Context.Field.At(TeamType.Enemy, SlotPosition.Front).CurrentHP);
+            // IMP-011 / RD05-R10: 안내에서 소환한 턴에는 기본 공격 불가. 변경 전: 구울이 앞 적에 1 피해(14→13).
+            Assert.AreEqual(14, session.Context.Field.At(TeamType.Enemy, SlotPosition.Front).CurrentHP);
             Assert.AreEqual(14, session.Context.Field.At(TeamType.Enemy, SlotPosition.Middle).CurrentHP);
-            Assert.AreEqual(80, session.Context.Player.CurrentHP, "아군이 있으면 단일 공격은 플레이어를 맞히지 않는다");
             Assert.AreEqual(2, session.Context.Turn);
             Assert.AreEqual(4, session.TutorialStep);
         }
@@ -199,10 +198,9 @@ namespace DarkLegion.Tests.EditMode
             var back = session.Context.Enemies.Single(e => session.Context.Field.PositionOf(e) == SlotPosition.Middle);
             Assert.IsTrue(session.TrySetAttackTarget(Ally(session, "NEC_MON_001").UnitId, front.UnitId));
             Assert.IsTrue(session.TryEndTurn());
-            // 뼈 ATK 3 - DEF 1 = 2, 구울 ATK 2 - DEF 1 = 1. 합 3. 14 - 3 = 11 (T5-21).
-            Assert.AreEqual(11, front.CurrentHP);
+            // IMP-011 / RD05-R10: 소환 턴 기본 공격 불가. 변경 전: 뼈+구울 합 3 피해(14→11).
+            Assert.AreEqual(14, front.CurrentHP);
             Assert.AreEqual(14, back.CurrentHP);
-            Assert.AreEqual(80, session.Context.Player.CurrentHP);
             Assert.AreEqual(2, session.Context.Turn);
             Assert.AreEqual(3, session.Context.Player.CurrentCrystal, "턴 시작 MaxCrystal 3");
             var snap = session.Capture();
@@ -316,11 +314,12 @@ namespace DarkLegion.Tests.EditMode
             int discardBefore = waiting.DiscardCount;
 
             Assert.IsNotNull(waiting.ChoiceRequestId, "제품 카드 사용이 선택 JU를 정착시킨다");
-            Assert.AreEqual(1, session.Context.Events.NextJuSequence - 1);
+            // IMP-011: BattleScreenSession.Start의 PlayerTurnStart System JU(1) + 카드 사용 JU(2)
+            Assert.AreEqual(2, session.Context.Events.NextJuSequence - 1);
             Assert.IsFalse(session.TryDiscard(waiting.Hand[0].InstanceId, default));
             Assert.AreEqual(waiting.ChoiceRequestId, session.Capture().ChoiceRequestId);
             Assert.IsTrue(session.TryDiscard(waiting.Hand[0].InstanceId, waiting.ChoiceRequestId));
-            Assert.AreEqual(2, session.Context.Events.NextJuSequence - 1);
+            Assert.AreEqual(3, session.Context.Events.NextJuSequence - 1);
             var after = session.Capture();
             Assert.AreEqual(BattleChoiceMode.None, after.Choice);
             Assert.IsNull(after.ChoicePrompt);

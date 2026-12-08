@@ -146,6 +146,9 @@ namespace DarkLegion.Tests.EditMode
             enemy.CurrentHP = 45;
             Assert.AreEqual(PlayResult.Ok, battle.PlayCard(battle.Player.Deck.Hand.Single(), null));
             battle.Queue.Process();
+            // IMP-011 / RD05-R10: 소환 턴 기본 공격 불가 → 다음 턴에 처형 판정
+            battle.EndPlayerTurn();
+            battle.StartPlayerTurn();
             battle.EndPlayerTurn();
 
             Assert.IsTrue(enemy.IsDead);

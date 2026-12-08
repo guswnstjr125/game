@@ -26,6 +26,8 @@ namespace DarkLegion.Tests.EditMode
             var m = new RuntimeMonster("A" + pos, "NEC_MON_001", hp, atk, 0, null);
             ctx.Field.TrySummonAlly(m, pos, ctx);
             ctx.Queue.Process();
+            // 유물 검증용 픽스처: 전투 시작 배치(등장 라운드 0)로 취급해 기본 공격 자격을 준다 (RD05-R10).
+            m.SpawnRound = 0;
             return m;
         }
 
@@ -506,6 +508,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(2, ctx.Player.Statuses.Stacks(StatusType.Burn));
             ctx.EndBattleCleanup();
             Assert.AreEqual(0, ctx.Player.Statuses.Stacks(StatusType.Burn));
+            // 전투 정리 후에도 진행 중 단계면 StartPlayerTurn 거부 (FIX-011-01) → 경계 맞춘 뒤 재적용 확인
+            ctx.State = BattleState.TurnEnd;
             ctx.StartPlayerTurn();
             Assert.AreEqual(2, CloseTurn(ctx));
 

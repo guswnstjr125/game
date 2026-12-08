@@ -13,11 +13,11 @@ namespace DarkLegion.Sim.Tests
     /// </summary>
     public class SimPolicyTests
     {
-        // SAFE-010-08: T5-21 위치 DEF 0으로 전투 턴 수가 1씩 줄었다 (IMP-010 B안).
-        [TestCase("NEC", 3, 80, "NEU_MON_002")]
-        [TestCase("ELE", 4, 74, "NEU_ACT_002")]
-        [TestCase("BEA", 4, 80, "NEU_ACT_002")]
-        [TestCase("HOL", 6, 85, "NEC_ACT_002")]
+        // SAFE-010-08: T5-21 위치 DEF 0 (IMP-010). IMP-011: 소환 턴 기본 공격 불가로 턴 수 증가.
+        [TestCase("NEC", 4, 80, "NEU_MON_002")]
+        [TestCase("ELE", 5, 72, "NEU_ACT_002")]
+        [TestCase("BEA", 6, 80, "NEU_ACT_002")]
+        [TestCase("HOL", 7, 85, "NEC_ACT_002")]
         public void NecBot_Seed2026FirstBattle_MatchesExistingResult(string classId, int turns, int hp, string reward)
         {
             var report = Run(classId, "battle", "nec-bot");
@@ -736,9 +736,9 @@ namespace DarkLegion.Sim.Tests
             Assert.AreEqual("Defeat", report.Status, report.Summary());
             Assert.AreEqual("HPDepleted", report.Reason);
             Assert.AreEqual(0, report.Run.Hp);
-            // IMP-010: 위치 DEF 제거·독립 보스로 전투 경과가 바뀌어 F2-N5에서 HPDepleted.
+            // IMP-010: 위치 DEF 제거·독립 보스. IMP-011: 소환 턴 공격 불가로 경과가 바뀌어 F2-N1에서 HPDepleted.
             // SaveFailed는 발생하지 않는다 (기존 안전 계약 유지).
-            Assert.AreEqual("F2-N5", report.Run.NextNode);
+            Assert.AreEqual("F2-N1", report.Run.NextNode);
         }
 
         [Test]

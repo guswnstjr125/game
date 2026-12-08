@@ -22,7 +22,8 @@ namespace DarkLegion.Tests.EditMode
             var ctx = RunBattle.Start(run, Data);
             ctx.DataVersion = dataVersion;
             ctx.EventSink = sink;
-            ctx.StartPlayerTurn();
+            // JU 계약 픽스처는 PlayerTurnStart System JU를 제외하고 본문만 연다 (제품 경로는 BattleContext.StartPlayerTurn).
+            TurnFlow.StartPlayerTurn(ctx);
             return ctx;
         }
 

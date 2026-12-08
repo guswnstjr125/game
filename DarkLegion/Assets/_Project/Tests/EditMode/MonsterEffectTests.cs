@@ -19,7 +19,22 @@ namespace DarkLegion.Tests.EditMode
         {
             _ctx = new BattleContext(31) { Cards = StageOneCards.Create(), Fusion = StageOneFusion.Create() };
             _ctx.Player = new RuntimePlayer("P", 80, new RuntimeDeck(new RuntimeCard[0], _ctx.Random));
-            _ctx.StartPlayerTurn(); // Crystal 3, 빈 덱이라 드로우 없음
+            // 라운드 0(전투 시작 배치)에 소환·배치한 뒤 첫 StartPlayerTurn에서 r=1이 되게 한다 (RD05-R10).
+            _ctx.State = BattleState.PlayerPhase;
+            _ctx.Player.CurrentCrystal = _ctx.StartingCrystal;
+        }
+
+        /// <summary>배치(SpawnRound 0) 후 플레이어 턴 r=1을 연다.</summary>
+        private void BeginRound()
+        {
+            if (_ctx.Turn == 0) _ctx.StartPlayerTurn();
+        }
+
+        /// <summary>라운드 0 배치 뒤 첫 턴을 열고 턴을 종료한다 (RD05-R10).</summary>
+        private BattleOutcome EndRoundNow()
+        {
+            BeginRound();
+            return _ctx.EndPlayerTurn();
         }
 
         private RuntimeCard InHand(string cardId, bool upgraded = false)
@@ -116,7 +131,7 @@ namespace DarkLegion.Tests.EditMode
                 _ctx.Queue.Process();
             }
 
-            _ctx.EndPlayerTurn();
+            EndRoundNow();
             Assert.AreEqual(executed ? 1 : 0, _ctx.MetaExecuteKills);
         }
 
@@ -250,11 +265,11 @@ namespace DarkLegion.Tests.EditMode
             new DamageAction { Source = attacker, Target = target, BaseDamage = 1, IsStatusTick = true }.Execute(_ctx);
             Assert.AreEqual(98, target.CurrentHP);
 
-            _ctx.EndPlayerTurn();
+            EndRoundNow();
             Assert.AreEqual(98 - expected, target.CurrentHP);
             Assert.AreEqual(3, _ctx.EffectiveAttack(attacker));
             _ctx.StartPlayerTurn();
-            _ctx.EndPlayerTurn();
+            EndRoundNow();
             Assert.AreEqual(95 - expected, target.CurrentHP);
         }
 
@@ -269,7 +284,7 @@ namespace DarkLegion.Tests.EditMode
             var target = Enemy(SlotPosition.Middle, hp: 100);
             target.Statuses.Apply(StatusType.Shield, 8, _ctx);
 
-            _ctx.EndPlayerTurn();
+            EndRoundNow();
             Assert.AreEqual(0, target.Shield);
             Assert.AreEqual(95, target.CurrentHP, "첫 타격 8은 Shield로 모두 흡수, 두 번째 타격은 5");
         }
@@ -289,7 +304,7 @@ namespace DarkLegion.Tests.EditMode
             first.CurrentHP = hp;
             var second = Enemy(SlotPosition.Back, hp: 100);
 
-            _ctx.EndPlayerTurn();
+            EndRoundNow();
             Assert.AreEqual(100, untouchable.CurrentHP);
             Assert.AreEqual(remaining, first.CurrentHP);
             Assert.AreEqual(92, second.CurrentHP);
@@ -310,7 +325,7 @@ namespace DarkLegion.Tests.EditMode
             _ctx.Queue.Process();
 
             Assert.AreEqual(97, target.CurrentHP, "기존 돌진 피해 2 + 왕관 3 - DEF 2 (T5-21)");
-            _ctx.EndPlayerTurn();
+            EndRoundNow();
             Assert.AreEqual(96, target.CurrentHP);
         }
 
@@ -365,7 +380,7 @@ namespace DarkLegion.Tests.EditMode
         {
             Summon("NEC_MON_004", SlotPosition.Front);
             var e = Enemy(SlotPosition.Front, hp: 20);
-            _ctx.EndPlayerTurn();
+            EndRoundNow();
             // ATK 2 − DEF 0 = 2 → 18, Poison 1 틱 → 17 (T5-21)
             Assert.AreEqual(17, e.CurrentHP);
             Assert.AreEqual(1, e.Statuses.Stacks(StatusType.Poison));
@@ -377,7 +392,7 @@ namespace DarkLegion.Tests.EditMode
             Summon("NEC_MON_004", SlotPosition.Front);
             var e = Enemy(SlotPosition.Front, hp: 20);
             e.Statuses.Apply(StatusType.Shield, 5, _ctx);
-            _ctx.EndPlayerTurn();
+            EndRoundNow();
             // 피해 2 → Shield가 흡수, Poison 적용. HP 그대로 (T5-21)
             Assert.AreEqual(20, e.CurrentHP);
             Assert.AreEqual(1, e.Statuses.Stacks(StatusType.Poison));
@@ -388,7 +403,7 @@ namespace DarkLegion.Tests.EditMode
         {
             Summon("NEC_MON_014", SlotPosition.Front, upgraded: true);
             var e = Enemy(SlotPosition.Front, hp: 30);
-            _ctx.EndPlayerTurn();
+            EndRoundNow();
             // 강화 ATK 7 − 0 = 7 → 23, Poison 1 틱 → 22 (T5-21)
             Assert.AreEqual(22, e.CurrentHP);
             Assert.AreEqual(1, e.Statuses.Stacks(StatusType.Poison));
@@ -400,7 +415,7 @@ namespace DarkLegion.Tests.EditMode
             Summon("NEC_MON_014", SlotPosition.Front);
             var e = Enemy(SlotPosition.Front, hp: 5);
             Enemy(SlotPosition.Middle, hp: 30);
-            _ctx.EndPlayerTurn();
+            EndRoundNow();
             // ATK 6 − 1 = 5 → 0
             Assert.IsTrue(e.IsDead);
             Assert.AreEqual(0, e.Statuses.Stacks(StatusType.Poison));
@@ -412,12 +427,12 @@ namespace DarkLegion.Tests.EditMode
             var g = Summon("NEC_MON_013", SlotPosition.Front);
             Enemy(SlotPosition.Front, hp: 50);
             g.CurrentHP = 10;
-            _ctx.EndPlayerTurn();
+            EndRoundNow();
             Assert.AreEqual(12, g.CurrentHP, "10 + 2");
 
             _ctx.StartPlayerTurn();
             g.CurrentHP = 17;
-            _ctx.EndPlayerTurn();
+            EndRoundNow();
             Assert.AreEqual(18, g.CurrentHP, "최대 HP 18을 넘지 않는다");
         }
 
@@ -427,6 +442,7 @@ namespace DarkLegion.Tests.EditMode
             var g = Summon("NEC_MON_013", SlotPosition.Front);
             var e = Enemy(SlotPosition.Front, hp: 50);
             g.CurrentHP = 10;
+            BeginRound(); // X는 턴 시작 초기화 이후에 부여한다
             g.ExtraActionsThisTurn = 1;
             _ctx.EndPlayerTurn();
             Assert.AreEqual(14, g.CurrentHP, "공격 2회 × 회복 2");
@@ -453,14 +469,14 @@ namespace DarkLegion.Tests.EditMode
             Summon("NEC_MON_010", SlotPosition.Front);
             var front = Enemy(SlotPosition.Front, hp: 6);
             var middle = Enemy(SlotPosition.Middle, hp: 30);
-            _ctx.EndPlayerTurn();
+            EndRoundNow();
             // ATK 7 − (0 + 1) = 6 → 처치
             Assert.IsTrue(front.IsDead);
 
             _ctx.StartPlayerTurn();
             Assert.AreEqual(3 + 1, _ctx.Player.CurrentCrystal, "MaxCrystal 3 리셋 뒤 +1");
 
-            _ctx.EndPlayerTurn();
+            EndRoundNow();
             // Middle은 Front 보너스 없음: 7 → 23, 처치 아님
             Assert.AreEqual(23, middle.CurrentHP);
             _ctx.StartPlayerTurn();
@@ -474,7 +490,7 @@ namespace DarkLegion.Tests.EditMode
             var front = Enemy(SlotPosition.Front, hp: 7);
             Enemy(SlotPosition.Middle, hp: 30);
             front.Statuses.Apply(StatusType.Poison, 1, _ctx);
-            _ctx.EndPlayerTurn();
+            EndRoundNow();
             // T5-21: ATK가 Front DEF 0으로 HP 7을 공격 처치 → 다음 턴 Crystal +1
             Assert.IsTrue(front.IsDead);
             _ctx.StartPlayerTurn();
@@ -806,7 +822,7 @@ namespace DarkLegion.Tests.EditMode
             {
                 if (attacker == serpent) attacks++;
             };
-            _ctx.EndPlayerTurn();
+            EndRoundNow();
             Assert.AreEqual(2, attacks, "부활한 턴에는 고유 공격 횟수만 유지");
         }
 

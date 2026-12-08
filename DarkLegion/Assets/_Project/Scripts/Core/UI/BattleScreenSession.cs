@@ -357,7 +357,8 @@ namespace DarkLegion.Core
                 Floor = _run.Floor,
                 Node = _run.Node,
                 Turn = Context.Turn,
-                MaxTurn = BattleLimits.MaxTurnCount,
+                // 제품 전투는 턴 제한 없음 (F26). 0 = 무제한 표시.
+                MaxTurn = 0,
                 Hp = player.CurrentHP,
                 MaxHp = player.MaxHP.FinalValue,
                 PlayerShield = player.Shield,

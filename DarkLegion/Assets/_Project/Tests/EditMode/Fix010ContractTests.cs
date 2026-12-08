@@ -126,6 +126,8 @@ namespace DarkLegion.Tests.EditMode
             boss.Statuses.Apply(StatusType.Poison, 3, ctx);
             int allyHp = ally.CurrentHP;
             int bossHp = boss.CurrentHP;
+            // NewBattle이 BeginTurn(PlayerPhase)까지 올린 뒤이므로 공식 라운드 경계로 시작 (FIX-011-01)
+            ctx.State = BattleState.TurnEnd;
             ctx.StartPlayerTurn();
             Assert.IsTrue(ctx.Intents.ContainsKey(boss));
             // EnemyOrder에 보스가 한 번만 있는지

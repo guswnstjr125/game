@@ -66,6 +66,8 @@ namespace DarkLegion.Core
 
         /// <summary>위치 DEF 보너스 (Front +1, `04` Position_Bonus). 슬롯 배치(#42)가 넣는다.</summary>
         public int PositionDefBonus { get; set; }
+        /// <summary>전장에 놓인 라운드. 전투 시작 배치는 0 (`RD05-R12`).</summary>
+        public int SpawnRound { get; set; }
 
         /// <summary>피해 계산에 쓰는 DEF (D-01: FinalDef + Front 보너스).</summary>
         public virtual int EffectiveDefense => Defense.FinalValue + PositionDefBonus;
@@ -120,6 +122,10 @@ namespace DarkLegion.Core
                 {
                     monster.GrowthStacks = 0;
                     monster.ExecuteThresholdBonus = 0;
+                    monster.BonusAttacksThisTurn = 0;
+                    monster.AttacksConsumedThisTurn = 0;
+                    monster.InherentMultiAttackBonus = 0;
+                    monster.HasImmediateAttack = false;
                 }
             }
             IsDead = false;
@@ -263,8 +269,35 @@ namespace DarkLegion.Core
         public UnitCommand Command { get; set; } = UnitCommand.Attack;
         /// <summary>플레이어가 고른 공격 대상. 없거나 죽었으면 기본 대상 (Taunt 적 → 적 앞줄).</summary>
         public RuntimeEnemy AttackTarget { get; set; }
-        /// <summary>이번 턴 추가 행동 횟수 (신속한 지휘). 턴 시작에 0.</summary>
-        public int ExtraActionsThisTurn { get; set; }
+        /// <summary>고유 다회 공격 보너스 M (0 또는 1). 턴 시작에 유지 (`RD05-N05`, F100).</summary>
+        public int InherentMultiAttackBonus { get; set; }
+        /// <summary>이번 플레이어 턴에 획득한 추가 공격 X. 턴 시작에 0 (`RD05-N05·N06`).</summary>
+        public int BonusAttacksThisTurn { get; set; }
+        /// <summary>이번 턴 소비한 공격 U (`RD05-K03`).</summary>
+        public int AttacksConsumedThisTurn { get; set; }
+        /// <summary>남은 공격 횟수 B+M+X−U (B=1).</summary>
+        public int RemainingAttacks => System.Math.Max(0, 1 + InherentMultiAttackBonus + BonusAttacksThisTurn - AttacksConsumedThisTurn);
+        /// <summary>등장 라운드와 무관하게 기본 공격 자격 (`RD05-N08`).</summary>
+        public bool HasImmediateAttack { get; set; }
+        /// <summary>
+        /// 레거시: M+X (B를 제외한 추가분). 기존 카드·테스트 호환용.
+        /// set 시 M을 유지하고 X = max(0, value − M)으로 둔다.
+        /// </summary>
+        public int ExtraActionsThisTurn
+        {
+            get => InherentMultiAttackBonus + BonusAttacksThisTurn;
+            set => BonusAttacksThisTurn = System.Math.Max(0, value - InherentMultiAttackBonus);
+        }
+        /// <summary>현재 라운드에서 기본 공격 자격이 있는지 (`RD05-R10`).</summary>
+        public bool CanBasicAttack(int currentRound) =>
+            HasImmediateAttack || SpawnRound < currentRound;
+        /// <summary>공격 1회 소비. 남은 횟수가 없으면 false.</summary>
+        public bool TryConsumeAttack()
+        {
+            if (RemainingAttacks <= 0) return false;
+            AttacksConsumedThisTurn++;
+            return true;
+        }
         internal int ExecuteThresholdBonus { get; set; }
         /// <summary>누적형 효과의 쌓인 횟수 (망령 전사 등, 상한 판정용). 전투 동안 유지.</summary>
         public int GrowthStacks { get; set; }
