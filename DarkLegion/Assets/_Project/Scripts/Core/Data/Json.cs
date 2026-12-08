@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace DarkLegion.Core
 {
@@ -37,6 +38,9 @@ namespace DarkLegion.Core
 
         private sealed class Parser
         {
+            // RFC 8259 §6. \d는 ASCII 밖의 숫자도 잡으므로 [0-9]를 쓴다.
+            private static readonly Regex JsonNumber = new Regex(@"^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?\z");
+
             private readonly string _s;
             private readonly bool _exactIntegers;
             private int _i;
@@ -189,10 +193,10 @@ namespace DarkLegion.Core
                 while (!AtEnd && (char.IsDigit(_s[_i]) || _s[_i] == '.' || _s[_i] == 'e' || _s[_i] == 'E' || _s[_i] == '+' || _s[_i] == '-')) _i++;
                 if (_i == start) throw Error("unexpected character");
                 string token = _s.Substring(start, _i - start);
+                // double.TryParse·long.TryParse는 "+1", "01.5", ".5", "1."도 읽는다. 저장 파일은 JSON 숫자 문법만 받는다.
+                if (_exactIntegers && !JsonNumber.IsMatch(token)) throw Error($"bad number {token}");
                 if (_exactIntegers && token.IndexOfAny(new[] { '.', 'e', 'E' }) < 0)
                 {
-                    int digits = token[0] == '-' ? 1 : 0;
-                    if (token.Length > digits + 1 && token[digits] == '0') throw Error("leading zero");
                     if (long.TryParse(token, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long integer)) return integer;
                     throw Error($"integer out of range {token}");
                 }

@@ -228,5 +228,60 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual("Serialize", failure.Stage);
             CollectionAssert.AreEqual(original, File.ReadAllBytes(PathFor(meta)));
         }
+
+        [Test]
+        public void SAVE_046_10_MalformedNumberIsRejectedAndOriginalIsPreserved(
+            [Values(false, true)] bool meta,
+            [Values("+1", "+01", "+1.5", "01", "-01", "01.5", "-01.5", "00.1", "01e2", "1.", "-1.", ".5", "-.5",
+                "1.e2", "1e", "1e+", "1E-", "1ee2", "1e2.5", "1e+-2", "1.2.3", "--1", "-")] string token)
+        {
+            string path = PathFor(meta);
+            Assert.IsTrue(Save(meta, 1, out _));
+            string valid = File.ReadAllText(path);
+            string field = meta ? "\"MetaSoul\":" : "\"Gold\":";
+            StringAssert.Contains(field + "1,", valid);
+
+            // 알려진 정수 필드와, 필드 검사가 닿지 않는 알 수 없는 키 두 위치를 모두 본다.
+            foreach (string damaged in new[]
+            {
+                valid.Replace(field + "1,", field + token + ","),
+                valid.Substring(0, valid.Length - 1) + ",\"Extra\":" + token + "}"
+            })
+            {
+                File.WriteAllText(path, damaged);
+                byte[] original = File.ReadAllBytes(path);
+                _files.LastTemporaryContents = null;
+
+                Assert.Throws<FormatException>(() => { if (meta) _store.LoadMeta(); else _store.LoadRun(); }, damaged);
+                Assert.IsFalse(Save(meta, 2, out var failure), damaged);
+                Assert.AreEqual("SAVE_READ_FAILED", failure.Code);
+                Assert.AreEqual("CheckDestination", failure.Stage);
+                Assert.IsNull(_files.LastTemporaryContents);
+                CollectionAssert.AreEqual(original, File.ReadAllBytes(path));
+                CollectionAssert.IsEmpty(Directory.GetFiles(_directory, "*.tmp"));
+            }
+        }
+
+        [Test]
+        public void SAVE_046_10_ValidJsonNumberStaysCompatible(
+            [Values(false, true)] bool meta,
+            [Values("0", "-0", "7", "-12", "1.5", "-0.5", "10.01", "0e0", "1e2", "1E+2", "1e-02", "-1.5E+10")] string token)
+        {
+            string path = PathFor(meta);
+            Assert.IsTrue(Save(meta, 1, out _));
+            string valid = File.ReadAllText(path);
+            File.WriteAllText(path, valid.Substring(0, valid.Length - 1) + ",\"Extra\": " + token + " }");
+
+            Assert.AreEqual(1, meta ? _store.LoadMeta().MetaSoul : _store.LoadRun().Gold);
+            Assert.IsTrue(Save(meta, 2, out _));
+            Assert.AreEqual(2, meta ? _store.LoadMeta().MetaSoul : _store.LoadRun().Gold);
+        }
+
+        [TestCase("+1", 1d)]
+        [TestCase("01.5", 1.5d)]
+        [TestCase(".5", 0.5d)]
+        [TestCase("1.", 1d)]
+        public void SAVE_046_10_GeneralDataParserBehaviorIsUnchanged(string token, double expected) =>
+            Assert.AreEqual(expected, Json.Parse(token));
     }
 }
