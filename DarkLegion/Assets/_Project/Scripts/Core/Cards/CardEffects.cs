@@ -744,12 +744,33 @@ namespace DarkLegion.Core
                     int heal = Value(c, m, 2);
                     Trigger(c, m, "CannibalHeal", x => x.Heal(m, heal));
                     break;
-                case "NEC_MON_010": // 부패한 기사: 공격으로 처치하면 Crystal 1, 다음 턴 시작에 (D-70)
-                    if (!killed) break;
-                    int gain = Value(c, m, 1);
-                    Trigger(c, "RottenKnightKill", x => x.Player.NextTurnCrystal += gain);
-                    break;
             }
+        }
+
+        /// <summary>
+        /// 아군 레거시 처치 효과 (`NEC_MON_010` 부패한 기사).
+        /// DeathAction의 Kill 단계에서 등록해 `Kill → Death → Other` 순서·동일 피해 그룹 예외(`U05-14 A`)·
+        /// 이후 묶음 사망 실행 취소(`U05-16 A`)·반격 처치(`T5-18`)를 모두 준수한다.
+        /// </summary>
+        internal static void EnqueueLegacyKillEffects(
+            BattleContext c,
+            DeathRecord victimDeath,
+            RuntimeUnit victim,
+            RuntimeUnit killer,
+            bool killerDiedInSameBundle)
+        {
+            if (!(killer is RuntimeMonster m) || !(victim is RuntimeEnemy)) return;
+            if (m.DataId != "NEC_MON_010") return;
+            int gain = Value(c, m, 1);
+            c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "RottenKnightKill",
+                x => x.Player.NextTurnCrystal += gain)
+            {
+                QualificationSource = m,
+                ExecutionQualification = x => !m.IsDead
+                    || (killerDiedInSameBundle && m.EntityId.HasValue
+                        && x.TryGetActiveJuDeathRecord(m.EntityId.Value, out var kd)
+                        && kd.DamageGroupId == victimDeath.DamageGroupId)
+            });
         }
 
         private static void OnSummoned(BattleContext c, RuntimeMonster m)
@@ -872,19 +893,29 @@ namespace DarkLegion.Core
             if (!(dead is RuntimeMonster dm)) return;
             if (!isSacrifice && !dm.IsToken)
             {
-                foreach (var angel in c.Allies.Where(a => a.DataId == "HOL_MON_012" && (!a.IsDead || ReferenceEquals(a, dm))).ToArray())
+                var angels = new List<RuntimeMonster>();
+                if (dm.DataId == "HOL_MON_012" && !dm.ArchangelRevivalUsed) angels.Add(dm);
+                foreach (var a in c.Allies.Where(a => a != dm && a.DataId == "HOL_MON_012" && !a.IsDead && !a.ArchangelRevivalUsed)
+                    .OrderBy(a => a.EntityId.HasValue ? a.EntityId.Value.Sequence : int.MaxValue))
                 {
-                    if (angel.ArchangelRevivalUsed) continue;
+                    angels.Add(a);
+                }
+                foreach (var angel in angels)
+                {
+                    var capturedAngel = angel;
                     Trigger(c, "ArchangelRevive", x =>
                     {
-                        if (angel.ArchangelRevivalUsed || !x.CanReviveAlly(dm)) return;
-                        if (x.TryReviveAlly(dm, 5, clearEffects: false)) angel.ArchangelRevivalUsed = true;
+                        if (capturedAngel.ArchangelRevivalUsed || !x.CanReviveAlly(dm)) return;
+                        if (x.TryReviveAlly(dm, 5, clearEffects: false)) capturedAngel.ArchangelRevivalUsed = true;
                     });
                 }
             }
             if (dm.DataId == "ELE_MON_003")
             {
-                var position = c.Field.PositionOf(dm);
+                // RD05-X02 / T5-31: 칸에서 빠진 뒤에도 사망 직전 슬롯(DeathRecord/LastDeathPosition)을 읽는다.
+                var position = c.Field.PositionOf(dm)
+                    ?? (dm.EntityId.HasValue ? c.FindActiveJuDeathRecord(dm.EntityId.Value)?.SlotAtDeath : null)
+                    ?? dm.LastDeathPosition;
                 Trigger(c, "DeathBurn", x =>
                 {
                     if (!position.HasValue) return;
@@ -901,7 +932,11 @@ namespace DarkLegion.Core
                         .OrderByDescending(e => e.Statuses.Stacks(StatusType.Burn)).ThenBy(e => x.Field.PositionOf(e)).FirstOrDefault();
                     if (enemy == null) return;
                     int burn = enemy.Statuses.Stacks(StatusType.Burn);
-                    x.Queue.EnqueueMain(new DamageAction { Source = dm, Target = enemy, BaseDamage = burn, IsStatusTick = true });
+                    x.Queue.EnqueueMain(new DamageAction
+                    {
+                        Source = dm, Target = enemy, BaseDamage = burn,
+                        IsStatusTick = true, EventSource = BattleEventSource.Trigger
+                    });
                     x.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "RemoveIgnitedBurn", _ => enemy.Statuses.Remove(StatusType.Burn)));
                 });
             }
@@ -914,18 +949,21 @@ namespace DarkLegion.Core
                     if (others.Count > 0) x.Heal(others[x.Random.Next(0, others.Count)], heal);
                 });
             }
-            foreach (var ally in c.Allies.Where(a => a != dm && !a.IsDead).ToList())
+            // RD05-X07 / RD05-X11: 다른 아군 사망 감시 효과는 등장 순서로 등록하고 출처 생존 자격을 확인한다.
+            foreach (var ally in c.Allies.Where(a => a != dm && !a.IsDead)
+                .OrderBy(a => a.EntityId.HasValue ? a.EntityId.Value.Sequence : int.MaxValue).ToList())
             {
-                if (ally.DataId == "NEC_MON_012")
-                    Trigger(c, "AllyDeathHeal", x => x.Heal(ally, MonsterAmount(x, ally, "OnAllyDeath/Heal")));
-                if (ally.DataId == "NEC_MON_005") // 아군 사망마다 ATK +1, 최대 +4 (희생·토큰 포함, D-61)
+                var capturedAlly = ally;
+                if (capturedAlly.DataId == "NEC_MON_012")
+                    Trigger(c, capturedAlly, "AllyDeathHeal", x => x.Heal(capturedAlly, MonsterAmount(x, capturedAlly, "OnAllyDeath/Heal")));
+                if (capturedAlly.DataId == "NEC_MON_005") // 아군 사망마다 ATK +1, 최대 +4 (희생·토큰 포함, D-61)
                 {
-                    Trigger(c, "WraithRage", x =>
+                    Trigger(c, capturedAlly, "WraithRage", x =>
                     {
-                        if (ally.GrowthStacks < 4)
+                        if (capturedAlly.GrowthStacks < 4)
                         {
-                            ally.GrowthStacks++;
-                            ally.Attack.AdditiveModifier += 1;
+                            capturedAlly.GrowthStacks++;
+                            capturedAlly.Attack.AdditiveModifier += 1;
                         }
                     });
                 }

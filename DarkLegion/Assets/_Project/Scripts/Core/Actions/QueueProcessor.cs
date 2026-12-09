@@ -207,8 +207,14 @@ namespace DarkLegion.Core
                 if (EmergencyStopped) return; // 로그 콜백이 비상 중단을 일으켰다면 취소 진단을 더하지 않는다
                 if (_context.Events.HasActiveJu)
                 {
-                    // RD05-X11: 출처 사망으로 자격을 잃어 취소된 경우 원인은 그 개체의 사망 확정 사건이다.
-                    int? cause = (disqualified ? action.QualificationSource?.DeathEventSequence : null)
+                    // RD05-X11 / RD05-X13: 출처 사망으로 자격을 잃어 취소된 경우 원인은 현재 JU의 사망 확정 사건이다.
+                    // 이전 JU의 사망 사건 순번은 잘못 참조하지 않는다 (`IMP-014` §4.4).
+                    int? deathCause = disqualified ? action.QualificationSource?.DeathEventSequence : null;
+                    if (deathCause.HasValue && !_context.Events.ContainsEventInActiveJu(deathCause.Value))
+                    {
+                        deathCause = null;
+                    }
+                    int? cause = deathCause
                         ?? action.CauseEventSequence
                         ?? _context.Events.CurrentCauseSequence;
                     _context.Events.RecordEvent(

@@ -27,8 +27,10 @@ namespace DarkLegion.Core
         public int NextJuSequence { get; private set; } = 1;
         public int NextEventSequence { get; private set; } = 1;
         public bool HasActiveJu => _activeJuId.HasValue;
+        internal JudgmentUnitId? ActiveJuId => _activeJuId;
         public bool IsDeliveringToSink { get; private set; }
         public int? CurrentCauseSequence => _causeStack.Count > 0 ? (int?)_causeStack.Peek() : null;
+        internal bool ContainsEventInActiveJu(int sequence) => HasActiveJu && _activeJuEventRoots.ContainsKey(sequence);
 
         /// <summary>가장 최근 수신부 전달 실패 예외(격리 기록, 무음 은폐 금지).</summary>
         public Exception LastSinkException { get; private set; }

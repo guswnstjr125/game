@@ -59,6 +59,10 @@ namespace DarkLegion.Core
         private int _summonHealthBonus;
 
         public bool IsDead { get; private set; }
+        /// <summary>공식 사망 확정(`RD05-X01`)이 1회 완료되었는지. 중복 사망 확정을 방지한다.</summary>
+        internal bool DeathConfirmed { get; private set; }
+        /// <summary>DeathAction에 의한 전장 제거·칸 해제가 완료되었는지. 동일 개체 중복 제거를 방지한다.</summary>
+        internal bool DeathResolved { get; set; }
         /// <summary>활성 JU에서 이 개체의 사망 확정(UnitDied)이 기록된 사건 순번 (`RD05-X11` 취소 진단 원인 연결).</summary>
         internal int? DeathEventSequence { get; set; }
         public bool IsTargetable => !IsDead && !Flags.Untargetable;
@@ -100,6 +104,18 @@ namespace DarkLegion.Core
             return true;
         }
 
+        /// <summary>
+        /// 공식 사망 확정(`RD05-X01`). 플레이어처럼 HP ≤ 0 시점에 이미 IsDead가 켜진 경우에도
+        /// 사망 확정·DeathRecord 생성·DeathAction 등록은 개체당 정확히 1회만 수행한다.
+        /// </summary>
+        internal bool TryConfirmDeath()
+        {
+            if (DeathConfirmed) return false;
+            IsDead = true;
+            DeathConfirmed = true;
+            return true;
+        }
+
         internal void ApplySummonHealthBonus(int amount)
         {
             if (_summonHealthBonus != 0) return;
@@ -131,6 +147,8 @@ namespace DarkLegion.Core
                 }
             }
             IsDead = false;
+            DeathConfirmed = false;
+            DeathResolved = false;
             DeathEventSequence = null;
             CurrentHP = System.Math.Max(1, System.Math.Min(MaxHP.FinalValue, hp));
         }

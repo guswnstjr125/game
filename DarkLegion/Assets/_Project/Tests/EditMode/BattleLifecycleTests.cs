@@ -359,7 +359,7 @@ namespace DarkLegion.Tests.EditMode
                         BaseDamage = 8,
                         IgnoreDefense = true
                     });
-                    // 2) 같은 JU에서 아군이 적을 처치하고 Kill 트리거로 플레이어 회복을 시도
+                    // 2) 같은 JU에서 아군이 적을 처치 → 공식 DeathAction의 Kill 트리거로 플레이어 회복을 시도
                     c.Queue.EnqueueMain(new DamageAction
                     {
                         Source = ally,
@@ -367,13 +367,6 @@ namespace DarkLegion.Tests.EditMode
                         BaseDamage = 10,
                         IgnoreDefense = true
                     });
-                    c.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "DispatchKillForT562", x =>
-                    {
-                        x.Triggers.Dispatch(x, new TriggerEventInfo(TriggerEventKind.UnitDied, enemyVictim)
-                        {
-                            Killer = ally
-                        });
-                    }));
                 },
                 JudgmentInputKind.Player);
 
