@@ -169,7 +169,7 @@ namespace DarkLegion.Core
             var intent = entry.Intent;
             string id = intent.IntentId.ToString();
             var actor = enemy.EntityId ?? default(BattleEntityId);
-            if (!enemy.Statuses.CanUseAbility || (d.ActionType == "Attack" && !enemy.Statuses.CanDirectAttack))
+            if (!enemy.Statuses.CanUseAbility || (EnemyAi.IsDirectAttackDef(d) && !enemy.Statuses.CanDirectAttack))
             {
                 entry.Status = IntentExecutionStatus.Blocked;
                 c.Events.RecordEnemyActionEvent(actor, id, intent.TargetId, "Blocked", "EnemyActionBlocked");

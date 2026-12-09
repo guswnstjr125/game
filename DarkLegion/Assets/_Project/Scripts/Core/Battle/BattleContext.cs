@@ -413,6 +413,27 @@ namespace DarkLegion.Core
             return _bossBrains[e] = new BossBrain(e.DataId, steps);
         }
 
+        /// <summary>
+        /// 공식 보스 페이즈 전환 점검 (`RD16 §9`). 본체 HP를 바꾼 피해 묶음과 그 사망 처리가 끝난 뒤 호출된다.
+        /// 전투당 1회, 보스가 죽었으면 전환하지 않는다. 확정된 예고는 바꾸지 않는다 (RD06-I02).
+        /// </summary>
+        internal void CheckBossPhases()
+        {
+            if (IsBattleEnded) return;
+            // 플레이어 사망이 확정되면 승패는 패배로 정해진다 (RD05-V08): 불필요한 페이즈 전환을 만들지 않는다.
+            if (Player != null && (Player.IsDead || Player.DeathConfirmed)) return;
+            foreach (var e in Enemies.ToList())
+            {
+                var brain = BossBrainOf(e);
+                if (brain == null || !brain.TryAdvancePhase(e)) continue;
+                Log($"[BOSS] {e.UnitId} Phase {brain.Phase}");
+                if (Events.HasActiveJu && !IsReadOnlyCallback)
+                    Events.RecordEvent(BattleEventStage.Primary, BattleEventKind.BossPhaseChanged, BattleEventSource.System, null,
+                        actorEntityId: e.EntityId, detailCode: $"phase:{brain.Phase}");
+                BossPhaseChanged?.Invoke(e, brain.Phase);
+            }
+        }
+
         /// <summary>이번 턴 행동을 정한다 (D-28). 보스 패턴이 있으면 보스 사이클, 없으면 행동표.</summary>
         internal System.Collections.Generic.IReadOnlyList<EnemyActionDef> DecideIntent(RuntimeEnemy e)
         {

@@ -174,6 +174,8 @@ namespace DarkLegion.Core
             {
                 Run(_death.Dequeue());
             }
+            // 본체 HP를 바꾼 피해 묶음과 그 사망 처리가 끝난 직후, 후속 트리거 효과보다 먼저 페이즈를 본다 (RD16 §9).
+            if (!EmergencyStopped) _context.CheckBossPhases();
         }
 
         private void FlushTrigger()
