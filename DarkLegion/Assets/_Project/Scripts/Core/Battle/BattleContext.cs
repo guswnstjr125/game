@@ -1726,7 +1726,7 @@ namespace DarkLegion.Core
         /// </summary>
         public BattleOutcome EvaluateOutcome(int playerHp, int livingEnemies)
         {
-            if (IsReadOnlyCallback) return Outcome;
+            if (IsReadOnlyCallback || IsAbandoned) return Outcome;
             if (Queue.EmergencyStopped)
             {
                 ConfirmOutcome(BattleOutcome.EmergencyStopped);
