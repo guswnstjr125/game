@@ -76,7 +76,7 @@ namespace DarkLegion.Core
                 return AttackRejection.InvalidAttacker;
             if (!attacker.CanBasicAttack(Turn)) return AttackRejection.NotEligibleThisRound;
             if (attacker.RemainingAttacks <= 0) return AttackRejection.NoAttacksRemaining;
-            if (!attacker.Statuses.CanAct) return AttackRejection.ActionBlocked;
+            if (!attacker.Statuses.CanDirectAttack) return AttackRejection.ActionBlocked;
             return AttackRejection.None;
         }
 

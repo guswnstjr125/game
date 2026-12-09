@@ -202,10 +202,10 @@ namespace DarkLegion.Tests.EditMode
             ally.Statuses.Apply(StatusType.Stun, 1, ctx);
             ctx.EndTurn();
             ctx.BeginTurn();
-            Assert.IsFalse(ally.Statuses.CanAct, "적이 건 Stun은 다음 턴에 행동을 막는다");
+            Assert.IsFalse(ally.Statuses.CanDirectAttack, "적이 건 Stun은 다음 턴에 행동을 막는다");
             ctx.EndTurn();
             ctx.BeginTurn();
-            Assert.IsTrue(ally.Statuses.CanAct);
+            Assert.IsTrue(ally.Statuses.CanDirectAttack);
         }
 
         [Test]
@@ -215,7 +215,7 @@ namespace DarkLegion.Tests.EditMode
             e.Statuses.Apply(StatusType.Bind, 3, ctx);
             e.Statuses.Apply(StatusType.Bind, 1, ctx);
             Assert.AreEqual(3, e.Statuses.Stacks(StatusType.Bind), "짧은 재부여는 남은 턴을 줄이지 않는다");
-            Assert.IsFalse(e.Statuses.CanAct);
+            Assert.IsFalse(e.Statuses.CanDirectAttack);
         }
 
         [Test]

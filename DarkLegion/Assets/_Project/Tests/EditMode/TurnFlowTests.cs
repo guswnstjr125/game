@@ -81,7 +81,9 @@ namespace DarkLegion.Tests.EditMode
 
             _ctx.StartPlayerTurn();
             a.Statuses.Apply(StatusType.Bind, 1, _ctx);
-            Assert.IsFalse(_ctx.SetCommand(a, UnitCommand.Defend), "Bind면 선택 불가");
+            // RD-10 A01(승인): Bind는 직접 공격만 막는다. 방어 명령은 허용, 공격 대상 선택은 불가.
+            Assert.IsTrue(_ctx.SetCommand(a, UnitCommand.Defend), "Bind여도 방어 명령은 가능");
+            Assert.IsFalse(_ctx.SetAttackTarget(a, back), "Bind면 공격 대상 선택 불가");
         }
 
         [Test]

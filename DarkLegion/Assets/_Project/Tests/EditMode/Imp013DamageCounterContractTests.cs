@@ -256,7 +256,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(1, ally.SpawnRound);
             Assert.IsFalse(ally.CanBasicAttack(_ctx.Turn));
             ally.Statuses.Apply(StatusType.Stun, 1, _ctx);
-            Assert.IsFalse(ally.Statuses.CanAct);
+            Assert.IsFalse(ally.Statuses.CanDirectAttack);
 
             Assert.AreEqual(BattleOutcome.None, _ctx.EndPlayerTurn());
             // 적 공격 8 → 아군 HP 12; 아군 반격 6 − DEF 1 = 5 → 적 HP 25. 공격 횟수 소비 0.
@@ -402,7 +402,7 @@ namespace DarkLegion.Tests.EditMode
 
             // 1) Stun된 적도 아군 직접 공격에 반격
             enemy.Statuses.Apply(StatusType.Stun, 1, _ctx);
-            Assert.IsFalse(enemy.Statuses.CanAct);
+            Assert.IsFalse(enemy.Statuses.CanDirectAttack);
             var r1 = _ctx.TryAttack(ally, enemy);
             Assert.IsTrue(r1.Accepted);
             Assert.AreEqual(26, ally.CurrentHP, "Stun 적도 직접 공격에 반격 4");
@@ -410,7 +410,7 @@ namespace DarkLegion.Tests.EditMode
             // 2) Bind된 아군도 적 직접 공격에 반격
             enemy.Statuses.Remove(StatusType.Stun);
             ally.Statuses.Apply(StatusType.Bind, 1, _ctx);
-            Assert.IsFalse(ally.Statuses.CanAct);
+            Assert.IsFalse(ally.Statuses.CanDirectAttack);
             int enemyHitCount = 0;
             _ctx.Triggers.Register(TriggerEventKind.EnemyAttackHit, TriggerEffectClass.Other, ally, (c, i) =>
                 new EffectAction(BattleActionType.Trigger, "HitProbe", _ => enemyHitCount++));

@@ -108,7 +108,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(archangel ? 19 : 15, fused.MaxHP.FinalValue);
             Assert.AreEqual(revivedHp, fused.CurrentHP);
             Assert.AreEqual(archangel ? 5 : 3, fused.Attack.FinalValue);
-            Assert.AreEqual(archangel ? 1 : 0, fused.Statuses.Stacks(StatusType.Burn));
+            // RD-10 S03(승인): 부활 개체는 이전 상태를 상속하지 않는다. 대천사 경로도 Burn 0 (이전 기대값 1은 레거시).
+            Assert.AreEqual(0, fused.Statuses.Stacks(StatusType.Burn));
         }
 
         [TestCase("HOL_MON_011", true, false, 45, true)]

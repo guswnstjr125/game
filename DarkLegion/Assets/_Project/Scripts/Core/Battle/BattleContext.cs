@@ -1,3 +1,4 @@
+using System.Linq;
 namespace DarkLegion.Core
 {
     public enum BattleState
@@ -240,7 +241,7 @@ namespace DarkLegion.Core
         /// <summary>아군 몬스터의 공격력 = ATK + 읽을 때 계산하는 보너스(재앙의 인장, D-76). 공격과 화면이 같이 쓴다.</summary>
         public int EffectiveAttack(RuntimeMonster m)
         {
-            int atk = m.Attack.FinalValue;
+            int atk = m.Attack.FinalValue + m.Statuses.TimedAttackBonus;
             foreach (var bonus in AttackBonuses) atk += bonus(this, m);
             return atk;
         }
@@ -387,7 +388,9 @@ namespace DarkLegion.Core
         /// <summary>커맨드 변경 (D-27, `37` §2.1). Main(Player Phase)과 Command Phase에서만, Bind·Stun이면 불가.</summary>
         public bool SetCommand(RuntimeMonster m, UnitCommand cmd)
         {
-            if (IsReadOnlyCallback || BlocksNormalInput || !AcceptsCommandInput || !IsValidLiveUnit(m, requireTargetable: false) || !Allies.Contains(m) || !m.Statuses.CanAct) return false;
+            // Bind는 직접 공격만, Stun은 전체 능동 행동을 막는다 (`RD-10` A01). 방어 명령은 직접 공격이 아니다.
+            bool eligible = cmd == UnitCommand.Defend ? m != null && m.Statuses.CanUseAbility : m != null && m.Statuses.CanDirectAttack;
+            if (IsReadOnlyCallback || BlocksNormalInput || !AcceptsCommandInput || !IsValidLiveUnit(m, requireTargetable: false) || !Allies.Contains(m) || !eligible) return false;
             m.Command = cmd;
             return true;
         }
@@ -395,7 +398,7 @@ namespace DarkLegion.Core
         /// <summary>공격 대상 변경 (D-27, `37` §2.1). 살아 있는 적만. 고르면 커맨드는 공격이 된다.</summary>
         public bool SetAttackTarget(RuntimeMonster m, RuntimeEnemy target)
         {
-            if (IsReadOnlyCallback || BlocksNormalInput || !AcceptsCommandInput || !IsValidLiveUnit(m, requireTargetable: false) || !Allies.Contains(m) || !m.Statuses.CanAct
+            if (IsReadOnlyCallback || BlocksNormalInput || !AcceptsCommandInput || !IsValidLiveUnit(m, requireTargetable: false) || !Allies.Contains(m) || !m.Statuses.CanDirectAttack
                 || !IsValidLiveUnit(target, requireTargetable: true) || !Enemies.Contains(target)) return false;
             m.Command = UnitCommand.Attack;
             m.AttackTarget = target;
@@ -1365,6 +1368,65 @@ namespace DarkLegion.Core
         /// <summary>
         /// 턴 종료 (`06` §13.1): Burn·Poison 틱 → Burn −1·Shield 소멸·지속 턴 감소 → 손패 버림 → 승패 판정.
         /// </summary>
+        /// <summary>
+        /// 지속 피해 (`RD-10` T01). 시작 시점의 대상·수명 번호·피해량을 고정하고 아군 → 적(등장 순) → 플레이어,
+        /// 개체별 Burn → Poison 순으로 하나씩 처리한다. 실제 적용한 Burn의 수명 번호를 돌려준다.
+        /// </summary>
+        private System.Collections.Generic.Dictionary<RuntimeUnit, int> RunStatusTicks(System.Collections.Generic.List<RuntimeUnit> units)
+        {
+            var candidates = units
+                .OrderBy(u => u is RuntimeMonster ? 0 : u is RuntimeEnemy ? 1 : 2)
+                .ThenBy(u => u.EntityId?.Sequence ?? int.MaxValue)
+                .SelectMany(u => new[] { StatusType.Burn, StatusType.Poison }
+                    .Where(u.Statuses.Has)
+                    .Select(dot => (unit: u, id: u.EntityId, dot, key: u.Statuses.LifetimeKey(dot), damage: u.Statuses.Stacks(dot))))
+                .ToList();
+            var tickedBurn = new System.Collections.Generic.Dictionary<RuntimeUnit, int>();
+            foreach (var c in candidates)
+            {
+                if (Queue.EmergencyStopped) break;
+                // 대상 실행 ID와 상태 수명 키가 모두 후보 때와 같아야 한다 (`RD-10` T01, S03).
+                if (c.unit.IsDead || !Equals(c.unit.EntityId, c.id) || c.unit.Statuses.LifetimeKey(c.dot) != c.key) continue;
+                Queue.EnqueueMain(new DamageAction { Target = c.unit, BaseDamage = c.damage, IsStatusTick = true, DotType = c.dot });
+                if (c.dot == StatusType.Burn) tickedBurn[c.unit] = c.key;
+                Queue.Process();
+            }
+            return tickedBurn;
+        }
+
+        /// <summary>상태·Shield 변화 사건. 판정 단위 밖(셋업·테스트)에서는 남기지 않는다.</summary>
+        internal void RecordStatusChanged(RuntimeUnit target, string detail, int delta, int after)
+        {
+            if (!Events.HasActiveJu || IsReadOnlyCallback) return;
+            int? cause = Events.CurrentCauseSequence;
+            var origin = CurrentOrigin; // 출처를 알면 그대로, 모르면 System
+            Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                BattleEventKind.StatusChanged, origin?.Source ?? BattleEventSource.System, cause,
+                actorEntityId: origin?.Actor?.EntityId, targetEntityId: target.EntityId,
+                cardInstanceId: origin?.CardInstanceId, deltaValue: delta, afterValue: after, detailCode: detail);
+        }
+
+        /// <summary>실행 중인 효과의 출처 (<see cref="StatusOrigin"/>).</summary>
+        internal StatusOrigin CurrentOrigin { get; set; }
+
+        internal void RunWithOrigin(StatusOrigin origin, System.Action body)
+        {
+            var previous = CurrentOrigin;
+            CurrentOrigin = origin;
+            try { body(); }
+            finally { CurrentOrigin = previous; }
+        }
+
+        /// <summary>
+        /// 기간형 ATK 버프 (`RD-10` §2 전투형 버프, T21-09). 살아 있는 아군에게 같은 정의는 하나만 걸린다.
+        /// </summary>
+        public bool TryApplyTimedAttackBuff(RuntimeMonster target, string definitionId, int amount, int rounds)
+        {
+            if (amount <= 0 || rounds <= 0 || string.IsNullOrEmpty(definitionId) || IsBattleEnded
+                || !IsValidLiveUnit(target, requireTargetable: false) || !Allies.Contains(target)) return false;
+            return target.Statuses.AddTimedAttackBuff(definitionId, amount, rounds, this);
+        }
+
         private readonly System.Collections.Generic.List<System.Action> _beforeTurnEndTicks = new System.Collections.Generic.List<System.Action>();
         private readonly System.Collections.Generic.List<System.Action> _afterTurnEndTicks = new System.Collections.Generic.List<System.Action>();
 
@@ -1407,19 +1469,9 @@ namespace DarkLegion.Core
             _beforeTurnEndTicks.Clear();
             Queue.Process();
             var units = LivingUnits();
+            var tickedBurn = RunStatusTicks(units);
             foreach (var u in units)
-            {
-                foreach (var dot in new[] { StatusType.Burn, StatusType.Poison })
-                {
-                    int stacks = u.Statuses.Stacks(dot);
-                    if (stacks > 0)
-                    {
-                        Queue.EnqueueMain(new DamageAction { Target = u, BaseDamage = stacks, IsStatusTick = true, DotType = dot });
-                    }
-                }
-            }
-            Queue.Process();
-            foreach (var u in units) u.Statuses.ExpireAtTurnEnd();
+                if (!u.IsDead) u.Statuses.ExpireAtTurnEnd(tickedBurn.TryGetValue(u, out int key) ? key : 0);
             foreach (var e in Enemies) e.ExpireExecuteAura(Turn);
             foreach (var action in _afterTurnEndTicks) action();
             _afterTurnEndTicks.Clear();

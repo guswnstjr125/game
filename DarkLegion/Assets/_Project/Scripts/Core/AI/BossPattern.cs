@@ -179,7 +179,7 @@ namespace DarkLegion.Core
             }
             _prevCycleIndex = _cycleIndex;
             _prevOnceConsumed = _onceConsumed;
-            if (!self.Statuses.CanAct) return null;
+            if (!self.Statuses.CanUseAbility) return null;
 
             var phaseSteps = _steps.Where(s => s.Phase == Phase).ToList();
             if (phaseSteps.Count == 0) return null;
