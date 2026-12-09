@@ -297,6 +297,14 @@ namespace DarkLegion.Core
             public EnemyIntent Intent;
             public RuntimeEnemy Enemy;
             public EnemyActionDef Def;
+            public IntentExecutionStatus Status;
+        }
+
+        /// <summary>예고의 실행 결과 상태. 모르는 ID는 Pending (`RD06-§9`·§13).</summary>
+        public IntentExecutionStatus IntentStatusOf(int intentId)
+        {
+            foreach (var x in _intentEntries) if (x.Intent.IntentId == intentId) return x.Status;
+            return IntentExecutionStatus.Pending;
         }
 
         private readonly System.Collections.Generic.List<IntentEntry> _intentEntries = new System.Collections.Generic.List<IntentEntry>();
@@ -344,11 +352,11 @@ namespace DarkLegion.Core
                 disabled ? 0f : def.PenetrationRate, disabled ? IntentScope.None : EnemyAi.ScopeOf(def),
                 st.Item1, st.Item2, st.Item3, st.Item4, !disabled && def.ActionType == "Summon" ? EnemyAi.SummonRequestPerAction : 0,
                 disabled ? 1 : System.Math.Max(1, def.RepeatCount), repeatIndex);
-            _intentEntries.Add(new IntentEntry { Intent = intent, Enemy = enemy, Def = def });
+            _intentEntries.Add(new IntentEntry { Intent = intent, Enemy = enemy, Def = def, Status = disabled ? IntentExecutionStatus.Disabled : IntentExecutionStatus.Pending });
             if (Events.HasActiveJu && !IsReadOnlyCallback)
                 Events.RecordEvent(BattleEventStage.Primary, BattleEventKind.IntentFixed, BattleEventSource.EnemyAction, null,
                     actorEntityId: enemy.EntityId, targetEntityId: target?.EntityId,
-                    detailCode: $"{intent.IntentId}:{intent.ActionId}:{category}");
+                    detailCode: $"{intent.IntentId}:{intent.ActionId}:{category}", intentId: intent.IntentId.ToString());
         }
 
         /// <summary>
@@ -592,6 +600,10 @@ namespace DarkLegion.Core
         }
 
         /// <summary>JU 정착·중단·세션 종료 시 활성 JU의 사망 기록과 DeathEventSequence 수명을 종료한다 (`RD05-X13`).</summary>
+        private readonly System.Collections.Generic.HashSet<BattleEntityId> _damageDeaths = new System.Collections.Generic.HashSet<BattleEntityId>();
+        /// <summary>피해로 사망 확정된 개체 ID (재선택 사유 구분용, 희생·융합 제거와 구분).</summary>
+        internal bool DiedByDamage(BattleEntityId id) => _damageDeaths.Contains(id);
+
         internal void ClearActiveJuDeathRecords()
         {
             for (int i = 0; i < _activeJuDeadUnits.Count; i++)
@@ -618,6 +630,7 @@ namespace DarkLegion.Core
             bool enqueueDeathAction = true)
         {
             if (unit == null || !unit.TryConfirmDeath()) return null;
+            if (kind == DeathKind.Damage && unit.EntityId.HasValue) _damageDeaths.Add(unit.EntityId.Value);
 
             int groupId = damageGroupId ?? NextDamageGroupId();
             bool isSacrifice = kind == DeathKind.Sacrifice;

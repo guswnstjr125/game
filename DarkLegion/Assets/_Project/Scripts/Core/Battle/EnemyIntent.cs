@@ -63,6 +63,18 @@ namespace DarkLegion.Core
         }
     }
 
+    /// <summary>예고의 실행 결과 상태 (`RD06-§9`·§13). 확정 정보(<see cref="EnemyIntent"/>)는 바꾸지 않고 별도로 관리한다.</summary>
+    public enum IntentExecutionStatus
+    {
+        Pending,
+        Executed,
+        ExecutedAfterRetarget,
+        Blocked,
+        NoTarget,
+        ActorDied,
+        Disabled
+    }
+
     public enum IntentState
     {
         Pending = 0,

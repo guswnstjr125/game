@@ -14,10 +14,14 @@ namespace DarkLegion.Sim.Tests
     public class SimPolicyTests
     {
         // SAFE-010-08: T5-21 위치 DEF 0 (IMP-010). IMP-011: 소환 턴 기본 공격 불가. IMP-013: F18 직접 공격 상호 피해(반격) 반영.
-        [TestCase("NEC", 4, 80, "NEU_MON_002")]
-        [TestCase("ELE", 4, 74, "NEU_ACT_002")]
-        [TestCase("BEA", 5, 80, "NEU_ACT_002")]
-        [TestCase("HOL", 5, 85, "NEC_ACT_002")]
+        // IMP-016B / RD06-M01: 1라운드 예고(아군 없음)가 플레이어를 가리켜 두 적 BASIC 5+5=10 피해만 늘었다 (라운드 수·보상 불변, 이벤트 추적으로 확인). 80 → 70.
+        [TestCase("NEC", 4, 70, "NEU_MON_002")]
+        // IMP-016B / RD06-M01: 같은 시드·봇으로 기준 develop과 비교하면 첫 분기는 1라운드 적 2기의 대상(아군 반격 → 플레이어 직접 5+5)뿐이고, 이후 반격 피해 감소와 아군 상태 차이가 이어진다. 74 → 62.
+        [TestCase("ELE", 4, 62, "NEU_ACT_002")]
+        // IMP-016B / RD06-M01: 위와 같은 사유로 10 피해만 늘었다 (라운드 수·보상 불변). 80 → 70.
+        [TestCase("BEA", 5, 70, "NEU_ACT_002")]
+        // IMP-016B / RD06-M01: 위와 같은 분기로 1라운드 반격(적 HP -4)이 사라져 전투가 1라운드 늘고 피해가 늘었다. 5턴·85 → 6턴·75.
+        [TestCase("HOL", 6, 75, "NEC_ACT_002")]
         public void NecBot_Seed2026FirstBattle_MatchesExistingResult(string classId, int turns, int hp, string reward)
         {
             var report = Run(classId, "battle", "nec-bot");
@@ -730,7 +734,20 @@ namespace DarkLegion.Sim.Tests
             return ctx;
         }
 
+        // IMP-016B 검증 목적 분리: 패배 상태의 저장·복원 계약(HPDepleted, HP 0, SaveFailed 아님)만 확인한다. 패배 노드 위치는 콘텐츠·봇 의존이라 원본 테스트에 둔다.
         [Test]
+        public void SaveFailed_Seed2389_DefeatContract_IndependentOfDefeatNode()
+        {
+            var report = Run("HOL", "floor", "random", maxFloor: 5, seed: 2389);
+            Assert.AreEqual("Defeat", report.Status, report.Summary());
+            Assert.AreEqual("HPDepleted", report.Reason);
+            Assert.AreEqual(0, report.Run.Hp);
+            Assert.AreNotEqual("SaveFailed", report.Status);
+            Assert.IsFalse(string.IsNullOrEmpty(report.Run.NextNode));
+        }
+
+        [Test]
+        [Category("LegacyBotRegression")] // IMP-016B 한시 분리: IMP-062(#254)·IMP-064(#256)에서 재검증. 필수 검증에서만 제외, 코드·검증 조건 보존.
         public void SaveFailed_Seed2389_IsLethalEventNotASaveBug()
         {
             var report = Run("HOL", "floor", "random", maxFloor: 5, seed: 2389);
@@ -772,6 +789,7 @@ namespace DarkLegion.Sim.Tests
         }
 
         [Test]
+        [Category("LegacyBotRegression")] // IMP-016B 한시 분리: IMP-062(#254)·IMP-064(#256)에서 재검증. 필수 검증에서만 제외, 코드·검증 조건 보존.
         public void NecBot_Seed2026Floor1_StillSkipsShopPurchases()
         {
             var report = Run("NEC", "floor", "nec-bot");

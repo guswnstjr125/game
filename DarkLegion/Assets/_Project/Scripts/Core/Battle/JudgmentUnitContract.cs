@@ -100,7 +100,9 @@ namespace DarkLegion.Core
         /// <summary>상태·Shield의 실제 변화 (`RD-10` §10). DetailCode = "종류#수명번호".</summary>
         StatusChanged = 10,
         /// <summary>적 행동 예고 확정 (`RD-06` §13.2, 단계 2). DetailCode = "예고ID:행동ID:분류" ("행동 불가"는 분류 Disabled).</summary>
-        IntentFixed = 11
+        IntentFixed = 11,
+        /// <summary>실행 직전 예고 대상 재선택 (`RD-06` §10, T6-10~12·T6-27). DetailCode = "예고ID:이전대상순번->새대상순번"(없으면 none), ResolutionReason = 변경 사유.</summary>
+        EnemyTargetChanged = 12
     }
 
     /// <summary>사건 원천 표시 (`RD-01` §4.3).</summary>

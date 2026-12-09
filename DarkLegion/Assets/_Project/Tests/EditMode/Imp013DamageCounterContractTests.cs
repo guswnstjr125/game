@@ -257,6 +257,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(ally.CanBasicAttack(_ctx.Turn));
             ally.Statuses.Apply(StatusType.Stun, 1, _ctx);
             Assert.IsFalse(ally.Statuses.CanDirectAttack);
+            // IMP-016B / RD06-M01·M02: 예고 뒤 소환한 아군은 도발일 때만 예고 대상을 바꾼다 (이전에는 매번 앞줄 아군을 쳤다).
+            ally.Statuses.Apply(StatusType.Taunt, 1, _ctx);
 
             Assert.AreEqual(BattleOutcome.None, _ctx.EndPlayerTurn());
             // 적 공격 8 → 아군 HP 12; 아군 반격 6 − DEF 1 = 5 → 적 HP 25. 공격 횟수 소비 0.

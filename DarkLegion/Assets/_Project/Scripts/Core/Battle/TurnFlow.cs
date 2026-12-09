@@ -88,7 +88,7 @@ namespace DarkLegion.Core
             if (ctx.IsBattleEnded) return ctx.Outcome;
 
             // 단계 7: 적 턴 시작 — 행동 목록 고정 (TURN-011-02)
-            List<(RuntimeEnemy enemy, List<(EnemyActionDef def, BattleEntityId? target)> actions)> plan = null;
+            List<(RuntimeEnemy enemy, List<BattleContext.IntentEntry> actions)> plan = null;
             ctx.RunSystemPhase("EnemyTurnStart", c =>
             {
                 if (c.IsBattleEnded) return;
@@ -104,29 +104,26 @@ namespace DarkLegion.Core
                 if (ctx.IsBattleEnded) return ctx.Outcome;
                 var enemy = step.enemy;
                 var actions = step.actions;
-                if (enemy.IsDead) continue;
+                if (enemy.IsDead) { MarkActorDied(actions); continue; }
                 bool anyUnblocked = false;
                 for (int i = 0; i < actions.Count; i++)
                 {
-                    var d = actions[i].def;
+                    var entry = actions[i];
                     bool last = i == actions.Count - 1;
                     if (ctx.IsBattleEnded) return ctx.Outcome;
-                    if (enemy.IsDead) break;
+                    if (enemy.IsDead) { MarkActorDied(actions); break; }
                     ctx.RunSystemPhase("EnemyAction", c =>
                     {
                         if (c.IsBattleEnded || enemy.IsDead) return;
-                        // 실행 직전 재검증: Stun은 전체, Bind는 직접 공격만 (`RD-10` A01·A02).
-                        if (!enemy.Statuses.CanUseAbility || (d.ActionType == "Attack" && !enemy.Statuses.CanDirectAttack))
+                        if (!ResolveAndExecute(c, enemy, entry))
                         {
-                            // 모든 행동이 차단된 경우에만 마지막 행동에서 패턴을 1회 되돌린다.
+                            // 모든 행동이 차단된 경우에만 마지막 행동에서 패턴을 1회 되돌린다 (대상 없음·소환 0은 차단이 아니다).
                             if (last && !anyUnblocked) c.UndoIntent(enemy);
                             return;
                         }
                         anyUnblocked = true;
-                        EnemyAi.Execute(c, enemy, d);
-                        c.Queue.Process();
-                        c.EvaluateOutcome();
                     });
+                    if (enemy.IsDead && i < actions.Count - 1) { MarkActorDied(actions); break; }
                 }
             }
             if (ctx.IsBattleEnded) return ctx.Outcome;
@@ -141,21 +138,76 @@ namespace DarkLegion.Core
         }
 
         /// <summary>적 턴 시작에 행동 목록을 고정한다. 등장 라운드 = 현재 라운드인 적은 제외 (RD05-R09).</summary>
-        private static List<(RuntimeEnemy enemy, List<(EnemyActionDef def, BattleEntityId? target)> actions)> BuildEnemyActionPlan(BattleContext ctx)
+        private static List<(RuntimeEnemy enemy, List<BattleContext.IntentEntry> actions)> BuildEnemyActionPlan(BattleContext ctx)
         {
-            var plan = new List<(RuntimeEnemy enemy, List<(EnemyActionDef def, BattleEntityId? target)> actions)>();
+            var plan = new List<(RuntimeEnemy enemy, List<BattleContext.IntentEntry> actions)>();
             // 등장 순서 (RD06-O02). 예고가 만들어 둔 목록을 그대로 고정한다 (RD06-O04).
             foreach (var e in ctx.Enemies.OrderBy(x => x.EntityId?.Sequence ?? int.MaxValue).ToList())
             {
                 if (e.IsDead) continue;
                 if (e.SpawnRound >= ctx.Turn) continue;
                 e.BeginEnemyTurn();
-                var steps = ctx.IntentEntries.Where(x => x.Enemy == e && x.Intent.State == IntentState.Pending)
-                    .Select(x => (x.Def, x.Intent.TargetId)).ToList();
+                var steps = ctx.IntentEntries.Where(x => x.Enemy == e && x.Intent.State == IntentState.Pending).ToList();
                 if (steps.Count == 0) continue;
                 plan.Add((e, steps));
             }
             return plan;
+        }
+
+        private static void MarkActorDied(List<BattleContext.IntentEntry> actions)
+        {
+            foreach (var x in actions) if (x.Status == IntentExecutionStatus.Pending) x.Status = IntentExecutionStatus.ActorDied;
+        }
+
+        /// <summary>
+        /// 실행 직전 재검증과 실행 (`RD06-§10`, `RD-10` A01·A02). 차단이면 false, 그 밖(실행·대상 없음)은 true.
+        /// 예고 대상이 유효하면 그대로(난수 없음), 무효면 같은 규칙으로 재선택한다. 결과는 예고 ID와 함께 사건·상태로 남긴다.
+        /// </summary>
+        private static bool ResolveAndExecute(BattleContext c, RuntimeEnemy enemy, BattleContext.IntentEntry entry)
+        {
+            var d = entry.Def;
+            var intent = entry.Intent;
+            string id = intent.IntentId.ToString();
+            var actor = enemy.EntityId ?? default(BattleEntityId);
+            if (!enemy.Statuses.CanUseAbility || (d.ActionType == "Attack" && !enemy.Statuses.CanDirectAttack))
+            {
+                entry.Status = IntentExecutionStatus.Blocked;
+                c.Events.RecordEnemyActionEvent(actor, id, intent.TargetId, "Blocked", "EnemyActionBlocked");
+                return false;
+            }
+            RuntimeUnit target = null;
+            bool changed = false;
+            string reason = null;
+            if (EnemyAi.HasSingleTarget(d))
+            {
+                var r = EnemyAi.ResolveTarget(c, enemy, d, intent.TargetId);
+                if (r.target == null)
+                {
+                    entry.Status = IntentExecutionStatus.NoTarget;
+                    c.Events.RecordEnemyActionEvent(actor, id, null, "NoTarget", "EnemyActionNoTarget");
+                    return true;
+                }
+                target = r.target; changed = r.changed; reason = r.reason;
+            }
+            var ev = c.Events.RecordEnemyActionEvent(actor, id, target?.EntityId, changed ? "ExecutedAfterRetarget" : "Executed", "EnemyAction");
+            if (changed)
+            {
+                c.Events.RecordEvent(BattleEventStage.Derived, BattleEventKind.EnemyTargetChanged, BattleEventSource.EnemyAction, ev.Sequence,
+                    actorEntityId: actor, targetEntityId: target.EntityId,
+                    detailCode: $"{id}:{(intent.TargetId.HasValue ? intent.TargetId.Value.Sequence.ToString() : "none")}->{target.EntityId?.Sequence}",
+                    intentId: id, resolutionReason: reason);
+            }
+            entry.Status = changed ? IntentExecutionStatus.ExecutedAfterRetarget : IntentExecutionStatus.Executed;
+            // 실행 결과 사건은 이 행동 사건(예고 ID)을 원인으로 잇는다 (RD06-M04).
+            c.Events.PushCause(ev.Sequence);
+            try
+            {
+                EnemyAi.Execute(c, enemy, d, target, intent.Scope);
+                c.Queue.Process();
+            }
+            finally { c.Events.PopCause(ev.Sequence); }
+            c.EvaluateOutcome();
+            return true;
         }
 
         /// <summary>아군 공격의 기본 대상: Taunt 적, 없으면 적 앞줄, 없으면 독립 보스 (D-27, IMP-010).</summary>

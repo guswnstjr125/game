@@ -441,27 +441,54 @@ namespace DarkLegion.Core
         // ---------- 실행 ----------
 
         /// <summary>확정된 행동을 실행한다 (Enemy Phase). 효과는 큐에 넣고 처리는 호출하는 쪽.</summary>
-        public static void Execute(BattleContext ctx, RuntimeEnemy self, EnemyActionDef d) =>
-            ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.EnemyAction, Actor = self }, () => ExecuteCore(ctx, self, d));
+        public static void Execute(BattleContext ctx, RuntimeEnemy self, EnemyActionDef d) => Execute(ctx, self, d, null, null);
 
-        private static void ExecuteCore(BattleContext ctx, RuntimeEnemy self, EnemyActionDef d)
+        /// <summary>
+        /// 예고 실행 (`RD06-§10`). <paramref name="target"/>이 있으면 단일 대상 행동은 그 대상으로 실행하고(재선택은 <see cref="ResolveTarget"/>),
+        /// <paramref name="scope"/>가 있으면 광역의 범위를 그 값으로 확정한다 (몬스터 광역·전체 광역·플레이어 전용). 없으면 기존 선택·범위.
+        /// </summary>
+        public static void Execute(BattleContext ctx, RuntimeEnemy self, EnemyActionDef d, RuntimeUnit target, IntentScope? scope) =>
+            ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.EnemyAction, Actor = self }, () => ExecuteCore(ctx, self, d, target, scope ?? ScopeOf(d)));
+
+        /// <summary>
+        /// 실행 직전 대상 재검증 (`RD06-M01~M03`). 예고 대상이 후보에 있으면 유지(난수 소비 없음), 아니면 같은 규칙으로 재선택한다.
+        /// 후보가 없으면 target null("대상 없음") — 다른 행동·플레이어 공격으로 바꾸지 않는다.
+        /// </summary>
+        internal static (RuntimeUnit target, bool changed, string reason) ResolveTarget(BattleContext ctx, RuntimeEnemy self, EnemyActionDef d, BattleEntityId? planned)
+        {
+            if (planned.HasValue)
+            {
+                var keep = Candidates(ctx, self, d).FirstOrDefault(u => u.EntityId.Equals(planned));
+                if (keep != null) return (keep, false, null);
+            }
+            string reason = "NoPlannedTarget";
+            if (planned.HasValue)
+            {
+                RuntimeUnit old = ctx.Allies.FirstOrDefault(a => a != null && a.EntityId.Equals(planned));
+                if (old == null && ctx.Player != null && ctx.Player.EntityId.Equals(planned)) old = ctx.Player;
+                reason = old == null ? (ctx.DiedByDamage(planned.Value) ? "TargetDied" : "TargetRemoved") : old.IsDead ? "TargetDied" : !old.IsTargetable ? "TargetUntargetable" : d.ActionType == "Attack" ? "Taunt" : "FilterChanged";
+            }
+            var chosen = ChooseTarget(ctx, self, d);
+            return (chosen, chosen != null, reason);
+        }
+
+        private static void ExecuteCore(BattleContext ctx, RuntimeEnemy self, EnemyActionDef d, RuntimeUnit forced, IntentScope scope)
         {
             switch (d.ActionType)
             {
                 case "Attack":
                 {
-                    // 보스 본체 기본 공격만 RD04-T03. 특수(LifeSteal 등)·일반 적은 SingleTarget 유지.
-                    // 보스 본체 기본 공격만 RD04-T03. 특수(LifeSteal 등)·일반 적은 SingleTarget 유지.
-                    var target = self.IsBoss
+                    // 예고 실행은 재검증한 대상(forced)을 쓴다. 직접 호출은 기존 선택 (보스 본체 기본 공격만 RD04-T03).
+                    var target = forced ?? (self.IsBoss
                         ? BossBasicAttackTarget(ctx, d.Target)
-                        : SingleTarget(ctx, d.Target);
+                        : SingleTarget(ctx, d.Target));
                     if (target != null)
                         Hit(ctx, self, target, d.Value, d.PenetrationRate, isDirectAttack: true, eventSource: BattleEventSource.DirectAttack);
                     break;
                 }
                 case "Attack+Status":
                 {
-                    var t = SingleTarget(ctx, d.Target, Parse(d.Status));
+                    var t = forced ?? SingleTarget(ctx, d.Target, Parse(d.Status));
                     Hit(ctx, self, t, d.Value, isDirectAttack: false, eventSource: BattleEventSource.EnemyAction);
                     ctx.Queue.EnqueueMain(Fx("EnemyStatus", x =>
                     {
@@ -472,13 +499,16 @@ namespace DarkLegion.Core
                 case "AoE":
                 case "AoE+SelfDeath":
                     // FIX-014-01: 적·보스 광역 공격을 단일 피해 묶음(DamageGroupAction)으로 실행 (`RD05-W01~W06`·`X05`).
-                    ctx.Queue.EnqueueMain(DamageGroupAction.CreateArea(
-                        source: self,
-                        targetTeam: TeamType.Player,
-                        baseDamage: (int)d.Value,
-                        includePlayer: true,
-                        isEnemyAttack: true,
-                        eventSource: BattleEventSource.Area));
+                    if (scope == IntentScope.PlayerOnly)
+                        Hit(ctx, self, ctx.Player, d.Value, isDirectAttack: false, eventSource: BattleEventSource.Area);
+                    else
+                        ctx.Queue.EnqueueMain(DamageGroupAction.CreateArea(
+                            source: self,
+                            targetTeam: TeamType.Player,
+                            baseDamage: (int)d.Value,
+                            includePlayer: scope != IntentScope.MonsterArea,
+                            isEnemyAttack: true,
+                            eventSource: BattleEventSource.Area));
                     if (d.ActionType == "AoE+SelfDeath")
                     {
                         ctx.Queue.EnqueueMain(Fx("SelfDestruct", x =>
@@ -495,7 +525,7 @@ namespace DarkLegion.Core
                 {
                     var targets = d.Target == "Self" ? new List<RuntimeUnit> { self }
                         : d.Target == "All" ? AllTargets(ctx)
-                        : new List<RuntimeUnit> { SingleTarget(ctx, d.Target, Parse(d.Status)) };
+                        : new List<RuntimeUnit> { forced ?? SingleTarget(ctx, d.Target, Parse(d.Status)) };
                     int amount = d.Duration > 0 ? d.Duration : 1;
                     ctx.Queue.EnqueueMain(Fx("EnemyApplyStatus", x =>
                     {
@@ -529,7 +559,7 @@ namespace DarkLegion.Core
                     break;
                 case "Execute":
                 {
-                    var target = SingleTarget(ctx, d.Target);
+                    var target = forced ?? SingleTarget(ctx, d.Target);
                     if (target != null && AtOrBelowHpPct(target, (int)d.Value))
                         ctx.Queue.EnqueueMain(new DamageAction
                         {
@@ -552,7 +582,7 @@ namespace DarkLegion.Core
                     break;
                 case "LifeSteal":
                 {
-                    var t = SingleTarget(ctx, d.Target);
+                    var t = forced ?? SingleTarget(ctx, d.Target);
                     var hit = Hit(ctx, self, t, d.Value, isDirectAttack: false, eventSource: BattleEventSource.EnemyAction);
                     // 회복은 실제로 깎인 HP만. HP 4에 피해 8이면 4이고, 0 아래는 넣지 않는다 (32 BOSS-03).
                     ctx.Queue.EnqueueMain(Fx("EnemyDrain", x => x.Heal(self, (int)System.Math.Floor(HpActuallyLost(t, hit.LastDealt) * d.DrainRatio))));
