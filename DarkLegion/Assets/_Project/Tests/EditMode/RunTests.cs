@@ -176,14 +176,21 @@ namespace DarkLegion.Tests.EditMode
             attacker.SpawnRound = 0; // 반사 검증용 — 소환 턴 자격과 분리
             EnemyAi.Execute(ctx, elite, action);
             ctx.Queue.Process();
-            ctx.Queue.EnqueueMain(new DamageAction { Source = attacker, Target = elite, BaseDamage = 1, IsAttack = true });
+            // FIX-013-02: 적 CounterDamage 반사는 공식 직접 공격(IsDirectAttack=true)에서만 발동.
+            // B2 반격 = max(1, elite.ATK - DEF 9) + 반사 3 고정.
+            int expectedCounter = DamageCalculator.CounterDamage(new DamageRequest
+            {
+                BaseDamage = elite.Attack.FinalValue, TargetDef = attacker.EffectiveDefense
+            });
+            ctx.Queue.EnqueueMain(new DamageAction { Source = attacker, Target = elite, BaseDamage = 1, IsAttack = true, IsDirectAttack = true });
             ctx.Queue.Process();
-            Assert.AreEqual(17, attacker.CurrentHP);
+            Assert.AreEqual(20 - expectedCounter - 3, attacker.CurrentHP, "B2 반격 + 반사 3 고정");
             attacker.Command = UnitCommand.Defend;
             ctx.EndPlayerTurn();
-            ctx.Queue.EnqueueMain(new DamageAction { Source = attacker, Target = elite, BaseDamage = 1, IsAttack = true });
+            int hpBeforeSecond = attacker.CurrentHP;
+            ctx.Queue.EnqueueMain(new DamageAction { Source = attacker, Target = elite, BaseDamage = 1, IsAttack = true, IsDirectAttack = true });
             ctx.Queue.Process();
-            Assert.AreEqual(17, attacker.CurrentHP);
+            Assert.AreEqual(hpBeforeSecond - expectedCounter, attacker.CurrentHP, "적 턴 시작에 반사 만료 → B2 반격만 적용");
         }
 
         [Test]

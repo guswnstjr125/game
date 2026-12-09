@@ -117,9 +117,10 @@ namespace DarkLegion.Core
             if (EventSource.HasValue) return EventSource.Value;
             if (IsCounter) return BattleEventSource.Counter;
             if (IsReflect) return BattleEventSource.Reflect;
+            if (IsExecute) return !string.IsNullOrEmpty(AttributionCardId) ? BattleEventSource.Skill : BattleEventSource.Trigger;
             if (IsStatusTick) return BattleEventSource.StatusTick;
             if (IsArea) return BattleEventSource.Area;
-            if (IsDirectAttack || IsAttack) return BattleEventSource.DirectAttack;
+            if (IsDirectAttack) return BattleEventSource.DirectAttack;
             return cause.HasValue ? BattleEventSource.Trigger : BattleEventSource.Skill;
         }
 
@@ -271,7 +272,8 @@ namespace DarkLegion.Core
                 if (b1EventSeq.HasValue) context.Events.PushCause(b1EventSeq.Value);
                 try
                 {
-                    if ((isDirectAttack || IsAttack) && !IsStatusTick && !IsCounter && !IsReflect && !IsArea
+                    // FIX-013-02: 직접 공격 한정 반사 등록 (`RD05-C04`·`C11`). IsAttack만으로는 우회 불가.
+                    if (isDirectAttack
                         && Source != null && Source.Team == TeamType.Player
                         && Target is RuntimeEnemy counter && counter.CounterDamage > 0)
                     {
@@ -283,16 +285,15 @@ namespace DarkLegion.Core
                             IsReflect = true,
                             EventSource = BattleEventSource.Reflect,
                             CauseEventSequence = b1EventSeq,
+                            QualificationSource = counter,
                             ExecutionQualification = _ => !counter.IsDead
                         });
                     }
                     if (IsAttack && !IsCounter && !IsReflect && Source is RuntimeMonster attacker)
                         context.Triggers.RaiseAllyAttacked(context, attacker, Target, targetWillDie);
-                    bool isEnemyDirectHit = !IsStatusTick && !IsCounter && !IsReflect && !IsArea
-                        && EventSource != BattleEventSource.EnemyAction
-                        && EventSource != BattleEventSource.Skill
-                        && EventSource != BattleEventSource.Trigger
-                        && Source is RuntimeEnemy enemy
+                    // FIX-013-01: 직접 피격(EnemyAttackHit)은 공식 직접 공격(isDirectAttack)에서만 발행 (`RD05-C01`·`C09`).
+                    bool isEnemyDirectHit = isDirectAttack
+                        && Source is RuntimeEnemy
                         && !(Target is RuntimeEnemy);
                     if (isEnemyDirectHit)
                         context.Triggers.RaiseEnemyAttackHit(context, (RuntimeEnemy)Source, Target);
@@ -367,6 +368,7 @@ namespace DarkLegion.Core
                     targetEntityId: Unit?.EntityId,
                     afterValue: 0,
                     detailCode: IsSacrifice ? "SacrificeDeath" : "Death");
+                if (Unit != null) Unit.DeathEventSequence = ev.Sequence;
                 context.Events.PushCause(ev.Sequence);
                 deathEventSeq = ev.Sequence;
             }

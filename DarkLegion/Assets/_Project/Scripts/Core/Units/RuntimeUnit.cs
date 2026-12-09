@@ -59,6 +59,8 @@ namespace DarkLegion.Core
         private int _summonHealthBonus;
 
         public bool IsDead { get; private set; }
+        /// <summary>활성 JU에서 이 개체의 사망 확정(UnitDied)이 기록된 사건 순번 (`RD05-X11` 취소 진단 원인 연결).</summary>
+        internal int? DeathEventSequence { get; set; }
         public bool IsTargetable => !IsDead && !Flags.Untargetable;
         public RuntimeBattleFlags Flags { get; } = new RuntimeBattleFlags();
         public StatusContainer Statuses { get; }
@@ -129,6 +131,7 @@ namespace DarkLegion.Core
                 }
             }
             IsDead = false;
+            DeathEventSequence = null;
             CurrentHP = System.Math.Max(1, System.Math.Min(MaxHP.FinalValue, hp));
         }
 

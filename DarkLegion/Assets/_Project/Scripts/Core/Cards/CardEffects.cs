@@ -60,11 +60,16 @@ namespace DarkLegion.Core
             }),
             ["BEA_SKL_004"] = Effect(CardTarget.None, (c, p) =>
             {
+                int bonus = Amount(p, "OnKillBonusDamage");
                 void OnKill(BattleContext x, RuntimeMonster attacker, RuntimeUnit target, bool killed)
                 {
                     if (!killed || x.Cards.Get(attacker.DataId)?.Class != "BEA") return;
-                    var enemies = x.Enemies.Where(e => e.IsTargetable).ToList();
-                    if (enemies.Count > 0) Damage(x, enemies[x.Random.Next(0, enemies.Count)], Amount(p, "OnKillBonusDamage"));
+                    // FIX-013-03: DeathAction 이후 Trigger 큐에서 생존 적만 선택한다(방금 사망한 대상 오선택 방지).
+                    x.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "PredatorPackOnKill", b =>
+                    {
+                        var enemies = b.Enemies.Where(e => e.IsTargetable).ToList();
+                        if (enemies.Count > 0) Damage(b, enemies[b.Random.Next(0, enemies.Count)], bonus);
+                    }));
                 }
                 c.Triggers.AllyAttacked += OnKill;
                 c.AfterTurnEndTicks(() => c.Triggers.AllyAttacked -= OnKill);
@@ -667,6 +672,7 @@ namespace DarkLegion.Core
                         BaseDamage = MonsterAmount(c, m, "OnDamagedByAttack/Reflect"),
                         IsReflect = true,
                         EventSource = BattleEventSource.Reflect,
+                        QualificationSource = m,
                         ExecutionQualification = _ => !m.IsDead
                     });
                     break;
@@ -941,6 +947,7 @@ namespace DarkLegion.Core
         {
             c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, label, run)
             {
+                QualificationSource = source,
                 ExecutionQualification = source == null ? (System.Func<BattleContext, bool>)null : _ => !source.IsDead
             });
         }

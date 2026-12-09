@@ -719,5 +719,178 @@ namespace DarkLegion.Tests.EditMode
             _ctx.Queue.Process();
             Assert.AreEqual(3, _ctx.MetaCardDamage["NEC_ACT_003"]);
         }
+
+        // =====================================================================
+        // PM 집중 검수 결함 재현 및 회귀 (FIX-013-01 ~ FIX-013-03)
+        // =====================================================================
+
+        [Test]
+        public void FIX013_01_NonDirectEnemyDamage_WithNullOrNonDirectEventSource_DoesNotRaiseEnemyAttackHit()
+        {
+            _ctx.Relics.Add("REL_COM_002");
+            RelicEffects.Attach(_ctx);
+            var ally = Ally(SlotPosition.Front, hp: 30, atk: 3, def: 0);
+            var enemy = Enemy(SlotPosition.Front, hp: 30, atk: 4, def: 0, kitId: "ENE_TEST_HIT8");
+            _ctx.StartPlayerTurn();
+
+            int legacyHits = 0, busHits = 0;
+            _ctx.Triggers.EnemyAttackHit += (c, e, t) => legacyHits++;
+            _ctx.Triggers.Register(TriggerEventKind.EnemyAttackHit, TriggerEffectClass.Other, ally, (c, i) =>
+                new EffectAction(BattleActionType.Trigger, "ProbeHit", _ => busHits++));
+
+            // EventSource 미지정(null)·System·Summon·Sacrifice·Area·EnemyAction·Reflect·StatusTick 모두 IsDirectAttack=false → 미발행
+            _ctx.ExecuteJudgment(new JudgmentInputRecord("NonDirectEnemyDamages"), c =>
+            {
+                c.Queue.EnqueueMain(new DamageAction { Source = enemy, Target = ally, BaseDamage = 1 }); // EventSource == null
+                c.Queue.EnqueueMain(new DamageAction { Source = enemy, Target = ally, BaseDamage = 1, EventSource = BattleEventSource.System });
+                c.Queue.EnqueueMain(new DamageAction { Source = enemy, Target = ally, BaseDamage = 1, EventSource = BattleEventSource.Summon });
+                c.Queue.EnqueueMain(new DamageAction { Source = enemy, Target = ally, BaseDamage = 1, EventSource = BattleEventSource.Sacrifice });
+                c.Queue.EnqueueMain(new DamageAction { Source = enemy, Target = ally, BaseDamage = 1, IsArea = true });
+                c.Queue.EnqueueMain(new DamageAction { Source = enemy, Target = ally, BaseDamage = 1, IsReflect = true });
+                c.Queue.EnqueueMain(new DamageAction { Source = enemy, Target = ally, BaseDamage = 1, IsStatusTick = true });
+            });
+
+            Assert.AreEqual(0, legacyHits, "비직접 적 피해는 C# EnemyAttackHit를 발행하지 않는다");
+            Assert.AreEqual(0, busHits, "비직접 적 피해는 TriggerBus EnemyAttackHit를 발행하지 않는다");
+            Assert.AreEqual(0, enemy.Statuses.Stacks(StatusType.Poison), "비직접 적 피해는 REL_COM_002를 발동하지 않는다");
+
+            // 실제 제품 적 직접 공격 경로(EnemyAi.Execute Attack)에서는 정확히 1회 발행
+            _ctx.SetCommand(ally, UnitCommand.Defend);
+            Assert.AreEqual(BattleOutcome.None, _ctx.EndPlayerTurn());
+            Assert.AreEqual(1, legacyHits, "실제 적 직접 공격 1회만 발행");
+            Assert.AreEqual(1, busHits);
+            Assert.AreEqual(1, enemy.Statuses.Stacks(StatusType.Poison));
+        }
+
+        [Test]
+        public void FIX013_02_IsAttackWithoutIsDirectAttack_DoesNotTriggerReflectOrDirectAttackSource()
+        {
+            var fullCards = StageOneBattleSim.Loaded().Cards;
+            _ctx.Cards = fullCards;
+            var beast = Ally(SlotPosition.Front, hp: 30, atk: 4, def: 0, dataId: "BEA_MON_001");
+            var enemy = Enemy(SlotPosition.Front, hp: 50, atk: 3, def: 0);
+            EnemyAi.Execute(_ctx, enemy, new EnemyActionDef { ActionType = "GainCounter", Value = 5 });
+            _ctx.Queue.Process();
+            _ctx.StartPlayerTurn();
+            _ctx.Player.CurrentCrystal = 10;
+
+            // 1) BEA_ACT_002 (IsAttack=true, IsDirectAttack=false 카드 효과): 반사 미등록 + DirectAttack 원천 미추론
+            var charge = fullCards.Get("BEA_ACT_002").CreateCard(951, false);
+            _ctx.Player.Deck.AddToHand(charge);
+            var chargeBatch = _ctx.ExecuteJudgment(new JudgmentInputRecord("PlayCharge", cardInstanceId: charge.InstanceId),
+                c => Assert.AreEqual(PlayResult.Ok, c.PlayCard(charge, null)), JudgmentInputKind.Player);
+            Assert.AreEqual(30, beast.CurrentHP, "BEA_ACT_002 카드 효과는 적 반사(CounterDamage)를 발동하지 않는다");
+            Assert.AreEqual(0, chargeBatch.Events.Count(x => x.Source == BattleEventSource.Reflect));
+            Assert.AreEqual(0, chargeBatch.Events.Count(x => x.Kind == BattleEventKind.DamageApplied && x.Source == BattleEventSource.DirectAttack),
+                "IsDirectAttack 없는 IsAttack은 DirectAttack 원천으로 추론하지 않는다");
+
+            // 2) BEA_ACT_004 (IsAttack=true, IsDirectAttack=false 카드 효과): 반사 미등록 + DirectAttack 원천 미추론
+            var predation = fullCards.Get("BEA_ACT_004").CreateCard(952, false);
+            _ctx.Player.Deck.AddToHand(predation);
+            var predBatch = _ctx.ExecuteJudgment(new JudgmentInputRecord("PlayPredation", cardInstanceId: predation.InstanceId),
+                c => Assert.AreEqual(PlayResult.Ok, CardPlayer.Play(c, new CardPlay
+                {
+                    Card = predation, Target = enemy, SelectedAttackerOrAlly = beast
+                })), JudgmentInputKind.Player);
+            Assert.AreEqual(30, beast.CurrentHP, "BEA_ACT_004 카드 효과는 적 반사(CounterDamage)를 발동하지 않는다");
+            Assert.AreEqual(0, predBatch.Events.Count(x => x.Source == BattleEventSource.Reflect));
+            Assert.AreEqual(0, predBatch.Events.Count(x => x.Kind == BattleEventKind.DamageApplied && x.Source == BattleEventSource.DirectAttack));
+
+            // 3) 처형(IsAttack=true, IsExecute=true, IsDirectAttack=false): 반사 미등록 + DirectAttack/StatusTick 원천 아님
+            var execTarget = Enemy(SlotPosition.Middle, hp: 10, atk: 3, def: 0);
+            EnemyAi.Execute(_ctx, execTarget, new EnemyActionDef { ActionType = "GainCounter", Value = 5 });
+            _ctx.Queue.Process();
+            var execBatch = _ctx.ExecuteJudgment(new JudgmentInputRecord("ExecAction"), c =>
+            {
+                c.Queue.EnqueueMain(new DamageAction
+                {
+                    Source = beast, Target = execTarget, BaseDamage = 10,
+                    IsAttack = true, IsExecute = true, IgnoreShield = true
+                });
+            }, JudgmentInputKind.Player);
+            Assert.AreEqual(30, beast.CurrentHP, "처형은 반사를 발동하지 않는다");
+            Assert.AreEqual(0, execBatch.Events.Count(x => x.Source == BattleEventSource.Reflect));
+            Assert.AreEqual(0, execBatch.Events.Count(x => x.Kind == BattleEventKind.DamageApplied
+                && (x.Source == BattleEventSource.DirectAttack || x.Source == BattleEventSource.StatusTick)));
+        }
+
+        [Test]
+        public void FIX013_03_CancelledDiagnosticCause_PointsToSourceDeathEvent_OnBothSidesAndMutualDeath()
+        {
+            // 1) 동시 사망 묶음: 공격자(NEC_MON_004, HP 3, ATK 10) vs 반사 적(HP 4, ATK 5, CounterDamage 7)
+            var ally = Ally(SlotPosition.Front, hp: 3, atk: 10, def: 0, dataId: "NEC_MON_004");
+            var enemy = Enemy(SlotPosition.Front, hp: 4, atk: 5, def: 0);
+            EnemyAi.Execute(_ctx, enemy, new EnemyActionDef { ActionType = "GainCounter", Value = 7 });
+            _ctx.Queue.Process();
+            _ctx.StartPlayerTurn();
+
+            int busOnAttackRan = 0;
+            _ctx.Triggers.Register(TriggerEventKind.AllyAttacked, TriggerEffectClass.Other, ally, (c, i) =>
+                new EffectAction(BattleActionType.Trigger, "ProbeAllyOnAttack", _ => busOnAttackRan++));
+
+            var result = _ctx.TryAttack(ally, enemy);
+            Assert.IsTrue(result.Accepted);
+            Assert.IsTrue(enemy.IsDead);
+            Assert.IsTrue(ally.IsDead);
+            Assert.AreEqual(0, busOnAttackRan);
+
+            var evs = result.Events.Events;
+            var enemyDeath = evs.Single(x => x.Kind == BattleEventKind.UnitDied && x.TargetEntityId == enemy.EntityId);
+            var allyDeath = evs.Single(x => x.Kind == BattleEventKind.UnitDied && x.TargetEntityId == ally.EntityId);
+            var cancelled = evs.Where(x => x.Kind == BattleEventKind.Diagnostic && x.DetailCode.StartsWith("Cancelled:")).ToList();
+
+            var reflectCancel = cancelled.Single(x => x.DetailCode.Contains("Damage"));
+            var poisonCancel = cancelled.Single(x => x.DetailCode.Contains("AttackPoison"));
+            var probeCancel = cancelled.Single(x => x.DetailCode.Contains("ProbeAllyOnAttack"));
+
+            Assert.AreEqual(enemyDeath.Sequence, reflectCancel.CauseSequence, "RD05-X11: 사망 적의 반사 취소 원인 = 적 사망 확정");
+            Assert.AreEqual(allyDeath.Sequence, poisonCancel.CauseSequence, "RD05-X11: 반격 사망 공격자의 AttackPoison 취소 원인 = 공격자 사망 확정");
+            Assert.AreEqual(allyDeath.Sequence, probeCancel.CauseSequence, "RD05-X11: 반격 사망 공격자의 TriggerBus 효과 취소 원인 = 공격자 사망 확정");
+
+            // 2) 적 직접 공격으로 아군 BEA_MON_005 사망 → 아군 반사 취소 원인 = 아군 사망 확정
+            var fullCards = StageOneBattleSim.Loaded().Cards;
+            var ctx2 = new BattleContext(1309) { DataVersion = "RD18-V1.0", Cards = fullCards };
+            ctx2.Player = new RuntimePlayer("P", 80, new RuntimeDeck(new RuntimeCard[0], ctx2.Random));
+            ctx2.EnemyKits = StageOneEnemies.Create();
+            var beast = new RuntimeMonster("B5", "BEA_MON_005", 3, 2, 0, null, false);
+            Assert.AreEqual(SummonResult.Placed, ctx2.Field.TrySummonAlly(beast, SlotPosition.Front, ctx2));
+            ctx2.Queue.Process();
+            var hitter = new RuntimeEnemy("H8", "ENE_TEST_HIT8", 30, 8, 0, false);
+            Assert.IsTrue(ctx2.Field.PlaceEnemy(hitter, SlotPosition.Front, ctx2));
+            var sink2 = new RecordingBattleEventSink();
+            ctx2.EventSink = sink2;
+            ctx2.StartPlayerTurn();
+            ctx2.SetCommand(beast, UnitCommand.Defend);
+            Assert.AreEqual(BattleOutcome.None, ctx2.EndPlayerTurn());
+
+            var enemyBatch = sink2.SnapshotBatches().Single(b => b.Input.ActionKind == "EnemyAction");
+            var beastDeath = enemyBatch.Events.Single(x => x.Kind == BattleEventKind.UnitDied && x.TargetEntityId == beast.EntityId);
+            var beastReflectCancel = enemyBatch.Events.Single(x => x.Kind == BattleEventKind.Diagnostic && x.DetailCode.StartsWith("Cancelled:"));
+            Assert.AreEqual(beastDeath.Sequence, beastReflectCancel.CauseSequence, "RD05-X11: 아군 반사 취소 원인 = 아군 사망 확정");
+        }
+
+        [Test]
+        public void FIX013_03_BeaSkl004OnKill_RunsInTriggerQueueAfterDeath_NeverTargetsJustKilledEnemy()
+        {
+            var fullCards = StageOneBattleSim.Loaded().Cards;
+            _ctx.Cards = fullCards;
+            var beast = Ally(SlotPosition.Front, hp: 20, atk: 5, def: 0, dataId: "BEA_MON_001");
+            var doomed = Enemy(SlotPosition.Front, hp: 3, atk: 0, def: 0);
+            _ctx.StartPlayerTurn();
+            _ctx.Player.CurrentCrystal = 10;
+
+            var card = fullCards.Get("BEA_SKL_004").CreateCard(961, false);
+            _ctx.Player.Deck.AddToHand(card);
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, null));
+            _ctx.Queue.Process();
+
+            long rngBefore = _ctx.Random.ConsumedCount;
+            var result = _ctx.TryAttack(beast, doomed);
+            Assert.IsTrue(result.Accepted);
+            Assert.IsTrue(doomed.IsDead);
+            Assert.AreEqual(rngBefore, _ctx.Random.ConsumedCount, "유일한 적이 사망하면 BEA_SKL_004가 사망 적을 뽑아 RNG를 소비하지 않는다");
+            Assert.IsFalse(result.Events.Events.Any(x => x.Kind == BattleEventKind.Diagnostic && x.DetailCode == "InvalidTarget:Damage"),
+                "방금 사망한 적을 오선택해 InvalidTarget 진단을 만들지 않는다");
+        }
     }
 }
