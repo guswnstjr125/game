@@ -38,6 +38,9 @@ namespace DarkLegion.Core
         public string CurseId;
         /// <summary>흡혈 회복 비율 (Note "피해의 N% 회복"). 기본 0.5.</summary>
         public double DrainRatio = 0.5;
+
+        /// <summary>모든 필드가 값이므로 얕은 복사로 완전한 사본이 된다 (예고 보호용, `RD06-I01`).</summary>
+        internal EnemyActionDef Clone() => (EnemyActionDef)MemberwiseClone();
     }
 
     /// <summary>적 ID → 행동표, 소환용 기본 스탯.</summary>
@@ -210,6 +213,37 @@ namespace DarkLegion.Core
             }
         }
 
+        /// <summary>범위 유형 (`RD06-§12`). 현재 데이터의 광역(`AoE`·`All`)은 아군 몬스터 + 플레이어라 전체 광역이다 (W01).</summary>
+        public static IntentScope ScopeOf(EnemyActionDef d)
+        {
+            switch (CategoryOf(d))
+            {
+                case IntentCategory.DirectAttack:
+                case IntentCategory.SingleSpecial:
+                case IntentCategory.StatusApply: return IntentScope.SingleTarget;
+                case IntentCategory.MonsterArea: return IntentScope.MonsterArea;
+                case IntentCategory.FullArea: return IntentScope.FullArea;
+                case IntentCategory.PlayerOnly: return IntentScope.PlayerOnly;
+                default: return IntentScope.Self;
+            }
+        }
+
+        /// <summary>예고 값: 상태 종류·스택(기간). 실행과 같은 해석이다 (`ApplyStatus`는 0이면 1).</summary>
+        internal static (StatusType? status, int stacks, StatusType? secondary, int secondaryStacks) StatusOf(EnemyActionDef d)
+        {
+            if (d.ActionType != "Attack+Status" && d.ActionType != "ApplyStatus") return (null, 0, null, 0);
+            if (string.IsNullOrEmpty(d.Status)) return (null, 0, null, 0);
+            int stacks = d.ActionType == "ApplyStatus" && d.Duration <= 0 ? 1 : d.Duration;
+            StatusType? second = null;
+            int secondStacks = 0;
+            if (d.ActionType == "ApplyStatus" && !string.IsNullOrEmpty(d.SecondaryStatus))
+            {
+                second = Parse(d.SecondaryStatus);
+                secondStacks = d.SecondaryDuration;
+            }
+            return (Parse(d.Status), stacks, second, secondStacks);
+        }
+
         /// <summary>예고에 대상 개체 ID를 확정하는 단일 대상 행동인가 (`RD06-I01`).</summary>
         public static bool HasSingleTarget(EnemyActionDef d)
         {
@@ -242,31 +276,38 @@ namespace DarkLegion.Core
                 if (taunts.Count > 0) { list = taunts; includePlayer = false; } // 필터 4
             }
             if (includePlayer && ctx.Player != null) list.Add(ctx.Player);
-            return list;
+            return list.OrderBy(Appearance).ToList(); // 등장 순서 (RD06-A04)
         }
 
         /// <summary>
-        /// 대상 규칙 선택 (§7). 기본 "몬스터 우선"(등장 순서), 최저 HP·최저 HP 비율·최고 ATK는 동률 시 등장 순서,
-        /// "PlayerDirect"는 후보에 플레이어가 있을 때 플레이어. 칸 번호·열거 순서는 쓰지 않는다 (`RD06-A04`).
-        /// 후보가 없으면 null("대상 없음").
+        /// 대상 규칙 선택 (§7). 후보는 §6 필터 1~4 뒤의 등장 순서 목록이다.
+        /// 기본 "몬스터 우선"(등장 순서), 최저 HP·최저 HP 비율(정수 교차 곱 비교)·최고 ATK(유효 ATK)는 동률 시 등장 순서,
+        /// "PlayerDirect"는 후보에 플레이어가 있을 때 플레이어, "Random"은 후보 전체에서 Core 난수 정확히 1회.
+        /// 후보가 없으면 null("대상 없음", 난수 미사용). 규칙에 없는 숨은 선호는 두지 않는다 (`RD06-A02·F04`).
+        /// 난수를 쓸 수 있으므로 예고 확정 때만 호출한다 (조회 경로는 호출하지 않는다, `RD06-§13.1`).
         /// </summary>
-        public static RuntimeUnit ChooseTarget(BattleContext ctx, RuntimeEnemy self, EnemyActionDef d)
+        internal static RuntimeUnit ChooseTarget(BattleContext ctx, RuntimeEnemy self, EnemyActionDef d)
         {
             var candidates = Candidates(ctx, self, d);
             if (candidates.Count == 0) return null;
+            if (d.Target == "Random")
+            {
+                int index = (int)(ctx.Random.NextFloat() * candidates.Count);
+                return candidates[System.Math.Min(index, candidates.Count - 1)];
+            }
             var monsters = candidates.Where(u => !(u is RuntimePlayer)).ToList();
             if (d.Target == "PlayerDirect") return candidates.FirstOrDefault(u => u is RuntimePlayer) ?? monsters[0];
             if (monsters.Count == 0) return candidates[0];
-            if ((d.ActionType == "Attack+Status" || d.ActionType == "ApplyStatus") && !string.IsNullOrEmpty(d.Status))
-            {
-                var without = monsters.Where(m => !m.Statuses.Has(Parse(d.Status))).ToList();
-                if (without.Count > 0) monsters = without;
-            }
             switch (d.Target)
             {
                 case "LowestHp": return monsters.OrderBy(m => m.CurrentHP).ThenBy(Appearance).First();
-                case "LowestHpPct": return monsters.OrderBy(m => (double)m.CurrentHP / m.MaxHP.FinalValue).ThenBy(Appearance).First();
-                case "HighestAtk": return monsters.OrderByDescending(m => m.Attack.FinalValue).ThenBy(Appearance).First();
+                case "LowestHpPct":
+                    return monsters.OrderBy(m => m, Comparer<RuntimeUnit>.Create((a, b) =>
+                        ((long)a.CurrentHP * b.MaxHP.FinalValue).CompareTo((long)b.CurrentHP * a.MaxHP.FinalValue)))
+                        .ThenBy(Appearance).First();
+                case "HighestAtk":
+                    return monsters.OrderByDescending(m => m is RuntimeMonster rm ? ctx.EffectiveAttack(rm) : m.Attack.FinalValue)
+                        .ThenBy(Appearance).First();
                 default: return monsters[0];
             }
         }

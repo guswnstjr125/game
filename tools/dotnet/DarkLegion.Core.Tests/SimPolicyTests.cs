@@ -718,14 +718,15 @@ namespace DarkLegion.Sim.Tests
             int id = 0;
             var cards = new[] { "ELE_SKL_002", "ELE_ACT_002" }.Select(cardId => loaded.Cards.Get(cardId).CreateCard(++id, false)).ToList();
             ctx.Player = new RuntimePlayer("P", 80, new RuntimeDeck(cards, ctx.Random, shuffle: false)) { CurrentHP = 70 };
-            Assert.IsTrue(ctx.Field.PlaceEnemy(new RuntimeEnemy("E1", "ENE_TEST", 40, 6, 0, false), SlotPosition.Front, ctx));
+            var intent = attackIntent
+                ? new EnemyActionDef { ActionId = "T_ATK", ActionType = "Attack", Value = 8 }
+                : new EnemyActionDef { ActionId = "T_GUARD", ActionType = "GainShield", Value = 4 };
+            string kitId = attackIntent ? "ENE_TEST_ATK" : "ENE_TEST_GUARD";
+            ctx.EnemyKits.Add(kitId, intent); // 예고는 실제 행동표에서 확정한다 (외부 주입 경로 없음)
+            Assert.IsTrue(ctx.Field.PlaceEnemy(new RuntimeEnemy("E1", kitId, 40, 6, 0, false), SlotPosition.Front, ctx));
             ctx.StartPlayerTurn();
             ctx.Player.CurrentHP = 70;
             ctx.Player.CurrentCrystal = 3;
-            var intent = attackIntent
-                ? new EnemyActionDef { ActionType = "Attack", Value = 8 }
-                : new EnemyActionDef { ActionType = "GainShield", Value = 4 };
-            ctx.InjectIntentForTesting(ctx.Enemies[0], intent);
             return ctx;
         }
 

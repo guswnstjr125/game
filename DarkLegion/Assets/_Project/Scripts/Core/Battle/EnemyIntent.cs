@@ -16,6 +16,33 @@ namespace DarkLegion.Core
         Disabled = 9
     }
 
+    /// <summary>예고의 대상 범위 (`RD06-§9.1·§12`). 광역은 개체 목록이 아니라 범위 유형만 확정한다 (실행 시 고정, RD05-W02).</summary>
+    public enum IntentScope
+    {
+        SingleTarget = 0,
+        MonsterArea = 1,
+        FullArea = 2,
+        PlayerOnly = 3,
+        /// <summary>자기 측 효과(버프·소환·기타).</summary>
+        Self = 4,
+        /// <summary>"행동 불가" 예고.</summary>
+        None = 5
+    }
+
+    /// <summary>현재 상태 기준 조회 값 (`RD06-§9.2` 2번). 저장하지 않으며 조회는 상태·난수를 바꾸지 않는다.</summary>
+    public readonly struct IntentPreview
+    {
+        /// <summary>예고 대상이 지금도 후보(§6 필터 1~4)에 있는가. 단일 대상이 없는 예고는 false.</summary>
+        public bool TargetStillValid { get; }
+        /// <summary>지금 상태로는 실행 직전 행동 차단에 걸리는가 (Stun 전체, Bind 직접 공격).</summary>
+        public bool WillBeBlocked { get; }
+
+        internal IntentPreview(bool targetStillValid, bool willBeBlocked)
+        {
+            TargetStillValid = targetStillValid; WillBeBlocked = willBeBlocked;
+        }
+    }
+
     public enum IntentState
     {
         Pending = 0,
@@ -40,13 +67,31 @@ namespace DarkLegion.Core
         public IntentState State { get; }
         /// <summary>단일 대상(직접 공격·단일 특수)의 예고 대상 개체 ID. 그 밖에는 null.</summary>
         public BattleEntityId? TargetId { get; }
+        /// <summary>데이터 값: 행동 배율·고정 피해·방어·회복 등 행동이 정한 수치.</summary>
         public double Value { get; }
+        public float PenetrationRate { get; }
+        public IntentScope Scope { get; }
+        /// <summary>부여 상태 종류와 스택(기간). 상태 부여가 없으면 null·0.</summary>
+        public StatusType? StatusKind { get; }
+        public int StatusStacks { get; }
+        public StatusType? SecondaryStatusKind { get; }
+        public int SecondaryStatusStacks { get; }
+        /// <summary>소환 요청 수 N (소환 행동만, 아니면 0). 실제 성공 수는 실행 결과다.</summary>
+        public int SummonCount { get; }
+        /// <summary>한 번의 행동 정의가 반복되는 총 횟수와 이 예고의 순번 (1부터).</summary>
+        public int RepeatCount { get; }
+        public int RepeatIndex { get; }
 
         internal EnemyIntent(int intentId, int round, int order, BattleEntityId actorId, string actionId,
-            IntentCategory category, IntentState state, BattleEntityId? targetId, double value)
+            IntentCategory category, IntentState state, BattleEntityId? targetId, double value, float penetrationRate,
+            IntentScope scope, StatusType? statusKind, int statusStacks, StatusType? secondaryStatusKind, int secondaryStatusStacks,
+            int summonCount, int repeatCount, int repeatIndex)
         {
             IntentId = intentId; Round = round; Order = order; ActorId = actorId; ActionId = actionId;
-            Category = category; State = state; TargetId = targetId; Value = value;
+            Category = category; State = state; TargetId = targetId; Value = value; PenetrationRate = penetrationRate;
+            Scope = scope; StatusKind = statusKind; StatusStacks = statusStacks;
+            SecondaryStatusKind = secondaryStatusKind; SecondaryStatusStacks = secondaryStatusStacks;
+            SummonCount = summonCount; RepeatCount = repeatCount; RepeatIndex = repeatIndex;
         }
     }
 }

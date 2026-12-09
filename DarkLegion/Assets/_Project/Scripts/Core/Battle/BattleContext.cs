@@ -287,7 +287,7 @@ namespace DarkLegion.Core
             {
                 var map = new System.Collections.Generic.Dictionary<RuntimeEnemy, System.Collections.Generic.IReadOnlyList<EnemyActionDef>>();
                 foreach (var g in _intentEntries.Where(x => x.Intent.State == IntentState.Pending).GroupBy(x => x.Enemy))
-                    map[g.Key] = System.Array.AsReadOnly(g.Select(x => x.Def).ToArray());
+                    map[g.Key] = System.Array.AsReadOnly(g.Select(x => x.Def.Clone()).ToArray()); // 호출마다 사본: 수정해도 예고·원본·행동 계획 불변
                 return new System.Collections.ObjectModel.ReadOnlyDictionary<RuntimeEnemy, System.Collections.Generic.IReadOnlyList<EnemyActionDef>>(map);
             }
         }
@@ -310,20 +310,38 @@ namespace DarkLegion.Core
         public System.Collections.Generic.IReadOnlyList<EnemyIntent> IntentList =>
             System.Array.AsReadOnly(_intentEntries.Select(x => x.Intent).ToArray());
 
-        /// <summary>테스트 전용. 제품 코드는 호출하지 않는다.</summary>
-        public void ClearIntentsForTesting() => _intentEntries.Clear();
+        /// <summary>
+        /// 한 예고의 현재 상태 기준 조회 (`RD06-§9.2` 2번). 부작용·난수 없음. 알 수 없는 ID는 기본값(둘 다 false).
+        /// </summary>
+        public IntentPreview PreviewIntent(int intentId)
+        {
+            var entry = _intentEntries.FirstOrDefault(x => x.Intent.IntentId == intentId);
+            if (entry == null || entry.Intent.State != IntentState.Pending) return default(IntentPreview);
+            bool blocked = !entry.Enemy.Statuses.CanUseAbility
+                || (entry.Intent.Category == IntentCategory.DirectAttack && !entry.Enemy.Statuses.CanDirectAttack);
+            bool valid = false;
+            if (entry.Intent.TargetId.HasValue)
+            {
+                var id = entry.Intent.TargetId;
+                valid = EnemyAi.Candidates(this, entry.Enemy, entry.Def).Any(u => u.EntityId.Equals(id));
+            }
+            return new IntentPreview(valid, blocked);
+        }
 
-        internal void InjectIntentForTesting(RuntimeEnemy enemy, EnemyActionDef def) => AddIntent(enemy, def, IntentState.Pending);
-
-        private void AddIntent(RuntimeEnemy enemy, EnemyActionDef def, IntentState state)
+        private void AddIntent(RuntimeEnemy enemy, EnemyActionDef source, IntentState state, int repeatIndex = 1)
         {
             bool disabled = state == IntentState.Disabled;
+            var def = disabled ? null : source.Clone(); // 확정 시점의 사본. 원본·외부 참조와 분리한다
             var category = disabled ? IntentCategory.Disabled : EnemyAi.CategoryOf(def);
             RuntimeUnit target = null;
             if (!disabled && EnemyAi.HasSingleTarget(def)) target = EnemyAi.ChooseTarget(this, enemy, def);
+            var st = disabled ? (null, 0, null, 0) : EnemyAi.StatusOf(def);
             var intent = new EnemyIntent(++_lastIntentId, Turn, _intentEntries.Count + 1, enemy.EntityId ?? default(BattleEntityId),
-                disabled ? null : def.ActionId, category, state, target?.EntityId, disabled ? 0 : def.Value);
-            _intentEntries.Add(new IntentEntry { Intent = intent, Enemy = enemy, Def = disabled ? null : def });
+                disabled ? null : def.ActionId, category, state, target?.EntityId, disabled ? 0 : def.Value,
+                disabled ? 0f : def.PenetrationRate, disabled ? IntentScope.None : EnemyAi.ScopeOf(def),
+                st.Item1, st.Item2, st.Item3, st.Item4, !disabled && def.ActionType == "Summon" ? 1 : 0,
+                disabled ? 1 : System.Math.Max(1, def.RepeatCount), repeatIndex);
+            _intentEntries.Add(new IntentEntry { Intent = intent, Enemy = enemy, Def = def });
             if (Events.HasActiveJu && !IsReadOnlyCallback)
                 Events.RecordEvent(BattleEventStage.Primary, BattleEventKind.IntentFixed, BattleEventSource.EnemyAction, null,
                     actorEntityId: enemy.EntityId, targetEntityId: target?.EntityId,
@@ -349,7 +367,14 @@ namespace DarkLegion.Core
                 }
                 var actions = DecideIntent(e);
                 if (actions == null) continue;
-                foreach (var d in actions) AddIntent(e, d, IntentState.Pending);
+                EnemyActionDef previous = null;
+                int repeat = 0;
+                foreach (var d in actions)
+                {
+                    repeat = ReferenceEquals(d, previous) ? repeat + 1 : 1;
+                    previous = d;
+                    AddIntent(e, d, IntentState.Pending, repeat);
+                }
             }
         }
         private readonly System.Collections.Generic.Dictionary<RuntimeEnemy, EnemyBrain> _brains =
