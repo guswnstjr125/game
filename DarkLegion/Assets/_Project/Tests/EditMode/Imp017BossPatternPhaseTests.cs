@@ -299,5 +299,58 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(before - 1, ctx.Player.NextTurnCrystal);
             Assert.AreEqual(50, a.CurrentHP);
         }
+
+        // ---------- PM 경계 검증: 전환 시점 ----------
+
+        [Test]
+        public void Phase_TriggerHealAfterDamageGroup_DoesNotMaskTransition()
+        {
+            var ctx = NewContext(7050);
+            var a = Ally(ctx, SlotPosition.Front);
+            var boss = Boss(ctx, 50, 5, FivePattern());
+            ctx.StartPlayerTurn(); Rest(a);
+            ctx.ExecuteJudgment(new JudgmentInputRecord("DmgThenHeal"), c =>
+            {
+                c.Queue.EnqueueMain(new DamageAction { Source = a, Target = boss, BaseDamage = 30, IsStatusTick = true, IgnoreShield = true });
+                c.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "Heal", x => x.Heal(boss, 30)));
+                c.Queue.Process();
+            });
+            Assert.AreEqual(2, ctx.BossPhaseOf(boss), "피해 묶음 직후 20 → 페이즈 2, 뒤따르는 회복은 되돌리지 않음");
+            Assert.AreEqual(1, Events().Count(e => e.Kind == BattleEventKind.BossPhaseChanged));
+        }
+
+        [Test]
+        public void Phase_NonDamageActionsAndHeal_NeverTransition()
+        {
+            var ctx = NewContext(7051);
+            var a = Ally(ctx, SlotPosition.Front);
+            var boss = Boss(ctx, 50, 5, FivePattern());
+            ctx.StartPlayerTurn(); Rest(a);
+            Hit(ctx, a, boss, 20); // HP 30
+            ctx.ExecuteJudgment(new JudgmentInputRecord("NonDamage"), c =>
+            {
+                c.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "Noop", x => { }));
+                c.Heal(boss, 10);
+                c.Queue.Process();
+            });
+            Assert.AreEqual(1, ctx.BossPhaseOf(boss));
+            Assert.IsFalse(Events().Any(e => e.Kind == BattleEventKind.BossPhaseChanged));
+        }
+
+        [Test]
+        public void Phase_PlayerDeathConfirmedInSameJu_NoUnneededTransition_Defeat()
+        {
+            var ctx = NewContext(7052);
+            var boss = Boss(ctx, 50, 5, FivePattern());
+            ctx.StartPlayerTurn();
+            ctx.ExecuteJudgment(new JudgmentInputRecord("PlayerDiesThenBossHit"), c =>
+            {
+                c.Queue.EnqueueMain(new DamageAction { Source = boss, Target = c.Player, BaseDamage = 9999, IsStatusTick = true, IgnoreShield = true });
+                c.Queue.EnqueueMain(new DamageAction { Source = boss, Target = boss, BaseDamage = 30, IsStatusTick = true, IgnoreShield = true });
+                c.Queue.Process();
+            });
+            Assert.IsFalse(Events().Any(e => e.Kind == BattleEventKind.BossPhaseChanged));
+            Assert.AreEqual(BattleOutcome.Defeat, ctx.Outcome);
+        }
     }
 }

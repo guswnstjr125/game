@@ -420,6 +420,8 @@ namespace DarkLegion.Core
         internal void CheckBossPhases()
         {
             if (IsBattleEnded) return;
+            // 플레이어 사망이 확정되면 승패는 패배로 정해진다 (RD05-V08): 불필요한 페이즈 전환을 만들지 않는다.
+            if (Player != null && (Player.IsDead || Player.DeathConfirmed)) return;
             foreach (var e in Enemies.ToList())
             {
                 var brain = BossBrainOf(e);
