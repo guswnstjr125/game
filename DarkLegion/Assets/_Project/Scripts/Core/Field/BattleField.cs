@@ -44,6 +44,8 @@ namespace DarkLegion.Core
         private readonly bool[] _enemyReserved = new bool[EnemySlotCount];
         private readonly System.Collections.Generic.List<SlotPosition> _reservedEnemySlotOrder =
             new System.Collections.Generic.List<SlotPosition>();
+        private readonly System.Collections.Generic.Dictionary<SlotPosition, int?> _reservedSlotReleaseCauses =
+            new System.Collections.Generic.Dictionary<SlotPosition, int?>();
         /// <summary>SummonAction 대기 중인 동일 아군 개체. 중복 예약 방지 (FINAL-010-02).</summary>
         private readonly System.Collections.Generic.HashSet<RuntimeMonster> _queuedAllySummons =
             new System.Collections.Generic.HashSet<RuntimeMonster>();
@@ -101,12 +103,39 @@ namespace DarkLegion.Core
         }
 
         /// <summary>사망·칸 해제 시 대기열 충원 우선권을 위해 빈 적 슬롯을 예약한다 (`RD04-Q13`).</summary>
-        internal bool TryReserveEnemySlot(SlotPosition pos)
+        internal bool TryReserveEnemySlot(SlotPosition pos, int? slotReleasedEventSequence = null)
         {
             int i = (int)pos;
             if (i < 0 || i >= EnemySlotCount || _enemies[i] != null || _enemyReserved[i]) return false;
             _enemyReserved[i] = true;
             _reservedEnemySlotOrder.Add(pos);
+            _reservedSlotReleaseCauses[pos] = slotReleasedEventSequence;
+            return true;
+        }
+
+        /// <summary>예약된 적 슬롯의 원인 칸 해제 사건 순번(`D`)을 연결한다 (`RD04-R01`).</summary>
+        internal void SetReservedSlotReleaseCause(SlotPosition pos, int slotReleasedEventSequence)
+        {
+            if (IsEnemySlotReserved(pos))
+            {
+                _reservedSlotReleaseCauses[pos] = slotReleasedEventSequence;
+            }
+        }
+
+        /// <summary>충원 배치용으로 가장 먼저 해제·예약된 적 슬롯을 꺼내고 예약을 해제한다 (`RD04-Q08`, `RD05-F03`).</summary>
+        internal bool TryDequeueReservedEnemySlot(out SlotPosition slot, out int? slotReleasedCause)
+        {
+            if (_reservedEnemySlotOrder.Count == 0)
+            {
+                slot = default;
+                slotReleasedCause = null;
+                return false;
+            }
+            slot = _reservedEnemySlotOrder[0];
+            _reservedEnemySlotOrder.RemoveAt(0);
+            _enemyReserved[(int)slot] = false;
+            _reservedSlotReleaseCauses.TryGetValue(slot, out slotReleasedCause);
+            _reservedSlotReleaseCauses.Remove(slot);
             return true;
         }
 
@@ -117,6 +146,7 @@ namespace DarkLegion.Core
             if (i < 0 || i >= EnemySlotCount || !_enemyReserved[i]) return false;
             _enemyReserved[i] = false;
             _reservedEnemySlotOrder.Remove(pos);
+            _reservedSlotReleaseCauses.Remove(pos);
             return true;
         }
 
@@ -125,6 +155,13 @@ namespace DarkLegion.Core
         {
             for (int i = 0; i < EnemySlotCount; i++) _enemyReserved[i] = false;
             _reservedEnemySlotOrder.Clear();
+            _reservedSlotReleaseCauses.Clear();
+        }
+
+        internal SlotPosition? FirstFreeEnemySlot()
+        {
+            int i = FirstFreeEnemyIndex();
+            return i >= 0 ? (SlotPosition)i : (SlotPosition?)null;
         }
 
         /// <summary>앞줄 = 살아 있는 유닛이 있는 첫 칸(번호 작은 순, `RD04-S08`).</summary>
@@ -221,14 +258,19 @@ namespace DarkLegion.Core
         }
 
         /// <summary>
-        /// 일반 적·하수인 배치. 독립 보스(<see cref="RuntimeEnemy.IsBoss"/>)는 거부한다. 용량 밖(Extra2) 거부.
-        /// 지정이 없으면 가장 작은 빈 칸 (`RD04-S08`).
+        /// 일반 적·하수인 배치. 독립 보스(<see cref="RuntimeEnemy.IsBoss"/>)는 거부한다. 용량 밖(Extra2)·예약 칸·예산 초과 거부.
+        /// 일반·정예 전투에서는 `A + Q ≤ 10` 예산(`RD04-Q10`·`Q12`)을 초과할 수 없다. 보스전 하수인은 예산에서 제외된다.
+        /// 지정이 없으면 가장 작은 비예약 빈 칸 (`RD04-S08`).
         /// </summary>
         public bool PlaceEnemy(RuntimeEnemy enemy, SlotPosition? position, BattleContext context)
         {
-            if (enemy == null || enemy.IsBoss) return false;
+            if (enemy == null || enemy.IsBoss || enemy.IsDead) return false;
             if (context == null || context.IsSessionClosed || !context.Ids.IsActive) return false;
             if (ReferenceEquals(enemy, Boss) || PositionOf(enemy).HasValue) return false;
+            if (enemy.EntityId.HasValue && enemy.EntityId.Value.SessionId.Equals(context.SessionId)) return false;
+            if (context.IsInEnemyReserveQueue(enemy)) return false;
+            // RD04-Q10 / Q12: 일반·정예 전투는 A + Q ≤ 10 예산을 초과하는 일반 배치·추가 소환을 허용하지 않는다.
+            if (Boss == null && !context.HasRemainingNonBossEnemySummonBudget) return false;
             int index;
             if (position.HasValue)
             {
@@ -241,7 +283,23 @@ namespace DarkLegion.Core
                 index = FirstFreeEnemyIndex();
                 if (index < 0) return false;
             }
-            Put(index, enemy, context);
+            Put(index, enemy, context, Boss != null ? BattleEntityOrigin.BossMinion : BattleEntityOrigin.EnemySpawn);
+            return true;
+        }
+
+        /// <summary>
+        /// 적 대기열 충원 전용 배치 (`IMP-015`, `RD04-Q06`·`Q08`).
+        /// 호출측이 대기열 소비(`Q - 1`)와 예약 해제(`R - 1`)를 마친 직후 지정 빈 슬롯에 배치하므로 `A + Q` 합이 불변이다.
+        /// </summary>
+        internal bool PlaceReinforcementEnemy(RuntimeEnemy enemy, SlotPosition slot, BattleContext context)
+        {
+            if (enemy == null || enemy.IsBoss || enemy.IsDead) return false;
+            if (context == null || context.IsSessionClosed || !context.Ids.IsActive) return false;
+            if (Boss != null) return false; // 보스전에는 대기열 충원이 없다 (`RD04-Q01`, `RD05-F06`)
+            if (ReferenceEquals(enemy, Boss) || PositionOf(enemy).HasValue || enemy.EntityId.HasValue) return false;
+            int index = (int)slot;
+            if (index < 0 || index >= EnemySlotCount || _enemies[index] != null || _enemyReserved[index]) return false;
+            Put(index, enemy, context, BattleEntityOrigin.EnemySpawn);
             return true;
         }
 
@@ -348,7 +406,11 @@ namespace DarkLegion.Core
                 _queuedAllySummons.Remove(m);
                 if (!context.Allies.Contains(m)) context.Allies.Add(m);
             }
-            if (unit is RuntimeEnemy e && !context.Enemies.Contains(e)) context.Enemies.Add(e);
+            if (unit is RuntimeEnemy e)
+            {
+                if (!context.Enemies.Contains(e)) context.Enemies.Add(e);
+                if (!e.IsBoss && Boss == null) context.RecordNonBossEnemySpawned();
+            }
         }
 
         /// <summary>칸에서 뺀다. DeathAction·RemoveTokenAction이 부른다. 독립 보스도 해제한다.</summary>

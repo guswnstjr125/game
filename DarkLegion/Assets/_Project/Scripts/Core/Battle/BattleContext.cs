@@ -820,21 +820,33 @@ namespace DarkLegion.Core
             return SacrificeResult.Ok;
         }
 
+        /// <summary>일반·정예 전투의 전체 누적 등장 + 대기 한도 (`RD-04` `RD04-Q02`·`Q10`).</summary>
+        public const int MaxNonBossEnemyBudget = 10;
+
         private readonly System.Collections.Generic.List<RuntimeEnemy[]> _pendingWaves = new System.Collections.Generic.List<RuntimeEnemy[]>();
+        private readonly System.Collections.Generic.Queue<RuntimeEnemy> _enemyReserveQueue = new System.Collections.Generic.Queue<RuntimeEnemy>();
+        private readonly System.Collections.Generic.HashSet<RuntimeEnemy> _enemyReserveSet = new System.Collections.Generic.HashSet<RuntimeEnemy>();
         private int _pendingReserveEnemyCount;
+        private int _totalSpawnedNonBossEnemies;
 
         /// <summary>아직 나오지 않은 Wave 수. 0보다 크면 적이 모두 죽어도 승리가 아니다 (D-72, CORE-03).</summary>
         public int PendingWaveCount => _pendingWaves.Count;
 
-        /// <summary>후속 적 대기열(Q) 잔존 수 경계 (`IMP-009` A안, `T5-37`). 실제 충원은 `IMP-015`가 담당한다.</summary>
-        public int PendingReserveEnemyCount => _pendingReserveEnemyCount;
+        /// <summary>이번 전투에서 전장 개체로 실제 등장한 일반·정예 적의 누적 수 `A` (`RD-04` §6.6). 사망해도 감소하지 않으며 보스는 제외한다.</summary>
+        public int TotalSpawnedNonBossEnemies => _totalSpawnedNonBossEnemies;
 
-        /// <summary>기존 Wave 대기 적과 대기열(Q) 잔존 적 수의 합 (`IMP-009` A안).</summary>
+        /// <summary>실제 대기열에 적재된 남은 적 개체 수 (`RD-04` §6.6 `Q`).</summary>
+        public int EnemyReserveQueueCount => _enemyReserveQueue.Count;
+
+        /// <summary>적 대기열(`Q`) 잔존 수 (실제 대기열 + 카운트 전용 호환 경계).</summary>
+        public int PendingReserveEnemyCount => _enemyReserveQueue.Count + _pendingReserveEnemyCount;
+
+        /// <summary>기존 Wave 대기 적과 대기열(`Q`) 잔존 적 수의 합.</summary>
         public int PendingEnemyCount
         {
             get
             {
-                int total = _pendingReserveEnemyCount;
+                int total = PendingReserveEnemyCount;
                 foreach (var wave in _pendingWaves)
                 {
                     if (wave != null) total += wave.Length;
@@ -843,10 +855,36 @@ namespace DarkLegion.Core
             }
         }
 
-        /// <summary>아직 나오지 않은 Wave 또는 적 대기열(Q)이 남아 있는지 (`RD-05` `RD05-V02`, `T5-37`).</summary>
-        public bool HasPendingEnemies => _pendingWaves.Count > 0 || _pendingReserveEnemyCount > 0;
+        /// <summary>아직 나오지 않은 Wave 또는 적 대기열(`Q`)이 남아 있는지 (`RD-05` `RD05-V02`, `T5-37`).</summary>
+        public bool HasPendingEnemies => _pendingWaves.Count > 0 || PendingReserveEnemyCount > 0;
 
-        /// <summary>적 대기열(Q) 잔존 수를 설정한다 (`IMP-009` A안 최소 경계, `IMP-015` 연결 지점).</summary>
+        /// <summary>일반·정예 추가 소환 예산 `max(0, 10 − A − Q)` (`RD04-Q11`). 보스전은 예산 제외(`int.MaxValue`).</summary>
+        public int RemainingEnemySummonBudget => Field.Boss != null
+            ? int.MaxValue
+            : System.Math.Max(0, MaxNonBossEnemyBudget - _totalSpawnedNonBossEnemies - PendingReserveEnemyCount);
+
+        /// <summary>일반·정예 전투에서 추가 소환·배치 예산이 1 이상 남아 있는지 (`RD04-Q10`·`Q11`).</summary>
+        public bool HasRemainingNonBossEnemySummonBudget => Field.Boss != null
+            || (_totalSpawnedNonBossEnemies + PendingReserveEnemyCount) < MaxNonBossEnemyBudget;
+
+        /// <summary>
+        /// 요청 수 <paramref name="requestedCount"/>에 대해 현재 소환 가능한 성공 수를 계산한다 (`RD04-Q12`, `RD04-M01`, `T6-22`).
+        /// 일반·정예: `min(N, K, max(0, 10 − A − Q))`, 보스전: `min(N, K)`.
+        /// </summary>
+        public int CalculateEnemySummonAllowance(int requestedCount)
+        {
+            if (requestedCount <= 0) return 0;
+            int k = Field.FreeUnreservedEnemySlotCount;
+            if (k <= 0) return 0;
+            if (Field.Boss != null) return System.Math.Min(requestedCount, k);
+            return System.Math.Min(requestedCount, System.Math.Min(k, RemainingEnemySummonBudget));
+        }
+
+        internal void RecordNonBossEnemySpawned() => _totalSpawnedNonBossEnemies++;
+
+        internal bool IsInEnemyReserveQueue(RuntimeEnemy enemy) => enemy != null && _enemyReserveSet.Contains(enemy);
+
+        /// <summary>적 대기열(`Q`) 카운트 전용 경계를 설정한다 (`IMP-009` A안 호환). 일반·정예 전투에서는 `A + Q ≤ 10`을 유지한다.</summary>
         public void SetPendingEnemyQueueCount(int count)
         {
             if (IsReadOnlyCallback)
@@ -854,7 +892,268 @@ namespace DarkLegion.Core
             if (IsSessionClosed || IsBattleEnded)
                 throw new System.InvalidOperationException($"cannot modify pending enemy queue count after battle session {SessionId} has ended");
             if (count < 0) throw new System.ArgumentOutOfRangeException(nameof(count), count, "pending enemy queue count must be >= 0");
+            if (Field.Boss == null && _totalSpawnedNonBossEnemies + _enemyReserveQueue.Count + count > MaxNonBossEnemyBudget)
+            {
+                throw new System.ArgumentOutOfRangeException(
+                    nameof(count),
+                    count,
+                    $"non-boss enemy budget exceeded: A({_totalSpawnedNonBossEnemies}) + Q({_enemyReserveQueue.Count + count}) > {MaxNonBossEnemyBudget}");
+            }
             _pendingReserveEnemyCount = count;
+            // RD04-Q13: 언제나 R ≤ Q 불변조건을 유지한다.
+            while (Field.ReservedEnemySlotCount > PendingReserveEnemyCount)
+            {
+                if (!Field.TryDequeueReservedEnemySlot(out _, out _)) break;
+            }
+        }
+
+        /// <summary>
+        /// 일반·정예 전투의 적 대기열 뒤에 개체 1마리를 추가한다 (`RD04-Q01`·`Q02`·`Q10`, `IMP-015`).
+        /// 보스전·보스 개체·사망/기등록/중복 개체·`A + Q ≥ 10` 초과 시 false로 거부한다.
+        /// </summary>
+        public bool TryEnqueueReserveEnemy(RuntimeEnemy enemy)
+        {
+            if (IsReadOnlyCallback)
+                throw new System.InvalidOperationException("cannot enqueue reserve enemy during read-only callback");
+            if (IsSessionClosed || IsBattleEnded)
+                throw new System.InvalidOperationException($"cannot enqueue reserve enemy after battle session {SessionId} has ended");
+            if (enemy == null || enemy.IsBoss || enemy.IsDead || Field.Boss != null) return false;
+            if (enemy.EntityId.HasValue || Enemies.Contains(enemy) || _enemyReserveSet.Contains(enemy)) return false;
+            if (_totalSpawnedNonBossEnemies + PendingReserveEnemyCount >= MaxNonBossEnemyBudget) return false;
+            _enemyReserveQueue.Enqueue(enemy);
+            _enemyReserveSet.Add(enemy);
+            return true;
+        }
+
+        /// <summary>순서를 유지해 여러 적을 대기열에 추가하고 성공 개수를 반환한다 (`RD04-Q02`·`Q10`).</summary>
+        public int EnqueueReserveEnemies(System.Collections.Generic.IEnumerable<RuntimeEnemy> enemies)
+        {
+            if (enemies == null) return 0;
+            int added = 0;
+            foreach (var enemy in enemies)
+            {
+                if (TryEnqueueReserveEnemy(enemy)) added++;
+            }
+            return added;
+        }
+
+        /// <summary>
+        /// 공식 편성 목록(일반·정예 1~10마리 또는 보스전)으로 전투 초기 배치 및 대기열을 초기화한다 (`RD04-Q01`·`Q02`·`Q10`, `IMP-015`).
+        /// 일반·정예는 앞 `min(4, 편성 길이)`마리를 슬롯에 배치하고 나머지를 순서대로 대기열에 적재한다.
+        /// </summary>
+        public void InitializeEnemyFormation(System.Collections.Generic.IReadOnlyList<RuntimeEnemy> formation)
+        {
+            if (IsReadOnlyCallback)
+                throw new System.InvalidOperationException("cannot initialize enemy formation during read-only callback");
+            if (IsSessionClosed || IsBattleEnded)
+                throw new System.InvalidOperationException($"cannot initialize enemy formation after battle session {SessionId} has ended");
+            if (formation == null || formation.Count == 0)
+                throw new System.ArgumentException("enemy formation must contain at least 1 enemy", nameof(formation));
+
+            bool hasBoss = Field.Boss != null;
+            var seen = new System.Collections.Generic.HashSet<RuntimeEnemy>();
+            int nonBossCount = 0;
+            for (int i = 0; i < formation.Count; i++)
+            {
+                var e = formation[i];
+                if (e == null) throw new System.ArgumentException("enemy formation contains null entry", nameof(formation));
+                if (!seen.Add(e)) throw new System.ArgumentException($"duplicate enemy instance {e.UnitId} in formation", nameof(formation));
+                if (e.IsDead || e.EntityId.HasValue || Enemies.Contains(e) || _enemyReserveSet.Contains(e))
+                    throw new System.ArgumentException($"enemy {e.UnitId} is already dead, placed, or queued", nameof(formation));
+                if (e.IsBoss) hasBoss = true;
+                else nonBossCount++;
+            }
+
+            if (!hasBoss && _totalSpawnedNonBossEnemies + PendingReserveEnemyCount + nonBossCount > MaxNonBossEnemyBudget)
+            {
+                throw new System.ArgumentOutOfRangeException(
+                    nameof(formation),
+                    nonBossCount,
+                    $"non-boss enemy formation exceeds budget {MaxNonBossEnemyBudget}: A({_totalSpawnedNonBossEnemies}) + Q({PendingReserveEnemyCount}) + new({nonBossCount})");
+            }
+
+            if (hasBoss)
+            {
+                // 보스전: 보스 본체 독립 배치 + 일반 하수인은 빈 슬롯(최대 4)만 배치, 대기열 없음 (`RD04-Q01`).
+                for (int i = 0; i < formation.Count; i++)
+                {
+                    var e = formation[i];
+                    if (e.IsBoss)
+                    {
+                        if (!Field.PlaceBoss(e, this))
+                            throw new System.InvalidOperationException($"failed to place boss {e.UnitId}");
+                    }
+                    else
+                    {
+                        Field.PlaceEnemy(e, null, this);
+                    }
+                }
+                return;
+            }
+
+            // 일반·정예 전투: 앞 min(빈 칸, 편성) 초기 배치 → 나머지 순서대로 대기열 적재 (`RD-04` §6.1).
+            for (int i = 0; i < formation.Count; i++)
+            {
+                var e = formation[i];
+                if (Field.HasFreeEnemySlot)
+                {
+                    if (!Field.PlaceEnemy(e, null, this))
+                        throw new System.InvalidOperationException($"failed to place initial enemy {e.UnitId}");
+                }
+                else
+                {
+                    if (!TryEnqueueReserveEnemy(e))
+                        throw new System.InvalidOperationException($"failed to enqueue reserve enemy {e.UnitId}");
+                }
+            }
+        }
+
+        /// <summary>
+        /// 전투 중 적 추가 소환 1건 (`RD04-Q12`, `RD04-M01`·`M04`·`M06`, `T6-22`).
+        /// 예약 슬롯을 침범하지 않으며 일반·정예는 `A + Q ≤ 10` 예산 안에서만 성공한다. 실패 시 이월 없이 false 반환.
+        /// </summary>
+        public bool TrySummonEnemy(RuntimeEnemy summoner, RuntimeEnemy minion)
+        {
+            if (IsReadOnlyCallback || IsSessionClosed || IsBattleEnded || Queue.EmergencyStopped) return false;
+            if (minion == null || CalculateEnemySummonAllowance(1) <= 0) return false;
+            if (!Field.PlaceEnemy(minion, null, this)) return false;
+
+            var slot = Field.PositionOf(minion);
+            int? summonSeq = null;
+            if (Events.HasActiveJu && slot.HasValue)
+            {
+                int? cause = Events.CurrentCauseSequence;
+                var ev = Events.RecordEvent(
+                    stage: cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                    kind: BattleEventKind.UnitSummoned,
+                    source: BattleEventSource.Summon,
+                    causeSequence: cause,
+                    actorEntityId: summoner?.EntityId,
+                    targetEntityId: minion.EntityId,
+                    afterValue: Turn,
+                    detailCode: $"Summon:{slot.Value}:{minion.DataId}");
+                summonSeq = ev.Sequence;
+                Events.PushCause(ev.Sequence);
+            }
+            try
+            {
+                if (slot.HasValue) Triggers.RaiseEnemySpawned(this, minion, isReinforcement: false, slot.Value);
+            }
+            finally
+            {
+                if (summonSeq.HasValue) Events.PopCause(summonSeq.Value);
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// 복수 적 추가 소환 요청 (`RD04-Q12`, `T5-55`). `min(N, K, 예산)`만큼만 성공하고 나머지는 이월하지 않는다.
+        /// </summary>
+        public int TrySummonEnemies(RuntimeEnemy summoner, System.Collections.Generic.IReadOnlyList<RuntimeEnemy> minions)
+        {
+            if (minions == null || minions.Count == 0) return 0;
+            int allowed = CalculateEnemySummonAllowance(minions.Count);
+            int placed = 0;
+            for (int i = 0; i < minions.Count && placed < allowed; i++)
+            {
+                if (TrySummonEnemy(summoner, minions[i])) placed++;
+            }
+            return placed;
+        }
+
+        /// <summary>
+        /// 공식 즉시 충원 단계 (`RD05-F01~F06`, `RD05-F11`, `RD04-Q06~Q09`·`Q13`·`R01`, `IMP-015`).
+        /// Main·Death·Trigger 3개 큐가 모두 비었을 때만 호출되며, 예약된 적 슬롯을 해제 순서대로 대기열 앞에서부터 채운다.
+        /// 충원된 적은 등장 라운드 r을 기록해 이번 라운드에 일반 행동하지 않으며, 등장 효과만 Trigger 큐에 등록한다.
+        /// </summary>
+        internal void ProcessPendingReinforcements()
+        {
+            if (Queue.EmergencyStopped || IsSessionClosed || IsBattleEnded || Field.Boss != null || _enemyReserveQueue.Count == 0)
+                return;
+
+            // 1순위: 사망·칸 해제로 예약된 적 슬롯 전부를 해제 순서대로 충원 (`RD04-Q08`·`Q13`, `RD05-F03`).
+            while (_enemyReserveQueue.Count > 0 && Field.ReservedEnemySlotCount > 0 && !Queue.EmergencyStopped)
+            {
+                if (!Queue.TryConsumeExecutionBudget("reinforcement")) return;
+                if (!Field.TryDequeueReservedEnemySlot(out var slot, out int? releaseCause)) break;
+                var next = _enemyReserveQueue.Dequeue();
+                _enemyReserveSet.Remove(next);
+                CompleteReinforcementPlacement(next, slot, releaseCause);
+            }
+
+            // 2순위: 예약 처리 후에도 대기열이 남고 비예약 빈 적 슬롯이 있으면 정착 불변조건(RD04-Q09·I03)에 따라 빈 칸 보강 충원.
+            while (_enemyReserveQueue.Count > 0 && Field.HasFreeEnemySlot && !Queue.EmergencyStopped)
+            {
+                if (!Queue.TryConsumeExecutionBudget("reinforcement")) return;
+                var freeSlot = Field.FirstFreeEnemySlot();
+                if (!freeSlot.HasValue) break;
+                var next = _enemyReserveQueue.Dequeue();
+                _enemyReserveSet.Remove(next);
+                CompleteReinforcementPlacement(next, freeSlot.Value, releaseCause: null);
+            }
+        }
+
+        private void CompleteReinforcementPlacement(RuntimeEnemy enemy, SlotPosition slot, int? releaseCause)
+        {
+            if (!Field.PlaceReinforcementEnemy(enemy, slot, this)) return;
+
+            int? reinforceSeq = null;
+            if (Events.HasActiveJu)
+            {
+                // RD04-R01: 충원의 원인은 그 칸을 비운 칸 해제 사건(D). RD04-Q05: 대기열 남은 수(Q)는 사건에 담지 않는다.
+                int? cause = (releaseCause.HasValue && Events.ContainsEventInActiveJu(releaseCause.Value))
+                    ? releaseCause
+                    : Events.CurrentCauseSequence;
+                var ev = Events.RecordEvent(
+                    stage: cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                    kind: BattleEventKind.UnitSummoned,
+                    source: BattleEventSource.Summon,
+                    causeSequence: cause,
+                    targetEntityId: enemy.EntityId,
+                    afterValue: Turn,
+                    detailCode: $"Reinforce:{slot}:{enemy.DataId}");
+                reinforceSeq = ev.Sequence;
+                Events.PushCause(ev.Sequence);
+            }
+            try
+            {
+                Triggers.RaiseEnemySpawned(this, enemy, isReinforcement: true, slot);
+            }
+            finally
+            {
+                if (reinforceSeq.HasValue) Events.PopCause(reinforceSeq.Value);
+            }
+        }
+
+        /// <summary>
+        /// 일반·정예 전투의 정상 정착 불변조건(`RD04-I01`·`I03`·`I04`, `RD04-Q09`·`Q10`)을 검증한다.
+        /// 비상 중단·세션 종료 정리 상태에는 적용하지 않는다 (`RD04-I00`).
+        /// </summary>
+        public bool VerifyReinforcementInvariants(out string failureReason)
+        {
+            failureReason = null;
+            if (Field.Boss != null) return true; // 보스전은 대기열·A+Q≤10 예산 제외
+            if (_totalSpawnedNonBossEnemies + PendingReserveEnemyCount > MaxNonBossEnemyBudget)
+            {
+                failureReason = $"A({_totalSpawnedNonBossEnemies}) + Q({PendingReserveEnemyCount}) > {MaxNonBossEnemyBudget}";
+                return false;
+            }
+            if (Field.OccupiedEnemySlotCount > BattleField.EnemySlotCount)
+            {
+                failureReason = $"occupied enemy slots {Field.OccupiedEnemySlotCount} > {BattleField.EnemySlotCount}";
+                return false;
+            }
+            if (_pendingReserveEnemyCount == 0 && Field.ReservedEnemySlotCount != 0)
+            {
+                failureReason = $"reserved enemy slots R={Field.ReservedEnemySlotCount} must be 0 at settlement";
+                return false;
+            }
+            if (_enemyReserveQueue.Count > 0 && Field.OccupiedEnemySlotCount != BattleField.EnemySlotCount)
+            {
+                failureReason = $"Q={_enemyReserveQueue.Count} > 0 requires all {BattleField.EnemySlotCount} enemy slots occupied (actual {Field.OccupiedEnemySlotCount})";
+                return false;
+            }
+            return true;
         }
 
         /// <summary>다음 Wave 적을 예약한다 (전투를 만드는 쪽이 Encounters 순서대로). 배치는 중간 Wave를 끝낸 턴 종료 뒤 (D-72).</summary>
@@ -914,7 +1213,7 @@ namespace DarkLegion.Core
             if (removedFromField && !wasBoss && releasedSlot.HasValue
                 && unit is RuntimeEnemy enemy && !enemy.IsBoss
                 && Field.Boss == null
-                && _pendingReserveEnemyCount - Field.ReservedEnemySlotCount > 0)
+                && PendingReserveEnemyCount - Field.ReservedEnemySlotCount > 0)
             {
                 reservedForReinforcement = Field.TryReserveEnemySlot(releasedSlot.Value);
             }
@@ -1130,7 +1429,10 @@ namespace DarkLegion.Core
             _brains.Clear();
             _bossBrains.Clear();
             _pendingWaves.Clear();
+            _enemyReserveQueue.Clear();
+            _enemyReserveSet.Clear();
             _pendingReserveEnemyCount = 0;
+            Field.ClearEnemySlotReservations();
             Queue.ClearPending();
         }
 
@@ -1194,7 +1496,7 @@ namespace DarkLegion.Core
                 ConfirmOutcome(BattleOutcome.Defeat);
                 return Outcome;
             }
-            if (IsBossDefeated() || (livingEnemies <= 0 && !HasPendingEnemies))
+            if (IsBossDefeated() || (livingEnemies <= 0 && !HasPendingEnemies && Field.ReservedEnemySlotCount == 0))
             {
                 ConfirmOutcome(BattleOutcome.Victory);
                 return Outcome;

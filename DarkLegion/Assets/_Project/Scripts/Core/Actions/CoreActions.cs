@@ -444,6 +444,11 @@ namespace DarkLegion.Core
                             ? "Boss;Reserved=False"
                             : $"{Unit.Team}:{releasedSlot.Value};Reserved={reservedForReinforcement}");
                     if (DeathRecord != null) DeathRecord.SlotReleasedEventSequence = slotEv.Sequence;
+                    // RD04-R01: 충원 사건의 원인 순번으로 이 칸 해제 사건(D)을 연결한다.
+                    if (reservedForReinforcement && releasedSlot.HasValue)
+                    {
+                        context.Field.SetReservedSlotReleaseCause(releasedSlot.Value, slotEv.Sequence);
+                    }
                 }
 
                 // 2. 카드 영역 이동 (`RD08-D07`: 사망 확정 → 칸 해제 → 카드 이동)
