@@ -110,18 +110,24 @@ namespace DarkLegion.Core
                 var enemy = step.enemy;
                 var actions = step.actions;
                 if (enemy.IsDead) continue;
-                foreach (var d in actions)
+                bool anyUnblocked = false;
+                for (int i = 0; i < actions.Count; i++)
                 {
+                    var d = actions[i];
+                    bool last = i == actions.Count - 1;
                     if (ctx.IsBattleEnded) return ctx.Outcome;
                     if (enemy.IsDead) break;
                     ctx.RunSystemPhase("EnemyAction", c =>
                     {
                         if (c.IsBattleEnded || enemy.IsDead) return;
-                        if (!enemy.Statuses.CanAct)
+                        // 실행 직전 재검증: Stun은 전체, Bind는 직접 공격만 (`RD-10` A01·A02).
+                        if (!enemy.Statuses.CanUseAbility || (d.ActionType == "Attack" && !enemy.Statuses.CanDirectAttack))
                         {
-                            c.UndoIntent(enemy);
+                            // 모든 행동이 차단된 경우에만 마지막 행동에서 패턴을 1회 되돌린다.
+                            if (last && !anyUnblocked) c.UndoIntent(enemy);
                             return;
                         }
+                        anyUnblocked = true;
                         EnemyAi.Execute(c, enemy, d);
                         c.Queue.Process();
                         c.EvaluateOutcome();
@@ -150,11 +156,6 @@ namespace DarkLegion.Core
                 e.BeginEnemyTurn();
                 if (!ctx.Intents.TryGetValue(e, out var actions) || actions == null || actions.Count == 0)
                     continue;
-                if (!e.Statuses.CanAct)
-                {
-                    ctx.UndoIntent(e);
-                    continue;
-                }
                 plan.Add((e, actions.ToList()));
             }
             return plan;

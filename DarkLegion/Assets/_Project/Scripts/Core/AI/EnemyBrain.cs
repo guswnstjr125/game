@@ -60,7 +60,7 @@ namespace DarkLegion.Core
         {
             _prevRotationIndex = _rotationIndex;
             _prevLast = _last;
-            if (!self.Statuses.CanAct) return null;
+            if (!self.Statuses.CanUseAbility) return null;
 
             foreach (var o in _options)
             {
