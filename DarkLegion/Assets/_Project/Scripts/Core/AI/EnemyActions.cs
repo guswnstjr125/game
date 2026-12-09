@@ -244,6 +244,71 @@ namespace DarkLegion.Core
             return (Parse(d.Status), stacks, second, secondStacks);
         }
 
+        /// <summary>소환 행동 한 번의 요청 수 N. 행동표에는 N 열이 없고 실행이 행동 한 번에 1체만 시도한다 (복수는 `RepeatCount`).</summary>
+        public const int SummonRequestPerAction = 1;
+
+        /// <summary>
+        /// 범위 안 예상 대상 (`RD06-§12`). 몬스터 광역은 대상 측 몬스터만, 전체 광역은 그 측 본체를 더한다.
+        /// 대상 지정 가능한 개체만이며 등장 순서다. 조회 전용: 상태·난수 불변.
+        /// </summary>
+        public static List<RuntimeUnit> AreaTargetsOf(BattleContext ctx, IntentScope scope)
+        {
+            var list = ctx.Allies.Where(a => a != null && a.IsTargetable).Cast<RuntimeUnit>().OrderBy(Appearance).ToList();
+            if (scope == IntentScope.FullArea && ctx.Player != null) list.Add(ctx.Player);
+            return list;
+        }
+
+        /// <summary>
+        /// 현재 상태 기준 예상 피해·광역 대상·소환 수 (`RD06-§9.2`·I03). 실행과 같은 피해 계산(<see cref="DamageAction.CalculateDamage"/>)을
+        /// 쓰되 큐·사건·난수·상태를 건드리지 않는다. 실행·재선택은 IMP-016B.
+        /// </summary>
+        internal static void Preview(BattleContext ctx, RuntimeEnemy self, EnemyActionDef d, BattleEntityId? target, IntentScope scope,
+            List<IntentExpectedHit> hits, List<BattleEntityId> area, out int summons)
+        {
+            summons = 0;
+            RuntimeUnit planned = null;
+            if (target.HasValue) planned = Candidates(ctx, self, d).FirstOrDefault(u => u.EntityId.Equals(target));
+            switch (d.ActionType)
+            {
+                case "Attack":
+                case "Attack+Status":
+                case "LifeSteal":
+                    if (planned != null)
+                        hits.Add(new IntentExpectedHit(planned.EntityId ?? default(BattleEntityId), new DamageAction
+                        {
+                            Source = self, Target = planned, BaseDamage = self.Attack.FinalValue, Multiplier = d.Value,
+                            PenetrationRate = d.ActionType == "Attack" ? d.PenetrationRate : 0,
+                            IsEnemyAttack = true, IsDirectAttack = d.ActionType == "Attack"
+                        }.CalculateDamage(ctx)));
+                    break;
+                case "Execute":
+                    if (planned != null)
+                        hits.Add(new IntentExpectedHit(planned.EntityId ?? default(BattleEntityId), AtOrBelowHpPct(planned, (int)d.Value) ? planned.CurrentHP : 0));
+                    break;
+                case "AoE":
+                case "AoE+SelfDeath":
+                    foreach (var t in AreaTargetsOf(ctx, scope))
+                    {
+                        area.Add(t.EntityId ?? default(BattleEntityId));
+                        hits.Add(new IntentExpectedHit(t.EntityId ?? default(BattleEntityId), new DamageAction
+                        {
+                            Source = self, Target = t, BaseDamage = (int)d.Value, IsEnemyAttack = true
+                        }.CalculateDamage(ctx)));
+                    }
+                    break;
+                case "ApplyStatus":
+                    if (scope == IntentScope.FullArea || scope == IntentScope.MonsterArea)
+                        area.AddRange(AreaTargetsOf(ctx, scope).Select(t => t.EntityId ?? default(BattleEntityId)));
+                    break;
+                case "RemoveShield":
+                    area.AddRange(AllTargets(ctx).Select(t => t.EntityId ?? default(BattleEntityId)));
+                    break;
+                case "Summon":
+                    summons = ctx.CalculateEnemySummonAllowance(SummonRequestPerAction);
+                    break;
+            }
+        }
+
         /// <summary>예고에 대상 개체 ID를 확정하는 단일 대상 행동인가 (`RD06-I01`).</summary>
         public static bool HasSingleTarget(EnemyActionDef d)
         {

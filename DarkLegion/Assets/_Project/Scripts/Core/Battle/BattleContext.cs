@@ -316,7 +316,7 @@ namespace DarkLegion.Core
         public IntentPreview PreviewIntent(int intentId)
         {
             var entry = _intentEntries.FirstOrDefault(x => x.Intent.IntentId == intentId);
-            if (entry == null || entry.Intent.State != IntentState.Pending) return default(IntentPreview);
+            if (entry == null || entry.Intent.State != IntentState.Pending) return new IntentPreview(false, false, null, null, 0);
             bool blocked = !entry.Enemy.Statuses.CanUseAbility
                 || (entry.Intent.Category == IntentCategory.DirectAttack && !entry.Enemy.Statuses.CanDirectAttack);
             bool valid = false;
@@ -325,7 +325,10 @@ namespace DarkLegion.Core
                 var id = entry.Intent.TargetId;
                 valid = EnemyAi.Candidates(this, entry.Enemy, entry.Def).Any(u => u.EntityId.Equals(id));
             }
-            return new IntentPreview(valid, blocked);
+            var hits = new System.Collections.Generic.List<IntentExpectedHit>();
+            var area = new System.Collections.Generic.List<BattleEntityId>();
+            EnemyAi.Preview(this, entry.Enemy, entry.Def, valid ? entry.Intent.TargetId : null, entry.Intent.Scope, hits, area, out int summons);
+            return new IntentPreview(valid, blocked, hits, area, summons);
         }
 
         private void AddIntent(RuntimeEnemy enemy, EnemyActionDef source, IntentState state, int repeatIndex = 1)
@@ -339,7 +342,7 @@ namespace DarkLegion.Core
             var intent = new EnemyIntent(++_lastIntentId, Turn, _intentEntries.Count + 1, enemy.EntityId ?? default(BattleEntityId),
                 disabled ? null : def.ActionId, category, state, target?.EntityId, disabled ? 0 : def.Value,
                 disabled ? 0f : def.PenetrationRate, disabled ? IntentScope.None : EnemyAi.ScopeOf(def),
-                st.Item1, st.Item2, st.Item3, st.Item4, !disabled && def.ActionType == "Summon" ? 1 : 0,
+                st.Item1, st.Item2, st.Item3, st.Item4, !disabled && def.ActionType == "Summon" ? EnemyAi.SummonRequestPerAction : 0,
                 disabled ? 1 : System.Math.Max(1, def.RepeatCount), repeatIndex);
             _intentEntries.Add(new IntentEntry { Intent = intent, Enemy = enemy, Def = def });
             if (Events.HasActiveJu && !IsReadOnlyCallback)

@@ -29,6 +29,15 @@ namespace DarkLegion.Core
         None = 5
     }
 
+    /// <summary>예상 피해 한 건: 대상과 계산 피해(방어·Weak·Vulnerable·피해 감소 반영, Shield 흡수 전).</summary>
+    public readonly struct IntentExpectedHit
+    {
+        public BattleEntityId TargetId { get; }
+        public int Damage { get; }
+
+        internal IntentExpectedHit(BattleEntityId targetId, int damage) { TargetId = targetId; Damage = damage; }
+    }
+
     /// <summary>현재 상태 기준 조회 값 (`RD06-§9.2` 2번). 저장하지 않으며 조회는 상태·난수를 바꾸지 않는다.</summary>
     public readonly struct IntentPreview
     {
@@ -37,9 +46,20 @@ namespace DarkLegion.Core
         /// <summary>지금 상태로는 실행 직전 행동 차단에 걸리는가 (Stun 전체, Bind 직접 공격).</summary>
         public bool WillBeBlocked { get; }
 
-        internal IntentPreview(bool targetStillValid, bool willBeBlocked)
+        /// <summary>지금 상태로 실행하면 입힐 예상 피해 (단일은 예고 대상, 광역은 범위 안 대상 전체). 피해 없는 행동은 빈 목록.</summary>
+        public System.Collections.Generic.IReadOnlyList<IntentExpectedHit> ExpectedHits { get; }
+        /// <summary>광역·전체 효과의 지금 예상 대상 (피해가 없는 광역 상태 부여 포함). 단일·자기 측 행동은 빈 목록.</summary>
+        public System.Collections.Generic.IReadOnlyList<BattleEntityId> AreaTargets { get; }
+        /// <summary>소환 행동의 지금 예상 성공 수 `min(N, K, 예산)` (`RD04-M01·Q12`). 소환이 아니면 0.</summary>
+        public int ExpectedSummons { get; }
+
+        internal IntentPreview(bool targetStillValid, bool willBeBlocked,
+            System.Collections.Generic.IList<IntentExpectedHit> hits, System.Collections.Generic.IList<BattleEntityId> area, int summons)
         {
             TargetStillValid = targetStillValid; WillBeBlocked = willBeBlocked;
+            ExpectedHits = new System.Collections.ObjectModel.ReadOnlyCollection<IntentExpectedHit>(hits ?? new IntentExpectedHit[0]);
+            AreaTargets = new System.Collections.ObjectModel.ReadOnlyCollection<BattleEntityId>(area ?? new BattleEntityId[0]);
+            ExpectedSummons = summons;
         }
     }
 
