@@ -141,6 +141,7 @@ namespace DarkLegion.Core
                             Run(_main.Dequeue());
                             FlushDeath();
                             FlushTrigger();
+                            _context.CheckBossPhases(); // 피해 묶음·사망 처리가 끝난 뒤 (RD16 §9)
                         }
                         if (!EmergencyStopped)
                         {

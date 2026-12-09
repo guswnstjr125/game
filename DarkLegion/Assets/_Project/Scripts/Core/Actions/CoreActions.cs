@@ -38,6 +38,8 @@ namespace DarkLegion.Core
         internal bool IsEnemyAttack;
         internal AttackSequence AttackSequence;
         public bool IsExecute;
+        /// <summary>공식 처형 (`RD16 §8`): 일반 피해 공식 없이 대상 HP를 0으로. Shield·DEF 무관, 반격은 적용 전에 확정(직접 공격 경로 유지).</summary>
+        internal bool SetHpToZero;
         public StatusType? DotType;
         /// <summary>
         /// 이 피해를 낸 카드. 카드가 직접 넣은 피해에만 채운다.
@@ -233,7 +235,7 @@ namespace DarkLegion.Core
                     context.PendingDeathCrownDamage = 0;
                 }
 
-                int d1 = CalculateDamageCore(context, baseDamage);
+                int d1 = SetHpToZero ? System.Math.Max(0, Target.CurrentHP) : CalculateDamageCore(context, baseDamage);
                 int d2 = isDirectAttack ? CalculateCounterDamage(context) : 0;
 
                 // 3. 피해 묶음 {B1, B2} 적용 — 두 피해 모두 사망 확정보다 앞선다 (`RD05-C05`·`C06`·`C07`, `T5-11`·`T5-12`)
@@ -243,7 +245,7 @@ namespace DarkLegion.Core
 
                 LastDealt = ApplyDamageToUnit(
                     context, Source, Target, d1,
-                    IgnoreShield, IsStatusTick, DotType, IsEnemyAttack, AttributionCardId);
+                    IgnoreShield || SetHpToZero, IsStatusTick, DotType, IsEnemyAttack, AttributionCardId);
                 bool targetWillDie = !targetWasConfirmedBefore && Target.CurrentHP <= 0;
 
                 int? b1EventSeq = null;

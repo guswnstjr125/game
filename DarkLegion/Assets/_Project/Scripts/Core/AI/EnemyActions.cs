@@ -110,6 +110,7 @@ namespace DarkLegion.Core
             {
                 case "Attack":
                 case "Execute":
+                case "Execution":
                     return IntentKind.SingleAttack;
                 case "Attack+Status":
                     return IntentKind.Special; // 피해 + 디버프, 두 칸에 걸치면 특수 (`21` §8, D-52)
@@ -193,7 +194,8 @@ namespace DarkLegion.Core
         {
             switch (d.ActionType)
             {
-                case "Attack": return IntentCategory.DirectAttack;
+                case "Attack":
+                case "Execution": return IntentCategory.DirectAttack;
                 case "Attack+Status":
                 case "Execute":
                 case "LifeSteal": return IntentCategory.SingleSpecial;
@@ -278,12 +280,18 @@ namespace DarkLegion.Core
                         {
                             Source = self, Target = planned, BaseDamage = self.Attack.FinalValue, Multiplier = d.Value,
                             PenetrationRate = d.ActionType == "Attack" ? d.PenetrationRate : 0,
-                            IsEnemyAttack = true, IsDirectAttack = d.ActionType == "Attack"
+                            IsEnemyAttack = true, IsDirectAttack = IsDirectAttackDef(d)
                         }.CalculateDamage(ctx)));
                     break;
                 case "Execute":
                     if (planned != null)
                         hits.Add(new IntentExpectedHit(planned.EntityId ?? default(BattleEntityId), AtOrBelowHpPct(planned, (int)d.Value) ? planned.CurrentHP : 0));
+                    break;
+                case "Execution":
+                    if (planned != null)
+                        hits.Add(new IntentExpectedHit(planned.EntityId ?? default(BattleEntityId),
+                            planned is RuntimeMonster && planned.CurrentHP > 0 && planned.CurrentHP * 2 <= planned.MaxHP.FinalValue ? planned.CurrentHP
+                            : new DamageAction { Source = self, Target = planned, BaseDamage = self.Attack.FinalValue, Multiplier = d.Value, PenetrationRate = d.PenetrationRate, IsEnemyAttack = true, IsDirectAttack = true }.CalculateDamage(ctx)));
                     break;
                 case "AoE":
                 case "AoE+SelfDeath":
@@ -317,11 +325,15 @@ namespace DarkLegion.Core
                 case "Attack":
                 case "Attack+Status":
                 case "Execute":
+                case "Execution":
                 case "LifeSteal": return true;
                 case "ApplyStatus": return d.Target != "Self" && d.Target != "All";
                 default: return false;
             }
         }
+
+        /// <summary>직접 공격 행동 (Bind 제한·도발·보스 본체 제한 대상). 처형은 특수 직접 공격이다 (`RD16 §8`).</summary>
+        public static bool IsDirectAttackDef(EnemyActionDef d) => d.ActionType == "Attack" || d.ActionType == "Execution";
 
         private static int Appearance(RuntimeUnit u) => u.EntityId?.Sequence ?? int.MaxValue;
 
@@ -331,7 +343,7 @@ namespace DarkLegion.Core
         /// </summary>
         internal static List<RuntimeUnit> Candidates(BattleContext ctx, RuntimeEnemy self, EnemyActionDef d)
         {
-            bool direct = d.ActionType == "Attack";
+            bool direct = IsDirectAttackDef(d);
             var list = ctx.Allies.Where(a => a != null && a.IsTargetable).Cast<RuntimeUnit>().OrderBy(Appearance).ToList();
             bool includePlayer = true;
             if (direct && self.IsBoss && ctx.Allies.Any(a => a != null && !a.IsDead)) includePlayer = false; // 필터 3 (RD04-T03)
@@ -483,6 +495,22 @@ namespace DarkLegion.Core
                         ? BossBasicAttackTarget(ctx, d.Target)
                         : SingleTarget(ctx, d.Target));
                     if (target != null)
+                        Hit(ctx, self, target, d.Value, d.PenetrationRate, isDirectAttack: true, eventSource: BattleEventSource.DirectAttack);
+                    break;
+                }
+                case "Execution":
+                {
+                    // 공식 처형 (`RD16 §8`): 실행 시점 HP×2 ≤ 최대 HP인 아군 몬스터만. 아니면 같은 단계의 일반 직접 공격. 플레이어는 대상이 아니다.
+                    var target = forced ?? (self.IsBoss ? BossBasicAttackTarget(ctx, d.Target) : SingleTarget(ctx, d.Target));
+                    if (target == null) break;
+                    if (target is RuntimeMonster && target.CurrentHP > 0 && target.CurrentHP * 2 <= target.MaxHP.FinalValue)
+                        ctx.Queue.EnqueueMain(new DamageAction
+                        {
+                            Source = self, Target = target, BaseDamage = target.CurrentHP, SetHpToZero = true, IgnoreShield = true,
+                            IgnoreDefense = true, IsDirectAttack = true, IsEnemyAttack = true,
+                            EventSource = BattleEventSource.DirectAttack
+                        });
+                    else
                         Hit(ctx, self, target, d.Value, d.PenetrationRate, isDirectAttack: true, eventSource: BattleEventSource.DirectAttack);
                     break;
                 }

@@ -149,6 +149,10 @@ namespace DarkLegion.Core
         private int _prevCycleIndex;
         private bool _onceConsumed;
         private bool _prevOnceConsumed;
+        // 공식 5층 보스 방식 (RD16 §9): "PhaseAoE" 단계가 있는 패턴만. 페이즈는 피해 묶음 뒤 1회 전환, 패턴 위치는 초기화하지 않는다.
+        private readonly bool _official;
+        private readonly int _areaDamage;
+        private bool _area1Used, _area2Used, _prevArea1Used, _prevArea2Used;
 
         public int Phase { get; private set; } = 1;
 
@@ -156,6 +160,18 @@ namespace DarkLegion.Core
         {
             _bossId = bossEnemyId;
             _steps = steps.ToList();
+            var area = _steps.FirstOrDefault(s => s.Action == "PhaseAoE");
+            _official = area != null;
+            _areaDamage = area?.Damage ?? 0;
+        }
+
+        /// <summary>공식 페이즈 2 경계 (`RD16 §9`): 현재 HP × 2 ≤ 최대 HP, 전투당 1회, 사망 시 전환 없음. 전환하면 true.</summary>
+        public bool TryAdvancePhase(RuntimeEnemy self)
+        {
+            if (!_official || Phase >= 2 || self.IsDead || self.CurrentHP <= 0) return false;
+            if (self.CurrentHP * 2 > self.MaxHP.FinalValue) return false;
+            Phase = 2;
+            return true;
         }
 
         public static int PhaseForHp(int currentHp, int maxHp)
@@ -169,7 +185,7 @@ namespace DarkLegion.Core
         public IReadOnlyList<EnemyActionDef> Decide(RuntimeEnemy self, out int? phaseChanged)
         {
             phaseChanged = null;
-            int target = PhaseForHp(self.CurrentHP, self.MaxHP.FinalValue);
+            int target = _official ? Phase : PhaseForHp(self.CurrentHP, self.MaxHP.FinalValue);
             if (target > Phase)
             {
                 Phase = target;
@@ -179,9 +195,12 @@ namespace DarkLegion.Core
             }
             _prevCycleIndex = _cycleIndex;
             _prevOnceConsumed = _onceConsumed;
+            _prevArea1Used = _area1Used;
+            _prevArea2Used = _area2Used;
             if (!self.Statuses.CanUseAbility) return null;
 
-            var phaseSteps = _steps.Where(s => s.Phase == Phase).ToList();
+            int tablePhase = _official ? 1 : Phase;
+            var phaseSteps = _steps.Where(s => s.Phase == tablePhase).ToList();
             if (phaseSteps.Count == 0) return null;
             int length = phaseSteps.Max(s => s.TurnIndex) + 1;
             int index = _cycleIndex % length;
@@ -193,7 +212,30 @@ namespace DarkLegion.Core
                 if (_onceConsumed) chosen = chosen.Where(s => !s.OnceOnPhaseEnter);
                 _onceConsumed = true;
             }
-            return chosen.SelectMany(s => s.ToActions(_bossId)).ToList();
+            if (!_official) return chosen.SelectMany(s => s.ToActions(_bossId)).ToList();
+            var result = new List<EnemyActionDef>();
+            foreach (var s in chosen)
+            {
+                if (s.Action == "PhaseAoE" || s.Action == "SingleAttack")
+                {
+                    // 광역 자리: 페이즈 1은 광역 단계에서, 페이즈 2는 소환이 아닌 다음 기본 공격 하나를 대체 (RD16 §9). 단계는 늘리지 않는다.
+                    bool area = false;
+                    if (Phase == 1 && !_area1Used && s.Action == "PhaseAoE") { _area1Used = true; area = true; }
+                    else if (Phase == 2 && !_area2Used) { _area2Used = true; area = true; }
+                    if (area)
+                    {
+                        result.Add(new EnemyActionDef { ActionId = $"{_bossId}:P{Phase}:Area", ActionType = "AoE", Value = _areaDamage, Target = "All" });
+                        continue;
+                    }
+                    if (s.Action == "PhaseAoE")
+                    {
+                        result.Add(new EnemyActionDef { ActionId = $"{_bossId}:P{Phase}T{s.TurnIndex}:SingleAttack", ActionType = "Attack", Value = 1, Target = s.TargetRule });
+                        continue;
+                    }
+                }
+                result.AddRange(s.ToActions(_bossId));
+            }
+            return result;
         }
 
         /// <summary>확정한 행동을 실행하지 못했을 때(그 사이 Bind·Stun) 사이클 위치를 결정 전으로 되돌린다.</summary>
@@ -201,6 +243,8 @@ namespace DarkLegion.Core
         {
             _cycleIndex = _prevCycleIndex;
             _onceConsumed = _prevOnceConsumed;
+            _area1Used = _prevArea1Used;
+            _area2Used = _prevArea2Used;
         }
     }
 }
