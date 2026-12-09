@@ -55,6 +55,22 @@ namespace DarkLegion.Core
             return result < 1 ? 1 : result;
         }
 
+        /// <summary>
+        /// 반격(상호 피해) 계산 (`RD-05` `RD05-D06`, `U05-1 A`, `T5-17`·`T5-53`).
+        /// 반격자 ATK가 0 이하면 0을 반환하며 최소 1을 적용하지 않는다. 그 외에는 일반 공격 공식을 사용한다.
+        /// </summary>
+        public static int CounterDamage(DamageRequest r)
+        {
+            if (r.BaseDamage <= 0) return 0;
+            return AttackDamage(r);
+        }
+
+        /// <summary>반사 고정 피해 (`RD-05` `RD05-C04`·`C11`). DEF·Weak·Vulnerable 미적용.</summary>
+        public static int ReflectDamage(int amount)
+        {
+            return amount < 0 ? 0 : amount;
+        }
+
         /// <summary>Burn·Poison 틱: 스택 값 그대로. DEF·Weak·Vulnerable 미적용 (D-01).</summary>
         public static int TickDamage(int stacks)
         {

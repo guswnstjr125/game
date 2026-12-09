@@ -97,6 +97,8 @@ namespace DarkLegion.Core
                 var captured = sub;
                 var capturedInfo = info;
                 var existing = action.ExecutionQualification; // 액션이 이미 가진 자격은 보존하고 출처 자격과 모두 충족해야 한다
+                if (captured.Source != null && captured.EffectClass != TriggerEffectClass.Death && action.QualificationSource == null)
+                    action.QualificationSource = captured.Source;
                 action.ExecutionQualification = existing == null
                     ? (System.Func<BattleContext, bool>)(c => IsExecutionQualified(captured, capturedInfo))
                     : c => existing(c) && IsExecutionQualified(captured, capturedInfo);

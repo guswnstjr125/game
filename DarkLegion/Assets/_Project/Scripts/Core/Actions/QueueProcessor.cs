@@ -193,8 +193,10 @@ namespace DarkLegion.Core
                 EmergencyCleanup($"execute attempts > {BattleLimits.MaxExecutePerProcess}");
                 return;
             }
+            bool disqualified = false;
             if (!action.IsCancelled && action.ExecutionQualification != null && !action.ExecutionQualification(_context))
             {
+                disqualified = true;
                 action.Cancel(); // 실행 자격 상실: 그 효과만 실행하지 않는다 (`RD05-X11`)
             }
             // 자격 검사 콜백이 중첩 Process·한도 초과로 비상 중단을 일으켰다면 아직 시작하지 않은 이 행동은 실행하지 않는다.
@@ -205,7 +207,10 @@ namespace DarkLegion.Core
                 if (EmergencyStopped) return; // 로그 콜백이 비상 중단을 일으켰다면 취소 진단을 더하지 않는다
                 if (_context.Events.HasActiveJu)
                 {
-                    int? cause = action.CauseEventSequence ?? _context.Events.CurrentCauseSequence;
+                    // RD05-X11: 출처 사망으로 자격을 잃어 취소된 경우 원인은 그 개체의 사망 확정 사건이다.
+                    int? cause = (disqualified ? action.QualificationSource?.DeathEventSequence : null)
+                        ?? action.CauseEventSequence
+                        ?? _context.Events.CurrentCauseSequence;
                     _context.Events.RecordEvent(
                         stage: cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
                         kind: BattleEventKind.Diagnostic,

@@ -30,6 +30,9 @@ namespace DarkLegion.Core
         /// </summary>
         public System.Func<BattleContext, bool> ExecutionQualification { get; set; }
 
+        /// <summary>실행 자격의 전장 개체 출처 (`RD05-X11`). 출처 사망으로 취소될 때 취소 진단의 원인 사건을 사망 확정으로 연결한다.</summary>
+        internal RuntimeUnit QualificationSource { get; set; }
+
         /// <summary>실행 전 취소되면 Execute를 부르지 않는다 (Before 트리거의 무효화 등).</summary>
         public bool IsCancelled { get; private set; }
 

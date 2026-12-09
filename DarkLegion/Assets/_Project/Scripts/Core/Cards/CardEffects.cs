@@ -18,8 +18,17 @@ namespace DarkLegion.Core
                     ally.Statuses.Apply(StatusType.Shield, Amount(p, "Shield"), c);
                 void BurnAttacker(BattleContext x, RuntimeEnemy enemy, RuntimeUnit target)
                 {
-                    if (target is RuntimeMonster && !enemy.IsDead)
-                        enemy.Statuses.Apply(StatusType.Burn, Amount(p, "OnHitBurn"), x);
+                    if (!(target is RuntimeMonster) || enemy.IsDead) return;
+                    int stacks = Amount(p, "OnHitBurn");
+                    x.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "BurnAttacker", b =>
+                    {
+                        if (enemy.IsDead)
+                        {
+                            b.RecordInvalidTarget("BurnAttacker", enemy);
+                            return;
+                        }
+                        enemy.Statuses.Apply(StatusType.Burn, stacks, b);
+                    }));
                 }
                 c.Triggers.EnemyAttackHit += BurnAttacker;
                 c.AfterTurnEndTicks(() => c.Triggers.EnemyAttackHit -= BurnAttacker);
@@ -51,11 +60,16 @@ namespace DarkLegion.Core
             }),
             ["BEA_SKL_004"] = Effect(CardTarget.None, (c, p) =>
             {
+                int bonus = Amount(p, "OnKillBonusDamage");
                 void OnKill(BattleContext x, RuntimeMonster attacker, RuntimeUnit target, bool killed)
                 {
                     if (!killed || x.Cards.Get(attacker.DataId)?.Class != "BEA") return;
-                    var enemies = x.Enemies.Where(e => e.IsTargetable).ToList();
-                    if (enemies.Count > 0) Damage(x, enemies[x.Random.Next(0, enemies.Count)], Amount(p, "OnKillBonusDamage"));
+                    // FIX-013-03: DeathAction 이후 Trigger 큐에서 생존 적만 선택한다(방금 사망한 대상 오선택 방지).
+                    x.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "PredatorPackOnKill", b =>
+                    {
+                        var enemies = b.Enemies.Where(e => e.IsTargetable).ToList();
+                        if (enemies.Count > 0) Damage(b, enemies[b.Random.Next(0, enemies.Count)], bonus);
+                    }));
                 }
                 c.Triggers.AllyAttacked += OnKill;
                 c.AfterTurnEndTicks(() => c.Triggers.AllyAttacked -= OnKill);
@@ -604,7 +618,8 @@ namespace DarkLegion.Core
 
         internal static void Attack(BattleContext c, RuntimeMonster ally, RuntimeUnit target, AttackSequence attackSequence)
         {
-            var targets = ally.DataId == "HOL_MON_011"
+            bool isAreaAttack = ally.DataId == "HOL_MON_011";
+            var targets = isAreaAttack
                 ? c.Enemies.Where(e => e.IsTargetable).Cast<RuntimeUnit>().ToArray()
                 : new[] { target };
             foreach (var victim in targets)
@@ -615,7 +630,11 @@ namespace DarkLegion.Core
                 else
                     c.Queue.EnqueueMain(new DamageAction
                     {
-                        Source = ally, Target = victim, IsAttack = true, AttackSequence = attackSequence,
+                        Source = ally, Target = victim, IsAttack = true,
+                        IsDirectAttack = !isAreaAttack,
+                        IsArea = isAreaAttack,
+                        EventSource = isAreaAttack ? BattleEventSource.Area : BattleEventSource.DirectAttack,
+                        AttackSequence = attackSequence,
                         BaseDamage = c.EffectiveAttack(ally),
                         Multiplier = AttackMultiplier(c, ally, victim), IgnoreShield = ally.DataId == "HOL_MON_010"
                     });
@@ -633,21 +652,40 @@ namespace DarkLegion.Core
             {
                 case "ELE_MON_005":
                 case "ELE_MON_012":
-                    Trigger(c, "BurnAttacker", x => enemy.Statuses.Apply(StatusType.Burn,
-                        MonsterAmount(x, m, "OnDamagedByAttack/ApplyStatus:Burn"), x));
+                    Trigger(c, m, "BurnAttacker", x =>
+                    {
+                        if (enemy.IsDead)
+                        {
+                            x.RecordInvalidTarget("BurnAttacker", enemy);
+                            return;
+                        }
+                        enemy.Statuses.Apply(StatusType.Burn,
+                            MonsterAmount(x, m, "OnDamagedByAttack/ApplyStatus:Burn"), x);
+                    });
                     break;
                 case "BEA_MON_005":
                 case "BEA_MON_012":
-                    c.Queue.EnqueueTrigger(new DamageAction { Source = m, Target = enemy,
-                        BaseDamage = MonsterAmount(c, m, "OnDamagedByAttack/Reflect"), IsStatusTick = true });
+                    c.Queue.EnqueueTrigger(new DamageAction
+                    {
+                        Source = m,
+                        Target = enemy,
+                        BaseDamage = MonsterAmount(c, m, "OnDamagedByAttack/Reflect"),
+                        IsReflect = true,
+                        EventSource = BattleEventSource.Reflect,
+                        QualificationSource = m,
+                        ExecutionQualification = _ => !m.IsDead
+                    });
                     break;
                 case "BEA_MON_009":
-                    int gain = System.Math.Min(6 - m.GrowthStacks, MonsterAmount(c, m, "OnDamagedByAttack/ModifyAtk"));
-                    if (gain > 0)
+                    Trigger(c, m, "ModifyAtk", x =>
                     {
-                        m.GrowthStacks += gain;
-                        m.Attack.AdditiveModifier += gain;
-                    }
+                        int gain = System.Math.Min(6 - m.GrowthStacks, MonsterAmount(x, m, "OnDamagedByAttack/ModifyAtk"));
+                        if (gain > 0)
+                        {
+                            m.GrowthStacks += gain;
+                            m.Attack.AdditiveModifier += gain;
+                        }
+                    });
                     break;
             }
         }
@@ -679,22 +717,32 @@ namespace DarkLegion.Core
                 case "BEA_MON_013":
                     var status = m.DataId == "ELE_MON_002" ? StatusType.Burn
                         : m.DataId == "BEA_MON_002" ? StatusType.Vulnerable : StatusType.Poison;
-                    Trigger(c, "MonsterAttackStatus", x =>
+                    Trigger(c, m, "MonsterAttackStatus", x =>
                     {
-                        if (!target.IsDead) target.Statuses.Apply(status, MonsterAmount(x, m, "OnAttack/ApplyStatus:" + status), x);
+                        if (target.IsDead)
+                        {
+                            x.RecordInvalidTarget("MonsterAttackStatus", target);
+                            return;
+                        }
+                        target.Statuses.Apply(status, MonsterAmount(x, m, "OnAttack/ApplyStatus:" + status), x);
                     });
                     break;
                 case "NEC_MON_004": // 역병 쥐: 공격 대상 Poison 1
                 case "NEC_MON_014": // 저주 기사: 공격 대상 Poison 1
                     int poison = Value(c, m, 1);
-                    Trigger(c, "AttackPoison", x =>
+                    Trigger(c, m, "AttackPoison", x =>
                     {
-                        if (!target.IsDead) target.Statuses.Apply(StatusType.Poison, poison, x); // 이 공격으로 죽은 대상에는 걸지 않는다
+                        if (target.IsDead)
+                        {
+                            x.RecordInvalidTarget("AttackPoison", target);
+                            return;
+                        }
+                        target.Statuses.Apply(StatusType.Poison, poison, x); // 이 공격으로 죽은 대상에는 걸지 않는다
                     });
                     break;
                 case "NEC_MON_013": // 식인 구울: 자신 HP 2 회복
                     int heal = Value(c, m, 2);
-                    Trigger(c, "CannibalHeal", x => x.Heal(m, heal));
+                    Trigger(c, m, "CannibalHeal", x => x.Heal(m, heal));
                     break;
                 case "NEC_MON_010": // 부패한 기사: 공격으로 처치하면 Crystal 1, 다음 턴 시작에 (D-70)
                     if (!killed) break;
@@ -893,6 +941,15 @@ namespace DarkLegion.Core
         private static void Trigger(BattleContext c, string label, System.Action<BattleContext> run)
         {
             c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, label, run));
+        }
+
+        private static void Trigger(BattleContext c, RuntimeUnit source, string label, System.Action<BattleContext> run)
+        {
+            c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, label, run)
+            {
+                QualificationSource = source,
+                ExecutionQualification = source == null ? (System.Func<BattleContext, bool>)null : _ => !source.IsDead
+            });
         }
     }
 }

@@ -30,7 +30,7 @@ namespace DarkLegion.Tests.EditMode
             return m;
         }
 
-        private RuntimeEnemy Enemy(int hp, int def = 0) => new RuntimeEnemy("E" + (++_id), "ENE_TEST_IDLE", hp, 5, def, false);
+        private RuntimeEnemy Enemy(int hp, int def = 0, int atk = 5) => new RuntimeEnemy("E" + (++_id), "ENE_TEST_IDLE", hp, atk, def, false);
 
         [Test]
         public void CORE_03_MidWaveCleared_NoVictory_TurnEndsThenNextWaveSpawns()
@@ -50,7 +50,8 @@ namespace DarkLegion.Tests.EditMode
             // 뼈 병사 ATK 5 − DEF 0 = 5 → 적 HP 4 → 0. 토큰은 대상이 없어 공격하지 않는다 (T5-21)
             Assert.IsTrue(w1.IsDead);
             Assert.AreEqual(BattleOutcome.None, outcome, "중간 Wave는 승리가 아니다");
-            Assert.AreEqual(8, front.CurrentHP, "턴 종료는 평소대로: Poison 2 틱 → 10 − 2");
+            // IMP-013 / RD05-C05 (T5-12): 치명 B1로 w1 처치 시 반격 5 적용(10−5=5) + 턴 종료 Poison 2 틱 → 3
+            Assert.AreEqual(3, front.CurrentHP, "반격 5 + Poison 2 틱 → 10 − 5 − 2");
             Assert.AreEqual(2, front.Statuses.Stacks(StatusType.Poison), "상태이상 유지 (`04` §11)");
             Assert.AreEqual(0, _ctx.Player.Deck.Hand.Count, "손패는 턴 종료에 버림");
 
@@ -90,7 +91,7 @@ namespace DarkLegion.Tests.EditMode
             // IMP-011: 30턴 강제 패배 제거. 중간 Wave 전멸 시 라운드 종료 후 다음 Wave (D-72).
             // 변경 전: 30턴 종료 Defeat·다음 Wave 없음. 변경 후: Defeat 없이 w2 등장.
             Ally(SlotPosition.Front, hp: 50, atk: 1);
-            var w1 = Enemy(hp: 1000);
+            var w1 = Enemy(hp: 1000, atk: 0); // IMP-013: 30턴 생존·Wave 전환 격리 검증용 ATK 0 더미
             _ctx.Field.PlaceEnemy(w1, null, _ctx);
             var w2 = Enemy(hp: 10);
             _ctx.QueueWave(w2);

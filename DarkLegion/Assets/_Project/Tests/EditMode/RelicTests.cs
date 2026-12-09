@@ -33,7 +33,13 @@ namespace DarkLegion.Tests.EditMode
 
         private static void Hit(BattleContext ctx, RuntimeUnit source, RuntimeUnit target, int dmg, bool tick = false, bool attack = false)
         {
-            ctx.Queue.EnqueueMain(new DamageAction { Source = source, Target = target, BaseDamage = dmg, IsStatusTick = tick, IsAttack = attack });
+            ctx.Queue.EnqueueMain(new DamageAction
+            {
+                Source = source, Target = target, BaseDamage = dmg,
+                IsStatusTick = tick, IsAttack = attack,
+                // FIX-013-01: EnemyAttackHit는 공식 직접 공격(IsDirectAttack)에서만 발행 (`RD05-C01`·`C09`).
+                IsDirectAttack = !tick && source is RuntimeEnemy
+            });
             ctx.Queue.Process();
         }
 
@@ -113,9 +119,11 @@ namespace DarkLegion.Tests.EditMode
             var ctx = Battle(new[] { "REL_COM_002" });
             var allies = new[] { Ally(ctx, SlotPosition.Front), Ally(ctx, SlotPosition.Middle), Ally(ctx, SlotPosition.Back) };
             var enemy = ctx.Enemies[0];
-            foreach (var t in allies.Cast<RuntimeUnit>().Concat(new[] { ctx.Player })) ctx.Queue.EnqueueMain(new DamageAction { Source = enemy, Target = t, BaseDamage = 4 });
+            // FIX-013-01: 공식 직접 피격 계약상 EnemyAttackHit는 IsDirectAttack=true에서만 발행(REL_COM_002 광역 이관은 IMP-077).
+            foreach (var t in allies.Cast<RuntimeUnit>().Concat(new[] { ctx.Player }))
+                ctx.Queue.EnqueueMain(new DamageAction { Source = enemy, Target = t, BaseDamage = 4, IsDirectAttack = true });
             ctx.Queue.Process();
-            Assert.AreEqual(4, enemy.Statuses.Stacks(StatusType.Poison), "광역 4명 → 4");
+            Assert.AreEqual(4, enemy.Statuses.Stacks(StatusType.Poison), "직접 피격 4건 → 4");
 
             var other = ctx.Enemies[1];
             Hit(ctx, null, other, 999, tick: true); // 공격자가 먼저 죽었다
@@ -209,8 +217,8 @@ namespace DarkLegion.Tests.EditMode
             front.Statuses.Apply(StatusType.Burn, 1, ctx);
             int hp = front.CurrentHP;
             ctx.EndPlayerTurn();
-            // ATK 3 + 1 = 4 − DEF 1 = 3, 턴 종료 Burn 1 틱 → 4 (T5-21)
-            Assert.AreEqual(hp - 3 - 1, front.CurrentHP);
+            // IMP-013 / RD05-C02: 아군 공격(ATK 3+1 − DEF 1 = 3) + 적 공격 시 아군 반격(3) + 턴 종료 Burn 1 틱 → 7
+            Assert.AreEqual(hp - 3 - 3 - 1, front.CurrentHP);
         }
 
         // ---------- REL_UNC_003 맹수의 발톱 (D-76) ----------
@@ -272,10 +280,11 @@ namespace DarkLegion.Tests.EditMode
             var enemy = ctx.Enemies[0];
             Hit(ctx, enemy, allies[0], 4);
             Assert.AreEqual(1, enemy.Statuses.Stacks(StatusType.Poison), "피해 1건마다 Poison 1");
+            // FIX-013-01: 공식 직접 피격 계약상 EnemyAttackHit는 IsDirectAttack=true에서만 발행(REL_COM_002 광역 이관은 IMP-077).
             foreach (var t in allies.Skip(1).Cast<RuntimeUnit>().Concat(new[] { ctx.Player }))
-                ctx.Queue.EnqueueMain(new DamageAction { Source = enemy, Target = t, BaseDamage = 4 });
+                ctx.Queue.EnqueueMain(new DamageAction { Source = enemy, Target = t, BaseDamage = 4, IsDirectAttack = true });
             ctx.Queue.Process();
-            Assert.AreEqual(4, enemy.Statuses.Stacks(StatusType.Poison), "광역 4명 → 4");
+            Assert.AreEqual(4, enemy.Statuses.Stacks(StatusType.Poison), "직접 피격 4건 → 4");
         }
 
         [Test]

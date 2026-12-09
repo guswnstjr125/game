@@ -428,10 +428,12 @@ namespace DarkLegion.Tests.EditMode
             Enemy(SlotPosition.Front, hp: 50);
             g.CurrentHP = 10;
             EndRoundNow();
-            Assert.AreEqual(12, g.CurrentHP, "10 + 2");
+            // IMP-013 / RD05-C02: 적(ATK 5) 반격 4(5−DEF 1) → 10−4=6, 공격 시 회복 +2 → 8
+            Assert.AreEqual(8, g.CurrentHP, "10 − 반격 4 + 회복 2");
 
             _ctx.StartPlayerTurn();
             g.CurrentHP = 17;
+            g.Statuses.Apply(StatusType.Shield, 4, _ctx); // 반격 4를 보호막으로 흡수해 최대 HP 18 상한 검증
             EndRoundNow();
             Assert.AreEqual(18, g.CurrentHP, "최대 HP 18을 넘지 않는다");
         }
@@ -445,7 +447,8 @@ namespace DarkLegion.Tests.EditMode
             BeginRound(); // X는 턴 시작 초기화 이후에 부여한다
             g.ExtraActionsThisTurn = 1;
             _ctx.EndPlayerTurn();
-            Assert.AreEqual(14, g.CurrentHP, "공격 2회 × 회복 2");
+            // IMP-013 / RD05-C02: 공격 2회 × (반격 −4 + 회복 +2) → 10−4=6
+            Assert.AreEqual(6, g.CurrentHP, "공격 2회 × (반격 −4 + 회복 2)");
             Assert.AreEqual(50 - 2 * 5, e.CurrentHP, "ATK 5 − DEF 0 = 5, 두 번 (T5-21)");
         }
 

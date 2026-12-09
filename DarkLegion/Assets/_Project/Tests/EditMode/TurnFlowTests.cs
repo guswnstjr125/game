@@ -149,7 +149,8 @@ namespace DarkLegion.Tests.EditMode
             _ctx.Queue.EnqueueMain(new DamageAction { Target = front, BaseDamage = 99 });
             _ctx.Queue.Process();
             _ctx.EndPlayerTurn();
-            Assert.AreEqual(10 - 8, back.CurrentHP);
+            // IMP-013 / RD05-C02: back 공격 시 반격 8(10−8=2) + 적 단일 공격 8(2−8=-6)
+            Assert.AreEqual(10 - 8 - 8, back.CurrentHP);
         }
 
         [Test]
@@ -178,7 +179,8 @@ namespace DarkLegion.Tests.EditMode
             _ctx.StartPlayerTurn();
             _ctx.EndPlayerTurn();
             Assert.AreEqual(80, _ctx.Player.CurrentHP);
-            Assert.AreEqual(20 - 8, a.CurrentHP, "8 − DEF 0");
+            // IMP-013 / RD05-C02: 아군 공격 시 반격 8 + 적 단일 공격 8 → 20−16=4
+            Assert.AreEqual(20 - 8 - 8, a.CurrentHP, "반격 8 + 적 공격 8 − DEF 0");
         }
 
         [Test]
@@ -198,8 +200,9 @@ namespace DarkLegion.Tests.EditMode
             Enemy("ENE_TEST_AOE4", SlotPosition.Front);
             _ctx.StartPlayerTurn();
             _ctx.EndPlayerTurn();
-            Assert.AreEqual(20 - 4, a.CurrentHP, "광역 4 − DEF 0");
-            Assert.AreEqual(16, b.CurrentHP);
+            // IMP-013 / RD05-C02: 아군 공격 시 적(ATK 5) 반격 5 + 광역 4(반격 없음) → 20−9=11
+            Assert.AreEqual(20 - 5 - 4, a.CurrentHP, "반격 5 + 광역 4 − DEF 0");
+            Assert.AreEqual(11, b.CurrentHP);
             Assert.AreEqual(76, _ctx.Player.CurrentHP);
         }
 
@@ -212,8 +215,8 @@ namespace DarkLegion.Tests.EditMode
             Enemy("ENE_1F_GHO_002", SlotPosition.Front, atk: 6);
             _ctx.StartPlayerTurn();
             _ctx.EndPlayerTurn();
-            // 독물기: ATK×0.5 = 3 − DEF 0 = 3, Poison 2 → 턴 종료 틱 2
-            Assert.AreEqual(20 - 3 - 2, a.CurrentHP);
+            // IMP-013 / RD05-C02: 아군 공격 반격 6 + 독물기(ATK×0.5=3, 특수라 반격 없음) + Poison 2 틱 → 20−6−3−2=9
+            Assert.AreEqual(20 - 6 - 3 - 2, a.CurrentHP);
             Assert.AreEqual(2, a.Statuses.Stacks(StatusType.Poison));
         }
 
