@@ -46,6 +46,135 @@ namespace DarkLegion.Tests.EditMode
             return m;
         }
 
+        [Test]
+        public void Fix015_01_PendingLegacyWaveKeepsItsPlaceInTheEnemyBudget()
+        {
+            var active = Enumerable.Range(1, 4).Select(i => NewEnemy($"E{i}")).ToArray();
+            var waiting = Enumerable.Range(1, 6).Select(i => NewEnemy($"W{i}")).ToArray();
+            _ctx.InitializeEnemyFormation(active);
+            _ctx.QueueWave(waiting.Take(4).ToArray());
+            _ctx.QueueWave(waiting.Skip(4).ToArray());
+            _ctx.ExecuteJudgment(new JudgmentInputRecord("VacateEnemySlot", active[0].EntityId),
+                c => c.Queue.EnqueueMain(new DamageAction { Target = active[0], BaseDamage = 99 }),
+                JudgmentInputKind.System);
+
+            Assert.AreEqual(4, _ctx.TotalSpawnedNonBossEnemies);
+            Assert.AreEqual(0, _ctx.RemainingEnemySummonBudget);
+            Assert.IsFalse(_ctx.TrySummonEnemy(active[1], NewEnemy("Extra")));
+            foreach (var enemy in active.Skip(1))
+                _ctx.Queue.EnqueueMain(new DamageAction { Target = enemy, BaseDamage = 99 });
+            _ctx.EndRound();
+
+            Assert.AreEqual(8, _ctx.TotalSpawnedNonBossEnemies);
+            Assert.AreEqual(2, _ctx.PendingEnemyCount);
+            CollectionAssert.AreEqual(waiting.Take(4).ToArray(), _ctx.Enemies);
+            _ctx.StartPlayerTurn();
+            foreach (var enemy in waiting.Take(4))
+                _ctx.Queue.EnqueueMain(new DamageAction { Target = enemy, BaseDamage = 99 });
+            _ctx.EndRound();
+
+            Assert.AreEqual(10, _ctx.TotalSpawnedNonBossEnemies);
+            Assert.AreEqual(0, _ctx.PendingEnemyCount);
+            CollectionAssert.AreEqual(waiting.Skip(4).ToArray(), _ctx.Enemies);
+        }
+
+        [Test]
+        public void Fix015_02_ReserveEntryPlacedByAnotherSessionStopsInsteadOfWinning()
+        {
+            var active = Enumerable.Range(1, 4).Select(i => NewEnemy($"E{i}")).ToArray();
+            var waiting = NewEnemy("Q1");
+            _ctx.InitializeEnemyFormation(active.Append(waiting).ToArray());
+            var other = new BattleContext(99);
+            Assert.IsTrue(other.Field.PlaceEnemy(waiting, null, other));
+
+            var batch = _ctx.ExecuteJudgment(new JudgmentInputRecord("ClearEnemyField", _ctx.Player.EntityId),
+                c => c.Queue.EnqueueMain(DamageGroupAction.CreateArea(c.Player, TeamType.Enemy, baseDamage: 99)),
+                JudgmentInputKind.System);
+
+            Assert.AreEqual(JudgmentResultCode.EmergencyStopped, batch.ResultCode);
+            Assert.AreEqual(4, _ctx.TotalSpawnedNonBossEnemies);
+            Assert.IsFalse(batch.Events.Any(e => e.Kind == BattleEventKind.UnitSummoned));
+            Assert.AreEqual(1, _ctx.EnemyReserveQueueCount);
+            Assert.AreEqual(1, _ctx.Field.ReservedEnemySlotCount);
+            _ctx.CloseSession();
+            Assert.AreEqual(0, _ctx.EnemyReserveQueueCount);
+            Assert.AreEqual(0, _ctx.Field.ReservedEnemySlotCount);
+        }
+
+        [Test]
+        public void Fix015_04_NestedProcessDoesNotReinforceDuringOuterAction()
+        {
+            var active = Enumerable.Range(1, 4).Select(i => NewEnemy($"E{i}")).ToArray();
+            var waiting = NewEnemy("Q1");
+            _ctx.InitializeEnemyFormation(active.Append(waiting).ToArray());
+            bool observedDuringOuterAction = false;
+
+            _ctx.ExecuteJudgment(new JudgmentInputRecord("NestedProcess", active[0].EntityId),
+                c => c.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "Nested", x =>
+                {
+                    x.Queue.EnqueueMain(new DamageAction { Target = active[0], BaseDamage = 99 });
+                    x.Queue.Process();
+                    observedDuringOuterAction = waiting.EntityId.HasValue;
+                })), JudgmentInputKind.System);
+
+            Assert.IsFalse(observedDuringOuterAction);
+            Assert.IsTrue(waiting.EntityId.HasValue);
+        }
+
+        [Test]
+        public void Fix015_03_DefeatWaitsForReinforcementAndItsDerivedActions()
+        {
+            var active = Enumerable.Range(1, 4).Select(i => NewEnemy($"E{i}")).ToArray();
+            var first = NewEnemy("Q1");
+            var second = NewEnemy("Q2");
+            _ctx.InitializeEnemyFormation(active.Append(first).Append(second).Append(NewEnemy("Q3")).ToArray());
+            _ctx.Triggers.Register(TriggerEventKind.EnemySpawned, TriggerEffectClass.Other, null, (c, info) =>
+                ReferenceEquals(info.Subject, first)
+                    ? new EffectAction(BattleActionType.Trigger, "FatalAppearance", x =>
+                    {
+                        x.Queue.EnqueueMain(new DamageAction { Target = x.Player, BaseDamage = 99 });
+                        x.Queue.EnqueueMain(new DamageAction { Target = active[1], BaseDamage = 99 });
+                    })
+                    : null);
+
+            var batch = _ctx.ExecuteJudgment(new JudgmentInputRecord("FatalAppearance", active[0].EntityId),
+                c => c.Queue.EnqueueMain(new DamageAction { Target = active[0], BaseDamage = 99 }),
+                JudgmentInputKind.System);
+
+            Assert.AreEqual(JudgmentResultCode.BattleEndedDefeat, batch.ResultCode);
+            Assert.IsTrue(second.EntityId.HasValue);
+            Assert.AreEqual(1, _ctx.EnemyReserveQueueCount);
+            Assert.AreEqual(0, _ctx.Field.ReservedEnemySlotCount);
+        }
+
+        [Test]
+        public void Fix015_04_RejectsMixedReserveFormationBeforePlacingEnemies()
+        {
+            _ctx.SetPendingEnemyQueueCount(1);
+            var formation = Enumerable.Range(1, 5).Select(i => NewEnemy($"E{i}")).ToArray();
+
+            Assert.Throws<InvalidOperationException>(() => _ctx.InitializeEnemyFormation(formation));
+            Assert.AreEqual(0, _ctx.TotalSpawnedNonBossEnemies);
+            Assert.AreEqual(1, _ctx.PendingReserveEnemyCount);
+            Assert.IsEmpty(_ctx.Enemies);
+        }
+
+        [Test]
+        public void Fix015_01_InvalidLegacyWaveRemainsPendingAndEndRoundReportsEmergency()
+        {
+            var active = NewEnemy("E1");
+            var waiting = NewEnemy("W1");
+            _ctx.InitializeEnemyFormation(new[] { active });
+            _ctx.QueueWave(waiting);
+            var other = new BattleContext(99);
+            Assert.IsTrue(other.Field.PlaceEnemy(waiting, null, other));
+            _ctx.Queue.EnqueueMain(new DamageAction { Target = active, BaseDamage = 99 });
+
+            Assert.AreEqual(BattleOutcome.EmergencyStopped, _ctx.EndRound());
+            Assert.AreEqual(1, _ctx.PendingEnemyCount);
+            Assert.AreEqual(1, _ctx.TotalSpawnedNonBossEnemies);
+        }
+
         private static RuntimeEnemy NewEnemy(string id, int hp = 10, int atk = 3, int def = 0, string dataId = "ENE_1F_GHO_001", bool isBoss = false)
         {
             return new RuntimeEnemy(id, dataId, hp, atk, def, isBoss);

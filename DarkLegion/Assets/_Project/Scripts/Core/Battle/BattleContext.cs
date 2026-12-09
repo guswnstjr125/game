@@ -128,6 +128,8 @@ namespace DarkLegion.Core
                 {
                     execute(this);
                     Queue.Process();
+                    if (!Queue.EmergencyStopped && _pendingChoice == null && !VerifyReinforcementInvariants(out var failure))
+                        Queue.EmergencyCleanup(failure);
                     bool playerDeadOrZero = Player != null && (Player.IsDead || Player.CurrentHP <= 0);
                     bool hasCombatContext = hadCombatants || (Player != null && HasAnyEnemyRecord());
                     if (ChoiceEmergencyStopped || playerDeadOrZero || (hasCombatContext && !Queue.HasPendingActions))
@@ -861,11 +863,11 @@ namespace DarkLegion.Core
         /// <summary>일반·정예 추가 소환 예산 `max(0, 10 − A − Q)` (`RD04-Q11`). 보스전은 예산 제외(`int.MaxValue`).</summary>
         public int RemainingEnemySummonBudget => Field.Boss != null
             ? int.MaxValue
-            : System.Math.Max(0, MaxNonBossEnemyBudget - _totalSpawnedNonBossEnemies - PendingReserveEnemyCount);
+            : System.Math.Max(0, MaxNonBossEnemyBudget - _totalSpawnedNonBossEnemies - PendingEnemyCount);
 
         /// <summary>일반·정예 전투에서 추가 소환·배치 예산이 1 이상 남아 있는지 (`RD04-Q10`·`Q11`).</summary>
         public bool HasRemainingNonBossEnemySummonBudget => Field.Boss != null
-            || (_totalSpawnedNonBossEnemies + PendingReserveEnemyCount) < MaxNonBossEnemyBudget;
+            || (_totalSpawnedNonBossEnemies + PendingEnemyCount) < MaxNonBossEnemyBudget;
 
         /// <summary>
         /// 요청 수 <paramref name="requestedCount"/>에 대해 현재 소환 가능한 성공 수를 계산한다 (`RD04-Q12`, `RD04-M01`, `T6-22`).
@@ -892,13 +894,15 @@ namespace DarkLegion.Core
             if (IsSessionClosed || IsBattleEnded)
                 throw new System.InvalidOperationException($"cannot modify pending enemy queue count after battle session {SessionId} has ended");
             if (count < 0) throw new System.ArgumentOutOfRangeException(nameof(count), count, "pending enemy queue count must be >= 0");
-            if (Field.Boss == null && _totalSpawnedNonBossEnemies + _enemyReserveQueue.Count + count > MaxNonBossEnemyBudget)
+            if (count > RemainingEnemySummonBudget + (long)_pendingReserveEnemyCount)
             {
                 throw new System.ArgumentOutOfRangeException(
                     nameof(count),
                     count,
-                    $"non-boss enemy budget exceeded: A({_totalSpawnedNonBossEnemies}) + Q({_enemyReserveQueue.Count + count}) > {MaxNonBossEnemyBudget}");
+                    $"non-boss enemy budget exceeded: A({_totalSpawnedNonBossEnemies}) + pending ({PendingEnemyCount - _pendingReserveEnemyCount + (long)count}) > {MaxNonBossEnemyBudget}");
             }
+            if (count > 0 && _enemyReserveQueue.Count > 0)
+                throw new System.InvalidOperationException("cannot mix count-only and actual enemy reserves");
             _pendingReserveEnemyCount = count;
             // RD04-Q13: 언제나 R ≤ Q 불변조건을 유지한다.
             while (Field.ReservedEnemySlotCount > PendingReserveEnemyCount)
@@ -917,9 +921,9 @@ namespace DarkLegion.Core
                 throw new System.InvalidOperationException("cannot enqueue reserve enemy during read-only callback");
             if (IsSessionClosed || IsBattleEnded)
                 throw new System.InvalidOperationException($"cannot enqueue reserve enemy after battle session {SessionId} has ended");
-            if (enemy == null || enemy.IsBoss || enemy.IsDead || Field.Boss != null) return false;
-            if (enemy.EntityId.HasValue || Enemies.Contains(enemy) || _enemyReserveSet.Contains(enemy)) return false;
-            if (_totalSpawnedNonBossEnemies + PendingReserveEnemyCount >= MaxNonBossEnemyBudget) return false;
+            if (enemy == null || enemy.IsBoss || enemy.IsDead || Field.Boss != null || _pendingReserveEnemyCount > 0) return false;
+            if (enemy.EntityId.HasValue || Enemies.Contains(enemy) || _enemyReserveSet.Contains(enemy) || IsPendingWaveEnemy(enemy)) return false;
+            if (_totalSpawnedNonBossEnemies + PendingEnemyCount >= MaxNonBossEnemyBudget) return false;
             _enemyReserveQueue.Enqueue(enemy);
             _enemyReserveSet.Add(enemy);
             return true;
@@ -958,18 +962,21 @@ namespace DarkLegion.Core
                 var e = formation[i];
                 if (e == null) throw new System.ArgumentException("enemy formation contains null entry", nameof(formation));
                 if (!seen.Add(e)) throw new System.ArgumentException($"duplicate enemy instance {e.UnitId} in formation", nameof(formation));
-                if (e.IsDead || e.EntityId.HasValue || Enemies.Contains(e) || _enemyReserveSet.Contains(e))
+                if (e.IsDead || e.EntityId.HasValue || Enemies.Contains(e) || _enemyReserveSet.Contains(e) || IsPendingWaveEnemy(e))
                     throw new System.ArgumentException($"enemy {e.UnitId} is already dead, placed, or queued", nameof(formation));
                 if (e.IsBoss) hasBoss = true;
                 else nonBossCount++;
             }
 
-            if (!hasBoss && _totalSpawnedNonBossEnemies + PendingReserveEnemyCount + nonBossCount > MaxNonBossEnemyBudget)
+            if (!hasBoss && _pendingReserveEnemyCount > 0 && nonBossCount > Field.FreeUnreservedEnemySlotCount)
+                throw new System.InvalidOperationException("cannot mix count-only and actual enemy reserves");
+
+            if (!hasBoss && _totalSpawnedNonBossEnemies + PendingEnemyCount + nonBossCount > MaxNonBossEnemyBudget)
             {
                 throw new System.ArgumentOutOfRangeException(
                     nameof(formation),
                     nonBossCount,
-                    $"non-boss enemy formation exceeds budget {MaxNonBossEnemyBudget}: A({_totalSpawnedNonBossEnemies}) + Q({PendingReserveEnemyCount}) + new({nonBossCount})");
+                    $"non-boss enemy formation exceeds budget {MaxNonBossEnemyBudget}: A({_totalSpawnedNonBossEnemies}) + pending ({PendingEnemyCount}) + new({nonBossCount})");
             }
 
             if (hasBoss)
@@ -1075,27 +1082,30 @@ namespace DarkLegion.Core
             while (_enemyReserveQueue.Count > 0 && Field.ReservedEnemySlotCount > 0 && !Queue.EmergencyStopped)
             {
                 if (!Queue.TryConsumeExecutionBudget("reinforcement")) return;
-                if (!Field.TryDequeueReservedEnemySlot(out var slot, out int? releaseCause)) break;
-                var next = _enemyReserveQueue.Dequeue();
-                _enemyReserveSet.Remove(next);
-                CompleteReinforcementPlacement(next, slot, releaseCause);
+                if (!Field.TryPeekReservedEnemySlot(out var slot, out int? releaseCause)) break;
+                if (!CompleteReinforcementPlacement(slot, releaseCause)) return;
             }
 
-            // 2순위: 예약 처리 후에도 대기열이 남고 비예약 빈 적 슬롯이 있으면 정착 불변조건(RD04-Q09·I03)에 따라 빈 칸 보강 충원.
+            // 예약 배치 뒤에 남은 대기열로 비예약 빈 슬롯을 채운다 (RD04-Q09·I03).
             while (_enemyReserveQueue.Count > 0 && Field.HasFreeEnemySlot && !Queue.EmergencyStopped)
             {
                 if (!Queue.TryConsumeExecutionBudget("reinforcement")) return;
                 var freeSlot = Field.FirstFreeEnemySlot();
-                if (!freeSlot.HasValue) break;
-                var next = _enemyReserveQueue.Dequeue();
-                _enemyReserveSet.Remove(next);
-                CompleteReinforcementPlacement(next, freeSlot.Value, releaseCause: null);
+                if (!freeSlot.HasValue || !CompleteReinforcementPlacement(freeSlot.Value, releaseCause: null)) return;
             }
         }
 
-        private void CompleteReinforcementPlacement(RuntimeEnemy enemy, SlotPosition slot, int? releaseCause)
+        private bool CompleteReinforcementPlacement(SlotPosition slot, int? releaseCause)
         {
-            if (!Field.PlaceReinforcementEnemy(enemy, slot, this)) return;
+            var enemy = _enemyReserveQueue.Peek();
+            if (!Field.PlaceReinforcementEnemy(enemy, slot, this))
+            {
+                Queue.EmergencyCleanup($"invalid reinforcement placement in slot {slot}");
+                return false;
+            }
+
+            _enemyReserveQueue.Dequeue();
+            _enemyReserveSet.Remove(enemy);
 
             int? reinforceSeq = null;
             if (Events.HasActiveJu)
@@ -1123,6 +1133,7 @@ namespace DarkLegion.Core
             {
                 if (reinforceSeq.HasValue) Events.PopCause(reinforceSeq.Value);
             }
+            return true;
         }
 
         /// <summary>
@@ -1133,14 +1144,19 @@ namespace DarkLegion.Core
         {
             failureReason = null;
             if (Field.Boss != null) return true; // 보스전은 대기열·A+Q≤10 예산 제외
-            if (_totalSpawnedNonBossEnemies + PendingReserveEnemyCount > MaxNonBossEnemyBudget)
+            if (_totalSpawnedNonBossEnemies + PendingEnemyCount > MaxNonBossEnemyBudget)
             {
-                failureReason = $"A({_totalSpawnedNonBossEnemies}) + Q({PendingReserveEnemyCount}) > {MaxNonBossEnemyBudget}";
+                failureReason = $"A({_totalSpawnedNonBossEnemies}) + pending enemies ({PendingEnemyCount}) > {MaxNonBossEnemyBudget}";
                 return false;
             }
             if (Field.OccupiedEnemySlotCount > BattleField.EnemySlotCount)
             {
                 failureReason = $"occupied enemy slots {Field.OccupiedEnemySlotCount} > {BattleField.EnemySlotCount}";
+                return false;
+            }
+            if (Field.ReservedEnemySlotCount > PendingReserveEnemyCount)
+            {
+                failureReason = $"reserved enemy slots R={Field.ReservedEnemySlotCount} exceed Q={PendingReserveEnemyCount}";
                 return false;
             }
             if (_pendingReserveEnemyCount == 0 && Field.ReservedEnemySlotCount != 0)
@@ -1157,16 +1173,60 @@ namespace DarkLegion.Core
         }
 
         /// <summary>다음 Wave 적을 예약한다 (전투를 만드는 쪽이 Encounters 순서대로). 배치는 중간 Wave를 끝낸 턴 종료 뒤 (D-72).</summary>
-        public void QueueWave(params RuntimeEnemy[] enemies) => _pendingWaves.Add(enemies);
+        public void QueueWave(params RuntimeEnemy[] enemies)
+        {
+            if (BlocksNormalInput || IsReadOnlyCallback)
+                throw new System.InvalidOperationException("cannot queue a wave outside active battle setup or execution");
+            if (enemies == null || enemies.Length == 0 || enemies.Length > BattleField.EnemySlotCount)
+                throw new System.ArgumentException("wave must fit on the enemy field", nameof(enemies));
+            if (enemies.Length > RemainingEnemySummonBudget)
+                throw new System.ArgumentException("wave exceeds enemy budget", nameof(enemies));
+            var seen = new System.Collections.Generic.HashSet<RuntimeEnemy>();
+            foreach (var enemy in enemies)
+            {
+                if (enemy == null || enemy.IsBoss || enemy.IsDead || enemy.EntityId.HasValue
+                    || IsInEnemyReserveQueue(enemy) || IsPendingWaveEnemy(enemy) || !seen.Add(enemy))
+                    throw new System.ArgumentException("wave contains an invalid or already queued enemy", nameof(enemies));
+            }
+            _pendingWaves.Add((RuntimeEnemy[])enemies.Clone());
+        }
+
+        internal bool IsPendingWaveEnemy(RuntimeEnemy enemy)
+        {
+            foreach (var wave in _pendingWaves)
+                if (System.Array.IndexOf(wave, enemy) >= 0) return true;
+            return false;
+        }
 
         /// <summary>D-72: 토큰 제거·적 칸 비우기(StartNextWave) → 예약한 적을 빈 칸 앞쪽부터 배치.</summary>
         private void AdvanceWaveIfReady()
         {
-            if (IsBattleEnded || IsSessionClosed || LivingEnemyCount != 0 || _pendingWaves.Count == 0) return;
-            var next = _pendingWaves[0];
-            _pendingWaves.RemoveAt(0);
+            if (IsBattleEnded || IsSessionClosed || LivingEnemyCount != 0 || PendingReserveEnemyCount != 0 || _pendingWaves.Count == 0) return;
             StartNextWave();
-            foreach (var e in next) Field.PlaceEnemy(e, null, this);
+            if (Queue.EmergencyStopped)
+            {
+                EvaluateOutcome();
+                return;
+            }
+            var next = _pendingWaves[0];
+            foreach (var enemy in next)
+            {
+                if (!enemy.IsDead && !enemy.EntityId.HasValue) continue;
+                Queue.EmergencyCleanup($"invalid legacy wave enemy {enemy.UnitId}");
+                EvaluateOutcome();
+                return;
+            }
+            _pendingWaves.RemoveAt(0);
+            for (int i = 0; i < next.Length; i++)
+            {
+                if (Field.PlaceEnemy(next[i], null, this)) continue;
+                var unplaced = new RuntimeEnemy[next.Length - i];
+                System.Array.Copy(next, i, unplaced, 0, unplaced.Length);
+                _pendingWaves.Insert(0, unplaced);
+                Queue.EmergencyCleanup($"invalid placement for legacy wave enemy {next[i].UnitId}");
+                EvaluateOutcome();
+                return;
+            }
             Log($"[WAVE] next wave {next.Length} enemies, {_pendingWaves.Count} left");
         }
 
@@ -1182,6 +1242,7 @@ namespace DarkLegion.Core
                 if (a.IsToken) Queue.EnqueueMain(new RemoveTokenAction { Token = a });
             }
             Queue.Process();
+            if (Queue.EmergencyStopped) return;
             Field.ResetForNextWave(this);
             var boss = Field.Boss;
             Enemies.Clear();
@@ -1366,10 +1427,10 @@ namespace DarkLegion.Core
             bool canResolveOutcome = Queue.EmergencyStopped
                 || (Player != null && (Player.IsDead || Player.CurrentHP <= 0))
                 || HasAnyEnemyRecord();
-            var outcome = canResolveOutcome ? EvaluateOutcome() : Outcome;
+            if (canResolveOutcome) EvaluateOutcome();
             // JU 경로는 최종 큐 처리와 승패 판정 뒤에 다음 Wave를 배치한다 (D-72).
             if (!Events.HasActiveJu) AdvanceWaveIfReady();
-            return outcome;
+            return Outcome;
         }
 
         /// <summary>

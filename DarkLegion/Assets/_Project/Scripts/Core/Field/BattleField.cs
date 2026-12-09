@@ -122,21 +122,21 @@ namespace DarkLegion.Core
             }
         }
 
+        internal bool TryPeekReservedEnemySlot(out SlotPosition slot, out int? slotReleasedCause)
+        {
+            slot = default;
+            slotReleasedCause = null;
+            if (_reservedEnemySlotOrder.Count == 0) return false;
+            slot = _reservedEnemySlotOrder[0];
+            _reservedSlotReleaseCauses.TryGetValue(slot, out slotReleasedCause);
+            return true;
+        }
+
         /// <summary>충원 배치용으로 가장 먼저 해제·예약된 적 슬롯을 꺼내고 예약을 해제한다 (`RD04-Q08`, `RD05-F03`).</summary>
         internal bool TryDequeueReservedEnemySlot(out SlotPosition slot, out int? slotReleasedCause)
         {
-            if (_reservedEnemySlotOrder.Count == 0)
-            {
-                slot = default;
-                slotReleasedCause = null;
-                return false;
-            }
-            slot = _reservedEnemySlotOrder[0];
-            _reservedEnemySlotOrder.RemoveAt(0);
-            _enemyReserved[(int)slot] = false;
-            _reservedSlotReleaseCauses.TryGetValue(slot, out slotReleasedCause);
-            _reservedSlotReleaseCauses.Remove(slot);
-            return true;
+            return TryPeekReservedEnemySlot(out slot, out slotReleasedCause)
+                && ReleaseEnemySlotReservation(slot);
         }
 
         /// <summary>예약된 적 슬롯의 충원 예약을 해제한다 (`IMP-015` 충원 배치 진입 경계).</summary>
@@ -268,7 +268,7 @@ namespace DarkLegion.Core
             if (context == null || context.IsSessionClosed || !context.Ids.IsActive) return false;
             if (ReferenceEquals(enemy, Boss) || PositionOf(enemy).HasValue) return false;
             if (enemy.EntityId.HasValue && enemy.EntityId.Value.SessionId.Equals(context.SessionId)) return false;
-            if (context.IsInEnemyReserveQueue(enemy)) return false;
+            if (context.IsInEnemyReserveQueue(enemy) || context.IsPendingWaveEnemy(enemy)) return false;
             // RD04-Q10 / Q12: 일반·정예 전투는 A + Q ≤ 10 예산을 초과하는 일반 배치·추가 소환을 허용하지 않는다.
             if (Boss == null && !context.HasRemainingNonBossEnemySummonBudget) return false;
             int index;
@@ -289,7 +289,7 @@ namespace DarkLegion.Core
 
         /// <summary>
         /// 적 대기열 충원 전용 배치 (`IMP-015`, `RD04-Q06`·`Q08`).
-        /// 호출측이 대기열 소비(`Q - 1`)와 예약 해제(`R - 1`)를 마친 직후 지정 빈 슬롯에 배치하므로 `A + Q` 합이 불변이다.
+        /// 지정한 빈 슬롯에 배치한 뒤 호출측이 대기열을 소비한다.
         /// </summary>
         internal bool PlaceReinforcementEnemy(RuntimeEnemy enemy, SlotPosition slot, BattleContext context)
         {
@@ -298,8 +298,9 @@ namespace DarkLegion.Core
             if (Boss != null) return false; // 보스전에는 대기열 충원이 없다 (`RD04-Q01`, `RD05-F06`)
             if (ReferenceEquals(enemy, Boss) || PositionOf(enemy).HasValue || enemy.EntityId.HasValue) return false;
             int index = (int)slot;
-            if (index < 0 || index >= EnemySlotCount || _enemies[index] != null || _enemyReserved[index]) return false;
+            if (index < 0 || index >= EnemySlotCount || _enemies[index] != null) return false;
             Put(index, enemy, context, BattleEntityOrigin.EnemySpawn);
+            ReleaseEnemySlotReservation(slot);
             return true;
         }
 

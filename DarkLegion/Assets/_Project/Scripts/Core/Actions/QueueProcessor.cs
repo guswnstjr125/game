@@ -149,7 +149,7 @@ namespace DarkLegion.Core
                         }
                     } while (HasPendingActions && !EmergencyStopped);
 
-                    if (!EmergencyStopped && !HasPendingActions)
+                    if (_processDepth == 1 && !EmergencyStopped && !HasPendingActions)
                     {
                         // RD05-F11: Main·Death·Trigger 3개 큐가 모두 비었을 때만 대기열 즉시 충원 단계 실행.
                         _context.ProcessPendingReinforcements();
@@ -278,7 +278,7 @@ namespace DarkLegion.Core
             return true;
         }
 
-        private void EmergencyCleanup(string reason)
+        internal void EmergencyCleanup(string reason)
         {
             if (EmergencyStopped) return; // 비상 중단 진단은 한 번만 남긴다
             EmergencyStopped = true;
