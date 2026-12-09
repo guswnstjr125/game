@@ -189,8 +189,8 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void BOSS_1F_P1_CycleIsSingle_WeakOnBack_Single_ThenRepeats()
         {
-            Ally(SlotPosition.Front);
-            var back = Ally(SlotPosition.Back);
+            var back = Ally(SlotPosition.Front); // IMP-016B / RD06 §7: 위치 규칙(Back)을 쓰지 않으므로 Weak는 등장 순서 첫 아군(기본 몬스터 우선)에게 걸린다.
+            Ally(SlotPosition.Back);
             var boss = Boss();
             var kinds = new System.Collections.Generic.List<IntentKind>();
             for (int i = 0; i < 4; i++)

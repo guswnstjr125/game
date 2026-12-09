@@ -213,6 +213,8 @@ namespace DarkLegion.Tests.EditMode
         {
             var ctx = Battle(new[] { "REL_UNC_002" });
             var a = Ally(ctx, SlotPosition.Front, atk: 3);
+            // IMP-016B / RD06-M01·M02: 예고 뒤 소환한 아군은 도발일 때만 예고 대상을 바꾼다 (이전에는 매번 앞줄 아군을 쳤다).
+            a.Statuses.Apply(StatusType.Taunt, 1, ctx);
             var front = ctx.Enemies[0];
             front.Statuses.Apply(StatusType.Burn, 1, ctx);
             int hp = front.CurrentHP;

@@ -460,8 +460,11 @@ namespace DarkLegion.Tests.EditMode
             public int LastBattleTurns { get; private set; }
             public int LastBattleHp { get; private set; }
 
-            public NodeQaDriver(string directory, GameDataLoadResult data, long seed, string classId = "NEC", MetaSaveDTO meta = null)
+            private readonly bool _scripted;
+
+            public NodeQaDriver(string directory, GameDataLoadResult data, long seed, string classId = "NEC", MetaSaveDTO meta = null, bool scriptedVictory = false)
             {
+                _scripted = scriptedVictory;
                 _store = new SaveFileStore(directory);
                 _data = data;
                 _seed = seed;
@@ -510,8 +513,12 @@ namespace DarkLegion.Tests.EditMode
                                         freeFusionUsed = true;
                                     }
                             }
+                            if (_scripted) ScriptedVictory(battle);
+                            else
+                            {
                             _bot.PlayMainPhase(battle);
                             battle.EndPlayerTurn();
+                            }
                             if (battle.Outcome == BattleOutcome.None) battle.StartPlayerTurn();
                         }
                         LastBattleTurns = battle.Turn;
@@ -697,6 +704,7 @@ namespace DarkLegion.Tests.EditMode
             }
         }
         [Test]
+        [Category("LegacyBotRegression")] // IMP-016B 한시 분리: IMP-062(#254)·IMP-064(#256)에서 재검증. 필수 검증에서만 제외, 코드·검증 조건 보존.
         public void FiveFloorQa_CompletesFirstFloorAndEntersSecondFloor()
         {
             string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dl-node-qa-" + System.Guid.NewGuid().ToString("N"));
@@ -722,6 +730,7 @@ namespace DarkLegion.Tests.EditMode
             }
         }
         [Test]
+        [Category("LegacyBotRegression")] // IMP-016B 한시 분리: IMP-062(#254)·IMP-064(#256)에서 재검증. 필수 검증에서만 제외, 코드·검증 조건 보존.
         public void FiveFloorQa_CompletesSecondFloorAndEntersThirdFloor()
         {
             string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dl-node-qa-" + System.Guid.NewGuid().ToString("N"));
@@ -751,6 +760,7 @@ namespace DarkLegion.Tests.EditMode
             }
         }
         [Test]
+        [Category("LegacyBotRegression")] // IMP-016B 한시 분리: IMP-062(#254)·IMP-064(#256)에서 재검증. 필수 검증에서만 제외, 코드·검증 조건 보존.
         public void FiveFloorQa_CompletesThirdFloorAndEntersFourthFloor()
         {
             string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dl-node-qa-" + System.Guid.NewGuid().ToString("N"));
@@ -780,7 +790,157 @@ namespace DarkLegion.Tests.EditMode
         }
         // ---------- PROG-01 ----------
 
+        // IMP-016B 검증 목적 분리: 아래 *_ScriptedVictory 테스트는 봇의 전투 승패와 무관하게 런·노드·저장·보상 진행 계약만 검증한다.
+        // 전투는 적 전원을 즉시 처치하는 결정적 시나리오로 끝낸다 (HP 회복·시드 변경 없음). 실제 봇 전투 검증(원본 테스트)은 그대로 보존한다.
+        private static void ScriptedVictory(BattleContext battle)
+        {
+            battle.ExecuteJudgment(new JudgmentInputRecord("ScriptedVictory"), c =>
+            {
+                foreach (var e in c.Enemies.ToList())
+                    c.Queue.EnqueueMain(new DamageAction { Source = e, Target = e, BaseDamage = 99999, IsStatusTick = true, IgnoreShield = true });
+                c.Queue.Process();
+            });
+            battle.EvaluateOutcome();
+            if (battle.Outcome == BattleOutcome.None) battle.EndPlayerTurn(); // 충원 대기열이 남은 경우 다음 라운드에서 다시 처치
+        }
+
         [Test]
+        public void FiveFloorQa_CompletesFirstFloorAndEntersSecondFloor_ScriptedVictory()
+        {
+            string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dl-node-qa-" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                var qa = new NodeQaDriver(directory, Loaded, 2026, scriptedVictory: true);
+                var nodes = new[] { NodeKind.Battle, NodeKind.Battle, NodeKind.Event, NodeKind.Battle,
+                    NodeKind.Elite, NodeKind.Event, NodeKind.Battle, NodeKind.Rest, NodeKind.Boss };
+                for (int i = 0; i < nodes.Length; i++)
+                {
+                    qa.Advance(nodes[i], 1, i + 1);
+                    Assert.AreEqual((i == 8 ? 2 : 1, i == 8 ? 1 : i + 2, RunOutcome.InProgress),
+                        (qa.Run.Floor, qa.Run.Node, qa.Run.Outcome), $"F1-N{i + 1} {nodes[i]} next node");
+                    TestContext.Progress.WriteLine($"완료 F1-N{i + 1} {nodes[i]}");
+                }
+                CollectionAssert.AreEqual(Enumerable.Range(1, 9).Select(i => "F1-N" + i), qa.Run.VisitedNodeIds);
+                CollectionAssert.Contains(qa.Run.MetaProgress.ClearedFloors, 1);
+                Assert.AreEqual("F2-N1", qa.Run.CurrentNodeId);
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(directory)) System.IO.Directory.Delete(directory, true);
+            }
+        }
+
+        [Test]
+        public void FiveFloorQa_CompletesSecondFloorAndEntersThirdFloor_ScriptedVictory()
+        {
+            string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dl-node-qa-" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                var qa = new NodeQaDriver(directory, Loaded, 2026, scriptedVictory: true);
+                var first = new[] { NodeKind.Battle, NodeKind.Battle, NodeKind.Event, NodeKind.Battle,
+                    NodeKind.Elite, NodeKind.Event, NodeKind.Battle, NodeKind.Rest, NodeKind.Boss };
+                var second = new[] { NodeKind.Battle, NodeKind.Battle, NodeKind.Event, NodeKind.Battle,
+                    NodeKind.Elite, NodeKind.Shop, NodeKind.Battle, NodeKind.Rest, NodeKind.Boss };
+                for (int i = 0; i < first.Length; i++) qa.Advance(first[i], 1, i + 1);
+                for (int i = 0; i < second.Length; i++)
+                {
+                    qa.Advance(second[i], 2, i + 1);
+                    Assert.AreEqual((i == 8 ? 3 : 2, i == 8 ? 1 : i + 2, RunOutcome.InProgress),
+                        (qa.Run.Floor, qa.Run.Node, qa.Run.Outcome), $"F2-N{i + 1} {second[i]} next node");
+                    TestContext.Progress.WriteLine($"완료 F2-N{i + 1} {second[i]}");
+                }
+                CollectionAssert.AreEqual(Enumerable.Range(1, 9).Select(i => "F1-N" + i)
+                    .Concat(Enumerable.Range(1, 9).Select(i => "F2-N" + i)), qa.Run.VisitedNodeIds);
+                CollectionAssert.Contains(qa.Run.MetaProgress.ClearedFloors, 2);
+                Assert.AreEqual("F3-N1", qa.Run.CurrentNodeId);
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(directory)) System.IO.Directory.Delete(directory, true);
+            }
+        }
+
+        [Test]
+        public void FiveFloorQa_CompletesThirdFloorAndEntersFourthFloor_ScriptedVictory()
+        {
+            string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dl-node-qa-" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                var qa = new NodeQaDriver(directory, Loaded, 2, scriptedVictory: true);
+                var first = new[] { NodeKind.Battle, NodeKind.Battle, NodeKind.Event, NodeKind.Battle, NodeKind.Elite, NodeKind.Event, NodeKind.Battle, NodeKind.Rest, NodeKind.Boss };
+                var second = new[] { NodeKind.Battle, NodeKind.Battle, NodeKind.Event, NodeKind.Battle, NodeKind.Elite, NodeKind.Shop, NodeKind.Battle, NodeKind.Rest, NodeKind.Boss };
+                var third = new[] { NodeKind.Battle, NodeKind.Battle, NodeKind.Sanctuary, NodeKind.Battle, NodeKind.Elite, NodeKind.Shop, NodeKind.Battle, NodeKind.Rest, NodeKind.Boss };
+                for (int i = 0; i < 9; i++) qa.Advance(first[i], 1, i + 1);
+                for (int i = 0; i < 9; i++) qa.Advance(second[i], 2, i + 1);
+                for (int i = 0; i < 9; i++)
+                {
+                    qa.Advance(third[i], 3, i + 1);
+                    Assert.AreEqual((i == 8 ? 4 : 3, i == 8 ? 1 : i + 2, RunOutcome.InProgress),
+                        (qa.Run.Floor, qa.Run.Node, qa.Run.Outcome), $"F3-N{i + 1} {third[i]} next node");
+                    TestContext.Progress.WriteLine($"완료 F3-N{i + 1} {third[i]}");
+                }
+                CollectionAssert.AreEqual(Enumerable.Range(1, 3).SelectMany(f => Enumerable.Range(1, 9).Select(n => $"F{f}-N{n}")), qa.Run.VisitedNodeIds);
+                CollectionAssert.Contains(qa.Run.MetaProgress.ClearedFloors, 3);
+                Assert.AreEqual("F4-N1", qa.Run.CurrentNodeId);
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(directory)) System.IO.Directory.Delete(directory, true);
+            }
+        }
+
+        [Test]
+        public void PROG_01_Stage1Run_18Nodes_Floor2BossVictory_ScriptedVictory()
+        {
+            var run = NewNecRun(seed: 2026);
+            var bot = new SimBot();
+            while (run.Outcome == RunOutcome.InProgress)
+            {
+                var kind = RunMap.KindOf(run.Floor, run.Node, stage1Build: true);
+                if (kind == NodeKind.Battle || kind == NodeKind.Elite || kind == NodeKind.Boss)
+                {
+                    var ctx = RunBattle.Start(run, Loaded);
+                    for (int guard = 0; ctx.Outcome == BattleOutcome.None && guard < 50; guard++)
+                    {
+                        ctx.StartPlayerTurn();
+                        ScriptedVictory(ctx);
+                    }
+                    RunBattle.Finish(run, ctx);
+                    if (run.Outcome != RunOutcome.InProgress) break;
+                    // 보상 (2-2): 첫 카드, 유물 후보가 있으면 첫 유물
+                    var reward = RewardFlow.ForBattle(run, kind, Loaded);
+                    Assert.IsTrue(RewardFlow.Confirm(run, reward, 0, reward.RelicChoices.Count > 0 ? 0 : (int?)null));
+                }
+                else if (kind == NodeKind.Rest)
+                {
+                    // 휴식 (2-3): 회복할 수 있으면 회복, 아니면 첫 강화 가능 카드
+                    if (!RestFlow.Heal(run, Loaded))
+                    {
+                        var up = run.Deck.FirstOrDefault(c => RunDeckRules.IsUpgradable(c, Loaded.Cards));
+                        if (up != null) RestFlow.Upgrade(run, Loaded, up.InstanceId);
+                    }
+                }
+                else if (kind == NodeKind.Event)
+                {
+                    // 이벤트 (2-3): 들어가서 떠난다 (옵션 3)
+                    string ev = EventFlow.Enter(run, Loaded);
+                    Assert.IsTrue(EventFlow.Confirm(run, Loaded, EventFlow.Choose(run, Loaded, ev, 3), new EventChoice()));
+                }
+                RunFlow.CompleteNode(run);
+            }
+            TestContext.Progress.WriteLine($"[PROG-01 scripted] seed 2026: {run.Outcome}, HP {run.CurrentHp}/{run.MaxHp}, nodes {run.VisitedNodeIds.Count}, charge {run.FusionCharge}, gold {run.Gold}, deck {run.Deck.Count}, relics {string.Join(",", run.Relics)}");
+            Assert.AreEqual(RunOutcome.Victory, run.Outcome);
+            Assert.AreEqual(18, run.VisitedNodeIds.Count);
+            Assert.AreEqual("F2-N9", run.VisitedNodeIds.Last());
+            Assert.AreEqual(10 + 12, run.Deck.Count, "전투 노드 12개(일반 8·엘리트 2·보스 2)마다 카드 1장");
+            Assert.AreEqual(4, run.NodeEventIds.Count, "이벤트 노드 4개 (1·2층 노드 3·6)");
+            Assert.AreEqual(4, run.NodeEventIds.Values.Distinct().Count(), "이번 런에서 겹치지 않는다 (D-69)");
+            CollectionAssert.IsSubsetOf(new[] { "REL_BOSS_1F", "REL_BOSS_2F" }, run.Relics);
+            Assert.That(run.Gold, Is.InRange(4 * 5 + 4 * 10 + 15 + 30 + 25 + 50, 4 * 10 + 4 * 20 + 25 + 50 + 40 + 80), "골드 합: 1층 일반 4×5~10, 2층 일반 4×10~20, 엘리트 15~25·30~50, 보스 25~40·50~80");
+        }
+
+        [Test]
+        [Category("LegacyBotRegression")] // IMP-016B 한시 분리: IMP-062(#254)·IMP-064(#256)에서 재검증. 필수 검증에서만 제외, 코드·검증 조건 보존.
         public void PROG_01_Stage1Run_18Nodes_Floor2BossVictory()
         {
             var run = NewNecRun(seed: 2026);

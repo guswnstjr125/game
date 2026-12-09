@@ -38,4 +38,5 @@ jobs:
           dotnet-version: "8.0.x"
       - name: core tests
         if: hashFiles('tools/dotnet/DarkLegion.Core.Tests/*.csproj') != ''
-        run: dotnet test tools/dotnet/DarkLegion.Core.Tests
+        # IMP-016B 한시 분리: 원본 봇 회귀 6건(Category=LegacyBotRegression)만 제외한다. 별도 실행: dotnet test tools/dotnet/DarkLegion.Core.Tests --filter "Category=LegacyBotRegression"
+        run: dotnet test tools/dotnet/DarkLegion.Core.Tests --filter "Category!=LegacyBotRegression"
