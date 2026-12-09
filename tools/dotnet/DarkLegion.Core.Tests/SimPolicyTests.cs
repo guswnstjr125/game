@@ -725,7 +725,7 @@ namespace DarkLegion.Sim.Tests
             var intent = attackIntent
                 ? new EnemyActionDef { ActionType = "Attack", Value = 8 }
                 : new EnemyActionDef { ActionType = "GainShield", Value = 4 };
-            ctx.Intents[ctx.Enemies[0]] = new List<EnemyActionDef> { intent };
+            ctx.InjectIntentForTesting(ctx.Enemies[0], intent);
             return ctx;
         }
 

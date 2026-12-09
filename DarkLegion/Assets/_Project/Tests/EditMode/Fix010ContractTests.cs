@@ -130,11 +130,8 @@ namespace DarkLegion.Tests.EditMode
             ctx.State = BattleState.TurnEnd;
             ctx.StartPlayerTurn();
             Assert.IsTrue(ctx.Intents.ContainsKey(boss));
-            // EnemyOrder에 보스가 한 번만 있는지
-            var orderCount = typeof(TurnFlow)
-                .GetMethod("EnemyOrder", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
-                .Invoke(null, new object[] { ctx }) as System.Collections.IEnumerable;
-            Assert.AreEqual(1, orderCount.Cast<RuntimeEnemy>().Count(e => ReferenceEquals(e, boss)));
+            // 행동 목록(예고)에 보스 행동이 한 번만 있는지 (IMP-016A: EnemyOrder 대신 예고 목록으로 확인)
+            Assert.AreEqual(1, ctx.IntentList.Count(i => i.ActorId.Equals(boss.EntityId)));
 
             ctx.EndPlayerTurn();
             // 단일 공격 1회: ATK 8 − DEF 0 = 8 (아군 ATK 0)

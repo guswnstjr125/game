@@ -281,8 +281,77 @@ namespace DarkLegion.Core
         /// <summary>보스 턴 사이클 (임포터가 채운다, `14` Boss_TurnCycle).</summary>
         public BossPatternCatalog BossPatterns { get; set; }
         /// <summary>이번 턴 확정된 적 행동 (D-28). 플레이어 턴 시작에 정한다. 보스는 한 턴에 여럿일 수 있다.</summary>
-        public System.Collections.Generic.Dictionary<RuntimeEnemy, System.Collections.Generic.IReadOnlyList<EnemyActionDef>> Intents { get; } =
-            new System.Collections.Generic.Dictionary<RuntimeEnemy, System.Collections.Generic.IReadOnlyList<EnemyActionDef>>();
+        public System.Collections.Generic.IReadOnlyDictionary<RuntimeEnemy, System.Collections.Generic.IReadOnlyList<EnemyActionDef>> Intents
+        {
+            get
+            {
+                var map = new System.Collections.Generic.Dictionary<RuntimeEnemy, System.Collections.Generic.IReadOnlyList<EnemyActionDef>>();
+                foreach (var g in _intentEntries.Where(x => x.Intent.State == IntentState.Pending).GroupBy(x => x.Enemy))
+                    map[g.Key] = System.Array.AsReadOnly(g.Select(x => x.Def).ToArray());
+                return new System.Collections.ObjectModel.ReadOnlyDictionary<RuntimeEnemy, System.Collections.Generic.IReadOnlyList<EnemyActionDef>>(map);
+            }
+        }
+
+        internal sealed class IntentEntry
+        {
+            public EnemyIntent Intent;
+            public RuntimeEnemy Enemy;
+            public EnemyActionDef Def;
+        }
+
+        private readonly System.Collections.Generic.List<IntentEntry> _intentEntries = new System.Collections.Generic.List<IntentEntry>();
+        private int _lastIntentId;
+
+        internal System.Collections.Generic.IReadOnlyList<IntentEntry> IntentEntries => _intentEntries;
+
+        /// <summary>
+        /// 이번 라운드 예고 목록 (`RD-06` §9). 만든 뒤 바뀌지 않는 값의 사본이며 조회는 상태·난수를 바꾸지 않는다 (`RD06-I02`, `RD01-J09`).
+        /// </summary>
+        public System.Collections.Generic.IReadOnlyList<EnemyIntent> IntentList =>
+            System.Array.AsReadOnly(_intentEntries.Select(x => x.Intent).ToArray());
+
+        /// <summary>테스트 전용. 제품 코드는 호출하지 않는다.</summary>
+        public void ClearIntentsForTesting() => _intentEntries.Clear();
+
+        internal void InjectIntentForTesting(RuntimeEnemy enemy, EnemyActionDef def) => AddIntent(enemy, def, IntentState.Pending);
+
+        private void AddIntent(RuntimeEnemy enemy, EnemyActionDef def, IntentState state)
+        {
+            bool disabled = state == IntentState.Disabled;
+            var category = disabled ? IntentCategory.Disabled : EnemyAi.CategoryOf(def);
+            RuntimeUnit target = null;
+            if (!disabled && EnemyAi.HasSingleTarget(def)) target = EnemyAi.ChooseTarget(this, enemy, def);
+            var intent = new EnemyIntent(++_lastIntentId, Turn, _intentEntries.Count + 1, enemy.EntityId ?? default(BattleEntityId),
+                disabled ? null : def.ActionId, category, state, target?.EntityId, disabled ? 0 : def.Value);
+            _intentEntries.Add(new IntentEntry { Intent = intent, Enemy = enemy, Def = disabled ? null : def });
+            if (Events.HasActiveJu && !IsReadOnlyCallback)
+                Events.RecordEvent(BattleEventStage.Primary, BattleEventKind.IntentFixed, BattleEventSource.EnemyAction, null,
+                    actorEntityId: enemy.EntityId, targetEntityId: target?.EntityId,
+                    detailCode: $"{intent.IntentId}:{intent.ActionId}:{category}");
+        }
+
+        /// <summary>
+        /// 플레이어 턴 시작(단계 2)에 행동 자격이 있는 적마다 예고를 확정한다 (`RD06-O01~O03`, `RD05-R11`).
+        /// 등장 순서대로 만들고, 전체 행동 차단이면 행동을 정하지 않고(난수·패턴 진행 없음) "행동 불가" 예고 1건을 만든다 (`RD06-B02`).
+        /// </summary>
+        internal void FixIntents()
+        {
+            _intentEntries.Clear();
+            var eligible = Enemies.Where(e => !e.IsDead && e.SpawnRound < Turn)
+                .OrderBy(e => e.EntityId?.Sequence ?? int.MaxValue).ToList();
+            foreach (var e in eligible)
+            {
+                if (BossBrainOf(e) == null && BrainOf(e) == null) continue;
+                if (!e.Statuses.CanUseAbility)
+                {
+                    AddIntent(e, null, IntentState.Disabled);
+                    continue;
+                }
+                var actions = DecideIntent(e);
+                if (actions == null) continue;
+                foreach (var d in actions) AddIntent(e, d, IntentState.Pending);
+            }
+        }
         private readonly System.Collections.Generic.Dictionary<RuntimeEnemy, EnemyBrain> _brains =
             new System.Collections.Generic.Dictionary<RuntimeEnemy, EnemyBrain>();
         private readonly System.Collections.Generic.Dictionary<RuntimeEnemy, BossBrain> _bossBrains =
@@ -338,7 +407,8 @@ namespace DarkLegion.Core
         public int BossPhaseOf(RuntimeEnemy e) => BossBrainOf(e)?.Phase ?? 0;
 
         /// <summary>그 적의 이번 턴 의도 종류 (화면은 종류만 보여 준다, D-28). 행동이 여럿이면 D-52 규칙.</summary>
-        public IntentKind IntentOf(RuntimeEnemy e) => Intents.TryGetValue(e, out var d) ? EnemyAi.KindOf(d) : IntentKind.None;
+        public IntentKind IntentOf(RuntimeEnemy e) =>
+            EnemyAi.KindOf(_intentEntries.Where(x => x.Enemy == e && x.Intent.State == IntentState.Pending).Select(x => x.Def).ToList());
 
         private int _spawnIndex;
         internal int NextSpawnIndex() => ++_spawnIndex;
@@ -1538,7 +1608,7 @@ namespace DarkLegion.Core
             _deathDrawWatchers.Clear();
             _beforeTurnEndTicks.Clear();
             _afterTurnEndTicks.Clear();
-            Intents.Clear();
+            _intentEntries.Clear();
             _brains.Clear();
             _bossBrains.Clear();
             _pendingWaves.Clear();

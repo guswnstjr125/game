@@ -116,11 +116,11 @@ namespace DarkLegion.Tests.EditMode
             EnemyAi.Execute(ctx, caster, ctx.Intents[caster].Single());
             ctx.Queue.Process();
             // FIX-011-01: 중복 StartPlayerTurn 금지 → 공식 라운드 경계로 다음 턴 진입
-            ctx.Intents.Clear();
+            ctx.ClearIntentsForTesting();
             ctx.EndPlayerTurn();
             ctx.StartPlayerTurn();
             Assert.AreEqual(2, ctx.Player.CurrentCrystal);
-            ctx.Intents.Clear();
+            ctx.ClearIntentsForTesting();
             ctx.EndPlayerTurn();
             ctx.StartPlayerTurn();
             Assert.AreEqual(3, ctx.Player.CurrentCrystal);
@@ -138,11 +138,11 @@ namespace DarkLegion.Tests.EditMode
             ctx.Queue.Process();
             Assert.AreEqual(baseDefense + 1, enemy.EffectiveDefense);
             // 의도 비워 재강화 없이 BeginEnemyTurn만 두 번 지나게 한다.
-            ctx.Intents.Clear();
+            ctx.ClearIntentsForTesting();
             ctx.EndPlayerTurn();
             Assert.AreEqual(baseDefense + 1, enemy.EffectiveDefense);
             ctx.StartPlayerTurn();
-            ctx.Intents.Clear();
+            ctx.ClearIntentsForTesting();
             ctx.EndPlayerTurn();
             Assert.AreEqual(baseDefense, enemy.EffectiveDefense);
         }
