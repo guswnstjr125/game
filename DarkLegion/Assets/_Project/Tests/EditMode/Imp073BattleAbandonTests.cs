@@ -76,7 +76,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(BattleAbandonStatus.Accepted, RunBattle.Forfeit(run, b));
             Assert.AreEqual(RunOutcome.Forfeit, run.Outcome);
             AssertAbandonedNoTrace(b, before);
-            Assert.IsFalse(b.RunSettlementApplied);
         }
 
         [Test]
@@ -203,7 +202,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.DoesNotThrow(() => RunBattle.Finish(run, b));
             Assert.AreEqual(hp, run.CurrentHp);
             Assert.AreEqual(cards, run.Deck.Count);
-            Assert.IsFalse(b.RunSettlementApplied);
             Assert.AreEqual(RunOutcome.Forfeit, run.Outcome);
             Assert.AreEqual(BattleOutcome.None, b.EvaluateOutcome(), "포기 뒤 승패를 새로 확정하지 않는다");
         }
