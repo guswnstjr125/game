@@ -63,7 +63,7 @@ namespace DarkLegion.Core
 
             // 임시 호환 정책 (FIX-012-02, 최종 설계 아님): 이번 턴에 개별 공격을 한 몬스터는 방어 보호막을 받지 않는다.
             // 방어 명령 몬스터는 아래 일괄 공격에서 빠지므로 이 시점의 소비 횟수는 개별 공격뿐이다.
-            foreach (var m in order.Where(m => m.Command == UnitCommand.Defend && m.Statuses.CanAct && m.AttacksConsumedThisTurn == 0))
+            foreach (var m in order.Where(m => m.Command == UnitCommand.Defend && m.Statuses.CanUseAbility && m.AttacksConsumedThisTurn == 0))
             {
                 m.Statuses.Apply(StatusType.Shield, DefendShieldBase + m.EffectiveDefense, ctx);
             }
@@ -74,7 +74,7 @@ namespace DarkLegion.Core
                 var attackSequence = new AttackSequence();
                 while (m.RemainingAttacks > 0)
                 {
-                    if (m.IsDead || !m.Statuses.CanAct) break;
+                    if (m.IsDead || !m.Statuses.CanDirectAttack) break;
                     // FIX-011-03: 유효 대상 확정 후에만 U 소비. 대상 없으면 U 불변.
                     var target = ctx.BatchAttackTarget(m);
                     if (target == null) break;

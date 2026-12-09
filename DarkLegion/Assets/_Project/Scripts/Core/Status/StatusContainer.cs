@@ -44,6 +44,7 @@ namespace DarkLegion.Core
             public int Amount;
             public int Rounds;
             public bool SkipNextExpiry;
+            public int Key;
         }
 
         public StatusContainer(RuntimeUnit owner)
@@ -65,9 +66,6 @@ namespace DarkLegion.Core
         /// <summary>직접 공격 외 능동 행동 자격. Stun만 막는다 (`RD-10` A01).</summary>
         public bool CanUseAbility => !Has(StatusType.Stun);
 
-        /// <summary>공격·커맨드 호출부의 기존 이름. <see cref="CanDirectAttack"/>와 같다.</summary>
-        public bool CanAct => CanDirectAttack;
-
         /// <summary>지금 걸려 있는 상태의 수명 식별 번호. 없으면 0.</summary>
         public int LifetimeKey(StatusType type) => _lifetimes.TryGetValue(type, out int key) ? key : 0;
 
@@ -86,11 +84,14 @@ namespace DarkLegion.Core
         internal bool AddTimedAttackBuff(string definitionId, int amount, int rounds, BattleContext context)
         {
             if (_attackBuffs.Exists(b => b.DefinitionId == definitionId)) return false;
-            _attackBuffs.Add(new TimedAttackBuff
+            _journal = context;
+            var buff = new TimedAttackBuff
             {
-                DefinitionId = definitionId, Amount = amount, Rounds = rounds,
+                DefinitionId = definitionId, Amount = amount, Rounds = rounds, Key = ++_lastLifetime,
                 SkipNextExpiry = context.State == BattleState.EnemyPhase || context.State == BattleState.TurnEnd
-            });
+            };
+            _attackBuffs.Add(buff);
+            Notify($"AtkBuff:{definitionId}#{buff.Key}", "Grant", amount, TimedAttackBonus, false);
             return true;
         }
 
@@ -113,24 +114,24 @@ namespace DarkLegion.Core
             {
                 case StatusType.Shield:
                     AddShield(amount, context != null && context.State == BattleState.EnemyPhase);
-                    Changed(type, before);
+                    Changed(type, before, before == 0 ? "New" : "Stack");
                     return true;
                 case StatusType.Burn:
                 case StatusType.Poison:
                     int oldStacks = Stacks(type);
                     _values[type] = System.Math.Min(MaxDotStacks, oldStacks + amount);
-                    Changed(type, before);
+                    Changed(type, before, before == 0 ? "New" : "Stack");
                     if (type == StatusType.Burn && _owner is RuntimeEnemy && _values[type] > oldStacks && context != null)
                         MonsterEffects.OnEnemyBurnApplied(context);
                     return true;
                 case StatusType.Taunt:
                     _values[type] = 1;
-                    Changed(type, before);
+                    Changed(type, before, "New");
                     return true;
                 default:
                     if (amount <= before) return true; // 같거나 짧은 재부여는 기간·유예 표식·사건을 바꾸지 않는다 (S02)
                     _values[type] = amount;
-                    Changed(type, before);
+                    Changed(type, before, before == 0 ? "New" : "Refresh");
                     if (context != null && (context.State == BattleState.EnemyPhase || context.State == BattleState.TurnEnd))
                     {
                         _skipNextExpiry.Add(type);
@@ -148,7 +149,7 @@ namespace DarkLegion.Core
             else
             {
                 _values[StatusType.Burn] = rest;
-                Changed(StatusType.Burn, before);
+                Changed(StatusType.Burn, before, "Consume");
             }
             ClampCorruptChaliceBurn();
         }
@@ -164,7 +165,7 @@ namespace DarkLegion.Core
             }
             _values.Remove(type);
             _skipNextExpiry.Remove(type);
-            Changed(type, before);
+            Changed(type, before, "Remove");
             if (type == StatusType.Burn) ClampCorruptChaliceBurn();
         }
 
@@ -190,12 +191,16 @@ namespace DarkLegion.Core
             int shieldBefore = _owner.Shield;
             _normalShield = 0;
             WriteShield();
-            Changed(StatusType.Shield, shieldBefore);
+            Changed(StatusType.Shield, shieldBefore, "Expire");
             for (int i = _attackBuffs.Count - 1; i >= 0; i--)
             {
                 var buff = _attackBuffs[i];
                 if (buff.SkipNextExpiry) buff.SkipNextExpiry = false;
-                else if (--buff.Rounds <= 0) _attackBuffs.RemoveAt(i);
+                else if (--buff.Rounds <= 0)
+                {
+                    _attackBuffs.RemoveAt(i);
+                    Notify($"AtkBuff:{buff.DefinitionId}#{buff.Key}", "Expire", -buff.Amount, TimedAttackBonus, false);
+                }
             }
             foreach (var type in Durations)
             {
@@ -221,9 +226,12 @@ namespace DarkLegion.Core
         /// <summary>다음 턴이 시작되면 지난 Enemy Phase분은 그 턴의 일반분이 된다 (D-78).</summary>
         internal void PromoteEnemyPhaseShield()
         {
+            int moved = _enemyPhaseShield;
             _normalShield += _enemyPhaseShield;
             _enemyPhaseShield = 0;
             WriteShield();
+            // 합계는 그대로지만 구획이 바뀐다 (`RD-10` T02, RD-19 Shield 두 구획). 변화량 0, 구획은 상세 코드에 남긴다.
+            if (moved > 0) Notify($"Shield#{LifetimeKey(StatusType.Shield)}", "Promote", 0, _owner.Shield, true);
         }
 
         /// <summary>
@@ -232,13 +240,14 @@ namespace DarkLegion.Core
         public int Absorb(int damage)
         {
             if (damage <= 0) return 0;
+            int shieldBefore = _owner.Shield;
             int fromNormal = damage < _normalShield ? damage : _normalShield;
             _normalShield -= fromNormal;
             int rest = damage - fromNormal;
             int fromEnemyPhase = rest < _enemyPhaseShield ? rest : _enemyPhaseShield;
             _enemyPhaseShield -= fromEnemyPhase;
             WriteShield();
-            if (_owner.Shield == 0) _lifetimes.Remove(StatusType.Shield); // 흡수 사건은 피해 사건이 남긴다
+            Changed(StatusType.Shield, shieldBefore, "Absorb"); // HP 피해는 피해 사건, 흡수한 Shield는 상태 사건 (중복 없음)
             return fromNormal + fromEnemyPhase;
         }
 
@@ -273,18 +282,26 @@ namespace DarkLegion.Core
             if (v <= 0) return;
             if (v == 1) _values.Remove(type);
             else _values[type] = v - 1;
-            Changed(type, v);
+            Changed(type, v, type == StatusType.Burn ? "Decay" : "Expire");
             if (type == StatusType.Burn) ClampCorruptChaliceBurn();
         }
 
         /// <summary>수명 번호를 갱신하고, 값이 실제로 바뀌었으면 판정 단위 안에서 상태 사건을 남긴다 (`RD-10` S01·§10).</summary>
-        private void Changed(StatusType type, int before)
+        private void Changed(StatusType type, int before, string reason)
         {
             int after = Stacks(type);
             int key = LifetimeKey(type);
-            if (after > 0 && key == 0) _lifetimes[type] = key = ++_lastLifetime;
+            int shownKey = key;
+            if (after > 0 && key == 0) _lifetimes[type] = shownKey = ++_lastLifetime;
             else if (after == 0) _lifetimes.Remove(type);
-            if (after != before) _journal?.RecordStatusChanged(_owner, $"{type}#{key}", after - before, after);
+            if (after != before) Notify($"{type}#{shownKey}", reason, after - before, after, type == StatusType.Shield);
+        }
+
+        /// <summary>상세 코드 = "정의#수명번호:사유". Shield는 ":N일반/E적단계" 구획을 덧붙인다.</summary>
+        private void Notify(string id, string reason, int delta, int after, bool shield)
+        {
+            string detail = $"{id}:{reason}" + (shield ? $":N{_normalShield}/E{_enemyPhaseShield}" : "");
+            _journal?.RecordStatusChanged(_owner, detail, delta, after);
         }
 
         /// <summary>성배 표식은 실제 Burn보다 많아질 수 없다. 다른 출처를 다음 턴에 걷어 내지 않게 한다 (D-90).</summary>

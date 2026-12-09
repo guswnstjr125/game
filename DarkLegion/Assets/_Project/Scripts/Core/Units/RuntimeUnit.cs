@@ -126,9 +126,9 @@ namespace DarkLegion.Core
 
         internal void Revive(int hp, bool clearEffects)
         {
+            Statuses.ClearAll(); // 부활 개체는 이전 상태·기간형 버프를 상속하지 않는다 (`RD-10` S03)
             if (clearEffects)
             {
-                Statuses.ClearAll();
                 MaxHP.AdditiveModifier = _summonHealthBonus; // 소환 보너스는 같은 몬스터 인스턴스에 유지한다.
                 MaxHP.MultiplicativeModifier = 1f;
                 Attack.AdditiveModifier = 0;

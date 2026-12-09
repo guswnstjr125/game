@@ -80,7 +80,7 @@ namespace DarkLegion.Core
                     c.Queue.EnqueueMain(Fx("ChargeAttack", x =>
                     {
                         var enemy = TurnFlow.DefaultAllyTarget(x);
-                        if (!ally.IsDead && ally.Statuses.CanAct && enemy != null)
+                        if (!ally.IsDead && ally.Statuses.CanDirectAttack && enemy != null)
                             new DamageAction { Source = ally, Target = enemy, IsAttack = true,
                                 BaseDamage = x.EffectiveAttack(ally) + Amount(p, "ExtraAttackDamage") }.Execute(x);
                     }));
@@ -142,7 +142,7 @@ namespace DarkLegion.Core
             ["BEA_ACT_004"] = new CardHandler
             {
                 Target = CardTarget.SelectedEnemy,
-                Validate = (c, p) => IsLivingAlly(c, p.SelectedAttackerOrAlly) && p.SelectedAttackerOrAlly.Statuses.CanAct,
+                Validate = (c, p) => IsLivingAlly(c, p.SelectedAttackerOrAlly) && p.SelectedAttackerOrAlly.Statuses.CanDirectAttack,
                 Enqueue = (c, p) =>
                 {
                     var attacker = p.SelectedAttackerOrAlly;
@@ -1080,7 +1080,10 @@ namespace DarkLegion.Core
 
         private static void Trigger(BattleContext c, string label, System.Action<BattleContext> run)
         {
-            c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, label, run));
+            c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, label, run)
+            {
+                Origin = c.CurrentOrigin ?? new StatusOrigin { Source = BattleEventSource.Trigger }
+            });
         }
 
         private static void Trigger(BattleContext c, RuntimeUnit source, string label, System.Action<BattleContext> run)
@@ -1088,6 +1091,7 @@ namespace DarkLegion.Core
             c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, label, run)
             {
                 QualificationSource = source,
+                Origin = new StatusOrigin { Source = BattleEventSource.Trigger, Actor = source },
                 ExecutionQualification = source == null ? (System.Func<BattleContext, bool>)null : _ => !source.IsDead
             });
         }

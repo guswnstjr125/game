@@ -120,7 +120,8 @@ namespace DarkLegion.Core
         {
             // `04` §4: 비용 → 효과를 큐에 등록 → 카드 이동. Exhaust·Ethereal은 정의를 따른다 (D-24)
             ctx.Player.TrySpendCrystal(cost);
-            handler.Enqueue(ctx, play);
+            ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.Skill, CardInstanceId = play.Card.InstanceId },
+                () => handler.Enqueue(ctx, play));
             play.Card.ExhaustOnUse = play.Def.Exhaust;
             // 기회 포착은 같은 턴에 자기 자신이나 다른 기회 포착으로 다시 뽑을 수 없다.
             ctx.Player.Deck.MoveAfterUse(play.Card, isMonster: false, deferDiscard: play.Def.Id == "NEU_ACT_001");

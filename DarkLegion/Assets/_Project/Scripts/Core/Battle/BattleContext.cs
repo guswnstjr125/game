@@ -388,7 +388,9 @@ namespace DarkLegion.Core
         /// <summary>커맨드 변경 (D-27, `37` §2.1). Main(Player Phase)과 Command Phase에서만, Bind·Stun이면 불가.</summary>
         public bool SetCommand(RuntimeMonster m, UnitCommand cmd)
         {
-            if (IsReadOnlyCallback || BlocksNormalInput || !AcceptsCommandInput || !IsValidLiveUnit(m, requireTargetable: false) || !Allies.Contains(m) || !m.Statuses.CanAct) return false;
+            // Bind는 직접 공격만, Stun은 전체 능동 행동을 막는다 (`RD-10` A01). 방어 명령은 직접 공격이 아니다.
+            bool eligible = cmd == UnitCommand.Defend ? m != null && m.Statuses.CanUseAbility : m != null && m.Statuses.CanDirectAttack;
+            if (IsReadOnlyCallback || BlocksNormalInput || !AcceptsCommandInput || !IsValidLiveUnit(m, requireTargetable: false) || !Allies.Contains(m) || !eligible) return false;
             m.Command = cmd;
             return true;
         }
@@ -396,7 +398,7 @@ namespace DarkLegion.Core
         /// <summary>공격 대상 변경 (D-27, `37` §2.1). 살아 있는 적만. 고르면 커맨드는 공격이 된다.</summary>
         public bool SetAttackTarget(RuntimeMonster m, RuntimeEnemy target)
         {
-            if (IsReadOnlyCallback || BlocksNormalInput || !AcceptsCommandInput || !IsValidLiveUnit(m, requireTargetable: false) || !Allies.Contains(m) || !m.Statuses.CanAct
+            if (IsReadOnlyCallback || BlocksNormalInput || !AcceptsCommandInput || !IsValidLiveUnit(m, requireTargetable: false) || !Allies.Contains(m) || !m.Statuses.CanDirectAttack
                 || !IsValidLiveUnit(target, requireTargetable: true) || !Enemies.Contains(target)) return false;
             m.Command = UnitCommand.Attack;
             m.AttackTarget = target;
@@ -1377,13 +1379,14 @@ namespace DarkLegion.Core
                 .ThenBy(u => u.EntityId?.Sequence ?? int.MaxValue)
                 .SelectMany(u => new[] { StatusType.Burn, StatusType.Poison }
                     .Where(u.Statuses.Has)
-                    .Select(dot => (unit: u, dot, key: u.Statuses.LifetimeKey(dot), damage: u.Statuses.Stacks(dot))))
+                    .Select(dot => (unit: u, id: u.EntityId, dot, key: u.Statuses.LifetimeKey(dot), damage: u.Statuses.Stacks(dot))))
                 .ToList();
             var tickedBurn = new System.Collections.Generic.Dictionary<RuntimeUnit, int>();
             foreach (var c in candidates)
             {
                 if (Queue.EmergencyStopped) break;
-                if (c.unit.IsDead || c.unit.Statuses.LifetimeKey(c.dot) != c.key) continue;
+                // 대상 실행 ID와 상태 수명 키가 모두 후보 때와 같아야 한다 (`RD-10` T01, S03).
+                if (c.unit.IsDead || !Equals(c.unit.EntityId, c.id) || c.unit.Statuses.LifetimeKey(c.dot) != c.key) continue;
                 Queue.EnqueueMain(new DamageAction { Target = c.unit, BaseDamage = c.damage, IsStatusTick = true, DotType = c.dot });
                 if (c.dot == StatusType.Burn) tickedBurn[c.unit] = c.key;
                 Queue.Process();
@@ -1396,9 +1399,22 @@ namespace DarkLegion.Core
         {
             if (!Events.HasActiveJu || IsReadOnlyCallback) return;
             int? cause = Events.CurrentCauseSequence;
+            var origin = CurrentOrigin; // 출처를 알면 그대로, 모르면 System
             Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
-                BattleEventKind.StatusChanged, BattleEventSource.System, cause,
-                targetEntityId: target.EntityId, deltaValue: delta, afterValue: after, detailCode: detail);
+                BattleEventKind.StatusChanged, origin?.Source ?? BattleEventSource.System, cause,
+                actorEntityId: origin?.Actor?.EntityId, targetEntityId: target.EntityId,
+                cardInstanceId: origin?.CardInstanceId, deltaValue: delta, afterValue: after, detailCode: detail);
+        }
+
+        /// <summary>실행 중인 효과의 출처 (<see cref="StatusOrigin"/>).</summary>
+        internal StatusOrigin CurrentOrigin { get; set; }
+
+        internal void RunWithOrigin(StatusOrigin origin, System.Action body)
+        {
+            var previous = CurrentOrigin;
+            CurrentOrigin = origin;
+            try { body(); }
+            finally { CurrentOrigin = previous; }
         }
 
         /// <summary>

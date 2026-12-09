@@ -470,7 +470,7 @@ namespace DarkLegion.Sim
             var enemies = ctx.Enemies.Where(e => e.IsTargetable).OrderBy(e => e.CurrentHP).ThenBy(e => e.UnitId, System.StringComparer.Ordinal).ToList();
             foreach (var ally in LivingAllies(ctx))
             {
-                if (!ally.Statuses.CanAct) continue;
+                if (!ally.Statuses.CanDirectAttack) continue;
                 if (_kind == PickKind.Random)
                 {
                     if (!_commanded.Contains(ally.UnitId))
@@ -507,7 +507,7 @@ namespace DarkLegion.Sim
             if (_moved) yield break;
             foreach (var ally in LivingAllies(ctx))
             {
-                if (!ally.Statuses.CanAct) continue;
+                if (!ally.Statuses.CanDirectAttack) continue;
                 var from = ctx.Field.PositionOf(ally);
                 if (!from.HasValue) continue;
                 foreach (var slot in new[] { SlotPosition.Front, SlotPosition.Middle, SlotPosition.Back })

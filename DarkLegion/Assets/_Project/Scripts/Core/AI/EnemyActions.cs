@@ -247,7 +247,10 @@ namespace DarkLegion.Core
         // ---------- 실행 ----------
 
         /// <summary>확정된 행동을 실행한다 (Enemy Phase). 효과는 큐에 넣고 처리는 호출하는 쪽.</summary>
-        public static void Execute(BattleContext ctx, RuntimeEnemy self, EnemyActionDef d)
+        public static void Execute(BattleContext ctx, RuntimeEnemy self, EnemyActionDef d) =>
+            ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.EnemyAction, Actor = self }, () => ExecuteCore(ctx, self, d));
+
+        private static void ExecuteCore(BattleContext ctx, RuntimeEnemy self, EnemyActionDef d)
         {
             switch (d.ActionType)
             {

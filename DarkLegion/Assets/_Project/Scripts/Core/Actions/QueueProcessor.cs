@@ -101,6 +101,7 @@ namespace DarkLegion.Core
         private bool Enqueue(Queue<Entry> queue, BattleAction action, int depth, bool inheritCause)
         {
             if (EmergencyStopped || _context.BlocksNormalInput) return false;
+            if (action.Origin == null) action.Origin = _context.CurrentOrigin;
             if (inheritCause && _context.Events.HasActiveJu && !action.CauseEventSequence.HasValue && _context.Events.CurrentCauseSequence.HasValue)
             {
                 action.CauseEventSequence = _context.Events.CurrentCauseSequence.Value;
@@ -251,13 +252,16 @@ namespace DarkLegion.Core
                 pushedSeq = ev.Sequence;
             }
             int previousDepth = CurrentTriggerDepth;
+            var previousOrigin = _context.CurrentOrigin;
             CurrentTriggerDepth = entry.Depth;
             try
             {
+                _context.CurrentOrigin = action.Origin ?? previousOrigin;
                 action.Execute(_context);
             }
             finally
             {
+                _context.CurrentOrigin = previousOrigin;
                 CurrentTriggerDepth = previousDepth;
                 if (pushedSeq.HasValue) _context.Events.PopCause(pushedSeq.Value);
             }
