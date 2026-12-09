@@ -41,6 +41,9 @@ namespace DarkLegion.Core
         private readonly RuntimeUnit[] _allies = new RuntimeUnit[AllySlotCount];
         private readonly RuntimeUnit[] _enemies = new RuntimeUnit[EnemySlotCount];
         private readonly bool[] _allyReserved = new bool[AllySlotCount];
+        private readonly bool[] _enemyReserved = new bool[EnemySlotCount];
+        private readonly System.Collections.Generic.List<SlotPosition> _reservedEnemySlotOrder =
+            new System.Collections.Generic.List<SlotPosition>();
         /// <summary>SummonAction 대기 중인 동일 아군 개체. 중복 예약 방지 (FINAL-010-02).</summary>
         private readonly System.Collections.Generic.HashSet<RuntimeMonster> _queuedAllySummons =
             new System.Collections.Generic.HashSet<RuntimeMonster>();
@@ -71,6 +74,58 @@ namespace DarkLegion.Core
 
         public bool HasFreeEnemySlot => FirstFreeEnemyIndex() >= 0;
         public bool HasFreeAllySlot => FirstFreeAllyIndex() >= 0;
+
+        /// <summary>해당 적 슬롯이 대기열 충원(`R`)으로 예약되어 보호 중인지 (`RD04-Q13`, `RD05-F02`).</summary>
+        public bool IsEnemySlotReserved(SlotPosition pos)
+        {
+            int i = (int)pos;
+            return i >= 0 && i < EnemySlotCount && _enemyReserved[i];
+        }
+
+        /// <summary>현재 충원 예약된 적 슬롯 수(`R`). 정상 정착 시 `IMP-015` 충원 후 0이 된다 (`RD04-I04`).</summary>
+        public int ReservedEnemySlotCount => _reservedEnemySlotOrder.Count;
+
+        /// <summary>해제 순서대로 기록된 충원 예약 적 슬롯 목록 (`RD04-Q08`, `RD05-F03`).</summary>
+        public System.Collections.Generic.IReadOnlyList<SlotPosition> ReservedEnemySlots => _reservedEnemySlotOrder.AsReadOnly();
+
+        /// <summary>추가 소환이 사용할 수 있는 비예약 빈 적 슬롯 수(`K = 빈 적 칸 − R`, `RD04-Q12`).</summary>
+        public int FreeUnreservedEnemySlotCount
+        {
+            get
+            {
+                int n = 0;
+                for (int i = 0; i < EnemySlotCount; i++)
+                    if (_enemies[i] == null && !_enemyReserved[i]) n++;
+                return n;
+            }
+        }
+
+        /// <summary>사망·칸 해제 시 대기열 충원 우선권을 위해 빈 적 슬롯을 예약한다 (`RD04-Q13`).</summary>
+        internal bool TryReserveEnemySlot(SlotPosition pos)
+        {
+            int i = (int)pos;
+            if (i < 0 || i >= EnemySlotCount || _enemies[i] != null || _enemyReserved[i]) return false;
+            _enemyReserved[i] = true;
+            _reservedEnemySlotOrder.Add(pos);
+            return true;
+        }
+
+        /// <summary>예약된 적 슬롯의 충원 예약을 해제한다 (`IMP-015` 충원 배치 진입 경계).</summary>
+        internal bool ReleaseEnemySlotReservation(SlotPosition pos)
+        {
+            int i = (int)pos;
+            if (i < 0 || i >= EnemySlotCount || !_enemyReserved[i]) return false;
+            _enemyReserved[i] = false;
+            _reservedEnemySlotOrder.Remove(pos);
+            return true;
+        }
+
+        /// <summary>모든 적 슬롯 충원 예약을 비운다 (세션 종료·Wave 정리용).</summary>
+        internal void ClearEnemySlotReservations()
+        {
+            for (int i = 0; i < EnemySlotCount; i++) _enemyReserved[i] = false;
+            _reservedEnemySlotOrder.Clear();
+        }
 
         /// <summary>앞줄 = 살아 있는 유닛이 있는 첫 칸(번호 작은 순, `RD04-S08`).</summary>
         public RuntimeUnit FrontLine(TeamType team)
@@ -155,9 +210,12 @@ namespace DarkLegion.Core
         {
             var token = _pendingToken;
             _pendingToken = null;
-            victim.MarkDead();
             _allyReserved[(int)SlotPosition.Front] = true;
-            context.Queue.EnqueueDeath(new DeathAction { Unit = victim });
+            context.ConfirmDeath(
+                victim,
+                killer: null,
+                causeEventSequence: context.Events.CurrentCauseSequence,
+                kind: DeathKind.Damage);
             context.Queue.EnqueueMain(new SummonAction { Unit = token, Position = SlotPosition.Front });
             context.State = BattleState.PlayerPhase;
         }
@@ -176,7 +234,7 @@ namespace DarkLegion.Core
             {
                 index = (int)position.Value;
                 if (index < 0 || index >= EnemySlotCount) return false;
-                if (_enemies[index] != null) return false;
+                if (_enemies[index] != null || _enemyReserved[index]) return false;
             }
             else
             {
@@ -222,6 +280,7 @@ namespace DarkLegion.Core
         internal void ClearSessionBossReference()
         {
             Boss = null;
+            ClearEnemySlotReservations();
         }
 
         /// <summary>아군을 인접한 빈 칸으로 옮길 수 있는지.</summary>
@@ -295,27 +354,42 @@ namespace DarkLegion.Core
         /// <summary>칸에서 뺀다. DeathAction·RemoveTokenAction이 부른다. 독립 보스도 해제한다.</summary>
         internal void Remove(RuntimeUnit unit)
         {
+            Remove(unit, out _, out _);
+        }
+
+        /// <summary>칸(또는 독립 보스 자리)에서 실제로 제거했으면 true와 해제된 위치를 반환한다.</summary>
+        internal bool Remove(RuntimeUnit unit, out SlotPosition? releasedSlot, out bool wasBoss)
+        {
+            releasedSlot = null;
+            wasBoss = false;
+            if (unit == null) return false;
             if (ReferenceEquals(unit, Boss))
             {
                 Boss = null;
                 unit.PositionDefBonus = 0;
-                return;
+                wasBoss = true;
+                return true;
             }
             var slots = Slots(unit.Team);
+            bool removed = false;
             for (int i = 0; i < slots.Length; i++)
             {
                 if (slots[i] == unit)
                 {
                     slots[i] = null;
                     unit.PositionDefBonus = 0;
+                    if (!releasedSlot.HasValue) releasedSlot = (SlotPosition)i;
+                    removed = true;
                 }
             }
+            return removed;
         }
 
         /// <summary>Wave 전환: 일반 적 칸만 비운다. 독립 보스는 유지한다.</summary>
         internal void ResetForNextWave(BattleContext context)
         {
             for (int i = 0; i < EnemySlotCount; i++) _enemies[i] = null;
+            ClearEnemySlotReservations();
             _pendingToken = null;
             if (context.State == BattleState.WaitingReplace) context.State = BattleState.PlayerPhase;
         }
@@ -342,7 +416,7 @@ namespace DarkLegion.Core
         private int FirstFreeEnemyIndex()
         {
             for (int i = 0; i < EnemySlotCount; i++)
-                if (_enemies[i] == null) return i;
+                if (_enemies[i] == null && !_enemyReserved[i]) return i;
             return -1;
         }
 

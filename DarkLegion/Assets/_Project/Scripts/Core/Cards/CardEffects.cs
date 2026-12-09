@@ -166,9 +166,21 @@ namespace DarkLegion.Core
                     c.Queue.EnqueueMain(Fx("ChainBlast", x =>
                     {
                         if (!p.Target.IsDead || !position.HasValue) return;
-                        foreach (var e in x.Enemies.Where(e => e.IsTargetable && x.Field.PositionOf(e).HasValue
-                            && System.Math.Abs((int)x.Field.PositionOf(e).Value - (int)position.Value) == 1))
-                            Damage(x, e, Amount(p, "OnKillSplash"));
+                        int splash = Amount(p, "OnKillSplash");
+                        var splashHits = x.Enemies
+                            .Where(e => e.IsTargetable && x.Field.PositionOf(e).HasValue
+                                && System.Math.Abs((int)x.Field.PositionOf(e).Value - (int)position.Value) == 1)
+                            .OrderBy(e => e.EntityId.HasValue ? e.EntityId.Value.Sequence : int.MaxValue)
+                            .Select(e => new DamageGroupHit
+                            {
+                                Source = x.Player,
+                                Target = e,
+                                BaseDamage = splash,
+                                IsArea = true,
+                                EventSource = BattleEventSource.Area
+                            })
+                            .ToList();
+                        if (splashHits.Count > 0) x.Queue.EnqueueMain(new DamageGroupAction(splashHits));
                     }));
                 }
             },
@@ -176,25 +188,57 @@ namespace DarkLegion.Core
             {
                 Enqueue = (c, p) =>
                 {
-                    foreach (var e in c.Enemies.Where(e => e.IsTargetable))
-                        Damage(c, e, Amount(p, "Damage") + (e.Statuses.Has(StatusType.Burn) ? Amount(p, "BurnedBonus") : 0), cardId: p.Def.Id);
+                    // FIX-014-01: 적 전체 광역 피해를 단일 DamageGroupAction 묶음(등장 순서)으로 처리 (`RD05-W01~W04`, `T5-25`).
+                    int baseDmg = Amount(p, "Damage");
+                    int burnBonus = Amount(p, "BurnedBonus");
+                    string cardId = p.Def.Id;
+                    c.Queue.EnqueueMain(DamageGroupAction.CreateArea(
+                        source: c.Player,
+                        targetTeam: TeamType.Enemy,
+                        baseDamage: baseDmg,
+                        includePlayer: false,
+                        eventSource: BattleEventSource.Area,
+                        attributionCardId: cardId,
+                        perTargetDamage: (_, e) => baseDmg + (e.Statuses.Has(StatusType.Burn) ? burnBonus : 0)));
                 }
             },
             ["ELE_ACT_004"] = Effect(CardTarget.None, (c, p) =>
             {
-                foreach (var e in c.Enemies.Where(e => e.IsTargetable))
+                // FIX-014-01: 적 전체 Burn 점화 피해를 단일 피해 묶음으로 적용한 뒤 생존 적에 Burn을 재부여한다.
+                var targets = c.Enemies.Where(e => e.IsTargetable)
+                    .OrderBy(e => e.EntityId.HasValue ? e.EntityId.Value.Sequence : int.MaxValue)
+                    .ToList();
+                var hits = new List<DamageGroupHit>();
+                foreach (var e in targets)
                 {
                     int burn = e.Statuses.Stacks(StatusType.Burn);
-                    if (burn > 0) Damage(c, e, burn, fixedDamage: true, cardId: p.Def.Id);
-                    c.Queue.EnqueueMain(Fx("ReapplyBurn", x =>
+                    if (burn > 0)
+                    {
+                        hits.Add(new DamageGroupHit
+                        {
+                            Source = c.Player,
+                            Target = e,
+                            BaseDamage = burn,
+                            IsStatusTick = true,
+                            IsArea = true,
+                            EventSource = BattleEventSource.Area,
+                            AttributionCardId = p.Def.Id
+                        });
+                    }
+                }
+                if (hits.Count > 0) c.Queue.EnqueueMain(new DamageGroupAction(hits));
+                int reapply = Amount(p, "IgniteAllBurnThenApplyBurn");
+                c.Queue.EnqueueMain(Fx("ReapplyBurn", x =>
+                {
+                    foreach (var e in targets)
                     {
                         if (!e.IsDead)
                         {
                             e.Statuses.Remove(StatusType.Burn);
-                            e.Statuses.Apply(StatusType.Burn, Amount(p, "IgniteAllBurnThenApplyBurn"), x);
+                            e.Statuses.Apply(StatusType.Burn, reapply, x);
                         }
-                    }));
-                }
+                    }
+                }));
             }),
             ["BEA_SKL_001"] = Effect(CardTarget.None, (c, p) =>
             {
@@ -619,26 +663,69 @@ namespace DarkLegion.Core
         internal static void Attack(BattleContext c, RuntimeMonster ally, RuntimeUnit target, AttackSequence attackSequence)
         {
             bool isAreaAttack = ally.DataId == "HOL_MON_011";
-            var targets = isAreaAttack
-                ? c.Enemies.Where(e => e.IsTargetable).Cast<RuntimeUnit>().ToArray()
-                : new[] { target };
-            foreach (var victim in targets)
+            if (isAreaAttack)
             {
+                // FIX-014-01: HOL_MON_011 광역 공격을 등장 순서 단일 피해 묶음(DamageGroupAction)으로 처리 (`RD05-W02~W04`).
+                var areaTargets = c.Enemies.Where(e => e.IsTargetable)
+                    .OrderBy(e => e.EntityId.HasValue ? e.EntityId.Value.Sequence : int.MaxValue)
+                    .Cast<RuntimeUnit>()
+                    .ToList();
+                if (c.Field.Boss != null && c.Field.Boss.IsTargetable && !areaTargets.Contains(c.Field.Boss))
+                    areaTargets.Add(c.Field.Boss);
                 int threshold = MonsterAmount(c, ally, "AttackModifier/Execute");
-                if (CardEffects.CanExecuteNormally(c, victim, threshold, ally.ExecuteThresholdBonus))
-                    CardEffects.Execute(c, ally, victim, isAttack: true, attackSequence: attackSequence);
-                else
-                    c.Queue.EnqueueMain(new DamageAction
+                var hits = new List<DamageGroupHit>(areaTargets.Count);
+                foreach (var victim in areaTargets)
+                {
+                    if (CardEffects.CanExecuteNormally(c, victim, threshold, ally.ExecuteThresholdBonus))
                     {
-                        Source = ally, Target = victim, IsAttack = true,
-                        IsDirectAttack = !isAreaAttack,
-                        IsArea = isAreaAttack,
-                        EventSource = isAreaAttack ? BattleEventSource.Area : BattleEventSource.DirectAttack,
-                        AttackSequence = attackSequence,
-                        BaseDamage = c.EffectiveAttack(ally),
-                        Multiplier = AttackMultiplier(c, ally, victim), IgnoreShield = ally.DataId == "HOL_MON_010"
-                    });
+                        hits.Add(new DamageGroupHit
+                        {
+                            Source = ally,
+                            Target = victim,
+                            BaseDamage = victim.CurrentHP,
+                            IsStatusTick = true,
+                            IgnoreShield = true,
+                            IsAttack = true,
+                            IsArea = true,
+                            IsExecute = true,
+                            AttackSequence = attackSequence,
+                            EventSource = BattleEventSource.Area
+                        });
+                    }
+                    else
+                    {
+                        hits.Add(new DamageGroupHit
+                        {
+                            Source = ally,
+                            Target = victim,
+                            IsAttack = true,
+                            IsArea = true,
+                            EventSource = BattleEventSource.Area,
+                            AttackSequence = attackSequence,
+                            BaseDamage = c.EffectiveAttack(ally),
+                            Multiplier = AttackMultiplier(c, ally, victim),
+                            IgnoreShield = false
+                        });
+                    }
+                }
+                if (hits.Count > 0) c.Queue.EnqueueMain(new DamageGroupAction(hits));
+                return;
             }
+
+            int singleThreshold = MonsterAmount(c, ally, "AttackModifier/Execute");
+            if (CardEffects.CanExecuteNormally(c, target, singleThreshold, ally.ExecuteThresholdBonus))
+                CardEffects.Execute(c, ally, target, isAttack: true, attackSequence: attackSequence);
+            else
+                c.Queue.EnqueueMain(new DamageAction
+                {
+                    Source = ally, Target = target, IsAttack = true,
+                    IsDirectAttack = true,
+                    IsArea = false,
+                    EventSource = BattleEventSource.DirectAttack,
+                    AttackSequence = attackSequence,
+                    BaseDamage = c.EffectiveAttack(ally),
+                    Multiplier = AttackMultiplier(c, ally, target), IgnoreShield = ally.DataId == "HOL_MON_010"
+                });
         }
 
         private static double AttackMultiplier(BattleContext c, RuntimeMonster ally, RuntimeUnit target) =>
@@ -744,12 +831,33 @@ namespace DarkLegion.Core
                     int heal = Value(c, m, 2);
                     Trigger(c, m, "CannibalHeal", x => x.Heal(m, heal));
                     break;
-                case "NEC_MON_010": // 부패한 기사: 공격으로 처치하면 Crystal 1, 다음 턴 시작에 (D-70)
-                    if (!killed) break;
-                    int gain = Value(c, m, 1);
-                    Trigger(c, "RottenKnightKill", x => x.Player.NextTurnCrystal += gain);
-                    break;
             }
+        }
+
+        /// <summary>
+        /// 아군 레거시 처치 효과 (`NEC_MON_010` 부패한 기사).
+        /// DeathAction의 Kill 단계에서 등록해 `Kill → Death → Other` 순서·동일 피해 그룹 예외(`U05-14 A`)·
+        /// 이후 묶음 사망 실행 취소(`U05-16 A`)·반격 처치(`T5-18`)를 모두 준수한다.
+        /// </summary>
+        internal static void EnqueueLegacyKillEffects(
+            BattleContext c,
+            DeathRecord victimDeath,
+            RuntimeUnit victim,
+            RuntimeUnit killer,
+            bool killerDiedInSameBundle)
+        {
+            if (!(killer is RuntimeMonster m) || !(victim is RuntimeEnemy)) return;
+            if (m.DataId != "NEC_MON_010") return;
+            int gain = Value(c, m, 1);
+            c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "RottenKnightKill",
+                x => x.Player.NextTurnCrystal += gain)
+            {
+                QualificationSource = m,
+                ExecutionQualification = x => !m.IsDead
+                    || (killerDiedInSameBundle && m.EntityId.HasValue
+                        && x.TryGetActiveJuDeathRecord(m.EntityId.Value, out var kd)
+                        && kd.DamageGroupId == victimDeath.DamageGroupId)
+            });
         }
 
         private static void OnSummoned(BattleContext c, RuntimeMonster m)
@@ -867,24 +975,20 @@ namespace DarkLegion.Core
             }
         }
 
-        private static void OnDied(BattleContext c, RuntimeUnit dead, bool isSacrifice)
+        /// <summary>
+        /// 사망 개체 자신의 레거시 사망 효과 (`ELE_MON_003`, `ELE_MON_010`, `NEC_MON_002`).
+        /// FIX-014-02: DeathAction의 Death 단계에서 등록해 `Kill → Death → Other` 실행 순서를 보장한다.
+        /// </summary>
+        internal static void EnqueueLegacyDeathEffects(BattleContext c, DeathRecord record, RuntimeUnit dead)
         {
             if (!(dead is RuntimeMonster dm)) return;
-            if (!isSacrifice && !dm.IsToken)
-            {
-                foreach (var angel in c.Allies.Where(a => a.DataId == "HOL_MON_012" && (!a.IsDead || ReferenceEquals(a, dm))).ToArray())
-                {
-                    if (angel.ArchangelRevivalUsed) continue;
-                    Trigger(c, "ArchangelRevive", x =>
-                    {
-                        if (angel.ArchangelRevivalUsed || !x.CanReviveAlly(dm)) return;
-                        if (x.TryReviveAlly(dm, 5, clearEffects: false)) angel.ArchangelRevivalUsed = true;
-                    });
-                }
-            }
             if (dm.DataId == "ELE_MON_003")
             {
-                var position = c.Field.PositionOf(dm);
+                // RD05-X02 / T5-31: 칸에서 빠진 뒤에도 사망 직전 슬롯(DeathRecord/LastDeathPosition)을 읽는다.
+                var position = record?.SlotAtDeath
+                    ?? c.Field.PositionOf(dm)
+                    ?? (dm.EntityId.HasValue ? c.FindActiveJuDeathRecord(dm.EntityId.Value)?.SlotAtDeath : null)
+                    ?? dm.LastDeathPosition;
                 Trigger(c, "DeathBurn", x =>
                 {
                     if (!position.HasValue) return;
@@ -901,7 +1005,11 @@ namespace DarkLegion.Core
                         .OrderByDescending(e => e.Statuses.Stacks(StatusType.Burn)).ThenBy(e => x.Field.PositionOf(e)).FirstOrDefault();
                     if (enemy == null) return;
                     int burn = enemy.Statuses.Stacks(StatusType.Burn);
-                    x.Queue.EnqueueMain(new DamageAction { Source = dm, Target = enemy, BaseDamage = burn, IsStatusTick = true });
+                    x.Queue.EnqueueMain(new DamageAction
+                    {
+                        Source = dm, Target = enemy, BaseDamage = burn,
+                        IsStatusTick = true, EventSource = BattleEventSource.Trigger
+                    });
                     x.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "RemoveIgnitedBurn", _ => enemy.Statuses.Remove(StatusType.Burn)));
                 });
             }
@@ -914,18 +1022,50 @@ namespace DarkLegion.Core
                     if (others.Count > 0) x.Heal(others[x.Random.Next(0, others.Count)], heal);
                 });
             }
-            foreach (var ally in c.Allies.Where(a => a != dm && !a.IsDead).ToList())
+        }
+
+        private static void OnDied(BattleContext c, RuntimeUnit dead, bool isSacrifice)
+        {
+            if (!(dead is RuntimeMonster dm)) return;
+            if (!isSacrifice && !dm.IsToken)
             {
-                if (ally.DataId == "NEC_MON_012")
-                    Trigger(c, "AllyDeathHeal", x => x.Heal(ally, MonsterAmount(x, ally, "OnAllyDeath/Heal")));
-                if (ally.DataId == "NEC_MON_005") // 아군 사망마다 ATK +1, 최대 +4 (희생·토큰 포함, D-61)
+                var angels = new List<RuntimeMonster>();
+                if (dm.DataId == "HOL_MON_012" && !dm.ArchangelRevivalUsed) angels.Add(dm);
+                foreach (var a in c.Allies.Where(a => a != dm && a.DataId == "HOL_MON_012" && !a.IsDead && !a.ArchangelRevivalUsed)
+                    .OrderBy(a => a.EntityId.HasValue ? a.EntityId.Value.Sequence : int.MaxValue))
                 {
-                    Trigger(c, "WraithRage", x =>
+                    angels.Add(a);
+                }
+                foreach (var angel in angels)
+                {
+                    var capturedAngel = angel;
+                    Trigger(c, "ArchangelRevive", x =>
                     {
-                        if (ally.GrowthStacks < 4)
+                        if (capturedAngel.ArchangelRevivalUsed || !x.CanReviveAlly(dm)) return;
+                        if (x.TryReviveAlly(dm, 5, clearEffects: false)) capturedAngel.ArchangelRevivalUsed = true;
+                    });
+                }
+            }
+            // RaiseUnitDiedWithRecord 경로에서는 Death 단계에서 이미 등록했으므로 중복 등록하지 않는다 (레거시 RaiseUnitDied 직접 호출 호환).
+            if (!c.SuppressLegacyDeathInUnitDied)
+            {
+                EnqueueLegacyDeathEffects(c, record: null, dead: dm);
+            }
+            // RD05-X07 / RD05-X11: 다른 아군 사망 감시 효과는 등장 순서로 등록하고 출처 생존 자격을 확인한다.
+            foreach (var ally in c.Allies.Where(a => a != dm && !a.IsDead)
+                .OrderBy(a => a.EntityId.HasValue ? a.EntityId.Value.Sequence : int.MaxValue).ToList())
+            {
+                var capturedAlly = ally;
+                if (capturedAlly.DataId == "NEC_MON_012")
+                    Trigger(c, capturedAlly, "AllyDeathHeal", x => x.Heal(capturedAlly, MonsterAmount(x, capturedAlly, "OnAllyDeath/Heal")));
+                if (capturedAlly.DataId == "NEC_MON_005") // 아군 사망마다 ATK +1, 최대 +4 (희생·토큰 포함, D-61)
+                {
+                    Trigger(c, capturedAlly, "WraithRage", x =>
+                    {
+                        if (capturedAlly.GrowthStacks < 4)
                         {
-                            ally.GrowthStacks++;
-                            ally.Attack.AdditiveModifier += 1;
+                            capturedAlly.GrowthStacks++;
+                            capturedAlly.Attack.AdditiveModifier += 1;
                         }
                     });
                 }

@@ -117,6 +117,7 @@ namespace DarkLegion.Core
                 throw new System.InvalidOperationException($"battle session {SessionId} has already ended with outcome {(Queue.EmergencyStopped ? BattleOutcome.EmergencyStopped : Outcome)}");
 
             if (_choice != null) throw new System.InvalidOperationException("an active choice must be submitted before starting a judgment");
+            ClearActiveJuDeathRecords();
             var judgment = Events.BeginJudgment(input, DataVersion);
             int previousRoundEnd = _roundEndedOnTurn;
             bool hadCombatants = Player != null && (HasAnyEnemyRecord() || HasPendingEnemies);
@@ -147,6 +148,7 @@ namespace DarkLegion.Core
             catch
             {
                 _pendingChoice = null;
+                ClearActiveJuDeathRecords();
                 Events.AbortActiveJudgmentOnCoreError();
                 throw;
             }
@@ -163,6 +165,8 @@ namespace DarkLegion.Core
                 _choice = _pendingChoice(id);
             }
             _pendingChoice = null;
+            // RD05-X13 / T5-77: 사망 기록과 DeathEventSequence의 수명은 이 JU가 끝날 때까지다.
+            ClearActiveJuDeathRecords();
             return Events.SettleJudgment(resultCode);
         }
 
@@ -457,6 +461,131 @@ namespace DarkLegion.Core
         /// <summary>사망한 유닛 (`06` §12.2 Graveyard). 순서 = 사망 순서.</summary>
         public System.Collections.Generic.List<RuntimeUnit> Graveyard { get; } = new System.Collections.Generic.List<RuntimeUnit>();
 
+        private int _nextDamageGroupId;
+        private readonly System.Collections.Generic.List<DeathRecord> _activeJuDeathRecords =
+            new System.Collections.Generic.List<DeathRecord>();
+        private readonly System.Collections.Generic.Dictionary<BattleEntityId, DeathRecord> _activeJuDeathByEntity =
+            new System.Collections.Generic.Dictionary<BattleEntityId, DeathRecord>();
+        private readonly System.Collections.Generic.List<RuntimeUnit> _activeJuDeadUnits =
+            new System.Collections.Generic.List<RuntimeUnit>();
+
+        internal bool SuppressLegacyDeathInUnitDied { get; set; }
+        /// <summary>피해 묶음(`RD05-W01`) 식별자를 전투 범위 단조 증가 순번으로 발급한다.</summary>
+        internal int NextDamageGroupId() => checked(++_nextDamageGroupId);
+
+        /// <summary>현재 활성 JU 안에서 생성된 사망 기록 목록 (`RD05-X02`·`X13`). JU 종료 뒤에는 비어 있다 (`T5-77`).</summary>
+        public System.Collections.Generic.IReadOnlyList<DeathRecord> ActiveJuDeathRecords => _activeJuDeathRecords.AsReadOnly();
+
+        /// <summary>현재 활성 JU의 사망 기록을 전장 개체 ID로 조회한다 (`RD05-X13`, `T5-77`). JU 종료 뒤에는 항상 false.</summary>
+        public bool TryGetActiveJuDeathRecord(BattleEntityId entityId, out DeathRecord record)
+        {
+            return _activeJuDeathByEntity.TryGetValue(entityId, out record);
+        }
+
+        /// <summary>현재 활성 JU의 사망 기록을 조회한다. 없거나 JU가 끝났으면 null (`T5-77`).</summary>
+        public DeathRecord FindActiveJuDeathRecord(BattleEntityId entityId)
+        {
+            return _activeJuDeathByEntity.TryGetValue(entityId, out var rec) ? rec : null;
+        }
+
+        /// <summary>JU 정착·중단·세션 종료 시 활성 JU의 사망 기록과 DeathEventSequence 수명을 종료한다 (`RD05-X13`).</summary>
+        internal void ClearActiveJuDeathRecords()
+        {
+            for (int i = 0; i < _activeJuDeadUnits.Count; i++)
+            {
+                _activeJuDeadUnits[i].DeathEventSequence = null;
+            }
+            _activeJuDeadUnits.Clear();
+            _activeJuDeathRecords.Clear();
+            _activeJuDeathByEntity.Clear();
+        }
+
+        /// <summary>
+        /// 공식 사망 확정 (`RD-05` `RD05-X01`·`X02`·`X04`·`X05`, `RD-08` `RD08-D01`).
+        /// 개체당 정확히 1회만 사망 확정하고, 사망 직전 스냅샷으로 <see cref="DeathRecord"/>를 만든 뒤
+        /// UnitDied 사건을 기록하고 칸 해제용 <see cref="DeathAction"/>을 Death 큐에 등록한다.
+        /// </summary>
+        internal DeathRecord ConfirmDeath(
+            RuntimeUnit unit,
+            RuntimeUnit killer,
+            int? causeEventSequence,
+            DeathKind kind,
+            int? damageGroupId = null,
+            bool isExecute = false,
+            bool enqueueDeathAction = true)
+        {
+            if (unit == null || !unit.TryConfirmDeath()) return null;
+
+            int groupId = damageGroupId ?? NextDamageGroupId();
+            bool isSacrifice = kind == DeathKind.Sacrifice;
+            RuntimeUnit effectiveKiller = isSacrifice ? null : killer;
+
+            int atkAtDeath = unit is RuntimeMonster monster ? EffectiveAttack(monster) : unit.Attack.FinalValue;
+            int maxHpAtDeath = unit.MaxHP.FinalValue;
+            var statusesAtDeath = unit.Statuses.Snapshot();
+            var slotAtDeath = Field.PositionOf(unit);
+            int spawnRound = unit.SpawnRound;
+
+            if (unit is RuntimeMonster dm) dm.LastDeathPosition = slotAtDeath;
+
+            int? deathEventSeq = null;
+            if (Events.HasActiveJu)
+            {
+                int? cause = causeEventSequence ?? Events.CurrentCauseSequence;
+                var ev = Events.RecordEvent(
+                    stage: cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                    kind: BattleEventKind.UnitDied,
+                    source: isSacrifice ? BattleEventSource.Sacrifice : BattleEventSource.System,
+                    causeSequence: cause,
+                    actorEntityId: effectiveKiller?.EntityId,
+                    targetEntityId: unit.EntityId,
+                    afterValue: 0,
+                    detailCode: isSacrifice ? "SacrificeDeath" : "Death");
+                deathEventSeq = ev.Sequence;
+                unit.DeathEventSequence = ev.Sequence;
+            }
+
+            var record = new DeathRecord(
+                dataId: unit.DataId,
+                staticDefinitionId: unit.StaticDefinitionId,
+                entityId: unit.EntityId,
+                team: unit.Team,
+                attackAtDeath: atkAtDeath,
+                maxHpAtDeath: maxHpAtDeath,
+                statusesAtDeath: statusesAtDeath,
+                slotAtDeath: slotAtDeath,
+                spawnRound: spawnRound,
+                causeDamageEventSequence: causeEventSequence,
+                deathEventSequence: deathEventSeq,
+                killerEntityId: effectiveKiller?.EntityId,
+                kind: kind,
+                damageGroupId: groupId,
+                juId: Events.ActiveJuId);
+
+            _activeJuDeathRecords.Add(record);
+            if (record.EntityId.HasValue) _activeJuDeathByEntity[record.EntityId.Value] = record;
+            _activeJuDeadUnits.Add(unit);
+
+            if (unit is RuntimeEnemy deadBoss && deadBoss.IsBoss && Turn == 1 && State != BattleState.EnemyPhase)
+                MetaBossKilledOnFirstTurn = true;
+            if (isExecute && effectiveKiller != null && effectiveKiller.Team == TeamType.Player && unit is RuntimeEnemy)
+                MetaExecuteKills++;
+
+            if (enqueueDeathAction)
+            {
+                Queue.EnqueueDeath(new DeathAction
+                {
+                    Unit = unit,
+                    ExpectedEntityId = unit.EntityId,
+                    IsSacrifice = isSacrifice,
+                    DeathRecord = record,
+                    Killer = effectiveKiller,
+                    CauseEventSequence = deathEventSeq ?? causeEventSequence
+                });
+            }
+            return record;
+        }
+
         public BattleContext(int seed)
         {
             Random = new BattleRandom(seed);
@@ -547,6 +676,21 @@ namespace DarkLegion.Core
                 targetEntityId: targetId,
                 afterValue: target?.CurrentHP,
                 detailCode: detailCode);
+        }
+
+        /// <summary>
+        /// 공용 공격력 변경 헬퍼 (`RD05-X10`·`X12`, `T5-58`·`T5-73`).
+        /// 사망 확정·제거된 개체를 대상으로 지정하면 변경하지 않고 대상 무효 진단 사건을 기록한다.
+        /// </summary>
+        public bool TryModifyAttack(RuntimeUnit unit, int delta)
+        {
+            if (unit == null || unit.IsDead || !Ids.ValidateUnitReference(unit, requireTargetable: false).IsValid)
+            {
+                RecordInvalidTarget("ModifyAttack", unit);
+                return false;
+            }
+            unit.Attack.AdditiveModifier += delta;
+            return true;
         }
 
         /// <summary>
@@ -747,10 +891,40 @@ namespace DarkLegion.Core
 
         internal void RemoveUnit(RuntimeUnit unit)
         {
-            Field.Remove(unit);
+            RemoveUnitAndReleaseSlot(unit, out _, out _, out _);
+        }
+
+        /// <summary>
+        /// 전장에서 개체를 제거하고 슬롯을 해제한다 (`RD05-F08` 3, `RD04-Q13`).
+        /// 일반·정예 전투에서 적 슬롯이 비워지고 대기열 `Q - R > 0`이면 해당 칸을 충원 예약(`R`)으로 보호한다.
+        /// 이미 제거된 개체의 중복 제거·중복 Graveyard 등록을 방지한다.
+        /// </summary>
+        internal bool RemoveUnitAndReleaseSlot(
+            RuntimeUnit unit,
+            out SlotPosition? releasedSlot,
+            out bool wasBoss,
+            out bool reservedForReinforcement)
+        {
+            releasedSlot = null;
+            wasBoss = false;
+            reservedForReinforcement = false;
+            if (unit == null) return false;
+
+            bool removedFromField = Field.Remove(unit, out releasedSlot, out wasBoss);
+            if (removedFromField && !wasBoss && releasedSlot.HasValue
+                && unit is RuntimeEnemy enemy && !enemy.IsBoss
+                && Field.Boss == null
+                && _pendingReserveEnemyCount - Field.ReservedEnemySlotCount > 0)
+            {
+                reservedForReinforcement = Field.TryReserveEnemySlot(releasedSlot.Value);
+            }
             Ids.RetireUnit(unit);
-            bool removed = unit is RuntimeMonster m ? Allies.Remove(m) : unit is RuntimeEnemy e && Enemies.Remove(e);
-            if (removed) Graveyard.Add(unit);
+            bool removedFromList = unit is RuntimeMonster m ? Allies.Remove(m) : unit is RuntimeEnemy e && Enemies.Remove(e);
+            if ((removedFromList || removedFromField) && !Graveyard.Contains(unit))
+            {
+                Graveyard.Add(unit);
+            }
+            return removedFromField || removedFromList;
         }
 
         /// <summary>현재 상태로 승패 판정 (플레이어·적 목록 사용).</summary>
@@ -981,6 +1155,7 @@ namespace DarkLegion.Core
                 _player.Deck.DrawnToHand -= OnCardDrawn;
             }
             CleanupVolatileBattleHooks();
+            ClearActiveJuDeathRecords();
             AttackBonuses.Clear();
             Triggers.ClearAllSubscriptions();
             // 독립 보스 필드 참조 정리. Enemies/Graveyard·Events·Outcome은 진단·결과 화면용으로 유지 (FIX-010-01).

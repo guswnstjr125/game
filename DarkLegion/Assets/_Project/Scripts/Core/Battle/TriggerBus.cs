@@ -76,6 +76,11 @@ namespace DarkLegion.Core
         /// </summary>
         public int Dispatch(BattleContext ctx, TriggerEventInfo info)
         {
+            return DispatchCore(ctx, info, filterClass: null);
+        }
+
+        private int DispatchCore(BattleContext ctx, TriggerEventInfo info, TriggerEffectClass? filterClass)
+        {
             if (ctx == null) throw new System.ArgumentNullException(nameof(ctx));
             if (info == null) throw new System.ArgumentNullException(nameof(info));
             // 이 버스가 속한 전투의 컨텍스트만 허용한다 (IMP-007 세션 수명). 핸들러 호출·큐 등록 전에 거부한다.
@@ -84,7 +89,8 @@ namespace DarkLegion.Core
             var matches = new List<TriggerSubscription>();
             foreach (var sub in _subscriptions)
             {
-                if (sub.Kind == info.Kind && IsRegistrationQualified(sub, info)) matches.Add(sub);
+                if (filterClass.HasValue && sub.EffectClass != filterClass.Value) continue;
+                if (sub.Kind == info.Kind && IsRegistrationQualified(ctx, sub, info)) matches.Add(sub);
             }
             matches.Sort(CompareOrder);
             int registered = 0;
@@ -100,40 +106,105 @@ namespace DarkLegion.Core
                 if (captured.Source != null && captured.EffectClass != TriggerEffectClass.Death && action.QualificationSource == null)
                     action.QualificationSource = captured.Source;
                 action.ExecutionQualification = existing == null
-                    ? (System.Func<BattleContext, bool>)(c => IsExecutionQualified(captured, capturedInfo))
-                    : c => existing(c) && IsExecutionQualified(captured, capturedInfo);
+                    ? (System.Func<BattleContext, bool>)(c => IsExecutionQualified(c, captured, capturedInfo))
+                    : c => existing(c) && IsExecutionQualified(c, captured, capturedInfo);
                 if (ctx.Queue.EnqueueTrigger(action)) registered++;
                 else if (ctx.Queue.EmergencyStopped) break;
             }
             return registered;
         }
 
-        private static bool IsRegistrationQualified(TriggerSubscription sub, TriggerEventInfo info)
+        private static bool IsRegistrationQualified(BattleContext ctx, TriggerSubscription sub, TriggerEventInfo info)
         {
             switch (sub.EffectClass)
             {
                 case TriggerEffectClass.Kill:
                     if (sub.Source == null || !ReferenceEquals(sub.Source, info.Killer)) return false;
-                    return !sub.Source.IsDead || info.KillerDiedInSameBundle;
+                    if (info.IsSacrifice) return false;
+                    return IsKillerQualified(ctx, sub, info);
                 case TriggerEffectClass.Death:
-                    return sub.Source != null && ReferenceEquals(sub.Source, info.Subject);
+                    if (sub.Source == null || !ReferenceEquals(sub.Source, info.Subject)) return false;
+                    return IsDeathSourceQualified(ctx, sub, info);
                 default:
-                    return sub.Source == null || !sub.Source.IsDead;
+                    return IsLivingSourceQualified(sub);
             }
         }
 
-        private static bool IsExecutionQualified(TriggerSubscription sub, TriggerEventInfo info)
+        private static bool IsExecutionQualified(BattleContext ctx, TriggerSubscription sub, TriggerEventInfo info)
         {
             if (!sub.IsActive) return false;
             switch (sub.EffectClass)
             {
                 case TriggerEffectClass.Death:
-                    return true; // 사망 기록이 그 JU 안에 있다 (`RD05-X11`)
+                    return IsDeathSourceQualified(ctx, sub, info);
                 case TriggerEffectClass.Kill:
-                    return sub.Source != null && (!sub.Source.IsDead || info.KillerDiedInSameBundle);
+                    if (sub.Source == null || info.IsSacrifice) return false;
+                    return IsKillerQualified(ctx, sub, info);
                 default:
-                    return sub.Source == null || !sub.Source.IsDead;
+                    return IsLivingSourceQualified(sub);
             }
+        }
+
+        private static bool IsLivingSourceQualified(TriggerSubscription sub)
+        {
+            if (sub.Source == null) return true;
+            if (sub.Source.IsDead) return false;
+            if (sub.SourceEntityId.HasValue
+                && (!sub.Source.EntityId.HasValue || !sub.Source.EntityId.Value.Equals(sub.SourceEntityId.Value)))
+            {
+                return false;
+            }
+            return true;
+        }
+
+        private static bool IsDeathSourceQualified(BattleContext ctx, TriggerSubscription sub, TriggerEventInfo info)
+        {
+            // RD05-X11·X13 / FIX-014-03: 사망 효과는 현재 세션·현재 JU의 실제 DeathRecord와
+            // 등록 시점 EntityId가 일치할 때만 자격이 있다. DeathRecord == null·EntityId 누락·타 세션·이전 JU·부활 EntityId 혼동 우회 금지.
+            if (info.DeathRecord == null || !info.DeathRecord.EntityId.HasValue) return false;
+            var recId = info.DeathRecord.EntityId.Value;
+            if (sub.SourceEntityId.HasValue && !recId.Equals(sub.SourceEntityId.Value)) return false;
+            if (!recId.SessionId.Equals(ctx.SessionId)) return false;
+            if (!ctx.TryGetActiveJuDeathRecord(recId, out var active) || !ReferenceEquals(active, info.DeathRecord))
+                return false;
+            if (ctx.Events.HasActiveJu
+                && (!info.DeathRecord.JuId.HasValue || !info.DeathRecord.JuId.Value.Equals(ctx.Events.ActiveJuId.Value)))
+            {
+                return false;
+            }
+            return true;
+        }
+
+        private static bool IsKillerQualified(BattleContext ctx, TriggerSubscription sub, TriggerEventInfo info)
+        {
+            var killer = sub.Source;
+            if (killer == null) return false;
+            bool sameLifeAlive = !killer.IsDead
+                && (!sub.SourceEntityId.HasValue
+                    || (killer.EntityId.HasValue && killer.EntityId.Value.Equals(sub.SourceEntityId.Value)));
+            if (sameLifeAlive) return true;
+
+            // RD05-X11 / U05-14 A / U05-16 A / FIX-014-03:
+            // 사망한(또는 부활로 생애가 바뀐) 처치자는 실제 현재 JU 사망 기록과 대상 사망 기록이
+            // 동일 세션·동일 JU·동일 DamageGroupId일 때만 자격이 있다.
+            if (info.DeathRecord == null || !info.DeathRecord.EntityId.HasValue) return false;
+            var victimId = info.DeathRecord.EntityId.Value;
+            if (!victimId.SessionId.Equals(ctx.SessionId)) return false;
+            if (!ctx.TryGetActiveJuDeathRecord(victimId, out var victimActive) || !ReferenceEquals(victimActive, info.DeathRecord))
+                return false;
+
+            var killerId = sub.SourceEntityId ?? killer.EntityId;
+            if (!killerId.HasValue || !killerId.Value.SessionId.Equals(ctx.SessionId)) return false;
+            if (!ctx.TryGetActiveJuDeathRecord(killerId.Value, out var killerDeath)) return false;
+            if (killerDeath.DamageGroupId != info.DeathRecord.DamageGroupId) return false;
+
+            if (ctx.Events.HasActiveJu)
+            {
+                var juId = ctx.Events.ActiveJuId.Value;
+                if (!info.DeathRecord.JuId.HasValue || !info.DeathRecord.JuId.Value.Equals(juId)) return false;
+                if (!killerDeath.JuId.HasValue || !killerDeath.JuId.Value.Equals(juId)) return false;
+            }
+            return true;
         }
 
         private static int Rank(TriggerEffectClass c) => c == TriggerEffectClass.Kill ? 0 : c == TriggerEffectClass.Death ? 1 : 2;
@@ -179,11 +250,51 @@ namespace DarkLegion.Core
             Dispatch(ctx, new TriggerEventInfo(TriggerEventKind.EnemyAttackHit, target) { Actor = attacker });
         }
 
-        // 레거시 C# 이벤트 구독자를 먼저 호출한 뒤 결정적 구독을 등록한다 (기존 호출부 호환).
+        // 레거시 C# 이벤트 구독자를 먼저 호출한 뒤 결정적 구독을 등록한다 (기존 호출부·리플렉션 테스트 호환).
         internal void RaiseUnitDied(BattleContext ctx, RuntimeUnit unit, bool isSacrifice)
         {
             UnitDied?.Invoke(ctx, unit, isSacrifice);
             Dispatch(ctx, new TriggerEventInfo(TriggerEventKind.UnitDied, unit) { IsSacrifice = isSacrifice });
+        }
+
+        /// <summary>
+        /// 공식 칸 해제 시점의 사망 트리거 등록 (`RD05-F08` 3, `RD05-X07`, `U05-8 A`, `FIX-014-02`).
+        /// 처치 효과(Kill + 레거시 Kill) → 사망 효과(Death + 레거시 Death) → 그 밖의 효과(Other, 등장 순서) → 레거시 UnitDied(부활·감시·유물) 순으로 등록한다.
+        /// </summary>
+        internal void RaiseUnitDiedWithRecord(
+            BattleContext ctx,
+            DeathRecord record,
+            RuntimeUnit unit,
+            RuntimeUnit killer,
+            bool killerDiedInSameBundle,
+            System.Action<BattleContext> enqueueLegacyKillEffects = null,
+            System.Action<BattleContext> enqueueLegacyDeathEffects = null)
+        {
+            bool isSacrifice = record != null && record.Kind == DeathKind.Sacrifice;
+            var info = new TriggerEventInfo(TriggerEventKind.UnitDied, unit)
+            {
+                Killer = isSacrifice ? null : killer,
+                IsSacrifice = isSacrifice,
+                KillerDiedInSameBundle = !isSacrifice && killerDiedInSameBundle,
+                DeathRecord = record
+            };
+            DispatchCore(ctx, info, TriggerEffectClass.Kill);
+            if (!ctx.Queue.EmergencyStopped) enqueueLegacyKillEffects?.Invoke(ctx);
+            if (!ctx.Queue.EmergencyStopped) DispatchCore(ctx, info, TriggerEffectClass.Death);
+            if (!ctx.Queue.EmergencyStopped) enqueueLegacyDeathEffects?.Invoke(ctx);
+            if (!ctx.Queue.EmergencyStopped) DispatchCore(ctx, info, TriggerEffectClass.Other);
+            if (!ctx.Queue.EmergencyStopped)
+            {
+                ctx.SuppressLegacyDeathInUnitDied = true;
+                try
+                {
+                    UnitDied?.Invoke(ctx, unit, isSacrifice);
+                }
+                finally
+                {
+                    ctx.SuppressLegacyDeathInUnitDied = false;
+                }
+            }
         }
 
         internal void RaiseAllySummoned(BattleContext ctx, RuntimeMonster m)
@@ -209,6 +320,8 @@ namespace DarkLegion.Core
         public bool IsSacrifice { get; set; }
         /// <summary>처치자가 대상과 같은 피해 묶음에서 사망했다 (`RD05-X11`, U05-16).</summary>
         public bool KillerDiedInSameBundle { get; set; }
+        /// <summary>사망 확정 시점에 생성된 불변 사망 기록 (`RD05-X02`, `T5-31`). UnitDied 사건에서 공급된다.</summary>
+        public DeathRecord DeathRecord { get; set; }
 
         public TriggerEventInfo(TriggerEventKind kind, RuntimeUnit subject)
         {
@@ -222,6 +335,8 @@ namespace DarkLegion.Core
         public TriggerEventKind Kind { get; }
         public TriggerEffectClass EffectClass { get; }
         public RuntimeUnit Source { get; }
+        /// <summary>구독 등록 시점의 출처 개체 ID (`FIX-014-03`: 부활로 새 EntityId를 받은 개체와 기존 구독을 구분).</summary>
+        public BattleEntityId? SourceEntityId { get; }
         public bool IsActive { get; private set; } = true;
         internal System.Func<BattleContext, TriggerEventInfo, BattleAction> Handler { get; }
         internal int Ordinal { get; }
@@ -230,7 +345,7 @@ namespace DarkLegion.Core
         internal TriggerSubscription(TriggerBus owner, TriggerEventKind kind, TriggerEffectClass cls, RuntimeUnit source,
             System.Func<BattleContext, TriggerEventInfo, BattleAction> handler, int ordinal)
         {
-            Owner = owner; Kind = kind; EffectClass = cls; Source = source; Handler = handler; Ordinal = ordinal;
+            Owner = owner; Kind = kind; EffectClass = cls; Source = source; SourceEntityId = source?.EntityId; Handler = handler; Ordinal = ordinal;
         }
 
         internal void Deactivate() => IsActive = false;

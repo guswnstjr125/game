@@ -124,7 +124,28 @@ namespace DarkLegion.Core
             return cause.HasValue ? BattleEventSource.Trigger : BattleEventSource.Skill;
         }
 
-        private static int ApplyDamageToUnit(
+        internal static int CalculateGroupHitDamage(BattleContext context, DamageGroupHit hit, int? baseDamageOverride = null)
+        {
+            int baseDamage = baseDamageOverride ?? hit.BaseDamage;
+            if (hit.IsReflect) return DamageCalculator.ReflectDamage(baseDamage);
+            if (hit.IsStatusTick) return DamageCalculator.TickDamage(baseDamage);
+            double damageMultiplier = hit.Multiplier == 0 ? 1 : hit.Multiplier;
+            if (context.IsAbyssHeartEmpowered(hit.Source) && hit.IsAttack) damageMultiplier *= 1.5;
+            return DamageCalculator.AttackDamage(new DamageRequest
+            {
+                BaseDamage = baseDamage,
+                Multiplier = damageMultiplier,
+                IsCritical = hit.IsCritical,
+                AttackerWeak = hit.Source != null && !(hit.Source is RuntimePlayer) && hit.Source.Statuses.Has(StatusType.Weak),
+                TargetDef = hit.Target != null ? hit.Target.EffectiveDefense : 0,
+                TargetVulnerable = hit.Target != null && hit.Target.Statuses.Has(StatusType.Vulnerable),
+                IgnoreDefense = hit.IgnoreDefense,
+                PenetrationRate = hit.PenetrationRate,
+                FlatReduction = hit.Target != null ? MonsterEffects.DamageReductionFor(context, hit.Target) : 0
+            });
+        }
+
+        internal static int ApplyDamageToUnit(
             BattleContext context,
             RuntimeUnit source,
             RuntimeUnit target,
@@ -216,13 +237,14 @@ namespace DarkLegion.Core
                 int d2 = isDirectAttack ? CalculateCounterDamage(context) : 0;
 
                 // 3. 피해 묶음 {B1, B2} 적용 — 두 피해 모두 사망 확정보다 앞선다 (`RD05-C05`·`C06`·`C07`, `T5-11`·`T5-12`)
-                bool targetWasDeadBefore = Target.IsDead;
-                bool sourceWasDeadBefore = Source != null && Source.IsDead;
+                int damageGroupId = context.NextDamageGroupId();
+                bool targetWasConfirmedBefore = Target.DeathConfirmed;
+                bool sourceWasConfirmedBefore = Source != null && Source.DeathConfirmed;
 
                 LastDealt = ApplyDamageToUnit(
                     context, Source, Target, d1,
                     IgnoreShield, IsStatusTick, DotType, IsEnemyAttack, AttributionCardId);
-                bool targetWillDie = !targetWasDeadBefore && Target.CurrentHP <= 0;
+                bool targetWillDie = !targetWasConfirmedBefore && Target.CurrentHP <= 0;
 
                 int? b1EventSeq = null;
                 if (context.Events.HasActiveJu)
@@ -249,7 +271,7 @@ namespace DarkLegion.Core
                     LastCounterDealt = ApplyDamageToUnit(
                         context, Target, Source, d2,
                         ignoreShield: false, isStatusTick: false, dotType: null, isEnemyAttack: false, attributionCardId: null);
-                    attackerWillDie = !sourceWasDeadBefore && Source.CurrentHP <= 0;
+                    attackerWillDie = !sourceWasConfirmedBefore && Source.CurrentHP <= 0;
                     if (context.Events.HasActiveJu)
                     {
                         var b2 = context.Events.RecordEvent(
@@ -268,7 +290,7 @@ namespace DarkLegion.Core
 
                 // 4. B1에 반응하는 공격 시·피격 시·반사 효과를 Trigger 큐에 등록 (`RD05-F08` 1).
                 //    반격(B2)·반사·광역·지속 피해에는 등록하지 않는다 (`RD05-C03`·`C09`·`C11`, `T5-52`).
-                //    MarkDead 전에 등록해 출처가 같은 묶음에서 사망하면 실행 시점 자격 검사로 공식 취소된다 (`RD05-C12`·`C13`·`X11`).
+                //    사망 확정 전에 등록해 출처가 같은 묶음에서 사망하면 실행 시점 자격 검사로 공식 취소된다 (`RD05-C12`·`C13`·`X11`).
                 if (b1EventSeq.HasValue) context.Events.PushCause(b1EventSeq.Value);
                 try
                 {
@@ -303,26 +325,27 @@ namespace DarkLegion.Core
                     if (b1EventSeq.HasValue) context.Events.PopCause(b1EventSeq.Value);
                 }
 
-                // 5. 피해 적용 순서대로 사망 확정 및 Death 큐 등록: 대상(C1) → 공격자(C2) (`RD05-X05`, `T5-11`)
-                bool targetKilled = targetWillDie && (Target.MarkDead() || Target.IsDead);
-                bool attackerKilled = attackerWillDie && (Source.MarkDead() || Source.IsDead);
-
-                if (targetKilled)
+                // 5. 피해 적용 순서대로 사망 확정(DeathRecord 생성 + UnitDied 기록 + Death 큐 등록): 대상(C1) → 공격자(C2) (`RD05-X05`, `T5-11`·`T5-51`)
+                if (targetWillDie)
                 {
-                    if (Target is RuntimeEnemy boss && boss.IsBoss && context.Turn == 1 && context.State != BattleState.EnemyPhase)
-                        context.MetaBossKilledOnFirstTurn = true;
-                    if (IsExecute && Source != null && Source.Team == TeamType.Player && Target is RuntimeEnemy)
-                        context.MetaExecuteKills++;
-                    context.Queue.EnqueueDeath(new DeathAction { Unit = Target, CauseEventSequence = b1EventSeq });
-                    ApplyEnemyPassiveOnKill(context, Source, Target);
+                    context.ConfirmDeath(
+                        Target,
+                        Source,
+                        b1EventSeq ?? bundleCause,
+                        DeathKind.Damage,
+                        damageGroupId,
+                        isExecute: IsExecute);
                 }
 
-                if (attackerKilled)
+                if (attackerWillDie)
                 {
-                    if (Source is RuntimeEnemy deadBoss && deadBoss.IsBoss && context.Turn == 1 && context.State != BattleState.EnemyPhase)
-                        context.MetaBossKilledOnFirstTurn = true;
-                    context.Queue.EnqueueDeath(new DeathAction { Unit = Source, CauseEventSequence = b2EventSeq });
-                    ApplyEnemyPassiveOnKill(context, Target, Source);
+                    context.ConfirmDeath(
+                        Source,
+                        Target,
+                        b2EventSeq ?? bundleCause,
+                        DeathKind.Damage,
+                        damageGroupId,
+                        isExecute: false);
                 }
             }
             finally
@@ -331,60 +354,168 @@ namespace DarkLegion.Core
             }
         }
 
-        private static void ApplyEnemyPassiveOnKill(BattleContext context, RuntimeUnit killerUnit, RuntimeUnit victim)
-        {
-            if (!(killerUnit is RuntimeEnemy killer) || victim.Team != TeamType.Player) return;
-            var actions = context.EnemyKits?.Get(killer.DataId);
-            if (actions == null) return;
-            foreach (var action in actions)
-                if (action.Condition == "Passive:OnKill" && action.ActionType == "Heal")
-                    context.Heal(killer, (int)action.Value);
-        }
-
         public override string ToString() => $"Damage {BaseDamage} → {Target?.UnitId}";
     }
 
-    /// <summary>사망 처리 (`06` §12). 전장에서 빼고 묘지에 넣는다. 몬스터 카드는 버린 더미로.</summary>
+    /// <summary>
+    /// 사망 처리의 칸 해제 단계 (`RD-05` §9.1·§10.2·§10.4 `RD05-F08` 3).
+    /// 전장 제거·슬롯 해제·충원 예약(`R`)·카드 이동을 수행하고 처치 → 사망 → 그 밖(등장 순서) 순으로 트리거를 등록한다.
+    /// 동일 개체에 대한 중복 제거·중복 트리거 등록을 방지한다.
+    /// </summary>
     public sealed class DeathAction : BattleAction
     {
         public RuntimeUnit Unit;
+        public BattleEntityId? ExpectedEntityId;
         public bool IsSacrifice;
+        public RuntimeUnit Killer;
+        public DeathRecord DeathRecord { get; set; }
 
         public override BattleActionType Type => BattleActionType.Death;
 
         public override void Execute(BattleContext context)
         {
-            if (Unit is RuntimeMonster deadMonster) deadMonster.LastDeathPosition = context.Field.PositionOf(deadMonster);
-            if (Unit is RuntimeMonster ally && ally.Team == TeamType.Player && !IsSacrifice && ally.DataId != "NEC_ACT_002") context.MetaNonSacrificeAllyDeaths++;
-            int? deathEventSeq = null;
-            if (context.Events.HasActiveJu)
+            if (Unit == null) return;
+            // FIX-014-04: 이미 제거·칸 해제가 완료된 사망 기록에 대한 지연/중복 DeathAction 차단.
+            if (DeathRecord != null && DeathRecord.RemovalResolved) return;
+            // FIX-014-04: 부활 등으로 EntityId가 바뀐 개체에 대해 이전 생애의 지연 DeathAction이 적용되는 문제 차단.
+            var expectedId = ExpectedEntityId ?? DeathRecord?.EntityId;
+            if (expectedId.HasValue && (!Unit.EntityId.HasValue || !Unit.EntityId.Value.Equals(expectedId.Value)))
             {
-                int? cause = CauseEventSequence ?? context.Events.CurrentCauseSequence;
-                var ev = context.Events.RecordEvent(
-                    stage: cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
-                    kind: BattleEventKind.UnitDied,
-                    source: IsSacrifice ? BattleEventSource.Sacrifice : BattleEventSource.System,
-                    causeSequence: cause,
-                    targetEntityId: Unit?.EntityId,
-                    afterValue: 0,
-                    detailCode: IsSacrifice ? "SacrificeDeath" : "Death");
-                if (Unit != null) Unit.DeathEventSequence = ev.Sequence;
-                context.Events.PushCause(ev.Sequence);
-                deathEventSeq = ev.Sequence;
+                return;
             }
+            // FIX-014-04: 살아 있는 개체에 잘못 등록된 DeathAction은 개체를 죽이거나 제거하지 않는다.
+            if (!Unit.IsDead && !Unit.DeathConfirmed)
+            {
+                context.RecordInvalidTarget("Death", Unit, CauseEventSequence);
+                return;
+            }
+            if (Unit.DeathResolved) return;
+            Unit.DeathResolved = true;
+
+            // DamageAction/SacrificeAction을 거치지 않고 MarkDead 후 직접 DeathAction을 Enqueue한 레거시 호출 호환: 사망 확정 1회 보장.
+            if (DeathRecord == null)
+            {
+                DeathRecord = context.ConfirmDeath(
+                    Unit,
+                    Killer,
+                    CauseEventSequence,
+                    IsSacrifice ? DeathKind.Sacrifice : DeathKind.Damage,
+                    enqueueDeathAction: false);
+                if (DeathRecord == null && Unit.EntityId.HasValue)
+                {
+                    DeathRecord = context.FindActiveJuDeathRecord(Unit.EntityId.Value);
+                }
+            }
+            if (DeathRecord != null)
+            {
+                if (DeathRecord.RemovalResolved) return;
+                DeathRecord.RemovalResolved = true;
+            }
+
+            if (Unit is RuntimeMonster deadMonster)
+                deadMonster.LastDeathPosition = DeathRecord?.SlotAtDeath ?? context.Field.PositionOf(deadMonster);
+            if (Unit is RuntimeMonster ally && ally.Team == TeamType.Player && !IsSacrifice && ally.DataId != "NEC_ACT_002")
+                context.MetaNonSacrificeAllyDeaths++;
+
+            int? deathCause = DeathRecord?.DeathEventSequence ?? CauseEventSequence;
+            bool pushedDeathCause = false;
+            if (deathCause.HasValue && context.Events.ContainsEventInActiveJu(deathCause.Value))
+            {
+                context.Events.PushCause(deathCause.Value);
+                pushedDeathCause = true;
+            }
+
             try
             {
-                context.Triggers.RaiseUnitDied(context, Unit, IsSacrifice); // 칸에서 빠지기 전 (`09` §5)
+                // 1. 전장 제거 · 칸 해제 · 충원 예약 R 결정 (`RD05-F08` 3, `RD04-Q13`)
+                context.RemoveUnitAndReleaseSlot(Unit, out var releasedSlot, out bool wasBoss, out bool reservedForReinforcement);
+                if (DeathRecord != null) DeathRecord.SlotReservedForReinforcement = reservedForReinforcement;
+
+                if (context.Events.HasActiveJu && (releasedSlot.HasValue || wasBoss))
+                {
+                    int? slotCause = deathCause ?? context.Events.CurrentCauseSequence;
+                    var slotEv = context.Events.RecordEvent(
+                        stage: slotCause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                        kind: BattleEventKind.SlotReleased,
+                        source: IsSacrifice ? BattleEventSource.Sacrifice : BattleEventSource.System,
+                        causeSequence: slotCause,
+                        targetEntityId: Unit.EntityId,
+                        detailCode: wasBoss
+                            ? "Boss;Reserved=False"
+                            : $"{Unit.Team}:{releasedSlot.Value};Reserved={reservedForReinforcement}");
+                    if (DeathRecord != null) DeathRecord.SlotReleasedEventSequence = slotEv.Sequence;
+                }
+
+                // 2. 카드 영역 이동 (`RD08-D07`: 사망 확정 → 칸 해제 → 카드 이동)
+                if (Unit is RuntimeMonster m && context.Player != null)
+                {
+                    context.Player.Deck.ReturnFromField(m.SourceCard);
+                }
+
+                // 3. 사망 트리거 등록: 처치 → 사망 → 그 밖(등장 순서) (`RD05-X07`, `U05-8 A`, `U05-14 A`)
+                var effectiveKiller = IsSacrifice ? null : Killer;
+                bool killerDiedInSameBundle = false;
+                if (effectiveKiller != null && effectiveKiller.IsDead && DeathRecord != null
+                    && effectiveKiller.EntityId.HasValue
+                    && context.TryGetActiveJuDeathRecord(effectiveKiller.EntityId.Value, out var killerDeath)
+                    && killerDeath.DamageGroupId == DeathRecord.DamageGroupId)
+                {
+                    killerDiedInSameBundle = true;
+                }
+
+                context.Triggers.RaiseUnitDiedWithRecord(
+                    context,
+                    DeathRecord,
+                    Unit,
+                    effectiveKiller,
+                    killerDiedInSameBundle,
+                    c => EnqueueLegacyKillEffects(c, DeathRecord, Unit, effectiveKiller, killerDiedInSameBundle),
+                    c => MonsterEffects.EnqueueLegacyDeathEffects(c, DeathRecord, Unit));
             }
             finally
             {
-                if (deathEventSeq.HasValue) context.Events.PopCause(deathEventSeq.Value);
+                if (pushedDeathCause) context.Events.PopCause(deathCause.Value);
             }
-            context.RemoveUnit(Unit);
-            if (Unit is RuntimeMonster m && context.Player != null)
+        }
+
+        private static void EnqueueLegacyKillEffects(
+            BattleContext context,
+            DeathRecord victimDeath,
+            RuntimeUnit victim,
+            RuntimeUnit killer,
+            bool killerDiedInSameBundle)
+        {
+            if (victimDeath == null || victimDeath.Kind != DeathKind.Damage || killer == null) return;
+            // 등록 자격 (`RD05-X11`, `T5-59`): 이전 묶음에서 이미 사망한 처치자는 등록하지 않는다.
+            if (killer.IsDead && !killerDiedInSameBundle) return;
+
+            // 적 Passive:OnKill (Kill 단계에서 Trigger 큐로 등록, 실행 자격 및 대상 유효성 검증 준수)
+            if (killer is RuntimeEnemy enemyKiller && victim.Team == TeamType.Player)
             {
-                context.Player.Deck.ReturnFromField(m.SourceCard);
+                var actions = context.EnemyKits?.Get(enemyKiller.DataId);
+                if (actions != null)
+                {
+                    foreach (var action in actions)
+                    {
+                        if (action.Condition == "Passive:OnKill" && action.ActionType == "Heal")
+                        {
+                            int healAmount = (int)action.Value;
+                            context.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Heal, "EnemyPassiveOnKillHeal",
+                                c => c.Heal(enemyKiller, healAmount))
+                            {
+                                QualificationSource = enemyKiller,
+                                ExecutionQualification = c => !enemyKiller.IsDead
+                                    || (killerDiedInSameBundle && enemyKiller.EntityId.HasValue
+                                        && c.TryGetActiveJuDeathRecord(enemyKiller.EntityId.Value, out var kd)
+                                        && kd.DamageGroupId == victimDeath.DamageGroupId)
+                            });
+                        }
+                    }
+                }
             }
+
+            // 아군 레거시 처치 효과 (`NEC_MON_010` 부패한 기사)
+            MonsterEffects.EnqueueLegacyKillEffects(context, victimDeath, victim, killer, killerDiedInSameBundle);
         }
 
         public override string ToString() => $"Death {Unit?.UnitId}";

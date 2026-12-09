@@ -55,7 +55,12 @@ namespace DarkLegion.Core
         /// </summary>
         public bool Apply(StatusType type, int amount, BattleContext context)
         {
-            if (amount <= 0 || _owner.IsDead) return false;
+            if (amount <= 0) return false;
+            if (_owner.IsDead)
+            {
+                context?.RecordInvalidTarget($"ApplyStatus:{type}", _owner);
+                return false;
+            }
             if (context != null && context.TryNegatePlayerStatus(_owner, type)) return false;
             switch (type)
             {
@@ -103,6 +108,19 @@ namespace DarkLegion.Core
             _values.Remove(type);
             _skipNextExpiry.Remove(type);
             if (type == StatusType.Burn) ClampCorruptChaliceBurn();
+        }
+
+        /// <summary>사망 기록 스냅샷용: 현재 활성 상태이상(스택 > 0) 사본을 반환한다 (`RD05-X02`).</summary>
+        internal Dictionary<StatusType, int> Snapshot()
+        {
+            var snap = new Dictionary<StatusType, int>();
+            foreach (var kv in _values)
+            {
+                if (kv.Value > 0) snap[kv.Key] = kv.Value;
+            }
+            int shield = _normalShield + _enemyPhaseShield;
+            if (shield > 0) snap[StatusType.Shield] = shield;
+            return snap;
         }
 
         /// <summary>턴 종료: Burn −1, 일반 Shield만 제거, 지속형 −1 (`11` §1, D-78). 틱 피해는 BattleContext.EndTurn이 먼저 넣는다.</summary>

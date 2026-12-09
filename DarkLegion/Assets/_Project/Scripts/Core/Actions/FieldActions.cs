@@ -93,10 +93,12 @@ namespace DarkLegion.Core
             context.SacrificesThisTurn++;
             context.MetaSacrifices++;
             // OnSacrifice 트리거는 TriggerBus 구현 때 여기에 넣는다 (Crystal 지급 직후, Death 큐 등록 전)
-            if (Target.MarkDead())
-            {
-                context.Queue.EnqueueDeath(new DeathAction { Unit = Target, IsSacrifice = true });
-            }
+            // RD08-D01: 희생은 사망이며 처치자는 비움. 중복 사망 확정 없이 DeathRecord를 생성한다.
+            context.ConfirmDeath(
+                Target,
+                killer: null,
+                causeEventSequence: CauseEventSequence ?? context.Events.CurrentCauseSequence,
+                kind: DeathKind.Sacrifice);
         }
 
         public override string ToString() => $"Sacrifice {Target?.UnitId}";

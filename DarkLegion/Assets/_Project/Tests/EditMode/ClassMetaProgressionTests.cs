@@ -187,7 +187,7 @@ namespace DarkLegion.Tests.EditMode
             ctx.Relics.Add("REL_CURSED_SKULL");
             RelicEffects.Attach(ctx);
             var ally = new RuntimeMonster("A", "NEC_MON_001", 5, 1, 0, null);
-            new DeathAction { Unit = ally }.Execute(ctx);
+            ctx.Queue.EnqueueMain(new DamageAction { Target = ally, BaseDamage = 5, IgnoreDefense = true });
             ctx.Queue.Process();
             Assert.AreEqual(1, ctx.Player.Deck.Hand.Count);
         }

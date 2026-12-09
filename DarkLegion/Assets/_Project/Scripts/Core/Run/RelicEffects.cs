@@ -26,10 +26,12 @@ namespace DarkLegion.Core
 
             if (relics.Contains("REL_LEG_001"))
             {
+                // FIX-014-02: 동기 상태 변경으로 Kill/Death 순서를 우회하지 않도록 Trigger 큐에 등록한다.
                 ctx.Triggers.UnitDied += (c, dead, _) =>
                 {
                     if (dead is RuntimeMonster && dead.Team == TeamType.Player)
-                        c.PendingDeathCrownDamage = System.Math.Min(9, c.PendingDeathCrownDamage + 3);
+                        c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "DeathCrownCharge",
+                            x => x.PendingDeathCrownDamage = System.Math.Min(9, x.PendingDeathCrownDamage + 3)));
                 };
             }
 
