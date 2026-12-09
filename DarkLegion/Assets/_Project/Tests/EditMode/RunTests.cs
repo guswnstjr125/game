@@ -116,11 +116,12 @@ namespace DarkLegion.Tests.EditMode
             EnemyAi.Execute(ctx, caster, ctx.Intents[caster].Single());
             ctx.Queue.Process();
             // FIX-011-01: 중복 StartPlayerTurn 금지 → 공식 라운드 경계로 다음 턴 진입
-            ctx.Intents.Clear();
+            // 이미 수동 실행한 행동이 다시 실행되지 않게 행동자를 Stun으로 막는다 (예고는 외부에서 지울 수 없다).
+            caster.Statuses.Apply(StatusType.Stun, 1, ctx);
             ctx.EndPlayerTurn();
             ctx.StartPlayerTurn();
             Assert.AreEqual(2, ctx.Player.CurrentCrystal);
-            ctx.Intents.Clear();
+            caster.Statuses.Apply(StatusType.Stun, 1, ctx);
             ctx.EndPlayerTurn();
             ctx.StartPlayerTurn();
             Assert.AreEqual(3, ctx.Player.CurrentCrystal);
@@ -137,12 +138,12 @@ namespace DarkLegion.Tests.EditMode
             EnemyAi.Execute(ctx, enemy, action);
             ctx.Queue.Process();
             Assert.AreEqual(baseDefense + 1, enemy.EffectiveDefense);
-            // 의도 비워 재강화 없이 BeginEnemyTurn만 두 번 지나게 한다.
-            ctx.Intents.Clear();
+            // 재강화 없이 BeginEnemyTurn만 두 번 지나게 행동자를 Stun으로 막는다.
+            enemy.Statuses.Apply(StatusType.Stun, 1, ctx);
             ctx.EndPlayerTurn();
             Assert.AreEqual(baseDefense + 1, enemy.EffectiveDefense);
             ctx.StartPlayerTurn();
-            ctx.Intents.Clear();
+            enemy.Statuses.Apply(StatusType.Stun, 1, ctx);
             ctx.EndPlayerTurn();
             Assert.AreEqual(baseDefense, enemy.EffectiveDefense);
         }

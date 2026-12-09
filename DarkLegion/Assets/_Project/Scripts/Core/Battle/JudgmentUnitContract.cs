@@ -98,7 +98,9 @@ namespace DarkLegion.Core
         /// <summary>사망·제거로 인한 칸 해제 (`RD-05` §9.1·§16.2, `RD05-E01` 충원 예약 여부 기록).</summary>
         SlotReleased = 9,
         /// <summary>상태·Shield의 실제 변화 (`RD-10` §10). DetailCode = "종류#수명번호".</summary>
-        StatusChanged = 10
+        StatusChanged = 10,
+        /// <summary>적 행동 예고 확정 (`RD-06` §13.2, 단계 2). DetailCode = "예고ID:행동ID:분류" ("행동 불가"는 분류 Disabled).</summary>
+        IntentFixed = 11
     }
 
     /// <summary>사건 원천 표시 (`RD-01` §4.3).</summary>

@@ -38,6 +38,9 @@ namespace DarkLegion.Core
         public string CurseId;
         /// <summary>흡혈 회복 비율 (Note "피해의 N% 회복"). 기본 0.5.</summary>
         public double DrainRatio = 0.5;
+
+        /// <summary>모든 필드가 값이므로 얕은 복사로 완전한 사본이 된다 (예고 보호용, `RD06-I01`).</summary>
+        internal EnemyActionDef Clone() => (EnemyActionDef)MemberwiseClone();
     }
 
     /// <summary>적 ID → 행동표, 소환용 기본 스탯.</summary>
@@ -183,7 +186,198 @@ namespace DarkLegion.Core
             return allies;
         }
 
-        // ---------- 대상 ----------
+        // ---------- 예고 분류·대상 (`RD-06` §6·§7·§12) ----------
+
+        /// <summary>행동 분류 (`RD06-§12`). 직접 공격은 `Attack`뿐이다 (IMP-013).</summary>
+        public static IntentCategory CategoryOf(EnemyActionDef d)
+        {
+            switch (d.ActionType)
+            {
+                case "Attack": return IntentCategory.DirectAttack;
+                case "Attack+Status":
+                case "Execute":
+                case "LifeSteal": return IntentCategory.SingleSpecial;
+                case "AoE":
+                case "AoE+SelfDeath": return IntentCategory.FullArea; // 기존 All = 아군 + 플레이어 (W01)
+                case "ApplyStatus":
+                    return d.Target == "Self" ? IntentCategory.Buff : d.Target == "All" ? IntentCategory.FullArea : IntentCategory.StatusApply;
+                case "GainShield":
+                case "SelfHeal":
+                case "ModifyDef":
+                case "GainCounter": return IntentCategory.Buff;
+                case "CrystalDrain":
+                case "RemoveShield":
+                case "AddCurseCard": return IntentCategory.PlayerOnly;
+                case "Summon": return IntentCategory.Summon;
+                default: return IntentCategory.OtherSpecial;
+            }
+        }
+
+        /// <summary>범위 유형 (`RD06-§12`). 현재 데이터의 광역(`AoE`·`All`)은 아군 몬스터 + 플레이어라 전체 광역이다 (W01).</summary>
+        public static IntentScope ScopeOf(EnemyActionDef d)
+        {
+            switch (CategoryOf(d))
+            {
+                case IntentCategory.DirectAttack:
+                case IntentCategory.SingleSpecial:
+                case IntentCategory.StatusApply: return IntentScope.SingleTarget;
+                case IntentCategory.MonsterArea: return IntentScope.MonsterArea;
+                case IntentCategory.FullArea: return IntentScope.FullArea;
+                case IntentCategory.PlayerOnly: return IntentScope.PlayerOnly;
+                default: return IntentScope.Self;
+            }
+        }
+
+        /// <summary>예고 값: 상태 종류·스택(기간). 실행과 같은 해석이다 (`ApplyStatus`는 0이면 1).</summary>
+        internal static (StatusType? status, int stacks, StatusType? secondary, int secondaryStacks) StatusOf(EnemyActionDef d)
+        {
+            if (d.ActionType != "Attack+Status" && d.ActionType != "ApplyStatus") return (null, 0, null, 0);
+            if (string.IsNullOrEmpty(d.Status)) return (null, 0, null, 0);
+            int stacks = d.ActionType == "ApplyStatus" && d.Duration <= 0 ? 1 : d.Duration;
+            StatusType? second = null;
+            int secondStacks = 0;
+            if (d.ActionType == "ApplyStatus" && !string.IsNullOrEmpty(d.SecondaryStatus))
+            {
+                second = Parse(d.SecondaryStatus);
+                secondStacks = d.SecondaryDuration;
+            }
+            return (Parse(d.Status), stacks, second, secondStacks);
+        }
+
+        /// <summary>소환 행동 한 번의 요청 수 N. 행동표에는 N 열이 없고 실행이 행동 한 번에 1체만 시도한다 (복수는 `RepeatCount`).</summary>
+        public const int SummonRequestPerAction = 1;
+
+        /// <summary>
+        /// 범위 안 예상 대상 (`RD06-§12`). 몬스터 광역은 대상 측 몬스터만, 전체 광역은 그 측 본체를 더한다.
+        /// 대상 지정 가능한 개체만이며 등장 순서다. 조회 전용: 상태·난수 불변.
+        /// </summary>
+        public static List<RuntimeUnit> AreaTargetsOf(BattleContext ctx, IntentScope scope)
+        {
+            var list = ctx.Allies.Where(a => a != null && a.IsTargetable).Cast<RuntimeUnit>().OrderBy(Appearance).ToList();
+            if (scope == IntentScope.FullArea && ctx.Player != null) list.Add(ctx.Player);
+            return list;
+        }
+
+        /// <summary>
+        /// 현재 상태 기준 예상 피해·광역 대상·소환 수 (`RD06-§9.2`·I03). 실행과 같은 피해 계산(<see cref="DamageAction.CalculateDamage"/>)을
+        /// 쓰되 큐·사건·난수·상태를 건드리지 않는다. 실행·재선택은 IMP-016B.
+        /// </summary>
+        internal static void Preview(BattleContext ctx, RuntimeEnemy self, EnemyActionDef d, BattleEntityId? target, IntentScope scope,
+            List<IntentExpectedHit> hits, List<BattleEntityId> area, out int summons)
+        {
+            summons = 0;
+            RuntimeUnit planned = null;
+            if (target.HasValue) planned = Candidates(ctx, self, d).FirstOrDefault(u => u.EntityId.Equals(target));
+            switch (d.ActionType)
+            {
+                case "Attack":
+                case "Attack+Status":
+                case "LifeSteal":
+                    if (planned != null)
+                        hits.Add(new IntentExpectedHit(planned.EntityId ?? default(BattleEntityId), new DamageAction
+                        {
+                            Source = self, Target = planned, BaseDamage = self.Attack.FinalValue, Multiplier = d.Value,
+                            PenetrationRate = d.ActionType == "Attack" ? d.PenetrationRate : 0,
+                            IsEnemyAttack = true, IsDirectAttack = d.ActionType == "Attack"
+                        }.CalculateDamage(ctx)));
+                    break;
+                case "Execute":
+                    if (planned != null)
+                        hits.Add(new IntentExpectedHit(planned.EntityId ?? default(BattleEntityId), AtOrBelowHpPct(planned, (int)d.Value) ? planned.CurrentHP : 0));
+                    break;
+                case "AoE":
+                case "AoE+SelfDeath":
+                    foreach (var t in AreaTargetsOf(ctx, scope))
+                    {
+                        area.Add(t.EntityId ?? default(BattleEntityId));
+                        hits.Add(new IntentExpectedHit(t.EntityId ?? default(BattleEntityId), new DamageAction
+                        {
+                            Source = self, Target = t, BaseDamage = (int)d.Value, IsEnemyAttack = true
+                        }.CalculateDamage(ctx)));
+                    }
+                    break;
+                case "ApplyStatus":
+                    if (scope == IntentScope.FullArea || scope == IntentScope.MonsterArea)
+                        area.AddRange(AreaTargetsOf(ctx, scope).Select(t => t.EntityId ?? default(BattleEntityId)));
+                    break;
+                case "RemoveShield":
+                    area.AddRange(AllTargets(ctx).Select(t => t.EntityId ?? default(BattleEntityId)));
+                    break;
+                case "Summon":
+                    summons = ctx.CalculateEnemySummonAllowance(SummonRequestPerAction);
+                    break;
+            }
+        }
+
+        /// <summary>예고에 대상 개체 ID를 확정하는 단일 대상 행동인가 (`RD06-I01`).</summary>
+        public static bool HasSingleTarget(EnemyActionDef d)
+        {
+            switch (d.ActionType)
+            {
+                case "Attack":
+                case "Attack+Status":
+                case "Execute":
+                case "LifeSteal": return true;
+                case "ApplyStatus": return d.Target != "Self" && d.Target != "All";
+                default: return false;
+            }
+        }
+
+        private static int Appearance(RuntimeUnit u) => u.EntityId?.Sequence ?? int.MaxValue;
+
+        /// <summary>
+        /// 후보 (§6 필터 1~4). 직접 공격만 3·4(보스 본체 제한·도발)를 받고 특수 행동은 1·2만 받는다 (`RD06-F02`).
+        /// 조회는 상태·난수를 바꾸지 않는다 (`RD06-F03`). 등장 순서로 정렬한다 (`RD06-A04`).
+        /// </summary>
+        internal static List<RuntimeUnit> Candidates(BattleContext ctx, RuntimeEnemy self, EnemyActionDef d)
+        {
+            bool direct = d.ActionType == "Attack";
+            var list = ctx.Allies.Where(a => a != null && a.IsTargetable).Cast<RuntimeUnit>().OrderBy(Appearance).ToList();
+            bool includePlayer = true;
+            if (direct && self.IsBoss && ctx.Allies.Any(a => a != null && !a.IsDead)) includePlayer = false; // 필터 3 (RD04-T03)
+            if (direct)
+            {
+                var taunts = list.Where(u => MonsterEffects.HasTaunt(ctx, (RuntimeMonster)u)).ToList();
+                if (taunts.Count > 0) { list = taunts; includePlayer = false; } // 필터 4
+            }
+            if (includePlayer && ctx.Player != null) list.Add(ctx.Player);
+            return list.OrderBy(Appearance).ToList(); // 등장 순서 (RD06-A04)
+        }
+
+        /// <summary>
+        /// 대상 규칙 선택 (§7). 후보는 §6 필터 1~4 뒤의 등장 순서 목록이다.
+        /// 기본 "몬스터 우선"(등장 순서), 최저 HP·최저 HP 비율(정수 교차 곱 비교)·최고 ATK(유효 ATK)는 동률 시 등장 순서,
+        /// "PlayerDirect"는 후보에 플레이어가 있을 때 플레이어, "Random"은 후보 전체에서 Core 난수 정확히 1회.
+        /// 후보가 없으면 null("대상 없음", 난수 미사용). 규칙에 없는 숨은 선호는 두지 않는다 (`RD06-A02·F04`).
+        /// 난수를 쓸 수 있으므로 예고 확정 때만 호출한다 (조회 경로는 호출하지 않는다, `RD06-§13.1`).
+        /// </summary>
+        internal static RuntimeUnit ChooseTarget(BattleContext ctx, RuntimeEnemy self, EnemyActionDef d)
+        {
+            var candidates = Candidates(ctx, self, d);
+            if (candidates.Count == 0) return null;
+            if (d.Target == "Random")
+            {
+                int index = (int)(ctx.Random.NextFloat() * candidates.Count);
+                return candidates[System.Math.Min(index, candidates.Count - 1)];
+            }
+            var monsters = candidates.Where(u => !(u is RuntimePlayer)).ToList();
+            if (d.Target == "PlayerDirect") return candidates.FirstOrDefault(u => u is RuntimePlayer) ?? monsters[0];
+            if (monsters.Count == 0) return candidates[0];
+            switch (d.Target)
+            {
+                case "LowestHp": return monsters.OrderBy(m => m.CurrentHP).ThenBy(Appearance).First();
+                case "LowestHpPct":
+                    return monsters.OrderBy(m => m, Comparer<RuntimeUnit>.Create((a, b) =>
+                        ((long)a.CurrentHP * b.MaxHP.FinalValue).CompareTo((long)b.CurrentHP * a.MaxHP.FinalValue)))
+                        .ThenBy(Appearance).First();
+                case "HighestAtk":
+                    return monsters.OrderByDescending(m => m is RuntimeMonster rm ? ctx.EffectiveAttack(rm) : m.Attack.FinalValue)
+                        .ThenBy(Appearance).First();
+                default: return monsters[0];
+            }
+        }
+
+        // ---------- 대상 (기존) ----------
 
         /// <summary>
         /// 단일 대상. preferWithout이 있으면 그 상태가 없는 아군을 먼저 고른다 (`12` §7 상태이상 부여 대상 우선).
@@ -256,6 +450,7 @@ namespace DarkLegion.Core
             {
                 case "Attack":
                 {
+                    // 보스 본체 기본 공격만 RD04-T03. 특수(LifeSteal 등)·일반 적은 SingleTarget 유지.
                     // 보스 본체 기본 공격만 RD04-T03. 특수(LifeSteal 등)·일반 적은 SingleTarget 유지.
                     var target = self.IsBoss
                         ? BossBasicAttackTarget(ctx, d.Target)

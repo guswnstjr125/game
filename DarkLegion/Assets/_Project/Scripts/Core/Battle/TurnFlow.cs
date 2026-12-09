@@ -35,13 +35,8 @@ namespace DarkLegion.Core
                 a.AttackTarget = null;
             }
             MonsterEffects.OnPlayerTurnStart(ctx);
-            ctx.Intents.Clear();
-            // 등장 라운드 < r 인 적만 예고 (RD05-R11)
-            foreach (var e in ctx.Enemies.Where(e => !e.IsDead && e.SpawnRound < ctx.Turn).ToList())
-            {
-                var actions = ctx.DecideIntent(e);
-                if (actions != null && actions.Count > 0) ctx.Intents[e] = actions;
-            }
+            // 등장 라운드 < r 인 적만, 등장 순서대로 예고 (RD05-R11, RD06-O02·O03)
+            ctx.FixIntents();
         }
 
         public static BattleOutcome EndPlayerTurn(BattleContext ctx)
@@ -93,7 +88,7 @@ namespace DarkLegion.Core
             if (ctx.IsBattleEnded) return ctx.Outcome;
 
             // 단계 7: 적 턴 시작 — 행동 목록 고정 (TURN-011-02)
-            List<(RuntimeEnemy enemy, List<EnemyActionDef> actions)> plan = null;
+            List<(RuntimeEnemy enemy, List<(EnemyActionDef def, BattleEntityId? target)> actions)> plan = null;
             ctx.RunSystemPhase("EnemyTurnStart", c =>
             {
                 if (c.IsBattleEnded) return;
@@ -113,7 +108,7 @@ namespace DarkLegion.Core
                 bool anyUnblocked = false;
                 for (int i = 0; i < actions.Count; i++)
                 {
-                    var d = actions[i];
+                    var d = actions[i].def;
                     bool last = i == actions.Count - 1;
                     if (ctx.IsBattleEnded) return ctx.Outcome;
                     if (enemy.IsDead) break;
@@ -146,17 +141,19 @@ namespace DarkLegion.Core
         }
 
         /// <summary>적 턴 시작에 행동 목록을 고정한다. 등장 라운드 = 현재 라운드인 적은 제외 (RD05-R09).</summary>
-        private static List<(RuntimeEnemy enemy, List<EnemyActionDef> actions)> BuildEnemyActionPlan(BattleContext ctx)
+        private static List<(RuntimeEnemy enemy, List<(EnemyActionDef def, BattleEntityId? target)> actions)> BuildEnemyActionPlan(BattleContext ctx)
         {
-            var plan = new List<(RuntimeEnemy enemy, List<EnemyActionDef> actions)>();
-            foreach (var e in EnemyOrder(ctx))
+            var plan = new List<(RuntimeEnemy enemy, List<(EnemyActionDef def, BattleEntityId? target)> actions)>();
+            // 등장 순서 (RD06-O02). 예고가 만들어 둔 목록을 그대로 고정한다 (RD06-O04).
+            foreach (var e in ctx.Enemies.OrderBy(x => x.EntityId?.Sequence ?? int.MaxValue).ToList())
             {
                 if (e.IsDead) continue;
                 if (e.SpawnRound >= ctx.Turn) continue;
                 e.BeginEnemyTurn();
-                if (!ctx.Intents.TryGetValue(e, out var actions) || actions == null || actions.Count == 0)
-                    continue;
-                plan.Add((e, actions.ToList()));
+                var steps = ctx.IntentEntries.Where(x => x.Enemy == e && x.Intent.State == IntentState.Pending)
+                    .Select(x => (x.Def, x.Intent.TargetId)).ToList();
+                if (steps.Count == 0) continue;
+                plan.Add((e, steps));
             }
             return plan;
         }
@@ -180,17 +177,5 @@ namespace DarkLegion.Core
         /// 적 행동 순서: 독립 보스 본체 1회 + 일반 슬롯 Front→Extra1.
         /// 보스를 슬롯과 Enemies에서 두 번 순회하지 않는다 (SAFE-010-04).
         /// </summary>
-        private static List<RuntimeEnemy> EnemyOrder(BattleContext ctx)
-        {
-            var list = new List<RuntimeEnemy>();
-            if (ctx.Field.Boss != null) list.Add(ctx.Field.Boss);
-            for (int i = 0; i < BattleField.EnemySlotCount; i++)
-            {
-                if (ctx.Field.At(TeamType.Enemy, (SlotPosition)i) is RuntimeEnemy e
-                    && !ReferenceEquals(e, ctx.Field.Boss))
-                    list.Add(e);
-            }
-            return list;
-        }
     }
 }
