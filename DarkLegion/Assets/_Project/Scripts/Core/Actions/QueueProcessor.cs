@@ -149,6 +149,12 @@ namespace DarkLegion.Core
                         }
                     } while (HasPendingActions && !EmergencyStopped);
 
+                    if (_processDepth == 1 && !EmergencyStopped && !HasPendingActions)
+                    {
+                        // RD05-F11: Main·Death·Trigger 3개 큐가 모두 비었을 때만 대기열 즉시 충원 단계 실행.
+                        _context.ProcessPendingReinforcements();
+                    }
+
                     if (onQueuesDrained != null && !EmergencyStopped && !HasPendingActions)
                     {
                         onQueuesDrained(_context);
@@ -257,7 +263,22 @@ namespace DarkLegion.Core
             }
         }
 
-        private void EmergencyCleanup(string reason)
+        /// <summary>
+        /// 충원 등 3큐 꼬리 단계 작업도 실행 시도 예산(`MaxExecutePerProcess`)에 포함하여
+        /// 무한 충원·등장 연쇄 시 비상 중단 안전 상한을 보장한다 (`IMP-005`·`IMP-015`).
+        /// </summary>
+        internal bool TryConsumeExecutionBudget(string reason)
+        {
+            if (EmergencyStopped) return false;
+            if (++_executeAttempts > BattleLimits.MaxExecutePerProcess)
+            {
+                EmergencyCleanup($"{reason} execute attempts > {BattleLimits.MaxExecutePerProcess}");
+                return false;
+            }
+            return true;
+        }
+
+        internal void EmergencyCleanup(string reason)
         {
             if (EmergencyStopped) return; // 비상 중단 진단은 한 번만 남긴다
             EmergencyStopped = true;

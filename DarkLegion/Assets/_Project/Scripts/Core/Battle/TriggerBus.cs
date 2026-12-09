@@ -302,9 +302,21 @@ namespace DarkLegion.Core
             AllySummoned?.Invoke(ctx, m);
             Dispatch(ctx, new TriggerEventInfo(TriggerEventKind.AllySummoned, m));
         }
+
+        /// <summary>
+        /// 적 배치(충원 또는 소환) 완료 시 등장 효과를 Trigger 큐에 등록한다 (`RD05-F08` 4, `RD05-F11` ⑤).
+        /// </summary>
+        internal void RaiseEnemySpawned(BattleContext ctx, RuntimeEnemy enemy, bool isReinforcement, SlotPosition slot)
+        {
+            Dispatch(ctx, new TriggerEventInfo(TriggerEventKind.EnemySpawned, enemy)
+            {
+                IsReinforcement = isReinforcement,
+                SpawnSlot = slot
+            });
+        }
     }
 
-    public enum TriggerEventKind { UnitDied, AllySummoned, AllyAttacked, EnemyAttackHit }
+    public enum TriggerEventKind { UnitDied, AllySummoned, AllyAttacked, EnemyAttackHit, EnemySpawned }
 
     /// <summary>같은 사건에서의 등록 순서 분류 (`RD05-X07`): 처치 → 사망 → 그 밖.</summary>
     public enum TriggerEffectClass { Kill, Death, Other }
@@ -322,6 +334,10 @@ namespace DarkLegion.Core
         public bool KillerDiedInSameBundle { get; set; }
         /// <summary>사망 확정 시점에 생성된 불변 사망 기록 (`RD05-X02`, `T5-31`). UnitDied 사건에서 공급된다.</summary>
         public DeathRecord DeathRecord { get; set; }
+        /// <summary>적 등장 사건이 대기열 충원에 의한 것인지 (`RD05-F11` ⑤, `IMP-015`).</summary>
+        public bool IsReinforcement { get; set; }
+        /// <summary>적 등장 사건에서 배치된 전장 슬롯 (`IMP-015`).</summary>
+        public SlotPosition? SpawnSlot { get; set; }
 
         public TriggerEventInfo(TriggerEventKind kind, RuntimeUnit subject)
         {

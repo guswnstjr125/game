@@ -80,12 +80,12 @@ namespace DarkLegion.Core
                 d.Chance) { Tag = d }));
         }
 
-        /// <summary>행동표 조건 + 소환은 빈 적 칸이 있어야 참 (Enemy_Actions Note "칸이 없으면 조건 거짓").</summary>
+        /// <summary>행동표 조건 + 소환은 비예약 빈 적 칸과 일반·정예 소환 예산(`RD04-Q12`, `RD-04` §13)이 있어야 참.</summary>
         private static System.Func<RuntimeEnemy, BattleContext, bool> ConditionFor(EnemyActionDef d)
         {
             bool summon = d.ActionType == "Summon";
             if (string.IsNullOrEmpty(d.Condition) && !summon) return null;
-            return (self, ctx) => (!summon || ctx.Field.HasFreeEnemySlot) && (string.IsNullOrEmpty(d.Condition) || Check(d.Condition, self, ctx));
+            return (self, ctx) => (!summon || ctx.CalculateEnemySummonAllowance(1) > 0) && (string.IsNullOrEmpty(d.Condition) || Check(d.Condition, self, ctx));
         }
 
         /// <summary>
@@ -361,12 +361,13 @@ namespace DarkLegion.Core
                     break;
                 }
                 case "Summon":
+                    // RD04-Q12 / M01·M04·M06 / T6-22: 예산 0 또는 만석이면 소환 0, 행동 유지 및 패턴 진행.
                     ctx.Queue.EnqueueMain(Fx("EnemySummon", x =>
                     {
                         var stats = x.EnemyKits?.SpawnStats(d.SpawnId);
                         if (stats == null) return;
                         var e = new RuntimeEnemy($"{self.UnitId}-S{x.NextSpawnIndex()}", d.SpawnId, stats.Value.hp, stats.Value.atk, stats.Value.def, false) { SummonedBy = self };
-                        x.Field.PlaceEnemy(e, null, x);
+                        x.TrySummonEnemy(self, e);
                     }));
                     break;
                 default:

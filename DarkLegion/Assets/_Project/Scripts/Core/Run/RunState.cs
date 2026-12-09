@@ -467,20 +467,57 @@ namespace DarkLegion.Core
                 }
                 if (first)
                 {
-                    foreach (var e in enemies)
+                    if (bossFight)
                     {
-                        if (e.IsBoss)
+                        foreach (var e in enemies)
                         {
-                            if (!ctx.Field.PlaceBoss(e, ctx))
-                                throw new System.InvalidOperationException("failed to place independent boss body");
+                            if (e.IsBoss)
+                            {
+                                if (!ctx.Field.PlaceBoss(e, ctx))
+                                    throw new System.InvalidOperationException("failed to place independent boss body");
+                            }
+                            else if (!ctx.Field.PlaceEnemy(e, null, ctx))
+                                throw new System.InvalidOperationException("failed to place enemy minion on 4-slot field");
                         }
-                        else if (!ctx.Field.PlaceEnemy(e, null, ctx))
-                            throw new System.InvalidOperationException("failed to place enemy minion on 4-slot field");
+                    }
+                    else
+                    {
+                        // RD-04 §6.1 / IMP-015: 일반·정예 편성은 앞 4마리 초기 배치, 5~10번째는 공식 적 대기열에 적재한다.
+                        ctx.InitializeEnemyFormation(enemies);
                     }
                     first = false;
                 }
                 else ctx.QueueWave(enemies.ToArray());
             }
+        }
+
+        /// <summary>
+        /// 공식 단일 편성 목록(일반·정예 1~10마리 또는 보스전)을 전투에 배치·대기열 초기화한다 (`RD-04` §6.1, `IMP-015`).
+        /// </summary>
+        public static void SpawnFormation(
+            BattleContext ctx,
+            IReadOnlyList<(string enemyId, int count)> formation,
+            int stageIndex,
+            bool bossFight = false)
+        {
+            if (ctx == null) throw new System.ArgumentNullException(nameof(ctx));
+            if (formation == null || formation.Count == 0)
+                throw new System.ArgumentException("formation must not be empty", nameof(formation));
+            var enemies = new List<RuntimeEnemy>();
+            int id = 0;
+            bool bossPlaced = false;
+            foreach (var (eid, count) in formation)
+            {
+                var stats = ctx.EnemyKits?.SpawnStats(eid) ?? throw new System.InvalidOperationException($"no Enemies_Master stats for {eid}");
+                for (int i = 0; i < count; i++)
+                {
+                    bool asBossBody = bossFight && !bossPlaced;
+                    var (hp, atk, def) = EnemyScaler.Scale(stats.hp, stats.atk, stats.def, stageIndex, asBossBody);
+                    enemies.Add(new RuntimeEnemy($"E{++id}", eid, hp, atk, def, asBossBody));
+                    if (asBossBody) bossPlaced = true;
+                }
+            }
+            ctx.InitializeEnemyFormation(enemies);
         }
     }
 }
