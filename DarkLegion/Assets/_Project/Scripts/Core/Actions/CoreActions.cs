@@ -124,14 +124,16 @@ namespace DarkLegion.Core
             return cause.HasValue ? BattleEventSource.Trigger : BattleEventSource.Skill;
         }
 
-        internal static int CalculateGroupHitDamage(BattleContext context, DamageGroupHit hit)
+        internal static int CalculateGroupHitDamage(BattleContext context, DamageGroupHit hit, int? baseDamageOverride = null)
         {
-            if (hit.IsReflect) return DamageCalculator.ReflectDamage(hit.BaseDamage);
-            if (hit.IsStatusTick) return DamageCalculator.TickDamage(hit.BaseDamage);
+            int baseDamage = baseDamageOverride ?? hit.BaseDamage;
+            if (hit.IsReflect) return DamageCalculator.ReflectDamage(baseDamage);
+            if (hit.IsStatusTick) return DamageCalculator.TickDamage(baseDamage);
             double damageMultiplier = hit.Multiplier == 0 ? 1 : hit.Multiplier;
+            if (context.IsAbyssHeartEmpowered(hit.Source) && hit.IsAttack) damageMultiplier *= 1.5;
             return DamageCalculator.AttackDamage(new DamageRequest
             {
-                BaseDamage = hit.BaseDamage,
+                BaseDamage = baseDamage,
                 Multiplier = damageMultiplier,
                 IsCritical = hit.IsCritical,
                 AttackerWeak = hit.Source != null && !(hit.Source is RuntimePlayer) && hit.Source.Statuses.Has(StatusType.Weak),
@@ -363,18 +365,34 @@ namespace DarkLegion.Core
     public sealed class DeathAction : BattleAction
     {
         public RuntimeUnit Unit;
+        public BattleEntityId? ExpectedEntityId;
         public bool IsSacrifice;
         public RuntimeUnit Killer;
-        public DeathRecord DeathRecord { get; internal set; }
+        public DeathRecord DeathRecord { get; set; }
 
         public override BattleActionType Type => BattleActionType.Death;
 
         public override void Execute(BattleContext context)
         {
-            if (Unit == null || Unit.DeathResolved) return;
+            if (Unit == null) return;
+            // FIX-014-04: 이미 제거·칸 해제가 완료된 사망 기록에 대한 지연/중복 DeathAction 차단.
+            if (DeathRecord != null && DeathRecord.RemovalResolved) return;
+            // FIX-014-04: 부활 등으로 EntityId가 바뀐 개체에 대해 이전 생애의 지연 DeathAction이 적용되는 문제 차단.
+            var expectedId = ExpectedEntityId ?? DeathRecord?.EntityId;
+            if (expectedId.HasValue && (!Unit.EntityId.HasValue || !Unit.EntityId.Value.Equals(expectedId.Value)))
+            {
+                return;
+            }
+            // FIX-014-04: 살아 있는 개체에 잘못 등록된 DeathAction은 개체를 죽이거나 제거하지 않는다.
+            if (!Unit.IsDead && !Unit.DeathConfirmed)
+            {
+                context.RecordInvalidTarget("Death", Unit, CauseEventSequence);
+                return;
+            }
+            if (Unit.DeathResolved) return;
             Unit.DeathResolved = true;
 
-            // DamageAction/SacrificeAction을 거치지 않고 직접 DeathAction을 Enqueue한 레거시 호출 호환: 사망 확정 1회 보장.
+            // DamageAction/SacrificeAction을 거치지 않고 MarkDead 후 직접 DeathAction을 Enqueue한 레거시 호출 호환: 사망 확정 1회 보장.
             if (DeathRecord == null)
             {
                 DeathRecord = context.ConfirmDeath(
@@ -387,6 +405,11 @@ namespace DarkLegion.Core
                 {
                     DeathRecord = context.FindActiveJuDeathRecord(Unit.EntityId.Value);
                 }
+            }
+            if (DeathRecord != null)
+            {
+                if (DeathRecord.RemovalResolved) return;
+                DeathRecord.RemovalResolved = true;
             }
 
             if (Unit is RuntimeMonster deadMonster)
@@ -446,7 +469,8 @@ namespace DarkLegion.Core
                     Unit,
                     effectiveKiller,
                     killerDiedInSameBundle,
-                    c => EnqueueLegacyKillEffects(c, DeathRecord, Unit, effectiveKiller, killerDiedInSameBundle));
+                    c => EnqueueLegacyKillEffects(c, DeathRecord, Unit, effectiveKiller, killerDiedInSameBundle),
+                    c => MonsterEffects.EnqueueLegacyDeathEffects(c, DeathRecord, Unit));
             }
             finally
             {

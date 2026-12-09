@@ -42,6 +42,8 @@ namespace DarkLegion.Core
         public bool SlotReservedForReinforcement { get; internal set; }
         /// <summary>칸 해제(`SlotReleased`) 사건 순번 (`RD-05` §9.1·§16.2).</summary>
         public int? SlotReleasedEventSequence { get; internal set; }
+        /// <summary>이 사망 기록에 대한 DeathAction(전장 제거·칸 해제·트리거 등록)이 이미 완료되었는지 (`FIX-014-04`).</summary>
+        internal bool RemovalResolved { get; set; }
 
         internal DeathRecord(
             string dataId,
@@ -100,6 +102,8 @@ namespace DarkLegion.Core
         public double Multiplier;
         public bool IsReflect;
         public bool IsArea;
+        public bool IsAttack;
+        internal AttackSequence AttackSequence;
         public bool IsEnemyAttack;
         public bool IsExecute;
         public StatusType? DotType;
@@ -220,7 +224,17 @@ namespace DarkLegion.Core
                     continue;
                 }
 
-                int damage = DamageAction.CalculateGroupHitDamage(context, hit);
+                int effectiveBaseDamage = hit.BaseDamage;
+                if (hit.IsAttack && (!hit.IsStatusTick || hit.IsExecute)
+                    && hit.Source is RuntimeMonster attackingMonster && attackingMonster.Team == TeamType.Player
+                    && hit.AttackSequence?.HitResolved != true)
+                {
+                    if (hit.AttackSequence != null) hit.AttackSequence.HitResolved = true;
+                    if (!hit.IsExecute) effectiveBaseDamage += context.PendingDeathCrownDamage;
+                    context.PendingDeathCrownDamage = 0;
+                }
+
+                int damage = DamageAction.CalculateGroupHitDamage(context, hit, effectiveBaseDamage);
                 int dealt = DamageAction.ApplyDamageToUnit(
                     context, hit.Source, target, damage,
                     hit.IgnoreShield, hit.IsStatusTick, hit.DotType, hit.IsEnemyAttack, hit.AttributionCardId);
@@ -246,11 +260,26 @@ namespace DarkLegion.Core
                     dmgSeq = ev.Sequence;
                 }
 
+                bool willDieThisHit = !target.DeathConfirmed && target.CurrentHP <= 0;
                 // RD05-X01 / T5-24: 한 개체가 같은 묶음에서 두 번 이상 HP ≤ 0에 도달해도 최초 치명 피해 1건만 기록한다.
-                if (!target.DeathConfirmed && target.CurrentHP <= 0 && !lethalMeta.ContainsKey(target))
+                if (willDieThisHit && !lethalMeta.ContainsKey(target))
                 {
                     lethalMeta[target] = (hit.Source, dmgSeq ?? bundleCause, hit.IsExecute);
                     lethalOrder.Add(target);
+                }
+
+                // 기존 광역 몬스터 공격(HOL_MON_011)의 AllyAttacked 호환 유지 (`RD05-F08` 1: 사망 확정 전 등록)
+                if (hit.IsAttack && !hit.IsReflect && hit.Source is RuntimeMonster attacker)
+                {
+                    if (dmgSeq.HasValue) context.Events.PushCause(dmgSeq.Value);
+                    try
+                    {
+                        context.Triggers.RaiseAllyAttacked(context, attacker, target, willDieThisHit);
+                    }
+                    finally
+                    {
+                        if (dmgSeq.HasValue) context.Events.PopCause(dmgSeq.Value);
+                    }
                 }
             }
 

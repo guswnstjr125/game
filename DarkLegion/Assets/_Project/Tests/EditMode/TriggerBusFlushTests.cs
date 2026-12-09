@@ -156,11 +156,11 @@ namespace DarkLegion.Tests.EditMode
         {
             var ctx = NewCtx(); var log = new List<string>();
             var ally = NewEnemy(ctx, "ally"); var killer = NewEnemy(ctx, "killer"); var dead = NewEnemy(ctx, "dead");
-            Kill(dead);
             Sub(ctx, TriggerEventKind.UnitDied, TriggerEffectClass.Other, ally, log, "other");
             Sub(ctx, TriggerEventKind.UnitDied, TriggerEffectClass.Death, dead, log, "death");
             Sub(ctx, TriggerEventKind.UnitDied, TriggerEffectClass.Kill, killer, log, "kill");
-            ctx.Triggers.Dispatch(ctx, Died(dead, killer)); ctx.Queue.Process();
+            ctx.Queue.EnqueueMain(new DamageAction { Source = killer, Target = dead, BaseDamage = 10, IgnoreDefense = true });
+            ctx.Queue.Process();
             CollectionAssert.AreEqual(new[] { "kill", "death", "other" }, log);
         }
 
@@ -228,10 +228,15 @@ namespace DarkLegion.Tests.EditMode
         {
             var ctx = NewCtx(); var log = new List<string>();
             var killer = NewEnemy(ctx, "k"); var dead = NewEnemy(ctx, "d");
-            Kill(killer); Kill(dead);
             Sub(ctx, TriggerEventKind.UnitDied, TriggerEffectClass.Kill, killer, log, "kill");
             Sub(ctx, TriggerEventKind.UnitDied, TriggerEffectClass.Death, dead, log, "death");
-            ctx.Triggers.Dispatch(ctx, Died(dead, killer, killerSameBundle: true)); ctx.Queue.Process();
+            // FIX-014-03: 실제 동일 피해 묶음(DamageGroupAction)으로 동시 사망 확정 및 DeathRecord 생성
+            ctx.Queue.EnqueueMain(new DamageGroupAction(new[]
+            {
+                new DamageGroupHit { Source = killer, Target = dead, BaseDamage = 10, IgnoreDefense = true },
+                new DamageGroupHit { Source = dead, Target = killer, BaseDamage = 10, IgnoreDefense = true }
+            }));
+            ctx.Queue.Process();
             CollectionAssert.AreEqual(new[] { "kill", "death" }, log);
         }
 
@@ -285,22 +290,21 @@ namespace DarkLegion.Tests.EditMode
                 var a = Probe(log, "deathEffect1", cc =>
                 {
                     depths.Add(cc.Queue.CurrentTriggerDepth);
-                    Kill(d2);
-                    cc.Triggers.Dispatch(cc, Died(d2));
+                    new DamageAction { Source = d1, Target = d2, BaseDamage = 10, IgnoreDefense = true, EventSource = BattleEventSource.Trigger }.Execute(cc);
                 });
                 return a;
             });
             ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, d2, (c, i) =>
                 Probe(log, "deathEffect2", cc => depths.Add(cc.Queue.CurrentTriggerDepth)));
-            Kill(d1);
-            ctx.Triggers.Dispatch(ctx, Died(d1)); ctx.Queue.Process();
+            ctx.Queue.EnqueueMain(new DamageAction { Target = d1, BaseDamage = 10, IgnoreDefense = true });
+            ctx.Queue.Process();
             var batch = ctx.Events.SettleJudgment(JudgmentResultCode.Ok);
             CollectionAssert.AreEqual(new[] { "deathEffect1", "deathEffect2" }, log);
             CollectionAssert.AreEqual(new[] { 1, 2 }, depths);
             var executed = batch.Events.Where(e => e.Kind == BattleEventKind.ActionExecuted).ToList();
             Assert.AreEqual(2, executed.Count);
             Assert.IsTrue(batch.Events.All(e => e.Sequence >= 1));
-            Assert.AreEqual(executed[0].Sequence, executed[1].CauseSequence ?? executed[0].Sequence, "후속 효과의 원인 연결이 유지된다");
+            Assert.AreEqual(executed[0].RootSequence, executed[1].RootSequence, "후속 효과의 근원 연결이 유지된다");
             Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(batch).IsValid);
         }
 

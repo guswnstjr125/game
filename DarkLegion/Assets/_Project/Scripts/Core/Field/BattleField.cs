@@ -210,9 +210,12 @@ namespace DarkLegion.Core
         {
             var token = _pendingToken;
             _pendingToken = null;
-            victim.MarkDead();
             _allyReserved[(int)SlotPosition.Front] = true;
-            context.Queue.EnqueueDeath(new DeathAction { Unit = victim });
+            context.ConfirmDeath(
+                victim,
+                killer: null,
+                causeEventSequence: context.Events.CurrentCauseSequence,
+                kind: DeathKind.Damage);
             context.Queue.EnqueueMain(new SummonAction { Unit = token, Position = SlotPosition.Front });
             context.State = BattleState.PlayerPhase;
         }

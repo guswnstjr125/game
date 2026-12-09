@@ -273,19 +273,23 @@ namespace DarkLegion.Core
                 }
                 case "AoE":
                 case "AoE+SelfDeath":
-                    foreach (var t in AllTargets(ctx))
-                    {
-                        ctx.Queue.EnqueueMain(new DamageAction
-                        {
-                            Source = self, Target = t, BaseDamage = (int)d.Value,
-                            IsEnemyAttack = true, IsArea = true, EventSource = BattleEventSource.Area
-                        });
-                    }
+                    // FIX-014-01: 적·보스 광역 공격을 단일 피해 묶음(DamageGroupAction)으로 실행 (`RD05-W01~W06`·`X05`).
+                    ctx.Queue.EnqueueMain(DamageGroupAction.CreateArea(
+                        source: self,
+                        targetTeam: TeamType.Player,
+                        baseDamage: (int)d.Value,
+                        includePlayer: true,
+                        isEnemyAttack: true,
+                        eventSource: BattleEventSource.Area));
                     if (d.ActionType == "AoE+SelfDeath")
                     {
                         ctx.Queue.EnqueueMain(Fx("SelfDestruct", x =>
                         {
-                            if (self.MarkDead()) x.Queue.EnqueueDeath(new DeathAction { Unit = self });
+                            x.ConfirmDeath(
+                                self,
+                                killer: null,
+                                causeEventSequence: x.Events.CurrentCauseSequence,
+                                kind: DeathKind.Damage);
                         }));
                     }
                     break;

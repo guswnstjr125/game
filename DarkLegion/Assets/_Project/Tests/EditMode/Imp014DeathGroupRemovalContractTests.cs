@@ -616,7 +616,7 @@ namespace DarkLegion.Tests.EditMode
                 new JudgmentInputRecord("DuplicateDeathGuard", ally.EntityId, enemy.EntityId),
                 c =>
                 {
-                    c.Queue.EnqueueDeath(new DeathAction { Unit = enemy, Killer = ally });
+                    c.Queue.EnqueueMain(new DamageAction { Source = ally, Target = enemy, BaseDamage = 10, IgnoreDefense = true });
                     c.Queue.EnqueueDeath(new DeathAction { Unit = enemy, Killer = ally });
                 });
 
@@ -1053,6 +1053,463 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(JudgmentResultCode.EmergencyStopped, emBatch.ResultCode);
             Assert.AreEqual(BattleOutcome.EmergencyStopped, ctxLoop.Outcome);
             Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(emBatch).IsValid);
+        }
+
+        // =========================================================================
+        // PM 집중 검수 보완 FIX-014-01 ~ FIX-014-04 검증 테스트 (9건)
+        // =========================================================================
+
+        [Test]
+        public void Fix014_01_EnemyAndBossAoE_AppliesAllHitsBeforeAnyDeathConfirmationInSpawnOrder()
+        {
+            // 슬롯 순서(Front=0, Middle=1, Back=2)와 다르게 배치하여 등장 순서(EntityId.Sequence) + 플레이어 본체 마지막 검증
+            var allyFirst = SummonAlly(SlotPosition.Back, hp: 3, atk: 2, def: 0, id: "A_FIRST");
+            var allySecond = SummonAlly(SlotPosition.Front, hp: 3, atk: 2, def: 0, id: "A_SECOND");
+            var boss = PlaceEnemy(SlotPosition.Front, hp: 80, atk: 5, def: 0, id: "BOSS_AOE", dataId: "ENE_1F_BOS_001", isBoss: true);
+            _ctx.Player.CurrentHP = 3; // 아군 2명 + 플레이어 동시 치명 피해 (`RD05-W06`)
+
+            var batch = _ctx.ExecuteJudgment(
+                new JudgmentInputRecord("BossAoEDamageGroup", boss.EntityId),
+                c => EnemyAi.Execute(c, boss, new EnemyActionDef { ActionType = "AoE", Value = 5, Target = "All" }));
+
+            Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(batch).IsValid);
+            var dmgEvents = batch.Events.Where(e => e.Kind == BattleEventKind.DamageApplied).ToList();
+            var deathEvents = batch.Events.Where(e => e.Kind == BattleEventKind.UnitDied).ToList();
+
+            Assert.AreEqual(3, dmgEvents.Count);
+            CollectionAssert.AreEqual(
+                new[] { allyFirst.EntityId, allySecond.EntityId, _ctx.Player.EntityId },
+                dmgEvents.Select(e => e.TargetEntityId).ToArray(),
+                "적/보스 광역은 등장 순서대로 적용하고 플레이어 본체를 마지막에 둔다 (RD05-W03)");
+            Assert.AreEqual(3, deathEvents.Count);
+            CollectionAssert.AreEqual(
+                new[] { allyFirst.EntityId, allySecond.EntityId, _ctx.Player.EntityId },
+                deathEvents.Select(e => e.TargetEntityId).ToArray(),
+                "광역 동시 사망 확정은 피해 적용 순서(= 등장 순서, 플레이어 마지막)와 일치해야 한다 (RD05-X05)");
+            Assert.Less(
+                dmgEvents.Last().Sequence,
+                deathEvents.First().Sequence,
+                "광역 대상 전원에게 피해를 모두 적용한 뒤 첫 사망 확정이 일어나야 한다 (RD05-W04)");
+            Assert.AreEqual(JudgmentResultCode.BattleEndedDefeat, batch.ResultCode);
+        }
+
+        [Test]
+        public void Fix014_01_CardAoE_ELE_ACT_002_AppliesAllHitsBeforeDeathsInSpawnOrder()
+        {
+            var eFirst = PlaceEnemy(SlotPosition.Back, hp: 4, atk: 1, def: 0, id: "E_C1");
+            var eSecond = PlaceEnemy(SlotPosition.Front, hp: 4, atk: 1, def: 0, id: "E_C2");
+            var eThird = PlaceEnemy(SlotPosition.Middle, hp: 4, atk: 1, def: 0, id: "E_C3");
+
+            var card = _ctx.Cards.Get("ELE_ACT_002").CreateCard(_ctx.Player.Deck.NextInstanceId(), upgraded: false);
+            _ctx.Player.Deck.PlaceOnTop(new[] { card });
+            _ctx.Player.Deck.AddToHand(card);
+            _ctx.Player.CurrentCrystal = 10;
+
+            var batch = _ctx.ExecuteJudgment(
+                new JudgmentInputRecord("PlayEleAct002", _ctx.Player.EntityId, cardInstanceId: card.InstanceId),
+                c => Assert.AreEqual(PlayResult.Ok, c.PlayCard(card, null)),
+                JudgmentInputKind.Player);
+
+            Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(batch).IsValid);
+            var dmgEvents = batch.Events.Where(e => e.Kind == BattleEventKind.DamageApplied).ToList();
+            var deathEvents = batch.Events.Where(e => e.Kind == BattleEventKind.UnitDied).ToList();
+
+            var expected = new[] { eFirst.EntityId, eSecond.EntityId, eThird.EntityId };
+            CollectionAssert.AreEqual(expected, dmgEvents.Select(e => e.TargetEntityId).ToArray());
+            CollectionAssert.AreEqual(expected, deathEvents.Select(e => e.TargetEntityId).ToArray());
+            Assert.Less(dmgEvents.Last().Sequence, deathEvents.First().Sequence,
+                "ELE_ACT_002 광역은 모든 대상 피해 적용 후 사망 확정을 시작해야 한다");
+        }
+
+        [Test]
+        public void Fix014_01_MonsterAoE_HOL_MON_011_AppliesAllHitsBeforeDeathsInSpawnOrder()
+        {
+            var paladin = SummonAlly(SlotPosition.Front, hp: 20, atk: 8, def: 0, id: "HOL11", dataId: "HOL_MON_011");
+            var eFirst = PlaceEnemy(SlotPosition.Back, hp: 5, atk: 1, def: 0, id: "E_H1");
+            var eSecond = PlaceEnemy(SlotPosition.Front, hp: 5, atk: 1, def: 0, id: "E_H2");
+            var eThird = PlaceEnemy(SlotPosition.Middle, hp: 5, atk: 1, def: 0, id: "E_H3");
+
+            var res = _ctx.TryAttack(paladin, eSecond);
+
+            Assert.IsTrue(res.Accepted);
+            Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(res.Events).IsValid);
+            var dmgEvents = res.Events.Events.Where(e => e.Kind == BattleEventKind.DamageApplied).ToList();
+            var deathEvents = res.Events.Events.Where(e => e.Kind == BattleEventKind.UnitDied).ToList();
+
+            var expected = new[] { eFirst.EntityId, eSecond.EntityId, eThird.EntityId };
+            CollectionAssert.AreEqual(expected, dmgEvents.Select(e => e.TargetEntityId).ToArray());
+            CollectionAssert.AreEqual(expected, deathEvents.Select(e => e.TargetEntityId).ToArray());
+            Assert.Less(dmgEvents.Last().Sequence, deathEvents.First().Sequence,
+                "HOL_MON_011 광역 공격도 모든 대상 피해 적용 뒤 사망 확정을 수행해야 한다");
+        }
+
+        [Test]
+        public void Fix014_01_SequentialMultiHit_BEA_SKL_002_RemainsSeparateDamageGroups()
+        {
+            SummonAlly(SlotPosition.Front, hp: 15, atk: 4, def: 0, id: "B1", dataId: "BEA_MON_001");
+            SummonAlly(SlotPosition.Middle, hp: 15, atk: 4, def: 0, id: "B2", dataId: "BEA_MON_001");
+            var target = PlaceEnemy(SlotPosition.Front, hp: 3, atk: 1, def: 0, id: "E_MULTI");
+            PlaceEnemy(SlotPosition.Middle, hp: 30, atk: 1, def: 0, id: "E_KEEP");
+
+            var card = _ctx.Cards.Get("BEA_SKL_002").CreateCard(_ctx.Player.Deck.NextInstanceId(), upgraded: false);
+            _ctx.Player.Deck.PlaceOnTop(new[] { card });
+            _ctx.Player.Deck.AddToHand(card);
+            _ctx.Player.CurrentCrystal = 10;
+
+            var batch = _ctx.ExecuteJudgment(
+                new JudgmentInputRecord("PlayBeaSkl002", _ctx.Player.EntityId, target.EntityId, card.InstanceId),
+                c => Assert.AreEqual(PlayResult.Ok, c.PlayCard(card, target)),
+                JudgmentInputKind.Player);
+
+            Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(batch).IsValid);
+            // 연속 다중 타격은 별도 Main 묶음: 1타로 사망 확정 후 2타는 대상 무효 진단 (`RD05-F13`)
+            var dmgEvents = batch.Events.Where(e => e.Kind == BattleEventKind.DamageApplied).ToList();
+            var deathEvents = batch.Events.Where(e => e.Kind == BattleEventKind.UnitDied).ToList();
+            var invalidEvents = batch.Events.Where(e => e.Kind == BattleEventKind.Diagnostic && e.DetailCode == "InvalidTarget:Damage").ToList();
+            Assert.AreEqual(1, dmgEvents.Count);
+            Assert.AreEqual(1, deathEvents.Count);
+            Assert.AreEqual(1, invalidEvents.Count);
+            Assert.Less(deathEvents[0].Sequence, invalidEvents[0].Sequence);
+        }
+
+        [Test]
+        public void Fix014_02_LegacyDeathEffectRunsBeforeNewOther_AndDeathCrownDoesNotMutateBeforeKillOrDeath()
+        {
+            // REL_LEG_001(죽음의 왕관) + ELE_MON_003(레거시 DeathBurn) + 신규 Kill + 신규 Other 혼합 검증
+            _ctx.Relics.Add("REL_LEG_001");
+            RelicEffects.Attach(_ctx);
+
+            var ember = SummonAlly(SlotPosition.Middle, hp: 4, atk: 2, def: 0, id: "EMBER_ORD", dataId: "ELE_MON_003");
+            var watcher = SummonAlly(SlotPosition.Front, hp: 20, atk: 3, def: 0, id: "A_WATCH");
+            var enemy = PlaceEnemy(SlotPosition.Middle, hp: 20, atk: 6, def: 0, id: "E_KILLER");
+
+            var execOrder = new List<string>();
+            int enemyBurnWhenKillRan = -1;
+            int enemyBurnWhenOtherRan = -1;
+            int crownWhenKillRan = -1;
+            int crownWhenNewDeathRan = -1;
+
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Kill, enemy, (c, info) =>
+                new EffectAction(BattleActionType.Trigger, "NewKill", _ =>
+                {
+                    execOrder.Add("kill");
+                    enemyBurnWhenKillRan = enemy.Statuses.Stacks(StatusType.Burn);
+                    crownWhenKillRan = c.Relics.Contains("REL_LEG_001") ? c.Player.CurrentCrystal : -1;
+                }));
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, ember, (c, info) =>
+                new EffectAction(BattleActionType.Trigger, "NewDeath", _ =>
+                {
+                    execOrder.Add("new_death");
+                    // REL_LEG_001이 동기적으로 먼저 PendingDeathCrownDamage를 올리지 않아야 함을
+                    // 이후 커맨드 공격 피해 또는 실행 사건 순서로 검증
+                    crownWhenNewDeathRan = 0;
+                }));
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Other, watcher, (c, info) =>
+                new EffectAction(BattleActionType.Trigger, "NewOther", _ =>
+                {
+                    execOrder.Add("new_other");
+                    // 레거시 Death(ELE_MON_003 DeathBurn)가 신규 Other보다 먼저 실행되었다면 이미 enemy에 Burn > 0
+                    enemyBurnWhenOtherRan = enemy.Statuses.Stacks(StatusType.Burn);
+                }));
+
+            var batch = _ctx.ExecuteJudgment(
+                new JudgmentInputRecord("MixedLegacyAndNewOrder", enemy.EntityId, ember.EntityId),
+                c => c.Queue.EnqueueMain(new DamageAction
+                {
+                    Source = enemy,
+                    Target = ember,
+                    BaseDamage = 10,
+                    EventSource = BattleEventSource.EnemyAction
+                }));
+
+            Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(batch).IsValid);
+            CollectionAssert.AreEqual(new[] { "kill", "new_death", "new_other" }, execOrder);
+            Assert.AreEqual(0, enemyBurnWhenKillRan, "Kill 실행 시점에는 아직 DeathBurn이 실행되기 전이어야 한다");
+            Assert.Greater(enemyBurnWhenOtherRan, 0, "레거시 사망 효과(DeathBurn)는 신규 Other 효과보다 먼저 실행되어야 한다");
+            Assert.AreEqual(0, crownWhenNewDeathRan);
+
+            // 실제 실행 사건 순서 검증: NewKill < NewDeath < DeathBurn < NewOther < DeathCrownCharge
+            int seqKill = batch.Events.Single(e => e.Kind == BattleEventKind.ActionExecuted && e.DetailCode == "NewKill").Sequence;
+            int seqNewDeath = batch.Events.Single(e => e.Kind == BattleEventKind.ActionExecuted && e.DetailCode == "NewDeath").Sequence;
+            int seqDeathBurn = batch.Events.Single(e => e.Kind == BattleEventKind.ActionExecuted && e.DetailCode == "DeathBurn").Sequence;
+            int seqNewOther = batch.Events.Single(e => e.Kind == BattleEventKind.ActionExecuted && e.DetailCode == "NewOther").Sequence;
+            int seqDeathCrown = batch.Events.Single(e => e.Kind == BattleEventKind.ActionExecuted && e.DetailCode == "DeathCrownCharge").Sequence;
+
+            Assert.Less(seqKill, seqNewDeath);
+            Assert.Less(seqNewDeath, seqDeathBurn);
+            Assert.Less(seqDeathBurn, seqNewOther);
+            Assert.Less(seqNewOther, seqDeathCrown, "REL_LEG_001은 동기 상태 변경 없이 Trigger 큐(Other 뒤)에서 실행되어야 한다");
+        }
+
+        [Test]
+        public void Fix014_02_ArchangelAndImmortalCandleAndWatchers_ExecuteInOrderAfterKillAndDeath()
+        {
+            _ctx.Relics.Add("REL_RARE_001");
+            RelicEffects.Attach(_ctx);
+
+            // 영혼 추출 드로우용 카드 3장 적재
+            var def = _ctx.Cards.Get("NEC_MON_001");
+            _ctx.Player.Deck.PlaceOnTop(new[]
+            {
+                def.CreateCard(_ctx.Player.Deck.NextInstanceId(), false),
+                def.CreateCard(_ctx.Player.Deck.NextInstanceId(), false),
+                def.CreateCard(_ctx.Player.Deck.NextInstanceId(), false)
+            });
+
+            var angel = SummonAlly(SlotPosition.Back, hp: 5, atk: 3, def: 0, id: "ANGEL_ORD", dataId: "HOL_MON_012");
+            var enemy = PlaceEnemy(SlotPosition.Front, hp: 20, atk: 8, def: 0, id: "E_ORD");
+
+            // 영혼 추출(NEC_SKL_001) 감시 등록
+            var extractCard = _ctx.Cards.Get("NEC_SKL_001").CreateCard(_ctx.Player.Deck.NextInstanceId(), false);
+            _ctx.Player.Deck.PlaceOnTop(new[] { extractCard });
+            _ctx.Player.Deck.AddToHand(extractCard);
+            _ctx.Player.CurrentCrystal = 10;
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(extractCard, angel));
+            _ctx.Queue.Process();
+
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Kill, enemy, (c, info) =>
+                new EffectAction(BattleActionType.Trigger, "EnemyKillBeforeRevive", _ => { }));
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, angel, (c, info) =>
+                new EffectAction(BattleActionType.Trigger, "AngelDeathBeforeRevive", _ => { }));
+
+            int handBefore = _ctx.Player.Deck.Hand.Count;
+            var batch = _ctx.ExecuteJudgment(
+                new JudgmentInputRecord("ArchangelOrderCheck", enemy.EntityId, angel.EntityId),
+                c => c.Queue.EnqueueMain(new DamageAction
+                {
+                    Source = enemy,
+                    Target = angel,
+                    BaseDamage = 10,
+                    EventSource = BattleEventSource.EnemyAction
+                }));
+
+            Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(batch).IsValid);
+            Assert.IsFalse(angel.IsDead, "대천사가 자가 부활해야 한다");
+            Assert.AreEqual(5, angel.CurrentHP);
+            Assert.IsFalse(_ctx.RelicUsedThisRun.TryGetValue("REL_RARE_001", out bool used) && used,
+                "대천사가 불멸의 양초보다 먼저 부활해 유물 소비를 아껴야 한다");
+            Assert.AreEqual(handBefore + 2, _ctx.Player.Deck.Hand.Count, "영혼 추출 드로우 감시 정상 발동");
+
+            int seqKill = batch.Events.Single(e => e.Kind == BattleEventKind.ActionExecuted && e.DetailCode == "EnemyKillBeforeRevive").Sequence;
+            int seqDeath = batch.Events.Single(e => e.Kind == BattleEventKind.ActionExecuted && e.DetailCode == "AngelDeathBeforeRevive").Sequence;
+            int seqArchangel = batch.Events.Single(e => e.Kind == BattleEventKind.ActionExecuted && e.DetailCode == "ArchangelRevive").Sequence;
+            int seqSoulDraw = batch.Events.Single(e => e.Kind == BattleEventKind.ActionExecuted && e.DetailCode == "SoulExtractDraw").Sequence;
+            int seqCandle = batch.Events.Single(e => e.Kind == BattleEventKind.ActionExecuted && e.DetailCode == "ImmortalCandleRevive").Sequence;
+
+            Assert.Less(seqKill, seqDeath);
+            Assert.Less(seqDeath, seqArchangel);
+            Assert.Less(seqArchangel, seqSoulDraw);
+            Assert.Less(seqSoulDraw, seqCandle);
+        }
+
+        [Test]
+        public void Fix014_03_QualificationRejectsLivingOrMissingOrStaleOrCrossSessionDeathRecords()
+        {
+            var ally = SummonAlly(SlotPosition.Front, hp: 20, atk: 5, def: 0, id: "A_QUAL");
+            var enemy1 = PlaceEnemy(SlotPosition.Front, hp: 4, atk: 1, def: 0, id: "E_Q1");
+            var enemy2 = PlaceEnemy(SlotPosition.Middle, hp: 20, atk: 1, def: 0, id: "E_Q2");
+            var executed = new List<string>();
+
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, ally, (c, info) =>
+                new EffectAction(BattleActionType.Trigger, "LivingAllyDeathForbidden", _ => executed.Add("living_death")));
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, enemy1, (c, info) =>
+                new EffectAction(BattleActionType.Trigger, "Enemy1Death", _ => executed.Add("e1_death")));
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Kill, enemy1, (c, info) =>
+                new EffectAction(BattleActionType.Trigger, "ForgedSameBundleKill", _ => executed.Add("forged_kill")));
+
+            // 1) 살아 있는 개체에 DeathRecord 없이 UnitDied Dispatch → 등록 금지!
+            int r1 = _ctx.Triggers.Dispatch(_ctx, new TriggerEventInfo(TriggerEventKind.UnitDied, ally));
+            Assert.AreEqual(0, r1, "사망하지 않고 사망 기록도 없는 개체의 사망 효과는 등록되어서는 안 된다");
+
+            // 2) JU-1에서 enemy1 정상 사망 → 사망 기록 확보
+            DeathRecord ju1Record = null;
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Other, ally, (c, info) =>
+            {
+                if (ReferenceEquals(info.Subject, enemy1)) ju1Record = info.DeathRecord;
+                return null;
+            });
+            var ju1 = _ctx.TryAttack(ally, enemy1);
+            Assert.IsTrue(ju1.Accepted);
+            Assert.IsNotNull(ju1Record);
+            CollectionAssert.AreEqual(new[] { "e1_death" }, executed);
+            executed.Clear();
+
+            // 3) 사망 기록 없이(DeathRecord == null) 사망 개체 Death 등록 시도 / 실제 기록 없이 KillerDiedInSameBundle=true 주장 → 모두 거부!
+            int rNoRecDeath = _ctx.Triggers.Dispatch(_ctx, new TriggerEventInfo(TriggerEventKind.UnitDied, enemy1));
+            int rForgedKill = _ctx.Triggers.Dispatch(_ctx, new TriggerEventInfo(TriggerEventKind.UnitDied, enemy2)
+            {
+                Killer = enemy1,
+                KillerDiedInSameBundle = true
+            });
+            Assert.AreEqual(0, rNoRecDeath, "사망 기록 없는 Death 효과 등록은 차단되어야 한다");
+            Assert.AreEqual(0, rForgedKill, "실제 사망 기록 없이 KillerDiedInSameBundle=true만으로 Kill 등록 우회는 차단되어야 한다");
+
+            // 4) 다음 JU에서 이전 JU 사망 기록(ju1Record) 재사용 시도 → 거부!
+            int rStaleJu = -1;
+            var ju2 = _ctx.ExecuteJudgment(
+                new JudgmentInputRecord("ReusePreviousJuRecord", ally.EntityId, enemy2.EntityId),
+                c =>
+                {
+                    rStaleJu = c.Triggers.Dispatch(c, new TriggerEventInfo(TriggerEventKind.UnitDied, enemy1)
+                    {
+                        DeathRecord = ju1Record
+                    });
+                });
+            Assert.AreEqual(0, rStaleJu, "이전 JU의 사망 기록을 다음 JU에서 재사용하면 거부되어야 한다");
+            Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(ju2).IsValid);
+
+            // 5) 다른 전투 세션의 사망 기록 참조 시도 → 거부!
+            var otherCtx = new BattleContext(999014);
+            otherCtx.Cards = _ctx.Cards;
+            otherCtx.Player = new RuntimePlayer("P_OTHER", 40, new RuntimeDeck(new RuntimeCard[0], otherCtx.Random, shuffle: false));
+            otherCtx.StartPlayerTurn();
+            var otherEnemy = new RuntimeEnemy("E_OTHER_SESS", "ENE_1F_NRM_001", 10, 1, 0, false);
+            otherCtx.Field.PlaceEnemy(otherEnemy, SlotPosition.Front, otherCtx);
+            otherCtx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, otherEnemy, (c, info) =>
+                new EffectAction(BattleActionType.Trigger, "CrossSessionDeath", _ => executed.Add("cross_session")));
+            int rCross = otherCtx.Triggers.Dispatch(otherCtx, new TriggerEventInfo(TriggerEventKind.UnitDied, otherEnemy)
+            {
+                DeathRecord = ju1Record
+            });
+            Assert.AreEqual(0, rCross, "다른 전투 세션의 사망 기록은 거부되어야 한다");
+
+            // 6) 부활로 EntityId가 변경된 개체: 옛 EntityId 구독이 새 EntityId 사망에 혼동되지 않아야 한다
+            var angel = SummonAlly(SlotPosition.Back, hp: 5, atk: 3, def: 0, id: "A_REV_SUB", dataId: "HOL_MON_012");
+            int oldEntityDeathSubFires = 0;
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, angel, (c, info) =>
+                new EffectAction(BattleActionType.Trigger, "OldEntityDeathSub", _ => oldEntityDeathSubFires++));
+
+            // 1차 사망 + 자가 부활 (EntityId 변경)
+            _ctx.ExecuteJudgment(
+                new JudgmentInputRecord("KillAngelFirstSub", enemy2.EntityId, angel.EntityId),
+                c => c.Queue.EnqueueMain(new DamageAction { Source = enemy2, Target = angel, BaseDamage = 10, EventSource = BattleEventSource.EnemyAction }));
+            Assert.IsFalse(angel.IsDead);
+            Assert.AreEqual(1, oldEntityDeathSubFires, "1차 사망 시 해당 EntityId 구독은 1회 발동한다");
+
+            // 2차 사망 (부활 후 새 EntityId): 옛 EntityId에 묶인 구독은 다시 발동하지 않아야 한다
+            _ctx.ExecuteJudgment(
+                new JudgmentInputRecord("KillAngelSecondSub", enemy2.EntityId, angel.EntityId),
+                c => c.Queue.EnqueueMain(new DamageAction { Source = enemy2, Target = angel, BaseDamage = 10, EventSource = BattleEventSource.EnemyAction }));
+            Assert.IsTrue(angel.IsDead);
+            Assert.AreEqual(1, oldEntityDeathSubFires, "부활로 새 EntityId를 받은 개체의 재사망에 이전 EntityId의 사망 구독이 재발동해서는 안 된다");
+        }
+
+        [Test]
+        public void Fix014_04_LivingUnitDeathActionRejected_AndStaleDeathActionAfterSameJuReviveIgnored()
+        {
+            // 1) 살아 있는 개체에 잘못 등록된 DeathAction → 개체를 죽이거나 제거하지 않고 InvalidTarget:Death 진단
+            var living = SummonAlly(SlotPosition.Front, hp: 15, atk: 4, def: 0, id: "A_ALIVE_GUARD");
+            var enemy = PlaceEnemy(SlotPosition.Front, hp: 30, atk: 5, def: 0, id: "E_GUARD");
+
+            var b1 = _ctx.ExecuteJudgment(
+                new JudgmentInputRecord("BogusDeathActionOnLiving", enemy.EntityId, living.EntityId),
+                c => c.Queue.EnqueueDeath(new DeathAction { Unit = living }));
+
+            Assert.IsFalse(living.IsDead, "살아 있는 개체에 잘못 등록된 DeathAction은 개체를 사망시켜서는 안 된다");
+            Assert.AreEqual(SlotPosition.Front, _ctx.Field.PositionOf(living));
+            Assert.IsTrue(_ctx.Allies.Contains(living));
+            Assert.IsFalse(_ctx.Graveyard.Contains(living));
+            Assert.AreEqual(0, b1.Events.Count(e => e.Kind == BattleEventKind.UnitDied));
+            Assert.IsTrue(b1.Events.Any(e => e.Kind == BattleEventKind.Diagnostic && e.DetailCode == "InvalidTarget:Death"));
+            Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(b1).IsValid);
+
+            // 2) 같은 JU 안에서 사망 → 대천사 자가 부활(새 EntityId) → 이전 사망(첫 EntityId)의 지연 DeathAction 도착!
+            //    부활한 개체는 살아 남아 전장·카드 영역을 유지하고, 슬롯 해제·사망 효과가 중복 실행되지 않아야 한다.
+            var angel = SummonAlly(SlotPosition.Back, hp: 5, atk: 3, def: 0, id: "ANGEL_STALE", dataId: "HOL_MON_012");
+            var angelCard = angel.SourceCard;
+            var firstId = angel.EntityId.Value;
+            int deathEffectCount = 0;
+
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, angel, (c, info) =>
+            {
+                var firstRec = info.DeathRecord;
+                return new EffectAction(BattleActionType.Trigger, "CountAndInjectStaleDeath", x =>
+                {
+                    deathEffectCount++;
+                    // 부활 이후 실행될 지연 DeathAction(이전 사망 기록 & 이전 EntityId 대상)을 Main 큐에 넣음
+                    x.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "EnqueueStaleDeathAfterRevive", y =>
+                    {
+                        y.Queue.EnqueueDeath(new DeathAction { Unit = angel, DeathRecord = firstRec });
+                    }));
+                });
+            });
+
+            var b2 = _ctx.ExecuteJudgment(
+                new JudgmentInputRecord("ReviveThenStaleDeathAction", enemy.EntityId, angel.EntityId),
+                c => c.Queue.EnqueueMain(new DamageAction
+                {
+                    Source = enemy,
+                    Target = angel,
+                    BaseDamage = 10,
+                    EventSource = BattleEventSource.EnemyAction
+                }));
+
+            Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(b2).IsValid);
+            Assert.IsFalse(angel.IsDead, "이전 사망의 지연 DeathAction이 방금 부활한 개체를 제거해서는 안 된다");
+            Assert.AreNotEqual(firstId, angel.EntityId.Value);
+            Assert.AreEqual(SlotPosition.Back, _ctx.Field.PositionOf(angel));
+            Assert.IsTrue(_ctx.Allies.Contains(angel));
+            Assert.AreEqual(CardZone.OnField, angelCard.Zone, "부활한 개체의 카드가 지연 DeathAction으로 버린 더미에 중복 이동해서는 안 된다");
+            Assert.AreEqual(1, deathEffectCount, "사망 효과가 중복 등록·실행되어서는 안 된다");
+            Assert.AreEqual(1, b2.Events.Count(e => e.Kind == BattleEventKind.UnitDied));
+            Assert.AreEqual(1, b2.Events.Count(e => e.Kind == BattleEventKind.SlotReleased));
+        }
+
+        [Test]
+        public void Fix014_04_ReviveAndReDeath_NoDuplicateSlotReleaseReservationCardMoveOrDeathTrigger()
+        {
+            var angel = SummonAlly(SlotPosition.Back, hp: 5, atk: 3, def: 0, id: "ANGEL_LIFE", dataId: "HOL_MON_012");
+            var angelCard = angel.SourceCard;
+            var enemy = PlaceEnemy(SlotPosition.Front, hp: 30, atk: 5, def: 0, id: "E_LIFE");
+            var firstId = angel.EntityId.Value;
+
+            // JU-1: 첫 사망 + 부활
+            var ju1 = _ctx.ExecuteJudgment(
+                new JudgmentInputRecord("FirstDeathAndRevive", enemy.EntityId, angel.EntityId),
+                c => c.Queue.EnqueueMain(new DamageAction
+                {
+                    Source = enemy,
+                    Target = angel,
+                    BaseDamage = 10,
+                    EventSource = BattleEventSource.EnemyAction
+                }));
+
+            Assert.IsFalse(angel.IsDead);
+            Assert.AreEqual(CardZone.OnField, angelCard.Zone);
+            var secondId = angel.EntityId.Value;
+            Assert.AreNotEqual(firstId, secondId);
+            Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(ju1).IsValid);
+
+            // JU-2: 재사망 + 중복 DeathAction 추가 투입 → 재사망도 정확히 1회만 처리되고 이전 EntityId와 구분됨
+            int secondDeathTrigger = 0;
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, angel, (c, info) =>
+                new EffectAction(BattleActionType.Trigger, "SecondLifeDeath", _ => secondDeathTrigger++));
+
+            var ju2 = _ctx.ExecuteJudgment(
+                new JudgmentInputRecord("SecondDeathWithDupGuard", enemy.EntityId, angel.EntityId),
+                c =>
+                {
+                    c.Queue.EnqueueMain(new DamageAction
+                    {
+                        Source = enemy,
+                        Target = angel,
+                        BaseDamage = 10,
+                        EventSource = BattleEventSource.EnemyAction
+                    });
+                    c.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "DuplicateSecondDeath", x =>
+                    {
+                        x.Queue.EnqueueDeath(new DeathAction { Unit = angel });
+                    }));
+                });
+
+            Assert.IsTrue(angel.IsDead);
+            Assert.AreEqual(CardZone.DiscardPile, angelCard.Zone);
+            Assert.AreEqual(1, secondDeathTrigger);
+            Assert.AreEqual(1, _ctx.Graveyard.Count(u => ReferenceEquals(u, angel)));
+            Assert.AreEqual(1, ju2.Events.Count(e => e.Kind == BattleEventKind.UnitDied && e.TargetEntityId == secondId));
+            Assert.AreEqual(0, ju2.Events.Count(e => e.Kind == BattleEventKind.UnitDied && e.TargetEntityId == firstId));
+            Assert.AreEqual(1, ju2.Events.Count(e => e.Kind == BattleEventKind.SlotReleased && e.TargetEntityId == secondId));
+            Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(ju2).IsValid);
         }
     }
 }

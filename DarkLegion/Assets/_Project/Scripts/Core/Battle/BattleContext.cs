@@ -469,6 +469,7 @@ namespace DarkLegion.Core
         private readonly System.Collections.Generic.List<RuntimeUnit> _activeJuDeadUnits =
             new System.Collections.Generic.List<RuntimeUnit>();
 
+        internal bool SuppressLegacyDeathInUnitDied { get; set; }
         /// <summary>피해 묶음(`RD05-W01`) 식별자를 전투 범위 단조 증가 순번으로 발급한다.</summary>
         internal int NextDamageGroupId() => checked(++_nextDamageGroupId);
 
@@ -575,6 +576,7 @@ namespace DarkLegion.Core
                 Queue.EnqueueDeath(new DeathAction
                 {
                     Unit = unit,
+                    ExpectedEntityId = unit.EntityId,
                     IsSacrifice = isSacrifice,
                     DeathRecord = record,
                     Killer = effectiveKiller,
