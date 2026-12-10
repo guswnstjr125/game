@@ -25,13 +25,15 @@ namespace DarkLegion.Core
         public bool IsAbandoned { get; private set; }
 
         /// <summary>
-        /// 전투 중 런 포기 요청 (`RD-05` §13.6). 플레이어 행동 가능·사전 선택·중간 선택 대기의 안정 상태에서만 받는다.
+        /// 전투 중 런 포기 처리 (`RD-05` §13.6). 런 결과 기록 없이 세션만 폐기되지 않도록 외부 진입점은 <c>RunBattle.Forfeit</c> 하나다.
+        /// 플레이어 행동 가능·사전 선택·중간 선택 대기의 안정 상태에서만 받는다.
         /// 포기는 JU가 아니다: 사건·난수·실행 예산을 쓰지 않고, 정착한 JU의 결과를 되돌리지 않으며, <c>BattleEnded</c>로 정착하지 않는다.
-        /// 처리 순서: 입력 차단·수명 종료 → 선택 요청 폐기 → (런 결과 기록은 호출 쪽 RunBattle.Forfeit) → 구독 해제·세션 폐기.
+        /// RD05-L06 순서: ① 입력 영구 차단·수명 종료 → ② 선택 요청 폐기 → ③ 런 결과 기록 → ④ 구독 해제·세션 폐기.
         /// 각 단계는 한 번만 실행된다.
         /// </summary>
-        public BattleAbandonStatus RequestAbandon()
+        internal BattleAbandonStatus Abandon(System.Action recordRunResult)
         {
+            if (recordRunResult == null) throw new System.ArgumentNullException(nameof(recordRunResult));
             if (IsAbandoned) return BattleAbandonStatus.AlreadyAbandoned;
             if (IsSessionClosed) return BattleAbandonStatus.SessionClosed;
             if (Queue.EmergencyStopped || Outcome == BattleOutcome.EmergencyStopped) return BattleAbandonStatus.EmergencyStopped;
@@ -42,8 +44,10 @@ namespace DarkLegion.Core
                 || State == BattleState.WaitingReplace || State == BattleState.WaitingDiscard;
             if (!stable || !allowedState) return BattleAbandonStatus.NotAllowedState;
 
-            IsAbandoned = true;       // ① 이후 모든 입력은 거부된다 (세션 닫힘과 함께)
-            ClearPendingChoices();    // ② 선택 요청 폐기: 효과 취소·환불·JU 롤백이 아니다
+            IsAbandoned = true;       // ① 이후 모든 입력·콜백은 거부된다
+            ClearPendingChoices();    // ② 효과 취소·환불·JU 롤백이 아니다
+            PendingDiscards = 0;
+            recordRunResult();        // ③
             CloseSession();           // ④ 구독·워처·세션 ID 수명 정리 (Outcome·Events는 보존)
             return BattleAbandonStatus.Accepted;
         }

@@ -187,8 +187,9 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(BattleAbandonStatus.Accepted, RunBattle.Forfeit(run, b));
             var after = Snapshot(b);
             Assert.AreEqual(BattleAbandonStatus.RunNotInProgress, RunBattle.Forfeit(run, b), "런 결과는 한 번만");
-            Assert.AreEqual(BattleAbandonStatus.AlreadyAbandoned, b.RequestAbandon(), "전투 쪽 중복은 무효");
-            Assert.AreEqual(BattleAbandonStatus.AlreadyAbandoned, b.RequestAbandon());
+            var other = NewRun();
+            Assert.AreEqual(BattleAbandonStatus.AlreadyAbandoned, RunBattle.Forfeit(other, b), "전투 쪽 중복은 무효");
+            Assert.AreEqual(RunOutcome.InProgress, other.Outcome, "거부된 요청은 런 결과를 기록하지 않는다");
             Assert.AreEqual(RunOutcome.Forfeit, run.Outcome);
             CollectionAssert.AreEqual(after, Snapshot(b));
         }
@@ -231,6 +232,46 @@ namespace DarkLegion.Tests.EditMode
             AssertAbandonedNoTrace(a, beforeA); AssertAbandonedNoTrace(c, beforeC);
             Assert.AreEqual(a.Random.ConsumedCount, beforeA[8]);
         }
+
+        // ---------- RD05-L06 처리 순서 ----------
+
+        [Test]
+        public void L06_Order_InputBlockedAndChoiceDiscarded_BeforeRunRecord_SessionClosedAfter()
+        {
+            var b = NewBattle();
+            OpenChoice(b);
+            var request = b.ActiveChoice;
+            int records = 0;
+            // 런 결과 기록(③) 시점의 상태를 본다. Unity 테스트는 internal을 못 봐 리플렉션으로 부른다.
+            Action record = () =>
+            {
+                records++;
+                Assert.IsTrue(b.IsAbandoned, "① 입력 차단");
+                Assert.IsNull(b.ActiveChoice, "② 선택 폐기");
+                Assert.IsFalse(b.IsSessionClosed, "④ 세션 폐기는 아직");
+                Assert.AreEqual(ChoiceSubmissionStatus.BattleEnded, b.SubmitChoice(request.Id, 3).Status, "이전 콜백 차단");
+                Assert.Throws<InvalidOperationException>(() => b.ExecuteJudgment(new JudgmentInputRecord("Late"), c => { }));
+                Assert.AreEqual(BattleAbandonStatus.AlreadyAbandoned, RunBattle.Forfeit(NewRun(), b), "재진입 무효");
+            };
+            Assert.AreEqual(BattleAbandonStatus.Accepted, Abandon(b, record));
+            Assert.IsTrue(b.IsSessionClosed);
+            Assert.AreEqual(BattleAbandonStatus.AlreadyAbandoned, Abandon(b, record));
+            Assert.AreEqual(1, records, "기록 1회");
+            Assert.AreEqual(2, Applied);
+        }
+
+        [Test]
+        public void L06_NoPublicEntryPoint_DiscardsSessionWithoutRunResult()
+        {
+            var entries = typeof(BattleContext).GetMethods()
+                .Where(m => m.ReturnType == typeof(BattleAbandonStatus)).ToArray();
+            Assert.IsEmpty(entries, "외부 진입점은 RunBattle.Forfeit 하나");
+        }
+
+        private static BattleAbandonStatus Abandon(BattleContext b, Action record) =>
+            (BattleAbandonStatus)typeof(BattleContext)
+                .GetMethod("Abandon", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .Invoke(b, new object[] { record });
 
         // ---------- T5-76 · T13-13 ----------
 

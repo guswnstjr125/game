@@ -383,9 +383,7 @@ namespace DarkLegion.Core
             if (run == null) throw new System.ArgumentNullException(nameof(run));
             if (ctx == null) throw new System.ArgumentNullException(nameof(ctx));
             if (run.Outcome != RunOutcome.InProgress) return BattleAbandonStatus.RunNotInProgress;
-            var status = ctx.RequestAbandon();
-            if (status == BattleAbandonStatus.Accepted) RunFlow.Forfeit(run);
-            return status;
+            return ctx.Abandon(() => RunFlow.Forfeit(run));
         }
 
         /// <summary>
