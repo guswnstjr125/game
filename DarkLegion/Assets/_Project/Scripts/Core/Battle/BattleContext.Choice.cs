@@ -12,7 +12,7 @@ namespace DarkLegion.Core
         private bool _validatingChoice;
 
         internal bool IsValidatingChoice => _validatingChoice;
-        private bool ChoiceBattleEnded => !Ids.IsActive || State == BattleState.End || Outcome != BattleOutcome.None;
+        private bool ChoiceBattleEnded => IsAbandoned || !Ids.IsActive || State == BattleState.End || Outcome != BattleOutcome.None;
         private bool ChoiceEmergencyStopped => Queue.EmergencyStopped || Outcome == BattleOutcome.EmergencyStopped;
         internal bool BlocksNormalInput => (_choice != null && !Events.HasActiveJu) || ChoiceBattleEnded || ChoiceEmergencyStopped;
 

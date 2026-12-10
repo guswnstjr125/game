@@ -113,7 +113,7 @@ namespace DarkLegion.Core
         {
             if (execute == null) throw new System.ArgumentNullException(nameof(execute));
             if (IsReadOnlyCallback) throw new System.InvalidOperationException("cannot start a new judgment unit during read-only callback");
-            if (IsSessionClosed) throw new System.InvalidOperationException($"battle session {SessionId} has ended");
+            if (IsSessionClosed || IsAbandoned) throw new System.InvalidOperationException($"battle session {SessionId} has ended");
             if (IsBattleEnded)
                 throw new System.InvalidOperationException($"battle session {SessionId} has already ended with outcome {(Queue.EmergencyStopped ? BattleOutcome.EmergencyStopped : Outcome)}");
 
@@ -1726,7 +1726,7 @@ namespace DarkLegion.Core
         /// </summary>
         public BattleOutcome EvaluateOutcome(int playerHp, int livingEnemies)
         {
-            if (IsReadOnlyCallback) return Outcome;
+            if (IsReadOnlyCallback || IsAbandoned) return Outcome;
             if (Queue.EmergencyStopped)
             {
                 ConfirmOutcome(BattleOutcome.EmergencyStopped);
