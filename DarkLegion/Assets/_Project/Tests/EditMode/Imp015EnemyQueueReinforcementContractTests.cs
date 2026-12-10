@@ -8,7 +8,7 @@ namespace DarkLegion.Tests.EditMode
 {
     /// <summary>
     /// IMP-015 (#154) 적 대기열 및 즉시 충원 공식 계약 테스트 (`RD-04` §§6~7, `RD-05` §10·§11, `RD-06` `T6-22`).
-    /// 역사 테스트 후보 6건(T5-26, T5-32, T5-33, T5-50, T5-55, T6-22) 및 추가 필수 회귀 14건(총 21케이스)을 검증한다.
+    /// 충원 계약과 IMP-018의 피해·사망·충원 통합 경계를 검증한다.
     /// </summary>
     public class Imp015EnemyQueueReinforcementContractTests
     {
@@ -143,8 +143,12 @@ namespace DarkLegion.Tests.EditMode
 
             Assert.AreEqual(JudgmentResultCode.BattleEndedDefeat, batch.ResultCode);
             Assert.IsTrue(second.EntityId.HasValue);
+            // T5-64: 패배로 정착하더라도 Q가 남으면 적 칸은 가득 차고 R은 0이다.
+            Assert.AreEqual(6, _ctx.TotalSpawnedNonBossEnemies);
+            Assert.AreEqual(4, _ctx.Field.OccupiedEnemySlotCount);
             Assert.AreEqual(1, _ctx.EnemyReserveQueueCount);
             Assert.AreEqual(0, _ctx.Field.ReservedEnemySlotCount);
+            Assert.IsTrue(_ctx.VerifyReinforcementInvariants(out var failure), failure);
         }
 
         [Test]
@@ -174,6 +178,208 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(1, _ctx.PendingEnemyCount);
             Assert.AreEqual(1, _ctx.TotalSpawnedNonBossEnemies);
         }
+
+        [Test]
+        public void T5_27_DeathAreaResolvesBeforeReservedSlotsReinforce()
+        {
+            var enemy = NewEnemy("E1", hp: 5, atk: 4);
+            var areaVictim = NewEnemy("E2", hp: 2);
+            var left = NewEnemy("E3", hp: 5);
+            var right = NewEnemy("E4", hp: 5);
+            var first = NewEnemy("Q1");
+            var second = NewEnemy("Q2");
+            _ctx.InitializeEnemyFormation(new[] { enemy, areaVictim, left, right, first, second });
+            _ctx.StartPlayerTurn();
+            var ally = SummonAlly(SlotPosition.Front, hp: 3, atk: 5);
+            int kills = 0;
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Kill, ally, (c, info) =>
+                new EffectAction(BattleActionType.Trigger, "AllyKill", _ => kills++));
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, ally, (c, info) =>
+                new EffectAction(BattleActionType.Trigger, "DeathArea", x =>
+                    DamageGroupAction.CreateArea(ally, TeamType.Enemy, 2).Execute(x)));
+
+            var result = _ctx.TryAttack(ally, enemy);
+
+            Assert.IsTrue(result.Accepted);
+            Assert.AreEqual(JudgmentResultCode.Ok, result.Events.ResultCode);
+            Assert.AreEqual(1, kills);
+            Assert.AreEqual(3, left.CurrentHP);
+            Assert.AreEqual(3, right.CurrentHP);
+            Assert.AreEqual(10, first.CurrentHP);
+            Assert.AreEqual(10, second.CurrentHP);
+            Assert.AreSame(first, _ctx.Field.At(TeamType.Enemy, SlotPosition.Front));
+            Assert.AreSame(second, _ctx.Field.At(TeamType.Enemy, SlotPosition.Middle));
+            Assert.AreEqual(0, _ctx.Field.ReservedEnemySlotCount);
+            var trace = result.Events.Events.Where(e => e.Kind != BattleEventKind.JuStarted).ToArray();
+            CollectionAssert.AreEqual(new[]
+            {
+                BattleEventKind.ActionExecuted, BattleEventKind.DamageApplied, BattleEventKind.DamageApplied,
+                BattleEventKind.UnitDied, BattleEventKind.UnitDied, BattleEventKind.SlotReleased, BattleEventKind.SlotReleased,
+                BattleEventKind.ActionExecuted, BattleEventKind.ActionExecuted,
+                BattleEventKind.DamageApplied, BattleEventKind.DamageApplied, BattleEventKind.DamageApplied,
+                BattleEventKind.UnitDied, BattleEventKind.SlotReleased,
+                BattleEventKind.UnitSummoned, BattleEventKind.UnitSummoned, BattleEventKind.Settled
+            }, trace.Select(e => e.Kind).ToArray());
+            Assert.AreEqual(areaVictim.EntityId, trace[9].TargetEntityId);
+            Assert.AreEqual("AllyKill", trace[7].DetailCode);
+            Assert.AreEqual("DeathArea", trace[8].DetailCode);
+            CollectionAssert.AreEqual(new int?[]
+            {
+                null, 1, 1, 2, 3, 4, 5, 4, 5, 9, 9, 9, 10, 13, 6, 14, null
+            }, trace.Select(e => e.CauseSequence.HasValue
+                ? (int?)(e.CauseSequence.Value - trace[0].Sequence + 1) : null).ToArray());
+            Assert.IsTrue(trace.Take(16).All(e => e.RootSequence == trace[0].Sequence));
+        }
+
+        [Test]
+        public void T5_72_OfficialTwentyThreeEventTrace()
+        {
+            _ctx.Player.CurrentHP = 30;
+            var enemy = NewEnemy("E", hp: 4, atk: 5);
+            var victim = NewEnemy("Y", hp: 1);
+            var left = NewEnemy("Z", hp: 5);
+            var right = NewEnemy("W", hp: 5);
+            var reserve = NewEnemy("Q1");
+            var summoned = NewEnemy("S");
+            _ctx.InitializeEnemyFormation(new[] { enemy, victim, left, right, reserve });
+            _ctx.StartPlayerTurn();
+            var ally = SummonAlly(SlotPosition.Front, hp: 3, atk: 4);
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Kill, ally, (c, info) =>
+                new EffectAction(BattleActionType.Trigger, "t1", x =>
+                    DamageGroupAction.CreateArea(ally, TeamType.Enemy, 1).Execute(x)));
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, enemy, (c, info) =>
+                new EffectAction(BattleActionType.Trigger, "t2", x =>
+                {
+                    Assert.AreEqual(4, x.TotalSpawnedNonBossEnemies);
+                    Assert.AreEqual(1, x.EnemyReserveQueueCount);
+                    Assert.AreEqual(1, x.Field.ReservedEnemySlotCount);
+                    Assert.AreEqual(1, x.CalculateEnemySummonAllowance(1));
+                    Assert.IsTrue(x.TrySummonEnemy(enemy, summoned));
+                }));
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Kill, enemy, (c, info) =>
+                new EffectAction(BattleActionType.Trigger, "t3", x => Assert.IsFalse(x.TryModifyAttack(enemy, 1))));
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, ally, (c, info) =>
+                new EffectAction(BattleActionType.Trigger, "t4", x => x.Player.Statuses.Apply(StatusType.Shield, 2, x)));
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, victim, (c, info) =>
+                new EffectAction(BattleActionType.Trigger, "t5", x =>
+                    new DamageAction { Source = victim, Target = x.Player, BaseDamage = 2 }.Execute(x)));
+
+            var result = _ctx.TryAttack(ally, enemy);
+            Assert.IsTrue(result.Accepted);
+            Assert.AreEqual(JudgmentResultCode.Ok, result.Events.ResultCode);
+            var actualEvents = result.Events.Events.Where(e => e.Kind != BattleEventKind.JuStarted).ToArray();
+            Assert.AreEqual(24, actualEvents.Length);
+            // RD-10 §10은 표의 21번 피해가 소비한 Shield 변화도 별도 기록한다.
+            var absorption = actualEvents[20];
+            Assert.AreEqual(BattleEventKind.StatusChanged, absorption.Kind);
+            Assert.AreEqual(-2, absorption.DeltaValue);
+            Assert.AreEqual(0, absorption.AfterValue);
+            Assert.AreEqual(_ctx.Player.EntityId, absorption.TargetEntityId);
+            Assert.AreEqual(actualEvents[19].Sequence, absorption.CauseSequence);
+            Assert.AreEqual(actualEvents[0].Sequence, absorption.RootSequence);
+
+            var trace = actualEvents.Where(e => e.Sequence != absorption.Sequence).ToArray();
+            CollectionAssert.AreEqual(new[]
+            {
+                BattleEventKind.ActionExecuted, BattleEventKind.DamageApplied, BattleEventKind.DamageApplied,
+                BattleEventKind.UnitDied, BattleEventKind.UnitDied, BattleEventKind.SlotReleased, BattleEventKind.SlotReleased,
+                BattleEventKind.ActionExecuted, BattleEventKind.DamageApplied, BattleEventKind.DamageApplied,
+                BattleEventKind.DamageApplied, BattleEventKind.UnitDied, BattleEventKind.SlotReleased,
+                BattleEventKind.ActionExecuted, BattleEventKind.UnitSummoned, BattleEventKind.ActionExecuted,
+                BattleEventKind.Diagnostic, BattleEventKind.ActionExecuted, BattleEventKind.StatusChanged,
+                BattleEventKind.ActionExecuted, BattleEventKind.DamageApplied, BattleEventKind.UnitSummoned,
+                BattleEventKind.Settled
+            }, trace.Select(e => e.Kind).ToArray());
+            CollectionAssert.AreEqual(new int?[]
+            {
+                null, 1, 1, 2, 3, 4, 5, 4, 8, 8, 8, 9, 12, 4, 14, 5, 16, 5, 18, 12, 20, 6, null
+            }, trace.Select(e => e.CauseSequence.HasValue
+                ? (int?)(Array.FindIndex(trace, parent => parent.Sequence == e.CauseSequence.Value) + 1) : null).ToArray());
+            Assert.IsTrue(trace.Take(22).All(e => e.RootSequence == trace[0].Sequence));
+            CollectionAssert.AreEqual(new[] { "t1", "t2", "t3", "t4", "t5" },
+                trace.Skip(1).Where(e => e.Kind == BattleEventKind.ActionExecuted).Select(e => e.DetailCode).ToArray());
+            Assert.AreEqual("InvalidTarget:ModifyAttack", trace[16].DetailCode);
+            Assert.AreEqual(2, trace[18].AfterValue);
+            Assert.AreEqual(30, _ctx.Player.CurrentHP);
+            Assert.AreEqual(0, _ctx.Player.Shield);
+            Assert.AreEqual(4, left.CurrentHP);
+            Assert.AreEqual(4, right.CurrentHP);
+            Assert.AreSame(reserve, _ctx.Field.At(TeamType.Enemy, SlotPosition.Front));
+            Assert.AreSame(summoned, _ctx.Field.At(TeamType.Enemy, SlotPosition.Middle));
+            Assert.AreEqual(6, _ctx.TotalSpawnedNonBossEnemies);
+            Assert.AreEqual(4, _ctx.Field.OccupiedEnemySlotCount);
+            Assert.AreEqual(trace[22].Sequence, trace[22].RootSequence);
+            Assert.AreEqual(0, _ctx.EnemyReserveQueueCount);
+            Assert.AreEqual(0, _ctx.Field.ReservedEnemySlotCount);
+            Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(result.Events).IsValid);
+        }
+
+        [TestCase(false, TestName = "T5_38_BossDeathDrainsPendingMinionEffectsBeforeVictory")]
+        [TestCase(true, TestName = "T5_63_MinionDeathEffectAfterBossDeathSettlesDefeat")]
+        public void BossDeathWaitsForMinionDeathEffect(bool lethal)
+        {
+            var boss = NewEnemy("Boss", hp: 4, isBoss: true);
+            var dying = NewEnemy("M1", hp: 1);
+            var survivor = NewEnemy("M2");
+            _ctx.InitializeEnemyFormation(new[] { boss, dying, survivor });
+            _ctx.StartPlayerTurn();
+            var ally = SummonAlly(SlotPosition.Front, hp: 20, atk: 5);
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, boss, (c, info) =>
+                new EffectAction(BattleActionType.Trigger, "BossDeath", x =>
+                    new DamageAction { Source = boss, Target = dying, BaseDamage = 1 }.Execute(x)));
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, dying, (c, info) =>
+                new EffectAction(BattleActionType.Trigger, "MinionDeath", x =>
+                    new DamageAction { Source = dying, Target = x.Player, BaseDamage = lethal ? 40 : 2 }.Execute(x)));
+
+            var result = _ctx.TryAttack(ally, boss);
+
+            Assert.IsTrue(result.Accepted);
+            Assert.AreEqual(lethal ? JudgmentResultCode.BattleEndedDefeat : JudgmentResultCode.BattleEndedVictory, result.Events.ResultCode);
+            Assert.AreEqual(lethal ? 0 : 38, _ctx.Player.CurrentHP);
+            Assert.IsFalse(survivor.IsDead);
+            var trace = result.Events.Events;
+            Assert.Less(trace.Single(e => e.Kind == BattleEventKind.UnitDied && e.TargetEntityId == boss.EntityId).Sequence,
+                trace.Single(e => e.Kind == BattleEventKind.UnitDied && e.TargetEntityId == dying.EntityId).Sequence);
+            var effect = trace.Single(e => e.DetailCode == "MinionDeath");
+            var hit = trace.Single(e => e.Kind == BattleEventKind.DamageApplied && e.TargetEntityId == _ctx.Player.EntityId);
+            Assert.AreEqual(effect.Sequence, hit.CauseSequence);
+            Assert.Less(hit.Sequence, trace.Single(e => e.Kind == BattleEventKind.Settled).Sequence);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void T5_41_LastEnemyDeathWaitsForPendingSummon(bool budgetExhausted)
+        {
+            var last = NewEnemy("Last", hp: 1);
+            _ctx.InitializeEnemyFormation(new[] { last });
+            if (budgetExhausted)
+            {
+                for (int i = 0; i < 9; i++)
+                {
+                    var temporary = NewEnemy($"Previous{i}", hp: 1);
+                    Assert.IsTrue(_ctx.TrySummonEnemy(last, temporary));
+                    _ctx.ExecuteJudgment(new JudgmentInputRecord("PreviousDeath", temporary.EntityId),
+                        c => c.Queue.EnqueueMain(new DamageAction { Target = temporary, BaseDamage = 1 }),
+                        JudgmentInputKind.System);
+                }
+            }
+            _ctx.StartPlayerTurn();
+            var ally = SummonAlly(SlotPosition.Front, hp: 20, atk: 5);
+            var summon = NewEnemy("Replacement");
+            bool? success = null;
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, last, (c, info) =>
+                new EffectAction(BattleActionType.Trigger, "DeathSummon", x => success = x.TrySummonEnemy(last, summon)));
+
+            var result = _ctx.TryAttack(ally, last);
+
+            Assert.IsTrue(result.Accepted);
+            Assert.AreEqual(!budgetExhausted, success);
+            Assert.AreEqual(budgetExhausted ? JudgmentResultCode.BattleEndedVictory : JudgmentResultCode.Ok, result.Events.ResultCode);
+            Assert.AreEqual(budgetExhausted ? 10 : 2, _ctx.TotalSpawnedNonBossEnemies);
+            Assert.AreEqual(!budgetExhausted, summon.EntityId.HasValue);
+            Assert.AreEqual(0, _ctx.Field.ReservedEnemySlotCount);
+        }
+
 
         private static RuntimeEnemy NewEnemy(string id, int hp = 10, int atk = 3, int def = 0, string dataId = "ENE_1F_GHO_001", bool isBoss = false)
         {
@@ -624,6 +830,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(BattleOutcome.Victory, _ctx.Outcome);
             Assert.AreEqual(0, _ctx.LivingEnemyCount);
             Assert.AreEqual(0, _ctx.EnemyReserveQueueCount);
+            Assert.AreEqual(0, _ctx.Field.ReservedEnemySlotCount);
+            Assert.AreEqual(7, _ctx.TotalSpawnedNonBossEnemies);
             Assert.IsTrue(_ctx.VerifyReinforcementInvariants(out var r2), r2);
             Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(b2).IsValid);
         }
@@ -811,6 +1019,9 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(BattleOutcome.Defeat, _ctx.Outcome);
             Assert.AreEqual(0, _ctx.Field.ReservedEnemySlotCount, "U05-9 A: 연쇄 충원까지 마쳐 R = 0");
             Assert.AreSame(q1, _ctx.Field.At(TeamType.Enemy, SlotPosition.Front));
+            Assert.AreEqual(5, _ctx.TotalSpawnedNonBossEnemies);
+            Assert.AreEqual(0, _ctx.EnemyReserveQueueCount);
+            Assert.IsTrue(_ctx.VerifyReinforcementInvariants(out var failure), failure);
             Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(batch).IsValid);
         }
 
