@@ -21,7 +21,8 @@ namespace DarkLegion.Sim.Tests
         // IMP-016B / RD06-M01: 위와 같은 사유로 10 피해만 늘었다 (라운드 수·보상 불변). 80 → 70.
         [TestCase("BEA", 5, 70, "NEU_ACT_002")]
         // IMP-016B / RD06-M01: 위와 같은 분기로 1라운드 반격(적 HP -4)이 사라져 전투가 1라운드 늘고 피해가 늘었다. 5턴·85 → 6턴·75.
-        [TestCase("HOL", 6, 75, "NEC_ACT_002")]
+        // IMP-019 / RD-15 U15-1·2: 시작 HP 80, 동일 피해 10이므로 종료 HP 70.
+        [TestCase("HOL", 6, 70, "NEC_ACT_002")]
         public void NecBot_Seed2026FirstBattle_MatchesExistingResult(string classId, int turns, int hp, string reward)
         {
             var report = Run(classId, "battle", "nec-bot");
@@ -94,7 +95,7 @@ namespace DarkLegion.Sim.Tests
         [TestCase("NEC", "REL_BLOOD_CHALICE", 80)]
         [TestCase("ELE", "REL_CORRUPT_CHALICE", 80)]
         [TestCase("BEA", "REL_ABYSS_HEART", 80)]
-        [TestCase("HOL", "REL_FORBIDDEN_CANDLE", 85)]
+        [TestCase("HOL", "REL_FORBIDDEN_CANDLE", 80)]
         public void ClassStrategy_UsesStartDeckAndRelic(string classId, string relic, int hp)
         {
             Assert.AreEqual(relic, ClassSelectionFlow.StartRelic(classId));

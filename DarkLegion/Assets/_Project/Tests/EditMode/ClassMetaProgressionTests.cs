@@ -92,19 +92,123 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void ClassSelection_StartsEachUnlockedClassWithCanonicalStatsAndRelic()
+        public void ClassSelection_MvpRunsStartAt80AndNeuUnlockRecordDoesNotPermitPlay()
         {
             var meta = MetaSaveDTO.New();
             meta.UnlockedClasses.AddRange(new[] { "ELE", "BEA", "HOL", "NEU" });
-            foreach (string classId in new[] { "NEC", "ELE", "BEA", "HOL", "NEU" })
+            foreach (string classId in new[] { "NEC", "ELE", "BEA", "HOL" })
             {
                 var run = ClassSelectionFlow.StartNewRun("RUN-" + classId, 17, classId, meta);
                 CollectionAssert.AreEqual(ClassSelectionFlow.StartDeck(classId), run.Deck.Select(card => card.CardId));
                 CollectionAssert.AreEqual(new[] { ClassSelectionFlow.StartRelic(classId) }, run.Relics);
+                Assert.AreEqual(80, run.CurrentHp);
+                Assert.AreEqual(80, run.MaxHp);
+                Assert.AreEqual(3, run.StartCrystal);
             }
-            Assert.AreEqual(85, ClassSelectionFlow.StartNewRun("HOL", 17, "HOL", meta).MaxHp);
-            Assert.AreEqual(40, ClassSelectionFlow.StartNewRun("NEU", 17, "NEU", meta).Gold);
-            Assert.AreEqual("NEU", ClassSelectionFlow.LastSelectedClass(meta));
+            meta.Stats.LastClass = "NEU";
+            Assert.IsTrue(MetaProgression.IsClassUnlocked(meta, "NEU"));
+            var neu = ClassSelectionFlow.List(meta).Single(x => x.ClassId == "NEU");
+            Assert.IsTrue(neu.HasUnlockRecord);
+            Assert.AreEqual(ClassAvailability.Locked, neu.Availability);
+            Assert.Throws<System.InvalidOperationException>(() => ClassSelectionFlow.StartNewRun("NEU", 17, "NEU", meta));
+            Assert.AreEqual("NEU", meta.Stats.LastClass);
+            Assert.AreEqual("NEC", ClassSelectionFlow.LastSelectedClass(meta));
+        }
+
+        [TestCase("NEC", ClassAbility.Sacrifice, ClassAbility.Fusion)]
+        [TestCase("ELE", ClassAbility.Fusion, ClassAbility.Sacrifice)]
+        [TestCase("BEA", ClassAbility.Evolution, ClassAbility.Revive)]
+        [TestCase("HOL", ClassAbility.Revive, ClassAbility.Evolution)]
+        public void BattleEntry_PreservesClassAndRejectsForeignAbilityWithoutEffects(
+            string classId, ClassAbility ownAbility, ClassAbility foreignAbility)
+        {
+            var data = StageOneBattleSim.Loaded();
+            var meta = MetaSaveDTO.New();
+            meta.UnlockedClasses.Add(classId);
+            var run = ClassSelectionFlow.StartNewRun("CLASS", 19, classId, meta);
+            run.CurrentHp = 73;
+            run.StartCrystal = 4; // 레거시 저장에 있을 수 있는 값을 런 상태에 둔다.
+            run.Relics.Clear(); // 콘텐츠 효과 없이 기본 Crystal을 확인한다.
+            var battle = RunBattle.Start(run, data);
+            Assert.AreEqual(classId, battle.Player.ClassId);
+            Assert.AreEqual(73, battle.Player.CurrentHP);
+            Assert.AreEqual(80, battle.Player.MaxHP.FinalValue);
+            Assert.AreEqual(0, battle.Player.CurrentCrystal);
+            battle.StartPlayerTurn();
+            Assert.AreEqual(3, battle.Player.CurrentCrystal);
+            var hand = battle.Player.Deck.Hand.ToArray();
+            var snapshot = (battle.Random.ConsumedCount, battle.Events.NextJuSequence, battle.Events.NextEventSequence,
+                battle.Queue.TotalEnqueued, battle.Player.CurrentCrystal, battle.Player.FusionCharge);
+            Assert.IsTrue(battle.Player.CanUseClassAbility(ownAbility));
+            Assert.IsFalse(battle.Player.CanUseClassAbility(foreignAbility));
+            CollectionAssert.AreEqual(hand, battle.Player.Deck.Hand);
+            Assert.AreEqual(snapshot, (battle.Random.ConsumedCount, battle.Events.NextJuSequence, battle.Events.NextEventSequence,
+                battle.Queue.TotalEnqueued, battle.Player.CurrentCrystal, battle.Player.FusionCharge));
+
+            battle.CloseSession();
+            var next = RunBattle.Start(run, data);
+            Assert.AreNotSame(battle.Player, next.Player);
+            Assert.AreNotEqual(battle.SessionId, next.SessionId);
+            Assert.AreEqual(classId, next.Player.ClassId);
+            Assert.AreEqual(73, next.Player.CurrentHP);
+            Assert.AreEqual(0, next.Player.CurrentCrystal);
+        }
+
+        [Test]
+        public void ClassInputs_InvalidOrNeuNeverEnterBattleOrChangeSelection()
+        {
+            var meta = MetaSaveDTO.New();
+            Assert.Throws<System.ArgumentException>(() => ClassSelectionFlow.StartNewRun("CLASS", 19, null, meta));
+            Assert.Throws<System.ArgumentException>(() => ClassSelectionFlow.StartNewRun("CLASS", 19, "COM", meta));
+            Assert.Throws<System.InvalidOperationException>(() =>
+                RunFlow.NewRun("CLASS", 19, "NEU", 80, System.Array.Empty<string>(), System.Array.Empty<string>()));
+            var data = StageOneBattleSim.Loaded();
+            var run = ClassSelectionFlow.StartNewRun("CLASS", 19, "NEC", meta);
+            run.StartClass = "NEU";
+            Assert.Throws<System.InvalidOperationException>(() => RunBattle.Start(run, data));
+            Assert.Throws<System.InvalidOperationException>(() => RunBattle.StartForced(run, data));
+            Assert.AreEqual("NEC", meta.Stats.LastClass);
+        }
+
+        [Test]
+        public void NeuClearCondition_UsesFourNormalClassWinsAndNeverEnablesPlay()
+        {
+            var meta = MetaSaveDTO.New();
+            var wins = meta.Stats.ClassWins;
+            wins["NEC"] = 2;
+            wins["ELE"] = 1;
+            wins["BEA"] = 1;
+            wins["NEU"] = 1;
+            var before = ClassSelectionFlow.List(meta).Single(x => x.ClassId == "NEU");
+            Assert.AreEqual(3, before.Progress);
+            Assert.IsFalse(before.ConditionMet);
+            wins["HOL"] = 1;
+            var after = ClassSelectionFlow.List(meta).Single(x => x.ClassId == "NEU");
+            Assert.AreEqual(4, after.Progress);
+            Assert.IsTrue(after.ConditionMet);
+            Assert.IsFalse(after.HasUnlockRecord);
+            Assert.AreEqual(ClassAvailability.Locked, after.Availability);
+        }
+
+        [TestCase("NEC", ClassAbility.Sacrifice)]
+        [TestCase("ELE", ClassAbility.Fusion)]
+        [TestCase("BEA", ClassAbility.Evolution)]
+        [TestCase("HOL", ClassAbility.CombatHeal, ClassAbility.Revive)]
+        [TestCase("NEU", ClassAbility.Sacrifice, ClassAbility.Fusion, ClassAbility.Evolution, ClassAbility.CombatHeal)]
+        [TestCase("COM")]
+        public void EffectOwner_OnlyHasItsApprovedClassAbilities(string owner, params ClassAbility[] expected)
+        {
+            var abilities = (ClassAbility[])System.Enum.GetValues(typeof(ClassAbility));
+            CollectionAssert.AreEquivalent(expected, abilities.Where(a => ClassAbilityRules.Allows(owner, a)).ToArray());
+            Assert.IsFalse(ClassAbilityRules.Allows(owner, (ClassAbility)999));
+        }
+
+        [Test]
+        public void T8_26_CommonConditionalPlayerRecovery_CannotDependOnSacrifice()
+        {
+            // 턴 시작은 공통 조건이며 의존하는 전용 능력이 없다.
+            Assert.IsTrue(ClassAbilityRules.AllowsCommonConditionalPlayerRecovery(null));
+            Assert.IsFalse(ClassAbilityRules.AllowsCommonConditionalPlayerRecovery(ClassAbility.Sacrifice));
         }
 
         [Test]
@@ -202,7 +306,7 @@ namespace DarkLegion.Tests.EditMode
         [TestCase("NEU_MON_007", 2, "REL_BOSS_5F", 1)]
         public void DeathDrawRelics_CannotRedrawSameTurnSacrifices(string cardId, int copies, string relic, int bonus)
         {
-            var run = RunFlow.NewRun("SKULL", 3, "NEU", 80, Enumerable.Repeat(cardId, copies),
+            var run = RunFlow.NewRun("SKULL", 3, "NEC", 80, Enumerable.Repeat(cardId, copies),
                 new[] { relic }, mode: RunMode.FiveFloors);
             var ctx = new BattleContext(3) { Cards = StageOneCards.Create() };
             var cards = run.Deck.Select(c => ctx.Cards.Get(c.CardId).CreateCard(c.InstanceId, false)).ToArray();

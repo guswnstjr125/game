@@ -243,6 +243,7 @@ namespace DarkLegion.Core
     {
         public static RunState NewRun(string runId, long rngSeed, string startClass, int maxHp, IEnumerable<string> startDeck, IEnumerable<string> startRelics, bool tutorialEnabled = false, RunMode mode = RunMode.TwoFloors, MetaSaveDTO meta = null)
         {
+            ClassSelectionFlow.RequireMvpClass(startClass, nameof(startClass));
             var run = new RunState(mode) { RunId = runId, RngSeed = rngSeed, StartClass = startClass, MaxHp = maxHp, CurrentHp = maxHp, TutorialEnabled = tutorialEnabled };
             run.EnsureIdRegistry();
             if (!run.Stage1Build)
@@ -330,14 +331,14 @@ namespace DarkLegion.Core
 
         private static BattleContext NewContext(RunState run, GameDataLoadResult data)
         {
+            ClassSelectionFlow.RequireMvpClass(run.StartClass, nameof(run.StartClass));
             var ctx = new BattleContext(run.NodeSeed)
             {
                 Cards = data.Cards,
                 FinalJudgmentUsed = run.FinalJudgmentUsed,
                 EnemyKits = data.EnemyKits,
                 BossPatterns = data.BossPatterns,
-                Fusion = data.Fusion,
-                StartingCrystal = run.Floor == 1 && run.Node == 1 ? run.StartCrystal : RuntimePlayer.DefaultMaxCrystal
+                Fusion = data.Fusion
             };
             ctx.AttachIdRegistry(run.EnsureIdRegistry().BeginBattleSession());
             return ctx;
@@ -363,7 +364,7 @@ namespace DarkLegion.Core
             }
             var deck = new RuntimeDeck(cards.Where(c => !fixedHand.Contains(c)), ctx.Random) { MinNextInstanceId = run.NextCardInstanceId };
             deck.PlaceOnTop(fixedHand);
-            ctx.Player = new RuntimePlayer("P", run.MaxHp, deck)
+            ctx.Player = new RuntimePlayer("P", run.MaxHp, deck, run.StartClass)
             {
                 CurrentHP = run.CurrentHp,
                 FusionCharge = run.FusionCharge,

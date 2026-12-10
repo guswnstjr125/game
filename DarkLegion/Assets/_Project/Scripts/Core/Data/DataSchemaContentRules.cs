@@ -65,16 +65,16 @@ namespace DarkLegion.Core
         {
             switch (handlerId)
             {
-                case "Sacrifice": return classCode == "NEC" || classCode == "NEU";
-                case "Fusion": return classCode == "ELE" || classCode == "NEU";
-                case "Evolution": return classCode == "BEA" || classCode == "NEU";
-                case "Revive": return classCode == "HOL";
+                case "Sacrifice": return ClassAbilityRules.Allows(classCode, ClassAbility.Sacrifice);
+                case "Fusion": return ClassAbilityRules.Allows(classCode, ClassAbility.Fusion);
+                case "Evolution": return ClassAbilityRules.Allows(classCode, ClassAbility.Evolution);
+                case "Revive": return ClassAbilityRules.Allows(classCode, ClassAbility.Revive);
                 default: return true;
             }
         }
 
         public static bool AllowsCombatHeal(string classCode) =>
-            classCode == "HOL" || classCode == "NEU";
+            ClassAbilityRules.Allows(classCode, ClassAbility.CombatHeal);
 
         public static void ValidateCardContent(
             string id,
