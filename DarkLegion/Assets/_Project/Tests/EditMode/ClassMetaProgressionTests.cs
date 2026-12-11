@@ -259,7 +259,6 @@ namespace DarkLegion.Tests.EditMode
         {
             var ctx = new BattleContext(9)
             {
-                StartingCrystal = 3,
                 Player = new RuntimePlayer("P", 80, new RuntimeDeck(new RuntimeCard[0], new BattleRandom(9)))
             };
             ctx.Player.CurrentHP = 40;

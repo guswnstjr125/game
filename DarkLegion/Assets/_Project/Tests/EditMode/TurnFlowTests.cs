@@ -40,6 +40,72 @@ namespace DarkLegion.Tests.EditMode
             return e;
         }
 
+        [Test]
+        public void Crystal_FirstTurnAppliesReservationBeforeClearingIt()
+        {
+            _ctx.Player.NextTurnCrystal = 1;
+            _ctx.StartPlayerTurn();
+
+            Assert.AreEqual(4, _ctx.Player.CurrentCrystal);
+            Assert.AreEqual(0, _ctx.Player.NextTurnCrystal);
+        }
+
+        [TestCase(0, 3)]
+        [TestCase(1, 4)]
+        public void T7_12_LeftoverDoesNotCarryIntoNextTurn(int reservation, int expected)
+        {
+            Enemy("ENE_TEST_IDLE", SlotPosition.Front);
+            _ctx.StartPlayerTurn();
+            Assert.AreEqual(3, _ctx.Player.CurrentCrystal);
+            Assert.IsTrue(_ctx.Player.TrySpendCrystal(1));
+            Assert.AreEqual(2, _ctx.Player.CurrentCrystal);
+            _ctx.Player.NextTurnCrystal = reservation;
+
+            _ctx.EndPlayerTurn();
+            _ctx.EndPlayerTurn();
+            Assert.AreEqual(reservation, _ctx.Player.NextTurnCrystal);
+            _ctx.StartPlayerTurn();
+            Assert.AreEqual(expected, _ctx.Player.CurrentCrystal);
+            Assert.AreEqual(0, _ctx.Player.NextTurnCrystal);
+            Assert.IsTrue(_ctx.Player.TrySpendCrystal(1));
+            _ctx.StartPlayerTurn();
+            Assert.AreEqual(expected - 1, _ctx.Player.CurrentCrystal);
+        }
+
+        [TestCase(2, 0, 1)]
+        [TestCase(5, 0, 0)]
+        [TestCase(5, 4, 2)]
+        public void T7_37_EnemyDrainCombinesWithSignedReservations(int drain, int bonus, int expected)
+        {
+            var enemy = Enemy("ENE_TEST_IDLE", SlotPosition.Front);
+            _ctx.StartPlayerTurn();
+            _ctx.EndPlayerTurn();
+            EnemyAi.Execute(_ctx, enemy, new EnemyActionDef { ActionType = "CrystalDrain", Value = drain });
+            _ctx.Queue.Process();
+            Assert.AreEqual(-drain, _ctx.Player.NextTurnCrystal);
+            _ctx.Player.NextTurnCrystal += bonus;
+            _ctx.Player.CurrentCrystal += 6; // 적 턴의 즉시 획득도 다음 턴에 이월되지 않는다.
+
+            _ctx.StartPlayerTurn();
+            Assert.AreEqual(expected, _ctx.Player.CurrentCrystal);
+            Assert.AreEqual(0, _ctx.Player.NextTurnCrystal);
+        }
+
+        [Test]
+        public void Crystal_CurrentDecreaseAndSessionCloseRespectResourceLifetime()
+        {
+            _ctx.StartPlayerTurn();
+            _ctx.Player.CurrentCrystal -= 5;
+            Assert.AreEqual(0, _ctx.Player.CurrentCrystal);
+            _ctx.Player.CurrentCrystal += 8;
+            Assert.AreEqual(8, _ctx.Player.CurrentCrystal);
+            _ctx.Player.NextTurnCrystal = 1;
+
+            _ctx.CloseSession();
+            Assert.AreEqual(0, _ctx.Player.CurrentCrystal);
+            Assert.AreEqual(0, _ctx.Player.NextTurnCrystal);
+        }
+
         // ---------- D-27 커맨드 ----------
 
         [Test]

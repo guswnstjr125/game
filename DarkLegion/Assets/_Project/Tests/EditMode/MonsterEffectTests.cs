@@ -21,7 +21,7 @@ namespace DarkLegion.Tests.EditMode
             _ctx.Player = new RuntimePlayer("P", 80, new RuntimeDeck(new RuntimeCard[0], _ctx.Random));
             // 라운드 0(전투 시작 배치)에 소환·배치한 뒤 첫 StartPlayerTurn에서 r=1이 되게 한다 (RD05-R10).
             _ctx.State = BattleState.PlayerPhase;
-            _ctx.Player.CurrentCrystal = _ctx.StartingCrystal;
+            _ctx.Player.ResetCrystalForTurn();
         }
 
         /// <summary>배치(SpawnRound 0) 후 플레이어 턴 r=1을 연다.</summary>

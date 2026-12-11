@@ -53,6 +53,43 @@ namespace DarkLegion.Tests.EditMode
 
         // ---------- 공통 사용 규칙 ----------
 
+        [TestCase(3)]
+        [TestCase(-1)]
+        public void T7_06_InvalidOrUnaffordableCostRejectsBeforeEffects(int cost)
+        {
+            _ctx.Cards.Get("NEC_SKL_003").Cost = cost;
+            var card = InHand("NEC_SKL_003");
+            var enemy = Enemy(SlotPosition.Front);
+            _ctx.Player.CurrentCrystal = 2;
+            var before = (_ctx.Random.ConsumedCount, _ctx.Events.NextJuSequence,
+                _ctx.Events.NextEventSequence, _ctx.Queue.TotalEnqueued, _ctx.MetaCardsPlayed);
+
+            Assert.AreEqual(PlayResult.NotEnoughCrystal, _ctx.PlayCard(card, enemy));
+            Assert.AreEqual(2, _ctx.Player.CurrentCrystal);
+            CollectionAssert.AreEqual(new[] { card }, _ctx.Player.Deck.Hand);
+            Assert.AreEqual(30, enemy.CurrentHP);
+            Assert.AreEqual(before, (_ctx.Random.ConsumedCount, _ctx.Events.NextJuSequence,
+                _ctx.Events.NextEventSequence, _ctx.Queue.TotalEnqueued, _ctx.MetaCardsPlayed));
+        }
+
+        [TestCase(0, 0, 0, 0)]
+        [TestCase(3, 2, 1, 1)]
+        public void Crystal_CardPlayChargesOnlyOnce(int initial, int cost, int remaining, int spendEvents)
+        {
+            _ctx.Cards.Get("NEC_SKL_003").Cost = cost;
+            var card = InHand("NEC_SKL_003");
+            var enemy = Enemy(SlotPosition.Front);
+            _ctx.Player.CurrentCrystal = initial;
+            int spends = 0;
+            _ctx.Player.CrystalSpent += (_, _) => spends++;
+
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, enemy));
+            Assert.AreEqual(PlayResult.NotInHand, _ctx.PlayCard(card, enemy));
+            Assert.AreEqual(remaining, _ctx.Player.CurrentCrystal);
+            Assert.AreEqual(spendEvents, spends);
+            Assert.AreEqual(1, _ctx.MetaCardsPlayed);
+        }
+
         [Test]
         public void CARD_PlayChecksPhaseCostAndHand()
         {

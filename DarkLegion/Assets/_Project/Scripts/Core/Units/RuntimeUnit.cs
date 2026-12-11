@@ -160,8 +160,13 @@ namespace DarkLegion.Core
     {
         public const int DefaultMaxCrystal = 3;
 
-        public int CurrentCrystal { get; set; }
-        public int MaxCrystal { get; set; } = DefaultMaxCrystal;
+        private int _currentCrystal;
+
+        public int CurrentCrystal
+        {
+            get => _currentCrystal;
+            set => _currentCrystal = System.Math.Max(0, value);
+        }
         /// <summary>다음 플레이어 턴 시작(리셋 직후)에 더할 Crystal (부패한 기사, D-70). 전투가 끝나면 0.</summary>
         public int NextTurnCrystal { get; set; }
 
@@ -206,16 +211,18 @@ namespace DarkLegion.Core
             Deck = deck;
         }
 
-        /// <summary>턴 시작: MaxCrystal로 리셋, 이월 없음. 턴 중 상한은 없다 (D-30). 그다음 예약된 NextTurnCrystal을 더한다 (D-70).</summary>
+        /// <summary>RD07-K01·K02: 기본 3과 예약 순증감을 합해 설정하고 예약을 비운다.</summary>
         public void ResetCrystalForTurn()
         {
-            CurrentCrystal = System.Math.Max(0, MaxCrystal + NextTurnCrystal);
+            CurrentCrystal = DefaultMaxCrystal + NextTurnCrystal;
             NextTurnCrystal = 0;
         }
 
+        internal bool CanPayCrystal(int cost) => cost >= 0 && CurrentCrystal >= cost;
+
         public bool TrySpendCrystal(int cost)
         {
-            if (cost < 0 || CurrentCrystal < cost) return false;
+            if (!CanPayCrystal(cost)) return false;
             int before = CurrentCrystal;
             CurrentCrystal -= cost;
             if (cost > 0) CrystalSpent?.Invoke(before, CurrentCrystal);

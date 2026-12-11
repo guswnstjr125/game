@@ -285,11 +285,13 @@ namespace DarkLegion.Tests.EditMode
                 Assert.AreEqual(PlayResult.Ok, context.PlayCard(action, null)), JudgmentInputKind.Player);
             Assert.AreEqual(JudgmentResultCode.AwaitChoice, batch.ResultCode);
             Assert.AreEqual(BattleState.WaitingDiscard, battle.State);
+            Assert.AreEqual(3, battle.Player.CurrentCrystal);
             Assert.IsTrue(battle.ResolveDiscard(first));
             Assert.AreEqual(2, battle.ActiveChoice.Id.Sequence);
             Assert.IsFalse(battle.ResolveDiscard(first));
             Assert.IsTrue(battle.ResolveDiscard(second));
             Assert.AreEqual(BattleState.PlayerPhase, battle.State);
+            Assert.AreEqual(3, battle.Player.CurrentCrystal, "선택 재개와 중복 요청은 카드 비용을 다시 차감하지 않는다.");
             Assert.AreEqual(2, battle.Player.Deck.DiscardPile.Count);
             Assert.AreEqual(4, battle.Events.NextJuSequence);
         }
