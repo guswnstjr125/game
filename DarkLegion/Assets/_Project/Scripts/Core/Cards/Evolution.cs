@@ -165,6 +165,8 @@ namespace DarkLegion.Core
             if (def.Soulbound) m.Tags.Add("Soulbound");
             var registry = context.Ids.EvolveEntity(m.EntityId.Value, m.StaticDefinitionId);
             if (!registry.IsValid) throw new System.InvalidOperationException("evolving entity is not registered: " + registry.Reason);
+            // RD-10 S03·RD-09 R3-D: 이전 단계 능력의 구독(능력/단계 키 = 이전 정의)을 해제한 뒤 전이 사건을 발행한다.
+            context.Triggers.ReleaseSource(m, livingOnly: false, definitionId: from);
             m.EvolutionStage = stageBefore + 1;
             m.EvolutionProgress = 0;
             m.HasEvolved = true;
