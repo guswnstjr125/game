@@ -641,7 +641,7 @@ namespace DarkLegion.Tests.EditMode
         [TestCase("NEC", 80, "REL_BLOOD_CHALICE")]
         [TestCase("ELE", 80, "REL_CORRUPT_CHALICE")]
         [TestCase("BEA", 80, "REL_ABYSS_HEART")]
-        [TestCase("HOL", 85, "REL_FORBIDDEN_CANDLE")]
+        [TestCase("HOL", 80, "REL_FORBIDDEN_CANDLE")]
         public void FourClassSmoke_FirstBattleRewardMapAndResume(string classId, int hp, string relic)
         {
             const long seed = 2026;

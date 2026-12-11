@@ -187,18 +187,18 @@ namespace DarkLegion.Tests.PlayMode
         {
             var seed = new SaveFileStore(_saveDirectory);
             var meta = MetaSaveDTO.New();
-            meta.UnlockedClasses.Add("NEU");
+            meta.UnlockedClasses.AddRange(new[] { "NEU", "HOL" });
             Assert.IsTrue(seed.SaveMeta(meta));
 
             yield return OpenTitle();
             yield return Press(b => b.name == "NewGameFive", "5층 모드");
-            Assert.IsTrue(Named("Class_NEU").interactable);
-            yield return Press(b => b.name == "Class_NEU", "무속성");
+            Assert.IsFalse(Named("Class_NEU").interactable);
+            yield return Press(b => b.name == "Class_HOL", "신성");
 
             var run = Map.Run;
-            Assert.AreEqual((RunMode.FiveFloors, "NEU", 80, 40), (run.Mode, run.StartClass, run.MaxHp, run.Gold));
-            CollectionAssert.AreEqual(new[] { "REL_CURSED_SKULL" }, run.Relics);
-            CollectionAssert.AreEqual(ClassSelectionFlow.StartDeck("NEU"), run.Deck.Select(c => c.CardId).ToArray());
+            Assert.AreEqual((RunMode.FiveFloors, "HOL", 80, 0), (run.Mode, run.StartClass, run.MaxHp, run.Gold));
+            CollectionAssert.AreEqual(new[] { "REL_FORBIDDEN_CANDLE" }, run.Relics);
+            CollectionAssert.AreEqual(ClassSelectionFlow.StartDeck("HOL"), run.Deck.Select(c => c.CardId).ToArray());
             Assert.AreEqual(45, Buttons.Count(b => TextOf(b).StartsWith("F") && TextOf(b).Contains("-N")));
 
             var saved = new SaveFileStore(_saveDirectory).LoadRun();
@@ -208,7 +208,7 @@ namespace DarkLegion.Tests.PlayMode
             yield return Press(b => b.name == "PauseGame", "일시정지");
             yield return Press(b => b.name == "PauseToTitle", "타이틀로");
             yield return Press(b => b.name == "ContinueGame", "이어하기");
-            Assert.AreEqual((run.RunId, RunMode.FiveFloors, "NEU"), (Map.Run.RunId, Map.Run.Mode, Map.Run.StartClass));
+            Assert.AreEqual((run.RunId, RunMode.FiveFloors, "HOL"), (Map.Run.RunId, Map.Run.Mode, Map.Run.StartClass));
         }
 
         [UnityTest]

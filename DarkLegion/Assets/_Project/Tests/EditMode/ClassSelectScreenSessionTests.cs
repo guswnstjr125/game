@@ -17,7 +17,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual("네크로맨서", rows[0].Name);
             Assert.AreEqual((80, 0, "REL_BLOOD_CHALICE", 10), (rows[0].Hp, rows[0].Gold, rows[0].RelicId, rows[0].DeckCount));
             Assert.AreEqual((80, 40, "REL_CURSED_SKULL"), (rows[4].Hp, rows[4].Gold, rows[4].RelicId));
-            Assert.AreEqual(85, rows[3].Hp, "신성 HP 85 (`18` §2)");
+            Assert.AreEqual(80, rows[3].Hp, "RD-15 U15-1·2");
             Assert.AreEqual("", rows[0].UnlockText);
             StringAssert.Contains("해금 조건: 없음", rows[1].UnlockText);
             StringAssert.Contains("영혼 80", rows[1].UnlockText);
@@ -25,24 +25,24 @@ namespace DarkLegion.Tests.EditMode
             StringAssert.Contains("2층 클리어 0/1", rows[2].UnlockText);
             StringAssert.Contains("조건 미충족 · 재화 부족", rows[2].UnlockText);
             StringAssert.Contains("3층 클리어 0/1", rows[3].UnlockText);
-            StringAssert.Contains("4층 클리어 0/1", rows[4].UnlockText);
+            Assert.IsFalse(rows[4].Selectable);
         }
 
         [Test]
-        public void PurchasedClass_BecomesSelectableAndStartsRunWithItsLoadout()
+        public void RecordedNeuCannotBeSelectedAndUnlockedHolStartsWithOfficialHp()
         {
             var meta = MetaSaveDTO.New();
-            meta.UnlockedClasses.Add("NEU");
+            meta.UnlockedClasses.AddRange(new[] { "NEU", "HOL" });
             var session = new ClassSelectScreenSession(meta);
-            Assert.IsTrue(session.Rows().Single(r => r.ClassId == "NEU").Selectable);
-            Assert.Throws<System.InvalidOperationException>(() => session.Start("R", 1, "ELE", false), "잠긴 클래스는 시작할 수 없다");
+            Assert.IsFalse(session.Rows().Single(r => r.ClassId == "NEU").Selectable);
+            Assert.Throws<System.InvalidOperationException>(() => session.Start("R-NEU", 1, "NEU", false));
+            Assert.Throws<System.InvalidOperationException>(() => session.Start("R-ELE", 1, "ELE", false));
 
-            var run = session.Start("R-NEU", 7, "NEU", false);
+            var run = session.Start("R-HOL", 7, "HOL", false);
             Assert.AreEqual(RunMode.FiveFloors, run.Mode);
-            Assert.AreEqual(("NEU", 80, 80, 40), (run.StartClass, run.MaxHp, run.CurrentHp, run.Gold));
-            CollectionAssert.AreEqual(new[] { "REL_CURSED_SKULL" }, run.Relics);
-            CollectionAssert.AreEqual(ClassSelectionFlow.StartDeck("NEU"), run.Deck.Select(c => c.CardId).ToArray());
-            Assert.AreEqual("NEU", session.DefaultClassId);
+            Assert.AreEqual(("HOL", 80, 80, 0), (run.StartClass, run.MaxHp, run.CurrentHp, run.Gold));
+            CollectionAssert.AreEqual(ClassSelectionFlow.StartDeck("HOL"), run.Deck.Select(c => c.CardId).ToArray());
+            Assert.AreEqual("HOL", session.DefaultClassId);
         }
 
         [Test]

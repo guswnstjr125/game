@@ -189,14 +189,20 @@ namespace DarkLegion.Core
         /// <summary>충전 추가. 최대 3을 넘지 않는다.</summary>
         public void GainFusionCharge(int amount) => FusionCharge = System.Math.Min(FusionSystem.MaxCharge, FusionCharge + amount);
         public RuntimeDeck Deck { get; }
+        public string ClassId { get; }
+
+        /// <summary>플레이어가 소유하는 효과의 클래스 권한을 상태 변경 없이 판정한다.</summary>
+        public bool CanUseClassAbility(ClassAbility ability) => ClassAbilityRules.Allows(ClassId, ability);
 
         /// <summary>플레이어 DEF는 0 (D-01). Shield만 적용된다.</summary>
         public override int EffectiveDefense => 0;
         public override StaticContentId StaticDefinitionId => new StaticContentId(StaticContentKind.Class, DataId);
 
-        public RuntimePlayer(string unitId, int maxHp, RuntimeDeck deck)
+        public RuntimePlayer(string unitId, int maxHp, RuntimeDeck deck, string classId = null)
             : base(unitId, "PLAYER", TeamType.Player, maxHp, 0, 0)
         {
+            if (classId != null) ClassSelectionFlow.RequireMvpClass(classId, nameof(classId));
+            ClassId = classId;
             Deck = deck;
         }
 
