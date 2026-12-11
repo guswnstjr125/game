@@ -272,12 +272,18 @@ namespace DarkLegion.Core
                 afterValue: round, causeSequence: GetKeywordUseCause(original));
         }
 
-        internal void RecordKeywordUse(RuntimeCard card, int cost, RuntimeUnit target)
+        internal bool IsApplyingCardUse { get; set; }
+        private JudgmentUnitId? _cardUseJudgment;
+        internal bool HasCardUseInActiveJudgment => Events.HasActiveJu && _cardUseJudgment.Equals(Events.ActiveJuId);
+
+        internal void RecordCardUse(RuntimeCard card, int cost, RuntimeUnit target, SlotPosition? slot, BattleEventSource source)
         {
             if (!Events.HasActiveJu) return;
+            _cardUseJudgment = Events.ActiveJuId;
             card.KeywordUseSequence = Events.RecordEvent(BattleEventStage.Primary, BattleEventKind.CardUsed,
-                BattleEventSource.Skill, actorEntityId: Player.EntityId, targetEntityId: target?.EntityId,
-                cardInstanceId: card.InstanceId, deltaValue: cost, detailCode: card.CardId).Sequence;
+                source, actorEntityId: Player.EntityId, targetEntityId: target?.EntityId,
+                cardInstanceId: card.InstanceId, deltaValue: cost, detailCode: card.CardId,
+                resolutionReason: slot?.ToString()).Sequence;
         }
 
         private int? GetKeywordUseCause(RuntimeCard card)
@@ -286,10 +292,16 @@ namespace DarkLegion.Core
             return use.HasValue && Events.ContainsEventInActiveJu(use.Value) ? use : Events.ActiveInputEventSequence;
         }
 
-        private void RecordKeywordMove(RuntimeCard card, CardZone from, string reason)
+        internal void RecordKeywordMove(RuntimeCard card, CardZone from, string reason)
         {
             RecordKeywordEvent(BattleEventKind.CardMoved, card, $"{from}>{card.Zone}", reason,
                 causeSequence: reason == "Use" ? GetKeywordUseCause(card) : null);
+        }
+
+        internal void RecordCardCost(RuntimeCard card, int before, int after)
+        {
+            RecordKeywordEvent(BattleEventKind.CrystalChanged, card, "Spend", "CardUse",
+                afterValue: after, deltaValue: after - before);
         }
 
         internal void ExecuteEchoReservations()
@@ -335,13 +347,13 @@ namespace DarkLegion.Core
         }
 
         private BattleEventRecord RecordKeywordEvent(BattleEventKind kind, RuntimeCard card,
-            string detail, string reason = null, int? afterValue = null, int? causeSequence = null)
+            string detail, string reason = null, int? afterValue = null, int? causeSequence = null, int? deltaValue = null)
         {
             if (!Events.HasActiveJu || IsReadOnlyCallback) return null;
             int? cause = causeSequence ?? Events.CurrentCauseSequence ?? Events.ActiveInputEventSequence;
             return Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
                 kind, CurrentOrigin?.Source ?? BattleEventSource.System, cause,
-                cardInstanceId: card.InstanceId, afterValue: afterValue, detailCode: detail, resolutionReason: reason);
+                cardInstanceId: card.InstanceId, afterValue: afterValue, deltaValue: deltaValue, detailCode: detail, resolutionReason: reason);
         }
 
         /// <summary>1층 노드 1 희생 안내 전투 (D-32). 화면이 안내 3단계를 띄울지 판단한다 (#46).</summary>
@@ -894,7 +906,7 @@ namespace DarkLegion.Core
         public void Log(string message) => Queue.WriteLog(message);
 
         /// <summary>
-        /// 카드 사용 (`04` §4, `10`). 검사에 통과하면 비용을 내고 카드를 옮긴 뒤 효과를 큐에 넣는다. 큐 처리는 호출하는 쪽이 한다.
+        /// 카드 사용 입력을 검증하고 독립 판정으로 처리한다 (RD-07 §8).
         /// target: 대상 유닛, position: 몬스터 소환 칸·이동 칸, chosenCard: 카드를 고르는 효과의 선택.
         /// </summary>
         public PlayResult PlayCard(RuntimeCard card, RuntimeUnit target, SlotPosition? position = null, RuntimeCard chosenCard = null)
@@ -943,6 +955,7 @@ namespace DarkLegion.Core
         private void ApplyDiscard(RuntimeCard card)
         {
             Player.Deck.DiscardFromHand(card);
+            if (card.Zone == CardZone.DiscardPile) RecordKeywordMove(card, CardZone.Hand, "ChoiceDiscard");
             if (--PendingDiscards <= 0 || Player.Deck.Hand.Count == 0)
             {
                 PendingDiscards = 0;
@@ -950,18 +963,19 @@ namespace DarkLegion.Core
             }
         }
 
-        internal void RecordInvalidTarget(string actionCode, RuntimeUnit target, int? explicitCause = null)
+        internal void RecordInvalidTarget(string actionCode, RuntimeUnit target, int? explicitCause = null,
+            BattleEntityId? expectedTargetId = null)
         {
-            RecordDiagnostic($"InvalidTarget:{actionCode}", target, explicitCause);
+            RecordDiagnostic($"InvalidTarget:{actionCode}", target, explicitCause, expectedTargetId);
         }
 
-        internal void RecordDiagnostic(string detailCode, RuntimeUnit target = null, int? explicitCause = null)
+        internal void RecordDiagnostic(string detailCode, RuntimeUnit target = null, int? explicitCause = null,
+            BattleEntityId? expectedTargetId = null)
         {
             if (!Events.HasActiveJu) return;
             int? cause = explicitCause ?? Events.CurrentCauseSequence;
-            BattleEntityId? targetId = target != null && target.EntityId.HasValue && target.EntityId.Value.SessionId.Equals(SessionId)
-                ? target.EntityId
-                : null;
+            var targetId = expectedTargetId ?? target?.EntityId;
+            if (targetId.HasValue && !targetId.Value.SessionId.Equals(SessionId)) targetId = null;
             Events.RecordEvent(
                 stage: cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
                 kind: BattleEventKind.Diagnostic,

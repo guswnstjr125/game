@@ -37,6 +37,7 @@ namespace DarkLegion.Core
         public int? EchoOriginalInstanceId { get; internal set; }
         public bool IsTemporary => EchoOriginalInstanceId.HasValue;
         internal int? KeywordUseSequence { get; set; }
+        internal bool DeferDiscardAfterUse { get; set; }
         /// <summary>강화된 카드 (휴식·이벤트, D-31). 수치는 CardDefinition.UpParams.</summary>
         public bool Upgraded { get; set; }
         /// <summary>융합으로 만든 카드 (`01` D-38, `14` CardSaveDTO.FromFusion).</summary>
@@ -216,12 +217,21 @@ namespace DarkLegion.Core
         {
             foreach (var card in _inUse.ToArray())
             {
-                Move(card, card.ExhaustOnUse ? CardZone.ExhaustPile : CardZone.DiscardPile, "Use");
-                if (!card.IsTemporary && (card.ExhaustOnUse || card.HasEcho))
+                Move(card, card.ExhaustOnUse ? CardZone.ExhaustPile
+                    : card.DeferDiscardAfterUse ? CardZone.PlayedThisTurn : CardZone.DiscardPile, "Use");
+                if (!card.IsTemporary)
                     KeywordCardMoved?.Invoke(card, CardZone.InUse, "Use");
                 if (card.HasEcho) EchoUseFinished?.Invoke(card);
                 card.KeywordUseSequence = null;
+                card.DeferDiscardAfterUse = false;
             }
+        }
+
+        internal void PlaceUsedMonster(RuntimeCard card)
+        {
+            if (card.OwnerDeck != this || card.Zone != CardZone.InUse)
+                throw new System.InvalidOperationException("summoned card is not in use");
+            Move(card, CardZone.OnField);
         }
 
         /// <summary>사망·희생한 몬스터의 연결 카드를 버린 더미 또는 소멸 영역으로 옮긴다 (RD07-E02).</summary>

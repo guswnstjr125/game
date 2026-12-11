@@ -51,7 +51,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsEmpty(_ctx.Player.Deck.Hand);
             var reserved = use.Events.Single(e => e.Kind == BattleEventKind.EchoReserved);
             var cardUsed = use.Events.Single(e => e.Kind == BattleEventKind.CardUsed);
-            var moved = use.Events.Single(e => e.Kind == BattleEventKind.CardMoved);
+            var moved = use.Events.Single(e => e.Kind == BattleEventKind.CardMoved && e.DetailCode == "InUse>ExhaustPile");
             Assert.AreEqual(moved.Sequence + 1, reserved.Sequence);
             Assert.AreEqual(cardUsed.Sequence, moved.CauseSequence);
             Assert.AreEqual(cardUsed.Sequence, reserved.CauseSequence);
@@ -283,6 +283,143 @@ namespace DarkLegion.Tests.EditMode
 
         // ---------- 공통 사용 규칙 ----------
 
+        [Test]
+        public void PlayCardCommitsOneJudgmentWithOrderedCostMoveAndEffect()
+        {
+            var enemy = Enemy(SlotPosition.Front, hp: 50);
+            var card = InHand("NEC_SKL_003");
+            var sink = new KeywordEventSink();
+            _ctx.EventSink = sink;
+
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, enemy));
+
+            Assert.IsNotNull(sink.Last);
+            var events = sink.Last.Events;
+            var use = events.Single(e => e.Kind == BattleEventKind.CardUsed);
+            var cost = events.Single(e => e.Kind == BattleEventKind.CrystalChanged);
+            var moves = events.Where(e => e.Kind == BattleEventKind.CardMoved).ToArray();
+            var effect = events.First(e => e.Kind == BattleEventKind.StatusChanged);
+            Assert.AreEqual(use.Sequence + 1, cost.Sequence);
+            Assert.AreEqual(cost.Sequence + 1, moves[0].Sequence);
+            Assert.AreEqual("Hand>InUse", moves[0].DetailCode);
+            Assert.AreEqual("InUse>DiscardPile", moves[1].DetailCode);
+            Assert.Less(effect.Sequence, moves[1].Sequence);
+            Assert.AreEqual(use.Sequence, effect.RootSequence);
+            Assert.AreEqual(use.Sequence, moves[1].CauseSequence);
+            Assert.AreEqual(CardZone.DiscardPile, card.Zone);
+        }
+
+        [Test]
+        public void T7_30_ChoiceSettlesOnceWithoutRechargingOrRepeatingEcho()
+        {
+            var definition = _ctx.Cards.Get("NEU_ACT_001");
+            definition.Type = CardType.Skill;
+            definition.Echo = true;
+            definition.Cost = 1;
+            var card = InHand(definition.Id);
+            var choice = InHand("NEC_MON_001");
+            Enemy(SlotPosition.Front);
+            var sink = new KeywordEventSink();
+            _ctx.EventSink = sink;
+
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, null));
+            Assert.AreEqual(JudgmentResultCode.AwaitChoice, sink.Last.ResultCode);
+            Assert.AreEqual(1, sink.Last.Events.Count(e => e.Kind == BattleEventKind.CrystalChanged));
+            Assert.AreEqual(CardZone.InUse, card.Zone);
+            var id = _ctx.ActiveChoice.Id;
+            int nextJu = _ctx.Events.NextJuSequence;
+            int crystalAfterJu1 = _ctx.Player.CurrentCrystal;
+            for (int i = 0; i < 3; i++)
+            {
+                // UI 닫기·다시 열기: 요청 조회만 반복해도 요청·비용·카드 위치가 그대로다 (RD-07 §8.2).
+                Assert.AreEqual(id, _ctx.ActiveChoice.Id);
+                Assert.AreEqual(crystalAfterJu1, _ctx.Player.CurrentCrystal);
+                Assert.AreEqual(CardZone.InUse, card.Zone);
+            }
+            Assert.AreEqual(nextJu, _ctx.Events.NextJuSequence);
+            Assert.AreEqual(PlayResult.InvalidPhase, _ctx.PlayCard(choice, null));
+            Assert.AreEqual(ChoiceSubmissionStatus.InvalidSelection, _ctx.SubmitChoice(id, card).Status);
+            Assert.AreEqual(nextJu, _ctx.Events.NextJuSequence);
+            Assert.AreEqual(ChoiceSubmissionStatus.Accepted, _ctx.SubmitChoice(id, choice).Status);
+            Assert.AreEqual(2, _ctx.Player.CurrentCrystal);
+            Assert.AreEqual(CardZone.DiscardPile, card.Zone);
+            Assert.IsFalse(sink.Last.Events.Any(e => e.Kind == BattleEventKind.CrystalChanged || e.Kind == BattleEventKind.CardUsed));
+            Assert.AreEqual(1, sink.Last.Events.Count(e => e.Kind == BattleEventKind.CardMoved && e.CardInstanceId == card.InstanceId));
+            Assert.AreEqual(sink.Last.Events[0].Sequence,
+                sink.Last.Events.Single(e => e.Kind == BattleEventKind.EchoReserved).RootSequence);
+            int nextEvent = _ctx.Events.NextEventSequence;
+            Assert.AreEqual(ChoiceSubmissionStatus.StaleRequest, _ctx.SubmitChoice(id, choice).Status);
+            Assert.AreEqual(nextEvent, _ctx.Events.NextEventSequence);
+        }
+
+        [Test]
+        public void T7_38_ChoiceCardCannotStartInsideSystemTurnJudgment()
+        {
+            var card = InHand("NEU_ACT_001");
+            InHand("NEC_MON_001");
+            var batch = _ctx.ExecuteJudgment(new JudgmentInputRecord("PlayerTurnEnd"), c =>
+                Assert.AreEqual(PlayResult.InvalidPhase, c.PlayCard(card, null)));
+            Assert.AreEqual(JudgmentResultCode.Ok, batch.ResultCode);
+            Assert.IsNull(_ctx.ActiveChoice);
+            Assert.AreEqual(CardZone.Hand, card.Zone);
+            CollectionAssert.AreEqual(new[] { BattleEventKind.JuStarted, BattleEventKind.Settled }, batch.Events.Select(e => e.Kind));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void T7_34_JudgmentStrikeKeepsItsTargetWhenDeadOrUntargetable(bool lethal)
+        {
+            var formation = Enumerable.Range(1, 5)
+                .Select(i => new RuntimeEnemy($"E{i}", "ENE_TEST", i == 1 && lethal ? 3 : 30, 0, 0, false)).ToArray();
+            _ctx.InitializeEnemyFormation(formation);
+            var target = formation[0];
+            var definition = new CardDefinition { Id = "HOL_ACT_001", Type = CardType.Skill, Class = "HOL", Cost = 1 };
+            definition.Params["Damage"] = 5;
+            definition.Params["ExecuteThreshold"] = 100;
+            _ctx.Cards.Add(definition);
+            var card = InHand(definition.Id);
+            if (!lethal)
+                _ctx.Queue.Log += message =>
+                {
+                    if (message.Contains("execute JudgmentStrike")) target.Flags.Untargetable = true;
+                };
+            var sink = new KeywordEventSink();
+            _ctx.EventSink = sink;
+            long rng = _ctx.Random.ConsumedCount;
+
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, target));
+            var events = sink.Last.Events;
+            var use = events.Single(e => e.Kind == BattleEventKind.CardUsed);
+            Assert.AreEqual(target.EntityId, events.Single(e => e.Kind == BattleEventKind.DamageApplied).TargetEntityId);
+            var skipped = events.Single(e => e.DetailCode == "InvalidTarget:JudgmentStrike");
+            Assert.AreEqual(target.EntityId, skipped.TargetEntityId);
+            Assert.AreEqual(use.Sequence, skipped.RootSequence);
+            Assert.AreEqual(lethal ? -2 : 25, target.CurrentHP);
+            Assert.AreEqual(30, formation[4].CurrentHP);
+            Assert.AreEqual(lethal, _ctx.Enemies.Contains(formation[4]));
+            Assert.AreEqual(rng, _ctx.Random.ConsumedCount);
+        }
+
+        [Test]
+        public void InvalidEffectOwnerClassAndForeignChosenCardDoNotStartJudgment()
+        {
+            var classCard = InHand("NEC_ACT_001");
+            _ctx.Cards.Get(classCard.CardId).Class = "ELE";
+            var graveRob = InHand("NEC_SKL_004");
+            var foreignDeck = new RuntimeDeck(new RuntimeCard[0], new BattleRandom(8));
+            var foreign = new RuntimeCard(700, "NEC_MON_001", 1);
+            foreignDeck.AddToHand(foreign);
+            foreignDeck.DiscardFromHand(foreign);
+            var ally = Ally("NEC_MON_001", SlotPosition.Front);
+            var before = (_ctx.Player.CurrentCrystal, _ctx.Ids.NextEntitySequence, _ctx.Random.ConsumedCount,
+                _ctx.Events.NextJuSequence, _ctx.Events.NextEventSequence, _ctx.Queue.TotalEnqueued);
+            Assert.AreEqual(PlayResult.InvalidDefinition, _ctx.PlayCard(classCard, ally));
+            Assert.AreEqual(PlayResult.InvalidTarget, _ctx.PlayCard(graveRob, null, chosenCard: foreign));
+            Assert.AreEqual(before, (_ctx.Player.CurrentCrystal, _ctx.Ids.NextEntitySequence, _ctx.Random.ConsumedCount,
+                _ctx.Events.NextJuSequence, _ctx.Events.NextEventSequence, _ctx.Queue.TotalEnqueued));
+            CollectionAssert.AreEqual(new[] { classCard, graveRob }, _ctx.Player.Deck.Hand);
+        }
+
         [TestCase(3)]
         [TestCase(-1)]
         public void T7_06_InvalidOrUnaffordableCostRejectsBeforeEffects(int cost)
@@ -333,7 +470,7 @@ namespace DarkLegion.Tests.EditMode
             };
 
             Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, enemy));
-            Assert.AreEqual(PlayResult.NotEnoughCrystal, replay);
+            Assert.AreEqual(PlayResult.InvalidPhase, replay);
             Assert.AreEqual(2, _ctx.Player.CurrentCrystal);
             Assert.AreEqual(1, _ctx.MetaCardsPlayed);
         }
@@ -398,7 +535,8 @@ namespace DarkLegion.Tests.EditMode
             int nextEntity = _ctx.Ids.NextEntitySequence;
 
             Assert.AreEqual(PlayResult.InvalidPhase, _ctx.PlayCard(card, null));
-            Assert.IsTrue(_ctx.Queue.EmergencyStopped);
+            Assert.IsFalse(_ctx.Queue.EmergencyStopped);
+            Assert.AreEqual(BattleLimits.MaxQueueCount, _ctx.Queue.PendingCount);
             Assert.AreEqual(3, _ctx.Player.CurrentCrystal);
             Assert.AreEqual(CardZone.Hand, card.Zone);
             Assert.AreEqual(SlotPosition.Front, _ctx.Field.AutoAllySlot());
@@ -629,19 +767,20 @@ namespace DarkLegion.Tests.EditMode
         [TestCase(4, 0)]
         public void T7_35_T8_15_TokenCardRecordsRequestedAndActualPlacements(int occupied, int expected)
         {
-            for (int i = 0; i < occupied; i++)
-            {
-                var pending = InHand("NEC_MON_001");
-                _ctx.Player.ResetCrystalForTurn();
-                Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(pending, null, (SlotPosition)i));
-            }
-            Assert.IsEmpty(_ctx.Allies, "일반 소환이 배치 전에 슬롯을 예약한다");
-            _ctx.Player.ResetCrystalForTurn();
             var card = InHand("NEC_ACT_002");
-            var batch = _ctx.ExecuteJudgment(new JudgmentInputRecord("PlayCard"), c =>
-                Assert.AreEqual(PlayResult.Ok, c.PlayCard(card, null)), JudgmentInputKind.Player);
+            var batch = _ctx.ExecuteJudgment(new JudgmentInputRecord("TokenWithReservedSlots"), c =>
+            {
+                for (int i = 0; i < occupied; i++)
+                {
+                    var pending = MonsterFactory.Token(4, 2, 0);
+                    Assert.AreEqual(SummonResult.Placed, c.Field.TrySummonAlly(pending, (SlotPosition)i, c));
+                }
+                Assert.IsEmpty(c.Allies, "일반 소환이 배치 전에 슬롯을 예약한다");
+                c.Player.ResetCrystalForTurn();
+                Assert.AreEqual(PlayResult.Ok, c.PlayCard(card, null));
+            }, JudgmentInputKind.Player);
 
-            var tokens = _ctx.Allies.Where(a => a.IsToken).ToArray();
+            var tokens = _ctx.Allies.Where(a => a.IsToken && (int)_ctx.Field.PositionOf(a).Value >= occupied).ToArray();
             Assert.AreEqual(expected, tokens.Length);
             CollectionAssert.AreEqual(Enumerable.Range(occupied, expected).Select(i => (SlotPosition?)i),
                 tokens.Select(t => _ctx.Field.PositionOf(t)));

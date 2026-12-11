@@ -10,8 +10,10 @@ namespace DarkLegion.Core
         private int _choiceSequence;
         private bool _submittingChoice;
         private bool _validatingChoice;
+        internal bool IsResumingChoice { get; private set; }
 
         internal bool IsValidatingChoice => _validatingChoice;
+        internal bool AllowsChoiceInActiveJudgment => _choiceEnabledJudgment.HasValue;
         private bool ChoiceBattleEnded => IsAbandoned || !Ids.IsActive || State == BattleState.End || Outcome != BattleOutcome.None;
         private bool ChoiceEmergencyStopped => Queue.EmergencyStopped || Outcome == BattleOutcome.EmergencyStopped;
         internal bool BlocksNormalInput => (_choice != null && !Events.HasActiveJu) || ChoiceBattleEnded || ChoiceEmergencyStopped;
@@ -159,11 +161,13 @@ namespace DarkLegion.Core
 
                 _choice = null;
                 var input = new JudgmentInputRecord("SubmitChoice");
+                IsResumingChoice = true;
                 var batch = ExecuteJudgmentCore(input, context => request.Continue(context, selection), JudgmentInputKind.Player);
                 return new ChoiceSubmission(ChoiceSubmissionStatus.Accepted, batch);
             }
             finally
             {
+                IsResumingChoice = false;
                 _submittingChoice = false;
             }
         }

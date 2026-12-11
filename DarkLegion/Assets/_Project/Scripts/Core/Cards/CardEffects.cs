@@ -90,10 +90,17 @@ namespace DarkLegion.Core
                 Target = CardTarget.SelectedEnemy,
                 Enqueue = (c, p) =>
                 {
-                    Damage(c, p.Target, Amount(p, "Damage"), cardId: p.Def.Id);
+                    var target = p.Target;
+                    var targetId = target.EntityId;
+                    Damage(c, target, Amount(p, "Damage"), cardId: p.Def.Id);
                     c.Queue.EnqueueMain(Fx("JudgmentStrike", x =>
                     {
-                        if (CanExecuteNormally(x, p.Target, Amount(p, "ExecuteThreshold"))) Execute(x, x.Player, p.Target);
+                        if (!targetId.Equals(target.EntityId) || !x.IsValidLiveUnit(target, requireTargetable: true))
+                        {
+                            x.RecordInvalidTarget("JudgmentStrike", target, expectedTargetId: targetId);
+                            return;
+                        }
+                        if (CanExecuteNormally(x, target, Amount(p, "ExecuteThreshold"))) Execute(x, x.Player, target);
                     }));
                 }
             },
@@ -127,7 +134,7 @@ namespace DarkLegion.Core
                     ally.Flags.Invincible = true;
                     if (!wasInvincible) c.AfterTurnEndTicks(() => ally.Flags.Invincible = false);
                 }
-            }),
+            }, ClassAbility.CombatHeal),
             ["ELE_SKL_003"] = new CardHandler
             {
                 Target = CardTarget.SelectedEnemy,
@@ -266,7 +273,7 @@ namespace DarkLegion.Core
             {
                 c.Heal(p.Target, Amount(p, "Heal"));
                 Cleanse(p.Target, Amount(p, "Cleanse"));
-            }),
+            }, ClassAbility.CombatHeal),
             ["HOL_SKL_002"] = Effect(CardTarget.None, (c, p) =>
             {
                 foreach (var ally in c.Allies.Where(a => !a.IsDead))
@@ -275,6 +282,7 @@ namespace DarkLegion.Core
             ["HOL_SKL_003"] = DamageAndStatus(StatusType.Weak, "Weak"),
             ["HOL_SKL_004"] = new CardHandler
             {
+                RequiredClassAbility = ClassAbility.Revive,
                 Target = CardTarget.GraveyardAlly,
                 Validate = (c, p) => c.CanReviveAlly(p.Target as RuntimeMonster),
                 Enqueue = (c, p) => c.Queue.EnqueueMain(Fx("PrayerOfRebirth", x =>
@@ -342,6 +350,7 @@ namespace DarkLegion.Core
             // ---- 액션 ----
             ["NEC_ACT_001"] = new CardHandler
             {
+                RequiredClassAbility = ClassAbility.Sacrifice,
                 // 피의 의식: 지정 아군 희생 + Crystal 보너스 1 (강화 2), Exhaust (D-20·D-24)
                 Target = CardTarget.SelectedAlly,
                 Validate = (c, p) => !((RuntimeMonster)p.Target).IsSoulbound,
@@ -413,6 +422,7 @@ namespace DarkLegion.Core
             // ---- 몬스터 카드의 사용 시 효과 (`09` Monster_Effects) ----
             ["NEC_MON_007"] = new CardHandler
             {
+                RequiredClassAbility = ClassAbility.Sacrifice,
                 // 피의 사제: 아군 1마리를 고르면 희생하고 Draw 2 (고르지 않아도 된다, D-61)
                 Target = CardTarget.OptionalAlly,
                 Enqueue = (c, p) =>
@@ -486,9 +496,11 @@ namespace DarkLegion.Core
 
         private static int Amount(CardPlay play, string key) => (int)play.P(key);
 
-        private static CardHandler Effect(CardTarget target, System.Action<BattleContext, CardPlay> run) => new CardHandler
+        private static CardHandler Effect(CardTarget target, System.Action<BattleContext, CardPlay> run,
+            ClassAbility? requiredClassAbility = null) => new CardHandler
         {
             Target = target,
+            RequiredClassAbility = requiredClassAbility,
             Enqueue = (c, p) => c.Queue.EnqueueMain(Fx(p.Def.Id, x => run(x, p)))
         };
 
