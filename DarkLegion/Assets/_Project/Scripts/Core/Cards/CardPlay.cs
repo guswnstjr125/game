@@ -88,6 +88,8 @@ namespace DarkLegion.Core
         public System.Collections.Generic.IReadOnlyList<RuntimeCard> ReviveTargets;
         /// <summary>융합 카드의 사전 선택 (`RD-09` F01). 융합 카드가 아니면 null이어야 한다.</summary>
         public FusionRequest Fusion;
+        /// <summary>원소 부여 카드의 원소 선택 (`RD-15` 원소 부여). 원소 부여 카드가 아니면 null이어야 한다.</summary>
+        public ElementKind? Element;
         /// <summary>① 검증을 통과한 융합 선택의 사본. 실행 Main은 이 사본만 재검증한다.</summary>
         internal FusionSelection FusionSelection;
         public bool Upgraded => Card.Upgraded;
@@ -131,7 +133,7 @@ namespace DarkLegion.Core
             {
                 Card = request.Card, Target = request.Target, Position = request.Position,
                 ChosenCard = request.ChosenCard, SelectedAttackerOrAlly = request.SelectedAttackerOrAlly,
-                ReviveTargets = request.ReviveTargets, Fusion = request.Fusion
+                ReviveTargets = request.ReviveTargets, Fusion = request.Fusion, Element = request.Element
             };
             if (ctx.Player?.Deck?.ContainsInHand(play.Card) != true) return PlayResult.NotInHand;
             if (play.Card.BattleCardId.HasValue && !ctx.Ids.ValidateBattleCardReference(play.Card.BattleCardId.Value).IsValid)
@@ -154,6 +156,8 @@ namespace DarkLegion.Core
             if (reviveResult != PlayResult.Ok) return reviveResult;
             var fusionResult = FusionRules.Validate(ctx, play);
             if (fusionResult != PlayResult.Ok) return fusionResult;
+            var elementResult = ElementRules.Validate(ctx, play);
+            if (elementResult != PlayResult.Ok) return elementResult;
             if (play.Def.Type == CardType.Monster)
             {
                 if (play.Def.RequiresMonsterEffectHandler && handler == null && !MonsterEffects.Handles(play.Def.Id))
@@ -165,7 +169,7 @@ namespace DarkLegion.Core
             {
                 if (play.Def.Type != CardType.Skill && play.Def.Type != CardType.Action && play.Def.Type != CardType.Curse)
                     return PlayResult.Unplayable;
-                if (handler == null && !play.Def.IsFusionCard && !play.Def.ActivatesEvolution)
+                if (handler == null && !play.Def.IsFusionCard && !play.Def.ActivatesEvolution && !play.Def.ImbuesElement)
                     return play.Def.Type == CardType.Curse ? PlayResult.Unplayable : PlayResult.NotImplemented;
                 // RD-09 A-08: 동작이 없는 활성화 카드는 활성화 가능한 대상에만 쓸 수 있다 (중복 활성화 거부, 무변화).
                 if (handler == null && play.Def.ActivatesEvolution
@@ -239,6 +243,9 @@ namespace DarkLegion.Core
                         // RD-09 A-08: 성장 특성 활성화 Main (활성화가 필요한 미활성 대상에만).
                         if (play.Def.ActivatesEvolution && play.Target is RuntimeMonster grow && EvolutionRules.CanActivate(ctx, grow))
                             ctx.Queue.EnqueueMain(new EvolutionActivationAction { Target = grow, ExpectedEntityId = grow.EntityId, SourceCard = card });
+                        // RD-15 원소 부여: 원소 변환 또는 원소 강화 Main 1개. 실행 직전 다시 검증한다.
+                        if (play.Def.ImbuesElement && play.Target is RuntimeMonster imbued && play.Element.HasValue)
+                            ctx.Queue.EnqueueMain(new ElementImbueAction { Target = imbued, ExpectedEntityId = imbued.EntityId, Element = play.Element.Value, SourceCard = card });
                         handler?.Enqueue?.Invoke(ctx, play);
                     }
                     ctx.RecordCardPlayed(cost);

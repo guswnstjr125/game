@@ -42,7 +42,12 @@ namespace DarkLegion.Core
     public sealed class RuntimeCard
     {
         public int InstanceId { get; }
-        public string CardId { get; }
+        /// <summary>현재 카드 정의 ID. 전투 중 형태가 있으면 그 형태다 (`RD-07` A-08, ELE 단일 변환).</summary>
+        public string CardId { get; private set; }
+        /// <summary>이 인스턴스를 만든 원본 정의 ID. 전투 중 형태가 바뀌어도 그대로다 (런 원본은 전투 카드 사본과 분리).</summary>
+        public string OriginalCardId { get; }
+        /// <summary>원소 변환 등으로 현재 형태가 원본과 다르다. 전투 카드는 전투마다 런 원본에서 새로 만들므로 다음 전투에는 남지 않는다.</summary>
+        public bool HasBattleForm => CardId != OriginalCardId;
         /// <summary>정적 카드 정의 참조 ID (`RD-03` §4, `RD-18` §10).</summary>
         public StaticContentId StaticCardId { get; }
         /// <summary>전투 생성 임시/저주 카드의 전투 범위 ID (`RD-18` §10). 런 카드는 null.</summary>
@@ -77,11 +82,19 @@ namespace DarkLegion.Core
             if (string.IsNullOrWhiteSpace(cardId)) throw new System.ArgumentException("cardId must not be null or whitespace", nameof(cardId));
             InstanceId = instanceId;
             CardId = cardId;
+            OriginalCardId = cardId;
             StaticCardId = new StaticContentId(StaticContentKind.Card, cardId);
             Cost = cost;
             IsEthereal = ethereal;
             ExhaustOnUse = exhaustOnUse;
             Zone = CardZone.DrawPile;
+        }
+
+        /// <summary>전투 중 형태로 바꾼다 (`RD-15` 원소 변환: 같은 인스턴스·같은 ID, 새 카드를 만들지 않는다). 비용은 형태의 실제 소환 비용.</summary>
+        internal void SetBattleForm(string formCardId, int cost)
+        {
+            CardId = formCardId;
+            Cost = cost;
         }
 
         public override string ToString() => $"{CardId}#{InstanceId}";

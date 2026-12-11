@@ -335,6 +335,10 @@ namespace DarkLegion.Core
         public bool HasEvolved { get; internal set; }
         /// <summary>마지막 생존 판정 라운드. 같은 경계의 중복 증가를 막는다 (§8 RD-19 인계).</summary>
         internal int? LastEvolutionCheckRound { get; set; }
+        /// <summary>이 개체가 받은 원소 강화 (`RD-15` 원소 부여, `RD-21` DEC-03). 개체당 1회. 새 개체(재소환·부활·융합 결과)는 없음에서 시작한다.</summary>
+        public ElementKind? ElementEnhancement { get; internal set; }
+        /// <summary>최하급 원소 정령이 원소 변환한 라운드. 그 라운드에는 후속 강화할 수 없다 (`RD-15` 원소 부여).</summary>
+        public int? ElementTransformedRound { get; internal set; }
         public override StaticContentId StaticDefinitionId =>
             new StaticContentId(IsToken ? StaticContentKind.Token : StaticContentKind.AllyMonster, DataId);
         /// <summary>몬스터 레벨. 해골 토큰은 Lv1 (`17` NEC_ACT_002). 희생 Crystal은 없다 (RD08-D06).</summary>
