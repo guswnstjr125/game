@@ -153,7 +153,11 @@ namespace DarkLegion.Core
         /// ResolutionReason = "Stage:이전>이후;Hp:현재/최대".</summary>
         Evolved = 41,
         /// <summary>성장 특성 활성화 (`RD-09` A-08): Target = 개체, CardInstanceId = 활성화 카드.</summary>
-        EvolutionActivated = 42
+        EvolutionActivated = 42,
+        /// <summary>원소 변환 (`RD-15` 원소 부여): Target = 같은 개체, CardInstanceId = 부여 카드, DetailCode = "이전 정의>새 정의:원소".</summary>
+        ElementTransformed = 43,
+        /// <summary>원소 강화 (`RD-15` R3-A 강화표, `RD-21` DEC-03): Target = 개체, CardInstanceId = 부여 카드, DetailCode = 원소.</summary>
+        ElementEnhanced = 44
     }
 
     /// <summary>사건 원천 표시 (`RD-01` §4.3).</summary>

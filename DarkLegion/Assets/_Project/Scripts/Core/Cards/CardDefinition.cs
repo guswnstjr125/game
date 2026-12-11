@@ -10,6 +10,15 @@ namespace DarkLegion.Core
         Curse
     }
 
+    /// <summary>원소 부여의 원소 4종 (`RD-15` ELE·원소 부여 R3-A 강화표). 원소 상성·신규 속성은 없다.</summary>
+    public enum ElementKind
+    {
+        Fire,
+        Water,
+        Wind,
+        Earth
+    }
+
     /// <summary>
     /// 카드 한 종류의 정의 (`38` §3 CardData를 Core가 쓰는 형태). 임포터(#35)가 Excel JSON에서 만든다.
     /// 효과 수치는 Params, 강화 후 값은 UpParams (`08` Cards_Upgrade Up_Params, `38` §4).
@@ -49,6 +58,16 @@ namespace DarkLegion.Core
         /// 그 밖의 대상 효과(능력치·Shield)는 카드 동작(RD-15 콘텐츠)이 맡는다.
         /// </summary>
         public bool ActivatesEvolution;
+        /// <summary>
+        /// 원소 부여 카드 (`RD-15` ELE·원소 부여, `RD-21` DEC-03): 살아 있는 아군 1기와 원소를 골라 최하급 정령은 하급 형태로 1회 변환,
+        /// 그 밖의 아군은 개체당 1회 원소 강화. 공식 데이터 연결은 RD-15(IMP-040B).
+        /// </summary>
+        public bool ImbuesElement;
+        /// <summary>고유 원소 정령의 원소 (`RD-15` R3-C). 원소 부여는 이 원소의 강화만 허용한다. 비정령은 null.</summary>
+        public ElementKind? NativeElement;
+        /// <summary>최하급 원소 정령의 변환 형태: 원소 → 하급 정령 정의 ID (`RD-15` 원소 부여 표). 비어 있으면 변환 대상이 아니다.</summary>
+        public Dictionary<ElementKind, string> ElementForms;
+        public bool TransformsByElement => ElementForms != null && ElementForms.Count > 0;
         /// <summary>희귀도 C/U/R/L (`08` Cards_Master). 보상 희귀도 굴림에 쓴다 (D-49·D-75).</summary>
         public string Rarity = "";
         /// <summary>클래스 NEC/ELE/BEA/HOL/NEU (`08` Cards_Master).</summary>
