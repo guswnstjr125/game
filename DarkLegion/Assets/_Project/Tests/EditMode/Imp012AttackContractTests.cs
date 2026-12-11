@@ -246,9 +246,11 @@ namespace DarkLegion.Tests.EditMode
             AssertRejected(AttackRejection.TauntRestricted, a, boss);
             var skill = InHand("NEC_SKL_003");
             Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(skill, boss));
+            // 카드 사용은 독립 JU로 ④ 정착까지 끝난다 (RD-07 §8.1, IMP-022).
+            Assert.IsTrue(boss.Statuses.Has(StatusType.Poison), "스킬은 도발 제한 밖");
+            _ctx.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "Pending", _ => { }));
             AssertRejected(AttackRejection.NotPlayerActionable, a, minion); // 큐 정착 전에는 다음 판정 단위를 시작하지 않는다
             _ctx.Queue.Process();
-            Assert.IsTrue(boss.Statuses.Has(StatusType.Poison), "스킬은 도발 제한 밖");
             AssertAccepted(a, minion);
         }
 

@@ -16,12 +16,12 @@ namespace DarkLegion.Tests.EditMode
             void Mon(string id, int cost, int lv, int hp, int atk, int def, int upHp, int upAtk, int upDef, bool soulbound = false, int? sac = null, int? value = null)
                 => c.Add(new CardDefinition
                 {
-                    Id = id, Type = CardType.Monster, Cost = cost, Level = lv, Hp = hp, Atk = atk, Def = def, UpHp = upHp, UpAtk = upAtk, UpDef = upDef,
+                    Id = id, Class = id.Substring(0, 3), Type = CardType.Monster, Cost = cost, Level = lv, Hp = hp, Atk = atk, Def = def, UpHp = upHp, UpAtk = upAtk, UpDef = upDef,
                     Soulbound = soulbound, SacrificeCrystal = sac,
                     Params = value.HasValue ? new Dictionary<string, double> { ["Value"] = value.Value } : new Dictionary<string, double>()
                 });
             void Card(string id, CardType type, int cost, bool exhaust, Dictionary<string, double> p, Dictionary<string, double> up = null, int? upCost = null, bool ethereal = false)
-                => c.Add(new CardDefinition { Id = id, Type = type, Cost = cost, Exhaust = exhaust, Ethereal = ethereal, Params = p, UpParams = up ?? new Dictionary<string, double>(), UpCost = upCost });
+                => c.Add(new CardDefinition { Id = id, Class = id.Substring(0, 3), Type = type, Cost = cost, Exhaust = exhaust, Ethereal = ethereal, Params = p, UpParams = up ?? new Dictionary<string, double>(), UpCost = upCost });
 
             // 1단계 32장 (D-44). 몬스터 20장: 스탯은 Cards_Master, 강화 스탯은 Cards_Upgrade Up_Params (HP=..;ATK=..;DEF=..),
             // value는 `09` Monster_Effects Value, sac은 OnSacrificed SacrificeCrystal (희생 Crystal 대체값)

@@ -414,8 +414,16 @@ namespace DarkLegion.Tests.EditMode
             deck.DiscardFromHand(skill);
 
             Assert.IsTrue(session.Capture().Hand.Single(c => c.InstanceId == 900).Playable);
-            CollectionAssert.AreEqual(new[] { 901 }, session.CardChoices(900).Select(c => c.InstanceId).ToArray(),
-                "버린 더미의 몬스터만 (`17` NEC_SKL_004)");
+            var context = session.Context;
+            var before = (context.Events.NextJuSequence, context.Events.NextEventSequence, context.Random.ConsumedCount,
+                context.Ids.NextEntitySequence, context.Player.CurrentCrystal, context.Queue.TotalEnqueued);
+            var handBefore = deck.Hand.ToArray();
+            for (int i = 0; i < 100; i++)
+                CollectionAssert.AreEqual(new[] { 901 }, session.CardChoices(900).Select(c => c.InstanceId),
+                    "T7-08: 후보를 보고 제출하지 않는 사전 선택 취소");
+            Assert.AreEqual(before, (context.Events.NextJuSequence, context.Events.NextEventSequence, context.Random.ConsumedCount,
+                context.Ids.NextEntitySequence, context.Player.CurrentCrystal, context.Queue.TotalEnqueued));
+            CollectionAssert.AreEqual(handBefore, deck.Hand);
             Assert.IsFalse(session.TryPlay(900, null), "고르지 않고는 쓸 수 없다");
             Assert.IsFalse(session.TryPlayWithCard(900, 902), "몬스터가 아닌 카드는 고를 수 없다");
             Assert.AreEqual(3, session.Context.Player.CurrentCrystal, "거부되면 비용을 쓰지 않는다");

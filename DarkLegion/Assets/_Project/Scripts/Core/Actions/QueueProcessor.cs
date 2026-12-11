@@ -104,6 +104,8 @@ namespace DarkLegion.Core
         {
             if (EmergencyStopped || _context.BlocksNormalInput) return false;
             if (action.Origin == null) action.Origin = _context.CurrentOrigin;
+            if (action is DamageAction hit && action.Origin?.CardInstanceId.HasValue == true)
+                hit.CardTargetId ??= hit.Target?.EntityId;
             if (inheritCause && _context.Events.HasActiveJu && !action.CauseEventSequence.HasValue && _context.Events.CurrentCauseSequence.HasValue)
             {
                 action.CauseEventSequence = _context.Events.CurrentCauseSequence.Value;

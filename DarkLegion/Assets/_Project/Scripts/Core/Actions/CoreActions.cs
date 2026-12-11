@@ -50,6 +50,7 @@ namespace DarkLegion.Core
         public int LastDealt { get; private set; }
         /// <summary>직접 공격 묶음에서 공격자가 받은 반격(B2) 실제 HP 감소량.</summary>
         public int LastCounterDealt { get; private set; }
+        internal BattleEntityId? CardTargetId { get; set; }
 
         public override BattleActionType Type => BattleActionType.Damage;
 
@@ -187,9 +188,10 @@ namespace DarkLegion.Core
             LastDealt = 0;
             LastCounterDealt = 0;
             if (Target == null || Target.IsDead || !Target.IsTargetable
+                || (CardTargetId.HasValue && !CardTargetId.Equals(Target.EntityId))
                 || (Target.EntityId.HasValue && !context.Ids.ValidateUnitReference(Target, requireTargetable: true).IsValid))
             {
-                context.RecordInvalidTarget("Damage", Target, CauseEventSequence);
+                context.RecordInvalidTarget("Damage", Target, CauseEventSequence, CardTargetId);
                 return;
             }
             if (Target.Flags.Invincible)

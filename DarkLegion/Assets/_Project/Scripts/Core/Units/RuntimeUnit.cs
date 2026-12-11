@@ -221,11 +221,14 @@ namespace DarkLegion.Core
 
         internal bool CanPayCrystal(int cost) => !_notifyingCrystalSpent && cost >= 0 && CurrentCrystal >= cost;
 
-        public bool TrySpendCrystal(int cost)
+        public bool TrySpendCrystal(int cost) => TrySpendCrystal(cost, null);
+
+        internal bool TrySpendCrystal(int cost, System.Action<int, int> recordSpend)
         {
             if (!CanPayCrystal(cost)) return false;
             int before = CurrentCrystal;
             CurrentCrystal -= cost;
+            if (cost > 0) recordSpend?.Invoke(before, CurrentCrystal);
             if (cost > 0 && CrystalSpent != null)
             {
                 // 소비 알림 중에는 원래 행동이 아직 끝나지 않았다.

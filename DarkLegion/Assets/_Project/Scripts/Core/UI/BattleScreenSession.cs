@@ -458,7 +458,7 @@ namespace DarkLegion.Core
                 InstanceId = card.InstanceId,
                 CardId = card.CardId,
                 Type = def == null ? CardType.Skill : def.Type,
-                Cost = CardPlayer.ResolveCost(card, def),
+                Cost = CardPlayer.ResolveCost(card),
                 Upgraded = card.Upgraded,
                 Selectable = true
             };
@@ -482,8 +482,7 @@ namespace DarkLegion.Core
                 || (def.Type == CardType.Curse && CardEffects.For(card.CardId) == null) || !TutorialPlay(card.CardId, targetUnitId))
                 return false;
             var target = FindUnit(targetUnitId);
-            return Commit(() => CardPlayer.Play(Context, new CardPlay { Card = card, Target = target },
-                bridgeLegacyChoice: true) == PlayResult.Ok, () =>
+            return Commit(() => Context.PlayCard(card, target) == PlayResult.Ok, () =>
             {
                 if (_guide == Guide.Extract) _guide = Guide.Sacrifice;
             });
@@ -735,7 +734,7 @@ namespace DarkLegion.Core
             var handler = CardEffects.For(card.CardId);
             var target = handler == null ? CardTarget.None : handler.Target;
             bool monster = def != null && def.Type == CardType.Monster;
-            int cost = CardPlayer.ResolveCost(card, def);
+            int cost = CardPlayer.ResolveCost(card);
             bool playable = false;
             if (Context.Outcome == BattleOutcome.None && def != null && (def.Type != CardType.Curse || handler != null)
                 && Context.Player.CurrentCrystal >= cost)

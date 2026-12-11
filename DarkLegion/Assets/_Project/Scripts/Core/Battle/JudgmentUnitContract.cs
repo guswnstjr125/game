@@ -115,7 +115,8 @@ namespace DarkLegion.Core
         EchoExecuted = 20,
         CardCreated = 21,
         CardRemoved = 22,
-        CardUsed = 23
+        CardUsed = 23,
+        CrystalChanged = 24
     }
 
     /// <summary>사건 원천 표시 (`RD-01` §4.3).</summary>

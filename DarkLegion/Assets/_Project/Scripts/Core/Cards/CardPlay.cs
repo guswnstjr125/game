@@ -14,7 +14,8 @@ namespace DarkLegion.Core
         FieldFull,
         NotImplemented,
         /// <summary>사용 효과가 없는 카드 (드로우 시 저주, D-75).</summary>
-        Unplayable
+        Unplayable,
+        InvalidDefinition
     }
 
     /// <summary>카드가 고르는 대상의 종류 (`10` §1 TargetRule).</summary>
@@ -67,6 +68,7 @@ namespace DarkLegion.Core
         /// <summary>대상 외의 추가 검사 (고른 카드, 칸 등). null이면 통과.</summary>
         public System.Func<BattleContext, CardPlay, bool> Validate;
         internal bool OpensLegacyChoice;
+        internal ClassAbility? RequiredClassAbility;
         public System.Action<BattleContext, CardPlay> Enqueue;
     }
 
@@ -76,80 +78,111 @@ namespace DarkLegion.Core
     /// </summary>
     public static class CardPlayer
     {
-        public static PlayResult Play(BattleContext ctx, CardPlay play)
-            => Play(ctx, play, bridgeLegacyChoice: false);
+        internal static int ResolveCost(RuntimeCard card) => System.Math.Max(0, card.Cost);
 
-        internal static int ResolveCost(RuntimeCard card, CardDefinition definition)
-            => card.HasEcho || card.IsTemporary ? System.Math.Max(0, card.Cost)
-                : definition?.CostFor(card.Upgraded) ?? card.Cost;
-
-        internal static PlayResult Play(BattleContext ctx, CardPlay play, bool bridgeLegacyChoice)
+        public static PlayResult Play(BattleContext ctx, CardPlay request)
         {
-            if (ctx.IsReadOnlyCallback || ctx.BlocksNormalInput || ctx.State != BattleState.PlayerPhase) return PlayResult.InvalidPhase;
-            if (!ctx.Player.Deck.ContainsInHand(play.Card)) return PlayResult.NotInHand;
+            if (ctx.IsReadOnlyCallback || ctx.BlocksNormalInput || ctx.IsApplyingCardUse || ctx.Queue.IsProcessing
+                || ctx.IsResumingChoice || ctx.HasCardUseInActiveJudgment || ctx.Queue.PendingCount >= BattleLimits.MaxQueueCount
+                || ctx.State != BattleState.PlayerPhase || (!ctx.Events.HasActiveJu && ctx.Queue.HasPendingActions))
+                return PlayResult.InvalidPhase;
+            if (request == null) return PlayResult.NotInHand;
+            var play = new CardPlay
+            {
+                Card = request.Card, Target = request.Target, Position = request.Position,
+                ChosenCard = request.ChosenCard, SelectedAttackerOrAlly = request.SelectedAttackerOrAlly
+            };
+            if (ctx.Player?.Deck?.ContainsInHand(play.Card) != true) return PlayResult.NotInHand;
+            if (play.Card.BattleCardId.HasValue && !ctx.Ids.ValidateBattleCardReference(play.Card.BattleCardId.Value).IsValid)
+                return PlayResult.NotInHand;
             play.Def = ctx.Cards?.Get(play.Card.CardId);
-            if (play.Def == null)
-            {
-                ctx.Log($"[Card] unknown card id {play.Card.CardId}");
-                return PlayResult.UnknownCard;
-            }
-            int cost = ResolveCost(play.Card, play.Def);
-            if (!ctx.Player.CanPayCrystal(cost)) return PlayResult.NotEnoughCrystal;
-
-            if (play.Def.Type == CardType.Monster)
-            {
-                if (play.Def.RequiresMonsterEffectHandler && CardEffects.For(play.Def.Id) == null && !MonsterEffects.Handles(play.Def.Id))
-                    return PlayResult.NotImplemented;
-                return PlayMonster(ctx, play, cost);
-            }
+            if (play.Def == null) return PlayResult.UnknownCard;
+            int cost = ResolveCost(play.Card);
+            if (play.Def.CostFor(play.Card.Upgraded) < 0 || !ctx.Player.CanPayCrystal(cost)) return PlayResult.NotEnoughCrystal;
 
             var handler = CardEffects.For(play.Def.Id);
-            if (handler == null) return play.Def.Type == CardType.Curse ? PlayResult.Unplayable : PlayResult.NotImplemented;
-            if (!TargetOk(ctx, handler.Target, play.Target)) return PlayResult.InvalidTarget;
-            if (handler.Validate != null && !handler.Validate(ctx, play)) return PlayResult.InvalidTarget;
-
-            bool recordsKeywordLifetime = play.Card.HasEcho || play.Card.IsTemporary;
-            if (!ctx.Events.HasActiveJu && (recordsKeywordLifetime || (bridgeLegacyChoice && handler.OpensLegacyChoice)))
+            if (handler?.RequiredClassAbility is ClassAbility ability && !ClassAbilityRules.Allows(play.Def.Class, ability))
+                return PlayResult.InvalidDefinition;
+            if (play.ChosenCard != null && play.ChosenCard.OwnerDeck != ctx.Player.Deck)
+                return PlayResult.InvalidTarget;
+            if (play.SelectedAttackerOrAlly != null && !TargetOk(ctx, CardTarget.SelectedAlly, play.SelectedAttackerOrAlly))
+                return PlayResult.InvalidTarget;
+            if (play.Def.Type == CardType.Monster)
             {
-                var input = new JudgmentInputRecord("PlayCard", ctx.Player.EntityId, play.Target?.EntityId, play.Card.InstanceId);
-                ctx.ExecuteJudgment(input, battle => ApplyNonMonster(battle, play, handler, cost), JudgmentInputKind.Player);
+                if (play.Def.RequiresMonsterEffectHandler && handler == null && !MonsterEffects.Handles(play.Def.Id))
+                    return PlayResult.NotImplemented;
+                var validation = ValidateMonster(ctx, play, handler);
+                if (validation != PlayResult.Ok) return validation;
             }
             else
             {
-                ApplyNonMonster(ctx, play, handler, cost);
+                if (play.Def.Type != CardType.Skill && play.Def.Type != CardType.Action && play.Def.Type != CardType.Curse)
+                    return PlayResult.Unplayable;
+                if (handler == null) return play.Def.Type == CardType.Curse ? PlayResult.Unplayable : PlayResult.NotImplemented;
+                if (handler.OpensLegacyChoice && ctx.Events.HasActiveJu && !ctx.AllowsChoiceInActiveJudgment)
+                    return PlayResult.InvalidPhase;
+                if (!TargetOk(ctx, handler.Target, play.Target) || (handler.Validate != null && !handler.Validate(ctx, play)))
+                    return PlayResult.InvalidTarget;
+            }
+            if (ctx.Events.HasActiveJu)
+                Apply(ctx, play, handler, cost);
+            else
+            {
+                var input = new JudgmentInputRecord("PlayCard", ctx.Player.EntityId, play.Target?.EntityId, play.Card.InstanceId);
+                ctx.ExecuteJudgment(input, battle => Apply(battle, play, handler, cost), JudgmentInputKind.Player);
             }
             return PlayResult.Ok;
         }
 
-        private static void ApplyNonMonster(BattleContext ctx, CardPlay play, CardHandler handler, int cost)
+        private static void Apply(BattleContext ctx, CardPlay play, CardHandler handler, int cost)
         {
-            if (play.Card.HasEcho || play.Card.IsTemporary)
-                ctx.RecordKeywordUse(play.Card, cost, play.Target);
-            ctx.Player.TrySpendCrystal(cost);
-            var deck = ctx.Player.Deck;
-            bool deferDiscard = play.Def.Id == "NEU_ACT_001" && !play.Card.HasEcho && !play.Card.IsTemporary;
-            play.Card.ExhaustOnUse = play.Def.Exhaust;
-            if (deferDiscard) deck.MoveAfterUse(play.Card, isMonster: false, deferDiscard: true);
-            else deck.BeginUse(play.Card);
-            var useSequence = play.Card.KeywordUseSequence;
-            if (useSequence.HasValue) ctx.Events.PushCause(useSequence.Value);
+            bool isMonster = play.Def.Type == CardType.Monster;
+            var source = isMonster ? BattleEventSource.Summon : BattleEventSource.Skill;
+            var card = play.Card;
+            ctx.IsApplyingCardUse = true;
+            ctx.RecordCardUse(card, cost, play.Target, play.Position, source);
+            int sequence = card.KeywordUseSequence.Value;
+            ctx.Events.PushCause(sequence);
             try
             {
-                ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.Skill, CardInstanceId = play.Card.InstanceId },
-                    () => handler.Enqueue(ctx, play));
+                ctx.RunWithOrigin(new StatusOrigin { Source = source, CardInstanceId = card.InstanceId }, () =>
+                {
+                    if (!ctx.Player.TrySpendCrystal(cost, (before, after) => ctx.RecordCardCost(card, before, after)))
+                        throw new System.InvalidOperationException("validated card cost could not be paid");
+                    var deck = ctx.Player.Deck;
+                    card.ExhaustOnUse = play.Def.Exhaust;
+                    deck.BeginUse(card);
+                    if (isMonster)
+                    {
+                        var monster = MonsterFactory.FromCard(ctx, play.Def, card);
+                        play.Summoned = monster;
+                        ctx.Field.TrySummonAlly(monster, play.Position, ctx, _ =>
+                        {
+                            deck.PlaceUsedMonster(card);
+                            ctx.RecordKeywordMove(card, CardZone.Hand, "Use");
+                            card.KeywordUseSequence = null;
+                            handler?.Enqueue?.Invoke(ctx, play);
+                        });
+                    }
+                    else
+                    {
+                        // 기존 기회 포착의 같은 턴 재순환 금지는 콘텐츠 교체 전까지 유지한다.
+                        card.DeferDiscardAfterUse = play.Def.Id == "NEU_ACT_001" && !card.HasEcho && !card.IsTemporary;
+                        ctx.RecordKeywordMove(card, CardZone.Hand, "Use");
+                        handler.Enqueue(ctx, play);
+                    }
+                    ctx.RecordCardPlayed(cost);
+                });
             }
             finally
             {
-                if (useSequence.HasValue) ctx.Events.PopCause(useSequence.Value);
+                ctx.Events.PopCause(sequence);
+                ctx.IsApplyingCardUse = false;
             }
-            ctx.RecordCardPlayed(cost);
-            if (!ctx.Events.HasActiveJu && !ctx.Queue.IsProcessing && !ctx.Queue.HasPendingActions && !ctx.BlocksNormalInput)
-                deck.FinishUses();
         }
 
-        private static PlayResult PlayMonster(BattleContext ctx, CardPlay play, int cost)
+        private static PlayResult ValidateMonster(BattleContext ctx, CardPlay play, CardHandler handler)
         {
-            var handler = CardEffects.For(play.Def.Id);
             var targetRule = handler?.Target ?? CardTarget.None;
             bool takesAlly = targetRule == CardTarget.OptionalAlly || targetRule == CardTarget.AdjacentAlly || targetRule == CardTarget.SelectedFriendly;
             if (targetRule == CardTarget.SelectedFriendly && !TargetOk(ctx, targetRule, play.Target)) return PlayResult.InvalidTarget;
@@ -162,16 +195,6 @@ namespace DarkLegion.Core
             play.Position = slot;
             if (handler?.Validate != null && !handler.Validate(ctx, play)) return PlayResult.InvalidTarget;
 
-            var monster = MonsterFactory.FromCard(ctx, play.Def, play.Card);
-            var result = ctx.Field.TrySummonAlly(monster, play.Position, ctx);
-            if (ctx.Queue.EmergencyStopped) return PlayResult.InvalidPhase;
-            if (result != SummonResult.Placed) return PlayResult.InvalidTarget;
-
-            ctx.Player.TrySpendCrystal(cost);
-            play.Summoned = monster;
-            handler?.Enqueue?.Invoke(ctx, play);
-            ctx.Player.Deck.MoveAfterUse(play.Card, isMonster: true);
-            ctx.RecordCardPlayed(cost);
             return PlayResult.Ok;
         }
 
@@ -180,12 +203,14 @@ namespace DarkLegion.Core
             switch (rule)
             {
                 case CardTarget.None: return target == null;
-                case CardTarget.SelectedEnemy: return target is RuntimeEnemy e && e.IsTargetable && ctx.Enemies.Contains(e);
-                case CardTarget.SelectedAlly: return target is RuntimeMonster m && m.IsTargetable && ctx.Allies.Contains(m) && !m.SacrificeReserved;
+                case CardTarget.SelectedEnemy: return target is RuntimeEnemy e && ctx.Enemies.Contains(e) && ctx.IsValidLiveUnit(e, true);
+                case CardTarget.SelectedAlly: return target is RuntimeMonster m && ctx.Allies.Contains(m) && !m.SacrificeReserved && ctx.IsValidLiveUnit(m, true);
                 case CardTarget.SelectedFriendly:
                     return (target != null && target == ctx.Player && !target.IsDead) || TargetOk(ctx, CardTarget.SelectedAlly, target);
                 case CardTarget.OptionalAlly: return target == null || TargetOk(ctx, CardTarget.SelectedAlly, target);
-                case CardTarget.GraveyardAlly: return target is RuntimeMonster dead && ctx.CanReviveAlly(dead);
+                case CardTarget.GraveyardAlly: return target is RuntimeMonster dead && ctx.CanReviveAlly(dead)
+                    && dead.EntityId.HasValue && dead.EntityId.Value.SessionId.Equals(ctx.SessionId)
+                    && dead.SourceCard.OwnerDeck == ctx.Player.Deck;
                 default: return false;
             }
         }
