@@ -76,11 +76,21 @@ namespace DarkLegion.Core
             get => _player;
             set
             {
-                if (_player != null) _player.Deck.DrawnToHand -= OnCardDrawn;
+                if (_player?.Deck != null)
+                {
+                    _player.Deck.DrawnToHand -= OnCardDrawn;
+                    _player.Deck.DrawResolved -= RecordDraw;
+                    _player.Deck.HandOverflow -= RecordHandOverflow;
+                }
                 _player = value;
                 if (_player != null)
                 {
-                    if (_player.Deck != null) _player.Deck.DrawnToHand += OnCardDrawn;
+                    if (_player.Deck != null)
+                    {
+                        _player.Deck.DrawnToHand += OnCardDrawn;
+                        _player.Deck.DrawResolved += RecordDraw;
+                        _player.Deck.HandOverflow += RecordHandOverflow;
+                    }
                     Ids.RegisterUnit(_player, BattleEntityOrigin.Player);
                 }
             }
@@ -183,6 +193,40 @@ namespace DarkLegion.Core
         }
 
         private void OnCardDrawn(RuntimeCard card) => CurseEffects.OnDrawn(this, card);
+
+        private void RecordDraw(int requested, System.Collections.Generic.IReadOnlyList<RuntimeDeck.DrawStep> steps)
+        {
+            if (!Events.HasActiveJu || IsReadOnlyCallback) return;
+            int? cause = Events.CurrentCauseSequence;
+            var source = CurrentOrigin?.Source ?? BattleEventSource.System;
+            var drawnIds = steps.Where(step => step.RecycledOrder == null).Select(step => step.InstanceId).ToArray();
+            var draw = Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                BattleEventKind.CardsDrawn, source, cause, cardInstanceId: CurrentOrigin?.CardInstanceId,
+                deltaValue: requested, afterValue: drawnIds.Length, detailCode: string.Join(",", drawnIds));
+            foreach (var step in steps)
+            {
+                if (step.RecycledOrder != null)
+                {
+                    Events.RecordEvent(BattleEventStage.Derived, BattleEventKind.DeckRecycled, source, draw.Sequence,
+                        afterValue: step.RecycledOrder.Length, detailCode: string.Join(",", step.RecycledOrder));
+                }
+                else
+                {
+                    Events.RecordEvent(BattleEventStage.Derived, BattleEventKind.CardMoved, source, draw.Sequence,
+                        cardInstanceId: step.InstanceId, detailCode: step.EnteredHand ? "DrawPile>Hand" : "DrawPile>DiscardPile",
+                        resolutionReason: step.EnteredHand ? "Draw" : "HandOverflow");
+                }
+            }
+        }
+
+        private void RecordHandOverflow(int instanceId, CardZone? from)
+        {
+            if (!Events.HasActiveJu || IsReadOnlyCallback) return;
+            int? cause = Events.CurrentCauseSequence;
+            Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                BattleEventKind.HandOverflow, CurrentOrigin?.Source ?? BattleEventSource.System, cause,
+                cardInstanceId: instanceId, detailCode: $"{from?.ToString() ?? "Created"}>DiscardPile");
+        }
 
         /// <summary>1층 노드 1 희생 안내 전투 (D-32). 화면이 안내 3단계를 띄울지 판단한다 (#46).</summary>
         public bool IsTutorial { get; set; }
@@ -1699,6 +1743,8 @@ namespace DarkLegion.Core
             if (_player != null && _player.Deck != null)
             {
                 _player.Deck.DrawnToHand -= OnCardDrawn;
+                _player.Deck.DrawResolved -= RecordDraw;
+                _player.Deck.HandOverflow -= RecordHandOverflow;
             }
             CleanupVolatileBattleHooks();
             ClearActiveJuDeathRecords();

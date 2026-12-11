@@ -161,6 +161,8 @@ namespace DarkLegion.Core
                         onQueuesDrained(_context);
                     }
                 } while (HasPendingActions && !EmergencyStopped);
+                if (_processDepth == 1 && !EmergencyStopped && !_context.BlocksNormalInput)
+                    _context.Player?.Deck?.FinishUses();
             }
             finally
             {

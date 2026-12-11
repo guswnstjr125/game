@@ -339,6 +339,23 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(9, hurt.CurrentHP, "2 + floor(15 × 0.5)=7, 최대 HP 10 이하");
         }
 
+        [Test]
+        public void T7_33_OrdinarySkillCannotDrawItsOwnInstance()
+        {
+            var ally = Ally("NEC_MON_001", SlotPosition.Front);
+            var definition = new CardDefinition { Id = "BEA_SKL_003", Type = CardType.Skill, Cost = 1 };
+            definition.Params["Draw"] = 1;
+            _ctx.Cards.Add(definition);
+            var card = InHand("BEA_SKL_003");
+
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, ally));
+            _ctx.Queue.Process();
+
+            Assert.IsEmpty(_ctx.Player.Deck.Hand);
+            CollectionAssert.AreEqual(new[] { card }, _ctx.Player.Deck.DiscardPile);
+            Assert.AreEqual(0, _ctx.Player.Deck.ShuffleCount);
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void NEU_ACT_001_Opportunity_CannotDrawItsOwnInstance(bool upgraded)

@@ -127,6 +127,13 @@ namespace DarkLegion.Core
             }
         }
 
+        /// <summary>전투 생성 카드의 번호만 소비한다. 런 덱에는 등록하지 않는다 (RD07-Z06).</summary>
+        internal int ReserveCardSequence(int minSequence)
+        {
+            EnsureNextCardSequenceAtLeast(minSequence);
+            return ConsumeNextSequence(RunInstanceKind.Card);
+        }
+
         /// <summary>새 전투 세션을 시작하고 새 <see cref="BattleSessionId"/> 수명을 발급한다 (`RD-02` §8, `RD-03` §4, `RD-19` §5).</summary>
         public BattleIdRegistry BeginBattleSession()
         {

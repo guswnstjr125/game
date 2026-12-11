@@ -127,7 +127,7 @@ namespace DarkLegion.Core
         public static FusionError Validate(BattleContext ctx, RuntimeCard a, RuntimeCard b)
         {
             if (ctx.BlocksNormalInput || ctx.State != BattleState.PlayerPhase) return FusionError.InvalidPhase;
-            if (a == null || b == null || a.Zone != CardZone.Hand || b.Zone != CardZone.Hand) return FusionError.NotInHand;
+            if (!ctx.Player.Deck.ContainsInHand(a) || !ctx.Player.Deck.ContainsInHand(b)) return FusionError.NotInHand;
             if (a == b) return FusionError.SameCard;
             var da = ctx.Cards?.Get(a.CardId);
             var db = ctx.Cards?.Get(b.CardId);
