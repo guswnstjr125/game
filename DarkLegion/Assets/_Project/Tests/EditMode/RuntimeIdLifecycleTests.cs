@@ -408,8 +408,9 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(ctx.SetAttackTarget(registeredAlly, unregEnemy));
             Assert.IsNull(registeredAlly.AttackTarget, "미등록 적 대상 지정 거부 시 상태 변경 0");
 
-            Assert.AreEqual(SacrificeResult.NotAlly, ctx.Sacrifice(unregAlly));
-            Assert.IsFalse(unregAlly.SacrificeReserved, "희생 거부 시 SacrificeReserved 변경 0");
+            // IMP-024A: 직접 희생 API 제거 (RD08-S01). 미등록 아군을 고른 희생 카드는 ① 거부, 변화 0.
+            Assert.AreNotEqual(PlayResult.Ok, SacrificeTestSupport.SacrificeByBloodRite(ctx, unregAlly, topUpCrystal: false));
+            Assert.IsFalse(unregAlly.IsDead, "희생 거부 시 상태 변경 0");
             Assert.AreEqual(crystalBefore, ctx.Player.CurrentCrystal);
 
             Assert.IsFalse(ctx.TryMoveAlly(unregAlly, SlotPosition.Middle));
@@ -421,8 +422,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(UnitCommand.Attack, registeredAlly.Command);
             Assert.IsFalse(ctx.SetAttackTarget(registeredAlly, registeredEnemy));
             Assert.IsNull(registeredAlly.AttackTarget);
-            Assert.AreEqual(SacrificeResult.NotAlly, ctx.Sacrifice(registeredAlly));
-            Assert.IsFalse(registeredAlly.SacrificeReserved);
+            Assert.AreNotEqual(PlayResult.Ok, SacrificeTestSupport.SacrificeByBloodRite(ctx, registeredAlly, topUpCrystal: false));
+            Assert.IsFalse(registeredAlly.IsDead);
             Assert.IsFalse(ctx.TryMoveAlly(registeredAlly, SlotPosition.Middle));
             Assert.AreEqual(SlotPosition.Front, ctx.Field.PositionOf(registeredAlly));
         }

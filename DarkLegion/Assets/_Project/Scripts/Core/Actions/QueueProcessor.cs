@@ -298,6 +298,7 @@ namespace DarkLegion.Core
             _main.Clear();
             _trigger.Clear();
             _death.Clear();
+            _context.DiscardSacrificeSessionOnEmergency();
             if (_context.Events.HasActiveJu)
             {
                 int? cause = _context.Events.CurrentCauseSequence;

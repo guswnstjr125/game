@@ -413,7 +413,7 @@ namespace DarkLegion.Tests.EditMode
             bool setCommandResult = true;
             bool setTargetResult = true;
             bool moveResult = true;
-            SacrificeResult sacrificeResult = SacrificeResult.Ok;
+            PlayResult sacrificeResult = PlayResult.Ok;
             PlayResult playResult = PlayResult.Ok;
 
             ctx.EventSink = new DelegateBattleEventSink(_ =>
@@ -430,7 +430,8 @@ namespace DarkLegion.Tests.EditMode
 
                 setCommandResult = ctx.SetCommand(ally, UnitCommand.Defend);
                 setTargetResult = ctx.SetAttackTarget(ally, enemy);
-                sacrificeResult = ctx.Sacrifice(ally);
+                // IMP-024A: 직접 희생 API 제거 (RD08-S01). 희생 선택을 가진 카드 사용도 전달 중 차단된다.
+                sacrificeResult = ctx.PlayCard(new CardPlay { Card = handCard, Target = ally, Sacrifices = new[] { ally } });
                 moveResult = ctx.TryMoveAlly(ally, SlotPosition.Middle);
                 playResult = ctx.PlayCard(handCard, enemy);
             });
@@ -445,14 +446,14 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(queueMutateBlocked, "전달 중 액션 큐 변조는 차단되어야 한다");
             Assert.IsFalse(setCommandResult);
             Assert.IsFalse(setTargetResult);
-            Assert.AreEqual(SacrificeResult.InvalidPhase, sacrificeResult);
+            Assert.AreEqual(PlayResult.InvalidPhase, sacrificeResult);
             Assert.IsFalse(moveResult);
             Assert.AreEqual(PlayResult.InvalidPhase, playResult);
 
             // Core 상태·JU 번호·사건 순번·RNG 오염 0
             Assert.AreEqual(UnitCommand.Attack, ally.Command);
             Assert.IsNull(ally.AttackTarget);
-            Assert.IsFalse(ally.SacrificeReserved);
+            Assert.IsFalse(ally.IsDead);
             Assert.AreEqual(SlotPosition.Front, ctx.Field.PositionOf(ally));
             Assert.AreEqual(2, ctx.Events.NextJuSequence);
             Assert.AreEqual(ju1.Events[ju1.Events.Count - 1].Sequence + 1, ctx.Events.NextEventSequence);

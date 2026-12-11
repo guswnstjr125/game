@@ -48,9 +48,11 @@ namespace DarkLegion.Core
             {
                 case BattleScreenInput.Inspect:
                     return true;
+                case BattleScreenInput.Sacrifice:
+                    // RD08-S01·T8-20: 전장 몬스터를 골라 희생하는 독립 입력은 없다. 희생은 카드 사용 JU 안에서만 일어난다.
+                    return false;
                 case BattleScreenInput.Summon:
                 case BattleScreenInput.PlaySkillOrAction:
-                case BattleScreenInput.Sacrifice:
                 case BattleScreenInput.Fusion:
                 case BattleScreenInput.Move:
                     return state == BattleState.PlayerPhase;
@@ -213,7 +215,6 @@ namespace DarkLegion.Core
         public const string StartRelicId = "REL_BLOOD_CHALICE";
 
         const string ShardId = "NEU_MON_001";
-        const string ExtractId = "NEC_SKL_001";
         const string BoneId = "NEC_MON_001";
         const string GhoulId = "NEC_MON_002";
 
@@ -221,8 +222,6 @@ namespace DarkLegion.Core
         {
             Off,
             Shard,
-            Extract,
-            Sacrifice,
             Legion,
             Open,
             TipIntent,
@@ -280,8 +279,7 @@ namespace DarkLegion.Core
                 switch (_guide)
                 {
                     case Guide.Shard: return 1;
-                    case Guide.Extract:
-                    case Guide.Sacrifice: return 2;
+                    // 단계 2(추출→직접 희생)는 RD08-S01·D06으로 진행할 수 없어 건너뛴다 (IMP-024A, 사용자 결정 2026-12-11).
                     case Guide.Legion: return 3;
                     case Guide.TipIntent: return 4;
                     case Guide.TipCommand: return 5;
@@ -298,11 +296,8 @@ namespace DarkLegion.Core
                 {
                     case Guide.Shard:
                         return "지옥에서 힘은 대가로 얻는다. 먼저 수정 골렘 파편을 소환하라. 비용은 없다.";
-                    case Guide.Extract:
-                    case Guide.Sacrifice:
-                        return "영혼 추출로 파편을 지정하고, 그 파편을 희생하라. 지정한 몬스터가 죽으면 카드를 뽑고, 희생한 몬스터는 Crystal이 된다.";
                     case Guide.Legion:
-                        return "얻은 Crystal로 군단을 세워라. 뼈 병사와 굶주린 구울을 소환하라.";
+                        return "Crystal로 군단을 세워라. 뼈 병사와 굶주린 구울을 소환하라.";
                     case Guide.TipIntent:
                         return "적 머리 위 아이콘은 이번 턴 적이 할 행동의 종류다. 공격이 오면 대비하라.";
                     case Guide.TipCommand:
@@ -314,7 +309,7 @@ namespace DarkLegion.Core
         }
 
         public bool TutorialBlocking =>
-            _guide == Guide.Shard || _guide == Guide.Extract || _guide == Guide.Sacrifice || _guide == Guide.Legion;
+            _guide == Guide.Shard || _guide == Guide.Legion;
 
         /// <summary>큐 비상 중단이 Outcome에 아직 반영되지 않았으면 즉시 동기화한다 (IMP-006).</summary>
         void SyncEmergencyOutcome()
@@ -338,10 +333,6 @@ namespace DarkLegion.Core
                 case Guide.Shard:
                 case Guide.Legion:
                     return input == BattleScreenInput.Summon || input == BattleScreenInput.Inspect;
-                case Guide.Extract:
-                    return input == BattleScreenInput.PlaySkillOrAction || input == BattleScreenInput.Inspect;
-                case Guide.Sacrifice:
-                    return input == BattleScreenInput.Sacrifice || input == BattleScreenInput.Inspect;
                 default:
                     return false;
             }
@@ -411,7 +402,7 @@ namespace DarkLegion.Core
                 snap.ChoicePrompt = "토큰을 놓을 빈 칸이 없습니다. 교체할 Front 아군을 고르세요.";
                 snap.EndTurnBlockedReason = "교체할 Front 아군을 먼저 고르세요.";
                 var front = Context.Field.At(TeamType.Player, SlotPosition.Front) as RuntimeMonster;
-                snap.Allies[(int)SlotPosition.Front].Selectable = front != null && !front.IsDead && !front.SacrificeReserved;
+                snap.Allies[(int)SlotPosition.Front].Selectable = front != null && !front.IsDead;
             }
         }
 
@@ -482,34 +473,14 @@ namespace DarkLegion.Core
                 || (def.Type == CardType.Curse && CardEffects.For(card.CardId) == null) || !TutorialPlay(card.CardId, targetUnitId))
                 return false;
             var target = FindUnit(targetUnitId);
-            return Commit(() => Context.PlayCard(card, target) == PlayResult.Ok, () =>
-            {
-                if (_guide == Guide.Extract) _guide = Guide.Sacrifice;
-            });
+            return Commit(() => Context.PlayCard(card, target) == PlayResult.Ok, () => { });
         }
 
-        public int SacrificeGain(string unitId)
-        {
-            var ally = LivingAlly(unitId);
-            if (ally == null || ally.IsSoulbound) return 0;
-            return SacrificeAction.PreviewGain(Context, ally);
-        }
+        /// <summary>공통 희생 Crystal은 없다 (RD08-D06). 기존 화면 호환을 위해 항상 0.</summary>
+        public int SacrificeGain(string unitId) => 0;
 
-        public bool TrySacrifice(string unitId)
-        {
-            if (!Allows(BattleScreenInput.Sacrifice)) return false;
-            var ally = LivingAlly(unitId);
-            if (ally == null || ally.IsSoulbound) return false;
-            if (_guide == Guide.Sacrifice && ally.DataId != ShardId) return false;
-            int handBefore = Context.Player.Deck.Hand.Count;
-            return Commit(() => Context.Sacrifice(ally) == SacrificeResult.Ok, () =>
-            {
-                if (_guide != Guide.Sacrifice) return;
-                // `37` §3 단계 2: Crystal 5, 카드 2장 드로우
-                if (Context.Player.CurrentCrystal == 5 && Context.Player.Deck.Hand.Count == handBefore + 2)
-                    _guide = Guide.Legion;
-            });
-        }
+        /// <summary>전장 몬스터 직접 희생 입력은 없다 (RD08-S01·T8-20). 항상 거부하며 상태를 바꾸지 않는다.</summary>
+        public bool TrySacrifice(string unitId) => false;
 
         public FusionPreview PreviewFusion(int instanceA, int instanceB)
         {
@@ -670,7 +641,7 @@ namespace DarkLegion.Core
 
         void AfterSummon()
         {
-            if (_guide == Guide.Shard && OnField(ShardId)) _guide = Guide.Extract;
+            if (_guide == Guide.Shard && OnField(ShardId)) _guide = Guide.Legion;
             if (_guide == Guide.Legion && OnField(BoneId) && OnField(GhoulId)) _guide = Guide.Open;
         }
 
@@ -689,12 +660,7 @@ namespace DarkLegion.Core
             return !TutorialBlocking;
         }
 
-        bool TutorialPlay(string cardId, string targetUnitId)
-        {
-            if (_guide != Guide.Extract) return !TutorialBlocking;
-            var target = FindUnit(targetUnitId) as RuntimeMonster;
-            return cardId == ExtractId && target != null && target.DataId == ShardId && !target.IsDead;
-        }
+        bool TutorialPlay(string cardId, string targetUnitId) => !TutorialBlocking;
 
         bool OnField(string dataId)
         {
@@ -720,8 +686,7 @@ namespace DarkLegion.Core
         {
             if (unitId == null)
             {
-                return Context.Allies.FirstOrDefault(a => !a.IsDead && !a.IsSoulbound && !a.SacrificeReserved
-                    && (_guide != Guide.Sacrifice || a.DataId == ShardId));
+                return Context.Allies.FirstOrDefault(a => !a.IsDead && !a.IsSoulbound);
             }
             var ally = FindUnit(unitId) as RuntimeMonster;
             if (ally == null || ally.IsDead) return null;
@@ -741,7 +706,7 @@ namespace DarkLegion.Core
             {
                 if (monster)
                     playable = Allows(BattleScreenInput.Summon) && TutorialCard(card.CardId) && Context.Field.AutoAllySlot().HasValue;
-                else if (Allows(BattleScreenInput.PlaySkillOrAction) && TutorialPlay(card.CardId, ExtractTargetId()))
+                else if (Allows(BattleScreenInput.PlaySkillOrAction) && TutorialPlay(card.CardId, null))
                     playable = TargetAvailable(target) && (handler == null || handler.Pick == CardPick.None || Candidates(card).Any());
             }
             return new HandCardView
@@ -758,14 +723,6 @@ namespace DarkLegion.Core
             };
         }
 
-        /// <summary>추출 단계의 사용 가능 표시는 파편을 대상으로 둔다.</summary>
-        string ExtractTargetId()
-        {
-            if (_guide != Guide.Extract) return null;
-            var shard = Context.Allies.FirstOrDefault(a => !a.IsDead && a.DataId == ShardId);
-            return shard == null ? "" : shard.UnitId;
-        }
-
         bool TargetAvailable(CardTarget target)
         {
             switch (target)
@@ -776,7 +733,7 @@ namespace DarkLegion.Core
                 case CardTarget.SelectedEnemy:
                     return Context.Enemies.Any(e => e.IsTargetable);
                 case CardTarget.SelectedAlly:
-                    return Context.Allies.Any(a => a.IsTargetable && !a.SacrificeReserved);
+                    return Context.Allies.Any(a => a.IsTargetable);
                 case CardTarget.AdjacentAlly:
                     return Context.Field.AutoAllySlot().HasValue && Context.Allies.Any(a => a.IsTargetable);
                 case CardTarget.GraveyardAlly:
@@ -828,14 +785,6 @@ namespace DarkLegion.Core
                 case Guide.Shard:
                     snap.HighlightCardId = ShardId;
                     snap.HighlightAllySlot = SlotPosition.Front;
-                    break;
-                case Guide.Extract:
-                    snap.HighlightCardId = ExtractId;
-                    snap.HighlightAllySlot = SlotOf(ShardId);
-                    break;
-                case Guide.Sacrifice:
-                    snap.HighlightSacrifice = true;
-                    snap.HighlightAllySlot = SlotOf(ShardId);
                     break;
                 case Guide.Legion:
                     snap.HighlightCardId = BoneId;

@@ -102,50 +102,57 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreSame(middle, ctx.Field.FrontLine(TeamType.Player), "빈 Front면 Middle이 앞줄");
         }
 
-        [TestCase(1, 1)]
-        [TestCase(2, 2)]
-        [TestCase(3, 3)]
-        public void ECO_01_SacrificeCrystalByLevel(int level, int gain)
+        // IMP-024A: 레벨 기반 희생 Crystal은 RD08-D06으로 제거되었다. 같은 레벨 케이스로 "공통 Crystal 0"을 확인한다 (T8-14).
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        public void ECO_01_SacrificeGivesNoCommonCrystal_AnyLevel(int level)
         {
             var ctx = NewBattle();
             var m = Mon("A1", level);
             Summon(ctx, m, null);
-            Assert.AreEqual(SacrificeResult.Ok, ctx.Sacrifice(m));
-            ctx.Queue.Process();
-            Assert.AreEqual(3 + gain, ctx.Player.CurrentCrystal);
+            SacrificeTestSupport.SacrificeByEffect(ctx, m);
+            Assert.AreEqual(3, ctx.Player.CurrentCrystal, "RD08-D06: 공통 희생 Crystal 없음");
             Assert.IsTrue(m.IsDead);
             Assert.IsNull(ctx.Field.PositionOf(m));
         }
 
         [Test]
-        public void ECO_01_SacrificeOverride_ShardAndGolem()
+        public void ECO_01_SacrificeCrystalData_GrantsNothing_ShardAndGolem()
         {
-            // 파편 +1 (D-04), 수정 골렘 Lv2 +3 (`13` §2.3)
+            // IMP-024A: 데이터의 SacrificeCrystal(파편 +1, 수정 골렘 +3)은 RD08-D06·§15 #7로 희생 보상이 아니다. 데이터 정리는 RD-18.
             var ctx = NewBattle();
-            var shard = Mon("S1");
-            shard.SacrificeCrystalOverride = 1;
-            var golem = Mon("G1", level: 2);
-            golem.SacrificeCrystalOverride = 3;
+            var shardDef = new CardDefinition { Id = "S1", Type = CardType.Monster, Hp = 5, Atk = 1, SacrificeCrystal = 1 };
+            var golemDef = new CardDefinition { Id = "G1", Type = CardType.Monster, Hp = 5, Atk = 1, Level = 2, SacrificeCrystal = 3 };
+            var shard = MonsterFactory.FromCard(ctx, shardDef, null);
+            var golem = MonsterFactory.FromCard(ctx, golemDef, null);
             Summon(ctx, shard, null);
             Summon(ctx, golem, null);
-            ctx.Sacrifice(shard);
-            ctx.Sacrifice(golem);
-            ctx.Queue.Process();
-            Assert.AreEqual(3 + 1 + 3, ctx.Player.CurrentCrystal);
+            SacrificeTestSupport.SacrificeByEffect(ctx, shard);
+            SacrificeTestSupport.SacrificeByEffect(ctx, golem);
+            Assert.AreEqual(3, ctx.Player.CurrentCrystal);
+            Assert.IsTrue(shard.IsDead && golem.IsDead);
         }
 
         [Test]
-        public void ECO_SoulboundAndReservedCannotBeSacrificed()
+        public void ECO_SoulboundAndDuplicateCannotBeSacrificed()
         {
+            // RD08-S06·S07: 희생 불가 개체와 한 카드 사용의 중복 선택은 ① 거부, 변화 0
             var ctx = NewBattle();
             var sb = Mon("A1", soulbound: true);
             Summon(ctx, sb, null);
-            Assert.AreEqual(SacrificeResult.Soulbound, ctx.Sacrifice(sb));
+            int crystal = ctx.Player.CurrentCrystal;
+            Assert.AreEqual(PlayResult.InvalidTarget, SacrificeTestSupport.SacrificeByBloodRite(ctx, sb));
+            Assert.IsFalse(sb.IsDead);
 
             var m = Mon("A2");
             Summon(ctx, m, null);
-            ctx.Sacrifice(m);
-            Assert.AreEqual(SacrificeResult.AlreadyReserved, ctx.Sacrifice(m), "같은 유닛을 두 번 희생할 수 없다");
+            var card = ctx.Player.Deck.Hand[0];
+            Assert.AreEqual(PlayResult.InvalidTarget,
+                ctx.PlayCard(new CardPlay { Card = card, Target = m, Sacrifices = new[] { m, m } }), "같은 유닛을 두 번 고를 수 없다");
+            Assert.IsFalse(m.IsDead);
+            Assert.AreSame(card, ctx.Player.Deck.Hand[0], "거부는 카드 이동 없음");
+            Assert.AreEqual(crystal + card.Cost, ctx.Player.CurrentCrystal, "거부는 비용 소비 없음");
         }
 
         [Test]
@@ -155,31 +162,14 @@ namespace DarkLegion.Tests.EditMode
             var m = Mon("A1");
             Summon(ctx, m, null);
             m.Statuses.Apply(StatusType.Bind, 2, ctx);
-            Assert.AreEqual(SacrificeResult.Ok, ctx.Sacrifice(m), "Bind여도 희생 가능 (`11` §2)");
+            Assert.AreEqual(PlayResult.Ok, SacrificeTestSupport.SacrificeByBloodRite(ctx, m), "Bind여도 희생 가능 (`11` §2)");
+            Assert.IsTrue(m.IsDead);
 
             var m2 = Mon("A2");
             Summon(ctx, m2, null);
             ctx.State = BattleState.EnemyPhase;
-            Assert.AreEqual(SacrificeResult.InvalidPhase, ctx.Sacrifice(m2));
-        }
-
-        [Test]
-        public void ECO_01_SacrificeCountResetsEachTurn()
-        {
-            // 피의 잔·REL_BOSS_1F는 턴당 첫 희생에만 +1 (D-04·D-15). 유물 효과는 #44 이후, 여기서는 판정만
-            var ctx = NewBattle();
-            var a = Mon("A1");
-            var b = Mon("A2");
-            Summon(ctx, a, null);
-            Summon(ctx, b, null);
-            Assert.AreEqual(0, ctx.SacrificesThisTurn);
-            ctx.Sacrifice(a);
-            ctx.Sacrifice(b);
-            ctx.Queue.Process();
-            Assert.AreEqual(2, ctx.SacrificesThisTurn);
-            ctx.EndTurn();
-            ctx.BeginTurn();
-            Assert.AreEqual(0, ctx.SacrificesThisTurn);
+            Assert.AreEqual(PlayResult.InvalidPhase, SacrificeTestSupport.SacrificeByBloodRite(ctx, m2));
+            Assert.IsFalse(m2.IsDead);
         }
 
         [Test]
@@ -201,58 +191,60 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void ECO_01_BloodChalice_OnlyFirstSacrificeEachTurnGetsBonus()
+        public void ECO_01_NoFirstSacrificeBonus_AcrossTurns()
         {
-            // `32` ECO-01: 같은 턴 희생 3회 (피의 잔 보유) → 첫 희생만 +1 추가. Lv1 ×3 = 3, 보너스 1 → 시작 3 + 4 = 7
+            // IMP-024A: 턴 첫 희생 보너스(피의 잔·REL_BOSS_1F, D-04·D-15)와 턴당 희생 수는 RD08-D06·§15 #2로 제거되었다.
+            // 기존 "턴마다 첫 희생만 보너스" 검사를 "어느 턴의 어느 희생도 공통 Crystal 없음"으로 바꾼다. 유물 재설계는 RD-17.
             var ctx = NewBattle();
-            ctx.FirstSacrificeBonus = 1; // 피의 잔 (D-04). REL_BOSS_1F도 있으면 2 (D-15)
             var ms = new[] { Mon("A1"), Mon("A2"), Mon("A3") };
-            foreach (var m in ms) ctx.Field.TrySummonAlly(m, null, ctx);
-            ctx.Queue.Process();
-            foreach (var m in ms) Assert.AreEqual(SacrificeResult.Ok, ctx.Sacrifice(m));
-            ctx.Queue.Process();
-            Assert.AreEqual(7, ctx.Player.CurrentCrystal);
+            foreach (var m in ms) Summon(ctx, m, null);
+            foreach (var m in ms) SacrificeTestSupport.SacrificeByEffect(ctx, m);
+            Assert.AreEqual(3, ctx.Player.CurrentCrystal);
 
             ctx.EndTurn();
             ctx.BeginTurn();
             ctx.Player.ResetCrystalForTurn();
             var next = Mon("A4");
             Summon(ctx, next, null);
-            ctx.Queue.Process();
-            ctx.Sacrifice(next);
-            ctx.Queue.Process();
-            Assert.AreEqual(3 + 1 + 1, ctx.Player.CurrentCrystal, "다음 턴 첫 희생은 다시 보너스");
+            SacrificeTestSupport.SacrificeByEffect(ctx, next);
+            Assert.AreEqual(3, ctx.Player.CurrentCrystal, "다음 턴 첫 희생도 공통 Crystal 없음");
+            Assert.AreEqual(4, ctx.MetaSacrifices);
         }
 
         [Test]
-        public void ECO_ReservedTargetStaysOnField_UntilSacrificeResolves()
+        public void ECO_SacrificeTargetStaysOnField_UntilSacrificeMainResolves()
         {
-            // `13` §2.2: 희생 예약 → 즉시 슬롯 제거 금지. IsDead는 SacrificeAction이 Crystal을 준 뒤에 된다
+            // RD-08 §5.4 ③-a: 희생 Main이 처리될 때까지 대상은 칸에 남는다 (등록만으로 제거하지 않는다)
             var ctx = NewBattle();
             var m = Mon("A1");
             Summon(ctx, m, SlotPosition.Front);
-            ctx.Queue.Process();
-            ctx.Sacrifice(m);
-            Assert.IsFalse(m.IsDead);
-            Assert.AreEqual(SlotPosition.Front, ctx.Field.PositionOf(m));
-            ctx.Queue.Process();
+            bool staysOnRegister = false;
+            ctx.ExecuteJudgment(new JudgmentInputRecord("EffectSacrifice", m.EntityId), c =>
+            {
+                c.Queue.EnqueueMain(new SacrificeAction { Target = m });
+                staysOnRegister = !m.IsDead && c.Field.PositionOf(m) == SlotPosition.Front;
+            }, JudgmentInputKind.System);
+            Assert.IsTrue(staysOnRegister);
             Assert.IsTrue(m.IsDead);
         }
 
         [Test]
-        public void ECO_ReservedTargetKilledFirst_SacrificeSkipped_NoCrystal()
+        public void ECO_SacrificeTargetKilledFirst_SacrificeSkipped_NoCrystal()
         {
-            // `13` §2.5 TARGET_DEAD: Resolve 시 Skip
+            // RD08-S12: 대상이 먼저 사망하면 희생 Main은 건너뜀 사건만 남긴다. 대체·환불 없음
             var ctx = NewBattle();
             var m = Mon("A1");
             Summon(ctx, m, null);
-            ctx.Queue.Process();
-            ctx.Queue.EnqueueMain(new DamageAction { Target = m, BaseDamage = 99 });
-            ctx.Sacrifice(m);
-            ctx.Queue.Process();
+            var batch = ctx.ExecuteJudgment(new JudgmentInputRecord("EffectSacrifice", m.EntityId), c =>
+            {
+                c.Queue.EnqueueMain(new DamageAction { Target = m, BaseDamage = 99 });
+                c.Queue.EnqueueMain(new SacrificeAction { Target = m });
+            }, JudgmentInputKind.System);
             Assert.IsTrue(m.IsDead);
             Assert.AreEqual(3, ctx.Player.CurrentCrystal);
-            Assert.AreEqual(0, ctx.SacrificesThisTurn);
+            Assert.AreEqual(0, ctx.MetaSacrifices);
+            Assert.IsTrue(System.Linq.Enumerable.Any(batch.Events, e => e.Kind == BattleEventKind.SacrificeSkipped && e.DetailCode == "Dead"));
+            Assert.IsFalse(System.Linq.Enumerable.Any(batch.Events, e => e.Kind == BattleEventKind.Sacrificed));
         }
 
         [Test]

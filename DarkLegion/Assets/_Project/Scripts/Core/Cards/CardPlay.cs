@@ -55,6 +55,14 @@ namespace DarkLegion.Core
         public RuntimeCard ChosenCard;
         /// <summary>몬스터 카드로 소환한 유닛 (소환 요청 뒤 채운다).</summary>
         public RuntimeMonster Summoned;
+        /// <summary>
+        /// 사전 선택한 희생 대상, 선택 순서 (`RD08-S08`·`S12`). null이면 희생 수 [최소, 최대]가 있는 카드는
+        /// 대상 규칙이 아군인 <see cref="Target"/> 하나를 희생 대상으로 쓴다.
+        /// </summary>
+        public System.Collections.Generic.IReadOnlyList<RuntimeMonster> Sacrifices;
+        internal CardSacrificeSession SacrificeSession;
+        /// <summary>이 카드가 이번 JU에 실제로 희생시킨 수. 카드별 보상은 이 값으로 계산한다 (`RD-08` §5.4 ③-d).</summary>
+        public int ActualSacrifices => SacrificeSession?.ActualCount ?? 0;
         public bool Upgraded => Card.Upgraded;
         public double P(string key, double fallback = 0) => Def.Param(key, Card.Upgraded, fallback);
     }
@@ -69,6 +77,9 @@ namespace DarkLegion.Core
         public System.Func<BattleContext, CardPlay, bool> Validate;
         internal bool OpensLegacyChoice;
         internal ClassAbility? RequiredClassAbility;
+        /// <summary>희생 수 [최소, 최대] (`RD08-S09`). 최대 0이면 희생 카드가 아니다. 최소 ≥ 1이면 희생 조건(필수)이다.</summary>
+        public int SacrificeMin;
+        public int SacrificeMax;
         public System.Action<BattleContext, CardPlay> Enqueue;
     }
 
@@ -107,6 +118,8 @@ namespace DarkLegion.Core
                 return PlayResult.InvalidTarget;
             if (play.SelectedAttackerOrAlly != null && !TargetOk(ctx, CardTarget.SelectedAlly, play.SelectedAttackerOrAlly))
                 return PlayResult.InvalidTarget;
+            var sacrificeResult = ValidateSacrifices(ctx, play, request, handler);
+            if (sacrificeResult != PlayResult.Ok) return sacrificeResult;
             if (play.Def.Type == CardType.Monster)
             {
                 if (play.Def.RequiresMonsterEffectHandler && handler == null && !MonsterEffects.Handles(play.Def.Id))
@@ -152,7 +165,11 @@ namespace DarkLegion.Core
                     var deck = ctx.Player.Deck;
                     card.ExhaustOnUse = play.Def.Exhaust;
                     deck.BeginUse(card);
-                    if (isMonster)
+                    if (play.Sacrifices != null)
+                    {
+                        ApplySacrificeCard(ctx, play, handler, isMonster);
+                    }
+                    else if (isMonster)
                     {
                         var monster = MonsterFactory.FromCard(ctx, play.Def, card);
                         play.Summoned = monster;
@@ -181,6 +198,97 @@ namespace DarkLegion.Core
             }
         }
 
+        /// <summary>희생 수 [최소, 최대]: 정의 값이 있으면 정의, 없으면 카드 동작 (`RD08-S03`·`S09`).</summary>
+        private static (int min, int max) SacrificeSpec(CardDefinition def, CardHandler handler) =>
+            (def.SacrificeMin ?? handler?.SacrificeMin ?? 0, def.SacrificeMax ?? handler?.SacrificeMax ?? 0);
+
+        /// <summary>
+        /// ① 희생 검증 (`RD08-S05`~`S10`, `RD08-P02`): 클래스 권한, 선택 수 [최소, 최대], 중복 없음, 대상 유효성.
+        /// 거부는 상태·난수·사건 변화 0이다.
+        /// </summary>
+        private static PlayResult ValidateSacrifices(BattleContext ctx, CardPlay play, CardPlay request, CardHandler handler)
+        {
+            var (min, max) = SacrificeSpec(play.Def, handler);
+            if (max <= 0)
+                return request.Sacrifices != null && request.Sacrifices.Count > 0 ? PlayResult.InvalidTarget : PlayResult.Ok;
+            if (!ClassAbilityRules.Allows(play.Def.Class, ClassAbility.Sacrifice)) return PlayResult.InvalidDefinition;
+            var picked = new System.Collections.Generic.List<RuntimeMonster>();
+            if (request.Sacrifices != null)
+            {
+                foreach (var m in request.Sacrifices) picked.Add(m);
+            }
+            else if (play.Target is RuntimeMonster selected && handler != null
+                && (handler.Target == CardTarget.SelectedAlly || handler.Target == CardTarget.OptionalAlly))
+            {
+                picked.Add(selected);
+            }
+            // 대상 규칙이 아군인 카드는 고른 대상과 희생 대상이 같아야 한다 (검사·기록 대상과 실제 희생 대상 일치)
+            if (request.Sacrifices != null && play.Target != null && handler != null
+                && (handler.Target == CardTarget.SelectedAlly || handler.Target == CardTarget.OptionalAlly)
+                && !(picked.Count == 1 && ReferenceEquals(picked[0], play.Target)))
+                return PlayResult.InvalidTarget;
+            if (picked.Count < min || picked.Count > max) return PlayResult.InvalidTarget;
+            var seen = new System.Collections.Generic.HashSet<RuntimeMonster>();
+            foreach (var m in picked)
+            {
+                if (m == null || !seen.Add(m) || ctx.ValidateSacrificeTarget(m) != SacrificeResult.Ok) return PlayResult.InvalidTarget;
+            }
+            play.Sacrifices = picked;
+            return PlayResult.Ok;
+        }
+
+        /// <summary>
+        /// 희생 카드 ② (`RD-08` §5.4): 소환 칸 예약 → 희생 Main(선택 순서) → 소환 Main → 카드별 보상 Main.
+        /// 비용·사용 중 이동은 호출 전에 끝났다. 환불·롤백은 없다 (`RD08-J02`).
+        /// </summary>
+        private static void ApplySacrificeCard(BattleContext ctx, CardPlay play, CardHandler handler, bool isMonster)
+        {
+            var card = play.Card;
+            var deck = ctx.Player.Deck;
+            var session = new CardSacrificeSession { Card = card };
+            session.Targets.AddRange(play.Sacrifices);
+            play.SacrificeSession = session;
+            ctx.BeginSacrificeSession(session);
+            if (isMonster)
+            {
+                session.Summon = MonsterFactory.FromCard(ctx, play.Def, card);
+                play.Summoned = session.Summon;
+                if (ctx.Field.TryReserveAllySummonSlot(play.Position, out var slot))
+                {
+                    session.ReservedSlot = slot;
+                    int? cause = ctx.Events.CurrentCauseSequence;
+                    ctx.Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                        BattleEventKind.AllySummonSlotReserved, BattleEventSource.Summon, cause,
+                        cardInstanceId: card.InstanceId, detailCode: slot.ToString());
+                }
+                else
+                {
+                    session.AwaitingReleasedSlot = true;
+                }
+            }
+            else
+            {
+                ctx.RecordKeywordMove(card, CardZone.Hand, "Use");
+            }
+            foreach (var target in session.Targets)
+                ctx.Queue.EnqueueMain(new SacrificeAction { Target = target, ExpectedEntityId = target.EntityId, Session = session });
+            if (isMonster)
+            {
+                ctx.Queue.EnqueueMain(new SacrificeSummonAction
+                {
+                    Session = session,
+                    OnPlaced = _ =>
+                    {
+                        deck.PlaceUsedMonster(card);
+                        ctx.RecordKeywordMove(card, CardZone.Hand, "Use");
+                        card.KeywordUseSequence = null;
+                    }
+                });
+            }
+            if (handler?.Enqueue != null)
+                ctx.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "SacrificeReward", x => handler.Enqueue(x, play)));
+        }
+
         private static PlayResult ValidateMonster(BattleContext ctx, CardPlay play, CardHandler handler)
         {
             var targetRule = handler?.Target ?? CardTarget.None;
@@ -188,6 +296,15 @@ namespace DarkLegion.Core
             if (targetRule == CardTarget.SelectedFriendly && !TargetOk(ctx, targetRule, play.Target)) return PlayResult.InvalidTarget;
             if (play.Target != null && !takesAlly) return PlayResult.InvalidTarget;
             if (play.Target != null && targetRule != CardTarget.SelectedFriendly && !TargetOk(ctx, CardTarget.SelectedAlly, play.Target)) return PlayResult.InvalidTarget;
+            // RD08-S14: 만석에서도 필수 희생 조건(최소 ≥ 1) 몬스터 카드는 유효하게 고른 희생 대상의 칸으로 배치 가능하다.
+            // 칸은 첫 실제 희생 때 정하므로 지정 칸과, 칸을 알아야 하는 카드 검사(AdjacentAlly)는 받지 않는다.
+            if (play.Sacrifices != null && play.Sacrifices.Count > 0 && SacrificeSpec(play.Def, handler).min >= 1
+                && !ctx.Field.AutoAllySlot().HasValue)
+            {
+                if (play.Position.HasValue || targetRule == CardTarget.AdjacentAlly) return PlayResult.InvalidTarget;
+                if (handler?.Validate != null && !handler.Validate(ctx, play)) return PlayResult.InvalidTarget;
+                return PlayResult.Ok;
+            }
             // 효과가 소환 칸을 알아야 하므로(모방 슬라임) 자동 배치 칸을 먼저 정한다. 같은 칸을 지정한 것과 같다
             var slotResult = ctx.Field.CheckAllySummonSlot(play.Position, out var slot);
             if (slotResult == SummonResult.RejectedFullField) return PlayResult.FieldFull;
@@ -204,7 +321,7 @@ namespace DarkLegion.Core
             {
                 case CardTarget.None: return target == null;
                 case CardTarget.SelectedEnemy: return target is RuntimeEnemy e && ctx.Enemies.Contains(e) && ctx.IsValidLiveUnit(e, true);
-                case CardTarget.SelectedAlly: return target is RuntimeMonster m && ctx.Allies.Contains(m) && !m.SacrificeReserved && ctx.IsValidLiveUnit(m, true);
+                case CardTarget.SelectedAlly: return target is RuntimeMonster m && ctx.Allies.Contains(m) && ctx.IsValidLiveUnit(m, true);
                 case CardTarget.SelectedFriendly:
                     return (target != null && target == ctx.Player && !target.IsDead) || TargetOk(ctx, CardTarget.SelectedAlly, target);
                 case CardTarget.OptionalAlly: return target == null || TargetOk(ctx, CardTarget.SelectedAlly, target);
@@ -230,8 +347,7 @@ namespace DarkLegion.Core
             int dfn = up && def.UpDef.HasValue ? def.UpDef.Value : def.Def;
             var m = new RuntimeMonster($"M{++_seq}", def.Id, hp, atk, dfn, card)
             {
-                Level = def.Level,
-                SacrificeCrystalOverride = def.SacrificeCrystal
+                Level = def.Level
             };
             if (def.Soulbound) m.Tags.Add("Soulbound");
             return m;

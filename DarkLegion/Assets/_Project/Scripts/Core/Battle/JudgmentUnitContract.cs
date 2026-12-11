@@ -116,7 +116,19 @@ namespace DarkLegion.Core
         CardCreated = 21,
         CardRemoved = 22,
         CardUsed = 23,
-        CrystalChanged = 24
+        CrystalChanged = 24,
+        /// <summary>희생 (`RD-08` §13.2). Target = 희생 개체, CardInstanceId = 희생시킨 카드, DetailCode = "Card:연결 카드" 또는 "Token".</summary>
+        Sacrificed = 25,
+        /// <summary>희생 건너뜀 (`RD08-S12`). DetailCode = 사유 (Dead·NoSlot).</summary>
+        SacrificeSkipped = 26,
+        /// <summary>아군 희생 소환 칸 예약 (`RD08-S13`). DetailCode = 칸.</summary>
+        AllySummonSlotReserved = 27,
+        /// <summary>아군 희생 소환 칸 예약 소비 (소환 성공).</summary>
+        AllySummonSlotConsumed = 28,
+        /// <summary>아군 희생 소환 칸 예약 해제 (소환 실패·정착 정리).</summary>
+        AllySummonSlotReleased = 29,
+        /// <summary>희생 카드의 예약 소환 실패 (예약 칸 없음).</summary>
+        AllySummonFailed = 30
     }
 
     /// <summary>사건 원천 표시 (`RD-01` §4.3).</summary>

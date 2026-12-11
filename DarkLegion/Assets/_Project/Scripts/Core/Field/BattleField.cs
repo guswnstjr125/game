@@ -221,6 +221,48 @@ namespace DarkLegion.Core
             return SummonResult.Placed;
         }
 
+        /// <summary>예약된 아군 칸 수 (대기 중 소환과 희생 소환 예약). 정상 JU 정착 뒤에는 0이다 (`RD08-S13`).</summary>
+        public int ReservedAllySlotCount
+        {
+            get
+            {
+                int n = 0;
+                foreach (bool r in _allyReserved) if (r) n++;
+                return n;
+            }
+        }
+
+        /// <summary>희생 카드 ②: 소환 Main 없이 칸만 예약한다 (`RD08-S13`).</summary>
+        internal bool TryReserveAllySummonSlot(SlotPosition? position, out SlotPosition slot)
+        {
+            if (CheckAllySummonSlot(position, out slot) != SummonResult.Placed) return false;
+            _allyReserved[(int)slot] = true;
+            return true;
+        }
+
+        /// <summary>만석 경로: 희생으로 방금 해제된 칸을 예약한다 (`RD08-S13`).</summary>
+        internal bool TryReserveReleasedAllySlot(SlotPosition slot)
+        {
+            int index = (int)slot;
+            if (index < 0 || index >= AllySlotCount || !IsAllyFree(index)) return false;
+            _allyReserved[index] = true;
+            return true;
+        }
+
+        internal void ReleaseAllySummonSlot(SlotPosition slot)
+        {
+            int index = (int)slot;
+            if (index >= 0 && index < AllySlotCount && _allies[index] == null) _allyReserved[index] = false;
+        }
+
+        /// <summary>비상 중단: 강제 소환 없이 아군 소환 예약을 버린다 (`RD08-S13`·`J08`).</summary>
+        internal void DiscardAllySummonReservations()
+        {
+            for (int i = 0; i < AllySlotCount; i++)
+                if (_allies[i] == null) _allyReserved[i] = false;
+            _queuedAllySummons.Clear();
+        }
+
         internal SummonResult CheckAllySummonSlot(SlotPosition? position, out SlotPosition slot)
         {
             slot = position.GetValueOrDefault();
@@ -251,7 +293,7 @@ namespace DarkLegion.Core
         {
             return _pendingToken != null && context.State == BattleState.WaitingReplace
                 && victim != null && victim == _allies[(int)SlotPosition.Front]
-                && !victim.IsDead && !(victim is RuntimeMonster monster && monster.SacrificeReserved);
+                && !victim.IsDead;
         }
 
         private void ApplyReplace(RuntimeUnit victim, BattleContext context)

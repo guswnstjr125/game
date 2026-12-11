@@ -458,6 +458,10 @@ namespace DarkLegion.Core
                     }
                 }
 
+                // RD08-S13: 만석 경로의 희생 소환 예약은 칸 해제 직후, 카드 이동·사망 효과보다 먼저 한다.
+                if (IsSacrifice && removed && releasedSlot.HasValue && Unit.Team == TeamType.Player)
+                    context.OnSacrificeSlotReleased(Unit, releasedSlot.Value, slotEventSequence ?? deathCause);
+
                 // 2. 카드 영역 이동 (`RD08-D07`: 사망 확정 → 칸 해제 → 카드 이동)
                 if (removed && Unit is RuntimeMonster m && !m.IsToken)
                 {

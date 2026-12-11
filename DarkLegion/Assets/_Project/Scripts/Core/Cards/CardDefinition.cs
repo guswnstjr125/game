@@ -35,6 +35,9 @@ namespace DarkLegion.Core
         public int? UpDef;
         public bool Soulbound;
         public int? SacrificeCrystal;
+        /// <summary>희생 수 [최소, 최대] (`RD08-S09`). null이면 카드 동작의 값을 쓴다. 데이터 연결은 RD-15·RD-18.</summary>
+        public int? SacrificeMin;
+        public int? SacrificeMax;
         /// <summary>희귀도 C/U/R/L (`08` Cards_Master). 보상 희귀도 굴림에 쓴다 (D-49·D-75).</summary>
         public string Rarity = "";
         /// <summary>클래스 NEC/ELE/BEA/HOL/NEU (`08` Cards_Master).</summary>

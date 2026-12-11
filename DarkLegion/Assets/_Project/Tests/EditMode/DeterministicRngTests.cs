@@ -277,7 +277,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(session.TrySetAttackTarget("NO_ALLY", "NO_ENEMY"));
             Assert.IsFalse(session.TryMove("NO_ALLY", SlotPosition.Middle));
             Assert.AreEqual(PlayResult.NotInHand, ctx.PlayCard(null, null));
-            Assert.AreEqual(SacrificeResult.NotAlly, ctx.Sacrifice(null));
+            // IMP-024A: 직접 희생 API 제거 (RD08-S01). 무효 희생 선택은 카드 ①에서 거부되고 난수 소비 0 (T8-03).
+            Assert.AreEqual(PlayResult.NotInHand, ctx.PlayCard(new CardPlay { Card = null, Sacrifices = new RuntimeMonster[] { null } }));
             Assert.IsFalse(ctx.Fuse(null, null).Ok);
 
             Assert.AreEqual(consumedBefore, ctx.Random.ConsumedCount, "무효 입력에서 난수가 소비되면 안 된다");

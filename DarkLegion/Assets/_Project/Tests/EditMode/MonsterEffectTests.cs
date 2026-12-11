@@ -74,8 +74,7 @@ namespace DarkLegion.Tests.EditMode
 
             var normal = Summon("NEC_MON_001", SlotPosition.Middle);
             Assert.AreEqual((10, 10), (normal.MaxHP.FinalValue, normal.CurrentHP));
-            Assert.AreEqual(SacrificeResult.Ok, _ctx.Sacrifice(normal));
-            _ctx.Queue.Process();
+            SacrificeTestSupport.SacrificeByEffect(_ctx, normal); // 효과 희생 (RD08-S01·S11)
             var token = MonsterFactory.Token(4, 2, 0);
             Assert.AreEqual(SummonResult.Placed, _ctx.Field.TrySummonAlly(token, SlotPosition.Middle, _ctx));
             _ctx.Queue.Process();
@@ -221,8 +220,7 @@ namespace DarkLegion.Tests.EditMode
             _ctx.Relics.Add("REL_RARE_001");
             RelicEffects.Attach(_ctx);
 
-            Assert.AreEqual(SacrificeResult.Ok, _ctx.Sacrifice(sacrificed));
-            _ctx.Queue.Process();
+            SacrificeTestSupport.SacrificeByEffect(_ctx, sacrificed); // 효과 희생 (RD08-S01·S11)
             Assert.IsTrue(sacrificed.IsDead);
             var token = MonsterFactory.Token(4, 2, 0);
             Assert.AreEqual(SummonResult.Placed, _ctx.Field.TrySummonAlly(token, SlotPosition.Back, _ctx));
@@ -365,7 +363,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(hp, m.CurrentHP);
             Assert.AreEqual(atk, m.Attack.FinalValue);
             Assert.AreEqual(def, m.Defense.FinalValue);
-            Assert.AreEqual(level, SacrificeAction.CrystalFor(m), "희생 Crystal = 레벨");
+            Assert.AreEqual(level, m.Level, "레벨 (희생 Crystal은 RD08-D06으로 없음)");
             Assert.AreEqual(0, _ctx.Player.Deck.Hand.Count, "소환 효과 없음");
 
             var up = Summon(id, SlotPosition.Middle, upgraded: true);
@@ -571,7 +569,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(20, s.CurrentHP, "현재 HP = 새 최대 HP");
             Assert.AreEqual(6, s.Attack.FinalValue);
             Assert.AreEqual(2, s.Defense.FinalValue);
-            Assert.AreEqual(1, SacrificeAction.CrystalFor(s), "레벨은 그대로 Lv1");
+            Assert.AreEqual(1, s.Level, "레벨은 그대로 Lv1");
         }
 
         [Test]
@@ -655,13 +653,14 @@ namespace DarkLegion.Tests.EditMode
         // ---------- 수정 골렘 (Passive 피해 감소 1, OnSacrificed Crystal 3) ----------
 
         [Test]
-        public void NEU_MON_007_CrystalGolem_SacrificeGives3()
+        public void NEU_MON_007_CrystalGolem_SacrificeGivesNoCommonCrystal()
         {
+            // IMP-024A: 기존 "Lv2 기본 +2 대신 +3"(SacrificeCrystal)은 RD08-D06·§15 #7로 교체. 데이터 정리는 RD-18.
             var g = Summon("NEU_MON_007", SlotPosition.Back);
             _ctx.Player.CurrentCrystal = 0;
-            Assert.AreEqual(SacrificeResult.Ok, _ctx.Sacrifice(g));
-            _ctx.Queue.Process();
-            Assert.AreEqual(3, _ctx.Player.CurrentCrystal, "Lv2 기본 +2 대신 +3");
+            SacrificeTestSupport.SacrificeByEffect(_ctx, g);
+            Assert.IsTrue(g.IsDead);
+            Assert.AreEqual(0, _ctx.Player.CurrentCrystal);
         }
 
         private int Hit(RuntimeUnit target, int atk, bool tick = false)
@@ -719,7 +718,7 @@ namespace DarkLegion.Tests.EditMode
         private void UseFullCardCatalog() => _ctx.Cards = StageOneBattleSim.Loaded().Cards;
         private void KillAlly(RuntimeMonster ally, bool sacrifice = false)
         {
-            if (sacrifice) { _ctx.Sacrifice(ally); _ctx.Queue.Process(); return; }
+            if (sacrifice) { SacrificeTestSupport.SacrificeByEffect(_ctx, ally); return; }
             _ctx.Queue.EnqueueMain(new DamageAction { Source = _ctx.Player, Target = ally, BaseDamage = ally.CurrentHP + 100, IgnoreDefense = true, IgnoreShield = true });
             _ctx.Queue.Process();
         }
@@ -782,8 +781,9 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(PlayResult.InvalidTarget, _ctx.PlayCard(prayer, ally)); Assert.AreEqual(3, _ctx.Player.CurrentCrystal);
             Assert.AreEqual(CardZone.Hand, prayer.Zone); Assert.IsTrue(ally.IsDead); Assert.IsTrue(_ctx.Graveyard.Contains(ally));
         }
-        [TestCase(false, false, 4, 9)]
-        [TestCase(false, true, 5, 9)]
+        // IMP-024A: 희생 Crystal +2가 RD08-D06으로 없어져 비부활 경로 기대 Crystal이 2씩 줄었다 (기존 4·5).
+        [TestCase(false, false, 2, 9)]
+        [TestCase(false, true, 3, 9)]
         [TestCase(true, false, 3, 5)]
         public void Revival_ClearsFrenzyButPreservesTwinSerpentAttacks(
             bool archangel, bool upgradedPrayer, int expectedCrystal, int expectedHp)
@@ -806,9 +806,8 @@ namespace DarkLegion.Tests.EditMode
             }
             else
             {
-                Assert.AreEqual(SacrificeResult.Ok, _ctx.Sacrifice(serpent));
-                _ctx.Queue.Process();
-                Assert.AreEqual(5, _ctx.Player.CurrentCrystal, "희생으로 Crystal 2 획득");
+                SacrificeTestSupport.SacrificeByEffect(_ctx, serpent); // 효과 희생 (RD08-S01·S11)
+                Assert.AreEqual(3, _ctx.Player.CurrentCrystal, "공통 희생 Crystal 없음 (RD08-D06)");
                 var prayer = InHand("HOL_SKL_004", upgraded: upgradedPrayer);
                 Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(prayer, serpent));
                 _ctx.Queue.Process();

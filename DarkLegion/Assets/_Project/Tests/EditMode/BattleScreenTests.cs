@@ -115,39 +115,31 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(1, session.Context.Turn);
             Assert.AreEqual(5, session.Context.Player.Deck.Hand.Count);
 
-            Assert.IsTrue(session.TrySummon(Id(session, "NEU_MON_001"), SlotPosition.Front));
+            // IMP-024A: 추출→직접 희생 안내(단계 2)는 RD08-S01·D06으로 진행할 수 없어 건너뛴다 (사용자 결정 2026-12-11).
+            // 파편이 전장에 남으므로 뼈 병사·구울 칸과 겹치지 않게 Extra1에 둔다.
+            Assert.IsTrue(session.TrySummon(Id(session, "NEU_MON_001"), SlotPosition.Extra1));
             var shard = session.Context.Allies.Single();
-            Assert.AreEqual(2, session.TutorialStep);
+            Assert.AreEqual(3, session.TutorialStep, "파편 소환 뒤 바로 군단 소환 안내");
             Assert.AreEqual(3, session.Context.Player.CurrentCrystal, "파편 비용 0");
             Assert.AreEqual(4, session.Context.Player.Deck.Hand.Count);
             Assert.AreEqual(5, shard.CurrentHP);
             Assert.AreEqual(0, session.Context.EffectiveAttack(shard));
-            Assert.AreEqual(0, shard.EffectiveDefense, "DEF 0 + Front 0 (T5-21)");
+            Assert.AreEqual(0, shard.EffectiveDefense, "DEF 0 (T5-21)");
             Assert.IsFalse(session.Allows(BattleScreenInput.EndTurn));
             Assert.IsFalse(session.Allows(BattleScreenInput.Fusion));
 
-            Assert.AreEqual(2, session.SacrificeGain(shard.UnitId), "파편 1 + 피의 잔 1");
-            Assert.IsFalse(session.TrySacrifice(shard.UnitId), "추출 전에 희생 불가");
-            Assert.IsTrue(session.TryPlay(Id(session, "NEC_SKL_001"), shard.UnitId));
-            Assert.AreEqual(3, session.Context.Player.CurrentCrystal, "영혼 추출 비용 0");
-            Assert.AreEqual(3, session.Context.Player.Deck.Hand.Count, "5 - 파편 - 추출");
-            Assert.AreEqual(1, session.Context.Player.Deck.DiscardPile.Count);
-
-            int handBefore = session.Context.Player.Deck.Hand.Count;
-            Assert.IsTrue(session.TrySacrifice(shard.UnitId));
-            Assert.AreEqual(5, session.Context.Player.CurrentCrystal, "3 + 1 + 1");
-            Assert.AreEqual(handBefore + 2, session.Context.Player.Deck.Hand.Count, "사망 드로우 2");
-            Assert.AreEqual(3, session.TutorialStep);
-            Assert.AreEqual(3, session.Context.Player.Deck.DrawPile.Count, "5장 중 2장");
-            Assert.AreEqual(2, session.Context.Player.Deck.DiscardPile.Count, "추출 + 파편");
-            Assert.IsFalse(session.Allows(BattleScreenInput.EndTurn));
-            Assert.IsFalse(session.Allows(BattleScreenInput.Fusion));
+            // T8-20: 전장 몬스터 직접 희생 입력 없음. 공통 희생 Crystal 없음 (RD08-D06)
+            Assert.IsFalse(session.Allows(BattleScreenInput.Sacrifice));
+            Assert.AreEqual(0, session.SacrificeGain(shard.UnitId));
+            Assert.IsFalse(session.TrySacrifice(shard.UnitId));
+            Assert.IsFalse(shard.IsDead);
+            Assert.AreEqual(3, session.Context.Player.CurrentCrystal);
 
             Assert.IsTrue(session.TrySummon(Id(session, "NEC_MON_001"), SlotPosition.Front));
-            Assert.AreEqual(4, session.Context.Player.CurrentCrystal, "뼈 병사 비용 1");
+            Assert.AreEqual(2, session.Context.Player.CurrentCrystal, "뼈 병사 비용 1");
             Assert.AreEqual(3, session.TutorialStep, "둘 다 나오기 전에는 단계 3");
             Assert.IsTrue(session.TrySummon(Id(session, "NEC_MON_002"), SlotPosition.Middle));
-            Assert.AreEqual(3, session.Context.Player.CurrentCrystal, "구울 비용 1, 5 - 1 - 1");
+            Assert.AreEqual(1, session.Context.Player.CurrentCrystal, "구울 비용 1, 3 - 1 - 1");
             Assert.AreEqual(0, session.TutorialStep);
             Assert.IsFalse(session.TutorialBlocking);
             Assert.IsTrue(session.Allows(BattleScreenInput.EndTurn));
@@ -157,7 +149,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(1, bone.EffectiveDefense, "DEF 1 + Front 0 (T5-21)");
             Assert.AreEqual(2, session.Context.EffectiveAttack(ghoul));
             Assert.AreEqual(0, ghoul.EffectiveDefense);
-            Assert.AreEqual(3, session.Context.Player.Deck.Hand.Count);
+            Assert.AreEqual(2, session.Context.Player.Deck.Hand.Count, "5 - 파편 - 뼈 병사 - 구울");
             Assert.AreEqual(0, session.Context.Player.Deck.ExhaustPile.Count);
             Assert.AreEqual(0, session.Context.Player.FusionCharge);
         }
@@ -262,6 +254,8 @@ namespace DarkLegion.Tests.EditMode
         {
             var session = Guide(SlotPosition.Front, SlotPosition.Middle);
             session.Context.Player.FusionCharge = 1;
+            // IMP-024A: 안내에 희생 단계가 없어 안내 뒤 Crystal이 1이다 (기존 3). 융합 비용 검사를 위해 3으로 맞춘다.
+            session.Context.Player.CurrentCrystal = 3;
             var bone = session.Context.Cards.Get("NEC_MON_001").CreateCard(100, false);
             var ghoulA = session.Context.Cards.Get("NEC_MON_002").CreateCard(101, false);
             var ghoulB = session.Context.Cards.Get("NEC_MON_002").CreateCard(102, false);
@@ -471,10 +465,8 @@ namespace DarkLegion.Tests.EditMode
         static BattleScreenSession Guide(SlotPosition boneSlot, SlotPosition ghoulSlot)
         {
             var session = BattleScreenSession.Start(NewRun(true), Data);
-            Assert.IsTrue(session.TrySummon(Id(session, "NEU_MON_001"), SlotPosition.Front));
-            var shard = Ally(session, "NEU_MON_001");
-            Assert.IsTrue(session.TryPlay(Id(session, "NEC_SKL_001"), shard.UnitId));
-            Assert.IsTrue(session.TrySacrifice(shard.UnitId));
+            // IMP-024A: 직접 희생 안내 단계 없음 (RD08-S01). 파편은 Extra1에 남긴다.
+            Assert.IsTrue(session.TrySummon(Id(session, "NEU_MON_001"), SlotPosition.Extra1));
             Assert.IsTrue(session.TrySummon(Id(session, "NEC_MON_001"), boneSlot));
             Assert.IsTrue(session.TrySummon(Id(session, "NEC_MON_002"), ghoulSlot));
             Assert.AreEqual(0, session.TutorialStep);

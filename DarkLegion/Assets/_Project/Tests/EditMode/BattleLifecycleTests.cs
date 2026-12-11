@@ -555,7 +555,8 @@ namespace DarkLegion.Tests.EditMode
                 ctxWin.ExecuteJudgment(new JudgmentInputRecord("PostWinSystem"), _ => Assert.Fail(), JudgmentInputKind.System));
             Assert.AreEqual(ChoiceSubmissionStatus.BattleEnded,
                 ctxWin.SubmitPreselection(new JudgmentInputRecord("PostWinPre"), 1, _ => true, (_, __) => Assert.Fail()).Status);
-            Assert.AreEqual(SacrificeResult.InvalidPhase, ctxWin.Sacrifice(ally));
+            // IMP-024A: 직접 희생 API는 RD08-S01로 제거. 종료 뒤 희생 카드 사용도 거부된다.
+            Assert.AreEqual(PlayResult.InvalidPhase, SacrificeTestSupport.SacrificeByBloodRite(ctxWin, ally));
             Assert.IsFalse(ctxWin.SetCommand(ally, UnitCommand.Defend));
             Assert.IsFalse(ctxWin.TryMoveAlly(ally, SlotPosition.Middle));
             int turnBefore = ctxWin.Turn;

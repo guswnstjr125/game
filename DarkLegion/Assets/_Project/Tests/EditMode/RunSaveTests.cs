@@ -64,9 +64,7 @@ namespace DarkLegion.Tests.EditMode
             var target = new RuntimeEnemy("CROWN-TARGET", "TEST", 100, 0, 0, false);
             new DamageAction { Source = attacker, Target = target, IsAttack = true, BaseDamage = 3 }.Execute(resumed);
             Assert.AreEqual(97, target.CurrentHP);
-            Assert.AreEqual(SacrificeResult.Ok, resumed.Sacrifice(
-                (RuntimeMonster)resumed.Field.At(TeamType.Player, SlotPosition.Middle)));
-            resumed.Queue.Process();
+            SacrificeTestSupport.SacrificeByEffect(resumed, (RuntimeMonster)resumed.Field.At(TeamType.Player, SlotPosition.Middle));
             new DamageAction { Source = attacker, Target = target, IsAttack = true, BaseDamage = 3 }.Execute(resumed);
             Assert.AreEqual(91, target.CurrentHP);
 
@@ -79,9 +77,7 @@ namespace DarkLegion.Tests.EditMode
                 ctx.Queue.Process();
                 if (sacrifice)
                 {
-                    Assert.AreEqual(SacrificeResult.Ok, ctx.Sacrifice(
-                        (RuntimeMonster)ctx.Field.At(TeamType.Player, SlotPosition.Middle)));
-                    ctx.Queue.Process();
+                    SacrificeTestSupport.SacrificeByEffect(ctx, (RuntimeMonster)ctx.Field.At(TeamType.Player, SlotPosition.Middle));
                 }
                 return (RuntimeMonster)ctx.Field.At(TeamType.Player, SlotPosition.Front);
             }

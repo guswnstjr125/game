@@ -40,8 +40,10 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void TutorialSteps_Crystal3To5_Draw2_ThenSummon()
+        public void TutorialSteps_ShardThenLegion_WithoutDirectSacrifice()
         {
+            // IMP-024A: 기존 단계 ②(영혼 추출 → 파편 직접 희생, Crystal 3 → 5)는 RD08-S01·D06으로 없어졌다 (사용자 결정 2026-12-11).
+            // 고정 손패만으로 ① 파편 → ③ 뼈 병사·구울 소환이 가능한지 확인한다.
             var run = Run(true);
             var ctx = RunBattle.Start(run, Data);
             ctx.StartPlayerTurn();
@@ -49,20 +51,13 @@ namespace DarkLegion.Tests.EditMode
             // ① 파편 소환 (0 Crystal)
             Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(hand.First(c => c.CardId == "NEU_MON_001"), null, SlotPosition.Back));
             ctx.Queue.Process();
-            var shard = ctx.Allies.Single(a => a.DataId == "NEU_MON_001");
-            // ② 영혼 추출 → 파편 희생: Crystal 3 + 파편 1 + 피의 잔 1 = 5, 드로우 2
-            Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(hand.First(c => c.CardId == "NEC_SKL_001"), shard));
-            ctx.Queue.Process();
-            int handBefore = ctx.Player.Deck.Hand.Count;
-            Assert.AreEqual(SacrificeResult.Ok, ctx.Sacrifice(shard));
-            ctx.Queue.Process();
-            Assert.AreEqual(5, ctx.Player.CurrentCrystal, "D-32: 3 → 5");
-            Assert.AreEqual(handBefore + 2, ctx.Player.Deck.Hand.Count, "드로우 2");
+            Assert.AreEqual(3, ctx.Player.CurrentCrystal);
             // ③ 뼈 병사·구울 소환 (1 + 1)
             Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(ctx.Player.Deck.Hand.First(c => c.CardId == "NEC_MON_001"), null, SlotPosition.Front));
             Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(ctx.Player.Deck.Hand.First(c => c.CardId == "NEC_MON_002"), null, SlotPosition.Middle));
             ctx.Queue.Process();
-            Assert.AreEqual(3, ctx.Player.CurrentCrystal);
+            Assert.AreEqual(1, ctx.Player.CurrentCrystal);
+            Assert.AreEqual(3, ctx.Allies.Count(a => !a.IsDead));
         }
 
         [Test]
