@@ -61,49 +61,121 @@ namespace DarkLegion.Core
     }
 
     /// <summary>
-    /// 희생 (`13` §2.2): Crystal 지급 → (OnSacrifice 트리거 자리, `13` §2.4) → IsDead → Death 큐.
-    /// 실행 전에 대상이 죽었으면 건너뛴다 (TARGET_DEAD, `13` §2.5).
-    /// Crystal: Lv1 +1, Lv2 +2, Lv3 +3, 다른 값은 SacrificeCrystalOverride (`13` §2.3, D-04).
-    /// 턴의 첫 희생이면 FirstSacrificeBonus를 더한다 (피의 잔·REL_BOSS_1F, D-04·D-15).
+    /// 카드 사용 JU 하나의 희생 상태 (`RD-08` §5.4). 선택 순서의 대상, 실제 희생 수, 아군 희생 소환 칸 예약을 가진다.
+    /// 예약은 이 카드 사용 JU에만 속하며 정착·비상 중단 때 남지 않는다 (`RD08-S13`).
+    /// </summary>
+    internal sealed class CardSacrificeSession
+    {
+        public RuntimeCard Card;
+        /// <summary>이 카드가 소환할 몬스터. 스킬 카드면 null.</summary>
+        public RuntimeMonster Summon;
+        public readonly System.Collections.Generic.List<RuntimeMonster> Targets = new System.Collections.Generic.List<RuntimeMonster>();
+        public int ActualCount;
+        public SlotPosition? ReservedSlot;
+        /// <summary>만석 경로: 첫 실제 희생으로 칸이 해제되면 그 칸을 예약한다 (`RD08-S13`·`S14`).</summary>
+        public bool AwaitingReleasedSlot;
+        public bool Closed;
+    }
+
+    /// <summary>
+    /// 희생 Main (`RD-08` §5.4 ③-a·③-b, `RD08-S12`·`D01`·`D06`). 대상을 다시 검증하고 사망 확정(희생)을 한다.
+    /// 대상이 이미 사망·이탈했으면 건너뜀 사건만 남긴다 (대체 대상·환불 없음). 공통 Crystal은 없다.
     /// </summary>
     public sealed class SacrificeAction : BattleAction
     {
         public RuntimeMonster Target;
+        internal BattleEntityId? ExpectedEntityId;
+        internal CardSacrificeSession Session;
 
         public override BattleActionType Type => BattleActionType.Sacrifice;
-
-        public static int CrystalFor(RuntimeMonster m)
-        {
-            return m.SacrificeCrystalOverride ?? m.Level;
-        }
-
-        /// <summary>확인 창에 보여줄 이번 희생 Crystal. 실행과 같은 식 (`13` §2.3, D-04·D-15, `37` §2.1).</summary>
-        public static int PreviewGain(BattleContext context, RuntimeMonster m)
-        {
-            int gain = CrystalFor(m);
-            if (context.SacrificesThisTurn == 0) gain += context.FirstSacrificeBonus;
-            return gain;
-        }
 
         public override void Execute(BattleContext context)
         {
             if (Target == null) return;
-            Target.SacrificeReserved = false;
-            if (Target.IsDead) return;
-            int gain = PreviewGain(context, Target);
-            context.Player.CurrentCrystal += gain;
-            context.SacrificesThisTurn++;
+            int? cause = CauseEventSequence ?? context.Events.CurrentCauseSequence;
+            string skip = SkipReason(context);
+            if (skip != null)
+            {
+                if (context.Events.HasActiveJu)
+                {
+                    context.Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                        BattleEventKind.SacrificeSkipped, BattleEventSource.Sacrifice, cause,
+                        targetEntityId: ExpectedEntityId ?? Target.EntityId, cardInstanceId: Session?.Card?.InstanceId,
+                        detailCode: skip);
+                }
+                return;
+            }
+
+            int? deathCause = cause;
+            if (context.Events.HasActiveJu)
+            {
+                var ev = context.Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                    BattleEventKind.Sacrificed, BattleEventSource.Sacrifice, cause,
+                    targetEntityId: Target.EntityId, cardInstanceId: Session?.Card?.InstanceId,
+                    detailCode: Target.SourceCard != null ? $"Card:{Target.SourceCard.InstanceId}" : "Token");
+                deathCause = ev.Sequence;
+            }
+            if (Session != null) Session.ActualCount++;
             context.MetaSacrifices++;
-            // OnSacrifice 트리거는 TriggerBus 구현 때 여기에 넣는다 (Crystal 지급 직후, Death 큐 등록 전)
             // RD08-D01: 희생은 사망이며 처치자는 비움. 중복 사망 확정 없이 DeathRecord를 생성한다.
-            context.ConfirmDeath(
-                Target,
-                killer: null,
-                causeEventSequence: CauseEventSequence ?? context.Events.CurrentCauseSequence,
-                kind: DeathKind.Sacrifice);
+            context.ConfirmDeath(Target, killer: null, causeEventSequence: deathCause, kind: DeathKind.Sacrifice);
+        }
+
+        /// <summary>③-a 대상 재검증: ①과 같은 유효성(RD08-S05·S06)에 같은 개체(전장 개체 ID)인지를 더한다.</summary>
+        private string SkipReason(BattleContext context)
+        {
+            if (Target.IsDead || Target.DeathConfirmed) return "Dead";
+            if (ExpectedEntityId.HasValue && (!Target.EntityId.HasValue || !Target.EntityId.Value.Equals(ExpectedEntityId.Value)))
+                return "NoSlot";
+            switch (context.ValidateSacrificeTarget(Target))
+            {
+                case SacrificeResult.Ok: return null;
+                case SacrificeResult.TargetDead: return "Dead";
+                case SacrificeResult.Soulbound: return "Soulbound";
+                default: return "NoSlot";
+            }
         }
 
         public override string ToString() => $"Sacrifice {Target?.UnitId}";
+    }
+
+    /// <summary>
+    /// 희생 카드의 소환 Main (`RD-08` §5.4 ③-c). 예약 칸이 있으면 소비하며 배치하고, 없으면 실패 사건을 남긴다.
+    /// 실패한 카드는 정착 때 사용 후 이동을 한 번 한다 (`RD07` §8.1).
+    /// </summary>
+    internal sealed class SacrificeSummonAction : BattleAction
+    {
+        public CardSacrificeSession Session;
+        public System.Action<BattleEntityId> OnPlaced;
+
+        public override BattleActionType Type => BattleActionType.Summon;
+
+        public override void Execute(BattleContext context)
+        {
+            int? cause = CauseEventSequence ?? context.Events.CurrentCauseSequence;
+            var session = Session;
+            if (session == null || session.Closed || session.Summon == null) return;
+            if (!session.ReservedSlot.HasValue)
+            {
+                session.AwaitingReleasedSlot = false;
+                context.CloseSacrificeSession(session);
+                if (context.Events.HasActiveJu)
+                    context.Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                        BattleEventKind.AllySummonFailed, BattleEventSource.Summon, cause,
+                        cardInstanceId: session.Card?.InstanceId, detailCode: "NoReservedSlot");
+                return;
+            }
+            var slot = session.ReservedSlot.Value;
+            session.ReservedSlot = null;
+            context.CloseSacrificeSession(session);
+            if (context.Events.HasActiveJu)
+                context.Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                    BattleEventKind.AllySummonSlotConsumed, BattleEventSource.Summon, cause,
+                    cardInstanceId: session.Card?.InstanceId, detailCode: slot.ToString());
+            new SummonAction { Unit = session.Summon, Position = slot, OnPlaced = OnPlaced, CauseEventSequence = cause }.Execute(context);
+        }
+
+        public override string ToString() => $"SacrificeSummon {Session?.Summon?.UnitId}";
     }
 
     /// <summary>Wave 전환 때 토큰 제거 (`09` §6). 사망이 아니라서 묘지·트리거·보상이 없다.</summary>

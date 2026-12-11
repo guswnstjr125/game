@@ -723,7 +723,7 @@ namespace DarkLegion.Tests.EditMode
 
             var batch = _ctx.ExecuteJudgment(
                 new JudgmentInputRecord("SacrificeTest", victim.EntityId),
-                c => Assert.AreEqual(SacrificeResult.Ok, c.Sacrifice(victim)),
+                c => c.Queue.EnqueueMain(new SacrificeAction { Target = victim }), // 효과 희생 Main (RD08-S01·S11)
                 JudgmentInputKind.Player);
 
             Assert.IsTrue(victim.IsDead);

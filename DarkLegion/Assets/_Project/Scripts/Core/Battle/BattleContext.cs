@@ -165,6 +165,8 @@ namespace DarkLegion.Core
             catch
             {
                 _pendingChoice = null;
+                // RD08-S13: 실패한 JU의 희생 소환 예약은 남기지 않는다 (강제 소환·정착 없음).
+                DiscardSacrificeSessionOnEmergency();
                 ClearActiveJuDeathRecords();
                 Events.AbortActiveJudgmentOnCoreError();
                 throw;
@@ -175,6 +177,7 @@ namespace DarkLegion.Core
                 _choiceEnabledJudgment = null;
             }
 
+            if (!ChoiceEmergencyStopped && _pendingChoice == null) SettleSacrificeSession();
             var resultCode = DetermineJudgmentResultCode();
             if (resultCode == JudgmentResultCode.AwaitChoice)
             {
@@ -721,10 +724,6 @@ namespace DarkLegion.Core
 
         bool AcceptsCommandInput => State == BattleState.PlayerPhase || State == BattleState.CommandPhase;
 
-        /// <summary>이번 턴 희생 횟수. 피의 잔·REL_BOSS_1F의 "턴당 첫 희생" 판정에 쓴다 (D-04·D-15).</summary>
-        public int SacrificesThisTurn { get; internal set; }
-        /// <summary>턴의 첫 희생에만 더하는 Crystal. 피의 잔 +1, REL_BOSS_1F +1 (D-04·D-15). 유물을 얻을 때 유물 시스템이 정한다.</summary>
-        public int FirstSacrificeBonus { get; set; }
         public System.Collections.Generic.List<RuntimeMonster> Allies { get; } = new System.Collections.Generic.List<RuntimeMonster>();
         public System.Collections.Generic.List<RuntimeEnemy> Enemies { get; } = new System.Collections.Generic.List<RuntimeEnemy>();
         public bool CanReviveAlly(RuntimeMonster monster)
@@ -913,6 +912,15 @@ namespace DarkLegion.Core
         {
             if (IsReadOnlyCallback || BlocksNormalInput) return PlayResult.InvalidPhase;
             return CardPlayer.Play(this, new CardPlay { Card = card, Target = target, Position = position, ChosenCard = chosenCard });
+        }
+
+        /// <summary>
+        /// 사전 선택(희생 대상 등)을 함께 넘기는 카드 사용 (`RD08-S08`). 희생은 이 카드 사용 JU 안에서만 일어난다 (`RD08-S01`).
+        /// </summary>
+        public PlayResult PlayCard(CardPlay request)
+        {
+            if (IsReadOnlyCallback || BlocksNormalInput) return PlayResult.InvalidPhase;
+            return CardPlayer.Play(this, request);
         }
 
         public int PendingDiscards { get; private set; }
@@ -1111,21 +1119,71 @@ namespace DarkLegion.Core
         public int OccupiedEnemySlotCount => Field.OccupiedEnemySlotCount;
 
         /// <summary>
-        /// 희생 요청 (`13` §2). Player Phase에서만, 아군 몬스터만, Soulbound 불가. Bind는 막지 않는다 (`11` §2).
-        /// 통과하면 대상을 예약하고 SacrificeAction을 Main 큐에 넣는다 (즉시 제거 금지).
+        /// 희생 대상 유효성 (`RD08-S05`·`S06`, `RD-08` §15 #4 EXTEND): 살아 있는 아군 전장 개체, 희생 불가 아님.
+        /// 카드 사용 ①과 희생 Main 재검증에 쓴다. 독립 희생 명령은 없다 (`RD08-S01`).
         /// </summary>
-        public SacrificeResult Sacrifice(RuntimeMonster target)
+        internal SacrificeResult ValidateSacrificeTarget(RuntimeMonster target)
         {
-            if (IsReadOnlyCallback || (_choice != null && !Events.HasActiveJu) || Outcome != BattleOutcome.None || Queue.EmergencyStopped || State != BattleState.PlayerPhase)
-                return SacrificeResult.InvalidPhase;
-            if (target == null || !Allies.Contains(target)) return SacrificeResult.NotAlly;
-            if (target.IsDead) return SacrificeResult.TargetDead;
+            if (target == null || !Allies.Contains(target) || !Field.PositionOf(target).HasValue) return SacrificeResult.NotAlly;
+            if (target.IsDead || target.DeathConfirmed) return SacrificeResult.TargetDead;
             if (!Ids.ValidateUnitReference(target).IsValid) return SacrificeResult.NotAlly;
-            if (target.SacrificeReserved) return SacrificeResult.AlreadyReserved;
             if (target.IsSoulbound) return SacrificeResult.Soulbound;
-            target.SacrificeReserved = true; // 예약만 한다. 칸과 타겟팅은 SacrificeAction이 실행될 때까지 그대로 (`13` §2.2)
-            Queue.EnqueueMain(new SacrificeAction { Target = target });
             return SacrificeResult.Ok;
+        }
+
+        /// <summary>지금 카드 사용 JU의 희생 상태 (`RD-08` §5.4). 카드 사용 JU 밖에서는 null.</summary>
+        internal CardSacrificeSession ActiveSacrificeSession { get; private set; }
+
+        internal void BeginSacrificeSession(CardSacrificeSession session) => ActiveSacrificeSession = session;
+
+        internal void CloseSacrificeSession(CardSacrificeSession session)
+        {
+            if (session == null) return;
+            session.Closed = true;
+            session.AwaitingReleasedSlot = false;
+            if (ReferenceEquals(ActiveSacrificeSession, session)) ActiveSacrificeSession = null;
+        }
+
+        /// <summary>
+        /// 희생 사망의 칸 해제 직후, 카드 이동과 사망 트리거보다 먼저 부른다 (`RD-08` §5.4 ③-b).
+        /// 만석 경로의 카드는 선택 대상의 첫 실제 희생 칸 하나만 예약한다 (`RD08-S13`).
+        /// </summary>
+        internal void OnSacrificeSlotReleased(RuntimeUnit unit, SlotPosition slot, int? cause)
+        {
+            var session = ActiveSacrificeSession;
+            if (session == null || session.Closed || !session.AwaitingReleasedSlot || session.ReservedSlot.HasValue) return;
+            if (!(unit is RuntimeMonster m) || !session.Targets.Contains(m)) return;
+            if (!Field.TryReserveReleasedAllySlot(slot)) return;
+            session.AwaitingReleasedSlot = false;
+            session.ReservedSlot = slot;
+            if (Events.HasActiveJu)
+                Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                    BattleEventKind.AllySummonSlotReserved, BattleEventSource.Sacrifice, cause,
+                    cardInstanceId: session.Card?.InstanceId, detailCode: slot.ToString());
+        }
+
+        /// <summary>정상 JU 정착: 남은 희생 소환 예약을 해제한다. 잔존 예약 0 (`RD08-S13`).</summary>
+        private void SettleSacrificeSession()
+        {
+            var session = ActiveSacrificeSession;
+            if (session == null) return;
+            if (session.ReservedSlot.HasValue)
+            {
+                var slot = session.ReservedSlot.Value;
+                session.ReservedSlot = null;
+                Field.ReleaseAllySummonSlot(slot);
+                if (Events.HasActiveJu)
+                    Events.RecordEvent(BattleEventStage.Derived, BattleEventKind.AllySummonSlotReleased, BattleEventSource.Summon,
+                        Events.CurrentCauseSequence, cardInstanceId: session.Card?.InstanceId, detailCode: slot.ToString());
+            }
+            CloseSacrificeSession(session);
+        }
+
+        /// <summary>비상 중단: 실패 세션의 예약을 강제 소환·정착 없이 버린다 (`RD08-J08`).</summary>
+        internal void DiscardSacrificeSessionOnEmergency()
+        {
+            Field.DiscardAllySummonReservations();
+            CloseSacrificeSession(ActiveSacrificeSession);
         }
 
         /// <summary>일반·정예 전투의 전체 누적 등장 + 대기 한도 (`RD-04` `RD04-Q02`·`Q10`).</summary>
@@ -1646,7 +1704,6 @@ namespace DarkLegion.Core
             if (BlocksNormalInput) return;
             // 라운드 번호는 플레이어 턴 시작에서만 증가 (SAFE-011-01, RD05-R12).
             Turn++;
-            SacrificesThisTurn = 0;
             _deathDrawWatchers.RemoveAll(w => w.turn < Turn);
             // U·X 초기화. M(InherentMultiAttackBonus)은 유지 (`RD05-N05`).
             // X는 플레이어 턴 종료에서도 소멸한다 (`RD05-N06`, FIX-011-02).

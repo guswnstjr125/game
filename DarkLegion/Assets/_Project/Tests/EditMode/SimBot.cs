@@ -57,7 +57,7 @@ namespace DarkLegion.Sim
 
         /// <summary>희생해도 아까운 게 적은 아군: 파편, 그다음 HP 3 이하인 Lv1. Soulbound는 안 된다.</summary>
         private static RuntimeMonster Fodder(BattleContext c) =>
-            c.Allies.Where(a => !a.IsDead && !a.SacrificeReserved && !a.IsSoulbound && (a.DataId == Shard || (a.Level == 1 && a.CurrentHP <= 3)))
+            c.Allies.Where(a => !a.IsDead && !a.IsSoulbound && (a.DataId == Shard || (a.Level == 1 && a.CurrentHP <= 3)))
                 .OrderBy(a => a.DataId == Shard ? 0 : 1).ThenBy(a => a.CurrentHP).FirstOrDefault();
 
         /// <summary>손패에 Crystal이 모자라 못 내는 카드가 있다 (몬스터는 빈 칸이 있을 때만).</summary>
@@ -93,14 +93,14 @@ namespace DarkLegion.Sim
                 if (mon != null && c.PlayCard(mon, null, slot) == PlayResult.Ok) return true;
             }
 
-            // 5) 희생: Crystal이 모자라거나, 칸이 다 차서 손패 몬스터를 못 낼 때. 피의 의식(+1 보너스)을 먼저, 없으면 직접
+            // 5) 희생: Crystal이 모자라거나, 칸이 다 차서 손패 몬스터를 못 낼 때. 피의 의식(+1 보너스)만 쓴다.
+            //    직접 희생 명령은 없다 (RD08-S01, IMP-024A)
             var fodder = Fodder(c);
             bool blockedMonster = !slot.HasValue && hand.Any(x => Def(c, x).Type == CardType.Monster && x.CardId != Shard);
             if (fodder != null && (WantsCrystal(c, true) || blockedMonster))
             {
                 var rite = hand.FirstOrDefault(x => x.CardId == "NEC_ACT_001" && Affordable(c, x));
                 if (rite != null && c.PlayCard(rite, fodder) == PlayResult.Ok) return true;
-                if (c.Sacrifice(fodder) == SacrificeResult.Ok) return true;
             }
 
             // 6) 부패의 손길: HP가 가장 많은 적

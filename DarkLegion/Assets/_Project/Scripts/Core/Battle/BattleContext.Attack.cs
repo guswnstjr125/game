@@ -72,7 +72,7 @@ namespace DarkLegion.Core
             if (IsSessionClosed || IsBattleEnded || BlocksNormalInput || !IsStableBoundary || !AcceptsCommandInput)
                 return AttackRejection.NotPlayerActionable;
             if (!IsValidLiveUnit(attacker, requireTargetable: false) || !Allies.Contains(attacker)
-                || !Field.PositionOf(attacker).HasValue || attacker.SacrificeReserved)
+                || !Field.PositionOf(attacker).HasValue)
                 return AttackRejection.InvalidAttacker;
             if (!attacker.CanBasicAttack(Turn)) return AttackRejection.NotEligibleThisRound;
             if (attacker.RemainingAttacks <= 0) return AttackRejection.NoAttacksRemaining;

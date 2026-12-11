@@ -61,8 +61,8 @@ namespace DarkLegion.Tests.EditMode
                 Cards = loaded.Cards,
                 EnemyKits = loaded.EnemyKits,
                 BossPatterns = loaded.BossPatterns,
-                Fusion = loaded.Fusion,
-                FirstSacrificeBonus = BloodChaliceBonus
+                Fusion = loaded.Fusion
+                // 피의 잔 턴 첫 희생 Crystal(BloodChaliceBonus)은 RD08-D06으로 제거 (IMP-024A). 유물 재설계는 RD-17.
             };
             int id = 0;
             var deck = NecStartDeck.Select(c => ctx.Cards.Get(c).CreateCard(++id, false)).ToList();

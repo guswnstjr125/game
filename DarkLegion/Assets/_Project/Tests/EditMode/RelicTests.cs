@@ -46,18 +46,19 @@ namespace DarkLegion.Tests.EditMode
         // ---------- 피의 잔·굶주린 자의 뼈 (D-04·D-15) ----------
 
         [Test]
-        public void Chalice_And_Boss1F_FirstSacrificeOnly_Stack()
+        public void Chalice_And_Boss1F_GiveNoSacrificeCrystal()
         {
+            // IMP-024A: 레벨 희생 Crystal과 턴 첫 희생 보너스(D-04·D-15)는 RD08-D06·§15 #1·#2로 제거 (기존 3·4).
+            // 피의 잔·굶주린 자의 뼈의 대체 효과는 RD-17 담당이다.
             var ctx = Battle(new[] { "REL_BLOOD_CHALICE", "REL_BOSS_1F" });
             var a = Ally(ctx, SlotPosition.Front);
             var b = Ally(ctx, SlotPosition.Middle);
             ctx.Player.CurrentCrystal = 0;
-            ctx.Sacrifice(a);
-            ctx.Queue.Process();
-            Assert.AreEqual(3, ctx.Player.CurrentCrystal, "Lv1 +1, 잔 +1, 뼈 +1 (D-15 예)");
-            ctx.Sacrifice(b);
-            ctx.Queue.Process();
-            Assert.AreEqual(4, ctx.Player.CurrentCrystal, "같은 턴 두 번째는 본체 +1만");
+            SacrificeTestSupport.SacrificeByEffect(ctx, a);
+            Assert.AreEqual(0, ctx.Player.CurrentCrystal);
+            SacrificeTestSupport.SacrificeByEffect(ctx, b);
+            Assert.AreEqual(0, ctx.Player.CurrentCrystal);
+            Assert.IsTrue(a.IsDead && b.IsDead);
         }
 
         // ---------- REL_COM_001 낡은 뼈조각 (D-76) ----------
@@ -176,8 +177,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(5, hand);
             for (int i = 0; i < 3; i++)
             {
-                ctx.Sacrifice(Ally(ctx, SlotPosition.Back));
-                ctx.Queue.Process();
+                SacrificeTestSupport.SacrificeByEffect(ctx, Ally(ctx, SlotPosition.Back));
             }
             Assert.AreEqual(5 + 2, ctx.Player.Deck.Hand.Count, "희생 3번 → Draw 2 (턴당 2회)");
         }
@@ -249,17 +249,16 @@ namespace DarkLegion.Tests.EditMode
         // ---------- RELIC-02 (32 1단계 Must Pass, D-76) ----------
 
         [Test]
-        public void RELIC_02_BloodChalice_ThreeSacrifices_OnlyFirstAdds1()
+        public void RELIC_02_BloodChalice_ThreeSacrifices_NoSacrificeCrystal()
         {
             var ctx = Battle(new[] { "REL_BLOOD_CHALICE" });
             ctx.Player.CurrentCrystal = 0;
             for (int i = 0; i < 3; i++)
             {
-                ctx.Sacrifice(Ally(ctx, SlotPosition.Back));
-                ctx.Queue.Process();
+                SacrificeTestSupport.SacrificeByEffect(ctx, Ally(ctx, SlotPosition.Back));
             }
-            // Lv1 1씩. 첫 희생만 잔 +1. 0 → 2 → 3 → 4
-            Assert.AreEqual(4, ctx.Player.CurrentCrystal);
+            // IMP-024A: 기존 "Lv1 1씩, 첫 희생만 잔 +1 (0 → 4)"는 RD08-D06으로 교체. 공통·유물 희생 Crystal 0 (RD-17).
+            Assert.AreEqual(0, ctx.Player.CurrentCrystal);
         }
 
         [Test]
@@ -331,8 +330,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(5, ctx.Player.Deck.Hand.Count);
             for (int i = 0; i < 3; i++)
             {
-                ctx.Sacrifice(Ally(ctx, SlotPosition.Back));
-                ctx.Queue.Process();
+                SacrificeTestSupport.SacrificeByEffect(ctx, Ally(ctx, SlotPosition.Back));
             }
             Assert.AreEqual(7, ctx.Player.Deck.Hand.Count, "희생 3회 → 드로우 2");
         }
@@ -370,25 +368,22 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void RELIC_02_Boss1F_FirstSacrificeOnly_WithChaliceIsEco02()
+        public void RELIC_02_Boss1F_WithChalice_NoSacrificeCrystal()
         {
             var alone = Battle(new[] { "REL_BOSS_1F" });
             alone.Player.CurrentCrystal = 0;
-            alone.Sacrifice(Ally(alone, SlotPosition.Back));
-            alone.Queue.Process();
-            Assert.AreEqual(2, alone.Player.CurrentCrystal, "Lv1 1 + 첫 희생 1");
-            alone.Sacrifice(Ally(alone, SlotPosition.Back));
-            alone.Queue.Process();
-            Assert.AreEqual(3, alone.Player.CurrentCrystal, "둘째는 +1");
+            // IMP-024A: 기존 기대 2·3 / 3·4 (Lv1 + 첫 희생 보너스)는 RD08-D06으로 모두 0. 유물 재설계는 RD-17.
+            SacrificeTestSupport.SacrificeByEffect(alone, Ally(alone, SlotPosition.Back));
+            Assert.AreEqual(0, alone.Player.CurrentCrystal);
+            SacrificeTestSupport.SacrificeByEffect(alone, Ally(alone, SlotPosition.Back));
+            Assert.AreEqual(0, alone.Player.CurrentCrystal);
 
             var both = Battle(new[] { "REL_BLOOD_CHALICE", "REL_BOSS_1F" });
             both.Player.CurrentCrystal = 0;
-            both.Sacrifice(Ally(both, SlotPosition.Front));
-            both.Queue.Process();
-            Assert.AreEqual(3, both.Player.CurrentCrystal, "ECO-02 첫 Lv1 +3");
-            both.Sacrifice(Ally(both, SlotPosition.Middle));
-            both.Queue.Process();
-            Assert.AreEqual(4, both.Player.CurrentCrystal, "둘째 +1");
+            SacrificeTestSupport.SacrificeByEffect(both, Ally(both, SlotPosition.Front));
+            Assert.AreEqual(0, both.Player.CurrentCrystal);
+            SacrificeTestSupport.SacrificeByEffect(both, Ally(both, SlotPosition.Middle));
+            Assert.AreEqual(0, both.Player.CurrentCrystal);
         }
 
         // ---------- 타락한 성배: 자기 화상은 매 턴 2, 다른 화상은 유지 ----------

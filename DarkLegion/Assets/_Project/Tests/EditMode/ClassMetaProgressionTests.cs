@@ -323,6 +323,8 @@ namespace DarkLegion.Tests.EditMode
 
             for (int i = 0; i < cards.Length; i++)
             {
+                // IMP-024A: 희생 Crystal(RD08-D06 제거)로 다음 골렘 비용을 내던 흐름이 없어져, 매 소환 전에 Crystal 3으로 맞춘다.
+                ctx.Player.CurrentCrystal = 3;
                 Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(cards[i], null, SlotPosition.Front));
                 ctx.Queue.Process();
                 if (i + 1 < cards.Length)
@@ -331,9 +333,10 @@ namespace DarkLegion.Tests.EditMode
                     deck.DiscardFromHand(cards[i + 1]);
                 }
                 var ally = (RuntimeMonster)ctx.Field.At(TeamType.Player, SlotPosition.Front);
-                Assert.AreEqual(SacrificeResult.Ok, ctx.Sacrifice(ally));
-                ctx.Queue.Process();
-                Assert.AreEqual((i == 0 ? 4 : 5) + bonus, ctx.Player.CurrentCrystal);
+                SacrificeTestSupport.SacrificeByEffect(ctx, ally); // 효과 희생 (RD08-S01·S11)
+                // IMP-024A: 파편 +1·골렘 +3 희생 Crystal은 RD08-D06으로 제거 (기존 (i == 0 ? 4 : 5) + bonus).
+                // 남는 것은 소환 비용과 턴 첫 사망 유물 보너스(첫 희생에만)뿐이다.
+                Assert.AreEqual(3 - ctx.Cards.Get(cardId).Cost + (i == 0 ? bonus : 0), ctx.Player.CurrentCrystal);
                 Assert.AreEqual(i == 0 ? 1 : 2, ctx.MetaSacrifices);
                 Assert.That(deck.DiscardPile, Does.Contain(cards[i]));
                 if (i + 1 < cards.Length) CollectionAssert.AreEqual(new[] { cards[i + 1] }, deck.Hand);
@@ -407,12 +410,11 @@ namespace DarkLegion.Tests.EditMode
             var draws = Enumerable.Range(2, 3).Select(id => ctx.Cards.Get("NEC_ACT_001").CreateCard(id, false)).ToArray();
             deck.PlaceOnTop(draws);
             var ally = (RuntimeMonster)ctx.Field.At(TeamType.Player, SlotPosition.Front);
-            Assert.AreEqual(SacrificeResult.Ok, ctx.Sacrifice(ally));
-            ctx.Queue.Process();
+            SacrificeTestSupport.SacrificeByEffect(ctx, ally); // 효과 희생 (RD08-S01·S11)
 
             CollectionAssert.AreEquivalent(draws, deck.Hand);
             Assert.AreEqual(CardZone.DiscardPile, shard.Zone);
-            Assert.AreEqual(7, ctx.Player.CurrentCrystal, "기본 3 + 희생 1 + 절망 1 + 공허 2");
+            Assert.AreEqual(6, ctx.Player.CurrentCrystal, "기본 3 + 절망 1 + 공허 2. 공통 희생 Crystal 없음 (RD08-D06, 기존 7)");
         }
 
         [Test]
@@ -439,11 +441,10 @@ namespace DarkLegion.Tests.EditMode
             battle.Queue.Process();
             var draw = data.Cards.Get("NEC_MON_001").CreateCard(2, false);
             deck.PlaceOnTop(new[] { draw });
-            Assert.AreEqual(SacrificeResult.Ok, battle.Sacrifice((RuntimeMonster)battle.Field.At(TeamType.Player, SlotPosition.Front)));
-            battle.Queue.Process();
+            SacrificeTestSupport.SacrificeByEffect(battle, (RuntimeMonster)battle.Field.At(TeamType.Player, SlotPosition.Front));
 
             CollectionAssert.AreEqual(new[] { draw }, deck.Hand);
-            Assert.AreEqual(5, battle.Player.CurrentCrystal);
+            Assert.AreEqual(4, battle.Player.CurrentCrystal, "공통 희생 Crystal 없음 (RD08-D06, 기존 5)");
         }
 
         [TestCase(true, 4, 5)]
@@ -468,10 +469,9 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(shard, null, SlotPosition.Front));
             ctx.Queue.Process();
             var monster = (RuntimeMonster)ctx.Field.At(TeamType.Player, SlotPosition.Front);
-            Assert.AreEqual(SacrificeResult.Ok, ctx.Sacrifice(monster));
-            ctx.Queue.Process();
+            SacrificeTestSupport.SacrificeByEffect(ctx, monster); // 효과 희생 (RD08-S01·S11)
             Assert.AreEqual(CardZone.Hand, second.Zone);
-            Assert.AreEqual(limited + 1, ctx.Player.CurrentCrystal, "희생 +1과 두개골의 드로우 결과");
+            Assert.AreEqual(limited, ctx.Player.CurrentCrystal, "두개골의 드로우 결과. 공통 희생 Crystal 없음 (RD08-D06, 기존 +1)");
 
             deck.PlaceOnTop(new[] { third });
             var opportunity = ctx.Cards.Get("NEU_ACT_001").CreateCard(5, false);
@@ -479,7 +479,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(opportunity, null));
             ctx.Queue.Process();
             Assert.AreEqual(CardZone.Hand, third.Zone);
-            Assert.AreEqual(limited + 1, ctx.Player.CurrentCrystal);
+            Assert.AreEqual(limited, ctx.Player.CurrentCrystal);
             Assert.IsTrue(ctx.ResolveDiscard(shard));
 
             deck.ExhaustFromHand(second);

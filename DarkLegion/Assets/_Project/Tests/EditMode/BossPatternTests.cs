@@ -111,9 +111,9 @@ namespace DarkLegion.Tests.EditMode
             var sacrificed = Ally(SlotPosition.Back, hp: 40);
             sacrificed.CurrentHP = 10;
             int crystal = _ctx.Player.CurrentCrystal;
-            Assert.AreEqual(SacrificeResult.Ok, _ctx.Sacrifice(sacrificed));
-            _ctx.Queue.Process();
-            Assert.AreEqual(crystal + 1, _ctx.Player.CurrentCrystal);
+            // IMP-024A: 희생은 효과 희생 Main으로 일으킨다 (RD08-S01·S11). 공통 희생 Crystal 없음 (RD08-D06, 기존 +1 기대 변경).
+            SacrificeTestSupport.SacrificeByEffect(_ctx, sacrificed);
+            Assert.AreEqual(crystal, _ctx.Player.CurrentCrystal);
             Assert.AreEqual(1, _ctx.Graveyard.Count(m => ReferenceEquals(m, sacrificed)));
         }
 

@@ -381,7 +381,7 @@ namespace DarkLegion.Sim
                         Fodder = target is RuntimeMonster fodder && IsFodder(fodder),
                         TargetHp = target == null ? 0 : target.CurrentHP,
                         CrystalGain = def.Id == "NEC_ACT_001" && target is RuntimeMonster victim
-                            ? SacrificeAction.PreviewGain(ctx, victim) + (int)def.Param("CrystalBonus", card.Upgraded, 1)
+                            ? (int)def.Param("CrystalBonus", card.Upgraded, 1) // 공통 희생 Crystal 없음 (RD08-D06)
                             : 0,
                         Apply = () => Play(ctx, card, capturedTarget, null, capturedChosen, false)
                     };
@@ -394,39 +394,8 @@ namespace DarkLegion.Sim
 
         IEnumerable<Draft> SacrificeDrafts(BattleContext ctx)
         {
-            bool want = WantsCrystal(ctx) || FieldBlocked(ctx);
-            foreach (var ally in LivingAllies(ctx))
-            {
-                if (ally.SacrificeReserved || ally.IsSoulbound) continue;
-                if (_kind == PickKind.Random) { }
-                else if (_kind == PickKind.Greedy)
-                {
-                    if (!want) continue;
-                }
-                else if (!want || !IsFodder(ally)) continue;
-                var captured = ally;
-                yield return new Draft
-                {
-                    Key = "sacrifice:" + StableUnit(ctx, ally),
-                    Kind = "sacrifice",
-                    CardId = ally.DataId,
-                    Level = ally.Level,
-                    CrystalGain = SacrificeAction.PreviewGain(ctx, ally),
-                    TargetHp = ally.CurrentHP,
-                    Fodder = IsFodder(ally),
-                    Apply = () =>
-                    {
-                        var result = ctx.Sacrifice(captured);
-                        if (result != SacrificeResult.Ok)
-                        {
-                            Reject("sacrifice");
-                            return false;
-                        }
-                        Tally.Sacrifices++;
-                        return true;
-                    }
-                };
-            }
+            // 전장 몬스터 직접 희생 명령은 없다 (RD08-S01, IMP-024A). 희생은 카드(피의 의식 등) 초안으로만 고른다.
+            yield break;
         }
 
         IEnumerable<Draft> FusionDrafts(BattleContext ctx)
@@ -755,7 +724,6 @@ namespace DarkLegion.Sim
                 if (_bias == "NEC" && (WantsCrystal(ctx) || FieldBlocked(ctx)))
                 {
                     score += 800;
-                    if (ctx.SacrificesThisTurn == 0 && ctx.FirstSacrificeBonus > 0) score += 80;
                 }
                 else if (_bias == "NEC") score += 40;
                 return score;
@@ -899,10 +867,10 @@ namespace DarkLegion.Sim
         }
 
         static List<RuntimeMonster> LivingAllies(BattleContext ctx) =>
-            ctx.Allies.Where(a => a.IsTargetable && !a.SacrificeReserved).ToList();
+            ctx.Allies.Where(a => a.IsTargetable).ToList();
 
         static bool IsFodder(RuntimeMonster monster) =>
-            monster != null && !monster.IsDead && !monster.SacrificeReserved && !monster.IsSoulbound
+            monster != null && !monster.IsDead && !monster.IsSoulbound
             && (monster.DataId == Shard || monster.IsToken || (monster.Level == 1 && monster.CurrentHP <= 3));
 
         static bool IsMonster(BattleContext ctx, RuntimeCard card)
@@ -1017,7 +985,7 @@ namespace DarkLegion.Sim
             {
                 case CardTarget.None: return target == null;
                 case CardTarget.SelectedEnemy: return target is RuntimeEnemy enemy && enemy.IsTargetable && ctx.Enemies.Contains(enemy);
-                case CardTarget.SelectedAlly: return target is RuntimeMonster ally && ally.IsTargetable && ctx.Allies.Contains(ally) && !ally.SacrificeReserved;
+                case CardTarget.SelectedAlly: return target is RuntimeMonster ally && ally.IsTargetable && ctx.Allies.Contains(ally);
                 case CardTarget.SelectedFriendly:
                     return (target != null && target == ctx.Player && !target.IsDead) || TargetOk(ctx, CardTarget.SelectedAlly, target);
                 case CardTarget.OptionalAlly: return target == null || TargetOk(ctx, CardTarget.SelectedAlly, target);

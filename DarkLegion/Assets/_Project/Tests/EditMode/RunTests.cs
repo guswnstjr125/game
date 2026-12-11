@@ -388,7 +388,8 @@ namespace DarkLegion.Tests.EditMode
             CollectionAssert.AreEqual(a.Player.Deck.Hand.Select(c => c.InstanceId).ToArray(), b.Player.Deck.Hand.Select(c => c.InstanceId).ToArray(), "같은 노드 시드 → 같은 손패");
             Assert.AreEqual((50, 80), (a.Player.CurrentHP, a.Player.MaxHP.FinalValue));
             Assert.AreEqual(2, a.Player.FusionCharge);
-            Assert.AreEqual(1, a.FirstSacrificeBonus, "피의 잔 (D-04·D-06)");
+            // IMP-024A: 피의 잔의 턴 첫 희생 Crystal(FirstSacrificeBonus)은 RD08-D06으로 제거. 유물이 전투에 실리는지만 본다 (RD-17).
+            CollectionAssert.Contains(a.Relics, "REL_BLOOD_CHALICE");
             // F1-N1: 굶주린 구울 ×2, 스테이지 인덱스 0 → Enemies_Master 그대로 14/5/1
             Assert.AreEqual(2, a.Enemies.Count);
             Assert.AreEqual((14, 5, 1), (a.Enemies[0].MaxHP.FinalValue, a.Enemies[0].Attack.FinalValue, a.Enemies[0].Defense.FinalValue));

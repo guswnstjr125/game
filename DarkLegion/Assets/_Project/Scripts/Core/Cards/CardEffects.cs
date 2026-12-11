@@ -351,13 +351,16 @@ namespace DarkLegion.Core
             ["NEC_ACT_001"] = new CardHandler
             {
                 RequiredClassAbility = ClassAbility.Sacrifice,
-                // 피의 의식: 지정 아군 희생 + Crystal 보너스 1 (강화 2), Exhaust (D-20·D-24)
+                // 피의 의식: 지정 아군 희생 + Crystal 보너스 1 (강화 2), Exhaust (D-20·D-24).
+                // 희생은 카드 JU의 희생 Main이 한다. Crystal은 카드 개별 보상이며 공통 희생 Crystal은 없다 (RD08-D06).
                 Target = CardTarget.SelectedAlly,
+                SacrificeMin = 1,
+                SacrificeMax = 1,
                 Validate = (c, p) => !((RuntimeMonster)p.Target).IsSoulbound,
                 Enqueue = (c, p) =>
                 {
-                    c.Sacrifice((RuntimeMonster)p.Target);
-                    c.Queue.EnqueueMain(Fx("BloodRiteBonus", x => x.Player.CurrentCrystal += (int)p.P("CrystalBonus", 1)));
+                    if (p.ActualSacrifices > 0)
+                        c.Queue.EnqueueMain(Fx("BloodRiteBonus", x => x.Player.CurrentCrystal += (int)p.P("CrystalBonus", 1)));
                 }
             },
             ["NEC_ACT_002"] = new CardHandler
@@ -423,11 +426,13 @@ namespace DarkLegion.Core
             ["NEC_MON_007"] = new CardHandler
             {
                 RequiredClassAbility = ClassAbility.Sacrifice,
-                // 피의 사제: 아군 1마리를 고르면 희생하고 Draw 2 (고르지 않아도 된다, D-61)
+                // 피의 사제: 아군 1마리를 고르면 희생하고 Draw 2 (고르지 않아도 된다, D-61). 선택 희생 [0, 1] (RD08-S09)
                 Target = CardTarget.OptionalAlly,
+                SacrificeMin = 0,
+                SacrificeMax = 1,
                 Enqueue = (c, p) =>
                 {
-                    if (p.Target is RuntimeMonster victim && c.Sacrifice(victim) == SacrificeResult.Ok)
+                    if (p.ActualSacrifices > 0)
                     {
                         c.Queue.EnqueueMain(Fx("BloodPriestDraw", x => x.Player.Deck.Draw((int)p.P("Value", 2)))); // Monster_Effects Value (D-71)
                     }
@@ -486,7 +491,7 @@ namespace DarkLegion.Core
                 IsStatusTick = true, IgnoreShield = true, IsAttack = isAttack, IsExecute = true, AttackSequence = attackSequence, AttributionCardId = cardId });
 
         private static bool IsLivingAlly(BattleContext c, RuntimeMonster monster) =>
-            monster != null && monster.IsTargetable && !monster.SacrificeReserved && c.Allies.Contains(monster);
+            monster != null && monster.IsTargetable && c.Allies.Contains(monster);
 
         private static void BuffAttack(BattleContext c, RuntimeUnit target, int amount)
         {

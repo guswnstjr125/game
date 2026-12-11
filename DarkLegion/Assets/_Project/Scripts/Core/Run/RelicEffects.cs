@@ -91,8 +91,7 @@ namespace DarkLegion.Core
                 };
             }
 
-            // 피의 잔(D-04)·굶주린 자의 뼈(D-15): 턴의 첫 희생에 각각 +1, 겹친다
-            ctx.FirstSacrificeBonus = (relics.Contains("REL_BLOOD_CHALICE") ? 1 : 0) + (relics.Contains("REL_BOSS_1F") ? 1 : 0);
+            // 피의 잔(D-04)·굶주린 자의 뼈(D-15)의 턴 첫 희생 Crystal은 RD08-D06으로 제거한다. 유물 재설계는 RD-17.
 
             if (relics.Contains("REL_COM_001") && ctx.Player != null)
             {

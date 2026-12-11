@@ -661,8 +661,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(InHand("NEC_SKL_001"), ally));
             _ctx.Queue.Process();
             Assert.AreEqual(hand, _ctx.Player.Deck.Hand.Count, "아직 안 죽음");
-            _ctx.Sacrifice(ally);
-            _ctx.Queue.Process();
+            Assert.AreEqual(PlayResult.Ok, SacrificeTestSupport.SacrificeByBloodRite(_ctx, ally)); // 카드 JU 희생 (RD08-S01)
             Assert.AreEqual(hand + 2, _ctx.Player.Deck.Hand.Count, "희생 사망도 발동 (D-42)");
         }
 
@@ -676,8 +675,7 @@ namespace DarkLegion.Tests.EditMode
             _ctx.BeginTurn();
             _ctx.Player.ResetCrystalForTurn();
             int discard = _ctx.Player.Deck.DiscardPile.Count;
-            _ctx.Sacrifice(ally);
-            _ctx.Queue.Process();
+            Assert.AreEqual(PlayResult.Ok, SacrificeTestSupport.SacrificeByBloodRite(_ctx, ally)); // 카드 JU 희생 (RD08-S01)
             Assert.AreEqual(0, _ctx.Player.Deck.Hand.Count, "지난 턴 지정은 효과 없음");
         }
 
@@ -747,8 +745,9 @@ namespace DarkLegion.Tests.EditMode
             var card = InHand("NEC_ACT_001");
             _ctx.PlayCard(card, m);
             _ctx.Queue.Process();
-            // Ally()가 소환 비용을 채워 주므로 시작 3 그대로. 3 − 카드 1 + 희생 Lv1 1 + 보너스 1 = 4 (D-20)
-            Assert.AreEqual(4, _ctx.Player.CurrentCrystal);
+            // Ally()가 소환 비용을 채워 주므로 시작 3 그대로. 3 − 카드 1 + 보너스 1 = 3 (D-20).
+            // IMP-024A: 희생 Lv1 +1은 RD08-D06으로 제거 (기존 4). 보너스는 카드 개별 보상이라 남는다.
+            Assert.AreEqual(3, _ctx.Player.CurrentCrystal);
             Assert.IsTrue(m.IsDead);
             Assert.AreEqual(CardZone.ExhaustPile, card.Zone, "D-24");
         }
@@ -759,7 +758,7 @@ namespace DarkLegion.Tests.EditMode
             var m = Ally("NEC_MON_001", SlotPosition.Front);
             _ctx.PlayCard(InHand("NEC_ACT_001", upgraded: true), m);
             _ctx.Queue.Process();
-            Assert.AreEqual(5, _ctx.Player.CurrentCrystal, "3 − 1 + 1 + 보너스 2");
+            Assert.AreEqual(4, _ctx.Player.CurrentCrystal, "3 − 1 + 보너스 2 (희생 +1은 RD08-D06으로 제거, 기존 5)");
         }
 
         [TestCase(1, 3)]
@@ -996,8 +995,10 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(_ctx.ResolveDiscard(filler));
         }
 
-        [TestCase(1, 5)]
-        [TestCase(2, 6)]
+        // IMP-024A: 파편 희생 +1(D-04)은 RD08-D06으로 제거되어 Crystal은 시작값 3 그대로다 (기존 5·6).
+        // 반복 횟수 제한은 실제 희생 수(MetaSacrifices = copies + 1)로 계속 확인한다.
+        [TestCase(1, 3)]
+        [TestCase(2, 3)]
         public void NEU_ACT_001_Opportunity_CannotLoopShardSacrifices(int copies, int expectedCrystal)
         {
             var deck = _ctx.Player.Deck;
@@ -1019,6 +1020,7 @@ namespace DarkLegion.Tests.EditMode
             }
 
             Assert.AreEqual(expectedCrystal, _ctx.Player.CurrentCrystal);
+            Assert.AreEqual(copies + 1, _ctx.MetaSacrifices, "기회 포착 장수만큼만 파편을 다시 쓴다");
             Assert.AreEqual(CardZone.DiscardPile, shard.Zone);
             Assert.AreEqual(copies + 2, deck.TotalCount);
             Assert.AreEqual(0, deck.Draw(5).Count(c => c.CardId == "NEU_ACT_001"));
@@ -1033,8 +1035,8 @@ namespace DarkLegion.Tests.EditMode
                 Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(shard, null, SlotPosition.Front));
                 _ctx.Queue.Process();
                 var monster = (RuntimeMonster)_ctx.Field.At(TeamType.Player, SlotPosition.Front);
-                Assert.AreEqual(SacrificeResult.Ok, _ctx.Sacrifice(monster));
-                _ctx.Queue.Process();
+                SacrificeTestSupport.SacrificeByEffect(_ctx, monster); // 효과 희생 (RD08-S11)
+                Assert.IsTrue(monster.IsDead);
             }
         }
 
@@ -1085,8 +1087,7 @@ namespace DarkLegion.Tests.EditMode
         {
             var ghoul = Ally("NEC_MON_002", SlotPosition.Front, hp: 5);
             var other = Ally("NEC_MON_001", SlotPosition.Back, hp: 4);
-            _ctx.Sacrifice(ghoul);
-            _ctx.Queue.Process();
+            Assert.AreEqual(PlayResult.Ok, SacrificeTestSupport.SacrificeByBloodRite(_ctx, ghoul)); // 희생도 사망 효과 발동 (RD08-D02)
             Assert.AreEqual(7, other.CurrentHP);
         }
 
@@ -1099,8 +1100,7 @@ namespace DarkLegion.Tests.EditMode
             {
                 _ctx.Player.CurrentCrystal = 3;
                 var m = Ally("NEU_MON_001", SlotPosition.Front);
-                _ctx.Sacrifice(m);
-                _ctx.Queue.Process();
+                Assert.AreEqual(PlayResult.Ok, SacrificeTestSupport.SacrificeByBloodRite(_ctx, m));
             }
             Assert.AreEqual(baseAtk + 4, wraith.Attack.FinalValue);
         }
@@ -1112,17 +1112,19 @@ namespace DarkLegion.Tests.EditMode
             _ctx.Player.Deck.EndTurn();
             var wagon = Ally("NEU_MON_004", SlotPosition.Back);
             Assert.AreEqual(1, _ctx.Player.Deck.Hand.Count);
-            Assert.AreEqual(SacrificeResult.Soulbound, _ctx.Sacrifice(wagon));
+            Assert.AreEqual(PlayResult.InvalidTarget, SacrificeTestSupport.SacrificeByBloodRite(_ctx, wagon), "Soulbound는 희생 대상 아님 (RD08-S06)");
+            Assert.IsFalse(wagon.IsDead);
         }
 
         [Test]
-        public void NEU_MON_001_Shard_SacrificeGives1()
+        public void NEU_MON_001_Shard_SacrificeGivesNoCommonCrystal()
         {
+            // IMP-024A: 기존 "파편 희생 +1"(D-04)은 RD08-D06·T8-14로 교체. 공통 희생 Crystal 0, 카드 보상만 남는다.
             var shard = Ally("NEU_MON_001", SlotPosition.Front);
             int before = _ctx.Player.CurrentCrystal;
-            _ctx.Sacrifice(shard);
-            _ctx.Queue.Process();
-            Assert.AreEqual(before + 1, _ctx.Player.CurrentCrystal);
+            SacrificeTestSupport.SacrificeByEffect(_ctx, shard);
+            Assert.IsTrue(shard.IsDead);
+            Assert.AreEqual(before, _ctx.Player.CurrentCrystal);
         }
 
         [Test]
@@ -1137,7 +1139,7 @@ namespace DarkLegion.Tests.EditMode
             _ctx.Queue.Process();
             Assert.IsTrue(fodder.IsDead);
             Assert.AreEqual(2, _ctx.Player.Deck.Hand.Count);
-            Assert.AreEqual(3 - 2 + 1, _ctx.Player.CurrentCrystal, "비용 2, 파편 희생 +1");
+            Assert.AreEqual(3 - 2, _ctx.Player.CurrentCrystal, "비용 2, 공통 희생 Crystal 없음 (RD08-D06, 기존 +1 기대 변경)");
         }
 
         // ---------- 데이터·강화 (리뷰 반영) ----------
@@ -1193,8 +1195,7 @@ namespace DarkLegion.Tests.EditMode
             _ctx.PlayCard(InHand("NEC_ACT_004", upgraded: true), e);
             _ctx.Queue.Process();
             Assert.AreEqual(48 - 19, e.CurrentHP, "19 − DEF 0");
-            _ctx.Sacrifice(a);
-            _ctx.Queue.Process();
+            Assert.AreEqual(PlayResult.Ok, SacrificeTestSupport.SacrificeByBloodRite(_ctx, a)); // 카드 JU 희생 (RD08-S01)
             Assert.AreEqual(hand + 3, _ctx.Player.Deck.Hand.Count, "DeathThisTurnDraw=3");
         }
 

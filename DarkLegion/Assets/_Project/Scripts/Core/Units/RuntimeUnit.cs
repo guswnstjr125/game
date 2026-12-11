@@ -308,12 +308,8 @@ namespace DarkLegion.Core
         public bool IsToken { get; }
         public override StaticContentId StaticDefinitionId =>
             new StaticContentId(IsToken ? StaticContentKind.Token : StaticContentKind.AllyMonster, DataId);
-        /// <summary>몬스터 레벨. 희생 Crystal의 기본값이다 (`13` §2.3). 해골 토큰은 Lv1 (`17` NEC_ACT_002).</summary>
+        /// <summary>몬스터 레벨. 해골 토큰은 Lv1 (`17` NEC_ACT_002). 희생 Crystal은 없다 (RD08-D06).</summary>
         public int Level { get; set; } = 1;
-        /// <summary>레벨과 다른 희생 Crystal (파편 +1, 수정 골렘 Lv2 +3).</summary>
-        public int? SacrificeCrystalOverride { get; set; }
-        /// <summary>희생이 예약되어 SacrificeAction을 기다리는 중. 같은 유닛을 두 번 희생하지 못하게 한다. 유닛은 그동안 필드에 있다.</summary>
-        public bool SacrificeReserved { get; internal set; }
         public bool IsSoulbound => Tags.Contains("Soulbound");
         /// <summary>커맨드 (D-27). 턴 시작에 공격으로 돌아간다.</summary>
         public UnitCommand Command { get; set; } = UnitCommand.Attack;
