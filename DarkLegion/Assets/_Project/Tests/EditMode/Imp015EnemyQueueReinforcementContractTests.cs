@@ -210,7 +210,14 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreSame(first, _ctx.Field.At(TeamType.Enemy, SlotPosition.Front));
             Assert.AreSame(second, _ctx.Field.At(TeamType.Enemy, SlotPosition.Middle));
             Assert.AreEqual(0, _ctx.Field.ReservedEnemySlotCount);
-            var trace = result.Events.Events.Where(e => e.Kind != BattleEventKind.JuStarted).ToArray();
+            var actual = result.Events.Events.Where(e => e.Kind != BattleEventKind.JuStarted).ToArray();
+            Assert.AreEqual(18, actual.Length);
+            var cardMove = actual[7];
+            Assert.AreEqual(BattleEventKind.CardMoved, cardMove.Kind);
+            Assert.AreEqual(ally.SourceCard.InstanceId, cardMove.CardInstanceId);
+            Assert.AreEqual(actual[6].Sequence, cardMove.CauseSequence);
+            Assert.AreEqual(actual[0].Sequence, cardMove.RootSequence);
+            var trace = actual.Where(e => e.Sequence != cardMove.Sequence).ToArray();
             CollectionAssert.AreEqual(new[]
             {
                 BattleEventKind.ActionExecuted, BattleEventKind.DamageApplied, BattleEventKind.DamageApplied,
@@ -227,7 +234,7 @@ namespace DarkLegion.Tests.EditMode
             {
                 null, 1, 1, 2, 3, 4, 5, 4, 5, 9, 9, 9, 10, 13, 6, 14, null
             }, trace.Select(e => e.CauseSequence.HasValue
-                ? (int?)(e.CauseSequence.Value - trace[0].Sequence + 1) : null).ToArray());
+                ? (int?)(Array.FindIndex(trace, parent => parent.Sequence == e.CauseSequence.Value) + 1) : null).ToArray());
             Assert.IsTrue(trace.Take(16).All(e => e.RootSequence == trace[0].Sequence));
         }
 
@@ -268,17 +275,23 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(result.Accepted);
             Assert.AreEqual(JudgmentResultCode.Ok, result.Events.ResultCode);
             var actualEvents = result.Events.Events.Where(e => e.Kind != BattleEventKind.JuStarted).ToArray();
-            Assert.AreEqual(24, actualEvents.Length);
+            Assert.AreEqual(25, actualEvents.Length);
+            // RD07-C11은 아군 칸 해제 직후 연결 카드의 이동을 기록한다.
+            var cardMove = actualEvents[7];
+            Assert.AreEqual(BattleEventKind.CardMoved, cardMove.Kind);
+            Assert.AreEqual(ally.SourceCard.InstanceId, cardMove.CardInstanceId);
+            Assert.AreEqual(actualEvents[6].Sequence, cardMove.CauseSequence);
+            Assert.AreEqual(actualEvents[0].Sequence, cardMove.RootSequence);
             // RD-10 §10은 표의 21번 피해가 소비한 Shield 변화도 별도 기록한다.
-            var absorption = actualEvents[20];
+            var absorption = actualEvents[21];
             Assert.AreEqual(BattleEventKind.StatusChanged, absorption.Kind);
             Assert.AreEqual(-2, absorption.DeltaValue);
             Assert.AreEqual(0, absorption.AfterValue);
             Assert.AreEqual(_ctx.Player.EntityId, absorption.TargetEntityId);
-            Assert.AreEqual(actualEvents[19].Sequence, absorption.CauseSequence);
+            Assert.AreEqual(actualEvents[20].Sequence, absorption.CauseSequence);
             Assert.AreEqual(actualEvents[0].Sequence, absorption.RootSequence);
 
-            var trace = actualEvents.Where(e => e.Sequence != absorption.Sequence).ToArray();
+            var trace = actualEvents.Where(e => e.Sequence != absorption.Sequence && e.Sequence != cardMove.Sequence).ToArray();
             CollectionAssert.AreEqual(new[]
             {
                 BattleEventKind.ActionExecuted, BattleEventKind.DamageApplied, BattleEventKind.DamageApplied,

@@ -192,16 +192,20 @@ namespace DarkLegion.Tests.EditMode
             {
                 c.Queue.EnqueueMain(new DamageAction { Source = enemy, Target = first, BaseDamage = 50 });
                 c.Queue.EnqueueMain(new DamageAction { Source = enemy, Target = first, BaseDamage = 50 });
+                c.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "DrawAfterDeath", next =>
+                {
+                    CollectionAssert.AreEqual(new[] { card }, next.Player.Deck.DiscardPile);
+                    CollectionAssert.AreEqual(new[] { card }, next.Player.Deck.Draw(1));
+                }));
             });
             var release = death.Events.Single(e => e.Kind == BattleEventKind.SlotReleased);
-            var move = death.Events.Single(e => e.Kind == BattleEventKind.CardMoved);
+            var move = death.Events.Single(e => e.Kind == BattleEventKind.CardMoved && e.DetailCode == "OnField>DiscardPile");
             Assert.AreEqual(release.Sequence + 1, move.Sequence);
             Assert.AreEqual(release.Sequence, move.CauseSequence);
             Assert.AreEqual(card.InstanceId, move.CardInstanceId);
             Assert.AreEqual("OnField>DiscardPile", move.DetailCode);
-            CollectionAssert.AreEqual(new[] { card }, _ctx.Player.Deck.DiscardPile);
-
-            CollectionAssert.AreEqual(new[] { card }, _ctx.Player.Deck.Draw(1));
+            Assert.Less(move.Sequence, death.Events.Single(e => e.Kind == BattleEventKind.DeckRecycled).Sequence);
+            CollectionAssert.AreEqual(new[] { card }, _ctx.Player.Deck.Hand);
             _ctx.Player.ResetCrystalForTurn();
             Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, null));
             _ctx.Queue.Process();
@@ -395,7 +399,14 @@ namespace DarkLegion.Tests.EditMode
         [TestCase(4, 0)]
         public void T7_35_T8_15_TokenCardRecordsRequestedAndActualPlacements(int occupied, int expected)
         {
-            for (int i = 0; i < occupied; i++) Ally("NEC_MON_001", (SlotPosition)i);
+            for (int i = 0; i < occupied; i++)
+            {
+                var pending = InHand("NEC_MON_001");
+                _ctx.Player.ResetCrystalForTurn();
+                Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(pending, null, (SlotPosition)i));
+            }
+            Assert.IsEmpty(_ctx.Allies, "일반 소환이 배치 전에 슬롯을 예약한다");
+            _ctx.Player.ResetCrystalForTurn();
             var card = InHand("NEC_ACT_002");
             var batch = _ctx.ExecuteJudgment(new JudgmentInputRecord("PlayCard"), c =>
                 Assert.AreEqual(PlayResult.Ok, c.PlayCard(card, null)), JudgmentInputKind.Player);
