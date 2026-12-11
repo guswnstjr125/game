@@ -44,6 +44,11 @@ namespace DarkLegion.Core
         /// </summary>
         public List<string> FusionRecipeIds;
         public bool IsFusionCard => FusionRecipeIds != null && FusionRecipeIds.Count > 0;
+        /// <summary>
+        /// 선택한 아군의 성장 특성을 활성화한다 (`RD-09` A-08, 성장의 씨앗). 활성화가 필요한 단계의 미활성 개체에만 효과가 있다.
+        /// 그 밖의 대상 효과(능력치·Shield)는 카드 동작(RD-15 콘텐츠)이 맡는다.
+        /// </summary>
+        public bool ActivatesEvolution;
         /// <summary>희귀도 C/U/R/L (`08` Cards_Master). 보상 희귀도 굴림에 쓴다 (D-49·D-75).</summary>
         public string Rarity = "";
         /// <summary>클래스 NEC/ELE/BEA/HOL/NEU (`08` Cards_Master).</summary>

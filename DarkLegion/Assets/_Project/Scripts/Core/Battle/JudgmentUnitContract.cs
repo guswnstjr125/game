@@ -146,7 +146,14 @@ namespace DarkLegion.Core
         /// <summary>융합 재료 이탈 (`RD-09` F08): 사망·희생이 아니다. Target = 전장 재료 개체(손패 재료면 null), CardInstanceId = 재료 카드(토큰이면 null).</summary>
         FusionMaterialRemoved = 38,
         /// <summary>융합 결과 생성 (`RD-09` §8): Target = 전장 결과 개체, 또는 CardInstanceId = 손패 결과 카드. DetailCode = 결과 정의.</summary>
-        FusionResultCreated = 39
+        FusionResultCreated = 39,
+        /// <summary>생존 진행 (`RD-09` E02·E03, §8): Target = 개체, DetailCode = "정의:단계:이전>이후 진행도", AfterValue = 새 진행도.</summary>
+        EvolutionProgressed = 40,
+        /// <summary>진화 전이 (`RD-09` §7·§8): Target = 같은 개체, DetailCode = "이전 정의>새 정의", AfterValue = 추첨 값(분기 경로만),
+        /// ResolutionReason = "Stage:이전>이후;Hp:현재/최대".</summary>
+        Evolved = 41,
+        /// <summary>성장 특성 활성화 (`RD-09` A-08): Target = 개체, CardInstanceId = 활성화 카드.</summary>
+        EvolutionActivated = 42
     }
 
     /// <summary>사건 원천 표시 (`RD-01` §4.3).</summary>
@@ -167,7 +174,9 @@ namespace DarkLegion.Core
         Revive = 12,
         Heal = 13,
         /// <summary>융합 Main (`RD-09` §4·§8).</summary>
-        Fusion = 14
+        Fusion = 14,
+        /// <summary>진화 Main (`RD-09` §6·§8, 단계 9 시스템 처리).</summary>
+        Evolution = 15
     }
 
     /// <summary>JU를 만든 입력 기록 (`RD-01` §4.3). 불변 값이며 시각·프레임·객체 주소를 담지 않는다.</summary>

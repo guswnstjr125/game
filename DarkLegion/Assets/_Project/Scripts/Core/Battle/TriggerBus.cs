@@ -325,6 +325,15 @@ namespace DarkLegion.Core
         }
 
         /// <summary>
+        /// 진화 전이 1회 (`RD-09` §7 R3-D): 이전 단계 능력 제거·새 단계 등록을 마친 뒤 발행한다. 주체는 같은 개체다.
+        /// 명시적 BEA·NEU 소유 진화 전용 효과만 이 사건에 등록한다. 소환·사망 사건이 아니다.
+        /// </summary>
+        internal void RaiseAllyEvolved(BattleContext ctx, RuntimeMonster m)
+        {
+            Dispatch(ctx, new TriggerEventInfo(TriggerEventKind.AllyEvolved, m));
+        }
+
+        /// <summary>
         /// 적 배치(충원 또는 소환) 완료 시 등장 효과를 Trigger 큐에 등록한다 (`RD05-F08` 4, `RD05-F11` ⑤).
         /// </summary>
         internal void RaiseEnemySpawned(BattleContext ctx, RuntimeEnemy enemy, bool isReinforcement, SlotPosition slot)
@@ -337,7 +346,7 @@ namespace DarkLegion.Core
         }
     }
 
-    public enum TriggerEventKind { UnitDied, AllySummoned, AllyAttacked, EnemyAttackHit, EnemySpawned, AllyRevived, AllyFused }
+    public enum TriggerEventKind { UnitDied, AllySummoned, AllyAttacked, EnemyAttackHit, EnemySpawned, AllyRevived, AllyFused, AllyEvolved }
 
     /// <summary>같은 사건에서의 등록 순서 분류 (`RD05-X07`): 처치 → 사망 → 그 밖.</summary>
     public enum TriggerEffectClass { Kill, Death, Other }

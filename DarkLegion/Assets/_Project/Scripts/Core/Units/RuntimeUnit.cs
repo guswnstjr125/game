@@ -31,7 +31,20 @@ namespace DarkLegion.Core
     public abstract class RuntimeUnit
     {
         public string UnitId { get; }
-        public string DataId { get; }
+        public string DataId { get; private set; }
+
+        /// <summary>
+        /// 진화 전이 (`RD-09` §7): 같은 개체·ID·카드 연결을 유지한 채 정의만 바꾼다. 새 정의의 기본 능력치를 쓰고
+        /// 적용 중인 수정치(강화·약화)는 그대로 둔다. 현재 HP는 유지하되 새 최대 HP를 넘는 부분만 상한을 적용한다 (U09-5).
+        /// </summary>
+        internal void ChangeDefinition(string dataId, int maxHp, int attack, int defense)
+        {
+            DataId = dataId;
+            MaxHP.BaseValue = maxHp;
+            Attack.BaseValue = attack;
+            Defense.BaseValue = defense;
+            if (CurrentHP > MaxHP.FinalValue) CurrentHP = MaxHP.FinalValue;
+        }
         public TeamType Team { get; }
         /// <summary>전투 세션 범위의 전장 개체 ID (`RD-03` §4, `RD-04` §4.3). 전투 배치·등록 시 발급된다.</summary>
         public BattleEntityId? EntityId { get; internal set; }
@@ -311,6 +324,17 @@ namespace DarkLegion.Core
         /// 배치 라운드에는 공격하지 않으며 재료가 될 수 없고 부활 대상이 아니다.
         /// </summary>
         public bool IsFusionResult { get; internal set; }
+        /// <summary>진화 단계 (`RD-09` E01·E03): 최초 배치 0, 전이마다 +1. 원래 카드에는 적지 않는다.</summary>
+        public int EvolutionStage { get; internal set; }
+        /// <summary>현재 단계의 생존 진행도 (E02). 전이하면 0에서 다시 시작한다.</summary>
+        public int EvolutionProgress { get; internal set; }
+        /// <summary>활성화가 필요한 성장 특성의 활성 여부 (A-08 어린 늑대). 같은 개체 중복 활성화 없음.</summary>
+        public bool EvolutionActivated { get; internal set; }
+        internal int? EvolutionActivatedRound { get; set; }
+        /// <summary>같은 전장 개체에서 실제 진화 사건이 일어난 이력 (R3-D "경험").</summary>
+        public bool HasEvolved { get; internal set; }
+        /// <summary>마지막 생존 판정 라운드. 같은 경계의 중복 증가를 막는다 (§8 RD-19 인계).</summary>
+        internal int? LastEvolutionCheckRound { get; set; }
         public override StaticContentId StaticDefinitionId =>
             new StaticContentId(IsToken ? StaticContentKind.Token : StaticContentKind.AllyMonster, DataId);
         /// <summary>몬스터 레벨. 해골 토큰은 Lv1 (`17` NEC_ACT_002). 희생 Crystal은 없다 (RD08-D06).</summary>
