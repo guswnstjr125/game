@@ -1685,6 +1685,17 @@ namespace DarkLegion.Core
             if (boss != null) Enemies.Add(boss);
         }
 
+        /// <summary>
+        /// 전장 개체를 퇴역시키고 그 원천의 구독 몫을 해제한다 (`RD-10` S03). 사망 경로면 이미 정해진 사망·처치 효과 구독은 남기고
+        /// 살아 있는 지속 구독만 해제한다. 비사망 제거(융합 재료 `RD-09` F08, 토큰 제거)는 사망 사건이 없으므로 원천 구독을 모두 해제한다.
+        /// 다른 원천의 구독과 대상의 독립 상태는 건드리지 않는다.
+        /// </summary>
+        internal void RetireUnitAndReleaseSources(RuntimeUnit unit)
+        {
+            Ids.RetireUnit(unit);
+            Triggers.ReleaseSource(unit, livingOnly: unit.IsDead);
+        }
+
         internal void RemoveUnit(RuntimeUnit unit)
         {
             RemoveUnitAndReleaseSlot(unit, out _, out _, out _);
@@ -1714,7 +1725,7 @@ namespace DarkLegion.Core
             {
                 reservedForReinforcement = Field.TryReserveEnemySlot(releasedSlot.Value);
             }
-            Ids.RetireUnit(unit);
+            RetireUnitAndReleaseSources(unit);
             bool removedFromList = unit is RuntimeMonster m ? Allies.Remove(m) : unit is RuntimeEnemy e && Enemies.Remove(e);
             if ((removedFromList || removedFromField) && !(unit is RuntimeMonster token && token.IsToken)
                 && !Graveyard.Contains(unit))

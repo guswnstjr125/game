@@ -54,6 +54,29 @@ namespace DarkLegion.Core
 
         public int ActiveSubscriptionCount => _subscriptions.Count;
 
+        /// <summary>
+        /// 원천 몫 해제 (`RD-10` §2 "고유 지속 능력·오라", S03; `RD-09` §7·R3-D). 이 원천 개체의 구독만 해제하고 다른 원천의 구독은 그대로 둔다.
+        /// <paramref name="livingOnly"/>면 사망·처치 효과 구독은 남긴다(사망 경로의 이미 정해진 사망·처치 효과는 RD-05가 처리).
+        /// <paramref name="definitionId"/>를 주면 그 능력/단계 키(등록 시점 원천 정의)로 등록된 구독만 해제한다 (진화 전이).
+        /// 해제는 결정적 등록 순서를 바꾸지 않으며 난수·사건을 만들지 않는다. 해제한 개수를 돌려준다.
+        /// </summary>
+        internal int ReleaseSource(RuntimeUnit source, bool livingOnly, string definitionId = null)
+        {
+            if (source == null) return 0;
+            int released = 0;
+            for (int i = _subscriptions.Count - 1; i >= 0; i--)
+            {
+                var sub = _subscriptions[i];
+                if (!ReferenceEquals(sub.Source, source)) continue;
+                if (livingOnly && (sub.EffectClass == TriggerEffectClass.Death || sub.EffectClass == TriggerEffectClass.Kill)) continue;
+                if (definitionId != null && sub.SourceDefinitionId != definitionId) continue;
+                sub.Deactivate();
+                _subscriptions.RemoveAt(i);
+                released++;
+            }
+            return released;
+        }
+
         /// <summary>전투 세션 종료 시 모든 트리거 구독과 레거시 이벤트 핸들러를 해제한다 (`IMP-009`, `RD-02` §8).</summary>
         internal void ClearAllSubscriptions()
         {
@@ -116,6 +139,7 @@ namespace DarkLegion.Core
 
         private static bool IsRegistrationQualified(BattleContext ctx, TriggerSubscription sub, TriggerEventInfo info)
         {
+            if (!IsSameAbilityStage(sub)) return false;
             switch (sub.EffectClass)
             {
                 case TriggerEffectClass.Kill:
@@ -132,7 +156,7 @@ namespace DarkLegion.Core
 
         private static bool IsExecutionQualified(BattleContext ctx, TriggerSubscription sub, TriggerEventInfo info)
         {
-            if (!sub.IsActive) return false;
+            if (!sub.IsActive || !IsSameAbilityStage(sub)) return false;
             switch (sub.EffectClass)
             {
                 case TriggerEffectClass.Death:
@@ -144,6 +168,12 @@ namespace DarkLegion.Core
                     return IsLivingSourceQualified(ctx, sub);
             }
         }
+
+        /// <summary>
+        /// 능력/단계 키 (`RD-10` §2, S03): 구독은 등록 시점 원천 정의의 능력이다. 같은 개체가 진화로 정의를 바꾸면 이전 단계 구독은 자격이 없다.
+        /// </summary>
+        private static bool IsSameAbilityStage(TriggerSubscription sub) =>
+            sub.Source == null || sub.SourceDefinitionId == null || sub.Source.DataId == sub.SourceDefinitionId;
 
         private static bool IsLivingSourceQualified(BattleContext ctx, TriggerSubscription sub)
         {
@@ -383,6 +413,8 @@ namespace DarkLegion.Core
         public RuntimeUnit Source { get; }
         /// <summary>구독 등록 시점의 출처 개체 ID (`FIX-014-03`: 부활로 새 EntityId를 받은 개체와 기존 구독을 구분).</summary>
         public BattleEntityId? SourceEntityId { get; }
+        /// <summary>구독 등록 시점의 출처 정의 = 능력/단계 키 (`RD-10` §2, S03). 진화 전이 뒤 이전 단계 구독을 구분한다.</summary>
+        public string SourceDefinitionId { get; }
         public bool IsActive { get; private set; } = true;
         internal System.Func<BattleContext, TriggerEventInfo, BattleAction> Handler { get; }
         internal int Ordinal { get; }
@@ -391,7 +423,7 @@ namespace DarkLegion.Core
         internal TriggerSubscription(TriggerBus owner, TriggerEventKind kind, TriggerEffectClass cls, RuntimeUnit source,
             System.Func<BattleContext, TriggerEventInfo, BattleAction> handler, int ordinal)
         {
-            Owner = owner; Kind = kind; EffectClass = cls; Source = source; SourceEntityId = source?.EntityId; Handler = handler; Ordinal = ordinal;
+            Owner = owner; Kind = kind; EffectClass = cls; Source = source; SourceEntityId = source?.EntityId; SourceDefinitionId = source?.DataId; Handler = handler; Ordinal = ordinal;
         }
 
         internal void Deactivate() => IsActive = false;

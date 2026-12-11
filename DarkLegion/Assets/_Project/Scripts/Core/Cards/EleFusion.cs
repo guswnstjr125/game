@@ -164,7 +164,7 @@ namespace DarkLegion.Core
             {
                 var entityId = m.EntityId;
                 context.Field.Remove(m, out var released, out _);
-                context.Ids.RetireUnit(m);
+                context.RetireUnitAndReleaseSources(m);
                 context.Allies.Remove(m);
                 int? removedSeq = Record(context, BattleEventKind.FusionMaterialRemoved, target: entityId,
                     card: m.SourceCard?.InstanceId, detail: released?.ToString(), reason: FusionRules.MaterialReason);
