@@ -90,7 +90,7 @@ namespace DarkLegion.Core
                 return PlayResult.UnknownCard;
             }
             int cost = play.Def.CostFor(play.Card.Upgraded);
-            if (ctx.Player.CurrentCrystal < cost) return PlayResult.NotEnoughCrystal;
+            if (!ctx.Player.CanPayCrystal(cost)) return PlayResult.NotEnoughCrystal;
 
             if (play.Def.Type == CardType.Monster)
             {

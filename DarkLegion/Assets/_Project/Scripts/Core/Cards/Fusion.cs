@@ -137,7 +137,7 @@ namespace DarkLegion.Core
             if (da.Level > MaxMaterialLevel) return FusionError.LevelCap;
             if (da.Soulbound || db.Soulbound) return FusionError.Soulbound;
             if (ctx.Player.FusionCharge < 1 && !ctx.Player.FreeFusionAvailable) return FusionError.NoCharge;
-            if (ctx.Player.CurrentCrystal < CostFor(da.Level)) return FusionError.NotEnoughCrystal;
+            if (!ctx.Player.CanPayCrystal(CostFor(da.Level))) return FusionError.NotEnoughCrystal;
             if (!HasAnyResult(ctx.Fusion, a.CardId, b.CardId, da.Level)) return FusionError.NoResult;
             return FusionError.None;
         }

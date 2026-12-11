@@ -186,7 +186,6 @@ namespace DarkLegion.Core
 
         /// <summary>1층 노드 1 희생 안내 전투 (D-32). 화면이 안내 3단계를 띄울지 판단한다 (#46).</summary>
         public bool IsTutorial { get; set; }
-        public int StartingCrystal { get; set; } = RuntimePlayer.DefaultMaxCrystal;
         public int MetaSacrifices { get; internal set; }
         internal int PendingDeathCrownDamage { get; set; }
         public int MetaExecuteKills { get; internal set; }
