@@ -330,11 +330,14 @@ namespace DarkLegion.Tests.EditMode
 
             reviveBattle.Queue.EnqueueMain(new DamageAction { Target = revivableAlly, BaseDamage = 20 });
             reviveBattle.Queue.Process();
-            Assert.IsFalse(revivableAlly.IsDead, "불사의 촛불로 부활해야 한다");
-            Assert.IsTrue(revivableAlly.EntityId.HasValue);
-            Assert.AreNotEqual(beforeDeathEntityId, revivableAlly.EntityId.Value, "부활한 개체는 새 전장 개체 ID를 받아야 한다");
+            // IMP-024B: 부활은 사망 개체를 되살리지 않고 같은 카드의 새 개체를 놓는다 (RD08-Z03).
+            Assert.IsTrue(revivableAlly.IsDead);
+            var revivedAlly = reviveBattle.Allies.Single(a => !a.IsDead && ReferenceEquals(a.SourceCard, reviveCard));
+            Assert.IsTrue(revivedAlly.EntityId.HasValue, "불사의 촛불로 부활해야 한다");
+            Assert.AreNotEqual(beforeDeathEntityId, revivedAlly.EntityId.Value, "부활한 개체는 새 전장 개체 ID를 받아야 한다");
             Assert.AreEqual(IdValidationError.RetiredOrRemoved, reviveBattle.Ids.ValidateEntityReference(beforeDeathEntityId).Error);
-            Assert.IsTrue(reviveBattle.Ids.ValidateUnitReference(revivableAlly, requireTargetable: true).IsValid);
+            Assert.IsTrue(reviveBattle.Ids.ValidateUnitReference(revivedAlly, requireTargetable: true).IsValid);
+            Assert.IsFalse(reviveBattle.Ids.ValidateUnitReference(revivableAlly, requireTargetable: true).IsValid, "이전 사망 개체 참조는 무효");
 
             // 슬롯 재사용 시 신규 EntityId 발급 (`RD04-S03`)
             var token = new RuntimeMonster("T1", "NEC_TOK_001", 3, 1, 0, sourceCard: null, isToken: true);

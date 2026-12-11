@@ -63,6 +63,10 @@ namespace DarkLegion.Core
         internal CardSacrificeSession SacrificeSession;
         /// <summary>이 카드가 이번 JU에 실제로 희생시킨 수. 카드별 보상은 이 값으로 계산한다 (`RD-08` §5.4 ③-d).</summary>
         public int ActualSacrifices => SacrificeSession?.ActualCount ?? 0;
+        /// <summary>
+        /// 사전 선택한 부활 대상 카드 인스턴스, 선택 순서 (`RD08-R03`·`R04`). 사망 개체가 아니라 카드로 고른다 (`RD08-V02`).
+        /// </summary>
+        public System.Collections.Generic.IReadOnlyList<RuntimeCard> ReviveTargets;
         public bool Upgraded => Card.Upgraded;
         public double P(string key, double fallback = 0) => Def.Param(key, Card.Upgraded, fallback);
     }
@@ -80,6 +84,8 @@ namespace DarkLegion.Core
         /// <summary>희생 수 [최소, 최대] (`RD08-S09`). 최대 0이면 희생 카드가 아니다. 최소 ≥ 1이면 희생 조건(필수)이다.</summary>
         public int SacrificeMin;
         public int SacrificeMax;
+        /// <summary>부활 대상 수 상한 (`RD08-R04`, 카드별). 0이면 부활 카드가 아니다. 1 이상이면 사전 선택 1~상한 장.</summary>
+        public int ReviveMax;
         public System.Action<BattleContext, CardPlay> Enqueue;
     }
 
@@ -101,7 +107,8 @@ namespace DarkLegion.Core
             var play = new CardPlay
             {
                 Card = request.Card, Target = request.Target, Position = request.Position,
-                ChosenCard = request.ChosenCard, SelectedAttackerOrAlly = request.SelectedAttackerOrAlly
+                ChosenCard = request.ChosenCard, SelectedAttackerOrAlly = request.SelectedAttackerOrAlly,
+                ReviveTargets = request.ReviveTargets
             };
             if (ctx.Player?.Deck?.ContainsInHand(play.Card) != true) return PlayResult.NotInHand;
             if (play.Card.BattleCardId.HasValue && !ctx.Ids.ValidateBattleCardReference(play.Card.BattleCardId.Value).IsValid)
@@ -120,6 +127,8 @@ namespace DarkLegion.Core
                 return PlayResult.InvalidTarget;
             var sacrificeResult = ValidateSacrifices(ctx, play, request, handler);
             if (sacrificeResult != PlayResult.Ok) return sacrificeResult;
+            var reviveResult = ValidateRevives(ctx, play, handler);
+            if (reviveResult != PlayResult.Ok) return reviveResult;
             if (play.Def.Type == CardType.Monster)
             {
                 if (play.Def.RequiresMonsterEffectHandler && handler == null && !MonsterEffects.Handles(play.Def.Id))
@@ -186,7 +195,11 @@ namespace DarkLegion.Core
                         // 기존 기회 포착의 같은 턴 재순환 금지는 콘텐츠 교체 전까지 유지한다.
                         card.DeferDiscardAfterUse = play.Def.Id == "NEU_ACT_001" && !card.HasEcho && !card.IsTemporary;
                         ctx.RecordKeywordMove(card, CardZone.Hand, "Use");
-                        handler.Enqueue(ctx, play);
+                        // RD08-R04: 선택 순서대로 대상마다 부활 Main. 대상 비용은 더하지 않는다 (U08-2·R05).
+                        if (play.ReviveTargets != null)
+                            foreach (var target in play.ReviveTargets)
+                                ctx.Queue.EnqueueMain(new ReviveAction { Card = target, ExpectedMark = target.DeathMark, Reviver = card });
+                        handler.Enqueue?.Invoke(ctx, play);
                     }
                     ctx.RecordCardPlayed(cost);
                 });
@@ -196,6 +209,25 @@ namespace DarkLegion.Core
                 ctx.Events.PopCause(sequence);
                 ctx.IsApplyingCardUse = false;
             }
+        }
+
+        /// <summary>
+        /// ① 부활 검증 (`RD08-R02`·`V01`): HOL 권한, 사전 선택 1~상한, 중복 없음, 모든 대상이 §10.2 조건, 빈 칸 ≥ 1.
+        /// 부활 카드가 아니면 부활 대상을 받지 않는다. 거부는 상태·난수·사건 변화 0이다 (`RD08-J02`).
+        /// </summary>
+        private static PlayResult ValidateRevives(BattleContext ctx, CardPlay play, CardHandler handler)
+        {
+            int max = handler?.ReviveMax ?? 0;
+            var picked = play.ReviveTargets;
+            if (max <= 0) return picked != null && picked.Count > 0 ? PlayResult.InvalidTarget : PlayResult.Ok;
+            if (!ClassAbilityRules.Allows(play.Def.Class, ClassAbility.Revive)) return PlayResult.InvalidDefinition;
+            if (play.Def.Type == CardType.Monster) return PlayResult.NotImplemented;
+            if (picked == null || picked.Count < 1 || picked.Count > max) return PlayResult.InvalidTarget;
+            var seen = new System.Collections.Generic.HashSet<RuntimeCard>();
+            foreach (var card in picked)
+                if (card == null || !seen.Add(card) || !ctx.CanReviveCard(card)) return PlayResult.InvalidTarget;
+            if (!ctx.Field.AutoAllySlot().HasValue) return PlayResult.InvalidTarget;
+            return PlayResult.Ok;
         }
 
         /// <summary>희생 수 [최소, 최대]: 정의 값이 있으면 정의, 없으면 카드 동작 (`RD08-S03`·`S09`).</summary>
@@ -325,9 +357,8 @@ namespace DarkLegion.Core
                 case CardTarget.SelectedFriendly:
                     return (target != null && target == ctx.Player && !target.IsDead) || TargetOk(ctx, CardTarget.SelectedAlly, target);
                 case CardTarget.OptionalAlly: return target == null || TargetOk(ctx, CardTarget.SelectedAlly, target);
-                case CardTarget.GraveyardAlly: return target is RuntimeMonster dead && ctx.CanReviveAlly(dead)
-                    && dead.EntityId.HasValue && dead.EntityId.Value.SessionId.Equals(ctx.SessionId)
-                    && dead.SourceCard.OwnerDeck == ctx.Player.Deck;
+                // RD08-V02: 부활 대상은 카드 인스턴스로 사전 선택한다(CardPlay.ReviveTargets). 사망 개체를 대상으로 받지 않는다.
+                case CardTarget.GraveyardAlly: return target == null;
                 default: return false;
             }
         }

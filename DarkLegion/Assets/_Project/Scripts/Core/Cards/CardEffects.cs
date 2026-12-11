@@ -128,7 +128,7 @@ namespace DarkLegion.Core
             {
                 foreach (var ally in c.Allies.Where(a => !a.IsDead))
                 {
-                    c.Heal(ally, Amount(p, "Heal"));
+                    c.Heal(ally, Amount(p, "Heal"), HealSrc(p));
                     Cleanse(ally, int.MaxValue);
                     bool wasInvincible = ally.Flags.Invincible;
                     ally.Flags.Invincible = true;
@@ -157,7 +157,7 @@ namespace DarkLegion.Core
                         BaseDamage = c.EffectiveAttack(attacker), IsAttack = true, Multiplier = p.P("AttackMultiplier") });
                     c.Queue.EnqueueMain(Fx("PredationHeal", x =>
                     {
-                        if (p.Target.IsDead) x.Heal(attacker, attacker.MaxHP.FinalValue);
+                        if (p.Target.IsDead) x.Heal(attacker, attacker.MaxHP.FinalValue, HealSrc(p));
                     }));
                 }
             },
@@ -271,7 +271,7 @@ namespace DarkLegion.Core
                     System.Math.Max(0, Amount(p, "AttackCountSet") - 1 - ((RuntimeMonster)p.Target).InherentMultiAttackBonus)),
             ["HOL_SKL_001"] = Effect(CardTarget.SelectedAlly, (c, p) =>
             {
-                c.Heal(p.Target, Amount(p, "Heal"));
+                c.Heal(p.Target, Amount(p, "Heal"), HealSrc(p));
                 Cleanse(p.Target, Amount(p, "Cleanse"));
             }, ClassAbility.CombatHeal),
             ["HOL_SKL_002"] = Effect(CardTarget.None, (c, p) =>
@@ -282,14 +282,11 @@ namespace DarkLegion.Core
             ["HOL_SKL_003"] = DamageAndStatus(StatusType.Weak, "Weak"),
             ["HOL_SKL_004"] = new CardHandler
             {
+                // 부활의 기도: 버린 더미의 사망 표식 카드 1장 부활. 부활 HP = 최대 HP (`RD08-Z04`, §15 #13 REPLACE: 기존 50% 폐기).
+                // 부활 Main은 CardPlayer가 ReviveTargets로 등록한다.
                 RequiredClassAbility = ClassAbility.Revive,
                 Target = CardTarget.GraveyardAlly,
-                Validate = (c, p) => c.CanReviveAlly(p.Target as RuntimeMonster),
-                Enqueue = (c, p) => c.Queue.EnqueueMain(Fx("PrayerOfRebirth", x =>
-                {
-                    var monster = (RuntimeMonster)p.Target;
-                    x.TryReviveAlly(monster, 1, clearEffects: true, maxHpRatio: p.P("ReviveHpRatio", 0.5));
-                }))
+                ReviveMax = 1
             },
             // ---- 스킬 ----
             ["NEC_SKL_001"] = new CardHandler
@@ -396,7 +393,7 @@ namespace DarkLegion.Core
                     c.Queue.EnqueueMain(Fx("LifeDrainHeal", x =>
                     {
                         var low = x.Allies.Where(a => !a.IsDead).OrderBy(a => a.CurrentHP).ThenBy(a => (int?)x.Field.PositionOf(a) ?? 9).FirstOrDefault();
-                        if (low != null) x.Heal(low, (int)System.Math.Floor(hit.LastDealt * p.P("HealRatio", 0.5)));
+                        if (low != null) x.Heal(low, (int)System.Math.Floor(hit.LastDealt * p.P("HealRatio", 0.5)), HealSrc(p));
                     }));
                 }
             },
@@ -500,6 +497,11 @@ namespace DarkLegion.Core
         }
 
         private static int Amount(CardPlay play, string key) => (int)play.P(key);
+
+        /// <summary>회복 사건의 원천 = 효과 소유자 (`RD-08` §13.2, RD08-H05).</summary>
+        internal static string HealSrc(CardPlay p) => p?.Card != null ? "Card:" + p.Card.CardId + "#" + p.Card.InstanceId : null;
+        internal static string HealSrc(RuntimeUnit owner) => owner == null ? null
+            : (owner.Team == TeamType.Enemy ? "Enemy:" : "Monster:") + owner.DataId + (owner.EntityId.HasValue ? "@" + owner.EntityId.Value.Sequence : "");
 
         private static CardHandler Effect(CardTarget target, System.Action<BattleContext, CardPlay> run,
             ClassAbility? requiredClassAbility = null) => new CardHandler
@@ -644,7 +646,7 @@ namespace DarkLegion.Core
                 {
                     var lowest = c.Allies.Where(a => !a.IsDead).OrderBy(a => a.CurrentHP)
                         .ThenBy(a => c.Field.PositionOf(a)).First();
-                    c.Heal(lowest, MonsterAmount(c, m, "OnTurnStart/Heal"));
+                    c.Heal(lowest, MonsterAmount(c, m, "OnTurnStart/Heal"), CardEffects.HealSrc(m));
                 }
                 if (m.DataId == "HOL_MON_008")
                     ShieldAllies(c, MonsterAmount(c, m, "OnTurnStart/GainShield"));
@@ -837,7 +839,7 @@ namespace DarkLegion.Core
                     break;
                 case "NEC_MON_013": // 식인 구울: 자신 HP 2 회복
                     int heal = Value(c, m, 2);
-                    Trigger(c, m, "CannibalHeal", x => x.Heal(m, heal));
+                    Trigger(c, m, "CannibalHeal", x => x.Heal(m, heal, CardEffects.HealSrc(m)));
                     break;
             }
         }
@@ -934,7 +936,7 @@ namespace DarkLegion.Core
                         foreach (var ally in x.Allies.Where(a => !a.IsDead).ToArray())
                         {
                             CardEffects.Cleanse(ally, int.MaxValue);
-                            x.Heal(ally, MonsterAmount(x, m, "OnSummon/CleanseAll+Heal"));
+                            x.Heal(ally, MonsterAmount(x, m, "OnSummon/CleanseAll+Heal"), CardEffects.HealSrc(m));
                         }
                     });
                     break;
@@ -944,7 +946,7 @@ namespace DarkLegion.Core
                         foreach (var ally in x.Allies.Where(a => !a.IsDead))
                         {
                             CardEffects.Cleanse(ally, int.MaxValue);
-                            x.Heal(ally, MonsterAmount(x, m, "OnSummon/CleanseAll+Heal"));
+                            x.Heal(ally, MonsterAmount(x, m, "OnSummon/CleanseAll+Heal"), CardEffects.HealSrc(m));
                         }
                     });
                     break;
@@ -1010,10 +1012,17 @@ namespace DarkLegion.Core
                 Trigger(c, "HungryGhoulDeath", x =>
                 {
                     var others = x.Allies.Where(a => a != dm && !a.IsDead).ToList();
-                    if (others.Count > 0) x.Heal(others[x.Random.Next(0, others.Count)], heal);
+                    if (others.Count > 0) x.Heal(others[x.Random.Next(0, others.Count)], heal, CardEffects.HealSrc(dm));
                 });
             }
         }
+
+        /// <summary>
+        /// 대천사 부활 1회는 원본 카드 인스턴스 기준이다 (RD-08 §12.2 A-08: 사망·재소환·부활로 한도를 초기화하지 않는다).
+        /// 부활은 새 개체이므로(RD08-Z03) 개체 표시와 함께 전투 안의 카드 기록을 본다.
+        /// </summary>
+        private static bool ArchangelUsed(BattleContext c, RuntimeMonster angel) =>
+            angel.ArchangelRevivalUsed || (angel.SourceCard != null && c.ArchangelRevivalUsedCards.Contains(angel.SourceCard.InstanceId));
 
         private static void OnDied(BattleContext c, RuntimeUnit dead, bool isSacrifice)
         {
@@ -1021,8 +1030,8 @@ namespace DarkLegion.Core
             if (!isSacrifice && !dm.IsToken)
             {
                 var angels = new List<RuntimeMonster>();
-                if (dm.DataId == "HOL_MON_012" && !dm.ArchangelRevivalUsed) angels.Add(dm);
-                foreach (var a in c.Allies.Where(a => a != dm && a.DataId == "HOL_MON_012" && !a.IsDead && !a.ArchangelRevivalUsed)
+                if (dm.DataId == "HOL_MON_012" && !ArchangelUsed(c, dm)) angels.Add(dm);
+                foreach (var a in c.Allies.Where(a => a != dm && a.DataId == "HOL_MON_012" && !a.IsDead && !ArchangelUsed(c, a))
                     .OrderBy(a => a.EntityId.HasValue ? a.EntityId.Value.Sequence : int.MaxValue))
                 {
                     angels.Add(a);
@@ -1032,8 +1041,13 @@ namespace DarkLegion.Core
                     var capturedAngel = angel;
                     Trigger(c, "ArchangelRevive", x =>
                     {
-                        if (capturedAngel.ArchangelRevivalUsed || !x.CanReviveAlly(dm)) return;
-                        if (x.TryReviveAlly(dm, 5, clearEffects: false)) capturedAngel.ArchangelRevivalUsed = true;
+                        if (ArchangelUsed(x, capturedAngel) || !x.CanReviveAlly(dm)) return;
+                        // 기존 충돌 콘텐츠 (RD-08 §15 #14, RD-15 정리 대상): HP 5 유지, 실행은 공통 부활 Main.
+                        if (x.TryReviveAlly(dm, 5))
+                        {
+                            capturedAngel.ArchangelRevivalUsed = true;
+                            if (capturedAngel.SourceCard != null) x.ArchangelRevivalUsedCards.Add(capturedAngel.SourceCard.InstanceId);
+                        }
                     });
                 }
             }
@@ -1048,7 +1062,7 @@ namespace DarkLegion.Core
             {
                 var capturedAlly = ally;
                 if (capturedAlly.DataId == "NEC_MON_012")
-                    Trigger(c, capturedAlly, "AllyDeathHeal", x => x.Heal(capturedAlly, MonsterAmount(x, capturedAlly, "OnAllyDeath/Heal")));
+                    Trigger(c, capturedAlly, "AllyDeathHeal", x => x.Heal(capturedAlly, MonsterAmount(x, capturedAlly, "OnAllyDeath/Heal"), CardEffects.HealSrc(capturedAlly)));
                 if (capturedAlly.DataId == "NEC_MON_005") // 아군 사망마다 ATK +1, 최대 +4 (희생·토큰 포함, D-61)
                 {
                     Trigger(c, capturedAlly, "WraithRage", x =>

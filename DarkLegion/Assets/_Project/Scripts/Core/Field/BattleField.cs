@@ -416,24 +416,6 @@ namespace DarkLegion.Core
                 context.Ids.RecordMove(unit.EntityId.Value, to);
         }
 
-        internal SlotPosition? ReviveSlot(RuntimeMonster monster)
-        {
-            if (monster.LastDeathPosition.HasValue)
-            {
-                int i = (int)monster.LastDeathPosition.Value;
-                if (i >= 0 && i < AllySlotCount && IsAllyFree(i)) return monster.LastDeathPosition;
-            }
-            return AutoAllySlot();
-        }
-
-        internal bool RestoreRevivedAlly(RuntimeMonster monster, SlotPosition position, BattleContext context)
-        {
-            int index = (int)position;
-            if (index < 0 || index >= AllySlotCount || !IsAllyFree(index)) return false;
-            Put(index, monster, context, BattleEntityOrigin.Revive);
-            return true;
-        }
-
         /// <summary>SummonAction이 부른다: 예약한 칸에 유닛을 놓고 전투 개체 ID를 발급·등록한다.</summary>
         internal void Put(int index, RuntimeUnit unit, BattleContext context, BattleEntityOrigin? originOverride = null)
         {

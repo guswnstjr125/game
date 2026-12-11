@@ -336,7 +336,12 @@ namespace DarkLegion.Core
         }
         /// <summary>현재 라운드에서 기본 공격 자격이 있는지 (`RD05-R10`).</summary>
         public bool CanBasicAttack(int currentRound) =>
-            HasImmediateAttack || SpawnRound < currentRound;
+            !(RevivedRound.HasValue && RevivedRound.Value >= currentRound)
+            && (HasImmediateAttack || SpawnRound < currentRound);
+        /// <summary>
+        /// 부활 라운드 (`RD08-Z05`). 그 라운드에는 즉시 공격 능력이 있어도 기본 공격 자격이 없다 (추가 공격 포함). 다음 라운드부터 일반 규칙.
+        /// </summary>
+        public int? RevivedRound { get; internal set; }
         /// <summary>공격 1회 소비. 남은 횟수가 없으면 false.</summary>
         public bool TryConsumeAttack()
         {

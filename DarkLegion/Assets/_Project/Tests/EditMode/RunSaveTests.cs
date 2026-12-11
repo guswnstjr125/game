@@ -92,10 +92,11 @@ namespace DarkLegion.Tests.EditMode
             for (int i = 0; i < 27; i++) RunFlow.CompleteNode(run);
             var checkpoint = SaveJson.Write(RunSave.Capture(run, RunSavePhase.BattleEntry));
 
+            // IMP-024B: 부활은 사망 개체를 되살리지 않고 같은 카드의 새 개체를 놓는다 (RD08-Z03). 부활 여부는 같은 카드의 살아 있는 개체로 본다.
             var original = RunBattle.Start(run, data);
-            Assert.IsFalse(KillSummonedMonster(original).IsDead);
+            Assert.IsTrue(KillSummonedMonsterAndCheckRevived(original));
             var replay = RunBattle.Start(RunSave.Restore(SaveJson.Read(checkpoint)), data);
-            Assert.IsFalse(KillSummonedMonster(replay).IsDead);
+            Assert.IsTrue(KillSummonedMonsterAndCheckRevived(replay));
 
             Assert.AreEqual(BattleOutcome.Victory, original.EvaluateOutcome(80, 0));
             RunBattle.Finish(run, original);
@@ -106,9 +107,9 @@ namespace DarkLegion.Tests.EditMode
             var restored = RunSave.Restore(store.LoadRun());
             Assert.AreEqual("F4-N2", restored.CurrentNodeId);
             Assert.IsTrue(restored.RelicUsedThisRun["REL_RARE_001"]);
-            Assert.IsTrue(KillSummonedMonster(RunBattle.Start(restored, data)).IsDead);
+            Assert.IsFalse(KillSummonedMonsterAndCheckRevived(RunBattle.Start(restored, data)));
 
-            RuntimeMonster KillSummonedMonster(BattleContext battle)
+            bool KillSummonedMonsterAndCheckRevived(BattleContext battle)
             {
                 battle.StartPlayerTurn();
                 Assert.AreEqual(PlayResult.Ok, battle.PlayCard(battle.Player.Deck.Hand.Single(), null, SlotPosition.Front));
@@ -116,7 +117,8 @@ namespace DarkLegion.Tests.EditMode
                 var ally = (RuntimeMonster)battle.Field.At(TeamType.Player, SlotPosition.Front);
                 battle.Queue.EnqueueMain(new DamageAction { Target = ally, BaseDamage = 99, IsStatusTick = true });
                 battle.Queue.Process();
-                return ally;
+                Assert.IsTrue(ally.IsDead);
+                return battle.Allies.Any(a => !a.IsDead && ReferenceEquals(a.SourceCard, ally.SourceCard));
             }
         }
 
@@ -716,19 +718,23 @@ namespace DarkLegion.Tests.EditMode
             battle.Queue.Process();
             Assert.IsTrue(first.IsDead);
             var prayer = battle.Player.Deck.Hand.Single(card => card.CardId == "HOL_SKL_004");
-            Assert.AreEqual(PlayResult.Ok, battle.PlayCard(prayer, first));
+            // IMP-024B: 부활은 사망 개체를 되살리지 않고 같은 카드의 새 개체를 놓는다 (RD08-Z03). 부활 대상은 카드로 고른다 (RD08-V02).
+            Assert.AreEqual(PlayResult.Ok, battle.PlayCard(new CardPlay { Card = prayer, ReviveTargets = new[] { first.SourceCard } }));
             battle.Queue.Process();
-            Assert.IsFalse(first.IsDead);
-            Assert.AreEqual(0, first.Statuses.Stacks(StatusType.Burn));
-            Assert.AreEqual(5, battle.EffectiveAttack(first));
+            Assert.IsTrue(first.IsDead);
+            var revivedFirst = battle.Allies.Single(a => !a.IsDead && ReferenceEquals(a.SourceCard, first.SourceCard));
+            Assert.AreEqual(0, revivedFirst.Statuses.Stacks(StatusType.Burn));
+            // IMP-024B: 부활 개체는 새 개체라 이전 개체가 받은 이번 턴 시작 보너스를 잇지 않는다 (RD08-Z03·Z04, 기존 5).
+            // 다음 턴 시작에는 살아 있는 아군으로 다시 받는다 (아래 5). 유물 코드는 바꾸지 않았다.
+            Assert.AreEqual(3, battle.EffectiveAttack(revivedFirst));
 
             battle.EndTurn();
-            Assert.AreEqual(3, battle.EffectiveAttack(first));
+            Assert.AreEqual(3, battle.EffectiveAttack(revivedFirst));
             Assert.AreEqual(3, battle.EffectiveAttack(late));
             battle.StartPlayerTurn();
-            Assert.AreEqual(1, first.Statuses.Stacks(StatusType.Burn));
+            Assert.AreEqual(1, revivedFirst.Statuses.Stacks(StatusType.Burn));
             Assert.AreEqual(1, late.Statuses.Stacks(StatusType.Burn));
-            Assert.AreEqual(5, battle.EffectiveAttack(first));
+            Assert.AreEqual(5, battle.EffectiveAttack(revivedFirst));
             Assert.AreEqual(5, battle.EffectiveAttack(late));
         }
 

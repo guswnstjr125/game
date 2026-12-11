@@ -753,29 +753,31 @@ namespace DarkLegion.Tests.EditMode
                     EventSource = BattleEventSource.EnemyAction
                 }));
 
-            Assert.IsFalse(angel.IsDead, "대천사가 부활하여 살아 있어야 한다");
-            Assert.AreEqual(5, angel.CurrentHP);
-            Assert.AreNotEqual(firstId, angel.EntityId.Value, "부활 개체는 새 BattleEntityId를 발급받아야 한다 (RD05-X14)");
-            var secondId = angel.EntityId.Value;
+            // IMP-024B: 부활은 사망 개체를 되살리지 않고 같은 카드의 새 개체를 놓는다 (RD08-Z03). 기존 목적은 새 개체(revived)로 검증한다.
+            Assert.IsTrue(angel.IsDead, "사망 개체는 되살리지 않는다 (RD08-Z03)");
+            var revived = _ctx.Allies.Single(a => !a.IsDead && ReferenceEquals(a.SourceCard, angel.SourceCard));
+            Assert.AreEqual(5, revived.CurrentHP);
+            Assert.AreNotEqual(firstId, revived.EntityId.Value, "부활 개체는 새 BattleEntityId를 발급받아야 한다 (RD05-X14)");
+            var secondId = revived.EntityId.Value;
             Assert.AreEqual(0, _ctx.ActiveJuDeathRecords.Count, "JU-1 종료 후 이전 사망 기록은 비워져야 한다");
             Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(ju1).IsValid);
 
             // JU-2: 재사망 + 출처 사망 취소 진단이 JU-2의 새 사망 확정 사건과 연결됨
-            _ctx.Triggers.Register(TriggerEventKind.EnemyAttackHit, TriggerEffectClass.Other, angel, (c, info) =>
+            _ctx.Triggers.Register(TriggerEventKind.EnemyAttackHit, TriggerEffectClass.Other, revived, (c, info) =>
                 new EffectAction(BattleActionType.Trigger, "AngelOnHitAfterRevive", _ => { }));
 
             var ju2 = _ctx.ExecuteJudgment(
-                new JudgmentInputRecord("KillAngelTwice", enemy.EntityId, angel.EntityId),
+                new JudgmentInputRecord("KillAngelTwice", enemy.EntityId, revived.EntityId),
                 c => c.Queue.EnqueueMain(new DamageAction
                 {
                     Source = enemy,
-                    Target = angel,
+                    Target = revived,
                     BaseDamage = 10,
                     IsDirectAttack = true,
                     EventSource = BattleEventSource.DirectAttack
                 }));
 
-            Assert.IsTrue(angel.IsDead);
+            Assert.IsTrue(revived.IsDead);
             var secondDeathEv = ju2.Events.Single(e => e.Kind == BattleEventKind.UnitDied && e.TargetEntityId == secondId);
             var cancelledEv = ju2.Events.Single(e => e.Kind == BattleEventKind.Diagnostic && e.DetailCode == "Cancelled:AngelOnHitAfterRevive");
             Assert.AreEqual(secondDeathEv.Sequence, cancelledEv.CauseSequence, "재사망 취소 진단은 JU-2의 새 사망 확정 사건과 연결되어야 한다");
@@ -803,22 +805,28 @@ namespace DarkLegion.Tests.EditMode
                         BaseDamage = 10,
                         EventSource = BattleEventSource.EnemyAction
                     });
-                    // Main 2: 부활한 대천사를 같은 JU 안에서 다시 처치
-                    c.Queue.EnqueueMain(new DamageAction
+                    // Main 2: 부활한 대천사(같은 카드의 새 개체, IMP-024B RD08-Z03)를 같은 JU 안에서 다시 처치
+                    c.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "KillRevivedAngel", x =>
                     {
-                        Source = enemy,
-                        Target = angel,
-                        BaseDamage = 10,
-                        EventSource = BattleEventSource.EnemyAction
-                    });
-                    c.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "SnapshotDeathRecords", x =>
-                    {
-                        recordedCountAtEndOfJu = x.ActiveJuDeathRecords.Count;
-                        secondIdCaptured = angel.EntityId;
+                        var revivedNow = x.Allies.Single(a => !a.IsDead && ReferenceEquals(a.SourceCard, angel.SourceCard));
+                        secondIdCaptured = revivedNow.EntityId;
+                        x.Queue.EnqueueMain(new DamageAction
+                        {
+                            Source = enemy,
+                            Target = revivedNow,
+                            BaseDamage = 10,
+                            EventSource = BattleEventSource.EnemyAction
+                        });
+                        // 재처치 Main 뒤에서 JU 끝 사망 기록을 본다
+                        x.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "SnapshotDeathRecords", y =>
+                        {
+                            recordedCountAtEndOfJu = y.ActiveJuDeathRecords.Count;
+                        }));
                     }));
                 });
 
             Assert.IsTrue(angel.IsDead);
+            Assert.IsFalse(_ctx.Allies.Any(a => !a.IsDead && ReferenceEquals(a.SourceCard, angel.SourceCard)), "부활 개체도 재사망");
             Assert.IsNotNull(secondIdCaptured);
             Assert.AreNotEqual(firstId, secondIdCaptured.Value);
             Assert.AreEqual(2, recordedCountAtEndOfJu, "같은 JU 안에서 부활 후 재사망하면 서로 다른 EntityId로 2건의 사망 기록이 남는다");
@@ -1284,8 +1292,10 @@ namespace DarkLegion.Tests.EditMode
                 }));
 
             Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(batch).IsValid);
-            Assert.IsFalse(angel.IsDead, "대천사가 자가 부활해야 한다");
-            Assert.AreEqual(5, angel.CurrentHP);
+            // IMP-024B: 부활은 사망 개체를 되살리지 않고 같은 카드의 새 개체를 놓는다 (RD08-Z03). 기존 목적은 새 개체(revived)로 검증한다.
+            Assert.IsTrue(angel.IsDead);
+            var revived = _ctx.Allies.Single(a => !a.IsDead && ReferenceEquals(a.SourceCard, angel.SourceCard));
+            Assert.AreEqual(5, revived.CurrentHP, "대천사가 자가 부활해야 한다");
             Assert.IsFalse(_ctx.RelicUsedThisRun.TryGetValue("REL_RARE_001", out bool used) && used,
                 "대천사가 불멸의 양초보다 먼저 부활해 유물 소비를 아껴야 한다");
             Assert.AreEqual(handBefore + 2, _ctx.Player.Deck.Hand.Count, "영혼 추출 드로우 감시 정상 발동");
@@ -1383,14 +1393,15 @@ namespace DarkLegion.Tests.EditMode
             _ctx.ExecuteJudgment(
                 new JudgmentInputRecord("KillAngelFirstSub", enemy2.EntityId, angel.EntityId),
                 c => c.Queue.EnqueueMain(new DamageAction { Source = enemy2, Target = angel, BaseDamage = 10, EventSource = BattleEventSource.EnemyAction }));
-            Assert.IsFalse(angel.IsDead);
+            // IMP-024B: 부활은 사망 개체를 되살리지 않고 같은 카드의 새 개체를 놓는다 (RD08-Z03). 기존 목적은 새 개체(revived)로 검증한다.
+            var revivedSub = _ctx.Allies.Single(a => !a.IsDead && ReferenceEquals(a.SourceCard, angel.SourceCard));
             Assert.AreEqual(1, oldEntityDeathSubFires, "1차 사망 시 해당 EntityId 구독은 1회 발동한다");
 
             // 2차 사망 (부활 후 새 EntityId): 옛 EntityId에 묶인 구독은 다시 발동하지 않아야 한다
             _ctx.ExecuteJudgment(
-                new JudgmentInputRecord("KillAngelSecondSub", enemy2.EntityId, angel.EntityId),
-                c => c.Queue.EnqueueMain(new DamageAction { Source = enemy2, Target = angel, BaseDamage = 10, EventSource = BattleEventSource.EnemyAction }));
-            Assert.IsTrue(angel.IsDead);
+                new JudgmentInputRecord("KillAngelSecondSub", enemy2.EntityId, revivedSub.EntityId),
+                c => c.Queue.EnqueueMain(new DamageAction { Source = enemy2, Target = revivedSub, BaseDamage = 10, EventSource = BattleEventSource.EnemyAction }));
+            Assert.IsTrue(revivedSub.IsDead);
             Assert.AreEqual(1, oldEntityDeathSubFires, "부활로 새 EntityId를 받은 개체의 재사망에 이전 EntityId의 사망 구독이 재발동해서는 안 된다");
         }
 
@@ -1445,10 +1456,13 @@ namespace DarkLegion.Tests.EditMode
                 }));
 
             Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(b2).IsValid);
-            Assert.IsFalse(angel.IsDead, "이전 사망의 지연 DeathAction이 방금 부활한 개체를 제거해서는 안 된다");
-            Assert.AreNotEqual(firstId, angel.EntityId.Value);
-            Assert.AreEqual(SlotPosition.Back, _ctx.Field.PositionOf(angel));
-            Assert.IsTrue(_ctx.Allies.Contains(angel));
+            // IMP-024B: 부활은 사망 개체를 되살리지 않고 같은 카드의 새 개체를 놓는다 (RD08-Z03). 기존 목적은 새 개체(revived)로 검증한다.
+            var revived = _ctx.Allies.Single(a => !a.IsDead && ReferenceEquals(a.SourceCard, angelCard));
+            Assert.IsFalse(revived.IsDead, "이전 사망의 지연 DeathAction이 방금 부활한 개체를 제거해서는 안 된다");
+            Assert.AreNotEqual(firstId, revived.EntityId.Value);
+            // IMP-024B: 부활 칸 = 배치 순서의 첫 빈 칸 (RD08-Z01). Front는 살아 있는 아군이므로 Middle.
+            Assert.AreEqual(SlotPosition.Middle, _ctx.Field.PositionOf(revived));
+            Assert.IsTrue(_ctx.Allies.Contains(revived));
             Assert.AreEqual(CardZone.OnField, angelCard.Zone, "부활한 개체의 카드가 지연 DeathAction으로 버린 더미에 중복 이동해서는 안 된다");
             Assert.AreEqual(1, deathEffectCount, "사망 효과가 중복 등록·실행되어서는 안 된다");
             Assert.AreEqual(1, b2.Events.Count(e => e.Kind == BattleEventKind.UnitDied));
@@ -1474,38 +1488,39 @@ namespace DarkLegion.Tests.EditMode
                     EventSource = BattleEventSource.EnemyAction
                 }));
 
-            Assert.IsFalse(angel.IsDead);
+            // IMP-024B: 부활은 사망 개체를 되살리지 않고 같은 카드의 새 개체를 놓는다 (RD08-Z03). 기존 목적은 새 개체(revived)로 검증한다.
+            var revived = _ctx.Allies.Single(a => !a.IsDead && ReferenceEquals(a.SourceCard, angelCard));
             Assert.AreEqual(CardZone.OnField, angelCard.Zone);
-            var secondId = angel.EntityId.Value;
+            var secondId = revived.EntityId.Value;
             Assert.AreNotEqual(firstId, secondId);
             Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(ju1).IsValid);
 
             // JU-2: 재사망 + 중복 DeathAction 추가 투입 → 재사망도 정확히 1회만 처리되고 이전 EntityId와 구분됨
             int secondDeathTrigger = 0;
-            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, angel, (c, info) =>
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, revived, (c, info) =>
                 new EffectAction(BattleActionType.Trigger, "SecondLifeDeath", _ => secondDeathTrigger++));
 
             var ju2 = _ctx.ExecuteJudgment(
-                new JudgmentInputRecord("SecondDeathWithDupGuard", enemy.EntityId, angel.EntityId),
+                new JudgmentInputRecord("SecondDeathWithDupGuard", enemy.EntityId, revived.EntityId),
                 c =>
                 {
                     c.Queue.EnqueueMain(new DamageAction
                     {
                         Source = enemy,
-                        Target = angel,
+                        Target = revived,
                         BaseDamage = 10,
                         EventSource = BattleEventSource.EnemyAction
                     });
                     c.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "DuplicateSecondDeath", x =>
                     {
-                        x.Queue.EnqueueDeath(new DeathAction { Unit = angel });
+                        x.Queue.EnqueueDeath(new DeathAction { Unit = revived });
                     }));
                 });
 
-            Assert.IsTrue(angel.IsDead);
+            Assert.IsTrue(revived.IsDead);
             Assert.AreEqual(CardZone.DiscardPile, angelCard.Zone);
             Assert.AreEqual(1, secondDeathTrigger);
-            Assert.AreEqual(1, _ctx.Graveyard.Count(u => ReferenceEquals(u, angel)));
+            Assert.AreEqual(1, _ctx.Graveyard.Count(u => ReferenceEquals(u, revived)));
             Assert.AreEqual(1, ju2.Events.Count(e => e.Kind == BattleEventKind.UnitDied && e.TargetEntityId == secondId));
             Assert.AreEqual(0, ju2.Events.Count(e => e.Kind == BattleEventKind.UnitDied && e.TargetEntityId == firstId));
             Assert.AreEqual(1, ju2.Events.Count(e => e.Kind == BattleEventKind.SlotReleased && e.TargetEntityId == secondId));

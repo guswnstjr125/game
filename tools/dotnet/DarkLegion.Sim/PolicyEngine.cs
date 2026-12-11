@@ -768,7 +768,10 @@ namespace DarkLegion.Sim
 
         bool Play(BattleContext ctx, RuntimeCard card, RuntimeUnit target, SlotPosition? position, RuntimeCard chosen, bool summon)
         {
-            var result = ctx.PlayCard(card, target, position, chosen);
+            // RD08-V02: 부활 카드는 사망 개체가 아니라 그 개체의 카드(사망 표식)를 사전 선택한다.
+            var result = CardEffects.For(card.CardId)?.ReviveMax > 0 && target is RuntimeMonster corpse
+                ? ctx.PlayCard(new CardPlay { Card = card, ReviveTargets = new[] { corpse.SourceCard } })
+                : ctx.PlayCard(card, target, position, chosen);
             if (result != PlayResult.Ok)
             {
                 Reject(card.CardId);

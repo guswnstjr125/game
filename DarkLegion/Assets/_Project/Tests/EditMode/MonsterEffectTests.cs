@@ -37,6 +37,13 @@ namespace DarkLegion.Tests.EditMode
             return _ctx.EndPlayerTurn();
         }
 
+        /// <summary>그 카드의 살아 있는 부활 개체 (부활은 같은 카드의 새 개체, RD08-Z03).</summary>
+        private RuntimeMonster RevivedFrom(RuntimeCard card) => _ctx.Allies.SingleOrDefault(a => !a.IsDead && ReferenceEquals(a.SourceCard, card));
+
+        /// <summary>부활 카드 사용: 사망 개체가 아니라 그 카드(사망 표식)를 사전 선택한다 (RD08-V02·R03).</summary>
+        private PlayResult PlayRevive(RuntimeCard prayer, RuntimeMonster corpse) =>
+            _ctx.PlayCard(new CardPlay { Card = prayer, ReviveTargets = new[] { corpse.SourceCard } });
+
         private RuntimeCard InHand(string cardId, bool upgraded = false)
         {
             var card = _ctx.Cards.Get(cardId).CreateCard(++_id, upgraded);
@@ -64,9 +71,11 @@ namespace DarkLegion.Tests.EditMode
 
         // ---------- 1단계 32장 픽스처 (D-44) ----------
 
-        [TestCase(false, 8)]
-        [TestCase(true, 5)]
-        public void BloodSeal_BothRevivalPathsPreserveMaxHpWithoutReapplying(bool archangel, int revivedHp)
+        // IMP-024B: 융합 결과는 부활 대상이 아니다 (RD-08 §10.2 #3, F43). 기존 "부활 시 MaxHP 재적용 없음" 대신
+        // 두 부활 경로(부활의 기도·대천사) 모두 융합 결과를 되살리지 않음을 확인한다. MaxHP 1회 적용 검증은 그대로 둔다.
+        [TestCase(false)]
+        [TestCase(true)]
+        public void BloodSeal_FusionResultIsNotRevivedByEitherPath(bool archangel)
         {
             UseFullCardCatalog();
             _ctx.Relics.Add("REL_BOSS_3F");
@@ -95,20 +104,21 @@ namespace DarkLegion.Tests.EditMode
             fused.MaxHP.AdditiveModifier += 4;
             fused.Statuses.Apply(StatusType.Burn, 1, _ctx);
             KillAlly(fused);
+            Assert.IsTrue(fused.IsDead);
+            Assert.IsNull(card.DeathMark, "융합 결과에는 사망 표식이 없다");
+            Assert.IsFalse(_ctx.CanReviveCard(card));
+            Assert.IsFalse(_ctx.CanReviveAlly(fused));
             if (!archangel)
             {
                 var prayer = InHand("HOL_SKL_004");
-                Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(prayer, fused));
-                _ctx.Queue.Process();
+                _ctx.Player.CurrentCrystal = 3;
+                Assert.AreEqual(PlayResult.InvalidTarget, PlayRevive(prayer, fused));
+                Assert.AreEqual(3, _ctx.Player.CurrentCrystal);
+                Assert.AreEqual(CardZone.Hand, prayer.Zone);
             }
 
-            Assert.AreSame(fused, _ctx.Field.At(TeamType.Player, SlotPosition.Front));
-            Assert.AreEqual(CardZone.OnField, card.Zone);
-            Assert.AreEqual(archangel ? 19 : 15, fused.MaxHP.FinalValue);
-            Assert.AreEqual(revivedHp, fused.CurrentHP);
-            Assert.AreEqual(archangel ? 5 : 3, fused.Attack.FinalValue);
-            // RD-10 S03(승인): 부활 개체는 이전 상태를 상속하지 않는다. 대천사 경로도 Burn 0 (이전 기대값 1은 레거시).
-            Assert.AreEqual(0, fused.Statuses.Stacks(StatusType.Burn));
+            Assert.IsNull(RevivedFrom(card));
+            Assert.AreEqual(CardZone.DiscardPile, card.Zone);
         }
 
         [TestCase("HOL_MON_011", true, false, 45, true)]
@@ -170,17 +180,22 @@ namespace DarkLegion.Tests.EditMode
             ally.Attack.AdditiveModifier += 2;
 
             KillAlly(ally);
-            Assert.AreSame(ally, _ctx.Field.At(TeamType.Player, SlotPosition.Middle));
-            Assert.AreEqual(1, ally.CurrentHP);
-            Assert.AreEqual(3, ally.Attack.FinalValue);
-            Assert.AreEqual(0, ally.Statuses.Stacks(StatusType.Burn));
-            Assert.AreEqual(0, ally.ExtraActionsThisTurn);
+            // IMP-024B: 부활은 사망 개체를 되살리지 않고 같은 카드의 새 개체를 배치 순서의 첫 빈 칸에 놓는다 (RD08-Z01·Z03).
+            Assert.IsTrue(ally.IsDead);
+            var revived = RevivedFrom(card);
+            Assert.AreSame(revived, _ctx.Field.At(TeamType.Player, SlotPosition.Front));
+            Assert.AreEqual(1, revived.CurrentHP);
+            Assert.AreEqual(3, revived.Attack.FinalValue);
+            Assert.AreEqual(0, revived.Statuses.Stacks(StatusType.Burn));
+            Assert.AreEqual(0, revived.ExtraActionsThisTurn);
             Assert.AreEqual(CardZone.OnField, card.Zone);
+            Assert.AreNotEqual(ally.EntityId, revived.EntityId);
             CollectionAssert.DoesNotContain(_ctx.Graveyard, ally);
             Assert.IsTrue(_ctx.RelicUsedThisRun["REL_RARE_001"]);
 
-            KillAlly(ally);
-            Assert.IsTrue(ally.IsDead);
+            KillAlly(revived);
+            Assert.IsTrue(revived.IsDead);
+            Assert.IsNull(RevivedFrom(card));
             Assert.AreEqual(CardZone.DiscardPile, card.Zone);
         }
 
@@ -191,16 +206,20 @@ namespace DarkLegion.Tests.EditMode
             _ctx.Relics.Add("REL_RARE_001");
             RelicEffects.Attach(_ctx);
             var angel = Summon("HOL_MON_012", SlotPosition.Back);
+            var card = angel.SourceCard;
 
             KillAlly(angel);
-            Assert.AreEqual(5, angel.CurrentHP);
+            // IMP-024B: 부활은 사망 개체를 되살리지 않고 같은 카드의 새 개체를 배치 순서의 첫 빈 칸에 놓는다 (RD08-Z01·Z03).
+            var first = RevivedFrom(card);
+            Assert.AreEqual(5, first.CurrentHP);
             Assert.IsFalse(_ctx.RelicUsedThisRun.TryGetValue("REL_RARE_001", out bool used) && used);
-            KillAlly(angel);
-            Assert.AreSame(angel, _ctx.Field.At(TeamType.Player, SlotPosition.Back));
-            Assert.AreEqual(1, angel.CurrentHP);
+            KillAlly(first);
+            var second = RevivedFrom(card);
+            Assert.AreSame(second, _ctx.Field.At(TeamType.Player, SlotPosition.Front));
+            Assert.AreEqual(1, second.CurrentHP, "대천사 부활 1회는 원본 카드 기준이라 두 번째는 촛불이 부활시킨다");
             Assert.IsTrue(_ctx.RelicUsedThisRun["REL_RARE_001"]);
-            KillAlly(angel);
-            Assert.IsTrue(angel.IsDead);
+            KillAlly(second);
+            Assert.IsNull(RevivedFrom(card));
         }
 
         [Test]
@@ -241,7 +260,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(_ctx.RelicUsedThisRun.TryGetValue("REL_RARE_001", out bool used) && used);
 
             KillAlly(later);
-            Assert.AreEqual(1, later.CurrentHP);
+            // IMP-024B: 부활은 사망 개체를 되살리지 않고 같은 카드의 새 개체를 배치 순서의 첫 빈 칸에 놓는다 (RD08-Z01·Z03).
+            Assert.AreEqual(1, RevivedFrom(later.SourceCard).CurrentHP);
             Assert.IsTrue(_ctx.RelicUsedThisRun["REL_RARE_001"]);
         }
 
@@ -722,17 +742,20 @@ namespace DarkLegion.Tests.EditMode
             _ctx.Queue.EnqueueMain(new DamageAction { Source = _ctx.Player, Target = ally, BaseDamage = ally.CurrentHP + 100, IgnoreDefense = true, IgnoreShield = true });
             _ctx.Queue.Process();
         }
-        [TestCase("NEC_MON_001", 10, 5)] [TestCase("NEU_MON_003", 11, 6)] [TestCase("NEU_MON_005", 1, 1)]
-        public void PrayerOfRebirth_UsesCeilingHalfAndPreservesSameRuntimeCard(string id, int maxHp, int expectedHp)
+        // IMP-024B: 부활 HP = 최대 HP (RD08-Z04, RD-08 §15 #13 REPLACE: 기존 50%·올림 폐기). 같은 카드 인스턴스 1회 이동은 유지.
+        [TestCase("NEC_MON_001", 10)] [TestCase("NEU_MON_003", 11)] [TestCase("NEU_MON_005", 1)]
+        public void PrayerOfRebirth_RevivesNewEntityAtMaxHpAndPreservesSameRuntimeCard(string id, int maxHp)
         {
             UseFullCardCatalog(); var ally = Summon(id, SlotPosition.Front); var source = ally.SourceCard; KillAlly(ally);
             var prayer = InHand("HOL_SKL_004"); _ctx.Player.CurrentCrystal = 3;
-            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(prayer, ally)); _ctx.Queue.Process();
-            Assert.AreEqual(expectedHp, ally.CurrentHP, "ceil(" + maxHp + "/2)"); Assert.IsFalse(ally.IsDead);
+            Assert.AreEqual(PlayResult.Ok, PlayRevive(prayer, ally)); _ctx.Queue.Process();
+            var revived = RevivedFrom(source);
+            Assert.AreEqual(maxHp, revived.CurrentHP, "최대 HP"); Assert.IsTrue(ally.IsDead);
+            Assert.AreNotEqual(ally.EntityId, revived.EntityId, "새 전장 개체 ID");
             Assert.AreEqual(2, _ctx.Player.CurrentCrystal, "부활 성공은 Crystal 1을 소비한다");
-            Assert.AreEqual(SlotPosition.Front, _ctx.Field.PositionOf(ally));
+            Assert.AreEqual(SlotPosition.Front, _ctx.Field.PositionOf(revived));
             Assert.AreSame(source, _ctx.Player.Deck.OnField.Single(c => c.InstanceId == source.InstanceId));
-            Assert.IsFalse(_ctx.Graveyard.Contains(ally)); Assert.IsFalse(_ctx.Player.Deck.DiscardPile.Contains(source));
+            Assert.IsFalse(_ctx.Graveyard.Contains(ally)); Assert.IsFalse(_ctx.Player.Deck.DiscardPile.Contains(source)); Assert.IsNull(source.DeathMark);
             Assert.AreEqual(CardZone.ExhaustPile, prayer.Zone);
         }
         [Test]
@@ -746,27 +769,34 @@ namespace DarkLegion.Tests.EditMode
             ally.MaxHP.AdditiveModifier = 2; ally.MaxHP.MultiplicativeModifier = 1.2f;
             KillAlly(ally); ally.Flags.Invincible = ally.Flags.Frozen = true;
             Summon("NEC_MON_001", SlotPosition.Front); var prayer = InHand("HOL_SKL_004"); _ctx.Player.CurrentCrystal = 3;
-            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(prayer, ally)); _ctx.Queue.Process();
+            Assert.AreEqual(PlayResult.Ok, PlayRevive(prayer, ally)); _ctx.Queue.Process();
+            // IMP-024B: 부활은 사망 개체를 되살리지 않고 같은 카드의 새 개체를 배치 순서의 첫 빈 칸에 놓는다 (RD08-Z01·Z03). 부활 HP = 최대 HP (Z04).
+            var revived = RevivedFrom(ally.SourceCard);
             // Front 점유 → 최소 빈 칸 Middle (RD04-S08 / IMP-010)
-            Assert.AreEqual(SlotPosition.Middle, _ctx.Field.PositionOf(ally)); Assert.AreEqual(6, ally.CurrentHP, "ceil(11 × 0.5), after temporary MaxHP modifiers clear");
-            Assert.AreEqual(11, ally.MaxHP.FinalValue);
-            Assert.AreEqual(0, ally.Shield); Assert.IsFalse(ally.Statuses.Has(StatusType.Poison));
-            Assert.IsFalse(ally.Statuses.Has(StatusType.Weak)); Assert.IsFalse(ally.Statuses.Has(StatusType.Vulnerable));
-            Assert.IsFalse(ally.Statuses.Has(StatusType.Bind)); Assert.IsFalse(ally.Statuses.Has(StatusType.Stun));
-            Assert.IsFalse(ally.Statuses.Has(StatusType.Taunt)); Assert.IsFalse(ally.Flags.Invincible); Assert.IsFalse(ally.Flags.Frozen);
-            Assert.AreEqual(0, ally.Attack.AdditiveModifier); Assert.IsFalse(_ctx.Graveyard.Contains(ally));
+            Assert.AreEqual(SlotPosition.Middle, _ctx.Field.PositionOf(revived)); Assert.AreEqual(11, revived.CurrentHP, "최대 HP, 이전 임시 MaxHP 보정 없음");
+            Assert.AreEqual(11, revived.MaxHP.FinalValue);
+            Assert.AreEqual(0, revived.Shield); Assert.IsFalse(revived.Statuses.Has(StatusType.Poison));
+            Assert.IsFalse(revived.Statuses.Has(StatusType.Weak)); Assert.IsFalse(revived.Statuses.Has(StatusType.Vulnerable));
+            Assert.IsFalse(revived.Statuses.Has(StatusType.Bind)); Assert.IsFalse(revived.Statuses.Has(StatusType.Stun));
+            Assert.IsFalse(revived.Statuses.Has(StatusType.Taunt)); Assert.IsFalse(revived.Flags.Invincible); Assert.IsFalse(revived.Flags.Frozen);
+            Assert.AreEqual(0, revived.Attack.AdditiveModifier); Assert.IsTrue(ally.IsDead); Assert.IsFalse(_ctx.Graveyard.Contains(ally));
         }
         [Test]
         public void PrayerOfRebirth_TheSameMonsterCanDieAgainAndReturnWithAnotherCard()
         {
             UseFullCardCatalog(); var ally = Summon("NEU_MON_003", SlotPosition.Front); KillAlly(ally);
             var first = InHand("HOL_SKL_004"); var second = InHand("HOL_SKL_004"); _ctx.Player.CurrentCrystal = 3;
-            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(first, ally)); _ctx.Queue.Process();
-            KillAlly(ally);
-            Assert.IsTrue(_ctx.Graveyard.Contains(ally));
+            Assert.AreEqual(PlayResult.Ok, PlayRevive(first, ally)); _ctx.Queue.Process();
+            // IMP-024B: 부활은 사망 개체를 되살리지 않고 같은 카드의 새 개체를 배치 순서의 첫 빈 칸에 놓는다 (RD08-Z01·Z03). 재사망하면 표식이 새로 붙어 다시 부활 대상이 된다 (Z07).
+            var firstLife = RevivedFrom(ally.SourceCard);
+            KillAlly(firstLife);
+            Assert.IsTrue(_ctx.Graveyard.Contains(firstLife));
             Assert.IsTrue(_ctx.Player.Deck.DiscardPile.Contains(ally.SourceCard));
-            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(second, ally)); _ctx.Queue.Process();
-            Assert.IsFalse(ally.IsDead); Assert.AreEqual(6, ally.CurrentHP);
+            Assert.AreEqual(firstLife.EntityId, ally.SourceCard.DeathMark.LastEntityId);
+            Assert.AreEqual(PlayResult.InvalidTarget, _ctx.PlayCard(second, ally), "사망 개체를 대상으로 받지 않는다");
+            Assert.AreEqual(PlayResult.Ok, PlayRevive(second, firstLife)); _ctx.Queue.Process();
+            var secondLife = RevivedFrom(ally.SourceCard);
+            Assert.AreEqual(11, secondLife.CurrentHP);
             Assert.AreEqual(2, _ctx.Player.Deck.ExhaustPile.Count(c => c.CardId == "HOL_SKL_004"));
             Assert.AreEqual(1, _ctx.Player.Deck.OnField.Count(c => c.InstanceId == ally.SourceCard.InstanceId));
         }
@@ -778,12 +808,13 @@ namespace DarkLegion.Tests.EditMode
             Summon("NEC_MON_001", SlotPosition.Front); Summon("NEC_MON_006", SlotPosition.Middle);
             Summon("NEC_MON_008", SlotPosition.Back); Summon("NEC_MON_001", SlotPosition.Extra1);
             var prayer = InHand("HOL_SKL_004"); _ctx.Player.CurrentCrystal = 3;
-            Assert.AreEqual(PlayResult.InvalidTarget, _ctx.PlayCard(prayer, ally)); Assert.AreEqual(3, _ctx.Player.CurrentCrystal);
+            Assert.AreEqual(PlayResult.InvalidTarget, PlayRevive(prayer, ally)); Assert.AreEqual(3, _ctx.Player.CurrentCrystal);
             Assert.AreEqual(CardZone.Hand, prayer.Zone); Assert.IsTrue(ally.IsDead); Assert.IsTrue(_ctx.Graveyard.Contains(ally));
         }
         // IMP-024A: 희생 Crystal +2가 RD08-D06으로 없어져 비부활 경로 기대 Crystal이 2씩 줄었다 (기존 4·5).
-        [TestCase(false, false, 2, 9)]
-        [TestCase(false, true, 3, 9)]
+        // IMP-024B: 부활의 기도 경로 부활 HP = 최대 HP 18 (RD08-Z04, 기존 9 = 50%). 대천사(기존 충돌 콘텐츠)는 5 유지.
+        [TestCase(false, false, 2, 18)]
+        [TestCase(false, true, 3, 18)]
         [TestCase(true, false, 3, 5)]
         public void Revival_ClearsFrenzyButPreservesTwinSerpentAttacks(
             bool archangel, bool upgradedPrayer, int expectedCrystal, int expectedHp)
@@ -809,22 +840,24 @@ namespace DarkLegion.Tests.EditMode
                 SacrificeTestSupport.SacrificeByEffect(_ctx, serpent); // 효과 희생 (RD08-S01·S11)
                 Assert.AreEqual(3, _ctx.Player.CurrentCrystal, "공통 희생 Crystal 없음 (RD08-D06)");
                 var prayer = InHand("HOL_SKL_004", upgraded: upgradedPrayer);
-                Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(prayer, serpent));
+                Assert.AreEqual(PlayResult.Ok, PlayRevive(prayer, serpent));
                 _ctx.Queue.Process();
                 CollectionAssert.AreEqual(new[] { prayer }, _ctx.Player.Deck.ExhaustPile);
             }
 
+            // IMP-024B: 부활은 사망 개체를 되살리지 않고 같은 카드의 새 개체를 배치 순서의 첫 빈 칸에 놓는다 (RD08-Z01·Z03).
+            var revived = RevivedFrom(serpent.SourceCard);
             Assert.AreEqual(expectedCrystal, _ctx.Player.CurrentCrystal);
-            Assert.AreSame(serpent, _ctx.Field.At(TeamType.Player, SlotPosition.Front));
+            Assert.AreSame(revived, _ctx.Field.At(TeamType.Player, SlotPosition.Front));
             Assert.AreEqual(CardZone.OnField, serpent.SourceCard.Zone);
             Assert.IsTrue(serpent.SourceCard.Upgraded);
-            Assert.AreEqual(18, serpent.MaxHP.FinalValue);
-            Assert.AreEqual(expectedHp, serpent.CurrentHP);
+            Assert.AreEqual(18, revived.MaxHP.FinalValue);
+            Assert.AreEqual(expectedHp, revived.CurrentHP);
 
             int attacks = 0;
             _ctx.Triggers.AllyAttacked += (_, attacker, target, killed) =>
             {
-                if (attacker == serpent) attacks++;
+                if (attacker == revived) attacks++;
             };
             EndRoundNow();
             Assert.AreEqual(2, attacks, "부활한 턴에는 고유 공격 횟수만 유지");
@@ -843,8 +876,9 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(ally.Statuses.Has(StatusType.Weak)); Assert.IsFalse(ally.Statuses.Has(StatusType.Vulnerable));
             Assert.IsFalse(ally.Statuses.Has(StatusType.Bind)); Assert.IsFalse(ally.Statuses.Has(StatusType.Stun));
             Assert.IsTrue(ally.Statuses.Has(StatusType.Taunt)); Assert.AreEqual(3, ally.Shield);
-            var source = ally.SourceCard; KillAlly(ally); Assert.IsFalse(ally.IsDead); Assert.AreEqual(5, ally.CurrentHP);
-            Assert.AreEqual(SlotPosition.Front, _ctx.Field.PositionOf(ally)); Assert.AreSame(source, _ctx.Player.Deck.OnField.Single(c => c.InstanceId == source.InstanceId));
+            // IMP-024B: 부활은 사망 개체를 되살리지 않고 같은 카드의 새 개체를 배치 순서의 첫 빈 칸에 놓는다 (RD08-Z01·Z03).
+            var source = ally.SourceCard; KillAlly(ally); Assert.IsTrue(ally.IsDead); var revived = RevivedFrom(source); Assert.AreEqual(5, revived.CurrentHP);
+            Assert.AreEqual(SlotPosition.Front, _ctx.Field.PositionOf(revived)); Assert.AreSame(source, _ctx.Player.Deck.OnField.Single(c => c.InstanceId == source.InstanceId));
             Assert.IsFalse(_ctx.Graveyard.Contains(ally)); var second = Summon("NEC_MON_006", SlotPosition.Middle); KillAlly(second); Assert.IsTrue(second.IsDead);
         }
         [Test]
@@ -861,15 +895,18 @@ namespace DarkLegion.Tests.EditMode
             ally.CurrentHP = 4;
             EnemyAi.Execute(_ctx, boss, hit);
             _ctx.Queue.Process();
-            Assert.IsFalse(ally.IsDead);
-            Assert.AreEqual(5, ally.CurrentHP);
-            Assert.AreEqual(SlotPosition.Middle, _ctx.Field.PositionOf(ally));
+            // IMP-024B: 부활은 사망 개체를 되살리지 않고 같은 카드의 새 개체를 배치 순서의 첫 빈 칸에 놓는다 (RD08-Z01·Z03). Front가 비어 있으므로 Front.
+            Assert.IsTrue(ally.IsDead);
+            var revived = RevivedFrom(card);
+            Assert.AreEqual(5, revived.CurrentHP);
+            Assert.AreEqual(SlotPosition.Front, _ctx.Field.PositionOf(revived));
             Assert.AreSame(card, _ctx.Player.Deck.OnField.Single(c => c.InstanceId == card.InstanceId));
 
-            ally.CurrentHP = 4;
+            revived.CurrentHP = 2;
             EnemyAi.Execute(_ctx, boss, hit);
             _ctx.Queue.Process();
-            Assert.IsTrue(ally.IsDead);
+            Assert.IsTrue(revived.IsDead, "대천사의 다른 아군 부활은 1회");
+            Assert.IsNull(RevivedFrom(card));
         }
 
         [Test]
@@ -887,18 +924,21 @@ namespace DarkLegion.Tests.EditMode
             angel.CurrentHP = 8;
             EnemyAi.Execute(_ctx, boss, hit);
             _ctx.Queue.Process();
-            Assert.IsFalse(angel.IsDead);
-            Assert.AreEqual(5, angel.CurrentHP);
+            // IMP-024B: 부활은 사망 개체를 되살리지 않고 같은 카드의 새 개체를 배치 순서의 첫 빈 칸에 놓는다 (RD08-Z01·Z03). 대천사 1회 한도는 원본 카드 기준 (RD-08 §12.2).
+            Assert.IsTrue(angel.IsDead);
+            var revived = RevivedFrom(card);
+            Assert.AreEqual(5, revived.CurrentHP);
             Assert.IsTrue(angel.ArchangelRevivalUsed);
-            Assert.AreEqual(SlotPosition.Back, _ctx.Field.PositionOf(angel));
+            Assert.AreEqual(SlotPosition.Front, _ctx.Field.PositionOf(revived));
             Assert.AreSame(card, _ctx.Player.Deck.OnField.Single(c => c.InstanceId == card.InstanceId));
             Assert.IsFalse(_ctx.Graveyard.Contains(angel));
 
-            angel.CurrentHP = 8;
+            revived.CurrentHP = 2;
             EnemyAi.Execute(_ctx, boss, hit);
             _ctx.Queue.Process();
-            Assert.IsTrue(angel.IsDead);
-            Assert.AreEqual(1, _ctx.Graveyard.Count(m => ReferenceEquals(m, angel)));
+            Assert.IsTrue(revived.IsDead);
+            Assert.IsNull(RevivedFrom(card), "같은 원본 카드의 대천사 자가 부활은 1회");
+            Assert.AreEqual(1, _ctx.Graveyard.Count(m => ReferenceEquals(m, revived)));
         }
 
         [Test]
@@ -908,8 +948,9 @@ namespace DarkLegion.Tests.EditMode
             KillAlly(sacrificed, true); Assert.IsTrue(sacrificed.IsDead);
             var token = MonsterFactory.Token(4, 2, 0); Assert.AreEqual(SummonResult.Placed, _ctx.Field.TrySummonAlly(token, SlotPosition.Middle, _ctx));
             _ctx.Queue.Process(); KillAlly(token); Assert.IsTrue(token.IsDead);
-            KillAlly(angel); Assert.IsFalse(angel.IsDead, "D-61 has no owner-alive restriction"); Assert.AreEqual(5, angel.CurrentHP);
-            Assert.AreEqual(SlotPosition.Back, _ctx.Field.PositionOf(angel));
+            // IMP-024B: 부활은 사망 개체를 되살리지 않고 같은 카드의 새 개체를 배치 순서의 첫 빈 칸에 놓는다 (RD08-Z01·Z03).
+            KillAlly(angel); var revived = RevivedFrom(angel.SourceCard); Assert.IsNotNull(revived, "D-61 has no owner-alive restriction"); Assert.AreEqual(5, revived.CurrentHP);
+            Assert.AreEqual(SlotPosition.Front, _ctx.Field.PositionOf(revived));
         }
     }
 }
