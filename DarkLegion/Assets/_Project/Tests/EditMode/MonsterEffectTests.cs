@@ -519,23 +519,24 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void NEC_MON_009_CorpseEater_ReturnsMonsterFromExhaustPile()
+        public void NEC_MON_009_CorpseEater_CannotReturnMonsterFromExhaustPile()
         {
             var skill = Exhausted("NEC_SKL_003");
             var mon = Exhausted("NEC_MON_001");
             Summon("NEC_MON_009", SlotPosition.Back);
-            Assert.AreEqual(CardZone.Hand, mon.Zone);
-            Assert.AreEqual(CardZone.ExhaustPile, skill.Zone, "Monster 카드만");
+            Assert.AreEqual(CardZone.ExhaustPile, mon.Zone);
+            Assert.AreEqual(CardZone.ExhaustPile, skill.Zone);
         }
 
         [Test]
-        public void NEC_MON_009_CorpseEater_OnlyOneOfSeveral()
+        public void NEC_MON_009_CorpseEater_NoExhaustCandidateConsumesRng()
         {
             var a = Exhausted("NEC_MON_001");
             var b = Exhausted("NEC_MON_006");
+            long rng = _ctx.Random.ConsumedCount;
             Summon("NEC_MON_009", SlotPosition.Back);
-            Assert.AreEqual(1, new[] { a, b }.Count(c => c.Zone == CardZone.Hand));
-            Assert.AreEqual(1, _ctx.Player.Deck.ExhaustPile.Count);
+            CollectionAssert.AreEqual(new[] { a, b }, _ctx.Player.Deck.ExhaustPile);
+            Assert.AreEqual(rng, _ctx.Random.ConsumedCount);
         }
 
         [Test]
@@ -548,7 +549,7 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void NEC_MON_009_CorpseEater_FullHand_GoesToDiscard()
+        public void NEC_MON_009_CorpseEater_FullHand_CardStaysExhausted()
         {
             var mon = Exhausted("NEC_MON_001");
             for (int i = 0; i < 10; i++) InHand("NEC_SKL_003");
@@ -556,7 +557,7 @@ namespace DarkLegion.Tests.EditMode
             var m = MonsterFactory.FromCard(_ctx, _ctx.Cards.Get("NEC_MON_009"), null);
             Assert.AreEqual(SummonResult.Placed, _ctx.Field.TrySummonAlly(m, SlotPosition.Back, _ctx));
             _ctx.Queue.Process();
-            Assert.AreEqual(CardZone.DiscardPile, mon.Zone, "손패 10장이면 버린 더미로 (D-30)");
+            Assert.AreEqual(CardZone.ExhaustPile, mon.Zone);
         }
 
         // ---------- 모방 슬라임 (D-70) ----------

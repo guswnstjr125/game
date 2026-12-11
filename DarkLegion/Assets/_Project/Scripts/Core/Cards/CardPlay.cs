@@ -79,6 +79,10 @@ namespace DarkLegion.Core
         public static PlayResult Play(BattleContext ctx, CardPlay play)
             => Play(ctx, play, bridgeLegacyChoice: false);
 
+        internal static int ResolveCost(RuntimeCard card, CardDefinition definition)
+            => card.HasEcho || card.IsTemporary ? System.Math.Max(0, card.Cost)
+                : definition?.CostFor(card.Upgraded) ?? card.Cost;
+
         internal static PlayResult Play(BattleContext ctx, CardPlay play, bool bridgeLegacyChoice)
         {
             if (ctx.IsReadOnlyCallback || ctx.BlocksNormalInput || ctx.State != BattleState.PlayerPhase) return PlayResult.InvalidPhase;
@@ -89,7 +93,7 @@ namespace DarkLegion.Core
                 ctx.Log($"[Card] unknown card id {play.Card.CardId}");
                 return PlayResult.UnknownCard;
             }
-            int cost = play.Def.CostFor(play.Card.Upgraded);
+            int cost = ResolveCost(play.Card, play.Def);
             if (!ctx.Player.CanPayCrystal(cost)) return PlayResult.NotEnoughCrystal;
 
             if (play.Def.Type == CardType.Monster)
@@ -104,7 +108,8 @@ namespace DarkLegion.Core
             if (!TargetOk(ctx, handler.Target, play.Target)) return PlayResult.InvalidTarget;
             if (handler.Validate != null && !handler.Validate(ctx, play)) return PlayResult.InvalidTarget;
 
-            if (bridgeLegacyChoice && handler.OpensLegacyChoice && !ctx.Events.HasActiveJu)
+            bool recordsKeywordLifetime = play.Card.HasEcho || play.Card.IsTemporary;
+            if (!ctx.Events.HasActiveJu && (recordsKeywordLifetime || (bridgeLegacyChoice && handler.OpensLegacyChoice)))
             {
                 var input = new JudgmentInputRecord("PlayCard", ctx.Player.EntityId, play.Target?.EntityId, play.Card.InstanceId);
                 ctx.ExecuteJudgment(input, battle => ApplyNonMonster(battle, play, handler, cost), JudgmentInputKind.Player);
@@ -118,14 +123,25 @@ namespace DarkLegion.Core
 
         private static void ApplyNonMonster(BattleContext ctx, CardPlay play, CardHandler handler, int cost)
         {
+            if (play.Card.HasEcho || play.Card.IsTemporary)
+                ctx.RecordKeywordUse(play.Card, cost, play.Target);
             ctx.Player.TrySpendCrystal(cost);
             var deck = ctx.Player.Deck;
-            bool deferDiscard = play.Def.Id == "NEU_ACT_001";
+            bool deferDiscard = play.Def.Id == "NEU_ACT_001" && !play.Card.HasEcho && !play.Card.IsTemporary;
             play.Card.ExhaustOnUse = play.Def.Exhaust;
             if (deferDiscard) deck.MoveAfterUse(play.Card, isMonster: false, deferDiscard: true);
             else deck.BeginUse(play.Card);
-            ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.Skill, CardInstanceId = play.Card.InstanceId },
-                () => handler.Enqueue(ctx, play));
+            var useSequence = play.Card.KeywordUseSequence;
+            if (useSequence.HasValue) ctx.Events.PushCause(useSequence.Value);
+            try
+            {
+                ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.Skill, CardInstanceId = play.Card.InstanceId },
+                    () => handler.Enqueue(ctx, play));
+            }
+            finally
+            {
+                if (useSequence.HasValue) ctx.Events.PopCause(useSequence.Value);
+            }
             ctx.RecordCardPlayed(cost);
             if (!ctx.Events.HasActiveJu && !ctx.Queue.IsProcessing && !ctx.Queue.HasPendingActions && !ctx.BlocksNormalInput)
                 deck.FinishUses();

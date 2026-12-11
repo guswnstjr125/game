@@ -28,6 +28,7 @@ namespace DarkLegion.Core
         public int NextEventSequence { get; private set; } = 1;
         public bool HasActiveJu => _activeJuId.HasValue;
         internal JudgmentUnitId? ActiveJuId => _activeJuId;
+        internal int? ActiveInputEventSequence => HasActiveJu ? _activeJuEvents[0].Sequence : (int?)null;
         public bool IsDeliveringToSink { get; private set; }
         public int? CurrentCauseSequence => _causeStack.Count > 0 ? (int?)_causeStack.Peek() : null;
         internal bool ContainsEventInActiveJu(int sequence) => HasActiveJu && _activeJuEventRoots.ContainsKey(sequence);

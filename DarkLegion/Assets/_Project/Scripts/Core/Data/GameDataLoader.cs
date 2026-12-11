@@ -296,7 +296,10 @@ namespace DarkLegion.Core
 
             foreach (var row in Rows(data, "Cards_Text", "Card_ID", defs, r.Errors))
             {
-                if (row.Str("Keyword") == "Ethereal") defs[row.Str("Card_ID")].Ethereal = true;
+                var definition = defs[row.Str("Card_ID")];
+                var keyword = row.Str("Keyword");
+                if (keyword == "Ethereal") definition.Ethereal = true;
+                if (keyword == "Echo" && definition.Type == CardType.Skill) definition.Echo = true;
             }
 
             foreach (var row in data.Rows("Monsters_Master"))

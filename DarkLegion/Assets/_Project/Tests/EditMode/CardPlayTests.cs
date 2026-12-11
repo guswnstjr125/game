@@ -33,6 +33,236 @@ namespace DarkLegion.Tests.EditMode
             return card;
         }
 
+        [Test]
+        public void T7_20_24_EchoAfterExhaustCopiesDefinitionCostAndCannotRecur()
+        {
+            var definition = _ctx.Cards.Get("NEC_SKL_002");
+            definition.Echo = definition.Exhaust = definition.Ethereal = true;
+            var original = InHand(definition.Id);
+            original.Cost = -1;
+            var enemy = Enemy(SlotPosition.Front);
+
+            var sink = new KeywordEventSink();
+            _ctx.EventSink = sink;
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(original, null));
+            var use = sink.Last;
+            Assert.AreEqual(3, _ctx.Player.CurrentCrystal);
+            Assert.AreEqual(CardZone.ExhaustPile, original.Zone);
+            Assert.IsEmpty(_ctx.Player.Deck.Hand);
+            var reserved = use.Events.Single(e => e.Kind == BattleEventKind.EchoReserved);
+            var cardUsed = use.Events.Single(e => e.Kind == BattleEventKind.CardUsed);
+            var moved = use.Events.Single(e => e.Kind == BattleEventKind.CardMoved);
+            Assert.AreEqual(moved.Sequence + 1, reserved.Sequence);
+            Assert.AreEqual(cardUsed.Sequence, moved.CauseSequence);
+            Assert.AreEqual(cardUsed.Sequence, reserved.CauseSequence);
+            Assert.AreEqual(cardUsed.Sequence, reserved.RootSequence);
+
+            Assert.AreEqual(BattleOutcome.None, _ctx.EndPlayerTurn());
+            _ctx.StartPlayerTurn();
+            var copy = _ctx.Player.Deck.Hand.Single();
+            Assert.AreNotEqual(original.InstanceId, copy.InstanceId);
+            Assert.AreEqual(original.InstanceId, copy.EchoOriginalInstanceId);
+            Assert.AreEqual(definition.Cost, copy.Cost);
+            Assert.IsFalse(copy.HasEcho);
+            Assert.IsTrue(copy.ExhaustOnUse && copy.IsEthereal);
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(copy, null));
+            _ctx.Queue.Process();
+            Assert.AreEqual(CardZone.Removed, copy.Zone);
+            Assert.IsFalse(_ctx.Player.Deck.AddToHand(copy));
+            Assert.IsFalse(_ctx.Ids.ValidateBattleCardReference(copy.BattleCardId.Value).IsValid);
+            Assert.AreEqual(BattleOutcome.None, _ctx.EndPlayerTurn());
+            _ctx.StartPlayerTurn();
+            Assert.IsEmpty(_ctx.Player.Deck.Hand);
+            Assert.IsFalse(enemy.IsDead);
+        }
+
+        [TestCase(9, 1)]
+        [TestCase(10, 0)]
+        public void T7_25_26_EchoReservationsConsumeInOrderEvenAtHandLimit(int handSize, int kept)
+        {
+            var definition = _ctx.Cards.Get("NEC_SKL_002");
+            definition.Echo = true;
+            Enemy(SlotPosition.Front);
+            var originals = Enumerable.Range(0, 3).Select(_ => InHand(definition.Id)).ToArray();
+            foreach (var original in originals)
+                Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(original, null));
+            _ctx.Queue.Process();
+            _ctx.EndPlayerTurn();
+            for (int i = 0; i < handSize; i++) InHand("NEC_MON_001");
+            var sink = new KeywordEventSink();
+            _ctx.EventSink = sink;
+
+            _ctx.StartPlayerTurn();
+            var events = sink.Last.Events;
+            var executions = events.Where(e => e.Kind == BattleEventKind.EchoExecuted).ToArray();
+            Assert.AreEqual(3, executions.Length);
+            var created = events.Where(e => e.Kind == BattleEventKind.CardCreated).ToArray();
+            Assert.AreEqual(3, created.Select(e => e.CardInstanceId).Distinct().Count());
+            CollectionAssert.AreEqual(originals.Select(c => c.InstanceId),
+                executions.Select(e => int.Parse(e.DetailCode.Split('>')[0])));
+            CollectionAssert.AreEqual(executions.Select(e => e.Sequence), created.Select(e => e.CauseSequence));
+            Assert.Less(executions.Last().Sequence, events.Single(e => e.Kind == BattleEventKind.CardsDrawn).Sequence);
+            Assert.AreEqual(3 - kept, events.Count(e => e.Kind == BattleEventKind.CardRemoved && e.ResolutionReason == "HandOverflow"));
+            var deck = _ctx.Player.Deck;
+            var survivingCopies = deck.Hand.Where(c => c.IsTemporary).ToArray();
+            Assert.AreEqual(kept, survivingCopies.Length);
+            Assert.IsFalse(deck.DiscardPile.Any(c => c.IsTemporary));
+            Assert.IsEmpty(deck.ExhaustPile);
+            _ctx.StartPlayerTurn();
+            _ctx.EndPlayerTurn();
+            _ctx.StartPlayerTurn();
+            Assert.IsFalse(sink.Last.Events.Any(e => e.Kind == BattleEventKind.EchoExecuted));
+            Assert.IsTrue(survivingCopies.All(c => c.Zone == CardZone.Removed));
+            Assert.IsFalse(deck.Hand.Any(c => c.IsTemporary));
+        }
+
+        private sealed class KeywordEventSink : IBattleEventSink
+        {
+            public JudgmentEventBatch Last { get; private set; }
+            public void OnJudgmentSettled(JudgmentEventBatch batch) => Last = batch;
+        }
+
+        [Test]
+        public void T7_14_15_ExhaustMonsterStaysLinkedUntilDeathAndIsNotRecycled()
+        {
+            var definition = _ctx.Cards.Get("NEC_MON_001");
+            definition.Exhaust = true;
+            var card = InHand(definition.Id);
+            var enemy = Enemy(SlotPosition.Front);
+            _ctx.Player.CurrentCrystal = 0;
+            Assert.AreEqual(PlayResult.NotEnoughCrystal, _ctx.PlayCard(card, null));
+            Assert.AreEqual(CardZone.Hand, card.Zone);
+            _ctx.Player.ResetCrystalForTurn();
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, null));
+            _ctx.Queue.Process();
+            var linked = _ctx.Allies.Single();
+            Assert.AreSame(card, linked.SourceCard);
+            Assert.AreEqual(CardZone.OnField, card.Zone);
+            var death = _ctx.ExecuteJudgment(new JudgmentInputRecord("Damage"), c =>
+                c.Queue.EnqueueMain(new DamageAction { Source = enemy, Target = linked, BaseDamage = 50 }));
+            var release = death.Events.Single(e => e.Kind == BattleEventKind.SlotReleased);
+            var moved = death.Events.Single(e => e.Kind == BattleEventKind.CardMoved);
+            Assert.AreEqual(release.Sequence, moved.CauseSequence);
+            Assert.AreEqual("OnField>ExhaustPile", moved.DetailCode);
+            Assert.AreEqual(CardZone.ExhaustPile, card.Zone);
+            Assert.IsFalse(_ctx.Player.Deck.AddToHand(card));
+            Assert.IsEmpty(_ctx.Player.Deck.Draw(1));
+        }
+
+        [Test]
+        public void T7_17_19_EtherealUsesTheHandAfterTurnEndEffects()
+        {
+            Enemy(SlotPosition.Front);
+            var definition = _ctx.Cards.Get("NEC_SKL_002");
+            definition.Ethereal = true;
+            var used = InHand(definition.Id);
+            var retained = InHand(definition.Id);
+            var ordinary = InHand("NEC_MON_001");
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(used, null));
+            _ctx.Queue.Process();
+            Assert.AreEqual(CardZone.DiscardPile, used.Zone);
+            var late = definition.CreateCard(++_nextId, false);
+            _ctx.ExecuteJudgment(new JudgmentInputRecord("PlayerTurnEnd"), c =>
+            {
+                c.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "AddEthereal", next => next.Player.Deck.AddToHand(late)));
+                c.EndPlayerPhase();
+            });
+            CollectionAssert.AreEqual(new[] { retained, late }, _ctx.Player.Deck.ExhaustPile);
+            CollectionAssert.AreEqual(new[] { used, ordinary }, _ctx.Player.Deck.DiscardPile);
+        }
+
+        [Test]
+        public void EchoReservesOnlyAfterChoiceContinuationFinishesAndCanReserveAgainAfterRedraw()
+        {
+            var definition = _ctx.Cards.Get("NEU_ACT_001");
+            definition.Type = CardType.Skill;
+            definition.Echo = true;
+            var original = InHand(definition.Id);
+            var filler = InHand("NEC_MON_001");
+            Enemy(SlotPosition.Front);
+            var sink = new KeywordEventSink();
+            _ctx.EventSink = sink;
+
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(original, null));
+            Assert.AreEqual(CardZone.InUse, original.Zone);
+            Assert.IsFalse(sink.Last.Events.Any(e => e.Kind == BattleEventKind.EchoReserved));
+            Assert.IsTrue(_ctx.ResolveDiscard(filler));
+            Assert.AreEqual(CardZone.DiscardPile, original.Zone);
+            Assert.AreEqual(1, sink.Last.Events.Count(e => e.Kind == BattleEventKind.EchoReserved));
+            Assert.AreEqual(sink.Last.Events[0].Sequence,
+                sink.Last.Events.Single(e => e.Kind == BattleEventKind.EchoReserved).CauseSequence);
+            _ctx.EndPlayerTurn();
+            _ctx.StartPlayerTurn();
+            Assert.IsTrue(_ctx.Player.Deck.Hand.Contains(original));
+            Assert.AreEqual(1, _ctx.Player.Deck.Hand.Count(c => c.IsTemporary));
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(original, null));
+            Assert.IsTrue(_ctx.ResolveDiscard(filler));
+            Assert.AreEqual(1, sink.Last.Events.Count(e => e.Kind == BattleEventKind.EchoReserved));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void T7_26_EchoCopiesAndPendingReservationsAreDiscardedWithTheSession(bool emergency)
+        {
+            var definition = _ctx.Cards.Get("NEC_SKL_002");
+            definition.Echo = definition.Exhaust = true;
+            var run = new RunState();
+            var runCard = run.AddCard(definition.Id);
+            var existing = InHand(definition.Id);
+            var next = InHand(definition.Id);
+            Enemy(SlotPosition.Front);
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(existing, null));
+            _ctx.Queue.Process();
+            _ctx.EndPlayerTurn();
+            _ctx.Player.Deck.AddToHand(next);
+            _ctx.StartPlayerTurn();
+            var copy = _ctx.Player.Deck.Hand.Single(c => c.IsTemporary);
+            Assert.IsTrue(copy.BattleCardId.HasValue);
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(next, null));
+            _ctx.Queue.Process();
+
+            if (emergency)
+            {
+                var result = _ctx.ExecuteJudgment(new JudgmentInputRecord("Emergency"), c =>
+                    c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "TooDeep", _ => Assert.Fail())
+                    { TriggerDepth = BattleLimits.MaxTriggerDepth + 1 }));
+                Assert.AreEqual(JudgmentResultCode.EmergencyStopped, result.ResultCode);
+                Assert.IsFalse(result.Events.Any(e => e.Kind == BattleEventKind.EchoExecuted || e.Kind == BattleEventKind.CardRemoved));
+                Assert.AreEqual(CardZone.Hand, copy.Zone);
+                RunBattle.Finish(run, _ctx);
+            }
+            else
+            {
+                Assert.AreEqual(BattleAbandonStatus.Accepted, RunBattle.Forfeit(run, _ctx));
+            }
+            Assert.IsTrue(_ctx.IsSessionClosed);
+            Assert.AreEqual(CardZone.Removed, copy.Zone);
+            Assert.IsFalse(_ctx.Ids.ValidateBattleCardReference(copy.BattleCardId.Value).IsValid);
+            Assert.AreSame(runCard, run.Deck.Single());
+            _ctx.StartPlayerTurn();
+            Assert.IsFalse(_ctx.Player.Deck.Hand.Any(c => c.IsTemporary));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void T7_21_CopyTargetedByDiscardOrExhaustIsRemoved(bool exhaust)
+        {
+            var definition = _ctx.Cards.Get("NEC_SKL_002");
+            definition.Echo = definition.Exhaust = true;
+            var card = InHand(definition.Id);
+            Enemy(SlotPosition.Front);
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, null));
+            _ctx.Queue.Process();
+            _ctx.EndPlayerTurn();
+            _ctx.StartPlayerTurn();
+            var copy = _ctx.Player.Deck.Hand.Single();
+            if (exhaust) _ctx.Player.Deck.ExhaustFromHand(copy);
+            else _ctx.Player.Deck.DiscardFromHand(copy);
+            Assert.AreEqual(CardZone.Removed, copy.Zone);
+            Assert.IsEmpty(_ctx.Player.Deck.Draw(1));
+            CollectionAssert.AreEqual(new[] { card }, _ctx.Player.Deck.ExhaustPile);
+        }
+
         private RuntimeMonster Ally(string cardId, SlotPosition pos, int hp = 10, bool upgraded = false)
         {
             var card = InHand(cardId, upgraded);

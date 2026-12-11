@@ -80,6 +80,9 @@ namespace DarkLegion.Core
                 {
                     _player.Deck.DrawResolved -= ResolveDraw;
                     _player.Deck.HandOverflow -= RecordHandOverflow;
+                    _player.Deck.EchoUseFinished -= ReserveEcho;
+                    _player.Deck.TemporaryCardRemoved -= RecordTemporaryCardRemoval;
+                    _player.Deck.KeywordCardMoved -= RecordKeywordMove;
                 }
                 _player = value;
                 if (_player != null)
@@ -88,6 +91,9 @@ namespace DarkLegion.Core
                     {
                         _player.Deck.DrawResolved += ResolveDraw;
                         _player.Deck.HandOverflow += RecordHandOverflow;
+                        _player.Deck.EchoUseFinished += ReserveEcho;
+                        _player.Deck.TemporaryCardRemoved += RecordTemporaryCardRemoval;
+                        _player.Deck.KeywordCardMoved += RecordKeywordMove;
                     }
                     Ids.RegisterUnit(_player, BattleEntityOrigin.Player);
                 }
@@ -244,13 +250,98 @@ namespace DarkLegion.Core
             }
         }
 
-        private void RecordHandOverflow(int instanceId, CardZone? from)
+        private void RecordHandOverflow(RuntimeCard card, CardZone? from)
         {
             if (!Events.HasActiveJu || IsReadOnlyCallback) return;
             int? cause = Events.CurrentCauseSequence;
             Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
                 BattleEventKind.HandOverflow, CurrentOrigin?.Source ?? BattleEventSource.System, cause,
-                cardInstanceId: instanceId, detailCode: $"{from?.ToString() ?? "Created"}>DiscardPile");
+                cardInstanceId: card.InstanceId, detailCode: $"{from?.ToString() ?? "Created"}>{card.Zone}");
+        }
+
+        private readonly System.Collections.Generic.Queue<(CardDefinition Definition, int OriginalId, int Round)> _echoReservations
+            = new System.Collections.Generic.Queue<(CardDefinition, int, int)>();
+
+        private void ReserveEcho(RuntimeCard original)
+        {
+            var definition = Cards?.Get(original.CardId);
+            if (definition == null) return;
+            int round = checked(Turn + 1);
+            _echoReservations.Enqueue((definition, original.InstanceId, round));
+            RecordKeywordEvent(BattleEventKind.EchoReserved, original, original.CardId,
+                afterValue: round, causeSequence: GetKeywordUseCause(original));
+        }
+
+        internal void RecordKeywordUse(RuntimeCard card, int cost, RuntimeUnit target)
+        {
+            if (!Events.HasActiveJu) return;
+            card.KeywordUseSequence = Events.RecordEvent(BattleEventStage.Primary, BattleEventKind.CardUsed,
+                BattleEventSource.Skill, actorEntityId: Player.EntityId, targetEntityId: target?.EntityId,
+                cardInstanceId: card.InstanceId, deltaValue: cost, detailCode: card.CardId).Sequence;
+        }
+
+        private int? GetKeywordUseCause(RuntimeCard card)
+        {
+            int? use = card.KeywordUseSequence;
+            return use.HasValue && Events.ContainsEventInActiveJu(use.Value) ? use : Events.ActiveInputEventSequence;
+        }
+
+        private void RecordKeywordMove(RuntimeCard card, CardZone from, string reason)
+        {
+            RecordKeywordEvent(BattleEventKind.CardMoved, card, $"{from}>{card.Zone}", reason,
+                causeSequence: reason == "Use" ? GetKeywordUseCause(card) : null);
+        }
+
+        internal void ExecuteEchoReservations()
+        {
+            var deck = Player.Deck;
+            while (_echoReservations.Count > 0 && _echoReservations.Peek().Round <= Turn)
+            {
+                var reservation = _echoReservations.Dequeue();
+                var copy = reservation.Definition.CreateCard(deck.NextInstanceId(), upgraded: false);
+                copy.HasEcho = false;
+                copy.EchoOriginalInstanceId = reservation.OriginalId;
+                copy.BattleCardId = Ids.IssueBattleCard(copy.StaticCardId, copy.InstanceId);
+                var destination = deck.HasHandSpace ? CardZone.Hand : CardZone.Removed;
+                var executed = RecordKeywordEvent(BattleEventKind.EchoExecuted, copy,
+                    $"{reservation.OriginalId}>{copy.InstanceId}", destination == CardZone.Hand ? null : "HandOverflow");
+                if (executed != null) Events.PushCause(executed.Sequence);
+                try
+                {
+                    var created = RecordKeywordEvent(BattleEventKind.CardCreated, copy,
+                        $"Temporary:{copy.CardId}:{reservation.OriginalId}>{destination}");
+                    if (created != null) Events.PushCause(created.Sequence);
+                    try
+                    {
+                        deck.AddToHand(copy);
+                    }
+                    finally
+                    {
+                        if (created != null) Events.PopCause(created.Sequence);
+                    }
+                }
+                finally
+                {
+                    if (executed != null) Events.PopCause(executed.Sequence);
+                }
+            }
+        }
+
+        private void RecordTemporaryCardRemoval(RuntimeCard card, string reason)
+        {
+            if (card.BattleCardId.HasValue) Ids.RetireBattleCard(card.BattleCardId.Value);
+            RecordKeywordEvent(BattleEventKind.CardRemoved, card, card.CardId, reason,
+                causeSequence: reason == "Use" ? GetKeywordUseCause(card) : null);
+        }
+
+        private BattleEventRecord RecordKeywordEvent(BattleEventKind kind, RuntimeCard card,
+            string detail, string reason = null, int? afterValue = null, int? causeSequence = null)
+        {
+            if (!Events.HasActiveJu || IsReadOnlyCallback) return null;
+            int? cause = causeSequence ?? Events.CurrentCauseSequence ?? Events.ActiveInputEventSequence;
+            return Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                kind, CurrentOrigin?.Source ?? BattleEventSource.System, cause,
+                cardInstanceId: card.InstanceId, afterValue: afterValue, detailCode: detail, resolutionReason: reason);
         }
 
         /// <summary>1층 노드 1 희생 안내 전투 (D-32). 화면이 안내 3단계를 띄울지 판단한다 (#46).</summary>
@@ -323,11 +414,8 @@ namespace DarkLegion.Core
         /// <summary>융합 레시피·랜덤 풀 (임포터가 채운다, `09` Fusion_Recipes·Fusion_RandomPool).</summary>
         public FusionCatalog Fusion { get; set; }
         /// <summary>이번 전투의 융합 기록. 런 계층이 전투 뒤 런 덱에 반영한다.</summary>
-        private readonly System.Collections.Generic.List<RuntimeCard> _bossCurses = new System.Collections.Generic.List<RuntimeCard>();
         private readonly System.Collections.Generic.HashSet<(RuntimeEnemy, string, int)> _bossCurseExecutions =
             new System.Collections.Generic.HashSet<(RuntimeEnemy, string, int)>();
-
-        internal System.Collections.Generic.IReadOnlyList<RuntimeCard> BossCurses => _bossCurses;
 
         internal void AddBossCurse(RuntimeEnemy boss, string actionId, int turn, string curseId)
         {
@@ -337,8 +425,9 @@ namespace DarkLegion.Core
             var deck = Player.Deck;
             var card = definition.CreateCard(deck.NextInstanceId(), upgraded: false);
             card.BattleCardId = Ids.IssueBattleCard(new StaticContentId(StaticContentKind.Card, definition.Id), card.InstanceId);
+            card.CreationEffectId = actionId;
             deck.InsertAtRandomInDrawPile(card);
-            _bossCurses.Add(card);
+            RecordKeywordEvent(BattleEventKind.CardCreated, card, $"BattleGenerated:{card.CardId}>DrawPile", actionId);
         }
 
         public System.Collections.Generic.List<FusionRecord> FusionHistory { get; } = new System.Collections.Generic.List<FusionRecord>();
@@ -1646,8 +1735,8 @@ namespace DarkLegion.Core
             // RD05-N06: 추가 공격 X는 획득한 플레이어 턴 종료 시 소멸. M·U는 유지(U는 다음 턴 시작에 초기화).
             foreach (var a in Allies)
                 a.BonusAttacksThisTurn = 0;
-            if (Player != null) Player.Deck.EndTurn();
             Queue.Process();
+            if (!Queue.EmergencyStopped && Player != null) Player.Deck.EndTurn();
             bool canResolveOutcome = Queue.EmergencyStopped
                 || (Player != null && (Player.IsDead || Player.CurrentHP <= 0))
                 || HasAnyEnemyRecord();
@@ -1766,10 +1855,16 @@ namespace DarkLegion.Core
             if (_sessionClosed) return;
             _sessionClosed = true;
             ClearBattleTemporaryState();
+            _echoReservations.Clear();
+            _bossCurseExecutions.Clear();
             if (_player != null && _player.Deck != null)
             {
                 _player.Deck.DrawResolved -= ResolveDraw;
                 _player.Deck.HandOverflow -= RecordHandOverflow;
+                _player.Deck.EchoUseFinished -= ReserveEcho;
+                _player.Deck.TemporaryCardRemoved -= RecordTemporaryCardRemoval;
+                _player.Deck.KeywordCardMoved -= RecordKeywordMove;
+                _player.Deck.RemoveBattleGeneratedCards();
             }
             CleanupVolatileBattleHooks();
             ClearActiveJuDeathRecords();

@@ -186,7 +186,7 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void F5Curse_DistinctExecutionsPersistOnlyAfterBattleSettlement()
+        public void T7_28_F5Curse_StaysInBattleAndPreservesExistingRunCurse()
         {
             var data = StageOneBattleSim.Loaded();
             var run = RunFlow.NewRun("F5-CURSE", 7, "NEC", 80, StageOneBattleSim.NecStartDeck,
@@ -206,6 +206,8 @@ namespace DarkLegion.Tests.EditMode
             var first = battle.Player.Deck.DrawPile.Single(c => c.CardId == "CUR_001" && c.InstanceId != existing.InstanceId);
             Assert.AreEqual(1, first.Cost);
             Assert.IsTrue(first.ExhaustOnUse);
+            Assert.AreEqual(action.ActionId, first.CreationEffectId);
+            Assert.IsFalse(first.IsFromRunDeck);
 
             battle.BeginTurn();
             EnemyAi.Execute(battle, boss, step.ToActions(boss.DataId).Single());
@@ -227,11 +229,37 @@ namespace DarkLegion.Tests.EditMode
 
             Assert.AreEqual(BattleOutcome.Victory, battle.EvaluateOutcome(battle.Player.CurrentHP, 0));
             RunBattle.Finish(run, battle);
-            RunBattle.Finish(run, battle); // 같은 저주 인스턴스의 정산은 중복되지 않는다.
+            RunBattle.Finish(run, battle);
             var saved = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map))));
-            CollectionAssert.AreEquivalent(added.Select(c => c.InstanceId).Append(existing.InstanceId),
+            CollectionAssert.AreEqual(new[] { existing.InstanceId },
                 saved.Deck.Where(c => c.CardId == "CUR_001").Select(c => c.InstanceId));
+            Assert.IsFalse(battle.Player.Deck.ExhaustPile.Contains(first));
+            Assert.IsFalse(added.Any(c => battle.Ids.ValidateBattleCardReference(c.BattleCardId.Value).IsValid));
             Assert.Greater(saved.NextCardInstanceId, added.Max(c => c.InstanceId));
+        }
+
+        [Test]
+        public void T7_16_RunCardExhaustedInBattleReturnsInNextBattle()
+        {
+            var run = RunFlow.NewRun("EXHAUST", 7, "NEC", 80,
+                new[] { "NEC_ACT_002" }, Array.Empty<string>());
+            var original = run.Deck.Single();
+            var data = StageOneBattleSim.Loaded();
+            var first = RunBattle.Start(run, data);
+            first.StartPlayerTurn();
+            var card = first.Player.Deck.Hand.Single();
+            Assert.AreEqual(PlayResult.Ok, first.PlayCard(card, null));
+            first.Queue.Process();
+            Assert.AreEqual(CardZone.ExhaustPile, card.Zone);
+            Assert.IsEmpty(first.Player.Deck.Draw(1));
+            Assert.AreEqual(BattleOutcome.Victory, first.EvaluateOutcome(80, 0));
+            RunBattle.Finish(run, first);
+            Assert.AreSame(original, run.Deck.Single());
+            var next = RunBattle.Start(run, data);
+            var rebuilt = next.Player.Deck.DrawPile.Single();
+            Assert.AreNotSame(card, rebuilt);
+            Assert.AreEqual(original.InstanceId, rebuilt.InstanceId);
+            Assert.IsTrue(rebuilt.ExhaustOnUse);
         }
 
         [Test]

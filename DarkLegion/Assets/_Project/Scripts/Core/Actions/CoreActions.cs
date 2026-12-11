@@ -464,7 +464,7 @@ namespace DarkLegion.Core
                     {
                         context.Events.RecordEvent(BattleEventStage.Derived, BattleEventKind.CardMoved,
                             IsSacrifice ? BattleEventSource.Sacrifice : BattleEventSource.System, slotEventSequence,
-                            cardInstanceId: m.SourceCard.InstanceId, detailCode: "OnField>DiscardPile",
+                            cardInstanceId: m.SourceCard.InstanceId, detailCode: $"OnField>{m.SourceCard.Zone}",
                             resolutionReason: IsSacrifice ? "Sacrifice" : "Death");
                     }
                 }

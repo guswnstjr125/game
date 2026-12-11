@@ -84,7 +84,9 @@ namespace DarkLegion.Tests.EditMode
                     Upgrade("NEC_ACT_003", "DamageMult=1.2"),
                     Upgrade("NEC_ACT_004", "Damage=19"),
                     Upgrade("NEU_ACT_001", "Draw=3")),
-                S("Cards_Text", R(("Card_ID", "NEU_ACT_001"), ("Keyword", "Ethereal")), R(("Card_ID", "NEC_ACT_002"), ("Keyword", "Exhaust"))));
+                S("Cards_Text", R(("Card_ID", "NEU_ACT_001"), ("Keyword", "Ethereal")),
+                    R(("Card_ID", "NEC_ACT_002"), ("Keyword", "Exhaust")),
+                    R(("Card_ID", "NEC_SKL_002"), ("Keyword", "Echo"))));
 
             var r = GameDataLoader.Load(data);
             Assert.IsEmpty(r.Errors);
@@ -94,6 +96,7 @@ namespace DarkLegion.Tests.EditMode
             CollectionAssert.AreEquivalent(new Dictionary<string, double> { ["Shield"] = 3, ["FrontBonus"] = 2 }, barrier.Params);
             Assert.AreEqual(0, barrier.UpCost);
             Assert.IsFalse(barrier.Exhaust);
+            Assert.IsTrue(barrier.CreateCard(1, false).HasEcho);
 
             var army = r.Cards.Get("NEC_ACT_002");
             CollectionAssert.AreEquivalent(new Dictionary<string, double> { ["Tokens"] = 3, ["TokenHp"] = 4, ["TokenAtk"] = 2 }, army.Params);

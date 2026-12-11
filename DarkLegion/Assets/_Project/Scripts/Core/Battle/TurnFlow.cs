@@ -20,6 +20,7 @@ namespace DarkLegion.Core
         {
             ctx.BeginTurn();
             ctx.Player.ResetCrystalForTurn();
+            ctx.ExecuteEchoReservations();
             RelicEffects.OnPlayerTurnStart(ctx);
             ctx.Player.Deck.Draw(RuntimeDeck.TurnStartDraw);
             ctx.Queue.Process(); // 드로우 시 저주 (D-75)

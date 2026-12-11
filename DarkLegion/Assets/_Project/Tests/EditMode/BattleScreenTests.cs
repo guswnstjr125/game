@@ -14,6 +14,32 @@ namespace DarkLegion.Tests.EditMode
         static GameDataLoadResult Data => StageOneBattleSim.Loaded();
 
         [Test]
+        public void EchoPlayUsesTheSameCostForProjectionAndValidation()
+        {
+            var data = Data;
+            var definition = data.Cards.Get("NEC_SKL_002");
+            definition.Echo = true;
+            var session = BattleScreenSession.Start(NewRun(false), data);
+            var context = session.Context;
+            var deck = context.Player.Deck;
+            var card = definition.CreateCard(deck.NextInstanceId(), false);
+            Assert.IsTrue(deck.AddToHand(card));
+            context.Player.CurrentCrystal = 0;
+            int nextJu = context.Events.NextJuSequence;
+            Assert.IsFalse(session.TryPlay(card.InstanceId, null));
+            Assert.AreEqual(nextJu, context.Events.NextJuSequence);
+            Assert.AreEqual(CardZone.Hand, card.Zone);
+
+            card.Cost = -1;
+            var projected = session.Capture().Hand.Single(c => c.InstanceId == card.InstanceId);
+            Assert.AreEqual(0, projected.Cost);
+            Assert.IsTrue(projected.Playable);
+            Assert.IsTrue(session.TryPlay(card.InstanceId, null));
+            Assert.AreEqual(nextJu + 1, context.Events.NextJuSequence);
+            Assert.AreEqual(CardZone.DiscardPile, card.Zone);
+        }
+
+        [Test]
         public void PhaseAllows_MainAndCommand_FollowsScreenTable()
         {
             Assert.IsTrue(BattleScreenRules.PhaseAllows(BattleScreenInput.Summon, BattleState.PlayerPhase));
