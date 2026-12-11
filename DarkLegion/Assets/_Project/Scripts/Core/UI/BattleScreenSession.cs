@@ -458,7 +458,7 @@ namespace DarkLegion.Core
                 InstanceId = card.InstanceId,
                 CardId = card.CardId,
                 Type = def == null ? CardType.Skill : def.Type,
-                Cost = def == null ? card.Cost : def.CostFor(card.Upgraded),
+                Cost = CardPlayer.ResolveCost(card, def),
                 Upgraded = card.Upgraded,
                 Selectable = true
             };
@@ -735,7 +735,7 @@ namespace DarkLegion.Core
             var handler = CardEffects.For(card.CardId);
             var target = handler == null ? CardTarget.None : handler.Target;
             bool monster = def != null && def.Type == CardType.Monster;
-            int cost = def == null ? card.Cost : def.CostFor(card.Upgraded);
+            int cost = CardPlayer.ResolveCost(card, def);
             bool playable = false;
             if (Context.Outcome == BattleOutcome.None && def != null && (def.Type != CardType.Curse || handler != null)
                 && Context.Player.CurrentCrystal >= cost)

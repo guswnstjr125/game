@@ -579,6 +579,8 @@ namespace DarkLegion.Core
             return IdValidationResult.Ok();
         }
 
+        internal void RetireBattleCard(BattleCardInstanceId cardId) => _battleCards.Remove(cardId);
+
         /// <summary>전투 생성 카드 ID가 현재 활성 세션에 속하는지 검증한다.</summary>
         public IdValidationResult ValidateBattleCardReference(BattleCardInstanceId cardId)
         {

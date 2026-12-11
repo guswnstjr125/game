@@ -15,7 +15,9 @@ namespace DarkLegion.Core
         Destroyed,
         /// <summary>사용한 기회 포착. 턴이 끝나면 버린 더미로 간다.</summary>
         PlayedThisTurn,
-        InUse
+        InUse,
+        /// <summary>수명이 끝나 덱의 어느 영역에도 속하지 않는다.</summary>
+        Removed
     }
 
     /// <summary>전투 중 카드 한 장 (인스턴스). 정의는 CardId로 데이터에서 찾는다 (`10`).</summary>
@@ -27,9 +29,14 @@ namespace DarkLegion.Core
         public StaticContentId StaticCardId { get; }
         /// <summary>전투 생성 임시/저주 카드의 전투 범위 ID (`RD-18` §10). 런 카드는 null.</summary>
         public BattleCardInstanceId? BattleCardId { get; internal set; }
+        public string CreationEffectId { get; internal set; }
         public int Cost { get; set; }
         public bool IsEthereal { get; set; }
         public bool ExhaustOnUse { get; set; }
+        public bool HasEcho { get; internal set; }
+        public int? EchoOriginalInstanceId { get; internal set; }
+        public bool IsTemporary => EchoOriginalInstanceId.HasValue;
+        internal int? KeywordUseSequence { get; set; }
         /// <summary>강화된 카드 (휴식·이벤트, D-31). 수치는 CardDefinition.UpParams.</summary>
         public bool Upgraded { get; set; }
         /// <summary>융합으로 만든 카드 (`01` D-38, `14` CardSaveDTO.FromFusion).</summary>
@@ -155,7 +162,12 @@ namespace DarkLegion.Core
         }
 
         internal event System.Action<int, IReadOnlyList<DrawStep>> DrawResolved;
-        internal event System.Action<int, CardZone?> HandOverflow;
+        internal event System.Action<RuntimeCard, CardZone?> HandOverflow;
+        internal event System.Action<RuntimeCard> EchoUseFinished;
+        internal event System.Action<RuntimeCard, string> TemporaryCardRemoved;
+        internal event System.Action<RuntimeCard, CardZone, string> KeywordCardMoved;
+
+        internal bool HasHandSpace => _hand.Count < HandLimit;
 
         /// <summary>드로우로 손패에 들어온 카드. 손패 10장이라 버린 더미로 간 카드는 알리지 않는다.</summary>
         public event System.Action<RuntimeCard> DrawnToHand;
@@ -168,13 +180,14 @@ namespace DarkLegion.Core
             if (card == null) throw new System.ArgumentNullException(nameof(card));
             if (card.OwnerDeck == this && card.Zone == CardZone.Hand) return true;
             if (card.OwnerDeck == this && (card.Zone == CardZone.InUse || card.Zone == CardZone.OnField
-                || card.Zone == CardZone.Destroyed || card.Zone == CardZone.PlayedThisTurn))
+                || card.Zone == CardZone.ExhaustPile || card.Zone == CardZone.Destroyed
+                || card.Zone == CardZone.PlayedThisTurn || card.Zone == CardZone.Removed))
                 return false;
-            if (_hand.Count >= HandLimit)
+            if (!HasHandSpace)
             {
                 CardZone? from = card.OwnerDeck == this ? card.Zone : (CardZone?)null;
-                Move(card, CardZone.DiscardPile);
-                if (recordOverflow) HandOverflow?.Invoke(card.InstanceId, from);
+                Move(card, CardZone.DiscardPile, "HandOverflow");
+                if (recordOverflow) HandOverflow?.Invoke(card, from);
                 return false;
             }
             Move(card, CardZone.Hand);
@@ -202,14 +215,20 @@ namespace DarkLegion.Core
         internal void FinishUses()
         {
             foreach (var card in _inUse.ToArray())
-                Move(card, card.ExhaustOnUse ? CardZone.ExhaustPile : CardZone.DiscardPile);
+            {
+                Move(card, card.ExhaustOnUse ? CardZone.ExhaustPile : CardZone.DiscardPile, "Use");
+                if (!card.IsTemporary && (card.ExhaustOnUse || card.HasEcho))
+                    KeywordCardMoved?.Invoke(card, CardZone.InUse, "Use");
+                if (card.HasEcho) EchoUseFinished?.Invoke(card);
+                card.KeywordUseSequence = null;
+            }
         }
 
-        /// <summary>필드의 몬스터가 죽거나 희생되면 그 카드를 버린 더미로 (`04` §4).</summary>
+        /// <summary>사망·희생한 몬스터의 연결 카드를 버린 더미 또는 소멸 영역으로 옮긴다 (RD07-E02).</summary>
         public bool ReturnFromField(RuntimeCard card)
         {
             if (card == null || card.OwnerDeck != this || card.Zone != CardZone.OnField) return false;
-            Move(card, CardZone.DiscardPile);
+            Move(card, card.ExhaustOnUse ? CardZone.ExhaustPile : CardZone.DiscardPile);
             return true;
         }
 
@@ -255,6 +274,7 @@ namespace DarkLegion.Core
             foreach (var card in incoming)
             {
                 EnsureNewCard(card);
+                if (card.IsTemporary) throw new System.InvalidOperationException("temporary card cannot enter the draw pile");
                 if (!ids.Add(card.InstanceId))
                     throw new System.InvalidOperationException($"duplicate card instance {card.InstanceId}");
             }
@@ -299,12 +319,22 @@ namespace DarkLegion.Core
             foreach (var card in _playedThisTurn.ToArray()) Move(card, CardZone.DiscardPile);
             foreach (var card in _hand.ToArray())
             {
-                Move(card, card.IsEthereal ? CardZone.ExhaustPile : CardZone.DiscardPile);
+                Move(card, card.IsEthereal ? CardZone.ExhaustPile : CardZone.DiscardPile, "TurnEnd");
+                if (!card.IsTemporary && card.IsEthereal)
+                    KeywordCardMoved?.Invoke(card, CardZone.Hand, "Ethereal");
             }
         }
 
         public int TotalCount => _draw.Count + _hand.Count + _discard.Count + _exhaust.Count + _field.Count
             + _playedThisTurn.Count + _inUse.Count;
+
+        internal void RemoveBattleGeneratedCards()
+        {
+            var cards = _draw.Concat(_hand).Concat(_discard).Concat(_exhaust).Concat(_field)
+                .Concat(_destroyed).Concat(_playedThisTurn).Concat(_inUse);
+            foreach (var card in cards.Where(card => card.BattleCardId.HasValue).ToArray())
+                Move(card, CardZone.Removed);
+        }
 
         internal bool ContainsInHand(RuntimeCard card) => card?.OwnerDeck == this && card.Zone == CardZone.Hand;
 
@@ -321,22 +351,27 @@ namespace DarkLegion.Core
             TrackInstanceId(card.InstanceId);
             card.OwnerDeck = this;
             card.Zone = zone;
-            ListOf(zone).Add(card);
+            if (zone != CardZone.Removed) ListOf(zone).Add(card);
         }
 
-        private void Move(RuntimeCard card, CardZone to)
+        private void Move(RuntimeCard card, CardZone to, string removalReason = "Effect")
         {
+            if (card.IsTemporary && to != CardZone.Hand && to != CardZone.InUse)
+                to = CardZone.Removed;
             if (card.OwnerDeck != this)
             {
                 EnsureNewCard(card);
                 Adopt(card, to);
-                return;
             }
-            if (card.Zone == to) return;
-            if (!ListOf(card.Zone).Remove(card))
-                throw new System.InvalidOperationException($"card instance {card.InstanceId} is missing from {card.Zone}");
-            card.Zone = to;
-            ListOf(to).Add(card);
+            else
+            {
+                if (card.Zone == to) return;
+                if (!ListOf(card.Zone).Remove(card))
+                    throw new System.InvalidOperationException($"card instance {card.InstanceId} is missing from {card.Zone}");
+                card.Zone = to;
+                if (to != CardZone.Removed) ListOf(to).Add(card);
+            }
+            if (card.IsTemporary && to == CardZone.Removed) TemporaryCardRemoved?.Invoke(card, removalReason);
         }
 
         private List<RuntimeCard> ListOf(CardZone zone)

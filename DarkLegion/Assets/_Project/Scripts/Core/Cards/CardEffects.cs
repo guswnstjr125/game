@@ -939,17 +939,8 @@ namespace DarkLegion.Core
                         if (enemies.Count > 0) enemies[x.Random.Next(0, enemies.Count)].Statuses.Apply(StatusType.Poison, poison, x);
                     });
                     break;
-                case "NEC_MON_009": // 시체 포식자: 소멸 더미의 Monster 카드 중 무작위 1장 → 손패, 10장이면 버린 더미로 (D-30)
-                    int count = Value(c, m, 1);
-                    Trigger(c, "CorpseEater", x =>
-                    {
-                        for (int i = 0; i < count; i++)
-                        {
-                            var monsters = x.Player.Deck.ExhaustPile.Where(card => x.Cards?.Get(card.CardId)?.Type == CardType.Monster).ToList();
-                            if (monsters.Count == 0) break;
-                            x.Player.Deck.AddToHand(monsters[x.Random.Next(0, monsters.Count)]);
-                        }
-                    });
+                case "NEC_MON_009":
+                    // RD07-E03: 소멸 영역은 효과의 후보가 아니다. 신규 카드 효과는 RD-15를 따른다.
                     break;
                 case "NEU_MON_004": // 소환 시 Draw 1
                 case "NEU_MON_008":

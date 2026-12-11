@@ -414,17 +414,6 @@ namespace DarkLegion.Core
                 return;
             }
             if (ctx.RunSettlementApplied) return;
-            foreach (var curse in ctx.BossCurses)
-            {
-                if (run.Deck.Any(c => c.InstanceId == curse.InstanceId)) continue;
-                run.Deck.Add(new RunCard { InstanceId = curse.InstanceId, CardId = curse.CardId });
-                run.NextCardInstanceId = System.Math.Max(run.NextCardInstanceId, curse.InstanceId + 1);
-                if (run.IdRegistry != null)
-                {
-                    run.IdRegistry.RegisterCardSequence(curse.InstanceId, new StaticContentId(StaticContentKind.Card, curse.CardId));
-                    run.IdRegistry.EnsureNextCardSequenceAtLeast(run.NextCardInstanceId);
-                }
-            }
             run.CurrentHp = System.Math.Max(0, ctx.Player.CurrentHP);
             run.FusionCharge = ctx.Player.FusionCharge;
             run.FinalJudgmentUsed = ctx.FinalJudgmentUsed;

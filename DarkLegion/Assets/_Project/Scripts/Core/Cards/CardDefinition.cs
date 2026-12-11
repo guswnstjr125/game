@@ -23,6 +23,7 @@ namespace DarkLegion.Core
         public int? UpCost;
         public bool Exhaust;
         public bool Ethereal;
+        public bool Echo;
         // 몬스터 카드
         public int Level = 1;
         public int Hp;
@@ -60,7 +61,11 @@ namespace DarkLegion.Core
         /// </summary>
         public RuntimeCard CreateCard(int instanceId, bool upgraded)
         {
-            return new RuntimeCard(instanceId, Id, CostFor(upgraded), Ethereal, Exhaust) { Upgraded = upgraded };
+            return new RuntimeCard(instanceId, Id, CostFor(upgraded), Ethereal, Exhaust)
+            {
+                Upgraded = upgraded,
+                HasEcho = Type == CardType.Skill && Echo
+            };
         }
 
         /// <summary>강화 여부에 맞는 수치. 강화 값이 없으면 기본 값, 기본 값도 없으면 fallback.</summary>
