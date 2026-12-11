@@ -127,7 +127,7 @@ namespace DarkLegion.Core
             ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.Skill, CardInstanceId = play.Card.InstanceId },
                 () => handler.Enqueue(ctx, play));
             ctx.RecordCardPlayed(cost);
-            if (!ctx.Queue.IsProcessing && !ctx.Queue.HasPendingActions && !ctx.BlocksNormalInput)
+            if (!ctx.Events.HasActiveJu && !ctx.Queue.IsProcessing && !ctx.Queue.HasPendingActions && !ctx.BlocksNormalInput)
                 deck.FinishUses();
         }
 

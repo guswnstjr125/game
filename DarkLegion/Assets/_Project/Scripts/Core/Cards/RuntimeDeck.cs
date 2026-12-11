@@ -122,7 +122,7 @@ namespace DarkLegion.Core
                 }
                 var card = _draw[index];
                 bool enteredHand = AddToHand(card, recordOverflow: false);
-                steps?.Add(new DrawStep(card.InstanceId, enteredHand));
+                steps?.Add(new DrawStep(card, enteredHand));
                 if (enteredHand)
                 {
                     drawn.Add(card);
@@ -135,20 +135,20 @@ namespace DarkLegion.Core
 
         internal readonly struct DrawStep
         {
-            public int InstanceId { get; }
+            public RuntimeCard Card { get; }
             public bool EnteredHand { get; }
             public int[] RecycledOrder { get; }
 
-            public DrawStep(int instanceId, bool enteredHand)
+            public DrawStep(RuntimeCard card, bool enteredHand)
             {
-                InstanceId = instanceId;
+                Card = card;
                 EnteredHand = enteredHand;
                 RecycledOrder = null;
             }
 
             public DrawStep(int[] recycledOrder)
             {
-                InstanceId = 0;
+                Card = null;
                 EnteredHand = false;
                 RecycledOrder = recycledOrder;
             }
@@ -157,7 +157,7 @@ namespace DarkLegion.Core
         internal event System.Action<int, IReadOnlyList<DrawStep>> DrawResolved;
         internal event System.Action<int, CardZone?> HandOverflow;
 
-        /// <summary>드로우로 손패에 들어온 카드 (드로우 시 저주, D-75). 손패 10장이라 버린 더미로 간 카드는 알리지 않는다.</summary>
+        /// <summary>드로우로 손패에 들어온 카드. 손패 10장이라 버린 더미로 간 카드는 알리지 않는다.</summary>
         public event System.Action<RuntimeCard> DrawnToHand;
 
         /// <summary>손패로 카드를 넣는다 (드로우·융합 결과 등). 10장이면 버린 더미로 (D-30). 넣었으면 true.</summary>

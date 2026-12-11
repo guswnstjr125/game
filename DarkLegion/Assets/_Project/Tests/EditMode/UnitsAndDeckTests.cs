@@ -72,6 +72,16 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(overflow, deck.DiscardPile.Count);
             Assert.AreEqual(overflow, batch.Events.Count(e => e.Kind == BattleEventKind.CardMoved
                 && e.ResolutionReason == "HandOverflow"));
+            var overflows = batch.Events.Where(e => e.Kind == BattleEventKind.HandOverflow).ToArray();
+            CollectionAssert.AreEqual(deck.DiscardPile.Select(c => c.InstanceId), overflows.Select(e => e.CardInstanceId));
+            foreach (var eventRecord in overflows)
+            {
+                var move = batch.Events.Single(e => e.Sequence == eventRecord.Sequence - 1);
+                Assert.AreEqual(BattleEventKind.CardMoved, move.Kind);
+                Assert.AreEqual(eventRecord.CardInstanceId, move.CardInstanceId);
+                Assert.AreEqual(move.Sequence, eventRecord.CauseSequence);
+                Assert.AreEqual(draw.RootSequence, eventRecord.RootSequence);
+            }
             Assert.AreEqual(80, battle.Player.CurrentHP);
             Assert.AreEqual(0, battle.Random.ConsumedCount);
             Assert.AreEqual(cards.Length, deck.TotalCount);
@@ -84,6 +94,38 @@ namespace DarkLegion.Tests.EditMode
                 CollectionAssert.AreEqual(new[] { 2, 1 }, deck.DiscardPile.Select(c => c.InstanceId));
             }
         }
+        [Test]
+        public void DrawRegistersCurseWithItsOwnMoveAsCauseAfterRecordingRecycle()
+        {
+            var battle = new BattleContext(8) { Cards = new CardCatalog() };
+            var curse = new CardDefinition { Id = "CUR_004", Type = CardType.Curse };
+            curse.Params["Value1"] = 3;
+            battle.Cards.Add(curse);
+            var ordinary = new RuntimeCard(1, "CARD", 0);
+            var deck = new RuntimeDeck(new[] { ordinary }, battle.Random, shuffle: false);
+            battle.Player = new RuntimePlayer("P", 80, deck);
+            deck.Draw(1);
+            deck.DiscardHand();
+            deck.PlaceOnTop(new[] { curse.CreateCard(2, false) });
+
+            var batch = battle.ExecuteJudgment(new JudgmentInputRecord("Draw"), context =>
+                context.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "DrawTwo", c => c.Player.Deck.Draw(2))));
+            var events = batch.Events.Skip(1).Take(6).ToArray();
+            CollectionAssert.AreEqual(new[] { BattleEventKind.ActionExecuted, BattleEventKind.CardsDrawn,
+                BattleEventKind.CardMoved, BattleEventKind.DeckRecycled, BattleEventKind.CardMoved,
+                BattleEventKind.ActionExecuted }, events.Select(e => e.Kind));
+            var drawAction = events[0];
+            var draw = events[1];
+            var curseMove = events[2];
+            var curseEffect = events[5];
+            Assert.AreEqual(drawAction.Sequence, draw.CauseSequence);
+            Assert.AreEqual(draw.Sequence, curseMove.CauseSequence);
+            Assert.AreEqual(2, curseMove.CardInstanceId);
+            Assert.AreEqual(curseMove.Sequence, curseEffect.CauseSequence);
+            Assert.AreEqual(drawAction.Sequence, curseEffect.RootSequence);
+            Assert.AreEqual(77, battle.Player.CurrentHP);
+        }
+
         private static List<RuntimeCard> Cards(int n, int cost = 1)
         {
             return Enumerable.Range(1, n).Select(i => new RuntimeCard(i, "CARD_" + i, cost)).ToList();

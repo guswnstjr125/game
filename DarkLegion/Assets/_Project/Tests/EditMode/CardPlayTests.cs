@@ -356,6 +356,65 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(0, _ctx.Player.Deck.ShuffleCount);
         }
 
+        [Test]
+        public void CardInUseStaysOutOfRecycleThroughChoiceAndNestedProcessing()
+        {
+            var ally = Ally("NEC_MON_001", SlotPosition.Front);
+            _ctx.Cards.Add(new CardDefinition { Id = "BEA_SKL_003", Type = CardType.Skill, Cost = 1 });
+            var card = InHand("BEA_SKL_003");
+            var deck = _ctx.Player.Deck;
+
+            var opening = _ctx.ExecuteJudgment(new JudgmentInputRecord("PlayCard"), battle =>
+            {
+                Assert.AreEqual(PlayResult.Ok, battle.PlayCard(card, ally));
+                battle.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "Choose", context =>
+                {
+                    context.Queue.Process();
+                    Assert.AreEqual(CardZone.InUse, card.Zone);
+                    Assert.IsTrue(context.RequestChoice<int>(value => value == 1, (next, _) =>
+                    {
+                        next.Queue.Process();
+                        Assert.AreEqual(CardZone.InUse, card.Zone);
+                        next.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "DrawAfterChoice", resumed =>
+                            Assert.IsEmpty(resumed.Player.Deck.Draw(1))));
+                    }));
+                }));
+            }, JudgmentInputKind.Player);
+
+            Assert.AreEqual(JudgmentResultCode.AwaitChoice, opening.ResultCode);
+            Assert.AreEqual(CardZone.InUse, card.Zone);
+            Assert.AreEqual(ChoiceSubmissionStatus.Accepted, _ctx.SubmitChoice(_ctx.ActiveChoice.Id, 1).Status);
+            Assert.AreEqual(CardZone.DiscardPile, card.Zone);
+            Assert.AreEqual(0, deck.ShuffleCount);
+        }
+
+        [TestCase(false, JudgmentResultCode.BattleEndedDefeat, CardZone.DiscardPile)]
+        [TestCase(true, JudgmentResultCode.EmergencyStopped, CardZone.InUse)]
+        public void ChoiceCannotOverrideNormalOrEmergencyBattleEnd(
+            bool emergency, JudgmentResultCode result, CardZone finalZone)
+        {
+            var ally = Ally("NEC_MON_001", SlotPosition.Front);
+            _ctx.Cards.Add(new CardDefinition { Id = "BEA_SKL_003", Type = CardType.Skill, Cost = 1 });
+            var card = InHand("BEA_SKL_003");
+            var batch = _ctx.ExecuteJudgment(new JudgmentInputRecord("PlayCard"), battle =>
+            {
+                Assert.AreEqual(PlayResult.Ok, battle.PlayCard(card, ally));
+                battle.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "Choose", context =>
+                {
+                    Assert.IsTrue(context.RequestChoice<int>(_ => true, (_, __) => Assert.Fail()));
+                    if (emergency)
+                        context.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "TooDeep", _ => Assert.Fail())
+                        { TriggerDepth = BattleLimits.MaxTriggerDepth + 1 });
+                    else
+                        context.Player.CurrentHP = 0;
+                }));
+            }, JudgmentInputKind.Player);
+
+            Assert.AreEqual(result, batch.ResultCode);
+            Assert.IsNull(_ctx.ActiveChoice);
+            Assert.AreEqual(finalZone, card.Zone);
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void NEU_ACT_001_Opportunity_CannotDrawItsOwnInstance(bool upgraded)
