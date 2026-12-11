@@ -197,6 +197,10 @@ namespace DarkLegion.Core
         /// 아군 소환 요청. 만석이면 몬스터·토큰 모두 거부하며 WaitingReplace에 들어가지 않는다 (IMP-010).
         /// </summary>
         public SummonResult TrySummonAlly(RuntimeMonster monster, SlotPosition? position, BattleContext context)
+            => TrySummonAlly(monster, position, context, null);
+
+        internal SummonResult TrySummonAlly(RuntimeMonster monster, SlotPosition? position, BattleContext context,
+            System.Action<BattleEntityId> onPlaced)
         {
             if (monster == null || context == null) return SummonResult.RejectedFullField;
             if (context.BlocksNormalInput || context.IsSessionClosed || !context.Ids.IsActive)
@@ -207,21 +211,28 @@ namespace DarkLegion.Core
                 || _queuedAllySummons.Contains(monster)
                 || monster.EntityId.HasValue)
                 return SummonResult.RejectedOccupied;
-            int index;
+            var result = CheckAllySummonSlot(position, out var slot);
+            if (result != SummonResult.Placed) return result;
+            if (!context.Queue.TryEnqueueMain(new SummonAction
+                { Unit = monster, Position = slot, OnPlaced = onPlaced }))
+                return SummonResult.RejectedFullField;
+            _allyReserved[(int)slot] = true;
+            _queuedAllySummons.Add(monster);
+            return SummonResult.Placed;
+        }
+
+        internal SummonResult CheckAllySummonSlot(SlotPosition? position, out SlotPosition slot)
+        {
+            slot = position.GetValueOrDefault();
             if (position.HasValue)
             {
-                index = (int)position.Value;
+                int index = (int)slot;
                 if (index < 0 || index >= AllySlotCount) return SummonResult.InvalidPosition;
-                if (!IsAllyFree(index)) return SummonResult.RejectedOccupied;
+                return IsAllyFree(index) ? SummonResult.Placed : SummonResult.RejectedOccupied;
             }
-            else
-            {
-                index = FirstFreeAllyIndex();
-                if (index < 0) return SummonResult.RejectedFullField;
-            }
-            _allyReserved[index] = true;
-            _queuedAllySummons.Add(monster);
-            context.Queue.EnqueueMain(new SummonAction { Unit = monster, Position = (SlotPosition)index });
+            var free = AutoAllySlot();
+            if (!free.HasValue) return SummonResult.RejectedFullField;
+            slot = free.Value;
             return SummonResult.Placed;
         }
 

@@ -108,7 +108,9 @@ namespace DarkLegion.Core
         CardsDrawn = 14,
         DeckRecycled = 15,
         CardMoved = 16,
-        HandOverflow = 17
+        HandOverflow = 17,
+        /// <summary>토큰 생성 결과 (RD08-K02). 요청·실제 수량과 토큰 정의·생성 개체 ID를 담는다.</summary>
+        TokensCreated = 18
     }
 
     /// <summary>사건 원천 표시 (`RD-01` §4.3).</summary>

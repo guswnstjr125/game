@@ -206,9 +206,11 @@ namespace DarkLegion.Core
         }
 
         /// <summary>필드의 몬스터가 죽거나 희생되면 그 카드를 버린 더미로 (`04` §4).</summary>
-        public void ReturnFromField(RuntimeCard card)
+        public bool ReturnFromField(RuntimeCard card)
         {
-            if (card != null && _field.Contains(card)) Move(card, CardZone.DiscardPile);
+            if (card == null || card.OwnerDeck != this || card.Zone != CardZone.OnField) return false;
+            Move(card, CardZone.DiscardPile);
+            return true;
         }
 
         /// <summary>부활한 몬스터의 원본 카드를 버린 더미에서 OnField로 복구한다. 정확한 인스턴스만 한 번 이동한다 (D-87).</summary>

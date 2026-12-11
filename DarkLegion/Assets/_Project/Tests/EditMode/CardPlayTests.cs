@@ -146,9 +146,118 @@ namespace DarkLegion.Tests.EditMode
             Ally("NEC_MON_001", SlotPosition.Back);
             Ally("NEC_MON_001", SlotPosition.Extra1);
             var card = InHand("NEC_MON_001");
-            Assert.AreEqual(PlayResult.FieldFull, _ctx.PlayCard(card, null));
+            var before = _ctx.Allies.ToArray();
+            int nextEntity = _ctx.Ids.NextEntitySequence;
+            long rng = _ctx.Random.ConsumedCount;
+            var batch = _ctx.ExecuteJudgment(new JudgmentInputRecord("RejectFullSummon"), c =>
+                Assert.AreEqual(PlayResult.FieldFull, c.PlayCard(card, null)), JudgmentInputKind.Player);
             Assert.AreEqual(3, _ctx.Player.CurrentCrystal, "`09` §3: Cost 미소모");
             Assert.AreEqual(CardZone.Hand, card.Zone, "패는 Hand 유지");
+            Assert.AreEqual(nextEntity, _ctx.Ids.NextEntitySequence);
+            Assert.AreEqual(rng, _ctx.Random.ConsumedCount);
+            CollectionAssert.AreEqual(before, _ctx.Allies);
+            CollectionAssert.AreEqual(new[] { BattleEventKind.JuStarted, BattleEventKind.Settled }, batch.Events.Select(e => e.Kind));
+        }
+
+        [Test]
+        public void RejectedSummonQueueDoesNotSpendCrystalOrMoveCard()
+        {
+            var card = InHand("NEC_MON_001");
+            var noop = new EffectAction(BattleActionType.Trigger, "Pending", _ => Assert.Fail());
+            for (int i = 0; i < BattleLimits.MaxQueueCount; i++) _ctx.Queue.EnqueueMain(noop);
+            int nextEntity = _ctx.Ids.NextEntitySequence;
+
+            Assert.AreEqual(PlayResult.InvalidPhase, _ctx.PlayCard(card, null));
+            Assert.IsTrue(_ctx.Queue.EmergencyStopped);
+            Assert.AreEqual(3, _ctx.Player.CurrentCrystal);
+            Assert.AreEqual(CardZone.Hand, card.Zone);
+            Assert.AreEqual(SlotPosition.Front, _ctx.Field.AutoAllySlot());
+            Assert.AreEqual(nextEntity, _ctx.Ids.NextEntitySequence);
+        }
+
+        [Test]
+        public void T7_09_11_DeathReturnsCardOnceAndNormalResummonStartsNewLifetime()
+        {
+            var enemy = Enemy(SlotPosition.Front, hp: 50);
+            var card = InHand("NEC_MON_001");
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, null));
+            _ctx.Queue.Process();
+            var first = _ctx.Allies.Single();
+            var firstId = first.EntityId.Value;
+            first.Attack.AdditiveModifier = 6;
+            first.Statuses.Apply(StatusType.Bind, 2, _ctx);
+            first.AttacksConsumedThisTurn = 1;
+
+            var death = _ctx.ExecuteJudgment(new JudgmentInputRecord("LethalDamage"), c =>
+            {
+                c.Queue.EnqueueMain(new DamageAction { Source = enemy, Target = first, BaseDamage = 50 });
+                c.Queue.EnqueueMain(new DamageAction { Source = enemy, Target = first, BaseDamage = 50 });
+            });
+            var release = death.Events.Single(e => e.Kind == BattleEventKind.SlotReleased);
+            var move = death.Events.Single(e => e.Kind == BattleEventKind.CardMoved);
+            Assert.AreEqual(release.Sequence + 1, move.Sequence);
+            Assert.AreEqual(release.Sequence, move.CauseSequence);
+            Assert.AreEqual(card.InstanceId, move.CardInstanceId);
+            Assert.AreEqual("OnField>DiscardPile", move.DetailCode);
+            CollectionAssert.AreEqual(new[] { card }, _ctx.Player.Deck.DiscardPile);
+
+            CollectionAssert.AreEqual(new[] { card }, _ctx.Player.Deck.Draw(1));
+            _ctx.Player.ResetCrystalForTurn();
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, null));
+            _ctx.Queue.Process();
+            var second = _ctx.Allies.Single(a => !a.IsDead);
+            Assert.AreSame(card, second.SourceCard);
+            Assert.AreNotEqual(firstId, second.EntityId.Value);
+            Assert.IsFalse(_ctx.Ids.ValidateEntityReference(firstId, requireTargetable: true).IsValid);
+            Assert.AreEqual(AttackRejection.InvalidAttacker, _ctx.TryAttack(first, enemy).Rejection);
+            Assert.AreEqual(10, second.CurrentHP);
+            Assert.AreEqual(3, second.Attack.FinalValue);
+            Assert.IsFalse(second.Statuses.Has(StatusType.Bind));
+            Assert.AreEqual(0, second.AttacksConsumedThisTurn);
+            Assert.AreEqual(AttackRejection.NotEligibleThisRound, _ctx.TryAttack(second, enemy).Rejection);
+        }
+
+        [Test]
+        public void EnemyAttackCannotUseAnotherBattlesSummonedTarget()
+        {
+            var foreign = Ally("NEC_MON_001", SlotPosition.Front);
+            var battle = new BattleContext(23);
+            battle.Player = new RuntimePlayer("P", 80, new RuntimeDeck(new RuntimeCard[0], battle.Random));
+            var enemy = new RuntimeEnemy("E", "ENE_TEST", 30, 5, 0, false);
+            Assert.IsTrue(battle.Field.PlaceEnemy(enemy, SlotPosition.Front, battle));
+
+            var batch = battle.ExecuteJudgment(new JudgmentInputRecord("EnemyAttack"), c =>
+                EnemyAi.Execute(c, enemy, new EnemyActionDef { ActionType = "Attack", Value = 1 }, foreign, null));
+
+            Assert.AreEqual(10, foreign.CurrentHP);
+            Assert.AreEqual(30, enemy.CurrentHP);
+            Assert.IsFalse(batch.Events.Any(e => e.Kind == BattleEventKind.DamageApplied));
+        }
+
+        [Test]
+        public void T8_39_NormalResummonRunsExistingOnSummonAgain()
+        {
+            var definition = new CardDefinition { Id = "NEC_MON_012", Type = CardType.Monster, Cost = 1, Hp = 8, Atk = 2 };
+            definition.MonsterEffectValues["OnSummon/SummonToken:Skeleton"] = 1;
+            _ctx.Cards.Add(definition);
+            var enemy = Enemy(SlotPosition.Front, hp: 50);
+            var card = InHand(definition.Id);
+            var first = _ctx.ExecuteJudgment(new JudgmentInputRecord("Summon"), c =>
+                Assert.AreEqual(PlayResult.Ok, c.PlayCard(card, null)), JudgmentInputKind.Player);
+            var monster = _ctx.Allies.Single(a => !a.IsToken);
+            _ctx.ExecuteJudgment(new JudgmentInputRecord("LethalDamage"), c =>
+                c.Queue.EnqueueMain(new DamageAction { Source = enemy, Target = monster, BaseDamage = 50 }));
+            CollectionAssert.AreEqual(new[] { card }, _ctx.Player.Deck.Draw(1));
+
+            var second = _ctx.ExecuteJudgment(new JudgmentInputRecord("Resummon"), c =>
+                Assert.AreEqual(PlayResult.Ok, c.PlayCard(card, null)), JudgmentInputKind.Player);
+            Assert.AreEqual(1, first.Events.Single(e => e.Kind == BattleEventKind.TokensCreated).AfterValue);
+            var result = second.Events.Single(e => e.Kind == BattleEventKind.TokensCreated);
+            var effect = second.Events.Single(e => e.Sequence == result.CauseSequence);
+            Assert.AreEqual("SummonSkeletons", effect.DetailCode);
+            Assert.AreEqual(1, result.AfterValue);
+            Assert.AreEqual(2, _ctx.Allies.Count(a => a.IsToken));
+            Assert.AreNotEqual(monster.EntityId, _ctx.Allies.Single(a => !a.IsToken).EntityId);
         }
 
         [Test]
@@ -156,8 +265,11 @@ namespace DarkLegion.Tests.EditMode
         {
             var card = InHand("NEC_MON_001");
             Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, null, SlotPosition.Front));
+            Assert.AreEqual(PlayResult.NotInHand, _ctx.PlayCard(card, null, SlotPosition.Middle));
             _ctx.Queue.Process();
             var m = (RuntimeMonster)_ctx.Field.At(TeamType.Player, SlotPosition.Front);
+            Assert.AreSame(card, m.SourceCard);
+            Assert.AreEqual(1, _ctx.Allies.Count);
             Assert.AreEqual(10, m.MaxHP.FinalValue);  // 뼈 병사 10/3/1 (`08`)
             Assert.AreEqual(3, m.Attack.FinalValue);
             Assert.AreEqual(1, m.Defense.FinalValue);
@@ -276,6 +388,78 @@ namespace DarkLegion.Tests.EditMode
             _ctx.PlayCard(InHand("NEC_ACT_001", upgraded: true), m);
             _ctx.Queue.Process();
             Assert.AreEqual(5, _ctx.Player.CurrentCrystal, "3 − 1 + 1 + 보너스 2");
+        }
+
+        [TestCase(1, 3)]
+        [TestCase(3, 1)]
+        [TestCase(4, 0)]
+        public void T7_35_T8_15_TokenCardRecordsRequestedAndActualPlacements(int occupied, int expected)
+        {
+            for (int i = 0; i < occupied; i++) Ally("NEC_MON_001", (SlotPosition)i);
+            var card = InHand("NEC_ACT_002");
+            var batch = _ctx.ExecuteJudgment(new JudgmentInputRecord("PlayCard"), c =>
+                Assert.AreEqual(PlayResult.Ok, c.PlayCard(card, null)), JudgmentInputKind.Player);
+
+            var tokens = _ctx.Allies.Where(a => a.IsToken).ToArray();
+            Assert.AreEqual(expected, tokens.Length);
+            CollectionAssert.AreEqual(Enumerable.Range(occupied, expected).Select(i => (SlotPosition?)i),
+                tokens.Select(t => _ctx.Field.PositionOf(t)));
+            Assert.AreEqual(expected, tokens.Select(t => t.EntityId.Value).Distinct().Count());
+            Assert.IsTrue(tokens.All(t => t.SourceCard == null && t.SpawnRound == _ctx.Round));
+            var result = batch.Events.Single(e => e.Kind == BattleEventKind.TokensCreated);
+            Assert.AreEqual(3, result.DeltaValue);
+            Assert.AreEqual(expected, result.AfterValue);
+            Assert.AreEqual(card.InstanceId, result.CardInstanceId);
+            Assert.AreEqual($"TOKEN_SKELETON:{string.Join(",", tokens.Select(t => t.EntityId.Value))}", result.DetailCode);
+            Assert.AreEqual(1, _ctx.Player.CurrentCrystal);
+            Assert.AreEqual(CardZone.ExhaustPile, card.Zone);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void T8_16_SummonedMonsterCountersBeforeItsFirstDirectAttack(bool token)
+        {
+            var enemy = Enemy(SlotPosition.Front, hp: 50);
+            var card = InHand(token ? "NEC_ACT_002" : "NEC_MON_001");
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, null));
+            _ctx.Queue.Process();
+            var unit = (RuntimeMonster)_ctx.Field.At(TeamType.Player, SlotPosition.Front);
+            Assert.AreEqual(_ctx.Round, unit.SpawnRound);
+            Assert.AreEqual(AttackRejection.NotEligibleThisRound, _ctx.TryAttack(unit, enemy).Rejection);
+            unit.Statuses.Apply(StatusType.Bind, 1, _ctx);
+            Assert.IsFalse(unit.Statuses.CanDirectAttack);
+            var incoming = _ctx.ExecuteJudgment(new JudgmentInputRecord("EnemyAttack"), c =>
+                EnemyAi.Execute(c, enemy, new EnemyActionDef { ActionType = "Attack", Value = 0.2 }, unit, null));
+            var counter = incoming.Events.Single(e => e.Kind == BattleEventKind.DamageApplied && e.Source == BattleEventSource.Counter);
+            Assert.AreEqual(unit.EntityId, counter.ActorEntityId);
+            Assert.AreEqual(token ? 48 : 47, enemy.CurrentHP);
+            Assert.AreEqual(0, unit.AttacksConsumedThisTurn);
+
+            int round = _ctx.Round;
+            Assert.AreEqual(BattleOutcome.None, _ctx.EndPlayerTurn());
+            _ctx.StartPlayerTurn();
+            Assert.AreEqual(round + 1, _ctx.Round);
+            Assert.IsTrue(unit.Statuses.CanDirectAttack);
+            Assert.IsTrue(_ctx.TryAttack(unit, enemy).Accepted);
+        }
+
+        [Test]
+        public void T7_10_TokenDeathReleasesSlotWithoutMovingOrCreatingCard()
+        {
+            var enemy = Enemy(SlotPosition.Front, hp: 50);
+            var card = InHand("NEC_ACT_002");
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, null));
+            _ctx.Queue.Process();
+            var token = (RuntimeMonster)_ctx.Field.At(TeamType.Player, SlotPosition.Front);
+            var batch = _ctx.ExecuteJudgment(new JudgmentInputRecord("LethalDamage"), c =>
+                c.Queue.EnqueueMain(new DamageAction { Source = enemy, Target = token, BaseDamage = 50 }));
+
+            Assert.AreEqual(token.EntityId, batch.Events.Single(e => e.Kind == BattleEventKind.SlotReleased).TargetEntityId);
+            Assert.IsFalse(batch.Events.Any(e => e.Kind == BattleEventKind.CardMoved));
+            Assert.IsFalse(_ctx.Ids.ValidateEntityReference(token.EntityId.Value).IsValid);
+            Assert.IsFalse(_ctx.Graveyard.Contains(token));
+            Assert.AreEqual(1, _ctx.Player.Deck.TotalCount);
+            CollectionAssert.AreEqual(new[] { card }, _ctx.Player.Deck.ExhaustPile);
         }
 
         [Test]
