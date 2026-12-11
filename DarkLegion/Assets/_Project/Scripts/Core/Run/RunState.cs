@@ -96,6 +96,27 @@ namespace DarkLegion.Core
         public List<string> Consumables = new List<string>();
         public int ShopRemovalsUsed;
         public ShopVisitDTO Shop;
+        /// <summary>런 보유 노드 단위 지속형 버프 (`RD-10` §6 B01~B04).</summary>
+        public List<RunNodeBuff> NodeBuffs = new List<RunNodeBuff>();
+        /// <summary>런 현재 층에 확정된 층 단위 지속형 디버프 (`RD-10` §7 D01~D04).</summary>
+        public List<RunFloorDebuff> FloorDebuffs = new List<RunFloorDebuff>();
+        /// <summary>완료 처리된 노드 키 집합 (`RD-10` B03, `RD-11` P03 ② 중복 차감 방지).</summary>
+        public HashSet<string> CompletedNodeKeys = new HashSet<string>(System.StringComparer.Ordinal);
+        /// <summary>완료 처리된 층 이동 키 집합 (중복 층 이동 제거 방지).</summary>
+        public HashSet<string> CompletedFloorTransitionKeys = new HashSet<string>(System.StringComparer.Ordinal);
+        /// <summary>반영 완료된 층 디버프 원인·정산 키 집합 (`RD-10` D02·D03 중복 반영 방지).</summary>
+        public HashSet<string> AppliedFloorDebuffSettlementKeys = new HashSet<string>(System.StringComparer.Ordinal);
+        /// <summary>휴식 기회(정화 등)를 소비한 노드 ID 집합 (`RD-10` D04, `RD-11` P03).</summary>
+        public HashSet<string> ConsumedRestNodeIds = new HashSet<string>(System.StringComparer.Ordinal);
+        /// <summary>런 지속 효과 결정적 사건 기록 (`RD-10` §10, T10-25).</summary>
+        public List<RunEffectEventRecord> EffectEvents = new List<RunEffectEventRecord>();
+        internal int NextNodeBuffAcquisitionOrder = 1;
+        internal int NextFloorDebuffSequence = 1;
+        internal int NextRunEffectEventSequence = 1;
+        private RngStreams _rngStreams;
+
+        /// <summary>런 시드 기반 용도별 난수 스트림 (`RD-01` §7, `RD-10` B01).</summary>
+        public RngStreams EnsureRngStreams() => _rngStreams ?? (_rngStreams = new RngStreams(RngSeed));
 
         public int Node => StageIndex + 1;
         public string CurrentNodeId => NodeId(Floor, Node);
@@ -264,8 +285,11 @@ namespace DarkLegion.Core
         public static void CompleteNode(RunState run)
         {
             if (run.Outcome != RunOutcome.InProgress) throw new System.InvalidOperationException($"run is over ({run.Outcome})");
+            string completingNodeId = run.CurrentNodeId;
+            int previousFloor = run.Floor;
             if (run.Node == RunMap.NodesPerFloor && !run.MetaProgress.ClearedFloors.Contains(run.Floor)) run.MetaProgress.ClearedFloors.Add(run.Floor);
-            run.VisitedNodeIds.Add(run.CurrentNodeId);
+            run.VisitedNodeIds.Add(completingNodeId);
+            RunPersistentEffects.ProcessNodeCompletion(run, completingNodeId);
             if (RunMap.GivesFusionCharge(run.Node)) run.FusionCharge = System.Math.Min(FusionSystem.MaxCharge, run.FusionCharge + 1);
             if (run.Node < RunMap.NodesPerFloor)
             {
@@ -279,6 +303,7 @@ namespace DarkLegion.Core
             }
             run.Floor++;
             run.StageIndex = 0;
+            RunPersistentEffects.ProcessFloorTransition(run, previousFloor, run.Floor);
         }
 
         public static void Forfeit(RunState run)
@@ -315,7 +340,7 @@ namespace DarkLegion.Core
         /// </summary>
         public static BattleContext StartForced(RunState run, GameDataLoadResult data)
         {
-            var ctx = NewContext(run, data);
+            var ctx = NewContext(run, data, forced: true);
             var enc = data.Encounters.Variants(run.Floor, 1).FirstOrDefault(e => e.Variant == "A")
                 ?? throw new System.InvalidOperationException($"no F{run.Floor}-N1 A encounter");
             AttachPlayer(run, data, ctx);
@@ -329,7 +354,7 @@ namespace DarkLegion.Core
         /// <summary>이 노드가 희생 안내 전투인가: 1층 노드 1, 안내 켜짐, 아직 완료 아님 (D-32·D-76).</summary>
         public static bool IsTutorialBattle(RunState run) => run.TutorialEnabled && !run.TutorialCompleted && run.Floor == 1 && run.Node == 1;
 
-        private static BattleContext NewContext(RunState run, GameDataLoadResult data)
+        private static BattleContext NewContext(RunState run, GameDataLoadResult data, bool forced = false)
         {
             ClassSelectionFlow.RequireMvpClass(run.StartClass, nameof(run.StartClass));
             var ctx = new BattleContext(run.NodeSeed)
@@ -338,7 +363,10 @@ namespace DarkLegion.Core
                 FinalJudgmentUsed = run.FinalJudgmentUsed,
                 EnemyKits = data.EnemyKits,
                 BossPatterns = data.BossPatterns,
-                Fusion = data.Fusion
+                Fusion = data.Fusion,
+                BattleFloor = run.Floor,
+                BattleNodeId = run.CurrentNodeId,
+                BattleNodeKind = forced ? NodeKind.Battle : RunMap.KindOf(run)
             };
             ctx.AttachIdRegistry(run.EnsureIdRegistry().BeginBattleSession());
             return ctx;
@@ -383,6 +411,7 @@ namespace DarkLegion.Core
             };
             ctx.Relics.AddRange(run.Relics);
             foreach (var pair in run.RelicUsedThisRun) ctx.RelicUsedThisRun[pair.Key] = pair.Value;
+            ctx.AttachRunPersistentEffects(run);
             RelicEffects.Attach(ctx); // 플레이어를 넣은 뒤 (낡은 뼈조각이 Crystal 사용을 구독)
         }
 
@@ -437,6 +466,7 @@ namespace DarkLegion.Core
                 return;
             }
             run.FreeFusionPending = false;
+            RunPersistentEffects.SettleBattleFloorDebuffs(run, ctx);
             foreach (var f in ctx.FusionHistory)
             {
                 run.Deck.RemoveAll(c => c.InstanceId == f.MaterialAInstance || c.InstanceId == f.MaterialBInstance);

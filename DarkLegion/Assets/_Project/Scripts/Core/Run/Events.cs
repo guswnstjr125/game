@@ -30,8 +30,9 @@ namespace DarkLegion.Core
         public bool CanHeal;
         public int HealAmount;
         public bool CanUpgrade;
-        /// <summary>둘 다 안 되면 [계속]만 보이고 누르면 노드를 완료한다 (D-69).</summary>
-        public bool ContinueOnly => !CanHeal && !CanUpgrade;
+        public bool CanPurify;
+        /// <summary>둘 다 안 되면 [계속]만 보이고 누르면 노드를 완료한다 (D-69). 정화 대상이 있으면 정화도 가능 (`RD-10` D04).</summary>
+        public bool ContinueOnly => !CanHeal && !CanUpgrade && !CanPurify;
     }
 
     /// <summary>휴식 노드 (`03` §2, RestNode_Rules, D-69). 노드 완료(RunFlow.CompleteNode)는 호출하는 쪽.</summary>
@@ -41,7 +42,8 @@ namespace DarkLegion.Core
         {
             CanHeal = run.CurrentHp < run.MaxHp,
             HealAmount = (int)System.Math.Floor(run.MaxHp * data.RestHealPercent + 1e-9),
-            CanUpgrade = run.Deck.Any(c => RunDeckRules.IsUpgradable(c, data.Cards))
+            CanUpgrade = run.Deck.Any(c => RunDeckRules.IsUpgradable(c, data.Cards)),
+            CanPurify = RunPersistentEffects.CanPurifyAtRest(run)
         };
 
         public static bool Heal(RunState run, GameDataLoadResult data)
