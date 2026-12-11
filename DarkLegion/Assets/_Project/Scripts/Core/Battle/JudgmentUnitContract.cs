@@ -138,7 +138,15 @@ namespace DarkLegion.Core
         /// <summary>사망 표식 부여 (`RD08-V03`).</summary>
         DeathMarkAdded = 34,
         /// <summary>사망 표식 삭제 (`RD08-V04`).</summary>
-        DeathMarkRemoved = 35
+        DeathMarkRemoved = 35,
+        /// <summary>융합 실행 (`RD-09` §8): 실행 직전 재검증 통과. DetailCode = "레시피:Field|Hand", CardInstanceId = 융합 카드.</summary>
+        FusionExecuted = 36,
+        /// <summary>융합 효과 전체 건너뜀 (`RD-09` F06): 실행 직전 재검증 실패. ResolutionReason = 사유. 부분 소비·환불 없음.</summary>
+        FusionSkipped = 37,
+        /// <summary>융합 재료 이탈 (`RD-09` F08): 사망·희생이 아니다. Target = 전장 재료 개체(손패 재료면 null), CardInstanceId = 재료 카드(토큰이면 null).</summary>
+        FusionMaterialRemoved = 38,
+        /// <summary>융합 결과 생성 (`RD-09` §8): Target = 전장 결과 개체, 또는 CardInstanceId = 손패 결과 카드. DetailCode = 결과 정의.</summary>
+        FusionResultCreated = 39
     }
 
     /// <summary>사건 원천 표시 (`RD-01` §4.3).</summary>
@@ -157,7 +165,9 @@ namespace DarkLegion.Core
         Diagnostic = 10,
         Reflect = 11,
         Revive = 12,
-        Heal = 13
+        Heal = 13,
+        /// <summary>융합 Main (`RD-09` §4·§8).</summary>
+        Fusion = 14
     }
 
     /// <summary>JU를 만든 입력 기록 (`RD-01` §4.3). 불변 값이며 시각·프레임·객체 주소를 담지 않는다.</summary>

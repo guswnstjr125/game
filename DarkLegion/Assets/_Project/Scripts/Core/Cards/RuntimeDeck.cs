@@ -61,6 +61,11 @@ namespace DarkLegion.Core
         /// <summary>융합으로 만든 카드 (`01` D-38, `14` CardSaveDTO.FromFusion).</summary>
         public bool FromFusion { get; set; }
         public bool IsFromRunDeck { get; internal set; }
+        /// <summary>
+        /// 만석 손패 융합으로 만든 전투 생성 결과 카드 (`RD-09` L01·L04, U09-3 B). 턴 종료에 손패에 남고 손패 상한에 포함된다.
+        /// 손패·사용 중·전장 연결 밖으로 가는 요청(버리기·소멸·덱 이동·초과)은 모두 제거이며, 융합 재료가 될 수 없다 (U09-2).
+        /// </summary>
+        public bool IsBattleFusionResult { get; internal set; }
         public CardZone Zone { get; internal set; }
         /// <summary>사망 표식 (`RD08-V02`·`V03`). 부활 판정은 이 표식과 현재 카드 영역으로 한다.</summary>
         public CardDeathMark DeathMark { get; internal set; }
@@ -357,6 +362,8 @@ namespace DarkLegion.Core
             foreach (var card in _playedThisTurn.ToArray()) Move(card, CardZone.DiscardPile);
             foreach (var card in _hand.ToArray())
             {
+                // 융합 결과 카드는 턴 종료에 손패에 남는다. Ethereal 이동도 하지 않는다 (`RD-09` L04, U09-3 B).
+                if (card.IsBattleFusionResult) continue;
                 Move(card, card.IsEthereal ? CardZone.ExhaustPile : CardZone.DiscardPile, "TurnEnd");
                 if (!card.IsTemporary && card.IsEthereal)
                     KeywordCardMoved?.Invoke(card, CardZone.Hand, "Ethereal");
@@ -392,9 +399,24 @@ namespace DarkLegion.Core
             if (zone != CardZone.Removed) ListOf(zone).Add(card);
         }
 
+        /// <summary>
+        /// 융합 재료 카드를 소멸 영역으로 정확히 한 번 옮긴다 (`RD-09` F08). 손패 재료 또는 전장 재료의 연결 카드만 받는다.
+        /// 이동 전 영역을 돌려준다. 사망·희생 경로(사망 표식·버린 더미)를 거치지 않는다.
+        /// </summary>
+        internal bool ExhaustAsFusionMaterial(RuntimeCard card, out CardZone from)
+        {
+            from = card?.Zone ?? CardZone.Removed;
+            if (card == null || card.OwnerDeck != this || (card.Zone != CardZone.Hand && card.Zone != CardZone.OnField)) return false;
+            Move(card, CardZone.ExhaustPile, "FusionMaterial");
+            return true;
+        }
+
+        private static bool LeavesFusionResultLifecycle(RuntimeCard card, CardZone to) =>
+            card.IsBattleFusionResult && to != CardZone.Hand && to != CardZone.InUse && to != CardZone.OnField;
+
         private void Move(RuntimeCard card, CardZone to, string removalReason = "Effect")
         {
-            if (card.IsTemporary && to != CardZone.Hand && to != CardZone.InUse)
+            if ((card.IsTemporary && to != CardZone.Hand && to != CardZone.InUse) || LeavesFusionResultLifecycle(card, to))
                 to = CardZone.Removed;
             if (card.OwnerDeck != this)
             {
@@ -415,7 +437,7 @@ namespace DarkLegion.Core
                     DeathMarkCleared?.Invoke(card, leftDiscard, to);
                 }
             }
-            if (card.IsTemporary && to == CardZone.Removed) TemporaryCardRemoved?.Invoke(card, removalReason);
+            if ((card.IsTemporary || card.IsBattleFusionResult) && to == CardZone.Removed) TemporaryCardRemoved?.Invoke(card, removalReason);
         }
 
         private List<RuntimeCard> ListOf(CardZone zone)

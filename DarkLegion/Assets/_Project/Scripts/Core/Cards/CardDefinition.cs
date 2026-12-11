@@ -38,6 +38,12 @@ namespace DarkLegion.Core
         /// <summary>희생 수 [최소, 최대] (`RD08-S09`). null이면 카드 동작의 값을 쓴다. 데이터 연결은 RD-15·RD-18.</summary>
         public int? SacrificeMin;
         public int? SacrificeMax;
+        /// <summary>
+        /// 융합 스킬 카드가 허용하는 레시피 ID (`RD-09` §3 F01·F05, IMP-025A). 비어 있지 않으면 융합 카드다:
+        /// 사용 요청에 <see cref="FusionRequest"/>가 있어야 하며 효과는 공통 융합 Main이다. 공식 데이터 연결은 RD-15(IMP-040B).
+        /// </summary>
+        public List<string> FusionRecipeIds;
+        public bool IsFusionCard => FusionRecipeIds != null && FusionRecipeIds.Count > 0;
         /// <summary>희귀도 C/U/R/L (`08` Cards_Master). 보상 희귀도 굴림에 쓴다 (D-49·D-75).</summary>
         public string Rarity = "";
         /// <summary>클래스 NEC/ELE/BEA/HOL/NEU (`08` Cards_Master).</summary>

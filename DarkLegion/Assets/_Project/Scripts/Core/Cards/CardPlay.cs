@@ -43,6 +43,25 @@ namespace DarkLegion.Core
         HandMonster
     }
 
+    /// <summary>융합 영역 (`RD-09` §3): 전장 2기 또는 만석일 때 손패 2장. 혼합은 없다.</summary>
+    public enum FusionMode
+    {
+        Field,
+        Hand
+    }
+
+    /// <summary>
+    /// 융합 카드 사용 시의 사전 선택 (`RD-09` F01·F03): 레시피 1개와 재료 정확히 2개(각 1기 또는 각 1장).
+    /// 재료는 인스턴스로 고르고 레시피는 정의 ID로 대조한다. 선택 순서는 의미가 없다.
+    /// </summary>
+    public sealed class FusionRequest
+    {
+        public FusionMode Mode;
+        public string RecipeId;
+        public IReadOnlyList<RuntimeMonster> FieldMaterials;
+        public IReadOnlyList<RuntimeCard> HandMaterials;
+    }
+
     /// <summary>카드 사용 요청 하나 (누가·무엇을·어디에).</summary>
     public sealed class CardPlay
     {
@@ -67,6 +86,10 @@ namespace DarkLegion.Core
         /// 사전 선택한 부활 대상 카드 인스턴스, 선택 순서 (`RD08-R03`·`R04`). 사망 개체가 아니라 카드로 고른다 (`RD08-V02`).
         /// </summary>
         public System.Collections.Generic.IReadOnlyList<RuntimeCard> ReviveTargets;
+        /// <summary>융합 카드의 사전 선택 (`RD-09` F01). 융합 카드가 아니면 null이어야 한다.</summary>
+        public FusionRequest Fusion;
+        /// <summary>① 검증을 통과한 융합 선택의 사본. 실행 Main은 이 사본만 재검증한다.</summary>
+        internal FusionSelection FusionSelection;
         public bool Upgraded => Card.Upgraded;
         public double P(string key, double fallback = 0) => Def.Param(key, Card.Upgraded, fallback);
     }
@@ -108,7 +131,7 @@ namespace DarkLegion.Core
             {
                 Card = request.Card, Target = request.Target, Position = request.Position,
                 ChosenCard = request.ChosenCard, SelectedAttackerOrAlly = request.SelectedAttackerOrAlly,
-                ReviveTargets = request.ReviveTargets
+                ReviveTargets = request.ReviveTargets, Fusion = request.Fusion
             };
             if (ctx.Player?.Deck?.ContainsInHand(play.Card) != true) return PlayResult.NotInHand;
             if (play.Card.BattleCardId.HasValue && !ctx.Ids.ValidateBattleCardReference(play.Card.BattleCardId.Value).IsValid)
@@ -129,6 +152,8 @@ namespace DarkLegion.Core
             if (sacrificeResult != PlayResult.Ok) return sacrificeResult;
             var reviveResult = ValidateRevives(ctx, play, handler);
             if (reviveResult != PlayResult.Ok) return reviveResult;
+            var fusionResult = FusionRules.Validate(ctx, play);
+            if (fusionResult != PlayResult.Ok) return fusionResult;
             if (play.Def.Type == CardType.Monster)
             {
                 if (play.Def.RequiresMonsterEffectHandler && handler == null && !MonsterEffects.Handles(play.Def.Id))
@@ -140,11 +165,16 @@ namespace DarkLegion.Core
             {
                 if (play.Def.Type != CardType.Skill && play.Def.Type != CardType.Action && play.Def.Type != CardType.Curse)
                     return PlayResult.Unplayable;
-                if (handler == null) return play.Def.Type == CardType.Curse ? PlayResult.Unplayable : PlayResult.NotImplemented;
-                if (handler.OpensLegacyChoice && ctx.Events.HasActiveJu && !ctx.AllowsChoiceInActiveJudgment)
-                    return PlayResult.InvalidPhase;
-                if (!TargetOk(ctx, handler.Target, play.Target) || (handler.Validate != null && !handler.Validate(ctx, play)))
-                    return PlayResult.InvalidTarget;
+                if (handler == null && !play.Def.IsFusionCard)
+                    return play.Def.Type == CardType.Curse ? PlayResult.Unplayable : PlayResult.NotImplemented;
+                // 동작이 없는 융합 카드의 효과는 공통 융합 Main뿐이다 (RD-09 F05·F06). 대상 검사는 FusionRules가 끝냈다.
+                if (handler != null)
+                {
+                    if (handler.OpensLegacyChoice && ctx.Events.HasActiveJu && !ctx.AllowsChoiceInActiveJudgment)
+                        return PlayResult.InvalidPhase;
+                    if (!TargetOk(ctx, handler.Target, play.Target) || (handler.Validate != null && !handler.Validate(ctx, play)))
+                        return PlayResult.InvalidTarget;
+                }
             }
             if (ctx.Events.HasActiveJu)
                 Apply(ctx, play, handler, cost);
@@ -199,7 +229,10 @@ namespace DarkLegion.Core
                         if (play.ReviveTargets != null)
                             foreach (var target in play.ReviveTargets)
                                 ctx.Queue.EnqueueMain(new ReviveAction { Card = target, ExpectedMark = target.DeathMark, Reviver = card });
-                        handler.Enqueue?.Invoke(ctx, play);
+                        // RD-09 F06: 융합 Main 1개. 재료는 ① 시점 사본으로 실행 직전에 다시 검증한다.
+                        if (play.FusionSelection != null)
+                            ctx.Queue.EnqueueMain(new FusionAction { Selection = play.FusionSelection, FusionCard = card });
+                        handler?.Enqueue?.Invoke(ctx, play);
                     }
                     ctx.RecordCardPlayed(cost);
                 });
@@ -381,6 +414,7 @@ namespace DarkLegion.Core
                 Level = def.Level
             };
             if (def.Soulbound) m.Tags.Add("Soulbound");
+            if (card != null && card.IsBattleFusionResult) m.IsFusionResult = true;
             return m;
         }
 

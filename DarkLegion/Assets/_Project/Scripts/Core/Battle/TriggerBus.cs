@@ -126,7 +126,7 @@ namespace DarkLegion.Core
                     if (sub.Source == null || !ReferenceEquals(sub.Source, info.Subject)) return false;
                     return IsDeathSourceQualified(ctx, sub, info);
                 default:
-                    return IsLivingSourceQualified(sub);
+                    return IsLivingSourceQualified(ctx, sub);
             }
         }
 
@@ -141,14 +141,17 @@ namespace DarkLegion.Core
                     if (sub.Source == null || info.IsSacrifice) return false;
                     return IsKillerQualified(ctx, sub, info);
                 default:
-                    return IsLivingSourceQualified(sub);
+                    return IsLivingSourceQualified(ctx, sub);
             }
         }
 
-        private static bool IsLivingSourceQualified(TriggerSubscription sub)
+        private static bool IsLivingSourceQualified(BattleContext ctx, TriggerSubscription sub)
         {
             if (sub.Source == null) return true;
             if (sub.Source.IsDead) return false;
+            // 사망 없이 전장을 떠난 개체(융합 재료 `RD-09` F08, 토큰 제거)는 퇴역 기록이다. 살아 있는 출처 효과를 더 내지 않는다.
+            if (sub.Source.EntityId.HasValue && ctx.Ids != null
+                && ctx.Ids.TryGetEntity(sub.Source.EntityId.Value, out var record) && record.Retired) return false;
             if (sub.SourceEntityId.HasValue
                 && (!sub.Source.EntityId.HasValue || !sub.Source.EntityId.Value.Equals(sub.SourceEntityId.Value)))
             {
@@ -313,6 +316,15 @@ namespace DarkLegion.Core
         }
 
         /// <summary>
+        /// 융합 성공 1회 (`RD-09` F10의 "융합 사건", §8). 주체는 전장 결과 개체, 손패 결과면 null이다.
+        /// 결과의 이후 소환은 이 사건을 다시 내지 않는다. "융합 시" 효과는 이 사건에만 등록한다.
+        /// </summary>
+        internal void RaiseAllyFused(BattleContext ctx, RuntimeMonster fieldResult)
+        {
+            Dispatch(ctx, new TriggerEventInfo(TriggerEventKind.AllyFused, fieldResult));
+        }
+
+        /// <summary>
         /// 적 배치(충원 또는 소환) 완료 시 등장 효과를 Trigger 큐에 등록한다 (`RD05-F08` 4, `RD05-F11` ⑤).
         /// </summary>
         internal void RaiseEnemySpawned(BattleContext ctx, RuntimeEnemy enemy, bool isReinforcement, SlotPosition slot)
@@ -325,7 +337,7 @@ namespace DarkLegion.Core
         }
     }
 
-    public enum TriggerEventKind { UnitDied, AllySummoned, AllyAttacked, EnemyAttackHit, EnemySpawned, AllyRevived }
+    public enum TriggerEventKind { UnitDied, AllySummoned, AllyAttacked, EnemyAttackHit, EnemySpawned, AllyRevived, AllyFused }
 
     /// <summary>같은 사건에서의 등록 순서 분류 (`RD05-X07`): 처치 → 사망 → 그 밖.</summary>
     public enum TriggerEffectClass { Kill, Death, Other }

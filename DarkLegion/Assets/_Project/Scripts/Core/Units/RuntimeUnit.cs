@@ -306,6 +306,11 @@ namespace DarkLegion.Core
     {
         public RuntimeCard SourceCard { get; }
         public bool IsToken { get; }
+        /// <summary>
+        /// 융합 결과 개체 (`RD-09` L01~L03): 전장 융합 결과(연결 카드 없음) 또는 손패 결과 카드의 실제 소환.
+        /// 배치 라운드에는 공격하지 않으며 재료가 될 수 없고 부활 대상이 아니다.
+        /// </summary>
+        public bool IsFusionResult { get; internal set; }
         public override StaticContentId StaticDefinitionId =>
             new StaticContentId(IsToken ? StaticContentKind.Token : StaticContentKind.AllyMonster, DataId);
         /// <summary>몬스터 레벨. 해골 토큰은 Lv1 (`17` NEC_ACT_002). 희생 Crystal은 없다 (RD08-D06).</summary>
@@ -336,8 +341,13 @@ namespace DarkLegion.Core
         }
         /// <summary>현재 라운드에서 기본 공격 자격이 있는지 (`RD05-R10`).</summary>
         public bool CanBasicAttack(int currentRound) =>
-            !IsInReviveRound(currentRound)
+            !IsInNoAttackRound(currentRound)
             && (HasImmediateAttack || SpawnRound < currentRound);
+        /// <summary>
+        /// 즉시 공격·추가 공격과 무관하게 공격하지 않는 라운드: 부활 라운드 (`RD08-Z05`) 또는 융합 결과의 실제 배치 라운드 (`RD-09` L02, PM-02).
+        /// </summary>
+        internal bool IsInNoAttackRound(int currentRound) =>
+            IsInReviveRound(currentRound) || (IsFusionResult && SpawnRound >= currentRound);
         /// <summary>부활 라운드인지 (`RD08-Z05`). 이 라운드에는 기본 공격과 카드 효과의 추가 공격을 모두 하지 않는다.</summary>
         internal bool IsInReviveRound(int currentRound) => RevivedRound.HasValue && RevivedRound.Value >= currentRound;
         /// <summary>
