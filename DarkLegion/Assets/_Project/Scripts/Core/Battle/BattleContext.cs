@@ -76,11 +76,19 @@ namespace DarkLegion.Core
             get => _player;
             set
             {
-                if (_player != null) _player.Deck.DrawnToHand -= OnCardDrawn;
+                if (_player?.Deck != null)
+                {
+                    _player.Deck.DrawResolved -= ResolveDraw;
+                    _player.Deck.HandOverflow -= RecordHandOverflow;
+                }
                 _player = value;
                 if (_player != null)
                 {
-                    if (_player.Deck != null) _player.Deck.DrawnToHand += OnCardDrawn;
+                    if (_player.Deck != null)
+                    {
+                        _player.Deck.DrawResolved += ResolveDraw;
+                        _player.Deck.HandOverflow += RecordHandOverflow;
+                    }
                     Ids.RegisterUnit(_player, BattleEntityOrigin.Player);
                 }
             }
@@ -167,6 +175,10 @@ namespace DarkLegion.Core
                 var id = new BattleChoiceId(SessionId, checked(++_choiceSequence));
                 _choice = _pendingChoice(id);
             }
+            else if (resultCode != JudgmentResultCode.EmergencyStopped && !IsAbandoned)
+            {
+                Player?.Deck?.FinishUses();
+            }
             _pendingChoice = null;
             // RD05-X13 / T5-77: 사망 기록과 DeathEventSequence의 수명은 이 JU가 끝날 때까지다.
             ClearActiveJuDeathRecords();
@@ -182,7 +194,64 @@ namespace DarkLegion.Core
             return JudgmentResultCode.Ok;
         }
 
-        private void OnCardDrawn(RuntimeCard card) => CurseEffects.OnDrawn(this, card);
+        private void ResolveDraw(int requested, System.Collections.Generic.IReadOnlyList<RuntimeDeck.DrawStep> steps)
+        {
+            if (IsReadOnlyCallback) return;
+            if (!Events.HasActiveJu)
+            {
+                foreach (var step in steps)
+                    if (step.EnteredHand) CurseEffects.OnDrawn(this, step.Card);
+                return;
+            }
+            int? cause = Events.CurrentCauseSequence;
+            var source = CurrentOrigin?.Source ?? BattleEventSource.System;
+            var drawnIds = steps.Where(step => step.Card != null).Select(step => step.Card.InstanceId).ToArray();
+            var draw = Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                BattleEventKind.CardsDrawn, source, cause, cardInstanceId: CurrentOrigin?.CardInstanceId,
+                deltaValue: requested, afterValue: drawnIds.Length, detailCode: string.Join(",", drawnIds));
+            var handEntries = new System.Collections.Generic.List<(RuntimeCard Card, int Sequence)>();
+            foreach (var step in steps)
+            {
+                if (step.RecycledOrder != null)
+                {
+                    Events.RecordEvent(BattleEventStage.Derived, BattleEventKind.DeckRecycled, source, draw.Sequence,
+                        afterValue: step.RecycledOrder.Length, detailCode: string.Join(",", step.RecycledOrder));
+                }
+                else
+                {
+                    var move = Events.RecordEvent(BattleEventStage.Derived, BattleEventKind.CardMoved, source, draw.Sequence,
+                        cardInstanceId: step.Card.InstanceId, detailCode: step.EnteredHand ? "DrawPile>Hand" : "DrawPile>DiscardPile",
+                        resolutionReason: step.EnteredHand ? "Draw" : "HandOverflow");
+                    if (step.EnteredHand)
+                        handEntries.Add((step.Card, move.Sequence));
+                    else
+                        Events.RecordEvent(BattleEventStage.Derived, BattleEventKind.HandOverflow, source, move.Sequence,
+                            cardInstanceId: step.Card.InstanceId, detailCode: "DrawPile>DiscardPile");
+                }
+            }
+            // 등록 한도로 비상 중단되더라도 이미 일어난 드로우 이동은 모두 먼저 기록한다.
+            foreach (var entry in handEntries)
+            {
+                Events.PushCause(entry.Sequence);
+                try
+                {
+                    CurseEffects.OnDrawn(this, entry.Card);
+                }
+                finally
+                {
+                    Events.PopCause(entry.Sequence);
+                }
+            }
+        }
+
+        private void RecordHandOverflow(int instanceId, CardZone? from)
+        {
+            if (!Events.HasActiveJu || IsReadOnlyCallback) return;
+            int? cause = Events.CurrentCauseSequence;
+            Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                BattleEventKind.HandOverflow, CurrentOrigin?.Source ?? BattleEventSource.System, cause,
+                cardInstanceId: instanceId, detailCode: $"{from?.ToString() ?? "Created"}>DiscardPile");
+        }
 
         /// <summary>1층 노드 1 희생 안내 전투 (D-32). 화면이 안내 3단계를 띄울지 판단한다 (#46).</summary>
         public bool IsTutorial { get; set; }
@@ -1698,7 +1767,8 @@ namespace DarkLegion.Core
             ClearBattleTemporaryState();
             if (_player != null && _player.Deck != null)
             {
-                _player.Deck.DrawnToHand -= OnCardDrawn;
+                _player.Deck.DrawResolved -= ResolveDraw;
+                _player.Deck.HandOverflow -= RecordHandOverflow;
             }
             CleanupVolatileBattleHooks();
             ClearActiveJuDeathRecords();

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 namespace DarkLegion.Core
 {
@@ -13,7 +14,8 @@ namespace DarkLegion.Core
         /// <summary>융합 재료로 영구 소멸 (DeadCard, `13` §3.2). 런 덱에서도 빠진다.</summary>
         Destroyed,
         /// <summary>사용한 기회 포착. 턴이 끝나면 버린 더미로 간다.</summary>
-        PlayedThisTurn
+        PlayedThisTurn,
+        InUse
     }
 
     /// <summary>전투 중 카드 한 장 (인스턴스). 정의는 CardId로 데이터에서 찾는다 (`10`).</summary>
@@ -32,7 +34,9 @@ namespace DarkLegion.Core
         public bool Upgraded { get; set; }
         /// <summary>융합으로 만든 카드 (`01` D-38, `14` CardSaveDTO.FromFusion).</summary>
         public bool FromFusion { get; set; }
+        public bool IsFromRunDeck { get; internal set; }
         public CardZone Zone { get; internal set; }
+        internal RuntimeDeck OwnerDeck { get; set; }
 
         public RuntimeCard(int instanceId, string cardId, int cost, bool ethereal = false, bool exhaustOnUse = false)
         {
@@ -66,27 +70,33 @@ namespace DarkLegion.Core
         private readonly List<RuntimeCard> _field = new List<RuntimeCard>();
         private readonly List<RuntimeCard> _destroyed = new List<RuntimeCard>();
         private readonly List<RuntimeCard> _playedThisTurn = new List<RuntimeCard>();
+        private readonly List<RuntimeCard> _inUse = new List<RuntimeCard>();
         private readonly BattleRandom _random;
         private int _highestIssuedInstanceId;
 
-        public IReadOnlyList<RuntimeCard> DrawPile => _draw;
-        public IReadOnlyList<RuntimeCard> Hand => _hand;
-        public IReadOnlyList<RuntimeCard> DiscardPile => _discard;
-        public IReadOnlyList<RuntimeCard> ExhaustPile => _exhaust;
-        public IReadOnlyList<RuntimeCard> OnField => _field;
-        public IReadOnlyList<RuntimeCard> Destroyed => _destroyed;
+        private readonly HashSet<int> _instanceIds = new HashSet<int>();
+
+        public IReadOnlyList<RuntimeCard> DrawPile { get; }
+        public IReadOnlyList<RuntimeCard> Hand { get; }
+        public IReadOnlyList<RuntimeCard> DiscardPile { get; }
+        public IReadOnlyList<RuntimeCard> ExhaustPile { get; }
+        public IReadOnlyList<RuntimeCard> OnField { get; }
+        public IReadOnlyList<RuntimeCard> Destroyed { get; }
+        public IReadOnlyList<RuntimeCard> InUse { get; }
 
         public int ShuffleCount { get; private set; }
 
         public RuntimeDeck(IEnumerable<RuntimeCard> cards, BattleRandom random, bool shuffle = true)
         {
             _random = random;
-            foreach (var c in cards)
-            {
-                c.Zone = CardZone.DrawPile;
-                _draw.Add(c);
-                TrackInstanceId(c.InstanceId);
-            }
+            DrawPile = _draw.AsReadOnly();
+            Hand = _hand.AsReadOnly();
+            DiscardPile = _discard.AsReadOnly();
+            ExhaustPile = _exhaust.AsReadOnly();
+            OnField = _field.AsReadOnly();
+            Destroyed = _destroyed.AsReadOnly();
+            InUse = _inUse.AsReadOnly();
+            PlaceOnTop(cards);
             if (shuffle) Shuffle(_draw);
         }
 
@@ -96,41 +106,75 @@ namespace DarkLegion.Core
         internal List<RuntimeCard> Draw(int n, System.Predicate<RuntimeCard> eligible)
         {
             var drawn = new List<RuntimeCard>();
+            var steps = DrawResolved == null ? null : new List<DrawStep>();
             for (int i = 0; i < n; i++)
             {
                 int index = eligible == null ? _draw.Count - 1 : _draw.FindLastIndex(eligible);
                 if (index < 0)
                 {
-                    var recycled = eligible == null ? _discard : _discard.FindAll(eligible);
+                    var recycled = eligible == null ? new List<RuntimeCard>(_discard) : _discard.FindAll(eligible);
                     if (recycled.Count == 0) break;
-                    foreach (var cardToRecycle in recycled) cardToRecycle.Zone = CardZone.DrawPile;
                     Shuffle(recycled);
-                    _draw.AddRange(recycled);
-                    if (eligible == null) _discard.Clear();
-                    else _discard.RemoveAll(eligible);
+                    steps?.Add(new DrawStep(recycled.AsEnumerable().Reverse().Select(c => c.InstanceId).ToArray()));
+                    foreach (var cardToRecycle in recycled) Move(cardToRecycle, CardZone.DrawPile);
                     ShuffleCount++;
                     index = _draw.Count - 1;
                 }
                 var card = _draw[index];
-                _draw.RemoveAt(index);
-                if (AddToHand(card))
+                bool enteredHand = AddToHand(card, recordOverflow: false);
+                steps?.Add(new DrawStep(card, enteredHand));
+                if (enteredHand)
                 {
                     drawn.Add(card);
                     DrawnToHand?.Invoke(card);
                 }
             }
+            if (steps != null) DrawResolved?.Invoke(n, steps);
             return drawn;
         }
 
-        /// <summary>드로우로 손패에 들어온 카드 (드로우 시 저주, D-75). 손패 10장이라 버린 더미로 간 카드는 알리지 않는다.</summary>
+        internal readonly struct DrawStep
+        {
+            public RuntimeCard Card { get; }
+            public bool EnteredHand { get; }
+            public int[] RecycledOrder { get; }
+
+            public DrawStep(RuntimeCard card, bool enteredHand)
+            {
+                Card = card;
+                EnteredHand = enteredHand;
+                RecycledOrder = null;
+            }
+
+            public DrawStep(int[] recycledOrder)
+            {
+                Card = null;
+                EnteredHand = false;
+                RecycledOrder = recycledOrder;
+            }
+        }
+
+        internal event System.Action<int, IReadOnlyList<DrawStep>> DrawResolved;
+        internal event System.Action<int, CardZone?> HandOverflow;
+
+        /// <summary>드로우로 손패에 들어온 카드. 손패 10장이라 버린 더미로 간 카드는 알리지 않는다.</summary>
         public event System.Action<RuntimeCard> DrawnToHand;
 
         /// <summary>손패로 카드를 넣는다 (드로우·융합 결과 등). 10장이면 버린 더미로 (D-30). 넣었으면 true.</summary>
-        public bool AddToHand(RuntimeCard card)
+        public bool AddToHand(RuntimeCard card) => AddToHand(card, recordOverflow: true);
+
+        private bool AddToHand(RuntimeCard card, bool recordOverflow)
         {
+            if (card == null) throw new System.ArgumentNullException(nameof(card));
+            if (card.OwnerDeck == this && card.Zone == CardZone.Hand) return true;
+            if (card.OwnerDeck == this && (card.Zone == CardZone.InUse || card.Zone == CardZone.OnField
+                || card.Zone == CardZone.Destroyed || card.Zone == CardZone.PlayedThisTurn))
+                return false;
             if (_hand.Count >= HandLimit)
             {
+                CardZone? from = card.OwnerDeck == this ? card.Zone : (CardZone?)null;
                 Move(card, CardZone.DiscardPile);
+                if (recordOverflow) HandOverflow?.Invoke(card.InstanceId, from);
                 return false;
             }
             Move(card, CardZone.Hand);
@@ -147,6 +191,18 @@ namespace DarkLegion.Core
             var destination = isMonster ? CardZone.OnField : card.ExhaustOnUse ? CardZone.ExhaustPile
                 : deferDiscard ? CardZone.PlayedThisTurn : CardZone.DiscardPile;
             Move(card, destination);
+        }
+
+        internal void BeginUse(RuntimeCard card)
+        {
+            if (!ContainsInHand(card)) throw new System.InvalidOperationException($"{card} is not in hand");
+            Move(card, CardZone.InUse);
+        }
+
+        internal void FinishUses()
+        {
+            foreach (var card in _inUse.ToArray())
+                Move(card, card.ExhaustOnUse ? CardZone.ExhaustPile : CardZone.DiscardPile);
         }
 
         /// <summary>필드의 몬스터가 죽거나 희생되면 그 카드를 버린 더미로 (`04` §4).</summary>
@@ -166,7 +222,8 @@ namespace DarkLegion.Core
         /// <summary>버린 더미의 카드를 손패로 (묘지 도굴, `17`: "DiscardPile에서"). 손패가 10장이면 버린 더미에 그대로 둔다.</summary>
         public void ReturnToHand(RuntimeCard card)
         {
-            if (card.Zone == CardZone.DiscardPile) AddToHand(card);
+            if (card?.OwnerDeck == this && card.Zone == CardZone.DiscardPile)
+                AddToHand(card);
         }
 
         /// <summary>손패를 모두 버린 더미로. 버린 장 수를 돌려준다.</summary>
@@ -179,47 +236,49 @@ namespace DarkLegion.Core
 
         public void DiscardFromHand(RuntimeCard card)
         {
-            if (card.Zone == CardZone.Hand) Move(card, CardZone.DiscardPile);
+            if (ContainsInHand(card)) Move(card, CardZone.DiscardPile);
         }
 
         /// <summary>손패의 카드를 영구 소멸 (융합 재료).</summary>
         public void DestroyFromHand(RuntimeCard card)
         {
-            if (card.Zone == CardZone.Hand) Move(card, CardZone.Destroyed);
+            if (ContainsInHand(card)) Move(card, CardZone.Destroyed);
         }
 
         /// <summary>카드를 뽑을 더미 맨 위에 놓는다 (다음 드로우부터 이 카드들). 안내 전투 고정 손패 (D-76).</summary>
         public void PlaceOnTop(IEnumerable<RuntimeCard> cards)
         {
-            foreach (var c in cards)
+            var incoming = cards.ToArray();
+            var ids = new HashSet<int>();
+            foreach (var card in incoming)
             {
-                c.Zone = CardZone.DrawPile;
-                _draw.Add(c);
-                TrackInstanceId(c.InstanceId);
+                EnsureNewCard(card);
+                if (!ids.Add(card.InstanceId))
+                    throw new System.InvalidOperationException($"duplicate card instance {card.InstanceId}");
             }
+            foreach (var card in incoming) Adopt(card, CardZone.DrawPile);
         }
 
         /// <summary>새 카드 ID의 하한: 런의 NextCardInstanceId. 런에서 빠진 카드의 ID를 다시 쓰지 않게 한다 (`14` §2, D-73).</summary>
         public int MinNextInstanceId { get; set; } = 1;
+        internal System.Func<int, int> ReserveRunInstanceId { get; set; }
 
         /// <summary>새로 만드는 카드(융합 결과·전투 저주 등)의 인스턴스 ID: 단조 증가하며 폐기 ID를 재사용하지 않는다.</summary>
         public int NextInstanceId()
         {
-            int max = _highestIssuedInstanceId;
-            foreach (var list in new[] { _draw, _hand, _discard, _exhaust, _field, _destroyed, _playedThisTurn })
-            {
-                foreach (var c in list) if (c.InstanceId > max) max = c.InstanceId;
-            }
-            int next = System.Math.Max(max + 1, MinNextInstanceId);
+            int minimum = System.Math.Max(checked(_highestIssuedInstanceId + 1), MinNextInstanceId);
+            int next = ReserveRunInstanceId?.Invoke(minimum) ?? minimum;
             _highestIssuedInstanceId = next;
             return next;
         }
 
         internal void InsertAtRandomInDrawPile(RuntimeCard card)
         {
-            card.Zone = CardZone.DrawPile;
-            TrackInstanceId(card.InstanceId);
-            _draw.Insert(_random.Next(0, _draw.Count + 1), card);
+            EnsureNewCard(card);
+            int index = _random.Next(0, _draw.Count + 1);
+            Adopt(card, CardZone.DrawPile);
+            _draw.RemoveAt(_draw.Count - 1);
+            _draw.Insert(index, card);
         }
 
         private void TrackInstanceId(int id)
@@ -229,7 +288,7 @@ namespace DarkLegion.Core
 
         public void ExhaustFromHand(RuntimeCard card)
         {
-            if (card.Zone == CardZone.Hand) Move(card, CardZone.ExhaustPile);
+            if (ContainsInHand(card)) Move(card, CardZone.ExhaustPile);
         }
 
         /// <summary>턴 종료: Ethereal은 소멸, 나머지 손패는 전부 버린 더미 (`04` §4, `06` §13.1).</summary>
@@ -242,11 +301,38 @@ namespace DarkLegion.Core
             }
         }
 
-        public int TotalCount => _draw.Count + _hand.Count + _discard.Count + _exhaust.Count + _field.Count + _playedThisTurn.Count;
+        public int TotalCount => _draw.Count + _hand.Count + _discard.Count + _exhaust.Count + _field.Count
+            + _playedThisTurn.Count + _inUse.Count;
+
+        internal bool ContainsInHand(RuntimeCard card) => card?.OwnerDeck == this && card.Zone == CardZone.Hand;
+
+        private void EnsureNewCard(RuntimeCard card)
+        {
+            if (card == null) throw new System.ArgumentNullException(nameof(card));
+            if (card.OwnerDeck != null || _instanceIds.Contains(card.InstanceId))
+                throw new System.InvalidOperationException($"card instance {card.InstanceId} already belongs to a deck");
+        }
+
+        private void Adopt(RuntimeCard card, CardZone zone)
+        {
+            _instanceIds.Add(card.InstanceId);
+            TrackInstanceId(card.InstanceId);
+            card.OwnerDeck = this;
+            card.Zone = zone;
+            ListOf(zone).Add(card);
+        }
 
         private void Move(RuntimeCard card, CardZone to)
         {
-            ListOf(card.Zone).Remove(card);
+            if (card.OwnerDeck != this)
+            {
+                EnsureNewCard(card);
+                Adopt(card, to);
+                return;
+            }
+            if (card.Zone == to) return;
+            if (!ListOf(card.Zone).Remove(card))
+                throw new System.InvalidOperationException($"card instance {card.InstanceId} is missing from {card.Zone}");
             card.Zone = to;
             ListOf(to).Add(card);
         }
@@ -261,7 +347,9 @@ namespace DarkLegion.Core
                 case CardZone.ExhaustPile: return _exhaust;
                 case CardZone.Destroyed: return _destroyed;
                 case CardZone.PlayedThisTurn: return _playedThisTurn;
-                default: return _field;
+                case CardZone.InUse: return _inUse;
+                case CardZone.OnField: return _field;
+                default: throw new System.ArgumentOutOfRangeException(nameof(zone));
             }
         }
 

@@ -450,6 +450,46 @@ namespace DarkLegion.Tests.EditMode
         }
 
         // 테스트 드라이버: 실제 맵·전투·보상·이벤트 API와 저장 경계를 거친다.
+        [Test]
+        public void T7_02_RunDeckOrderDoesNotAffectBattleShuffleOrInstances()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var run = RunFlow.NewRun("DRAW", 2026, "NEC", 80,
+                Enumerable.Repeat("NEC_MON_001", 10), System.Array.Empty<string>());
+            var first = RunBattle.Start(run, data);
+            var firstOrder = first.Player.Deck.DrawPile.Select(card => card.InstanceId).ToArray();
+            first.StartPlayerTurn();
+            var firstHand = first.Player.Deck.Hand.Select(card => card.InstanceId).ToArray();
+            var original = first.Player.Deck.Hand[0];
+            original.Cost = 99;
+            first.Player.Deck.DiscardFromHand(original);
+            var curse = new EnemyActionDef { ActionId = "CURSE", ActionType = "AddCurseCard", CurseId = "CUR_001" };
+            EnemyAi.Execute(first, first.Enemies[0], curse);
+            first.Queue.Process();
+            var firstCurse = first.Player.Deck.DrawPile.Single(c => c.CardId == "CUR_001");
+            Assert.AreEqual(11, firstCurse.InstanceId);
+            first.CloseSession();
+            run.Deck.Reverse();
+
+            var second = RunBattle.Start(run, data);
+            Assert.IsEmpty(second.Player.Deck.Hand);
+            CollectionAssert.AreEqual(firstOrder, second.Player.Deck.DrawPile.Select(card => card.InstanceId), "run seed 2026");
+            second.StartPlayerTurn();
+            CollectionAssert.AreEqual(firstHand, second.Player.Deck.Hand.Select(card => card.InstanceId), "run seed 2026");
+            Assert.AreEqual(5, second.Player.Deck.Hand.Count);
+            Assert.AreEqual(5, second.Player.Deck.DrawPile.Count);
+            Assert.IsEmpty(second.Player.Deck.DiscardPile);
+            Assert.AreNotSame(original, second.Player.Deck.Hand[0]);
+            Assert.AreEqual(1, second.Player.Deck.Hand[0].Cost);
+            Assert.AreEqual(10, run.Deck.Select(card => card.InstanceId).Distinct().Count());
+            Assert.IsFalse(second.Ids.ValidateBattleCardReference(firstCurse.BattleCardId.Value).IsValid);
+            EnemyAi.Execute(second, second.Enemies[0], curse);
+            second.Queue.Process();
+            Assert.AreEqual(12, second.Player.Deck.DrawPile.Single(c => c.CardId == "CUR_001").InstanceId);
+            Assert.AreEqual(10, second.Player.Deck.Hand.Concat(second.Player.Deck.DrawPile).Count(c => c.IsFromRunDeck));
+            Assert.IsFalse(run.Deck.Any(c => c.CardId == "CUR_001"));
+        }
+
         private sealed class NodeQaDriver
         {
             private readonly SaveFileStore _store;

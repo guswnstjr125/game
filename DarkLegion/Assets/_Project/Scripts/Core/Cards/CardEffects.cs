@@ -530,7 +530,7 @@ namespace DarkLegion.Core
     }
 
     /// <summary>
-    /// 드로우 시 저주 (`08` Curse_Cards Trigger OnDraw, D-75). 손패에 들어온 순간 Trigger 큐에 넣는다.
+    /// 드로우 시 저주 (`08` Curse_Cards Trigger OnDraw, D-75). 드로우 기록 뒤 Trigger 큐에 넣는다.
     /// CUR_002: 플레이어 Burn Value1. CUR_004: HP 손실 Value1 — 피해가 아니라 Shield·DEF 무시, 0이면 패배.
     /// </summary>
     public static class CurseEffects

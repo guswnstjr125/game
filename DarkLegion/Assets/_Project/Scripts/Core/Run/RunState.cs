@@ -346,9 +346,10 @@ namespace DarkLegion.Core
 
         private static void AttachPlayer(RunState run, GameDataLoadResult data, BattleContext ctx, bool tutorial = false)
         {
-            var cards = run.Deck.Select(c =>
+            var cards = run.Deck.OrderBy(c => c.InstanceId).Select(c =>
             {
                 var rc = data.Cards.Get(c.CardId).CreateCard(c.InstanceId, c.Upgraded);
+                rc.IsFromRunDeck = true;
                 rc.FromFusion = c.FromFusion;
                 return rc;
             }).ToList();
@@ -362,7 +363,17 @@ namespace DarkLegion.Core
                     if (first != null) fixedHand.Add(first);
                 }
             }
-            var deck = new RuntimeDeck(cards.Where(c => !fixedHand.Contains(c)), ctx.Random) { MinNextInstanceId = run.NextCardInstanceId };
+            var deck = new RuntimeDeck(cards.Where(c => !fixedHand.Contains(c)), ctx.Random)
+            {
+                MinNextInstanceId = run.NextCardInstanceId,
+                ReserveRunInstanceId = minimum =>
+                {
+                    if (!ctx.Ids.IsActive) throw new System.InvalidOperationException("battle session has ended");
+                    int sequence = run.IdRegistry.ReserveCardSequence(System.Math.Max(minimum, run.NextCardInstanceId));
+                    run.NextCardInstanceId = run.IdRegistry.NextCardSequence;
+                    return sequence;
+                }
+            };
             deck.PlaceOnTop(fixedHand);
             ctx.Player = new RuntimePlayer("P", run.MaxHp, deck, run.StartClass)
             {

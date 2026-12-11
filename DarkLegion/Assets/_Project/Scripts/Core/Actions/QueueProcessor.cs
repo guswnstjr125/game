@@ -161,6 +161,9 @@ namespace DarkLegion.Core
                         onQueuesDrained(_context);
                     }
                 } while (HasPendingActions && !EmergencyStopped);
+                // JU 안의 Process는 중간 호출일 수 있다. 카드 정착은 JU 경계가 맡는다.
+                if (_processDepth == 1 && !_context.Events.HasActiveJu && !_context.BlocksNormalInput)
+                    _context.Player?.Deck?.FinishUses();
             }
             finally
             {

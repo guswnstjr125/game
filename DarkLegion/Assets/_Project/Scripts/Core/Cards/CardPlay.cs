@@ -82,7 +82,7 @@ namespace DarkLegion.Core
         internal static PlayResult Play(BattleContext ctx, CardPlay play, bool bridgeLegacyChoice)
         {
             if (ctx.IsReadOnlyCallback || ctx.BlocksNormalInput || ctx.State != BattleState.PlayerPhase) return PlayResult.InvalidPhase;
-            if (play.Card == null || play.Card.Zone != CardZone.Hand) return PlayResult.NotInHand;
+            if (!ctx.Player.Deck.ContainsInHand(play.Card)) return PlayResult.NotInHand;
             play.Def = ctx.Cards?.Get(play.Card.CardId);
             if (play.Def == null)
             {
@@ -118,14 +118,17 @@ namespace DarkLegion.Core
 
         private static void ApplyNonMonster(BattleContext ctx, CardPlay play, CardHandler handler, int cost)
         {
-            // `04` §4: 비용 → 효과를 큐에 등록 → 카드 이동. Exhaust·Ethereal은 정의를 따른다 (D-24)
             ctx.Player.TrySpendCrystal(cost);
+            var deck = ctx.Player.Deck;
+            bool deferDiscard = play.Def.Id == "NEU_ACT_001";
+            play.Card.ExhaustOnUse = play.Def.Exhaust;
+            if (deferDiscard) deck.MoveAfterUse(play.Card, isMonster: false, deferDiscard: true);
+            else deck.BeginUse(play.Card);
             ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.Skill, CardInstanceId = play.Card.InstanceId },
                 () => handler.Enqueue(ctx, play));
-            play.Card.ExhaustOnUse = play.Def.Exhaust;
-            // 기회 포착은 같은 턴에 자기 자신이나 다른 기회 포착으로 다시 뽑을 수 없다.
-            ctx.Player.Deck.MoveAfterUse(play.Card, isMonster: false, deferDiscard: play.Def.Id == "NEU_ACT_001");
             ctx.RecordCardPlayed(cost);
+            if (!ctx.Events.HasActiveJu && !ctx.Queue.IsProcessing && !ctx.Queue.HasPendingActions && !ctx.BlocksNormalInput)
+                deck.FinishUses();
         }
 
         private static PlayResult PlayMonster(BattleContext ctx, CardPlay play, int cost)

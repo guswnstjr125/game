@@ -104,7 +104,11 @@ namespace DarkLegion.Core
         /// <summary>실행 직전 예고 대상 재선택 (`RD-06` §10, T6-10~12·T6-27). DetailCode = "예고ID:이전대상순번->새대상순번"(없으면 none), ResolutionReason = 변경 사유.</summary>
         EnemyTargetChanged = 12,
         /// <summary>보스 페이즈 전환 (`RD-16` §9). 피해 묶음·사망 처리 뒤 전투당 1회. DetailCode = "phase:N".</summary>
-        BossPhaseChanged = 13
+        BossPhaseChanged = 13,
+        CardsDrawn = 14,
+        DeckRecycled = 15,
+        CardMoved = 16,
+        HandOverflow = 17
     }
 
     /// <summary>사건 원천 표시 (`RD-01` §4.3).</summary>
