@@ -65,6 +65,27 @@ namespace DarkLegion.Core
         public void AddFixed(string recipeId, string cardA, string cardB, string resultCard)
         {
             _fixed[Key(cardA, cardB)] = (recipeId, resultCard);
+            if (recipeId != null) _recipes[recipeId] = (cardA, cardB, resultCard);
+        }
+
+        private readonly Dictionary<string, (string a, string b, string result)> _recipes =
+            new Dictionary<string, (string, string, string)>();
+
+        /// <summary>
+        /// 레시피 ID로 재료 정의 2개와 결과 정의를 찾는다 (`RD-09` §3 F01, IMP-025A). 고정 레시피 등록(<see cref="AddFixed"/>)을 그대로 쓴다.
+        /// 재료는 정의 ID이며 순서는 의미가 없다 (선택 순서와 무관한 다중 집합 비교).
+        /// </summary>
+        public bool TryGetRecipe(string recipeId, out string cardA, out string cardB, out string result)
+        {
+            if (recipeId != null && _recipes.TryGetValue(recipeId, out var r))
+            {
+                cardA = r.a;
+                cardB = r.b;
+                result = r.result;
+                return true;
+            }
+            cardA = cardB = result = null;
+            return false;
         }
 
         public void AddPool(string poolKey, int inputLevel, string resultCard, int weight)
