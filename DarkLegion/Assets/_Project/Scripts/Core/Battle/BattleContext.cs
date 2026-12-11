@@ -432,6 +432,8 @@ namespace DarkLegion.Core
         public EnemyKitCatalog EnemyKits { get; set; }
         /// <summary>융합 레시피·랜덤 풀 (임포터가 채운다, `09` Fusion_Recipes·Fusion_RandomPool).</summary>
         public FusionCatalog Fusion { get; set; }
+        /// <summary>진화 단계·경로 (`RD-09` E01, RD-15 공급). null이면 이 전투에서 진화가 없다.</summary>
+        public EvolutionCatalog Evolution { get; set; }
         /// <summary>이번 전투의 융합 기록. 런 계층이 전투 뒤 런 덱에 반영한다.</summary>
         private readonly System.Collections.Generic.HashSet<(RuntimeEnemy, string, int)> _bossCurseExecutions =
             new System.Collections.Generic.HashSet<(RuntimeEnemy, string, int)>();
@@ -1729,6 +1731,18 @@ namespace DarkLegion.Core
             return EvaluateOutcome(playerHp, LivingEnemyCount);
         }
 
+        /// <summary>
+        /// RD05-V02 종료 조건이 이미 충족됐는지 (결과를 확정하지 않는 조회, `RD-09` E02·E03). 플레이어 사망, 비상 중단,
+        /// 보스 본체 처치, 또는 남은 적·대기열·충원 예약이 모두 없음. 결과 확정은 JU ④만 한다.
+        /// </summary>
+        internal bool IsEndConditionMet()
+        {
+            if (Outcome != BattleOutcome.None || Queue.EmergencyStopped) return true;
+            if (Player != null && (Player.IsDead || Player.CurrentHP <= 0)) return true;
+            if (IsBossDefeated()) return true;
+            return HasAnyEnemyRecord() && LivingEnemyCount <= 0 && !HasPendingEnemies && Field.ReservedEnemySlotCount == 0;
+        }
+
         private bool HasAnyEnemyRecord()
         {
             if (Field.Boss != null) return true;
@@ -1906,6 +1920,9 @@ namespace DarkLegion.Core
             foreach (var e in Enemies) e.ExpireExecuteAura(Turn);
             foreach (var action in _afterTurnEndTicks) action();
             _afterTurnEndTicks.Clear();
+            // RD-09 E02·E03: 지속 피해·만료와 그 파생 Death·Trigger를 모두 처리한 뒤 진화 후보를 정한다.
+            Queue.Process();
+            EvolutionRules.RunRoundEndPhase(this);
             // 라운드 수만으로 승패를 열지 않는다 (RD05-L01). HP·적·비상 중단만 본다.
             bool canResolveOutcome = Queue.EmergencyStopped
                 || (Player != null && (Player.IsDead || Player.CurrentHP <= 0))

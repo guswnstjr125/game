@@ -165,8 +165,12 @@ namespace DarkLegion.Core
             {
                 if (play.Def.Type != CardType.Skill && play.Def.Type != CardType.Action && play.Def.Type != CardType.Curse)
                     return PlayResult.Unplayable;
-                if (handler == null && !play.Def.IsFusionCard)
+                if (handler == null && !play.Def.IsFusionCard && !play.Def.ActivatesEvolution)
                     return play.Def.Type == CardType.Curse ? PlayResult.Unplayable : PlayResult.NotImplemented;
+                // RD-09 A-08: 동작이 없는 활성화 카드는 활성화 가능한 대상에만 쓸 수 있다 (중복 활성화 거부, 무변화).
+                if (handler == null && play.Def.ActivatesEvolution
+                    && !(play.Target is RuntimeMonster activationTarget && EvolutionRules.CanActivate(ctx, activationTarget)))
+                    return PlayResult.InvalidTarget;
                 // 동작이 없는 융합 카드의 효과는 공통 융합 Main뿐이다 (RD-09 F05·F06). 대상 검사는 FusionRules가 끝냈다.
                 if (handler != null)
                 {
@@ -232,6 +236,9 @@ namespace DarkLegion.Core
                         // RD-09 F06: 융합 Main 1개. 재료는 ① 시점 사본으로 실행 직전에 다시 검증한다.
                         if (play.FusionSelection != null)
                             ctx.Queue.EnqueueMain(new FusionAction { Selection = play.FusionSelection, FusionCard = card });
+                        // RD-09 A-08: 성장 특성 활성화 Main (활성화가 필요한 미활성 대상에만).
+                        if (play.Def.ActivatesEvolution && play.Target is RuntimeMonster grow && EvolutionRules.CanActivate(ctx, grow))
+                            ctx.Queue.EnqueueMain(new EvolutionActivationAction { Target = grow, ExpectedEntityId = grow.EntityId, SourceCard = card });
                         handler?.Enqueue?.Invoke(ctx, play);
                     }
                     ctx.RecordCardPlayed(cost);
