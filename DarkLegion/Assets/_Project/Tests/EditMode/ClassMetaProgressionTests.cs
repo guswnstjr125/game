@@ -145,13 +145,17 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(snapshot, (battle.Random.ConsumedCount, battle.Events.NextJuSequence, battle.Events.NextEventSequence,
                 battle.Queue.TotalEnqueued, battle.Player.CurrentCrystal, battle.Player.FusionCharge));
 
+            battle.Player.NextTurnCrystal = 1;
             battle.CloseSession();
+            Assert.AreEqual(3, battle.Player.CurrentCrystal, "종료된 세션의 정착 결과를 보존한다.");
+            Assert.AreEqual(0, battle.Player.NextTurnCrystal);
             var next = RunBattle.Start(run, data);
             Assert.AreNotSame(battle.Player, next.Player);
             Assert.AreNotEqual(battle.SessionId, next.SessionId);
             Assert.AreEqual(classId, next.Player.ClassId);
             Assert.AreEqual(73, next.Player.CurrentHP);
             Assert.AreEqual(0, next.Player.CurrentCrystal);
+            Assert.AreEqual(0, next.Player.NextTurnCrystal);
         }
 
         [Test]

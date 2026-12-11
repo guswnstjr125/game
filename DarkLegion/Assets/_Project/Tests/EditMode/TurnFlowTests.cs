@@ -40,19 +40,20 @@ namespace DarkLegion.Tests.EditMode
             return e;
         }
 
-        [Test]
-        public void Crystal_FirstTurnAppliesReservationBeforeClearingIt()
+        [TestCase(1, 4)]
+        [TestCase(int.MaxValue, int.MaxValue)]
+        public void Crystal_FirstTurnAppliesReservationBeforeClearingIt(int reservation, int expected)
         {
-            _ctx.Player.NextTurnCrystal = 1;
+            _ctx.Player.NextTurnCrystal = reservation;
             _ctx.StartPlayerTurn();
 
-            Assert.AreEqual(4, _ctx.Player.CurrentCrystal);
+            Assert.AreEqual(expected, _ctx.Player.CurrentCrystal);
             Assert.AreEqual(0, _ctx.Player.NextTurnCrystal);
         }
 
-        [TestCase(0, 3)]
-        [TestCase(1, 4)]
-        public void T7_12_LeftoverDoesNotCarryIntoNextTurn(int reservation, int expected)
+        [TestCase(0, 3, 2)]
+        [TestCase(1, 4, 3)]
+        public void T7_12_LeftoverDoesNotCarryIntoNextTurn(int reservation, int expected, int afterSpend)
         {
             Enemy("ENE_TEST_IDLE", SlotPosition.Front);
             _ctx.StartPlayerTurn();
@@ -69,7 +70,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(0, _ctx.Player.NextTurnCrystal);
             Assert.IsTrue(_ctx.Player.TrySpendCrystal(1));
             _ctx.StartPlayerTurn();
-            Assert.AreEqual(expected - 1, _ctx.Player.CurrentCrystal);
+            Assert.AreEqual(afterSpend, _ctx.Player.CurrentCrystal);
         }
 
         [TestCase(2, 0, 1)]
@@ -92,18 +93,13 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void Crystal_CurrentDecreaseAndSessionCloseRespectResourceLifetime()
+        public void Crystal_CurrentDecreaseCannotGoNegativeAndHasNoGameplayCap()
         {
             _ctx.StartPlayerTurn();
             _ctx.Player.CurrentCrystal -= 5;
             Assert.AreEqual(0, _ctx.Player.CurrentCrystal);
             _ctx.Player.CurrentCrystal += 8;
             Assert.AreEqual(8, _ctx.Player.CurrentCrystal);
-            _ctx.Player.NextTurnCrystal = 1;
-
-            _ctx.CloseSession();
-            Assert.AreEqual(0, _ctx.Player.CurrentCrystal);
-            Assert.AreEqual(0, _ctx.Player.NextTurnCrystal);
         }
 
         // ---------- D-27 커맨드 ----------

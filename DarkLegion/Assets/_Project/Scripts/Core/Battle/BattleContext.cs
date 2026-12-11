@@ -1654,7 +1654,6 @@ namespace DarkLegion.Core
             if (Player != null)
             {
                 Player.Statuses.ClearAll();
-                Player.CurrentCrystal = 0;
                 Player.NextTurnCrystal = 0; // 다음 턴 Crystal은 전투 안에서만 (D-70)
                 Player.CorruptChaliceBurn = 0;
             }

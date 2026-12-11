@@ -91,6 +91,24 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
+        public void Crystal_SpendCallbackCannotReplayCardBeforeItsMove()
+        {
+            _ctx.Cards.Get("NEC_SKL_003").Cost = 1;
+            var card = InHand("NEC_SKL_003");
+            var enemy = Enemy(SlotPosition.Front);
+            PlayResult? replay = null;
+            _ctx.Player.CrystalSpent += (before, _) =>
+            {
+                if (before == 3) replay = _ctx.PlayCard(card, enemy);
+            };
+
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, enemy));
+            Assert.AreEqual(PlayResult.NotEnoughCrystal, replay);
+            Assert.AreEqual(2, _ctx.Player.CurrentCrystal);
+            Assert.AreEqual(1, _ctx.MetaCardsPlayed);
+        }
+
+        [Test]
         public void CARD_PlayChecksPhaseCostAndHand()
         {
             var card = InHand("NEC_SKL_003");

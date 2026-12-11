@@ -161,6 +161,7 @@ namespace DarkLegion.Core
         public const int DefaultMaxCrystal = 3;
 
         private int _currentCrystal;
+        private bool _notifyingCrystalSpent;
 
         public int CurrentCrystal
         {
@@ -214,18 +215,30 @@ namespace DarkLegion.Core
         /// <summary>RD07-K01·K02: 기본 3과 예약 순증감을 합해 설정하고 예약을 비운다.</summary>
         public void ResetCrystalForTurn()
         {
-            CurrentCrystal = DefaultMaxCrystal + NextTurnCrystal;
+            CurrentCrystal = (int)System.Math.Min(int.MaxValue, (long)DefaultMaxCrystal + NextTurnCrystal);
             NextTurnCrystal = 0;
         }
 
-        internal bool CanPayCrystal(int cost) => cost >= 0 && CurrentCrystal >= cost;
+        internal bool CanPayCrystal(int cost) => !_notifyingCrystalSpent && cost >= 0 && CurrentCrystal >= cost;
 
         public bool TrySpendCrystal(int cost)
         {
             if (!CanPayCrystal(cost)) return false;
             int before = CurrentCrystal;
             CurrentCrystal -= cost;
-            if (cost > 0) CrystalSpent?.Invoke(before, CurrentCrystal);
+            if (cost > 0 && CrystalSpent != null)
+            {
+                // 소비 알림 중에는 원래 행동이 아직 끝나지 않았다.
+                _notifyingCrystalSpent = true;
+                try
+                {
+                    CrystalSpent.Invoke(before, CurrentCrystal);
+                }
+                finally
+                {
+                    _notifyingCrystalSpent = false;
+                }
+            }
             return true;
         }
 
