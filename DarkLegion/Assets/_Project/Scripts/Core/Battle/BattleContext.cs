@@ -413,13 +413,242 @@ namespace DarkLegion.Core
         /// <summary>이 전투의 유물 (런에서 가져온다, `24` §1). 동작은 RelicEffects.Attach가 붙인다.</summary>
         public System.Collections.Generic.List<string> Relics { get; } = new System.Collections.Generic.List<string>();
 
+        /// <summary>이 전투 노드의 유형 (`RD-10` D01 출처 검증). 일반 전투에서는 신규 층 디버프 부여가 금지된다.</summary>
+        public NodeKind BattleNodeKind { get; set; } = NodeKind.Battle;
+        /// <summary>이 전투가 속한 층 번호.</summary>
+        public int BattleFloor { get; set; } = 1;
+        /// <summary>이 전투가 속한 노드 ID.</summary>
+        public string BattleNodeId { get; set; } = "F1-N1";
+        /// <summary>이번 전투에 활성 적용 중인 런 노드 버프 사본 참조 (`RD-10` B02·B04).</summary>
+        public System.Collections.Generic.IReadOnlyList<RunNodeBuff> ActiveBattleNodeBuffs => _activeBattleNodeBuffs;
+        /// <summary>이번 전투에 활성 적용 중인 확정 층 디버프 참조 (`RD-10` D01~D03).</summary>
+        public System.Collections.Generic.IReadOnlyList<RunFloorDebuff> ActiveBattleFloorDebuffs => _activeBattleFloorDebuffs;
+        /// <summary>정예·보스 전투 중 발생해 정상 정산을 기다리는 층 디버프 후보 (`RD-10` D02·D03).</summary>
+        public System.Collections.Generic.IReadOnlyList<PendingFloorDebuffCandidate> PendingFloorDebuffCandidates => _pendingFloorDebuffCandidates;
+        /// <summary>전투 한정 보스 전용 디버프 (`RD-10` §8, T10-29).</summary>
+        public System.Collections.Generic.IReadOnlyList<BossBattleDebuff> ActiveBossDebuffs => _activeBossDebuffs;
+
+        private readonly System.Collections.Generic.List<RunNodeBuff> _activeBattleNodeBuffs =
+            new System.Collections.Generic.List<RunNodeBuff>();
+        private readonly System.Collections.Generic.List<RunFloorDebuff> _activeBattleFloorDebuffs =
+            new System.Collections.Generic.List<RunFloorDebuff>();
+        private readonly System.Collections.Generic.List<PendingFloorDebuffCandidate> _pendingFloorDebuffCandidates =
+            new System.Collections.Generic.List<PendingFloorDebuffCandidate>();
+        private readonly System.Collections.Generic.HashSet<string> _processedFloorDebuffCauseIds =
+            new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
+        private readonly System.Collections.Generic.List<BossBattleDebuff> _activeBossDebuffs =
+            new System.Collections.Generic.List<BossBattleDebuff>();
+        private int _nextBossDebuffSequence = 1;
+        private bool _battleStartPersistentEffectsApplied;
+        private bool _firstTurnCrystalNodeBuffsApplied;
+
+        /// <summary>런의 현재 활성 노드 버프(획득 노드 제외)와 현재 층 확정 디버프를 전투 세션에 연결한다 (`RD-10` B02·B04·D01).</summary>
+        public void AttachRunPersistentEffects(RunState run)
+        {
+            _activeBattleNodeBuffs.Clear();
+            _activeBattleFloorDebuffs.Clear();
+            if (run == null) return;
+            BattleFloor = run.Floor;
+            BattleNodeId = run.CurrentNodeId;
+            foreach (var buff in run.NodeBuffs
+                .Where(b => b.IsActiveAtNode(BattleNodeId))
+                .OrderBy(b => b.DefinitionId, System.StringComparer.Ordinal)
+                .ThenBy(b => b.AcquisitionOrder))
+            {
+                _activeBattleNodeBuffs.Add(buff);
+            }
+            foreach (var debuff in run.FloorDebuffs
+                .Where(d => d.Floor == BattleFloor)
+                .OrderBy(d => d.InstanceSequence))
+            {
+                _activeBattleFloorDebuffs.Add(debuff);
+            }
+        }
+
+        /// <summary>전투 세션에서 특정 노드 버프 인스턴스의 기여분만 제거한다 (`RD-10` B03 효과 출처 독립성).</summary>
+        public bool RemoveBattleNodeBuff(RunInstanceId instanceId)
+        {
+            int idx = _activeBattleNodeBuffs.FindIndex(b => b.InstanceId.Equals(instanceId));
+            if (idx < 0) return false;
+            _activeBattleNodeBuffs.RemoveAt(idx);
+            return true;
+        }
+
+        /// <summary>
+        /// 정예·보스 전투 중 층 디버프를 부여한다 (`RD-10` D01~D03, T10-16~18).
+        /// 일반 전투에서는 거부하며, 확정·미정산 중복 정의 및 동일 원인 ID는 무시한다.
+        /// </summary>
+        public FloorDebuffAcquireResult TryInflictFloorDebuff(
+            string definitionId,
+            string causeId,
+            FloorDebuffEffectKind effectKind = FloorDebuffEffectKind.BattleStartPlayerVulnerable,
+            int value = 1,
+            bool purifiable = true)
+        {
+            if (IsReadOnlyCallback || IsBattleEnded || IsSessionClosed)
+                return FloorDebuffAcquireResult.BattleEndedOrInvalid;
+            if (string.IsNullOrWhiteSpace(definitionId))
+                return FloorDebuffAcquireResult.InvalidDefinition;
+            if (string.IsNullOrWhiteSpace(causeId))
+                return FloorDebuffAcquireResult.InvalidCause;
+            if (BattleNodeKind != NodeKind.Elite && BattleNodeKind != NodeKind.Boss)
+                return FloorDebuffAcquireResult.ForbiddenSource;
+
+            if (_processedFloorDebuffCauseIds.Contains(causeId)
+                || _activeBattleFloorDebuffs.Any(d => d.Floor == BattleFloor && string.Equals(d.DefinitionId, definitionId, System.StringComparison.Ordinal))
+                || _pendingFloorDebuffCandidates.Any(c => c.Floor == BattleFloor && string.Equals(c.DefinitionId, definitionId, System.StringComparison.Ordinal)))
+            {
+                return FloorDebuffAcquireResult.AlreadyPresent;
+            }
+
+            var sourceKind = BattleNodeKind == NodeKind.Boss
+                ? FloorDebuffSourceKind.BossBattle
+                : FloorDebuffSourceKind.EliteBattle;
+            _processedFloorDebuffCauseIds.Add(causeId);
+            _pendingFloorDebuffCandidates.Add(new PendingFloorDebuffCandidate(
+                definitionId, BattleFloor, sourceKind, causeId, purifiable, effectKind, value));
+
+            if (effectKind == FloorDebuffEffectKind.BattleStartPlayerVulnerable && Player != null && !Player.IsDead && value > 0)
+            {
+                RunWithOrigin(new StatusOrigin { Source = BattleEventSource.EnemyAction },
+                    () => Player.Statuses.Apply(StatusType.Vulnerable, value, this));
+            }
+
+            if (Events.HasActiveJu)
+            {
+                int? cause = Events.CurrentCauseSequence ?? Events.ActiveInputEventSequence;
+                Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                    BattleEventKind.FloorDebuffPending, BattleEventSource.EnemyAction, cause,
+                    targetEntityId: Player?.EntityId, detailCode: $"{definitionId}:{causeId}");
+            }
+            return FloorDebuffAcquireResult.Ok;
+        }
+
+        internal void ClearPendingFloorDebuffCandidates()
+        {
+            _pendingFloorDebuffCandidates.Clear();
+            _processedFloorDebuffCauseIds.Clear();
+        }
+
+        /// <summary>전투 한정 보스 전용 디버프 적용 (`RD-10` §8, U10-7, T10-29). 전투 종료 시 제거되며 런으로 승계하지 않는다.</summary>
+        public BossBattleDebuff ApplyBossExclusiveDebuff(
+            string definitionId,
+            string sourceActionId,
+            bool expireOnPhaseTransition = false,
+            int? expireOnPhase = null)
+        {
+            if (IsReadOnlyCallback || IsBattleEnded || IsSessionClosed || string.IsNullOrWhiteSpace(definitionId))
+                return null;
+            var debuff = new BossBattleDebuff(
+                checked(_nextBossDebuffSequence++),
+                definitionId,
+                sourceActionId ?? "",
+                Turn,
+                expireOnPhaseTransition,
+                expireOnPhase);
+            _activeBossDebuffs.Add(debuff);
+            if (Events.HasActiveJu)
+            {
+                int? cause = Events.CurrentCauseSequence ?? Events.ActiveInputEventSequence;
+                Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                    BattleEventKind.BossDebuffApplied, BattleEventSource.EnemyAction, cause,
+                    detailCode: $"{definitionId}:{debuff.SourceActionId}");
+            }
+            return debuff;
+        }
+
+        /// <summary>보스 페이즈 전환 시 해당 조건의 보스 전용 디버프를 만료한다 (`RD-10` §8).</summary>
+        public int ExpireBossExclusiveDebuffsForPhase(int newPhase)
+        {
+            int removed = 0;
+            for (int i = _activeBossDebuffs.Count - 1; i >= 0; i--)
+            {
+                var d = _activeBossDebuffs[i];
+                if (!d.ExpireOnPhaseTransition) continue;
+                if (d.ExpireOnPhase.HasValue && d.ExpireOnPhase.Value != newPhase) continue;
+                _activeBossDebuffs.RemoveAt(i);
+                removed++;
+                if (Events.HasActiveJu)
+                {
+                    int? cause = Events.CurrentCauseSequence ?? Events.ActiveInputEventSequence;
+                    Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                        BattleEventKind.BossDebuffExpired, BattleEventSource.System, cause,
+                        detailCode: d.DefinitionId, resolutionReason: $"Phase:{newPhase}");
+                }
+            }
+            return removed;
+        }
+
+        /// <summary>
+        /// 전투 시작 지속 효과 적용 (`RD-10` B04, `RD-18` §7).
+        /// 순서: 층 유지 효과(성전 압박 등) → 노드 버프 전투 시작 효과(정의 ID 오름차순, 동일 정의 획득 순) → 유물 전투 시작 효과.
+        /// </summary>
+        public void ApplyBattleStartPersistentEffects()
+        {
+            if (_battleStartPersistentEffectsApplied || Player == null || Player.IsDead) return;
+            _battleStartPersistentEffectsApplied = true;
+
+            foreach (var debuff in _activeBattleFloorDebuffs)
+            {
+                if (debuff.EffectKind == FloorDebuffEffectKind.BattleStartPlayerVulnerable && debuff.Value > 0)
+                {
+                    RunWithOrigin(new StatusOrigin { Source = BattleEventSource.System },
+                        () => Player.Statuses.Apply(StatusType.Vulnerable, debuff.Value, this));
+                }
+            }
+
+            foreach (var buff in _activeBattleNodeBuffs)
+            {
+                if (buff.EffectKind == NodeBuffEffectKind.BattleStartPlayerShield && buff.Value > 0)
+                {
+                    int before = Player.Shield;
+                    RunWithOrigin(new StatusOrigin { Source = BattleEventSource.System },
+                        () => Player.Statuses.Apply(StatusType.Shield, buff.Value, this));
+                    RecordNodeBuffApplied(buff, Player.EntityId, Player.Shield - before, Player.Shield);
+                }
+            }
+        }
+
+        /// <summary>첫 플레이어 턴 전용 노드 버프(`NB.FIRST_CRYSTAL`)를 단계 2 Crystal 설정 직후 1회 적용한다 (`RD-10` B04, `RD-18` §7).</summary>
+        internal void ApplyFirstTurnCrystalNodeBuffs()
+        {
+            if (_firstTurnCrystalNodeBuffsApplied || Turn != 1 || Player == null || Player.IsDead) return;
+            _firstTurnCrystalNodeBuffsApplied = true;
+            foreach (var buff in _activeBattleNodeBuffs)
+            {
+                if (buff.EffectKind == NodeBuffEffectKind.FirstTurnCrystal && buff.Value > 0)
+                {
+                    Player.CurrentCrystal += buff.Value;
+                    RecordNodeBuffApplied(buff, Player.EntityId, buff.Value, Player.CurrentCrystal);
+                }
+            }
+        }
+
+        private void RecordNodeBuffApplied(RunNodeBuff buff, BattleEntityId? targetEntityId, int deltaValue, int afterValue)
+        {
+            if (!Events.HasActiveJu) return;
+            int? cause = Events.CurrentCauseSequence ?? Events.ActiveInputEventSequence;
+            Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                BattleEventKind.NodeBuffApplied, BattleEventSource.System, cause,
+                targetEntityId: targetEntityId, deltaValue: deltaValue, afterValue: afterValue,
+                detailCode: $"{buff.DefinitionId}#{buff.InstanceId.Sequence}");
+        }
+
         internal System.Collections.Generic.List<System.Func<BattleContext, RuntimeMonster, int>> AttackBonuses { get; } =
             new System.Collections.Generic.List<System.Func<BattleContext, RuntimeMonster, int>>();
 
-        /// <summary>아군 몬스터의 공격력 = ATK + 읽을 때 계산하는 보너스(재앙의 인장, D-76). 공격과 화면이 같이 쓴다.</summary>
+        /// <summary>아군 몬스터의 공격력 = ATK + 기간제 ATK + 활성 노드 버프(NB.ALLY_ATK) + 읽을 때 계산하는 보너스(재앙의 인장, D-76).</summary>
         public int EffectiveAttack(RuntimeMonster m)
         {
             int atk = m.Attack.FinalValue + m.Statuses.TimedAttackBonus;
+            if (m != null && !m.IsDead && Allies.Contains(m))
+            {
+                foreach (var buff in _activeBattleNodeBuffs)
+                {
+                    if (buff.EffectKind == NodeBuffEffectKind.AllyAttackBonus && buff.Value > 0)
+                        atk += buff.Value;
+                }
+            }
             foreach (var bonus in AttackBonuses) atk += bonus(this, m);
             return atk;
         }
@@ -1986,6 +2215,7 @@ namespace DarkLegion.Core
                 Player.CorruptChaliceBurn = 0;
             }
             PendingDeathCrownDamage = 0;
+            _activeBossDebuffs.Clear();
             ClearPendingChoices();
             PendingDiscards = 0;
         }
@@ -2039,6 +2269,10 @@ namespace DarkLegion.Core
             }
             CleanupVolatileBattleHooks();
             ClearActiveJuDeathRecords();
+            ClearPendingFloorDebuffCandidates();
+            _activeBattleNodeBuffs.Clear();
+            _activeBattleFloorDebuffs.Clear();
+            _activeBossDebuffs.Clear();
             AttackBonuses.Clear();
             Triggers.ClearAllSubscriptions();
             // 독립 보스 필드 참조 정리. Enemies/Graveyard·Events·Outcome은 진단·결과 화면용으로 유지 (FIX-010-01).

@@ -20,6 +20,11 @@ namespace DarkLegion.Core
         {
             ctx.BeginTurn();
             ctx.Player.ResetCrystalForTurn();
+            if (ctx.Turn == 1)
+            {
+                ctx.ApplyBattleStartPersistentEffects();
+                ctx.ApplyFirstTurnCrystalNodeBuffs();
+            }
             ctx.ExecuteEchoReservations();
             RelicEffects.OnPlayerTurnStart(ctx);
             ctx.Player.Deck.Draw(RuntimeDeck.TurnStartDraw);

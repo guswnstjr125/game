@@ -157,7 +157,15 @@ namespace DarkLegion.Core
         /// <summary>원소 변환 (`RD-15` 원소 부여): Target = 같은 개체, CardInstanceId = 부여 카드, DetailCode = "이전 정의>새 정의:원소".</summary>
         ElementTransformed = 43,
         /// <summary>원소 강화 (`RD-15` R3-A 강화표, `RD-21` DEC-03): Target = 개체, CardInstanceId = 부여 카드, DetailCode = 원소.</summary>
-        ElementEnhanced = 44
+        ElementEnhanced = 44,
+        /// <summary>노드 버프 전투 효과 적용 (`RD-10` B04): DetailCode = "정의ID#순번".</summary>
+        NodeBuffApplied = 45,
+        /// <summary>정예·보스 전투 중 층 디버프 후보 기록 (`RD-10` D02): DetailCode = "정의ID:원인ID".</summary>
+        FloorDebuffPending = 46,
+        /// <summary>전투 한정 보스 전용 디버프 적용 (`RD-10` §8): DetailCode = "정의ID:행동ID".</summary>
+        BossDebuffApplied = 47,
+        /// <summary>전투 한정 보스 전용 디버프 만료 (`RD-10` §8): DetailCode = 정의ID.</summary>
+        BossDebuffExpired = 48
     }
 
     /// <summary>사건 원천 표시 (`RD-01` §4.3).</summary>
