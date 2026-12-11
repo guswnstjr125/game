@@ -463,7 +463,9 @@ namespace DarkLegion.Tests.EditMode
             var original = first.Player.Deck.Hand[0];
             original.Cost = 99;
             first.Player.Deck.DiscardFromHand(original);
-            first.AddBossCurse(first.Enemies[0], "CURSE", 1, "CUR_001");
+            var curse = new EnemyActionDef { ActionId = "CURSE", ActionType = "AddCurseCard", CurseId = "CUR_001" };
+            EnemyAi.Execute(first, first.Enemies[0], curse);
+            first.Queue.Process();
             var firstCurse = first.Player.Deck.DrawPile.Single(c => c.CardId == "CUR_001");
             Assert.AreEqual(11, firstCurse.InstanceId);
             first.CloseSession();
@@ -481,7 +483,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(1, second.Player.Deck.Hand[0].Cost);
             Assert.AreEqual(10, run.Deck.Select(card => card.InstanceId).Distinct().Count());
             Assert.IsFalse(second.Ids.ValidateBattleCardReference(firstCurse.BattleCardId.Value).IsValid);
-            second.AddBossCurse(second.Enemies[0], "CURSE", 1, "CUR_001");
+            EnemyAi.Execute(second, second.Enemies[0], curse);
+            second.Queue.Process();
             Assert.AreEqual(12, second.Player.Deck.DrawPile.Single(c => c.CardId == "CUR_001").InstanceId);
             Assert.AreEqual(10, second.Player.Deck.Hand.Concat(second.Player.Deck.DrawPile).Count(c => c.IsFromRunDeck));
             Assert.IsFalse(run.Deck.Any(c => c.CardId == "CUR_001"));
