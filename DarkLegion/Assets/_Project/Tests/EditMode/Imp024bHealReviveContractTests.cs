@@ -519,6 +519,101 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(3, _ctx.Player.CurrentCrystal);
         }
 
+        // ---------- PM 추가 검증 (FIX-01·FIX-02) ----------
+
+        /// <summary>
+        /// FIX-01: 야수 돌진(BEA_ACT_002)의 공격은 카드 효과에 의한 추가 공격이다 (RP-06 F22·F100, RD-15 ExtraAttackAll, RD-05 §5.1 X).
+        /// 부활 라운드에는 추가 공격도 할 수 없다 (RD08-Z05, RD05-N01, RD-15 T15-16). 다음 라운드부터 일반 규칙.
+        /// </summary>
+        [Test]
+        public void FIX01_T8_36_BeastCharge_RevivedBeaSkipsReviveRound_OtherBeaAttacks_RevivedAttacksNextRound()
+        {
+            var full = StageOneBattleSim.Loaded().Cards;
+            _ctx.Cards.Add(full.Get("BEA_ACT_002"));
+            _ctx.Cards.Add(full.Get("BEA_MON_001"));
+            var enemy = new RuntimeEnemy("E1", "ENE_TEST", 999, 0, 0, false);
+            _ctx.Field.PlaceEnemy(enemy, SlotPosition.Front, _ctx);
+            var veteran = Ally("BEA_MON_001", SlotPosition.Front);
+            var fallen = Ally("BEA_MON_001", SlotPosition.Middle);
+            Assert.AreEqual(BattleOutcome.None, _ctx.EndPlayerTurn());
+            _ctx.StartPlayerTurn();
+
+            Kill(fallen);
+            _ctx.Player.CurrentCrystal = 3;
+            Assert.AreEqual(PlayResult.Ok, PlayPrayer(fallen.SourceCard));
+            var revived = RevivedFrom(fallen.SourceCard);
+            Assert.AreEqual(_ctx.Turn, revived.RevivedRound);
+
+            int before = enemy.CurrentHP;
+            var charge = InHand("BEA_ACT_002");
+            _ctx.Player.CurrentCrystal = charge.Cost;
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(charge, null));
+            int oneHit = before - enemy.CurrentHP;
+            Assert.Greater(oneHit, 0, "부활 라운드가 아닌 BEA는 돌진 공격을 그대로 한다");
+            Assert.IsFalse(Last.Events.Any(e => e.Kind == BattleEventKind.DamageApplied && Equals(e.ActorEntityId, revived.EntityId)),
+                "부활 라운드의 개체는 돌진 추가 공격을 하지 않는다 (RD08-Z05)");
+
+            Assert.AreEqual(BattleOutcome.None, _ctx.EndPlayerTurn());
+            _ctx.StartPlayerTurn();
+            before = enemy.CurrentHP;
+            var nextCharge = InHand("BEA_ACT_002");
+            _ctx.Player.CurrentCrystal = nextCharge.Cost;
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(nextCharge, null));
+            Assert.AreEqual(2 * oneHit, before - enemy.CurrentHP, "다음 라운드부터 부활 개체도 일반 규칙으로 돌진 공격한다");
+        }
+
+        /// <summary>
+        /// FIX-02: 임시 카드(Echo 복제)는 부활 대상이 아니다 (RD-08 §10.2 #4). Echo는 스킬만 가지므로(RD07-Y02) 임시 몬스터 카드는 생기지 않고,
+        /// 임시 카드는 손패·사용 중을 떠나면 버린 더미가 아니라 제거된다(IMP-074). 정상 경로의 복제를 써서 제거·후보 제외·무효 요청 무변화를 확인한다.
+        /// </summary>
+        [Test]
+        public void FIX02_T8_32_EchoTemporaryCopy_RemovedNotDiscarded_NotCandidate_ReviveRequestRejectedWithoutChange()
+        {
+            _ctx.Field.PlaceEnemy(new RuntimeEnemy("E1", "ENE_TEST", 999, 0, 0, false), SlotPosition.Front, _ctx);
+            var echoSkill = _ctx.Cards.Get("NEC_SKL_002");
+            echoSkill.Echo = true;
+            var original = InHand(echoSkill.Id);
+            _ctx.Player.CurrentCrystal += original.Cost;
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(original, null));
+            Assert.AreEqual(BattleOutcome.None, _ctx.EndPlayerTurn());
+            _ctx.StartPlayerTurn();
+            var copy = _ctx.Player.Deck.Hand.Single(c => c.IsTemporary);
+
+            var ally = Ally("NEC_MON_001", SlotPosition.Front);
+            var marked = ally.SourceCard;
+            Kill(ally);
+            Assert.IsNotNull(marked.DeathMark);
+
+            _ctx.Player.CurrentCrystal += copy.Cost;
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(copy, null));
+            Assert.AreEqual(CardZone.Removed, copy.Zone, "임시 카드는 사용 후 버린 더미가 아니라 제거된다");
+            Assert.IsTrue(Last.Events.Any(e => e.Kind == BattleEventKind.CardRemoved && e.CardInstanceId == copy.InstanceId));
+            Assert.IsFalse(_ctx.Player.Deck.DiscardPile.Any(c => c.IsTemporary));
+            Assert.IsNull(copy.DeathMark);
+            Assert.IsFalse(_ctx.CanReviveCard(copy));
+            CollectionAssert.AreEqual(new[] { marked }, _ctx.ReviveCandidates(), "후보는 사망 표식이 있는 일반 몬스터 카드뿐이다");
+
+            var prayer = InHand("HOL_SKL_004");
+            _ctx.Player.CurrentCrystal = 3;
+            long rng = _ctx.Random.ConsumedCount;
+            int batches = _sink.Batches.Count;
+            var hand = _ctx.Player.Deck.Hand.ToArray();
+            var discard = _ctx.Player.Deck.DiscardPile.ToArray();
+            int allies = _ctx.Allies.Count;
+
+            Assert.AreEqual(PlayResult.InvalidTarget, _ctx.PlayCard(new CardPlay { Card = prayer, ReviveTargets = new[] { copy } }));
+
+            Assert.AreEqual(3, _ctx.Player.CurrentCrystal, "거부는 비용을 쓰지 않는다 (J08)");
+            Assert.AreEqual(CardZone.Hand, prayer.Zone);
+            Assert.AreEqual(CardZone.Removed, copy.Zone);
+            CollectionAssert.AreEqual(hand, _ctx.Player.Deck.Hand);
+            CollectionAssert.AreEqual(discard, _ctx.Player.Deck.DiscardPile);
+            Assert.IsNotNull(marked.DeathMark);
+            Assert.AreEqual(allies, _ctx.Allies.Count);
+            Assert.AreEqual(rng, _ctx.Random.ConsumedCount, "난수 변화 없음");
+            Assert.AreEqual(batches, _sink.Batches.Count, "JU가 열리지 않아 사건이 없다");
+        }
+
         private sealed class RecordingSink : IBattleEventSink
         {
             public readonly List<JudgmentEventBatch> Batches = new List<JudgmentEventBatch>();

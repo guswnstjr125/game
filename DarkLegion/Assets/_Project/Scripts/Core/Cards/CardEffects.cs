@@ -80,7 +80,8 @@ namespace DarkLegion.Core
                     c.Queue.EnqueueMain(Fx("ChargeAttack", x =>
                     {
                         var enemy = TurnFlow.DefaultAllyTarget(x);
-                        if (!ally.IsDead && ally.Statuses.CanDirectAttack && enemy != null)
+                        // 부활 라운드에는 추가 공격도 하지 않는다 (RD08-Z05, RD05-N01).
+                        if (!ally.IsDead && !ally.IsInReviveRound(x.Turn) && ally.Statuses.CanDirectAttack && enemy != null)
                             new DamageAction { Source = ally, Target = enemy, IsAttack = true,
                                 BaseDamage = x.EffectiveAttack(ally) + Amount(p, "ExtraAttackDamage") }.Execute(x);
                     }));
