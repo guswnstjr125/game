@@ -128,7 +128,17 @@ namespace DarkLegion.Core
         /// <summary>아군 희생 소환 칸 예약 해제 (소환 실패·정착 정리).</summary>
         AllySummonSlotReleased = 29,
         /// <summary>희생 카드의 예약 소환 실패 (예약 칸 없음).</summary>
-        AllySummonFailed = 30
+        AllySummonFailed = 30,
+        /// <summary>회복 (`RD-08` §13.2): 대상, 요청량·실제량·초과량, 원천.</summary>
+        Healed = 31,
+        /// <summary>부활 (`RD08-R06`·`Z01`): 카드 인스턴스 ID, 새 전장 개체 ID, 칸, 부활시킨 카드. 소환 사건이 아니다.</summary>
+        Revived = 32,
+        /// <summary>부활 실패 (`RD08-R07`): 사유 (대상 무효·빈 칸 없음). 카드는 이동하지 않는다.</summary>
+        ReviveFailed = 33,
+        /// <summary>사망 표식 부여 (`RD08-V03`).</summary>
+        DeathMarkAdded = 34,
+        /// <summary>사망 표식 삭제 (`RD08-V04`).</summary>
+        DeathMarkRemoved = 35
     }
 
     /// <summary>사건 원천 표시 (`RD-01` §4.3).</summary>
@@ -145,7 +155,9 @@ namespace DarkLegion.Core
         Sacrifice = 8,
         EnemyAction = 9,
         Diagnostic = 10,
-        Reflect = 11
+        Reflect = 11,
+        Revive = 12,
+        Heal = 13
     }
 
     /// <summary>JU를 만든 입력 기록 (`RD-01` §4.3). 불변 값이며 시각·프레임·객체 주소를 담지 않는다.</summary>

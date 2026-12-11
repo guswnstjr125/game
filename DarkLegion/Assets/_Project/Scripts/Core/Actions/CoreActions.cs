@@ -466,13 +466,16 @@ namespace DarkLegion.Core
                 if (removed && Unit is RuntimeMonster m && !m.IsToken)
                 {
                     bool moved = context.Player?.Deck?.ReturnFromField(m.SourceCard) == true;
+                    int? cardMoveEventSequence = null;
                     if (moved && slotEventSequence.HasValue)
                     {
-                        context.Events.RecordEvent(BattleEventStage.Derived, BattleEventKind.CardMoved,
+                        cardMoveEventSequence = context.Events.RecordEvent(BattleEventStage.Derived, BattleEventKind.CardMoved,
                             IsSacrifice ? BattleEventSource.Sacrifice : BattleEventSource.System, slotEventSequence,
                             cardInstanceId: m.SourceCard.InstanceId, detailCode: $"OnField>{m.SourceCard.Zone}",
-                            resolutionReason: IsSacrifice ? "Sacrifice" : "Death");
+                            resolutionReason: IsSacrifice ? "Sacrifice" : "Death").Sequence;
                     }
+                    // RD08-V03: 피해 사망·희생으로 버린 더미에 들어간 일반 몬스터 카드에 사망 표식 (소멸·임시·융합 결과 제외)
+                    if (moved) context.MarkCardDeath(m, DeathRecord, IsSacrifice, cardMoveEventSequence ?? slotEventSequence ?? deathCause);
                 }
 
                 // 3. 사망 트리거 등록: 처치 → 사망 → 그 밖(등장 순서) (`RD05-X07`, `U05-8 A`, `U05-14 A`)
@@ -524,7 +527,7 @@ namespace DarkLegion.Core
                         {
                             int healAmount = (int)action.Value;
                             context.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Heal, "EnemyPassiveOnKillHeal",
-                                c => c.Heal(enemyKiller, healAmount))
+                                c => c.Heal(enemyKiller, healAmount, CardEffects.HealSrc(enemyKiller)))
                             {
                                 QualificationSource = enemyKiller,
                                 ExecutionQualification = c => !enemyKiller.IsDead

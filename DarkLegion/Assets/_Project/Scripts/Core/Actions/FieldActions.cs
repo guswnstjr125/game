@@ -61,6 +61,101 @@ namespace DarkLegion.Core
     }
 
     /// <summary>
+    /// 부활 Main (`RD08-Z01`): ① 대상 재검증(버린 더미·사망 표식·선택 때와 같은 표식) → ② 칸 확보(배치 순서의 첫 빈 칸)
+    /// → ③ 카드 이동 버린 더미 → 전장 연결(같은 인스턴스, 표식 삭제) → ④ 새 전장 개체 발급·배치 → ⑤ 부활 사건.
+    /// ①·②가 실패하면 부활 실패 사건만 남기고 카드는 이동하지 않는다 (`RD08-R07`). 사망 개체를 되살리지 않는다 (`RD08-Z03`).
+    /// </summary>
+    public sealed class ReviveAction : BattleAction
+    {
+        public RuntimeCard Card;
+        /// <summary>사전 선택 때의 사망 표식. 다르면(재사망·이동 뒤 새 표식) 대상 무효다 (`RD08-Z06`).</summary>
+        internal CardDeathMark ExpectedMark;
+        /// <summary>부활시킨 카드. 트리거 부활이면 null.</summary>
+        internal RuntimeCard Reviver;
+        /// <summary>기존 충돌 콘텐츠(대천사·불사의 촛불)의 개별 HP. 카드 부활은 최대 HP (`RD08-Z04`).</summary>
+        internal int? HpOverride;
+        /// <summary>실제로 부활한 새 개체. 실패하면 null.</summary>
+        public RuntimeMonster Revived { get; private set; }
+
+        /// <summary>큐 분류상 전장 배치 행동이다. 소환 사건·OnSummon은 내지 않고(RD08-R06) 부활은 Revived 사건으로 따로 남긴다.</summary>
+        public override BattleActionType Type => BattleActionType.Summon;
+
+        public override void Execute(BattleContext context)
+        {
+            int? cause = CauseEventSequence ?? context.Events.CurrentCauseSequence;
+            if (!context.CanReviveCard(Card) || (ExpectedMark != null && !ReferenceEquals(Card.DeathMark, ExpectedMark)))
+            {
+                Fail(context, cause, "TargetInvalid");
+                return;
+            }
+            var slot = context.Field.AutoAllySlot();
+            if (!slot.HasValue)
+            {
+                Fail(context, cause, "NoSlot");
+                return;
+            }
+            var def = context.Cards.Get(Card.CardId);
+            var mark = Card.DeathMark;
+            bool restored;
+            context.DeferDeathMarkRemovedEvent = true;
+            try { restored = context.Player.Deck.RestoreFromDiscardToField(Card); }
+            finally { context.DeferDeathMarkRemovedEvent = false; }
+            if (!restored)
+            {
+                Fail(context, cause, "TargetInvalid");
+                return;
+            }
+            int? moveSeq = null;
+            if (context.Events.HasActiveJu)
+            {
+                moveSeq = context.Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                    BattleEventKind.CardMoved, BattleEventSource.Revive, cause, targetEntityId: mark.LastEntityId,
+                    cardInstanceId: Card.InstanceId, detailCode: "DiscardPile>OnField", resolutionReason: "Revive").Sequence;
+            }
+            // 카드 이동 → 표식 제거 → 새 개체 순서 (RD08-Z01 ③, V04)
+            context.RecordDeathMarkRemoved(Card, mark, CardZone.OnField, moveSeq ?? cause);
+            // 이 카드의 직전 사망 개체는 "사망한 유닛" 목록에서 뺀다 (기존 부활의 Graveyard 의미 유지)
+            context.Graveyard.RemoveAll(u => ReferenceEquals((u as RuntimeMonster)?.SourceCard, Card)
+                && u.EntityId.HasValue && mark.LastEntityId.HasValue && u.EntityId.Value.Equals(mark.LastEntityId.Value));
+            var monster = MonsterFactory.FromCard(context, def, Card);
+            if (HpOverride.HasValue)
+                monster.CurrentHP = System.Math.Max(1, System.Math.Min(monster.MaxHP.FinalValue, HpOverride.Value));
+            monster.RevivedRound = context.Turn;
+            context.Field.Put((int)slot.Value, monster, context, BattleEntityOrigin.Revive);
+            Revived = monster;
+            int? reviveSeq = null;
+            if (context.Events.HasActiveJu)
+            {
+                reviveSeq = context.Events.RecordEvent(BattleEventStage.Derived, BattleEventKind.Revived, BattleEventSource.Revive,
+                    moveSeq ?? cause, actorEntityId: mark.LastEntityId, targetEntityId: monster.EntityId, cardInstanceId: Card.InstanceId,
+                    afterValue: monster.CurrentHP,
+                    detailCode: $"{slot.Value};By=" + (Reviver != null ? Reviver.InstanceId.ToString() : "Effect")).Sequence;
+                context.Events.PushCause(reviveSeq.Value);
+            }
+            try
+            {
+                MonsterEffects.ResetExtraActions(context, monster);
+                context.MetaRevives++;
+                context.Triggers.RaiseAllyRevived(context, monster);
+            }
+            finally
+            {
+                if (reviveSeq.HasValue) context.Events.PopCause(reviveSeq.Value);
+            }
+        }
+
+        private void Fail(BattleContext context, int? cause, string reason)
+        {
+            if (!context.Events.HasActiveJu) return;
+            context.Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                BattleEventKind.ReviveFailed, BattleEventSource.Revive, cause, cardInstanceId: Card?.InstanceId, detailCode: reason,
+                resolutionReason: reason);
+        }
+
+        public override string ToString() => $"Revive {Card}";
+    }
+
+    /// <summary>
     /// 카드 사용 JU 하나의 희생 상태 (`RD-08` §5.4). 선택 순서의 대상, 실제 희생 수, 아군 희생 소환 칸 예약을 가진다.
     /// 예약은 이 카드 사용 JU에만 속하며 정착·비상 중단 때 남지 않는다 (`RD08-S13`).
     /// </summary>

@@ -47,7 +47,8 @@ namespace DarkLegion.Core
                     c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "ImmortalCandleRevive", battle =>
                     {
                         if (battle.RelicUsedThisRun.TryGetValue(immortalCandle, out bool used) && used) return;
-                        if (battle.TryReviveAlly(ally, 1, clearEffects: true))
+                        // 기존 충돌 콘텐츠 (RD08-P07, RD-17 정리 대상): HP 1 유지, 실행은 공통 부활 Main.
+                        if (battle.TryReviveAlly(ally, 1))
                             battle.RelicUsedThisRun[immortalCandle] = true;
                     }));
                 };

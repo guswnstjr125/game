@@ -573,7 +573,7 @@ namespace DarkLegion.Core
                     ctx.Queue.EnqueueMain(Fx("EnemyCounter", x => self.CounterDamage = (int)d.Value));
                     break;
                 case "SelfHeal":
-                    ctx.Queue.EnqueueMain(Fx("EnemySelfHeal", x => x.Heal(self, (int)d.Value)));
+                    ctx.Queue.EnqueueMain(Fx("EnemySelfHeal", x => x.Heal(self, (int)d.Value, CardEffects.HealSrc(self))));
                     break;
                 case "AddCurseCard":
                 {
@@ -613,7 +613,7 @@ namespace DarkLegion.Core
                     var t = forced ?? SingleTarget(ctx, d.Target);
                     var hit = Hit(ctx, self, t, d.Value, isDirectAttack: false, eventSource: BattleEventSource.EnemyAction);
                     // 회복은 실제로 깎인 HP만. HP 4에 피해 8이면 4이고, 0 아래는 넣지 않는다 (32 BOSS-03).
-                    ctx.Queue.EnqueueMain(Fx("EnemyDrain", x => x.Heal(self, (int)System.Math.Floor(HpActuallyLost(t, hit.LastDealt) * d.DrainRatio))));
+                    ctx.Queue.EnqueueMain(Fx("EnemyDrain", x => x.Heal(self, (int)System.Math.Floor(HpActuallyLost(t, hit.LastDealt) * d.DrainRatio), CardEffects.HealSrc(self))));
                     break;
                 }
                 case "Summon":

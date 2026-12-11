@@ -304,6 +304,15 @@ namespace DarkLegion.Core
         }
 
         /// <summary>
+        /// 부활 배치 뒤 (`RD08-R06`). 소환 사건이 아니므로 <see cref="AllySummoned"/>(OnSummon)는 발동하지 않는다.
+        /// "부활 시" 효과는 HOL 소유 효과만 이 사건에 등록한다.
+        /// </summary>
+        internal void RaiseAllyRevived(BattleContext ctx, RuntimeMonster m)
+        {
+            Dispatch(ctx, new TriggerEventInfo(TriggerEventKind.AllyRevived, m));
+        }
+
+        /// <summary>
         /// 적 배치(충원 또는 소환) 완료 시 등장 효과를 Trigger 큐에 등록한다 (`RD05-F08` 4, `RD05-F11` ⑤).
         /// </summary>
         internal void RaiseEnemySpawned(BattleContext ctx, RuntimeEnemy enemy, bool isReinforcement, SlotPosition slot)
@@ -316,7 +325,7 @@ namespace DarkLegion.Core
         }
     }
 
-    public enum TriggerEventKind { UnitDied, AllySummoned, AllyAttacked, EnemyAttackHit, EnemySpawned }
+    public enum TriggerEventKind { UnitDied, AllySummoned, AllyAttacked, EnemyAttackHit, EnemySpawned, AllyRevived }
 
     /// <summary>같은 사건에서의 등록 순서 분류 (`RD05-X07`): 처치 → 사망 → 그 밖.</summary>
     public enum TriggerEffectClass { Kill, Death, Other }

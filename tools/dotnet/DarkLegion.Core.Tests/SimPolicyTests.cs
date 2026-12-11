@@ -605,13 +605,17 @@ namespace DarkLegion.Sim.Tests
             Assert.AreEqual(0, ctx.MetaRevives);
             ctx.Player.CurrentCrystal = 3;
             var prayer = ctx.Player.Deck.Hand.Single(c => c.CardId == "HOL_SKL_004");
-            Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(prayer, ally));
+            // IMP-024B: 부활 대상은 사망 개체가 아니라 사망 표식 카드다 (RD08-V02). 사망 개체를 대상으로 주면 거부한다.
+            Assert.AreEqual(PlayResult.InvalidTarget, ctx.PlayCard(prayer, ally));
+            Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(new CardPlay { Card = prayer, ReviveTargets = new[] { monsterCard } }));
             ctx.Queue.Process();
-            // 최대 HP 10 × 0.5, 올림, 최소 1 → 5.
+            // IMP-024B: 부활 HP = 최대 HP (RD08-Z04, RD-08 §15 #13 REPLACE: 기존 50% → 10). 사망 개체를 되살리지 않고 새 개체 (Z03).
             Assert.AreEqual(1, ctx.MetaRevives);
-            Assert.IsFalse(ally.IsDead);
-            Assert.AreEqual(5, ally.CurrentHP);
-            Assert.IsFalse(ctx.TryReviveAlly(ally, 5, true));
+            Assert.IsTrue(ally.IsDead);
+            var revived = ctx.Allies.Single(a => !a.IsDead);
+            Assert.AreSame(monsterCard, revived.SourceCard);
+            Assert.AreEqual(10, revived.CurrentHP);
+            Assert.IsFalse(ctx.TryReviveAlly(ally, 5));
             Assert.AreEqual(1, ctx.MetaRevives);
         }
 

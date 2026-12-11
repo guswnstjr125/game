@@ -211,13 +211,18 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreSame(second, _ctx.Field.At(TeamType.Enemy, SlotPosition.Middle));
             Assert.AreEqual(0, _ctx.Field.ReservedEnemySlotCount);
             var actual = result.Events.Events.Where(e => e.Kind != BattleEventKind.JuStarted).ToArray();
-            Assert.AreEqual(18, actual.Length);
+            // IMP-024B: RD-08 §13.2 사망 표식 부여 사건이 아군 카드 이동 직후에 하나 더 기록된다 (RD08-V03). 공식 표 대조에서는 카드 이동과 함께 뺀다.
+            Assert.AreEqual(19, actual.Length);
             var cardMove = actual[7];
             Assert.AreEqual(BattleEventKind.CardMoved, cardMove.Kind);
             Assert.AreEqual(ally.SourceCard.InstanceId, cardMove.CardInstanceId);
             Assert.AreEqual(actual[6].Sequence, cardMove.CauseSequence);
             Assert.AreEqual(actual[0].Sequence, cardMove.RootSequence);
-            var trace = actual.Where(e => e.Sequence != cardMove.Sequence).ToArray();
+            var deathMark = actual[8];
+            Assert.AreEqual(BattleEventKind.DeathMarkAdded, deathMark.Kind);
+            Assert.AreEqual(ally.SourceCard.InstanceId, deathMark.CardInstanceId);
+            Assert.AreEqual(cardMove.Sequence, deathMark.CauseSequence);
+            var trace = actual.Where(e => e.Sequence != cardMove.Sequence && e.Sequence != deathMark.Sequence).ToArray();
             CollectionAssert.AreEqual(new[]
             {
                 BattleEventKind.ActionExecuted, BattleEventKind.DamageApplied, BattleEventKind.DamageApplied,
@@ -275,23 +280,27 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(result.Accepted);
             Assert.AreEqual(JudgmentResultCode.Ok, result.Events.ResultCode);
             var actualEvents = result.Events.Events.Where(e => e.Kind != BattleEventKind.JuStarted).ToArray();
-            Assert.AreEqual(25, actualEvents.Length);
+            // IMP-024B: RD-08 §13.2 사망 표식 부여 사건이 아군 카드 이동 직후에 하나 더 기록된다 (RD08-V03). 공식 23 사건 표 대조에서는 카드 이동과 함께 뺀다.
+            Assert.AreEqual(26, actualEvents.Length);
             // RD07-C11은 아군 칸 해제 직후 연결 카드의 이동을 기록한다.
             var cardMove = actualEvents[7];
             Assert.AreEqual(BattleEventKind.CardMoved, cardMove.Kind);
             Assert.AreEqual(ally.SourceCard.InstanceId, cardMove.CardInstanceId);
             Assert.AreEqual(actualEvents[6].Sequence, cardMove.CauseSequence);
             Assert.AreEqual(actualEvents[0].Sequence, cardMove.RootSequence);
+            var deathMark = actualEvents[8];
+            Assert.AreEqual(BattleEventKind.DeathMarkAdded, deathMark.Kind);
+            Assert.AreEqual(cardMove.Sequence, deathMark.CauseSequence);
             // RD-10 §10은 표의 21번 피해가 소비한 Shield 변화도 별도 기록한다.
-            var absorption = actualEvents[21];
+            var absorption = actualEvents[22];
             Assert.AreEqual(BattleEventKind.StatusChanged, absorption.Kind);
             Assert.AreEqual(-2, absorption.DeltaValue);
             Assert.AreEqual(0, absorption.AfterValue);
             Assert.AreEqual(_ctx.Player.EntityId, absorption.TargetEntityId);
-            Assert.AreEqual(actualEvents[20].Sequence, absorption.CauseSequence);
+            Assert.AreEqual(actualEvents[21].Sequence, absorption.CauseSequence);
             Assert.AreEqual(actualEvents[0].Sequence, absorption.RootSequence);
 
-            var trace = actualEvents.Where(e => e.Sequence != absorption.Sequence && e.Sequence != cardMove.Sequence).ToArray();
+            var trace = actualEvents.Where(e => e.Sequence != absorption.Sequence && e.Sequence != cardMove.Sequence && e.Sequence != deathMark.Sequence).ToArray();
             CollectionAssert.AreEqual(new[]
             {
                 BattleEventKind.ActionExecuted, BattleEventKind.DamageApplied, BattleEventKind.DamageApplied,

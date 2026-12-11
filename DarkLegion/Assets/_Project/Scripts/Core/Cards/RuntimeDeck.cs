@@ -20,6 +20,24 @@ namespace DarkLegion.Core
         Removed
     }
 
+    /// <summary>
+    /// 사망 표식 (`RD08-V03`). 일반 몬스터 카드의 연결 개체가 피해 사망·희생으로 이탈해 카드가 버린 더미에 들어갈 때 붙는다.
+    /// 카드 인스턴스당 최신 1개이며(V05), 카드가 버린 더미를 떠나면 지운다(V04). 전투 상태이므로 전투 종료 때 버린다(J07).
+    /// </summary>
+    public sealed class CardDeathMark
+    {
+        public DeathKind Kind { get; }
+        public BattleEntityId? LastEntityId { get; }
+        public int? DeathEventSequence { get; }
+
+        internal CardDeathMark(DeathKind kind, BattleEntityId? lastEntityId, int? deathEventSequence)
+        {
+            Kind = kind;
+            LastEntityId = lastEntityId;
+            DeathEventSequence = deathEventSequence;
+        }
+    }
+
     /// <summary>전투 중 카드 한 장 (인스턴스). 정의는 CardId로 데이터에서 찾는다 (`10`).</summary>
     public sealed class RuntimeCard
     {
@@ -44,6 +62,8 @@ namespace DarkLegion.Core
         public bool FromFusion { get; set; }
         public bool IsFromRunDeck { get; internal set; }
         public CardZone Zone { get; internal set; }
+        /// <summary>사망 표식 (`RD08-V02`·`V03`). 부활 판정은 이 표식과 현재 카드 영역으로 한다.</summary>
+        public CardDeathMark DeathMark { get; internal set; }
         internal RuntimeDeck OwnerDeck { get; set; }
 
         public RuntimeCard(int instanceId, string cardId, int cost, bool ethereal = false, bool exhaustOnUse = false)
@@ -165,6 +185,14 @@ namespace DarkLegion.Core
         internal event System.Action<int, IReadOnlyList<DrawStep>> DrawResolved;
         internal event System.Action<RuntimeCard, CardZone?> HandOverflow;
         internal event System.Action<RuntimeCard> EchoUseFinished;
+        /// <summary>버린 더미를 떠나 사망 표식이 지워졌다 (`RD08-V04`). 인자: 카드, 지운 표식, 새 영역.</summary>
+        internal event System.Action<RuntimeCard, CardDeathMark, CardZone> DeathMarkCleared;
+
+        /// <summary>전투 종료 때 남은 사망 표식을 버린다 (`RD08-J07`). 사건은 남기지 않는다.</summary>
+        internal void ClearDeathMarks()
+        {
+            foreach (var card in _discard) card.DeathMark = null;
+        }
         internal event System.Action<RuntimeCard, string> TemporaryCardRemoved;
         internal event System.Action<RuntimeCard, CardZone, string> KeywordCardMoved;
 
@@ -378,8 +406,14 @@ namespace DarkLegion.Core
                 if (card.Zone == to) return;
                 if (!ListOf(card.Zone).Remove(card))
                     throw new System.InvalidOperationException($"card instance {card.InstanceId} is missing from {card.Zone}");
+                var leftDiscard = card.Zone == CardZone.DiscardPile ? card.DeathMark : null;
                 card.Zone = to;
                 if (to != CardZone.Removed) ListOf(to).Add(card);
+                if (leftDiscard != null)
+                {
+                    card.DeathMark = null;
+                    DeathMarkCleared?.Invoke(card, leftDiscard, to);
+                }
             }
             if (card.IsTemporary && to == CardZone.Removed) TemporaryCardRemoved?.Invoke(card, removalReason);
         }

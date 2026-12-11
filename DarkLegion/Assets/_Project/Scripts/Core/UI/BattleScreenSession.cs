@@ -473,6 +473,12 @@ namespace DarkLegion.Core
                 || (def.Type == CardType.Curse && CardEffects.For(card.CardId) == null) || !TutorialPlay(card.CardId, targetUnitId))
                 return false;
             var target = FindUnit(targetUnitId);
+            // RD08-V02: 부활 카드는 사망 개체의 카드(최신 생애의 사망 표식)를 사전 선택 대상으로 넘긴다. 이전 생애 개체는 거부된다.
+            if (CardEffects.For(card.CardId)?.ReviveMax > 0)
+            {
+                if (!(target is RuntimeMonster corpse) || !Context.CanReviveAlly(corpse)) return false;
+                return Commit(() => Context.PlayCard(new CardPlay { Card = card, ReviveTargets = new[] { corpse.SourceCard } }) == PlayResult.Ok, () => { });
+            }
             return Commit(() => Context.PlayCard(card, target) == PlayResult.Ok, () => { });
         }
 

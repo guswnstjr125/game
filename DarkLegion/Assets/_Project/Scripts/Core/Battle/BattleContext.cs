@@ -83,6 +83,7 @@ namespace DarkLegion.Core
                     _player.Deck.EchoUseFinished -= ReserveEcho;
                     _player.Deck.TemporaryCardRemoved -= RecordTemporaryCardRemoval;
                     _player.Deck.KeywordCardMoved -= RecordKeywordMove;
+                    _player.Deck.DeathMarkCleared -= RecordDeathMarkRemoved;
                 }
                 _player = value;
                 if (_player != null)
@@ -94,6 +95,7 @@ namespace DarkLegion.Core
                         _player.Deck.EchoUseFinished += ReserveEcho;
                         _player.Deck.TemporaryCardRemoved += RecordTemporaryCardRemoval;
                         _player.Deck.KeywordCardMoved += RecordKeywordMove;
+                        _player.Deck.DeathMarkCleared += RecordDeathMarkRemoved;
                     }
                     Ids.RegisterUnit(_player, BattleEntityOrigin.Player);
                 }
@@ -378,6 +380,8 @@ namespace DarkLegion.Core
         public int MetaTokenSummons { get; internal set; }
         /// <summary>아군 부활에 성공한 횟수.</summary>
         public int MetaRevives { get; internal set; }
+        /// <summary>대천사 자동 부활을 쓴 원본 카드 인스턴스 ID (전투 수명, RD-08 §12.2).</summary>
+        internal System.Collections.Generic.HashSet<int> ArchangelRevivalUsedCards { get; } = new System.Collections.Generic.HashSet<int>();
         /// <summary>플레이어 편이 적에게 준 피해 중 카드에 귀속하지 않은 양.</summary>
         public int MetaUnattributedDamage { get; internal set; }
         /// <summary>카드가 직접 넣은 적 HP 피해. 키는 카드 ID.</summary>
@@ -726,36 +730,82 @@ namespace DarkLegion.Core
 
         public System.Collections.Generic.List<RuntimeMonster> Allies { get; } = new System.Collections.Generic.List<RuntimeMonster>();
         public System.Collections.Generic.List<RuntimeEnemy> Enemies { get; } = new System.Collections.Generic.List<RuntimeEnemy>();
-        public bool CanReviveAlly(RuntimeMonster monster)
+        /// <summary>
+        /// 부활 대상 카드인지 (`RD08-V02`~`V08`, §10.2): 플레이어 덱의 버린 더미에 있고, 사망 표식이 있는 몬스터 카드이며,
+        /// 임시 카드·융합 결과가 아니다. 빈 칸은 보지 않는다 (빈 칸은 ① 검증·부활 Main이 따로 본다). 부작용·난수 없음 (`RD08-Z02`).
+        /// </summary>
+        public bool CanReviveCard(RuntimeCard card)
         {
-            return Player != null && monster != null && monster.IsDead && !monster.IsToken && monster.SourceCard != null
-                && Graveyard.Contains(monster) && monster.SourceCard.Zone == CardZone.DiscardPile
-                && Field.ReviveSlot(monster).HasValue;
+            if (Player?.Deck == null || card == null || card.OwnerDeck != Player.Deck) return false;
+            if (card.Zone != CardZone.DiscardPile || card.DeathMark == null || card.IsTemporary || card.FromFusion) return false;
+            return Cards?.Get(card.CardId)?.Type == CardType.Monster;
         }
 
-        internal bool TryReviveAlly(RuntimeMonster monster, int hp, bool clearEffects, double? maxHpRatio = null)
+        /// <summary>부활 사전 선택 후보 조회 (`RD08-Z02`). 버린 더미 순서. 상태·사건·난수 변화 없음.</summary>
+        public System.Collections.Generic.IReadOnlyList<RuntimeCard> ReviveCandidates()
+        {
+            if (Player?.Deck == null) return new RuntimeCard[0];
+            return Player.Deck.DiscardPile.Where(CanReviveCard).ToArray();
+        }
+
+        /// <summary>
+        /// 화면·기존 콘텐츠 호환: 사망한 개체가 그 카드의 최신 생애(사망 표식의 마지막 전장 개체 ID)이고, 카드가 부활 대상이며, 빈 칸이 있는지.
+        /// 이전 생애의 개체 ID로는 참이 되지 않는다 (`RD08-V05`).
+        /// </summary>
+        public bool CanReviveAlly(RuntimeMonster monster)
+        {
+            if (monster == null || !monster.IsDead || monster.IsToken || monster.SourceCard == null) return false;
+            var mark = monster.SourceCard.DeathMark;
+            if (mark == null || !mark.LastEntityId.HasValue || !monster.EntityId.HasValue || !mark.LastEntityId.Value.Equals(monster.EntityId.Value))
+                return false;
+            return CanReviveCard(monster.SourceCard) && Field.AutoAllySlot().HasValue;
+        }
+
+        /// <summary>
+        /// 기존 충돌 콘텐츠(대천사 자동 부활 `RD-08` §15 #14, 불사의 촛불 `REL_RARE_001` P07)의 부활 경로.
+        /// 개별 HP는 콘텐츠 정리(RD-15·RD-17) 전까지 유지하고, 실행은 공통 부활 Main(새 개체·OnSummon 미발동·부활 라운드 공격 불가)을 쓴다.
+        /// </summary>
+        internal bool TryReviveAlly(RuntimeMonster monster, int hp)
         {
             if (!CanReviveAlly(monster)) return false;
-            var slot = Field.ReviveSlot(monster);
-            if (!slot.HasValue || !Player.Deck.RestoreFromDiscardToField(monster.SourceCard)) return false;
-            Graveyard.Remove(monster);
-            monster.Revive(hp, clearEffects);
-            if (maxHpRatio.HasValue)
+            var revive = new ReviveAction { Card = monster.SourceCard, ExpectedMark = monster.SourceCard.DeathMark, HpOverride = hp };
+            revive.Execute(this);
+            return revive.Revived != null;
+        }
+
+        /// <summary>RD08-V03: 사망 이탈로 버린 더미에 들어간 일반 몬스터 카드에 사망 표식을 붙이고 사건을 남긴다.</summary>
+        internal void MarkCardDeath(RuntimeMonster monster, DeathRecord record, bool isSacrifice, int? cause)
+        {
+            var card = monster?.SourceCard;
+            if (card == null || monster.IsToken || monster.Team != TeamType.Player || Player?.Deck == null || card.OwnerDeck != Player.Deck
+                || card.Zone != CardZone.DiscardPile || card.IsTemporary || card.FromFusion)
+                return;
+            var kind = record?.Kind ?? (isSacrifice ? DeathKind.Sacrifice : DeathKind.Damage);
+            card.DeathMark = new CardDeathMark(kind, monster.EntityId, record?.DeathEventSequence);
+            if (Events.HasActiveJu)
             {
-                int ratioHp = System.Math.Max(1, (int)System.Math.Ceiling(monster.MaxHP.FinalValue * maxHpRatio.Value));
-                monster.CurrentHP = System.Math.Min(monster.MaxHP.FinalValue, ratioHp);
+                int? c = cause ?? Events.CurrentCauseSequence;
+                Events.RecordEvent(c.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary, BattleEventKind.DeathMarkAdded,
+                    isSacrifice ? BattleEventSource.Sacrifice : BattleEventSource.System, c,
+                    targetEntityId: monster.EntityId, cardInstanceId: card.InstanceId, detailCode: kind.ToString());
             }
-            monster.LastDeathPosition = null;
-            if (Field.RestoreRevivedAlly(monster, slot.Value, this))
-            {
-                MonsterEffects.ResetExtraActions(this, monster);
-                MetaRevives++;
-                return true;
-            }
-            monster.MarkDead();
-            Graveyard.Add(monster);
-            Player.Deck.ReturnFromField(monster.SourceCard);
-            return false;
+        }
+
+        /// <summary>부활 Main이 카드 이동 사건 뒤에 표식 제거 사건을 직접 남기는 동안 덱 훅 기록을 멈춘다 (RD08-Z01 ③ 순서).</summary>
+        internal bool DeferDeathMarkRemovedEvent;
+
+        private void RecordDeathMarkRemoved(RuntimeCard card, CardDeathMark mark, CardZone to)
+        {
+            if (DeferDeathMarkRemovedEvent) return;
+            RecordDeathMarkRemoved(card, mark, to, Events.CurrentCauseSequence);
+        }
+
+        internal void RecordDeathMarkRemoved(RuntimeCard card, CardDeathMark mark, CardZone to, int? cause)
+        {
+            if (!Events.HasActiveJu || mark == null) return;
+            Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary, BattleEventKind.DeathMarkRemoved,
+                BattleEventSource.System, cause, targetEntityId: mark.LastEntityId, cardInstanceId: card.InstanceId,
+                detailCode: $"DiscardPile>{to}");
         }
 
         /// <summary>사망한 유닛 (`06` §12.2 Graveyard). 순서 = 사망 순서.</summary>
@@ -1013,24 +1063,44 @@ namespace DarkLegion.Core
         /// 회복: 최대 HP를 넘지 않는다. CannotHeal이면 무시.
         /// 사망 확정된 개체(특히 HP ≤ 0 플레이어)에 대한 회복은 무효이며, 활성 JU 안에서는 대상 무효 진단 사건을 기록한다 (`RD-05` `RD05-V07`·`X12`, `T5-40`·`T5-62`).
         /// </summary>
-        public void Heal(RuntimeUnit unit, int amount)
+        public void Heal(RuntimeUnit unit, int amount) => Heal(unit, amount, null);
+
+        /// <summary>
+        /// 회복 (`RD08-H05`~`H09`). 최대 HP를 넘지 않고 넘친 양은 사라진다. 활성 JU 안이면 회복 사건에 요청량·실제량·초과량·원천을 남긴다.
+        /// 사망 확정 대상·칸 없는 아군은 실행하지 않고 회복 사건도 없다 (대상 무효 진단만, H09). 플레이어 HP 0 확정 뒤에는 적용하지 않는다 (H07).
+        /// 회복 불가 대상은 실제량 0으로 사건을 남긴다 (H08). 요청량 0 이하는 회복 요청이 아니므로 아무것도 하지 않는다.
+        /// 돌려주는 값은 실제 회복량이다.
+        /// </summary>
+        internal int Heal(RuntimeUnit unit, int amount, string source)
         {
-            if (amount <= 0) return;
+            if (amount <= 0) return 0;
             if (unit is RuntimePlayer && unit.CurrentHP <= 0) unit.MarkDead();
-            if (unit == null || unit.IsDead)
+            if (unit == null || unit.IsDead || unit.DeathConfirmed
+                || (unit is RuntimeMonster ally && ally.Team == TeamType.Player && !Field.PositionOf(ally).HasValue))
             {
                 RecordInvalidTarget("Heal", unit);
-                return;
+                return 0;
             }
-            if (unit.Flags.CannotHeal) return;
             int before = unit.CurrentHP;
-            int after = System.Math.Min(unit.MaxHP.FinalValue, before + amount);
+            bool blocked = unit.Flags.CannotHeal;
+            int after = blocked ? before : System.Math.Min(unit.MaxHP.FinalValue, before + amount);
+            int actual = after - before;
+            int overflow = blocked ? 0 : amount - actual;
             unit.CurrentHP = after;
-            if (unit is RuntimePlayer)
+            if (unit is RuntimePlayer && !blocked)
             {
-                MetaPlayerHeal += after - before;
-                MetaPlayerOverheal += amount - (after - before);
+                MetaPlayerHeal += actual;
+                MetaPlayerOverheal += overflow;
             }
+            if (Events.HasActiveJu)
+            {
+                int? cause = Events.CurrentCauseSequence;
+                Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary, BattleEventKind.Healed,
+                    BattleEventSource.Heal, cause, targetEntityId: unit.EntityId, deltaValue: actual, afterValue: after,
+                    detailCode: $"Requested={amount};Actual={actual};Overflow={overflow}" + (blocked ? ";CannotHeal" : "")
+                        + (string.IsNullOrEmpty(source) ? "" : ";Source=" + source));
+            }
+            return actual;
         }
 
         /// <summary>
@@ -1935,6 +2005,8 @@ namespace DarkLegion.Core
                 _player.Deck.EchoUseFinished -= ReserveEcho;
                 _player.Deck.TemporaryCardRemoved -= RecordTemporaryCardRemoval;
                 _player.Deck.KeywordCardMoved -= RecordKeywordMove;
+                _player.Deck.DeathMarkCleared -= RecordDeathMarkRemoved;
+                _player.Deck.ClearDeathMarks();
                 _player.Deck.RemoveBattleGeneratedCards();
             }
             CleanupVolatileBattleHooks();
