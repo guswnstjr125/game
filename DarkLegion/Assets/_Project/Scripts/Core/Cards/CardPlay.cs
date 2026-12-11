@@ -140,12 +140,15 @@ namespace DarkLegion.Core
             if (play.Target != null && !takesAlly) return PlayResult.InvalidTarget;
             if (play.Target != null && targetRule != CardTarget.SelectedFriendly && !TargetOk(ctx, CardTarget.SelectedAlly, play.Target)) return PlayResult.InvalidTarget;
             // 효과가 소환 칸을 알아야 하므로(모방 슬라임) 자동 배치 칸을 먼저 정한다. 같은 칸을 지정한 것과 같다
-            if (!play.Position.HasValue) play.Position = ctx.Field.AutoAllySlot();
-            if (play.Position.HasValue && handler?.Validate != null && !handler.Validate(ctx, play)) return PlayResult.InvalidTarget;
+            var slotResult = ctx.Field.CheckAllySummonSlot(play.Position, out var slot);
+            if (slotResult == SummonResult.RejectedFullField) return PlayResult.FieldFull;
+            if (slotResult != SummonResult.Placed) return PlayResult.InvalidTarget;
+            play.Position = slot;
+            if (handler?.Validate != null && !handler.Validate(ctx, play)) return PlayResult.InvalidTarget;
 
             var monster = MonsterFactory.FromCard(ctx, play.Def, play.Card);
             var result = ctx.Field.TrySummonAlly(monster, play.Position, ctx);
-            if (result == SummonResult.RejectedFullField) return PlayResult.FieldFull;
+            if (ctx.Queue.EmergencyStopped) return PlayResult.InvalidPhase;
             if (result != SummonResult.Placed) return PlayResult.InvalidTarget;
 
             ctx.Player.TrySpendCrystal(cost);
@@ -175,6 +178,7 @@ namespace DarkLegion.Core
     /// <summary>몬스터 카드 → 런타임 몬스터 (`08` 스탯, `09` Monster_Effects는 MonsterEffects가 구독).</summary>
     public static class MonsterFactory
     {
+        private const string SkeletonTokenId = "TOKEN_SKELETON";
         private static int _seq;
 
         public static RuntimeMonster FromCard(BattleContext ctx, CardDefinition def, RuntimeCard card)
@@ -194,7 +198,42 @@ namespace DarkLegion.Core
 
         public static RuntimeMonster Token(int hp, int atk, int def)
         {
-            return new RuntimeMonster($"T{++_seq}", "TOKEN_SKELETON", hp, atk, def, null, isToken: true) { Level = 1 };
+            return new RuntimeMonster($"T{++_seq}", SkeletonTokenId, hp, atk, def, null, isToken: true) { Level = 1 };
+        }
+
+        internal static void QueueSkeletons(BattleContext context, int requested, int hp, int atk)
+        {
+            int scheduled = 0;
+            var events = context.Events;
+            int? cause = events.CurrentCauseSequence;
+            int? sourceCard = context.CurrentOrigin?.CardInstanceId;
+            var placed = events.HasActiveJu ? new System.Collections.Generic.List<BattleEntityId>() : null;
+
+            void RecordResult()
+            {
+                events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                    BattleEventKind.TokensCreated, BattleEventSource.Summon, cause, cardInstanceId: sourceCard,
+                    deltaValue: requested, afterValue: placed.Count,
+                    detailCode: $"{SkeletonTokenId}:{string.Join(",", placed)}");
+            }
+
+            System.Action<BattleEntityId> onPlaced = null;
+            if (placed != null)
+            {
+                onPlaced = id =>
+                {
+                    placed.Add(id);
+                    if (placed.Count == scheduled) RecordResult();
+                };
+            }
+
+            while (scheduled < requested && context.Field.AutoAllySlot().HasValue)
+            {
+                if (context.Field.TrySummonAlly(Token(hp, atk, 0), null, context, onPlaced) != SummonResult.Placed)
+                    break;
+                scheduled++;
+            }
+            if (scheduled == 0 && placed != null && !context.Queue.EmergencyStopped) RecordResult();
         }
     }
 }

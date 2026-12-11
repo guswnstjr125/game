@@ -1483,7 +1483,8 @@ namespace DarkLegion.Core
             }
             Ids.RetireUnit(unit);
             bool removedFromList = unit is RuntimeMonster m ? Allies.Remove(m) : unit is RuntimeEnemy e && Enemies.Remove(e);
-            if ((removedFromList || removedFromField) && !Graveyard.Contains(unit))
+            if ((removedFromList || removedFromField) && !(unit is RuntimeMonster token && token.IsToken)
+                && !Graveyard.Contains(unit))
             {
                 Graveyard.Add(unit);
             }

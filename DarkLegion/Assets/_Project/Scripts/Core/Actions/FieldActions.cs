@@ -21,6 +21,7 @@ namespace DarkLegion.Core
     {
         public RuntimeUnit Unit;
         public SlotPosition Position;
+        internal System.Action<BattleEntityId> OnPlaced;
 
         public override BattleActionType Type => BattleActionType.Summon;
 
@@ -43,6 +44,7 @@ namespace DarkLegion.Core
             }
             try
             {
+                OnPlaced?.Invoke(Unit.EntityId.Value);
                 if (Unit is RuntimeMonster m)
                 {
                     if (m.IsToken) context.MetaTokenSummons++;

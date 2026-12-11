@@ -83,11 +83,13 @@ namespace DarkLegion.Core
             return Enqueue(_trigger, action, depth, inheritCause: true);
         }
 
-        public void EnqueueMain(BattleAction action)
+        public void EnqueueMain(BattleAction action) => TryEnqueueMain(action);
+
+        internal bool TryEnqueueMain(BattleAction action)
         {
             if (action == null) throw new System.ArgumentNullException(nameof(action));
             if (_context.IsReadOnlyCallback) throw new System.InvalidOperationException("cannot enqueue main action during read-only callback");
-            Enqueue(_main, action, System.Math.Max(action.TriggerDepth, CurrentTriggerDepth), inheritCause: true);
+            return Enqueue(_main, action, System.Math.Max(action.TriggerDepth, CurrentTriggerDepth), inheritCause: true);
         }
 
         public void EnqueueDeath(BattleAction action)

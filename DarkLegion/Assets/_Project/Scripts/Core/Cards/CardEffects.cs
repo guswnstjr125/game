@@ -354,17 +354,8 @@ namespace DarkLegion.Core
             ["NEC_ACT_002"] = new CardHandler
             {
                 // 망자의 군대: 해골 토큰 3 (HP4/ATK2/DEF0, 강화 HP6). 빈 칸만큼만 (D-63)
-                Enqueue = (c, p) =>
-                {
-                    int count = (int)p.P("Tokens", 3);
-                    for (int i = 0; i < count; i++)
-                    {
-                        // 여러 개를 소환하므로 교체 선택(`09` §3)을 쓰지 않는다. 빈 칸이 없으면 남은 토큰은 사라진다 (D-63)
-                        if (!c.Field.AutoAllySlot().HasValue) break;
-                        var t = MonsterFactory.Token((int)p.P("TokenHp", 4), (int)p.P("TokenAtk", 2), 0);
-                        if (c.Field.TrySummonAlly(t, null, c) != SummonResult.Placed) break;
-                    }
-                }
+                Enqueue = (c, p) => MonsterFactory.QueueSkeletons(c, (int)p.P("Tokens", 3),
+                    (int)p.P("TokenHp", 4), (int)p.P("TokenAtk", 2))
             },
             ["NEC_ACT_003"] = new CardHandler
             {
@@ -869,16 +860,8 @@ namespace DarkLegion.Core
                     Trigger(c, "SummonWeak", x => StatusAllEnemies(x, StatusType.Weak, MonsterAmount(x, m, "OnSummon/ApplyStatus:Weak")));
                     break;
                 case "NEC_MON_012":
-                    Trigger(c, "SummonSkeletons", x =>
-                    {
-                        int count = MonsterAmount(x, m, "OnSummon/SummonToken:Skeleton");
-                        for (int i = 0; i < count; i++)
-                        {
-                            var slot = x.Field.AutoAllySlot();
-                            if (!slot.HasValue) break;
-                            x.Field.TrySummonAlly(MonsterFactory.Token(4, 2, 0), slot, x);
-                        }
-                    });
+                    Trigger(c, "SummonSkeletons", x => MonsterFactory.QueueSkeletons(x,
+                        MonsterAmount(x, m, "OnSummon/SummonToken:Skeleton"), 4, 2));
                     break;
                 case "ELE_MON_001":
                 case "ELE_MON_013":

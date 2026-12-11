@@ -186,7 +186,8 @@ namespace DarkLegion.Core
         {
             LastDealt = 0;
             LastCounterDealt = 0;
-            if (Target == null || Target.IsDead || !Target.IsTargetable)
+            if (Target == null || Target.IsDead || !Target.IsTargetable
+                || (Target.EntityId.HasValue && !context.Ids.ValidateUnitReference(Target, requireTargetable: true).IsValid))
             {
                 context.RecordInvalidTarget("Damage", Target, CauseEventSequence);
                 return;
@@ -430,9 +431,10 @@ namespace DarkLegion.Core
             try
             {
                 // 1. 전장 제거 · 칸 해제 · 충원 예약 R 결정 (`RD05-F08` 3, `RD04-Q13`)
-                context.RemoveUnitAndReleaseSlot(Unit, out var releasedSlot, out bool wasBoss, out bool reservedForReinforcement);
+                bool removed = context.RemoveUnitAndReleaseSlot(Unit, out var releasedSlot, out bool wasBoss, out bool reservedForReinforcement);
                 if (DeathRecord != null) DeathRecord.SlotReservedForReinforcement = reservedForReinforcement;
 
+                int? slotEventSequence = null;
                 if (context.Events.HasActiveJu && (releasedSlot.HasValue || wasBoss))
                 {
                     int? slotCause = deathCause ?? context.Events.CurrentCauseSequence;
@@ -445,6 +447,7 @@ namespace DarkLegion.Core
                         detailCode: wasBoss
                             ? "Boss;Reserved=False"
                             : $"{Unit.Team}:{releasedSlot.Value};Reserved={reservedForReinforcement}");
+                    slotEventSequence = slotEv.Sequence;
                     if (DeathRecord != null) DeathRecord.SlotReleasedEventSequence = slotEv.Sequence;
                     // RD04-R01: 충원 사건의 원인 순번으로 이 칸 해제 사건(D)을 연결한다.
                     if (reservedForReinforcement && releasedSlot.HasValue)
@@ -454,9 +457,16 @@ namespace DarkLegion.Core
                 }
 
                 // 2. 카드 영역 이동 (`RD08-D07`: 사망 확정 → 칸 해제 → 카드 이동)
-                if (Unit is RuntimeMonster m && context.Player != null)
+                if (removed && Unit is RuntimeMonster m && !m.IsToken)
                 {
-                    context.Player.Deck.ReturnFromField(m.SourceCard);
+                    bool moved = context.Player?.Deck?.ReturnFromField(m.SourceCard) == true;
+                    if (moved && slotEventSequence.HasValue)
+                    {
+                        context.Events.RecordEvent(BattleEventStage.Derived, BattleEventKind.CardMoved,
+                            IsSacrifice ? BattleEventSource.Sacrifice : BattleEventSource.System, slotEventSequence,
+                            cardInstanceId: m.SourceCard.InstanceId, detailCode: "OnField>DiscardPile",
+                            resolutionReason: IsSacrifice ? "Sacrifice" : "Death");
+                    }
                 }
 
                 // 3. 사망 트리거 등록: 처치 → 사망 → 그 밖(등장 순서) (`RD05-X07`, `U05-8 A`, `U05-14 A`)
