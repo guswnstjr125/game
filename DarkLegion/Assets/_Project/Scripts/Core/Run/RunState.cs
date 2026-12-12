@@ -125,6 +125,8 @@ namespace DarkLegion.Core
         public List<string> VisitedNodeIds = new List<string>();
         /// <summary>이벤트 노드 ID → 나온 이벤트 ID (D-69). 이벤트는 2-3에서 채운다.</summary>
         public Dictionary<string, string> NodeEventIds = new Dictionary<string, string>();
+        /// <summary>공식 이벤트 고정 후보와 선택 상태. 저장 스키마에는 넣지 않는다.</summary>
+        internal OfficialEventBook OfficialEvents;
         public RunOutcome Outcome = RunOutcome.InProgress;
         /// <summary>새 런을 만들 때 `!Meta.TutorialDone` (`14` §2·§3). 1층 노드 1 희생 안내 전투 (D-32·D-76).</summary>
         public bool TutorialEnabled;
