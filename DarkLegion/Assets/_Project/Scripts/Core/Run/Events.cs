@@ -38,18 +38,28 @@ namespace DarkLegion.Core
     /// <summary>휴식 노드 (`03` §2, RestNode_Rules, D-69). 노드 완료(RunFlow.CompleteNode)는 호출하는 쪽.</summary>
     public static class RestFlow
     {
-        public static RestOptions Options(RunState run, GameDataLoadResult data) => new RestOptions
+        public static RestOptions Options(RunState run, GameDataLoadResult data)
         {
-            CanHeal = run.CurrentHp < run.MaxHp,
-            HealAmount = (int)System.Math.Floor(run.MaxHp * data.RestHealPercent + 1e-9),
-            CanUpgrade = run.Deck.Any(c => RunDeckRules.IsUpgradable(c, data.Cards)),
-            CanPurify = RunPersistentEffects.CanPurifyAtRest(run)
-        };
+            int healAmount = run == null || data == null
+                ? 0
+                : (int)System.Math.Floor(run.MaxHp * data.RestHealPercent + 1e-9);
+            bool canUse = CanUseRestAction(run);
+            return new RestOptions
+            {
+                CanHeal = canUse && run.CurrentHp < run.MaxHp && healAmount > 0,
+                HealAmount = healAmount,
+                CanUpgrade = canUse && data != null && run.Deck.Any(c => RunDeckRules.IsUpgradable(c, data.Cards)),
+                CanPurify = RunPersistentEffects.CanPurifyAtRest(run)
+            };
+        }
 
         private static bool CanUseRestAction(RunState run)
         {
             if (run == null || run.Outcome != RunOutcome.InProgress || run.CurrentHp <= 0) return false;
             if (run.IsNodeCompleted(run.CurrentNodeId) || run.ConsumedRestNodeIds.Contains(run.CurrentNodeId)) return false;
+            // 공식 5층 확정 맵 런(run.Map != null)은 OfficialRestFlow(회복·버프·정화 3종)만 허용하며
+            // 공식 세션 생성 전·후 모두 레거시 RestFlow.Heal/Upgrade 우회를 차단한다 (RD-11 §5·§9 #8, RP-06 F57·F77).
+            if (run.Map != null || run.TryGetOfficialRestSession(run.CurrentNodeId, out _)) return false;
             if (!run.Stage1Build)
             {
                 if (RunMap.KindOf(run) != NodeKind.Rest) return false;
