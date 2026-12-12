@@ -688,5 +688,56 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(3, newRec.AcquisitionOrder, "복원된 기존 유물 2개 뒤 순번 3 부여");
             Assert.IsTrue(restored.IdRegistry.Validate(newRec.InstanceId, RunInstanceKind.Relic).IsValid);
         }
+
+        [Test]
+        public void ParallelIntegration_Imp029aMapAndImp030bRelicOwnership_CoexistDeterministicallyAndIndependently()
+        {
+            var meta = MetaSaveDTO.New();
+            var profile = RunStartProfile.FromMeta(meta);
+
+            var startA = ClassSelectionFlow.TryStartNewRun("RUN-INT-A", 293001L, "NEC", profile);
+            var startB = ClassSelectionFlow.TryStartNewRun("RUN-INT-B", 293001L, "NEC", profile);
+            Assert.IsTrue(startA.Started);
+            Assert.IsTrue(startB.Started);
+
+            var runA = startA.Run;
+            var runB = startB.Run;
+
+            // 1) IMP-029A 5층 45노드 맵 최초 1회 생성 및 동일 시드 결정성
+            Assert.IsNotNull(runA.Map);
+            Assert.IsNotNull(runB.Map);
+            Assert.AreEqual(45, runA.Map.Nodes.Count);
+            var mapSigA = runA.Map.Nodes.Select(n => $"{n.Floor}:{n.Position}:{n.Kind}").ToArray();
+            var mapSigB = runB.Map.Nodes.Select(n => $"{n.Floor}:{n.Position}:{n.Kind}").ToArray();
+            CollectionAssert.AreEqual(mapSigA, mapSigB, "동일 시드 신규 런 맵 결정성 유지");
+
+            // 2) 시작 유물 소유권·ID 레지스트리 정합성 및 런 간 격리
+            Assert.AreEqual(1, runA.OwnedRelicRecords.Count);
+            Assert.AreEqual(ClassSelectionFlow.StartRelic("NEC"), runA.OwnedRelicRecords[0].RelicId);
+            Assert.IsTrue(runA.IdRegistry.Validate(runA.OwnedRelicRecords[0].InstanceId, RunInstanceKind.Relic).IsValid);
+
+            // 3) 유물 추첨·지급이 맵과 맵 RNG·다른 런 소유권에 영향을 주지 않음
+            var relicRngA = new BattleRandom(Seeds.StreamSeed(runA.RngSeed, RngStreamKind.Reward, runA.Floor, runA.StageIndex));
+            var relicRngB = new BattleRandom(Seeds.StreamSeed(runB.RngSeed, RngStreamKind.Reward, runB.Floor, runB.StageIndex));
+            var rollA = RelicAcquisition.RollAndGrant(runA, _catalog, RelicAcquireChannel.EliteReward, relicRngA, "INT:ELITE:A");
+            Assert.AreEqual(RelicAcquireStatus.Ok, rollA.Status);
+            Assert.IsFalse(runB.HasRelic(rollA.Selected.Id), "런 간 유물 소유권 격리");
+            CollectionAssert.AreEqual(mapSigA, runA.Map.Nodes.Select(n => $"{n.Floor}:{n.Position}:{n.Kind}").ToArray(), "유물 획득이 맵을 변경하지 않는다");
+
+            var rollB = RelicAcquisition.RollAndGrant(runB, _catalog, RelicAcquireChannel.EliteReward, relicRngB, "INT:ELITE:B");
+            Assert.AreEqual(rollA.Selected.Id, rollB.Selected.Id, "맵 생성과 무관하게 동일 시드 유물 추첨 결정성 유지");
+
+            // 4) 기존 정산 대기 차단(IMP-028) 및 전투·보상 경로 호환 유지
+            var pendingProfile = RunStartProfile.FromMeta(meta, new SaveData { RunId = "PENDING-INT", Phase = RunSavePhase.SettlementPending });
+            Assert.AreEqual(RunStartStatus.PendingSettlement, ClassSelectionFlow.TryStartNewRun("RUN-INT-BLK", 293002L, "NEC", pendingProfile).Status);
+
+            var rewardA = RewardFlow.ForBattle(runA, NodeKind.Battle, _data);
+            var rewardB = RewardFlow.ForBattle(runB, NodeKind.Battle, _data);
+            Assert.AreEqual(rewardA.Gold, rewardB.Gold, "보상 RNG 계약 유지");
+
+            var battle = RunBattle.Start(runA, _data);
+            CollectionAssert.AreEqual(runA.Relics, battle.Relics);
+            battle.EndBattleCleanup();
+        }
     }
 }
