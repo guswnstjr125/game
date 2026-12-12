@@ -415,6 +415,7 @@ namespace DarkLegion.Core
     public static class MonsterFactory
     {
         private const string SkeletonTokenId = "TOKEN_SKELETON";
+        /// <summary>전투 컨텍스트 없이 만든 토큰(테스트 직접 생성)용 순번. 전투 경로는 세션 순번을 쓴다 (IMP-027).</summary>
         private static int _seq;
 
         public static RuntimeMonster FromCard(BattleContext ctx, CardDefinition def, RuntimeCard card)
@@ -423,7 +424,8 @@ namespace DarkLegion.Core
             int hp = up && def.UpHp.HasValue ? def.UpHp.Value : def.Hp;
             int atk = up && def.UpAtk.HasValue ? def.UpAtk.Value : def.Atk;
             int dfn = up && def.UpDef.HasValue ? def.UpDef.Value : def.Def;
-            var m = new RuntimeMonster($"M{++_seq}", def.Id, hp, atk, dfn, card)
+            // 개체 이름은 사건 DetailCode에 실리므로 세션 안에서만 증가한다: 같은 시드·입력 → 같은 사건 (RD-03 §4, IMP-027).
+            var m = new RuntimeMonster($"M{(ctx != null ? ctx.NextUnitNameSequence() : ++_seq)}", def.Id, hp, atk, dfn, card)
             {
                 Level = def.Level
             };
@@ -432,10 +434,10 @@ namespace DarkLegion.Core
             return m;
         }
 
-        public static RuntimeMonster Token(int hp, int atk, int def)
-        {
-            return new RuntimeMonster($"T{++_seq}", SkeletonTokenId, hp, atk, def, null, isToken: true) { Level = 1 };
-        }
+        public static RuntimeMonster Token(int hp, int atk, int def) => Token(++_seq, hp, atk, def);
+
+        private static RuntimeMonster Token(int sequence, int hp, int atk, int def) =>
+            new RuntimeMonster($"T{sequence}", SkeletonTokenId, hp, atk, def, null, isToken: true) { Level = 1 };
 
         internal static void QueueSkeletons(BattleContext context, int requested, int hp, int atk)
         {
@@ -465,7 +467,7 @@ namespace DarkLegion.Core
 
             while (scheduled < requested && context.Field.AutoAllySlot().HasValue)
             {
-                if (context.Field.TrySummonAlly(Token(hp, atk, 0), null, context, onPlaced) != SummonResult.Placed)
+                if (context.Field.TrySummonAlly(Token(context.NextUnitNameSequence(), hp, atk, 0), null, context, onPlaced) != SummonResult.Placed)
                     break;
                 scheduled++;
             }

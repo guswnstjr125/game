@@ -877,6 +877,10 @@ namespace DarkLegion.Core
         private int _spawnIndex;
         internal int NextSpawnIndex() => ++_spawnIndex;
 
+        private int _nextUnitNameSequence;
+        /// <summary>아군 몬스터·토큰 개체 이름 순번 (세션 범위). 사건 DetailCode의 결정성을 위해 프로세스 전역 순번을 쓰지 않는다 (IMP-027).</summary>
+        internal int NextUnitNameSequence() => checked(++_nextUnitNameSequence);
+
         public void StartPlayerTurn()
         {
             if (IsReadOnlyCallback) throw new System.InvalidOperationException("cannot start player turn during read-only callback");
