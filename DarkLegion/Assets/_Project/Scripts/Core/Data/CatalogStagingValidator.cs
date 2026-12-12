@@ -502,6 +502,9 @@ namespace DarkLegion.Core
                 }
             }
 
+            ValidateCardPermissions(tableRowsById, errors);
+            ValidateCardPoolPermissions(tableRowsById, errors);
+
             return new CatalogStagingValidationResult(errors, pendingExternals, resolvedInternalCount);
         }
 
@@ -591,6 +594,20 @@ namespace DarkLegion.Core
             if (row.ContainsColumn("statusId") && TryReadRequiredString(SchemaTableNames.EffectDef, id, row, "statusId", errors, out statusId))
             {
                 CheckReference(domain, SchemaTableNames.EffectDef, id, "statusId", statusId, StaticContentKind.Status, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+            }
+
+            if (row.ContainsColumn("tokenId"))
+            {
+                if (kind != "CreateToken")
+                    errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "tokenId", SchemaErrorKind.ForbiddenField, kind,
+                        "tokenId는 CreateToken 전용 필드입니다 (RD-18 §5)."));
+                else if (TryReadRequiredString(SchemaTableNames.EffectDef, id, row, "tokenId", errors, out string tokenId))
+                    CheckReference(domain, SchemaTableNames.EffectDef, id, "tokenId", tokenId, StaticContentKind.Token, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+            }
+            else if (kind == "CreateToken")
+            {
+                errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "tokenId", SchemaErrorKind.MissingRequiredField, "",
+                    "CreateToken 효과는 tokenId가 필수입니다 (RD-18 §5)."));
             }
 
             string curseId = null;
@@ -814,6 +831,136 @@ namespace DarkLegion.Core
             if (row.TryGetRaw("poolId", out object rawPool) && rawPool is string poolId && !string.IsNullOrWhiteSpace(poolId))
             {
                 CheckReference(domain, SchemaTableNames.CardDef, id, "poolId", poolId, StaticContentKind.Pool, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+            }
+        }
+
+        private static readonly Dictionary<string, string> ClassCardDomains = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["cards-nec.xlsx"] = "CLASS.NEC", ["cards-ele.xlsx"] = "CLASS.ELE",
+            ["cards-bea.xlsx"] = "CLASS.BEA", ["cards-hol.xlsx"] = "CLASS.HOL",
+        };
+
+        private static readonly System.Text.RegularExpressions.Regex ClassPoolPattern =
+            new System.Text.RegularExpressions.Regex(@"^POOL\.(CLASS|TOP)\.(NEC|ELE|BEA|HOL)$");
+
+        private static List<(string field, string id)> CardEffectFields(DataRow row)
+        {
+            var fields = new List<(string, string)>();
+            if (row.TryGetRaw("effectIds", out object rawList) && rawList is IReadOnlyList<object> list)
+            {
+                for (int i = 0; i < list.Count; i++)
+                    if (list[i] is string item) fields.Add(($"effectIds[{i}]", item));
+            }
+            else if (row.TryGetRaw("effectId", out object raw) && raw is string single)
+            {
+                fields.Add(("effectId", single));
+            }
+            return fields;
+        }
+
+        /// <summary>
+        /// 희생 위치, HandlerId·클래스 효과 권한, 희생 전용 효과의 공용 우회 금지 (RD-08 S02·R3-C, RD-15 R3-B, RD-18 §6.2).
+        /// 희생 전용 효과는 Sacrifice 뒤에 참조된 효과와 희생 예약 슬롯 복합 효과다.
+        /// </summary>
+        private static void ValidateCardPermissions(
+            Dictionary<string, Dictionary<string, (string domain, DataRow row)>> tableRowsById,
+            List<DataValidationError> errors)
+        {
+            if (!tableRowsById.TryGetValue(SchemaTableNames.CardDef, out var cards)) return;
+            var sacrificeOnly = new HashSet<string>(StringComparer.Ordinal);
+            if (tableRowsById.TryGetValue(SchemaTableNames.EffectDef, out var effects))
+                foreach (var kv in effects)
+                    if (CompositeEffectSchema.UsesSacrificeReservedSlot(kv.Value.row)) sacrificeOnly.Add(kv.Key);
+            foreach (var kv in cards)
+            {
+                var refs = CardEffectFields(kv.Value.row);
+                if (refs.Count > 0 && refs[0].id == "Sacrifice")
+                    foreach (var r in refs.Skip(1))
+                    {
+                        // 클래스 카드 도메인 소유 효과만 희생 전용으로 본다. 공용·시작 효과를 함께 쓰는 카드는 막지 않는다.
+                        string owner = ResolveRowOwnerDomain(SchemaTableNames.EffectDef, r.id);
+                        if (!DataSchemaValidator.IsApprovedHandlerId(r.id) && owner != null && ClassCardDomains.ContainsKey(owner))
+                            sacrificeOnly.Add(r.id);
+                    }
+            }
+
+            foreach (var kv in cards)
+            {
+                string id = kv.Key;
+                var row = kv.Value.row;
+                string classId = row.TryGetRaw("classId", out object rawClass) ? rawClass as string : null;
+                var fields = CardEffectFields(row);
+                bool leadsWithSacrifice = fields.Count > 0 && fields[0].id == "Sacrifice";
+                int sacrifices = fields.Count(f => f.id == "Sacrifice");
+                if (row.ContainsColumn("effectIds") && sacrifices > 0)
+                {
+                    if (!leadsWithSacrifice || sacrifices > 1 || fields.Count < 2)
+                        errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "effectIds", SchemaErrorKind.RuleInvariantViolation, "Sacrifice",
+                            "Sacrifice는 effectIds 맨 앞에 한 번만 오고 뒤에 추가 효과가 필요합니다 (RD-08 S02, RD-18 §6.2)."));
+                }
+                else if (!row.ContainsColumn("effectIds") && fields.Count == 1 && fields[0].id == "Sacrifice" &&
+                         !(row.Str("kind") == "Monster" && row.TryGetRaw("monsterId", out object monster) && monster is string m && !string.IsNullOrWhiteSpace(m)))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "effectId", SchemaErrorKind.RuleInvariantViolation, "Sacrifice",
+                        "희생만 하는 카드는 허용되지 않습니다 (RD-08 S02)."));
+                }
+
+                foreach (var (field, effectId) in fields)
+                {
+                    string ownerClass = null;
+                    if (DataSchemaValidator.IsApprovedHandlerId(effectId))
+                    {
+                        if (!DataSchemaContentRules.AllowsHandler(DataSchemaContentRules.ClassCode(classId ?? ""), effectId))
+                            ownerClass = "HandlerId 권한 클래스";
+                    }
+                    else
+                    {
+                        string owner = ResolveRowOwnerDomain(SchemaTableNames.EffectDef, effectId);
+                        if (owner != null && ClassCardDomains.TryGetValue(owner, out string requiredClass) && classId != requiredClass)
+                            ownerClass = requiredClass;
+                    }
+                    if (ownerClass != null)
+                        errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, field, SchemaErrorKind.RuleInvariantViolation, effectId,
+                            $"'{effectId}'는 {ownerClass} 카드만 사용할 수 있습니다 (RD-08·09, RD-18 §16.1)."));
+                    if (sacrificeOnly.Contains(effectId) && !leadsWithSacrifice)
+                        errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, field, SchemaErrorKind.RuleInvariantViolation, effectId,
+                            $"희생 전용 효과 '{effectId}'는 Sacrifice로 시작하는 카드만 사용할 수 있습니다 (RD-15 R3-B, RD-18 §6.2)."));
+                }
+            }
+        }
+
+        /// <summary>클래스·TOP·공통 카드 풀 권한 (RD12-R01, RD07-Y06 A-08). 적재된 카드만 판정하고 외부 보류는 그대로 둔다.</summary>
+        private static void ValidateCardPoolPermissions(
+            Dictionary<string, Dictionary<string, (string domain, DataRow row)>> tableRowsById,
+            List<DataValidationError> errors)
+        {
+            if (!tableRowsById.TryGetValue(SchemaTableNames.PoolDef, out var pools) ||
+                !tableRowsById.TryGetValue(SchemaTableNames.CardDef, out var cards)) return;
+            IReadOnlyList<string> Entries(DataRow row) =>
+                row.TryGetRaw("entries", out object raw) && raw is IReadOnlyList<object> list ? list.OfType<string>().ToArray() : Array.Empty<string>();
+            var topEntries = pools.Where(kv => kv.Key.StartsWith("POOL.TOP.", StringComparison.Ordinal))
+                .ToDictionary(kv => kv.Key, kv => new HashSet<string>(Entries(kv.Value.row), StringComparer.Ordinal), StringComparer.Ordinal);
+            foreach (var kv in pools)
+            {
+                var match = ClassPoolPattern.Match(kv.Key);
+                if (!match.Success && kv.Key != "POOL.COMMON") continue;
+                string classId = match.Success ? "CLASS." + match.Groups[2].Value : "COM";
+                bool isTop = match.Success && match.Groups[1].Value == "TOP";
+                if (!kv.Value.row.TryGetRaw("entries", out object rawEntries) || !(rawEntries is IReadOnlyList<object> entries)) continue;
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    if (!(entries[i] is string entry) || !cards.TryGetValue(entry, out var card)) continue;
+                    string cardClass = card.row.TryGetRaw("classId", out object rawClass) ? rawClass as string : null;
+                    string reason = null;
+                    if (cardClass != classId) reason = $"'{entry}'는 {classId} 카드가 아닙니다.";
+                    else if (isTop && card.row.Str("kind") != "Monster") reason = "TOP 풀은 몬스터 카드만 허용됩니다.";
+                    else if (StartDeckCardIds.Contains(entry) && (isTop || !match.Success || card.row.Str("kind") != "Skill"))
+                        reason = "시작 덱 카드는 해당 클래스 시작 스킬만 클래스 풀에 넣을 수 있습니다 (RD07-Y06 A-08).";
+                    else if (!isTop && match.Success && topEntries.TryGetValue("POOL.TOP." + match.Groups[2].Value, out var tops) && tops.Contains(entry))
+                        reason = "TOP 카드는 클래스 보상 풀에 넣을 수 없습니다 (RD12-R01).";
+                    if (reason != null)
+                        errors.Add(new DataValidationError(SchemaTableNames.PoolDef, kv.Key, $"entries[{i}]", SchemaErrorKind.RuleInvariantViolation, entry, reason));
+                }
             }
         }
 
