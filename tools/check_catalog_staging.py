@@ -324,15 +324,136 @@ COMPOSITE_DEATH_TARGETS = {
 }
 
 
+# RD-18 §6.2 (IMP-039A 사용자 승인): 클래스 스킬 복합 효과 패밀리 F6~F9. 대상 하나가 패밀리를 정한다.
+COMPOSITE_CLASS_FAMILIES = {
+    "LockedEnemyMonsters": "F6",
+    "SelectedDiscardCard": "F7",
+    "AllySlots": "F8",
+    "OtherLivingAllies": "F9",
+}
+COMPOSITE_FAMILY_OPS = {"F6": ["ApplyStatus"], "F7": ["MoveToHand"], "F8": ["CreateToken"], "F9": ["AllyAtkAdd"]}
+COMPOSITE_LOCKED_COUNTS = ("One", "TwoOrMore")
+COMPOSITE_TOKEN_SLOTS = ("FirstEmpty", "SacrificeReserved")
+COMPOSITE_LIMIT_FIELDS = {"limitScope", "limitCount", "successRule"}
+COMPOSITE_F7_LIMIT = ("Round", 1, "CardMovedToHand")
+
+
+def positive_int(value) -> bool:
+    return type(value) is int and 1 <= value <= 2147483647
+
+
+def composite_family(branches) -> str | None:
+    targets = {b.get("target") if isinstance(b.get("target"), str) else None for b in branches if isinstance(b, dict)}
+    if len(targets) == 1 and all(isinstance(b, dict) for b in branches):
+        return COMPOSITE_CLASS_FAMILIES.get(next(iter(targets)))
+    return None
+
+
+def validate_class_family_step(family, step, step_path):
+    op = step.get("op")
+    if op == "ApplyStatus" and family == "F6":
+        expected = {"op", "statusId", "amount"}
+        if not isinstance(step.get("statusId"), str) or not step["statusId"].strip():
+            yield step_path + ".statusId", "참조 ID가 필요합니다."
+    elif op == "MoveToHand" and family == "F7":
+        expected = {"op", "cardFilter"}
+        if step.get("cardFilter") != "OriginalMonsterCard":
+            yield step_path + ".cardFilter", "OriginalMonsterCard만 허용됩니다."
+    elif op == "CreateToken" and family == "F8":
+        expected = {"op", "amount", "slot", "onCreated"} | ({"tokenChoices"} if "tokenChoices" in step else {"tokenId"})
+        if "tokenId" in step and "tokenChoices" in step:
+            expected = set()
+        if "tokenId" in step and (not isinstance(step.get("tokenId"), str) or not step["tokenId"].strip()):
+            yield step_path + ".tokenId", "참조 ID가 필요합니다."
+        if "tokenChoices" in step:
+            choices = step.get("tokenChoices")
+            if (not isinstance(choices, list) or len(choices) < 2
+                    or any(not isinstance(c, str) or not c.strip() for c in choices) or len(set(choices)) != len(choices)):
+                yield step_path + ".tokenChoices", "중복 없는 토큰 ID 2개 이상이 필요합니다."
+        if step.get("slot") not in COMPOSITE_TOKEN_SLOTS:
+            yield step_path + ".slot", "FirstEmpty 또는 SacrificeReserved가 필요합니다."
+        follow = step.get("onCreated")
+        if (not isinstance(follow, list) or len(follow) != 1 or not isinstance(follow[0], dict)
+                or follow[0].keys() != {"op", "amount"} or follow[0].get("op") != "Shield"
+                or not positive_int(follow[0].get("amount"))):
+            yield step_path + ".onCreated", "생성된 개체에만 적용하는 Shield 단계 1개가 필요합니다."
+    elif op == "AllyAtkAdd" and family == "F9":
+        expected = {"op", "amount", "duration"}
+        if step.get("duration") != "NextRoundEnd":
+            yield step_path + ".duration", "능력치 강화 수명이 잘못되었습니다."
+    else:
+        yield step_path + ".op", "승인된 단계 연산이 필요합니다."
+        return
+    if "amount" in expected and not positive_int(step.get("amount")):
+        yield step_path + ".amount", "양의 32비트 정수가 필요합니다."
+    if step.keys() != expected:
+        yield step_path, "연산별 필수·금지 필드가 일치하지 않습니다."
+
+
+def validate_class_family(family, row, branches):
+    if family == "F7":
+        scope, count, rule = COMPOSITE_F7_LIMIT
+        if row.get("limitScope") != scope:
+            yield "limitScope", "Round 한도가 필요합니다."
+        if row.get("limitCount") != count or type(row.get("limitCount")) is not int:
+            yield "limitCount", "라운드당 1회 한도가 필요합니다."
+        if row.get("successRule") != rule:
+            yield "successRule", "CardMovedToHand 성공 규칙이 필요합니다."
+    seen = []
+    statuses = set()
+    for i, branch in enumerate(branches):
+        path = f"branches[{i}]"
+        if branch.keys() - {"target", "when", "steps", "limit"}:
+            yield path, "분기 객체 또는 필드가 잘못되었습니다."
+            continue
+        when = branch.get("when")
+        if family == "F6":
+            if not isinstance(when, dict) or when.keys() != {"lockedCount"} or when["lockedCount"] not in COMPOSITE_LOCKED_COUNTS:
+                yield path + ".when", "분기 조건이 잘못되었습니다."
+                continue
+            if when["lockedCount"] in seen:
+                yield path + ".when", "중복 분기입니다."
+            seen.append(when["lockedCount"])
+        elif when != {}:
+            yield path + ".when", "분기 조건이 잘못되었습니다."
+            continue
+        limit = "ActiveSameDefinition" if family == "F9" else None
+        if (limit is None and "limit" in branch) or branch.get("limit") != limit:
+            yield path + ".limit", "분기 적용 한도가 잘못되었습니다."
+        steps = branch.get("steps")
+        if not isinstance(steps, list) or not steps:
+            yield path + ".steps", "비어 있지 않은 단계 배열이 필요합니다."
+            continue
+        for j, step in enumerate(steps):
+            if not isinstance(step, dict):
+                yield f"{path}.steps[{j}]", "단계 객체가 필요합니다."
+                continue
+            yield from validate_class_family_step(family, step, f"{path}.steps[{j}]")
+            if step.get("op") == "ApplyStatus" and isinstance(step.get("statusId"), str):
+                statuses.add(step["statusId"])
+        if [s.get("op") if isinstance(s, dict) else None for s in steps] != COMPOSITE_FAMILY_OPS[family]:
+            yield path + ".steps", "조건에 맞는 효과 단계와 순서가 필요합니다."
+    expected_branches = 2 if family == "F6" else 1
+    if len(branches) != expected_branches or (family == "F6" and sorted(seen) != sorted(COMPOSITE_LOCKED_COUNTS)):
+        yield "branches", "승인된 배타 분기 구성과 일치하지 않습니다."
+    if len(statuses) > 1:
+        yield "branches", "대상 수 분기는 같은 상태를 부여해야 합니다."
+
+
 def validate_composite(row):
     if row.get("kind") != "Composite":
         yield "branches", "Composite 전용 필드입니다."
         return
-    for field in row.keys() - {"id", "displayName", "kind", "branches"}:
-        yield field, "복합 효과 루트에서 허용되지 않는 필드입니다."
     branches = row.get("branches")
+    family = composite_family(branches) if isinstance(branches, list) and branches else None
+    allowed_root = {"id", "displayName", "kind", "branches"} | (COMPOSITE_LIMIT_FIELDS if family == "F7" else set())
+    for field in sorted(row.keys() - allowed_root):
+        yield field, "복합 효과 루트에서 허용되지 않는 필드입니다."
     if not isinstance(branches, list) or not branches:
         yield "branches", "비어 있지 않은 분기 배열이 필요합니다."
+        return
+    if family is not None:
+        yield from validate_class_family(family, row, branches)
         return
     seen = set()
     for i, branch in enumerate(branches):
@@ -423,14 +544,28 @@ def composite_refs(row):
             if not isinstance(step, dict):
                 continue
             op = step.get("op")
+            path = f"branches[{i}].steps[{j}]"
+            if op == "CreateToken" and "tokenChoices" in step:
+                choices = step["tokenChoices"]
+                # C# CompositeEffectSchema와 같이 형식이 맞는 후보 목록만 참조로 검사한다.
+                if (isinstance(choices, list) and len(choices) >= 2
+                        and all(isinstance(c, str) and c.strip() for c in choices) and len(set(choices)) == len(choices)):
+                    for k, choice in enumerate(choices):
+                        yield f"{path}.tokenChoices[{k}]", choice, "Token"
+                if "tokenId" not in step:
+                    continue
             if op == "TransformElement":
                 field, kind = "formCardId", "Card"
             elif op == "ActivateEvolution":
                 field, kind = "pathId", "EvolutionPath"
+            elif op == "ApplyStatus":
+                field, kind = "statusId", "Status"
+            elif op == "CreateToken":
+                field, kind = "tokenId", "Token"
             else:
                 continue
             if isinstance(step.get(field), str) and step[field].strip():
-                yield f"branches[{i}].steps[{j}].{field}", step[field], kind
+                yield f"{path}.{field}", step[field], kind
 
 
 def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = APPENDIX_PATH) -> dict:
@@ -624,6 +759,15 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
                 errors.append(f"{dom}/EffectDef/{rec_id}.statusId: 비어 있지 않은 문자열이어야 합니다.")
             else:
                 check_ref(dom, "EffectDef", rec_id, "statusId", row["statusId"], "Status")
+        if "tokenId" in row:
+            if kind != "CreateToken":
+                errors.append(f"{dom}/EffectDef/{rec_id}.tokenId: CreateToken 전용 필드입니다.")
+            elif not isinstance(row["tokenId"], str) or not row["tokenId"].strip():
+                errors.append(f"{dom}/EffectDef/{rec_id}.tokenId: 비어 있지 않은 문자열이어야 합니다.")
+            else:
+                check_ref(dom, "EffectDef", rec_id, "tokenId", row["tokenId"], "Token")
+        elif kind == "CreateToken":
+            errors.append(f"{dom}/EffectDef/{rec_id}.tokenId: CreateToken 효과는 tokenId가 필수입니다.")
         if "curseCardId" in row:
             if not isinstance(row["curseCardId"], str) or not row["curseCardId"].strip():
                 errors.append(f"{dom}/EffectDef/{rec_id}.curseCardId: 비어 있지 않은 문자열이어야 합니다.")
@@ -779,6 +923,9 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
             if sorted(seen_e) != exp_boss:
                 errors.append(f"{dom}/PoolDef/{rec_id}.entries: 공식 보스 유물 4종 불일치 (실제: {sorted(seen_e)}).")
 
+    validate_card_permissions(table_rows, errors)
+    validate_card_pool_permissions(table_rows, errors)
+
     return {
         "ok": len(errors) == 0,
         "is_full_official_catalog": False,
@@ -788,6 +935,97 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
         "pending_external_references": pending_externals,
         "resolved_internal_references": resolved_internal,
     }
+
+
+CLASS_CARD_DOMAINS = {
+    "cards-nec.xlsx": "CLASS.NEC", "cards-ele.xlsx": "CLASS.ELE",
+    "cards-bea.xlsx": "CLASS.BEA", "cards-hol.xlsx": "CLASS.HOL",
+}
+# DataSchemaContentRules.AllowsHandler / ClassAbilityRules (RD-08·09). 나머지 HandlerId는 클래스 제한이 없다.
+HANDLER_CLASSES = {
+    "Sacrifice": ("CLASS.NEC", "CLASS.NEU"), "Fusion": ("CLASS.ELE", "CLASS.NEU"),
+    "Evolution": ("CLASS.BEA", "CLASS.NEU"), "Revive": ("CLASS.HOL",),
+}
+CLASS_POOL_RE = re.compile(r"^POOL\.(CLASS|TOP)\.(NEC|ELE|BEA|HOL)$")
+
+
+def card_effect_fields(row: dict) -> list[tuple[str, str]]:
+    if isinstance(row.get("effectIds"), list):
+        return [(f"effectIds[{i}]", e) for i, e in enumerate(row["effectIds"]) if isinstance(e, str)]
+    if isinstance(row.get("effectId"), str):
+        return [("effectId", row["effectId"])]
+    return []
+
+
+def uses_sacrifice_reserved_slot(effect_row: dict) -> bool:
+    branches = effect_row.get("branches") if effect_row.get("kind") == "Composite" else None
+    return isinstance(branches, list) and any(
+        isinstance(step, dict) and step.get("slot") == "SacrificeReserved"
+        for branch in branches if isinstance(branch, dict) and isinstance(branch.get("steps"), list)
+        for step in branch["steps"])
+
+
+def validate_card_permissions(table_rows: dict, errors: list[str]) -> None:
+    """희생 위치, HandlerId·클래스 효과 권한, 희생 전용 효과의 공용 우회 금지 (RD-08 S02·R3-C, RD-15 R3-B, RD-18 §6.2)."""
+    cards = table_rows.get("CardDef", {})
+    effects = table_rows.get("EffectDef", {})
+    sacrifice_only = {eid for eid, (_, row) in effects.items() if uses_sacrifice_reserved_slot(row)}
+    for _, (_, row) in cards.items():
+        refs = [e for _, e in card_effect_fields(row)]
+        if refs[:1] == ["Sacrifice"]:
+            sacrifice_only.update(e for e in refs[1:] if e not in APPROVED_HANDLERS
+                                  and resolve_row_owner("EffectDef", e) in CLASS_CARD_DOMAINS)
+    for rec_id, (dom, row) in cards.items():
+        class_id = row.get("classId")
+        fields = card_effect_fields(row)
+        leads_with_sacrifice = [e for _, e in fields][:1] == ["Sacrifice"]
+        sacrifices = [f for f, e in fields if e == "Sacrifice"]
+        if isinstance(row.get("effectIds"), list) and sacrifices:
+            if not leads_with_sacrifice or len(sacrifices) > 1 or len(fields) < 2:
+                errors.append(f"{dom}/CardDef/{rec_id}.effectIds: Sacrifice는 맨 앞에 한 번만 오고 뒤에 추가 효과가 필요합니다.")
+        elif row.get("effectId") == "Sacrifice" and not (
+                row.get("kind") == "Monster" and isinstance(row.get("monsterId"), str) and row["monsterId"].strip()):
+            errors.append(f"{dom}/CardDef/{rec_id}.effectId: 희생만 하는 카드는 허용되지 않습니다 (RD-08 S02).")
+        for field, effect_id in fields:
+            if effect_id in HANDLER_CLASSES:
+                allowed = HANDLER_CLASSES[effect_id]
+            else:
+                owner = CLASS_CARD_DOMAINS.get(resolve_row_owner("EffectDef", effect_id) or "")
+                allowed = (owner,) if owner else None
+            if allowed and class_id not in allowed:
+                errors.append(f"{dom}/CardDef/{rec_id}.{field}: '{effect_id}'는 {'/'.join(allowed)} 카드만 사용할 수 있습니다.")
+            if effect_id in sacrifice_only and not leads_with_sacrifice:
+                errors.append(f"{dom}/CardDef/{rec_id}.{field}: 희생 전용 효과 '{effect_id}'는 Sacrifice로 시작하는 카드만 사용할 수 있습니다.")
+
+
+def validate_card_pool_permissions(table_rows: dict, errors: list[str]) -> None:
+    """클래스·TOP·공통 카드 풀 권한 (RD12-R01, RD07-Y06 A-08). 적재된 카드만 판정하고 외부 보류는 그대로 둔다."""
+    cards = table_rows.get("CardDef", {})
+    pools = table_rows.get("PoolDef", {})
+    def entries_of(row: dict) -> list:
+        return row.get("entries") if isinstance(row.get("entries"), list) else []
+
+    top_entries = {rec_id: {e for e in entries_of(row) if isinstance(e, str)}
+                   for rec_id, (_, row) in pools.items() if rec_id.startswith("POOL.TOP.")}
+    for rec_id, (dom, row) in pools.items():
+        match = CLASS_POOL_RE.match(rec_id)
+        if not match and rec_id != "POOL.COMMON":
+            continue
+        class_id = f"CLASS.{match.group(2)}" if match else "COM"
+        is_top = bool(match) and match.group(1) == "TOP"
+        for i, entry in enumerate(entries_of(row)):
+            if not isinstance(entry, str) or entry not in cards:
+                continue
+            card = cards[entry][1]
+            where = f"{dom}/PoolDef/{rec_id}.entries[{i}]"
+            if card.get("classId") != class_id:
+                errors.append(f"{where}: '{entry}'는 {class_id} 카드가 아닙니다.")
+            elif is_top and card.get("kind") != "Monster":
+                errors.append(f"{where}: TOP 풀은 몬스터 카드만 허용됩니다.")
+            elif entry in START_DECK_CARDS and (is_top or not match or card.get("kind") != "Skill"):
+                errors.append(f"{where}: 시작 덱 카드는 해당 클래스 시작 스킬만 클래스 풀에 넣을 수 있습니다.")
+            elif not is_top and match and entry in top_entries.get(f"POOL.TOP.{match.group(2)}", set()):
+                errors.append(f"{where}: TOP 카드는 클래스 보상 풀에 넣을 수 없습니다.")
 
 
 def main(argv=None) -> int:
