@@ -46,20 +46,36 @@ namespace DarkLegion.Core
             CanPurify = RunPersistentEffects.CanPurifyAtRest(run)
         };
 
+        private static bool CanUseRestAction(RunState run)
+        {
+            if (run == null || run.Outcome != RunOutcome.InProgress || run.CurrentHp <= 0) return false;
+            if (run.IsNodeCompleted(run.CurrentNodeId) || run.ConsumedRestNodeIds.Contains(run.CurrentNodeId)) return false;
+            if (!run.Stage1Build)
+            {
+                if (RunMap.KindOf(run) != NodeKind.Rest) return false;
+                if (run.HasConfirmedNodeEffect(run.CurrentNodeId)) return false;
+            }
+            return true;
+        }
+
         public static bool Heal(RunState run, GameDataLoadResult data)
         {
+            if (!CanUseRestAction(run)) return false;
             var o = Options(run, data);
             if (!o.CanHeal) return false;
             run.CurrentHp = System.Math.Min(run.MaxHp, run.CurrentHp + o.HealAmount);
+            if (!run.Stage1Build) run.ConsumedRestNodeIds.Add(run.CurrentNodeId);
             RunProgression.RecordProductEffectConfirmation(run, run.CurrentNodeId, $"Rest:{run.CurrentNodeId}:Heal", "Rest");
             return true;
         }
 
         public static bool Upgrade(RunState run, GameDataLoadResult data, int instanceId)
         {
+            if (!CanUseRestAction(run)) return false;
             var card = run.Deck.FirstOrDefault(c => c.InstanceId == instanceId);
             if (card == null || !RunDeckRules.IsUpgradable(card, data.Cards)) return false;
             card.Upgraded = true;
+            if (!run.Stage1Build) run.ConsumedRestNodeIds.Add(run.CurrentNodeId);
             RunProgression.RecordProductEffectConfirmation(run, run.CurrentNodeId, $"Rest:{run.CurrentNodeId}:Upgrade:{instanceId}", "Rest");
             return true;
         }
@@ -321,7 +337,10 @@ namespace DarkLegion.Core
         /// </summary>
         public static bool Confirm(RunState run, GameDataLoadResult data, EventOutcome o, EventChoice choice)
         {
-            if (o == null || o.Confirmed || run.Outcome != RunOutcome.InProgress) return false;
+            if (run == null || o == null || o.Confirmed || run.Outcome != RunOutcome.InProgress || run.CurrentHp <= 0) return false;
+            string targetNodeId = string.IsNullOrWhiteSpace(o.NodeId) ? run.CurrentNodeId : o.NodeId;
+            if (run.IsNodeCompleted(targetNodeId)) return false;
+            if (!run.Stage1Build && (run.HasConfirmedNodeEffect(targetNodeId) || run.HasPendingForcedBattle(targetNodeId))) return false;
             choice = choice ?? new EventChoice();
             if (o.CardChooseOne && choice.CardIndex.HasValue && (choice.CardIndex < 0 || choice.CardIndex >= o.CardChoices.Count)) return false;
             if (o.RelicChoices.Count > 0 && (!choice.RelicIndex.HasValue || choice.RelicIndex < 0 || choice.RelicIndex >= o.RelicChoices.Count)) return false;
@@ -384,9 +403,13 @@ namespace DarkLegion.Core
                 run.CurrentHp = 0;
                 run.Outcome = RunOutcome.Defeat; // D-51
             }
-            else if (!o.ForcedBattle)
+            else if (o.ForcedBattle)
             {
-                RunProgression.RecordProductEffectConfirmation(run, o.NodeId, $"Event:{o.NodeId}:{o.EventId}:Opt{o.Option}", "Event");
+                run.MarkPendingForcedBattle(targetNodeId);
+            }
+            else
+            {
+                RunProgression.RecordProductEffectConfirmation(run, targetNodeId, $"Event:{targetNodeId}:{o.EventId}:Opt{o.Option}", "Event");
             }
             return true;
         }

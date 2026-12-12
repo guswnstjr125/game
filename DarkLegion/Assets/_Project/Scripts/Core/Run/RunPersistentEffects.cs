@@ -574,12 +574,14 @@ namespace DarkLegion.Core
             out RestPurifyResult result,
             string causeId = null)
         {
-            if (run == null || run.Outcome != RunOutcome.InProgress)
+            if (run == null || run.Outcome != RunOutcome.InProgress || run.CurrentHp <= 0)
             {
                 result = RestPurifyResult.RunNotInProgress;
                 return false;
             }
-            if (run.ConsumedRestNodeIds.Contains(run.CurrentNodeId))
+            if (run.IsNodeCompleted(run.CurrentNodeId)
+                || run.ConsumedRestNodeIds.Contains(run.CurrentNodeId)
+                || run.HasConfirmedNodeEffect(run.CurrentNodeId))
             {
                 result = RestPurifyResult.RestChoiceAlreadyConsumed;
                 return false;
@@ -609,6 +611,7 @@ namespace DarkLegion.Core
 
             run.FloorDebuffs.Remove(target);
             run.ConsumedRestNodeIds.Add(run.CurrentNodeId);
+            RunProgression.RecordProductEffectConfirmation(run, run.CurrentNodeId, $"Rest:{run.CurrentNodeId}:Purify:{target.InstanceKey}", "Rest");
             RecordEvent(run, RunEffectEventKind.FloorDebuffPurified, target.DefinitionId, target.InstanceKey,
                 run.Floor, run.CurrentNodeId, causeId ?? $"RestPurify:{run.CurrentNodeId}", 1, 0);
             result = RestPurifyResult.Ok;

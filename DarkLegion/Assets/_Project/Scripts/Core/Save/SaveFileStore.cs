@@ -203,8 +203,10 @@ namespace DarkLegion.Core
             try { run = RunSave.Restore(pendingSave); }
             catch (InvalidOperationException) { return false; }
             var reward = RunSave.RestoreReward(pendingSave.Reward);
+            string targetNodeId = string.IsNullOrWhiteSpace(reward.NodeId) ? run.CurrentNodeId : reward.NodeId;
+            if (!string.Equals(targetNodeId, run.CurrentNodeId, StringComparison.Ordinal)) return false;
             if (!RewardFlow.Confirm(run, reward, cardIndex, relicIndex)) return false;
-            RunFlow.CompleteNode(run);
+            if (!RunProgression.TryCompleteNode(run, run.RunId, targetNodeId, out _)) return false;
             SaveData next;
             if (run.Outcome == RunOutcome.InProgress) next = RunSave.Capture(run, RunSavePhase.Map);
             else
@@ -244,7 +246,9 @@ namespace DarkLegion.Core
             }
             else
             {
-                RunFlow.CompleteNode(run);
+                string targetNodeId = string.IsNullOrWhiteSpace(eventResult.Result.NodeId) ? run.CurrentNodeId : eventResult.Result.NodeId;
+                RunProgression.RecordProductEffectConfirmation(run, targetNodeId, $"Event:{targetNodeId}:RestoredResult", "Event");
+                if (!RunProgression.TryCompleteNode(run, run.RunId, targetNodeId, out _)) return false;
                 if (run.Outcome == RunOutcome.InProgress) next = RunSave.Capture(run, RunSavePhase.Map);
                 else
                 {
@@ -269,7 +273,10 @@ namespace DarkLegion.Core
             RunState run;
             try { run = RunSave.Restore(restSave); }
             catch (InvalidOperationException) { return false; }
-            RunFlow.CompleteNode(run);
+            if (restSave.Rest == null) return false;
+            string targetNodeId = string.IsNullOrWhiteSpace(restSave.Rest.NodeId) ? run.CurrentNodeId : restSave.Rest.NodeId;
+            RunProgression.RecordProductEffectConfirmation(run, targetNodeId, $"Rest:{targetNodeId}:RestoredResult", "Rest");
+            if (!RunProgression.TryCompleteNode(run, run.RunId, targetNodeId, out _)) return false;
             SaveData next;
             if (run.Outcome == RunOutcome.InProgress) next = RunSave.Capture(run, RunSavePhase.Map);
             else

@@ -125,7 +125,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(NodeCompleteStatus.Ok, r1.Status);
             Assert.AreEqual("F1-N2", run.CurrentNodeId);
 
-            // 2) EventFlow.Confirm: 일반 이벤트는 효과① 확정, 강제 전투 이벤트는 완료② 미허용
+            // 2) EventFlow.Confirm: 강제 전투 이벤트는 완료② 미허용 및 타 이벤트 우회 차단; 일반 이벤트는 별도 노드에서 효과① 확정 후 완료②
             run.StageIndex = 2; // F1-N3 (Event)
             var forcedEvt = new EventOutcome
             {
@@ -138,17 +138,25 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(RunProgression.TryCompleteNode(run, run.RunId, "F1-N3", out var forcedBlock));
             Assert.AreEqual(NodeCompleteStatus.EffectNotConfirmed, forcedBlock.Status, "강제 전투 이벤트는 전투·보상 확정 전 완료 불가");
 
+            // 강제 전투 보상 확정 후에는 완료② 허용
+            var forcedReward = RewardFlow.ForBattle(run, NodeKind.Battle, _data);
+            Assert.IsTrue(RewardFlow.Confirm(run, forcedReward, cardIndex: null, relicIndex: null));
+            Assert.IsTrue(RunProgression.TryCompleteNode(run, run.RunId, "F1-N3", out var r3));
+            Assert.AreEqual("F1-N4", r3.NextNodeId);
+
+            // 일반 이벤트 노드(F1-N6)에서 효과① 확정 후 완료②
+            run.StageIndex = 5; // F1-N6 (Event)
             var normalEvt = new EventOutcome
             {
-                NodeId = "F1-N3",
+                NodeId = "F1-N6",
                 EventId = "EVT_FORGOTTEN_SHRINE",
                 Option = 1,
                 HpDelta = 5
             };
             Assert.IsTrue(EventFlow.Confirm(run, _data, normalEvt, new EventChoice()));
-            Assert.AreEqual("F1-N3", run.CurrentNodeId);
-            Assert.IsTrue(RunProgression.TryCompleteNode(run, run.RunId, "F1-N3", out var r3));
-            Assert.AreEqual("F1-N4", r3.NextNodeId);
+            Assert.AreEqual("F1-N6", run.CurrentNodeId);
+            Assert.IsTrue(RunProgression.TryCompleteNode(run, run.RunId, "F1-N6", out var r6));
+            Assert.AreEqual("F1-N7", r6.NextNodeId);
 
             // 3) RestFlow.Heal: 효과① 확정 후 명시적 완료②로 진행
             run.StageIndex = 7; // F1-N8 (Rest)
@@ -421,6 +429,236 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(run5.HasRelic(RelicIds.NormalBoneCharm));
             Assert.IsTrue(run5.OwnedRelicRecords.Any(r => r.InstanceId == relicRec.InstanceId));
             Assert.IsTrue(run5.HasAppliedRelicGrantKey("COMPAT:RELIC:1"));
+        }
+
+        // =========================================================================
+        // PM 추가 검증 CHECK-01 ~ CHECK-04 확정 결함 재발 방지 계약 테스트
+        // =========================================================================
+
+        [Test]
+        public void Check01_RealProductCompletionPaths_RejectHpZeroUnconfirmedStaleAndDuplicateCallbacks()
+        {
+            // 1) HP 0 상태에서는 효과 확정·노드 완료·레거시 완료 모두 거부 (1~4층 보스 이동으로 부활 금지)
+            var hpZeroRun = NewFiveFloorRun("RUN-CHK01-HP0", 2910L);
+            hpZeroRun.StageIndex = 8; // F1-N9 (Boss)
+            Assert.IsTrue(RunProgression.TryConfirmNodeEffect(hpZeroRun, hpZeroRun.RunId, "F1-N9", "EFF:BEFORE_ZERO", out _, out _));
+            hpZeroRun.CurrentHp = 0;
+
+            Assert.IsFalse(RunProgression.TryCompleteNode(hpZeroRun, hpZeroRun.RunId, "F1-N9", out var hp0Res), "HP 0 런은 완료 및 층 이동 부활 불가");
+            Assert.AreEqual(NodeCompleteStatus.RunNotInProgress, hp0Res.Status);
+            Assert.AreEqual(1, hpZeroRun.Floor);
+            Assert.AreEqual("F1-N9", hpZeroRun.CurrentNodeId);
+            Assert.AreEqual(0, hpZeroRun.CurrentHp);
+            Assert.Throws<InvalidOperationException>(() => RunFlow.CompleteNode(hpZeroRun), "레거시 CompleteNode도 HP 0 부활 차단");
+
+            // 2) ShopFlow.Leave: 엄격 완료 1회, 중복 Leave 거부 및 다음 노드 미진행
+            var shopRun = NewFiveFloorRun("RUN-CHK01-SHOP", 2911L);
+            shopRun.Floor = 2;
+            shopRun.StageIndex = 5; // F2-N6 (Shop)
+            Assert.IsTrue(ShopFlow.Enter(shopRun, _data));
+            Assert.IsTrue(ShopFlow.Leave(shopRun));
+            Assert.AreEqual("F2-N7", shopRun.CurrentNodeId);
+            Assert.IsTrue(shopRun.IsNodeCompleted("F2-N6"));
+            Assert.IsFalse(ShopFlow.Leave(shopRun), "상점 종료 중복 호출은 다음 노드를 완료하지 않는다");
+            Assert.AreEqual("F2-N7", shopRun.CurrentNodeId);
+            Assert.AreEqual(1, shopRun.VisitedNodeIds.Count(id => id == "F2-N6"));
+
+            // 3) SaveFileStore.ConfirmRewardAndPersist: 이전 노드 스테일 보상 체크포인트 재실행 거부
+            var storeRun = NewFiveFloorRun("RUN-CHK01-STORE", 2912L);
+            var reward1 = RewardFlow.ForBattle(storeRun, NodeKind.Battle, _data);
+            var staleSave = SaveJson.Read(SaveJson.Write(RunSave.CaptureRewardPending(storeRun, reward1)));
+            var store = new SaveFileStore("save", new InMemoryFs());
+            Assert.IsTrue(store.SaveRun(staleSave));
+            Assert.IsTrue(store.ConfirmRewardAndPersist(staleSave, cardIndex: null, relicIndex: null));
+            var afterFirst = store.LoadRun();
+            Assert.AreEqual("F1-N2", afterFirst.Map.CurrentNodeId);
+            // 동일 staleSave 재제출은 실패하고 F1-N2를 건드리지 않는다
+            Assert.IsFalse(store.ConfirmRewardAndPersist(staleSave, cardIndex: null, relicIndex: null));
+            Assert.AreEqual("F1-N2", store.LoadRun().Map.CurrentNodeId);
+        }
+
+        [Test]
+        public void Check02_RestRewardEvent_PreventDuplicateEffectsCrossRestChoiceBypassAndForcedBattleBypassAtomically()
+        {
+            // 1) 휴식 경로(5층 공식 런): 동일 노드 중복 회복·강화·교차(회복<->강화<->정화)·비휴식 노드 차단, 실패 후 재선택 허용
+            var restRun = NewFiveFloorRun("RUN-CHK02-REST", 2913L);
+            restRun.CurrentHp = 40;
+            // 비휴식 노드(F1-N1)에서 휴식 회복·강화 거부
+            Assert.IsFalse(RestFlow.Heal(restRun, _data), "비휴식 노드에서는 회복 거부");
+            Assert.AreEqual(40, restRun.CurrentHp);
+            Assert.IsFalse(RestFlow.Upgrade(restRun, _data, restRun.Deck[0].InstanceId), "비휴식 노드에서는 강화 거부");
+            Assert.IsFalse(restRun.Deck[0].Upgraded);
+
+            // 휴식 노드(F1-N8) 진입: 가득 찬 HP로 회복 실패 후에도 기회는 소비되지 않아 강화 가능
+            restRun.StageIndex = 7; // F1-N8 (Rest)
+            restRun.CurrentHp = restRun.MaxHp;
+            Assert.IsFalse(RestFlow.Heal(restRun, _data), "최대 HP 회복 실패는 기회를 소비하지 않는다");
+            Assert.IsFalse(restRun.HasConfirmedNodeEffect("F1-N8"));
+            var upCard1 = restRun.Deck.First(c => RunDeckRules.IsUpgradable(c, _data.Cards));
+            var upCard2 = restRun.Deck.First(c => c != upCard1 && RunDeckRules.IsUpgradable(c, _data.Cards));
+            Assert.IsTrue(RestFlow.Upgrade(restRun, _data, upCard1.InstanceId));
+            Assert.IsTrue(upCard1.Upgraded);
+
+            // 강화 후 동일 휴식 노드에서 추가 강화·회복·정화 모두 거부
+            restRun.CurrentHp = 40;
+            Assert.IsTrue(RunPersistentEffects.TryAcquireFloorDebuffFromEvent(restRun, SchemaInvariants.CrusadePressureId, "CHK02_FD", out var fd, out _));
+            Assert.IsFalse(RestFlow.Upgrade(restRun, _data, upCard2.InstanceId), "강화 후 추가 강화 거부");
+            Assert.IsFalse(upCard2.Upgraded);
+            Assert.IsFalse(RestFlow.Heal(restRun, _data), "강화 후 회복 거부");
+            Assert.AreEqual(40, restRun.CurrentHp);
+            Assert.IsFalse(RunPersistentEffects.TryPurifyFloorDebuff(restRun, fd.InstanceSequence, out var purifyRes), "강화 후 정화 거부");
+            Assert.AreEqual(RestPurifyResult.RestChoiceAlreadyConsumed, purifyRes);
+
+            // 별도 휴식 노드에서 정화 성공 -> ① 기록 및 완료② 허용, 정화 후 회복·강화 거부
+            var purifyRun = NewFiveFloorRun("RUN-CHK02-PURIFY", 2914L);
+            purifyRun.StageIndex = 7; // F1-N8 (Rest)
+            purifyRun.CurrentHp = 40;
+            Assert.IsTrue(RunPersistentEffects.TryAcquireFloorDebuffFromEvent(purifyRun, SchemaInvariants.CrusadePressureId, "CHK02_FD2", out var fd2, out _));
+            Assert.IsTrue(RunPersistentEffects.TryPurifyFloorDebuff(purifyRun, fd2.InstanceSequence, out var pOk));
+            Assert.AreEqual(RestPurifyResult.Ok, pOk);
+            Assert.IsFalse(RestFlow.Heal(purifyRun, _data), "정화 후 회복 거부");
+            Assert.AreEqual(40, purifyRun.CurrentHp);
+            Assert.IsTrue(RunProgression.TryCompleteNode(purifyRun, purifyRun.RunId, "F1-N8", out var afterPurify), "정화 성공 후 완료② 허용");
+            Assert.AreEqual("F1-N9", afterPurify.NextNodeId);
+
+            // 2) 보상 경로: 동일 노드 서로 다른 PendingReward 중복 확정 차단
+            var rewardRun = NewFiveFloorRun("RUN-CHK02-REW", 2915L);
+            var r1 = RewardFlow.ForBattle(rewardRun, NodeKind.Battle, _data);
+            var r2 = RewardFlow.ForBattle(rewardRun, NodeKind.Battle, _data);
+            Assert.IsTrue(RewardFlow.Confirm(rewardRun, r1, cardIndex: null, relicIndex: null));
+            int goldAfterR1 = rewardRun.Gold;
+            Assert.IsFalse(RewardFlow.Confirm(rewardRun, r2, cardIndex: 0, relicIndex: null), "동일 노드 두 번째 PendingReward 확정 거부");
+            Assert.IsFalse(r2.Confirmed);
+            Assert.AreEqual(goldAfterR1, rewardRun.Gold);
+
+            // 3) 이벤트 경로: 동일 노드 중복 이벤트 확정 및 강제 전투 미완료 상태 우회 차단
+            var evtRun = NewFiveFloorRun("RUN-CHK02-EVT", 2916L);
+            evtRun.StageIndex = 2; // F1-N3 (Event)
+            var forced = new EventOutcome { NodeId = "F1-N3", EventId = "EVT_SOUL_PRISON", Option = 1, ForcedBattle = true };
+            Assert.IsTrue(EventFlow.Confirm(evtRun, _data, forced, new EventChoice()));
+            var bypass = new EventOutcome { NodeId = "F1-N3", EventId = "EVT_FORGOTTEN_SHRINE", Option = 1, HpDelta = 10 };
+            evtRun.CurrentHp = 50;
+            Assert.IsFalse(EventFlow.Confirm(evtRun, _data, bypass, new EventChoice()), "강제 전투 대기 중 일반 이벤트 우회 거부");
+            Assert.AreEqual(50, evtRun.CurrentHp);
+            Assert.IsFalse(bypass.Confirmed);
+        }
+
+        [Test]
+        public void Check03_MaxHpRecalculation_HandlesNon80BaselineMin1InvalidBuffAndRetiredModifierIds()
+        {
+            var run = NewFiveFloorRun("RUN-CHK03", 2917L, maxHp: 65);
+            run.CurrentHp = 50;
+
+            // 반복 재계산에도 값 누적 없음 & 시작 HP 65 보존
+            for (int i = 0; i < 3; i++)
+            {
+                var rec = RunProgression.RecalculateEffectiveMaxHp(run);
+                Assert.AreEqual((65, 65, 50, 50), (rec.MaxHpBefore, rec.MaxHpAfter, rec.CurrentHpBefore, rec.CurrentHpAfter));
+            }
+
+            // 존재하지 않는 버프 인스턴스 ID에 연결된 임시 수정치 거부
+            var fakeBuffId = new RunInstanceId(new RunLifetimeId(run.RunId), RunInstanceKind.NodeBuff, 999);
+            Assert.IsFalse(RunProgression.TryAddTemporaryMaxHpModifier(run, "TEMP:BAD_BUFF", 10, out _, fakeBuffId), "존재하지 않는 버프 연결 수정치 거부");
+            Assert.AreEqual(65, run.MaxHp);
+
+            // 만료된 임시 수정치 ID 재적용 차단
+            Assert.IsTrue(RunPersistentEffects.TryAcquireNodeBuff(run, "NB.TEMP_CHK03", FindRngForDuration(1), out var nb, out _, NodeBuffEffectKind.Custom, 10));
+            Assert.IsTrue(RunProgression.TryAddTemporaryMaxHpModifier(run, "TEMP:RETIRE_ME", 10, out var added, nb.InstanceId));
+            Assert.AreEqual(75, added.MaxHpAfter);
+            ConfirmAndComplete(run); // F1-N1 (획득 노드: 유지)
+            ConfirmAndComplete(run); // F1-N2 (버프 만료 -> 수정치 제거 및 폐기)
+            Assert.AreEqual(65, run.MaxHp);
+            Assert.IsFalse(RunProgression.TryAddTemporaryMaxHpModifier(run, "TEMP:RETIRE_ME", 10, out _), "만료된 수정치 ID 재적용 금지");
+            Assert.AreEqual(65, run.MaxHp);
+
+            // 최소 최대 HP 1 보장 및 U11-9 상한 보정
+            var minRes = RunProgression.ApplyPermanentMaxHpDelta(run, -999);
+            Assert.AreEqual(1, minRes.MaxHpAfter);
+            Assert.AreEqual(1, minRes.CurrentHpAfter);
+            Assert.IsTrue(minRes.WasClamped);
+        }
+
+        [Test]
+        public void Check04_SaveRestoreCompatibility_HydratesCompletedNodesFloorTransitionsAndMaxHpBaseline()
+        {
+            var run = NewFiveFloorRun("RUN-CHK04", 2918L, maxHp: 80);
+            RunProgression.ApplyPermanentMaxHpDelta(run, +12); // 92
+            Assert.IsTrue(run.TryAcquireRelic(RelicIds.NormalBoneCharm, RelicAcquireChannel.EliteReward, out _, out _, "CHK04:RELIC"));
+
+            // 1층 전체(F1-N1..F1-N9) 완료 -> F2-N1 진입 (92/92)
+            for (int i = 0; i < 9; i++) ConfirmAndComplete(run);
+            Assert.AreEqual(("F2-N1", 92, 92), (run.CurrentNodeId, run.MaxHp, run.CurrentHp));
+            run.CurrentHp = 60;
+
+            // 기존 저장 스키마로 캡처 -> JSON 왕복 -> 복원
+            var json = SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map));
+            var restored = RunSave.Restore(SaveJson.Read(json));
+
+            // 1) 복원된 MaxHp(92)가 기준값으로 초기화되어 중복 합산되지 않는다
+            var recalc = RunProgression.RecalculateEffectiveMaxHp(restored);
+            Assert.AreEqual((92, 92, 60, 60), (recalc.MaxHpBefore, recalc.MaxHpAfter, recalc.CurrentHpBefore, recalc.CurrentHpAfter));
+            var plus8 = RunProgression.ApplyPermanentMaxHpDelta(restored, +8);
+            Assert.AreEqual(100, plus8.MaxHpAfter, "복원된 MaxHp(92) + 8 = 100 (중복 합산 없음)");
+            Assert.AreEqual(60, plus8.CurrentHpAfter);
+
+            // 2) 기존 VisitedNodeIds가 완료 키로 복원되어 이전 노드 재완료 차단
+            Assert.IsTrue(restored.IsNodeCompleted("F1-N1"));
+            Assert.IsTrue(restored.IsNodeCompleted("F1-N9"));
+            Assert.IsFalse(RunProgression.TryCompleteNode(restored, restored.RunId, "F1-N9", out var replayBoss));
+            Assert.AreEqual(NodeCompleteStatus.AlreadyCompleted, replayBoss.Status);
+
+            // 3) 기존 층 이동(1->2) 키가 복원되어 중복 층 이동/디버프 삭제 차단
+            Assert.IsTrue(RunPersistentEffects.TryAcquireFloorDebuffFromEvent(restored, "FD.F2_KEEP", "EVT_F2", out _, out _, FloorDebuffEffectKind.Custom, 1));
+            Assert.IsFalse(RunPersistentEffects.ProcessFloorTransition(restored, 1, 2), "복원 후 이전 층 이동 중복 실행 차단");
+            Assert.AreEqual(1, restored.FloorDebuffs.Count);
+
+            // 4) 복원 후 현재 노드(F2-N1) 정상 진행 가능 및 보유 유물 재획득 차단 유지
+            ConfirmAndComplete(restored);
+            Assert.AreEqual("F2-N2", restored.CurrentNodeId);
+            Assert.IsFalse(restored.TryAcquireRelic(RelicIds.NormalBoneCharm, RelicAcquireChannel.Shop, out _, out var dupRelic));
+            Assert.AreEqual(RelicAcquireStatus.AlreadyOwned, dupRelic);
+        }
+
+        [Test]
+        public void Check04_SaveFileStoreCheckpoints_EventAndRestContinueWorkWithStrictProgression()
+        {
+            var store = new SaveFileStore("save", new InMemoryFs());
+
+            // 1) 이벤트 결과 체크포인트 복원 후 ContinueEventAndPersist 1회 진행 및 중복 거부
+            var evtRun = NewFiveFloorRun("RUN-CHK04-EVT", 2919L);
+            evtRun.StageIndex = 2; // F1-N3
+            var evtSession = new EventScreenSession(1, "EVT_FORGOTTEN_SHRINE", evtRun, _data);
+            Assert.IsTrue(evtSession.Choose(1));
+            Assert.IsTrue(store.SaveEventResult(evtRun, evtSession.CapturePending()));
+            var evtSave = store.LoadRun();
+            Assert.IsTrue(store.ContinueEventAndPersist(evtSave));
+            Assert.AreEqual("F1-N4", store.LoadRun().Map.CurrentNodeId);
+            Assert.IsFalse(store.ContinueEventAndPersist(evtSave), "스테일 이벤트 체크포인트 재실행 거부");
+
+            // 2) 휴식 결과 체크포인트 복원 후 ContinueRestAndPersist 1회 진행 및 중복 거부
+            var restRun = NewFiveFloorRun("RUN-CHK04-REST", 2920L);
+            restRun.StageIndex = 7; // F1-N8
+            restRun.CurrentHp = 50;
+            Assert.IsTrue(RestFlow.Heal(restRun, _data));
+            var restResult = new RestScreenResult { NodeId = "F1-N8", Healed = true, HpBefore = 50, HpAfter = restRun.CurrentHp, MaxHp = restRun.MaxHp };
+            Assert.IsTrue(store.SaveRestResult(restRun, restResult));
+            var restSave = store.LoadRun();
+            Assert.IsTrue(store.ContinueRestAndPersist(restSave));
+            Assert.AreEqual("F1-N9", store.LoadRun().Map.CurrentNodeId);
+            Assert.IsFalse(store.ContinueRestAndPersist(restSave), "스테일 휴식 체크포인트 재실행 거부");
+        }
+
+        private sealed class InMemoryFs : ISaveFileSystem
+        {
+            private readonly Dictionary<string, string> _files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            public void CreateDirectory(string path) { }
+            public bool Exists(string path) => _files.ContainsKey(path);
+            public string ReadAllText(string path) => _files[path];
+            public void WriteAllText(string path, string contents) => _files[path] = contents;
+            public void Move(string source, string destination) { _files[destination] = _files[source]; _files.Remove(source); }
+            public void Replace(string source, string destination) { _files[destination] = _files[source]; _files.Remove(source); }
+            public void Delete(string path) => _files.Remove(path);
+            public string[] GetFiles(string path, string pattern) => _files.Keys.ToArray();
         }
     }
 }

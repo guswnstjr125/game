@@ -186,6 +186,7 @@ namespace DarkLegion.Core
             {
                 return false;
             }
+            RunProgression.RecordProductEffectConfirmation(_run, _nodeId, $"Rest:{_nodeId}:Continue", "Rest");
             _completed = true;
             _onComplete?.Invoke(Result);
             return true;

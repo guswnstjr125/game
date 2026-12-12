@@ -173,7 +173,7 @@ namespace DarkLegion.Core
             bool effectSucceeded = true)
         {
             confirmation = null;
-            if (run == null || run.Outcome != RunOutcome.InProgress)
+            if (run == null || run.Outcome != RunOutcome.InProgress || run.CurrentHp <= 0)
             {
                 status = NodeEffectConfirmStatus.RunNotInProgress;
                 return false;
@@ -260,7 +260,7 @@ namespace DarkLegion.Core
             string expectedNodeId,
             out NodeCompletionResult result)
         {
-            if (run == null || run.Outcome != RunOutcome.InProgress)
+            if (run == null || run.Outcome != RunOutcome.InProgress || run.CurrentHp <= 0)
             {
                 result = new NodeCompletionResult(NodeCompleteStatus.RunNotInProgress);
                 return false;
@@ -299,8 +299,8 @@ namespace DarkLegion.Core
         internal static NodeCompletionResult CompleteCurrentNodeLegacy(RunState run)
         {
             if (run == null) throw new ArgumentNullException(nameof(run));
-            if (run.Outcome != RunOutcome.InProgress)
-                throw new InvalidOperationException($"run is over ({run.Outcome})");
+            if (run.Outcome != RunOutcome.InProgress || run.CurrentHp <= 0)
+                throw new InvalidOperationException($"run is over ({run.Outcome}, hp={run.CurrentHp})");
 
             string completingNodeId = run.CurrentNodeId;
             if (run.IsNodeCompleted(completingNodeId))
@@ -436,13 +436,19 @@ namespace DarkLegion.Core
             out MaxHpRecalculationResult result,
             RunInstanceId? boundNodeBuffInstanceId = null)
         {
-            if (run == null || run.Outcome != RunOutcome.InProgress || string.IsNullOrWhiteSpace(modifierId) || bonus == 0)
+            if (run == null || run.Outcome != RunOutcome.InProgress || run.CurrentHp <= 0 || string.IsNullOrWhiteSpace(modifierId) || bonus == 0)
             {
                 result = new MaxHpRecalculationResult(run?.MaxHp ?? 0, run?.MaxHp ?? 0, run?.CurrentHp ?? 0, run?.CurrentHp ?? 0, false);
                 return false;
             }
+            if (boundNodeBuffInstanceId.HasValue
+                && !run.NodeBuffs.Any(b => b.InstanceId.Equals(boundNodeBuffInstanceId.Value)))
+            {
+                result = new MaxHpRecalculationResult(run.MaxHp, run.MaxHp, run.CurrentHp, run.CurrentHp, false);
+                return false;
+            }
             run.SyncMaxHpBaseline();
-            if (run.HasTemporaryMaxHpModifier(modifierId))
+            if (run.HasOrRetiredTemporaryMaxHpModifier(modifierId))
             {
                 result = new MaxHpRecalculationResult(run.MaxHp, run.MaxHp, run.CurrentHp, run.CurrentHp, false);
                 return false;

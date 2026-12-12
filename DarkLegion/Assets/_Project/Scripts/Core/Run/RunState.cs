@@ -163,6 +163,10 @@ namespace DarkLegion.Core
         private readonly List<RunTemporaryMaxHpModifier> _temporaryMaxHpModifiers =
             new List<RunTemporaryMaxHpModifier>();
         private readonly System.Collections.ObjectModel.ReadOnlyCollection<RunTemporaryMaxHpModifier> _temporaryMaxHpModifiersView;
+        private readonly HashSet<string> _retiredTemporaryMaxHpModifierIds =
+            new HashSet<string>(System.StringComparer.Ordinal);
+        private readonly HashSet<string> _pendingForcedBattleNodeKeys =
+            new HashSet<string>(System.StringComparer.Ordinal);
         /// <summary>완료 확정된 노드 진행 키 집합 (읽기 전용; `RD-11` P03 ②).</summary>
         public IReadOnlyCollection<string> CompletedNodeProgressionKeys => _completedNodeProgressionKeysView;
         /// <summary>완전 회복이 1회 적용된 층 이동 전이 키 집합 (읽기 전용; `RD-11` F01·F03).</summary>
@@ -326,8 +330,24 @@ namespace DarkLegion.Core
             }
         }
 
-        internal bool HasTemporaryMaxHpModifier(string modifierId) =>
-            _temporaryMaxHpModifiers.Any(m => string.Equals(m.ModifierId, modifierId, System.StringComparison.Ordinal));
+        internal bool HasPendingForcedBattle(string nodeId) =>
+            !string.IsNullOrWhiteSpace(nodeId) && _pendingForcedBattleNodeKeys.Contains(RunProgression.NodeKey(this, nodeId));
+
+        internal void MarkPendingForcedBattle(string nodeId)
+        {
+            if (!string.IsNullOrWhiteSpace(nodeId))
+                _pendingForcedBattleNodeKeys.Add(RunProgression.NodeKey(this, nodeId));
+        }
+
+        internal void ClearPendingForcedBattle(string nodeId)
+        {
+            if (!string.IsNullOrWhiteSpace(nodeId))
+                _pendingForcedBattleNodeKeys.Remove(RunProgression.NodeKey(this, nodeId));
+        }
+
+        internal bool HasOrRetiredTemporaryMaxHpModifier(string modifierId) =>
+            _retiredTemporaryMaxHpModifierIds.Contains(modifierId)
+            || _temporaryMaxHpModifiers.Any(m => string.Equals(m.ModifierId, modifierId, System.StringComparison.Ordinal));
 
         internal void AddTemporaryMaxHpModifier(RunTemporaryMaxHpModifier modifier) =>
             _temporaryMaxHpModifiers.Add(modifier);
@@ -335,13 +355,30 @@ namespace DarkLegion.Core
         internal void PruneExpiredBoundTemporaryMaxHpModifiers()
         {
             if (_temporaryMaxHpModifiers.Count == 0) return;
-            _temporaryMaxHpModifiers.RemoveAll(m =>
-                m.BoundNodeBuffInstanceId.HasValue
-                && !NodeBuffs.Any(b => b.InstanceId.Equals(m.BoundNodeBuffInstanceId.Value)));
+            for (int i = _temporaryMaxHpModifiers.Count - 1; i >= 0; i--)
+            {
+                var m = _temporaryMaxHpModifiers[i];
+                if (m.BoundNodeBuffInstanceId.HasValue
+                    && !NodeBuffs.Any(b => b.InstanceId.Equals(m.BoundNodeBuffInstanceId.Value)))
+                {
+                    _retiredTemporaryMaxHpModifierIds.Add(m.ModifierId);
+                    _temporaryMaxHpModifiers.RemoveAt(i);
+                }
+            }
         }
 
-        internal void ClearTemporaryMaxHpModifiersForFloor(int floor) =>
-            _temporaryMaxHpModifiers.RemoveAll(m => m.ScopeFloor <= floor || m.BoundNodeBuffInstanceId.HasValue);
+        internal void ClearTemporaryMaxHpModifiersForFloor(int floor)
+        {
+            for (int i = _temporaryMaxHpModifiers.Count - 1; i >= 0; i--)
+            {
+                var m = _temporaryMaxHpModifiers[i];
+                if (m.ScopeFloor <= floor || m.BoundNodeBuffInstanceId.HasValue)
+                {
+                    _retiredTemporaryMaxHpModifierIds.Add(m.ModifierId);
+                    _temporaryMaxHpModifiers.RemoveAt(i);
+                }
+            }
+        }
     }
 
     /// <summary>층당 9노드 단일 경로 (`03` §2, D-11). 1단계 빌드는 2층 노드 6도 이벤트 (D-34).</summary>
@@ -414,13 +451,14 @@ namespace DarkLegion.Core
     {
         public static bool Visit(RunState run)
         {
-            if (run == null || run.Outcome != RunOutcome.InProgress || run.Stage1Build
+            if (run == null || run.Outcome != RunOutcome.InProgress || run.CurrentHp <= 0 || run.Stage1Build
                 || RunMap.KindOf(run) != NodeKind.Sanctuary || run.FreeFusionUsed || run.FreeFusionPending
-                || run.VisitedNodeIds.Contains(run.CurrentNodeId)) return false;
+                || run.VisitedNodeIds.Contains(run.CurrentNodeId) || run.IsNodeCompleted(run.CurrentNodeId)) return false;
+            string nodeId = run.CurrentNodeId;
             run.FreeFusionUsed = true;
             run.FreeFusionPending = true;
-            RunFlow.CompleteNode(run);
-            return true;
+            RunProgression.RecordProductEffectConfirmation(run, nodeId, $"Sanctuary:{nodeId}:Visit", "Sanctuary");
+            return RunProgression.TryCompleteNode(run, run.RunId, nodeId, out _);
         }
     }
 
@@ -450,6 +488,10 @@ namespace DarkLegion.Core
         /// </summary>
         public static void CompleteNode(RunState run) =>
             RunProgression.CompleteCurrentNodeLegacy(run);
+
+        /// <summary>런 ID·대상 노드 ID·효과 확정(①)을 검증해 노드를 1회 완료한다 (`RD-11` P02·P03·F01~F03).</summary>
+        public static bool TryCompleteNode(RunState run, string expectedRunId, string expectedNodeId, out NodeCompletionResult result) =>
+            RunProgression.TryCompleteNode(run, expectedRunId, expectedNodeId, out result);
 
         public static void Forfeit(RunState run)
         {
