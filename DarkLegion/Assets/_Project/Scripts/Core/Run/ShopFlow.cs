@@ -181,6 +181,8 @@ namespace DarkLegion.Core
             var slots = Enumerable.Range(0, CardSlots).Where(i => !run.Shop.PurchasedSlots.Contains(i)).ToArray();
             if (slots.Length == 0 || !data.Shop.Prices.TryGetValue("SHOP_REFRESH", out int price)) return false;
             if (run.Shop.RefreshCount == 0) price = 0;
+            bool sealFree = OfficialRelicEffects.ShopSealMakesRefreshFree(run);
+            if (sealFree) price = 0;
             if (run.Gold < price) return false;
 
             var soldCards = run.Shop.PurchasedSlots.Where(i => i < CardSlots).Select(i => run.Shop.StockIds[i]).ToArray();
@@ -192,6 +194,7 @@ namespace DarkLegion.Core
                 run.Shop.StockIds[slots[i]] = i < cards.Count ? cards[i] : "";
             run.Shop.RefreshCount = refreshCount;
             run.Gold -= price;
+            if (sealFree) OfficialRelicEffects.ConsumeShopSeal(run);
             return true;
         }
 

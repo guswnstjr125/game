@@ -171,6 +171,7 @@ namespace DarkLegion.Core
             }
             finally
             {
+                if (_processDepth == 1) OfficialRelicEffects.FlushShieldGrants(_context);
                 _processDepth--;
             }
         }

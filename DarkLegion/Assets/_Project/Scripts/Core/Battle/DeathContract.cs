@@ -197,6 +197,14 @@ namespace DarkLegion.Core
         {
             var hits = ResolveHits(context);
             if (hits.Count == 0) return;
+            for (int i = 0; i < hits.Count; i++)
+            {
+                if (hits[i] != null && hits[i].IsArea)
+                {
+                    OfficialRelicEffects.BeforeAreaDamage(context);
+                    break;
+                }
+            }
 
             int groupId = context.NextDamageGroupId();
             int? bundleCause = CauseEventSequence ?? context.Events.CurrentCauseSequence;
@@ -238,6 +246,7 @@ namespace DarkLegion.Core
                 int dealt = DamageAction.ApplyDamageToUnit(
                     context, hit.Source, target, damage,
                     hit.IgnoreShield, hit.IsStatusTick, hit.DotType, hit.IsEnemyAttack, hit.AttributionCardId);
+                OfficialRelicEffects.ConsumeAppliedDamageLimits(context);
 
                 int? dmgSeq = null;
                 if (context.Events.HasActiveJu)

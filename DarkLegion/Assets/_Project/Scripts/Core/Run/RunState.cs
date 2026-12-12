@@ -96,6 +96,8 @@ namespace DarkLegion.Core
         /// <summary>새 카드에만 발급하는 다음 개체 ID. 재사용하지 않는다 (`14` §2, D-73).</summary>
         public int NextCardInstanceId = 1;
         public List<string> Relics = new List<string>();
+        /// <summary>상점 인장이 무료 갱신을 쓴 방문 노드. 저장하지 않는다.</summary>
+        internal string ShopSealUsedNodeId;
         private readonly List<RunRelicRecord> _ownedRelicRecords = new List<RunRelicRecord>();
         private readonly System.Collections.ObjectModel.ReadOnlyCollection<RunRelicRecord> _ownedRelicRecordsView;
         private readonly HashSet<string> _appliedRelicGrantKeys = new HashSet<string>(System.StringComparer.Ordinal);
