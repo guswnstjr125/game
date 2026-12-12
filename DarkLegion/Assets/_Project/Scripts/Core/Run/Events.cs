@@ -38,21 +38,34 @@ namespace DarkLegion.Core
     /// <summary>휴식 노드 (`03` §2, RestNode_Rules, D-69). 노드 완료(RunFlow.CompleteNode)는 호출하는 쪽.</summary>
     public static class RestFlow
     {
-        public static RestOptions Options(RunState run, GameDataLoadResult data) => new RestOptions
+        public static RestOptions Options(RunState run, GameDataLoadResult data)
         {
-            CanHeal = run.CurrentHp < run.MaxHp,
-            HealAmount = (int)System.Math.Floor(run.MaxHp * data.RestHealPercent + 1e-9),
-            CanUpgrade = run.Deck.Any(c => RunDeckRules.IsUpgradable(c, data.Cards)),
-            CanPurify = RunPersistentEffects.CanPurifyAtRest(run)
-        };
+            int healAmount = (int)System.Math.Floor(run.MaxHp * data.RestHealPercent + 1e-9);
+            bool blockedByOfficial = run.TryGetOfficialRestSession(run.CurrentNodeId, out _);
+            return new RestOptions
+            {
+                CanHeal = !blockedByOfficial && run.CurrentHp < run.MaxHp && healAmount > 0,
+                HealAmount = healAmount,
+                CanUpgrade = !blockedByOfficial && run.Deck.Any(c => RunDeckRules.IsUpgradable(c, data.Cards)),
+                CanPurify = RunPersistentEffects.CanPurifyAtRest(run)
+            };
+        }
 
         private static bool CanUseRestAction(RunState run)
         {
             if (run == null || run.Outcome != RunOutcome.InProgress || run.CurrentHp <= 0) return false;
             if (run.IsNodeCompleted(run.CurrentNodeId) || run.ConsumedRestNodeIds.Contains(run.CurrentNodeId)) return false;
+            if (run.TryGetOfficialRestSession(run.CurrentNodeId, out _)) return false;
             if (!run.Stage1Build)
             {
-                if (RunMap.KindOf(run) != NodeKind.Rest) return false;
+                if (run.Map != null)
+                {
+                    if (!OfficialRestFlow.IsOfficialRestNode(run, run.CurrentNodeId)) return false;
+                }
+                else if (RunMap.KindOf(run) != NodeKind.Rest)
+                {
+                    return false;
+                }
                 if (run.HasConfirmedNodeEffect(run.CurrentNodeId)) return false;
             }
             return true;

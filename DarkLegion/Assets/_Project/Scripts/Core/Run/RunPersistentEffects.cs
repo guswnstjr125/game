@@ -586,6 +586,11 @@ namespace DarkLegion.Core
                 result = RestPurifyResult.RestChoiceAlreadyConsumed;
                 return false;
             }
+            if (run.Map != null && !OfficialRestFlow.IsOfficialRestNode(run, run.CurrentNodeId))
+            {
+                result = RestPurifyResult.InvalidTarget;
+                return false;
+            }
             if (run.FloorDebuffs.Count == 0)
             {
                 result = RestPurifyResult.NoPurifiableTarget;

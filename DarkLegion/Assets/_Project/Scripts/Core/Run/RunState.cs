@@ -59,6 +59,7 @@ namespace DarkLegion.Core
             _confirmedBattleRewardKeysView = new ReadOnlyStringSet(_confirmedBattleRewardKeys);
             _confirmedBattleExecutionKeysView = new ReadOnlyStringSet(_confirmedBattleExecutionKeys);
             _confirmedShopTransactionKeysView = new ReadOnlyStringSet(_confirmedShopTransactionKeys);
+            _confirmedRestCauseKeysView = new ReadOnlyStringSet(_confirmedRestCauseKeys);
         }
 
         public string RunId;
@@ -189,6 +190,13 @@ namespace DarkLegion.Core
         private readonly ReadOnlyStringSet _confirmedShopTransactionKeysView;
         private readonly HashSet<string> _shopRemovalUsedNodes =
             new HashSet<string>(System.StringComparer.Ordinal);
+        private readonly Dictionary<string, OfficialRestSession> _officialRestSessions =
+            new Dictionary<string, OfficialRestSession>(System.StringComparer.Ordinal);
+        private readonly HashSet<string> _confirmedRestCauseKeys =
+            new HashSet<string>(System.StringComparer.Ordinal);
+        private readonly ReadOnlyStringSet _confirmedRestCauseKeysView;
+        /// <summary>확정 완료된 공식 휴식 원인 키 집합 (읽기 전용; `RD-11` P03·§5).</summary>
+        public IReadOnlyCollection<string> ConfirmedRestCauseKeys => _confirmedRestCauseKeysView;
         /// <summary>확정 완료된 공식 전투 보상 키 집합 (읽기 전용; `RD-12` S01·J01).</summary>
         public IReadOnlyCollection<string> ConfirmedBattleRewardKeys => _confirmedBattleRewardKeysView;
         /// <summary>보상 확정이 완료된 전투 실행 ID 집합 (읽기 전용; `RD-12` §8·§9 동일 실행 단위 중복 지급 방지).</summary>
@@ -441,6 +449,25 @@ namespace DarkLegion.Core
 
         internal bool MarkShopRemovalUsedOnNode(string nodeId) =>
             !string.IsNullOrWhiteSpace(nodeId) && _shopRemovalUsedNodes.Add(RunProgression.NodeKey(this, nodeId));
+
+        public bool TryGetOfficialRestSession(string nodeId, out OfficialRestSession session)
+        {
+            if (string.IsNullOrWhiteSpace(nodeId))
+            {
+                session = null;
+                return false;
+            }
+            return _officialRestSessions.TryGetValue(RunProgression.NodeKey(this, nodeId), out session);
+        }
+
+        internal void RecordOfficialRestSession(string nodeId, OfficialRestSession session) =>
+            _officialRestSessions[RunProgression.NodeKey(this, nodeId)] = session;
+
+        public bool HasConfirmedRestCauseKey(string causeKey) =>
+            !string.IsNullOrWhiteSpace(causeKey) && _confirmedRestCauseKeys.Contains(causeKey);
+
+        internal bool MarkRestCauseConfirmed(string causeKey) =>
+            !string.IsNullOrWhiteSpace(causeKey) && _confirmedRestCauseKeys.Add(causeKey);
 
         internal void RecordEmptyDeckDefeat(string causeKey)
         {
