@@ -577,9 +577,18 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
 
     # CardDef 참조 검증 (RD-18 §16.2). classId·effectId는 동일 도메인, monsterId는 등록된 타 도메인 보류.
     for rec_id, (dom, row) in table_rows.get("CardDef", {}).items():
-        class_id = row.get("classId")
-        if isinstance(class_id, str) and class_id.startswith("CLASS."):
-            check_ref(dom, "CardDef", rec_id, "classId", class_id, "Class")
+        if "classId" in row:
+            class_id = row.get("classId")
+            if not isinstance(class_id, str) or not class_id.strip():
+                errors.append(f"{dom}/CardDef/{rec_id}.classId: 비어 있지 않은 문자열이어야 합니다.")
+            elif class_id in ("COM", "CUR"):
+                pass
+            elif class_id == "CLASS.NEU":
+                errors.append(f"{dom}/CardDef/{rec_id}.classId: CLASS.NEU는 MVP 플레이 제외입니다.")
+            elif class_id.startswith("CLASS."):
+                check_ref(dom, "CardDef", rec_id, "classId", class_id, "Class")
+            else:
+                errors.append(f"{dom}/CardDef/{rec_id}.classId: CLASS.* / COM / CUR 형식이어야 합니다.")
         monster_id = row.get("monsterId")
         if isinstance(monster_id, str) and monster_id.strip():
             check_ref(dom, "CardDef", rec_id, "monsterId", monster_id, "AllyMonster")

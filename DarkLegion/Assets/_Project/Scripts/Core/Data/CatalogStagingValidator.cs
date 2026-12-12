@@ -740,9 +740,31 @@ namespace DarkLegion.Core
             List<StagingPendingExternalReference> pendingExternals,
             ref int resolvedInternalCount)
         {
-            if (row.TryGetRaw("classId", out object rawClass) && rawClass is string classId && classId.StartsWith("CLASS.", StringComparison.Ordinal))
+            if (row.ContainsColumn("classId"))
             {
-                CheckReference(domain, SchemaTableNames.CardDef, id, "classId", classId, StaticContentKind.Class, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                if (!row.TryGetRaw("classId", out object rawClass) || !(rawClass is string classId) || string.IsNullOrWhiteSpace(classId))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "classId", SchemaErrorKind.InvalidType, rawClass?.ToString() ?? "null",
+                        "classId는 비어 있지 않은 문자열이어야 합니다 (RD-18 §5)."));
+                }
+                else if (classId == "COM" || classId == "CUR")
+                {
+                    // RD-18 §5: 공통 카드 COM, 저주 카드 CUR. ClassDef 참조가 아니다.
+                }
+                else if (classId == "CLASS.NEU")
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "classId", SchemaErrorKind.UnsupportedContent, classId,
+                        "CLASS.NEU는 MVP 플레이 제외이며 시작·플레이 카드의 classId로 쓸 수 없습니다 (RD-13 §2, RP-06 F50·F110)."));
+                }
+                else if (classId.StartsWith("CLASS.", StringComparison.Ordinal))
+                {
+                    CheckReference(domain, SchemaTableNames.CardDef, id, "classId", classId, StaticContentKind.Class, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                }
+                else
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "classId", SchemaErrorKind.InvalidEnum, classId,
+                        "classId는 CLASS.* / COM / CUR 형식이어야 합니다 (RD-18 §5)."));
+                }
             }
             if (row.TryGetRaw("monsterId", out object rawMonster) && rawMonster is string monsterId && !string.IsNullOrWhiteSpace(monsterId))
             {

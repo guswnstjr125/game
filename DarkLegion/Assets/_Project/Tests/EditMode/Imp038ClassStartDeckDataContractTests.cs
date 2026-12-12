@@ -137,6 +137,10 @@ namespace DarkLegion.Tests.EditMode
                     {
                         value = string.Concat(cell.Descendants(main + "t").Select(t => t.Value));
                     }
+                    else if (type == "b")
+                    {
+                        value = cell.Element(main + "v")?.Value == "1" ? "true" : "false";
+                    }
                     else
                     {
                         value = cell.Element(main + "v")?.Value;
@@ -168,6 +172,7 @@ namespace DarkLegion.Tests.EditMode
                     {
                         parsed = ParseStringArray(kv.Value.value);
                     }
+                    if (kv.Value.type == "b") parsed = kv.Value.value == "true";
                     dict[key] = parsed;
                     any = true;
                 }
@@ -256,18 +261,35 @@ namespace DarkLegion.Tests.EditMode
             return ((IReadOnlyList<object>)value).Cast<string>().ToList();
         }
 
-        private static List<string> ExpandStartDeck(string classCode)
+        /// <summary>
+        /// RD-15 R3-A 수량 권위: 해당 클래스 시작 몬스터 5, 해당 클래스 시작 스킬 2, 공통 시작 스킬 각 1.
+        /// PoolDef.entries는 고유 ID만 담으므로 Excel의 kind·classId로 수량을 전개한다.
+        /// </summary>
+        private static List<string> ExpandOfficialStartDeck(string classCode, IReadOnlyDictionary<string, DataRow> cards, IReadOnlyList<string> entries)
         {
-            string monster = "RD15_C_" + classCode + "_SM01";
-            string skill = "RD15_C_" + classCode + "_SS01";
             var deck = new List<string>();
-            for (int i = 0; i < 5; i++) deck.Add(monster);
-            deck.Add(skill);
-            deck.Add(skill);
-            deck.Add("RD15_C_COM_SS01");
-            deck.Add("RD15_C_COM_SS02");
-            deck.Add("RD15_C_COM_SS03");
+            foreach (string id in entries)
+            {
+                if (!cards.TryGetValue(id, out DataRow card))
+                    throw new InvalidOperationException("시작 덱 카드 정의가 없습니다: " + id);
+                string kind = Str(card, "kind");
+                string owner = Str(card, "classId");
+                int copies;
+                if (kind == "Monster" && owner == "CLASS." + classCode) copies = 5;
+                else if (kind == "Skill" && owner == "CLASS." + classCode) copies = 2;
+                else if (kind == "Skill" && owner == "COM") copies = 1;
+                else throw new InvalidOperationException("시작 덱 수량 규칙을 적용할 수 없습니다: " + id);
+                for (int i = 0; i < copies; i++) deck.Add(id);
+            }
             return deck;
+        }
+
+        private static bool ExhaustEffective(DataRow row)
+        {
+            if (!row.ContainsColumn("exhaust")) return false;
+            Assert.IsTrue(row.TryGetRaw("exhaust", out object value), "exhaust");
+            Assert.IsTrue(value is bool, "exhaust는 JSON boolean이어야 합니다.");
+            return (bool)value;
         }
 
         [Test]
@@ -287,9 +309,33 @@ namespace DarkLegion.Tests.EditMode
                 Assert.AreEqual(SchemaInvariants.HandLimit, IntOf(row, "handLimit"));
                 Assert.AreEqual(10, IntOf(row, "handLimit"));
             }
-            Assert.AreEqual(80, StartHp);
-            Assert.AreEqual(ClassSelectionFlow.MvpStartHp, StartHp);
-            Assert.AreEqual(5, StartHand);
+            Assert.AreEqual(80, ClassSelectionFlow.MvpStartHp);
+            Assert.AreEqual(3, RuntimePlayer.DefaultMaxCrystal);
+            Assert.AreEqual(5, RuntimeDeck.TurnStartDraw);
+            Assert.AreEqual(10, RuntimeDeck.HandLimit);
+            Assert.AreEqual(10, SchemaInvariants.HandLimit);
+            Assert.AreNotEqual(RuntimeDeck.TurnStartDraw, RuntimeDeck.HandLimit);
+
+            var meta = MetaSaveDTO.New();
+            meta.UnlockedClasses.AddRange(new[] { "ELE", "BEA", "HOL" });
+            var data = StageOneBattleSim.Loaded();
+            foreach (string classId in new[] { "NEC", "ELE", "BEA", "HOL" })
+            {
+                var run = ClassSelectionFlow.StartNewRun("IMP038-HAND-" + classId, 38, classId, meta);
+                Assert.AreEqual(80, run.CurrentHp);
+                Assert.AreEqual(80, run.MaxHp);
+                Assert.AreEqual(3, run.StartCrystal);
+                Assert.AreEqual(10, run.Deck.Count);
+                run.Relics.Clear();
+                var battle = RunBattle.Start(run, data);
+                battle.StartPlayerTurn();
+                Assert.AreEqual(RuntimeDeck.TurnStartDraw, battle.Player.Deck.Hand.Count);
+                Assert.AreEqual(5, battle.Player.Deck.Hand.Count);
+                Assert.AreEqual(3, battle.Player.CurrentCrystal);
+                Assert.LessOrEqual(battle.Player.Deck.Hand.Count, RuntimeDeck.HandLimit);
+                battle.CloseSession();
+            }
+
             Assert.IsFalse(ClassSelectionFlow.IsMvpPlayable("NEU"));
             Assert.AreEqual(RunStartStatus.ClassNotPlayable, ClassSelectionFlow.CheckStart("IMP038-NEU", "NEU", RunStartProfile.FromMeta(MetaSaveDTO.New())));
         }
@@ -311,7 +357,11 @@ namespace DarkLegion.Tests.EditMode
             AssertCard(cards["RD15_C_COM_SS01"], "견제", "Skill", "COM", 1, null, "EFF.DAMAGE.BASE3");
             AssertCard(cards["RD15_C_COM_SS02"], "엄폐", "Skill", "COM", 1, null, "EFF.SHIELD.ALLY4");
             AssertCard(cards["RD15_C_COM_SS03"], "전투 강화", "Skill", "COM", 1, null, "EFF.ATK.ROUND1");
-            Assert.IsFalse(cards.Values.Any(r => r.ContainsColumn("exhaust") && Equals(r, true)));
+            foreach (var card in cards.Values)
+                Assert.IsFalse(ExhaustEffective(card), Str(card, "id"));
+            Assert.IsFalse(ExhaustEffective(new DataRow(new Dictionary<string, object>(StringComparer.Ordinal))));
+            Assert.IsFalse(ExhaustEffective(new DataRow(new Dictionary<string, object>(StringComparer.Ordinal) { ["exhaust"] = false })));
+            Assert.IsTrue(ExhaustEffective(new DataRow(new Dictionary<string, object>(StringComparer.Ordinal) { ["exhaust"] = true })));
             Assert.IsFalse(cards.Keys.Any(id => id.StartsWith("NEC_MON_", StringComparison.Ordinal) || id.StartsWith("REL_", StringComparison.Ordinal)));
 
             var effects = doc.Tables[SchemaTableNames.EffectDef].ToDictionary(r => Str(r, "id"), StringComparer.Ordinal);
@@ -365,13 +415,18 @@ namespace DarkLegion.Tests.EditMode
                 CollectionAssert.AreEqual(
                     new[] { "RD15_C_" + code + "_SM01", "RD15_C_" + code + "_SS01", "RD15_C_COM_SS01", "RD15_C_COM_SS02", "RD15_C_COM_SS03" },
                     entries);
-                var deck = ExpandStartDeck(code);
+                Assert.AreEqual(entries.Count, entries.Distinct().Count());
+                var deck = ExpandOfficialStartDeck(code, cards, entries);
+                int startDeckSize = IntOf(doc.Tables[SchemaTableNames.ClassDef].First(r => Str(r, "id") == "CLASS." + code), "startDeckSize");
+                Assert.AreEqual(startDeckSize, deck.Count);
                 Assert.AreEqual(10, deck.Count);
                 Assert.AreEqual(5, deck.Count(id => id == "RD15_C_" + code + "_SM01"));
                 Assert.AreEqual(2, deck.Count(id => id == "RD15_C_" + code + "_SS01"));
                 Assert.AreEqual(1, deck.Count(id => id == "RD15_C_COM_SS01"));
                 Assert.AreEqual(1, deck.Count(id => id == "RD15_C_COM_SS02"));
                 Assert.AreEqual(1, deck.Count(id => id == "RD15_C_COM_SS03"));
+                Assert.AreEqual(5, deck.Count(id => Str(cards[id], "kind") == "Monster"));
+                Assert.AreEqual(5, deck.Count(id => Str(cards[id], "kind") == "Skill"));
                 foreach (string id in deck.Distinct())
                 {
                     Assert.IsTrue(entries.Contains(id));
@@ -386,6 +441,10 @@ namespace DarkLegion.Tests.EditMode
                 Assert.AreEqual(10, ClassSelectionFlow.StartDeck(code).Count);
             }
             Assert.IsFalse(pools.ContainsKey("POOL.START.NEU"));
+
+            var foreign = cards.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
+            Assert.Throws<InvalidOperationException>(() => ExpandOfficialStartDeck("NEC", foreign, new[] { "RD15_C_ELE_SM01" }));
+            Assert.Throws<InvalidOperationException>(() => ExpandOfficialStartDeck("NEC", foreign, new[] { "RD15_C_NEC_NM01" }));
         }
 
         [Test]
@@ -494,6 +553,54 @@ namespace DarkLegion.Tests.EditMode
                 tables[SchemaTableNames.EffectDef][0] = new DataRow(map);
             }) }, registry);
             Assert.IsFalse(unapproved.IsValid);
+
+            Assert.IsFalse(ValidateClassId(registry, "NEC").IsValid);
+            Assert.IsFalse(ValidateClassId(registry, "CLASS.UNKNOWN").IsValid);
+            Assert.IsFalse(ValidateClassId(registry, "CLASS.NEU").IsValid);
+            Assert.IsFalse(ValidateClassId(registry, "EFF.DAMAGE.BASE3").IsValid);
+            Assert.IsFalse(ValidateClassId(registry, "NEC_MON_001").IsValid);
+            Assert.IsTrue(ValidateClassId(registry, "COM").IsValid);
+            Assert.IsTrue(ValidateClassId(registry, "CLASS.NEC").IsValid);
+
+            var arbitraryHandler = CatalogStagingValidator.Validate(new[] { Mutate(tables =>
+            {
+                var card = tables[SchemaTableNames.CardDef].First(r => Str(r, "id") == "RD15_C_COM_SS01");
+                var map = Fields(card, "id", "displayName", "kind", "classId", "cost", "monsterId", "effectId");
+                map["effectId"] = "ElementChoice";
+                int index = tables[SchemaTableNames.CardDef].FindIndex(r => Str(r, "id") == "RD15_C_COM_SS01");
+                tables[SchemaTableNames.CardDef][index] = new DataRow(map);
+            }) }, registry);
+            Assert.IsFalse(arbitraryHandler.IsValid);
+
+            var pendingRegistry = Registry();
+            pendingRegistry["RD15_C_NEC_NM01"] = StaticContentKind.Card;
+            var pendingOtherDomain = CatalogStagingValidator.Validate(new[] { Mutate(tables =>
+            {
+                var pool = tables[SchemaTableNames.PoolDef][0];
+                var map = Fields(pool, "id", "displayName", "kind", "entries");
+                map["entries"] = new object[] { "RD15_C_NEC_SM01", "RD15_C_NEC_SS01", "RD15_C_COM_SS01", "RD15_C_COM_SS02", "RD15_C_NEC_NM01" };
+                tables[SchemaTableNames.PoolDef][0] = new DataRow(map);
+            }) }, pendingRegistry);
+            Assert.IsTrue(pendingOtherDomain.IsValid, string.Join(" | ", pendingOtherDomain.Errors.Select(e => e.ToString())));
+            Assert.IsTrue(pendingOtherDomain.PendingExternalReferences.Any(p => p.TargetId == "RD15_C_NEC_NM01" && p.OwnerDomain == "cards-nec.xlsx"));
+
+            var missingSkill = CatalogStagingValidator.Validate(new[] { Mutate(tables =>
+            {
+                tables[SchemaTableNames.EffectDef].RemoveAll(r => Str(r, "id") == "EFF.HOL.LIGHT");
+            }) }, registry);
+            Assert.IsFalse(missingSkill.IsValid);
+        }
+
+        private static CatalogStagingValidationResult ValidateClassId(Dictionary<string, StaticContentKind> registry, string classId)
+        {
+            return CatalogStagingValidator.Validate(new[] { Mutate(tables =>
+            {
+                var card = tables[SchemaTableNames.CardDef].First(r => Str(r, "id") == "RD15_C_NEC_SM01");
+                var map = Fields(card, "id", "displayName", "kind", "classId", "cost", "monsterId", "effectId");
+                map["classId"] = classId;
+                int index = tables[SchemaTableNames.CardDef].FindIndex(r => Str(r, "id") == "RD15_C_NEC_SM01");
+                tables[SchemaTableNames.CardDef][index] = new DataRow(map);
+            }) }, registry);
         }
     }
 }
