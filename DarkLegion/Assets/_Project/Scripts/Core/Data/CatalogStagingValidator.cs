@@ -487,6 +487,14 @@ namespace DarkLegion.Core
                 }
             }
 
+            if (tableRowsById.TryGetValue(SchemaTableNames.CardDef, out var cards))
+            {
+                foreach (var kv in cards)
+                {
+                    ValidateStagingCard(kv.Value.domain, kv.Key, kv.Value.row, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                }
+            }
+
             return new CatalogStagingValidationResult(errors, pendingExternals, resolvedInternalCount);
         }
 
@@ -719,6 +727,43 @@ namespace DarkLegion.Core
                             $"공식 유물 '{id}'의 eligibleFloors는 [{string.Join(",", spec.EligibleFloors)}]여야 합니다 (RD-17 §3, PACKAGE-04)."));
                     }
                 }
+            }
+        }
+
+        private static void ValidateStagingCard(
+            string domain,
+            string id,
+            DataRow row,
+            Dictionary<string, (string domain, string table, StaticContentKind kind)> globalIdOwners,
+            IReadOnlyDictionary<string, StaticContentKind> registry,
+            List<DataValidationError> errors,
+            List<StagingPendingExternalReference> pendingExternals,
+            ref int resolvedInternalCount)
+        {
+            if (row.TryGetRaw("classId", out object rawClass) && rawClass is string classId && classId.StartsWith("CLASS.", StringComparison.Ordinal))
+            {
+                CheckReference(domain, SchemaTableNames.CardDef, id, "classId", classId, StaticContentKind.Class, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+            }
+            if (row.TryGetRaw("monsterId", out object rawMonster) && rawMonster is string monsterId && !string.IsNullOrWhiteSpace(monsterId))
+            {
+                CheckReference(domain, SchemaTableNames.CardDef, id, "monsterId", monsterId, StaticContentKind.AllyMonster, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+            }
+            if (row.TryGetRaw("effectId", out object rawEffect) && rawEffect is string effectId && !string.IsNullOrWhiteSpace(effectId))
+            {
+                if (!DataSchemaValidator.IsApprovedHandlerId(effectId))
+                    CheckReference(domain, SchemaTableNames.CardDef, id, "effectId", effectId, StaticContentKind.Effect, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+            }
+            if (row.TryGetRaw("effectIds", out object rawEffects) && rawEffects is IReadOnlyList<object> effectList)
+            {
+                for (int i = 0; i < effectList.Count; i++)
+                {
+                    if (effectList[i] is string item && !string.IsNullOrWhiteSpace(item) && !DataSchemaValidator.IsApprovedHandlerId(item))
+                        CheckReference(domain, SchemaTableNames.CardDef, id, $"effectIds[{i}]", item, StaticContentKind.Effect, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                }
+            }
+            if (row.TryGetRaw("poolId", out object rawPool) && rawPool is string poolId && !string.IsNullOrWhiteSpace(poolId))
+            {
+                CheckReference(domain, SchemaTableNames.CardDef, id, "poolId", poolId, StaticContentKind.Pool, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
             }
         }
 

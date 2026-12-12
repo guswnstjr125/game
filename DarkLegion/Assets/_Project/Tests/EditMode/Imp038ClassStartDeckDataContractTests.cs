@@ -1,0 +1,499 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Xml.Linq;
+using DarkLegion.Core;
+using NUnit.Framework;
+
+namespace DarkLegion.Tests.EditMode
+{
+    /// <summary>
+    /// IMP-038 (#190) 공식 클래스 및 시작 덱 staging 계약.
+    /// 기대값은 RD-15 R3-A, RD-18 §16.1, RD-18 부록 등록표, RD-13 §2, RD-20 표시명에서 가져온다.
+    /// </summary>
+    [Category("IMP-038")]
+    public class Imp038ClassStartDeckDataContractTests
+    {
+        private const int StartHp = 80;
+        private const int StartCrystal = 3;
+        private const int StartDeckSize = 10;
+        private const int StartHand = 5;
+
+        private static readonly string[] PlayableClassIds = { "CLASS.NEC", "CLASS.ELE", "CLASS.BEA", "CLASS.HOL" };
+
+        private static Dictionary<string, StaticContentKind> Registry()
+        {
+            return new Dictionary<string, StaticContentKind>(StringComparer.Ordinal)
+            {
+                ["CLASS.NEC"] = StaticContentKind.Class,
+                ["CLASS.ELE"] = StaticContentKind.Class,
+                ["CLASS.BEA"] = StaticContentKind.Class,
+                ["CLASS.HOL"] = StaticContentKind.Class,
+                ["RD15_M_NEC_SM01"] = StaticContentKind.AllyMonster,
+                ["RD15_M_ELE_SM01"] = StaticContentKind.AllyMonster,
+                ["RD15_M_BEA_SM01"] = StaticContentKind.AllyMonster,
+                ["RD15_M_HOL_SM01"] = StaticContentKind.AllyMonster,
+                ["RD15_C_NEC_SM01"] = StaticContentKind.Card,
+                ["EFF.NEC.BLOOD_MARK"] = StaticContentKind.Effect,
+                ["POOL.START.NEC"] = StaticContentKind.Pool,
+            };
+        }
+
+        private static string FindRepoRoot()
+        {
+            foreach (string start in new[] { TestContext.CurrentContext.TestDirectory, Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
+            {
+                var dir = new DirectoryInfo(start);
+                while (dir != null)
+                {
+                    if (File.Exists(Path.Combine(dir.FullName, "DarkLegion", "CatalogStaging", "classes.xlsx")))
+                        return dir.FullName;
+                    dir = dir.Parent;
+                }
+            }
+            Assert.Fail("classes.xlsx를 찾을 수 없습니다.");
+            return null;
+        }
+
+        private static string ClassesPath() => Path.Combine(FindRepoRoot(), "DarkLegion", "CatalogStaging", "classes.xlsx");
+
+        private static Dictionary<string, List<Dictionary<string, object>>> ReadWorkbook(string path)
+        {
+            var sheets = new Dictionary<string, List<Dictionary<string, object>>>(StringComparer.Ordinal);
+            using (var zip = ZipFile.OpenRead(path))
+            {
+                var shared = ReadSharedStrings(zip);
+                var workbook = LoadXml(zip, "xl/workbook.xml");
+                var rels = LoadXml(zip, "xl/_rels/workbook.xml.rels");
+                XNamespace main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+                XNamespace relNs = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+                XNamespace pkg = "http://schemas.openxmlformats.org/package/2006/relationships";
+                var targets = rels.Root.Elements(pkg + "Relationship")
+                    .ToDictionary(e => (string)e.Attribute("Id"), e => (string)e.Attribute("Target"), StringComparer.Ordinal);
+                foreach (var sheet in workbook.Root.Element(main + "sheets").Elements(main + "sheet"))
+                {
+                    string name = (string)sheet.Attribute("name");
+                    string rid = (string)sheet.Attribute(relNs + "id");
+                    string target = targets[rid].Replace('\\', '/').TrimStart('/');
+                    if (!target.StartsWith("xl/", StringComparison.Ordinal))
+                        target = "xl/" + target;
+                    sheets[name] = ReadSheet(zip, target, shared);
+                }
+            }
+            return sheets;
+        }
+
+        private static XDocument LoadXml(ZipArchive zip, string entryName)
+        {
+            var entry = zip.GetEntry(entryName);
+            Assert.IsNotNull(entry, entryName);
+            using (var stream = entry.Open())
+                return XDocument.Load(stream);
+        }
+
+        private static List<string> ReadSharedStrings(ZipArchive zip)
+        {
+            var list = new List<string>();
+            var entry = zip.GetEntry("xl/sharedStrings.xml");
+            if (entry == null) return list;
+            XNamespace main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+            using (var stream = entry.Open())
+            {
+                var doc = XDocument.Load(stream);
+                foreach (var si in doc.Root.Elements(main + "si"))
+                    list.Add(string.Concat(si.Descendants(main + "t").Select(t => t.Value)));
+            }
+            return list;
+        }
+
+        private static List<Dictionary<string, object>> ReadSheet(ZipArchive zip, string entryName, List<string> shared)
+        {
+            XNamespace main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+            var doc = LoadXml(zip, entryName);
+            var rows = doc.Root.Element(main + "sheetData").Elements(main + "row").ToList();
+            Assert.IsNotEmpty(rows);
+            var header = new List<string>();
+            var result = new List<Dictionary<string, object>>();
+            bool first = true;
+            foreach (var row in rows)
+            {
+                var cells = new Dictionary<int, (string type, string value, bool formula)>();
+                foreach (var cell in row.Elements(main + "c"))
+                {
+                    string refr = (string)cell.Attribute("r") ?? "";
+                    int col = ColumnIndex(refr);
+                    string type = (string)cell.Attribute("t") ?? "n";
+                    bool formula = cell.Element(main + "f") != null || type == "e";
+                    string value;
+                    if (type == "s")
+                    {
+                        int idx = int.Parse(cell.Element(main + "v").Value, CultureInfo.InvariantCulture);
+                        value = shared[idx];
+                    }
+                    else if (type == "inlineStr")
+                    {
+                        value = string.Concat(cell.Descendants(main + "t").Select(t => t.Value));
+                    }
+                    else
+                    {
+                        value = cell.Element(main + "v")?.Value;
+                    }
+                    cells[col] = (type, value, formula);
+                }
+                if (first)
+                {
+                    int max = cells.Count == 0 ? -1 : cells.Keys.Max();
+                    for (int i = 0; i <= max; i++)
+                        header.Add(cells.ContainsKey(i) ? cells[i].value : "");
+                    first = false;
+                    continue;
+                }
+                var dict = new Dictionary<string, object>(StringComparer.Ordinal);
+                bool any = false;
+                foreach (var kv in cells)
+                {
+                    Assert.IsFalse(kv.Value.formula, "수식 또는 오류 셀이 있습니다.");
+                    if (kv.Key >= header.Count || string.IsNullOrEmpty(kv.Value.value)) continue;
+                    string key = header[kv.Key];
+                    object parsed = kv.Value.value;
+                    if (kv.Value.type == "n" || kv.Value.type == null)
+                    {
+                        if (double.TryParse(kv.Value.value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number))
+                            parsed = number;
+                    }
+                    else if (kv.Value.value.StartsWith("[", StringComparison.Ordinal))
+                    {
+                        parsed = ParseStringArray(kv.Value.value);
+                    }
+                    dict[key] = parsed;
+                    any = true;
+                }
+                if (any) result.Add(dict);
+            }
+            return result;
+        }
+
+        private static IReadOnlyList<object> ParseStringArray(string json)
+        {
+            var items = new List<object>();
+            string inner = json.Trim();
+            Assert.IsTrue(inner.StartsWith("[", StringComparison.Ordinal) && inner.EndsWith("]", StringComparison.Ordinal), json);
+            inner = inner.Substring(1, inner.Length - 2).Trim();
+            if (inner.Length == 0) return items;
+            foreach (string part in inner.Split(','))
+            {
+                string token = part.Trim().Trim('"');
+                items.Add(token);
+            }
+            return items;
+        }
+
+        private static int ColumnIndex(string cellRef)
+        {
+            int n = 0;
+            foreach (char c in cellRef)
+            {
+                if (c < 'A' || c > 'Z') break;
+                n = n * 26 + (c - 'A' + 1);
+            }
+            return n - 1;
+        }
+
+        private static DataRow ToRow(Dictionary<string, object> source)
+        {
+            return new DataRow(new Dictionary<string, object>(source, StringComparer.Ordinal));
+        }
+
+        private static CatalogStagingDocument LoadDocument()
+        {
+            var sheets = ReadWorkbook(ClassesPath());
+            var tables = new Dictionary<string, IReadOnlyList<DataRow>>(StringComparer.Ordinal);
+            foreach (var kv in sheets)
+                tables[kv.Key] = kv.Value.Select(ToRow).ToArray();
+            return new CatalogStagingDocument("classes.xlsx", tables);
+        }
+
+        private static CatalogStagingDocument Mutate(Action<Dictionary<string, List<DataRow>>> edit)
+        {
+            var sheets = ReadWorkbook(ClassesPath());
+            var tables = new Dictionary<string, List<DataRow>>(StringComparer.Ordinal);
+            foreach (var kv in sheets)
+                tables[kv.Key] = kv.Value.Select(ToRow).ToList();
+            edit(tables);
+            var copy = new Dictionary<string, IReadOnlyList<DataRow>>(StringComparer.Ordinal);
+            foreach (var kv in tables) copy[kv.Key] = kv.Value;
+            return new CatalogStagingDocument("classes.xlsx", copy);
+        }
+
+        private static Dictionary<string, object> Fields(DataRow row, params string[] keys)
+        {
+            var map = new Dictionary<string, object>(StringComparer.Ordinal);
+            foreach (string key in keys)
+            {
+                if (row.TryGetRaw(key, out object value)) map[key] = value;
+            }
+            return map;
+        }
+
+        private static string Str(DataRow row, string key)
+        {
+            Assert.IsTrue(row.TryGetRaw(key, out object value), key);
+            return value as string;
+        }
+
+        private static int IntOf(DataRow row, string key)
+        {
+            Assert.IsTrue(row.TryGetRaw(key, out object value), key);
+            return Convert.ToInt32(value, CultureInfo.InvariantCulture);
+        }
+
+        private static List<string> Entries(DataRow row)
+        {
+            Assert.IsTrue(row.TryGetRaw("entries", out object value));
+            return ((IReadOnlyList<object>)value).Cast<string>().ToList();
+        }
+
+        private static List<string> ExpandStartDeck(string classCode)
+        {
+            string monster = "RD15_C_" + classCode + "_SM01";
+            string skill = "RD15_C_" + classCode + "_SS01";
+            var deck = new List<string>();
+            for (int i = 0; i < 5; i++) deck.Add(monster);
+            deck.Add(skill);
+            deck.Add(skill);
+            deck.Add("RD15_C_COM_SS01");
+            deck.Add("RD15_C_COM_SS02");
+            deck.Add("RD15_C_COM_SS03");
+            return deck;
+        }
+
+        [Test]
+        public void OfficialClasses_MatchIdsNamesAndPlayableContract()
+        {
+            var doc = LoadDocument();
+            var classes = doc.Tables[SchemaTableNames.ClassDef];
+            Assert.AreEqual(4, classes.Count);
+            CollectionAssert.AreEqual(PlayableClassIds, classes.Select(r => Str(r, "id")).ToArray());
+            CollectionAssert.AreEqual(new[] { "사령술사", "원소술사", "야수", "성자" }, classes.Select(r => Str(r, "displayName")).ToArray());
+            Assert.IsTrue(classes.All(r => Str(r, "kind") == "Playable"));
+            Assert.IsFalse(classes.Any(r => Str(r, "id") == "CLASS.NEU"));
+            foreach (var row in classes)
+            {
+                Assert.AreEqual(StartDeckSize, IntOf(row, "startDeckSize"));
+                Assert.AreEqual(StartCrystal, IntOf(row, "baseCrystal"));
+                Assert.AreEqual(SchemaInvariants.HandLimit, IntOf(row, "handLimit"));
+                Assert.AreEqual(10, IntOf(row, "handLimit"));
+            }
+            Assert.AreEqual(80, StartHp);
+            Assert.AreEqual(ClassSelectionFlow.MvpStartHp, StartHp);
+            Assert.AreEqual(5, StartHand);
+            Assert.IsFalse(ClassSelectionFlow.IsMvpPlayable("NEU"));
+            Assert.AreEqual(RunStartStatus.ClassNotPlayable, ClassSelectionFlow.CheckStart("IMP038-NEU", "NEU", RunStartProfile.FromMeta(MetaSaveDTO.New())));
+        }
+
+        [Test]
+        public void StartCardsAndEffects_MatchOfficialRegistry()
+        {
+            var doc = LoadDocument();
+            var cards = doc.Tables[SchemaTableNames.CardDef].ToDictionary(r => Str(r, "id"), StringComparer.Ordinal);
+            Assert.AreEqual(11, cards.Count);
+            AssertCard(cards["RD15_C_NEC_SM01"], "해골 병사", "Monster", "CLASS.NEC", 1, "RD15_M_NEC_SM01", null);
+            AssertCard(cards["RD15_C_ELE_SM01"], "최하급 원소 정령", "Monster", "CLASS.ELE", 1, "RD15_M_ELE_SM01", null);
+            AssertCard(cards["RD15_C_BEA_SM01"], "어린 늑대", "Monster", "CLASS.BEA", 1, "RD15_M_BEA_SM01", null);
+            AssertCard(cards["RD15_C_HOL_SM01"], "견습 기사", "Monster", "CLASS.HOL", 1, "RD15_M_HOL_SM01", null);
+            AssertCard(cards["RD15_C_NEC_SS01"], "피의 의식", "Skill", "CLASS.NEC", 1, null, "EFF.NEC.BLOOD_MARK");
+            AssertCard(cards["RD15_C_ELE_SS01"], "원소 부여", "Skill", "CLASS.ELE", 1, null, "EFF.ELE.IMBUE");
+            AssertCard(cards["RD15_C_BEA_SS01"], "성장의 씨앗", "Skill", "CLASS.BEA", 1, null, "EFF.BEA.SEED");
+            AssertCard(cards["RD15_C_HOL_SS01"], "신성한 빛", "Skill", "CLASS.HOL", 1, null, "EFF.HOL.LIGHT");
+            AssertCard(cards["RD15_C_COM_SS01"], "견제", "Skill", "COM", 1, null, "EFF.DAMAGE.BASE3");
+            AssertCard(cards["RD15_C_COM_SS02"], "엄폐", "Skill", "COM", 1, null, "EFF.SHIELD.ALLY4");
+            AssertCard(cards["RD15_C_COM_SS03"], "전투 강화", "Skill", "COM", 1, null, "EFF.ATK.ROUND1");
+            Assert.IsFalse(cards.Values.Any(r => r.ContainsColumn("exhaust") && Equals(r, true)));
+            Assert.IsFalse(cards.Keys.Any(id => id.StartsWith("NEC_MON_", StringComparison.Ordinal) || id.StartsWith("REL_", StringComparison.Ordinal)));
+
+            var effects = doc.Tables[SchemaTableNames.EffectDef].ToDictionary(r => Str(r, "id"), StringComparer.Ordinal);
+            Assert.AreEqual(7, effects.Count);
+            AssertEffect(effects["EFF.NEC.BLOOD_MARK"], "피의 의식", "ApplyStatus", 5, "TraitlessAllyOne", "NoDuplicateBloodMark");
+            AssertEffect(effects["EFF.ELE.IMBUE"], "원소 부여", "ApplyStatus", null, "AllyOne", "ElementChoice");
+            AssertEffect(effects["EFF.BEA.SEED"], "성장의 씨앗", "AllyAtkAdd", 1, "AllyOne", "NoDuplicateSeed");
+            AssertEffect(effects["EFF.HOL.LIGHT"], "신성한 빛", "Heal", 4, "LivingAllyOne", "HealOrShieldWhenFull");
+            AssertEffect(effects["EFF.DAMAGE.BASE3"], "견제", "Damage", 3, "EnemyOne", "SkillDamageFormula");
+            AssertEffect(effects["EFF.SHIELD.ALLY4"], "엄폐", "Shield", 4, "AllyOne", "ShieldAbsorbAndExpire");
+            AssertEffect(effects["EFF.ATK.ROUND1"], "전투 강화", "AllyAtkAdd", 1, "AllyOne", "NoSameDefinitionStackUntilRoundEnd");
+            Assert.IsFalse(doc.Tables.ContainsKey(SchemaTableNames.AllyMonsterDef));
+        }
+
+        private static void AssertCard(DataRow row, string name, string kind, string classId, int cost, string monsterId, string effectId)
+        {
+            Assert.AreEqual(name, Str(row, "displayName"));
+            Assert.AreEqual(kind, Str(row, "kind"));
+            Assert.AreEqual(classId, Str(row, "classId"));
+            Assert.AreEqual(cost, IntOf(row, "cost"));
+            if (monsterId == null) Assert.IsFalse(row.ContainsColumn("monsterId"));
+            else Assert.AreEqual(monsterId, Str(row, "monsterId"));
+            if (effectId == null) Assert.IsFalse(row.ContainsColumn("effectId"));
+            else Assert.AreEqual(effectId, Str(row, "effectId"));
+        }
+
+        private static void AssertEffect(DataRow row, string name, string kind, int? amount, string target, string source)
+        {
+            Assert.AreEqual(name, Str(row, "displayName"));
+            Assert.AreEqual(kind, Str(row, "kind"));
+            Assert.AreEqual("Grant", Str(row, "applicationMode"));
+            Assert.AreEqual("CardPlayConfirmed", Str(row, "triggerEvent"));
+            Assert.AreEqual(target, Str(row, "targetScope"));
+            Assert.AreEqual(source, Str(row, "sourceFilter"));
+            if (amount.HasValue) Assert.AreEqual(amount.Value, IntOf(row, "amount"));
+            else Assert.IsFalse(row.ContainsColumn("amount"));
+        }
+
+        [Test]
+        public void StartDecks_HaveTenCardsWithOfficialQuantitiesAndOwnership()
+        {
+            var doc = LoadDocument();
+            var cards = doc.Tables[SchemaTableNames.CardDef].ToDictionary(r => Str(r, "id"), StringComparer.Ordinal);
+            var pools = doc.Tables[SchemaTableNames.PoolDef].ToDictionary(r => Str(r, "id"), StringComparer.Ordinal);
+            Assert.AreEqual(4, pools.Count);
+            foreach (string code in new[] { "NEC", "ELE", "BEA", "HOL" })
+            {
+                var pool = pools["POOL.START." + code];
+                Assert.AreEqual("Card", Str(pool, "kind"));
+                var entries = Entries(pool);
+                CollectionAssert.AreEqual(
+                    new[] { "RD15_C_" + code + "_SM01", "RD15_C_" + code + "_SS01", "RD15_C_COM_SS01", "RD15_C_COM_SS02", "RD15_C_COM_SS03" },
+                    entries);
+                var deck = ExpandStartDeck(code);
+                Assert.AreEqual(10, deck.Count);
+                Assert.AreEqual(5, deck.Count(id => id == "RD15_C_" + code + "_SM01"));
+                Assert.AreEqual(2, deck.Count(id => id == "RD15_C_" + code + "_SS01"));
+                Assert.AreEqual(1, deck.Count(id => id == "RD15_C_COM_SS01"));
+                Assert.AreEqual(1, deck.Count(id => id == "RD15_C_COM_SS02"));
+                Assert.AreEqual(1, deck.Count(id => id == "RD15_C_COM_SS03"));
+                foreach (string id in deck.Distinct())
+                {
+                    Assert.IsTrue(entries.Contains(id));
+                    string owner = Str(cards[id], "classId");
+                    Assert.IsTrue(owner == "COM" || owner == "CLASS." + code, id);
+                    Assert.IsFalse(id.Contains("_NM") || id.Contains("_TOP") || id.StartsWith("CUR_", StringComparison.Ordinal));
+                    string kind = Str(cards[id], "kind");
+                    Assert.IsTrue(kind == "Monster" || kind == "Skill");
+                }
+                foreach (string other in new[] { "NEC", "ELE", "BEA", "HOL" }.Where(c => c != code))
+                    Assert.IsFalse(deck.Any(id => id.Contains("_" + other + "_")));
+                Assert.AreEqual(10, ClassSelectionFlow.StartDeck(code).Count);
+            }
+            Assert.IsFalse(pools.ContainsKey("POOL.START.NEU"));
+        }
+
+        [Test]
+        public void StagingValidation_AcceptsOfficialWorkbookAndTracksMonsterReferences()
+        {
+            var result = CatalogStagingValidator.Validate(new[] { LoadDocument() }, Registry());
+            Assert.IsTrue(result.IsValid, string.Join(" | ", result.Errors.Select(e => e.ToString())));
+            Assert.IsFalse(result.IsFullOfficialCatalogValidated);
+            Assert.AreEqual(4, result.PendingExternalReferences.Count);
+            var pending = result.PendingExternalReferences.OrderBy(p => p.SourceId, StringComparer.Ordinal).ToArray();
+            Assert.AreEqual("RD15_C_BEA_SM01", pending[0].SourceId);
+            Assert.AreEqual("monsterId", pending[0].Field);
+            Assert.AreEqual("RD15_M_BEA_SM01", pending[0].TargetId);
+            Assert.AreEqual("monsters-bea.xlsx", pending[0].OwnerDomain);
+            Assert.AreEqual("RD15_C_ELE_SM01", pending[1].SourceId);
+            Assert.AreEqual("RD15_M_ELE_SM01", pending[1].TargetId);
+            Assert.AreEqual("monsters-ele.xlsx", pending[1].OwnerDomain);
+            Assert.AreEqual("RD15_C_HOL_SM01", pending[2].SourceId);
+            Assert.AreEqual("RD15_M_HOL_SM01", pending[2].TargetId);
+            Assert.AreEqual("monsters-hol.xlsx", pending[2].OwnerDomain);
+            Assert.AreEqual("RD15_C_NEC_SM01", pending[3].SourceId);
+            Assert.AreEqual("RD15_M_NEC_SM01", pending[3].TargetId);
+            Assert.AreEqual("monsters-nec.xlsx", pending[3].OwnerDomain);
+            Assert.AreEqual("classes.xlsx", CatalogStagingValidator.ResolveRowOwnerDomain(SchemaTableNames.CardDef, "RD15_C_COM_SS01"));
+            Assert.AreEqual("classes.xlsx", CatalogStagingValidator.ResolveRowOwnerDomain(SchemaTableNames.EffectDef, "EFF.DAMAGE.BASE3"));
+            Assert.AreEqual("monsters-nec.xlsx", CatalogStagingValidator.ResolveRowOwnerDomain(SchemaTableNames.AllyMonsterDef, "RD15_M_NEC_SM01"));
+            Assert.IsFalse(Directory.Exists(Path.Combine(FindRepoRoot(), "DarkLegion", "OfficialCatalog")));
+            Assert.IsFalse(File.Exists(Path.Combine(FindRepoRoot(), "DarkLegion", "OfficialCatalog.xlsx")));
+        }
+
+        [Test]
+        public void StagingValidation_RejectsInvalidReferencesOwnershipAndLegacyIds()
+        {
+            var registry = Registry();
+
+            var badCard = CatalogStagingValidator.Validate(new[] { Mutate(tables =>
+            {
+                var pool = tables[SchemaTableNames.PoolDef][0];
+                var map = Fields(pool, "id", "displayName", "kind", "entries");
+                map["entries"] = new object[] { "RD15_C_NEC_SM01", "RD15_C_NEC_SS01", "RD15_C_COM_SS01", "RD15_C_COM_SS02", "RD15_C_NEC_NM01" };
+                tables[SchemaTableNames.PoolDef][0] = new DataRow(map);
+            }) }, registry);
+            Assert.IsFalse(badCard.IsValid);
+
+            var missingEffect = CatalogStagingValidator.Validate(new[] { Mutate(tables =>
+            {
+                tables[SchemaTableNames.EffectDef].RemoveAll(r => Str(r, "id") == "EFF.DAMAGE.BASE3");
+            }) }, registry);
+            Assert.IsFalse(missingEffect.IsValid);
+
+            var missingClass = CatalogStagingValidator.Validate(new[] { Mutate(tables =>
+            {
+                tables[SchemaTableNames.ClassDef].RemoveAll(r => Str(r, "id") == "CLASS.NEC");
+            }) }, registry);
+            Assert.IsFalse(missingClass.IsValid);
+
+            var unregistered = CatalogStagingValidator.Validate(new[] { Mutate(tables =>
+            {
+                var card = tables[SchemaTableNames.CardDef].First(r => Str(r, "id") == "RD15_C_NEC_SM01");
+                var map = Fields(card, "id", "displayName", "kind", "classId", "cost", "monsterId", "effectId");
+                map["monsterId"] = "RD15_M_NOT_REGISTERED";
+                int index = tables[SchemaTableNames.CardDef].FindIndex(r => Str(r, "id") == "RD15_C_NEC_SM01");
+                tables[SchemaTableNames.CardDef][index] = new DataRow(map);
+            }) }, registry);
+            Assert.IsFalse(unregistered.IsValid);
+
+            var wrongKind = CatalogStagingValidator.Validate(new[] { Mutate(tables =>
+            {
+                var card = tables[SchemaTableNames.CardDef].First(r => Str(r, "id") == "RD15_C_NEC_SS01");
+                var map = Fields(card, "id", "displayName", "kind", "classId", "cost", "monsterId", "effectId");
+                map["effectId"] = "CLASS.NEC";
+                int index = tables[SchemaTableNames.CardDef].FindIndex(r => Str(r, "id") == "RD15_C_NEC_SS01");
+                tables[SchemaTableNames.CardDef][index] = new DataRow(map);
+            }) }, registry);
+            Assert.IsFalse(wrongKind.IsValid);
+
+            var duplicate = CatalogStagingValidator.Validate(new[] { Mutate(tables =>
+            {
+                tables[SchemaTableNames.ClassDef].Add(tables[SchemaTableNames.ClassDef][0]);
+            }) }, registry);
+            Assert.IsFalse(duplicate.IsValid);
+
+            var ownership = CatalogStagingValidator.Validate(new[] { Mutate(tables =>
+            {
+                var card = tables[SchemaTableNames.CardDef][0];
+                var map = Fields(card, "id", "displayName", "kind", "classId", "cost", "monsterId", "effectId");
+                map["id"] = "RD15_C_NEC_NM01";
+                tables[SchemaTableNames.CardDef][0] = new DataRow(map);
+            }) }, registry);
+            Assert.IsFalse(ownership.IsValid);
+
+            var legacy = CatalogStagingValidator.Validate(new[] { Mutate(tables =>
+            {
+                var card = tables[SchemaTableNames.CardDef][0];
+                var map = Fields(card, "id", "displayName", "kind", "classId", "cost", "monsterId", "effectId");
+                map["id"] = "NEC_MON_001";
+                tables[SchemaTableNames.CardDef][0] = new DataRow(map);
+            }) }, registry);
+            Assert.IsFalse(legacy.IsValid);
+
+            var unapproved = CatalogStagingValidator.Validate(new[] { Mutate(tables =>
+            {
+                var effect = tables[SchemaTableNames.EffectDef][0];
+                var map = Fields(effect, "id", "displayName", "kind", "applicationMode", "amount", "triggerEvent", "targetScope", "sourceFilter");
+                map["kind"] = "NotAnApprovedKind";
+                tables[SchemaTableNames.EffectDef][0] = new DataRow(map);
+            }) }, registry);
+            Assert.IsFalse(unapproved.IsValid);
+        }
+    }
+}

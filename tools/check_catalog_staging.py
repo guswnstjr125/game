@@ -575,6 +575,26 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
             if parsed_floors is not None and parsed_floors != exp_floors:
                 errors.append(f"{dom}/RelicDef/{rec_id}.eligibleFloors: 기대 {exp_floors}, 실제 {parsed_floors}.")
 
+    # CardDef 참조 검증 (RD-18 §16.2). classId·effectId는 동일 도메인, monsterId는 등록된 타 도메인 보류.
+    for rec_id, (dom, row) in table_rows.get("CardDef", {}).items():
+        class_id = row.get("classId")
+        if isinstance(class_id, str) and class_id.startswith("CLASS."):
+            check_ref(dom, "CardDef", rec_id, "classId", class_id, "Class")
+        monster_id = row.get("monsterId")
+        if isinstance(monster_id, str) and monster_id.strip():
+            check_ref(dom, "CardDef", rec_id, "monsterId", monster_id, "AllyMonster")
+        effect_id = row.get("effectId")
+        if isinstance(effect_id, str) and effect_id.strip() and effect_id not in APPROVED_HANDLERS:
+            check_ref(dom, "CardDef", rec_id, "effectId", effect_id, "Effect")
+        effect_ids = row.get("effectIds")
+        if isinstance(effect_ids, list):
+            for i, item in enumerate(effect_ids):
+                if isinstance(item, str) and item.strip() and item not in APPROVED_HANDLERS:
+                    check_ref(dom, "CardDef", rec_id, f"effectIds[{i}]", item, "Effect")
+        pool_id = row.get("poolId")
+        if isinstance(pool_id, str) and pool_id.strip():
+            check_ref(dom, "CardDef", rec_id, "poolId", pool_id, "Pool")
+
     # PoolDef 검증
     pool_entry_kinds = {"Card": "Card", "Relic": "Relic", "NodeBuff": "NodeBuff", "Event": "Event", "Enemy": "Enemy"}
     for rec_id, (dom, row) in table_rows.get("PoolDef", {}).items():
