@@ -9,7 +9,7 @@
 - 본 검증기는 도메인 staging 단위 검증 전용이며, 16종 전체 공식 카탈로그 검증
   (export_game_data.py --catalog / DarkLegion.CatalogCheck / OfficialCatalogGate / check_design.py r17)을
   대체하거나 완화하지 않는다.
-- 수식·오류 셀, 소유권 충돌, 중복 ID, 동일 도메인 누락 참조, 미등록 외부 참조는 즉시 실패한다.
+- 수식·오류 셀, 소유권 충돌, 중복 ID, 동일 도메인 누락 참조, 미등록 외부 참조, 유물 12종 공식 의미 위반은 즉시 실패한다.
 - RD-18 부록 등록표에 존재하는 타 도메인 미완성 참조만 TrackedPendingExternal로 명시 추적한다.
 """
 from __future__ import annotations
@@ -48,6 +48,16 @@ DOMAIN_SPECS = {
     "run-events.xlsx": ("IMP-043B", {"EventDef", "MapSlotTemplate", "EffectDef", "PoolDef"}),
 }
 
+START_DECK_CARDS = {
+    "RD15_C_NEC_SM01", "RD15_C_ELE_SM01", "RD15_C_BEA_SM01", "RD15_C_HOL_SM01",
+    "RD15_C_NEC_SS01", "RD15_C_ELE_SS01", "RD15_C_BEA_SS01", "RD15_C_HOL_SS01",
+    "RD15_C_COM_SS01", "RD15_C_COM_SS02", "RD15_C_COM_SS03",
+}
+START_SKILL_EFFECTS = {
+    "EFF.NEC.BLOOD_MARK", "EFF.ELE.IMBUE", "EFF.BEA.SEED", "EFF.HOL.LIGHT",
+    "EFF.DAMAGE.BASE3", "EFF.SHIELD.ALLY4", "EFF.ATK.ROUND1",
+}
+
 APPROVED_EFFECT_KINDS = {
     "Damage", "DirectAttackModify", "Shield", "Heal", "CrystalRefund", "CrystalGain",
     "Draw", "Discard", "Exhaust", "ApplyStatus", "RemoveStatus", "CreateToken", "AllyAtkAdd",
@@ -60,6 +70,26 @@ APPROVED_HANDLERS = {
 }
 LEGACY_PREFIXES = ("REL_", "NEC_MON_", "ELE_MON_", "BEA_MON_", "HOL_MON_")
 FORBIDDEN_IDS = {"STATUS_TAUNT", "RD15_C_G20", "RD15_C_G21", "RD15_C_G24"}
+UNAPPROVED_TARGET_ALIASES = {
+    "target", "targets", "targetKind", "targetType", "healTarget", "recipient",
+    "unitTarget", "monsterTarget", "allyTarget", "side", "affectsAllies", "affectsMonsters",
+}
+
+OFFICIAL_RELIC_SPECS = {
+    "RD17-N01": ("Normal", "POOL.RELIC.NORMAL", "EFF.RELIC.N01", "Shield", "Grant", 4, "BattleStartAfterCrusadePressure", "Player", "System", "Combat", 1, "ActualShieldGainAtLeastOne", [1, 2, 3, 4, 5], None, None, None),
+    "RD17-N02": ("Normal", "POOL.RELIC.NORMAL", "EFF.RELIC.N02", "CrystalRefund", "Grant", 1, "CardCrystalPaidConfirmed", "PlayerCurrentTurnCrystal", "PaidCardCostGtZero", "Combat", 1, "ActualCrystalRefundAtLeastOne", [1, 2, 3, 4, 5], None, None, None),
+    "RD17-N03": ("Normal", "POOL.RELIC.NORMAL", "EFF.RELIC.N03", "Draw", "Grant", 1, "CardPlayConfirmed", "PlayerHand", "AnyConfirmedCardPlay", "Combat", 1, "CardEnteredHand", [1, 2, 3, 4, 5], None, None, None),
+    "RD17-N04": ("Normal", "POOL.RELIC.NORMAL", "EFF.RELIC.N04", "DirectAttackModify", "ModifyDelta", 1, "AllyDirectAttackBaseDamage", "AttackBaseDamage", "AllyDirectAttackOnly", "Round", 1, "BaseDamageModifierApplied", [1, 2, 3, 4, 5], None, None, None),
+    "RD17-N05": ("Normal", "POOL.RELIC.NORMAL", "EFF.RELIC.N05", "Shield", "ModifyDelta", 1, "CardShieldGrant", "PlayerOrFirstEligibleAlly", "CardSkillOrSummonOnly", "Round", 1, "ActualShieldDeltaAtLeastOne", [1, 2, 3, 4, 5], None, None, None),
+    "RD17-N06": ("Normal", "POOL.RELIC.NORMAL", "EFF.RELIC.N06", "ApplyStatus", "ModifyDelta", 1, "AllyPoisonGrant", "PoisonGrantEvent", "AllyPoisonSourceOnly", "Combat", 1, "ActualPoisonDeltaAtLeastOne", [1, 2, 3, 4, 5], "STATUS_POISON", None, None),
+    "RD17-N07": ("Normal", "POOL.RELIC.NORMAL", "EFF.RELIC.N07", "Draw", "Grant", 1, "AllyDamageDeath", "PlayerHand", "DamageDeathNotSacrifice", "Combat", 1, "CardEnteredHand", [1, 2, 3, 4, 5], None, None, None),
+    "RD17-N08": ("Normal", "POOL.RELIC.NORMAL", "EFF.RELIC.N08", "ShopRefreshFree", "Grant", 0, "ShopRefresh", "UnsoldShopSlots", "OfficialShopVisit", "Visit", 1, "ShopRefreshExecuted", [1, 2, 3, 4, 5], None, None, None),
+    "RD17-B01": ("Boss", "POOL.RELIC.BOSS", "EFF.RELIC.B01", "IncomingFlatReduction", "ModifyDelta", 1, "IncomingFormulaDamage", "PlayerOrAllyIncomingHit", "EnemyFormulaHitOnly", "Combat", 1, "FlatReductionApplied", [1, 2, 3, 4], None, None, 1),
+    "RD17-B02": ("Boss", "POOL.RELIC.BOSS", "EFF.RELIC.B02", "RemoveStatus", "Grant", 1, "BeforeAllyPoisonTick", "HighestPoisonAllyTieByOrder", "AllyPoisonStackGtZero", "Combat", 1, "ActualPoisonReducedByOne", [1], "STATUS_POISON", None, None),
+    "RD17-B03": ("Boss", "POOL.RELIC.BOSS", "EFF.RELIC.B03", "Exhaust", "Grant", 1, "BattleCreatedCurseEnterDiscard", "CreatedCurseCard", "BattleCreatedCur001Only", "Combat", 1, "CurseCardExhausted", [1, 2], None, "CUR_001", None),
+    "RD17-B04": ("Boss", "POOL.RELIC.BOSS", "EFF.RELIC.B04", "Shield", "Grant", 4, "BeforeEnemyAreaDamage", "Player", "EnemyAreaDamageAlivePlayer", "Combat", 1, "ActualShieldGainAtLeastOne", [1, 2, 3, 4], None, None, None),
+}
+OFFICIAL_RELIC_SPECS_BY_EFFECT = {spec[2]: (rid, spec) for rid, spec in OFFICIAL_RELIC_SPECS.items()}
 
 
 def load_official_registry(appendix_path: pathlib.Path = APPENDIX_PATH) -> dict[str, str]:
@@ -139,7 +169,41 @@ def resolve_row_owner(table: str, record_id: str) -> str | None:
         return "monsters-bea.xlsx"
     if table in ("EventDef", "MapSlotTemplate"):
         return "run-events.xlsx"
+    if table == "CardDef":
+        if record_id in START_DECK_CARDS:
+            return "classes.xlsx"
+        if record_id.startswith("RD15_C_NEC_"):
+            return "cards-nec.xlsx"
+        if record_id.startswith("RD15_C_ELE_"):
+            return "cards-ele.xlsx"
+        if record_id.startswith("RD15_C_BEA_"):
+            return "cards-bea.xlsx"
+        if record_id.startswith("RD15_C_HOL_"):
+            return "cards-hol.xlsx"
+        if record_id.startswith(("RD15_C_COM_", "RD15_C_G", "CUR_")):
+            return "cards-common.xlsx"
+        return None
+    if table == "AllyMonsterDef":
+        if record_id.startswith("RD15_M_NEC_"):
+            return "monsters-nec.xlsx"
+        if record_id.startswith("RD15_M_ELE_"):
+            return "monsters-ele.xlsx"
+        if record_id.startswith("RD15_M_BEA_"):
+            return "monsters-bea.xlsx"
+        if record_id.startswith("RD15_M_HOL_"):
+            return "monsters-hol.xlsx"
+        if record_id.startswith("RD15_M_G"):
+            return "monsters-common.xlsx"
+        return None
+    if table == "EnemyDef":
+        if record_id.startswith("RD16-B"):
+            return "bosses.xlsx"
+        if record_id.startswith(("RD16-N", "RD16-L")):
+            return "enemies.xlsx"
+        return None
     if table == "EffectDef":
+        if record_id in START_SKILL_EFFECTS:
+            return "classes.xlsx"
         if record_id.startswith("EFF.RELIC."):
             return "relics.xlsx"
         if record_id.startswith("EFF.NB."):
@@ -160,6 +224,17 @@ def resolve_row_owner(table: str, record_id: str) -> str | None:
             return "enemies.xlsx"
         if record_id.startswith("EFF.BOSS."):
             return "bosses.xlsx"
+        if record_id.startswith("EFF.NEC."):
+            return "cards-nec.xlsx"
+        if record_id.startswith("EFF.ELE."):
+            return "cards-ele.xlsx"
+        if record_id.startswith("EFF.BEA."):
+            return "cards-bea.xlsx"
+        if record_id.startswith("EFF.HOL."):
+            return "cards-hol.xlsx"
+        if record_id.startswith(("EFF.COM.", "EFF.CUR_")):
+            return "cards-common.xlsx"
+        return None
     if table == "PoolDef":
         if record_id in ("POOL.RELIC.NORMAL", "POOL.RELIC.BOSS"):
             return "relics.xlsx"
@@ -181,22 +256,24 @@ def resolve_row_owner(table: str, record_id: str) -> str | None:
 
 
 def resolve_external_owner(target_id: str, expected_kind: str) -> str:
+    if expected_kind == "Class":
+        return "classes.xlsx"
     if expected_kind in ("Status", "FloorEffect", "NodeBuff"):
         return "statuses-buffs.xlsx"
     if expected_kind == "Relic":
         return "relics.xlsx"
     if expected_kind == "Card":
-        if target_id.startswith(("CUR_", "RD15_C_G")):
-            return "cards-common.xlsx"
-        if target_id.startswith("RD15_C_NEC_"):
-            return "cards-nec.xlsx"
-        if target_id.startswith("RD15_C_ELE_"):
-            return "cards-ele.xlsx"
-        if target_id.startswith("RD15_C_BEA_"):
-            return "cards-bea.xlsx"
-        if target_id.startswith("RD15_C_HOL_"):
-            return "cards-hol.xlsx"
-        return "cards-common.xlsx"
+        return resolve_row_owner("CardDef", target_id) or "cards-common.xlsx"
+    if expected_kind in ("AllyMonster", "Token"):
+        return resolve_row_owner("AllyMonsterDef", target_id) or "monsters-common.xlsx"
+    if expected_kind == "Enemy":
+        return resolve_row_owner("EnemyDef", target_id) or "enemies.xlsx"
+    if expected_kind == "BossPattern":
+        return "bosses.xlsx"
+    if expected_kind == "Encounter":
+        return "encounters.xlsx"
+    if expected_kind in ("Event", "MapSlotTemplate"):
+        return "run-events.xlsx"
     if expected_kind == "Pool":
         return resolve_row_owner("PoolDef", target_id) or "run-events.xlsx"
     if expected_kind == "Effect":
@@ -220,8 +297,6 @@ def static_kind_for(table: str, row_kind: str) -> str | None:
         "FloorEffectDef": "FloorEffect",
         "RelicDef": "Relic",
         "EffectDef": "Effect",
-        "FusionRecipeDef": "FusionRecipe",
-        "EvolutionPathDef": "EvolutionPath",
         "PoolDef": "Pool",
         "EventDef": "Event",
         "MapSlotTemplate": "MapSlotTemplate",
@@ -243,6 +318,7 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
             "errors": ["검증할 staging .xlsx 파일이 없습니다."],
             "pending_external_references": [],
             "resolved_internal_references": 0,
+            "table_counts": {},
         }
 
     global_ids: dict[str, tuple[str, str, str]] = {}
@@ -344,22 +420,45 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
             return
         errors.append(f"{src_domain}/{src_table}/{src_id}.{field}: 미등록 참조 '{target_id}'({expected_kind}).")
 
-    def validate_eligible_floors(src_domain: str, rec_id: str, raw_val, min_f: int, max_f: int) -> None:
+    def validate_eligible_floors(src_domain: str, rec_id: str, raw_val, min_f: int, max_f: int) -> list[int] | None:
         if not isinstance(raw_val, list) or len(raw_val) == 0:
             errors.append(f"{src_domain}/RelicDef/{rec_id}.eligibleFloors: 비어 있지 않은 정수 배열이어야 합니다.")
-            return
+            return None
         seen: set[int] = set()
+        out: list[int] = []
+        ok = True
         for i, item in enumerate(raw_val):
             if isinstance(item, bool) or not isinstance(item, int):
                 errors.append(f"{src_domain}/RelicDef/{rec_id}.eligibleFloors[{i}]: 정수여야 합니다 ({item!r}).")
+                ok = False
                 continue
             if item < min_f or item > max_f:
                 errors.append(f"{src_domain}/RelicDef/{rec_id}.eligibleFloors[{i}]: 허용 범위 [{min_f}, {max_f}] 밖 ({item}).")
+                ok = False
                 continue
             if item in seen:
                 errors.append(f"{src_domain}/RelicDef/{rec_id}.eligibleFloors[{i}]: 중복 층 값 ({item}).")
+                ok = False
                 continue
             seen.add(item)
+            out.append(item)
+        return sorted(out) if ok else None
+
+    def validate_limit_fields(dom: str, table: str, rec_id: str, row: dict, require_success: bool) -> None:
+        if "limitScope" not in row and "limitCount" not in row:
+            return
+        scope = row.get("limitScope")
+        if scope not in APPROVED_LIMIT_SCOPES:
+            errors.append(f"{dom}/{table}/{rec_id}.limitScope: 허용되지 않은 값 '{scope}'.")
+        elif scope != "None":
+            cnt = row.get("limitCount")
+            if isinstance(cnt, bool) or not isinstance(cnt, int) or cnt < 1:
+                errors.append(f"{dom}/{table}/{rec_id}.limitCount: 1 이상 정수 필수.")
+            if require_success or "successRule" in row:
+                if not isinstance(row.get("successRule"), str) or not row["successRule"].strip():
+                    errors.append(f"{dom}/{table}/{rec_id}.successRule: 한도 있는 항목은 successRule 필수.")
+        elif "limitCount" in row:
+            errors.append(f"{dom}/{table}/{rec_id}.limitCount: limitScope=None이면 limitCount 금지.")
 
     # EffectDef 검증
     effects = table_rows.get("EffectDef", {})
@@ -367,6 +466,7 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
         kind = row.get("kind")
         if kind not in APPROVED_EFFECT_KINDS:
             errors.append(f"{dom}/EffectDef/{rec_id}.kind: 승인되지 않은 kind '{kind}'.")
+        validate_limit_fields(dom, "EffectDef", rec_id, row, require_success=False)
         app_mode = row.get("applicationMode", "Grant")
         if app_mode not in APPROVED_APP_MODES:
             errors.append(f"{dom}/EffectDef/{rec_id}.applicationMode: 허용되지 않은 값 '{app_mode}'.")
@@ -374,12 +474,11 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
             errors.append(f"{dom}/EffectDef/{rec_id}.amount: 0 이상 정수여야 합니다.")
         if "minFinalDamage" in row and (isinstance(row["minFinalDamage"], bool) or not isinstance(row["minFinalDamage"], int) or row["minFinalDamage"] < 1):
             errors.append(f"{dom}/EffectDef/{rec_id}.minFinalDamage: 1 이상 정수여야 합니다.")
+        for meta_field in ("triggerEvent", "targetScope", "sourceFilter"):
+            if meta_field in row and (not isinstance(row[meta_field], str) or not row[meta_field].strip()):
+                errors.append(f"{dom}/EffectDef/{rec_id}.{meta_field}: 비어 있지 않은 문자열이어야 합니다.")
         if kind == "IncomingFlatReduction" and "minFinalDamage" not in row:
             errors.append(f"{dom}/EffectDef/{rec_id}.minFinalDamage: IncomingFlatReduction은 minFinalDamage >= 1 필수.")
-        if rec_id == "EFF.RELIC.N05" and (kind != "Shield" or app_mode != "ModifyDelta"):
-            errors.append(f"{dom}/EffectDef/{rec_id}: 철 파편은 Shield + ModifyDelta여야 합니다.")
-        if rec_id == "EFF.RELIC.N06" and (kind != "ApplyStatus" or app_mode != "ModifyDelta"):
-            errors.append(f"{dom}/EffectDef/{rec_id}: 독안개 병은 ApplyStatus + ModifyDelta여야 합니다.")
         if "statusId" in row:
             if not isinstance(row["statusId"], str) or not row["statusId"].strip():
                 errors.append(f"{dom}/EffectDef/{rec_id}.statusId: 비어 있지 않은 문자열이어야 합니다.")
@@ -393,11 +492,39 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
                 if row["curseCardId"] != "CUR_001":
                     errors.append(f"{dom}/EffectDef/{rec_id}.curseCardId: 전투 생성 저주는 CUR_001만 허용됩니다.")
 
+        # PM-CHECK-03 공식 유물 12종 EffectDef 의미 검증
+        if rec_id in OFFICIAL_RELIC_SPECS_BY_EFFECT:
+            _, sp = OFFICIAL_RELIC_SPECS_BY_EFFECT[rec_id]
+            _, _, _, exp_kind, exp_mode, exp_amt, exp_trig, exp_tgt, exp_src, _, _, _, _, exp_st, exp_cur, exp_mfd = sp
+            if kind != exp_kind:
+                errors.append(f"{dom}/EffectDef/{rec_id}.kind: 기대 '{exp_kind}', 실제 '{kind}'.")
+            if app_mode != exp_mode:
+                errors.append(f"{dom}/EffectDef/{rec_id}.applicationMode: 기대 '{exp_mode}', 실제 '{app_mode}'.")
+            if row.get("amount") != exp_amt:
+                errors.append(f"{dom}/EffectDef/{rec_id}.amount: 기대 {exp_amt}, 실제 {row.get('amount')!r}.")
+            if row.get("triggerEvent") != exp_trig:
+                errors.append(f"{dom}/EffectDef/{rec_id}.triggerEvent: 기대 '{exp_trig}', 실제 {row.get('triggerEvent')!r}.")
+            if row.get("targetScope") != exp_tgt:
+                errors.append(f"{dom}/EffectDef/{rec_id}.targetScope: 기대 '{exp_tgt}', 실제 {row.get('targetScope')!r}.")
+            if row.get("sourceFilter") != exp_src:
+                errors.append(f"{dom}/EffectDef/{rec_id}.sourceFilter: 기대 '{exp_src}', 실제 {row.get('sourceFilter')!r}.")
+            if exp_st is not None and row.get("statusId") != exp_st:
+                errors.append(f"{dom}/EffectDef/{rec_id}.statusId: 기대 '{exp_st}', 실제 {row.get('statusId')!r}.")
+            if exp_cur is not None and row.get("curseCardId") != exp_cur:
+                errors.append(f"{dom}/EffectDef/{rec_id}.curseCardId: 기대 '{exp_cur}', 실제 {row.get('curseCardId')!r}.")
+            if exp_mfd is not None and row.get("minFinalDamage") != exp_mfd:
+                errors.append(f"{dom}/EffectDef/{rec_id}.minFinalDamage: 기대 {exp_mfd}, 실제 {row.get('minFinalDamage')!r}.")
+
     # RelicDef 검증
     for rec_id, (dom, row) in table_rows.get("RelicDef", {}).items():
         kind = row.get("kind")
         if kind not in ("Normal", "Boss"):
             errors.append(f"{dom}/RelicDef/{rec_id}.kind: Normal 또는 Boss여야 합니다.")
+        for bad_alias in UNAPPROVED_TARGET_ALIASES:
+            if bad_alias in row:
+                errors.append(f"{dom}/RelicDef/{rec_id}.{bad_alias}: 승인되지 않은 대상 별칭 필드 (FIX-05).")
+        if "effectIds" in row:
+            errors.append(f"{dom}/RelicDef/{rec_id}.effectIds: CardDef 전용 필드입니다.")
         pool_id = row.get("poolId")
         if not isinstance(pool_id, str) or not pool_id.strip():
             errors.append(f"{dom}/RelicDef/{rec_id}.poolId: 필수입니다.")
@@ -415,30 +542,38 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
         else:
             check_ref(dom, "RelicDef", rec_id, "effectId", eff_id, "Effect")
 
-        if "limitScope" in row or "limitCount" in row:
-            scope = row.get("limitScope")
-            if scope not in APPROVED_LIMIT_SCOPES:
-                errors.append(f"{dom}/RelicDef/{rec_id}.limitScope: 허용되지 않은 값 '{scope}'.")
-            elif scope != "None":
-                cnt = row.get("limitCount")
-                if isinstance(cnt, bool) or not isinstance(cnt, int) or cnt < 1:
-                    errors.append(f"{dom}/RelicDef/{rec_id}.limitCount: 1 이상 정수 필수.")
-                if not isinstance(row.get("successRule"), str) or not row["successRule"].strip():
-                    errors.append(f"{dom}/RelicDef/{rec_id}.successRule: 한도 있는 유물은 successRule 필수.")
-            elif "limitCount" in row:
-                errors.append(f"{dom}/RelicDef/{rec_id}.limitCount: limitScope=None이면 limitCount 금지.")
+        validate_limit_fields(dom, "RelicDef", rec_id, row, require_success=True)
 
+        parsed_floors = None
         if kind == "Boss":
             if "eligibleFloors" not in row:
                 errors.append(f"{dom}/RelicDef/{rec_id}.eligibleFloors: 보스 유물은 eligibleFloors(1~4층) 필수.")
             else:
-                validate_eligible_floors(dom, rec_id, row["eligibleFloors"], 1, 4)
+                parsed_floors = validate_eligible_floors(dom, rec_id, row["eligibleFloors"], 1, 4)
         elif "eligibleFloors" in row:
-            validate_eligible_floors(dom, rec_id, row["eligibleFloors"], 1, 5)
+            parsed_floors = validate_eligible_floors(dom, rec_id, row["eligibleFloors"], 1, 5)
 
         if isinstance(eff_id, str) and eff_id in effects:
             if effects[eff_id][1].get("kind") == "ShopRefreshFree" and row.get("limitScope") != "Visit":
                 errors.append(f"{dom}/RelicDef/{rec_id}.limitScope: ShopRefreshFree 유물은 Visit 한도 필수.")
+
+        # PM-CHECK-03 공식 유물 12종 RelicDef 의미 검증
+        if rec_id in OFFICIAL_RELIC_SPECS:
+            exp_rkind, exp_pool, exp_eff, _, _, _, _, _, _, exp_lscope, exp_lcnt, exp_srule, exp_floors, _, _, _ = OFFICIAL_RELIC_SPECS[rec_id]
+            if kind != exp_rkind:
+                errors.append(f"{dom}/RelicDef/{rec_id}.kind: 기대 '{exp_rkind}', 실제 '{kind}'.")
+            if pool_id != exp_pool:
+                errors.append(f"{dom}/RelicDef/{rec_id}.poolId: 기대 '{exp_pool}', 실제 '{pool_id}'.")
+            if eff_id != exp_eff:
+                errors.append(f"{dom}/RelicDef/{rec_id}.effectId: 1:1 기대 '{exp_eff}', 실제 '{eff_id}'.")
+            if row.get("limitScope") != exp_lscope:
+                errors.append(f"{dom}/RelicDef/{rec_id}.limitScope: 기대 '{exp_lscope}', 실제 {row.get('limitScope')!r}.")
+            if row.get("limitCount") != exp_lcnt:
+                errors.append(f"{dom}/RelicDef/{rec_id}.limitCount: 기대 {exp_lcnt}, 실제 {row.get('limitCount')!r}.")
+            if row.get("successRule") != exp_srule:
+                errors.append(f"{dom}/RelicDef/{rec_id}.successRule: 기대 '{exp_srule}', 실제 {row.get('successRule')!r}.")
+            if parsed_floors is not None and parsed_floors != exp_floors:
+                errors.append(f"{dom}/RelicDef/{rec_id}.eligibleFloors: 기대 {exp_floors}, 실제 {parsed_floors}.")
 
     # PoolDef 검증
     pool_entry_kinds = {"Card": "Card", "Relic": "Relic", "NodeBuff": "NodeBuff", "Event": "Event", "Enemy": "Enemy"}
@@ -464,10 +599,20 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
             seen_e.add(entry)
             check_ref(dom, "PoolDef", rec_id, f"entries[{i}]", entry, pool_entry_kinds[pkind])
 
+        if rec_id == "POOL.RELIC.NORMAL":
+            exp_norm = sorted(k for k, v in OFFICIAL_RELIC_SPECS.items() if v[0] == "Normal")
+            if sorted(seen_e) != exp_norm:
+                errors.append(f"{dom}/PoolDef/{rec_id}.entries: 공식 일반 유물 8종 불일치 (실제: {sorted(seen_e)}).")
+        elif rec_id == "POOL.RELIC.BOSS":
+            exp_boss = sorted(k for k, v in OFFICIAL_RELIC_SPECS.items() if v[0] == "Boss")
+            if sorted(seen_e) != exp_boss:
+                errors.append(f"{dom}/PoolDef/{rec_id}.entries: 공식 보스 유물 4종 불일치 (실제: {sorted(seen_e)}).")
+
     return {
         "ok": len(errors) == 0,
         "is_full_official_catalog": False,
         "note": "도메인 staging 검증 결과입니다. 16종 전체 OfficialCatalog 검증(IMP-044)을 대체하지 않습니다.",
+        "table_counts": {k: len(v) for k, v in sorted(table_rows.items())},
         "errors": errors,
         "pending_external_references": pending_externals,
         "resolved_internal_references": resolved_internal,

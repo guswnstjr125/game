@@ -33,20 +33,20 @@ def write_xlsx(path: pathlib.Path, sheets: dict[str, tuple[list[str], list[list]
 
 
 def valid_relics_sheets() -> dict[str, tuple[list[str], list[list]]]:
-    effect_headers = ["id", "displayName", "kind", "applicationMode", "amount", "statusId", "curseCardId", "minFinalDamage"]
+    effect_headers = ["id", "displayName", "kind", "applicationMode", "amount", "triggerEvent", "targetScope", "sourceFilter", "statusId", "curseCardId", "minFinalDamage"]
     effect_rows = [
-        ["EFF.RELIC.N01", "뼈 부적 효과", "Shield", "Grant", 4, None, None, None],
-        ["EFF.RELIC.N02", "메마른 샘 효과", "CrystalRefund", "Grant", 1, None, None, None],
-        ["EFF.RELIC.N03", "낡은 지도 효과", "Draw", "Grant", 1, None, None, None],
-        ["EFF.RELIC.N04", "가시 반지 효과", "DirectAttackModify", "ModifyDelta", 1, None, None, None],
-        ["EFF.RELIC.N05", "철 파편 효과", "Shield", "ModifyDelta", 1, None, None, None],
-        ["EFF.RELIC.N06", "독안개 병 효과", "ApplyStatus", "ModifyDelta", 1, "STATUS_POISON", None, None],
-        ["EFF.RELIC.N07", "재의 주머니 효과", "Draw", "Grant", 1, None, None, None],
-        ["EFF.RELIC.N08", "상점 인장 효과", "ShopRefreshFree", "Grant", 0, None, None, None],
-        ["EFF.RELIC.B01", "묘지 열쇠 효과", "IncomingFlatReduction", "ModifyDelta", 1, None, None, 1],
-        ["EFF.RELIC.B02", "해독 이끼 효과", "RemoveStatus", "Grant", 1, "STATUS_POISON", None, None],
-        ["EFF.RELIC.B03", "봉인 주머니 효과", "Exhaust", "Grant", 1, None, "CUR_001", None],
-        ["EFF.RELIC.B04", "왕관 파편 효과", "Shield", "Grant", 4, None, None, None],
+        ["EFF.RELIC.N01", "뼈 부적 효과", "Shield", "Grant", 4, "BattleStartAfterCrusadePressure", "Player", "System", None, None, None],
+        ["EFF.RELIC.N02", "메마른 샘 효과", "CrystalRefund", "Grant", 1, "CardCrystalPaidConfirmed", "PlayerCurrentTurnCrystal", "PaidCardCostGtZero", None, None, None],
+        ["EFF.RELIC.N03", "낡은 지도 효과", "Draw", "Grant", 1, "CardPlayConfirmed", "PlayerHand", "AnyConfirmedCardPlay", None, None, None],
+        ["EFF.RELIC.N04", "가시 반지 효과", "DirectAttackModify", "ModifyDelta", 1, "AllyDirectAttackBaseDamage", "AttackBaseDamage", "AllyDirectAttackOnly", None, None, None],
+        ["EFF.RELIC.N05", "철 파편 효과", "Shield", "ModifyDelta", 1, "CardShieldGrant", "PlayerOrFirstEligibleAlly", "CardSkillOrSummonOnly", None, None, None],
+        ["EFF.RELIC.N06", "독안개 병 효과", "ApplyStatus", "ModifyDelta", 1, "AllyPoisonGrant", "PoisonGrantEvent", "AllyPoisonSourceOnly", "STATUS_POISON", None, None],
+        ["EFF.RELIC.N07", "재의 주머니 효과", "Draw", "Grant", 1, "AllyDamageDeath", "PlayerHand", "DamageDeathNotSacrifice", None, None, None],
+        ["EFF.RELIC.N08", "상점 인장 효과", "ShopRefreshFree", "Grant", 0, "ShopRefresh", "UnsoldShopSlots", "OfficialShopVisit", None, None, None],
+        ["EFF.RELIC.B01", "묘지 열쇠 효과", "IncomingFlatReduction", "ModifyDelta", 1, "IncomingFormulaDamage", "PlayerOrAllyIncomingHit", "EnemyFormulaHitOnly", None, None, 1],
+        ["EFF.RELIC.B02", "해독 이끼 효과", "RemoveStatus", "Grant", 1, "BeforeAllyPoisonTick", "HighestPoisonAllyTieByOrder", "AllyPoisonStackGtZero", "STATUS_POISON", None, None],
+        ["EFF.RELIC.B03", "봉인 주머니 효과", "Exhaust", "Grant", 1, "BattleCreatedCurseEnterDiscard", "CreatedCurseCard", "BattleCreatedCur001Only", None, "CUR_001", None],
+        ["EFF.RELIC.B04", "왕관 파편 효과", "Shield", "Grant", 4, "BeforeEnemyAreaDamage", "Player", "EnemyAreaDamageAlivePlayer", None, None, None],
     ]
     relic_headers = ["id", "displayName", "kind", "poolId", "effectId", "limitScope", "limitCount", "successRule", "eligibleFloors"]
     relic_rows = [
@@ -126,6 +126,44 @@ class CatalogStagingTests(unittest.TestCase):
             rep3 = staging.validate_workbooks([wb_ok, wb_other])
             self.assertFalse(rep3["ok"])
             self.assertTrue(any("소유권 충돌" in e for e in rep3["errors"]))
+
+    def test_actual_relics_staging_workbook_matches_26_rows_and_external_refs(self):
+        actual = ROOT / "DarkLegion" / "CatalogStaging" / "relics.xlsx"
+        self.assertTrue(actual.is_file(), f"실제 relics.xlsx 부재: {actual}")
+        rep = staging.validate_workbooks([actual])
+        self.assertTrue(rep["ok"], rep["errors"])
+        self.assertFalse(rep["is_full_official_catalog"])
+        self.assertEqual(rep["table_counts"], {"EffectDef": 12, "PoolDef": 2, "RelicDef": 12})
+        self.assertEqual(rep["resolved_internal_references"], 36)
+        self.assertEqual(len(rep["pending_external_references"]), 3)
+
+    def test_all_rd18_appendix_ids_have_unique_ownership_across_17_domains(self):
+        reg = staging.load_official_registry()
+        self.assertEqual(len(staging.DOMAIN_SPECS), 17)
+        table_for_kind = {
+            "Class": "ClassDef", "Card": "CardDef", "AllyMonster": "AllyMonsterDef", "Token": "AllyMonsterDef",
+            "Enemy": "EnemyDef", "Encounter": "EncounterDef", "Status": "StatusDef", "FloorEffect": "FloorEffectDef",
+            "Relic": "RelicDef", "Effect": "EffectDef", "FusionRecipe": "FusionRecipeDef", "EvolutionPath": "EvolutionPathDef",
+            "Pool": "PoolDef", "Event": "EventDef", "MapSlotTemplate": "MapSlotTemplate", "NodeBuff": "NodeBuffDef",
+        }
+        for rec_id, kind in reg.items():
+            tbl = table_for_kind[kind]
+            owner = staging.resolve_row_owner(tbl, rec_id)
+            self.assertIsNotNone(owner, f"소유권 누락: {tbl}/{rec_id}")
+            self.assertIn(owner, staging.DOMAIN_SPECS)
+            self.assertIn(tbl, staging.DOMAIN_SPECS[owner][1])
+
+    def test_rejects_semantic_violations_on_n05_b01_and_cross_linked_effect(self):
+        with tempfile.TemporaryDirectory() as td:
+            s_amt = valid_relics_sheets()
+            s_amt["EffectDef"][1][4][4] = 2  # N05 amount=2 (wrong)
+            rep_amt = staging.validate_workbooks([write_xlsx(pathlib.Path(td) / "relics.xlsx", s_amt)])
+            self.assertFalse(rep_amt["ok"])
+
+            s_link = valid_relics_sheets()
+            s_link["RelicDef"][1][0][4] = "EFF.RELIC.N02"  # N01 -> N02 (wrong 1:1)
+            rep_link = staging.validate_workbooks([write_xlsx(pathlib.Path(td) / "relics.xlsx", s_link)])
+            self.assertFalse(rep_link["ok"])
 
 
 if __name__ == "__main__":

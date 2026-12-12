@@ -276,13 +276,20 @@ namespace DarkLegion.Core
                 {
                     TryReadRequiredInt(SchemaTableNames.EffectDef, id, row, "amount", 0, int.MaxValue, errors, out _);
                 }
+                string appMode = "Grant";
                 if (row.ContainsColumn("applicationMode"))
                 {
-                    if (TryReadNonEmptyOptionalString(SchemaTableNames.EffectDef, id, row, "applicationMode", errors, out string appMode)
-                        && !ApprovedApplicationModes.Contains(appMode))
+                    if (TryReadNonEmptyOptionalString(SchemaTableNames.EffectDef, id, row, "applicationMode", errors, out string parsedMode))
                     {
-                        errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "applicationMode", SchemaErrorKind.InvalidEnum, appMode,
-                            "허용되지 않은 applicationMode 열거형입니다 (Grant/ModifyDelta, RD-18 §16.3)."));
+                        if (!ApprovedApplicationModes.Contains(parsedMode))
+                        {
+                            errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "applicationMode", SchemaErrorKind.InvalidEnum, parsedMode,
+                                "허용되지 않은 applicationMode 열거형입니다 (Grant/ModifyDelta, RD-18 §16.3)."));
+                        }
+                        else
+                        {
+                            appMode = parsedMode;
+                        }
                     }
                 }
                 if (row.ContainsColumn("minFinalDamage"))
@@ -300,6 +307,24 @@ namespace DarkLegion.Core
                 if (row.ContainsColumn("sourceFilter"))
                 {
                     TryReadNonEmptyOptionalString(SchemaTableNames.EffectDef, id, row, "sourceFilter", errors, out _);
+                }
+                if (kinds.TryGetValue(id, out string effKindForRules))
+                {
+                    if (effKindForRules == "IncomingFlatReduction" && !row.ContainsColumn("minFinalDamage"))
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "minFinalDamage", SchemaErrorKind.MissingRequiredField, "",
+                            "IncomingFlatReduction 효과는 최소 피해 하한(minFinalDamage >= 1)이 필수입니다 (RD-17 B01, RD-18 §16.3)."));
+                    }
+                    if (id == "EFF.RELIC.N05" && (effKindForRules != "Shield" || appMode != "ModifyDelta"))
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "applicationMode", SchemaErrorKind.RuleInvariantViolation, $"{effKindForRules}/{appMode}",
+                            "EFF.RELIC.N05(철 파편)는 Shield + ModifyDelta로 증분 수정 의미를 보존해야 합니다 (RD-18 §16.3)."));
+                    }
+                    if (id == "EFF.RELIC.N06" && (effKindForRules != "ApplyStatus" || appMode != "ModifyDelta"))
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "applicationMode", SchemaErrorKind.RuleInvariantViolation, $"{effKindForRules}/{appMode}",
+                            "EFF.RELIC.N06(독안개 병)는 ApplyStatus + ModifyDelta로 증분 수정 의미를 보존해야 합니다 (RD-18 §16.3)."));
+                    }
                 }
 
                 if (row.ContainsColumn("statusId"))
@@ -597,6 +622,16 @@ namespace DarkLegion.Core
                 }
 
                 ValidateLimitFields(SchemaTableNames.RelicDef, id, row, errors, requireSuccessRuleWhenLimited: true);
+                if (row.TryGetRaw("effectId", out object rawEffId) && rawEffId is string linkedEffId
+                    && effectKinds.TryGetValue(linkedEffId, out string linkedEffKind)
+                    && linkedEffKind == "ShopRefreshFree")
+                {
+                    if (!row.TryGetRaw("limitScope", out object rawScope) || !(rawScope is string scopeStr) || scopeStr != "Visit")
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "limitScope", SchemaErrorKind.RuleInvariantViolation, rawScope?.ToString() ?? "",
+                            "ShopRefreshFree 유물은 limitScope=Visit이어야 합니다 (RD-17 N08, RD-18 §16.3)."));
+                    }
+                }
                 DataSchemaContentRules.ValidateRelicContent(id, row, effectKinds, errors);
             }
         }

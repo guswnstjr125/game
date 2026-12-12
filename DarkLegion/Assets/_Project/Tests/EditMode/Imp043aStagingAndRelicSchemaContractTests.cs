@@ -336,6 +336,96 @@ namespace DarkLegion.Tests.EditMode
             }
         }
 
+        // =========================================================================
+        // 4. PM-CHECK-01~03 추가 계약 검증 (검증기 일치 · 17도메인 소유권 · 12종 의미 검증)
+        // =========================================================================
+
+        [Test]
+        public void PmCheck01And02_ParityBetweenStagingAndFullValidator_And17DomainRowOwnershipCoverage()
+        {
+            // 1) PM-CHECK-01: 전체 DataSchemaValidator도 IncomingFlatReduction minFinalDamage 누락, ShopRefreshFree 비-Visit, N05/N06 Grant 오표기를 거부
+            var badFullB01 = DataSchemaValidationTests.BuildValidFullCatalogRows();
+            badFullB01[SchemaTableNames.EffectDef].Add(Row(("id", "EFF.RELIC.B01"), ("displayName", "묘지 열쇠 효과"), ("kind", "IncomingFlatReduction"), ("applicationMode", "ModifyDelta"), ("amount", 1.0)));
+            Assert.IsFalse(DataSchemaValidator.Validate(ToGameData(badFullB01)).IsValid, "전체 검증에서도 IncomingFlatReduction은 minFinalDamage 필수");
+
+            var badFullN05 = DataSchemaValidationTests.BuildValidFullCatalogRows();
+            badFullN05[SchemaTableNames.EffectDef].Add(Row(("id", "EFF.RELIC.N05"), ("displayName", "철 파편 효과"), ("kind", "Shield"), ("applicationMode", "Grant"), ("amount", 1.0)));
+            Assert.IsFalse(DataSchemaValidator.Validate(ToGameData(badFullN05)).IsValid, "전체 검증에서도 EFF.RELIC.N05는 ModifyDelta 필수");
+
+            var badFullN08 = DataSchemaValidationTests.BuildValidFullCatalogRows();
+            badFullN08[SchemaTableNames.EffectDef].Add(Row(("id", "EFF.RELIC.N08"), ("displayName", "상점 인장 효과"), ("kind", "ShopRefreshFree"), ("amount", 0.0)));
+            badFullN08[SchemaTableNames.RelicDef][7] = Row(("id", "RD17-N08"), ("displayName", "상점 인장"), ("kind", "Normal"), ("poolId", "POOL.RELIC.NORMAL"), ("effectId", "EFF.RELIC.N08"), ("limitScope", "Combat"), ("limitCount", 1.0), ("successRule", "ShopRefreshExecuted"));
+            Assert.IsFalse(DataSchemaValidator.Validate(ToGameData(badFullN08)).IsValid, "전체 검증에서도 ShopRefreshFree 유물은 Visit 한도 필수");
+
+            // staging도 DataSchemaContentRules 금지 별칭(target) 및 effectIds를 동일하게 거부
+            var reg = BuildOfficialRegistryFixture();
+            var (rAlias, eAlias, pAlias) = BuildOfficial12RelicFixtureRows();
+            rAlias[0] = Row(("id", "RD17-N01"), ("displayName", "뼈 부적"), ("kind", "Normal"), ("poolId", "POOL.RELIC.NORMAL"), ("effectId", "EFF.RELIC.N01"), ("limitScope", "Combat"), ("limitCount", 1.0), ("successRule", "ActualShieldGainAtLeastOne"), ("eligibleFloors", IntArr(1, 2, 3, 4, 5)), ("target", "Ally"));
+            var aliasRes = CatalogStagingValidator.Validate(new[] { new CatalogStagingDocument("relics.xlsx", new Dictionary<string, IReadOnlyList<DataRow>> { [SchemaTableNames.RelicDef] = rAlias, [SchemaTableNames.EffectDef] = eAlias, [SchemaTableNames.PoolDef] = pAlias }) }, reg);
+            Assert.IsFalse(aliasRes.IsValid);
+            Assert.IsTrue(aliasRes.Errors.Any(e => e.Field == "target" && e.ErrorKind == SchemaErrorKind.ForbiddenField));
+
+            // 2) PM-CHECK-02: MS-05 17개 콘텐츠 Issue 도메인 고유성 및 공유 테이블 행 단위 단일 소유권
+            Assert.AreEqual(17, CatalogStagingValidator.DomainSpecs.Count);
+            Assert.AreEqual(17, CatalogStagingValidator.DomainSpecs.Values.Select(s => s.IssueId).Distinct(StringComparer.Ordinal).Count());
+            Assert.AreEqual("classes.xlsx", CatalogStagingValidator.ResolveRowOwnerDomain(SchemaTableNames.CardDef, "RD15_C_NEC_SM01"));
+            Assert.AreEqual("classes.xlsx", CatalogStagingValidator.ResolveRowOwnerDomain(SchemaTableNames.CardDef, "RD15_C_COM_SS01"));
+            Assert.AreEqual("cards-nec.xlsx", CatalogStagingValidator.ResolveRowOwnerDomain(SchemaTableNames.CardDef, "RD15_C_NEC_NM01"));
+            Assert.AreEqual("cards-common.xlsx", CatalogStagingValidator.ResolveRowOwnerDomain(SchemaTableNames.CardDef, "CUR_001"));
+            Assert.AreEqual("classes.xlsx", CatalogStagingValidator.ResolveRowOwnerDomain(SchemaTableNames.EffectDef, "EFF.NEC.BLOOD_MARK"));
+            Assert.AreEqual("cards-nec.xlsx", CatalogStagingValidator.ResolveRowOwnerDomain(SchemaTableNames.EffectDef, "EFF.NEC.SK01"));
+            Assert.AreEqual("cards-common.xlsx", CatalogStagingValidator.ResolveRowOwnerDomain(SchemaTableNames.EffectDef, "EFF.CUR_001"));
+            Assert.AreEqual("monsters-nec.xlsx", CatalogStagingValidator.ResolveRowOwnerDomain(SchemaTableNames.AllyMonsterDef, "RD15_M_NEC_TK01"));
+            Assert.AreEqual("monsters-common.xlsx", CatalogStagingValidator.ResolveRowOwnerDomain(SchemaTableNames.AllyMonsterDef, "RD15_M_G01"));
+            Assert.AreEqual("enemies.xlsx", CatalogStagingValidator.ResolveRowOwnerDomain(SchemaTableNames.EnemyDef, "RD16-N11"));
+            Assert.AreEqual("enemies.xlsx", CatalogStagingValidator.ResolveRowOwnerDomain(SchemaTableNames.EnemyDef, "RD16-L1"));
+            Assert.AreEqual("bosses.xlsx", CatalogStagingValidator.ResolveRowOwnerDomain(SchemaTableNames.EnemyDef, "RD16-B1"));
+            Assert.AreEqual("relics.xlsx", CatalogStagingValidator.ResolveRowOwnerDomain(SchemaTableNames.RelicDef, "RD17-N05"));
+            Assert.AreEqual("relics.xlsx", CatalogStagingValidator.ResolveRowOwnerDomain(SchemaTableNames.EffectDef, "EFF.RELIC.B01"));
+            Assert.AreEqual("relics.xlsx", CatalogStagingValidator.ResolveRowOwnerDomain(SchemaTableNames.PoolDef, "POOL.RELIC.BOSS"));
+        }
+
+        [Test]
+        public void PmCheck03_RelicSemanticValidation_RejectsWrongAmount_CrossLinkedEffect_WrongTrigger_WrongBossFloors_AndCrossChannelPool()
+        {
+            var reg = BuildOfficialRegistryFixture();
+
+            // 1) N05 잘못된 효과량(amount=2) 거부
+            var (r1, e1, p1) = BuildOfficial12RelicFixtureRows();
+            e1[4] = Row(("id", "EFF.RELIC.N05"), ("displayName", "철 파편 효과"), ("kind", "Shield"), ("applicationMode", "ModifyDelta"), ("amount", 2.0), ("triggerEvent", "CardShieldGrant"), ("targetScope", "PlayerOrFirstEligibleAlly"), ("sourceFilter", "CardSkillOrSummonOnly"));
+            var badAmt = CatalogStagingValidator.Validate(new[] { new CatalogStagingDocument("relics.xlsx", new Dictionary<string, IReadOnlyList<DataRow>> { [SchemaTableNames.RelicDef] = r1, [SchemaTableNames.EffectDef] = e1, [SchemaTableNames.PoolDef] = p1 }) }, reg);
+            Assert.IsFalse(badAmt.IsValid);
+            Assert.IsTrue(badAmt.Errors.Any(e => e.RecordId == "EFF.RELIC.N05" && e.Field == "amount"));
+
+            // 2) 유물↔EffectDef 1:1 대응 교차 오류(RD17-N01 -> EFF.RELIC.N02) 거부
+            var (r2, e2, p2) = BuildOfficial12RelicFixtureRows();
+            r2[0] = Row(("id", "RD17-N01"), ("displayName", "뼈 부적"), ("kind", "Normal"), ("poolId", "POOL.RELIC.NORMAL"), ("effectId", "EFF.RELIC.N02"), ("limitScope", "Combat"), ("limitCount", 1.0), ("successRule", "ActualShieldGainAtLeastOne"), ("eligibleFloors", IntArr(1, 2, 3, 4, 5)));
+            var badLink = CatalogStagingValidator.Validate(new[] { new CatalogStagingDocument("relics.xlsx", new Dictionary<string, IReadOnlyList<DataRow>> { [SchemaTableNames.RelicDef] = r2, [SchemaTableNames.EffectDef] = e2, [SchemaTableNames.PoolDef] = p2 }) }, reg);
+            Assert.IsFalse(badLink.IsValid);
+            Assert.IsTrue(badLink.Errors.Any(e => e.RecordId == "RD17-N01" && e.Field == "effectId"));
+
+            // 3) 잘못된 발동 조건(triggerEvent) 거부
+            var (r3, e3, p3) = BuildOfficial12RelicFixtureRows();
+            e3[8] = Row(("id", "EFF.RELIC.B01"), ("displayName", "묘지 열쇠 효과"), ("kind", "IncomingFlatReduction"), ("applicationMode", "ModifyDelta"), ("amount", 1.0), ("minFinalDamage", 1.0), ("triggerEvent", "WrongTrigger"), ("targetScope", "PlayerOrAllyIncomingHit"), ("sourceFilter", "EnemyFormulaHitOnly"));
+            var badTrig = CatalogStagingValidator.Validate(new[] { new CatalogStagingDocument("relics.xlsx", new Dictionary<string, IReadOnlyList<DataRow>> { [SchemaTableNames.RelicDef] = r3, [SchemaTableNames.EffectDef] = e3, [SchemaTableNames.PoolDef] = p3 }) }, reg);
+            Assert.IsFalse(badTrig.IsValid);
+            Assert.IsTrue(badTrig.Errors.Any(e => e.RecordId == "EFF.RELIC.B01" && e.Field == "triggerEvent"));
+
+            // 4) 잘못된 보스 층별 자격(B02에 2층 포함 [1,2]) 거부
+            var (r4, e4, p4) = BuildOfficial12RelicFixtureRows();
+            r4[9] = Row(("id", "RD17-B02"), ("displayName", "해독 이끼"), ("kind", "Boss"), ("poolId", "POOL.RELIC.BOSS"), ("effectId", "EFF.RELIC.B02"), ("limitScope", "Combat"), ("limitCount", 1.0), ("successRule", "ActualPoisonReducedByOne"), ("eligibleFloors", IntArr(1, 2)));
+            var badBossFl = CatalogStagingValidator.Validate(new[] { new CatalogStagingDocument("relics.xlsx", new Dictionary<string, IReadOnlyList<DataRow>> { [SchemaTableNames.RelicDef] = r4, [SchemaTableNames.EffectDef] = e4, [SchemaTableNames.PoolDef] = p4 }) }, reg);
+            Assert.IsFalse(badBossFl.IsValid);
+            Assert.IsTrue(badBossFl.Errors.Any(e => e.RecordId == "RD17-B02" && e.Field == "eligibleFloors"));
+
+            // 5) 일반·보스 풀 교차 참조(POOL.RELIC.BOSS에 RD17-N01 혼입) 거부
+            var (r5, e5, p5) = BuildOfficial12RelicFixtureRows();
+            p5[1] = Row(("id", "POOL.RELIC.BOSS"), ("displayName", "보스 유물 풀"), ("kind", "Relic"), ("entries", StrArr("RD17-B01", "RD17-B02", "RD17-B03", "RD17-B04", "RD17-N01")));
+            var badPool = CatalogStagingValidator.Validate(new[] { new CatalogStagingDocument("relics.xlsx", new Dictionary<string, IReadOnlyList<DataRow>> { [SchemaTableNames.RelicDef] = r5, [SchemaTableNames.EffectDef] = e5, [SchemaTableNames.PoolDef] = p5 }) }, reg);
+            Assert.IsFalse(badPool.IsValid);
+            Assert.IsTrue(badPool.Errors.Any(e => e.Table == SchemaTableNames.PoolDef && e.RecordId == "POOL.RELIC.BOSS" && e.Field == "entries"));
+        }
+
         private static GameData ToGameData(Dictionary<string, List<DataRow>> tables)
         {
             var sheets = tables.Select(kv => new DataSheet(kv.Key, "test", kv.Value)).ToArray();
