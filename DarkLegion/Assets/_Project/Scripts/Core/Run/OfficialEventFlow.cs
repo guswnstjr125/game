@@ -302,15 +302,43 @@ namespace DarkLegion.Core
 
         public static OfficialEventResult ApplySpecialBattleVictory(RunState run, GameDataLoadResult data, string runId, string nodeId, int? cardIndex, bool skipCard, OfficialSpecialBattleResult result)
         {
+            return ApplySpecialBattleVictory(run, data, runId, nodeId, cardIndex, skipCard, result, null);
+        }
+
+        /// <summary>
+        /// 특수 이벤트 전투 보상은 <see cref="BattleRewards"/>가 단일 지급한다.
+        /// 실제 승리는 정산 완료된 <see cref="BattleContext"/>로 확인한다.
+        /// 특수 전투 실행 ID 발급과 전투 엔진 연결은 IMP-076 책임이다.
+        /// </summary>
+        public static OfficialEventResult ApplySpecialBattleVictory(RunState run, GameDataLoadResult data, string runId, string nodeId, int? cardIndex, bool skipCard, OfficialSpecialBattleResult result, BattleContext settledBattle)
+        {
             var fail = Guard(run, data, runId, nodeId, true);
             if (fail != null) return fail;
             if (!Book(run).Sessions.TryGetValue(nodeId, out var session)) return Fail("not entered");
+            if (run.TryGetFixedBattleReward(nodeId, out var confirmedOffer)
+                && confirmedOffer.Confirmed
+                && confirmedOffer.IsSpecialEventReward
+                && string.Equals(confirmedOffer.BattleExecutionId, session.BattleExecutionId, StringComparison.Ordinal))
+            {
+                session.BattleRewardsDone = true;
+                session.BattlePending = false;
+                session.Resolved = true;
+                return Fail("already confirmed");
+            }
+            if (!string.IsNullOrWhiteSpace(session.BattleExecutionId) && run.HasConfirmedBattleExecution(session.BattleExecutionId))
+            {
+                session.BattleRewardsDone = true;
+                session.BattlePending = false;
+                session.Resolved = true;
+                return Fail("already confirmed");
+            }
             if (!session.BattlePending || session.BattleRewardsDone || !run.HasPendingForcedBattle(nodeId)) return Fail("no pending battle");
             if (result == null || result.Outcome != OfficialSpecialBattleOutcome.Victory) return Fail("victory required");
             if (!string.Equals(result.RunId, run.RunId, StringComparison.Ordinal) || !string.Equals(result.NodeId, nodeId, StringComparison.Ordinal))
                 return Fail("result id");
             if (!string.Equals(result.EncounterId, session.EncounterId, StringComparison.Ordinal) || !string.Equals(result.ExecutionId, session.BattleExecutionId, StringComparison.Ordinal))
                 return Fail("result execution");
+            if (!IsSettledVictory(run, nodeId, settledBattle)) return Fail("settled victory required");
             if (run.HasConfirmedNodeEffect(nodeId)) return Fail("already confirmed");
             if (!skipCard && !cardIndex.HasValue)
             {
@@ -320,16 +348,65 @@ namespace DarkLegion.Core
                 return waiting;
             }
             if (!skipCard && (cardIndex.Value < 0 || cardIndex.Value >= session.VictoryCards.Count)) return Fail("invalid card");
-            if (!skipCard) run.AddCard(session.VictoryCards[cardIndex.Value]);
-            int[] gold = { 8, 12, 16, 20, 24 };
-            run.Gold += gold[Math.Max(0, Math.Min(4, run.Floor - 1))];
-            run.CurrentHp = Math.Min(run.MaxHp, run.CurrentHp + 3);
+            if (!EligibleVictoryCards(run, data, session.VictoryCards)) return Fail("reward candidates");
+
+            int gold = BattleRewardEconomy.GoldFor(BattleRewardKind.SpecialEventBattle, run.Floor);
+            int heal = BattleRewardEconomy.VictoryHealRequestFor(BattleRewardKind.SpecialEventBattle, run.Floor);
+            if (!BattleRewards.TryRegisterFixedSpecialEventReward(
+                run,
+                run.RunId,
+                nodeId,
+                session.EventId,
+                session.BattleExecutionId,
+                BattleOutcome.Victory,
+                session.VictoryCards,
+                out var offer,
+                out _,
+                gold,
+                heal))
+                return Fail("reward register");
+
+            int? chosen = skipCard ? (int?)null : cardIndex;
+            if (!BattleRewards.TryConfirm(run, run.RunId, offer, chosen, null, out _))
+                return Fail("reward confirm");
+
             session.BattleRewardsDone = true;
             session.BattlePending = false;
             session.Resolved = true;
-            run.ClearPendingForcedBattle(nodeId);
-            RunProgression.RecordProductEffectConfirmation(run, nodeId, "Event:" + nodeId + ":" + session.EventId + ":Battle", "Event");
             return ViewOf(run, session, true);
+        }
+
+        private static bool IsSettledVictory(RunState run, string nodeId, BattleContext settledBattle)
+        {
+            if (settledBattle == null
+                || settledBattle.IsAbandoned
+                || settledBattle.Queue.EmergencyStopped
+                || settledBattle.Outcome != BattleOutcome.Victory
+                || !settledBattle.RunSettlementApplied)
+                return false;
+            string battleRunId = settledBattle.SessionId.RunId.Value;
+            if (string.IsNullOrWhiteSpace(battleRunId) || !string.Equals(run.RunId, battleRunId, StringComparison.Ordinal))
+                return false;
+            if (settledBattle.BattleFloor != run.Floor
+                || !string.Equals(settledBattle.BattleNodeId, nodeId, StringComparison.Ordinal))
+                return false;
+            return true;
+        }
+
+        private static bool EligibleVictoryCards(RunState run, GameDataLoadResult data, IReadOnlyList<string> cards)
+        {
+            if (cards == null || cards.Count != BattleRewards.RequiredCardChoiceCount) return false;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < cards.Count; i++)
+            {
+                string id = cards[i];
+                if (string.IsNullOrWhiteSpace(id) || !seen.Add(id)) return false;
+                if (TopIds.Contains(id) || OfficialTopCardIds.IsAnyOfficialTop(id)) return false;
+                var card = data.Cards.Get(id);
+                if (card == null || card.Type == CardType.Curse) return false;
+                if (!string.Equals(card.Class, run.StartClass, StringComparison.Ordinal)) return false;
+            }
+            return true;
         }
 
         public static OfficialEventResult NotifySpecialBattleAbort(RunState run, GameDataLoadResult data, string runId, string nodeId)
@@ -804,7 +881,7 @@ namespace DarkLegion.Core
                 Ok = ok,
                 EventId = session.EventId,
                 Generation = session.Generation,
-                CardChoices = new List<string>(session.Option1Cards),
+                CardChoices = new List<string>(session.BattlePending ? session.VictoryCards : session.Option1Cards),
                 AltarBuffOption1 = session.AltarBuff1,
                 AltarBuffOption2 = session.AltarBuff2,
                 EncounterId = session.EncounterId,

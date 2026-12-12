@@ -529,16 +529,35 @@ namespace DarkLegion.Tests.EditMode
             };
             Assert.IsFalse(OfficialEventFlow.ApplySpecialBattleVictory(battle, _data, battle.RunId, battle.CurrentNodeId, null, true).Ok);
             Assert.AreEqual(gold, battle.Gold);
-            var win = OfficialEventFlow.ApplySpecialBattleVictory(battle, _data, battle.RunId, battle.CurrentNodeId, null, true, victory);
+            var settled = SettleVictory(battle);
+            var win = OfficialEventFlow.ApplySpecialBattleVictory(battle, _data, battle.RunId, battle.CurrentNodeId, null, true, victory, settled);
             Assert.IsTrue(win.Ok, win.Reason);
             Assert.AreEqual(gold + 8, battle.Gold);
             Assert.AreEqual(deck, battle.Deck.Count);
             Assert.IsFalse(OfficialEventFlow.HasPendingSpecialBattle(battle, battle.CurrentNodeId));
             Assert.IsTrue(battle.HasConfirmedNodeEffect(battle.CurrentNodeId));
-            Assert.IsFalse(OfficialEventFlow.ApplySpecialBattleVictory(battle, _data, battle.RunId, battle.CurrentNodeId, null, true, victory).Ok);
+            Assert.IsFalse(OfficialEventFlow.ApplySpecialBattleVictory(battle, _data, battle.RunId, battle.CurrentNodeId, null, true, victory, settled).Ok);
             Assert.AreEqual(gold + 8, battle.Gold);
             Assert.IsTrue(RunProgression.TryCompleteNode(battle, battle.RunId, battle.CurrentNodeId, out var complete), "complete after reward");
             Assert.IsTrue(complete != null);
+        }
+
+        private BattleContext SettleVictory(RunState run)
+        {
+            var battle = RunBattle.StartForced(run, _data);
+            int guard = 0;
+            while (battle.Outcome == BattleOutcome.None && guard++ < 40)
+            {
+                var alive = battle.Enemies.ToArray();
+                if (alive.Length == 0) break;
+                foreach (var enemy in alive)
+                    battle.Queue.EnqueueMain(new DamageAction { Source = battle.Player, Target = enemy, BaseDamage = enemy.CurrentHP + enemy.Shield + 999, IsStatusTick = true });
+                battle.Queue.Process();
+                battle.EvaluateOutcome();
+            }
+            Assert.AreEqual(BattleOutcome.Victory, battle.Outcome);
+            RunBattle.Finish(run, battle);
+            return battle;
         }
 
         [Test]

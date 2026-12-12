@@ -283,12 +283,13 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(OfficialEventFlow.ApplySpecialBattleVictory(battle, _data, battle.RunId, battle.CurrentNodeId, null, true).Ok);
             Assert.AreEqual(gold, battle.Gold);
 
+            var unfinished = RunBattle.StartForced(battle, _data);
             var defeat = Victory(battle, view, OfficialSpecialBattleOutcome.Defeat);
-            Assert.IsFalse(OfficialEventFlow.ApplySpecialBattleVictory(battle, _data, battle.RunId, battle.CurrentNodeId, null, true, defeat).Ok);
+            Assert.IsFalse(OfficialEventFlow.ApplySpecialBattleVictory(battle, _data, battle.RunId, battle.CurrentNodeId, null, true, defeat, unfinished).Ok);
             var incomplete = Victory(battle, view, OfficialSpecialBattleOutcome.Incomplete);
-            Assert.IsFalse(OfficialEventFlow.ApplySpecialBattleVictory(battle, _data, battle.RunId, battle.CurrentNodeId, null, true, incomplete).Ok);
+            Assert.IsFalse(OfficialEventFlow.ApplySpecialBattleVictory(battle, _data, battle.RunId, battle.CurrentNodeId, null, true, incomplete, unfinished).Ok);
             var aborted = Victory(battle, view, OfficialSpecialBattleOutcome.Aborted);
-            Assert.IsFalse(OfficialEventFlow.ApplySpecialBattleVictory(battle, _data, battle.RunId, battle.CurrentNodeId, null, true, aborted).Ok);
+            Assert.IsFalse(OfficialEventFlow.ApplySpecialBattleVictory(battle, _data, battle.RunId, battle.CurrentNodeId, null, true, aborted, unfinished).Ok);
             Assert.IsTrue(OfficialEventFlow.NotifySpecialBattleAbort(battle, _data, battle.RunId, battle.CurrentNodeId).Ok);
             Assert.IsTrue(OfficialEventFlow.HasPendingSpecialBattle(battle, battle.CurrentNodeId));
             Assert.AreEqual(gold, battle.Gold);
@@ -310,13 +311,35 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(OfficialEventFlow.HasPendingSpecialBattle(battle, battle.CurrentNodeId));
 
             var win = Victory(battle, view, OfficialSpecialBattleOutcome.Victory);
-            Assert.IsTrue(OfficialEventFlow.ApplySpecialBattleVictory(battle, _data, battle.RunId, battle.CurrentNodeId, null, true, win).Ok);
+            Assert.IsFalse(OfficialEventFlow.ApplySpecialBattleVictory(battle, _data, battle.RunId, battle.CurrentNodeId, null, true, win).Ok);
+            Assert.AreEqual(gold, battle.Gold);
+            var settled = SettleVictory(battle);
+            int hpAfterSettle = battle.CurrentHp;
+            Assert.IsTrue(OfficialEventFlow.ApplySpecialBattleVictory(battle, _data, battle.RunId, battle.CurrentNodeId, null, true, win, settled).Ok);
             Assert.AreEqual(gold + 8, battle.Gold);
-            Assert.AreEqual(Math.Min(battle.MaxHp, hp + 3), battle.CurrentHp);
+            Assert.AreEqual(Math.Min(battle.MaxHp, hpAfterSettle + 3), battle.CurrentHp);
             Assert.IsFalse(OfficialEventFlow.HasPendingSpecialBattle(battle, battle.CurrentNodeId));
             Assert.IsTrue(battle.HasConfirmedNodeEffect(battle.CurrentNodeId));
             Assert.IsFalse(OfficialEventFlow.ApplySpecialBattleVictory(battle, _data, battle.RunId, battle.CurrentNodeId, null, true, win).Ok);
             Assert.AreEqual(gold + 8, battle.Gold);
+        }
+
+        private BattleContext SettleVictory(RunState run)
+        {
+            var battle = RunBattle.StartForced(run, _data);
+            int guard = 0;
+            while (battle.Outcome == BattleOutcome.None && guard++ < 40)
+            {
+                var alive = battle.Enemies.ToArray();
+                if (alive.Length == 0) break;
+                foreach (var enemy in alive)
+                    battle.Queue.EnqueueMain(new DamageAction { Source = battle.Player, Target = enemy, BaseDamage = enemy.CurrentHP + enemy.Shield + 999, IsStatusTick = true });
+                battle.Queue.Process();
+                battle.EvaluateOutcome();
+            }
+            Assert.AreEqual(BattleOutcome.Victory, battle.Outcome);
+            RunBattle.Finish(run, battle);
+            return battle;
         }
 
         private static OfficialSpecialBattleResult Victory(RunState run, OfficialEventResult view, OfficialSpecialBattleOutcome outcome)
