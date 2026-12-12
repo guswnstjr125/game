@@ -24,7 +24,8 @@ namespace DarkLegion.Tests.EditMode
         /// <summary>
         /// 승인된 테스트 데이터(레거시 `DarkLegion/DesignData` export, StageOneBattleSim과 같은 원본)에
         /// 3층 TOP 필수 보상의 공식 카드 ID 12개를 <b>전투 적재용 테스트 대역</b>으로만 더한다.
-        /// TOP 카드의 실제 내용은 MS-05 공식 카탈로그(IMP-044) 책임이며, 이 대역은 공식 콘텐츠로 등록하지 않는다.
+        /// TOP 카드의 실제 정의는 IMP-039A~D와 관련 몬스터 데이터 작업, 전체 카탈로그 통합은 IMP-044 책임이다.
+        /// 이 대역은 이 테스트의 메모리 안에만 있고 공식 콘텐츠·런타임 데이터로 등록하지 않는다.
         /// 대역이 없으면 TOP 카드를 받은 뒤 4·5층 전투가 카드 정의를 찾지 못한다.
         /// </summary>
         private static GameDataLoadResult DataWithTopStandIns()
@@ -309,6 +310,71 @@ namespace DarkLegion.Tests.EditMode
             CollectionAssert.AreEqual(new[] { 1, 2, 3, 4 }, receipt.RecordDiff.NormallyCompletedFloors.ToArray());
             CollectionAssert.AreEqual(new[] { "ACH_CLEAR_F1" }, receipt.NewAchievementIds.ToArray(), "F5는 정상 승리만");
             Assert.IsEmpty(receipt.NewUnlockIds);
+        }
+
+        private static void KillAll(BattleContext ctx, string tag)
+        {
+            for (int wave = 0; wave < 4 && ctx.Outcome == BattleOutcome.None; wave++)
+            {
+                ctx.ExecuteJudgment(new JudgmentInputRecord(tag + ":" + wave, ctx.Player.EntityId),
+                    c => { foreach (var e in c.Enemies.Where(x => !x.IsDead).ToList()) c.Queue.EnqueueMain(new DamageAction { Source = c.Player, Target = e, BaseDamage = 9999, IgnoreShield = true, IgnoreDefense = true }); },
+                    JudgmentInputKind.System);
+                if (ctx.Outcome == BattleOutcome.None) { ctx.StartPlayerTurn(); ctx.EndPlayerTurn(); }
+            }
+            Assert.AreEqual(BattleOutcome.Victory, ctx.Outcome, tag);
+        }
+
+        private RunState RunAtFinalBoss(PlayerProfile profile, RunSettlementLedger ledger, string runId)
+        {
+            var run = StartFromProfile(profile, "NEC", runId, 35001L, ledger);
+            var log = new RunLog();
+            while (!(run.Floor == run.LastFloor && run.Node == RunMap.NodesPerFloor)) PlayNode(run, log);
+            return run;
+        }
+
+        [Test]
+        public void C02_FinalBossEffect_OnlyFromTheLatestSessionOfThisRunAndNode_AndOnce()
+        {
+            var ledger = new RunSettlementLedger();
+            var run = RunAtFinalBoss(PlayerProfile.New(), ledger, "RUN-035-C2");
+            var other = RunAtFinalBoss(PlayerProfile.New(), new RunSettlementLedger(), "RUN-035-C2-OTHER");
+
+            // 다른 런의 최종 보스 세션: 이 런에 효과 ① 없음
+            var foreign = RunBattle.Start(other, _data);
+            KillAll(foreign, "Imp035Foreign");
+            RunBattle.Finish(run, foreign);
+            Assert.IsFalse(run.HasConfirmedNodeEffect("F5-N9"), "다른 런 세션");
+
+            // 같은 노드의 이전 세션: 새 세션이 열린 뒤에는 효과 ① 없음
+            var stale = RunBattle.Start(run, _data);
+            var current = RunBattle.Start(run, _data);
+            KillAll(stale, "Imp035Stale");
+            RunBattle.Finish(run, stale);
+            Assert.IsFalse(run.HasConfirmedNodeEffect("F5-N9"), "이전 전투 세션");
+
+            // 현재 세션 정상 승리: 1회 기록, 중복 Finish는 무변경
+            KillAll(current, "Imp035Current");
+            RunBattle.Finish(run, current);
+            Assert.IsTrue(run.TryGetConfirmedNodeEffect("F5-N9", out var conf));
+            RunBattle.Finish(run, current);
+            Assert.IsTrue(run.TryGetConfirmedNodeEffect("F5-N9", out var again));
+            Assert.AreSame(conf, again, "중복 Finish");
+            Assert.IsTrue(RunFlow.TryCompleteNode(run, run.RunId, "F5-N9", out _));
+            Assert.AreEqual(RunOutcome.Victory, run.Outcome);
+        }
+
+        [Test]
+        public void C03_NonFinalBossAndNonBossVictories_DoNotConfirmEffectFromSettlementAlone()
+        {
+            var run = StartFromProfile(PlayerProfile.New(), "NEC", "RUN-035-C3", 35001L, new RunSettlementLedger());
+            var log = new RunLog();
+            while (!(run.Floor == 1 && run.Node == RunMap.NodesPerFloor)) PlayNode(run, log);
+            var boss1 = RunBattle.Start(run, _data);
+            KillAll(boss1, "Imp035Boss1");
+            RunBattle.Finish(run, boss1);
+            Assert.IsFalse(run.HasConfirmedNodeEffect("F1-N9"), "1~4층 보스는 보상 확정이 효과 ①");
+            Assert.IsFalse(RunFlow.TryCompleteNode(run, run.RunId, "F1-N9", out var st));
+            Assert.AreEqual(NodeCompleteStatus.EffectNotConfirmed, st.Status);
         }
 
         // ========== D. 정상 패배·포기 (RD-13 §4, PM-05) ==========

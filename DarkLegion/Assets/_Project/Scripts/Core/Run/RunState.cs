@@ -856,10 +856,26 @@ namespace DarkLegion.Core
             }
             // 공식 맵 5층 최종 보스는 보상이 없으므로(`RD-12` §2) 정상 승리 정산이 그 노드의 효과 ①이다 (`RD-11` P03 보스 행, F03).
             // 이 기록이 없으면 제품 경로에서 최종 보스 노드를 완료할 수 없다 (IMP-035). 일반·정예·1~4층 보스는 보상 확정이 ①을 기록한다.
-            if (run.Map != null && run.Floor >= run.LastFloor && run.Map.KindAt(run.Floor, run.Node) == NodeKind.Boss)
+            if (IsCurrentOfficialFinalBossSession(run, ctx))
                 RunProgression.RecordProductEffectConfirmation(run, run.CurrentNodeId, $"Battle:{run.CurrentNodeId}:FinalBossVictory", "FinalBossVictory");
             ctx.RunSettlementApplied = true;
             ctx.CloseSession();
+        }
+
+        /// <summary>
+        /// 이 런·현재 노드(공식 맵 최종 층 보스)에서 가장 최근에 연 전투 세션인지 확인한다.
+        /// 다른 런의 세션이나 같은 노드의 이전 세션은 효과 ①을 기록하지 않는다 (IMP-035 PM-CHECK-01).
+        /// </summary>
+        private static bool IsCurrentOfficialFinalBossSession(RunState run, BattleContext ctx)
+        {
+            if (run.Map == null || run.Floor < run.LastFloor || run.Map.KindAt(run.Floor, run.Node) != NodeKind.Boss) return false;
+            if (ctx.BattleNodeKind != NodeKind.Boss || ctx.BattleFloor != run.Floor
+                || !string.Equals(ctx.BattleNodeId, run.CurrentNodeId, System.StringComparison.Ordinal)) return false;
+            var registry = run.IdRegistry;
+            var session = ctx.SessionId;
+            return registry != null && session.IsValid
+                && session.RunId.Equals(registry.RunId)
+                && session.SessionSequence == registry.NextBattleSessionSequence - 1;
         }
     }
 
