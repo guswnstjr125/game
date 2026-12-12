@@ -51,6 +51,8 @@ namespace DarkLegion.Core
             if (mode != RunMode.TwoFloors && mode != RunMode.FiveFloors)
                 throw new System.ArgumentOutOfRangeException(nameof(mode));
             Mode = mode;
+            _ownedRelicRecordsView = _ownedRelicRecords.AsReadOnly();
+            _appliedRelicGrantKeysView = new ReadOnlyStringSet(_appliedRelicGrantKeys);
         }
 
         public string RunId;
@@ -70,8 +72,19 @@ namespace DarkLegion.Core
         public int Gold;
         /// <summary>클래스 시작 Crystal. 첫 전투의 첫 턴에 한 번만 적용한다.</summary>
         public int StartCrystal = RuntimePlayer.DefaultMaxCrystal;
-        /// <summary>런 시작 시 고정한 해금 유물 목록.</summary>
-        public List<string> UnlockedRelicsAtStart = new List<string>();
+        private System.Collections.Generic.IReadOnlyList<string> _unlockedRelicsAtStart = System.Array.Empty<string>();
+        /// <summary>런 시작 시 고정한 읽기 전용 해금 유물 스냅샷 (`IMP-028`, `RD-12` L01).</summary>
+        public System.Collections.Generic.IReadOnlyList<string> UnlockedRelicsAtStart
+        {
+            get => _unlockedRelicsAtStart;
+            internal set => _unlockedRelicsAtStart = value == null
+                ? (System.Collections.Generic.IReadOnlyList<string>)System.Array.Empty<string>()
+                : System.Array.AsReadOnly(value
+                    .Where(id => !string.IsNullOrEmpty(id))
+                    .Distinct(System.StringComparer.Ordinal)
+                    .OrderBy(id => id, System.StringComparer.Ordinal)
+                    .ToArray());
+        }
         /// <summary>정산 전까지 누적하는 메타 진행도.</summary>
         public RunMetaProgressDTO MetaProgress = new RunMetaProgressDTO();
         /// <summary>융합 충전 0~3, 층 이동 시 유지 (D-03).</summary>
@@ -80,11 +93,25 @@ namespace DarkLegion.Core
         /// <summary>새 카드에만 발급하는 다음 개체 ID. 재사용하지 않는다 (`14` §2, D-73).</summary>
         public int NextCardInstanceId = 1;
         public List<string> Relics = new List<string>();
-        /// <summary>런 유물 소유 상세 기록 (획득 순서·출처·지급 키, `RD-12` L03).</summary>
-        public List<RunRelicRecord> OwnedRelicRecords = new List<RunRelicRecord>();
-        /// <summary>완료된 유물 지급 키 집합 (`RD-12` L03 중복 지급 방지).</summary>
-        public HashSet<string> AppliedRelicGrantKeys = new HashSet<string>(System.StringComparer.Ordinal);
+        private readonly List<RunRelicRecord> _ownedRelicRecords = new List<RunRelicRecord>();
+        private readonly System.Collections.ObjectModel.ReadOnlyCollection<RunRelicRecord> _ownedRelicRecordsView;
+        private readonly HashSet<string> _appliedRelicGrantKeys = new HashSet<string>(System.StringComparer.Ordinal);
+        private readonly ReadOnlyStringSet _appliedRelicGrantKeysView;
+        /// <summary>런 유물 소유 상세 기록 (읽기 전용; 획득 순서·출처·지급 키, `RD-12` L03).</summary>
+        public IReadOnlyList<RunRelicRecord> OwnedRelicRecords => _ownedRelicRecordsView;
+        /// <summary>완료된 유물 지급 키 집합 (읽기 전용; `RD-12` L03 중복 지급 방지).</summary>
+        public IReadOnlyCollection<string> AppliedRelicGrantKeys => _appliedRelicGrantKeysView;
         internal int NextRelicAcquisitionOrder = 1;
+
+        private sealed class ReadOnlyStringSet : IReadOnlyCollection<string>
+        {
+            private readonly HashSet<string> _inner;
+            public ReadOnlyStringSet(HashSet<string> inner) { _inner = inner; }
+            public int Count => _inner.Count;
+            public bool Contains(string value) => _inner.Contains(value);
+            public IEnumerator<string> GetEnumerator() => _inner.GetEnumerator();
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => _inner.GetEnumerator();
+        }
         /// <summary>런 단위 유물 상태 (`14` §2). 실제 효과를 가진 유물만 갱신한다.</summary>
         public Dictionary<string, bool> RelicUsedThisRun = new Dictionary<string, bool>();
         public Dictionary<string, int> RelicCounters = new Dictionary<string, int>();
@@ -176,14 +203,38 @@ namespace DarkLegion.Core
         public bool HasRelic(string relicId) =>
             !string.IsNullOrWhiteSpace(relicId) && Relics.Contains(relicId);
 
-        /// <summary>런에 유물을 중복 없이 등록하고 소유 기록·ID 레지스트리를 동기화한다 (`RD-12` L03).</summary>
+        /// <summary>해당 유물 지급 키가 이미 완료 처리되었는지 확인한다 (`RD-12` L03).</summary>
+        public bool HasAppliedRelicGrantKey(string grantKey) =>
+            !string.IsNullOrWhiteSpace(grantKey) && _appliedRelicGrantKeys.Contains(grantKey);
+
+        internal void RecordAcquiredRelic(RunRelicRecord record, string grantKey)
+        {
+            if (!string.IsNullOrWhiteSpace(grantKey))
+                _appliedRelicGrantKeys.Add(grantKey);
+            Relics.Add(record.RelicId);
+            _ownedRelicRecords.Add(record);
+        }
+
+        /// <summary>
+        /// 공식 유물 카탈로그 기준으로 채널·층·해금 스냅샷·중복·지급 키를 모두 검증하고 유물을 획득한다 (`RD-12` L01·L03).
+        /// </summary>
         public bool TryAcquireRelic(
             string relicId,
             RelicAcquireChannel source,
             out RunRelicRecord record,
             out RelicAcquireStatus status,
-            string grantKey = null) =>
-            RelicAcquisition.TryAcquireDirect(this, relicId, source, grantKey, out record, out status);
+            string grantKey = null,
+            RelicCatalog catalog = null,
+            int? floorOverride = null) =>
+            RelicAcquisition.TryGrant(
+                this,
+                catalog ?? RelicAcquisition.OfficialCatalog,
+                relicId,
+                source,
+                grantKey,
+                out record,
+                out status,
+                floorOverride);
 
         /// <summary>런 덱에서 카드를 제거하고 활성 <see cref="IdRegistry"/>에도 폐기 상태를 동기화한다.</summary>
         public bool RemoveCard(RunCard card)

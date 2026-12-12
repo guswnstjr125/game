@@ -235,6 +235,10 @@ namespace DarkLegion.Core
     /// </summary>
     public static class RelicAcquisition
     {
+        internal static readonly RelicCatalog OfficialCatalog = RelicCatalog.CreateOfficial();
+        private static readonly HashSet<string> LegacyRelicIds =
+            new HashSet<string>(RelicEffects.Implemented, StringComparer.Ordinal);
+
         private static RelicCategory RequiredCategoryFor(RelicAcquireChannel channel) =>
             channel == RelicAcquireChannel.BossReward ? RelicCategory.Boss : RelicCategory.Normal;
 
@@ -328,21 +332,19 @@ namespace DarkLegion.Core
             return new RelicRollResult(RelicAcquireStatus.Ok, chosen);
         }
 
-        /// <summary>
-        /// 카탈로그·채널·층·해금 스냅샷·중복·지급 키를 모두 검증하고 유물을 1회 부여한다 (`RD-12` L01·L03).
-        /// 실패 시 런·프로필·골드·지급 키를 바꾸지 않는다.
-        /// </summary>
-        public static bool TryGrant(
+        private static bool ValidateGrant(
             RunState run,
             RelicCatalog catalog,
             string relicId,
             RelicAcquireChannel channel,
             string grantKey,
-            out RunRelicRecord record,
-            out RelicAcquireStatus status,
-            int? floorOverride = null)
+            int? floorOverride,
+            out RelicDefinition def,
+            out int floor,
+            out RelicAcquireStatus status)
         {
-            record = null;
+            def = null;
+            floor = 0;
             if (run == null || run.Outcome != RunOutcome.InProgress)
             {
                 status = RelicAcquireStatus.RunNotInProgress;
@@ -358,12 +360,12 @@ namespace DarkLegion.Core
                 status = RelicAcquireStatus.InvalidRelicId;
                 return false;
             }
-            if (!string.IsNullOrWhiteSpace(grantKey) && run.AppliedRelicGrantKeys.Contains(grantKey))
+            if (run.HasAppliedRelicGrantKey(grantKey))
             {
                 status = RelicAcquireStatus.DuplicateGrantKey;
                 return false;
             }
-            if (!catalog.TryGet(relicId, out var def))
+            if (!catalog.TryGet(relicId, out def))
             {
                 status = RelicAcquireStatus.UnknownDefinition;
                 return false;
@@ -375,7 +377,7 @@ namespace DarkLegion.Core
                 return false;
             }
 
-            int floor = floorOverride ?? run.Floor;
+            floor = floorOverride ?? run.Floor;
             if ((channel == RelicAcquireChannel.BossReward && (floor < 1 || floor > 4)) || !def.IsEligibleOnFloor(floor))
             {
                 status = RelicAcquireStatus.FloorIneligible;
@@ -391,6 +393,28 @@ namespace DarkLegion.Core
                 status = RelicAcquireStatus.AlreadyOwned;
                 return false;
             }
+
+            status = RelicAcquireStatus.Ok;
+            return true;
+        }
+
+        /// <summary>
+        /// 카탈로그·채널·층·해금 스냅샷·중복·지급 키를 모두 검증하고 유물을 1회 부여한다 (`RD-12` L01·L03).
+        /// 실패 시 런·프로필·골드·지급 키를 바꾸지 않는다.
+        /// </summary>
+        public static bool TryGrant(
+            RunState run,
+            RelicCatalog catalog,
+            string relicId,
+            RelicAcquireChannel channel,
+            string grantKey,
+            out RunRelicRecord record,
+            out RelicAcquireStatus status,
+            int? floorOverride = null)
+        {
+            record = null;
+            if (!ValidateGrant(run, catalog, relicId, channel, grantKey, floorOverride, out var def, out int floor, out status))
+                return false;
 
             return CommitOwnership(run, def.Id, channel, grantKey, floor, out record, out status);
         }
@@ -410,7 +434,7 @@ namespace DarkLegion.Core
             if (rng == null) throw new ArgumentNullException(nameof(rng));
             if (run == null || run.Outcome != RunOutcome.InProgress)
                 return new RelicRollResult(RelicAcquireStatus.RunNotInProgress, null);
-            if (!string.IsNullOrWhiteSpace(grantKey) && run.AppliedRelicGrantKeys.Contains(grantKey))
+            if (run.HasAppliedRelicGrantKey(grantKey))
                 return new RelicRollResult(RelicAcquireStatus.DuplicateGrantKey, null);
 
             var rolled = RollCandidate(run, catalog, channel, rng, floorOverride);
@@ -423,7 +447,7 @@ namespace DarkLegion.Core
             return new RelicRollResult(RelicAcquireStatus.Ok, rolled.Selected, record);
         }
 
-        /// <summary>런 시작 시 전달된 시작 유물을 중복 없이 소유 기록과 레지스트리에 등록한다 (기존 시작 유물 호환 유지).</summary>
+        /// <summary>런 시작 시 전달된 시작 유물을 중복 없이 소유 기록과 레지스트리에 등록한다 (공식·레거시 경계 준수).</summary>
         internal static void RegisterStartingRelics(RunState run, IEnumerable<string> startRelics)
         {
             if (run == null || startRelics == null) return;
@@ -431,23 +455,22 @@ namespace DarkLegion.Core
             foreach (var relicId in startRelics)
             {
                 if (string.IsNullOrWhiteSpace(relicId)) continue;
-                TryAcquireDirect(run, relicId, RelicAcquireChannel.RunStart, $"RunStart:{idx++}:{relicId}", out _, out _);
+                TryAcquireForProductPath(run, relicId, RelicAcquireChannel.RunStart, $"RunStart:{idx++}:{relicId}", out _, out _);
             }
         }
 
         /// <summary>
-        /// 기존 보상·이벤트·상점 경로와 공식 유물 소유권 계약을 연결하는 직접 소유 등록 (`RD-12` L03).
-        /// 중복 보유·중복 지급 키를 차단하고 <see cref="RunState.Relics"/>·<see cref="RunState.OwnedRelicRecords"/>·<see cref="RunIdRegistry"/>를 동기화한다.
+        /// 기존 보상·이벤트·상점·시작 제품 경로의 유물 지급 가능 여부를 상태 변경 없이 사전 검증한다 (`RD-12` L01~L03).
+        /// 공식 카탈로그에 등록된 유물은 공식 채널·층·해금·중복·지급 키 검증을 모두 적용하고,
+        /// 기존 레거시 유물(`RelicEffects.Implemented`)은 호환 중복·지급 키 검증만 적용하며, 미등록 ID는 거부한다.
         /// </summary>
-        internal static bool TryAcquireDirect(
+        internal static bool CanAcquireForProductPath(
             RunState run,
             string relicId,
             RelicAcquireChannel source,
             string grantKey,
-            out RunRelicRecord record,
             out RelicAcquireStatus status)
         {
-            record = null;
             if (run == null || run.Outcome != RunOutcome.InProgress)
             {
                 status = RelicAcquireStatus.RunNotInProgress;
@@ -458,7 +481,16 @@ namespace DarkLegion.Core
                 status = RelicAcquireStatus.InvalidRelicId;
                 return false;
             }
-            if (!string.IsNullOrWhiteSpace(grantKey) && run.AppliedRelicGrantKeys.Contains(grantKey))
+            if (OfficialCatalog.TryGet(relicId, out _))
+            {
+                return ValidateGrant(run, OfficialCatalog, relicId, source, grantKey, null, out _, out _, out status);
+            }
+            if (!LegacyRelicIds.Contains(relicId))
+            {
+                status = RelicAcquireStatus.UnknownDefinition;
+                return false;
+            }
+            if (run.HasAppliedRelicGrantKey(grantKey))
             {
                 status = RelicAcquireStatus.DuplicateGrantKey;
                 return false;
@@ -468,6 +500,26 @@ namespace DarkLegion.Core
                 status = RelicAcquireStatus.AlreadyOwned;
                 return false;
             }
+
+            status = RelicAcquireStatus.Ok;
+            return true;
+        }
+
+        /// <summary>
+        /// 기존 보상·이벤트·상점·시작 제품 경로에서 유물을 획득한다 (`RD-12` L01~L03).
+        /// 공식 유물은 공식 전체 검증을 거치고, 레거시 유물은 호환 경계를 유지하며, 미등록 ID는 거부한다.
+        /// </summary>
+        internal static bool TryAcquireForProductPath(
+            RunState run,
+            string relicId,
+            RelicAcquireChannel source,
+            string grantKey,
+            out RunRelicRecord record,
+            out RelicAcquireStatus status)
+        {
+            record = null;
+            if (!CanAcquireForProductPath(run, relicId, source, grantKey, out status))
+                return false;
 
             return CommitOwnership(run, relicId, source, grantKey, run.Floor, out record, out status);
         }
@@ -482,13 +534,10 @@ namespace DarkLegion.Core
             out RelicAcquireStatus status)
         {
             var instanceId = run.EnsureIdRegistry().IssueRelic(new StaticContentId(StaticContentKind.Relic, relicId));
-            int order = checked(run.NextRelicAcquisitionOrder++);
-            if (!string.IsNullOrWhiteSpace(grantKey))
-                run.AppliedRelicGrantKeys.Add(grantKey);
-
-            run.Relics.Add(relicId);
+            int order = checked(Math.Max(run.NextRelicAcquisitionOrder, run.Relics.Count + 1));
+            run.NextRelicAcquisitionOrder = checked(order + 1);
             record = new RunRelicRecord(instanceId, relicId, source, grantKey, order, floor, run.CurrentNodeId);
-            run.OwnedRelicRecords.Add(record);
+            run.RecordAcquiredRelic(record, grantKey);
             status = RelicAcquireStatus.Ok;
             return true;
         }
