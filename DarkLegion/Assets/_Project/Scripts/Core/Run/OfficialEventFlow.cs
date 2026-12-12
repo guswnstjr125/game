@@ -416,6 +416,32 @@ namespace DarkLegion.Core
                 && string.Equals(settledBattle.BattleNodeId, session.SpecialCheckpoint.NodeId, StringComparison.Ordinal);
         }
 
+        /// <summary>IMP-076: 공식 이벤트 세션이 열린 노드인가. 이 노드의 전투 보상은 특수 이벤트 보상 한 경로만 쓴다 (`RD-12` §8).</summary>
+        internal static bool IsOfficialEventNode(RunState run, string nodeId) => FindSession(run, nodeId) != null;
+
+        /// <summary>
+        /// IMP-076: 공식 이벤트 노드에서 특수 이벤트 보상 등록 요청을 검증한다. 공식 세션이 없는 노드(레거시 이벤트)는 <see cref="BattleRewardStatus.Ok"/>로 통과시킨다.
+        /// 현재 특수 전투 세션의 정산된 승리, 세션의 이벤트·특수 전투 ID, 체크포인트 고정 후보, 공식 골드·회복 수치가 모두 맞아야 한다.
+        /// </summary>
+        internal static BattleRewardStatus CheckOfficialSpecialReward(RunState run, string nodeId, string eventId, string battleExecutionId,
+            IReadOnlyList<string> fixedCardChoices, int? gold, int? heal)
+        {
+            var session = FindSession(run, nodeId);
+            if (session == null) return BattleRewardStatus.Ok;
+            if (!string.Equals(eventId, session.EventId, StringComparison.Ordinal)
+                || !string.Equals(battleExecutionId, session.BattleExecutionId, StringComparison.Ordinal))
+                return BattleRewardStatus.InvalidBattleExecutionId;
+            var active = session.ActiveSpecialBattle;
+            if (active == null || !IsSettledVictory(run, nodeId, active) || !IsActiveSpecialAttempt(session, active))
+                return BattleRewardStatus.InvalidBattleOutcome;
+            if (fixedCardChoices == null || !fixedCardChoices.SequenceEqual(session.SpecialCheckpoint.VictoryCards, StringComparer.Ordinal))
+                return BattleRewardStatus.InvalidRewardParameters;
+            if ((gold.HasValue && gold.Value != BattleRewardEconomy.GoldFor(BattleRewardKind.SpecialEventBattle, run.Floor))
+                || (heal.HasValue && heal.Value != BattleRewardEconomy.VictoryHealRequestFor(BattleRewardKind.SpecialEventBattle, run.Floor)))
+                return BattleRewardStatus.InvalidRewardParameters;
+            return BattleRewardStatus.Ok;
+        }
+
         /// <summary>IMP-076: 이 런의 공식 특수 전투로 연 세션인가 (현재·이전 진입 모두). 일반 전투 보상 경로 차단에 쓴다.</summary>
         internal static bool IsSpecialBattleSession(RunState run, BattleContext battle)
         {

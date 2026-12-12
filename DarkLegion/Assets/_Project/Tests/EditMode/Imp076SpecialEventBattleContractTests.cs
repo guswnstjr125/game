@@ -654,6 +654,76 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(deck + 1, run.Deck.Count);
         }
 
+        // ---------- PM-CHECK-02 공식 이벤트 노드 보상 우회 차단 ----------
+
+        [Test]
+        public void Pm02_OfficialEventNode_LegacyForcedBattle_GetsNoNormalOrEliteReward()
+        {
+            var run = OpenBattle("RUN-076-PM02-LEGACY", 7770);
+            var legacy = RunBattle.StartForced(run, _data);
+            Win(run, legacy);
+            var before = Snap(run);
+
+            foreach (var kind in new[] { BattleRewardKind.Normal, BattleRewardKind.Elite, BattleRewardKind.Boss })
+            {
+                Assert.IsFalse(BattleRewards.TryGenerateOrGetFromSettledBattle(run, legacy, kind, RewardCards(), new RelicCatalog(), out var viaBattle, out var battleStatus), kind.ToString());
+                Assert.IsNull(viaBattle);
+                Assert.AreEqual(BattleRewardStatus.InvalidNodeKind, battleStatus, kind.ToString());
+                // 호출자가 넘긴 Victory 값만으로도 우회 불가
+                Assert.IsFalse(BattleRewards.TryGenerateOrGet(run, run.RunId, run.CurrentNodeId, kind, BattleOutcome.Victory, RewardCards(), new RelicCatalog(), out _, out var directStatus), kind.ToString());
+                Assert.AreEqual(BattleRewardStatus.InvalidNodeKind, directStatus, kind.ToString());
+            }
+            Assert.IsFalse(run.TryGetFixedBattleReward(run.CurrentNodeId, out _));
+            AssertSame(before, Snap(run));
+
+            // 공식 특수 전투 승리는 그대로 특수 보상을 받는다
+            var settled = SettleSpecialVictory(run);
+            int gold = run.Gold;
+            var applied = Apply(run, settled);
+            Assert.IsTrue(applied.Ok, applied.Reason);
+            Assert.AreEqual(gold + BattleRewardEconomy.GoldFor(BattleRewardKind.SpecialEventBattle, run.Floor), run.Gold);
+        }
+
+        [Test]
+        public void Pm02_SpecialRewardApis_RequireTheActualSettledSpecialVictory()
+        {
+            var run = OpenBattle("RUN-076-PM02-PROOF", 7780);
+            var request = RequestOf(run);
+            var cards = OfficialEventFlow.Inspect(run, _data, run.RunId, run.CurrentNodeId).CardChoices.ToList();
+            int gold = BattleRewardEconomy.GoldFor(BattleRewardKind.SpecialEventBattle, run.Floor);
+            int heal = BattleRewardEconomy.VictoryHealRequestFor(BattleRewardKind.SpecialEventBattle, run.Floor);
+
+            void Rejected(string why, BattleRewardStatus expected, IReadOnlyList<string> choices = null, int? g = null, int? h = null, string exec = null)
+            {
+                var before = Snap(run);
+                Assert.IsFalse(BattleRewards.TryRegisterFixedSpecialEventReward(run, run.RunId, run.CurrentNodeId, request.EventId, exec ?? request.BattleExecutionId,
+                    BattleOutcome.Victory, choices ?? cards, out var offer, out var status, g ?? gold, h ?? heal), why);
+                Assert.IsNull(offer, why);
+                Assert.AreEqual(expected, status, why);
+                Assert.IsFalse(BattleRewards.TryGenerateOrGetSpecialEventReward(run, run.RunId, run.CurrentNodeId, request.EventId, exec ?? request.BattleExecutionId,
+                    BattleOutcome.Victory, RewardCards(), out _, out _), why);
+                Assert.IsFalse(run.TryGetFixedBattleReward(run.CurrentNodeId, out _), why);
+                AssertSame(before, Snap(run));
+            }
+
+            Rejected("no battle", BattleRewardStatus.InvalidBattleOutcome);
+            var start = Start(run);
+            Rejected("battle not finished", BattleRewardStatus.InvalidBattleOutcome);
+            Win(run, start.Battle);
+            Rejected("other execution", BattleRewardStatus.InvalidBattleExecutionId, exec: start.AttemptSessionId.ToString());
+            Rejected("other candidates", BattleRewardStatus.InvalidRewardParameters, choices: new[] { cards[1], cards[0], cards[2] });
+            Rejected("gold override", BattleRewardStatus.InvalidRewardParameters, g: gold + 100);
+            Rejected("heal override", BattleRewardStatus.InvalidRewardParameters, h: heal + 10);
+
+            // 실제 정산 승리와 체크포인트 후보·공식 수치로만 등록·확정된다 (1회)
+            int goldBefore = run.Gold;
+            var applied = Apply(run, start.Battle);
+            Assert.IsTrue(applied.Ok, applied.Reason);
+            Assert.AreEqual(goldBefore + gold, run.Gold);
+            Assert.IsFalse(Apply(run, start.Battle).Ok);
+            Assert.AreEqual(goldBefore + gold, run.Gold);
+        }
+
         // ---------- CHECK-05 회귀 ----------
 
         [Test]

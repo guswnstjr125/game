@@ -409,6 +409,12 @@ namespace DarkLegion.Core
                 status = BattleRewardStatus.InvalidNodeKind;
                 return false;
             }
+            // IMP-076: 공식 이벤트 노드의 전투 보상은 특수 이벤트 보상 한 경로뿐이다. 같은 노드의 다른 전투(레거시 강제 전투 등)로 일반·정예·보스 보상을 받지 못한다 (`RD-12` §8)
+            if (OfficialEventFlow.IsOfficialEventNode(run, expectedNodeId))
+            {
+                status = run.TryGetFixedBattleReward(expectedNodeId, out _) ? BattleRewardStatus.RewardKeyMismatch : BattleRewardStatus.InvalidNodeKind;
+                return false;
+            }
 
             // 5층 최종 보스 승리: 추가 카드·유물·골드·승리 회복 없음 (RD-12 §2, RD-13)
             if (kind == BattleRewardKind.Boss && run.Floor == 5)
@@ -534,7 +540,8 @@ namespace DarkLegion.Core
             BattleRandom rngOverride = null)
         {
             offer = null;
-            if (!ValidateSpecialEventEntry(run, expectedRunId, expectedNodeId, eventId, battleExecutionId, battleOutcome, explicitGoldOverride, explicitHealOverride, out status))
+            // 공식 이벤트 노드는 체크포인트에 고정한 후보만 쓰므로 새 후보 추첨 경로는 통과하지 못한다 (fixedCardChoices: null)
+            if (!ValidateSpecialEventEntry(run, expectedRunId, expectedNodeId, eventId, battleExecutionId, battleOutcome, explicitGoldOverride, explicitHealOverride, null, out status))
                 return false;
 
             if (run.TryGetFixedBattleReward(expectedNodeId, out var existing))
@@ -609,7 +616,7 @@ namespace DarkLegion.Core
             int? explicitHealOverride = null)
         {
             offer = null;
-            if (!ValidateSpecialEventEntry(run, expectedRunId, expectedNodeId, eventId, battleExecutionId, battleOutcome, explicitGoldOverride, explicitHealOverride, out status))
+            if (!ValidateSpecialEventEntry(run, expectedRunId, expectedNodeId, eventId, battleExecutionId, battleOutcome, explicitGoldOverride, explicitHealOverride, fixedCardChoices, out status))
                 return false;
 
             if (run.TryGetFixedBattleReward(expectedNodeId, out var existing))
@@ -897,6 +904,7 @@ namespace DarkLegion.Core
             BattleOutcome battleOutcome,
             int? explicitGoldOverride,
             int? explicitHealOverride,
+            IReadOnlyList<string> fixedCardChoices,
             out BattleRewardStatus status)
         {
             if (!ValidateCommonEntry(run, expectedRunId, expectedNodeId, battleOutcome, battleExecutionId, out status))
@@ -923,8 +931,9 @@ namespace DarkLegion.Core
                 status = BattleRewardStatus.RewardAlreadyConfirmed;
                 return false;
             }
-            status = BattleRewardStatus.Ok;
-            return true;
+            // IMP-076: 공식 이벤트 노드는 현재 특수 전투 세션의 실제 정산 승리·고정 후보·공식 수치로만 등록한다 (호출자가 넘긴 Victory 값만으로는 불가)
+            status = OfficialEventFlow.CheckOfficialSpecialReward(run, expectedNodeId, eventId, battleExecutionId, fixedCardChoices, explicitGoldOverride, explicitHealOverride);
+            return status == BattleRewardStatus.Ok;
         }
 
         private static bool MatchesNodeKind(RunState run, string expectedNodeId, BattleRewardKind kind)
