@@ -854,6 +854,10 @@ namespace DarkLegion.Core
                     run.IdRegistry.EnsureNextCardSequenceAtLeast(run.NextCardInstanceId);
                 }
             }
+            // 공식 맵 5층 최종 보스는 보상이 없으므로(`RD-12` §2) 정상 승리 정산이 그 노드의 효과 ①이다 (`RD-11` P03 보스 행, F03).
+            // 이 기록이 없으면 제품 경로에서 최종 보스 노드를 완료할 수 없다 (IMP-035). 일반·정예·1~4층 보스는 보상 확정이 ①을 기록한다.
+            if (run.Map != null && run.Floor >= run.LastFloor && run.Map.KindAt(run.Floor, run.Node) == NodeKind.Boss)
+                RunProgression.RecordProductEffectConfirmation(run, run.CurrentNodeId, $"Battle:{run.CurrentNodeId}:FinalBossVictory", "FinalBossVictory");
             ctx.RunSettlementApplied = true;
             ctx.CloseSession();
         }
