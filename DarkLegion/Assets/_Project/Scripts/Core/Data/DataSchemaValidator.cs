@@ -39,11 +39,18 @@ namespace DarkLegion.Core
             "STATUS_TAUNT", "Taunt", "Silenced", "Frozen", "CannotDraw"
         };
 
-        /// <summary>RD-18 §6 승인 EffectDef 유형.</summary>
+        /// <summary>RD-18 §6·§16.3 승인 EffectDef 유형 (13종 + IMP-043A A-04 최소 2종 = 15종).</summary>
         private static readonly HashSet<string> ApprovedEffectKinds = new HashSet<string>(StringComparer.Ordinal)
         {
             "Damage", "DirectAttackModify", "Shield", "Heal", "CrystalRefund", "CrystalGain",
-            "Draw", "Discard", "Exhaust", "ApplyStatus", "RemoveStatus", "CreateToken", "AllyAtkAdd"
+            "Draw", "Discard", "Exhaust", "ApplyStatus", "RemoveStatus", "CreateToken", "AllyAtkAdd",
+            "ShopRefreshFree", "IncomingFlatReduction"
+        };
+
+        /// <summary>RD-18 §16.3 EffectDef.applicationMode 허용값 (생략 시 Grant).</summary>
+        private static readonly HashSet<string> ApprovedApplicationModes = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Grant", "ModifyDelta"
         };
 
         /// <summary>RD-18 §6 특수 규칙 HandlerId (유물과 노드 버프는 호출 금지).</summary>
@@ -53,6 +60,8 @@ namespace DarkLegion.Core
         };
 
         internal static bool IsApprovedHandlerId(string id) => id != null && ApprovedHandlerIds.Contains(id);
+        internal static bool IsApprovedEffectKind(string kind) => kind != null && ApprovedEffectKinds.Contains(kind);
+        internal static bool IsApprovedApplicationMode(string mode) => mode != null && ApprovedApplicationModes.Contains(mode);
 
         private static readonly HashSet<int> FixedNormalBattlePositions = new HashSet<int> { 1, 2, 7 };
         private static readonly HashSet<int> NonBattlePositions = new HashSet<int> { 3, 4, 6, 8 };
@@ -148,7 +157,7 @@ namespace DarkLegion.Core
             ValidateEnemyDefs(indexedTables[SchemaTableNames.EnemyDef], tableKinds[SchemaTableNames.EnemyDef], staticIndex, globalIdKinds, errors);
             ValidateBossPatternDefs(indexedTables[SchemaTableNames.BossPatternDef], tableKinds[SchemaTableNames.EnemyDef], staticIndex, globalIdKinds, errors);
             ValidateEncounterDefs(indexedTables[SchemaTableNames.EncounterDef], tableKinds[SchemaTableNames.EncounterDef], staticIndex, globalIdKinds, errors);
-            ValidateRelicDefs(indexedTables[SchemaTableNames.RelicDef], tableKinds[SchemaTableNames.EffectDef], staticIndex, globalIdKinds, errors);
+            ValidateRelicDefs(indexedTables[SchemaTableNames.RelicDef], tableKinds[SchemaTableNames.RelicDef], tableKinds[SchemaTableNames.EffectDef], staticIndex, globalIdKinds, errors);
             ValidateNodeBuffDefs(indexedTables[SchemaTableNames.NodeBuffDef], staticIndex, globalIdKinds, errors);
             ValidateFusionRecipeDefs(indexedTables[SchemaTableNames.FusionRecipeDef], tableKinds[SchemaTableNames.AllyMonsterDef], staticIndex, globalIdKinds, errors);
             ValidateEvolutionPathDefs(indexedTables[SchemaTableNames.EvolutionPathDef], tableKinds[SchemaTableNames.AllyMonsterDef], staticIndex, globalIdKinds, errors);
@@ -266,6 +275,56 @@ namespace DarkLegion.Core
                 if (row.ContainsColumn("amount"))
                 {
                     TryReadRequiredInt(SchemaTableNames.EffectDef, id, row, "amount", 0, int.MaxValue, errors, out _);
+                }
+                string appMode = "Grant";
+                if (row.ContainsColumn("applicationMode"))
+                {
+                    if (TryReadNonEmptyOptionalString(SchemaTableNames.EffectDef, id, row, "applicationMode", errors, out string parsedMode))
+                    {
+                        if (!ApprovedApplicationModes.Contains(parsedMode))
+                        {
+                            errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "applicationMode", SchemaErrorKind.InvalidEnum, parsedMode,
+                                "허용되지 않은 applicationMode 열거형입니다 (Grant/ModifyDelta, RD-18 §16.3)."));
+                        }
+                        else
+                        {
+                            appMode = parsedMode;
+                        }
+                    }
+                }
+                if (row.ContainsColumn("minFinalDamage"))
+                {
+                    TryReadRequiredInt(SchemaTableNames.EffectDef, id, row, "minFinalDamage", 1, int.MaxValue, errors, out _);
+                }
+                if (row.ContainsColumn("triggerEvent"))
+                {
+                    TryReadNonEmptyOptionalString(SchemaTableNames.EffectDef, id, row, "triggerEvent", errors, out _);
+                }
+                if (row.ContainsColumn("targetScope"))
+                {
+                    TryReadNonEmptyOptionalString(SchemaTableNames.EffectDef, id, row, "targetScope", errors, out _);
+                }
+                if (row.ContainsColumn("sourceFilter"))
+                {
+                    TryReadNonEmptyOptionalString(SchemaTableNames.EffectDef, id, row, "sourceFilter", errors, out _);
+                }
+                if (kinds.TryGetValue(id, out string effKindForRules))
+                {
+                    if (effKindForRules == "IncomingFlatReduction" && !row.ContainsColumn("minFinalDamage"))
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "minFinalDamage", SchemaErrorKind.MissingRequiredField, "",
+                            "IncomingFlatReduction 효과는 최소 피해 하한(minFinalDamage >= 1)이 필수입니다 (RD-17 B01, RD-18 §16.3)."));
+                    }
+                    if (id == "EFF.RELIC.N05" && (effKindForRules != "Shield" || appMode != "ModifyDelta"))
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "applicationMode", SchemaErrorKind.RuleInvariantViolation, $"{effKindForRules}/{appMode}",
+                            "EFF.RELIC.N05(철 파편)는 Shield + ModifyDelta로 증분 수정 의미를 보존해야 합니다 (RD-18 §16.3)."));
+                    }
+                    if (id == "EFF.RELIC.N06" && (effKindForRules != "ApplyStatus" || appMode != "ModifyDelta"))
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "applicationMode", SchemaErrorKind.RuleInvariantViolation, $"{effKindForRules}/{appMode}",
+                            "EFF.RELIC.N06(독안개 병)는 ApplyStatus + ModifyDelta로 증분 수정 의미를 보존해야 합니다 (RD-18 §16.3)."));
+                    }
                 }
 
                 if (row.ContainsColumn("statusId"))
@@ -513,6 +572,7 @@ namespace DarkLegion.Core
 
         private static void ValidateRelicDefs(
             Dictionary<string, DataRow> rows,
+            Dictionary<string, string> relicKinds,
             Dictionary<string, string> effectKinds,
             Dictionary<StaticContentId, string> staticIndex,
             Dictionary<string, StaticContentKind?> globalIdKinds,
@@ -522,6 +582,7 @@ namespace DarkLegion.Core
             {
                 string id = kv.Key;
                 var row = kv.Value;
+                relicKinds.TryGetValue(id, out string relicKind);
                 if (!row.ContainsColumn("poolId"))
                 {
                     errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "poolId", SchemaErrorKind.MissingRequiredField, "", "RelicDef는 poolId가 필수입니다."));
@@ -529,6 +590,19 @@ namespace DarkLegion.Core
                 else
                 {
                     ValidateReferenceField(SchemaTableNames.RelicDef, id, row, "poolId", StaticContentKind.Pool, staticIndex, globalIdKinds, errors);
+                    if (row.TryGetRaw("poolId", out object rawPool) && rawPool is string poolId)
+                    {
+                        if (relicKind == "Normal" && string.Equals(poolId, RelicPoolIds.Boss, StringComparison.Ordinal))
+                        {
+                            errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "poolId", SchemaErrorKind.RuleInvariantViolation, poolId,
+                                "일반 유물은 POOL.RELIC.BOSS에 속할 수 없습니다 (RD-17 §1, RD-18 §12)."));
+                        }
+                        else if (relicKind == "Boss" && string.Equals(poolId, RelicPoolIds.Normal, StringComparison.Ordinal))
+                        {
+                            errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "poolId", SchemaErrorKind.RuleInvariantViolation, poolId,
+                                "보스 유물은 POOL.RELIC.NORMAL에 속할 수 없습니다 (RD-17 §1, RD-18 §12)."));
+                        }
+                    }
                 }
 
                 if (!row.ContainsColumn("effectId"))
@@ -541,7 +615,23 @@ namespace DarkLegion.Core
                     ValidateEffectOrHandlerReference(SchemaTableNames.RelicDef, id, row, "effectId", allowHandlerId: false, staticIndex, globalIdKinds, errors);
                 }
 
+                if (row.ContainsColumn("eligibleFloors"))
+                {
+                    int maxFloor = relicKind == "Boss" ? 4 : SchemaInvariants.FloorCount;
+                    TryReadDistinctIntArray(SchemaTableNames.RelicDef, id, row, "eligibleFloors", 1, maxFloor, errors, out _);
+                }
+
                 ValidateLimitFields(SchemaTableNames.RelicDef, id, row, errors, requireSuccessRuleWhenLimited: true);
+                if (row.TryGetRaw("effectId", out object rawEffId) && rawEffId is string linkedEffId
+                    && effectKinds.TryGetValue(linkedEffId, out string linkedEffKind)
+                    && linkedEffKind == "ShopRefreshFree")
+                {
+                    if (!row.TryGetRaw("limitScope", out object rawScope) || !(rawScope is string scopeStr) || scopeStr != "Visit")
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "limitScope", SchemaErrorKind.RuleInvariantViolation, rawScope?.ToString() ?? "",
+                            "ShopRefreshFree 유물은 limitScope=Visit이어야 합니다 (RD-17 N08, RD-18 §16.3)."));
+                    }
+                }
                 DataSchemaContentRules.ValidateRelicContent(id, row, effectKinds, errors);
             }
         }
@@ -677,6 +767,11 @@ namespace DarkLegion.Core
             {
                 string id = kv.Key;
                 var row = kv.Value;
+                if (row.ContainsColumn("eligibleFloors"))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.PoolDef, id, "eligibleFloors", SchemaErrorKind.ForbiddenField, DescribeRaw(row, "eligibleFloors"),
+                        "층별 유물 자격(eligibleFloors)은 RelicDef 단일 소유이며 PoolDef에 중복 정의할 수 없습니다 (RD-18 §16.3)."));
+                }
                 if (!TryReadRequiredStringArray(SchemaTableNames.PoolDef, id, row, "entries", requireNonEmpty: true, errors, out var entries))
                 {
                     continue;
@@ -1207,6 +1302,60 @@ namespace DarkLegion.Core
                 {
                     values.Add(s);
                 }
+            }
+            return ok;
+        }
+
+        internal static bool TryReadDistinctIntArray(
+            string table,
+            string recordId,
+            DataRow row,
+            string field,
+            int min,
+            int max,
+            List<DataValidationError> errors,
+            out List<int> values)
+        {
+            values = new List<int>();
+            if (!row.TryGetRaw(field, out object raw) || raw == null)
+            {
+                errors.Add(new DataValidationError(table, recordId, field, SchemaErrorKind.MissingRequiredField, "null", $"배열 필드 '{field}'는 null 대신 생략하거나 정수 배열이어야 합니다."));
+                return false;
+            }
+            if (!(raw is IReadOnlyList<object> list))
+            {
+                errors.Add(new DataValidationError(table, recordId, field, SchemaErrorKind.InvalidType, DescribeValue(raw), $"필드 '{field}'는 정수 배열이어야 합니다."));
+                return false;
+            }
+            if (list.Count == 0)
+            {
+                errors.Add(new DataValidationError(table, recordId, field, SchemaErrorKind.OutOfRange, "[]", $"배열 필드 '{field}'는 비어 있을 수 없습니다."));
+                return false;
+            }
+            var seen = new HashSet<int>();
+            bool ok = true;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (!(list[i] is double d) || double.IsNaN(d) || double.IsInfinity(d) || Math.Floor(d) != d || d < int.MinValue || d > int.MaxValue)
+                {
+                    errors.Add(new DataValidationError(table, recordId, $"{field}[{i}]", SchemaErrorKind.InvalidType, DescribeValue(list[i]), $"배열 필드 '{field}'의 요소는 정수여야 합니다."));
+                    ok = false;
+                    continue;
+                }
+                int parsed = (int)d;
+                if (parsed < min || parsed > max)
+                {
+                    errors.Add(new DataValidationError(table, recordId, $"{field}[{i}]", SchemaErrorKind.OutOfRange, parsed.ToString(CultureInfo.InvariantCulture), $"배열 필드 '{field}' 값 {parsed}가 허용 범위 [{min}, {max}] 밖입니다."));
+                    ok = false;
+                    continue;
+                }
+                if (!seen.Add(parsed))
+                {
+                    errors.Add(new DataValidationError(table, recordId, $"{field}[{i}]", SchemaErrorKind.DuplicateId, parsed.ToString(CultureInfo.InvariantCulture), $"배열 필드 '{field}'에 중복 층 값 {parsed}가 있습니다."));
+                    ok = false;
+                    continue;
+                }
+                values.Add(parsed);
             }
             return ok;
         }

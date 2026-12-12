@@ -1,0 +1,970 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Linq;
+
+namespace DarkLegion.Core
+{
+    /// <summary>도메인별 staging 참조 검증 3상태 (`RD-18` §16.2).</summary>
+    public enum StagingReferenceStatus
+    {
+        ResolvedInternal = 0,
+        TrackedPendingExternal = 1,
+        InvalidReference = 2
+    }
+
+    /// <summary>공식 등록표에 존재하지만 담당 도메인이 미완성이라 staging 단계에서 명시적으로 추적하는 외부 참조.</summary>
+    public sealed class StagingPendingExternalReference
+    {
+        public string SourceDomain { get; }
+        public string SourceTable { get; }
+        public string SourceId { get; }
+        public string Field { get; }
+        public string TargetId { get; }
+        public StaticContentKind ExpectedKind { get; }
+        public string OwnerDomain { get; }
+
+        public StagingPendingExternalReference(
+            string sourceDomain,
+            string sourceTable,
+            string sourceId,
+            string field,
+            string targetId,
+            StaticContentKind expectedKind,
+            string ownerDomain)
+        {
+            SourceDomain = sourceDomain;
+            SourceTable = sourceTable;
+            SourceId = sourceId;
+            Field = field;
+            TargetId = targetId;
+            ExpectedKind = expectedKind;
+            OwnerDomain = ownerDomain;
+        }
+    }
+
+    /// <summary>MS-05 도메인별 staging 단일 원본 문서 (`DarkLegion/CatalogStaging/&lt;domain&gt;.xlsx` 논리 표현).</summary>
+    public sealed class CatalogStagingDocument
+    {
+        public string DomainFileName { get; }
+        public IReadOnlyDictionary<string, IReadOnlyList<DataRow>> Tables { get; }
+
+        public CatalogStagingDocument(string domainFileName, IDictionary<string, IReadOnlyList<DataRow>> tables)
+        {
+            DomainFileName = domainFileName ?? "";
+            var copy = new Dictionary<string, IReadOnlyList<DataRow>>(StringComparer.Ordinal);
+            if (tables != null)
+            {
+                foreach (var kv in tables)
+                    copy[kv.Key] = new ReadOnlyCollection<DataRow>((kv.Value ?? Array.Empty<DataRow>()).ToArray());
+            }
+            Tables = new ReadOnlyDictionary<string, IReadOnlyList<DataRow>>(copy);
+        }
+    }
+
+    /// <summary>도메인 staging 검증 결과. 제품 공식 카탈로그 검증 통과를 대체하지 않는다 (`RD-18` §16.2).</summary>
+    public sealed class CatalogStagingValidationResult
+    {
+        public bool IsValid => Errors.Count == 0;
+        /// <summary>staging 검증은 16종 전체 공식 카탈로그 검증이 아니므로 항상 false.</summary>
+        public bool IsFullOfficialCatalogValidated => false;
+        public IReadOnlyList<DataValidationError> Errors { get; }
+        public IReadOnlyList<StagingPendingExternalReference> PendingExternalReferences { get; }
+        public int ResolvedInternalReferenceCount { get; }
+
+        internal CatalogStagingValidationResult(
+            List<DataValidationError> errors,
+            List<StagingPendingExternalReference> pendingExternals,
+            int resolvedInternalCount)
+        {
+            Errors = new ReadOnlyCollection<DataValidationError>(errors ?? new List<DataValidationError>());
+            PendingExternalReferences = new ReadOnlyCollection<StagingPendingExternalReference>(pendingExternals ?? new List<StagingPendingExternalReference>());
+            ResolvedInternalReferenceCount = resolvedInternalCount;
+        }
+    }
+
+    /// <summary>MS-05 도메인별 staging 소유권 명세 (`RD-18` §16.1).</summary>
+    public sealed class CatalogStagingDomainSpec
+    {
+        public string FileName { get; }
+        public string IssueId { get; }
+        public IReadOnlyCollection<string> AllowedTables { get; }
+
+        internal CatalogStagingDomainSpec(string fileName, string issueId, params string[] allowedTables)
+        {
+            FileName = fileName;
+            IssueId = issueId;
+            AllowedTables = new ReadOnlyCollection<string>(allowedTables ?? Array.Empty<string>());
+        }
+    }
+
+    /// <summary>공식 유물 12종 정적 의미 명세 (`RD-17` §3~§5, `RD-18` §16.3, `RD-18 부록` §5.1).</summary>
+    internal sealed class OfficialRelicSemanticSpec
+    {
+        public string RelicId { get; }
+        public string RelicKind { get; }
+        public string PoolId { get; }
+        public string EffectId { get; }
+        public string EffectKind { get; }
+        public string ApplicationMode { get; }
+        public int Amount { get; }
+        public string TriggerEvent { get; }
+        public string TargetScope { get; }
+        public string SourceFilter { get; }
+        public string LimitScope { get; }
+        public int LimitCount { get; }
+        public string SuccessRule { get; }
+        public int[] EligibleFloors { get; }
+        public string RequiredStatusId { get; }
+        public string RequiredCurseCardId { get; }
+        public int? RequiredMinFinalDamage { get; }
+
+        public OfficialRelicSemanticSpec(
+            string relicId, string relicKind, string poolId, string effectId,
+            string effectKind, string applicationMode, int amount,
+            string triggerEvent, string targetScope, string sourceFilter,
+            string limitScope, int limitCount, string successRule, int[] eligibleFloors,
+            string requiredStatusId = null, string requiredCurseCardId = null, int? requiredMinFinalDamage = null)
+        {
+            RelicId = relicId;
+            RelicKind = relicKind;
+            PoolId = poolId;
+            EffectId = effectId;
+            EffectKind = effectKind;
+            ApplicationMode = applicationMode;
+            Amount = amount;
+            TriggerEvent = triggerEvent;
+            TargetScope = targetScope;
+            SourceFilter = sourceFilter;
+            LimitScope = limitScope;
+            LimitCount = limitCount;
+            SuccessRule = successRule;
+            EligibleFloors = eligibleFloors;
+            RequiredStatusId = requiredStatusId;
+            RequiredCurseCardId = requiredCurseCardId;
+            RequiredMinFinalDamage = requiredMinFinalDamage;
+        }
+    }
+
+    /// <summary>
+    /// MS-05 도메인별 staging 정적 검증기 (`RD-18` §16, `IMP-043A` A-01~A-06).
+    /// 런타임 경로(<see cref="OfficialCatalogGate"/>, <see cref="RunFlow"/>, <see cref="BattleContext"/>)에서는 호출하지 않으며,
+    /// 전체 16종 fail-closed 검증(<see cref="DataSchemaValidator"/>)을 약화하거나 대체하지 않는다.
+    /// </summary>
+    public static class CatalogStagingValidator
+    {
+        public const string StagingRootRelativePath = "DarkLegion/CatalogStaging";
+        public const string RelicsDomainFile = "relics.xlsx";
+
+        public static readonly IReadOnlyList<string> OfficialRelicEffectIds = Array.AsReadOnly(new[]
+        {
+            "EFF.RELIC.N01", "EFF.RELIC.N02", "EFF.RELIC.N03", "EFF.RELIC.N04",
+            "EFF.RELIC.N05", "EFF.RELIC.N06", "EFF.RELIC.N07", "EFF.RELIC.N08",
+            "EFF.RELIC.B01", "EFF.RELIC.B02", "EFF.RELIC.B03", "EFF.RELIC.B04"
+        });
+
+        private static readonly HashSet<string> StartDeckCardIds = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "RD15_C_NEC_SM01", "RD15_C_ELE_SM01", "RD15_C_BEA_SM01", "RD15_C_HOL_SM01",
+            "RD15_C_NEC_SS01", "RD15_C_ELE_SS01", "RD15_C_BEA_SS01", "RD15_C_HOL_SS01",
+            "RD15_C_COM_SS01", "RD15_C_COM_SS02", "RD15_C_COM_SS03"
+        };
+
+        private static readonly HashSet<string> StartSkillEffectIds = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "EFF.NEC.BLOOD_MARK", "EFF.ELE.IMBUE", "EFF.BEA.SEED", "EFF.HOL.LIGHT",
+            "EFF.DAMAGE.BASE3", "EFF.SHIELD.ALLY4", "EFF.ATK.ROUND1"
+        };
+
+        private static readonly HashSet<string> LimitScopes =
+            new HashSet<string>(StringComparer.Ordinal) { "None", "Round", "Combat", "Visit", "OriginalCard" };
+
+        private static readonly HashSet<string> LegacyPrefixes =
+            new HashSet<string>(StringComparer.Ordinal) { "REL_", "NEC_MON_", "ELE_MON_", "BEA_MON_", "HOL_MON_" };
+
+        private static readonly HashSet<string> ForbiddenIds =
+            new HashSet<string>(StringComparer.Ordinal) { "STATUS_TAUNT", "RD15_C_G20", "RD15_C_G21", "RD15_C_G24" };
+
+        private static readonly IReadOnlyDictionary<string, OfficialRelicSemanticSpec> OfficialRelicSpecs =
+            new[]
+            {
+                new OfficialRelicSemanticSpec("RD17-N01", "Normal", RelicPoolIds.Normal, "EFF.RELIC.N01", "Shield", "Grant", 4, "BattleStartAfterCrusadePressure", "Player", "System", "Combat", 1, "ActualShieldGainAtLeastOne", new[] { 1, 2, 3, 4, 5 }),
+                new OfficialRelicSemanticSpec("RD17-N02", "Normal", RelicPoolIds.Normal, "EFF.RELIC.N02", "CrystalRefund", "Grant", 1, "CardCrystalPaidConfirmed", "PlayerCurrentTurnCrystal", "PaidCardCostGtZero", "Combat", 1, "ActualCrystalRefundAtLeastOne", new[] { 1, 2, 3, 4, 5 }),
+                new OfficialRelicSemanticSpec("RD17-N03", "Normal", RelicPoolIds.Normal, "EFF.RELIC.N03", "Draw", "Grant", 1, "CardPlayConfirmed", "PlayerHand", "AnyConfirmedCardPlay", "Combat", 1, "CardEnteredHand", new[] { 1, 2, 3, 4, 5 }),
+                new OfficialRelicSemanticSpec("RD17-N04", "Normal", RelicPoolIds.Normal, "EFF.RELIC.N04", "DirectAttackModify", "ModifyDelta", 1, "AllyDirectAttackBaseDamage", "AttackBaseDamage", "AllyDirectAttackOnly", "Round", 1, "BaseDamageModifierApplied", new[] { 1, 2, 3, 4, 5 }),
+                new OfficialRelicSemanticSpec("RD17-N05", "Normal", RelicPoolIds.Normal, "EFF.RELIC.N05", "Shield", "ModifyDelta", 1, "CardShieldGrant", "PlayerOrFirstEligibleAlly", "CardSkillOrSummonOnly", "Round", 1, "ActualShieldDeltaAtLeastOne", new[] { 1, 2, 3, 4, 5 }),
+                new OfficialRelicSemanticSpec("RD17-N06", "Normal", RelicPoolIds.Normal, "EFF.RELIC.N06", "ApplyStatus", "ModifyDelta", 1, "AllyPoisonGrant", "PoisonGrantEvent", "AllyPoisonSourceOnly", "Combat", 1, "ActualPoisonDeltaAtLeastOne", new[] { 1, 2, 3, 4, 5 }, requiredStatusId: "STATUS_POISON"),
+                new OfficialRelicSemanticSpec("RD17-N07", "Normal", RelicPoolIds.Normal, "EFF.RELIC.N07", "Draw", "Grant", 1, "AllyDamageDeath", "PlayerHand", "DamageDeathNotSacrifice", "Combat", 1, "CardEnteredHand", new[] { 1, 2, 3, 4, 5 }),
+                new OfficialRelicSemanticSpec("RD17-N08", "Normal", RelicPoolIds.Normal, "EFF.RELIC.N08", "ShopRefreshFree", "Grant", 0, "ShopRefresh", "UnsoldShopSlots", "OfficialShopVisit", "Visit", 1, "ShopRefreshExecuted", new[] { 1, 2, 3, 4, 5 }),
+                new OfficialRelicSemanticSpec("RD17-B01", "Boss", RelicPoolIds.Boss, "EFF.RELIC.B01", "IncomingFlatReduction", "ModifyDelta", 1, "IncomingFormulaDamage", "PlayerOrAllyIncomingHit", "EnemyFormulaHitOnly", "Combat", 1, "FlatReductionApplied", new[] { 1, 2, 3, 4 }, requiredMinFinalDamage: 1),
+                new OfficialRelicSemanticSpec("RD17-B02", "Boss", RelicPoolIds.Boss, "EFF.RELIC.B02", "RemoveStatus", "Grant", 1, "BeforeAllyPoisonTick", "HighestPoisonAllyTieByOrder", "AllyPoisonStackGtZero", "Combat", 1, "ActualPoisonReducedByOne", new[] { 1 }, requiredStatusId: "STATUS_POISON"),
+                new OfficialRelicSemanticSpec("RD17-B03", "Boss", RelicPoolIds.Boss, "EFF.RELIC.B03", "Exhaust", "Grant", 1, "BattleCreatedCurseEnterDiscard", "CreatedCurseCard", "BattleCreatedCur001Only", "Combat", 1, "CurseCardExhausted", new[] { 1, 2 }, requiredCurseCardId: SchemaInvariants.BattleGeneratedCurseId),
+                new OfficialRelicSemanticSpec("RD17-B04", "Boss", RelicPoolIds.Boss, "EFF.RELIC.B04", "Shield", "Grant", 4, "BeforeEnemyAreaDamage", "Player", "EnemyAreaDamageAlivePlayer", "Combat", 1, "ActualShieldGainAtLeastOne", new[] { 1, 2, 3, 4 }),
+            }.ToDictionary(s => s.RelicId, StringComparer.Ordinal);
+
+        private static readonly IReadOnlyDictionary<string, OfficialRelicSemanticSpec> OfficialRelicSpecsByEffect =
+            OfficialRelicSpecs.Values.ToDictionary(s => s.EffectId, StringComparer.Ordinal);
+
+        public static readonly IReadOnlyDictionary<string, CatalogStagingDomainSpec> DomainSpecs =
+            new ReadOnlyDictionary<string, CatalogStagingDomainSpec>(
+                new[]
+                {
+                    new CatalogStagingDomainSpec("classes.xlsx", "IMP-038", SchemaTableNames.ClassDef, SchemaTableNames.CardDef, SchemaTableNames.EffectDef, SchemaTableNames.PoolDef),
+                    new CatalogStagingDomainSpec("cards-nec.xlsx", "IMP-039A", SchemaTableNames.CardDef, SchemaTableNames.EffectDef, SchemaTableNames.PoolDef),
+                    new CatalogStagingDomainSpec("cards-ele.xlsx", "IMP-039B", SchemaTableNames.CardDef, SchemaTableNames.EffectDef, SchemaTableNames.PoolDef),
+                    new CatalogStagingDomainSpec("cards-bea.xlsx", "IMP-039C", SchemaTableNames.CardDef, SchemaTableNames.EffectDef, SchemaTableNames.PoolDef),
+                    new CatalogStagingDomainSpec("cards-hol.xlsx", "IMP-039D", SchemaTableNames.CardDef, SchemaTableNames.EffectDef, SchemaTableNames.PoolDef),
+                    new CatalogStagingDomainSpec("cards-common.xlsx", "IMP-039E", SchemaTableNames.CardDef, SchemaTableNames.EffectDef, SchemaTableNames.PoolDef),
+                    new CatalogStagingDomainSpec("monsters-nec.xlsx", "IMP-040A", SchemaTableNames.AllyMonsterDef, SchemaTableNames.EffectDef),
+                    new CatalogStagingDomainSpec("monsters-ele.xlsx", "IMP-040B", SchemaTableNames.AllyMonsterDef, SchemaTableNames.FusionRecipeDef, SchemaTableNames.EffectDef),
+                    new CatalogStagingDomainSpec("monsters-bea.xlsx", "IMP-040C", SchemaTableNames.AllyMonsterDef, SchemaTableNames.EvolutionPathDef, SchemaTableNames.EffectDef),
+                    new CatalogStagingDomainSpec("monsters-hol.xlsx", "IMP-040D", SchemaTableNames.AllyMonsterDef, SchemaTableNames.EffectDef),
+                    new CatalogStagingDomainSpec("monsters-common.xlsx", "IMP-040E", SchemaTableNames.AllyMonsterDef, SchemaTableNames.EffectDef),
+                    new CatalogStagingDomainSpec("enemies.xlsx", "IMP-041A", SchemaTableNames.EnemyDef, SchemaTableNames.EffectDef),
+                    new CatalogStagingDomainSpec("bosses.xlsx", "IMP-041B", SchemaTableNames.EnemyDef, SchemaTableNames.BossPatternDef, SchemaTableNames.EffectDef),
+                    new CatalogStagingDomainSpec("encounters.xlsx", "IMP-041C", SchemaTableNames.EncounterDef),
+                    new CatalogStagingDomainSpec("statuses-buffs.xlsx", "IMP-042", SchemaTableNames.StatusDef, SchemaTableNames.FloorEffectDef, SchemaTableNames.NodeBuffDef, SchemaTableNames.PoolDef, SchemaTableNames.EffectDef),
+                    new CatalogStagingDomainSpec(RelicsDomainFile, "IMP-043A", SchemaTableNames.RelicDef, SchemaTableNames.EffectDef, SchemaTableNames.PoolDef),
+                    new CatalogStagingDomainSpec("run-events.xlsx", "IMP-043B", SchemaTableNames.EventDef, SchemaTableNames.MapSlotTemplate, SchemaTableNames.EffectDef, SchemaTableNames.PoolDef),
+                }.ToDictionary(s => s.FileName, StringComparer.Ordinal));
+
+        /// <summary>공유 테이블 포함 전 도메인 행의 공식 단일 소유 도메인 파일명을 반환한다 (`RD-18` §16.1).</summary>
+        public static string ResolveRowOwnerDomain(string table, string id)
+        {
+            if (string.IsNullOrWhiteSpace(table) || string.IsNullOrWhiteSpace(id)) return null;
+            switch (table)
+            {
+                case SchemaTableNames.RelicDef:
+                    return RelicsDomainFile;
+                case SchemaTableNames.StatusDef:
+                case SchemaTableNames.FloorEffectDef:
+                case SchemaTableNames.NodeBuffDef:
+                    return "statuses-buffs.xlsx";
+                case SchemaTableNames.ClassDef:
+                    return "classes.xlsx";
+                case SchemaTableNames.EncounterDef:
+                    return "encounters.xlsx";
+                case SchemaTableNames.BossPatternDef:
+                    return "bosses.xlsx";
+                case SchemaTableNames.FusionRecipeDef:
+                    return "monsters-ele.xlsx";
+                case SchemaTableNames.EvolutionPathDef:
+                    return "monsters-bea.xlsx";
+                case SchemaTableNames.EventDef:
+                case SchemaTableNames.MapSlotTemplate:
+                    return "run-events.xlsx";
+                case SchemaTableNames.CardDef:
+                    if (StartDeckCardIds.Contains(id)) return "classes.xlsx";
+                    if (id.StartsWith("RD15_C_NEC_", StringComparison.Ordinal)) return "cards-nec.xlsx";
+                    if (id.StartsWith("RD15_C_ELE_", StringComparison.Ordinal)) return "cards-ele.xlsx";
+                    if (id.StartsWith("RD15_C_BEA_", StringComparison.Ordinal)) return "cards-bea.xlsx";
+                    if (id.StartsWith("RD15_C_HOL_", StringComparison.Ordinal)) return "cards-hol.xlsx";
+                    if (id.StartsWith("RD15_C_COM_", StringComparison.Ordinal)
+                        || id.StartsWith("RD15_C_G", StringComparison.Ordinal)
+                        || id.StartsWith("CUR_", StringComparison.Ordinal))
+                        return "cards-common.xlsx";
+                    return null;
+                case SchemaTableNames.AllyMonsterDef:
+                    if (id.StartsWith("RD15_M_NEC_", StringComparison.Ordinal)) return "monsters-nec.xlsx";
+                    if (id.StartsWith("RD15_M_ELE_", StringComparison.Ordinal)) return "monsters-ele.xlsx";
+                    if (id.StartsWith("RD15_M_BEA_", StringComparison.Ordinal)) return "monsters-bea.xlsx";
+                    if (id.StartsWith("RD15_M_HOL_", StringComparison.Ordinal)) return "monsters-hol.xlsx";
+                    if (id.StartsWith("RD15_M_G", StringComparison.Ordinal)) return "monsters-common.xlsx";
+                    return null;
+                case SchemaTableNames.EnemyDef:
+                    if (id.StartsWith("RD16-B", StringComparison.Ordinal)) return "bosses.xlsx";
+                    if (id.StartsWith("RD16-N", StringComparison.Ordinal) || id.StartsWith("RD16-L", StringComparison.Ordinal))
+                        return "enemies.xlsx";
+                    return null;
+                case SchemaTableNames.EffectDef:
+                    if (StartSkillEffectIds.Contains(id)) return "classes.xlsx";
+                    if (id.StartsWith("EFF.RELIC.", StringComparison.Ordinal)) return RelicsDomainFile;
+                    if (id.StartsWith("EFF.NB.", StringComparison.Ordinal)) return "statuses-buffs.xlsx";
+                    if (id.StartsWith("EFF.EVT.", StringComparison.Ordinal)) return "run-events.xlsx";
+                    if (id.StartsWith("EFF.MON.NEC.", StringComparison.Ordinal)) return "monsters-nec.xlsx";
+                    if (id.StartsWith("EFF.MON.ELE.", StringComparison.Ordinal)) return "monsters-ele.xlsx";
+                    if (id.StartsWith("EFF.MON.BEA.", StringComparison.Ordinal)) return "monsters-bea.xlsx";
+                    if (id.StartsWith("EFF.MON.HOL.", StringComparison.Ordinal)) return "monsters-hol.xlsx";
+                    if (id.StartsWith("EFF.MON.COM.", StringComparison.Ordinal)) return "monsters-common.xlsx";
+                    if (id.StartsWith("EFF.ENE.", StringComparison.Ordinal)) return "enemies.xlsx";
+                    if (id.StartsWith("EFF.BOSS.", StringComparison.Ordinal)) return "bosses.xlsx";
+                    if (id.StartsWith("EFF.NEC.", StringComparison.Ordinal)) return "cards-nec.xlsx";
+                    if (id.StartsWith("EFF.ELE.", StringComparison.Ordinal)) return "cards-ele.xlsx";
+                    if (id.StartsWith("EFF.BEA.", StringComparison.Ordinal)) return "cards-bea.xlsx";
+                    if (id.StartsWith("EFF.HOL.", StringComparison.Ordinal)) return "cards-hol.xlsx";
+                    if (id.StartsWith("EFF.COM.", StringComparison.Ordinal) || id.StartsWith("EFF.CUR_", StringComparison.Ordinal))
+                        return "cards-common.xlsx";
+                    return null;
+                case SchemaTableNames.PoolDef:
+                    if (id == RelicPoolIds.Normal || id == RelicPoolIds.Boss) return RelicsDomainFile;
+                    if (id == SchemaInvariants.NodeBuffPoolId) return "statuses-buffs.xlsx";
+                    if (id.StartsWith("POOL.START.", StringComparison.Ordinal)) return "classes.xlsx";
+                    if (id == "POOL.CLASS.NEC" || id == "POOL.TOP.NEC") return "cards-nec.xlsx";
+                    if (id == "POOL.CLASS.ELE" || id == "POOL.TOP.ELE") return "cards-ele.xlsx";
+                    if (id == "POOL.CLASS.BEA" || id == "POOL.TOP.BEA") return "cards-bea.xlsx";
+                    if (id == "POOL.CLASS.HOL" || id == "POOL.TOP.HOL") return "cards-hol.xlsx";
+                    if (id == "POOL.COMMON") return "cards-common.xlsx";
+                    return null;
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>외부 참조 대상 ID와 종류로 담당 도메인 파일명을 추정한다 (`RD-18` §16.1~§16.2).</summary>
+        public static string ResolveExternalOwnerDomain(string targetId, StaticContentKind kind)
+        {
+            switch (kind)
+            {
+                case StaticContentKind.Class:
+                    return "classes.xlsx";
+                case StaticContentKind.Status:
+                case StaticContentKind.FloorEffect:
+                case StaticContentKind.NodeBuff:
+                    return "statuses-buffs.xlsx";
+                case StaticContentKind.Relic:
+                    return RelicsDomainFile;
+                case StaticContentKind.Card:
+                    return ResolveRowOwnerDomain(SchemaTableNames.CardDef, targetId) ?? "cards-common.xlsx";
+                case StaticContentKind.AllyMonster:
+                case StaticContentKind.Token:
+                    return ResolveRowOwnerDomain(SchemaTableNames.AllyMonsterDef, targetId) ?? "monsters-common.xlsx";
+                case StaticContentKind.Enemy:
+                    return ResolveRowOwnerDomain(SchemaTableNames.EnemyDef, targetId) ?? "enemies.xlsx";
+                case StaticContentKind.BossPattern:
+                    return "bosses.xlsx";
+                case StaticContentKind.Encounter:
+                    return "encounters.xlsx";
+                case StaticContentKind.Event:
+                case StaticContentKind.MapSlotTemplate:
+                    return "run-events.xlsx";
+                case StaticContentKind.Pool:
+                    return ResolveRowOwnerDomain(SchemaTableNames.PoolDef, targetId) ?? "run-events.xlsx";
+                case StaticContentKind.Effect:
+                    return ResolveRowOwnerDomain(SchemaTableNames.EffectDef, targetId) ?? "unknown-effect-owner";
+                default:
+                    return "external-domain";
+            }
+        }
+
+        /// <summary>
+        /// 도메인 staging 문서 집합을 검증한다.
+        /// 공식 등록표(<paramref name="officialRegistry"/>)에 등록된 타 도메인 ID만 <see cref="StagingReferenceStatus.TrackedPendingExternal"/>로 추적하며,
+        /// 미등록 ID·동일 도메인 누락·종류 불일치·소유권 충돌·중복 ID·의미 규칙 위반은 모두 실패 처리한다.
+        /// </summary>
+        public static CatalogStagingValidationResult Validate(
+            IReadOnlyList<CatalogStagingDocument> documents,
+            IReadOnlyDictionary<string, StaticContentKind> officialRegistry)
+        {
+            var errors = new List<DataValidationError>();
+            var pendingExternals = new List<StagingPendingExternalReference>();
+            int resolvedInternalCount = 0;
+
+            if (documents == null || documents.Count == 0)
+            {
+                errors.Add(new DataValidationError("", "", "documents", SchemaErrorKind.MissingRequiredField, "0", "검증할 staging 문서가 비어 있습니다."));
+                return new CatalogStagingValidationResult(errors, pendingExternals, 0);
+            }
+
+            var registry = officialRegistry ?? new Dictionary<string, StaticContentKind>(StringComparer.Ordinal);
+            var seenDomainFiles = new HashSet<string>(StringComparer.Ordinal);
+            var globalIdOwners = new Dictionary<string, (string domain, string table, StaticContentKind kind)>(StringComparer.Ordinal);
+            var tableRowsById = new Dictionary<string, Dictionary<string, (string domain, DataRow row)>>(StringComparer.Ordinal);
+            var effectRowsById = new Dictionary<string, DataRow>(StringComparer.Ordinal);
+            var effectKindsById = new Dictionary<string, string>(StringComparer.Ordinal);
+
+            // 1차 패스: 도메인명, 허용 테이블, 행 소유권, 필수 필드(id/displayName/kind), 중복 ID 검증
+            foreach (var doc in documents)
+            {
+                if (doc == null || string.IsNullOrWhiteSpace(doc.DomainFileName))
+                {
+                    errors.Add(new DataValidationError("", "", "domainFileName", SchemaErrorKind.MissingRequiredField, "", "staging 도메인 파일명이 비어 있습니다."));
+                    continue;
+                }
+                if (!DomainSpecs.TryGetValue(doc.DomainFileName, out var spec))
+                {
+                    errors.Add(new DataValidationError("", doc.DomainFileName, "domainFileName", SchemaErrorKind.UnsupportedContent, doc.DomainFileName,
+                        "RD-18 §16.1에 승인되지 않은 staging 도메인 파일명입니다."));
+                    continue;
+                }
+                if (!seenDomainFiles.Add(doc.DomainFileName))
+                {
+                    errors.Add(new DataValidationError("", doc.DomainFileName, "domainFileName", SchemaErrorKind.DuplicateId, doc.DomainFileName,
+                        "동일한 staging 도메인 파일이 중복 전달되었습니다."));
+                    continue;
+                }
+                if (doc.Tables.Count == 0)
+                {
+                    errors.Add(new DataValidationError("", doc.DomainFileName, "tables", SchemaErrorKind.MissingRequiredField, "0",
+                        "staging 문서에 논리 테이블이 없습니다."));
+                    continue;
+                }
+
+                foreach (var kv in doc.Tables)
+                {
+                    string table = kv.Key;
+                    if (!spec.AllowedTables.Contains(table))
+                    {
+                        errors.Add(new DataValidationError(table, doc.DomainFileName, "table", SchemaErrorKind.RuleInvariantViolation, table,
+                            $"도메인 '{doc.DomainFileName}'({spec.IssueId})는 테이블 '{table}'의 소유권이 없습니다 (RD-18 §16.1)."));
+                        continue;
+                    }
+
+                    if (!tableRowsById.TryGetValue(table, out var indexed))
+                        tableRowsById[table] = indexed = new Dictionary<string, (string, DataRow)>(StringComparer.Ordinal);
+
+                    foreach (var row in kv.Value)
+                    {
+                        if (!TryReadRequiredString(table, "<row>", row, "id", errors, out string id))
+                            continue;
+                        TryReadRequiredString(table, id, row, "displayName", errors, out _);
+                        TryReadRequiredString(table, id, row, "kind", errors, out string kind);
+
+                        if (IsLegacyOrForbiddenId(id))
+                        {
+                            errors.Add(new DataValidationError(table, id, "id", SchemaErrorKind.UnsupportedContent, id,
+                                $"레거시 또는 금지 ID('{id}')는 공식 staging에 포함할 수 없습니다 (RD-18 §2·§4)."));
+                            continue;
+                        }
+
+                        string expectedOwner = ResolveRowOwnerDomain(table, id);
+                        if (expectedOwner != null && !string.Equals(expectedOwner, doc.DomainFileName, StringComparison.Ordinal))
+                        {
+                            errors.Add(new DataValidationError(table, id, "ownerDomain", SchemaErrorKind.RuleInvariantViolation, doc.DomainFileName,
+                                $"행 '{table}/{id}'는 '{expectedOwner}' 소유이며 '{doc.DomainFileName}'에서 정의할 수 없습니다 (RD-18 §16.1)."));
+                            continue;
+                        }
+
+                        if (indexed.TryGetValue(id, out var existingInTable))
+                        {
+                            errors.Add(new DataValidationError(table, id, "id", SchemaErrorKind.DuplicateId, id,
+                                $"동일 테이블 '{table}'에 중복 ID '{id}'가 존재합니다 ({existingInTable.domain} vs {doc.DomainFileName})."));
+                            continue;
+                        }
+
+                        if (globalIdOwners.TryGetValue(id, out var existingGlobal))
+                        {
+                            errors.Add(new DataValidationError(table, id, "id", SchemaErrorKind.DuplicateId, id,
+                                $"전역 중복 ID '{id}' 충돌 ({existingGlobal.domain}/{existingGlobal.table} vs {doc.DomainFileName}/{table})."));
+                            continue;
+                        }
+
+                        var staticKind = StaticKindFor(table, kind);
+                        indexed[id] = (doc.DomainFileName, row);
+                        if (staticKind.HasValue)
+                            globalIdOwners[id] = (doc.DomainFileName, table, staticKind.Value);
+                        if (table == SchemaTableNames.EffectDef)
+                        {
+                            effectRowsById[id] = row;
+                            if (!string.IsNullOrEmpty(kind)) effectKindsById[id] = kind;
+                        }
+                    }
+                }
+            }
+
+            // 2차 패스: 도메인별 스키마, 유물 12종 공식 의미 규칙 및 내부·외부 참조 3상태 검증
+            if (tableRowsById.TryGetValue(SchemaTableNames.EffectDef, out var effects))
+            {
+                foreach (var kv in effects)
+                {
+                    ValidateStagingEffect(kv.Value.domain, kv.Key, kv.Value.row, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                }
+            }
+
+            if (tableRowsById.TryGetValue(SchemaTableNames.RelicDef, out var relics))
+            {
+                foreach (var kv in relics)
+                {
+                    ValidateStagingRelic(kv.Value.domain, kv.Key, kv.Value.row, effectRowsById, effectKindsById, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                }
+            }
+
+            if (tableRowsById.TryGetValue(SchemaTableNames.PoolDef, out var pools))
+            {
+                foreach (var kv in pools)
+                {
+                    ValidateStagingPool(kv.Value.domain, kv.Key, kv.Value.row, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                }
+            }
+
+            return new CatalogStagingValidationResult(errors, pendingExternals, resolvedInternalCount);
+        }
+
+        private static void ValidateStagingEffect(
+            string domain,
+            string id,
+            DataRow row,
+            Dictionary<string, (string domain, string table, StaticContentKind kind)> globalIdOwners,
+            IReadOnlyDictionary<string, StaticContentKind> registry,
+            List<DataValidationError> errors,
+            List<StagingPendingExternalReference> pendingExternals,
+            ref int resolvedInternalCount)
+        {
+            if (!row.TryGetRaw("kind", out object rawKind) || !(rawKind is string kind) || string.IsNullOrWhiteSpace(kind))
+                return;
+
+            if (!DataSchemaValidator.IsApprovedEffectKind(kind))
+            {
+                errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "kind", SchemaErrorKind.InvalidEnum, kind,
+                    $"승인되지 않은 EffectDef.kind '{kind}'입니다 (RD-18 §6·§16.3)."));
+            }
+
+            ValidateLimitFields(SchemaTableNames.EffectDef, id, row, errors, requireSuccessRuleWhenLimited: false);
+
+            string appMode = "Grant";
+            if (row.ContainsColumn("applicationMode"))
+            {
+                if (TryReadRequiredString(SchemaTableNames.EffectDef, id, row, "applicationMode", errors, out string parsedMode))
+                {
+                    if (!DataSchemaValidator.IsApprovedApplicationMode(parsedMode))
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "applicationMode", SchemaErrorKind.InvalidEnum, parsedMode,
+                            "허용되지 않은 applicationMode입니다 (Grant/ModifyDelta)."));
+                    }
+                    else
+                    {
+                        appMode = parsedMode;
+                    }
+                }
+            }
+
+            int? parsedAmount = null;
+            if (row.ContainsColumn("amount") && TryReadRequiredInt(SchemaTableNames.EffectDef, id, row, "amount", 0, int.MaxValue, errors, out int amt))
+                parsedAmount = amt;
+
+            int? parsedMinFinal = null;
+            if (row.ContainsColumn("minFinalDamage") && TryReadRequiredInt(SchemaTableNames.EffectDef, id, row, "minFinalDamage", 1, int.MaxValue, errors, out int mfd))
+                parsedMinFinal = mfd;
+
+            string triggerEvent = null;
+            if (row.ContainsColumn("triggerEvent"))
+                TryReadRequiredString(SchemaTableNames.EffectDef, id, row, "triggerEvent", errors, out triggerEvent);
+
+            string targetScope = null;
+            if (row.ContainsColumn("targetScope"))
+                TryReadRequiredString(SchemaTableNames.EffectDef, id, row, "targetScope", errors, out targetScope);
+
+            string sourceFilter = null;
+            if (row.ContainsColumn("sourceFilter"))
+                TryReadRequiredString(SchemaTableNames.EffectDef, id, row, "sourceFilter", errors, out sourceFilter);
+
+            if (kind == "IncomingFlatReduction" && !row.ContainsColumn("minFinalDamage"))
+            {
+                errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "minFinalDamage", SchemaErrorKind.MissingRequiredField, "",
+                    "IncomingFlatReduction 효과는 최소 피해 하한(minFinalDamage >= 1)이 필수입니다 (RD-17 B01, RD-18 §16.3)."));
+            }
+
+            string statusId = null;
+            if (row.ContainsColumn("statusId") && TryReadRequiredString(SchemaTableNames.EffectDef, id, row, "statusId", errors, out statusId))
+            {
+                CheckReference(domain, SchemaTableNames.EffectDef, id, "statusId", statusId, StaticContentKind.Status, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+            }
+
+            string curseId = null;
+            if (row.ContainsColumn("curseCardId") && TryReadRequiredString(SchemaTableNames.EffectDef, id, row, "curseCardId", errors, out curseId))
+            {
+                CheckReference(domain, SchemaTableNames.EffectDef, id, "curseCardId", curseId, StaticContentKind.Card, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                if (curseId != SchemaInvariants.BattleGeneratedCurseId)
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "curseCardId", SchemaErrorKind.RuleInvariantViolation, curseId,
+                        $"전투 생성 저주는 {SchemaInvariants.BattleGeneratedCurseId}만 허용됩니다 (RD-18 §11)."));
+                }
+            }
+
+            // PM-CHECK-03: 공식 유물 12종 EffectDef 의미 검증 (kind, applicationMode, amount, triggerEvent, targetScope, sourceFilter, 참조 ID, minFinalDamage)
+            if (OfficialRelicSpecsByEffect.TryGetValue(id, out var spec))
+            {
+                if (kind != spec.EffectKind)
+                    errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "kind", SchemaErrorKind.RuleInvariantViolation, kind, $"공식 유물 효과 '{id}'의 kind는 '{spec.EffectKind}'여야 합니다 (RD-18 부록 §5.1)."));
+                if (appMode != spec.ApplicationMode)
+                    errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "applicationMode", SchemaErrorKind.RuleInvariantViolation, appMode, $"공식 유물 효과 '{id}'의 applicationMode는 '{spec.ApplicationMode}'여야 합니다 (RD-18 부록 §5.1)."));
+                if (!parsedAmount.HasValue || parsedAmount.Value != spec.Amount)
+                    errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "amount", SchemaErrorKind.RuleInvariantViolation, parsedAmount?.ToString(CultureInfo.InvariantCulture) ?? "<missing>", $"공식 유물 효과 '{id}'의 amount는 {spec.Amount}이어야 합니다 (RD-17, RD-18 부록 §5.1)."));
+                if (triggerEvent != spec.TriggerEvent)
+                    errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "triggerEvent", SchemaErrorKind.RuleInvariantViolation, triggerEvent ?? "<missing>", $"공식 유물 효과 '{id}'의 triggerEvent는 '{spec.TriggerEvent}'여야 합니다 (RD-18 부록 §5.1)."));
+                if (targetScope != spec.TargetScope)
+                    errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "targetScope", SchemaErrorKind.RuleInvariantViolation, targetScope ?? "<missing>", $"공식 유물 효과 '{id}'의 targetScope는 '{spec.TargetScope}'여야 합니다 (RD-18 부록 §5.1)."));
+                if (sourceFilter != spec.SourceFilter)
+                    errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "sourceFilter", SchemaErrorKind.RuleInvariantViolation, sourceFilter ?? "<missing>", $"공식 유물 효과 '{id}'의 sourceFilter는 '{spec.SourceFilter}'여야 합니다 (RD-18 부록 §5.1)."));
+                if (spec.RequiredStatusId != null && statusId != spec.RequiredStatusId)
+                    errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "statusId", SchemaErrorKind.RuleInvariantViolation, statusId ?? "<missing>", $"공식 유물 효과 '{id}'의 statusId는 '{spec.RequiredStatusId}'여야 합니다."));
+                if (spec.RequiredCurseCardId != null && curseId != spec.RequiredCurseCardId)
+                    errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "curseCardId", SchemaErrorKind.RuleInvariantViolation, curseId ?? "<missing>", $"공식 유물 효과 '{id}'의 curseCardId는 '{spec.RequiredCurseCardId}'여야 합니다."));
+                if (spec.RequiredMinFinalDamage.HasValue && (!parsedMinFinal.HasValue || parsedMinFinal.Value != spec.RequiredMinFinalDamage.Value))
+                    errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "minFinalDamage", SchemaErrorKind.RuleInvariantViolation, parsedMinFinal?.ToString(CultureInfo.InvariantCulture) ?? "<missing>", $"공식 유물 효과 '{id}'의 minFinalDamage는 {spec.RequiredMinFinalDamage.Value}이어야 합니다."));
+            }
+        }
+
+        private static void ValidateStagingRelic(
+            string domain,
+            string id,
+            DataRow row,
+            Dictionary<string, DataRow> effectRowsById,
+            Dictionary<string, string> effectKindsById,
+            Dictionary<string, (string domain, string table, StaticContentKind kind)> globalIdOwners,
+            IReadOnlyDictionary<string, StaticContentKind> registry,
+            List<DataValidationError> errors,
+            List<StagingPendingExternalReference> pendingExternals,
+            ref int resolvedInternalCount)
+        {
+            if (!row.TryGetRaw("kind", out object rawKind) || !(rawKind is string kind))
+                return;
+            if (kind != "Normal" && kind != "Boss")
+            {
+                errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "kind", SchemaErrorKind.InvalidEnum, kind,
+                    "RelicDef.kind는 Normal 또는 Boss여야 합니다."));
+            }
+
+            // DataSchemaValidator와 동일한 금지 별칭 및 effectIds 차단 (PM-CHECK-01 일치)
+            DataSchemaContentRules.ValidateRelicContent(id, row, effectKindsById, errors);
+
+            string poolId = null;
+            if (!row.ContainsColumn("poolId"))
+            {
+                errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "poolId", SchemaErrorKind.MissingRequiredField, "", "RelicDef는 poolId가 필수입니다."));
+            }
+            else if (TryReadRequiredString(SchemaTableNames.RelicDef, id, row, "poolId", errors, out poolId))
+            {
+                CheckReference(domain, SchemaTableNames.RelicDef, id, "poolId", poolId, StaticContentKind.Pool, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                if (kind == "Normal" && poolId != RelicPoolIds.Normal)
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "poolId", SchemaErrorKind.RuleInvariantViolation, poolId,
+                        "일반 유물의 poolId는 POOL.RELIC.NORMAL이어야 합니다."));
+                }
+                else if (kind == "Boss" && poolId != RelicPoolIds.Boss)
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "poolId", SchemaErrorKind.RuleInvariantViolation, poolId,
+                        "보스 유물의 poolId는 POOL.RELIC.BOSS여야 합니다."));
+                }
+            }
+
+            string effectId = null;
+            if (!row.ContainsColumn("effectId"))
+            {
+                errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "effectId", SchemaErrorKind.MissingRequiredField, "", "RelicDef는 effectId가 필수입니다."));
+            }
+            else if (TryReadRequiredString(SchemaTableNames.RelicDef, id, row, "effectId", errors, out effectId))
+            {
+                if (DataSchemaValidator.IsApprovedHandlerId(effectId))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "effectId", SchemaErrorKind.UnsupportedContent, effectId,
+                        "유물은 특수 HandlerId를 호출할 수 없습니다 (RD-18 §6)."));
+                }
+                else
+                {
+                    CheckReference(domain, SchemaTableNames.RelicDef, id, "effectId", effectId, StaticContentKind.Effect, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                }
+            }
+
+            ValidateLimitFields(SchemaTableNames.RelicDef, id, row, errors, requireSuccessRuleWhenLimited: true);
+
+            List<int> parsedFloors = null;
+            if (kind == "Boss")
+            {
+                if (!row.ContainsColumn("eligibleFloors"))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "eligibleFloors", SchemaErrorKind.MissingRequiredField, "",
+                        "보스 유물은 eligibleFloors(1~4층 배열)가 필수입니다 (RD-18 §16.3)."));
+                }
+                else if (DataSchemaValidator.TryReadDistinctIntArray(SchemaTableNames.RelicDef, id, row, "eligibleFloors", 1, 4, errors, out var bossFloors))
+                {
+                    parsedFloors = bossFloors;
+                }
+            }
+            else if (row.ContainsColumn("eligibleFloors")
+                && DataSchemaValidator.TryReadDistinctIntArray(SchemaTableNames.RelicDef, id, row, "eligibleFloors", 1, SchemaInvariants.FloorCount, errors, out var normFloors))
+            {
+                parsedFloors = normFloors;
+            }
+
+            if (effectId != null && effectRowsById.TryGetValue(effectId, out var effRow)
+                && effRow.TryGetRaw("kind", out object rawEffKind) && rawEffKind is string effKind
+                && effKind == "ShopRefreshFree")
+            {
+                if (!row.TryGetRaw("limitScope", out object sc) || !(sc is string s) || s != "Visit")
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "limitScope", SchemaErrorKind.RuleInvariantViolation, sc?.ToString() ?? "",
+                        "ShopRefreshFree 유물은 limitScope=Visit이어야 합니다 (RD-17 N08, RD-18 §16.3)."));
+                }
+            }
+
+            // PM-CHECK-03: 공식 유물 12종 RelicDef 의미 검증 (1:1 effectId, kind, poolId, 한도, 층별 자격)
+            if (OfficialRelicSpecs.TryGetValue(id, out var spec))
+            {
+                if (kind != spec.RelicKind)
+                    errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "kind", SchemaErrorKind.RuleInvariantViolation, kind, $"공식 유물 '{id}'의 kind는 '{spec.RelicKind}'여야 합니다."));
+                if (poolId != spec.PoolId)
+                    errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "poolId", SchemaErrorKind.RuleInvariantViolation, poolId ?? "<missing>", $"공식 유물 '{id}'의 poolId는 '{spec.PoolId}'여야 합니다."));
+                if (effectId != spec.EffectId)
+                    errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "effectId", SchemaErrorKind.RuleInvariantViolation, effectId ?? "<missing>", $"공식 유물 '{id}'는 1:1 대응 EffectDef '{spec.EffectId}'를 참조해야 합니다 (RD-18 부록 §5.1)."));
+
+                string scope = row.TryGetRaw("limitScope", out object scObj) && scObj is string scStr ? scStr : null;
+                int? count = row.TryGetRaw("limitCount", out object cntObj) && cntObj is double cntD && Math.Floor(cntD) == cntD ? (int?)cntD : null;
+                string sRule = row.TryGetRaw("successRule", out object srObj) && srObj is string srStr ? srStr : null;
+
+                if (scope != spec.LimitScope)
+                    errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "limitScope", SchemaErrorKind.RuleInvariantViolation, scope ?? "<missing>", $"공식 유물 '{id}'의 limitScope는 '{spec.LimitScope}'여야 합니다."));
+                if (!count.HasValue || count.Value != spec.LimitCount)
+                    errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "limitCount", SchemaErrorKind.RuleInvariantViolation, count?.ToString(CultureInfo.InvariantCulture) ?? "<missing>", $"공식 유물 '{id}'의 limitCount는 {spec.LimitCount}이어야 합니다."));
+                if (sRule != spec.SuccessRule)
+                    errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "successRule", SchemaErrorKind.RuleInvariantViolation, sRule ?? "<missing>", $"공식 유물 '{id}'의 successRule은 '{spec.SuccessRule}'여야 합니다."));
+
+                if (parsedFloors != null)
+                {
+                    var actualSorted = parsedFloors.OrderBy(x => x).ToArray();
+                    if (!actualSorted.SequenceEqual(spec.EligibleFloors))
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "eligibleFloors", SchemaErrorKind.RuleInvariantViolation,
+                            "[" + string.Join(",", actualSorted) + "]",
+                            $"공식 유물 '{id}'의 eligibleFloors는 [{string.Join(",", spec.EligibleFloors)}]여야 합니다 (RD-17 §3, PACKAGE-04)."));
+                    }
+                }
+            }
+        }
+
+        private static void ValidateStagingPool(
+            string domain,
+            string id,
+            DataRow row,
+            Dictionary<string, (string domain, string table, StaticContentKind kind)> globalIdOwners,
+            IReadOnlyDictionary<string, StaticContentKind> registry,
+            List<DataValidationError> errors,
+            List<StagingPendingExternalReference> pendingExternals,
+            ref int resolvedInternalCount)
+        {
+            if (row.ContainsColumn("eligibleFloors"))
+            {
+                errors.Add(new DataValidationError(SchemaTableNames.PoolDef, id, "eligibleFloors", SchemaErrorKind.ForbiddenField, "",
+                    "층별 자격(eligibleFloors)은 RelicDef 단일 소유이며 PoolDef에 정의할 수 없습니다 (RD-18 §16.3)."));
+            }
+
+            if (!row.TryGetRaw("kind", out object rawKind) || !(rawKind is string poolKind))
+                return;
+
+            StaticContentKind? entryKind = PoolEntryKindFor(poolKind);
+            if (!entryKind.HasValue)
+            {
+                errors.Add(new DataValidationError(SchemaTableNames.PoolDef, id, "kind", SchemaErrorKind.InvalidEnum, poolKind, "허용되지 않은 PoolDef.kind입니다."));
+                return;
+            }
+
+            if (!row.TryGetRaw("entries", out object rawEntries) || !(rawEntries is IReadOnlyList<object> list) || list.Count == 0)
+            {
+                errors.Add(new DataValidationError(SchemaTableNames.PoolDef, id, "entries", SchemaErrorKind.MissingRequiredField, "", "PoolDef.entries는 비어 있지 않은 문자열 배열이어야 합니다."));
+                return;
+            }
+
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (!(list[i] is string entry) || string.IsNullOrWhiteSpace(entry))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.PoolDef, id, $"entries[{i}]", SchemaErrorKind.InvalidType, list[i]?.ToString() ?? "null", "PoolDef.entries 요소는 비어 있지 않은 문자열이어야 합니다."));
+                    continue;
+                }
+                if (!seen.Add(entry))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.PoolDef, id, $"entries[{i}]", SchemaErrorKind.DuplicateId, entry, $"PoolDef.entries에 중복 ID '{entry}'가 있습니다."));
+                    continue;
+                }
+                CheckReference(domain, SchemaTableNames.PoolDef, id, $"entries[{i}]", entry, entryKind.Value, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+            }
+
+            // PM-CHECK-03: 공식 유물 풀 2종의 일반/보스 채널 분리 및 정확성 검증
+            if (id == RelicPoolIds.Normal)
+            {
+                var expectedNormal = OfficialRelicSpecs.Values.Where(s => s.RelicKind == "Normal").Select(s => s.RelicId).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+                var actualNormal = seen.OrderBy(x => x, StringComparer.Ordinal).ToArray();
+                if (!actualNormal.SequenceEqual(expectedNormal))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.PoolDef, id, "entries", SchemaErrorKind.RuleInvariantViolation, string.Join(",", actualNormal),
+                        "POOL.RELIC.NORMAL은 공식 일반 유물 8종(RD17-N01~N08)만 정확히 포함해야 합니다."));
+                }
+            }
+            else if (id == RelicPoolIds.Boss)
+            {
+                var expectedBoss = OfficialRelicSpecs.Values.Where(s => s.RelicKind == "Boss").Select(s => s.RelicId).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+                var actualBoss = seen.OrderBy(x => x, StringComparer.Ordinal).ToArray();
+                if (!actualBoss.SequenceEqual(expectedBoss))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.PoolDef, id, "entries", SchemaErrorKind.RuleInvariantViolation, string.Join(",", actualBoss),
+                        "POOL.RELIC.BOSS는 공식 보스 유물 4종(RD17-B01~B04)만 정확히 포함해야 합니다."));
+                }
+            }
+        }
+
+        private static void ValidateLimitFields(string table, string id, DataRow row, List<DataValidationError> errors, bool requireSuccessRuleWhenLimited)
+        {
+            if (!row.ContainsColumn("limitScope") && !row.ContainsColumn("limitCount")) return;
+            if (!row.ContainsColumn("limitScope") && row.ContainsColumn("limitCount"))
+            {
+                errors.Add(new DataValidationError(table, id, "limitScope", SchemaErrorKind.MissingRequiredField, "", "limitCount를 지정하면 limitScope가 필수입니다."));
+                return;
+            }
+            if (TryReadRequiredString(table, id, row, "limitScope", errors, out string scope))
+            {
+                if (!LimitScopes.Contains(scope))
+                {
+                    errors.Add(new DataValidationError(table, id, "limitScope", SchemaErrorKind.InvalidEnum, scope, "허용되지 않은 limitScope입니다."));
+                }
+                else if (scope != "None")
+                {
+                    TryReadRequiredInt(table, id, row, "limitCount", 1, int.MaxValue, errors, out _);
+                    if (requireSuccessRuleWhenLimited || row.ContainsColumn("successRule"))
+                        TryReadRequiredString(table, id, row, "successRule", errors, out _);
+                }
+                else if (row.ContainsColumn("limitCount"))
+                {
+                    errors.Add(new DataValidationError(table, id, "limitCount", SchemaErrorKind.ForbiddenField, "", "limitScope=None이면 limitCount를 지정할 수 없습니다."));
+                }
+            }
+        }
+
+        private static StagingReferenceStatus CheckReference(
+            string sourceDomain,
+            string sourceTable,
+            string sourceId,
+            string field,
+            string targetId,
+            StaticContentKind expectedKind,
+            Dictionary<string, (string domain, string table, StaticContentKind kind)> globalIdOwners,
+            IReadOnlyDictionary<string, StaticContentKind> registry,
+            List<DataValidationError> errors,
+            List<StagingPendingExternalReference> pendingExternals,
+            ref int resolvedInternalCount)
+        {
+            if (IsLegacyOrForbiddenId(targetId))
+            {
+                errors.Add(new DataValidationError(sourceTable, sourceId, field, SchemaErrorKind.UnsupportedContent, targetId,
+                    $"레거시 또는 금지 ID '{targetId}'를 참조할 수 없습니다."));
+                return StagingReferenceStatus.InvalidReference;
+            }
+
+            if (globalIdOwners.TryGetValue(targetId, out var found))
+            {
+                if (found.kind != expectedKind)
+                {
+                    errors.Add(new DataValidationError(sourceTable, sourceId, field, SchemaErrorKind.ReferenceKindMismatch, targetId,
+                        $"참조 '{targetId}'의 종류가 일치하지 않습니다 (기대: {expectedKind}, 실제: {found.kind})."));
+                    return StagingReferenceStatus.InvalidReference;
+                }
+                resolvedInternalCount++;
+                return StagingReferenceStatus.ResolvedInternal;
+            }
+
+            // 동일 도메인이 소유해야 하는 참조가 누락된 경우 즉시 실패 (외부 미완성 추적으로 우회 금지)
+            string ownerDomain = ResolveExternalOwnerDomain(targetId, expectedKind);
+            if (string.Equals(ownerDomain, sourceDomain, StringComparison.Ordinal))
+            {
+                errors.Add(new DataValidationError(sourceTable, sourceId, field, SchemaErrorKind.MissingReference, targetId,
+                    $"동일 도메인('{sourceDomain}') 내부 참조 대상 '{targetId}'({expectedKind})이 누락되었습니다."));
+                return StagingReferenceStatus.InvalidReference;
+            }
+
+            // 타 도메인 참조: 공식 등록표에 일치하는 종류로 등록된 경우에만 TrackedPendingExternal 허용
+            if (registry.TryGetValue(targetId, out var registeredKind))
+            {
+                if (registeredKind != expectedKind)
+                {
+                    errors.Add(new DataValidationError(sourceTable, sourceId, field, SchemaErrorKind.ReferenceKindMismatch, targetId,
+                        $"공식 등록표의 '{targetId}' 종류가 일치하지 않습니다 (기대: {expectedKind}, 등록: {registeredKind})."));
+                    return StagingReferenceStatus.InvalidReference;
+                }
+                pendingExternals.Add(new StagingPendingExternalReference(sourceDomain, sourceTable, sourceId, field, targetId, expectedKind, ownerDomain));
+                return StagingReferenceStatus.TrackedPendingExternal;
+            }
+
+            errors.Add(new DataValidationError(sourceTable, sourceId, field, SchemaErrorKind.MissingReference, targetId,
+                $"참조 대상 '{targetId}'이 현재 staging에도 없고 RD-18 공식 등록표에도 존재하지 않습니다."));
+            return StagingReferenceStatus.InvalidReference;
+        }
+
+        private static bool IsLegacyOrForbiddenId(string id)
+        {
+            if (ForbiddenIds.Contains(id)) return true;
+            foreach (var p in LegacyPrefixes)
+                if (id.StartsWith(p, StringComparison.Ordinal)) return true;
+            return false;
+        }
+
+        private static StaticContentKind? StaticKindFor(string table, string rowKind)
+        {
+            switch (table)
+            {
+                case SchemaTableNames.ClassDef: return StaticContentKind.Class;
+                case SchemaTableNames.CardDef: return StaticContentKind.Card;
+                case SchemaTableNames.AllyMonsterDef: return rowKind == "Token" ? StaticContentKind.Token : StaticContentKind.AllyMonster;
+                case SchemaTableNames.EnemyDef: return StaticContentKind.Enemy;
+                case SchemaTableNames.BossPatternDef: return StaticContentKind.BossPattern;
+                case SchemaTableNames.EncounterDef: return StaticContentKind.Encounter;
+                case SchemaTableNames.StatusDef: return StaticContentKind.Status;
+                case SchemaTableNames.FloorEffectDef: return StaticContentKind.FloorEffect;
+                case SchemaTableNames.RelicDef: return StaticContentKind.Relic;
+                case SchemaTableNames.EffectDef: return StaticContentKind.Effect;
+                case SchemaTableNames.PoolDef: return StaticContentKind.Pool;
+                case SchemaTableNames.EventDef: return StaticContentKind.Event;
+                case SchemaTableNames.MapSlotTemplate: return StaticContentKind.MapSlotTemplate;
+                case SchemaTableNames.NodeBuffDef: return StaticContentKind.NodeBuff;
+                default: return null;
+            }
+        }
+
+        private static StaticContentKind? PoolEntryKindFor(string poolKind)
+        {
+            switch (poolKind)
+            {
+                case "Card": return StaticContentKind.Card;
+                case "Relic": return StaticContentKind.Relic;
+                case "NodeBuff": return StaticContentKind.NodeBuff;
+                case "Event": return StaticContentKind.Event;
+                case "Enemy": return StaticContentKind.Enemy;
+                default: return null;
+            }
+        }
+
+        private static bool TryReadRequiredString(string table, string recordId, DataRow row, string field, List<DataValidationError> errors, out string value)
+        {
+            value = null;
+            if (!row.TryGetRaw(field, out object raw) || raw == null)
+            {
+                errors.Add(new DataValidationError(table, recordId, field, SchemaErrorKind.MissingRequiredField, "null", $"필수 문자열 필드 '{field}'가 누락되었습니다."));
+                return false;
+            }
+            if (!(raw is string s))
+            {
+                errors.Add(new DataValidationError(table, recordId, field, SchemaErrorKind.InvalidType, raw.ToString(), $"필드 '{field}'는 문자열이어야 합니다."));
+                return false;
+            }
+            if (string.IsNullOrWhiteSpace(s))
+            {
+                errors.Add(new DataValidationError(table, recordId, field, SchemaErrorKind.EmptyId, s, $"필수 문자열 필드 '{field}'가 비어 있습니다."));
+                return false;
+            }
+            value = s;
+            return true;
+        }
+
+        private static bool TryReadRequiredInt(string table, string recordId, DataRow row, string field, int min, int max, List<DataValidationError> errors, out int value)
+        {
+            value = 0;
+            if (!row.TryGetRaw(field, out object raw) || raw == null)
+            {
+                errors.Add(new DataValidationError(table, recordId, field, SchemaErrorKind.MissingRequiredField, "null", $"필수 정수 필드 '{field}'가 누락되었습니다."));
+                return false;
+            }
+            if (!(raw is double d) || double.IsNaN(d) || double.IsInfinity(d) || Math.Floor(d) != d || d < int.MinValue || d > int.MaxValue)
+            {
+                errors.Add(new DataValidationError(table, recordId, field, SchemaErrorKind.InvalidType, raw.ToString(), $"필드 '{field}'는 정수여야 합니다."));
+                return false;
+            }
+            int parsed = (int)d;
+            if (parsed < min || parsed > max)
+            {
+                errors.Add(new DataValidationError(table, recordId, field, SchemaErrorKind.OutOfRange, parsed.ToString(CultureInfo.InvariantCulture), $"필드 '{field}' 값 {parsed}가 허용 범위 [{min}, {max}] 밖입니다."));
+                return false;
+            }
+            value = parsed;
+            return true;
+        }
+    }
+}
