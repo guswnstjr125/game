@@ -53,9 +53,10 @@ namespace DarkLegion.Core
 
         /// <summary>프로필과 런 슬롯을 모두 읽었다. false면 어떤 시작도 허용하지 않는다.</summary>
         public bool IsAvailable { get; }
-        /// <summary>정산 대기(<see cref="RunSavePhase.SettlementPending"/>) 슬롯의 런 ID. 없으면 null.</summary>
+        /// <summary>정산 대기(<see cref="RunSavePhase.SettlementPending"/>) 슬롯의 런 ID. 없거나 슬롯에 런 ID가 없으면 null.</summary>
         public string PendingSettlementRunId { get; }
-        public bool HasPendingSettlement => PendingSettlementRunId != null;
+        /// <summary>슬롯 단계가 정산 대기다. 런 ID 누락과 무관하게 단계로 판정한다.</summary>
+        public bool HasPendingSettlement { get; }
         /// <summary>진행 중 슬롯의 런 ID. 없으면 null.</summary>
         public string ActiveRunId { get; }
         /// <summary>프로필에 정산이 반영된 마지막 런 ID (정산 키). 없으면 null.</summary>
@@ -65,16 +66,17 @@ namespace DarkLegion.Core
         /// <summary>시작 시 런에 고정되는 유물 해금 스냅샷.</summary>
         public IReadOnlyList<string> UnlockedRelics { get; }
 
-        private RunStartProfile(bool available, IEnumerable<string> unlockedClasses, string pendingSettlementRunId,
+        private RunStartProfile(bool available, IEnumerable<string> unlockedClasses, bool hasPendingSettlement, string pendingSettlementRunId,
             string activeRunId, string lastSettledRunId, IEnumerable<string> unlockedCards, IEnumerable<string> unlockedRelics)
         {
             IsAvailable = available;
             _unlockedClasses = new HashSet<string>(unlockedClasses ?? None, StringComparer.Ordinal);
+            HasPendingSettlement = hasPendingSettlement;
             PendingSettlementRunId = pendingSettlementRunId;
             ActiveRunId = activeRunId;
             LastSettledRunId = lastSettledRunId;
-            UnlockedCards = (unlockedCards ?? None).ToArray();
-            UnlockedRelics = (unlockedRelics ?? None).ToArray();
+            UnlockedCards = Array.AsReadOnly((unlockedCards ?? None).ToArray());
+            UnlockedRelics = Array.AsReadOnly((unlockedRelics ?? None).ToArray());
         }
 
         /// <summary>
@@ -90,7 +92,7 @@ namespace DarkLegion.Core
         {
             if (meta == null) return Unavailable();
             bool pending = runSlot != null && runSlot.Phase == RunSavePhase.SettlementPending;
-            return new RunStartProfile(true, meta.UnlockedClasses,
+            return new RunStartProfile(true, meta.UnlockedClasses, pending,
                 pending ? runSlot.RunId : null,
                 runSlot != null && !pending ? runSlot.RunId : null,
                 meta.LastSettledRunId,
@@ -98,7 +100,7 @@ namespace DarkLegion.Core
         }
 
         /// <summary>읽을 수 없는 프로필·슬롯. 모든 시작 요청을 <see cref="RunStartStatus.ProfileUnavailable"/>로 거부한다.</summary>
-        public static RunStartProfile Unavailable() => new RunStartProfile(false, None, null, null, null, None, None);
+        public static RunStartProfile Unavailable() => new RunStartProfile(false, None, false, null, null, null, None, None);
 
         /// <summary>런 빌드용 분리 사본. 스냅샷의 해금 목록만 담는다.</summary>
         internal MetaSaveDTO DetachedUnlocks() => new MetaSaveDTO

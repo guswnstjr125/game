@@ -315,6 +315,41 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(before, MetaSaveJson.Write(meta), "거부 시 LastClass 포함 프로필 변경 0");
         }
 
+        [Test]
+        public void G06_SnapshotUnlockLists_CannotBeMutatedThroughCasts()
+        {
+            var meta = MetaSaveDTO.New();
+            meta.UnlockedCards.Add("UNL_CARD_RARE_T1");
+            meta.UnlockedRelics.Add("UNL_RELIC_BOSS");
+            var profile = RunStartProfile.FromMeta(meta);
+
+            Assert.IsNotInstanceOf<string[]>(profile.UnlockedCards, "변경 가능한 배열을 그대로 노출하지 않는다");
+            Assert.IsNotInstanceOf<string[]>(profile.UnlockedRelics);
+            if (profile.UnlockedCards is IList<string> cards) Assert.Throws<NotSupportedException>(() => cards[0] = "UNL_CARD_LEG");
+            if (profile.UnlockedRelics is IList<string> relics) Assert.Throws<NotSupportedException>(() => relics.Add("UNL_RELIC_X"));
+
+            var run = ClassSelectionFlow.TryStartNewRun("RUN-SNAP", 2813, "NEC", profile).Run;
+            Assert.IsTrue(run.RareCardsUnlocked);
+            Assert.IsFalse(run.LegendaryCardsUnlocked, "스냅샷 밖의 해금이 런에 들어가지 않는다");
+            CollectionAssert.AreEqual(new[] { "UNL_RELIC_BOSS" }, run.UnlockedRelicsAtStart);
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase("   ")]
+        public void G03_SettlementPendingSlotWithMissingRunId_StillBlocksNewRun(string slotRunId)
+        {
+            var ended = EndedRun("RUN-ENDED", MetaSaveDTO.New());
+            var slot = RunSave.CaptureSettlement(ended, MetaProgression.CreateSettlement(ended, MetaSaveDTO.New()));
+            slot.RunId = slotRunId;
+            var profile = RunStartProfile.FromMeta(MetaSaveDTO.New(), slot);
+
+            Assert.IsTrue(profile.HasPendingSettlement, "정산 대기 판정은 단계로 한다 (런 ID 누락으로 우회 불가)");
+            var result = ClassSelectionFlow.TryStartNewRun("RUN-NEW", 2814, "NEC", profile);
+            Assert.AreEqual(RunStartStatus.PendingSettlement, result.Status);
+            Assert.IsNull(result.Run);
+        }
+
         private sealed class MemoryFiles : ISaveFileSystem
         {
             private readonly Dictionary<string, string> _files = new Dictionary<string, string>();
