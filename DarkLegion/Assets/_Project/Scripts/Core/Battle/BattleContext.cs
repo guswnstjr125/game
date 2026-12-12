@@ -1108,7 +1108,8 @@ namespace DarkLegion.Core
             DeathKind kind,
             int? damageGroupId = null,
             bool isExecute = false,
-            bool enqueueDeathAction = true)
+            bool enqueueDeathAction = true,
+            StatusDamageAttribution statusTickAttribution = StatusDamageAttribution.None)
         {
             if (unit == null || !unit.TryConfirmDeath()) return null;
             if (kind == DeathKind.Damage && unit.EntityId.HasValue) _damageDeaths.Add(unit.EntityId.Value);
@@ -1117,7 +1118,7 @@ namespace DarkLegion.Core
             int groupId = damageGroupId ?? NextDamageGroupId();
             bool isSacrifice = kind == DeathKind.Sacrifice;
             RuntimeUnit effectiveKiller = isSacrifice ? null : killer;
-            RunStatisticsFlow.NoteDeath(this, unit, effectiveKiller, kind);
+            RunStatisticsFlow.NoteDeath(this, unit, effectiveKiller, kind, statusTickAttribution);
 
             int atkAtDeath = unit is RuntimeMonster monster ? EffectiveAttack(monster) : unit.Attack.FinalValue;
             int maxHpAtDeath = unit.MaxHP.FinalValue;
@@ -2078,7 +2079,8 @@ namespace DarkLegion.Core
                 .ThenBy(u => u.EntityId?.Sequence ?? int.MaxValue)
                 .SelectMany(u => new[] { StatusType.Burn, StatusType.Poison }
                     .Where(u.Statuses.Has)
-                    .Select(dot => (unit: u, id: u.EntityId, dot, key: u.Statuses.LifetimeKey(dot), damage: u.Statuses.Stacks(dot))))
+                    .Select(dot => (unit: u, id: u.EntityId, dot, key: u.Statuses.LifetimeKey(dot), damage: u.Statuses.Stacks(dot),
+                        attribution: u.Statuses.DamageAttribution(dot))))
                 .ToList();
             var tickedBurn = new System.Collections.Generic.Dictionary<RuntimeUnit, int>();
             foreach (var c in candidates)
@@ -2086,7 +2088,7 @@ namespace DarkLegion.Core
                 if (Queue.EmergencyStopped) break;
                 // 대상 실행 ID와 상태 수명 키가 모두 후보 때와 같아야 한다 (`RD-10` T01, S03).
                 if (c.unit.IsDead || !Equals(c.unit.EntityId, c.id) || c.unit.Statuses.LifetimeKey(c.dot) != c.key) continue;
-                Queue.EnqueueMain(new DamageAction { Target = c.unit, BaseDamage = c.damage, IsStatusTick = true, DotType = c.dot });
+                Queue.EnqueueMain(new DamageAction { Target = c.unit, BaseDamage = c.damage, IsStatusTick = true, DotType = c.dot, StatusTickAttribution = c.attribution });
                 if (c.dot == StatusType.Burn) tickedBurn[c.unit] = c.key;
                 Queue.Process();
             }

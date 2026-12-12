@@ -37,6 +37,10 @@ namespace DarkLegion.Core
         private int _lastLifetime;
         private BattleContext _journal; // 상태 변경 사건을 남길 전투
         private readonly List<TimedAttackBuff> _attackBuffs = new List<TimedAttackBuff>();
+        // Burn·Poison 스택의 부여 측 기록 (IMP-033B A-02). 피해·수명·사건에는 쓰지 않는다.
+        private readonly Dictionary<StatusType, DotAttributionLedger> _dotAttribution = new Dictionary<StatusType, DotAttributionLedger>();
+        private StatusSource _pendingDotSource;
+        private int _lastDotRecordOrder;
 
         private sealed class TimedAttackBuff
         {
@@ -99,7 +103,11 @@ namespace DarkLegion.Core
         /// 상태 부여. 스택형은 더하고(상한에서 자름), 지속형은 남은 턴과 새 턴 중 큰 값으로 갱신한다.
         /// 죽은 유닛에는 걸리지 않는다. 걸렸으면 true.
         /// </summary>
-        public bool Apply(StatusType type, int amount, BattleContext context)
+        public bool Apply(StatusType type, int amount, BattleContext context) =>
+            Apply(type, amount, context, StatusSource.Unattributed);
+
+        /// <summary>부여 측을 함께 남기는 적용. 수치·순서·사건은 3인수 적용과 같다 (IMP-033B A-02).</summary>
+        internal bool Apply(StatusType type, int amount, BattleContext context, StatusSource source)
         {
             if (amount <= 0) return false;
             if (_owner.IsDead)
@@ -123,7 +131,9 @@ namespace DarkLegion.Core
                     if (type == StatusType.Poison && context != null)
                         amount = OfficialRelicEffects.AdjustPoisonGrant(context, _owner, amount);
                     _values[type] = System.Math.Min(MaxDotStacks, oldStacks + amount);
-                    Changed(type, before, before == 0 ? "New" : "Stack");
+                    _pendingDotSource = source;
+                    try { Changed(type, before, before == 0 ? "New" : "Stack"); }
+                    finally { _pendingDotSource = StatusSource.Unattributed; }
                     if (type == StatusType.Burn && _owner is RuntimeEnemy && _values[type] > oldStacks && context != null)
                         MonsterEffects.OnEnemyBurnApplied(context);
                     return true;
@@ -219,6 +229,7 @@ namespace DarkLegion.Core
             _skipNextExpiry.Clear();
             _lifetimes.Clear();
             _attackBuffs.Clear();
+            _dotAttribution.Clear();
             _journal = null;
             _normalShield = 0;
             _enemyPhaseShield = 0;
@@ -293,11 +304,43 @@ namespace DarkLegion.Core
         private void Changed(StatusType type, int before, string reason)
         {
             int after = Stacks(type);
+            TrackDotAttribution(type, before, after);
             int key = LifetimeKey(type);
             int shownKey = key;
             if (after > 0 && key == 0) _lifetimes[type] = shownKey = ++_lastLifetime;
             else if (after == 0) _lifetimes.Remove(type);
             if (after != before) Notify($"{type}#{shownKey}", reason, after - before, after, type == StatusType.Shield);
+        }
+
+        /// <summary>Burn·Poison의 실제 증감만 따라간다. 늘어난 양은 이번 부여 측, 0이 되면 수명과 함께 기록을 비운다.</summary>
+        private void TrackDotAttribution(StatusType type, int before, int after)
+        {
+            if (type != StatusType.Burn && type != StatusType.Poison) return;
+            if (after <= 0)
+            {
+                _dotAttribution.Remove(type);
+                return;
+            }
+            if (!_dotAttribution.TryGetValue(type, out var ledger))
+                _dotAttribution[type] = ledger = new DotAttributionLedger();
+            if (after > before) ledger.Gain(_pendingDotSource, after - before, ++_lastDotRecordOrder);
+            else if (after < before) ledger.Lose(before - after);
+        }
+
+        /// <summary>현재 수명의 스택 부여 기록 (적용 순서, 실제 증가량).</summary>
+        internal IReadOnlyList<StatusStackRecord> StackRecords(StatusType type) =>
+            _dotAttribution.TryGetValue(type, out var ledger) ? ledger.Records : System.Array.Empty<StatusStackRecord>();
+
+        /// <summary>지금 스택 전체로 피해가 나면 누구의 피해인가. 섞였으면 확인 불가다.</summary>
+        internal StatusDamageAttribution DamageAttribution(StatusType type) =>
+            _dotAttribution.TryGetValue(type, out var ledger) ? ledger.Attribution : StatusDamageAttribution.None;
+
+        /// <summary>한 측의 남은 스택. 혼합 스택이 줄어 출처별 잔량을 정할 수 없으면 false.</summary>
+        internal bool TryGetRemainingStacks(StatusType type, StatusSourceSide side, out int amount)
+        {
+            if (_dotAttribution.TryGetValue(type, out var ledger)) return ledger.TryGetRemaining(side, out amount);
+            amount = 0;
+            return true;
         }
 
         /// <summary>상세 코드 = "정의#수명번호:사유". Shield는 ":N일반/E적단계" 구획을 덧붙인다.</summary>

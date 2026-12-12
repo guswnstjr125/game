@@ -1,6 +1,7 @@
 # RD-18 부록. 콘텐츠 ID 등록표
 
 > 2026-12-05 · A1~A12, P1~P4, NB1, NBP1~4, COST1 반영. RD-18 설계 완료. 피의 제단 ① 비용 8은 이벤트 본문이며 새 ID가 아니다.
+> 2026-12-12 · IMP-033B A-03 사용자 승인: §7에 기본 난이도 `DIFF.NORMAL`을 등록했다.
 
 이 표의 ID는 정의 식별자다. 배열 순서나 표시 이름이 아니다.
 
@@ -416,6 +417,7 @@
 | `CLASS.ELE` | 원소 부여 | RD-15 4클래스 |
 | `CLASS.BEA` | 성장 | RD-15 4클래스 |
 | `CLASS.HOL` | 신성한 빛 | RD-15 4클래스 |
+| `DIFF.NORMAL` | 일반 | RD-13 D01 · IMP-033B A-03 사용자 승인. MVP 유일 난이도, 적 수치 배율 항등 |
 | `STATUS_BURN` | Burn | RD-10. Taunt 상태는 등록하지 않음 |
 | `STATUS_POISON` | Poison | RD-10. Taunt 상태는 등록하지 않음 |
 | `STATUS_WEAK` | Weak | RD-10. Taunt 상태는 등록하지 않음 |

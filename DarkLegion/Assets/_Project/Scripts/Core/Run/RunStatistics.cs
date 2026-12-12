@@ -224,6 +224,7 @@ namespace DarkLegion.Core
         internal RunResultSnapshot(
             string runId,
             string classId,
+            string difficultyId,
             RunMode mode,
             RunOutcome outcome,
             RunDefeatCause defeatCause,
@@ -240,6 +241,7 @@ namespace DarkLegion.Core
         {
             RunId = runId;
             ClassId = classId;
+            DifficultyId = difficultyId;
             Mode = mode;
             Outcome = outcome;
             DefeatCause = defeatCause;
@@ -258,6 +260,8 @@ namespace DarkLegion.Core
         public string RunId { get; }
         /// <summary>런 시작 때 고정한 클래스 ID.</summary>
         public string ClassId { get; }
+        /// <summary>런 시작 때 고정한 난이도 정의 ID (`RD-13` D02, IMP-033B A-03).</summary>
+        public string DifficultyId { get; }
         public RunMode Mode { get; }
         /// <summary>승리·패배·포기 중 하나. 진행 중·비상 중단은 스냅샷을 만들지 않는다.</summary>
         public RunOutcome Outcome { get; }
@@ -382,6 +386,7 @@ namespace DarkLegion.Core
             snapshot = new RunResultSnapshot(
                 run.RunId,
                 run.StartClass,
+                run.DifficultyId,
                 run.Mode,
                 run.Outcome,
                 cause,
@@ -458,11 +463,19 @@ namespace DarkLegion.Core
         /// 사망 확정 시점에 처치 후보를 전투 세션에 적어 둔다 (`RD-13` §6.1, U13-7·PM-03).
         /// 피해 사망한 적 전장 개체이면서 처치자가 플레이어 팀으로 확인된 경우만 적격이다. 희생·융합·비사망 제거·적끼리·원천 불명은 제외한다.
         /// </summary>
-        internal static void NoteDeath(BattleContext ctx, RuntimeUnit unit, RuntimeUnit killer, DeathKind kind)
+        /// <summary>
+        /// 플레이어 측 귀속이 확인된 적 처치만 잠정 기록한다 (`RD-13` U13-7, IMP-033B A-01).
+        /// 피해 출처 개체가 있으면 그 팀으로, 출처 개체가 없는 Burn·Poison 틱은 틱 후보 때 고정한 스택 귀속으로 판정한다.
+        /// </summary>
+        internal static void NoteDeath(BattleContext ctx, RuntimeUnit unit, RuntimeUnit killer, DeathKind kind,
+            StatusDamageAttribution statusTickAttribution = StatusDamageAttribution.None)
         {
             if (ctx == null || kind != DeathKind.Damage) return;
             if (!(unit is RuntimeEnemy enemy) || !unit.EntityId.HasValue) return;
-            if (killer == null || killer.Team != TeamType.Player) return;
+            bool playerSide = killer != null
+                ? killer.Team == TeamType.Player
+                : statusTickAttribution == StatusDamageAttribution.Player;
+            if (!playerSide) return;
             ctx.PendingRunKills.Add(new PendingRunKill(unit.EntityId.Value, enemy.DataId, enemy.IsBoss));
         }
 
@@ -490,6 +503,13 @@ namespace DarkLegion.Core
             ctx.Ids.SessionId.RunId.Value + "#B" + ctx.Ids.SessionId.SessionSequence;
 
         /// <summary>현재 노드가 진입한 노드인가: 완료·효과 확정·전투 세션·공식 상점 방문·공식 이벤트 세션·명시 진입 기록.</summary>
+        /// <summary>공식 휴식 세션이 열린 노드는 진입한 노드다. 세션 생성은 완료가 아니다 (`RD-11` §5, IMP-032B·PM-CHECK-04).</summary>
+        private static bool HasOfficialRestSession(RunState run, string nodeId) =>
+            run.TryGetOfficialRestSession(nodeId, out var session)
+            && session != null
+            && string.Equals(session.RunId, run.RunId, StringComparison.Ordinal)
+            && string.Equals(session.NodeId, nodeId, StringComparison.Ordinal);
+
         private static bool IsCurrentNodeEntered(RunState run)
         {
             string nodeId = run.CurrentNodeId;
@@ -497,7 +517,8 @@ namespace DarkLegion.Core
                 || run.HasConfirmedNodeEffect(nodeId)
                 || run.Statistics.HasEnteredNode(RunProgression.NodeKey(run, nodeId))
                 || run.TryGetOfficialShopVisit(nodeId, out _)
-                || OfficialEventFlow.FindSession(run, nodeId) != null;
+                || OfficialEventFlow.FindSession(run, nodeId) != null
+                || HasOfficialRestSession(run, nodeId);
         }
     }
 }

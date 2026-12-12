@@ -132,6 +132,8 @@ namespace DarkLegion.Core
         public RunOutcome Outcome = RunOutcome.InProgress;
         /// <summary>런 단위 공식 통계·플레이 시간 (`RD-13` §6, IMP-033B). 변경은 <see cref="RunStatisticsFlow"/>만 한다.</summary>
         public RunStatistics Statistics { get; } = new RunStatistics();
+        /// <summary>런 시작 때 고정한 난이도 정의 ID. MVP는 기본 난이도 하나다 (`RD-13` D01·D02, IMP-033B A-03).</summary>
+        public string DifficultyId { get; } = RunDifficulty.NormalId;
         /// <summary>정상 종료 뒤 한 번 고정한 결과 스냅샷 (`RD-13` §5 S01). 확정 전에는 null.</summary>
         public RunResultSnapshot ResultSnapshot => Statistics.ResultSnapshot;
         /// <summary>새 런을 만들 때 `!Meta.TutorialDone` (`14` §2·§3). 1층 노드 1 희생 안내 전투 (D-32·D-76).</summary>
