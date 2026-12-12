@@ -51,6 +51,7 @@ namespace DarkLegion.Core
 
         private readonly HashSet<string> _unlockedClasses;
         private readonly RunSettlementLedger _settlements;
+        private readonly PlayerProfile _profile;
         private readonly string _profileLastSettledRunId;
         private readonly bool _slotPending;
         private readonly string _slotPendingRunId;
@@ -73,7 +74,7 @@ namespace DarkLegion.Core
         /// 정산이 끝난 마지막 런 ID. 연결된 정산 장부에 완료 기록이 있으면 그 현재 값이, 없으면 프로필(<see cref="MetaSaveDTO.LastSettledRunId"/>) 값이다.
         /// 재사용 판정은 둘 다 보는 <see cref="IsRunIdSettled"/>로 한다. 없으면 null.
         /// </summary>
-        public string LastSettledRunId => _settlements?.LastSettledRunId ?? _profileLastSettledRunId;
+        public string LastSettledRunId => _settlements?.LastSettledRunId ?? _profile?.LastSettledRunId ?? _profileLastSettledRunId;
         /// <summary>시작 시 런에 고정되는 카드 해금 스냅샷.</summary>
         public IReadOnlyList<string> UnlockedCards { get; }
         /// <summary>시작 시 런에 고정되는 유물 해금 스냅샷.</summary>
@@ -81,10 +82,11 @@ namespace DarkLegion.Core
 
         private RunStartProfile(bool available, IEnumerable<string> unlockedClasses, bool hasPendingSettlement, string pendingSettlementRunId,
             string activeRunId, string lastSettledRunId, IEnumerable<string> unlockedCards, IEnumerable<string> unlockedRelics,
-            RunSettlementLedger settlements = null)
+            RunSettlementLedger settlements = null, PlayerProfile profile = null)
         {
             IsAvailable = available;
             _settlements = settlements;
+            _profile = profile;
             _profileLastSettledRunId = lastSettledRunId;
             _unlockedClasses = new HashSet<string>(unlockedClasses ?? None, StringComparer.Ordinal);
             _slotPending = hasPendingSettlement;
@@ -117,11 +119,27 @@ namespace DarkLegion.Core
                 meta.UnlockedCards, meta.UnlockedRelics, settlements);
         }
 
+        /// <summary>
+        /// IMP-034A 영구 프로필과 (있으면) 런 슬롯·정산 장부에서 시작 스냅샷을 만든다. 클래스 개방은 지금 상태로 고정하고(이후 해금은 새 조회에서 반영),
+        /// 정산된 런 ID·정산 대기는 조회 시점 값을 본다. 카드·유물 해금은 없다 (RP-06-F91). 프로필이 없으면 <see cref="Unavailable"/>.
+        /// </summary>
+        public static RunStartProfile FromProfile(PlayerProfile profile, SaveData runSlot = null, RunSettlementLedger settlements = null)
+        {
+            if (profile == null) return Unavailable();
+            bool slotPending = runSlot != null && runSlot.Phase == RunSavePhase.SettlementPending;
+            return new RunStartProfile(true, profile.UnlockedClassIds, slotPending,
+                slotPending ? runSlot.RunId : null,
+                runSlot != null && !slotPending ? runSlot.RunId : null,
+                profile.LastSettledRunId,
+                None, None, settlements, profile);
+        }
+
         /// <summary>런 ID가 프로필 또는 정산 장부에서 이미 정산된 런의 것이다.</summary>
         public bool IsRunIdSettled(string runId) =>
             runId != null
             && (string.Equals(runId, _profileLastSettledRunId, StringComparison.Ordinal)
-                || _settlements != null && _settlements.IsRunSettled(runId));
+                || _settlements != null && _settlements.IsRunSettled(runId)
+                || _profile != null && _profile.IsRunSettled(runId));
 
         /// <summary>읽을 수 없는 프로필·슬롯. 모든 시작 요청을 <see cref="RunStartStatus.ProfileUnavailable"/>로 거부한다.</summary>
         public static RunStartProfile Unavailable() => new RunStartProfile(false, None, false, null, null, null, None, None);
