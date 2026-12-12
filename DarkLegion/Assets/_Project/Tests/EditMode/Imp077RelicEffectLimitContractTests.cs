@@ -279,6 +279,139 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
+        public void N05_BaseShieldFillsFirstAllyToCap_BonusMovesToNextEligible()
+        {
+            var ctx = Start(RelicIds.NormalIronShard);
+            var first = Ally(ctx, SlotPosition.Back);
+            var second = Ally(ctx, SlotPosition.Front);
+            first.Shield = 97;
+            second.Shield = 0;
+            var card = AddCard(ctx, "NEC_SKL_002");
+            ctx.Player.CurrentCrystal += card.Cost;
+            Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(card, null));
+            ctx.Queue.Process();
+            Assert.AreEqual(99, first.Shield, "기본 Shield가 상한을 채우면 추가분은 0");
+            Assert.AreEqual(6, second.Shield, "다음 적격 아군에 +1");
+
+            first.Shield = 10;
+            second.Shield = 10;
+            var later = AddCard(ctx, "NEC_SKL_002");
+            ctx.Player.CurrentCrystal += later.Cost;
+            Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(later, null));
+            ctx.Queue.Process();
+            Assert.AreEqual(13, first.Shield, "실제 증가 후 같은 라운드 한도는 소비된다");
+            Assert.AreEqual(15, second.Shield);
+        }
+
+        [Test]
+        public void N05_SingleAllyBaseReaches99_DoesNotConsumeRoundLimit()
+        {
+            var ctx = Start(RelicIds.NormalIronShard);
+            var ally = Ally(ctx, SlotPosition.Back);
+            ally.Shield = 96;
+            var blocked = AddCard(ctx, "NEC_SKL_002");
+            ctx.Player.CurrentCrystal += blocked.Cost;
+            Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(blocked, null));
+            ctx.Queue.Process();
+            Assert.AreEqual(99, ally.Shield);
+
+            ally.Shield = 0;
+            var later = AddCard(ctx, "NEC_SKL_002");
+            ctx.Player.CurrentCrystal += later.Cost;
+            Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(later, null));
+            ctx.Queue.Process();
+            Assert.AreEqual(4, ally.Shield, "추가 증가 0이면 같은 라운드의 다음 부여를 본다");
+        }
+
+        [Test]
+        public void N04_NonDirectGroupHitMarkedAttack_DoesNotAddBaseDamage()
+        {
+            var ctx = Start(RelicIds.NormalThornRing);
+            var ally = Ally(ctx, SlotPosition.Front, atk: 4);
+            var enemy = ctx.Enemies[0];
+            enemy.Defense.BaseValue = 0;
+            int hp = enemy.CurrentHP;
+            ctx.Queue.EnqueueMain(new DamageGroupAction(new[]
+            {
+                new DamageGroupHit
+                {
+                    Source = ally,
+                    Target = enemy,
+                    BaseDamage = 4,
+                    IsAttack = true,
+                    EventSource = BattleEventSource.Skill
+                }
+            }));
+            ctx.Queue.Process();
+            Assert.AreEqual(4, hp - enemy.CurrentHP, "IsAttack만으로는 직접 공격이 아니다");
+
+            int after = enemy.CurrentHP;
+            Hit(ctx, ally, enemy, 4, direct: true);
+            Assert.AreEqual(5, after - enemy.CurrentHP, "이후 직접 공격은 라운드 한도를 쓴다");
+        }
+
+        [Test]
+        public void B01_AreaBundle_ReducesOnlyFirstEligibleHit()
+        {
+            var ctx = Start(RelicIds.BossGraveKey);
+            var ally = Ally(ctx, SlotPosition.Front, hp: 30);
+            ally.Defense.BaseValue = 0;
+            ctx.Player.Defense.BaseValue = 0;
+            int allyHp = ally.CurrentHP;
+            int playerHp = ctx.Player.CurrentHP;
+            ctx.Queue.EnqueueMain(DamageGroupAction.CreateArea(
+                ctx.Enemies[0], TeamType.Player, 4, includePlayer: true, isEnemyAttack: true));
+            ctx.Queue.Process();
+            Assert.AreEqual(3, allyHp - ally.CurrentHP, "묶음의 첫 적격 피격만 고정 감소");
+            Assert.AreEqual(4, playerHp - ctx.Player.CurrentHP, "같은 묶음의 다음 피격은 감소하지 않는다");
+        }
+
+        [Test]
+        public void B01_PreviewDoesNotArmPendingForLaterTick()
+        {
+            var ctx = Start(RelicIds.BossGraveKey);
+            var preview = new DamageAction
+            {
+                Source = ctx.Enemies[0],
+                Target = ctx.Player,
+                BaseDamage = 3,
+                IsDirectAttack = true
+            };
+            Assert.AreEqual(2, preview.CalculateDamage(ctx));
+            Assert.AreEqual(2, preview.CalculateDamage(ctx));
+
+            int hp = ctx.Player.CurrentHP;
+            Hit(ctx, ctx.Enemies[0], ctx.Player, 3, tick: true);
+            Assert.AreEqual(3, hp - ctx.Player.CurrentHP, "미리보기가 지속 피해의 한도를 소비하지 않는다");
+
+            int hp2 = ctx.Player.CurrentHP;
+            Hit(ctx, ctx.Enemies[0], ctx.Player, 3, direct: true);
+            Assert.AreEqual(2, hp2 - ctx.Player.CurrentHP);
+        }
+
+        [Test]
+        public void B04_AreaWithNoTargets_DoesNotGrantOrConsume()
+        {
+            var ctx = Start(RelicIds.BossCrownShard);
+            ctx.Queue.EnqueueMain(DamageGroupAction.CreateArea(
+                ctx.Enemies[0], TeamType.Player, 4, includePlayer: false, isEnemyAttack: true));
+            ctx.Queue.Process();
+            Assert.AreEqual(0, ctx.Player.Shield, "대상이 없는 광역은 한도를 쓰지 않는다");
+
+            int hp = ctx.Player.CurrentHP;
+            ctx.Queue.EnqueueMain(DamageGroupAction.CreateArea(
+                ctx.Enemies[0], TeamType.Player, 4, includePlayer: true, isEnemyAttack: true));
+            ctx.Queue.Process();
+            Assert.AreEqual(0, hp - ctx.Player.CurrentHP, "대상이 있는 첫 광역 전에 Shield 4");
+
+            int hp2 = ctx.Player.CurrentHP;
+            ctx.Queue.EnqueueMain(DamageGroupAction.CreateArea(
+                ctx.Enemies[0], TeamType.Player, 4, includePlayer: true, isEnemyAttack: true));
+            ctx.Queue.Process();
+            Assert.AreEqual(4, hp2 - ctx.Player.CurrentHP, "한도를 쓴 뒤의 광역은 Shield를 다시 주지 않는다");
+        }
+
+        [Test]
         public void N05_NearCap_UsesActualIncrease_AndNextRoundResets()
         {
             var ctx = Start(RelicIds.NormalIronShard);

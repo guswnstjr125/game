@@ -162,7 +162,9 @@ namespace DarkLegion.Core
         {
             var state = Active(ctx);
             if (state == null || hit == null || state.N04Used || !Owns(ctx, RelicIds.NormalThornRing)) return baseDamage;
-            if (!hit.IsAttack || hit.IsReflect || hit.IsArea || hit.IsStatusTick || hit.IsExecute) return baseDamage;
+            // 묶음 피해는 IsAttack만으로 직접 공격을 구분하지 않는다 (`RD-17` N04). 직접 공격 출처만 본다.
+            if (hit.EventSource != BattleEventSource.DirectAttack || hit.IsReflect || hit.IsArea || hit.IsStatusTick || hit.IsExecute)
+                return baseDamage;
             if (!(hit.Source is RuntimeMonster ally) || ally.Team != TeamType.Player) return baseDamage;
             if (hit.Target == null || hit.Target.IsDead) return baseDamage;
             state.PendingN04 = true;
