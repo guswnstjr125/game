@@ -180,8 +180,9 @@ namespace DarkLegion.Core
             if (!IsOpen(run) || run.Shop.RefreshCount == int.MaxValue) return false;
             var slots = Enumerable.Range(0, CardSlots).Where(i => !run.Shop.PurchasedSlots.Contains(i)).ToArray();
             if (slots.Length == 0 || !data.Shop.Prices.TryGetValue("SHOP_REFRESH", out int price)) return false;
-            if (run.Shop.RefreshCount == 0) price = 0;
-            bool sealFree = OfficialRelicEffects.ShopSealMakesRefreshFree(run);
+            bool legacyFree = run.Map == null && run.Shop.RefreshCount == 0;
+            if (legacyFree) price = 0;
+            bool sealFree = !legacyFree && OfficialRelicEffects.ShopSealMakesRefreshFree(run);
             if (sealFree) price = 0;
             if (run.Gold < price) return false;
 

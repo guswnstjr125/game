@@ -58,6 +58,7 @@ namespace DarkLegion.Core
             _temporaryMaxHpModifiersView = _temporaryMaxHpModifiers.AsReadOnly();
             _confirmedBattleRewardKeysView = new ReadOnlyStringSet(_confirmedBattleRewardKeys);
             _confirmedBattleExecutionKeysView = new ReadOnlyStringSet(_confirmedBattleExecutionKeys);
+            _confirmedShopTransactionKeysView = new ReadOnlyStringSet(_confirmedShopTransactionKeys);
         }
 
         public string RunId;
@@ -181,10 +182,19 @@ namespace DarkLegion.Core
         private readonly HashSet<string> _confirmedBattleExecutionKeys =
             new HashSet<string>(System.StringComparer.Ordinal);
         private readonly ReadOnlyStringSet _confirmedBattleExecutionKeysView;
+        private readonly Dictionary<string, OfficialShopVisit> _officialShopVisits =
+            new Dictionary<string, OfficialShopVisit>(System.StringComparer.Ordinal);
+        private readonly HashSet<string> _confirmedShopTransactionKeys =
+            new HashSet<string>(System.StringComparer.Ordinal);
+        private readonly ReadOnlyStringSet _confirmedShopTransactionKeysView;
         /// <summary>확정 완료된 공식 전투 보상 키 집합 (읽기 전용; `RD-12` S01·J01).</summary>
         public IReadOnlyCollection<string> ConfirmedBattleRewardKeys => _confirmedBattleRewardKeysView;
         /// <summary>보상 확정이 완료된 전투 실행 ID 집합 (읽기 전용; `RD-12` §8·§9 동일 실행 단위 중복 지급 방지).</summary>
         public IReadOnlyCollection<string> ConfirmedBattleExecutionKeys => _confirmedBattleExecutionKeysView;
+        /// <summary>확정 완료된 공식 상점 거래·제거 키 집합 (읽기 전용; `RD-12` §6·§9).</summary>
+        public IReadOnlyCollection<string> ConfirmedShopTransactionKeys => _confirmedShopTransactionKeysView;
+        /// <summary>영구 런 덱 0장 도달로 패배가 확정된 원인 효과 키 (`RD-12` §6.4).</summary>
+        public string EmptyDeckDefeatCauseKey { get; private set; }
         /// <summary>이번 런에서 3층 TOP 보상을 이미 수령했는지 여부 (`RD-12` R03; TOP 카드 제거 후에도 유지).</summary>
         public bool HasClaimedTopReward => !string.IsNullOrEmpty(TopRewardClaimKey);
         /// <summary>3층 TOP 보상 수령 완료 키 (`RD-12` R03).</summary>
@@ -403,6 +413,32 @@ namespace DarkLegion.Core
             TopRewardClaimKey = rewardKey;
             ClaimedTopCardId = cardId;
             ClaimedTopCardInstanceId = cardInstanceId;
+        }
+
+        public bool TryGetOfficialShopVisit(string nodeId, out OfficialShopVisit visit)
+        {
+            if (string.IsNullOrWhiteSpace(nodeId))
+            {
+                visit = null;
+                return false;
+            }
+            return _officialShopVisits.TryGetValue(RunProgression.NodeKey(this, nodeId), out visit);
+        }
+
+        internal void RecordOfficialShopVisit(string nodeId, OfficialShopVisit visit) =>
+            _officialShopVisits[RunProgression.NodeKey(this, nodeId)] = visit;
+
+        public bool HasConfirmedShopTransaction(string transactionKey) =>
+            !string.IsNullOrWhiteSpace(transactionKey) && _confirmedShopTransactionKeys.Contains(transactionKey);
+
+        internal bool MarkShopTransactionConfirmed(string transactionKey) =>
+            !string.IsNullOrWhiteSpace(transactionKey) && _confirmedShopTransactionKeys.Add(transactionKey);
+
+        internal void RecordEmptyDeckDefeat(string causeKey)
+        {
+            if (string.IsNullOrEmpty(EmptyDeckDefeatCauseKey))
+                EmptyDeckDefeatCauseKey = causeKey;
+            Outcome = RunOutcome.Defeat;
         }
 
         internal bool HasOrRetiredTemporaryMaxHpModifier(string modifierId) =>
