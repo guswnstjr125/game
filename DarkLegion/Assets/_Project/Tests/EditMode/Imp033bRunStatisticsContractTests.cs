@@ -103,9 +103,9 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(BattleOutcome.EmergencyStopped, ctx.Outcome);
         }
 
-        private static RunResultSnapshot Capture(RunState run, IRunPlayClock clock = null)
+        private static RunResultSnapshot Capture(RunState run)
         {
-            var status = RunStatisticsFlow.TryCaptureResult(run, run.RunId, clock, out var snapshot);
+            var status = RunStatisticsFlow.TryCaptureResult(run, run.RunId, out var snapshot);
             Assert.AreEqual(RunResultSnapshotStatus.Captured, status);
             Assert.IsNotNull(snapshot);
             return snapshot;
@@ -216,6 +216,34 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
+        public void PM02_InBattleForfeit_KeepsKillsFromSettledJudgments_WithoutOtherBattleSettlement()
+        {
+            var run = NewRun("RUN-033B-FORFEIT-KILL");
+            int hpBefore = run.CurrentHp;
+            var ctx = RunBattle.Start(run, _data);
+            if (ctx.Enemies.Count(e => !e.IsDead) < 2) Assert.IsNotNull(EnsureSecondEnemy(ctx));
+            var victim = ctx.Enemies.First(e => !e.IsDead);
+            ctx.ExecuteJudgment(new JudgmentInputRecord("Imp033bSettledKill", ctx.Player.EntityId),
+                c => c.Queue.EnqueueMain(new DamageAction { Source = c.Player, Target = victim, BaseDamage = 9999, IgnoreDefense = true, IgnoreShield = true }),
+                JudgmentInputKind.System);
+            Assert.IsTrue(victim.IsDead);
+            Assert.AreEqual(BattleOutcome.None, ctx.Outcome);
+            ctx.Player.CurrentHP = 1;
+            ctx.State = BattleState.PlayerPhase; // 플레이어 조작 가능 경계 (IMP-073 T5-67)
+
+            Assert.AreEqual(BattleAbandonStatus.Accepted, RunBattle.Forfeit(run, ctx));
+            Assert.AreEqual(RunOutcome.Forfeit, run.Outcome);
+            Assert.AreEqual(1, run.Statistics.EnemyKillCount, "포기 전 정착한 JU의 처치는 런 기록 (RD-13 §5 S01·§6.1)");
+            Assert.AreEqual(hpBefore, run.CurrentHp, "포기한 전투의 HP 정산은 하지 않는다 (RD05-L08)");
+            Assert.IsFalse(ctx.RunSettlementApplied);
+            RunBattle.Finish(run, ctx);
+            Assert.AreEqual(BattleAbandonStatus.RunNotInProgress, RunBattle.Forfeit(run, ctx));
+            Assert.AreEqual(RunBattleStatisticsStatus.RunNotInProgress, RunStatisticsFlow.ApplyAbandonedBattle(run, ctx));
+            Assert.AreEqual(1, run.Statistics.EnemyKillCount);
+            Assert.AreEqual(1, Capture(run).EnemyKillCount);
+        }
+
+        [Test]
         public void C02_BattleFromAnotherRun_UnfinishedBattle_AndEndedRun_AreRejected()
         {
             var a = NewRun("RUN-033B-OWNER");
@@ -320,7 +348,7 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void C03_EndedRun_CannotStartPlay_OpenSegmentClosesAtCapture_ThenTimeIsFrozen()
+        public void C03_EndTimeIsTheEndConfirmation_NotTheResultQuery_ThenTimeIsFrozen()
         {
             var run = NewRun("RUN-033B-TIME-END");
             var clock = new FakeClock(100);
@@ -328,11 +356,16 @@ namespace DarkLegion.Tests.EditMode
             clock.Now = 700;
             RunFlow.Forfeit(run);
             Assert.AreEqual(RunPlayTimeStatus.RunNotInProgress, RunStatisticsFlow.BeginActivePlay(run, run.RunId, clock));
-            Assert.AreEqual(RunResultSnapshotStatus.ClockMissing, RunStatisticsFlow.TryCaptureResult(run, run.RunId, null, out var none));
+            Assert.AreEqual(RunResultSnapshotStatus.ActivePlayOpen, RunStatisticsFlow.TryCaptureResult(run, run.RunId, out var none),
+                "열린 구간을 결과 조회 시각으로 닫지 않는다");
             Assert.IsNull(none);
             Assert.IsNull(run.ResultSnapshot);
+            Assert.IsFalse(run.Statistics.IsSealed);
 
-            var snapshot = Capture(run, clock);
+            // 종료 확정 시각에 구간을 닫는다 (호출 순서: 종료 확정 → EndActivePlay → TryCaptureResult)
+            Assert.AreEqual(RunPlayTimeStatus.Ok, RunStatisticsFlow.EndActivePlay(run, run.RunId, clock));
+            clock.Now = 5_000; // 결과 화면 대기 (U13-8 제외 구간)
+            var snapshot = Capture(run);
             Assert.AreEqual(600L, snapshot.ActivePlayMilliseconds);
             Assert.IsTrue(run.Statistics.IsSealed);
             Assert.IsFalse(run.Statistics.IsActivePlayOpen);
@@ -351,19 +384,19 @@ namespace DarkLegion.Tests.EditMode
         public void C04_InProgressRun_IsNotCaptured_EmergencyStopIsNotConvertedToAResult()
         {
             var run = NewRun("RUN-033B-INPROGRESS");
-            Assert.AreEqual(RunResultSnapshotStatus.RunNotEnded, RunStatisticsFlow.TryCaptureResult(run, run.RunId, null, out var s1));
+            Assert.AreEqual(RunResultSnapshotStatus.RunNotEnded, RunStatisticsFlow.TryCaptureResult(run, run.RunId, out var s1));
             Assert.IsNull(s1);
 
             var ctx = RunBattle.Start(run, _data);
             Emergency(ctx);
             RunBattle.Finish(run, ctx);
-            Assert.AreEqual(RunResultSnapshotStatus.RunNotEnded, RunStatisticsFlow.TryCaptureResult(run, run.RunId, null, out var s2));
+            Assert.AreEqual(RunResultSnapshotStatus.RunNotEnded, RunStatisticsFlow.TryCaptureResult(run, run.RunId, out var s2));
             Assert.IsNull(s2);
             Assert.IsNull(run.ResultSnapshot);
             Assert.IsFalse(run.Statistics.IsSealed);
-            Assert.AreEqual(RunResultSnapshotStatus.InvalidRun, RunStatisticsFlow.TryCaptureResult(null, run.RunId, null, out _));
+            Assert.AreEqual(RunResultSnapshotStatus.InvalidRun, RunStatisticsFlow.TryCaptureResult(null, run.RunId, out _));
             RunFlow.Forfeit(run);
-            Assert.AreEqual(RunResultSnapshotStatus.RunIdMismatch, RunStatisticsFlow.TryCaptureResult(run, "OTHER", null, out _));
+            Assert.AreEqual(RunResultSnapshotStatus.RunIdMismatch, RunStatisticsFlow.TryCaptureResult(run, "OTHER", out _));
             Assert.IsNull(run.ResultSnapshot);
         }
 
@@ -392,7 +425,7 @@ namespace DarkLegion.Tests.EditMode
 
             var odd = NewRun("RUN-033B-ODD");
             odd.Outcome = RunOutcome.Defeat;
-            Assert.AreEqual(RunResultSnapshotStatus.UnclassifiedDefeat, RunStatisticsFlow.TryCaptureResult(odd, odd.RunId, null, out var os));
+            Assert.AreEqual(RunResultSnapshotStatus.UnclassifiedDefeat, RunStatisticsFlow.TryCaptureResult(odd, odd.RunId, out var os));
             Assert.IsNull(os);
             Assert.IsNull(odd.ResultSnapshot);
             Assert.IsFalse(odd.Statistics.IsSealed);
@@ -485,16 +518,17 @@ namespace DarkLegion.Tests.EditMode
             RunStatisticsFlow.BeginActivePlay(run, run.RunId, clock);
             clock.Now = 1_234;
             RunFlow.Forfeit(run);
-            var first = Capture(run, clock);
+            RunStatisticsFlow.EndActivePlay(run, run.RunId, clock);
             int reads = clock.Reads;
+            var first = Capture(run);
 
             clock.Now = 50_000;
-            Assert.AreEqual(RunResultSnapshotStatus.AlreadyCaptured, RunStatisticsFlow.TryCaptureResult(run, run.RunId, clock, out var second));
+            Assert.AreEqual(RunResultSnapshotStatus.AlreadyCaptured, RunStatisticsFlow.TryCaptureResult(run, run.RunId, out var second));
             Assert.AreSame(first, second);
             Assert.AreSame(first, run.ResultSnapshot);
             Assert.AreEqual(reads, clock.Reads, "반복 종료 요청은 시간을 다시 읽지 않는다");
             Assert.AreEqual(1_234L, second.ActivePlayMilliseconds);
-            Assert.AreEqual(RunResultSnapshotStatus.RunIdMismatch, RunStatisticsFlow.TryCaptureResult(run, "OTHER", clock, out var third));
+            Assert.AreEqual(RunResultSnapshotStatus.RunIdMismatch, RunStatisticsFlow.TryCaptureResult(run, "OTHER", out var third));
             Assert.IsNull(third);
         }
 
@@ -562,8 +596,8 @@ namespace DarkLegion.Tests.EditMode
             RunStatisticsFlow.EndActivePlay(run, run.RunId, clock);
             RunStatisticsFlow.RecordNodeEntered(run, run.RunId, run.CurrentNodeId);
             RunFlow.Forfeit(run);
-            var s = Capture(run, clock);
-            for (int i = 0; i < 3; i++) _ = RunStatisticsFlow.TryCaptureResult(run, run.RunId, clock, out _);
+            var s = Capture(run);
+            for (int i = 0; i < 3; i++) _ = RunStatisticsFlow.TryCaptureResult(run, run.RunId, out _);
 
             Assert.AreEqual(consumed, streams.TotalConsumedCount);
             Assert.AreSame(streams, run.EnsureRngStreams());
@@ -585,7 +619,7 @@ namespace DarkLegion.Tests.EditMode
                 clock.Now = 2_750;
                 RunStatisticsFlow.EndActivePlay(run, run.RunId, clock);
                 RunFlow.Forfeit(run);
-                return Capture(run, clock);
+                return Capture(run);
             }
 
             var a = Play();

@@ -62,7 +62,7 @@ namespace DarkLegion.Core
         RunIdMismatch = 4,
         RunNotInProgress = 5,
         Sealed = 6,
-        /// <summary>정상 정산되지 않은 전투(진행 중·비상 중단·포기).</summary>
+        /// <summary>정상 정산되지 않은 전투(진행 중·비상 중단).</summary>
         BattleNotSettled = 7
     }
 
@@ -84,8 +84,8 @@ namespace DarkLegion.Core
         RunNotEnded = 4,
         /// <summary>HP 0도 런 덱 0장 원인도 확인되지 않은 패배. 임의 분류하지 않는다.</summary>
         UnclassifiedDefeat = 5,
-        /// <summary>활성 구간이 열려 있는데 종료 시각을 읽을 시계가 없다.</summary>
-        ClockMissing = 6
+        /// <summary>활성 구간이 아직 열려 있다. 종료 확정 시각에 <see cref="RunStatisticsFlow.EndActivePlay"/>로 먼저 닫는다.</summary>
+        ActivePlayOpen = 6
     }
 
     /// <summary>처치 보스 기록 (`RD-13` §6 보스 정의 ID·층·전투 실행 ID). 불변.</summary>
@@ -283,7 +283,7 @@ namespace DarkLegion.Core
 
     /// <summary>
     /// IMP-033B 런 통계·시간·결과 스냅샷 계약 (`RD-13` §5·§6). 실제 보상·HP·덱·유물·노드 상태는 바꾸지 않으며 RNG를 쓰지 않는다.
-    /// 처치는 <see cref="RunBattle.Finish"/>의 정상 정산에서만 옮기고, 비상 중단·포기한 전투의 잠정 기록은 버린다.
+    /// 처치는 <see cref="RunBattle.Finish"/>의 정상 승패 정산과 <see cref="RunBattle.Forfeit"/>의 정상 포기에서 옮기고, 비상 중단 세션의 잠정 기록은 버린다.
     /// </summary>
     public static class RunStatisticsFlow
     {
@@ -329,9 +329,10 @@ namespace DarkLegion.Core
 
         /// <summary>
         /// 정상 종료가 확정된 런의 결과 스냅샷을 한 번 고정한다 (`RD-13` §5 S01). 이미 있으면 같은 인스턴스를 돌려주고 다시 계산하지 않는다.
-        /// 활성 구간이 열려 있으면 <paramref name="clock"/>의 현재 시각에 닫는다. 성공하면 통계를 봉인한다.
+        /// 시계를 읽지 않는다. 호출 순서는 종료 확정 → 그 시각에 <see cref="EndActivePlay"/> → 이 메서드이며,
+        /// 활성 구간이 열려 있으면 결과 조회 시각까지 세지 않도록 거부한다. 성공하면 통계를 봉인한다.
         /// </summary>
-        public static RunResultSnapshotStatus TryCaptureResult(RunState run, string expectedRunId, IRunPlayClock clock, out RunResultSnapshot snapshot)
+        public static RunResultSnapshotStatus TryCaptureResult(RunState run, string expectedRunId, out RunResultSnapshot snapshot)
         {
             snapshot = null;
             if (run == null) return RunResultSnapshotStatus.InvalidRun;
@@ -357,11 +358,7 @@ namespace DarkLegion.Core
                 else if (run.CurrentHp <= 0) cause = RunDefeatCause.PlayerHpZero;
                 else return RunResultSnapshotStatus.UnclassifiedDefeat;
             }
-            if (stats.IsActivePlayOpen)
-            {
-                if (clock == null) return RunResultSnapshotStatus.ClockMissing;
-                stats.CloseSegment(clock.MonotonicMilliseconds);
-            }
+            if (stats.IsActivePlayOpen) return RunResultSnapshotStatus.ActivePlayOpen;
 
             var completed = new List<string>();
             int reachedFloor = 0, reachedNode = 0;
@@ -411,7 +408,7 @@ namespace DarkLegion.Core
             if (ctx == null) return RunBattleStatisticsStatus.InvalidBattle;
             var status = CheckBattle(run, ctx);
             if (status != RunBattleStatisticsStatus.Ok) return status;
-            if (!ctx.RunSettlementApplied || ctx.IsAbandoned || ctx.Outcome == BattleOutcome.EmergencyStopped || ctx.Queue.EmergencyStopped)
+            if (ctx.Outcome == BattleOutcome.EmergencyStopped || ctx.Queue.EmergencyStopped)
                 return RunBattleStatisticsStatus.BattleNotSettled;
             return run.Statistics.HasSettledBattle(BattleKey(ctx))
                 ? RunBattleStatisticsStatus.AlreadySettled
@@ -425,6 +422,24 @@ namespace DarkLegion.Core
             var status = CheckBattle(run, ctx);
             if (status != RunBattleStatisticsStatus.Ok) return status;
             if (ctx.Outcome != BattleOutcome.Victory && ctx.Outcome != BattleOutcome.Defeat)
+                return RunBattleStatisticsStatus.BattleNotSettled;
+            string key = BattleKey(ctx);
+            if (run.Statistics.HasSettledBattle(key)) return RunBattleStatisticsStatus.AlreadySettled;
+            run.Statistics.ApplyBattleKills(key, run.RunId, ctx.BattleFloor, ctx.PendingRunKills);
+            return RunBattleStatisticsStatus.Ok;
+        }
+
+        /// <summary>
+        /// 전투 중 정상 포기(<see cref="RunBattle.Forfeit"/>)의 런 결과 기록 단계에서, 런 결과를 바꾸기 전에 한 번 호출한다.
+        /// 포기는 안정 상태(활성 JU 없음)에서만 받으므로 남은 후보는 모두 정착한 JU의 처치다. 비상 중단 세션은 거부한다.
+        /// HP·보상·융합 등 다른 전투 정산은 하지 않는다 (RD05-L08).
+        /// </summary>
+        internal static RunBattleStatisticsStatus ApplyAbandonedBattle(RunState run, BattleContext ctx)
+        {
+            if (ctx == null) return RunBattleStatisticsStatus.InvalidBattle;
+            var status = CheckBattle(run, ctx);
+            if (status != RunBattleStatisticsStatus.Ok) return status;
+            if (!ctx.IsAbandoned || ctx.Outcome != BattleOutcome.None || ctx.Queue.EmergencyStopped || ctx.Events.HasActiveJu)
                 return RunBattleStatisticsStatus.BattleNotSettled;
             string key = BattleKey(ctx);
             if (run.Statistics.HasSettledBattle(key)) return RunBattleStatisticsStatus.AlreadySettled;

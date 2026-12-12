@@ -745,7 +745,11 @@ namespace DarkLegion.Core
             if (run == null) throw new System.ArgumentNullException(nameof(run));
             if (ctx == null) throw new System.ArgumentNullException(nameof(ctx));
             if (run.Outcome != RunOutcome.InProgress) return BattleAbandonStatus.RunNotInProgress;
-            return ctx.Abandon(() => RunFlow.Forfeit(run));
+            return ctx.Abandon(() =>
+            {
+                RunStatisticsFlow.ApplyAbandonedBattle(run, ctx); // 포기 전 정착한 JU의 처치만 런 기록 (`RD-13` §5 S01·§6.1, IMP-033B)
+                RunFlow.Forfeit(run);
+            });
         }
 
         /// <summary>
