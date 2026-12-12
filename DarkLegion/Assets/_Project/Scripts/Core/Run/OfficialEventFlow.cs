@@ -30,7 +30,9 @@ namespace DarkLegion.Core
         public int SnapGold;
         public int SnapDeck;
         public int SnapMaxHp;
+        public string SnapDeckIds;
         public int? PendingRemoveId;
+        public string PendingRemoveCardId;
         public bool PendingSkip;
         public int? PendingCardIndex;
         public bool AwaitingCard;
@@ -40,6 +42,7 @@ namespace DarkLegion.Core
         public bool BattleRewardsDone;
         public bool BattleAborted;
         public string EncounterId;
+        public string BattleExecutionId;
         public List<string> VictoryCards = new List<string>();
         public bool BranchRolled;
         public bool BranchBattle;
@@ -75,6 +78,24 @@ namespace DarkLegion.Core
         public string AltarBuffOption1;
         public string AltarBuffOption2;
         public string EncounterId;
+        public string BattleExecutionId;
+    }
+
+    public enum OfficialSpecialBattleOutcome
+    {
+        Incomplete = 0,
+        Victory = 1,
+        Defeat = 2,
+        Aborted = 3
+    }
+
+    public sealed class OfficialSpecialBattleResult
+    {
+        public string RunId;
+        public string NodeId;
+        public string EncounterId;
+        public string ExecutionId;
+        public OfficialSpecialBattleOutcome Outcome;
     }
 
     public sealed class OfficialEventOptionView
@@ -106,12 +127,16 @@ namespace DarkLegion.Core
             var fail = Guard(run, data, runId, nodeId, false);
             if (fail != null) return fail;
             var book = Book(run);
+            if (run.HasConfirmedNodeEffect(nodeId)) return Fail("already confirmed");
             if (book.Sessions.TryGetValue(nodeId, out var existing))
                 return ViewOf(run, existing, true);
 
             string picked;
             if (run.NodeEventIds.TryGetValue(nodeId, out var saved) && OfficialIds.Contains(saved))
+            {
+                if (!FloorEligible(run, data, saved)) return Fail("floor");
                 picked = saved;
+            }
             else
             {
                 var cands = EligibleEvents(run, data);
@@ -170,6 +195,8 @@ namespace DarkLegion.Core
             var fail = Guard(run, data, request.RunId, request.NodeId, true);
             if (fail != null) return fail;
             if (!Book(run).Sessions.TryGetValue(request.NodeId, out var session)) return Fail("not entered");
+            if (run.HasConfirmedNodeEffect(request.NodeId) && !session.AwaitingCard && !session.AwaitingIntermediate && !session.BattlePending)
+                return Fail("already confirmed");
             if (session.AwaitingIntermediate)
                 return ResolveIntermediate(run, data, session, request);
             if (session.AwaitingCard)
@@ -205,7 +232,9 @@ namespace DarkLegion.Core
                 session.SnapGold = run.Gold;
                 session.SnapDeck = run.Deck.Count;
                 session.SnapMaxHp = run.MaxHp;
+                session.SnapDeckIds = DeckIds(run);
                 session.PendingRemoveId = request.RemoveInstanceId;
+                session.PendingRemoveCardId = CardIdOf(run, request.RemoveInstanceId);
                 session.PendingSkip = request.SkipCard;
                 session.PendingCardIndex = request.CardIndex;
                 var pending = ViewOf(run, session, true);
@@ -221,11 +250,22 @@ namespace DarkLegion.Core
             var fail = Guard(run, data, runId, nodeId, true);
             if (fail != null) return fail;
             if (!Book(run).Sessions.TryGetValue(nodeId, out var session)) return Fail("not entered");
+            if (run.HasConfirmedNodeEffect(nodeId)) return Fail("already confirmed");
             if (session.PendingGeneration == 0 || session.PendingGeneration != generation) return Fail("stale confirmation");
-            if (session.SnapHp != run.CurrentHp || session.SnapGold != run.Gold || session.SnapDeck != run.Deck.Count || session.SnapMaxHp != run.MaxHp)
+            if (session.SnapHp != run.CurrentHp || session.SnapGold != run.Gold || session.SnapDeck != run.Deck.Count || session.SnapMaxHp != run.MaxHp
+                || !string.Equals(session.SnapDeckIds, DeckIds(run), StringComparison.Ordinal))
             {
                 ClearPending(session);
                 return Fail("state changed");
+            }
+            if (session.PendingRemoveId.HasValue)
+            {
+                var target = run.Deck.FirstOrDefault(c => c.InstanceId == session.PendingRemoveId.Value);
+                if (target == null || !string.Equals(target.CardId, session.PendingRemoveCardId, StringComparison.Ordinal))
+                {
+                    ClearPending(session);
+                    return Fail("stale target");
+                }
             }
             string reason;
             if (!IsEnabled(run, data, session, session.PendingOption, out reason))
@@ -257,10 +297,21 @@ namespace DarkLegion.Core
 
         public static OfficialEventResult ApplySpecialBattleVictory(RunState run, GameDataLoadResult data, string runId, string nodeId, int? cardIndex, bool skipCard)
         {
+            return Fail("victory required");
+        }
+
+        public static OfficialEventResult ApplySpecialBattleVictory(RunState run, GameDataLoadResult data, string runId, string nodeId, int? cardIndex, bool skipCard, OfficialSpecialBattleResult result)
+        {
             var fail = Guard(run, data, runId, nodeId, true);
             if (fail != null) return fail;
             if (!Book(run).Sessions.TryGetValue(nodeId, out var session)) return Fail("not entered");
-            if (!session.BattlePending || session.BattleRewardsDone) return Fail("no pending battle");
+            if (!session.BattlePending || session.BattleRewardsDone || !run.HasPendingForcedBattle(nodeId)) return Fail("no pending battle");
+            if (result == null || result.Outcome != OfficialSpecialBattleOutcome.Victory) return Fail("victory required");
+            if (!string.Equals(result.RunId, run.RunId, StringComparison.Ordinal) || !string.Equals(result.NodeId, nodeId, StringComparison.Ordinal))
+                return Fail("result id");
+            if (!string.Equals(result.EncounterId, session.EncounterId, StringComparison.Ordinal) || !string.Equals(result.ExecutionId, session.BattleExecutionId, StringComparison.Ordinal))
+                return Fail("result execution");
+            if (run.HasConfirmedNodeEffect(nodeId)) return Fail("already confirmed");
             if (!skipCard && !cardIndex.HasValue)
             {
                 var waiting = ViewOf(run, session, true);
@@ -319,7 +370,9 @@ namespace DarkLegion.Core
                 session.SnapGold = run.Gold;
                 session.SnapDeck = run.Deck.Count;
                 session.SnapMaxHp = run.MaxHp;
+                session.SnapDeckIds = DeckIds(run);
                 session.PendingRemoveId = request.RemoveInstanceId;
+                session.PendingRemoveCardId = CardIdOf(run, request.RemoveInstanceId);
                 session.PendingSkip = request.SkipCard;
                 session.PendingCardIndex = request.CardIndex;
                 var pending = ViewOf(run, session, true);
@@ -362,31 +415,51 @@ namespace DarkLegion.Core
             }
             else if (id == "EVT_DEVIL_PACT" && option == 2)
             {
+                string key = "Event:" + session.NodeId + ":" + id + ":Relic";
+                if (string.IsNullOrEmpty(session.DevilRelic)
+                    || !RelicAcquisition.CanAcquireForProductPath(run, session.DevilRelic, RelicAcquireChannel.Event, key, out _))
+                    return Fail("relic");
                 string curse = rng.Next(0, 2) == 0 ? "CUR_002" : "CUR_004";
                 run.AddCard(curse);
-                string key = "Event:" + session.NodeId + ":" + id + ":Relic";
                 if (!RelicAcquisition.TryAcquireForProductPath(run, session.DevilRelic, RelicAcquireChannel.Event, key, out _, out _))
                 {
-                    // validation already required the relic to be grantable
+                    var added = run.Deck.LastOrDefault(c => c.CardId == curse);
+                    if (added != null) run.RemoveCard(added);
+                    return Fail("relic");
                 }
             }
             else if (id == "EVT_BLOOD_ALTAR" && option == 1)
             {
+                if (string.IsNullOrEmpty(session.AltarBuff1)) return Fail("buff");
+                int beforeHp = run.CurrentHp;
                 run.CurrentHp -= 8;
                 if (run.CurrentHp <= 0) return Defeat(run, session);
-                GrantBuff(run, session.AltarBuff1);
+                if (!GrantBuff(run, session.AltarBuff1))
+                {
+                    run.CurrentHp = beforeHp;
+                    return Fail("buff");
+                }
             }
             else if (id == "EVT_BLOOD_ALTAR" && option == 2)
             {
-                var card = run.Deck.First(c => c.InstanceId == removeId.Value);
+                if (string.IsNullOrEmpty(session.AltarBuff2) || !removeId.HasValue) return Fail("target");
+                var card = run.Deck.FirstOrDefault(c => c.InstanceId == removeId.Value);
+                if (card == null) return Fail("stale target");
                 run.RemoveCard(card);
                 if (run.Deck.Count == 0) return Defeat(run, session);
-                GrantBuff(run, session.AltarBuff2);
+                if (!GrantBuff(run, session.AltarBuff2))
+                {
+                    run.Deck.Add(card);
+                    return Fail("buff");
+                }
             }
             else if (id == "EVT_CURSED_CHEST" && option == 1)
             {
                 string key = "Event:" + session.NodeId + ":" + id + ":Auto";
-                RelicAcquisition.TryAcquireForProductPath(run, session.ChestRelic, RelicAcquireChannel.Event, key, out _, out _);
+                if (string.IsNullOrEmpty(session.ChestRelic)
+                    || !RelicAcquisition.CanAcquireForProductPath(run, session.ChestRelic, RelicAcquireChannel.Event, key, out _)
+                    || !RelicAcquisition.TryAcquireForProductPath(run, session.ChestRelic, RelicAcquireChannel.Event, key, out _, out _))
+                    return Fail("relic");
                 if (rng.Next(0, 100) < 40) run.AddCard("CUR_003");
             }
             else if (id == "EVT_CURSED_CHEST" && option == 2)
@@ -402,11 +475,13 @@ namespace DarkLegion.Core
                 {
                     session.BattlePending = true;
                     session.EncounterId = "ENC.F" + run.Floor + ".N3";
+                    session.BattleExecutionId = session.NodeId + ":" + session.EncounterId + ":" + session.Generation;
                     session.VictoryCards = PickDistinct(EventRng(run, 1), ClassCards(run, data), 3);
                     run.MarkPendingForcedBattle(session.NodeId);
                     var battle = ViewOf(run, session, true);
                     battle.NeedsSpecialBattle = true;
                     battle.EncounterId = session.EncounterId;
+                    battle.BattleExecutionId = session.BattleExecutionId;
                     return battle;
                 }
                 session.AwaitingCard = true;
@@ -438,7 +513,8 @@ namespace DarkLegion.Core
             }
             else if (id == "EVT_FORGOTTEN_SHRINE" && option == 2)
             {
-                var card = run.Deck.First(c => c.InstanceId == removeId.Value);
+                var card = removeId.HasValue ? run.Deck.FirstOrDefault(c => c.InstanceId == removeId.Value) : null;
+                if (card == null) return Fail("stale target");
                 run.RemoveCard(card);
                 if (run.Deck.Count == 0) return Defeat(run, session);
                 run.Gold += 15;
@@ -491,11 +567,31 @@ namespace DarkLegion.Core
             return result;
         }
 
-        private static void GrantBuff(RunState run, string buffId)
+        private static bool GrantBuff(RunState run, string buffId)
         {
-            if (string.IsNullOrEmpty(buffId)) return;
+            if (string.IsNullOrEmpty(buffId)) return false;
             var rng = run.EnsureRngStreams().Get(RngStreamKind.NodeBuff, run.Floor, run.StageIndex);
-            RunPersistentEffects.TryAcquireNodeBuff(run, buffId, rng, out _, out _);
+            return RunPersistentEffects.TryAcquireNodeBuff(run, buffId, rng, out _, out _);
+        }
+
+        private static string DeckIds(RunState run) =>
+            string.Join(",", run.Deck.Select(c => c.InstanceId + ":" + c.CardId));
+
+        private static string CardIdOf(RunState run, int? instanceId)
+        {
+            if (!instanceId.HasValue) return null;
+            var card = run.Deck.FirstOrDefault(c => c.InstanceId == instanceId.Value);
+            return card != null ? card.CardId : null;
+        }
+
+        private static bool FloorEligible(RunState run, GameDataLoadResult data, string eventId) =>
+            data.Events.Floor(run.Floor).Any(e => string.Equals(e.id, eventId, StringComparison.Ordinal) && e.weight > 0);
+
+        private static bool IsEventNode(RunState run)
+        {
+            if (run.Map != null && !run.Stage1Build)
+                return run.Map.KindAt(run.Floor, run.Node) == NodeKind.Event;
+            return RunMap.KindOf(run) == NodeKind.Event;
         }
 
         private static void PinCandidates(RunState run, GameDataLoadResult data, OfficialEventSession session)
@@ -677,7 +773,7 @@ namespace DarkLegion.Core
                 && run.OfficialEvents.Sessions.TryGetValue(nodeId, out var confirmed)
                 && confirmed.Resolved && !confirmed.AwaitingCard && !confirmed.AwaitingIntermediate && !confirmed.BattlePending)
                 return Fail("already confirmed");
-            if (RunMap.KindOf(run) != NodeKind.Event) return Fail("not event");
+            if (!IsEventNode(run)) return Fail("not event");
             return null;
         }
 
@@ -695,6 +791,8 @@ namespace DarkLegion.Core
             session.PendingOption = 0;
             session.PendingGeneration = 0;
             session.PendingRemoveId = null;
+            session.PendingRemoveCardId = null;
+            session.SnapDeckIds = null;
             session.PendingCardIndex = null;
             session.PendingSkip = false;
         }
@@ -710,6 +808,7 @@ namespace DarkLegion.Core
                 AltarBuffOption1 = session.AltarBuff1,
                 AltarBuffOption2 = session.AltarBuff2,
                 EncounterId = session.EncounterId,
+                BattleExecutionId = session.BattleExecutionId,
                 NeedsSpecialBattle = session.BattlePending && !session.BattleRewardsDone,
                 NeedsIntermediateChoice = session.AwaitingIntermediate
             };

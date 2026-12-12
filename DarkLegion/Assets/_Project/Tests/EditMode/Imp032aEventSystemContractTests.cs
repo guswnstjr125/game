@@ -30,15 +30,29 @@ namespace DarkLegion.Tests.EditMode
             var start = ClassSelectionFlow.TryStartNewRun(runId, seed, "NEC", RunStartProfile.FromMeta(meta));
             Assert.IsTrue(start.Started);
             var run = start.Run;
-            run.StageIndex = 2;
+            StandOnEvent(run);
             return run;
+        }
+
+        private static void StandOnEvent(RunState run)
+        {
+            int prefer = run.StageIndex;
+            run.StageIndex = 2;
+            if (run.Map != null && run.Map.KindAt(run.Floor, run.Node) == NodeKind.Event) return;
+            for (int i = 0; i < 9; i++)
+            {
+                run.StageIndex = i;
+                if (run.Map != null && run.Map.KindAt(run.Floor, run.Node) == NodeKind.Event) return;
+            }
+            run.StageIndex = prefer;
+            Assert.Fail("공식 맵에 이벤트 노드가 없다: " + run.Floor);
         }
 
         private RunState Open(string eventId, string runId = "RUN-032A", long seed = 32032L, int floor = 1)
         {
             var run = NewRun(runId, seed);
             run.Floor = floor;
-            run.StageIndex = 2;
+            StandOnEvent(run);
             run.NodeEventIds[run.CurrentNodeId] = eventId;
             var entered = OfficialEventFlow.Enter(run, _data, run.RunId, run.CurrentNodeId);
             Assert.IsTrue(entered.Ok, entered.Reason);
@@ -504,13 +518,24 @@ namespace DarkLegion.Tests.EditMode
 
             int gold = battle.Gold;
             int deck = battle.Deck.Count;
-            var win = OfficialEventFlow.ApplySpecialBattleVictory(battle, _data, battle.RunId, battle.CurrentNodeId, null, true);
+            var view = OfficialEventFlow.Inspect(battle, _data, battle.RunId, battle.CurrentNodeId);
+            var victory = new OfficialSpecialBattleResult
+            {
+                RunId = battle.RunId,
+                NodeId = battle.CurrentNodeId,
+                EncounterId = view.EncounterId,
+                ExecutionId = view.BattleExecutionId,
+                Outcome = OfficialSpecialBattleOutcome.Victory
+            };
+            Assert.IsFalse(OfficialEventFlow.ApplySpecialBattleVictory(battle, _data, battle.RunId, battle.CurrentNodeId, null, true).Ok);
+            Assert.AreEqual(gold, battle.Gold);
+            var win = OfficialEventFlow.ApplySpecialBattleVictory(battle, _data, battle.RunId, battle.CurrentNodeId, null, true, victory);
             Assert.IsTrue(win.Ok, win.Reason);
             Assert.AreEqual(gold + 8, battle.Gold);
             Assert.AreEqual(deck, battle.Deck.Count);
             Assert.IsFalse(OfficialEventFlow.HasPendingSpecialBattle(battle, battle.CurrentNodeId));
             Assert.IsTrue(battle.HasConfirmedNodeEffect(battle.CurrentNodeId));
-            Assert.IsFalse(OfficialEventFlow.ApplySpecialBattleVictory(battle, _data, battle.RunId, battle.CurrentNodeId, null, true).Ok);
+            Assert.IsFalse(OfficialEventFlow.ApplySpecialBattleVictory(battle, _data, battle.RunId, battle.CurrentNodeId, null, true, victory).Ok);
             Assert.AreEqual(gold + 8, battle.Gold);
             Assert.IsTrue(RunProgression.TryCompleteNode(battle, battle.RunId, battle.CurrentNodeId, out var complete), "complete after reward");
             Assert.IsTrue(complete != null);
@@ -524,6 +549,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(run.IsNodeCompleted(run.CurrentNodeId));
 
             var legacy = NewRun("RUN-LEGACY-FLOW", 77);
+            legacy.StageIndex = 2;
             string id = EventFlow.Enter(legacy, _data);
             CollectionAssert.Contains(EventFlow.Implemented.ToList(), id);
             Assert.IsTrue(EventFlow.IsEnabled(legacy, _data, id, 3));
