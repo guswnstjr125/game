@@ -639,16 +639,41 @@ namespace DarkLegion.Core
             return ctx;
         }
 
+        /// <summary>
+        /// IMP-076 영혼 감옥 공식 특수 전투 (`RD-12` §8): 진입 체크포인트에 고정한 편성·Wave·시드로 이벤트 노드 아래 새 전투 세션을 연다. 튜토리얼 없음.
+        /// 초기화가 실패하면 만든 세션을 닫고 예외를 다시 던진다. 진입 검증과 체크포인트는 <see cref="SpecialEventBattle.TryStart"/>가 맡는다.
+        /// </summary>
+        internal static BattleContext StartSpecialEvent(RunState run, GameDataLoadResult data, Encounter encounter, bool includeSecondWave, int seed)
+        {
+            BattleContext ctx = null;
+            try
+            {
+                ctx = NewContext(run, data, forced: true, seed: seed);
+                AttachPlayer(run, data, ctx);
+                EncounterFactory.Spawn(ctx, encounter, includeSecondWave, run.StageIndex);
+                return ctx;
+            }
+            catch
+            {
+                if (ctx != null && !ctx.IsSessionClosed)
+                {
+                    try { ctx.CloseSession(); }
+                    catch (System.InvalidOperationException) { }
+                }
+                throw;
+            }
+        }
+
         /// <summary>D-32 첫 턴 고정 손패: 파편·뼈 병사·굶주린 구울·영혼 추출·피의 의식.</summary>
         public static readonly IReadOnlyList<string> TutorialHand = new[] { "NEU_MON_001", "NEC_MON_001", "NEC_MON_002", "NEC_SKL_001", "NEC_ACT_001" };
 
         /// <summary>이 노드가 희생 안내 전투인가: 1층 노드 1, 안내 켜짐, 아직 완료 아님 (D-32·D-76).</summary>
         public static bool IsTutorialBattle(RunState run) => run.TutorialEnabled && !run.TutorialCompleted && run.Floor == 1 && run.Node == 1;
 
-        private static BattleContext NewContext(RunState run, GameDataLoadResult data, bool forced = false)
+        private static BattleContext NewContext(RunState run, GameDataLoadResult data, bool forced = false, int? seed = null)
         {
             ClassSelectionFlow.RequireMvpClass(run.StartClass, nameof(run.StartClass));
-            var ctx = new BattleContext(run.NodeSeed)
+            var ctx = new BattleContext(seed ?? run.NodeSeed)
             {
                 Cards = data.Cards,
                 FinalJudgmentUsed = run.FinalJudgmentUsed,

@@ -48,6 +48,12 @@ namespace DarkLegion.Core
         public bool BranchBattle;
         public bool BranchSuccess;
         public bool BranchCard;
+        /// <summary>IMP-076 특수 전투 진입 체크포인트. 첫 확보 뒤 고정한다. 아래 진입 상태는 런타임 전용이며 저장·복원은 IMP-045A/047/049A 책임이다.</summary>
+        public SpecialEventBattleCheckpoint SpecialCheckpoint;
+        public int SpecialAttempts;
+        /// <summary>결과로 인정할 수 있는 유일한 현재 특수 전투 세션.</summary>
+        public BattleContext ActiveSpecialBattle;
+        public readonly HashSet<string> SpecialAttemptSessionKeys = new HashSet<string>(StringComparer.Ordinal);
     }
 
     public sealed class OfficialEventRequest
@@ -308,7 +314,7 @@ namespace DarkLegion.Core
         /// <summary>
         /// 특수 이벤트 전투 보상은 <see cref="BattleRewards"/>가 단일 지급한다.
         /// 실제 승리는 정산 완료된 <see cref="BattleContext"/>로 확인한다.
-        /// 특수 전투 실행 ID 발급과 전투 엔진 연결은 IMP-076 책임이다.
+        /// 특수 전투는 <see cref="SpecialEventBattle.TryStart"/>로 연 현재 세션만 인정한다 (IMP-076).
         /// </summary>
         public static OfficialEventResult ApplySpecialBattleVictory(RunState run, GameDataLoadResult data, string runId, string nodeId, int? cardIndex, bool skipCard, OfficialSpecialBattleResult result, BattleContext settledBattle)
         {
@@ -339,16 +345,19 @@ namespace DarkLegion.Core
             if (!string.Equals(result.EncounterId, session.EncounterId, StringComparison.Ordinal) || !string.Equals(result.ExecutionId, session.BattleExecutionId, StringComparison.Ordinal))
                 return Fail("result execution");
             if (!IsSettledVictory(run, nodeId, settledBattle)) return Fail("settled victory required");
+            if (!IsActiveSpecialAttempt(session, settledBattle)) return Fail("battle execution");
             if (run.HasConfirmedNodeEffect(nodeId)) return Fail("already confirmed");
+            // 보상 후보는 진입 체크포인트에 고정한 목록을 쓴다 (재추첨 금지)
+            var victoryCards = session.SpecialCheckpoint.VictoryCards;
             if (!skipCard && !cardIndex.HasValue)
             {
                 var waiting = ViewOf(run, session, true);
                 waiting.NeedsCardChoice = true;
-                waiting.CardChoices = new List<string>(session.VictoryCards);
+                waiting.CardChoices = new List<string>(victoryCards);
                 return waiting;
             }
-            if (!skipCard && (cardIndex.Value < 0 || cardIndex.Value >= session.VictoryCards.Count)) return Fail("invalid card");
-            if (!EligibleVictoryCards(run, data, session.VictoryCards)) return Fail("reward candidates");
+            if (!skipCard && (cardIndex.Value < 0 || cardIndex.Value >= victoryCards.Count)) return Fail("invalid card");
+            if (!EligibleVictoryCards(run, data, victoryCards)) return Fail("reward candidates");
 
             int gold = BattleRewardEconomy.GoldFor(BattleRewardKind.SpecialEventBattle, run.Floor);
             int heal = BattleRewardEconomy.VictoryHealRequestFor(BattleRewardKind.SpecialEventBattle, run.Floor);
@@ -359,7 +368,7 @@ namespace DarkLegion.Core
                 session.EventId,
                 session.BattleExecutionId,
                 BattleOutcome.Victory,
-                session.VictoryCards,
+                victoryCards,
                 out var offer,
                 out _,
                 gold,
@@ -370,6 +379,8 @@ namespace DarkLegion.Core
             if (!BattleRewards.TryConfirm(run, run.RunId, offer, chosen, null, out _))
                 return Fail("reward confirm");
 
+            run.MarkBattleExecutionConfirmed(settledBattle.SessionId.ToString());
+            session.ActiveSpecialBattle = null;
             session.BattleRewardsDone = true;
             session.BattlePending = false;
             session.Resolved = true;
@@ -391,6 +402,60 @@ namespace DarkLegion.Core
                 || !string.Equals(settledBattle.BattleNodeId, nodeId, StringComparison.Ordinal))
                 return false;
             return true;
+        }
+
+        /// <summary>IMP-076: 정산된 전투가 이 이벤트 노드에서 <see cref="SpecialEventBattle.TryStart"/>로 연 현재 특수 전투 세션인가.</summary>
+        private static bool IsActiveSpecialAttempt(OfficialEventSession session, BattleContext settledBattle)
+        {
+            var active = session.ActiveSpecialBattle;
+            return session.SpecialCheckpoint != null
+                && active != null
+                && ReferenceEquals(active, settledBattle)
+                && active.SessionId.Equals(settledBattle.SessionId)
+                && settledBattle.BattleFloor == session.SpecialCheckpoint.Floor
+                && string.Equals(settledBattle.BattleNodeId, session.SpecialCheckpoint.NodeId, StringComparison.Ordinal);
+        }
+
+        /// <summary>IMP-076: 공식 이벤트 세션이 열린 노드인가. 이 노드의 전투 보상은 특수 이벤트 보상 한 경로만 쓴다 (`RD-12` §8).</summary>
+        internal static bool IsOfficialEventNode(RunState run, string nodeId) => FindSession(run, nodeId) != null;
+
+        /// <summary>
+        /// IMP-076: 공식 이벤트 노드에서 특수 이벤트 보상 등록 요청을 검증한다. 공식 세션이 없는 노드(레거시 이벤트)는 <see cref="BattleRewardStatus.Ok"/>로 통과시킨다.
+        /// 현재 특수 전투 세션의 정산된 승리, 세션의 이벤트·특수 전투 ID, 체크포인트 고정 후보, 공식 골드·회복 수치가 모두 맞아야 한다.
+        /// </summary>
+        internal static BattleRewardStatus CheckOfficialSpecialReward(RunState run, string nodeId, string eventId, string battleExecutionId,
+            IReadOnlyList<string> fixedCardChoices, int? gold, int? heal)
+        {
+            var session = FindSession(run, nodeId);
+            if (session == null) return BattleRewardStatus.Ok;
+            if (!string.Equals(eventId, session.EventId, StringComparison.Ordinal)
+                || !string.Equals(battleExecutionId, session.BattleExecutionId, StringComparison.Ordinal))
+                return BattleRewardStatus.InvalidBattleExecutionId;
+            var active = session.ActiveSpecialBattle;
+            if (active == null || !IsSettledVictory(run, nodeId, active) || !IsActiveSpecialAttempt(session, active))
+                return BattleRewardStatus.InvalidBattleOutcome;
+            if (fixedCardChoices == null || !fixedCardChoices.SequenceEqual(session.SpecialCheckpoint.VictoryCards, StringComparer.Ordinal))
+                return BattleRewardStatus.InvalidRewardParameters;
+            if ((gold.HasValue && gold.Value != BattleRewardEconomy.GoldFor(BattleRewardKind.SpecialEventBattle, run.Floor))
+                || (heal.HasValue && heal.Value != BattleRewardEconomy.VictoryHealRequestFor(BattleRewardKind.SpecialEventBattle, run.Floor)))
+                return BattleRewardStatus.InvalidRewardParameters;
+            return BattleRewardStatus.Ok;
+        }
+
+        /// <summary>IMP-076: 이 런의 공식 특수 전투로 연 세션인가 (현재·이전 진입 모두). 일반 전투 보상 경로 차단에 쓴다.</summary>
+        internal static bool IsSpecialBattleSession(RunState run, BattleContext battle)
+        {
+            if (run?.OfficialEvents == null || battle == null) return false;
+            string key = battle.SessionId.ToString();
+            foreach (var session in run.OfficialEvents.Sessions.Values)
+                if (session.SpecialAttemptSessionKeys.Contains(key)) return true;
+            return false;
+        }
+
+        internal static OfficialEventSession FindSession(RunState run, string nodeId)
+        {
+            if (run?.OfficialEvents == null || string.IsNullOrWhiteSpace(nodeId)) return null;
+            return run.OfficialEvents.Sessions.TryGetValue(nodeId, out var session) ? session : null;
         }
 
         private static bool EligibleVictoryCards(RunState run, GameDataLoadResult data, IReadOnlyList<string> cards)
@@ -415,6 +480,20 @@ namespace DarkLegion.Core
             if (fail != null) return fail;
             if (!Book(run).Sessions.TryGetValue(nodeId, out var session)) return Fail("not entered");
             if (!session.BattlePending) return Fail("no pending battle");
+            var active = session.ActiveSpecialBattle;
+            if (active != null)
+            {
+                // 정상 승패로 끝난 실행은 중단으로 지울 수 없다 (승리는 보상, 패배는 런 패배 경계)
+                if (!active.IsAbandoned && !active.Queue.EmergencyStopped
+                    && (active.Outcome == BattleOutcome.Victory || active.Outcome == BattleOutcome.Defeat))
+                    return Fail("battle ended");
+                if (!active.IsSessionClosed)
+                {
+                    try { active.CloseSession(); }
+                    catch (InvalidOperationException) { return Fail("battle busy"); }
+                }
+                session.ActiveSpecialBattle = null;
+            }
             session.BattleAborted = true;
             return ViewOf(run, session, true);
         }
@@ -664,7 +743,7 @@ namespace DarkLegion.Core
         private static bool FloorEligible(RunState run, GameDataLoadResult data, string eventId) =>
             data.Events.Floor(run.Floor).Any(e => string.Equals(e.id, eventId, StringComparison.Ordinal) && e.weight > 0);
 
-        private static bool IsEventNode(RunState run)
+        internal static bool IsEventNode(RunState run)
         {
             if (run.Map != null && !run.Stage1Build)
                 return run.Map.KindAt(run.Floor, run.Node) == NodeKind.Event;
