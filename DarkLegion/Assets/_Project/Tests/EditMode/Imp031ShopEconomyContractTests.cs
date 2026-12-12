@@ -316,12 +316,12 @@ namespace DarkLegion.Tests.EditMode
         public void Check03_LegacyShopFlowFiveFloorMap_DoesNotConflictLegacyFreeRefreshWithShopSealN08()
         {
             // 공식 5층 맵 런(run.Map != null)에서 레거시 ShopFlow.Refresh 호출 시:
-            // 유물 미소유면 기본 무료 갱신 미적용(15G 지불), N08 소유면 1회 무료 후 2회차 유료
+            // N08 미소유면 기본 무료·유료 갱신 우회 차단, N08 소유면 1회 무료 후 2회차 차단
             var runNoSeal = NewOfficialRunAtShop("RUN-LEG-NO", 31304L, floor: 2, gold: 50);
             runNoSeal.Relics.Remove(RelicIds.NormalShopSeal);
             Assert.IsTrue(ShopFlow.Enter(runNoSeal, _data));
-            Assert.IsTrue(ShopFlow.Refresh(runNoSeal, _data));
-            Assert.AreEqual(35, runNoSeal.Gold, "공식 5층 맵 런에서는 레거시 기본 무료 갱신 미적용 (15G 차감)");
+            Assert.IsFalse(ShopFlow.Refresh(runNoSeal, _data), "공식 5층 맵 런에서는 N08 미소유 시 레거시 갱신 우회 차단");
+            Assert.AreEqual(50, runNoSeal.Gold);
 
             var runSeal = NewOfficialRunAtShop("RUN-LEG-SEAL", 31305L, floor: 2, gold: 50);
             if (!runSeal.HasRelic(RelicIds.NormalShopSeal))
@@ -330,8 +330,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(ShopFlow.Refresh(runSeal, _data));
             Assert.AreEqual(50, runSeal.Gold, "N08 소유 시 1회 무료");
             Assert.AreEqual("F2-N6", runSeal.ShopSealUsedNodeId);
-            Assert.IsTrue(ShopFlow.Refresh(runSeal, _data));
-            Assert.AreEqual(35, runSeal.Gold, "동일 방문 2회차는 무료 혜택 없음");
+            Assert.IsFalse(ShopFlow.Refresh(runSeal, _data), "공식 5층 맵 런에서 동일 방문 2회차 유료 갱신 우회 차단");
+            Assert.AreEqual(50, runSeal.Gold);
         }
 
         // =========================================================================
@@ -570,6 +570,213 @@ namespace DarkLegion.Tests.EditMode
                 Assert.AreEqual(NodeCompleteStatus.Ok, res.Status);
                 Assert.AreEqual($"F{floor}-N7", run.CurrentNodeId);
             }
+        }
+
+        // =========================================================================
+        // PM-CHECK-01 ~ PM-CHECK-04 집중 검증 및 확정 결함 회귀
+        // =========================================================================
+
+        [Test]
+        public void PmCheck01_LethalRemovalConfirm_BlocksDeckGrowthOtherCardCancelAndWrongGeneration_WithoutFallbackToNormalRemoval()
+        {
+            var run = NewOfficialRunAtShop("RUN-PM01", 31801L, floor: 2, gold: 200);
+            var cardA = run.Deck[0];
+            foreach (var c in run.Deck.Skip(1).ToArray()) Assert.IsTrue(run.RemoveCard(c));
+            Assert.AreEqual(1, run.Deck.Count);
+
+            Assert.IsTrue(OfficialShopFlow.TryEnterOrGetVisit(run, run.RunId, "F2-N6", _cards, _relics, out var visit, out _));
+
+            // 1) 1차 치명 제거 요청 -> 확인 세대 발급
+            Assert.IsFalse(OfficialShopFlow.TryRemoveCard(run, run.RunId, "F2-N6", visit.VisitId, cardA.InstanceId, out var p1, out var st1));
+            Assert.AreEqual(OfficialShopStatus.NeedsLethalConfirmation, st1);
+
+            // 2) 확인 요청 이후 덱이 1장 -> 2장(비치명)으로 변경된 상태에서 이전 확인 세대 재제출 -> 거부(일반 제거 전환 금지!)
+            var cardB = run.AddCard("RD15_C_G01");
+            Assert.AreEqual(2, run.Deck.Count);
+            Assert.IsFalse(OfficialShopFlow.TryRemoveCard(run, run.RunId, "F2-N6", visit.VisitId, cardA.InstanceId, out _, out var grewSt,
+                confirmLethalRemoval: true, confirmationGeneration: p1.ConfirmationGeneration));
+            Assert.AreEqual(OfficialShopStatus.StaleConfirmation, grewSt, "덱이 2장 이상으로 변경되면 이전 치명 확인 요청을 거부해야 한다");
+            Assert.AreEqual(2, run.Deck.Count);
+            Assert.AreEqual(200, run.Gold);
+            Assert.IsFalse(visit.RemovalUsed);
+
+            // 3) 기존 확인 세대를 다른 카드(cardB)에 적용 시도 -> 거부
+            Assert.IsFalse(OfficialShopFlow.TryRemoveCard(run, run.RunId, "F2-N6", visit.VisitId, cardB.InstanceId, out _, out var otherCardSt,
+                confirmLethalRemoval: true, confirmationGeneration: p1.ConfirmationGeneration));
+            Assert.AreEqual(OfficialShopStatus.StaleConfirmation, otherCardSt);
+            Assert.AreEqual(2, run.Deck.Count);
+
+            // 4) confirmLethalRemoval: true + 세대 0 또는 confirmLethalRemoval: false + 세대 > 0 -> 일반 제거로 자동 전환 금지
+            Assert.IsFalse(OfficialShopFlow.TryRemoveCard(run, run.RunId, "F2-N6", visit.VisitId, cardB.InstanceId, out _, out var zeroGenSt,
+                confirmLethalRemoval: true, confirmationGeneration: 0));
+            Assert.AreEqual(OfficialShopStatus.StaleConfirmation, zeroGenSt);
+            Assert.IsFalse(OfficialShopFlow.TryRemoveCard(run, run.RunId, "F2-N6", visit.VisitId, cardB.InstanceId, out _, out var strayGenSt,
+                confirmLethalRemoval: false, confirmationGeneration: p1.ConfirmationGeneration));
+            Assert.AreEqual(OfficialShopStatus.StaleConfirmation, strayGenSt);
+            Assert.AreEqual(2, run.Deck.Count);
+            Assert.AreEqual(200, run.Gold);
+
+            // 5) 덱 수량(1장)은 같지만 카드 인스턴스가 교체된 경우(덱 구성 변경) -> 거부
+            Assert.IsTrue(run.RemoveCard(cardA));
+            Assert.AreEqual(1, run.Deck.Count);
+            Assert.IsFalse(OfficialShopFlow.TryRemoveCard(run, run.RunId, "F2-N6", visit.VisitId, cardB.InstanceId, out _, out var swappedSt,
+                confirmLethalRemoval: true, confirmationGeneration: p1.ConfirmationGeneration));
+            Assert.AreEqual(OfficialShopStatus.StaleConfirmation, swappedSt);
+
+            // 6) 취소 및 상품 구매(확인 무효화 거래) 이후 이전 확인 세대 재제출 -> 거부
+            Assert.IsFalse(OfficialShopFlow.TryRemoveCard(run, run.RunId, "F2-N6", visit.VisitId, cardB.InstanceId, out var p2, out _));
+            Assert.IsTrue(OfficialShopFlow.TryCancelPendingRemoval(run, run.RunId, "F2-N6", visit.VisitId, out _));
+            Assert.IsFalse(OfficialShopFlow.TryRemoveCard(run, run.RunId, "F2-N6", visit.VisitId, cardB.InstanceId, out _, out var afterCancelSt,
+                confirmLethalRemoval: true, confirmationGeneration: p2.ConfirmationGeneration));
+            Assert.AreEqual(OfficialShopStatus.StaleConfirmation, afterCancelSt);
+
+            // 재요청 후 카드 구매(덱 2장 + 확인 무효화) -> 이전 확인 세대 거부, 이후 정상 비치명 일반 제거는 허용
+            Assert.IsFalse(OfficialShopFlow.TryRemoveCard(run, run.RunId, "F2-N6", visit.VisitId, cardB.InstanceId, out var p3, out _));
+            var cardOffer = visit.Offers.First(o => o.Kind == OfficialShopItemKind.Card);
+            Assert.IsTrue(OfficialShopFlow.TryBuyOffer(run, run.RunId, "F2-N6", visit.VisitId, visit.Generation, cardOffer.OfferId, _relics, out _, out _));
+            Assert.IsFalse(OfficialShopFlow.TryRemoveCard(run, run.RunId, "F2-N6", visit.VisitId, cardB.InstanceId, out _, out var afterBuySt,
+                confirmLethalRemoval: true, confirmationGeneration: p3.ConfirmationGeneration));
+            Assert.AreEqual(OfficialShopStatus.StaleConfirmation, afterBuySt);
+
+            // 정상 비치명 일반 제거(confirmLethalRemoval: false, confirmationGeneration: 0) 성공
+            int goldBeforeNormalRem = run.Gold;
+            Assert.IsTrue(OfficialShopFlow.TryRemoveCard(run, run.RunId, "F2-N6", visit.VisitId, cardB.InstanceId, out var normRem, out var normSt));
+            Assert.AreEqual(OfficialShopStatus.Ok, normSt);
+            Assert.IsFalse(normRem.DefeatedByEmptyDeck);
+            Assert.AreEqual(goldBeforeNormalRem - 30, run.Gold);
+            Assert.AreEqual(1, run.Deck.Count);
+        }
+
+        [Test]
+        public void PmCheck02_BuffPurchaseFailure_PreservesGoldStateSaltAndNodeBuffRngStreamCreation()
+        {
+            var run = NewOfficialRunAtShop("RUN-PM02", 31802L, floor: 2, gold: 20);
+            var streams = run.EnsureRngStreams();
+            var nbKey0 = RngStreamKey.ForNodeBuff(2, 5, 0);
+            Assert.IsTrue(OfficialShopFlow.TryEnterOrGetVisit(run, run.RunId, "F2-N6", _cards, _relics, out var visit, out _));
+            var buffOffer = visit.Offers.First(o => o.Kind == OfficialShopItemKind.NodeBuff);
+
+            // 1) 골드 부족 실패 -> NodeBuff RNG 스트림 미생성, 상태 무변경
+            Assert.IsFalse(OfficialShopFlow.TryBuyOffer(run, run.RunId, "F2-N6", visit.VisitId, visit.Generation, buffOffer.OfferId, _relics, out _, out var lowGold));
+            Assert.AreEqual(OfficialShopStatus.InsufficientGold, lowGold);
+            Assert.IsFalse(streams.HasStream(nbKey0));
+            Assert.AreEqual(0, visit.NextBuffDurationSalt);
+            Assert.AreEqual(20, run.Gold);
+
+            // 2) 종료된 런에서 버프 구매 실패 -> NodeBuff RNG 스트림 미생성
+            var endedRun = NewOfficialRunAtShop("RUN-PM02-END", 31803L, floor: 2, gold: 100);
+            Assert.IsTrue(OfficialShopFlow.TryEnterOrGetVisit(endedRun, endedRun.RunId, "F2-N6", _cards, _relics, out var endVisit, out _));
+            var endBuffOffer = endVisit.Offers.First(o => o.Kind == OfficialShopItemKind.NodeBuff);
+            RunFlow.Forfeit(endedRun);
+            Assert.IsFalse(OfficialShopFlow.TryBuyOffer(endedRun, endedRun.RunId, "F2-N6", endVisit.VisitId, endVisit.Generation, endBuffOffer.OfferId, _relics, out _, out var endSt));
+            Assert.AreEqual(OfficialShopStatus.RunNotInProgress, endSt);
+            Assert.IsFalse(endedRun.EnsureRngStreams().HasStream(nbKey0));
+            Assert.AreEqual(0, endVisit.NextBuffDurationSalt);
+
+            // 3) 중복 거래 키 차단 -> NodeBuff RNG 스트림 미생성
+            run.Gold = 100;
+            string txKey = $"ShopBuy:{buffOffer.OfferId}";
+            run.MarkShopTransactionConfirmed(txKey);
+            Assert.IsFalse(OfficialShopFlow.TryBuyOffer(run, run.RunId, "F2-N6", visit.VisitId, visit.Generation, buffOffer.OfferId, _relics, out _, out var dupTxSt));
+            Assert.AreEqual(OfficialShopStatus.DuplicateTransaction, dupTxSt);
+            Assert.IsFalse(streams.HasStream(nbKey0));
+            Assert.AreEqual(0, visit.NextBuffDurationSalt);
+            Assert.AreEqual(100, run.Gold);
+
+            // 4) 정상 버프 구매 시 공식 NodeBuff 스트림 생성·소비 및 70/25/5 수명 범위 확인
+            var okRun = NewOfficialRunAtShop("RUN-PM02-OK", 31804L, floor: 2, gold: 100);
+            Assert.IsTrue(OfficialShopFlow.TryEnterOrGetVisit(okRun, okRun.RunId, "F2-N6", _cards, _relics, out var okVisit, out _));
+            var okBuffOffer = okVisit.Offers.First(o => o.Kind == OfficialShopItemKind.NodeBuff);
+            Assert.IsFalse(okRun.EnsureRngStreams().HasStream(nbKey0));
+            Assert.IsTrue(OfficialShopFlow.TryBuyOffer(okRun, okRun.RunId, "F2-N6", okVisit.VisitId, okVisit.Generation, okBuffOffer.OfferId, _relics, out var okBuy, out _));
+            Assert.IsTrue(okRun.EnsureRngStreams().HasStream(nbKey0));
+            Assert.AreEqual(1L, okRun.EnsureRngStreams().ConsumedCountOf(nbKey0));
+            Assert.AreEqual(1, okVisit.NextBuffDurationSalt);
+            Assert.AreEqual(75, okRun.Gold);
+            Assert.IsTrue(okBuy.AcquiredNodeBuff.RemainingNodes >= 1 && okBuy.AcquiredNodeBuff.RemainingNodes <= 3);
+        }
+
+        [Test]
+        public void PmCheck03_OfficialAndLegacyShopMutualExclusion_BlocksCrossRemovalConsumableRefreshAndPostLeaveBypass()
+        {
+            // 1) 공식 상점 진입 + 카드 제거 이후 레거시 ShopFlow 우회 진입·구매·제거·갱신·종료 전부 차단
+            var run1 = NewOfficialRunAtShop("RUN-PM03-A", 31805L, floor: 2, gold: 300);
+            Assert.IsTrue(OfficialShopFlow.TryEnterOrGetVisit(run1, run1.RunId, "F2-N6", _cards, _relics, out var v1, out _));
+            Assert.IsTrue(OfficialShopFlow.TryRemoveCard(run1, run1.RunId, "F2-N6", v1.VisitId, run1.Deck[0].InstanceId, out _, out _));
+
+            Assert.IsFalse(ShopFlow.Enter(run1, _data), "공식 상점이 열린 노드에서 레거시 상점 중복 진입 금지");
+            Assert.IsEmpty(ShopFlow.Offers(run1, _data));
+            Assert.IsFalse(ShopFlow.RemoveCard(run1, _data, run1.Deck[0].InstanceId));
+            Assert.IsFalse(ShopFlow.Refresh(run1, _data));
+            Assert.IsFalse(ShopFlow.Leave(run1));
+
+            // 공식 상점 종료 이후에도 레거시 상점 진입·거래 차단
+            Assert.IsTrue(OfficialShopFlow.TryLeaveShop(run1, run1.RunId, "F2-N6", v1.VisitId, out _));
+            Assert.IsFalse(ShopFlow.Enter(run1, _data), "공식 상점 종료 이후 레거시 상점 진입 금지");
+
+            // 2) 공식 5층 맵 런에서 레거시 ShopFlow 직접 진입 시: 소비형 상품 0, ConsumableFlow 차단, 기본/유료 갱신 차단, 제거 1회 제한, 공식 상점 중복 진입 차단
+            var run2 = NewOfficialRunAtShop("RUN-PM03-B", 31806L, floor: 2, gold: 300);
+            run2.Relics.Remove(RelicIds.NormalShopSeal);
+            Assert.IsTrue(ShopFlow.Enter(run2, _data));
+            Assert.IsFalse(OfficialShopFlow.TryEnterOrGetVisit(run2, run2.RunId, "F2-N6", _cards, _relics, out _, out var crossSt),
+                "레거시 상점이 열린 노드에서 공식 상점 중복 진입 금지");
+            Assert.AreEqual(OfficialShopStatus.VisitAlreadyClosed, crossSt);
+
+            var legacyOffers = ShopFlow.Offers(run2, _data);
+            Assert.IsFalse(legacyOffers.Any(o => o.Kind == ShopItemKind.Consumable), "공식 5층 맵 런은 레거시 상점에서도 소비형 상품 미생성 (RP-06-F83)");
+            Assert.IsFalse(ShopFlow.Buy(run2, _data, ShopFlow.ConsumableSlot), "공식 5층 맵 런 소비형 구매 차단");
+            Assert.IsFalse(ShopFlow.Refresh(run2, _data), "공식 5층 맵 런은 N08 미소유 시 레거시 갱신도 차단");
+
+            // 레거시 카드 제거 1회 성공 후 2회차 거부 (방문당 1회 제한 공유)
+            Assert.IsTrue(ShopFlow.RemoveCard(run2, _data, run2.Deck[0].InstanceId));
+            Assert.IsFalse(ShopFlow.RemoveCard(run2, _data, run2.Deck[0].InstanceId), "공식 5층 맵 런은 레거시 경로에서도 방문당 제거 1회 제한");
+
+            // 레거시 상점 종료 후 공식 상점 거래 차단
+            Assert.IsTrue(ShopFlow.Leave(run2));
+            Assert.IsFalse(OfficialShopFlow.TryEnterOrGetVisit(run2, run2.RunId, "F2-N6", _cards, _relics, out _, out var postLegSt));
+            Assert.AreEqual(OfficialShopStatus.NodeAlreadyCompleted, postLegSt);
+
+            // 공식 5층 맵 런 ConsumableFlow.Use 차단
+            var run3 = NewOfficialRunAtShop("RUN-PM03-CON", 31807L, floor: 2, gold: 100);
+            run3.CurrentHp = 50;
+            run3.Consumables.Add(_data.Shop.Consumables.Keys.First());
+            Assert.IsFalse(ConsumableFlow.Use(run3, _data, 0, null), "공식 5층 맵 런은 소비형 아이템 사용 차단 (RP-06-F83)");
+            Assert.AreEqual(50, run3.CurrentHp);
+        }
+
+        [Test]
+        public void PmCheck04_PartialCardPool1To2Allowed_ZeroCardsRejected_AndAllPresentOffersSoldBlocksRefreshWithoutConsumingSealOrRng()
+        {
+            // 1) 적격 공통 카드 0장 -> InvalidCatalogData 거부 (RNG 0)
+            var zeroCardCatalog = new RewardCardCatalog();
+            zeroCardCatalog.Add(new RewardCardDefinition("RD15_C_NEC_M01", "NEC", RewardCardScope.ClassObtainable));
+            var runZero = NewOfficialRunAtShop("RUN-PM04-ZERO", 31808L, floor: 2, gold: 200);
+            Assert.IsFalse(OfficialShopFlow.TryEnterOrGetVisit(runZero, runZero.RunId, "F2-N6", zeroCardCatalog, _relics, out _, out var zeroSt));
+            Assert.AreEqual(OfficialShopStatus.InvalidCatalogData, zeroSt);
+            Assert.IsFalse(runZero.EnsureRngStreams().HasStream(RngStreamKey.ForShop(2, 5, 0)));
+
+            // 2) 적격 공통 카드 2장 -> 실제 적격 수(2장)만 채우고 빈 슬롯 허용 (타 유형·중복·TOP 미삽입, RD-12 §6.1)
+            var twoCardCatalog = new RewardCardCatalog();
+            twoCardCatalog.Add(new RewardCardDefinition("RD15_C_G01", "COM", RewardCardScope.CommonObtainable));
+            twoCardCatalog.Add(new RewardCardDefinition("RD15_C_G02", "COM", RewardCardScope.CommonObtainable));
+            twoCardCatalog.Add(new RewardCardDefinition("RD15_C_NEC_M01", "NEC", RewardCardScope.ClassObtainable));
+            var runTwo = NewOfficialRunAtShop("RUN-PM04-TWO", 31809L, floor: 2, gold: 500);
+            if (!runTwo.HasRelic(RelicIds.NormalShopSeal))
+                Assert.IsTrue(runTwo.TryAcquireRelic(RelicIds.NormalShopSeal, RelicAcquireChannel.Event, out _, out _, "TEST:PM04-N08"));
+
+            Assert.IsTrue(OfficialShopFlow.TryEnterOrGetVisit(runTwo, runTwo.RunId, "F2-N6", twoCardCatalog, _relics, out var vTwo, out _));
+            Assert.AreEqual(2, vTwo.Offers.Count(o => o.Kind == OfficialShopItemKind.Card));
+            Assert.AreEqual(4, vTwo.Offers.Count, "카드2 + 유물1 + 버프1 = 4슬롯 (빈 카드 슬롯에 타 유형 자동 삽입 금지)");
+
+            // 3) 생성된 4개 상품을 모두 구매(실제 미판매 상품 0개)한 뒤 N08 갱신 시도 -> NoUnsoldSlotsToRefresh, 혜택·세대·RNG 미소비
+            foreach (var offer in vTwo.Offers.ToArray())
+                Assert.IsTrue(OfficialShopFlow.TryBuyOffer(runTwo, runTwo.RunId, "F2-N6", vTwo.VisitId, vTwo.Generation, offer.OfferId, _relics, out _, out _));
+
+            Assert.IsFalse(OfficialShopFlow.TryRefresh(runTwo, runTwo.RunId, "F2-N6", vTwo.VisitId, vTwo.Generation, twoCardCatalog, _relics, out _, out var noUnsoldSt));
+            Assert.AreEqual(OfficialShopStatus.NoUnsoldSlotsToRefresh, noUnsoldSt, "실제 미판매 상품이 0개면 빈 슬롯을 갱신 대상으로 삼지 않고 NoUnsoldSlotsToRefresh를 반환해야 한다");
+            Assert.AreEqual(0, vTwo.Generation);
+            Assert.IsTrue(OfficialRelicEffects.ShopSealMakesRefreshFree(runTwo));
+            Assert.IsFalse(runTwo.EnsureRngStreams().HasStream(RngStreamKey.ForShop(2, 5, 1)));
         }
     }
 }

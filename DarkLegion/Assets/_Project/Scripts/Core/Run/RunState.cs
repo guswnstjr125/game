@@ -187,6 +187,8 @@ namespace DarkLegion.Core
         private readonly HashSet<string> _confirmedShopTransactionKeys =
             new HashSet<string>(System.StringComparer.Ordinal);
         private readonly ReadOnlyStringSet _confirmedShopTransactionKeysView;
+        private readonly HashSet<string> _shopRemovalUsedNodes =
+            new HashSet<string>(System.StringComparer.Ordinal);
         /// <summary>확정 완료된 공식 전투 보상 키 집합 (읽기 전용; `RD-12` S01·J01).</summary>
         public IReadOnlyCollection<string> ConfirmedBattleRewardKeys => _confirmedBattleRewardKeysView;
         /// <summary>보상 확정이 완료된 전투 실행 ID 집합 (읽기 전용; `RD-12` §8·§9 동일 실행 단위 중복 지급 방지).</summary>
@@ -433,6 +435,12 @@ namespace DarkLegion.Core
 
         internal bool MarkShopTransactionConfirmed(string transactionKey) =>
             !string.IsNullOrWhiteSpace(transactionKey) && _confirmedShopTransactionKeys.Add(transactionKey);
+
+        public bool HasUsedShopRemovalOnNode(string nodeId) =>
+            !string.IsNullOrWhiteSpace(nodeId) && _shopRemovalUsedNodes.Contains(RunProgression.NodeKey(this, nodeId));
+
+        internal bool MarkShopRemovalUsedOnNode(string nodeId) =>
+            !string.IsNullOrWhiteSpace(nodeId) && _shopRemovalUsedNodes.Add(RunProgression.NodeKey(this, nodeId));
 
         internal void RecordEmptyDeckDefeat(string causeKey)
         {

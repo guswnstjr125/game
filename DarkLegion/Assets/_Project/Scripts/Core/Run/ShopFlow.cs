@@ -78,7 +78,13 @@ namespace DarkLegion.Core
         internal const int RemovalLimit = 2;
 
         private static bool IsShopNode(RunState run) =>
-            run.Outcome == RunOutcome.InProgress && RunMap.KindOf(run.Floor, run.Node, run.Stage1Build) == NodeKind.Shop;
+            run != null
+            && run.Outcome == RunOutcome.InProgress
+            && run.CurrentHp > 0
+            && !run.IsNodeCompleted(run.CurrentNodeId)
+            && !run.HasConfirmedNodeEffect(run.CurrentNodeId)
+            && !run.TryGetOfficialShopVisit(run.CurrentNodeId, out _)
+            && RunMap.KindOf(run.Floor, run.Node, run.Stage1Build) == NodeKind.Shop;
 
         private static bool IsOpen(RunState run) =>
             IsShopNode(run) && run.Shop?.NodeId == run.CurrentNodeId && run.Shop.StockIds.Count == SlotCount;
@@ -91,8 +97,16 @@ namespace DarkLegion.Core
             while (stock.Count < CardSlots) stock.Add("");
 
             stock.Add(PickRelic(run, data, rng));
-            var consumables = data.Shop.Consumables.Keys.OrderBy(id => id, StringComparer.Ordinal).ToArray();
-            stock.Add(consumables[rng.Next(0, consumables.Length)]);
+            if (run.Map != null)
+            {
+                // RP-06-F83: 공식 5층 맵 런은 소비형 아이템 제외
+                stock.Add("");
+            }
+            else
+            {
+                var consumables = data.Shop.Consumables.Keys.OrderBy(id => id, StringComparer.Ordinal).ToArray();
+                stock.Add(consumables[rng.Next(0, consumables.Length)]);
+            }
             run.Shop = new ShopVisitDTO { NodeId = run.CurrentNodeId, StockIds = stock };
             return true;
         }
@@ -136,7 +150,7 @@ namespace DarkLegion.Core
                 }
                 else
                 {
-                    if (!data.Shop.Consumables.ContainsKey(id)) continue;
+                    if (run.Map != null || !data.Shop.Consumables.ContainsKey(id)) continue;
                     priceKey = "SHOP_CONSUMABLE";
                 }
                 if (data.Shop.Prices.TryGetValue(priceKey, out int price))
@@ -163,7 +177,7 @@ namespace DarkLegion.Core
                     run.Shop.StockIds[slot] = offer.Id;
                     break;
                 case ShopItemKind.Consumable:
-                    if (run.Consumables.Count >= InventoryLimit) return false;
+                    if (run.Map != null || run.Consumables.Count >= InventoryLimit) return false;
                     run.Consumables.Add(offer.Id);
                     break;
                 default:
@@ -180,6 +194,12 @@ namespace DarkLegion.Core
             if (!IsOpen(run) || run.Shop.RefreshCount == int.MaxValue) return false;
             var slots = Enumerable.Range(0, CardSlots).Where(i => !run.Shop.PurchasedSlots.Contains(i)).ToArray();
             if (slots.Length == 0 || !data.Shop.Prices.TryGetValue("SHOP_REFRESH", out int price)) return false;
+            if (run.Map != null)
+            {
+                // 공식 5층 맵 런(RD-12 §6.3, RD-17 N08): 기본 무료·유료 갱신 우회 차단, RD17-N08 방문당 1회 무료만 허용
+                if (!OfficialRelicEffects.ShopSealMakesRefreshFree(run)) return false;
+                price = 0;
+            }
             bool legacyFree = run.Map == null && run.Shop.RefreshCount == 0;
             if (legacyFree) price = 0;
             bool sealFree = !legacyFree && OfficialRelicEffects.ShopSealMakesRefreshFree(run);
@@ -201,7 +221,16 @@ namespace DarkLegion.Core
 
         internal static bool RemoveCard(RunState run, GameDataLoadResult data, int instanceId)
         {
-            if (!IsOpen(run) || run.ShopRemovalsUsed >= RemovalLimit) return false;
+            if (!IsOpen(run)) return false;
+            if (run.Map != null)
+            {
+                // 공식 5층 맵 런: 방문당 제거 1회 한도 공유 및 마지막 카드 치명 확인 우회 차단
+                if (run.HasUsedShopRemovalOnNode(run.CurrentNodeId) || run.Deck.Count <= 1) return false;
+            }
+            else if (run.ShopRemovalsUsed >= RemovalLimit)
+            {
+                return false;
+            }
             var card = run.Deck.FirstOrDefault(c => c.InstanceId == instanceId);
             var definition = data.Cards.Get(card?.CardId);
             if (definition == null) return false;
@@ -216,6 +245,7 @@ namespace DarkLegion.Core
             run.RemoveCard(card);
             run.Gold -= price;
             run.ShopRemovalsUsed++;
+            if (run.Map != null) run.MarkShopRemovalUsedOnNode(run.CurrentNodeId);
             return true;
         }
 
@@ -241,7 +271,7 @@ namespace DarkLegion.Core
     {
         internal static bool Use(RunState run, GameDataLoadResult data, int slot, int? targetCard)
         {
-            if (run.Outcome != RunOutcome.InProgress || run.Shop != null || slot < 0 || slot >= run.Consumables.Count
+            if (run == null || run.Map != null || run.Outcome != RunOutcome.InProgress || run.Shop != null || slot < 0 || slot >= run.Consumables.Count
                 || !data.Shop.Consumables.TryGetValue(run.Consumables[slot], out var item)) return false;
 
             if (item.effect == "HealPlayer")

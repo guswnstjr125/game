@@ -108,6 +108,7 @@ namespace DarkLegion.Core
         internal int NextConfirmationGeneration { get; set; } = 1;
         internal int SnapRemovalGold { get; set; }
         internal int SnapRemovalDeckCount { get; set; }
+        internal string SnapRemovalDeckSignature { get; set; }
 
         internal OfficialShopVisit(string visitId, string runId, int floor, string nodeId)
         {
@@ -125,6 +126,7 @@ namespace DarkLegion.Core
             PendingRemovalCardId = null;
             SnapRemovalGold = 0;
             SnapRemovalDeckCount = 0;
+            SnapRemovalDeckSignature = null;
         }
     }
 
@@ -240,7 +242,8 @@ namespace DarkLegion.Core
                 return true;
             }
 
-            if (run.HasConfirmedNodeEffect(expectedNodeId))
+            if (run.HasConfirmedNodeEffect(expectedNodeId)
+                || (run.Shop != null && string.Equals(run.Shop.NodeId, expectedNodeId, StringComparison.Ordinal)))
             {
                 status = OfficialShopStatus.VisitAlreadyClosed;
                 return false;
@@ -385,15 +388,26 @@ namespace DarkLegion.Core
                     break;
 
                 case OfficialShopItemKind.NodeBuff:
-                    if (offer.Price != OfficialShopPrices.NodeBuff || !NodeBuffDefinition.TryGetOfficial(offer.DefinitionId, out _))
+                    if (offer.Price != OfficialShopPrices.NodeBuff
+                        || !NodeBuffDefinition.TryGetOfficial(offer.DefinitionId, out var buffDef)
+                        || buffDef.Value <= 0)
                     {
                         status = OfficialShopStatus.BuffGrantFailed;
                         return false;
                     }
-                    var buffRng = buffDurationRngOverride
-                        ?? run.EnsureRngStreams().Get(RngStreamKey.ForNodeBuff(run.Floor, run.StageIndex, visit.NextBuffDurationSalt));
+                    var buffKey = RngStreamKey.ForNodeBuff(run.Floor, run.StageIndex, visit.NextBuffDurationSalt);
+                    var streams = run.EnsureRngStreams();
+                    bool buffStreamExisted = buffDurationRngOverride == null && streams.HasStream(buffKey);
+                    RngStreamState savedBuffStreamState = default;
+                    if (buffStreamExisted) streams.TryCaptureState(buffKey, out savedBuffStreamState);
+                    var buffRng = buffDurationRngOverride ?? streams.Get(buffKey);
                     if (!RunPersistentEffects.TryAcquireNodeBuff(run, offer.DefinitionId, buffRng, out acquiredBuff, out _, causeId: txKey))
                     {
+                        if (buffDurationRngOverride == null)
+                        {
+                            if (buffStreamExisted) streams.RestoreStream(buffKey, savedBuffStreamState);
+                            else streams.ResetStream(buffKey);
+                        }
                         status = OfficialShopStatus.BuffGrantFailed;
                         return false;
                     }
@@ -455,15 +469,14 @@ namespace DarkLegion.Core
                 return false;
             }
 
-            // 미판매 슬롯 확인 (판매 완료 슬롯은 절대 복원하지 않는다)
-            var soldSlots = new HashSet<int>(visit.MutableOffers.Where(o => o.Sold).Select(o => o.Slot));
-            var unsoldCardSlots = new List<int>();
-            for (int slot = 0; slot < OfficialShopPrices.CardSlotCount; slot++)
-            {
-                if (!soldSlots.Contains(slot)) unsoldCardSlots.Add(slot);
-            }
-            bool refreshRelicSlot = !soldSlots.Contains(OfficialShopPrices.RelicSlotIndex);
-            bool refreshBuffSlot = !soldSlots.Contains(OfficialShopPrices.BuffSlotIndex);
+            // 실제 존재하는 미판매 상품 슬롯만 갱신 대상 (판매 완료 슬롯은 복원 금지, 빈 슬롯을 미판매 상품으로 오인 금지)
+            var unsoldCardSlots = visit.MutableOffers
+                .Where(o => !o.Sold && o.Kind == OfficialShopItemKind.Card)
+                .Select(o => o.Slot)
+                .OrderBy(s => s)
+                .ToList();
+            bool refreshRelicSlot = visit.MutableOffers.Any(o => !o.Sold && o.Kind == OfficialShopItemKind.Relic);
+            bool refreshBuffSlot = visit.MutableOffers.Any(o => !o.Sold && o.Kind == OfficialShopItemKind.NodeBuff);
 
             if (unsoldCardSlots.Count == 0 && !refreshRelicSlot && !refreshBuffSlot)
             {
@@ -568,7 +581,7 @@ namespace DarkLegion.Core
                 status = OfficialShopStatus.Cancelled;
                 return false;
             }
-            if (visit.RemovalUsed)
+            if (visit.RemovalUsed || run.HasUsedShopRemovalOnNode(expectedNodeId))
             {
                 status = OfficialShopStatus.RemovalLimitReached;
                 return false;
@@ -594,39 +607,40 @@ namespace DarkLegion.Core
             }
 
             bool isLethal = run.Deck.Count <= 1;
-            if (isLethal)
-            {
-                if (!confirmLethalRemoval)
-                {
-                    int gen = checked(visit.NextConfirmationGeneration++);
-                    visit.PendingRemovalGeneration = gen;
-                    visit.PendingRemovalCardInstanceId = targetCard.InstanceId;
-                    visit.PendingRemovalCardId = targetCard.CardId;
-                    visit.SnapRemovalGold = run.Gold;
-                    visit.SnapRemovalDeckCount = run.Deck.Count;
-                    result = new OfficialShopRemoveResult(null, targetCard.CardId, targetCard.InstanceId, 0, needsLethal: true, confirmGen: gen, defeated: false);
-                    status = OfficialShopStatus.NeedsLethalConfirmation;
-                    return false;
-                }
+            bool hasConfirmAttempt = confirmLethalRemoval || confirmationGeneration != 0;
+            string currentDeckSig = CaptureDeckSignature(run);
 
-                if (!visit.HasPendingLethalRemoval
+            if (hasConfirmAttempt)
+            {
+                // 치명적 제거 확인은 반드시 활성 대기(덱 1장 유지, 동일 세대·대상 InstanceId/CardId·골드·덱 구성)일 때만 허용.
+                // 덱이 비치명 상태로 변경됐거나 세대·대상·구성이 불일치하거나 취소·거래 이후 재제출 시 일반 제거로 자동 전환하지 않고 거부한다.
+                if (!isLethal
+                    || !confirmLethalRemoval
+                    || confirmationGeneration <= 0
+                    || !visit.HasPendingLethalRemoval
                     || confirmationGeneration != visit.PendingRemovalGeneration
                     || visit.PendingRemovalCardInstanceId != targetCard.InstanceId
                     || !string.Equals(visit.PendingRemovalCardId, targetCard.CardId, StringComparison.Ordinal)
                     || visit.SnapRemovalGold != run.Gold
-                    || visit.SnapRemovalDeckCount != run.Deck.Count)
+                    || visit.SnapRemovalDeckCount != run.Deck.Count
+                    || !string.Equals(visit.SnapRemovalDeckSignature, currentDeckSig, StringComparison.Ordinal))
                 {
                     status = OfficialShopStatus.StaleConfirmation;
                     return false;
                 }
             }
-            else if (confirmLethalRemoval && confirmationGeneration > 0)
+            else if (isLethal)
             {
-                if (!visit.HasPendingLethalRemoval || confirmationGeneration != visit.PendingRemovalGeneration)
-                {
-                    status = OfficialShopStatus.StaleConfirmation;
-                    return false;
-                }
+                int gen = checked(visit.NextConfirmationGeneration++);
+                visit.PendingRemovalGeneration = gen;
+                visit.PendingRemovalCardInstanceId = targetCard.InstanceId;
+                visit.PendingRemovalCardId = targetCard.CardId;
+                visit.SnapRemovalGold = run.Gold;
+                visit.SnapRemovalDeckCount = run.Deck.Count;
+                visit.SnapRemovalDeckSignature = currentDeckSig;
+                result = new OfficialShopRemoveResult(null, targetCard.CardId, targetCard.InstanceId, 0, needsLethal: true, confirmGen: gen, defeated: false);
+                status = OfficialShopStatus.NeedsLethalConfirmation;
+                return false;
             }
 
             if (!run.RemoveCard(targetCard))
@@ -638,6 +652,7 @@ namespace DarkLegion.Core
             run.Gold -= OfficialShopPrices.CardRemoval;
             visit.RemovalUsed = true;
             visit.ClearPendingRemoval();
+            run.MarkShopRemovalUsedOnNode(expectedNodeId);
             run.MarkShopTransactionConfirmed(txKey);
 
             bool defeated = run.Deck.Count == 0;
@@ -751,7 +766,9 @@ namespace DarkLegion.Core
                 status = OfficialShopStatus.VisitMismatch;
                 return false;
             }
-            if (stored.Closed || run.HasConfirmedNodeEffect(expectedNodeId))
+            if (stored.Closed
+                || run.HasConfirmedNodeEffect(expectedNodeId)
+                || (run.Shop != null && string.Equals(run.Shop.NodeId, expectedNodeId, StringComparison.Ordinal)))
             {
                 status = OfficialShopStatus.VisitAlreadyClosed;
                 return false;
@@ -835,6 +852,9 @@ namespace DarkLegion.Core
             status = OfficialShopStatus.Ok;
             return true;
         }
+
+        private static string CaptureDeckSignature(RunState run) =>
+            string.Join(",", run.Deck.Where(c => c != null).OrderBy(c => c.InstanceId).Select(c => $"{c.InstanceId}:{c.CardId}"));
 
         private static OfficialShopOffer CreateOffer(string visitId, int generation, int slot, OfficialShopItemKind kind, string definitionId, int price)
         {
