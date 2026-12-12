@@ -1060,6 +1060,8 @@ namespace DarkLegion.Core
             new System.Collections.Generic.List<RuntimeUnit>();
 
         internal bool SuppressLegacyDeathInUnitDied { get; set; }
+        /// <summary>정상 정산 때 런 통계로 옮길 플레이어 측 귀속 처치 후보 (`RD-13` §6.1, IMP-033B). 전투 세션 수명.</summary>
+        internal System.Collections.Generic.List<PendingRunKill> PendingRunKills { get; } = new System.Collections.Generic.List<PendingRunKill>();
         /// <summary>피해 묶음(`RD05-W01`) 식별자를 전투 범위 단조 증가 순번으로 발급한다.</summary>
         internal int NextDamageGroupId() => checked(++_nextDamageGroupId);
 
@@ -1115,6 +1117,7 @@ namespace DarkLegion.Core
             int groupId = damageGroupId ?? NextDamageGroupId();
             bool isSacrifice = kind == DeathKind.Sacrifice;
             RuntimeUnit effectiveKiller = isSacrifice ? null : killer;
+            RunStatisticsFlow.NoteDeath(this, unit, effectiveKiller, kind);
 
             int atkAtDeath = unit is RuntimeMonster monster ? EffectiveAttack(monster) : unit.Attack.FinalValue;
             int maxHpAtDeath = unit.MaxHP.FinalValue;
