@@ -139,7 +139,7 @@ namespace DarkLegion.Core
             if (profile.HasPendingSettlement) return RunStartStatus.PendingSettlement;
             if (string.IsNullOrWhiteSpace(runId)) return RunStartStatus.InvalidRunId;
             if (string.Equals(runId, profile.ActiveRunId, StringComparison.Ordinal)
-                || string.Equals(runId, profile.LastSettledRunId, StringComparison.Ordinal))
+                || profile.IsRunIdSettled(runId))
                 return RunStartStatus.RunIdInUse;
             if (classId == null || !Classes.Any(c => c.Id == classId)) return RunStartStatus.UnknownClass;
             if (!IsMvpPlayable(classId)) return RunStartStatus.ClassNotPlayable;

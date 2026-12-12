@@ -50,6 +50,8 @@ namespace DarkLegion.Core
         private static readonly string[] None = new string[0];
 
         private readonly HashSet<string> _unlockedClasses;
+        private readonly RunSettlementLedger _settlements;
+        private readonly string _profileLastSettledRunId;
 
         /// <summary>프로필과 런 슬롯을 모두 읽었다. false면 어떤 시작도 허용하지 않는다.</summary>
         public bool IsAvailable { get; }
@@ -59,7 +61,10 @@ namespace DarkLegion.Core
         public bool HasPendingSettlement { get; }
         /// <summary>진행 중 슬롯의 런 ID. 없으면 null.</summary>
         public string ActiveRunId { get; }
-        /// <summary>프로필에 정산이 반영된 마지막 런 ID (정산 키). 없으면 null.</summary>
+        /// <summary>
+        /// 정산이 끝난 마지막 런 ID. 정산 장부를 함께 넘기면 장부의 값이 앞서고, 없으면 프로필(<see cref="MetaSaveDTO.LastSettledRunId"/>) 값이다.
+        /// 재사용 판정은 둘 다 보는 <see cref="IsRunIdSettled"/>로 한다. 없으면 null.
+        /// </summary>
         public string LastSettledRunId { get; }
         /// <summary>시작 시 런에 고정되는 카드 해금 스냅샷.</summary>
         public IReadOnlyList<string> UnlockedCards { get; }
@@ -67,9 +72,12 @@ namespace DarkLegion.Core
         public IReadOnlyList<string> UnlockedRelics { get; }
 
         private RunStartProfile(bool available, IEnumerable<string> unlockedClasses, bool hasPendingSettlement, string pendingSettlementRunId,
-            string activeRunId, string lastSettledRunId, IEnumerable<string> unlockedCards, IEnumerable<string> unlockedRelics)
+            string activeRunId, string lastSettledRunId, IEnumerable<string> unlockedCards, IEnumerable<string> unlockedRelics,
+            RunSettlementLedger settlements = null, string profileLastSettledRunId = null)
         {
             IsAvailable = available;
+            _settlements = settlements;
+            _profileLastSettledRunId = profileLastSettledRunId;
             _unlockedClasses = new HashSet<string>(unlockedClasses ?? None, StringComparer.Ordinal);
             HasPendingSettlement = hasPendingSettlement;
             PendingSettlementRunId = pendingSettlementRunId;
@@ -87,17 +95,28 @@ namespace DarkLegion.Core
         public bool IsClassUnlocked(string classId) =>
             IsAvailable && classId != null && (classId == "NEC" || _unlockedClasses.Contains(classId));
 
-        /// <summary>메모리의 프로필과 (있으면) 런 슬롯에서 스냅샷을 만든다. 원본을 바꾸지 않는다.</summary>
-        public static RunStartProfile FromMeta(MetaSaveDTO meta, SaveData runSlot = null)
+        /// <summary>
+        /// 메모리의 프로필과 (있으면) 런 슬롯·정산 장부에서 스냅샷을 만든다. 원본을 바꾸지 않는다.
+        /// 장부의 미완료 정산은 슬롯의 정산 대기와 같이 새 런을 막고, 장부에서 정산이 끝난 런 ID는 다시 쓰지 못한다 (IMP-033A, `RD-13` S02).
+        /// </summary>
+        public static RunStartProfile FromMeta(MetaSaveDTO meta, SaveData runSlot = null, RunSettlementLedger settlements = null)
         {
             if (meta == null) return Unavailable();
-            bool pending = runSlot != null && runSlot.Phase == RunSavePhase.SettlementPending;
-            return new RunStartProfile(true, meta.UnlockedClasses, pending,
-                pending ? runSlot.RunId : null,
-                runSlot != null && !pending ? runSlot.RunId : null,
-                meta.LastSettledRunId,
-                meta.UnlockedCards, meta.UnlockedRelics);
+            bool slotPending = runSlot != null && runSlot.Phase == RunSavePhase.SettlementPending;
+            bool ledgerPending = settlements != null && settlements.HasPendingSettlement;
+            return new RunStartProfile(true, meta.UnlockedClasses, slotPending || ledgerPending,
+                slotPending ? runSlot.RunId : ledgerPending ? settlements.PendingSettlementRunId : null,
+                runSlot != null && !slotPending ? runSlot.RunId : null,
+                settlements?.LastSettledRunId ?? meta.LastSettledRunId,
+                meta.UnlockedCards, meta.UnlockedRelics, settlements, meta.LastSettledRunId);
         }
+
+        /// <summary>런 ID가 프로필 또는 정산 장부에서 이미 정산된 런의 것이다.</summary>
+        public bool IsRunIdSettled(string runId) =>
+            runId != null
+            && (string.Equals(runId, LastSettledRunId, StringComparison.Ordinal)
+                || string.Equals(runId, _profileLastSettledRunId, StringComparison.Ordinal)
+                || _settlements != null && _settlements.IsRunSettled(runId));
 
         /// <summary>읽을 수 없는 프로필·슬롯. 모든 시작 요청을 <see cref="RunStartStatus.ProfileUnavailable"/>로 거부한다.</summary>
         public static RunStartProfile Unavailable() => new RunStartProfile(false, None, false, null, null, null, None, None);

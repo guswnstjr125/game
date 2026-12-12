@@ -336,6 +336,26 @@ namespace DarkLegion.Core
         /// 시계를 읽지 않는다. 호출 순서는 종료 확정 → 그 시각에 <see cref="EndActivePlay"/> → 이 메서드이며,
         /// 활성 구간이 열려 있으면 결과 조회 시각까지 세지 않도록 거부한다. 성공하면 통계를 봉인한다.
         /// </summary>
+        /// <summary>패배 원인 분류 (런 덱 0장 우선, 그다음 HP 0). 패배가 아니면 None으로 true, 원인 없는 패배면 false. 종료 확정(IMP-033A)과 공유한다.</summary>
+        internal static bool TryClassifyDefeat(RunState run, out RunDefeatCause cause, out string causeKey)
+        {
+            cause = RunDefeatCause.None;
+            causeKey = null;
+            if (run.Outcome != RunOutcome.Defeat) return true;
+            if (!string.IsNullOrEmpty(run.EmptyDeckDefeatCauseKey))
+            {
+                cause = RunDefeatCause.RunDeckEmpty;
+                causeKey = run.EmptyDeckDefeatCauseKey;
+                return true;
+            }
+            if (run.CurrentHp <= 0)
+            {
+                cause = RunDefeatCause.PlayerHpZero;
+                return true;
+            }
+            return false;
+        }
+
         public static RunResultSnapshotStatus TryCaptureResult(RunState run, string expectedRunId, out RunResultSnapshot snapshot)
         {
             snapshot = null;
@@ -350,18 +370,7 @@ namespace DarkLegion.Core
             }
             if (run.Outcome == RunOutcome.InProgress) return RunResultSnapshotStatus.RunNotEnded;
 
-            var cause = RunDefeatCause.None;
-            string causeKey = null;
-            if (run.Outcome == RunOutcome.Defeat)
-            {
-                if (!string.IsNullOrEmpty(run.EmptyDeckDefeatCauseKey))
-                {
-                    cause = RunDefeatCause.RunDeckEmpty;
-                    causeKey = run.EmptyDeckDefeatCauseKey;
-                }
-                else if (run.CurrentHp <= 0) cause = RunDefeatCause.PlayerHpZero;
-                else return RunResultSnapshotStatus.UnclassifiedDefeat;
-            }
+            if (!TryClassifyDefeat(run, out var cause, out var causeKey)) return RunResultSnapshotStatus.UnclassifiedDefeat;
             if (stats.IsActivePlayOpen) return RunResultSnapshotStatus.ActivePlayOpen;
 
             var completed = new List<string>();
