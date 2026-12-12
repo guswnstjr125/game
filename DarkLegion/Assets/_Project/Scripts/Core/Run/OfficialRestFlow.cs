@@ -455,9 +455,6 @@ namespace DarkLegion.Core
                 return false;
             }
 
-            run.MarkRestCauseConfirmed(effectKey);
-            session.MarkConsumed(OfficialRestChoiceKind.PurifyDebuff, effectKey);
-
             result = new OfficialRestPurifyResult(effectKey, target.DefinitionId, target.InstanceSequence, target.InstanceKey);
             status = OfficialRestStatus.Ok;
             return true;

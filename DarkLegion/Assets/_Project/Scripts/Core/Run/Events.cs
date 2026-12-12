@@ -40,13 +40,15 @@ namespace DarkLegion.Core
     {
         public static RestOptions Options(RunState run, GameDataLoadResult data)
         {
-            int healAmount = (int)System.Math.Floor(run.MaxHp * data.RestHealPercent + 1e-9);
-            bool blockedByOfficial = run.TryGetOfficialRestSession(run.CurrentNodeId, out _);
+            int healAmount = run == null || data == null
+                ? 0
+                : (int)System.Math.Floor(run.MaxHp * data.RestHealPercent + 1e-9);
+            bool canUse = CanUseRestAction(run);
             return new RestOptions
             {
-                CanHeal = !blockedByOfficial && run.CurrentHp < run.MaxHp && healAmount > 0,
+                CanHeal = canUse && run.CurrentHp < run.MaxHp && healAmount > 0,
                 HealAmount = healAmount,
-                CanUpgrade = !blockedByOfficial && run.Deck.Any(c => RunDeckRules.IsUpgradable(c, data.Cards)),
+                CanUpgrade = canUse && data != null && run.Deck.Any(c => RunDeckRules.IsUpgradable(c, data.Cards)),
                 CanPurify = RunPersistentEffects.CanPurifyAtRest(run)
             };
         }
@@ -55,17 +57,12 @@ namespace DarkLegion.Core
         {
             if (run == null || run.Outcome != RunOutcome.InProgress || run.CurrentHp <= 0) return false;
             if (run.IsNodeCompleted(run.CurrentNodeId) || run.ConsumedRestNodeIds.Contains(run.CurrentNodeId)) return false;
-            if (run.TryGetOfficialRestSession(run.CurrentNodeId, out _)) return false;
+            // 공식 5층 확정 맵 런(run.Map != null)은 OfficialRestFlow(회복·버프·정화 3종)만 허용하며
+            // 공식 세션 생성 전·후 모두 레거시 RestFlow.Heal/Upgrade 우회를 차단한다 (RD-11 §5·§9 #8, RP-06 F57·F77).
+            if (run.Map != null || run.TryGetOfficialRestSession(run.CurrentNodeId, out _)) return false;
             if (!run.Stage1Build)
             {
-                if (run.Map != null)
-                {
-                    if (!OfficialRestFlow.IsOfficialRestNode(run, run.CurrentNodeId)) return false;
-                }
-                else if (RunMap.KindOf(run) != NodeKind.Rest)
-                {
-                    return false;
-                }
+                if (RunMap.KindOf(run) != NodeKind.Rest) return false;
                 if (run.HasConfirmedNodeEffect(run.CurrentNodeId)) return false;
             }
             return true;
