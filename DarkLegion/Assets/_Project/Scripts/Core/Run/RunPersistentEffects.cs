@@ -555,11 +555,25 @@ namespace DarkLegion.Core
         }
 
         /// <summary>현재 휴식 노드에서 정화를 선택할 수 있는지 여부 (`RD-10` D04, U10-6 A).</summary>
-        public static bool CanPurifyAtRest(RunState run) =>
-            run != null
-            && run.Outcome == RunOutcome.InProgress
-            && !run.ConsumedRestNodeIds.Contains(run.CurrentNodeId)
-            && PurifiableFloorDebuffs(run).Count > 0;
+        public static bool CanPurifyAtRest(RunState run)
+        {
+            if (run == null || run.Outcome != RunOutcome.InProgress || run.CurrentHp <= 0) return false;
+            if (run.IsNodeCompleted(run.CurrentNodeId)
+                || run.ConsumedRestNodeIds.Contains(run.CurrentNodeId)
+                || run.HasConfirmedNodeEffect(run.CurrentNodeId))
+                return false;
+            if (run.TryGetOfficialRestSession(run.CurrentNodeId, out var session) && session.Consumed)
+                return false;
+            if (run.Map != null)
+            {
+                if (!OfficialRestFlow.IsOfficialRestNode(run, run.CurrentNodeId)) return false;
+            }
+            else if (!run.Stage1Build && RunMap.KindOf(run) != NodeKind.Rest)
+            {
+                return false;
+            }
+            return PurifiableFloorDebuffs(run).Count > 0;
+        }
 
         /// <summary>휴식 정화 취소 (`RD-10` D04). 기회·대상·난수 변화 0.</summary>
         public static RestPurifyResult CancelRestPurify(RunState run) => RestPurifyResult.Cancelled;
@@ -579,11 +593,26 @@ namespace DarkLegion.Core
                 result = RestPurifyResult.RunNotInProgress;
                 return false;
             }
+            bool hasOfficialSession = run.TryGetOfficialRestSession(run.CurrentNodeId, out var officialSession);
             if (run.IsNodeCompleted(run.CurrentNodeId)
                 || run.ConsumedRestNodeIds.Contains(run.CurrentNodeId)
-                || run.HasConfirmedNodeEffect(run.CurrentNodeId))
+                || run.HasConfirmedNodeEffect(run.CurrentNodeId)
+                || (hasOfficialSession && officialSession.Consumed))
             {
                 result = RestPurifyResult.RestChoiceAlreadyConsumed;
+                return false;
+            }
+            if (run.Map != null)
+            {
+                if (!OfficialRestFlow.IsOfficialRestNode(run, run.CurrentNodeId))
+                {
+                    result = RestPurifyResult.InvalidTarget;
+                    return false;
+                }
+            }
+            else if (!run.Stage1Build && RunMap.KindOf(run) != NodeKind.Rest)
+            {
+                result = RestPurifyResult.InvalidTarget;
                 return false;
             }
             if (run.FloorDebuffs.Count == 0)
@@ -609,9 +638,27 @@ namespace DarkLegion.Core
                 return false;
             }
 
+            string effectKey = !string.IsNullOrWhiteSpace(causeId)
+                ? causeId
+                : (run.Map != null
+                    ? $"OfficialRest:{run.RunId}:{run.CurrentNodeId}:Purify:{target.InstanceKey}"
+                    : $"Rest:{run.CurrentNodeId}:Purify:{target.InstanceKey}");
+            if (run.HasConfirmedRestCauseKey(effectKey))
+            {
+                result = RestPurifyResult.RestChoiceAlreadyConsumed;
+                return false;
+            }
+
             run.FloorDebuffs.Remove(target);
             run.ConsumedRestNodeIds.Add(run.CurrentNodeId);
-            RunProgression.RecordProductEffectConfirmation(run, run.CurrentNodeId, $"Rest:{run.CurrentNodeId}:Purify:{target.InstanceKey}", "Rest");
+            run.MarkRestCauseConfirmed(effectKey);
+            if (hasOfficialSession)
+                officialSession.MarkConsumed(OfficialRestChoiceKind.PurifyDebuff, effectKey);
+            RunProgression.RecordProductEffectConfirmation(
+                run,
+                run.CurrentNodeId,
+                effectKey,
+                run.Map != null ? "OfficialRestPurify" : "Rest");
             RecordEvent(run, RunEffectEventKind.FloorDebuffPurified, target.DefinitionId, target.InstanceKey,
                 run.Floor, run.CurrentNodeId, causeId ?? $"RestPurify:{run.CurrentNodeId}", 1, 0);
             result = RestPurifyResult.Ok;
