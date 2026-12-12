@@ -398,6 +398,17 @@ namespace DarkLegion.Core
             return true;
         }
 
+        /// <summary>공식 카탈로그 기준 유물 지급 가능 여부를 상태 변경 없이 사전 검증한다 (`RD-12` L01·L03).</summary>
+        internal static bool CanGrant(
+            RunState run,
+            RelicCatalog catalog,
+            string relicId,
+            RelicAcquireChannel channel,
+            string grantKey,
+            out RelicAcquireStatus status,
+            int? floorOverride = null) =>
+            ValidateGrant(run, catalog, relicId, channel, grantKey, floorOverride, out _, out _, out status);
+
         /// <summary>
         /// 카탈로그·채널·층·해금 스냅샷·중복·지급 키를 모두 검증하고 유물을 1회 부여한다 (`RD-12` L01·L03).
         /// 실패 시 런·프로필·골드·지급 키를 바꾸지 않는다.
