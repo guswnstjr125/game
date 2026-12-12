@@ -23,7 +23,8 @@ namespace DarkLegion.Core
 
     /// <summary>
     /// 영구 프로필의 불변 상태 (`RD-19` §4: 클래스 개방·클리어, NEU 달성 표시, 기본 난이도 기록, 정산 완료 기록).
-    /// 런 상태와 분리된다. 메타 재화·점수·영구 성장·카드/유물 해금은 없다 (RP-06-F91). 도전과제는 IMP-034B가 더한다.
+    /// 런 상태와 분리된다. 메타 재화·점수·영구 성장·카드/유물 해금은 없다 (RP-06-F91).
+    /// 도전과제는 지원 정의만 정상 종료 정산에서 평가하고 정의 ID당 최초 1회 기록한다 (`RD-13` §7 U13-6·PM-05, IMP-034B).
     /// </summary>
     public sealed class PlayerProfileState
     {
@@ -32,11 +33,21 @@ namespace DarkLegion.Core
         /// <summary>기본 4클래스 모두 클리어 시 조건 달성만 보존하는 클래스 (F50·F110, C03). MVP에서 시작은 거부된다.</summary>
         internal const string NeuClassId = "NEU";
         private static readonly string[] DisplayOrder = { "NEC", "ELE", "BEA", "HOL", NeuClassId };
+        /// <summary>1층 정상 완료 업적 (`RD-13` §7 U13-6·PM-05). 정상 승리·패배·포기 정산에서 1층 정상 완료 표식을 읽는다.</summary>
+        internal const string AchievementClearFloor1 = "ACH_CLEAR_F1";
+        /// <summary>최종 클리어 업적. 정상 런 승리만 인정한다 (PM-05).</summary>
+        internal const string AchievementClearFloor5 = "ACH_CLEAR_F5";
+        /// <summary>
+        /// 지원 도전과제 (U13-6 A 우선 적용 두 종, 평가·표시 순서). 기존 12종 중 나머지 10종은 검증·승인 전이므로 평가하지 않는다 (`RD-13` §7 표, T13-30).
+        /// ID는 기존 `Meta_Achievement.json` 정의 ID이며 기존 보상(Soul·Sigil)은 지급하지 않는다 (RP-06-F91).
+        /// </summary>
+        internal static readonly string[] SupportedAchievementIds = { AchievementClearFloor1, AchievementClearFloor5 };
 
         private readonly HashSet<string> _unlocked;
         private readonly Dictionary<(string ClassId, string DifficultyId), int> _clears;
         private readonly Dictionary<RunSettlementKey, RunSettlementApplication> _applied;
         private readonly Dictionary<string, RunSettlementKey> _appliedByRunId;
+        private readonly HashSet<string> _achievements;
 
         public IReadOnlyList<string> UnlockedClassIds { get; }
         public IReadOnlyList<PlayerClassClearRecord> ClassClears { get; }
@@ -52,6 +63,8 @@ namespace DarkLegion.Core
         public int SettledRunCount => _applied.Count;
         /// <summary>NEC·ELE·BEA·HOL 정상 클리어가 모두 확정돼 NEU 조건을 달성했다 (C03). 플레이 가능 여부와는 별개다.</summary>
         public bool IsNeuConditionAchieved => _unlocked.Contains(NeuClassId);
+        /// <summary>영구 기록된 도전과제 ID (지원 정의 순서, 읽기 전용). 업적은 클래스 개방 조건이 아니다 (`RD-13` §7).</summary>
+        public IReadOnlyList<string> AchievementIds { get; }
 
         internal PlayerProfileState(
             HashSet<string> unlocked,
@@ -59,8 +72,11 @@ namespace DarkLegion.Core
             int victories, int defeats, int forfeits,
             Dictionary<RunSettlementKey, RunSettlementApplication> applied,
             Dictionary<string, RunSettlementKey> appliedByRunId,
-            string lastSettledRunId)
+            string lastSettledRunId,
+            HashSet<string> achievements)
         {
+            _achievements = achievements;
+            AchievementIds = Array.AsReadOnly(SupportedAchievementIds.Where(achievements.Contains).ToArray());
             _unlocked = unlocked;
             _clears = clears;
             _applied = applied;
@@ -84,9 +100,12 @@ namespace DarkLegion.Core
             0, 0, 0,
             new Dictionary<RunSettlementKey, RunSettlementApplication>(),
             new Dictionary<string, RunSettlementKey>(StringComparer.Ordinal),
-            null);
+            null,
+            new HashSet<string>(StringComparer.Ordinal));
 
         public bool IsClassUnlocked(string classId) => classId != null && _unlocked.Contains(classId);
+
+        public bool HasAchievement(string achievementId) => achievementId != null && _achievements.Contains(achievementId);
 
         public int GetClearCount(string classId, string difficultyId) =>
             classId != null && difficultyId != null && _clears.TryGetValue((classId, difficultyId), out int n) ? n : 0;
@@ -144,18 +163,36 @@ namespace DarkLegion.Core
                     break;
             }
 
-            // 도전과제 평가는 IMP-034B. 여기서는 빈 목록을 둔다.
-            application = new RunSettlementApplication(newUnlocks, Array.Empty<string>());
+            var achievements = new HashSet<string>(_achievements, StringComparer.Ordinal);
+            var newAchievements = new List<string>();
+            // 정상 종료 정산에서만 평가한다(비상 중단·오류는 정산 대상이 없다). 정의 ID당 최초 1회 (`RD-13` §7 U13-6·PM-05, T13-27·30).
+            foreach (var id in SupportedAchievementIds)
+                if (IsAchievementMet(id, diff) && achievements.Add(id)) newAchievements.Add(id);
+            application = new RunSettlementApplication(newUnlocks, newAchievements);
             var applied = new Dictionary<RunSettlementKey, RunSettlementApplication>(_applied) { [key] = application };
             var byRunId = new Dictionary<string, RunSettlementKey>(_appliedByRunId, StringComparer.Ordinal) { [key.RunId] = key };
-            return new PlayerProfileState(unlocked, clears, victories, defeats, forfeits, applied, byRunId, key.RunId);
+            return new PlayerProfileState(unlocked, clears, victories, defeats, forfeits, applied, byRunId, key.RunId, achievements);
+        }
+
+        /// <summary>
+        /// 지원 도전과제의 달성 조건 (PM-05). 1층 업적은 이번 런의 1층 정상 완료 표식으로 판정하므로 이후 정상 패배·포기에도 인정하고,
+        /// 미완료 층은 제외한다. 최종 클리어 업적은 정상 런 승리만 인정한다.
+        /// </summary>
+        private static bool IsAchievementMet(string achievementId, RunSettlementRecordDiff diff)
+        {
+            switch (achievementId)
+            {
+                case AchievementClearFloor1: return diff.NormallyCompletedFloors.Contains(1);
+                case AchievementClearFloor5: return diff.IsVictoryRecord;
+                default: return false;
+            }
         }
     }
 
     /// <summary>
-    /// 영구 프로필 (IMP-034A). 정상 정산의 기록·클래스 해금·정산 완료 키를 한 논리 경계에서 반영하는
+    /// 영구 프로필 (IMP-034A·034B). 정상 정산의 기록·클래스 해금·도전과제·정산 완료 키를 한 논리 경계에서 반영하는
     /// <see cref="IRunSettlementProfile"/> 구현이다 (`RD-13` §5 S02, `RD-19` §7 SAVE-P2 3·4단계).
-    /// 새 상태를 만든 뒤 커밋 경계가 받아들일 때만 바꾸므로 실패하면 기록·해금·완료 키가 모두 그대로다.
+    /// 새 상태를 만든 뒤 커밋 경계가 받아들일 때만 바꾸므로 실패하면 기록·해금·도전과제·완료 키가 모두 그대로다.
     /// 커밋 경계의 실제 파일 기록·복구는 IMP-048 책임이며 기본값은 메모리 반영이다.
     /// </summary>
     public sealed class PlayerProfile : IRunSettlementProfile
@@ -181,6 +218,8 @@ namespace DarkLegion.Core
         public IReadOnlyList<string> UnlockedClassIds => State.UnlockedClassIds;
         public IReadOnlyList<PlayerClassClearRecord> ClassClears => State.ClassClears;
         public bool IsNeuConditionAchieved => State.IsNeuConditionAchieved;
+        public IReadOnlyList<string> AchievementIds => State.AchievementIds;
+        public bool HasAchievement(string achievementId) => State.HasAchievement(achievementId);
         public int VictoryCount => State.VictoryCount;
         public int DefeatCount => State.DefeatCount;
         public int ForfeitCount => State.ForfeitCount;
