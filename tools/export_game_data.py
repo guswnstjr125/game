@@ -153,6 +153,8 @@ ARRAY_FIELDS = {
     "PoolDef": {"entries"},
     # FIX-10E: CardDef.effectIds는 공식 JSON 배열로 보존한다 (단일 effectId와 배타, 순서 유지).
     "CardDef": {"effectIds"},
+    # IMP-043A A-05: RelicDef.eligibleFloors는 층별 획득 자격 정수 배열 단일 소유 필드 (RD-18 §16.3).
+    "RelicDef": {"eligibleFloors"},
 }
 VALIDATOR = ROOT / "tools" / "dotnet" / "DarkLegion.CatalogCheck"
 

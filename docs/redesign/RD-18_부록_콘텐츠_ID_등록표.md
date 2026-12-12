@@ -2,6 +2,7 @@
 
 > 2026-12-05 · A1~A12, P1~P4, NB1, NBP1~4, COST1 반영. RD-18 설계 완료. 피의 제단 ① 비용 8은 이벤트 본문이며 새 ID가 아니다.
 > 2026-12-12 · IMP-033B A-03 사용자 승인: §7에 기본 난이도 `DIFF.NORMAL`을 등록했다.
+> 2026-12-12 · IMP-043A BLOCKED 해소 사용자 A안 승인(A-03~A-05): §5.1에 공식 유물 12종 `EffectDef` ID(`EFF.RELIC.N01`~`B04`), `kind`/`applicationMode` 및 보스 층별 자격(`eligibleFloors`)을 등록했다.
 
 이 표의 ID는 정의 식별자다. 배열 순서나 표시 이름이 아니다.
 
@@ -388,6 +389,25 @@
 | `RD17-B02` | B02 | 해독 이끼 | 보스 | Poison 틱 전 | Poison 아군 1 | −1 | 전투 | 실제 감소 1 | 보스 풀(1층) |
 | `RD17-B03` | B03 | 봉인 주머니 | 보스 | 전투 생성 CUR_001 버림 | 그 1장 | Exhaust | 전투 | 그 카드 Exhaust | 보스 풀(1~2층) |
 | `RD17-B04` | B04 | 왕관 파편 | 보스 | 첫 광역 피해 전 | 플레이어 | Shield 4 | 전투 | 실제 부여 ≥ 1 | 보스 풀(1~4층) |
+
+### 5.1 유물 12종 EffectDef 및 층별 자격 등록표 (A-03~A-05)
+
+`RelicDef`는 `poolId`·`effectId`·`limitScope`·`limitCount`·`successRule`·`eligibleFloors`를 소유하며 특수 `HandlerId`를 호출하지 않는다 (`RD-18` §6·§16.3). `PoolDef`에는 `eligibleFloors`를 중복 정의하지 않는다.
+
+| 유물 ID | `EffectDef` ID | `kind` | `applicationMode` | `amount` | `triggerEvent` | `targetScope` | `sourceFilter` | 한도 (`limitScope`/`limitCount`/`successRule`) | 추가 참조·제약 | `eligibleFloors` (`RelicDef`) |
+|---|---|---|---|---:|---|---|---|---|---|---|
+| `RD17-N01` | `EFF.RELIC.N01` | `Shield` | `Grant` | 4 | `BattleStartAfterCrusadePressure` | `Player` | `System` | `Combat` / 1 / `ActualShieldGainAtLeastOne` | `MaxShield=99` | `[1,2,3,4,5]` |
+| `RD17-N02` | `EFF.RELIC.N02` | `CrystalRefund` | `Grant` | 1 | `CardCrystalPaidConfirmed` | `PlayerCurrentTurnCrystal` | `PaidCardCostGtZero` | `Combat` / 1 / `ActualCrystalRefundAtLeastOne` | 다음 턴 이월 없음 | `[1,2,3,4,5]` |
+| `RD17-N03` | `EFF.RELIC.N03` | `Draw` | `Grant` | 1 | `CardPlayConfirmed` | `PlayerHand` | `AnyConfirmedCardPlay` | `Combat` / 1 / `CardEnteredHand` | `HandLimit=10` | `[1,2,3,4,5]` |
+| `RD17-N04` | `EFF.RELIC.N04` | `DirectAttackModify` | `ModifyDelta` | 1 | `AllyDirectAttackBaseDamage` | `AttackBaseDamage` | `AllyDirectAttackOnly` | `Round` / 1 / `BaseDamageModifierApplied` | 반격·반사·광역 제외 | `[1,2,3,4,5]` |
+| `RD17-N05` | `EFF.RELIC.N05` | `Shield` | `ModifyDelta` | 1 | `CardShieldGrant` | `PlayerOrFirstEligibleAlly` | `CardSkillOrSummonOnly` | `Round` / 1 / `ActualShieldDeltaAtLeastOne` | `MaxShield=99`, Δ=0 미소비 | `[1,2,3,4,5]` |
+| `RD17-N06` | `EFF.RELIC.N06` | `ApplyStatus` | `ModifyDelta` | 1 | `AllyPoisonGrant` | `PoisonGrantEvent` | `AllyPoisonSourceOnly` | `Combat` / 1 / `ActualPoisonDeltaAtLeastOne` | `statusId=STATUS_POISON`, 상한 20 | `[1,2,3,4,5]` |
+| `RD17-N07` | `EFF.RELIC.N07` | `Draw` | `Grant` | 1 | `AllyDamageDeath` | `PlayerHand` | `DamageDeathNotSacrifice` | `Combat` / 1 / `CardEnteredHand` | 희생 제외, `HandLimit=10` | `[1,2,3,4,5]` |
+| `RD17-N08` | `EFF.RELIC.N08` | `ShopRefreshFree` | `Grant` | 0 | `ShopRefresh` | `UnsoldShopSlots` | `OfficialShopVisit` | `Visit` / 1 / `ShopRefreshExecuted` | 실패 갱신 미소비 (`IMP-031`) | `[1,2,3,4,5]` |
+| `RD17-B01` | `EFF.RELIC.B01` | `IncomingFlatReduction` | `ModifyDelta` | 1 | `IncomingFormulaDamage` | `PlayerOrAllyIncomingHit` | `EnemyFormulaHitOnly` | `Combat` / 1 / `FlatReductionApplied` | `minFinalDamage=1`, 미리보기·제외 피해 미적용 | `[1,2,3,4]` |
+| `RD17-B02` | `EFF.RELIC.B02` | `RemoveStatus` | `Grant` | 1 | `BeforeAllyPoisonTick` | `HighestPoisonAllyTieByOrder` | `AllyPoisonStackGtZero` | `Combat` / 1 / `ActualPoisonReducedByOne` | `statusId=STATUS_POISON`, 플레이어 제외 | `[1]` |
+| `RD17-B03` | `EFF.RELIC.B03` | `Exhaust` | `Grant` | 1 | `BattleCreatedCurseEnterDiscard` | `CreatedCurseCard` | `BattleCreatedCur001Only` | `Combat` / 1 / `CurseCardExhausted` | `curseCardId=CUR_001`, 런 덱 저주 제외 | `[1,2]` |
+| `RD17-B04` | `EFF.RELIC.B04` | `Shield` | `Grant` | 4 | `BeforeEnemyAreaDamage` | `Player` | `EnemyAreaDamageAlivePlayer` | `Combat` / 1 / `ActualShieldGainAtLeastOne` | `MaxShield=99`, 취소 광역·HP 0 제외 | `[1,2,3,4]` |
 
 ## 6. 융합 7·진화 8
 
