@@ -154,6 +154,28 @@ namespace DarkLegion.Core
         }
 
         /// <summary>종료한 5층 런의 고정 정산을 만든다. 정산 대기 저장 뒤 ApplySettlement로 한 번만 반영한다.</summary>
+        /// <summary>
+        /// 런 시작용 프로필 조회 (IMP-028). 프로필과 런 슬롯을 읽기만 하고 쓰지 않는다 (튜토리얼 보정·정산 완료·삭제 없음).
+        /// 메타 파일이 없으면 신규 프로필이다. 어느 파일이든 읽을 수 없으면 신규 프로필로 대체하지 않고
+        /// <see cref="RunStartProfile.Unavailable"/>을 돌려준다 (`RD-13` C01).
+        /// </summary>
+        public RunStartProfile ReadRunStartProfile()
+        {
+            try
+            {
+                var meta = LoadMeta();
+                string runPath = Path.Combine(_directory, RunFileName);
+                var slot = _files.Exists(runPath) ? ReadRunFile(_files.ReadAllText(runPath)) : null;
+                return RunStartProfile.FromMeta(meta, slot);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException || ex is FormatException || ex is ArgumentException
+                || ex is OverflowException || ex is InvalidCastException || ex is System.Collections.Generic.KeyNotFoundException
+                || ex is IOException || ex is UnauthorizedAccessException)
+            {
+                return RunStartProfile.Unavailable();
+            }
+        }
+
         public SettlementPendingDTO CreateSettlement(RunState run) => MetaProgression.CreateSettlement(run, LoadMeta());
 
         /// <summary>`14` §3: 복구한 런에서 안내 전투 완료가 확인되면 전역 플래그를 멱등 반영한다.</summary>
