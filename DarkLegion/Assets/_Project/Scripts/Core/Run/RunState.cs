@@ -129,13 +129,30 @@ namespace DarkLegion.Core
         public Dictionary<string, string> NodeEventIds = new Dictionary<string, string>();
         /// <summary>공식 이벤트 고정 후보와 선택 상태. 저장 스키마에는 넣지 않는다.</summary>
         internal OfficialEventBook OfficialEvents;
-        public RunOutcome Outcome = RunOutcome.InProgress;
+        private RunOutcome _outcome = RunOutcome.InProgress;
+
+        /// <summary>
+        /// 런 결과. 진행 중에서 종료 결과로 바뀌는 순간의 시각을 활성 플레이 통계에 기록해 실제 종료 시각에 시간을 고정한다
+        /// (IMP-033A PM-CHECK-01, `RD-13` U13-8). 결과 확정·정산은 <see cref="RunEndFlow"/>가 한다.
+        /// </summary>
+        public RunOutcome Outcome
+        {
+            get => _outcome;
+            set
+            {
+                bool ending = _outcome == RunOutcome.InProgress && value != RunOutcome.InProgress;
+                _outcome = value;
+                if (ending) Statistics.RecordRunEnd();
+            }
+        }
         /// <summary>런 단위 공식 통계·플레이 시간 (`RD-13` §6, IMP-033B). 변경은 <see cref="RunStatisticsFlow"/>만 한다.</summary>
         public RunStatistics Statistics { get; } = new RunStatistics();
         /// <summary>런 시작 때 고정한 난이도 정의 ID. MVP는 기본 난이도 하나다 (`RD-13` D01·D02, IMP-033B A-03).</summary>
         public string DifficultyId { get; } = RunDifficulty.NormalId;
         /// <summary>정상 종료 뒤 한 번 고정한 결과 스냅샷 (`RD-13` §5 S01). 확정 전에는 null.</summary>
         public RunResultSnapshot ResultSnapshot => Statistics.ResultSnapshot;
+        /// <summary>정상 종료 확정 (IMP-033A, `RD-13` §5 S01). 런당 1회, 확정 전 null.</summary>
+        public RunEndConfirmation EndConfirmation { get; internal set; }
         /// <summary>새 런을 만들 때 `!Meta.TutorialDone` (`14` §2·§3). 1층 노드 1 희생 안내 전투 (D-32·D-76).</summary>
         public bool TutorialEnabled;
         /// <summary>안내 전투의 승리 또는 패배를 기록했다. 앱 종료·포기는 완료가 아니다 (`14` §3).</summary>
@@ -705,6 +722,8 @@ namespace DarkLegion.Core
 
         private static BattleContext NewContext(RunState run, GameDataLoadResult data, bool forced = false, int? seed = null)
         {
+            if (run.Outcome != RunOutcome.InProgress)
+                throw new System.InvalidOperationException("run has ended: " + run.Outcome); // 종료 런의 새 전투 없음 (IMP-033A)
             ClassSelectionFlow.RequireMvpClass(run.StartClass, nameof(run.StartClass));
             var ctx = new BattleContext(seed ?? run.NodeSeed)
             {

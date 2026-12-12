@@ -148,6 +148,8 @@ namespace DarkLegion.Core
         private readonly List<RunBossKillRecord> _bossKills = new List<RunBossKillRecord>();
         private readonly ReadOnlyCollection<RunBossKillRecord> _bossKillsView;
         private long? _openSegmentStart;
+        private IRunPlayClock _openSegmentClock;
+        private long? _runEndedAt;
 
         internal RunStatistics()
         {
@@ -174,7 +176,9 @@ namespace DarkLegion.Core
         public long PeekActivePlayMilliseconds(IRunPlayClock clock)
         {
             if (!_openSegmentStart.HasValue || clock == null) return ActivePlayMilliseconds;
-            return SaturatingAdd(ActivePlayMilliseconds, Elapsed(_openSegmentStart.Value, clock.MonotonicMilliseconds));
+            long now = clock.MonotonicMilliseconds;
+            if (_runEndedAt.HasValue && now > _runEndedAt.Value) now = _runEndedAt.Value;
+            return SaturatingAdd(ActivePlayMilliseconds, Elapsed(_openSegmentStart.Value, now));
         }
 
         internal bool HasEnteredNode(string nodeKey) => _enteredNodeKeys.Contains(nodeKey);
@@ -194,13 +198,39 @@ namespace DarkLegion.Core
             }
         }
 
-        internal void OpenSegment(long now) => _openSegmentStart = now;
+        internal void OpenSegment(long now, IRunPlayClock clock)
+        {
+            _openSegmentStart = now;
+            _openSegmentClock = clock;
+        }
+
+        /// <summary>
+        /// 런 결과가 정해지는 순간의 시각을 열린 구간의 시계로 기록한다 (IMP-033A PM-CHECK-01). 구간은 IMP-033B 계약대로 열어 두지만,
+        /// 이후 닫기·조회는 이 시각을 넘지 않으므로 종료 뒤 결과 확정 지연·결과 화면 시간은 더해지지 않는다 (`RD-13` U13-8).
+        /// </summary>
+        internal void RecordRunEnd()
+        {
+            if (IsSealed || !_openSegmentStart.HasValue || _runEndedAt.HasValue || _openSegmentClock == null) return;
+            _runEndedAt = _openSegmentClock.MonotonicMilliseconds;
+        }
+
+        /// <summary>기록된 종료 시각으로 열린 구간을 닫는다. 시계를 읽지 않는다. 종료 시각이 없으면 false.</summary>
+        internal bool TryCloseAtRecordedRunEnd()
+        {
+            if (!_openSegmentStart.HasValue) return true;
+            if (!_runEndedAt.HasValue) return false;
+            CloseSegment(_runEndedAt.Value);
+            return true;
+        }
 
         /// <summary>열린 구간을 닫고 경과를 더한다. 시계가 뒤로 갔으면 0을 더하고 false.</summary>
         internal bool CloseSegment(long now)
         {
+            if (_runEndedAt.HasValue && now > _runEndedAt.Value) now = _runEndedAt.Value; // 종료 뒤 시간 제외
             long start = _openSegmentStart ?? now;
             _openSegmentStart = null;
+            _openSegmentClock = null;
+            _runEndedAt = null;
             ActivePlayMilliseconds = SaturatingAdd(ActivePlayMilliseconds, Elapsed(start, now));
             return now >= start;
         }
@@ -299,7 +329,7 @@ namespace DarkLegion.Core
             if (run.Statistics.IsSealed || run.Outcome != RunOutcome.InProgress) return RunPlayTimeStatus.RunNotInProgress;
             if (clock == null) return RunPlayTimeStatus.ClockMissing;
             if (run.Statistics.IsActivePlayOpen) return RunPlayTimeStatus.SegmentAlreadyOpen;
-            run.Statistics.OpenSegment(clock.MonotonicMilliseconds);
+            run.Statistics.OpenSegment(clock.MonotonicMilliseconds, clock);
             return RunPlayTimeStatus.Ok;
         }
 
@@ -336,6 +366,26 @@ namespace DarkLegion.Core
         /// 시계를 읽지 않는다. 호출 순서는 종료 확정 → 그 시각에 <see cref="EndActivePlay"/> → 이 메서드이며,
         /// 활성 구간이 열려 있으면 결과 조회 시각까지 세지 않도록 거부한다. 성공하면 통계를 봉인한다.
         /// </summary>
+        /// <summary>패배 원인 분류 (런 덱 0장 우선, 그다음 HP 0). 패배가 아니면 None으로 true, 원인 없는 패배면 false. 종료 확정(IMP-033A)과 공유한다.</summary>
+        internal static bool TryClassifyDefeat(RunState run, out RunDefeatCause cause, out string causeKey)
+        {
+            cause = RunDefeatCause.None;
+            causeKey = null;
+            if (run.Outcome != RunOutcome.Defeat) return true;
+            if (!string.IsNullOrEmpty(run.EmptyDeckDefeatCauseKey))
+            {
+                cause = RunDefeatCause.RunDeckEmpty;
+                causeKey = run.EmptyDeckDefeatCauseKey;
+                return true;
+            }
+            if (run.CurrentHp <= 0)
+            {
+                cause = RunDefeatCause.PlayerHpZero;
+                return true;
+            }
+            return false;
+        }
+
         public static RunResultSnapshotStatus TryCaptureResult(RunState run, string expectedRunId, out RunResultSnapshot snapshot)
         {
             snapshot = null;
@@ -350,18 +400,7 @@ namespace DarkLegion.Core
             }
             if (run.Outcome == RunOutcome.InProgress) return RunResultSnapshotStatus.RunNotEnded;
 
-            var cause = RunDefeatCause.None;
-            string causeKey = null;
-            if (run.Outcome == RunOutcome.Defeat)
-            {
-                if (!string.IsNullOrEmpty(run.EmptyDeckDefeatCauseKey))
-                {
-                    cause = RunDefeatCause.RunDeckEmpty;
-                    causeKey = run.EmptyDeckDefeatCauseKey;
-                }
-                else if (run.CurrentHp <= 0) cause = RunDefeatCause.PlayerHpZero;
-                else return RunResultSnapshotStatus.UnclassifiedDefeat;
-            }
+            if (!TryClassifyDefeat(run, out var cause, out var causeKey)) return RunResultSnapshotStatus.UnclassifiedDefeat;
             if (stats.IsActivePlayOpen) return RunResultSnapshotStatus.ActivePlayOpen;
 
             var completed = new List<string>();
