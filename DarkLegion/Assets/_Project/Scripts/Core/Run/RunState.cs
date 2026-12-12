@@ -56,6 +56,8 @@ namespace DarkLegion.Core
             _completedNodeProgressionKeysView = new ReadOnlyStringSet(_completedNodeProgressionKeys);
             _completedFloorHealKeysView = new ReadOnlyStringSet(_completedFloorHealKeys);
             _temporaryMaxHpModifiersView = _temporaryMaxHpModifiers.AsReadOnly();
+            _confirmedBattleRewardKeysView = new ReadOnlyStringSet(_confirmedBattleRewardKeys);
+            _confirmedBattleExecutionKeysView = new ReadOnlyStringSet(_confirmedBattleExecutionKeys);
         }
 
         public string RunId;
@@ -169,6 +171,26 @@ namespace DarkLegion.Core
             new HashSet<string>(System.StringComparer.Ordinal);
         private readonly HashSet<string> _pendingForcedBattleNodeKeys =
             new HashSet<string>(System.StringComparer.Ordinal);
+        private readonly Dictionary<string, FixedBattleReward> _fixedBattleRewards =
+            new Dictionary<string, FixedBattleReward>(System.StringComparer.Ordinal);
+        private readonly HashSet<string> _confirmedBattleRewardKeys =
+            new HashSet<string>(System.StringComparer.Ordinal);
+        private readonly ReadOnlyStringSet _confirmedBattleRewardKeysView;
+        private readonly HashSet<string> _confirmedBattleExecutionKeys =
+            new HashSet<string>(System.StringComparer.Ordinal);
+        private readonly ReadOnlyStringSet _confirmedBattleExecutionKeysView;
+        /// <summary>확정 완료된 공식 전투 보상 키 집합 (읽기 전용; `RD-12` S01·J01).</summary>
+        public IReadOnlyCollection<string> ConfirmedBattleRewardKeys => _confirmedBattleRewardKeysView;
+        /// <summary>보상 확정이 완료된 전투 실행 ID 집합 (읽기 전용; `RD-12` §8·§9 동일 실행 단위 중복 지급 방지).</summary>
+        public IReadOnlyCollection<string> ConfirmedBattleExecutionKeys => _confirmedBattleExecutionKeysView;
+        /// <summary>이번 런에서 3층 TOP 보상을 이미 수령했는지 여부 (`RD-12` R03; TOP 카드 제거 후에도 유지).</summary>
+        public bool HasClaimedTopReward => !string.IsNullOrEmpty(TopRewardClaimKey);
+        /// <summary>3층 TOP 보상 수령 완료 키 (`RD-12` R03).</summary>
+        public string TopRewardClaimKey { get; private set; }
+        /// <summary>3층 TOP 보상으로 수령한 카드 정의 ID (`RD-12` R03).</summary>
+        public string ClaimedTopCardId { get; private set; }
+        /// <summary>3층 TOP 보상으로 발급된 런 카드 인스턴스 ID (`RD-12` R03).</summary>
+        public int? ClaimedTopCardInstanceId { get; private set; }
         /// <summary>완료 확정된 노드 진행 키 집합 (읽기 전용; `RD-11` P03 ②).</summary>
         public IReadOnlyCollection<string> CompletedNodeProgressionKeys => _completedNodeProgressionKeysView;
         /// <summary>완전 회복이 1회 적용된 층 이동 전이 키 집합 (읽기 전용; `RD-11` F01·F03).</summary>
@@ -345,6 +367,40 @@ namespace DarkLegion.Core
         {
             if (!string.IsNullOrWhiteSpace(nodeId))
                 _pendingForcedBattleNodeKeys.Remove(RunProgression.NodeKey(this, nodeId));
+        }
+
+        public bool TryGetFixedBattleReward(string nodeId, out FixedBattleReward reward)
+        {
+            if (string.IsNullOrWhiteSpace(nodeId))
+            {
+                reward = null;
+                return false;
+            }
+            return _fixedBattleRewards.TryGetValue(RunProgression.NodeKey(this, nodeId), out reward);
+        }
+
+        internal void RecordFixedBattleReward(string nodeId, FixedBattleReward reward) =>
+            _fixedBattleRewards[RunProgression.NodeKey(this, nodeId)] = reward;
+
+        public bool HasConfirmedBattleRewardKey(string rewardKey) =>
+            !string.IsNullOrWhiteSpace(rewardKey) && _confirmedBattleRewardKeys.Contains(rewardKey);
+
+        internal bool MarkBattleRewardConfirmed(string rewardKey) =>
+            !string.IsNullOrWhiteSpace(rewardKey) && _confirmedBattleRewardKeys.Add(rewardKey);
+
+        public bool HasConfirmedBattleExecution(string battleExecutionId) =>
+            !string.IsNullOrWhiteSpace(battleExecutionId)
+            && _confirmedBattleExecutionKeys.Contains($"{RunId}:{battleExecutionId}");
+
+        internal bool MarkBattleExecutionConfirmed(string battleExecutionId) =>
+            !string.IsNullOrWhiteSpace(battleExecutionId)
+            && _confirmedBattleExecutionKeys.Add($"{RunId}:{battleExecutionId}");
+
+        internal void RecordTopRewardClaimed(string rewardKey, string cardId, int cardInstanceId)
+        {
+            TopRewardClaimKey = rewardKey;
+            ClaimedTopCardId = cardId;
+            ClaimedTopCardInstanceId = cardInstanceId;
         }
 
         internal bool HasOrRetiredTemporaryMaxHpModifier(string modifierId) =>
