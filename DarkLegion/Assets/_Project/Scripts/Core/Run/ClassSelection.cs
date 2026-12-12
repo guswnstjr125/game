@@ -163,6 +163,7 @@ namespace DarkLegion.Core
             var run = RunFlow.NewRun(runId, seed, definition.Id, definition.Hp, definition.Deck,
                 new[] { definition.Relic }, tutorialEnabled, RunMode.FiveFloors, unlocks);
             run.Gold = definition.Gold;
+            run.InitializeMap();
             run.StartCrystal = RuntimePlayer.DefaultMaxCrystal;
             run.UnlockedRelicsAtStart = unlocks.UnlockedRelics == null ? new List<string>() : unlocks.UnlockedRelics.Distinct().OrderBy(id => id, StringComparer.Ordinal).ToList();
             return run;
