@@ -216,7 +216,7 @@ namespace DarkLegion.Core
                 if (run.Outcome == RunOutcome.InProgress)
                 {
                     if (result.ForcedBattle) forced = StartBattle(NodeKind.Battle, forced: true);
-                    else RunFlow.CompleteNode(run);
+                    else RunProgression.TryCompleteNode(run, run.RunId, result.NodeId, out _);
                 }
                 _nodeScreenOpen = false;
                 onComplete(forced);
@@ -234,7 +234,7 @@ namespace DarkLegion.Core
             var session = new RestScreenSession(run, _data, result =>
             {
                 if (!IsCurrentScreen(run, result.NodeId) || run.Outcome != RunOutcome.InProgress) return;
-                RunFlow.CompleteNode(run);
+                RunProgression.TryCompleteNode(run, run.RunId, result.NodeId, out _);
                 _nodeScreenOpen = false;
                 onComplete?.Invoke();
             }, nameOf);
@@ -296,7 +296,7 @@ namespace DarkLegion.Core
             var view = Result();
             if (!view.CanConfirm) return false;
             if (!RewardFlow.Confirm(Run, _reward, cardIndex, relicIndex)) return false;
-            RunFlow.CompleteNode(Run);
+            if (!RunProgression.TryCompleteNode(Run, Run.RunId, _activeNodeId, out _)) return false;
             _active = null;
             return true;
         }

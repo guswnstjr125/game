@@ -179,7 +179,9 @@ namespace DarkLegion.Core
         /// </summary>
         public static bool Confirm(RunState run, PendingReward reward, int? cardIndex, int? relicIndex)
         {
-            if (run == null || run.Outcome != RunOutcome.InProgress || reward == null || reward.Confirmed) return false;
+            if (run == null || run.Outcome != RunOutcome.InProgress || run.CurrentHp <= 0 || reward == null || reward.Confirmed) return false;
+            string targetNodeId = string.IsNullOrWhiteSpace(reward.NodeId) ? run.CurrentNodeId : reward.NodeId;
+            if (run.IsNodeCompleted(targetNodeId) || run.HasConfirmedNodeEffect(targetNodeId)) return false;
             if (cardIndex.HasValue && (cardIndex < 0 || cardIndex >= reward.CardChoices.Count)) return false;
             if (reward.RelicChoices.Count > 0)
             {
@@ -213,6 +215,8 @@ namespace DarkLegion.Core
                 RelicAcquisition.TryAcquireForProductPath(run, reward.AutoRelic, RelicAcquireChannel.BossReward, bossGrantKey, out _, out _);
             if (cardIndex.HasValue) run.AddCard(reward.CardChoices[cardIndex.Value]);
             reward.Confirmed = true;
+            run.ClearPendingForcedBattle(targetNodeId);
+            RunProgression.RecordProductEffectConfirmation(run, targetNodeId, $"Reward:{targetNodeId}:{reward.Source}", "Reward");
             return true;
         }
     }

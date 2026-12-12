@@ -386,6 +386,19 @@ namespace DarkLegion.Core
                     run.RelicCounters[relic.RelicId] = relic.Counter;
                 }
             }
+            run.SyncMaxHpBaseline();
+            foreach (var visitedNodeId in run.VisitedNodeIds)
+            {
+                if (string.IsNullOrWhiteSpace(visitedNodeId)) continue;
+                run.MarkNodeProgressionCompleted(visitedNodeId);
+                run.CompletedNodeKeys.Add(RunProgression.NodeKey(run, visitedNodeId));
+            }
+            for (int f = 1; f < run.Floor; f++)
+            {
+                string transitionKey = RunProgression.FloorTransitionKey(run, f, f + 1);
+                run.CompletedFloorTransitionKeys.Add(transitionKey);
+                run.MarkFloorHealApplied(transitionKey);
+            }
             return run;
         }
 

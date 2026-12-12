@@ -53,6 +53,9 @@ namespace DarkLegion.Core
             Mode = mode;
             _ownedRelicRecordsView = _ownedRelicRecords.AsReadOnly();
             _appliedRelicGrantKeysView = new ReadOnlyStringSet(_appliedRelicGrantKeys);
+            _completedNodeProgressionKeysView = new ReadOnlyStringSet(_completedNodeProgressionKeys);
+            _completedFloorHealKeysView = new ReadOnlyStringSet(_completedFloorHealKeys);
+            _temporaryMaxHpModifiersView = _temporaryMaxHpModifiers.AsReadOnly();
         }
 
         public string RunId;
@@ -145,6 +148,31 @@ namespace DarkLegion.Core
         internal int NextNodeBuffAcquisitionOrder = 1;
         internal int NextFloorDebuffSequence = 1;
         internal int NextRunEffectEventSequence = 1;
+        internal int BaseMaxHp;
+        internal int PermanentMaxHpDelta;
+        internal bool MaxHpBaselineInitialized;
+        internal int LastComputedMaxHp;
+        private readonly Dictionary<string, NodeEffectConfirmation> _confirmedNodeEffects =
+            new Dictionary<string, NodeEffectConfirmation>(System.StringComparer.Ordinal);
+        private readonly HashSet<string> _completedNodeProgressionKeys =
+            new HashSet<string>(System.StringComparer.Ordinal);
+        private readonly ReadOnlyStringSet _completedNodeProgressionKeysView;
+        private readonly HashSet<string> _completedFloorHealKeys =
+            new HashSet<string>(System.StringComparer.Ordinal);
+        private readonly ReadOnlyStringSet _completedFloorHealKeysView;
+        private readonly List<RunTemporaryMaxHpModifier> _temporaryMaxHpModifiers =
+            new List<RunTemporaryMaxHpModifier>();
+        private readonly System.Collections.ObjectModel.ReadOnlyCollection<RunTemporaryMaxHpModifier> _temporaryMaxHpModifiersView;
+        private readonly HashSet<string> _retiredTemporaryMaxHpModifierIds =
+            new HashSet<string>(System.StringComparer.Ordinal);
+        private readonly HashSet<string> _pendingForcedBattleNodeKeys =
+            new HashSet<string>(System.StringComparer.Ordinal);
+        /// <summary>완료 확정된 노드 진행 키 집합 (읽기 전용; `RD-11` P03 ②).</summary>
+        public IReadOnlyCollection<string> CompletedNodeProgressionKeys => _completedNodeProgressionKeysView;
+        /// <summary>완전 회복이 1회 적용된 층 이동 전이 키 집합 (읽기 전용; `RD-11` F01·F03).</summary>
+        public IReadOnlyCollection<string> CompletedFloorHealKeys => _completedFloorHealKeysView;
+        /// <summary>활성 임시 최대 HP 수정치 목록 (읽기 전용; `RD-11` F02).</summary>
+        public IReadOnlyList<RunTemporaryMaxHpModifier> TemporaryMaxHpModifiers => _temporaryMaxHpModifiersView;
         private RngStreams _rngStreams;
 
         /// <summary>런 시드 기반 용도별 난수 스트림 (`RD-01` §7, `RD-10` B01).</summary>
@@ -256,6 +284,101 @@ namespace DarkLegion.Core
             }
             return true;
         }
+
+        /// <summary>해당 노드의 효과 확정(①)이 기록되었는지 확인한다 (`RD-11` P03 ①).</summary>
+        public bool HasConfirmedNodeEffect(string nodeId) =>
+            !string.IsNullOrWhiteSpace(nodeId) && _confirmedNodeEffects.ContainsKey(RunProgression.NodeKey(this, nodeId));
+
+        /// <summary>해당 노드의 효과 확정(①) 기록을 조회한다 (`RD-11` P03 ①).</summary>
+        public bool TryGetConfirmedNodeEffect(string nodeId, out NodeEffectConfirmation confirmation)
+        {
+            if (string.IsNullOrWhiteSpace(nodeId))
+            {
+                confirmation = null;
+                return false;
+            }
+            return _confirmedNodeEffects.TryGetValue(RunProgression.NodeKey(this, nodeId), out confirmation);
+        }
+
+        /// <summary>해당 노드가 이미 완료(②) 처리되었는지 확인한다 (`RD-11` P02·P03 ②).</summary>
+        public bool IsNodeCompleted(string nodeId) =>
+            !string.IsNullOrWhiteSpace(nodeId) && _completedNodeProgressionKeys.Contains(RunProgression.NodeKey(this, nodeId));
+
+        internal void RecordNodeEffectConfirmation(string nodeId, NodeEffectConfirmation confirmation) =>
+            _confirmedNodeEffects[RunProgression.NodeKey(this, nodeId)] = confirmation;
+
+        internal bool MarkNodeProgressionCompleted(string nodeId) =>
+            _completedNodeProgressionKeys.Add(RunProgression.NodeKey(this, nodeId));
+
+        internal bool MarkFloorHealApplied(string transitionKey) =>
+            _completedFloorHealKeys.Add(transitionKey);
+
+        internal void SyncMaxHpBaseline()
+        {
+            if (!MaxHpBaselineInitialized)
+            {
+                BaseMaxHp = System.Math.Max(1, MaxHp);
+                PermanentMaxHpDelta = 0;
+                LastComputedMaxHp = BaseMaxHp;
+                MaxHpBaselineInitialized = true;
+                return;
+            }
+            if (MaxHp != LastComputedMaxHp)
+            {
+                PermanentMaxHpDelta += MaxHp - LastComputedMaxHp;
+                LastComputedMaxHp = MaxHp;
+            }
+        }
+
+        internal bool HasPendingForcedBattle(string nodeId) =>
+            !string.IsNullOrWhiteSpace(nodeId) && _pendingForcedBattleNodeKeys.Contains(RunProgression.NodeKey(this, nodeId));
+
+        internal void MarkPendingForcedBattle(string nodeId)
+        {
+            if (!string.IsNullOrWhiteSpace(nodeId))
+                _pendingForcedBattleNodeKeys.Add(RunProgression.NodeKey(this, nodeId));
+        }
+
+        internal void ClearPendingForcedBattle(string nodeId)
+        {
+            if (!string.IsNullOrWhiteSpace(nodeId))
+                _pendingForcedBattleNodeKeys.Remove(RunProgression.NodeKey(this, nodeId));
+        }
+
+        internal bool HasOrRetiredTemporaryMaxHpModifier(string modifierId) =>
+            _retiredTemporaryMaxHpModifierIds.Contains(modifierId)
+            || _temporaryMaxHpModifiers.Any(m => string.Equals(m.ModifierId, modifierId, System.StringComparison.Ordinal));
+
+        internal void AddTemporaryMaxHpModifier(RunTemporaryMaxHpModifier modifier) =>
+            _temporaryMaxHpModifiers.Add(modifier);
+
+        internal void PruneExpiredBoundTemporaryMaxHpModifiers()
+        {
+            if (_temporaryMaxHpModifiers.Count == 0) return;
+            for (int i = _temporaryMaxHpModifiers.Count - 1; i >= 0; i--)
+            {
+                var m = _temporaryMaxHpModifiers[i];
+                if (m.BoundNodeBuffInstanceId.HasValue
+                    && !NodeBuffs.Any(b => b.InstanceId.Equals(m.BoundNodeBuffInstanceId.Value)))
+                {
+                    _retiredTemporaryMaxHpModifierIds.Add(m.ModifierId);
+                    _temporaryMaxHpModifiers.RemoveAt(i);
+                }
+            }
+        }
+
+        internal void ClearTemporaryMaxHpModifiersForFloor(int floor)
+        {
+            for (int i = _temporaryMaxHpModifiers.Count - 1; i >= 0; i--)
+            {
+                var m = _temporaryMaxHpModifiers[i];
+                if (m.ScopeFloor <= floor || m.BoundNodeBuffInstanceId.HasValue)
+                {
+                    _retiredTemporaryMaxHpModifierIds.Add(m.ModifierId);
+                    _temporaryMaxHpModifiers.RemoveAt(i);
+                }
+            }
+        }
     }
 
     /// <summary>층당 9노드 단일 경로 (`03` §2, D-11). 1단계 빌드는 2층 노드 6도 이벤트 (D-34).</summary>
@@ -328,13 +451,14 @@ namespace DarkLegion.Core
     {
         public static bool Visit(RunState run)
         {
-            if (run == null || run.Outcome != RunOutcome.InProgress || run.Stage1Build
+            if (run == null || run.Outcome != RunOutcome.InProgress || run.CurrentHp <= 0 || run.Stage1Build
                 || RunMap.KindOf(run) != NodeKind.Sanctuary || run.FreeFusionUsed || run.FreeFusionPending
-                || run.VisitedNodeIds.Contains(run.CurrentNodeId)) return false;
+                || run.VisitedNodeIds.Contains(run.CurrentNodeId) || run.IsNodeCompleted(run.CurrentNodeId)) return false;
+            string nodeId = run.CurrentNodeId;
             run.FreeFusionUsed = true;
             run.FreeFusionPending = true;
-            RunFlow.CompleteNode(run);
-            return true;
+            RunProgression.RecordProductEffectConfirmation(run, nodeId, $"Sanctuary:{nodeId}:Visit", "Sanctuary");
+            return RunProgression.TryCompleteNode(run, run.RunId, nodeId, out _);
         }
     }
 
@@ -345,6 +469,7 @@ namespace DarkLegion.Core
         {
             ClassSelectionFlow.RequireMvpClass(startClass, nameof(startClass));
             var run = new RunState(mode) { RunId = runId, RngSeed = rngSeed, StartClass = startClass, MaxHp = maxHp, CurrentHp = maxHp, TutorialEnabled = tutorialEnabled };
+            run.SyncMaxHpBaseline();
             run.EnsureIdRegistry();
             if (!run.Stage1Build)
             {
@@ -358,32 +483,15 @@ namespace DarkLegion.Core
         }
 
         /// <summary>
-        /// 현재 노드를 완료한다. 노드 3·6·9는 종류와 상관없이 충전 +1(최대 3). 노드 9 뒤 다음 층 노드 1, 마지막 층이면 승리 (D-66).
+        /// 현재 노드를 완료한다. 노드 3·6·9는 종류와 상관없이 충전 +1(최대 3). 노드 9 뒤 다음 층 노드 1, 마지막 층이면 승리 (D-66, `RD-11` P03·F01~F03).
         /// 보상 확정(2-2)·이벤트(2-3)는 이 호출 전에 끝낸다.
         /// </summary>
-        public static void CompleteNode(RunState run)
-        {
-            if (run.Outcome != RunOutcome.InProgress) throw new System.InvalidOperationException($"run is over ({run.Outcome})");
-            string completingNodeId = run.CurrentNodeId;
-            int previousFloor = run.Floor;
-            if (run.Node == RunMap.NodesPerFloor && !run.MetaProgress.ClearedFloors.Contains(run.Floor)) run.MetaProgress.ClearedFloors.Add(run.Floor);
-            run.VisitedNodeIds.Add(completingNodeId);
-            RunPersistentEffects.ProcessNodeCompletion(run, completingNodeId);
-            if (RunMap.GivesFusionCharge(run.Node)) run.FusionCharge = System.Math.Min(FusionSystem.MaxCharge, run.FusionCharge + 1);
-            if (run.Node < RunMap.NodesPerFloor)
-            {
-                run.StageIndex++;
-                return;
-            }
-            if (run.Floor >= run.LastFloor)
-            {
-                run.Outcome = RunOutcome.Victory;
-                return;
-            }
-            run.Floor++;
-            run.StageIndex = 0;
-            RunPersistentEffects.ProcessFloorTransition(run, previousFloor, run.Floor);
-        }
+        public static void CompleteNode(RunState run) =>
+            RunProgression.CompleteCurrentNodeLegacy(run);
+
+        /// <summary>런 ID·대상 노드 ID·효과 확정(①)을 검증해 노드를 1회 완료한다 (`RD-11` P02·P03·F01~F03).</summary>
+        public static bool TryCompleteNode(RunState run, string expectedRunId, string expectedNodeId, out NodeCompletionResult result) =>
+            RunProgression.TryCompleteNode(run, expectedRunId, expectedNodeId, out result);
 
         public static void Forfeit(RunState run)
         {

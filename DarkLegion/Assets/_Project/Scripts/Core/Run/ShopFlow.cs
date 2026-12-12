@@ -217,9 +217,11 @@ namespace DarkLegion.Core
 
         internal static bool Leave(RunState run)
         {
-            if (!IsOpen(run)) return false;
+            if (!IsOpen(run) || run.CurrentHp <= 0) return false;
+            string shopNodeId = run.Shop.NodeId;
+            RunProgression.RecordProductEffectConfirmation(run, shopNodeId, $"Shop:{shopNodeId}:Leave", "Shop");
+            if (!RunProgression.TryCompleteNode(run, run.RunId, shopNodeId, out _)) return false;
             run.Shop = null;
-            RunFlow.CompleteNode(run);
             return true;
         }
 
