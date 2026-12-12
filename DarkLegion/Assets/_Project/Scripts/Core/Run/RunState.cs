@@ -80,6 +80,11 @@ namespace DarkLegion.Core
         /// <summary>새 카드에만 발급하는 다음 개체 ID. 재사용하지 않는다 (`14` §2, D-73).</summary>
         public int NextCardInstanceId = 1;
         public List<string> Relics = new List<string>();
+        /// <summary>런 유물 소유 상세 기록 (획득 순서·출처·지급 키, `RD-12` L03).</summary>
+        public List<RunRelicRecord> OwnedRelicRecords = new List<RunRelicRecord>();
+        /// <summary>완료된 유물 지급 키 집합 (`RD-12` L03 중복 지급 방지).</summary>
+        public HashSet<string> AppliedRelicGrantKeys = new HashSet<string>(System.StringComparer.Ordinal);
+        internal int NextRelicAcquisitionOrder = 1;
         /// <summary>런 단위 유물 상태 (`14` §2). 실제 효과를 가진 유물만 갱신한다.</summary>
         public Dictionary<string, bool> RelicUsedThisRun = new Dictionary<string, bool>();
         public Dictionary<string, int> RelicCounters = new Dictionary<string, int>();
@@ -166,6 +171,19 @@ namespace DarkLegion.Core
             }
             return card;
         }
+
+        /// <summary>런이 해당 유물을 현재 보유 중인지 확인한다 (`RD-12` L03).</summary>
+        public bool HasRelic(string relicId) =>
+            !string.IsNullOrWhiteSpace(relicId) && Relics.Contains(relicId);
+
+        /// <summary>런에 유물을 중복 없이 등록하고 소유 기록·ID 레지스트리를 동기화한다 (`RD-12` L03).</summary>
+        public bool TryAcquireRelic(
+            string relicId,
+            RelicAcquireChannel source,
+            out RunRelicRecord record,
+            out RelicAcquireStatus status,
+            string grantKey = null) =>
+            RelicAcquisition.TryAcquireDirect(this, relicId, source, grantKey, out record, out status);
 
         /// <summary>런 덱에서 카드를 제거하고 활성 <see cref="IdRegistry"/>에도 폐기 상태를 동기화한다.</summary>
         public bool RemoveCard(RunCard card)
@@ -274,7 +292,7 @@ namespace DarkLegion.Core
                 run.UnlockedRelicsAtStart = meta?.UnlockedRelics == null ? new List<string>() : meta.UnlockedRelics.Distinct().OrderBy(id => id, System.StringComparer.Ordinal).ToList();
             }
             foreach (var id in startDeck) run.AddCard(id);
-            run.Relics.AddRange(startRelics);
+            RelicAcquisition.RegisterStartingRelics(run, startRelics);
             return run;
         }
 

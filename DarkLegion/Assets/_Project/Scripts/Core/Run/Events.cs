@@ -354,8 +354,10 @@ namespace DarkLegion.Core
             else if (o.HpDelta < 0) run.CurrentHp += o.HpDelta;
             run.Gold += o.GoldDelta;
             foreach (var curse in o.CursesToAdd) run.AddCard(curse);
-            if (o.RelicChoices.Count > 0) run.Relics.Add(o.RelicChoices[choice.RelicIndex.Value]);
-            if (!string.IsNullOrEmpty(o.AutoRelic) && !run.Relics.Contains(o.AutoRelic)) run.Relics.Add(o.AutoRelic);
+            if (o.RelicChoices.Count > 0)
+                run.TryAcquireRelic(o.RelicChoices[choice.RelicIndex.Value], RelicAcquireChannel.Event, out _, out _, $"Event:{o.NodeId}:{o.EventId}:Choice");
+            if (!string.IsNullOrEmpty(o.AutoRelic))
+                run.TryAcquireRelic(o.AutoRelic, RelicAcquireChannel.Event, out _, out _, $"Event:{o.NodeId}:{o.EventId}:Auto");
             if (o.CardChoices.Count > 0)
             {
                 if (!o.CardChooseOne) run.AddCard(o.CardChoices[0]);

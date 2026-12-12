@@ -188,8 +188,10 @@ namespace DarkLegion.Core
             else if (relicIndex.HasValue) return false;
 
             run.Gold += reward.Gold;
-            if (relicIndex.HasValue) run.Relics.Add(reward.RelicChoices[relicIndex.Value]);
-            if (!string.IsNullOrEmpty(reward.AutoRelic) && !run.Relics.Contains(reward.AutoRelic)) run.Relics.Add(reward.AutoRelic);
+            if (relicIndex.HasValue)
+                run.TryAcquireRelic(reward.RelicChoices[relicIndex.Value], RelicAcquireChannel.EliteReward, out _, out _, $"Reward:{reward.NodeId}:Elite");
+            if (!string.IsNullOrEmpty(reward.AutoRelic))
+                run.TryAcquireRelic(reward.AutoRelic, RelicAcquireChannel.BossReward, out _, out _, $"Reward:{reward.NodeId}:Boss");
             if (cardIndex.HasValue) run.AddCard(reward.CardChoices[cardIndex.Value]);
             reward.Confirmed = true;
             return true;
