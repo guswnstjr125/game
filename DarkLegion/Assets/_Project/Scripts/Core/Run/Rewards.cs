@@ -213,6 +213,7 @@ namespace DarkLegion.Core
                 RelicAcquisition.TryAcquireForProductPath(run, reward.AutoRelic, RelicAcquireChannel.BossReward, bossGrantKey, out _, out _);
             if (cardIndex.HasValue) run.AddCard(reward.CardChoices[cardIndex.Value]);
             reward.Confirmed = true;
+            RunProgression.RecordProductEffectConfirmation(run, reward.NodeId, $"Reward:{reward.NodeId}:{reward.Source}", "Reward");
             return true;
         }
     }

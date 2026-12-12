@@ -51,6 +51,7 @@ namespace DarkLegion.Core
             var o = Options(run, data);
             if (!o.CanHeal) return false;
             run.CurrentHp = System.Math.Min(run.MaxHp, run.CurrentHp + o.HealAmount);
+            RunProgression.RecordProductEffectConfirmation(run, run.CurrentNodeId, $"Rest:{run.CurrentNodeId}:Heal", "Rest");
             return true;
         }
 
@@ -59,6 +60,7 @@ namespace DarkLegion.Core
             var card = run.Deck.FirstOrDefault(c => c.InstanceId == instanceId);
             if (card == null || !RunDeckRules.IsUpgradable(card, data.Cards)) return false;
             card.Upgraded = true;
+            RunProgression.RecordProductEffectConfirmation(run, run.CurrentNodeId, $"Rest:{run.CurrentNodeId}:Upgrade:{instanceId}", "Rest");
             return true;
         }
     }
@@ -361,8 +363,7 @@ namespace DarkLegion.Core
 
             if (o.MaxHpDelta != 0)
             {
-                run.MaxHp += o.MaxHpDelta;
-                run.CurrentHp = System.Math.Min(run.CurrentHp, run.MaxHp);
+                RunProgression.ApplyPermanentMaxHpDelta(run, o.MaxHpDelta);
             }
             if (o.HpDelta > 0) run.CurrentHp = System.Math.Min(run.MaxHp, run.CurrentHp + o.HpDelta);
             else if (o.HpDelta < 0) run.CurrentHp += o.HpDelta;
@@ -382,6 +383,10 @@ namespace DarkLegion.Core
             {
                 run.CurrentHp = 0;
                 run.Outcome = RunOutcome.Defeat; // D-51
+            }
+            else if (!o.ForcedBattle)
+            {
+                RunProgression.RecordProductEffectConfirmation(run, o.NodeId, $"Event:{o.NodeId}:{o.EventId}:Opt{o.Option}", "Event");
             }
             return true;
         }
