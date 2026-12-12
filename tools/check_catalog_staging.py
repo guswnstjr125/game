@@ -256,6 +256,8 @@ def resolve_row_owner(table: str, record_id: str) -> str | None:
 
 
 def resolve_external_owner(target_id: str, expected_kind: str) -> str:
+    if expected_kind == "EvolutionPath":
+        return resolve_row_owner("EvolutionPathDef", target_id) or "external-domain"
     if expected_kind == "Class":
         return "classes.xlsx"
     if expected_kind in ("Status", "FloorEffect", "NodeBuff"):
@@ -297,12 +299,138 @@ def static_kind_for(table: str, row_kind: str) -> str | None:
         "FloorEffectDef": "FloorEffect",
         "RelicDef": "Relic",
         "EffectDef": "Effect",
+        "EvolutionPathDef": "EvolutionPath",
         "PoolDef": "Pool",
         "EventDef": "Event",
         "MapSlotTemplate": "MapSlotTemplate",
         "NodeBuffDef": "NodeBuff",
     }
     return mapping.get(table)
+
+
+COMPOSITE_ELEMENTS = ("Fire", "Water", "Wind", "Earth")
+COMPOSITE_ELEMENT_SUBJECTS = ("TransformableElemental", "ElementEnhancementEligible")
+COMPOSITE_SUBJECTS = (*COMPOSITE_ELEMENT_SUBJECTS, "UnseededYoungWolf", "Other", "Traitless")
+COMPOSITE_FAMILIES = (
+    {(None, None, None)},
+    {(None, "Full", None), (None, "BelowMax", None)},
+    {("Traitless", None, None)},
+    {("UnseededYoungWolf", None, None), ("Other", None, None)},
+    {(subject, None, element) for subject in COMPOSITE_ELEMENT_SUBJECTS for element in COMPOSITE_ELEMENTS},
+)
+COMPOSITE_DEATH_TARGETS = {
+    "DirectAttackCounter": "RecordedDefender",
+    "EnemyDirectAttack": "RecordedAttacker",
+}
+
+
+def validate_composite(row):
+    if row.get("kind") != "Composite":
+        yield "branches", "Composite 전용 필드입니다."
+        return
+    for field in row.keys() - {"id", "displayName", "kind", "branches"}:
+        yield field, "복합 효과 루트에서 허용되지 않는 필드입니다."
+    branches = row.get("branches")
+    if not isinstance(branches, list) or not branches:
+        yield "branches", "비어 있지 않은 분기 배열이 필요합니다."
+        return
+    seen = set()
+    for i, branch in enumerate(branches):
+        path = f"branches[{i}]"
+        if not isinstance(branch, dict) or branch.keys() - {"target", "when", "steps", "limit"}:
+            yield path, "분기 객체 또는 필드가 잘못되었습니다."
+            continue
+        if branch.get("target") != "SelectedLivingAlly":
+            yield path + ".target", "SelectedLivingAlly가 필요합니다."
+        when = branch.get("when")
+        if not isinstance(when, dict) or any(
+            key not in {"subject", "hp", "element"} or value not in
+            {"subject": COMPOSITE_SUBJECTS, "hp": ("Full", "BelowMax"), "element": COMPOSITE_ELEMENTS}[key]
+            for key, value in when.items()
+        ):
+            yield path + ".when", "분기 조건이 잘못되었습니다."
+            continue
+        key = (when.get("subject"), when.get("hp"), when.get("element"))
+        if key in seen:
+            yield path + ".when", "중복 분기입니다."
+        seen.add(key)
+        subject, hp, element = key
+        limit = "OncePerEntity" if subject else None if hp else "ActiveSameDefinition"
+        if (limit is None and "limit" in branch) or branch.get("limit") != limit:
+            yield path + ".limit", "분기 적용 한도가 잘못되었습니다."
+        steps = branch.get("steps")
+        if not isinstance(steps, list) or not steps:
+            yield path + ".steps", "비어 있지 않은 단계 배열이 필요합니다."
+            continue
+        for j, step in enumerate(steps):
+            step_path = f"{path}.steps[{j}]"
+            if not isinstance(step, dict):
+                yield step_path, "단계 객체가 필요합니다."
+                continue
+            op = step.get("op")
+            if op in ("Heal", "Shield", "Damage", "AllyAtkAdd", "MaxHpAdd", "DefAdd"):
+                expected = {"op", "amount"}
+                if type(step.get("amount")) is not int or not 1 <= step["amount"] <= 2147483647:
+                    yield step_path + ".amount", "양의 32비트 정수가 필요합니다."
+                if op in ("AllyAtkAdd", "MaxHpAdd", "DefAdd"):
+                    expected.add("duration")
+                    if step.get("duration") != ("RoundEnd" if subject is None else "EntityOrBattleEnd"):
+                        yield step_path + ".duration", "능력치 강화 수명이 잘못되었습니다."
+            elif op == "TransformElement":
+                expected = {"op", "formCardId"}
+            elif op == "ActivateEvolution":
+                expected = {"op", "pathId"}
+            elif op == "GrantDeathTrait":
+                expected = {"op", "duration", "deathTargets", "followUp"}
+                if step.get("duration") != "EntityOrBattleEnd" or step.get("deathTargets") != COMPOSITE_DEATH_TARGETS:
+                    yield step_path, "사망 특성의 수명 또는 사망 원인별 대상이 잘못되었습니다."
+                follow = step.get("followUp")
+                if not isinstance(follow, dict) or follow.keys() != {"op", "mode", "amount"} or (
+                    follow.get("op") != "Damage" or follow.get("mode") != "FixedShieldable"
+                    or type(follow.get("amount")) is not int or not 1 <= follow["amount"] <= 2147483647
+                ):
+                    yield step_path + ".followUp", "Shield가 흡수하는 고정 피해 단계가 필요합니다."
+            else:
+                yield step_path + ".op", "승인된 단계 연산이 필요합니다."
+                continue
+            if step.keys() != expected:
+                yield step_path, "연산별 필수·금지 필드가 일치하지 않습니다."
+            for ref in expected & {"formCardId", "pathId"}:
+                if not isinstance(step.get(ref), str) or not step[ref].strip():
+                    yield step_path + "." + ref, "참조 ID가 필요합니다."
+        ops = [entry.get("op") if isinstance(entry, dict) else None for entry in steps]
+        expected_ops = {
+            "Traitless": ["GrantDeathTrait"], "TransformableElemental": ["TransformElement"],
+            "UnseededYoungWolf": ["ActivateEvolution"], "Other": ["MaxHpAdd", "AllyAtkAdd", "Shield"],
+            "ElementEnhancementEligible": {
+                "Fire": ["AllyAtkAdd"], "Water": ["Shield"], "Wind": ["AllyAtkAdd", "Shield"], "Earth": ["DefAdd"],
+            }.get(element),
+        }.get(subject, {"Full": ["Shield"], "BelowMax": ["Heal"]}.get(hp, ["AllyAtkAdd"]))
+        if ops != expected_ops:
+            yield path + ".steps", "조건에 맞는 효과 단계와 순서가 필요합니다."
+    if seen not in COMPOSITE_FAMILIES:
+        yield "branches", "승인된 배타 분기 구성과 일치하지 않습니다."
+
+
+def composite_refs(row):
+    branches = row.get("branches")
+    if not isinstance(branches, list):
+        return
+    for i, branch in enumerate(branches):
+        if not isinstance(branch, dict) or not isinstance(branch.get("steps"), list):
+            continue
+        for j, step in enumerate(branch["steps"]):
+            if not isinstance(step, dict):
+                continue
+            op = step.get("op")
+            if op == "TransformElement":
+                field, kind = "formCardId", "Card"
+            elif op == "ActivateEvolution":
+                field, kind = "pathId", "EvolutionPath"
+            else:
+                continue
+            if isinstance(step.get(field), str) and step[field].strip():
+                yield f"branches[{i}].steps[{j}].{field}", step[field], kind
 
 
 def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = APPENDIX_PATH) -> dict:
@@ -464,8 +592,20 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
     effects = table_rows.get("EffectDef", {})
     for rec_id, (dom, row) in effects.items():
         kind = row.get("kind")
-        if kind not in APPROVED_EFFECT_KINDS:
+        if kind not in APPROVED_EFFECT_KINDS and kind != "Composite":
             errors.append(f"{dom}/EffectDef/{rec_id}.kind: 승인되지 않은 kind '{kind}'.")
+        if kind == "Composite" or "branches" in row:
+            for field, message in validate_composite(row):
+                errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
+            if kind == "Composite":
+                if dom == "relics.xlsx":
+                    errors.append(f"{dom}/EffectDef/{rec_id}.kind: 유물은 복합 효과를 사용할 수 없습니다.")
+                for field, target, target_kind in composite_refs(row):
+                    check_ref(dom, "EffectDef", rec_id, field, target, target_kind)
+                    if target_kind == "Card" and target in table_rows.get("CardDef", {}):
+                        if table_rows["CardDef"][target][1].get("kind") != "Monster":
+                            errors.append(f"{dom}/EffectDef/{rec_id}.{field}: 몬스터 카드가 필요합니다.")
+                continue
         validate_limit_fields(dom, "EffectDef", rec_id, row, require_success=False)
         app_mode = row.get("applicationMode", "Grant")
         if app_mode not in APPROVED_APP_MODES:
@@ -554,6 +694,8 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
             parsed_floors = validate_eligible_floors(dom, rec_id, row["eligibleFloors"], 1, 5)
 
         if isinstance(eff_id, str) and eff_id in effects:
+            if effects[eff_id][1].get("kind") == "Composite":
+                errors.append(f"{dom}/RelicDef/{rec_id}.effectId: 유물은 복합 효과를 사용할 수 없습니다.")
             if effects[eff_id][1].get("kind") == "ShopRefreshFree" and row.get("limitScope") != "Visit":
                 errors.append(f"{dom}/RelicDef/{rec_id}.limitScope: ShopRefreshFree 유물은 Visit 한도 필수.")
 

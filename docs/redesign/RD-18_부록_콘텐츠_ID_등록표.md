@@ -30,6 +30,8 @@
 | `RD15_C_COM_SS01` | 견제 | COM | Skill | 1 | `EFF.DAMAGE.BASE3` | 시작 덱 | RD-15 R3-A |
 | `RD15_C_COM_SS02` | 엄폐 | COM | Skill | 1 | `EFF.SHIELD.ALLY4` | 시작 덱 | RD-15 R3-A |
 | `RD15_C_COM_SS03` | 전투 강화 | COM | Skill | 1 | `EFF.ATK.ROUND1` | 시작 덱 | RD-15 R3-A |
+
+IMP-038의 복합 효과는 `EFF.NEC.BLOOD_MARK`, `EFF.ELE.IMBUE`, `EFF.BEA.SEED`, `EFF.HOL.LIGHT`, `EFF.ATK.ROUND1` 5종이다. 원소 변환은 불 `RD15_C_ELE_NM05`, 물 `RD15_C_ELE_NM06`, 바람 `RD15_C_ELE_NM07`, 땅 `RD15_C_ELE_NM04`를 참조한다. 어린 늑대 활성화는 `EVO.BEA.00`을 참조한다. 견제·엄폐와 유물 12종은 기존 단일 효과 형식이다.
 | `RD15_C_NEC_NM01` | 뼈 병사 | NEC | Monster | 1 | `RD15_M_NEC_NM01` | 클래스 보상 | RD-15 R3-B |
 | `RD15_C_NEC_NM02` | 뼈 창병 | NEC | Monster | 1 | `RD15_M_NEC_NM02` | 클래스 보상 | RD-15 R3-B |
 | `RD15_C_NEC_NM03` | 뼈 골렘 | NEC | Monster | 2 | `RD15_M_NEC_NM03` | 클래스 보상 | RD-15 R3-B |

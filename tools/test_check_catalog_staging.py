@@ -166,5 +166,74 @@ class CatalogStagingTests(unittest.TestCase):
             self.assertFalse(rep_link["ok"])
 
 
+class CompositeEffectTests(unittest.TestCase):
+    def test_approved_start_skills_track_nine_external_references(self):
+        workbook = ROOT / 'DarkLegion' / 'CatalogStaging' / 'classes.xlsx'
+        report = staging.validate_workbooks([workbook])
+        self.assertTrue(report['ok'], report['errors'])
+        self.assertEqual(len(report['pending_external_references']), 9)
+        self.assertEqual(len(staging.load_official_registry()), 548)
+
+    def test_start_skill_effects_match_rd15(self):
+        workbook = ROOT / "DarkLegion" / "CatalogStaging" / "classes.xlsx"
+        book = openpyxl.load_workbook(workbook, read_only=True)
+        try:
+            rows, _ = exporter.catalog_rows(book["EffectDef"], workbook.name)
+        finally:
+            book.close()
+        effects = {row["id"]: row for row in rows}
+        self.assertEqual(len(effects), 7)
+        blood = effects["EFF.NEC.BLOOD_MARK"]["branches"][0]["steps"][0]
+        self.assertEqual(blood["deathTargets"], {
+            "DirectAttackCounter": "RecordedDefender", "EnemyDirectAttack": "RecordedAttacker",
+        })
+        self.assertEqual(blood["followUp"], {"op": "Damage", "mode": "FixedShieldable", "amount": 5})
+        self.assertEqual(blood["duration"], "EntityOrBattleEnd")
+        elements = effects["EFF.ELE.IMBUE"]["branches"]
+        self.assertEqual({item["when"]["element"]: item["steps"][0]["formCardId"] for item in elements
+                          if item["when"]["subject"] == "TransformableElemental"},
+                         {"Fire": "RD15_C_ELE_NM05", "Water": "RD15_C_ELE_NM06",
+                          "Wind": "RD15_C_ELE_NM07", "Earth": "RD15_C_ELE_NM04"})
+        self.assertEqual({item["when"]["element"]: [(step["op"], step["amount"]) for step in item["steps"]]
+                          for item in elements if item["when"]["subject"] == "ElementEnhancementEligible"},
+                         {"Fire": [("AllyAtkAdd", 1)], "Water": [("Shield", 4)],
+                          "Wind": [("AllyAtkAdd", 1), ("Shield", 2)], "Earth": [("DefAdd", 1)]})
+        self.assertTrue(all(item["limit"] == "OncePerEntity" for item in elements))
+        young, other = effects["EFF.BEA.SEED"]["branches"]
+        self.assertEqual(young["steps"], [{"op": "ActivateEvolution", "pathId": "EVO.BEA.00"}])
+        self.assertEqual(other["steps"], [{"op": "MaxHpAdd", "amount": 2, "duration": "EntityOrBattleEnd"},
+                                         {"op": "AllyAtkAdd", "amount": 1, "duration": "EntityOrBattleEnd"},
+                                         {"op": "Shield", "amount": 2}])
+        light = effects["EFF.HOL.LIGHT"]["branches"]
+        self.assertEqual({item["when"]["hp"]: item["steps"] for item in light},
+                         {"Full": [{"op": "Shield", "amount": 3}], "BelowMax": [{"op": "Heal", "amount": 4}]})
+        atk = effects["EFF.ATK.ROUND1"]["branches"][0]
+        self.assertEqual(atk["limit"], "ActiveSameDefinition")
+        self.assertEqual(atk["steps"], [{"op": "AllyAtkAdd", "amount": 1, "duration": "RoundEnd"}])
+        self.assertEqual((effects["EFF.DAMAGE.BASE3"]["kind"], effects["EFF.DAMAGE.BASE3"]["amount"]), ("Damage", 3))
+        self.assertEqual((effects["EFF.SHIELD.ALLY4"]["kind"], effects["EFF.SHIELD.ALLY4"]["amount"]), ("Shield", 4))
+
+    def test_composite_illegal_integer_duplicate_key_and_overlap(self):
+        round_buff = {"target": "SelectedLivingAlly", "when": {}, "limit": "ActiveSameDefinition",
+                      "steps": [{"op": "AllyAtkAdd", "amount": 1, "duration": "RoundEnd"}]}
+        with tempfile.TemporaryDirectory() as td:
+            for amount in (1.0, True, "1", None, 0, 2147483648):
+                with self.subTest(amount=amount):
+                    candidate = dict(round_buff, steps=[dict(round_buff["steps"][0], amount=amount)])
+                    workbook = write_xlsx(pathlib.Path(td) / "classes.xlsx", {"EffectDef": (
+                        ["id", "displayName", "kind", "branches"],
+                        [["EFF.ATK.ROUND1", "전투 강화", "Composite", json.dumps([candidate])]])})
+                    errors = staging.validate_workbooks([workbook])["errors"]
+                    self.assertTrue(any("branches[0].steps[0].amount" in error for error in errors), errors)
+            for candidate in (json.dumps([round_buff, round_buff]),
+                              json.dumps([round_buff]).replace('"amount": 1', '"amount": 1, "amount": 2')):
+                workbook = write_xlsx(pathlib.Path(td) / "classes.xlsx", {"EffectDef": (
+                    ["id", "displayName", "kind", "branches"],
+                    [["EFF.ATK.ROUND1", "전투 강화", "Composite", candidate]])})
+                report = staging.validate_workbooks([workbook])
+                self.assertFalse(report["ok"])
+                self.assertTrue(any("branches" in error for error in report["errors"]), report["errors"])
+
+
 if __name__ == "__main__":
     unittest.main()

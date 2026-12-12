@@ -19,7 +19,8 @@ namespace DarkLegion.Core
         MapSlotTemplate = 11,
         Event = 12,
         Pool = 13,
-        Token = 14
+        Token = 14,
+        EvolutionPath = 15
     }
 
     /// <summary>

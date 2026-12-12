@@ -259,6 +259,38 @@ class CoreLoaderCompatibilityTests(unittest.TestCase):
         self.assertEqual(report["effectLinks"], 108)
         self.assertEqual(report["handlerIds"], [])
 
+    def test_composite_start_skill_round_trips_through_official_exporter_and_loader(self):
+        staging = openpyxl.load_workbook(REPO / "DarkLegion" / "CatalogStaging" / "classes.xlsx", read_only=True)
+        try:
+            rows, _ = export_game_data.catalog_rows(staging["EffectDef"], "classes.xlsx/EffectDef")
+            light = next(row for row in rows if row["id"] == "EFF.HOL.LIGHT")
+        finally:
+            staging.close()
+
+        def with_light(book):
+            effects = book["EffectDef"]
+            header = [cell.value for cell in effects[1]]
+            effects.cell(1, len(header) + 1, "branches")
+            record = dict(light, branches=json.dumps(light["branches"]))
+            effects.append([record.get(name) for name in header + ["branches"]])
+            cards = book["CardDef"]
+            fields = [cell.value for cell in cards[1]]
+            for row in cards.iter_rows(min_row=2):
+                if row[fields.index("id")].value == "RD15_C_S001":
+                    row[fields.index("effectId")].value = light["id"]
+                    break
+
+        self.export(with_light)
+        exported = json.loads((self.output / "EffectDef.json").read_text(encoding="utf-8"))
+        effect = next(row for row in exported["rows"] if row["id"] == light["id"])
+        self.assertEqual(effect, light)
+        self.assertEqual([branch["steps"] for branch in effect["branches"]],
+                         [[{"op": "Shield", "amount": 3}], [{"op": "Heal", "amount": 4}]])
+        code, report, stderr = self.load()
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(report["errors"], [])
+        self.assertEqual(report["effectLinks"], 108)
+
     def test_core_loader_links_handler_id_from_exporter_output(self):
         def sacrifice_monster(book):
             sheet = book["CardDef"]

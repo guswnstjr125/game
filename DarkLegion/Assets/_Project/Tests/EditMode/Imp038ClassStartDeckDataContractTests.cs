@@ -37,6 +37,11 @@ namespace DarkLegion.Tests.EditMode
                 ["RD15_M_BEA_SM01"] = StaticContentKind.AllyMonster,
                 ["RD15_M_HOL_SM01"] = StaticContentKind.AllyMonster,
                 ["RD15_C_NEC_SM01"] = StaticContentKind.Card,
+                ["RD15_C_ELE_NM04"] = StaticContentKind.Card,
+                ["RD15_C_ELE_NM05"] = StaticContentKind.Card,
+                ["RD15_C_ELE_NM06"] = StaticContentKind.Card,
+                ["RD15_C_ELE_NM07"] = StaticContentKind.Card,
+                ["EVO.BEA.00"] = StaticContentKind.EvolutionPath,
                 ["EFF.NEC.BLOOD_MARK"] = StaticContentKind.Effect,
                 ["POOL.START.NEC"] = StaticContentKind.Pool,
             };
@@ -170,7 +175,9 @@ namespace DarkLegion.Tests.EditMode
                     }
                     else if (kv.Value.value.StartsWith("[", StringComparison.Ordinal))
                     {
-                        parsed = ParseStringArray(kv.Value.value);
+                        parsed = key == "branches"
+                            ? Json.ParseExactIntegers(kv.Value.value)
+                            : ParseStringArray(kv.Value.value);
                     }
                     if (kv.Value.type == "b") parsed = kv.Value.value == "true";
                     dict[key] = parsed;
@@ -366,14 +373,82 @@ namespace DarkLegion.Tests.EditMode
 
             var effects = doc.Tables[SchemaTableNames.EffectDef].ToDictionary(r => Str(r, "id"), StringComparer.Ordinal);
             Assert.AreEqual(7, effects.Count);
-            AssertEffect(effects["EFF.NEC.BLOOD_MARK"], "피의 의식", "ApplyStatus", 5, "TraitlessAllyOne", "NoDuplicateBloodMark");
-            AssertEffect(effects["EFF.ELE.IMBUE"], "원소 부여", "ApplyStatus", null, "AllyOne", "ElementChoice");
-            AssertEffect(effects["EFF.BEA.SEED"], "성장의 씨앗", "AllyAtkAdd", 1, "AllyOne", "NoDuplicateSeed");
-            AssertEffect(effects["EFF.HOL.LIGHT"], "신성한 빛", "Heal", 4, "LivingAllyOne", "HealOrShieldWhenFull");
+            AssertComposite(effects["EFF.NEC.BLOOD_MARK"], "피의 의식", 1);
+            AssertComposite(effects["EFF.ELE.IMBUE"], "원소 부여", 8);
+            AssertComposite(effects["EFF.BEA.SEED"], "성장의 씨앗", 2);
+            AssertComposite(effects["EFF.HOL.LIGHT"], "신성한 빛", 2);
             AssertEffect(effects["EFF.DAMAGE.BASE3"], "견제", "Damage", 3, "EnemyOne", "SkillDamageFormula");
             AssertEffect(effects["EFF.SHIELD.ALLY4"], "엄폐", "Shield", 4, "AllyOne", "ShieldAbsorbAndExpire");
-            AssertEffect(effects["EFF.ATK.ROUND1"], "전투 강화", "AllyAtkAdd", 1, "AllyOne", "NoSameDefinitionStackUntilRoundEnd");
+            AssertComposite(effects["EFF.ATK.ROUND1"], "전투 강화", 1);
             Assert.IsFalse(doc.Tables.ContainsKey(SchemaTableNames.AllyMonsterDef));
+        }
+
+        [Test]
+        public void ValidatedLoader_PreservesCompositeStepOrderAndIntegerTypes()
+        {
+            const string branch = "{\"target\":\"SelectedLivingAlly\",\"when\":{\"subject\":\"Other\"}," +
+                "\"limit\":\"OncePerEntity\",\"steps\":[{\"op\":\"MaxHpAdd\",\"amount\":2,\"duration\":\"EntityOrBattleEnd\"}," +
+                "{\"op\":\"AllyAtkAdd\",\"amount\":1,\"duration\":\"EntityOrBattleEnd\"},{\"op\":\"Shield\",\"amount\":2}]}";
+            string json = WrapComposite("[" + branch + "]");
+            var row = DataSheet.FromJson(SchemaTableNames.EffectDef, json).Rows.Single();
+            Assert.IsTrue(row.TryGetRaw("branches", out var raw));
+            var other = (IReadOnlyDictionary<string, object>)((IReadOnlyList<object>)raw)[0];
+            var steps = ((IReadOnlyList<object>)other["steps"]).Cast<IReadOnlyDictionary<string, object>>().ToArray();
+            CollectionAssert.AreEqual(new[] { "MaxHpAdd", "AllyAtkAdd", "Shield" }, steps.Select(s => s["op"]));
+            CollectionAssert.AreEqual(new long[] { 2, 1, 2 }, steps.Select(s => s["amount"]));
+        }
+
+        [TestCase("1.0", "branches[0].steps[0].amount")]
+        [TestCase("true", "branches[0].steps[0].amount")]
+        [TestCase("\"1\"", "branches[0].steps[0].amount")]
+        [TestCase("null", "branches[0].steps[0].amount")]
+        [TestCase("0", "branches[0].steps[0].amount")]
+        [TestCase("2147483648", "branches[0].steps[0].amount")]
+        public void ValidatedLoader_RejectsInvalidCompositeAmounts(string amount, string field)
+        {
+            string branch = RoundBranch(amount);
+            var input = new[] { new KeyValuePair<string, string>(SchemaTableNames.EffectDef, WrapComposite("[" + branch + "]")) };
+            var result = GameDataLoader.LoadValidatedSchema(input, SchemaValidationOptions.StructuralOnly);
+            Assert.IsTrue(result.Errors.Any(e => e.RecordId == "EFF.ATK.ROUND1" && e.Field == field));
+        }
+
+        [Test]
+        public void ValidatedLoader_RejectsOverlappingBranchesAndDuplicateJsonKeys()
+        {
+            string branch = RoundBranch("1");
+            var input = new[] { new KeyValuePair<string, string>(SchemaTableNames.EffectDef, WrapComposite("[" + branch + "," + branch + "]")) };
+            var result = GameDataLoader.LoadValidatedSchema(input, SchemaValidationOptions.StructuralOnly);
+            Assert.IsTrue(result.Errors.Any(e => e.RecordId == "EFF.ATK.ROUND1" && e.Field == "branches[1].when"));
+            Assert.Throws<FormatException>(() => DataSheet.FromJson(SchemaTableNames.EffectDef,
+                WrapComposite("[" + RoundBranch("1,\"amount\":2") + "]")));
+        }
+
+        [Test]
+        public void FullSchema_RejectsRegisteredButUnresolvedEvolutionPath()
+        {
+            const string branches = "[{\"target\":\"SelectedLivingAlly\",\"when\":{\"subject\":\"UnseededYoungWolf\"}," +
+                "\"limit\":\"OncePerEntity\",\"steps\":[{\"op\":\"ActivateEvolution\",\"pathId\":\"EVO.BEA.00\"}]}]";
+            var input = new[] { new KeyValuePair<string, string>(SchemaTableNames.EffectDef, WrapComposite(branches)) };
+            var result = GameDataLoader.LoadValidatedSchema(input);
+            Assert.IsTrue(result.Errors.Any(e => e.Field == "branches[0].steps[0].pathId" &&
+                e.ActualOrTargetValue == "EVO.BEA.00" && e.ErrorKind == SchemaErrorKind.MissingReference));
+        }
+
+        private static string RoundBranch(string amount) =>
+            "{\"target\":\"SelectedLivingAlly\",\"when\":{},\"limit\":\"ActiveSameDefinition\"," +
+            "\"steps\":[{\"op\":\"AllyAtkAdd\",\"duration\":\"RoundEnd\",\"amount\":" + amount + "}]}";
+
+        private static string WrapComposite(string branches) =>
+            "{\"rows\":[{\"id\":\"EFF.ATK.ROUND1\",\"displayName\":\"전투 강화\",\"kind\":\"Composite\",\"branches\":" + branches + "}]}";
+
+        private static void AssertComposite(DataRow row, string name, int branchCount)
+        {
+            Assert.AreEqual(name, Str(row, "displayName"));
+            Assert.AreEqual("Composite", Str(row, "kind"));
+            Assert.IsFalse(row.ContainsColumn("amount"));
+            Assert.IsFalse(row.ContainsColumn("sourceFilter"));
+            Assert.IsTrue(row.TryGetRaw("branches", out var branches));
+            Assert.AreEqual(branchCount, ((IReadOnlyList<object>)branches).Count);
         }
 
         private static void AssertCard(DataRow row, string name, string kind, string classId, int cost, string monsterId, string effectId)
@@ -453,8 +528,18 @@ namespace DarkLegion.Tests.EditMode
             var result = CatalogStagingValidator.Validate(new[] { LoadDocument() }, Registry());
             Assert.IsTrue(result.IsValid, string.Join(" | ", result.Errors.Select(e => e.ToString())));
             Assert.IsFalse(result.IsFullOfficialCatalogValidated);
-            Assert.AreEqual(4, result.PendingExternalReferences.Count);
-            var pending = result.PendingExternalReferences.OrderBy(p => p.SourceId, StringComparer.Ordinal).ToArray();
+            Assert.AreEqual(9, result.PendingExternalReferences.Count);
+            var pending = result.PendingExternalReferences.Where(p => p.Field == "monsterId")
+                .OrderBy(p => p.SourceId, StringComparer.Ordinal).ToArray();
+            Assert.AreEqual(4, pending.Length);
+            var forms = result.PendingExternalReferences.Where(p => p.Field.EndsWith(".formCardId", StringComparison.Ordinal)).ToArray();
+            CollectionAssert.AreEquivalent(new[] { "RD15_C_ELE_NM04", "RD15_C_ELE_NM05", "RD15_C_ELE_NM06", "RD15_C_ELE_NM07" },
+                forms.Select(p => p.TargetId));
+            Assert.IsTrue(forms.All(p => p.OwnerDomain == "cards-ele.xlsx" && p.ExpectedKind == StaticContentKind.Card));
+            var path = result.PendingExternalReferences.Single(p => p.Field.EndsWith(".pathId", StringComparison.Ordinal));
+            Assert.AreEqual("EVO.BEA.00", path.TargetId);
+            Assert.AreEqual("monsters-bea.xlsx", path.OwnerDomain);
+            Assert.AreEqual(StaticContentKind.EvolutionPath, path.ExpectedKind);
             Assert.AreEqual("RD15_C_BEA_SM01", pending[0].SourceId);
             Assert.AreEqual("monsterId", pending[0].Field);
             Assert.AreEqual("RD15_M_BEA_SM01", pending[0].TargetId);
