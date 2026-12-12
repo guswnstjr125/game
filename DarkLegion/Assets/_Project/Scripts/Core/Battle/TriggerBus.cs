@@ -448,7 +448,11 @@ namespace DarkLegion.Core
 
         public override BattleActionType Type => _type;
 
-        public override void Execute(BattleContext context) => _run(context);
+        public override void Execute(BattleContext context)
+        {
+            _run(context);
+            OfficialRelicEffects.FlushShieldGrants(context);
+        }
 
         public override string ToString() => _label;
     }

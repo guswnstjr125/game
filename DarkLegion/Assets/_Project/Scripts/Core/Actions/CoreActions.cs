@@ -59,7 +59,7 @@ namespace DarkLegion.Core
         /// </summary>
         public int CalculateDamage(BattleContext context)
         {
-            return CalculateDamageCore(context, BaseDamage);
+            return CalculateDamageCore(context, BaseDamage, false);
         }
 
         /// <summary>
@@ -94,12 +94,15 @@ namespace DarkLegion.Core
             return true;
         }
 
-        private int CalculateDamageCore(BattleContext context, int baseDamage)
+        private int CalculateDamageCore(BattleContext context, int baseDamage, bool applying)
         {
             if (IsReflect) return DamageCalculator.ReflectDamage(baseDamage);
             if (IsStatusTick) return DamageCalculator.TickDamage(baseDamage);
             double damageMultiplier = Multiplier == 0 ? 1 : Multiplier;
             if (context.IsAbyssHeartEmpowered(Source) && IsAttack) damageMultiplier *= 1.5;
+            baseDamage = OfficialRelicEffects.AdjustOutgoingBaseDamage(context, this, baseDamage, applying);
+            int flatReduction = Target != null ? MonsterEffects.DamageReductionFor(context, Target) : 0;
+            flatReduction = OfficialRelicEffects.AdjustIncomingFlatReduction(context, this, flatReduction, applying);
             return DamageCalculator.AttackDamage(new DamageRequest
             {
                 BaseDamage = baseDamage,
@@ -111,7 +114,7 @@ namespace DarkLegion.Core
                 TargetVulnerable = Target != null && Target.Statuses.Has(StatusType.Vulnerable),
                 IgnoreDefense = IgnoreDefense,
                 PenetrationRate = PenetrationRate,
-                FlatReduction = Target != null ? MonsterEffects.DamageReductionFor(context, Target) : 0
+                FlatReduction = flatReduction
             });
         }
 
@@ -134,6 +137,9 @@ namespace DarkLegion.Core
             if (hit.IsStatusTick) return DamageCalculator.TickDamage(baseDamage);
             double damageMultiplier = hit.Multiplier == 0 ? 1 : hit.Multiplier;
             if (context.IsAbyssHeartEmpowered(hit.Source) && hit.IsAttack) damageMultiplier *= 1.5;
+            baseDamage = OfficialRelicEffects.AdjustOutgoingBaseDamage(context, hit, baseDamage);
+            int flatReduction = hit.Target != null ? MonsterEffects.DamageReductionFor(context, hit.Target) : 0;
+            flatReduction = OfficialRelicEffects.AdjustIncomingFlatReduction(context, hit, flatReduction);
             return DamageCalculator.AttackDamage(new DamageRequest
             {
                 BaseDamage = baseDamage,
@@ -144,7 +150,7 @@ namespace DarkLegion.Core
                 TargetVulnerable = hit.Target != null && hit.Target.Statuses.Has(StatusType.Vulnerable),
                 IgnoreDefense = hit.IgnoreDefense,
                 PenetrationRate = hit.PenetrationRate,
-                FlatReduction = hit.Target != null ? MonsterEffects.DamageReductionFor(context, hit.Target) : 0
+                FlatReduction = flatReduction
             });
         }
 
@@ -199,6 +205,7 @@ namespace DarkLegion.Core
                 context.RecordDiagnostic("DamageNegated:Invincible", Target, CauseEventSequence);
                 return;
             }
+            if (IsArea) OfficialRelicEffects.BeforeAreaDamage(context);
 
             bool isDirectAttack = IsDirectAttack && !IsStatusTick && !IsCounter && !IsReflect && !IsArea && !IsExecute;
             if (isDirectAttack && Source != null && Source.IsDead)
@@ -238,7 +245,7 @@ namespace DarkLegion.Core
                     context.PendingDeathCrownDamage = 0;
                 }
 
-                int d1 = SetHpToZero ? System.Math.Max(0, Target.CurrentHP) : CalculateDamageCore(context, baseDamage);
+                int d1 = SetHpToZero ? System.Math.Max(0, Target.CurrentHP) : CalculateDamageCore(context, baseDamage, true);
                 int d2 = isDirectAttack ? CalculateCounterDamage(context) : 0;
 
                 // 3. 피해 묶음 {B1, B2} 적용 — 두 피해 모두 사망 확정보다 앞선다 (`RD05-C05`·`C06`·`C07`, `T5-11`·`T5-12`)
@@ -249,6 +256,7 @@ namespace DarkLegion.Core
                 LastDealt = ApplyDamageToUnit(
                     context, Source, Target, d1,
                     IgnoreShield || SetHpToZero, IsStatusTick, DotType, IsEnemyAttack, AttributionCardId);
+                OfficialRelicEffects.ConsumeAppliedDamageLimits(context);
                 bool targetWillDie = !targetWasConfirmedBefore && Target.CurrentHP <= 0;
 
                 int? b1EventSeq = null;

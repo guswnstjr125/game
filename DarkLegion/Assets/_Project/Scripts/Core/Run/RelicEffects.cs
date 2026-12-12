@@ -22,6 +22,7 @@ namespace DarkLegion.Core
 
         public static void Attach(BattleContext ctx)
         {
+            OfficialRelicEffects.Attach(ctx);
             var relics = new HashSet<string>(ctx.Relics);
 
             if (relics.Contains("REL_LEG_001"))

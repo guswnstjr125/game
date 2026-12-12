@@ -386,6 +386,14 @@ namespace DarkLegion.Core
         public int TotalCount => _draw.Count + _hand.Count + _discard.Count + _exhaust.Count + _field.Count
             + _playedThisTurn.Count + _inUse.Count;
 
+        internal System.Action<RuntimeCard> EnteredDiscard;
+
+        internal void ExhaustFromDiscard(RuntimeCard card)
+        {
+            if (card != null && card.OwnerDeck == this && card.Zone == CardZone.DiscardPile)
+                Move(card, CardZone.ExhaustPile, "RelicExhaust");
+        }
+
         internal void RemoveBattleGeneratedCards()
         {
             var cards = _draw.Concat(_hand).Concat(_discard).Concat(_exhaust).Concat(_field)
@@ -451,6 +459,7 @@ namespace DarkLegion.Core
                 }
             }
             if ((card.IsTemporary || card.IsBattleFusionResult) && to == CardZone.Removed) TemporaryCardRemoved?.Invoke(card, removalReason);
+            if (to == CardZone.DiscardPile) EnteredDiscard?.Invoke(card);
         }
 
         private List<RuntimeCard> ListOf(CardZone zone)

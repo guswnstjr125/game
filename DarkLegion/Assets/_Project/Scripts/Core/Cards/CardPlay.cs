@@ -253,6 +253,7 @@ namespace DarkLegion.Core
             }
             finally
             {
+                OfficialRelicEffects.FlushShieldGrants(ctx);
                 ctx.Events.PopCause(sequence);
                 ctx.IsApplyingCardUse = false;
             }

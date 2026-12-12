@@ -396,6 +396,7 @@ namespace DarkLegion.Core
         {
             MetaCardsPlayed++;
             if (cost == 0) MetaZeroCostCardsPlayed++;
+            OfficialRelicEffects.OnCardPlayed(this, cost);
         }
 
         internal bool TryNegatePlayerStatus(RuntimeUnit owner, StatusType type)
@@ -412,6 +413,8 @@ namespace DarkLegion.Core
 
         /// <summary>이 전투의 유물 (런에서 가져온다, `24` §1). 동작은 RelicEffects.Attach가 붙인다.</summary>
         public System.Collections.Generic.List<string> Relics { get; } = new System.Collections.Generic.List<string>();
+        /// <summary>이 전투의 공식 유물 발동 한도. 전투가 끝나면 비운다.</summary>
+        internal OfficialRelicState OfficialRelics;
 
         /// <summary>이 전투 노드의 유형 (`RD-10` D01 출처 검증). 일반 전투에서는 신규 층 디버프 부여가 금지된다.</summary>
         public NodeKind BattleNodeKind { get; set; } = NodeKind.Battle;
@@ -607,6 +610,8 @@ namespace DarkLegion.Core
                     RecordNodeBuffApplied(buff, Player.EntityId, Player.Shield - before, Player.Shield);
                 }
             }
+
+            OfficialRelicEffects.ApplyBattleStart(this);
         }
 
         /// <summary>첫 플레이어 턴 전용 노드 버프(`NB.FIRST_CRYSTAL`)를 단계 2 Crystal 설정 직후 1회 적용한다 (`RD-10` B04, `RD-18` §7).</summary>
@@ -1105,6 +1110,7 @@ namespace DarkLegion.Core
         {
             if (unit == null || !unit.TryConfirmDeath()) return null;
             if (kind == DeathKind.Damage && unit.EntityId.HasValue) _damageDeaths.Add(unit.EntityId.Value);
+            OfficialRelicEffects.OnDamageDeath(this, unit, kind);
 
             int groupId = damageGroupId ?? NextDamageGroupId();
             bool isSacrifice = kind == DeathKind.Sacrifice;
@@ -2032,6 +2038,7 @@ namespace DarkLegion.Core
             if (BlocksNormalInput) return;
             // 라운드 번호는 플레이어 턴 시작에서만 증가 (SAFE-011-01, RD05-R12).
             Turn++;
+            OfficialRelicEffects.OnRoundStart(this);
             _deathDrawWatchers.RemoveAll(w => w.turn < Turn);
             // U·X 초기화. M(InherentMultiAttackBonus)은 유지 (`RD05-N05`).
             // X는 플레이어 턴 종료에서도 소멸한다 (`RD05-N06`, FIX-011-02).
@@ -2153,6 +2160,7 @@ namespace DarkLegion.Core
             if (_roundEndedOnTurn == Turn) return Outcome;
             _roundEndedOnTurn = Turn;
             State = BattleState.TurnEnd;
+            OfficialRelicEffects.BeforePoisonTicks(this);
             MonsterEffects.BeforeStatusTicks(this);
             foreach (var action in _beforeTurnEndTicks) action();
             _beforeTurnEndTicks.Clear();
@@ -2278,6 +2286,7 @@ namespace DarkLegion.Core
             _activeBattleFloorDebuffs.Clear();
             _activeBossDebuffs.Clear();
             AttackBonuses.Clear();
+            OfficialRelicEffects.Clear(this);
             Triggers.ClearAllSubscriptions();
             // 독립 보스 필드 참조 정리. Enemies/Graveyard·Events·Outcome은 진단·결과 화면용으로 유지 (FIX-010-01).
             Field.ClearSessionBossReference();

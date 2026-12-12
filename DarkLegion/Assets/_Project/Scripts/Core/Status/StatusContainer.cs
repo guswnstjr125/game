@@ -115,10 +115,13 @@ namespace DarkLegion.Core
                 case StatusType.Shield:
                     AddShield(amount, context != null && context.State == BattleState.EnemyPhase);
                     Changed(type, before, before == 0 ? "New" : "Stack");
+                    if (context != null) OfficialRelicEffects.NoteShieldGrant(context, _owner);
                     return true;
                 case StatusType.Burn:
                 case StatusType.Poison:
                     int oldStacks = Stacks(type);
+                    if (type == StatusType.Poison && context != null)
+                        amount = OfficialRelicEffects.AdjustPoisonGrant(context, _owner, amount);
                     _values[type] = System.Math.Min(MaxDotStacks, oldStacks + amount);
                     Changed(type, before, before == 0 ? "New" : "Stack");
                     if (type == StatusType.Burn && _owner is RuntimeEnemy && _values[type] > oldStacks && context != null)
