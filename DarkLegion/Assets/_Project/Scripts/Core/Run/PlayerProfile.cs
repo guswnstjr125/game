@@ -1,0 +1,205 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
+
+namespace DarkLegion.Core
+{
+    /// <summary>클래스·난이도 조합의 정상 승리 기록 (`RD-13` §3 D02·§7). 영구 키는 클래스 ID와 난이도 정의 ID다.</summary>
+    public sealed class PlayerClassClearRecord
+    {
+        public string ClassId { get; }
+        public string DifficultyId { get; }
+        /// <summary>정상 승리 정산 횟수. 1 이상이면 해당 조합의 클리어다. 반복 승리는 횟수만 더하고 해금을 다시 만들지 않는다.</summary>
+        public int VictoryCount { get; }
+
+        internal PlayerClassClearRecord(string classId, string difficultyId, int victoryCount)
+        {
+            ClassId = classId;
+            DifficultyId = difficultyId;
+            VictoryCount = victoryCount;
+        }
+    }
+
+    /// <summary>
+    /// 영구 프로필의 불변 상태 (`RD-19` §4: 클래스 개방·클리어, NEU 달성 표시, 기본 난이도 기록, 정산 완료 기록).
+    /// 런 상태와 분리된다. 메타 재화·점수·영구 성장·카드/유물 해금은 없다 (RP-06-F91). 도전과제는 IMP-034B가 더한다.
+    /// </summary>
+    public sealed class PlayerProfileState
+    {
+        /// <summary>순차 해금 순서 (RP-06-F92, `RD-13` §2). 앞 클래스의 정상 승리가 다음 클래스를 연다.</summary>
+        internal static readonly string[] ClassUnlockOrder = { "NEC", "ELE", "BEA", "HOL" };
+        /// <summary>기본 4클래스 모두 클리어 시 조건 달성만 보존하는 클래스 (F50·F110, C03). MVP에서 시작은 거부된다.</summary>
+        internal const string NeuClassId = "NEU";
+        private static readonly string[] DisplayOrder = { "NEC", "ELE", "BEA", "HOL", NeuClassId };
+
+        private readonly HashSet<string> _unlocked;
+        private readonly Dictionary<(string ClassId, string DifficultyId), int> _clears;
+        private readonly Dictionary<RunSettlementKey, RunSettlementApplication> _applied;
+        private readonly Dictionary<string, RunSettlementKey> _appliedByRunId;
+
+        public IReadOnlyList<string> UnlockedClassIds { get; }
+        public IReadOnlyList<PlayerClassClearRecord> ClassClears { get; }
+        /// <summary>정상 승리 정산 수 (U13-5).</summary>
+        public int VictoryCount { get; }
+        /// <summary>정상 패배(HP 0·런 덱 0장) 정산 수 (U13-5).</summary>
+        public int DefeatCount { get; }
+        /// <summary>포기 정산 수 (U13-5).</summary>
+        public int ForfeitCount { get; }
+        /// <summary>마지막으로 반영한 정산의 런 ID. 없으면 null.</summary>
+        public string LastSettledRunId { get; }
+        /// <summary>프로필에 반영된 정산(정산 키) 수.</summary>
+        public int SettledRunCount => _applied.Count;
+        /// <summary>NEC·ELE·BEA·HOL 정상 클리어가 모두 확정돼 NEU 조건을 달성했다 (C03). 플레이 가능 여부와는 별개다.</summary>
+        public bool IsNeuConditionAchieved => _unlocked.Contains(NeuClassId);
+
+        internal PlayerProfileState(
+            HashSet<string> unlocked,
+            Dictionary<(string ClassId, string DifficultyId), int> clears,
+            int victories, int defeats, int forfeits,
+            Dictionary<RunSettlementKey, RunSettlementApplication> applied,
+            Dictionary<string, RunSettlementKey> appliedByRunId,
+            string lastSettledRunId)
+        {
+            _unlocked = unlocked;
+            _clears = clears;
+            _applied = applied;
+            _appliedByRunId = appliedByRunId;
+            VictoryCount = victories;
+            DefeatCount = defeats;
+            ForfeitCount = forfeits;
+            LastSettledRunId = lastSettledRunId;
+            UnlockedClassIds = Array.AsReadOnly(DisplayOrder.Where(unlocked.Contains).ToArray());
+            ClassClears = Array.AsReadOnly(clears
+                .OrderBy(c => Array.IndexOf(ClassUnlockOrder, c.Key.ClassId))
+                .ThenBy(c => c.Key.DifficultyId, StringComparer.Ordinal)
+                .Select(c => new PlayerClassClearRecord(c.Key.ClassId, c.Key.DifficultyId, c.Value))
+                .ToArray());
+        }
+
+        /// <summary>유효한 신규 프로필: NEC만 개방, 기록 없음 (`RD-13` C01).</summary>
+        internal static PlayerProfileState New() => new PlayerProfileState(
+            new HashSet<string>(StringComparer.Ordinal) { "NEC" },
+            new Dictionary<(string, string), int>(),
+            0, 0, 0,
+            new Dictionary<RunSettlementKey, RunSettlementApplication>(),
+            new Dictionary<string, RunSettlementKey>(StringComparer.Ordinal),
+            null);
+
+        public bool IsClassUnlocked(string classId) => classId != null && _unlocked.Contains(classId);
+
+        public int GetClearCount(string classId, string difficultyId) =>
+            classId != null && difficultyId != null && _clears.TryGetValue((classId, difficultyId), out int n) ? n : 0;
+
+        /// <summary>이 런 ID의 정산이 프로필에 반영됐다.</summary>
+        public bool IsRunSettled(string runId) => runId != null && _appliedByRunId.ContainsKey(runId);
+
+        internal bool TryGetApplied(RunSettlementKey key, out RunSettlementApplication applied)
+        {
+            applied = null;
+            return key != null && _applied.TryGetValue(key, out applied);
+        }
+
+        /// <summary>
+        /// 정산 대상 하나를 반영한 다음 상태를 만든다. 현재 상태는 바꾸지 않는다. 반영할 수 없으면 null.
+        /// </summary>
+        internal PlayerProfileState Apply(RunSettlementTarget target, out RunSettlementApplication application)
+        {
+            application = null;
+            var key = target.Key;
+            var diff = target.RecordDiff;
+            if (_appliedByRunId.ContainsKey(key.RunId)) return null; // 같은 런 ID의 다른 종료 (같은 키는 호출자가 먼저 처리)
+            if (diff == null || diff.Outcome == RunOutcome.InProgress) return null;
+            if (Array.IndexOf(ClassUnlockOrder, diff.ClassId) < 0 || string.IsNullOrWhiteSpace(diff.DifficultyId)) return null;
+
+            var unlocked = new HashSet<string>(_unlocked, StringComparer.Ordinal);
+            var clears = new Dictionary<(string, string), int>(_clears);
+            int victories = VictoryCount, defeats = DefeatCount, forfeits = ForfeitCount;
+            var newUnlocks = new List<string>();
+
+            switch (diff.Outcome)
+            {
+                case RunOutcome.Victory:
+                    victories++;
+                    var clearKey = (diff.ClassId, diff.DifficultyId);
+                    clears[clearKey] = clears.TryGetValue(clearKey, out int n) ? n + 1 : 1;
+                    int next = Array.IndexOf(ClassUnlockOrder, diff.ClassId) + 1;
+                    if (next < ClassUnlockOrder.Length && unlocked.Add(ClassUnlockOrder[next]))
+                        newUnlocks.Add(ClassUnlockOrder[next]);
+                    if (!unlocked.Contains(NeuClassId)
+                        && ClassUnlockOrder.All(c => clears.Keys.Any(k => k.Item1 == c)))
+                    {
+                        unlocked.Add(NeuClassId);
+                        newUnlocks.Add(NeuClassId);
+                    }
+                    break;
+                case RunOutcome.Defeat:
+                    defeats++;
+                    break;
+                case RunOutcome.Forfeit:
+                    forfeits++;
+                    break;
+            }
+
+            // 도전과제 평가는 IMP-034B. 여기서는 빈 목록을 둔다.
+            application = new RunSettlementApplication(newUnlocks, Array.Empty<string>());
+            var applied = new Dictionary<RunSettlementKey, RunSettlementApplication>(_applied) { [key] = application };
+            var byRunId = new Dictionary<string, RunSettlementKey>(_appliedByRunId, StringComparer.Ordinal) { [key.RunId] = key };
+            return new PlayerProfileState(unlocked, clears, victories, defeats, forfeits, applied, byRunId, key.RunId);
+        }
+    }
+
+    /// <summary>
+    /// 영구 프로필 (IMP-034A). 정상 정산의 기록·클래스 해금·정산 완료 키를 한 논리 경계에서 반영하는
+    /// <see cref="IRunSettlementProfile"/> 구현이다 (`RD-13` §5 S02, `RD-19` §7 SAVE-P2 3·4단계).
+    /// 새 상태를 만든 뒤 커밋 경계가 받아들일 때만 바꾸므로 실패하면 기록·해금·완료 키가 모두 그대로다.
+    /// 커밋 경계의 실제 파일 기록·복구는 IMP-048 책임이며 기본값은 메모리 반영이다.
+    /// </summary>
+    public sealed class PlayerProfile : IRunSettlementProfile
+    {
+        private readonly Func<PlayerProfileState, bool> _commit;
+
+        public PlayerProfileState State { get; private set; }
+
+        private PlayerProfile(PlayerProfileState state, Func<PlayerProfileState, bool> commit)
+        {
+            State = state;
+            _commit = commit;
+        }
+
+        /// <summary>
+        /// 유효한 신규 프로필 (NEC만 개방). <paramref name="commit"/>은 반영 후보 상태를 받아 영구 반영 성공 여부를 돌려주는 경계다(IMP-048).
+        /// 실패는 false로 알린다. 경계가 던진 예외는 상태를 바꾸지 않고 호출자에게 전달된다. 저장된 프로필의 복원 진입점은 IMP-048이 더한다.
+        /// 기존 저장의 읽기 실패나 레거시 MetaSave를 신규 프로필로 대체하지 않는다 (`RD-13` C01, `RD-19` §10).
+        /// </summary>
+        public static PlayerProfile New(Func<PlayerProfileState, bool> commit = null) => new PlayerProfile(PlayerProfileState.New(), commit);
+
+        public IReadOnlyList<string> UnlockedClassIds => State.UnlockedClassIds;
+        public IReadOnlyList<PlayerClassClearRecord> ClassClears => State.ClassClears;
+        public bool IsNeuConditionAchieved => State.IsNeuConditionAchieved;
+        public int VictoryCount => State.VictoryCount;
+        public int DefeatCount => State.DefeatCount;
+        public int ForfeitCount => State.ForfeitCount;
+        public string LastSettledRunId => State.LastSettledRunId;
+        public int SettledRunCount => State.SettledRunCount;
+        public bool IsClassUnlocked(string classId) => State.IsClassUnlocked(classId);
+        public int GetClearCount(string classId, string difficultyId) => State.GetClearCount(classId, difficultyId);
+        public bool IsRunSettled(string runId) => State.IsRunSettled(runId);
+
+        public bool TryGetApplied(RunSettlementKey key, out RunSettlementApplication applied) => State.TryGetApplied(key, out applied);
+
+        public bool TryApply(RunSettlementTarget target, out RunSettlementApplication applied)
+        {
+            applied = null;
+            if (target == null) return false;
+            var current = State;
+            if (current.TryGetApplied(target.Key, out applied)) return true; // 이미 반영: 최초 결과를 돌려준다
+            var candidate = current.Apply(target, out var application);
+            if (candidate == null) return false;
+            if (_commit != null && !_commit(candidate)) return false;
+            State = candidate;
+            applied = application;
+            return true;
+        }
+    }
+}
