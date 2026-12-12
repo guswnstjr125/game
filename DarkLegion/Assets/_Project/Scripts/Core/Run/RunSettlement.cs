@@ -17,8 +17,8 @@ namespace DarkLegion.Core
         RunNotEnded = 4,
         /// <summary>HP 0도 런 덱 0장 원인도 확인되지 않은 패배. 임의 분류하지 않는다 (IMP-033B).</summary>
         UnclassifiedDefeat = 5,
-        /// <summary>열린 활성 시간 구간을 닫을 시계가 없다.</summary>
-        ClockMissing = 6
+        /// <summary>활성 구간이 열려 있는데 종료 시각 기록이 없다. 정상 경로에서는 생기지 않으며, 시계를 읽지 않고 거부한다.</summary>
+        ActivePlayOpen = 6
     }
 
     /// <summary>
@@ -88,12 +88,13 @@ namespace DarkLegion.Core
     }
 
     /// <summary>
-    /// 런 종료 확정 (`RD-13` §4 E01~E03, §5 S01, IMP-033B 순서). 종료 확정 → <see cref="RunStatisticsFlow.EndActivePlay"/>(실제 종료 시각)
-    /// → <see cref="RunStatisticsFlow.TryCaptureResult"/>. 비상 중단·오류는 런을 끝내지 않으므로 확정하지 않는다.
+    /// 런 종료 확정 (`RD-13` §4 E01~E03, §5 S01, IMP-033B 순서). 결과가 정해진 순간(<see cref="RunState.Outcome"/>)에 기록된 종료 시각으로
+    /// 열린 활성 구간을 닫고(시계를 읽지 않음) <see cref="RunStatisticsFlow.TryCaptureResult"/>로 스냅샷을 고정한다.
+    /// 요청이 늦어도 종료 이후 시간은 더해지지 않는다 (PM-CHECK-01). 비상 중단·오류는 런을 끝내지 않으므로 확정하지 않는다.
     /// </summary>
     public static class RunEndFlow
     {
-        public static RunEndStatus TryConfirmEnd(RunState run, string expectedRunId, IRunPlayClock clock, out RunEndConfirmation end)
+        public static RunEndStatus TryConfirmEnd(RunState run, string expectedRunId, out RunEndConfirmation end)
         {
             end = null;
             if (run == null) return RunEndStatus.InvalidRun;
@@ -108,13 +109,7 @@ namespace DarkLegion.Core
             if (string.IsNullOrWhiteSpace(run.CurrentNodeId)) return RunEndStatus.InvalidRun; // 키를 만들 수 없으면 부작용 전에 거부
             if (!RunStatisticsFlow.TryClassifyDefeat(run, out _, out _)) return RunEndStatus.UnclassifiedDefeat;
 
-            var stats = run.Statistics;
-            if (!stats.IsSealed && stats.IsActivePlayOpen)
-            {
-                if (clock == null) return RunEndStatus.ClockMissing;
-                // 시계가 뒤로 가도 구간은 0으로 닫힌다 (IMP-033B). 그 외 실패는 위 검사로 배제된다.
-                RunStatisticsFlow.EndActivePlay(run, expectedRunId, clock);
-            }
+            if (!run.Statistics.IsSealed && !run.Statistics.TryCloseAtRecordedRunEnd()) return RunEndStatus.ActivePlayOpen;
 
             var captured = RunStatisticsFlow.TryCaptureResult(run, expectedRunId, out var snapshot);
             if (captured != RunResultSnapshotStatus.Captured && captured != RunResultSnapshotStatus.AlreadyCaptured)
@@ -289,15 +284,19 @@ namespace DarkLegion.Core
             if (ledger == null || run == null) return RunSettlementStatus.InvalidRequest;
             if (string.IsNullOrWhiteSpace(expectedRunId) || !string.Equals(run.RunId, expectedRunId, StringComparison.Ordinal))
                 return RunSettlementStatus.RunIdMismatch;
-            if (ledger.IsRunSettled(run.RunId)) return RunSettlementStatus.AlreadySettled;
+            if (run.EndConfirmation == null) return RunSettlementStatus.RunNotEnded;
+            var key = run.EndConfirmation.SettlementKey;
+            // 같은 런 ID라도 종료 확정(키)이 다르면 반복 요청이 아니다 (PM-CHECK-03). 키 판정은 TryComplete와 같다.
+            if (ledger.TryGetReceipt(run.RunId, out var receipt))
+                return receipt.Key.Equals(key) ? RunSettlementStatus.AlreadySettled : RunSettlementStatus.SettlementKeyMismatch;
             if (ledger.HasPendingSettlement)
             {
                 if (!string.Equals(ledger.PendingSettlementRunId, run.RunId, StringComparison.Ordinal))
                     return RunSettlementStatus.OtherSettlementPending;
+                if (!ledger.PendingTarget.Key.Equals(key)) return RunSettlementStatus.SettlementKeyMismatch;
                 target = ledger.PendingTarget;
                 return RunSettlementStatus.AlreadyPending;
             }
-            if (run.EndConfirmation == null) return RunSettlementStatus.RunNotEnded;
 
             target = new RunSettlementTarget(run, run.EndConfirmation);
             ledger.SetPending(target);

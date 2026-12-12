@@ -68,19 +68,20 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(RunFlow.TryCompleteNode(run, run.RunId, nodeId, out var result), result?.Status.ToString());
         }
 
-        private static RunState VictoryRun(string runId, FakeClock clock = null)
+        private static RunState VictoryRun(string runId, FakeClock clock = null, long finalNodeAt = 0)
         {
             var run = NewRun(runId);
             if (clock != null) Assert.AreEqual(RunPlayTimeStatus.Ok, RunStatisticsFlow.BeginActivePlay(run, run.RunId, clock));
+            if (clock != null && finalNodeAt > 0) clock.Now = finalNodeAt; // 최종 보스 노드 완료 시각
             int guard = 0;
             while (run.Outcome == RunOutcome.InProgress && guard++ < 60) ConfirmAndComplete(run);
             Assert.AreEqual(RunOutcome.Victory, run.Outcome);
             return run;
         }
 
-        private static RunEndConfirmation ConfirmEnd(RunState run, IRunPlayClock clock = null)
+        private static RunEndConfirmation ConfirmEnd(RunState run)
         {
-            Assert.AreEqual(RunEndStatus.Confirmed, RunEndFlow.TryConfirmEnd(run, run.RunId, clock, out var end));
+            Assert.AreEqual(RunEndStatus.Confirmed, RunEndFlow.TryConfirmEnd(run, run.RunId, out var end));
             Assert.IsNotNull(end);
             return end;
         }
@@ -117,9 +118,9 @@ namespace DarkLegion.Tests.EditMode
         public void A01_FinalBossVictory_IsConfirmedOnce_AndTimeIsFrozenAtTheEnd()
         {
             var clock = new FakeClock(1_000);
-            var run = VictoryRun("RUN-033A-WIN", clock);
-            clock.Now = 5_000; // 최종 보스 노드 완료 시각
-            var end = ConfirmEnd(run, clock);
+            var run = VictoryRun("RUN-033A-WIN", clock, 5_000);
+            clock.Now = 7_000; // 확정 요청은 종료 뒤
+            var end = ConfirmEnd(run);
             int reads = clock.Reads;
 
             Assert.AreEqual(RunOutcome.Victory, end.Outcome);
@@ -132,7 +133,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(RunDifficulty.NormalId, end.Snapshot.DifficultyId);
 
             clock.Now = 99_000; // 결과 조회까지의 지연
-            Assert.AreEqual(RunEndStatus.AlreadyConfirmed, RunEndFlow.TryConfirmEnd(run, run.RunId, clock, out var again));
+            Assert.AreEqual(RunEndStatus.AlreadyConfirmed, RunEndFlow.TryConfirmEnd(run, run.RunId, out var again));
             Assert.AreSame(end, again);
             Assert.AreEqual(reads, clock.Reads, "중복 종료는 시계를 다시 읽지 않는다");
             Assert.AreEqual(4_000L, again.Snapshot.ActivePlayMilliseconds);
@@ -183,10 +184,11 @@ namespace DarkLegion.Tests.EditMode
             int hpBefore = run.CurrentHp;
             ctx.Player.CurrentHP = 1;
             ctx.State = BattleState.PlayerPhase;
-            Assert.AreEqual(BattleAbandonStatus.Accepted, RunBattle.Forfeit(run, ctx));
             clock.Now = 700;
+            Assert.AreEqual(BattleAbandonStatus.Accepted, RunBattle.Forfeit(run, ctx));
+            clock.Now = 900; // 확정 요청 지연
 
-            var end = ConfirmEnd(run, clock);
+            var end = ConfirmEnd(run);
             Assert.AreEqual(RunOutcome.Forfeit, end.Outcome);
             Assert.AreEqual(1, end.Snapshot.EnemyKillCount);
             Assert.AreEqual(700L, end.Snapshot.ActivePlayMilliseconds);
@@ -200,7 +202,7 @@ namespace DarkLegion.Tests.EditMode
             var ctx = RunBattle.Start(run, _data);
             Emergency(ctx);
             Assert.AreEqual(RunOutcome.InProgress, run.Outcome, "비상 중단은 패배가 아니다");
-            Assert.AreEqual(RunEndStatus.RunNotEnded, RunEndFlow.TryConfirmEnd(run, run.RunId, null, out var end));
+            Assert.AreEqual(RunEndStatus.RunNotEnded, RunEndFlow.TryConfirmEnd(run, run.RunId, out var end));
             Assert.IsNull(end);
             Assert.IsNull(run.EndConfirmation);
 
@@ -218,28 +220,26 @@ namespace DarkLegion.Tests.EditMode
         public void A05_InvalidEndRequests_ChangeNothing()
         {
             var clock = new FakeClock(10);
-            Assert.AreEqual(RunEndStatus.InvalidRun, RunEndFlow.TryConfirmEnd(null, "X", clock, out _));
+            Assert.AreEqual(RunEndStatus.InvalidRun, RunEndFlow.TryConfirmEnd(null, "X", out _));
 
             var run = NewRun("RUN-033A-BAD");
             RunStatisticsFlow.BeginActivePlay(run, run.RunId, clock);
             RunFlow.Forfeit(run);
             clock.Now = 50;
-            Assert.AreEqual(RunEndStatus.RunIdMismatch, RunEndFlow.TryConfirmEnd(run, "RUN-OTHER", clock, out var e1));
+            Assert.AreEqual(RunEndStatus.RunIdMismatch, RunEndFlow.TryConfirmEnd(run, "RUN-OTHER", out var e1));
             Assert.IsNull(e1);
-            Assert.AreEqual(RunEndStatus.ClockMissing, RunEndFlow.TryConfirmEnd(run, run.RunId, null, out var e2));
-            Assert.IsNull(e2);
-            Assert.IsTrue(run.Statistics.IsActivePlayOpen);
             Assert.IsNull(run.EndConfirmation);
+            Assert.AreEqual(0L, run.Statistics.ActivePlayMilliseconds, "포기 순간(10) 고정, 확정 요청 시각(50) 무관");
             Assert.IsNull(run.ResultSnapshot);
 
             var odd = NewRun("RUN-033A-ODD");
             RunStatisticsFlow.BeginActivePlay(odd, odd.RunId, clock);
             odd.Outcome = RunOutcome.Defeat; // HP·덱 원인 없는 패배
             int reads = clock.Reads;
-            Assert.AreEqual(RunEndStatus.UnclassifiedDefeat, RunEndFlow.TryConfirmEnd(odd, odd.RunId, clock, out var e3));
+            Assert.AreEqual(RunEndStatus.UnclassifiedDefeat, RunEndFlow.TryConfirmEnd(odd, odd.RunId, out var e3));
             Assert.IsNull(e3);
-            Assert.AreEqual(reads, clock.Reads, "거부는 시간 구간을 닫지 않는다");
-            Assert.IsTrue(odd.Statistics.IsActivePlayOpen);
+            Assert.AreEqual(reads, clock.Reads, "거부는 시계를 읽지 않는다");
+            Assert.IsFalse(odd.Statistics.IsSealed);
             Assert.IsNull(odd.ResultSnapshot);
         }
 
@@ -276,7 +276,7 @@ namespace DarkLegion.Tests.EditMode
             RunStatisticsFlow.BeginActivePlay(run, run.RunId, clock);
             clock.Now = 450;
             RunFlow.Forfeit(run);
-            var end = ConfirmEnd(run, clock);
+            var end = ConfirmEnd(run);
             clock.Now = 10_000;
             Assert.AreEqual(250L, end.Snapshot.ActivePlayMilliseconds);
             Assert.AreEqual(RunPlayTimeStatus.Sealed, RunStatisticsFlow.EndActivePlay(run, run.RunId, clock), "이미 닫힌 구간 중복 종료 없음");
@@ -488,6 +488,190 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(RunStartStatus.RunIdInUse, ClassSelectionFlow.CheckStart("RUN-OLD", "NEC", RunStartProfile.FromMeta(meta, null, ledger)));
             Assert.AreEqual(RunStartStatus.ClassLocked, ClassSelectionFlow.CheckStart("R", "ELE", RunStartProfile.FromMeta(meta, null, ledger)));
             Assert.AreEqual(RunStartStatus.Started, ClassSelectionFlow.CheckStart("R", "NEC", RunStartProfile.FromMeta(meta)));
+        }
+        // ========== PM-CHECK-01: 실제 종료 시각 고정 (U13-8 결과·오류 대기 제외) ==========
+
+        private static RunState Timed(string runId, FakeClock clock)
+        {
+            var run = NewRun(runId);
+            Assert.AreEqual(RunPlayTimeStatus.Ok, RunStatisticsFlow.BeginActivePlay(run, run.RunId, clock));
+            return run;
+        }
+
+        private static void AssertFrozenAt(RunState run, FakeClock clock, long expected)
+        {
+            clock.Now = 15_000; // 결과 확정 요청은 실제 종료 5초 뒤
+            Assert.AreEqual(expected, run.Statistics.PeekActivePlayMilliseconds(clock), "종료 뒤 시간은 조회에도 더하지 않는다");
+            var end = ConfirmEnd(run);
+            Assert.IsFalse(run.Statistics.IsActivePlayOpen);
+            Assert.AreEqual(expected, end.Snapshot.ActivePlayMilliseconds);
+            clock.Now = 60_000; // 결과 화면 재조회 지연
+            Assert.AreEqual(RunEndStatus.AlreadyConfirmed, RunEndFlow.TryConfirmEnd(run, run.RunId, out var again));
+            Assert.AreEqual(expected, again.Snapshot.ActivePlayMilliseconds);
+        }
+
+        [Test]
+        public void PM01_Victory_TimeStopsAtTheFinalNode_NotAtTheConfirmRequest()
+        {
+            var clock = new FakeClock(0);
+            var run = Timed("RUN-033A-PM01-WIN", clock);
+            clock.Now = 10_000;
+            int guard = 0;
+            while (run.Outcome == RunOutcome.InProgress && guard++ < 60) ConfirmAndComplete(run);
+            Assert.AreEqual(RunOutcome.Victory, run.Outcome);
+            AssertFrozenAt(run, clock, 10_000);
+        }
+
+        [Test]
+        public void PM01_HpZeroDefeat_TimeStopsAtTheBattleSettlement()
+        {
+            var clock = new FakeClock(0);
+            var run = Timed("RUN-033A-PM01-HP0", clock);
+            var ctx = RunBattle.Start(run, _data);
+            ctx.Player.CurrentHP = 1;
+            ctx.ExecuteJudgment(new JudgmentInputRecord("Imp033aPm01Die", ctx.Player.EntityId),
+                c => c.Queue.EnqueueMain(new DamageAction { Source = c.Enemies.First(), Target = c.Player, BaseDamage = 9999, IgnoreShield = true, IgnoreDefense = true }),
+                JudgmentInputKind.System);
+            clock.Now = 10_000;
+            RunBattle.Finish(run, ctx);
+            Assert.AreEqual(RunOutcome.Defeat, run.Outcome);
+            AssertFrozenAt(run, clock, 10_000);
+        }
+
+        [Test]
+        public void PM01_EmptyDeckDefeat_TimeStopsAtTheRemoval()
+        {
+            var clock = new FakeClock(0);
+            var run = Timed("RUN-033A-PM01-DECK0", clock);
+            clock.Now = 10_000;
+            run.RecordEmptyDeckDefeat("SHOP:F1-N1:REMOVE");
+            AssertFrozenAt(run, clock, 10_000);
+        }
+
+        [Test]
+        public void PM01_Forfeit_TimeStopsAtTheForfeit_AndAPausedForfeitAddsNothing()
+        {
+            var clock = new FakeClock(0);
+            var run = Timed("RUN-033A-PM01-QUIT", clock);
+            var ctx = RunBattle.Start(run, _data);
+            ctx.State = BattleState.PlayerPhase;
+            clock.Now = 10_000;
+            Assert.AreEqual(BattleAbandonStatus.Accepted, RunBattle.Forfeit(run, ctx));
+            AssertFrozenAt(run, clock, 10_000);
+
+            var paused = Timed("RUN-033A-PM01-PAUSED", clock = new FakeClock(0));
+            clock.Now = 4_000;
+            RunStatisticsFlow.EndActivePlay(paused, paused.RunId, clock); // 포기 확인 메뉴(제외 구간)
+            clock.Now = 10_000;
+            RunFlow.Forfeit(paused);
+            AssertFrozenAt(paused, clock, 4_000);
+        }
+
+        // ========== PM-CHECK-02: 이미 만든 시작 프로필의 재사용 ==========
+
+        [Test]
+        public void PM02_AProfileCreatedBeforeThePendingSettlement_StillBlocksTheNewRun()
+        {
+            var meta = MetaSaveDTO.New();
+            var ledger = new RunSettlementLedger();
+            var early = RunStartProfile.FromMeta(meta, null, ledger); // 정산 대기 없음
+            Assert.IsFalse(early.HasPendingSettlement);
+
+            var run = NewRun("RUN-033A-PM02");
+            RunFlow.Forfeit(run);
+            var end = ConfirmEnd(run);
+            Begin(ledger, run);
+
+            Assert.IsTrue(early.HasPendingSettlement);
+            Assert.AreEqual(run.RunId, early.PendingSettlementRunId);
+            var blocked = ClassSelectionFlow.TryStartNewRun("RUN-NEXT", 1, "NEC", early);
+            Assert.AreEqual(RunStartStatus.PendingSettlement, blocked.Status);
+            Assert.IsNull(blocked.Run);
+
+            var profile = new FakeProfile { FailNext = 1 };
+            RunSettlementFlow.TryComplete(ledger, profile, end.SettlementKey, out _);
+            Assert.AreEqual(RunStartStatus.PendingSettlement, ClassSelectionFlow.CheckStart("RUN-NEXT", "NEC", early), "실패 뒤에도 차단");
+            Assert.AreEqual(RunSettlementStatus.Settled, RunSettlementFlow.TryComplete(ledger, profile, end.SettlementKey, out _));
+
+            Assert.AreEqual(RunStartStatus.Started, ClassSelectionFlow.CheckStart("RUN-NEXT", "NEC", early));
+            Assert.AreEqual(RunStartStatus.RunIdInUse, ClassSelectionFlow.CheckStart(run.RunId, "NEC", early));
+            Assert.AreEqual(run.RunId, early.LastSettledRunId);
+            Assert.IsNull(meta.LastSettledRunId, "프로필 원본은 바꾸지 않는다 (파일 반영은 IMP-048)");
+            CollectionAssert.AreEqual(new[] { "NEC" }.Where(c => early.IsClassUnlocked(c)).ToArray(), new[] { "NEC" }, "해금 스냅샷 유지");
+        }
+
+        [Test]
+        public void PM02_SlotAndLedgerPending_TogetherKeepBlocking()
+        {
+            var meta = MetaSaveDTO.New();
+            var ledger = new RunSettlementLedger();
+            var run = NewRun("RUN-033A-PM02-LEDGER");
+            RunFlow.Forfeit(run);
+            var end = ConfirmEnd(run);
+            Begin(ledger, run);
+            var slot = new SaveData { RunId = "RUN-SLOT", Phase = RunSavePhase.SettlementPending };
+            var profile = RunStartProfile.FromMeta(meta, slot, ledger);
+            Assert.AreEqual("RUN-SLOT", profile.PendingSettlementRunId, "슬롯 대기가 우선 표시");
+            RunSettlementFlow.TryComplete(ledger, new FakeProfile(), end.SettlementKey, out _);
+            Assert.AreEqual(RunStartStatus.PendingSettlement, ClassSelectionFlow.CheckStart("RUN-NEXT", "NEC", profile), "장부 정산이 끝나도 슬롯 대기는 차단");
+        }
+
+        // ========== PM-CHECK-03: 같은 런 ID의 다른 종료 확정 ==========
+
+        private static RunState EndedAt(string runId, int completedNodes, bool emptyDeck)
+        {
+            var run = NewRun(runId, 77);
+            for (int i = 0; i < completedNodes; i++) ConfirmAndComplete(run);
+            if (emptyDeck) run.RecordEmptyDeckDefeat("SHOP:" + run.CurrentNodeId + ":REMOVE");
+            else RunFlow.Forfeit(run);
+            ConfirmEnd(run);
+            return run;
+        }
+
+        [Test]
+        public void PM03_PendingSettlement_RejectsTheSameRunIdWithAnotherEnd_OrNoEnd()
+        {
+            var a = EndedAt("RUN-033A-PM03", 0, false);
+            var ledger = new RunSettlementLedger();
+            var target = Begin(ledger, a);
+
+            Assert.AreEqual(RunSettlementStatus.AlreadyPending, RunSettlementFlow.TryBegin(ledger, EndedAt("RUN-033A-PM03", 0, false), "RUN-033A-PM03", out var same));
+            Assert.AreSame(target, same, "같은 런·유형·노드는 정상 반복");
+
+            foreach (var other in new[] { EndedAt("RUN-033A-PM03", 0, true), EndedAt("RUN-033A-PM03", 1, false) })
+            {
+                Assert.AreEqual(RunSettlementStatus.SettlementKeyMismatch, RunSettlementFlow.TryBegin(ledger, other, other.RunId, out var t));
+                Assert.IsNull(t);
+            }
+            var unended = NewRun("RUN-033A-PM03", 5);
+            Assert.AreEqual(RunSettlementStatus.RunNotEnded, RunSettlementFlow.TryBegin(ledger, unended, unended.RunId, out var u));
+            Assert.IsNull(u);
+            Assert.AreSame(target, ledger.PendingTarget, "기존 정산 대상 불변");
+        }
+
+        [Test]
+        public void PM03_SettledRun_RejectsTheSameRunIdWithAnotherEnd_AndKeepsTheReceipt()
+        {
+            var a = EndedAt("RUN-033A-PM03S", 0, false);
+            var ledger = new RunSettlementLedger();
+            Begin(ledger, a);
+            var profile = new FakeProfile { UnlocksToGrant = new[] { "CLASS.ELE" } };
+            RunSettlementFlow.TryComplete(ledger, profile, a.EndConfirmation.SettlementKey, out var receipt);
+
+            Assert.AreEqual(RunSettlementStatus.AlreadySettled, RunSettlementFlow.TryBegin(ledger, EndedAt("RUN-033A-PM03S", 0, false), "RUN-033A-PM03S", out _));
+            var other = EndedAt("RUN-033A-PM03S", 0, true);
+            Assert.AreEqual(RunSettlementStatus.SettlementKeyMismatch, RunSettlementFlow.TryBegin(ledger, other, other.RunId, out var t));
+            Assert.IsNull(t);
+            Assert.AreEqual(RunSettlementStatus.SettlementKeyMismatch, RunSettlementFlow.TryComplete(ledger, profile, other.EndConfirmation.SettlementKey, out var r));
+            Assert.IsNull(r);
+            var unended = NewRun("RUN-033A-PM03S", 5);
+            Assert.AreEqual(RunSettlementStatus.RunNotEnded, RunSettlementFlow.TryBegin(ledger, unended, unended.RunId, out _));
+
+            Assert.IsTrue(ledger.TryGetReceipt("RUN-033A-PM03S", out var kept));
+            Assert.AreSame(receipt, kept);
+            CollectionAssert.AreEqual(new[] { "CLASS.ELE" }, kept.NewUnlockIds.ToArray());
+            Assert.AreEqual(1, profile.ApplyCalls);
+            Assert.IsFalse(ledger.HasPendingSettlement);
         }
     }
 }

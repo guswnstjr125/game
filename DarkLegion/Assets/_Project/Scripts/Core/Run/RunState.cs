@@ -129,7 +129,22 @@ namespace DarkLegion.Core
         public Dictionary<string, string> NodeEventIds = new Dictionary<string, string>();
         /// <summary>공식 이벤트 고정 후보와 선택 상태. 저장 스키마에는 넣지 않는다.</summary>
         internal OfficialEventBook OfficialEvents;
-        public RunOutcome Outcome = RunOutcome.InProgress;
+        private RunOutcome _outcome = RunOutcome.InProgress;
+
+        /// <summary>
+        /// 런 결과. 진행 중에서 종료 결과로 바뀌는 순간의 시각을 활성 플레이 통계에 기록해 실제 종료 시각에 시간을 고정한다
+        /// (IMP-033A PM-CHECK-01, `RD-13` U13-8). 결과 확정·정산은 <see cref="RunEndFlow"/>가 한다.
+        /// </summary>
+        public RunOutcome Outcome
+        {
+            get => _outcome;
+            set
+            {
+                bool ending = _outcome == RunOutcome.InProgress && value != RunOutcome.InProgress;
+                _outcome = value;
+                if (ending) Statistics.RecordRunEnd();
+            }
+        }
         /// <summary>런 단위 공식 통계·플레이 시간 (`RD-13` §6, IMP-033B). 변경은 <see cref="RunStatisticsFlow"/>만 한다.</summary>
         public RunStatistics Statistics { get; } = new RunStatistics();
         /// <summary>런 시작 때 고정한 난이도 정의 ID. MVP는 기본 난이도 하나다 (`RD-13` D01·D02, IMP-033B A-03).</summary>
