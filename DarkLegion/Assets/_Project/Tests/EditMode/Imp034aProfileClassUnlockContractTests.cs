@@ -334,5 +334,157 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(10, ele.Run.Deck.Count);
             Assert.AreEqual(RunDifficulty.NormalId, ele.Run.DifficultyId);
         }
+        // ========== PM-CHECK-01: 이 프로필에서 잠긴 클래스의 정산 (F92, C01·C02, SAVE-P2 불일치 → 지급 없음) ==========
+
+        /// <summary>다른 프로필·레거시 메타 경로로 시작한 런. 이 프로필의 개방 자격 없이 만들어진 실제 정산 대상이다.</summary>
+        private static RunState StartElsewhere(string classId, string runId)
+        {
+            var meta = MetaSaveDTO.New();
+            meta.UnlockedClasses.AddRange(new[] { "ELE", "BEA", "HOL" });
+            var start = ClassSelectionFlow.TryStartNewRun(runId, 3402, classId, RunStartProfile.FromMeta(meta));
+            Assert.IsTrue(start.Started, classId + ": " + start.Status);
+            start.Run.TutorialEnabled = false;
+            return start.Run;
+        }
+
+        [Test]
+        public void PM01_LockedClassVictories_FromAnotherProfile_AreRefused_WithoutAnyChange()
+        {
+            foreach (var cls in new[] { "ELE", "BEA", "HOL" })
+            {
+                var profile = PlayerProfile.New();
+                var run = StartElsewhere(cls, "RUN-034A-PM01-" + cls);
+                int guard = 0;
+                while (run.Outcome == RunOutcome.InProgress && guard++ < 60) ConfirmAndComplete(run);
+                Assert.AreEqual(RunOutcome.Victory, run.Outcome);
+                RunEndFlow.TryConfirmEnd(run, run.RunId, out var end);
+                var ledger = new RunSettlementLedger();
+                RunSettlementFlow.TryBegin(ledger, run, run.RunId, out var target);
+                string before = Snapshot(profile);
+
+                Assert.AreEqual(RunSettlementStatus.ProfileApplyFailed, RunSettlementFlow.TryComplete(ledger, profile, end.SettlementKey, out var receipt), cls);
+                Assert.IsNull(receipt);
+                Assert.AreEqual(before, Snapshot(profile), cls + ": 해금·클리어·누계·완료 키·마지막 정산 런 ID 불변");
+                Assert.IsFalse(profile.TryGetApplied(end.SettlementKey, out _));
+                Assert.AreSame(target, ledger.PendingTarget, "미완료 정산 대상 유지");
+            }
+        }
+
+        [Test]
+        public void PM01_LockedClassDefeatAndForfeit_AreRefused_WhileUnlockedClassesStillSettle()
+        {
+            var profile = PlayerProfile.New();
+            var lost = StartElsewhere("ELE", "RUN-034A-PM01-LOST");
+            lost.RecordEmptyDeckDefeat("SHOP:F1-N1:REMOVE");
+            var quit = StartElsewhere("BEA", "RUN-034A-PM01-QUIT");
+            RunFlow.Forfeit(quit);
+            string before = Snapshot(profile);
+            Assert.IsFalse(profile.TryApply(Target(lost), out var a1));
+            Assert.IsFalse(profile.TryApply(Target(quit), out var a2));
+            Assert.IsNull(a1);
+            Assert.IsNull(a2);
+            Assert.AreEqual(before, Snapshot(profile));
+
+            // 공식 순차 경로는 그대로 허용된다
+            CollectionAssert.AreEqual(new[] { "ELE" }, Settle(profile, Win(profile, "NEC", "RUN-034A-PM01-NEC")).NewUnlockIds.ToArray());
+            CollectionAssert.AreEqual(new[] { "BEA" }, Settle(profile, Win(profile, "ELE", "RUN-034A-PM01-ELE")).NewUnlockIds.ToArray());
+        }
+
+        // ========== PM-CHECK-03: 커밋 경계 예외·재진입 (S02, SAVE-P2) ==========
+
+        [Test]
+        public void PM03_CommitException_LeavesEverythingIntact_AndTheSameKeyRetriesOnce()
+        {
+            int calls = 0;
+            PlayerProfile profile = null;
+            profile = PlayerProfile.New(candidate =>
+            {
+                if (++calls == 1) throw new InvalidOperationException("Imp034a commit failure");
+                return true;
+            });
+            var run = Win(profile, "NEC", "RUN-034A-PM03-EX");
+            RunEndFlow.TryConfirmEnd(run, run.RunId, out var end);
+            var ledger = new RunSettlementLedger();
+            RunSettlementFlow.TryBegin(ledger, run, run.RunId, out var target);
+            string before = Snapshot(profile);
+
+            Assert.Throws<InvalidOperationException>(() => RunSettlementFlow.TryComplete(ledger, profile, end.SettlementKey, out _));
+            Assert.AreEqual(before, Snapshot(profile));
+            Assert.IsFalse(profile.TryGetApplied(end.SettlementKey, out _));
+            Assert.AreSame(target, ledger.PendingTarget);
+            Assert.IsFalse(ledger.TryGetReceipt(run.RunId, out _));
+            Assert.AreEqual(RunStartStatus.PendingSettlement, ClassSelectionFlow.CheckStart("RUN-NEXT", "NEC", RunStartProfile.FromProfile(profile, null, ledger)));
+
+            Assert.AreEqual(RunSettlementStatus.Settled, RunSettlementFlow.TryComplete(ledger, profile, end.SettlementKey, out var receipt));
+            CollectionAssert.AreEqual(new[] { "ELE" }, receipt.NewUnlockIds.ToArray());
+            Assert.AreEqual(1, profile.VictoryCount);
+            Assert.AreEqual(1, profile.GetClearCount("NEC", RunDifficulty.NormalId));
+        }
+
+        [Test]
+        public void PM03_ReentrantApplyDuringCommit_IsRefused_SoNoSettlementIsLostOrDoubled()
+        {
+            PlayerProfile profile = null;
+            RunSettlementTarget outer = null, other = null, sameRunOtherEnd = null;
+            var inner = new List<bool>();
+            int depth = 0, observedVictories = -1;
+            profile = PlayerProfile.New(candidate =>
+            {
+                if (++depth > 3) return false; // 제한된 콜백: 무한 재귀 방지
+                if (depth == 1)
+                {
+                    observedVictories = profile.VictoryCount; // 커밋 중 조회 허용 (반영 전 값)
+                    inner.Add(profile.TryApply(outer, out _));
+                    inner.Add(profile.TryApply(other, out _));
+                    inner.Add(profile.TryApply(sameRunOtherEnd, out _));
+                }
+                return true;
+            });
+            outer = Target(Win(profile, "NEC", "RUN-034A-PM03-OUT"));
+            var otherRun = Start(profile, "NEC", "RUN-034A-PM03-OTHER");
+            RunFlow.Forfeit(otherRun);
+            other = Target(otherRun);
+            var conflictRun = ClassSelectionFlow.TryStartNewRun("RUN-034A-PM03-OUT", 7, "NEC", RunStartProfile.FromMeta(MetaSaveDTO.New())).Run;
+            RunFlow.Forfeit(conflictRun);
+            sameRunOtherEnd = Target(conflictRun);
+
+            Assert.IsTrue(profile.TryApply(outer, out var applied));
+            CollectionAssert.AreEqual(new[] { false, false, false }, inner.ToArray(), "커밋 중 재진입 반영은 거부");
+            Assert.AreEqual(0, observedVictories);
+            Assert.AreEqual(1, profile.SettledRunCount);
+            Assert.AreEqual(1, profile.VictoryCount);
+            Assert.AreEqual(0, profile.ForfeitCount);
+            Assert.IsTrue(profile.TryGetApplied(outer.Key, out var stored));
+            Assert.AreSame(applied, stored);
+
+            depth = 10; // 이후 커밋은 콜백이 거부 → 보호 해제 뒤 실패 처리 확인
+            Assert.IsFalse(profile.TryApply(other, out _));
+            depth = 1; // 정상 커밋
+            Assert.IsTrue(profile.TryApply(other, out _), "보호 상태가 풀려 다음 정산이 가능하다");
+            Assert.AreEqual(1, profile.ForfeitCount);
+            Assert.AreEqual(2, profile.SettledRunCount);
+        }
+
+        [Test]
+        public void PM03_CommitFailureInsideTheCallback_AfterAnInnerAttempt_LeavesNoPartialState()
+        {
+            PlayerProfile profile = null;
+            RunSettlementTarget outer = null, other = null;
+            bool inside = false;
+            profile = PlayerProfile.New(candidate =>
+            {
+                if (inside) return true;
+                inside = true;
+                try { profile.TryApply(other, out _); } finally { inside = false; }
+                throw new InvalidOperationException("outer commit failure");
+            });
+            outer = Target(Win(profile, "NEC", "RUN-034A-PM03-F1"));
+            var otherRun = Start(profile, "NEC", "RUN-034A-PM03-F2");
+            RunFlow.Forfeit(otherRun);
+            other = Target(otherRun);
+            string before = Snapshot(profile);
+            Assert.Throws<InvalidOperationException>(() => profile.TryApply(outer, out _));
+            Assert.AreEqual(before, Snapshot(profile), "내부 시도·외부 실패 뒤 부분 상태 없음");
+        }
     }
 }

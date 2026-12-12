@@ -111,6 +111,9 @@ namespace DarkLegion.Core
             if (_appliedByRunId.ContainsKey(key.RunId)) return null; // 같은 런 ID의 다른 종료 (같은 키는 호출자가 먼저 처리)
             if (diff == null || diff.Outcome == RunOutcome.InProgress) return null;
             if (Array.IndexOf(ClassUnlockOrder, diff.ClassId) < 0 || string.IsNullOrWhiteSpace(diff.DifficultyId)) return null;
+            // 이 프로필에서 개방되지 않은 클래스의 런(다른 프로필·레거시 경로)은 반영하지 않는다.
+            // 순차 해금(F92)을 건너뛰지 못하게 하며, 불일치는 지급 없이 실패다 (`RD-13` C01, `RD-19` §7 SAVE-P2). (PM-CHECK-01)
+            if (!_unlocked.Contains(diff.ClassId)) return null;
 
             var unlocked = new HashSet<string>(_unlocked, StringComparer.Ordinal);
             var clears = new Dictionary<(string, string), int>(_clears);
@@ -158,6 +161,7 @@ namespace DarkLegion.Core
     public sealed class PlayerProfile : IRunSettlementProfile
     {
         private readonly Func<PlayerProfileState, bool> _commit;
+        private bool _committing;
 
         public PlayerProfileState State { get; private set; }
 
@@ -194,9 +198,19 @@ namespace DarkLegion.Core
             if (target == null) return false;
             var current = State;
             if (current.TryGetApplied(target.Key, out applied)) return true; // 이미 반영: 최초 결과를 돌려준다
+            // 커밋 경계 안에서의 재진입 반영은 거부한다. 바깥 후보가 안쪽 결과를 덮어쓰거나 바깥 실패 뒤 일부만 남는 것을 막는다.
+            // 조회는 막지 않으며, 보호는 커밋이 끝나면(예외 포함) 풀린다. (PM-CHECK-03)
+            if (_committing) return false;
             var candidate = current.Apply(target, out var application);
             if (candidate == null) return false;
-            if (_commit != null && !_commit(candidate)) return false;
+            if (_commit != null)
+            {
+                bool committed;
+                _committing = true;
+                try { committed = _commit(candidate); }
+                finally { _committing = false; }
+                if (!committed) return false;
+            }
             State = candidate;
             applied = application;
             return true;
