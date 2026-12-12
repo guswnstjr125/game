@@ -179,7 +179,7 @@ namespace DarkLegion.Core
         /// </summary>
         public static bool Confirm(RunState run, PendingReward reward, int? cardIndex, int? relicIndex)
         {
-            if (reward == null || reward.Confirmed) return false;
+            if (run == null || run.Outcome != RunOutcome.InProgress || reward == null || reward.Confirmed) return false;
             if (cardIndex.HasValue && (cardIndex < 0 || cardIndex >= reward.CardChoices.Count)) return false;
             if (reward.RelicChoices.Count > 0)
             {
@@ -187,9 +187,30 @@ namespace DarkLegion.Core
             }
             else if (relicIndex.HasValue) return false;
 
+            string eliteRelic = relicIndex.HasValue ? reward.RelicChoices[relicIndex.Value] : null;
+            string eliteGrantKey = $"Reward:{reward.NodeId}:Elite";
+            if (eliteRelic != null && !RelicAcquisition.CanAcquireForProductPath(run, eliteRelic, RelicAcquireChannel.EliteReward, eliteGrantKey, out _))
+                return false;
+
+            bool grantAutoRelic = false;
+            string bossGrantKey = $"Reward:{reward.NodeId}:Boss";
+            if (!string.IsNullOrEmpty(reward.AutoRelic))
+            {
+                if (RelicAcquisition.CanAcquireForProductPath(run, reward.AutoRelic, RelicAcquireChannel.BossReward, bossGrantKey, out var autoStatus))
+                {
+                    grantAutoRelic = !string.Equals(eliteRelic, reward.AutoRelic, System.StringComparison.Ordinal);
+                }
+                else if (autoStatus != RelicAcquireStatus.AlreadyOwned)
+                {
+                    return false;
+                }
+            }
+
             run.Gold += reward.Gold;
-            if (relicIndex.HasValue) run.Relics.Add(reward.RelicChoices[relicIndex.Value]);
-            if (!string.IsNullOrEmpty(reward.AutoRelic) && !run.Relics.Contains(reward.AutoRelic)) run.Relics.Add(reward.AutoRelic);
+            if (eliteRelic != null)
+                RelicAcquisition.TryAcquireForProductPath(run, eliteRelic, RelicAcquireChannel.EliteReward, eliteGrantKey, out _, out _);
+            if (grantAutoRelic)
+                RelicAcquisition.TryAcquireForProductPath(run, reward.AutoRelic, RelicAcquireChannel.BossReward, bossGrantKey, out _, out _);
             if (cardIndex.HasValue) run.AddCard(reward.CardChoices[cardIndex.Value]);
             reward.Confirmed = true;
             return true;

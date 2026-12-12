@@ -158,8 +158,8 @@ namespace DarkLegion.Core
                     run.AddCard(offer.Id);
                     break;
                 case ShopItemKind.Relic:
-                    if (run.Relics.Contains(offer.Id)) return false;
-                    run.Relics.Add(offer.Id);
+                    if (!RelicAcquisition.TryAcquireForProductPath(run, offer.Id, RelicAcquireChannel.Shop, $"Shop:{run.CurrentNodeId}:Slot{slot}:{offer.Id}", out _, out _))
+                        return false;
                     run.Shop.StockIds[slot] = offer.Id;
                     break;
                 case ShopItemKind.Consumable:

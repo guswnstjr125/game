@@ -337,6 +337,20 @@ namespace DarkLegion.Core
                 if (upgrade == null || upgrade == sacrifice || !RunDeckRules.IsUpgradable(upgrade, data.Cards)) return false;
             }
 
+            string choiceRelic = o.RelicChoices.Count > 0 ? o.RelicChoices[choice.RelicIndex.Value] : null;
+            string choiceGrantKey = $"Event:{o.NodeId}:{o.EventId}:Choice";
+            if (choiceRelic != null && !RelicAcquisition.CanAcquireForProductPath(run, choiceRelic, RelicAcquireChannel.Event, choiceGrantKey, out _))
+                return false;
+
+            string autoRelic = !string.IsNullOrEmpty(o.AutoRelic) ? o.AutoRelic : null;
+            string autoGrantKey = $"Event:{o.NodeId}:{o.EventId}:Auto";
+            if (autoRelic != null)
+            {
+                if (string.Equals(choiceRelic, autoRelic, System.StringComparison.Ordinal)) return false;
+                if (!RelicAcquisition.CanAcquireForProductPath(run, autoRelic, RelicAcquireChannel.Event, autoGrantKey, out _))
+                    return false;
+            }
+
             if (sacrifice != null) run.RemoveCard(sacrifice); // 전투 희생 트리거 없음 (D-68)
             if (o.RandomUpgradeAfterSacrifice)
             {
@@ -354,8 +368,10 @@ namespace DarkLegion.Core
             else if (o.HpDelta < 0) run.CurrentHp += o.HpDelta;
             run.Gold += o.GoldDelta;
             foreach (var curse in o.CursesToAdd) run.AddCard(curse);
-            if (o.RelicChoices.Count > 0) run.Relics.Add(o.RelicChoices[choice.RelicIndex.Value]);
-            if (!string.IsNullOrEmpty(o.AutoRelic) && !run.Relics.Contains(o.AutoRelic)) run.Relics.Add(o.AutoRelic);
+            if (choiceRelic != null)
+                RelicAcquisition.TryAcquireForProductPath(run, choiceRelic, RelicAcquireChannel.Event, choiceGrantKey, out _, out _);
+            if (autoRelic != null)
+                RelicAcquisition.TryAcquireForProductPath(run, autoRelic, RelicAcquireChannel.Event, autoGrantKey, out _, out _);
             if (o.CardChoices.Count > 0)
             {
                 if (!o.CardChooseOne) run.AddCard(o.CardChoices[0]);
