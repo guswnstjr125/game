@@ -312,7 +312,9 @@ namespace DarkLegion.Core
 
         public static DataSheet FromJson(string name, string json)
         {
-            if (!(Json.Parse(json) is Dictionary<string, object> root) || !(root.TryGetValue("rows", out var rowsObj) && rowsObj is List<object> rows))
+            bool typedEffects = name == SchemaTableNames.EffectDef;
+            object parsed = typedEffects ? Json.ParseExactIntegers(json) : Json.Parse(json);
+            if (!(parsed is Dictionary<string, object> root) || !(root.TryGetValue("rows", out var rowsObj) && rowsObj is List<object> rows))
             {
                 throw new System.FormatException($"{name}: expected {{\"source\", \"rows\"}}");
             }
@@ -324,6 +326,12 @@ namespace DarkLegion.Core
             foreach (var r in rows)
             {
                 if (!(r is Dictionary<string, object> d)) throw new System.FormatException($"{name}: row is not an object");
+                if (typedEffects)
+                {
+                    // 기존 행의 스칼라 수치 계약은 유지하고 branches 내부에서 정수 토큰과 실수 토큰을 구분한다.
+                    foreach (string key in new List<string>(d.Keys))
+                        if (d[key] is long integer) d[key] = (double)integer;
+                }
                 list.Add(new DataRow(d));
             }
             return new DataSheet(name, root.TryGetValue("source", out var s) ? s as string : "", list);

@@ -316,6 +316,8 @@ namespace DarkLegion.Core
         {
             switch (kind)
             {
+                case StaticContentKind.EvolutionPath:
+                    return ResolveRowOwnerDomain(SchemaTableNames.EvolutionPathDef, targetId) ?? "external-domain";
                 case StaticContentKind.Class:
                     return "classes.xlsx";
                 case StaticContentKind.Status:
@@ -427,7 +429,11 @@ namespace DarkLegion.Core
                             continue;
                         }
 
-                        string expectedOwner = ResolveRowOwnerDomain(table, id);
+                        if (table != SchemaTableNames.EffectDef && row.ContainsColumn("branches"))
+                        errors.Add(new DataValidationError(table, id, "branches", SchemaErrorKind.RuleInvariantViolation,
+                            "", "branches는 Composite EffectDef 전용 필드입니다."));
+
+                    string expectedOwner = ResolveRowOwnerDomain(table, id);
                         if (expectedOwner != null && !string.Equals(expectedOwner, doc.DomainFileName, StringComparison.Ordinal))
                         {
                             errors.Add(new DataValidationError(table, id, "ownerDomain", SchemaErrorKind.RuleInvariantViolation, doc.DomainFileName,
@@ -467,7 +473,8 @@ namespace DarkLegion.Core
             {
                 foreach (var kv in effects)
                 {
-                    ValidateStagingEffect(kv.Value.domain, kv.Key, kv.Value.row, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                    ValidateStagingEffect(kv.Value.domain, kv.Key, kv.Value.row, tableRowsById, globalIdOwners, registry,
+                        errors, pendingExternals, ref resolvedInternalCount);
                 }
             }
 
@@ -487,6 +494,14 @@ namespace DarkLegion.Core
                 }
             }
 
+            if (tableRowsById.TryGetValue(SchemaTableNames.CardDef, out var cards))
+            {
+                foreach (var kv in cards)
+                {
+                    ValidateStagingCard(kv.Value.domain, kv.Key, kv.Value.row, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                }
+            }
+
             return new CatalogStagingValidationResult(errors, pendingExternals, resolvedInternalCount);
         }
 
@@ -494,6 +509,7 @@ namespace DarkLegion.Core
             string domain,
             string id,
             DataRow row,
+            Dictionary<string, Dictionary<string, (string domain, DataRow row)>> tableRowsById,
             Dictionary<string, (string domain, string table, StaticContentKind kind)> globalIdOwners,
             IReadOnlyDictionary<string, StaticContentKind> registry,
             List<DataValidationError> errors,
@@ -502,6 +518,23 @@ namespace DarkLegion.Core
         {
             if (!row.TryGetRaw("kind", out object rawKind) || !(rawKind is string kind) || string.IsNullOrWhiteSpace(kind))
                 return;
+
+            foreach (var reference in CompositeEffectSchema.Validate(id, row, errors))
+            {
+                CheckReference(domain, SchemaTableNames.EffectDef, id, reference.field, reference.id, reference.kind,
+                    globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                if (reference.kind == StaticContentKind.Card && tableRowsById.TryGetValue(SchemaTableNames.CardDef, out var cards) &&
+                    cards.TryGetValue(reference.id, out var card) && card.row.Str("kind") != "Monster")
+                    errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, reference.field,
+                        SchemaErrorKind.ReferenceKindMismatch, reference.id, "몬스터 카드가 필요합니다."));
+            }
+            if (kind == "Composite")
+            {
+                if (domain == RelicsDomainFile)
+                    errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "kind",
+                        SchemaErrorKind.RuleInvariantViolation, kind, "유물은 복합 효과를 사용할 수 없습니다."));
+                return;
+            }
 
             if (!DataSchemaValidator.IsApprovedEffectKind(kind))
             {
@@ -653,6 +686,9 @@ namespace DarkLegion.Core
                 else
                 {
                     CheckReference(domain, SchemaTableNames.RelicDef, id, "effectId", effectId, StaticContentKind.Effect, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                    if (effectKindsById.TryGetValue(effectId, out string effectKind) && effectKind == "Composite")
+                        errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "effectId",
+                            SchemaErrorKind.RuleInvariantViolation, effectId, "유물은 복합 효과를 사용할 수 없습니다."));
                 }
             }
 
@@ -719,6 +755,65 @@ namespace DarkLegion.Core
                             $"공식 유물 '{id}'의 eligibleFloors는 [{string.Join(",", spec.EligibleFloors)}]여야 합니다 (RD-17 §3, PACKAGE-04)."));
                     }
                 }
+            }
+        }
+
+        private static void ValidateStagingCard(
+            string domain,
+            string id,
+            DataRow row,
+            Dictionary<string, (string domain, string table, StaticContentKind kind)> globalIdOwners,
+            IReadOnlyDictionary<string, StaticContentKind> registry,
+            List<DataValidationError> errors,
+            List<StagingPendingExternalReference> pendingExternals,
+            ref int resolvedInternalCount)
+        {
+            if (row.ContainsColumn("classId"))
+            {
+                if (!row.TryGetRaw("classId", out object rawClass) || !(rawClass is string classId) || string.IsNullOrWhiteSpace(classId))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "classId", SchemaErrorKind.InvalidType, rawClass?.ToString() ?? "null",
+                        "classId는 비어 있지 않은 문자열이어야 합니다 (RD-18 §5)."));
+                }
+                else if (classId == "COM" || classId == "CUR")
+                {
+                    // RD-18 §5: 공통 카드 COM, 저주 카드 CUR. ClassDef 참조가 아니다.
+                }
+                else if (classId == "CLASS.NEU")
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "classId", SchemaErrorKind.UnsupportedContent, classId,
+                        "CLASS.NEU는 MVP 플레이 제외이며 시작·플레이 카드의 classId로 쓸 수 없습니다 (RD-13 §2, RP-06 F50·F110)."));
+                }
+                else if (classId.StartsWith("CLASS.", StringComparison.Ordinal))
+                {
+                    CheckReference(domain, SchemaTableNames.CardDef, id, "classId", classId, StaticContentKind.Class, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                }
+                else
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "classId", SchemaErrorKind.InvalidEnum, classId,
+                        "classId는 CLASS.* / COM / CUR 형식이어야 합니다 (RD-18 §5)."));
+                }
+            }
+            if (row.TryGetRaw("monsterId", out object rawMonster) && rawMonster is string monsterId && !string.IsNullOrWhiteSpace(monsterId))
+            {
+                CheckReference(domain, SchemaTableNames.CardDef, id, "monsterId", monsterId, StaticContentKind.AllyMonster, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+            }
+            if (row.TryGetRaw("effectId", out object rawEffect) && rawEffect is string effectId && !string.IsNullOrWhiteSpace(effectId))
+            {
+                if (!DataSchemaValidator.IsApprovedHandlerId(effectId))
+                    CheckReference(domain, SchemaTableNames.CardDef, id, "effectId", effectId, StaticContentKind.Effect, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+            }
+            if (row.TryGetRaw("effectIds", out object rawEffects) && rawEffects is IReadOnlyList<object> effectList)
+            {
+                for (int i = 0; i < effectList.Count; i++)
+                {
+                    if (effectList[i] is string item && !string.IsNullOrWhiteSpace(item) && !DataSchemaValidator.IsApprovedHandlerId(item))
+                        CheckReference(domain, SchemaTableNames.CardDef, id, $"effectIds[{i}]", item, StaticContentKind.Effect, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                }
+            }
+            if (row.TryGetRaw("poolId", out object rawPool) && rawPool is string poolId && !string.IsNullOrWhiteSpace(poolId))
+            {
+                CheckReference(domain, SchemaTableNames.CardDef, id, "poolId", poolId, StaticContentKind.Pool, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
             }
         }
 
@@ -901,6 +996,7 @@ namespace DarkLegion.Core
                 case SchemaTableNames.FloorEffectDef: return StaticContentKind.FloorEffect;
                 case SchemaTableNames.RelicDef: return StaticContentKind.Relic;
                 case SchemaTableNames.EffectDef: return StaticContentKind.Effect;
+                case SchemaTableNames.EvolutionPathDef: return StaticContentKind.EvolutionPath;
                 case SchemaTableNames.PoolDef: return StaticContentKind.Pool;
                 case SchemaTableNames.EventDef: return StaticContentKind.Event;
                 case SchemaTableNames.MapSlotTemplate: return StaticContentKind.MapSlotTemplate;

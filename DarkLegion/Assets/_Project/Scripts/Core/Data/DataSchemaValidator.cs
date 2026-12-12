@@ -39,12 +39,12 @@ namespace DarkLegion.Core
             "STATUS_TAUNT", "Taunt", "Silenced", "Frozen", "CannotDraw"
         };
 
-        /// <summary>RD-18 §6·§16.3 승인 EffectDef 유형 (13종 + IMP-043A A-04 최소 2종 = 15종).</summary>
+        /// <summary>RD-18 §6·§16.3 승인 EffectDef 유형 (기존 15종과 IMP-038 Composite).</summary>
         private static readonly HashSet<string> ApprovedEffectKinds = new HashSet<string>(StringComparer.Ordinal)
         {
             "Damage", "DirectAttackModify", "Shield", "Heal", "CrystalRefund", "CrystalGain",
             "Draw", "Discard", "Exhaust", "ApplyStatus", "RemoveStatus", "CreateToken", "AllyAtkAdd",
-            "ShopRefreshFree", "IncomingFlatReduction"
+            "ShopRefreshFree", "IncomingFlatReduction", "Composite"
         };
 
         /// <summary>RD-18 §16.3 EffectDef.applicationMode 허용값 (생략 시 Grant).</summary>
@@ -128,6 +128,10 @@ namespace DarkLegion.Core
                     // displayName 필수(비어 있지 않은 문자열, ID와 별개)
                     TryReadRequiredString(tableName, id, row, "displayName", errors, out _);
 
+                    if (tableName != SchemaTableNames.EffectDef && row.ContainsColumn("branches"))
+                        errors.Add(new DataValidationError(tableName, id, "branches", SchemaErrorKind.RuleInvariantViolation,
+                            "", "branches는 Composite EffectDef 전용 필드입니다."));
+
                     // kind 필수 + 테이블별 허용 열거형 검증
                     if (TryReadRequiredString(tableName, id, row, "kind", errors, out string kind))
                     {
@@ -150,7 +154,7 @@ namespace DarkLegion.Core
             // 3) 2차 패스: 테이블별 필수 필드, 타입, 범위, 참조 무결성, 종류 불일치 및 도메인 규칙 검증
             ValidateClassDefs(indexedTables[SchemaTableNames.ClassDef], errors);
             ValidateStatusDefs(indexedTables[SchemaTableNames.StatusDef], tableKinds[SchemaTableNames.StatusDef], errors);
-            ValidateEffectDefs(indexedTables[SchemaTableNames.EffectDef], tableKinds[SchemaTableNames.EffectDef], staticIndex, globalIdKinds, errors);
+            ValidateEffectDefs(indexedTables[SchemaTableNames.EffectDef], tableKinds[SchemaTableNames.EffectDef], tableKinds[SchemaTableNames.CardDef], staticIndex, globalIdKinds, errors);
             ValidateFloorEffectDefs(indexedTables[SchemaTableNames.FloorEffectDef], staticIndex, globalIdKinds, errors);
             ValidateAllyMonsterDefs(indexedTables[SchemaTableNames.AllyMonsterDef], indexedTables[SchemaTableNames.ClassDef], tableKinds[SchemaTableNames.EffectDef], staticIndex, globalIdKinds, errors);
             ValidateCardDefs(indexedTables[SchemaTableNames.CardDef], tableKinds[SchemaTableNames.CardDef], indexedTables[SchemaTableNames.ClassDef], tableKinds[SchemaTableNames.EffectDef], indexedTables[SchemaTableNames.EffectDef], staticIndex, globalIdKinds, errors, warnings);
@@ -263,6 +267,7 @@ namespace DarkLegion.Core
         private static void ValidateEffectDefs(
             Dictionary<string, DataRow> rows,
             Dictionary<string, string> kinds,
+            Dictionary<string, string> cardKinds,
             Dictionary<StaticContentId, string> staticIndex,
             Dictionary<string, StaticContentKind?> globalIdKinds,
             List<DataValidationError> errors)
@@ -271,6 +276,15 @@ namespace DarkLegion.Core
             {
                 string id = kv.Key;
                 var row = kv.Value;
+                foreach (var reference in CompositeEffectSchema.Validate(id, row, errors))
+                {
+                    ValidateStaticReferenceValue(SchemaTableNames.EffectDef, id, reference.field, reference.id,
+                        reference.kind, staticIndex, globalIdKinds, errors);
+                    if (reference.kind == StaticContentKind.Card && cardKinds.TryGetValue(reference.id, out string cardKind) && cardKind != "Monster")
+                        errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, reference.field,
+                            SchemaErrorKind.ReferenceKindMismatch, reference.id, "몬스터 카드가 필요합니다."));
+                }
+                if (row.Str("kind") == "Composite") continue;
                 ValidateLimitFields(SchemaTableNames.EffectDef, id, row, errors);
                 if (row.ContainsColumn("amount"))
                 {
@@ -613,6 +627,9 @@ namespace DarkLegion.Core
                 {
                     // RD-18 §6: 유물과 노드 버프는 특수 HandlerId 호출 금지
                     ValidateEffectOrHandlerReference(SchemaTableNames.RelicDef, id, row, "effectId", allowHandlerId: false, staticIndex, globalIdKinds, errors);
+                    if (effectKinds.TryGetValue(row.Str("effectId") ?? "", out string effectKind) && effectKind == "Composite")
+                        errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "effectId",
+                            SchemaErrorKind.RuleInvariantViolation, row.Str("effectId"), "유물은 복합 효과를 사용할 수 없습니다."));
                 }
 
                 if (row.ContainsColumn("eligibleFloors"))
@@ -1150,6 +1167,7 @@ namespace DarkLegion.Core
                 case SchemaTableNames.FloorEffectDef: return StaticContentKind.FloorEffect;
                 case SchemaTableNames.RelicDef: return StaticContentKind.Relic;
                 case SchemaTableNames.EffectDef: return StaticContentKind.Effect;
+                case SchemaTableNames.EvolutionPathDef: return StaticContentKind.EvolutionPath;
                 case SchemaTableNames.PoolDef: return StaticContentKind.Pool;
                 case SchemaTableNames.EventDef: return StaticContentKind.Event;
                 case SchemaTableNames.MapSlotTemplate: return StaticContentKind.MapSlotTemplate;
