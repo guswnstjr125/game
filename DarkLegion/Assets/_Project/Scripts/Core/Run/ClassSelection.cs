@@ -108,21 +108,63 @@ namespace DarkLegion.Core
             return IsMvpPlayable(last) && MetaProgression.IsClassUnlocked(meta, last) ? last : "NEC";
         }
 
-        /// <summary>5층 런만 고른 클래스로 시작한다. 1단계 런의 기존 NEC 진입점은 바꾸지 않는다.</summary>
+        /// <summary>
+        /// 5층 런만 고른 클래스로 시작한다. 1단계 런의 기존 NEC 진입점은 바꾸지 않는다.
+        /// 성공하면 마지막 선택 클래스를 프로필 사본에 남기는 기존 동작을 유지하고, 거부(예외)면 프로필을 바꾸지 않는다.
+        /// 정산 대기 차단은 런 슬롯을 함께 보는 <see cref="TryStartNewRun"/>이 맡는다 (IMP-028).
+        /// </summary>
         public static RunState StartNewRun(string runId, long seed, string classId, MetaSaveDTO meta, bool tutorialEnabled = false)
         {
             if (meta == null) meta = MetaSaveDTO.New();
+            if (string.IsNullOrWhiteSpace(runId)) throw new ArgumentException("run id is required", nameof(runId));
             RequireMvpClass(classId, nameof(classId));
             var definition = Find(classId);
             if (!MetaProgression.IsClassUnlocked(meta, definition.Id))
                 throw new InvalidOperationException("class is locked: " + classId);
+            if (string.Equals(runId, meta.LastSettledRunId, StringComparison.Ordinal))
+                throw new InvalidOperationException("run id already settled: " + runId);
 
+            var run = BuildRun(runId, seed, definition, meta, tutorialEnabled);
+            (meta.Stats ?? (meta.Stats = new MetaStatsDTO())).LastClass = definition.Id;
+            return run;
+        }
+
+        /// <summary>
+        /// 새 런 시작 요청을 판정한다. 아무 상태도 바꾸지 않는다 (`RD-13` C01·C03·S02).
+        /// 순서: 프로필 조회 가능 → 정산 대기 없음 → 런 ID 유효·미사용 → 클래스 정의 → MVP 플레이 지원 → 프로필 개방.
+        /// </summary>
+        public static RunStartStatus CheckStart(string runId, string classId, RunStartProfile profile)
+        {
+            if (profile == null || !profile.IsAvailable) return RunStartStatus.ProfileUnavailable;
+            if (profile.HasPendingSettlement) return RunStartStatus.PendingSettlement;
+            if (string.IsNullOrWhiteSpace(runId)) return RunStartStatus.InvalidRunId;
+            if (string.Equals(runId, profile.ActiveRunId, StringComparison.Ordinal)
+                || string.Equals(runId, profile.LastSettledRunId, StringComparison.Ordinal))
+                return RunStartStatus.RunIdInUse;
+            if (classId == null || !Classes.Any(c => c.Id == classId)) return RunStartStatus.UnknownClass;
+            if (!IsMvpPlayable(classId)) return RunStartStatus.ClassNotPlayable;
+            if (!profile.IsClassUnlocked(classId)) return RunStartStatus.ClassLocked;
+            return RunStartStatus.Started;
+        }
+
+        /// <summary>
+        /// 프로필 조회 스냅샷으로 새 런을 시작한다. 거부는 예외 대신 이유 키로 돌려주며, 런·프로필·저장·난수를 바꾸지 않는다.
+        /// 성공해도 프로필을 바꾸지 않는다 (조회와 변경 분리). 런 ID는 호출자가 발급한다.
+        /// </summary>
+        public static RunStartResult TryStartNewRun(string runId, long seed, string classId, RunStartProfile profile, bool tutorialEnabled = false)
+        {
+            var status = CheckStart(runId, classId, profile);
+            if (status != RunStartStatus.Started) return new RunStartResult(status, null);
+            return new RunStartResult(status, BuildRun(runId, seed, Find(classId), profile.DetachedUnlocks(), tutorialEnabled));
+        }
+
+        private static RunState BuildRun(string runId, long seed, StartDefinition definition, MetaSaveDTO unlocks, bool tutorialEnabled)
+        {
             var run = RunFlow.NewRun(runId, seed, definition.Id, definition.Hp, definition.Deck,
-                new[] { definition.Relic }, tutorialEnabled, RunMode.FiveFloors, meta);
+                new[] { definition.Relic }, tutorialEnabled, RunMode.FiveFloors, unlocks);
             run.Gold = definition.Gold;
             run.StartCrystal = RuntimePlayer.DefaultMaxCrystal;
-            run.UnlockedRelicsAtStart = meta.UnlockedRelics == null ? new List<string>() : meta.UnlockedRelics.Distinct().OrderBy(id => id, StringComparer.Ordinal).ToList();
-            (meta.Stats ?? (meta.Stats = new MetaStatsDTO())).LastClass = definition.Id;
+            run.UnlockedRelicsAtStart = unlocks.UnlockedRelics == null ? new List<string>() : unlocks.UnlockedRelics.Distinct().OrderBy(id => id, StringComparer.Ordinal).ToList();
             return run;
         }
 
