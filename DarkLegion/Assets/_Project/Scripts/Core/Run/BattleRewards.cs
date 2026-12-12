@@ -356,6 +356,12 @@ namespace DarkLegion.Core
                 status = BattleRewardStatus.NodeIdMismatch;
                 return false;
             }
+            // IMP-076: 공식 특수 이벤트 전투 세션은 이벤트 명시 보상만 받는다 (`RD-12` §8, 일반 전투 보상 묶음 중복 금지)
+            if (OfficialEventFlow.IsSpecialBattleSession(run, settledBattle))
+            {
+                status = BattleRewardStatus.InvalidNodeKind;
+                return false;
+            }
 
             return TryGenerateOrGet(
                 run,

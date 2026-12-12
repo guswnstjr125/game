@@ -69,12 +69,29 @@ namespace DarkLegion.Tests.EditMode
 
         private BattleContext SettleVictory(RunState run)
         {
-            var battle = RunBattle.StartForced(run, _data);
+            // IMP-076: 실제 특수 전투 세션(ENC.F{층}.N3)만 승리로 인정하므로 공식 진입으로 연다
+            var view = OfficialEventFlow.Inspect(run, _data, run.RunId, run.CurrentNodeId);
+            var startStatus = SpecialEventBattle.TryStart(run, _data, new SpecialEventBattleRequest
+            {
+                RunId = run.RunId,
+                NodeId = run.CurrentNodeId,
+                Floor = run.Floor,
+                EventId = view.EventId,
+                EncounterId = view.EncounterId,
+                BattleExecutionId = view.BattleExecutionId
+            }, SpecialEventBattle.CoreOnlyCheckpoint, out var start);
+            Assert.AreEqual(SpecialEventBattleStatus.Started, startStatus);
+            var battle = start.Battle;
             int guard = 0;
             while (battle.Outcome == BattleOutcome.None && guard++ < 40)
             {
                 var alive = battle.Enemies.ToArray();
-                if (alive.Length == 0) break;
+                if (alive.Length == 0)
+                {
+                    if (!battle.HasPendingEnemies) break;
+                    battle.EndRound(); // 대기 Wave 배치 (D-72)
+                    continue;
+                }
                 foreach (var enemy in alive)
                     battle.Queue.EnqueueMain(new DamageAction { Source = battle.Player, Target = enemy, BaseDamage = enemy.CurrentHP + enemy.Shield + 999, IsStatusTick = true });
                 battle.Queue.Process();
