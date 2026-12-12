@@ -107,7 +107,7 @@ namespace DarkLegion.Tests.EditMode
             var receipt = Settle(profile, run);
 
             CollectionAssert.AreEqual(new[] { "ELE" }, receipt.NewUnlockIds.ToArray());
-            Assert.IsEmpty(receipt.NewAchievementIds, "업적 평가는 IMP-034B");
+            CollectionAssert.AreEqual(new[] { "ACH_CLEAR_F1", "ACH_CLEAR_F5" }, receipt.NewAchievementIds.ToArray(), "첫 정상 승리의 업적 (IMP-034B, U13-6·PM-05)");
             CollectionAssert.AreEqual(new[] { "NEC", "ELE" }, profile.UnlockedClassIds.ToArray());
             Assert.AreEqual(1, profile.GetClearCount("NEC", RunDifficulty.NormalId));
             Assert.AreEqual(0, profile.GetClearCount("NEC", "DIFF.OTHER"));
