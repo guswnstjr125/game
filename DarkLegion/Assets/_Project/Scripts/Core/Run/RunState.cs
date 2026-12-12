@@ -150,6 +150,16 @@ namespace DarkLegion.Core
         /// <summary>런 시드 기반 용도별 난수 스트림 (`RD-01` §7, `RD-10` B01).</summary>
         public RngStreams EnsureRngStreams() => _rngStreams ?? (_rngStreams = new RngStreams(RngSeed));
 
+        /// <summary>런 시작 때 한 번 확정한 5층 맵 (`RD-11` §3 M01). 5층 런 시작 전에는 null이며 조회는 재생성하지 않는다.</summary>
+        public RunMapLayout Map { get; private set; }
+
+        /// <summary>런의 맵 용도 스트림으로 전체 맵을 한 번 만든다. 이미 있으면 거부한다 (IMP-029A).</summary>
+        internal void InitializeMap()
+        {
+            if (Map != null) throw new System.InvalidOperationException("run map is already initialized");
+            Map = RunMapLayout.Generate(EnsureRngStreams());
+        }
+
         public int Node => StageIndex + 1;
         public string CurrentNodeId => NodeId(Floor, Node);
         public int NodeSeed => Seeds.NodeSeed(RngSeed, Floor, StageIndex);
