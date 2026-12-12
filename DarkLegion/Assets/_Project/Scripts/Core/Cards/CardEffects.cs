@@ -27,7 +27,7 @@ namespace DarkLegion.Core
                             b.RecordInvalidTarget("BurnAttacker", enemy);
                             return;
                         }
-                        enemy.Statuses.Apply(StatusType.Burn, stacks, b);
+                        enemy.Statuses.Apply(StatusType.Burn, stacks, b, StatusSource.Of(b.Player, p.Def.Id));
                     }));
                 }
                 c.Triggers.EnemyAttackHit += BurnAttacker;
@@ -38,13 +38,13 @@ namespace DarkLegion.Core
                 BuffAttack(c, p.Target, Amount(p, "AtkBuff"));
                 c.BeforeTurnEndTicks(() =>
                 {
-                    if (!p.Target.IsDead) p.Target.Statuses.Apply(StatusType.Burn, Amount(p, "EndTurnBurn"), c);
+                    if (!p.Target.IsDead) p.Target.Statuses.Apply(StatusType.Burn, Amount(p, "EndTurnBurn"), c, StatusSource.Of(c.Player, p.Def.Id));
                 });
             }),
             ["ELE_ACT_003"] = Effect(CardTarget.None, (c, p) =>
             {
                 foreach (var enemy in c.Enemies.Where(e => e.IsTargetable))
-                    enemy.Statuses.Apply(StatusType.Burn, Amount(p, "Burn"), c);
+                    enemy.Statuses.Apply(StatusType.Burn, Amount(p, "Burn"), c, StatusSource.Of(c.Player, p.Def.Id));
                 c.AfterTurnEndTicks(() =>
                 {
                     foreach (var enemy in c.Enemies.Where(e => e.IsTargetable))
@@ -163,7 +163,7 @@ namespace DarkLegion.Core
                 }
             },
             ["HOL_MON_002"] = Effect(CardTarget.SelectedFriendly, (c, p) => Cleanse(p.Target, 1)),
-            ["ELE_SKL_001"] = Effect(CardTarget.SelectedEnemy, (c, p) => p.Target.Statuses.Apply(StatusType.Burn, Amount(p, "Burn"), c)),
+            ["ELE_SKL_001"] = Effect(CardTarget.SelectedEnemy, (c, p) => p.Target.Statuses.Apply(StatusType.Burn, Amount(p, "Burn"), c, StatusSource.Of(c.Player, p.Def.Id))),
             ["ELE_ACT_001"] = new CardHandler
             {
                 Target = CardTarget.SelectedEnemy,
@@ -243,7 +243,7 @@ namespace DarkLegion.Core
                         if (!e.IsDead)
                         {
                             e.Statuses.Remove(StatusType.Burn);
-                            e.Statuses.Apply(StatusType.Burn, reapply, x);
+                            e.Statuses.Apply(StatusType.Burn, reapply, x, StatusSource.Of(x.Player, p.Def.Id));
                         }
                     }
                 }));
@@ -314,7 +314,7 @@ namespace DarkLegion.Core
                 Target = CardTarget.SelectedEnemy,
                 Enqueue = (c, p) => c.Queue.EnqueueMain(Fx("DecayTouch", x =>
                 {
-                    p.Target.Statuses.Apply(StatusType.Poison, (int)p.P("Poison", 3), x);
+                    p.Target.Statuses.Apply(StatusType.Poison, (int)p.P("Poison", 3), x, StatusSource.Of(x.Player, p.Def.Id));
                     p.Target.Statuses.Apply(StatusType.Weak, (int)p.P("Weak", 2), x);
                 }))
             },
@@ -523,7 +523,7 @@ namespace DarkLegion.Core
                 Damage(c, p.Target, Amount(p, "Damage"), cardId: p.Def.Id);
                 c.Queue.EnqueueMain(Fx(p.Def.Id, x =>
                 {
-                    if (!p.Target.IsDead) p.Target.Statuses.Apply(status, Amount(p, key), x);
+                    if (!p.Target.IsDead) p.Target.Statuses.Apply(status, Amount(p, key), x, StatusSource.Of(x.Player, p.Def.Id));
                 }));
             }
         };
@@ -657,7 +657,7 @@ namespace DarkLegion.Core
         internal static void BeforeStatusTicks(BattleContext c)
         {
             foreach (var m in c.Allies.Where(a => !a.IsDead && a.DataId == "NEC_MON_011"))
-                StatusAllEnemies(c, StatusType.Poison, MonsterAmount(c, m, "OnTurnEnd/ApplyStatus:Poison"));
+                StatusAllEnemies(c, StatusType.Poison, MonsterAmount(c, m, "OnTurnEnd/ApplyStatus:Poison"), m);
         }
 
         internal static void OnEnemyBurnApplied(BattleContext c)
@@ -758,7 +758,7 @@ namespace DarkLegion.Core
                             return;
                         }
                         enemy.Statuses.Apply(StatusType.Burn,
-                            MonsterAmount(x, m, "OnDamagedByAttack/ApplyStatus:Burn"), x);
+                            MonsterAmount(x, m, "OnDamagedByAttack/ApplyStatus:Burn"), x, StatusSource.Of(m, m.DataId));
                     });
                     break;
                 case "BEA_MON_005":
@@ -793,9 +793,9 @@ namespace DarkLegion.Core
             foreach (var ally in c.Allies.Where(a => !a.IsDead)) ally.Statuses.Apply(StatusType.Shield, amount, c);
         }
 
-        private static void StatusAllEnemies(BattleContext c, StatusType status, int amount)
+        private static void StatusAllEnemies(BattleContext c, StatusType status, int amount, RuntimeMonster source)
         {
-            foreach (var enemy in c.Enemies.Where(a => a.IsTargetable)) enemy.Statuses.Apply(status, amount, c);
+            foreach (var enemy in c.Enemies.Where(a => a.IsTargetable)) enemy.Statuses.Apply(status, amount, c, StatusSource.Of(source, source?.DataId));
         }
 
         private static double MonsterParameter(BattleContext c, RuntimeMonster m, string key) =>
@@ -822,7 +822,7 @@ namespace DarkLegion.Core
                             x.RecordInvalidTarget("MonsterAttackStatus", target);
                             return;
                         }
-                        target.Statuses.Apply(status, MonsterAmount(x, m, "OnAttack/ApplyStatus:" + status), x);
+                        target.Statuses.Apply(status, MonsterAmount(x, m, "OnAttack/ApplyStatus:" + status), x, StatusSource.Of(m, m.DataId));
                     });
                     break;
                 case "NEC_MON_004": // 역병 쥐: 공격 대상 Poison 1
@@ -835,7 +835,7 @@ namespace DarkLegion.Core
                             x.RecordInvalidTarget("AttackPoison", target);
                             return;
                         }
-                        target.Statuses.Apply(StatusType.Poison, poison, x); // 이 공격으로 죽은 대상에는 걸지 않는다
+                        target.Statuses.Apply(StatusType.Poison, poison, x, StatusSource.Of(m, m.DataId)); // 이 공격으로 죽은 대상에는 걸지 않는다
                     });
                     break;
                 case "NEC_MON_013": // 식인 구울: 자신 HP 2 회복
@@ -877,7 +877,7 @@ namespace DarkLegion.Core
             {
                 case "NEC_MON_011":
                 case "NEC_MON_015":
-                    Trigger(c, "SummonWeak", x => StatusAllEnemies(x, StatusType.Weak, MonsterAmount(x, m, "OnSummon/ApplyStatus:Weak")));
+                    Trigger(c, "SummonWeak", x => StatusAllEnemies(x, StatusType.Weak, MonsterAmount(x, m, "OnSummon/ApplyStatus:Weak"), m));
                     break;
                 case "NEC_MON_012":
                     Trigger(c, "SummonSkeletons", x => MonsterFactory.QueueSkeletons(x,
@@ -893,18 +893,18 @@ namespace DarkLegion.Core
                         var e = enemies[x.Random.Next(0, enemies.Count)];
                         if (m.DataId == "BEA_MON_006")
                         {
-                            e.Statuses.Apply(StatusType.Poison, MonsterAmount(x, m, "OnSummon/ApplyStatus:Poison+Vulnerable/0"), x);
+                            e.Statuses.Apply(StatusType.Poison, MonsterAmount(x, m, "OnSummon/ApplyStatus:Poison+Vulnerable/0"), x, StatusSource.Of(m, m.DataId));
                             e.Statuses.Apply(StatusType.Vulnerable, MonsterAmount(x, m, "OnSummon/ApplyStatus:Poison+Vulnerable/1"), x);
                         }
-                        else e.Statuses.Apply(StatusType.Burn, MonsterAmount(x, m, "OnSummon/ApplyStatus:Burn"), x);
+                        else e.Statuses.Apply(StatusType.Burn, MonsterAmount(x, m, "OnSummon/ApplyStatus:Burn"), x, StatusSource.Of(m, m.DataId));
                     });
                     break;
                 case "ELE_MON_009":
                 case "ELE_MON_011":
-                    Trigger(c, "SummonBurn", x => StatusAllEnemies(x, StatusType.Burn, MonsterAmount(x, m, "OnSummon/ApplyStatus:Burn")));
+                    Trigger(c, "SummonBurn", x => StatusAllEnemies(x, StatusType.Burn, MonsterAmount(x, m, "OnSummon/ApplyStatus:Burn"), m));
                     break;
                 case "BEA_MON_008":
-                    Trigger(c, "SummonPoison", x => StatusAllEnemies(x, StatusType.Poison, MonsterAmount(x, m, "OnSummon/ApplyStatus:Poison")));
+                    Trigger(c, "SummonPoison", x => StatusAllEnemies(x, StatusType.Poison, MonsterAmount(x, m, "OnSummon/ApplyStatus:Poison"), m));
                     break;
                 case "BEA_MON_007":
                     ResetExtraActions(c, m);
@@ -956,7 +956,7 @@ namespace DarkLegion.Core
                     Trigger(c, "CursedSkeleton", x =>
                     {
                         var enemies = x.Enemies.Where(e => e.IsTargetable).ToList();
-                        if (enemies.Count > 0) enemies[x.Random.Next(0, enemies.Count)].Statuses.Apply(StatusType.Poison, poison, x);
+                        if (enemies.Count > 0) enemies[x.Random.Next(0, enemies.Count)].Statuses.Apply(StatusType.Poison, poison, x, StatusSource.Of(m, m.DataId));
                     });
                     break;
                 case "NEC_MON_009":
@@ -988,7 +988,7 @@ namespace DarkLegion.Core
                     if (!position.HasValue) return;
                     foreach (var enemy in x.Enemies.Where(e => e.IsTargetable && x.Field.PositionOf(e).HasValue
                         && System.Math.Abs((int)x.Field.PositionOf(e).Value - (int)position.Value) <= 1))
-                        enemy.Statuses.Apply(StatusType.Burn, MonsterAmount(x, dm, "OnDeath/ApplyStatus:Burn"), x);
+                        enemy.Statuses.Apply(StatusType.Burn, MonsterAmount(x, dm, "OnDeath/ApplyStatus:Burn"), x, StatusSource.Of(dm, dm.DataId));
                 });
             }
             if (dm.DataId == "ELE_MON_010")

@@ -520,7 +520,7 @@ namespace DarkLegion.Core
                     Hit(ctx, self, t, d.Value, isDirectAttack: false, eventSource: BattleEventSource.EnemyAction);
                     ctx.Queue.EnqueueMain(Fx("EnemyStatus", x =>
                     {
-                        if (!t.IsDead) t.Statuses.Apply(Parse(d.Status), d.Duration, x);
+                        if (!t.IsDead) t.Statuses.Apply(Parse(d.Status), d.Duration, x, StatusSource.Of(self, self.DataId));
                     }));
                     break;
                 }
@@ -559,9 +559,9 @@ namespace DarkLegion.Core
                     {
                         foreach (var t in targets.Where(u => !u.IsDead))
                         {
-                            t.Statuses.Apply(Parse(d.Status), amount, x);
+                            t.Statuses.Apply(Parse(d.Status), amount, x, StatusSource.Of(self, self.DataId));
                             if (!string.IsNullOrEmpty(d.SecondaryStatus))
-                                t.Statuses.Apply(Parse(d.SecondaryStatus), d.SecondaryDuration, x);
+                                t.Statuses.Apply(Parse(d.SecondaryStatus), d.SecondaryDuration, x, StatusSource.Of(self, self.DataId));
                         }
                     }));
                     break;

@@ -41,6 +41,8 @@ namespace DarkLegion.Core
         /// <summary>공식 처형 (`RD16 §8`): 일반 피해 공식 없이 대상 HP를 0으로. Shield·DEF 무관, 반격은 적용 전에 확정(직접 공격 경로 유지).</summary>
         internal bool SetHpToZero;
         public StatusType? DotType;
+        /// <summary>지속 피해 틱의 출처 판정. 틱 후보를 고정할 때 함께 고정한다. 피해 계산에는 쓰지 않는다 (IMP-033B A-02).</summary>
+        internal StatusDamageAttribution StatusTickAttribution;
         /// <summary>
         /// 이 피해를 낸 카드. 카드가 직접 넣은 피해에만 채운다.
         /// 지속 피해, 연쇄, 소환수 공격은 비워 두고 카드 합계에 넣지 않는다.
@@ -347,7 +349,8 @@ namespace DarkLegion.Core
                         b1EventSeq ?? bundleCause,
                         DeathKind.Damage,
                         damageGroupId,
-                        isExecute: IsExecute);
+                        isExecute: IsExecute,
+                        statusTickAttribution: IsStatusTick && DotType.HasValue ? StatusTickAttribution : StatusDamageAttribution.None);
                 }
 
                 if (attackerWillDie)

@@ -1060,6 +1060,8 @@ namespace DarkLegion.Core
             new System.Collections.Generic.List<RuntimeUnit>();
 
         internal bool SuppressLegacyDeathInUnitDied { get; set; }
+        /// <summary>정상 정산 때 런 통계로 옮길 플레이어 측 귀속 처치 후보 (`RD-13` §6.1, IMP-033B). 전투 세션 수명.</summary>
+        internal System.Collections.Generic.List<PendingRunKill> PendingRunKills { get; } = new System.Collections.Generic.List<PendingRunKill>();
         /// <summary>피해 묶음(`RD05-W01`) 식별자를 전투 범위 단조 증가 순번으로 발급한다.</summary>
         internal int NextDamageGroupId() => checked(++_nextDamageGroupId);
 
@@ -1106,7 +1108,8 @@ namespace DarkLegion.Core
             DeathKind kind,
             int? damageGroupId = null,
             bool isExecute = false,
-            bool enqueueDeathAction = true)
+            bool enqueueDeathAction = true,
+            StatusDamageAttribution statusTickAttribution = StatusDamageAttribution.None)
         {
             if (unit == null || !unit.TryConfirmDeath()) return null;
             if (kind == DeathKind.Damage && unit.EntityId.HasValue) _damageDeaths.Add(unit.EntityId.Value);
@@ -1115,6 +1118,7 @@ namespace DarkLegion.Core
             int groupId = damageGroupId ?? NextDamageGroupId();
             bool isSacrifice = kind == DeathKind.Sacrifice;
             RuntimeUnit effectiveKiller = isSacrifice ? null : killer;
+            RunStatisticsFlow.NoteDeath(this, unit, effectiveKiller, kind, statusTickAttribution);
 
             int atkAtDeath = unit is RuntimeMonster monster ? EffectiveAttack(monster) : unit.Attack.FinalValue;
             int maxHpAtDeath = unit.MaxHP.FinalValue;
@@ -2075,7 +2079,8 @@ namespace DarkLegion.Core
                 .ThenBy(u => u.EntityId?.Sequence ?? int.MaxValue)
                 .SelectMany(u => new[] { StatusType.Burn, StatusType.Poison }
                     .Where(u.Statuses.Has)
-                    .Select(dot => (unit: u, id: u.EntityId, dot, key: u.Statuses.LifetimeKey(dot), damage: u.Statuses.Stacks(dot))))
+                    .Select(dot => (unit: u, id: u.EntityId, dot, key: u.Statuses.LifetimeKey(dot), damage: u.Statuses.Stacks(dot),
+                        attribution: u.Statuses.DamageAttribution(dot))))
                 .ToList();
             var tickedBurn = new System.Collections.Generic.Dictionary<RuntimeUnit, int>();
             foreach (var c in candidates)
@@ -2083,7 +2088,7 @@ namespace DarkLegion.Core
                 if (Queue.EmergencyStopped) break;
                 // 대상 실행 ID와 상태 수명 키가 모두 후보 때와 같아야 한다 (`RD-10` T01, S03).
                 if (c.unit.IsDead || !Equals(c.unit.EntityId, c.id) || c.unit.Statuses.LifetimeKey(c.dot) != c.key) continue;
-                Queue.EnqueueMain(new DamageAction { Target = c.unit, BaseDamage = c.damage, IsStatusTick = true, DotType = c.dot });
+                Queue.EnqueueMain(new DamageAction { Target = c.unit, BaseDamage = c.damage, IsStatusTick = true, DotType = c.dot, StatusTickAttribution = c.attribution });
                 if (c.dot == StatusType.Burn) tickedBurn[c.unit] = c.key;
                 Queue.Process();
             }

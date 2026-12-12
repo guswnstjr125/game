@@ -130,6 +130,12 @@ namespace DarkLegion.Core
         /// <summary>공식 이벤트 고정 후보와 선택 상태. 저장 스키마에는 넣지 않는다.</summary>
         internal OfficialEventBook OfficialEvents;
         public RunOutcome Outcome = RunOutcome.InProgress;
+        /// <summary>런 단위 공식 통계·플레이 시간 (`RD-13` §6, IMP-033B). 변경은 <see cref="RunStatisticsFlow"/>만 한다.</summary>
+        public RunStatistics Statistics { get; } = new RunStatistics();
+        /// <summary>런 시작 때 고정한 난이도 정의 ID. MVP는 기본 난이도 하나다 (`RD-13` D01·D02, IMP-033B A-03).</summary>
+        public string DifficultyId { get; } = RunDifficulty.NormalId;
+        /// <summary>정상 종료 뒤 한 번 고정한 결과 스냅샷 (`RD-13` §5 S01). 확정 전에는 null.</summary>
+        public RunResultSnapshot ResultSnapshot => Statistics.ResultSnapshot;
         /// <summary>새 런을 만들 때 `!Meta.TutorialDone` (`14` §2·§3). 1층 노드 1 희생 안내 전투 (D-32·D-76).</summary>
         public bool TutorialEnabled;
         /// <summary>안내 전투의 승리 또는 패배를 기록했다. 앱 종료·포기는 완료가 아니다 (`14` §3).</summary>
@@ -712,6 +718,7 @@ namespace DarkLegion.Core
                 BattleNodeKind = forced ? NodeKind.Battle : RunMap.KindOf(run)
             };
             ctx.AttachIdRegistry(run.EnsureIdRegistry().BeginBattleSession());
+            RunStatisticsFlow.NoteBattleEntry(run);
             return ctx;
         }
 
@@ -767,7 +774,11 @@ namespace DarkLegion.Core
             if (run == null) throw new System.ArgumentNullException(nameof(run));
             if (ctx == null) throw new System.ArgumentNullException(nameof(ctx));
             if (run.Outcome != RunOutcome.InProgress) return BattleAbandonStatus.RunNotInProgress;
-            return ctx.Abandon(() => RunFlow.Forfeit(run));
+            return ctx.Abandon(() =>
+            {
+                RunStatisticsFlow.ApplyAbandonedBattle(run, ctx); // 포기 전 정착한 JU의 처치만 런 기록 (`RD-13` §5 S01·§6.1, IMP-033B)
+                RunFlow.Forfeit(run);
+            });
         }
 
         /// <summary>
@@ -800,6 +811,7 @@ namespace DarkLegion.Core
             if (run.Floor <= 2 && ctx.MetaNonSacrificeAllyDeaths > 0) run.MetaProgress.NoAllyDeathThroughFloor2 = false;
             if (ctx.MetaBossKilledOnFirstTurn) run.MetaProgress.BossKilledOnFirstTurn = true;
             if (ctx.IsTutorial && ctx.Outcome != BattleOutcome.None) run.TutorialCompleted = true; // 승리·패배 기록 (`14` §3)
+            RunStatisticsFlow.ApplySettledBattle(run, ctx); // 정상 정산된 처치만 런 통계로 (`RD-13` §6.1, IMP-033B)
             if (ctx.Outcome == BattleOutcome.Defeat)
             {
                 run.Outcome = RunOutcome.Defeat;
