@@ -180,6 +180,38 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsEmpty(profile.AchievementIds, "시스템 오류 자체로 업적 없음");
         }
 
+        [Test]
+        public void B06_FloorOneBossBeatenOrEffectConfirmed_WithoutNodeCompletion_GrantsNoF1()
+        {
+            // 보스 전투 승리만 확정되고 노드 완료(`RD-11` P03 ②)가 없으면 정상 완료 표식이 아니다 (PM-05)
+            var bossOnly = PlayerProfile.New();
+            var boss = Start(bossOnly, "NEC", "RUN-034B-F1-BOSS");
+            CompleteNodes(boss, RunMap.NodesPerFloor - 1);
+            Assert.AreEqual(RunMap.NodesPerFloor, boss.Node, "1층 보스 노드");
+            var ctx = RunBattle.Start(boss, _data);
+            ctx.ExecuteJudgment(new JudgmentInputRecord("Imp034bBossKill", ctx.Player.EntityId),
+                c => { foreach (var e in c.Enemies.ToList()) c.Queue.EnqueueMain(new DamageAction { Source = c.Player, Target = e, BaseDamage = 9999, IgnoreShield = true, IgnoreDefense = true }); },
+                JudgmentInputKind.System);
+            Assert.AreEqual(BattleOutcome.Victory, ctx.Outcome);
+            RunBattle.Finish(boss, ctx);
+            Assert.IsFalse(boss.IsNodeCompleted(boss.CurrentNodeId), "보스 처치만, 노드 완료 미확정");
+            RunFlow.Forfeit(boss);
+            var bossReceipt = Settle(bossOnly, boss);
+            CollectionAssert.IsEmpty(bossReceipt.RecordDiff.NormallyCompletedFloors);
+            Assert.IsEmpty(bossReceipt.NewAchievementIds);
+
+            // 마지막 노드 효과(①)만 확정되고 노드 완료(②)가 없으면 F1 미달성
+            var effectOnly = PlayerProfile.New();
+            var effect = Start(effectOnly, "NEC", "RUN-034B-F1-EFFECT");
+            CompleteNodes(effect, RunMap.NodesPerFloor - 1);
+            string last = effect.CurrentNodeId;
+            Assert.IsTrue(RunProgression.TryConfirmNodeEffect(effect, effect.RunId, last, "Imp034b:" + last, out _, out var st, "Imp034b"), st.ToString());
+            Assert.IsFalse(effect.IsNodeCompleted(last));
+            RunFlow.Forfeit(effect);
+            Assert.IsEmpty(Settle(effectOnly, effect).NewAchievementIds);
+            Assert.IsEmpty(bossOnly.AchievementIds.Concat(effectOnly.AchievementIds));
+        }
+
         // ========== C. 최초 1회와 보존 (U13-6, T13-17·30) ==========
 
         [Test]
