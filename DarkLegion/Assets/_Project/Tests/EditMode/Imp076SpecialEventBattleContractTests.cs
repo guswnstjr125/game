@@ -10,7 +10,7 @@ namespace DarkLegion.Tests.EditMode
     /// IMP-076 이벤트 특수 전투 (`RD-12` §7.2 영혼 감옥·§8, `RD-21` §18 `ENC.F{층}.N3`, `RD-19` 진입 체크포인트·비상 중단,
     /// `RD-22` §9.1 동일 노드 자식 전투 실행 ID). 실제 파일 저장·복원은 IMP-045A/047/049A 책임이다.
     /// </summary>
-    [Category("IMP-076")]
+    [Category("IMP_076")]
     public class Imp076SpecialEventBattleContractTests
     {
         private GameDataLoadResult _data;

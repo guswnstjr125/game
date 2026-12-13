@@ -12,7 +12,7 @@ namespace DarkLegion.Tests.EditMode
     /// 구독은 원천 제거·진화 전이 때 그 원천·단계 몫만 해제한다. 재평가는 일회성 발동을 다시 실행하지 않는다.
     /// 구독 기반 공식 콘텐츠가 아직 없으므로 공개 <see cref="TriggerBus.Register"/>로 테스트 전용 구독을 쓴다.
     /// </summary>
-    [Category("IMP-026C")]
+    [Category("IMP_026C")]
     public class Imp026cEffectSourceAuraContractTests
     {
         private const string Plain = "NEC_MON_001";     // 고유 능력 없음 (최대 HP 10)

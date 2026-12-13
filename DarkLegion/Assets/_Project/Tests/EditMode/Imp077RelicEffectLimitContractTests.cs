@@ -8,7 +8,7 @@ namespace DarkLegion.Tests.EditMode
     /// <summary>
     /// IMP-077 (#189) 유물 효과 실행 및 제한 (`RD-17` §3~§5, `RD-18` 부록 §5, `RD-21` PACKAGE-01·T21-12).
     /// </summary>
-    [Category("IMP-077")]
+    [Category("IMP_077")]
     public class Imp077RelicEffectLimitContractTests
     {
         private static GameDataLoadResult Data => StageOneBattleSim.Loaded();

@@ -11,7 +11,7 @@ namespace DarkLegion.Tests.EditMode
     /// (`RD-12` L01~L03, `RD-17` §1·§3, `RD-18` §5·§10·§12·부록 §5, `RD-21` §17.5 PACKAGE-04·§21 T21-12).
     /// 검증 그룹 G01~G06 및 T21-12(IMP-030B 담당 범위: 층별 보스 풀·L02 정상 소진)를 검증한다.
     /// </summary>
-    [Category("IMP-030B")]
+    [Category("IMP_030B")]
     public class Imp030bRelicOwnershipAcquisitionContractTests
     {
         private RelicCatalog _catalog;

@@ -10,7 +10,7 @@ namespace DarkLegion.Tests.EditMode
     /// IMP-033A (#183) 런 종료·정산·영수증 계약 (`RD-13` §4 E01~E03·§5 S01·S02·§7 U13-5, `RD-19` §7 SAVE-P2, `RP-06` F96~F99).
     /// 프로필 기록 반영은 <see cref="IRunSettlementProfile"/> 경계 뒤 IMP-034A/B, 물리 저장은 IMP-048 책임이다.
     /// </summary>
-    [Category("IMP-033A")]
+    [Category("IMP_033A")]
     public class Imp033aRunSettlementContractTests
     {
         private GameDataLoadResult _data;

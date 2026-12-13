@@ -6,7 +6,7 @@ using NUnit.Framework;
 namespace DarkLegion.Tests.EditMode
 {
     /// <summary>IMP-032A PM-CHECK-05 특수 이벤트 전투 보상 책임 단일화.</summary>
-    [Category("IMP-032A")]
+    [Category("IMP_032A")]
     public class Imp032aRewardIntegrationTests
     {
         private GameDataLoadResult _data;

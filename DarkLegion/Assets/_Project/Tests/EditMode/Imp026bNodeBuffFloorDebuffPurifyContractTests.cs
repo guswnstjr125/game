@@ -11,7 +11,7 @@ namespace DarkLegion.Tests.EditMode
     /// (`RD-10` §§2·6·7·8·9·10·12, `RD-11` P03, `RD-18` §7·§10).
     /// 역사 테스트 후보 12건(T10-11~20, T10-23, T10-29) 및 필수 시나리오 20건을 검증한다.
     /// </summary>
-    [Category("IMP-026B")]
+    [Category("IMP_026B")]
     public class Imp026bNodeBuffFloorDebuffPurifyContractTests
     {
         private GameDataLoadResult _data;

@@ -11,7 +11,7 @@ namespace DarkLegion.Tests.EditMode
     /// 지원 업적은 `ACH_CLEAR_F1`(1층 정상 완료)과 `ACH_CLEAR_F5`(정상 런 승리) 두 종이다. 나머지 10종은 신규 지급하지 않는다.
     /// 결과 화면·업적 표시는 IMP-035, 파일 저장·복원은 IMP-048 책임이다.
     /// </summary>
-    [Category("IMP-034B")]
+    [Category("IMP_034B")]
     public class Imp034bAchievementEvaluationContractTests
     {
         private const string F1 = "ACH_CLEAR_F1";

@@ -15,7 +15,7 @@ namespace DarkLegion.Tests.EditMode
     /// 공식 ELE 정령·원소 부여·BEA 진화 정의는 아직 Core 카탈로그에 없으므로 테스트 전용 정의를 쓴다 (연결은 IMP-040B·IMP-042).
     /// 플레이어 클래스와 다른 클래스 카드를 손에 넣는 것은 테스트 전용 주입이다. 클래스별 획득 풀 격리는 RD-12 후속 책임이다.
     /// </summary>
-    [Category("IMP-027")]
+    [Category("IMP_027")]
     public class Imp027PlayerSystemIntegrationTests
     {
         private const string Plain = "NEC_MON_001";
@@ -240,7 +240,7 @@ namespace DarkLegion.Tests.EditMode
                 var holders = lists.Where(l => l.cards.Contains(card)).Select(l => l.zone).ToArray();
                 Assert.LessOrEqual(holders.Length, 1, $"{step}: {card} 가 두 영역 이상에 있다 ({string.Join(",", holders)})");
                 if (holders.Length == 1) Assert.AreEqual(holders[0], card.Zone, $"{step}: {card} 영역 표시 불일치");
-                else Assert.That(card.Zone, Is.AnyOf(CardZone.Removed, CardZone.PlayedThisTurn), $"{step}: {card} 는 영역 목록에 없으면 수명 종료여야 한다");
+                else Assert.That(card.Zone, Is.EqualTo(CardZone.Removed).Or.EqualTo(CardZone.PlayedThisTurn), $"{step}: {card} 는 영역 목록에 없으면 수명 종료여야 한다");
             }
             var listed = lists.SelectMany(l => l.cards).ToArray();
             Assert.AreEqual(listed.Length, listed.Select(c => c.InstanceId).Distinct().Count(), $"{step}: 카드 InstanceId 중복");
@@ -330,7 +330,7 @@ namespace DarkLegion.Tests.EditMode
             // 다음 라운드: BEA 진화 (1라운드 생존, 분기 가중치 1:1 → Core 난수)
             Assert.AreEqual(BattleOutcome.None, ctx.EndPlayerTurn());
             ctx.StartPlayerTurn();
-            Assert.That(quick.DataId, Is.AnyOf(BeastA, BeastB), "1라운드 생존 뒤 진화");
+            Assert.That(quick.DataId, Is.EqualTo(BeastA).Or.EqualTo(BeastB), "1라운드 생존 뒤 진화");
             t.Evolved = quick.DataId;
             t.QuickAfter = quick.EntityId;
             Assert.AreEqual(t.QuickBefore, t.QuickAfter, "진화는 같은 개체 ID");
@@ -480,7 +480,7 @@ namespace DarkLegion.Tests.EditMode
             w.NextRound(); // 소환 라운드: 계수 0
             Assert.AreEqual(Quick, quick.DataId);
             w.NextRound();
-            Assert.That(quick.DataId, Is.AnyOf(BeastA, BeastB));
+            Assert.That(quick.DataId, Is.EqualTo(BeastA).Or.EqualTo(BeastB));
             Assert.AreEqual(id, quick.EntityId);
             Assert.AreEqual(control.Statuses.Stacks(StatusType.Weak), quick.Statuses.Stacks(StatusType.Weak), "진화는 상태를 지우거나 다시 적용하지 않는다");
             Assert.AreEqual(control.Shield, quick.Shield, "진화는 Shield를 바꾸지 않는다");

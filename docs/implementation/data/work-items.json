@@ -2330,9 +2330,9 @@
       ],
       "test_refs": [],
       "product_issue": true,
-      "scope": "- UNITY-FIX-01: Core AssemblyInfo.cs 및 .meta에 정확한 DarkLegion.Tests.EditMode 어셈블리만 InternalsVisibleTo로 허용.\n- UNITY-FIX-02: Imp027PlayerSystemIntegrationTests.cs의 Is.AnyOf 3곳을 Is.EqualTo(a).Or.EqualTo(b)로 교체하고 입력·허용값·실패 조건·메시지 의미 보존.\n- UNITY-FIX-03: Unity 컴파일·EditMode·PlayMode·Windows x64 빌드·기존 .NET Core 회귀 검증.",
+      "scope": "- UNITY-FIX-01: Core AssemblyInfo.cs 및 .meta에 정확한 DarkLegion.Tests.EditMode 어셈블리만 InternalsVisibleTo로 허용.\n- UNITY-FIX-02: Imp027PlayerSystemIntegrationTests.cs의 Is.AnyOf 3곳을 Is.EqualTo(a).Or.EqualTo(b)로 교체하고 입력·허용값·실패 조건·메시지 의미 보존.\n- UNITY-FIX-03: Unity 컴파일·EditMode·PlayMode·Windows x64 빌드·기존 .NET Core 회귀 검증.\n- UNITY-FIX-04: Unity NUnit 호환을 위해 기존 IMP-* 클래스 Category 선언 28곳의 접두사만 IMP_로 정규화한다.",
       "exclusions": "제품 런타임·공개 API 변경, Core UnityEngine·UnityEditor 의존, Unity·NUnit·패키지 버전과 asmdef·프로젝트 설정 변경, 테스트 삭제·약화·임의 제외, LegacyBotRegression 및 기존 SKIP 복원, IMP-040A·062·064·082 범위 변경, 몬스터 특성 런타임 구현, 공식 Excel·JSON·설계 변경. 최소 후보로 해결되지 않는 별도 원인은 구현 단계에서 PM 검토를 요청한다.",
-      "completion": "Unity 6000.3.29f1 및 기존 패키지·설정 유지. 정확한 EditMode 어셈블리만 내부 접근 허용, 공개 API 유지, NUnit 3곳의 의미 보존. 기존 Unity 컴파일 오류 133건 해소 및 신규 오류 0건. Unity EditMode·PlayMode 완료, Windows x64 빌드 성공, 기존 .NET Core 회귀 통과. 테스트 수·입력·기대값·기존 제외와 SKIP 보존, 신규 SKIP 0건. Core Unity 비의존 및 공식 Excel·JSON·설계 유지. AC-01~12 충족, PR core·design CI 성공.",
+      "completion": "Unity 6000.3.29f1 및 기존 패키지·설정 유지. 정확한 EditMode 어셈블리만 내부 접근 허용, 공개 API 유지, NUnit 3곳의 의미 보존. 기존 Unity 컴파일 오류 133건 해소 및 신규 오류 0건. Unity EditMode·PlayMode 완료, Windows x64 빌드 성공, 기존 .NET Core 회귀 통과. 테스트 수·입력·기대값·기존 제외와 SKIP 보존, 신규 SKIP 0건. Core Unity 비의존 및 공식 Excel·JSON·설계 유지. AC-01~12 충족, PR core·design CI 성공. 기존 Category Invalid 472건 해소 및 신규 Invalid 0건. 기존 테스트 수·이름·의미와 제외 정책을 보존하고 Unity·.NET 양쪽에서 실제 실행 및 대표 Category의 선택 이름·건수(IMP_027 9건, IMP_032A 33건)를 확인한다.",
       "official_basis": "TECH-01B TB-01~03·TB-05; RP-06 및 RD-21·RD-22 기존 회귀 계약; PM-03·PM-04; IP-05·IP-06; CI LegacyBotRegression 제외 정책; IMP-040A 독립 QA 및 develop Unity 재현 분석.",
       "ready_check": "IMP-084"
     },
