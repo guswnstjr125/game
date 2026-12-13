@@ -278,6 +278,8 @@ class CoreLoaderCompatibilityTests(unittest.TestCase):
             for row in cards.iter_rows(min_row=2):
                 if row[fields.index("id")].value == "RD15_C_S001":
                     row[fields.index("effectId")].value = light["id"]
+                    # 신성한 빛은 전투 중 회복 단계를 가지므로 HOL 카드만 참조한다 (RD-08 §4.1·P03, IMP-039A PM-CHECK-01).
+                    row[fields.index("classId")].value = "CLASS.HOL"
                     break
 
         self.export(with_light)

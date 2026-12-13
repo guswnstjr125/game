@@ -123,6 +123,33 @@ namespace DarkLegion.Core
                 .Any(steps => steps.OfType<IReadOnlyDictionary<string, object>>().Any(step => Value(step, "slot") as string == "SacrificeReserved"));
         }
 
+        /// <summary>
+        /// RD-08 §4.1·P03·P04 (PM-CHECK-01): 복합 효과 단계가 실행하는 클래스 전용 능력. Heal은 전투 중 회복, ActivateEvolution은 진화다.
+        /// 원소 변환·피의 낙인·Shield·ATK 강화 같은 비전용 단계는 권한 대상이 아니다.
+        /// </summary>
+        internal static IEnumerable<ClassAbility> StepAbilities(DataRow row)
+        {
+            var found = new HashSet<ClassAbility>();
+            if (row != null && row.Str("kind") == "Composite" && row.TryGetRaw("branches", out var raw))
+                CollectStepAbilities(raw, found);
+            return found.OrderBy(a => a);
+        }
+
+        private static void CollectStepAbilities(object node, HashSet<ClassAbility> found)
+        {
+            if (node is IReadOnlyDictionary<string, object> obj)
+            {
+                string op = Value(obj, "op") as string;
+                if (op == "Heal") found.Add(ClassAbility.CombatHeal);
+                else if (op == "ActivateEvolution") found.Add(ClassAbility.Evolution);
+                foreach (var child in obj.Values) CollectStepAbilities(child, found);
+            }
+            else if (node is IReadOnlyList<object> list)
+            {
+                foreach (var child in list) CollectStepAbilities(child, found);
+            }
+        }
+
         private static string ClassFamily(IReadOnlyList<object> branches)
         {
             if (!branches.All(b => b is IReadOnlyDictionary<string, object>)) return null;

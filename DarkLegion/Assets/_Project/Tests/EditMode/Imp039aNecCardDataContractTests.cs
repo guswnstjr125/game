@@ -423,6 +423,57 @@ namespace DarkLegion.Tests.EditMode
             AssertRejects(t => Row(t, "CardDef", "RD15_C_NEC_SK01")["classId"] = "COM", "RD15_C_NEC_SK01", "effectId");
         }
 
+        // PM-CHECK-01: 시작 스킬 복합 효과 안의 전용 능력(회복·진화)도 RD-08 §4.1·P03·P04 클래스 권한을 따른다.
+        private static IReadOnlyList<DataValidationError> StagingErrors(CatalogStagingDocument classes, CatalogStagingDocument nec) =>
+            CatalogStagingValidator.Validate(new[] { classes, nec }, OfficialRegistry()).Errors;
+
+        [Test]
+        public void StartSkillAbilityEffects_FollowRd08ClassPermission()
+        {
+            foreach (string effectId in new[] { "EFF.HOL.LIGHT", "EFF.BEA.SEED" })
+            {
+                var errors = StagingErrors(Document("classes.xlsx"), Document("cards-nec.xlsx", t => Row(t, "CardDef", "RD15_C_NEC_SK01")["effectId"] = effectId));
+                Assert.IsTrue(errors.Any(e => e.RecordId == "RD15_C_NEC_SK01" && e.Field == "effectId" && e.ActualOrTargetValue == effectId),
+                    effectId + ": " + string.Join(" | ", errors.Select(e => e.ToString())));
+            }
+            var common = StagingErrors(Document("classes.xlsx", t => Row(t, "CardDef", "RD15_C_COM_SS01")["effectId"] = "EFF.HOL.LIGHT"), Document("cards-nec.xlsx"));
+            Assert.IsTrue(common.Any(e => e.RecordId == "RD15_C_COM_SS01" && e.Field == "effectId" && e.ActualOrTargetValue == "EFF.HOL.LIGHT"),
+                string.Join(" | ", common.Select(e => e.ToString())));
+            var topLevelHeal = StagingErrors(Document("classes.xlsx"), Document("cards-nec.xlsx", t => Row(t, "EffectDef", "EFF.NEC.SK01")["kind"] = "Heal"));
+            Assert.IsTrue(topLevelHeal.Any(e => e.RecordId == "RD15_C_NEC_SK01" && e.Field == "effectId" && e.ActualOrTargetValue == "EFF.NEC.SK01"),
+                string.Join(" | ", topLevelHeal.Select(e => e.ToString())));
+        }
+
+        [Test]
+        public void StartSkillEffectsWithoutClassAbility_StayReusable()
+        {
+            foreach (string effectId in new[] { "EFF.NEC.BLOOD_MARK", "EFF.ATK.ROUND1", "EFF.SHIELD.ALLY4" })
+            {
+                var errors = StagingErrors(Document("classes.xlsx"), Document("cards-nec.xlsx", t => Row(t, "CardDef", "RD15_C_NEC_SK01")["effectId"] = effectId));
+                Assert.IsFalse(errors.Any(e => e.RecordId == "RD15_C_NEC_SK01"), effectId + ": " + string.Join(" | ", errors.Select(e => e.ToString())));
+            }
+            Assert.IsTrue(CatalogStagingValidator.Validate(new[] { Document("classes.xlsx"), Document("cards-nec.xlsx") }, OfficialRegistry()).IsValid);
+        }
+
+        [Test]
+        public void FullSchema_RejectsCompositeAbilityOutsideOwningClass()
+        {
+            const string light = "[{\"target\":\"SelectedLivingAlly\",\"when\":{\"hp\":\"Full\"},\"steps\":[{\"op\":\"Shield\",\"amount\":3}]}," +
+                                 "{\"target\":\"SelectedLivingAlly\",\"when\":{\"hp\":\"BelowMax\"},\"steps\":[{\"op\":\"Heal\",\"amount\":4}]}]";
+            string Card(string classId) =>
+                "{\"rows\":[{\"id\":\"CARD.X\",\"displayName\":\"신성한 빛\",\"kind\":\"Skill\",\"classId\":\"" + classId + "\",\"cost\":1,\"effectId\":\"EFF.HOL.LIGHT\"}]}";
+            IReadOnlyList<DataValidationError> Errors(string classId) => GameDataLoader.LoadValidatedSchema(new[]
+            {
+                new KeyValuePair<string, string>(SchemaTableNames.EffectDef, EffectJson("EFF.HOL.LIGHT", light)),
+                new KeyValuePair<string, string>(SchemaTableNames.CardDef, Card(classId)),
+            }, SchemaValidationOptions.StructuralOnly).Errors;
+            foreach (string classId in new[] { "CLASS.NEC", "COM" })
+                Assert.IsTrue(Errors(classId).Any(e => e.RecordId == "CARD.X" && e.Field == "effectId" && e.ActualOrTargetValue == "EFF.HOL.LIGHT"),
+                    classId + ": " + string.Join(" | ", Errors(classId).Select(e => e.ToString())));
+            Assert.IsFalse(Errors("CLASS.HOL").Any(e => e.RecordId == "CARD.X" && e.ActualOrTargetValue == "EFF.HOL.LIGHT"),
+                string.Join(" | ", Errors("CLASS.HOL").Select(e => e.ToString())));
+        }
+
         [Test]
         public void CommonCard_CannotBorrowNecSacrificeEffect()
         {

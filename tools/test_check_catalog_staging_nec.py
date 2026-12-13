@@ -390,6 +390,29 @@ class NecMutationTests(unittest.TestCase):
         self.assert_rejects(lambda t: self.card(t, "GK01").update(classId="CLASS.ELE"), "RD15_C_NEC_GK01.effectIds")
         self.assert_rejects(lambda t: self.card(t, "SK01").update(classId="COM"), "RD15_C_NEC_SK01.effectId")
 
+    # PM-CHECK-01: 시작 스킬 복합 효과 안의 전용 능력(회복·진화)도 RD-08 §4.1·P03·P04 클래스 권한을 따른다.
+    def test_start_skill_ability_effects_follow_rd08_class_permission(self):
+        for effect_id in ("EFF.HOL.LIGHT", "EFF.BEA.SEED"):
+            self.assert_rejects(lambda t, e=effect_id: self.card(t, "SK01").update(effectId=e),
+                                f"RD15_C_NEC_SK01.effectId: '{effect_id}'", extra=(CLASSES,))
+        tmp = pathlib.Path(self.tmp.name) / "heal"
+        tmp.mkdir()
+        classes = read_rows(CLASSES)
+        next(r for r in classes["CardDef"] if r["id"] == "RD15_C_COM_SS01").update(effectId="EFF.HOL.LIGHT")
+        self.assert_rejects(lambda t: None, "RD15_C_COM_SS01.effectId: 'EFF.HOL.LIGHT'",
+                            extra=(write_tables(tmp / "classes.xlsx", classes),))
+        self.assert_rejects(lambda t: self.effect(t, "EFF.NEC.SK01").update(kind="Heal"),
+                            "RD15_C_NEC_SK01.effectId: 'EFF.NEC.SK01'", extra=(CLASSES,))
+
+    def test_start_skill_effects_without_class_ability_stay_reusable(self):
+        for effect_id in ("EFF.NEC.BLOOD_MARK", "EFF.ATK.ROUND1", "EFF.SHIELD.ALLY4"):
+            tables = copy.deepcopy(self.tables)
+            self.card(tables, "SK01").update(effectId=effect_id)
+            path = write_tables(pathlib.Path(self.tmp.name) / "cards-nec.xlsx", tables)
+            report = staging.validate_workbooks([CLASSES, path])
+            self.assertFalse(any("RD15_C_NEC_SK01" in e for e in report["errors"]), (effect_id, report["errors"]))
+        self.assertTrue(staging.validate_workbooks([CLASSES, NEC])["ok"])
+
     def test_common_card_cannot_borrow_nec_sacrifice_effect(self):
         tmp = pathlib.Path(self.tmp.name) / "common"
         tmp.mkdir()

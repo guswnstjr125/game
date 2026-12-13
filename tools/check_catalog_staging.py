@@ -949,6 +949,32 @@ HANDLER_CLASSES = {
 CLASS_POOL_RE = re.compile(r"^POOL\.(CLASS|TOP)\.(NEC|ELE|BEA|HOL)$")
 
 
+# RD-08 §4.1 ClassAbilityRules와 같은 전용 능력 권한 (PM-CHECK-01).
+ABILITY_CLASSES = {"CombatHeal": ("CLASS.HOL", "CLASS.NEU"), "Evolution": ("CLASS.BEA", "CLASS.NEU")}
+STEP_ABILITIES = {"Heal": "CombatHeal", "ActivateEvolution": "Evolution"}
+
+
+def effect_abilities(row: dict) -> list[str]:
+    """효과가 실행하는 전용 능력. 단일 Heal과 복합 효과 단계의 Heal·ActivateEvolution (RD-08 §4.1·P03·P04)."""
+    found = set()
+    if row.get("kind") == "Heal":
+        found.add("CombatHeal")
+
+    def walk(node):
+        if isinstance(node, dict):
+            if node.get("op") in STEP_ABILITIES:
+                found.add(STEP_ABILITIES[node["op"]])
+            for child in node.values():
+                walk(child)
+        elif isinstance(node, list):
+            for child in node:
+                walk(child)
+
+    if row.get("kind") == "Composite":
+        walk(row.get("branches"))
+    return sorted(found)
+
+
 def card_effect_fields(row: dict) -> list[tuple[str, str]]:
     if isinstance(row.get("effectIds"), list):
         return [(f"effectIds[{i}]", e) for i, e in enumerate(row["effectIds"]) if isinstance(e, str)]
@@ -994,6 +1020,11 @@ def validate_card_permissions(table_rows: dict, errors: list[str]) -> None:
                 allowed = (owner,) if owner else None
             if allowed and class_id not in allowed:
                 errors.append(f"{dom}/CardDef/{rec_id}.{field}: '{effect_id}'는 {'/'.join(allowed)} 카드만 사용할 수 있습니다.")
+            if effect_id in effects:
+                for ability in effect_abilities(effects[effect_id][1]):
+                    if class_id not in ABILITY_CLASSES[ability]:
+                        errors.append(f"{dom}/CardDef/{rec_id}.{field}: '{effect_id}'의 전용 능력 {ability}는 "
+                                      f"{'/'.join(ABILITY_CLASSES[ability])} 카드만 사용할 수 있습니다 (RD-08 §4.1).")
             if effect_id in sacrifice_only and not leads_with_sacrifice:
                 errors.append(f"{dom}/CardDef/{rec_id}.{field}: 희생 전용 효과 '{effect_id}'는 Sacrifice로 시작하는 카드만 사용할 수 있습니다.")
 

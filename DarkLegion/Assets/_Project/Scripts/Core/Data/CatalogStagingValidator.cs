@@ -922,6 +922,19 @@ namespace DarkLegion.Core
                     if (ownerClass != null)
                         errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, field, SchemaErrorKind.RuleInvariantViolation, effectId,
                             $"'{effectId}'는 {ownerClass} 카드만 사용할 수 있습니다 (RD-08·09, RD-18 §16.1)."));
+                    // PM-CHECK-01: 효과가 실행하는 전용 능력(전투 중 회복·진화)은 카드 클래스 권한을 따른다. 전체 카탈로그 검증과 같은 판정이다.
+                    if (effects != null && effects.TryGetValue(effectId, out var effect))
+                    {
+                        string classCode = DataSchemaContentRules.ClassCode(classId ?? "");
+                        var abilities = CompositeEffectSchema.StepAbilities(effect.row).ToList();
+                        if (effect.row.Str("kind") == "Heal") abilities.Add(ClassAbility.CombatHeal);
+                        foreach (ClassAbility ability in abilities.Distinct())
+                        {
+                            if (!ClassAbilityRules.Allows(classCode, ability))
+                                errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, field, SchemaErrorKind.RuleInvariantViolation, effectId,
+                                    $"클래스 '{classCode}'는 효과 '{effectId}'의 전용 능력 '{ability}'를 가질 수 없습니다 (RD-08 §4.1·P03·P04)."));
+                        }
+                    }
                     if (sacrificeOnly.Contains(effectId) && !leadsWithSacrifice)
                         errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, field, SchemaErrorKind.RuleInvariantViolation, effectId,
                             $"희생 전용 효과 '{effectId}'는 Sacrifice로 시작하는 카드만 사용할 수 있습니다 (RD-15 R3-B, RD-18 §6.2)."));
