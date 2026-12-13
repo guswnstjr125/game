@@ -189,11 +189,7 @@ namespace DarkLegion.Core
                         $"클래스 '{classCode}' 아군은 HandlerId '{effectId}'를 가질 수 없습니다 (RD-08·09)."));
                 }
             }
-            else if (effectKinds != null && effectKinds.TryGetValue(effectId, out string effectKind) && effectKind == "Heal" && !AllowsCombatHeal(classCode))
-            {
-                errors.Add(new DataValidationError(SchemaTableNames.AllyMonsterDef, id, "effectId", SchemaErrorKind.RuleInvariantViolation, effectId,
-                    $"클래스 '{classCode}' 아군은 전투 중 전용 회복을 가질 수 없습니다 (RD-08 H02 / T8-24)."));
-            }
+            // 아군 EffectDef의 Heal·Composite 능력 권한은 단일·복수 특성 모두 MonsterTraitSchema.Validate가 한 번 진단한다 (PM-CHECK-04).
         }
 
         public static void ValidateRelicContent(

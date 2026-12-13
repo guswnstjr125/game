@@ -209,6 +209,14 @@ class CatalogExportTests(unittest.TestCase):
                              (default_output / path.name).read_text(encoding="utf-8"))
         self.assertFalse((legacy / "ClassDef.json").exists())
 
+    def test_legacy_export_does_not_depend_on_working_directory(self):
+        """PM-CHECK-05: tools 폴더에서 실행해도 check_design.py가 저장소 기준 docs/design을 읽는다."""
+        legacy = self.root / "legacy-from-tools"
+        result = subprocess.run([sys.executable, str(EXPORTER), "--out", str(legacy)], cwd=str(EXPORTER.parent),
+                                capture_output=True, text=True, encoding="utf-8", env=ENV, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(len(list(legacy.glob("*.json"))), 32)
+
 
 def snapshot(directory):
     """링크는 따라가지 않고 이름·종류·바이트·수정 시각을 기록한다."""

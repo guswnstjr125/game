@@ -588,5 +588,92 @@ namespace DarkLegion.Tests.EditMode
             Expect(SchemaTableNames.EffectDef, "EFF.SHIELD", "entityCombatLimit", t => ReplaceRow(t, SchemaTableNames.EffectDef, "EFF.SHIELD", ("entityCombatLimit", 1.0), ("successRule", "X")));
             Expect(SchemaTableNames.EffectDef, "EFF.MON.NEC.X01", "references", t => t[SchemaTableNames.EffectDef].Add(FullRow(("id", "EFF.MON.NEC.X01"), ("displayName", "고아"), ("kind", "Draw"))));
         }
+
+        // ---------- PM-CHECK-04: 아군 Heal 권한은 한 번만 진단한다 ----------
+
+        private static DataValidationError[] PermissionErrors(SchemaValidationResult result, string monsterId) =>
+            result.Errors.Where(e => e.Table == SchemaTableNames.AllyMonsterDef && e.RecordId == monsterId
+                                     && e.ErrorKind == SchemaErrorKind.RuleInvariantViolation).ToArray();
+
+        private static void AddHeal(Dictionary<string, List<DataRow>> tables) =>
+            tables[SchemaTableNames.EffectDef].Add(FullRow(("id", "EFF.HEAL"), ("displayName", "회복"), ("kind", "Heal"), ("amount", 3.0)));
+
+        [Test]
+        public void FullCatalog_NecSingleHeal_IsRejectedWithOneDiagnostic()
+        {
+            var result = ValidateFull(t => { AddHeal(t); ReplaceRow(t, SchemaTableNames.AllyMonsterDef, "RD15_M_N01", ("effectId", "EFF.HEAL")); });
+            var errors = PermissionErrors(result, "RD15_M_N01");
+            Assert.IsFalse(result.IsValid);
+            Assert.AreEqual(1, errors.Length, string.Join(" | ", result.Errors.Select(e => e.ToString())));
+            Assert.AreEqual("effectId", errors[0].Field);
+            Assert.AreEqual("EFF.HEAL", errors[0].ActualOrTargetValue);
+            StringAssert.Contains("T8-24", errors[0].Reason);
+        }
+
+        [Test]
+        public void FullCatalog_NecMultiTraitHeal_IsRejectedOnce()
+        {
+            var result = ValidateFull(t =>
+            {
+                AddHeal(t);
+                ReplaceRow(t, SchemaTableNames.AllyMonsterDef, "RD15_M_N01", ("effectIds", new List<object> { "EFF.SHIELD", "EFF.HEAL" }));
+            });
+            var errors = PermissionErrors(result, "RD15_M_N01");
+            Assert.AreEqual(1, errors.Length, string.Join(" | ", result.Errors.Select(e => e.ToString())));
+            Assert.AreEqual("effectIds[1]", errors[0].Field);
+        }
+
+        [Test]
+        public void FullCatalog_HolHeal_StaysAllowed()
+        {
+            // RD15_M_N04는 CLASS.HOL이다 (fixture classIds 순서).
+            var single = ValidateFull(t => { AddHeal(t); ReplaceRow(t, SchemaTableNames.AllyMonsterDef, "RD15_M_N04", ("effectId", "EFF.HEAL")); });
+            Assert.IsTrue(single.IsValid, string.Join(" | ", single.Errors.Select(e => e.ToString())));
+            var multi = ValidateFull(t => { AddHeal(t); ReplaceRow(t, SchemaTableNames.AllyMonsterDef, "RD15_M_N04", ("effectIds", new List<object> { "EFF.SHIELD", "EFF.HEAL" })); });
+            Assert.IsTrue(multi.IsValid, string.Join(" | ", multi.Errors.Select(e => e.ToString())));
+        }
+
+        [Test]
+        public void FullCatalog_AllyHandlerPermission_StaysOneDiagnostic()
+        {
+            // NEC는 Fusion 권한이 없다. HandlerId 권한은 기존 ValidateAllyMonsterContent가 그대로 맡는다.
+            var result = ValidateFull(t => ReplaceRow(t, SchemaTableNames.AllyMonsterDef, "RD15_M_N01", ("effectId", "Fusion")));
+            var errors = PermissionErrors(result, "RD15_M_N01");
+            Assert.AreEqual(1, errors.Length, string.Join(" | ", result.Errors.Select(e => e.ToString())));
+            Assert.AreEqual("Fusion", errors[0].ActualOrTargetValue);
+        }
+
+        [Test]
+        public void FullSchema_AllyCompositeHeal_IsRejectedOutsideHol()
+        {
+            const string effect = "{\"rows\":[{\"id\":\"EFF.HOL.LIGHT\",\"displayName\":\"x\",\"kind\":\"Composite\",\"branches\":" +
+                "[{\"target\":\"SelectedLivingAlly\",\"when\":{\"hp\":\"Full\"},\"steps\":[{\"op\":\"Shield\",\"amount\":3}]}," +
+                "{\"target\":\"SelectedLivingAlly\",\"when\":{\"hp\":\"BelowMax\"},\"steps\":[{\"op\":\"Heal\",\"amount\":4}]}]}]}";
+            DataValidationError[] Errors(string classId) => GameDataLoader.LoadValidatedSchema(new[]
+            {
+                new KeyValuePair<string, string>(SchemaTableNames.EffectDef, effect),
+                new KeyValuePair<string, string>(SchemaTableNames.AllyMonsterDef,
+                    "{\"rows\":[{\"id\":\"MON.X\",\"displayName\":\"x\",\"kind\":\"Normal\",\"classId\":\"" + classId +
+                    "\",\"hp\":5,\"atk\":1,\"def\":0,\"effectId\":\"EFF.HOL.LIGHT\"}]}"),
+            }, SchemaValidationOptions.StructuralOnly).Errors
+                .Where(e => e.RecordId == "MON.X" && e.ActualOrTargetValue == "EFF.HOL.LIGHT" && e.ErrorKind == SchemaErrorKind.RuleInvariantViolation).ToArray();
+            Assert.AreEqual(1, Errors("CLASS.NEC").Length);
+            CollectionAssert.IsEmpty(Errors("CLASS.HOL"));
+        }
+
+        [Test]
+        public void Staging_NecSingleHeal_IsRejectedWithOneDiagnostic()
+        {
+            var errors = ErrorsFor(monsters: t =>
+            {
+                t["EffectDef"].Add(new Dictionary<string, object>(StringComparer.Ordinal)
+                {
+                    ["id"] = E + "X01", ["displayName"] = "회복", ["kind"] = "Heal", ["amount"] = 2.0
+                });
+                MonsterRow(t, "NM01")["effectId"] = E + "X01";
+            }).Where(e => e.RecordId == M + "NM01").ToArray();
+            Assert.AreEqual(1, errors.Length, string.Join(" | ", errors.Select(e => e.ToString())));
+            Assert.AreEqual("effectId", errors[0].Field);
+        }
     }
 }

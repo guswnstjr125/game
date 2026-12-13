@@ -285,7 +285,9 @@ namespace DarkLegion.Core
                             foreach (ClassAbility ability in abilities.Distinct())
                                 if (!ClassAbilityRules.Allows(classCode, ability))
                                     Error(table, sourceId, field, SchemaErrorKind.RuleInvariantViolation, effectId,
-                                        $"클래스 '{classCode}' 아군은 효과 '{effectId}'의 전용 능력 '{ability}'를 가질 수 없습니다 (RD-08 §4.1).");
+                                        ability == ClassAbility.CombatHeal
+                                            ? $"클래스 '{classCode}' 아군은 효과 '{effectId}'의 전투 중 전용 회복을 가질 수 없습니다 (RD-08 H02 / T8-24)."
+                                            : $"클래스 '{classCode}' 아군은 효과 '{effectId}'의 전용 능력 '{ability}'를 가질 수 없습니다 (RD-08 §4.1).");
                         }
                     }
                     else if (IsMonsterDomain(owner))

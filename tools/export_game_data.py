@@ -138,7 +138,7 @@ def run(design, out_dir, write):
 
 
 def design_ok():
-    r = subprocess.run([sys.executable, str(ROOT / "tools" / "check_design.py")], capture_output=True, text=True)
+    r = subprocess.run([sys.executable, str(ROOT / "tools" / "check_design.py")], capture_output=True, text=True, cwd=ROOT)
     return r.returncode == 0, r.stdout.strip().splitlines()[-1:] if r.stdout else []
 
 

@@ -303,6 +303,28 @@ class NecMonsterMutationTests(unittest.TestCase):
         errors = self.errors_for(monsters, cards)
         self.assertTrue(any(fragment in e for e in errors), errors)
 
+    # --- PM-CHECK-04: 아군 Heal 권한은 한 번만 진단한다 (C# Imp040a 테스트와 같은 사례) ---
+    @staticmethod
+    def add_heal(effects, table):
+        table["EffectDef"].append({"id": E + "X01", "displayName": "회복", "kind": "Heal", "amount": 2})
+
+    def test_nec_single_heal_rejected_once(self):
+        def edit(m, e, t):
+            self.add_heal(e, t)
+            m[M + "NM01"]["effectId"] = E + "X01"
+        errors = [x for x in self.errors_for(monsters=edit) if f"/{M}NM01." in x]
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn(f"{M}NM01.effectId:", errors[0])
+        self.assertIn("CombatHeal", errors[0])
+
+    def test_nec_multi_trait_heal_rejected_once(self):
+        def edit(m, e, t):
+            self.add_heal(e, t)
+            m[M + "TP01"]["effectIds"] = [E + "TP01.A", E + "TP01.B", E + "X01"]
+        errors = [x for x in self.errors_for(monsters=edit) if f"/{M}TP01." in x]
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn(f"{M}TP01.effectIds[2]:", errors[0])
+
     # --- SCHEMA-01 AllyMonsterDef.effectIds ---
     def test_monster_effect_ids_shape(self):
         self.assert_rejects(M + "TP01.effectIds", monsters=lambda m, e, t: m[M + "TP01"].update(effectIds=[E + "TP01.A"]))
