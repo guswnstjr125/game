@@ -112,6 +112,7 @@ IMP ID는 승인 계획의 고유 키다. 실제 생성 후 별도 등록 대응
 | IMP-043A | [IMP-043A] 유물 데이터 | feature | data/run | P2 | M |
 | IMP-043B | [IMP-043B] 이벤트·보상·런 데이터 | feature | data/run | P2 | M |
 | IMP-082 | [IMP-082] Composite Core 실행 기능 구현 — F6~F9 런타임 지원 | feature | core/card/monster/status | P1 | M |
+| IMP-084 | [IMP-084] Unity 테스트 어셈블리 컴파일 호환성 복구 | bug | core | P1 | S |
 | IMP-044 | [IMP-044] 전체 콘텐츠 데이터 통합 | test | data/core | P1 | M |
 
 ## MS-06 작업 목록
