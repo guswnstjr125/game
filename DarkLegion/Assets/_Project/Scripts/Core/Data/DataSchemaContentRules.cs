@@ -175,7 +175,7 @@ namespace DarkLegion.Core
             List<DataValidationError> errors)
         {
             RejectUnapprovedAliases(SchemaTableNames.AllyMonsterDef, id, row, errors);
-            RejectEffectIdsOutsideCardDef(SchemaTableNames.AllyMonsterDef, id, row, errors);
+            // RD-18 §6.3: AllyMonsterDef의 복수 특성 effectIds는 MonsterTraitSchema가 형식·권한을 검증한다.
 
             string classCode = ClassCode(row.ContainsColumn("classId") ? row.Str("classId") : "");
             string effectId = row.ContainsColumn("effectId") ? AsNonEmptyString(row, "effectId") : null;

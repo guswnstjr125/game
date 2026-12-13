@@ -154,9 +154,12 @@ ARRAY_FIELDS = {
     "PoolDef": {"entries"},
     # FIX-10E: CardDef.effectIds는 공식 JSON 배열로 보존한다 (단일 effectId와 배타, 순서 유지).
     "CardDef": {"effectIds"},
+    # IMP-040A: 복수 특성 아군 몬스터의 effectIds도 순서 보존 JSON 배열이다 (RD-18 §6.3).
+    "AllyMonsterDef": {"effectIds"},
     # IMP-043A A-05: RelicDef.eligibleFloors는 층별 획득 자격 정수 배열 단일 소유 필드 (RD-18 §16.3).
     "RelicDef": {"eligibleFloors"},
 }
+EFFECT_IDS_TABLES = {"CardDef", "AllyMonsterDef"}
 VALIDATOR = ROOT / "tools" / "dotnet" / "DarkLegion.CatalogCheck"
 
 
@@ -210,9 +213,9 @@ def catalog_rows(sheet, label):
                         raise ValueError(f"{label}:{number} {key}: JSON 배열이어야 합니다")
                 elif key == "branches":
                     raise ValueError(f"{label}:{number} branches: EffectDef 전용 필드입니다")
-                elif key == "effectIds" and sheet.title != "CardDef":
+                elif key == "effectIds" and sheet.title not in EFFECT_IDS_TABLES:
                     raise ValueError(
-                        f"{label}:{number} effectIds: CardDef 전용 필드입니다 (RD-18 / FIX-10E)"
+                        f"{label}:{number} effectIds: CardDef 전용 필드입니다 (복수 특성 AllyMonsterDef 예외, RD-18 / FIX-10E·§6.3)"
                     )
             elif value is None:
                 continue
@@ -220,9 +223,9 @@ def catalog_rows(sheet, label):
                 if key == "branches":
                     raise ValueError(f"{label}:{number} branches: JSON 배열 문자열이어야 합니다")
                 value = convert(value)
-                if key == "effectIds" and sheet.title != "CardDef":
+                if key == "effectIds" and sheet.title not in EFFECT_IDS_TABLES:
                     raise ValueError(
-                        f"{label}:{number} effectIds: CardDef 전용 필드입니다 (RD-18 / FIX-10E)"
+                        f"{label}:{number} effectIds: CardDef 전용 필드입니다 (복수 특성 AllyMonsterDef 예외, RD-18 / FIX-10E·§6.3)"
                     )
             try:
                 json.dumps(value, allow_nan=False)

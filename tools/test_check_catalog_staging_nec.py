@@ -25,9 +25,12 @@ STAGING = ROOT / "DarkLegion" / "CatalogStaging"
 NEC = STAGING / "cards-nec.xlsx"
 CLASSES = STAGING / "classes.xlsx"
 RELICS = STAGING / "relics.xlsx"
+MONSTERS = STAGING / "monsters-nec.xlsx"
 APPENDIX = ROOT / "docs" / "redesign" / "RD-18_부록_콘텐츠_ID_등록표.md"
 
 SACRIFICE_CARDS = {"GK01", "GK03", "GK04", "GK05", "GK06", "GK07"}
+# IMP-040A P-2: 몬스터 카드 3행의 선택 희생 특성 (RD-18 §6.3). 후속 효과는 monsters-nec.xlsx 소유다.
+MONSTER_SACRIFICE_CARDS = {"NM12": "EFF.MON.NEC.NM12", "NM13": "EFF.MON.NEC.NM13", "TP03": "EFF.MON.NEC.TP03.A"}
 
 # RD-15 R3-B 확정 효과 (단일 kind 11종): kind, amount, statusId, tokenId, limitScope, limitCount
 SINGLE_EFFECTS = {
@@ -146,7 +149,11 @@ class NecWorkbookContractTests(unittest.TestCase):
                 if card["kind"] == "Monster":
                     self.assertEqual(card["monsterId"], expected["ref"])
                     self.assertNotIn("effectId", card)
-                    self.assertNotIn("effectIds", card)
+                    follow = MONSTER_SACRIFICE_CARDS.get(cid.rsplit("_", 1)[1])
+                    if follow:
+                        self.assertEqual(card["effectIds"], ["Sacrifice", follow])
+                    else:
+                        self.assertNotIn("effectIds", card)
                 else:
                     self.assertNotIn("monsterId", card)
                     effects = card.get("effectIds") or [card["effectId"]]
@@ -160,6 +167,8 @@ class NecWorkbookContractTests(unittest.TestCase):
                 if suffix in SACRIFICE_CARDS:
                     self.assertNotIn("effectId", card)
                     self.assertEqual(card["effectIds"], ["Sacrifice", f"EFF.NEC.{suffix}"])
+                elif suffix in MONSTER_SACRIFICE_CARDS:
+                    self.assertEqual(card["effectIds"], ["Sacrifice", MONSTER_SACRIFICE_CARDS[suffix]])
                 else:
                     self.assertNotIn("Sacrifice", card.get("effectIds", []))
                     self.assertNotEqual(card.get("effectId"), "Sacrifice")
@@ -205,8 +214,12 @@ class NecWorkbookContractTests(unittest.TestCase):
 
 class NecStagingValidationTests(unittest.TestCase):
     def test_alone_tracks_exact_pending_externals(self):
+        # IMP-040A 이후 몬스터 카드 3행의 희생 후속 효과(EFF.MON.NEC.*)는 등록표에 없는 monsters-nec.xlsx 소유라
+        # 카드 파일만 검증하면 정확히 그 3건만 InvalidReference다 (RD-18 §6.3·§16.2). 나머지 보류 추적은 그대로다.
         report = staging.validate_workbooks([NEC])
-        self.assertTrue(report["ok"], report["errors"])
+        self.assertEqual(sorted(report["errors"]), sorted(
+            f"cards-nec.xlsx/CardDef/RD15_C_NEC_{c}.effectIds[1]: 미등록 참조 '{e}'(Effect)."
+            for c, e in MONSTER_SACRIFICE_CARDS.items()))
         pending = report["pending_external_references"]
         by_field: dict[str, int] = {}
         for item in pending:
@@ -226,14 +239,15 @@ class NecStagingValidationTests(unittest.TestCase):
         self.assertEqual(report["table_counts"], {"CardDef": 34, "EffectDef": 16, "PoolDef": 2})
 
     def test_with_classes_resolves_start_skill_and_class(self):
-        report = staging.validate_workbooks([CLASSES, NEC])
+        report = staging.validate_workbooks([CLASSES, NEC, MONSTERS])
         self.assertTrue(report["ok"], report["errors"])
-        self.assertEqual(len(report["pending_external_references"]), 9 + 28)  # classes 9, NEC 28
+        # classes 8 (NEC 시작 몬스터 해소), NEC 카드 5 (몬스터·토큰 해소), NEC 몬스터 6 (상태)
+        self.assertEqual(len(report["pending_external_references"]), 8 + 5 + 6)
 
     def test_with_classes_and_relics_resolves_start_skill_and_class(self):
-        report = staging.validate_workbooks([CLASSES, NEC, RELICS])
+        report = staging.validate_workbooks([CLASSES, NEC, MONSTERS, RELICS])
         self.assertTrue(report["ok"], report["errors"])
-        self.assertEqual(len(report["pending_external_references"]), 9 + 28 + 3)  # classes 9, NEC 28, relics 3
+        self.assertEqual(len(report["pending_external_references"]), 8 + 5 + 6 + 3)  # classes 8, NEC 카드 5, NEC 몬스터 6, relics 3
         self.assertFalse(any(p["owner_domain"] == "classes.xlsx" for p in report["pending_external_references"]))
 
     def test_existing_composites_and_relics_still_validate(self):
@@ -411,7 +425,7 @@ class NecMutationTests(unittest.TestCase):
             path = write_tables(pathlib.Path(self.tmp.name) / "cards-nec.xlsx", tables)
             report = staging.validate_workbooks([CLASSES, path])
             self.assertFalse(any("RD15_C_NEC_SK01" in e for e in report["errors"]), (effect_id, report["errors"]))
-        self.assertTrue(staging.validate_workbooks([CLASSES, NEC])["ok"])
+        self.assertTrue(staging.validate_workbooks([CLASSES, NEC, MONSTERS])["ok"])
 
     def test_common_card_cannot_borrow_nec_sacrifice_effect(self):
         tmp = pathlib.Path(self.tmp.name) / "common"
