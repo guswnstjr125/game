@@ -44,6 +44,8 @@ IP-DOCS-05에서 develop 대상 PR과 검증 결과를 검토한다. 공식 기�
 
 변경별 근거, 이전 및 승인 후 값, 영향 범위, 검토 결과와 승인 대상 SHA를 기록한다.
 
+**MS-05 IMP-082 추가 (사용자 승인, 2026-12-13).** IMP-039A PM-CHECK-02의 CORE-01~05를 하나의 제품 작업 IMP-082 "Composite Core 실행 기능 구현 — F6~F9 런타임 지원"으로 등록한다. 근거는 IMP-039A [#191](https://github.com/guswnstjr125/game/issues/191)·PR [#322](https://github.com/guswnstjr125/game/pull/322)의 PM-CHECK-02 결과와 사용자 등록 승인이다. 선행은 IMP-039A·IMP-040A·IMP-042이고, IMP-044의 선행에 IMP-082를 추가한다. 기존 연결은 삭제하지 않는다. 변경 전후 값은 제품 132→133, MS-05 18→19, 제품 의존성 288→292, 전체 연결 313→317, 초기 Priority P1 72→73, 초기 Size M 127→128이다. 기준 develop은 `ba4904281ff468c27cc81af375429339e65cf915`다. 08B-06 승인 ZIP은 원래 133개 등록 기준으로 보존하므로 `--approved-zip` 대조는 이 변경 이전 기준이다. 초기 Backlog 예정 133은 최초 등록 기준값이다. GitHub Issue 번호: IMP-082 → [#323](https://github.com/guswnstjr125/game/issues/323) (MS-05, Blocked, P1/M). IMP-044 [#207](https://github.com/guswnstjr125/game/issues/207) 본문의 선행 목록에 IMP-082를 추가했다.
+
 | ID | 기준 |
 | --- | --- |
 | DATA-01 | 작업 ID 고유성 |
