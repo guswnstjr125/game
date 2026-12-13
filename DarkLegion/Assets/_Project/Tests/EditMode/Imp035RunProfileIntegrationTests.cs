@@ -12,7 +12,7 @@ namespace DarkLegion.Tests.EditMode
     /// 노드 종류별로 실제 연결해 5층 45노드를 진행한다 (`RD-11` P01~P03·F01~F03, `RD-12`, `RD-13` §4·§5·§7, `RD-19` §7 SAVE-P2).
     /// 공통 플레이어 회복 H1~H4는 `RD-08` §9.1·T8-23. 데이터는 승인된 테스트 데이터(StageOneBattleSim)와 테스트 보상 카탈로그이며 공식 카탈로그가 아니다.
     /// </summary>
-    [Category("IMP-035")]
+    [Category("IMP_035")]
     public class Imp035RunProfileIntegrationTests
     {
         private GameDataLoadResult _data;

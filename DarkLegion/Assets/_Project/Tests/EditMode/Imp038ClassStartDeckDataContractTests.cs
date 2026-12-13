@@ -14,7 +14,7 @@ namespace DarkLegion.Tests.EditMode
     /// IMP-038 (#190) 공식 클래스 및 시작 덱 staging 계약.
     /// 기대값은 RD-15 R3-A, RD-18 §16.1, RD-18 부록 등록표, RD-13 §2, RD-20 표시명에서 가져온다.
     /// </summary>
-    [Category("IMP-038")]
+    [Category("IMP_038")]
     public class Imp038ClassStartDeckDataContractTests
     {
         private const int StartHp = 80;

@@ -13,7 +13,7 @@ namespace DarkLegion.Tests.EditMode
     /// 고유 원소 정령은 그 원소로만 강화한다. 변환 형태는 같은 카드 인스턴스에 남아 그 전투 동안 순환하고, 런 원본은 바뀌지 않는다.
     /// 공식 콘텐츠 정의(RD15_C_ELE_SS01 등)가 아직 Core 카탈로그에 없으므로 테스트 전용 정의를 쓴다 (연결은 IMP-040B).
     /// </summary>
-    [Category("IMP-075")]
+    [Category("IMP_075")]
     public class Imp075ElementTransformationContractTests
     {
         private const string Plain = "NEC_MON_001";   // 비정령(무속성)

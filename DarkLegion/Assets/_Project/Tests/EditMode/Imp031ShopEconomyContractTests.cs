@@ -11,7 +11,7 @@ namespace DarkLegion.Tests.EditMode
     /// (`RP-06-F83`, `RD-12` §5·§6.1~6.4, `RD-17` N08, `RD-10` B01~B04, `RD-11` P03).
     /// CHECK-01 ~ CHECK-06 및 필수 검증 계약 18개 항목을 검증한다.
     /// </summary>
-    [Category("IMP-031")]
+    [Category("IMP_031")]
     public class Imp031ShopEconomyContractTests
     {
         private RelicCatalog _relics;

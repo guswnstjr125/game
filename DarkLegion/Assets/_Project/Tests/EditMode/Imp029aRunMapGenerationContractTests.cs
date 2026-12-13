@@ -13,7 +13,7 @@ namespace DarkLegion.Tests.EditMode
     /// 역사 테스트 T11-01·02·03·04·07·29는 참고 후보이며 분류는 CANDIDATE 그대로다.
     /// 노드 실행·완료·층 이동(IMP-029B)과 노드 콘텐츠(IMP-030A/030B/032A/032B)는 범위 밖이다.
     /// </summary>
-    [Category("IMP-029A")]
+    [Category("IMP_029A")]
     public class Imp029aRunMapGenerationContractTests
     {
         private static RunState NewRun(long seed, string runId = "RUN-MAP", string classId = "NEC") =>

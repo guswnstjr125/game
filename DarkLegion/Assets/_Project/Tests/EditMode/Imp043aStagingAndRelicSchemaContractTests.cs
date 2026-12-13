@@ -12,7 +12,7 @@ namespace DarkLegion.Tests.EditMode
     /// (`RD-18` §16, `RD-18 부록` §5.1, `RD-17` §3~§5, `IMP-043A` A-01~A-06).
     /// 테스트용 인메모리/임시 픽스처만 사용하며 실제 공식 제품 데이터(`DarkLegion/OfficialCatalog`·`CatalogStaging`)를 생성하지 않는다.
     /// </summary>
-    [Category("IMP-043A")]
+    [Category("IMP_043A")]
     public class Imp043aStagingAndRelicSchemaContractTests
     {
         private static DataRow Row(params (string key, object value)[] pairs)

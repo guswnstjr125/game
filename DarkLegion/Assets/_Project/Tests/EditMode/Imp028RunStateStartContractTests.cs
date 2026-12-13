@@ -13,7 +13,7 @@ namespace DarkLegion.Tests.EditMode
     /// RD-19 §2(런/프로필 저장 경계), 정본 `18` 시작 덱·`04` Player_Stats(HP 80, Crystal 3).
     /// 역사 테스트 T13-01·04·05·19·20은 참고 후보이며 분류는 CANDIDATE 그대로다. 해금 갱신(IMP-034A)·정산 처리(IMP-033A)는 범위 밖이다.
     /// </summary>
-    [Category("IMP-028")]
+    [Category("IMP_028")]
     public class Imp028RunStateStartContractTests
     {
         private static readonly string[] MvpClasses = { "NEC", "ELE", "BEA", "HOL" };
