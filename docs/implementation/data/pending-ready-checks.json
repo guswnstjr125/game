@@ -1607,6 +1607,24 @@
       "status": "PENDING"
     },
     {
+      "issue_id": "IMP-082",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-039A",
+        "IMP-040A",
+        "IMP-042"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
       "issue_id": "IMP-044",
       "required_rules": [
         "RDY-01~14"
@@ -1626,7 +1644,8 @@
         "IMP-041C",
         "IMP-042",
         "IMP-043A",
-        "IMP-043B"
+        "IMP-043B",
+        "IMP-082"
       ],
       "external_blockers": [],
       "history_refs": [
