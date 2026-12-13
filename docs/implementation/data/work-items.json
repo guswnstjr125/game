@@ -2324,17 +2324,64 @@
         "T02",
         "T03",
         "T09",
+        "T14"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- UNITY-FIX-01: Core AssemblyInfo.cs 및 .meta에 정확한 DarkLegion.Tests.EditMode 어셈블리만 InternalsVisibleTo로 허용.\n- UNITY-FIX-02: Imp027PlayerSystemIntegrationTests.cs의 Is.AnyOf 3곳을 Is.EqualTo(a).Or.EqualTo(b)로 교체하고 입력·허용값·실패 조건·메시지 의미 보존.\n- UNITY-FIX-03: Unity 컴파일·EditMode·기존 .NET Core 회귀 검증. PlayMode 전체 통과는 IMP-085, Windows x64 빌드 성공은 IMP-086으로 이관한다.\n- UNITY-FIX-04: Unity NUnit 호환을 위해 기존 IMP-* 클래스 Category 선언 28곳의 접두사만 IMP_로 정규화한다.",
+      "exclusions": "제품 런타임·공개 API 변경, Core UnityEngine·UnityEditor 의존, Unity·NUnit·패키지 버전과 asmdef·프로젝트 설정 변경, 테스트 삭제·약화·임의 제외, LegacyBotRegression 및 기존 SKIP 복원, IMP-040A·062·064·082 범위 변경, 몬스터 특성 런타임 구현, 공식 Excel·JSON·설계 변경. PlayMode 테스트 계약 복구(IMP-085)와 Windows x64 빌드 환경 안정화(IMP-086). 최소 후보로 해결되지 않는 별도 원인은 구현 단계에서 PM 검토를 요청한다.",
+      "completion": "Unity 6000.3.29f1 및 기존 패키지·설정 유지. 정확한 EditMode 어셈블리만 내부 접근 허용, 공개 API 유지, NUnit 3곳의 의미 보존. 기존 Unity 컴파일 오류 133건 해소 및 신규 오류 0건. Unity EditMode 완료, 기존 .NET Core 회귀 통과. 테스트 수·입력·기대값·기존 제외와 SKIP 보존, 신규 SKIP 0건. Core Unity 비의존 및 공식 Excel·JSON·설계 유지. 기존 Category Invalid 472건 해소 및 신규 Invalid 0건. 기존 테스트 수·이름·의미와 제외 정책을 보존하고 Unity·.NET 양쪽에서 실제 실행 및 대표 Category의 선택 이름·건수(IMP_027 9건, IMP_032A 33건)를 확인한다. 기존 AC-05의 PlayMode 완료 조건은 IMP-085로, 기존 AC-07의 Windows x64 빌드 성공 조건은 IMP-086으로 이관한다. IMP-084 완료는 전체 Unity QA 완료를 의미하지 않는다. AC-01~12 충족(AC-05·07은 이관 후 범위 기준), PR core·design CI 성공.",
+      "official_basis": "TECH-01B TB-01~03·TB-05; RP-06 및 RD-21·RD-22 기존 회귀 계약; PM-03·PM-04; IP-05·IP-06; CI LegacyBotRegression 제외 정책; IMP-040A 독립 QA 및 develop Unity 재현 분석. IMP-084 책임 범위 분리 B안 사용자 승인(2026-12-13).",
+      "ready_check": "IMP-084"
+    },
+    {
+      "id": "IMP-085",
+      "title": "[IMP-085] PlayMode 테스트 계약 복구",
+      "milestone": "MS-05",
+      "type": "bug",
+      "areas": [
+        "ui",
+        "battle"
+      ],
+      "priority": "P1",
+      "size": "S",
+      "test_types": [
+        "T01",
         "T10",
+        "T14"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- PLAY-FAIL-01: BattleScreenPlayModeTests.FirstBattle_Guided_SummonSacrificeLegionCommandEndTurn의 TutorialStep 기대값 2를 승인 제품 동작 3에 맞추고 파편 유지, 독립 직접 희생 불가, 승인 군단 소환 흐름, Crystal 1, 명령 전환·턴 종료·팁 검증을 유지한다.\n- PLAY-FAIL-02: FiveFloorRunPlayModeTests.RevivePicker_KeepsCancelOutsideScrollableTargets의 합성 MarkDead 시체 준비를 정상 소환·피해 사망 경로로 바꿔 현행 부활 자격을 충족하는 후보로 검증한다.\n- PLAY-VERIFY-01: 실패 테스트 개별 실행, 계약 수정 후 검증, PlayMode 전체 회귀, 테스트 결과와 Editor 로그 확인. Unity 전용 기능(/unity:using-unity의 unity-cli `unity test --mode PlayMode --filter`, NUnit XML 결과, Editor 로그)이 지원하면 사용하고, 지원하지 않으면 승인된 Unity CLI 및 Editor 배치 실행을 사용한다. 도구 사용 자체는 완료 조건이 아니다.",
+      "exclusions": "제품 런타임·공개 API 변경(런타임 결함 발견 시 별도 PM 판단), 단순 assertion 숫자 변경만으로 완료, 기존 검증 의미 약화·테스트 삭제·임의 제외·신규 SKIP, Unity·패키지·프로젝트 설정 변경, IMP-024A·024B·067·084 범위 변경, 공식 Excel·JSON·설계 변경.",
+      "completion": "PLAY-FAIL-01: 파편 소환 후 TutorialStep 3, 파편 유지, 독립 직접 희생 불가, 승인 군단 소환 흐름, Crystal 1 확인, 명령 전환·턴 종료·팁 검증 유지. PLAY-FAIL-02: 정상 소환·피해 사망 경로로 준비, 합법 부활 후보 확인, 취소 후 상태·비용 무변경, 스크롤 영역 밖 취소 버튼 검증, 마지막 후보 선택 가능, 원본 카드·새 전장 Entity 검증. 기존 PlayMode 56개 모두 PASS, FAIL·Invalid·신규 SKIP 0, 기존 검증 의미 유지. IMP-084에서 이관한 기존 AC-05 PlayMode 완료 조건 충족. AC-01~12 충족, PR core·design CI 성공.",
+      "official_basis": "RP-06 F37·F38; RD-08 RD08-S01·RD08-D06·RD08-V02~V05; IMP-024A·IMP-024B 승인 계약; 기존 UI 사전 선택·취소 계약; IMP-084 PR #328 PlayMode 54 PASS·2 FAIL 증거; IMP-084 책임 범위 분리 B안 사용자 승인(2026-12-13); IP-05·IP-06.",
+      "ready_check": "IMP-085"
+    },
+    {
+      "id": "IMP-086",
+      "title": "[IMP-086] Unity Windows x64 빌드 환경 안정화",
+      "milestone": "MS-05",
+      "type": "bug",
+      "areas": [
+        "ui",
+        "data"
+      ],
+      "priority": "P1",
+      "size": "M",
+      "test_types": [
+        "T01",
+        "T07",
         "T13",
         "T14"
       ],
       "test_refs": [],
       "product_issue": true,
-      "scope": "- UNITY-FIX-01: Core AssemblyInfo.cs 및 .meta에 정확한 DarkLegion.Tests.EditMode 어셈블리만 InternalsVisibleTo로 허용.\n- UNITY-FIX-02: Imp027PlayerSystemIntegrationTests.cs의 Is.AnyOf 3곳을 Is.EqualTo(a).Or.EqualTo(b)로 교체하고 입력·허용값·실패 조건·메시지 의미 보존.\n- UNITY-FIX-03: Unity 컴파일·EditMode·PlayMode·Windows x64 빌드·기존 .NET Core 회귀 검증.\n- UNITY-FIX-04: Unity NUnit 호환을 위해 기존 IMP-* 클래스 Category 선언 28곳의 접두사만 IMP_로 정규화한다.",
-      "exclusions": "제품 런타임·공개 API 변경, Core UnityEngine·UnityEditor 의존, Unity·NUnit·패키지 버전과 asmdef·프로젝트 설정 변경, 테스트 삭제·약화·임의 제외, LegacyBotRegression 및 기존 SKIP 복원, IMP-040A·062·064·082 범위 변경, 몬스터 특성 런타임 구현, 공식 Excel·JSON·설계 변경. 최소 후보로 해결되지 않는 별도 원인은 구현 단계에서 PM 검토를 요청한다.",
-      "completion": "Unity 6000.3.29f1 및 기존 패키지·설정 유지. 정확한 EditMode 어셈블리만 내부 접근 허용, 공개 API 유지, NUnit 3곳의 의미 보존. 기존 Unity 컴파일 오류 133건 해소 및 신규 오류 0건. Unity EditMode·PlayMode 완료, Windows x64 빌드 성공, 기존 .NET Core 회귀 통과. 테스트 수·입력·기대값·기존 제외와 SKIP 보존, 신규 SKIP 0건. Core Unity 비의존 및 공식 Excel·JSON·설계 유지. AC-01~12 충족, PR core·design CI 성공. 기존 Category Invalid 472건 해소 및 신규 Invalid 0건. 기존 테스트 수·이름·의미와 제외 정책을 보존하고 Unity·.NET 양쪽에서 실제 실행 및 대표 Category의 선택 이름·건수(IMP_027 9건, IMP_032A 33건)를 확인한다.",
-      "official_basis": "TECH-01B TB-01~03·TB-05; RP-06 및 RD-21·RD-22 기존 회귀 계약; PM-03·PM-04; IP-05·IP-06; CI LegacyBotRegression 제외 정책; IMP-040A 독립 QA 및 develop Unity 재현 분석.",
-      "ready_check": "IMP-084"
+      "scope": "- BUILD-ENV-01: Unity 6000.3.29f1, Windows x64 Mono, DEV-15 공식 빌드 절차의 빌드 환경과 승인 설정 기준을 명확히 한다.\n- BUILD-ENV-02: Unity 자동 설정·URP 직렬화 변경의 영향을 분류한다. 무조건 제거하거나 승인하지 않는다.\n- BUILD-ENV-03: Bee BuildPlayerDataGenerator TypeDB 생성 정체의 원인을 확인하고 해결한다. 자동 직렬화 변경과의 인과관계는 증거로 판단한다.\n- BUILD-ENV-04: Windows x64 빌드를 실행하고 산출물, 아키텍처·백엔드·Scene 패키징, 데이터 복사와 카탈로그 계약, 재현 가능성을 검증한다. Unity 전용 기능(/unity:using-unity의 unity-cli `unity build --target StandaloneWindows64`, 빌드 로그·provenance, `--timeout`)이 지원하면 사용하고, 지원하지 않으면 DEV-15의 승인된 Editor 배치 실행을 사용한다. Pipeline 패키지가 없으면 PlayerSettings·URP 실효 설정은 ProjectSettings 원본 대조로 확인한다. 도구 사용 자체는 완료 조건이 아니다.\n- BUILD-ENV-05: Unity Pipeline 1.0.1 배포 제외 검증(관리 Issue #331·PR #332에서 이관). 실제 빌드 대상·빌드 프로필 확인, Runtime Pipeline Development·Release OFF(ENABLE_RUNTIME_PIPELINE_DEV·ENABLE_RUNTIME_PIPELINE 미정의, 실제 빌드 프로필 포함), 실제 Windows Player 산출물 생성·검증, Unity Pipeline 관련 DLL·런타임 코드 포함 여부, Pipeline 도입으로 추가될 수 있는 Roslyn 관련 DLL 포함 여부, Pipeline 서버·발견 파일의 배포 포함 여부, 기존 제품 의존성과 Pipeline 전용 의존성 구분(Newtonsoft JSON·Mono Cecil의 기존 제품 사용 여부 포함), 빌드 로그·패키지 제외 처리 근거와 Mono Managed DLL 목록 대조, Assets/Settings/Pipeline/Resources/RuntimePipelineConfig.asset·RuntimePipelineBuildInfo.asset 잔여 여부, 실제 Player 실행 시 Runtime Pipeline 서버 미실행, 기존 제품 빌드·데이터 계약 유지를 증거로 확인한다. 파일명 검사만으로 Pipeline 런타임 코드 전체 제외를 확정하지 않고, 개발 도구 설치 사실만으로 배포 포함을 판단하지 않는다.",
+      "exclusions": "승인 없는 Unity·패키지·프로젝트·PlayerSettings·URP 설정 변경(필요하면 구현 단계에서 PM·사용자 승인), 자동 직렬화 변경의 무조건 제거·승인, 제품 런타임·테스트 변경, 레거시 JSON 32개 변경, IMP-037C·IMP-070 범위 변경, 공식 Excel·JSON·설계 변경. Runtime Pipeline 활성화, Pipeline 패키지 제거·버전 변경, 제품이 정상적으로 쓰는 공유 의존성의 임의 삭제.",
+      "completion": "빌드 환경 및 승인 설정 기준 명확화. 자동 직렬화 변경의 영향 분류. TypeDB 정체 원인 확인 및 해결. Windows x64 빌드 SUCCESS. 실행 파일·_Data·Mono 산출물 검증. 실제 아키텍처·백엔드·Scene 패키징 검증. 데이터 복사 및 카탈로그 계약 검증. 레거시 JSON 32개 보존. 승인되지 않은 설정 변경 없음. 빌드 재현 가능성 확보. IMP-084에서 이관한 기존 AC-07 Windows x64 빌드 성공 조건 충족. Unity Pipeline 배포 제외 검증 10개 항목(빌드 대상·프로필, Runtime Development·Release OFF, Player 산출물, Pipeline DLL·런타임 코드, Roslyn DLL, 서버·발견 파일, 제품·Pipeline 전용 의존성 구분, 빌드 로그·제외 처리 근거, Player 실행 시 Runtime 서버 미실행, 제품 빌드·데이터 계약 유지)과 RuntimePipelineConfig·RuntimePipelineBuildInfo asset 잔여 여부를 증거로 확인. AC-01~12 충족, PR core·design CI 성공.",
+      "official_basis": "DEV-15 Windows 빌드 데이터 자동 배포; TECH-01B; IMP-037C 데이터 빌드 연결 계약; IMP-084 Unity QA의 Bee TypeDB 정체·자동 직렬화 변경 증거; IMP-084 책임 범위 분리 B안 사용자 승인(2026-12-13); IP-05·IP-06. Unity Pipeline 1.0.1 도입 관리 Issue #331·PR #332의 배포 제외 검증 이관(사용자 승인 2026-12-13).",
+      "ready_check": "IMP-086"
     },
     {
       "id": "IMP-044",
