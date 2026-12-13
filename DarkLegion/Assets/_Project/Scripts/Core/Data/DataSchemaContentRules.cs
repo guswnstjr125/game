@@ -125,6 +125,17 @@ namespace DarkLegion.Core
                             $"클래스 '{classCode}'는 전투 중 전용 회복(Heal)을 가질 수 없습니다 (RD-08 H02 / T8-24·T15-06)."));
                     }
 
+                    // PM-CHECK-01: 복합 효과 단계의 전용 능력도 카드 클래스 권한을 따른다 (RD-08 §4.1·P03·P04).
+                    if (effectKind == "Composite" && effectRows != null && effectRows.TryGetValue(effectId, out DataRow compositeRow))
+                    {
+                        foreach (ClassAbility ability in CompositeEffectSchema.StepAbilities(compositeRow))
+                        {
+                            if (!ClassAbilityRules.Allows(classCode, ability))
+                                errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, "effectId", SchemaErrorKind.RuleInvariantViolation, effectId,
+                                    $"클래스 '{classCode}'는 복합 효과의 전용 능력 '{ability}'를 가질 수 없습니다 (RD-08 §4.1·P03·P04)."));
+                        }
+                    }
+
                     if (string.Equals(effectKind, "Sacrifice", StringComparison.Ordinal))
                     {
                         hasSacrifice = true;

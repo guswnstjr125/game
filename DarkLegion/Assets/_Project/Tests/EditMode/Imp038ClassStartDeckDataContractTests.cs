@@ -65,7 +65,7 @@ namespace DarkLegion.Tests.EditMode
 
         private static string ClassesPath() => Path.Combine(FindRepoRoot(), "DarkLegion", "CatalogStaging", "classes.xlsx");
 
-        private static Dictionary<string, List<Dictionary<string, object>>> ReadWorkbook(string path)
+        internal static Dictionary<string, List<Dictionary<string, object>>> ReadWorkbook(string path)
         {
             var sheets = new Dictionary<string, List<Dictionary<string, object>>>(StringComparer.Ordinal);
             using (var zip = ZipFile.OpenRead(path))

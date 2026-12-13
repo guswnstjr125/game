@@ -348,6 +348,9 @@ namespace DarkLegion.Core
                 if (row.ContainsColumn("tokenId"))
                 {
                     ValidateReferenceField(SchemaTableNames.EffectDef, id, row, "tokenId", StaticContentKind.Token, staticIndex, globalIdKinds, errors);
+                    if (kinds.TryGetValue(id, out string tokenKind) && tokenKind != "CreateToken")
+                        errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "tokenId", SchemaErrorKind.ForbiddenField, tokenKind,
+                            "tokenId는 CreateToken 전용 필드입니다 (RD-18 §5)."));
                 }
                 if (row.ContainsColumn("curseCardId"))
                 {
@@ -470,6 +473,31 @@ namespace DarkLegion.Core
                 }
 
                 DataSchemaContentRules.ValidateCardContent(id, row, kind, effectKinds, effectRows, errors, warnings);
+                ValidateSacrificeReservedSlotCard(id, row, effectRows, errors);
+            }
+        }
+
+        /// <summary>
+        /// RD-18 §6.2 F8 / RD-08 R3-C: 희생 예약 슬롯 복합 효과는 effectIds가 Sacrifice로 시작하는 카드만 참조한다.
+        /// </summary>
+        private static void ValidateSacrificeReservedSlotCard(string id, DataRow row, Dictionary<string, DataRow> effectRows, List<DataValidationError> errors)
+        {
+            var refs = new List<(string field, string effectId)>();
+            if (row.TryGetRaw("effectIds", out object rawList) && rawList is IReadOnlyList<object> list)
+            {
+                for (int i = 0; i < list.Count; i++)
+                    if (list[i] is string item) refs.Add(($"effectIds[{i}]", item));
+            }
+            else if (row.TryGetRaw("effectId", out object raw) && raw is string single)
+            {
+                refs.Add(("effectId", single));
+            }
+            bool leadsWithSacrifice = refs.Count > 0 && refs[0].effectId == "Sacrifice";
+            foreach (var (field, effectId) in refs)
+            {
+                if (!leadsWithSacrifice && effectRows.TryGetValue(effectId, out DataRow effect) && CompositeEffectSchema.UsesSacrificeReservedSlot(effect))
+                    errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, field, SchemaErrorKind.RuleInvariantViolation, effectId,
+                        "희생 예약 슬롯 효과는 effectIds가 Sacrifice로 시작하는 카드만 사용할 수 있습니다 (RD-08 R3-C, RD-18 §6.2)."));
             }
         }
 
