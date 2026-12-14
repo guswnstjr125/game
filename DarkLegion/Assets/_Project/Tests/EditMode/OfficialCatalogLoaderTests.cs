@@ -74,6 +74,7 @@ namespace DarkLegion.Tests.EditMode
             switch (v)
             {
                 case string s: return Quote(s);
+                case bool b: return b ? "true" : "false";
                 case double d: return d == Math.Floor(d) ? ((long)d).ToString(CultureInfo.InvariantCulture) : d.ToString("R", CultureInfo.InvariantCulture);
                 case IEnumerable<object> list: return "[" + string.Join(", ", list.Select(Value)) + "]";
                 default: throw new ArgumentException("unsupported fixture value " + v);
@@ -87,7 +88,7 @@ namespace DarkLegion.Tests.EditMode
             foreach (var kv in docs) File.WriteAllText(Path.Combine(_dir, kv.Key), kv.Value, new UTF8Encoding(false));
         }
 
-        private static Dictionary<string, List<DataRow>> ValidTables() => DataSchemaValidationTests.BuildValidFullCatalogRows();
+        private static Dictionary<string, List<DataRow>> ValidTables() => Imp039eCommonCurseCardDataContractTests.BuildValidOfficialFullCatalogRows();
 
         // ---------- 1·2. 유효 카탈로그 로딩, IMP-037A 출력 형식 호환 ----------
 
@@ -515,8 +516,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual("Shield", buff.EffectKind);
 
             Assert.IsFalse(catalog.TryGetEffectLink(SchemaTableNames.CardDef, "RD15_C_M001", out _), "effectId가 없는 몬스터 카드는 연결이 없다");
-            // 픽스처의 effectId 보유 행: 스킬 87 + 유물 12 + 노드 버프 3 + 보스 패턴 5 + 층 효과 1
-            Assert.AreEqual(108, catalog.EffectLinks.Count);
+            // 픽스처의 effectId 보유 행: 스킬 87 + 공식 저주 5 + 유물 12 + 노드 버프 3 + 보스 패턴 5 + 층 효과 1 (PM-FIX-02 RESUME-01: 공식 저주 effectId 5 추가로 108 → 113)
+            Assert.AreEqual(113, catalog.EffectLinks.Count);
             CollectionAssert.IsEmpty(catalog.HandlerIds);
         }
 

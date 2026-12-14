@@ -30,7 +30,7 @@ namespace DarkLegion.Tests.EditMode
         {
             var tables = DataSchemaValidationTests.BuildValidFullCatalogRows();
             mutate(tables);
-            return GameDataLoader.ValidateSchema(ToGameData(tables), SchemaValidationOptions.StructuralOnly);
+            return GameDataLoader.ValidateSchema(ToGameData(tables), SchemaValidationOptions.LegacyStructuralOnly);
         }
 
         private static void ReplaceSkill(Dictionary<string, List<DataRow>> tables, string classId, string effectId, params (string, object)[] extra)

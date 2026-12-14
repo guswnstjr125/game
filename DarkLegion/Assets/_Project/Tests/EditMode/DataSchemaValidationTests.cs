@@ -261,7 +261,7 @@ namespace DarkLegion.Tests.EditMode
         public void ValidFullCatalog_PassesStrictSchemaValidation_AndIndexesStaticIds()
         {
             var data = ToGameData(BuildValidFullCatalogRows());
-            var result = GameDataLoader.ValidateSchema(data, SchemaValidationOptions.StrictFullCatalog);
+            var result = GameDataLoader.ValidateSchema(data, SchemaValidationOptions.LegacyFullCatalog);
 
             Assert.IsTrue(result.IsValid, string.Join("\n", result.Errors));
             Assert.AreEqual(0, result.Errors.Count);
@@ -274,7 +274,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(result.Catalog.ContainsStaticId(new StaticContentId(StaticContentKind.NodeBuff, "NB.ALLY_ATK")));
             Assert.IsTrue(result.Catalog.ContainsStaticId(new StaticContentId(StaticContentKind.Token, "RD15_M_TOK01")));
 
-            Assert.IsTrue(GameDataLoader.TryValidateSchema(data, out var catalog, out var errors));
+            Assert.IsTrue(GameDataLoader.TryValidateSchema(data, out var catalog, out var errors, SchemaValidationOptions.LegacyFullCatalog));
             Assert.IsNotNull(catalog);
             Assert.AreEqual(0, errors.Count);
         }
@@ -478,7 +478,7 @@ namespace DarkLegion.Tests.EditMode
             // 부분 검증(StructuralOnly)을 먼저 수행해도 이후 기본 엄격 검증이 오염되지 않는다
             var incomplete = BuildValidFullCatalogRows();
             incomplete[SchemaTableNames.CardDef].RemoveAt(0); // 182 -> 181
-            var partialOk = GameDataLoader.ValidateSchema(ToGameData(incomplete), SchemaValidationOptions.StructuralOnly);
+            var partialOk = GameDataLoader.ValidateSchema(ToGameData(incomplete), SchemaValidationOptions.LegacyStructuralOnly);
             Assert.IsTrue(partialOk.IsValid, string.Join("\n", partialOk.Errors));
 
             var defaultStrict = GameDataLoader.ValidateSchema(ToGameData(incomplete));
@@ -512,7 +512,7 @@ namespace DarkLegion.Tests.EditMode
             };
             tables[SchemaTableNames.EncounterDef][0] = new DataRow(mutableEncounterDict);
 
-            var result = GameDataLoader.ValidateSchema(ToGameData(tables), SchemaValidationOptions.StrictFullCatalog);
+            var result = GameDataLoader.ValidateSchema(ToGameData(tables), SchemaValidationOptions.LegacyFullCatalog);
             Assert.IsTrue(result.IsValid, string.Join("\n", result.Errors));
             var catalog = result.Catalog;
 

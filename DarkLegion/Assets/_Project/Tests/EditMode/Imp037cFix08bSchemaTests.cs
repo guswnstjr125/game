@@ -27,7 +27,7 @@ namespace DarkLegion.Tests.EditMode
         {
             var tables = DataSchemaValidationTests.BuildValidFullCatalogRows();
             mutate(tables);
-            return GameDataLoader.ValidateSchema(ToGameData(tables), SchemaValidationOptions.StructuralOnly);
+            return GameDataLoader.ValidateSchema(ToGameData(tables), SchemaValidationOptions.LegacyStructuralOnly);
         }
 
         [Test]

@@ -30,7 +30,7 @@ namespace DarkLegion.Tests.EditMode
 
         private void WriteValidCatalog()
         {
-            OfficialCatalogLoaderTests.WriteOfficialCatalogFixture(_dir, DataSchemaValidationTests.BuildValidFullCatalogRows());
+            OfficialCatalogLoaderTests.WriteOfficialCatalogFixture(_dir, Imp039eCommonCurseCardDataContractTests.BuildValidOfficialFullCatalogRows());
         }
 
         [Test]

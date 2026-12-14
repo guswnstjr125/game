@@ -162,7 +162,7 @@ namespace DarkLegion.Tests.EditMode
         private static SchemaValidationResult ValidateFull(Dictionary<string, List<DataRow>> tables)
         {
             var sheets = tables.Select(kv => new DataSheet(kv.Key, "test", kv.Value)).ToArray();
-            return DataSchemaValidator.Validate(new GameData(sheets));
+            return DataSchemaValidator.Validate(new GameData(sheets), SchemaValidationOptions.LegacyFullCatalog);
         }
 
         private static Dictionary<string, (string name, int hp, int atk, int def, string cardId)> AppendixHolMonsters()

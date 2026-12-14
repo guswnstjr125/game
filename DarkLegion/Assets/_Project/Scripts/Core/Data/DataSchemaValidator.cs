@@ -167,11 +167,10 @@ namespace DarkLegion.Core
                     CompositeEffectSchema.ValidateCommonEffectReferences(table, kv.Key, kv.Value, errors);
                 }
             // RD-18 §6.2·§6.4·§6.6·§6.8 (IMP-039B·039C·039D): 클래스 카드 도메인 소유 효과는 같은 클래스 카드만 참조, 공식 Exhaust 필수 및 공식 HOL 카드 34종 검사.
-            // RD-18 §6.10 (IMP-039E FIX-02·04·05·07·PM-FIX-01): 카드 종류 계약과 공식 카드 고정. RD15_C_G*는 항상, CUR_*와 Curse effectId 필수는
-            // 공용 카드 도메인 전용 공식 ID가 있는 카탈로그에서 적용한다 (공식 효과 적재 여부와 무관, 레거시 검증 데이터 보존).
+            // RD-18 §6.10 (IMP-039E FIX-02·04·05·07·PM-FIX-01·02): 카드 종류 계약과 공식 카드 고정. RD15_C_G*는 항상 고정 검증한다.
+            // CUR_001~005 공식 저주 고정과 Curse effectId 필수는 호출자가 정한 검증 문맥(Official)으로만 켠다. 카탈로그 데이터로 추론하지 않는다.
             var effectRowsForCards = indexedTables[SchemaTableNames.EffectDef];
-            bool commonOfficial = CompositeEffectSchema.IsCommonDomainPresent(indexedTables[SchemaTableNames.CardDef].Keys,
-                effectRowsForCards.Keys, indexedTables[SchemaTableNames.PoolDef].Keys);
+            bool commonOfficial = effectiveOptions.Context == CatalogValidationContext.Official;
             foreach (var kv in indexedTables[SchemaTableNames.CardDef])
             {
                 ValidateCardEffectOwnership(kv.Key, kv.Value, errors);

@@ -532,7 +532,7 @@ namespace DarkLegion.Tests.EditMode
         private static SchemaValidationResult ValidateFull(Dictionary<string, List<DataRow>> tables)
         {
             var sheets = tables.Select(kv => new DataSheet(kv.Key, "test", kv.Value)).ToArray();
-            return DataSchemaValidator.Validate(new GameData(sheets));
+            return DataSchemaValidator.Validate(new GameData(sheets), SchemaValidationOptions.LegacyFullCatalog);
         }
 
         private static void ReplaceRow(List<DataRow> rows, string id, DataRow row) => rows[rows.FindIndex(r => r.Str("id") == id)] = row;

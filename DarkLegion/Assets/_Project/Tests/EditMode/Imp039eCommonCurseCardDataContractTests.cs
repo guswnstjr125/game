@@ -507,10 +507,72 @@ namespace DarkLegion.Tests.EditMode
             return tables;
         }
 
-        private static SchemaValidationResult ValidateFull(Dictionary<string, List<DataRow>> tables)
+        private static readonly string[] OfficialCurseIds = { "CUR_001", "CUR_002", "CUR_003", "CUR_004", "CUR_005" };
+
+        /// <summary>
+        /// PM-FIX-02 RESUME-01: 공식 검증 경로(Official 문맥) 테스트 전용 전체 카탈로그.
+        /// 레거시 fixture(<see cref="DataSchemaValidationTests.BuildValidFullCatalogRows"/>)를 매번 새로 만든 복사본에
+        /// 승인된 cards-common.xlsx의 공식 저주 CardDef 5행과 EffectDef 5행(EFF.CUR_001~005)을 그대로 적용한다.
+        /// 레거시 CUR_001~005 행은 같은 ID의 공식 행으로 교체하므로 카드 182·저주 5 수량은 유지된다.
+        /// 공식 저주 효과가 참조하는 상태(STATUS_BURN·STATUS_WEAK)만 추가한다. 레거시 fixture 원본과 제품 데이터는 바꾸지 않는다.
+        /// </summary>
+        internal static Dictionary<string, List<DataRow>> BuildValidOfficialFullCatalogRows()
+        {
+            var tables = DataSchemaValidationTests.BuildValidFullCatalogRows();
+            var workbook = Raw(CardsFile);
+            var curseCards = workbook[CardT].Where(r => OfficialCurseIds.Contains((string)r["id"])).ToList();
+            var curseEffects = workbook[EffT].Where(r => ((string)r["id"]).StartsWith("EFF.CUR_", StringComparison.Ordinal)).ToList();
+            Assert.AreEqual(5, curseCards.Count, "cards-common.xlsx 공식 저주 CardDef 5행");
+            Assert.AreEqual(5, curseEffects.Count, "cards-common.xlsx 공식 저주 EffectDef 5행");
+            foreach (var row in curseCards)
+                ReplaceRow(tables[CardT], (string)row["id"], new DataRow(new Dictionary<string, object>(row, StringComparer.Ordinal)));
+            tables[EffT].AddRange(curseEffects.Select(r => new DataRow(new Dictionary<string, object>(r, StringComparer.Ordinal))));
+            foreach (var (sid, kind) in new[] { ("STATUS_BURN", "Burn"), ("STATUS_WEAK", "Weak") })
+                if (!tables[SchemaTableNames.StatusDef].Any(r => r.Str("id") == sid))
+                    tables[SchemaTableNames.StatusDef].Add(MakeRow(("id", sid), ("displayName", sid), ("kind", kind)));
+            return tables;
+        }
+
+        [Test]
+        public void PmFix2_OfficialTestFixture_AppliesApprovedCurseRows_AndPassesOfficialContext()
+        {
+            var t = BuildValidOfficialFullCatalogRows();
+            foreach (var (id, name, cost, exhaust, ethereal, trigger) in new[]
+            {
+                ("CUR_001", "허무", 1.0, true, false, "CardPlayConfirmed"), ("CUR_002", "저주의 낙인", 0.0, false, true, "OnDraw"),
+                ("CUR_003", "타락한 의지", 2.0, true, false, "CardPlayConfirmed"), ("CUR_004", "피의 대가", 0.0, false, true, "OnDraw"),
+                ("CUR_005", "망각", 1.0, true, false, "CardPlayConfirmed"),
+            })
+            {
+                var card = t[CardT].Single(r => r.Str("id") == id);
+                Assert.AreEqual(name, card.Str("displayName"), id);
+                Assert.AreEqual("Curse", card.Str("kind"), id);
+                Assert.AreEqual("CUR", card.Str("classId"), id);
+                Assert.AreEqual(cost, card.TryGetRaw("cost", out object c) ? c : null, id);
+                Assert.AreEqual(exhaust, card.TryGetRaw("exhaust", out object ex) && ex is bool bx && bx, id);
+                Assert.AreEqual(ethereal, card.TryGetRaw("ethereal", out object et) && et is bool be && be, id);
+                Assert.AreEqual("EFF." + id, card.Str("effectId"), id);
+                Assert.AreEqual(trigger, t[EffT].Single(r => r.Str("id") == "EFF." + id).Str("triggerEvent"), id);
+            }
+            Assert.AreEqual(182, t[CardT].Count);
+            Assert.AreEqual(t[CardT].Count, t[CardT].Select(r => r.Str("id")).Distinct(StringComparer.Ordinal).Count());
+            Assert.AreEqual(t[EffT].Count, t[EffT].Select(r => r.Str("id")).Distinct(StringComparer.Ordinal).Count());
+            Assert.IsFalse(t[PoolT].Any(p => p.TryGetRaw("entries", out object e) && e is IEnumerable<object> list && list.Any(x => OfficialCurseIds.Contains(x as string))));
+            foreach (var options in new[] { (SchemaValidationOptions)null, SchemaValidationOptions.StrictFullCatalog, SchemaValidationOptions.StructuralOnly })
+            {
+                var r = ValidateFull(BuildValidOfficialFullCatalogRows(), options);
+                Assert.IsTrue(r.IsValid, Dump(r.Errors));
+            }
+            // 레거시 fixture 원본은 그대로다: 공식 적용은 복사본에만 일어난다.
+            var legacy = DataSchemaValidationTests.BuildValidFullCatalogRows();
+            Assert.IsFalse(legacy[CardT].Single(r => r.Str("id") == "CUR_001").TryGetRaw("effectId", out _));
+            Assert.IsFalse(legacy[EffT].Any(r => r.Str("id").StartsWith("EFF.CUR_", StringComparison.Ordinal)));
+        }
+
+        private static SchemaValidationResult ValidateFull(Dictionary<string, List<DataRow>> tables, SchemaValidationOptions options = null)
         {
             var sheets = tables.Select(kv => new DataSheet(kv.Key, "test", kv.Value)).ToArray();
-            return DataSchemaValidator.Validate(new GameData(sheets));
+            return DataSchemaValidator.Validate(new GameData(sheets), options);
         }
 
         private static void ReplaceRow(List<DataRow> rows, string id, DataRow row) => rows[rows.FindIndex(r => r.Str("id") == id)] = row;
@@ -531,7 +593,7 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void FullCatalog_LegacyFixturePreserved_AcceptsCommonCurseContracts_AndRejectsSameCasesAsStaging()
         {
-            var legacy = ValidateFull(DataSchemaValidationTests.BuildValidFullCatalogRows());
+            var legacy = ValidateFull(DataSchemaValidationTests.BuildValidFullCatalogRows(), SchemaValidationOptions.LegacyFullCatalog);
             Assert.IsTrue(legacy.IsValid, "FIX-07 레거시 검증 데이터 보존: " + Dump(legacy.Errors));
             var ok = ValidateFull(BuildFullWithCommon());
             Assert.IsTrue(ok.IsValid, Dump(ok.Errors));
@@ -665,9 +727,127 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsEmpty(failures, string.Join("\n", failures));
 
             // F08: 공용 도메인 공식 ID가 하나도 없는 레거시 전체 카탈로그(효과 없는 CUR_001~005, EFF.DMG COM 스킬)는 기존대로 통과한다.
-            var legacy = ValidateFull(DataSchemaValidationTests.BuildValidFullCatalogRows());
+            var legacy = ValidateFull(DataSchemaValidationTests.BuildValidFullCatalogRows(), SchemaValidationOptions.LegacyFullCatalog);
             Assert.IsTrue(legacy.IsValid, Dump(legacy.Errors));
             Assert.IsTrue(ValidateFull(BuildFullWithCommon()).IsValid);
+        }
+
+        // ---------- 6. PM-FIX-02: 전체 카탈로그 공식/레거시 검증 문맥 (F10~F16) ----------
+
+        /// <summary>공식 공통 도메인(RD15_C_G* 카드, EFF.COM.*·EFF.CUR_* 효과, POOL.COMMON)을 모두 뺀 전체 카탈로그. 공식 저주 5행은 남긴다.</summary>
+        private static Dictionary<string, List<DataRow>> BuildFullWithoutCommonDomain()
+        {
+            var legacy = DataSchemaValidationTests.BuildValidFullCatalogRows();
+            var t = BuildFullWithCommon();
+            t[EffT].RemoveAll(r => CompositeEffectSchema.CommonEffectCardClass(r.Str("id")) != null);
+            t[PoolT].RemoveAll(r => r.Str("id") == "POOL.COMMON");
+            for (int i = 0; i < FullSkillIds.Length; i++)
+                ReplaceRow(t[CardT], FullSkillIds[i], legacy[CardT].First(r => r.Str("id") == $"RD15_C_S{76 + i:D3}"));
+            Assert.IsFalse(t[CardT].Any(r => r.Str("id").StartsWith("RD15_C_G", StringComparison.Ordinal)));
+            return t;
+        }
+
+        private static readonly (string name, Action<Dictionary<string, List<DataRow>>> edit, (string id, string field, string fragment)[] expected)[] CurseContextCases =
+        {
+            // F10: 공통 도메인 전체 제거 후 공식 저주 효과 참조를 다른 유효 효과로 교체
+            ("F10", FullCard("CUR_003", "effectId", "EFF.DMG"), new[] { ("CUR_003", "effectId", "공식 공용·저주 카드") }),
+            // F11: 같은 조건에서 공식 저주 effectId 제거
+            ("F11", FullCard("CUR_003", "effectId", null), new[] { ("CUR_003", "effectId", "Curse") }),
+            // F12: 같은 조건에서 비용·종류·소유권·키워드 변조
+            ("F12", t => { FullCard("CUR_002", "cost", 1.0)(t); FullCard("CUR_003", "kind", "Skill")(t); FullCard("CUR_003", "classId", "COM")(t);
+                           FullCard("CUR_004", "ethereal", null)(t); FullCard("CUR_004", "exhaust", true)(t); FullCard("CUR_001", "exhaust", null)(t); },
+                new[] { ("CUR_002", "cost", "공식 공용·저주 카드"), ("CUR_003", "kind", "공식 공용·저주 카드"), ("CUR_003", "classId", "공식 공용·저주 카드"),
+                        ("CUR_004", "ethereal", "ethereal"), ("CUR_004", "exhaust", "Exhaust"), ("CUR_001", "exhaust", "exhaust") }),
+            // F15: 공식 데이터가 레거시 형태(효과 없는 저주 5행)로 누락·변조되어도 Official 문맥은 Legacy로 바뀌지 않는다
+            ("F15", t => { var legacy = DataSchemaValidationTests.BuildValidFullCatalogRows();
+                           foreach (string cid in new[] { "CUR_001", "CUR_002", "CUR_003", "CUR_004", "CUR_005" }) ReplaceRow(t[CardT], cid, legacy[CardT].First(r => r.Str("id") == cid)); },
+                new[] { ("CUR_001", "effectId", "Curse"), ("CUR_002", "cost", "공식 공용·저주 카드"), ("CUR_005", "displayName", "공식 공용·저주 카드") }),
+        };
+
+        [Test]
+        public void PmFix2_F10_F12_F15_FullCatalog_OfficialContext_EnforcesCurseContractWithoutCommonDomain()
+        {
+            var failures = new List<string>();
+            foreach (var c in CurseContextCases)
+                foreach (var (label, options) in new[] { ("default", (SchemaValidationOptions)null), ("strict", SchemaValidationOptions.StrictFullCatalog) })
+                {
+                    var t = BuildFullWithoutCommonDomain();
+                    c.edit(t);
+                    var r = DataSchemaValidator.Validate(new GameData(t.Select(kv => new DataSheet(kv.Key, "test", kv.Value)).ToArray()), options);
+                    foreach (var (id, field, fragment) in c.expected)
+                        if (r.IsValid || !Has(r.Errors, CardT, id, field, fragment))
+                            failures.Add($"{c.name}/{label} {id}.{field}: " + Dump(r.Errors));
+                }
+            // F15: 레거시 전체 카탈로그 fixture를 공식 문맥(기본값)으로 검증하면 공식 저주 계약 위반으로 거부한다.
+            var legacyAsOfficial = ValidateFull(DataSchemaValidationTests.BuildValidFullCatalogRows());
+            foreach (string cid in new[] { "CUR_001", "CUR_002", "CUR_003", "CUR_004", "CUR_005" })
+                if (legacyAsOfficial.IsValid || !Has(legacyAsOfficial.Errors, CardT, cid, "effectId", "Curse"))
+                    failures.Add($"F15/legacy-as-official {cid}.effectId: " + Dump(legacyAsOfficial.Errors));
+            Assert.IsEmpty(failures, string.Join("\n", failures));
+        }
+
+        [Test]
+        public void PmFix2_F13_FullCatalog_OfficialContext_AcceptsOfficialCurseData()
+        {
+            Assert.IsTrue(ValidateFull(BuildFullWithCommon()).IsValid, Dump(ValidateFull(BuildFullWithCommon()).Errors));
+            var strict = DataSchemaValidator.Validate(new GameData(BuildFullWithCommon().Select(kv => new DataSheet(kv.Key, "test", kv.Value)).ToArray()), SchemaValidationOptions.StrictFullCatalog);
+            Assert.IsTrue(strict.IsValid, Dump(strict.Errors));
+        }
+
+        [Test]
+        public void PmFix2_F16_OfficialCallPaths_LoadValidatedSchemaAndOfficialCatalogLoader_ApplyOfficialContext()
+        {
+            var t = BuildFullWithoutCommonDomain();
+            FullCard("CUR_003", "effectId", "EFF.DMG")(t);
+            var docs = OfficialCatalogLoaderTests.ExporterDocuments(t);
+            var schema = GameDataLoader.LoadValidatedSchema(docs.Select(kv => new KeyValuePair<string, string>(kv.Key.Substring(0, kv.Key.Length - ".json".Length), kv.Value)));
+            Assert.IsFalse(schema.IsValid, "LoadValidatedSchema");
+            Assert.IsTrue(Has(schema.Errors, CardT, "CUR_003", "effectId", "공식 공용·저주 카드"), Dump(schema.Errors));
+
+            string dir = Path.Combine(Path.GetTempPath(), "imp039e-pmfix2-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                OfficialCatalogLoaderTests.WriteOfficialCatalogFixture(dir, t);
+                var load = OfficialCatalogLoader.LoadDirectory(dir);
+                Assert.IsFalse(load.IsValid, "OfficialCatalogLoader");
+                Assert.IsTrue(Has(load.Errors, CardT, "CUR_003", "effectId", "공식 공용·저주 카드"), Dump(load.Errors));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        [Test]
+        public void PmFix2_F14_FullCatalog_LegacyContext_PreservesLegacyFixture_AndKeepsOtherContracts()
+        {
+            // 레거시 fixture 데이터는 그대로다. Legacy 문맥(수량 강제·미강제)에서 기존대로 통과한다.
+            foreach (var options in new[] { SchemaValidationOptions.LegacyFullCatalog, SchemaValidationOptions.LegacyStructuralOnly })
+            {
+                var r = ValidateFull(DataSchemaValidationTests.BuildValidFullCatalogRows(), options);
+                Assert.IsTrue(r.IsValid, Dump(r.Errors));
+                Assert.AreEqual(CatalogValidationContext.Legacy, options.Context);
+            }
+            Assert.AreEqual(CatalogValidationContext.Official, new SchemaValidationOptions().Context);
+            Assert.AreEqual(CatalogValidationContext.Official, SchemaValidationOptions.StrictFullCatalog.Context);
+            Assert.AreEqual(CatalogValidationContext.Official, SchemaValidationOptions.StructuralOnly.Context);
+            Assert.Throws<ArgumentOutOfRangeException>(() => new SchemaValidationOptions(true, (CatalogValidationContext)7));
+
+            // Legacy 문맥도 검증 전체를 건너뛰지 않는다: 공식 RD15_C_G* 고정, Curse⇔CUR, 저주 카드 풀 금지는 그대로 거부한다.
+            var failures = new List<string>();
+            var legacyCases = new (string name, Action<Dictionary<string, List<DataRow>>> edit, string table, string id, string field, string fragment)[]
+            {
+                ("G card cost", FullCard("RD15_C_G05", "cost", 3.0), CardT, "RD15_C_G05", "cost", "공식 공용·저주 카드"),
+                ("curse kind", FullCard("CUR_002", "classId", "COM"), CardT, "CUR_002", "classId", "CUR"),
+                ("curse pool", t => t[PoolT].Add(MakeRow(("id", "POOL.CLASS.NEC"), ("displayName", "풀"), ("kind", "Card"), ("entries", new List<object> { "CUR_002" }))),
+                    PoolT, "POOL.CLASS.NEC", "entries[0]", "저주"),
+            };
+            foreach (var c in legacyCases)
+            {
+                var t = BuildFullWithCommon();
+                c.edit(t);
+                var r = ValidateFull(t, SchemaValidationOptions.LegacyFullCatalog);
+                if (r.IsValid || !Has(r.Errors, c.table, c.id, c.field, c.fragment)) failures.Add($"legacy {c.name}: " + Dump(r.Errors));
+            }
+            Assert.IsEmpty(failures, string.Join("\n", failures));
         }
     }
 }
