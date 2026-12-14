@@ -50,11 +50,11 @@ namespace DarkLegion.Tests.EditMode
         {
             var result = ValidateMutated(tables =>
             {
-                SetEnemyAction(tables, "RD16-N07",
+                SetEnemyAction(tables, "RD16-N007",
                     ("actionClass", "AllAoE"), ("rangeType", "AllAoE"), ("floor", 3.0));
-                SetEnemyAction(tables, "RD16-N10",
+                SetEnemyAction(tables, "RD16-N010",
                     ("actionClass", "AllAoE"), ("rangeType", "AllAoE"), ("floor", 4.0));
-                SetEnemyAction(tables, "RD16-N13",
+                SetEnemyAction(tables, "RD16-N013",
                     ("actionClass", "AllAoE"), ("rangeType", "AllAoE"), ("floor", 5.0));
             });
             Assert.IsFalse(result.Errors.Any(e => e.Reason != null && (e.Reason.Contains("F89") || e.Reason.Contains("FIX-10A"))),
@@ -66,10 +66,10 @@ namespace DarkLegion.Tests.EditMode
         {
             var result = ValidateMutated(tables =>
             {
-                SetEnemyAction(tables, "RD16-N01",
+                SetEnemyAction(tables, "RD16-N001",
                     ("actionClass", "AllAoE"), ("rangeType", "AllAoE"), ("floor", 3.0));
             });
-            Assert.IsTrue(result.Errors.Any(e => e.RecordId == "RD16-N01" && e.Reason != null && e.Reason.Contains("FIX-10A")));
+            Assert.IsTrue(result.Errors.Any(e => e.RecordId == "RD16-N001" && e.Reason != null && e.Reason.Contains("FIX-10A")));
         }
 
         [Test]
@@ -77,10 +77,10 @@ namespace DarkLegion.Tests.EditMode
         {
             var result = ValidateMutated(tables =>
             {
-                SetEnemyAction(tables, "RD16-N04",
+                SetEnemyAction(tables, "RD16-N004",
                     ("actionClass", "AllAoE"), ("rangeType", "AllAoE"), ("floor", 5.0));
             });
-            Assert.IsTrue(result.Errors.Any(e => e.RecordId == "RD16-N04" && e.Reason != null && e.Reason.Contains("FIX-10A")));
+            Assert.IsTrue(result.Errors.Any(e => e.RecordId == "RD16-N004" && e.Reason != null && e.Reason.Contains("FIX-10A")));
         }
 
         [Test]
@@ -90,11 +90,11 @@ namespace DarkLegion.Tests.EditMode
             {
                 tables[SchemaTableNames.EncounterDef].Add(Row(
                     ("id", "ENC.EXTRA.N07"), ("displayName", "추가1층"), ("kind", "Normal"),
-                    ("floor", 1.0), ("enemyIds", new List<object> { "RD16-N07" })));
-                SetEnemyAction(tables, "RD16-N07",
+                    ("floor", 1.0), ("enemyIds", new List<object> { "RD16-N007" })));
+                SetEnemyAction(tables, "RD16-N007",
                     ("actionClass", "AllAoE"), ("rangeType", "AllAoE"), ("floor", 3.0));
             });
-            Assert.IsTrue(result.Errors.Any(e => e.RecordId == "RD16-N07" && e.Reason != null && e.Reason.Contains("F89")));
+            Assert.IsTrue(result.Errors.Any(e => e.RecordId == "RD16-N007" && e.Reason != null && e.Reason.Contains("F89")));
         }
 
         [Test]
@@ -116,20 +116,20 @@ namespace DarkLegion.Tests.EditMode
         {
             var ok = ValidateMutated(tables =>
             {
-                SetEnemyAction(tables, "RD16-N07",
+                SetEnemyAction(tables, "RD16-N007",
                     ("effectId", "EFF.APPLY_VULN"),
                     ("actionClass", "AoEStatus"), ("rangeType", "AllAoE"), ("floor", 3.0));
             });
-            Assert.IsFalse(ok.Errors.Any(e => e.RecordId == "RD16-N07" && e.Reason != null && e.Reason.Contains("FIX-10A")),
+            Assert.IsFalse(ok.Errors.Any(e => e.RecordId == "RD16-N007" && e.Reason != null && e.Reason.Contains("FIX-10A")),
                 string.Join(";", ok.Errors.Select(e => e.Reason)));
 
             var bad = ValidateMutated(tables =>
             {
-                SetEnemyAction(tables, "RD16-N01",
+                SetEnemyAction(tables, "RD16-N001",
                     ("effectId", "EFF.APPLY_VULN"),
                     ("actionClass", "AoEStatus"), ("rangeType", "AllAoE"), ("floor", 3.0));
             });
-            Assert.IsTrue(bad.Errors.Any(e => e.RecordId == "RD16-N01" && e.Reason != null && e.Reason.Contains("FIX-10A")));
+            Assert.IsTrue(bad.Errors.Any(e => e.RecordId == "RD16-N001" && e.Reason != null && e.Reason.Contains("FIX-10A")));
         }
 
         [Test]

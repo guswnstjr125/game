@@ -115,6 +115,8 @@ namespace DarkLegion.Tests.EditMode
                 {
                     if (id.StartsWith("CLASS.", StringComparison.Ordinal)) registry[id] = StaticContentKind.Class;
                     else if (id.StartsWith("STATUS_", StringComparison.Ordinal)) registry[id] = StaticContentKind.Status;
+                    // IMP-041A: Python load_official_registry와 같이 FD.*를 FloorEffect로 등록한다 (EFF.ENE.L4 floorEffectId 보류 추적).
+                    else if (id.StartsWith("FD.", StringComparison.Ordinal)) registry[id] = StaticContentKind.FloorEffect;
                     else if (id.StartsWith("POOL.", StringComparison.Ordinal)) registry[id] = StaticContentKind.Pool;
                 }
             }

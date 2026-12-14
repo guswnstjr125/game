@@ -104,39 +104,39 @@ namespace DarkLegion.Tests.EditMode
             var monster = ValidateMutated(tables =>
             {
                 tables[SchemaTableNames.EnemyDef][0] = Row(
-                    ("id", "RD16-N01"), ("displayName", "일반"), ("kind", "Normal"),
+                    ("id", "RD16-N001"), ("displayName", "일반"), ("kind", "Normal"),
                     ("hp", 12.0), ("atk", 4.0), ("def", 0.0), ("effectId", "EFF.DMG"),
                     ("actionClass", "MonsterAoE"), ("rangeType", "MonsterAoE"));
             });
-            Assert.IsFalse(monster.Errors.Any(e => e.RecordId == "RD16-N01"), string.Join(";", monster.Errors.Select(e => e.Reason)));
+            Assert.IsFalse(monster.Errors.Any(e => e.RecordId == "RD16-N001"), string.Join(";", monster.Errors.Select(e => e.Reason)));
 
-            // RD16-N07 = 3층 배치 (ENC.F3.N1). FIX-10A: 선언 floor와 실제 배치를 일치시킨다.
+            // RD16-N007 = 3층 배치 (ENC.F3.N1). FIX-10A: 선언 floor와 실제 배치를 일치시킨다.
             var all = ValidateMutated(tables =>
             {
                 tables[SchemaTableNames.EnemyDef][6] = Row(
-                    ("id", "RD16-N07"), ("displayName", "일반"), ("kind", "Normal"),
+                    ("id", "RD16-N007"), ("displayName", "일반"), ("kind", "Normal"),
                     ("hp", 12.0), ("atk", 4.0), ("def", 0.0), ("effectId", "EFF.DMG"),
                     ("actionClass", "AllAoE"), ("rangeType", "AllAoE"), ("floor", 3.0));
             });
-            Assert.IsFalse(all.Errors.Any(e => e.RecordId == "RD16-N07"), string.Join(";", all.Errors.Select(e => e.Reason)));
+            Assert.IsFalse(all.Errors.Any(e => e.RecordId == "RD16-N007"), string.Join(";", all.Errors.Select(e => e.Reason)));
 
             var player = ValidateMutated(tables =>
             {
                 tables[SchemaTableNames.EnemyDef][0] = Row(
-                    ("id", "RD16-N01"), ("displayName", "일반"), ("kind", "Normal"),
+                    ("id", "RD16-N001"), ("displayName", "일반"), ("kind", "Normal"),
                     ("hp", 12.0), ("atk", 4.0), ("def", 0.0), ("effectId", "EFF.DMG"),
                     ("actionClass", "PlayerOnly"), ("rangeType", "PlayerOnly"));
             });
-            Assert.IsFalse(player.Errors.Any(e => e.RecordId == "RD16-N01"));
+            Assert.IsFalse(player.Errors.Any(e => e.RecordId == "RD16-N001"));
 
             var status = ValidateMutated(tables =>
             {
                 tables[SchemaTableNames.EnemyDef][0] = Row(
-                    ("id", "RD16-N01"), ("displayName", "일반"), ("kind", "Normal"),
+                    ("id", "RD16-N001"), ("displayName", "일반"), ("kind", "Normal"),
                     ("hp", 12.0), ("atk", 4.0), ("def", 0.0), ("effectId", "EFF.APPLY_VULN"),
                     ("actionClass", "AoEStatus"), ("rangeType", "MonsterAoE"));
             });
-            Assert.IsFalse(status.Errors.Any(e => e.RecordId == "RD16-N01"), string.Join(";", status.Errors.Select(e => e.Reason)));
+            Assert.IsFalse(status.Errors.Any(e => e.RecordId == "RD16-N001"), string.Join(";", status.Errors.Select(e => e.Reason)));
         }
 
         [Test]
@@ -166,10 +166,10 @@ namespace DarkLegion.Tests.EditMode
             var result = ValidateMutated(tables =>
             {
                 tables[SchemaTableNames.EnemyDef][0] = Row(
-                    ("id", "RD16-N01"), ("displayName", "일반"), ("kind", "Normal"),
+                    ("id", "RD16-N001"), ("displayName", "일반"), ("kind", "Normal"),
                     ("hp", 12.0), ("atk", 4.0), ("def", 0.0), ("effectId", "EFF.DMG"));
             });
-            Assert.IsTrue(result.Errors.Any(e => e.RecordId == "RD16-N01" && e.Field == "actionClass"));
+            Assert.IsTrue(result.Errors.Any(e => e.RecordId == "RD16-N001" && e.Field == "actionClass"));
         }
 
         [Test]

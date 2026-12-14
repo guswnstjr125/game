@@ -282,7 +282,9 @@ namespace DarkLegion.Tests.EditMode
         {
             // 1) 전체 16종 카탈로그에서 신규 EffectDef.kind(ShopRefreshFree/IncomingFlatReduction), applicationMode, eligibleFloors 정상 통과
             var fullTables = Imp039eCommonCurseCardDataContractTests.BuildValidOfficialFullCatalogRows();
-            fullTables[SchemaTableNames.StatusDef][1] = Row(("id", "STATUS_POISON"), ("displayName", "Poison"), ("kind", "Poison"), ("maxStacks", 20.0));
+            // IMP-041A: 공식 fixture가 적 효과용 STATUS_POISON을 이미 가지면 같은 ID를 다시 넣지 않는다 (중복 ID 방지, 검증 내용 동일).
+            int poison = fullTables[SchemaTableNames.StatusDef].FindIndex(r => r.Str("id") == "STATUS_POISON");
+            fullTables[SchemaTableNames.StatusDef][poison >= 0 ? poison : 1] = Row(("id", "STATUS_POISON"), ("displayName", "Poison"), ("kind", "Poison"), ("maxStacks", 20.0));
             var (relics, effects, pools) = BuildOfficial12RelicFixtureRows();
             fullTables[SchemaTableNames.RelicDef] = relics;
             fullTables[SchemaTableNames.EffectDef].AddRange(effects);

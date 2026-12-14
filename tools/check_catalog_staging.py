@@ -1720,16 +1720,36 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
         if loaded is not None and (loaded[1].get("kind") != "Curse" or loaded[1].get("classId") != "CUR"):
             errors.append(f"{dom}/{table}/{rec_id}.curseCardId: '{target}'는 저주 카드(kind Curse·classId CUR)여야 합니다 (RD-18 §11, FIX-01).")
 
-    # BossPatternDef 저주 생성 참조 (RD-18 §11 FIX-01): 전체 카탈로그와 같은 CUR_001·저주 카드 판정
-    for rec_id, (dom, row) in table_rows.get("BossPatternDef", {}).items():
-        if "curseCardId" in row:
-            if not isinstance(row["curseCardId"], str) or not row["curseCardId"].strip():
-                errors.append(f"{dom}/BossPatternDef/{rec_id}.curseCardId: 비어 있지 않은 문자열이어야 합니다.")
+    # BossPatternDef·정예 L3 EnemyDef 저주 생성 참조 (RD-18 §11 FIX-01, §6.12 IMP-041A): 전체 카탈로그와 같은 CUR_001·저주 카드 판정
+    for curse_table in ("BossPatternDef", "EnemyDef"):
+        for rec_id, (dom, row) in table_rows.get(curse_table, {}).items():
+            if "curseCardId" in row:
+                if not isinstance(row["curseCardId"], str) or not row["curseCardId"].strip():
+                    errors.append(f"{dom}/{curse_table}/{rec_id}.curseCardId: 비어 있지 않은 문자열이어야 합니다.")
+                else:
+                    check_ref(dom, curse_table, rec_id, "curseCardId", row["curseCardId"], "Card")
+                    if row["curseCardId"] != "CUR_001":
+                        errors.append(f"{dom}/{curse_table}/{rec_id}.curseCardId: 전투 생성 저주는 CUR_001만 허용됩니다.")
+                    curse_card_kind_error(dom, curse_table, rec_id, row["curseCardId"])
+
+    # RD-18 §6.12 (IMP-041A D-1·D-2·FIX-01~05): 일반·정예 적 행 — 능력치, 효과·소환 참조, 공식 20종 고정, 공식 ID 공간 미등록 거부
+    for rec_id, (dom, row) in table_rows.get("EnemyDef", {}).items():
+        for stat, low in (("hp", 1), ("atk", 0), ("def", 0)):
+            if type(row.get(stat)) is not int or row[stat] < low:
+                errors.append(f"{dom}/EnemyDef/{rec_id}.{stat}: {low} 이상 정수여야 합니다.")
+        if "effectId" in row:
+            effect_ref = row["effectId"]
+            if not isinstance(effect_ref, str) or not effect_ref.strip():
+                errors.append(f"{dom}/EnemyDef/{rec_id}.effectId: 비어 있지 않은 문자열이어야 합니다.")
+            elif effect_ref not in APPROVED_HANDLERS:
+                check_ref(dom, "EnemyDef", rec_id, "effectId", effect_ref, "Effect")
+        if "summonEnemyId" in row:
+            if not isinstance(row["summonEnemyId"], str) or not row["summonEnemyId"].strip():
+                errors.append(f"{dom}/EnemyDef/{rec_id}.summonEnemyId: 비어 있지 않은 문자열이어야 합니다.")
             else:
-                check_ref(dom, "BossPatternDef", rec_id, "curseCardId", row["curseCardId"], "Card")
-                if row["curseCardId"] != "CUR_001":
-                    errors.append(f"{dom}/BossPatternDef/{rec_id}.curseCardId: 전투 생성 저주는 CUR_001만 허용됩니다.")
-                curse_card_kind_error(dom, "BossPatternDef", rec_id, row["curseCardId"])
+                check_ref(dom, "EnemyDef", rec_id, "summonEnemyId", row["summonEnemyId"], "Enemy")
+        for field, message in enemy_row_errors(rec_id, row):
+            errors.append(f"{dom}/EnemyDef/{rec_id}.{field}: {message}")
 
     # EffectDef 검증
     effects = table_rows.get("EffectDef", {})
@@ -1746,6 +1766,15 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
         # RD-18 §6.11 (IMP-040E D-1~D-3·FIX-02): 공식 공용 몬스터 특성 4종 고정 검증 및 공용 전용 대상 범위 차용 금지
         for field, message in common_monster_effect_contract_errors(rec_id, row):
             errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
+        # RD-18 §6.12 (IMP-041A D-1·D-3·FIX-06·07): 공식 적 효과 6종 고정 검증, 적 전용 어휘·floorEffectId 차용 금지
+        for field, message in enemy_effect_contract_errors(rec_id, row):
+            errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
+        # RD-18 §6.12 (IMP-041A D-3): 적 효과의 성전 압박 연결 (FloorEffectDef 참조, 미적재면 TrackedPendingExternal)
+        if "floorEffectId" in row:
+            if not isinstance(row["floorEffectId"], str) or not row["floorEffectId"].strip():
+                errors.append(f"{dom}/EffectDef/{rec_id}.floorEffectId: 비어 있지 않은 문자열이어야 합니다.")
+            else:
+                check_ref(dom, "EffectDef", rec_id, "floorEffectId", row["floorEffectId"], "FloorEffect")
         # RD-18 §6.8 (IMP-039D FIX-01~04): 공식 HOL 효과 16종 고정 검증 (단일·복합 포함)
         for field, message in hol_effect_contract_errors(rec_id, row):
             errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
@@ -2030,6 +2059,25 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
     validate_element_forms(table_rows, errors)
     # RD-18 §6.7 (IMP-040C FIX-03·06): 진화 경로 간 관계·Evolution 몬스터 카드 금지·활성화 경로·공유 키 결합
     validate_evolution_relations(table_rows, errors)
+
+    # RD-18 §6.12 (IMP-041A D-1): 적 전용 새 필드 위치, 적 효과 EFF.ENE.* 참조 소유권(EnemyDef만)
+    for table, rows in table_rows.items():
+        for rec_id, (dom, row) in rows.items():
+            for field, message in enemy_field_placement_errors(table, row):
+                errors.append(f"{dom}/{table}/{rec_id}.{field}: {message}")
+            if table in ALL_EFFECT_REFERENCE_TABLES:
+                for field, message in enemy_effect_reference_errors(table, row):
+                    errors.append(f"{dom}/{table}/{rec_id}.{field}: {message}")
+    # RD-18 §6.12 (IMP-041A FIX-06): 소유 도메인 enemies.xlsx가 적재되면 공식 20종·효과 6종이 모두 있어야 한다.
+    if ENEMY_DOMAIN in seen_domains:
+        for rid in OFFICIAL_ENEMIES:
+            if rid not in table_rows.get("EnemyDef", {}):
+                errors.append(f"{ENEMY_DOMAIN}/EnemyDef/{rid}.id: 적재된 적 도메인({ENEMY_DOMAIN})에 공식 일반·정예 적 '{rid}'가 없습니다 "
+                              "(RD-18 §6.12 FIX-06).")
+        for eid in OFFICIAL_ENEMY_EFFECTS:
+            if eid not in table_rows.get("EffectDef", {}):
+                errors.append(f"{ENEMY_DOMAIN}/EffectDef/{eid}.id: 적재된 적 도메인({ENEMY_DOMAIN})에 공식 적 효과 '{eid}'가 없습니다 "
+                              "(RD-18 §6.12 FIX-06).")
 
     # RD-18 §16.2·§6.11 (IMP-040E FIX-06·08): TrackedPendingExternal은 미적재 도메인 소유 참조만이다.
     # 소유 도메인이 함께 적재됐는데 대상 행이 없으면 InvalidReference다 (공식 행 삭제·ID 변조 우회 차단).
@@ -3011,6 +3059,144 @@ def common_monster_effect_contract_errors(eid: str, row: dict):
             yield field, f"공식 공용 몬스터 특성 '{eid}'의 {field}는 {expected}여야 합니다 (RD-15 R4-A, RD-18 §6.11 FIX-02)."
     for field in sorted(k for k in row if k != "id" and k not in spec):
         yield field, f"공식 공용 몬스터 특성 '{eid}'에 승인되지 않은 필드입니다 (RD-18 §6.11 FIX-02)."
+
+
+# ---------- RD-18 §6.12 (IMP-041A 사용자 승인 D-1~D-4, FIX-01~08): 일반·정예 적 20종·적 효과 6종 ----------
+# C# EnemyDataSchema와 같은 판정이다. 행동 데이터는 enemies.xlsx 행이 원본이고, 여기 값은 승인 값 대조에만 쓴다 (D-1).
+# 실행(공격 횟수·부가 효과·소환·저주·도발)과 전투 원인 ID 발급은 ENEMY-RT-01~03 (OWNER-UNRESOLVED, IMP-044 이전 필수 해결) 책임이다.
+ENEMY_DOMAIN = "enemies.xlsx"
+ENEMY_EFFECT_PREFIX = "EFF.ENE."
+ENEMY_L4_EFFECT = ENEMY_EFFECT_PREFIX + "L4"
+
+
+def _official_enemy(name, kind, floor, hp, atk, df, attack_count=1, **extra):
+    return dict(displayName=name, kind=kind, floor=floor, hp=hp, atk=atk, **{"def": df},
+                actionClass="DirectAttack", attackCount=attack_count, **extra)
+
+
+_ELITE_SUMMON = dict(summonCount=1, summonCombatLimit=1)
+OFFICIAL_ENEMIES = {
+    "RD16-N11": _official_enemy("해골 병사", "Normal", 1, 8, 2, 0),
+    "RD16-N12": _official_enemy("시체 벌레", "Normal", 1, 10, 3, 0, combatSpawnLimit=1),
+    "RD16-N13": _official_enemy("뼈 방패", "Normal", 1, 8, 2, 1, taunt="Defensive"),
+    "RD16-N21": _official_enemy("독이끼", "Normal", 2, 10, 2, 0, effectId=ENEMY_EFFECT_PREFIX + "N21"),
+    "RD16-N22": _official_enemy("이끼 덩굴", "Normal", 2, 12, 3, 1),
+    "RD16-N23": _official_enemy("가시 늑대", "Normal", 2, 14, 4, 0, combatSpawnLimit=1),
+    "RD16-N31": _official_enemy("성소 망령", "Normal", 3, 14, 3, 0, effectId=ENEMY_EFFECT_PREFIX + "N31"),
+    "RD16-N32": _official_enemy("속박 수도사", "Normal", 3, 16, 3, 1, effectId=ENEMY_EFFECT_PREFIX + "N32"),
+    "RD16-N33": _official_enemy("저주 종", "Normal", 3, 12, 4, 0, fieldConcurrentLimit=1),
+    "RD16-N41": _official_enemy("타락 기사", "Normal", 4, 16, 4, 1),
+    "RD16-N42": _official_enemy("사슬 사제", "Normal", 4, 14, 3, 0, effectId=ENEMY_EFFECT_PREFIX + "N42"),
+    "RD16-N43": _official_enemy("성전 파수", "Normal", 4, 18, 5, 0, combatSpawnLimit=1),
+    "RD16-N51": _official_enemy("심연 감시", "Normal", 5, 18, 4, 1),
+    "RD16-N52": _official_enemy("공허 발톱", "Normal", 5, 16, 5, 0, combatSpawnLimit=1),
+    "RD16-N53": _official_enemy("절망 신도", "Normal", 5, 22, 4, 1),
+    "RD16-L1": _official_enemy("납골 문지기", "Elite", 1, 16, 3, 1, taunt="Defensive", summonEnemyId="RD16-N11", **_ELITE_SUMMON),
+    "RD16-L2": _official_enemy("독림 추적자", "Elite", 2, 18, 3, 0, 2, effectId=ENEMY_EFFECT_PREFIX + "L2", summonEnemyId="RD16-N21",
+                               **_ELITE_SUMMON),
+    "RD16-L3": _official_enemy("성소 심부름꾼", "Elite", 3, 20, 4, 1, summonEnemyId="RD16-N33", **_ELITE_SUMMON,
+                               curseEffectId="CreateBattleCurse", curseCardId="CUR_001", curseCount=1, curseActionStep=2),
+    "RD16-L4": _official_enemy("타락 집행관", "Elite", 4, 24, 4, 1, effectId=ENEMY_L4_EFFECT, summonEnemyId="RD16-N42", **_ELITE_SUMMON),
+    "RD16-L5": _official_enemy("심연 사냥꾼", "Elite", 5, 26, 3, 1, 2, summonEnemyId="RD16-N51", **_ELITE_SUMMON),
+}
+
+
+def _enemy_rider(name, status, **extra):
+    return dict(dict(displayName=name, kind="ApplyStatus", statusId=status, amount=1,
+                     triggerEvent="OnOwnDirectAttack", targetScope="AttackTargetMonster"), **extra)
+
+
+OFFICIAL_ENEMY_EFFECTS = {
+    ENEMY_EFFECT_PREFIX + "N21": _enemy_rider("독이끼 · 직접 공격 대상 아군 몬스터 Poison 1", "STATUS_POISON"),
+    ENEMY_EFFECT_PREFIX + "N31": _enemy_rider("성소 망령 · 직접 공격 대상 아군 몬스터 Weak 1", "STATUS_WEAK"),
+    ENEMY_EFFECT_PREFIX + "N32": _enemy_rider("속박 수도사 · 직접 공격 대상 아군 몬스터 Bind 1", "STATUS_BIND"),
+    ENEMY_EFFECT_PREFIX + "N42": _enemy_rider("사슬 사제 · 직접 공격 대상 아군 몬스터 Weak 1", "STATUS_WEAK"),
+    ENEMY_EFFECT_PREFIX + "L2": _enemy_rider("독림 추적자 · 행동의 첫 공격 대상 아군 몬스터 Poison 1", "STATUS_POISON",
+                                             sourceFilter="FirstAttackOfAction"),
+    # D-3 (A안): 그 직접 공격의 실제 대상(몬스터·플레이어). 생존 대상의 실제 지속 증가만 성공, 전투당 1회, 성공 시 성전 압박.
+    ENEMY_L4_EFFECT: _enemy_rider("타락 집행관 · 직접 공격 대상 Vulnerable 1 · 성전 압박", "STATUS_VULNERABLE",
+                                  targetScope="DirectAttackTarget", sourceFilter="SurvivingTargetOnly",
+                                  successRule="ActualVulnerableDurationIncrease", limitScope="Combat", limitCount=1,
+                                  floorEffectId="FD.CRUSADE_PRESSURE"),
+}
+# D-1: EnemyDef 공식 일반·정예 행 전용 새 필드. 다른 테이블과 보스·기타 EnemyDef 행에는 둘 수 없다.
+ENEMY_ONLY_FIELDS = ("attackCount", "summonEnemyId", "summonCount", "summonCombatLimit", "curseEffectId", "curseCount",
+                     "curseActionStep", "combatSpawnLimit", "fieldConcurrentLimit")
+OFFICIAL_ENEMY_ROW_ONLY_FIELDS = ("taunt", "curseCardId")
+# D-1·D-3: 공식 적 효과 전용 어휘 (필드, 값) -> 쓸 수 있는 효과 ID
+ENEMY_ONLY_VOCABULARY = {
+    ("triggerEvent", "OnOwnDirectAttack"): tuple(OFFICIAL_ENEMY_EFFECTS),
+    ("targetScope", "AttackTargetMonster"): tuple(k for k, v in OFFICIAL_ENEMY_EFFECTS.items() if v["targetScope"] == "AttackTargetMonster"),
+    ("sourceFilter", "FirstAttackOfAction"): (ENEMY_EFFECT_PREFIX + "L2",),
+    ("successRule", "ActualVulnerableDurationIncrease"): (ENEMY_L4_EFFECT,),
+}
+
+
+def is_enemy_namespace(rid: str) -> bool:
+    return isinstance(rid, str) and rid.startswith(("RD16-N", "RD16-L"))
+
+
+def enemy_row_errors(rid: str, row: dict, reject_unregistered: bool = True):
+    """IMP-041A D-1·D-2·FIX-01~05 (RD-18 §6.12). C# EnemyDataSchema.ValidateEnemyRow와 같은 판정."""
+    spec = OFFICIAL_ENEMIES.get(rid)
+    if spec is not None:
+        for field, expected in spec.items():
+            if field not in row or not _same_scalar(row[field], expected):
+                yield field, f"공식 일반·정예 적 '{rid}'의 {field}는 {expected}여야 합니다 (RD-16 §5·§6, RD-18 §6.12)."
+        for field in sorted(k for k in row if k != "id" and k not in spec):
+            if field == "taunt":
+                yield field, "이 공식 적은 도발이 없습니다. 도발 Defensive는 RD16-N13·RD16-L1만 가집니다 (RD-16 §5·§6, RD-18 §6.12 D-2)."
+            else:
+                yield field, f"공식 일반·정예 적 '{rid}'에 승인되지 않은 필드입니다 (RD-18 §6.12 D-1)."
+        return
+    if reject_unregistered and is_enemy_namespace(rid):
+        yield "id", "공식 일반·정예 적 20종에 등록되지 않은 ID입니다 (RD-18 §6.12, RD-18 부록 §3)."
+    for field in ENEMY_ONLY_FIELDS + OFFICIAL_ENEMY_ROW_ONLY_FIELDS:
+        if field in row:
+            yield field, f"{field}는 공식 일반·정예 적(EnemyDef Normal·Elite 20종) 전용 필드입니다 (RD-18 §6.12 D-1·D-2)."
+
+
+def enemy_field_placement_errors(table: str, row: dict):
+    """IMP-041A D-1: 적 전용 새 필드는 EnemyDef 밖 모든 테이블에서 금지 (C# EnemyDataSchema.ValidateFieldPlacement)."""
+    if table == "EnemyDef":
+        return
+    for field in ENEMY_ONLY_FIELDS:
+        if field in row:
+            yield field, f"{field}는 공식 일반·정예 적(EnemyDef Normal·Elite 20종) 전용 필드입니다 (RD-18 §6.12 D-1)."
+
+
+def enemy_effect_contract_errors(eid: str, row: dict):
+    """IMP-041A D-1·D-3·FIX-06·07 (RD-18 §6.12). C# EnemyDataSchema.ValidateEnemyEffectContract와 같은 판정."""
+    for (field, value), owners in ENEMY_ONLY_VOCABULARY.items():
+        if row.get(field) == value and eid not in owners:
+            yield field, f"{field} {value}는 공식 일반·정예 적 효과 전용입니다 ({', '.join(owners)}, RD-18 §6.12 D-1·D-3)."
+    if "floorEffectId" in row and eid != ENEMY_L4_EFFECT:
+        yield "floorEffectId", f"floorEffectId는 공식 적 효과 {ENEMY_L4_EFFECT}만 가질 수 있습니다 (성전 압박 연결, RD-16 §11, RD-18 §6.12 D-3)."
+    if not eid.startswith(ENEMY_EFFECT_PREFIX):
+        return
+    spec = OFFICIAL_ENEMY_EFFECTS.get(eid)
+    if spec is None:
+        yield "id", "공식 적 효과 6종에 등록되지 않은 ID입니다 (RD-18 §6.12)."
+        return
+    for field, expected in spec.items():
+        if field not in row or not _same_scalar(row[field], expected):
+            yield field, f"공식 적 효과 '{eid}'의 {field}는 {expected}여야 합니다 (RD-16 §6·§11, RD-18 §6.12)."
+    for field in sorted(k for k in row if k != "id" and k not in spec):
+        yield field, f"공식 적 효과 '{eid}'에 승인되지 않은 필드입니다 (RD-18 §6.12)."
+
+
+def enemy_effect_reference_errors(table: str, row: dict):
+    """IMP-041A D-1: 적 효과 EFF.ENE.*는 EnemyDef만 참조한다 (C# EnemyDataSchema.ValidateEnemyEffectReferences)."""
+    if table == "EnemyDef":
+        return
+    refs = []
+    if isinstance(row.get("effectId"), str):
+        refs.append(("effectId", row["effectId"]))
+    if isinstance(row.get("effectIds"), list):
+        refs += [(f"effectIds[{i}]", x) for i, x in enumerate(row["effectIds"]) if isinstance(x, str)]
+    for field, eid in refs:
+        if eid.startswith(ENEMY_EFFECT_PREFIX):
+            yield field, f"적 효과 '{eid}'는 EnemyDef만 참조할 수 있습니다 (RD-18 §6.12 D-1)."
 
 
 def validate_monster_traits(table_rows: dict, errors: list[str], loaded_domains: set[str]) -> None:
