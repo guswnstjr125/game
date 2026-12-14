@@ -344,8 +344,8 @@ namespace DarkLegion.Tests.EditMode
             // 전체 staging: IMP-039D 시점 20건에서 IMP-040D(monsters-hol.xlsx)로 HOL 몬스터 19건 전량 해소 → relics.xlsx의 CUR_001 1건만 남는다.
             // relics.xlsx 제외 조합이므로 잔여 보류는 0건이다. monsters-ele 보류는 0건이다.
             // IMP-039E: cards-common.xlsx 추가로 공통 몬스터(monsters-common.xlsx, IMP-040E) 7건만 보류된다.
-            CollectionAssert.AreEquivalent(new[] { "RD15_M_G01", "RD15_M_G09", "RD15_M_G10", "RD15_M_G11", "RD15_M_G12", "RD15_M_G25", "RD15_M_G26" }, result.PendingExternalReferences.Select(p => p.TargetId));
-            Assert.IsTrue(result.PendingExternalReferences.All(p => p.OwnerDomain == "monsters-common.xlsx"));
+            // IMP-040E: monsters-common.xlsx 제공으로 공통 몬스터 7건(RD15_M_G01·G09·G10·G11·G12·G25·G26)이 해소되어 보류 0건이다.
+            CollectionAssert.IsEmpty(result.PendingExternalReferences);
         }
 
         // ---------- 거부 사례 (Python EleMonsterMutationTests와 같은 표) ----------

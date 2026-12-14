@@ -161,10 +161,49 @@ def apply_official_curse_fixture(book):
     merge("StatusDef", [], [dict(id=sid, displayName=sid, kind=kind) for sid, kind in OFFICIAL_CURSE_STATUSES])
 
 
+def apply_official_common_monster_fixture(book):
+    """IMP-040E FIX-06: 공식 검증 경로(Official 문맥) 테스트 전용. 공식 전체 카탈로그는 공용 몬스터 7종·특성 4종이 필수다.
+    승인된 monsters-common.xlsx의 AllyMonsterDef 7행·EffectDef 4행과 cards-common.xlsx의 공용 몬스터 카드 7행을 그대로 적용한다.
+    합성 몬스터 RD15_M_N77~N83과 그 카드 RD15_C_M077~M083을 같은 자리에서 교체하므로 몬스터 100·카드 182 수량이 유지된다.
+    C# Imp040eCommonMonsterDataContractTests.ApplyOfficialCommonMonsters와 같은 규칙이다. 제품 Excel은 읽기만 한다."""
+    staging = REPO / "DarkLegion" / "CatalogStaging"
+    official = {}
+    for file, name, keep in (("monsters-common.xlsx", "AllyMonsterDef", lambda r: True),
+                             ("monsters-common.xlsx", "EffectDef", lambda r: True),
+                             ("cards-common.xlsx", "CardDef", lambda r: r.get("kind") == "Monster")):
+        source = openpyxl.load_workbook(staging / file, read_only=True, data_only=True)
+        try:
+            header, rows = _sheet_rows(source[name])
+            official[name] = [rec for rec in ({k: v for k, v in zip(header, row) if v is not None} for row in rows) if keep(rec)]
+        finally:
+            source.close()
+    assert [len(official[n]) for n in ("AllyMonsterDef", "EffectDef", "CardDef")] == [7, 4, 7], "공용 몬스터 원본 행 수"
+
+    def rewrite(name, replacements, append=()):
+        sheet = book[name]
+        header, rows = _sheet_rows(sheet)
+        for row in list(replacements.values()) + list(append):
+            header += [key for key in row if key not in header]
+        records = [dict(zip(header, row)) for row in rows]
+        assert all(any(rec["id"] == old for rec in records) for old in replacements), f"{name} 교체 대상 누락"
+        records = [replacements.get(rec["id"], rec) for rec in records] + list(append)
+        index = book.sheetnames.index(name)
+        book.remove(sheet)
+        sheet = book.create_sheet(name, index)
+        sheet.append(header)
+        for rec in records:
+            sheet.append([rec.get(key) for key in header])
+
+    rewrite("AllyMonsterDef", {f"RD15_M_N{77 + i:02}": row for i, row in enumerate(official["AllyMonsterDef"])})
+    rewrite("CardDef", {f"RD15_C_M{77 + i:03}": row for i, row in enumerate(official["CardDef"])})
+    rewrite("EffectDef", {}, official["EffectDef"])
+
+
 def write_official_fixture(path, change=lambda book: None):
-    """write_fixture(레거시 원본, 계약 그대로)의 복사본에 공식 저주 계약을 적용한 뒤 테스트별 변경을 적용한다."""
+    """write_fixture(레거시 원본, 계약 그대로)의 복사본에 공식 저주 계약과 공식 공용 몬스터(IMP-040E)를 적용한 뒤 테스트별 변경을 적용한다."""
     def official_then_change(book):
         apply_official_curse_fixture(book)
+        apply_official_common_monster_fixture(book)
         change(book)
     write_fixture(path, official_then_change)
 
@@ -322,7 +361,7 @@ class CoreLoaderCompatibilityTests(unittest.TestCase):
         self.assertEqual(report["errors"], [])
         self.assertEqual(report["tables"]["CardDef"], 182)
         self.assertEqual(len(report["tables"]), 16)
-        self.assertEqual(report["effectLinks"], 113)  # 공식 저주 effectId 5 추가 (PM-FIX-02 RESUME-01: 108 → 113)
+        self.assertEqual(report["effectLinks"], 117)  # 공식 저주 effectId 5 추가 (PM-FIX-02 RESUME-01: 108 → 113), IMP-040E 공용 몬스터 특성 4 (113 → 117)
         self.assertEqual(report["handlerIds"], [])
 
     def test_composite_start_skill_round_trips_through_official_exporter_and_loader(self):
@@ -357,7 +396,7 @@ class CoreLoaderCompatibilityTests(unittest.TestCase):
         code, report, stderr = self.load()
         self.assertEqual(code, 0, stderr)
         self.assertEqual(report["errors"], [])
-        self.assertEqual(report["effectLinks"], 113)  # 공식 저주 effectId 5 추가 (PM-FIX-02 RESUME-01: 108 → 113)
+        self.assertEqual(report["effectLinks"], 117)  # 공식 저주 effectId 5 추가 (PM-FIX-02 RESUME-01: 108 → 113), IMP-040E 공용 몬스터 특성 4 (113 → 117)
 
     def test_core_loader_links_handler_id_from_exporter_output(self):
         def sacrifice_monster(book):
@@ -371,7 +410,7 @@ class CoreLoaderCompatibilityTests(unittest.TestCase):
         self.export(sacrifice_monster)
         code, report, stderr = self.load()
         self.assertEqual(code, 0, stderr)
-        self.assertEqual(report["effectLinks"], 114)  # 공식 저주 effectId 5 추가 (PM-FIX-02 RESUME-01: 109 → 114)
+        self.assertEqual(report["effectLinks"], 118)  # 공식 저주 effectId 5 추가 (PM-FIX-02 RESUME-01: 109 → 114), IMP-040E 공용 몬스터 특성 4 (114 → 118)
         self.assertEqual(report["handlerIds"], ["Sacrifice"])
 
     def test_core_loader_rejects_directory_with_foreign_file(self):

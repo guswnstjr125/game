@@ -254,8 +254,8 @@ class EleMonsterStagingTests(unittest.TestCase):
         pending = report["pending_external_references"]
         # IMP-040D: 기존 20건 중 HOL 몬스터 19건 전량 해소 → CUR_001 1건만 잔여 (monsters-ele 보류 0건 유지)
         # IMP-039E: CUR_001 해소 1, 공통 몬스터 보류 7 추가
-        self.assertEqual(len(pending), 46 - 42 + 18 - 20 + 18 - 19 - 1 + 7)
-        self.assertEqual(sorted(p["owner_domain"] for p in pending), ["monsters-common.xlsx"] * 7)
+        # IMP-040E: monsters-common.xlsx 제공으로 공통 몬스터 보류 7 해소 → 0건
+        self.assertEqual(len(pending), 46 - 42 + 18 - 20 + 18 - 19 - 1 + 7 - 7)
         self.assertEqual(report["table_counts"]["FusionRecipeDef"], 7)
 
 

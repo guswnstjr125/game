@@ -324,8 +324,8 @@ namespace DarkLegion.Tests.EditMode
             var result = CatalogStagingValidator.Validate(docs, Registry());
             Assert.IsTrue(result.IsValid, Dump(result.Errors));
             // IMP-039E: cards-common.xlsx 추가로 공통 몬스터(monsters-common.xlsx, IMP-040E) 7건만 보류된다.
-            CollectionAssert.AreEquivalent(new[] { "RD15_M_G01", "RD15_M_G09", "RD15_M_G10", "RD15_M_G11", "RD15_M_G12", "RD15_M_G25", "RD15_M_G26" }, result.PendingExternalReferences.Select(p => p.TargetId));
-            Assert.IsTrue(result.PendingExternalReferences.All(p => p.OwnerDomain == "monsters-common.xlsx"));
+            // IMP-040E: monsters-common.xlsx 제공으로 공통 몬스터 7건(RD15_M_G01·G09·G10·G11·G12·G25·G26)이 해소되어 보류 0건이다.
+            CollectionAssert.IsEmpty(result.PendingExternalReferences);
         }
 
         // ---------- 거부 사례: staging·전체 카탈로그 같은 표 (Python BeaMonsterMutationTests와 같다) ----------

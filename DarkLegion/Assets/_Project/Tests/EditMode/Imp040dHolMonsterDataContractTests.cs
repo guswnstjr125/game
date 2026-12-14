@@ -456,14 +456,14 @@ namespace DarkLegion.Tests.EditMode
                 alone.PendingExternalReferences.GroupBy(p => p.OwnerDomain).ToDictionary(g => g.Key, g => g.Count()));
 
             var all = AllSheets();
-            Assert.AreEqual(12, all.Count); // IMP-039E: cards-common.xlsx 추가
-            Assert.AreEqual(467 + 50, all.Values.Sum(wb => wb.Values.Sum(rows => rows.Count)));
+            Assert.AreEqual(13, all.Count); // IMP-039E: cards-common.xlsx, IMP-040E: monsters-common.xlsx 추가
+            Assert.AreEqual(467 + 50 + 11, all.Values.Sum(wb => wb.Values.Sum(rows => rows.Count))); // IMP-040E: 몬스터 7 + 특성 4
             var full = ValidateAll();
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
             // IMP-039E: CUR_001 해소, 공통 몬스터 7건 보류 (783 + 1 + 44 + 8 = 836)
-            Assert.IsTrue(full.PendingExternalReferences.All(p => p.OwnerDomain == "monsters-common.xlsx"));
-            CollectionAssert.AreEquivalent(new[] { "RD15_M_G01", "RD15_M_G09", "RD15_M_G10", "RD15_M_G11", "RD15_M_G12", "RD15_M_G25", "RD15_M_G26" }, full.PendingExternalReferences.Select(p => p.TargetId));
-            Assert.AreEqual(783 + 1 + 44 + 8, full.ResolvedInternalReferenceCount);
+            // IMP-040E: 공통 몬스터 7건(RD15_M_G01·G09·G10·G11·G12·G25·G26) 해소 + 특성 참조 4건 → 보류 0, 836 + 7 + 4 = 847
+            CollectionAssert.IsEmpty(full.PendingExternalReferences);
+            Assert.AreEqual(783 + 1 + 44 + 8 + 7 + 4, full.ResolvedInternalReferenceCount);
         }
 
         // ---------- 3. 거부 사례 (FIX-01~07, Python REJECTIONS와 동일) ----------

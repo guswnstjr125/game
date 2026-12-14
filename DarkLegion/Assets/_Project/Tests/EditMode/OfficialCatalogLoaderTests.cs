@@ -517,7 +517,8 @@ namespace DarkLegion.Tests.EditMode
 
             Assert.IsFalse(catalog.TryGetEffectLink(SchemaTableNames.CardDef, "RD15_C_M001", out _), "effectId가 없는 몬스터 카드는 연결이 없다");
             // 픽스처의 effectId 보유 행: 스킬 87 + 공식 저주 5 + 유물 12 + 노드 버프 3 + 보스 패턴 5 + 층 효과 1 (PM-FIX-02 RESUME-01: 공식 저주 effectId 5 추가로 108 → 113)
-            Assert.AreEqual(113, catalog.EffectLinks.Count);
+            // IMP-040E: 공식 공용 몬스터 특성 effectId 4 (G10·G11·G26·G12) 추가로 113 → 117
+            Assert.AreEqual(117, catalog.EffectLinks.Count);
             CollectionAssert.IsEmpty(catalog.HandlerIds);
         }
 
