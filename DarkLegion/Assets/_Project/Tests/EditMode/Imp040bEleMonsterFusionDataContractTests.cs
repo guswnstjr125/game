@@ -481,6 +481,50 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(errors.Any(e => e.RecordId == E + "FS07" || e.ActualOrTargetValue == E + "FS07"), Dump(errors));
         }
 
+        // FIX-05 (PM-FIX-01): 유물·노드 버프의 effectId가 몬스터 특성 전용 효과를 참조하면 참조 위치 제한으로 거부한다 (Python 같은 표).
+        private static readonly string[] MonsterOnlyCodes = { "FS03", "FS07", "TP03.B", "TP02.B" }; // ExtraAttack, F14, F15, originalCardCombatLimit
+
+        // 공용 xlsx 읽기 도우미는 정수 배열(eligibleFloors)의 요소를 문자열로 읽으므로 테스트 쪽에서만 숫자로 되돌린다 (읽기 도우미는 바꾸지 않는다).
+        private static void NormalizeIntArrays(Dictionary<string, List<Dictionary<string, object>>> t)
+        {
+            foreach (var row in t.Values.SelectMany(rows => rows))
+                foreach (string key in row.Keys.ToList())
+                    if (row[key] is IList<object> list && list.Count > 0 && list.All(v => v is string s && int.TryParse(s, out _)))
+                        row[key] = list.Select(v => (object)(double)int.Parse((string)v)).ToList();
+        }
+
+        private static CatalogStagingValidationResult ValidateWithRelicsAndNodes(
+            Action<Dictionary<string, List<Dictionary<string, object>>>> relics = null,
+            Action<Dictionary<string, List<Dictionary<string, object>>>> nodes = null) =>
+            CatalogStagingValidator.Validate(new[]
+            {
+                Document(Monsters), Document(Cards), Document(Classes), Document("statuses-buffs.xlsx", nodes),
+                Document("relics.xlsx", t => { NormalizeIntArrays(t); relics?.Invoke(t); }),
+            }, Registry());
+
+        private static bool IsFix05SourceError(DataValidationError e, string table, string id, string effectId) =>
+            e.Table == table && e.RecordId == id && e.Field == "effectId" && e.ErrorKind == SchemaErrorKind.RuleInvariantViolation
+            && e.ActualOrTargetValue == effectId && e.Reason.Contains("몬스터 특성 전용");
+
+        [Test]
+        public void Staging_RelicsAndNodes_WithSameClassMonsterTraits_AreValid()
+        {
+            var result = ValidateWithRelicsAndNodes();
+            Assert.IsTrue(result.IsValid, Dump(result.Errors));
+        }
+
+        [Test]
+        public void Rejects_Fix05_MonsterOnlyEffectsReferencedByRelicsAndNodes()
+        {
+            foreach (string code in MonsterOnlyCodes)
+            {
+                var relic = ValidateWithRelicsAndNodes(relics: t => Row(t, "RelicDef", "RD17-N01")["effectId"] = E + code);
+                Assert.IsTrue(relic.Errors.Any(e => IsFix05SourceError(e, SchemaTableNames.RelicDef, "RD17-N01", E + code)), code + ": " + Dump(relic.Errors));
+                var node = ValidateWithRelicsAndNodes(nodes: t => Row(t, "NodeBuffDef", "NB.ALLY_ATK")["effectId"] = E + code);
+                Assert.IsTrue(node.Errors.Any(e => IsFix05SourceError(e, SchemaTableNames.NodeBuffDef, "NB.ALLY_ATK", E + code)), code + ": " + Dump(node.Errors));
+            }
+        }
+
         [Test]
         public void Rejects_FusionRecipes()
         {
@@ -558,6 +602,8 @@ namespace DarkLegion.Tests.EditMode
         {
             var result = ValidateFull(AddEleMonsterTraits);
             CollectionAssert.IsEmpty(NewContractErrors(result));
+            // 기존 유물·노드 버프 효과 참조(EFF.SHIELD·EFF.CRYSTAL·EFF.ALLY_ATK)는 그대로 허용된다 (FIX-05 PM-FIX-01)
+            CollectionAssert.IsEmpty(result.Errors.Where(e => e.Table == SchemaTableNames.RelicDef || e.Table == SchemaTableNames.NodeBuffDef).Select(e => e.ToString()));
         }
 
         [Test]
@@ -592,6 +638,13 @@ namespace DarkLegion.Tests.EditMode
             // FIX-05: 카드·희생 후속 참조 거부
             foreach (string code in new[] { "FS03", "FS07", "TP03.B", "TP02.B" })
                 Expect(card, "RD15_C_S001", "effectId", t => ReplaceRow(t, card, "RD15_C_S001", ("effectId", E + code)));
+            // FIX-05 (PM-FIX-01): 유물·노드 버프 참조 거부 (참조 위치 제한 오류로 확인)
+            foreach (string code in MonsterOnlyCodes)
+                foreach (var (table, id) in new[] { (SchemaTableNames.RelicDef, "RD17-N01"), (SchemaTableNames.NodeBuffDef, "NB.ALLY_ATK") })
+                {
+                    var result = ValidateFull(t => { AddEleMonsterTraits(t); ReplaceRow(t, table, id, ("effectId", E + code)); });
+                    Assert.IsTrue(result.Errors.Any(e => IsFix05SourceError(e, table, id, E + code)), $"{table}/{id} {code}: " + Dump(result.Errors));
+                }
             // §16.2: 융합 결과는 재료가 될 수 없고, 재료 A≠B
             Expect(recipe, "FUS_01", "materialAId", t => ReplaceRow(t, recipe, "FUS_01", ("materialAId", "RD15_M_FUS02")));
             Expect(recipe, "FUS_01", "materialBId", t => ReplaceRow(t, recipe, "FUS_01", ("materialBId", "RD15_M_N01")));

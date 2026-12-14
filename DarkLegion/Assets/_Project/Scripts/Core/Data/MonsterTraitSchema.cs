@@ -375,7 +375,9 @@ namespace DarkLegion.Core
             IReadOnlyDictionary<string, DataRow> monsters,
             IReadOnlyDictionary<string, DataRow> effects,
             Func<string, bool> requireUse,
-            List<DataValidationError> errors)
+            List<DataValidationError> errors,
+            IReadOnlyDictionary<string, DataRow> relics = null,
+            IReadOnlyDictionary<string, DataRow> nodeBuffs = null)
         {
             var refs = new Dictionary<string, List<(string table, string sourceId, string field, string position)>>(StringComparer.Ordinal);
             void AddRef(string effectId, (string, string, string, string) where)
@@ -515,6 +517,20 @@ namespace DarkLegion.Core
                         SchemaErrorKind.RuleInvariantViolation, owner ?? "", "몬스터 특성 전용 효과는 몬스터 도메인이 소유해야 합니다 (RD-18 §6.5 FIX-05).");
                 if (row.ContainsColumn("entityCombatLimit") && (!IsMonsterDomain(owner) || found.Any(r => r.position != "monster")))
                     Error(SchemaTableNames.EffectDef, effectId, "entityCombatLimit", SchemaErrorKind.RuleInvariantViolation, "", "아군 몬스터가 참조하는 특성 효과만 가질 수 있습니다 (RD-18 §6.3).");
+            }
+
+            // FIX-05 (PM-FIX-01): 유물·노드 버프의 effectId가 몬스터 특성 전용 효과를 참조하면 참조 위치 제한으로 거부한다.
+            foreach (var (table, sourceRows) in new[] { (SchemaTableNames.RelicDef, relics), (SchemaTableNames.NodeBuffDef, nodeBuffs) })
+            {
+                if (sourceRows == null) continue;
+                foreach (var kv in sourceRows)
+                {
+                    if (!kv.Value.TryGetRaw("effectId", out object raw) || !(raw is string effectId) || string.IsNullOrWhiteSpace(effectId))
+                        continue;
+                    if (effects.TryGetValue(effectId, out DataRow effect) && IsMonsterOnlyEffect(effect))
+                        Error(table, kv.Key, "effectId", SchemaErrorKind.RuleInvariantViolation, effectId,
+                            $"몬스터 특성 전용 효과 '{effectId}'는 같은 클래스 몬스터 도메인의 아군 몬스터만 참조할 수 있습니다 (RD-18 §6.3·§6.5 FIX-05).");
+                }
             }
         }
     }

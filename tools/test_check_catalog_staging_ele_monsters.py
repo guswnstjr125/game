@@ -405,5 +405,39 @@ class EleMonsterMutationTests(unittest.TestCase):
         self.assert_rejects("FUS.ELE.01", lambda m, e, r, t: t["monsters-ele.xlsx"]["FusionRecipeDef"].append(dict(r["FUS.ELE.01"])))
 
 
+class EleMonsterOnlyRelicNodeSourceTests(unittest.TestCase):
+    """FIX-05 (PM-FIX-01): 유물(RelicDef.effectId)·노드 버프(NodeBuffDef.effectId)가 몬스터 특성 전용 효과를 참조하면
+    참조 위치 제한으로 거부한다. 전체 staging 디렉터리를 기준으로 한 행의 effectId만 바꾼다 (C# 같은 표)."""
+
+    MONSTER_ONLY = ("FS03", "FS07", "TP03.B", "TP02.B")  # ExtraAttack, F14, F15, originalCardCombatLimit
+    SOURCES = (("relics.xlsx", "RelicDef", "RD17-N01"), ("statuses-buffs.xlsx", "NodeBuffDef", "NB.ALLY_ATK"))
+
+    @classmethod
+    def setUpClass(cls):
+        cls.base = {p.name: read_rows(p) for p in sorted(STAGING.glob("*.xlsx"))}
+
+    def report_for(self, edit=None):
+        tables = copy.deepcopy(self.base)
+        if edit:
+            edit(tables)
+        with tempfile.TemporaryDirectory() as tmp:
+            return staging.validate_workbooks([write_tables(pathlib.Path(tmp) / n, t) for n, t in tables.items()])
+
+    def test_monster_only_effects_rejected_from_relics_and_nodes(self):
+        for file, table, rec_id in self.SOURCES:
+            for code in self.MONSTER_ONLY:
+                with self.subTest(table=table, effect=code):
+                    def edit(t, file=file, table=table, rec_id=rec_id, code=code):
+                        by_id(t[file][table])[rec_id]["effectId"] = E + code
+                    errors = self.report_for(edit)["errors"]
+                    expected = f"{file}/{table}/{rec_id}.effectId: 몬스터 특성 전용 효과 '{E + code}'"
+                    self.assertTrue(any(e.startswith(expected) for e in errors), (expected, errors))
+
+    def test_existing_relic_node_and_same_class_monster_references_accepted(self):
+        report = self.report_for()
+        self.assertTrue(report["ok"], report["errors"])
+        self.assertFalse([e for e in report["errors"] if "몬스터 특성 전용" in e])
+
+
 if __name__ == "__main__":
     unittest.main()

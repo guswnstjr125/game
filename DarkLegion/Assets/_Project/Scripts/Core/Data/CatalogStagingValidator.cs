@@ -547,7 +547,8 @@ namespace DarkLegion.Core
                     ? rows.ToDictionary(kv => kv.Key, kv => kv.Value.row, StringComparer.Ordinal)
                     : new Dictionary<string, DataRow>(StringComparer.Ordinal);
             MonsterTraitSchema.Validate(RowsOf(SchemaTableNames.CardDef), RowsOf(SchemaTableNames.AllyMonsterDef), RowsOf(SchemaTableNames.EffectDef),
-                owner => MonsterTraitSchema.MonsterCardDomains.TryGetValue(owner, out string cardDomain) && seenDomainFiles.Contains(cardDomain), errors);
+                owner => MonsterTraitSchema.MonsterCardDomains.TryGetValue(owner, out string cardDomain) && seenDomainFiles.Contains(cardDomain), errors,
+                RowsOf(SchemaTableNames.RelicDef), RowsOf(SchemaTableNames.NodeBuffDef));
             // RD-18 §5 D1 (IMP-040B): 원소 변환 형태 카드의 몬스터 원소 = 시작 스킬 분기 원소 (카드·몬스터가 적재된 경우)
             MonsterTraitSchema.ValidateElementForms(RowsOf(SchemaTableNames.CardDef), RowsOf(SchemaTableNames.AllyMonsterDef), RowsOf(SchemaTableNames.EffectDef), errors);
 

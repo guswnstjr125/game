@@ -177,7 +177,8 @@ namespace DarkLegion.Core
             ValidateMapSlotTemplates(indexedTables[SchemaTableNames.MapSlotTemplate], tableKinds[SchemaTableNames.MapSlotTemplate], staticIndex, globalIdKinds, errors);
             // RD-18 §6.3: 몬스터 특성·선택 희생 범위·비례 피해·전투 상한 (전체 카탈로그는 모든 도메인이 있으므로 미참조도 검사)
             MonsterTraitSchema.Validate(indexedTables[SchemaTableNames.CardDef], indexedTables[SchemaTableNames.AllyMonsterDef],
-                indexedTables[SchemaTableNames.EffectDef], _ => true, errors);
+                indexedTables[SchemaTableNames.EffectDef], _ => true, errors,
+                indexedTables[SchemaTableNames.RelicDef], indexedTables[SchemaTableNames.NodeBuffDef]);
             // RD-18 §5 D1 (IMP-040B): 원소 변환 형태 카드의 몬스터 원소 = 시작 스킬 분기 원소
             MonsterTraitSchema.ValidateElementForms(indexedTables[SchemaTableNames.CardDef], indexedTables[SchemaTableNames.AllyMonsterDef],
                 indexedTables[SchemaTableNames.EffectDef], errors);

@@ -1716,6 +1716,16 @@ def validate_monster_traits(table_rows: dict, errors: list[str], loaded_domains:
         if "entityCombatLimit" in row and (not is_monster_domain(owner) or any(pos != "monster" for *_, pos in found)):
             errors.append(f"{dom}/EffectDef/{eid}.entityCombatLimit: 아군 몬스터가 참조하는 특성 효과만 가질 수 있습니다.")
 
+    # FIX-05 (PM-FIX-01): 유물·노드 버프의 effectId가 몬스터 특성 전용 효과를 참조하면 참조 위치 제한으로 거부한다.
+    for table in ("RelicDef", "NodeBuffDef"):
+        for src_id, (src_dom, src_row) in table_rows.get(table, {}).items():
+            eid = src_row.get("effectId")
+            if isinstance(eid, str) and eid in effects and is_monster_only_effect(effects[eid][1]):
+                errors.append(
+                    f"{src_dom}/{table}/{src_id}.effectId: 몬스터 특성 전용 효과 '{eid}'는 같은 클래스 몬스터 도메인의 아군 몬스터만 "
+                    "참조할 수 있습니다 (RD-18 §6.3·§6.5 FIX-05)."
+                )
+
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="MS-05 도메인별 staging .xlsx 정적 검증")
