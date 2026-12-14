@@ -255,12 +255,13 @@ namespace DarkLegion.Tests.EditMode
             string stagingDir = Path.Combine(RepoRoot(), "DarkLegion", "CatalogStaging");
             var allDocs = Directory.GetFiles(stagingDir, "*.xlsx").OrderBy(p => p, StringComparer.Ordinal)
                 .Select(p => Document(Path.GetFileName(p))).ToArray();
-            Assert.AreEqual(8, allDocs.Length);
+            Assert.AreEqual(9, allDocs.Length); // IMP-040C: monsters-bea.xlsx 추가
             var full = CatalogStagingValidator.Validate(allDocs, Registry());
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
-            Assert.AreEqual(22, full.PendingExternalReferences.Count);
-            Assert.AreEqual(556, full.ResolvedInternalReferenceCount);
-            Assert.AreEqual(20, full.PendingExternalReferences.Count(p => p.OwnerDomain == "monsters-bea.xlsx"));
+            // IMP-040C: 22 − monsters-bea 보류 해소 20 = 2, 해소 556 + 20 + monsters-bea 단독 보류 28 + 단독 내부 35 = 639
+            Assert.AreEqual(22 - 20, full.PendingExternalReferences.Count);
+            Assert.AreEqual(556 + 20 + 28 + 35, full.ResolvedInternalReferenceCount);
+            Assert.AreEqual(0, full.PendingExternalReferences.Count(p => p.OwnerDomain == "monsters-bea.xlsx"));
         }
 
         // ---------- 3. C1~C5 & FIX-01~04 부정 검증 (staging) ----------

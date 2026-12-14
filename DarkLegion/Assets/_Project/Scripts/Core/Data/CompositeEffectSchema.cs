@@ -29,6 +29,8 @@ namespace DarkLegion.Core
             if (row.Str("kind") != "Composite")
             {
                 if (OfficialBeaShapes.ContainsKey(id)) Error("kind", $"공식 BEA 효과 '{id}'는 Composite여야 합니다 (RD-15 R3-D, RD-18 §6.4·§6.6 PM-FIX-01).");
+                if (OfficialMonsterFamilies.TryGetValue(id, out string officialFamily))
+                    Error("kind", $"공식 몬스터 복합 특성 '{id}'는 Composite {officialFamily}여야 합니다 (RD-18 §6.5·§6.7 FIX-04).");
                 if (row.ContainsColumn("branches")) Error("branches", "Composite 전용 필드입니다.");
                 return refs;
             }
@@ -49,6 +51,8 @@ namespace DarkLegion.Core
                 Error("branches", "공식 융합 스킬은 F10 융합 레시피 선택이어야 합니다 (FIX-02).");
             if (OfficialBeaShapes.TryGetValue(id, out var beaShape) && (family != beaShape.family || BeaShapeSignature(family, branches) != beaShape.signature))
                 Error("branches", $"공식 BEA 효과 '{id}'는 승인된 {beaShape.family} 형태({beaShape.signature})여야 합니다 (RD-15 R3-D, RD-18 §6.4·§6.6 PM-FIX-01).");
+            if (OfficialMonsterFamilies.TryGetValue(id, out string monsterFamily) && family != monsterFamily)
+                Error("branches", $"공식 몬스터 복합 특성 '{id}'는 승인된 {monsterFamily} 형태여야 합니다 (RD-18 §6.5·§6.7 FIX-04).");
             if (IsMonsterFamily(family))
             {
                 ValidateMonsterFamily(id, family, row, branches, refs, Error);
@@ -152,6 +156,8 @@ namespace DarkLegion.Core
             ["SelectedEvolvedAlly"] = "F16",
             ["SelectedEnemy"] = "F16",
             ["RoundAllyEvolution"] = "F17",
+            // RD-18 §6.7 (IMP-040C 사용자 A안 승인 D-5): 몬스터 특성 전용 F18 진화 아군 강화 묶음
+            ["EvolvedAllyBundle"] = "F18",
         };
         private static readonly string[] LockedCounts = { "One", "TwoOrMore" };
         private static readonly string[] TokenSlots = { "FirstEmpty", "SacrificeReserved" };
@@ -294,9 +300,16 @@ namespace DarkLegion.Core
             }
         }
 
-        private static bool IsMonsterFamily(string family) => family == "F14" || family == "F15";
+        private static bool IsMonsterFamily(string family) => family == "F14" || family == "F15" || family == "F18";
 
-        /// <summary>RD-18 §6.5 F14·F15: 같은 클래스 몬스터 도메인의 AllyMonsterDef만 참조하는 몬스터 특성 전용 복합 효과인지 (FIX-05).</summary>
+        // RD-18 §6.5·§6.7 FIX-04: 공식 몬스터 복합 특성 ID별 승인 패밀리. 단일 kind나 다른 유효 Composite 형태로 바꾸는 우회를 막는다.
+        private static readonly Dictionary<string, string> OfficialMonsterFamilies = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["EFF.MON.ELE.FS07"] = "F14", ["EFF.MON.ELE.TP03.B"] = "F15",
+            ["EFF.MON.BEA.TP01"] = "F18", ["EFF.MON.BEA.EV05"] = "F18",
+        };
+
+        /// <summary>RD-18 §6.5·§6.7 F14·F15·F18: 같은 클래스 몬스터 도메인의 AllyMonsterDef만 참조하는 몬스터 특성 전용 복합 효과인지 (FIX-05).</summary>
         internal static bool IsMonsterOnlyComposite(DataRow row)
         {
             if (row == null || row.Str("kind") != "Composite" || !row.TryGetRaw("branches", out var raw) ||
@@ -309,6 +322,7 @@ namespace DarkLegion.Core
         {
             ["F14"] = new[] { "triggerEvent", "targetScope" },
             ["F15"] = new[] { "triggerEvent", "targetScope", "entityCombatLimit", "successRule" },
+            ["F18"] = new[] { "triggerEvent", "targetScope", "entityCombatLimit", "successRule", "limitShareKey" },
         };
 
         private sealed class MonsterFamilyShape
@@ -337,6 +351,14 @@ namespace DarkLegion.Core
                 Operations = new[] { "MaxHpAdd", "AllyAtkAdd", "Shield" },
                 StepFields = new[] { new[] { "op", "to", "amount", "duration" }, new[] { "op", "to", "amount", "duration" }, new[] { "op", "to", "amount" } },
             },
+            // RD-18 §6.7 D-5: F15 구조를 재사용하되 Fusion 전용 발동·대상과 분기 OncePerEntity를 상속하지 않는다. 성공 1회가 공유 한도 1회를 쓴다.
+            ["F18"] = new MonsterFamilyShape
+            {
+                Trigger = "OtherAllyEvolved", Scope = "EvolvedAlly", SuccessRule = "BundleTargetBuffed", To = "EvolvedAlly",
+                BranchFields = new[] { "target", "when", "steps" },
+                Operations = new[] { "AllyAtkAdd", "Shield" },
+                StepFields = new[] { new[] { "op", "to", "amount", "duration" }, new[] { "op", "to", "amount" } },
+            },
         };
 
         // RD-15 R3-C 공식 수치: 단계별 amount, F15 entityCombatLimit, F14 상태
@@ -345,9 +367,12 @@ namespace DarkLegion.Core
             {
                 ["EFF.MON.ELE.FS07"] = (new long[] { 6, 3 }, null, "STATUS_BURN"),
                 ["EFF.MON.ELE.TP03.B"] = (new long[] { 3, 2, 5 }, 2, null),
+                // RD-15 R3-D (IMP-040C D-5): 숲의 군주 ATK +2·Shield 3, 고대 늑대신 ATK +2·Shield 5, 합산 개체당 3회
+                ["EFF.MON.BEA.TP01"] = (new long[] { 2, 3 }, 3, null),
+                ["EFF.MON.BEA.EV05"] = (new long[] { 2, 5 }, 3, null),
             };
 
-        /// <summary>RD-18 §6.5 F14 분출 순차 효과·F15 융합 결과 강화 묶음 (FIX-03·FIX-04). Python validate_monster_family와 같은 판정.</summary>
+        /// <summary>RD-18 §6.5 F14 분출 순차 효과·F15 융합 결과 강화 묶음 (FIX-03·FIX-04), §6.7 F18 진화 아군 강화 묶음 (IMP-040C D-5). Python validate_monster_family와 같은 판정.</summary>
         private static void ValidateMonsterFamily(string id, string family, DataRow row, IReadOnlyList<object> branches,
             List<(string, string, StaticContentKind)> refs, Action<string, string> error)
         {
@@ -357,7 +382,7 @@ namespace DarkLegion.Core
                 error("triggerEvent", $"{family}는 triggerEvent {shape.Trigger}가 필요합니다.");
             if (!(row.TryGetRaw("targetScope", out object scope) && scope as string == shape.Scope))
                 error("targetScope", $"{family}는 targetScope {shape.Scope}가 필요합니다.");
-            if (family == "F15")
+            if (family == "F15" || family == "F18")
             {
                 if (!(row.TryGetRaw("entityCombatLimit", out object limit) && MonsterTraitSchema.TryInt(limit, out int count) && count >= 1))
                     error("entityCombatLimit", "1 이상 정수 entityCombatLimit가 필요합니다.");

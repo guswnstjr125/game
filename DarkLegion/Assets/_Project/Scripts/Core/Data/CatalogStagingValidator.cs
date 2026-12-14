@@ -512,12 +512,13 @@ namespace DarkLegion.Core
                 }
             }
 
+            tableRowsById.TryGetValue(SchemaTableNames.AllyMonsterDef, out var loadedMonsters);
+            string MonsterKind(string monsterId) =>
+                loadedMonsters != null && loadedMonsters.TryGetValue(monsterId, out var m) ? m.row.Str("kind") : null;
+
             // RD-18 §16.2 (IMP-040B): 융합 레시피 행 — 재료·결과 참조, 재료 A≠B, 재료는 융합 결과가 아니고 결과는 Fusion
             if (tableRowsById.TryGetValue(SchemaTableNames.FusionRecipeDef, out var recipes))
             {
-                tableRowsById.TryGetValue(SchemaTableNames.AllyMonsterDef, out var loadedMonsters);
-                string MonsterKind(string monsterId) =>
-                    loadedMonsters != null && loadedMonsters.TryGetValue(monsterId, out var m) ? m.row.Str("kind") : null;
                 foreach (var kv in recipes)
                 {
                     foreach (string field in new[] { "materialAId", "materialBId", "resultMonsterId" })
@@ -530,6 +531,31 @@ namespace DarkLegion.Core
                         errors.Add(new DataValidationError(SchemaTableNames.FusionRecipeDef, kv.Key, "resultMonsterId", SchemaErrorKind.ReferenceKindMismatch, result,
                             $"융합 결과는 Fusion 종류의 AllyMonsterDef여야 합니다 (실제: {resultKind})."));
                     MonsterTraitSchema.ValidateFusionRecipeRelation(kv.Key, kv.Value.row, MonsterKind, errors);
+                }
+            }
+
+            // RD-18 §5·§6.7·§16.2 (IMP-040C): 진화 경로 행 — 출발·결과 참조, 단일 결과(toMonsterId·weight)와 outcomes 배타, 단계 정보, 공식 경로 결합
+            if (tableRowsById.TryGetValue(SchemaTableNames.EvolutionPathDef, out var evolutionPaths))
+            {
+                foreach (var kv in evolutionPaths)
+                {
+                    var row = kv.Value.row;
+                    if (row.Str("kind") != "Evolution")
+                        errors.Add(new DataValidationError(SchemaTableNames.EvolutionPathDef, kv.Key, "kind", SchemaErrorKind.InvalidEnum, row.Str("kind") ?? "",
+                            "EvolutionPathDef.kind는 Evolution이어야 합니다 (RD-18 §5)."));
+                    if (TryReadRequiredString(SchemaTableNames.EvolutionPathDef, kv.Key, row, "fromMonsterId", errors, out string from))
+                        CheckReference(kv.Value.domain, SchemaTableNames.EvolutionPathDef, kv.Key, "fromMonsterId", from, StaticContentKind.AllyMonster,
+                            globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                    if (!row.ContainsColumn("outcomes"))
+                    {
+                        if (TryReadRequiredString(SchemaTableNames.EvolutionPathDef, kv.Key, row, "toMonsterId", errors, out string to))
+                            CheckReference(kv.Value.domain, SchemaTableNames.EvolutionPathDef, kv.Key, "toMonsterId", to, StaticContentKind.AllyMonster,
+                                globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                        TryReadRequiredInt(SchemaTableNames.EvolutionPathDef, kv.Key, row, "weight", 1, int.MaxValue, errors, out _);
+                    }
+                    foreach (var (field, target) in MonsterTraitSchema.ValidateEvolutionPathRow(kv.Key, row, MonsterKind, errors))
+                        CheckReference(kv.Value.domain, SchemaTableNames.EvolutionPathDef, kv.Key, field, target, StaticContentKind.AllyMonster,
+                            globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
                 }
             }
 
@@ -551,6 +577,9 @@ namespace DarkLegion.Core
                 RowsOf(SchemaTableNames.RelicDef), RowsOf(SchemaTableNames.NodeBuffDef));
             // RD-18 §5 D1 (IMP-040B): 원소 변환 형태 카드의 몬스터 원소 = 시작 스킬 분기 원소 (카드·몬스터가 적재된 경우)
             MonsterTraitSchema.ValidateElementForms(RowsOf(SchemaTableNames.CardDef), RowsOf(SchemaTableNames.AllyMonsterDef), RowsOf(SchemaTableNames.EffectDef), errors);
+            // RD-18 §6.7 (IMP-040C FIX-03·06): 진화 경로 간 관계·Evolution 몬스터 카드 금지·활성화 경로·공유 키 결합
+            MonsterTraitSchema.ValidateEvolutionRelations(RowsOf(SchemaTableNames.EvolutionPathDef), RowsOf(SchemaTableNames.AllyMonsterDef),
+                RowsOf(SchemaTableNames.CardDef), RowsOf(SchemaTableNames.EffectDef), errors);
 
             return new CatalogStagingValidationResult(errors, pendingExternals, resolvedInternalCount);
         }
@@ -569,6 +598,8 @@ namespace DarkLegion.Core
             if (!row.TryGetRaw("kind", out object rawKind) || !(rawKind is string kind) || string.IsNullOrWhiteSpace(kind))
                 return;
 
+            // RD-18 §6.7 (IMP-040C FIX-01·03·05): 공식 BEA 몬스터 특성 형태와 공유 키 (복합 효과 포함)
+            MonsterTraitSchema.ValidateBeaEffectContract(id, row, errors);
             foreach (var reference in CompositeEffectSchema.Validate(id, row, errors))
             {
                 CheckReference(domain, SchemaTableNames.EffectDef, id, reference.field, reference.id, reference.kind,

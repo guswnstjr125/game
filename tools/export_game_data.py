@@ -158,6 +158,8 @@ ARRAY_FIELDS = {
     "AllyMonsterDef": {"effectIds"},
     # IMP-043A A-05: RelicDef.eligibleFloors는 층별 획득 자격 정수 배열 단일 소유 필드 (RD-18 §16.3).
     "RelicDef": {"eligibleFloors"},
+    # IMP-040C D-1: EvolutionPathDef.outcomes는 결과 순서(Core RNG 구간)를 보존하는 JSON 객체 배열이다 (RD-18 §5·§6.7).
+    "EvolutionPathDef": {"outcomes"},
 }
 EFFECT_IDS_TABLES = {"CardDef", "AllyMonsterDef"}
 VALIDATOR = ROOT / "tools" / "dotnet" / "DarkLegion.CatalogCheck"
