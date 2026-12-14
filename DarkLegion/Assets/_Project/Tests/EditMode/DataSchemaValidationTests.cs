@@ -96,7 +96,7 @@ namespace DarkLegion.Tests.EditMode
             for (int i = 1; i <= 15; i++)
             {
                 tables[SchemaTableNames.EnemyDef].Add(Row(
-                    ("id", $"RD16-N{i:D2}"), ("displayName", $"일반 적 {i}"), ("kind", "Normal"),
+                    ("id", $"RD16-N{i:D3}"), ("displayName", $"일반 적 {i}"), ("kind", "Normal"),
                     ("hp", 12.0), ("atk", 4.0), ("def", 0.0)));
             }
             for (int i = 1; i <= 5; i++)
@@ -133,7 +133,7 @@ namespace DarkLegion.Tests.EditMode
                     tables[SchemaTableNames.EncounterDef].Add(Row(
                         ("id", $"ENC.F{f}.N{n}"), ("displayName", $"{f}층 일반 {n}"), ("kind", "Normal"),
                         ("floor", (double)f),
-                        ("enemyIds", new List<object> { $"RD16-N{(f - 1) * 3 + n:D2}" })));
+                        ("enemyIds", new List<object> { $"RD16-N{(f - 1) * 3 + n:D3}" })));
                 }
                 tables[SchemaTableNames.EncounterDef].Add(Row(
                     ("id", $"ENC.F{f}.E1"), ("displayName", $"{f}층 정예"), ("kind", "Elite"),
@@ -306,7 +306,7 @@ namespace DarkLegion.Tests.EditMode
                 ("classId", "CLASS.ELE"), ("cost", "1"), ("monsterId", "RD15_M_N02"));
             // 3) 소수(float)의 정수 반올림 변환 금지
             tables[SchemaTableNames.EnemyDef][0] = Row(
-                ("id", "RD16-N01"), ("displayName", "일반 적 1"), ("kind", "Normal"),
+                ("id", "RD16-N001"), ("displayName", "일반 적 1"), ("kind", "Normal"),
                 ("hp", 12.5), ("atk", 4.0), ("def", 0.0));
             // 4) 숫자 → 문자열 묵시적 변환 금지
             tables[SchemaTableNames.ClassDef][0] = Row(
@@ -318,7 +318,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsNull(result.Catalog);
             Assert.IsTrue(result.Errors.Any(e => e.Table == SchemaTableNames.CardDef && e.RecordId == "RD15_C_M001" && e.Field == "cost" && e.ErrorKind == SchemaErrorKind.MissingRequiredField));
             Assert.IsTrue(result.Errors.Any(e => e.Table == SchemaTableNames.CardDef && e.RecordId == "RD15_C_M002" && e.Field == "cost" && e.ErrorKind == SchemaErrorKind.InvalidType && e.ActualOrTargetValue == "1"));
-            Assert.IsTrue(result.Errors.Any(e => e.Table == SchemaTableNames.EnemyDef && e.RecordId == "RD16-N01" && e.Field == "hp" && e.ErrorKind == SchemaErrorKind.InvalidType));
+            Assert.IsTrue(result.Errors.Any(e => e.Table == SchemaTableNames.EnemyDef && e.RecordId == "RD16-N001" && e.Field == "hp" && e.ErrorKind == SchemaErrorKind.InvalidType));
             Assert.IsTrue(result.Errors.Any(e => e.Table == SchemaTableNames.ClassDef && e.RecordId == "CLASS.NEC" && e.Field == "displayName" && e.ErrorKind == SchemaErrorKind.InvalidType));
         }
 
@@ -344,7 +344,7 @@ namespace DarkLegion.Tests.EditMode
                 ("limitScope", "None"), ("limitCount", -1.0));
             tables[SchemaTableNames.EncounterDef][0] = Row(
                 ("id", "ENC.F1.N1"), ("displayName", "1층 일반1"), ("kind", "Normal"), ("floor", 1.0),
-                ("enemyIds", new List<object> { "RD16-N01", "RD16-N02", "RD16-N03", "RD16-N04", "RD16-N05" }));
+                ("enemyIds", new List<object> { "RD16-N001", "RD16-N002", "RD16-N003", "RD16-N004", "RD16-N005" }));
             // 금지 상태(STATUS_TAUNT) 및 잘못된 열거형
             tables[SchemaTableNames.StatusDef].Add(Row(("id", "STATUS_TAUNT"), ("displayName", "도발"), ("kind", "Taunt")));
             // 피의 제단 비용 != 8
@@ -400,7 +400,7 @@ namespace DarkLegion.Tests.EditMode
             // 6) 참조 종류 불일치: Normal 적을 BossPatternDef.bossId에 넣음
             tables[SchemaTableNames.BossPatternDef][0] = Row(
                 ("id", "BP.F1"), ("displayName", "1층 보스"), ("kind", "Cycle"),
-                ("bossId", "RD16-N01"), ("phaseTransitionCount", 1.0));
+                ("bossId", "RD16-N001"), ("phaseTransitionCount", 1.0));
             // 7) 참조 없음에 빈 문자열 금지 (RD-18 §5)
             tables[SchemaTableNames.CardDef][90] = Row(
                 ("id", "RD15_C_S001"), ("displayName", "스킬1"), ("kind", "Skill"),
@@ -416,7 +416,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(result.Errors.Any(e => e.Table == SchemaTableNames.EventDef && e.RecordId == "EFF.SHIELD" && e.ErrorKind == SchemaErrorKind.DuplicateId));
             Assert.IsTrue(result.Errors.Any(e => e.Table == SchemaTableNames.CardDef && e.RecordId == "RD15_C_M001" && e.Field == "monsterId" && e.ErrorKind == SchemaErrorKind.MissingReference && e.ActualOrTargetValue == "NO_SUCH_MONSTER"));
             Assert.IsTrue(result.Errors.Any(e => e.Table == SchemaTableNames.NodeBuffDef && e.RecordId == "NB.ALLY_ATK" && e.Field == "effectId" && e.ErrorKind == SchemaErrorKind.ReferenceKindMismatch && e.ActualOrTargetValue == "ST.BURN"));
-            Assert.IsTrue(result.Errors.Any(e => e.Table == SchemaTableNames.BossPatternDef && e.RecordId == "BP.F1" && e.Field == "bossId" && e.ErrorKind == SchemaErrorKind.ReferenceKindMismatch && e.ActualOrTargetValue == "RD16-N01"));
+            Assert.IsTrue(result.Errors.Any(e => e.Table == SchemaTableNames.BossPatternDef && e.RecordId == "BP.F1" && e.Field == "bossId" && e.ErrorKind == SchemaErrorKind.ReferenceKindMismatch && e.ActualOrTargetValue == "RD16-N001"));
             Assert.IsTrue(result.Errors.Any(e => e.Table == SchemaTableNames.CardDef && e.RecordId == "RD15_C_S001" && e.Field == "poolId" && e.ErrorKind == SchemaErrorKind.EmptyId));
         }
 
@@ -501,7 +501,7 @@ namespace DarkLegion.Tests.EditMode
         {
             var tables = BuildValidFullCatalogRows();
             // 원본 Dictionary와 중첩 배열 참조를 유지한 채 검증 수행
-            var mutableEnemyList = new List<object> { "RD16-N01" };
+            var mutableEnemyList = new List<object> { "RD16-N001" };
             var mutableEncounterDict = new Dictionary<string, object>(StringComparer.Ordinal)
             {
                 ["id"] = "ENC.F1.N1",
@@ -530,7 +530,7 @@ namespace DarkLegion.Tests.EditMode
             var readOnlyEnemies = rawEnemies as IReadOnlyList<object>;
             Assert.IsNotNull(readOnlyEnemies);
             Assert.AreEqual(1, readOnlyEnemies.Count);
-            Assert.AreEqual("RD16-N01", readOnlyEnemies[0]);
+            Assert.AreEqual("RD16-N001", readOnlyEnemies[0]);
 
             // 2) TryGetRaw로 반환된 중첩 배열·RowsOf·TableCounts 모두 외부 변조 불가
             Assert.IsNotInstanceOf<List<object>>(rawEnemies);

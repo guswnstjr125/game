@@ -295,7 +295,7 @@ namespace DarkLegion.Tests.EditMode
             {
                 tables[SchemaTableNames.EncounterDef][0] = Row(
                     ("id", "ENC.F1.N1"), ("displayName", "1층 일반1"), ("kind", "Normal"), ("floor", 1.0),
-                    ("enemyIds", new List<object> { "RD16-N01" }),
+                    ("enemyIds", new List<object> { "RD16-N001" }),
                     ("floorEffectId", SchemaInvariants.CrusadePressureId));
             });
             Assert.IsFalse(result.IsValid);

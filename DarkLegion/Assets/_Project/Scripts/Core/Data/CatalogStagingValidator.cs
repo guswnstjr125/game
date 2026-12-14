@@ -512,6 +512,15 @@ namespace DarkLegion.Core
                 }
             }
 
+            // RD-18 §6.12 (IMP-041A D-1·D-2·FIX-01~05): 일반·정예 적 행 — 능력치, 효과·소환 참조, 공식 20종 고정, 공식 ID 공간 미등록 거부
+            if (tableRowsById.TryGetValue(SchemaTableNames.EnemyDef, out var enemies))
+            {
+                foreach (var kv in enemies)
+                {
+                    ValidateStagingEnemy(kv.Value.domain, kv.Key, kv.Value.row, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                }
+            }
+
             tableRowsById.TryGetValue(SchemaTableNames.AllyMonsterDef, out var loadedMonsters);
             string MonsterKind(string monsterId) =>
                 loadedMonsters != null && loadedMonsters.TryGetValue(monsterId, out var m) ? m.row.Str("kind") : null;
@@ -568,7 +577,18 @@ namespace DarkLegion.Core
                         CompositeEffectSchema.ValidateSkillOnlyReferences(table, kv.Key, kv.Value.row, effectRowsById, errors);
                         // RD-18 §6.10 FIX-05: 공용·저주 카드 효과는 CardDef만 참조한다.
                         CompositeEffectSchema.ValidateCommonEffectReferences(table, kv.Key, kv.Value.row, errors);
+                        // RD-18 §6.12 (IMP-041A D-1): 적 효과 EFF.ENE.*는 EnemyDef만 참조한다.
+                        EnemyDataSchema.ValidateEnemyEffectReferences(table, kv.Key, kv.Value.row, errors);
                     }
+            // RD-18 §6.12 (IMP-041A D-1): 적 전용 새 필드는 EnemyDef 밖 모든 테이블에서 금지
+            foreach (var table in tableRowsById)
+                foreach (var kv in table.Value)
+                    EnemyDataSchema.ValidateFieldPlacement(table.Key, kv.Key, kv.Value.row, errors);
+            // RD-18 §6.12 (IMP-041A FIX-06): 소유 도메인 enemies.xlsx가 적재되면 공식 20종·효과 6종이 모두 있어야 한다 (행 삭제·ID 변조 우회 차단).
+            if (seenDomainFiles.Contains(EnemyDataSchema.EnemyDomain))
+                EnemyDataSchema.ValidateOfficialPresence(
+                    enemies != null ? (ICollection<string>)enemies.Keys : Array.Empty<string>(),
+                    effects != null ? (ICollection<string>)effects.Keys : Array.Empty<string>(), fullCatalog: false, errors);
             ValidateCardPoolPermissions(tableRowsById, errors);
             ValidateCurseCardIds(tableRowsById, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
 
@@ -619,6 +639,8 @@ namespace DarkLegion.Core
             MonsterTraitSchema.ValidateHolEffectContract(id, row, errors);
             // RD-18 §6.11 (IMP-040E D-1~D-3·FIX-02): 공식 공용 몬스터 특성 4종 고정 검증 및 공용 전용 대상 범위 차용 금지
             MonsterTraitSchema.ValidateCommonMonsterEffectContract(id, row, errors);
+            // RD-18 §6.12 (IMP-041A D-1·D-3·FIX-06·07): 공식 적 효과 6종 고정 검증, 적 전용 어휘·floorEffectId 차용 금지
+            EnemyDataSchema.ValidateEnemyEffectContract(id, row, errors);
             // RD-18 §6.8 (IMP-039D D-1·FIX-01~04): SelectedHealableAlly Heal 전용 검사 및 공식 HOL 효과 16종 고정 검증
             CompositeEffectSchema.ValidateOfficialHolEffectContract(id, row, errors);
             // RD-18 §6.10 (IMP-039E FIX-04·08·D-1~3): 공식 공용·저주 효과 21종 고정 검증 (단일·복합)
@@ -696,6 +718,11 @@ namespace DarkLegion.Core
             if (row.ContainsColumn("statusId") && TryReadRequiredString(SchemaTableNames.EffectDef, id, row, "statusId", errors, out statusId))
             {
                 CheckReference(domain, SchemaTableNames.EffectDef, id, "statusId", statusId, StaticContentKind.Status, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+            }
+            // RD-18 §6.12 (IMP-041A D-3): 적 효과의 성전 압박 연결 (FloorEffectDef 참조, 미적재면 TrackedPendingExternal)
+            if (row.ContainsColumn("floorEffectId") && TryReadRequiredString(SchemaTableNames.EffectDef, id, row, "floorEffectId", errors, out string floorEffectId))
+            {
+                CheckReference(domain, SchemaTableNames.EffectDef, id, "floorEffectId", floorEffectId, StaticContentKind.FloorEffect, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
             }
 
             if (row.ContainsColumn("tokenId"))
@@ -1173,23 +1200,54 @@ namespace DarkLegion.Core
         {
             tableRowsById.TryGetValue(SchemaTableNames.CardDef, out var cards);
             DataRow Card(string cardId) => cards != null && cards.TryGetValue(cardId, out var c) ? c.row : null;
-            if (tableRowsById.TryGetValue(SchemaTableNames.BossPatternDef, out var patterns))
+            // RD-18 §11·§6.12 (IMP-041A): BossPatternDef와 정예 L3 EnemyDef의 전투 생성 저주 참조
+            foreach (string curseTable in new[] { SchemaTableNames.BossPatternDef, SchemaTableNames.EnemyDef })
+            {
+                if (!tableRowsById.TryGetValue(curseTable, out var patterns)) continue;
                 foreach (var kv in patterns)
                 {
                     if (!kv.Value.row.ContainsColumn("curseCardId") ||
-                        !TryReadRequiredString(SchemaTableNames.BossPatternDef, kv.Key, kv.Value.row, "curseCardId", errors, out string curse))
+                        !TryReadRequiredString(curseTable, kv.Key, kv.Value.row, "curseCardId", errors, out string curse))
                         continue;
-                    CheckReference(kv.Value.domain, SchemaTableNames.BossPatternDef, kv.Key, "curseCardId", curse, StaticContentKind.Card,
+                    CheckReference(kv.Value.domain, curseTable, kv.Key, "curseCardId", curse, StaticContentKind.Card,
                         globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
                     if (curse != SchemaInvariants.BattleGeneratedCurseId)
-                        errors.Add(new DataValidationError(SchemaTableNames.BossPatternDef, kv.Key, "curseCardId", SchemaErrorKind.RuleInvariantViolation, curse,
+                        errors.Add(new DataValidationError(curseTable, kv.Key, "curseCardId", SchemaErrorKind.RuleInvariantViolation, curse,
                             $"전투 생성 저주는 {SchemaInvariants.BattleGeneratedCurseId}만 허용됩니다 (RD-18 §11)."));
-                    CompositeEffectSchema.ValidateCurseCardTarget(SchemaTableNames.BossPatternDef, kv.Key, curse, Card(curse), errors);
+                    CompositeEffectSchema.ValidateCurseCardTarget(curseTable, kv.Key, curse, Card(curse), errors);
                 }
+            }
             if (tableRowsById.TryGetValue(SchemaTableNames.EffectDef, out var effects))
                 foreach (var kv in effects)
                     if (kv.Value.row.TryGetRaw("curseCardId", out object raw) && raw is string target && !string.IsNullOrWhiteSpace(target))
                         CompositeEffectSchema.ValidateCurseCardTarget(SchemaTableNames.EffectDef, kv.Key, target, Card(target), errors);
+        }
+
+        /// <summary>
+        /// RD-18 §6.12 (IMP-041A): EnemyDef 일반·정예 행. 능력치 정수, effectId(EffectDef 또는 승인 HandlerId)·summonEnemyId 참조,
+        /// 행동 분류 계약(DataSchemaContentRules), 공식 20종 고정과 공식 ID 공간 미등록 거부 (staging은 enemies.xlsx가 공식 소유 도메인이다).
+        /// curseCardId는 <see cref="ValidateCurseCardIds"/>가 검사한다.
+        /// </summary>
+        private static void ValidateStagingEnemy(
+            string domain,
+            string id,
+            DataRow row,
+            Dictionary<string, (string domain, string table, StaticContentKind kind)> globalIdOwners,
+            IReadOnlyDictionary<string, StaticContentKind> registry,
+            List<DataValidationError> errors,
+            List<StagingPendingExternalReference> pendingExternals,
+            ref int resolvedInternalCount)
+        {
+            TryReadRequiredInt(SchemaTableNames.EnemyDef, id, row, "hp", 1, int.MaxValue, errors, out _);
+            TryReadRequiredInt(SchemaTableNames.EnemyDef, id, row, "atk", 0, int.MaxValue, errors, out _);
+            TryReadRequiredInt(SchemaTableNames.EnemyDef, id, row, "def", 0, int.MaxValue, errors, out _);
+            if (row.ContainsColumn("effectId") && TryReadRequiredString(SchemaTableNames.EnemyDef, id, row, "effectId", errors, out string effectId)
+                && !DataSchemaValidator.IsApprovedHandlerId(effectId))
+                CheckReference(domain, SchemaTableNames.EnemyDef, id, "effectId", effectId, StaticContentKind.Effect, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+            if (row.ContainsColumn("summonEnemyId") && TryReadRequiredString(SchemaTableNames.EnemyDef, id, row, "summonEnemyId", errors, out string summon))
+                CheckReference(domain, SchemaTableNames.EnemyDef, id, "summonEnemyId", summon, StaticContentKind.Enemy, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+            DataSchemaContentRules.ValidateEnemyContent(id, row, row.Str("kind"), errors);
+            EnemyDataSchema.ValidateEnemyRow(id, row, rejectUnregistered: true, errors);
         }
 
         private static void ValidateStagingPool(

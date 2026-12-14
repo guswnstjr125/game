@@ -242,7 +242,7 @@ namespace DarkLegion.Tests.EditMode
         public void ReferenceOfWrongKind_FailsClosed()
         {
             var tables = ValidTables();
-            tables[SchemaTableNames.CardDef][0] = With(tables[SchemaTableNames.CardDef][0], "monsterId", "RD16-N01");
+            tables[SchemaTableNames.CardDef][0] = With(tables[SchemaTableNames.CardDef][0], "monsterId", "RD16-N11");
             WriteDirectory(ExporterDocuments(tables));
 
             AssertFailedClosed(OfficialCatalogLoader.LoadDirectory(_dir), SchemaTableNames.CardDef, SchemaErrorKind.ReferenceKindMismatch);
@@ -518,8 +518,9 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(catalog.TryGetEffectLink(SchemaTableNames.CardDef, "RD15_C_M001", out _), "effectId가 없는 몬스터 카드는 연결이 없다");
             // 픽스처의 effectId 보유 행: 스킬 87 + 공식 저주 5 + 유물 12 + 노드 버프 3 + 보스 패턴 5 + 층 효과 1 (PM-FIX-02 RESUME-01: 공식 저주 effectId 5 추가로 108 → 113)
             // IMP-040E: 공식 공용 몬스터 특성 effectId 4 (G10·G11·G26·G12) 추가로 113 → 117
-            Assert.AreEqual(117, catalog.EffectLinks.Count);
-            CollectionAssert.IsEmpty(catalog.HandlerIds);
+            // IMP-041A: 공식 적 효과 effectId 6 + 정예 L3 curseEffectId HandlerId 1 추가로 117 → 124
+            Assert.AreEqual(124, catalog.EffectLinks.Count);
+            CollectionAssert.AreEqual(new[] { "CreateBattleCurse" }, catalog.HandlerIds);
         }
 
         [Test]
@@ -531,7 +532,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(EffectLinkKind.Handler, link.Kind);
             Assert.AreEqual("Sacrifice", link.TargetId);
             Assert.IsNull(link.EffectKind);
-            CollectionAssert.AreEqual(new[] { "Sacrifice" }, catalog.HandlerIds);
+            // IMP-041A: 공식 fixture의 정예 L3 curseEffectId가 CreateBattleCurse를 참조한다.
+            CollectionAssert.AreEqual(new[] { "CreateBattleCurse", "Sacrifice" }, catalog.HandlerIds);
         }
 
         [Test]
@@ -574,7 +576,7 @@ namespace DarkLegion.Tests.EditMode
             var binding = catalog.BindHandlers(Array.Empty<string>());
 
             Assert.IsFalse(binding.IsComplete);
-            CollectionAssert.AreEqual(new[] { "Sacrifice" }, binding.Unregistered);
+            CollectionAssert.AreEqual(new[] { "CreateBattleCurse", "Sacrifice" }, binding.Unregistered); // IMP-041A: L3 curseEffectId
             Assert.Throws<InvalidOperationException>(() => binding.EnsureComplete());
         }
 
@@ -583,7 +585,7 @@ namespace DarkLegion.Tests.EditMode
         {
             var catalog = LoadValid(TablesWithSacrificeSkill());
 
-            var binding = catalog.BindHandlers(new[] { "Sacrifice", "Teleport" });
+            var binding = catalog.BindHandlers(new[] { "Sacrifice", "CreateBattleCurse", "Teleport" }); // IMP-041A: L3 curseEffectId
 
             Assert.IsFalse(binding.IsComplete);
             CollectionAssert.AreEqual(new[] { "Teleport" }, binding.Unapproved);
@@ -595,7 +597,7 @@ namespace DarkLegion.Tests.EditMode
         {
             var catalog = LoadValid(TablesWithSacrificeSkill());
 
-            var binding = catalog.BindHandlers(new[] { "Sacrifice" });
+            var binding = catalog.BindHandlers(new[] { "Sacrifice", "CreateBattleCurse" }); // IMP-041A: L3 curseEffectId
 
             Assert.IsTrue(binding.IsComplete);
             Assert.DoesNotThrow(() => binding.EnsureComplete());

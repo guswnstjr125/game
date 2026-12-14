@@ -172,7 +172,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(1, session1.SessionId.SessionSequence);
             Assert.AreEqual(2, session2.SessionId.SessionSequence);
 
-            var enemyDef = new StaticContentId(StaticContentKind.Enemy, "RD16-N01");
+            var enemyDef = new StaticContentId(StaticContentKind.Enemy, "RD16-N001");
             var e1 = session1.IssueEntity(enemyDef, BattleEntityOrigin.EnemySpawn, slot: SlotPosition.Front);
             var eOtherRun = otherRunSession.IssueEntity(enemyDef, BattleEntityOrigin.EnemySpawn, slot: SlotPosition.Front);
             var unregistered = new BattleEntityId(session1.SessionId, 999);

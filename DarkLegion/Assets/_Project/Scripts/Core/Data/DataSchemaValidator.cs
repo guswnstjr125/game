@@ -165,6 +165,8 @@ namespace DarkLegion.Core
                     CompositeEffectSchema.ValidateSkillOnlyReferences(table, kv.Key, kv.Value, indexedTables[SchemaTableNames.EffectDef], errors);
                     // RD-18 §6.10 FIX-05: 공용·저주 카드 효과는 CardDef만 참조한다.
                     CompositeEffectSchema.ValidateCommonEffectReferences(table, kv.Key, kv.Value, errors);
+                    // RD-18 §6.12 (IMP-041A D-1): 적 효과 EFF.ENE.*는 EnemyDef만 참조한다.
+                    EnemyDataSchema.ValidateEnemyEffectReferences(table, kv.Key, kv.Value, errors);
                 }
             // RD-18 §6.2·§6.4·§6.6·§6.8 (IMP-039B·039C·039D): 클래스 카드 도메인 소유 효과는 같은 클래스 카드만 참조, 공식 Exhaust 필수 및 공식 HOL 카드 34종 검사.
             // RD-18 §6.10 (IMP-039E FIX-02·04·05·07·PM-FIX-01·02): 카드 종류 계약과 공식 카드 고정. RD15_C_G*는 항상 고정 검증한다.
@@ -186,13 +188,23 @@ namespace DarkLegion.Core
             }
             // RD-18 §11 (IMP-039E FIX-01): curseCardId 대상은 저주 카드여야 한다. RD-12·RD-15 R4-C (FIX-03): 카드 풀 저주 금지·POOL.COMMON 23종
             DataRow LoadedCard(string cardId) => indexedTables[SchemaTableNames.CardDef].TryGetValue(cardId, out DataRow c) ? c : null;
-            foreach (string curseTable in new[] { SchemaTableNames.EffectDef, SchemaTableNames.BossPatternDef })
+            foreach (string curseTable in new[] { SchemaTableNames.EffectDef, SchemaTableNames.BossPatternDef, SchemaTableNames.EnemyDef })
                 foreach (var kv in indexedTables[curseTable])
                     if (kv.Value.TryGetRaw("curseCardId", out object rawCurse) && rawCurse is string curse && !string.IsNullOrWhiteSpace(curse))
                         CompositeEffectSchema.ValidateCurseCardTarget(curseTable, kv.Key, curse, LoadedCard(curse), errors);
             foreach (var kv in indexedTables[SchemaTableNames.PoolDef])
                 CompositeEffectSchema.ValidateCommonPoolRules(kv.Key, kv.Value, LoadedCard, errors);
             ValidateEnemyDefs(indexedTables[SchemaTableNames.EnemyDef], tableKinds[SchemaTableNames.EnemyDef], staticIndex, globalIdKinds, errors);
+            // RD-18 §6.12 (IMP-041A D-1·D-2·FIX-01~05·07): 공식 일반·정예 적 20종 고정은 모든 문맥에서 ID로 켠다.
+            // 공식 ID 공간의 미등록 ID 거부와 20종·효과 6종 존재(FIX-06)는 Official 문맥 + 수량 불변량 강제(공식 전체 카탈로그)일 때만 켠다.
+            bool officialFullCatalog = effectiveOptions.Context == CatalogValidationContext.Official && effectiveOptions.EnforceExactCatalogCounts;
+            foreach (var kv in indexedTables[SchemaTableNames.EnemyDef])
+                EnemyDataSchema.ValidateEnemyRow(kv.Key, kv.Value, officialFullCatalog, errors);
+            foreach (var table in indexedTables)
+                foreach (var kv in table.Value)
+                    EnemyDataSchema.ValidateFieldPlacement(table.Key, kv.Key, kv.Value, errors);
+            if (officialFullCatalog)
+                EnemyDataSchema.ValidateOfficialPresence(indexedTables[SchemaTableNames.EnemyDef].Keys, indexedTables[SchemaTableNames.EffectDef].Keys, fullCatalog: true, errors);
             ValidateBossPatternDefs(indexedTables[SchemaTableNames.BossPatternDef], tableKinds[SchemaTableNames.EnemyDef], staticIndex, globalIdKinds, errors);
             ValidateEncounterDefs(indexedTables[SchemaTableNames.EncounterDef], tableKinds[SchemaTableNames.EncounterDef], staticIndex, globalIdKinds, errors);
             ValidateRelicDefs(indexedTables[SchemaTableNames.RelicDef], tableKinds[SchemaTableNames.RelicDef], tableKinds[SchemaTableNames.EffectDef], staticIndex, globalIdKinds, errors);
@@ -338,6 +350,8 @@ namespace DarkLegion.Core
                 MonsterTraitSchema.ValidateHolEffectContract(id, row, errors);
                 // RD-18 §6.11 (IMP-040E D-1~D-3·FIX-02): 공식 공용 몬스터 특성 4종 고정 검증 및 공용 전용 대상 범위 차용 금지
                 MonsterTraitSchema.ValidateCommonMonsterEffectContract(id, row, errors);
+                // RD-18 §6.12 (IMP-041A D-1·D-3·FIX-06·07): 공식 적 효과 6종 고정 검증, 적 전용 어휘·floorEffectId 차용 금지
+                EnemyDataSchema.ValidateEnemyEffectContract(id, row, errors);
                 // RD-18 §6.8 (IMP-039D D-1·FIX-01~04): SelectedHealableAlly Heal 전용 검사 및 공식 HOL 효과 16종 고정 검증
                 CompositeEffectSchema.ValidateOfficialHolEffectContract(id, row, errors);
                 // RD-18 §6.10 (IMP-039E FIX-04·08·D-1~3): 공식 공용·저주 효과 21종 고정 검증 (단일·복합)
@@ -403,6 +417,11 @@ namespace DarkLegion.Core
                 if (row.ContainsColumn("statusId"))
                 {
                     ValidateReferenceField(SchemaTableNames.EffectDef, id, row, "statusId", StaticContentKind.Status, staticIndex, globalIdKinds, errors);
+                }
+                // RD-18 §6.12 (IMP-041A D-3): 적 효과의 성전 압박 연결 (FloorEffectDef 참조)
+                if (row.ContainsColumn("floorEffectId"))
+                {
+                    ValidateReferenceField(SchemaTableNames.EffectDef, id, row, "floorEffectId", StaticContentKind.FloorEffect, staticIndex, globalIdKinds, errors);
                 }
                 if (row.ContainsColumn("tokenId"))
                 {
@@ -614,6 +633,15 @@ namespace DarkLegion.Core
                 if (row.ContainsColumn("effectId"))
                 {
                     ValidateEffectOrHandlerReference(SchemaTableNames.EnemyDef, id, row, "effectId", allowHandlerId: true, staticIndex, globalIdKinds, errors);
+                }
+                // RD-18 §6.12 (IMP-041A D-1): 정예 소환 대상과 L3 전투 생성 저주 카드 참조 (값 고정은 EnemyDataSchema.ValidateEnemyRow)
+                if (row.ContainsColumn("summonEnemyId"))
+                {
+                    ValidateReferenceField(SchemaTableNames.EnemyDef, id, row, "summonEnemyId", StaticContentKind.Enemy, staticIndex, globalIdKinds, errors);
+                }
+                if (row.ContainsColumn("curseCardId"))
+                {
+                    ValidateReferenceField(SchemaTableNames.EnemyDef, id, row, "curseCardId", StaticContentKind.Card, staticIndex, globalIdKinds, errors);
                 }
                 kinds.TryGetValue(id, out string kind);
                 DataSchemaContentRules.ValidateEnemyContent(id, row, kind, errors);

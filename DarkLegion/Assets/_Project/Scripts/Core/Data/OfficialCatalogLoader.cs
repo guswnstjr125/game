@@ -74,7 +74,7 @@ namespace DarkLegion.Core
         /// <summary>IMP-036 검증기를 통과한 16종 테이블.</summary>
         public ValidatedSchemaCatalog Schema { get; }
 
-        /// <summary>`effectId`를 가진 모든 행의 연결. <see cref="SchemaTableNames.All"/> 순서, 테이블 안에서는 행 순서.</summary>
+        /// <summary>`effectId`·`effectIds`·`curseEffectId`(HandlerId 전용)를 가진 모든 행의 연결. <see cref="SchemaTableNames.All"/> 순서, 테이블 안에서는 행 순서.</summary>
         public IReadOnlyList<EffectLink> EffectLinks { get; }
 
         /// <summary>카탈로그가 참조하는 HandlerId (중복 제거, 서수 정렬).</summary>
@@ -134,6 +134,16 @@ namespace DarkLegion.Core
                             string target = idList[i] as string;
                             AppendEffectLink(table, owner, $"effectIds[{i}]", target, effectKinds, links, errors);
                         }
+                    }
+                    // RD-18 §6.12 (IMP-041A D-1): 정예 L3 전투 생성 저주는 승인 HandlerId로만 연결한다 (EffectDef 연결 금지).
+                    if (row.ContainsColumn("curseEffectId"))
+                    {
+                        string handler = row.TryGetRaw("curseEffectId", out var curseRaw) ? curseRaw as string : null;
+                        if (DataSchemaValidator.IsApprovedHandlerId(handler))
+                            links.Add(new EffectLink(table, owner, EffectLinkKind.Handler, handler, null));
+                        else
+                            errors.Add(new DataValidationError(table, owner, "curseEffectId", SchemaErrorKind.MissingReference, handler ?? "",
+                                "curseEffectId가 승인 HandlerId로 연결되지 않습니다 (RD-18 §6.12)."));
                     }
                 }
             }
