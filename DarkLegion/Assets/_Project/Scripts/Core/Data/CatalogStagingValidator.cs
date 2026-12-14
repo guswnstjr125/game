@@ -914,6 +914,18 @@ namespace DarkLegion.Core
             ["cards-bea.xlsx"] = "CLASS.BEA", ["cards-hol.xlsx"] = "CLASS.HOL",
         };
 
+        /// <summary>
+        /// RD-18 §6.2·§16.1: 클래스 카드 도메인(`cards-nec/ele/bea/hol.xlsx`)이 소유한 EffectDef를 참조할 수 있는 카드 classId.
+        /// HandlerId와 클래스 카드 도메인 밖의 효과(시작 효과·공용·몬스터·유물 등)와 레거시 ID는 null이다.
+        /// staging과 전체 카탈로그 검증이 같은 판정을 쓴다 (IMP-039B PM-FIX-01).
+        /// </summary>
+        internal static string RequiredCardClassForEffect(string effectId)
+        {
+            if (string.IsNullOrEmpty(effectId) || DataSchemaValidator.IsApprovedHandlerId(effectId)) return null;
+            string owner = ResolveRowOwnerDomain(SchemaTableNames.EffectDef, effectId);
+            return owner != null && ClassCardDomains.TryGetValue(owner, out string requiredClass) ? requiredClass : null;
+        }
+
         private static readonly System.Text.RegularExpressions.Regex ClassPoolPattern =
             new System.Text.RegularExpressions.Regex(@"^POOL\.(CLASS|TOP)\.(NEC|ELE|BEA|HOL)$");
 
@@ -989,8 +1001,8 @@ namespace DarkLegion.Core
                     }
                     else
                     {
-                        string owner = ResolveRowOwnerDomain(SchemaTableNames.EffectDef, effectId);
-                        if (owner != null && ClassCardDomains.TryGetValue(owner, out string requiredClass) && classId != requiredClass)
+                        string requiredClass = RequiredCardClassForEffect(effectId);
+                        if (requiredClass != null && classId != requiredClass)
                             ownerClass = requiredClass;
                     }
                     if (ownerClass != null)

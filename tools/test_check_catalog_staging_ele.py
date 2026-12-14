@@ -444,5 +444,56 @@ class EleMutationTests(unittest.TestCase):
         self.assert_rejects(lambda t: self.effect(t, "EFF.ELE.SK08").update(branches=mixed), "EFF.ELE.SK08.branches")
 
 
+# PM-FIX-01: 클래스 카드 도메인 효과 소유권 (RD-18 §6.2·§6.4). C# Imp039b Staging_* 테스트와 같은 표.
+ELE_OWNERSHIP_CASES = {"F10": "GK01", "F11": "SK03", "F12": "GK05", "F13": "GK06"}
+NEC_OWNERSHIP_CASES = {"F6": ("SK03", "effectId"), "F7": ("SK07", "effectId"), "F8 Sacrifice 결합": ("GK06", "effectIds[1]"),
+                       "F8 단독": ("GK08", "effectId"), "F9 Sacrifice 결합": ("GK07", "effectIds[1]")}
+NON_ELE_CARD_CLASSES = ("CLASS.NEC", "CLASS.BEA", "CLASS.HOL", "COM", "CLASS.NEU")
+NON_NEC_CARD_CLASSES = ("CLASS.ELE", "CLASS.BEA", "CLASS.HOL", "COM", "CLASS.NEU")
+
+
+class ClassEffectOwnershipTests(unittest.TestCase):
+    """클래스 카드 도메인이 소유한 효과는 같은 클래스 카드만 참조한다. 전용 능력(Fusion) 권한과 따로 검사한다."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def errors_with_class(self, source, card_id, class_id, extra=()):
+        tables = read_rows(source)
+        if class_id is not None:
+            next(r for r in tables["CardDef"] if r["id"] == card_id)["classId"] = class_id
+        path = write_tables(pathlib.Path(self.tmp.name) / source.name, tables)
+        return staging.validate_workbooks([path, *extra])["errors"]
+
+    def test_ele_skill_composites_only_for_ele_cards(self):
+        for family, suffix in ELE_OWNERSHIP_CASES.items():
+            card_id = f"RD15_C_ELE_{suffix}"
+            ownership = f"CardDef/{card_id}.effectId: 'EFF.ELE.{suffix}'는 CLASS.ELE 카드만"
+            self.assertFalse(any(ownership in e for e in self.errors_with_class(ELE, card_id, None)), family)
+            for class_id in NON_ELE_CARD_CLASSES:
+                with self.subTest(family=family, class_id=class_id):
+                    errors = self.errors_with_class(ELE, card_id, class_id)
+                    self.assertTrue(any(ownership in e for e in errors), errors)
+                    # staging은 NEU 카드 자체도 거부한다(classId). 소유권 오류와 별개다.
+                    neu = any(f"CardDef/{card_id}.classId: CLASS.NEU" in e for e in errors)
+                    self.assertEqual(class_id == "CLASS.NEU", neu, errors)
+                    if family == "F10":
+                        fusion = any(f"CardDef/{card_id}.effectId" in e and "전용 능력 Fusion" in e for e in errors)
+                        self.assertEqual(class_id != "CLASS.NEU", fusion, errors)
+
+    def test_nec_class_effects_only_for_nec_cards(self):
+        for family, (suffix, field) in NEC_OWNERSHIP_CASES.items():
+            card_id = f"RD15_C_NEC_{suffix}"
+            ownership = f"CardDef/{card_id}.{field}: 'EFF.NEC.{suffix}'는 CLASS.NEC 카드만"
+            self.assertFalse(any(ownership in e for e in self.errors_with_class(NEC, card_id, None, (MONSTERS_NEC,))), family)
+            for class_id in NON_NEC_CARD_CLASSES:
+                with self.subTest(family=family, class_id=class_id):
+                    errors = self.errors_with_class(NEC, card_id, class_id, (MONSTERS_NEC,))
+                    self.assertTrue(any(ownership in e for e in errors), errors)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -596,5 +596,140 @@ namespace DarkLegion.Tests.EditMode
             string monster = "{\"rows\":[{\"id\":\"M.X\",\"displayName\":\"x\",\"kind\":\"Normal\",\"classId\":\"CLASS.ELE\",\"hp\":5,\"atk\":1,\"def\":0,\"effectId\":\"EFF.ELE.SK03\"}]}";
             Assert.IsTrue(Rejected(FullErrors((SchemaTableNames.EffectDef, effect), (SchemaTableNames.AllyMonsterDef, monster)), "M.X"));
         }
+
+        // ---------- PM-FIX-01: 클래스 카드 도메인 효과 소유권 (RD-18 §6.2·§6.4, staging·전체 카탈로그 공통) ----------
+
+        private static readonly string[] NonEleCardClasses = { "CLASS.NEC", "CLASS.BEA", "CLASS.HOL", "COM", "CLASS.NEU" };
+        private static readonly string[] NonNecCardClasses = { "CLASS.ELE", "CLASS.BEA", "CLASS.HOL", "COM", "CLASS.NEU" };
+
+        private static string Dump(IEnumerable<DataValidationError> errors) => string.Join(" | ", errors.Select(e => e.ToString()));
+
+        private static bool OwnershipError(IEnumerable<DataValidationError> errors, string recordId, string field, string effectId, string ownerClass) =>
+            errors.Any(e => e.RecordId == recordId && e.Field == field && e.ActualOrTargetValue == effectId &&
+                            e.ErrorKind == SchemaErrorKind.RuleInvariantViolation && e.Reason.Contains("'" + effectId + "'는 " + ownerClass + " 카드만"));
+
+        private static bool FusionAbilityError(IEnumerable<DataValidationError> errors, string recordId) =>
+            errors.Any(e => e.RecordId == recordId && e.Reason.Contains("전용 능력 'Fusion'"));
+
+        private static IReadOnlyList<DataValidationError> StagingErrors(params CatalogStagingDocument[] docs) =>
+            CatalogStagingValidator.Validate(docs.ToList(), OfficialRegistry()).Errors;
+
+        /// <summary>공식 EffectDef 행 하나와 그 효과를 참조하는 최소 스킬 카드로 전체 카탈로그(DataSchemaValidator)를 검증한다.</summary>
+        private static IReadOnlyList<DataValidationError> FullCardErrors(string file, string effectId, string classId, bool afterSacrifice)
+        {
+            var effect = Raw(file)["EffectDef"].First(r => (string)r["id"] == effectId);
+            var card = new Dictionary<string, object>(StringComparer.Ordinal)
+            {
+                ["id"] = "CARD.X", ["displayName"] = "x", ["kind"] = "Skill", ["classId"] = classId, ["cost"] = 1,
+            };
+            if (afterSacrifice) card["effectIds"] = new List<object> { "Sacrifice", effectId };
+            else card["effectId"] = effectId;
+            return FullErrors((SchemaTableNames.EffectDef, "{\"rows\":[" + ToJson(effect) + "]}"),
+                              (SchemaTableNames.CardDef, "{\"rows\":[" + ToJson(card) + "]}"));
+        }
+
+        [TestCase("GK01")] // F10
+        [TestCase("SK03")] // F11
+        [TestCase("GK05")] // F12
+        [TestCase("GK06")] // F13
+        public void FullSchema_EleSkillCompositesOnlyForEleCards(string suffix)
+        {
+            string effectId = "EFF.ELE." + suffix;
+            var ele = FullCardErrors("cards-ele.xlsx", effectId, "CLASS.ELE", false);
+            Assert.IsFalse(OwnershipError(ele, "CARD.X", "effectId", effectId, "CLASS.ELE"), Dump(ele));
+            Assert.IsFalse(FusionAbilityError(ele, "CARD.X"), Dump(ele));
+            foreach (string classId in NonEleCardClasses)
+            {
+                var errors = FullCardErrors("cards-ele.xlsx", effectId, classId, false);
+                Assert.IsTrue(OwnershipError(errors, "CARD.X", "effectId", effectId, "CLASS.ELE"), classId + ": " + Dump(errors));
+                // F10: 융합 능력 오류와 별개로 소유권 오류가 나야 한다. NEU는 융합 능력이 있어도 ELE 효과를 쓸 수 없다.
+                if (suffix == "GK01")
+                    Assert.AreEqual(classId != "CLASS.NEU", FusionAbilityError(errors, "CARD.X"), classId + ": " + Dump(errors));
+            }
+        }
+
+        [TestCase("SK03", "effectId")]     // F6
+        [TestCase("SK07", "effectId")]     // F7
+        [TestCase("GK06", "effectIds[1]")] // F8 Sacrifice 결합
+        [TestCase("GK08", "effectId")]     // F8 단독
+        [TestCase("GK07", "effectIds[1]")] // F9 Sacrifice 결합
+        public void FullSchema_NecClassEffectsOnlyForNecCards(string suffix, string field)
+        {
+            string effectId = "EFF.NEC." + suffix;
+            bool afterSacrifice = field != "effectId";
+            var nec = FullCardErrors("cards-nec.xlsx", effectId, "CLASS.NEC", afterSacrifice);
+            Assert.IsFalse(OwnershipError(nec, "CARD.X", field, effectId, "CLASS.NEC"), Dump(nec));
+            foreach (string classId in NonNecCardClasses)
+            {
+                var errors = FullCardErrors("cards-nec.xlsx", effectId, classId, afterSacrifice);
+                Assert.IsTrue(OwnershipError(errors, "CARD.X", field, effectId, "CLASS.NEC"), classId + ": " + Dump(errors));
+            }
+        }
+
+        [Test]
+        public void FullSchema_OwnershipLeavesHandlerStartCommonAndMonsterEffects()
+        {
+            // HandlerId, 시작 효과(classes.xlsx 소유), 공용 효과, 몬스터 도메인 효과는 클래스 카드 도메인 소유 규칙의 대상이 아니다.
+            string cards = "{\"rows\":[" +
+                "{\"id\":\"CARD.A\",\"displayName\":\"a\",\"kind\":\"Skill\",\"classId\":\"COM\",\"cost\":1,\"effectId\":\"EFF.COM.X\"}," +
+                "{\"id\":\"CARD.B\",\"displayName\":\"b\",\"kind\":\"Skill\",\"classId\":\"CLASS.ELE\",\"cost\":0,\"effectId\":\"EFF.ELE.IMBUE\"}," +
+                "{\"id\":\"CARD.C\",\"displayName\":\"c\",\"kind\":\"Skill\",\"classId\":\"CLASS.NEC\",\"cost\":1,\"effectIds\":[\"Sacrifice\",\"EFF.MON.NEC.NM12\"]}," +
+                "{\"id\":\"CARD.D\",\"displayName\":\"d\",\"kind\":\"Skill\",\"classId\":\"CLASS.ELE\",\"cost\":1,\"effectId\":\"Fusion\"}]}";
+            var errors = FullErrors((SchemaTableNames.CardDef, cards));
+            CollectionAssert.IsEmpty(errors.Where(e => e.Reason.Contains("카드만 사용할 수 있습니다")).ToArray(), Dump(errors));
+        }
+
+        [TestCase("EFF.ELE.GK01", "CLASS.ELE")]
+        [TestCase("EFF.ELE.SK03", "CLASS.ELE")]
+        [TestCase("EFF.NEC.SK07", "CLASS.NEC")]
+        [TestCase("EFF.BEA.SK01", "CLASS.BEA")]
+        [TestCase("EFF.HOL.SK01", "CLASS.HOL")]
+        [TestCase("Sacrifice", null)]
+        [TestCase("Fusion", null)]
+        [TestCase("EFF.ELE.IMBUE", null)]     // 시작 효과 (classes.xlsx 소유)
+        [TestCase("EFF.COM.X", null)]         // 공용 카드 효과
+        [TestCase("EFF.MON.NEC.NM12", null)]  // 몬스터 도메인 효과 (IMP-040A 규칙이 따로 검사)
+        [TestCase("EFF.RELIC.N01", null)]
+        [TestCase("NEC_ACT_001", null)]       // 레거시 ID
+        public void RequiredCardClassForEffect_IsSharedClassCardDomainRule(string effectId, string expected) =>
+            Assert.AreEqual(expected, CatalogStagingValidator.RequiredCardClassForEffect(effectId));
+
+        [TestCase("GK01")] // F10
+        [TestCase("SK03")] // F11
+        [TestCase("GK05")] // F12
+        [TestCase("GK06")] // F13
+        public void Staging_EleSkillCompositesOnlyForEleCards(string suffix)
+        {
+            string cardId = "RD15_C_ELE_" + suffix, effectId = "EFF.ELE." + suffix;
+            var ele = StagingErrors(Document("cards-ele.xlsx"));
+            Assert.IsFalse(OwnershipError(ele, cardId, "effectId", effectId, "CLASS.ELE"), Dump(ele));
+            foreach (string classId in NonEleCardClasses)
+            {
+                var errors = Errors(new[] { Document("cards-ele.xlsx", t => Row(t, "CardDef", cardId)["classId"] = classId) });
+                Assert.IsTrue(OwnershipError(errors, cardId, "effectId", effectId, "CLASS.ELE"), classId + ": " + Dump(errors));
+                // staging은 NEU 카드 자체도 거부한다(classId). 소유권 오류와 별개로 검사한다.
+                Assert.AreEqual(classId == "CLASS.NEU", errors.Any(e => e.RecordId == cardId && e.Field == "classId" && e.Reason.Contains("CLASS.NEU")),
+                    classId + ": " + Dump(errors));
+                if (suffix == "GK01")
+                    Assert.AreEqual(classId != "CLASS.NEU", FusionAbilityError(errors, cardId), classId + ": " + Dump(errors));
+            }
+        }
+
+        [TestCase("SK03", "effectId")]     // F6
+        [TestCase("SK07", "effectId")]     // F7
+        [TestCase("GK06", "effectIds[1]")] // F8 Sacrifice 결합
+        [TestCase("GK08", "effectId")]     // F8 단독
+        [TestCase("GK07", "effectIds[1]")] // F9 Sacrifice 결합
+        public void Staging_NecClassEffectsOnlyForNecCards(string suffix, string field)
+        {
+            string cardId = "RD15_C_NEC_" + suffix, effectId = "EFF.NEC." + suffix;
+            var nec = StagingErrors(Document("cards-nec.xlsx"), Document("monsters-nec.xlsx"));
+            Assert.IsFalse(OwnershipError(nec, cardId, field, effectId, "CLASS.NEC"), Dump(nec));
+            foreach (string classId in NonNecCardClasses)
+            {
+                var errors = Errors(new[] { Document("cards-nec.xlsx", t => Row(t, "CardDef", cardId)["classId"] = classId), Document("monsters-nec.xlsx") });
+                Assert.IsTrue(OwnershipError(errors, cardId, field, effectId, "CLASS.NEC"), classId + ": " + Dump(errors));
+            }
+        }
     }
 }
