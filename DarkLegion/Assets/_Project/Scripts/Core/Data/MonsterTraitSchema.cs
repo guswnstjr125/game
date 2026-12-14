@@ -347,12 +347,211 @@ namespace DarkLegion.Core
                         Error("effectIds", SchemaErrorKind.RuleInvariantViolation, $"공식 특성 목록은 {expected}입니다 (ATK 증가 → 추가 공격 순서, RD-18 §6.7 FIX-05).");
                 }
             }
+
+            // IMP-040D FIX-01: 공식 HOL 몬스터 19종의 이름·종류·클래스·HP/ATK/DEF·도발·특성 목록·허용 필드 고정 (RD-15 R3-A·R3-E, RD-21 PACKAGE-02)
+            if (id.StartsWith(HolMonsterPrefix, StringComparison.Ordinal))
+            {
+                string holCode = id.Substring(HolMonsterPrefix.Length);
+                if (!OfficialHolMonsters.TryGetValue(holCode, out var hol))
+                {
+                    Error("id", SchemaErrorKind.RuleInvariantViolation, "공식 HOL 몬스터 19종에 등록되지 않은 ID입니다 (RD-18 §6.9 FIX-01).");
+                }
+                else
+                {
+                    if (row.Str("displayName") != hol.name)
+                        Error("displayName", SchemaErrorKind.RuleInvariantViolation, $"공식 HOL 몬스터 '{id}'의 displayName은 '{hol.name}'여야 합니다 (RD-18 §6.9 FIX-01).");
+                    if (row.Str("kind") != "Normal")
+                        Error("kind", SchemaErrorKind.RuleInvariantViolation, $"공식 HOL 몬스터 '{id}'의 kind는 Normal이어야 합니다 (RD-18 §6.9 FIX-01).");
+                    if (row.Str("classId") != "CLASS.HOL")
+                        Error("classId", SchemaErrorKind.RuleInvariantViolation, $"공식 HOL 몬스터 '{id}'의 classId는 CLASS.HOL이어야 합니다 (RD-18 §6.9 FIX-01).");
+                    if (!TryIntField(row, "hp", out int hp) || hp != hol.hp)
+                        Error("hp", SchemaErrorKind.RuleInvariantViolation, $"공식 HOL 몬스터 '{id}'의 hp는 {hol.hp}여야 합니다 (RD-15 R3-E·RD-21 PACKAGE-02, FIX-01).");
+                    if (!TryIntField(row, "atk", out int atk) || atk != hol.atk)
+                        Error("atk", SchemaErrorKind.RuleInvariantViolation, $"공식 HOL 몬스터 '{id}'의 atk는 {hol.atk}여야 합니다 (RD-15 R3-E, FIX-01).");
+                    if (!TryIntField(row, "def", out int def) || def != hol.def)
+                        Error("def", SchemaErrorKind.RuleInvariantViolation, $"공식 HOL 몬스터 '{id}'의 def는 {hol.def}여야 합니다 (RD-15 R3-E, FIX-01).");
+                    bool hasTaunt = row.ContainsColumn("taunt");
+                    if (hasTaunt && !hol.taunt)
+                        Error("taunt", SchemaErrorKind.RuleInvariantViolation, "이 공식 HOL 몬스터는 도발이 없습니다 (RD-15 R3-E, FIX-01).");
+                    else if (!hasTaunt && hol.taunt)
+                        Error("taunt", SchemaErrorKind.MissingRequiredField, "공식 방어형 도발 Defensive가 필요합니다 (RD-15 R3-E, FIX-01).");
+                    var allowed = new HashSet<string>(StringComparer.Ordinal) { "id", "displayName", "kind", "classId", "hp", "atk", "def" };
+                    if (hol.taunt) allowed.Add("taunt");
+                    if (hol.traits.Length == 0)
+                    {
+                        foreach (string field in new[] { "effectId", "effectIds" }.Where(row.ContainsColumn))
+                            Error(field, SchemaErrorKind.RuleInvariantViolation, "특성 없는 공식 HOL 몬스터는 효과를 참조할 수 없습니다 (RD-18 §6.9 FIX-01).");
+                    }
+                    else if (hol.traits.Length == 1)
+                    {
+                        allowed.Add("effectId");
+                        if (row.ContainsColumn("effectIds"))
+                            Error("effectIds", SchemaErrorKind.RuleInvariantViolation, $"공식 특성은 effectId {hol.traits[0]} 하나입니다 (RD-18 §6.9 FIX-01).");
+                        if (!(row.TryGetRaw("effectId", out object single) && single as string == hol.traits[0]))
+                            Error("effectId", SchemaErrorKind.RuleInvariantViolation, $"공식 특성은 {hol.traits[0]}입니다 (RD-18 §6.9 FIX-01).");
+                    }
+                    else
+                    {
+                        allowed.Add("effectIds");
+                        string expectedHol = $"[{string.Join(", ", hol.traits)}]";
+                        if (row.ContainsColumn("effectId"))
+                            Error("effectId", SchemaErrorKind.RuleInvariantViolation, $"공식 특성 목록은 effectIds {expectedHol}입니다 (RD-18 §6.9 FIX-01).");
+                        if (!(row.TryGetRaw("effectIds", out object rawHol) && rawHol is IReadOnlyList<object> holList &&
+                              holList.Select(v => v as string).SequenceEqual(hol.traits)))
+                            Error("effectIds", SchemaErrorKind.RuleInvariantViolation, $"공식 특성 목록은 {expectedHol}입니다 (RD-18 §6.9 FIX-01).");
+                    }
+                    foreach (string extra in row.Columns.Except(allowed).OrderBy(c => c, StringComparer.Ordinal))
+                        if (extra != "taunt" && extra != "effectId" && extra != "effectIds")
+                            Error(extra, SchemaErrorKind.ForbiddenField, $"공식 HOL 몬스터 '{id}'에 승인되지 않은 필드입니다 (RD-18 §6.9 FIX-01).");
+                }
+            }
         }
 
-        /// <summary>F14·F15·F18·ExtraAttack·originalCardCombatLimit·limitShareKey: 같은 클래스 몬스터 도메인의 AllyMonsterDef만 참조하는 몬스터 특성 전용 효과 (FIX-05).</summary>
+        /// <summary>F14·F15·F18·F21·ExtraAttack·originalCardCombatLimit·limitShareKey: 같은 클래스 몬스터 도메인의 AllyMonsterDef만 참조하는 몬스터 특성 전용 효과 (FIX-05).</summary>
         internal static bool IsMonsterOnlyEffect(DataRow row) =>
             row != null && (row.Str("kind") == "ExtraAttack" || row.ContainsColumn("originalCardCombatLimit") || row.ContainsColumn("limitShareKey") ||
                             CompositeEffectSchema.IsMonsterOnlyComposite(row));
+
+        // ---------- RD-18 §6.9 (IMP-040D 사용자 A안 승인 D-1~D-3, FIX-01~07): HOL 몬스터·효과·부활 이벤트 트리거 ----------
+
+        private const string HolMonsterPrefix = "RD15_M_HOL_";
+        private const string HolEffectPrefix = "EFF.MON.HOL.";
+        private const string HolMonsterDomain = "monsters-hol.xlsx";
+        private const string ValkyrieMonsterId = "RD15_M_HOL_TP01";
+        private const string ValkyrieBundleEffectId = "EFF.MON.HOL.TP01.B";
+
+        /// <summary>RD-08 R06·§4.3 G2 (IMP-040D D-3): 부활 이벤트 수신 트리거 3종 (ClassAbility.Revive 실행과 구분, CLASS.HOL 소유 몬스터 전용).</summary>
+        private static readonly HashSet<string> ReviveTriggerEvents = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "OnSelfRevived", "OtherAllyRevived", "OnSummonOrSelfRevived",
+        };
+
+        internal static bool IsReviveTriggerEffect(DataRow row) =>
+            row != null && row.TryGetRaw("triggerEvent", out object raw) && raw is string trig && ReviveTriggerEvents.Contains(trig);
+
+        // FIX-01: 공식 HOL 몬스터 19종 (RD-15 R3-A·R3-E, RD-21 PACKAGE-02)
+        private static readonly Dictionary<string, (string name, int hp, int atk, int def, bool taunt, string[] traits)> OfficialHolMonsters =
+            new Dictionary<string, (string, int, int, int, bool, string[])>(StringComparer.Ordinal)
+            {
+                ["SM01"] = ("견습 기사", 6, 2, 0, false, Array.Empty<string>()),
+                ["NM01"] = ("이단 심판관", 6, 4, 0, false, Array.Empty<string>()),
+                ["NM02"] = ("철퇴병", 7, 3, 0, false, Array.Empty<string>()),
+                ["NM03"] = ("고위 심판관", 7, 6, 0, false, Array.Empty<string>()),
+                ["NM04"] = ("빛의 창병", 9, 5, 0, false, Array.Empty<string>()),
+                ["NM05"] = ("방패병", 9, 2, 2, true, Array.Empty<string>()),
+                ["NM06"] = ("신성한 수도사", 5, 2, 1, false, new[] { HolEffectPrefix + "NM06" }),
+                ["NM07"] = ("견습 사제", 5, 2, 0, false, new[] { HolEffectPrefix + "NM07" }),
+                ["NM08"] = ("분향의 시종", 6, 2, 0, false, new[] { HolEffectPrefix + "NM08" }),
+                ["NM09"] = ("구원자", 8, 3, 1, false, new[] { HolEffectPrefix + "NM09" }),
+                ["NM10"] = ("성소 수호자", 8, 3, 1, false, new[] { HolEffectPrefix + "NM10" }),
+                ["NM11"] = ("축복받은 성기사", 7, 5, 0, false, new[] { HolEffectPrefix + "NM11" }),
+                ["NM12"] = ("성소 종지기", 6, 2, 0, false, new[] { HolEffectPrefix + "NM12" }),
+                ["NM13"] = ("전장의 부제", 8, 4, 0, false, new[] { HolEffectPrefix + "NM13" }),
+                ["NM14"] = ("순례의 수문장", 10, 2, 1, true, new[] { HolEffectPrefix + "NM14" }),
+                ["NM15"] = ("서임 기사", 8, 4, 0, false, new[] { HolEffectPrefix + "NM15" }),
+                ["TP01"] = ("발키리", 12, 8, 1, false, new[] { HolEffectPrefix + "TP01.A", HolEffectPrefix + "TP01.B" }),
+                ["TP02"] = ("대천사", 14, 5, 2, false, new[] { HolEffectPrefix + "TP02.A", HolEffectPrefix + "TP02.B" }),
+                ["TP03"] = ("성역 기사", 15, 6, 1, true, new[] { HolEffectPrefix + "TP03.A", HolEffectPrefix + "TP03.B" }),
+            };
+
+        // FIX-01·02·04·06: 공식 HOL 몬스터 특성 16종의 루트 필드 집합과 값 (id·displayName·branches 제외)
+        private static readonly Dictionary<string, Dictionary<string, object>> OfficialHolEffects = BuildOfficialHolEffects();
+
+        private static Dictionary<string, Dictionary<string, object>> BuildOfficialHolEffects()
+        {
+            const string shieldLife = "ShieldAbsorbAndExpire";
+            const string shieldRule = "ActualShieldGainAtLeastOne";
+            const string healRule = "ActualHealAtLeastOne";
+            const string aoeHealRule = "AnyTargetActualHealAtLeastOne";
+
+            Dictionary<string, object> Spec(params (string field, object value)[] pairs)
+            {
+                var d = new Dictionary<string, object>(StringComparer.Ordinal);
+                foreach (var (field, value) in pairs) d[field] = value;
+                return d;
+            }
+            return new Dictionary<string, Dictionary<string, object>>(StringComparer.Ordinal)
+            {
+                [HolEffectPrefix + "NM06"] = Spec(("kind", "Heal"), ("applicationMode", "Grant"), ("amount", 2),
+                    ("triggerEvent", "OnSummon"), ("targetScope", "OptionalSelectedOtherHealableAlly")),
+                [HolEffectPrefix + "NM07"] = Spec(("kind", "Heal"), ("applicationMode", "Grant"), ("amount", 2),
+                    ("triggerEvent", "PlayerTurnStart"), ("targetScope", "MostDamagedOtherHealableAllyTieByOrder"),
+                    ("entityCombatLimit", 2), ("successRule", healRule)),
+                [HolEffectPrefix + "NM08"] = Spec(("kind", "RemoveStatus"), ("applicationMode", "Grant"),
+                    ("triggerEvent", "OnSummon"), ("targetScope", "OptionalSelectedOtherPoisonedAlly"),
+                    ("sourceFilter", "RemoveAllStacks"), ("statusId", "STATUS_POISON")),
+                [HolEffectPrefix + "NM09"] = Spec(("kind", "Heal"), ("applicationMode", "Grant"), ("amount", 4),
+                    ("triggerEvent", "OnSummon"), ("targetScope", "OptionalSelectedOtherHealableAlly")),
+                [HolEffectPrefix + "NM10"] = Spec(("kind", "Shield"), ("applicationMode", "Grant"), ("amount", 5),
+                    ("triggerEvent", "OnSelfRevived"), ("targetScope", "Self"), ("sourceFilter", shieldLife)),
+                [HolEffectPrefix + "NM11"] = Spec(("kind", "ApplyStatus"), ("applicationMode", "Grant"), ("amount", 1),
+                    ("triggerEvent", "OnSelfRevived"), ("targetScope", "AllEnemyMonsters"), ("statusId", "STATUS_WEAK")),
+                [HolEffectPrefix + "NM12"] = Spec(("kind", "Shield"), ("applicationMode", "Grant"), ("amount", 3),
+                    ("triggerEvent", "OtherAllyRevived"), ("targetScope", "RevivedAlly"), ("sourceFilter", shieldLife),
+                    ("limitScope", "Round"), ("limitCount", 1), ("successRule", shieldRule)),
+                [HolEffectPrefix + "NM13"] = Spec(("kind", "Damage"), ("applicationMode", "Grant"), ("amount", 3),
+                    ("triggerEvent", "OtherAllyRevived"), ("targetScope", "EarliestLivingEnemy"), ("sourceFilter", "SkillDamageFormula"),
+                    ("limitScope", "Round"), ("limitCount", 1), ("successRule", "DamageEventRecorded")),
+                [HolEffectPrefix + "NM14"] = Spec(("kind", "Shield"), ("applicationMode", "Grant"), ("amount", 4),
+                    ("triggerEvent", "OnSelfRevived"), ("targetScope", "Self"), ("sourceFilter", shieldLife)),
+                [HolEffectPrefix + "NM15"] = Spec(("kind", "Heal"), ("applicationMode", "Grant"), ("amount", 4),
+                    ("triggerEvent", "OnSelfRevived"), ("targetScope", "MostDamagedOtherHealableAllyTieByOrder")),
+                [HolEffectPrefix + "TP01.A"] = Spec(("kind", "Heal"), ("applicationMode", "Grant"), ("amount", 3),
+                    ("triggerEvent", "OnSelfRevived"), ("targetScope", "OtherLivingAllyMonsters"),
+                    ("originalCardCombatLimit", 1), ("successRule", aoeHealRule)),
+                [HolEffectPrefix + "TP01.B"] = Spec(("kind", "Composite"),
+                    ("triggerEvent", "OtherAllyRevived"), ("targetScope", "RevivedAlly"),
+                    ("originalCardCombatLimit", 3), ("successRule", "BundleTargetBuffed")),
+                [HolEffectPrefix + "TP02.A"] = Spec(("kind", "Heal"), ("applicationMode", "Grant"), ("amount", 3),
+                    ("triggerEvent", "OnSummon"), ("targetScope", "OtherLivingAllyMonsters"),
+                    ("originalCardCombatLimit", 1), ("successRule", aoeHealRule)),
+                [HolEffectPrefix + "TP02.B"] = Spec(("kind", "Heal"), ("applicationMode", "Grant"), ("amount", 4),
+                    ("triggerEvent", "PlayerTurnStart"), ("targetScope", "MostDamagedOtherHealableAllyTieByOrder"),
+                    ("originalCardCombatLimit", 3), ("successRule", healRule)),
+                [HolEffectPrefix + "TP03.A"] = Spec(("kind", "Shield"), ("applicationMode", "Grant"), ("amount", 5),
+                    ("triggerEvent", "OnSummonOrSelfRevived"), ("targetScope", "Self"), ("sourceFilter", shieldLife),
+                    ("originalCardCombatLimit", 2), ("successRule", shieldRule)),
+                [HolEffectPrefix + "TP03.B"] = Spec(("kind", "Shield"), ("applicationMode", "Grant"), ("amount", 3),
+                    ("triggerEvent", "OtherAllyActualHealed"), ("targetScope", "Self"), ("sourceFilter", "OtherAllyPositiveHealNotRevive"),
+                    ("limitScope", "Round"), ("limitCount", 1), ("originalCardCombatLimit", 3), ("successRule", shieldRule)),
+            };
+        }
+
+        /// <summary>
+        /// IMP-040D FIX-01·02·04·06·D-3 (RD-18 §6.9): 공식 HOL 몬스터 특성 16종 고정 검증 및 부활 이벤트 트리거 3종의 HOL 소유 제한.
+        /// staging과 전체 카탈로그가 같은 판정을 쓴다.
+        /// </summary>
+        internal static void ValidateHolEffectContract(string id, DataRow row, List<DataValidationError> errors)
+        {
+            if (row == null) return;
+            void Error(string field, SchemaErrorKind kind, string reason)
+            {
+                row.TryGetRaw(field, out object raw);
+                errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, field, kind, raw == null ? "" : Describe(raw), reason));
+            }
+            if (IsReviveTriggerEffect(row) && EffectOwner(id) != HolMonsterDomain)
+            {
+                Error("triggerEvent", SchemaErrorKind.RuleInvariantViolation,
+                    "부활 이벤트 수신 트리거(OnSelfRevived/OtherAllyRevived/OnSummonOrSelfRevived)는 CLASS.HOL 소유 아군 몬스터 효과(monsters-hol.xlsx)만 사용할 수 있습니다 (RD08-R06, RD-08 §4.3 G2).");
+            }
+            if (!OfficialHolEffects.TryGetValue(id, out var spec))
+            {
+                if (id.StartsWith(HolEffectPrefix, StringComparison.Ordinal))
+                    Error("id", SchemaErrorKind.RuleInvariantViolation, "공식 HOL 몬스터 특성 16종에 등록되지 않은 ID입니다 (RD-18 §6.9 FIX-01).");
+                return;
+            }
+            foreach (var kv in spec)
+            {
+                string reason = $"공식 HOL 몬스터 특성 '{id}'의 {kv.Key}는 {Describe(kv.Value)}여야 합니다 (RD-15 R3-E, RD-18 §6.9 FIX-01).";
+                if (!row.TryGetRaw(kv.Key, out object raw))
+                    Error(kv.Key, SchemaErrorKind.MissingRequiredField, reason);
+                else if (!SameScalar(raw, kv.Value))
+                    Error(kv.Key, SchemaErrorKind.RuleInvariantViolation, reason);
+            }
+            foreach (string field in row.Columns.Where(c => c != "id" && c != "displayName" && c != "branches" && !spec.ContainsKey(c))
+                         .OrderBy(c => c, StringComparer.Ordinal))
+                Error(field, SchemaErrorKind.ForbiddenField, $"공식 HOL 몬스터 특성 '{id}'에 승인되지 않은 필드입니다 (RD-18 §6.9 FIX-01).");
+        }
 
         // ---------- RD-18 §5·§6.7 (IMP-040C 사용자 A안 승인 D-1~D-6, FIX-01~07): BEA 몬스터·진화 경로·공유 한도 ----------
 
@@ -842,7 +1041,10 @@ namespace DarkLegion.Core
             Func<string, bool> requireUse,
             List<DataValidationError> errors,
             IReadOnlyDictionary<string, DataRow> relics = null,
-            IReadOnlyDictionary<string, DataRow> nodeBuffs = null)
+            IReadOnlyDictionary<string, DataRow> nodeBuffs = null,
+            IReadOnlyDictionary<string, DataRow> floorEffects = null,
+            IReadOnlyDictionary<string, DataRow> enemies = null,
+            IReadOnlyDictionary<string, DataRow> bossPatterns = null)
         {
             var refs = new Dictionary<string, List<(string table, string sourceId, string field, string position)>>(StringComparer.Ordinal);
             void AddRef(string effectId, (string, string, string, string) where)
@@ -940,15 +1142,27 @@ namespace DarkLegion.Core
                                         ability == ClassAbility.CombatHeal
                                             ? $"클래스 '{classCode}' 아군은 효과 '{effectId}'의 전투 중 전용 회복을 가질 수 없습니다 (RD-08 H02 / T8-24)."
                                             : $"클래스 '{classCode}' 아군은 효과 '{effectId}'의 전용 능력 '{ability}'를 가질 수 없습니다 (RD-08 §4.1).");
+                            if (IsReviveTriggerEffect(effect) && classId != "CLASS.HOL")
+                                Error(table, sourceId, field, SchemaErrorKind.RuleInvariantViolation, effectId,
+                                    $"부활 이벤트 수신 트리거 효과 '{effectId}'는 CLASS.HOL 아군 몬스터만 참조할 수 있습니다 (RD08-R06, RD-08 §4.3 G2).");
+                            if (effectId == ValkyrieBundleEffectId && sourceId != ValkyrieMonsterId)
+                                Error(table, sourceId, field, SchemaErrorKind.RuleInvariantViolation, effectId,
+                                    $"F21 효과 '{ValkyrieBundleEffectId}'는 공식 발키리({ValkyrieMonsterId})만 참조할 수 있습니다 (RD-18 §6.9 FIX-02).");
                         }
                     }
-                    else if (IsMonsterDomain(owner))
+                    else
                     {
-                        string monsterId = row.TryGetRaw("monsterId", out object rawMonster) ? rawMonster as string : null;
-                        bool linked = position == "follow" && row.Str("kind") == "Monster" && MonsterOwner(monsterId) == owner;
-                        if (!linked)
+                        if (IsMonsterDomain(owner))
+                        {
+                            string monsterId = row.TryGetRaw("monsterId", out object rawMonster) ? rawMonster as string : null;
+                            bool linked = position == "follow" && row.Str("kind") == "Monster" && MonsterOwner(monsterId) == owner;
+                            if (!linked)
+                                Error(table, sourceId, field, SchemaErrorKind.RuleInvariantViolation, effectId,
+                                    $"몬스터 도메인 효과 '{effectId}'는 그 도메인 몬스터 소환 카드의 Sacrifice 뒤에서만 참조할 수 있습니다 (RD-18 §6.3).");
+                        }
+                        if (effects.TryGetValue(effectId, out DataRow cardEffect) && IsReviveTriggerEffect(cardEffect))
                             Error(table, sourceId, field, SchemaErrorKind.RuleInvariantViolation, effectId,
-                                $"몬스터 도메인 효과 '{effectId}'는 그 도메인 몬스터 소환 카드의 Sacrifice 뒤에서만 참조할 수 있습니다 (RD-18 §6.3).");
+                                $"부활 이벤트 수신 트리거 효과 '{effectId}'는 CLASS.HOL 아군 몬스터만 참조할 수 있습니다 (RD08-R06, RD-08 §4.3 G2).");
                     }
                 }
                 if (effects.TryGetValue(effectId, out DataRow monsterOnly) && IsMonsterOnlyEffect(monsterOnly))
@@ -984,17 +1198,33 @@ namespace DarkLegion.Core
                     Error(SchemaTableNames.EffectDef, effectId, "entityCombatLimit", SchemaErrorKind.RuleInvariantViolation, "", "아군 몬스터가 참조하는 특성 효과만 가질 수 있습니다 (RD-18 §6.3).");
             }
 
-            // FIX-05 (PM-FIX-01): 유물·노드 버프의 effectId가 몬스터 특성 전용 효과를 참조하면 참조 위치 제한으로 거부한다.
-            foreach (var (table, sourceRows) in new[] { (SchemaTableNames.RelicDef, relics), (SchemaTableNames.NodeBuffDef, nodeBuffs) })
+            // FIX-05 (IMP-040B PM-FIX-01 · IMP-040D D-3): 7개 공식 효과 참조 테이블 중 비몬스터·비카드 5개 테이블에서
+            // 몬스터 전용 효과(entityCombatLimit 포함)·몬스터 도메인(EFF.MON.*)·부활 이벤트 수신 트리거 참조를 전면 거부한다.
+            foreach (var (table, sourceRows) in new[]
+                     {
+                         (SchemaTableNames.RelicDef, relics),
+                         (SchemaTableNames.NodeBuffDef, nodeBuffs),
+                         (SchemaTableNames.FloorEffectDef, floorEffects),
+                         (SchemaTableNames.EnemyDef, enemies),
+                         (SchemaTableNames.BossPatternDef, bossPatterns),
+                     })
             {
                 if (sourceRows == null) continue;
                 foreach (var kv in sourceRows)
                 {
                     if (!kv.Value.TryGetRaw("effectId", out object raw) || !(raw is string effectId) || string.IsNullOrWhiteSpace(effectId))
                         continue;
-                    if (effects.TryGetValue(effectId, out DataRow effect) && IsMonsterOnlyEffect(effect))
+                    bool hasEffect = effects.TryGetValue(effectId, out DataRow effect);
+                    string owner = EffectOwner(effectId);
+                    if (hasEffect && (IsMonsterOnlyEffect(effect) || effect.ContainsColumn("entityCombatLimit")))
                         Error(table, kv.Key, "effectId", SchemaErrorKind.RuleInvariantViolation, effectId,
-                            $"몬스터 특성 전용 효과 '{effectId}'는 같은 클래스 몬스터 도메인의 아군 몬스터만 참조할 수 있습니다 (RD-18 §6.3·§6.5 FIX-05).");
+                            $"몬스터 특성 전용 효과 '{effectId}'는 같은 클래스 몬스터 도메인의 아군 몬스터만 참조할 수 있습니다 (RD-18 §6.3·§6.5·§6.9 FIX-05).");
+                    else if (IsMonsterDomain(owner))
+                        Error(table, kv.Key, "effectId", SchemaErrorKind.RuleInvariantViolation, effectId,
+                            $"몬스터 도메인 효과 '{effectId}'는 아군 몬스터(또는 소환 카드의 Sacrifice 뒤)만 참조할 수 있습니다 (RD-18 §6.3·§6.9 FIX-05).");
+                    if (hasEffect && IsReviveTriggerEffect(effect))
+                        Error(table, kv.Key, "effectId", SchemaErrorKind.RuleInvariantViolation, effectId,
+                            $"부활 이벤트 수신 트리거 효과 '{effectId}'는 CLASS.HOL 아군 몬스터만 참조할 수 있습니다 (RD08-R06, RD-08 §4.3 G2).");
                 }
             }
         }

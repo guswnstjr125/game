@@ -318,12 +318,12 @@ namespace DarkLegion.Tests.EditMode
         public void Staging_FullCatalog_PendingOnlyHolStartMonster()
         {
             string dir = Path.Combine(RepoRoot(), "DarkLegion", "CatalogStaging");
-            // relics.xlsx 결합은 Python 전체 staging 테스트가 맡는다 (IMP-040A·040B 선례). IMP-039D 전체 20건 중 relics의 curseCardId 1건을 뺀 19건(monsters-hol).
+            // relics.xlsx 결합은 Python 전체 staging 테스트가 맡는다 (IMP-040A·040B 선례). IMP-040D로 HOL 몬스터 19건 전량 해소 → relics 제외 시 0건.
             var docs = Directory.GetFiles(dir, "*.xlsx").Select(Path.GetFileName).Where(f => f != "relics.xlsx")
                 .OrderBy(f => f, StringComparer.Ordinal).Select(f => Document(f)).ToArray();
             var result = CatalogStagingValidator.Validate(docs, Registry());
             Assert.IsTrue(result.IsValid, Dump(result.Errors));
-            CollectionAssert.AreEqual(Enumerable.Repeat("monsters-hol.xlsx", 19).ToArray(), result.PendingExternalReferences.Select(p => p.OwnerDomain).ToArray());
+            CollectionAssert.IsEmpty(result.PendingExternalReferences);
         }
 
         // ---------- 거부 사례: staging·전체 카탈로그 같은 표 (Python BeaMonsterMutationTests와 같다) ----------
