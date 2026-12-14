@@ -61,7 +61,7 @@ START_SKILL_EFFECTS = {
 APPROVED_EFFECT_KINDS = {
     "Damage", "DirectAttackModify", "Shield", "Heal", "CrystalRefund", "CrystalGain",
     "Draw", "Discard", "Exhaust", "ApplyStatus", "RemoveStatus", "CreateToken", "AllyAtkAdd",
-    "ShopRefreshFree", "IncomingFlatReduction",
+    "ShopRefreshFree", "IncomingFlatReduction", "ExtraAttack",
 }
 APPROVED_APP_MODES = {"Grant", "ModifyDelta"}
 APPROVED_LIMIT_SCOPES = {"None", "Round", "Combat", "Visit", "OriginalCard"}
@@ -339,6 +339,27 @@ COMPOSITE_CLASS_FAMILIES = {
     "PreSelectedSequence": "F11",
     "SelectedDiscardFusionMaterial": "F12",
     "DrawPileTop": "F13",
+    # RD-18 §6.5 (IMP-040B 사용자 A안 승인): 몬스터 특성 전용 F14 소환 순차 효과, F15 융합 결과 강화 묶음
+    "MonsterSummonSequence": "F14",
+    "FusionResultBundle": "F15",
+}
+MONSTER_COMPOSITE_FAMILIES = ("F14", "F15")
+MONSTER_FAMILY_ROOT_FIELDS = {"F14": {"triggerEvent", "targetScope"},
+                              "F15": {"triggerEvent", "targetScope", "entityCombatLimit", "successRule"}}
+# RD-18 §6.5: 분기 1개, when {}, 단계 수·순서·대상·필드 고정 (C# CompositeEffectSchema.MonsterFamilyShapes와 같다)
+MONSTER_FAMILY_SHAPES = {
+    "F14": {"trigger": "OnSummon", "scope": "EnemyOne", "success": None, "limit": None, "to": "SelectedEnemy",
+            "branch_fields": {"target", "when", "steps"}, "ops": ["Damage", "ApplyStatus"],
+            "step_fields": [{"op", "to", "amount", "mode"}, {"op", "to", "statusId", "amount", "after"}]},
+    "F15": {"trigger": "FusionResultPlaced", "scope": "PlacedFusionResult", "success": "BundleTargetBuffed",
+            "limit": "OncePerEntity", "to": "PlacedFusionResult",
+            "branch_fields": {"target", "when", "limit", "steps"}, "ops": ["MaxHpAdd", "AllyAtkAdd", "Shield"],
+            "step_fields": [{"op", "to", "amount", "duration"}, {"op", "to", "amount", "duration"}, {"op", "to", "amount"}]},
+}
+# RD-15 R3-C 공식 수치: 단계별 amount, F15 entityCombatLimit, F14 상태
+OFFICIAL_MONSTER_COMPOSITES = {
+    "EFF.MON.ELE.FS07": ([6, 3], None, "STATUS_BURN"),
+    "EFF.MON.ELE.TP03.B": ([3, 2, 5], 2, None),
 }
 COMPOSITE_FAMILY_OPS = {"F6": ["ApplyStatus"], "F7": ["MoveToHand"], "F8": ["CreateToken"], "F9": ["AllyAtkAdd"]}
 COMPOSITE_LOCKED_COUNTS = ("One", "TwoOrMore")
@@ -382,6 +403,72 @@ def composite_family(branches) -> str | None:
     if len(targets) == 1 and all(isinstance(b, dict) for b in branches):
         return COMPOSITE_CLASS_FAMILIES.get(next(iter(targets)))
     return None
+
+
+def validate_monster_family(family, row, branches):
+    """RD-18 §6.5 F14 분출 순차 효과·F15 융합 결과 강화 묶음 (FIX-03·FIX-04). C# ValidateMonsterFamily와 같은 판정."""
+    shape = MONSTER_FAMILY_SHAPES[family]
+    amounts, entity_limit, official_status = OFFICIAL_MONSTER_COMPOSITES.get(row.get("id"), (None, None, None))
+    if row.get("triggerEvent") != shape["trigger"]:
+        yield "triggerEvent", f"{family}는 triggerEvent {shape['trigger']}가 필요합니다."
+    if row.get("targetScope") != shape["scope"]:
+        yield "targetScope", f"{family}는 targetScope {shape['scope']}가 필요합니다."
+    if family == "F15":
+        limit = row.get("entityCombatLimit")
+        if type(limit) is not int or limit < 1:
+            yield "entityCombatLimit", "1 이상 정수 entityCombatLimit가 필요합니다."
+        elif entity_limit is not None and limit != entity_limit:
+            yield "entityCombatLimit", f"공식 수치 {entity_limit}와 다릅니다 (RD-15 R3-C)."
+        if row.get("successRule") != shape["success"]:
+            yield "successRule", f"successRule {shape['success']}가 필요합니다."
+    if len(branches) != 1:
+        yield "branches", "분기 1개가 필요합니다."
+    for i, branch in enumerate(branches):
+        path = f"branches[{i}]"
+        if branch.keys() - shape["branch_fields"]:
+            yield path, "분기 객체 또는 필드가 잘못되었습니다."
+        if not isinstance(branch.get("when"), dict) or branch["when"]:
+            yield path + ".when", "분기 조건은 빈 객체여야 합니다."
+        if shape["limit"] is not None and branch.get("limit") != shape["limit"]:
+            yield path + ".limit", "분기 적용 한도가 잘못되었습니다."
+        steps = branch.get("steps")
+        if (not isinstance(steps, list) or len(steps) != len(shape["ops"]) or not all(isinstance(x, dict) for x in steps)
+                or [x.get("op") for x in steps] != shape["ops"]):
+            yield path + ".steps", f"단계 {' → '.join(shape['ops'])}가 순서대로 필요합니다."
+            continue
+        for j, step in enumerate(steps):
+            step_path = f"{path}.steps[{j}]"
+            if step.get("to") != shape["to"]:
+                yield step_path + ".to", f"대상은 {shape['to']}여야 합니다."
+            if not positive_int(step.get("amount")):
+                yield step_path + ".amount", "양의 32비트 정수가 필요합니다."
+            elif amounts is not None and step["amount"] != amounts[j]:
+                yield step_path + ".amount", f"공식 수치 {amounts[j]}와 다릅니다 (RD-15 R3-C)."
+            if "mode" in step and step["mode"] != "SkillDamageFormula":
+                yield step_path + ".mode", "SkillDamageFormula가 필요합니다."
+            if "after" in step and step["after"] != "Survived":
+                yield step_path + ".after", "선행 피해 결과 조건은 Survived여야 합니다."
+            if "duration" in step and step["duration"] != "EntityOrBattleEnd":
+                yield step_path + ".duration", "능력치 강화 수명이 잘못되었습니다."
+            if "statusId" in step:
+                if not isinstance(step["statusId"], str) or not step["statusId"].strip():
+                    yield step_path + ".statusId", "참조 ID가 필요합니다."
+                elif official_status is not None and step["statusId"] != official_status:
+                    yield step_path + ".statusId", f"공식 상태 {official_status}와 다릅니다 (RD-15 R3-C)."
+            if step.keys() != shape["step_fields"][j]:
+                yield step_path, "연산별 필수·금지 필드가 일치하지 않습니다."
+
+
+def is_monster_only_composite(row: dict) -> bool:
+    """RD-18 §6.5 F14·F15: 같은 클래스 몬스터 도메인의 AllyMonsterDef만 참조하는 몬스터 특성 전용 복합 효과인지 (FIX-05)."""
+    branches = row.get("branches")
+    return (row.get("kind") == "Composite" and isinstance(branches, list) and bool(branches)
+            and composite_family(branches) in MONSTER_COMPOSITE_FAMILIES)
+
+
+def is_monster_only_effect(row: dict) -> bool:
+    """F14·F15·ExtraAttack·originalCardCombatLimit: 몬스터 특성 전용 효과 (FIX-05). C# MonsterTraitSchema.IsMonsterOnlyEffect와 같다."""
+    return row.get("kind") == "ExtraAttack" or "originalCardCombatLimit" in row or is_monster_only_composite(row)
 
 
 def validate_class_family_step(family, step, step_path):
@@ -606,7 +693,8 @@ def validate_composite(row):
         return
     branches = row.get("branches")
     family = composite_family(branches) if isinstance(branches, list) and branches else None
-    allowed_root = {"id", "displayName", "kind", "branches"} | (COMPOSITE_LIMIT_FIELDS if family == "F7" else set())
+    allowed_root = ({"id", "displayName", "kind", "branches"} | (COMPOSITE_LIMIT_FIELDS if family == "F7" else set())
+                    | MONSTER_FAMILY_ROOT_FIELDS.get(family, set()))
     for field in sorted(row.keys() - allowed_root):
         yield field, "복합 효과 루트에서 허용되지 않는 필드입니다."
     if not isinstance(branches, list) or not branches:
@@ -614,6 +702,9 @@ def validate_composite(row):
         return
     if row.get("id") in OFFICIAL_FUSION_RECIPES and family != "F10":
         yield "branches", "공식 융합 스킬은 F10 융합 레시피 선택이어야 합니다 (FIX-02)."
+    if family in MONSTER_COMPOSITE_FAMILIES:
+        yield from validate_monster_family(family, row, branches)
+        return
     if family == "F11":
         yield from validate_sequence_family(branches)
         return
@@ -913,6 +1004,8 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
             if type(row.get(stat)) is not int or row[stat] < low:
                 errors.append(f"{dom}/AllyMonsterDef/{rec_id}.{stat}: {low} 이상 정수가 필요합니다.")
         validate_limit_fields(dom, "AllyMonsterDef", rec_id, row, require_success=False)
+        for field, message in monster_attribute_errors(rec_id, row):
+            errors.append(f"{dom}/AllyMonsterDef/{rec_id}.{field}: {message}")
         if "effectId" in row and "effectIds" in row:
             errors.append(f"{dom}/AllyMonsterDef/{rec_id}.effectIds: effectId와 동시에 지정할 수 없습니다.")
         if "effectId" in row:
@@ -988,6 +1081,11 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
                 errors.append(f"{dom}/EffectDef/{rec_id}.limitScope: entityCombatLimit와 함께 쓰는 한도는 Round만 허용됩니다.")
             if not isinstance(row.get("successRule"), str) or not row["successRule"].strip():
                 errors.append(f"{dom}/EffectDef/{rec_id}.successRule: entityCombatLimit에는 successRule이 필수입니다.")
+        extra = list(original_card_limit_errors(rec_id, row))
+        if kind == "ExtraAttack":
+            extra += list(extra_attack_errors(rec_id, row))
+        for field, message in extra:
+            errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
         if "statusId" in row:
             if not isinstance(row["statusId"], str) or not row["statusId"].strip():
                 errors.append(f"{dom}/EffectDef/{rec_id}.statusId: 비어 있지 않은 문자열이어야 합니다.")
@@ -1158,9 +1256,30 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
                 errors.append(f"{dom}/PoolDef/{rec_id}.entries: 공식 보스 유물 4종 불일치 (실제: {sorted(seen_e)}).")
 
     validate_card_permissions(table_rows, errors)
+    # RD-18 §16.2 (IMP-040B): 융합 레시피 행 — 재료·결과 참조, 재료 A≠B, 재료는 융합 결과가 아니고 결과는 Fusion
+    loaded_monsters = table_rows.get("AllyMonsterDef", {})
+
+    def monster_kind(monster_id: str):
+        return loaded_monsters[monster_id][1].get("kind") if monster_id in loaded_monsters else None
+
+    for rec_id, (dom, row) in table_rows.get("FusionRecipeDef", {}).items():
+        for field in ("materialAId", "materialBId", "resultMonsterId"):
+            target = row.get(field)
+            if not isinstance(target, str) or not target.strip():
+                errors.append(f"{dom}/FusionRecipeDef/{rec_id}.{field}: 필수 문자열 필드입니다.")
+            else:
+                check_ref(dom, "FusionRecipeDef", rec_id, field, target, "AllyMonster")
+        result_kind = monster_kind(row["resultMonsterId"]) if isinstance(row.get("resultMonsterId"), str) else None
+        if result_kind is not None and result_kind != "Fusion":
+            errors.append(f"{dom}/FusionRecipeDef/{rec_id}.resultMonsterId: 융합 결과는 Fusion 종류의 AllyMonsterDef여야 합니다 (실제: {result_kind}).")
+        for field, message in fusion_recipe_relation_errors(row, monster_kind):
+            errors.append(f"{dom}/FusionRecipeDef/{rec_id}.{field}: {message}")
+
     validate_skill_composite_references(table_rows, errors)
     validate_card_pool_permissions(table_rows, errors)
     validate_monster_traits(table_rows, errors, seen_domains)
+    # RD-18 §5 D1 (IMP-040B): 원소 변환 형태 카드의 몬스터 원소 = 시작 스킬 분기 원소 (카드·몬스터가 적재된 경우)
+    validate_element_forms(table_rows, errors)
 
     return {
         "ok": len(errors) == 0,
@@ -1366,6 +1485,135 @@ def monster_trait_sources(cards: dict[str, dict], monsters: dict[str, dict]) -> 
     return sources
 
 
+# ---------- RD-18 §5·§6.3 (IMP-040B 사용자 A안 승인): 원소·도발·추가 공격·원본 카드 전투 한도 ----------
+MONSTER_ELEMENTS = ("Fire", "Water", "Wind", "Earth")
+ELE_MONSTER_PREFIX = "RD15_M_ELE_"
+# FIX-01: RD-15 R3-C 일반 몬스터 15종의 고유 원소. 그 밖의 공식 ELE 몬스터(시작·TOP·융합 결과)는 원소가 없다.
+OFFICIAL_ELE_ELEMENTS = {
+    "NM01": "Fire", "NM02": "Wind", "NM03": "Earth", "NM04": "Earth", "NM05": "Fire", "NM06": "Water", "NM07": "Wind",
+    "NM08": "Fire", "NM09": "Fire", "NM10": "Fire", "NM11": "Fire", "NM12": "Fire", "NM13": "Fire", "NM14": "Earth",
+    "NM15": "Wind",
+}
+OFFICIAL_ELE_TAUNTS = {"NM14", "FS02", "FS05"}
+OFFICIAL_TRAIT_LISTS = {"RD15_M_ELE_TP03": ["EFF.MON.ELE.TP03.A", "EFF.MON.ELE.TP03.B"]}  # FIX-06
+OFFICIAL_ORIGINAL_CARD_LIMITS = {"EFF.MON.ELE.TP02.A": 3, "EFF.MON.ELE.TP02.B": 3}
+OFFICIAL_EXTRA_ATTACKS = {"EFF.MON.ELE.FS03": (1, 1)}  # (amount, limitCount)
+EXTRA_ATTACK_FORBIDDEN = ("statusId", "tokenId", "amountPerSacrifice", "entityCombatLimit", "originalCardCombatLimit")
+
+
+def is_int_at_least(value, low: int) -> bool:
+    return type(value) is int and low <= value <= 2147483647
+
+
+def extra_attack_errors(eid: str, row: dict):
+    """D3: 추가 공격은 자신의 직접 공격 피해로 적을 처치했을 때 라운드당 한도 안에서 자신에게 부여한다 (FIX-02)."""
+    for field, expected in (("triggerEvent", "OnKill"), ("sourceFilter", "OwnDirectAttackDamage"), ("targetScope", "Self"),
+                            ("limitScope", "Round"), ("successRule", "ExtraAttackGranted")):
+        if row.get(field) != expected:
+            yield field, f"ExtraAttack은 {field} {expected}가 필요합니다 (RD-18 §6)."
+    amount_ok = is_int_at_least(row.get("amount"), 1)
+    if not amount_ok:
+        yield "amount", "ExtraAttack은 1 이상 정수 amount가 필요합니다."
+    count_ok = is_int_at_least(row.get("limitCount"), 1)
+    if not count_ok:
+        yield "limitCount", "ExtraAttack은 1 이상 정수 limitCount가 필요합니다."
+    for field in EXTRA_ATTACK_FORBIDDEN:
+        if field in row:
+            yield field, "ExtraAttack에는 허용되지 않는 필드입니다 (RD-18 §6)."
+    if eid in OFFICIAL_EXTRA_ATTACKS:
+        amount, count = OFFICIAL_EXTRA_ATTACKS[eid]
+        if amount_ok and row["amount"] != amount:
+            yield "amount", f"공식 수치 {amount}와 다릅니다 (RD-15 R3-C)."
+        if count_ok and row["limitCount"] != count:
+            yield "limitCount", f"공식 수치 {count}와 다릅니다 (RD-15 R3-C)."
+
+
+def original_card_limit_errors(eid: str, row: dict):
+    """D5: 원본 카드 인스턴스 기준 전투 한도. 1 이상 정수, successRule 필수, entityCombatLimit와 배타, limitScope는 생략 또는 Round."""
+    field = "originalCardCombatLimit"
+    official = OFFICIAL_ORIGINAL_CARD_LIMITS.get(eid)
+    if field not in row:
+        if official is not None:
+            yield field, f"공식 원본 카드 전투 한도 {official}가 필요합니다 (RD-15 R3-C)."
+        return
+    if not is_int_at_least(row[field], 1):
+        yield field, "1 이상 정수여야 합니다."
+    elif official is not None and row[field] != official:
+        yield field, f"공식 수치 {official}와 다릅니다 (RD-15 R3-C)."
+    if "entityCombatLimit" in row:
+        yield field, "entityCombatLimit와 함께 지정할 수 없습니다 (RD-18 §6.3)."
+    if "limitScope" in row and row["limitScope"] != "Round":
+        yield "limitScope", "originalCardCombatLimit와 함께 쓰는 한도는 Round만 허용됩니다 (RD-18 §6.3)."
+    if not isinstance(row.get("successRule"), str) or not row["successRule"].strip():
+        yield "successRule", "originalCardCombatLimit에는 successRule이 필수입니다 (RD-18 §6.3)."
+
+
+def monster_attribute_errors(mid: str, row: dict):
+    """D1 element·D2 taunt·FIX-06 (RD-18 §5). C# MonsterTraitSchema.ValidateMonsterAttributes와 같은 판정."""
+    official = mid.startswith(ELE_MONSTER_PREFIX)
+    code = mid[len(ELE_MONSTER_PREFIX):] if official else None
+    if "element" in row:
+        element = row["element"]
+        if element not in MONSTER_ELEMENTS:
+            yield "element", "element는 Fire/Water/Wind/Earth 중 하나여야 합니다 (생략 = 원소 없음)."
+        elif official and OFFICIAL_ELE_ELEMENTS.get(code) != element:
+            expected = OFFICIAL_ELE_ELEMENTS.get(code)
+            yield "element", ("이 공식 ELE 몬스터는 원소가 없습니다 (RD-15 R3-C)." if expected is None
+                              else f"공식 원소는 {expected}입니다 (RD-15 R3-C).")
+        if row.get("classId") != "CLASS.ELE" or row.get("kind") != "Normal":
+            yield "element", "element는 CLASS.ELE 일반(Normal) 몬스터만 가질 수 있습니다 (RD-18 §5)."
+    elif official and code in OFFICIAL_ELE_ELEMENTS:
+        yield "element", f"공식 원소 {OFFICIAL_ELE_ELEMENTS[code]}가 필요합니다 (RD-15 R3-C)."
+    if "taunt" in row:
+        if row["taunt"] != "Defensive" or not isinstance(row["taunt"], str):
+            yield "taunt", "taunt는 Defensive만 허용됩니다 (생략 = 도발 없음)."
+        elif official and code not in OFFICIAL_ELE_TAUNTS:
+            yield "taunt", "이 공식 ELE 몬스터는 도발이 없습니다 (RD-15 R3-C)."
+    elif official and code in OFFICIAL_ELE_TAUNTS:
+        yield "taunt", "공식 방어형 도발 Defensive가 필요합니다 (RD-15 R3-C)."
+    if mid in OFFICIAL_TRAIT_LISTS and row.get("effectIds") != OFFICIAL_TRAIT_LISTS[mid]:
+        yield "effectIds", f"공식 특성 목록은 [{', '.join(OFFICIAL_TRAIT_LISTS[mid])}]입니다 (FIX-06)."
+
+
+def validate_element_forms(table_rows: dict, errors: list[str]) -> None:
+    """D1 일관성: 시작 스킬 TransformElement.formCardId → CardDef.monsterId → AllyMonsterDef.element = 분기 when.element.
+    연결된 카드·몬스터가 모두 적재된 경우만 판정한다 (미적재 공식 외부 도메인은 참조 검사가 PendingExternal로 추적)."""
+    cards = table_rows.get("CardDef", {})
+    monsters = table_rows.get("AllyMonsterDef", {})
+    for eid, (_, row) in table_rows.get("EffectDef", {}).items():
+        if row.get("kind") != "Composite" or not isinstance(row.get("branches"), list):
+            continue
+        for branch in row["branches"]:
+            if not isinstance(branch, dict) or not isinstance(branch.get("when"), dict) or not isinstance(branch.get("steps"), list):
+                continue
+            element = branch["when"].get("element")
+            if not isinstance(element, str):
+                continue
+            for step in branch["steps"]:
+                if not isinstance(step, dict) or step.get("op") != "TransformElement":
+                    continue
+                card_id = step.get("formCardId")
+                if not isinstance(card_id, str) or card_id not in cards:
+                    continue
+                monster_id = cards[card_id][1].get("monsterId")
+                if not isinstance(monster_id, str) or monster_id not in monsters:
+                    continue
+                mdom, mrow = monsters[monster_id]
+                if mrow.get("element") != element:
+                    errors.append(f"{mdom}/AllyMonsterDef/{monster_id}.element: 시작 스킬 '{eid}'의 원소 변환 형태 "
+                                  f"'{card_id}'는 원소 {element}여야 합니다 (RD-18 §5 D1).")
+
+
+def fusion_recipe_relation_errors(row: dict, monster_kind):
+    """RD-18 §16.2: 재료 A·B는 서로 다르고 융합 결과가 아니다. 종류를 모르는 ID(미적재)는 판정하지 않는다."""
+    a, b = row.get("materialAId"), row.get("materialBId")
+    if isinstance(a, str) and a and a == b:
+        yield "materialBId", "융합 재료 A와 B는 서로 달라야 합니다 (RD-18 §16.2)."
+    for field, material in (("materialAId", a), ("materialBId", b)):
+        if isinstance(material, str) and material and monster_kind(material) == "Fusion":
+            yield field, "융합 결과 몬스터는 융합 재료가 될 수 없습니다 (RD-18 §16.2)."
+
+
 def validate_monster_traits(table_rows: dict, errors: list[str], loaded_domains: set[str]) -> None:
     """선택 희생 범위, 몬스터 도메인 효과의 참조 위치·권한·단일 참조, 비례 피해·전투 상한 위치 (RD-18 §6.3)."""
     cards = table_rows.get("CardDef", {})
@@ -1442,6 +1690,15 @@ def validate_monster_traits(table_rows: dict, errors: list[str], loaded_domains:
                           and resolve_row_owner("AllyMonsterDef", src_row.get("monsterId") or "") == owner)
                 if not linked:
                     errors.append(f"{where}: 몬스터 도메인 효과 '{eid}'는 그 도메인 몬스터 소환 카드의 Sacrifice 뒤에서만 참조할 수 있습니다.")
+        if eid in effects and is_monster_only_effect(effects[eid][1]):
+            for table, src_id, field, pos in found:
+                src_dom, src_row = (monsters if table == "AllyMonsterDef" else cards)[src_id]
+                where = f"{src_dom}/{table}/{src_id}.{field}"
+                if pos != "monster":
+                    errors.append(f"{where}: 몬스터 특성 전용 효과 '{eid}'는 같은 클래스 몬스터 도메인의 아군 몬스터만 "
+                                  "참조할 수 있습니다 (RD-18 §6.3·§6.5 FIX-05).")
+                elif "originalCardCombatLimit" in effects[eid][1] and src_row.get("kind") != "Normal":
+                    errors.append(f"{where}: 원본 카드 전투 한도 효과 '{eid}'는 일반(Normal) 몬스터 특성만 될 수 있습니다 (RD-18 §6.3).")
         if is_monster_domain(owner) and len(found) > 1:
             places = ", ".join(f"{t}/{i}.{f}" for t, i, f, _ in found)
             errors.append(f"{owner}/EffectDef/{eid}.references: 몬스터 특성 효과는 한 곳에서만 참조합니다 ({places}).")
@@ -1453,6 +1710,9 @@ def validate_monster_traits(table_rows: dict, errors: list[str], loaded_domains:
             errors.append(f"{dom}/EffectDef/{eid}.references: 어디에서도 참조되지 않는 몬스터 특성 효과입니다.")
         if "amountPerSacrifice" in row and any(pos != "follow" for *_, pos in found):
             errors.append(f"{dom}/EffectDef/{eid}.amountPerSacrifice: 카드의 Sacrifice 뒤 효과만 가질 수 있습니다.")
+        if is_monster_only_effect(row) and not is_monster_domain(owner):
+            field = "originalCardCombatLimit" if "originalCardCombatLimit" in row else "kind"
+            errors.append(f"{dom}/EffectDef/{eid}.{field}: 몬스터 특성 전용 효과는 몬스터 도메인이 소유해야 합니다 (RD-18 §6.5 FIX-05).")
         if "entityCombatLimit" in row and (not is_monster_domain(owner) or any(pos != "monster" for *_, pos in found)):
             errors.append(f"{dom}/EffectDef/{eid}.entityCombatLimit: 아군 몬스터가 참조하는 특성 효과만 가질 수 있습니다.")
 

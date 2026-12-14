@@ -86,7 +86,7 @@ namespace DarkLegion.Tests.EditMode
         private static string AppendixPath() => Path.Combine(RepoRoot(), "docs", "redesign", "RD-18_부록_콘텐츠_ID_등록표.md");
 
         /// <summary>RD-18 부록에서 정적 ID → 종류를 읽는다 (Python load_official_registry와 같은 규칙, FUS.* 포함).</summary>
-        private static Dictionary<string, StaticContentKind> OfficialRegistry()
+        internal static Dictionary<string, StaticContentKind> OfficialRegistry()
         {
             var registry = new Dictionary<string, StaticContentKind>(StringComparer.Ordinal);
             string section = "";
