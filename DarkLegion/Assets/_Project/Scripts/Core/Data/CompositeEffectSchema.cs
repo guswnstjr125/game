@@ -171,6 +171,8 @@ namespace DarkLegion.Core
             // RD-18 §6.8 (IMP-039D 사용자 A안 승인 D-2·D-3): HOL 스킬 전용 F19 다중 대상 회복, F20 부활
             ["SelectedHealableAllies"] = "F19",
             ["SelectedReviveCandidate"] = "F20",
+            // RD-18 §6.9 (IMP-040D 사용자 A안 승인 D-1): 몬스터 특성 전용 F21 부활 아군 지원 묶음 (EFF.MON.HOL.TP01.B 전용)
+            ["RevivedAllyBundle"] = "F21",
         };
         private static readonly string[] LockedCounts = { "One", "TwoOrMore" };
         private static readonly string[] TokenSlots = { "FirstEmpty", "SacrificeReserved" };
@@ -315,16 +317,17 @@ namespace DarkLegion.Core
             }
         }
 
-        private static bool IsMonsterFamily(string family) => family == "F14" || family == "F15" || family == "F18";
+        private static bool IsMonsterFamily(string family) => family == "F14" || family == "F15" || family == "F18" || family == "F21";
 
-        // RD-18 §6.5·§6.7 FIX-04: 공식 몬스터 복합 특성 ID별 승인 패밀리. 단일 kind나 다른 유효 Composite 형태로 바꾸는 우회를 막는다.
+        // RD-18 §6.5·§6.7·§6.9 FIX-02·FIX-04: 공식 몬스터 복합 특성 ID별 승인 패밀리. 단일 kind나 다른 유효 Composite 형태로 바꾸는 우회를 막는다.
         private static readonly Dictionary<string, string> OfficialMonsterFamilies = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["EFF.MON.ELE.FS07"] = "F14", ["EFF.MON.ELE.TP03.B"] = "F15",
             ["EFF.MON.BEA.TP01"] = "F18", ["EFF.MON.BEA.EV05"] = "F18",
+            ["EFF.MON.HOL.TP01.B"] = "F21",
         };
 
-        /// <summary>RD-18 §6.5·§6.7 F14·F15·F18: 같은 클래스 몬스터 도메인의 AllyMonsterDef만 참조하는 몬스터 특성 전용 복합 효과인지 (FIX-05).</summary>
+        /// <summary>RD-18 §6.5·§6.7·§6.9 F14·F15·F18·F21: 같은 클래스 몬스터 도메인의 AllyMonsterDef만 참조하는 몬스터 특성 전용 복합 효과인지 (FIX-05).</summary>
         internal static bool IsMonsterOnlyComposite(DataRow row)
         {
             if (row == null || row.Str("kind") != "Composite" || !row.TryGetRaw("branches", out var raw) ||
@@ -338,6 +341,7 @@ namespace DarkLegion.Core
             ["F14"] = new[] { "triggerEvent", "targetScope" },
             ["F15"] = new[] { "triggerEvent", "targetScope", "entityCombatLimit", "successRule" },
             ["F18"] = new[] { "triggerEvent", "targetScope", "entityCombatLimit", "successRule", "limitShareKey" },
+            ["F21"] = new[] { "triggerEvent", "targetScope", "originalCardCombatLimit", "successRule" },
         };
 
         private sealed class MonsterFamilyShape
@@ -374,9 +378,17 @@ namespace DarkLegion.Core
                 Operations = new[] { "AllyAtkAdd", "Shield" },
                 StepFields = new[] { new[] { "op", "to", "amount", "duration" }, new[] { "op", "to", "amount" } },
             },
+            // RD-18 §6.9 D-1·FIX-02·03 (IMP-040D): EFF.MON.HOL.TP01.B 발키리 부활 지원 묶음 전용. 원본 카드 한도 3 + 결과 개체당 최대 1회(OncePerEntity).
+            ["F21"] = new MonsterFamilyShape
+            {
+                Trigger = "OtherAllyRevived", Scope = "RevivedAlly", SuccessRule = "BundleTargetBuffed", Limit = "OncePerEntity", To = "RevivedAlly",
+                BranchFields = new[] { "target", "when", "limit", "steps" },
+                Operations = new[] { "AllyAtkAdd", "Shield" },
+                StepFields = new[] { new[] { "op", "to", "amount", "duration" }, new[] { "op", "to", "amount" } },
+            },
         };
 
-        // RD-15 R3-C 공식 수치: 단계별 amount, F15 entityCombatLimit, F14 상태
+        // RD-15 공식 수치: 단계별 amount, 전투 한도(F15·F18 entityCombatLimit / F21 originalCardCombatLimit), F14 상태
         private static readonly Dictionary<string, (long[] amounts, int? entityLimit, string statusId)> OfficialMonsterComposites =
             new Dictionary<string, (long[], int?, string)>(StringComparer.Ordinal)
             {
@@ -385,14 +397,18 @@ namespace DarkLegion.Core
                 // RD-15 R3-D (IMP-040C D-5): 숲의 군주 ATK +2·Shield 3, 고대 늑대신 ATK +2·Shield 5, 합산 개체당 3회
                 ["EFF.MON.BEA.TP01"] = (new long[] { 2, 3 }, 3, null),
                 ["EFF.MON.BEA.EV05"] = (new long[] { 2, 5 }, 3, null),
+                // RD-15 R3-E (IMP-040D D-1): 발키리 ATK +2·Shield 3, 원본 카드당 3회
+                ["EFF.MON.HOL.TP01.B"] = (new long[] { 2, 3 }, 3, null),
             };
 
-        /// <summary>RD-18 §6.5 F14 분출 순차 효과·F15 융합 결과 강화 묶음 (FIX-03·FIX-04), §6.7 F18 진화 아군 강화 묶음 (IMP-040C D-5). Python validate_monster_family와 같은 판정.</summary>
+        /// <summary>RD-18 §6.5 F14·F15, §6.7 F18, §6.9 F21 검증. Python validate_monster_family와 같은 판정.</summary>
         private static void ValidateMonsterFamily(string id, string family, DataRow row, IReadOnlyList<object> branches,
             List<(string, string, StaticContentKind)> refs, Action<string, string> error)
         {
             var shape = MonsterFamilyShapes[family];
             OfficialMonsterComposites.TryGetValue(id, out var official);
+            if (family == "F21" && id != "EFF.MON.HOL.TP01.B")
+                error("branches", "F21(RevivedAllyBundle)은 공식 효과 'EFF.MON.HOL.TP01.B' 전용입니다 (RD-18 §6.9 FIX-02).");
             if (!(row.TryGetRaw("triggerEvent", out object trigger) && trigger as string == shape.Trigger))
                 error("triggerEvent", $"{family}는 triggerEvent {shape.Trigger}가 필요합니다.");
             if (!(row.TryGetRaw("targetScope", out object scope) && scope as string == shape.Scope))
@@ -403,6 +419,15 @@ namespace DarkLegion.Core
                     error("entityCombatLimit", "1 이상 정수 entityCombatLimit가 필요합니다.");
                 else if (official.entityLimit.HasValue && count != official.entityLimit.Value)
                     error("entityCombatLimit", $"공식 수치 {official.entityLimit.Value}와 다릅니다 (RD-15 R3-C).");
+                if (!(row.TryGetRaw("successRule", out object rule) && rule as string == shape.SuccessRule))
+                    error("successRule", $"successRule {shape.SuccessRule}가 필요합니다.");
+            }
+            else if (family == "F21")
+            {
+                if (!(row.TryGetRaw("originalCardCombatLimit", out object limit) && MonsterTraitSchema.TryInt(limit, out int count) && count >= 1))
+                    error("originalCardCombatLimit", "1 이상 정수 originalCardCombatLimit가 필요합니다 (RD-18 §6.9 D-1).");
+                else if (official.entityLimit.HasValue && count != official.entityLimit.Value)
+                    error("originalCardCombatLimit", $"공식 수치 {official.entityLimit.Value}와 다릅니다 (RD-15 R3-E).");
                 if (!(row.TryGetRaw("successRule", out object rule) && rule as string == shape.SuccessRule))
                     error("successRule", $"successRule {shape.SuccessRule}가 필요합니다.");
             }

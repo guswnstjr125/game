@@ -262,13 +262,13 @@ namespace DarkLegion.Tests.EditMode
                 alone.PendingExternalReferences.GroupBy(p => p.OwnerDomain).ToDictionary(g => g.Key, g => g.Count()));
 
             var full = ValidateAll();
-            Assert.AreEqual(10, AllSheets().Count);
+            Assert.AreEqual(11, AllSheets().Count);
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
-            // 기준 2건(HOL 시작 몬스터 1 + CUR_001 1) + HOL 신규 몬스터 18건 = 20건
-            CollectionAssert.AreEquivalent(new[] { "cards-common.xlsx" }.Concat(Enumerable.Repeat("monsters-hol.xlsx", 19)),
+            // IMP-040D: 기존 20건 중 HOL 몬스터 19건 전량 해소 → CUR_001(cards-common.xlsx) 1건만 잔여
+            CollectionAssert.AreEquivalent(new[] { "cards-common.xlsx" },
                 full.PendingExternalReferences.Select(p => p.OwnerDomain));
-            // 기준 639 + classId 34 + SS01 1 + statusId 3 + 내부 50 = 727
-            Assert.AreEqual(639 + 34 + 1 + 3 + 50, full.ResolvedInternalReferenceCount);
+            // IMP-040D: 기준 727 + HOL 몬스터 해소 19 + classId 19 + statusId 2 + 내부 16 = 783
+            Assert.AreEqual(727 + 19 + 19 + 2 + 16, full.ResolvedInternalReferenceCount);
         }
 
         // ---------- 3. 거부 사례 (staging, Python REJECTIONS와 같은 표) ----------

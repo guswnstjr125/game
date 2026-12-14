@@ -352,6 +352,8 @@ COMPOSITE_CLASS_FAMILIES = {
     # RD-18 §6.8 (IMP-039D 사용자 A안 승인 D-2·D-3): HOL 스킬 전용 F19 다중 대상 회복, F20 부활
     "SelectedHealableAllies": "F19",
     "SelectedReviveCandidate": "F20",
+    # RD-18 §6.9 (IMP-040D 사용자 A안 승인 D-1): 몬스터 특성 전용 F21 부활 아군 지원 묶음 (EFF.MON.HOL.TP01.B 전용)
+    "RevivedAllyBundle": "F21",
 }
 F7_EXHAUST_LIMIT_OMITTED_IDS = {"EFF.BEA.GK08"}
 # RD-15 R3-D·RD-18 §6.2·§6.4·§6.6 (IMP-039C PM-FIX-01): 공식 BEA 복합 효과 ID별 승인 패밀리와 형태 서명.
@@ -373,14 +375,16 @@ EXHAUST_REQUIRED_EFFECT_IDS = {
 ALL_EFFECT_REFERENCE_TABLES = (
     "CardDef", "AllyMonsterDef", "RelicDef", "NodeBuffDef", "FloorEffectDef", "EnemyDef", "BossPatternDef",
 )
-MONSTER_COMPOSITE_FAMILIES = ("F14", "F15", "F18")
+MONSTER_COMPOSITE_FAMILIES = ("F14", "F15", "F18", "F21")
 MONSTER_FAMILY_ROOT_FIELDS = {"F14": {"triggerEvent", "targetScope"},
                               "F15": {"triggerEvent", "targetScope", "entityCombatLimit", "successRule"},
-                              "F18": {"triggerEvent", "targetScope", "entityCombatLimit", "successRule", "limitShareKey"}}
-# RD-18 §6.5·§6.7 FIX-04: 공식 몬스터 복합 특성 ID별 승인 패밀리 (C# CompositeEffectSchema.OfficialMonsterFamilies와 같다)
+                              "F18": {"triggerEvent", "targetScope", "entityCombatLimit", "successRule", "limitShareKey"},
+                              "F21": {"triggerEvent", "targetScope", "originalCardCombatLimit", "successRule"}}
+# RD-18 §6.5·§6.7·§6.9 FIX-02·FIX-04: 공식 몬스터 복합 특성 ID별 승인 패밀리 (C# CompositeEffectSchema.OfficialMonsterFamilies와 같다)
 OFFICIAL_MONSTER_FAMILIES = {"EFF.MON.ELE.FS07": "F14", "EFF.MON.ELE.TP03.B": "F15",
-                             "EFF.MON.BEA.TP01": "F18", "EFF.MON.BEA.EV05": "F18"}
-# RD-18 §6.5: 분기 1개, when {}, 단계 수·순서·대상·필드 고정 (C# CompositeEffectSchema.MonsterFamilyShapes와 같다)
+                             "EFF.MON.BEA.TP01": "F18", "EFF.MON.BEA.EV05": "F18",
+                             "EFF.MON.HOL.TP01.B": "F21"}
+# RD-18 §6.5·§6.7·§6.9: 분기 1개, when {}, 단계 수·순서·대상·필드 고정 (C# CompositeEffectSchema.MonsterFamilyShapes와 같다)
 MONSTER_FAMILY_SHAPES = {
     "F14": {"trigger": "OnSummon", "scope": "EnemyOne", "success": None, "limit": None, "to": "SelectedEnemy",
             "branch_fields": {"target", "when", "steps"}, "ops": ["Damage", "ApplyStatus"],
@@ -393,14 +397,20 @@ MONSTER_FAMILY_SHAPES = {
     "F18": {"trigger": "OtherAllyEvolved", "scope": "EvolvedAlly", "success": "BundleTargetBuffed", "limit": None,
             "to": "EvolvedAlly", "branch_fields": {"target", "when", "steps"}, "ops": ["AllyAtkAdd", "Shield"],
             "step_fields": [{"op", "to", "amount", "duration"}, {"op", "to", "amount"}]},
+    # RD-18 §6.9 D-1·FIX-02·03 (IMP-040D): EFF.MON.HOL.TP01.B 발키리 부활 지원 묶음 전용
+    "F21": {"trigger": "OtherAllyRevived", "scope": "RevivedAlly", "success": "BundleTargetBuffed", "limit": "OncePerEntity",
+            "to": "RevivedAlly", "branch_fields": {"target", "when", "limit", "steps"}, "ops": ["AllyAtkAdd", "Shield"],
+            "step_fields": [{"op", "to", "amount", "duration"}, {"op", "to", "amount"}]},
 }
-# RD-15 R3-C 공식 수치: 단계별 amount, F15 entityCombatLimit, F14 상태
+# RD-15 공식 수치: 단계별 amount, 전투 한도(F15·F18 entityCombatLimit / F21 originalCardCombatLimit), F14 상태
 OFFICIAL_MONSTER_COMPOSITES = {
     "EFF.MON.ELE.FS07": ([6, 3], None, "STATUS_BURN"),
     "EFF.MON.ELE.TP03.B": ([3, 2, 5], 2, None),
     # RD-15 R3-D (IMP-040C D-5): 숲의 군주 ATK +2·Shield 3, 고대 늑대신 ATK +2·Shield 5, 합산 개체당 3회
     "EFF.MON.BEA.TP01": ([2, 3], 3, None),
     "EFF.MON.BEA.EV05": ([2, 5], 3, None),
+    # RD-15 R3-E (IMP-040D D-1): 발키리 ATK +2·Shield 3, 원본 카드당 3회
+    "EFF.MON.HOL.TP01.B": ([2, 3], 3, None),
 }
 COMPOSITE_FAMILY_OPS = {"F6": ["ApplyStatus"], "F7": ["MoveToHand"], "F8": ["CreateToken"], "F9": ["AllyAtkAdd"]}
 COMPOSITE_LOCKED_COUNTS = ("One", "TwoOrMore")
@@ -567,10 +577,11 @@ def composite_family(branches) -> str | None:
 
 
 def validate_monster_family(family, row, branches):
-    """RD-18 §6.5 F14 분출 순차 효과·F15 융합 결과 강화 묶음 (FIX-03·FIX-04), §6.7 F18 진화 아군 강화 묶음 (IMP-040C D-5).
-    C# ValidateMonsterFamily와 같은 판정."""
+    """RD-18 §6.5 F14·F15, §6.7 F18, §6.9 F21 검증. C# ValidateMonsterFamily와 같은 판정."""
     shape = MONSTER_FAMILY_SHAPES[family]
     amounts, entity_limit, official_status = OFFICIAL_MONSTER_COMPOSITES.get(row.get("id"), (None, None, None))
+    if family == "F21" and row.get("id") != "EFF.MON.HOL.TP01.B":
+        yield "branches", "F21(RevivedAllyBundle)은 공식 효과 'EFF.MON.HOL.TP01.B' 전용입니다 (RD-18 §6.9 FIX-02)."
     if row.get("triggerEvent") != shape["trigger"]:
         yield "triggerEvent", f"{family}는 triggerEvent {shape['trigger']}가 필요합니다."
     if row.get("targetScope") != shape["scope"]:
@@ -581,6 +592,14 @@ def validate_monster_family(family, row, branches):
             yield "entityCombatLimit", "1 이상 정수 entityCombatLimit가 필요합니다."
         elif entity_limit is not None and limit != entity_limit:
             yield "entityCombatLimit", f"공식 수치 {entity_limit}와 다릅니다 (RD-15 R3-C)."
+        if row.get("successRule") != shape["success"]:
+            yield "successRule", f"successRule {shape['success']}가 필요합니다."
+    elif family == "F21":
+        limit = row.get("originalCardCombatLimit")
+        if type(limit) is not int or limit < 1:
+            yield "originalCardCombatLimit", "1 이상 정수 originalCardCombatLimit가 필요합니다 (RD-18 §6.9 D-1)."
+        elif entity_limit is not None and limit != entity_limit:
+            yield "originalCardCombatLimit", f"공식 수치 {entity_limit}와 다릅니다 (RD-15 R3-E)."
         if row.get("successRule") != shape["success"]:
             yield "successRule", f"successRule {shape['success']}가 필요합니다."
     if len(branches) != 1:
@@ -1490,10 +1509,13 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
         # RD-18 §6.7 (IMP-040C FIX-01·03·05): 공식 BEA 몬스터 특성 형태와 공유 키 (복합 효과 포함)
         for field, message in bea_effect_contract_errors(rec_id, row):
             errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
+        # RD-18 §6.9 (IMP-040D FIX-01·02·04·06·D-3): 공식 HOL 몬스터 특성 16종 고정 검증 및 부활 이벤트 트리거 HOL 소유 제한
+        for field, message in hol_monster_effect_contract_errors(rec_id, row):
+            errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
         # RD-18 §6.8 (IMP-039D FIX-01~04): 공식 HOL 효과 16종 고정 검증 (단일·복합 포함)
         for field, message in hol_effect_contract_errors(rec_id, row):
             errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
-        if kind == "Composite" or "branches" in row or rec_id in OFFICIAL_BEA_SHAPES:
+        if kind == "Composite" or "branches" in row or rec_id in OFFICIAL_BEA_SHAPES or rec_id in OFFICIAL_MONSTER_FAMILIES:
             for field, message in validate_composite(row):
                 errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
             if kind == "Composite":
@@ -2089,6 +2111,51 @@ def monster_attribute_errors(mid: str, row: dict):
                 yield "effectId", f"공식 특성 목록은 effectIds [{', '.join(traits)}]입니다 (RD-18 §6.7 FIX-05)."
             if row.get("effectIds") != traits:
                 yield "effectIds", f"공식 특성 목록은 [{', '.join(traits)}]입니다 (ATK 증가 → 추가 공격 순서, RD-18 §6.7 FIX-05)."
+    # IMP-040D FIX-01: 공식 HOL 몬스터 19종의 이름·종류·클래스·HP/ATK/DEF·도발·특성 목록·허용 필드 고정 (RD-15 R3-A·R3-E, RD-21 PACKAGE-02)
+    if mid.startswith(HOL_MONSTER_PREFIX):
+        hol_code = mid[len(HOL_MONSTER_PREFIX):]
+        if hol_code not in OFFICIAL_HOL_MONSTERS:
+            yield "id", "공식 HOL 몬스터 19종에 등록되지 않은 ID입니다 (RD-18 §6.9 FIX-01)."
+        else:
+            name, hp, atk, df, taunt, traits = OFFICIAL_HOL_MONSTERS[hol_code]
+            if row.get("displayName") != name:
+                yield "displayName", f"공식 HOL 몬스터 '{mid}'의 displayName은 '{name}'여야 합니다 (RD-18 §6.9 FIX-01)."
+            if row.get("kind") != "Normal":
+                yield "kind", f"공식 HOL 몬스터 '{mid}'의 kind는 Normal이어야 합니다 (RD-18 §6.9 FIX-01)."
+            if row.get("classId") != "CLASS.HOL":
+                yield "classId", f"공식 HOL 몬스터 '{mid}'의 classId는 CLASS.HOL이어야 합니다 (RD-18 §6.9 FIX-01)."
+            if row.get("hp") != hp:
+                yield "hp", f"공식 HOL 몬스터 '{mid}'의 hp는 {hp}여야 합니다 (RD-15 R3-E·RD-21 PACKAGE-02, FIX-01)."
+            if row.get("atk") != atk:
+                yield "atk", f"공식 HOL 몬스터 '{mid}'의 atk는 {atk}여야 합니다 (RD-15 R3-E, FIX-01)."
+            if row.get("def") != df:
+                yield "def", f"공식 HOL 몬스터 '{mid}'의 def는 {df}여야 합니다 (RD-15 R3-E, FIX-01)."
+            if "taunt" in row and not taunt:
+                yield "taunt", "이 공식 HOL 몬스터는 도발이 없습니다 (RD-15 R3-E, FIX-01)."
+            elif "taunt" not in row and taunt:
+                yield "taunt", "공식 방어형 도발 Defensive가 필요합니다 (RD-15 R3-E, FIX-01)."
+            allowed = {"id", "displayName", "kind", "classId", "hp", "atk", "def"}
+            if taunt:
+                allowed.add("taunt")
+            if not traits:
+                for field in ("effectId", "effectIds"):
+                    if field in row:
+                        yield field, "특성 없는 공식 HOL 몬스터는 효과를 참조할 수 없습니다 (RD-18 §6.9 FIX-01)."
+            elif len(traits) == 1:
+                allowed.add("effectId")
+                if "effectIds" in row:
+                    yield "effectIds", f"공식 특성은 effectId {traits[0]} 하나입니다 (RD-18 §6.9 FIX-01)."
+                if row.get("effectId") != traits[0]:
+                    yield "effectId", f"공식 특성은 {traits[0]}입니다 (RD-18 §6.9 FIX-01)."
+            else:
+                allowed.add("effectIds")
+                if "effectId" in row:
+                    yield "effectId", f"공식 특성 목록은 effectIds [{', '.join(traits)}]입니다 (RD-18 §6.9 FIX-01)."
+                if row.get("effectIds") != traits:
+                    yield "effectIds", f"공식 특성 목록은 [{', '.join(traits)}]입니다 (RD-18 §6.9 FIX-01)."
+            for extra in sorted(set(row) - allowed):
+                if extra not in ("taunt", "effectId", "effectIds"):
+                    yield extra, f"공식 HOL 몬스터 '{mid}'에 승인되지 않은 필드입니다 (RD-18 §6.9 FIX-01)."
 
 
 def validate_element_forms(table_rows: dict, errors: list[str]) -> None:
@@ -2427,6 +2494,106 @@ def fusion_recipe_relation_errors(row: dict, monster_kind):
             yield field, "융합 결과 몬스터는 융합 재료가 될 수 없습니다 (RD-18 §16.2)."
 
 
+# ---------- RD-18 §6.9 (IMP-040D 사용자 A안 승인 D-1~D-3, FIX-01~07): HOL 몬스터·효과·부활 이벤트 트리거 ----------
+HOL_MONSTER_PREFIX = "RD15_M_HOL_"
+HOL_EFFECT_PREFIX = "EFF.MON.HOL."
+HOL_MONSTER_DOMAIN = "monsters-hol.xlsx"
+VALKYRIE_MONSTER_ID = "RD15_M_HOL_TP01"
+VALKYRIE_BUNDLE_EFFECT_ID = "EFF.MON.HOL.TP01.B"
+REVIVE_TRIGGER_EVENTS = {"OnSelfRevived", "OtherAllyRevived", "OnSummonOrSelfRevived"}
+
+
+def is_revive_trigger_effect(row: dict) -> bool:
+    return isinstance(row.get("triggerEvent"), str) and row["triggerEvent"] in REVIVE_TRIGGER_EVENTS
+
+
+OFFICIAL_HOL_MONSTERS = {
+    "SM01": ("견습 기사", 6, 2, 0, False, []),
+    "NM01": ("이단 심판관", 6, 4, 0, False, []),
+    "NM02": ("철퇴병", 7, 3, 0, False, []),
+    "NM03": ("고위 심판관", 7, 6, 0, False, []),
+    "NM04": ("빛의 창병", 9, 5, 0, False, []),
+    "NM05": ("방패병", 9, 2, 2, True, []),
+    "NM06": ("신성한 수도사", 5, 2, 1, False, [HOL_EFFECT_PREFIX + "NM06"]),
+    "NM07": ("견습 사제", 5, 2, 0, False, [HOL_EFFECT_PREFIX + "NM07"]),
+    "NM08": ("분향의 시종", 6, 2, 0, False, [HOL_EFFECT_PREFIX + "NM08"]),
+    "NM09": ("구원자", 8, 3, 1, False, [HOL_EFFECT_PREFIX + "NM09"]),
+    "NM10": ("성소 수호자", 8, 3, 1, False, [HOL_EFFECT_PREFIX + "NM10"]),
+    "NM11": ("축복받은 성기사", 7, 5, 0, False, [HOL_EFFECT_PREFIX + "NM11"]),
+    "NM12": ("성소 종지기", 6, 2, 0, False, [HOL_EFFECT_PREFIX + "NM12"]),
+    "NM13": ("전장의 부제", 8, 4, 0, False, [HOL_EFFECT_PREFIX + "NM13"]),
+    "NM14": ("순례의 수문장", 10, 2, 1, True, [HOL_EFFECT_PREFIX + "NM14"]),
+    "NM15": ("서임 기사", 8, 4, 0, False, [HOL_EFFECT_PREFIX + "NM15"]),
+    "TP01": ("발키리", 12, 8, 1, False, [HOL_EFFECT_PREFIX + "TP01.A", HOL_EFFECT_PREFIX + "TP01.B"]),
+    "TP02": ("대천사", 14, 5, 2, False, [HOL_EFFECT_PREFIX + "TP02.A", HOL_EFFECT_PREFIX + "TP02.B"]),
+    "TP03": ("성역 기사", 15, 6, 1, True, [HOL_EFFECT_PREFIX + "TP03.A", HOL_EFFECT_PREFIX + "TP03.B"]),
+}
+
+OFFICIAL_HOL_MONSTER_EFFECTS = {
+    HOL_EFFECT_PREFIX + "NM06": {"kind": "Heal", "applicationMode": "Grant", "amount": 2,
+                                 "triggerEvent": "OnSummon", "targetScope": "OptionalSelectedOtherHealableAlly"},
+    HOL_EFFECT_PREFIX + "NM07": {"kind": "Heal", "applicationMode": "Grant", "amount": 2,
+                                 "triggerEvent": "PlayerTurnStart", "targetScope": "MostDamagedOtherHealableAllyTieByOrder",
+                                 "entityCombatLimit": 2, "successRule": "ActualHealAtLeastOne"},
+    HOL_EFFECT_PREFIX + "NM08": {"kind": "RemoveStatus", "applicationMode": "Grant",
+                                 "triggerEvent": "OnSummon", "targetScope": "OptionalSelectedOtherPoisonedAlly",
+                                 "sourceFilter": "RemoveAllStacks", "statusId": "STATUS_POISON"},
+    HOL_EFFECT_PREFIX + "NM09": {"kind": "Heal", "applicationMode": "Grant", "amount": 4,
+                                 "triggerEvent": "OnSummon", "targetScope": "OptionalSelectedOtherHealableAlly"},
+    HOL_EFFECT_PREFIX + "NM10": {"kind": "Shield", "applicationMode": "Grant", "amount": 5,
+                                 "triggerEvent": "OnSelfRevived", "targetScope": "Self", "sourceFilter": "ShieldAbsorbAndExpire"},
+    HOL_EFFECT_PREFIX + "NM11": {"kind": "ApplyStatus", "applicationMode": "Grant", "amount": 1,
+                                 "triggerEvent": "OnSelfRevived", "targetScope": "AllEnemyMonsters", "statusId": "STATUS_WEAK"},
+    HOL_EFFECT_PREFIX + "NM12": {"kind": "Shield", "applicationMode": "Grant", "amount": 3,
+                                 "triggerEvent": "OtherAllyRevived", "targetScope": "RevivedAlly", "sourceFilter": "ShieldAbsorbAndExpire",
+                                 "limitScope": "Round", "limitCount": 1, "successRule": "ActualShieldGainAtLeastOne"},
+    HOL_EFFECT_PREFIX + "NM13": {"kind": "Damage", "applicationMode": "Grant", "amount": 3,
+                                 "triggerEvent": "OtherAllyRevived", "targetScope": "EarliestLivingEnemy", "sourceFilter": "SkillDamageFormula",
+                                 "limitScope": "Round", "limitCount": 1, "successRule": "DamageEventRecorded"},
+    HOL_EFFECT_PREFIX + "NM14": {"kind": "Shield", "applicationMode": "Grant", "amount": 4,
+                                 "triggerEvent": "OnSelfRevived", "targetScope": "Self", "sourceFilter": "ShieldAbsorbAndExpire"},
+    HOL_EFFECT_PREFIX + "NM15": {"kind": "Heal", "applicationMode": "Grant", "amount": 4,
+                                 "triggerEvent": "OnSelfRevived", "targetScope": "MostDamagedOtherHealableAllyTieByOrder"},
+    HOL_EFFECT_PREFIX + "TP01.A": {"kind": "Heal", "applicationMode": "Grant", "amount": 3,
+                                   "triggerEvent": "OnSelfRevived", "targetScope": "OtherLivingAllyMonsters",
+                                   "originalCardCombatLimit": 1, "successRule": "AnyTargetActualHealAtLeastOne"},
+    HOL_EFFECT_PREFIX + "TP01.B": {"kind": "Composite",
+                                   "triggerEvent": "OtherAllyRevived", "targetScope": "RevivedAlly",
+                                   "originalCardCombatLimit": 3, "successRule": "BundleTargetBuffed"},
+    HOL_EFFECT_PREFIX + "TP02.A": {"kind": "Heal", "applicationMode": "Grant", "amount": 3,
+                                   "triggerEvent": "OnSummon", "targetScope": "OtherLivingAllyMonsters",
+                                   "originalCardCombatLimit": 1, "successRule": "AnyTargetActualHealAtLeastOne"},
+    HOL_EFFECT_PREFIX + "TP02.B": {"kind": "Heal", "applicationMode": "Grant", "amount": 4,
+                                   "triggerEvent": "PlayerTurnStart", "targetScope": "MostDamagedOtherHealableAllyTieByOrder",
+                                   "originalCardCombatLimit": 3, "successRule": "ActualHealAtLeastOne"},
+    HOL_EFFECT_PREFIX + "TP03.A": {"kind": "Shield", "applicationMode": "Grant", "amount": 5,
+                                   "triggerEvent": "OnSummonOrSelfRevived", "targetScope": "Self", "sourceFilter": "ShieldAbsorbAndExpire",
+                                   "originalCardCombatLimit": 2, "successRule": "ActualShieldGainAtLeastOne"},
+    HOL_EFFECT_PREFIX + "TP03.B": {"kind": "Shield", "applicationMode": "Grant", "amount": 3,
+                                   "triggerEvent": "OtherAllyActualHealed", "targetScope": "Self", "sourceFilter": "OtherAllyPositiveHealNotRevive",
+                                   "limitScope": "Round", "limitCount": 1, "originalCardCombatLimit": 3, "successRule": "ActualShieldGainAtLeastOne"},
+}
+
+
+def hol_monster_effect_contract_errors(eid: str, row: dict):
+    """IMP-040D FIX-01·02·04·06·D-3 (RD-18 §6.9). C# MonsterTraitSchema.ValidateHolEffectContract와 같은 판정."""
+    if is_revive_trigger_effect(row) and resolve_row_owner("EffectDef", eid) != HOL_MONSTER_DOMAIN:
+        yield "triggerEvent", (
+            "부활 이벤트 수신 트리거(OnSelfRevived/OtherAllyRevived/OnSummonOrSelfRevived)는 "
+            "CLASS.HOL 소유 아군 몬스터 효과(monsters-hol.xlsx)만 사용할 수 있습니다 (RD08-R06, RD-08 §4.3 G2)."
+        )
+    spec = OFFICIAL_HOL_MONSTER_EFFECTS.get(eid)
+    if spec is None:
+        if eid.startswith(HOL_EFFECT_PREFIX):
+            yield "id", "공식 HOL 몬스터 특성 16종에 등록되지 않은 ID입니다 (RD-18 §6.9 FIX-01)."
+        return
+    for field, expected in spec.items():
+        if field not in row or not _same_scalar(row[field], expected):
+            yield field, f"공식 HOL 몬스터 특성 '{eid}'의 {field}는 {expected}여야 합니다 (RD-15 R3-E, RD-18 §6.9 FIX-01)."
+    for field in sorted(k for k in row if k not in ("id", "displayName", "branches") and k not in spec):
+        yield field, f"공식 HOL 몬스터 특성 '{eid}'에 승인되지 않은 필드입니다 (RD-18 §6.9 FIX-01)."
+
+
 def validate_monster_traits(table_rows: dict, errors: list[str], loaded_domains: set[str]) -> None:
     """선택 희생 범위, 몬스터 도메인 효과의 참조 위치·권한·단일 참조, 비례 피해·전투 상한 위치 (RD-18 §6.3)."""
     cards = table_rows.get("CardDef", {})
@@ -2498,11 +2665,18 @@ def validate_monster_traits(table_rows: dict, errors: list[str], loaded_domains:
                     for ability in effect_abilities(effects[eid][1]):
                         if class_id not in ABILITY_CLASSES[ability]:
                             errors.append(f"{where}: '{eid}'의 전용 능력 {ability}는 {'/'.join(ABILITY_CLASSES[ability])} 아군만 가질 수 있습니다 (RD-08 §4.1).")
-            elif is_monster_domain(owner):
-                linked = (pos == "follow" and src_row.get("kind") == "Monster"
-                          and resolve_row_owner("AllyMonsterDef", src_row.get("monsterId") or "") == owner)
-                if not linked:
-                    errors.append(f"{where}: 몬스터 도메인 효과 '{eid}'는 그 도메인 몬스터 소환 카드의 Sacrifice 뒤에서만 참조할 수 있습니다.")
+                    if is_revive_trigger_effect(effects[eid][1]) and class_id != "CLASS.HOL":
+                        errors.append(f"{where}: 부활 이벤트 수신 트리거 효과 '{eid}'는 CLASS.HOL 아군 몬스터만 참조할 수 있습니다 (RD08-R06, RD-08 §4.3 G2).")
+                    if eid == VALKYRIE_BUNDLE_EFFECT_ID and src_id != VALKYRIE_MONSTER_ID:
+                        errors.append(f"{where}: F21 효과 '{VALKYRIE_BUNDLE_EFFECT_ID}'는 공식 발키리({VALKYRIE_MONSTER_ID})만 참조할 수 있습니다 (RD-18 §6.9 FIX-02).")
+            else:
+                if is_monster_domain(owner):
+                    linked = (pos == "follow" and src_row.get("kind") == "Monster"
+                              and resolve_row_owner("AllyMonsterDef", src_row.get("monsterId") or "") == owner)
+                    if not linked:
+                        errors.append(f"{where}: 몬스터 도메인 효과 '{eid}'는 그 도메인 몬스터 소환 카드의 Sacrifice 뒤에서만 참조할 수 있습니다.")
+                if eid in effects and is_revive_trigger_effect(effects[eid][1]):
+                    errors.append(f"{where}: 부활 이벤트 수신 트리거 효과 '{eid}'는 CLASS.HOL 아군 몬스터만 참조할 수 있습니다 (RD08-R06, RD-08 §4.3 G2).")
         if eid in effects and is_monster_only_effect(effects[eid][1]):
             for table, src_id, field, pos in found:
                 src_dom, src_row = (monsters if table == "AllyMonsterDef" else cards)[src_id]
@@ -2529,14 +2703,29 @@ def validate_monster_traits(table_rows: dict, errors: list[str], loaded_domains:
         if "entityCombatLimit" in row and (not is_monster_domain(owner) or any(pos != "monster" for *_, pos in found)):
             errors.append(f"{dom}/EffectDef/{eid}.entityCombatLimit: 아군 몬스터가 참조하는 특성 효과만 가질 수 있습니다.")
 
-    # FIX-05 (PM-FIX-01): 유물·노드 버프의 effectId가 몬스터 특성 전용 효과를 참조하면 참조 위치 제한으로 거부한다.
-    for table in ("RelicDef", "NodeBuffDef"):
+    # FIX-05 (IMP-040B PM-FIX-01 · IMP-040D D-3): 7개 공식 효과 참조 테이블 중 비몬스터·비카드 5개 테이블에서
+    # 몬스터 전용 효과(entityCombatLimit 포함)·몬스터 도메인(EFF.MON.*)·부활 이벤트 수신 트리거 참조를 전면 거부한다.
+    for table in ("RelicDef", "NodeBuffDef", "FloorEffectDef", "EnemyDef", "BossPatternDef"):
         for src_id, (src_dom, src_row) in table_rows.get(table, {}).items():
             eid = src_row.get("effectId")
-            if isinstance(eid, str) and eid in effects and is_monster_only_effect(effects[eid][1]):
+            if not isinstance(eid, str) or not eid.strip():
+                continue
+            owner = resolve_row_owner("EffectDef", eid)
+            has_eff = eid in effects
+            if has_eff and (is_monster_only_effect(effects[eid][1]) or "entityCombatLimit" in effects[eid][1]):
                 errors.append(
                     f"{src_dom}/{table}/{src_id}.effectId: 몬스터 특성 전용 효과 '{eid}'는 같은 클래스 몬스터 도메인의 아군 몬스터만 "
-                    "참조할 수 있습니다 (RD-18 §6.3·§6.5 FIX-05)."
+                    "참조할 수 있습니다 (RD-18 §6.3·§6.5·§6.9 FIX-05)."
+                )
+            elif is_monster_domain(owner):
+                errors.append(
+                    f"{src_dom}/{table}/{src_id}.effectId: 몬스터 도메인 효과 '{eid}'는 아군 몬스터(또는 소환 카드의 Sacrifice 뒤)만 "
+                    "참조할 수 있습니다 (RD-18 §6.3·§6.9 FIX-05)."
+                )
+            if has_eff and is_revive_trigger_effect(effects[eid][1]):
+                errors.append(
+                    f"{src_dom}/{table}/{src_id}.effectId: 부활 이벤트 수신 트리거 효과 '{eid}'는 CLASS.HOL 아군 몬스터만 "
+                    "참조할 수 있습니다 (RD08-R06, RD-08 §4.3 G2)."
                 )
 
 

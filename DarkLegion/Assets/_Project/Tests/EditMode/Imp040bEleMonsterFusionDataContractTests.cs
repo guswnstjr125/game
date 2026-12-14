@@ -341,11 +341,9 @@ namespace DarkLegion.Tests.EditMode
                 .OrderBy(f => f, StringComparer.Ordinal).Select(f => Document(f)).ToArray();
             var result = CatalogStagingValidator.Validate(docs, Registry());
             Assert.IsTrue(result.IsValid, Dump(result.Errors));
-            // 전체 staging: IMP-040C 시점 2건 + IMP-039D(cards-hol.xlsx) monsterId 18건 = 20건.
-            // relics.xlsx의 curseCardId(cards-common) 1건을 뺀 19건(monsters-hol 19)이 남는다. monsters-ele 보류는 0건이다.
-            var expectedOwners = Enumerable.Repeat("monsters-hol.xlsx", 19).ToArray();
-            CollectionAssert.AreEquivalent(expectedOwners,
-                result.PendingExternalReferences.Select(p => p.OwnerDomain));
+            // 전체 staging: IMP-039D 시점 20건에서 IMP-040D(monsters-hol.xlsx)로 HOL 몬스터 19건 전량 해소 → relics.xlsx의 CUR_001 1건만 남는다.
+            // relics.xlsx 제외 조합이므로 잔여 보류는 0건이다. monsters-ele 보류는 0건이다.
+            CollectionAssert.IsEmpty(result.PendingExternalReferences);
         }
 
         // ---------- 거부 사례 (Python EleMonsterMutationTests와 같은 표) ----------

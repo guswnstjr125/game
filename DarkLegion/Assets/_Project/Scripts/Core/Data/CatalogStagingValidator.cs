@@ -574,7 +574,8 @@ namespace DarkLegion.Core
                     : new Dictionary<string, DataRow>(StringComparer.Ordinal);
             MonsterTraitSchema.Validate(RowsOf(SchemaTableNames.CardDef), RowsOf(SchemaTableNames.AllyMonsterDef), RowsOf(SchemaTableNames.EffectDef),
                 owner => MonsterTraitSchema.MonsterCardDomains.TryGetValue(owner, out string cardDomain) && seenDomainFiles.Contains(cardDomain), errors,
-                RowsOf(SchemaTableNames.RelicDef), RowsOf(SchemaTableNames.NodeBuffDef));
+                RowsOf(SchemaTableNames.RelicDef), RowsOf(SchemaTableNames.NodeBuffDef),
+                RowsOf(SchemaTableNames.FloorEffectDef), RowsOf(SchemaTableNames.EnemyDef), RowsOf(SchemaTableNames.BossPatternDef));
             // RD-18 §5 D1 (IMP-040B): 원소 변환 형태 카드의 몬스터 원소 = 시작 스킬 분기 원소 (카드·몬스터가 적재된 경우)
             MonsterTraitSchema.ValidateElementForms(RowsOf(SchemaTableNames.CardDef), RowsOf(SchemaTableNames.AllyMonsterDef), RowsOf(SchemaTableNames.EffectDef), errors);
             // RD-18 §6.7 (IMP-040C FIX-03·06): 진화 경로 간 관계·Evolution 몬스터 카드 금지·활성화 경로·공유 키 결합
@@ -600,6 +601,8 @@ namespace DarkLegion.Core
 
             // RD-18 §6.7 (IMP-040C FIX-01·03·05): 공식 BEA 몬스터 특성 형태와 공유 키 (복합 효과 포함)
             MonsterTraitSchema.ValidateBeaEffectContract(id, row, errors);
+            // RD-18 §6.9 (IMP-040D FIX-01·02·04·06·D-3): 공식 HOL 몬스터 특성 16종 고정 검증 및 부활 이벤트 트리거 HOL 소유 제한
+            MonsterTraitSchema.ValidateHolEffectContract(id, row, errors);
             // RD-18 §6.8 (IMP-039D D-1·FIX-01~04): SelectedHealableAlly Heal 전용 검사 및 공식 HOL 효과 16종 고정 검증
             CompositeEffectSchema.ValidateOfficialHolEffectContract(id, row, errors);
             foreach (var reference in CompositeEffectSchema.Validate(id, row, errors))

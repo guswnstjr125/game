@@ -179,10 +179,11 @@ namespace DarkLegion.Core
             ValidatePoolDefs(indexedTables[SchemaTableNames.PoolDef], tableKinds[SchemaTableNames.PoolDef], staticIndex, globalIdKinds, errors);
             ValidateEventDefs(indexedTables[SchemaTableNames.EventDef], tableKinds[SchemaTableNames.EventDef], staticIndex, globalIdKinds, errors);
             ValidateMapSlotTemplates(indexedTables[SchemaTableNames.MapSlotTemplate], tableKinds[SchemaTableNames.MapSlotTemplate], staticIndex, globalIdKinds, errors);
-            // RD-18 §6.3: 몬스터 특성·선택 희생 범위·비례 피해·전투 상한 (전체 카탈로그는 모든 도메인이 있으므로 미참조도 검사)
+            // RD-18 §6.3·§6.9: 몬스터 특성·선택 희생 범위·비례 피해·전투 상한·7테이블 차단 (전체 카탈로그는 모든 도메인이 있으므로 미참조도 검사)
             MonsterTraitSchema.Validate(indexedTables[SchemaTableNames.CardDef], indexedTables[SchemaTableNames.AllyMonsterDef],
                 indexedTables[SchemaTableNames.EffectDef], _ => true, errors,
-                indexedTables[SchemaTableNames.RelicDef], indexedTables[SchemaTableNames.NodeBuffDef]);
+                indexedTables[SchemaTableNames.RelicDef], indexedTables[SchemaTableNames.NodeBuffDef],
+                indexedTables[SchemaTableNames.FloorEffectDef], indexedTables[SchemaTableNames.EnemyDef], indexedTables[SchemaTableNames.BossPatternDef]);
             // RD-18 §5 D1 (IMP-040B): 원소 변환 형태 카드의 몬스터 원소 = 시작 스킬 분기 원소
             MonsterTraitSchema.ValidateElementForms(indexedTables[SchemaTableNames.CardDef], indexedTables[SchemaTableNames.AllyMonsterDef],
                 indexedTables[SchemaTableNames.EffectDef], errors);
@@ -307,6 +308,8 @@ namespace DarkLegion.Core
                 }
                 // RD-18 §6.7 (IMP-040C FIX-01·03·05): 공식 BEA 몬스터 특성 형태와 공유 키 (복합 효과 포함)
                 MonsterTraitSchema.ValidateBeaEffectContract(id, row, errors);
+                // RD-18 §6.9 (IMP-040D FIX-01·02·04·06·D-3): 공식 HOL 몬스터 특성 16종 고정 검증 및 부활 이벤트 트리거 HOL 소유 제한
+                MonsterTraitSchema.ValidateHolEffectContract(id, row, errors);
                 // RD-18 §6.8 (IMP-039D D-1·FIX-01~04): SelectedHealableAlly Heal 전용 검사 및 공식 HOL 효과 16종 고정 검증
                 CompositeEffectSchema.ValidateOfficialHolEffectContract(id, row, errors);
                 if (row.Str("kind") == "Composite") continue;
