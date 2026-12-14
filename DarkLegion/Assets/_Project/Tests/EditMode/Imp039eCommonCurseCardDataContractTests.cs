@@ -246,13 +246,13 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(7, byOwner["monsters-common.xlsx"]);
             Assert.AreEqual(8, byOwner["statuses-buffs.xlsx"]);
 
-            Assert.AreEqual(12, AllSheets().Count);
+            Assert.AreEqual(13, AllSheets().Count); // IMP-040E: monsters-common.xlsx 추가
             var full = ValidateAll();
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
-            CollectionAssert.AreEquivalent(MonsterCodes.Select(c => "RD15_M_" + c), full.PendingExternalReferences.Select(p => p.TargetId));
-            Assert.IsTrue(full.PendingExternalReferences.All(p => p.OwnerDomain == "monsters-common.xlsx"));
-            // 783 + CUR_001 해소 1 + 내부 44 + statusId 8 = 836 (보류 7 + 해소 836 = 843)
-            Assert.AreEqual(783 + 1 + 44 + 8, full.ResolvedInternalReferenceCount);
+            // IMP-040E: 공통 몬스터 7건(MonsterCodes)이 monsters-common.xlsx로 해소되어 보류 0건
+            CollectionAssert.IsEmpty(full.PendingExternalReferences);
+            // 783 + CUR_001 해소 1 + 내부 44 + statusId 8 = 836 (보류 7 + 해소 836 = 843), IMP-040E: 836 + 7 + 특성 참조 4 = 847
+            Assert.AreEqual(783 + 1 + 44 + 8 + 7 + 4, full.ResolvedInternalReferenceCount);
         }
 
         // ---------- 3. 거부 사례 (staging, Python REJECTIONS와 같은 표) ----------
@@ -504,6 +504,8 @@ namespace DarkLegion.Tests.EditMode
                 ReplaceRow(tables[CardT], cid, OfficialCardRow(cid));
             for (int i = 0; i < FullSkillIds.Length; i++)
                 ReplaceRow(tables[CardT], $"RD15_C_S{76 + i:D3}", OfficialCardRow(FullSkillIds[i]));
+            // IMP-040E FIX-06: 공식 전체 카탈로그(Official 문맥)는 공용 몬스터 7종·특성 4종이 필수다.
+            Imp040eCommonMonsterDataContractTests.ApplyOfficialCommonMonsters(tables);
             return tables;
         }
 
@@ -530,6 +532,8 @@ namespace DarkLegion.Tests.EditMode
             foreach (var (sid, kind) in new[] { ("STATUS_BURN", "Burn"), ("STATUS_WEAK", "Weak") })
                 if (!tables[SchemaTableNames.StatusDef].Any(r => r.Str("id") == sid))
                     tables[SchemaTableNames.StatusDef].Add(MakeRow(("id", sid), ("displayName", sid), ("kind", kind)));
+            // IMP-040E FIX-06: 공식 전체 카탈로그(Official 문맥)는 공용 몬스터 7종·특성 4종이 필수다 (승인 원본 행 적용, 수량 유지).
+            Imp040eCommonMonsterDataContractTests.ApplyOfficialCommonMonsters(tables);
             return tables;
         }
 
@@ -678,15 +682,15 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void PmFix_F07_F08_Staging_PendingPolicyAndPreCommonCombinationUnchanged()
         {
-            // F07: 정상 공식 staging 외부 참조 보류는 계약 위반이 아니다 (단독 15/44, 전체 7/836, 보류는 공통 몬스터만).
+            // F07: 정상 공식 staging 외부 참조 보류는 계약 위반이 아니다 (단독 15/44). IMP-040E: 전체는 공통 몬스터 해소로 보류 0/해결 847.
             var alone = CatalogStagingValidator.Validate(new[] { ToDocument(CardsFile, Raw(CardsFile)) }, Imp039bEleCardDataContractTests.OfficialRegistry());
             Assert.IsTrue(alone.IsValid, Dump(alone.Errors));
             Assert.AreEqual((15, 44), (alone.PendingExternalReferences.Count, alone.ResolvedInternalReferenceCount));
             var full = ValidateAll();
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
-            Assert.AreEqual((7, 836), (full.PendingExternalReferences.Count, full.ResolvedInternalReferenceCount));
-            // F08: cards-common.xlsx가 없는 기존 staging 조합은 IMP-040D 결과(보류 CUR_001 1건, 해결 783)를 유지한다.
-            var withoutCommon = AllSheets().Where(kv => kv.Key != CardsFile).Select(kv => ToDocument(kv.Key, kv.Value)).ToArray();
+            Assert.AreEqual((0, 836 + 7 + 4), (full.PendingExternalReferences.Count, full.ResolvedInternalReferenceCount));
+            // F08: 공통 도메인(cards-common.xlsx, IMP-040E monsters-common.xlsx)이 없는 기존 staging 조합은 IMP-040D 결과(보류 CUR_001 1건, 해결 783)를 유지한다.
+            var withoutCommon = AllSheets().Where(kv => kv.Key != CardsFile && kv.Key != "monsters-common.xlsx").Select(kv => ToDocument(kv.Key, kv.Value)).ToArray();
             var pre = CatalogStagingValidator.Validate(withoutCommon, Imp039bEleCardDataContractTests.OfficialRegistry());
             Assert.IsTrue(pre.IsValid, Dump(pre.Errors));
             CollectionAssert.AreEqual(new[] { "CUR_001" }, pre.PendingExternalReferences.Select(p => p.TargetId).ToArray());
@@ -743,6 +747,8 @@ namespace DarkLegion.Tests.EditMode
             t[PoolT].RemoveAll(r => r.Str("id") == "POOL.COMMON");
             for (int i = 0; i < FullSkillIds.Length; i++)
                 ReplaceRow(t[CardT], FullSkillIds[i], legacy[CardT].First(r => r.Str("id") == $"RD15_C_S{76 + i:D3}"));
+            // IMP-040E: 공식 빌더가 적용한 공용 몬스터 카드 7종·몬스터 7종·특성 4종도 공통 도메인이므로 함께 뺀다.
+            Imp040eCommonMonsterDataContractTests.RevertOfficialCommonMonsters(t);
             Assert.IsFalse(t[CardT].Any(r => r.Str("id").StartsWith("RD15_C_G", StringComparison.Ordinal)));
             return t;
         }

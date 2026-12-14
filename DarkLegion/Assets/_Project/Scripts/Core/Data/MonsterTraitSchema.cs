@@ -15,6 +15,8 @@ namespace DarkLegion.Core
         {
             ["monsters-nec.xlsx"] = "CLASS.NEC", ["monsters-ele.xlsx"] = "CLASS.ELE",
             ["monsters-bea.xlsx"] = "CLASS.BEA", ["monsters-hol.xlsx"] = "CLASS.HOL",
+            // IMP-040E FIX-03: 공용 몬스터 특성 EFF.MON.COM.*은 classId COM 아군 몬스터만 참조한다.
+            ["monsters-common.xlsx"] = "COM",
         };
 
         /// <summary>몬스터 도메인 → 같은 클래스 카드 도메인 (미참조 효과 검사를 켜는 조건).</summary>
@@ -405,6 +407,174 @@ namespace DarkLegion.Core
                             Error(extra, SchemaErrorKind.ForbiddenField, $"공식 HOL 몬스터 '{id}'에 승인되지 않은 필드입니다 (RD-18 §6.9 FIX-01).");
                 }
             }
+
+            // IMP-040E FIX-01: 공식 공용 몬스터 7종의 이름·종류·클래스·HP/ATK/DEF·도발·특성·허용 필드 고정 (RD-15 R4-A, RD-18 §6.11)
+            ValidateCommonMonsterAttributes(id, row, errors);
+        }
+
+        // ---------- RD-18 §6.11 (IMP-040E 사용자 A안 승인 D-1~D-3, FIX-01~08): 공용 몬스터 7종·특성 4종 ----------
+
+        private const string CommonMonsterPrefix = "RD15_M_G";
+        private const string CommonMonsterEffectPrefix = "EFF.MON.COM.";
+
+        /// <summary>FIX-01: 공식 공용 몬스터 7종 (RD-15 R4-A, RD-18 부록 §2). 키는 G 번호다.</summary>
+        internal static readonly IReadOnlyDictionary<string, (string name, int hp, int atk, int def, bool taunt, string[] traits)> OfficialCommonMonsters =
+            new Dictionary<string, (string, int, int, int, bool, string[])>(StringComparer.Ordinal)
+            {
+                ["G10"] = ("예비 교대병", 5, 2, 0, false, new[] { CommonMonsterEffectPrefix + "G10" }),
+                ["G11"] = ("쇠뇌 지원병", 7, 4, 0, false, new[] { CommonMonsterEffectPrefix + "G11" }),
+                ["G09"] = ("전선 방벽병", 8, 2, 2, true, Array.Empty<string>()),
+                ["G25"] = ("중열 보병", 8, 3, 1, false, Array.Empty<string>()),
+                ["G26"] = ("전열 호위병", 8, 2, 1, false, new[] { CommonMonsterEffectPrefix + "G26" }),
+                ["G12"] = ("포대 운반병", 12, 3, 1, false, new[] { CommonMonsterEffectPrefix + "G12" }),
+                ["G01"] = ("중갑 수비병", 14, 2, 2, false, Array.Empty<string>()),
+            };
+
+        /// <summary>FIX-02·D-1~D-3: 공식 공용 몬스터 특성 4종의 루트 필드 집합과 값 (id 제외, displayName 포함).</summary>
+        internal static readonly IReadOnlyDictionary<string, Dictionary<string, object>> OfficialCommonMonsterEffects = BuildOfficialCommonMonsterEffects();
+
+        /// <summary>D-2·D-3: 공용 몬스터 특성 전용 대상 범위와 그 범위를 쓸 수 있는 공식 효과.</summary>
+        private static readonly Dictionary<string, string[]> CommonOnlyTargetScopes = new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["EarliestOtherLivingAlly"] = new[] { CommonMonsterEffectPrefix + "G10", CommonMonsterEffectPrefix + "G26" },
+            ["EarliestLivingEnemyMonster"] = new[] { CommonMonsterEffectPrefix + "G11" },
+        };
+
+        private static Dictionary<string, Dictionary<string, object>> BuildOfficialCommonMonsterEffects()
+        {
+            Dictionary<string, object> Spec(params (string field, object value)[] pairs)
+            {
+                var d = new Dictionary<string, object>(StringComparer.Ordinal);
+                foreach (var (field, value) in pairs) d[field] = value;
+                return d;
+            }
+            return new Dictionary<string, Dictionary<string, object>>(StringComparer.Ordinal)
+            {
+                [CommonMonsterEffectPrefix + "G10"] = Spec(("displayName", "예비 교대병 · 소환 시 가장 이른 다른 아군 Shield"), ("kind", "Shield"),
+                    ("applicationMode", "Grant"), ("amount", 1), ("triggerEvent", "OnSummon"),
+                    ("targetScope", "EarliestOtherLivingAlly"), ("sourceFilter", "ShieldAbsorbAndExpire")),
+                [CommonMonsterEffectPrefix + "G11"] = Spec(("displayName", "쇠뇌 지원병 · 소환 시 가장 이른 적 몬스터 피해"), ("kind", "Damage"),
+                    ("applicationMode", "Grant"), ("amount", 2), ("triggerEvent", "OnSummon"),
+                    ("targetScope", "EarliestLivingEnemyMonster"), ("sourceFilter", "SkillDamageFormula")),
+                [CommonMonsterEffectPrefix + "G26"] = Spec(("displayName", "전열 호위병 · 턴 시작 가장 이른 다른 아군 Shield"), ("kind", "Shield"),
+                    ("applicationMode", "Grant"), ("amount", 2), ("triggerEvent", "PlayerTurnStart"),
+                    ("targetScope", "EarliestOtherLivingAlly"), ("sourceFilter", "ShieldAbsorbAndExpire"),
+                    ("originalCardCombatLimit", 2), ("successRule", "ActualShieldGainAtLeastOne")),
+                [CommonMonsterEffectPrefix + "G12"] = Spec(("displayName", "포대 운반병 · 소환 시 적 몬스터 전체 피해"), ("kind", "Damage"),
+                    ("applicationMode", "Grant"), ("amount", 2), ("triggerEvent", "OnSummon"),
+                    ("targetScope", "AllEnemyMonsters"), ("sourceFilter", "SkillDamageFormula")),
+            };
+        }
+
+        /// <summary>
+        /// FIX-01 (RD-18 §6.11): 공식 공용 몬스터 7종 고정. ID 자체로 계약을 켠다 (데이터 존재·검증 문맥으로 추론하지 않는다).
+        /// classId COM 아군 몬스터는 공식 7종뿐이다. staging과 전체 카탈로그가 같은 판정을 쓴다.
+        /// </summary>
+        private static void ValidateCommonMonsterAttributes(string id, DataRow row, List<DataValidationError> errors)
+        {
+            void Error(string field, SchemaErrorKind kind, string reason)
+            {
+                row.TryGetRaw(field, out object raw);
+                errors.Add(new DataValidationError(SchemaTableNames.AllyMonsterDef, id, field, kind, raw?.ToString() ?? "", reason));
+            }
+            if (!id.StartsWith(CommonMonsterPrefix, StringComparison.Ordinal))
+            {
+                if (row.Str("classId") == "COM")
+                    Error("classId", SchemaErrorKind.RuleInvariantViolation, "classId COM 아군 몬스터는 공식 공용 몬스터 7종(RD15_M_G*)뿐입니다 (RD-18 §6.11 FIX-01).");
+                return;
+            }
+            string code = id.Substring(CommonMonsterPrefix.Length - 1);
+            if (!OfficialCommonMonsters.TryGetValue(code, out var com))
+            {
+                Error("id", SchemaErrorKind.RuleInvariantViolation, "공식 공용 몬스터 7종에 등록되지 않은 ID입니다 (RD-18 §6.11 FIX-01).");
+                return;
+            }
+            if (row.Str("displayName") != com.name)
+                Error("displayName", SchemaErrorKind.RuleInvariantViolation, $"공식 공용 몬스터 '{id}'의 displayName은 '{com.name}'여야 합니다 (RD-18 §6.11 FIX-01).");
+            if (row.Str("kind") != "Normal")
+                Error("kind", SchemaErrorKind.RuleInvariantViolation, $"공식 공용 몬스터 '{id}'의 kind는 Normal이어야 합니다 (RD-18 §6.11 FIX-01).");
+            if (row.Str("classId") != "COM")
+                Error("classId", SchemaErrorKind.RuleInvariantViolation, $"공식 공용 몬스터 '{id}'의 classId는 COM이어야 합니다 (RD-18 §6.11 FIX-01).");
+            foreach (var (stat, expected) in new[] { ("hp", com.hp), ("atk", com.atk), ("def", com.def) })
+                if (!row.TryGetRaw(stat, out object rawStat) || !SameScalar(rawStat, expected))
+                    Error(stat, SchemaErrorKind.RuleInvariantViolation, $"공식 공용 몬스터 '{id}'의 {stat}는 {expected}여야 합니다 (RD-15 R4-A, RD-18 §6.11 FIX-01).");
+            bool hasTaunt = row.ContainsColumn("taunt");
+            if (hasTaunt && !com.taunt)
+                Error("taunt", SchemaErrorKind.RuleInvariantViolation, "이 공식 공용 몬스터는 도발이 없습니다 (RD-15 R4-A, RD-18 §6.11 FIX-01).");
+            else if (!hasTaunt && com.taunt)
+                Error("taunt", SchemaErrorKind.MissingRequiredField, "공식 방어형 도발 Defensive가 필요합니다 (RD-15 R4-A, RD-18 §6.11 FIX-01).");
+            var allowed = new HashSet<string>(StringComparer.Ordinal) { "id", "displayName", "kind", "classId", "hp", "atk", "def" };
+            if (com.taunt) allowed.Add("taunt");
+            if (row.ContainsColumn("effectIds"))
+                Error("effectIds", SchemaErrorKind.RuleInvariantViolation, "공식 공용 몬스터는 effectIds를 쓰지 않습니다 (특성 최대 1개, RD-18 §6.11 FIX-01).");
+            if (com.traits.Length == 0)
+            {
+                if (row.ContainsColumn("effectId"))
+                    Error("effectId", SchemaErrorKind.RuleInvariantViolation, "특성 없는 공식 공용 몬스터는 효과를 참조할 수 없습니다 (RD-18 §6.11 FIX-01).");
+            }
+            else
+            {
+                allowed.Add("effectId");
+                if (!(row.TryGetRaw("effectId", out object single) && single as string == com.traits[0]))
+                    Error("effectId", SchemaErrorKind.RuleInvariantViolation, $"공식 특성은 {com.traits[0]}입니다 (RD-18 §6.11 FIX-01).");
+            }
+            foreach (string extra in row.Columns.Except(allowed).OrderBy(c => c, StringComparer.Ordinal))
+                if (extra != "taunt" && extra != "effectId" && extra != "effectIds")
+                    Error(extra, SchemaErrorKind.ForbiddenField, $"공식 공용 몬스터 '{id}'에 승인되지 않은 필드입니다 (RD-18 §6.11 FIX-01).");
+        }
+
+        /// <summary>
+        /// FIX-02·D-1~D-3 (RD-18 §6.11): 공식 공용 몬스터 특성 4종 고정, 미등록 EFF.MON.COM.* 거부, 공용 전용 대상 범위 차용 금지.
+        /// staging과 전체 카탈로그가 같은 판정을 쓴다.
+        /// </summary>
+        internal static void ValidateCommonMonsterEffectContract(string id, DataRow row, List<DataValidationError> errors)
+        {
+            if (row == null) return;
+            void Error(string field, SchemaErrorKind kind, string reason)
+            {
+                row.TryGetRaw(field, out object raw);
+                errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, field, kind, raw == null ? "" : Describe(raw), reason));
+            }
+            if (row.TryGetRaw("targetScope", out object rawScope) && rawScope is string scope &&
+                CommonOnlyTargetScopes.TryGetValue(scope, out string[] owners) && !owners.Contains(id))
+                Error("targetScope", SchemaErrorKind.RuleInvariantViolation,
+                    $"대상 범위 {scope}는 공식 공용 몬스터 특성 전용입니다 ({string.Join(", ", owners)}, RD-18 §6.11 D-2·D-3).");
+            if (!OfficialCommonMonsterEffects.TryGetValue(id, out var spec))
+            {
+                if (id.StartsWith(CommonMonsterEffectPrefix, StringComparison.Ordinal))
+                    Error("id", SchemaErrorKind.RuleInvariantViolation, "공식 공용 몬스터 특성 4종에 등록되지 않은 ID입니다 (RD-18 §6.11 FIX-02).");
+                return;
+            }
+            foreach (var kv in spec)
+            {
+                string reason = $"공식 공용 몬스터 특성 '{id}'의 {kv.Key}는 {Describe(kv.Value)}여야 합니다 (RD-15 R4-A, RD-18 §6.11 FIX-02).";
+                if (!row.TryGetRaw(kv.Key, out object raw))
+                    Error(kv.Key, SchemaErrorKind.MissingRequiredField, reason);
+                else if (!SameScalar(raw, kv.Value))
+                    Error(kv.Key, SchemaErrorKind.RuleInvariantViolation, reason);
+            }
+            foreach (string field in row.Columns.Where(c => c != "id" && !spec.ContainsKey(c)).OrderBy(c => c, StringComparer.Ordinal))
+                Error(field, SchemaErrorKind.ForbiddenField, $"공식 공용 몬스터 특성 '{id}'에 승인되지 않은 필드입니다 (RD-18 §6.11 FIX-02).");
+        }
+
+        /// <summary>
+        /// FIX-06 (RD-18 §6.11): 공식 전체 카탈로그(Official 문맥·수량 불변량 강제)는 공용 몬스터 7종과 특성 4종을 모두 포함해야 한다.
+        /// 호출자가 정한 검증 문맥으로만 켠다. 데이터 존재 여부로 추론하지 않는다.
+        /// </summary>
+        internal static void ValidateOfficialCommonMonsterPresence(
+            IReadOnlyDictionary<string, DataRow> monsters, IReadOnlyDictionary<string, DataRow> effects, List<DataValidationError> errors)
+        {
+            foreach (string code in OfficialCommonMonsters.Keys)
+            {
+                string monsterId = "RD15_M_" + code;
+                if (!monsters.ContainsKey(monsterId))
+                    errors.Add(new DataValidationError(SchemaTableNames.AllyMonsterDef, monsterId, "id", SchemaErrorKind.MissingReference, monsterId,
+                        $"공식 전체 카탈로그에 공식 공용 몬스터 '{monsterId}'가 없습니다 (RD-18 §6.11 FIX-06)."));
+            }
+            foreach (string effectId in OfficialCommonMonsterEffects.Keys)
+                if (!effects.ContainsKey(effectId))
+                    errors.Add(new DataValidationError(SchemaTableNames.EffectDef, effectId, "id", SchemaErrorKind.MissingReference, effectId,
+                        $"공식 전체 카탈로그에 공식 공용 몬스터 특성 '{effectId}'가 없습니다 (RD-18 §6.11 FIX-06)."));
         }
 
         /// <summary>F14·F15·F18·F21·ExtraAttack·originalCardCombatLimit·limitShareKey: 같은 클래스 몬스터 도메인의 AllyMonsterDef만 참조하는 몬스터 특성 전용 효과 (FIX-05).</summary>

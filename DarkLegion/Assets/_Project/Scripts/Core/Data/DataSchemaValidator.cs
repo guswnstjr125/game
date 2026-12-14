@@ -207,6 +207,9 @@ namespace DarkLegion.Core
                 indexedTables[SchemaTableNames.EffectDef], _ => true, errors,
                 indexedTables[SchemaTableNames.RelicDef], indexedTables[SchemaTableNames.NodeBuffDef],
                 indexedTables[SchemaTableNames.FloorEffectDef], indexedTables[SchemaTableNames.EnemyDef], indexedTables[SchemaTableNames.BossPatternDef]);
+            // RD-18 §6.11 (IMP-040E FIX-06·07): 공식 전체 카탈로그(Official 문맥 + 수량 불변량 강제)는 공용 몬스터 7종·특성 4종 전체가 필수다.
+            if (effectiveOptions.Context == CatalogValidationContext.Official && effectiveOptions.EnforceExactCatalogCounts)
+                MonsterTraitSchema.ValidateOfficialCommonMonsterPresence(indexedTables[SchemaTableNames.AllyMonsterDef], indexedTables[SchemaTableNames.EffectDef], errors);
             // RD-18 §5 D1 (IMP-040B): 원소 변환 형태 카드의 몬스터 원소 = 시작 스킬 분기 원소
             MonsterTraitSchema.ValidateElementForms(indexedTables[SchemaTableNames.CardDef], indexedTables[SchemaTableNames.AllyMonsterDef],
                 indexedTables[SchemaTableNames.EffectDef], errors);
@@ -333,6 +336,8 @@ namespace DarkLegion.Core
                 MonsterTraitSchema.ValidateBeaEffectContract(id, row, errors);
                 // RD-18 §6.9 (IMP-040D FIX-01·02·04·06·D-3): 공식 HOL 몬스터 특성 16종 고정 검증 및 부활 이벤트 트리거 HOL 소유 제한
                 MonsterTraitSchema.ValidateHolEffectContract(id, row, errors);
+                // RD-18 §6.11 (IMP-040E D-1~D-3·FIX-02): 공식 공용 몬스터 특성 4종 고정 검증 및 공용 전용 대상 범위 차용 금지
+                MonsterTraitSchema.ValidateCommonMonsterEffectContract(id, row, errors);
                 // RD-18 §6.8 (IMP-039D D-1·FIX-01~04): SelectedHealableAlly Heal 전용 검사 및 공식 HOL 효과 16종 고정 검증
                 CompositeEffectSchema.ValidateOfficialHolEffectContract(id, row, errors);
                 // RD-18 §6.10 (IMP-039E FIX-04·08·D-1~3): 공식 공용·저주 효과 21종 고정 검증 (단일·복합)

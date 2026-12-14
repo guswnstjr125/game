@@ -262,15 +262,15 @@ namespace DarkLegion.Tests.EditMode
                 alone.PendingExternalReferences.GroupBy(p => p.OwnerDomain).ToDictionary(g => g.Key, g => g.Count()));
 
             var full = ValidateAll();
-            Assert.AreEqual(12, AllSheets().Count); // IMP-039E: cards-common.xlsx 추가
+            Assert.AreEqual(13, AllSheets().Count); // IMP-039E: cards-common.xlsx, IMP-040E: monsters-common.xlsx 추가
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
             // IMP-040D: 기존 20건 중 HOL 몬스터 19건 전량 해소 → CUR_001(cards-common.xlsx) 1건만 잔여
             // IMP-039E: CUR_001 해소, 공통 몬스터(monsters-common.xlsx) 7건 보류
-            CollectionAssert.AreEquivalent(Enumerable.Repeat("monsters-common.xlsx", 7),
-                full.PendingExternalReferences.Select(p => p.OwnerDomain));
+            // IMP-040E: monsters-common.xlsx 제공으로 공통 몬스터 7건 해소 → 보류 0건
+            CollectionAssert.IsEmpty(full.PendingExternalReferences);
             // IMP-040D: 기준 727 + HOL 몬스터 해소 19 + classId 19 + statusId 2 + 내부 16 = 783
-            // IMP-039E: 783 + CUR_001 1 + 내부 44 + statusId 8 = 836
-            Assert.AreEqual(727 + 19 + 19 + 2 + 16 + 1 + 44 + 8, full.ResolvedInternalReferenceCount);
+            // IMP-039E: 783 + CUR_001 1 + 내부 44 + statusId 8 = 836, IMP-040E: 836 + 공통 몬스터 7 + 특성 참조 4 = 847
+            Assert.AreEqual(727 + 19 + 19 + 2 + 16 + 1 + 44 + 8 + 7 + 4, full.ResolvedInternalReferenceCount);
         }
 
         // ---------- 3. 거부 사례 (staging, Python REJECTIONS와 같은 표) ----------

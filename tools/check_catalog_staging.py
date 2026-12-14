@@ -1743,6 +1743,9 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
         # RD-18 §6.9 (IMP-040D FIX-01·02·04·06·D-3): 공식 HOL 몬스터 특성 16종 고정 검증 및 부활 이벤트 트리거 HOL 소유 제한
         for field, message in hol_monster_effect_contract_errors(rec_id, row):
             errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
+        # RD-18 §6.11 (IMP-040E D-1~D-3·FIX-02): 공식 공용 몬스터 특성 4종 고정 검증 및 공용 전용 대상 범위 차용 금지
+        for field, message in common_monster_effect_contract_errors(rec_id, row):
+            errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
         # RD-18 §6.8 (IMP-039D FIX-01~04): 공식 HOL 효과 16종 고정 검증 (단일·복합 포함)
         for field, message in hol_effect_contract_errors(rec_id, row):
             errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
@@ -2028,6 +2031,18 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
     # RD-18 §6.7 (IMP-040C FIX-03·06): 진화 경로 간 관계·Evolution 몬스터 카드 금지·활성화 경로·공유 키 결합
     validate_evolution_relations(table_rows, errors)
 
+    # RD-18 §16.2·§6.11 (IMP-040E FIX-06·08): TrackedPendingExternal은 미적재 도메인 소유 참조만이다.
+    # 소유 도메인이 함께 적재됐는데 대상 행이 없으면 InvalidReference다 (공식 행 삭제·ID 변조 우회 차단).
+    kept = []
+    for p in pending_externals:
+        if p["owner_domain"] in seen_domains:
+            errors.append(f"{p['source_domain']}/{p['source_table']}/{p['source_id']}.{p['field']}: "
+                          f"소유 도메인 '{p['owner_domain']}'이 적재되었으나 참조 대상 '{p['target_id']}'({p['expected_kind']})이 없습니다 "
+                          "(InvalidReference, RD-18 §16.2).")
+        else:
+            kept.append(p)
+    pending_externals = kept
+
     return {
         "ok": len(errors) == 0,
         "is_full_official_catalog": False,
@@ -2257,6 +2272,8 @@ def validate_card_pool_permissions(table_rows: dict, errors: list[str]) -> None:
 MONSTER_DOMAIN_CLASSES = {
     "monsters-nec.xlsx": "CLASS.NEC", "monsters-ele.xlsx": "CLASS.ELE",
     "monsters-bea.xlsx": "CLASS.BEA", "monsters-hol.xlsx": "CLASS.HOL",
+    # IMP-040E FIX-03: 공용 몬스터 특성 EFF.MON.COM.*은 classId COM 아군 몬스터만 참조한다.
+    "monsters-common.xlsx": "COM",
 }
 MONSTER_CARD_DOMAINS = {
     "monsters-nec.xlsx": "cards-nec.xlsx", "monsters-ele.xlsx": "cards-ele.xlsx",
@@ -2463,6 +2480,8 @@ def monster_attribute_errors(mid: str, row: dict):
             for extra in sorted(set(row) - allowed):
                 if extra not in ("taunt", "effectId", "effectIds"):
                     yield extra, f"공식 HOL 몬스터 '{mid}'에 승인되지 않은 필드입니다 (RD-18 §6.9 FIX-01)."
+    # IMP-040E FIX-01: 공식 공용 몬스터 7종의 이름·종류·클래스·HP/ATK/DEF·도발·특성·허용 필드 고정 (RD-15 R4-A, RD-18 §6.11)
+    yield from common_monster_attribute_errors(mid, row)
 
 
 def validate_element_forms(table_rows: dict, errors: list[str]) -> None:
@@ -2899,6 +2918,99 @@ def hol_monster_effect_contract_errors(eid: str, row: dict):
             yield field, f"공식 HOL 몬스터 특성 '{eid}'의 {field}는 {expected}여야 합니다 (RD-15 R3-E, RD-18 §6.9 FIX-01)."
     for field in sorted(k for k in row if k not in ("id", "displayName", "branches") and k not in spec):
         yield field, f"공식 HOL 몬스터 특성 '{eid}'에 승인되지 않은 필드입니다 (RD-18 §6.9 FIX-01)."
+
+
+# ---------- RD-18 §6.11 (IMP-040E 사용자 A안 승인 D-1~D-3, FIX-01~08): 공용 몬스터 7종·특성 4종 ----------
+COM_MONSTER_PREFIX = "RD15_M_G"
+COM_EFFECT_PREFIX = "EFF.MON.COM."
+OFFICIAL_COM_MONSTERS = {
+    "G10": ("예비 교대병", 5, 2, 0, False, [COM_EFFECT_PREFIX + "G10"]),
+    "G11": ("쇠뇌 지원병", 7, 4, 0, False, [COM_EFFECT_PREFIX + "G11"]),
+    "G09": ("전선 방벽병", 8, 2, 2, True, []),
+    "G25": ("중열 보병", 8, 3, 1, False, []),
+    "G26": ("전열 호위병", 8, 2, 1, False, [COM_EFFECT_PREFIX + "G26"]),
+    "G12": ("포대 운반병", 12, 3, 1, False, [COM_EFFECT_PREFIX + "G12"]),
+    "G01": ("중갑 수비병", 14, 2, 2, False, []),
+}
+OFFICIAL_COM_MONSTER_EFFECTS = {
+    COM_EFFECT_PREFIX + "G10": {"displayName": "예비 교대병 · 소환 시 가장 이른 다른 아군 Shield", "kind": "Shield",
+                                "applicationMode": "Grant", "amount": 1, "triggerEvent": "OnSummon",
+                                "targetScope": "EarliestOtherLivingAlly", "sourceFilter": "ShieldAbsorbAndExpire"},
+    COM_EFFECT_PREFIX + "G11": {"displayName": "쇠뇌 지원병 · 소환 시 가장 이른 적 몬스터 피해", "kind": "Damage",
+                                "applicationMode": "Grant", "amount": 2, "triggerEvent": "OnSummon",
+                                "targetScope": "EarliestLivingEnemyMonster", "sourceFilter": "SkillDamageFormula"},
+    COM_EFFECT_PREFIX + "G26": {"displayName": "전열 호위병 · 턴 시작 가장 이른 다른 아군 Shield", "kind": "Shield",
+                                "applicationMode": "Grant", "amount": 2, "triggerEvent": "PlayerTurnStart",
+                                "targetScope": "EarliestOtherLivingAlly", "sourceFilter": "ShieldAbsorbAndExpire",
+                                "originalCardCombatLimit": 2, "successRule": "ActualShieldGainAtLeastOne"},
+    COM_EFFECT_PREFIX + "G12": {"displayName": "포대 운반병 · 소환 시 적 몬스터 전체 피해", "kind": "Damage",
+                                "applicationMode": "Grant", "amount": 2, "triggerEvent": "OnSummon",
+                                "targetScope": "AllEnemyMonsters", "sourceFilter": "SkillDamageFormula"},
+}
+# D-2·D-3: 공용 몬스터 특성 전용 대상 범위. 다른 효과가 빌려 쓰지 못한다.
+COM_ONLY_TARGET_SCOPES = {
+    "EarliestOtherLivingAlly": (COM_EFFECT_PREFIX + "G10", COM_EFFECT_PREFIX + "G26"),
+    "EarliestLivingEnemyMonster": (COM_EFFECT_PREFIX + "G11",),
+}
+
+
+def common_monster_attribute_errors(mid: str, row: dict):
+    """IMP-040E FIX-01 (RD-18 §6.11). C# MonsterTraitSchema.ValidateCommonMonsterAttributes와 같은 판정.
+    ID 자체로 계약을 켠다 (데이터 존재·문맥으로 추론하지 않는다)."""
+    if not mid.startswith(COM_MONSTER_PREFIX):
+        if row.get("classId") == "COM":
+            yield "classId", "classId COM 아군 몬스터는 공식 공용 몬스터 7종(RD15_M_G*)뿐입니다 (RD-18 §6.11 FIX-01)."
+        return
+    code = mid[len(COM_MONSTER_PREFIX) - 1:]
+    if code not in OFFICIAL_COM_MONSTERS:
+        yield "id", "공식 공용 몬스터 7종에 등록되지 않은 ID입니다 (RD-18 §6.11 FIX-01)."
+        return
+    name, hp, atk, df, taunt, traits = OFFICIAL_COM_MONSTERS[code]
+    if row.get("displayName") != name:
+        yield "displayName", f"공식 공용 몬스터 '{mid}'의 displayName은 '{name}'여야 합니다 (RD-18 §6.11 FIX-01)."
+    if row.get("kind") != "Normal":
+        yield "kind", f"공식 공용 몬스터 '{mid}'의 kind는 Normal이어야 합니다 (RD-18 §6.11 FIX-01)."
+    if row.get("classId") != "COM":
+        yield "classId", f"공식 공용 몬스터 '{mid}'의 classId는 COM이어야 합니다 (RD-18 §6.11 FIX-01)."
+    for stat, expected in (("hp", hp), ("atk", atk), ("def", df)):
+        if not _same_scalar(row.get(stat), expected):
+            yield stat, f"공식 공용 몬스터 '{mid}'의 {stat}는 {expected}여야 합니다 (RD-15 R4-A, RD-18 §6.11 FIX-01)."
+    if "taunt" in row and not taunt:
+        yield "taunt", "이 공식 공용 몬스터는 도발이 없습니다 (RD-15 R4-A, RD-18 §6.11 FIX-01)."
+    elif "taunt" not in row and taunt:
+        yield "taunt", "공식 방어형 도발 Defensive가 필요합니다 (RD-15 R4-A, RD-18 §6.11 FIX-01)."
+    allowed = {"id", "displayName", "kind", "classId", "hp", "atk", "def"}
+    if taunt:
+        allowed.add("taunt")
+    if "effectIds" in row:
+        yield "effectIds", "공식 공용 몬스터는 effectIds를 쓰지 않습니다 (특성 최대 1개, RD-18 §6.11 FIX-01)."
+    if not traits:
+        if "effectId" in row:
+            yield "effectId", "특성 없는 공식 공용 몬스터는 효과를 참조할 수 없습니다 (RD-18 §6.11 FIX-01)."
+    else:
+        allowed.add("effectId")
+        if row.get("effectId") != traits[0]:
+            yield "effectId", f"공식 특성은 {traits[0]}입니다 (RD-18 §6.11 FIX-01)."
+    for extra in sorted(set(row) - allowed - {"taunt", "effectId", "effectIds"}):
+        yield extra, f"공식 공용 몬스터 '{mid}'에 승인되지 않은 필드입니다 (RD-18 §6.11 FIX-01)."
+
+
+def common_monster_effect_contract_errors(eid: str, row: dict):
+    """IMP-040E D-1~D-3·FIX-02 (RD-18 §6.11). C# MonsterTraitSchema.ValidateCommonMonsterEffectContract와 같은 판정."""
+    scope = row.get("targetScope")
+    if isinstance(scope, str) and scope in COM_ONLY_TARGET_SCOPES and eid not in COM_ONLY_TARGET_SCOPES[scope]:
+        yield "targetScope", (f"대상 범위 {scope}는 공식 공용 몬스터 특성 전용입니다 "
+                              f"({', '.join(COM_ONLY_TARGET_SCOPES[scope])}, RD-18 §6.11 D-2·D-3).")
+    spec = OFFICIAL_COM_MONSTER_EFFECTS.get(eid)
+    if spec is None:
+        if eid.startswith(COM_EFFECT_PREFIX):
+            yield "id", "공식 공용 몬스터 특성 4종에 등록되지 않은 ID입니다 (RD-18 §6.11 FIX-02)."
+        return
+    for field, expected in spec.items():
+        if field not in row or not _same_scalar(row[field], expected):
+            yield field, f"공식 공용 몬스터 특성 '{eid}'의 {field}는 {expected}여야 합니다 (RD-15 R4-A, RD-18 §6.11 FIX-02)."
+    for field in sorted(k for k in row if k != "id" and k not in spec):
+        yield field, f"공식 공용 몬스터 특성 '{eid}'에 승인되지 않은 필드입니다 (RD-18 §6.11 FIX-02)."
 
 
 def validate_monster_traits(table_rows: dict, errors: list[str], loaded_domains: set[str]) -> None:

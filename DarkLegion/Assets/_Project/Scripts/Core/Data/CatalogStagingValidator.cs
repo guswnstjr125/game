@@ -587,6 +587,15 @@ namespace DarkLegion.Core
             MonsterTraitSchema.ValidateEvolutionRelations(RowsOf(SchemaTableNames.EvolutionPathDef), RowsOf(SchemaTableNames.AllyMonsterDef),
                 RowsOf(SchemaTableNames.CardDef), RowsOf(SchemaTableNames.EffectDef), errors);
 
+            // RD-18 §16.2·§6.11 (IMP-040E FIX-06·08): TrackedPendingExternal은 미적재 도메인 소유 참조만이다.
+            // 소유 도메인이 함께 적재됐는데 대상 행이 없으면 InvalidReference다 (공식 행 삭제·ID 변조 우회 차단).
+            foreach (var pending in pendingExternals.Where(p => seenDomainFiles.Contains(p.OwnerDomain)).ToList())
+            {
+                errors.Add(new DataValidationError(pending.SourceTable, pending.SourceId, pending.Field, SchemaErrorKind.MissingReference, pending.TargetId,
+                    $"소유 도메인 '{pending.OwnerDomain}'이 적재되었으나 참조 대상 '{pending.TargetId}'({pending.ExpectedKind})이 없습니다 (InvalidReference, RD-18 §16.2)."));
+                pendingExternals.Remove(pending);
+            }
+
             return new CatalogStagingValidationResult(errors, pendingExternals, resolvedInternalCount);
         }
 
@@ -608,6 +617,8 @@ namespace DarkLegion.Core
             MonsterTraitSchema.ValidateBeaEffectContract(id, row, errors);
             // RD-18 §6.9 (IMP-040D FIX-01·02·04·06·D-3): 공식 HOL 몬스터 특성 16종 고정 검증 및 부활 이벤트 트리거 HOL 소유 제한
             MonsterTraitSchema.ValidateHolEffectContract(id, row, errors);
+            // RD-18 §6.11 (IMP-040E D-1~D-3·FIX-02): 공식 공용 몬스터 특성 4종 고정 검증 및 공용 전용 대상 범위 차용 금지
+            MonsterTraitSchema.ValidateCommonMonsterEffectContract(id, row, errors);
             // RD-18 §6.8 (IMP-039D D-1·FIX-01~04): SelectedHealableAlly Heal 전용 검사 및 공식 HOL 효과 16종 고정 검증
             CompositeEffectSchema.ValidateOfficialHolEffectContract(id, row, errors);
             // RD-18 §6.10 (IMP-039E FIX-04·08·D-1~3): 공식 공용·저주 효과 21종 고정 검증 (단일·복합)
