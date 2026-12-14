@@ -39,12 +39,12 @@ namespace DarkLegion.Core
             "STATUS_TAUNT", "Taunt", "Silenced", "Frozen", "CannotDraw"
         };
 
-        /// <summary>RD-18 §6·§16.3 승인 EffectDef 유형 (기존 15종과 IMP-038 Composite).</summary>
+        /// <summary>RD-18 §6·§16.3 승인 EffectDef 유형 (기존 15종, IMP-040B ExtraAttack, IMP-038 Composite).</summary>
         private static readonly HashSet<string> ApprovedEffectKinds = new HashSet<string>(StringComparer.Ordinal)
         {
             "Damage", "DirectAttackModify", "Shield", "Heal", "CrystalRefund", "CrystalGain",
             "Draw", "Discard", "Exhaust", "ApplyStatus", "RemoveStatus", "CreateToken", "AllyAtkAdd",
-            "ShopRefreshFree", "IncomingFlatReduction", "Composite"
+            "ShopRefreshFree", "IncomingFlatReduction", "ExtraAttack", "Composite"
         };
 
         /// <summary>RD-18 §16.3 EffectDef.applicationMode 허용값 (생략 시 Grant).</summary>
@@ -177,7 +177,11 @@ namespace DarkLegion.Core
             ValidateMapSlotTemplates(indexedTables[SchemaTableNames.MapSlotTemplate], tableKinds[SchemaTableNames.MapSlotTemplate], staticIndex, globalIdKinds, errors);
             // RD-18 §6.3: 몬스터 특성·선택 희생 범위·비례 피해·전투 상한 (전체 카탈로그는 모든 도메인이 있으므로 미참조도 검사)
             MonsterTraitSchema.Validate(indexedTables[SchemaTableNames.CardDef], indexedTables[SchemaTableNames.AllyMonsterDef],
-                indexedTables[SchemaTableNames.EffectDef], _ => true, errors);
+                indexedTables[SchemaTableNames.EffectDef], _ => true, errors,
+                indexedTables[SchemaTableNames.RelicDef], indexedTables[SchemaTableNames.NodeBuffDef]);
+            // RD-18 §5 D1 (IMP-040B): 원소 변환 형태 카드의 몬스터 원소 = 시작 스킬 분기 원소
+            MonsterTraitSchema.ValidateElementForms(indexedTables[SchemaTableNames.CardDef], indexedTables[SchemaTableNames.AllyMonsterDef],
+                indexedTables[SchemaTableNames.EffectDef], errors);
 
             // 4) 3차 패스: 공식 수량 및 전역 관계 불변량 검증 (`RD-18` §3·§11)
             ValidateCatalogInvariants(tableRows, tableKinds, indexedTables, effectiveOptions, errors);
@@ -425,6 +429,7 @@ namespace DarkLegion.Core
                     ValidateEffectOrHandlerValue(SchemaTableNames.AllyMonsterDef, id, field, target, allowHandlerId: false, staticIndex, globalIdKinds, errors);
                 }
                 ValidateLimitFields(SchemaTableNames.AllyMonsterDef, id, row, errors);
+                MonsterTraitSchema.ValidateMonsterAttributes(id, row, errors);
                 DataSchemaContentRules.ValidateAllyMonsterContent(id, row, effectKinds, errors);
             }
         }
@@ -802,6 +807,7 @@ namespace DarkLegion.Core
                         errors.Add(new DataValidationError(SchemaTableNames.FusionRecipeDef, id, "resultMonsterId", SchemaErrorKind.ReferenceKindMismatch, resultId, $"융합 결과는 Fusion 종류의 AllyMonsterDef여야 합니다 (실제: {resultKind})."));
                     }
                 }
+                MonsterTraitSchema.ValidateFusionRecipeRelation(id, row, m => allyMonsterKinds.TryGetValue(m, out string k) ? k : null, errors);
             }
         }
 

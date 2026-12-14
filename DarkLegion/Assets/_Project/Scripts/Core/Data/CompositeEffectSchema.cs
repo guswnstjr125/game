@@ -35,7 +35,8 @@ namespace DarkLegion.Core
             row.TryGetRaw("branches", out var raw);
             var branchList = raw as IReadOnlyList<object>;
             string family = branchList != null && branchList.Count > 0 ? ClassFamily(branchList) : null;
-            var rootFields = family == "F7" ? RootFields.Concat(LimitFields) : RootFields;
+            var rootFields = family == "F7" ? RootFields.Concat(LimitFields)
+                : MonsterFamilyRootFields.TryGetValue(family ?? "", out string[] monsterRoot) ? RootFields.Concat(monsterRoot) : RootFields;
             foreach (string field in row.Columns.Except(rootFields).OrderBy(f => f, StringComparer.Ordinal))
                 Error(field, "복합 효과 루트에서 허용되지 않는 필드입니다.");
             if (!(raw is IReadOnlyList<object> branches) || branches.Count == 0)
@@ -45,6 +46,11 @@ namespace DarkLegion.Core
             }
             if (OfficialFusionRecipes.ContainsKey(id) && family != "F10")
                 Error("branches", "공식 융합 스킬은 F10 융합 레시피 선택이어야 합니다 (FIX-02).");
+            if (IsMonsterFamily(family))
+            {
+                ValidateMonsterFamily(id, family, row, branches, refs, Error);
+                return refs;
+            }
             if (family == "F11")
             {
                 ValidateSequenceFamily(branches, refs, Error);
@@ -125,6 +131,9 @@ namespace DarkLegion.Core
             ["PreSelectedSequence"] = "F11",
             ["SelectedDiscardFusionMaterial"] = "F12",
             ["DrawPileTop"] = "F13",
+            // RD-18 §6.5 (IMP-040B 사용자 A안 승인): 몬스터 특성 전용 F14 소환 순차 효과, F15 융합 결과 강화 묶음
+            ["MonsterSummonSequence"] = "F14",
+            ["FusionResultBundle"] = "F15",
         };
         private static readonly string[] LockedCounts = { "One", "TwoOrMore" };
         private static readonly string[] TokenSlots = { "FirstEmpty", "SacrificeReserved" };
@@ -197,6 +206,130 @@ namespace DarkLegion.Core
                 if (effects.TryGetValue(target, out DataRow effect) && IsSkillOnlyComposite(effect) && !(soleSkill && field == "effectId"))
                     errors.Add(new DataValidationError(table, id, field, SchemaErrorKind.RuleInvariantViolation, target,
                         $"ELE 스킬 복합 효과 '{target}'는 스킬 카드의 effectId 단독으로만 참조할 수 있습니다 (RD-18 §6.4)."));
+            }
+        }
+
+        private static bool IsMonsterFamily(string family) => family == "F14" || family == "F15";
+
+        /// <summary>RD-18 §6.5 F14·F15: 같은 클래스 몬스터 도메인의 AllyMonsterDef만 참조하는 몬스터 특성 전용 복합 효과인지 (FIX-05).</summary>
+        internal static bool IsMonsterOnlyComposite(DataRow row)
+        {
+            if (row == null || row.Str("kind") != "Composite" || !row.TryGetRaw("branches", out var raw) ||
+                !(raw is IReadOnlyList<object> branches) || branches.Count == 0)
+                return false;
+            return IsMonsterFamily(ClassFamily(branches));
+        }
+
+        private static readonly Dictionary<string, string[]> MonsterFamilyRootFields = new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["F14"] = new[] { "triggerEvent", "targetScope" },
+            ["F15"] = new[] { "triggerEvent", "targetScope", "entityCombatLimit", "successRule" },
+        };
+
+        private sealed class MonsterFamilyShape
+        {
+            public string Trigger, Scope, SuccessRule, Limit, To;
+            public string[] BranchFields;
+            public string[] Operations;
+            public string[][] StepFields;
+        }
+
+        // RD-18 §6.5: 분기 1개, when {}, 단계 수·순서·대상·필드 고정
+        private static readonly Dictionary<string, MonsterFamilyShape> MonsterFamilyShapes = new Dictionary<string, MonsterFamilyShape>(StringComparer.Ordinal)
+        {
+            ["F14"] = new MonsterFamilyShape
+            {
+                Trigger = "OnSummon", Scope = "EnemyOne", To = "SelectedEnemy",
+                BranchFields = new[] { "target", "when", "steps" },
+                Operations = new[] { "Damage", "ApplyStatus" },
+                StepFields = new[] { new[] { "op", "to", "amount", "mode" }, new[] { "op", "to", "statusId", "amount", "after" } },
+            },
+            ["F15"] = new MonsterFamilyShape
+            {
+                Trigger = "FusionResultPlaced", Scope = "PlacedFusionResult", SuccessRule = "BundleTargetBuffed", Limit = "OncePerEntity",
+                To = "PlacedFusionResult",
+                BranchFields = new[] { "target", "when", "limit", "steps" },
+                Operations = new[] { "MaxHpAdd", "AllyAtkAdd", "Shield" },
+                StepFields = new[] { new[] { "op", "to", "amount", "duration" }, new[] { "op", "to", "amount", "duration" }, new[] { "op", "to", "amount" } },
+            },
+        };
+
+        // RD-15 R3-C 공식 수치: 단계별 amount, F15 entityCombatLimit, F14 상태
+        private static readonly Dictionary<string, (long[] amounts, int? entityLimit, string statusId)> OfficialMonsterComposites =
+            new Dictionary<string, (long[], int?, string)>(StringComparer.Ordinal)
+            {
+                ["EFF.MON.ELE.FS07"] = (new long[] { 6, 3 }, null, "STATUS_BURN"),
+                ["EFF.MON.ELE.TP03.B"] = (new long[] { 3, 2, 5 }, 2, null),
+            };
+
+        /// <summary>RD-18 §6.5 F14 분출 순차 효과·F15 융합 결과 강화 묶음 (FIX-03·FIX-04). Python validate_monster_family와 같은 판정.</summary>
+        private static void ValidateMonsterFamily(string id, string family, DataRow row, IReadOnlyList<object> branches,
+            List<(string, string, StaticContentKind)> refs, Action<string, string> error)
+        {
+            var shape = MonsterFamilyShapes[family];
+            OfficialMonsterComposites.TryGetValue(id, out var official);
+            if (!(row.TryGetRaw("triggerEvent", out object trigger) && trigger as string == shape.Trigger))
+                error("triggerEvent", $"{family}는 triggerEvent {shape.Trigger}가 필요합니다.");
+            if (!(row.TryGetRaw("targetScope", out object scope) && scope as string == shape.Scope))
+                error("targetScope", $"{family}는 targetScope {shape.Scope}가 필요합니다.");
+            if (family == "F15")
+            {
+                if (!(row.TryGetRaw("entityCombatLimit", out object limit) && MonsterTraitSchema.TryInt(limit, out int count) && count >= 1))
+                    error("entityCombatLimit", "1 이상 정수 entityCombatLimit가 필요합니다.");
+                else if (official.entityLimit.HasValue && count != official.entityLimit.Value)
+                    error("entityCombatLimit", $"공식 수치 {official.entityLimit.Value}와 다릅니다 (RD-15 R3-C).");
+                if (!(row.TryGetRaw("successRule", out object rule) && rule as string == shape.SuccessRule))
+                    error("successRule", $"successRule {shape.SuccessRule}가 필요합니다.");
+            }
+            if (branches.Count != 1)
+                error("branches", "분기 1개가 필요합니다.");
+            for (int i = 0; i < branches.Count; i++)
+            {
+                string path = $"branches[{i}]";
+                var branch = (IReadOnlyDictionary<string, object>)branches[i];
+                if (branch.Keys.Except(shape.BranchFields).Any())
+                    error(path, "분기 객체 또는 필드가 잘못되었습니다.");
+                if (!(Value(branch, "when") is IReadOnlyDictionary<string, object> when) || when.Count != 0)
+                    error(path + ".when", "분기 조건은 빈 객체여야 합니다.");
+                if (shape.Limit != null && Value(branch, "limit") as string != shape.Limit)
+                    error(path + ".limit", "분기 적용 한도가 잘못되었습니다.");
+                if (!(Value(branch, "steps") is IReadOnlyList<object> steps) || steps.Count != shape.Operations.Length ||
+                    !steps.All(s => s is IReadOnlyDictionary<string, object>) ||
+                    !steps.Select(s => Value((IReadOnlyDictionary<string, object>)s, "op") as string).SequenceEqual(shape.Operations))
+                {
+                    error(path + ".steps", $"단계 {string.Join(" → ", shape.Operations)}가 순서대로 필요합니다.");
+                    continue;
+                }
+                for (int j = 0; j < steps.Count; j++)
+                {
+                    string stepPath = $"{path}.steps[{j}]";
+                    var step = (IReadOnlyDictionary<string, object>)steps[j];
+                    if (Value(step, "to") as string != shape.To)
+                        error(stepPath + ".to", $"대상은 {shape.To}여야 합니다.");
+                    if (!PositiveInt(Value(step, "amount")))
+                        error(stepPath + ".amount", "양의 32비트 정수가 필요합니다.");
+                    else if (official.amounts != null && !IsInteger(Value(step, "amount"), official.amounts[j]))
+                        error(stepPath + ".amount", $"공식 수치 {official.amounts[j]}와 다릅니다 (RD-15 R3-C).");
+                    if (step.ContainsKey("mode") && Value(step, "mode") as string != "SkillDamageFormula")
+                        error(stepPath + ".mode", "SkillDamageFormula가 필요합니다.");
+                    if (step.ContainsKey("after") && Value(step, "after") as string != "Survived")
+                        error(stepPath + ".after", "선행 피해 결과 조건은 Survived여야 합니다.");
+                    if (step.ContainsKey("duration") && Value(step, "duration") as string != Lifetime)
+                        error(stepPath + ".duration", "능력치 강화 수명이 잘못되었습니다.");
+                    if (step.ContainsKey("statusId"))
+                    {
+                        if (!(Value(step, "statusId") is string status) || string.IsNullOrWhiteSpace(status))
+                            error(stepPath + ".statusId", "참조 ID가 필요합니다.");
+                        else
+                        {
+                            refs.Add((stepPath + ".statusId", status, StaticContentKind.Status));
+                            if (official.statusId != null && status != official.statusId)
+                                error(stepPath + ".statusId", $"공식 상태 {official.statusId}와 다릅니다 (RD-15 R3-C).");
+                        }
+                    }
+                    if (!HasFields(step, shape.StepFields[j]))
+                        error(stepPath, "연산별 필수·금지 필드가 일치하지 않습니다.");
+                }
             }
         }
 

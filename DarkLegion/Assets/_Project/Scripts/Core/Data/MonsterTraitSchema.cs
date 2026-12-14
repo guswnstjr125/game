@@ -179,6 +179,191 @@ namespace DarkLegion.Core
                     errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "successRule", SchemaErrorKind.MissingRequiredField, "",
                         "entityCombatLimit에는 successRule이 필수입니다 (RD-18 §6.3)."));
             }
+            ValidateOriginalCardCombatLimit(id, row, errors);
+            if (kind == "ExtraAttack") ValidateExtraAttack(id, row, errors);
+        }
+
+        // ---------- RD-18 §5·§6.3 (IMP-040B 사용자 A안 승인): 원소·도발·추가 공격·원본 카드 전투 한도 ----------
+
+        private static readonly string[] MonsterElements = { "Fire", "Water", "Wind", "Earth" };
+        private const string EleMonsterPrefix = "RD15_M_ELE_";
+
+        // FIX-01: RD-15 R3-C 일반 몬스터 15종의 고유 원소. 그 밖의 공식 ELE 몬스터(시작·TOP·융합 결과)는 원소가 없다.
+        private static readonly Dictionary<string, string> OfficialEleElements = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["NM01"] = "Fire", ["NM02"] = "Wind", ["NM03"] = "Earth", ["NM04"] = "Earth", ["NM05"] = "Fire",
+            ["NM06"] = "Water", ["NM07"] = "Wind", ["NM08"] = "Fire", ["NM09"] = "Fire", ["NM10"] = "Fire",
+            ["NM11"] = "Fire", ["NM12"] = "Fire", ["NM13"] = "Fire", ["NM14"] = "Earth", ["NM15"] = "Wind",
+        };
+
+        // D2: 고유 방어형 도발 (RD-15 R3-C)
+        private static readonly HashSet<string> OfficialEleTaunts = new HashSet<string>(StringComparer.Ordinal) { "NM14", "FS02", "FS05" };
+
+        // FIX-06: 복수 특성 순서가 정해진 공식 몬스터
+        private static readonly Dictionary<string, string[]> OfficialTraitLists = new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["RD15_M_ELE_TP03"] = new[] { "EFF.MON.ELE.TP03.A", "EFF.MON.ELE.TP03.B" },
+        };
+
+        // D5: 공식 원본 카드 전투 한도, D3: 공식 추가 공격 (amount, limitCount)
+        private static readonly Dictionary<string, int> OfficialOriginalCardLimits = new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["EFF.MON.ELE.TP02.A"] = 3, ["EFF.MON.ELE.TP02.B"] = 3,
+        };
+        private static readonly Dictionary<string, (int amount, int limitCount)> OfficialExtraAttacks = new Dictionary<string, (int, int)>(StringComparer.Ordinal)
+        {
+            ["EFF.MON.ELE.FS03"] = (1, 1),
+        };
+
+        private static readonly string[] ExtraAttackForbiddenFields = { "statusId", "tokenId", "amountPerSacrifice", "entityCombatLimit", "originalCardCombatLimit" };
+
+        /// <summary>D3: 추가 공격은 자신의 직접 공격 피해로 적을 처치했을 때 라운드당 한도 안에서 자신에게 부여한다 (FIX-02).</summary>
+        private static void ValidateExtraAttack(string id, DataRow row, List<DataValidationError> errors)
+        {
+            void Error(string field, string reason)
+            {
+                row.TryGetRaw(field, out object raw);
+                errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, field, SchemaErrorKind.RuleInvariantViolation, raw?.ToString() ?? "", reason));
+            }
+            foreach (var (field, expected) in new[] { ("triggerEvent", "OnKill"), ("sourceFilter", "OwnDirectAttackDamage"), ("targetScope", "Self"),
+                                                      ("limitScope", "Round"), ("successRule", "ExtraAttackGranted") })
+                if (!(row.TryGetRaw(field, out object raw) && raw as string == expected))
+                    Error(field, $"ExtraAttack은 {field} {expected}가 필요합니다 (RD-18 §6).");
+            bool amountOk = TryIntField(row, "amount", out int amount) && amount >= 1;
+            if (!amountOk) Error("amount", "ExtraAttack은 1 이상 정수 amount가 필요합니다.");
+            bool countOk = TryIntField(row, "limitCount", out int count) && count >= 1;
+            if (!countOk) Error("limitCount", "ExtraAttack은 1 이상 정수 limitCount가 필요합니다.");
+            foreach (string field in ExtraAttackForbiddenFields.Where(row.ContainsColumn))
+                Error(field, "ExtraAttack에는 허용되지 않는 필드입니다 (RD-18 §6).");
+            if (OfficialExtraAttacks.TryGetValue(id, out var official))
+            {
+                if (amountOk && amount != official.amount) Error("amount", $"공식 수치 {official.amount}와 다릅니다 (RD-15 R3-C).");
+                if (countOk && count != official.limitCount) Error("limitCount", $"공식 수치 {official.limitCount}와 다릅니다 (RD-15 R3-C).");
+            }
+        }
+
+        /// <summary>D5: 원본 카드 인스턴스 기준 전투 한도. 1 이상 정수, successRule 필수, entityCombatLimit와 배타, limitScope는 생략 또는 Round.</summary>
+        private static void ValidateOriginalCardCombatLimit(string id, DataRow row, List<DataValidationError> errors)
+        {
+            const string field = "originalCardCombatLimit";
+            OfficialOriginalCardLimits.TryGetValue(id, out int officialLimit);
+            if (!row.ContainsColumn(field))
+            {
+                if (officialLimit > 0)
+                    errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, field, SchemaErrorKind.MissingRequiredField, "",
+                        $"공식 원본 카드 전투 한도 {officialLimit}가 필요합니다 (RD-15 R3-C)."));
+                return;
+            }
+            row.TryGetRaw(field, out object raw);
+            if (!TryInt(raw, out int limit) || limit < 1)
+                errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, field, SchemaErrorKind.InvalidType, raw?.ToString() ?? "null", "1 이상 정수여야 합니다."));
+            else if (officialLimit > 0 && limit != officialLimit)
+                errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, field, SchemaErrorKind.RuleInvariantViolation, limit.ToString(),
+                    $"공식 수치 {officialLimit}와 다릅니다 (RD-15 R3-C)."));
+            if (row.ContainsColumn("entityCombatLimit"))
+                errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, field, SchemaErrorKind.RuleInvariantViolation, "entityCombatLimit",
+                    "entityCombatLimit와 함께 지정할 수 없습니다 (RD-18 §6.3)."));
+            if (row.ContainsColumn("limitScope") && row.Str("limitScope") != "Round")
+                errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "limitScope", SchemaErrorKind.RuleInvariantViolation, row.Str("limitScope") ?? "",
+                    "originalCardCombatLimit와 함께 쓰는 한도는 Round만 허용됩니다 (RD-18 §6.3)."));
+            if (!(row.TryGetRaw("successRule", out object rule) && rule is string s && !string.IsNullOrWhiteSpace(s)))
+                errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "successRule", SchemaErrorKind.MissingRequiredField, "",
+                    "originalCardCombatLimit에는 successRule이 필수입니다 (RD-18 §6.3)."));
+        }
+
+        /// <summary>
+        /// D1 element·D2 taunt·FIX-06 (RD-18 §5): 원소는 ELE 일반 몬스터만, 도발은 Defensive만. 공식 ELE 몬스터는 RD-15 R3-C 값과 정확히 같아야 한다.
+        /// staging과 전체 카탈로그가 같은 판정을 쓴다.
+        /// </summary>
+        internal static void ValidateMonsterAttributes(string id, DataRow row, List<DataValidationError> errors)
+        {
+            void Error(string field, SchemaErrorKind kind, string reason)
+            {
+                row.TryGetRaw(field, out object raw);
+                errors.Add(new DataValidationError(SchemaTableNames.AllyMonsterDef, id, field, kind, raw?.ToString() ?? "", reason));
+            }
+            bool official = id.StartsWith(EleMonsterPrefix, StringComparison.Ordinal);
+            string code = official ? id.Substring(EleMonsterPrefix.Length) : null;
+            if (row.TryGetRaw("element", out object element))
+            {
+                if (!(element is string e) || !MonsterElements.Contains(e))
+                    Error("element", SchemaErrorKind.InvalidEnum, "element는 Fire/Water/Wind/Earth 중 하나여야 합니다 (생략 = 원소 없음).");
+                else if (official && (!OfficialEleElements.TryGetValue(code, out string expected) || expected != e))
+                    Error("element", SchemaErrorKind.RuleInvariantViolation,
+                        expected == null ? "이 공식 ELE 몬스터는 원소가 없습니다 (RD-15 R3-C)." : $"공식 원소는 {expected}입니다 (RD-15 R3-C).");
+                if (row.Str("classId") != "CLASS.ELE" || row.Str("kind") != "Normal")
+                    Error("element", SchemaErrorKind.RuleInvariantViolation, "element는 CLASS.ELE 일반(Normal) 몬스터만 가질 수 있습니다 (RD-18 §5).");
+            }
+            else if (official && OfficialEleElements.TryGetValue(code, out string required))
+                Error("element", SchemaErrorKind.MissingRequiredField, $"공식 원소 {required}가 필요합니다 (RD-15 R3-C).");
+
+            if (row.TryGetRaw("taunt", out object taunt))
+            {
+                if (!(taunt is string t) || t != "Defensive")
+                    Error("taunt", SchemaErrorKind.InvalidEnum, "taunt는 Defensive만 허용됩니다 (생략 = 도발 없음).");
+                else if (official && !OfficialEleTaunts.Contains(code))
+                    Error("taunt", SchemaErrorKind.RuleInvariantViolation, "이 공식 ELE 몬스터는 도발이 없습니다 (RD-15 R3-C).");
+            }
+            else if (official && OfficialEleTaunts.Contains(code))
+                Error("taunt", SchemaErrorKind.MissingRequiredField, "공식 방어형 도발 Defensive가 필요합니다 (RD-15 R3-C).");
+
+            if (OfficialTraitLists.TryGetValue(id, out string[] traits) &&
+                !(row.TryGetRaw("effectIds", out object rawList) && rawList is IReadOnlyList<object> list && list.Select(v => v as string).SequenceEqual(traits)))
+                Error("effectIds", SchemaErrorKind.RuleInvariantViolation, $"공식 특성 목록은 [{string.Join(", ", traits)}]입니다 (FIX-06).");
+        }
+
+        /// <summary>F14·F15·ExtraAttack·originalCardCombatLimit: 같은 클래스 몬스터 도메인의 AllyMonsterDef만 참조하는 몬스터 특성 전용 효과 (FIX-05).</summary>
+        internal static bool IsMonsterOnlyEffect(DataRow row) =>
+            row != null && (row.Str("kind") == "ExtraAttack" || row.ContainsColumn("originalCardCombatLimit") || CompositeEffectSchema.IsMonsterOnlyComposite(row));
+
+        /// <summary>
+        /// D1 일관성: 시작 스킬 TransformElement.formCardId → CardDef.monsterId → AllyMonsterDef.element가 분기 when.element와 같아야 한다.
+        /// 연결된 카드·몬스터가 모두 적재된 경우만 판정한다 (미적재 공식 외부 도메인은 참조 검사가 PendingExternal로 추적).
+        /// </summary>
+        internal static void ValidateElementForms(
+            IReadOnlyDictionary<string, DataRow> cards,
+            IReadOnlyDictionary<string, DataRow> monsters,
+            IReadOnlyDictionary<string, DataRow> effects,
+            List<DataValidationError> errors)
+        {
+            foreach (var kv in effects)
+            {
+                if (kv.Value.Str("kind") != "Composite" || !kv.Value.TryGetRaw("branches", out object rawBranches) || !(rawBranches is IReadOnlyList<object> branches))
+                    continue;
+                foreach (var branch in branches.OfType<IReadOnlyDictionary<string, object>>())
+                {
+                    if (!(branch.TryGetValue("when", out object rawWhen) && rawWhen is IReadOnlyDictionary<string, object> when &&
+                          when.TryGetValue("element", out object rawElement) && rawElement is string element) ||
+                        !(branch.TryGetValue("steps", out object rawSteps) && rawSteps is IReadOnlyList<object> steps))
+                        continue;
+                    foreach (var step in steps.OfType<IReadOnlyDictionary<string, object>>())
+                    {
+                        if (!(step.TryGetValue("op", out object op) && op as string == "TransformElement" &&
+                              step.TryGetValue("formCardId", out object rawCard) && rawCard is string cardId &&
+                              cards.TryGetValue(cardId, out DataRow card) && card.TryGetRaw("monsterId", out object rawMonster) &&
+                              rawMonster is string monsterId && monsters.TryGetValue(monsterId, out DataRow monster)))
+                            continue;
+                        string actual = monster.TryGetRaw("element", out object rawActual) ? rawActual as string : null;
+                        if (actual != element)
+                            errors.Add(new DataValidationError(SchemaTableNames.AllyMonsterDef, monsterId, "element", SchemaErrorKind.RuleInvariantViolation, actual ?? "",
+                                $"시작 스킬 '{kv.Key}'의 원소 변환 형태 '{cardId}'는 원소 {element}여야 합니다 (RD-18 §5 D1)."));
+                    }
+                }
+            }
+        }
+
+        /// <summary>RD-18 §16.2: 레시피 재료 A·B는 서로 다르고 융합 결과가 아니며, 결과는 Fusion 종류다. 종류를 모르는 ID(미적재)는 판정하지 않는다.</summary>
+        internal static void ValidateFusionRecipeRelation(string id, DataRow row, Func<string, string> monsterKind, List<DataValidationError> errors)
+        {
+            string a = row.TryGetRaw("materialAId", out object rawA) ? rawA as string : null;
+            string b = row.TryGetRaw("materialBId", out object rawB) ? rawB as string : null;
+            if (!string.IsNullOrEmpty(a) && a == b)
+                errors.Add(new DataValidationError(SchemaTableNames.FusionRecipeDef, id, "materialBId", SchemaErrorKind.RuleInvariantViolation, b,
+                    "융합 재료 A와 B는 서로 달라야 합니다 (RD-18 §16.2)."));
+            foreach (var (field, material) in new[] { ("materialAId", a), ("materialBId", b) })
+                if (!string.IsNullOrEmpty(material) && monsterKind(material) == "Fusion")
+                    errors.Add(new DataValidationError(SchemaTableNames.FusionRecipeDef, id, field, SchemaErrorKind.RuleInvariantViolation, material,
+                        "융합 결과 몬스터는 융합 재료가 될 수 없습니다 (RD-18 §16.2)."));
         }
 
         /// <summary>
@@ -190,7 +375,9 @@ namespace DarkLegion.Core
             IReadOnlyDictionary<string, DataRow> monsters,
             IReadOnlyDictionary<string, DataRow> effects,
             Func<string, bool> requireUse,
-            List<DataValidationError> errors)
+            List<DataValidationError> errors,
+            IReadOnlyDictionary<string, DataRow> relics = null,
+            IReadOnlyDictionary<string, DataRow> nodeBuffs = null)
         {
             var refs = new Dictionary<string, List<(string table, string sourceId, string field, string position)>>(StringComparer.Ordinal);
             void AddRef(string effectId, (string, string, string, string) where)
@@ -299,6 +486,16 @@ namespace DarkLegion.Core
                                 $"몬스터 도메인 효과 '{effectId}'는 그 도메인 몬스터 소환 카드의 Sacrifice 뒤에서만 참조할 수 있습니다 (RD-18 §6.3).");
                     }
                 }
+                if (effects.TryGetValue(effectId, out DataRow monsterOnly) && IsMonsterOnlyEffect(monsterOnly))
+                    foreach (var (table, sourceId, field, position) in kv.Value)
+                    {
+                        if (position != "monster")
+                            Error(table, sourceId, field, SchemaErrorKind.RuleInvariantViolation, effectId,
+                                $"몬스터 특성 전용 효과 '{effectId}'는 같은 클래스 몬스터 도메인의 아군 몬스터만 참조할 수 있습니다 (RD-18 §6.3·§6.5 FIX-05).");
+                        else if (monsterOnly.ContainsColumn("originalCardCombatLimit") && monsters[sourceId].Str("kind") != "Normal")
+                            Error(table, sourceId, field, SchemaErrorKind.RuleInvariantViolation, effectId,
+                                $"원본 카드 전투 한도 효과 '{effectId}'는 일반(Normal) 몬스터 특성만 될 수 있습니다 (RD-18 §6.3).");
+                    }
                 if (IsMonsterDomain(owner) && kv.Value.Count > 1)
                     Error(SchemaTableNames.EffectDef, effectId, "references", SchemaErrorKind.RuleInvariantViolation,
                         string.Join(", ", kv.Value.Select(r => $"{r.table}/{r.sourceId}.{r.field}")), "몬스터 특성 효과는 한 곳에서만 참조합니다 (RD-18 §6.3).");
@@ -315,8 +512,25 @@ namespace DarkLegion.Core
                     Error(SchemaTableNames.EffectDef, effectId, "references", SchemaErrorKind.RuleInvariantViolation, "", "어디에서도 참조되지 않는 몬스터 특성 효과입니다 (RD-18 §6.3).");
                 if (row.ContainsColumn("amountPerSacrifice") && found.Any(r => r.position != "follow"))
                     Error(SchemaTableNames.EffectDef, effectId, "amountPerSacrifice", SchemaErrorKind.RuleInvariantViolation, "", "카드의 Sacrifice 뒤 효과만 가질 수 있습니다 (RD-18 §6.3).");
+                if (IsMonsterOnlyEffect(row) && !IsMonsterDomain(owner))
+                    Error(SchemaTableNames.EffectDef, effectId, row.ContainsColumn("originalCardCombatLimit") ? "originalCardCombatLimit" : "kind",
+                        SchemaErrorKind.RuleInvariantViolation, owner ?? "", "몬스터 특성 전용 효과는 몬스터 도메인이 소유해야 합니다 (RD-18 §6.5 FIX-05).");
                 if (row.ContainsColumn("entityCombatLimit") && (!IsMonsterDomain(owner) || found.Any(r => r.position != "monster")))
                     Error(SchemaTableNames.EffectDef, effectId, "entityCombatLimit", SchemaErrorKind.RuleInvariantViolation, "", "아군 몬스터가 참조하는 특성 효과만 가질 수 있습니다 (RD-18 §6.3).");
+            }
+
+            // FIX-05 (PM-FIX-01): 유물·노드 버프의 effectId가 몬스터 특성 전용 효과를 참조하면 참조 위치 제한으로 거부한다.
+            foreach (var (table, sourceRows) in new[] { (SchemaTableNames.RelicDef, relics), (SchemaTableNames.NodeBuffDef, nodeBuffs) })
+            {
+                if (sourceRows == null) continue;
+                foreach (var kv in sourceRows)
+                {
+                    if (!kv.Value.TryGetRaw("effectId", out object raw) || !(raw is string effectId) || string.IsNullOrWhiteSpace(effectId))
+                        continue;
+                    if (effects.TryGetValue(effectId, out DataRow effect) && IsMonsterOnlyEffect(effect))
+                        Error(table, kv.Key, "effectId", SchemaErrorKind.RuleInvariantViolation, effectId,
+                            $"몬스터 특성 전용 효과 '{effectId}'는 같은 클래스 몬스터 도메인의 아군 몬스터만 참조할 수 있습니다 (RD-18 §6.3·§6.5 FIX-05).");
+                }
             }
         }
     }

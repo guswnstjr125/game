@@ -512,6 +512,27 @@ namespace DarkLegion.Core
                 }
             }
 
+            // RD-18 §16.2 (IMP-040B): 융합 레시피 행 — 재료·결과 참조, 재료 A≠B, 재료는 융합 결과가 아니고 결과는 Fusion
+            if (tableRowsById.TryGetValue(SchemaTableNames.FusionRecipeDef, out var recipes))
+            {
+                tableRowsById.TryGetValue(SchemaTableNames.AllyMonsterDef, out var loadedMonsters);
+                string MonsterKind(string monsterId) =>
+                    loadedMonsters != null && loadedMonsters.TryGetValue(monsterId, out var m) ? m.row.Str("kind") : null;
+                foreach (var kv in recipes)
+                {
+                    foreach (string field in new[] { "materialAId", "materialBId", "resultMonsterId" })
+                        if (TryReadRequiredString(SchemaTableNames.FusionRecipeDef, kv.Key, kv.Value.row, field, errors, out string target))
+                            CheckReference(kv.Value.domain, SchemaTableNames.FusionRecipeDef, kv.Key, field, target, StaticContentKind.AllyMonster,
+                                globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                    string result = kv.Value.row.TryGetRaw("resultMonsterId", out object rawResult) ? rawResult as string : null;
+                    string resultKind = string.IsNullOrEmpty(result) ? null : MonsterKind(result);
+                    if (resultKind != null && resultKind != "Fusion")
+                        errors.Add(new DataValidationError(SchemaTableNames.FusionRecipeDef, kv.Key, "resultMonsterId", SchemaErrorKind.ReferenceKindMismatch, result,
+                            $"융합 결과는 Fusion 종류의 AllyMonsterDef여야 합니다 (실제: {resultKind})."));
+                    MonsterTraitSchema.ValidateFusionRecipeRelation(kv.Key, kv.Value.row, MonsterKind, errors);
+                }
+            }
+
             ValidateCardPermissions(tableRowsById, errors);
             // RD-18 §6.4 FIX-05: F10~F13 효과는 스킬 카드의 effectId 단독으로만 참조한다.
             foreach (string table in new[] { SchemaTableNames.CardDef, SchemaTableNames.AllyMonsterDef })
@@ -526,7 +547,10 @@ namespace DarkLegion.Core
                     ? rows.ToDictionary(kv => kv.Key, kv => kv.Value.row, StringComparer.Ordinal)
                     : new Dictionary<string, DataRow>(StringComparer.Ordinal);
             MonsterTraitSchema.Validate(RowsOf(SchemaTableNames.CardDef), RowsOf(SchemaTableNames.AllyMonsterDef), RowsOf(SchemaTableNames.EffectDef),
-                owner => MonsterTraitSchema.MonsterCardDomains.TryGetValue(owner, out string cardDomain) && seenDomainFiles.Contains(cardDomain), errors);
+                owner => MonsterTraitSchema.MonsterCardDomains.TryGetValue(owner, out string cardDomain) && seenDomainFiles.Contains(cardDomain), errors,
+                RowsOf(SchemaTableNames.RelicDef), RowsOf(SchemaTableNames.NodeBuffDef));
+            // RD-18 §5 D1 (IMP-040B): 원소 변환 형태 카드의 몬스터 원소 = 시작 스킬 분기 원소 (카드·몬스터가 적재된 경우)
+            MonsterTraitSchema.ValidateElementForms(RowsOf(SchemaTableNames.CardDef), RowsOf(SchemaTableNames.AllyMonsterDef), RowsOf(SchemaTableNames.EffectDef), errors);
 
             return new CatalogStagingValidationResult(errors, pendingExternals, resolvedInternalCount);
         }
@@ -890,6 +914,7 @@ namespace DarkLegion.Core
             TryReadRequiredInt(table, id, row, "atk", 0, int.MaxValue, errors, out _);
             TryReadRequiredInt(table, id, row, "def", 0, int.MaxValue, errors, out _);
             ValidateLimitFields(table, id, row, errors, requireSuccessRuleWhenLimited: false);
+            MonsterTraitSchema.ValidateMonsterAttributes(id, row, errors);
             var effectIds = MonsterTraitSchema.ValidateMonsterEffectIdsShape(id, row, errors);
             if (row.ContainsColumn("effectId") && TryReadRequiredString(table, id, row, "effectId", errors, out string effectId))
             {
