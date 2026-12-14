@@ -259,6 +259,8 @@ def resolve_row_owner(table: str, record_id: str) -> str | None:
 def resolve_external_owner(target_id: str, expected_kind: str) -> str:
     if expected_kind == "EvolutionPath":
         return resolve_row_owner("EvolutionPathDef", target_id) or "external-domain"
+    if expected_kind == "FusionRecipe":
+        return resolve_row_owner("FusionRecipeDef", target_id) or "external-domain"
     if expected_kind == "Class":
         return "classes.xlsx"
     if expected_kind in ("Status", "FloorEffect", "NodeBuff"):
@@ -301,6 +303,7 @@ def static_kind_for(table: str, row_kind: str) -> str | None:
         "RelicDef": "Relic",
         "EffectDef": "Effect",
         "EvolutionPathDef": "EvolutionPath",
+        "FusionRecipeDef": "FusionRecipe",
         "PoolDef": "Pool",
         "EventDef": "Event",
         "MapSlotTemplate": "MapSlotTemplate",
@@ -331,12 +334,43 @@ COMPOSITE_CLASS_FAMILIES = {
     "SelectedDiscardCard": "F7",
     "AllySlots": "F8",
     "OtherLivingAllies": "F9",
+    # RD-18 §6.4 (IMP-039B 사용자 A안 승인): ELE 클래스 스킬 F10~F13
+    "FusionRecipeSelection": "F10",
+    "PreSelectedSequence": "F11",
+    "SelectedDiscardFusionMaterial": "F12",
+    "DrawPileTop": "F13",
 }
 COMPOSITE_FAMILY_OPS = {"F6": ["ApplyStatus"], "F7": ["MoveToHand"], "F8": ["CreateToken"], "F9": ["AllyAtkAdd"]}
 COMPOSITE_LOCKED_COUNTS = ("One", "TwoOrMore")
 COMPOSITE_TOKEN_SLOTS = ("FirstEmpty", "SacrificeReserved")
 COMPOSITE_LIMIT_FIELDS = {"limitScope", "limitCount", "successRule"}
 COMPOSITE_F7_LIMIT = ("Round", 1, "CardMovedToHand")
+
+# RD-18 §6.4 F10~F13. 스킬 카드의 effectId 단독으로만 참조한다 (FIX-05).
+SKILL_COMPOSITE_FAMILIES = ("F10", "F11", "F12", "F13")
+# FIX-02: 공식 융합 스킬의 레시피 목록 (RD-15 R3-C 기믹 스킬, RD-18 부록 §6). 추가·누락·대체·순서 변경을 거부한다.
+OFFICIAL_FUSION_RECIPES = {
+    "EFF.ELE.GK01": ["FUS.ELE.01", "FUS.ELE.03", "FUS.ELE.04"],
+    "EFF.ELE.GK02": ["FUS.ELE.02", "FUS.ELE.05", "FUS.ELE.06"],
+    "EFF.ELE.GK03": ["FUS.ELE.01", "FUS.ELE.02", "FUS.ELE.07"],
+    "EFF.ELE.GK04": ["FUS.ELE.01", "FUS.ELE.02", "FUS.ELE.03", "FUS.ELE.04", "FUS.ELE.05", "FUS.ELE.06", "FUS.ELE.07"],
+}
+# F11 승인 형태 6종: (1단계 op, to, 2단계 op, to) -> 분기 조건, 분기 한도, 단계별 필드 집합, 2단계 after
+SEQUENCE_SHAPES = {
+    ("RemoveStatus", "SelectedEnemy", "Shield", "SelectedAlly"):
+        ({}, None, ({"op", "to", "statusId", "maxAmount"}, {"op", "to", "amountPerRemoved"}), None),
+    ("AllyAtkAdd", "SelectedAlly", "ApplyStatus", "SelectedAlly"):
+        ({}, "ActiveSameDefinition", ({"op", "to", "amount", "duration"}, {"op", "to", "statusId", "amount"}), None),
+    ("Damage", "SelectedEnemy", "Damage", "RemainingEnemyMonsters"):
+        ({}, None, ({"op", "to", "amount", "mode"}, {"op", "to", "amount", "mode", "after"}), "Killed"),
+    ("RemoveStatus", "SelectedAlly", "Shield", "SelectedAlly"):
+        ({"precondition": "SelectedAllyHasStatus"}, None, ({"op", "to", "statusId", "all"}, {"op", "to", "amount"}), None),
+    ("Draw", "Player", "Shield", "SelectedAlly"):
+        ({}, None, ({"op", "to", "amount"}, {"op", "to", "amount"}), None),
+    ("Damage", "SelectedEnemy", "ApplyStatus", "SelectedEnemy"):
+        ({"precondition": "LivingAllyFusionResult"}, None,
+         ({"op", "to", "amount", "mode"}, {"op", "to", "statusId", "amount", "after"}), "Survived"),
+}
 
 
 def positive_int(value) -> bool:
@@ -441,6 +475,131 @@ def validate_class_family(family, row, branches):
         yield "branches", "대상 수 분기는 같은 상태를 부여해야 합니다."
 
 
+def valid_id_list(value, minimum: int) -> bool:
+    return (isinstance(value, list) and len(value) >= minimum
+            and all(isinstance(v, str) and v.strip() for v in value) and len(set(value)) == len(value))
+
+
+def validate_skill_branch_frame(branch, path):
+    """F10~F13 분기 공통 틀: 허용 키, 분기 한도 금지. 계속 검사할 수 있으면 True."""
+    if branch.keys() - {"target", "when", "steps", "limit"}:
+        yield path, "분기 객체 또는 필드가 잘못되었습니다."
+        return
+    if "limit" in branch:
+        yield path + ".limit", "분기 적용 한도가 잘못되었습니다."
+
+
+def validate_single_step_family(family, row, branches):
+    """F10 융합 레시피 선택, F12 버린 더미 융합 재료 회수, F13 뽑을 더미 위 검사 (RD-18 §6.4)."""
+    if len(branches) != 1:
+        yield "branches", "승인된 배타 분기 구성과 일치하지 않습니다."
+    for i, branch in enumerate(branches):
+        path = f"branches[{i}]"
+        frame = list(validate_skill_branch_frame(branch, path))
+        yield from frame
+        if frame and frame[0][0] == path:
+            continue
+        if branch.get("when") != {}:
+            yield path + ".when", "분기 조건이 잘못되었습니다."
+            continue
+        steps = branch.get("steps")
+        if not isinstance(steps, list) or len(steps) != 1:
+            yield path + ".steps", "단계 1개가 필요합니다."
+            continue
+        step, step_path = steps[0], path + ".steps[0]"
+        if not isinstance(step, dict):
+            yield step_path, "단계 객체가 필요합니다."
+            continue
+        op = step.get("op")
+        if family == "F10":
+            if op != "Fuse":
+                yield step_path + ".op", "승인된 단계 연산이 필요합니다."
+                continue
+            expected = {"op", "recipeIds"}
+            recipes = step.get("recipeIds")
+            if not valid_id_list(recipes, 1):
+                yield step_path + ".recipeIds", "중복 없는 융합 레시피 ID 1개 이상이 필요합니다."
+            elif row.get("id") in OFFICIAL_FUSION_RECIPES and recipes != OFFICIAL_FUSION_RECIPES[row["id"]]:
+                yield step_path + ".recipeIds", "승인된 레시피 목록과 정확히 일치해야 합니다 (FIX-02)."
+        else:
+            if op != "MoveToHand":
+                yield step_path + ".op", "승인된 단계 연산이 필요합니다."
+                continue
+            expected = {"op", "cardFilter"} | ({"depth"} if family == "F13" else set())
+            if step.get("cardFilter") != "FusionMaterialMonsterCard":
+                yield step_path + ".cardFilter", "FusionMaterialMonsterCard만 허용됩니다."
+            if family == "F13" and not (type(step.get("depth")) is int and step["depth"] == 3):
+                yield step_path + ".depth", "depth는 정수 3이어야 합니다 (FIX-01)."
+        if step.keys() != expected:
+            yield step_path, "연산별 필수·금지 필드가 일치하지 않습니다."
+
+
+def validate_sequence_value(field, value, after):
+    if field in ("amount", "maxAmount", "amountPerRemoved"):
+        if not positive_int(value):
+            return "양의 32비트 정수가 필요합니다."
+    elif field == "statusId":
+        if not isinstance(value, str) or not value.strip():
+            return "참조 ID가 필요합니다."
+    elif field == "duration":
+        if value != "NextRoundEnd":
+            return "능력치 강화 수명이 잘못되었습니다."
+    elif field == "mode":
+        if value != "SkillDamageFormula":
+            return "SkillDamageFormula가 필요합니다."
+    elif field == "all":
+        if value is not True:
+            return "all: true가 필요합니다."
+    elif field == "after":
+        if value != after:
+            return "선행 피해 결과 조건이 잘못되었습니다."
+    return None
+
+
+def validate_sequence_family(branches):
+    """F11 지정 대상 순차 효과: 승인 형태 6종만 허용한다 (RD-18 §6.4)."""
+    if len(branches) != 1:
+        yield "branches", "승인된 배타 분기 구성과 일치하지 않습니다."
+    for i, branch in enumerate(branches):
+        path = f"branches[{i}]"
+        if branch.keys() - {"target", "when", "steps", "limit"}:
+            yield path, "분기 객체 또는 필드가 잘못되었습니다."
+            continue
+        steps = branch.get("steps")
+        if not isinstance(steps, list) or len(steps) != 2:
+            yield path + ".steps", "단계 2개가 필요합니다."
+            continue
+        bad = [j for j, step in enumerate(steps) if not isinstance(step, dict)]
+        for j in bad:
+            yield f"{path}.steps[{j}]", "단계 객체가 필요합니다."
+        if bad:
+            continue
+        key = tuple(v if isinstance(v, str) else None for step in steps for v in (step.get("op"), step.get("to")))
+        shape = SEQUENCE_SHAPES.get(key)
+        if shape is None:
+            yield path + ".steps", "승인된 순차 효과 형태와 일치하지 않습니다."
+            continue
+        when, limit, fields, after = shape
+        if branch.get("when") != when:
+            yield path + ".when", "분기 조건이 잘못되었습니다."
+        if (limit is None and "limit" in branch) or branch.get("limit") != limit:
+            yield path + ".limit", "분기 적용 한도가 잘못되었습니다."
+        for j, (step, expected) in enumerate(zip(steps, fields)):
+            step_path = f"{path}.steps[{j}]"
+            for field in sorted((expected & step.keys()) - {"op", "to"}):
+                message = validate_sequence_value(field, step[field], after)
+                if message:
+                    yield f"{step_path}.{field}", message
+            if step.keys() != expected:
+                yield step_path, "연산별 필수·금지 필드가 일치하지 않습니다."
+
+
+def skill_composite_family(row) -> str | None:
+    branches = row.get("branches") if row.get("kind") == "Composite" else None
+    family = composite_family(branches) if isinstance(branches, list) and branches else None
+    return family if family in SKILL_COMPOSITE_FAMILIES else None
+
+
 def validate_composite(row):
     if row.get("kind") != "Composite":
         yield "branches", "Composite 전용 필드입니다."
@@ -452,6 +611,14 @@ def validate_composite(row):
         yield field, "복합 효과 루트에서 허용되지 않는 필드입니다."
     if not isinstance(branches, list) or not branches:
         yield "branches", "비어 있지 않은 분기 배열이 필요합니다."
+        return
+    if row.get("id") in OFFICIAL_FUSION_RECIPES and family != "F10":
+        yield "branches", "공식 융합 스킬은 F10 융합 레시피 선택이어야 합니다 (FIX-02)."
+    if family == "F11":
+        yield from validate_sequence_family(branches)
+        return
+    if family in SKILL_COMPOSITE_FAMILIES:
+        yield from validate_single_step_family(family, row, branches)
         return
     if family is not None:
         yield from validate_class_family(family, row, branches)
@@ -555,11 +722,17 @@ def composite_refs(row):
                         yield f"{path}.tokenChoices[{k}]", choice, "Token"
                 if "tokenId" not in step:
                     continue
+            if op == "Fuse":
+                # C# CompositeEffectSchema와 같이 형식이 맞는 레시피 목록만 참조로 검사한다.
+                if valid_id_list(step.get("recipeIds"), 1):
+                    for k, recipe in enumerate(step["recipeIds"]):
+                        yield f"{path}.recipeIds[{k}]", recipe, "FusionRecipe"
+                continue
             if op == "TransformElement":
                 field, kind = "formCardId", "Card"
             elif op == "ActivateEvolution":
                 field, kind = "pathId", "EvolutionPath"
-            elif op == "ApplyStatus":
+            elif op in ("ApplyStatus", "RemoveStatus"):
                 field, kind = "statusId", "Status"
             elif op == "CreateToken":
                 field, kind = "tokenId", "Token"
@@ -985,6 +1158,7 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
                 errors.append(f"{dom}/PoolDef/{rec_id}.entries: 공식 보스 유물 4종 불일치 (실제: {sorted(seen_e)}).")
 
     validate_card_permissions(table_rows, errors)
+    validate_skill_composite_references(table_rows, errors)
     validate_card_pool_permissions(table_rows, errors)
     validate_monster_traits(table_rows, errors, seen_domains)
 
@@ -1012,8 +1186,11 @@ CLASS_POOL_RE = re.compile(r"^POOL\.(CLASS|TOP)\.(NEC|ELE|BEA|HOL)$")
 
 
 # RD-08 §4.1 ClassAbilityRules와 같은 전용 능력 권한 (PM-CHECK-01).
-ABILITY_CLASSES = {"CombatHeal": ("CLASS.HOL", "CLASS.NEU"), "Evolution": ("CLASS.BEA", "CLASS.NEU")}
-STEP_ABILITIES = {"Heal": "CombatHeal", "ActivateEvolution": "Evolution"}
+# RD-18 §6.4: F10 Fuse 단계는 융합(ELE·NEU) 권한이다 (FIX-05).
+ABILITY_CLASSES = {
+    "CombatHeal": ("CLASS.HOL", "CLASS.NEU"), "Evolution": ("CLASS.BEA", "CLASS.NEU"), "Fusion": ("CLASS.ELE", "CLASS.NEU"),
+}
+STEP_ABILITIES = {"Heal": "CombatHeal", "ActivateEvolution": "Evolution", "Fuse": "Fusion"}
 
 
 def effect_abilities(row: dict) -> list[str]:
@@ -1089,6 +1266,23 @@ def validate_card_permissions(table_rows: dict, errors: list[str]) -> None:
                                       f"{'/'.join(ABILITY_CLASSES[ability])} 카드만 사용할 수 있습니다 (RD-08 §4.1).")
             if effect_id in sacrifice_only and not leads_with_sacrifice:
                 errors.append(f"{dom}/CardDef/{rec_id}.{field}: 희생 전용 효과 '{effect_id}'는 Sacrifice로 시작하는 카드만 사용할 수 있습니다.")
+
+
+def validate_skill_composite_references(table_rows: dict, errors: list[str]) -> None:
+    """RD-18 §6.4 FIX-05: F10~F13 효과는 스킬 카드의 effectId 단독으로만 참조한다.
+    effectIds 결합(Sacrifice·Fusion HandlerId 포함), 몬스터 카드, 아군 몬스터 참조를 거부한다."""
+    effects = table_rows.get("EffectDef", {})
+    skill_only = {eid for eid, (_, row) in effects.items() if skill_composite_family(row)}
+    for table in ("CardDef", "AllyMonsterDef"):
+        for rec_id, (dom, row) in table_rows.get(table, {}).items():
+            refs = [("effectId", row["effectId"])] if isinstance(row.get("effectId"), str) else []
+            if isinstance(row.get("effectIds"), list):
+                refs += [(f"effectIds[{i}]", e) for i, e in enumerate(row["effectIds"]) if isinstance(e, str)]
+            sole_skill = table == "CardDef" and row.get("kind") == "Skill" and "effectIds" not in row
+            for field, eid in refs:
+                if eid in skill_only and not (sole_skill and field == "effectId"):
+                    errors.append(f"{dom}/{table}/{rec_id}.{field}: ELE 스킬 복합 효과 '{eid}'는 "
+                                  "스킬 카드의 effectId 단독으로만 참조할 수 있습니다 (RD-18 §6.4).")
 
 
 def validate_card_pool_permissions(table_rows: dict, errors: list[str]) -> None:

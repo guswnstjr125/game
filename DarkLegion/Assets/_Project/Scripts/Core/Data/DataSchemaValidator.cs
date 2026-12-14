@@ -158,6 +158,13 @@ namespace DarkLegion.Core
             ValidateFloorEffectDefs(indexedTables[SchemaTableNames.FloorEffectDef], staticIndex, globalIdKinds, errors);
             ValidateAllyMonsterDefs(indexedTables[SchemaTableNames.AllyMonsterDef], indexedTables[SchemaTableNames.ClassDef], tableKinds[SchemaTableNames.EffectDef], staticIndex, globalIdKinds, errors);
             ValidateCardDefs(indexedTables[SchemaTableNames.CardDef], tableKinds[SchemaTableNames.CardDef], indexedTables[SchemaTableNames.ClassDef], tableKinds[SchemaTableNames.EffectDef], indexedTables[SchemaTableNames.EffectDef], staticIndex, globalIdKinds, errors, warnings);
+            // RD-18 §6.4 FIX-05: F10~F13 효과는 스킬 카드의 effectId 단독으로만 참조한다.
+            foreach (string table in new[] { SchemaTableNames.CardDef, SchemaTableNames.AllyMonsterDef })
+                foreach (var kv in indexedTables[table])
+                    CompositeEffectSchema.ValidateSkillOnlyReferences(table, kv.Key, kv.Value, indexedTables[SchemaTableNames.EffectDef], errors);
+            // RD-18 §6.2·§6.4 (IMP-039B PM-FIX-01): 클래스 카드 도메인 소유 효과는 같은 클래스 카드만 참조한다. staging과 같은 판정.
+            foreach (var kv in indexedTables[SchemaTableNames.CardDef])
+                ValidateCardEffectOwnership(kv.Key, kv.Value, errors);
             ValidateEnemyDefs(indexedTables[SchemaTableNames.EnemyDef], tableKinds[SchemaTableNames.EnemyDef], staticIndex, globalIdKinds, errors);
             ValidateBossPatternDefs(indexedTables[SchemaTableNames.BossPatternDef], tableKinds[SchemaTableNames.EnemyDef], staticIndex, globalIdKinds, errors);
             ValidateEncounterDefs(indexedTables[SchemaTableNames.EncounterDef], tableKinds[SchemaTableNames.EncounterDef], staticIndex, globalIdKinds, errors);
@@ -483,6 +490,27 @@ namespace DarkLegion.Core
 
                 DataSchemaContentRules.ValidateCardContent(id, row, kind, effectKinds, effectRows, errors, warnings);
                 ValidateSacrificeReservedSlotCard(id, row, effectRows, errors);
+            }
+        }
+
+        /// <summary>
+        /// RD-18 §6.2·§16.1 (IMP-039B PM-FIX-01): 클래스 카드 도메인이 소유한 EffectDef는 같은 classId 카드만 effectId·effectIds로 참조한다.
+        /// 소유 판정은 staging과 같은 CatalogStagingValidator.RequiredCardClassForEffect다. 전용 능력 권한(ClassAbilityRules)과 별개로 검사한다.
+        /// </summary>
+        private static void ValidateCardEffectOwnership(string id, DataRow row, List<DataValidationError> errors)
+        {
+            string classId = row.TryGetRaw("classId", out object rawClass) ? rawClass as string : null;
+            var refs = new List<(string field, string effectId)>();
+            if (row.TryGetRaw("effectId", out object single) && single is string effectId) refs.Add(("effectId", effectId));
+            if (row.TryGetRaw("effectIds", out object rawList) && rawList is IReadOnlyList<object> list)
+                for (int i = 0; i < list.Count; i++)
+                    if (list[i] is string item) refs.Add(($"effectIds[{i}]", item));
+            foreach (var (field, target) in refs)
+            {
+                string requiredClass = CatalogStagingValidator.RequiredCardClassForEffect(target);
+                if (requiredClass != null && classId != requiredClass)
+                    errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, field, SchemaErrorKind.RuleInvariantViolation, target,
+                        $"'{target}'는 {requiredClass} 카드만 사용할 수 있습니다 (RD-08·09, RD-18 §16.1)."));
             }
         }
 
@@ -1205,6 +1233,7 @@ namespace DarkLegion.Core
                 case SchemaTableNames.RelicDef: return StaticContentKind.Relic;
                 case SchemaTableNames.EffectDef: return StaticContentKind.Effect;
                 case SchemaTableNames.EvolutionPathDef: return StaticContentKind.EvolutionPath;
+                case SchemaTableNames.FusionRecipeDef: return StaticContentKind.FusionRecipe;
                 case SchemaTableNames.PoolDef: return StaticContentKind.Pool;
                 case SchemaTableNames.EventDef: return StaticContentKind.Event;
                 case SchemaTableNames.MapSlotTemplate: return StaticContentKind.MapSlotTemplate;

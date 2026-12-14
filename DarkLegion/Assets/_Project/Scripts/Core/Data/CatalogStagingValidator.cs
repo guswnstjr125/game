@@ -318,6 +318,8 @@ namespace DarkLegion.Core
             {
                 case StaticContentKind.EvolutionPath:
                     return ResolveRowOwnerDomain(SchemaTableNames.EvolutionPathDef, targetId) ?? "external-domain";
+                case StaticContentKind.FusionRecipe:
+                    return ResolveRowOwnerDomain(SchemaTableNames.FusionRecipeDef, targetId) ?? "external-domain";
                 case StaticContentKind.Class:
                     return "classes.xlsx";
                 case StaticContentKind.Status:
@@ -511,6 +513,11 @@ namespace DarkLegion.Core
             }
 
             ValidateCardPermissions(tableRowsById, errors);
+            // RD-18 §6.4 FIX-05: F10~F13 효과는 스킬 카드의 effectId 단독으로만 참조한다.
+            foreach (string table in new[] { SchemaTableNames.CardDef, SchemaTableNames.AllyMonsterDef })
+                if (tableRowsById.TryGetValue(table, out var sourceRows))
+                    foreach (var kv in sourceRows)
+                        CompositeEffectSchema.ValidateSkillOnlyReferences(table, kv.Key, kv.Value.row, effectRowsById, errors);
             ValidateCardPoolPermissions(tableRowsById, errors);
 
             // RD-18 §6.3: 몬스터 특성 교차 규칙. 미참조 효과는 같은 클래스 카드 도메인을 함께 검증할 때만 오류다.
@@ -907,6 +914,18 @@ namespace DarkLegion.Core
             ["cards-bea.xlsx"] = "CLASS.BEA", ["cards-hol.xlsx"] = "CLASS.HOL",
         };
 
+        /// <summary>
+        /// RD-18 §6.2·§16.1: 클래스 카드 도메인(`cards-nec/ele/bea/hol.xlsx`)이 소유한 EffectDef를 참조할 수 있는 카드 classId.
+        /// HandlerId와 클래스 카드 도메인 밖의 효과(시작 효과·공용·몬스터·유물 등)와 레거시 ID는 null이다.
+        /// staging과 전체 카탈로그 검증이 같은 판정을 쓴다 (IMP-039B PM-FIX-01).
+        /// </summary>
+        internal static string RequiredCardClassForEffect(string effectId)
+        {
+            if (string.IsNullOrEmpty(effectId) || DataSchemaValidator.IsApprovedHandlerId(effectId)) return null;
+            string owner = ResolveRowOwnerDomain(SchemaTableNames.EffectDef, effectId);
+            return owner != null && ClassCardDomains.TryGetValue(owner, out string requiredClass) ? requiredClass : null;
+        }
+
         private static readonly System.Text.RegularExpressions.Regex ClassPoolPattern =
             new System.Text.RegularExpressions.Regex(@"^POOL\.(CLASS|TOP)\.(NEC|ELE|BEA|HOL)$");
 
@@ -982,8 +1001,8 @@ namespace DarkLegion.Core
                     }
                     else
                     {
-                        string owner = ResolveRowOwnerDomain(SchemaTableNames.EffectDef, effectId);
-                        if (owner != null && ClassCardDomains.TryGetValue(owner, out string requiredClass) && classId != requiredClass)
+                        string requiredClass = RequiredCardClassForEffect(effectId);
+                        if (requiredClass != null && classId != requiredClass)
                             ownerClass = requiredClass;
                     }
                     if (ownerClass != null)
@@ -1224,6 +1243,7 @@ namespace DarkLegion.Core
                 case SchemaTableNames.RelicDef: return StaticContentKind.Relic;
                 case SchemaTableNames.EffectDef: return StaticContentKind.Effect;
                 case SchemaTableNames.EvolutionPathDef: return StaticContentKind.EvolutionPath;
+                case SchemaTableNames.FusionRecipeDef: return StaticContentKind.FusionRecipe;
                 case SchemaTableNames.PoolDef: return StaticContentKind.Pool;
                 case SchemaTableNames.EventDef: return StaticContentKind.Event;
                 case SchemaTableNames.MapSlotTemplate: return StaticContentKind.MapSlotTemplate;
