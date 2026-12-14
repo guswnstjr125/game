@@ -168,6 +168,9 @@ namespace DarkLegion.Core
             ValidatePoolDefs(indexedTables[SchemaTableNames.PoolDef], tableKinds[SchemaTableNames.PoolDef], staticIndex, globalIdKinds, errors);
             ValidateEventDefs(indexedTables[SchemaTableNames.EventDef], tableKinds[SchemaTableNames.EventDef], staticIndex, globalIdKinds, errors);
             ValidateMapSlotTemplates(indexedTables[SchemaTableNames.MapSlotTemplate], tableKinds[SchemaTableNames.MapSlotTemplate], staticIndex, globalIdKinds, errors);
+            // RD-18 §6.3: 몬스터 특성·선택 희생 범위·비례 피해·전투 상한 (전체 카탈로그는 모든 도메인이 있으므로 미참조도 검사)
+            MonsterTraitSchema.Validate(indexedTables[SchemaTableNames.CardDef], indexedTables[SchemaTableNames.AllyMonsterDef],
+                indexedTables[SchemaTableNames.EffectDef], _ => true, errors);
 
             // 4) 3차 패스: 공식 수량 및 전역 관계 불변량 검증 (`RD-18` §3·§11)
             ValidateCatalogInvariants(tableRows, tableKinds, indexedTables, effectiveOptions, errors);
@@ -286,6 +289,7 @@ namespace DarkLegion.Core
                 }
                 if (row.Str("kind") == "Composite") continue;
                 ValidateLimitFields(SchemaTableNames.EffectDef, id, row, errors);
+                MonsterTraitSchema.ValidateEffectFields(id, row, errors);
                 if (row.ContainsColumn("amount"))
                 {
                     TryReadRequiredInt(SchemaTableNames.EffectDef, id, row, "amount", 0, int.MaxValue, errors, out _);
@@ -407,6 +411,11 @@ namespace DarkLegion.Core
                 if (row.ContainsColumn("effectId"))
                 {
                     ValidateEffectOrHandlerReference(SchemaTableNames.AllyMonsterDef, id, row, "effectId", allowHandlerId: true, staticIndex, globalIdKinds, errors);
+                }
+                // RD-18 §6.3 SCHEMA-01: 복수 특성 effectIds (원소 2개 이상, HandlerId 금지)
+                foreach (var (field, target) in MonsterTraitSchema.ValidateMonsterEffectIdsShape(id, row, errors))
+                {
+                    ValidateEffectOrHandlerValue(SchemaTableNames.AllyMonsterDef, id, field, target, allowHandlerId: false, staticIndex, globalIdKinds, errors);
                 }
                 ValidateLimitFields(SchemaTableNames.AllyMonsterDef, id, row, errors);
                 DataSchemaContentRules.ValidateAllyMonsterContent(id, row, effectKinds, errors);

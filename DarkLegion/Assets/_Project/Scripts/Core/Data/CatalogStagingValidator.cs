@@ -502,8 +502,24 @@ namespace DarkLegion.Core
                 }
             }
 
+            if (tableRowsById.TryGetValue(SchemaTableNames.AllyMonsterDef, out var monsters))
+            {
+                foreach (var kv in monsters)
+                {
+                    ValidateStagingAllyMonster(kv.Value.domain, kv.Key, kv.Value.row, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                }
+            }
+
             ValidateCardPermissions(tableRowsById, errors);
             ValidateCardPoolPermissions(tableRowsById, errors);
+
+            // RD-18 §6.3: 몬스터 특성 교차 규칙. 미참조 효과는 같은 클래스 카드 도메인을 함께 검증할 때만 오류다.
+            IReadOnlyDictionary<string, DataRow> RowsOf(string table) =>
+                tableRowsById.TryGetValue(table, out var rows)
+                    ? rows.ToDictionary(kv => kv.Key, kv => kv.Value.row, StringComparer.Ordinal)
+                    : new Dictionary<string, DataRow>(StringComparer.Ordinal);
+            MonsterTraitSchema.Validate(RowsOf(SchemaTableNames.CardDef), RowsOf(SchemaTableNames.AllyMonsterDef), RowsOf(SchemaTableNames.EffectDef),
+                owner => MonsterTraitSchema.MonsterCardDomains.TryGetValue(owner, out string cardDomain) && seenDomainFiles.Contains(cardDomain), errors);
 
             return new CatalogStagingValidationResult(errors, pendingExternals, resolvedInternalCount);
         }
@@ -546,6 +562,7 @@ namespace DarkLegion.Core
             }
 
             ValidateLimitFields(SchemaTableNames.EffectDef, id, row, errors, requireSuccessRuleWhenLimited: false);
+            MonsterTraitSchema.ValidateEffectFields(id, row, errors);
 
             string appMode = "Grant";
             if (row.ContainsColumn("applicationMode"))
@@ -832,6 +849,56 @@ namespace DarkLegion.Core
             {
                 CheckReference(domain, SchemaTableNames.CardDef, id, "poolId", poolId, StaticContentKind.Pool, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
             }
+        }
+
+        private static readonly HashSet<string> AllyMonsterKinds = new HashSet<string>(StringComparer.Ordinal) { "Normal", "Token", "Fusion", "Evolution" };
+
+        /// <summary>AllyMonsterDef staging 검증 (RD-18 §5·§6.3): 종류·클래스·능력치·한도와 특성 참조.</summary>
+        private static void ValidateStagingAllyMonster(
+            string domain,
+            string id,
+            DataRow row,
+            Dictionary<string, (string domain, string table, StaticContentKind kind)> globalIdOwners,
+            IReadOnlyDictionary<string, StaticContentKind> registry,
+            List<DataValidationError> errors,
+            List<StagingPendingExternalReference> pendingExternals,
+            ref int resolvedInternalCount)
+        {
+            const string table = SchemaTableNames.AllyMonsterDef;
+            string kind = row.TryGetRaw("kind", out object rawKind) ? rawKind as string : null;
+            if (kind == null || !AllyMonsterKinds.Contains(kind))
+                errors.Add(new DataValidationError(table, id, "kind", SchemaErrorKind.InvalidEnum, rawKind?.ToString() ?? "null",
+                    "AllyMonsterDef.kind는 Normal/Token/Fusion/Evolution 중 하나여야 합니다 (RD-18 §5)."));
+            string classId = row.TryGetRaw("classId", out object rawClass) ? rawClass as string : null;
+            if (string.IsNullOrWhiteSpace(classId))
+                errors.Add(new DataValidationError(table, id, "classId", SchemaErrorKind.MissingRequiredField, rawClass?.ToString() ?? "null", "classId는 필수 문자열입니다."));
+            else if (classId != "COM")
+            {
+                if (classId.StartsWith("CLASS.", StringComparison.Ordinal))
+                    CheckReference(domain, table, id, "classId", classId, StaticContentKind.Class, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                else
+                    errors.Add(new DataValidationError(table, id, "classId", SchemaErrorKind.InvalidEnum, classId, "classId는 CLASS.* / COM 형식이어야 합니다."));
+            }
+            TryReadRequiredInt(table, id, row, "hp", 1, int.MaxValue, errors, out _);
+            TryReadRequiredInt(table, id, row, "atk", 0, int.MaxValue, errors, out _);
+            TryReadRequiredInt(table, id, row, "def", 0, int.MaxValue, errors, out _);
+            ValidateLimitFields(table, id, row, errors, requireSuccessRuleWhenLimited: false);
+            var effectIds = MonsterTraitSchema.ValidateMonsterEffectIdsShape(id, row, errors);
+            if (row.ContainsColumn("effectId") && TryReadRequiredString(table, id, row, "effectId", errors, out string effectId))
+            {
+                if (DataSchemaValidator.IsApprovedHandlerId(effectId))
+                {
+                    if (!DataSchemaContentRules.AllowsHandler(DataSchemaContentRules.ClassCode(classId ?? ""), effectId))
+                        errors.Add(new DataValidationError(table, id, "effectId", SchemaErrorKind.RuleInvariantViolation, effectId,
+                            $"'{effectId}'는 HandlerId 권한 클래스 아군만 가질 수 있습니다 (RD-08·09)."));
+                }
+                else
+                {
+                    CheckReference(domain, table, id, "effectId", effectId, StaticContentKind.Effect, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                }
+            }
+            foreach (var (field, target) in effectIds)
+                CheckReference(domain, table, id, field, target, StaticContentKind.Effect, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
         }
 
         private static readonly Dictionary<string, string> ClassCardDomains = new Dictionary<string, string>(StringComparer.Ordinal)

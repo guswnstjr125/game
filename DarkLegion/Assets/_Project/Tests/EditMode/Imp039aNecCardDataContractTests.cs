@@ -19,6 +19,12 @@ namespace DarkLegion.Tests.EditMode
     {
         private static readonly string[] SacrificeCards = { "GK01", "GK03", "GK04", "GK05", "GK06", "GK07" };
 
+        // IMP-040A P-2 (RD-18 §6.3): 몬스터 카드 중 희생 특성을 가진 3장과 그 후속 효과
+        private static readonly Dictionary<string, string> MonsterSacrificeCards = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["NM12"] = "EFF.MON.NEC.NM12", ["NM13"] = "EFF.MON.NEC.NM13", ["TP03"] = "EFF.MON.NEC.TP03.A",
+        };
+
         // ---------- 공용 도우미 ----------
 
         private static string RepoRoot()
@@ -165,7 +171,12 @@ namespace DarkLegion.Tests.EditMode
                 if ((string)card["kind"] == "Monster")
                 {
                     Assert.AreEqual(expected.Ref, card["monsterId"], kv.Key);
-                    Assert.IsFalse(card.ContainsKey("effectId") || card.ContainsKey("effectIds"), kv.Key);
+                    Assert.IsFalse(card.ContainsKey("effectId"), kv.Key);
+                    // IMP-040A P-2: NM12·NM13·TP03만 몬스터 특성 희생 효과를 가진다 (RD-18 §6.3).
+                    if (MonsterSacrificeCards.TryGetValue(kv.Key.Substring(kv.Key.LastIndexOf('_') + 1), out string trait))
+                        CollectionAssert.AreEqual(new[] { "Sacrifice", trait }, Strings(card["effectIds"]), kv.Key);
+                    else
+                        Assert.IsFalse(card.ContainsKey("effectIds"), kv.Key);
                     continue;
                 }
                 Assert.IsFalse(card.ContainsKey("monsterId"), kv.Key);
@@ -185,6 +196,11 @@ namespace DarkLegion.Tests.EditMode
                 {
                     Assert.IsFalse(card.ContainsKey("effectId"), kv.Key);
                     CollectionAssert.AreEqual(new[] { "Sacrifice", "EFF.NEC." + suffix }, Strings(card["effectIds"]), kv.Key);
+                }
+                else if (MonsterSacrificeCards.TryGetValue(suffix, out string trait))
+                {
+                    Assert.IsFalse(card.ContainsKey("effectId"), kv.Key);
+                    CollectionAssert.AreEqual(new[] { "Sacrifice", trait }, Strings(card["effectIds"]), kv.Key);
                 }
                 else
                 {
@@ -268,7 +284,13 @@ namespace DarkLegion.Tests.EditMode
         public void StagingValidation_Alone_TracksExactPendingExternals()
         {
             var result = CatalogStagingValidator.Validate(new[] { Document("cards-nec.xlsx") }, OfficialRegistry());
-            Assert.IsTrue(result.IsValid, string.Join(" | ", result.Errors.Select(e => e.ToString())));
+            // IMP-040A (RD-18 §6.3): 몬스터 특성 효과 3건은 공식 등록표에 없으므로 monsters-nec.xlsx 없이는 미등록 참조다 (fail-closed).
+            CollectionAssert.AreEquivalent(new[]
+            {
+                ("RD15_C_NEC_NM12", "effectIds[1]", "EFF.MON.NEC.NM12"),
+                ("RD15_C_NEC_NM13", "effectIds[1]", "EFF.MON.NEC.NM13"),
+                ("RD15_C_NEC_TP03", "effectIds[1]", "EFF.MON.NEC.TP03.A"),
+            }, result.Errors.Select(e => (e.RecordId, e.Field, e.ActualOrTargetValue)).ToArray());
             var grouped = result.PendingExternalReferences
                 .GroupBy(p => Regex.Replace(p.Field, @"\[\d+\]", "[]") + "@" + p.OwnerDomain)
                 .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
@@ -291,9 +313,9 @@ namespace DarkLegion.Tests.EditMode
         public void StagingValidation_WithClasses_ResolvesStartSkillAndClass()
         {
             // relics.xlsx 결합 검증은 Python 테스트가 맡는다 (이 공용 xlsx 읽기 도우미는 정수 배열을 문자열로 읽는다).
-            var result = CatalogStagingValidator.Validate(new[] { Document("classes.xlsx"), Document("cards-nec.xlsx") }, OfficialRegistry());
+            var result = CatalogStagingValidator.Validate(new[] { Document("classes.xlsx"), Document("cards-nec.xlsx"), Document("monsters-nec.xlsx") }, OfficialRegistry());
             Assert.IsTrue(result.IsValid, string.Join(" | ", result.Errors.Select(e => e.ToString())));
-            Assert.AreEqual(9 + 28, result.PendingExternalReferences.Count); // classes 9, NEC 28
+            Assert.AreEqual(8 + 5 + 6, result.PendingExternalReferences.Count); // classes 8, NEC 카드 5, NEC 몬스터 6 (IMP-040A)
             Assert.IsFalse(result.PendingExternalReferences.Any(p => p.OwnerDomain == "classes.xlsx"));
         }
 
@@ -452,7 +474,7 @@ namespace DarkLegion.Tests.EditMode
                 var errors = StagingErrors(Document("classes.xlsx"), Document("cards-nec.xlsx", t => Row(t, "CardDef", "RD15_C_NEC_SK01")["effectId"] = effectId));
                 Assert.IsFalse(errors.Any(e => e.RecordId == "RD15_C_NEC_SK01"), effectId + ": " + string.Join(" | ", errors.Select(e => e.ToString())));
             }
-            Assert.IsTrue(CatalogStagingValidator.Validate(new[] { Document("classes.xlsx"), Document("cards-nec.xlsx") }, OfficialRegistry()).IsValid);
+            Assert.IsTrue(CatalogStagingValidator.Validate(new[] { Document("classes.xlsx"), Document("cards-nec.xlsx"), Document("monsters-nec.xlsx") }, OfficialRegistry()).IsValid);
         }
 
         [Test]

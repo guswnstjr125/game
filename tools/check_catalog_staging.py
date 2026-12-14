@@ -69,6 +69,7 @@ APPROVED_HANDLERS = {
     "Sacrifice", "Fusion", "Evolution", "Revive", "Execute", "BossPhase", "CreateBattleCurse", "CrusadePressure",
 }
 LEGACY_PREFIXES = ("REL_", "NEC_MON_", "ELE_MON_", "BEA_MON_", "HOL_MON_")
+ALLY_MONSTER_KINDS = {"Normal", "Token", "Fusion", "Evolution"}
 FORBIDDEN_IDS = {"STATUS_TAUNT", "RD15_C_G20", "RD15_C_G21", "RD15_C_G24"}
 UNAPPROVED_TARGET_ALIASES = {
     "target", "targets", "targetKind", "targetType", "healTarget", "recipient",
@@ -723,6 +724,51 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
         elif "limitCount" in row:
             errors.append(f"{dom}/{table}/{rec_id}.limitCount: limitScope=None이면 limitCount 금지.")
 
+    # AllyMonsterDef 검증 (RD-18 §5·§6.3). 능력치·종류·클래스와 특성 참조 형식.
+    for rec_id, (dom, row) in table_rows.get("AllyMonsterDef", {}).items():
+        if row.get("kind") not in ALLY_MONSTER_KINDS:
+            errors.append(f"{dom}/AllyMonsterDef/{rec_id}.kind: 허용되지 않은 종류 {row.get('kind')!r} (Normal/Token/Fusion/Evolution).")
+        class_id = row.get("classId")
+        if not isinstance(class_id, str) or not class_id.strip():
+            errors.append(f"{dom}/AllyMonsterDef/{rec_id}.classId: 필수 문자열입니다.")
+        elif class_id != "COM":
+            if class_id.startswith("CLASS."):
+                check_ref(dom, "AllyMonsterDef", rec_id, "classId", class_id, "Class")
+            else:
+                errors.append(f"{dom}/AllyMonsterDef/{rec_id}.classId: CLASS.* / COM 형식이어야 합니다.")
+        for stat, low in (("hp", 1), ("atk", 0), ("def", 0)):
+            if type(row.get(stat)) is not int or row[stat] < low:
+                errors.append(f"{dom}/AllyMonsterDef/{rec_id}.{stat}: {low} 이상 정수가 필요합니다.")
+        validate_limit_fields(dom, "AllyMonsterDef", rec_id, row, require_success=False)
+        if "effectId" in row and "effectIds" in row:
+            errors.append(f"{dom}/AllyMonsterDef/{rec_id}.effectIds: effectId와 동시에 지정할 수 없습니다.")
+        if "effectId" in row:
+            eid = row["effectId"]
+            if not isinstance(eid, str) or not eid.strip():
+                errors.append(f"{dom}/AllyMonsterDef/{rec_id}.effectId: 비어 있지 않은 문자열이어야 합니다.")
+            elif eid in APPROVED_HANDLERS:
+                if eid in HANDLER_CLASSES and class_id not in HANDLER_CLASSES[eid]:
+                    errors.append(f"{dom}/AllyMonsterDef/{rec_id}.effectId: '{eid}'는 {'/'.join(HANDLER_CLASSES[eid])} 아군만 가질 수 있습니다.")
+            else:
+                check_ref(dom, "AllyMonsterDef", rec_id, "effectId", eid, "Effect")
+        if "effectIds" in row:
+            ids = row["effectIds"]
+            if not isinstance(ids, list) or len(ids) < 2:
+                errors.append(f"{dom}/AllyMonsterDef/{rec_id}.effectIds: 원소 2개 이상의 배열이어야 합니다 (특성 1개는 effectId).")
+            else:
+                seen_ids: set[str] = set()
+                for i, item in enumerate(ids):
+                    where = f"{dom}/AllyMonsterDef/{rec_id}.effectIds[{i}]"
+                    if not isinstance(item, str) or not item.strip():
+                        errors.append(f"{where}: 비어 있지 않은 문자열이어야 합니다.")
+                    elif item in APPROVED_HANDLERS:
+                        errors.append(f"{where}: HandlerId '{item}'는 effectIds에 넣을 수 없습니다.")
+                    elif item in seen_ids:
+                        errors.append(f"{where}: 중복 효과 '{item}'.")
+                    else:
+                        seen_ids.add(item)
+                        check_ref(dom, "AllyMonsterDef", rec_id, f"effectIds[{i}]", item, "Effect")
+
     # EffectDef 검증
     effects = table_rows.get("EffectDef", {})
     for rec_id, (dom, row) in effects.items():
@@ -754,6 +800,21 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
                 errors.append(f"{dom}/EffectDef/{rec_id}.{meta_field}: 비어 있지 않은 문자열이어야 합니다.")
         if kind == "IncomingFlatReduction" and "minFinalDamage" not in row:
             errors.append(f"{dom}/EffectDef/{rec_id}.minFinalDamage: IncomingFlatReduction은 minFinalDamage >= 1 필수.")
+        # RD-18 §6.3 SCHEMA-04·03: 희생 수 비례 피해와 개체당 전투 상한의 형식 (위치 규칙은 validate_monster_traits)
+        if "amountPerSacrifice" in row:
+            if type(row["amountPerSacrifice"]) is not int or row["amountPerSacrifice"] < 1:
+                errors.append(f"{dom}/EffectDef/{rec_id}.amountPerSacrifice: 1 이상 정수여야 합니다.")
+            if "amount" in row:
+                errors.append(f"{dom}/EffectDef/{rec_id}.amountPerSacrifice: amount와 동시에 지정할 수 없습니다.")
+            if kind != "Damage":
+                errors.append(f"{dom}/EffectDef/{rec_id}.amountPerSacrifice: Damage 효과만 가질 수 있습니다.")
+        if "entityCombatLimit" in row:
+            if type(row["entityCombatLimit"]) is not int or row["entityCombatLimit"] < 1:
+                errors.append(f"{dom}/EffectDef/{rec_id}.entityCombatLimit: 1 이상 정수여야 합니다.")
+            if "limitScope" in row and row["limitScope"] != "Round":
+                errors.append(f"{dom}/EffectDef/{rec_id}.limitScope: entityCombatLimit와 함께 쓰는 한도는 Round만 허용됩니다.")
+            if not isinstance(row.get("successRule"), str) or not row["successRule"].strip():
+                errors.append(f"{dom}/EffectDef/{rec_id}.successRule: entityCombatLimit에는 successRule이 필수입니다.")
         if "statusId" in row:
             if not isinstance(row["statusId"], str) or not row["statusId"].strip():
                 errors.append(f"{dom}/EffectDef/{rec_id}.statusId: 비어 있지 않은 문자열이어야 합니다.")
@@ -925,6 +986,7 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
 
     validate_card_permissions(table_rows, errors)
     validate_card_pool_permissions(table_rows, errors)
+    validate_monster_traits(table_rows, errors, seen_domains)
 
     return {
         "ok": len(errors) == 0,
@@ -1057,6 +1119,148 @@ def validate_card_pool_permissions(table_rows: dict, errors: list[str]) -> None:
                 errors.append(f"{where}: 시작 덱 카드는 해당 클래스 시작 스킬만 클래스 풀에 넣을 수 있습니다.")
             elif not is_top and match and entry in top_entries.get(f"POOL.TOP.{match.group(2)}", set()):
                 errors.append(f"{where}: TOP 카드는 클래스 보상 풀에 넣을 수 없습니다.")
+
+
+# RD-18 §6.3 몬스터 특성 데이터 계약 (IMP-040A). C# MonsterTraitSchema와 같은 판정이다.
+MONSTER_DOMAIN_CLASSES = {
+    "monsters-nec.xlsx": "CLASS.NEC", "monsters-ele.xlsx": "CLASS.ELE",
+    "monsters-bea.xlsx": "CLASS.BEA", "monsters-hol.xlsx": "CLASS.HOL",
+}
+MONSTER_CARD_DOMAINS = {
+    "monsters-nec.xlsx": "cards-nec.xlsx", "monsters-ele.xlsx": "cards-ele.xlsx",
+    "monsters-bea.xlsx": "cards-bea.xlsx", "monsters-hol.xlsx": "cards-hol.xlsx",
+    "monsters-common.xlsx": "cards-common.xlsx",
+}
+
+
+def is_monster_domain(domain: str | None) -> bool:
+    return domain in MONSTER_CARD_DOMAINS
+
+
+def monster_effect_fields(row: dict) -> list[tuple[str, str]]:
+    if isinstance(row.get("effectIds"), list):
+        return [(f"effectIds[{i}]", e) for i, e in enumerate(row["effectIds"]) if isinstance(e, str)]
+    if isinstance(row.get("effectId"), str) and row["effectId"].strip():
+        return [("effectId", row["effectId"])]
+    return []
+
+
+def has_sacrifice_range(row: dict) -> bool:
+    return type(row.get("sacrificeMin")) is int and type(row.get("sacrificeMax")) is int
+
+
+def linked_sacrifice_traits(row: dict) -> list[tuple[str, str]]:
+    """몬스터 카드의 희생 특성 (P-3 (2)): Sacrifice로 시작하고 범위가 있으며 같은 몬스터 도메인이 소유한 후속 효과."""
+    monster_id = row.get("monsterId")
+    fields = card_effect_fields(row)
+    if row.get("kind") != "Monster" or not isinstance(monster_id, str) or not isinstance(row.get("effectIds"), list):
+        return []
+    if [e for _, e in fields][:1] != ["Sacrifice"] or not has_sacrifice_range(row):
+        return []
+    owner = resolve_row_owner("AllyMonsterDef", monster_id)
+    return [(f, e) for f, e in fields[1:]
+            if owner is not None and e not in APPROVED_HANDLERS and resolve_row_owner("EffectDef", e) == owner]
+
+
+def monster_trait_sources(cards: dict[str, dict], monsters: dict[str, dict]) -> dict[str, list[tuple[str, str, str, str]]]:
+    """특성 보유 판정 (RD-18 §6.3 P-3). 몬스터 ID -> (테이블, 행 ID, 필드, 효과 ID) 목록. 빈 목록은 특성 없음이다."""
+    sources = {mid: [("AllyMonsterDef", mid, f, e) for f, e in monster_effect_fields(row)] for mid, row in monsters.items()}
+    for cid, row in cards.items():
+        mid = row.get("monsterId")
+        if mid in sources:
+            sources[mid].extend(("CardDef", cid, f, e) for f, e in linked_sacrifice_traits(row))
+    return sources
+
+
+def validate_monster_traits(table_rows: dict, errors: list[str], loaded_domains: set[str]) -> None:
+    """선택 희생 범위, 몬스터 도메인 효과의 참조 위치·권한·단일 참조, 비례 피해·전투 상한 위치 (RD-18 §6.3)."""
+    cards = table_rows.get("CardDef", {})
+    monsters = table_rows.get("AllyMonsterDef", {})
+    effects = table_rows.get("EffectDef", {})
+    refs: dict[str, list[tuple[str, str, str, str]]] = {}
+    for mid, (_, row) in monsters.items():
+        for field, eid in monster_effect_fields(row):
+            if eid not in APPROVED_HANDLERS:
+                refs.setdefault(eid, []).append(("AllyMonsterDef", mid, field, "monster"))
+    for cid, (_, row) in cards.items():
+        fields = card_effect_fields(row)
+        leads = [e for _, e in fields][:1] == ["Sacrifice"]
+        for idx, (field, eid) in enumerate(fields):
+            if eid not in APPROVED_HANDLERS:
+                refs.setdefault(eid, []).append(("CardDef", cid, field, "follow" if leads and idx > 0 else "card"))
+    sacrifice_only = {eid for eid, found in refs.items() if any(pos == "follow" for *_, pos in found)}
+    sacrifice_only.update(eid for eid, (_, row) in effects.items() if uses_sacrifice_reserved_slot(row))
+
+    # 선택 희생 범위 (SCHEMA-02, RD08-S09)
+    for cid, (dom, row) in cards.items():
+        where = f"{dom}/CardDef/{cid}"
+        leads = isinstance(row.get("effectIds"), list) and row["effectIds"][:1] == ["Sacrifice"]
+        has_min, has_max = "sacrificeMin" in row, "sacrificeMax" in row
+        if row.get("kind") == "Monster" and leads and not (has_min and has_max):
+            errors.append(f"{where}.sacrificeMin: Sacrifice로 시작하는 몬스터 카드는 sacrificeMin·sacrificeMax가 필수입니다 (RD08-S09).")
+        if not has_min and not has_max:
+            continue
+        for field, present in (("sacrificeMin", has_min), ("sacrificeMax", has_max)):
+            if not present:
+                errors.append(f"{where}.{field}: sacrificeMin과 sacrificeMax는 함께 지정해야 합니다.")
+            elif type(row[field]) is not int or row[field] < 0:
+                errors.append(f"{where}.{field}: 0 이상 정수여야 합니다.")
+        if not leads:
+            errors.append(f"{where}.sacrificeMin: 희생 범위는 effectIds[0]이 Sacrifice인 카드만 가질 수 있습니다.")
+        if has_sacrifice_range(row) and row["sacrificeMin"] >= 0:
+            lo, hi = row["sacrificeMin"], row["sacrificeMax"]
+            if lo > hi:
+                errors.append(f"{where}.sacrificeMin: sacrificeMin은 sacrificeMax 이하여야 합니다.")
+            if hi < 1:
+                errors.append(f"{where}.sacrificeMax: 1 이상이어야 합니다.")
+            if lo == 0 and row.get("kind") != "Monster":
+                errors.append(f"{where}.sacrificeMin: 최소 희생 0은 몬스터 카드만 허용됩니다.")
+
+    # 몬스터 카드의 희생 후속 효과는 그 몬스터 도메인 소유여야 한다 (P-3 연결)
+    for cid, (dom, row) in cards.items():
+        fields = card_effect_fields(row)
+        if row.get("kind") != "Monster" or [e for _, e in fields][:1] != ["Sacrifice"]:
+            continue
+        owner = resolve_row_owner("AllyMonsterDef", row.get("monsterId") or "")
+        for field, eid in fields[1:]:
+            if eid not in APPROVED_HANDLERS and (owner is None or resolve_row_owner("EffectDef", eid) != owner):
+                errors.append(f"{dom}/CardDef/{cid}.{field}: 몬스터 카드의 희생 후속 효과 '{eid}'는 그 몬스터 도메인({owner}) 소유여야 합니다.")
+
+    for eid, found in refs.items():
+        owner = resolve_row_owner("EffectDef", eid)
+        for table, src_id, field, pos in found:
+            src_dom, src_row = (monsters if table == "AllyMonsterDef" else cards)[src_id]
+            where = f"{src_dom}/{table}/{src_id}.{field}"
+            class_id = src_row.get("classId")
+            if table == "AllyMonsterDef":
+                if owner in CLASS_CARD_DOMAINS:
+                    errors.append(f"{where}: 클래스 카드 도메인 효과 '{eid}'는 카드만 참조할 수 있습니다.")
+                if owner in MONSTER_DOMAIN_CLASSES and class_id != MONSTER_DOMAIN_CLASSES[owner]:
+                    errors.append(f"{where}: '{eid}'는 {MONSTER_DOMAIN_CLASSES[owner]} 아군 몬스터만 사용할 수 있습니다.")
+                if eid in sacrifice_only:
+                    errors.append(f"{where}: 희생 전용 효과 '{eid}'는 아군 몬스터가 참조할 수 없습니다.")
+                if eid in effects:
+                    for ability in effect_abilities(effects[eid][1]):
+                        if class_id not in ABILITY_CLASSES[ability]:
+                            errors.append(f"{where}: '{eid}'의 전용 능력 {ability}는 {'/'.join(ABILITY_CLASSES[ability])} 아군만 가질 수 있습니다 (RD-08 §4.1).")
+            elif is_monster_domain(owner):
+                linked = (pos == "follow" and src_row.get("kind") == "Monster"
+                          and resolve_row_owner("AllyMonsterDef", src_row.get("monsterId") or "") == owner)
+                if not linked:
+                    errors.append(f"{where}: 몬스터 도메인 효과 '{eid}'는 그 도메인 몬스터 소환 카드의 Sacrifice 뒤에서만 참조할 수 있습니다.")
+        if is_monster_domain(owner) and len(found) > 1:
+            places = ", ".join(f"{t}/{i}.{f}" for t, i, f, _ in found)
+            errors.append(f"{owner}/EffectDef/{eid}.references: 몬스터 특성 효과는 한 곳에서만 참조합니다 ({places}).")
+
+    for eid, (dom, row) in effects.items():
+        found = refs.get(eid, [])
+        owner = resolve_row_owner("EffectDef", eid)
+        if is_monster_domain(owner) and MONSTER_CARD_DOMAINS[owner] in loaded_domains and not found:
+            errors.append(f"{dom}/EffectDef/{eid}.references: 어디에서도 참조되지 않는 몬스터 특성 효과입니다.")
+        if "amountPerSacrifice" in row and any(pos != "follow" for *_, pos in found):
+            errors.append(f"{dom}/EffectDef/{eid}.amountPerSacrifice: 카드의 Sacrifice 뒤 효과만 가질 수 있습니다.")
+        if "entityCombatLimit" in row and (not is_monster_domain(owner) or any(pos != "monster" for *_, pos in found)):
+            errors.append(f"{dom}/EffectDef/{eid}.entityCombatLimit: 아군 몬스터가 참조하는 특성 효과만 가질 수 있습니다.")
 
 
 def main(argv=None) -> int:
