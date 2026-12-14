@@ -416,5 +416,79 @@ class CommonContractMutationTests(unittest.TestCase):
         self.assertEqual(cards["RD15_C_NEC_GK04"]["effectIds"], ["Sacrifice", "EFF.NEC.GK04"])
 
 
+
+# PM-FIX-01·02 (IMP-039E): 공식 효과 존재 여부와 무관하게 공식 공용·저주 카드 계약을 검증한다 (우회 차단).
+def _strip_common_effects(keep=()):
+    def edit(t):
+        t[DOM]["EffectDef"] = [r for r in t[DOM]["EffectDef"] if r["id"] in keep]
+    return edit
+
+
+def _drop_common_effect_sheet(t):
+    del t[DOM]["EffectDef"]
+
+
+BYPASS_CASES = [
+    # F01: 공식 효과 전체 제거 후 공식 카드 참조를 다른 유효 효과로 교체
+    ("F01", _both(_strip_common_effects(), _edit("CardDef", "RD15_C_G02", effectId="EFF.ATK.ROUND1")),
+     [(f"{CARD}/RD15_C_G02.effectId", "공식 공용·저주 카드")]),
+    # F02: 공식 효과 전체 제거 후 공식 저주 카드 effectId 제거
+    ("F02", _both(_strip_common_effects(), _edit("CardDef", "CUR_003", effectId=None)),
+     [(f"{CARD}/CUR_003.effectId", "Curse")]),
+    # F03: 공식 효과 미적재 상태에서 비용 변경
+    ("F03", _both(_drop_common_effect_sheet, _edit("CardDef", "RD15_C_G02", cost=1), _edit("CardDef", "CUR_002", cost=1)),
+     [(f"{CARD}/RD15_C_G02.cost", "공식 공용·저주 카드"), (f"{CARD}/CUR_002.cost", "공식 공용·저주 카드")]),
+    # F04: 공식 효과 미적재 상태에서 종류·소유권 변경 (서로 맞춘 kind·classId 변경도 거부)
+    ("F04", _both(_drop_common_effect_sheet, _edit("CardDef", "CUR_003", kind="Skill", classId="COM"),
+                  _edit("CardDef", "RD15_C_G07", classId="CLASS.NEC")),
+     [(f"{CARD}/CUR_003.kind", "공식 공용·저주 카드"), (f"{CARD}/CUR_003.classId", "공식 공용·저주 카드"),
+      (f"{CARD}/RD15_C_G07.classId", "공식 공용·저주 카드")]),
+    # F05: 공식 효과 미적재 상태에서 Exhaust/Ethereal 계약 위반
+    ("F05", _both(_drop_common_effect_sheet, _edit("CardDef", "CUR_004", ethereal=None, exhaust=True),
+                  _edit("CardDef", "RD15_C_G07", exhaust=True), _edit("CardDef", "CUR_001", exhaust=None)),
+     [(f"{CARD}/CUR_004.ethereal", "ethereal"), (f"{CARD}/CUR_004.exhaust", "Exhaust"),
+      (f"{CARD}/RD15_C_G07.exhaust", "Exhaust"), (f"{CARD}/CUR_001.exhaust", "exhaust")]),
+    # F06: 공식 효과 일부 적재 상태의 기존 계약 위반
+    ("F06", _both(_strip_common_effects(keep={"EFF.COM.G02"}), _edit("CardDef", "CUR_005", cost=2)),
+     [(f"{CARD}/CUR_005.cost", "공식 공용·저주 카드")]),
+]
+
+
+class CommonContractBypassTests(unittest.TestCase):
+    """PM-FIX-02 F01~F08: staging(Python) 경로. C# staging·전체 카탈로그는 Imp039e 테스트가 같은 사례를 검사한다 (F09)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.base = {p.name: read_rows(p) for p in sorted(STAGING.glob("*.xlsx"))}
+
+    def test_f01_to_f06_official_card_contract_enforced_without_official_effects(self):
+        for name, edit, expected in BYPASS_CASES:
+            for scope in ("full", "alone"):
+                with self.subTest(case=name, scope=scope):
+                    tables = copy.deepcopy(self.base) if scope == "full" else {DOM: copy.deepcopy(self.base[DOM])}
+                    edit(tables)
+                    rep = validate_tables(tables)
+                    self.assertFalse(rep["ok"], name)
+                    for prefix, fragment in expected:
+                        self.assertTrue(has_error(rep, prefix, fragment), (name, scope, prefix, fragment, rep["errors"]))
+
+    def test_f07_official_pending_external_policy_unchanged(self):
+        alone = validate_tables({DOM: copy.deepcopy(self.base[DOM])})
+        self.assertTrue(alone["ok"], alone["errors"])
+        self.assertEqual((len(alone["pending_external_references"]), alone["resolved_internal_references"]), (15, 44))
+        full = validate_tables(copy.deepcopy(self.base))
+        self.assertTrue(full["ok"], full["errors"])
+        self.assertEqual((len(full["pending_external_references"]), full["resolved_internal_references"]), (7, 836))
+        # 공통 몬스터 미적재(monsters-common.xlsx) 보류는 계약 위반이 아니다.
+        self.assertTrue(all(p["owner_domain"] == "monsters-common.xlsx" for p in full["pending_external_references"]))
+
+    def test_f08_staging_without_common_domain_unchanged(self):
+        # cards-common.xlsx가 없는 기존 staging 조합은 IMP-040D 시점 결과(보류 CUR_001 1건, 해결 783)를 유지한다.
+        tables = {k: copy.deepcopy(v) for k, v in self.base.items() if k != DOM}
+        rep = validate_tables(tables)
+        self.assertTrue(rep["ok"], rep["errors"])
+        self.assertEqual([p["target_id"] for p in rep["pending_external_references"]], ["CUR_001"])
+        self.assertEqual(rep["resolved_internal_references"], 783)
+
 if __name__ == "__main__":
     unittest.main()

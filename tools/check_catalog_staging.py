@@ -660,11 +660,6 @@ def common_effect_card_class(effect_id) -> str | None:
     return None
 
 
-def is_common_official_loaded(effects: dict) -> bool:
-    """공식 공용·저주 효과가 하나라도 적재되면 공식 카드 고정·저주 effectId 필수를 적용한다 (FIX-07: 레거시 검증 데이터 보존)."""
-    return any(common_effect_card_class(eid) for eid in effects)
-
-
 def common_card_contract_errors(rec_id: str, row: dict):
     """RD-18 §6.10 (IMP-039E FIX-02·04·D-3): 공식 공용·저주 카드 28종 고정 검증."""
     if not (rec_id.startswith("RD15_C_G") or rec_id.startswith("CUR_")):
@@ -1910,15 +1905,15 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
                 errors.append(f"{dom}/RelicDef/{rec_id}.eligibleFloors: 기대 {exp_floors}, 실제 {parsed_floors}.")
 
     # CardDef 참조 검증 (RD-18 §16.2). classId·effectId는 동일 도메인, monsterId는 등록된 타 도메인 보류.
-    common_official = is_common_official_loaded(effects)
+    # RD-18 §6.10 (IMP-039E PM-FIX-01): staging은 공식 도메인 문맥이다. RD15_C_G*·CUR_* 카드 행은 cards-common.xlsx 소유
+    # 공식 카드이므로, 공식 효과의 적재 여부와 무관하게 공식 카드 28종 고정과 Curse effectId 필수를 적용한다.
     for rec_id, (dom, row) in table_rows.get("CardDef", {}).items():
         for field, message in hol_card_contract_errors(rec_id, row):
             errors.append(f"{dom}/CardDef/{rec_id}.{field}: {message}")
-        for field, message in card_kind_contract_errors(row, common_official):
+        for field, message in card_kind_contract_errors(row, official_context=True):
             errors.append(f"{dom}/CardDef/{rec_id}.{field}: {message}")
-        if common_official:
-            for field, message in common_card_contract_errors(rec_id, row):
-                errors.append(f"{dom}/CardDef/{rec_id}.{field}: {message}")
+        for field, message in common_card_contract_errors(rec_id, row):
+            errors.append(f"{dom}/CardDef/{rec_id}.{field}: {message}")
         if "classId" in row:
             class_id = row.get("classId")
             if not isinstance(class_id, str) or not class_id.strip():
@@ -2155,7 +2150,7 @@ def validate_card_permissions(table_rows: dict, errors: list[str]) -> None:
                     errors.append(f"{dom}/CardDef/{rec_id}.{field}: {message}")
 
 
-def card_kind_contract_errors(row: dict, common_official: bool):
+def card_kind_contract_errors(row: dict, official_context: bool):
     """RD-18 §5·§6.10 (IMP-039E FIX-02): 카드 종류 열거, kind Curse ⇔ classId CUR, monsterId는 Monster 전용, 저주 효과 참조 형식."""
     kind, class_id = row.get("kind"), row.get("classId")
     if kind not in CARD_KINDS:
@@ -2172,7 +2167,7 @@ def card_kind_contract_errors(row: dict, common_official: bool):
             yield "effectIds", "Curse 카드는 effectIds를 쓸 수 없고 effectId 하나만 참조합니다 (RD-18 §6.10 FIX-02)."
         if row.get("effectId") in APPROVED_HANDLERS:
             yield "effectId", f"Curse 카드는 HandlerId '{row.get('effectId')}'를 쓸 수 없습니다 (RD-18 §6.10 FIX-02)."
-        elif common_official and (not isinstance(row.get("effectId"), str) or not row["effectId"].strip()):
+        elif official_context and (not isinstance(row.get("effectId"), str) or not row["effectId"].strip()):
             yield "effectId", "Curse 카드는 effectId가 필수입니다 (RD-18 §6.10 FIX-02)."
 
 

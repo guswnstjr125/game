@@ -167,16 +167,18 @@ namespace DarkLegion.Core
                     CompositeEffectSchema.ValidateCommonEffectReferences(table, kv.Key, kv.Value, errors);
                 }
             // RD-18 §6.2·§6.4·§6.6·§6.8 (IMP-039B·039C·039D): 클래스 카드 도메인 소유 효과는 같은 클래스 카드만 참조, 공식 Exhaust 필수 및 공식 HOL 카드 34종 검사.
-            // RD-18 §6.10 (IMP-039E FIX-02·04·05·07): 카드 종류 계약, 공식 공용·저주 효과가 적재된 경우에만 공식 카드 28종 고정과 Curse effectId 필수.
+            // RD-18 §6.10 (IMP-039E FIX-02·04·05·07·PM-FIX-01): 카드 종류 계약과 공식 카드 고정. RD15_C_G*는 항상, CUR_*와 Curse effectId 필수는
+            // 공용 카드 도메인 전용 공식 ID가 있는 카탈로그에서 적용한다 (공식 효과 적재 여부와 무관, 레거시 검증 데이터 보존).
             var effectRowsForCards = indexedTables[SchemaTableNames.EffectDef];
-            bool commonOfficial = CompositeEffectSchema.IsCommonOfficialLoaded(effectRowsForCards.Keys);
+            bool commonOfficial = CompositeEffectSchema.IsCommonDomainPresent(indexedTables[SchemaTableNames.CardDef].Keys,
+                effectRowsForCards.Keys, indexedTables[SchemaTableNames.PoolDef].Keys);
             foreach (var kv in indexedTables[SchemaTableNames.CardDef])
             {
                 ValidateCardEffectOwnership(kv.Key, kv.Value, errors);
                 CompositeEffectSchema.ValidateRequiredCardExhaust(kv.Key, kv.Value, errors);
                 CompositeEffectSchema.ValidateOfficialHolCardContract(kv.Key, kv.Value, errors);
                 CompositeEffectSchema.ValidateCardKindContract(kv.Key, kv.Value, commonOfficial, errors);
-                if (commonOfficial) CompositeEffectSchema.ValidateOfficialCommonCardContract(kv.Key, kv.Value, errors);
+                CompositeEffectSchema.ValidateOfficialCommonCardContract(kv.Key, kv.Value, commonOfficial, errors);
                 string cardClass = kv.Value.TryGetRaw("classId", out object rawCardClass) ? rawCardClass as string : null;
                 if (cardClass == "COM" || cardClass == "CUR")
                     foreach (var (field, effectId) in CardEffectRefs(kv.Value))

@@ -1599,10 +1599,16 @@ namespace DarkLegion.Core
         }
 
         /// <summary>
-        /// 공식 공용·저주 효과가 하나라도 적재되면 공식 카드 28종 고정과 Curse effectId 필수를 적용한다.
-        /// 레거시 전체 카탈로그 검증 데이터(효과 없는 CUR_001~005, EFF.DMG 공용 스킬)를 보존한다 (FIX-07).
+        /// RD-18 §6.10 (IMP-039E PM-FIX-01): 전체 카탈로그가 공용 카드 도메인(cards-common.xlsx)의 공식 콘텐츠를 담는지.
+        /// 레거시와 겹치지 않는 이 도메인 전용 공식 ID(카드 RD15_C_G*, 효과 EFF.COM.*·EFF.CUR_*, 풀 POOL.COMMON) 중 하나라도 있으면 참이다.
+        /// 참이면 같은 도메인의 CUR_001~005도 공식 저주로 고정 검증한다. RD15_C_G* 카드는 이 판정과 무관하게 항상 고정 검증한다.
+        /// 모두 없으면 레거시 전체 카탈로그 검증 데이터(효과 없는 CUR_001~005, EFF.DMG COM 스킬)로 보고 기존 판정을 유지한다 (FIX-07).
+        /// staging(CatalogStagingValidator)은 공식 도메인 문맥이므로 이 판정 없이 항상 고정 검증한다.
         /// </summary>
-        internal static bool IsCommonOfficialLoaded(IEnumerable<string> effectIds) => effectIds.Any(e => CommonEffectCardClass(e) != null);
+        internal static bool IsCommonDomainPresent(IEnumerable<string> cardIds, IEnumerable<string> effectIds, IEnumerable<string> poolIds) =>
+            cardIds.Any(IsCommonOfficialCardOnlyId) || effectIds.Any(e => CommonEffectCardClass(e) != null) || poolIds.Contains("POOL.COMMON");
+
+        private static bool IsCommonOfficialCardOnlyId(string id) => id != null && id.StartsWith("RD15_C_G", StringComparison.Ordinal);
 
         private static string SingleFieldsJson(DataRow row) =>
             "{" + string.Join(",", row.Columns.Where(c => c != "id" && c != "displayName").OrderBy(c => c, StringComparer.Ordinal)
@@ -1649,10 +1655,15 @@ namespace DarkLegion.Core
             Err("id", "공식 공용·저주 효과 21종에 등록되지 않은 ID입니다 (RD-18 §6.10).");
         }
 
-        /// <summary>RD-18 §6.10 (IMP-039E FIX-02·04·D-3): 공식 공용·저주 카드 28종 고정 검증. 공식 공용·저주 효과가 적재된 경우에만 호출한다 (FIX-07).</summary>
-        internal static void ValidateOfficialCommonCardContract(string id, DataRow row, List<DataValidationError> errors)
+        /// <summary>
+        /// RD-18 §6.10 (IMP-039E FIX-02·04·D-3·PM-FIX-01): 공식 공용·저주 카드 28종 고정 검증. 효과 적재 여부와 무관하다.
+        /// RD15_C_G*는 항상, CUR_*는 <paramref name="curseOfficial"/>(staging 또는 공용 도메인이 있는 전체 카탈로그)일 때 검증한다.
+        /// </summary>
+        internal static void ValidateOfficialCommonCardContract(string id, DataRow row, bool curseOfficial, List<DataValidationError> errors)
         {
-            if (row == null || !(id.StartsWith("RD15_C_G", StringComparison.Ordinal) || id.StartsWith("CUR_", StringComparison.Ordinal))) return;
+            if (row == null) return;
+            bool curse = id.StartsWith("CUR_", StringComparison.Ordinal);
+            if (!(IsCommonOfficialCardOnlyId(id) || (curse && curseOfficial))) return;
             void Err(string field, string msg) => errors.Add(new DataValidationError(
                 SchemaTableNames.CardDef, id, field, SchemaErrorKind.RuleInvariantViolation, "", msg));
             if (!OfficialCommonCards.TryGetValue(id, out var spec))

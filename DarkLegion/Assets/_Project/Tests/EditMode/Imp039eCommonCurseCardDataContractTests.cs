@@ -570,5 +570,104 @@ namespace DarkLegion.Tests.EditMode
             }
             Assert.IsEmpty(failures, string.Join("\n", failures));
         }
+
+        // ---------- 5. PM-FIX-01·02: 공식 효과 존재 여부와 무관한 공식 카드 계약 (우회 차단 F01~F09) ----------
+
+        private static Action<Dictionary<string, Dictionary<string, List<Dictionary<string, object>>>>> StripCommonEffects(params string[] keep) =>
+            all => all[CardsFile]["EffectDef"].RemoveAll(r => !keep.Contains((string)r["id"]));
+
+        private static void DropCommonEffectSheet(Dictionary<string, Dictionary<string, List<Dictionary<string, object>>>> all) =>
+            all[CardsFile].Remove("EffectDef");
+
+        private static IEnumerable<(string name, Action<Dictionary<string, Dictionary<string, List<Dictionary<string, object>>>>> edit, (string id, string field, string fragment)[] expected)> BypassCases()
+        {
+            yield return ("F01", Both(StripCommonEffects(), Card("RD15_C_G02", "effectId", "EFF.ATK.ROUND1")),
+                new[] { ("RD15_C_G02", "effectId", "공식 공용·저주 카드") });
+            yield return ("F02", Both(StripCommonEffects(), Card("CUR_003", "effectId", null)),
+                new[] { ("CUR_003", "effectId", "Curse") });
+            yield return ("F03", Both(DropCommonEffectSheet, Card("RD15_C_G02", "cost", 1L), Card("CUR_002", "cost", 1L)),
+                new[] { ("RD15_C_G02", "cost", "공식 공용·저주 카드"), ("CUR_002", "cost", "공식 공용·저주 카드") });
+            yield return ("F04", Both(DropCommonEffectSheet, Card("CUR_003", "kind", "Skill"), Card("CUR_003", "classId", "COM"), Card("RD15_C_G07", "classId", "CLASS.NEC")),
+                new[] { ("CUR_003", "kind", "공식 공용·저주 카드"), ("CUR_003", "classId", "공식 공용·저주 카드"), ("RD15_C_G07", "classId", "공식 공용·저주 카드") });
+            yield return ("F05", Both(DropCommonEffectSheet, Card("CUR_004", "ethereal", null), Card("CUR_004", "exhaust", true), Card("RD15_C_G07", "exhaust", true), Card("CUR_001", "exhaust", null)),
+                new[] { ("CUR_004", "ethereal", "ethereal"), ("CUR_004", "exhaust", "Exhaust"), ("RD15_C_G07", "exhaust", "Exhaust"), ("CUR_001", "exhaust", "exhaust") });
+            yield return ("F06", Both(StripCommonEffects("EFF.COM.G02"), Card("CUR_005", "cost", 2L)),
+                new[] { ("CUR_005", "cost", "공식 공용·저주 카드") });
+        }
+
+        [Test]
+        public void PmFix_F01_F06_Staging_OfficialCardContractEnforcedWithoutOfficialEffects()
+        {
+            var failures = new List<string>();
+            foreach (var c in BypassCases())
+            {
+                var full = ValidateAll(c.edit);
+                var aloneSheets = new Dictionary<string, Dictionary<string, List<Dictionary<string, object>>>>(StringComparer.Ordinal) { [CardsFile] = Raw(CardsFile) };
+                c.edit(aloneSheets);
+                var alone = CatalogStagingValidator.Validate(new[] { ToDocument(CardsFile, aloneSheets[CardsFile]) }, Imp039bEleCardDataContractTests.OfficialRegistry());
+                foreach (var (scope, result) in new[] { ("full", full), ("alone", alone) })
+                    foreach (var (id, field, fragment) in c.expected)
+                        if (result.IsValid || !Has(result.Errors, CardT, id, field, fragment))
+                            failures.Add($"{c.name}/{scope} {id}.{field}: " + Dump(result.Errors));
+            }
+            Assert.IsEmpty(failures, string.Join("\n", failures));
+        }
+
+        [Test]
+        public void PmFix_F07_F08_Staging_PendingPolicyAndPreCommonCombinationUnchanged()
+        {
+            // F07: 정상 공식 staging 외부 참조 보류는 계약 위반이 아니다 (단독 15/44, 전체 7/836, 보류는 공통 몬스터만).
+            var alone = CatalogStagingValidator.Validate(new[] { ToDocument(CardsFile, Raw(CardsFile)) }, Imp039bEleCardDataContractTests.OfficialRegistry());
+            Assert.IsTrue(alone.IsValid, Dump(alone.Errors));
+            Assert.AreEqual((15, 44), (alone.PendingExternalReferences.Count, alone.ResolvedInternalReferenceCount));
+            var full = ValidateAll();
+            Assert.IsTrue(full.IsValid, Dump(full.Errors));
+            Assert.AreEqual((7, 836), (full.PendingExternalReferences.Count, full.ResolvedInternalReferenceCount));
+            // F08: cards-common.xlsx가 없는 기존 staging 조합은 IMP-040D 결과(보류 CUR_001 1건, 해결 783)를 유지한다.
+            var withoutCommon = AllSheets().Where(kv => kv.Key != CardsFile).Select(kv => ToDocument(kv.Key, kv.Value)).ToArray();
+            var pre = CatalogStagingValidator.Validate(withoutCommon, Imp039bEleCardDataContractTests.OfficialRegistry());
+            Assert.IsTrue(pre.IsValid, Dump(pre.Errors));
+            CollectionAssert.AreEqual(new[] { "CUR_001" }, pre.PendingExternalReferences.Select(p => p.TargetId).ToArray());
+            Assert.AreEqual(783, pre.ResolvedInternalReferenceCount);
+        }
+
+        private static void RemoveCommonEffects(Dictionary<string, List<DataRow>> t, params string[] keep) =>
+            t[EffT].RemoveAll(r => CompositeEffectSchema.CommonEffectCardClass(r.Str("id")) != null && !keep.Contains(r.Str("id")));
+
+        [Test]
+        public void PmFix_F01_F09_FullCatalog_SameVerdictAsStaging_AndLegacyFixturePreserved()
+        {
+            var cases = new (string name, Action<Dictionary<string, List<DataRow>>> edit, (string id, string field, string fragment)[] expected)[]
+            {
+                ("F01", t => { RemoveCommonEffects(t); FullCard("RD15_C_G07", "effectId", "EFF.DMG")(t); },
+                    new[] { ("RD15_C_G07", "effectId", "공식 공용·저주 카드") }),
+                ("F02", t => { RemoveCommonEffects(t); FullCard("CUR_003", "effectId", null)(t); },
+                    new[] { ("CUR_003", "effectId", "Curse") }),
+                ("F03", t => { RemoveCommonEffects(t); FullCard("RD15_C_G05", "cost", 1.0)(t); FullCard("CUR_002", "cost", 1.0)(t); },
+                    new[] { ("RD15_C_G05", "cost", "공식 공용·저주 카드"), ("CUR_002", "cost", "공식 공용·저주 카드") }),
+                ("F04", t => { RemoveCommonEffects(t); FullCard("CUR_003", "kind", "Skill")(t); FullCard("CUR_003", "classId", "COM")(t); FullCard("RD15_C_G07", "classId", "CLASS.NEC")(t); },
+                    new[] { ("CUR_003", "kind", "공식 공용·저주 카드"), ("CUR_003", "classId", "공식 공용·저주 카드"), ("RD15_C_G07", "classId", "공식 공용·저주 카드") }),
+                ("F05", t => { RemoveCommonEffects(t); FullCard("CUR_004", "ethereal", null)(t); FullCard("CUR_004", "exhaust", true)(t); FullCard("RD15_C_G07", "exhaust", true)(t); FullCard("CUR_001", "exhaust", null)(t); },
+                    new[] { ("CUR_004", "ethereal", "ethereal"), ("CUR_004", "exhaust", "Exhaust"), ("RD15_C_G07", "exhaust", "Exhaust"), ("CUR_001", "exhaust", "exhaust") }),
+                ("F06", t => { RemoveCommonEffects(t, "EFF.COM.G07"); FullCard("CUR_005", "cost", 2.0)(t); },
+                    new[] { ("CUR_005", "cost", "공식 공용·저주 카드") }),
+            };
+            var failures = new List<string>();
+            foreach (var c in cases)
+            {
+                var t = BuildFullWithCommon();
+                c.edit(t);
+                var r = ValidateFull(t);
+                foreach (var (id, field, fragment) in c.expected)
+                    if (r.IsValid || !Has(r.Errors, CardT, id, field, fragment))
+                        failures.Add($"full {c.name} {id}.{field}: " + Dump(r.Errors));
+            }
+            Assert.IsEmpty(failures, string.Join("\n", failures));
+
+            // F08: 공용 도메인 공식 ID가 하나도 없는 레거시 전체 카탈로그(효과 없는 CUR_001~005, EFF.DMG COM 스킬)는 기존대로 통과한다.
+            var legacy = ValidateFull(DataSchemaValidationTests.BuildValidFullCatalogRows());
+            Assert.IsTrue(legacy.IsValid, Dump(legacy.Errors));
+            Assert.IsTrue(ValidateFull(BuildFullWithCommon()).IsValid);
+        }
     }
 }

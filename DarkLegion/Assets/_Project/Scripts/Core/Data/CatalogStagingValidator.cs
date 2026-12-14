@@ -1040,8 +1040,6 @@ namespace DarkLegion.Core
                     }
             }
 
-            // RD-18 §6.10 FIX-07: 공식 공용·저주 효과가 적재된 경우에만 공식 카드 28종 고정과 Curse effectId 필수를 적용한다.
-            bool commonOfficial = effects != null && CompositeEffectSchema.IsCommonOfficialLoaded(effects.Keys);
             foreach (var kv in cards)
             {
                 string id = kv.Key;
@@ -1049,8 +1047,9 @@ namespace DarkLegion.Core
                 string classId = row.TryGetRaw("classId", out object rawClass) ? rawClass as string : null;
                 CompositeEffectSchema.ValidateRequiredCardExhaust(id, row, errors);
                 CompositeEffectSchema.ValidateOfficialHolCardContract(id, row, errors);
-                CompositeEffectSchema.ValidateCardKindContract(id, row, commonOfficial, errors);
-                if (commonOfficial) CompositeEffectSchema.ValidateOfficialCommonCardContract(id, row, errors);
+                // RD-18 §6.10 (IMP-039E PM-FIX-01): staging은 공식 도메인 문맥이다. 공식 효과 적재 여부와 무관하게 공식 카드 28종 고정과 Curse effectId 필수를 적용한다.
+                CompositeEffectSchema.ValidateCardKindContract(id, row, true, errors);
+                CompositeEffectSchema.ValidateOfficialCommonCardContract(id, row, true, errors);
                 var fields = CardEffectFields(row);
                 bool leadsWithSacrifice = fields.Count > 0 && fields[0].id == "Sacrifice";
                 int sacrifices = fields.Count(f => f.id == "Sacrifice");
