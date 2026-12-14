@@ -342,8 +342,9 @@ namespace DarkLegion.Tests.EditMode
             var result = CatalogStagingValidator.Validate(docs, Registry());
             Assert.IsTrue(result.IsValid, Dump(result.Errors));
             // 전체 staging: IMP-040B 시점 46 − 해소 42 = 4건 + IMP-039C(cards-bea.xlsx) monsterId 18건 = 22건.
-            // relics.xlsx의 curseCardId(cards-common) 1건을 뺀 21건(monsters-bea 20 + monsters-hol 1)이 남으며 monsters-ele 보류는 0건이다.
-            var expectedOwners = Enumerable.Repeat("monsters-bea.xlsx", 20).Append("monsters-hol.xlsx").ToArray();
+            // IMP-040C(monsters-bea.xlsx)가 monsters-bea 보류 20건을 해소해 2건이 되고, relics.xlsx의 curseCardId(cards-common) 1건을 뺀
+            // 1건(monsters-hol)이 남는다. monsters-ele 보류는 0건이다.
+            var expectedOwners = new[] { "monsters-hol.xlsx" };
             CollectionAssert.AreEquivalent(expectedOwners,
                 result.PendingExternalReferences.Select(p => p.OwnerDomain));
         }

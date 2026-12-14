@@ -256,7 +256,7 @@ class NecMonsterStagingTests(unittest.TestCase):
     def test_full_staging_directory_is_valid(self):
         report = staging.validate_workbooks(sorted(STAGING.glob("*.xlsx")))
         self.assertTrue(report["ok"], report["errors"])
-        self.assertEqual(report["table_counts"]["AllyMonsterDef"], 22 + 26)  # NEC 22 + ELE 26 (IMP-040B)
+        self.assertEqual(report["table_counts"]["AllyMonsterDef"], 22 + 26 + 26)  # NEC 22 + ELE 26 (IMP-040B) + BEA 26 (IMP-040C)
         owners = {p["owner_domain"] for p in report["pending_external_references"]}
         self.assertFalse(owners & {"monsters-nec.xlsx", "classes.xlsx", "cards-nec.xlsx", "relics.xlsx"})
 

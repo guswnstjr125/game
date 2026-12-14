@@ -175,7 +175,8 @@ namespace DarkLegion.Tests.EditMode
                     }
                     else if (kv.Value.value.StartsWith("[", StringComparison.Ordinal))
                     {
-                        parsed = key == "branches"
+                        // IMP-040C D-1: EvolutionPathDef.outcomes도 객체 배열이므로 branches와 같이 JSON으로 읽는다.
+                        parsed = key == "branches" || key == "outcomes"
                             ? Json.ParseExactIntegers(kv.Value.value)
                             : ParseStringArray(kv.Value.value);
                     }

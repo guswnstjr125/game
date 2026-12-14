@@ -185,6 +185,9 @@ namespace DarkLegion.Core
             // RD-18 §5 D1 (IMP-040B): 원소 변환 형태 카드의 몬스터 원소 = 시작 스킬 분기 원소
             MonsterTraitSchema.ValidateElementForms(indexedTables[SchemaTableNames.CardDef], indexedTables[SchemaTableNames.AllyMonsterDef],
                 indexedTables[SchemaTableNames.EffectDef], errors);
+            // RD-18 §6.7 (IMP-040C FIX-03·06): 진화 경로 간 관계·Evolution 몬스터 카드 금지·활성화 경로·공유 키 결합
+            MonsterTraitSchema.ValidateEvolutionRelations(indexedTables[SchemaTableNames.EvolutionPathDef], indexedTables[SchemaTableNames.AllyMonsterDef],
+                indexedTables[SchemaTableNames.CardDef], indexedTables[SchemaTableNames.EffectDef], errors);
 
             // 4) 3차 패스: 공식 수량 및 전역 관계 불변량 검증 (`RD-18` §3·§11)
             ValidateCatalogInvariants(tableRows, tableKinds, indexedTables, effectiveOptions, errors);
@@ -301,6 +304,8 @@ namespace DarkLegion.Core
                         errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, reference.field,
                             SchemaErrorKind.ReferenceKindMismatch, reference.id, "몬스터 카드가 필요합니다."));
                 }
+                // RD-18 §6.7 (IMP-040C FIX-01·03·05): 공식 BEA 몬스터 특성 형태와 공유 키 (복합 효과 포함)
+                MonsterTraitSchema.ValidateBeaEffectContract(id, row, errors);
                 if (row.Str("kind") == "Composite") continue;
                 ValidateLimitFields(SchemaTableNames.EffectDef, id, row, errors);
                 MonsterTraitSchema.ValidateEffectFields(id, row, errors);
@@ -830,20 +835,19 @@ namespace DarkLegion.Core
                 else
                     ValidateReferenceField(SchemaTableNames.EvolutionPathDef, id, row, "fromMonsterId", StaticContentKind.AllyMonster, staticIndex, globalIdKinds, errors);
 
-                if (!row.ContainsColumn("toMonsterId"))
+                // RD-18 §6.7 D-1: outcomes가 없으면 기존 단일 결과 형식(toMonsterId·weight)이 필수다.
+                if (!row.ContainsColumn("outcomes"))
                 {
-                    errors.Add(new DataValidationError(SchemaTableNames.EvolutionPathDef, id, "toMonsterId", SchemaErrorKind.MissingRequiredField, "", "toMonsterId가 필수입니다."));
-                }
-                else if (TryReadNonEmptyOptionalString(SchemaTableNames.EvolutionPathDef, id, row, "toMonsterId", errors, out string toId))
-                {
-                    ValidateStaticReferenceValue(SchemaTableNames.EvolutionPathDef, id, "toMonsterId", toId, StaticContentKind.AllyMonster, staticIndex, globalIdKinds, errors);
-                    if (allyMonsterKinds.TryGetValue(toId, out string toKind) && toKind != "Evolution")
-                    {
-                        errors.Add(new DataValidationError(SchemaTableNames.EvolutionPathDef, id, "toMonsterId", SchemaErrorKind.ReferenceKindMismatch, toId, $"진화 대상은 Evolution 종류의 AllyMonsterDef여야 합니다 (실제: {toKind})."));
-                    }
+                    if (!row.ContainsColumn("toMonsterId"))
+                        errors.Add(new DataValidationError(SchemaTableNames.EvolutionPathDef, id, "toMonsterId", SchemaErrorKind.MissingRequiredField, "", "toMonsterId가 필수입니다."));
+                    else if (TryReadNonEmptyOptionalString(SchemaTableNames.EvolutionPathDef, id, row, "toMonsterId", errors, out string toId))
+                        ValidateStaticReferenceValue(SchemaTableNames.EvolutionPathDef, id, "toMonsterId", toId, StaticContentKind.AllyMonster, staticIndex, globalIdKinds, errors);
+                    TryReadRequiredInt(SchemaTableNames.EvolutionPathDef, id, row, "weight", 1, int.MaxValue, errors, out _);
                 }
 
-                TryReadRequiredInt(SchemaTableNames.EvolutionPathDef, id, row, "weight", 1, int.MaxValue, errors, out _);
+                // 결과 종류(Evolution, EVO.BEA.00의 Normal 예외)·outcomes·단계 정보·공식 경로 결합 (staging과 같은 판정)
+                foreach (var (field, target) in MonsterTraitSchema.ValidateEvolutionPathRow(id, row, m => allyMonsterKinds.TryGetValue(m, out string k) ? k : null, errors))
+                    ValidateStaticReferenceValue(SchemaTableNames.EvolutionPathDef, id, field, target, StaticContentKind.AllyMonster, staticIndex, globalIdKinds, errors);
             }
         }
 

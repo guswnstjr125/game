@@ -347,6 +347,8 @@ COMPOSITE_CLASS_FAMILIES = {
     "SelectedEvolvedAlly": "F16",
     "SelectedEnemy": "F16",
     "RoundAllyEvolution": "F17",
+    # RD-18 §6.7 (IMP-040C 사용자 A안 승인 D-5): 몬스터 특성 전용 F18 진화 아군 강화 묶음
+    "EvolvedAllyBundle": "F18",
 }
 F7_EXHAUST_LIMIT_OMITTED_IDS = {"EFF.BEA.GK08"}
 # RD-15 R3-D·RD-18 §6.2·§6.4·§6.6 (IMP-039C PM-FIX-01): 공식 BEA 복합 효과 ID별 승인 패밀리와 형태 서명.
@@ -365,9 +367,13 @@ EXHAUST_REQUIRED_EFFECT_IDS = {"EFF.BEA.GK01", "EFF.BEA.GK08"}
 ALL_EFFECT_REFERENCE_TABLES = (
     "CardDef", "AllyMonsterDef", "RelicDef", "NodeBuffDef", "FloorEffectDef", "EnemyDef", "BossPatternDef",
 )
-MONSTER_COMPOSITE_FAMILIES = ("F14", "F15")
+MONSTER_COMPOSITE_FAMILIES = ("F14", "F15", "F18")
 MONSTER_FAMILY_ROOT_FIELDS = {"F14": {"triggerEvent", "targetScope"},
-                              "F15": {"triggerEvent", "targetScope", "entityCombatLimit", "successRule"}}
+                              "F15": {"triggerEvent", "targetScope", "entityCombatLimit", "successRule"},
+                              "F18": {"triggerEvent", "targetScope", "entityCombatLimit", "successRule", "limitShareKey"}}
+# RD-18 §6.5·§6.7 FIX-04: 공식 몬스터 복합 특성 ID별 승인 패밀리 (C# CompositeEffectSchema.OfficialMonsterFamilies와 같다)
+OFFICIAL_MONSTER_FAMILIES = {"EFF.MON.ELE.FS07": "F14", "EFF.MON.ELE.TP03.B": "F15",
+                             "EFF.MON.BEA.TP01": "F18", "EFF.MON.BEA.EV05": "F18"}
 # RD-18 §6.5: 분기 1개, when {}, 단계 수·순서·대상·필드 고정 (C# CompositeEffectSchema.MonsterFamilyShapes와 같다)
 MONSTER_FAMILY_SHAPES = {
     "F14": {"trigger": "OnSummon", "scope": "EnemyOne", "success": None, "limit": None, "to": "SelectedEnemy",
@@ -377,11 +383,18 @@ MONSTER_FAMILY_SHAPES = {
             "limit": "OncePerEntity", "to": "PlacedFusionResult",
             "branch_fields": {"target", "when", "limit", "steps"}, "ops": ["MaxHpAdd", "AllyAtkAdd", "Shield"],
             "step_fields": [{"op", "to", "amount", "duration"}, {"op", "to", "amount", "duration"}, {"op", "to", "amount"}]},
+    # RD-18 §6.7 D-5: F15 구조를 재사용하되 Fusion 전용 발동·대상과 분기 OncePerEntity를 상속하지 않는다.
+    "F18": {"trigger": "OtherAllyEvolved", "scope": "EvolvedAlly", "success": "BundleTargetBuffed", "limit": None,
+            "to": "EvolvedAlly", "branch_fields": {"target", "when", "steps"}, "ops": ["AllyAtkAdd", "Shield"],
+            "step_fields": [{"op", "to", "amount", "duration"}, {"op", "to", "amount"}]},
 }
 # RD-15 R3-C 공식 수치: 단계별 amount, F15 entityCombatLimit, F14 상태
 OFFICIAL_MONSTER_COMPOSITES = {
     "EFF.MON.ELE.FS07": ([6, 3], None, "STATUS_BURN"),
     "EFF.MON.ELE.TP03.B": ([3, 2, 5], 2, None),
+    # RD-15 R3-D (IMP-040C D-5): 숲의 군주 ATK +2·Shield 3, 고대 늑대신 ATK +2·Shield 5, 합산 개체당 3회
+    "EFF.MON.BEA.TP01": ([2, 3], 3, None),
+    "EFF.MON.BEA.EV05": ([2, 5], 3, None),
 }
 COMPOSITE_FAMILY_OPS = {"F6": ["ApplyStatus"], "F7": ["MoveToHand"], "F8": ["CreateToken"], "F9": ["AllyAtkAdd"]}
 COMPOSITE_LOCKED_COUNTS = ("One", "TwoOrMore")
@@ -459,14 +472,15 @@ def composite_family(branches) -> str | None:
 
 
 def validate_monster_family(family, row, branches):
-    """RD-18 §6.5 F14 분출 순차 효과·F15 융합 결과 강화 묶음 (FIX-03·FIX-04). C# ValidateMonsterFamily와 같은 판정."""
+    """RD-18 §6.5 F14 분출 순차 효과·F15 융합 결과 강화 묶음 (FIX-03·FIX-04), §6.7 F18 진화 아군 강화 묶음 (IMP-040C D-5).
+    C# ValidateMonsterFamily와 같은 판정."""
     shape = MONSTER_FAMILY_SHAPES[family]
     amounts, entity_limit, official_status = OFFICIAL_MONSTER_COMPOSITES.get(row.get("id"), (None, None, None))
     if row.get("triggerEvent") != shape["trigger"]:
         yield "triggerEvent", f"{family}는 triggerEvent {shape['trigger']}가 필요합니다."
     if row.get("targetScope") != shape["scope"]:
         yield "targetScope", f"{family}는 targetScope {shape['scope']}가 필요합니다."
-    if family == "F15":
+    if family in ("F15", "F18"):
         limit = row.get("entityCombatLimit")
         if type(limit) is not int or limit < 1:
             yield "entityCombatLimit", "1 이상 정수 entityCombatLimit가 필요합니다."
@@ -520,8 +534,10 @@ def is_monster_only_composite(row: dict) -> bool:
 
 
 def is_monster_only_effect(row: dict) -> bool:
-    """F14·F15·ExtraAttack·originalCardCombatLimit: 몬스터 특성 전용 효과 (FIX-05). C# MonsterTraitSchema.IsMonsterOnlyEffect와 같다."""
-    return row.get("kind") == "ExtraAttack" or "originalCardCombatLimit" in row or is_monster_only_composite(row)
+    """F14·F15·F18·ExtraAttack·originalCardCombatLimit·limitShareKey: 몬스터 특성 전용 효과 (FIX-05).
+    C# MonsterTraitSchema.IsMonsterOnlyEffect와 같다."""
+    return (row.get("kind") == "ExtraAttack" or "originalCardCombatLimit" in row or "limitShareKey" in row
+            or is_monster_only_composite(row))
 
 
 def validate_class_family_step(family, step, step_path):
@@ -848,6 +864,9 @@ def validate_composite(row):
     if row.get("kind") != "Composite":
         if row.get("id") in OFFICIAL_BEA_SHAPES:
             yield "kind", f"공식 BEA 효과 '{row.get('id')}'는 Composite여야 합니다 (RD-15 R3-D, RD-18 §6.4·§6.6 PM-FIX-01)."
+        if row.get("id") in OFFICIAL_MONSTER_FAMILIES:
+            yield "kind", (f"공식 몬스터 복합 특성 '{row.get('id')}'는 Composite {OFFICIAL_MONSTER_FAMILIES[row.get('id')]}여야 합니다 "
+                           "(RD-18 §6.5·§6.7 FIX-04).")
         if "branches" in row:
             yield "branches", "Composite 전용 필드입니다."
         return
@@ -867,6 +886,9 @@ def validate_composite(row):
     if bea_shape and (family != bea_shape[0] or bea_shape_signature(family, branches) != bea_shape[1]):
         yield "branches", (f"공식 BEA 효과 '{row.get('id')}'는 승인된 {bea_shape[0]} 형태({bea_shape[1]})여야 합니다 "
                            "(RD-15 R3-D, RD-18 §6.4·§6.6 PM-FIX-01).")
+    monster_family = OFFICIAL_MONSTER_FAMILIES.get(row.get("id"))
+    if monster_family and family != monster_family:
+        yield "branches", f"공식 몬스터 복합 특성 '{row.get('id')}'는 승인된 {monster_family} 형태여야 합니다 (RD-18 §6.5·§6.7 FIX-04)."
     if family in MONSTER_COMPOSITE_FAMILIES:
         yield from validate_monster_family(family, row, branches)
         return
@@ -1212,6 +1234,9 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
         kind = row.get("kind")
         if kind not in APPROVED_EFFECT_KINDS and kind != "Composite":
             errors.append(f"{dom}/EffectDef/{rec_id}.kind: 승인되지 않은 kind '{kind}'.")
+        # RD-18 §6.7 (IMP-040C FIX-01·03·05): 공식 BEA 몬스터 특성 형태와 공유 키 (복합 효과 포함)
+        for field, message in bea_effect_contract_errors(rec_id, row):
+            errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
         if kind == "Composite" or "branches" in row or rec_id in OFFICIAL_BEA_SHAPES:
             for field, message in validate_composite(row):
                 errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
@@ -1446,11 +1471,32 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
         for field, message in fusion_recipe_relation_errors(row, monster_kind):
             errors.append(f"{dom}/FusionRecipeDef/{rec_id}.{field}: {message}")
 
+    # RD-18 §5·§6.7·§16.2 (IMP-040C): 진화 경로 행 — 출발·결과 참조, 단일 결과(toMonsterId·weight)와 outcomes 배타, 단계 정보, 공식 경로 결합
+    for rec_id, (dom, row) in table_rows.get("EvolutionPathDef", {}).items():
+        if row.get("kind") != "Evolution":
+            errors.append(f"{dom}/EvolutionPathDef/{rec_id}.kind: EvolutionPathDef.kind는 Evolution이어야 합니다 (RD-18 §5).")
+        fields = ("fromMonsterId",) if "outcomes" in row else ("fromMonsterId", "toMonsterId")
+        for field in fields:
+            target = row.get(field)
+            if not isinstance(target, str) or not target.strip():
+                errors.append(f"{dom}/EvolutionPathDef/{rec_id}.{field}: 필수 문자열 필드입니다.")
+            else:
+                check_ref(dom, "EvolutionPathDef", rec_id, field, target, "AllyMonster")
+        if "outcomes" not in row and (type(row.get("weight")) is not int or not 1 <= row["weight"] <= 2147483647):
+            errors.append(f"{dom}/EvolutionPathDef/{rec_id}.weight: 1 이상 정수가 필요합니다.")
+        refs, path_errors = evolution_path_row_errors(rec_id, row, monster_kind)
+        for field, message in path_errors:
+            errors.append(f"{dom}/EvolutionPathDef/{rec_id}.{field}: {message}")
+        for field, target in refs:
+            check_ref(dom, "EvolutionPathDef", rec_id, field, target, "AllyMonster")
+
     validate_skill_composite_references(table_rows, errors)
     validate_card_pool_permissions(table_rows, errors)
     validate_monster_traits(table_rows, errors, seen_domains)
     # RD-18 §5 D1 (IMP-040B): 원소 변환 형태 카드의 몬스터 원소 = 시작 스킬 분기 원소 (카드·몬스터가 적재된 경우)
     validate_element_forms(table_rows, errors)
+    # RD-18 §6.7 (IMP-040C FIX-03·06): 진화 경로 간 관계·Evolution 몬스터 카드 금지·활성화 경로·공유 키 결합
+    validate_evolution_relations(table_rows, errors)
 
     return {
         "ok": len(errors) == 0,
@@ -1677,7 +1723,9 @@ OFFICIAL_ELE_ELEMENTS = {
 OFFICIAL_ELE_TAUNTS = {"NM14", "FS02", "FS05"}
 OFFICIAL_TRAIT_LISTS = {"RD15_M_ELE_TP03": ["EFF.MON.ELE.TP03.A", "EFF.MON.ELE.TP03.B"]}  # FIX-06
 OFFICIAL_ORIGINAL_CARD_LIMITS = {"EFF.MON.ELE.TP02.A": 3, "EFF.MON.ELE.TP02.B": 3}
-OFFICIAL_EXTRA_ATTACKS = {"EFF.MON.ELE.FS03": (1, 1)}  # (amount, limitCount)
+OFFICIAL_EXTRA_ATTACKS = {"EFF.MON.ELE.FS03": (1, 1),  # (amount, limitCount)
+                          # IMP-040C FIX-05: 공식 BEA ExtraAttack 3종 (RD-15 R3-D)
+                          "EFF.MON.BEA.EV04": (1, 1), "EFF.MON.BEA.TP03.B": (1, 1), "EFF.MON.BEA.EV07.B": (1, 1)}
 EXTRA_ATTACK_FORBIDDEN = ("statusId", "tokenId", "amountPerSacrifice", "entityCombatLimit", "originalCardCombatLimit")
 
 
@@ -1753,6 +1801,30 @@ def monster_attribute_errors(mid: str, row: dict):
         yield "taunt", "공식 방어형 도발 Defensive가 필요합니다 (RD-15 R3-C)."
     if mid in OFFICIAL_TRAIT_LISTS and row.get("effectIds") != OFFICIAL_TRAIT_LISTS[mid]:
         yield "effectIds", f"공식 특성 목록은 [{', '.join(OFFICIAL_TRAIT_LISTS[mid])}]입니다 (FIX-06)."
+    # IMP-040C FIX-05·D-2: 공식 BEA 몬스터 26종의 종류·도발·특성 목록 (RD-15 R3-A·R3-D)
+    bea_code = mid[len(BEA_MONSTER_PREFIX):] if mid.startswith(BEA_MONSTER_PREFIX) else None
+    if bea_code in OFFICIAL_BEA_MONSTERS:
+        kind, traits = OFFICIAL_BEA_MONSTERS[bea_code]
+        if row.get("kind") != kind:
+            yield "kind", f"공식 종류는 {kind}입니다 (RD-15 R3-D, RD-18 §6.7 D-2)."
+        if "taunt" in row and bea_code not in OFFICIAL_BEA_TAUNTS:
+            yield "taunt", "이 공식 BEA 몬스터는 도발이 없습니다 (RD-15 R3-D)."
+        elif "taunt" not in row and bea_code in OFFICIAL_BEA_TAUNTS:
+            yield "taunt", "공식 방어형 도발 Defensive가 필요합니다 (RD-15 R3-D)."
+        if not traits:
+            for field in ("effectId", "effectIds"):
+                if field in row:
+                    yield field, "특성 없는 공식 BEA 몬스터는 효과를 참조할 수 없습니다 (RD-18 §6.7 FIX-05)."
+        elif len(traits) == 1:
+            if "effectIds" in row:
+                yield "effectIds", f"공식 특성은 effectId {traits[0]} 하나입니다 (RD-18 §6.7 FIX-05)."
+            if row.get("effectId") != traits[0]:
+                yield "effectId", f"공식 특성은 {traits[0]}입니다 (RD-18 §6.7 FIX-05)."
+        else:
+            if "effectId" in row:
+                yield "effectId", f"공식 특성 목록은 effectIds [{', '.join(traits)}]입니다 (RD-18 §6.7 FIX-05)."
+            if row.get("effectIds") != traits:
+                yield "effectIds", f"공식 특성 목록은 [{', '.join(traits)}]입니다 (ATK 증가 → 추가 공격 순서, RD-18 §6.7 FIX-05)."
 
 
 def validate_element_forms(table_rows: dict, errors: list[str]) -> None:
@@ -1782,6 +1854,303 @@ def validate_element_forms(table_rows: dict, errors: list[str]) -> None:
                 if mrow.get("element") != element:
                     errors.append(f"{mdom}/AllyMonsterDef/{monster_id}.element: 시작 스킬 '{eid}'의 원소 변환 형태 "
                                   f"'{card_id}'는 원소 {element}여야 합니다 (RD-18 §5 D1).")
+
+
+# ---------- RD-18 §5·§6.7 (IMP-040C 사용자 A안 승인 D-1~D-6, FIX-01~07): BEA 몬스터·진화 경로·공유 한도 ----------
+BEA_MONSTER_PREFIX = "RD15_M_BEA_"
+BEA_EFFECT_PREFIX = "EFF.MON.BEA."
+BEA_PATH_PREFIX = "EVO.BEA."
+BEA_MONSTER_DOMAIN = "monsters-bea.xlsx"
+NORMAL_OUTCOME_PATH_ID = "EVO.BEA.00"  # D-2: Normal 결과를 허용하는 유일한 경로 (어린 늑대 첫 전이)
+SEED_EFFECT_ID = "EFF.BEA.SEED"
+# FIX-05·D-2: 공식 BEA 몬스터 26종의 종류와 직접 특성 목록 (C# MonsterTraitSchema.OfficialBeaMonsters와 같다)
+OFFICIAL_BEA_MONSTERS = {
+    **{code: ("Normal", []) for code in ("SM01", "NM01", "NM02", "NM03", "NM04", "NM08", "NM10", "NM11", "NM12", "NM13")},
+    **{code: ("Normal", [BEA_EFFECT_PREFIX + code]) for code in ("NM05", "NM06", "NM07", "NM09", "NM14", "NM15", "TP01", "TP02")},
+    "TP03": ("Normal", [BEA_EFFECT_PREFIX + "TP03.A", BEA_EFFECT_PREFIX + "TP03.B"]),
+    **{code: ("Evolution", [BEA_EFFECT_PREFIX + code]) for code in ("EV01", "EV02", "EV03", "EV04", "EV05", "EV06")},
+    "EV07": ("Evolution", [BEA_EFFECT_PREFIX + "EV07.A", BEA_EFFECT_PREFIX + "EV07.B"]),
+}
+OFFICIAL_BEA_TAUNTS = {"NM08", "TP02", "EV06"}
+# D-4·FIX-03: 공식 공유 한도 키 4종 -> (진화 전 효과, 진화 후 효과, 연결 경로). RD-18 §6.7 GROUP-01~04.
+OFFICIAL_LIMIT_SHARE_KEYS = {
+    "LIMIT.MON.BEA.TP01_EV05": (BEA_EFFECT_PREFIX + "TP01", BEA_EFFECT_PREFIX + "EV05", "EVO.BEA.05"),
+    "LIMIT.MON.BEA.TP02_EV06": (BEA_EFFECT_PREFIX + "TP02", BEA_EFFECT_PREFIX + "EV06", "EVO.BEA.06"),
+    "LIMIT.MON.BEA.TP03A_EV07A": (BEA_EFFECT_PREFIX + "TP03.A", BEA_EFFECT_PREFIX + "EV07.A", "EVO.BEA.07"),
+    "LIMIT.MON.BEA.TP03B_EV07B": (BEA_EFFECT_PREFIX + "TP03.B", BEA_EFFECT_PREFIX + "EV07.B", "EVO.BEA.07"),
+}
+
+
+def _official_bea_effects() -> dict[str, dict]:
+    life, direct = "ShieldAbsorbAndExpire", "OwnDirectAttackDamage"
+    k1, k2, k3, k4 = OFFICIAL_LIMIT_SHARE_KEYS
+
+    def grant(kind, amount, trigger, scope, source=None, **extra):
+        spec = {"kind": kind, "applicationMode": "Grant", "amount": amount, "triggerEvent": trigger, "targetScope": scope}
+        if source is not None:
+            spec["sourceFilter"] = source
+        spec.update(extra)
+        return spec
+
+    def bundle(key):
+        return {"kind": "Composite", "triggerEvent": "OtherAllyEvolved", "targetScope": "EvolvedAlly", "entityCombatLimit": 3,
+                "successRule": "BundleTargetBuffed", "limitShareKey": key}
+
+    poison = {"statusId": "STATUS_POISON", "limitScope": "Round", "limitCount": 1, "successRule": "ActualPoisonGainAtLeastOne"}
+
+    def round1(rule, **extra):
+        return {"limitScope": "Round", "limitCount": 1, "successRule": rule, **extra}
+
+    shield_rule, atk_rule = "ActualShieldGainAtLeastOne", "ActualAtkGainAtLeastOne"
+    specs = {
+        "NM05": grant("ApplyStatus", 1, "AfterDirectAttack", "DirectAttackTarget", "SurvivingTargetOnly", **poison),
+        "NM06": grant("Shield", 2, "OnSummon", "Self", life),
+        "NM07": grant("Shield", 3, "OnKill", "Self", direct, **round1(shield_rule)),
+        "NM09": grant("AllyAtkAdd", 1, "OnKill", "Self", direct, entityCombatLimit=2, successRule=atk_rule),
+        "NM14": grant("Shield", 3, "OtherAllyEvolved", "EvolvedAlly", life, **round1(shield_rule)),
+        "NM15": grant("Shield", 2, "PlayerTurnStart", "EarliestOtherLivingActiveIncompleteAlly", life),
+        "TP01": bundle(k1),
+        "TP02": grant("Shield", 4, "PlayerTurnStart", "Self", life, entityCombatLimit=2, successRule=shield_rule, limitShareKey=k2),
+        "TP03.A": grant("AllyAtkAdd", 2, "OnKill", "Self", direct, entityCombatLimit=2, successRule=atk_rule, limitShareKey=k3),
+        "TP03.B": grant("ExtraAttack", 1, "OnKill", "Self", direct, **round1("ExtraAttackGranted", limitShareKey=k4)),
+        "EV01": grant("Shield", 2, "PlayerTurnStart", "Self", life),
+        "EV02": grant("AllyAtkAdd", 1, "OnKill", "Self", direct, entityCombatLimit=2, successRule=atk_rule),
+        "EV03": grant("ApplyStatus", 2, "AfterDirectAttack", "DirectAttackTarget", "SurvivingTargetOnly", **poison),
+        "EV04": grant("ExtraAttack", 1, "OnKill", "Self", direct, **round1("ExtraAttackGranted")),
+        "EV05": bundle(k1),
+        "EV06": grant("Shield", 6, "PlayerTurnStart", "Self", life, entityCombatLimit=3, successRule=shield_rule, limitShareKey=k2),
+        "EV07.A": grant("AllyAtkAdd", 2, "OnKill", "Self", direct, entityCombatLimit=2, successRule=atk_rule, limitShareKey=k3),
+        "EV07.B": grant("ExtraAttack", 1, "OnKill", "Self", direct, **round1("ExtraAttackGranted", limitShareKey=k4)),
+    }
+    return {BEA_EFFECT_PREFIX + code: spec for code, spec in specs.items()}
+
+
+# FIX-01·03·04·05: 공식 BEA 몬스터 특성 18종의 루트 필드 집합과 값 (id·displayName·branches 제외). C# OfficialBeaEffects와 같다.
+OFFICIAL_BEA_EFFECTS = _official_bea_effects()
+# FIX-01·D-1~D-3: 공식 BEA 진화 경로 8종 -> (출발, 단일 결과 또는 outcomes 목록, requiresActivation). requiredRounds는 모두 2다.
+OFFICIAL_BEA_PATHS = {
+    "EVO.BEA.00": (BEA_MONSTER_PREFIX + "SM01", [(BEA_MONSTER_PREFIX + "NM10", 90), (BEA_MONSTER_PREFIX + "NM11", 10)], True),
+    **{f"EVO.BEA.0{i}": (BEA_MONSTER_PREFIX + frm, BEA_MONSTER_PREFIX + to, False)
+       for i, (frm, to) in enumerate((("NM10", "EV01"), ("NM11", "EV02"), ("NM12", "EV03"), ("NM13", "EV04"),
+                                      ("TP01", "EV05"), ("TP02", "EV06"), ("TP03", "EV07")), 1)},
+}
+OFFICIAL_REQUIRED_ROUNDS, OFFICIAL_SINGLE_WEIGHT = 2, 100
+SHARED_LIMIT_FIELDS = ("kind", "triggerEvent", "targetScope", "sourceFilter", "successRule", "limitScope", "limitCount")
+
+
+def _same_scalar(actual, expected) -> bool:
+    if isinstance(expected, str):
+        return isinstance(actual, str) and actual == expected
+    return type(actual) is int and actual == expected
+
+
+def bea_effect_contract_errors(eid: str, row: dict):
+    """FIX-01·03·05 (RD-18 §6.7): 공식 BEA 몬스터 특성 18종의 필드 집합·값, limitShareKey 공식 키·효과 쌍.
+    C# MonsterTraitSchema.ValidateBeaEffectContract와 같은 판정."""
+    if "limitShareKey" in row:
+        key = row["limitShareKey"]
+        if not isinstance(key, str) or key not in OFFICIAL_LIMIT_SHARE_KEYS:
+            yield "limitShareKey", "limitShareKey는 공식 공유 키 4종 중 하나여야 합니다 (RD-18 §6.7 D-4)."
+        elif eid not in OFFICIAL_LIMIT_SHARE_KEYS[key][:2]:
+            pre, post, _ = OFFICIAL_LIMIT_SHARE_KEYS[key]
+            yield "limitShareKey", f"공유 키 '{key}'는 {pre}·{post}만 쓸 수 있습니다 (RD-18 §6.7 FIX-03)."
+    spec = OFFICIAL_BEA_EFFECTS.get(eid)
+    if spec is None:
+        if eid.startswith(BEA_EFFECT_PREFIX):
+            yield "id", "공식 BEA 몬스터 특성 18종이 아닌 효과 ID입니다 (RD-18 §6.7 FIX-05)."
+        return
+    for field, expected in spec.items():
+        if field not in row or not _same_scalar(row[field], expected):
+            yield field, f"공식 BEA 특성 '{eid}'의 {field}는 {expected}여야 합니다 (RD-15 R3-D, RD-18 §6.7 FIX-05)."
+    for field in sorted(row.keys() - spec.keys() - {"id", "displayName", "branches"}):
+        yield field, f"공식 BEA 특성 '{eid}'에 승인되지 않은 필드입니다 (RD-18 §6.7 FIX-05)."
+
+
+def evolution_path_results(row: dict) -> list[tuple[str, str]]:
+    """진화 경로의 결과 (필드, 몬스터 ID). outcomes가 있으면 outcomes[i].monsterId, 없으면 toMonsterId."""
+    if "outcomes" in row:
+        outcomes = row["outcomes"] if isinstance(row["outcomes"], list) else []
+        return [(f"outcomes[{i}].monsterId", o["monsterId"]) for i, o in enumerate(outcomes)
+                if isinstance(o, dict) and isinstance(o.get("monsterId"), str) and o["monsterId"].strip()]
+    to = row.get("toMonsterId")
+    return [("toMonsterId", to)] if isinstance(to, str) and to.strip() else []
+
+
+def evolution_path_row_errors(pid: str, row: dict, monster_kind):
+    """D-1~D-3·FIX-01·02·06 (RD-18 §5·§6.7): outcomes 형식·배타성, 단계 정보, 출발·결과 종류와 도메인, 공식 경로 결합.
+    (참조할 outcomes 필드 목록, 오류 목록)을 돌려준다. C# MonsterTraitSchema.ValidateEvolutionPathRow와 같은 판정."""
+    refs, errs = [], []
+    if pid.startswith(BEA_PATH_PREFIX) and pid not in OFFICIAL_BEA_PATHS:
+        errs.append(("id", "공식 BEA 진화 경로 8종이 아닌 ID입니다 (공식 경로 ID 분할 금지, RD-18 §6.7 FIX-01)."))
+    has_outcomes = "outcomes" in row
+    if has_outcomes:
+        for field in ("toMonsterId", "weight"):
+            if field in row:
+                errs.append((field, "outcomes와 toMonsterId·weight는 함께 쓸 수 없습니다 (RD-18 §6.7 D-1)."))
+        outcomes = row["outcomes"]
+        if not isinstance(outcomes, list) or len(outcomes) < 2:
+            errs.append(("outcomes", "결과 2개 이상의 배열이어야 합니다. 결과 1개는 toMonsterId·weight를 씁니다 (RD-18 §6.7 D-1)."))
+        else:
+            seen: set[str] = set()
+            for i, outcome in enumerate(outcomes):
+                path = f"outcomes[{i}]"
+                if not isinstance(outcome, dict) or outcome.keys() != {"monsterId", "weight"}:
+                    errs.append((path, "{monsterId, weight} 객체여야 합니다 (RD-18 §6.7 D-1)."))
+                    continue
+                monster = outcome["monsterId"]
+                if not isinstance(monster, str) or not monster.strip():
+                    errs.append((path + ".monsterId", "비어 있지 않은 문자열이어야 합니다."))
+                elif monster in seen:
+                    errs.append((path + ".monsterId", f"중복 결과 '{monster}' (RD-18 §6.7 D-1)."))
+                else:
+                    seen.add(monster)
+                    refs.append((path + ".monsterId", monster))
+                if not positive_int(outcome["weight"]):
+                    errs.append((path + ".weight", "양의 정수 가중치가 필요합니다 (RD-18 §6.7 D-1)."))
+    if "requiredRounds" in row and not positive_int(row["requiredRounds"]):
+        errs.append(("requiredRounds", "양의 정수여야 합니다 (RD-18 §6.7 D-3)."))
+    if "requiresActivation" in row and not isinstance(row["requiresActivation"], bool):
+        errs.append(("requiresActivation", "boolean이어야 합니다 (생략 = false, RD-18 §6.7 D-3)."))
+
+    # D-2: 출발은 Normal, 결과는 Evolution. Normal 결과는 EVO.BEA.00의 outcomes만 허용한다.
+    frm = row.get("fromMonsterId") if isinstance(row.get("fromMonsterId"), str) else None
+    from_kind = monster_kind(frm) if frm else None
+    if from_kind is not None and from_kind != "Normal":
+        errs.append(("fromMonsterId", f"진화 출발은 Normal 몬스터여야 합니다 (실제: {from_kind}, RD-18 §6.7 D-2)."))
+    results = evolution_path_results(row)
+    for field, monster in results:
+        kind = monster_kind(monster)
+        if kind is None or kind == "Evolution" or (kind == "Normal" and has_outcomes and pid == NORMAL_OUTCOME_PATH_ID):
+            continue
+        errs.append((field, f"Normal 결과는 {NORMAL_OUTCOME_PATH_ID}만 허용됩니다 (RD-18 §6.7 D-2)." if kind == "Normal"
+                     else f"진화 결과는 Evolution 종류의 AllyMonsterDef여야 합니다 (실제: {kind})."))
+    # FIX-06: 진화 경로는 BEA 몬스터 도메인 몬스터만 연결한다 (도메인을 정할 수 없는 ID는 판정하지 않는다).
+    for field, monster in [("fromMonsterId", frm)] + results:
+        owner = resolve_row_owner("AllyMonsterDef", monster) if monster else None
+        if owner is not None and owner != BEA_MONSTER_DOMAIN:
+            errs.append((field, f"진화 경로는 {BEA_MONSTER_DOMAIN} 몬스터만 연결합니다 (실제: {owner}, RD-18 §6.7 FIX-06)."))
+
+    # FIX-01: 공식 경로 ID와 출발·결과·순서·가중치·requiredRounds·requiresActivation·필드 집합을 결합해 강제한다.
+    if pid in OFFICIAL_BEA_PATHS:
+        official_from, official_result, activation = OFFICIAL_BEA_PATHS[pid]
+        if frm != official_from:
+            errs.append(("fromMonsterId", f"공식 경로 '{pid}'의 출발은 {official_from}입니다 (RD-18 부록 §6, FIX-01)."))
+        allowed = {"id", "displayName", "kind", "fromMonsterId", "requiredRounds", "requiresActivation"}
+        if isinstance(official_result, list):
+            allowed.add("outcomes")
+            expected = [{"monsterId": m, "weight": w} for m, w in official_result]
+            actual = row.get("outcomes")
+            same = (isinstance(actual, list) and len(actual) == len(expected)
+                    and all(isinstance(a, dict) and a.get("monsterId") == e["monsterId"] and positive_int(a.get("weight"))
+                            and a["weight"] == e["weight"] for a, e in zip(actual, expected)))
+            if not same:
+                text = ", ".join(f"{m} {w}" for m, w in official_result)
+                errs.append(("outcomes", f"공식 경로 '{pid}'의 결과 순서·가중치는 [{text}]입니다 (RNG 구간 0~89·90~99, RD-18 §6.7 D-1·FIX-01)."))
+        else:
+            allowed |= {"toMonsterId", "weight"}
+            if results != [("toMonsterId", official_result)]:
+                errs.append(("toMonsterId", f"공식 경로 '{pid}'의 결과는 toMonsterId {official_result}입니다 (RD-18 부록 §6, FIX-01)."))
+            if not (positive_int(row.get("weight")) and row["weight"] == OFFICIAL_SINGLE_WEIGHT):
+                errs.append(("weight", f"공식 단일 결과 경로 '{pid}'의 weight는 {OFFICIAL_SINGLE_WEIGHT}입니다 (RD-18 §6.7 FIX-01)."))
+        if not (positive_int(row.get("requiredRounds")) and row["requiredRounds"] == OFFICIAL_REQUIRED_ROUNDS):
+            errs.append(("requiredRounds", f"공식 경로 '{pid}'의 requiredRounds는 {OFFICIAL_REQUIRED_ROUNDS}입니다 (RD-15 R3-D, RD-18 §6.7 D-3)."))
+        if row.get("requiresActivation") is not activation:
+            errs.append(("requiresActivation", f"공식 경로 '{pid}'의 requiresActivation은 {'true' if activation else 'false'}입니다 (RD-18 §6.7 D-3)."))
+        for field in sorted(row.keys() - allowed):
+            errs.append((field, f"공식 경로 '{pid}'에 승인되지 않은 필드입니다 (RD-18 §6.7 FIX-02)."))
+    return refs, errs
+
+
+def _same_raw(a, b) -> bool:
+    if a is None or b is None:
+        return a is None and b is None
+    if isinstance(a, str) or isinstance(b, str) or isinstance(a, bool) or isinstance(b, bool):
+        return type(a) is type(b) and a == b
+    return a == b
+
+
+def validate_evolution_relations(table_rows: dict, errors: list[str]) -> None:
+    """FIX-03·FIX-06 (RD-18 §6.7): 경로 간 관계. 출발당 경로 1개, 결과 몬스터당 경로 1개, 공식 BEA 몬스터가 있으면 공식 경로 8종 필수,
+    Evolution 몬스터의 독립 카드 금지, 활성화 효과는 requiresActivation 경로만 참조 (EFF.BEA.SEED → EVO.BEA.00),
+    공유 키 효과 쌍은 같은 진화 경로의 출발·결과 몬스터 특성이며 kind·발동·성공 판정·한도가 맞물린다.
+    C# MonsterTraitSchema.ValidateEvolutionRelations와 같은 판정."""
+    paths = table_rows.get("EvolutionPathDef", {})
+    monsters = table_rows.get("AllyMonsterDef", {})
+    cards = table_rows.get("CardDef", {})
+    effects = table_rows.get("EffectDef", {})
+    from_owners: dict[str, str] = {}
+    result_owners: dict[str, str] = {}
+    for pid in sorted(paths):
+        dom, row = paths[pid]
+        frm = row.get("fromMonsterId")
+        if isinstance(frm, str) and frm.strip():
+            if frm in from_owners:
+                errors.append(f"{dom}/EvolutionPathDef/{pid}.fromMonsterId: 출발 몬스터당 진화 경로는 1개입니다 "
+                              f"(이미 {from_owners[frm]}, RD-18 §6.7 FIX-06).")
+            else:
+                from_owners[frm] = pid
+        for field, monster in evolution_path_results(row):
+            if monster in result_owners:
+                errors.append(f"{dom}/EvolutionPathDef/{pid}.{field}: 결과 몬스터는 한 진화 경로의 결과만 될 수 있습니다 "
+                              f"(이미 {result_owners[monster]}, RD-18 §6.7 FIX-06).")
+            else:
+                result_owners[monster] = pid
+
+    if any(m.startswith(BEA_MONSTER_PREFIX) and m[len(BEA_MONSTER_PREFIX):] in OFFICIAL_BEA_MONSTERS for m in monsters):
+        for pid in OFFICIAL_BEA_PATHS:
+            if pid not in paths:
+                errors.append(f"{BEA_MONSTER_DOMAIN}/EvolutionPathDef/{pid}.id: 공식 BEA 몬스터가 적재되면 공식 진화 경로 8종이 "
+                              "모두 필요합니다 (RD-18 부록 §6, FIX-06).")
+
+    for cid, (dom, row) in cards.items():
+        monster_id = row.get("monsterId")
+        if isinstance(monster_id, str) and monster_id in monsters and monsters[monster_id][1].get("kind") == "Evolution":
+            errors.append(f"{dom}/CardDef/{cid}.monsterId: 진화 전용(Evolution) 몬스터는 독립 카드·보상 풀에 들어갈 수 없습니다 "
+                          "(RD-15 R3-D, RD-18 §6.7 FIX-06).")
+
+    for eid, (dom, row) in effects.items():
+        if row.get("kind") != "Composite" or not isinstance(row.get("branches"), list):
+            continue
+        for i, branch in enumerate(row["branches"]):
+            if not isinstance(branch, dict) or not isinstance(branch.get("steps"), list):
+                continue
+            for j, step in enumerate(branch["steps"]):
+                if not isinstance(step, dict) or step.get("op") != "ActivateEvolution" or not isinstance(step.get("pathId"), str):
+                    continue
+                path_id = step["pathId"]
+                where = f"{dom}/EffectDef/{eid}.branches[{i}].steps[{j}].pathId"
+                if eid == SEED_EFFECT_ID and path_id != NORMAL_OUTCOME_PATH_ID:
+                    errors.append(f"{where}: {SEED_EFFECT_ID}는 {NORMAL_OUTCOME_PATH_ID}를 활성화합니다 (RD-18 부록 §6·§6.7 FIX-06).")
+                if path_id in paths and paths[path_id][1].get("requiresActivation") is not True:
+                    errors.append(f"{where}: 진화 활성화 효과는 requiresActivation=true 경로만 참조합니다 (RD-18 §6.7 D-3·FIX-06).")
+
+    # FIX-03: 공유 키 효과 쌍의 결합 검증
+    trait_owners: dict[str, str] = {}
+    for mid, (_, row) in monsters.items():
+        for _, eid in monster_effect_fields(row):
+            trait_owners.setdefault(eid, mid)
+    for key, (pre_id, post_id, _) in OFFICIAL_LIMIT_SHARE_KEYS.items():
+        if pre_id not in effects or post_id not in effects:
+            continue
+        pre, (dom, post) = effects[pre_id][1], effects[post_id]
+        where = f"{dom}/EffectDef/{post_id}"
+        for field in SHARED_LIMIT_FIELDS:
+            if not _same_raw(pre.get(field), post.get(field)):
+                errors.append(f"{where}.{field}: 공유 키 '{key}'의 두 효과는 {field}가 같아야 합니다 "
+                              f"({pre_id}: {pre.get(field)}, RD-18 §6.7 D-4·FIX-03).")
+        pre_limit, post_limit = pre.get("entityCombatLimit"), post.get("entityCombatLimit")
+        pre_has, post_has = positive_int(pre_limit), positive_int(post_limit)
+        if pre_has != post_has or (pre_has and post_limit < pre_limit):
+            errors.append(f"{where}.entityCombatLimit: 공유 키 '{key}'의 진화 후 개체당 전투 한도는 진화 전 한도 이상의 합산 한도여야 합니다 "
+                          "(RD-18 §6.7 D-4).")
+        pre_monster, post_monster = trait_owners.get(pre_id), trait_owners.get(post_id)
+        if pre_monster is None or post_monster is None:
+            continue
+        linked = any(p.get("fromMonsterId") == pre_monster and any(m == post_monster for _, m in evolution_path_results(p))
+                     for _, p in paths.values())
+        if not linked:
+            errors.append(f"{where}.limitShareKey: 공유 키 '{key}'는 한 진화 경로의 출발({pre_monster})·결과({post_monster}) "
+                          "몬스터 특성끼리만 공유합니다 (RD-18 §6.7 D-4·FIX-03).")
 
 
 def fusion_recipe_relation_errors(row: dict, monster_kind):
