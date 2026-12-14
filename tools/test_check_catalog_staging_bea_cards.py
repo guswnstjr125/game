@@ -84,6 +84,50 @@ def appendix_bea_cards() -> dict[str, dict]:
     return cards
 
 
+_LIFE = "EntityOrBattleEnd"
+
+
+def _composite(branch: dict) -> dict:
+    return {"kind": "Composite", "branches": [branch]}
+
+
+def _seq(first: dict, second: dict, limit: str | None = None) -> dict:
+    branch = {"target": "PreSelectedSequence", "when": {}, "steps": [first, second]}
+    if limit:
+        branch["limit"] = limit
+    return _composite(branch)
+
+
+# PM-FIX-01: (공식 ID, 다른 유효 패밀리·형태 또는 단일 kind로 바꾼 행, 오류 필드). 각 행은 그 패밀리 형태·공식 수치 검사는 통과한다.
+PM_FIX01_BYPASSES = [
+    # PM 발견 4건
+    ("EFF.BEA.SK08", _seq({"op": "MaxHpAdd", "to": "SelectedEvolvableAlly", "amount": 2, "duration": _LIFE},
+                          {"op": "Shield", "to": "SelectedEvolvableAlly", "amount": 3}, "OncePerEntity"), "branches"),
+    ("EFF.BEA.GK07", _seq({"op": "MaxHpAdd", "to": "SelectedAlly", "amount": 3, "duration": _LIFE},
+                          {"op": "Shield", "to": "SelectedAlly", "amount": 3}, "OncePerEntity"), "branches"),
+    ("EFF.BEA.GK03", _composite({"target": "SelectedEnemy", "when": {"precondition": "LivingEvolvedAlly"},
+                                 "steps": [{"op": "Damage", "amount": 3, "mode": "SkillDamageFormula"}]}), "branches"),
+    ("EFF.BEA.GK06", _composite({"target": "SelectedEvolvedAlly", "when": {}, "limit": "OncePerEntity",
+                                 "steps": [{"op": "AllyAtkAdd", "amount": 8, "duration": _LIFE}]}), "branches"),
+    # 추가 우회: 다른 F11 형태, 패밀리 교차(F16↔F17, F7→F16, F16→F11), 단일 kind
+    ("EFF.BEA.SK02", _seq({"op": "Draw", "to": "Player", "amount": 2}, {"op": "Shield", "to": "SelectedAlly", "amount": 1}), "branches"),
+    ("EFF.BEA.SK02", _seq({"op": "MaxHpAdd", "to": "SelectedAlly", "amount": 2, "duration": _LIFE},
+                          {"op": "Shield", "to": "SelectedAlly", "amount": 1}, "OncePerEntity"), "branches"),
+    ("EFF.BEA.GK04", _composite({"target": "SelectedActiveIncompleteAlly", "when": {}, "limit": "OncePerStage",
+                                 "steps": [{"op": "AdvanceEvolutionProgress", "amount": 1}]}), "branches"),
+    ("EFF.BEA.GK01", _composite({"target": "RoundAllyEvolution", "when": {"trigger": "FirstValidAllyEvolution"},
+                                 "limit": "OncePerRoundRegistrationAndTrigger", "expireAt": "AfterRoundEndEvolution",
+                                 "steps": [{"op": "Draw", "to": "Player", "amount": 1}]}), "branches"),
+    ("EFF.BEA.GK08", _composite({"target": "SelectedEvolvedAlly", "when": {}, "limit": "OncePerEntity",
+                                 "steps": [{"op": "AllyAtkAdd", "amount": 3, "duration": _LIFE}]}), "branches"),
+    ("EFF.BEA.GK06", _seq({"op": "Draw", "to": "Player", "amount": 8}, {"op": "Shield", "to": "SelectedAlly", "amount": 1}), "branches"),
+    ("EFF.BEA.SK02", {"kind": "Shield", "applicationMode": "Grant", "amount": 2, "triggerEvent": "CardPlayConfirmed",
+                      "targetScope": "AllyOne", "sourceFilter": "ShieldAbsorbAndExpire"}, "kind"),
+    ("EFF.BEA.GK06", {"kind": "Damage", "applicationMode": "Grant", "amount": 8, "triggerEvent": "CardPlayConfirmed",
+                      "targetScope": "EnemyOne", "sourceFilter": "SkillDamageFormula"}, "kind"),
+]
+
+
 def validate_tables(file_map: dict[str, dict[str, list[dict]]]) -> dict:
     with tempfile.TemporaryDirectory() as tmp:
         paths = [write_tables(pathlib.Path(tmp) / name, tables) for name, tables in file_map.items()]
@@ -204,6 +248,20 @@ class BeaContractMutationTests(unittest.TestCase):
         # GK07 대상 불일치 거부
         r4 = self.run_edit(lambda t: by_id(t["cards-bea.xlsx"]["EffectDef"])["EFF.BEA.GK07"]["branches"][0]["steps"][1].update({"to": "SelectedAlly"}))
         self.assertFalse(r4["ok"])
+
+    def test_pm_fix01_official_ids_bind_approved_family_and_shape(self):
+        # PM-FIX-01: 공식 ID별 수치·패밀리별 형태가 각각 유효해도, 그 ID에 승인되지 않은 패밀리·형태·단일 kind는 거부한다.
+        # 표는 C# Imp039cBeaCardDataContractTests.PmFix01Bypasses와 같다.
+        for eid, row, field in PM_FIX01_BYPASSES:
+            with self.subTest(effect=eid, row=row):
+                def edit(t, eid=eid, row=row):
+                    effects = t["cards-bea.xlsx"]["EffectDef"]
+                    i = [r["id"] for r in effects].index(eid)
+                    effects[i] = {"id": eid, "displayName": effects[i]["displayName"], **copy.deepcopy(row)}
+                rep = self.run_edit(edit)
+                expected = f"cards-bea.xlsx/EffectDef/{eid}.{field}: 공식 BEA 효과 '{eid}'"
+                self.assertTrue(any(e.startswith(expected) for e in rep["errors"]), (expected, rep["errors"]))
+        self.assertTrue(self.run_edit(lambda t: None)["ok"])
 
     def test_c3_c4_c5_fix03_fix04_f16_f17_rejections(self):
         # GK01: amount!=1, pathId 금지, exhaust 필수

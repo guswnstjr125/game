@@ -586,5 +586,67 @@ namespace DarkLegion.Tests.EditMode
                 Assert.IsTrue(r7.Errors.Any(e => IsSkillOnlyRefError(e, SchemaTableNames.BossPatternDef, bpid, "effectId", eid)), $"Full BossPatternDef {eid}: " + Dump(r7.Errors));
             }
         }
+
+        // ---------- 5. PM-FIX-01: 공식 ID ↔ 승인 패밀리·형태 결합 (Python PM_FIX01_BYPASSES와 같은 표) ----------
+
+        private const string Life = "EntityOrBattleEnd";
+
+        private static string Seq(string first, string second, string limit = null) =>
+            "[{\"target\":\"PreSelectedSequence\",\"when\":{}," + (limit == null ? "" : $"\"limit\":\"{limit}\",") + $"\"steps\":[{first},{second}]}}]";
+
+        // (공식 ID, 바꾼 branches JSON 또는 단일 kind 행, 오류 필드). 각 행은 그 패밀리 형태·공식 수치 검사는 통과한다.
+        private static readonly (string id, string branches, (string k, object v)[] single, string field)[] PmFix01Bypasses =
+        {
+            // PM 발견 4건
+            ("EFF.BEA.SK08", Seq("{\"op\":\"MaxHpAdd\",\"to\":\"SelectedEvolvableAlly\",\"amount\":2,\"duration\":\"" + Life + "\"}", "{\"op\":\"Shield\",\"to\":\"SelectedEvolvableAlly\",\"amount\":3}", "OncePerEntity"), null, "branches"),
+            ("EFF.BEA.GK07", Seq("{\"op\":\"MaxHpAdd\",\"to\":\"SelectedAlly\",\"amount\":3,\"duration\":\"" + Life + "\"}", "{\"op\":\"Shield\",\"to\":\"SelectedAlly\",\"amount\":3}", "OncePerEntity"), null, "branches"),
+            ("EFF.BEA.GK03", "[{\"target\":\"SelectedEnemy\",\"when\":{\"precondition\":\"LivingEvolvedAlly\"},\"steps\":[{\"op\":\"Damage\",\"amount\":3,\"mode\":\"SkillDamageFormula\"}]}]", null, "branches"),
+            ("EFF.BEA.GK06", "[{\"target\":\"SelectedEvolvedAlly\",\"when\":{},\"limit\":\"OncePerEntity\",\"steps\":[{\"op\":\"AllyAtkAdd\",\"amount\":8,\"duration\":\"" + Life + "\"}]}]", null, "branches"),
+            // 추가 우회: 다른 F11 형태, 패밀리 교차(F16↔F17, F7→F16, F16→F11), 단일 kind
+            ("EFF.BEA.SK02", Seq("{\"op\":\"Draw\",\"to\":\"Player\",\"amount\":2}", "{\"op\":\"Shield\",\"to\":\"SelectedAlly\",\"amount\":1}"), null, "branches"),
+            ("EFF.BEA.SK02", Seq("{\"op\":\"MaxHpAdd\",\"to\":\"SelectedAlly\",\"amount\":2,\"duration\":\"" + Life + "\"}", "{\"op\":\"Shield\",\"to\":\"SelectedAlly\",\"amount\":1}", "OncePerEntity"), null, "branches"),
+            ("EFF.BEA.GK04", "[{\"target\":\"SelectedActiveIncompleteAlly\",\"when\":{},\"limit\":\"OncePerStage\",\"steps\":[{\"op\":\"AdvanceEvolutionProgress\",\"amount\":1}]}]", null, "branches"),
+            ("EFF.BEA.GK01", "[{\"target\":\"RoundAllyEvolution\",\"when\":{\"trigger\":\"FirstValidAllyEvolution\"},\"limit\":\"OncePerRoundRegistrationAndTrigger\",\"expireAt\":\"AfterRoundEndEvolution\",\"steps\":[{\"op\":\"Draw\",\"to\":\"Player\",\"amount\":1}]}]", null, "branches"),
+            ("EFF.BEA.GK08", "[{\"target\":\"SelectedEvolvedAlly\",\"when\":{},\"limit\":\"OncePerEntity\",\"steps\":[{\"op\":\"AllyAtkAdd\",\"amount\":3,\"duration\":\"" + Life + "\"}]}]", null, "branches"),
+            ("EFF.BEA.GK06", Seq("{\"op\":\"Draw\",\"to\":\"Player\",\"amount\":8}", "{\"op\":\"Shield\",\"to\":\"SelectedAlly\",\"amount\":1}"), null, "branches"),
+            ("EFF.BEA.SK02", null, new (string, object)[] { ("kind", "Shield"), ("applicationMode", "Grant"), ("amount", 2.0), ("triggerEvent", "CardPlayConfirmed"), ("targetScope", "AllyOne"), ("sourceFilter", "ShieldAbsorbAndExpire") }, "kind"),
+            ("EFF.BEA.GK06", null, new (string, object)[] { ("kind", "Damage"), ("applicationMode", "Grant"), ("amount", 8.0), ("triggerEvent", "CardPlayConfirmed"), ("targetScope", "EnemyOne"), ("sourceFilter", "SkillDamageFormula") }, "kind"),
+        };
+
+        private static Dictionary<string, object> PmFix01Row(string id, string displayName, string branches, (string k, object v)[] single)
+        {
+            var row = new Dictionary<string, object>(StringComparer.Ordinal) { ["id"] = id, ["displayName"] = displayName };
+            if (branches != null) { row["kind"] = "Composite"; row["branches"] = ParseJson(branches); }
+            else foreach (var (k, v) in single) row[k] = v;
+            return row;
+        }
+
+        private static bool IsPmFix01Error(DataValidationError e, string id, string field) =>
+            e.Table == SchemaTableNames.EffectDef && e.RecordId == id && e.Field == field && e.Reason.Contains($"공식 BEA 효과 '{id}'");
+
+        [Test]
+        public void Rejects_PmFix01_OfficialIdsBoundToApprovedFamilyAndShape_StagingAndFullCatalog()
+        {
+            foreach (var (id, branches, single, field) in PmFix01Bypasses)
+            {
+                var staging = ValidateBeaWithClasses(t =>
+                {
+                    var effects = t["EffectDef"];
+                    int i = effects.FindIndex(r => (string)r["id"] == id);
+                    effects[i] = PmFix01Row(id, (string)effects[i]["displayName"], branches, single);
+                });
+                Assert.IsTrue(staging.Errors.Any(e => IsPmFix01Error(e, id, field)), $"staging {id}.{field}: " + Dump(staging.Errors));
+
+                var full = BuildFullWithBeaEffects();
+                var fullEffects = full[SchemaTableNames.EffectDef];
+                int j = fullEffects.FindIndex(r => r.Str("id") == id);
+                fullEffects[j] = new DataRow(PmFix01Row(id, fullEffects[j].Str("displayName"), branches, single));
+                var result = ValidateFull(full);
+                Assert.IsTrue(result.Errors.Any(e => IsPmFix01Error(e, id, field)), $"full {id}.{field}: " + Dump(result.Errors));
+            }
+            // 공식 형태 그대로면 PM-FIX-01 오류가 없다
+            Assert.IsTrue(ValidateBeaWithClasses().IsValid);
+            Assert.IsTrue(ValidateFull(BuildFullWithBeaEffects()).IsValid);
+        }
     }
 }

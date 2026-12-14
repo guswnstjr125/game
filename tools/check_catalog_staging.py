@@ -349,6 +349,18 @@ COMPOSITE_CLASS_FAMILIES = {
     "RoundAllyEvolution": "F17",
 }
 F7_EXHAUST_LIMIT_OMITTED_IDS = {"EFF.BEA.GK08"}
+# RD-15 R3-D·RD-18 §6.2·§6.4·§6.6 (IMP-039C PM-FIX-01): 공식 BEA 복합 효과 ID별 승인 패밀리와 형태 서명.
+# 서명은 F11이면 (1단계 op/to/2단계 op/to), 그 밖에는 분기 target이다. C# CompositeEffectSchema.OfficialBeaShapes와 같다.
+OFFICIAL_BEA_SHAPES = {
+    "EFF.BEA.GK08": ("F7", "SelectedDiscardCard"),
+    "EFF.BEA.SK02": ("F11", "Shield/SelectedAlly/Draw/Player"),
+    "EFF.BEA.SK08": ("F11", "MaxHpAdd/SelectedAlly/Shield/SelectedAlly"),
+    "EFF.BEA.GK07": ("F11", "MaxHpAdd/SelectedEvolvableAlly/Shield/SelectedEvolvableAlly"),
+    "EFF.BEA.GK01": ("F16", "SelectedActiveIncompleteAlly"),
+    "EFF.BEA.GK03": ("F16", "SelectedEvolvedAlly"),
+    "EFF.BEA.GK06": ("F16", "SelectedEnemy"),
+    "EFF.BEA.GK04": ("F17", "RoundAllyEvolution"),
+}
 EXHAUST_REQUIRED_EFFECT_IDS = {"EFF.BEA.GK01", "EFF.BEA.GK08"}
 ALL_EFFECT_REFERENCE_TABLES = (
     "CardDef", "AllyMonsterDef", "RelicDef", "NodeBuffDef", "FloorEffectDef", "EnemyDef", "BossPatternDef",
@@ -425,6 +437,18 @@ OFFICIAL_BEA_SINGLE_AMOUNTS = {
 
 def positive_int(value) -> bool:
     return type(value) is int and 1 <= value <= 2147483647
+
+
+def bea_shape_signature(family, branches) -> str | None:
+    branch = branches[0]
+    if not isinstance(branch, dict):
+        return None
+    if family != "F11":
+        return branch.get("target") if isinstance(branch.get("target"), str) else None
+    steps = branch.get("steps")
+    if not isinstance(steps, list) or len(steps) != 2:
+        return None
+    return "/".join(f"{s.get('op')}/{s.get('to')}" if isinstance(s, dict) else "?" for s in steps)
 
 
 def composite_family(branches) -> str | None:
@@ -822,7 +846,10 @@ def skill_composite_family(row) -> str | None:
 
 def validate_composite(row):
     if row.get("kind") != "Composite":
-        yield "branches", "Composite 전용 필드입니다."
+        if row.get("id") in OFFICIAL_BEA_SHAPES:
+            yield "kind", f"공식 BEA 효과 '{row.get('id')}'는 Composite여야 합니다 (RD-15 R3-D, RD-18 §6.4·§6.6 PM-FIX-01)."
+        if "branches" in row:
+            yield "branches", "Composite 전용 필드입니다."
         return
     branches = row.get("branches")
     family = composite_family(branches) if isinstance(branches, list) and branches else None
@@ -836,6 +863,10 @@ def validate_composite(row):
         return
     if row.get("id") in OFFICIAL_FUSION_RECIPES and family != "F10":
         yield "branches", "공식 융합 스킬은 F10 융합 레시피 선택이어야 합니다 (FIX-02)."
+    bea_shape = OFFICIAL_BEA_SHAPES.get(row.get("id"))
+    if bea_shape and (family != bea_shape[0] or bea_shape_signature(family, branches) != bea_shape[1]):
+        yield "branches", (f"공식 BEA 효과 '{row.get('id')}'는 승인된 {bea_shape[0]} 형태({bea_shape[1]})여야 합니다 "
+                           "(RD-15 R3-D, RD-18 §6.4·§6.6 PM-FIX-01).")
     if family in MONSTER_COMPOSITE_FAMILIES:
         yield from validate_monster_family(family, row, branches)
         return
@@ -1181,7 +1212,7 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
         kind = row.get("kind")
         if kind not in APPROVED_EFFECT_KINDS and kind != "Composite":
             errors.append(f"{dom}/EffectDef/{rec_id}.kind: 승인되지 않은 kind '{kind}'.")
-        if kind == "Composite" or "branches" in row:
+        if kind == "Composite" or "branches" in row or rec_id in OFFICIAL_BEA_SHAPES:
             for field, message in validate_composite(row):
                 errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
             if kind == "Composite":

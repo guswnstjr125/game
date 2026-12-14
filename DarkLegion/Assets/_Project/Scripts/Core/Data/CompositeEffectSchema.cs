@@ -28,6 +28,7 @@ namespace DarkLegion.Core
 
             if (row.Str("kind") != "Composite")
             {
+                if (OfficialBeaShapes.ContainsKey(id)) Error("kind", $"공식 BEA 효과 '{id}'는 Composite여야 합니다 (RD-15 R3-D, RD-18 §6.4·§6.6 PM-FIX-01).");
                 if (row.ContainsColumn("branches")) Error("branches", "Composite 전용 필드입니다.");
                 return refs;
             }
@@ -46,6 +47,8 @@ namespace DarkLegion.Core
             }
             if (OfficialFusionRecipes.ContainsKey(id) && family != "F10")
                 Error("branches", "공식 융합 스킬은 F10 융합 레시피 선택이어야 합니다 (FIX-02).");
+            if (OfficialBeaShapes.TryGetValue(id, out var beaShape) && (family != beaShape.family || BeaShapeSignature(family, branches) != beaShape.signature))
+                Error("branches", $"공식 BEA 효과 '{id}'는 승인된 {beaShape.family} 형태({beaShape.signature})여야 합니다 (RD-15 R3-D, RD-18 §6.4·§6.6 PM-FIX-01).");
             if (IsMonsterFamily(family))
             {
                 ValidateMonsterFamily(id, family, row, branches, refs, Error);
@@ -152,6 +155,29 @@ namespace DarkLegion.Core
         };
         private static readonly string[] LockedCounts = { "One", "TwoOrMore" };
         private static readonly string[] TokenSlots = { "FirstEmpty", "SacrificeReserved" };
+
+        // RD-15 R3-D·RD-18 §6.2·§6.4·§6.6 (IMP-039C PM-FIX-01): 공식 BEA 복합 효과 ID별 승인 패밀리와 형태 서명.
+        // 서명은 F11이면 (1단계 op/to/2단계 op/to), 그 밖에는 분기 target이다. 나머지 조건·한도·필드·수치는 각 패밀리 검사가 맡는다.
+        private static readonly Dictionary<string, (string family, string signature)> OfficialBeaShapes =
+            new Dictionary<string, (string, string)>(StringComparer.Ordinal)
+            {
+                ["EFF.BEA.GK08"] = ("F7", "SelectedDiscardCard"),
+                ["EFF.BEA.SK02"] = ("F11", "Shield/SelectedAlly/Draw/Player"),
+                ["EFF.BEA.SK08"] = ("F11", "MaxHpAdd/SelectedAlly/Shield/SelectedAlly"),
+                ["EFF.BEA.GK07"] = ("F11", "MaxHpAdd/SelectedEvolvableAlly/Shield/SelectedEvolvableAlly"),
+                ["EFF.BEA.GK01"] = ("F16", "SelectedActiveIncompleteAlly"),
+                ["EFF.BEA.GK03"] = ("F16", "SelectedEvolvedAlly"),
+                ["EFF.BEA.GK06"] = ("F16", "SelectedEnemy"),
+                ["EFF.BEA.GK04"] = ("F17", "RoundAllyEvolution"),
+            };
+
+        private static string BeaShapeSignature(string family, IReadOnlyList<object> branches)
+        {
+            if (!(branches[0] is IReadOnlyDictionary<string, object> branch)) return null;
+            if (family != "F11") return Value(branch, "target") as string;
+            if (!(Value(branch, "steps") is IReadOnlyList<object> steps) || steps.Count != 2) return null;
+            return string.Join("/", steps.Select(s => s is IReadOnlyDictionary<string, object> d ? $"{Value(d, "op")}/{Value(d, "to")}" : "?"));
+        }
 
         // RD-18 §6.2·§6.6 (IMP-039C C1·FIX-01): 공식 F7 Exhaust 예외는 EFF.BEA.GK08 하나만 허용한다.
         private static bool IsF7ExhaustLimitOmittedId(string effectId) =>
