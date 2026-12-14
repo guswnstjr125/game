@@ -342,7 +342,17 @@ COMPOSITE_CLASS_FAMILIES = {
     # RD-18 §6.5 (IMP-040B 사용자 A안 승인): 몬스터 특성 전용 F14 소환 순차 효과, F15 융합 결과 강화 묶음
     "MonsterSummonSequence": "F14",
     "FusionResultBundle": "F15",
+    # RD-18 §6.6 (IMP-039C 사용자 A안 승인): BEA 클래스 스킬 F16(진화 진행·진화 후 강화·진화 조건 피해), F17(라운드 진화 반응 드로우)
+    "SelectedActiveIncompleteAlly": "F16",
+    "SelectedEvolvedAlly": "F16",
+    "SelectedEnemy": "F16",
+    "RoundAllyEvolution": "F17",
 }
+F7_EXHAUST_LIMIT_OMITTED_IDS = {"EFF.BEA.GK08"}
+EXHAUST_REQUIRED_EFFECT_IDS = {"EFF.BEA.GK01", "EFF.BEA.GK08"}
+ALL_EFFECT_REFERENCE_TABLES = (
+    "CardDef", "AllyMonsterDef", "RelicDef", "NodeBuffDef", "FloorEffectDef", "EnemyDef", "BossPatternDef",
+)
 MONSTER_COMPOSITE_FAMILIES = ("F14", "F15")
 MONSTER_FAMILY_ROOT_FIELDS = {"F14": {"triggerEvent", "targetScope"},
                               "F15": {"triggerEvent", "targetScope", "entityCombatLimit", "successRule"}}
@@ -367,8 +377,9 @@ COMPOSITE_TOKEN_SLOTS = ("FirstEmpty", "SacrificeReserved")
 COMPOSITE_LIMIT_FIELDS = {"limitScope", "limitCount", "successRule"}
 COMPOSITE_F7_LIMIT = ("Round", 1, "CardMovedToHand")
 
-# RD-18 §6.4 F10~F13. 스킬 카드의 effectId 단독으로만 참조한다 (FIX-05).
-SKILL_COMPOSITE_FAMILIES = ("F10", "F11", "F12", "F13")
+# RD-18 §6.2·§6.4·§6.6 FIX-06: 스킬 카드의 effectId 단독으로만 참조하는 복합 효과 패밀리.
+ELE_SINGLE_STEP_FAMILIES = ("F10", "F12", "F13")
+SKILL_ONLY_COMPOSITE_FAMILIES = ("F7", "F10", "F11", "F12", "F13", "F16", "F17")
 # FIX-02: 공식 융합 스킬의 레시피 목록 (RD-15 R3-C 기믹 스킬, RD-18 부록 §6). 추가·누락·대체·순서 변경을 거부한다.
 OFFICIAL_FUSION_RECIPES = {
     "EFF.ELE.GK01": ["FUS.ELE.01", "FUS.ELE.03", "FUS.ELE.04"],
@@ -376,21 +387,39 @@ OFFICIAL_FUSION_RECIPES = {
     "EFF.ELE.GK03": ["FUS.ELE.01", "FUS.ELE.02", "FUS.ELE.07"],
     "EFF.ELE.GK04": ["FUS.ELE.01", "FUS.ELE.02", "FUS.ELE.03", "FUS.ELE.04", "FUS.ELE.05", "FUS.ELE.06", "FUS.ELE.07"],
 }
-# F11 승인 형태 6종: (1단계 op, to, 2단계 op, to) -> 분기 조건, 분기 한도, 단계별 필드 집합, 2단계 after
+# F11 승인 형태 9종 (ELE 6 + IMP-039C BEA 3): (1단계 op, to, 2단계 op, to) -> 분기 조건, 분기 한도, 단계별 필드 집합, after, duration
 SEQUENCE_SHAPES = {
     ("RemoveStatus", "SelectedEnemy", "Shield", "SelectedAlly"):
-        ({}, None, ({"op", "to", "statusId", "maxAmount"}, {"op", "to", "amountPerRemoved"}), None),
+        ({}, None, ({"op", "to", "statusId", "maxAmount"}, {"op", "to", "amountPerRemoved"}), None, None),
     ("AllyAtkAdd", "SelectedAlly", "ApplyStatus", "SelectedAlly"):
-        ({}, "ActiveSameDefinition", ({"op", "to", "amount", "duration"}, {"op", "to", "statusId", "amount"}), None),
+        ({}, "ActiveSameDefinition", ({"op", "to", "amount", "duration"}, {"op", "to", "statusId", "amount"}), None, "NextRoundEnd"),
     ("Damage", "SelectedEnemy", "Damage", "RemainingEnemyMonsters"):
-        ({}, None, ({"op", "to", "amount", "mode"}, {"op", "to", "amount", "mode", "after"}), "Killed"),
+        ({}, None, ({"op", "to", "amount", "mode"}, {"op", "to", "amount", "mode", "after"}), "Killed", None),
     ("RemoveStatus", "SelectedAlly", "Shield", "SelectedAlly"):
-        ({"precondition": "SelectedAllyHasStatus"}, None, ({"op", "to", "statusId", "all"}, {"op", "to", "amount"}), None),
+        ({"precondition": "SelectedAllyHasStatus"}, None, ({"op", "to", "statusId", "all"}, {"op", "to", "amount"}), None, None),
     ("Draw", "Player", "Shield", "SelectedAlly"):
-        ({}, None, ({"op", "to", "amount"}, {"op", "to", "amount"}), None),
+        ({}, None, ({"op", "to", "amount"}, {"op", "to", "amount"}), None, None),
     ("Damage", "SelectedEnemy", "ApplyStatus", "SelectedEnemy"):
         ({"precondition": "LivingAllyFusionResult"}, None,
-         ({"op", "to", "amount", "mode"}, {"op", "to", "statusId", "amount", "after"}), "Survived"),
+         ({"op", "to", "amount", "mode"}, {"op", "to", "statusId", "amount", "after"}), "Survived", None),
+    # RD-18 §6.4 (IMP-039C C2·FIX-02): BEA 순차 스킬 3종
+    ("Shield", "SelectedAlly", "Draw", "Player"):
+        ({}, None, ({"op", "to", "amount"}, {"op", "to", "amount"}), None, None),
+    ("MaxHpAdd", "SelectedAlly", "Shield", "SelectedAlly"):
+        ({}, "OncePerEntity", ({"op", "to", "amount", "duration"}, {"op", "to", "amount"}), None, "EntityOrBattleEnd"),
+    ("MaxHpAdd", "SelectedEvolvableAlly", "Shield", "SelectedEvolvableAlly"):
+        ({}, "OncePerEntity", ({"op", "to", "amount", "duration"}, {"op", "to", "amount"}), None, "EntityOrBattleEnd"),
+}
+OFFICIAL_SEQUENCE_AMOUNTS = {
+    "EFF.BEA.SK02": (2, 1),
+    "EFF.BEA.SK08": (2, 3),
+    "EFF.BEA.GK07": (3, 3),
+}
+OFFICIAL_BEA_SINGLE_AMOUNTS = {
+    "EFF.BEA.GK01": 1,
+    "EFF.BEA.GK03": 3,
+    "EFF.BEA.GK04": 2,
+    "EFF.BEA.GK06": 8,
 }
 
 
@@ -513,7 +542,7 @@ def validate_class_family_step(family, step, step_path):
 
 
 def validate_class_family(family, row, branches):
-    if family == "F7":
+    if family == "F7" and row.get("id") not in F7_EXHAUST_LIMIT_OMITTED_IDS:
         scope, count, rule = COMPOSITE_F7_LIMIT
         if row.get("limitScope") != scope:
             yield "limitScope", "Round 한도가 필요합니다."
@@ -621,7 +650,7 @@ def validate_single_step_family(family, row, branches):
             yield step_path, "연산별 필수·금지 필드가 일치하지 않습니다."
 
 
-def validate_sequence_value(field, value, after):
+def validate_sequence_value(field, value, after, duration):
     if field in ("amount", "maxAmount", "amountPerRemoved"):
         if not positive_int(value):
             return "양의 32비트 정수가 필요합니다."
@@ -629,7 +658,7 @@ def validate_sequence_value(field, value, after):
         if not isinstance(value, str) or not value.strip():
             return "참조 ID가 필요합니다."
     elif field == "duration":
-        if value != "NextRoundEnd":
+        if duration is None or value != duration:
             return "능력치 강화 수명이 잘못되었습니다."
     elif field == "mode":
         if value != "SkillDamageFormula":
@@ -643,8 +672,9 @@ def validate_sequence_value(field, value, after):
     return None
 
 
-def validate_sequence_family(branches):
-    """F11 지정 대상 순차 효과: 승인 형태 6종만 허용한다 (RD-18 §6.4)."""
+def validate_sequence_family(row, branches):
+    """F11 지정 대상 순차 효과: 승인 형태 9종(ELE 6 + BEA 3)만 허용한다 (RD-18 §6.4)."""
+    official_amounts = OFFICIAL_SEQUENCE_AMOUNTS.get(row.get("id"))
     if len(branches) != 1:
         yield "branches", "승인된 배타 분기 구성과 일치하지 않습니다."
     for i, branch in enumerate(branches):
@@ -666,7 +696,7 @@ def validate_sequence_family(branches):
         if shape is None:
             yield path + ".steps", "승인된 순차 효과 형태와 일치하지 않습니다."
             continue
-        when, limit, fields, after = shape
+        when, limit, fields, after, duration = shape
         if branch.get("when") != when:
             yield path + ".when", "분기 조건이 잘못되었습니다."
         if (limit is None and "limit" in branch) or branch.get("limit") != limit:
@@ -674,17 +704,120 @@ def validate_sequence_family(branches):
         for j, (step, expected) in enumerate(zip(steps, fields)):
             step_path = f"{path}.steps[{j}]"
             for field in sorted((expected & step.keys()) - {"op", "to"}):
-                message = validate_sequence_value(field, step[field], after)
+                message = validate_sequence_value(field, step[field], after, duration)
                 if message:
                     yield f"{step_path}.{field}", message
+                elif field == "amount" and official_amounts is not None and step[field] != official_amounts[j]:
+                    yield f"{step_path}.amount", f"공식 수치 {official_amounts[j]}와 다릅니다 (RD-15 R3-D)."
             if step.keys() != expected:
                 yield step_path, "연산별 필수·금지 필드가 일치하지 않습니다."
+
+
+def validate_bea_skill_family(row, branches):
+    """RD-18 §6.6 F16: BEA 진화 진행(GK01)·진화 후 영구 ATK(GK03)·진화 조건 피해(GK06) 3종 단일 단계 패밀리 (FIX-03)."""
+    official_amount = OFFICIAL_BEA_SINGLE_AMOUNTS.get(row.get("id"))
+    if len(branches) != 1:
+        yield "branches", "승인된 배타 분기 구성과 일치하지 않습니다."
+    for i, branch in enumerate(branches):
+        path = f"branches[{i}]"
+        if branch.keys() - {"target", "when", "steps", "limit"}:
+            yield path, "분기 객체 또는 필드가 잘못되었습니다."
+            continue
+        target = branch.get("target")
+        when = branch.get("when")
+        expected_limit = "OncePerStage" if target == "SelectedActiveIncompleteAlly" else (
+            "OncePerEntity" if target == "SelectedEvolvedAlly" else None
+        )
+        if target == "SelectedEnemy":
+            if when != {"precondition": "LivingEvolvedAlly"}:
+                yield path + ".when", "분기 조건이 잘못되었습니다."
+        elif when != {}:
+            yield path + ".when", "분기 조건이 잘못되었습니다."
+        if (expected_limit is None and "limit" in branch) or branch.get("limit") != expected_limit:
+            yield path + ".limit", "분기 적용 한도가 잘못되었습니다."
+        steps = branch.get("steps")
+        if not isinstance(steps, list) or len(steps) != 1:
+            yield path + ".steps", "단계 1개가 필요합니다."
+            continue
+        step, step_path = steps[0], path + ".steps[0]"
+        if not isinstance(step, dict):
+            yield step_path, "단계 객체가 필요합니다."
+            continue
+        op = step.get("op")
+        if target == "SelectedActiveIncompleteAlly":
+            if op != "AdvanceEvolutionProgress":
+                yield step_path + ".op", "승인된 단계 연산이 필요합니다."
+                continue
+            expected = {"op", "amount"}
+            if type(step.get("amount")) is not int or step["amount"] != 1:
+                yield step_path + ".amount", "AdvanceEvolutionProgress amount는 정수 1이어야 합니다 (RD-18 §6.6)."
+        elif target == "SelectedEvolvedAlly":
+            if op != "AllyAtkAdd":
+                yield step_path + ".op", "승인된 단계 연산이 필요합니다."
+                continue
+            expected = {"op", "amount", "duration"}
+            if not positive_int(step.get("amount")):
+                yield step_path + ".amount", "양의 32비트 정수가 필요합니다."
+            elif official_amount is not None and step["amount"] != official_amount:
+                yield step_path + ".amount", f"공식 수치 {official_amount}와 다릅니다 (RD-15 R3-D)."
+            if step.get("duration") != "EntityOrBattleEnd":
+                yield step_path + ".duration", "능력치 강화 수명이 잘못되었습니다."
+        else:
+            if op != "Damage":
+                yield step_path + ".op", "승인된 단계 연산이 필요합니다."
+                continue
+            expected = {"op", "amount", "mode"}
+            if not positive_int(step.get("amount")):
+                yield step_path + ".amount", "양의 32비트 정수가 필요합니다."
+            elif official_amount is not None and step["amount"] != official_amount:
+                yield step_path + ".amount", f"공식 수치 {official_amount}와 다릅니다 (RD-15 R3-D)."
+            if step.get("mode") != "SkillDamageFormula":
+                yield step_path + ".mode", "SkillDamageFormula가 필요합니다."
+        if step.keys() != expected:
+            yield step_path, "연산별 필수·금지 필드가 일치하지 않습니다."
+
+
+def validate_round_ally_evolution_family(row, branches):
+    """RD-18 §6.6 F17: 라운드 최초 유효 아군 진화 반응 드로우(GK04) 패밀리 (FIX-04)."""
+    official_amount = OFFICIAL_BEA_SINGLE_AMOUNTS.get(row.get("id"))
+    if len(branches) != 1:
+        yield "branches", "승인된 배타 분기 구성과 일치하지 않습니다."
+    for i, branch in enumerate(branches):
+        path = f"branches[{i}]"
+        if branch.keys() - {"target", "when", "limit", "expireAt", "steps"}:
+            yield path, "분기 객체 또는 필드가 잘못되었습니다."
+            continue
+        if branch.get("when") != {"trigger": "FirstValidAllyEvolution"}:
+            yield path + ".when", "분기 조건이 잘못되었습니다."
+        if branch.get("limit") != "OncePerRoundRegistrationAndTrigger":
+            yield path + ".limit", "분기 적용 한도가 잘못되었습니다."
+        if branch.get("expireAt") != "AfterRoundEndEvolution":
+            yield path + ".expireAt", "만료 시점은 AfterRoundEndEvolution이어야 합니다 (RD-18 §6.6)."
+        steps = branch.get("steps")
+        if not isinstance(steps, list) or len(steps) != 1:
+            yield path + ".steps", "단계 1개가 필요합니다."
+            continue
+        step, step_path = steps[0], path + ".steps[0]"
+        if not isinstance(step, dict):
+            yield step_path, "단계 객체가 필요합니다."
+            continue
+        if step.get("op") != "Draw":
+            yield step_path + ".op", "승인된 단계 연산이 필요합니다."
+            continue
+        if step.get("to") != "Player":
+            yield step_path + ".to", "대상은 Player여야 합니다."
+        if not positive_int(step.get("amount")):
+            yield step_path + ".amount", "양의 32비트 정수가 필요합니다."
+        elif official_amount is not None and step["amount"] != official_amount:
+            yield step_path + ".amount", f"공식 수치 {official_amount}와 다릅니다 (RD-15 R3-D)."
+        if step.keys() != {"op", "to", "amount"}:
+            yield step_path, "연산별 필수·금지 필드가 일치하지 않습니다."
 
 
 def skill_composite_family(row) -> str | None:
     branches = row.get("branches") if row.get("kind") == "Composite" else None
     family = composite_family(branches) if isinstance(branches, list) and branches else None
-    return family if family in SKILL_COMPOSITE_FAMILIES else None
+    return family if family in SKILL_ONLY_COMPOSITE_FAMILIES else None
 
 
 def validate_composite(row):
@@ -693,7 +826,8 @@ def validate_composite(row):
         return
     branches = row.get("branches")
     family = composite_family(branches) if isinstance(branches, list) and branches else None
-    allowed_root = ({"id", "displayName", "kind", "branches"} | (COMPOSITE_LIMIT_FIELDS if family == "F7" else set())
+    allow_f7_limit = family == "F7" and row.get("id") not in F7_EXHAUST_LIMIT_OMITTED_IDS
+    allowed_root = ({"id", "displayName", "kind", "branches"} | (COMPOSITE_LIMIT_FIELDS if allow_f7_limit else set())
                     | MONSTER_FAMILY_ROOT_FIELDS.get(family, set()))
     for field in sorted(row.keys() - allowed_root):
         yield field, "복합 효과 루트에서 허용되지 않는 필드입니다."
@@ -706,9 +840,15 @@ def validate_composite(row):
         yield from validate_monster_family(family, row, branches)
         return
     if family == "F11":
-        yield from validate_sequence_family(branches)
+        yield from validate_sequence_family(row, branches)
         return
-    if family in SKILL_COMPOSITE_FAMILIES:
+    if family == "F16":
+        yield from validate_bea_skill_family(row, branches)
+        return
+    if family == "F17":
+        yield from validate_round_ally_evolution_family(row, branches)
+        return
+    if family in ELE_SINGLE_STEP_FAMILIES:
         yield from validate_single_step_family(family, row, branches)
         return
     if family is not None:
@@ -1309,7 +1449,12 @@ CLASS_POOL_RE = re.compile(r"^POOL\.(CLASS|TOP)\.(NEC|ELE|BEA|HOL)$")
 ABILITY_CLASSES = {
     "CombatHeal": ("CLASS.HOL", "CLASS.NEU"), "Evolution": ("CLASS.BEA", "CLASS.NEU"), "Fusion": ("CLASS.ELE", "CLASS.NEU"),
 }
-STEP_ABILITIES = {"Heal": "CombatHeal", "ActivateEvolution": "Evolution", "Fuse": "Fusion"}
+STEP_ABILITIES = {
+    "Heal": "CombatHeal",
+    "ActivateEvolution": "Evolution",
+    "AdvanceEvolutionProgress": "Evolution",
+    "Fuse": "Fusion",
+}
 
 
 def effect_abilities(row: dict) -> list[str]:
@@ -1362,6 +1507,10 @@ def validate_card_permissions(table_rows: dict, errors: list[str]) -> None:
     for rec_id, (dom, row) in cards.items():
         class_id = row.get("classId")
         fields = card_effect_fields(row)
+        has_exhaust = row.get("exhaust") is True
+        for _, effect_id in fields:
+            if effect_id in EXHAUST_REQUIRED_EFFECT_IDS and not has_exhaust:
+                errors.append(f"{dom}/CardDef/{rec_id}.exhaust: 효과 '{effect_id}'를 참조하는 카드는 exhaust: true가 필수입니다 (RD-18 §6.2·§6.6).")
         leads_with_sacrifice = [e for _, e in fields][:1] == ["Sacrifice"]
         sacrifices = [f for f, e in fields if e == "Sacrifice"]
         if isinstance(row.get("effectIds"), list) and sacrifices:
@@ -1388,11 +1537,11 @@ def validate_card_permissions(table_rows: dict, errors: list[str]) -> None:
 
 
 def validate_skill_composite_references(table_rows: dict, errors: list[str]) -> None:
-    """RD-18 §6.4 FIX-05: F10~F13 효과는 스킬 카드의 effectId 단독으로만 참조한다.
-    effectIds 결합(Sacrifice·Fusion HandlerId 포함), 몬스터 카드, 아군 몬스터 참조를 거부한다."""
+    """RD-18 §6.2·§6.4·§6.6 FIX-06: 스킬 전용 복합 효과(F7·F10~F13·F16·F17)는 7개 효과 참조 위치 전체에서 스킬 카드의 effectId 단독만 허용한다.
+    effectIds 결합(Sacrifice·Fusion HandlerId 포함), 몬스터 카드, 아군 몬스터, 유물, 노드 버프, 층 효과, 적, 보스 패턴 참조를 거부한다."""
     effects = table_rows.get("EffectDef", {})
     skill_only = {eid for eid, (_, row) in effects.items() if skill_composite_family(row)}
-    for table in ("CardDef", "AllyMonsterDef"):
+    for table in ALL_EFFECT_REFERENCE_TABLES:
         for rec_id, (dom, row) in table_rows.get(table, {}).items():
             refs = [("effectId", row["effectId"])] if isinstance(row.get("effectId"), str) else []
             if isinstance(row.get("effectIds"), list):
@@ -1400,8 +1549,8 @@ def validate_skill_composite_references(table_rows: dict, errors: list[str]) -> 
             sole_skill = table == "CardDef" and row.get("kind") == "Skill" and "effectIds" not in row
             for field, eid in refs:
                 if eid in skill_only and not (sole_skill and field == "effectId"):
-                    errors.append(f"{dom}/{table}/{rec_id}.{field}: ELE 스킬 복합 효과 '{eid}'는 "
-                                  "스킬 카드의 effectId 단독으로만 참조할 수 있습니다 (RD-18 §6.4).")
+                    errors.append(f"{dom}/{table}/{rec_id}.{field}: 스킬 복합 효과 '{eid}'는 "
+                                  "스킬 카드의 effectId 단독으로만 참조할 수 있습니다 (RD-18 §6.2·§6.4·§6.6).")
 
 
 def validate_card_pool_permissions(table_rows: dict, errors: list[str]) -> None:

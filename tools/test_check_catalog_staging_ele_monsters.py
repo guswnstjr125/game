@@ -252,10 +252,10 @@ class EleMonsterStagingTests(unittest.TestCase):
         report = staging.validate_workbooks(sorted(STAGING.glob("*.xlsx")))
         self.assertTrue(report["ok"], report["errors"])
         pending = report["pending_external_references"]
-        # 기존 pending 46 − 해소 42 (monsterId 25 + recipeIds 16 + classes 시작 몬스터 1) + 신규 공식 외부 참조 0 = 4
-        self.assertEqual(len(pending), 46 - 42 + 0)
+        # IMP-040B 시점 46 − 해소 42 = 4건 + IMP-039C(cards-bea.xlsx) monsterId 18건 = 22건 (monsters-ele 보류 0건 유지)
+        self.assertEqual(len(pending), 46 - 42 + 18)
         self.assertEqual(sorted(p["owner_domain"] for p in pending),
-                         ["cards-common.xlsx", "monsters-bea.xlsx", "monsters-bea.xlsx", "monsters-hol.xlsx"])
+                         ["cards-common.xlsx"] + ["monsters-bea.xlsx"] * 20 + ["monsters-hol.xlsx"])
         self.assertEqual(report["table_counts"]["FusionRecipeDef"], 7)
 
 

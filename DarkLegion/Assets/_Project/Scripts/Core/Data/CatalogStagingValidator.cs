@@ -534,8 +534,8 @@ namespace DarkLegion.Core
             }
 
             ValidateCardPermissions(tableRowsById, errors);
-            // RD-18 §6.4 FIX-05: F10~F13 효과는 스킬 카드의 effectId 단독으로만 참조한다.
-            foreach (string table in new[] { SchemaTableNames.CardDef, SchemaTableNames.AllyMonsterDef })
+            // RD-18 §6.2·§6.4·§6.6 FIX-06: 스킬 전용 복합 효과(F7·F10~F13·F16·F17)는 7개 효과 참조 테이블 전체에서 스킬 카드 effectId 단독만 허용한다.
+            foreach (string table in CompositeEffectSchema.AllEffectReferenceTables)
                 if (tableRowsById.TryGetValue(table, out var sourceRows))
                     foreach (var kv in sourceRows)
                         CompositeEffectSchema.ValidateSkillOnlyReferences(table, kv.Key, kv.Value.row, effectRowsById, errors);
@@ -1000,6 +1000,7 @@ namespace DarkLegion.Core
                 string id = kv.Key;
                 var row = kv.Value.row;
                 string classId = row.TryGetRaw("classId", out object rawClass) ? rawClass as string : null;
+                CompositeEffectSchema.ValidateRequiredCardExhaust(id, row, errors);
                 var fields = CardEffectFields(row);
                 bool leadsWithSacrifice = fields.Count > 0 && fields[0].id == "Sacrifice";
                 int sacrifices = fields.Count(f => f.id == "Sacrifice");
