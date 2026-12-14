@@ -27,6 +27,9 @@ STAGING = ROOT / "DarkLegion" / "CatalogStaging"
 BUFFS = STAGING / "statuses-buffs.xlsx"
 CLASSES = STAGING / "classes.xlsx"
 NEC = STAGING / "cards-nec.xlsx"
+# IMP-040A (RD-18 §6.3): cards-nec.xlsx의 몬스터 카드 희생 후속 효과(EFF.MON.NEC.*)는 monsters-nec.xlsx 소유라
+# 다른 도메인 참조를 함께 검증할 때 두 파일을 같이 넣는다 (test_check_catalog_staging_nec.py와 같은 방식).
+MONSTERS = STAGING / "monsters-nec.xlsx"
 RELICS = STAGING / "relics.xlsx"
 APPENDIX = ROOT / "docs" / "redesign" / "RD-18_부록_콘텐츠_ID_등록표.md"
 
@@ -143,14 +146,18 @@ class StatusBuffStagingTests(unittest.TestCase):
                          {"EffectDef": 3, "FloorEffectDef": 1, "NodeBuffDef": 3, "PoolDef": 1, "StatusDef": 8})
 
     def test_resolves_status_references_of_other_domains(self):
-        before = staging.validate_workbooks([CLASSES, NEC, RELICS])
-        after = staging.validate_workbooks([CLASSES, NEC, RELICS, BUFFS])
+        before = staging.validate_workbooks([CLASSES, NEC, MONSTERS, RELICS])
+        after = staging.validate_workbooks([CLASSES, NEC, MONSTERS, RELICS, BUFFS])
+        self.assertTrue(before["ok"], before["errors"])
         self.assertTrue(after["ok"], after["errors"])
         statuses = [p for p in before["pending_external_references"] if p["owner_domain"] == "statuses-buffs.xlsx"]
-        self.assertEqual(len(statuses), 7)  # cards-nec 5, relics 2
-        self.assertEqual(len(after["pending_external_references"]), len(before["pending_external_references"]) - 7)
+        by_source: dict[str, int] = {}
+        for p in statuses:
+            by_source[p["source_domain"]] = by_source.get(p["source_domain"], 0) + 1
+        self.assertEqual(by_source, {"cards-nec.xlsx": 5, "monsters-nec.xlsx": 6, "relics.xlsx": 2})
+        self.assertEqual(len(after["pending_external_references"]), len(before["pending_external_references"]) - 13)
         self.assertFalse(any(p["owner_domain"] == "statuses-buffs.xlsx" for p in after["pending_external_references"]))
-        self.assertEqual(after["resolved_internal_references"], before["resolved_internal_references"] + 7 + 3)
+        self.assertEqual(after["resolved_internal_references"], before["resolved_internal_references"] + 13 + 3)
 
 
 class StatusBuffMutationTests(unittest.TestCase):
