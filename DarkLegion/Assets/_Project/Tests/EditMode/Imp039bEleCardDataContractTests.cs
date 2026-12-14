@@ -687,7 +687,8 @@ namespace DarkLegion.Tests.EditMode
         [TestCase("Sacrifice", null)]
         [TestCase("Fusion", null)]
         [TestCase("EFF.ELE.IMBUE", null)]     // 시작 효과 (classes.xlsx 소유)
-        [TestCase("EFF.COM.X", null)]         // 공용 카드 효과
+        [TestCase("EFF.COM.X", "COM")]        // 공용 카드 효과 (IMP-039E FIX-05: COM 카드 전용)
+        [TestCase("EFF.CUR_001", "CUR")]      // 저주 카드 효과 (IMP-039E FIX-05: CUR 카드 전용)
         [TestCase("EFF.MON.NEC.NM12", null)]  // 몬스터 도메인 효과 (IMP-040A 규칙이 따로 검사)
         [TestCase("EFF.RELIC.N01", null)]
         [TestCase("NEC_ACT_001", null)]       // 레거시 ID

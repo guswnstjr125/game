@@ -161,14 +161,36 @@ namespace DarkLegion.Core
             // RD-18 §6.2·§6.4·§6.6 FIX-06: 스킬 전용 복합 효과(F7·F10~F13·F16·F17)는 7개 효과 참조 테이블 전체에서 스킬 카드 effectId 단독만 허용한다.
             foreach (string table in CompositeEffectSchema.AllEffectReferenceTables)
                 foreach (var kv in indexedTables[table])
+                {
                     CompositeEffectSchema.ValidateSkillOnlyReferences(table, kv.Key, kv.Value, indexedTables[SchemaTableNames.EffectDef], errors);
+                    // RD-18 §6.10 FIX-05: 공용·저주 카드 효과는 CardDef만 참조한다.
+                    CompositeEffectSchema.ValidateCommonEffectReferences(table, kv.Key, kv.Value, errors);
+                }
             // RD-18 §6.2·§6.4·§6.6·§6.8 (IMP-039B·039C·039D): 클래스 카드 도메인 소유 효과는 같은 클래스 카드만 참조, 공식 Exhaust 필수 및 공식 HOL 카드 34종 검사.
+            // RD-18 §6.10 (IMP-039E FIX-02·04·05·07): 카드 종류 계약, 공식 공용·저주 효과가 적재된 경우에만 공식 카드 28종 고정과 Curse effectId 필수.
+            var effectRowsForCards = indexedTables[SchemaTableNames.EffectDef];
+            bool commonOfficial = CompositeEffectSchema.IsCommonOfficialLoaded(effectRowsForCards.Keys);
             foreach (var kv in indexedTables[SchemaTableNames.CardDef])
             {
                 ValidateCardEffectOwnership(kv.Key, kv.Value, errors);
                 CompositeEffectSchema.ValidateRequiredCardExhaust(kv.Key, kv.Value, errors);
                 CompositeEffectSchema.ValidateOfficialHolCardContract(kv.Key, kv.Value, errors);
+                CompositeEffectSchema.ValidateCardKindContract(kv.Key, kv.Value, commonOfficial, errors);
+                if (commonOfficial) CompositeEffectSchema.ValidateOfficialCommonCardContract(kv.Key, kv.Value, errors);
+                string cardClass = kv.Value.TryGetRaw("classId", out object rawCardClass) ? rawCardClass as string : null;
+                if (cardClass == "COM" || cardClass == "CUR")
+                    foreach (var (field, effectId) in CardEffectRefs(kv.Value))
+                        CompositeEffectSchema.ValidateCommonCardCapabilities(kv.Key, field, effectId,
+                            effectRowsForCards.TryGetValue(effectId, out DataRow effectRow) ? effectRow : null, errors);
             }
+            // RD-18 §11 (IMP-039E FIX-01): curseCardId 대상은 저주 카드여야 한다. RD-12·RD-15 R4-C (FIX-03): 카드 풀 저주 금지·POOL.COMMON 23종
+            DataRow LoadedCard(string cardId) => indexedTables[SchemaTableNames.CardDef].TryGetValue(cardId, out DataRow c) ? c : null;
+            foreach (string curseTable in new[] { SchemaTableNames.EffectDef, SchemaTableNames.BossPatternDef })
+                foreach (var kv in indexedTables[curseTable])
+                    if (kv.Value.TryGetRaw("curseCardId", out object rawCurse) && rawCurse is string curse && !string.IsNullOrWhiteSpace(curse))
+                        CompositeEffectSchema.ValidateCurseCardTarget(curseTable, kv.Key, curse, LoadedCard(curse), errors);
+            foreach (var kv in indexedTables[SchemaTableNames.PoolDef])
+                CompositeEffectSchema.ValidateCommonPoolRules(kv.Key, kv.Value, LoadedCard, errors);
             ValidateEnemyDefs(indexedTables[SchemaTableNames.EnemyDef], tableKinds[SchemaTableNames.EnemyDef], staticIndex, globalIdKinds, errors);
             ValidateBossPatternDefs(indexedTables[SchemaTableNames.BossPatternDef], tableKinds[SchemaTableNames.EnemyDef], staticIndex, globalIdKinds, errors);
             ValidateEncounterDefs(indexedTables[SchemaTableNames.EncounterDef], tableKinds[SchemaTableNames.EncounterDef], staticIndex, globalIdKinds, errors);
@@ -312,6 +334,8 @@ namespace DarkLegion.Core
                 MonsterTraitSchema.ValidateHolEffectContract(id, row, errors);
                 // RD-18 §6.8 (IMP-039D D-1·FIX-01~04): SelectedHealableAlly Heal 전용 검사 및 공식 HOL 효과 16종 고정 검증
                 CompositeEffectSchema.ValidateOfficialHolEffectContract(id, row, errors);
+                // RD-18 §6.10 (IMP-039E FIX-04·08·D-1~3): 공식 공용·저주 효과 21종 고정 검증 (단일·복합)
+                CompositeEffectSchema.ValidateOfficialCommonEffectContract(id, row, errors);
                 if (row.Str("kind") == "Composite") continue;
                 ValidateLimitFields(SchemaTableNames.EffectDef, id, row, errors);
                 MonsterTraitSchema.ValidateEffectFields(id, row, errors);
@@ -516,6 +540,16 @@ namespace DarkLegion.Core
         /// RD-18 §6.2·§16.1 (IMP-039B PM-FIX-01): 클래스 카드 도메인이 소유한 EffectDef는 같은 classId 카드만 effectId·effectIds로 참조한다.
         /// 소유 판정은 staging과 같은 CatalogStagingValidator.RequiredCardClassForEffect다. 전용 능력 권한(ClassAbilityRules)과 별개로 검사한다.
         /// </summary>
+        private static List<(string field, string effectId)> CardEffectRefs(DataRow row)
+        {
+            var refs = new List<(string, string)>();
+            if (row.TryGetRaw("effectId", out object single) && single is string effectId) refs.Add(("effectId", effectId));
+            if (row.TryGetRaw("effectIds", out object rawList) && rawList is IReadOnlyList<object> list)
+                for (int i = 0; i < list.Count; i++)
+                    if (list[i] is string item) refs.Add(($"effectIds[{i}]", item));
+            return refs;
+        }
+
         private static void ValidateCardEffectOwnership(string id, DataRow row, List<DataValidationError> errors)
         {
             string classId = row.TryGetRaw("classId", out object rawClass) ? rawClass as string : null;

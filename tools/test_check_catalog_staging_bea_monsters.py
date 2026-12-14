@@ -245,12 +245,13 @@ class BeaMonsterStagingTests(unittest.TestCase):
         self.assertTrue(report["ok"], report["errors"])
         pending = report["pending_external_references"]
         # IMP-040D: 기존 20건 중 HOL 몬스터 19건 전량 해소 → CUR_001 1건만 잔여 (monsters-bea 보류 0건 유지)
-        self.assertEqual(len(pending), 1)
-        self.assertEqual(sorted(p["owner_domain"] for p in pending), ["cards-common.xlsx"])
-        # IMP-040D: 727 + 19 + classId 19 + statusId 2 + 내부 16 = 783
-        self.assertEqual(report["resolved_internal_references"], 727 + 19 + 19 + 2 + 16)
+        # IMP-039E: CUR_001 해소 → 공통 몬스터(monsters-common.xlsx) 7건만 보류
+        self.assertEqual(len(pending), 7)
+        self.assertEqual(sorted(p["owner_domain"] for p in pending), ["monsters-common.xlsx"] * 7)
+        # IMP-040D: 727 + 19 + classId 19 + statusId 2 + 내부 16 = 783, IMP-039E: + CUR_001 1 + 내부 44 + statusId 8 = 836
+        self.assertEqual(report["resolved_internal_references"], 727 + 19 + 19 + 2 + 16 + 1 + 44 + 8)
         counts = report["table_counts"]
-        self.assertEqual((counts["AllyMonsterDef"], counts["EffectDef"], counts["EvolutionPathDef"]), (93, 162, 8))
+        self.assertEqual((counts["AllyMonsterDef"], counts["EffectDef"], counts["EvolutionPathDef"]), (93, 183, 8))
 
 
 class BeaMonsterMutationTests(unittest.TestCase):
