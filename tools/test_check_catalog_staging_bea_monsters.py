@@ -244,13 +244,13 @@ class BeaMonsterStagingTests(unittest.TestCase):
         report = staging.validate_workbooks(sorted(STAGING.glob("*.xlsx")))
         self.assertTrue(report["ok"], report["errors"])
         pending = report["pending_external_references"]
-        # 기준 22건 − 해소 20건(BEA 카드 monsterId 18 + 시작 카드 monsterId 1 + SEED pathId 1) = 2건
-        self.assertEqual(len(pending), 22 - 20)
-        self.assertEqual(sorted(p["owner_domain"] for p in pending), ["cards-common.xlsx", "monsters-hol.xlsx"])
-        # 556 + 해소 20 + 단독 보류였던 classId·statusId 28 + 단독 내부 35 = 639
-        self.assertEqual(report["resolved_internal_references"], 556 + 20 + 28 + 35)
+        # 기준 2건 + IMP-039D(cards-hol.xlsx) monsterId 18건 = 20건 (monsters-bea 보류 0건 유지)
+        self.assertEqual(len(pending), 2 + 18)
+        self.assertEqual(sorted(p["owner_domain"] for p in pending), ["cards-common.xlsx"] + ["monsters-hol.xlsx"] * 19)
+        # 639 + classId 34 + SS01 1 + statusId 3 + 내부 50 = 727
+        self.assertEqual(report["resolved_internal_references"], 639 + 34 + 1 + 3 + 50)
         counts = report["table_counts"]
-        self.assertEqual((counts["AllyMonsterDef"], counts["EffectDef"], counts["EvolutionPathDef"]), (74, 130, 8))
+        self.assertEqual((counts["AllyMonsterDef"], counts["EffectDef"], counts["EvolutionPathDef"]), (74, 146, 8))
 
 
 class BeaMonsterMutationTests(unittest.TestCase):

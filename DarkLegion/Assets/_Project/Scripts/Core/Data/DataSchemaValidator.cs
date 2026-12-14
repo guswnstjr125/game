@@ -162,11 +162,12 @@ namespace DarkLegion.Core
             foreach (string table in CompositeEffectSchema.AllEffectReferenceTables)
                 foreach (var kv in indexedTables[table])
                     CompositeEffectSchema.ValidateSkillOnlyReferences(table, kv.Key, kv.Value, indexedTables[SchemaTableNames.EffectDef], errors);
-            // RD-18 §6.2·§6.4·§6.6 (IMP-039B·039C): 클래스 카드 도메인 소유 효과는 같은 클래스 카드만 참조, 공식 Exhaust 필수 효과(GK01·GK08) 검사.
+            // RD-18 §6.2·§6.4·§6.6·§6.8 (IMP-039B·039C·039D): 클래스 카드 도메인 소유 효과는 같은 클래스 카드만 참조, 공식 Exhaust 필수 및 공식 HOL 카드 34종 검사.
             foreach (var kv in indexedTables[SchemaTableNames.CardDef])
             {
                 ValidateCardEffectOwnership(kv.Key, kv.Value, errors);
                 CompositeEffectSchema.ValidateRequiredCardExhaust(kv.Key, kv.Value, errors);
+                CompositeEffectSchema.ValidateOfficialHolCardContract(kv.Key, kv.Value, errors);
             }
             ValidateEnemyDefs(indexedTables[SchemaTableNames.EnemyDef], tableKinds[SchemaTableNames.EnemyDef], staticIndex, globalIdKinds, errors);
             ValidateBossPatternDefs(indexedTables[SchemaTableNames.BossPatternDef], tableKinds[SchemaTableNames.EnemyDef], staticIndex, globalIdKinds, errors);
@@ -306,6 +307,8 @@ namespace DarkLegion.Core
                 }
                 // RD-18 §6.7 (IMP-040C FIX-01·03·05): 공식 BEA 몬스터 특성 형태와 공유 키 (복합 효과 포함)
                 MonsterTraitSchema.ValidateBeaEffectContract(id, row, errors);
+                // RD-18 §6.8 (IMP-039D D-1·FIX-01~04): SelectedHealableAlly Heal 전용 검사 및 공식 HOL 효과 16종 고정 검증
+                CompositeEffectSchema.ValidateOfficialHolEffectContract(id, row, errors);
                 if (row.Str("kind") == "Composite") continue;
                 ValidateLimitFields(SchemaTableNames.EffectDef, id, row, errors);
                 MonsterTraitSchema.ValidateEffectFields(id, row, errors);

@@ -73,6 +73,16 @@ namespace DarkLegion.Core
                 ValidateRoundAllyEvolutionFamily(id, branches, Error);
                 return refs;
             }
+            if (family == "F19")
+            {
+                ValidateMultiHealFamily(branches, Error);
+                return refs;
+            }
+            if (family == "F20")
+            {
+                ValidateReviveFamily(branches, Error);
+                return refs;
+            }
             if (IsEleSingleStepFamily(family))
             {
                 ValidateSingleStepFamily(id, family, branches, refs, Error);
@@ -158,6 +168,9 @@ namespace DarkLegion.Core
             ["RoundAllyEvolution"] = "F17",
             // RD-18 §6.7 (IMP-040C 사용자 A안 승인 D-5): 몬스터 특성 전용 F18 진화 아군 강화 묶음
             ["EvolvedAllyBundle"] = "F18",
+            // RD-18 §6.8 (IMP-039D 사용자 A안 승인 D-2·D-3): HOL 스킬 전용 F19 다중 대상 회복, F20 부활
+            ["SelectedHealableAllies"] = "F19",
+            ["SelectedReviveCandidate"] = "F20",
         };
         private static readonly string[] LockedCounts = { "One", "TwoOrMore" };
         private static readonly string[] TokenSlots = { "FirstEmpty", "SacrificeReserved" };
@@ -189,10 +202,11 @@ namespace DarkLegion.Core
         private static bool IsF7ExhaustLimitOmittedId(string effectId) =>
             string.Equals(effectId, "EFF.BEA.GK08", StringComparison.Ordinal);
 
-        // RD-18 §6.2·§6.6 (IMP-039C FIX-01·FIX-03): Exhaust가 필수인 공식 BEA 스킬 효과.
+        // RD-18 §6.2·§6.6·§6.8 (IMP-039C·IMP-039D FIX-05): Exhaust가 필수인 공식 BEA·HOL 스킬 효과.
         private static readonly HashSet<string> ExhaustRequiredEffectIds = new HashSet<string>(StringComparer.Ordinal)
         {
-            "EFF.BEA.GK01", "EFF.BEA.GK08"
+            "EFF.BEA.GK01", "EFF.BEA.GK08",
+            "EFF.HOL.SK04", "EFF.HOL.SK05", "EFF.HOL.RK01", "EFF.HOL.RK02", "EFF.HOL.RK03", "EFF.HOL.RK04",
         };
 
         /// <summary>RD-18 §6.2·§6.6: CardDef.exhaust == true가 필수인 공식 효과(EFF.BEA.GK01, EFF.BEA.GK08)의 누락 여부를 검증한다.</summary>
@@ -247,6 +261,7 @@ namespace DarkLegion.Core
                 if (op == "Heal") found.Add(ClassAbility.CombatHeal);
                 else if (op == "ActivateEvolution" || op == "AdvanceEvolutionProgress") found.Add(ClassAbility.Evolution); // RD-18 §6.6 F16 (FIX-05)
                 else if (op == "Fuse") found.Add(ClassAbility.Fusion); // RD-18 §6.4 F10 (FIX-05)
+                else if (op == "Revive") found.Add(ClassAbility.Revive); // RD-18 §6.8 F20 (FIX-06)
                 foreach (var child in obj.Values) CollectStepAbilities(child, found);
             }
             else if (node is IReadOnlyList<object> list)
@@ -446,7 +461,8 @@ namespace DarkLegion.Core
         private static bool IsEleSingleStepFamily(string family) => family == "F10" || family == "F12" || family == "F13";
 
         private static bool IsSkillOnlyFamily(string family) =>
-            family == "F7" || family == "F10" || family == "F11" || family == "F12" || family == "F13" || family == "F16" || family == "F17";
+            family == "F7" || family == "F10" || family == "F11" || family == "F12" || family == "F13"
+            || family == "F16" || family == "F17" || family == "F19" || family == "F20";
 
         // FIX-02: 공식 융합 스킬의 레시피 목록 (RD-15 R3-C 기믹 스킬, RD-18 부록 §6). 추가·누락·대체·순서 변경을 거부한다.
         private static readonly Dictionary<string, string[]> OfficialFusionRecipes = new Dictionary<string, string[]>(StringComparer.Ordinal)
@@ -459,12 +475,14 @@ namespace DarkLegion.Core
 
         private sealed class SequenceShape
         {
-            public Dictionary<string, string> When;
+            public Dictionary<string, string>[] AllowedWhens;
             public string Limit, After, Duration;
             public string[] First, Second;
         }
 
-        // F11 승인 형태 9종 (ELE 6종 + IMP-039C BEA 3종): (1단계 op, to, 2단계 op, to) -> 분기 조건, 분기 한도, 단계별 필드 집합, after, duration
+        private static Dictionary<string, string>[] Whens(params Dictionary<string, string>[] list) => list;
+
+        // F11 승인 형태 13종 (ELE 6 + IMP-039C BEA 3 + IMP-039D HOL 4): (1단계 op, to, 2단계 op, to) -> 허용 분기 조건 목록, 분기 한도, 단계별 필드 집합, after, duration
         private static readonly Dictionary<(string, string, string, string), SequenceShape> SequenceShapes =
             new Dictionary<(string, string, string, string), SequenceShape>
             {
@@ -484,7 +502,7 @@ namespace DarkLegion.Core
                 },
                 [("RemoveStatus", "SelectedAlly", "Shield", "SelectedAlly")] = new SequenceShape
                 {
-                    When = new Dictionary<string, string> { ["precondition"] = "SelectedAllyHasStatus" },
+                    AllowedWhens = Whens(new Dictionary<string, string> { ["precondition"] = "SelectedAllyHasStatus" }),
                     First = new[] { "op", "to", "statusId", "all" }, Second = new[] { "op", "to", "amount" }
                 },
                 [("Draw", "Player", "Shield", "SelectedAlly")] = new SequenceShape
@@ -493,7 +511,8 @@ namespace DarkLegion.Core
                 },
                 [("Damage", "SelectedEnemy", "ApplyStatus", "SelectedEnemy")] = new SequenceShape
                 {
-                    When = new Dictionary<string, string> { ["precondition"] = "LivingAllyFusionResult" }, After = "Survived",
+                    AllowedWhens = Whens(new Dictionary<string, string> { ["precondition"] = "LivingAllyFusionResult" }, new Dictionary<string, string>()),
+                    After = "Survived",
                     First = new[] { "op", "to", "amount", "mode" }, Second = new[] { "op", "to", "statusId", "amount", "after" }
                 },
                 // RD-18 §6.4 (IMP-039C C2·FIX-02): BEA 순차 스킬 3종
@@ -511,7 +530,215 @@ namespace DarkLegion.Core
                     Limit = "OncePerEntity", Duration = Lifetime,
                     First = new[] { "op", "to", "amount", "duration" }, Second = new[] { "op", "to", "amount" }
                 },
+                // RD-18 §6.8 (IMP-039D D-1·FIX-02): HOL 순차 스킬 신규 3키 (SK02는 위 Damage→ApplyStatus의 when={} 변형)
+                [("ApplyStatus", "SelectedEnemy", "Shield", "SelectedAlly")] = new SequenceShape
+                {
+                    First = new[] { "op", "to", "statusId", "amount" }, Second = new[] { "op", "to", "amount" }
+                },
+                [("Heal", "SelectedHealableAlly", "Shield", "SelectedHealableAlly")] = new SequenceShape
+                {
+                    After = "Healed",
+                    First = new[] { "op", "to", "amount" }, Second = new[] { "op", "to", "amount", "after" }
+                },
+                [("Heal", "SelectedHealableAlly", "Draw", "Player")] = new SequenceShape
+                {
+                    After = "Healed",
+                    First = new[] { "op", "to", "amount" }, Second = new[] { "op", "to", "amount", "after" }
+                },
             };
+
+        private static readonly Dictionary<string, Dictionary<string, string>> OfficialSequenceWhenExact =
+            new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal)
+            {
+                ["EFF.ELE.GK08"] = new Dictionary<string, string>(StringComparer.Ordinal) { ["precondition"] = "LivingAllyFusionResult" },
+            };
+
+        private static readonly HashSet<string> F20CandidateFilters = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "EligibleOriginal", "OriginalCostAtMost", "HasOwnOnReviveTrait"
+        };
+
+        // RD-15 R3-E · RD-18 §6.8 (IMP-039D): 공식 HOL 카드 34종 고정 명세
+        private static readonly Dictionary<string, (string name, string kind, int cost, string reference, bool exhaust)> OfficialHolCards =
+            new Dictionary<string, (string, string, int, string, bool)>(StringComparer.Ordinal)
+            {
+                ["RD15_C_HOL_NM01"] = ("이단 심판관", "Monster", 1, "RD15_M_HOL_NM01", false),
+                ["RD15_C_HOL_NM02"] = ("철퇴병", "Monster", 1, "RD15_M_HOL_NM02", false),
+                ["RD15_C_HOL_NM03"] = ("고위 심판관", "Monster", 2, "RD15_M_HOL_NM03", false),
+                ["RD15_C_HOL_NM04"] = ("빛의 창병", "Monster", 2, "RD15_M_HOL_NM04", false),
+                ["RD15_C_HOL_NM05"] = ("방패병", "Monster", 2, "RD15_M_HOL_NM05", false),
+                ["RD15_C_HOL_NM06"] = ("신성한 수도사", "Monster", 1, "RD15_M_HOL_NM06", false),
+                ["RD15_C_HOL_NM07"] = ("견습 사제", "Monster", 1, "RD15_M_HOL_NM07", false),
+                ["RD15_C_HOL_NM08"] = ("분향의 시종", "Monster", 1, "RD15_M_HOL_NM08", false),
+                ["RD15_C_HOL_NM09"] = ("구원자", "Monster", 2, "RD15_M_HOL_NM09", false),
+                ["RD15_C_HOL_NM10"] = ("성소 수호자", "Monster", 2, "RD15_M_HOL_NM10", false),
+                ["RD15_C_HOL_NM11"] = ("축복받은 성기사", "Monster", 2, "RD15_M_HOL_NM11", false),
+                ["RD15_C_HOL_NM12"] = ("성소 종지기", "Monster", 1, "RD15_M_HOL_NM12", false),
+                ["RD15_C_HOL_NM13"] = ("전장의 부제", "Monster", 2, "RD15_M_HOL_NM13", false),
+                ["RD15_C_HOL_NM14"] = ("순례의 수문장", "Monster", 2, "RD15_M_HOL_NM14", false),
+                ["RD15_C_HOL_NM15"] = ("서임 기사", "Monster", 2, "RD15_M_HOL_NM15", false),
+                ["RD15_C_HOL_TP01"] = ("발키리", "Monster", 3, "RD15_M_HOL_TP01", false),
+                ["RD15_C_HOL_TP02"] = ("대천사", "Monster", 3, "RD15_M_HOL_TP02", false),
+                ["RD15_C_HOL_TP03"] = ("성역 기사", "Monster", 3, "RD15_M_HOL_TP03", false),
+                ["RD15_C_HOL_SK01"] = ("빛의 장막", "Skill", 1, "EFF.HOL.SK01", false),
+                ["RD15_C_HOL_SK02"] = ("징벌의 십자가", "Skill", 2, "EFF.HOL.SK02", false),
+                ["RD15_C_HOL_SK03"] = ("심판의 일격", "Skill", 2, "EFF.HOL.SK03", false),
+                ["RD15_C_HOL_SK04"] = ("최후의 심판", "Skill", 3, "EFF.HOL.SK04", true),
+                ["RD15_C_HOL_SK05"] = ("신의 가호", "Skill", 3, "EFF.HOL.SK05", true),
+                ["RD15_C_HOL_SK06"] = ("성수 봉함", "Skill", 1, "EFF.HOL.SK06", false),
+                ["RD15_C_HOL_SK07"] = ("금빛 사슬", "Skill", 2, "EFF.HOL.SK07", false),
+                ["RD15_C_HOL_SK08"] = ("묵도의 장막", "Skill", 2, "EFF.HOL.SK08", false),
+                ["RD15_C_HOL_HK01"] = ("응급 축도", "Skill", 1, "EFF.HOL.HK01", false),
+                ["RD15_C_HOL_HK02"] = ("봉합의 성언", "Skill", 2, "EFF.HOL.HK02", false),
+                ["RD15_C_HOL_HK03"] = ("나누는 은총", "Skill", 2, "EFF.HOL.HK03", false),
+                ["RD15_C_HOL_HK04"] = ("상흔의 준비", "Skill", 2, "EFF.HOL.HK04", false),
+                ["RD15_C_HOL_RK01"] = ("부활의 기도", "Skill", 2, "EFF.HOL.RK01", true),
+                ["RD15_C_HOL_RK02"] = ("새벽의 호명", "Skill", 1, "EFF.HOL.RK02", true),
+                ["RD15_C_HOL_RK03"] = ("구국의 종소리", "Skill", 3, "EFF.HOL.RK03", true),
+                ["RD15_C_HOL_RK04"] = ("잃은 이름의 성가", "Skill", 2, "EFF.HOL.RK04", true),
+            };
+
+        private static readonly Dictionary<string, (string kind, int amount, string scope, string filter)> OfficialHolSingleEffects =
+            new Dictionary<string, (string, int, string, string)>(StringComparer.Ordinal)
+            {
+                ["EFF.HOL.SK01"] = ("Shield", 2, "AllLivingAllyMonsters", "ShieldAbsorbAndExpire"),
+                ["EFF.HOL.SK03"] = ("Damage", 7, "EnemyOne", "SkillDamageFormula"),
+                ["EFF.HOL.SK04"] = ("Damage", 5, "AllEnemyMonsters", "SkillDamageFormula"),
+                ["EFF.HOL.SK05"] = ("Shield", 5, "AllLivingAllyMonsters", "ShieldAbsorbAndExpire"),
+                ["EFF.HOL.SK08"] = ("Shield", 7, "AllyOne", "ShieldAbsorbAndExpire"),
+                ["EFF.HOL.HK02"] = ("Heal", 8, "SelectedHealableAlly", null),
+            };
+
+        private static readonly Dictionary<string, string> OfficialHolCompositeBranches =
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["EFF.HOL.SK02"] = "[{\"steps\":[{\"amount\":5,\"mode\":\"SkillDamageFormula\",\"op\":\"Damage\",\"to\":\"SelectedEnemy\"},{\"after\":\"Survived\",\"amount\":1,\"op\":\"ApplyStatus\",\"statusId\":\"STATUS_WEAK\",\"to\":\"SelectedEnemy\"}],\"target\":\"PreSelectedSequence\",\"when\":{}}]",
+                ["EFF.HOL.SK06"] = "[{\"steps\":[{\"all\":true,\"op\":\"RemoveStatus\",\"statusId\":\"STATUS_POISON\",\"to\":\"SelectedAlly\"},{\"amount\":2,\"op\":\"Shield\",\"to\":\"SelectedAlly\"}],\"target\":\"PreSelectedSequence\",\"when\":{\"precondition\":\"SelectedAllyHasStatus\"}}]",
+                ["EFF.HOL.SK07"] = "[{\"steps\":[{\"amount\":1,\"op\":\"ApplyStatus\",\"statusId\":\"STATUS_BIND\",\"to\":\"SelectedEnemy\"},{\"amount\":3,\"op\":\"Shield\",\"to\":\"SelectedAlly\"}],\"target\":\"PreSelectedSequence\",\"when\":{}}]",
+                ["EFF.HOL.HK01"] = "[{\"steps\":[{\"amount\":3,\"op\":\"Heal\",\"to\":\"SelectedHealableAlly\"},{\"after\":\"Healed\",\"amount\":2,\"op\":\"Shield\",\"to\":\"SelectedHealableAlly\"}],\"target\":\"PreSelectedSequence\",\"when\":{}}]",
+                ["EFF.HOL.HK03"] = "[{\"maxTargets\":2,\"minTargets\":1,\"steps\":[{\"amount\":4,\"op\":\"Heal\"}],\"target\":\"SelectedHealableAllies\",\"when\":{}}]",
+                ["EFF.HOL.HK04"] = "[{\"steps\":[{\"amount\":5,\"op\":\"Heal\",\"to\":\"SelectedHealableAlly\"},{\"after\":\"Healed\",\"amount\":1,\"op\":\"Draw\",\"to\":\"Player\"}],\"target\":\"PreSelectedSequence\",\"when\":{}}]",
+                ["EFF.HOL.RK01"] = "[{\"steps\":[{\"candidateFilter\":\"EligibleOriginal\",\"op\":\"Revive\"}],\"target\":\"SelectedReviveCandidate\",\"when\":{}}]",
+                ["EFF.HOL.RK02"] = "[{\"steps\":[{\"candidateFilter\":\"OriginalCostAtMost\",\"maxCost\":1,\"op\":\"Revive\"}],\"target\":\"SelectedReviveCandidate\",\"when\":{}}]",
+                ["EFF.HOL.RK03"] = "[{\"steps\":[{\"candidateFilter\":\"EligibleOriginal\",\"onRevived\":[{\"amount\":6,\"op\":\"Shield\"}],\"op\":\"Revive\"}],\"target\":\"SelectedReviveCandidate\",\"when\":{}}]",
+                ["EFF.HOL.RK04"] = "[{\"steps\":[{\"candidateFilter\":\"HasOwnOnReviveTrait\",\"onRevived\":[{\"amount\":3,\"op\":\"Shield\"}],\"op\":\"Revive\"}],\"target\":\"SelectedReviveCandidate\",\"when\":{}}]",
+            };
+
+        private static string CanonicalJson(object value)
+        {
+            switch (value)
+            {
+                case null: return "null";
+                case string s: return "\"" + s + "\"";
+                case bool b: return b ? "true" : "false";
+                case IReadOnlyDictionary<string, object> map:
+                    return "{" + string.Join(",", map.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => "\"" + k.Key + "\":" + CanonicalJson(k.Value))) + "}";
+                case IReadOnlyList<object> list:
+                    return "[" + string.Join(",", list.Select(CanonicalJson)) + "]";
+                case double d when Math.Floor(d) == d && d >= long.MinValue && d <= long.MaxValue:
+                    return ((long)d).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                default:
+                    return Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
+        /// <summary>RD-18 §6.8 (IMP-039D FIX-05): 공식 HOL 카드 34종 고정 검증 (staging·전체 카탈로그 공통).</summary>
+        internal static void ValidateOfficialHolCardContract(string id, DataRow row, List<DataValidationError> errors)
+        {
+            if (row == null || !id.StartsWith("RD15_C_HOL_", StringComparison.Ordinal) ||
+                id == "RD15_C_HOL_SM01" || id == "RD15_C_HOL_SS01")
+                return;
+            void Err(string field, string msg) => errors.Add(new DataValidationError(
+                SchemaTableNames.CardDef, id, field, SchemaErrorKind.RuleInvariantViolation, "", msg));
+            if (!OfficialHolCards.TryGetValue(id, out var spec))
+            {
+                Err("id", "공식 HOL 카드 34종에 등록되지 않은 ID입니다 (RD-18 §6.8).");
+                return;
+            }
+            if (row.Str("displayName") != spec.name)
+                Err("displayName", $"공식 HOL 카드 '{id}'의 displayName은 '{spec.name}'여야 합니다.");
+            if (row.Str("kind") != spec.kind)
+                Err("kind", $"공식 HOL 카드 '{id}'의 kind는 '{spec.kind}'여야 합니다.");
+            if (row.Str("classId") != "CLASS.HOL")
+                Err("classId", $"공식 HOL 카드 '{id}'의 classId는 'CLASS.HOL'이어야 합니다.");
+            if (!row.TryGetRaw("cost", out object rawCost) || !IsInteger(rawCost, spec.cost))
+                Err("cost", $"공식 HOL 카드 '{id}'의 cost는 {spec.cost}여야 합니다.");
+            string[] allowed;
+            if (spec.kind == "Monster")
+            {
+                if (row.Str("monsterId") != spec.reference)
+                    Err("monsterId", $"공식 HOL 카드 '{id}'의 monsterId는 '{spec.reference}'여야 합니다.");
+                allowed = new[] { "id", "displayName", "kind", "classId", "cost", "monsterId", "exhaust", "poolId" };
+            }
+            else
+            {
+                if (row.Str("effectId") != spec.reference)
+                    Err("effectId", $"공식 HOL 카드 '{id}'의 effectId는 '{spec.reference}'여야 합니다.");
+                allowed = new[] { "id", "displayName", "kind", "classId", "cost", "effectId", "exhaust", "poolId" };
+            }
+            bool hasExhaustCol = row.ContainsColumn("exhaust");
+            bool isExhaustTrue = row.TryGetRaw("exhaust", out object rawEx) && rawEx is bool b && b;
+            if (spec.exhaust)
+            {
+                if (!isExhaustTrue)
+                    Err("exhaust", $"공식 HOL 카드 '{id}'는 exhaust: true가 필수입니다 (RD-15 R3-E, FIX-05).");
+            }
+            else if (hasExhaustCol)
+            {
+                Err("exhaust", $"공식 HOL 카드 '{id}'는 Exhaust가 금지된 카드입니다 (RD-15 R3-E, FIX-05).");
+            }
+            foreach (string extra in row.Columns.Except(allowed).OrderBy(f => f, StringComparer.Ordinal))
+                Err(extra, $"공식 HOL 카드 '{id}'에 승인되지 않은 필드 '{extra}'입니다 (RD-18 §6.8).");
+        }
+
+        /// <summary>RD-18 §6.8 (IMP-039D D-1·FIX-01~04): SelectedHealableAlly Heal 전용 검사 및 공식 HOL 효과 16종 고정 검증.</summary>
+        internal static void ValidateOfficialHolEffectContract(string id, DataRow row, List<DataValidationError> errors)
+        {
+            if (row == null) return;
+            void Err(string field, string msg) => errors.Add(new DataValidationError(
+                SchemaTableNames.EffectDef, id, field, SchemaErrorKind.RuleInvariantViolation, "", msg));
+            string kind = row.Str("kind");
+            if (kind != "Composite" && row.Str("targetScope") == "SelectedHealableAlly" && kind != "Heal")
+                Err("targetScope", "SelectedHealableAlly는 Heal 전용 대상입니다 (RD-18 §6.8).");
+            if (!id.StartsWith("EFF.HOL.", StringComparison.Ordinal) || id == "EFF.HOL.LIGHT")
+                return;
+            if (OfficialHolSingleEffects.TryGetValue(id, out var single))
+            {
+                if (kind != single.kind)
+                    Err("kind", $"공식 HOL 효과 '{id}'의 kind는 '{single.kind}'여야 합니다 (RD-18 §6.8).");
+                if (row.Str("applicationMode") != "Grant")
+                    Err("applicationMode", $"공식 HOL 효과 '{id}'의 applicationMode는 'Grant'여야 합니다.");
+                if (!row.TryGetRaw("amount", out object rawAmt) || !IsInteger(rawAmt, single.amount))
+                    Err("amount", $"공식 HOL 효과 '{id}'의 amount는 {single.amount}여야 합니다.");
+                if (row.Str("triggerEvent") != "CardPlayConfirmed")
+                    Err("triggerEvent", $"공식 HOL 효과 '{id}'의 triggerEvent는 'CardPlayConfirmed'여야 합니다.");
+                if (row.Str("targetScope") != single.scope)
+                    Err("targetScope", $"공식 HOL 효과 '{id}'의 targetScope는 '{single.scope}'여야 합니다.");
+                var allowed = new List<string> { "id", "displayName", "kind", "applicationMode", "amount", "triggerEvent", "targetScope" };
+                if (single.filter != null)
+                {
+                    allowed.Add("sourceFilter");
+                    if (row.Str("sourceFilter") != single.filter)
+                        Err("sourceFilter", $"공식 HOL 효과 '{id}'의 sourceFilter는 '{single.filter}'여야 합니다.");
+                }
+                foreach (string extra in row.Columns.Except(allowed).OrderBy(f => f, StringComparer.Ordinal))
+                    Err(extra, $"공식 HOL 효과 '{id}'에 승인되지 않은 필드 '{extra}'입니다 (RD-18 §6.8).");
+                return;
+            }
+            if (OfficialHolCompositeBranches.TryGetValue(id, out string expectedBranches))
+            {
+                if (kind != "Composite")
+                {
+                    Err("kind", $"공식 HOL 효과 '{id}'는 Composite여야 합니다 (RD-18 §6.8).");
+                    return;
+                }
+                row.TryGetRaw("branches", out object rawBranches);
+                if (CanonicalJson(rawBranches) != expectedBranches)
+                    Err("branches", $"공식 HOL 효과 '{id}'의 branches가 승인된 공식 계약과 일치하지 않습니다 (RD-15 R3-E, RD-18 §6.8).");
+                return;
+            }
+            Err("id", "공식 HOL 효과 16종에 등록되지 않은 ID입니다 (RD-18 §6.8).");
+        }
 
         // RD-15 R3-D 공식 BEA F11 수치 대조
         private static readonly Dictionary<string, long[]> OfficialSequenceAmounts = new Dictionary<string, long[]>(StringComparer.Ordinal)
@@ -647,9 +874,18 @@ namespace DarkLegion.Core
                     continue;
                 }
                 var when = Value(branch, "when") as IReadOnlyDictionary<string, object>;
-                var expectedWhen = shape.When ?? new Dictionary<string, string>();
-                if (when == null || when.Count != expectedWhen.Count || expectedWhen.Any(p => Value(when, p.Key) as string != p.Value))
-                    error(path + ".when", "분기 조건이 잘못되었습니다.");
+                bool WhenMatches(Dictionary<string, string> expectedWhen) =>
+                    when != null && when.Count == expectedWhen.Count && expectedWhen.All(p => Value(when, p.Key) as string == p.Value);
+                if (OfficialSequenceWhenExact.TryGetValue(id, out var exactWhen))
+                {
+                    if (!WhenMatches(exactWhen)) error(path + ".when", "분기 조건이 잘못되었습니다.");
+                }
+                else
+                {
+                    var allowedWhens = shape.AllowedWhens ?? Whens(new Dictionary<string, string>());
+                    if (!allowedWhens.Any(WhenMatches))
+                        error(path + ".when", "분기 조건이 잘못되었습니다.");
+                }
                 if (shape.Limit == null ? branch.ContainsKey("limit") : Value(branch, "limit") as string != shape.Limit)
                     error(path + ".limit", "분기 적용 한도가 잘못되었습니다.");
                 var fields = new[] { shape.First, shape.Second };
@@ -687,9 +923,114 @@ namespace DarkLegion.Core
                 case "all":
                     return value is bool b && b ? null : "all: true가 필요합니다.";
                 case "after":
-                    return value as string == after ? null : "선행 피해 결과 조건이 잘못되었습니다.";
+                    if (value as string == after) return null;
+                    return after == "Healed" ? "선행 회복 결과 조건은 Healed여야 합니다 (RD-18 §6.8)." : "선행 피해 결과 조건이 잘못되었습니다.";
                 default:
                     return null;
+            }
+        }
+
+        /// <summary>RD-18 §6.8 F19: 다중 대상 회복(SelectedHealableAllies, HK03) 패밀리 (D-2·FIX-03).</summary>
+        private static void ValidateMultiHealFamily(IReadOnlyList<object> branches, Action<string, string> error)
+        {
+            if (branches.Count != 1)
+                error("branches", "분기 1개가 필요합니다.");
+            for (int i = 0; i < branches.Count; i++)
+            {
+                string path = $"branches[{i}]";
+                var branch = (IReadOnlyDictionary<string, object>)branches[i];
+                if (branch.Keys.Except(new[] { "target", "when", "minTargets", "maxTargets", "steps" }).Any())
+                {
+                    error(path, "분기 객체 또는 필드가 잘못되었습니다.");
+                    continue;
+                }
+                if (!(Value(branch, "when") is IReadOnlyDictionary<string, object> when) || when.Count != 0)
+                    error(path + ".when", "분기 조건이 잘못되었습니다.");
+                if (!IsInteger(Value(branch, "minTargets"), 1))
+                    error(path + ".minTargets", "F19 minTargets는 정수 1이어야 합니다 (RD-18 §6.8).");
+                if (!IsInteger(Value(branch, "maxTargets"), 2))
+                    error(path + ".maxTargets", "F19 maxTargets는 정수 2여야 합니다 (RD-18 §6.8).");
+                if (!(Value(branch, "steps") is IReadOnlyList<object> steps) || steps.Count != 1)
+                {
+                    error(path + ".steps", "단계 1개가 필요합니다.");
+                    continue;
+                }
+                string stepPath = path + ".steps[0]";
+                if (!(steps[0] is IReadOnlyDictionary<string, object> step))
+                {
+                    error(stepPath, "단계 객체가 필요합니다.");
+                    continue;
+                }
+                if (Value(step, "op") as string != "Heal")
+                {
+                    error(stepPath + ".op", "승인된 단계 연산이 필요합니다.");
+                    continue;
+                }
+                if (!PositiveInt(Value(step, "amount")))
+                    error(stepPath + ".amount", "양의 32비트 정수가 필요합니다.");
+                if (!HasFields(step, "op", "amount"))
+                    error(stepPath, "연산별 필수·금지 필드가 일치하지 않습니다.");
+            }
+        }
+
+        /// <summary>RD-18 §6.8 F20: 부활(SelectedReviveCandidate, RK01~04) 패밀리 (D-3·FIX-04).</summary>
+        private static void ValidateReviveFamily(IReadOnlyList<object> branches, Action<string, string> error)
+        {
+            if (branches.Count != 1)
+                error("branches", "분기 1개가 필요합니다.");
+            for (int i = 0; i < branches.Count; i++)
+            {
+                string path = $"branches[{i}]";
+                var branch = (IReadOnlyDictionary<string, object>)branches[i];
+                if (branch.Keys.Except(new[] { "target", "when", "steps" }).Any())
+                {
+                    error(path, "분기 객체 또는 필드가 잘못되었습니다.");
+                    continue;
+                }
+                if (!(Value(branch, "when") is IReadOnlyDictionary<string, object> when) || when.Count != 0)
+                    error(path + ".when", "분기 조건이 잘못되었습니다.");
+                if (!(Value(branch, "steps") is IReadOnlyList<object> steps) || steps.Count != 1)
+                {
+                    error(path + ".steps", "단계 1개가 필요합니다.");
+                    continue;
+                }
+                string stepPath = path + ".steps[0]";
+                if (!(steps[0] is IReadOnlyDictionary<string, object> step))
+                {
+                    error(stepPath, "단계 객체가 필요합니다.");
+                    continue;
+                }
+                if (Value(step, "op") as string != "Revive")
+                {
+                    error(stepPath + ".op", "승인된 단계 연산이 필요합니다.");
+                    continue;
+                }
+                string cf = Value(step, "candidateFilter") as string;
+                if (cf == null || !F20CandidateFilters.Contains(cf))
+                    error(stepPath + ".candidateFilter", "승인된 candidateFilter가 필요합니다 (RD-18 §6.8).");
+                if (cf == "OriginalCostAtMost")
+                {
+                    object mc = Value(step, "maxCost");
+                    bool validMc = mc is int mi && mi >= 0 || mc is long ml && ml >= 0 && ml <= int.MaxValue;
+                    if (!validMc)
+                        error(stepPath + ".maxCost", "OriginalCostAtMost는 0 이상 정수 maxCost가 필요합니다 (RD-18 §6.8).");
+                }
+                else if (step.ContainsKey("maxCost"))
+                {
+                    error(stepPath + ".maxCost", "maxCost는 OriginalCostAtMost 전용 필드입니다 (RD-18 §6.8).");
+                }
+                if (step.ContainsKey("onRevived"))
+                {
+                    if (!(Value(step, "onRevived") is IReadOnlyList<object> follow) || follow.Count != 1 ||
+                        !(follow[0] is IReadOnlyDictionary<string, object> shield) || !HasFields(shield, "op", "amount") ||
+                        Value(shield, "op") as string != "Shield" || !PositiveInt(Value(shield, "amount")))
+                        error(stepPath + ".onRevived", "onRevived는 부활한 결과 개체에만 적용하는 Shield 단계 1개가 필요합니다 (RD-18 §6.8).");
+                }
+                var allowedStepKeys = new HashSet<string>(StringComparer.Ordinal) { "op", "candidateFilter" };
+                if (step.ContainsKey("maxCost")) allowedStepKeys.Add("maxCost");
+                if (step.ContainsKey("onRevived")) allowedStepKeys.Add("onRevived");
+                if (step.Keys.Except(allowedStepKeys).Any())
+                    error(stepPath, "연산별 필수·금지 필드가 일치하지 않습니다.");
             }
         }
 

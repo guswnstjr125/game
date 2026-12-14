@@ -349,6 +349,9 @@ COMPOSITE_CLASS_FAMILIES = {
     "RoundAllyEvolution": "F17",
     # RD-18 §6.7 (IMP-040C 사용자 A안 승인 D-5): 몬스터 특성 전용 F18 진화 아군 강화 묶음
     "EvolvedAllyBundle": "F18",
+    # RD-18 §6.8 (IMP-039D 사용자 A안 승인 D-2·D-3): HOL 스킬 전용 F19 다중 대상 회복, F20 부활
+    "SelectedHealableAllies": "F19",
+    "SelectedReviveCandidate": "F20",
 }
 F7_EXHAUST_LIMIT_OMITTED_IDS = {"EFF.BEA.GK08"}
 # RD-15 R3-D·RD-18 §6.2·§6.4·§6.6 (IMP-039C PM-FIX-01): 공식 BEA 복합 효과 ID별 승인 패밀리와 형태 서명.
@@ -363,7 +366,10 @@ OFFICIAL_BEA_SHAPES = {
     "EFF.BEA.GK06": ("F16", "SelectedEnemy"),
     "EFF.BEA.GK04": ("F17", "RoundAllyEvolution"),
 }
-EXHAUST_REQUIRED_EFFECT_IDS = {"EFF.BEA.GK01", "EFF.BEA.GK08"}
+EXHAUST_REQUIRED_EFFECT_IDS = {
+    "EFF.BEA.GK01", "EFF.BEA.GK08",
+    "EFF.HOL.SK04", "EFF.HOL.SK05", "EFF.HOL.RK01", "EFF.HOL.RK02", "EFF.HOL.RK03", "EFF.HOL.RK04",
+}
 ALL_EFFECT_REFERENCE_TABLES = (
     "CardDef", "AllyMonsterDef", "RelicDef", "NodeBuffDef", "FloorEffectDef", "EnemyDef", "BossPatternDef",
 )
@@ -402,9 +408,9 @@ COMPOSITE_TOKEN_SLOTS = ("FirstEmpty", "SacrificeReserved")
 COMPOSITE_LIMIT_FIELDS = {"limitScope", "limitCount", "successRule"}
 COMPOSITE_F7_LIMIT = ("Round", 1, "CardMovedToHand")
 
-# RD-18 §6.2·§6.4·§6.6 FIX-06: 스킬 카드의 effectId 단독으로만 참조하는 복합 효과 패밀리.
+# RD-18 §6.2·§6.4·§6.6·§6.8 FIX-06: 스킬 카드의 effectId 단독으로만 참조하는 복합 효과 패밀리.
 ELE_SINGLE_STEP_FAMILIES = ("F10", "F12", "F13")
-SKILL_ONLY_COMPOSITE_FAMILIES = ("F7", "F10", "F11", "F12", "F13", "F16", "F17")
+SKILL_ONLY_COMPOSITE_FAMILIES = ("F7", "F10", "F11", "F12", "F13", "F16", "F17", "F19", "F20")
 # FIX-02: 공식 융합 스킬의 레시피 목록 (RD-15 R3-C 기믹 스킬, RD-18 부록 §6). 추가·누락·대체·순서 변경을 거부한다.
 OFFICIAL_FUSION_RECIPES = {
     "EFF.ELE.GK01": ["FUS.ELE.01", "FUS.ELE.03", "FUS.ELE.04"],
@@ -412,28 +418,117 @@ OFFICIAL_FUSION_RECIPES = {
     "EFF.ELE.GK03": ["FUS.ELE.01", "FUS.ELE.02", "FUS.ELE.07"],
     "EFF.ELE.GK04": ["FUS.ELE.01", "FUS.ELE.02", "FUS.ELE.03", "FUS.ELE.04", "FUS.ELE.05", "FUS.ELE.06", "FUS.ELE.07"],
 }
-# F11 승인 형태 9종 (ELE 6 + IMP-039C BEA 3): (1단계 op, to, 2단계 op, to) -> 분기 조건, 분기 한도, 단계별 필드 집합, after, duration
+# F11 승인 형태 13종 (ELE 6 + IMP-039C BEA 3 + IMP-039D HOL 4, SK02는 ELE GK08과 동일 키의 when={} 변형):
+# (1단계 op, to, 2단계 op, to) -> (허용 when 목록, 분기 한도, 단계별 필드 집합, after, duration)
 SEQUENCE_SHAPES = {
     ("RemoveStatus", "SelectedEnemy", "Shield", "SelectedAlly"):
-        ({}, None, ({"op", "to", "statusId", "maxAmount"}, {"op", "to", "amountPerRemoved"}), None, None),
+        ([{}], None, ({"op", "to", "statusId", "maxAmount"}, {"op", "to", "amountPerRemoved"}), None, None),
     ("AllyAtkAdd", "SelectedAlly", "ApplyStatus", "SelectedAlly"):
-        ({}, "ActiveSameDefinition", ({"op", "to", "amount", "duration"}, {"op", "to", "statusId", "amount"}), None, "NextRoundEnd"),
+        ([{}], "ActiveSameDefinition", ({"op", "to", "amount", "duration"}, {"op", "to", "statusId", "amount"}), None, "NextRoundEnd"),
     ("Damage", "SelectedEnemy", "Damage", "RemainingEnemyMonsters"):
-        ({}, None, ({"op", "to", "amount", "mode"}, {"op", "to", "amount", "mode", "after"}), "Killed", None),
+        ([{}], None, ({"op", "to", "amount", "mode"}, {"op", "to", "amount", "mode", "after"}), "Killed", None),
     ("RemoveStatus", "SelectedAlly", "Shield", "SelectedAlly"):
-        ({"precondition": "SelectedAllyHasStatus"}, None, ({"op", "to", "statusId", "all"}, {"op", "to", "amount"}), None, None),
+        ([{"precondition": "SelectedAllyHasStatus"}], None, ({"op", "to", "statusId", "all"}, {"op", "to", "amount"}), None, None),
     ("Draw", "Player", "Shield", "SelectedAlly"):
-        ({}, None, ({"op", "to", "amount"}, {"op", "to", "amount"}), None, None),
+        ([{}], None, ({"op", "to", "amount"}, {"op", "to", "amount"}), None, None),
     ("Damage", "SelectedEnemy", "ApplyStatus", "SelectedEnemy"):
-        ({"precondition": "LivingAllyFusionResult"}, None,
+        ([{"precondition": "LivingAllyFusionResult"}, {}], None,
          ({"op", "to", "amount", "mode"}, {"op", "to", "statusId", "amount", "after"}), "Survived", None),
     # RD-18 §6.4 (IMP-039C C2·FIX-02): BEA 순차 스킬 3종
     ("Shield", "SelectedAlly", "Draw", "Player"):
-        ({}, None, ({"op", "to", "amount"}, {"op", "to", "amount"}), None, None),
+        ([{}], None, ({"op", "to", "amount"}, {"op", "to", "amount"}), None, None),
     ("MaxHpAdd", "SelectedAlly", "Shield", "SelectedAlly"):
-        ({}, "OncePerEntity", ({"op", "to", "amount", "duration"}, {"op", "to", "amount"}), None, "EntityOrBattleEnd"),
+        ([{}], "OncePerEntity", ({"op", "to", "amount", "duration"}, {"op", "to", "amount"}), None, "EntityOrBattleEnd"),
     ("MaxHpAdd", "SelectedEvolvableAlly", "Shield", "SelectedEvolvableAlly"):
-        ({}, "OncePerEntity", ({"op", "to", "amount", "duration"}, {"op", "to", "amount"}), None, "EntityOrBattleEnd"),
+        ([{}], "OncePerEntity", ({"op", "to", "amount", "duration"}, {"op", "to", "amount"}), None, "EntityOrBattleEnd"),
+    # RD-18 §6.8 (IMP-039D D-1·FIX-02): HOL 순차 스킬 신규 3키 (SK02는 위 Damage→ApplyStatus의 when={} 변형)
+    ("ApplyStatus", "SelectedEnemy", "Shield", "SelectedAlly"):
+        ([{}], None, ({"op", "to", "statusId", "amount"}, {"op", "to", "amount"}), None, None),
+    ("Heal", "SelectedHealableAlly", "Shield", "SelectedHealableAlly"):
+        ([{}], None, ({"op", "to", "amount"}, {"op", "to", "amount", "after"}), "Healed", None),
+    ("Heal", "SelectedHealableAlly", "Draw", "Player"):
+        ([{}], None, ({"op", "to", "amount"}, {"op", "to", "amount", "after"}), "Healed", None),
+}
+OFFICIAL_SEQUENCE_WHEN_EXACT = {
+    "EFF.ELE.GK08": {"precondition": "LivingAllyFusionResult"},
+}
+F20_CANDIDATE_FILTERS = ("EligibleOriginal", "OriginalCostAtMost", "HasOwnOnReviveTrait")
+
+# RD-15 R3-E · RD-18 §6.8 (IMP-039D): 공식 HOL 카드 34종 (displayName, kind, cost, ref, exhaust)
+OFFICIAL_HOL_CARDS = {
+    "RD15_C_HOL_NM01": ("이단 심판관", "Monster", 1, "RD15_M_HOL_NM01", False),
+    "RD15_C_HOL_NM02": ("철퇴병", "Monster", 1, "RD15_M_HOL_NM02", False),
+    "RD15_C_HOL_NM03": ("고위 심판관", "Monster", 2, "RD15_M_HOL_NM03", False),
+    "RD15_C_HOL_NM04": ("빛의 창병", "Monster", 2, "RD15_M_HOL_NM04", False),
+    "RD15_C_HOL_NM05": ("방패병", "Monster", 2, "RD15_M_HOL_NM05", False),
+    "RD15_C_HOL_NM06": ("신성한 수도사", "Monster", 1, "RD15_M_HOL_NM06", False),
+    "RD15_C_HOL_NM07": ("견습 사제", "Monster", 1, "RD15_M_HOL_NM07", False),
+    "RD15_C_HOL_NM08": ("분향의 시종", "Monster", 1, "RD15_M_HOL_NM08", False),
+    "RD15_C_HOL_NM09": ("구원자", "Monster", 2, "RD15_M_HOL_NM09", False),
+    "RD15_C_HOL_NM10": ("성소 수호자", "Monster", 2, "RD15_M_HOL_NM10", False),
+    "RD15_C_HOL_NM11": ("축복받은 성기사", "Monster", 2, "RD15_M_HOL_NM11", False),
+    "RD15_C_HOL_NM12": ("성소 종지기", "Monster", 1, "RD15_M_HOL_NM12", False),
+    "RD15_C_HOL_NM13": ("전장의 부제", "Monster", 2, "RD15_M_HOL_NM13", False),
+    "RD15_C_HOL_NM14": ("순례의 수문장", "Monster", 2, "RD15_M_HOL_NM14", False),
+    "RD15_C_HOL_NM15": ("서임 기사", "Monster", 2, "RD15_M_HOL_NM15", False),
+    "RD15_C_HOL_TP01": ("발키리", "Monster", 3, "RD15_M_HOL_TP01", False),
+    "RD15_C_HOL_TP02": ("대천사", "Monster", 3, "RD15_M_HOL_TP02", False),
+    "RD15_C_HOL_TP03": ("성역 기사", "Monster", 3, "RD15_M_HOL_TP03", False),
+    "RD15_C_HOL_SK01": ("빛의 장막", "Skill", 1, "EFF.HOL.SK01", False),
+    "RD15_C_HOL_SK02": ("징벌의 십자가", "Skill", 2, "EFF.HOL.SK02", False),
+    "RD15_C_HOL_SK03": ("심판의 일격", "Skill", 2, "EFF.HOL.SK03", False),
+    "RD15_C_HOL_SK04": ("최후의 심판", "Skill", 3, "EFF.HOL.SK04", True),
+    "RD15_C_HOL_SK05": ("신의 가호", "Skill", 3, "EFF.HOL.SK05", True),
+    "RD15_C_HOL_SK06": ("성수 봉함", "Skill", 1, "EFF.HOL.SK06", False),
+    "RD15_C_HOL_SK07": ("금빛 사슬", "Skill", 2, "EFF.HOL.SK07", False),
+    "RD15_C_HOL_SK08": ("묵도의 장막", "Skill", 2, "EFF.HOL.SK08", False),
+    "RD15_C_HOL_HK01": ("응급 축도", "Skill", 1, "EFF.HOL.HK01", False),
+    "RD15_C_HOL_HK02": ("봉합의 성언", "Skill", 2, "EFF.HOL.HK02", False),
+    "RD15_C_HOL_HK03": ("나누는 은총", "Skill", 2, "EFF.HOL.HK03", False),
+    "RD15_C_HOL_HK04": ("상흔의 준비", "Skill", 2, "EFF.HOL.HK04", False),
+    "RD15_C_HOL_RK01": ("부활의 기도", "Skill", 2, "EFF.HOL.RK01", True),
+    "RD15_C_HOL_RK02": ("새벽의 호명", "Skill", 1, "EFF.HOL.RK02", True),
+    "RD15_C_HOL_RK03": ("구국의 종소리", "Skill", 3, "EFF.HOL.RK03", True),
+    "RD15_C_HOL_RK04": ("잃은 이름의 성가", "Skill", 2, "EFF.HOL.RK04", True),
+}
+
+# RD-15 R3-E · RD-18 §6.8 (IMP-039D): 공식 HOL 단일 효과 6종 (kind, amount, targetScope, sourceFilter)
+OFFICIAL_HOL_SINGLE_EFFECTS = {
+    "EFF.HOL.SK01": ("Shield", 2, "AllLivingAllyMonsters", "ShieldAbsorbAndExpire"),
+    "EFF.HOL.SK03": ("Damage", 7, "EnemyOne", "SkillDamageFormula"),
+    "EFF.HOL.SK04": ("Damage", 5, "AllEnemyMonsters", "SkillDamageFormula"),
+    "EFF.HOL.SK05": ("Shield", 5, "AllLivingAllyMonsters", "ShieldAbsorbAndExpire"),
+    "EFF.HOL.SK08": ("Shield", 7, "AllyOne", "ShieldAbsorbAndExpire"),
+    "EFF.HOL.HK02": ("Heal", 8, "SelectedHealableAlly", None),
+}
+
+# RD-15 R3-E · RD-18 §6.8 (IMP-039D): 공식 HOL 복합 효과 10종 (정확한 branches 구조)
+OFFICIAL_HOL_COMPOSITE_EFFECTS = {
+    "EFF.HOL.SK02": [{"target": "PreSelectedSequence", "when": {}, "steps": [
+        {"op": "Damage", "to": "SelectedEnemy", "amount": 5, "mode": "SkillDamageFormula"},
+        {"op": "ApplyStatus", "to": "SelectedEnemy", "statusId": "STATUS_WEAK", "amount": 1, "after": "Survived"}]}],
+    "EFF.HOL.SK06": [{"target": "PreSelectedSequence", "when": {"precondition": "SelectedAllyHasStatus"}, "steps": [
+        {"op": "RemoveStatus", "to": "SelectedAlly", "statusId": "STATUS_POISON", "all": True},
+        {"op": "Shield", "to": "SelectedAlly", "amount": 2}]}],
+    "EFF.HOL.SK07": [{"target": "PreSelectedSequence", "when": {}, "steps": [
+        {"op": "ApplyStatus", "to": "SelectedEnemy", "statusId": "STATUS_BIND", "amount": 1},
+        {"op": "Shield", "to": "SelectedAlly", "amount": 3}]}],
+    "EFF.HOL.HK01": [{"target": "PreSelectedSequence", "when": {}, "steps": [
+        {"op": "Heal", "to": "SelectedHealableAlly", "amount": 3},
+        {"op": "Shield", "to": "SelectedHealableAlly", "amount": 2, "after": "Healed"}]}],
+    "EFF.HOL.HK03": [{"target": "SelectedHealableAllies", "when": {}, "minTargets": 1, "maxTargets": 2,
+                      "steps": [{"op": "Heal", "amount": 4}]}],
+    "EFF.HOL.HK04": [{"target": "PreSelectedSequence", "when": {}, "steps": [
+        {"op": "Heal", "to": "SelectedHealableAlly", "amount": 5},
+        {"op": "Draw", "to": "Player", "amount": 1, "after": "Healed"}]}],
+    "EFF.HOL.RK01": [{"target": "SelectedReviveCandidate", "when": {}, "steps": [
+        {"op": "Revive", "candidateFilter": "EligibleOriginal"}]}],
+    "EFF.HOL.RK02": [{"target": "SelectedReviveCandidate", "when": {}, "steps": [
+        {"op": "Revive", "candidateFilter": "OriginalCostAtMost", "maxCost": 1}]}],
+    "EFF.HOL.RK03": [{"target": "SelectedReviveCandidate", "when": {}, "steps": [
+        {"op": "Revive", "candidateFilter": "EligibleOriginal", "onRevived": [{"op": "Shield", "amount": 6}]}]}],
+    "EFF.HOL.RK04": [{"target": "SelectedReviveCandidate", "when": {}, "steps": [
+        {"op": "Revive", "candidateFilter": "HasOwnOnReviveTrait", "onRevived": [{"op": "Shield", "amount": 3}]}]}],
 }
 OFFICIAL_SEQUENCE_AMOUNTS = {
     "EFF.BEA.SK02": (2, 1),
@@ -708,13 +803,16 @@ def validate_sequence_value(field, value, after, duration):
             return "all: true가 필요합니다."
     elif field == "after":
         if value != after:
+            if after == "Healed":
+                return "선행 회복 결과 조건은 Healed여야 합니다 (RD-18 §6.8)."
             return "선행 피해 결과 조건이 잘못되었습니다."
     return None
 
 
 def validate_sequence_family(row, branches):
-    """F11 지정 대상 순차 효과: 승인 형태 9종(ELE 6 + BEA 3)만 허용한다 (RD-18 §6.4)."""
+    """F11 지정 대상 순차 효과: 승인 형태 13종(ELE 6 + BEA 3 + HOL 4)만 허용한다 (RD-18 §6.4·§6.8)."""
     official_amounts = OFFICIAL_SEQUENCE_AMOUNTS.get(row.get("id"))
+    exact_when = OFFICIAL_SEQUENCE_WHEN_EXACT.get(row.get("id"))
     if len(branches) != 1:
         yield "branches", "승인된 배타 분기 구성과 일치하지 않습니다."
     for i, branch in enumerate(branches):
@@ -736,8 +834,12 @@ def validate_sequence_family(row, branches):
         if shape is None:
             yield path + ".steps", "승인된 순차 효과 형태와 일치하지 않습니다."
             continue
-        when, limit, fields, after, duration = shape
-        if branch.get("when") != when:
+        allowed_whens, limit, fields, after, duration = shape
+        when_val = branch.get("when")
+        if exact_when is not None:
+            if when_val != exact_when:
+                yield path + ".when", "분기 조건이 잘못되었습니다."
+        elif when_val not in allowed_whens:
             yield path + ".when", "분기 조건이 잘못되었습니다."
         if (limit is None and "limit" in branch) or branch.get("limit") != limit:
             yield path + ".limit", "분기 적용 한도가 잘못되었습니다."
@@ -751,6 +853,151 @@ def validate_sequence_family(row, branches):
                     yield f"{step_path}.amount", f"공식 수치 {official_amounts[j]}와 다릅니다 (RD-15 R3-D)."
             if step.keys() != expected:
                 yield step_path, "연산별 필수·금지 필드가 일치하지 않습니다."
+
+
+def validate_multi_heal_family(branches):
+    """RD-18 §6.8 F19: 다중 대상 회복(SelectedHealableAllies, HK03) 패밀리 (D-2·FIX-03)."""
+    if len(branches) != 1:
+        yield "branches", "분기 1개가 필요합니다."
+    for i, branch in enumerate(branches):
+        path = f"branches[{i}]"
+        if branch.keys() - {"target", "when", "minTargets", "maxTargets", "steps"}:
+            yield path, "분기 객체 또는 필드가 잘못되었습니다."
+            continue
+        if branch.get("when") != {}:
+            yield path + ".when", "분기 조건이 잘못되었습니다."
+        if type(branch.get("minTargets")) is not int or branch["minTargets"] != 1:
+            yield path + ".minTargets", "F19 minTargets는 정수 1이어야 합니다 (RD-18 §6.8)."
+        if type(branch.get("maxTargets")) is not int or branch["maxTargets"] != 2:
+            yield path + ".maxTargets", "F19 maxTargets는 정수 2여야 합니다 (RD-18 §6.8)."
+        steps = branch.get("steps")
+        if not isinstance(steps, list) or len(steps) != 1:
+            yield path + ".steps", "단계 1개가 필요합니다."
+            continue
+        step, step_path = steps[0], path + ".steps[0]"
+        if not isinstance(step, dict):
+            yield step_path, "단계 객체가 필요합니다."
+            continue
+        if step.get("op") != "Heal":
+            yield step_path + ".op", "승인된 단계 연산이 필요합니다."
+            continue
+        if not positive_int(step.get("amount")):
+            yield step_path + ".amount", "양의 32비트 정수가 필요합니다."
+        if step.keys() != {"op", "amount"}:
+            yield step_path, "연산별 필수·금지 필드가 일치하지 않습니다."
+
+
+def validate_revive_family(branches):
+    """RD-18 §6.8 F20: 부활(SelectedReviveCandidate, RK01~04) 패밀리 (D-3·FIX-04)."""
+    if len(branches) != 1:
+        yield "branches", "분기 1개가 필요합니다."
+    for i, branch in enumerate(branches):
+        path = f"branches[{i}]"
+        if branch.keys() - {"target", "when", "steps"}:
+            yield path, "분기 객체 또는 필드가 잘못되었습니다."
+            continue
+        if branch.get("when") != {}:
+            yield path + ".when", "분기 조건이 잘못되었습니다."
+        steps = branch.get("steps")
+        if not isinstance(steps, list) or len(steps) != 1:
+            yield path + ".steps", "단계 1개가 필요합니다."
+            continue
+        step, step_path = steps[0], path + ".steps[0]"
+        if not isinstance(step, dict):
+            yield step_path, "단계 객체가 필요합니다."
+            continue
+        if step.get("op") != "Revive":
+            yield step_path + ".op", "승인된 단계 연산이 필요합니다."
+            continue
+        cf = step.get("candidateFilter")
+        if cf not in F20_CANDIDATE_FILTERS:
+            yield step_path + ".candidateFilter", "승인된 candidateFilter가 필요합니다 (RD-18 §6.8)."
+        if cf == "OriginalCostAtMost":
+            mc = step.get("maxCost")
+            if type(mc) is not int or mc < 0 or mc > 2147483647:
+                yield step_path + ".maxCost", "OriginalCostAtMost는 0 이상 정수 maxCost가 필요합니다 (RD-18 §6.8)."
+        elif "maxCost" in step:
+            yield step_path + ".maxCost", "maxCost는 OriginalCostAtMost 전용 필드입니다 (RD-18 §6.8)."
+        if "onRevived" in step:
+            follow = step.get("onRevived")
+            if (not isinstance(follow, list) or len(follow) != 1 or not isinstance(follow[0], dict)
+                    or follow[0].keys() != {"op", "amount"} or follow[0].get("op") != "Shield"
+                    or not positive_int(follow[0].get("amount"))):
+                yield step_path + ".onRevived", "onRevived는 부활한 결과 개체에만 적용하는 Shield 단계 1개가 필요합니다 (RD-18 §6.8)."
+        allowed_step_keys = {"op", "candidateFilter"} | ({"maxCost"} if "maxCost" in step else set()) | (
+            {"onRevived"} if "onRevived" in step else set()
+        )
+        if step.keys() - allowed_step_keys:
+            yield step_path, "연산별 필수·금지 필드가 일치하지 않습니다."
+
+
+def hol_card_contract_errors(rec_id: str, row: dict):
+    """RD-15 R3-E · RD-18 §6.8 (IMP-039D FIX-05): 공식 HOL 카드 34종 고정 검증."""
+    if not rec_id.startswith("RD15_C_HOL_") or rec_id in START_DECK_CARDS:
+        return
+    spec = OFFICIAL_HOL_CARDS.get(rec_id)
+    if spec is None:
+        yield "id", f"공식 HOL 카드 34종에 등록되지 않은 ID입니다 (RD-18 §6.8)."
+        return
+    exp_name, exp_kind, exp_cost, exp_ref, exp_exhaust = spec
+    if row.get("displayName") != exp_name:
+        yield "displayName", f"공식 HOL 카드 '{rec_id}'의 displayName은 '{exp_name}'여야 합니다."
+    if row.get("kind") != exp_kind:
+        yield "kind", f"공식 HOL 카드 '{rec_id}'의 kind는 '{exp_kind}'여야 합니다."
+    if row.get("classId") != "CLASS.HOL":
+        yield "classId", f"공식 HOL 카드 '{rec_id}'의 classId는 'CLASS.HOL'이어야 합니다."
+    if type(row.get("cost")) is not int or row.get("cost") != exp_cost:
+        yield "cost", f"공식 HOL 카드 '{rec_id}'의 cost는 {exp_cost}여야 합니다."
+    if exp_kind == "Monster":
+        if row.get("monsterId") != exp_ref:
+            yield "monsterId", f"공식 HOL 카드 '{rec_id}'의 monsterId는 '{exp_ref}'여야 합니다."
+        allowed = {"id", "displayName", "kind", "classId", "cost", "monsterId", "exhaust", "poolId"}
+    else:
+        if row.get("effectId") != exp_ref:
+            yield "effectId", f"공식 HOL 카드 '{rec_id}'의 effectId는 '{exp_ref}'여야 합니다."
+        allowed = {"id", "displayName", "kind", "classId", "cost", "effectId", "exhaust", "poolId"}
+    if exp_exhaust:
+        if row.get("exhaust") is not True:
+            yield "exhaust", f"공식 HOL 카드 '{rec_id}'는 exhaust: true가 필수입니다 (RD-15 R3-E, FIX-05)."
+    elif "exhaust" in row:
+        yield "exhaust", f"공식 HOL 카드 '{rec_id}'는 Exhaust가 금지된 카드입니다 (RD-15 R3-E, FIX-05)."
+    for extra in sorted(row.keys() - allowed):
+        yield extra, f"공식 HOL 카드 '{rec_id}'에 승인되지 않은 필드 '{extra}'입니다 (RD-18 §6.8)."
+
+
+def hol_effect_contract_errors(rec_id: str, row: dict):
+    """RD-15 R3-E · RD-18 §6.8 (IMP-039D FIX-01~04): 공식 HOL 효과 16종 고정 검증."""
+    if not rec_id.startswith("EFF.HOL.") or rec_id in START_SKILL_EFFECTS:
+        return
+    if rec_id in OFFICIAL_HOL_SINGLE_EFFECTS:
+        exp_kind, exp_amt, exp_scope, exp_filter = OFFICIAL_HOL_SINGLE_EFFECTS[rec_id]
+        if row.get("kind") != exp_kind:
+            yield "kind", f"공식 HOL 효과 '{rec_id}'의 kind는 '{exp_kind}'여야 합니다 (RD-18 §6.8)."
+        if row.get("applicationMode") != "Grant":
+            yield "applicationMode", f"공식 HOL 효과 '{rec_id}'의 applicationMode는 'Grant'여야 합니다."
+        if type(row.get("amount")) is not int or row.get("amount") != exp_amt:
+            yield "amount", f"공식 HOL 효과 '{rec_id}'의 amount는 {exp_amt}여야 합니다."
+        if row.get("triggerEvent") != "CardPlayConfirmed":
+            yield "triggerEvent", f"공식 HOL 효과 '{rec_id}'의 triggerEvent는 'CardPlayConfirmed'여야 합니다."
+        if row.get("targetScope") != exp_scope:
+            yield "targetScope", f"공식 HOL 효과 '{rec_id}'의 targetScope는 '{exp_scope}'여야 합니다."
+        allowed = {"id", "displayName", "kind", "applicationMode", "amount", "triggerEvent", "targetScope"}
+        if exp_filter is not None:
+            allowed.add("sourceFilter")
+            if row.get("sourceFilter") != exp_filter:
+                yield "sourceFilter", f"공식 HOL 효과 '{rec_id}'의 sourceFilter는 '{exp_filter}'여야 합니다."
+        for extra in sorted(row.keys() - allowed):
+            yield extra, f"공식 HOL 효과 '{rec_id}'에 승인되지 않은 필드 '{extra}'입니다 (RD-18 §6.8)."
+        return
+    if rec_id in OFFICIAL_HOL_COMPOSITE_EFFECTS:
+        if row.get("kind") != "Composite":
+            yield "kind", f"공식 HOL 효과 '{rec_id}'는 Composite여야 합니다 (RD-18 §6.8)."
+            return
+        expected_branches = OFFICIAL_HOL_COMPOSITE_EFFECTS[rec_id]
+        if json.dumps(row.get("branches"), sort_keys=True, ensure_ascii=False) != json.dumps(expected_branches, sort_keys=True, ensure_ascii=False):
+            yield "branches", f"공식 HOL 효과 '{rec_id}'의 branches가 승인된 공식 계약과 일치하지 않습니다 (RD-15 R3-E, RD-18 §6.8)."
+        return
+    yield "id", f"공식 HOL 효과 16종에 등록되지 않은 ID입니다 (RD-18 §6.8)."
 
 
 def validate_bea_skill_family(row, branches):
@@ -900,6 +1147,12 @@ def validate_composite(row):
         return
     if family == "F17":
         yield from validate_round_ally_evolution_family(row, branches)
+        return
+    if family == "F19":
+        yield from validate_multi_heal_family(branches)
+        return
+    if family == "F20":
+        yield from validate_revive_family(branches)
         return
     if family in ELE_SINGLE_STEP_FAMILIES:
         yield from validate_single_step_family(family, row, branches)
@@ -1237,6 +1490,9 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
         # RD-18 §6.7 (IMP-040C FIX-01·03·05): 공식 BEA 몬스터 특성 형태와 공유 키 (복합 효과 포함)
         for field, message in bea_effect_contract_errors(rec_id, row):
             errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
+        # RD-18 §6.8 (IMP-039D FIX-01~04): 공식 HOL 효과 16종 고정 검증 (단일·복합 포함)
+        for field, message in hol_effect_contract_errors(rec_id, row):
+            errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
         if kind == "Composite" or "branches" in row or rec_id in OFFICIAL_BEA_SHAPES:
             for field, message in validate_composite(row):
                 errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
@@ -1260,6 +1516,8 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
         for meta_field in ("triggerEvent", "targetScope", "sourceFilter"):
             if meta_field in row and (not isinstance(row[meta_field], str) or not row[meta_field].strip()):
                 errors.append(f"{dom}/EffectDef/{rec_id}.{meta_field}: 비어 있지 않은 문자열이어야 합니다.")
+        if row.get("targetScope") == "SelectedHealableAlly" and kind != "Heal":
+            errors.append(f"{dom}/EffectDef/{rec_id}.targetScope: SelectedHealableAlly는 Heal 전용 대상입니다 (RD-18 §6.8).")
         if kind == "IncomingFlatReduction" and "minFinalDamage" not in row:
             errors.append(f"{dom}/EffectDef/{rec_id}.minFinalDamage: IncomingFlatReduction은 minFinalDamage >= 1 필수.")
         # RD-18 §6.3 SCHEMA-04·03: 희생 수 비례 피해와 개체당 전투 상한의 형식 (위치 규칙은 validate_monster_traits)
@@ -1391,6 +1649,8 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
 
     # CardDef 참조 검증 (RD-18 §16.2). classId·effectId는 동일 도메인, monsterId는 등록된 타 도메인 보류.
     for rec_id, (dom, row) in table_rows.get("CardDef", {}).items():
+        for field, message in hol_card_contract_errors(rec_id, row):
+            errors.append(f"{dom}/CardDef/{rec_id}.{field}: {message}")
         if "classId" in row:
             class_id = row.get("classId")
             if not isinstance(class_id, str) or not class_id.strip():
@@ -1524,13 +1784,17 @@ CLASS_POOL_RE = re.compile(r"^POOL\.(CLASS|TOP)\.(NEC|ELE|BEA|HOL)$")
 # RD-08 §4.1 ClassAbilityRules와 같은 전용 능력 권한 (PM-CHECK-01).
 # RD-18 §6.4: F10 Fuse 단계는 융합(ELE·NEU) 권한이다 (FIX-05).
 ABILITY_CLASSES = {
-    "CombatHeal": ("CLASS.HOL", "CLASS.NEU"), "Evolution": ("CLASS.BEA", "CLASS.NEU"), "Fusion": ("CLASS.ELE", "CLASS.NEU"),
+    "CombatHeal": ("CLASS.HOL", "CLASS.NEU"),
+    "Evolution": ("CLASS.BEA", "CLASS.NEU"),
+    "Fusion": ("CLASS.ELE", "CLASS.NEU"),
+    "Revive": ("CLASS.HOL",),
 }
 STEP_ABILITIES = {
     "Heal": "CombatHeal",
     "ActivateEvolution": "Evolution",
     "AdvanceEvolutionProgress": "Evolution",
     "Fuse": "Fusion",
+    "Revive": "Revive",
 }
 
 

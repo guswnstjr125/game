@@ -600,6 +600,8 @@ namespace DarkLegion.Core
 
             // RD-18 §6.7 (IMP-040C FIX-01·03·05): 공식 BEA 몬스터 특성 형태와 공유 키 (복합 효과 포함)
             MonsterTraitSchema.ValidateBeaEffectContract(id, row, errors);
+            // RD-18 §6.8 (IMP-039D D-1·FIX-01~04): SelectedHealableAlly Heal 전용 검사 및 공식 HOL 효과 16종 고정 검증
+            CompositeEffectSchema.ValidateOfficialHolEffectContract(id, row, errors);
             foreach (var reference in CompositeEffectSchema.Validate(id, row, errors))
             {
                 CheckReference(domain, SchemaTableNames.EffectDef, id, reference.field, reference.id, reference.kind,
@@ -1032,6 +1034,7 @@ namespace DarkLegion.Core
                 var row = kv.Value.row;
                 string classId = row.TryGetRaw("classId", out object rawClass) ? rawClass as string : null;
                 CompositeEffectSchema.ValidateRequiredCardExhaust(id, row, errors);
+                CompositeEffectSchema.ValidateOfficialHolCardContract(id, row, errors);
                 var fields = CardEffectFields(row);
                 bool leadsWithSacrifice = fields.Count > 0 && fields[0].id == "Sacrifice";
                 int sacrifices = fields.Count(f => f.id == "Sacrifice");
