@@ -11,7 +11,7 @@ namespace DarkLegion.Tests.EditMode
     /// 등장 순서대로 개체별 Main으로 처리한다. 같은 개체·카드·슬롯을 유지한 채 정의만 바꾼다.
     /// 공식 진화 단계·경로(RD-15)는 아직 제품 데이터가 아니므로 테스트 전용 정의와 경로를 쓴다.
     /// </summary>
-    [Category("IMP-025B")]
+    [Category("IMP_025B")]
     public class Imp025bBeaEvolutionContractTests
     {
         private const string Cub = "BEA_T_CUB";       // 2라운드 → Beast

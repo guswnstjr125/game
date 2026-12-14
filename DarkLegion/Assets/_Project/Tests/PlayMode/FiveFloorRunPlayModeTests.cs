@@ -108,19 +108,30 @@ namespace DarkLegion.Tests.PlayMode
             deck.Draw(1);
             ctx.Player.CurrentCrystal = 3;
             var open = view.GetType().GetMethod("OpenRevivePicker", flags);
-            int added = 0;
+            var fallen = new System.Collections.Generic.List<RuntimeMonster>();
             foreach (int count in new[] { 0, 1, 6, 7, 10 })
             {
-                while (added < count)
+                while (fallen.Count < count)
                 {
-                    var card = new RuntimeCard(deck.NextInstanceId(), "NEU_MON_003", 1);
-                    deck.PlaceOnTop(new[] { card });
-                    deck.Draw(1);
-                    deck.DiscardFromHand(card);
-                    var corpse = new RuntimeMonster("QA-" + added++, card.CardId, 11, 1, 0, card);
-                    typeof(RuntimeUnit).GetMethod("MarkDead", flags).Invoke(corpse, null);
-                    ctx.Graveyard.Add(corpse);
+                    var card = ctx.Cards.Get("NEU_MON_003").CreateCard(deck.NextInstanceId(), false);
+                    Assert.IsTrue(deck.AddToHand(card));
+                    ctx.Player.CurrentCrystal += card.Cost;
+                    Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(card, null, SlotPosition.Front));
+                    var ally = ctx.Allies.Single(a => ReferenceEquals(a.SourceCard, card));
+                    Assert.IsTrue(ally.EntityId.HasValue);
+                    ctx.ExecuteJudgment(new JudgmentInputRecord("RevivePickerFixtureDamage", ally.EntityId),
+                        c => c.Queue.EnqueueMain(new DamageAction
+                        {
+                            Source = c.Player,
+                            Target = ally,
+                            BaseDamage = 999,
+                            IgnoreDefense = true,
+                            IgnoreShield = true
+                        }), JudgmentInputKind.System);
+                    Assert.IsTrue(ctx.CanReviveAlly(ally));
+                    fallen.Add(ally);
                 }
+                CollectionAssert.AreEqual(fallen.Select(a => a.SourceCard).ToArray(), ctx.ReviveCandidates());
                 open.Invoke(view, new object[] { prayer.InstanceId });
                 yield return null;
                 var scroll = UnityEngine.Object.FindObjectsByType<ScrollRect>(FindObjectsSortMode.None)
@@ -142,22 +153,46 @@ namespace DarkLegion.Tests.PlayMode
                 var last = scroll.content.GetChild(count - 1).GetComponent<Button>();
                 StringAssert.Contains("최대 HP 11", TextOf(last));
                 StringAssert.Contains("부활 HP 6", TextOf(last));
-                if (count >= 9)
+                var target = fallen[count - 1];
+                Assert.AreEqual("ReviveTarget_" + target.SourceCard.InstanceId, last.name);
+                var alliesBefore = ctx.Allies.ToArray();
+                var handBefore = deck.Hand.ToArray();
+                var discardBefore = deck.DiscardPile.ToArray();
+                var exhaustBefore = deck.ExhaustPile.ToArray();
+                var graveyardBefore = ctx.Graveyard.ToArray();
+                cancel.onClick.Invoke();
+                yield return null;
+                Assert.IsNull(Named("Cancel"));
+                Assert.AreEqual(3, ctx.Player.CurrentCrystal);
+                CollectionAssert.AreEqual(alliesBefore, ctx.Allies);
+                CollectionAssert.AreEqual(handBefore, deck.Hand);
+                CollectionAssert.AreEqual(discardBefore, deck.DiscardPile);
+                CollectionAssert.AreEqual(exhaustBefore, deck.ExhaustPile);
+                CollectionAssert.AreEqual(graveyardBefore, ctx.Graveyard);
+                CollectionAssert.AreEqual(fallen.Select(a => a.SourceCard).ToArray(), ctx.ReviveCandidates());
+
+                if (count == 10)
                 {
+                    open.Invoke(view, new object[] { prayer.InstanceId });
+                    yield return null;
+                    scroll = UnityEngine.Object.FindObjectsByType<ScrollRect>(FindObjectsSortMode.None)
+                        .Single(x => x.name == "ReviveTargets");
+                    last = scroll.content.GetChild(count - 1).GetComponent<Button>();
+                    Assert.AreEqual("ReviveTarget_" + target.SourceCard.InstanceId, last.name);
                     scroll.verticalNormalizedPosition = 0;
                     yield return null;
                     var pos = scroll.viewport.InverseTransformPoint(last.transform.position);
                     Assert.IsTrue(scroll.viewport.rect.Contains(new Vector2(pos.x, pos.y)));
                     last.onClick.Invoke();
-                    Assert.AreEqual(6, ctx.Allies.Single(a => a.UnitId == "QA-9").CurrentHP);
+                    var revived = ctx.Allies.Single(a => ReferenceEquals(a.SourceCard, target.SourceCard));
+                    Assert.AreNotSame(target, revived);
+                    Assert.IsTrue(revived.EntityId.HasValue);
+                    Assert.AreNotEqual(target.EntityId, revived.EntityId);
+                    Assert.IsTrue(ctx.Field.PositionOf(revived).HasValue);
+                    Assert.AreEqual(CardZone.OnField, target.SourceCard.Zone);
+                    Assert.AreEqual(11, revived.CurrentHP);
                     Assert.AreEqual(2, ctx.Player.CurrentCrystal);
                     CollectionAssert.Contains(deck.ExhaustPile, prayer);
-                }
-                else
-                {
-                    cancel.onClick.Invoke();
-                    Assert.AreEqual(3, ctx.Player.CurrentCrystal);
-                    CollectionAssert.Contains(deck.Hand, prayer);
                 }
                 yield return null;
             }

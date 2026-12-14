@@ -10,7 +10,7 @@ namespace DarkLegion.Tests.EditMode
     /// IMP-033B 런 통계·시간·결과 스냅샷 (`RD-13` §4·§5 S01·§6·§6.1 U13-7/PM-03·§6.2 U13-8, `RD-20` 결과 표시 항목).
     /// 종료 정산·영수증(IMP-033A), 해금·업적(IMP-034A/B), 저장·복원(IMP-045A/047/049A), UI(IMP-067/068)는 범위 밖이다.
     /// </summary>
-    [Category("IMP-033B")]
+    [Category("IMP_033B")]
     public class Imp033bRunStatisticsContractTests
     {
         private GameDataLoadResult _data;

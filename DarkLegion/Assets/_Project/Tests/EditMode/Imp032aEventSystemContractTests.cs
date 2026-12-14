@@ -10,7 +10,7 @@ namespace DarkLegion.Tests.EditMode
     /// IMP-032A (#181) 공식 이벤트 8종 Core 계약.
     /// RD-12 §7~§9, RD-21 §21 T21-13·T21-14·T21-15 담당 범위.
     /// </summary>
-    [Category("IMP-032A")]
+    [Category("IMP_032A")]
     public class Imp032aEventSystemContractTests
     {
         private GameDataLoadResult _data;

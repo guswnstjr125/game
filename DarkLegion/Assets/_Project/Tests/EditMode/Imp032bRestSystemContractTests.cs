@@ -11,7 +11,7 @@ namespace DarkLegion.Tests.EditMode
     /// (`RD-11` §§4~5 U11-5~7·U11-9~10·PM-01~03, `RD-10` B01~B04·D01~D04, `IMP-026B`, `IMP-029B`).
     /// CHECK-01 ~ CHECK-06 및 필수 검증 항목을 검증한다.
     /// </summary>
-    [Category("IMP-032B")]
+    [Category("IMP_032B")]
     public class Imp032bRestSystemContractTests
     {
         private GameDataLoadResult _data;

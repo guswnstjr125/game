@@ -143,26 +143,27 @@ namespace DarkLegion.Tests.PlayMode
             Assert.AreEqual(3, Snap.Crystal);
             Assert.AreEqual(4, Snap.Hand.Length);
             Assert.IsTrue(Snap.Allies.Single(a => a.Position == slot).Occupied);
-            Assert.AreEqual(2, Snap.TutorialStep);
-
-            // 2단계: 영혼 추출 → 파편 희생 (Crystal 3 + 2 = 5)
-            yield return ClickHand(Snap.HighlightCardId);
-            yield return ClickAlly(slot);
-            Assert.AreEqual(3, Snap.Crystal);
-            yield return ClickAlly(slot);
-            yield return ClickButton("희생");
-            yield return ClickButton("확인");
-            Assert.AreEqual(5, Snap.Crystal);
             Assert.AreEqual(3, Snap.TutorialStep);
+            var shardUnit = Snap.Allies.Single(a => a.Position == slot);
 
-            // 3단계: 뼈 병사와 구울 (각 비용 1, 나머지 Crystal 3)
-            var empty = Snap.Allies.Where(a => !a.Occupied).Select(a => a.Position).ToArray();
-            yield return ClickHand(Snap.HighlightCardId);
-            yield return ClickAlly(empty[0]);
-            yield return ClickHand(Snap.HighlightCardId2 ?? Snap.Hand.First(c => c.Type == CardType.Monster).CardId);
-            yield return ClickAlly(empty[1]);
+            yield return ClickAlly(slot);
+            Assert.IsFalse(Session.Allows(BattleScreenInput.Sacrifice));
+            Assert.IsFalse(Session.TrySacrifice(shardUnit.UnitId));
+            Assert.AreEqual(shardUnit.UnitId, Snap.Allies.Single(a => a.Position == slot).UnitId);
             Assert.AreEqual(3, Snap.Crystal);
-            Assert.AreEqual(2, Snap.Allies.Count(a => a.Occupied));
+
+            var empty = Snap.Allies.Where(a => !a.Occupied).Select(a => a.Position).ToArray();
+            Assert.AreEqual("NEC_MON_001", Snap.HighlightCardId);
+            Assert.AreEqual("NEC_MON_002", Snap.HighlightCardId2);
+            yield return ClickHand("NEC_MON_001");
+            yield return ClickAlly(empty[0]);
+            Assert.AreEqual(2, Snap.Crystal);
+            Assert.AreEqual(3, Snap.TutorialStep);
+            yield return ClickHand("NEC_MON_002");
+            yield return ClickAlly(empty[1]);
+            Assert.AreEqual(1, Snap.Crystal);
+            Assert.AreEqual(3, Snap.Allies.Count(a => a.Occupied));
+            Assert.AreEqual(shardUnit.UnitId, Snap.Allies.Single(a => a.Position == slot).UnitId);
             Assert.AreEqual(0, Snap.TutorialStep, "1턴의 안내 3단계가 끝나면 입력 잠금이 풀립니다");
             Assert.IsTrue(Snap.EndTurnEnabled);
 

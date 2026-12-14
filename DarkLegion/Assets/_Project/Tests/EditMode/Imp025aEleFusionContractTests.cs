@@ -11,7 +11,7 @@ namespace DarkLegion.Tests.EditMode
     /// 만석 손패 융합은 전투 생성 결과 카드를 손패에 넣는다. 재료 이탈은 사망·희생이 아니다 (F08).
     /// 공식 레시피·융합 카드(RD-15)는 아직 제품 데이터가 아니므로 테스트 전용 정의와 레시피를 쓴다.
     /// </summary>
-    [Category("IMP-025A")]
+    [Category("IMP_025A")]
     public class Imp025aEleFusionContractTests
     {
         private const string FuseCard = "ELE_TEST_FUSE";

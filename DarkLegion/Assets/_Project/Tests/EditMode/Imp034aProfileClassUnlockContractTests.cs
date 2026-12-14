@@ -10,7 +10,7 @@ namespace DarkLegion.Tests.EditMode
     /// IMP-034A (#185) 프로필·클래스 해금 계약 (RP-06-F50·F91·F92·F98·F110, `RD-13` §2 C01~C03·§3 D02·§5 S02·§7 U13-5, `RD-19` §4·§7 SAVE-P2).
     /// 업적 평가는 IMP-034B, 실제 파일 저장·복구는 IMP-048 책임이다.
     /// </summary>
-    [Category("IMP-034A")]
+    [Category("IMP_034A")]
     public class Imp034aProfileClassUnlockContractTests
     {
         private GameDataLoadResult _data;

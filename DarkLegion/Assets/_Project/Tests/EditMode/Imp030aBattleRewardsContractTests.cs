@@ -11,7 +11,7 @@ namespace DarkLegion.Tests.EditMode
     /// (`RP-06` F68~76·F87·F113, `RP-02` F31, `RD-07` Y06, `RD-11` P03·F01~F03, `RD-12` §§2~5 R01~R03·A-08·S01~S02·L01~L03).
     /// CHECK-01 ~ CHECK-05 전 항목을 검증한다.
     /// </summary>
-    [Category("IMP-030A")]
+    [Category("IMP_030A")]
     public class Imp030aBattleRewardsContractTests
     {
         private RelicCatalog _relics;

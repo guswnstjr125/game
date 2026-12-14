@@ -6,7 +6,7 @@ using NUnit.Framework;
 namespace DarkLegion.Tests.EditMode
 {
     /// <summary>IMP-032A PM-CHECK-01~04, 06~07 재현. 기존 24개 계약 테스트는 유지한다.</summary>
-    [Category("IMP-032A")]
+    [Category("IMP_032A")]
     public class Imp032aPmCheckTests
     {
         private GameDataLoadResult _data;

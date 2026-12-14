@@ -11,7 +11,7 @@ namespace DarkLegion.Tests.EditMode
     /// (`RP-06` F77·F84~90, `RD-10` B01~03·D02~04, `RD-11` §§4·6·7 P01~P03·F01~F03·U11-8~9).
     /// 검증 그룹 G01~G06 및 기존 호환(2층 런·IMP-029A 맵·IMP-030B 유물 소유권)을 검증한다.
     /// </summary>
-    [Category("IMP-029B")]
+    [Category("IMP_029B")]
     public class Imp029bNodeFloorProgressionContractTests
     {
         private GameDataLoadResult _data;

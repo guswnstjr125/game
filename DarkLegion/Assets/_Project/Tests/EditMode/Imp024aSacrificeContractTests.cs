@@ -9,7 +9,7 @@ namespace DarkLegion.Tests.EditMode
     /// IMP-024A NEC 희생 및 사망 효과 계약 (`RD-08` §5·§6·§13, T8-01·02·03·04·06·07·08·09·10·12·13·14·20·41).
     /// 희생은 카드 사용 JU 안의 희생 Main으로만 일어나며(RD08-S01), 공통 희생 Crystal은 없다(RD08-D06).
     /// </summary>
-    [Category("IMP-024A")]
+    [Category("IMP_024A")]
     public class Imp024aSacrificeContractTests
     {
         private const string RequiredSacrificeMonster = "NEC_TEST_SAC_MON";

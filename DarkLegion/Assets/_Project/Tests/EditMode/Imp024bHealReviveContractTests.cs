@@ -10,7 +10,7 @@ namespace DarkLegion.Tests.EditMode
     /// 회복은 최대 HP 상한과 요청·실제·초과량을 남기고(RD08-H05), 사망 확정 대상은 되살리지 않는다(H06·H07).
     /// 부활은 버린 더미의 사망 표식 카드를 골라(V02·V03) 같은 카드의 새 개체를 최대 HP로 놓는다(Z01·Z03·Z04).
     /// </summary>
-    [Category("IMP-024B")]
+    [Category("IMP_024B")]
     public class Imp024bHealReviveContractTests
     {
         private const string ExhaustMonster = "NEC_TEST_EXHAUST_MON";

@@ -14,7 +14,7 @@ namespace DarkLegion.Tests.EditMode
     /// 기대값은 RD-18 부록 §1·§2(ID·이름·비용·참조·획득 풀)와 RD-15 R3-B(효과 수치)에서 가져온다.
     /// 거부 사례 표는 tools/test_check_catalog_staging_nec.py와 같다 (C#·Python 검증 결과 일치).
     /// </summary>
-    [Category("IMP-039A")]
+    [Category("IMP_039A")]
     public class Imp039aNecCardDataContractTests
     {
         private static readonly string[] SacrificeCards = { "GK01", "GK03", "GK04", "GK05", "GK06", "GK07" };
