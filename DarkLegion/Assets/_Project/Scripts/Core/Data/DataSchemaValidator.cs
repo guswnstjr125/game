@@ -158,13 +158,16 @@ namespace DarkLegion.Core
             ValidateFloorEffectDefs(indexedTables[SchemaTableNames.FloorEffectDef], staticIndex, globalIdKinds, errors);
             ValidateAllyMonsterDefs(indexedTables[SchemaTableNames.AllyMonsterDef], indexedTables[SchemaTableNames.ClassDef], tableKinds[SchemaTableNames.EffectDef], staticIndex, globalIdKinds, errors);
             ValidateCardDefs(indexedTables[SchemaTableNames.CardDef], tableKinds[SchemaTableNames.CardDef], indexedTables[SchemaTableNames.ClassDef], tableKinds[SchemaTableNames.EffectDef], indexedTables[SchemaTableNames.EffectDef], staticIndex, globalIdKinds, errors, warnings);
-            // RD-18 §6.4 FIX-05: F10~F13 효과는 스킬 카드의 effectId 단독으로만 참조한다.
-            foreach (string table in new[] { SchemaTableNames.CardDef, SchemaTableNames.AllyMonsterDef })
+            // RD-18 §6.2·§6.4·§6.6 FIX-06: 스킬 전용 복합 효과(F7·F10~F13·F16·F17)는 7개 효과 참조 테이블 전체에서 스킬 카드 effectId 단독만 허용한다.
+            foreach (string table in CompositeEffectSchema.AllEffectReferenceTables)
                 foreach (var kv in indexedTables[table])
                     CompositeEffectSchema.ValidateSkillOnlyReferences(table, kv.Key, kv.Value, indexedTables[SchemaTableNames.EffectDef], errors);
-            // RD-18 §6.2·§6.4 (IMP-039B PM-FIX-01): 클래스 카드 도메인 소유 효과는 같은 클래스 카드만 참조한다. staging과 같은 판정.
+            // RD-18 §6.2·§6.4·§6.6 (IMP-039B·039C): 클래스 카드 도메인 소유 효과는 같은 클래스 카드만 참조, 공식 Exhaust 필수 효과(GK01·GK08) 검사.
             foreach (var kv in indexedTables[SchemaTableNames.CardDef])
+            {
                 ValidateCardEffectOwnership(kv.Key, kv.Value, errors);
+                CompositeEffectSchema.ValidateRequiredCardExhaust(kv.Key, kv.Value, errors);
+            }
             ValidateEnemyDefs(indexedTables[SchemaTableNames.EnemyDef], tableKinds[SchemaTableNames.EnemyDef], staticIndex, globalIdKinds, errors);
             ValidateBossPatternDefs(indexedTables[SchemaTableNames.BossPatternDef], tableKinds[SchemaTableNames.EnemyDef], staticIndex, globalIdKinds, errors);
             ValidateEncounterDefs(indexedTables[SchemaTableNames.EncounterDef], tableKinds[SchemaTableNames.EncounterDef], staticIndex, globalIdKinds, errors);

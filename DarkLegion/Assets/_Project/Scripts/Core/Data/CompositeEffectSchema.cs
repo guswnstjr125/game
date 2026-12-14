@@ -28,6 +28,7 @@ namespace DarkLegion.Core
 
             if (row.Str("kind") != "Composite")
             {
+                if (OfficialBeaShapes.ContainsKey(id)) Error("kind", $"공식 BEA 효과 '{id}'는 Composite여야 합니다 (RD-15 R3-D, RD-18 §6.4·§6.6 PM-FIX-01).");
                 if (row.ContainsColumn("branches")) Error("branches", "Composite 전용 필드입니다.");
                 return refs;
             }
@@ -35,7 +36,7 @@ namespace DarkLegion.Core
             row.TryGetRaw("branches", out var raw);
             var branchList = raw as IReadOnlyList<object>;
             string family = branchList != null && branchList.Count > 0 ? ClassFamily(branchList) : null;
-            var rootFields = family == "F7" ? RootFields.Concat(LimitFields)
+            var rootFields = family == "F7" && !IsF7ExhaustLimitOmittedId(id) ? RootFields.Concat(LimitFields)
                 : MonsterFamilyRootFields.TryGetValue(family ?? "", out string[] monsterRoot) ? RootFields.Concat(monsterRoot) : RootFields;
             foreach (string field in row.Columns.Except(rootFields).OrderBy(f => f, StringComparer.Ordinal))
                 Error(field, "복합 효과 루트에서 허용되지 않는 필드입니다.");
@@ -46,6 +47,8 @@ namespace DarkLegion.Core
             }
             if (OfficialFusionRecipes.ContainsKey(id) && family != "F10")
                 Error("branches", "공식 융합 스킬은 F10 융합 레시피 선택이어야 합니다 (FIX-02).");
+            if (OfficialBeaShapes.TryGetValue(id, out var beaShape) && (family != beaShape.family || BeaShapeSignature(family, branches) != beaShape.signature))
+                Error("branches", $"공식 BEA 효과 '{id}'는 승인된 {beaShape.family} 형태({beaShape.signature})여야 합니다 (RD-15 R3-D, RD-18 §6.4·§6.6 PM-FIX-01).");
             if (IsMonsterFamily(family))
             {
                 ValidateMonsterFamily(id, family, row, branches, refs, Error);
@@ -53,17 +56,27 @@ namespace DarkLegion.Core
             }
             if (family == "F11")
             {
-                ValidateSequenceFamily(branches, refs, Error);
+                ValidateSequenceFamily(id, branches, refs, Error);
                 return refs;
             }
-            if (IsSkillFamily(family))
+            if (family == "F16")
+            {
+                ValidateBeaSkillFamily(id, branches, Error);
+                return refs;
+            }
+            if (family == "F17")
+            {
+                ValidateRoundAllyEvolutionFamily(id, branches, Error);
+                return refs;
+            }
+            if (IsEleSingleStepFamily(family))
             {
                 ValidateSingleStepFamily(id, family, branches, refs, Error);
                 return refs;
             }
             if (family != null)
             {
-                ValidateClassFamily(family, row, branches, refs, Error);
+                ValidateClassFamily(id, family, row, branches, refs, Error);
                 return refs;
             }
 
@@ -134,9 +147,68 @@ namespace DarkLegion.Core
             // RD-18 §6.5 (IMP-040B 사용자 A안 승인): 몬스터 특성 전용 F14 소환 순차 효과, F15 융합 결과 강화 묶음
             ["MonsterSummonSequence"] = "F14",
             ["FusionResultBundle"] = "F15",
+            // RD-18 §6.6 (IMP-039C 사용자 A안 승인): BEA 클래스 스킬 F16(진화 진행·진화 후 강화·진화 조건 피해), F17(라운드 진화 반응 드로우)
+            ["SelectedActiveIncompleteAlly"] = "F16",
+            ["SelectedEvolvedAlly"] = "F16",
+            ["SelectedEnemy"] = "F16",
+            ["RoundAllyEvolution"] = "F17",
         };
         private static readonly string[] LockedCounts = { "One", "TwoOrMore" };
         private static readonly string[] TokenSlots = { "FirstEmpty", "SacrificeReserved" };
+
+        // RD-15 R3-D·RD-18 §6.2·§6.4·§6.6 (IMP-039C PM-FIX-01): 공식 BEA 복합 효과 ID별 승인 패밀리와 형태 서명.
+        // 서명은 F11이면 (1단계 op/to/2단계 op/to), 그 밖에는 분기 target이다. 나머지 조건·한도·필드·수치는 각 패밀리 검사가 맡는다.
+        private static readonly Dictionary<string, (string family, string signature)> OfficialBeaShapes =
+            new Dictionary<string, (string, string)>(StringComparer.Ordinal)
+            {
+                ["EFF.BEA.GK08"] = ("F7", "SelectedDiscardCard"),
+                ["EFF.BEA.SK02"] = ("F11", "Shield/SelectedAlly/Draw/Player"),
+                ["EFF.BEA.SK08"] = ("F11", "MaxHpAdd/SelectedAlly/Shield/SelectedAlly"),
+                ["EFF.BEA.GK07"] = ("F11", "MaxHpAdd/SelectedEvolvableAlly/Shield/SelectedEvolvableAlly"),
+                ["EFF.BEA.GK01"] = ("F16", "SelectedActiveIncompleteAlly"),
+                ["EFF.BEA.GK03"] = ("F16", "SelectedEvolvedAlly"),
+                ["EFF.BEA.GK06"] = ("F16", "SelectedEnemy"),
+                ["EFF.BEA.GK04"] = ("F17", "RoundAllyEvolution"),
+            };
+
+        private static string BeaShapeSignature(string family, IReadOnlyList<object> branches)
+        {
+            if (!(branches[0] is IReadOnlyDictionary<string, object> branch)) return null;
+            if (family != "F11") return Value(branch, "target") as string;
+            if (!(Value(branch, "steps") is IReadOnlyList<object> steps) || steps.Count != 2) return null;
+            return string.Join("/", steps.Select(s => s is IReadOnlyDictionary<string, object> d ? $"{Value(d, "op")}/{Value(d, "to")}" : "?"));
+        }
+
+        // RD-18 §6.2·§6.6 (IMP-039C C1·FIX-01): 공식 F7 Exhaust 예외는 EFF.BEA.GK08 하나만 허용한다.
+        private static bool IsF7ExhaustLimitOmittedId(string effectId) =>
+            string.Equals(effectId, "EFF.BEA.GK08", StringComparison.Ordinal);
+
+        // RD-18 §6.2·§6.6 (IMP-039C FIX-01·FIX-03): Exhaust가 필수인 공식 BEA 스킬 효과.
+        private static readonly HashSet<string> ExhaustRequiredEffectIds = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "EFF.BEA.GK01", "EFF.BEA.GK08"
+        };
+
+        /// <summary>RD-18 §6.2·§6.6: CardDef.exhaust == true가 필수인 공식 효과(EFF.BEA.GK01, EFF.BEA.GK08)의 누락 여부를 검증한다.</summary>
+        internal static void ValidateRequiredCardExhaust(string cardId, DataRow cardRow, List<DataValidationError> errors)
+        {
+            if (cardRow == null) return;
+            var refs = new List<string>();
+            if (cardRow.TryGetRaw("effectId", out object single) && single is string eid) refs.Add(eid);
+            if (cardRow.TryGetRaw("effectIds", out object rawList) && rawList is IReadOnlyList<object> list)
+                foreach (object item in list)
+                    if (item is string s) refs.Add(s);
+            bool hasExhaust = cardRow.TryGetRaw("exhaust", out object rawExhaust) && rawExhaust is bool b && b;
+            foreach (string target in refs)
+            {
+                if (ExhaustRequiredEffectIds.Contains(target) && !hasExhaust)
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.CardDef, cardId, "exhaust",
+                        SchemaErrorKind.RuleInvariantViolation, target,
+                        $"효과 '{target}'를 참조하는 카드는 exhaust: true가 필수입니다 (RD-18 §6.2·§6.6)."));
+                }
+            }
+        }
 
         /// <summary>RD-18 §6.2 F8: 희생 예약 슬롯에 토큰을 만드는 복합 효과인지 (필수 희생 카드 전용, RD-08 R3-C).</summary>
         internal static bool UsesSacrificeReservedSlot(DataRow row)
@@ -167,7 +239,7 @@ namespace DarkLegion.Core
             {
                 string op = Value(obj, "op") as string;
                 if (op == "Heal") found.Add(ClassAbility.CombatHeal);
-                else if (op == "ActivateEvolution") found.Add(ClassAbility.Evolution);
+                else if (op == "ActivateEvolution" || op == "AdvanceEvolutionProgress") found.Add(ClassAbility.Evolution); // RD-18 §6.6 F16 (FIX-05)
                 else if (op == "Fuse") found.Add(ClassAbility.Fusion); // RD-18 §6.4 F10 (FIX-05)
                 foreach (var child in obj.Values) CollectStepAbilities(child, found);
             }
@@ -178,19 +250,32 @@ namespace DarkLegion.Core
         }
 
         /// <summary>
-        /// RD-18 §6.4 F10~F13 (IMP-039B): 스킬 카드의 effectId 단독으로만 참조하는 복합 효과인지 (FIX-05).
+        /// RD-18 §6.2·§6.4·§6.6 (IMP-039B·IMP-039C FIX-06): 스킬 카드의 effectId 단독으로만 참조하는 복합 효과인지.
+        /// F7, F10~F13, F16, F17이 대상이다.
         /// </summary>
         internal static bool IsSkillOnlyComposite(DataRow row)
         {
             if (row == null || row.Str("kind") != "Composite" || !row.TryGetRaw("branches", out var raw) ||
                 !(raw is IReadOnlyList<object> branches) || branches.Count == 0)
                 return false;
-            return IsSkillFamily(ClassFamily(branches));
+            return IsSkillOnlyFamily(ClassFamily(branches));
         }
 
+        /// <summary>RD-18 §6.6 FIX-06: 모든 공식 효과 참조 위치(7개 논리 테이블) 목록.</summary>
+        internal static readonly string[] AllEffectReferenceTables =
+        {
+            SchemaTableNames.CardDef,
+            SchemaTableNames.AllyMonsterDef,
+            SchemaTableNames.RelicDef,
+            SchemaTableNames.NodeBuffDef,
+            SchemaTableNames.FloorEffectDef,
+            SchemaTableNames.EnemyDef,
+            SchemaTableNames.BossPatternDef,
+        };
+
         /// <summary>
-        /// RD-18 §6.4 FIX-05: F10~F13 효과는 스킬 카드의 effectId 단독으로만 참조한다.
-        /// effectIds 결합(Sacrifice·Fusion HandlerId 포함), 몬스터 카드, 아군 몬스터 참조를 거부한다 (staging·전체 카탈로그 공통).
+        /// RD-18 §6.2·§6.4·§6.6 FIX-06: 스킬 전용 복합 효과(F7·F10~F13·F16·F17)는 스킬 카드의 effectId 단독으로만 참조한다.
+        /// CardDef.effectIds, 비스킬 CardDef, AllyMonsterDef, RelicDef, NodeBuffDef, FloorEffectDef, EnemyDef, BossPatternDef 참조를 모두 거부한다.
         /// </summary>
         internal static void ValidateSkillOnlyReferences(string table, string id, DataRow row,
             IReadOnlyDictionary<string, DataRow> effects, List<DataValidationError> errors)
@@ -205,7 +290,7 @@ namespace DarkLegion.Core
             {
                 if (effects.TryGetValue(target, out DataRow effect) && IsSkillOnlyComposite(effect) && !(soleSkill && field == "effectId"))
                     errors.Add(new DataValidationError(table, id, field, SchemaErrorKind.RuleInvariantViolation, target,
-                        $"ELE 스킬 복합 효과 '{target}'는 스킬 카드의 effectId 단독으로만 참조할 수 있습니다 (RD-18 §6.4)."));
+                        $"스킬 복합 효과 '{target}'는 스킬 카드의 effectId 단독으로만 참조할 수 있습니다 (RD-18 §6.2·§6.4·§6.6)."));
             }
         }
 
@@ -333,7 +418,10 @@ namespace DarkLegion.Core
             }
         }
 
-        private static bool IsSkillFamily(string family) => family == "F10" || family == "F11" || family == "F12" || family == "F13";
+        private static bool IsEleSingleStepFamily(string family) => family == "F10" || family == "F12" || family == "F13";
+
+        private static bool IsSkillOnlyFamily(string family) =>
+            family == "F7" || family == "F10" || family == "F11" || family == "F12" || family == "F13" || family == "F16" || family == "F17";
 
         // FIX-02: 공식 융합 스킬의 레시피 목록 (RD-15 R3-C 기믹 스킬, RD-18 부록 §6). 추가·누락·대체·순서 변경을 거부한다.
         private static readonly Dictionary<string, string[]> OfficialFusionRecipes = new Dictionary<string, string[]>(StringComparer.Ordinal)
@@ -347,11 +435,11 @@ namespace DarkLegion.Core
         private sealed class SequenceShape
         {
             public Dictionary<string, string> When;
-            public string Limit, After;
+            public string Limit, After, Duration;
             public string[] First, Second;
         }
 
-        // F11 승인 형태 6종: (1단계 op, to, 2단계 op, to) -> 분기 조건, 분기 한도, 단계별 필드 집합, 2단계 after
+        // F11 승인 형태 9종 (ELE 6종 + IMP-039C BEA 3종): (1단계 op, to, 2단계 op, to) -> 분기 조건, 분기 한도, 단계별 필드 집합, after, duration
         private static readonly Dictionary<(string, string, string, string), SequenceShape> SequenceShapes =
             new Dictionary<(string, string, string, string), SequenceShape>
             {
@@ -361,7 +449,7 @@ namespace DarkLegion.Core
                 },
                 [("AllyAtkAdd", "SelectedAlly", "ApplyStatus", "SelectedAlly")] = new SequenceShape
                 {
-                    Limit = "ActiveSameDefinition",
+                    Limit = "ActiveSameDefinition", Duration = "NextRoundEnd",
                     First = new[] { "op", "to", "amount", "duration" }, Second = new[] { "op", "to", "statusId", "amount" }
                 },
                 [("Damage", "SelectedEnemy", "Damage", "RemainingEnemyMonsters")] = new SequenceShape
@@ -383,7 +471,39 @@ namespace DarkLegion.Core
                     When = new Dictionary<string, string> { ["precondition"] = "LivingAllyFusionResult" }, After = "Survived",
                     First = new[] { "op", "to", "amount", "mode" }, Second = new[] { "op", "to", "statusId", "amount", "after" }
                 },
+                // RD-18 §6.4 (IMP-039C C2·FIX-02): BEA 순차 스킬 3종
+                [("Shield", "SelectedAlly", "Draw", "Player")] = new SequenceShape
+                {
+                    First = new[] { "op", "to", "amount" }, Second = new[] { "op", "to", "amount" }
+                },
+                [("MaxHpAdd", "SelectedAlly", "Shield", "SelectedAlly")] = new SequenceShape
+                {
+                    Limit = "OncePerEntity", Duration = Lifetime,
+                    First = new[] { "op", "to", "amount", "duration" }, Second = new[] { "op", "to", "amount" }
+                },
+                [("MaxHpAdd", "SelectedEvolvableAlly", "Shield", "SelectedEvolvableAlly")] = new SequenceShape
+                {
+                    Limit = "OncePerEntity", Duration = Lifetime,
+                    First = new[] { "op", "to", "amount", "duration" }, Second = new[] { "op", "to", "amount" }
+                },
             };
+
+        // RD-15 R3-D 공식 BEA F11 수치 대조
+        private static readonly Dictionary<string, long[]> OfficialSequenceAmounts = new Dictionary<string, long[]>(StringComparer.Ordinal)
+        {
+            ["EFF.BEA.SK02"] = new long[] { 2, 1 },
+            ["EFF.BEA.SK08"] = new long[] { 2, 3 },
+            ["EFF.BEA.GK07"] = new long[] { 3, 3 },
+        };
+
+        // RD-15 R3-D 공식 BEA F16·F17 수치 대조
+        private static readonly Dictionary<string, long> OfficialBeaSingleAmounts = new Dictionary<string, long>(StringComparer.Ordinal)
+        {
+            ["EFF.BEA.GK01"] = 1,
+            ["EFF.BEA.GK03"] = 3,
+            ["EFF.BEA.GK04"] = 2,
+            ["EFF.BEA.GK06"] = 8,
+        };
 
         /// <summary>F10 융합 레시피 선택, F12 버린 더미 융합 재료 회수, F13 뽑을 더미 위 검사 (RD-18 §6.4).</summary>
         private static void ValidateSingleStepFamily(string id, string family, IReadOnlyList<object> branches,
@@ -457,10 +577,11 @@ namespace DarkLegion.Core
             }
         }
 
-        /// <summary>F11 지정 대상 순차 효과: 승인 형태 6종만 허용한다 (RD-18 §6.4).</summary>
-        private static void ValidateSequenceFamily(IReadOnlyList<object> branches,
+        /// <summary>F11 지정 대상 순차 효과: 승인 형태 9종(ELE 6 + BEA 3)만 허용한다 (RD-18 §6.4).</summary>
+        private static void ValidateSequenceFamily(string id, IReadOnlyList<object> branches,
             List<(string, string, StaticContentKind)> refs, Action<string, string> error)
         {
+            OfficialSequenceAmounts.TryGetValue(id, out long[] officialAmounts);
             if (branches.Count != 1)
                 error("branches", "승인된 배타 분기 구성과 일치하지 않습니다.");
             for (int i = 0; i < branches.Count; i++)
@@ -513,8 +634,10 @@ namespace DarkLegion.Core
                     var step = (IReadOnlyDictionary<string, object>)steps[j];
                     foreach (string field in fields[j].Where(step.ContainsKey).Where(f => f != "op" && f != "to").OrderBy(f => f, StringComparer.Ordinal))
                     {
-                        string message = SequenceValueError(field, Value(step, field), shape.After);
+                        string message = SequenceValueError(field, Value(step, field), shape.After, shape.Duration);
                         if (message != null) error(stepPath + "." + field, message);
+                        else if (field == "amount" && officialAmounts != null && !IsInteger(Value(step, field), officialAmounts[j]))
+                            error(stepPath + ".amount", $"공식 수치 {officialAmounts[j]}와 다릅니다 (RD-15 R3-D).");
                     }
                     if (!HasFields(step, fields[j]))
                         error(stepPath, "연산별 필수·금지 필드가 일치하지 않습니다.");
@@ -522,7 +645,7 @@ namespace DarkLegion.Core
             }
         }
 
-        private static string SequenceValueError(string field, object value, string after)
+        private static string SequenceValueError(string field, object value, string after, string duration)
         {
             switch (field)
             {
@@ -533,7 +656,7 @@ namespace DarkLegion.Core
                 case "statusId":
                     return value is string s && !string.IsNullOrWhiteSpace(s) ? null : "참조 ID가 필요합니다.";
                 case "duration":
-                    return value as string == "NextRoundEnd" ? null : "능력치 강화 수명이 잘못되었습니다.";
+                    return duration != null && value as string == duration ? null : "능력치 강화 수명이 잘못되었습니다.";
                 case "mode":
                     return value as string == "SkillDamageFormula" ? null : "SkillDamageFormula가 필요합니다.";
                 case "all":
@@ -542,6 +665,144 @@ namespace DarkLegion.Core
                     return value as string == after ? null : "선행 피해 결과 조건이 잘못되었습니다.";
                 default:
                     return null;
+            }
+        }
+
+        /// <summary>RD-18 §6.6 F16: BEA 진화 진행(GK01)·진화 후 영구 ATK(GK03)·진화 조건 피해(GK06) 3종 단일 단계 패밀리 (FIX-03).</summary>
+        private static void ValidateBeaSkillFamily(string id, IReadOnlyList<object> branches, Action<string, string> error)
+        {
+            bool hasOfficial = OfficialBeaSingleAmounts.TryGetValue(id, out long officialAmount);
+            if (branches.Count != 1)
+                error("branches", "승인된 배타 분기 구성과 일치하지 않습니다.");
+            for (int i = 0; i < branches.Count; i++)
+            {
+                string path = $"branches[{i}]";
+                var branch = (IReadOnlyDictionary<string, object>)branches[i];
+                if (branch.Keys.Except(new[] { "target", "when", "steps", "limit" }).Any())
+                {
+                    error(path, "분기 객체 또는 필드가 잘못되었습니다.");
+                    continue;
+                }
+                string target = Value(branch, "target") as string;
+                var when = Value(branch, "when") as IReadOnlyDictionary<string, object>;
+                string expectedLimit = target == "SelectedActiveIncompleteAlly" ? "OncePerStage"
+                    : target == "SelectedEvolvedAlly" ? "OncePerEntity" : null;
+                if (target == "SelectedEnemy")
+                {
+                    if (when == null || when.Count != 1 || Value(when, "precondition") as string != "LivingEvolvedAlly")
+                        error(path + ".when", "분기 조건이 잘못되었습니다.");
+                }
+                else if (when == null || when.Count != 0)
+                {
+                    error(path + ".when", "분기 조건이 잘못되었습니다.");
+                }
+                if (expectedLimit == null ? branch.ContainsKey("limit") : Value(branch, "limit") as string != expectedLimit)
+                    error(path + ".limit", "분기 적용 한도가 잘못되었습니다.");
+                if (!(Value(branch, "steps") is IReadOnlyList<object> steps) || steps.Count != 1)
+                {
+                    error(path + ".steps", "단계 1개가 필요합니다.");
+                    continue;
+                }
+                string stepPath = path + ".steps[0]";
+                if (!(steps[0] is IReadOnlyDictionary<string, object> step))
+                {
+                    error(stepPath, "단계 객체가 필요합니다.");
+                    continue;
+                }
+                string op = Value(step, "op") as string;
+                string[] expectedFields;
+                if (target == "SelectedActiveIncompleteAlly")
+                {
+                    if (op != "AdvanceEvolutionProgress")
+                    {
+                        error(stepPath + ".op", "승인된 단계 연산이 필요합니다.");
+                        continue;
+                    }
+                    expectedFields = new[] { "op", "amount" };
+                    if (!IsInteger(Value(step, "amount"), 1))
+                        error(stepPath + ".amount", "AdvanceEvolutionProgress amount는 정수 1이어야 합니다 (RD-18 §6.6).");
+                }
+                else if (target == "SelectedEvolvedAlly")
+                {
+                    if (op != "AllyAtkAdd")
+                    {
+                        error(stepPath + ".op", "승인된 단계 연산이 필요합니다.");
+                        continue;
+                    }
+                    expectedFields = new[] { "op", "amount", "duration" };
+                    if (!PositiveInt(Value(step, "amount")))
+                        error(stepPath + ".amount", "양의 32비트 정수가 필요합니다.");
+                    else if (hasOfficial && !IsInteger(Value(step, "amount"), officialAmount))
+                        error(stepPath + ".amount", $"공식 수치 {officialAmount}와 다릅니다 (RD-15 R3-D).");
+                    if (Value(step, "duration") as string != Lifetime)
+                        error(stepPath + ".duration", "능력치 강화 수명이 잘못되었습니다.");
+                }
+                else
+                {
+                    if (op != "Damage")
+                    {
+                        error(stepPath + ".op", "승인된 단계 연산이 필요합니다.");
+                        continue;
+                    }
+                    expectedFields = new[] { "op", "amount", "mode" };
+                    if (!PositiveInt(Value(step, "amount")))
+                        error(stepPath + ".amount", "양의 32비트 정수가 필요합니다.");
+                    else if (hasOfficial && !IsInteger(Value(step, "amount"), officialAmount))
+                        error(stepPath + ".amount", $"공식 수치 {officialAmount}와 다릅니다 (RD-15 R3-D).");
+                    if (Value(step, "mode") as string != "SkillDamageFormula")
+                        error(stepPath + ".mode", "SkillDamageFormula가 필요합니다.");
+                }
+                if (!HasFields(step, expectedFields))
+                    error(stepPath, "연산별 필수·금지 필드가 일치하지 않습니다.");
+            }
+        }
+
+        /// <summary>RD-18 §6.6 F17: 라운드 최초 유효 아군 진화 반응 드로우(GK04) 패밀리 (FIX-04).</summary>
+        private static void ValidateRoundAllyEvolutionFamily(string id, IReadOnlyList<object> branches, Action<string, string> error)
+        {
+            bool hasOfficial = OfficialBeaSingleAmounts.TryGetValue(id, out long officialAmount);
+            if (branches.Count != 1)
+                error("branches", "승인된 배타 분기 구성과 일치하지 않습니다.");
+            for (int i = 0; i < branches.Count; i++)
+            {
+                string path = $"branches[{i}]";
+                var branch = (IReadOnlyDictionary<string, object>)branches[i];
+                if (branch.Keys.Except(new[] { "target", "when", "limit", "expireAt", "steps" }).Any())
+                {
+                    error(path, "분기 객체 또는 필드가 잘못되었습니다.");
+                    continue;
+                }
+                var when = Value(branch, "when") as IReadOnlyDictionary<string, object>;
+                if (when == null || when.Count != 1 || Value(when, "trigger") as string != "FirstValidAllyEvolution")
+                    error(path + ".when", "분기 조건이 잘못되었습니다.");
+                if (Value(branch, "limit") as string != "OncePerRoundRegistrationAndTrigger")
+                    error(path + ".limit", "분기 적용 한도가 잘못되었습니다.");
+                if (Value(branch, "expireAt") as string != "AfterRoundEndEvolution")
+                    error(path + ".expireAt", "만료 시점은 AfterRoundEndEvolution이어야 합니다 (RD-18 §6.6).");
+                if (!(Value(branch, "steps") is IReadOnlyList<object> steps) || steps.Count != 1)
+                {
+                    error(path + ".steps", "단계 1개가 필요합니다.");
+                    continue;
+                }
+                string stepPath = path + ".steps[0]";
+                if (!(steps[0] is IReadOnlyDictionary<string, object> step))
+                {
+                    error(stepPath, "단계 객체가 필요합니다.");
+                    continue;
+                }
+                if (Value(step, "op") as string != "Draw")
+                {
+                    error(stepPath + ".op", "승인된 단계 연산이 필요합니다.");
+                    continue;
+                }
+                if (Value(step, "to") as string != "Player")
+                    error(stepPath + ".to", "대상은 Player여야 합니다.");
+                if (!PositiveInt(Value(step, "amount")))
+                    error(stepPath + ".amount", "양의 32비트 정수가 필요합니다.");
+                else if (hasOfficial && !IsInteger(Value(step, "amount"), officialAmount))
+                    error(stepPath + ".amount", $"공식 수치 {officialAmount}와 다릅니다 (RD-15 R3-D).");
+                if (!HasFields(step, "op", "to", "amount"))
+                    error(stepPath, "연산별 필수·금지 필드가 일치하지 않습니다.");
             }
         }
 
@@ -564,10 +825,10 @@ namespace DarkLegion.Core
             _ => new[] { "AllyAtkAdd" }
         };
 
-        private static void ValidateClassFamily(string family, DataRow row, IReadOnlyList<object> branches,
+        private static void ValidateClassFamily(string id, string family, DataRow row, IReadOnlyList<object> branches,
             List<(string, string, StaticContentKind)> refs, Action<string, string> error)
         {
-            if (family == "F7")
+            if (family == "F7" && !IsF7ExhaustLimitOmittedId(id))
             {
                 if (!row.TryGetRaw("limitScope", out var scope) || scope as string != "Round")
                     error("limitScope", "Round 한도가 필요합니다.");
