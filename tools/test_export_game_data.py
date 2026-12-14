@@ -111,6 +111,64 @@ def write_fixture(path, change=lambda book: None):
     book.close()
 
 
+OFFICIAL_CURSE_IDS = ("CUR_001", "CUR_002", "CUR_003", "CUR_004", "CUR_005")
+OFFICIAL_CURSE_STATUSES = (("STATUS_BURN", "Burn"), ("STATUS_WEAK", "Weak"))
+
+
+def _sheet_rows(sheet):
+    header = [cell.value for cell in sheet[1]]
+    return header, [list(row) for row in sheet.iter_rows(min_row=2, values_only=True)]
+
+
+def apply_official_curse_fixture(book):
+    """PM-FIX-02 RESUME-01: 공식 검증 경로(Official 문맥) 테스트 전용. 승인된 cards-common.xlsx의
+    공식 저주 CardDef 5행과 EffectDef 5행(EFF.CUR_001~005)을 그대로 적용한다.
+    같은 ID의 레거시 저주 행은 제자리에서 교체하고(카드 182·저주 5 유지), 새 열은 기존 열 뒤에 붙인다.
+    공식 저주 효과가 참조하는 상태(STATUS_BURN·STATUS_WEAK)만 추가한다. 제품 Excel은 읽기만 한다."""
+    source = openpyxl.load_workbook(REPO / "DarkLegion" / "CatalogStaging" / "cards-common.xlsx",
+                                    read_only=True, data_only=True)
+    try:
+        official = {}
+        for name, keep in (("CardDef", lambda i: i in OFFICIAL_CURSE_IDS),
+                           ("EffectDef", lambda i: str(i).startswith("EFF.CUR_"))):
+            header, rows = _sheet_rows(source[name])
+            official[name] = [{k: v for k, v in zip(header, row) if v is not None}
+                              for row in rows if keep(row[header.index("id")])]
+            assert len(official[name]) == 5, f"cards-common.xlsx {name} 공식 저주 5행"
+    finally:
+        source.close()
+
+    def merge(name, replace, append):
+        sheet = book[name]
+        header, rows = _sheet_rows(sheet)
+        for row in replace + append:
+            header += [key for key in row if key not in header]
+        records = [dict(zip(header, row)) for row in rows]
+        by_id = {row["id"]: row for row in replace}
+        records = [by_id.get(rec["id"], rec) for rec in records]
+        assert sum(rec["id"] in by_id for rec in records) == len(by_id), f"{name} 교체 대상 누락"
+        existing = {rec["id"] for rec in records}
+        records += [row for row in append if row["id"] not in existing]
+        index = book.sheetnames.index(name)
+        book.remove(sheet)
+        sheet = book.create_sheet(name, index)
+        sheet.append(header)
+        for rec in records:
+            sheet.append([rec.get(key) for key in header])
+
+    merge("CardDef", official["CardDef"], [])
+    merge("EffectDef", [], official["EffectDef"])
+    merge("StatusDef", [], [dict(id=sid, displayName=sid, kind=kind) for sid, kind in OFFICIAL_CURSE_STATUSES])
+
+
+def write_official_fixture(path, change=lambda book: None):
+    """write_fixture(레거시 원본, 계약 그대로)의 복사본에 공식 저주 계약을 적용한 뒤 테스트별 변경을 적용한다."""
+    def official_then_change(book):
+        apply_official_curse_fixture(book)
+        change(book)
+    write_fixture(path, official_then_change)
+
+
 class CatalogExportTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -133,7 +191,7 @@ class CatalogExportTests(unittest.TestCase):
         self.assertFalse(self.output.exists())
 
     def test_mapping_order_optional_fields_and_deterministic_bytes(self):
-        write_fixture(self.workbook)
+        write_official_fixture(self.workbook)
         first = self.invoke()
         self.assertEqual(first.returncode, 0, first.stderr)
         files = {f.name: f.read_bytes() for f in self.output.glob("*.json")}
@@ -168,7 +226,7 @@ class CatalogExportTests(unittest.TestCase):
             ("Excel 수식 또는 오류", lambda b: setattr(b["CardDef"]["G2"], "value", "=1/0")),
         ]:
             with self.subTest(error=marker):
-                write_fixture(self.workbook, change)
+                write_official_fixture(self.workbook, change)
                 for flag in ((), ("--check",)):
                     result = self.invoke(*flag)
                     self.assertNotEqual(result.returncode, 0, result.stdout)
@@ -177,7 +235,7 @@ class CatalogExportTests(unittest.TestCase):
                 self.assertEqual(existing.read_bytes(), b"previous")
 
     def test_check_is_read_only_for_current_missing_and_mismatched_output(self):
-        write_fixture(self.workbook)
+        write_official_fixture(self.workbook)
         self.assertNotEqual(self.invoke("--check").returncode, 0)
         self.assertFalse(self.output.exists())
         result = self.invoke()
@@ -242,7 +300,7 @@ class CoreLoaderCompatibilityTests(unittest.TestCase):
         self.output = self.root / "json"
 
     def export(self, change=lambda book: None):
-        write_fixture(self.workbook, change)
+        write_official_fixture(self.workbook, change)
         result = subprocess.run(
             [sys.executable, str(EXPORTER), "--catalog", "--input", str(self.workbook), "--out", str(self.output)],
             capture_output=True, text=True, encoding="utf-8", timeout=180, env=ENV,
@@ -264,7 +322,7 @@ class CoreLoaderCompatibilityTests(unittest.TestCase):
         self.assertEqual(report["errors"], [])
         self.assertEqual(report["tables"]["CardDef"], 182)
         self.assertEqual(len(report["tables"]), 16)
-        self.assertEqual(report["effectLinks"], 108)
+        self.assertEqual(report["effectLinks"], 113)  # 공식 저주 effectId 5 추가 (PM-FIX-02 RESUME-01: 108 → 113)
         self.assertEqual(report["handlerIds"], [])
 
     def test_composite_start_skill_round_trips_through_official_exporter_and_loader(self):
@@ -299,7 +357,7 @@ class CoreLoaderCompatibilityTests(unittest.TestCase):
         code, report, stderr = self.load()
         self.assertEqual(code, 0, stderr)
         self.assertEqual(report["errors"], [])
-        self.assertEqual(report["effectLinks"], 108)
+        self.assertEqual(report["effectLinks"], 113)  # 공식 저주 effectId 5 추가 (PM-FIX-02 RESUME-01: 108 → 113)
 
     def test_core_loader_links_handler_id_from_exporter_output(self):
         def sacrifice_monster(book):
@@ -313,7 +371,7 @@ class CoreLoaderCompatibilityTests(unittest.TestCase):
         self.export(sacrifice_monster)
         code, report, stderr = self.load()
         self.assertEqual(code, 0, stderr)
-        self.assertEqual(report["effectLinks"], 109)
+        self.assertEqual(report["effectLinks"], 114)  # 공식 저주 effectId 5 추가 (PM-FIX-02 RESUME-01: 109 → 114)
         self.assertEqual(report["handlerIds"], ["Sacrifice"])
 
     def test_core_loader_rejects_directory_with_foreign_file(self):
@@ -350,7 +408,7 @@ class CatalogCheckForeignEntryTests(unittest.TestCase):
         cls.addClassCleanup(temporary.cleanup)
         cls.root = pathlib.Path(temporary.name)
         cls.workbook = cls.root / "fixture.xlsx"
-        write_fixture(cls.workbook)
+        write_official_fixture(cls.workbook)
         cls.reference = cls.root / "reference"
         result = cls.run_cli(cls.reference)
         assert result.returncode == 0, result.stderr
@@ -622,7 +680,7 @@ class Fix10EEffectIdsRoundtripTests(unittest.TestCase):
 
     def test_effect_ids_array_roundtrip_loader_and_check(self):
         before_legacy = {p.name: p.read_bytes() for p in self.legacy_json.glob("*.json")}
-        write_fixture(self.workbook, lambda b: self._set_skill_effect_ids(b, '["EFF.DMG","EFF.SHIELD"]'))
+        write_official_fixture(self.workbook, lambda b: self._set_skill_effect_ids(b, '["EFF.DMG","EFF.SHIELD"]'))
         result = self.invoke()
         self.assertEqual(result.returncode, 0, result.stderr)
         card = json.loads((self.output / "CardDef.json").read_text(encoding="utf-8"))
@@ -641,11 +699,11 @@ class Fix10EEffectIdsRoundtripTests(unittest.TestCase):
         self.assertEqual(before_legacy, after_legacy)
 
     def test_effect_ids_empty_and_bad_json_rejected(self):
-        write_fixture(self.workbook, lambda b: self._set_skill_effect_ids(b, "[]"))
+        write_official_fixture(self.workbook, lambda b: self._set_skill_effect_ids(b, "[]"))
         self.assertNotEqual(self.invoke().returncode, 0)
-        write_fixture(self.workbook, lambda b: self._set_skill_effect_ids(b, "not-json"))
+        write_official_fixture(self.workbook, lambda b: self._set_skill_effect_ids(b, "not-json"))
         self.assertNotEqual(self.invoke().returncode, 0)
-        write_fixture(self.workbook, lambda b: self._set_skill_effect_ids(b, '["EFF.NOPE"]'))
+        write_official_fixture(self.workbook, lambda b: self._set_skill_effect_ids(b, '["EFF.NOPE"]'))
         self.assertNotEqual(self.invoke().returncode, 0)
 
     def test_effect_ids_on_relic_sheet_rejected(self):
@@ -653,13 +711,13 @@ class Fix10EEffectIdsRoundtripTests(unittest.TestCase):
             sheet = book["RelicDef"]
             sheet.cell(1, sheet.max_column + 1, "effectIds")
             sheet.cell(2, sheet.max_column, '["EFF.SHIELD"]')
-        write_fixture(self.workbook, poison)
+        write_official_fixture(self.workbook, poison)
         result = self.invoke()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("CardDef 전용", result.stderr)
 
     def test_check_fails_when_effect_ids_json_stale(self):
-        write_fixture(self.workbook, lambda b: self._set_skill_effect_ids(b, '["EFF.DMG","EFF.SHIELD"]'))
+        write_official_fixture(self.workbook, lambda b: self._set_skill_effect_ids(b, '["EFF.DMG","EFF.SHIELD"]'))
         self.assertEqual(self.invoke().returncode, 0)
         card_path = self.output / "CardDef.json"
         doc = json.loads(card_path.read_text(encoding="utf-8"))

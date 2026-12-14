@@ -354,6 +354,8 @@ COMPOSITE_CLASS_FAMILIES = {
     "SelectedReviveCandidate": "F20",
     # RD-18 §6.9 (IMP-040D 사용자 A안 승인 D-1): 몬스터 특성 전용 F21 부활 아군 지원 묶음 (EFF.MON.HOL.TP01.B 전용)
     "RevivedAllyBundle": "F21",
+    # RD-18 §6.10 (IMP-039E 사용자 A안 승인 D-2): 공용 스킬 전용 F22 버린 더미 공용 비몬스터 스킬 회수 (EFF.COM.G23 전용)
+    "SelectedDiscardCommonSkill": "F22",
 }
 F7_EXHAUST_LIMIT_OMITTED_IDS = {"EFF.BEA.GK08"}
 # RD-15 R3-D·RD-18 §6.2·§6.4·§6.6 (IMP-039C PM-FIX-01): 공식 BEA 복합 효과 ID별 승인 패밀리와 형태 서명.
@@ -371,6 +373,8 @@ OFFICIAL_BEA_SHAPES = {
 EXHAUST_REQUIRED_EFFECT_IDS = {
     "EFF.BEA.GK01", "EFF.BEA.GK08",
     "EFF.HOL.SK04", "EFF.HOL.SK05", "EFF.HOL.RK01", "EFF.HOL.RK02", "EFF.HOL.RK03", "EFF.HOL.RK04",
+    # RD-15 R4-B·R4-C (IMP-039E FIX-04): 예비 자원·예비 패 회수·허무·타락한 의지·망각
+    "EFF.COM.G08", "EFF.COM.G23", "EFF.CUR_001", "EFF.CUR_003", "EFF.CUR_005",
 }
 ALL_EFFECT_REFERENCE_TABLES = (
     "CardDef", "AllyMonsterDef", "RelicDef", "NodeBuffDef", "FloorEffectDef", "EnemyDef", "BossPatternDef",
@@ -420,7 +424,7 @@ COMPOSITE_F7_LIMIT = ("Round", 1, "CardMovedToHand")
 
 # RD-18 §6.2·§6.4·§6.6·§6.8 FIX-06: 스킬 카드의 effectId 단독으로만 참조하는 복합 효과 패밀리.
 ELE_SINGLE_STEP_FAMILIES = ("F10", "F12", "F13")
-SKILL_ONLY_COMPOSITE_FAMILIES = ("F7", "F10", "F11", "F12", "F13", "F16", "F17", "F19", "F20")
+SKILL_ONLY_COMPOSITE_FAMILIES = ("F7", "F10", "F11", "F12", "F13", "F16", "F17", "F19", "F20", "F22")
 # FIX-02: 공식 융합 스킬의 레시피 목록 (RD-15 R3-C 기믹 스킬, RD-18 부록 §6). 추가·누락·대체·순서 변경을 거부한다.
 OFFICIAL_FUSION_RECIPES = {
     "EFF.ELE.GK01": ["FUS.ELE.01", "FUS.ELE.03", "FUS.ELE.04"],
@@ -458,7 +462,17 @@ SEQUENCE_SHAPES = {
         ([{}], None, ({"op", "to", "amount"}, {"op", "to", "amount", "after"}), "Healed", None),
     ("Heal", "SelectedHealableAlly", "Draw", "Player"):
         ([{}], None, ({"op", "to", "amount"}, {"op", "to", "amount", "after"}), "Healed", None),
+    # RD-18 §6.10 (IMP-039E D-2·FIX-08): G22 보급 선별 전용 형태 (SEQUENCE_SHAPE_OWNERS)
+    ("Discard", "SelectedHandCard", "Draw", "Player"):
+        ([{}], None, ({"op", "to", "cardFilter"}, {"op", "to", "amount"}), None, None),
 }
+# RD-18 §6.10 FIX-08: 공식 ID 전용 F11 형태. 다른 효과는 이 형태를 쓸 수 없다.
+SEQUENCE_SHAPE_OWNERS = {("Discard", "SelectedHandCard", "Draw", "Player"): "EFF.COM.G22"}
+COMMON_SKILL_CARD_FILTER = "CommonNonMonsterSkillCard"
+# RD-18 §6.10 D-1: F1 무조건 분기(when {})의 공식 ID별 단계 (연산, 수명). 그 밖의 효과는 기존 AllyAtkAdd·RoundEnd만 허용한다.
+F1_UNCONDITIONAL_OVERRIDES = {"EFF.COM.G05": ("AllyAtkAdd", "NextRoundEnd"), "EFF.COM.G19": ("DefAdd", "RoundEnd")}
+F1_UNCONDITIONAL_DEFAULT = ("AllyAtkAdd", "RoundEnd")
+F22_EFFECT_ID = "EFF.COM.G23"
 OFFICIAL_SEQUENCE_WHEN_EXACT = {
     "EFF.ELE.GK08": {"precondition": "LivingAllyFusionResult"},
 }
@@ -551,6 +565,161 @@ OFFICIAL_BEA_SINGLE_AMOUNTS = {
     "EFF.BEA.GK04": 2,
     "EFF.BEA.GK06": 8,
 }
+
+
+# RD-15 R4-A·R4-B·R4-C · RD-21 PACKAGE-03 · RD-18 §6.10 (IMP-039E FIX-04): 공식 공용·저주 카드 28종
+# (displayName, kind, classId, cost, monsterId|effectId, exhaust, ethereal)
+OFFICIAL_COMMON_CARDS = {
+    "RD15_C_G10": ("예비 교대병", "Monster", "COM", 1, "RD15_M_G10", False, False),
+    "RD15_C_G11": ("쇠뇌 지원병", "Monster", "COM", 2, "RD15_M_G11", False, False),
+    "RD15_C_G09": ("전선 방벽병", "Monster", "COM", 2, "RD15_M_G09", False, False),
+    "RD15_C_G25": ("중열 보병", "Monster", "COM", 2, "RD15_M_G25", False, False),
+    "RD15_C_G26": ("전열 호위병", "Monster", "COM", 2, "RD15_M_G26", False, False),
+    "RD15_C_G12": ("포대 운반병", "Monster", "COM", 3, "RD15_M_G12", False, False),
+    "RD15_C_G01": ("중갑 수비병", "Monster", "COM", 3, "RD15_M_G01", False, False),
+    "RD15_C_G02": ("정밀 사격", "Skill", "COM", 2, "EFF.COM.G02", False, False),
+    "RD15_C_G03": ("파편탄", "Skill", "COM", 2, "EFF.COM.G03", False, False),
+    "RD15_C_G04": ("방진", "Skill", "COM", 2, "EFF.COM.G04", False, False),
+    "RD15_C_G05": ("전열 정비", "Skill", "COM", 2, "EFF.COM.G05", False, False),
+    "RD15_C_G06": ("응급 해독", "Skill", "COM", 1, "EFF.COM.G06", False, False),
+    "RD15_C_G07": ("재배치", "Skill", "COM", 2, "EFF.COM.G07", False, False),
+    "RD15_C_G08": ("예비 자원", "Skill", "COM", 1, "EFF.COM.G08", True, False),
+    "RD15_C_G13": ("불씨 조명", "Skill", "COM", 1, "EFF.COM.G13", False, False),
+    "RD15_C_G14": ("화상 진정", "Skill", "COM", 1, "EFF.COM.G14", False, False),
+    "RD15_C_G15": ("박자 끊기", "Skill", "COM", 2, "EFF.COM.G15", False, False),
+    "RD15_C_G16": ("근력 저하", "Skill", "COM", 1, "EFF.COM.G16", False, False),
+    "RD15_C_G17": ("급소 표시", "Skill", "COM", 1, "EFF.COM.G17", False, False),
+    "RD15_C_G18": ("비상 엄호", "Skill", "COM", 2, "EFF.COM.G18", False, False),
+    "RD15_C_G19": ("방어 태세", "Skill", "COM", 1, "EFF.COM.G19", False, False),
+    "RD15_C_G22": ("보급 선별", "Skill", "COM", 1, "EFF.COM.G22", False, False),
+    "RD15_C_G23": ("예비 패 회수", "Skill", "COM", 2, "EFF.COM.G23", True, False),
+    "CUR_001": ("허무", "Curse", "CUR", 1, "EFF.CUR_001", True, False),
+    "CUR_002": ("저주의 낙인", "Curse", "CUR", 0, "EFF.CUR_002", False, True),
+    "CUR_003": ("타락한 의지", "Curse", "CUR", 2, "EFF.CUR_003", True, False),
+    "CUR_004": ("피의 대가", "Curse", "CUR", 0, "EFF.CUR_004", False, True),
+    "CUR_005": ("망각", "Curse", "CUR", 1, "EFF.CUR_005", True, False),
+}
+# RD-12·RD-15 R4-A·R4-B: POOL.COMMON 공식 23종 (공통 몬스터 7 + 공통 획득 스킬 16)
+OFFICIAL_COMMON_POOL = [cid for cid, spec in OFFICIAL_COMMON_CARDS.items() if spec[2] == "COM"]
+
+
+def _common_single(kind, scope, amount=None, trigger="CardPlayConfirmed", **extra):
+    row = {"kind": kind, "applicationMode": "Grant"}
+    if amount is not None:
+        row["amount"] = amount
+    row.update({"triggerEvent": trigger, "targetScope": scope, **extra})
+    return row
+
+
+# 공식 단일 효과 15종 (id·displayName을 뺀 전체 필드). 저주 사용 불가 2종은 OnDraw, 사용 가능 3종은 CardPlayConfirmed (D-3).
+OFFICIAL_COMMON_SINGLE_EFFECTS = {
+    "EFF.COM.G02": _common_single("Damage", "EnemyOne", 5, sourceFilter="SkillDamageFormula"),
+    "EFF.COM.G03": _common_single("Damage", "AllEnemyMonsters", 2, sourceFilter="SkillDamageFormula"),
+    "EFF.COM.G04": _common_single("Shield", "AllyOne", 6, sourceFilter="ShieldAbsorbAndExpire"),
+    "EFF.COM.G06": _common_single("RemoveStatus", "SelectedAllyWithStatus", sourceFilter="RemoveAllStacks", statusId="STATUS_POISON"),
+    "EFF.COM.G07": _common_single("Draw", "PlayerHand", 2),
+    "EFF.COM.G08": _common_single("CrystalGain", "NextPlayerTurnCrystal", 1),
+    "EFF.COM.G14": _common_single("RemoveStatus", "SelectedAllyWithStatus", sourceFilter="RemoveAllStacks", statusId="STATUS_BURN"),
+    "EFF.COM.G16": _common_single("ApplyStatus", "EnemyOne", 2, statusId="STATUS_WEAK"),
+    "EFF.COM.G17": _common_single("ApplyStatus", "EnemyOne", 1, statusId="STATUS_VULNERABLE"),
+    "EFF.COM.G18": _common_single("Shield", "AllLivingAllyMonsters", 3, sourceFilter="ShieldAbsorbAndExpire"),
+    "EFF.CUR_001": _common_single("Damage", "Player", 1, sourceFilter="CurseDamageShieldable"),
+    "EFF.CUR_002": _common_single("ApplyStatus", "Player", 2, trigger="OnDraw", sourceFilter="ActualHandDrawOnly", statusId="STATUS_BURN"),
+    "EFF.CUR_003": _common_single("ApplyStatus", "AllyOne", 2, statusId="STATUS_WEAK"),
+    "EFF.CUR_004": _common_single("Damage", "Player", 3, trigger="OnDraw", sourceFilter="CurseDamageShieldable"),
+    "EFF.CUR_005": _common_single("Exhaust", "RandomOtherEligibleHandCardByIdAsc", 1, sourceFilter="EligibleHandExhaustRequireAtLeastOne"),
+}
+# 공식 복합 효과 6종 (정확한 branches 구조): F1 G05·G19, F11 G13·G15·G22, F22 G23
+OFFICIAL_COMMON_COMPOSITE_EFFECTS = {
+    "EFF.COM.G05": [{"target": "SelectedLivingAlly", "when": {}, "steps": [{"op": "AllyAtkAdd", "amount": 2, "duration": "NextRoundEnd"}],
+                     "limit": "ActiveSameDefinition"}],
+    "EFF.COM.G19": [{"target": "SelectedLivingAlly", "when": {}, "steps": [{"op": "DefAdd", "amount": 2, "duration": "RoundEnd"}],
+                     "limit": "ActiveSameDefinition"}],
+    "EFF.COM.G13": [{"target": "PreSelectedSequence", "when": {}, "steps": [
+        {"op": "Damage", "to": "SelectedEnemy", "amount": 2, "mode": "SkillDamageFormula"},
+        {"op": "ApplyStatus", "to": "SelectedEnemy", "statusId": "STATUS_BURN", "amount": 1, "after": "Survived"}]}],
+    "EFF.COM.G15": [{"target": "PreSelectedSequence", "when": {}, "steps": [
+        {"op": "ApplyStatus", "to": "SelectedEnemy", "statusId": "STATUS_BIND", "amount": 1},
+        {"op": "Shield", "to": "SelectedAlly", "amount": 2}]}],
+    "EFF.COM.G22": [{"target": "PreSelectedSequence", "when": {}, "steps": [
+        {"op": "Discard", "to": "SelectedHandCard", "cardFilter": "CommonNonMonsterSkillCard"},
+        {"op": "Draw", "to": "Player", "amount": 2}]}],
+    "EFF.COM.G23": [{"target": "SelectedDiscardCommonSkill", "when": {},
+                     "steps": [{"op": "MoveToHand", "cardFilter": "CommonNonMonsterSkillCard"}]}],
+}
+COMMON_EFFECT_CARD_CLASSES = (("EFF.COM.", "COM"), ("EFF.CUR_", "CUR"))
+CARD_KINDS = ("Monster", "Skill", "Curse")
+
+
+def common_effect_card_class(effect_id) -> str | None:
+    """RD-18 §6.10 FIX-05: EFF.COM.*은 COM 카드, EFF.CUR_*은 CUR 카드만 참조한다."""
+    if isinstance(effect_id, str):
+        for prefix, class_id in COMMON_EFFECT_CARD_CLASSES:
+            if effect_id.startswith(prefix):
+                return class_id
+    return None
+
+
+def common_card_contract_errors(rec_id: str, row: dict):
+    """RD-18 §6.10 (IMP-039E FIX-02·04·D-3): 공식 공용·저주 카드 28종 고정 검증."""
+    if not (rec_id.startswith("RD15_C_G") or rec_id.startswith("CUR_")):
+        return
+    spec = OFFICIAL_COMMON_CARDS.get(rec_id)
+    if spec is None:
+        yield "id", "공식 공용·저주 카드 28종에 등록되지 않은 ID입니다 (RD-18 §6.10)."
+        return
+    name, kind, class_id, cost, ref, exhaust, ethereal = spec
+    label = f"공식 공용·저주 카드 '{rec_id}'"
+    for field, expected in (("displayName", name), ("kind", kind), ("classId", class_id)):
+        if row.get(field) != expected:
+            yield field, f"{label}의 {field}는 '{expected}'여야 합니다 (RD-15 R4-A·R4-B·R4-C)."
+    if type(row.get("cost")) is not int or row.get("cost") != cost:
+        yield "cost", f"{label}의 cost는 {cost}여야 합니다 (RD-15 R4-A·R4-B·R4-C, D-3)."
+    ref_field = "monsterId" if kind == "Monster" else "effectId"
+    if row.get(ref_field) != ref:
+        yield ref_field, f"{label}의 {ref_field}는 '{ref}'여야 합니다."
+    allowed = {"id", "displayName", "kind", "classId", "cost", ref_field}
+    if exhaust:
+        allowed.add("exhaust")
+        if row.get("exhaust") is not True:
+            yield "exhaust", f"{label}는 exhaust: true가 필수입니다 (RD-15 R4-B·R4-C, FIX-04)."
+    elif "exhaust" in row:
+        yield "exhaust", f"{label}는 Exhaust가 금지된 카드입니다 (RD-15 R4-B·R4-C, FIX-04)."
+    if ethereal:
+        allowed.add("ethereal")
+        if row.get("ethereal") is not True:
+            yield "ethereal", f"{label}는 사용 불가 저주로 ethereal: true가 필수입니다 (RD-15 R4-C, D-3)."
+    elif "ethereal" in row:
+        yield "ethereal", f"{label}는 Ethereal이 금지된 카드입니다 (RD-15 R4-C, D-3)."
+    for extra in sorted(row.keys() - allowed - {"exhaust", "ethereal"}):
+        yield extra, f"{label}에 승인되지 않은 필드 '{extra}'입니다 (RD-18 §6.10)."
+
+
+def common_effect_contract_errors(rec_id: str, row: dict):
+    """RD-18 §6.10 (IMP-039E FIX-04·08·D-1~3): 공식 공용·저주 효과 21종 고정 검증 (단일·복합)."""
+    if not common_effect_card_class(rec_id):
+        return
+    label = f"공식 공용·저주 효과 '{rec_id}'"
+    if rec_id in OFFICIAL_COMMON_SINGLE_EFFECTS:
+        spec = OFFICIAL_COMMON_SINGLE_EFFECTS[rec_id]
+        if row.get("kind") != spec["kind"]:
+            yield "kind", f"{label}의 kind는 '{spec['kind']}'여야 합니다 (RD-18 §6.10)."
+            return
+        for field, expected in spec.items():
+            if field != "kind" and (row.get(field) != expected or type(row.get(field)) is not type(expected)):
+                yield field, f"{label}의 {field}는 {expected!r}여야 합니다 (RD-15 R4-B·R4-C, RD-18 §6.10)."
+        for extra in sorted(row.keys() - set(spec) - {"id", "displayName"}):
+            yield extra, f"{label}에 승인되지 않은 필드 '{extra}'입니다 (RD-18 §6.10)."
+        return
+    if rec_id in OFFICIAL_COMMON_COMPOSITE_EFFECTS:
+        if row.get("kind") != "Composite":
+            yield "kind", f"{label}는 Composite여야 합니다 (RD-18 §6.10)."
+            return
+        expected = OFFICIAL_COMMON_COMPOSITE_EFFECTS[rec_id]
+        if json.dumps(row.get("branches"), sort_keys=True, ensure_ascii=False) != json.dumps(expected, sort_keys=True, ensure_ascii=False):
+            yield "branches", f"{label}의 branches가 승인된 공식 계약과 일치하지 않습니다 (RD-15 R4-B, RD-21 PACKAGE-03, RD-18 §6.10)."
+        return
+    yield "id", "공식 공용·저주 효과 21종에 등록되지 않은 ID입니다 (RD-18 §6.10)."
 
 
 def positive_int(value) -> bool:
@@ -820,6 +989,9 @@ def validate_sequence_value(field, value, after, duration):
     elif field == "all":
         if value is not True:
             return "all: true가 필요합니다."
+    elif field == "cardFilter":
+        if value != COMMON_SKILL_CARD_FILTER:
+            return "CommonNonMonsterSkillCard만 허용됩니다 (RD-18 §6.10)."
     elif field == "after":
         if value != after:
             if after == "Healed":
@@ -852,6 +1024,10 @@ def validate_sequence_family(row, branches):
         shape = SEQUENCE_SHAPES.get(key)
         if shape is None:
             yield path + ".steps", "승인된 순차 효과 형태와 일치하지 않습니다."
+            continue
+        shape_owner = SEQUENCE_SHAPE_OWNERS.get(key)
+        if shape_owner is not None and row.get("id") != shape_owner:
+            yield path + ".steps", f"이 순차 효과 형태는 {shape_owner} 전용입니다 (RD-18 §6.10 FIX-08)."
             continue
         allowed_whens, limit, fields, after, duration = shape
         when_val = branch.get("when")
@@ -947,6 +1123,36 @@ def validate_revive_family(branches):
             {"onRevived"} if "onRevived" in step else set()
         )
         if step.keys() - allowed_step_keys:
+            yield step_path, "연산별 필수·금지 필드가 일치하지 않습니다."
+
+
+def validate_common_skill_recall_family(row, branches):
+    """RD-18 §6.10 F22: 버린 더미 공용 비몬스터 스킬 회수(SelectedDiscardCommonSkill, EFF.COM.G23 전용) 패밀리 (D-2·FIX-08)."""
+    if row.get("id") != F22_EFFECT_ID:
+        yield "branches", f"F22 버린 더미 공용 스킬 회수는 {F22_EFFECT_ID} 전용입니다 (RD-18 §6.10 FIX-08)."
+    if len(branches) != 1:
+        yield "branches", "분기 1개가 필요합니다."
+    for i, branch in enumerate(branches):
+        path = f"branches[{i}]"
+        if not isinstance(branch, dict) or branch.keys() - {"target", "when", "steps"}:
+            yield path, "분기 객체 또는 필드가 잘못되었습니다."
+            continue
+        if branch.get("when") != {}:
+            yield path + ".when", "분기 조건이 잘못되었습니다."
+        steps = branch.get("steps")
+        if not isinstance(steps, list) or len(steps) != 1:
+            yield path + ".steps", "단계 1개가 필요합니다."
+            continue
+        step, step_path = steps[0], path + ".steps[0]"
+        if not isinstance(step, dict):
+            yield step_path, "단계 객체가 필요합니다."
+            continue
+        if step.get("op") != "MoveToHand":
+            yield step_path + ".op", "승인된 단계 연산이 필요합니다."
+            continue
+        if step.get("cardFilter") != COMMON_SKILL_CARD_FILTER:
+            yield step_path + ".cardFilter", "CommonNonMonsterSkillCard만 허용됩니다 (RD-18 §6.10)."
+        if step.keys() != {"op", "cardFilter"}:
             yield step_path, "연산별 필수·금지 필드가 일치하지 않습니다."
 
 
@@ -1173,6 +1379,9 @@ def validate_composite(row):
     if family == "F20":
         yield from validate_revive_family(branches)
         return
+    if family == "F22":
+        yield from validate_common_skill_recall_family(row, branches)
+        return
     if family in ELE_SINGLE_STEP_FAMILIES:
         yield from validate_single_step_family(family, row, branches)
         return
@@ -1219,7 +1428,11 @@ def validate_composite(row):
                     yield step_path + ".amount", "양의 32비트 정수가 필요합니다."
                 if op in ("AllyAtkAdd", "MaxHpAdd", "DefAdd"):
                     expected.add("duration")
-                    if step.get("duration") != ("RoundEnd" if subject is None else "EntityOrBattleEnd"):
+                    if key == (None, None, None):
+                        life = F1_UNCONDITIONAL_OVERRIDES.get(row.get("id"), F1_UNCONDITIONAL_DEFAULT)[1]
+                    else:
+                        life = "RoundEnd" if subject is None else "EntityOrBattleEnd"
+                    if step.get("duration") != life:
                         yield step_path + ".duration", "능력치 강화 수명이 잘못되었습니다."
             elif op == "TransformElement":
                 expected = {"op", "formCardId"}
@@ -1250,7 +1463,8 @@ def validate_composite(row):
             "ElementEnhancementEligible": {
                 "Fire": ["AllyAtkAdd"], "Water": ["Shield"], "Wind": ["AllyAtkAdd", "Shield"], "Earth": ["DefAdd"],
             }.get(element),
-        }.get(subject, {"Full": ["Shield"], "BelowMax": ["Heal"]}.get(hp, ["AllyAtkAdd"]))
+        }.get(subject, {"Full": ["Shield"], "BelowMax": ["Heal"]}.get(
+            hp, [F1_UNCONDITIONAL_OVERRIDES.get(row.get("id"), F1_UNCONDITIONAL_DEFAULT)[0]]))
         if ops != expected_ops:
             yield path + ".steps", "조건에 맞는 효과 단계와 순서가 필요합니다."
     if seen not in COMPOSITE_FAMILIES:
@@ -1500,6 +1714,23 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
                         seen_ids.add(item)
                         check_ref(dom, "AllyMonsterDef", rec_id, f"effectIds[{i}]", item, "Effect")
 
+    def curse_card_kind_error(dom: str, table: str, rec_id: str, target: str) -> None:
+        """RD-18 §11 (IMP-039E FIX-01): 적재된 curseCardId 대상은 kind Curse·classId CUR여야 한다. 미적재는 기존 보류 계약을 따른다."""
+        loaded = table_rows.get("CardDef", {}).get(target)
+        if loaded is not None and (loaded[1].get("kind") != "Curse" or loaded[1].get("classId") != "CUR"):
+            errors.append(f"{dom}/{table}/{rec_id}.curseCardId: '{target}'는 저주 카드(kind Curse·classId CUR)여야 합니다 (RD-18 §11, FIX-01).")
+
+    # BossPatternDef 저주 생성 참조 (RD-18 §11 FIX-01): 전체 카탈로그와 같은 CUR_001·저주 카드 판정
+    for rec_id, (dom, row) in table_rows.get("BossPatternDef", {}).items():
+        if "curseCardId" in row:
+            if not isinstance(row["curseCardId"], str) or not row["curseCardId"].strip():
+                errors.append(f"{dom}/BossPatternDef/{rec_id}.curseCardId: 비어 있지 않은 문자열이어야 합니다.")
+            else:
+                check_ref(dom, "BossPatternDef", rec_id, "curseCardId", row["curseCardId"], "Card")
+                if row["curseCardId"] != "CUR_001":
+                    errors.append(f"{dom}/BossPatternDef/{rec_id}.curseCardId: 전투 생성 저주는 CUR_001만 허용됩니다.")
+                curse_card_kind_error(dom, "BossPatternDef", rec_id, row["curseCardId"])
+
     # EffectDef 검증
     effects = table_rows.get("EffectDef", {})
     for rec_id, (dom, row) in effects.items():
@@ -1514,6 +1745,9 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
             errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
         # RD-18 §6.8 (IMP-039D FIX-01~04): 공식 HOL 효과 16종 고정 검증 (단일·복합 포함)
         for field, message in hol_effect_contract_errors(rec_id, row):
+            errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
+        # RD-18 §6.10 (IMP-039E FIX-04·08·D-1~3): 공식 공용·저주 효과 21종 고정 검증 (단일·복합 포함)
+        for field, message in common_effect_contract_errors(rec_id, row):
             errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
         if kind == "Composite" or "branches" in row or rec_id in OFFICIAL_BEA_SHAPES or rec_id in OFFICIAL_MONSTER_FAMILIES:
             for field, message in validate_composite(row):
@@ -1583,6 +1817,7 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
                 check_ref(dom, "EffectDef", rec_id, "curseCardId", row["curseCardId"], "Card")
                 if row["curseCardId"] != "CUR_001":
                     errors.append(f"{dom}/EffectDef/{rec_id}.curseCardId: 전투 생성 저주는 CUR_001만 허용됩니다.")
+                curse_card_kind_error(dom, "EffectDef", rec_id, row["curseCardId"])
 
         # PM-CHECK-03 공식 유물 12종 EffectDef 의미 검증
         if rec_id in OFFICIAL_RELIC_SPECS_BY_EFFECT:
@@ -1670,8 +1905,14 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
                 errors.append(f"{dom}/RelicDef/{rec_id}.eligibleFloors: 기대 {exp_floors}, 실제 {parsed_floors}.")
 
     # CardDef 참조 검증 (RD-18 §16.2). classId·effectId는 동일 도메인, monsterId는 등록된 타 도메인 보류.
+    # RD-18 §6.10 (IMP-039E PM-FIX-01): staging은 공식 도메인 문맥이다. RD15_C_G*·CUR_* 카드 행은 cards-common.xlsx 소유
+    # 공식 카드이므로, 공식 효과의 적재 여부와 무관하게 공식 카드 28종 고정과 Curse effectId 필수를 적용한다.
     for rec_id, (dom, row) in table_rows.get("CardDef", {}).items():
         for field, message in hol_card_contract_errors(rec_id, row):
+            errors.append(f"{dom}/CardDef/{rec_id}.{field}: {message}")
+        for field, message in card_kind_contract_errors(row, official_context=True):
+            errors.append(f"{dom}/CardDef/{rec_id}.{field}: {message}")
+        for field, message in common_card_contract_errors(rec_id, row):
             errors.append(f"{dom}/CardDef/{rec_id}.{field}: {message}")
         if "classId" in row:
             class_id = row.get("classId")
@@ -1723,11 +1964,17 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
                 continue
             seen_e.add(entry)
             check_ref(dom, "PoolDef", rec_id, f"entries[{i}]", entry, pool_entry_kinds[pkind])
+            loaded_card = table_rows.get("CardDef", {}).get(entry) if pkind == "Card" else None
+            if pkind == "Card" and (entry.startswith("CUR_") or (loaded_card is not None and loaded_card[1].get("kind") == "Curse")):
+                errors.append(f"{dom}/PoolDef/{rec_id}.entries[{i}]: 저주 카드 '{entry}'는 카드 풀에 넣을 수 없습니다 (RD-12, RD-15 R4-C, FIX-03).")
 
         if rec_id == "POOL.RELIC.NORMAL":
             exp_norm = sorted(k for k, v in OFFICIAL_RELIC_SPECS.items() if v[0] == "Normal")
             if sorted(seen_e) != exp_norm:
                 errors.append(f"{dom}/PoolDef/{rec_id}.entries: 공식 일반 유물 8종 불일치 (실제: {sorted(seen_e)}).")
+        elif rec_id == "POOL.COMMON":
+            if sorted(seen_e) != sorted(OFFICIAL_COMMON_POOL) or len(entries) != len(OFFICIAL_COMMON_POOL):
+                errors.append(f"{dom}/PoolDef/{rec_id}.entries: 공식 공통 획득 카드 23종과 일치해야 합니다 (RD-12, RD-15 R4-A·R4-B, FIX-03).")
         elif rec_id == "POOL.RELIC.BOSS":
             exp_boss = sorted(k for k, v in OFFICIAL_RELIC_SPECS.items() if v[0] == "Boss")
             if sorted(seen_e) != exp_boss:
@@ -1773,6 +2020,7 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
             check_ref(dom, "EvolutionPathDef", rec_id, field, target, "AllyMonster")
 
     validate_skill_composite_references(table_rows, errors)
+    validate_common_effect_references(table_rows, errors)
     validate_card_pool_permissions(table_rows, errors)
     validate_monster_traits(table_rows, errors, seen_domains)
     # RD-18 §5 D1 (IMP-040B): 원소 변환 형태 카드의 몬스터 원소 = 시작 스킬 분기 원소 (카드·몬스터가 적재된 경우)
@@ -1886,7 +2134,7 @@ def validate_card_permissions(table_rows: dict, errors: list[str]) -> None:
             if effect_id in HANDLER_CLASSES:
                 allowed = HANDLER_CLASSES[effect_id]
             else:
-                owner = CLASS_CARD_DOMAINS.get(resolve_row_owner("EffectDef", effect_id) or "")
+                owner = CLASS_CARD_DOMAINS.get(resolve_row_owner("EffectDef", effect_id) or "") or common_effect_card_class(effect_id)
                 allowed = (owner,) if owner else None
             if allowed and class_id not in allowed:
                 errors.append(f"{dom}/CardDef/{rec_id}.{field}: '{effect_id}'는 {'/'.join(allowed)} 카드만 사용할 수 있습니다.")
@@ -1897,6 +2145,65 @@ def validate_card_permissions(table_rows: dict, errors: list[str]) -> None:
                                       f"{'/'.join(ABILITY_CLASSES[ability])} 카드만 사용할 수 있습니다 (RD-08 §4.1).")
             if effect_id in sacrifice_only and not leads_with_sacrifice:
                 errors.append(f"{dom}/CardDef/{rec_id}.{field}: 희생 전용 효과 '{effect_id}'는 Sacrifice로 시작하는 카드만 사용할 수 있습니다.")
+            if class_id in ("COM", "CUR"):
+                for message in common_card_capability_errors(effect_id, effects.get(effect_id, (None, None))[1]):
+                    errors.append(f"{dom}/CardDef/{rec_id}.{field}: {message}")
+
+
+def card_kind_contract_errors(row: dict, official_context: bool):
+    """RD-18 §5·§6.10 (IMP-039E FIX-02): 카드 종류 열거, kind Curse ⇔ classId CUR, monsterId는 Monster 전용, 저주 효과 참조 형식."""
+    kind, class_id = row.get("kind"), row.get("classId")
+    if kind not in CARD_KINDS:
+        yield "kind", f"카드 종류는 Monster/Skill/Curse만 허용됩니다 (실제 {kind!r})."
+    elif (kind == "Curse") != (class_id == "CUR"):
+        yield "kind", "kind Curse와 classId CUR는 함께만 쓸 수 있습니다 (RD-18 §6.10 FIX-02)."
+        yield "classId", "classId CUR는 kind Curse 카드 전용이고, Curse 카드의 classId는 CUR여야 합니다 (RD-18 §6.10 FIX-02)."
+    if "monsterId" in row and kind != "Monster":
+        yield "monsterId", "monsterId는 Monster 카드 전용 필드입니다 (RD-18 §6.10 FIX-02)."
+    if row.get("echo") is True and kind != "Skill":
+        yield "echo", "Echo는 Skill 카드 전용입니다 (RD07-Y02, T7-27)."
+    if kind == "Curse":
+        if "effectIds" in row:
+            yield "effectIds", "Curse 카드는 effectIds를 쓸 수 없고 effectId 하나만 참조합니다 (RD-18 §6.10 FIX-02)."
+        if row.get("effectId") in APPROVED_HANDLERS:
+            yield "effectId", f"Curse 카드는 HandlerId '{row.get('effectId')}'를 쓸 수 없습니다 (RD-18 §6.10 FIX-02)."
+        elif official_context and (not isinstance(row.get("effectId"), str) or not row["effectId"].strip()):
+            yield "effectId", "Curse 카드는 effectId가 필수입니다 (RD-18 §6.10 FIX-02)."
+
+
+def common_card_capability_errors(effect_id: str, effect_row: dict | None):
+    """RD-08 G1~G4·RD-15 R4-B (IMP-039E FIX-05): COM·CUR 카드의 HandlerId, 몬스터 특성, 토큰 생성·Poison 부여 우회를 막는다."""
+    if effect_id in APPROVED_HANDLERS:
+        yield f"공용·저주 카드는 HandlerId '{effect_id}'를 사용할 수 없습니다 (RD-08 G1~G4, RD-18 §6.10 FIX-05)."
+        return
+    if is_monster_domain(resolve_row_owner("EffectDef", effect_id)):
+        yield f"공용·저주 카드는 몬스터 특성 효과 '{effect_id}'를 사용할 수 없습니다 (RD-18 §6.10 FIX-05)."
+    if effect_row is None:
+        return
+    nodes = [effect_row]
+    if effect_row.get("kind") == "Composite" and isinstance(effect_row.get("branches"), list):
+        nodes = [step for branch in effect_row["branches"] if isinstance(branch, dict) and isinstance(branch.get("steps"), list)
+                 for step in branch["steps"] if isinstance(step, dict)]
+    for node in nodes:
+        op = node.get("op", node.get("kind"))
+        if op == "CreateToken":
+            yield f"공용·저주 카드는 '{effect_id}'의 전용 능력 토큰 생성을 사용할 수 없습니다 (RD-08 G1~G4, FIX-05)."
+        elif op == "ApplyStatus" and node.get("statusId") == "STATUS_POISON":
+            yield f"공용·저주 카드는 '{effect_id}'의 Poison 부여를 사용할 수 없습니다 (RD-08 G1~G4, RD-15 R4-B, FIX-05)."
+
+
+def validate_common_effect_references(table_rows: dict, errors: list[str]) -> None:
+    """RD-18 §6.10 FIX-05: 공용·저주 카드 효과(EFF.COM.*·EFF.CUR_*)는 7개 효과 참조 테이블 중 CardDef만 참조한다."""
+    for table in ALL_EFFECT_REFERENCE_TABLES:
+        if table == "CardDef":
+            continue
+        for rec_id, (dom, row) in table_rows.get(table, {}).items():
+            refs = [("effectId", row["effectId"])] if isinstance(row.get("effectId"), str) else []
+            if isinstance(row.get("effectIds"), list):
+                refs += [(f"effectIds[{i}]", e) for i, e in enumerate(row["effectIds"]) if isinstance(e, str)]
+            for field, eid in refs:
+                if common_effect_card_class(eid):
+                    errors.append(f"{dom}/{table}/{rec_id}.{field}: 공용·저주 카드 효과 '{eid}'는 카드만 참조할 수 있습니다 (RD-18 §6.10 FIX-05).")
 
 
 def validate_skill_composite_references(table_rows: dict, errors: list[str]) -> None:

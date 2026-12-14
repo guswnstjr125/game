@@ -11,7 +11,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-from test_export_game_data import write_fixture, ENV, TABLES  # noqa: E402
+from test_export_game_data import write_official_fixture, ENV, TABLES  # noqa: E402
 
 CHECKER = pathlib.Path(__file__).with_name("official_catalog_excel_check.py")
 EXPORTER = pathlib.Path(__file__).with_name("export_game_data.py")
@@ -33,7 +33,7 @@ class OfficialCatalogExcelCheckTests(unittest.TestCase):
         self.root = pathlib.Path(temporary.name)
         self.workbook = self.root / "OfficialCatalog.xlsx"
         self.output = self.root / "OfficialCatalog"
-        write_fixture(self.workbook)
+        write_official_fixture(self.workbook)
         result = subprocess.run(
             [sys.executable, str(EXPORTER), "--catalog", "--input", str(self.workbook),
              "--out", str(self.output)],

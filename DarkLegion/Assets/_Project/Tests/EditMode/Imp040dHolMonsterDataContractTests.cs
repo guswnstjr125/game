@@ -162,7 +162,7 @@ namespace DarkLegion.Tests.EditMode
         private static SchemaValidationResult ValidateFull(Dictionary<string, List<DataRow>> tables)
         {
             var sheets = tables.Select(kv => new DataSheet(kv.Key, "test", kv.Value)).ToArray();
-            return DataSchemaValidator.Validate(new GameData(sheets));
+            return DataSchemaValidator.Validate(new GameData(sheets), SchemaValidationOptions.LegacyFullCatalog);
         }
 
         private static Dictionary<string, (string name, int hp, int atk, int def, string cardId)> AppendixHolMonsters()
@@ -456,13 +456,14 @@ namespace DarkLegion.Tests.EditMode
                 alone.PendingExternalReferences.GroupBy(p => p.OwnerDomain).ToDictionary(g => g.Key, g => g.Count()));
 
             var all = AllSheets();
-            Assert.AreEqual(11, all.Count);
-            Assert.AreEqual(467, all.Values.Sum(wb => wb.Values.Sum(rows => rows.Count)));
+            Assert.AreEqual(12, all.Count); // IMP-039E: cards-common.xlsx 추가
+            Assert.AreEqual(467 + 50, all.Values.Sum(wb => wb.Values.Sum(rows => rows.Count)));
             var full = ValidateAll();
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
-            CollectionAssert.AreEqual(new[] { "cards-common.xlsx" }, full.PendingExternalReferences.Select(p => p.OwnerDomain).ToArray());
-            Assert.AreEqual("CUR_001", full.PendingExternalReferences.Single().TargetId);
-            Assert.AreEqual(783, full.ResolvedInternalReferenceCount);
+            // IMP-039E: CUR_001 해소, 공통 몬스터 7건 보류 (783 + 1 + 44 + 8 = 836)
+            Assert.IsTrue(full.PendingExternalReferences.All(p => p.OwnerDomain == "monsters-common.xlsx"));
+            CollectionAssert.AreEquivalent(new[] { "RD15_M_G01", "RD15_M_G09", "RD15_M_G10", "RD15_M_G11", "RD15_M_G12", "RD15_M_G25", "RD15_M_G26" }, full.PendingExternalReferences.Select(p => p.TargetId));
+            Assert.AreEqual(783 + 1 + 44 + 8, full.ResolvedInternalReferenceCount);
         }
 
         // ---------- 3. 거부 사례 (FIX-01~07, Python REJECTIONS와 동일) ----------

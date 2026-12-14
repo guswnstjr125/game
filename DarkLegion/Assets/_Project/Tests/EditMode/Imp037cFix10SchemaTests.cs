@@ -27,7 +27,7 @@ namespace DarkLegion.Tests.EditMode
         {
             var tables = DataSchemaValidationTests.BuildValidFullCatalogRows();
             mutate(tables);
-            return GameDataLoader.ValidateSchema(ToGameData(tables), SchemaValidationOptions.StructuralOnly);
+            return GameDataLoader.ValidateSchema(ToGameData(tables), SchemaValidationOptions.LegacyStructuralOnly);
         }
 
         private static void SetEnemyAction(Dictionary<string, List<DataRow>> tables, string enemyId, params (string, object)[] extra)
@@ -465,7 +465,7 @@ namespace DarkLegion.Tests.EditMode
                 ("id", "RD15_C_S001"), ("displayName", "순서"), ("kind", "Skill"),
                 ("classId", "CLASS.NEC"), ("cost", 1.0),
                 ("effectIds", new List<object> { "EFF.DMG", "EFF.DRAW" }));
-            var result = GameDataLoader.ValidateSchema(ToGameData(tables), SchemaValidationOptions.StructuralOnly);
+            var result = GameDataLoader.ValidateSchema(ToGameData(tables), SchemaValidationOptions.LegacyStructuralOnly);
             Assert.IsTrue(result.IsValid, string.Join(";", result.Errors.Select(e => e.Reason)));
 
             var row = result.Catalog.RowsOf(SchemaTableNames.CardDef).First(r => r.Str("id") == "RD15_C_S001");

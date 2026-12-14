@@ -196,12 +196,13 @@ class BeaWorkbookContractTests(unittest.TestCase):
         self.assertEqual(sum(1 for p in alone["pending_external_references"] if p["owner_domain"] == "monsters-bea.xlsx"), 18)
 
         all_paths = sorted(STAGING.glob("*.xlsx"))
-        self.assertEqual(len(all_paths), 11)  # IMP-040D: monsters-hol.xlsx 추가
+        self.assertEqual(len(all_paths), 12)  # IMP-040D: monsters-hol.xlsx, IMP-039E: cards-common.xlsx 추가
         full = staging.validate_workbooks(all_paths)
         self.assertTrue(full["ok"], full["errors"])
         # IMP-040D: 20 - HOL 몬스터 19 = 1 (CUR_001), 해소 727 + 19 + classId 19 + statusId 2 + 내부 16 = 783
-        self.assertEqual(len(full["pending_external_references"]), 20 - 19)
-        self.assertEqual(full["resolved_internal_references"], 727 + 19 + 19 + 2 + 16)
+        # IMP-039E: CUR_001 해소 → 공통 몬스터 7건 보류, 해소 783 + CUR_001 1 + 내부 44 + statusId 8 = 836
+        self.assertEqual(len(full["pending_external_references"]), 20 - 19 - 1 + 7)
+        self.assertEqual(full["resolved_internal_references"], 727 + 19 + 19 + 2 + 16 + 1 + 44 + 8)
         self.assertEqual(sum(1 for p in full["pending_external_references"] if p["owner_domain"] == "monsters-bea.xlsx"), 0)
 
 

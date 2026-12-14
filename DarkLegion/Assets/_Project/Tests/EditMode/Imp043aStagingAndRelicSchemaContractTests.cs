@@ -281,7 +281,7 @@ namespace DarkLegion.Tests.EditMode
         public void FullCatalogFailClosed_PreservedWithNewRelicSchema_AndStagingNeverCountsAsOfficialCatalog()
         {
             // 1) 전체 16종 카탈로그에서 신규 EffectDef.kind(ShopRefreshFree/IncomingFlatReduction), applicationMode, eligibleFloors 정상 통과
-            var fullTables = DataSchemaValidationTests.BuildValidFullCatalogRows();
+            var fullTables = Imp039eCommonCurseCardDataContractTests.BuildValidOfficialFullCatalogRows();
             fullTables[SchemaTableNames.StatusDef][1] = Row(("id", "STATUS_POISON"), ("displayName", "Poison"), ("kind", "Poison"), ("maxStacks", 20.0));
             var (relics, effects, pools) = BuildOfficial12RelicFixtureRows();
             fullTables[SchemaTableNames.RelicDef] = relics;
@@ -293,21 +293,21 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(fullOk.IsValid, string.Join(" | ", fullOk.Errors.Select(e => e.ToString())));
 
             // 2) 전체 카탈로그에서 보스 5층 eligibleFloors / PoolDef.eligibleFloors / 필수 테이블 누락 / 수량 불일치 / 깨진 참조 모두 fail-closed
-            var badBossFloor = DataSchemaValidationTests.BuildValidFullCatalogRows();
+            var badBossFloor = Imp039eCommonCurseCardDataContractTests.BuildValidOfficialFullCatalogRows();
             badBossFloor[SchemaTableNames.RelicDef][8] = Row(("id", "RD17-B01"), ("displayName", "보스 유물 1"), ("kind", "Boss"), ("poolId", "POOL.RELIC.BOSS"), ("effectId", "EFF.CRYSTAL"), ("eligibleFloors", IntArr(1, 5)));
             Assert.IsFalse(DataSchemaValidator.Validate(ToGameData(badBossFloor)).IsValid);
 
-            var missingTable = DataSchemaValidationTests.BuildValidFullCatalogRows();
+            var missingTable = Imp039eCommonCurseCardDataContractTests.BuildValidOfficialFullCatalogRows();
             missingTable.Remove(SchemaTableNames.CardDef);
             var missingTableRes = DataSchemaValidator.Validate(ToGameData(missingTable));
             Assert.IsFalse(missingTableRes.IsValid);
             Assert.IsTrue(missingTableRes.Errors.Any(e => e.ErrorKind == SchemaErrorKind.MissingTable));
 
-            var badCount = DataSchemaValidationTests.BuildValidFullCatalogRows();
+            var badCount = Imp039eCommonCurseCardDataContractTests.BuildValidOfficialFullCatalogRows();
             badCount[SchemaTableNames.RelicDef].RemoveAt(0);
             Assert.IsFalse(DataSchemaValidator.Validate(ToGameData(badCount)).IsValid);
 
-            var brokenRef = DataSchemaValidationTests.BuildValidFullCatalogRows();
+            var brokenRef = Imp039eCommonCurseCardDataContractTests.BuildValidOfficialFullCatalogRows();
             brokenRef[SchemaTableNames.RelicDef][0] = Row(("id", "RD17-N01"), ("displayName", "일반 유물 1"), ("kind", "Normal"), ("poolId", "POOL.RELIC.NORMAL"), ("effectId", "EFF.DOES_NOT_EXIST"), ("limitScope", "Combat"), ("limitCount", 1.0), ("successRule", "ActualShieldGainAtLeastOne"));
             Assert.IsFalse(DataSchemaValidator.Validate(ToGameData(brokenRef)).IsValid);
 
@@ -344,15 +344,15 @@ namespace DarkLegion.Tests.EditMode
         public void PmCheck01And02_ParityBetweenStagingAndFullValidator_And17DomainRowOwnershipCoverage()
         {
             // 1) PM-CHECK-01: 전체 DataSchemaValidator도 IncomingFlatReduction minFinalDamage 누락, ShopRefreshFree 비-Visit, N05/N06 Grant 오표기를 거부
-            var badFullB01 = DataSchemaValidationTests.BuildValidFullCatalogRows();
+            var badFullB01 = Imp039eCommonCurseCardDataContractTests.BuildValidOfficialFullCatalogRows();
             badFullB01[SchemaTableNames.EffectDef].Add(Row(("id", "EFF.RELIC.B01"), ("displayName", "묘지 열쇠 효과"), ("kind", "IncomingFlatReduction"), ("applicationMode", "ModifyDelta"), ("amount", 1.0)));
             Assert.IsFalse(DataSchemaValidator.Validate(ToGameData(badFullB01)).IsValid, "전체 검증에서도 IncomingFlatReduction은 minFinalDamage 필수");
 
-            var badFullN05 = DataSchemaValidationTests.BuildValidFullCatalogRows();
+            var badFullN05 = Imp039eCommonCurseCardDataContractTests.BuildValidOfficialFullCatalogRows();
             badFullN05[SchemaTableNames.EffectDef].Add(Row(("id", "EFF.RELIC.N05"), ("displayName", "철 파편 효과"), ("kind", "Shield"), ("applicationMode", "Grant"), ("amount", 1.0)));
             Assert.IsFalse(DataSchemaValidator.Validate(ToGameData(badFullN05)).IsValid, "전체 검증에서도 EFF.RELIC.N05는 ModifyDelta 필수");
 
-            var badFullN08 = DataSchemaValidationTests.BuildValidFullCatalogRows();
+            var badFullN08 = Imp039eCommonCurseCardDataContractTests.BuildValidOfficialFullCatalogRows();
             badFullN08[SchemaTableNames.EffectDef].Add(Row(("id", "EFF.RELIC.N08"), ("displayName", "상점 인장 효과"), ("kind", "ShopRefreshFree"), ("amount", 0.0)));
             badFullN08[SchemaTableNames.RelicDef][7] = Row(("id", "RD17-N08"), ("displayName", "상점 인장"), ("kind", "Normal"), ("poolId", "POOL.RELIC.NORMAL"), ("effectId", "EFF.RELIC.N08"), ("limitScope", "Combat"), ("limitCount", 1.0), ("successRule", "ShopRefreshExecuted"));
             Assert.IsFalse(DataSchemaValidator.Validate(ToGameData(badFullN08)).IsValid, "전체 검증에서도 ShopRefreshFree 유물은 Visit 한도 필수");

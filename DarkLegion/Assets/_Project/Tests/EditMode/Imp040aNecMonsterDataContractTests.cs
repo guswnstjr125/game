@@ -538,7 +538,7 @@ namespace DarkLegion.Tests.EditMode
             var tables = DataSchemaValidationTests.BuildValidFullCatalogRows();
             mutate(tables);
             var sheets = tables.Select(kv => new DataSheet(kv.Key, "test", kv.Value)).ToArray();
-            return GameDataLoader.ValidateSchema(new GameData(sheets), SchemaValidationOptions.StructuralOnly);
+            return GameDataLoader.ValidateSchema(new GameData(sheets), SchemaValidationOptions.LegacyStructuralOnly);
         }
 
         private static void ReplaceRow(Dictionary<string, List<DataRow>> tables, string table, string id, params (string key, object value)[] extra)

@@ -83,6 +83,11 @@ namespace DarkLegion.Core
                 ValidateReviveFamily(branches, Error);
                 return refs;
             }
+            if (family == "F22")
+            {
+                ValidateCommonSkillRecallFamily(id, branches, Error);
+                return refs;
+            }
             if (IsEleSingleStepFamily(family))
             {
                 ValidateSingleStepFamily(id, family, branches, refs, Error);
@@ -134,9 +139,11 @@ namespace DarkLegion.Core
                         continue;
                     }
                     operations[j] = Value(step, "op") as string;
-                    ValidateStep(step, operations[j], subject == null ? "RoundEnd" : Lifetime, stepPath, refs, Error);
+                    // RD-18 §6.10 D-1: 무조건 분기의 수명은 공식 ID별(G05 NextRoundEnd)로 정하고, 그 밖은 RoundEnd다.
+                    string stepLife = subject != null ? Lifetime : hp == null && element == null ? F1Unconditional(id).duration : "RoundEnd";
+                    ValidateStep(step, operations[j], stepLife, stepPath, refs, Error);
                 }
-                if (!operations.SequenceEqual(ExpectedOperations(subject, hp, element)))
+                if (!operations.SequenceEqual(ExpectedOperations(id, subject, hp, element)))
                     Error(path + ".steps", "조건에 맞는 효과 단계와 순서가 필요합니다.");
             }
             if (!Families.Any(seen.SetEquals))
@@ -173,6 +180,8 @@ namespace DarkLegion.Core
             ["SelectedReviveCandidate"] = "F20",
             // RD-18 §6.9 (IMP-040D 사용자 A안 승인 D-1): 몬스터 특성 전용 F21 부활 아군 지원 묶음 (EFF.MON.HOL.TP01.B 전용)
             ["RevivedAllyBundle"] = "F21",
+            // RD-18 §6.10 (IMP-039E 사용자 A안 승인 D-2): 공용 스킬 전용 F22 버린 더미 공용 비몬스터 스킬 회수 (EFF.COM.G23 전용)
+            ["SelectedDiscardCommonSkill"] = "F22",
         };
         private static readonly string[] LockedCounts = { "One", "TwoOrMore" };
         private static readonly string[] TokenSlots = { "FirstEmpty", "SacrificeReserved" };
@@ -209,6 +218,8 @@ namespace DarkLegion.Core
         {
             "EFF.BEA.GK01", "EFF.BEA.GK08",
             "EFF.HOL.SK04", "EFF.HOL.SK05", "EFF.HOL.RK01", "EFF.HOL.RK02", "EFF.HOL.RK03", "EFF.HOL.RK04",
+            // RD-15 R4-B·R4-C (IMP-039E FIX-04): 예비 자원·예비 패 회수·허무·타락한 의지·망각
+            "EFF.COM.G08", "EFF.COM.G23", "EFF.CUR_001", "EFF.CUR_003", "EFF.CUR_005",
         };
 
         /// <summary>RD-18 §6.2·§6.6: CardDef.exhaust == true가 필수인 공식 효과(EFF.BEA.GK01, EFF.BEA.GK08)의 누락 여부를 검증한다.</summary>
@@ -487,7 +498,7 @@ namespace DarkLegion.Core
 
         private static bool IsSkillOnlyFamily(string family) =>
             family == "F7" || family == "F10" || family == "F11" || family == "F12" || family == "F13"
-            || family == "F16" || family == "F17" || family == "F19" || family == "F20";
+            || family == "F16" || family == "F17" || family == "F19" || family == "F20" || family == "F22";
 
         // FIX-02: 공식 융합 스킬의 레시피 목록 (RD-15 R3-C 기믹 스킬, RD-18 부록 §6). 추가·누락·대체·순서 변경을 거부한다.
         private static readonly Dictionary<string, string[]> OfficialFusionRecipes = new Dictionary<string, string[]>(StringComparer.Ordinal)
@@ -569,6 +580,11 @@ namespace DarkLegion.Core
                 {
                     After = "Healed",
                     First = new[] { "op", "to", "amount" }, Second = new[] { "op", "to", "amount", "after" }
+                },
+                // RD-18 §6.10 (IMP-039E D-2·FIX-08): G22 보급 선별 전용 형태 (SequenceShapeOwners)
+                [("Discard", "SelectedHandCard", "Draw", "Player")] = new SequenceShape
+                {
+                    First = new[] { "op", "to", "cardFilter" }, Second = new[] { "op", "to", "amount" }
                 },
             };
 
@@ -898,6 +914,11 @@ namespace DarkLegion.Core
                     error(path + ".steps", "승인된 순차 효과 형태와 일치하지 않습니다.");
                     continue;
                 }
+                if (SequenceShapeOwners.TryGetValue(key, out string shapeOwner) && id != shapeOwner)
+                {
+                    error(path + ".steps", $"이 순차 효과 형태는 {shapeOwner} 전용입니다 (RD-18 §6.10 FIX-08).");
+                    continue;
+                }
                 var when = Value(branch, "when") as IReadOnlyDictionary<string, object>;
                 bool WhenMatches(Dictionary<string, string> expectedWhen) =>
                     when != null && when.Count == expectedWhen.Count && expectedWhen.All(p => Value(when, p.Key) as string == p.Value);
@@ -947,6 +968,8 @@ namespace DarkLegion.Core
                     return value as string == "SkillDamageFormula" ? null : "SkillDamageFormula가 필요합니다.";
                 case "all":
                     return value is bool b && b ? null : "all: true가 필요합니다.";
+                case "cardFilter":
+                    return value as string == CommonSkillCardFilter ? null : "CommonNonMonsterSkillCard만 허용됩니다 (RD-18 §6.10).";
                 case "after":
                     if (value as string == after) return null;
                     return after == "Healed" ? "선행 회복 결과 조건은 Healed여야 합니다 (RD-18 §6.8)." : "선행 피해 결과 조건이 잘못되었습니다.";
@@ -1359,7 +1382,7 @@ namespace DarkLegion.Core
             _ => false
         };
 
-        private static IEnumerable<string> ExpectedOperations(string subject, string hp, string element) => subject switch
+        private static IEnumerable<string> ExpectedOperations(string id, string subject, string hp, string element) => subject switch
         {
             "Traitless" => new[] { "GrantDeathTrait" },
             "TransformableElemental" => new[] { "TransformElement" },
@@ -1373,7 +1396,7 @@ namespace DarkLegion.Core
                 "Earth" => new[] { "DefAdd" },
                 _ => Array.Empty<string>()
             },
-            _ => new[] { hp == "Full" ? "Shield" : hp == "BelowMax" ? "Heal" : "AllyAtkAdd" }
+            _ => new[] { hp == "Full" ? "Shield" : hp == "BelowMax" ? "Heal" : F1Unconditional(id).op }
         };
 
         private static void ValidateStep(IReadOnlyDictionary<string, object> step, string op, string lifetime, string path,
@@ -1429,6 +1452,352 @@ namespace DarkLegion.Core
                     return;
             }
             if (!PositiveInt(Value(step, "amount"))) error(path + ".amount", "양의 32비트 정수가 필요합니다.");
+        }
+
+
+        // ---------- RD-18 §6.10 (IMP-039E 사용자 A안 승인 D-1~D-3, FIX-01~09): 공용 카드·저주 계약 ----------
+
+        // RD-18 §6.10 D-1: F1 무조건 분기(when {})의 공식 ID별 단계 (연산, 수명). 그 밖의 효과는 기존 AllyAtkAdd·RoundEnd만 허용한다.
+        private static readonly Dictionary<string, (string op, string duration)> F1UnconditionalOverrides =
+            new Dictionary<string, (string, string)>(StringComparer.Ordinal)
+            {
+                ["EFF.COM.G05"] = ("AllyAtkAdd", "NextRoundEnd"),
+                ["EFF.COM.G19"] = ("DefAdd", "RoundEnd"),
+            };
+
+        private static (string op, string duration) F1Unconditional(string id) =>
+            F1UnconditionalOverrides.TryGetValue(id ?? "", out var spec) ? spec : ("AllyAtkAdd", "RoundEnd");
+
+        // RD-18 §6.10 FIX-08: 공식 ID 전용 F11 형태. 다른 효과는 이 형태를 쓸 수 없다.
+        private static readonly Dictionary<(string, string, string, string), string> SequenceShapeOwners =
+            new Dictionary<(string, string, string, string), string>
+            {
+                [("Discard", "SelectedHandCard", "Draw", "Player")] = "EFF.COM.G22",
+            };
+
+        internal const string CommonSkillCardFilter = "CommonNonMonsterSkillCard";
+        private const string F22EffectId = "EFF.COM.G23";
+
+        /// <summary>RD-18 §6.10 F22: 버린 더미 공용 비몬스터 스킬 회수(SelectedDiscardCommonSkill, EFF.COM.G23 전용) 패밀리 (D-2·FIX-08).</summary>
+        private static void ValidateCommonSkillRecallFamily(string id, IReadOnlyList<object> branches, Action<string, string> error)
+        {
+            if (id != F22EffectId)
+                error("branches", $"F22 버린 더미 공용 스킬 회수는 {F22EffectId} 전용입니다 (RD-18 §6.10 FIX-08).");
+            if (branches.Count != 1)
+                error("branches", "분기 1개가 필요합니다.");
+            for (int i = 0; i < branches.Count; i++)
+            {
+                string path = $"branches[{i}]";
+                if (!(branches[i] is IReadOnlyDictionary<string, object> branch) || branch.Keys.Except(new[] { "target", "when", "steps" }).Any())
+                {
+                    error(path, "분기 객체 또는 필드가 잘못되었습니다.");
+                    continue;
+                }
+                if (!(Value(branch, "when") is IReadOnlyDictionary<string, object> when) || when.Count != 0)
+                    error(path + ".when", "분기 조건이 잘못되었습니다.");
+                if (!(Value(branch, "steps") is IReadOnlyList<object> steps) || steps.Count != 1)
+                {
+                    error(path + ".steps", "단계 1개가 필요합니다.");
+                    continue;
+                }
+                string stepPath = path + ".steps[0]";
+                if (!(steps[0] is IReadOnlyDictionary<string, object> step))
+                {
+                    error(stepPath, "단계 객체가 필요합니다.");
+                    continue;
+                }
+                if (Value(step, "op") as string != "MoveToHand")
+                {
+                    error(stepPath + ".op", "승인된 단계 연산이 필요합니다.");
+                    continue;
+                }
+                if (Value(step, "cardFilter") as string != CommonSkillCardFilter)
+                    error(stepPath + ".cardFilter", "CommonNonMonsterSkillCard만 허용됩니다 (RD-18 §6.10).");
+                if (!HasFields(step, "op", "cardFilter"))
+                    error(stepPath, "연산별 필수·금지 필드가 일치하지 않습니다.");
+            }
+        }
+
+        // RD-15 R4-A·R4-B·R4-C · RD-21 PACKAGE-03 · RD-18 §6.10 (IMP-039E FIX-04): 공식 공용·저주 카드 28종
+        private static readonly Dictionary<string, (string name, string kind, string classId, long cost, string reference, bool exhaust, bool ethereal)> OfficialCommonCards =
+            new Dictionary<string, (string, string, string, long, string, bool, bool)>(StringComparer.Ordinal)
+            {
+                ["RD15_C_G10"] = ("예비 교대병", "Monster", "COM", 1, "RD15_M_G10", false, false),
+                ["RD15_C_G11"] = ("쇠뇌 지원병", "Monster", "COM", 2, "RD15_M_G11", false, false),
+                ["RD15_C_G09"] = ("전선 방벽병", "Monster", "COM", 2, "RD15_M_G09", false, false),
+                ["RD15_C_G25"] = ("중열 보병", "Monster", "COM", 2, "RD15_M_G25", false, false),
+                ["RD15_C_G26"] = ("전열 호위병", "Monster", "COM", 2, "RD15_M_G26", false, false),
+                ["RD15_C_G12"] = ("포대 운반병", "Monster", "COM", 3, "RD15_M_G12", false, false),
+                ["RD15_C_G01"] = ("중갑 수비병", "Monster", "COM", 3, "RD15_M_G01", false, false),
+                ["RD15_C_G02"] = ("정밀 사격", "Skill", "COM", 2, "EFF.COM.G02", false, false),
+                ["RD15_C_G03"] = ("파편탄", "Skill", "COM", 2, "EFF.COM.G03", false, false),
+                ["RD15_C_G04"] = ("방진", "Skill", "COM", 2, "EFF.COM.G04", false, false),
+                ["RD15_C_G05"] = ("전열 정비", "Skill", "COM", 2, "EFF.COM.G05", false, false),
+                ["RD15_C_G06"] = ("응급 해독", "Skill", "COM", 1, "EFF.COM.G06", false, false),
+                ["RD15_C_G07"] = ("재배치", "Skill", "COM", 2, "EFF.COM.G07", false, false),
+                ["RD15_C_G08"] = ("예비 자원", "Skill", "COM", 1, "EFF.COM.G08", true, false),
+                ["RD15_C_G13"] = ("불씨 조명", "Skill", "COM", 1, "EFF.COM.G13", false, false),
+                ["RD15_C_G14"] = ("화상 진정", "Skill", "COM", 1, "EFF.COM.G14", false, false),
+                ["RD15_C_G15"] = ("박자 끊기", "Skill", "COM", 2, "EFF.COM.G15", false, false),
+                ["RD15_C_G16"] = ("근력 저하", "Skill", "COM", 1, "EFF.COM.G16", false, false),
+                ["RD15_C_G17"] = ("급소 표시", "Skill", "COM", 1, "EFF.COM.G17", false, false),
+                ["RD15_C_G18"] = ("비상 엄호", "Skill", "COM", 2, "EFF.COM.G18", false, false),
+                ["RD15_C_G19"] = ("방어 태세", "Skill", "COM", 1, "EFF.COM.G19", false, false),
+                ["RD15_C_G22"] = ("보급 선별", "Skill", "COM", 1, "EFF.COM.G22", false, false),
+                ["RD15_C_G23"] = ("예비 패 회수", "Skill", "COM", 2, "EFF.COM.G23", true, false),
+                ["CUR_001"] = ("허무", "Curse", "CUR", 1, "EFF.CUR_001", true, false),
+                ["CUR_002"] = ("저주의 낙인", "Curse", "CUR", 0, "EFF.CUR_002", false, true),
+                ["CUR_003"] = ("타락한 의지", "Curse", "CUR", 2, "EFF.CUR_003", true, false),
+                ["CUR_004"] = ("피의 대가", "Curse", "CUR", 0, "EFF.CUR_004", false, true),
+                ["CUR_005"] = ("망각", "Curse", "CUR", 1, "EFF.CUR_005", true, false),
+            };
+
+        /// <summary>RD-12·RD-15 R4-A·R4-B: POOL.COMMON 공식 23종 (공통 몬스터 7 + 공통 획득 스킬 16).</summary>
+        internal static readonly string[] OfficialCommonPool =
+            OfficialCommonCards.Where(kv => kv.Value.classId == "COM").Select(kv => kv.Key).ToArray();
+
+        // 공식 단일 효과 15종 (id·displayName을 뺀 전체 필드, 정렬 JSON). 사용 불가 저주 2종은 OnDraw, 사용 가능 3종은 CardPlayConfirmed (D-3).
+        private static readonly Dictionary<string, string> OfficialCommonSingleEffects = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["EFF.COM.G02"] = "{\"amount\":5,\"applicationMode\":\"Grant\",\"kind\":\"Damage\",\"sourceFilter\":\"SkillDamageFormula\",\"targetScope\":\"EnemyOne\",\"triggerEvent\":\"CardPlayConfirmed\"}",
+            ["EFF.COM.G03"] = "{\"amount\":2,\"applicationMode\":\"Grant\",\"kind\":\"Damage\",\"sourceFilter\":\"SkillDamageFormula\",\"targetScope\":\"AllEnemyMonsters\",\"triggerEvent\":\"CardPlayConfirmed\"}",
+            ["EFF.COM.G04"] = "{\"amount\":6,\"applicationMode\":\"Grant\",\"kind\":\"Shield\",\"sourceFilter\":\"ShieldAbsorbAndExpire\",\"targetScope\":\"AllyOne\",\"triggerEvent\":\"CardPlayConfirmed\"}",
+            ["EFF.COM.G06"] = "{\"applicationMode\":\"Grant\",\"kind\":\"RemoveStatus\",\"sourceFilter\":\"RemoveAllStacks\",\"statusId\":\"STATUS_POISON\",\"targetScope\":\"SelectedAllyWithStatus\",\"triggerEvent\":\"CardPlayConfirmed\"}",
+            ["EFF.COM.G07"] = "{\"amount\":2,\"applicationMode\":\"Grant\",\"kind\":\"Draw\",\"targetScope\":\"PlayerHand\",\"triggerEvent\":\"CardPlayConfirmed\"}",
+            ["EFF.COM.G08"] = "{\"amount\":1,\"applicationMode\":\"Grant\",\"kind\":\"CrystalGain\",\"targetScope\":\"NextPlayerTurnCrystal\",\"triggerEvent\":\"CardPlayConfirmed\"}",
+            ["EFF.COM.G14"] = "{\"applicationMode\":\"Grant\",\"kind\":\"RemoveStatus\",\"sourceFilter\":\"RemoveAllStacks\",\"statusId\":\"STATUS_BURN\",\"targetScope\":\"SelectedAllyWithStatus\",\"triggerEvent\":\"CardPlayConfirmed\"}",
+            ["EFF.COM.G16"] = "{\"amount\":2,\"applicationMode\":\"Grant\",\"kind\":\"ApplyStatus\",\"statusId\":\"STATUS_WEAK\",\"targetScope\":\"EnemyOne\",\"triggerEvent\":\"CardPlayConfirmed\"}",
+            ["EFF.COM.G17"] = "{\"amount\":1,\"applicationMode\":\"Grant\",\"kind\":\"ApplyStatus\",\"statusId\":\"STATUS_VULNERABLE\",\"targetScope\":\"EnemyOne\",\"triggerEvent\":\"CardPlayConfirmed\"}",
+            ["EFF.COM.G18"] = "{\"amount\":3,\"applicationMode\":\"Grant\",\"kind\":\"Shield\",\"sourceFilter\":\"ShieldAbsorbAndExpire\",\"targetScope\":\"AllLivingAllyMonsters\",\"triggerEvent\":\"CardPlayConfirmed\"}",
+            ["EFF.CUR_001"] = "{\"amount\":1,\"applicationMode\":\"Grant\",\"kind\":\"Damage\",\"sourceFilter\":\"CurseDamageShieldable\",\"targetScope\":\"Player\",\"triggerEvent\":\"CardPlayConfirmed\"}",
+            ["EFF.CUR_002"] = "{\"amount\":2,\"applicationMode\":\"Grant\",\"kind\":\"ApplyStatus\",\"sourceFilter\":\"ActualHandDrawOnly\",\"statusId\":\"STATUS_BURN\",\"targetScope\":\"Player\",\"triggerEvent\":\"OnDraw\"}",
+            ["EFF.CUR_003"] = "{\"amount\":2,\"applicationMode\":\"Grant\",\"kind\":\"ApplyStatus\",\"statusId\":\"STATUS_WEAK\",\"targetScope\":\"AllyOne\",\"triggerEvent\":\"CardPlayConfirmed\"}",
+            ["EFF.CUR_004"] = "{\"amount\":3,\"applicationMode\":\"Grant\",\"kind\":\"Damage\",\"sourceFilter\":\"CurseDamageShieldable\",\"targetScope\":\"Player\",\"triggerEvent\":\"OnDraw\"}",
+            ["EFF.CUR_005"] = "{\"amount\":1,\"applicationMode\":\"Grant\",\"kind\":\"Exhaust\",\"sourceFilter\":\"EligibleHandExhaustRequireAtLeastOne\",\"targetScope\":\"RandomOtherEligibleHandCardByIdAsc\",\"triggerEvent\":\"CardPlayConfirmed\"}",
+        };
+
+        // 공식 복합 효과 6종 (정확한 branches 정렬 JSON): F1 G05·G19, F11 G13·G15·G22, F22 G23
+        private static readonly Dictionary<string, string> OfficialCommonCompositeBranches = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["EFF.COM.G05"] = "[{\"limit\":\"ActiveSameDefinition\",\"steps\":[{\"amount\":2,\"duration\":\"NextRoundEnd\",\"op\":\"AllyAtkAdd\"}],\"target\":\"SelectedLivingAlly\",\"when\":{}}]",
+            ["EFF.COM.G19"] = "[{\"limit\":\"ActiveSameDefinition\",\"steps\":[{\"amount\":2,\"duration\":\"RoundEnd\",\"op\":\"DefAdd\"}],\"target\":\"SelectedLivingAlly\",\"when\":{}}]",
+            ["EFF.COM.G13"] = "[{\"steps\":[{\"amount\":2,\"mode\":\"SkillDamageFormula\",\"op\":\"Damage\",\"to\":\"SelectedEnemy\"},{\"after\":\"Survived\",\"amount\":1,\"op\":\"ApplyStatus\",\"statusId\":\"STATUS_BURN\",\"to\":\"SelectedEnemy\"}],\"target\":\"PreSelectedSequence\",\"when\":{}}]",
+            ["EFF.COM.G15"] = "[{\"steps\":[{\"amount\":1,\"op\":\"ApplyStatus\",\"statusId\":\"STATUS_BIND\",\"to\":\"SelectedEnemy\"},{\"amount\":2,\"op\":\"Shield\",\"to\":\"SelectedAlly\"}],\"target\":\"PreSelectedSequence\",\"when\":{}}]",
+            ["EFF.COM.G22"] = "[{\"steps\":[{\"cardFilter\":\"CommonNonMonsterSkillCard\",\"op\":\"Discard\",\"to\":\"SelectedHandCard\"},{\"amount\":2,\"op\":\"Draw\",\"to\":\"Player\"}],\"target\":\"PreSelectedSequence\",\"when\":{}}]",
+            ["EFF.COM.G23"] = "[{\"steps\":[{\"cardFilter\":\"CommonNonMonsterSkillCard\",\"op\":\"MoveToHand\"}],\"target\":\"SelectedDiscardCommonSkill\",\"when\":{}}]",
+        };
+
+        private static readonly string[] CardKindValues = { "Monster", "Skill", "Curse" };
+
+        /// <summary>RD-18 §6.10 FIX-05: EFF.COM.*은 COM 카드, EFF.CUR_*은 CUR 카드만 참조한다. 그 밖에는 null.</summary>
+        internal static string CommonEffectCardClass(string effectId)
+        {
+            if (effectId == null) return null;
+            if (effectId.StartsWith("EFF.COM.", StringComparison.Ordinal)) return "COM";
+            if (effectId.StartsWith("EFF.CUR_", StringComparison.Ordinal)) return "CUR";
+            return null;
+        }
+
+        private static bool IsCommonOfficialCardOnlyId(string id) => id != null && id.StartsWith("RD15_C_G", StringComparison.Ordinal);
+
+        private static string SingleFieldsJson(DataRow row) =>
+            "{" + string.Join(",", row.Columns.Where(c => c != "id" && c != "displayName").OrderBy(c => c, StringComparer.Ordinal)
+                .Select(c => "\"" + c + "\":" + CanonicalJson(row.TryGetRaw(c, out object v) ? v : null))) + "}";
+
+        /// <summary>RD-18 §6.10 (IMP-039E FIX-04·08·D-1~3): 공식 공용·저주 효과 21종 고정 검증 (단일·복합). staging·전체 카탈로그 공통.</summary>
+        internal static void ValidateOfficialCommonEffectContract(string id, DataRow row, List<DataValidationError> errors)
+        {
+            if (row == null || CommonEffectCardClass(id) == null) return;
+            void Err(string field, string msg) => errors.Add(new DataValidationError(
+                SchemaTableNames.EffectDef, id, field, SchemaErrorKind.RuleInvariantViolation, "", msg));
+            string label = $"공식 공용·저주 효과 '{id}'";
+            if (OfficialCommonSingleEffects.TryGetValue(id, out string singleJson))
+            {
+                var spec = (IReadOnlyDictionary<string, object>)Json.ParseExactIntegers(singleJson);
+                if (row.Str("kind") != (string)spec["kind"])
+                {
+                    Err("kind", $"{label}의 kind는 '{spec["kind"]}'여야 합니다 (RD-18 §6.10).");
+                    return;
+                }
+                foreach (var kv in spec.Where(kv => kv.Key != "kind").OrderBy(kv => kv.Key, StringComparer.Ordinal))
+                {
+                    bool same = row.TryGetRaw(kv.Key, out object actual) &&
+                        (kv.Value is string s ? actual is string a && a == s : IsInteger(actual, Convert.ToInt64(kv.Value, System.Globalization.CultureInfo.InvariantCulture)));
+                    if (!same)
+                        Err(kv.Key, $"{label}의 {kv.Key}는 {CanonicalJson(kv.Value)}여야 합니다 (RD-15 R4-B·R4-C, RD-18 §6.10).");
+                }
+                foreach (string extra in row.Columns.Except(spec.Keys).Except(new[] { "id", "displayName" }).OrderBy(f => f, StringComparer.Ordinal))
+                    Err(extra, $"{label}에 승인되지 않은 필드 '{extra}'입니다 (RD-18 §6.10).");
+                return;
+            }
+            if (OfficialCommonCompositeBranches.TryGetValue(id, out string expectedBranches))
+            {
+                if (row.Str("kind") != "Composite")
+                {
+                    Err("kind", $"{label}는 Composite여야 합니다 (RD-18 §6.10).");
+                    return;
+                }
+                row.TryGetRaw("branches", out object rawBranches);
+                if (CanonicalJson(rawBranches) != expectedBranches)
+                    Err("branches", $"{label}의 branches가 승인된 공식 계약과 일치하지 않습니다 (RD-15 R4-B, RD-21 PACKAGE-03, RD-18 §6.10).");
+                return;
+            }
+            Err("id", "공식 공용·저주 효과 21종에 등록되지 않은 ID입니다 (RD-18 §6.10).");
+        }
+
+        /// <summary>
+        /// RD-18 §6.10 (IMP-039E FIX-02·04·D-3·PM-FIX-01): 공식 공용·저주 카드 28종 고정 검증. 효과 적재 여부와 무관하다.
+        /// RD15_C_G*는 항상, CUR_*는 <paramref name="curseOfficial"/>(staging, 또는 Official 문맥의 전체 카탈로그)일 때 검증한다 (PM-FIX-02).
+        /// </summary>
+        internal static void ValidateOfficialCommonCardContract(string id, DataRow row, bool curseOfficial, List<DataValidationError> errors)
+        {
+            if (row == null) return;
+            bool curse = id.StartsWith("CUR_", StringComparison.Ordinal);
+            if (!(IsCommonOfficialCardOnlyId(id) || (curse && curseOfficial))) return;
+            void Err(string field, string msg) => errors.Add(new DataValidationError(
+                SchemaTableNames.CardDef, id, field, SchemaErrorKind.RuleInvariantViolation, "", msg));
+            if (!OfficialCommonCards.TryGetValue(id, out var spec))
+            {
+                Err("id", "공식 공용·저주 카드 28종에 등록되지 않은 ID입니다 (RD-18 §6.10).");
+                return;
+            }
+            string label = $"공식 공용·저주 카드 '{id}'";
+            foreach (var (field, expected) in new[] { ("displayName", spec.name), ("kind", spec.kind), ("classId", spec.classId) })
+                if (row.Str(field) != expected)
+                    Err(field, $"{label}의 {field}는 '{expected}'여야 합니다 (RD-15 R4-A·R4-B·R4-C).");
+            if (!row.TryGetRaw("cost", out object rawCost) || !IsInteger(rawCost, spec.cost))
+                Err("cost", $"{label}의 cost는 {spec.cost}여야 합니다 (RD-15 R4-A·R4-B·R4-C, D-3).");
+            string refField = spec.kind == "Monster" ? "monsterId" : "effectId";
+            if (row.Str(refField) != spec.reference)
+                Err(refField, $"{label}의 {refField}는 '{spec.reference}'여야 합니다.");
+            bool exhaust = row.TryGetRaw("exhaust", out object rawEx) && rawEx is bool ex && ex;
+            bool ethereal = row.TryGetRaw("ethereal", out object rawEth) && rawEth is bool eth && eth;
+            if (spec.exhaust)
+            {
+                if (!exhaust) Err("exhaust", $"{label}는 exhaust: true가 필수입니다 (RD-15 R4-B·R4-C, FIX-04).");
+            }
+            else if (row.ContainsColumn("exhaust"))
+            {
+                Err("exhaust", $"{label}는 Exhaust가 금지된 카드입니다 (RD-15 R4-B·R4-C, FIX-04).");
+            }
+            if (spec.ethereal)
+            {
+                if (!ethereal) Err("ethereal", $"{label}는 사용 불가 저주로 ethereal: true가 필수입니다 (RD-15 R4-C, D-3).");
+            }
+            else if (row.ContainsColumn("ethereal"))
+            {
+                Err("ethereal", $"{label}는 Ethereal이 금지된 카드입니다 (RD-15 R4-C, D-3).");
+            }
+            var allowed = new[] { "id", "displayName", "kind", "classId", "cost", refField, "exhaust", "ethereal" };
+            foreach (string extra in row.Columns.Except(allowed).OrderBy(f => f, StringComparer.Ordinal))
+                Err(extra, $"{label}에 승인되지 않은 필드 '{extra}'입니다 (RD-18 §6.10).");
+        }
+
+        /// <summary>RD-18 §5·§6.10 (IMP-039E FIX-02): 카드 종류 열거, kind Curse ⇔ classId CUR, monsterId는 Monster 전용, Echo는 Skill 전용, 저주 효과 참조 형식.</summary>
+        internal static void ValidateCardKindContract(string id, DataRow row, bool commonOfficial, List<DataValidationError> errors)
+        {
+            if (row == null) return;
+            void Err(string field, string msg) => errors.Add(new DataValidationError(
+                SchemaTableNames.CardDef, id, field, SchemaErrorKind.RuleInvariantViolation, "", msg));
+            string kind = row.Str("kind");
+            string classId = row.Str("classId");
+            if (!CardKindValues.Contains(kind))
+                Err("kind", $"카드 종류는 Monster/Skill/Curse만 허용됩니다 (실제 '{kind}').");
+            else if ((kind == "Curse") != (classId == "CUR"))
+            {
+                Err("kind", "kind Curse와 classId CUR는 함께만 쓸 수 있습니다 (RD-18 §6.10 FIX-02).");
+                Err("classId", "classId CUR는 kind Curse 카드 전용이고, Curse 카드의 classId는 CUR여야 합니다 (RD-18 §6.10 FIX-02).");
+            }
+            if (row.ContainsColumn("monsterId") && kind != "Monster")
+                Err("monsterId", "monsterId는 Monster 카드 전용 필드입니다 (RD-18 §6.10 FIX-02).");
+            if (row.TryGetRaw("echo", out object rawEcho) && rawEcho is bool echo && echo && kind != "Skill")
+                Err("echo", "Echo는 Skill 카드 전용입니다 (RD07-Y02, T7-27).");
+            if (kind != "Curse") return;
+            if (row.ContainsColumn("effectIds"))
+                Err("effectIds", "Curse 카드는 effectIds를 쓸 수 없고 effectId 하나만 참조합니다 (RD-18 §6.10 FIX-02).");
+            string effectId = row.TryGetRaw("effectId", out object rawEffect) ? rawEffect as string : null;
+            if (DataSchemaValidator.IsApprovedHandlerId(effectId))
+                Err("effectId", $"Curse 카드는 HandlerId '{effectId}'를 쓸 수 없습니다 (RD-18 §6.10 FIX-02).");
+            else if (commonOfficial && string.IsNullOrWhiteSpace(effectId))
+                Err("effectId", "Curse 카드는 effectId가 필수입니다 (RD-18 §6.10 FIX-02).");
+        }
+
+        /// <summary>RD-08 G1~G4·RD-15 R4-B (IMP-039E FIX-05): COM·CUR 카드의 HandlerId, 몬스터 특성, 토큰 생성·Poison 부여 우회를 막는다.</summary>
+        internal static void ValidateCommonCardCapabilities(string cardId, string field, string effectId, DataRow effectRow, List<DataValidationError> errors)
+        {
+            void Err(string msg) => errors.Add(new DataValidationError(
+                SchemaTableNames.CardDef, cardId, field, SchemaErrorKind.RuleInvariantViolation, effectId, msg));
+            if (DataSchemaValidator.IsApprovedHandlerId(effectId))
+            {
+                Err($"공용·저주 카드는 HandlerId '{effectId}'를 사용할 수 없습니다 (RD-08 G1~G4, RD-18 §6.10 FIX-05).");
+                return;
+            }
+            string owner = CatalogStagingValidator.ResolveRowOwnerDomain(SchemaTableNames.EffectDef, effectId);
+            if (owner != null && owner.StartsWith("monsters-", StringComparison.Ordinal))
+                Err($"공용·저주 카드는 몬스터 특성 효과 '{effectId}'를 사용할 수 없습니다 (RD-18 §6.10 FIX-05).");
+            if (effectRow == null) return;
+            var nodes = new List<IReadOnlyDictionary<string, object>>();
+            if (effectRow.Str("kind") == "Composite")
+            {
+                if (effectRow.TryGetRaw("branches", out object raw) && raw is IReadOnlyList<object> branches)
+                    foreach (var branch in branches.OfType<IReadOnlyDictionary<string, object>>())
+                        if (Value(branch, "steps") is IReadOnlyList<object> steps)
+                            nodes.AddRange(steps.OfType<IReadOnlyDictionary<string, object>>());
+            }
+            else
+            {
+                nodes.Add(effectRow.Columns.ToDictionary(c => c == "kind" ? "op" : c, c => effectRow.TryGetRaw(c, out object v) ? v : null, StringComparer.Ordinal));
+            }
+            foreach (var node in nodes)
+            {
+                string op = Value(node, "op") as string;
+                if (op == "CreateToken")
+                    Err($"공용·저주 카드는 '{effectId}'의 전용 능력 토큰 생성을 사용할 수 없습니다 (RD-08 G1~G4, FIX-05).");
+                else if (op == "ApplyStatus" && Value(node, "statusId") as string == "STATUS_POISON")
+                    Err($"공용·저주 카드는 '{effectId}'의 Poison 부여를 사용할 수 없습니다 (RD-08 G1~G4, RD-15 R4-B, FIX-05).");
+            }
+        }
+
+        /// <summary>RD-18 §6.10 FIX-05: 공용·저주 카드 효과(EFF.COM.*·EFF.CUR_*)는 7개 효과 참조 테이블 중 CardDef만 참조한다.</summary>
+        internal static void ValidateCommonEffectReferences(string table, string id, DataRow row, List<DataValidationError> errors)
+        {
+            if (row == null || table == SchemaTableNames.CardDef) return;
+            var refs = new List<(string field, string effectId)>();
+            if (row.TryGetRaw("effectId", out object single) && single is string s) refs.Add(("effectId", s));
+            if (row.TryGetRaw("effectIds", out object rawList) && rawList is IReadOnlyList<object> list)
+                for (int i = 0; i < list.Count; i++)
+                    if (list[i] is string item) refs.Add(($"effectIds[{i}]", item));
+            foreach (var (field, effectId) in refs)
+                if (CommonEffectCardClass(effectId) != null)
+                    errors.Add(new DataValidationError(table, id, field, SchemaErrorKind.RuleInvariantViolation, effectId,
+                        $"공용·저주 카드 효과 '{effectId}'는 카드만 참조할 수 있습니다 (RD-18 §6.10 FIX-05)."));
+        }
+
+        /// <summary>RD-18 §11 (IMP-039E FIX-01): 적재된 curseCardId 대상은 kind Curse·classId CUR여야 한다. 미적재는 기존 참조·보류 계약을 따른다.</summary>
+        internal static void ValidateCurseCardTarget(string table, string id, string target, DataRow card, List<DataValidationError> errors)
+        {
+            if (card == null || (card.Str("kind") == "Curse" && card.Str("classId") == "CUR")) return;
+            errors.Add(new DataValidationError(table, id, "curseCardId", SchemaErrorKind.RuleInvariantViolation, target,
+                $"'{target}'는 저주 카드(kind Curse·classId CUR)여야 합니다 (RD-18 §11, FIX-01)."));
+        }
+
+        /// <summary>RD-12·RD-15 R4-C (IMP-039E FIX-03): 카드 풀에 저주 금지, POOL.COMMON은 공식 23종과 정확히 일치.</summary>
+        internal static void ValidateCommonPoolRules(string poolId, DataRow row, Func<string, DataRow> loadedCard, List<DataValidationError> errors)
+        {
+            if (row == null || row.Str("kind") != "Card" || !row.TryGetRaw("entries", out object raw) || !(raw is IReadOnlyList<object> entries)) return;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                if (!(entries[i] is string entry)) continue;
+                DataRow card = loadedCard(entry);
+                if (entry.StartsWith("CUR_", StringComparison.Ordinal) || (card != null && card.Str("kind") == "Curse"))
+                    errors.Add(new DataValidationError(SchemaTableNames.PoolDef, poolId, $"entries[{i}]", SchemaErrorKind.RuleInvariantViolation, entry,
+                        $"저주 카드 '{entry}'는 카드 풀에 넣을 수 없습니다 (RD-12, RD-15 R4-C, FIX-03)."));
+            }
+            if (poolId != "POOL.COMMON") return;
+            var actual = entries.OfType<string>().ToList();
+            if (actual.Count != OfficialCommonPool.Length || !new HashSet<string>(actual, StringComparer.Ordinal).SetEquals(OfficialCommonPool))
+                errors.Add(new DataValidationError(SchemaTableNames.PoolDef, poolId, "entries", SchemaErrorKind.RuleInvariantViolation, "",
+                    "공식 공통 획득 카드 23종과 일치해야 합니다 (RD-12, RD-15 R4-A·R4-B, FIX-03)."));
         }
 
         private static bool HasFields(IReadOnlyDictionary<string, object> obj, params string[] fields) =>

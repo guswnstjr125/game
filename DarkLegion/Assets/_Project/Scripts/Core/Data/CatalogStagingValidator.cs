@@ -564,8 +564,13 @@ namespace DarkLegion.Core
             foreach (string table in CompositeEffectSchema.AllEffectReferenceTables)
                 if (tableRowsById.TryGetValue(table, out var sourceRows))
                     foreach (var kv in sourceRows)
+                    {
                         CompositeEffectSchema.ValidateSkillOnlyReferences(table, kv.Key, kv.Value.row, effectRowsById, errors);
+                        // RD-18 §6.10 FIX-05: 공용·저주 카드 효과는 CardDef만 참조한다.
+                        CompositeEffectSchema.ValidateCommonEffectReferences(table, kv.Key, kv.Value.row, errors);
+                    }
             ValidateCardPoolPermissions(tableRowsById, errors);
+            ValidateCurseCardIds(tableRowsById, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
 
             // RD-18 §6.3: 몬스터 특성 교차 규칙. 미참조 효과는 같은 클래스 카드 도메인을 함께 검증할 때만 오류다.
             IReadOnlyDictionary<string, DataRow> RowsOf(string table) =>
@@ -605,6 +610,8 @@ namespace DarkLegion.Core
             MonsterTraitSchema.ValidateHolEffectContract(id, row, errors);
             // RD-18 §6.8 (IMP-039D D-1·FIX-01~04): SelectedHealableAlly Heal 전용 검사 및 공식 HOL 효과 16종 고정 검증
             CompositeEffectSchema.ValidateOfficialHolEffectContract(id, row, errors);
+            // RD-18 §6.10 (IMP-039E FIX-04·08·D-1~3): 공식 공용·저주 효과 21종 고정 검증 (단일·복합)
+            CompositeEffectSchema.ValidateOfficialCommonEffectContract(id, row, errors);
             foreach (var reference in CompositeEffectSchema.Validate(id, row, errors))
             {
                 CheckReference(domain, SchemaTableNames.EffectDef, id, reference.field, reference.id, reference.kind,
@@ -984,7 +991,9 @@ namespace DarkLegion.Core
         {
             if (string.IsNullOrEmpty(effectId) || DataSchemaValidator.IsApprovedHandlerId(effectId)) return null;
             string owner = ResolveRowOwnerDomain(SchemaTableNames.EffectDef, effectId);
-            return owner != null && ClassCardDomains.TryGetValue(owner, out string requiredClass) ? requiredClass : null;
+            if (owner != null && ClassCardDomains.TryGetValue(owner, out string requiredClass)) return requiredClass;
+            // RD-18 §6.10 (IMP-039E FIX-05): EFF.COM.*은 COM 카드, EFF.CUR_*은 CUR 카드만 참조한다.
+            return CompositeEffectSchema.CommonEffectCardClass(effectId);
         }
 
         private static readonly System.Text.RegularExpressions.Regex ClassPoolPattern =
@@ -1038,6 +1047,9 @@ namespace DarkLegion.Core
                 string classId = row.TryGetRaw("classId", out object rawClass) ? rawClass as string : null;
                 CompositeEffectSchema.ValidateRequiredCardExhaust(id, row, errors);
                 CompositeEffectSchema.ValidateOfficialHolCardContract(id, row, errors);
+                // RD-18 §6.10 (IMP-039E PM-FIX-01): staging은 공식 도메인 문맥이다. 공식 효과 적재 여부와 무관하게 공식 카드 28종 고정과 Curse effectId 필수를 적용한다.
+                CompositeEffectSchema.ValidateCardKindContract(id, row, true, errors);
+                CompositeEffectSchema.ValidateOfficialCommonCardContract(id, row, true, errors);
                 var fields = CardEffectFields(row);
                 bool leadsWithSacrifice = fields.Count > 0 && fields[0].id == "Sacrifice";
                 int sacrifices = fields.Count(f => f.id == "Sacrifice");
@@ -1084,6 +1096,10 @@ namespace DarkLegion.Core
                                     $"클래스 '{classCode}'는 효과 '{effectId}'의 전용 능력 '{ability}'를 가질 수 없습니다 (RD-08 §4.1·P03·P04)."));
                         }
                     }
+                    // RD-18 §6.10 (IMP-039E FIX-05): COM·CUR 카드의 HandlerId·몬스터 특성·토큰 생성·Poison 부여 우회 금지
+                    if (classId == "COM" || classId == "CUR")
+                        CompositeEffectSchema.ValidateCommonCardCapabilities(id, field, effectId,
+                            effects != null && effects.TryGetValue(effectId, out var commonEffect) ? commonEffect.row : null, errors);
                     if (sacrificeOnly.Contains(effectId) && !leadsWithSacrifice)
                         errors.Add(new DataValidationError(SchemaTableNames.CardDef, id, field, SchemaErrorKind.RuleInvariantViolation, effectId,
                             $"희생 전용 효과 '{effectId}'는 Sacrifice로 시작하는 카드만 사용할 수 있습니다 (RD-15 R3-B, RD-18 §6.2)."));
@@ -1096,8 +1112,14 @@ namespace DarkLegion.Core
             Dictionary<string, Dictionary<string, (string domain, DataRow row)>> tableRowsById,
             List<DataValidationError> errors)
         {
-            if (!tableRowsById.TryGetValue(SchemaTableNames.PoolDef, out var pools) ||
-                !tableRowsById.TryGetValue(SchemaTableNames.CardDef, out var cards)) return;
+            if (!tableRowsById.TryGetValue(SchemaTableNames.PoolDef, out var pools)) return;
+            tableRowsById.TryGetValue(SchemaTableNames.CardDef, out var loadedCards);
+            // RD-12·RD-15 R4-C (IMP-039E FIX-03): 카드 풀 저주 금지, POOL.COMMON 공식 23종
+            foreach (var kv in pools)
+                CompositeEffectSchema.ValidateCommonPoolRules(kv.Key, kv.Value.row,
+                    entry => loadedCards != null && loadedCards.TryGetValue(entry, out var c) ? c.row : null, errors);
+            if (loadedCards == null) return;
+            var cards = loadedCards;
             IReadOnlyList<string> Entries(DataRow row) =>
                 row.TryGetRaw("entries", out object raw) && raw is IReadOnlyList<object> list ? list.OfType<string>().ToArray() : Array.Empty<string>();
             var topEntries = pools.Where(kv => kv.Key.StartsWith("POOL.TOP.", StringComparison.Ordinal))
@@ -1124,6 +1146,39 @@ namespace DarkLegion.Core
                         errors.Add(new DataValidationError(SchemaTableNames.PoolDef, kv.Key, $"entries[{i}]", SchemaErrorKind.RuleInvariantViolation, entry, reason));
                 }
             }
+        }
+
+        /// <summary>
+        /// RD-18 §11 (IMP-039E FIX-01): EffectDef·BossPatternDef curseCardId 대상은 적재된 경우 kind Curse·classId CUR여야 한다.
+        /// BossPatternDef는 전체 카탈로그와 같이 참조·CUR_001 고정도 검사한다 (EffectDef 참조·고정은 ValidateStagingEffect가 맡는다).
+        /// </summary>
+        private static void ValidateCurseCardIds(
+            Dictionary<string, Dictionary<string, (string domain, DataRow row)>> tableRowsById,
+            Dictionary<string, (string domain, string table, StaticContentKind kind)> globalIdOwners,
+            IReadOnlyDictionary<string, StaticContentKind> registry,
+            List<DataValidationError> errors,
+            List<StagingPendingExternalReference> pendingExternals,
+            ref int resolvedInternalCount)
+        {
+            tableRowsById.TryGetValue(SchemaTableNames.CardDef, out var cards);
+            DataRow Card(string cardId) => cards != null && cards.TryGetValue(cardId, out var c) ? c.row : null;
+            if (tableRowsById.TryGetValue(SchemaTableNames.BossPatternDef, out var patterns))
+                foreach (var kv in patterns)
+                {
+                    if (!kv.Value.row.ContainsColumn("curseCardId") ||
+                        !TryReadRequiredString(SchemaTableNames.BossPatternDef, kv.Key, kv.Value.row, "curseCardId", errors, out string curse))
+                        continue;
+                    CheckReference(kv.Value.domain, SchemaTableNames.BossPatternDef, kv.Key, "curseCardId", curse, StaticContentKind.Card,
+                        globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                    if (curse != SchemaInvariants.BattleGeneratedCurseId)
+                        errors.Add(new DataValidationError(SchemaTableNames.BossPatternDef, kv.Key, "curseCardId", SchemaErrorKind.RuleInvariantViolation, curse,
+                            $"전투 생성 저주는 {SchemaInvariants.BattleGeneratedCurseId}만 허용됩니다 (RD-18 §11)."));
+                    CompositeEffectSchema.ValidateCurseCardTarget(SchemaTableNames.BossPatternDef, kv.Key, curse, Card(curse), errors);
+                }
+            if (tableRowsById.TryGetValue(SchemaTableNames.EffectDef, out var effects))
+                foreach (var kv in effects)
+                    if (kv.Value.row.TryGetRaw("curseCardId", out object raw) && raw is string target && !string.IsNullOrWhiteSpace(target))
+                        CompositeEffectSchema.ValidateCurseCardTarget(SchemaTableNames.EffectDef, kv.Key, target, Card(target), errors);
         }
 
         private static void ValidateStagingPool(

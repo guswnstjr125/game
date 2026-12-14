@@ -129,19 +129,49 @@ namespace DarkLegion.Core
             $"[{ErrorKind}] {Table}/{RecordId}.{Field} (value='{ActualOrTargetValue}'): {Reason}";
     }
 
-    /// <summary>불변 스키마 검증 옵션. 기본값은 전체 공식 수량 불변량까지 강제하며 외부에서 변경할 수 없다.</summary>
+    /// <summary>
+    /// RD-18 §6.10 (IMP-039E PM-FIX-02): 전체 카탈로그 검증 목적. 검증 대상 데이터가 아니라 호출자가 정한다.
+    /// 데이터가 누락·변조되어도 문맥은 바뀌지 않는다.
+    /// </summary>
+    public enum CatalogValidationContext
+    {
+        /// <summary>공식 카탈로그 검증 (기본값). 공식 저주 CUR_001~005 고정 계약과 Curse effectId 필수를 적용한다.</summary>
+        Official = 0,
+
+        /// <summary>
+        /// 레거시 카탈로그 호환 검증. 레거시 검증 데이터가 공식 저주와 같은 ID(CUR_001~005)를 다른 내용으로 쓰므로,
+        /// 그 두 규칙만 적용하지 않는다. 나머지 규칙(RD15_C_G* 공식 카드 고정 포함)은 Official과 같다.
+        /// </summary>
+        Legacy = 1,
+    }
+
+    /// <summary>불변 스키마 검증 옵션. 기본값은 전체 공식 수량 불변량과 공식 검증 문맥까지 강제하며 외부에서 변경할 수 없다.</summary>
     public sealed class SchemaValidationOptions
     {
         public static readonly SchemaValidationOptions StrictFullCatalog = new SchemaValidationOptions(enforceExactCatalogCounts: true);
 
         public static readonly SchemaValidationOptions StructuralOnly = new SchemaValidationOptions(enforceExactCatalogCounts: false);
 
+        /// <summary>레거시 전체 카탈로그 호환 검증 (수량 불변량 강제, <see cref="CatalogValidationContext.Legacy"/>).</summary>
+        public static readonly SchemaValidationOptions LegacyFullCatalog =
+            new SchemaValidationOptions(enforceExactCatalogCounts: true, context: CatalogValidationContext.Legacy);
+
+        /// <summary>레거시 카탈로그 구조 검증 (수량 불변량 미강제, <see cref="CatalogValidationContext.Legacy"/>).</summary>
+        public static readonly SchemaValidationOptions LegacyStructuralOnly =
+            new SchemaValidationOptions(enforceExactCatalogCounts: false, context: CatalogValidationContext.Legacy);
+
         /// <summary>true이면 RD-18 §3·§11의 정확한 전체 카탈로그 수량(182/100/25/25/12/3/1/45/7)을 강제한다.</summary>
         public bool EnforceExactCatalogCounts { get; }
 
-        public SchemaValidationOptions(bool enforceExactCatalogCounts = true)
+        /// <summary>공식/레거시 검증 문맥. 기본값은 <see cref="CatalogValidationContext.Official"/>이다.</summary>
+        public CatalogValidationContext Context { get; }
+
+        public SchemaValidationOptions(bool enforceExactCatalogCounts = true, CatalogValidationContext context = CatalogValidationContext.Official)
         {
+            if (context != CatalogValidationContext.Official && context != CatalogValidationContext.Legacy)
+                throw new ArgumentOutOfRangeException(nameof(context), context, "정의되지 않은 카탈로그 검증 문맥입니다.");
             EnforceExactCatalogCounts = enforceExactCatalogCounts;
+            Context = context;
         }
     }
 

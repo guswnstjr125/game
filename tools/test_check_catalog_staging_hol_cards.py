@@ -184,17 +184,19 @@ class HolWorkbookContractTests(unittest.TestCase):
         self.assertEqual(alone["table_counts"], {"CardDef": 34, "EffectDef": 16, "PoolDef": 2})
 
         all_paths = sorted(STAGING.glob("*.xlsx"))
-        self.assertEqual(len(all_paths), 11)
+        self.assertEqual(len(all_paths), 12)  # IMP-039E: cards-common.xlsx 추가
         full = staging.validate_workbooks(all_paths)
         self.assertTrue(full["ok"], full["errors"])
         owners = sorted(p["owner_domain"] for p in full["pending_external_references"])
         # IMP-040D: 기존 20건 중 HOL 몬스터 19건 전량 해소 → CUR_001(cards-common.xlsx) 1건만 잔여
-        self.assertEqual(owners, ["cards-common.xlsx"])
+        # IMP-039E: CUR_001 해소, 공통 몬스터(monsters-common.xlsx) 7건 보류
+        self.assertEqual(owners, ["monsters-common.xlsx"] * 7)
         # IMP-040D: 기준 727 + HOL 몬스터 해소 19 + classId 19 + statusId 2 + 내부 16 = 783
-        self.assertEqual(full["resolved_internal_references"], 727 + 19 + 19 + 2 + 16)
+        # IMP-039E: 783 + CUR_001 1 + 내부 44 + statusId 8 = 836
+        self.assertEqual(full["resolved_internal_references"], 727 + 19 + 19 + 2 + 16 + 1 + 44 + 8)
         counts = full["table_counts"]
-        self.assertEqual((counts["CardDef"], counts["EffectDef"], counts["PoolDef"]), (154, 162, 15))
-        self.assertEqual(sum(counts.values()), 467)
+        self.assertEqual((counts["CardDef"], counts["EffectDef"], counts["PoolDef"]), (182, 183, 16))
+        self.assertEqual(sum(counts.values()), 517)
 
 
 def _set_effect(t, eid, row):
