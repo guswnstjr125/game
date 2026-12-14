@@ -15,7 +15,7 @@ namespace DarkLegion.Tests.EditMode
     /// 거부 사례 표는 tools/test_check_catalog_staging_nec_monsters.py와 같다 (C#·Python 검증 결과 일치).
     /// 런타임 실행은 검증하지 않는다 (RD-18 §6.3 책임).
     /// </summary>
-    [Category("IMP-040A")]
+    [Category("IMP_040A")]
     public class Imp040aNecMonsterDataContractTests
     {
         private const string M = "RD15_M_NEC_";
