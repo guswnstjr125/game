@@ -318,6 +318,8 @@ namespace DarkLegion.Core
             {
                 case StaticContentKind.EvolutionPath:
                     return ResolveRowOwnerDomain(SchemaTableNames.EvolutionPathDef, targetId) ?? "external-domain";
+                case StaticContentKind.FusionRecipe:
+                    return ResolveRowOwnerDomain(SchemaTableNames.FusionRecipeDef, targetId) ?? "external-domain";
                 case StaticContentKind.Class:
                     return "classes.xlsx";
                 case StaticContentKind.Status:
@@ -511,6 +513,11 @@ namespace DarkLegion.Core
             }
 
             ValidateCardPermissions(tableRowsById, errors);
+            // RD-18 §6.4 FIX-05: F10~F13 효과는 스킬 카드의 effectId 단독으로만 참조한다.
+            foreach (string table in new[] { SchemaTableNames.CardDef, SchemaTableNames.AllyMonsterDef })
+                if (tableRowsById.TryGetValue(table, out var sourceRows))
+                    foreach (var kv in sourceRows)
+                        CompositeEffectSchema.ValidateSkillOnlyReferences(table, kv.Key, kv.Value.row, effectRowsById, errors);
             ValidateCardPoolPermissions(tableRowsById, errors);
 
             // RD-18 §6.3: 몬스터 특성 교차 규칙. 미참조 효과는 같은 클래스 카드 도메인을 함께 검증할 때만 오류다.
@@ -1224,6 +1231,7 @@ namespace DarkLegion.Core
                 case SchemaTableNames.RelicDef: return StaticContentKind.Relic;
                 case SchemaTableNames.EffectDef: return StaticContentKind.Effect;
                 case SchemaTableNames.EvolutionPathDef: return StaticContentKind.EvolutionPath;
+                case SchemaTableNames.FusionRecipeDef: return StaticContentKind.FusionRecipe;
                 case SchemaTableNames.PoolDef: return StaticContentKind.Pool;
                 case SchemaTableNames.EventDef: return StaticContentKind.Event;
                 case SchemaTableNames.MapSlotTemplate: return StaticContentKind.MapSlotTemplate;

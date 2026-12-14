@@ -20,7 +20,9 @@ namespace DarkLegion.Core
         Event = 12,
         Pool = 13,
         Token = 14,
-        EvolutionPath = 15
+        EvolutionPath = 15,
+        /// <summary>융합 레시피 정의(FusionRecipeDef). RD-18 §6.4 F10 <c>recipeIds</c>가 참조한다 (IMP-039B).</summary>
+        FusionRecipe = 16
     }
 
     /// <summary>

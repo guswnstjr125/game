@@ -43,6 +43,18 @@ namespace DarkLegion.Core
                 Error("branches", "비어 있지 않은 분기 배열이 필요합니다.");
                 return refs;
             }
+            if (OfficialFusionRecipes.ContainsKey(id) && family != "F10")
+                Error("branches", "공식 융합 스킬은 F10 융합 레시피 선택이어야 합니다 (FIX-02).");
+            if (family == "F11")
+            {
+                ValidateSequenceFamily(branches, refs, Error);
+                return refs;
+            }
+            if (IsSkillFamily(family))
+            {
+                ValidateSingleStepFamily(id, family, branches, refs, Error);
+                return refs;
+            }
             if (family != null)
             {
                 ValidateClassFamily(family, row, branches, refs, Error);
@@ -108,6 +120,11 @@ namespace DarkLegion.Core
             ["SelectedDiscardCard"] = "F7",
             ["AllySlots"] = "F8",
             ["OtherLivingAllies"] = "F9",
+            // RD-18 §6.4 (IMP-039B 사용자 A안 승인): ELE 클래스 스킬 F10~F13
+            ["FusionRecipeSelection"] = "F10",
+            ["PreSelectedSequence"] = "F11",
+            ["SelectedDiscardFusionMaterial"] = "F12",
+            ["DrawPileTop"] = "F13",
         };
         private static readonly string[] LockedCounts = { "One", "TwoOrMore" };
         private static readonly string[] TokenSlots = { "FirstEmpty", "SacrificeReserved" };
@@ -142,6 +159,7 @@ namespace DarkLegion.Core
                 string op = Value(obj, "op") as string;
                 if (op == "Heal") found.Add(ClassAbility.CombatHeal);
                 else if (op == "ActivateEvolution") found.Add(ClassAbility.Evolution);
+                else if (op == "Fuse") found.Add(ClassAbility.Fusion); // RD-18 §6.4 F10 (FIX-05)
                 foreach (var child in obj.Values) CollectStepAbilities(child, found);
             }
             else if (node is IReadOnlyList<object> list)
@@ -149,6 +167,254 @@ namespace DarkLegion.Core
                 foreach (var child in list) CollectStepAbilities(child, found);
             }
         }
+
+        /// <summary>
+        /// RD-18 §6.4 F10~F13 (IMP-039B): 스킬 카드의 effectId 단독으로만 참조하는 복합 효과인지 (FIX-05).
+        /// </summary>
+        internal static bool IsSkillOnlyComposite(DataRow row)
+        {
+            if (row == null || row.Str("kind") != "Composite" || !row.TryGetRaw("branches", out var raw) ||
+                !(raw is IReadOnlyList<object> branches) || branches.Count == 0)
+                return false;
+            return IsSkillFamily(ClassFamily(branches));
+        }
+
+        /// <summary>
+        /// RD-18 §6.4 FIX-05: F10~F13 효과는 스킬 카드의 effectId 단독으로만 참조한다.
+        /// effectIds 결합(Sacrifice·Fusion HandlerId 포함), 몬스터 카드, 아군 몬스터 참조를 거부한다 (staging·전체 카탈로그 공통).
+        /// </summary>
+        internal static void ValidateSkillOnlyReferences(string table, string id, DataRow row,
+            IReadOnlyDictionary<string, DataRow> effects, List<DataValidationError> errors)
+        {
+            var refs = new List<(string field, string effectId)>();
+            if (row.TryGetRaw("effectId", out object single) && single is string effectId) refs.Add(("effectId", effectId));
+            if (row.TryGetRaw("effectIds", out object rawList) && rawList is IReadOnlyList<object> list)
+                for (int i = 0; i < list.Count; i++)
+                    if (list[i] is string item) refs.Add(($"effectIds[{i}]", item));
+            bool soleSkill = table == SchemaTableNames.CardDef && row.Str("kind") == "Skill" && !row.ContainsColumn("effectIds");
+            foreach (var (field, target) in refs)
+            {
+                if (effects.TryGetValue(target, out DataRow effect) && IsSkillOnlyComposite(effect) && !(soleSkill && field == "effectId"))
+                    errors.Add(new DataValidationError(table, id, field, SchemaErrorKind.RuleInvariantViolation, target,
+                        $"ELE 스킬 복합 효과 '{target}'는 스킬 카드의 effectId 단독으로만 참조할 수 있습니다 (RD-18 §6.4)."));
+            }
+        }
+
+        private static bool IsSkillFamily(string family) => family == "F10" || family == "F11" || family == "F12" || family == "F13";
+
+        // FIX-02: 공식 융합 스킬의 레시피 목록 (RD-15 R3-C 기믹 스킬, RD-18 부록 §6). 추가·누락·대체·순서 변경을 거부한다.
+        private static readonly Dictionary<string, string[]> OfficialFusionRecipes = new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["EFF.ELE.GK01"] = new[] { "FUS.ELE.01", "FUS.ELE.03", "FUS.ELE.04" },
+            ["EFF.ELE.GK02"] = new[] { "FUS.ELE.02", "FUS.ELE.05", "FUS.ELE.06" },
+            ["EFF.ELE.GK03"] = new[] { "FUS.ELE.01", "FUS.ELE.02", "FUS.ELE.07" },
+            ["EFF.ELE.GK04"] = new[] { "FUS.ELE.01", "FUS.ELE.02", "FUS.ELE.03", "FUS.ELE.04", "FUS.ELE.05", "FUS.ELE.06", "FUS.ELE.07" },
+        };
+
+        private sealed class SequenceShape
+        {
+            public Dictionary<string, string> When;
+            public string Limit, After;
+            public string[] First, Second;
+        }
+
+        // F11 승인 형태 6종: (1단계 op, to, 2단계 op, to) -> 분기 조건, 분기 한도, 단계별 필드 집합, 2단계 after
+        private static readonly Dictionary<(string, string, string, string), SequenceShape> SequenceShapes =
+            new Dictionary<(string, string, string, string), SequenceShape>
+            {
+                [("RemoveStatus", "SelectedEnemy", "Shield", "SelectedAlly")] = new SequenceShape
+                {
+                    First = new[] { "op", "to", "statusId", "maxAmount" }, Second = new[] { "op", "to", "amountPerRemoved" }
+                },
+                [("AllyAtkAdd", "SelectedAlly", "ApplyStatus", "SelectedAlly")] = new SequenceShape
+                {
+                    Limit = "ActiveSameDefinition",
+                    First = new[] { "op", "to", "amount", "duration" }, Second = new[] { "op", "to", "statusId", "amount" }
+                },
+                [("Damage", "SelectedEnemy", "Damage", "RemainingEnemyMonsters")] = new SequenceShape
+                {
+                    After = "Killed",
+                    First = new[] { "op", "to", "amount", "mode" }, Second = new[] { "op", "to", "amount", "mode", "after" }
+                },
+                [("RemoveStatus", "SelectedAlly", "Shield", "SelectedAlly")] = new SequenceShape
+                {
+                    When = new Dictionary<string, string> { ["precondition"] = "SelectedAllyHasStatus" },
+                    First = new[] { "op", "to", "statusId", "all" }, Second = new[] { "op", "to", "amount" }
+                },
+                [("Draw", "Player", "Shield", "SelectedAlly")] = new SequenceShape
+                {
+                    First = new[] { "op", "to", "amount" }, Second = new[] { "op", "to", "amount" }
+                },
+                [("Damage", "SelectedEnemy", "ApplyStatus", "SelectedEnemy")] = new SequenceShape
+                {
+                    When = new Dictionary<string, string> { ["precondition"] = "LivingAllyFusionResult" }, After = "Survived",
+                    First = new[] { "op", "to", "amount", "mode" }, Second = new[] { "op", "to", "statusId", "amount", "after" }
+                },
+            };
+
+        /// <summary>F10 융합 레시피 선택, F12 버린 더미 융합 재료 회수, F13 뽑을 더미 위 검사 (RD-18 §6.4).</summary>
+        private static void ValidateSingleStepFamily(string id, string family, IReadOnlyList<object> branches,
+            List<(string, string, StaticContentKind)> refs, Action<string, string> error)
+        {
+            if (branches.Count != 1)
+                error("branches", "승인된 배타 분기 구성과 일치하지 않습니다.");
+            for (int i = 0; i < branches.Count; i++)
+            {
+                string path = $"branches[{i}]";
+                var branch = (IReadOnlyDictionary<string, object>)branches[i];
+                if (branch.Keys.Except(new[] { "target", "when", "steps", "limit" }).Any())
+                {
+                    error(path, "분기 객체 또는 필드가 잘못되었습니다.");
+                    continue;
+                }
+                if (branch.ContainsKey("limit")) error(path + ".limit", "분기 적용 한도가 잘못되었습니다.");
+                if (!(Value(branch, "when") is IReadOnlyDictionary<string, object> when) || when.Count != 0)
+                {
+                    error(path + ".when", "분기 조건이 잘못되었습니다.");
+                    continue;
+                }
+                if (!(Value(branch, "steps") is IReadOnlyList<object> steps) || steps.Count != 1)
+                {
+                    error(path + ".steps", "단계 1개가 필요합니다.");
+                    continue;
+                }
+                string stepPath = path + ".steps[0]";
+                if (!(steps[0] is IReadOnlyDictionary<string, object> step))
+                {
+                    error(stepPath, "단계 객체가 필요합니다.");
+                    continue;
+                }
+                string op = Value(step, "op") as string;
+                string[] expected;
+                if (family == "F10")
+                {
+                    if (op != "Fuse")
+                    {
+                        error(stepPath + ".op", "승인된 단계 연산이 필요합니다.");
+                        continue;
+                    }
+                    expected = new[] { "op", "recipeIds" };
+                    var recipes = Value(step, "recipeIds") as IReadOnlyList<object>;
+                    if (!IsUniqueIdList(recipes, 1))
+                        error(stepPath + ".recipeIds", "중복 없는 융합 레시피 ID 1개 이상이 필요합니다.");
+                    else
+                    {
+                        if (OfficialFusionRecipes.TryGetValue(id, out string[] official) && !recipes.Cast<string>().SequenceEqual(official))
+                            error(stepPath + ".recipeIds", "승인된 레시피 목록과 정확히 일치해야 합니다 (FIX-02).");
+                        for (int k = 0; k < recipes.Count; k++)
+                            refs.Add(($"{stepPath}.recipeIds[{k}]", (string)recipes[k], StaticContentKind.FusionRecipe));
+                    }
+                }
+                else
+                {
+                    if (op != "MoveToHand")
+                    {
+                        error(stepPath + ".op", "승인된 단계 연산이 필요합니다.");
+                        continue;
+                    }
+                    expected = family == "F13" ? new[] { "op", "cardFilter", "depth" } : new[] { "op", "cardFilter" };
+                    if (Value(step, "cardFilter") as string != "FusionMaterialMonsterCard")
+                        error(stepPath + ".cardFilter", "FusionMaterialMonsterCard만 허용됩니다.");
+                    object depth = Value(step, "depth");
+                    if (family == "F13" && !(depth is int d && d == 3 || depth is long l && l == 3))
+                        error(stepPath + ".depth", "depth는 정수 3이어야 합니다 (FIX-01).");
+                }
+                if (!HasFields(step, expected))
+                    error(stepPath, "연산별 필수·금지 필드가 일치하지 않습니다.");
+            }
+        }
+
+        /// <summary>F11 지정 대상 순차 효과: 승인 형태 6종만 허용한다 (RD-18 §6.4).</summary>
+        private static void ValidateSequenceFamily(IReadOnlyList<object> branches,
+            List<(string, string, StaticContentKind)> refs, Action<string, string> error)
+        {
+            if (branches.Count != 1)
+                error("branches", "승인된 배타 분기 구성과 일치하지 않습니다.");
+            for (int i = 0; i < branches.Count; i++)
+            {
+                string path = $"branches[{i}]";
+                var branch = (IReadOnlyDictionary<string, object>)branches[i];
+                if (branch.Keys.Except(new[] { "target", "when", "steps", "limit" }).Any())
+                {
+                    error(path, "분기 객체 또는 필드가 잘못되었습니다.");
+                    continue;
+                }
+                if (!(Value(branch, "steps") is IReadOnlyList<object> steps) || steps.Count != 2)
+                {
+                    error(path + ".steps", "단계 2개가 필요합니다.");
+                    continue;
+                }
+                bool objects = true;
+                for (int j = 0; j < steps.Count; j++)
+                {
+                    if (steps[j] is IReadOnlyDictionary<string, object> s)
+                    {
+                        // Python composite_refs와 같이 상태 단계의 statusId는 형태 판정과 별개로 참조 검사한다.
+                        string op = Value(s, "op") as string;
+                        if ((op == "ApplyStatus" || op == "RemoveStatus") && Value(s, "statusId") is string status && !string.IsNullOrWhiteSpace(status))
+                            refs.Add(($"{path}.steps[{j}].statusId", status, StaticContentKind.Status));
+                        continue;
+                    }
+                    error($"{path}.steps[{j}]", "단계 객체가 필요합니다.");
+                    objects = false;
+                }
+                if (!objects) continue;
+                var first = (IReadOnlyDictionary<string, object>)steps[0];
+                var second = (IReadOnlyDictionary<string, object>)steps[1];
+                var key = (Value(first, "op") as string, Value(first, "to") as string, Value(second, "op") as string, Value(second, "to") as string);
+                if (!SequenceShapes.TryGetValue(key, out var shape))
+                {
+                    error(path + ".steps", "승인된 순차 효과 형태와 일치하지 않습니다.");
+                    continue;
+                }
+                var when = Value(branch, "when") as IReadOnlyDictionary<string, object>;
+                var expectedWhen = shape.When ?? new Dictionary<string, string>();
+                if (when == null || when.Count != expectedWhen.Count || expectedWhen.Any(p => Value(when, p.Key) as string != p.Value))
+                    error(path + ".when", "분기 조건이 잘못되었습니다.");
+                if (shape.Limit == null ? branch.ContainsKey("limit") : Value(branch, "limit") as string != shape.Limit)
+                    error(path + ".limit", "분기 적용 한도가 잘못되었습니다.");
+                var fields = new[] { shape.First, shape.Second };
+                for (int j = 0; j < 2; j++)
+                {
+                    string stepPath = $"{path}.steps[{j}]";
+                    var step = (IReadOnlyDictionary<string, object>)steps[j];
+                    foreach (string field in fields[j].Where(step.ContainsKey).Where(f => f != "op" && f != "to").OrderBy(f => f, StringComparer.Ordinal))
+                    {
+                        string message = SequenceValueError(field, Value(step, field), shape.After);
+                        if (message != null) error(stepPath + "." + field, message);
+                    }
+                    if (!HasFields(step, fields[j]))
+                        error(stepPath, "연산별 필수·금지 필드가 일치하지 않습니다.");
+                }
+            }
+        }
+
+        private static string SequenceValueError(string field, object value, string after)
+        {
+            switch (field)
+            {
+                case "amount":
+                case "maxAmount":
+                case "amountPerRemoved":
+                    return PositiveInt(value) ? null : "양의 32비트 정수가 필요합니다.";
+                case "statusId":
+                    return value is string s && !string.IsNullOrWhiteSpace(s) ? null : "참조 ID가 필요합니다.";
+                case "duration":
+                    return value as string == "NextRoundEnd" ? null : "능력치 강화 수명이 잘못되었습니다.";
+                case "mode":
+                    return value as string == "SkillDamageFormula" ? null : "SkillDamageFormula가 필요합니다.";
+                case "all":
+                    return value is bool b && b ? null : "all: true가 필요합니다.";
+                case "after":
+                    return value as string == after ? null : "선행 피해 결과 조건이 잘못되었습니다.";
+                default:
+                    return null;
+            }
+        }
+
+        private static bool IsUniqueIdList(IReadOnlyList<object> list, int minimum) =>
+            list != null && list.Count >= minimum && list.All(v => v is string t && !string.IsNullOrWhiteSpace(t)) &&
+            list.Cast<string>().Distinct(StringComparer.Ordinal).Count() == list.Count;
 
         private static string ClassFamily(IReadOnlyList<object> branches)
         {
