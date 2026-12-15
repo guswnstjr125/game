@@ -6,7 +6,7 @@ namespace DarkLegion.Tests.EditMode
 {
     public sealed class OfficialCombatRuntimeTests
     {
-        private static OfficialCatalog LoadCatalog()
+        internal static OfficialCatalog LoadCatalog()
         {
             var tables = Imp039eCommonCurseCardDataContractTests.BuildValidOfficialFullCatalogRows();
             var floorEffects = tables[SchemaTableNames.FloorEffectDef];

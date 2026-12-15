@@ -45,6 +45,13 @@ namespace DarkLegion.Core
 
         internal bool Owns(RuntimeEnemy enemy) => _createdEnemies.Contains(enemy);
 
+        // 조회 전용 (RD-04 §6.6 카운터 1·3, RD-16 §4·§10 한도). 상태를 바꾸지 않는다.
+        internal int AllocatedOf(string id) => _allocated.TryGetValue(id, out int n) ? n : 0;
+        internal int SummonAttemptsOf(RuntimeEnemy enemy) => _actors.TryGetValue(enemy, out var a) ? a.SummonAttempts : 0;
+        internal int SummonSuccessesOf(RuntimeEnemy enemy) => _actors.TryGetValue(enemy, out var a) ? a.SummonSuccesses : 0;
+        internal int EffectSuccessesOf(string effectId) => _statusSuccesses.TryGetValue(effectId, out int n) ? n : 0;
+        internal int BattleCurseCount => _curseCount;
+
         internal void ApplyInitialStatus(RuntimeEnemy enemy, BattleContext battle)
         {
             if (_catalog.Enemy(enemy.DataId).DefensiveTaunt)
