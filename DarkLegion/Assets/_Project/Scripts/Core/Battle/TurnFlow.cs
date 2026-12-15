@@ -207,7 +207,10 @@ namespace DarkLegion.Core
             c.Events.PushCause(ev.Sequence);
             try
             {
-                EnemyAi.Execute(c, enemy, d, target, intent.Scope);
+                if (c.OfficialCombat == null)
+                    EnemyAi.Execute(c, enemy, d, target, intent.Scope);
+                else
+                    c.OfficialCombat.Execute(c, enemy, d, target, intent, ev.Sequence);
                 c.Queue.Process();
             }
             finally { c.Events.PopCause(ev.Sequence); }

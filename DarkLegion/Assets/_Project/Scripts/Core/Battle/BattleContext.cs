@@ -486,7 +486,11 @@ namespace DarkLegion.Core
             string causeId,
             FloorDebuffEffectKind effectKind = FloorDebuffEffectKind.BattleStartPlayerVulnerable,
             int value = 1,
-            bool purifiable = true)
+            bool purifiable = true) =>
+            TryInflictFloorDebuff(definitionId, causeId, effectKind, value, purifiable, applyImmediately: true);
+
+        internal FloorDebuffAcquireResult TryInflictFloorDebuff(string definitionId, string causeId,
+            FloorDebuffEffectKind effectKind, int value, bool purifiable, bool applyImmediately)
         {
             if (IsReadOnlyCallback || IsBattleEnded || IsSessionClosed)
                 return FloorDebuffAcquireResult.BattleEndedOrInvalid;
@@ -511,7 +515,7 @@ namespace DarkLegion.Core
             _pendingFloorDebuffCandidates.Add(new PendingFloorDebuffCandidate(
                 definitionId, BattleFloor, sourceKind, causeId, purifiable, effectKind, value));
 
-            if (effectKind == FloorDebuffEffectKind.BattleStartPlayerVulnerable && Player != null && !Player.IsDead && value > 0)
+            if (applyImmediately && effectKind == FloorDebuffEffectKind.BattleStartPlayerVulnerable && Player != null && !Player.IsDead && value > 0)
             {
                 RunWithOrigin(new StatusOrigin { Source = BattleEventSource.EnemyAction },
                     () => Player.Statuses.Apply(StatusType.Vulnerable, value, this));
@@ -664,6 +668,7 @@ namespace DarkLegion.Core
         internal bool FinalJudgmentUsed { get; set; }
         /// <summary>적 행동표 (임포터가 채운다, `10` Enemy_Actions).</summary>
         public EnemyKitCatalog EnemyKits { get; set; }
+        internal OfficialEnemyRuntime OfficialCombat { get; set; }
         /// <summary>융합 레시피·랜덤 풀 (임포터가 채운다, `09` Fusion_Recipes·Fusion_RandomPool).</summary>
         public FusionCatalog Fusion { get; set; }
         /// <summary>진화 단계·경로 (`RD-09` E01, RD-15 공급). null이면 이 전투에서 진화가 없다.</summary>
@@ -671,6 +676,17 @@ namespace DarkLegion.Core
         /// <summary>이번 전투의 융합 기록. 런 계층이 전투 뒤 런 덱에 반영한다.</summary>
         private readonly System.Collections.Generic.HashSet<(RuntimeEnemy, string, int)> _bossCurseExecutions =
             new System.Collections.Generic.HashSet<(RuntimeEnemy, string, int)>();
+
+        internal void AddOfficialBattleCurse(OfficialCurseSpec curse)
+        {
+            var deck = Player.Deck;
+            var card = curse.Card.CreateCard(deck.NextInstanceId(), upgraded: false);
+            card.BattleCardId = Ids.IssueBattleCard(new StaticContentId(StaticContentKind.Card, card.CardId), card.InstanceId);
+            card.CreationEffectId = curse.HandlerId;
+            deck.AddGeneratedToDiscard(card);
+            RecordKeywordEvent(BattleEventKind.CardCreated, card, $"BattleGenerated:{card.CardId}>DiscardPile", curse.HandlerId);
+            deck.EnteredDiscard?.Invoke(card);
+        }
 
         internal void AddBossCurse(RuntimeEnemy boss, string actionId, int turn, string curseId)
         {
@@ -759,6 +775,10 @@ namespace DarkLegion.Core
             RuntimeUnit target = null;
             if (!disabled && EnemyAi.HasSingleTarget(def)) target = EnemyAi.ChooseTarget(this, enemy, def);
             var st = disabled ? (null, 0, null, 0) : EnemyAi.StatusOf(def);
+            var rider = def?.OfficialAttackEffect;
+            if (rider != null && (!rider.FirstAttackOfActionOnly || repeatIndex == 1)
+                && (target is RuntimeMonster || (target != null && rider.TargetScope == OfficialEffectTargetScope.DirectAttackTarget)))
+                st = (rider.Status, rider.Amount, null, 0);
             var intent = new EnemyIntent(++_lastIntentId, Turn, _intentEntries.Count + 1, enemy.EntityId ?? default(BattleEntityId),
                 disabled ? null : def.ActionId, category, state, target?.EntityId, disabled ? 0 : def.Value,
                 disabled ? 0f : def.PenetrationRate, disabled ? IntentScope.None : EnemyAi.ScopeOf(def),
@@ -782,7 +802,7 @@ namespace DarkLegion.Core
                 .OrderBy(e => e.EntityId?.Sequence ?? int.MaxValue).ToList();
             foreach (var e in eligible)
             {
-                if (BossBrainOf(e) == null && BrainOf(e) == null) continue;
+                if (OfficialCombat == null && BossBrainOf(e) == null && BrainOf(e) == null) continue;
                 if (!e.Statuses.CanUseAbility)
                 {
                     AddIntent(e, null, IntentState.Disabled);
@@ -836,19 +856,23 @@ namespace DarkLegion.Core
             if (Player != null && (Player.IsDead || Player.DeathConfirmed)) return;
             foreach (var e in Enemies.ToList())
             {
-                var brain = BossBrainOf(e);
-                if (brain == null || !brain.TryAdvancePhase(e)) continue;
-                Log($"[BOSS] {e.UnitId} Phase {brain.Phase}");
+                bool advanced = OfficialCombat != null
+                    ? OfficialCombat.TryAdvancePhase(e)
+                    : BossBrainOf(e)?.TryAdvancePhase(e) == true;
+                if (!advanced) continue;
+                int phase = BossPhaseOf(e);
+                Log($"[BOSS] {e.UnitId} Phase {phase}");
                 if (Events.HasActiveJu && !IsReadOnlyCallback)
                     Events.RecordEvent(BattleEventStage.Primary, BattleEventKind.BossPhaseChanged, BattleEventSource.System, null,
-                        actorEntityId: e.EntityId, detailCode: $"phase:{brain.Phase}");
-                BossPhaseChanged?.Invoke(e, brain.Phase);
+                        actorEntityId: e.EntityId, detailCode: $"phase:{phase}");
+                BossPhaseChanged?.Invoke(e, phase);
             }
         }
 
         /// <summary>이번 턴 행동을 정한다 (D-28). 보스 패턴이 있으면 보스 사이클, 없으면 행동표.</summary>
         internal System.Collections.Generic.IReadOnlyList<EnemyActionDef> DecideIntent(RuntimeEnemy e)
         {
+            if (OfficialCombat != null) return OfficialCombat.Decide(e);
             var boss = BossBrainOf(e);
             if (boss != null)
             {
@@ -867,13 +891,18 @@ namespace DarkLegion.Core
         /// <summary>확정한 행동을 Bind·Stun으로 실행하지 못했을 때 결정을 되돌린다 (D-55 #4).</summary>
         internal void UndoIntent(RuntimeEnemy e)
         {
+            if (OfficialCombat != null)
+            {
+                OfficialCombat.Undo(e);
+                return;
+            }
             var boss = BossBrainOf(e);
             if (boss != null) boss.UndoLastDecision();
             else BrainOf(e)?.UndoLastDecision();
         }
 
         /// <summary>보스의 현재 페이즈 (1~3). 보스 패턴이 없으면 0.</summary>
-        public int BossPhaseOf(RuntimeEnemy e) => BossBrainOf(e)?.Phase ?? 0;
+        public int BossPhaseOf(RuntimeEnemy e) => OfficialCombat?.PhaseOf(e) ?? BossBrainOf(e)?.Phase ?? 0;
 
         /// <summary>그 적의 이번 턴 의도 종류 (화면은 종류만 보여 준다, D-28). 행동이 여럿이면 D-52 규칙.</summary>
         public IntentKind IntentOf(RuntimeEnemy e) =>
@@ -1601,6 +1630,7 @@ namespace DarkLegion.Core
             if (IsSessionClosed || IsBattleEnded)
                 throw new System.InvalidOperationException($"cannot enqueue reserve enemy after battle session {SessionId} has ended");
             if (enemy == null || enemy.IsBoss || enemy.IsDead || Field.Boss != null || _pendingReserveEnemyCount > 0) return false;
+            if (OfficialCombat?.Owns(enemy) == false) return false;
             if (enemy.EntityId.HasValue || Enemies.Contains(enemy) || _enemyReserveSet.Contains(enemy) || IsPendingWaveEnemy(enemy)) return false;
             if (_totalSpawnedNonBossEnemies + PendingEnemyCount >= MaxNonBossEnemyBudget) return false;
             _enemyReserveQueue.Enqueue(enemy);
@@ -1765,6 +1795,8 @@ namespace DarkLegion.Core
                 if (!CompleteReinforcementPlacement(slot, releaseCause)) return;
             }
 
+            if (OfficialCombat != null) return;
+
             // 예약 배치 뒤에 남은 대기열로 비예약 빈 슬롯을 채운다 (RD04-Q09·I03).
             while (_enemyReserveQueue.Count > 0 && Field.HasFreeEnemySlot && !Queue.EmergencyStopped)
             {
@@ -1777,7 +1809,7 @@ namespace DarkLegion.Core
         private bool CompleteReinforcementPlacement(SlotPosition slot, int? releaseCause)
         {
             var enemy = _enemyReserveQueue.Peek();
-            if (!Field.PlaceReinforcementEnemy(enemy, slot, this))
+            if (OfficialCombat?.CanEnterField(this, enemy.DataId) == false || !Field.PlaceReinforcementEnemy(enemy, slot, this))
             {
                 Queue.EmergencyCleanup($"invalid reinforcement placement in slot {slot}");
                 return false;
@@ -1843,7 +1875,7 @@ namespace DarkLegion.Core
                 failureReason = $"reserved enemy slots R={Field.ReservedEnemySlotCount} must be 0 at settlement";
                 return false;
             }
-            if (_enemyReserveQueue.Count > 0 && Field.OccupiedEnemySlotCount != BattleField.EnemySlotCount)
+            if (OfficialCombat == null && _enemyReserveQueue.Count > 0 && Field.OccupiedEnemySlotCount != BattleField.EnemySlotCount)
             {
                 failureReason = $"Q={_enemyReserveQueue.Count} > 0 requires all {BattleField.EnemySlotCount} enemy slots occupied (actual {Field.OccupiedEnemySlotCount})";
                 return false;
@@ -2247,6 +2279,7 @@ namespace DarkLegion.Core
             _intentEntries.Clear();
             _brains.Clear();
             _bossBrains.Clear();
+            OfficialCombat = null;
             _pendingWaves.Clear();
             _enemyReserveQueue.Clear();
             _enemyReserveSet.Clear();

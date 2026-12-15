@@ -36,6 +36,9 @@ namespace DarkLegion.Core
         public string Target;
         public string SpawnId;
         public string CurseId;
+        internal OfficialAttackEffect OfficialAttackEffect;
+        internal int ExecuteThresholdNumerator = 1;
+        internal int ExecuteThresholdDenominator = 2;
         /// <summary>흡혈 회복 비율 (Note "피해의 N% 회복"). 기본 0.5.</summary>
         public double DrainRatio = 0.5;
 
@@ -290,7 +293,7 @@ namespace DarkLegion.Core
                 case "Execution":
                     if (planned != null)
                         hits.Add(new IntentExpectedHit(planned.EntityId ?? default(BattleEntityId),
-                            planned is RuntimeMonster && planned.CurrentHP > 0 && planned.CurrentHP * 2 <= planned.MaxHP.FinalValue ? planned.CurrentHP
+                            CanExecuteMonster(planned, d) ? planned.CurrentHP
                             : new DamageAction { Source = self, Target = planned, BaseDamage = self.Attack.FinalValue, Multiplier = d.Value, PenetrationRate = d.PenetrationRate, IsEnemyAttack = true, IsDirectAttack = true }.CalculateDamage(ctx)));
                     break;
                 case "AoE":
@@ -484,6 +487,10 @@ namespace DarkLegion.Core
             return (chosen, chosen != null, reason);
         }
 
+        private static bool CanExecuteMonster(RuntimeUnit target, EnemyActionDef action) =>
+            target is RuntimeMonster && target.CurrentHP > 0
+            && (long)target.CurrentHP * action.ExecuteThresholdDenominator <= (long)target.MaxHP.FinalValue * action.ExecuteThresholdNumerator;
+
         private static void ExecuteCore(BattleContext ctx, RuntimeEnemy self, EnemyActionDef d, RuntimeUnit forced, IntentScope scope)
         {
             switch (d.ActionType)
@@ -503,7 +510,7 @@ namespace DarkLegion.Core
                     // 공식 처형 (`RD16 §8`): 실행 시점 HP×2 ≤ 최대 HP인 아군 몬스터만. 아니면 같은 단계의 일반 직접 공격. 플레이어는 대상이 아니다.
                     var target = forced ?? (self.IsBoss ? BossBasicAttackTarget(ctx, d.Target) : SingleTarget(ctx, d.Target));
                     if (target == null) break;
-                    if (target is RuntimeMonster && target.CurrentHP > 0 && target.CurrentHP * 2 <= target.MaxHP.FinalValue)
+                    if (CanExecuteMonster(target, d))
                         ctx.Queue.EnqueueMain(new DamageAction
                         {
                             Source = self, Target = target, BaseDamage = target.CurrentHP, SetHpToZero = true, IgnoreShield = true,
