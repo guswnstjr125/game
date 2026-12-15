@@ -115,6 +115,7 @@ IMP ID는 승인 계획의 고유 키다. 실제 생성 후 별도 등록 대응
 | IMP-084 | [IMP-084] Unity 테스트 어셈블리 컴파일 호환성 복구 | bug | core | P1 | S |
 | IMP-085 | [IMP-085] PlayMode 테스트 계약 복구 | bug | ui/battle | P1 | S |
 | IMP-086 | [IMP-086] Unity Windows x64 빌드 환경 안정화 | bug | ui/data | P1 | M |
+| IMP-087 | [IMP-087] 공식 적·보스·인카운터 전투 런타임 연결 | feature | enemy/battle/core | P1 | L |
 | IMP-044 | [IMP-044] 전체 콘텐츠 데이터 통합 | test | data/core | P1 | M |
 
 ## MS-06 작업 목록

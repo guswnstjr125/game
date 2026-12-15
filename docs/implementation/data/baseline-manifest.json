@@ -77,16 +77,16 @@
     }
   },
   "file_hashes": {
-    "product-dependencies.csv": "6b6eb59bbc92d88dcdd6a50eea761513e9e3eaf67b4c6bfd524b719fcd1ea7a1",
+    "product-dependencies.csv": "4479c2812135c0a90dbc14c054bd1dcbea89eb4a0fad8759c867f0009af16765",
     "external-dependencies.json": "5df2e73d53c125d802831a2eb3f5e74f23a479c326de3e5eac0915d2a8a21236",
     "rp-traceability.json": "a70940e0ec4681444e103c19b05de57abd8dc13a72469b58733c0f918fe5adcc",
     "historical-test-mapping.json": "d922755d0429a3aebb6d7e23b421a93c2c851e5ce32ad2980e49e29e7c90a3d2",
     "rc-mapping.json": "6338838ddc3b6b9aa0f35c5518bce1f26ca6ec66af3504774f1a4230406ca188",
     "duplicate-responsibility.json": "d3c8fe93aeaf8d0953cf2dba7bbb97f270df6c4946d94fdfec601eeb19b9834a",
     "operating-rules.json": "8c065d6ca03b0ca27f3f5f1b7c6f3f2dc6acbe80a858ffbffcd67e31d435ee0d",
-    "pending-ready-checks.json": "526dc734c332433540e85cebbd74689b893490c1dc1ea93ec2ac3ba7d73c2f5d",
-    "work-items.json": "549f87b4da53bbaed69d3b5b7b9e16661ddf511fd7d9df86b113f22169e4128f",
-    "milestones.json": "91249a97e6bfb46f416d7634acfdd83adb74072d0f3c2792ea9009c58994c787"
+    "pending-ready-checks.json": "990543546fec0577ec161115a21a56e003f48cdd2362e7c936f9e0527621d5dc",
+    "work-items.json": "de226403af425ece30639c2d05762228f285ff28c2c787d852ca81df7837a75d",
+    "milestones.json": "eee0cfd23e8a9f45348c21331a24b8fb00b5c7738e32af1f90c0c8558330c0de"
   },
   "approval_refs": [
     "SETUP-07B §3 사용자 재전달 및 A안 승인",
@@ -106,7 +106,7 @@
     "역사 원문·번호별 RC·Ready 검증 미확정 항목 보존."
   ],
   "baseline_counts": {
-    "product": 136,
+    "product": 137,
     "design": 1,
     "parallel": 2,
     "milestones": {
@@ -114,22 +114,22 @@
       "MS-02": 12,
       "MS-03": 15,
       "MS-04": 15,
-      "MS-05": 22,
+      "MS-05": 23,
       "MS-06": 7,
       "MS-07": 35,
       "MS-08": 8,
       "MS-09": 6
     },
     "priority": {
-      "P1": 76,
+      "P1": 77,
       "P2": 61
     },
     "size": {
       "S": 6,
       "M": 129,
-      "L": 2
+      "L": 3
     },
-    "product_dependencies": 297,
+    "product_dependencies": 300,
     "external_dependencies": 25,
     "rp": 114,
     "history": {
@@ -246,7 +246,7 @@
     ],
     "IP-04-dependencies.md": [
       "의존성 정의 및 적용 원칙",
-      "제품 의존성 297개 관리",
+      "제품 의존성 300개 관리",
       "외부 차단 조건 25개 관리",
       "DESIGN-UI-01 설계 승인 게이트",
       "선행 Issue 완료 조건",

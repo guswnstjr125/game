@@ -2384,6 +2384,36 @@
       "ready_check": "IMP-086"
     },
     {
+      "id": "IMP-087",
+      "title": "[IMP-087] 공식 적·보스·인카운터 전투 런타임 연결",
+      "milestone": "MS-05",
+      "type": "feature",
+      "areas": [
+        "enemy",
+        "battle",
+        "core"
+      ],
+      "priority": "P1",
+      "size": "L",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T03",
+        "T04",
+        "T05",
+        "T06",
+        "T07"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- RT-STEP-01 공식 전투 데이터 조회·변환: OfficialCatalog의 EnemyDef·EncounterDef·BossPatternDef·EffectDef·HandlerId를 런타임 값으로 변환, 누락·잘못된 참조는 실패(레거시 자동 대체 없음).\n- RT-STEP-02 공식 적 생성·능력치(ENEMY-RT-01, ENC-RT-B): 공식 HP·ATK·DEF 최종값, 초기 배치·충원·시작 하수인·추가 소환 동일, 노드 배율 미적용(DR-01).\n- RT-STEP-03 공식 명시 편성·초기화(ENC-RT-A): enemyIds·queueEnemyIds 분리·순서·중복 보존, 초기 빈 칸 유지, 사망 기반 충원만, 보스 독립 칸(DR-02, RD-04 Q09 공식 예외).\n- RT-STEP-04 생성 제한·대기열·소환 예산: RD-04 §6.6 카운터 5종 분리 집행(DR-06).\n- RT-STEP-05 공통 행동 실행기·일반·정예 행동(ENEMY-RT-02): 직접 공격 부가 효과, 도발, 2회 공격, 정예 행동 단계(DR-03), 소환·저주 공통 실행.\n- RT-STEP-06 공식 보스 패턴 변환·행동 브레인(BOSS-RT-01~04, BossPatternDef 변환): 10단계 고정·이후 기본 공격, 소환 1회, 버린 더미 저주 상한 3, B2 Poison(DR-09).\n- RT-STEP-07 B4 처형·B5 페이즈·CID1 연결(BOSS-RT-05, ENEMY-RT-03): 데이터 phaseMode, B5 광역 대체 세부(RD-16 §9), L4 실제 증가·CID1·성전 압박 획득 전투 미적용(DR-04·DR-08).\n- RT-STEP-08 공식 데이터 기반 Core 통합 검증: OfficialCatalog·encounterId 직접 입력 Core 진입점(DR-05·DR-10), TEST-A~G.",
+      "exclusions": "공식 카드·적·보스·인카운터 수치 재조정, 신규 콘텐츠, 기존 Excel·제품 JSON 변경, 공식 데이터 계약의 새 필드, MapSlotTemplate·이벤트·보상·상점 데이터(IMP-043B), Composite F6~F9(IMP-082), 제품 RunBattle·Unity 연결 전환(IMP-044), 저장·복원·영속화(IMP-045A·047·049A), UI·아트·연출, 신규 난이도 정책, 레거시 코드·데이터 삭제, 완료 Issue 재개, 미승인 공용 Core 아키텍처 전면 개편.",
+      "completion": "RT-AC-01 공식 적25 생성 계약. RT-AC-02 공식 인카운터25 초기화 계약. RT-AC-03 일반·정예20 행동 계약. RT-AC-04 보스5 공식 패턴과 이후 행동 계약. RT-AC-05 생성 제한·전투 예산 5종 분리. RT-AC-06 CID1·성전 압박 계약. RT-AC-07 공식/레거시 경로 분리와 실패 처리. RT-AC-08 공식 데이터 기반 Core 전투 실행. RT-AC-09 기존 기능 재사용과 회귀 호환성. RT-AC-10 IMP-044 인수 계약 제공. TEST-A~G 필수 검증 통과(공식 적 생성, 공식 인카운터, 일반·정예 행동, 생성 제한, 보스 행동, 공식 데이터 통합·결정성, 기존 회귀·시뮬레이터). Core Unity 비의존, 신규 SKIP 0. AC-01~12 충족, PR core·design CI 성공.",
+      "official_basis": "RP-06; RD-04 §6.1·§6.6·RD04-Q09·I03·§9·§10; RD-05; RD-06 RD06-B02·B03; RD-07; RD-10 D01~D04·CID1; RD-13 #8 EnemyScaler; RD-14 재사용 경계; RD-16 §3~§11; RD-18 §6.12~§6.15; IMP-041A·041B·041C 정적 계약; 재사용 근거 IMP-011~017·026B·032B; ENEMY-BOSS-ENC-RUNTIME CONTRACT-01 및 REGISTER-01 DR-01~11·PM-FIX-01~07 사용자 A안 승인(2026-12-15); PM-01~08; IP-05·IP-06.",
+      "ready_check": "IMP-087"
+    },
+    {
       "id": "IMP-044",
       "title": "[IMP-044] 전체 콘텐츠 데이터 통합",
       "milestone": "MS-05",
@@ -2408,7 +2438,7 @@
       "product_issue": true,
       "scope": "- 전체 데이터 수량 및 참조 검사\n- Excel→JSON→Core 및 Unity 연결 검증\n- 반복 카드 조합 경고 검사",
       "exclusions": "미승인 밸런스·스키마·설계 변경, 신규 Core 기능 임의 구현, 아트/UI 제작, 레거시 데이터 일괄 복사. 불일치는 별도 보고.\n소비형 아이템 시스템 제외 준수 확인. 레거시 코드 삭제 결정은 별도 승인 대상이다.",
-      "completion": "카드182(몬스터90/스킬87/저주5), 아군100, 적25, 인카운터25, 유물12, 이벤트8, 융합7, 진화8, 노드 버프3; 16개 논리 테이블; SO426 보존; 잘못된 데이터 로드 거부; T7-40 반복 조합 경고. 승인 데이터와 ID·수치·효과·참조 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "completion": "카드182(몬스터90/스킬87/저주5), 아군100, 적25, 인카운터25, 유물12, 이벤트8, 융합7, 진화8, 노드 버프3; 16개 논리 테이블; SO426 보존; 잘못된 데이터 로드 거부; T7-40 반복 조합 경고. IMP-087 인수 계약(RD-18 §6.15, DR-11): IMP-087의 공식 Core 전투 진입점을 제품 데이터에 연결하고 공식 적25·인카운터25 연결, 보스5 실제 패턴 소비, 레거시 자동 대체 없음, Unity 연결과 기존 데이터 통합을 확인하며 IMP-087 전투 기능을 중복 구현하지 않는다. 승인 데이터와 ID·수치·효과·참조 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
       "official_basis": "RP-06; RD-14~18, RD-21; RD-18; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.\nRP-06-F83 승인 추적 · 공식 콘텐츠 및 데이터 제외 범위.",
       "ready_check": "IMP-044"
     },
