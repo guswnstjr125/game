@@ -211,15 +211,15 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(11, alone.ResolvedInternalReferenceCount);
 
             var all = AllSheets();
-            Assert.AreEqual(14, all.Count); // IMP-041A: enemies.xlsx 추가
-            Assert.AreEqual(528 + 26, all.Values.Sum(wb => wb.Values.Sum(rows => rows.Count)));
+            Assert.AreEqual(15, all.Count); // IMP-041A: enemies.xlsx, IMP-041B: bosses.xlsx 추가
+            Assert.AreEqual(528 + 26 + 12, all.Values.Sum(wb => wb.Values.Sum(rows => rows.Count)));
             int Count(string table) => all.Values.Sum(wb => wb.TryGetValue(table, out var rows) ? rows.Count : 0);
-            Assert.AreEqual((20, 193, 182, 100, 16),
+            Assert.AreEqual((25, 195, 182, 100, 16),
                 (Count(EneT), Count(EffT), Count(SchemaTableNames.CardDef), Count(SchemaTableNames.AllyMonsterDef), Count(SchemaTableNames.PoolDef)));
             var full = ValidateDocs(all);
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
             Assert.AreEqual(0, full.PendingExternalReferences.Count);
-            Assert.AreEqual(847 + 11 + 8, full.ResolvedInternalReferenceCount);
+            Assert.AreEqual(847 + 11 + 8 + 9 + 8, full.ResolvedInternalReferenceCount);
         }
 
         [Test]
@@ -227,6 +227,7 @@ namespace DarkLegion.Tests.EditMode
         {
             var all = AllSheets();
             all.Remove(EnemiesFile);
+            all.Remove("bosses.xlsx"); // IMP-041B: bosses.xlsx는 enemies.xlsx 일반 적 5종을 소환 참조
             var res = ValidateDocs(all);
             Assert.IsTrue(res.IsValid, Dump(res.Errors));
             Assert.AreEqual(0, res.PendingExternalReferences.Count);
@@ -492,7 +493,7 @@ namespace DarkLegion.Tests.EditMode
             var baseline = OfficialFull();
             Assert.AreEqual(25, baseline[EneT].Count);
             foreach (string id in EnemyIds) Assert.IsTrue(baseline[EneT].Any(r => r.Str("id") == id), id);
-            foreach (string id in new[] { "RD16-B01", "RD16-B05" }) Assert.IsTrue(baseline[EneT].Any(r => r.Str("id") == id), "합성 보스 유지 " + id);
+            foreach (string id in new[] { "RD16-B1", "RD16-B5" }) Assert.IsTrue(baseline[EneT].Any(r => r.Str("id") == id), "공식 보스 " + id);
             Assert.AreEqual(new[] { "RD16-N11" }, baseline[SchemaTableNames.EncounterDef].Single(r => r.Str("id") == "ENC.F1.N1").TryGetRaw("enemyIds", out object f1) ? f1 : null);
             Assert.AreEqual(new[] { "RD16-L4" }, baseline[SchemaTableNames.EncounterDef].Single(r => r.Str("id") == "ENC.F4.E1").TryGetRaw("enemyIds", out object f4) ? f4 : null);
             var ok = ValidateFull(baseline);
@@ -510,10 +511,10 @@ namespace DarkLegion.Tests.EditMode
                 ("L4 floorEffectId removed", FullSet(EffT, "EFF.ENE.L4", "floorEffectId", null), EffT, "EFF.ENE.L4", "floorEffectId", "FD.CRUSADE_PRESSURE"),
                 ("N13 taunt removed", FullSet(EneT, "RD16-N13", "taunt", null), EneT, "RD16-N13", "taunt", "Defensive"),
                 ("N11 taunt added", FullSet(EneT, "RD16-N11", "taunt", "Defensive"), EneT, "RD16-N11", "taunt", "도발이 없습니다"),
-                ("boss gets taunt", FullSet(EneT, "RD16-B01", "taunt", "Defensive"), EneT, "RD16-B01", "taunt", "전용 필드"),
-                ("boss gets attackCount", FullSet(EneT, "RD16-B02", "attackCount", 2), EneT, "RD16-B02", "attackCount", "전용 필드"),
-                ("boss pattern gets summonEnemyId", FullSet(SchemaTableNames.BossPatternDef, "BP.F1", "summonEnemyId", "RD16-N11"),
-                    SchemaTableNames.BossPatternDef, "BP.F1", "summonEnemyId", "전용 필드"),
+                ("boss gets taunt", FullSet(EneT, "RD16-B1", "taunt", "Defensive"), EneT, "RD16-B1", "taunt", "전용 필드"),
+                ("boss gets attackCount", FullSet(EneT, "RD16-B2", "attackCount", 2), EneT, "RD16-B2", "attackCount", "전용 필드"),
+                ("boss pattern gets summonEnemyId", FullSet(SchemaTableNames.BossPatternDef, "BP.BOSS.B1", "summonEnemyId", "RD16-N11"),
+                    SchemaTableNames.BossPatternDef, "BP.BOSS.B1", "summonEnemyId", "전용 필드"),
                 ("N33 fieldConcurrentLimit 2", FullSet(EneT, "RD16-N33", "fieldConcurrentLimit", 2), EneT, "RD16-N33", "fieldConcurrentLimit", Official),
                 ("N31 effect swapped to N42", FullSet(EneT, "RD16-N31", "effectId", "EFF.ENE.N42"), EneT, "RD16-N31", "effectId", "EFF.ENE.N31"),
                 ("relic refs enemy effect", FullSet(SchemaTableNames.RelicDef, "RD17-N01", "effectId", "EFF.ENE.N21"), SchemaTableNames.RelicDef, "RD17-N01", "effectId", "EnemyDef만"),

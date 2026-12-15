@@ -123,6 +123,10 @@ def load_official_registry(appendix_path: pathlib.Path = APPENDIX_PATH) -> dict[
             registry[first_id] = "Token" if "토큰" in line else "AllyMonster"
         elif section.startswith("## 3."):
             registry[first_id] = "Enemy"
+        elif section.startswith("### 3.1"):
+            registry[first_id] = "Effect"
+        elif section.startswith("### 3.2"):
+            registry[first_id] = "BossPattern" if first_id.startswith("BP.") else "Effect"
         elif section.startswith("## 4."):
             registry[first_id] = "Encounter"
         elif section.startswith("### 5.1"):
@@ -1750,6 +1754,30 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
                 check_ref(dom, "EnemyDef", rec_id, "summonEnemyId", row["summonEnemyId"], "Enemy")
         for field, message in enemy_row_errors(rec_id, row):
             errors.append(f"{dom}/EnemyDef/{rec_id}.{field}: {message}")
+        for field, message in boss_enemy_row_errors(rec_id, row):
+            errors.append(f"{dom}/EnemyDef/{rec_id}.{field}: {message}")
+
+    # RD-18 §6.13 (IMP-041B FIX-01~06·PM-01~02): 공식 BossPatternDef 5종·steps[] 중첩 참조·1:1 연결·소환/저주 검증
+    seen_boss_ids: set[str] = set()
+    loaded_enemies = table_rows.get("EnemyDef", {})
+    for rec_id, (dom, row) in table_rows.get("BossPatternDef", {}).items():
+        brefs, berrors = boss_pattern_row_errors(rec_id, row)
+        for field, message in berrors:
+            errors.append(f"{dom}/BossPatternDef/{rec_id}.{field}: {message}")
+        for field, target, kind in brefs:
+            check_ref(dom, "BossPatternDef", rec_id, field, target, kind)
+            if field == "bossId":
+                if target in seen_boss_ids:
+                    errors.append(f"{dom}/BossPatternDef/{rec_id}.bossId: bossId '{target}'가 다른 BossPatternDef와 중복됩니다 (1:1 연결, RD-18 §6.13 FIX-01).")
+                else:
+                    seen_boss_ids.add(target)
+                if target in loaded_enemies and loaded_enemies[target][1].get("kind") != "Boss":
+                    errors.append(f"{dom}/BossPatternDef/{rec_id}.bossId: bossId는 Boss 종류의 EnemyDef여야 합니다 (실제: {loaded_enemies[target][1].get('kind')}).")
+            elif field.endswith(".spawnEnemyId"):
+                if target in loaded_enemies and loaded_enemies[target][1].get("kind") != "Normal":
+                    errors.append(f"{dom}/BossPatternDef/{rec_id}.{field}: 보스 소환 대상은 Normal 종류의 EnemyDef여야 합니다 (실제: {loaded_enemies[target][1].get('kind')}, RD-18 §6.13 FIX-04).")
+            elif field.endswith(".curseCardId"):
+                curse_card_kind_error(dom, "BossPatternDef", rec_id, target)
 
     # EffectDef 검증
     effects = table_rows.get("EffectDef", {})
@@ -1768,6 +1796,9 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
             errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
         # RD-18 §6.12 (IMP-041A D-1·D-3·FIX-06·07): 공식 적 효과 6종 고정 검증, 적 전용 어휘·floorEffectId 차용 금지
         for field, message in enemy_effect_contract_errors(rec_id, row):
+            errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
+        # RD-18 §6.13 (IMP-041B FIX-05): 공식 보스 효과 2종 고정 검증 및 B5 전용 어휘 3종 소유권 제한
+        for field, message in boss_effect_contract_errors(rec_id, row):
             errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
         # RD-18 §6.12 (IMP-041A D-3): 적 효과의 성전 압박 연결 (FloorEffectDef 참조, 미적재면 TrackedPendingExternal)
         if "floorEffectId" in row:
@@ -2060,13 +2091,17 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
     # RD-18 §6.7 (IMP-040C FIX-03·06): 진화 경로 간 관계·Evolution 몬스터 카드 금지·활성화 경로·공유 키 결합
     validate_evolution_relations(table_rows, errors)
 
-    # RD-18 §6.12 (IMP-041A D-1): 적 전용 새 필드 위치, 적 효과 EFF.ENE.* 참조 소유권(EnemyDef만)
+    # RD-18 §6.12 (IMP-041A D-1) · §6.13 (IMP-041B FIX-06): 적/보스 전용 필드 위치 및 효과 참조 소유권
     for table, rows in table_rows.items():
         for rec_id, (dom, row) in rows.items():
             for field, message in enemy_field_placement_errors(table, row):
                 errors.append(f"{dom}/{table}/{rec_id}.{field}: {message}")
+            for field, message in boss_field_placement_errors(table, row):
+                errors.append(f"{dom}/{table}/{rec_id}.{field}: {message}")
             if table in ALL_EFFECT_REFERENCE_TABLES:
                 for field, message in enemy_effect_reference_errors(table, row):
+                    errors.append(f"{dom}/{table}/{rec_id}.{field}: {message}")
+                for field, message in boss_effect_reference_errors(table, row):
                     errors.append(f"{dom}/{table}/{rec_id}.{field}: {message}")
     # RD-18 §6.12 (IMP-041A FIX-06): 소유 도메인 enemies.xlsx가 적재되면 공식 20종·효과 6종이 모두 있어야 한다.
     if ENEMY_DOMAIN in seen_domains:
@@ -2078,6 +2113,17 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
             if eid not in table_rows.get("EffectDef", {}):
                 errors.append(f"{ENEMY_DOMAIN}/EffectDef/{eid}.id: 적재된 적 도메인({ENEMY_DOMAIN})에 공식 적 효과 '{eid}'가 없습니다 "
                               "(RD-18 §6.12 FIX-06).")
+    # RD-18 §6.13 (IMP-041B FIX-01): 소유 도메인 bosses.xlsx가 적재되면 공식 보스 5종·패턴 5종·효과 2종이 모두 있어야 한다.
+    if BOSS_DOMAIN in seen_domains:
+        for rid in OFFICIAL_BOSS_ENEMIES:
+            if rid not in table_rows.get("EnemyDef", {}):
+                errors.append(f"{BOSS_DOMAIN}/EnemyDef/{rid}.id: 적재된 보스 도메인({BOSS_DOMAIN})에 공식 보스 '{rid}'가 없습니다 (RD-18 §6.13 FIX-01).")
+        for pid in OFFICIAL_BOSS_PATTERNS:
+            if pid not in table_rows.get("BossPatternDef", {}):
+                errors.append(f"{BOSS_DOMAIN}/BossPatternDef/{pid}.id: 적재된 보스 도메인({BOSS_DOMAIN})에 공식 보스 패턴 '{pid}'가 없습니다 (RD-18 §6.13 FIX-01).")
+        for eid in OFFICIAL_BOSS_EFFECTS:
+            if eid not in table_rows.get("EffectDef", {}):
+                errors.append(f"{BOSS_DOMAIN}/EffectDef/{eid}.id: 적재된 보스 도메인({BOSS_DOMAIN})에 공식 보스 효과 '{eid}'가 없습니다 (RD-18 §6.13 FIX-05).")
 
     # RD-18 §16.2·§6.11 (IMP-040E FIX-06·08): TrackedPendingExternal은 미적재 도메인 소유 참조만이다.
     # 소유 도메인이 함께 적재됐는데 대상 행이 없으면 InvalidReference다 (공식 행 삭제·ID 변조 우회 차단).
@@ -3123,10 +3169,16 @@ OFFICIAL_ENEMY_EFFECTS = {
 ENEMY_ONLY_FIELDS = ("attackCount", "summonEnemyId", "summonCount", "summonCombatLimit", "curseEffectId", "curseCount",
                      "curseActionStep", "combatSpawnLimit", "fieldConcurrentLimit")
 OFFICIAL_ENEMY_ROW_ONLY_FIELDS = ("taunt", "curseCardId")
-# D-1·D-3: 공식 적 효과 전용 어휘 (필드, 값) -> 쓸 수 있는 효과 ID
+# D-1·D-3·IMP-041B FIX-05: 공식 적 효과 전용 어휘 (OnOwnDirectAttack·AttackTargetMonster만 EFF.BOSS.B2_POISON 1건 명시 허용)
+BOSS_DOMAIN = "bosses.xlsx"
+BOSS_PATTERN_PREFIX = "BP.BOSS."
+BOSS_EFFECT_PREFIX = "EFF.BOSS."
+BOSS_B2_POISON = BOSS_EFFECT_PREFIX + "B2_POISON"
+BOSS_B5_AOE = BOSS_EFFECT_PREFIX + "B5_AOE"
+
 ENEMY_ONLY_VOCABULARY = {
-    ("triggerEvent", "OnOwnDirectAttack"): tuple(OFFICIAL_ENEMY_EFFECTS),
-    ("targetScope", "AttackTargetMonster"): tuple(k for k, v in OFFICIAL_ENEMY_EFFECTS.items() if v["targetScope"] == "AttackTargetMonster"),
+    ("triggerEvent", "OnOwnDirectAttack"): tuple(OFFICIAL_ENEMY_EFFECTS) + (BOSS_B2_POISON,),
+    ("targetScope", "AttackTargetMonster"): tuple(k for k, v in OFFICIAL_ENEMY_EFFECTS.items() if v["targetScope"] == "AttackTargetMonster") + (BOSS_B2_POISON,),
     ("sourceFilter", "FirstAttackOfAction"): (ENEMY_EFFECT_PREFIX + "L2",),
     ("successRule", "ActualVulnerableDurationIncrease"): (ENEMY_L4_EFFECT,),
 }
@@ -3194,9 +3246,361 @@ def enemy_effect_reference_errors(table: str, row: dict):
         refs.append(("effectId", row["effectId"]))
     if isinstance(row.get("effectIds"), list):
         refs += [(f"effectIds[{i}]", x) for i, x in enumerate(row["effectIds"]) if isinstance(x, str)]
+    if table == "BossPatternDef" and isinstance(row.get("phase2EffectId"), str):
+        refs.append(("phase2EffectId", row["phase2EffectId"]))
     for field, eid in refs:
         if eid.startswith(ENEMY_EFFECT_PREFIX):
             yield field, f"적 효과 '{eid}'는 EnemyDef만 참조할 수 있습니다 (RD-18 §6.12 D-1)."
+
+
+# ---------- RD-18 §6.13 (IMP-041B 사용자 승인 D-1~D-4, FIX-01~09, PM-01~06): 공식 보스 5종·패턴 5종·효과 2종 ----------
+# C# BossPatternDataSchema와 1:1 동치 판정이다. 실제 보스 전투 실행과 BossStep 변환은 BOSS-RT-01~05 책임이다.
+OFFICIAL_BOSS_ENEMIES = {
+    "RD16-B1": {"displayName": "묘지 파수꾼", "kind": "Boss", "floor": 1, "hp": 28, "atk": 3, "def": 1},
+    "RD16-B2": {"displayName": "독림의 어미", "kind": "Boss", "floor": 2, "hp": 32, "atk": 3, "def": 1},
+    "RD16-B3": {"displayName": "성소의 저주술사", "kind": "Boss", "floor": 3, "hp": 36, "atk": 4, "def": 1},
+    "RD16-B4": {"displayName": "타락한 심판관", "kind": "Boss", "floor": 4, "hp": 42, "atk": 4, "def": 1},
+    "RD16-B5": {"displayName": "심연의 왕", "kind": "Boss", "floor": 5, "hp": 50, "atk": 5, "def": 1},
+}
+
+OFFICIAL_BOSS_EFFECTS = {
+    BOSS_B2_POISON: {
+        "displayName": "독림의 어미 · 직접 공격 대상 아군 몬스터 Poison 2",
+        "kind": "ApplyStatus", "amount": 2, "statusId": "STATUS_POISON",
+        "triggerEvent": "OnOwnDirectAttack", "targetScope": "AttackTargetMonster",
+    },
+    BOSS_B5_AOE: {
+        "displayName": "심연의 왕 · 페이즈별 전체 광역 피해 4",
+        "kind": "Damage", "amount": 4,
+        "triggerEvent": "BossPhaseAoEAction",
+        "targetScope": "LivingAlliesAndPlayerInSpawnOrder",
+        "sourceFilter": "EnemyAreaDamageNoCounter",
+    },
+}
+
+BOSS_ONLY_VOCABULARY = {
+    ("triggerEvent", "BossPhaseAoEAction"): BOSS_B5_AOE,
+    ("targetScope", "LivingAlliesAndPlayerInSpawnOrder"): BOSS_B5_AOE,
+    ("sourceFilter", "EnemyAreaDamageNoCounter"): BOSS_B5_AOE,
+}
+
+BOSS_OFFICIAL_CYCLE_ONLY_TOP_FIELDS = (
+    "postStepsRepeat", "recoveryRule", "phaseMode",
+    "phaseTransitionHpThreshold", "phaseHandlerId",
+    "phase2EffectId", "phase2ActionClass", "phase2RangeType", "phase2ReplacePolicy",
+    "steps",
+)
+BOSS_TWO_PHASE_FIELDS = {
+    "phaseTransitionCount", "phaseTransitionHpThreshold", "phaseHandlerId",
+    "phase2EffectId", "phase2ActionClass", "phase2RangeType", "phase2ReplacePolicy",
+}
+BOSS_LEGACY_TOP_ACTION_FIELDS = ("effectId", "actionClass", "rangeType", "curseCardId")
+BOSS_FORBIDDEN_NESTED_FIELDS = set(ENEMY_ONLY_FIELDS) | {
+    "effectIds", "taunt", "note", "keywords", "keyword", "isAoe", "rangeClass",
+    "healTarget", "targetKind", "target", "healScope", "targetScope",
+    "companionEffectId", "secondaryEffectId", "bonusEffectId", "rewardEffectId",
+}
+BOSS_ALLOWED_STEP_KEYS = {
+    "BasicAttack": {"step", "stepKind", "actionClass"},
+    "DirectAttackWithEffect": {"step", "stepKind", "actionClass", "effectId"},
+    "Summon": {"step", "stepKind", "actionClass", "spawnEnemyId", "spawnCount", "spawnCombatLimit"},
+    "CreateCurse": {"step", "stepKind", "actionClass", "handlerId", "curseCardId", "createCount", "curseDestination", "curseBattleSafetyCap"},
+    "ExecuteAttack": {"step", "stepKind", "actionClass", "handlerId", "executeThresholdNum", "executeThresholdDen", "executeEligibleTarget", "executeFallbackAction"},
+    "PhaseAoE": {"step", "stepKind", "actionClass", "rangeType", "effectId", "requiredPhase", "discardIfPhasePassed"},
+}
+
+
+def _boss_steps_spec(custom):
+    out = {}
+    for s in range(1, 11):
+        out[s] = custom(s) or {"step": s, "stepKind": "BasicAttack", "actionClass": "DirectAttack"}
+    return out
+
+
+def _bp_poison(s):
+    return {"step": s, "stepKind": "DirectAttackWithEffect", "actionClass": "DirectAttack", "effectId": BOSS_B2_POISON}
+
+
+def _bp_summon(s, spawn):
+    return {"step": s, "stepKind": "Summon", "actionClass": "Summon", "spawnEnemyId": spawn, "spawnCount": 1, "spawnCombatLimit": 1}
+
+
+def _bp_curse(s):
+    return {"step": s, "stepKind": "CreateCurse", "actionClass": "OtherSpecial", "handlerId": "CreateBattleCurse",
+            "curseCardId": "CUR_001", "createCount": 1, "curseDestination": "DiscardPile", "curseBattleSafetyCap": 3}
+
+
+def _bp_exec(s):
+    return {"step": s, "stepKind": "ExecuteAttack", "actionClass": "DirectAttack", "handlerId": "Execute",
+            "executeThresholdNum": 1, "executeThresholdDen": 2, "executeEligibleTarget": "AllyMonsterOnly", "executeFallbackAction": "BasicAttack"}
+
+
+def _bp_aoe(s):
+    return {"step": s, "stepKind": "PhaseAoE", "actionClass": "AllAoE", "rangeType": "AllAoE",
+            "effectId": BOSS_B5_AOE, "requiredPhase": 1, "discardIfPhasePassed": True}
+
+
+OFFICIAL_BOSS_PATTERNS = {
+    "BP.BOSS.B1": {"displayName": "묘지 파수꾼 패턴", "bossId": "RD16-B1", "floor": 1, "twoPhase": False,
+                   "steps": _boss_steps_spec(lambda s: _bp_summon(5, "RD16-N13") if s == 5 else None)},
+    "BP.BOSS.B2": {"displayName": "독림의 어미 패턴", "bossId": "RD16-B2", "floor": 2, "twoPhase": False,
+                   "steps": _boss_steps_spec(lambda s: _bp_poison(s) if s in (1, 3) else (_bp_summon(5, "RD16-N21") if s == 5 else None))},
+    "BP.BOSS.B3": {"displayName": "성소의 저주술사 패턴", "bossId": "RD16-B3", "floor": 3, "twoPhase": False,
+                   "steps": _boss_steps_spec(lambda s: _bp_curse(s) if s in (2, 4) else (_bp_summon(5, "RD16-N31") if s == 5 else None))},
+    "BP.BOSS.B4": {"displayName": "타락한 심판관 패턴", "bossId": "RD16-B4", "floor": 4, "twoPhase": False,
+                   "steps": _boss_steps_spec(lambda s: _bp_exec(s) if s in (3, 6, 9) else (_bp_summon(5, "RD16-N42") if s == 5 else None))},
+    "BP.BOSS.B5": {"displayName": "심연의 왕 패턴", "bossId": "RD16-B5", "floor": 5, "twoPhase": True,
+                   "steps": _boss_steps_spec(lambda s: _bp_aoe(4) if s == 4 else (_bp_summon(6, "RD16-N51") if s == 6 else None))},
+}
+
+
+def _boss_try_strict_int(v):
+    """PM-01: C# BossPatternDataSchema.TryReadStrictInt와 1:1 동치 (int 및 유한 정수값 float 1.0 허용; bool/1.5/str/None/list/dict 거부)."""
+    if isinstance(v, bool) or v is None:
+        return None
+    if isinstance(v, int):
+        return v if -2147483648 <= v <= 2147483647 else None
+    if isinstance(v, float) and v == v and v not in (float("inf"), float("-inf")) and v.is_integer():
+        iv = int(v)
+        return iv if -2147483648 <= iv <= 2147483647 else None
+    return None
+
+
+def _boss_same_expected(raw, expected) -> bool:
+    if isinstance(expected, bool):
+        return type(raw) is bool and raw is expected
+    if isinstance(expected, int):
+        iv = _boss_try_strict_int(raw)
+        return iv is not None and iv == expected
+    if isinstance(expected, str):
+        return isinstance(raw, str) and raw == expected
+    return False
+
+
+def boss_enemy_row_errors(rid: str, row: dict, reject_unregistered: bool = True):
+    spec = OFFICIAL_BOSS_ENEMIES.get(rid)
+    if spec is not None:
+        for field, expected in spec.items():
+            if field not in row or not _boss_same_expected(row[field], expected):
+                yield field, f"공식 보스 '{rid}'의 {field}는 {expected}여야 합니다 (RD-16 §7, RD-18 §6.13)."
+        for field in sorted(k for k in row if k != "id" and k not in spec):
+            yield field, f"공식 보스 EnemyDef '{rid}'에 허용되지 않은 필드 '{field}'입니다 (RD-18 §6.13)."
+        return
+    if reject_unregistered and isinstance(rid, str) and rid.startswith("RD16-B"):
+        yield "id", "공식 보스 5종(RD16-B1~B5)에 등록되지 않은 ID입니다 (RD-18 §6.13, 부록 §3)."
+
+
+def boss_field_placement_errors(table: str, row: dict):
+    if table == "BossPatternDef":
+        return
+    for field in BOSS_OFFICIAL_CYCLE_ONLY_TOP_FIELDS:
+        if field in row:
+            yield field, f"{field}는 BossPatternDef 전용 필드입니다 (RD-18 §6.13)."
+
+
+def boss_effect_contract_errors(eid: str, row: dict):
+    for (field, value), owner in BOSS_ONLY_VOCABULARY.items():
+        if row.get(field) == value and eid != owner:
+            yield field, f"{field} {value}는 공식 보스 효과 '{owner}' 전용 어휘입니다 (RD-18 §6.13 FIX-05)."
+    if not isinstance(eid, str) or not eid.startswith(BOSS_EFFECT_PREFIX):
+        return
+    spec = OFFICIAL_BOSS_EFFECTS.get(eid)
+    if spec is None:
+        yield "id", "공식 보스 효과 2종(EFF.BOSS.B2_POISON, EFF.BOSS.B5_AOE)에 등록되지 않은 ID입니다 (RD-18 §6.13)."
+        return
+    for field, expected in spec.items():
+        if field not in row or not _boss_same_expected(row[field], expected):
+            yield field, f"공식 보스 효과 '{eid}'의 {field}는 {expected}여야 합니다 (RD-18 §6.13)."
+    for field in sorted(k for k in row if k != "id" and k not in spec):
+        yield field, f"공식 보스 효과 '{eid}'에 승인되지 않은 필드 '{field}'입니다 (RD-18 §6.13)."
+
+
+def boss_effect_reference_errors(table: str, row: dict):
+    if table == "BossPatternDef":
+        top_eff = row.get("effectId")
+        if isinstance(top_eff, str) and top_eff.startswith(BOSS_EFFECT_PREFIX):
+            yield "effectId", f"공식 보스 효과 '{top_eff}'는 OfficialCycle 패턴의 승인 위치에서만 참조할 수 있습니다 (RD-18 §6.13 FIX-06)."
+        return
+    refs = []
+    if isinstance(row.get("effectId"), str):
+        refs.append(("effectId", row["effectId"]))
+    if isinstance(row.get("effectIds"), list):
+        refs += [(f"effectIds[{i}]", x) for i, x in enumerate(row["effectIds"]) if isinstance(x, str)]
+    for field, eid in refs:
+        if eid.startswith(BOSS_EFFECT_PREFIX):
+            yield field, f"보스 효과 '{eid}'는 BossPatternDef만 참조할 수 있습니다 (RD-18 §6.13 FIX-06)."
+
+
+def boss_pattern_row_errors(pid: str, row: dict, reject_unregistered: bool = True):
+    refs: list[tuple[str, str, str]] = []
+    errs: list[tuple[str, str]] = []
+    is_official = (
+        pid in OFFICIAL_BOSS_PATTERNS
+        or (isinstance(pid, str) and pid.startswith(BOSS_PATTERN_PREFIX))
+        or row.get("kind") == "OfficialCycle"
+        or "steps" in row
+    )
+    if not is_official:
+        for field in BOSS_OFFICIAL_CYCLE_ONLY_TOP_FIELDS:
+            if field in row:
+                errs.append((field, f"레거시 Cycle BossPatternDef에는 OfficialCycle 필드 '{field}'를 혼용할 수 없습니다 (RD-18 §6.13 FIX-02)."))
+        return refs, errs
+
+    spec = OFFICIAL_BOSS_PATTERNS.get(pid)
+    if spec is None and (reject_unregistered or (isinstance(pid, str) and pid.startswith(BOSS_PATTERN_PREFIX))):
+        errs.append(("id", "공식 보스 패턴 5종(BP.BOSS.B1~B5)에 등록되지 않은 ID입니다 (RD-18 §6.13 FIX-01)."))
+
+    for forbidden in BOSS_LEGACY_TOP_ACTION_FIELDS:
+        if forbidden in row:
+            errs.append((forbidden, f"OfficialCycle BossPatternDef는 최상위 '{forbidden}'를 둘 수 없습니다 (RD-18 §6.13 FIX-02)."))
+
+    two_phase = spec["twoPhase"] if spec is not None else (row.get("phaseMode") == "TwoPhase")
+    allowed_top = {"id", "displayName", "kind", "bossId", "floor", "postStepsRepeat", "recoveryRule", "phaseMode", "steps"}
+    if two_phase:
+        allowed_top |= BOSS_TWO_PHASE_FIELDS
+    for col in sorted(k for k in row if k not in allowed_top and k not in BOSS_LEGACY_TOP_ACTION_FIELDS):
+        if col in BOSS_TWO_PHASE_FIELDS:
+            errs.append((col, f"SinglePhase 보스 패턴 '{pid}'에는 페이즈 전환/phase2 필드 '{col}'를 둘 수 없습니다 (RD-18 §6.13 FIX-03)."))
+        else:
+            errs.append((col, f"공식 보스 패턴 '{pid}'에 승인되지 않은 최상위 필드 '{col}'입니다 (RD-18 §6.13 FIX-02)."))
+
+    def chk_str(field: str, expected: str | None = None):
+        if field not in row:
+            errs.append((field, f"공식 보스 패턴 '{pid}'의 {field}가 누락되었습니다 (RD-18 §6.13)."))
+            return None
+        v = row[field]
+        if not isinstance(v, str) or not v.strip():
+            errs.append((field, f"공식 보스 패턴 '{pid}'의 {field}는 비어 있지 않은 문자열이어야 합니다 (RD-18 §6.13)."))
+            return None
+        if expected is not None and v != expected:
+            errs.append((field, f"공식 보스 패턴 '{pid}'의 {field}는 '{expected}'여야 합니다 (실제: '{v}', RD-18 §6.13)."))
+        return v
+
+    def chk_int(field: str, expected: int | None, lo: int, hi: int):
+        if field not in row:
+            errs.append((field, f"공식 보스 패턴 '{pid}'의 {field}가 누락되었습니다 (RD-18 §6.13)."))
+            return -1
+        iv = _boss_try_strict_int(row[field])
+        if iv is None:
+            errs.append((field, f"공식 보스 패턴 '{pid}'의 {field}는 정수여야 합니다 (PM-01, RD-18 §6.13)."))
+            return -1
+        if not (lo <= iv <= hi) or (expected is not None and iv != expected):
+            errs.append((field, f"공식 보스 패턴 '{pid}'의 {field}는 {expected if expected is not None else f'{lo}..{hi}'}여야 합니다 (실제: {iv}, RD-18 §6.13)."))
+        return iv
+
+    chk_str("displayName", spec["displayName"] if spec else None)
+    chk_str("kind", "OfficialCycle")
+    boss_id = chk_str("bossId", spec["bossId"] if spec else None)
+    if boss_id:
+        refs.append(("bossId", boss_id, "Enemy"))
+    declared_floor = chk_int("floor", spec["floor"] if spec else None, 1, 5)
+    chk_str("postStepsRepeat", "BasicAttack")
+    chk_str("recoveryRule", "UndoOnZeroExecution")
+    chk_str("phaseMode", "TwoPhase" if two_phase else "SinglePhase")
+
+    if two_phase:
+        chk_int("phaseTransitionCount", 1, 1, 1)
+        chk_int("phaseTransitionHpThreshold", 25, 1, 49)
+        ph = chk_str("phaseHandlerId", "BossPhase")
+        if ph and ph not in APPROVED_HANDLERS:
+            errs.append(("phaseHandlerId", f"승인되지 않은 HandlerId '{ph}'입니다 (RD-18 §6.13)."))
+        p2_eff = chk_str("phase2EffectId", BOSS_B5_AOE)
+        if p2_eff:
+            if p2_eff in APPROVED_HANDLERS:
+                errs.append(("phase2EffectId", "phase2EffectId에는 HandlerId를 넣을 수 없습니다 (RD-18 §6.13 FIX-05)."))
+            else:
+                if spec is None and p2_eff.startswith(BOSS_EFFECT_PREFIX):
+                    errs.append(("phase2EffectId", f"비공식 보스 패턴 '{pid}'는 공식 보스 효과 '{p2_eff}'를 참조할 수 없습니다 (RD-18 §6.13 FIX-06)."))
+                refs.append(("phase2EffectId", p2_eff, "Effect"))
+        p2_ac = chk_str("phase2ActionClass", "AllAoE")
+        p2_rt = chk_str("phase2RangeType", "AllAoE")
+        chk_str("phase2ReplacePolicy", "NextBasicAttackKeepAfterFixedSteps")
+        if (p2_ac == "AllAoE" or p2_rt == "AllAoE") and 1 <= declared_floor <= 2:
+            errs.append(("phase2RangeType", "1~2층 보스 패턴에는 전체 광역(AllAoE)을 둘 수 없습니다 (F89 / RD-18 §6.13)."))
+
+    if "steps" not in row:
+        errs.append(("steps", f"공식 보스 패턴 '{pid}'는 10단계 steps 배열이 필수입니다 (RD-18 §6.13 FIX-02)."))
+        return refs, errs
+    steps = row["steps"]
+    if not isinstance(steps, list):
+        errs.append(("steps", "steps는 JSON 객체 배열이어야 합니다 (RD-18 §6.13 FIX-02)."))
+        return refs, errs
+    if len(steps) != 10:
+        errs.append(("steps", f"공식 보스 패턴 steps 길이는 정확히 10이어야 합니다 (실제: {len(steps)}, RD-18 §6.13 FIX-02)."))
+
+    for i, item in enumerate(steps):
+        prefix = f"steps[{i}]"
+        if not isinstance(item, dict):
+            errs.append((prefix, f"{prefix}는 JSON 객체여야 합니다 (RD-18 §6.13 FIX-02)."))
+            continue
+        exp_step_num = i + 1
+        if "step" not in item:
+            errs.append((f"{prefix}.step", f"{prefix}.step이 누락되었습니다 (기대: {exp_step_num})."))
+        else:
+            sn = _boss_try_strict_int(item["step"])
+            if sn is None:
+                errs.append((f"{prefix}.step", f"{prefix}.step은 정수여야 합니다 (PM-01, RD-18 §6.13)."))
+            elif not (1 <= sn <= 10) or sn != exp_step_num:
+                errs.append((f"{prefix}.step", f"{prefix}.step은 배열 순서({exp_step_num})와 일치하는 1..10 정수여야 합니다 (실제: {sn})."))
+        for k in sorted(item):
+            if k in BOSS_FORBIDDEN_NESTED_FIELDS:
+                errs.append((f"{prefix}.{k}", f"중첩 단계에서 금지 필드 '{k}' 우회는 허용되지 않습니다 (RD-18 §6.13 FIX-04·06)."))
+        sk = item.get("stepKind")
+        if not isinstance(sk, str) or not sk.strip():
+            errs.append((f"{prefix}.stepKind", f"{prefix}.stepKind는 비어 있지 않은 문자열이어야 합니다."))
+            continue
+        allowed_keys = BOSS_ALLOWED_STEP_KEYS.get(sk)
+        if allowed_keys is None:
+            errs.append((f"{prefix}.stepKind", f"허용되지 않은 stepKind '{sk}'입니다 (RD-18 §6.13 FIX-02)."))
+            continue
+        for k in sorted(item):
+            if k not in BOSS_FORBIDDEN_NESTED_FIELDS and k not in allowed_keys:
+                errs.append((f"{prefix}.{k}", f"stepKind '{sk}'에 허용되지 않은 중첩 필드 '{k}'입니다 (RD-18 §6.13 FIX-02)."))
+        if (item.get("actionClass") == "AllAoE" or item.get("rangeType") == "AllAoE") and 1 <= declared_floor <= 2:
+            errs.append((f"{prefix}.rangeType", "1~2층 보스 단계에는 전체 광역(AllAoE)을 둘 수 없습니다 (F89 / RD-18 §6.13)."))
+        if sk in ("DirectAttackWithEffect", "PhaseAoE") and "effectId" in item:
+            eff_id = item["effectId"]
+            if not isinstance(eff_id, str) or not eff_id.strip():
+                errs.append((f"{prefix}.effectId", f"{prefix}.effectId는 비어 있지 않은 EffectDef ID 문자열이어야 합니다."))
+            elif eff_id in APPROVED_HANDLERS:
+                errs.append((f"{prefix}.effectId", f"{prefix}.effectId에는 HandlerId '{eff_id}'를 넣을 수 없습니다 (RD-18 §6.13 FIX-05)."))
+            else:
+                if eff_id.startswith(ENEMY_EFFECT_PREFIX):
+                    errs.append((f"{prefix}.effectId", f"적 효과 '{eff_id}'는 BossPatternDef 단계에서 참조할 수 없습니다 (RD-18 §6.12·§6.13)."))
+                elif not eff_id.startswith(BOSS_EFFECT_PREFIX):
+                    errs.append((f"{prefix}.effectId", f"타 도메인 효과 '{eff_id}'는 공식 보스 패턴 단계에서 참조할 수 없습니다 (EFF.BOSS.* 전용, RD-18 §6.13 FIX-06)."))
+                elif spec is None:
+                    errs.append((f"{prefix}.effectId", f"비공식 보스 패턴 '{pid}'는 공식 보스 효과 '{eff_id}'를 참조할 수 없습니다 (RD-18 §6.13 FIX-06)."))
+                refs.append((f"{prefix}.effectId", eff_id, "Effect"))
+        if sk in ("CreateCurse", "ExecuteAttack") and "handlerId" in item:
+            hid = item["handlerId"]
+            if not isinstance(hid, str) or not hid.strip():
+                errs.append((f"{prefix}.handlerId", f"{prefix}.handlerId는 승인 HandlerId 문자열이어야 합니다."))
+            elif hid not in APPROVED_HANDLERS:
+                errs.append((f"{prefix}.handlerId", f"승인되지 않은 HandlerId '{hid}'입니다 (RD-18 §6.13 FIX-06)."))
+        if sk == "Summon" and "spawnEnemyId" in item:
+            sp = item["spawnEnemyId"]
+            if not isinstance(sp, str) or not sp.strip():
+                errs.append((f"{prefix}.spawnEnemyId", f"{prefix}.spawnEnemyId는 비어 있지 않은 EnemyDef ID 문자열이어야 합니다."))
+            else:
+                refs.append((f"{prefix}.spawnEnemyId", sp, "Enemy"))
+        if sk == "CreateCurse" and "curseCardId" in item:
+            cid = item["curseCardId"]
+            if not isinstance(cid, str) or not cid.strip():
+                errs.append((f"{prefix}.curseCardId", f"{prefix}.curseCardId는 비어 있지 않은 문자열이어야 합니다."))
+            else:
+                refs.append((f"{prefix}.curseCardId", cid, "Card"))
+                if cid != "CUR_001":
+                    errs.append((f"{prefix}.curseCardId", "전투 생성 저주는 CUR_001만 허용됩니다 (RD-18 §11·§6.13)."))
+        if spec is not None and exp_step_num in spec["steps"]:
+            exp_obj = spec["steps"][exp_step_num]
+            for k, exp_v in exp_obj.items():
+                if k == "step":
+                    continue
+                if k not in item or not _boss_same_expected(item[k], exp_v):
+                    errs.append((f"{prefix}.{k}", f"공식 보스 패턴 '{pid}' {exp_step_num}단계의 {k}는 {exp_v}여야 합니다 (RD-18 §6.13)."))
+
+    return refs, errs
 
 
 def validate_monster_traits(table_rows: dict, errors: list[str], loaded_domains: set[str]) -> None:

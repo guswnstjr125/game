@@ -24,14 +24,17 @@ namespace DarkLegion.Core
         public string TargetId { get; }
         /// <summary>EffectDef의 `kind` (Damage 등). Handler 연결이면 null.</summary>
         public string EffectKind { get; }
+        /// <summary>PM-03 (RD-18 §6.13): 연결이 선언된 필드 위치 (예: effectId, steps[0].effectId, phaseHandlerId).</summary>
+        public string SourceField { get; }
 
-        internal EffectLink(string ownerTable, string ownerId, EffectLinkKind kind, string targetId, string effectKind)
+        internal EffectLink(string ownerTable, string ownerId, EffectLinkKind kind, string targetId, string effectKind, string sourceField = "effectId")
         {
             OwnerTable = ownerTable;
             OwnerId = ownerId;
             Kind = kind;
             TargetId = targetId;
             EffectKind = effectKind;
+            SourceField = sourceField ?? "effectId";
         }
 
         public override string ToString() => $"{OwnerTable}/{OwnerId} -> {Kind}:{TargetId}";
@@ -140,10 +143,33 @@ namespace DarkLegion.Core
                     {
                         string handler = row.TryGetRaw("curseEffectId", out var curseRaw) ? curseRaw as string : null;
                         if (DataSchemaValidator.IsApprovedHandlerId(handler))
-                            links.Add(new EffectLink(table, owner, EffectLinkKind.Handler, handler, null));
+                            links.Add(new EffectLink(table, owner, EffectLinkKind.Handler, handler, null, "curseEffectId"));
                         else
                             errors.Add(new DataValidationError(table, owner, "curseEffectId", SchemaErrorKind.MissingReference, handler ?? "",
                                 "curseEffectId가 승인 HandlerId로 연결되지 않습니다 (RD-18 §6.12)."));
+                    }
+                    // RD-18 §6.13 (IMP-041B PM-03): BossPatternDef 중첩 steps[*].effectId/handlerId 및 phase2EffectId/phaseHandlerId 연결 보존
+                    if (table == SchemaTableNames.BossPatternDef)
+                    {
+                        foreach (var (field, target, expectedKind) in BossPatternDataSchema.EnumerateBossPatternLinks(row))
+                        {
+                            if (expectedKind == EffectLinkKind.Handler)
+                            {
+                                if (DataSchemaValidator.IsApprovedHandlerId(target))
+                                    links.Add(new EffectLink(table, owner, EffectLinkKind.Handler, target, null, field));
+                                else
+                                    errors.Add(new DataValidationError(table, owner, field, SchemaErrorKind.MissingReference, target,
+                                        $"{field}가 승인 HandlerId로 연결되지 않습니다 (RD-18 §6.13)."));
+                            }
+                            else
+                            {
+                                if (effectKinds.TryGetValue(target, out string effKind))
+                                    links.Add(new EffectLink(table, owner, EffectLinkKind.EffectDef, target, effKind, field));
+                                else
+                                    errors.Add(new DataValidationError(table, owner, field, SchemaErrorKind.MissingReference, target,
+                                        $"{field}가 EffectDef로 연결되지 않습니다 (RD-18 §6.13)."));
+                            }
+                        }
                     }
                 }
             }
@@ -161,11 +187,11 @@ namespace DarkLegion.Core
         {
             if (DataSchemaValidator.IsApprovedHandlerId(target))
             {
-                links.Add(new EffectLink(table, owner, EffectLinkKind.Handler, target, null));
+                links.Add(new EffectLink(table, owner, EffectLinkKind.Handler, target, null, field));
             }
             else if (target != null && effectKinds.TryGetValue(target, out string kind))
             {
-                links.Add(new EffectLink(table, owner, EffectLinkKind.EffectDef, target, kind));
+                links.Add(new EffectLink(table, owner, EffectLinkKind.EffectDef, target, kind, field));
             }
             else
             {

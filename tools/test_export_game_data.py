@@ -256,12 +256,65 @@ def apply_official_enemy_fixture(book):
             [dict(id=sid, displayName=sid, kind=kind) for sid, kind in OFFICIAL_ENEMY_STATUSES if sid not in existing])
 
 
+def official_boss_rows():
+    """승인된 bosses.xlsx의 EnemyDef 5행·BossPatternDef 5행·EffectDef 2행 (빈 칸 제외)."""
+    source = openpyxl.load_workbook(REPO / "DarkLegion" / "CatalogStaging" / "bosses.xlsx", read_only=True, data_only=True)
+    try:
+        out = {}
+        for name in ("EnemyDef", "BossPatternDef", "EffectDef"):
+            header, rows = _sheet_rows(source[name])
+            out[name] = [{k: v for k, v in zip(header, row) if v is not None} for row in rows]
+    finally:
+        source.close()
+    assert [len(out[n]) for n in ("EnemyDef", "BossPatternDef", "EffectDef")] == [5, 5, 2], "bosses.xlsx 원본 행 수"
+    return out
+
+
+def apply_official_boss_fixture(book):
+    """IMP-041B (RD-18 §6.13): 공식 검증 경로(Official 문맥) 테스트 전용. 공식 전체 카탈로그는 보스 5종·패턴 5종·효과 2종이 필수다.
+    합성 보스 RD16-B01~B05·합성 패턴 BP.F1~F5를 승인 bosses.xlsx 원본 행으로 같은 자리에서 바꾸고
+    EncounterDef enemyIds도 공식 보스 ID로 바꾼다 (EnemyDef 25·BossPatternDef 5 유지).
+    C# Imp041bBossDataContractTests.ApplyOfficialBosses와 같은 규칙이다. 제품 Excel은 읽기만 한다."""
+    official = official_boss_rows()
+    boss_by_id = {row["id"]: row for row in official["EnemyDef"]}
+    pat_by_id = {row["id"]: row for row in official["BossPatternDef"]}
+    boss_map = {f"RD16-B{f:02}": f"RD16-B{f}" for f in range(1, 6)}
+    pat_map = {f"BP.F{f}": f"BP.BOSS.B{f}" for f in range(1, 6)}
+
+    def rewrite(name, transform, append=()):
+        sheet = book[name]
+        header, rows = _sheet_rows(sheet)
+        records = [transform(dict(zip(header, row))) for row in rows] + [dict(r) for r in append]
+        header = []
+        for rec in records:
+            header += [key for key in rec if key not in header]
+        index = book.sheetnames.index(name)
+        book.remove(sheet)
+        sheet = book.create_sheet(name, index)
+        sheet.append(header)
+        for rec in records:
+            sheet.append([rec.get(key) for key in header])
+
+    rewrite("EnemyDef", lambda rec: dict(boss_by_id[boss_map[rec["id"]]]) if rec["id"] in boss_map else rec)
+    rewrite("BossPatternDef", lambda rec: dict(pat_by_id[pat_map[rec["id"]]]) if rec["id"] in pat_map else rec)
+
+    def encounter(rec):
+        for field in ("enemyIds", "queueEnemyIds"):
+            if isinstance(rec.get(field), str):
+                rec[field] = json.dumps([boss_map.get(x, x) for x in json.loads(rec[field])])
+        return rec
+    rewrite("EncounterDef", encounter)
+    existing_eff = {row[0] for row in book["EffectDef"].iter_rows(min_row=2, values_only=True)}
+    rewrite("EffectDef", lambda rec: rec, [r for r in official["EffectDef"] if r["id"] not in existing_eff])
+
+
 def write_official_fixture(path, change=lambda book: None):
-    """write_fixture(레거시 원본, 계약 그대로)의 복사본에 공식 저주 계약과 공식 공용 몬스터(IMP-040E)를 적용한 뒤 테스트별 변경을 적용한다."""
+    """write_fixture(레거시 원본, 계약 그대로)의 복사본에 공식 저주·공용 몬스터·적·보스 계약을 적용한 뒤 테스트별 변경을 적용한다."""
     def official_then_change(book):
         apply_official_curse_fixture(book)
         apply_official_common_monster_fixture(book)
         apply_official_enemy_fixture(book)
+        apply_official_boss_fixture(book)
         change(book)
     write_fixture(path, official_then_change)
 
@@ -419,10 +472,10 @@ class CoreLoaderCompatibilityTests(unittest.TestCase):
         self.assertEqual(report["errors"], [])
         self.assertEqual(report["tables"]["CardDef"], 182)
         self.assertEqual(len(report["tables"]), 16)
-        # 공식 저주 effectId 5 추가 (PM-FIX-02 RESUME-01: 108 → 113), IMP-040E 공용 몬스터 특성 4 (113 → 117),
-        # IMP-041A 적 효과 effectId 6 + L3 curseEffectId HandlerId 1 (117 → 124)
-        self.assertEqual(report["effectLinks"], 124)
-        self.assertEqual(report["handlerIds"], ["CreateBattleCurse"])
+        # 공식 저주 effectId 5 추가 (108 → 113), IMP-040E 4 (113 → 117), IMP-041A 7 (117 → 124),
+        # IMP-041B: 레거시 BP.F1~F5(5) → 공식 BP.BOSS.B1~B5(중첩 effectId 3 + phase2EffectId 1 + handlerId 5 + phaseHandlerId 1 = 10) 교체 (124 → 129)
+        self.assertEqual(report["effectLinks"], 129)
+        self.assertEqual(report["handlerIds"], ["BossPhase", "CreateBattleCurse", "Execute"])
 
     def test_composite_start_skill_round_trips_through_official_exporter_and_loader(self):
         staging = openpyxl.load_workbook(REPO / "DarkLegion" / "CatalogStaging" / "classes.xlsx", read_only=True)
@@ -456,7 +509,7 @@ class CoreLoaderCompatibilityTests(unittest.TestCase):
         code, report, stderr = self.load()
         self.assertEqual(code, 0, stderr)
         self.assertEqual(report["errors"], [])
-        self.assertEqual(report["effectLinks"], 124)  # ... IMP-040E (113 → 117), IMP-041A 적 효과 6 + curseEffectId 1 (117 → 124)
+        self.assertEqual(report["effectLinks"], 129)  # ... IMP-041A (117 → 124), IMP-041B (124 → 129)
 
     def test_core_loader_links_handler_id_from_exporter_output(self):
         def sacrifice_monster(book):
@@ -470,9 +523,9 @@ class CoreLoaderCompatibilityTests(unittest.TestCase):
         self.export(sacrifice_monster)
         code, report, stderr = self.load()
         self.assertEqual(code, 0, stderr)
-        # 공식 저주 effectId 5 추가 (PM-FIX-02 RESUME-01: 109 → 114), IMP-040E 공용 몬스터 특성 4 (114 → 118), IMP-041A 7 (118 → 125)
-        self.assertEqual(report["effectLinks"], 125)
-        self.assertEqual(report["handlerIds"], ["CreateBattleCurse", "Sacrifice"])
+        # 공식 저주 5 (109 → 114), IMP-040E 4 (114 → 118), IMP-041A 7 (118 → 125), IMP-041B +5 (125 → 130)
+        self.assertEqual(report["effectLinks"], 130)
+        self.assertEqual(report["handlerIds"], ["BossPhase", "CreateBattleCurse", "Execute", "Sacrifice"])
 
     def test_f19_enemy_fields_survive_excel_json_core_and_f20_curse_handler_links(self):
         """IMP-041A F19·F20: 새 EnemyDef 스칼라 필드와 EFF.ENE 효과가 Excel→JSON→Core로 그대로 전달되고,
@@ -488,7 +541,7 @@ class CoreLoaderCompatibilityTests(unittest.TestCase):
         self.assertEqual({k: enemies["RD16-L3"][k] for k in ("curseEffectId", "curseCardId", "curseCount", "curseActionStep")},
                          {"curseEffectId": "CreateBattleCurse", "curseCardId": "CUR_001", "curseCount": 1, "curseActionStep": 2})
         self.assertEqual(effects["EFF.ENE.L4"]["floorEffectId"], "FD.CRUSADE_PRESSURE")
-        self.assertEqual(sorted(enemies), sorted([r["id"] for r in official["EnemyDef"]] + [f"RD16-B{f:02}" for f in range(1, 6)]))
+        self.assertEqual(sorted(enemies), sorted([r["id"] for r in official["EnemyDef"]] + [f"RD16-B{f}" for f in range(1, 6)]))
         code, report, stderr = self.load()
         self.assertEqual(code, 0, stderr)
         self.assertEqual(report["errors"], [])
@@ -509,6 +562,26 @@ class CoreLoaderCompatibilityTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, result.stdout)
         self.assertIn("curseEffectId", result.stderr)
         self.assertFalse((self.root / "bad").exists())
+
+    def test_imp041b_boss_steps_and_handlers_round_trip_excel_json_core(self):
+        """IMP-041B FIX-08·PM-03: bosses.xlsx의 5보스·5패턴(50단계 steps[])·2효과가 임시 출력 Excel→JSON→Core로
+        순서·자료형·HandlerId 3종 손실 없이 전달된다."""
+        bosses = official_boss_rows()
+        self.export()
+        patterns = {row["id"]: row for row in json.loads((self.output / "BossPatternDef.json").read_text(encoding="utf-8"))["rows"]}
+        effects = {row["id"]: row for row in json.loads((self.output / "EffectDef.json").read_text(encoding="utf-8"))["rows"]}
+        self.assertEqual(sorted(patterns), [f"BP.BOSS.B{f}" for f in range(1, 6)])
+        self.assertEqual(sum(len(p["steps"]) for p in patterns.values()), 50)
+        self.assertEqual(patterns["BP.BOSS.B5"]["phaseHandlerId"], "BossPhase")
+        self.assertEqual(patterns["BP.BOSS.B5"]["steps"][3]["effectId"], "EFF.BOSS.B5_AOE")
+        self.assertIs(patterns["BP.BOSS.B5"]["steps"][3]["discardIfPhasePassed"], True)
+        for row in bosses["EffectDef"]:
+            self.assertEqual(effects[row["id"]], row, row["id"])
+        code, report, stderr = self.load()
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(report["errors"], [])
+        self.assertEqual(report["tables"]["BossPatternDef"], 5)
+        self.assertEqual(report["handlerIds"], ["BossPhase", "CreateBattleCurse", "Execute"])
 
     def test_core_loader_rejects_directory_with_foreign_file(self):
         self.export()

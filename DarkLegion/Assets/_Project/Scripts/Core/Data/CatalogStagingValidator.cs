@@ -521,6 +521,46 @@ namespace DarkLegion.Core
                 }
             }
 
+            // RD-18 §6.13 (IMP-041B FIX-01~06·PM-01~02): 공식 BossPatternDef 5종·steps[] 중첩 참조·1:1 연결·소환/저주 검증
+            tableRowsById.TryGetValue(SchemaTableNames.BossPatternDef, out var bossPatterns);
+            if (bossPatterns != null)
+            {
+                var seenBossIds = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var kv in bossPatterns)
+                {
+                    var row = kv.Value.row;
+                    var refs = new List<(string field, string targetId, StaticContentKind kind)>();
+                    var handlers = new List<(string field, string handlerId)>();
+                    BossPatternDataSchema.ValidateBossPatternRow(kv.Key, row, rejectUnregistered: true, refs, handlers, errors);
+                    foreach (var (field, targetId, kind) in refs)
+                    {
+                        CheckReference(kv.Value.domain, SchemaTableNames.BossPatternDef, kv.Key, field, targetId, kind,
+                            globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                        if (field == "bossId")
+                        {
+                            if (!seenBossIds.Add(targetId))
+                                errors.Add(new DataValidationError(SchemaTableNames.BossPatternDef, kv.Key, "bossId", SchemaErrorKind.DuplicateId, targetId,
+                                    $"bossId '{targetId}'가 다른 BossPatternDef와 중복됩니다 (1:1 연결, RD-18 §6.13 FIX-01)."));
+                            if (enemies != null && enemies.TryGetValue(targetId, out var bossRow) && bossRow.row.Str("kind") != "Boss")
+                                errors.Add(new DataValidationError(SchemaTableNames.BossPatternDef, kv.Key, "bossId", SchemaErrorKind.ReferenceKindMismatch, targetId,
+                                    $"bossId는 Boss 종류의 EnemyDef여야 합니다 (실제: {bossRow.row.Str("kind")})."));
+                        }
+                        else if (field.EndsWith(".spawnEnemyId", StringComparison.Ordinal))
+                        {
+                            if (enemies != null && enemies.TryGetValue(targetId, out var spawnRow) && spawnRow.row.Str("kind") != "Normal")
+                                errors.Add(new DataValidationError(SchemaTableNames.BossPatternDef, kv.Key, field, SchemaErrorKind.ReferenceKindMismatch, targetId,
+                                    $"보스 소환 대상은 Normal 종류의 EnemyDef여야 합니다 (실제: {spawnRow.row.Str("kind")}, RD-18 §6.13 FIX-04)."));
+                        }
+                        else if (field.EndsWith(".curseCardId", StringComparison.Ordinal))
+                        {
+                            if (cards != null && cards.TryGetValue(targetId, out var cRow))
+                                CompositeEffectSchema.ValidateCurseCardTarget(SchemaTableNames.BossPatternDef, kv.Key, targetId, cRow.row, errors);
+                        }
+                    }
+                    DataSchemaContentRules.ValidateBossPatternContent(kv.Key, row, errors);
+                }
+            }
+
             tableRowsById.TryGetValue(SchemaTableNames.AllyMonsterDef, out var loadedMonsters);
             string MonsterKind(string monsterId) =>
                 loadedMonsters != null && loadedMonsters.TryGetValue(monsterId, out var m) ? m.row.Str("kind") : null;
@@ -579,15 +619,26 @@ namespace DarkLegion.Core
                         CompositeEffectSchema.ValidateCommonEffectReferences(table, kv.Key, kv.Value.row, errors);
                         // RD-18 §6.12 (IMP-041A D-1): 적 효과 EFF.ENE.*는 EnemyDef만 참조한다.
                         EnemyDataSchema.ValidateEnemyEffectReferences(table, kv.Key, kv.Value.row, errors);
+                        // RD-18 §6.13 (IMP-041B FIX-06): 보스 효과 EFF.BOSS.*는 BossPatternDef만 참조한다.
+                        BossPatternDataSchema.ValidateBossEffectReferences(table, kv.Key, kv.Value.row, errors);
                     }
             // RD-18 §6.12 (IMP-041A D-1): 적 전용 새 필드는 EnemyDef 밖 모든 테이블에서 금지
             foreach (var table in tableRowsById)
                 foreach (var kv in table.Value)
+                {
                     EnemyDataSchema.ValidateFieldPlacement(table.Key, kv.Key, kv.Value.row, errors);
+                    BossPatternDataSchema.ValidateFieldPlacement(table.Key, kv.Key, kv.Value.row, errors);
+                }
             // RD-18 §6.12 (IMP-041A FIX-06): 소유 도메인 enemies.xlsx가 적재되면 공식 20종·효과 6종이 모두 있어야 한다 (행 삭제·ID 변조 우회 차단).
             if (seenDomainFiles.Contains(EnemyDataSchema.EnemyDomain))
                 EnemyDataSchema.ValidateOfficialPresence(
                     enemies != null ? (ICollection<string>)enemies.Keys : Array.Empty<string>(),
+                    effects != null ? (ICollection<string>)effects.Keys : Array.Empty<string>(), fullCatalog: false, errors);
+            // RD-18 §6.13 (IMP-041B FIX-01): 소유 도메인 bosses.xlsx가 적재되면 공식 보스 5종·패턴 5종·효과 2종이 모두 있어야 한다.
+            if (seenDomainFiles.Contains(BossPatternDataSchema.BossDomain))
+                BossPatternDataSchema.ValidateOfficialPresence(
+                    enemies != null ? (ICollection<string>)enemies.Keys : Array.Empty<string>(),
+                    bossPatterns != null ? (ICollection<string>)bossPatterns.Keys : Array.Empty<string>(),
                     effects != null ? (ICollection<string>)effects.Keys : Array.Empty<string>(), fullCatalog: false, errors);
             ValidateCardPoolPermissions(tableRowsById, errors);
             ValidateCurseCardIds(tableRowsById, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
@@ -641,6 +692,8 @@ namespace DarkLegion.Core
             MonsterTraitSchema.ValidateCommonMonsterEffectContract(id, row, errors);
             // RD-18 §6.12 (IMP-041A D-1·D-3·FIX-06·07): 공식 적 효과 6종 고정 검증, 적 전용 어휘·floorEffectId 차용 금지
             EnemyDataSchema.ValidateEnemyEffectContract(id, row, errors);
+            // RD-18 §6.13 (IMP-041B FIX-05): 공식 보스 효과 2종 고정 검증 및 B5 전용 어휘 3종 소유권 제한
+            BossPatternDataSchema.ValidateBossEffectContract(id, row, errors);
             // RD-18 §6.8 (IMP-039D D-1·FIX-01~04): SelectedHealableAlly Heal 전용 검사 및 공식 HOL 효과 16종 고정 검증
             CompositeEffectSchema.ValidateOfficialHolEffectContract(id, row, errors);
             // RD-18 §6.10 (IMP-039E FIX-04·08·D-1~3): 공식 공용·저주 효과 21종 고정 검증 (단일·복합)
@@ -1248,6 +1301,7 @@ namespace DarkLegion.Core
                 CheckReference(domain, SchemaTableNames.EnemyDef, id, "summonEnemyId", summon, StaticContentKind.Enemy, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
             DataSchemaContentRules.ValidateEnemyContent(id, row, row.Str("kind"), errors);
             EnemyDataSchema.ValidateEnemyRow(id, row, rejectUnregistered: true, errors);
+            BossPatternDataSchema.ValidateBossEnemyRow(id, row, rejectUnregistered: true, errors);
         }
 
         private static void ValidateStagingPool(

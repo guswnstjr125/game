@@ -23,7 +23,7 @@ namespace DarkLegion.Core
         private static readonly HashSet<string> FloorEffectKinds = new HashSet<string>(StringComparer.Ordinal) { "FloorDebuff", "FloorRule" };
         private static readonly HashSet<string> EventKinds = new HashSet<string>(StringComparer.Ordinal) { "Standard", "BloodAltar", "SpecialCombat" };
         private static readonly HashSet<string> NodeBuffKinds = new HashSet<string>(StringComparer.Ordinal) { "NodeBuff" };
-        private static readonly HashSet<string> BossPatternKinds = new HashSet<string>(StringComparer.Ordinal) { "Cycle", "Phase" };
+        private static readonly HashSet<string> BossPatternKinds = new HashSet<string>(StringComparer.Ordinal) { "Cycle", "Phase", "OfficialCycle" };
         private static readonly HashSet<string> FusionRecipeKinds = new HashSet<string>(StringComparer.Ordinal) { "Recipe" };
         private static readonly HashSet<string> EvolutionPathKinds = new HashSet<string>(StringComparer.Ordinal) { "Evolution" };
 
@@ -167,6 +167,8 @@ namespace DarkLegion.Core
                     CompositeEffectSchema.ValidateCommonEffectReferences(table, kv.Key, kv.Value, errors);
                     // RD-18 §6.12 (IMP-041A D-1): 적 효과 EFF.ENE.*는 EnemyDef만 참조한다.
                     EnemyDataSchema.ValidateEnemyEffectReferences(table, kv.Key, kv.Value, errors);
+                    // RD-18 §6.13 (IMP-041B FIX-06): 보스 효과 EFF.BOSS.*는 BossPatternDef만 참조한다.
+                    BossPatternDataSchema.ValidateBossEffectReferences(table, kv.Key, kv.Value, errors);
                 }
             // RD-18 §6.2·§6.4·§6.6·§6.8 (IMP-039B·039C·039D): 클래스 카드 도메인 소유 효과는 같은 클래스 카드만 참조, 공식 Exhaust 필수 및 공식 HOL 카드 34종 검사.
             // RD-18 §6.10 (IMP-039E FIX-02·04·05·07·PM-FIX-01·02): 카드 종류 계약과 공식 카드 고정. RD15_C_G*는 항상 고정 검증한다.
@@ -199,13 +201,26 @@ namespace DarkLegion.Core
             // 공식 ID 공간의 미등록 ID 거부와 20종·효과 6종 존재(FIX-06)는 Official 문맥 + 수량 불변량 강제(공식 전체 카탈로그)일 때만 켠다.
             bool officialFullCatalog = effectiveOptions.Context == CatalogValidationContext.Official && effectiveOptions.EnforceExactCatalogCounts;
             foreach (var kv in indexedTables[SchemaTableNames.EnemyDef])
+            {
                 EnemyDataSchema.ValidateEnemyRow(kv.Key, kv.Value, officialFullCatalog, errors);
+                BossPatternDataSchema.ValidateBossEnemyRow(kv.Key, kv.Value, officialFullCatalog, errors);
+            }
             foreach (var table in indexedTables)
                 foreach (var kv in table.Value)
+                {
                     EnemyDataSchema.ValidateFieldPlacement(table.Key, kv.Key, kv.Value, errors);
+                    BossPatternDataSchema.ValidateFieldPlacement(table.Key, kv.Key, kv.Value, errors);
+                }
             if (officialFullCatalog)
+            {
                 EnemyDataSchema.ValidateOfficialPresence(indexedTables[SchemaTableNames.EnemyDef].Keys, indexedTables[SchemaTableNames.EffectDef].Keys, fullCatalog: true, errors);
-            ValidateBossPatternDefs(indexedTables[SchemaTableNames.BossPatternDef], tableKinds[SchemaTableNames.EnemyDef], staticIndex, globalIdKinds, errors);
+                BossPatternDataSchema.ValidateOfficialPresence(
+                    indexedTables[SchemaTableNames.EnemyDef].Keys,
+                    indexedTables[SchemaTableNames.BossPatternDef].Keys,
+                    indexedTables[SchemaTableNames.EffectDef].Keys,
+                    fullCatalog: true, errors);
+            }
+            ValidateBossPatternDefs(indexedTables[SchemaTableNames.BossPatternDef], tableKinds[SchemaTableNames.EnemyDef], indexedTables[SchemaTableNames.CardDef], officialFullCatalog, staticIndex, globalIdKinds, errors);
             ValidateEncounterDefs(indexedTables[SchemaTableNames.EncounterDef], tableKinds[SchemaTableNames.EncounterDef], staticIndex, globalIdKinds, errors);
             ValidateRelicDefs(indexedTables[SchemaTableNames.RelicDef], tableKinds[SchemaTableNames.RelicDef], tableKinds[SchemaTableNames.EffectDef], staticIndex, globalIdKinds, errors);
             ValidateNodeBuffDefs(indexedTables[SchemaTableNames.NodeBuffDef], staticIndex, globalIdKinds, errors);
@@ -352,6 +367,8 @@ namespace DarkLegion.Core
                 MonsterTraitSchema.ValidateCommonMonsterEffectContract(id, row, errors);
                 // RD-18 §6.12 (IMP-041A D-1·D-3·FIX-06·07): 공식 적 효과 6종 고정 검증, 적 전용 어휘·floorEffectId 차용 금지
                 EnemyDataSchema.ValidateEnemyEffectContract(id, row, errors);
+                // RD-18 §6.13 (IMP-041B FIX-05): 공식 보스 효과 2종 고정 검증 및 B5 전용 어휘 3종 소유권 제한
+                BossPatternDataSchema.ValidateBossEffectContract(id, row, errors);
                 // RD-18 §6.8 (IMP-039D D-1·FIX-01~04): SelectedHealableAlly Heal 전용 검사 및 공식 HOL 효과 16종 고정 검증
                 CompositeEffectSchema.ValidateOfficialHolEffectContract(id, row, errors);
                 // RD-18 §6.10 (IMP-039E FIX-04·08·D-1~3): 공식 공용·저주 효과 21종 고정 검증 (단일·복합)
@@ -651,20 +668,66 @@ namespace DarkLegion.Core
         private static void ValidateBossPatternDefs(
             Dictionary<string, DataRow> rows,
             Dictionary<string, string> enemyKinds,
+            Dictionary<string, DataRow> cardRows,
+            bool rejectUnregisteredOfficial,
             Dictionary<StaticContentId, string> staticIndex,
             Dictionary<string, StaticContentKind?> globalIdKinds,
             List<DataValidationError> errors)
         {
+            var seenBossIds = new HashSet<string>(StringComparer.Ordinal);
             foreach (var kv in rows)
             {
                 string id = kv.Key;
                 var row = kv.Value;
+                if (BossPatternDataSchema.IsOfficialCycleRow(id, row))
+                {
+                    var refs = new List<(string field, string targetId, StaticContentKind kind)>();
+                    var handlers = new List<(string field, string handlerId)>();
+                    BossPatternDataSchema.ValidateBossPatternRow(id, row, rejectUnregisteredOfficial, refs, handlers, errors);
+                    foreach (var (field, targetId, kind) in refs)
+                    {
+                        ValidateStaticReferenceValue(SchemaTableNames.BossPatternDef, id, field, targetId, kind, staticIndex, globalIdKinds, errors);
+                        if (field == "bossId")
+                        {
+                            if (!seenBossIds.Add(targetId))
+                                errors.Add(new DataValidationError(SchemaTableNames.BossPatternDef, id, "bossId", SchemaErrorKind.DuplicateId, targetId,
+                                    $"bossId '{targetId}'가 다른 BossPatternDef와 중복됩니다 (1:1 연결, RD-18 §6.13 FIX-01)."));
+                            if (enemyKinds.TryGetValue(targetId, out string enemyKind) && enemyKind != "Boss")
+                                errors.Add(new DataValidationError(SchemaTableNames.BossPatternDef, id, "bossId", SchemaErrorKind.ReferenceKindMismatch, targetId,
+                                    $"bossId는 Boss 종류의 EnemyDef여야 합니다 (실제: {enemyKind})."));
+                        }
+                        else if (field.EndsWith(".spawnEnemyId", StringComparison.Ordinal))
+                        {
+                            if (enemyKinds.TryGetValue(targetId, out string spawnKind) && spawnKind != "Normal")
+                                errors.Add(new DataValidationError(SchemaTableNames.BossPatternDef, id, field, SchemaErrorKind.ReferenceKindMismatch, targetId,
+                                    $"보스 소환 대상은 Normal 종류의 EnemyDef여야 합니다 (실제: {spawnKind}, RD-18 §6.13 FIX-04)."));
+                        }
+                        else if (field.EndsWith(".curseCardId", StringComparison.Ordinal))
+                        {
+                            cardRows.TryGetValue(targetId, out DataRow curseCard);
+                            CompositeEffectSchema.ValidateCurseCardTarget(SchemaTableNames.BossPatternDef, id, targetId, curseCard, errors);
+                        }
+                    }
+                    DataSchemaContentRules.ValidateBossPatternContent(id, row, errors);
+                    continue;
+                }
+
+                // 레거시 Cycle 행: OfficialCycle 전용 필드 혼용 차단 후 기존 검증 유지
+                var legacyRefs = new List<(string field, string targetId, StaticContentKind kind)>();
+                var legacyHandlers = new List<(string field, string handlerId)>();
+                BossPatternDataSchema.ValidateBossPatternRow(id, row, rejectUnregisteredOfficial, legacyRefs, legacyHandlers, errors);
+
                 if (!row.ContainsColumn("bossId"))
                 {
                     errors.Add(new DataValidationError(SchemaTableNames.BossPatternDef, id, "bossId", SchemaErrorKind.MissingRequiredField, "", "BossPatternDef는 bossId가 필수입니다."));
                 }
                 else if (TryReadNonEmptyOptionalString(SchemaTableNames.BossPatternDef, id, row, "bossId", errors, out string bossId))
                 {
+                    if (!seenBossIds.Add(bossId))
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.BossPatternDef, id, "bossId", SchemaErrorKind.DuplicateId, bossId,
+                            $"bossId '{bossId}'가 다른 BossPatternDef와 중복됩니다 (1:1 연결)."));
+                    }
                     ValidateStaticReferenceValue(SchemaTableNames.BossPatternDef, id, "bossId", bossId, StaticContentKind.Enemy, staticIndex, globalIdKinds, errors);
                     if (enemyKinds.TryGetValue(bossId, out string enemyKind) && enemyKind != "Boss")
                     {

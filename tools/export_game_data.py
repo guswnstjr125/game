@@ -160,6 +160,8 @@ ARRAY_FIELDS = {
     "RelicDef": {"eligibleFloors"},
     # IMP-040C D-1: EvolutionPathDef.outcomes는 결과 순서(Core RNG 구간)를 보존하는 JSON 객체 배열이다 (RD-18 §5·§6.7).
     "EvolutionPathDef": {"outcomes"},
+    # IMP-041B D-1: BossPatternDef.steps는 1~10단계 순서를 보존하는 JSON 객체 배열이다 (RD-18 §6.13).
+    "BossPatternDef": {"steps"},
 }
 EFFECT_IDS_TABLES = {"CardDef", "AllyMonsterDef"}
 VALIDATOR = ROOT / "tools" / "dotnet" / "DarkLegion.CatalogCheck"
@@ -213,8 +215,12 @@ def catalog_rows(sheet, label):
                         raise ValueError(f"{label}:{number} {key}: JSON 배열을 읽을 수 없습니다") from error
                     if not isinstance(value, list):
                         raise ValueError(f"{label}:{number} {key}: JSON 배열이어야 합니다")
+                    if key == "steps" and any(not isinstance(item, dict) for item in value):
+                        raise ValueError(f"{label}:{number} steps: JSON 객체 배열이어야 합니다")
                 elif key == "branches":
                     raise ValueError(f"{label}:{number} branches: EffectDef 전용 필드입니다")
+                elif key == "steps":
+                    raise ValueError(f"{label}:{number} steps: BossPatternDef 전용 필드입니다")
                 elif key == "effectIds" and sheet.title not in EFFECT_IDS_TABLES:
                     raise ValueError(
                         f"{label}:{number} effectIds: CardDef 전용 필드입니다 (복수 특성 AllyMonsterDef 예외, RD-18 / FIX-10E·§6.3)"
@@ -224,6 +230,8 @@ def catalog_rows(sheet, label):
             else:
                 if key == "branches":
                     raise ValueError(f"{label}:{number} branches: JSON 배열 문자열이어야 합니다")
+                if key == "steps":
+                    raise ValueError(f"{label}:{number} steps: JSON 배열 문자열이어야 합니다")
                 value = convert(value)
                 if key == "effectIds" and sheet.title not in EFFECT_IDS_TABLES:
                     raise ValueError(

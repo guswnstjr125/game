@@ -93,11 +93,11 @@ namespace DarkLegion.Core
         /// <summary>EnemyDef 공식 행만 쓰는 기존 이름 필드 (AllyMonsterDef taunt, EffectDef·BossPatternDef curseCardId는 원래 계약 그대로).</summary>
         private static readonly string[] OfficialEnemyRowOnlyFields = { "taunt", "curseCardId" };
 
-        /// <summary>D-1·D-3: 공식 적 효과 전용 어휘. 값 → 쓸 수 있는 효과 ID.</summary>
+        /// <summary>D-1·D-3·IMP-041B FIX-05: 공식 적 효과 전용 어휘. OnOwnDirectAttack·AttackTargetMonster만 EFF.BOSS.B2_POISON 1건을 명시 허용한다.</summary>
         private static readonly (string field, string value, string[] owners)[] EnemyOnlyVocabulary =
         {
-            ("triggerEvent", "OnOwnDirectAttack", OfficialEffects.Keys.ToArray()),
-            ("targetScope", "AttackTargetMonster", OfficialEffects.Where(kv => (string)kv.Value["targetScope"] == "AttackTargetMonster").Select(kv => kv.Key).ToArray()),
+            ("triggerEvent", "OnOwnDirectAttack", OfficialEffects.Keys.Concat(new[] { BossPatternDataSchema.B2PoisonEffect }).ToArray()),
+            ("targetScope", "AttackTargetMonster", OfficialEffects.Where(kv => (string)kv.Value["targetScope"] == "AttackTargetMonster").Select(kv => kv.Key).Concat(new[] { BossPatternDataSchema.B2PoisonEffect }).ToArray()),
             ("sourceFilter", "FirstAttackOfAction", new[] { EffectPrefix + "L2" }),
             ("successRule", "ActualVulnerableDurationIncrease", new[] { L4Effect }),
         };
@@ -206,6 +206,8 @@ namespace DarkLegion.Core
             if (row.TryGetRaw("effectIds", out object rawList) && rawList is IReadOnlyList<object> list)
                 for (int i = 0; i < list.Count; i++)
                     if (list[i] is string item) refs.Add(($"effectIds[{i}]", item));
+            if (table == SchemaTableNames.BossPatternDef && row.TryGetRaw("phase2EffectId", out object p2Raw) && p2Raw is string p2s)
+                refs.Add(("phase2EffectId", p2s));
             foreach (var (field, effectId) in refs)
                 if (effectId.StartsWith(EffectPrefix, StringComparison.Ordinal))
                     errors.Add(new DataValidationError(table, id, field, SchemaErrorKind.RuleInvariantViolation, effectId,
