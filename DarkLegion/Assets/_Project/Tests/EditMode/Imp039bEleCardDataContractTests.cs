@@ -115,6 +115,9 @@ namespace DarkLegion.Tests.EditMode
                     registry[id] = StaticContentKind.Effect;
                 else if (section.StartsWith("### 3.2", StringComparison.Ordinal))
                     registry[id] = id.StartsWith("BP.", StringComparison.Ordinal) ? StaticContentKind.BossPattern : StaticContentKind.Effect;
+                // IMP-043B: Python load_official_registry와 같이 전투 편성(§4)을 Encounter로 등록한다 (칸·영혼 감옥 encounterId 보류 추적).
+                else if (section.StartsWith("## 4.", StringComparison.Ordinal))
+                    registry[id] = StaticContentKind.Encounter;
                 else if (section.StartsWith("## 6.", StringComparison.Ordinal))
                     registry[id] = id.StartsWith("FUS.", StringComparison.Ordinal) ? StaticContentKind.FusionRecipe : StaticContentKind.EvolutionPath;
                 else if (section.StartsWith("## 7.", StringComparison.Ordinal))
@@ -124,6 +127,9 @@ namespace DarkLegion.Tests.EditMode
                     // IMP-041A: Python load_official_registry와 같이 FD.*를 FloorEffect로 등록한다 (EFF.ENE.L4 floorEffectId 보류 추적).
                     else if (id.StartsWith("FD.", StringComparison.Ordinal)) registry[id] = StaticContentKind.FloorEffect;
                     else if (id.StartsWith("POOL.", StringComparison.Ordinal)) registry[id] = StaticContentKind.Pool;
+                    // IMP-043B: Python load_official_registry와 같이 EVT_*를 Event, NODE.*를 MapSlotTemplate로 등록한다 (RD-18 §6.16).
+                    else if (id.StartsWith("EVT_", StringComparison.Ordinal)) registry[id] = StaticContentKind.Event;
+                    else if (id.StartsWith("NODE.", StringComparison.Ordinal)) registry[id] = StaticContentKind.MapSlotTemplate;
                 }
             }
             return registry;

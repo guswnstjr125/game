@@ -395,16 +395,16 @@ namespace DarkLegion.Tests.EditMode
                 alone.PendingExternalReferences.Select(p => p.TargetId).ToArray());
 
             string[] files = Directory.GetFiles(StagingDir(), "*.xlsx").OrderBy(p => p, StringComparer.Ordinal).ToArray();
-            Assert.AreEqual(16, files.Length, "16개 staging 파일 (IMP-041C: encounters.xlsx 추가)");
+            Assert.AreEqual(17, files.Length, "17개 staging 파일 (IMP-041C: encounters.xlsx, IMP-043B: run-events.xlsx 추가)");
             var docs = files.Select(p => ToDocument(Path.GetFileName(p), Imp038ClassStartDeckDataContractTests.ReadWorkbook(p))).ToArray();
             var full = CatalogStagingValidator.Validate(docs, reg);
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
-            Assert.AreEqual(566 + 25, docs.Sum(d => d.Tables.Values.Sum(r => r.Count))); // IMP-041C: EncounterDef 25
+            Assert.AreEqual(566 + 25 + 53, docs.Sum(d => d.Tables.Values.Sum(r => r.Count))); // IMP-041C: EncounterDef 25, IMP-043B: EventDef 8 + MapSlotTemplate 45
             Assert.AreEqual(25, docs.Sum(d => d.Tables.TryGetValue(EneT, out var r) ? r.Count : 0));
             Assert.AreEqual(5, docs.Sum(d => d.Tables.TryGetValue(PatT, out var r) ? r.Count : 0));
             Assert.AreEqual(195, docs.Sum(d => d.Tables.TryGetValue(EffT, out var r) ? r.Count : 0));
             Assert.AreEqual(0, full.PendingExternalReferences.Count);
-            Assert.AreEqual(883 + 66, full.ResolvedInternalReferenceCount, "866 + 9 + 8 = 883, IMP-041C: + 인카운터 원소 66 = 949");
+            Assert.AreEqual(883 + 66 + 49, full.ResolvedInternalReferenceCount, "866 + 9 + 8 = 883, IMP-041C: + 인카운터 원소 66 = 949, IMP-043B: + run-events 참조 49 = 998");
         }
 
         // ---------- 그룹 3~12 & PM-01/PM-02: 인메모리 계약 검증 (TDD Red→Green) ----------

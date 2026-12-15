@@ -303,14 +303,14 @@ namespace DarkLegion.Tests.EditMode
                 alone.PendingExternalReferences.Where(p => p.TargetId.StartsWith("RD16-B", StringComparison.Ordinal)).Select(p => p.OwnerDomain).Distinct().ToArray());
 
             string[] files = Directory.GetFiles(StagingDir(), "*.xlsx").OrderBy(p => p, StringComparer.Ordinal).ToArray();
-            Assert.AreEqual(16, files.Length, "16개 staging 파일");
+            Assert.AreEqual(17, files.Length, "17개 staging 파일 (IMP-043B: run-events.xlsx 추가)");
             var docs = files.Select(p => ToDocument(Path.GetFileName(p), Imp038ClassStartDeckDataContractTests.ReadWorkbook(p))).ToArray();
             var full = Staging(docs);
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
-            Assert.AreEqual(591, docs.Sum(d => d.Tables.Values.Sum(r => r.Count)));
+            Assert.AreEqual(591 + 53, docs.Sum(d => d.Tables.Values.Sum(r => r.Count))); // IMP-043B: EventDef 8 + MapSlotTemplate 45
             Assert.AreEqual(25, docs.Sum(d => d.Tables.TryGetValue(EncT, out var r) ? r.Count : 0));
             Assert.AreEqual(0, full.PendingExternalReferences.Count);
-            Assert.AreEqual(949, full.ResolvedInternalReferenceCount, "883 + 66 = 949");
+            Assert.AreEqual(949 + 49, full.ResolvedInternalReferenceCount, "883 + 66 = 949, IMP-043B: + run-events 참조 49 = 998");
         }
 
         // ---------- FIX-03·04 / PM-02·03·05: 구조·생성 제한 (3경로 동치, 정확값과 분리) ----------

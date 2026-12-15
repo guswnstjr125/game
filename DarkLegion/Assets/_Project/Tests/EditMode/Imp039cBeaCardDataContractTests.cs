@@ -255,7 +255,7 @@ namespace DarkLegion.Tests.EditMode
             string stagingDir = Path.Combine(RepoRoot(), "DarkLegion", "CatalogStaging");
             var allDocs = Directory.GetFiles(stagingDir, "*.xlsx").OrderBy(p => p, StringComparer.Ordinal)
                 .Select(p => Document(Path.GetFileName(p))).ToArray();
-            Assert.AreEqual(16, allDocs.Length); // IMP-040D: monsters-hol.xlsx, IMP-039E: cards-common.xlsx, IMP-040E: monsters-common.xlsx, IMP-041A: enemies.xlsx, IMP-041B: bosses.xlsx, IMP-041C: encounters.xlsx 추가
+            Assert.AreEqual(17, allDocs.Length); // IMP-040D: monsters-hol.xlsx, IMP-039E: cards-common.xlsx, IMP-040E: monsters-common.xlsx, IMP-041A: enemies.xlsx, IMP-041B: bosses.xlsx, IMP-041C: encounters.xlsx, IMP-043B: run-events.xlsx 추가
             var full = CatalogStagingValidator.Validate(allDocs, Registry());
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
             // IMP-040D: 20 - HOL 몬스터 19 = 1 (CUR_001), 해소 727 + 19 + classId 19 + statusId 2 + 내부 16 = 783
@@ -264,7 +264,7 @@ namespace DarkLegion.Tests.EditMode
             // IMP-041A: 적 내부 참조 11 + 외부 해소 8 → 866, IMP-041B: 보스 내부 9 + 외부 해소 8 → 883
             // IMP-041C: 인카운터 enemyIds·queueEnemyIds 원소 66(활성 42 + 대기 19 + 보스 본체 5) 해소 → 949
             Assert.AreEqual(20 - 19 - 1 + 7 - 7, full.PendingExternalReferences.Count);
-            Assert.AreEqual(727 + 19 + 19 + 2 + 16 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66, full.ResolvedInternalReferenceCount);
+            Assert.AreEqual(727 + 19 + 19 + 2 + 16 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49, full.ResolvedInternalReferenceCount); // IMP-043B: run-events 참조 49 → 998
             Assert.AreEqual(0, full.PendingExternalReferences.Count(p => p.OwnerDomain == "monsters-bea.xlsx"));
         }
 

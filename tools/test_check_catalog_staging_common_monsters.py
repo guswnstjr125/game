@@ -117,15 +117,15 @@ class CommonMonsterWorkbookContractTests(unittest.TestCase):
         self.assertEqual(alone["resolved_internal_references"], 4)
 
         all_paths = sorted(STAGING.glob("*.xlsx"))
-        self.assertEqual(len(all_paths), 16)  # IMP-040E: monsters-common.xlsx, IMP-041A: enemies.xlsx, IMP-041B: bosses.xlsx, IMP-041C: encounters.xlsx 추가
+        self.assertEqual(len(all_paths), 17)  # IMP-043B: run-events.xlsx 추가; IMP-040E: monsters-common.xlsx, IMP-041A: enemies.xlsx, IMP-041B: bosses.xlsx, IMP-041C: encounters.xlsx 추가
         full = staging.validate_workbooks(all_paths)
         self.assertTrue(full["ok"], full["errors"])
-        self.assertEqual(sum(full["table_counts"].values()), 517 + 11 + 26 + 12 + 25)  # IMP-041A: 26, IMP-041B: 12, IMP-041C: 25
+        self.assertEqual(sum(full["table_counts"].values()), 517 + 11 + 26 + 12 + 25 + 53)  # IMP-041A: 26, IMP-041B: 12, IMP-041C: 25, IMP-043B: 53
         self.assertEqual((full["table_counts"]["CardDef"], full["table_counts"]["AllyMonsterDef"],
                           full["table_counts"]["EffectDef"], full["table_counts"]["PoolDef"]), (182, 100, 187 + 6 + 2, 16))
         # IMP-040E: 공용 몬스터 카드 monsterId 7건 해소 + 특성 참조 4건 (836 + 7 + 4 = 847), IMP-041A: +11+8, IMP-041B: +9+8 = 883
         self.assertEqual(full["pending_external_references"], [])
-        self.assertEqual(full["resolved_internal_references"], 836 + 7 + 4 + 11 + 8 + 9 + 8 + 66)  # IMP-041C: +66
+        self.assertEqual(full["resolved_internal_references"], 836 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49)  # IMP-041C: +66, IMP-043B: +49
 
     def test_directory_without_common_monsters_keeps_tracked_pending_external_policy(self):
         # FIX-06: 단일·부분 staging에서 공용 몬스터 도메인 미적재는 오류가 아니라 TrackedPendingExternal 7건이다.
@@ -134,7 +134,7 @@ class CommonMonsterWorkbookContractTests(unittest.TestCase):
         self.assertTrue(rep["ok"], rep["errors"])
         self.assertEqual(sorted(p["target_id"] for p in rep["pending_external_references"]), COMMON_MONSTER_IDS)
         self.assertEqual({p["owner_domain"] for p in rep["pending_external_references"]}, {DOM})
-        self.assertEqual(rep["resolved_internal_references"], 836 + 11 + 8 + 9 + 8 + 66)  # IMP-041A: +11+8, IMP-041B: +9+8, IMP-041C: +66 (인카운터 원소는 적·보스 도메인 소유)
+        self.assertEqual(rep["resolved_internal_references"], 836 + 11 + 8 + 9 + 8 + 66 + 49)  # IMP-041A: +11+8, IMP-041B: +9+8, IMP-041C: +66 (인카운터 원소는 적·보스 도메인 소유), IMP-043B: +49
 
 
 def _mon(mid, **changes):

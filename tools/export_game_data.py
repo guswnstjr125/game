@@ -162,6 +162,8 @@ ARRAY_FIELDS = {
     "EvolutionPathDef": {"outcomes"},
     # IMP-041B D-1: BossPatternDef.steps는 1~10단계 순서를 보존하는 JSON 객체 배열이다 (RD-18 §6.13).
     "BossPatternDef": {"steps"},
+    # IMP-043B D-02: EventDef.eligibleFloors는 적격 층 정수 배열, choices는 선택지 ①~③ 선언 구조 JSON 객체 배열이다 (RD-18 §6.16).
+    "EventDef": {"eligibleFloors", "choices"},
 }
 EFFECT_IDS_TABLES = {"CardDef", "AllyMonsterDef"}
 VALIDATOR = ROOT / "tools" / "dotnet" / "DarkLegion.CatalogCheck"
@@ -217,6 +219,8 @@ def catalog_rows(sheet, label):
                         raise ValueError(f"{label}:{number} {key}: JSON 배열이어야 합니다")
                     if key == "steps" and any(not isinstance(item, dict) for item in value):
                         raise ValueError(f"{label}:{number} steps: JSON 객체 배열이어야 합니다")
+                    if key == "choices" and any(not isinstance(item, dict) for item in value):
+                        raise ValueError(f"{label}:{number} choices: JSON 객체 배열이어야 합니다")
                 elif key == "branches":
                     raise ValueError(f"{label}:{number} branches: EffectDef 전용 필드입니다")
                 elif key == "steps":
