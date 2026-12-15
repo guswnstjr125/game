@@ -579,6 +579,31 @@ namespace DarkLegion.Core
                 }
             }
 
+            // RD-18 §6.16 (IMP-043B D-01·D-02·D-03·FIX-05): 공식 EventDef 8종·MapSlotTemplate 45칸 — 선언 구조·정확값·미등록 거부(전체 카탈로그와 같은 판정)와
+            // 선택지 참조(PoolDef·Curse CardDef·ENC.F{floor}.N3를 적격 층으로 펼친 EncounterDef)·칸 encounterId 참조 3상태(발생 횟수 단위).
+            tableRowsById.TryGetValue(SchemaTableNames.EventDef, out var events);
+            if (events != null)
+                foreach (var kv in events)
+                {
+                    var refs = new List<(string field, string targetId, StaticContentKind kind)>();
+                    RunEventDataSchema.ValidateEventRow(kv.Key, kv.Value.row, checkOfficial: true, errors, refs);
+                    foreach (var r in refs)
+                        CheckReference(kv.Value.domain, SchemaTableNames.EventDef, kv.Key, r.field, r.targetId, r.kind,
+                            globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                    if (kv.Value.row.TryGetRaw("nodeBuffPoolId", out object nb) && nb is string nbs && nbs.Length > 0)
+                        CheckReference(kv.Value.domain, SchemaTableNames.EventDef, kv.Key, "nodeBuffPoolId", nbs, StaticContentKind.Pool,
+                            globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                }
+            tableRowsById.TryGetValue(SchemaTableNames.MapSlotTemplate, out var slots);
+            if (slots != null)
+                foreach (var kv in slots)
+                {
+                    RunEventDataSchema.ValidateMapSlotRow(kv.Key, kv.Value.row, checkOfficial: true, errors);
+                    if (kv.Value.row.TryGetRaw("encounterId", out object enc) && enc is string encId && encId.Length > 0)
+                        CheckReference(kv.Value.domain, SchemaTableNames.MapSlotTemplate, kv.Key, "encounterId", encId, StaticContentKind.Encounter,
+                            globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                }
+
             tableRowsById.TryGetValue(SchemaTableNames.AllyMonsterDef, out var loadedMonsters);
             string MonsterKind(string monsterId) =>
                 loadedMonsters != null && loadedMonsters.TryGetValue(monsterId, out var m) ? m.row.Str("kind") : null;
@@ -662,6 +687,14 @@ namespace DarkLegion.Core
             if (seenDomainFiles.Contains(EncounterDataSchema.EncounterDomain))
                 EncounterDataSchema.ValidateOfficialPresence(
                     encounters != null ? (ICollection<string>)encounters.Keys : Array.Empty<string>(), fullCatalog: false, errors);
+            // RD-18 §6.16 (IMP-043B FIX-05): 소유 도메인 run-events.xlsx가 적재되면 공식 이벤트 8종(층별 6종·가중치 합 100)과 칸 템플릿 45칸이 모두 있어야 한다.
+            if (seenDomainFiles.Contains(RunEventDataSchema.RunEventDomain))
+            {
+                RunEventDataSchema.ValidateOfficialEventPresence(
+                    events != null ? events.ToDictionary(kv => kv.Key, kv => kv.Value.row, StringComparer.Ordinal) : new Dictionary<string, DataRow>(StringComparer.Ordinal), errors);
+                RunEventDataSchema.ValidateOfficialSlotPresence(
+                    slots != null ? (ICollection<string>)slots.Keys : Array.Empty<string>(), errors);
+            }
             ValidateCardPoolPermissions(tableRowsById, errors);
             ValidateCurseCardIds(tableRowsById, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
 

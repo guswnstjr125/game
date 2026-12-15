@@ -262,7 +262,7 @@ namespace DarkLegion.Tests.EditMode
                 alone.PendingExternalReferences.GroupBy(p => p.OwnerDomain).ToDictionary(g => g.Key, g => g.Count()));
 
             var full = ValidateAll();
-            Assert.AreEqual(16, AllSheets().Count); // IMP-039E: cards-common.xlsx, IMP-040E: monsters-common.xlsx, IMP-041A: enemies.xlsx, IMP-041B: bosses.xlsx, IMP-041C: encounters.xlsx 추가
+            Assert.AreEqual(17, AllSheets().Count); // IMP-039E: cards-common.xlsx, IMP-040E: monsters-common.xlsx, IMP-041A: enemies.xlsx, IMP-041B: bosses.xlsx, IMP-041C: encounters.xlsx, IMP-043B: run-events.xlsx 추가
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
             // IMP-040D: 기존 20건 중 HOL 몬스터 19건 전량 해소 → CUR_001(cards-common.xlsx) 1건만 잔여
             // IMP-039E: CUR_001 해소, 공통 몬스터(monsters-common.xlsx) 7건 보류
@@ -272,7 +272,7 @@ namespace DarkLegion.Tests.EditMode
             // IMP-039E: 783 + CUR_001 1 + 내부 44 + statusId 8 = 836, IMP-040E: 836 + 공통 몬스터 7 + 특성 참조 4 = 847
             // IMP-041A: 847 + 적 내부 11 + 적 외부 해소 8 = 866, IMP-041B: 866 + 보스 내부 9 + 보스 외부 해소 8 = 883
             // IMP-041C: 883 + 인카운터 원소 66(활성 42 + 대기 19 + 보스 본체 5) = 949
-            Assert.AreEqual(727 + 19 + 19 + 2 + 16 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66, full.ResolvedInternalReferenceCount);
+            Assert.AreEqual(727 + 19 + 19 + 2 + 16 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49, full.ResolvedInternalReferenceCount); // IMP-043B: run-events 참조 49 → 998
         }
 
         // ---------- 3. 거부 사례 (staging, Python REJECTIONS와 같은 표) ----------

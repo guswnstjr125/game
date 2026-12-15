@@ -345,7 +345,9 @@ namespace DarkLegion.Tests.EditMode
             // relics.xlsx 제외 조합이므로 잔여 보류는 0건이다. monsters-ele 보류는 0건이다.
             // IMP-039E: cards-common.xlsx 추가로 공통 몬스터(monsters-common.xlsx, IMP-040E) 7건만 보류된다.
             // IMP-040E: monsters-common.xlsx 제공으로 공통 몬스터 7건(RD15_M_G01·G09·G10·G11·G12·G25·G26)이 해소되어 보류 0건이다.
-            CollectionAssert.IsEmpty(result.PendingExternalReferences);
+            // IMP-043B: run-events.xlsx의 POOL.RELIC.NORMAL 참조 4건(악마 ②·저주 상자 ① 조건·지급)은 relics.xlsx 제외 조합이므로 보류(TrackedPendingExternal)다.
+            Assert.AreEqual(4, result.PendingExternalReferences.Count);
+            Assert.IsTrue(result.PendingExternalReferences.All(p => p.SourceTable == SchemaTableNames.EventDef && p.TargetId == "POOL.RELIC.NORMAL" && p.OwnerDomain == "relics.xlsx"));
         }
 
         // ---------- 거부 사례 (Python EleMonsterMutationTests와 같은 표) ----------

@@ -239,17 +239,17 @@ class EncounterWorkbookContractTests(unittest.TestCase):
 
     def test_g23_full_16_files_591_rows_949_resolved_0_pending(self):
         all_paths = sorted(STAGING.glob("*.xlsx"))
-        self.assertEqual(len(all_paths), 16)
+        self.assertEqual(len(all_paths), 17)  # IMP-043B: run-events.xlsx 추가
         full = staging.validate_workbooks(all_paths)
         self.assertTrue(full["ok"], full["errors"])
-        self.assertEqual(sum(full["table_counts"].values()), 591)
+        self.assertEqual(sum(full["table_counts"].values()), 591 + 53)  # IMP-043B: EventDef 8 + MapSlotTemplate 45
         c = full["table_counts"]
         self.assertEqual(
             (c["EncounterDef"], c["EnemyDef"], c["BossPatternDef"], c["EffectDef"], c["CardDef"], c["AllyMonsterDef"], c["PoolDef"]),
             (25, 25, 5, 195, 182, 100, 16),
         )
         self.assertEqual(full["pending_external_references"], [])
-        self.assertEqual(full["resolved_internal_references"], 949)  # 883 + 66
+        self.assertEqual(full["resolved_internal_references"], 949 + 49)  # 883 + 66, IMP-043B: + run-events 참조 49 = 998
 
 
 class EncounterRuleTests(unittest.TestCase):

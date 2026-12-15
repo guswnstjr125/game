@@ -16,7 +16,7 @@ namespace DarkLegion.Core
         private static readonly HashSet<string> AllyMonsterKinds = new HashSet<string>(StringComparer.Ordinal) { "Normal", "Token", "Fusion", "Evolution" };
         private static readonly HashSet<string> EnemyKinds = new HashSet<string>(StringComparer.Ordinal) { "Normal", "Elite", "Boss" };
         private static readonly HashSet<string> RelicKinds = new HashSet<string>(StringComparer.Ordinal) { "Normal", "Boss" };
-        private static readonly HashSet<string> MapSlotKinds = new HashSet<string>(StringComparer.Ordinal) { "Battle", "Elite", "Boss", "Event", "Rest", "Shop" };
+        private static readonly HashSet<string> MapSlotKinds = new HashSet<string>(StringComparer.Ordinal) { "Battle", "Elite", "Boss", "Event", "Rest", "Shop", RunEventDataSchema.RestOrEventKind };
         private static readonly HashSet<string> PoolKinds = new HashSet<string>(StringComparer.Ordinal) { "Card", "Relic", "NodeBuff", "Event", "Enemy" };
         private static readonly HashSet<string> LimitScopes = new HashSet<string>(StringComparer.Ordinal) { "None", "Round", "Combat", "Visit", "OriginalCard" };
         private static readonly HashSet<string> ClassKinds = new HashSet<string>(StringComparer.Ordinal) { "Playable", "Reserved" };
@@ -234,6 +234,23 @@ namespace DarkLegion.Core
             ValidatePoolDefs(indexedTables[SchemaTableNames.PoolDef], tableKinds[SchemaTableNames.PoolDef], staticIndex, globalIdKinds, errors);
             ValidateEventDefs(indexedTables[SchemaTableNames.EventDef], tableKinds[SchemaTableNames.EventDef], staticIndex, globalIdKinds, errors);
             ValidateMapSlotTemplates(indexedTables[SchemaTableNames.MapSlotTemplate], tableKinds[SchemaTableNames.MapSlotTemplate], staticIndex, globalIdKinds, errors);
+            // RD-18 §6.16 (IMP-043B D-01·D-02·D-03·FIX-05): 선택지 선언 구조·RestOrEvent 위치는 모든 문맥, 공식 8종·45칸 정확값·미등록 거부는 Official 문맥,
+            // 8종·45칸 존재와 층별 후보 6종·가중치 합 100은 Official 문맥 + 수량 불변량 강제(공식 전체 카탈로그)일 때만 켠다.
+            bool checkOfficialRunEvents = effectiveOptions.Context == CatalogValidationContext.Official;
+            foreach (var kv in indexedTables[SchemaTableNames.EventDef])
+            {
+                var refs = new List<(string field, string targetId, StaticContentKind kind)>();
+                RunEventDataSchema.ValidateEventRow(kv.Key, kv.Value, checkOfficialRunEvents, errors, refs);
+                foreach (var r in refs)
+                    ValidateStaticReferenceValue(SchemaTableNames.EventDef, kv.Key, r.field, r.targetId, r.kind, staticIndex, globalIdKinds, errors);
+            }
+            foreach (var kv in indexedTables[SchemaTableNames.MapSlotTemplate])
+                RunEventDataSchema.ValidateMapSlotRow(kv.Key, kv.Value, checkOfficialRunEvents, errors);
+            if (officialFullCatalog)
+            {
+                RunEventDataSchema.ValidateOfficialEventPresence(indexedTables[SchemaTableNames.EventDef], errors);
+                RunEventDataSchema.ValidateOfficialSlotPresence(indexedTables[SchemaTableNames.MapSlotTemplate].Keys, errors);
+            }
             // RD-18 §6.3·§6.9: 몬스터 특성·선택 희생 범위·비례 피해·전투 상한·7테이블 차단 (전체 카탈로그는 모든 도메인이 있으므로 미참조도 검사)
             MonsterTraitSchema.Validate(indexedTables[SchemaTableNames.CardDef], indexedTables[SchemaTableNames.AllyMonsterDef],
                 indexedTables[SchemaTableNames.EffectDef], _ => true, errors,

@@ -176,9 +176,11 @@ namespace DarkLegion.Tests.EditMode
                     else if (kv.Value.value.StartsWith("[", StringComparison.Ordinal))
                     {
                         // IMP-040C D-1 · IMP-041B D-1: EvolutionPathDef.outcomes·BossPatternDef.steps도 객체 배열이므로 branches와 같이 JSON으로 읽는다.
-                        parsed = key == "branches" || key == "outcomes" || key == "steps"
+                        // IMP-043B D-02: EventDef.choices도 선택지 객체 배열이다 (RD-18 §6.16).
+                        // eligibleFloors(RelicDef·EventDef)는 내보내기와 같이 수치 배열로 읽는다 (기존 문자열 배열 + NormalizeIntArrays 결과와 같은 double 값).
+                        parsed = key == "branches" || key == "outcomes" || key == "steps" || key == "choices"
                             ? Json.ParseExactIntegers(kv.Value.value)
-                            : ParseStringArray(kv.Value.value);
+                            : key == "eligibleFloors" ? Json.Parse(kv.Value.value) : ParseStringArray(kv.Value.value);
                     }
                     if (kv.Value.type == "b") parsed = kv.Value.value == "true";
                     dict[key] = parsed;

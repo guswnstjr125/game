@@ -211,15 +211,15 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(11, alone.ResolvedInternalReferenceCount);
 
             var all = AllSheets();
-            Assert.AreEqual(16, all.Count); // IMP-041A: enemies.xlsx, IMP-041B: bosses.xlsx, IMP-041C: encounters.xlsx 추가
-            Assert.AreEqual(528 + 26 + 12 + 25, all.Values.Sum(wb => wb.Values.Sum(rows => rows.Count)));
+            Assert.AreEqual(17, all.Count); // IMP-041A: enemies.xlsx, IMP-041B: bosses.xlsx, IMP-041C: encounters.xlsx, IMP-043B: run-events.xlsx 추가
+            Assert.AreEqual(528 + 26 + 12 + 25 + 53, all.Values.Sum(wb => wb.Values.Sum(rows => rows.Count))); // IMP-043B: EventDef 8 + MapSlotTemplate 45
             int Count(string table) => all.Values.Sum(wb => wb.TryGetValue(table, out var rows) ? rows.Count : 0);
             Assert.AreEqual((25, 195, 182, 100, 16),
                 (Count(EneT), Count(EffT), Count(SchemaTableNames.CardDef), Count(SchemaTableNames.AllyMonsterDef), Count(SchemaTableNames.PoolDef)));
             var full = ValidateDocs(all);
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
             Assert.AreEqual(0, full.PendingExternalReferences.Count);
-            Assert.AreEqual(847 + 11 + 8 + 9 + 8 + 66, full.ResolvedInternalReferenceCount); // IMP-041C: 인카운터 원소 66
+            Assert.AreEqual(847 + 11 + 8 + 9 + 8 + 66 + 49, full.ResolvedInternalReferenceCount); // IMP-041C: 인카운터 원소 66, IMP-043B: run-events 참조 49
         }
 
         [Test]
@@ -229,6 +229,7 @@ namespace DarkLegion.Tests.EditMode
             all.Remove(EnemiesFile);
             all.Remove("bosses.xlsx"); // IMP-041B: bosses.xlsx는 enemies.xlsx 일반 적 5종을 소환 참조
             all.Remove("encounters.xlsx"); // IMP-041C: encounters.xlsx는 enemies.xlsx·bosses.xlsx 적을 배치 참조 (기존 조합 유지)
+            all.Remove("run-events.xlsx"); // IMP-043B: run-events.xlsx는 encounters.xlsx 편성을 칸·영혼 감옥에서 참조 (기존 조합 유지)
             var res = ValidateDocs(all);
             Assert.IsTrue(res.IsValid, Dump(res.Errors));
             Assert.AreEqual(0, res.PendingExternalReferences.Count);

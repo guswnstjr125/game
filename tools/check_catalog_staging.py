@@ -1790,6 +1790,22 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
             for i, target in enumerate(ids or []):
                 check_ref(dom, "EncounterDef", rec_id, f"{field}[{i}]", target, "Enemy")
 
+    # RD-18 §6.16 (IMP-043B D-01·D-02·D-03·FIX-05): 공식 EventDef 8종·MapSlotTemplate 45칸 — C# RunEventDataSchema와 같은 선언 구조·정확값 판정과
+    # 선택지 참조(PoolDef·Curse CardDef·ENC.F{floor}.N3를 적격 층으로 펼친 EncounterDef)·칸 encounterId 참조 3상태(발생 횟수 단위).
+    for rec_id, (dom, row) in table_rows.get("EventDef", {}).items():
+        refs, eerrors = event_row_errors(rec_id, row)
+        for field, message in eerrors:
+            errors.append(f"{dom}/EventDef/{rec_id}.{field}: {message}")
+        for field, target, kind in refs:
+            check_ref(dom, "EventDef", rec_id, field, target, kind)
+        if isinstance(row.get("nodeBuffPoolId"), str) and row["nodeBuffPoolId"]:
+            check_ref(dom, "EventDef", rec_id, "nodeBuffPoolId", row["nodeBuffPoolId"], "Pool")
+    for rec_id, (dom, row) in table_rows.get("MapSlotTemplate", {}).items():
+        for field, message in map_slot_row_errors(rec_id, row):
+            errors.append(f"{dom}/MapSlotTemplate/{rec_id}.{field}: {message}")
+        if isinstance(row.get("encounterId"), str) and row["encounterId"]:
+            check_ref(dom, "MapSlotTemplate", rec_id, "encounterId", row["encounterId"], "Encounter")
+
     # EffectDef 검증
     effects = table_rows.get("EffectDef", {})
     for rec_id, (dom, row) in effects.items():
@@ -2147,6 +2163,15 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
         for table, rec_id, field, message in all_aoe_placement_errors(table_rows):
             dom = table_rows[table][rec_id][0]
             errors.append(f"{dom}/{table}/{rec_id}.{field}: {message}")
+
+    # RD-18 §6.16 (IMP-043B FIX-05): 소유 도메인 run-events.xlsx가 적재되면 공식 이벤트 8종(층별 6종·가중치 합 100)과 칸 템플릿 45칸이 모두 있어야 한다.
+    if RUN_EVENT_DOMAIN in seen_domains:
+        loaded_events = {rid: row for rid, (_, row) in table_rows.get("EventDef", {}).items()}
+        for rid, field, message in official_event_presence_errors(loaded_events):
+            errors.append(f"{RUN_EVENT_DOMAIN}/EventDef/{rid}.{field}: {message}")
+        for sid in OFFICIAL_SLOTS:
+            if sid not in table_rows.get("MapSlotTemplate", {}):
+                errors.append(f"{RUN_EVENT_DOMAIN}/MapSlotTemplate/{sid}.id: {RUN_EVENT_EXACT_TAG} 칸 템플릿 '{sid}'가 없습니다 (45칸, RD-18 §6.16).")
 
     # RD-18 §16.2·§6.11 (IMP-040E FIX-06·08): TrackedPendingExternal은 미적재 도메인 소유 참조만이다.
     # 소유 도메인이 함께 적재됐는데 대상 행이 없으면 InvalidReference다 (공식 행 삭제·ID 변조 우회 차단).
@@ -4041,6 +4066,435 @@ def validate_monster_traits(table_rows: dict, errors: list[str], loaded_domains:
                     f"{src_dom}/{table}/{src_id}.effectId: 부활 이벤트 수신 트리거 효과 '{eid}'는 CLASS.HOL 아군 몬스터만 "
                     "참조할 수 있습니다 (RD08-R06, RD-08 §4.3 G2)."
                 )
+
+
+# ---------- RD-18 §6.16 (IMP-043B 사용자 승인 D-01~05, FIX-01~07): 공식 이벤트 EventDef 8종·칸 템플릿 MapSlotTemplate 45칸 ----------
+# C# RunEventDataSchema와 같은 판정이다. 이벤트 실행은 기존 Core OfficialEventFlow, 제품 경로 연결은 IMP-044다 (D-04).
+
+RUN_EVENT_DOMAIN = "run-events.xlsx"
+RUN_EVENT_EXACT_TAG = "공식 이벤트·칸"
+RUN_EVENT_STRUCT_TAG = "RD-18 §6.16"
+REST_OR_EVENT_KIND = "RestOrEvent"
+FLOOR_TOKEN = "{floor}"
+EVENT_FIELDS = ("id", "displayName", "kind", "eligibleFloors", "weight", "choices")
+BLOOD_ALTAR_EXTRA_FIELDS = ("nodeBuffPoolId", "option1HpCost")
+SLOT_FIELDS = ("id", "displayName", "kind", "floor", "position", "encounterId")
+
+# op → (허용 위치 문자열 C 조건·K 비용·E 효과, {키: 자료형})
+EVENT_OPS = {
+    "MaxHpAtLeast": ("C", {"value": "PosInt"}),
+    "CurrentHpAtLeast": ("C", {"value": "PosInt"}),
+    "GoldAtLeast": ("C", {"value": "PosInt"}),
+    "RunDeckAtLeast": ("C", {"value": "PosInt"}),
+    "ClassCardCandidates": ("C", {"count": "PosInt"}),
+    "RelicCandidate": ("C", {"poolId": "Pool"}),
+    "NodeBuffCandidate": ("C", {"poolId": "Pool"}),
+    "EncounterAvailable": ("C", {"encounterId": "Encounter"}),
+    "MaxHpDelta": ("K", {"value": "NegInt"}),
+    "CurrentHpLoss": ("KE", {"value": "PosInt"}),
+    "GoldPay": ("K", {"value": "PosInt"}),
+    "RemoveRunCard": ("K", {"count": "PosInt"}),
+    "ClassCardChoice": ("E", {"count": "PosInt", "skippable": "Bool"}),
+    "RandomClassCard": ("E", {"count": "PosInt"}),
+    "AddCurse": ("E", {"cardId": "Card"}),
+    "GainRelic": ("E", {"poolId": "Pool"}),
+    "GainNodeBuff": ("E", {"poolId": "Pool"}),
+    "GainGold": ("E", {"value": "PosInt", "valueByFloor": "FloorValues"}),
+    "HealRequest": ("E", {"value": "PosInt"}),
+    "Branch": ("E", {"outcomes": "Outcomes"}),
+    "ChooseOne": ("E", {"options": "Options"}),
+    "SpecialBattle": ("E", {"encounterId": "Encounter", "victoryEffects": "Effects"}),
+}
+
+_LEAVE = {"option": 3, "conditions": [], "costs": [], "effects": []}
+_CLASS_CHOICE3 = {"op": "ClassCardChoice", "count": 3, "skippable": True}
+_RELIC_NORMAL = "POOL.RELIC.NORMAL"
+_NODE_BUFF = "POOL.NODE_BUFF"
+
+
+def _curse(card_id: str) -> dict:
+    return {"op": "AddCurse", "cardId": card_id}
+
+
+# RD-12 §7.2·RD-21 §18 정본 (FIX-05). C# RunEventDataSchema.OfficialEvents와 같은 값이다.
+OFFICIAL_EVENTS = {
+    "EVT_DEVIL_PACT": {"displayName": "악마 계약", "kind": "Standard", "eligibleFloors": [1, 2, 3, 4, 5], "weight": 14, "choices": [
+        {"option": 1, "conditions": [{"op": "MaxHpAtLeast", "value": 30}, {"op": "ClassCardCandidates", "count": 3}],
+         "costs": [{"op": "MaxHpDelta", "value": -8}], "effects": [_CLASS_CHOICE3]},
+        {"option": 2, "conditions": [{"op": "RelicCandidate", "poolId": _RELIC_NORMAL}], "costs": [], "effects": [
+            {"op": "Branch", "outcomes": [{"weight": 50, "effects": [_curse("CUR_002")]}, {"weight": 50, "effects": [_curse("CUR_004")]}]},
+            {"op": "GainRelic", "poolId": _RELIC_NORMAL}]},
+        _LEAVE]},
+    "EVT_BLOOD_ALTAR": {"displayName": "피의 제단", "kind": "BloodAltar", "eligibleFloors": [1, 2, 3, 4, 5], "weight": 14, "choices": [
+        {"option": 1, "conditions": [{"op": "NodeBuffCandidate", "poolId": _NODE_BUFF}, {"op": "CurrentHpAtLeast", "value": 8}],
+         "costs": [{"op": "CurrentHpLoss", "value": 8}], "effects": [{"op": "GainNodeBuff", "poolId": _NODE_BUFF}]},
+        {"option": 2, "conditions": [{"op": "NodeBuffCandidate", "poolId": _NODE_BUFF}, {"op": "RunDeckAtLeast", "value": 1}],
+         "costs": [{"op": "RemoveRunCard", "count": 1}], "effects": [{"op": "GainNodeBuff", "poolId": _NODE_BUFF}]},
+        _LEAVE]},
+    "EVT_CURSED_CHEST": {"displayName": "저주 상자", "kind": "Standard", "eligibleFloors": [1, 2, 3, 4, 5], "weight": 14, "choices": [
+        {"option": 1, "conditions": [{"op": "RelicCandidate", "poolId": _RELIC_NORMAL}], "costs": [], "effects": [
+            {"op": "GainRelic", "poolId": _RELIC_NORMAL},
+            {"op": "Branch", "outcomes": [{"weight": 40, "effects": [_curse("CUR_003")]}, {"weight": 60, "effects": []}]}]},
+        {"option": 2, "conditions": [], "costs": [], "effects": [{"op": "GainGold", "value": 20}]},
+        _LEAVE]},
+    "EVT_SOUL_PRISON": {"displayName": "영혼 감옥", "kind": "SpecialCombat", "eligibleFloors": [1, 2, 3, 4, 5], "weight": 14, "choices": [
+        {"option": 1, "conditions": [{"op": "ClassCardCandidates", "count": 3}, {"op": "EncounterAvailable", "encounterId": "ENC.F{floor}.N3"}],
+         "costs": [], "effects": [{"op": "Branch", "outcomes": [
+             {"weight": 50, "effects": [_CLASS_CHOICE3]},
+             {"weight": 50, "effects": [{"op": "SpecialBattle", "encounterId": "ENC.F{floor}.N3", "victoryEffects": [
+                 _CLASS_CHOICE3, {"op": "GainGold", "valueByFloor": [8, 12, 16, 20, 24]}, {"op": "HealRequest", "value": 3}]}]}]}]},
+        {"option": 2, "conditions": [], "costs": [], "effects": [{"op": "HealRequest", "value": 12}]},
+        _LEAVE]},
+    "EVT_WANDER_MERCHANT": {"displayName": "방랑 상인", "kind": "Standard", "eligibleFloors": [1, 4, 5], "weight": 22, "choices": [
+        {"option": 1, "conditions": [{"op": "GoldAtLeast", "value": 20}, {"op": "ClassCardCandidates", "count": 3}],
+         "costs": [{"op": "GoldPay", "value": 20}], "effects": [_CLASS_CHOICE3]},
+        {"option": 2, "conditions": [{"op": "CurrentHpAtLeast", "value": 4}, {"op": "ClassCardCandidates", "count": 1}],
+         "costs": [{"op": "CurrentHpLoss", "value": 4}], "effects": [{"op": "RandomClassCard", "count": 1}]},
+        _LEAVE]},
+    "EVT_FORGOTTEN_SHRINE": {"displayName": "잊힌 제단", "kind": "Standard", "eligibleFloors": [1, 2], "weight": 22, "choices": [
+        {"option": 1, "conditions": [], "costs": [], "effects": [{"op": "HealRequest", "value": 12}]},
+        {"option": 2, "conditions": [{"op": "RunDeckAtLeast", "value": 1}], "costs": [{"op": "RemoveRunCard", "count": 1}],
+         "effects": [{"op": "GainGold", "value": 15}]},
+        _LEAVE]},
+    "EVT_DARK_WAGER": {"displayName": "어둠의 내기", "kind": "Standard", "eligibleFloors": [2, 3, 5], "weight": 22, "choices": [
+        {"option": 1, "conditions": [], "costs": [], "effects": [{"op": "Branch", "outcomes": [
+            {"weight": 50, "effects": [{"op": "ChooseOne", "options": [[{"op": "HealRequest", "value": 16}], [{"op": "GainGold", "value": 20}]]}]},
+            {"weight": 50, "effects": [{"op": "CurrentHpLoss", "value": 10}]}]}]},
+        {"option": 2, "conditions": [{"op": "ClassCardCandidates", "count": 1}], "costs": [], "effects": [{"op": "Branch", "outcomes": [
+            {"weight": 50, "effects": [{"op": "RandomClassCard", "count": 1}]}, {"weight": 50, "effects": [_curse("CUR_002")]}]}]},
+        _LEAVE]},
+    "EVT_GRAVE_WHISPER": {"displayName": "묘지의 속삭임", "kind": "Standard", "eligibleFloors": [3, 4], "weight": 22, "choices": [
+        {"option": 1, "conditions": [{"op": "ClassCardCandidates", "count": 3}], "costs": [],
+         "effects": [_curse("CUR_005"), _CLASS_CHOICE3]},
+        {"option": 2, "conditions": [], "costs": [], "effects": [{"op": "HealRequest", "value": 10}]},
+        _LEAVE]},
+}
+
+
+def official_slot_kind(floor: int, position: int):
+    if position in (1, 2, 7):
+        return "Battle"
+    return {5: "Elite", 8: "Rest", 9: "Boss", 3: REST_OR_EVENT_KIND, 4: REST_OR_EVENT_KIND,
+            6: REST_OR_EVENT_KIND if floor == 1 else "Shop"}.get(position)
+
+
+def official_slot_encounter(floor: int, position: int):
+    suffix = {1: "N1", 2: "N2", 7: "N3", 5: "E1", 9: "B1"}.get(position)
+    return f"ENC.F{floor}.{suffix}" if suffix else None
+
+
+OFFICIAL_SLOTS = {
+    f"NODE.F{f}.P{p}": {"displayName": f"{f}층 {p}번 칸 템플릿", "kind": official_slot_kind(f, p), "floor": f, "position": p,
+                         **({"encounterId": official_slot_encounter(f, p)} if official_slot_encounter(f, p) else {})}
+    for f in range(1, 6) for p in range(1, 10)
+}
+
+
+def _rev_describe(v) -> str:
+    if v is None:
+        return "null"
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    return json.dumps(v, ensure_ascii=False, separators=(",", ":")) if isinstance(v, (list, dict)) else str(v)
+
+
+def run_event_json_equals(a, b) -> bool:
+    """C# RunEventDataSchema.JsonEquals와 같다. 객체 키 순서 무시, 배열 순서·불리언≠수 구분."""
+    if a is None or b is None:
+        return a is None and b is None
+    if isinstance(a, bool) or isinstance(b, bool):
+        return isinstance(a, bool) and isinstance(b, bool) and a == b
+    ai, bi = _boss_try_strict_int(a), _boss_try_strict_int(b)
+    if ai is not None and bi is not None:
+        return ai == bi
+    if isinstance(a, str):
+        return isinstance(b, str) and a == b
+    if isinstance(a, list):
+        return isinstance(b, list) and len(a) == len(b) and all(run_event_json_equals(x, y) for x, y in zip(a, b))
+    if isinstance(a, dict):
+        return isinstance(b, dict) and len(a) == len(b) and all(k in b and run_event_json_equals(v, b[k]) for k, v in a.items())
+    return False
+
+
+def _rev_param_errors(path, ptype, v, floors, errs, refs):
+    if ptype in ("PosInt", "NegInt"):
+        n = _boss_try_strict_int(v)
+        if n is None:
+            errs.append((path, f"정수여야 합니다 (문자열·소수·불리언 금지, 실제: {_rev_describe(v)})."))
+        elif (n < 1) if ptype == "PosInt" else (n > -1):
+            errs.append((path, "양의 정수여야 합니다." if ptype == "PosInt" else "음의 정수여야 합니다."))
+    elif ptype == "Bool":
+        if not isinstance(v, bool):
+            errs.append((path, f"JSON boolean이어야 합니다 (실제: {_rev_describe(v)})."))
+    elif ptype in ("Pool", "Card", "Encounter"):
+        if not isinstance(v, str) or not v.strip():
+            errs.append((path, "참조 ID는 비어 있지 않은 문자열이어야 합니다."))
+            return
+        if ptype == "Encounter" and FLOOR_TOKEN in v:
+            if v != "ENC.F" + FLOOR_TOKEN + ".N3":
+                errs.append((path, f"{RUN_EVENT_STRUCT_TAG}: 층 치환 참조는 ENC.F{{floor}}.N3만 허용합니다."))
+                return
+            for f in floors or []:
+                refs.append((f"{path}[F{f}]", v.replace(FLOOR_TOKEN, str(f)), "Encounter"))
+            return
+        if "{" in v:
+            errs.append((path, f"{RUN_EVENT_STRUCT_TAG}: 이 참조에는 치환 표기를 쓸 수 없습니다."))
+            return
+        refs.append((path, v, ptype))
+    elif ptype == "FloorValues":
+        if not isinstance(v, list) or len(v) != 5:
+            errs.append((path, f"1~5층 값 5개의 정수 배열이어야 합니다 (실제: {_rev_describe(v)})."))
+            return
+        for k, x in enumerate(v):
+            _rev_param_errors(f"{path}[{k}]", "PosInt", x, floors, errs, refs)
+    elif ptype == "Effects":
+        _rev_steps_errors(path, v, "E", floors, errs, refs, allow_empty=False)
+    elif ptype == "Outcomes":
+        if not isinstance(v, list) or len(v) < 2:
+            errs.append((path, f"{RUN_EVENT_STRUCT_TAG}: Branch outcomes는 2개 이상의 객체 배열이어야 합니다."))
+            return
+        total, weights_ok = 0, True
+        for k, o in enumerate(v):
+            op = f"{path}[{k}]"
+            if not isinstance(o, dict):
+                errs.append((op, "분기는 객체여야 합니다."))
+                weights_ok = False
+                continue
+            for key in o:
+                if key not in ("weight", "effects"):
+                    errs.append((f"{op}.{key}", f"{RUN_EVENT_STRUCT_TAG}: 분기 허용 키는 weight·effects입니다."))
+            w = _boss_try_strict_int(o.get("weight"))
+            if w is None or w < 1:
+                errs.append((f"{op}.weight", "분기 weight는 양의 정수여야 합니다."))
+                weights_ok = False
+            else:
+                total += w
+            if "effects" not in o:
+                errs.append((f"{op}.effects", f"{RUN_EVENT_STRUCT_TAG}: 분기에는 effects 배열이 필요합니다 (빈 배열 허용)."))
+            else:
+                _rev_steps_errors(f"{op}.effects", o["effects"], "E", floors, errs, refs, allow_empty=True)
+        if weights_ok and total != 100:
+            errs.append((path, f"{RUN_EVENT_STRUCT_TAG}: Branch 가중치 합은 100이어야 합니다 (실제 {total})."))
+    elif ptype == "Options":
+        if not isinstance(v, list) or len(v) < 2:
+            errs.append((path, f"{RUN_EVENT_STRUCT_TAG}: ChooseOne options는 2개 이상의 효과 배열이어야 합니다."))
+            return
+        for k, opt in enumerate(v):
+            _rev_steps_errors(f"{path}[{k}]", opt, "E", floors, errs, refs, allow_empty=False)
+
+
+def _rev_steps_errors(path, raw, where, floors, errs, refs, allow_empty):
+    if not isinstance(raw, list):
+        errs.append((path, f"단계 목록은 배열이어야 합니다 (실제: {_rev_describe(raw)})."))
+        return 0
+    if not allow_empty and not raw:
+        errs.append((path, f"{RUN_EVENT_STRUCT_TAG}: 단계 목록은 비어 있을 수 없습니다."))
+    for k, step in enumerate(raw):
+        sp = f"{path}[{k}]"
+        if not isinstance(step, dict):
+            errs.append((sp, "단계는 객체여야 합니다."))
+            continue
+        op = step.get("op")
+        if not isinstance(op, str) or op not in EVENT_OPS:
+            errs.append((f"{sp}.op", f"{RUN_EVENT_STRUCT_TAG}: 승인되지 않은 op입니다 (실제: {_rev_describe(op)})."))
+            continue
+        allowed_where, keys = EVENT_OPS[op]
+        if where not in allowed_where:
+            errs.append((f"{sp}.op", f"{RUN_EVENT_STRUCT_TAG}: op '{op}'는 이 위치에 둘 수 없습니다."))
+            continue
+        for key in step:
+            if key != "op" and key not in keys:
+                errs.append((f"{sp}.{key}", f"{RUN_EVENT_STRUCT_TAG}: op '{op}'의 허용 키가 아닙니다."))
+        for key, ptype in keys.items():
+            if key not in step:
+                if op != "GainGold":
+                    errs.append((f"{sp}.{key}", f"{RUN_EVENT_STRUCT_TAG}: op '{op}'에는 '{key}'가 필요합니다."))
+                continue
+            _rev_param_errors(f"{sp}.{key}", ptype, step[key], floors, errs, refs)
+        if op == "GainGold" and (("value" in step) == ("valueByFloor" in step)):
+            errs.append((sp, f"{RUN_EVENT_STRUCT_TAG}: GainGold는 value 또는 valueByFloor 중 하나만 가집니다."))
+    return len(raw)
+
+
+def _rev_choices_errors(raw, floors, errs, refs):
+    if not isinstance(raw, list):
+        errs.append(("choices", f"필드 'choices'는 선택지 객체 배열이어야 합니다 (실제: {_rev_describe(raw)})."))
+        return
+    if len(raw) != 3:
+        errs.append(("choices", f"{RUN_EVENT_STRUCT_TAG}: 선택지는 정확히 3개(①·②·③ 떠나기)여야 합니다 (실제 {len(raw)})."))
+    for i, choice in enumerate(raw):
+        path = f"choices[{i}]"
+        if not isinstance(choice, dict):
+            errs.append((path, "선택지는 객체여야 합니다."))
+            continue
+        for key in choice:
+            if key not in ("option", "conditions", "costs", "effects"):
+                errs.append((f"{path}.{key}", f"{RUN_EVENT_STRUCT_TAG}: 선택지 허용 키는 option·conditions·costs·effects입니다."))
+        if _boss_try_strict_int(choice.get("option")) != i + 1:
+            errs.append((f"{path}.option", f"{RUN_EVENT_STRUCT_TAG}: option은 순서대로 {i + 1}이어야 합니다."))
+        count = 0
+        for part, where in (("conditions", "C"), ("costs", "K"), ("effects", "E")):
+            if part not in choice:
+                errs.append((f"{path}.{part}", f"{RUN_EVENT_STRUCT_TAG}: 선택지에는 '{part}' 배열이 필요합니다 (빈 배열 허용)."))
+                continue
+            count += _rev_steps_errors(f"{path}.{part}", choice[part], where, floors, errs, refs, allow_empty=True)
+        if i == 2 and count != 0:
+            errs.append((path, f"{RUN_EVENT_STRUCT_TAG}: ③은 비용·효과 없는 실제 떠나기여야 합니다 (RD-12 §7.2 공통)."))
+        if i < 2 and isinstance(choice.get("costs"), list) and isinstance(choice.get("effects"), list) \
+                and len(choice["costs"]) + len(choice["effects"]) == 0:
+            errs.append((path, f"{RUN_EVENT_STRUCT_TAG}: ①·②는 비용 또는 효과가 있어야 합니다."))
+
+
+def _rev_distinct_floors(row, errs):
+    """C# DataSchemaValidator.TryReadDistinctIntArray(1..5)와 같은 판정."""
+    raw = row.get("eligibleFloors")
+    if raw is None:
+        errs.append(("eligibleFloors", "배열 필드 'eligibleFloors'는 null 대신 생략하거나 정수 배열이어야 합니다."))
+        return None
+    if not isinstance(raw, list):
+        errs.append(("eligibleFloors", f"필드 'eligibleFloors'는 정수 배열이어야 합니다 (실제: {_rev_describe(raw)})."))
+        return None
+    if not raw:
+        errs.append(("eligibleFloors", "배열 필드 'eligibleFloors'는 비어 있을 수 없습니다."))
+        return None
+    out, ok = [], True
+    for i, x in enumerate(raw):
+        n = _boss_try_strict_int(x)
+        if n is None:
+            errs.append((f"eligibleFloors[{i}]", "배열 필드 'eligibleFloors'의 요소는 정수여야 합니다."))
+            ok = False
+        elif not 1 <= n <= 5:
+            errs.append((f"eligibleFloors[{i}]", f"배열 필드 'eligibleFloors' 값 {n}이 허용 범위 [1, 5] 밖입니다."))
+            ok = False
+        elif n in out:
+            errs.append((f"eligibleFloors[{i}]", f"배열 필드 'eligibleFloors'에 중복 값 {n}이 있습니다."))
+            ok = False
+        else:
+            out.append(n)
+    return out if ok else None
+
+
+def event_row_errors(rid: str, row: dict, check_official: bool = True):
+    """EventDef 한 행 → (refs [(field, target, kind)], errs [(field, message)]). C# RunEventDataSchema.ValidateEventRow와 같은 판정."""
+    errs, refs = [], []
+    spec = OFFICIAL_EVENTS.get(rid)
+    if check_official and spec is None:  # 접두어와 무관하게 공식 8종 밖 ID는 모두 거부한다
+        errs.append(("id", f"{RUN_EVENT_EXACT_TAG} 8종에 등록되지 않은 EventDef ID입니다 (융합 성소 등 MVP 제외, RD-18 §6.16)."))
+    floors = None
+    if "eligibleFloors" in row:
+        floors = _rev_distinct_floors(row, errs)
+    elif check_official:
+        errs.append(("eligibleFloors", "공식 EventDef는 eligibleFloors가 필수입니다 (RD-18 §6.16)."))
+    if "weight" in row:
+        w = _boss_try_strict_int(row["weight"])
+        if w is None:
+            errs.append(("weight", f"필드 'weight'는 정수여야 합니다 (실제: {_rev_describe(row['weight'])})."))
+        elif w < 1:
+            errs.append(("weight", "필드 'weight'는 양의 정수여야 합니다 (RD-12 E01)."))
+    elif check_official:
+        errs.append(("weight", "공식 EventDef는 weight가 필수입니다 (RD-18 §6.16)."))
+    if "choices" in row:
+        _rev_choices_errors(row["choices"], floors, errs, refs)
+    elif check_official:
+        errs.append(("choices", "공식 EventDef는 choices가 필수입니다 (RD-18 §6.16)."))
+    if row.get("kind") == "BloodAltar" or rid == "EVT_BLOOD_ALTAR":
+        errs.extend(_rev_altar_consistency(row))
+    if not check_official or spec is None:
+        return refs, errs
+    allowed = set(EVENT_FIELDS) | (set(BLOOD_ALTAR_EXTRA_FIELDS) if spec["kind"] == "BloodAltar" else set())
+    for col in row:
+        if col not in allowed:
+            errs.append((col, f"{RUN_EVENT_EXACT_TAG} EventDef 승인 열 밖 필드입니다 (RD-18 §6.16)."))
+    if spec["kind"] == "BloodAltar":
+        for f in BLOOD_ALTAR_EXTRA_FIELDS:
+            if f not in row:
+                errs.append((f, f"{RUN_EVENT_EXACT_TAG} 피의 제단은 '{f}'가 필수입니다 (RD-18 §8·§6.16)."))
+        if "nodeBuffPoolId" in row and row["nodeBuffPoolId"] != _NODE_BUFF:
+            errs.append(("nodeBuffPoolId", f"{RUN_EVENT_EXACT_TAG} 피의 제단 nodeBuffPoolId는 {_NODE_BUFF}여야 합니다."))
+    if row.get("displayName") != spec["displayName"]:
+        errs.append(("displayName", f"{RUN_EVENT_EXACT_TAG} 표시명은 '{spec['displayName']}'여야 합니다."))
+    if row.get("kind") != spec["kind"]:
+        errs.append(("kind", f"{RUN_EVENT_EXACT_TAG} 종류는 '{spec['kind']}'여야 합니다."))
+    if floors is not None and floors != spec["eligibleFloors"]:
+        errs.append(("eligibleFloors", f"{RUN_EVENT_EXACT_TAG} 적격 층은 {spec['eligibleFloors']}이어야 합니다 (RD-12 §7.2)."))
+    w = _boss_try_strict_int(row.get("weight"))
+    if w is not None and w != spec["weight"]:
+        errs.append(("weight", f"{RUN_EVENT_EXACT_TAG} 원시 가중치는 {spec['weight']}여야 합니다 (RD-18 §6.16 D-03)."))
+    if row.get("choices") is not None and not run_event_json_equals(row["choices"], spec["choices"]):
+        errs.append(("choices", f"{RUN_EVENT_EXACT_TAG} 선택지 조건·비용·효과·순서·확률·참조가 RD-12 §7.2·RD-21 §18 정본과 다릅니다 (RD-18 §6.16 FIX-05)."))
+    return refs, errs
+
+
+def _rev_altar_consistency(row) -> list:
+    oc = _boss_try_strict_int(row.get("option1HpCost"))
+    choices = row.get("choices")
+    if oc is None or not isinstance(choices, list) or not choices:
+        return []
+    c1 = choices[0]
+    if not isinstance(c1, dict) or not isinstance(c1.get("costs"), list):
+        return []
+    loss = None
+    for s in c1["costs"]:
+        if isinstance(s, dict) and s.get("op") == "CurrentHpLoss":
+            lv = _boss_try_strict_int(s.get("value"))
+            if lv is not None:
+                loss = lv
+    if loss != oc:
+        return [("option1HpCost", f"{RUN_EVENT_STRUCT_TAG}: 피의 제단 option1HpCost는 ① CurrentHpLoss 비용({loss if loss is not None else '없음'})과 같아야 합니다.")]
+    return []
+
+
+def official_event_presence_errors(events: dict) -> list:
+    """C# ValidateOfficialEventPresence와 같다. events: id → row. 반환 [(id, field, message)]."""
+    errs = [(eid, "id", f"{RUN_EVENT_EXACT_TAG} 이벤트 '{eid}'가 없습니다 (EventDef 8종, RD-18 §6.16).") for eid in OFFICIAL_EVENTS if eid not in events]
+    if errs:
+        return errs
+    for f in range(1, 6):
+        count = total = 0
+        for row in events.values():
+            floors = row.get("eligibleFloors")
+            if not isinstance(floors, list) or not any(_boss_try_strict_int(x) == f for x in floors):
+                continue
+            count += 1
+            w = _boss_try_strict_int(row.get("weight"))
+            total += w if w is not None else 0
+        if count != 6 or total != 100:
+            errs.append((f"F{f}", "weight", f"{RUN_EVENT_EXACT_TAG} {f}층 이벤트 후보는 6종, 원시 가중치 합 100이어야 합니다 (실제 {count}종/{total}, RD-12 §7.2, D-03)."))
+    return errs
+
+
+def map_slot_row_errors(rid: str, row: dict, check_official: bool = True) -> list:
+    """MapSlotTemplate 한 행 → [(field, message)]. C# RunEventDataSchema.ValidateMapSlotRow와 같은 판정."""
+    errs = []
+    kind = row.get("kind")
+    fl, ps = _boss_try_strict_int(row.get("floor")), _boss_try_strict_int(row.get("position"))
+    floor_ok = fl is not None and 1 <= fl <= 5
+    pos_ok = ps is not None and 1 <= ps <= 9
+    if kind == REST_OR_EVENT_KIND and floor_ok and pos_ok and official_slot_kind(fl, ps) != REST_OR_EVENT_KIND:
+        errs.append(("kind", f"{RUN_EVENT_STRUCT_TAG}: RestOrEvent는 1층 P3·P4·P6, 2~5층 P3·P4에만 둘 수 있습니다 (위치 F{fl}.P{ps}, D-01)."))
+    if not check_official:
+        return errs
+    spec = OFFICIAL_SLOTS.get(rid)
+    if spec is None:
+        errs.append(("id", f"{RUN_EVENT_EXACT_TAG} 칸 템플릿 45칸(NODE.F1.P1~NODE.F5.P9)에 등록되지 않은 ID입니다."))
+        return errs
+    for col in row:
+        if col not in SLOT_FIELDS:
+            errs.append((col, f"{RUN_EVENT_EXACT_TAG} MapSlotTemplate 승인 열 밖 필드입니다 (RD-18 §6.16)."))
+    if row.get("displayName") != spec["displayName"]:
+        errs.append(("displayName", f"{RUN_EVENT_EXACT_TAG} 표시명은 '{spec['displayName']}'여야 합니다."))
+    if not floor_ok or fl != spec["floor"]:
+        errs.append(("floor", f"{RUN_EVENT_EXACT_TAG} floor는 {spec['floor']}이어야 합니다."))
+    if not pos_ok or ps != spec["position"]:
+        errs.append(("position", f"{RUN_EVENT_EXACT_TAG} position은 {spec['position']}이어야 합니다."))
+    if kind != spec["kind"]:
+        errs.append(("kind", f"{RUN_EVENT_EXACT_TAG} 칸 유형은 '{spec['kind']}'여야 합니다 (RD-11 §2.1, D-01)."))
+    expected = spec.get("encounterId")
+    if (row.get("encounterId") != expected) if expected else ("encounterId" in row):
+        errs.append(("encounterId", f"{RUN_EVENT_EXACT_TAG} encounterId는 '{expected}'여야 합니다 (RD-18 §9)." if expected
+                     else f"{RUN_EVENT_EXACT_TAG} 비전투 칸에는 encounterId를 둘 수 없습니다."))
+    return errs
+
 
 
 def main(argv=None) -> int:
