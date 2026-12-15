@@ -468,7 +468,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.That(blockedRounds, Is.GreaterThan(0));
             var curse = CurseCards(battle).Single();
             Assert.That(curse.Zone, Is.EqualTo(CardZone.DiscardPile));
-            Assert.That(battle.Player.Deck.DrawPile, Does.Not.Contain(curse));
+            Assert.That(battle.Player.Deck.DrawPile, Has.No.Member(curse));
             Assert.That(curse.BattleCardId.HasValue, Is.True);
             Assert.That(curse.CreationEffectId, Is.EqualTo(spec.HandlerId));
             Assert.That(sink.SnapshotAllEvents().Count(e => e.Kind == BattleEventKind.CardCreated
