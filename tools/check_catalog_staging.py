@@ -1779,6 +1779,17 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
             elif field.endswith(".curseCardId"):
                 curse_card_kind_error(dom, "BossPatternDef", rec_id, target)
 
+    # RD-18 §6.14 (IMP-041C FIX-01·03~05): 공식 EncounterDef 25종 — C# EncounterDataSchema와 같은 자료형·편성 구조·생성 제한·정확값 판정과
+    # enemyIds/queueEnemyIds 모든 원소의 EnemyDef 참조 3상태(발생 횟수 단위, 원소 위치 field). 종류·제한 교차 규칙은 적재된 EnemyDef 원소만 판정한다.
+    for rec_id, (dom, row) in table_rows.get("EncounterDef", {}).items():
+        active, queue, eerrors = encounter_row_errors(
+            rec_id, row, lambda eid: loaded_enemies[eid][1] if eid in loaded_enemies else None)
+        for field, message in eerrors:
+            errors.append(f"{dom}/EncounterDef/{rec_id}.{field}: {message}")
+        for field, ids in (("enemyIds", active), ("queueEnemyIds", queue)):
+            for i, target in enumerate(ids or []):
+                check_ref(dom, "EncounterDef", rec_id, f"{field}[{i}]", target, "Enemy")
+
     # EffectDef 검증
     effects = table_rows.get("EffectDef", {})
     for rec_id, (dom, row) in effects.items():
@@ -2124,6 +2135,18 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
         for eid in OFFICIAL_BOSS_EFFECTS:
             if eid not in table_rows.get("EffectDef", {}):
                 errors.append(f"{BOSS_DOMAIN}/EffectDef/{eid}.id: 적재된 보스 도메인({BOSS_DOMAIN})에 공식 보스 효과 '{eid}'가 없습니다 (RD-18 §6.13 FIX-05).")
+
+    # RD-18 §6.14 (IMP-041C FIX-05): 소유 도메인 encounters.xlsx가 적재되면 공식 인카운터 25종이 모두 있어야 한다 (미적재 staging은 강제하지 않는다).
+    if ENCOUNTER_DOMAIN in seen_domains:
+        for rid in OFFICIAL_ENCOUNTERS:
+            if rid not in table_rows.get("EncounterDef", {}):
+                errors.append(f"{ENCOUNTER_DOMAIN}/EncounterDef/{rid}.id: 적재된 인카운터 도메인({ENCOUNTER_DOMAIN})에 {ENC_EXACT_TAG} '{rid}'가 없습니다 "
+                              "(RD-18 §6.14 FIX-05).")
+        # F89 / FIX-10A (IMP-041C FIX-02·PM-06): 배치 원본이 적재되면 C# ValidateAllAoEPlacementCrossCheck와 같은 실제 배치 층 교차 검증.
+        # 미적재 부분 staging은 기존 PendingExternal 계약을 유지한다.
+        for table, rec_id, field, message in all_aoe_placement_errors(table_rows):
+            dom = table_rows[table][rec_id][0]
+            errors.append(f"{dom}/{table}/{rec_id}.{field}: {message}")
 
     # RD-18 §16.2·§6.11 (IMP-040E FIX-06·08): TrackedPendingExternal은 미적재 도메인 소유 참조만이다.
     # 소유 도메인이 함께 적재됐는데 대상 행이 없으면 InvalidReference다 (공식 행 삭제·ID 변조 우회 차단).
@@ -3601,6 +3624,288 @@ def boss_pattern_row_errors(pid: str, row: dict, reject_unregistered: bool = Tru
                     errs.append((f"{prefix}.{k}", f"공식 보스 패턴 '{pid}' {exp_step_num}단계의 {k}는 {exp_v}여야 합니다 (RD-18 §6.13)."))
 
     return refs, errs
+
+
+# ---------- RD-18 §6.14 (IMP-041C): 공식 전투 인카운터 EncounterDef 25종 ----------
+# C# EncounterDataSchema와 1:1 (PM-05). enemyIds = 명시적 초기 활성 배치, queueEnemyIds = 명시적 초기 대기열 (D-2a, 이어 붙여 앞 4기 해석 금지).
+# Boss 유형은 enemyIds[0] 보스 본체 1기 + 시작 하수인(최대 4), 본체는 칸·A+Q 계산 제외, 보스전 대기열 금지 (D-1).
+# combatSpawnLimit = 활성+대기 등장 수, fieldConcurrentLimit = 활성 등장 수만 (D-3). 실제 전투 초기화는 ENC-RT-A 범위다.
+ENCOUNTER_DOMAIN = "encounters.xlsx"
+ENC_STRUCT_TAG = "RD-04"
+ENC_EXACT_TAG = "공식 인카운터"
+ENC_MAX_SLOTS = 4
+ENC_MAX_FORMATION = 10
+ENC_FIELDS = ("id", "displayName", "kind", "floor", "enemyIds", "queueEnemyIds")
+
+
+def _enc_ids(csv: str) -> list[str]:
+    return [f"RD16-{x}" for x in csv.split(",")] if csv else []
+
+
+def _enc_spec(name: str, kind: str, floor: int, active: str, queue: str = "") -> dict:
+    return {"displayName": name, "kind": kind, "floor": floor, "enemyIds": _enc_ids(active), "queueEnemyIds": _enc_ids(queue)}
+
+
+# RD-16 §5 = RD-18 부록 §4. 표시명 규칙 "{층}층 일반 {번호}"·"{층}층 정예"·"{층}층 보스" (EXEC-01 확정).
+OFFICIAL_ENCOUNTERS = {
+    "ENC.F1.N1": _enc_spec("1층 일반 1", "Normal", 1, "N11"),
+    "ENC.F1.N2": _enc_spec("1층 일반 2", "Normal", 1, "N12"),
+    "ENC.F1.N3": _enc_spec("1층 일반 3", "Normal", 1, "N11,N11"),
+    "ENC.F1.E1": _enc_spec("1층 정예", "Elite", 1, "L1,N13", "N11"),
+    "ENC.F1.B1": _enc_spec("1층 보스", "Boss", 1, "B1,N13"),
+    "ENC.F2.N1": _enc_spec("2층 일반 1", "Normal", 2, "N21"),
+    "ENC.F2.N2": _enc_spec("2층 일반 2", "Normal", 2, "N21,N22"),
+    "ENC.F2.N3": _enc_spec("2층 일반 3", "Normal", 2, "N23,N22", "N21,N21"),
+    "ENC.F2.E1": _enc_spec("2층 정예", "Elite", 2, "L2,N21", "N22"),
+    "ENC.F2.B1": _enc_spec("2층 보스", "Boss", 2, "B2,N21"),
+    "ENC.F3.N1": _enc_spec("3층 일반 1", "Normal", 3, "N31,N33"),
+    "ENC.F3.N2": _enc_spec("3층 일반 2", "Normal", 3, "N32,N31", "N33,N31"),
+    "ENC.F3.N3": _enc_spec("3층 일반 3", "Normal", 3, "N33,N32", "N31,N31"),
+    "ENC.F3.E1": _enc_spec("3층 정예", "Elite", 3, "L3,N32", "N31"),
+    "ENC.F3.B1": _enc_spec("3층 보스", "Boss", 3, "B3,N31"),
+    "ENC.F4.N1": _enc_spec("4층 일반 1", "Normal", 4, "N42,N41"),
+    "ENC.F4.N2": _enc_spec("4층 일반 2", "Normal", 4, "N43,N42", "N41,N42"),
+    "ENC.F4.N3": _enc_spec("4층 일반 3", "Normal", 4, "N41,N43", "N42,N41"),
+    "ENC.F4.E1": _enc_spec("4층 정예", "Elite", 4, "L4,N41", "N42"),
+    "ENC.F4.B1": _enc_spec("4층 보스", "Boss", 4, "B4,N42"),
+    "ENC.F5.N1": _enc_spec("5층 일반 1", "Normal", 5, "N51,N53"),
+    "ENC.F5.N2": _enc_spec("5층 일반 2", "Normal", 5, "N52,N51", "N53,N51"),
+    "ENC.F5.N3": _enc_spec("5층 일반 3", "Normal", 5, "N53,N52", "N51,N53"),
+    "ENC.F5.E1": _enc_spec("5층 정예", "Elite", 5, "L5,N51", "N53"),
+    "ENC.F5.B1": _enc_spec("5층 보스", "Boss", 5, "B5,N51"),
+}
+
+
+def _enc_describe(v) -> str:
+    if v is None:
+        return "null"
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, list):
+        return "[" + ", ".join(_enc_describe(x) for x in v) + "]"
+    return str(v)
+
+
+def _enc_read_ids(row: dict, field: str, require_non_empty: bool, errs: list):
+    """C# EncounterDataSchema.TryReadIdArray와 같은 판정: 누락/null·비배열·빈 배열(enemyIds)·비문자열/빈 원소 거부, 묵시적 변환 없음."""
+    raw = row.get(field)
+    if raw is None:
+        errs.append((field, f"필수 배열 필드 '{field}'가 누락되었습니다."))
+        return None
+    if not isinstance(raw, list):
+        errs.append((field, f"필드 '{field}'는 배열이어야 합니다 (실제: {_enc_describe(raw)})."))
+        return None
+    if require_non_empty and not raw:
+        errs.append((field, f"배열 필드 '{field}'는 비어 있을 수 없습니다."))
+        return None
+    out, ok = [], True
+    for i, item in enumerate(raw):
+        if not isinstance(item, str):
+            errs.append((f"{field}[{i}]", f"배열 요소는 문자열이어야 합니다 (실제: {_enc_describe(item)})."))
+            ok = False
+        elif not item.strip():
+            errs.append((f"{field}[{i}]", "배열 요소 ID가 비어 있습니다."))
+            ok = False
+        else:
+            out.append(item)
+    return out if ok else None
+
+
+def _enc_limit(enemy: dict | None, field: str):
+    if enemy is None:
+        return None
+    v = _boss_try_strict_int(enemy.get(field))
+    return v if v is not None and v >= 1 else None
+
+
+def encounter_composition_errors(kind, active: list[str], queue: list[str], enemy_row_of) -> list:
+    """FIX-03·FIX-04 (D-1·D-2a·D-3): 편성 구조와 생성 제한. 모든 문맥 공통, 정확값 검사와 독립 (PM-02)."""
+    errs: list = []
+    boss_fight = kind == "Boss"
+    slots = len(active) - 1 if boss_fight else len(active)
+    if slots > ENC_MAX_SLOTS:
+        errs.append(("enemyIds", f"보스 시작 하수인은 하수인 칸 {ENC_MAX_SLOTS}을 초과할 수 없습니다 (보스 본체 제외, D-1, RD-04 RD04-B02, RD-18 §9)."
+                     if boss_fight else f"초기 전장 적 수는 동시 상한 {ENC_MAX_SLOTS}을 초과할 수 없습니다 (RD-04 RD04-Q03, RD-18 §9)."))
+    if boss_fight and queue:
+        errs.append(("queueEnemyIds", "보스전에는 적 대기열이 없습니다 (D-1, RD-04 RD04-Q01)."))
+    if not boss_fight and len(active) + len(queue) > ENC_MAX_FORMATION:
+        errs.append(("queueEnemyIds", f"일반·정예 편성(초기 활성 + 대기)은 {ENC_MAX_FORMATION}기를 초과할 수 없습니다 (D-2a, RD-04 RD04-Q02·Q10)."))
+
+    def kind_of(eid):
+        enemy = enemy_row_of(eid)
+        return enemy.get("kind") if enemy is not None else None
+
+    elites, all_known = 0, True
+    for i, eid in enumerate(active):
+        k = kind_of(eid)
+        if k is None:
+            all_known = False
+            continue
+        if k == "Elite":
+            elites += 1
+        if boss_fight:
+            if i == 0:
+                if k != "Boss":
+                    errs.append(("enemyIds[0]", f"보스 전투의 enemyIds[0]은 보스 본체(Boss 종류 EnemyDef)여야 합니다 (실제: {k}, D-1, RD-04 RD04-B01)."))
+            elif k == "Boss":
+                errs.append((f"enemyIds[{i}]", "보스 본체는 enemyIds[0]의 정확히 1기여야 합니다 (D-1, RD-04 RD04-I01)."))
+            elif k != "Normal":
+                errs.append((f"enemyIds[{i}]", f"보스 시작 하수인은 일반 적이어야 합니다 (실제: {k}, RD-04 RD04-B02, RD-18 §9)."))
+        elif k == "Boss":
+            errs.append((f"enemyIds[{i}]", "일반·정예 전투에는 보스를 둘 수 없습니다 (D-1, RD-04 RD04-B01)."))
+        elif k == "Elite" and kind == "Normal":
+            errs.append((f"enemyIds[{i}]", "일반 전투에는 정예 적을 둘 수 없습니다 (RD-04 §6, RD-16 §5)."))
+    for i, eid in enumerate(queue):
+        k = kind_of(eid)
+        if k is None:
+            all_known = False
+            continue
+        if k == "Elite":
+            elites += 1
+        if k == "Boss":
+            errs.append((f"queueEnemyIds[{i}]", "적 대기열에는 보스를 둘 수 없습니다 (D-1, RD-04 RD04-Q01·RD04-B01)."))
+        elif k == "Elite" and kind == "Normal":
+            errs.append((f"queueEnemyIds[{i}]", "일반 전투에는 정예 적을 둘 수 없습니다 (RD-04 §6, RD-16 §5)."))
+    if kind == "Elite" and all_known and elites == 0:
+        errs.append(("enemyIds", "정예 전투에는 정예 적이 있어야 합니다 (RD-04 §6, RD-16 §5)."))
+
+    combat_seen: dict = {}
+    field_seen: dict = {}
+    for field, ids, on_field in (("enemyIds", active, True), ("queueEnemyIds", queue, False)):
+        for i, eid in enumerate(ids):
+            enemy = enemy_row_of(eid)
+            if enemy is None:
+                continue
+            combat_seen[eid] = combat_seen.get(eid, 0) + 1
+            limit = _enc_limit(enemy, "combatSpawnLimit")
+            if limit is not None and combat_seen[eid] == limit + 1:
+                errs.append((f"{field}[{i}]", f"'{eid}'의 combatSpawnLimit {limit}을 초기 활성 + 대기 등장 수가 초과합니다 (D-3, RD-04 §6, RD-16 §5)."))
+            if not on_field:
+                continue
+            field_seen[eid] = field_seen.get(eid, 0) + 1
+            limit = _enc_limit(enemy, "fieldConcurrentLimit")
+            if limit is not None and field_seen[eid] == limit + 1:
+                errs.append((f"{field}[{i}]", f"'{eid}'의 fieldConcurrentLimit {limit}을 초기 활성 전장 등장 수가 초과합니다 (대기열 제외, D-3, RD-04 §6, RD-16 §5)."))
+    return errs
+
+
+def encounter_row_errors(rid: str, row: dict, enemy_row_of=lambda _eid: None, check_official: bool = True):
+    """EncounterDef 한 행 → (enemyIds 또는 None, queueEnemyIds 또는 None, [(field, message)]). C# ValidateEncounterRow와 같은 순서·판정."""
+    errs: list = []
+    raw_floor = row.get("floor")
+    if raw_floor is None:
+        errs.append(("floor", "필수 정수 필드 'floor'가 누락되었습니다."))
+    else:
+        f = _boss_try_strict_int(raw_floor)
+        if f is None:
+            errs.append(("floor", f"필드 'floor'는 정수여야 합니다 (문자열·소수·불리언 묵시적 변환 금지, 실제: {_enc_describe(raw_floor)})."))
+        elif not 1 <= f <= 5:
+            errs.append(("floor", f"필드 'floor' 값 {f}가 허용 범위 [1, 5] 밖입니다."))
+    active = _enc_read_ids(row, "enemyIds", True, errs)
+    has_queue = "queueEnemyIds" in row
+    queue = _enc_read_ids(row, "queueEnemyIds", False, errs) if has_queue else []
+    if active is not None and queue is not None:
+        errs.extend(encounter_composition_errors(row.get("kind"), active, queue, enemy_row_of))
+    if check_official:
+        errs.extend(_encounter_official_errors(rid, row))
+    return active, (queue if has_queue else None), errs
+
+
+def _encounter_official_errors(rid: str, row: dict) -> list:
+    """FIX-05 (D-2b): 공식 25종 행의 필드 집합·값 정확 일치(순서·중복 포함)와 미등록 ID 거부. queueEnemyIds 생략은 빈 대기열과 같다."""
+    spec = OFFICIAL_ENCOUNTERS.get(rid)
+    if spec is None:
+        return [("id", f"{ENC_EXACT_TAG} 25종에 등록되지 않은 ID입니다 (RD-16 §5, RD-18 부록 §4·§6.14).")]
+    errs = []
+    where = lambda f: f"{ENC_EXACT_TAG} '{rid}'의 {f}"
+    v = row.get("displayName")
+    if not (isinstance(v, str) and v == spec["displayName"]):
+        errs.append(("displayName", f"{where('displayName')}은 '{spec['displayName']}'여야 합니다 (RD-18 §6.14 표시명 규칙)."))
+    v = row.get("kind")
+    if not (isinstance(v, str) and v == spec["kind"]):
+        errs.append(("kind", f"{where('kind')}는 {spec['kind']}여야 합니다 (RD-16 §5, RD-18 부록 §4)."))
+    v = _boss_try_strict_int(row.get("floor"))
+    if v is None or v != spec["floor"]:
+        errs.append(("floor", f"{where('floor')}는 {spec['floor']}여야 합니다 (RD-16 §5, RD-18 부록 §4)."))
+    for field in ("enemyIds", "queueEnemyIds"):
+        expected = spec[field]
+        if field not in row:
+            if field == "enemyIds" or expected:
+                errs.append((field, f"{where(field)}는 [{', '.join(expected)}]여야 합니다 (순서·중복 포함, RD-16 §5, RD-18 부록 §4)."))
+            continue
+        raw = row[field]
+        same = isinstance(raw, list) and len(raw) == len(expected) and all(isinstance(a, str) and a == b for a, b in zip(raw, expected))
+        if not same:
+            errs.append((field, f"{where(field)}는 [{', '.join(expected)}]여야 합니다 (순서·중복 포함, RD-16 §5, RD-18 부록 §4)."))
+    for field in sorted(k for k in row if k not in ENC_FIELDS):
+        errs.append((field, f"{ENC_EXACT_TAG} '{rid}'에 승인되지 않은 필드입니다 (RD-18 §6.14: id·displayName·kind·floor·enemyIds·queueEnemyIds)."))
+    return errs
+
+
+def _all_aoe_peek_int(row: dict, field: str):
+    """C# DataSchemaContentRules.TryPeekPositiveInt와 같다 (bool 제외 정수/정수값 float만)."""
+    v = row.get(field)
+    if isinstance(v, bool) or v is None:
+        return None
+    if isinstance(v, int):
+        return v
+    if isinstance(v, float) and v == v and v not in (float("inf"), float("-inf")) and v.is_integer():
+        return int(v)
+    return None
+
+
+def _all_aoe_declared_floor(row: dict):
+    ac = row.get("actionClass").strip() if isinstance(row.get("actionClass"), str) else None
+    rt = row.get("rangeType").strip() if isinstance(row.get("rangeType"), str) else None
+    top = ac == "AllAoE" or rt == "AllAoE"
+    nested = row.get("phase2ActionClass") == "AllAoE" or row.get("phase2RangeType") == "AllAoE" or (
+        isinstance(row.get("steps"), list) and any(
+            isinstance(s, dict) and (s.get("actionClass") == "AllAoE" or s.get("rangeType") == "AllAoE") for s in row["steps"]))
+    if not (top or nested):
+        return None
+    f = _all_aoe_peek_int(row, "floor")
+    return f if f is not None and 1 <= f <= 5 else None
+
+
+def all_aoe_placement_errors(table_rows: dict) -> list:
+    """F89 / FIX-10A: C# ValidateAllAoEPlacementCrossCheck와 1:1. EncounterDef 실제 배치 층(활성·대기·보스 본체)과 AllAoE 선언 floor 교차 검증.
+    ID/표시 이름으로 층을 추정하지 않으며 배치를 확인할 수 없으면 오류다."""
+    floors_by_enemy: dict = {}
+    for _rid, (_dom, row) in table_rows.get("EncounterDef", {}).items():
+        f = _all_aoe_peek_int(row, "floor")
+        if f is None or not 1 <= f <= 5:
+            continue
+        for field in ("enemyIds", "queueEnemyIds"):
+            ids = row.get(field)
+            if not isinstance(ids, list):
+                continue
+            for eid in ids:
+                if isinstance(eid, str) and eid.strip():
+                    floors_by_enemy.setdefault(eid, set()).add(f)
+    out = []
+
+    def check(table, rid, placement_id, declared):
+        actual = floors_by_enemy.get(placement_id)
+        if not actual:
+            out.append((table, rid, "floor", "전체 광역(AllAoE)의 실제 배치 층을 EncounterDef에서 확인할 수 없습니다. "
+                        f"ID/이름으로 추정하지 않습니다 (F89 / FIX-10A). enemyId={placement_id}"))
+            return
+        floors = ",".join(str(x) for x in sorted(actual))
+        if any(x <= 2 for x in actual):
+            out.append((table, rid, "rangeType", f"1~2층 실제 배치에는 전체 광역을 둘 수 없습니다 (F89 / RD-06 §12 / FIX-10A). 배치층=[{floors}]"))
+        if declared not in actual:
+            out.append((table, rid, "floor", f"AllAoE 선언 floor={declared}가 EncounterDef 실제 배치 층 [{floors}]과 일치하지 않습니다 (F89 / FIX-10A)."))
+
+    for rid, (_dom, row) in table_rows.get("EnemyDef", {}).items():
+        declared = _all_aoe_declared_floor(row)
+        if declared is not None:
+            check("EnemyDef", rid, rid, declared)
+    for rid, (_dom, row) in table_rows.get("BossPatternDef", {}).items():
+        declared = _all_aoe_declared_floor(row)
+        boss = row.get("bossId").strip() if isinstance(row.get("bossId"), str) else ""
+        if declared is not None and boss:
+            check("BossPatternDef", rid, boss, declared)
+    return out
 
 
 def validate_monster_traits(table_rows: dict, errors: list[str], loaded_domains: set[str]) -> None:

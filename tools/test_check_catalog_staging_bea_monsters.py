@@ -250,7 +250,7 @@ class BeaMonsterStagingTests(unittest.TestCase):
         self.assertEqual(len(pending), 0)
         # IMP-040D: 727 + 19 + classId 19 + statusId 2 + 내부 16 = 783, IMP-039E: + CUR_001 1 + 내부 44 + statusId 8 = 836
         # IMP-040E: 836 + 공통 몬스터 7 + 특성 참조 4 = 847
-        self.assertEqual(report["resolved_internal_references"], 727 + 19 + 19 + 2 + 16 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8)  # IMP-041A: +11+8, IMP-041B: +9+8
+        self.assertEqual(report["resolved_internal_references"], 727 + 19 + 19 + 2 + 16 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66)  # IMP-041A: +11+8, IMP-041B: +9+8, IMP-041C: +66
         counts = report["table_counts"]
         self.assertEqual((counts["AllyMonsterDef"], counts["EffectDef"], counts["EvolutionPathDef"]), (93 + 7, 183 + 4 + 6 + 2, 8))  # IMP-041A: 6, IMP-041B: 2
 

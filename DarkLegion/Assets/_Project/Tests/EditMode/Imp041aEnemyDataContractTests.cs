@@ -211,15 +211,15 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(11, alone.ResolvedInternalReferenceCount);
 
             var all = AllSheets();
-            Assert.AreEqual(15, all.Count); // IMP-041A: enemies.xlsx, IMP-041B: bosses.xlsx 추가
-            Assert.AreEqual(528 + 26 + 12, all.Values.Sum(wb => wb.Values.Sum(rows => rows.Count)));
+            Assert.AreEqual(16, all.Count); // IMP-041A: enemies.xlsx, IMP-041B: bosses.xlsx, IMP-041C: encounters.xlsx 추가
+            Assert.AreEqual(528 + 26 + 12 + 25, all.Values.Sum(wb => wb.Values.Sum(rows => rows.Count)));
             int Count(string table) => all.Values.Sum(wb => wb.TryGetValue(table, out var rows) ? rows.Count : 0);
             Assert.AreEqual((25, 195, 182, 100, 16),
                 (Count(EneT), Count(EffT), Count(SchemaTableNames.CardDef), Count(SchemaTableNames.AllyMonsterDef), Count(SchemaTableNames.PoolDef)));
             var full = ValidateDocs(all);
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
             Assert.AreEqual(0, full.PendingExternalReferences.Count);
-            Assert.AreEqual(847 + 11 + 8 + 9 + 8, full.ResolvedInternalReferenceCount);
+            Assert.AreEqual(847 + 11 + 8 + 9 + 8 + 66, full.ResolvedInternalReferenceCount); // IMP-041C: 인카운터 원소 66
         }
 
         [Test]
@@ -228,6 +228,7 @@ namespace DarkLegion.Tests.EditMode
             var all = AllSheets();
             all.Remove(EnemiesFile);
             all.Remove("bosses.xlsx"); // IMP-041B: bosses.xlsx는 enemies.xlsx 일반 적 5종을 소환 참조
+            all.Remove("encounters.xlsx"); // IMP-041C: encounters.xlsx는 enemies.xlsx·bosses.xlsx 적을 배치 참조 (기존 조합 유지)
             var res = ValidateDocs(all);
             Assert.IsTrue(res.IsValid, Dump(res.Errors));
             Assert.AreEqual(0, res.PendingExternalReferences.Count);
@@ -495,7 +496,8 @@ namespace DarkLegion.Tests.EditMode
             foreach (string id in EnemyIds) Assert.IsTrue(baseline[EneT].Any(r => r.Str("id") == id), id);
             foreach (string id in new[] { "RD16-B1", "RD16-B5" }) Assert.IsTrue(baseline[EneT].Any(r => r.Str("id") == id), "공식 보스 " + id);
             Assert.AreEqual(new[] { "RD16-N11" }, baseline[SchemaTableNames.EncounterDef].Single(r => r.Str("id") == "ENC.F1.N1").TryGetRaw("enemyIds", out object f1) ? f1 : null);
-            Assert.AreEqual(new[] { "RD16-L4" }, baseline[SchemaTableNames.EncounterDef].Single(r => r.Str("id") == "ENC.F4.E1").TryGetRaw("enemyIds", out object f4) ? f4 : null);
+            // IMP-041C FIX-06: 공식 fixture의 EncounterDef는 승인 encounters.xlsx 행이다 (ENC.F4.E1 = [L4, N41] + 대기 [N42]).
+            Assert.AreEqual(new[] { "RD16-L4", "RD16-N41" }, baseline[SchemaTableNames.EncounterDef].Single(r => r.Str("id") == "ENC.F4.E1").TryGetRaw("enemyIds", out object f4) ? f4 : null);
             var ok = ValidateFull(baseline);
             Assert.IsTrue(ok.IsValid, Dump(ok.Errors));
 

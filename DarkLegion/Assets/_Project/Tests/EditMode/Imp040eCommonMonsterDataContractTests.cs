@@ -183,15 +183,15 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(4, alone.ResolvedInternalReferenceCount);
 
             var all = AllSheets();
-            Assert.AreEqual(15, all.Count); // IMP-040E: monsters-common.xlsx, IMP-041A: enemies.xlsx, IMP-041B: bosses.xlsx 추가
-            Assert.AreEqual(517 + 11 + 26 + 12, all.Values.Sum(wb => wb.Values.Sum(rows => rows.Count))); // IMP-041A: 26, IMP-041B: 12
+            Assert.AreEqual(16, all.Count); // IMP-040E: monsters-common.xlsx, IMP-041A: enemies.xlsx, IMP-041B: bosses.xlsx, IMP-041C: encounters.xlsx 추가
+            Assert.AreEqual(517 + 11 + 26 + 12 + 25, all.Values.Sum(wb => wb.Values.Sum(rows => rows.Count))); // IMP-041A: 26, IMP-041B: 12, IMP-041C: 25
             int Count(string table) => all.Values.Sum(wb => wb.TryGetValue(table, out var rows) ? rows.Count : 0);
             Assert.AreEqual((182, 100, 187 + 6 + 2, 16), (Count(CardT), Count(MonT), Count(EffT), Count(SchemaTableNames.PoolDef))); // IMP-041A: 6, IMP-041B: 2
             var full = ValidateDocs(all);
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
             Assert.AreEqual(0, full.PendingExternalReferences.Count);
-            // 공용 몬스터 카드 monsterId 7건 해소 + 특성 참조 4건 (836 + 7 + 4 = 847), IMP-041A: +11+8 (866), IMP-041B: +9+8 (883)
-            Assert.AreEqual(836 + 7 + 4 + 11 + 8 + 9 + 8, full.ResolvedInternalReferenceCount);
+            // 공용 몬스터 카드 monsterId 7건 해소 + 특성 참조 4건 (836 + 7 + 4 = 847), IMP-041A: +11+8 (866), IMP-041B: +9+8 (883), IMP-041C: +66 (949)
+            Assert.AreEqual(836 + 7 + 4 + 11 + 8 + 9 + 8 + 66, full.ResolvedInternalReferenceCount);
         }
 
         [Test]
@@ -204,7 +204,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(res.IsValid, Dump(res.Errors));
             CollectionAssert.AreEquivalent(CommonMonsterIds, res.PendingExternalReferences.Select(p => p.TargetId));
             Assert.IsTrue(res.PendingExternalReferences.All(p => p.OwnerDomain == MonstersFile));
-            Assert.AreEqual(836 + 11 + 8 + 9 + 8, res.ResolvedInternalReferenceCount); // IMP-041A: +11+8, IMP-041B: +9+8
+            Assert.AreEqual(836 + 11 + 8 + 9 + 8 + 66, res.ResolvedInternalReferenceCount); // IMP-041A: +11+8, IMP-041B: +9+8, IMP-041C: +66 (인카운터 원소는 적·보스 도메인 소유)
         }
 
         // ---------- 3. 거부 사례 (FIX-01~06, Python REJECTIONS와 동일) ----------
