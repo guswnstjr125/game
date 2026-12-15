@@ -533,12 +533,16 @@ namespace DarkLegion.Core
             }
             var token = effect.TokenCandidates[0];
             var result = ctx.BeginOfficialTokenCreation(effect.EffectId, token.Id, effect.TokenAmount);
-            if (!session.ReservedSlot.HasValue || ctx.IsBattleEnded || !ctx.Ids.IsActive)
+            // 배치 실패 (FIX-04): 예약 없음·전투 종료, 또는 예약 칸을 예약 무시 배치가 이미 점유. 덮어쓰지 않고
+            // 예약 해제 → AllySummonFailed → TokensCreated(요청 1, 실제 0, 빈 ID 목록), Shield 없음 (`RD08-K02`·S13).
+            string failure = !session.ReservedSlot.HasValue || ctx.IsBattleEnded || !ctx.Ids.IsActive ? "NoReservedSlot"
+                : ctx.Field.At(TeamType.Player, session.ReservedSlot.Value) != null ? "ReservedSlotOccupied" : null;
+            if (failure != null)
             {
                 ReleaseReservation(ctx, session, cause);
                 if (ctx.Events.HasActiveJu)
                     ctx.Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
-                        BattleEventKind.AllySummonFailed, BattleEventSource.Summon, cause, cardInstanceId: cardId, detailCode: "NoReservedSlot");
+                        BattleEventKind.AllySummonFailed, BattleEventSource.Summon, cause, cardInstanceId: cardId, detailCode: failure);
                 RecordTokensCreated(ctx, cause, result);
                 return;
             }

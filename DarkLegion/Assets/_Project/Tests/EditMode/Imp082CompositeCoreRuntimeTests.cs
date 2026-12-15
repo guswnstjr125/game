@@ -52,13 +52,43 @@ namespace DarkLegion.Tests.EditMode
 
         internal static CardDefinition Card(string id) => OfficialCompositeCards.CreateCardDefinition(Row(SchemaTableNames.CardDef, id), Row);
 
-        /// <summary>공식 export JSON 폴더에서 같은 행 조회기를 만든다 (Excel→JSON→Core 왕복).</summary>
-        internal static Func<string, string, DataRow> ExportLookup(string folder)
+        internal static readonly string[] LinkedTables = { SchemaTableNames.CardDef, SchemaTableNames.EffectDef, SchemaTableNames.AllyMonsterDef, SchemaTableNames.StatusDef };
+
+        /// <summary>
+        /// 실제 공식 staging Excel 전체(`CatalogStaging/*.xlsx`)를 테이블별로 합쳐 exporter 출력 형식(`&lt;Table&gt;.json`, `{"rows": [...]}`)의
+        /// JSON 문서로 쓴다. 기존 카탈로그 로더 테스트의 문서 작성기(<see cref="OfficialCatalogLoaderTests.ExporterDocuments"/>)를 재사용한다.
+        /// 공식 Python exporter 출력은 `tools/test_export_game_data.py`가 같은 테스트에 `DL_IMP082_TEST_EXPORT`로 넘긴다.
+        /// </summary>
+        internal static Dictionary<string, string> StagingExportDocuments(out int files)
+        {
+            var tables = new Dictionary<string, List<DataRow>>(StringComparer.Ordinal);
+            var paths = Directory.GetFiles(Path.Combine(RepoRoot(), "DarkLegion", "CatalogStaging"), "*.xlsx").OrderBy(p => p, StringComparer.Ordinal).ToArray();
+            files = paths.Length;
+            foreach (string path in paths)
+                foreach (var sheet in Imp038ClassStartDeckDataContractTests.ReadWorkbook(path))
+                {
+                    if (!tables.TryGetValue(sheet.Key, out var list)) tables[sheet.Key] = list = new List<DataRow>();
+                    foreach (var raw in sheet.Value)
+                    {
+                        var fields = raw.Where(kv => kv.Value != null).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
+                        if (fields.Count > 0) list.Add(new DataRow(fields));
+                    }
+                }
+            return OfficialCatalogLoaderTests.ExporterDocuments(tables);
+        }
+
+        /// <summary>공식 export JSON 폴더의 문서 (`&lt;Table&gt;.json`).</summary>
+        internal static Dictionary<string, string> FolderDocuments(string folder) =>
+            Directory.GetFiles(folder, "*.json").ToDictionary(Path.GetFileName, File.ReadAllText, StringComparer.Ordinal);
+
+        /// <summary>export JSON 문서에서 같은 행 조회기를 만든다 (Excel→JSON→Core 왕복). JSON 텍스트를 Core `Json.Parse`로 다시 읽는다.</summary>
+        internal static Func<string, string, DataRow> ExportLookup(IReadOnlyDictionary<string, string> documents)
         {
             var rows = new Dictionary<(string, string), DataRow>();
-            foreach (string table in new[] { SchemaTableNames.CardDef, SchemaTableNames.EffectDef, SchemaTableNames.AllyMonsterDef, SchemaTableNames.StatusDef })
+            foreach (string table in LinkedTables)
             {
-                var doc = (Dictionary<string, object>)Json.Parse(File.ReadAllText(Path.Combine(folder, table + ".json")));
+                Assert.IsTrue(documents.TryGetValue(table + ".json", out string text), table + ".json 없음");
+                var doc = (Dictionary<string, object>)Json.Parse(text);
                 foreach (var item in (List<object>)doc["rows"])
                 {
                     var raw = (Dictionary<string, object>)item;
@@ -92,10 +122,10 @@ namespace DarkLegion.Tests.EditMode
         [SetUp]
         public void SetUp() => _ctx = NewBattle(82, out _sink);
 
-        private BattleContext NewBattle(int seed, out RecordingSink sink)
+        private BattleContext NewBattle(int seed, out RecordingSink sink, Func<string, CardDefinition> cards = null)
         {
             var ctx = new BattleContext(seed) { Cards = StageOneCards.Create() };
-            foreach (string id in Imp082OfficialData.CardIds) ctx.Cards.Add(Imp082OfficialData.Card(id));
+            foreach (string id in Imp082OfficialData.CardIds) ctx.Cards.Add((cards ?? Imp082OfficialData.Card)(id));
             ctx.Player = new RuntimePlayer("P", 80, new RuntimeDeck(new RuntimeCard[0], ctx.Random));
             ctx.BeginTurn();
             ctx.Player.ResetCrystalForTurn();
@@ -261,13 +291,25 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsNotNull(sk03);
         }
 
+        /// <summary>
+        /// Excel→JSON→Core 왕복 (PM-FIX-01 FIX-02). 기본은 실제 staging Excel 17개 전체를 exporter 형식 JSON으로 써서 다시 읽고,
+        /// `DL_IMP082_TEST_EXPORT`가 있으면 공식 Python exporter가 만든 폴더를 읽는다 (`tools/test_export_game_data.py`가 설정).
+        /// 어느 쪽이든 건너뛰지 않으며 JSON 정의로 같은 Core 실행 사건열을 만들어야 한다.
+        /// </summary>
         [Test]
         public void ExcelToJsonToCore_RoundTrip_SameDefinitions()
         {
             string folder = Environment.GetEnvironmentVariable("DL_IMP082_TEST_EXPORT");
+            Dictionary<string, string> documents;
             if (string.IsNullOrEmpty(folder))
-                Assert.Ignore("DL_IMP082_TEST_EXPORT 미설정: 임시 export 왕복 검증에서만 실행한다.");
-            var json = Imp082OfficialData.ExportLookup(folder);
+            {
+                documents = Imp082OfficialData.StagingExportDocuments(out int files);
+                Assert.AreEqual(17, files, "공식 staging Excel 파일 수");
+            }
+            else
+                documents = Imp082OfficialData.FolderDocuments(folder);
+            Assert.AreEqual(16, documents.Count, "공식 카탈로그 16 테이블");
+            var json = Imp082OfficialData.ExportLookup(documents);
             foreach (string id in Imp082OfficialData.CardIds)
             {
                 var fromExcel = Imp082OfficialData.Card(id);
@@ -276,6 +318,12 @@ namespace DarkLegion.Tests.EditMode
                 CollectionAssert.AreEqual(fromExcel.OfficialComposite.EffectIds, fromJson.OfficialComposite.EffectIds, id);
                 Assert.AreEqual(Describe(fromExcel), Describe(fromJson), id);
             }
+
+            _nextId = 0;
+            string excelRun = RunScenario(500, Imp082OfficialData.Card);
+            _nextId = 0;
+            string jsonRun = RunScenario(500, id => OfficialCompositeCards.CreateCardDefinition(json(SchemaTableNames.CardDef, id), json));
+            Assert.AreEqual(excelRun, jsonRun, "JSON 정의로 같은 Core 실행 사건열");
         }
 
         private static string Describe(CardDefinition def) => string.Join(";", def.OfficialComposite.Effects.Select(e =>
@@ -587,7 +635,8 @@ namespace DarkLegion.Tests.EditMode
         public void F9_UnitAppearingInDeathTriggerProcessing_BecomesRecipient()
         {
             var victim = Ally(SlotPosition.Front);
-            Ally(SlotPosition.Middle);
+            var existing = Ally(SlotPosition.Middle);
+            int existingBase = _ctx.EffectiveAttack(existing);
             // 희생 Death·Trigger 처리 안에서 배치를 마친 개체 (보상 Main 전에 등장)
             _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, victim, (c, info) =>
                 new EffectAction(BattleActionType.Trigger, "Token", x =>
@@ -597,6 +646,57 @@ namespace DarkLegion.Tests.EditMode
 
             var token = _ctx.Allies.Single(a => a.IsToken && !a.IsDead);
             Assert.AreEqual(2 + 1, _ctx.EffectiveAttack(token), "Death·Trigger 뒤 등장한 적격 개체 포함");
+            Assert.AreEqual(existingBase + 1, _ctx.EffectiveAttack(existing), "기존 적격 아군과 신규 개체 혼합");
+            var batch = Last;
+            int summoned = IndexOf(batch, BattleEventKind.UnitSummoned, e => e.TargetEntityId == token.EntityId);
+            int buffed = IndexOf(batch, BattleEventKind.StatusChanged, e => e.TargetEntityId == token.EntityId && e.DetailCode.StartsWith("AtkBuff", StringComparison.Ordinal));
+            Assert.That(buffed, Is.GreaterThan(summoned), "Trigger 안 배치 → 보상 Main 강화");
+        }
+
+        /// <summary>
+        /// FIX-01: 희생의 Death 트리거가 소환을 별도 Main으로 등록하면(`Field.TrySummonAlly`, 제품 경로) 그 Main은 카드 사용 ②에서 먼저
+        /// 등록된 F9 보상 Main 뒤에 실행된다 (`RD05-F07`·`F10` Main FIFO, `RD-08` §5.4 ②). 그래서 수혜자가 아니다.
+        /// </summary>
+        [Test]
+        public void F9_SummonQueuedAsSeparateMainByDeathTrigger_RunsAfterRewardMain_NotRecipient()
+        {
+            var victim = Ally(SlotPosition.Front);
+            var existing = Ally(SlotPosition.Middle);
+            int existingBase = _ctx.EffectiveAttack(existing);
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, victim, (c, info) =>
+                new EffectAction(BattleActionType.Trigger, "QueueToken", x =>
+                    Assert.AreEqual(SummonResult.Placed, x.Field.TrySummonAlly(MonsterFactory.Token(4, 2, 0), null, x))));
+
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(InHand(GK07), victim));
+
+            var token = _ctx.Allies.Single(a => a.IsToken && !a.IsDead);
+            Assert.AreEqual(2, _ctx.EffectiveAttack(token), "보상 Main 뒤 배치 → 수혜자 아님");
+            Assert.AreEqual(existingBase + 1, _ctx.EffectiveAttack(existing));
+            var batch = Last;
+            int died = IndexOf(batch, BattleEventKind.UnitDied, e => e.TargetEntityId == victim.EntityId);
+            int buff = IndexOf(batch, BattleEventKind.StatusChanged, e => e.TargetEntityId == existing.EntityId && e.DetailCode.StartsWith("AtkBuff:EFF.NEC.GK07", StringComparison.Ordinal));
+            int summoned = IndexOf(batch, BattleEventKind.UnitSummoned, e => e.TargetEntityId == token.EntityId);
+            Assert.That(new[] { died, buff, summoned }, Is.Ordered, "희생 사망 → F9 강화 → 별도 Main 소환");
+            Assert.That(died, Is.GreaterThanOrEqualTo(0));
+            Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(batch).IsValid, "원인 연결");
+        }
+
+        [Test]
+        public void F9_AllyDyingDuringDeathTriggerProcessing_Excluded()
+        {
+            var victim = Ally(SlotPosition.Front);
+            var b = Ally(SlotPosition.Middle);
+            var c = Ally(SlotPosition.Back);
+            int baseAtk = _ctx.EffectiveAttack(b);
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, victim, (ctx, info) =>
+                new EffectAction(BattleActionType.Trigger, "Collapse", x =>
+                    new DamageAction { Target = c, BaseDamage = 999, IgnoreDefense = true, IgnoreShield = true }.Execute(x)));
+
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(InHand(GK07), victim));
+
+            Assert.IsTrue(c.IsDead, "파생 처리 중 사망");
+            Assert.AreEqual(baseAtk + 1, _ctx.EffectiveAttack(b));
+            Assert.AreEqual(0, Last.Events.Count(e => e.TargetEntityId == c.EntityId && e.DetailCode != null && e.DetailCode.StartsWith("AtkBuff", StringComparison.Ordinal)), "사망 개체 제외");
         }
 
         [Test]
@@ -755,6 +855,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.That(new[] { reserved, sacrificed, died, consumed, summoned, created, shield }, Is.Ordered, "예약 → 희생 → 사망 → 소비 → 배치 → 결과 → Shield");
             Assert.That(reserved, Is.GreaterThanOrEqualTo(0));
             Assert.AreEqual("Back", batch.Events[reserved].DetailCode);
+            Assert.AreEqual(1, batch.Events.Count(e => e.Kind == BattleEventKind.TokensCreated), "결과 사건 중복 없음");
+            Assert.AreEqual(0, batch.Events.Count(e => e.Kind == BattleEventKind.AllySummonFailed));
             Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(batch).IsValid);
         }
 
@@ -813,6 +915,45 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(2, _ctx.Player.CurrentCrystal, "비용 유지");
             Assert.AreEqual(CardZone.DiscardPile, card.Zone);
             Assert.AreEqual(0, _ctx.OfficialTokenCreations.Count, "생성 시도 없음");
+        }
+
+        /// <summary>
+        /// FIX-04: 실제 희생 성공 뒤 예약 칸 배치 실패. 같은 JU의 Death 트리거가 공개 `SummonAction`(지정 칸)으로 예약을 무시하고
+        /// 예약 칸을 점유하면 TK02는 덮어쓰지 않고 실패한다: 예약 해제, AllySummonFailed, TokensCreated 요청 1·실제 0·빈 ID, Shield 없음.
+        /// </summary>
+        [Test]
+        public void F8_RearSwap_ReservedSlotOccupiedAfterSacrifice_PlacementFails_ZeroResult()
+        {
+            var victim = Ally(SlotPosition.Front);
+            var other = Ally(SlotPosition.Middle);
+            RuntimeMonster intruder = null;
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, victim, (c, info) =>
+                new EffectAction(BattleActionType.Trigger, "Intrude", x =>
+                {
+                    intruder = MonsterFactory.Token(4, 2, 0);
+                    new SummonAction { Unit = intruder, Position = SlotPosition.Back }.Execute(x);
+                }));
+            var card = InHand(GK06);
+
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, victim));
+
+            Assert.IsTrue(victim.IsDead, "실제 희생 성공");
+            Assert.AreSame(intruder, _ctx.Field.At(TeamType.Player, SlotPosition.Back), "점유 개체를 덮어쓰지 않음");
+            Assert.AreEqual(0, _ctx.Allies.Count(a => a.DataId == TK02), "TK02 생성 0");
+            Assert.AreEqual(0, intruder.Shield + other.Shield, "Shield 미적용");
+            Assert.AreEqual(0, _ctx.Field.ReservedAllySlotCount, "잔존 예약 0");
+            Assert.AreEqual(2, _ctx.Player.CurrentCrystal, "비용 유지");
+            Assert.AreEqual(CardZone.DiscardPile, card.Zone);
+            var batch = Last;
+            Assert.AreEqual("ReservedSlotOccupied", batch.Events.Single(e => e.Kind == BattleEventKind.AllySummonFailed).DetailCode);
+            Assert.AreEqual(0, batch.Events.Count(e => e.Kind == BattleEventKind.AllySummonSlotConsumed));
+            var created = batch.Events.Single(e => e.Kind == BattleEventKind.TokensCreated);
+            Assert.AreEqual((1, 0, TK02 + ":"), (created.DeltaValue, created.AfterValue, created.DetailCode), "요청 1·실제 0·빈 ID 목록");
+            Assert.That(IndexOf(batch, BattleEventKind.TokensCreated), Is.GreaterThan(IndexOf(batch, BattleEventKind.AllySummonFailed)));
+            var result = _ctx.OfficialTokenCreations.Single();
+            Assert.AreEqual((TK02, 1, 0), (result.DefinitionId, result.Requested, result.Created));
+            CollectionAssert.IsEmpty(result.CreatedEntityIds);
+            Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(batch).IsValid);
         }
 
         [Test]
@@ -972,30 +1113,36 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsNull(_ctx.ActiveChoice, "F6~F9는 사전 선택만 쓰고 중간 선택을 열지 않는다");
         }
 
+        /// <summary>F6·F8(발굴·후열)·F9와 TK03 생성을 한 전투에서 실제 경로로 실행하고 사건열을 문자열로 돌려준다.</summary>
+        private string RunScenario(int seed, Func<string, CardDefinition> cards)
+        {
+            var ctx = NewBattle(seed, out var sink, cards);
+            var victim = Ally(SlotPosition.Front, ctx);
+            Ally(SlotPosition.Middle, ctx);
+            Enemy("E1", SlotPosition.Front, ctx: ctx);
+            Enemy("E2", SlotPosition.Middle, ctx: ctx);
+            var recalled = InHand("NEC_MON_001", ctx);
+            ctx.Player.Deck.DiscardFromHand(recalled);
+            ctx.Player.CurrentCrystal = 10;
+            long rng = ctx.Random.ConsumedCount;
+            Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(InHand(SK03, ctx), null));
+            Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(new CardPlay { Card = InHand(SK07, ctx), ChosenCard = recalled }));
+            Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(new CardPlay { Card = InHand(GK08, ctx), TokenChoices = new[] { TK03 } }));
+            Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(InHand(GK06, ctx), victim));
+            Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(InHand(GK07, ctx), ctx.Allies.First(a => !a.IsDead && !a.IsToken)));
+            Assert.AreEqual(CardZone.Hand, recalled.Zone, "F7 회수");
+            Assert.AreEqual(rng, ctx.Random.ConsumedCount, "추가 RNG 없음");
+            return string.Join("\n", sink.Batches.SelectMany(b => b.Events).Select(e =>
+                $"{e.Sequence}:{e.Kind}:{e.TargetEntityId}:{e.DeltaValue}:{e.AfterValue}:{e.DetailCode}"));
+        }
+
         [Test]
         public void SameSeedSameInputs_SameEvents_NoRandomConsumed()
         {
-            string Run(int seed)
-            {
-                var ctx = NewBattle(seed, out var sink);
-                var victim = Ally(SlotPosition.Front, ctx);
-                Ally(SlotPosition.Middle, ctx);
-                Enemy("E1", SlotPosition.Front, ctx: ctx);
-                Enemy("E2", SlotPosition.Middle, ctx: ctx);
-                ctx.Player.CurrentCrystal = 10;
-                long rng = ctx.Random.ConsumedCount;
-                Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(InHand(SK03, ctx), null));
-                Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(new CardPlay { Card = InHand(GK08, ctx), TokenChoices = new[] { TK03 } }));
-                Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(InHand(GK06, ctx), victim));
-                Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(InHand(GK07, ctx), ctx.Allies.First(a => !a.IsDead && !a.IsToken)));
-                Assert.AreEqual(rng, ctx.Random.ConsumedCount, "추가 RNG 없음");
-                return string.Join("\n", sink.Batches.SelectMany(b => b.Events).Select(e =>
-                    $"{e.Sequence}:{e.Kind}:{e.TargetEntityId}:{e.DeltaValue}:{e.AfterValue}:{e.DetailCode}"));
-            }
             _nextId = 0;
-            string first = Run(500);
+            string first = RunScenario(500, null);
             _nextId = 0;
-            Assert.AreEqual(first, Run(500));
+            Assert.AreEqual(first, RunScenario(500, null));
         }
 
         private sealed class RecordingSink : IBattleEventSink
