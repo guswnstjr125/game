@@ -328,6 +328,9 @@ namespace DarkLegion.Core
                     }
                     if (IsAttack && !IsCounter && !IsReflect && Source is RuntimeMonster attacker)
                         context.Triggers.RaiseAllyAttacked(context, attacker, Target, targetWillDie);
+                    // IMP-082 D-03: 공식 직접 공격 후 생존 상대 특성 (TK03). 직접 공격 B1에서만, 사망 확정 대상 제외.
+                    if (isDirectAttack && !targetWillDie && Source is RuntimeMonster traitOwner && traitOwner.OfficialAttackTrait != null)
+                        OfficialCompositeRuntime.EnqueueAfterDirectAttackTrait(context, traitOwner, Target, b1EventSeq);
                     // FIX-013-01: 직접 피격(EnemyAttackHit)은 공식 직접 공격(isDirectAttack)에서만 발행 (`RD05-C01`·`C09`).
                     bool isEnemyDirectHit = isDirectAttack
                         && Source is RuntimeEnemy

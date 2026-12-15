@@ -40,7 +40,9 @@ namespace DarkLegion.Core
         /// <summary>버린 더미의 Monster 카드 (묘지 도굴 `NEC_SKL_004`).</summary>
         DiscardMonster,
         /// <summary>손패의 다른 Monster 카드 (연금술 `NEU_ACT_002`).</summary>
-        HandMonster
+        HandMonster,
+        /// <summary>버린 더미의 적격 원본 몬스터 카드 (새벽의 이장 F7, IMP-082). 토큰·소멸·임시·전투 생성·융합 결과 제외.</summary>
+        DiscardOriginalMonster
     }
 
     /// <summary>융합 영역 (`RD-09` §3): 전장 2기 또는 만석일 때 손패 2장. 혼합은 없다.</summary>
@@ -90,6 +92,11 @@ namespace DarkLegion.Core
         public FusionRequest Fusion;
         /// <summary>원소 부여 카드의 원소 선택 (`RD-15` 원소 부여). 원소 부여 카드가 아니면 null이어야 한다.</summary>
         public ElementKind? Element;
+        /// <summary>
+        /// 토큰 후보 사전 선택 (`RD-18` §6.2 F8 `tokenChoices`, IMP-082 CORE-03): 정확히 1개의 토큰 정의 ID.
+        /// 받지 않는 카드는 비어 있어야 한다. 사용 요청 시점에 복사하며 이후 원본 변경은 영향이 없다.
+        /// </summary>
+        public IReadOnlyList<string> TokenChoices;
         /// <summary>① 검증을 통과한 융합 선택의 사본. 실행 Main은 이 사본만 재검증한다.</summary>
         internal FusionSelection FusionSelection;
         public bool Upgraded => Card.Upgraded;
@@ -111,6 +118,13 @@ namespace DarkLegion.Core
         public int SacrificeMax;
         /// <summary>부활 대상 수 상한 (`RD08-R04`, 카드별). 0이면 부활 카드가 아니다. 1 이상이면 사전 선택 1~상한 장.</summary>
         public int ReviveMax;
+        /// <summary>토큰 후보 사전 선택(<see cref="CardPlay.TokenChoices"/>)을 받는 카드 (F8 `tokenChoices`). 검사는 Validate.</summary>
+        internal bool AcceptsTokenChoices;
+        /// <summary>
+        /// 희생 스킬이 예약 슬롯에 생성물을 배치한다 (F8 `SacrificeReserved`, `RD-08` R3-C 후열 교대 예외).
+        /// 몬스터 희생 카드와 같은 예약 경로를 쓰며 다른 희생 스킬에는 적용하지 않는다.
+        /// </summary>
+        internal bool ReservesSacrificeSummonSlot;
         public System.Action<BattleContext, CardPlay> Enqueue;
     }
 
@@ -133,7 +147,9 @@ namespace DarkLegion.Core
             {
                 Card = request.Card, Target = request.Target, Position = request.Position,
                 ChosenCard = request.ChosenCard, SelectedAttackerOrAlly = request.SelectedAttackerOrAlly,
-                ReviveTargets = request.ReviveTargets, Fusion = request.Fusion, Element = request.Element
+                ReviveTargets = request.ReviveTargets, Fusion = request.Fusion, Element = request.Element,
+                TokenChoices = request.TokenChoices == null ? null
+                    : new System.Collections.ObjectModel.ReadOnlyCollection<string>(request.TokenChoices.ToArray())
             };
             if (ctx.Player?.Deck?.ContainsInHand(play.Card) != true) return PlayResult.NotInHand;
             if (play.Card.BattleCardId.HasValue && !ctx.Ids.ValidateBattleCardReference(play.Card.BattleCardId.Value).IsValid)
@@ -143,9 +159,11 @@ namespace DarkLegion.Core
             int cost = ResolveCost(play.Card);
             if (play.Def.CostFor(play.Card.Upgraded) < 0 || !ctx.Player.CanPayCrystal(cost)) return PlayResult.NotEnoughCrystal;
 
-            var handler = CardEffects.For(play.Def.Id);
+            var handler = CardEffects.For(play.Def);
             if (handler?.RequiredClassAbility is ClassAbility ability && !ClassAbilityRules.Allows(play.Def.Class, ability))
                 return PlayResult.InvalidDefinition;
+            if (play.TokenChoices != null && play.TokenChoices.Count > 0 && handler?.AcceptsTokenChoices != true)
+                return PlayResult.InvalidTarget;
             if (play.ChosenCard != null && play.ChosenCard.OwnerDeck != ctx.Player.Deck)
                 return PlayResult.InvalidTarget;
             if (play.SelectedAttackerOrAlly != null && !TargetOk(ctx, CardTarget.SelectedAlly, play.SelectedAttackerOrAlly))
@@ -329,11 +347,17 @@ namespace DarkLegion.Core
             session.Targets.AddRange(play.Sacrifices);
             play.SacrificeSession = session;
             ctx.BeginSacrificeSession(session);
-            if (isMonster)
+            if (!isMonster)
+                ctx.RecordKeywordMove(card, CardZone.Hand, "Use");
+            if (isMonster || handler?.ReservesSacrificeSummonSlot == true)
             {
-                session.Summon = MonsterFactory.FromCard(ctx, play.Def, card);
-                play.Summoned = session.Summon;
-                if (ctx.Field.TryReserveAllySummonSlot(play.Position, out var slot))
+                if (isMonster)
+                {
+                    session.Summon = MonsterFactory.FromCard(ctx, play.Def, card);
+                    play.Summoned = session.Summon;
+                }
+                // 스킬 예약(F8 SacrificeReserved)은 지정 칸 없이 예약되지 않은 첫 빈 슬롯이다.
+                if (ctx.Field.TryReserveAllySummonSlot(isMonster ? play.Position : null, out var slot))
                 {
                     session.ReservedSlot = slot;
                     int? cause = ctx.Events.CurrentCauseSequence;
@@ -345,10 +369,6 @@ namespace DarkLegion.Core
                 {
                     session.AwaitingReleasedSlot = true;
                 }
-            }
-            else
-            {
-                ctx.RecordKeywordMove(card, CardZone.Hand, "Use");
             }
             foreach (var target in session.Targets)
                 ctx.Queue.EnqueueMain(new SacrificeAction { Target = target, ExpectedEntityId = target.EntityId, Session = session });
