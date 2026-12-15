@@ -184,7 +184,7 @@ class HolWorkbookContractTests(unittest.TestCase):
         self.assertEqual(alone["table_counts"], {"CardDef": 34, "EffectDef": 16, "PoolDef": 2})
 
         all_paths = sorted(STAGING.glob("*.xlsx"))
-        self.assertEqual(len(all_paths), 15)  # IMP-039E~041B 추가
+        self.assertEqual(len(all_paths), 16)  # IMP-039E~041C 추가
         full = staging.validate_workbooks(all_paths)
         self.assertTrue(full["ok"], full["errors"])
         owners = sorted(p["owner_domain"] for p in full["pending_external_references"])
@@ -194,10 +194,10 @@ class HolWorkbookContractTests(unittest.TestCase):
         self.assertEqual(owners, [])
         # IMP-040D: 기준 727 + HOL 몬스터 해소 19 + classId 19 + statusId 2 + 내부 16 = 783
         # IMP-039E: 783 + CUR_001 1 + 내부 44 + statusId 8 = 836, IMP-040E: 836 + 7 + 특성 참조 4 = 847
-        self.assertEqual(full["resolved_internal_references"], 727 + 19 + 19 + 2 + 16 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8)  # IMP-041A: +11+8, IMP-041B: +9+8
+        self.assertEqual(full["resolved_internal_references"], 727 + 19 + 19 + 2 + 16 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66)  # IMP-041A: +11+8, IMP-041B: +9+8, IMP-041C: +66
         counts = full["table_counts"]
         self.assertEqual((counts["CardDef"], counts["EffectDef"], counts["PoolDef"]), (182, 183 + 4 + 6 + 2, 16))
-        self.assertEqual(sum(counts.values()), 517 + 11 + 26 + 12)  # IMP-040E: 11, IMP-041A: 26, IMP-041B: 12
+        self.assertEqual(sum(counts.values()), 517 + 11 + 26 + 12 + 25)  # IMP-040E: 11, IMP-041A: 26, IMP-041B: 12, IMP-041C: 25
 
 
 def _set_effect(t, eid, row):

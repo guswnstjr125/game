@@ -69,6 +69,8 @@ namespace DarkLegion.Core
         public const int FusionRecipeCount = 7;
 
         public const int MaxSimultaneousSlots = 4;
+        /// <summary>일반·정예 편성 목록(초기 활성 + 대기) 최대 길이 (RD-04 RD04-Q02·Q10, IMP-041C D-2a). 보스 본체는 세지 않는다.</summary>
+        public const int MaxFormationLength = 10;
         public const int StartDeckSize = 10;
         public const int HandLimit = 10;
         public const int MaxShield = 99;

@@ -143,19 +143,19 @@ class EnemyWorkbookContractTests(unittest.TestCase):
 
     def test_full_14_files_554_rows_pending_0_resolved_866(self):
         all_paths = sorted(STAGING.glob("*.xlsx"))
-        self.assertEqual(len(all_paths), 15)  # IMP-041A: enemies.xlsx, IMP-041B: bosses.xlsx 추가
+        self.assertEqual(len(all_paths), 16)  # IMP-041A: enemies.xlsx, IMP-041B: bosses.xlsx, IMP-041C: encounters.xlsx 추가
         full = staging.validate_workbooks(all_paths)
         self.assertTrue(full["ok"], full["errors"])
-        self.assertEqual(sum(full["table_counts"].values()), 528 + 26 + 12)
+        self.assertEqual(sum(full["table_counts"].values()), 528 + 26 + 12 + 25)
         counts = full["table_counts"]
         self.assertEqual((counts["EnemyDef"], counts["EffectDef"], counts["CardDef"], counts["AllyMonsterDef"], counts["PoolDef"]),
                          (25, 195, 182, 100, 16))
         self.assertEqual(full["pending_external_references"], [])
         # 847 + 적 내부 11 + 외부 해소 8 + 보스 내부 9 + 외부 해소 8 = 883
-        self.assertEqual(full["resolved_internal_references"], 847 + 11 + 8 + 9 + 8)
+        self.assertEqual(full["resolved_internal_references"], 847 + 11 + 8 + 9 + 8 + 66)  # IMP-041C: 인카운터 원소 66
 
     def test_f16_directory_without_enemies_is_unchanged(self):
-        paths = [p for p in sorted(STAGING.glob("*.xlsx")) if p.name not in (DOM, "bosses.xlsx")]
+        paths = [p for p in sorted(STAGING.glob("*.xlsx")) if p.name not in (DOM, "bosses.xlsx", "encounters.xlsx")]  # IMP-041C: encounters.xlsx도 적을 배치 참조 (기존 조합 유지)
         rep = staging.validate_workbooks(paths)
         self.assertTrue(rep["ok"], rep["errors"])
         self.assertEqual(rep["pending_external_references"], [])

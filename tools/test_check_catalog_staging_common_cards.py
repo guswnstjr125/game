@@ -181,17 +181,17 @@ class CommonWorkbookContractTests(unittest.TestCase):
         self.assertEqual(alone["table_counts"], {"CardDef": 28, "EffectDef": 21, "PoolDef": 1})
 
         all_paths = sorted(STAGING.glob("*.xlsx"))
-        self.assertEqual(len(all_paths), 15)  # IMP-040E: monsters-common.xlsx, IMP-041A: enemies.xlsx, IMP-041B: bosses.xlsx 추가
+        self.assertEqual(len(all_paths), 16)  # IMP-040E: monsters-common.xlsx, IMP-041A: enemies.xlsx, IMP-041B: bosses.xlsx, IMP-041C: encounters.xlsx 추가
         full = staging.validate_workbooks(all_paths)
         self.assertTrue(full["ok"], full["errors"])
         # IMP-040E: 공통 몬스터 7건(MONSTER_CODES)이 monsters-common.xlsx로 해소되어 보류 0건 (CUR_001 포함 보류 없음)
         self.assertEqual(full["pending_external_references"], [])
         # 783 기준 + CUR_001 해소 1 + 신규 내부 44 + 상태 8 = 836 (신규 참조 59 = 해소 52 + 보류 7)
         # IMP-040E: 836 + 공통 몬스터 7 + 특성 참조 4 = 847, IMP-041A: +11 +8 = 866, IMP-041B: +9 +8 = 883
-        self.assertEqual(full["resolved_internal_references"], 783 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8)
+        self.assertEqual(full["resolved_internal_references"], 783 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66)  # IMP-041C: +66 = 949
         counts = full["table_counts"]
         self.assertEqual((counts["CardDef"], counts["AllyMonsterDef"], counts["EffectDef"], counts["PoolDef"]), (182, 93 + 7, 183 + 4 + 6 + 2, 16))
-        self.assertEqual(sum(counts.values()), 517 + 11 + 26 + 12)  # IMP-041A: 26, IMP-041B: 12
+        self.assertEqual(sum(counts.values()), 517 + 11 + 26 + 12 + 25)  # IMP-041A: 26, IMP-041B: 12, IMP-041C: 25
 
 
 def _set_effect(t, eid, row):
@@ -477,18 +477,18 @@ class CommonContractBypassTests(unittest.TestCase):
         self.assertEqual((len(alone["pending_external_references"]), alone["resolved_internal_references"]), (15, 44))
         full = validate_tables(copy.deepcopy(self.base))
         self.assertTrue(full["ok"], full["errors"])
-        # IMP-040E: +7+4, IMP-041A: +11+8, IMP-041B: +9+8 = 883
-        self.assertEqual((len(full["pending_external_references"]), full["resolved_internal_references"]), (0, 836 + 7 + 4 + 11 + 8 + 9 + 8))
+        # IMP-040E: +7+4, IMP-041A: +11+8, IMP-041B: +9+8 = 883, IMP-041C: +66 = 949
+        self.assertEqual((len(full["pending_external_references"]), full["resolved_internal_references"]), (0, 836 + 7 + 4 + 11 + 8 + 9 + 8 + 66))
         # 공통 몬스터 미적재(monsters-common.xlsx) 보류는 계약 위반이 아니다.
         no_monsters = validate_tables({k: copy.deepcopy(v) for k, v in self.base.items() if k != "monsters-common.xlsx"})
         self.assertTrue(no_monsters["ok"], no_monsters["errors"])
-        self.assertEqual((len(no_monsters["pending_external_references"]), no_monsters["resolved_internal_references"]), (7, 836 + 11 + 8 + 9 + 8))
+        self.assertEqual((len(no_monsters["pending_external_references"]), no_monsters["resolved_internal_references"]), (7, 836 + 11 + 8 + 9 + 8 + 66))
         self.assertTrue(all(p["owner_domain"] == "monsters-common.xlsx" for p in no_monsters["pending_external_references"]))
 
     def test_f08_staging_without_common_domain_unchanged(self):
         # 공통 도메인(cards-common.xlsx, IMP-040E monsters-common.xlsx)이 없는 기존 staging 조합은 IMP-040D 시점 결과(보류 CUR_001 1건, 해결 783)를 유지한다.
-        # IMP-041A·041B: 그 뒤에 추가된 enemies.xlsx·bosses.xlsx도 기존 조합에서 뺀다 (CUR_001 보류 추가).
-        tables = {k: copy.deepcopy(v) for k, v in self.base.items() if k not in (DOM, "monsters-common.xlsx", "enemies.xlsx", "bosses.xlsx")}
+        # IMP-041A·041B·041C: 그 뒤에 추가된 enemies.xlsx·bosses.xlsx·encounters.xlsx도 기존 조합에서 뺀다 (CUR_001 보류 추가).
+        tables = {k: copy.deepcopy(v) for k, v in self.base.items() if k not in (DOM, "monsters-common.xlsx", "enemies.xlsx", "bosses.xlsx", "encounters.xlsx")}
         rep = validate_tables(tables)
         self.assertTrue(rep["ok"], rep["errors"])
         self.assertEqual([p["target_id"] for p in rep["pending_external_references"]], ["CUR_001"])

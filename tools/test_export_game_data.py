@@ -308,13 +308,37 @@ def apply_official_boss_fixture(book):
     rewrite("EffectDef", lambda rec: rec, [r for r in official["EffectDef"] if r["id"] not in existing_eff])
 
 
+def apply_official_encounter_fixture(book):
+    """IMP-041C (RD-18 §6.14): 공식 검증 경로(Official 문맥) 테스트 전용. 공식 전체 카탈로그는 인카운터 25종의 정확한 행이 필수다.
+    합성 EncounterDef 25행(공식 ENC ID·합성 구성)을 승인 encounters.xlsx 원본 행으로 같은 ID 자리에서 바꾼다 (EncounterDef 25 유지, FIX-06).
+    C# Imp041cEncounterDataContractTests.ApplyOfficialEncounters와 같은 규칙이다. 제품 Excel은 읽기만 한다."""
+    source = openpyxl.load_workbook(REPO / "DarkLegion" / "CatalogStaging" / "encounters.xlsx", read_only=True, data_only=True)
+    try:
+        header, rows = _sheet_rows(source["EncounterDef"])
+        official = {row[0]: dict(zip(header, row)) for row in rows}
+    finally:
+        source.close()
+    assert len(official) == 25, "encounters.xlsx 원본 행 수"
+    sheet = book["EncounterDef"]
+    _, old_rows = _sheet_rows(sheet)
+    assert sorted(r[0] for r in old_rows) == sorted(official), "합성 fixture EncounterDef ID = 공식 25종"
+    index = book.sheetnames.index("EncounterDef")
+    book.remove(sheet)
+    sheet = book.create_sheet("EncounterDef", index)
+    sheet.append(header)
+    for row in old_rows:
+        rec = official[row[0]]
+        sheet.append([rec[k] for k in header])
+
+
 def write_official_fixture(path, change=lambda book: None):
-    """write_fixture(레거시 원본, 계약 그대로)의 복사본에 공식 저주·공용 몬스터·적·보스 계약을 적용한 뒤 테스트별 변경을 적용한다."""
+    """write_fixture(레거시 원본, 계약 그대로)의 복사본에 공식 저주·공용 몬스터·적·보스·인카운터 계약을 적용한 뒤 테스트별 변경을 적용한다."""
     def official_then_change(book):
         apply_official_curse_fixture(book)
         apply_official_common_monster_fixture(book)
         apply_official_enemy_fixture(book)
         apply_official_boss_fixture(book)
+        apply_official_encounter_fixture(book)
         change(book)
     write_fixture(path, official_then_change)
 

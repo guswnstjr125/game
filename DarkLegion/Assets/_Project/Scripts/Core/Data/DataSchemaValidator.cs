@@ -221,7 +221,12 @@ namespace DarkLegion.Core
                     fullCatalog: true, errors);
             }
             ValidateBossPatternDefs(indexedTables[SchemaTableNames.BossPatternDef], tableKinds[SchemaTableNames.EnemyDef], indexedTables[SchemaTableNames.CardDef], officialFullCatalog, staticIndex, globalIdKinds, errors);
-            ValidateEncounterDefs(indexedTables[SchemaTableNames.EncounterDef], tableKinds[SchemaTableNames.EncounterDef], staticIndex, globalIdKinds, errors);
+            // RD-18 §6.14 (IMP-041C D-1·D-2a·D-2b·D-3·FIX-03~05): 편성 구조·생성 제한은 모든 문맥, 공식 25종 정확값·미등록 거부는 Official 문맥,
+            // 25종 존재는 Official 문맥 + 수량 불변량 강제(공식 전체 카탈로그)일 때만 켠다. Legacy로 자동 강등하지 않는다.
+            ValidateEncounterDefs(indexedTables[SchemaTableNames.EncounterDef], tableKinds[SchemaTableNames.EncounterDef], indexedTables[SchemaTableNames.EnemyDef],
+                effectiveOptions.Context == CatalogValidationContext.Official, staticIndex, globalIdKinds, errors);
+            if (officialFullCatalog)
+                EncounterDataSchema.ValidateOfficialPresence(indexedTables[SchemaTableNames.EncounterDef].Keys, fullCatalog: true, errors);
             ValidateRelicDefs(indexedTables[SchemaTableNames.RelicDef], tableKinds[SchemaTableNames.RelicDef], tableKinds[SchemaTableNames.EffectDef], staticIndex, globalIdKinds, errors);
             ValidateNodeBuffDefs(indexedTables[SchemaTableNames.NodeBuffDef], staticIndex, globalIdKinds, errors);
             ValidateFusionRecipeDefs(indexedTables[SchemaTableNames.FusionRecipeDef], tableKinds[SchemaTableNames.AllyMonsterDef], staticIndex, globalIdKinds, errors);
@@ -764,6 +769,8 @@ namespace DarkLegion.Core
         private static void ValidateEncounterDefs(
             Dictionary<string, DataRow> rows,
             Dictionary<string, string> kinds,
+            Dictionary<string, DataRow> enemyRows,
+            bool checkOfficial,
             Dictionary<StaticContentId, string> staticIndex,
             Dictionary<string, StaticContentKind?> globalIdKinds,
             List<DataValidationError> errors)
@@ -772,26 +779,22 @@ namespace DarkLegion.Core
             {
                 string id = kv.Key;
                 var row = kv.Value;
-                TryReadRequiredInt(SchemaTableNames.EncounterDef, id, row, "floor", 1, SchemaInvariants.FloorCount, errors, out _);
-                if (TryReadRequiredStringArray(SchemaTableNames.EncounterDef, id, row, "enemyIds", requireNonEmpty: true, errors, out var enemyIds))
+                // 자료형·편성 구조·생성 제한·공식 정확값은 staging과 같은 EncounterDataSchema 판정을 쓴다 (PM-05).
+                EncounterDataSchema.ValidateEncounterRow(id, row, checkOfficial,
+                    enemyId => enemyRows.TryGetValue(enemyId, out DataRow enemy) ? enemy : null, errors,
+                    out var enemyIds, out var queueIds);
+                if (enemyIds != null)
                 {
-                    if (enemyIds.Count > SchemaInvariants.MaxSimultaneousSlots)
-                    {
-                        errors.Add(new DataValidationError(SchemaTableNames.EncounterDef, id, "enemyIds", SchemaErrorKind.OutOfRange, enemyIds.Count.ToString(CultureInfo.InvariantCulture), $"초기 전장 적 수는 동시 상한 {SchemaInvariants.MaxSimultaneousSlots}을 초과할 수 없습니다 (RD-18 §9)."));
-                    }
                     foreach (string enemyId in enemyIds)
                     {
                         ValidateStaticReferenceValue(SchemaTableNames.EncounterDef, id, "enemyIds", enemyId, StaticContentKind.Enemy, staticIndex, globalIdKinds, errors);
                     }
                 }
-                if (row.ContainsColumn("queueEnemyIds"))
+                if (queueIds != null)
                 {
-                    if (TryReadRequiredStringArray(SchemaTableNames.EncounterDef, id, row, "queueEnemyIds", requireNonEmpty: false, errors, out var queueIds))
+                    foreach (string qid in queueIds)
                     {
-                        foreach (string qid in queueIds)
-                        {
-                            ValidateStaticReferenceValue(SchemaTableNames.EncounterDef, id, "queueEnemyIds", qid, StaticContentKind.Enemy, staticIndex, globalIdKinds, errors);
-                        }
+                        ValidateStaticReferenceValue(SchemaTableNames.EncounterDef, id, "queueEnemyIds", qid, StaticContentKind.Enemy, staticIndex, globalIdKinds, errors);
                     }
                 }
                 kinds.TryGetValue(id, out string kind);

@@ -246,14 +246,15 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(7, byOwner["monsters-common.xlsx"]);
             Assert.AreEqual(8, byOwner["statuses-buffs.xlsx"]);
 
-            Assert.AreEqual(15, AllSheets().Count); // IMP-040E: monsters-common.xlsx, IMP-041A: enemies.xlsx, IMP-041B: bosses.xlsx 추가
+            Assert.AreEqual(16, AllSheets().Count); // IMP-040E: monsters-common.xlsx, IMP-041A: enemies.xlsx, IMP-041B: bosses.xlsx, IMP-041C: encounters.xlsx 추가
             var full = ValidateAll();
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
             // IMP-040E: 공통 몬스터 7건(MonsterCodes)이 monsters-common.xlsx로 해소되어 보류 0건
             CollectionAssert.IsEmpty(full.PendingExternalReferences);
             // 783 + CUR_001 해소 1 + 내부 44 + statusId 8 = 836 (보류 7 + 해소 836 = 843), IMP-040E: 836 + 7 + 특성 참조 4 = 847
             // IMP-041A: 847 + 적 내부 11 + 적 외부 해소 8 = 866, IMP-041B: 866 + 보스 내부 9 + 보스 외부 해소 8 = 883
-            Assert.AreEqual(783 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8, full.ResolvedInternalReferenceCount);
+            // IMP-041C: 883 + 인카운터 원소 66(활성 42 + 대기 19 + 보스 본체 5) = 949
+            Assert.AreEqual(783 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66, full.ResolvedInternalReferenceCount);
         }
 
         // ---------- 3. 거부 사례 (staging, Python REJECTIONS와 같은 표) ----------
@@ -511,6 +512,8 @@ namespace DarkLegion.Tests.EditMode
             Imp041aEnemyDataContractTests.ApplyOfficialEnemies(tables);
             // IMP-041B (RD-18 §6.13): 공식 전체 카탈로그는 보스 5종·패턴 5종·보스 효과 2종이 필수다 (승인 원본 행 적용, 수량 유지).
             Imp041bBossDataContractTests.ApplyOfficialBosses(tables);
+            // IMP-041C (RD-18 §6.14): 공식 전체 카탈로그는 인카운터 25종의 정확한 행이 필수다 (승인 원본 행 적용, 수량 유지).
+            Imp041cEncounterDataContractTests.ApplyOfficialEncounters(tables);
             return tables;
         }
 
@@ -543,6 +546,8 @@ namespace DarkLegion.Tests.EditMode
             Imp041aEnemyDataContractTests.ApplyOfficialEnemies(tables);
             // IMP-041B (RD-18 §6.13): 공식 전체 카탈로그는 보스 5종·패턴 5종·보스 효과 2종이 필수다 (승인 원본 행 적용, 수량 유지).
             Imp041bBossDataContractTests.ApplyOfficialBosses(tables);
+            // IMP-041C (RD-18 §6.14): 공식 전체 카탈로그는 인카운터 25종의 정확한 행이 필수다 (승인 원본 행 적용, 수량 유지).
+            Imp041cEncounterDataContractTests.ApplyOfficialEncounters(tables);
             return tables;
         }
 
@@ -697,11 +702,11 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual((15, 44), (alone.PendingExternalReferences.Count, alone.ResolvedInternalReferenceCount));
             var full = ValidateAll();
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
-            // IMP-041A: enemies.xlsx 적 내부 11 + 적 외부 해소 8 → 866, IMP-041B: bosses.xlsx 보스 내부 9 + 외부 해소 8 → 883
-            Assert.AreEqual((0, 836 + 7 + 4 + 11 + 8 + 9 + 8), (full.PendingExternalReferences.Count, full.ResolvedInternalReferenceCount));
+            // IMP-041A: enemies.xlsx 적 내부 11 + 적 외부 해소 8 → 866, IMP-041B: bosses.xlsx 보스 내부 9 + 외부 해소 8 → 883, IMP-041C: encounters.xlsx 원소 66 → 949
+            Assert.AreEqual((0, 836 + 7 + 4 + 11 + 8 + 9 + 8 + 66), (full.PendingExternalReferences.Count, full.ResolvedInternalReferenceCount));
             // F08: 공통 도메인(cards-common.xlsx, IMP-040E monsters-common.xlsx)이 없는 기존 staging 조합은 IMP-040D 결과(보류 CUR_001 1건, 해결 783)를 유지한다.
-            // IMP-041A·041B: 그 뒤에 추가된 enemies.xlsx·bosses.xlsx도 기존 조합에서 뺀다 (CUR_001 보류 추가).
-            var withoutCommon = AllSheets().Where(kv => kv.Key != CardsFile && kv.Key != "monsters-common.xlsx" && kv.Key != "enemies.xlsx" && kv.Key != "bosses.xlsx").Select(kv => ToDocument(kv.Key, kv.Value)).ToArray();
+            // IMP-041A·041B·041C: 그 뒤에 추가된 enemies.xlsx·bosses.xlsx·encounters.xlsx도 기존 조합에서 뺀다 (CUR_001 보류 추가).
+            var withoutCommon = AllSheets().Where(kv => kv.Key != CardsFile && kv.Key != "monsters-common.xlsx" && kv.Key != "enemies.xlsx" && kv.Key != "bosses.xlsx" && kv.Key != "encounters.xlsx").Select(kv => ToDocument(kv.Key, kv.Value)).ToArray();
             var pre = CatalogStagingValidator.Validate(withoutCommon, Imp039bEleCardDataContractTests.OfficialRegistry());
             Assert.IsTrue(pre.IsValid, Dump(pre.Errors));
             CollectionAssert.AreEqual(new[] { "CUR_001" }, pre.PendingExternalReferences.Select(p => p.TargetId).ToArray());

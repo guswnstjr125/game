@@ -168,17 +168,17 @@ class BossWorkbookContractTests(unittest.TestCase):
 
     def test_g14_full_15_files_566_rows_883_resolved_0_pending(self):
         all_paths = sorted(STAGING.glob("*.xlsx"))
-        self.assertEqual(len(all_paths), 15)
+        self.assertEqual(len(all_paths), 16)  # IMP-041C: encounters.xlsx 추가
         full = staging.validate_workbooks(all_paths)
         self.assertTrue(full["ok"], full["errors"])
-        self.assertEqual(sum(full["table_counts"].values()), 566)
+        self.assertEqual(sum(full["table_counts"].values()), 566 + 25)  # IMP-041C: EncounterDef 25
         c = full["table_counts"]
         self.assertEqual(
             (c["EnemyDef"], c["BossPatternDef"], c["EffectDef"], c["CardDef"], c["AllyMonsterDef"], c["PoolDef"]),
             (25, 5, 195, 182, 100, 16),
         )
         self.assertEqual(full["pending_external_references"], [])
-        self.assertEqual(full["resolved_internal_references"], 883)
+        self.assertEqual(full["resolved_internal_references"], 883 + 66)  # IMP-041C: 인카운터 원소 66 = 949
 
     def test_pm01_strict_numeric_and_bool_types_match_csharp(self):
         # 정상 정수 1 및 JSON 숫자 정규화 1.0 허용

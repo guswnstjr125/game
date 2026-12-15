@@ -193,15 +193,15 @@ class HolMonsterWorkbookContractTests(unittest.TestCase):
         self.assertEqual(by_owner, {"classes.xlsx": 19, "statuses-buffs.xlsx": 2})
 
         all_paths = sorted(STAGING.glob("*.xlsx"))
-        self.assertEqual(len(all_paths), 15)  # IMP-039E~041B 추가
+        self.assertEqual(len(all_paths), 16)  # IMP-039E~041C 추가
         full = staging.validate_workbooks(all_paths)
         self.assertTrue(full["ok"], full["errors"])
-        self.assertEqual(sum(full["table_counts"].values()), 467 + 50 + 11 + 26 + 12)  # IMP-040E: 11, IMP-041A: 26, IMP-041B: 12
+        self.assertEqual(sum(full["table_counts"].values()), 467 + 50 + 11 + 26 + 12 + 25)  # IMP-040E: 11, IMP-041A: 26, IMP-041B: 12, IMP-041C: 25
         self.assertEqual((full["table_counts"]["AllyMonsterDef"], full["table_counts"]["EffectDef"]), (93 + 7, 162 + 21 + 4 + 6 + 2))
         # IMP-039E: CUR_001 해소, 공통 몬스터 7건 보류 (783 + 1 + 44 + 8 = 836)
         # IMP-040E: 공통 몬스터 7건(G10·G11·G09·G25·G26·G12·G01) 해소 + 특성 참조 4건 → 보류 0, 836 + 7 + 4 = 847
         self.assertEqual(full["pending_external_references"], [])
-        self.assertEqual(full["resolved_internal_references"], 783 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8)  # IMP-041A: +11+8, IMP-041B: +9+8
+        self.assertEqual(full["resolved_internal_references"], 783 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66)  # IMP-041A: +11+8, IMP-041B: +9+8, IMP-041C: +66
 
 
 def _mon(mid, **changes):

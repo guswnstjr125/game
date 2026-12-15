@@ -561,6 +561,24 @@ namespace DarkLegion.Core
                 }
             }
 
+            // RD-18 §6.14 (IMP-041C FIX-01·03~05): 공식 EncounterDef 25종 — 자료형·편성 구조·생성 제한·정확값·미등록 거부(전체 카탈로그와 같은 판정)와
+            // enemyIds/queueEnemyIds 모든 원소의 EnemyDef 참조 3상태(발생 횟수 단위, 원소 위치 field). 적 종류·제한 교차 규칙은 대상 EnemyDef가 적재된 원소만 판정한다.
+            tableRowsById.TryGetValue(SchemaTableNames.EncounterDef, out var encounters);
+            if (encounters != null)
+            {
+                DataRow LoadedEnemy(string enemyId) => enemies != null && enemies.TryGetValue(enemyId, out var e) ? e.row : null;
+                foreach (var kv in encounters)
+                {
+                    EncounterDataSchema.ValidateEncounterRow(kv.Key, kv.Value.row, checkOfficial: true, LoadedEnemy, errors, out var enemyIds, out var queueIds);
+                    foreach (var (field, list) in new[] { ("enemyIds", enemyIds), ("queueEnemyIds", queueIds) })
+                        if (list != null)
+                            for (int i = 0; i < list.Count; i++)
+                                CheckReference(kv.Value.domain, SchemaTableNames.EncounterDef, kv.Key, $"{field}[{i}]", list[i], StaticContentKind.Enemy,
+                                    globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                    DataSchemaContentRules.ValidateEncounterContent(kv.Key, kv.Value.row, kv.Value.row.Str("kind"), errors);
+                }
+            }
+
             tableRowsById.TryGetValue(SchemaTableNames.AllyMonsterDef, out var loadedMonsters);
             string MonsterKind(string monsterId) =>
                 loadedMonsters != null && loadedMonsters.TryGetValue(monsterId, out var m) ? m.row.Str("kind") : null;
@@ -640,6 +658,10 @@ namespace DarkLegion.Core
                     enemies != null ? (ICollection<string>)enemies.Keys : Array.Empty<string>(),
                     bossPatterns != null ? (ICollection<string>)bossPatterns.Keys : Array.Empty<string>(),
                     effects != null ? (ICollection<string>)effects.Keys : Array.Empty<string>(), fullCatalog: false, errors);
+            // RD-18 §6.14 (IMP-041C FIX-05): 소유 도메인 encounters.xlsx가 적재되면 공식 인카운터 25종이 모두 있어야 한다 (미적재 staging은 강제하지 않는다).
+            if (seenDomainFiles.Contains(EncounterDataSchema.EncounterDomain))
+                EncounterDataSchema.ValidateOfficialPresence(
+                    encounters != null ? (ICollection<string>)encounters.Keys : Array.Empty<string>(), fullCatalog: false, errors);
             ValidateCardPoolPermissions(tableRowsById, errors);
             ValidateCurseCardIds(tableRowsById, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
 
@@ -657,6 +679,12 @@ namespace DarkLegion.Core
             // RD-18 §6.7 (IMP-040C FIX-03·06): 진화 경로 간 관계·Evolution 몬스터 카드 금지·활성화 경로·공유 키 결합
             MonsterTraitSchema.ValidateEvolutionRelations(RowsOf(SchemaTableNames.EvolutionPathDef), RowsOf(SchemaTableNames.AllyMonsterDef),
                 RowsOf(SchemaTableNames.CardDef), RowsOf(SchemaTableNames.EffectDef), errors);
+
+            // F89 / FIX-10A (IMP-041C FIX-02·PM-06): 배치 원본 encounters.xlsx가 적재되면 전체 카탈로그와 같은 AllAoE × 실제 배치 층 교차 검증을
+            // 적재된 EnemyDef·BossPatternDef(steps[*]·phase2 포함)에 수행한다. 미적재 부분 staging은 기존 PendingExternal 계약을 유지한다.
+            if (seenDomainFiles.Contains(EncounterDataSchema.EncounterDomain))
+                DataSchemaContentRules.ValidateAllAoEPlacementCrossCheck(
+                    RowsOf(SchemaTableNames.EnemyDef), RowsOf(SchemaTableNames.BossPatternDef), RowsOf(SchemaTableNames.EncounterDef), errors);
 
             // RD-18 §16.2·§6.11 (IMP-040E FIX-06·08): TrackedPendingExternal은 미적재 도메인 소유 참조만이다.
             // 소유 도메인이 함께 적재됐는데 대상 행이 없으면 InvalidReference다 (공식 행 삭제·ID 변조 우회 차단).
