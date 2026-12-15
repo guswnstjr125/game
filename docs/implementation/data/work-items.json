@@ -2414,6 +2414,110 @@
       "ready_check": "IMP-087"
     },
     {
+      "id": "IMP-088",
+      "title": "[IMP-088] 공식 카드 효과 실행 기반 및 단일·기본 복합 효과",
+      "milestone": "MS-05",
+      "type": "feature",
+      "areas": [
+        "card",
+        "battle",
+        "core"
+      ],
+      "priority": "P1",
+      "size": "L",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T03"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- RT88-01 공식 EffectDef 공통 해석기와 공식 CardDefinition 실행 인터페이스, 공통 대상 처리, 미지원 효과 거부.\n- RT88-02 단일 kind 효과와 희생 + 단일 kind 조합(IMP-082는 Composite만 받음).\n- RT88-03 F1 계열 해석과 DefAdd(`EFF.COM.G05`·`G19`·`EFF.BEA.SK04`), 시작 스킬 6종의 F1 해석기 제공(제품 연결은 IMP-044).\n- RT88-04 새 대상 범위(SelectedEvolvableAlly·AllEvolvableAllies·SelectedLivingAllyFusionResult·SelectedHealableAlly·SelectedAllyWithStatus).\n- RT88-05 `EFF.NEC.BLOOD_MARK` GrantDeathTrait 실행 규칙(기존 희생·사망·부여 특성·효과 수명 계약 재사용).\n- RT88-06 공식 저주 CUR_001~005 실행: OnDraw·ActualHandDrawOnly, 저장 복원 시 비재발동, CUR_005.\n- 주 구현 효과 47종(D 35 + C 12), RD-18 §6.17.",
+      "exclusions": "Composite F6~F9(IMP-082 완료), 클래스·공용 스킬 Composite F7 GK08·F11~F13·F16·F17·F19·F20·F22(IMP-089), 몬스터 특성(IMP-090·091), 보스 CUR_001 생성(IMP-087). 공식 전체 카탈로그 생성·제품 경로 연결·OfficialRequired 모드 전환·Unity 게이트(IMP-044), 공식 수치·스키마·Excel·JSON 데이터 변경, 신규 콘텐츠, 레거시 코드·데이터·테스트 삭제, 저장·복원·영속화(IMP-045A·047·049A), UI·아트·연출, 완료 Issue 재개, 미승인 공용 Core 아키텍처 전면 개편.",
+      "completion": "RT88-AC-01 공식 효과 해석·대상·실행 인터페이스 계약. RT88-AC-02 단일 kind 33종·F1 2종 실행과 실제 적용량. RT88-AC-03 희생 + 단일 kind 원자성(희생 실패 시 효과 0). RT88-AC-04 새 대상 범위 유효성·이탈 처리. RT88-AC-05 GrantDeathTrait 기록·사망 확정 뒤 해결·수명. RT88-AC-06 저주 5종 트리거 경계와 복원 비재발동. RT88-AC-07 시작 스킬 6종 F1 해석. RT88-AC-08 IMP-089·090·044 인수 인터페이스. Core UnityEngine/UnityEditor 비의존, 공식 ID 기반 실행, 미지원 효과 거부(fail-closed), 레거시 자동 대체 없음, 기존 레거시 회귀 통과(LegacyBotRegression 예외·OS 조건부 Skip 유지), 신규 SKIP 0, 결정성. 공식 전체 카탈로그 없이 CatalogStaging 행과 집중 fixture로 독립 검증. AC-01~12 충족, PR core·design CI 성공.",
+      "official_basis": "RP-06; RD-05; RD-07; RD-08; RD-10; RD-15 R3; RD-18 §6.1·§6.2·§6.4·§6.6·§6.8·§6.10·§6.17; IMP-038·039A~E 정적 계약; 재사용 근거 IMP-082 Composite·이벤트 순서, 기존 피해·상태·드로우·NextTurnCrystal·희생 세션·저주 실행 경로; IMP-044 CONTRACT-01·CONTRACT-02 사용자 A안 승인(2026-12-16) 및 PLAN-UPDATE-01; RD-18 §6.17 책임 추적표; PM-01~08; IP-05·IP-06.",
+      "ready_check": "IMP-088"
+    },
+    {
+      "id": "IMP-089",
+      "title": "[IMP-089] 공식 클래스·공용 스킬 복합 효과 런타임",
+      "milestone": "MS-05",
+      "type": "feature",
+      "areas": [
+        "card",
+        "battle",
+        "core"
+      ],
+      "priority": "P1",
+      "size": "L",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T03"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- RT89-01 Composite 단계별 실행과 단계별 대상 재검증, 대상 이탈 시 해당 단계만 생략.\n- RT89-02 F11(ELE·BEA·HOL·공용 17종)과 after 조건 Killed·Survived·Healed.\n- RT89-03 F12·F13(`EFF.ELE.GK05`·`GK06`), F16·F17(`EFF.BEA.GK01`·`GK03`·`GK06`·`GK04`).\n- RT89-04 `EFF.BEA.GK08` F7 예외(루트 한도 없음), 공식 카드 회수(버린 더미·덱 위).\n- RT89-05 진화 진행과 첫 진화 드로우, F19(`EFF.HOL.HK03`)·F20(`EFF.HOL.RK01`~`RK04`) 부활 후보 필터·onRevived, 다중 회복 대상과 실행 한도.\n- RT89-06 F22(`EFF.COM.G23`).\n- 주 구현 효과 30종(C 30), RD-18 §6.17.",
+      "exclusions": "공통 해석기·단일 kind·F1(IMP-088), Composite F6~F9(IMP-082 완료), 몬스터 특성(IMP-090·091). 공식 전체 카탈로그 생성·제품 경로 연결·OfficialRequired 모드 전환·Unity 게이트(IMP-044), 공식 수치·스키마·Excel·JSON 데이터 변경, 신규 콘텐츠, 레거시 코드·데이터·테스트 삭제, 저장·복원·영속화(IMP-045A·047·049A), UI·아트·연출, 완료 Issue 재개, 미승인 공용 Core 아키텍처 전면 개편.",
+      "completion": "RT89-AC-01 단계 순서·단계별 재검증. RT89-AC-02 F11 조건 분기. RT89-AC-03 F12·F13·F16·F17. RT89-AC-04 GK08 F7 예외·회수. RT89-AC-05 진화·첫 진화 드로우. RT89-AC-06 F19·F20 부활 후보·onRevived. RT89-AC-07 다중 회복·한도(OncePerEntity·OncePerStage·Round). RT89-AC-08 비용 지불 뒤 효과 0과 사전 거부 구분, 복합 효과 중복 실행 방지. Core UnityEngine/UnityEditor 비의존, 공식 ID 기반 실행, 미지원 효과 거부(fail-closed), 레거시 자동 대체 없음, 기존 레거시 회귀 통과(LegacyBotRegression 예외·OS 조건부 Skip 유지), 신규 SKIP 0, 결정성. 공식 전체 카탈로그 없이 CatalogStaging 행과 집중 fixture로 독립 검증. AC-01~12 충족, PR core·design CI 성공.",
+      "official_basis": "RP-06; RD-05; RD-07; RD-08; RD-09; RD-10; RD-18 §6.4·§6.6·§6.8·§6.10·§6.17; IMP-039B~E 정적 계약; 재사용 근거 IMP-082 F7 회수·F8 토큰·NextRoundEnd, EleFusion, EvolutionAction, ReviveAction, 회복, IMP-088 해석기; IMP-044 CONTRACT-01·CONTRACT-02 사용자 A안 승인(2026-12-16) 및 PLAN-UPDATE-01; RD-18 §6.17 책임 추적표; PM-01~08; IP-05·IP-06.",
+      "ready_check": "IMP-089"
+    },
+    {
+      "id": "IMP-090",
+      "title": "[IMP-090] 공식 몬스터 특성 실행 기반 및 전투 트리거",
+      "milestone": "MS-05",
+      "type": "feature",
+      "areas": [
+        "monster",
+        "battle",
+        "core"
+      ],
+      "priority": "P1",
+      "size": "L",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T03"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- RT90-01 공식 몬스터 특성 등록·실행 엔진과 특성 묶기 API(IMP-044가 AllyMonsterDef 변환 시 호출).\n- RT90-02 트리거: OnSummon·AfterDirectAttack·OnAttack·AfterDirectAttackReceived·OnDeath·OtherAllyDied·OnKill·PlayerTurnStart·SacrificeSucceeded·OtherAllySacrificed·FusionResultPlaced.\n- RT90-03 Round·entityCombat·originalCardCombat 한도 카운터.\n- RT90-04 ExtraAttack, F14·F15, Earliest* 대상 범위, 희생 소환 후속 효과.\n- RT90-05 NEC 17종(TK03 제외, NM06·NM07은 IMP-082 TK03 실행 형태 재사용)·ELE 24종·공용 4종.\n- 주 구현 효과 45종(C 43 + D 2), RD-18 §6.17.",
+      "exclusions": "`EFF.MON.NEC.TK03`(IMP-082 완료), BEA·HOL 특성과 진화·부활·회복 트리거(IMP-091), 몬스터 카드·AllyMonsterDef 정의 변환과 원소·도발 연결(IMP-044). 공식 전체 카탈로그 생성·제품 경로 연결·OfficialRequired 모드 전환·Unity 게이트(IMP-044), 공식 수치·스키마·Excel·JSON 데이터 변경, 신규 콘텐츠, 레거시 코드·데이터·테스트 삭제, 저장·복원·영속화(IMP-045A·047·049A), UI·아트·연출, 완료 Issue 재개, 미승인 공용 Core 아키텍처 전면 개편.",
+      "completion": "RT90-AC-01 특성 등록·묶기 API. RT90-AC-02 트리거 시점·순서. RT90-AC-03 개체·원본 카드·라운드 한도와 실제 성공 시 소비. RT90-AC-04 ExtraAttack·F14·F15. RT90-AC-05 토큰·융합 결과·원본 카드 구분. RT90-AC-06 연쇄 발동 방지. RT90-AC-07 레거시 MonsterEffects 회귀. RT90-AC-08 IMP-091·044 인수 인터페이스. Core UnityEngine/UnityEditor 비의존, 공식 ID 기반 실행, 미지원 효과 거부(fail-closed), 레거시 자동 대체 없음, 기존 레거시 회귀 통과(LegacyBotRegression 예외·OS 조건부 Skip 유지), 신규 SKIP 0, 결정성. 공식 전체 카탈로그 없이 CatalogStaging 행과 집중 fixture로 독립 검증. AC-01~12 충족, PR core·design CI 성공.",
+      "official_basis": "RP-06; RD-05; RD-06; RD-07; RD-08; RD-09; RD-10; RD-18 §6.3·§6.5·§6.11·§6.17; IMP-040A·040B·040E 정적 계약; 재사용 근거 IMP-082 OfficialAllyAttackTrait·토큰 생성, TriggerBus, DeathContract, 희생 세션, IMP-088 대상·효과 실행기; IMP-044 CONTRACT-01·CONTRACT-02 사용자 A안 승인(2026-12-16) 및 PLAN-UPDATE-01; RD-18 §6.17 책임 추적표; PM-01~08; IP-05·IP-06.",
+      "ready_check": "IMP-090"
+    },
+    {
+      "id": "IMP-091",
+      "title": "[IMP-091] 진화·부활·회복 연동 몬스터 특성",
+      "milestone": "MS-05",
+      "type": "feature",
+      "areas": [
+        "monster",
+        "battle",
+        "core"
+      ],
+      "priority": "P1",
+      "size": "L",
+      "test_types": [
+        "T01",
+        "T14",
+        "T02",
+        "T03"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "- RT91-01 진화·부활·회복 특성 트리거: OtherAllyEvolved·OnSelfRevived·OtherAllyRevived·OnSummonOrSelfRevived·OtherAllyActualHealed.\n- RT91-02 공유 한도 GROUP-01~04와 진화 전후 보존.\n- RT91-03 F18·F21, 첫 유효 발키리.\n- RT91-04 선택형·자동 회복 대상, 실제 회복량 0이면 한도 미소비.\n- RT91-05 BEA 18종·HOL 16종.\n- 주 구현 효과 34종(C 34), RD-18 §6.17.",
+      "exclusions": "특성 엔진·NEC·ELE·공용 특성(IMP-090), 스킬 Composite(IMP-089), EvolutionCatalog·EV·SEED 정의 연결(IMP-044). 공식 전체 카탈로그 생성·제품 경로 연결·OfficialRequired 모드 전환·Unity 게이트(IMP-044), 공식 수치·스키마·Excel·JSON 데이터 변경, 신규 콘텐츠, 레거시 코드·데이터·테스트 삭제, 저장·복원·영속화(IMP-045A·047·049A), UI·아트·연출, 완료 Issue 재개, 미승인 공용 Core 아키텍처 전면 개편.",
+      "completion": "RT91-AC-01 진화 트리거와 진화 전후 카운터. RT91-AC-02 부활은 새 개체, OnSummon과 부활 구분. RT91-AC-03 공유 한도 GROUP-01~04. RT91-AC-04 F18·F21과 복수 발키리. RT91-AC-05 회복 트리거와 회복량 0 미소비. RT91-AC-06 IMP-044 인수 인터페이스. Core UnityEngine/UnityEditor 비의존, 공식 ID 기반 실행, 미지원 효과 거부(fail-closed), 레거시 자동 대체 없음, 기존 레거시 회귀 통과(LegacyBotRegression 예외·OS 조건부 Skip 유지), 신규 SKIP 0, 결정성. 공식 전체 카탈로그 없이 CatalogStaging 행과 집중 fixture로 독립 검증. AC-01~12 충족, PR core·design CI 성공.",
+      "official_basis": "RP-06; RD-05; RD-08; RD-09; RD-10; RD-18 §6.7·§6.9·§6.17; IMP-040C·040D 정적 계약; 재사용 근거 IMP-090 특성 엔진, EvolutionAction, ReviveAction, 회복; IMP-044 CONTRACT-01·CONTRACT-02 사용자 A안 승인(2026-12-16) 및 PLAN-UPDATE-01; RD-18 §6.17 책임 추적표; PM-01~08; IP-05·IP-06.",
+      "ready_check": "IMP-091"
+    },
+    {
       "id": "IMP-044",
       "title": "[IMP-044] 전체 콘텐츠 데이터 통합",
       "milestone": "MS-05",
@@ -2423,7 +2527,7 @@
         "core"
       ],
       "priority": "P1",
-      "size": "M",
+      "size": "L",
       "test_types": [
         "T01",
         "T14",
@@ -2438,8 +2542,8 @@
       "product_issue": true,
       "scope": "- 전체 데이터 수량 및 참조 검사\n- Excel→JSON→Core 및 Unity 연결 검증\n- 반복 카드 조합 경고 검사",
       "exclusions": "미승인 밸런스·스키마·설계 변경, 신규 Core 기능 임의 구현, 아트/UI 제작, 레거시 데이터 일괄 복사. 불일치는 별도 보고.\n소비형 아이템 시스템 제외 준수 확인. 레거시 코드 삭제 결정은 별도 승인 대상이다.",
-      "completion": "카드182(몬스터90/스킬87/저주5), 아군100, 적25, 인카운터25, 유물12, 이벤트8, 융합7, 진화8, 노드 버프3; 16개 논리 테이블; SO426 보존; 잘못된 데이터 로드 거부; T7-40 반복 조합 경고. IMP-087 인수 계약(RD-18 §6.15, DR-11): IMP-087의 공식 Core 전투 진입점을 제품 데이터에 연결하고 공식 적25·인카운터25 연결, 보스5 실제 패턴 소비, 레거시 자동 대체 없음, Unity 연결과 기존 데이터 통합을 확인하며 IMP-087 전투 기능을 중복 구현하지 않는다. 승인 데이터와 ID·수치·효과·참조 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
-      "official_basis": "RP-06; RD-14~18, RD-21; RD-18; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.\nRP-06-F83 승인 추적 · 공식 콘텐츠 및 데이터 제외 범위.",
+      "completion": "카드182(몬스터90/스킬87/저주5), 아군100, 적25, 인카운터25, 유물12, 이벤트8, 융합7, 진화8, 노드 버프3; 16개 논리 테이블; SO426 보존; 잘못된 데이터 로드 거부; T7-40 반복 조합 경고. IMP-087 인수 계약(RD-18 §6.15, DR-11): IMP-087의 공식 Core 전투 진입점을 제품 데이터에 연결하고 공식 적25·인카운터25 연결, 보스5 실제 패턴 소비, 레거시 자동 대체 없음, Unity 연결과 기존 데이터 통합을 확인하며 IMP-087 전투 기능을 중복 구현하지 않는다. 공식 효과 런타임 인수 계약(RD-18 §6.17, IMP-044 CONTRACT-02): IMP-088~091이 구현한 효과 실행을 공식 전체 카탈로그·몬스터 카드 90종·AllyMonsterDef 변환과 제품 경로에 연결하고 EffectDef 195종 전체 effectIds 실행 경로, 미지원 효과·초기화 실패 시 공식 런 시작 차단(fail-closed), 레거시 자동 대체 없음, 부분 초기화 Registry 재사용 없음을 확인하며 IMP-088~091 효과 실행을 중복 구현하지 않는다. 승인 데이터와 ID·수치·효과·참조 일치. 필수 검증 통과 및 미검증 필수 항목 없음. 승인 후 PR 병합 및 병합 후 검증.",
+      "official_basis": "RP-06; RD-14~18, RD-21; RD-18; PM-01~08. 세부 절 및 정책 번호 Ready 전 대조.\nRP-06-F83 승인 추적 · 공식 콘텐츠 및 데이터 제외 범위.\nIMP-044 CONTRACT-01·02 사용자 A안 승인(2026-12-16): 공식 효과 런타임 IMP-088~091 선행 배정, Size M→L, RD-18 §6.17.",
       "ready_check": "IMP-044"
     },
     {
