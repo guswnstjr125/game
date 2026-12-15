@@ -116,7 +116,11 @@ IMP ID는 승인 계획의 고유 키다. 실제 생성 후 별도 등록 대응
 | IMP-085 | [IMP-085] PlayMode 테스트 계약 복구 | bug | ui/battle | P1 | S |
 | IMP-086 | [IMP-086] Unity Windows x64 빌드 환경 안정화 | bug | ui/data | P1 | M |
 | IMP-087 | [IMP-087] 공식 적·보스·인카운터 전투 런타임 연결 | feature | enemy/battle/core | P1 | L |
-| IMP-044 | [IMP-044] 전체 콘텐츠 데이터 통합 | test | data/core | P1 | M |
+| IMP-088 | [IMP-088] 공식 카드 효과 실행 기반 및 단일·기본 복합 효과 | feature | card/battle/core | P1 | L |
+| IMP-089 | [IMP-089] 공식 클래스·공용 스킬 복합 효과 런타임 | feature | card/battle/core | P1 | L |
+| IMP-090 | [IMP-090] 공식 몬스터 특성 실행 기반 및 전투 트리거 | feature | monster/battle/core | P1 | L |
+| IMP-091 | [IMP-091] 진화·부활·회복 연동 몬스터 특성 | feature | monster/battle/core | P1 | L |
+| IMP-044 | [IMP-044] 전체 콘텐츠 데이터 통합 | test | data/core | P1 | L |
 
 ## MS-06 작업 목록
 
