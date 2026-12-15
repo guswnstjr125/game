@@ -75,7 +75,11 @@ namespace DarkLegion.Tests.EditMode
             {
                 case string s: return Quote(s);
                 case bool b: return b ? "true" : "false";
+                case int i: return i.ToString(CultureInfo.InvariantCulture);
+                case long l: return l.ToString(CultureInfo.InvariantCulture);
                 case double d: return d == Math.Floor(d) ? ((long)d).ToString(CultureInfo.InvariantCulture) : d.ToString("R", CultureInfo.InvariantCulture);
+                case IReadOnlyDictionary<string, object> dict:
+                    return "{" + string.Join(", ", dict.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => Quote(kv.Key) + ": " + Value(kv.Value))) + "}";
                 case IEnumerable<object> list: return "[" + string.Join(", ", list.Select(Value)) + "]";
                 default: throw new ArgumentException("unsupported fixture value " + v);
             }
@@ -519,8 +523,9 @@ namespace DarkLegion.Tests.EditMode
             // 픽스처의 effectId 보유 행: 스킬 87 + 공식 저주 5 + 유물 12 + 노드 버프 3 + 보스 패턴 5 + 층 효과 1 (PM-FIX-02 RESUME-01: 공식 저주 effectId 5 추가로 108 → 113)
             // IMP-040E: 공식 공용 몬스터 특성 effectId 4 (G10·G11·G26·G12) 추가로 113 → 117
             // IMP-041A: 공식 적 효과 effectId 6 + 정예 L3 curseEffectId HandlerId 1 추가로 117 → 124
-            Assert.AreEqual(124, catalog.EffectLinks.Count);
-            CollectionAssert.AreEqual(new[] { "CreateBattleCurse" }, catalog.HandlerIds);
+            // IMP-041B: 레거시 BP.F1~F5(5) → 공식 BP.BOSS.B1~B5(중첩 effectId 3 + phase2EffectId 1 + handlerId 5 + phaseHandlerId 1 = 10) 교체로 124 → 129
+            Assert.AreEqual(129, catalog.EffectLinks.Count);
+            CollectionAssert.AreEqual(new[] { "BossPhase", "CreateBattleCurse", "Execute" }, catalog.HandlerIds);
         }
 
         [Test]
@@ -532,8 +537,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(EffectLinkKind.Handler, link.Kind);
             Assert.AreEqual("Sacrifice", link.TargetId);
             Assert.IsNull(link.EffectKind);
-            // IMP-041A: 공식 fixture의 정예 L3 curseEffectId가 CreateBattleCurse를 참조한다.
-            CollectionAssert.AreEqual(new[] { "CreateBattleCurse", "Sacrifice" }, catalog.HandlerIds);
+            // IMP-041A·041B: 공식 fixture의 L3(CreateBattleCurse) + 보스 패턴(BossPhase·CreateBattleCurse·Execute)
+            CollectionAssert.AreEqual(new[] { "BossPhase", "CreateBattleCurse", "Execute", "Sacrifice" }, catalog.HandlerIds);
         }
 
         [Test]
@@ -576,7 +581,7 @@ namespace DarkLegion.Tests.EditMode
             var binding = catalog.BindHandlers(Array.Empty<string>());
 
             Assert.IsFalse(binding.IsComplete);
-            CollectionAssert.AreEqual(new[] { "CreateBattleCurse", "Sacrifice" }, binding.Unregistered); // IMP-041A: L3 curseEffectId
+            CollectionAssert.AreEqual(new[] { "BossPhase", "CreateBattleCurse", "Execute", "Sacrifice" }, binding.Unregistered); // IMP-041A·041B
             Assert.Throws<InvalidOperationException>(() => binding.EnsureComplete());
         }
 
@@ -585,7 +590,7 @@ namespace DarkLegion.Tests.EditMode
         {
             var catalog = LoadValid(TablesWithSacrificeSkill());
 
-            var binding = catalog.BindHandlers(new[] { "Sacrifice", "CreateBattleCurse", "Teleport" }); // IMP-041A: L3 curseEffectId
+            var binding = catalog.BindHandlers(new[] { "BossPhase", "CreateBattleCurse", "Execute", "Sacrifice", "Teleport" }); // IMP-041A·041B
 
             Assert.IsFalse(binding.IsComplete);
             CollectionAssert.AreEqual(new[] { "Teleport" }, binding.Unapproved);
@@ -597,7 +602,7 @@ namespace DarkLegion.Tests.EditMode
         {
             var catalog = LoadValid(TablesWithSacrificeSkill());
 
-            var binding = catalog.BindHandlers(new[] { "Sacrifice", "CreateBattleCurse" }); // IMP-041A: L3 curseEffectId
+            var binding = catalog.BindHandlers(new[] { "BossPhase", "CreateBattleCurse", "Execute", "Sacrifice" }); // IMP-041A·041B
 
             Assert.IsTrue(binding.IsComplete);
             Assert.DoesNotThrow(() => binding.EnsureComplete());

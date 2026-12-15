@@ -109,6 +109,12 @@ namespace DarkLegion.Tests.EditMode
                 }
                 else if (section.StartsWith("## 2.", StringComparison.Ordinal))
                     registry[id] = line.Contains("토큰") ? StaticContentKind.Token : StaticContentKind.AllyMonster;
+                else if (section.StartsWith("## 3.", StringComparison.Ordinal))
+                    registry[id] = StaticContentKind.Enemy;
+                else if (section.StartsWith("### 3.1", StringComparison.Ordinal))
+                    registry[id] = StaticContentKind.Effect;
+                else if (section.StartsWith("### 3.2", StringComparison.Ordinal))
+                    registry[id] = id.StartsWith("BP.", StringComparison.Ordinal) ? StaticContentKind.BossPattern : StaticContentKind.Effect;
                 else if (section.StartsWith("## 6.", StringComparison.Ordinal))
                     registry[id] = id.StartsWith("FUS.", StringComparison.Ordinal) ? StaticContentKind.FusionRecipe : StaticContentKind.EvolutionPath;
                 else if (section.StartsWith("## 7.", StringComparison.Ordinal))

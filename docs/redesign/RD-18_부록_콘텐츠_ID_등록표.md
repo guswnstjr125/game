@@ -356,6 +356,20 @@ IMP-038의 복합 효과는 `EFF.NEC.BLOOD_MARK`, `EFF.ELE.IMBUE`, `EFF.BEA.SEED
 | `EFF.ENE.L2` | `RD16-L2` | 첫 공격 대상 아군 몬스터 Poison 1 |
 | `EFF.ENE.L4` | `RD16-L4` | 직접 공격 대상 Vulnerable 1. 성전 압박 `FD.CRUSADE_PRESSURE` |
 
+### 3.2 공식 보스 패턴 5종 및 보스 효과 2종 (IMP-041B)
+
+공식 보스 5종(`RD16-B1`~`RD16-B5`)의 1:1 `BossPatternDef` ID와 보스 전용 `EffectDef` 2종이다. 세부 스키마와 1~10단계 계약은 RD-18 §6.13이다.
+
+| 정식 ID | 종류 | 대상 보스 | 내용 |
+|---|---|---|---|
+| `BP.BOSS.B1` | `BossPattern` | `RD16-B1` | 1층 묘지 파수꾼 패턴 (`SinglePhase`, 5 소환 `RD16-N13`) |
+| `BP.BOSS.B2` | `BossPattern` | `RD16-B2` | 2층 독림의 어미 패턴 (`SinglePhase`, 1·3 `EFF.BOSS.B2_POISON`, 5 소환 `RD16-N21`) |
+| `BP.BOSS.B3` | `BossPattern` | `RD16-B3` | 3층 성소의 저주술사 패턴 (`SinglePhase`, 2·4 `CreateBattleCurse` `CUR_001`, 5 소환 `RD16-N31`) |
+| `BP.BOSS.B4` | `BossPattern` | `RD16-B4` | 4층 타락한 심판관 패턴 (`SinglePhase`, 3·6·9 `Execute`, 5 소환 `RD16-N42`) |
+| `BP.BOSS.B5` | `BossPattern` | `RD16-B5` | 5층 심연의 왕 패턴 (`TwoPhase` HP<=25 `BossPhase`, P1 4 `EFF.BOSS.B5_AOE`, 6 소환 `RD16-N51`, P2 광역 대체) |
+| `EFF.BOSS.B2_POISON` | `Effect` | `BP.BOSS.B2` | 직접 공격 대상 아군 몬스터 Poison 2 (`STATUS_POISON`, `OnOwnDirectAttack`, `AttackTargetMonster`) |
+| `EFF.BOSS.B5_AOE` | `Effect` | `BP.BOSS.B5` | 페이즈별 전체 광역 기본 피해 4 (`BossPhaseAoEAction`, `LivingAlliesAndPlayerInSpawnOrder`, `EnemyAreaDamageNoCounter`) |
+
 ## 4. 전투 편성 25종
 
 전장 순서는 왼쪽이 먼저다. 보스 전체 수는 추가 소환이 성공할 때의 수다. 빈 칸이면 성공 0이고 공격으로 바꾸지 않는다.

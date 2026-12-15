@@ -440,7 +440,7 @@ namespace DarkLegion.Core
             declaredFloor = 0;
             string actionClass = row.ContainsColumn("actionClass") ? AsNonEmptyString(row, "actionClass") : null;
             string rangeType = row.ContainsColumn("rangeType") ? AsNonEmptyString(row, "rangeType") : null;
-            if (!IsAllAoEAction(actionClass, rangeType)) return false;
+            if (!IsAllAoEAction(actionClass, rangeType) && !BossPatternDataSchema.HasAnyAllAoE(row)) return false;
             return TryPeekPositiveInt(row, "floor", out declaredFloor) && declaredFloor >= 1 && declaredFloor <= 5;
         }
 

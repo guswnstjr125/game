@@ -142,9 +142,10 @@ class CatalogStagingTests(unittest.TestCase):
         self.assertEqual(len(staging.DOMAIN_SPECS), 17)
         table_for_kind = {
             "Class": "ClassDef", "Card": "CardDef", "AllyMonster": "AllyMonsterDef", "Token": "AllyMonsterDef",
-            "Enemy": "EnemyDef", "Encounter": "EncounterDef", "Status": "StatusDef", "FloorEffect": "FloorEffectDef",
-            "Relic": "RelicDef", "Effect": "EffectDef", "FusionRecipe": "FusionRecipeDef", "EvolutionPath": "EvolutionPathDef",
-            "Pool": "PoolDef", "Event": "EventDef", "MapSlotTemplate": "MapSlotTemplate", "NodeBuff": "NodeBuffDef",
+            "Enemy": "EnemyDef", "BossPattern": "BossPatternDef", "Encounter": "EncounterDef", "Status": "StatusDef",
+            "FloorEffect": "FloorEffectDef", "Relic": "RelicDef", "Effect": "EffectDef", "FusionRecipe": "FusionRecipeDef",
+            "EvolutionPath": "EvolutionPathDef", "Pool": "PoolDef", "Event": "EventDef",
+            "MapSlotTemplate": "MapSlotTemplate", "NodeBuff": "NodeBuffDef",
         }
         for rec_id, kind in reg.items():
             tbl = table_for_kind[kind]
@@ -172,7 +173,7 @@ class CompositeEffectTests(unittest.TestCase):
         report = staging.validate_workbooks([workbook])
         self.assertTrue(report['ok'], report['errors'])
         self.assertEqual(len(report['pending_external_references']), 9)
-        self.assertEqual(len(staging.load_official_registry()), 548)
+        self.assertEqual(len(staging.load_official_registry()), 561)  # 548 + §3.1 EFF.ENE 6 + §3.2 BP.BOSS 5 + EFF.BOSS 2
 
     def test_start_skill_effects_match_rd15(self):
         workbook = ROOT / "DarkLegion" / "CatalogStaging" / "classes.xlsx"
