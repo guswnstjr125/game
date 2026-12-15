@@ -303,6 +303,18 @@ namespace DarkLegion.Core
                 AddToHand(card);
         }
 
+        /// <summary>
+        /// 버린 더미의 정확한 카드 인스턴스를 손패로 옮긴다 (새벽의 이장 F7, IMP-082 FIX-03). 손패 상한이면 옮기지 않고 false다.
+        /// <see cref="ReturnToHand"/>와 달리 넘침 이동·넘침 사건이 없고, 실제로 손패에 들어갔을 때만 true다.
+        /// </summary>
+        internal bool TryMoveDiscardToHand(RuntimeCard card)
+        {
+            if (card == null || card.OwnerDeck != this || card.Zone != CardZone.DiscardPile || !_discard.Contains(card) || !HasHandSpace)
+                return false;
+            Move(card, CardZone.Hand);
+            return card.Zone == CardZone.Hand && _hand.Contains(card);
+        }
+
         /// <summary>손패를 모두 버린 더미로. 버린 장 수를 돌려준다.</summary>
         public int DiscardHand()
         {

@@ -983,5 +983,53 @@ class Fix10EEffectIdsRoundtripTests(unittest.TestCase):
         self.assertIn("STALE", result.stdout)
 
 
+class Imp082CompositeExcelJsonCoreTests(unittest.TestCase):
+    """IMP-082 PM-FIX-01 FIX-02: 실제 staging Excel 17개 전체 → 공식 exporter(--catalog) → JSON → Core Composite F6~F9 왕복.
+    합친 임시 통합본은 테이블별 열 합집합·값 그대로이며 제품 Excel·JSON은 읽기만 한다. Core 쪽은 같은 C# 테스트가
+    DL_IMP082_TEST_EXPORT 폴더를 읽어 Excel 정의·실행 사건열과 대조한다 (환경 변수가 없으면 C# 문서 작성기로 같은 검증)."""
+
+    def test_official_exporter_output_runs_composite_core_roundtrip(self):
+        staging = REPO / "DarkLegion" / "CatalogStaging"
+        files = sorted(staging.glob("*.xlsx"))
+        self.assertEqual(len(files), 17, "공식 staging 파일 수")
+        tables = {}
+        for file in files:
+            source = openpyxl.load_workbook(file, read_only=True, data_only=True)
+            try:
+                for sheet in source.worksheets:
+                    header, rows = _sheet_rows(sheet)
+                    table = tables.setdefault(sheet.title, {"header": [], "rows": []})
+                    table["header"] += [key for key in header if key is not None and key not in table["header"]]
+                    table["rows"] += [{k: v for k, v in zip(header, row) if k is not None and v is not None} for row in rows]
+            finally:
+                source.close()
+        self.assertEqual(sum(len(t["rows"]) for t in tables.values()), 644, "공식 staging 행 수")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            book = openpyxl.Workbook()
+            book.remove(book.active)
+            for name, table in tables.items():
+                sheet = book.create_sheet(name)
+                sheet.append(table["header"])
+                for row in table["rows"]:
+                    sheet.append([row.get(key) for key in table["header"]])
+            book.save(root / "staging.xlsx")
+            exported = subprocess.run(
+                [sys.executable, str(EXPORTER), "--catalog", "--input", str(root / "staging.xlsx"), "--out", str(root / "json")],
+                capture_output=True, text=True, encoding="utf-8", timeout=180, env=ENV,
+            )
+            self.assertEqual(exported.returncode, 0, exported.stderr)
+            self.assertEqual(len(list((root / "json").glob("*.json"))), 16)
+            core = subprocess.run(
+                ["dotnet", "test", str(REPO / "tools" / "dotnet" / "DarkLegion.Core.Tests"), "--nologo",
+                 "--filter", "FullyQualifiedName~Imp082CompositeCoreRuntimeTests.ExcelToJsonToCore_RoundTrip_SameDefinitions",
+                 "--logger", "console;verbosity=normal"],
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600,
+                env=dict(ENV, DL_IMP082_TEST_EXPORT=str(root / "json")),
+            )
+            self.assertEqual(core.returncode, 0, core.stdout[-4000:] + core.stderr[-2000:])
+            self.assertIn("ExcelToJsonToCore_RoundTrip_SameDefinitions", core.stdout, "왕복 테스트가 실제로 실행됨")
+
+
 if __name__ == "__main__":
     unittest.main()

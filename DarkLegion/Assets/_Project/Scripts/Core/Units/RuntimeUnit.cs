@@ -394,6 +394,11 @@ namespace DarkLegion.Core
         public int GrowthStacks { get; set; }
         internal SlotPosition? LastDeathPosition { get; set; }
         public bool ArchangelRevivalUsed { get; internal set; }
+        /// <summary>공식 직접 공격 후 특성 (TK03 역병 해골, IMP-082 D-03). 공식 토큰 생성 때만 채운다.</summary>
+        internal OfficialAllyAttackTrait OfficialAttackTrait { get; set; }
+        /// <summary>그 특성의 개체별 라운드 성공 수와 그 라운드 (새 개체는 0부터, 라운드가 바뀌면 초기화).</summary>
+        internal int OfficialTraitRound { get; set; }
+        internal int OfficialTraitRoundSuccesses { get; set; }
 
         public RuntimeMonster(string unitId, string dataId, int maxHp, int attack, int defense, RuntimeCard sourceCard, bool isToken = false)
             : base(unitId, dataId, TeamType.Player, maxHp, attack, defense)

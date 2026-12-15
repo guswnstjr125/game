@@ -472,6 +472,9 @@ namespace DarkLegion.Core
 
         public static CardHandler For(string cardId) => cardId != null && Handlers.TryGetValue(cardId, out var h) ? h : null;
 
+        /// <summary>정의의 카드 동작. 공식 Composite 카드(IMP-082)는 정의가 가진 동작, 그 밖은 ID별 기존 동작.</summary>
+        public static CardHandler For(CardDefinition def) => def?.OfficialComposite?.Handler ?? For(def?.Id);
+
         internal static bool CanExecuteNormally(BattleContext ctx, RuntimeUnit target, int baseThreshold, int bonus = 0)
         {
             if (baseThreshold <= 0) return false;

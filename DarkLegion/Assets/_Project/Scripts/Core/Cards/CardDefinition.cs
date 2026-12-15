@@ -81,6 +81,11 @@ namespace DarkLegion.Core
         public bool DropBoss;
         /// <summary>`08` Cards_Upgrade 행이 있다 = 강화할 수 있는 카드 (D-75). 저주는 false.</summary>
         public bool HasUpgrade;
+        /// <summary>
+        /// 공식 Composite 카드 실행 정의 (IMP-082, `RD-18` §6.2 F6~F9). <see cref="OfficialCompositeCards"/>만 채운다.
+        /// null이면 기존 카드 동작(<see cref="CardEffects"/>)을 쓴다.
+        /// </summary>
+        public OfficialCompositeCard OfficialComposite { get; internal set; }
         internal bool RequiresMonsterEffectHandler;
         internal readonly Dictionary<string, double> MonsterEffectValues = new Dictionary<string, double>();
         public Dictionary<string, double> Params = new Dictionary<string, double>();
