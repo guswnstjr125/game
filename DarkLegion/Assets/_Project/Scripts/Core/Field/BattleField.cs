@@ -319,6 +319,7 @@ namespace DarkLegion.Core
         {
             if (enemy == null || enemy.IsBoss || enemy.IsDead) return false;
             if (context == null || context.IsSessionClosed || !context.Ids.IsActive) return false;
+            if (context.OfficialCombat?.Owns(enemy) == false) return false;
             if (ReferenceEquals(enemy, Boss) || PositionOf(enemy).HasValue) return false;
             if (enemy.EntityId.HasValue && enemy.EntityId.Value.SessionId.Equals(context.SessionId)) return false;
             if (context.IsInEnemyReserveQueue(enemy) || context.IsPendingWaveEnemy(enemy)) return false;
@@ -378,6 +379,7 @@ namespace DarkLegion.Core
             if (boss == null || !boss.IsBoss) return false;
             if (context == null || context.IsSessionClosed || !context.Ids.IsActive) return false;
             if (Boss != null) return false;
+            if (context.OfficialCombat?.Owns(boss) == false) return false;
             if (PositionOf(boss).HasValue) return false;
             if (boss.EntityId.HasValue) return false;
             context.Ids.RegisterUnit(boss, BattleEntityOrigin.BossSpawn, null);
@@ -445,6 +447,7 @@ namespace DarkLegion.Core
             if (unit is RuntimeEnemy e)
             {
                 if (!context.Enemies.Contains(e)) context.Enemies.Add(e);
+                context.OfficialCombat?.ApplyInitialStatus(e, context);
                 if (!e.IsBoss && Boss == null) context.RecordNonBossEnemySpawned();
             }
         }

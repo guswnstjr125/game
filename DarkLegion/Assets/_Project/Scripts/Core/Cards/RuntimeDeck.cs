@@ -350,6 +350,12 @@ namespace DarkLegion.Core
             return next;
         }
 
+        internal void AddGeneratedToDiscard(RuntimeCard card)
+        {
+            EnsureNewCard(card);
+            Adopt(card, CardZone.DiscardPile);
+        }
+
         internal void InsertAtRandomInDrawPile(RuntimeCard card)
         {
             EnsureNewCard(card);
