@@ -67,6 +67,7 @@ namespace DarkLegion.Core
 
         private const string NecClassId = "NEC";
         private const string AchievementFinalClear = PlayerProfileState.AchievementClearFloor5;
+        private const string AchievementFloorOneClear = PlayerProfileState.AchievementClearFloor1;
         /// <summary>공식 노드 ID의 최대 층 (5층 공식 런). 노드 번호는 <see cref="RunMap.NodesPerFloor"/>까지다.</summary>
         private const int MaxFloor = 5;
         /// <summary>MVP 지원 난이도 정의 ID (`RD-13` D01, A-03).</summary>
@@ -225,10 +226,11 @@ namespace DarkLegion.Core
                 if (!runIdOk) err.Add($"{where}.RunId is required");
                 bool ended = r.Outcome == RunOutcome.Victory || r.Outcome == RunOutcome.Defeat || r.Outcome == RunOutcome.Forfeit;
                 if (!ended) err.Add($"{where}.Outcome '{r.Outcome}' is not an ended outcome");
-                if (!TryParseNodeId(r.EndNodeId, out _, out int node))
+                if (!TryParseNodeId(r.EndNodeId, out int floor, out int node))
                     err.Add($"{where}.EndNodeId '{r.EndNodeId}' is not an official node id");
-                else if (r.Outcome == RunOutcome.Victory && node != RunMap.NodesPerFloor)
-                    err.Add($"{where}.EndNodeId '{r.EndNodeId}' is not a final node for a victory (RD-13 §4)");
+                else if (r.Outcome == RunOutcome.Victory && (floor != MaxFloor || node != RunMap.NodesPerFloor))
+                    // 공식 런 승리는 5층 최종 노드 정상 완료다 (RD-13 §4·T13-09). 패배·포기에는 적용하지 않는다.
+                    err.Add($"{where}.EndNodeId '{r.EndNodeId}' is not the official final node {RunState.NodeId(MaxFloor, RunMap.NodesPerFloor)} for a victory (RD-13 §4)");
                 if (runIdOk)
                 {
                     if (!keys.Add((r.RunId, r.Outcome, r.EndNodeId)))
@@ -292,6 +294,9 @@ namespace DarkLegion.Core
                 err.Add($"{AchievementFinalClear} is missing although a victory was settled");
             if (victories == 0 && achievements.Contains(AchievementFinalClear))
                 err.Add($"{AchievementFinalClear} is recorded without a settled victory");
+            // 정상 승리는 1층 정상 완료를 포함한다. 1층 업적은 승리 정산 또는 그 전의 패배·포기 정산 중 하나에서 이미 확정됐어야 한다 (PM-05, T13-27·30).
+            if (victories > 0 && !achievements.Contains(AchievementFloorOneClear))
+                err.Add($"{AchievementFloorOneClear} is missing although a victory was settled");
 
             // 종료 유형별 누계 (U13-5): 유형마다 그 유형의 영수증 수와 같다. 승리 수는 클리어 횟수 합과도 같다.
             if (dto.VictoryCount != victories) err.Add($"VictoryCount {dto.VictoryCount} != victory receipts {victories}");

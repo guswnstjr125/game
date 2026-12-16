@@ -416,6 +416,75 @@ namespace DarkLegion.Tests.EditMode
             AssertRejected(dto, F5); // 포기 영수증의 최종 클리어 업적
         }
 
+        [Test]
+        public void E05_VictoryReceipt_MustEndOnTheOfficialFinalNode_F5N9_Only()
+        {
+            // RD-13 §4·T13-09: 5층 최종 보스 정상 승리와 최종 노드 처리 완료가 공식 런 승리다 (IMP-045B FIX-01 CHECK-01).
+            var basis = RichDto();
+            foreach (var r in basis.Receipts.Where(x => x.Outcome == RunOutcome.Victory))
+                Assert.AreEqual("F5-N9", r.EndNodeId, "real official victories end on F5-N9");
+            Assert.IsTrue(OfficialProfileSave.Validate(basis, out var ok), string.Join(" | ", ok));
+
+            foreach (var node in new[] { "F1-N9", "F2-N9", "F3-N9", "F4-N9" })
+            {
+                var dto = Clone(basis);
+                ReceiptOf(dto, "RUN-045B-01").EndNodeId = node;
+                AssertRejected(dto, "EndNodeId");
+            }
+
+            // 정상 패배·포기 영수증에는 승리 전용 종료 노드 조건을 적용하지 않는다.
+            foreach (var node in new[] { "F1-N9", "F3-N9", "F4-N9", "F2-N4", "F5-N9" })
+            {
+                var dto = Clone(basis);
+                ReceiptOf(dto, "RUN-045B-02").EndNodeId = node; // 패배
+                ReceiptOf(dto, "RUN-045B-03").EndNodeId = node; // 포기
+                Assert.IsTrue(OfficialProfileSave.Validate(dto, out var errors), node + ": " + string.Join(" | ", errors));
+            }
+        }
+
+        [Test]
+        public void D06_SettledVictory_RequiresFloorOneAchievement_WhereverItWasFirstGranted()
+        {
+            // RD-13 §7 PM-05·T13-27·T13-30: 정상 승리는 1층 정상 완료를 포함하므로 ACH_CLEAR_F1이 반드시 있다 (CHECK-02).
+            var before = _rich.State;
+            string snapshot = Describe(before);
+            var dto = Clone(RichDto());
+            dto.AchievementIds.Remove(F1);
+            foreach (var r in dto.Receipts) r.NewAchievementIds.Remove(F1);
+            AssertRejected(dto, F1); // 영수증·업적끼리는 일치해도 승리와 모순
+            Assert.IsFalse(OfficialProfileSave.TryRestore(dto, out var none, out _));
+            Assert.IsNull(none, "no new profile and no auto-granted achievement");
+            Assert.IsFalse(dto.AchievementIds.Contains(F1), "input is not corrected");
+            Assert.AreSame(before, _rich.State);
+            Assert.AreEqual(snapshot, Describe(_rich.State));
+
+            // 정상: 승리와 1층·최종 업적이 같은 영수증에서 확정된 프로필
+            var rich = OfficialProfileSave.Restore(OfficialProfileSave.FromJson(OfficialProfileSave.ToJson(RichDto())));
+            Assert.IsTrue(rich.HasAchievement(F1) && rich.HasAchievement(F5));
+
+            // 정상: 승리 전에 1층 정상 완료 후 패배로 F1을 먼저 얻은 프로필 (승리 영수증에는 F5만)
+            var early = PlayerProfile.New();
+            var lost = Start(early, "NEC", "RUN-045B-D06-DEF");
+            CompleteNodes(lost, RunMap.NodesPerFloor);
+            lost.RecordEmptyDeckDefeat("SHOP:F2-N1:REMOVE");
+            CollectionAssert.AreEqual(new[] { F1 }, Settle(early, lost).NewAchievementIds.ToArray());
+            CollectionAssert.AreEqual(new[] { F5 }, Settle(early, Win(early, "NEC", "RUN-045B-D06-WIN")).NewAchievementIds.ToArray());
+            var earlyDto = OfficialProfileSave.Capture(early.State);
+            var earlyRestored = OfficialProfileSave.Restore(OfficialProfileSave.FromJson(OfficialProfileSave.ToJson(earlyDto)));
+            Assert.AreEqual(Describe(early.State), Describe(earlyRestored));
+
+            // 정상: 승리 없이 1층 정상 완료 후 포기로 얻은 F1
+            var quitter = PlayerProfile.New();
+            var quit = Start(quitter, "NEC", "RUN-045B-D06-QUIT");
+            CompleteNodes(quit, RunMap.NodesPerFloor + 2);
+            RunFlow.Forfeit(quit);
+            CollectionAssert.AreEqual(new[] { F1 }, Settle(quitter, quit).NewAchievementIds.ToArray());
+            var quitRestored = OfficialProfileSave.Restore(OfficialProfileSave.FromJson(OfficialProfileSave.ToJson(OfficialProfileSave.Capture(quitter.State))));
+            Assert.AreEqual(Describe(quitter.State), Describe(quitRestored));
+            Assert.AreEqual(0, quitRestored.VictoryCount);
+            Assert.IsFalse(quitRestored.HasAchievement(F5));
+        }
+
         // ========== F. 종료 유형별 통계 (RD-13 §7 U13-5, FIX-04) ==========
 
         [Test]
