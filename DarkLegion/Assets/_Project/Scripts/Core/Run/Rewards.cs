@@ -54,8 +54,10 @@ namespace DarkLegion.Core
         }
 
         private static bool CanResolve(CardDefinition card) =>
-            CardEffects.For(card.Id) != null || (card.Type == CardType.Monster
-                && (!card.RequiresMonsterEffectHandler || MonsterEffects.Handles(card.Id)));
+            CardEffects.For(card) != null
+            || card.IsFusionCard
+            || (card.Type == CardType.Monster
+                && (card.OfficialMonsterTraits != null || !card.RequiresMonsterEffectHandler || MonsterEffects.Handles(card.Id)));
 
         public static List<CardDefinition> Candidates(CardCatalog cards, int floor, string startClass, NodeKind kind, bool stage1)
         {

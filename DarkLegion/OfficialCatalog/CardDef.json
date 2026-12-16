@@ -1,0 +1,1516 @@
+{
+  "rows": [
+    {
+      "classId": "CUR",
+      "cost": 1,
+      "displayName": "허무",
+      "effectId": "EFF.CUR_001",
+      "exhaust": true,
+      "id": "CUR_001",
+      "kind": "Curse"
+    },
+    {
+      "classId": "CUR",
+      "cost": 0,
+      "displayName": "저주의 낙인",
+      "effectId": "EFF.CUR_002",
+      "ethereal": true,
+      "id": "CUR_002",
+      "kind": "Curse"
+    },
+    {
+      "classId": "CUR",
+      "cost": 2,
+      "displayName": "타락한 의지",
+      "effectId": "EFF.CUR_003",
+      "exhaust": true,
+      "id": "CUR_003",
+      "kind": "Curse"
+    },
+    {
+      "classId": "CUR",
+      "cost": 0,
+      "displayName": "피의 대가",
+      "effectId": "EFF.CUR_004",
+      "ethereal": true,
+      "id": "CUR_004",
+      "kind": "Curse"
+    },
+    {
+      "classId": "CUR",
+      "cost": 1,
+      "displayName": "망각",
+      "effectId": "EFF.CUR_005",
+      "exhaust": true,
+      "id": "CUR_005",
+      "kind": "Curse"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 1,
+      "displayName": "성장 촉진",
+      "effectId": "EFF.BEA.GK01",
+      "exhaust": true,
+      "id": "RD15_C_BEA_GK01",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 1,
+      "displayName": "진화 보호",
+      "effectId": "EFF.BEA.GK02",
+      "id": "RD15_C_BEA_GK02",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 2,
+      "displayName": "야생 각성",
+      "effectId": "EFF.BEA.GK03",
+      "id": "RD15_C_BEA_GK03",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 1,
+      "displayName": "성장의 울림",
+      "effectId": "EFF.BEA.GK04",
+      "id": "RD15_C_BEA_GK04",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 2,
+      "displayName": "무리의 보호",
+      "effectId": "EFF.BEA.GK05",
+      "id": "RD15_C_BEA_GK05",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 2,
+      "displayName": "진화의 발톱",
+      "effectId": "EFF.BEA.GK06",
+      "id": "RD15_C_BEA_GK06",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 1,
+      "displayName": "성장 전승",
+      "effectId": "EFF.BEA.GK07",
+      "id": "RD15_C_BEA_GK07",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 1,
+      "displayName": "야생의 집결",
+      "effectId": "EFF.BEA.GK08",
+      "exhaust": true,
+      "id": "RD15_C_BEA_GK08",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 1,
+      "displayName": "야생 승냥이",
+      "id": "RD15_C_BEA_NM01",
+      "kind": "Monster",
+      "monsterId": "RD15_M_BEA_NM01"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 1,
+      "displayName": "사냥개",
+      "id": "RD15_C_BEA_NM02",
+      "kind": "Monster",
+      "monsterId": "RD15_M_BEA_NM02"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 2,
+      "displayName": "뿔소",
+      "id": "RD15_C_BEA_NM03",
+      "kind": "Monster",
+      "monsterId": "RD15_M_BEA_NM03"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 2,
+      "displayName": "광폭한 곰",
+      "id": "RD15_C_BEA_NM04",
+      "kind": "Monster",
+      "monsterId": "RD15_M_BEA_NM04"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 1,
+      "displayName": "독뱀",
+      "id": "RD15_C_BEA_NM05",
+      "kind": "Monster",
+      "monsterId": "RD15_M_BEA_NM05"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 1,
+      "displayName": "가시 멧돼지",
+      "id": "RD15_C_BEA_NM06",
+      "kind": "Monster",
+      "monsterId": "RD15_M_BEA_NM06"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 1,
+      "displayName": "핏빛 박쥐",
+      "id": "RD15_C_BEA_NM07",
+      "kind": "Monster",
+      "monsterId": "RD15_M_BEA_NM07"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 2,
+      "displayName": "철갑 멧돼지",
+      "id": "RD15_C_BEA_NM08",
+      "kind": "Monster",
+      "monsterId": "RD15_M_BEA_NM08"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 2,
+      "displayName": "추적자",
+      "id": "RD15_C_BEA_NM09",
+      "kind": "Monster",
+      "monsterId": "RD15_M_BEA_NM09"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 2,
+      "displayName": "숲 늑대",
+      "id": "RD15_C_BEA_NM10",
+      "kind": "Monster",
+      "monsterId": "RD15_M_BEA_NM10"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 3,
+      "displayName": "붉은 늑대",
+      "id": "RD15_C_BEA_NM11",
+      "kind": "Monster",
+      "monsterId": "RD15_M_BEA_NM11"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 2,
+      "displayName": "거대 거미",
+      "id": "RD15_C_BEA_NM12",
+      "kind": "Monster",
+      "monsterId": "RD15_M_BEA_NM12"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 2,
+      "displayName": "검치호",
+      "id": "RD15_C_BEA_NM13",
+      "kind": "Monster",
+      "monsterId": "RD15_M_BEA_NM13"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 2,
+      "displayName": "무리 우두머리",
+      "id": "RD15_C_BEA_NM14",
+      "kind": "Monster",
+      "monsterId": "RD15_M_BEA_NM14"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 2,
+      "displayName": "야생 수호자",
+      "id": "RD15_C_BEA_NM15",
+      "kind": "Monster",
+      "monsterId": "RD15_M_BEA_NM15"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 1,
+      "displayName": "물어뜯기",
+      "effectId": "EFF.BEA.SK01",
+      "id": "RD15_C_BEA_SK01",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 1,
+      "displayName": "야성의 감각",
+      "effectId": "EFF.BEA.SK02",
+      "id": "RD15_C_BEA_SK02",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 2,
+      "displayName": "야수의 포효",
+      "effectId": "EFF.BEA.SK03",
+      "id": "RD15_C_BEA_SK03",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 1,
+      "displayName": "사냥 본능",
+      "effectId": "EFF.BEA.SK04",
+      "id": "RD15_C_BEA_SK04",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 1,
+      "displayName": "가죽 강화",
+      "effectId": "EFF.BEA.SK05",
+      "id": "RD15_C_BEA_SK05",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 1,
+      "displayName": "독니 공격",
+      "effectId": "EFF.BEA.SK06",
+      "id": "RD15_C_BEA_SK06",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 2,
+      "displayName": "무리의 돌진",
+      "effectId": "EFF.BEA.SK07",
+      "id": "RD15_C_BEA_SK07",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 1,
+      "displayName": "생존 본능",
+      "effectId": "EFF.BEA.SK08",
+      "id": "RD15_C_BEA_SK08",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 1,
+      "displayName": "어린 늑대",
+      "id": "RD15_C_BEA_SM01",
+      "kind": "Monster",
+      "monsterId": "RD15_M_BEA_SM01"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 1,
+      "displayName": "성장의 씨앗",
+      "effectId": "EFF.BEA.SEED",
+      "id": "RD15_C_BEA_SS01",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 3,
+      "displayName": "숲의 군주",
+      "id": "RD15_C_BEA_TP01",
+      "kind": "Monster",
+      "monsterId": "RD15_M_BEA_TP01"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 3,
+      "displayName": "베히모스",
+      "id": "RD15_C_BEA_TP02",
+      "kind": "Monster",
+      "monsterId": "RD15_M_BEA_TP02"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 3,
+      "displayName": "원초의 야수",
+      "id": "RD15_C_BEA_TP03",
+      "kind": "Monster",
+      "monsterId": "RD15_M_BEA_TP03"
+    },
+    {
+      "classId": "COM",
+      "cost": 1,
+      "displayName": "견제",
+      "effectId": "EFF.DAMAGE.BASE3",
+      "id": "RD15_C_COM_SS01",
+      "kind": "Skill"
+    },
+    {
+      "classId": "COM",
+      "cost": 1,
+      "displayName": "엄폐",
+      "effectId": "EFF.SHIELD.ALLY4",
+      "id": "RD15_C_COM_SS02",
+      "kind": "Skill"
+    },
+    {
+      "classId": "COM",
+      "cost": 1,
+      "displayName": "전투 강화",
+      "effectId": "EFF.ATK.ROUND1",
+      "id": "RD15_C_COM_SS03",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 2,
+      "displayName": "마그마 정령",
+      "id": "RD15_C_ELE_FS01",
+      "kind": "Monster",
+      "monsterId": "RD15_M_ELE_FS01"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 3,
+      "displayName": "불티 수호자",
+      "id": "RD15_C_ELE_FS02",
+      "kind": "Monster",
+      "monsterId": "RD15_M_ELE_FS02"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 2,
+      "displayName": "잿불 도깨비장",
+      "id": "RD15_C_ELE_FS03",
+      "kind": "Monster",
+      "monsterId": "RD15_M_ELE_FS03"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 2,
+      "displayName": "용암 비늘",
+      "id": "RD15_C_ELE_FS04",
+      "kind": "Monster",
+      "monsterId": "RD15_M_ELE_FS04"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 3,
+      "displayName": "석영 용광로",
+      "id": "RD15_C_ELE_FS05",
+      "kind": "Monster",
+      "monsterId": "RD15_M_ELE_FS05"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 2,
+      "displayName": "유리 용병",
+      "id": "RD15_C_ELE_FS06",
+      "kind": "Monster",
+      "monsterId": "RD15_M_ELE_FS06"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 3,
+      "displayName": "분출하는 화령",
+      "id": "RD15_C_ELE_FS07",
+      "kind": "Monster",
+      "monsterId": "RD15_M_ELE_FS07"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 1,
+      "displayName": "잿불 접합",
+      "effectId": "EFF.ELE.GK01",
+      "id": "RD15_C_ELE_GK01",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 1,
+      "displayName": "광물 접합",
+      "effectId": "EFF.ELE.GK02",
+      "id": "RD15_C_ELE_GK02",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 1,
+      "displayName": "열압 병합",
+      "effectId": "EFF.ELE.GK03",
+      "id": "RD15_C_ELE_GK03",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 2,
+      "displayName": "용광로 휴대구",
+      "effectId": "EFF.ELE.GK04",
+      "exhaust": true,
+      "id": "RD15_C_ELE_GK04",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 1,
+      "displayName": "접합 예비재",
+      "effectId": "EFF.ELE.GK05",
+      "exhaust": true,
+      "id": "RD15_C_ELE_GK05",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 1,
+      "displayName": "재료 탐색",
+      "effectId": "EFF.ELE.GK06",
+      "exhaust": true,
+      "id": "RD15_C_ELE_GK06",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 1,
+      "displayName": "마그마 피막",
+      "effectId": "EFF.ELE.GK07",
+      "id": "RD15_C_ELE_GK07",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 2,
+      "displayName": "열용량 방출",
+      "effectId": "EFF.ELE.GK08",
+      "id": "RD15_C_ELE_GK08",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 1,
+      "displayName": "잿빛 도깨비",
+      "id": "RD15_C_ELE_NM01",
+      "kind": "Monster",
+      "monsterId": "RD15_M_ELE_NM01"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 1,
+      "displayName": "연기 정찰자",
+      "id": "RD15_C_ELE_NM02",
+      "kind": "Monster",
+      "monsterId": "RD15_M_ELE_NM02"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 2,
+      "displayName": "석영 방패병",
+      "id": "RD15_C_ELE_NM03",
+      "kind": "Monster",
+      "monsterId": "RD15_M_ELE_NM03"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 2,
+      "displayName": "하급 땅의 정령",
+      "id": "RD15_C_ELE_NM04",
+      "kind": "Monster",
+      "monsterId": "RD15_M_ELE_NM04"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 2,
+      "displayName": "하급 불의 정령",
+      "id": "RD15_C_ELE_NM05",
+      "kind": "Monster",
+      "monsterId": "RD15_M_ELE_NM05"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 2,
+      "displayName": "하급 물의 정령",
+      "id": "RD15_C_ELE_NM06",
+      "kind": "Monster",
+      "monsterId": "RD15_M_ELE_NM06"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 2,
+      "displayName": "하급 바람의 정령",
+      "id": "RD15_C_ELE_NM07",
+      "kind": "Monster",
+      "monsterId": "RD15_M_ELE_NM07"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 1,
+      "displayName": "불꽃 박쥐",
+      "id": "RD15_C_ELE_NM08",
+      "kind": "Monster",
+      "monsterId": "RD15_M_ELE_NM08"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 1,
+      "displayName": "용암 슬라임",
+      "id": "RD15_C_ELE_NM09",
+      "kind": "Monster",
+      "monsterId": "RD15_M_ELE_NM09"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 1,
+      "displayName": "불꽃 정령",
+      "id": "RD15_C_ELE_NM10",
+      "kind": "Monster",
+      "monsterId": "RD15_M_ELE_NM10"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 1,
+      "displayName": "화염 도마뱀",
+      "id": "RD15_C_ELE_NM11",
+      "kind": "Monster",
+      "monsterId": "RD15_M_ELE_NM11"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 1,
+      "displayName": "불꽃 유리공",
+      "id": "RD15_C_ELE_NM12",
+      "kind": "Monster",
+      "monsterId": "RD15_M_ELE_NM12"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 2,
+      "displayName": "화염술사",
+      "id": "RD15_C_ELE_NM13",
+      "kind": "Monster",
+      "monsterId": "RD15_M_ELE_NM13"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 2,
+      "displayName": "화덕 경비병",
+      "id": "RD15_C_ELE_NM14",
+      "kind": "Monster",
+      "monsterId": "RD15_M_ELE_NM14"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 2,
+      "displayName": "열류 조율자",
+      "id": "RD15_C_ELE_NM15",
+      "kind": "Monster",
+      "monsterId": "RD15_M_ELE_NM15"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 1,
+      "displayName": "점화",
+      "effectId": "EFF.ELE.SK01",
+      "id": "RD15_C_ELE_SK01",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 1,
+      "displayName": "화염 장벽",
+      "effectId": "EFF.ELE.SK02",
+      "id": "RD15_C_ELE_SK02",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 1,
+      "displayName": "열기 흡수",
+      "effectId": "EFF.ELE.SK03",
+      "id": "RD15_C_ELE_SK03",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 1,
+      "displayName": "폭발적 성장",
+      "effectId": "EFF.ELE.SK04",
+      "id": "RD15_C_ELE_SK04",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 2,
+      "displayName": "연쇄 폭발",
+      "effectId": "EFF.ELE.SK05",
+      "id": "RD15_C_ELE_SK05",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 2,
+      "displayName": "화염 폭풍",
+      "effectId": "EFF.ELE.SK06",
+      "id": "RD15_C_ELE_SK06",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 1,
+      "displayName": "열막 제거",
+      "effectId": "EFF.ELE.SK07",
+      "id": "RD15_C_ELE_SK07",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 1,
+      "displayName": "가마 수습",
+      "effectId": "EFF.ELE.SK08",
+      "id": "RD15_C_ELE_SK08",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 1,
+      "displayName": "최하급 원소 정령",
+      "id": "RD15_C_ELE_SM01",
+      "kind": "Monster",
+      "monsterId": "RD15_M_ELE_SM01"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 1,
+      "displayName": "원소 부여",
+      "effectId": "EFF.ELE.IMBUE",
+      "id": "RD15_C_ELE_SS01",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 3,
+      "displayName": "지옥불 드래곤",
+      "id": "RD15_C_ELE_TP01",
+      "kind": "Monster",
+      "monsterId": "RD15_M_ELE_TP01"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 3,
+      "displayName": "용암 거수",
+      "id": "RD15_C_ELE_TP02",
+      "kind": "Monster",
+      "monsterId": "RD15_M_ELE_TP02"
+    },
+    {
+      "classId": "CLASS.ELE",
+      "cost": 3,
+      "displayName": "흑요석 골렘",
+      "id": "RD15_C_ELE_TP03",
+      "kind": "Monster",
+      "monsterId": "RD15_M_ELE_TP03"
+    },
+    {
+      "classId": "COM",
+      "cost": 3,
+      "displayName": "중갑 수비병",
+      "id": "RD15_C_G01",
+      "kind": "Monster",
+      "monsterId": "RD15_M_G01"
+    },
+    {
+      "classId": "COM",
+      "cost": 2,
+      "displayName": "정밀 사격",
+      "effectId": "EFF.COM.G02",
+      "id": "RD15_C_G02",
+      "kind": "Skill"
+    },
+    {
+      "classId": "COM",
+      "cost": 2,
+      "displayName": "파편탄",
+      "effectId": "EFF.COM.G03",
+      "id": "RD15_C_G03",
+      "kind": "Skill"
+    },
+    {
+      "classId": "COM",
+      "cost": 2,
+      "displayName": "방진",
+      "effectId": "EFF.COM.G04",
+      "id": "RD15_C_G04",
+      "kind": "Skill"
+    },
+    {
+      "classId": "COM",
+      "cost": 2,
+      "displayName": "전열 정비",
+      "effectId": "EFF.COM.G05",
+      "id": "RD15_C_G05",
+      "kind": "Skill"
+    },
+    {
+      "classId": "COM",
+      "cost": 1,
+      "displayName": "응급 해독",
+      "effectId": "EFF.COM.G06",
+      "id": "RD15_C_G06",
+      "kind": "Skill"
+    },
+    {
+      "classId": "COM",
+      "cost": 2,
+      "displayName": "재배치",
+      "effectId": "EFF.COM.G07",
+      "id": "RD15_C_G07",
+      "kind": "Skill"
+    },
+    {
+      "classId": "COM",
+      "cost": 1,
+      "displayName": "예비 자원",
+      "effectId": "EFF.COM.G08",
+      "exhaust": true,
+      "id": "RD15_C_G08",
+      "kind": "Skill"
+    },
+    {
+      "classId": "COM",
+      "cost": 2,
+      "displayName": "전선 방벽병",
+      "id": "RD15_C_G09",
+      "kind": "Monster",
+      "monsterId": "RD15_M_G09"
+    },
+    {
+      "classId": "COM",
+      "cost": 1,
+      "displayName": "예비 교대병",
+      "id": "RD15_C_G10",
+      "kind": "Monster",
+      "monsterId": "RD15_M_G10"
+    },
+    {
+      "classId": "COM",
+      "cost": 2,
+      "displayName": "쇠뇌 지원병",
+      "id": "RD15_C_G11",
+      "kind": "Monster",
+      "monsterId": "RD15_M_G11"
+    },
+    {
+      "classId": "COM",
+      "cost": 3,
+      "displayName": "포대 운반병",
+      "id": "RD15_C_G12",
+      "kind": "Monster",
+      "monsterId": "RD15_M_G12"
+    },
+    {
+      "classId": "COM",
+      "cost": 1,
+      "displayName": "불씨 조명",
+      "effectId": "EFF.COM.G13",
+      "id": "RD15_C_G13",
+      "kind": "Skill"
+    },
+    {
+      "classId": "COM",
+      "cost": 1,
+      "displayName": "화상 진정",
+      "effectId": "EFF.COM.G14",
+      "id": "RD15_C_G14",
+      "kind": "Skill"
+    },
+    {
+      "classId": "COM",
+      "cost": 2,
+      "displayName": "박자 끊기",
+      "effectId": "EFF.COM.G15",
+      "id": "RD15_C_G15",
+      "kind": "Skill"
+    },
+    {
+      "classId": "COM",
+      "cost": 1,
+      "displayName": "근력 저하",
+      "effectId": "EFF.COM.G16",
+      "id": "RD15_C_G16",
+      "kind": "Skill"
+    },
+    {
+      "classId": "COM",
+      "cost": 1,
+      "displayName": "급소 표시",
+      "effectId": "EFF.COM.G17",
+      "id": "RD15_C_G17",
+      "kind": "Skill"
+    },
+    {
+      "classId": "COM",
+      "cost": 2,
+      "displayName": "비상 엄호",
+      "effectId": "EFF.COM.G18",
+      "id": "RD15_C_G18",
+      "kind": "Skill"
+    },
+    {
+      "classId": "COM",
+      "cost": 1,
+      "displayName": "방어 태세",
+      "effectId": "EFF.COM.G19",
+      "id": "RD15_C_G19",
+      "kind": "Skill"
+    },
+    {
+      "classId": "COM",
+      "cost": 1,
+      "displayName": "보급 선별",
+      "effectId": "EFF.COM.G22",
+      "id": "RD15_C_G22",
+      "kind": "Skill"
+    },
+    {
+      "classId": "COM",
+      "cost": 2,
+      "displayName": "예비 패 회수",
+      "effectId": "EFF.COM.G23",
+      "exhaust": true,
+      "id": "RD15_C_G23",
+      "kind": "Skill"
+    },
+    {
+      "classId": "COM",
+      "cost": 2,
+      "displayName": "중열 보병",
+      "id": "RD15_C_G25",
+      "kind": "Monster",
+      "monsterId": "RD15_M_G25"
+    },
+    {
+      "classId": "COM",
+      "cost": 2,
+      "displayName": "전열 호위병",
+      "id": "RD15_C_G26",
+      "kind": "Monster",
+      "monsterId": "RD15_M_G26"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 1,
+      "displayName": "응급 축도",
+      "effectId": "EFF.HOL.HK01",
+      "id": "RD15_C_HOL_HK01",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 2,
+      "displayName": "봉합의 성언",
+      "effectId": "EFF.HOL.HK02",
+      "id": "RD15_C_HOL_HK02",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 2,
+      "displayName": "나누는 은총",
+      "effectId": "EFF.HOL.HK03",
+      "id": "RD15_C_HOL_HK03",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 2,
+      "displayName": "상흔의 준비",
+      "effectId": "EFF.HOL.HK04",
+      "id": "RD15_C_HOL_HK04",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 1,
+      "displayName": "이단 심판관",
+      "id": "RD15_C_HOL_NM01",
+      "kind": "Monster",
+      "monsterId": "RD15_M_HOL_NM01"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 1,
+      "displayName": "철퇴병",
+      "id": "RD15_C_HOL_NM02",
+      "kind": "Monster",
+      "monsterId": "RD15_M_HOL_NM02"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 2,
+      "displayName": "고위 심판관",
+      "id": "RD15_C_HOL_NM03",
+      "kind": "Monster",
+      "monsterId": "RD15_M_HOL_NM03"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 2,
+      "displayName": "빛의 창병",
+      "id": "RD15_C_HOL_NM04",
+      "kind": "Monster",
+      "monsterId": "RD15_M_HOL_NM04"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 2,
+      "displayName": "방패병",
+      "id": "RD15_C_HOL_NM05",
+      "kind": "Monster",
+      "monsterId": "RD15_M_HOL_NM05"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 1,
+      "displayName": "신성한 수도사",
+      "id": "RD15_C_HOL_NM06",
+      "kind": "Monster",
+      "monsterId": "RD15_M_HOL_NM06"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 1,
+      "displayName": "견습 사제",
+      "id": "RD15_C_HOL_NM07",
+      "kind": "Monster",
+      "monsterId": "RD15_M_HOL_NM07"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 1,
+      "displayName": "분향의 시종",
+      "id": "RD15_C_HOL_NM08",
+      "kind": "Monster",
+      "monsterId": "RD15_M_HOL_NM08"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 2,
+      "displayName": "구원자",
+      "id": "RD15_C_HOL_NM09",
+      "kind": "Monster",
+      "monsterId": "RD15_M_HOL_NM09"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 2,
+      "displayName": "성소 수호자",
+      "id": "RD15_C_HOL_NM10",
+      "kind": "Monster",
+      "monsterId": "RD15_M_HOL_NM10"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 2,
+      "displayName": "축복받은 성기사",
+      "id": "RD15_C_HOL_NM11",
+      "kind": "Monster",
+      "monsterId": "RD15_M_HOL_NM11"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 1,
+      "displayName": "성소 종지기",
+      "id": "RD15_C_HOL_NM12",
+      "kind": "Monster",
+      "monsterId": "RD15_M_HOL_NM12"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 2,
+      "displayName": "전장의 부제",
+      "id": "RD15_C_HOL_NM13",
+      "kind": "Monster",
+      "monsterId": "RD15_M_HOL_NM13"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 2,
+      "displayName": "순례의 수문장",
+      "id": "RD15_C_HOL_NM14",
+      "kind": "Monster",
+      "monsterId": "RD15_M_HOL_NM14"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 2,
+      "displayName": "서임 기사",
+      "id": "RD15_C_HOL_NM15",
+      "kind": "Monster",
+      "monsterId": "RD15_M_HOL_NM15"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 2,
+      "displayName": "부활의 기도",
+      "effectId": "EFF.HOL.RK01",
+      "exhaust": true,
+      "id": "RD15_C_HOL_RK01",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 1,
+      "displayName": "새벽의 호명",
+      "effectId": "EFF.HOL.RK02",
+      "exhaust": true,
+      "id": "RD15_C_HOL_RK02",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 3,
+      "displayName": "구국의 종소리",
+      "effectId": "EFF.HOL.RK03",
+      "exhaust": true,
+      "id": "RD15_C_HOL_RK03",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 2,
+      "displayName": "잃은 이름의 성가",
+      "effectId": "EFF.HOL.RK04",
+      "exhaust": true,
+      "id": "RD15_C_HOL_RK04",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 1,
+      "displayName": "빛의 장막",
+      "effectId": "EFF.HOL.SK01",
+      "id": "RD15_C_HOL_SK01",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 2,
+      "displayName": "징벌의 십자가",
+      "effectId": "EFF.HOL.SK02",
+      "id": "RD15_C_HOL_SK02",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 2,
+      "displayName": "심판의 일격",
+      "effectId": "EFF.HOL.SK03",
+      "id": "RD15_C_HOL_SK03",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 3,
+      "displayName": "최후의 심판",
+      "effectId": "EFF.HOL.SK04",
+      "exhaust": true,
+      "id": "RD15_C_HOL_SK04",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 3,
+      "displayName": "신의 가호",
+      "effectId": "EFF.HOL.SK05",
+      "exhaust": true,
+      "id": "RD15_C_HOL_SK05",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 1,
+      "displayName": "성수 봉함",
+      "effectId": "EFF.HOL.SK06",
+      "id": "RD15_C_HOL_SK06",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 2,
+      "displayName": "금빛 사슬",
+      "effectId": "EFF.HOL.SK07",
+      "id": "RD15_C_HOL_SK07",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 2,
+      "displayName": "묵도의 장막",
+      "effectId": "EFF.HOL.SK08",
+      "id": "RD15_C_HOL_SK08",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 1,
+      "displayName": "견습 기사",
+      "id": "RD15_C_HOL_SM01",
+      "kind": "Monster",
+      "monsterId": "RD15_M_HOL_SM01"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 1,
+      "displayName": "신성한 빛",
+      "effectId": "EFF.HOL.LIGHT",
+      "id": "RD15_C_HOL_SS01",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 3,
+      "displayName": "발키리",
+      "id": "RD15_C_HOL_TP01",
+      "kind": "Monster",
+      "monsterId": "RD15_M_HOL_TP01"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 3,
+      "displayName": "대천사",
+      "id": "RD15_C_HOL_TP02",
+      "kind": "Monster",
+      "monsterId": "RD15_M_HOL_TP02"
+    },
+    {
+      "classId": "CLASS.HOL",
+      "cost": 3,
+      "displayName": "성역 기사",
+      "id": "RD15_C_HOL_TP03",
+      "kind": "Monster",
+      "monsterId": "RD15_M_HOL_TP03"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 1,
+      "displayName": "영혼 추출",
+      "effectIds": [
+        "Sacrifice",
+        "EFF.NEC.GK01"
+      ],
+      "id": "RD15_C_NEC_GK01",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 2,
+      "displayName": "망자의 군대",
+      "effectId": "EFF.NEC.GK02",
+      "id": "RD15_C_NEC_GK02",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 2,
+      "displayName": "죽음의 소용돌이",
+      "effectIds": [
+        "Sacrifice",
+        "EFF.NEC.GK03"
+      ],
+      "id": "RD15_C_NEC_GK03",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 1,
+      "displayName": "묘비 계약",
+      "effectIds": [
+        "Sacrifice",
+        "EFF.NEC.GK04"
+      ],
+      "exhaust": true,
+      "id": "RD15_C_NEC_GK04",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 1,
+      "displayName": "독골 제물",
+      "effectIds": [
+        "Sacrifice",
+        "EFF.NEC.GK05"
+      ],
+      "id": "RD15_C_NEC_GK05",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 1,
+      "displayName": "후열 교대",
+      "effectIds": [
+        "Sacrifice",
+        "EFF.NEC.GK06"
+      ],
+      "id": "RD15_C_NEC_GK06",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 1,
+      "displayName": "뼈의 분배",
+      "effectIds": [
+        "Sacrifice",
+        "EFF.NEC.GK07"
+      ],
+      "id": "RD15_C_NEC_GK07",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 1,
+      "displayName": "발굴 신호",
+      "effectId": "EFF.NEC.GK08",
+      "id": "RD15_C_NEC_GK08",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 1,
+      "displayName": "뼈 병사",
+      "id": "RD15_C_NEC_NM01",
+      "kind": "Monster",
+      "monsterId": "RD15_M_NEC_NM01"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 1,
+      "displayName": "뼈 창병",
+      "id": "RD15_C_NEC_NM02",
+      "kind": "Monster",
+      "monsterId": "RD15_M_NEC_NM02"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 2,
+      "displayName": "뼈 골렘",
+      "id": "RD15_C_NEC_NM03",
+      "kind": "Monster",
+      "monsterId": "RD15_M_NEC_NM03"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 2,
+      "displayName": "백골 약탈자",
+      "id": "RD15_C_NEC_NM04",
+      "kind": "Monster",
+      "monsterId": "RD15_M_NEC_NM04"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 1,
+      "displayName": "저주받은 해골",
+      "id": "RD15_C_NEC_NM05",
+      "kind": "Monster",
+      "monsterId": "RD15_M_NEC_NM05"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 1,
+      "displayName": "역병 쥐",
+      "id": "RD15_C_NEC_NM06",
+      "kind": "Monster",
+      "monsterId": "RD15_M_NEC_NM06"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 2,
+      "displayName": "부패한 기사",
+      "id": "RD15_C_NEC_NM07",
+      "kind": "Monster",
+      "monsterId": "RD15_M_NEC_NM07"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 2,
+      "displayName": "빈 관 파수꾼",
+      "id": "RD15_C_NEC_NM08",
+      "kind": "Monster",
+      "monsterId": "RD15_M_NEC_NM08"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 2,
+      "displayName": "장례 운반자",
+      "id": "RD15_C_NEC_NM09",
+      "kind": "Monster",
+      "monsterId": "RD15_M_NEC_NM09"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 1,
+      "displayName": "굶주린 구울",
+      "id": "RD15_C_NEC_NM10",
+      "kind": "Monster",
+      "monsterId": "RD15_M_NEC_NM10"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 1,
+      "displayName": "망령 전사",
+      "id": "RD15_C_NEC_NM11",
+      "kind": "Monster",
+      "monsterId": "RD15_M_NEC_NM11"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 2,
+      "displayName": "피의 사제",
+      "effectIds": [
+        "Sacrifice",
+        "EFF.MON.NEC.NM12"
+      ],
+      "id": "RD15_C_NEC_NM12",
+      "kind": "Monster",
+      "monsterId": "RD15_M_NEC_NM12",
+      "sacrificeMax": 1,
+      "sacrificeMin": 0
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 2,
+      "displayName": "시체 포식자",
+      "effectIds": [
+        "Sacrifice",
+        "EFF.MON.NEC.NM13"
+      ],
+      "id": "RD15_C_NEC_NM13",
+      "kind": "Monster",
+      "monsterId": "RD15_M_NEC_NM13",
+      "sacrificeMax": 1,
+      "sacrificeMin": 0
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 2,
+      "displayName": "하급 소환사",
+      "id": "RD15_C_NEC_NM14",
+      "kind": "Monster",
+      "monsterId": "RD15_M_NEC_NM14"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 2,
+      "displayName": "송장 매듭꾼",
+      "id": "RD15_C_NEC_NM15",
+      "kind": "Monster",
+      "monsterId": "RD15_M_NEC_NM15"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 1,
+      "displayName": "어둠의 방벽",
+      "effectId": "EFF.NEC.SK01",
+      "id": "RD15_C_NEC_SK01",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 1,
+      "displayName": "부패의 손길",
+      "effectId": "EFF.NEC.SK02",
+      "id": "RD15_C_NEC_SK02",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 2,
+      "displayName": "독분 뿌리기",
+      "effectId": "EFF.NEC.SK03",
+      "id": "RD15_C_NEC_SK03",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 1,
+      "displayName": "묘혈 봉쇄",
+      "effectId": "EFF.NEC.SK04",
+      "id": "RD15_C_NEC_SK04",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 1,
+      "displayName": "어둠의 탐색",
+      "effectId": "EFF.NEC.SK05",
+      "id": "RD15_C_NEC_SK05",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 2,
+      "displayName": "석관 봉쇄",
+      "effectId": "EFF.NEC.SK06",
+      "id": "RD15_C_NEC_SK06",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 1,
+      "displayName": "새벽의 이장",
+      "effectId": "EFF.NEC.SK07",
+      "id": "RD15_C_NEC_SK07",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 2,
+      "displayName": "무덤의 투창",
+      "effectId": "EFF.NEC.SK08",
+      "id": "RD15_C_NEC_SK08",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 1,
+      "displayName": "해골 병사",
+      "id": "RD15_C_NEC_SM01",
+      "kind": "Monster",
+      "monsterId": "RD15_M_NEC_SM01"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 1,
+      "displayName": "피의 의식",
+      "effectId": "EFF.NEC.BLOOD_MARK",
+      "id": "RD15_C_NEC_SS01",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 3,
+      "displayName": "리치",
+      "id": "RD15_C_NEC_TP01",
+      "kind": "Monster",
+      "monsterId": "RD15_M_NEC_TP01"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 3,
+      "displayName": "뼈의 군주",
+      "id": "RD15_C_NEC_TP02",
+      "kind": "Monster",
+      "monsterId": "RD15_M_NEC_TP02"
+    },
+    {
+      "classId": "CLASS.NEC",
+      "cost": 3,
+      "displayName": "공포의 군주",
+      "effectIds": [
+        "Sacrifice",
+        "EFF.MON.NEC.TP03.A"
+      ],
+      "id": "RD15_C_NEC_TP03",
+      "kind": "Monster",
+      "monsterId": "RD15_M_NEC_TP03",
+      "sacrificeMax": 2,
+      "sacrificeMin": 0
+    }
+  ],
+  "source": "OfficialCatalog.xlsx/CardDef"
+}

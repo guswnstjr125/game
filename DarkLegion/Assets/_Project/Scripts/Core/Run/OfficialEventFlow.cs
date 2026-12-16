@@ -740,8 +740,12 @@ namespace DarkLegion.Core
             return card != null ? card.CardId : null;
         }
 
-        private static bool FloorEligible(RunState run, GameDataLoadResult data, string eventId) =>
-            data.Events.Floor(run.Floor).Any(e => string.Equals(e.id, eventId, StringComparison.Ordinal) && e.weight > 0);
+        private static bool FloorEligible(RunState run, GameDataLoadResult data, string eventId)
+        {
+            if (run.OfficialCatalog != null)
+                return run.OfficialCatalog.Events.TryGetValue(eventId, out var ev) && ev.IsEligibleOnFloor(run.Floor) && ev.Weight > 0;
+            return data.Events.Floor(run.Floor).Any(e => string.Equals(e.id, eventId, StringComparison.Ordinal) && e.weight > 0);
+        }
 
         internal static bool IsEventNode(RunState run)
         {
@@ -755,18 +759,21 @@ namespace DarkLegion.Core
             var cards = ClassCards(run, data);
             session.Option1Cards = PickDistinct(EventRng(run, 1), cards, 3);
             session.Option2Cards = PickDistinct(EventRng(run, 2), cards, 3);
+            var relicCatalog = run.OfficialCatalog != null ? run.OfficialCatalog.Relics : RelicAcquisition.OfficialCatalog;
             var relicRng = EventRng(run, 3);
-            var rolled = RelicAcquisition.RollCandidate(run, RelicAcquisition.OfficialCatalog, RelicAcquireChannel.Event, relicRng);
+            var rolled = RelicAcquisition.RollCandidate(run, relicCatalog, RelicAcquireChannel.Event, relicRng);
             session.DevilRelic = rolled.Selected != null ? rolled.Selected.Id : null;
-            var chest = RelicAcquisition.RollCandidate(run, RelicAcquisition.OfficialCatalog, RelicAcquireChannel.Event, EventRng(run, 4));
+            var chest = RelicAcquisition.RollCandidate(run, relicCatalog, RelicAcquireChannel.Event, EventRng(run, 4));
             session.ChestRelic = chest.Selected != null ? chest.Selected.Id : null;
-            session.AltarBuff1 = PickBuff(EventRng(run, 5));
-            session.AltarBuff2 = PickBuff(EventRng(run, 6));
+            session.AltarBuff1 = PickBuff(EventRng(run, 5), run.OfficialCatalog);
+            session.AltarBuff2 = PickBuff(EventRng(run, 6), run.OfficialCatalog);
         }
 
-        private static string PickBuff(BattleRandom rng)
+        private static string PickBuff(BattleRandom rng, OfficialProductCatalog official = null)
         {
-            string[] ids = { NodeBuffIds.AllyAtk, NodeBuffIds.FirstCrystal, NodeBuffIds.PlayerShield };
+            string[] ids = official != null && official.NodeBuffIds.Count > 0
+                ? official.NodeBuffIds.ToArray()
+                : new[] { NodeBuffIds.AllyAtk, NodeBuffIds.FirstCrystal, NodeBuffIds.PlayerShield };
             Array.Sort(ids, StringComparer.Ordinal);
             return ids[rng.Next(0, ids.Length)];
         }
@@ -786,6 +793,19 @@ namespace DarkLegion.Core
 
         private static List<string> ClassCards(RunState run, GameDataLoadResult data)
         {
+            if (run.OfficialCatalog != null)
+            {
+                string poolId = "POOL.CLASS." + run.StartClass;
+                if (run.OfficialCatalog.Pools.TryGetValue(poolId, out var poolEntries))
+                {
+                    var officialList = poolEntries
+                        .Where(id => !run.OfficialCatalog.RewardCards.IsTopCard(id))
+                        .OrderBy(id => id, StringComparer.Ordinal)
+                        .ToList();
+                    return officialList;
+                }
+                return new List<string>();
+            }
             var list = new List<string>();
             foreach (var id in data.Cards.Ids)
             {
@@ -809,10 +829,15 @@ namespace DarkLegion.Core
 
         private static List<(string id, double weight)> EligibleEvents(RunState run, GameDataLoadResult data)
         {
-            var pool = data.Events.Floor(run.Floor)
-                .Where(e => e.weight > 0 && OfficialIds.Contains(e.id))
-                .Select(e => (id: e.id, weight: e.weight))
-                .ToList();
+            var pool = run.OfficialCatalog != null
+                ? run.OfficialCatalog.EventsForFloor(run.Floor)
+                    .Where(e => e.Weight > 0 && OfficialIds.Contains(e.Id))
+                    .Select(e => (id: e.Id, weight: (double)e.Weight))
+                    .ToList()
+                : data.Events.Floor(run.Floor)
+                    .Where(e => e.weight > 0 && OfficialIds.Contains(e.id))
+                    .Select(e => (id: e.id, weight: e.weight))
+                    .ToList();
             var seen = new HashSet<string>(run.NodeEventIds.Where(kv => kv.Key != run.CurrentNodeId).Select(kv => kv.Value));
             var unseen = pool.Where(e => !seen.Contains(e.id)).ToList();
             return unseen.Count > 0 ? unseen : pool;

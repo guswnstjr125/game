@@ -1,0 +1,29 @@
+{
+  "rows": [
+    {
+      "displayName": "전열의 기세",
+      "effectId": "EFF.NB.ALLY_ATK",
+      "id": "NB.ALLY_ATK",
+      "kind": "NodeBuff",
+      "poolId": "POOL.NODE_BUFF",
+      "value": 1
+    },
+    {
+      "displayName": "여분의 수정",
+      "effectId": "EFF.NB.FIRST_CRYSTAL",
+      "id": "NB.FIRST_CRYSTAL",
+      "kind": "NodeBuff",
+      "poolId": "POOL.NODE_BUFF",
+      "value": 1
+    },
+    {
+      "displayName": "얇은 장막",
+      "effectId": "EFF.NB.PLAYER_SHIELD",
+      "id": "NB.PLAYER_SHIELD",
+      "kind": "NodeBuff",
+      "poolId": "POOL.NODE_BUFF",
+      "value": 4
+    }
+  ],
+  "source": "OfficialCatalog.xlsx/NodeBuffDef"
+}

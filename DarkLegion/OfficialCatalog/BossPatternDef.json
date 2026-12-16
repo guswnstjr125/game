@@ -1,0 +1,368 @@
+{
+  "rows": [
+    {
+      "bossId": "RD16-B1",
+      "displayName": "묘지 파수꾼 패턴",
+      "floor": 1,
+      "id": "BP.BOSS.B1",
+      "kind": "OfficialCycle",
+      "phaseMode": "SinglePhase",
+      "postStepsRepeat": "BasicAttack",
+      "recoveryRule": "UndoOnZeroExecution",
+      "steps": [
+        {
+          "actionClass": "DirectAttack",
+          "step": 1,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 2,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 3,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 4,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "Summon",
+          "spawnCombatLimit": 1,
+          "spawnCount": 1,
+          "spawnEnemyId": "RD16-N13",
+          "step": 5,
+          "stepKind": "Summon"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 6,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 7,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 8,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 9,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 10,
+          "stepKind": "BasicAttack"
+        }
+      ]
+    },
+    {
+      "bossId": "RD16-B2",
+      "displayName": "독림의 어미 패턴",
+      "floor": 2,
+      "id": "BP.BOSS.B2",
+      "kind": "OfficialCycle",
+      "phaseMode": "SinglePhase",
+      "postStepsRepeat": "BasicAttack",
+      "recoveryRule": "UndoOnZeroExecution",
+      "steps": [
+        {
+          "actionClass": "DirectAttack",
+          "effectId": "EFF.BOSS.B2_POISON",
+          "step": 1,
+          "stepKind": "DirectAttackWithEffect"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 2,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "effectId": "EFF.BOSS.B2_POISON",
+          "step": 3,
+          "stepKind": "DirectAttackWithEffect"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 4,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "Summon",
+          "spawnCombatLimit": 1,
+          "spawnCount": 1,
+          "spawnEnemyId": "RD16-N21",
+          "step": 5,
+          "stepKind": "Summon"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 6,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 7,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 8,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 9,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 10,
+          "stepKind": "BasicAttack"
+        }
+      ]
+    },
+    {
+      "bossId": "RD16-B3",
+      "displayName": "성소의 저주술사 패턴",
+      "floor": 3,
+      "id": "BP.BOSS.B3",
+      "kind": "OfficialCycle",
+      "phaseMode": "SinglePhase",
+      "postStepsRepeat": "BasicAttack",
+      "recoveryRule": "UndoOnZeroExecution",
+      "steps": [
+        {
+          "actionClass": "DirectAttack",
+          "step": 1,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "OtherSpecial",
+          "createCount": 1,
+          "curseBattleSafetyCap": 3,
+          "curseCardId": "CUR_001",
+          "curseDestination": "DiscardPile",
+          "handlerId": "CreateBattleCurse",
+          "step": 2,
+          "stepKind": "CreateCurse"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 3,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "OtherSpecial",
+          "createCount": 1,
+          "curseBattleSafetyCap": 3,
+          "curseCardId": "CUR_001",
+          "curseDestination": "DiscardPile",
+          "handlerId": "CreateBattleCurse",
+          "step": 4,
+          "stepKind": "CreateCurse"
+        },
+        {
+          "actionClass": "Summon",
+          "spawnCombatLimit": 1,
+          "spawnCount": 1,
+          "spawnEnemyId": "RD16-N31",
+          "step": 5,
+          "stepKind": "Summon"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 6,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 7,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 8,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 9,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 10,
+          "stepKind": "BasicAttack"
+        }
+      ]
+    },
+    {
+      "bossId": "RD16-B4",
+      "displayName": "타락한 심판관 패턴",
+      "floor": 4,
+      "id": "BP.BOSS.B4",
+      "kind": "OfficialCycle",
+      "phaseMode": "SinglePhase",
+      "postStepsRepeat": "BasicAttack",
+      "recoveryRule": "UndoOnZeroExecution",
+      "steps": [
+        {
+          "actionClass": "DirectAttack",
+          "step": 1,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 2,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "executeEligibleTarget": "AllyMonsterOnly",
+          "executeFallbackAction": "BasicAttack",
+          "executeThresholdDen": 2,
+          "executeThresholdNum": 1,
+          "handlerId": "Execute",
+          "step": 3,
+          "stepKind": "ExecuteAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 4,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "Summon",
+          "spawnCombatLimit": 1,
+          "spawnCount": 1,
+          "spawnEnemyId": "RD16-N42",
+          "step": 5,
+          "stepKind": "Summon"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "executeEligibleTarget": "AllyMonsterOnly",
+          "executeFallbackAction": "BasicAttack",
+          "executeThresholdDen": 2,
+          "executeThresholdNum": 1,
+          "handlerId": "Execute",
+          "step": 6,
+          "stepKind": "ExecuteAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 7,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 8,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "executeEligibleTarget": "AllyMonsterOnly",
+          "executeFallbackAction": "BasicAttack",
+          "executeThresholdDen": 2,
+          "executeThresholdNum": 1,
+          "handlerId": "Execute",
+          "step": 9,
+          "stepKind": "ExecuteAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 10,
+          "stepKind": "BasicAttack"
+        }
+      ]
+    },
+    {
+      "bossId": "RD16-B5",
+      "displayName": "심연의 왕 패턴",
+      "floor": 5,
+      "id": "BP.BOSS.B5",
+      "kind": "OfficialCycle",
+      "phase2ActionClass": "AllAoE",
+      "phase2EffectId": "EFF.BOSS.B5_AOE",
+      "phase2RangeType": "AllAoE",
+      "phase2ReplacePolicy": "NextBasicAttackKeepAfterFixedSteps",
+      "phaseHandlerId": "BossPhase",
+      "phaseMode": "TwoPhase",
+      "phaseTransitionCount": 1,
+      "phaseTransitionHpThreshold": 25,
+      "postStepsRepeat": "BasicAttack",
+      "recoveryRule": "UndoOnZeroExecution",
+      "steps": [
+        {
+          "actionClass": "DirectAttack",
+          "step": 1,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 2,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 3,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "AllAoE",
+          "discardIfPhasePassed": true,
+          "effectId": "EFF.BOSS.B5_AOE",
+          "rangeType": "AllAoE",
+          "requiredPhase": 1,
+          "step": 4,
+          "stepKind": "PhaseAoE"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 5,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "Summon",
+          "spawnCombatLimit": 1,
+          "spawnCount": 1,
+          "spawnEnemyId": "RD16-N51",
+          "step": 6,
+          "stepKind": "Summon"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 7,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 8,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 9,
+          "stepKind": "BasicAttack"
+        },
+        {
+          "actionClass": "DirectAttack",
+          "step": 10,
+          "stepKind": "BasicAttack"
+        }
+      ]
+    }
+  ],
+  "source": "OfficialCatalog.xlsx/BossPatternDef"
+}

@@ -1,0 +1,200 @@
+{
+  "rows": [
+    {
+      "displayName": "묘지 열쇠",
+      "effectId": "EFF.RELIC.B01",
+      "eligibleFloors": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "id": "RD17-B01",
+      "kind": "Boss",
+      "limitCount": 1,
+      "limitScope": "Combat",
+      "poolId": "POOL.RELIC.BOSS",
+      "successRule": "FlatReductionApplied"
+    },
+    {
+      "displayName": "해독 이끼",
+      "effectId": "EFF.RELIC.B02",
+      "eligibleFloors": [
+        1
+      ],
+      "id": "RD17-B02",
+      "kind": "Boss",
+      "limitCount": 1,
+      "limitScope": "Combat",
+      "poolId": "POOL.RELIC.BOSS",
+      "successRule": "ActualPoisonReducedByOne"
+    },
+    {
+      "displayName": "봉인 주머니",
+      "effectId": "EFF.RELIC.B03",
+      "eligibleFloors": [
+        1,
+        2
+      ],
+      "id": "RD17-B03",
+      "kind": "Boss",
+      "limitCount": 1,
+      "limitScope": "Combat",
+      "poolId": "POOL.RELIC.BOSS",
+      "successRule": "CurseCardExhausted"
+    },
+    {
+      "displayName": "왕관 파편",
+      "effectId": "EFF.RELIC.B04",
+      "eligibleFloors": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "id": "RD17-B04",
+      "kind": "Boss",
+      "limitCount": 1,
+      "limitScope": "Combat",
+      "poolId": "POOL.RELIC.BOSS",
+      "successRule": "ActualShieldGainAtLeastOne"
+    },
+    {
+      "displayName": "뼈 부적",
+      "effectId": "EFF.RELIC.N01",
+      "eligibleFloors": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "id": "RD17-N01",
+      "kind": "Normal",
+      "limitCount": 1,
+      "limitScope": "Combat",
+      "poolId": "POOL.RELIC.NORMAL",
+      "successRule": "ActualShieldGainAtLeastOne"
+    },
+    {
+      "displayName": "메마른 샘",
+      "effectId": "EFF.RELIC.N02",
+      "eligibleFloors": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "id": "RD17-N02",
+      "kind": "Normal",
+      "limitCount": 1,
+      "limitScope": "Combat",
+      "poolId": "POOL.RELIC.NORMAL",
+      "successRule": "ActualCrystalRefundAtLeastOne"
+    },
+    {
+      "displayName": "낡은 지도",
+      "effectId": "EFF.RELIC.N03",
+      "eligibleFloors": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "id": "RD17-N03",
+      "kind": "Normal",
+      "limitCount": 1,
+      "limitScope": "Combat",
+      "poolId": "POOL.RELIC.NORMAL",
+      "successRule": "CardEnteredHand"
+    },
+    {
+      "displayName": "가시 반지",
+      "effectId": "EFF.RELIC.N04",
+      "eligibleFloors": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "id": "RD17-N04",
+      "kind": "Normal",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "poolId": "POOL.RELIC.NORMAL",
+      "successRule": "BaseDamageModifierApplied"
+    },
+    {
+      "displayName": "철 파편",
+      "effectId": "EFF.RELIC.N05",
+      "eligibleFloors": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "id": "RD17-N05",
+      "kind": "Normal",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "poolId": "POOL.RELIC.NORMAL",
+      "successRule": "ActualShieldDeltaAtLeastOne"
+    },
+    {
+      "displayName": "독안개 병",
+      "effectId": "EFF.RELIC.N06",
+      "eligibleFloors": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "id": "RD17-N06",
+      "kind": "Normal",
+      "limitCount": 1,
+      "limitScope": "Combat",
+      "poolId": "POOL.RELIC.NORMAL",
+      "successRule": "ActualPoisonDeltaAtLeastOne"
+    },
+    {
+      "displayName": "재의 주머니",
+      "effectId": "EFF.RELIC.N07",
+      "eligibleFloors": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "id": "RD17-N07",
+      "kind": "Normal",
+      "limitCount": 1,
+      "limitScope": "Combat",
+      "poolId": "POOL.RELIC.NORMAL",
+      "successRule": "CardEnteredHand"
+    },
+    {
+      "displayName": "상점 인장",
+      "effectId": "EFF.RELIC.N08",
+      "eligibleFloors": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "id": "RD17-N08",
+      "kind": "Normal",
+      "limitCount": 1,
+      "limitScope": "Visit",
+      "poolId": "POOL.RELIC.NORMAL",
+      "successRule": "ShopRefreshExecuted"
+    }
+  ],
+  "source": "OfficialCatalog.xlsx/RelicDef"
+}

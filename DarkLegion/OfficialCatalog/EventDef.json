@@ -1,0 +1,590 @@
+{
+  "rows": [
+    {
+      "choices": [
+        {
+          "conditions": [
+            {
+              "op": "NodeBuffCandidate",
+              "poolId": "POOL.NODE_BUFF"
+            },
+            {
+              "op": "CurrentHpAtLeast",
+              "value": 8
+            }
+          ],
+          "costs": [
+            {
+              "op": "CurrentHpLoss",
+              "value": 8
+            }
+          ],
+          "effects": [
+            {
+              "op": "GainNodeBuff",
+              "poolId": "POOL.NODE_BUFF"
+            }
+          ],
+          "option": 1
+        },
+        {
+          "conditions": [
+            {
+              "op": "NodeBuffCandidate",
+              "poolId": "POOL.NODE_BUFF"
+            },
+            {
+              "op": "RunDeckAtLeast",
+              "value": 1
+            }
+          ],
+          "costs": [
+            {
+              "count": 1,
+              "op": "RemoveRunCard"
+            }
+          ],
+          "effects": [
+            {
+              "op": "GainNodeBuff",
+              "poolId": "POOL.NODE_BUFF"
+            }
+          ],
+          "option": 2
+        },
+        {
+          "conditions": [],
+          "costs": [],
+          "effects": [],
+          "option": 3
+        }
+      ],
+      "displayName": "피의 제단",
+      "eligibleFloors": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "id": "EVT_BLOOD_ALTAR",
+      "kind": "BloodAltar",
+      "nodeBuffPoolId": "POOL.NODE_BUFF",
+      "option1HpCost": 8,
+      "weight": 14
+    },
+    {
+      "choices": [
+        {
+          "conditions": [
+            {
+              "op": "RelicCandidate",
+              "poolId": "POOL.RELIC.NORMAL"
+            }
+          ],
+          "costs": [],
+          "effects": [
+            {
+              "op": "GainRelic",
+              "poolId": "POOL.RELIC.NORMAL"
+            },
+            {
+              "op": "Branch",
+              "outcomes": [
+                {
+                  "effects": [
+                    {
+                      "cardId": "CUR_003",
+                      "op": "AddCurse"
+                    }
+                  ],
+                  "weight": 40
+                },
+                {
+                  "effects": [],
+                  "weight": 60
+                }
+              ]
+            }
+          ],
+          "option": 1
+        },
+        {
+          "conditions": [],
+          "costs": [],
+          "effects": [
+            {
+              "op": "GainGold",
+              "value": 20
+            }
+          ],
+          "option": 2
+        },
+        {
+          "conditions": [],
+          "costs": [],
+          "effects": [],
+          "option": 3
+        }
+      ],
+      "displayName": "저주 상자",
+      "eligibleFloors": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "id": "EVT_CURSED_CHEST",
+      "kind": "Standard",
+      "weight": 14
+    },
+    {
+      "choices": [
+        {
+          "conditions": [],
+          "costs": [],
+          "effects": [
+            {
+              "op": "Branch",
+              "outcomes": [
+                {
+                  "effects": [
+                    {
+                      "op": "ChooseOne",
+                      "options": [
+                        [
+                          {
+                            "op": "HealRequest",
+                            "value": 16
+                          }
+                        ],
+                        [
+                          {
+                            "op": "GainGold",
+                            "value": 20
+                          }
+                        ]
+                      ]
+                    }
+                  ],
+                  "weight": 50
+                },
+                {
+                  "effects": [
+                    {
+                      "op": "CurrentHpLoss",
+                      "value": 10
+                    }
+                  ],
+                  "weight": 50
+                }
+              ]
+            }
+          ],
+          "option": 1
+        },
+        {
+          "conditions": [
+            {
+              "count": 1,
+              "op": "ClassCardCandidates"
+            }
+          ],
+          "costs": [],
+          "effects": [
+            {
+              "op": "Branch",
+              "outcomes": [
+                {
+                  "effects": [
+                    {
+                      "count": 1,
+                      "op": "RandomClassCard"
+                    }
+                  ],
+                  "weight": 50
+                },
+                {
+                  "effects": [
+                    {
+                      "cardId": "CUR_002",
+                      "op": "AddCurse"
+                    }
+                  ],
+                  "weight": 50
+                }
+              ]
+            }
+          ],
+          "option": 2
+        },
+        {
+          "conditions": [],
+          "costs": [],
+          "effects": [],
+          "option": 3
+        }
+      ],
+      "displayName": "어둠의 내기",
+      "eligibleFloors": [
+        2,
+        3,
+        5
+      ],
+      "id": "EVT_DARK_WAGER",
+      "kind": "Standard",
+      "weight": 22
+    },
+    {
+      "choices": [
+        {
+          "conditions": [
+            {
+              "op": "MaxHpAtLeast",
+              "value": 30
+            },
+            {
+              "count": 3,
+              "op": "ClassCardCandidates"
+            }
+          ],
+          "costs": [
+            {
+              "op": "MaxHpDelta",
+              "value": -8
+            }
+          ],
+          "effects": [
+            {
+              "count": 3,
+              "op": "ClassCardChoice",
+              "skippable": true
+            }
+          ],
+          "option": 1
+        },
+        {
+          "conditions": [
+            {
+              "op": "RelicCandidate",
+              "poolId": "POOL.RELIC.NORMAL"
+            }
+          ],
+          "costs": [],
+          "effects": [
+            {
+              "op": "Branch",
+              "outcomes": [
+                {
+                  "effects": [
+                    {
+                      "cardId": "CUR_002",
+                      "op": "AddCurse"
+                    }
+                  ],
+                  "weight": 50
+                },
+                {
+                  "effects": [
+                    {
+                      "cardId": "CUR_004",
+                      "op": "AddCurse"
+                    }
+                  ],
+                  "weight": 50
+                }
+              ]
+            },
+            {
+              "op": "GainRelic",
+              "poolId": "POOL.RELIC.NORMAL"
+            }
+          ],
+          "option": 2
+        },
+        {
+          "conditions": [],
+          "costs": [],
+          "effects": [],
+          "option": 3
+        }
+      ],
+      "displayName": "악마 계약",
+      "eligibleFloors": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "id": "EVT_DEVIL_PACT",
+      "kind": "Standard",
+      "weight": 14
+    },
+    {
+      "choices": [
+        {
+          "conditions": [],
+          "costs": [],
+          "effects": [
+            {
+              "op": "HealRequest",
+              "value": 12
+            }
+          ],
+          "option": 1
+        },
+        {
+          "conditions": [
+            {
+              "op": "RunDeckAtLeast",
+              "value": 1
+            }
+          ],
+          "costs": [
+            {
+              "count": 1,
+              "op": "RemoveRunCard"
+            }
+          ],
+          "effects": [
+            {
+              "op": "GainGold",
+              "value": 15
+            }
+          ],
+          "option": 2
+        },
+        {
+          "conditions": [],
+          "costs": [],
+          "effects": [],
+          "option": 3
+        }
+      ],
+      "displayName": "잊힌 제단",
+      "eligibleFloors": [
+        1,
+        2
+      ],
+      "id": "EVT_FORGOTTEN_SHRINE",
+      "kind": "Standard",
+      "weight": 22
+    },
+    {
+      "choices": [
+        {
+          "conditions": [
+            {
+              "count": 3,
+              "op": "ClassCardCandidates"
+            }
+          ],
+          "costs": [],
+          "effects": [
+            {
+              "cardId": "CUR_005",
+              "op": "AddCurse"
+            },
+            {
+              "count": 3,
+              "op": "ClassCardChoice",
+              "skippable": true
+            }
+          ],
+          "option": 1
+        },
+        {
+          "conditions": [],
+          "costs": [],
+          "effects": [
+            {
+              "op": "HealRequest",
+              "value": 10
+            }
+          ],
+          "option": 2
+        },
+        {
+          "conditions": [],
+          "costs": [],
+          "effects": [],
+          "option": 3
+        }
+      ],
+      "displayName": "묘지의 속삭임",
+      "eligibleFloors": [
+        3,
+        4
+      ],
+      "id": "EVT_GRAVE_WHISPER",
+      "kind": "Standard",
+      "weight": 22
+    },
+    {
+      "choices": [
+        {
+          "conditions": [
+            {
+              "count": 3,
+              "op": "ClassCardCandidates"
+            },
+            {
+              "encounterId": "ENC.F{floor}.N3",
+              "op": "EncounterAvailable"
+            }
+          ],
+          "costs": [],
+          "effects": [
+            {
+              "op": "Branch",
+              "outcomes": [
+                {
+                  "effects": [
+                    {
+                      "count": 3,
+                      "op": "ClassCardChoice",
+                      "skippable": true
+                    }
+                  ],
+                  "weight": 50
+                },
+                {
+                  "effects": [
+                    {
+                      "encounterId": "ENC.F{floor}.N3",
+                      "op": "SpecialBattle",
+                      "victoryEffects": [
+                        {
+                          "count": 3,
+                          "op": "ClassCardChoice",
+                          "skippable": true
+                        },
+                        {
+                          "op": "GainGold",
+                          "valueByFloor": [
+                            8,
+                            12,
+                            16,
+                            20,
+                            24
+                          ]
+                        },
+                        {
+                          "op": "HealRequest",
+                          "value": 3
+                        }
+                      ]
+                    }
+                  ],
+                  "weight": 50
+                }
+              ]
+            }
+          ],
+          "option": 1
+        },
+        {
+          "conditions": [],
+          "costs": [],
+          "effects": [
+            {
+              "op": "HealRequest",
+              "value": 12
+            }
+          ],
+          "option": 2
+        },
+        {
+          "conditions": [],
+          "costs": [],
+          "effects": [],
+          "option": 3
+        }
+      ],
+      "displayName": "영혼 감옥",
+      "eligibleFloors": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "id": "EVT_SOUL_PRISON",
+      "kind": "SpecialCombat",
+      "weight": 14
+    },
+    {
+      "choices": [
+        {
+          "conditions": [
+            {
+              "op": "GoldAtLeast",
+              "value": 20
+            },
+            {
+              "count": 3,
+              "op": "ClassCardCandidates"
+            }
+          ],
+          "costs": [
+            {
+              "op": "GoldPay",
+              "value": 20
+            }
+          ],
+          "effects": [
+            {
+              "count": 3,
+              "op": "ClassCardChoice",
+              "skippable": true
+            }
+          ],
+          "option": 1
+        },
+        {
+          "conditions": [
+            {
+              "op": "CurrentHpAtLeast",
+              "value": 4
+            },
+            {
+              "count": 1,
+              "op": "ClassCardCandidates"
+            }
+          ],
+          "costs": [
+            {
+              "op": "CurrentHpLoss",
+              "value": 4
+            }
+          ],
+          "effects": [
+            {
+              "count": 1,
+              "op": "RandomClassCard"
+            }
+          ],
+          "option": 2
+        },
+        {
+          "conditions": [],
+          "costs": [],
+          "effects": [],
+          "option": 3
+        }
+      ],
+      "displayName": "방랑 상인",
+      "eligibleFloors": [
+        1,
+        4,
+        5
+      ],
+      "id": "EVT_WANDER_MERCHANT",
+      "kind": "Standard",
+      "weight": 22
+    }
+  ],
+  "source": "OfficialCatalog.xlsx/EventDef"
+}

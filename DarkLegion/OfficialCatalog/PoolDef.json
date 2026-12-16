@@ -1,0 +1,315 @@
+{
+  "rows": [
+    {
+      "displayName": "BEA 보상",
+      "entries": [
+        "RD15_C_BEA_NM01",
+        "RD15_C_BEA_NM02",
+        "RD15_C_BEA_NM03",
+        "RD15_C_BEA_NM04",
+        "RD15_C_BEA_NM05",
+        "RD15_C_BEA_NM06",
+        "RD15_C_BEA_NM07",
+        "RD15_C_BEA_NM08",
+        "RD15_C_BEA_NM09",
+        "RD15_C_BEA_NM10",
+        "RD15_C_BEA_NM11",
+        "RD15_C_BEA_NM12",
+        "RD15_C_BEA_NM13",
+        "RD15_C_BEA_NM14",
+        "RD15_C_BEA_NM15",
+        "RD15_C_BEA_SS01",
+        "RD15_C_BEA_SK01",
+        "RD15_C_BEA_SK02",
+        "RD15_C_BEA_SK03",
+        "RD15_C_BEA_SK04",
+        "RD15_C_BEA_SK05",
+        "RD15_C_BEA_SK06",
+        "RD15_C_BEA_SK07",
+        "RD15_C_BEA_SK08",
+        "RD15_C_BEA_GK01",
+        "RD15_C_BEA_GK02",
+        "RD15_C_BEA_GK03",
+        "RD15_C_BEA_GK04",
+        "RD15_C_BEA_GK05",
+        "RD15_C_BEA_GK06",
+        "RD15_C_BEA_GK07",
+        "RD15_C_BEA_GK08"
+      ],
+      "id": "POOL.CLASS.BEA",
+      "kind": "Card"
+    },
+    {
+      "displayName": "ELE 보상",
+      "entries": [
+        "RD15_C_ELE_NM01",
+        "RD15_C_ELE_NM02",
+        "RD15_C_ELE_NM03",
+        "RD15_C_ELE_NM04",
+        "RD15_C_ELE_NM05",
+        "RD15_C_ELE_NM06",
+        "RD15_C_ELE_NM07",
+        "RD15_C_ELE_NM08",
+        "RD15_C_ELE_NM09",
+        "RD15_C_ELE_NM10",
+        "RD15_C_ELE_NM11",
+        "RD15_C_ELE_NM12",
+        "RD15_C_ELE_NM13",
+        "RD15_C_ELE_NM14",
+        "RD15_C_ELE_NM15",
+        "RD15_C_ELE_SS01",
+        "RD15_C_ELE_SK01",
+        "RD15_C_ELE_SK02",
+        "RD15_C_ELE_SK03",
+        "RD15_C_ELE_SK04",
+        "RD15_C_ELE_SK05",
+        "RD15_C_ELE_SK06",
+        "RD15_C_ELE_SK07",
+        "RD15_C_ELE_SK08",
+        "RD15_C_ELE_GK01",
+        "RD15_C_ELE_GK02",
+        "RD15_C_ELE_GK03",
+        "RD15_C_ELE_GK04",
+        "RD15_C_ELE_GK05",
+        "RD15_C_ELE_GK06",
+        "RD15_C_ELE_GK07",
+        "RD15_C_ELE_GK08"
+      ],
+      "id": "POOL.CLASS.ELE",
+      "kind": "Card"
+    },
+    {
+      "displayName": "성기사 클래스 보상 풀",
+      "entries": [
+        "RD15_C_HOL_SS01",
+        "RD15_C_HOL_NM01",
+        "RD15_C_HOL_NM02",
+        "RD15_C_HOL_NM03",
+        "RD15_C_HOL_NM04",
+        "RD15_C_HOL_NM05",
+        "RD15_C_HOL_NM06",
+        "RD15_C_HOL_NM07",
+        "RD15_C_HOL_NM08",
+        "RD15_C_HOL_NM09",
+        "RD15_C_HOL_NM10",
+        "RD15_C_HOL_NM11",
+        "RD15_C_HOL_NM12",
+        "RD15_C_HOL_NM13",
+        "RD15_C_HOL_NM14",
+        "RD15_C_HOL_NM15",
+        "RD15_C_HOL_SK01",
+        "RD15_C_HOL_SK02",
+        "RD15_C_HOL_SK03",
+        "RD15_C_HOL_SK04",
+        "RD15_C_HOL_SK05",
+        "RD15_C_HOL_SK06",
+        "RD15_C_HOL_SK07",
+        "RD15_C_HOL_SK08",
+        "RD15_C_HOL_HK01",
+        "RD15_C_HOL_HK02",
+        "RD15_C_HOL_HK03",
+        "RD15_C_HOL_HK04",
+        "RD15_C_HOL_RK01",
+        "RD15_C_HOL_RK02",
+        "RD15_C_HOL_RK03",
+        "RD15_C_HOL_RK04"
+      ],
+      "id": "POOL.CLASS.HOL",
+      "kind": "Card"
+    },
+    {
+      "displayName": "NEC 보상",
+      "entries": [
+        "RD15_C_NEC_NM01",
+        "RD15_C_NEC_NM02",
+        "RD15_C_NEC_NM03",
+        "RD15_C_NEC_NM04",
+        "RD15_C_NEC_NM05",
+        "RD15_C_NEC_NM06",
+        "RD15_C_NEC_NM07",
+        "RD15_C_NEC_NM08",
+        "RD15_C_NEC_NM09",
+        "RD15_C_NEC_NM10",
+        "RD15_C_NEC_NM11",
+        "RD15_C_NEC_NM12",
+        "RD15_C_NEC_NM13",
+        "RD15_C_NEC_NM14",
+        "RD15_C_NEC_NM15",
+        "RD15_C_NEC_SS01",
+        "RD15_C_NEC_SK01",
+        "RD15_C_NEC_SK02",
+        "RD15_C_NEC_SK03",
+        "RD15_C_NEC_SK04",
+        "RD15_C_NEC_SK05",
+        "RD15_C_NEC_SK06",
+        "RD15_C_NEC_SK07",
+        "RD15_C_NEC_SK08",
+        "RD15_C_NEC_GK01",
+        "RD15_C_NEC_GK02",
+        "RD15_C_NEC_GK03",
+        "RD15_C_NEC_GK04",
+        "RD15_C_NEC_GK05",
+        "RD15_C_NEC_GK06",
+        "RD15_C_NEC_GK07",
+        "RD15_C_NEC_GK08"
+      ],
+      "id": "POOL.CLASS.NEC",
+      "kind": "Card"
+    },
+    {
+      "displayName": "공통 획득 카드 풀",
+      "entries": [
+        "RD15_C_G10",
+        "RD15_C_G11",
+        "RD15_C_G09",
+        "RD15_C_G25",
+        "RD15_C_G26",
+        "RD15_C_G12",
+        "RD15_C_G01",
+        "RD15_C_G02",
+        "RD15_C_G03",
+        "RD15_C_G04",
+        "RD15_C_G05",
+        "RD15_C_G06",
+        "RD15_C_G07",
+        "RD15_C_G08",
+        "RD15_C_G13",
+        "RD15_C_G14",
+        "RD15_C_G15",
+        "RD15_C_G16",
+        "RD15_C_G17",
+        "RD15_C_G18",
+        "RD15_C_G19",
+        "RD15_C_G22",
+        "RD15_C_G23"
+      ],
+      "id": "POOL.COMMON",
+      "kind": "Card"
+    },
+    {
+      "displayName": "노드 버프 공통 풀",
+      "entries": [
+        "NB.ALLY_ATK",
+        "NB.FIRST_CRYSTAL",
+        "NB.PLAYER_SHIELD"
+      ],
+      "id": "POOL.NODE_BUFF",
+      "kind": "NodeBuff"
+    },
+    {
+      "displayName": "보스 유물 풀",
+      "entries": [
+        "RD17-B01",
+        "RD17-B02",
+        "RD17-B03",
+        "RD17-B04"
+      ],
+      "id": "POOL.RELIC.BOSS",
+      "kind": "Relic"
+    },
+    {
+      "displayName": "일반 유물 풀",
+      "entries": [
+        "RD17-N01",
+        "RD17-N02",
+        "RD17-N03",
+        "RD17-N04",
+        "RD17-N05",
+        "RD17-N06",
+        "RD17-N07",
+        "RD17-N08"
+      ],
+      "id": "POOL.RELIC.NORMAL",
+      "kind": "Relic"
+    },
+    {
+      "displayName": "BEA 시작 덱",
+      "entries": [
+        "RD15_C_BEA_SM01",
+        "RD15_C_BEA_SS01",
+        "RD15_C_COM_SS01",
+        "RD15_C_COM_SS02",
+        "RD15_C_COM_SS03"
+      ],
+      "id": "POOL.START.BEA",
+      "kind": "Card"
+    },
+    {
+      "displayName": "ELE 시작 덱",
+      "entries": [
+        "RD15_C_ELE_SM01",
+        "RD15_C_ELE_SS01",
+        "RD15_C_COM_SS01",
+        "RD15_C_COM_SS02",
+        "RD15_C_COM_SS03"
+      ],
+      "id": "POOL.START.ELE",
+      "kind": "Card"
+    },
+    {
+      "displayName": "HOL 시작 덱",
+      "entries": [
+        "RD15_C_HOL_SM01",
+        "RD15_C_HOL_SS01",
+        "RD15_C_COM_SS01",
+        "RD15_C_COM_SS02",
+        "RD15_C_COM_SS03"
+      ],
+      "id": "POOL.START.HOL",
+      "kind": "Card"
+    },
+    {
+      "displayName": "NEC 시작 덱",
+      "entries": [
+        "RD15_C_NEC_SM01",
+        "RD15_C_NEC_SS01",
+        "RD15_C_COM_SS01",
+        "RD15_C_COM_SS02",
+        "RD15_C_COM_SS03"
+      ],
+      "id": "POOL.START.NEC",
+      "kind": "Card"
+    },
+    {
+      "displayName": "BEA TOP",
+      "entries": [
+        "RD15_C_BEA_TP01",
+        "RD15_C_BEA_TP02",
+        "RD15_C_BEA_TP03"
+      ],
+      "id": "POOL.TOP.BEA",
+      "kind": "Card"
+    },
+    {
+      "displayName": "ELE TOP",
+      "entries": [
+        "RD15_C_ELE_TP01",
+        "RD15_C_ELE_TP02",
+        "RD15_C_ELE_TP03"
+      ],
+      "id": "POOL.TOP.ELE",
+      "kind": "Card"
+    },
+    {
+      "displayName": "성기사 3층 TOP 보상 풀",
+      "entries": [
+        "RD15_C_HOL_TP01",
+        "RD15_C_HOL_TP02",
+        "RD15_C_HOL_TP03"
+      ],
+      "id": "POOL.TOP.HOL",
+      "kind": "Card"
+    },
+    {
+      "displayName": "NEC TOP",
+      "entries": [
+        "RD15_C_NEC_TP01",
+        "RD15_C_NEC_TP02",
+        "RD15_C_NEC_TP03"
+      ],
+      "id": "POOL.TOP.NEC",
+      "kind": "Card"
+    }
+  ],
+  "source": "OfficialCatalog.xlsx/PoolDef"
+}

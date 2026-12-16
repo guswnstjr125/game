@@ -559,8 +559,12 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual("classes.xlsx", CatalogStagingValidator.ResolveRowOwnerDomain(SchemaTableNames.CardDef, "RD15_C_COM_SS01"));
             Assert.AreEqual("classes.xlsx", CatalogStagingValidator.ResolveRowOwnerDomain(SchemaTableNames.EffectDef, "EFF.DAMAGE.BASE3"));
             Assert.AreEqual("monsters-nec.xlsx", CatalogStagingValidator.ResolveRowOwnerDomain(SchemaTableNames.AllyMonsterDef, "RD15_M_NEC_SM01"));
-            Assert.IsFalse(Directory.Exists(Path.Combine(FindRepoRoot(), "DarkLegion", "OfficialCatalog")));
-            Assert.IsFalse(File.Exists(Path.Combine(FindRepoRoot(), "DarkLegion", "OfficialCatalog.xlsx")));
+            // IMP-044 이후 상태 C: 공식 카탈로그(OfficialCatalog.xlsx + JSON 16종)가 생성·통합되어 OfficialRequired 검증을 통과한다.
+            string officialDir = Path.Combine(FindRepoRoot(), "DarkLegion", "OfficialCatalog");
+            string officialXlsx = Path.Combine(FindRepoRoot(), "DarkLegion", "OfficialCatalog.xlsx");
+            Assert.IsTrue(Directory.Exists(officialDir));
+            Assert.IsTrue(File.Exists(officialXlsx));
+            Assert.IsTrue(OfficialCatalogGate.Validate(officialDir, OfficialCatalogGateMode.OfficialRequired).IsSuccess);
         }
 
         [Test]

@@ -1,0 +1,2879 @@
+{
+  "rows": [
+    {
+      "branches": [
+        {
+          "limit": "ActiveSameDefinition",
+          "steps": [
+            {
+              "amount": 1,
+              "duration": "RoundEnd",
+              "op": "AllyAtkAdd"
+            }
+          ],
+          "target": "SelectedLivingAlly",
+          "when": {}
+        }
+      ],
+      "displayName": "전투 강화",
+      "id": "EFF.ATK.ROUND1",
+      "kind": "Composite"
+    },
+    {
+      "branches": [
+        {
+          "limit": "OncePerStage",
+          "steps": [
+            {
+              "amount": 1,
+              "op": "AdvanceEvolutionProgress"
+            }
+          ],
+          "target": "SelectedActiveIncompleteAlly",
+          "when": {}
+        }
+      ],
+      "displayName": "성장 촉진",
+      "id": "EFF.BEA.GK01",
+      "kind": "Composite"
+    },
+    {
+      "amount": 7,
+      "applicationMode": "Grant",
+      "displayName": "진화 보호",
+      "id": "EFF.BEA.GK02",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "targetScope": "SelectedEvolvableAlly",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "branches": [
+        {
+          "limit": "OncePerEntity",
+          "steps": [
+            {
+              "amount": 3,
+              "duration": "EntityOrBattleEnd",
+              "op": "AllyAtkAdd"
+            }
+          ],
+          "target": "SelectedEvolvedAlly",
+          "when": {}
+        }
+      ],
+      "displayName": "야생 각성",
+      "id": "EFF.BEA.GK03",
+      "kind": "Composite"
+    },
+    {
+      "branches": [
+        {
+          "expireAt": "AfterRoundEndEvolution",
+          "limit": "OncePerRoundRegistrationAndTrigger",
+          "steps": [
+            {
+              "amount": 2,
+              "op": "Draw",
+              "to": "Player"
+            }
+          ],
+          "target": "RoundAllyEvolution",
+          "when": {
+            "trigger": "FirstValidAllyEvolution"
+          }
+        }
+      ],
+      "displayName": "성장의 울림",
+      "id": "EFF.BEA.GK04",
+      "kind": "Composite"
+    },
+    {
+      "amount": 4,
+      "applicationMode": "Grant",
+      "displayName": "무리의 보호",
+      "id": "EFF.BEA.GK05",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "targetScope": "AllEvolvableAllies",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "amount": 8,
+              "mode": "SkillDamageFormula",
+              "op": "Damage"
+            }
+          ],
+          "target": "SelectedEnemy",
+          "when": {
+            "precondition": "LivingEvolvedAlly"
+          }
+        }
+      ],
+      "displayName": "진화의 발톱",
+      "id": "EFF.BEA.GK06",
+      "kind": "Composite"
+    },
+    {
+      "branches": [
+        {
+          "limit": "OncePerEntity",
+          "steps": [
+            {
+              "amount": 3,
+              "duration": "EntityOrBattleEnd",
+              "op": "MaxHpAdd",
+              "to": "SelectedEvolvableAlly"
+            },
+            {
+              "amount": 3,
+              "op": "Shield",
+              "to": "SelectedEvolvableAlly"
+            }
+          ],
+          "target": "PreSelectedSequence",
+          "when": {}
+        }
+      ],
+      "displayName": "성장 전승",
+      "id": "EFF.BEA.GK07",
+      "kind": "Composite"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "cardFilter": "OriginalMonsterCard",
+              "op": "MoveToHand"
+            }
+          ],
+          "target": "SelectedDiscardCard",
+          "when": {}
+        }
+      ],
+      "displayName": "야생의 집결",
+      "id": "EFF.BEA.GK08",
+      "kind": "Composite"
+    },
+    {
+      "branches": [
+        {
+          "limit": "OncePerEntity",
+          "steps": [
+            {
+              "op": "ActivateEvolution",
+              "pathId": "EVO.BEA.00"
+            }
+          ],
+          "target": "SelectedLivingAlly",
+          "when": {
+            "subject": "UnseededYoungWolf"
+          }
+        },
+        {
+          "limit": "OncePerEntity",
+          "steps": [
+            {
+              "amount": 2,
+              "duration": "EntityOrBattleEnd",
+              "op": "MaxHpAdd"
+            },
+            {
+              "amount": 1,
+              "duration": "EntityOrBattleEnd",
+              "op": "AllyAtkAdd"
+            },
+            {
+              "amount": 2,
+              "op": "Shield"
+            }
+          ],
+          "target": "SelectedLivingAlly",
+          "when": {
+            "subject": "Other"
+          }
+        }
+      ],
+      "displayName": "성장의 씨앗",
+      "id": "EFF.BEA.SEED",
+      "kind": "Composite"
+    },
+    {
+      "amount": 4,
+      "applicationMode": "Grant",
+      "displayName": "물어뜯기",
+      "id": "EFF.BEA.SK01",
+      "kind": "Damage",
+      "sourceFilter": "SkillDamageFormula",
+      "targetScope": "EnemyOne",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "amount": 2,
+              "op": "Shield",
+              "to": "SelectedAlly"
+            },
+            {
+              "amount": 1,
+              "op": "Draw",
+              "to": "Player"
+            }
+          ],
+          "target": "PreSelectedSequence",
+          "when": {}
+        }
+      ],
+      "displayName": "야성의 감각",
+      "id": "EFF.BEA.SK02",
+      "kind": "Composite"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "야수의 포효",
+      "id": "EFF.BEA.SK03",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_WEAK",
+      "targetScope": "AllEnemyMonsters",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "branches": [
+        {
+          "limit": "ActiveSameDefinition",
+          "steps": [
+            {
+              "amount": 2,
+              "duration": "RoundEnd",
+              "op": "AllyAtkAdd"
+            }
+          ],
+          "target": "SelectedLivingAlly",
+          "when": {}
+        }
+      ],
+      "displayName": "사냥 본능",
+      "id": "EFF.BEA.SK04",
+      "kind": "Composite"
+    },
+    {
+      "amount": 5,
+      "applicationMode": "Grant",
+      "displayName": "가죽 강화",
+      "id": "EFF.BEA.SK05",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "targetScope": "AllyOne",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "독니 공격",
+      "id": "EFF.BEA.SK06",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_POISON",
+      "targetScope": "EnemyOne",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "amount": 3,
+      "applicationMode": "Grant",
+      "displayName": "무리의 돌진",
+      "id": "EFF.BEA.SK07",
+      "kind": "Damage",
+      "sourceFilter": "SkillDamageFormula",
+      "targetScope": "AllEnemyMonsters",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "branches": [
+        {
+          "limit": "OncePerEntity",
+          "steps": [
+            {
+              "amount": 2,
+              "duration": "EntityOrBattleEnd",
+              "op": "MaxHpAdd",
+              "to": "SelectedAlly"
+            },
+            {
+              "amount": 3,
+              "op": "Shield",
+              "to": "SelectedAlly"
+            }
+          ],
+          "target": "PreSelectedSequence",
+          "when": {}
+        }
+      ],
+      "displayName": "생존 본능",
+      "id": "EFF.BEA.SK08",
+      "kind": "Composite"
+    },
+    {
+      "amount": 2,
+      "displayName": "독림의 어미 · 직접 공격 대상 아군 몬스터 Poison 2",
+      "id": "EFF.BOSS.B2_POISON",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_POISON",
+      "targetScope": "AttackTargetMonster",
+      "triggerEvent": "OnOwnDirectAttack"
+    },
+    {
+      "amount": 4,
+      "displayName": "심연의 왕 · 페이즈별 전체 광역 피해 4",
+      "id": "EFF.BOSS.B5_AOE",
+      "kind": "Damage",
+      "sourceFilter": "EnemyAreaDamageNoCounter",
+      "targetScope": "LivingAlliesAndPlayerInSpawnOrder",
+      "triggerEvent": "BossPhaseAoEAction"
+    },
+    {
+      "amount": 5,
+      "applicationMode": "Grant",
+      "displayName": "정밀 사격",
+      "id": "EFF.COM.G02",
+      "kind": "Damage",
+      "sourceFilter": "SkillDamageFormula",
+      "targetScope": "EnemyOne",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "파편탄",
+      "id": "EFF.COM.G03",
+      "kind": "Damage",
+      "sourceFilter": "SkillDamageFormula",
+      "targetScope": "AllEnemyMonsters",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "amount": 6,
+      "applicationMode": "Grant",
+      "displayName": "방진",
+      "id": "EFF.COM.G04",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "targetScope": "AllyOne",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "branches": [
+        {
+          "limit": "ActiveSameDefinition",
+          "steps": [
+            {
+              "amount": 2,
+              "duration": "NextRoundEnd",
+              "op": "AllyAtkAdd"
+            }
+          ],
+          "target": "SelectedLivingAlly",
+          "when": {}
+        }
+      ],
+      "displayName": "전열 정비",
+      "id": "EFF.COM.G05",
+      "kind": "Composite"
+    },
+    {
+      "applicationMode": "Grant",
+      "displayName": "응급 해독",
+      "id": "EFF.COM.G06",
+      "kind": "RemoveStatus",
+      "sourceFilter": "RemoveAllStacks",
+      "statusId": "STATUS_POISON",
+      "targetScope": "SelectedAllyWithStatus",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "재배치",
+      "id": "EFF.COM.G07",
+      "kind": "Draw",
+      "targetScope": "PlayerHand",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "예비 자원",
+      "id": "EFF.COM.G08",
+      "kind": "CrystalGain",
+      "targetScope": "NextPlayerTurnCrystal",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "amount": 2,
+              "mode": "SkillDamageFormula",
+              "op": "Damage",
+              "to": "SelectedEnemy"
+            },
+            {
+              "after": "Survived",
+              "amount": 1,
+              "op": "ApplyStatus",
+              "statusId": "STATUS_BURN",
+              "to": "SelectedEnemy"
+            }
+          ],
+          "target": "PreSelectedSequence",
+          "when": {}
+        }
+      ],
+      "displayName": "불씨 조명",
+      "id": "EFF.COM.G13",
+      "kind": "Composite"
+    },
+    {
+      "applicationMode": "Grant",
+      "displayName": "화상 진정",
+      "id": "EFF.COM.G14",
+      "kind": "RemoveStatus",
+      "sourceFilter": "RemoveAllStacks",
+      "statusId": "STATUS_BURN",
+      "targetScope": "SelectedAllyWithStatus",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "amount": 1,
+              "op": "ApplyStatus",
+              "statusId": "STATUS_BIND",
+              "to": "SelectedEnemy"
+            },
+            {
+              "amount": 2,
+              "op": "Shield",
+              "to": "SelectedAlly"
+            }
+          ],
+          "target": "PreSelectedSequence",
+          "when": {}
+        }
+      ],
+      "displayName": "박자 끊기",
+      "id": "EFF.COM.G15",
+      "kind": "Composite"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "근력 저하",
+      "id": "EFF.COM.G16",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_WEAK",
+      "targetScope": "EnemyOne",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "급소 표시",
+      "id": "EFF.COM.G17",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_VULNERABLE",
+      "targetScope": "EnemyOne",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "amount": 3,
+      "applicationMode": "Grant",
+      "displayName": "비상 엄호",
+      "id": "EFF.COM.G18",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "targetScope": "AllLivingAllyMonsters",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "branches": [
+        {
+          "limit": "ActiveSameDefinition",
+          "steps": [
+            {
+              "amount": 2,
+              "duration": "RoundEnd",
+              "op": "DefAdd"
+            }
+          ],
+          "target": "SelectedLivingAlly",
+          "when": {}
+        }
+      ],
+      "displayName": "방어 태세",
+      "id": "EFF.COM.G19",
+      "kind": "Composite"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "cardFilter": "CommonNonMonsterSkillCard",
+              "op": "Discard",
+              "to": "SelectedHandCard"
+            },
+            {
+              "amount": 2,
+              "op": "Draw",
+              "to": "Player"
+            }
+          ],
+          "target": "PreSelectedSequence",
+          "when": {}
+        }
+      ],
+      "displayName": "보급 선별",
+      "id": "EFF.COM.G22",
+      "kind": "Composite"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "cardFilter": "CommonNonMonsterSkillCard",
+              "op": "MoveToHand"
+            }
+          ],
+          "target": "SelectedDiscardCommonSkill",
+          "when": {}
+        }
+      ],
+      "displayName": "예비 패 회수",
+      "id": "EFF.COM.G23",
+      "kind": "Composite"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "허무",
+      "id": "EFF.CUR_001",
+      "kind": "Damage",
+      "sourceFilter": "CurseDamageShieldable",
+      "targetScope": "Player",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "저주의 낙인",
+      "id": "EFF.CUR_002",
+      "kind": "ApplyStatus",
+      "sourceFilter": "ActualHandDrawOnly",
+      "statusId": "STATUS_BURN",
+      "targetScope": "Player",
+      "triggerEvent": "OnDraw"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "타락한 의지",
+      "id": "EFF.CUR_003",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_WEAK",
+      "targetScope": "AllyOne",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "amount": 3,
+      "applicationMode": "Grant",
+      "displayName": "피의 대가",
+      "id": "EFF.CUR_004",
+      "kind": "Damage",
+      "sourceFilter": "CurseDamageShieldable",
+      "targetScope": "Player",
+      "triggerEvent": "OnDraw"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "망각",
+      "id": "EFF.CUR_005",
+      "kind": "Exhaust",
+      "sourceFilter": "EligibleHandExhaustRequireAtLeastOne",
+      "targetScope": "RandomOtherEligibleHandCardByIdAsc",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "amount": 3,
+      "applicationMode": "Grant",
+      "displayName": "견제",
+      "id": "EFF.DAMAGE.BASE3",
+      "kind": "Damage",
+      "sourceFilter": "SkillDamageFormula",
+      "targetScope": "EnemyOne",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "op": "Fuse",
+              "recipeIds": [
+                "FUS.ELE.01",
+                "FUS.ELE.03",
+                "FUS.ELE.04"
+              ]
+            }
+          ],
+          "target": "FusionRecipeSelection",
+          "when": {}
+        }
+      ],
+      "displayName": "잿불 접합",
+      "id": "EFF.ELE.GK01",
+      "kind": "Composite"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "op": "Fuse",
+              "recipeIds": [
+                "FUS.ELE.02",
+                "FUS.ELE.05",
+                "FUS.ELE.06"
+              ]
+            }
+          ],
+          "target": "FusionRecipeSelection",
+          "when": {}
+        }
+      ],
+      "displayName": "광물 접합",
+      "id": "EFF.ELE.GK02",
+      "kind": "Composite"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "op": "Fuse",
+              "recipeIds": [
+                "FUS.ELE.01",
+                "FUS.ELE.02",
+                "FUS.ELE.07"
+              ]
+            }
+          ],
+          "target": "FusionRecipeSelection",
+          "when": {}
+        }
+      ],
+      "displayName": "열압 병합",
+      "id": "EFF.ELE.GK03",
+      "kind": "Composite"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "op": "Fuse",
+              "recipeIds": [
+                "FUS.ELE.01",
+                "FUS.ELE.02",
+                "FUS.ELE.03",
+                "FUS.ELE.04",
+                "FUS.ELE.05",
+                "FUS.ELE.06",
+                "FUS.ELE.07"
+              ]
+            }
+          ],
+          "target": "FusionRecipeSelection",
+          "when": {}
+        }
+      ],
+      "displayName": "용광로 휴대구",
+      "id": "EFF.ELE.GK04",
+      "kind": "Composite"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "cardFilter": "FusionMaterialMonsterCard",
+              "op": "MoveToHand"
+            }
+          ],
+          "target": "SelectedDiscardFusionMaterial",
+          "when": {}
+        }
+      ],
+      "displayName": "접합 예비재",
+      "id": "EFF.ELE.GK05",
+      "kind": "Composite"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "cardFilter": "FusionMaterialMonsterCard",
+              "depth": 3,
+              "op": "MoveToHand"
+            }
+          ],
+          "target": "DrawPileTop",
+          "when": {}
+        }
+      ],
+      "displayName": "재료 탐색",
+      "id": "EFF.ELE.GK06",
+      "kind": "Composite"
+    },
+    {
+      "amount": 7,
+      "applicationMode": "Grant",
+      "displayName": "마그마 피막",
+      "id": "EFF.ELE.GK07",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "targetScope": "SelectedLivingAllyFusionResult",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "amount": 7,
+              "mode": "SkillDamageFormula",
+              "op": "Damage",
+              "to": "SelectedEnemy"
+            },
+            {
+              "after": "Survived",
+              "amount": 2,
+              "op": "ApplyStatus",
+              "statusId": "STATUS_BURN",
+              "to": "SelectedEnemy"
+            }
+          ],
+          "target": "PreSelectedSequence",
+          "when": {
+            "precondition": "LivingAllyFusionResult"
+          }
+        }
+      ],
+      "displayName": "열용량 방출",
+      "id": "EFF.ELE.GK08",
+      "kind": "Composite"
+    },
+    {
+      "branches": [
+        {
+          "limit": "OncePerEntity",
+          "steps": [
+            {
+              "formCardId": "RD15_C_ELE_NM05",
+              "op": "TransformElement"
+            }
+          ],
+          "target": "SelectedLivingAlly",
+          "when": {
+            "element": "Fire",
+            "subject": "TransformableElemental"
+          }
+        },
+        {
+          "limit": "OncePerEntity",
+          "steps": [
+            {
+              "formCardId": "RD15_C_ELE_NM06",
+              "op": "TransformElement"
+            }
+          ],
+          "target": "SelectedLivingAlly",
+          "when": {
+            "element": "Water",
+            "subject": "TransformableElemental"
+          }
+        },
+        {
+          "limit": "OncePerEntity",
+          "steps": [
+            {
+              "formCardId": "RD15_C_ELE_NM07",
+              "op": "TransformElement"
+            }
+          ],
+          "target": "SelectedLivingAlly",
+          "when": {
+            "element": "Wind",
+            "subject": "TransformableElemental"
+          }
+        },
+        {
+          "limit": "OncePerEntity",
+          "steps": [
+            {
+              "formCardId": "RD15_C_ELE_NM04",
+              "op": "TransformElement"
+            }
+          ],
+          "target": "SelectedLivingAlly",
+          "when": {
+            "element": "Earth",
+            "subject": "TransformableElemental"
+          }
+        },
+        {
+          "limit": "OncePerEntity",
+          "steps": [
+            {
+              "amount": 1,
+              "duration": "EntityOrBattleEnd",
+              "op": "AllyAtkAdd"
+            }
+          ],
+          "target": "SelectedLivingAlly",
+          "when": {
+            "element": "Fire",
+            "subject": "ElementEnhancementEligible"
+          }
+        },
+        {
+          "limit": "OncePerEntity",
+          "steps": [
+            {
+              "amount": 4,
+              "op": "Shield"
+            }
+          ],
+          "target": "SelectedLivingAlly",
+          "when": {
+            "element": "Water",
+            "subject": "ElementEnhancementEligible"
+          }
+        },
+        {
+          "limit": "OncePerEntity",
+          "steps": [
+            {
+              "amount": 1,
+              "duration": "EntityOrBattleEnd",
+              "op": "AllyAtkAdd"
+            },
+            {
+              "amount": 2,
+              "op": "Shield"
+            }
+          ],
+          "target": "SelectedLivingAlly",
+          "when": {
+            "element": "Wind",
+            "subject": "ElementEnhancementEligible"
+          }
+        },
+        {
+          "limit": "OncePerEntity",
+          "steps": [
+            {
+              "amount": 1,
+              "duration": "EntityOrBattleEnd",
+              "op": "DefAdd"
+            }
+          ],
+          "target": "SelectedLivingAlly",
+          "when": {
+            "element": "Earth",
+            "subject": "ElementEnhancementEligible"
+          }
+        }
+      ],
+      "displayName": "원소 부여",
+      "id": "EFF.ELE.IMBUE",
+      "kind": "Composite"
+    },
+    {
+      "amount": 3,
+      "applicationMode": "Grant",
+      "displayName": "점화",
+      "id": "EFF.ELE.SK01",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_BURN",
+      "targetScope": "EnemyOne",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "amount": 5,
+      "applicationMode": "Grant",
+      "displayName": "화염 장벽",
+      "id": "EFF.ELE.SK02",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "targetScope": "AllyOne",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "maxAmount": 3,
+              "op": "RemoveStatus",
+              "statusId": "STATUS_BURN",
+              "to": "SelectedEnemy"
+            },
+            {
+              "amountPerRemoved": 2,
+              "op": "Shield",
+              "to": "SelectedAlly"
+            }
+          ],
+          "target": "PreSelectedSequence",
+          "when": {}
+        }
+      ],
+      "displayName": "열기 흡수",
+      "id": "EFF.ELE.SK03",
+      "kind": "Composite"
+    },
+    {
+      "branches": [
+        {
+          "limit": "ActiveSameDefinition",
+          "steps": [
+            {
+              "amount": 3,
+              "duration": "NextRoundEnd",
+              "op": "AllyAtkAdd",
+              "to": "SelectedAlly"
+            },
+            {
+              "amount": 2,
+              "op": "ApplyStatus",
+              "statusId": "STATUS_BURN",
+              "to": "SelectedAlly"
+            }
+          ],
+          "target": "PreSelectedSequence",
+          "when": {}
+        }
+      ],
+      "displayName": "폭발적 성장",
+      "id": "EFF.ELE.SK04",
+      "kind": "Composite"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "amount": 6,
+              "mode": "SkillDamageFormula",
+              "op": "Damage",
+              "to": "SelectedEnemy"
+            },
+            {
+              "after": "Killed",
+              "amount": 3,
+              "mode": "SkillDamageFormula",
+              "op": "Damage",
+              "to": "RemainingEnemyMonsters"
+            }
+          ],
+          "target": "PreSelectedSequence",
+          "when": {}
+        }
+      ],
+      "displayName": "연쇄 폭발",
+      "id": "EFF.ELE.SK05",
+      "kind": "Composite"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "화염 폭풍",
+      "id": "EFF.ELE.SK06",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_BURN",
+      "targetScope": "AllEnemyMonsters",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "all": true,
+              "op": "RemoveStatus",
+              "statusId": "STATUS_BURN",
+              "to": "SelectedAlly"
+            },
+            {
+              "amount": 3,
+              "op": "Shield",
+              "to": "SelectedAlly"
+            }
+          ],
+          "target": "PreSelectedSequence",
+          "when": {
+            "precondition": "SelectedAllyHasStatus"
+          }
+        }
+      ],
+      "displayName": "열막 제거",
+      "id": "EFF.ELE.SK07",
+      "kind": "Composite"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "amount": 1,
+              "op": "Draw",
+              "to": "Player"
+            },
+            {
+              "amount": 2,
+              "op": "Shield",
+              "to": "SelectedAlly"
+            }
+          ],
+          "target": "PreSelectedSequence",
+          "when": {}
+        }
+      ],
+      "displayName": "가마 수습",
+      "id": "EFF.ELE.SK08",
+      "kind": "Composite"
+    },
+    {
+      "amount": 1,
+      "displayName": "독림 추적자 · 행동의 첫 공격 대상 아군 몬스터 Poison 1",
+      "id": "EFF.ENE.L2",
+      "kind": "ApplyStatus",
+      "sourceFilter": "FirstAttackOfAction",
+      "statusId": "STATUS_POISON",
+      "targetScope": "AttackTargetMonster",
+      "triggerEvent": "OnOwnDirectAttack"
+    },
+    {
+      "amount": 1,
+      "displayName": "타락 집행관 · 직접 공격 대상 Vulnerable 1 · 성전 압박",
+      "floorEffectId": "FD.CRUSADE_PRESSURE",
+      "id": "EFF.ENE.L4",
+      "kind": "ApplyStatus",
+      "limitCount": 1,
+      "limitScope": "Combat",
+      "sourceFilter": "SurvivingTargetOnly",
+      "statusId": "STATUS_VULNERABLE",
+      "successRule": "ActualVulnerableDurationIncrease",
+      "targetScope": "DirectAttackTarget",
+      "triggerEvent": "OnOwnDirectAttack"
+    },
+    {
+      "amount": 1,
+      "displayName": "독이끼 · 직접 공격 대상 아군 몬스터 Poison 1",
+      "id": "EFF.ENE.N21",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_POISON",
+      "targetScope": "AttackTargetMonster",
+      "triggerEvent": "OnOwnDirectAttack"
+    },
+    {
+      "amount": 1,
+      "displayName": "성소 망령 · 직접 공격 대상 아군 몬스터 Weak 1",
+      "id": "EFF.ENE.N31",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_WEAK",
+      "targetScope": "AttackTargetMonster",
+      "triggerEvent": "OnOwnDirectAttack"
+    },
+    {
+      "amount": 1,
+      "displayName": "속박 수도사 · 직접 공격 대상 아군 몬스터 Bind 1",
+      "id": "EFF.ENE.N32",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_BIND",
+      "targetScope": "AttackTargetMonster",
+      "triggerEvent": "OnOwnDirectAttack"
+    },
+    {
+      "amount": 1,
+      "displayName": "사슬 사제 · 직접 공격 대상 아군 몬스터 Weak 1",
+      "id": "EFF.ENE.N42",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_WEAK",
+      "targetScope": "AttackTargetMonster",
+      "triggerEvent": "OnOwnDirectAttack"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "amount": 3,
+              "op": "Heal",
+              "to": "SelectedHealableAlly"
+            },
+            {
+              "after": "Healed",
+              "amount": 2,
+              "op": "Shield",
+              "to": "SelectedHealableAlly"
+            }
+          ],
+          "target": "PreSelectedSequence",
+          "when": {}
+        }
+      ],
+      "displayName": "응급 축도",
+      "id": "EFF.HOL.HK01",
+      "kind": "Composite"
+    },
+    {
+      "amount": 8,
+      "applicationMode": "Grant",
+      "displayName": "봉합의 성언",
+      "id": "EFF.HOL.HK02",
+      "kind": "Heal",
+      "targetScope": "SelectedHealableAlly",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "branches": [
+        {
+          "maxTargets": 2,
+          "minTargets": 1,
+          "steps": [
+            {
+              "amount": 4,
+              "op": "Heal"
+            }
+          ],
+          "target": "SelectedHealableAllies",
+          "when": {}
+        }
+      ],
+      "displayName": "나누는 은총",
+      "id": "EFF.HOL.HK03",
+      "kind": "Composite"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "amount": 5,
+              "op": "Heal",
+              "to": "SelectedHealableAlly"
+            },
+            {
+              "after": "Healed",
+              "amount": 1,
+              "op": "Draw",
+              "to": "Player"
+            }
+          ],
+          "target": "PreSelectedSequence",
+          "when": {}
+        }
+      ],
+      "displayName": "상흔의 준비",
+      "id": "EFF.HOL.HK04",
+      "kind": "Composite"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "amount": 3,
+              "op": "Shield"
+            }
+          ],
+          "target": "SelectedLivingAlly",
+          "when": {
+            "hp": "Full"
+          }
+        },
+        {
+          "steps": [
+            {
+              "amount": 4,
+              "op": "Heal"
+            }
+          ],
+          "target": "SelectedLivingAlly",
+          "when": {
+            "hp": "BelowMax"
+          }
+        }
+      ],
+      "displayName": "신성한 빛",
+      "id": "EFF.HOL.LIGHT",
+      "kind": "Composite"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "candidateFilter": "EligibleOriginal",
+              "op": "Revive"
+            }
+          ],
+          "target": "SelectedReviveCandidate",
+          "when": {}
+        }
+      ],
+      "displayName": "부활의 기도",
+      "id": "EFF.HOL.RK01",
+      "kind": "Composite"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "candidateFilter": "OriginalCostAtMost",
+              "maxCost": 1,
+              "op": "Revive"
+            }
+          ],
+          "target": "SelectedReviveCandidate",
+          "when": {}
+        }
+      ],
+      "displayName": "새벽의 호명",
+      "id": "EFF.HOL.RK02",
+      "kind": "Composite"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "candidateFilter": "EligibleOriginal",
+              "onRevived": [
+                {
+                  "amount": 6,
+                  "op": "Shield"
+                }
+              ],
+              "op": "Revive"
+            }
+          ],
+          "target": "SelectedReviveCandidate",
+          "when": {}
+        }
+      ],
+      "displayName": "구국의 종소리",
+      "id": "EFF.HOL.RK03",
+      "kind": "Composite"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "candidateFilter": "HasOwnOnReviveTrait",
+              "onRevived": [
+                {
+                  "amount": 3,
+                  "op": "Shield"
+                }
+              ],
+              "op": "Revive"
+            }
+          ],
+          "target": "SelectedReviveCandidate",
+          "when": {}
+        }
+      ],
+      "displayName": "잃은 이름의 성가",
+      "id": "EFF.HOL.RK04",
+      "kind": "Composite"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "빛의 장막",
+      "id": "EFF.HOL.SK01",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "targetScope": "AllLivingAllyMonsters",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "amount": 5,
+              "mode": "SkillDamageFormula",
+              "op": "Damage",
+              "to": "SelectedEnemy"
+            },
+            {
+              "after": "Survived",
+              "amount": 1,
+              "op": "ApplyStatus",
+              "statusId": "STATUS_WEAK",
+              "to": "SelectedEnemy"
+            }
+          ],
+          "target": "PreSelectedSequence",
+          "when": {}
+        }
+      ],
+      "displayName": "징벌의 십자가",
+      "id": "EFF.HOL.SK02",
+      "kind": "Composite"
+    },
+    {
+      "amount": 7,
+      "applicationMode": "Grant",
+      "displayName": "심판의 일격",
+      "id": "EFF.HOL.SK03",
+      "kind": "Damage",
+      "sourceFilter": "SkillDamageFormula",
+      "targetScope": "EnemyOne",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "amount": 5,
+      "applicationMode": "Grant",
+      "displayName": "최후의 심판",
+      "id": "EFF.HOL.SK04",
+      "kind": "Damage",
+      "sourceFilter": "SkillDamageFormula",
+      "targetScope": "AllEnemyMonsters",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "amount": 5,
+      "applicationMode": "Grant",
+      "displayName": "신의 가호",
+      "id": "EFF.HOL.SK05",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "targetScope": "AllLivingAllyMonsters",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "all": true,
+              "op": "RemoveStatus",
+              "statusId": "STATUS_POISON",
+              "to": "SelectedAlly"
+            },
+            {
+              "amount": 2,
+              "op": "Shield",
+              "to": "SelectedAlly"
+            }
+          ],
+          "target": "PreSelectedSequence",
+          "when": {
+            "precondition": "SelectedAllyHasStatus"
+          }
+        }
+      ],
+      "displayName": "성수 봉함",
+      "id": "EFF.HOL.SK06",
+      "kind": "Composite"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "amount": 1,
+              "op": "ApplyStatus",
+              "statusId": "STATUS_BIND",
+              "to": "SelectedEnemy"
+            },
+            {
+              "amount": 3,
+              "op": "Shield",
+              "to": "SelectedAlly"
+            }
+          ],
+          "target": "PreSelectedSequence",
+          "when": {}
+        }
+      ],
+      "displayName": "금빛 사슬",
+      "id": "EFF.HOL.SK07",
+      "kind": "Composite"
+    },
+    {
+      "amount": 7,
+      "applicationMode": "Grant",
+      "displayName": "묵도의 장막",
+      "id": "EFF.HOL.SK08",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "targetScope": "AllyOne",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "우두머리 늑대 · 턴 시작 Shield",
+      "id": "EFF.MON.BEA.EV01",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "targetScope": "Self",
+      "triggerEvent": "PlayerTurnStart"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "붉은 우두머리 늑대 · 직접 공격 처치 시 ATK 증가",
+      "entityCombatLimit": 2,
+      "id": "EFF.MON.BEA.EV02",
+      "kind": "AllyAtkAdd",
+      "sourceFilter": "OwnDirectAttackDamage",
+      "successRule": "ActualAtkGainAtLeastOne",
+      "targetScope": "Self",
+      "triggerEvent": "OnKill"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "맹독 거미 · 직접 공격 후 Poison",
+      "id": "EFF.MON.BEA.EV03",
+      "kind": "ApplyStatus",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "sourceFilter": "SurvivingTargetOnly",
+      "statusId": "STATUS_POISON",
+      "successRule": "ActualPoisonGainAtLeastOne",
+      "targetScope": "DirectAttackTarget",
+      "triggerEvent": "AfterDirectAttack"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "고대 검치호 · 처치 시 추가 공격",
+      "id": "EFF.MON.BEA.EV04",
+      "kind": "ExtraAttack",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "sourceFilter": "OwnDirectAttackDamage",
+      "successRule": "ExtraAttackGranted",
+      "targetScope": "Self",
+      "triggerEvent": "OnKill"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "amount": 2,
+              "duration": "EntityOrBattleEnd",
+              "op": "AllyAtkAdd",
+              "to": "EvolvedAlly"
+            },
+            {
+              "amount": 5,
+              "op": "Shield",
+              "to": "EvolvedAlly"
+            }
+          ],
+          "target": "EvolvedAllyBundle",
+          "when": {}
+        }
+      ],
+      "displayName": "고대 늑대신 · 진화 아군 강화",
+      "entityCombatLimit": 3,
+      "id": "EFF.MON.BEA.EV05",
+      "kind": "Composite",
+      "limitShareKey": "LIMIT.MON.BEA.TP01_EV05",
+      "successRule": "BundleTargetBuffed",
+      "targetScope": "EvolvedAlly",
+      "triggerEvent": "OtherAllyEvolved"
+    },
+    {
+      "amount": 6,
+      "applicationMode": "Grant",
+      "displayName": "태고의 베히모스 · 턴 시작 Shield",
+      "entityCombatLimit": 3,
+      "id": "EFF.MON.BEA.EV06",
+      "kind": "Shield",
+      "limitShareKey": "LIMIT.MON.BEA.TP02_EV06",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "successRule": "ActualShieldGainAtLeastOne",
+      "targetScope": "Self",
+      "triggerEvent": "PlayerTurnStart"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "야수의 지배자 · 직접 공격 처치 시 ATK 증가",
+      "entityCombatLimit": 2,
+      "id": "EFF.MON.BEA.EV07.A",
+      "kind": "AllyAtkAdd",
+      "limitShareKey": "LIMIT.MON.BEA.TP03A_EV07A",
+      "sourceFilter": "OwnDirectAttackDamage",
+      "successRule": "ActualAtkGainAtLeastOne",
+      "targetScope": "Self",
+      "triggerEvent": "OnKill"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "야수의 지배자 · 처치 시 추가 공격",
+      "id": "EFF.MON.BEA.EV07.B",
+      "kind": "ExtraAttack",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "limitShareKey": "LIMIT.MON.BEA.TP03B_EV07B",
+      "sourceFilter": "OwnDirectAttackDamage",
+      "successRule": "ExtraAttackGranted",
+      "targetScope": "Self",
+      "triggerEvent": "OnKill"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "독뱀 · 직접 공격 후 Poison",
+      "id": "EFF.MON.BEA.NM05",
+      "kind": "ApplyStatus",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "sourceFilter": "SurvivingTargetOnly",
+      "statusId": "STATUS_POISON",
+      "successRule": "ActualPoisonGainAtLeastOne",
+      "targetScope": "DirectAttackTarget",
+      "triggerEvent": "AfterDirectAttack"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "가시 멧돼지 · 소환 시 Shield",
+      "id": "EFF.MON.BEA.NM06",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "targetScope": "Self",
+      "triggerEvent": "OnSummon"
+    },
+    {
+      "amount": 3,
+      "applicationMode": "Grant",
+      "displayName": "핏빛 박쥐 · 직접 공격 처치 시 Shield",
+      "id": "EFF.MON.BEA.NM07",
+      "kind": "Shield",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "sourceFilter": "OwnDirectAttackDamage",
+      "successRule": "ActualShieldGainAtLeastOne",
+      "targetScope": "Self",
+      "triggerEvent": "OnKill"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "추적자 · 직접 공격 처치 시 ATK 증가",
+      "entityCombatLimit": 2,
+      "id": "EFF.MON.BEA.NM09",
+      "kind": "AllyAtkAdd",
+      "sourceFilter": "OwnDirectAttackDamage",
+      "successRule": "ActualAtkGainAtLeastOne",
+      "targetScope": "Self",
+      "triggerEvent": "OnKill"
+    },
+    {
+      "amount": 3,
+      "applicationMode": "Grant",
+      "displayName": "무리 우두머리 · 다른 아군 진화 시 Shield",
+      "id": "EFF.MON.BEA.NM14",
+      "kind": "Shield",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "successRule": "ActualShieldGainAtLeastOne",
+      "targetScope": "EvolvedAlly",
+      "triggerEvent": "OtherAllyEvolved"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "야생 수호자 · 턴 시작 미완료 아군 Shield",
+      "id": "EFF.MON.BEA.NM15",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "targetScope": "EarliestOtherLivingActiveIncompleteAlly",
+      "triggerEvent": "PlayerTurnStart"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "amount": 2,
+              "duration": "EntityOrBattleEnd",
+              "op": "AllyAtkAdd",
+              "to": "EvolvedAlly"
+            },
+            {
+              "amount": 3,
+              "op": "Shield",
+              "to": "EvolvedAlly"
+            }
+          ],
+          "target": "EvolvedAllyBundle",
+          "when": {}
+        }
+      ],
+      "displayName": "숲의 군주 · 진화 아군 강화",
+      "entityCombatLimit": 3,
+      "id": "EFF.MON.BEA.TP01",
+      "kind": "Composite",
+      "limitShareKey": "LIMIT.MON.BEA.TP01_EV05",
+      "successRule": "BundleTargetBuffed",
+      "targetScope": "EvolvedAlly",
+      "triggerEvent": "OtherAllyEvolved"
+    },
+    {
+      "amount": 4,
+      "applicationMode": "Grant",
+      "displayName": "베히모스 · 턴 시작 Shield",
+      "entityCombatLimit": 2,
+      "id": "EFF.MON.BEA.TP02",
+      "kind": "Shield",
+      "limitShareKey": "LIMIT.MON.BEA.TP02_EV06",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "successRule": "ActualShieldGainAtLeastOne",
+      "targetScope": "Self",
+      "triggerEvent": "PlayerTurnStart"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "원초의 야수 · 직접 공격 처치 시 ATK 증가",
+      "entityCombatLimit": 2,
+      "id": "EFF.MON.BEA.TP03.A",
+      "kind": "AllyAtkAdd",
+      "limitShareKey": "LIMIT.MON.BEA.TP03A_EV07A",
+      "sourceFilter": "OwnDirectAttackDamage",
+      "successRule": "ActualAtkGainAtLeastOne",
+      "targetScope": "Self",
+      "triggerEvent": "OnKill"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "원초의 야수 · 처치 시 추가 공격",
+      "id": "EFF.MON.BEA.TP03.B",
+      "kind": "ExtraAttack",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "limitShareKey": "LIMIT.MON.BEA.TP03B_EV07B",
+      "sourceFilter": "OwnDirectAttackDamage",
+      "successRule": "ExtraAttackGranted",
+      "targetScope": "Self",
+      "triggerEvent": "OnKill"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "예비 교대병 · 소환 시 가장 이른 다른 아군 Shield",
+      "id": "EFF.MON.COM.G10",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "targetScope": "EarliestOtherLivingAlly",
+      "triggerEvent": "OnSummon"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "쇠뇌 지원병 · 소환 시 가장 이른 적 몬스터 피해",
+      "id": "EFF.MON.COM.G11",
+      "kind": "Damage",
+      "sourceFilter": "SkillDamageFormula",
+      "targetScope": "EarliestLivingEnemyMonster",
+      "triggerEvent": "OnSummon"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "포대 운반병 · 소환 시 적 몬스터 전체 피해",
+      "id": "EFF.MON.COM.G12",
+      "kind": "Damage",
+      "sourceFilter": "SkillDamageFormula",
+      "targetScope": "AllEnemyMonsters",
+      "triggerEvent": "OnSummon"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "전열 호위병 · 턴 시작 가장 이른 다른 아군 Shield",
+      "id": "EFF.MON.COM.G26",
+      "kind": "Shield",
+      "originalCardCombatLimit": 2,
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "successRule": "ActualShieldGainAtLeastOne",
+      "targetScope": "EarliestOtherLivingAlly",
+      "triggerEvent": "PlayerTurnStart"
+    },
+    {
+      "amount": 3,
+      "applicationMode": "Grant",
+      "displayName": "마그마 정령 · 소환 시 Burn",
+      "id": "EFF.MON.ELE.FS01.A",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_BURN",
+      "targetScope": "EnemyOne",
+      "triggerEvent": "OnSummon"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "마그마 정령 · 직접 공격 후 Burn",
+      "id": "EFF.MON.ELE.FS01.B",
+      "kind": "ApplyStatus",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "sourceFilter": "SurvivingTargetOnly",
+      "statusId": "STATUS_BURN",
+      "successRule": "ActualBurnGainAtLeastOne",
+      "targetScope": "DirectAttackTarget",
+      "triggerEvent": "AfterDirectAttack"
+    },
+    {
+      "amount": 5,
+      "applicationMode": "Grant",
+      "displayName": "불티 수호자 · 소환 시 Shield",
+      "id": "EFF.MON.ELE.FS02",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "targetScope": "Self",
+      "triggerEvent": "OnSummon"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "잿불 도깨비장 · 처치 시 추가 공격",
+      "id": "EFF.MON.ELE.FS03",
+      "kind": "ExtraAttack",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "sourceFilter": "OwnDirectAttackDamage",
+      "successRule": "ExtraAttackGranted",
+      "targetScope": "Self",
+      "triggerEvent": "OnKill"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "용암 비늘 · 피격 Burn",
+      "id": "EFF.MON.ELE.FS04",
+      "kind": "ApplyStatus",
+      "limitCount": 2,
+      "limitScope": "Round",
+      "sourceFilter": "SurvivingSelfAndAttacker",
+      "statusId": "STATUS_BURN",
+      "successRule": "ActualBurnGainAtLeastOne",
+      "targetScope": "DirectAttacker",
+      "triggerEvent": "AfterDirectAttackReceived"
+    },
+    {
+      "amount": 3,
+      "applicationMode": "Grant",
+      "displayName": "석영 용광로 · 턴 시작 Shield",
+      "entityCombatLimit": 3,
+      "id": "EFF.MON.ELE.FS05",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "successRule": "ActualShieldGainAtLeastOne",
+      "targetScope": "Self",
+      "triggerEvent": "PlayerTurnStart"
+    },
+    {
+      "amount": 3,
+      "applicationMode": "Grant",
+      "displayName": "유리 용병 · 소환 시 다른 아군 전체 Shield",
+      "id": "EFF.MON.ELE.FS06",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "targetScope": "AllOtherAllyMonsters",
+      "triggerEvent": "OnSummon"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "amount": 6,
+              "mode": "SkillDamageFormula",
+              "op": "Damage",
+              "to": "SelectedEnemy"
+            },
+            {
+              "after": "Survived",
+              "amount": 3,
+              "op": "ApplyStatus",
+              "statusId": "STATUS_BURN",
+              "to": "SelectedEnemy"
+            }
+          ],
+          "target": "MonsterSummonSequence",
+          "when": {}
+        }
+      ],
+      "displayName": "분출하는 화령 · 소환 시 피해 후 Burn",
+      "id": "EFF.MON.ELE.FS07",
+      "kind": "Composite",
+      "targetScope": "EnemyOne",
+      "triggerEvent": "OnSummon"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "하급 불의 정령 · 공격 시 Burn",
+      "id": "EFF.MON.ELE.NM05",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_BURN",
+      "targetScope": "DirectAttackTarget",
+      "triggerEvent": "OnAttack"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "하급 물의 정령 · 소환 시 Shield",
+      "id": "EFF.MON.ELE.NM06",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "targetScope": "Self",
+      "triggerEvent": "OnSummon"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "하급 바람의 정령 · 소환 시 Weak",
+      "id": "EFF.MON.ELE.NM07",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_WEAK",
+      "targetScope": "EnemyOne",
+      "triggerEvent": "OnSummon"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "불꽃 박쥐 · 직접 공격 후 Burn",
+      "id": "EFF.MON.ELE.NM08",
+      "kind": "ApplyStatus",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "sourceFilter": "SurvivingTargetOnly",
+      "statusId": "STATUS_BURN",
+      "successRule": "ActualBurnGainAtLeastOne",
+      "targetScope": "DirectAttackTarget",
+      "triggerEvent": "AfterDirectAttack"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "용암 슬라임 · 사망 시 Burn",
+      "id": "EFF.MON.ELE.NM09",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_BURN",
+      "targetScope": "EarliestAppearedEnemy",
+      "triggerEvent": "OnDeath"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "불꽃 정령 · 소환 시 Burn",
+      "id": "EFF.MON.ELE.NM10",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_BURN",
+      "targetScope": "EnemyOne",
+      "triggerEvent": "OnSummon"
+    },
+    {
+      "amount": 3,
+      "applicationMode": "Grant",
+      "displayName": "화염 도마뱀 · 소환 시 조건부 Shield",
+      "id": "EFF.MON.ELE.NM11",
+      "kind": "Shield",
+      "sourceFilter": "AnyEnemyHasBurn",
+      "targetScope": "Self",
+      "triggerEvent": "OnSummon"
+    },
+    {
+      "amount": 3,
+      "applicationMode": "Grant",
+      "displayName": "불꽃 유리공 · 소환 시 다른 아군 Shield",
+      "id": "EFF.MON.ELE.NM12",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "targetScope": "OtherAllyOne",
+      "triggerEvent": "OnSummon"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "화염술사 · 소환 시 Burn",
+      "id": "EFF.MON.ELE.NM13",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_BURN",
+      "targetScope": "EnemyOne",
+      "triggerEvent": "OnSummon"
+    },
+    {
+      "amount": 3,
+      "applicationMode": "Grant",
+      "displayName": "열류 조율자 · 융합 결과 배치 시 Shield",
+      "id": "EFF.MON.ELE.NM15",
+      "kind": "Shield",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "successRule": "ActualShieldGainAtLeastOne",
+      "targetScope": "PlacedFusionResult",
+      "triggerEvent": "FusionResultPlaced"
+    },
+    {
+      "amount": 3,
+      "applicationMode": "Grant",
+      "displayName": "지옥불 드래곤 · 소환 시 전체 Burn",
+      "id": "EFF.MON.ELE.TP01.A",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_BURN",
+      "targetScope": "AllEnemyMonsters",
+      "triggerEvent": "OnSummon"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "지옥불 드래곤 · 융합 결과 배치 시 전체 Burn",
+      "id": "EFF.MON.ELE.TP01.B",
+      "kind": "ApplyStatus",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "statusId": "STATUS_BURN",
+      "successRule": "ActualBurnGainAtLeastOne",
+      "targetScope": "AllEnemyMonsters",
+      "triggerEvent": "FusionResultPlaced"
+    },
+    {
+      "amount": 3,
+      "applicationMode": "Grant",
+      "displayName": "용암 거수 · 피격 Burn",
+      "id": "EFF.MON.ELE.TP02.A",
+      "kind": "ApplyStatus",
+      "limitCount": 2,
+      "limitScope": "Round",
+      "originalCardCombatLimit": 3,
+      "sourceFilter": "SurvivingSelfAndAttacker",
+      "statusId": "STATUS_BURN",
+      "successRule": "ActualBurnGainAtLeastOne",
+      "targetScope": "DirectAttacker",
+      "triggerEvent": "AfterDirectAttackReceived"
+    },
+    {
+      "amount": 4,
+      "applicationMode": "Grant",
+      "displayName": "용암 거수 · 턴 시작 Shield",
+      "id": "EFF.MON.ELE.TP02.B",
+      "kind": "Shield",
+      "originalCardCombatLimit": 3,
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "successRule": "ActualShieldGainAtLeastOne",
+      "targetScope": "Self",
+      "triggerEvent": "PlayerTurnStart"
+    },
+    {
+      "amount": 5,
+      "applicationMode": "Grant",
+      "displayName": "흑요석 골렘 · 소환 시 Shield",
+      "id": "EFF.MON.ELE.TP03.A",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "targetScope": "Self",
+      "triggerEvent": "OnSummon"
+    },
+    {
+      "branches": [
+        {
+          "limit": "OncePerEntity",
+          "steps": [
+            {
+              "amount": 3,
+              "duration": "EntityOrBattleEnd",
+              "op": "MaxHpAdd",
+              "to": "PlacedFusionResult"
+            },
+            {
+              "amount": 2,
+              "duration": "EntityOrBattleEnd",
+              "op": "AllyAtkAdd",
+              "to": "PlacedFusionResult"
+            },
+            {
+              "amount": 5,
+              "op": "Shield",
+              "to": "PlacedFusionResult"
+            }
+          ],
+          "target": "FusionResultBundle",
+          "when": {}
+        }
+      ],
+      "displayName": "흑요석 골렘 · 융합 결과 강화",
+      "entityCombatLimit": 2,
+      "id": "EFF.MON.ELE.TP03.B",
+      "kind": "Composite",
+      "successRule": "BundleTargetBuffed",
+      "targetScope": "PlacedFusionResult",
+      "triggerEvent": "FusionResultPlaced"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "신성한 수도사 · 소환 시 다른 아군 회복",
+      "id": "EFF.MON.HOL.NM06",
+      "kind": "Heal",
+      "targetScope": "OptionalSelectedOtherHealableAlly",
+      "triggerEvent": "OnSummon"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "견습 사제 · 턴 시작 결손 최대 아군 회복",
+      "entityCombatLimit": 2,
+      "id": "EFF.MON.HOL.NM07",
+      "kind": "Heal",
+      "successRule": "ActualHealAtLeastOne",
+      "targetScope": "MostDamagedOtherHealableAllyTieByOrder",
+      "triggerEvent": "PlayerTurnStart"
+    },
+    {
+      "applicationMode": "Grant",
+      "displayName": "분향의 시종 · 소환 시 다른 아군 Poison 제거",
+      "id": "EFF.MON.HOL.NM08",
+      "kind": "RemoveStatus",
+      "sourceFilter": "RemoveAllStacks",
+      "statusId": "STATUS_POISON",
+      "targetScope": "OptionalSelectedOtherPoisonedAlly",
+      "triggerEvent": "OnSummon"
+    },
+    {
+      "amount": 4,
+      "applicationMode": "Grant",
+      "displayName": "구원자 · 소환 시 다른 아군 회복",
+      "id": "EFF.MON.HOL.NM09",
+      "kind": "Heal",
+      "targetScope": "OptionalSelectedOtherHealableAlly",
+      "triggerEvent": "OnSummon"
+    },
+    {
+      "amount": 5,
+      "applicationMode": "Grant",
+      "displayName": "성소 수호자 · 자기 부활 시 Shield",
+      "id": "EFF.MON.HOL.NM10",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "targetScope": "Self",
+      "triggerEvent": "OnSelfRevived"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "축복받은 성기사 · 자기 부활 시 적 전체 Weak",
+      "id": "EFF.MON.HOL.NM11",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_WEAK",
+      "targetScope": "AllEnemyMonsters",
+      "triggerEvent": "OnSelfRevived"
+    },
+    {
+      "amount": 3,
+      "applicationMode": "Grant",
+      "displayName": "성소 종지기 · 다른 아군 부활 시 Shield",
+      "id": "EFF.MON.HOL.NM12",
+      "kind": "Shield",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "successRule": "ActualShieldGainAtLeastOne",
+      "targetScope": "RevivedAlly",
+      "triggerEvent": "OtherAllyRevived"
+    },
+    {
+      "amount": 3,
+      "applicationMode": "Grant",
+      "displayName": "전장의 부제 · 다른 아군 부활 시 선두 적 피해",
+      "id": "EFF.MON.HOL.NM13",
+      "kind": "Damage",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "sourceFilter": "SkillDamageFormula",
+      "successRule": "DamageEventRecorded",
+      "targetScope": "EarliestLivingEnemy",
+      "triggerEvent": "OtherAllyRevived"
+    },
+    {
+      "amount": 4,
+      "applicationMode": "Grant",
+      "displayName": "순례의 수문장 · 자기 부활 시 Shield",
+      "id": "EFF.MON.HOL.NM14",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "targetScope": "Self",
+      "triggerEvent": "OnSelfRevived"
+    },
+    {
+      "amount": 4,
+      "applicationMode": "Grant",
+      "displayName": "서임 기사 · 자기 부활 시 결손 최대 아군 회복",
+      "id": "EFF.MON.HOL.NM15",
+      "kind": "Heal",
+      "targetScope": "MostDamagedOtherHealableAllyTieByOrder",
+      "triggerEvent": "OnSelfRevived"
+    },
+    {
+      "amount": 3,
+      "applicationMode": "Grant",
+      "displayName": "발키리 · 자기 부활 시 다른 아군 전체 회복",
+      "id": "EFF.MON.HOL.TP01.A",
+      "kind": "Heal",
+      "originalCardCombatLimit": 1,
+      "successRule": "AnyTargetActualHealAtLeastOne",
+      "targetScope": "OtherLivingAllyMonsters",
+      "triggerEvent": "OnSelfRevived"
+    },
+    {
+      "branches": [
+        {
+          "limit": "OncePerEntity",
+          "steps": [
+            {
+              "amount": 2,
+              "duration": "EntityOrBattleEnd",
+              "op": "AllyAtkAdd",
+              "to": "RevivedAlly"
+            },
+            {
+              "amount": 3,
+              "op": "Shield",
+              "to": "RevivedAlly"
+            }
+          ],
+          "target": "RevivedAllyBundle",
+          "when": {}
+        }
+      ],
+      "displayName": "발키리 · 다른 아군 부활 시 지원 묶음",
+      "id": "EFF.MON.HOL.TP01.B",
+      "kind": "Composite",
+      "originalCardCombatLimit": 3,
+      "successRule": "BundleTargetBuffed",
+      "targetScope": "RevivedAlly",
+      "triggerEvent": "OtherAllyRevived"
+    },
+    {
+      "amount": 3,
+      "applicationMode": "Grant",
+      "displayName": "대천사 · 소환 시 다른 아군 전체 회복",
+      "id": "EFF.MON.HOL.TP02.A",
+      "kind": "Heal",
+      "originalCardCombatLimit": 1,
+      "successRule": "AnyTargetActualHealAtLeastOne",
+      "targetScope": "OtherLivingAllyMonsters",
+      "triggerEvent": "OnSummon"
+    },
+    {
+      "amount": 4,
+      "applicationMode": "Grant",
+      "displayName": "대천사 · 턴 시작 결손 최대 아군 회복",
+      "id": "EFF.MON.HOL.TP02.B",
+      "kind": "Heal",
+      "originalCardCombatLimit": 3,
+      "successRule": "ActualHealAtLeastOne",
+      "targetScope": "MostDamagedOtherHealableAllyTieByOrder",
+      "triggerEvent": "PlayerTurnStart"
+    },
+    {
+      "amount": 5,
+      "applicationMode": "Grant",
+      "displayName": "성역 기사 · 소환 또는 자기 부활 시 Shield",
+      "id": "EFF.MON.HOL.TP03.A",
+      "kind": "Shield",
+      "originalCardCombatLimit": 2,
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "successRule": "ActualShieldGainAtLeastOne",
+      "targetScope": "Self",
+      "triggerEvent": "OnSummonOrSelfRevived"
+    },
+    {
+      "amount": 3,
+      "applicationMode": "Grant",
+      "displayName": "성역 기사 · 다른 아군 실제 회복 시 Shield",
+      "id": "EFF.MON.HOL.TP03.B",
+      "kind": "Shield",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "originalCardCombatLimit": 3,
+      "sourceFilter": "OtherAllyPositiveHealNotRevive",
+      "successRule": "ActualShieldGainAtLeastOne",
+      "targetScope": "Self",
+      "triggerEvent": "OtherAllyActualHealed"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "저주받은 해골",
+      "id": "EFF.MON.NEC.NM05",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_POISON",
+      "targetScope": "EnemyOne",
+      "triggerEvent": "OnSummon"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "역병 쥐",
+      "id": "EFF.MON.NEC.NM06",
+      "kind": "ApplyStatus",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "sourceFilter": "SurvivingTargetOnly",
+      "statusId": "STATUS_POISON",
+      "successRule": "ActualPoisonGainAtLeastOne",
+      "targetScope": "DirectAttackTarget",
+      "triggerEvent": "AfterDirectAttack"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "부패한 기사",
+      "id": "EFF.MON.NEC.NM07",
+      "kind": "ApplyStatus",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "sourceFilter": "SurvivingTargetOnly",
+      "statusId": "STATUS_POISON",
+      "successRule": "ActualPoisonGainAtLeastOne",
+      "targetScope": "DirectAttackTarget",
+      "triggerEvent": "AfterDirectAttack"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "빈 관 파수꾼",
+      "id": "EFF.MON.NEC.NM08",
+      "kind": "CreateToken",
+      "targetScope": "FirstEmptyAllySlot",
+      "tokenId": "RD15_M_NEC_TK02",
+      "triggerEvent": "OnDeath"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "장례 운반자",
+      "id": "EFF.MON.NEC.NM09",
+      "kind": "Shield",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "successRule": "ActualShieldGainAtLeastOne",
+      "targetScope": "Self",
+      "triggerEvent": "AfterOtherAllyDied"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "굶주린 구울",
+      "id": "EFF.MON.NEC.NM10",
+      "kind": "CreateToken",
+      "targetScope": "FirstEmptyAllySlot",
+      "tokenId": "RD15_M_NEC_TK01",
+      "triggerEvent": "OnDeath"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "망령 전사",
+      "entityCombatLimit": 3,
+      "id": "EFF.MON.NEC.NM11",
+      "kind": "AllyAtkAdd",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "successRule": "ActualAtkGainAtLeastOne",
+      "targetScope": "Self",
+      "triggerEvent": "OtherAllyDied"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "피의 사제",
+      "id": "EFF.MON.NEC.NM12",
+      "kind": "Draw",
+      "targetScope": "PlayerHand",
+      "triggerEvent": "SacrificeSucceeded"
+    },
+    {
+      "amount": 4,
+      "applicationMode": "Grant",
+      "displayName": "시체 포식자",
+      "id": "EFF.MON.NEC.NM13",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "targetScope": "SummonedMonster",
+      "triggerEvent": "SacrificeSucceeded"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "하급 소환사",
+      "id": "EFF.MON.NEC.NM14",
+      "kind": "CreateToken",
+      "targetScope": "FirstEmptyAllySlot",
+      "tokenId": "RD15_M_NEC_TK01",
+      "triggerEvent": "OnSummon"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "송장 매듭꾼",
+      "entityCombatLimit": 3,
+      "id": "EFF.MON.NEC.NM15",
+      "kind": "AllyAtkAdd",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "sourceFilter": "TokenOnly",
+      "successRule": "ActualAtkGainAtLeastOne",
+      "targetScope": "Self",
+      "triggerEvent": "OtherAllyDied"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "역병 해골",
+      "id": "EFF.MON.NEC.TK03",
+      "kind": "ApplyStatus",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "sourceFilter": "SurvivingTargetOnly",
+      "statusId": "STATUS_POISON",
+      "successRule": "ActualPoisonGainAtLeastOne",
+      "targetScope": "DirectAttackTarget",
+      "triggerEvent": "AfterDirectAttack"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "리치 · 소환 독",
+      "id": "EFF.MON.NEC.TP01.A",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_POISON",
+      "targetScope": "AllEnemyMonsters",
+      "triggerEvent": "OnSummon"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "리치 · 희생 반응 독",
+      "id": "EFF.MON.NEC.TP01.B",
+      "kind": "ApplyStatus",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "statusId": "STATUS_POISON",
+      "successRule": "ActualPoisonGainAtLeastOne",
+      "targetScope": "AllEnemyMonsters",
+      "triggerEvent": "OtherAllySacrificed"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "뼈의 군주 · 소환 해골",
+      "id": "EFF.MON.NEC.TP02.A",
+      "kind": "CreateToken",
+      "targetScope": "EmptyAllySlots",
+      "tokenId": "RD15_M_NEC_TK01",
+      "triggerEvent": "OnSummon"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "뼈의 군주 · 재건",
+      "entityCombatLimit": 2,
+      "id": "EFF.MON.NEC.TP02.B",
+      "kind": "CreateToken",
+      "successRule": "TokenCreated",
+      "targetScope": "FirstEmptyAllySlot",
+      "tokenId": "RD15_M_NEC_TK01",
+      "triggerEvent": "PlayerTurnStart"
+    },
+    {
+      "amountPerSacrifice": 4,
+      "applicationMode": "Grant",
+      "displayName": "공포의 군주 · 희생 피해",
+      "id": "EFF.MON.NEC.TP03.A",
+      "kind": "Damage",
+      "sourceFilter": "FixedShieldable",
+      "targetScope": "PreselectedEnemy",
+      "triggerEvent": "SacrificeSucceeded"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "공포의 군주 · 희생 성장",
+      "entityCombatLimit": 2,
+      "id": "EFF.MON.NEC.TP03.B",
+      "kind": "AllyAtkAdd",
+      "successRule": "ActualAtkGainAtLeastOne",
+      "targetScope": "Self",
+      "triggerEvent": "OtherAllySacrificed"
+    },
+    {
+      "amount": 1,
+      "displayName": "전열의 기세",
+      "id": "EFF.NB.ALLY_ATK",
+      "kind": "AllyAtkAdd"
+    },
+    {
+      "amount": 1,
+      "displayName": "여분의 수정",
+      "id": "EFF.NB.FIRST_CRYSTAL",
+      "kind": "CrystalGain"
+    },
+    {
+      "amount": 4,
+      "displayName": "얇은 장막",
+      "id": "EFF.NB.PLAYER_SHIELD",
+      "kind": "Shield"
+    },
+    {
+      "branches": [
+        {
+          "limit": "OncePerEntity",
+          "steps": [
+            {
+              "deathTargets": {
+                "DirectAttackCounter": "RecordedDefender",
+                "EnemyDirectAttack": "RecordedAttacker"
+              },
+              "duration": "EntityOrBattleEnd",
+              "followUp": {
+                "amount": 5,
+                "mode": "FixedShieldable",
+                "op": "Damage"
+              },
+              "op": "GrantDeathTrait"
+            }
+          ],
+          "target": "SelectedLivingAlly",
+          "when": {
+            "subject": "Traitless"
+          }
+        }
+      ],
+      "displayName": "피의 의식",
+      "id": "EFF.NEC.BLOOD_MARK",
+      "kind": "Composite"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "영혼 추출",
+      "id": "EFF.NEC.GK01",
+      "kind": "Draw",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "successRule": "CardPlayConfirmed",
+      "targetScope": "PlayerHand",
+      "triggerEvent": "SacrificeSucceeded"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "망자의 군대",
+      "id": "EFF.NEC.GK02",
+      "kind": "CreateToken",
+      "targetScope": "EmptyAllySlots",
+      "tokenId": "RD15_M_NEC_TK01",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "amount": 4,
+      "applicationMode": "Grant",
+      "displayName": "죽음의 소용돌이",
+      "id": "EFF.NEC.GK03",
+      "kind": "Damage",
+      "sourceFilter": "SkillDamageFormula",
+      "targetScope": "AllEnemyMonsters",
+      "triggerEvent": "SacrificeSucceeded"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "묘비 계약",
+      "id": "EFF.NEC.GK04",
+      "kind": "CrystalGain",
+      "targetScope": "NextPlayerTurnCrystal",
+      "triggerEvent": "SacrificeSucceeded"
+    },
+    {
+      "amount": 3,
+      "applicationMode": "Grant",
+      "displayName": "독골 제물",
+      "id": "EFF.NEC.GK05",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_POISON",
+      "targetScope": "EnemyOne",
+      "triggerEvent": "SacrificeSucceeded"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "amount": 1,
+              "onCreated": [
+                {
+                  "amount": 2,
+                  "op": "Shield"
+                }
+              ],
+              "op": "CreateToken",
+              "slot": "SacrificeReserved",
+              "tokenId": "RD15_M_NEC_TK02"
+            }
+          ],
+          "target": "AllySlots",
+          "when": {}
+        }
+      ],
+      "displayName": "후열 교대",
+      "id": "EFF.NEC.GK06",
+      "kind": "Composite"
+    },
+    {
+      "branches": [
+        {
+          "limit": "ActiveSameDefinition",
+          "steps": [
+            {
+              "amount": 1,
+              "duration": "NextRoundEnd",
+              "op": "AllyAtkAdd"
+            }
+          ],
+          "target": "OtherLivingAllies",
+          "when": {}
+        }
+      ],
+      "displayName": "뼈의 분배",
+      "id": "EFF.NEC.GK07",
+      "kind": "Composite"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "amount": 1,
+              "onCreated": [
+                {
+                  "amount": 1,
+                  "op": "Shield"
+                }
+              ],
+              "op": "CreateToken",
+              "slot": "FirstEmpty",
+              "tokenChoices": [
+                "RD15_M_NEC_TK01",
+                "RD15_M_NEC_TK02",
+                "RD15_M_NEC_TK03"
+              ]
+            }
+          ],
+          "target": "AllySlots",
+          "when": {}
+        }
+      ],
+      "displayName": "발굴 신호",
+      "id": "EFF.NEC.GK08",
+      "kind": "Composite"
+    },
+    {
+      "amount": 5,
+      "applicationMode": "Grant",
+      "displayName": "어둠의 방벽",
+      "id": "EFF.NEC.SK01",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "targetScope": "AllyOne",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "부패의 손길",
+      "id": "EFF.NEC.SK02",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_POISON",
+      "targetScope": "EnemyOne",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "amount": 1,
+              "op": "ApplyStatus",
+              "statusId": "STATUS_POISON"
+            }
+          ],
+          "target": "LockedEnemyMonsters",
+          "when": {
+            "lockedCount": "One"
+          }
+        },
+        {
+          "steps": [
+            {
+              "amount": 2,
+              "op": "ApplyStatus",
+              "statusId": "STATUS_POISON"
+            }
+          ],
+          "target": "LockedEnemyMonsters",
+          "when": {
+            "lockedCount": "TwoOrMore"
+          }
+        }
+      ],
+      "displayName": "독분 뿌리기",
+      "id": "EFF.NEC.SK03",
+      "kind": "Composite"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "묘혈 봉쇄",
+      "id": "EFF.NEC.SK04",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_BIND",
+      "targetScope": "EnemyOne",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "어둠의 탐색",
+      "id": "EFF.NEC.SK05",
+      "kind": "Draw",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "successRule": "CardPlayConfirmed",
+      "targetScope": "PlayerHand",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "amount": 3,
+      "applicationMode": "Grant",
+      "displayName": "석관 봉쇄",
+      "id": "EFF.NEC.SK06",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "targetScope": "AllLivingAllyMonsters",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "cardFilter": "OriginalMonsterCard",
+              "op": "MoveToHand"
+            }
+          ],
+          "target": "SelectedDiscardCard",
+          "when": {}
+        }
+      ],
+      "displayName": "새벽의 이장",
+      "id": "EFF.NEC.SK07",
+      "kind": "Composite",
+      "limitCount": 1,
+      "limitScope": "Round",
+      "successRule": "CardMovedToHand"
+    },
+    {
+      "amount": 6,
+      "applicationMode": "Grant",
+      "displayName": "무덤의 투창",
+      "id": "EFF.NEC.SK08",
+      "kind": "Damage",
+      "sourceFilter": "SkillDamageFormula",
+      "targetScope": "EnemyOne",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "ModifyDelta",
+      "displayName": "묘지 열쇠 효과",
+      "id": "EFF.RELIC.B01",
+      "kind": "IncomingFlatReduction",
+      "minFinalDamage": 1,
+      "sourceFilter": "EnemyFormulaHitOnly",
+      "targetScope": "PlayerOrAllyIncomingHit",
+      "triggerEvent": "IncomingFormulaDamage"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "해독 이끼 효과",
+      "id": "EFF.RELIC.B02",
+      "kind": "RemoveStatus",
+      "sourceFilter": "AllyPoisonStackGtZero",
+      "statusId": "STATUS_POISON",
+      "targetScope": "HighestPoisonAllyTieByOrder",
+      "triggerEvent": "BeforeAllyPoisonTick"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "curseCardId": "CUR_001",
+      "displayName": "봉인 주머니 효과",
+      "id": "EFF.RELIC.B03",
+      "kind": "Exhaust",
+      "sourceFilter": "BattleCreatedCur001Only",
+      "targetScope": "CreatedCurseCard",
+      "triggerEvent": "BattleCreatedCurseEnterDiscard"
+    },
+    {
+      "amount": 4,
+      "applicationMode": "Grant",
+      "displayName": "왕관 파편 효과",
+      "id": "EFF.RELIC.B04",
+      "kind": "Shield",
+      "sourceFilter": "EnemyAreaDamageAlivePlayer",
+      "targetScope": "Player",
+      "triggerEvent": "BeforeEnemyAreaDamage"
+    },
+    {
+      "amount": 4,
+      "applicationMode": "Grant",
+      "displayName": "뼈 부적 효과",
+      "id": "EFF.RELIC.N01",
+      "kind": "Shield",
+      "sourceFilter": "System",
+      "targetScope": "Player",
+      "triggerEvent": "BattleStartAfterCrusadePressure"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "메마른 샘 효과",
+      "id": "EFF.RELIC.N02",
+      "kind": "CrystalRefund",
+      "sourceFilter": "PaidCardCostGtZero",
+      "targetScope": "PlayerCurrentTurnCrystal",
+      "triggerEvent": "CardCrystalPaidConfirmed"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "낡은 지도 효과",
+      "id": "EFF.RELIC.N03",
+      "kind": "Draw",
+      "sourceFilter": "AnyConfirmedCardPlay",
+      "targetScope": "PlayerHand",
+      "triggerEvent": "CardPlayConfirmed"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "ModifyDelta",
+      "displayName": "가시 반지 효과",
+      "id": "EFF.RELIC.N04",
+      "kind": "DirectAttackModify",
+      "sourceFilter": "AllyDirectAttackOnly",
+      "targetScope": "AttackBaseDamage",
+      "triggerEvent": "AllyDirectAttackBaseDamage"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "ModifyDelta",
+      "displayName": "철 파편 효과",
+      "id": "EFF.RELIC.N05",
+      "kind": "Shield",
+      "sourceFilter": "CardSkillOrSummonOnly",
+      "targetScope": "PlayerOrFirstEligibleAlly",
+      "triggerEvent": "CardShieldGrant"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "ModifyDelta",
+      "displayName": "독안개 병 효과",
+      "id": "EFF.RELIC.N06",
+      "kind": "ApplyStatus",
+      "sourceFilter": "AllyPoisonSourceOnly",
+      "statusId": "STATUS_POISON",
+      "targetScope": "PoisonGrantEvent",
+      "triggerEvent": "AllyPoisonGrant"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "재의 주머니 효과",
+      "id": "EFF.RELIC.N07",
+      "kind": "Draw",
+      "sourceFilter": "DamageDeathNotSacrifice",
+      "targetScope": "PlayerHand",
+      "triggerEvent": "AllyDamageDeath"
+    },
+    {
+      "amount": 0,
+      "applicationMode": "Grant",
+      "displayName": "상점 인장 효과",
+      "id": "EFF.RELIC.N08",
+      "kind": "ShopRefreshFree",
+      "sourceFilter": "OfficialShopVisit",
+      "targetScope": "UnsoldShopSlots",
+      "triggerEvent": "ShopRefresh"
+    },
+    {
+      "amount": 4,
+      "applicationMode": "Grant",
+      "displayName": "엄폐",
+      "id": "EFF.SHIELD.ALLY4",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "targetScope": "AllyOne",
+      "triggerEvent": "CardPlayConfirmed"
+    }
+  ],
+  "source": "OfficialCatalog.xlsx/EffectDef"
+}

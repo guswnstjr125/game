@@ -73,6 +73,7 @@ namespace DarkLegion.Core
     public sealed class OfficialCatalog
     {
         private readonly Dictionary<(string table, string id), EffectLink> _linkIndex;
+        private readonly Dictionary<(string table, string id), IReadOnlyList<EffectLink>> _linksByOwner;
 
         /// <summary>IMP-036 검증기를 통과한 16종 테이블.</summary>
         public ValidatedSchemaCatalog Schema { get; }
@@ -88,9 +89,11 @@ namespace DarkLegion.Core
             Schema = schema;
             EffectLinks = new ReadOnlyCollection<EffectLink>(links);
             // effectIds로 동일 Owner에 여러 연결이 있을 수 있다. TryGetEffectLink는 첫 연결(순서 유지)을 반환한다.
-            _linkIndex = links
-                .GroupBy(l => (l.OwnerTable, l.OwnerId))
-                .ToDictionary(g => g.Key, g => g.First());
+            var grouped = links.GroupBy(l => (l.OwnerTable, l.OwnerId)).ToList();
+            _linkIndex = grouped.ToDictionary(g => g.Key, g => g.First());
+            _linksByOwner = grouped.ToDictionary(
+                g => g.Key,
+                g => (IReadOnlyList<EffectLink>)new ReadOnlyCollection<EffectLink>(g.ToList()));
             HandlerIds = new ReadOnlyCollection<string>(links.Where(l => l.Kind == EffectLinkKind.Handler)
                 .Select(l => l.TargetId).Distinct().OrderBy(h => h, StringComparer.Ordinal).ToArray());
         }
@@ -99,6 +102,14 @@ namespace DarkLegion.Core
         {
             link = null;
             return ownerTable != null && ownerId != null && _linkIndex.TryGetValue((ownerTable, ownerId), out link);
+        }
+
+        /// <summary>소유자 행에 선언된 모든 효과 연결을 배열 순서대로 반환한다 (IMP-044: effectIds 2번 이후 누락 방지).</summary>
+        public IReadOnlyList<EffectLink> GetEffectLinks(string ownerTable, string ownerId)
+        {
+            if (ownerTable != null && ownerId != null && _linksByOwner.TryGetValue((ownerTable, ownerId), out var list))
+                return list;
+            return Array.Empty<EffectLink>();
         }
 
         /// <summary>실행 코드가 등록한 HandlerId와 대조한다. 등록은 후속 효과 실행 IMP가 한다.</summary>

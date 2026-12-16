@@ -62,6 +62,8 @@ namespace DarkLegion.Core
             _confirmedRestCauseKeysView = new ReadOnlyStringSet(_confirmedRestCauseKeys);
         }
 
+        /// <summary>공식 카탈로그 제품 연결 참조 (IMP-044, 메모리 런타임 전용·비영속).</summary>
+        public OfficialProductCatalog OfficialCatalog;
         public string RunId;
         public long RngSeed;
         public string StartClass;
@@ -714,6 +716,78 @@ namespace DarkLegion.Core
             }
         }
 
+        /// <summary>
+        /// IMP-044 공식 카탈로그 전투 진입점 (`RD-18` §6.15, IMP-087 인수 계약).
+        /// 공식 인카운터·적 25·보스 5·카드 182·특성·융합·진화·성전 압박을 연결한다.
+        /// 초기화가 실패하면 할당한 <see cref="BattleIdRegistry"/>를 즉시 닫고 예외를 던지며, 부분 초기화 전투·레지스트리 재사용·레거시 자동 대체를 금지한다.
+        /// </summary>
+        public static BattleContext StartOfficial(RunState run, OfficialProductCatalog official, string encounterId = null, int? seed = null)
+        {
+            if (run == null) throw new System.ArgumentNullException(nameof(run));
+            if (official == null) throw new System.ArgumentNullException(nameof(official));
+            if (run.Outcome != RunOutcome.InProgress)
+                throw new System.InvalidOperationException("run has ended: " + run.Outcome);
+            ClassSelectionFlow.RequireMvpClass(run.StartClass, nameof(run.StartClass));
+
+            string resolvedEncounterId = !string.IsNullOrWhiteSpace(encounterId)
+                ? encounterId
+                : official.EncounterIdAt(run.Floor, run.Node);
+            return CreateOfficialBattleCore(run, official, resolvedEncounterId, seed ?? run.NodeSeed, forced: false);
+        }
+
+        /// <summary>
+        /// IMP-044 영혼 감옥 공식 특수 전투 진입점 (`RD-12` §8, `RD-18` §6.16): 해당 층 `ENC.F{floor}.N3` 공식 인카운터를 연결한다.
+        /// </summary>
+        public static BattleContext StartOfficialSpecialEvent(RunState run, OfficialProductCatalog official, int seed)
+        {
+            if (run == null) throw new System.ArgumentNullException(nameof(run));
+            if (official == null) throw new System.ArgumentNullException(nameof(official));
+            if (run.Outcome != RunOutcome.InProgress)
+                throw new System.InvalidOperationException("run has ended: " + run.Outcome);
+            ClassSelectionFlow.RequireMvpClass(run.StartClass, nameof(run.StartClass));
+
+            string encounterId = $"ENC.F{run.Floor}.N3";
+            return CreateOfficialBattleCore(run, official, encounterId, seed, forced: true);
+        }
+
+        private static BattleContext CreateOfficialBattleCore(
+            RunState run,
+            OfficialProductCatalog official,
+            string encounterId,
+            int seed,
+            bool forced)
+        {
+            var battleIds = run.EnsureIdRegistry().BeginBattleSession();
+            BattleContext ctx = null;
+            try
+            {
+                ctx = OfficialCombatSession.Create(official.Raw, encounterId, seed, battleIds);
+                ctx.Cards = official.Cards;
+                ctx.FinalJudgmentUsed = run.FinalJudgmentUsed;
+                ctx.Fusion = official.Fusion;
+                ctx.Evolution = official.Evolutions;
+                ctx.BattleNodeId = run.CurrentNodeId;
+                if (forced) ctx.BattleNodeKind = NodeKind.Battle;
+                AttachPlayerWithCards(run, official.Cards, ctx, tutorial: false);
+                RunStatisticsFlow.NoteBattleEntry(run);
+                return ctx;
+            }
+            catch
+            {
+                if (ctx != null && !ctx.IsSessionClosed)
+                {
+                    try { ctx.CloseSession(); }
+                    catch (System.InvalidOperationException) { }
+                }
+                if (battleIds.IsActive)
+                {
+                    try { battleIds.EndSession(); }
+                    catch (System.InvalidOperationException) { }
+                }
+                throw;
+            }
+        }
+
         /// <summary>D-32 첫 턴 고정 손패: 파편·뼈 병사·굶주린 구울·영혼 추출·피의 의식.</summary>
         public static readonly IReadOnlyList<string> TutorialHand = new[] { "NEU_MON_001", "NEC_MON_001", "NEC_MON_002", "NEC_SKL_001", "NEC_ACT_001" };
 
@@ -741,11 +815,15 @@ namespace DarkLegion.Core
             return ctx;
         }
 
-        private static void AttachPlayer(RunState run, GameDataLoadResult data, BattleContext ctx, bool tutorial = false)
+        private static void AttachPlayer(RunState run, GameDataLoadResult data, BattleContext ctx, bool tutorial = false) =>
+            AttachPlayerWithCards(run, data.Cards, ctx, tutorial);
+
+        private static void AttachPlayerWithCards(RunState run, CardCatalog cardCatalog, BattleContext ctx, bool tutorial = false)
         {
             var cards = run.Deck.OrderBy(c => c.InstanceId).Select(c =>
             {
-                var rc = data.Cards.Get(c.CardId).CreateCard(c.InstanceId, c.Upgraded);
+                var def = cardCatalog.Get(c.CardId) ?? throw new System.InvalidOperationException($"card definition not found: {c.CardId}");
+                var rc = def.CreateCard(c.InstanceId, c.Upgraded);
                 rc.IsFromRunDeck = true;
                 rc.FromFusion = c.FromFusion;
                 return rc;

@@ -426,12 +426,15 @@ namespace DarkLegion.Core
 
         IEnumerable<RuntimeCard> Candidates(RuntimeCard card)
         {
-            var handler = CardEffects.For(card.CardId);
+            var def = Context.Cards?.Get(card.CardId);
+            var handler = def != null ? CardEffects.For(def) : CardEffects.For(card.CardId);
             var deck = Context.Player.Deck;
             switch (handler == null ? CardPick.None : handler.Pick)
             {
                 case CardPick.DiscardMonster:
                     return deck.DiscardPile.Where(IsMonsterCard);
+                case CardPick.DiscardOriginalMonster:
+                    return deck.DiscardPile.Where(c => IsMonsterCard(c) && c.IsFromRunDeck && !c.IsTemporary && !c.IsBattleFusionResult);
                 case CardPick.HandMonster:
                     return deck.Hand.Where(c => c != card && IsMonsterCard(c));
                 default:
@@ -470,11 +473,11 @@ namespace DarkLegion.Core
             var card = FindHand(instanceId);
             var def = card == null ? null : Context.Cards?.Get(card.CardId);
             if (def == null || def.Type == CardType.Monster
-                || (def.Type == CardType.Curse && CardEffects.For(card.CardId) == null) || !TutorialPlay(card.CardId, targetUnitId))
+                || (def.Type == CardType.Curse && CardEffects.For(def) == null) || !TutorialPlay(card.CardId, targetUnitId))
                 return false;
             var target = FindUnit(targetUnitId);
             // RD08-V02: 부활 카드는 사망 개체의 카드(최신 생애의 사망 표식)를 사전 선택 대상으로 넘긴다. 이전 생애 개체는 거부된다.
-            if (CardEffects.For(card.CardId)?.ReviveMax > 0)
+            if (CardEffects.For(def)?.ReviveMax > 0)
             {
                 if (!(target is RuntimeMonster corpse) || !Context.CanReviveAlly(corpse)) return false;
                 return Commit(() => Context.PlayCard(new CardPlay { Card = card, ReviveTargets = new[] { corpse.SourceCard } }) == PlayResult.Ok, () => { });
@@ -702,7 +705,7 @@ namespace DarkLegion.Core
         HandCardView ViewOf(RuntimeCard card)
         {
             var def = Context.Cards?.Get(card.CardId);
-            var handler = CardEffects.For(card.CardId);
+            var handler = def != null ? CardEffects.For(def) : CardEffects.For(card.CardId);
             var target = handler == null ? CardTarget.None : handler.Target;
             bool monster = def != null && def.Type == CardType.Monster;
             int cost = CardPlayer.ResolveCost(card);
