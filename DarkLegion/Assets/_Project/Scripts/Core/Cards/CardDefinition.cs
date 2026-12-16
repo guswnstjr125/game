@@ -86,6 +86,11 @@ namespace DarkLegion.Core
         /// null이면 기존 카드 동작(<see cref="CardEffects"/>)을 쓴다.
         /// </summary>
         public OfficialCompositeCard OfficialComposite { get; internal set; }
+        /// <summary>
+        /// 공식 카드 실행 정의 (IMP-088, `RD-18` §6.17 단일 kind·F1·공식 저주). <see cref="OfficialCards"/>만 채운다.
+        /// null이 아니면 레거시 카드 동작으로 대체하지 않는다 (사용 불가 저주는 동작 null).
+        /// </summary>
+        public OfficialCard Official { get; internal set; }
         internal bool RequiresMonsterEffectHandler;
         internal readonly Dictionary<string, double> MonsterEffectValues = new Dictionary<string, double>();
         public Dictionary<string, double> Params = new Dictionary<string, double>();

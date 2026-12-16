@@ -89,7 +89,7 @@ namespace DarkLegion.Core
         public int SpawnRound { get; set; }
 
         /// <summary>피해 계산에 쓰는 DEF (D-01: FinalDef + Front 보너스).</summary>
-        public virtual int EffectiveDefense => Defense.FinalValue + PositionDefBonus;
+        public virtual int EffectiveDefense => Defense.FinalValue + PositionDefBonus + Statuses.TimedDefenseBonus;
 
         protected RuntimeUnit(string unitId, string dataId, TeamType team, int maxHp, int attack, int defense)
         {
@@ -399,6 +399,12 @@ namespace DarkLegion.Core
         /// <summary>그 특성의 개체별 라운드 성공 수와 그 라운드 (새 개체는 0부터, 라운드가 바뀌면 초기화).</summary>
         internal int OfficialTraitRound { get; set; }
         internal int OfficialTraitRoundSuccesses { get; set; }
+        /// <summary>공식 몬스터 특성 효과 ID 선언 (IMP-090·IMP-044 인수). 비어 있지 않으면 무특성이 아니다.</summary>
+        internal HashSet<string> OfficialDeclaredTraits { get; } = new HashSet<string>(System.StringComparer.Ordinal);
+        /// <summary>카드가 부여한 특성 (IMP-088 피의 낙인): 효과 ID → 부여받은 개체 ID. 다른 개체(부활 등)에는 해당하지 않는다.</summary>
+        internal Dictionary<string, BattleEntityId> OfficialGrantedTraits { get; } = new Dictionary<string, BattleEntityId>(System.StringComparer.Ordinal);
+        /// <summary>F1 `OncePerEntity` 적용 기록 (효과 ID@개체 순번). 같은 개체의 성장 뒤에도 유지, 새 개체는 없음에서 시작.</summary>
+        internal HashSet<string> OfficialOncePerEntity { get; } = new HashSet<string>(System.StringComparer.Ordinal);
 
         public RuntimeMonster(string unitId, string dataId, int maxHp, int attack, int defense, RuntimeCard sourceCard, bool isToken = false)
             : base(unitId, dataId, TeamType.Player, maxHp, attack, defense)

@@ -28,5 +28,13 @@ namespace DarkLegion.Core
         /// <summary>비용 확정 뒤 효과가 실행되지 않은 사유 (사건 진단, 상태 변화 없음).</summary>
         internal void RecordCompositeSkip(string effectId, RuntimeCard source, string reason) =>
             RecordDiagnostic($"CompositeSkipped:{effectId}:{reason}");
+
+        /// <summary>기간형 DEF 버프 (IMP-088 `DefAdd`). 살아 있는 아군에게 같은 정의는 하나만 걸린다 (중첩·갱신 없음).</summary>
+        internal bool TryApplyTimedDefenseBuff(RuntimeMonster target, string definitionId, int amount, int rounds)
+        {
+            if (amount <= 0 || rounds <= 0 || string.IsNullOrEmpty(definitionId) || IsBattleEnded
+                || !IsValidLiveUnit(target, requireTargetable: false) || !Allies.Contains(target)) return false;
+            return target.Statuses.AddTimedDefenseBuff(definitionId, amount, rounds, this);
+        }
     }
 }
