@@ -74,6 +74,8 @@ namespace DarkLegion.Core
         /// <summary>
         /// 체크포인트를 원자적으로 교체한다. <paramref name="expectedJson"/>은 이 호출자가 마지막으로 확인한 파일 내용이다 (없으면 null).
         /// 파일이 그와 다르면 오래된 체크포인트의 재확정이므로 쓰지 않는다 (CHECKPOINT_MISMATCH). 실패하면 기존 파일은 그대로다.
+        /// 같은 쓰기 잠금 안에서, 최초 v4 생성이면 이전 v3 파일이 없을 때만 쓰고(PREVIOUS_VERSION_PRESENT, `01` D-104),
+        /// 기존 v4 교체면 같은 RunId의 체크포인트만 쓴다(RUN_MISMATCH, `RD-19` §3 단일 런 슬롯) (IMP-049A FIX-01 F02).
         /// </summary>
         public bool TryReplace(string expectedJson, string json, OfficialProductCatalog official, out SaveFileStore.CheckpointDiagnostic failure)
         {
@@ -89,6 +91,20 @@ namespace DarkLegion.Core
                     if (!string.Equals(current, expectedJson, StringComparison.Ordinal))
                     {
                         failure = new SaveFileStore.CheckpointDiagnostic { Code = "CHECKPOINT_MISMATCH", Stage = stage };
+                        return false;
+                    }
+                    if (current == null)
+                    {
+                        stage = "CheckPreviousVersion";
+                        if (_files.Exists(PreviousVersionFilePath))
+                        {
+                            failure = new SaveFileStore.CheckpointDiagnostic { Code = "PREVIOUS_VERSION_PRESENT", Stage = stage };
+                            return false;
+                        }
+                    }
+                    else if (IsOtherRun(current, json, official))
+                    {
+                        failure = new SaveFileStore.CheckpointDiagnostic { Code = "RUN_MISMATCH", Stage = "CompareRun" };
                         return false;
                     }
                 }
@@ -262,6 +278,23 @@ namespace DarkLegion.Core
                 case int i: value = i; return true;
                 case long l: value = l; return true;
                 default: value = 0; return false;
+            }
+        }
+
+        /// <summary>
+        /// 두 체크포인트가 모두 유효하고 RunId가 다르면 true. 어느 한쪽이 유효하지 않으면 false를 돌려 원자적 쓰기의 기존 검증(<see cref="SaveFileStore.AtomicWrite"/>)이 거부하게 둔다.
+        /// </summary>
+        private static bool IsOtherRun(string current, string json, OfficialProductCatalog official)
+        {
+            try
+            {
+                return Classify(current, official, out var existing, out _) == OfficialCheckpointStatus.Ok
+                    && Classify(json, official, out var next, out _) == OfficialCheckpointStatus.Ok
+                    && !string.Equals(existing.RunId, next.RunId, StringComparison.Ordinal);
+            }
+            catch (Exception ex) when (ex is FormatException || ex is InvalidOperationException || ex is ArgumentException || ex is OverflowException)
+            {
+                return false;
             }
         }
 

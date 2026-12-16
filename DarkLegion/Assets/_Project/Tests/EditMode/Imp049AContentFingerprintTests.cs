@@ -267,6 +267,8 @@ namespace DarkLegion.Tests.EditMode
                 }
             }
             finally { CultureInfo.CurrentCulture = original; }
+            // OS 간 대조용 기록 (FIX-01 F07): 공식 카탈로그 전체 지문. 상세 로그(--logger "console;verbosity=detailed")에 나온다.
+            TestContext.Out.WriteLine("IMP049A official ContentFingerprint=" + _official.ContentFingerprint + " os=" + Environment.OSVersion.Platform);
 
             // 정규화 형식 DLCF1 손계산 기대값 (`01` D-102). 키 서수 정렬, 배열 순서 보존, 정수 값 정수 표기, 실수 R 표기.
             var row = new DataRow(new Dictionary<string, object>(StringComparer.Ordinal)
@@ -488,6 +490,289 @@ namespace DarkLegion.Tests.EditMode
             var field = typeof(DataRow).GetField("_values", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
             Assert.IsNotNull(field, "DataRow 내부 저장소 이름이 바뀌면 이 검사를 갱신한다");
             Assert.Throws<NotSupportedException>(() => ((IDictionary<string, object>)field.GetValue(frozen))["cost"] = 0.0);
+        }
+
+        // ===== FIX-01 F01: 런 카탈로그 재연결 보호 (CHECK-03, CV-17, `01` D-106) =====
+
+        [Test]
+        public void CV17_F01_RunCatalog_HasNoOutsideSetter_SoTheEditionCheckCannotBeBypassed()
+        {
+            Assert.IsNull(typeof(RunState).GetField(nameof(RunState.OfficialCatalog)), "공개 필드 아님 (필드 대입으로 판본 검사 우회 불가)");
+            var prop = typeof(RunState).GetProperty(nameof(RunState.OfficialCatalog));
+            Assert.IsNotNull(prop);
+            Assert.IsTrue(prop.SetMethod == null || prop.SetMethod.IsPrivate, "설정자는 RunState 안에서만 (런 시작 귀속·AttachOfficialCatalog)");
+        }
+
+        [Test]
+        public void CV17_F01_ReattachingADifferentEditionCatalog_ToAnAttributedRun_IsRejected_AndChangesNothing()
+        {
+            string dir = NewDir();
+            var store = new OfficialRunCheckpointStore(dir);
+            var profileStore = new OfficialProfileFileStore(dir);
+            Assert.AreEqual(OfficialProfileStoreStatus.Ok, profileStore.TryCreateNew(out _, out _, out _));
+            var s = Start(store);
+            var run = s.Run;
+            string cardId = run.Deck[0].CardId;
+            var changed = OfficialProductCatalog.LoadRequired(CostChangedCatalog(cardId));
+            Assert.AreNotEqual(_official.ContentFingerprint, changed.ContentFingerprint);
+            Assert.AreNotEqual(_official.Cards.Get(cardId).Cost, changed.Cards.Get(cardId).Cost, "같은 ID, 다른 비용");
+            Assert.IsTrue(run.Deck.All(c => changed.Cards.Get(c.CardId) != null), "정의 ID 검사만으로는 거를 수 없는 카탈로그");
+            string saved = File.ReadAllText(store.FilePath);
+            string profile = File.ReadAllText(profileStore.FilePath);
+            string rng = run.CaptureRngState().ToJson();
+            string state = OfficialRunSave.ToJson(OfficialRunSave.Capture(run, s.Phase));
+
+            var ex = Assert.Throws<InvalidOperationException>(() => run.AttachOfficialCatalog(changed), "다른 판본 재연결 거부");
+            StringAssert.Contains(_official.ContentFingerprint, ex.Message);
+            Assert.AreSame(_official, run.OfficialCatalog, "기존 카탈로그 유지");
+            Assert.AreEqual(_official.ContentFingerprint, run.ContentFingerprint, "런 판본을 새 판본으로 갱신하지 않는다");
+            Assert.AreEqual(_official.Cards.Get(cardId).Cost, run.OfficialCatalog.Cards.Get(cardId).Cost, "SpecialEventBattle·OfficialEventFlow가 읽는 카탈로그도 원래 판본");
+            Assert.AreEqual(state, OfficialRunSave.ToJson(OfficialRunSave.Capture(run, s.Phase)), "런 상태 불변");
+            Assert.AreEqual(rng, run.CaptureRngState().ToJson(), "RNG 불변");
+            Assert.AreEqual((saved, profile), (File.ReadAllText(store.FilePath), File.ReadAllText(profileStore.FilePath)), "파일·프로필 불변");
+
+            // 같은 판본을 새로 읽은 다른 객체는 연결된다 (실제 새 카탈로그 읽기)
+            var same = OfficialProductCatalog.LoadRequired(_catalogDir);
+            Assert.AreNotSame(_official, same);
+            run.AttachOfficialCatalog(same);
+            Assert.AreSame(same, run.OfficialCatalog);
+            Assert.AreEqual(_official.ContentFingerprint, run.ContentFingerprint);
+            Assert.AreEqual(OfficialCheckpointStatus.Ok, s.TryEnterBattle(out _), "거부 뒤에도 원래 판본으로 정상 진행·저장");
+
+            // 정상 복원(같은 판본)은 그대로 되고, 복원된 런에도 같은 보호가 걸린다
+            Assert.AreEqual(OfficialCheckpointStatus.Ok, OfficialRunCheckpointSession.TryResume(new OfficialRunCheckpointStore(dir), _official, out var r, out _, out string error), error);
+            Assert.Throws<InvalidOperationException>(() => r.Run.AttachOfficialCatalog(changed));
+            Assert.AreSame(_official, r.Run.OfficialCatalog);
+        }
+
+        // ===== FIX-01 F02: v3 보호와 최초 v4 쓰기 경계 (CHECK-04, CV-12·13, `01` D-104) =====
+
+        /// <summary>
+        /// 결정적 상태 변화·오류 주입 파일 시스템 (IMP-047 FaultFiles와 같은 방식). 스레드·Sleep 없이,
+        /// v3 부재를 확인한 뒤 처음 v4 존재를 물을 때 v3 파일을 만든다 (시작 검사와 최초 쓰기 사이의 경계).
+        /// </summary>
+        private sealed class HookFiles : ISaveFileSystem
+        {
+            private readonly PhysicalSaveFileSystem _physical = new PhysicalSaveFileSystem();
+            private readonly string _v4, _v3;
+            private bool _v3SeenAbsent;
+            public string CreateV3AfterStartCheck;
+            public bool FailMoveOnce, FailReplaceOnce;
+
+            public HookFiles(OfficialRunCheckpointStore paths) { _v4 = paths.FilePath; _v3 = paths.PreviousVersionFilePath; }
+
+            public bool Exists(string path)
+            {
+                if (CreateV3AfterStartCheck != null && _v3SeenAbsent && path == _v4)
+                {
+                    File.WriteAllText(_v3, CreateV3AfterStartCheck);
+                    CreateV3AfterStartCheck = null;
+                }
+                bool exists = _physical.Exists(path);
+                if (path == _v3 && !exists) _v3SeenAbsent = true;
+                return exists;
+            }
+
+            public void CreateDirectory(string path) => _physical.CreateDirectory(path);
+            public string ReadAllText(string path) => _physical.ReadAllText(path);
+            public void WriteAllText(string path, string contents) => _physical.WriteAllText(path, contents);
+            public string[] GetFiles(string path, string pattern) => _physical.GetFiles(path, pattern);
+            public void Delete(string path) => _physical.Delete(path);
+
+            public void Move(string source, string destination)
+            {
+                if (FailMoveOnce) { FailMoveOnce = false; throw new IOException("injected move failure"); }
+                _physical.Move(source, destination);
+            }
+
+            public void Replace(string source, string destination)
+            {
+                if (FailReplaceOnce) { FailReplaceOnce = false; throw new IOException("injected replace failure"); }
+                _physical.Replace(source, destination);
+            }
+        }
+
+        /// <summary>정상 진행 중(Map) 또는 실제 정산 대기(SettlementPending) v4 파일 원문과 그 v3 형태.</summary>
+        private string RealV4(bool settlementPending, out string v3, string runId = "RUN-049A-V3")
+        {
+            var store = new OfficialRunCheckpointStore(NewDir());
+            var s = Start(store, runId: runId);
+            if (settlementPending)
+            {
+                Assert.AreEqual(OfficialCheckpointStatus.Ok, s.TryEnterBattle(out var battle));
+                battle.ExecuteJudgment(new JudgmentInputRecord("Imp049ALethal", battle.Player.EntityId),
+                    c => c.Queue.EnqueueMain(new DamageAction { Source = c.Enemies.First(), Target = c.Player, BaseDamage = 9999, IgnoreShield = true, IgnoreDefense = true }),
+                    JudgmentInputKind.System);
+                Assert.AreEqual(OfficialCheckpointStatus.Ok, s.TryFinishBattle(battle, out _));
+                Assert.AreEqual(OfficialRunSavePhase.SettlementPending, s.Phase, "실제 정산 대기 파일");
+            }
+            string v4 = File.ReadAllText(store.FilePath);
+            v3 = AsV3(v4, s.Run.ContentFingerprint);
+            StringAssert.StartsWith("{\"SaveVersion\":3,", v3);
+            if (settlementPending) StringAssert.Contains("\"Phase\":\"SettlementPending\"", v3);
+            return v4;
+        }
+
+        private static string ProfileOf(string dir, out OfficialProfileFileStore profileStore)
+        {
+            profileStore = new OfficialProfileFileStore(dir);
+            Assert.AreEqual(OfficialProfileStoreStatus.Ok, profileStore.TryCreateNew(out _, out _, out _));
+            return File.ReadAllText(profileStore.FilePath);
+        }
+
+        [TestCase(false, TestName = "CV13_F02_V3AppearsBetweenStartCheckAndFirstWrite_FirstV4WriteIsRefused_InProgressV3")]
+        [TestCase(true, TestName = "CV13_F02_V3AppearsBetweenStartCheckAndFirstWrite_FirstV4WriteIsRefused_SettlementPendingV3")]
+        public void CV13_F02_V3AppearsBetweenStartCheckAndFirstWrite_FirstV4WriteIsRefused(bool settlementPending)
+        {
+            RealV4(settlementPending, out string v3);
+            string dir = NewDir();
+            Directory.CreateDirectory(dir);
+            string profile = ProfileOf(dir, out var profileStore);
+            var paths = new OfficialRunCheckpointStore(dir);
+            var files = new HookFiles(paths) { CreateV3AfterStartCheck = v3 };
+            var store = new OfficialRunCheckpointStore(dir, files);
+
+            var status = OfficialRunCheckpointSession.TryStartNew(store, _official, "RUN-049A-RACE", 11L, "NEC", Profile(), out var session);
+            Assert.IsNull(files.CreateV3AfterStartCheck, "주입이 실제로 시작 검사 뒤에 일어났다");
+            Assert.AreEqual(OfficialCheckpointStatus.SaveFailed, status, "같은 잠금 안의 최초 v4 쓰기 직전에 v3를 다시 확인한다");
+            Assert.AreEqual("PREVIOUS_VERSION_PRESENT", session.LastSaveFailure.Code);
+            Assert.IsTrue(session.IsSaveBlocked);
+            Assert.IsFalse(File.Exists(store.FilePath), "신규 v4 미생성");
+
+            Assert.AreEqual(OfficialCheckpointStatus.SaveFailed, session.RetrySave(), "v3가 있는 동안 재시도도 차단");
+            Assert.AreEqual("PREVIOUS_VERSION_PRESENT", session.LastSaveFailure.Code);
+            Assert.IsFalse(File.Exists(store.FilePath));
+            Assert.AreEqual(v3, File.ReadAllText(store.PreviousVersionFilePath), "v3 원문 보존");
+            Assert.AreEqual(profile, File.ReadAllText(profileStore.FilePath), "프로필 불변");
+            Assert.AreEqual(OfficialCheckpointStatus.UnsupportedVersion, store.TryLoad(_official, out _, out _, out _));
+        }
+
+        [TestCase(false, TestName = "CV13_F02_FirstSaveFailed_ThenV3Present_RetrySaveIsRefused_InProgressV3")]
+        [TestCase(true, TestName = "CV13_F02_FirstSaveFailed_ThenV3Present_RetrySaveIsRefused_SettlementPendingV3")]
+        public void CV13_F02_FirstSaveFailed_ThenV3Present_RetrySaveIsRefused(bool settlementPending)
+        {
+            RealV4(settlementPending, out string v3);
+            string dir = NewDir();
+            Directory.CreateDirectory(dir);
+            string profile = ProfileOf(dir, out var profileStore);
+            var files = new HookFiles(new OfficialRunCheckpointStore(dir)) { FailMoveOnce = true };
+            var store = new OfficialRunCheckpointStore(dir, files);
+
+            Assert.AreEqual(OfficialCheckpointStatus.SaveFailed,
+                OfficialRunCheckpointSession.TryStartNew(store, _official, "RUN-049A-RETRY", 12L, "NEC", Profile(), out var session), "최초 저장 실패 (주입)");
+            Assert.AreEqual("SAVE_WRITE_FAILED", session.LastSaveFailure.Code);
+            File.WriteAllText(store.PreviousVersionFilePath, v3);
+
+            Assert.AreEqual(OfficialCheckpointStatus.SaveFailed, session.RetrySave(), "재시도로 v3 런을 우회해 새 v4를 만들지 않는다");
+            Assert.AreEqual("PREVIOUS_VERSION_PRESENT", session.LastSaveFailure.Code);
+            Assert.IsFalse(File.Exists(store.FilePath));
+            Assert.AreEqual(v3, File.ReadAllText(store.PreviousVersionFilePath));
+            Assert.AreEqual(profile, File.ReadAllText(profileStore.FilePath));
+        }
+
+        [TestCase(false, TestName = "CV12_F02_DirectFirstWriteWithV3Present_IsRefused_InProgressV3")]
+        [TestCase(true, TestName = "CV12_F02_DirectFirstWriteWithV3Present_IsRefused_SettlementPendingV3")]
+        public void CV12_F02_DirectFirstWriteWithV3Present_IsRefused(bool settlementPending)
+        {
+            RealV4(settlementPending, out string v3);
+            string valid = RealV4(false, out _, runId: "RUN-049A-VALID");
+            string dir = NewDir();
+            Directory.CreateDirectory(dir);
+            string profile = ProfileOf(dir, out var profileStore);
+            var store = new OfficialRunCheckpointStore(dir);
+            File.WriteAllText(store.PreviousVersionFilePath, v3);
+
+            Assert.IsFalse(store.TryReplace(null, valid, _official, out var failure), "TryReplace(null, 정상 v4)로 신규 런 우회 차단");
+            Assert.AreEqual("PREVIOUS_VERSION_PRESENT", failure.Code);
+            Assert.IsFalse(File.Exists(store.FilePath));
+            Assert.AreEqual(v3, File.ReadAllText(store.PreviousVersionFilePath));
+            Assert.AreEqual(profile, File.ReadAllText(profileStore.FilePath));
+            Assert.AreEqual(OfficialCheckpointStatus.UnsupportedVersion,
+                OfficialRunCheckpointSession.TryStartNew(store, _official, "RUN-049A-NEW", 13L, "NEC", Profile(), out _));
+            Assert.IsEmpty(Directory.GetFiles(dir, "*.tmp"), "임시 파일 없음");
+        }
+
+        [Test]
+        public void CV12_F02_V3AndV4Coexist_V4ReplacementAndSaveFailureRecoveryStillWork_ButNoNewRunAfterV4IsGone()
+        {
+            RealV4(true, out string v3);
+            string dir = NewDir();
+            var paths = new OfficialRunCheckpointStore(dir);
+            var files = new HookFiles(paths);
+            var store = new OfficialRunCheckpointStore(dir, files);
+            var s = Start(store);
+            File.WriteAllText(store.PreviousVersionFilePath, v3);
+
+            // 기존 v4 읽기·교체 계약 유지
+            Assert.AreEqual(OfficialCheckpointStatus.Ok, OfficialRunCheckpointSession.TryResume(store, _official, out var resumed, out _, out _), "v3와 공존해도 v4를 읽는다");
+            files.FailReplaceOnce = true;
+            Assert.AreEqual(OfficialCheckpointStatus.SaveFailed, resumed.TryEnterBattle(out _), "기존 v4 교체 실패 (주입)");
+            Assert.AreEqual(OfficialCheckpointStatus.Ok, resumed.RetrySave(), "기존 v4 저장 실패 복구 유지");
+            Assert.AreEqual(OfficialRunSavePhase.BattleEntry, resumed.Phase);
+            Assert.AreEqual(OfficialCheckpointStatus.Ok, resumed.TryEnterBattle(out var battle), "실패한 진입의 전투는 닫혔으므로 다시 진입 (v4 교체)");
+
+            // 정상 정산으로 v4가 사라진 뒤에도 v3를 무시하고 새 런을 만들지 않는다
+            battle.ExecuteJudgment(new JudgmentInputRecord("Imp049ALethal", battle.Player.EntityId),
+                c => c.Queue.EnqueueMain(new DamageAction { Source = c.Enemies.First(), Target = c.Player, BaseDamage = 9999, IgnoreShield = true, IgnoreDefense = true }),
+                JudgmentInputKind.System);
+            Assert.AreEqual(OfficialCheckpointStatus.Ok, resumed.TryFinishBattle(battle, out _));
+            var profileStore = new OfficialProfileFileStore(dir);
+            Assert.AreEqual(OfficialProfileStoreStatus.Ok, profileStore.TryCreateNew(out _, out _, out _));
+            Assert.AreEqual(OfficialSettlementRecoveryStatus.Settled, OfficialSettlementRecovery.TrySettlePendingFromFiles(store, profileStore, _official, out _));
+            Assert.IsFalse(File.Exists(store.FilePath), "정산 확정 뒤 v4 제거 (IMP-048)");
+            Assert.AreEqual(OfficialCheckpointStatus.UnsupportedVersion,
+                OfficialRunCheckpointSession.TryStartNew(store, _official, "RUN-049A-AFTER", 14L, "NEC", Profile(), out var none));
+            Assert.IsNull(none);
+            Assert.IsFalse(File.Exists(store.FilePath));
+            Assert.AreEqual(v3, File.ReadAllText(store.PreviousVersionFilePath), "v3 원문 보존");
+            Assert.AreNotEqual(s.Run.RunId, "RUN-049A-AFTER");
+        }
+
+        [Test]
+        public void CV13_F02_CorruptUnsupportedOrOtherEditionV4_PassedAsExpectedJson_IsNotReplaced()
+        {
+            string valid = RealV4(false, out string v3);
+            var changed = OfficialProductCatalog.LoadRequired(CostChangedCatalog(_official.ClassConfig("NEC").StartDeckCardIds[0]));
+            string otherEdition = valid.Replace(_official.ContentFingerprint, changed.ContentFingerprint);
+            foreach (var (what, contents) in new[] { ("손상", "{\"SaveVersion\":4,"), ("미지원 v3 내용", v3), ("다른 판본 v4", otherEdition) })
+            {
+                string dir = NewDir();
+                Directory.CreateDirectory(dir);
+                var store = new OfficialRunCheckpointStore(dir);
+                File.WriteAllText(store.FilePath, contents);
+                Assert.IsFalse(store.TryReplace(contents, valid, _official, out var failure), what + ": 기존 파일 검증 실패면 교체하지 않는다");
+                Assert.IsNotNull(failure, what);
+                Assert.AreEqual(contents, File.ReadAllText(store.FilePath), what + ": 원문 보존");
+                Assert.IsEmpty(Directory.GetFiles(dir, "*.tmp"), what + ": 임시 파일 없음");
+            }
+        }
+
+        [Test]
+        public void CV13_F02_DirectReplaceWithAnotherRunsValidJson_IsRefused_SameRunReplaceStillWorks()
+        {
+            string dir = NewDir();
+            var store = new OfficialRunCheckpointStore(dir);
+            var s = Start(store, runId: "RUN-049A-A");
+            string current = File.ReadAllText(store.FilePath);
+            string otherRun = RealV4(false, out _, runId: "RUN-049A-B");
+
+            Assert.IsFalse(store.TryReplace(current, otherRun, _official, out var failure), "단일 런 슬롯을 다른 RunId의 정상 JSON으로 대체하지 않는다 (`RD-19` §3)");
+            Assert.AreEqual("RUN_MISMATCH", failure.Code);
+            Assert.AreEqual(current, File.ReadAllText(store.FilePath));
+            Assert.AreEqual(OfficialCheckpointStatus.Ok, s.TryEnterBattle(out _), "같은 런의 정상 교체는 그대로");
+        }
+
+        [Test]
+        public void CV17_F01_UnattributedRun_KeepsItsAttachedEdition_AndIsNotAttributedByReattach()
+        {
+            // 판본이 귀속되지 않은 런(레거시 RunSave 복원 경로)도 이미 연결된 공식 카탈로그를 다른 판본으로 바꾸지 않는다
+            var run = RunFlow.NewRun("RUN-049A-LEGACY", 7L, "NEC", 80, _official.ClassConfig("NEC").StartDeckCardIds, Array.Empty<string>(), mode: RunMode.FiveFloors);
+            Assert.IsNull(run.ContentFingerprint);
+            run.AttachOfficialCatalog(_official);
+            Assert.IsNull(run.ContentFingerprint, "재연결은 판본을 새로 귀속하지 않는다 (D-106: 런 시작 때만)");
+            var changed = OfficialProductCatalog.LoadRequired(CostChangedCatalog(run.Deck[0].CardId));
+            Assert.Throws<InvalidOperationException>(() => run.AttachOfficialCatalog(changed));
+            Assert.AreSame(_official, run.OfficialCatalog);
         }
     }
 

@@ -6,7 +6,7 @@ using System.Text;
 
 namespace DarkLegion.Core
 {
-    /// <summary>공식 프로필 저장(v2) 형식·검증 실패. <see cref="OfficialProfileSave.Restore"/>·<see cref="OfficialProfileSave.FromJson"/>·<see cref="OfficialProfileSave.ToJson"/>가 던진다.</summary>
+    /// <summary>공식 프로필 저장(v3) 형식·검증 실패. <see cref="OfficialProfileSave.Restore"/>·<see cref="OfficialProfileSave.FromJson"/>·<see cref="OfficialProfileSave.ToJson"/>가 던진다.</summary>
     public sealed class OfficialProfileSaveFormatException : FormatException
     {
         public OfficialProfileSaveFormatException(string message) : base(message) { }
@@ -14,7 +14,7 @@ namespace DarkLegion.Core
     }
 
     /// <summary>
-    /// 공식 MVP 프로필 저장 스키마 DTO (IMP-045B, SaveVersion = 2, `RD-19` §4·§9·§10).
+    /// 공식 MVP 프로필 저장 스키마 DTO (IMP-045B·IMP-048, SaveVersion = 3, `RD-19` §4·§9·§10).
     /// 저장 대상은 <see cref="PlayerProfileState"/>의 영속 상태뿐이다: 클래스 개방·클리어, NEU 달성, 기본 난이도 기록, 지원 도전과제,
     /// 종료 유형별 누계(U13-5 중 현재 모델에 있는 승리·패배·포기 횟수), 적용된 정산 영수증 전부(`RD-13` S02, D-03).
     /// 레거시 MetaSave의 재화·카드/유물 해금·업적 플래그·통계·튜토리얼은 없다 (RP-06-F91, D-02).
@@ -65,8 +65,8 @@ namespace DarkLegion.Core
     }
 
     /// <summary>
-    /// 공식 프로필 저장(v2)의 인메모리 Capture·Validate·직렬화·복원 (IMP-045B, 사용자 승인 D-01~05 A안).
-    /// - SaveVersion = 2. 공식 런 저장 v4·RNG 스냅숏 v1과 독립이다. 레거시 MetaSave v0/v1과 형식이 분리되며 변환·fallback이 없다 (`RD-19` §10).
+    /// 공식 프로필 저장(v3)의 인메모리 Capture·Validate·직렬화·복원 (IMP-045B, 사용자 승인 D-01~05 A안).
+    /// - SaveVersion = 3 (<see cref="CurrentVersion"/>). 공식 런 저장 v4·RNG 스냅숏 v1과 독립이다. 레거시 MetaSave v0/v1과 형식이 분리되며 변환·fallback이 없다 (`RD-19` §10).
     /// - 손상·필수 누락·알 수 없는 필드·중복·없는 정의 ID·모순·미지원 버전은 거부하고, 값을 채우거나 고치지 않는다 (`RD-19` §9).
     /// - 복원은 검증이 끝난 뒤 새 <see cref="PlayerProfileState"/>를 만들 뿐이다. 정산·해금·업적 지급·커밋·파일 기록을 하지 않으며,
     ///   실패하면 아무것도 만들지 않는다. <see cref="PlayerProfile"/> 복원 진입점·커밋 경계·파일·정산 장부는 IMP-048 책임이다 (D-04).

@@ -551,9 +551,8 @@ namespace DarkLegion.Core
                 meta: profile.DetachedUnlocks());
             run.InitializeMap();
             run.StartCrystal = cfg.BaseCrystal;
-            run.OfficialCatalog = this;
             // 콘텐츠 판본은 런 시작 때 런에 귀속한다. 이후 저장은 이 값을 쓰고 현재 카탈로그 값으로 덮지 않는다 (`01` D-106).
-            run.ContentFingerprint = ContentFingerprint;
+            run.BindOfficialCatalogAtStart(this);
             return new RunStartResult(RunStartStatus.Started, run);
         }
 

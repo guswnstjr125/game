@@ -66,7 +66,10 @@ namespace DarkLegion.Tests.EditMode
             return s;
         }
 
-        /// <summary>새 Store와 새로 읽은 공식 카탈로그로 파일에서 이어한다 (프로세스 재시작과 같은 경계).</summary>
+        /// <summary>
+        /// 새 Store로 파일 원문에서 이어한다 (Store·세션·런 상태는 새로 만든다). 공식 카탈로그는 <see cref="LoadCatalog"/>에서 한 번 읽은 같은 객체를 재사용한다:
+        /// 실제로 카탈로그를 새로 읽는 경계는 <c>Imp049AContentFingerprintTests</c> CV08·CV17_F01이 검증한다.
+        /// </summary>
         private static OfficialRunCheckpointSession Reopen(string dir)
         {
             var status = OfficialRunCheckpointSession.TryResume(new OfficialRunCheckpointStore(dir), _official, out var s, out _, out string error);
@@ -115,6 +118,35 @@ namespace DarkLegion.Tests.EditMode
                 if (ctx.Outcome == BattleOutcome.None) { ctx.StartPlayerTurn(); ctx.EndPlayerTurn(); }
             }
             Assert.AreEqual(BattleOutcome.Victory, ctx.Outcome, tag);
+        }
+
+        /// <summary>
+        /// 실제 QueueProcessor 실행 예산 초과로 비상 중단을 일으킨다 (IMP-048 <c>Imp048ProfileSettlementRecoveryTests.ForceRealEmergencyStopByBudget</c>와 같은 방식).
+        /// EmergencyStopped를 필드로 설정하거나 체크포인트 복귀로 대신하지 않는다.
+        /// </summary>
+        private static void ForceRealEmergencyStopByBudget(BattleContext ctx)
+        {
+            int executed = 0;
+            Action<BattleContext> step = null;
+            step = c =>
+            {
+                executed++;
+                if (executed < 1001)
+                    c.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "imp049a-emergency-budget", step));
+            };
+            ctx.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "imp049a-emergency-budget", step));
+            ctx.Queue.Process();
+            Assert.IsTrue(ctx.Queue.EmergencyStopped, "실제 Queue EmergencyStopped=true");
+            Assert.AreEqual(BattleOutcome.EmergencyStopped, ctx.EvaluateOutcome());
+            Assert.AreEqual(BattleOutcome.EmergencyStopped, ctx.Outcome);
+        }
+
+        private static string ProfileFile(string dir)
+        {
+            var profileStore = new OfficialProfileFileStore(dir);
+            if (!File.Exists(profileStore.FilePath))
+                Assert.AreEqual(OfficialProfileStoreStatus.Ok, profileStore.TryCreateNew(out _, out _, out _));
+            return File.ReadAllText(profileStore.FilePath);
         }
 
         private static void HitPlayer(BattleContext ctx, int damage) =>
@@ -336,6 +368,46 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreNotEqual(pending, FileOf(dir));
         }
 
+        [Test]
+        public void TEST11_F03_H02_RealQueueEmergencyStop_GivesNothing_KeepsEntryCheckpoint_AndANewSessionCanRetry()
+        {
+            string dir = SoulPrisonPending(out string node, out var chosen);
+            string profile = ProfileFile(dir);
+            var s = Reopen(dir);
+            var before = Snap(s.Run);
+            Ok(s.TryEnterSpecialEventBattle(out var first), s, "enter");
+            Assert.AreEqual(SpecialEventBattle.SoulPrisonEventId, OfficialEventFlow.FindSession(s.Run, node).EventId, "자연 추첨 EVT_SOUL_PRISON 유지");
+            string entry = FileOf(dir);
+
+            ForceRealEmergencyStopByBudget(first.Battle);
+            Assert.AreEqual(OfficialCheckpointStatus.ActionRejected, s.TryFinishSpecialEventBattle(first.Battle, 0, false, out var picked), "카드 선택 정산 거부");
+            Assert.IsNull(picked);
+            Assert.AreEqual("EmergencyStopped", s.LastActionStatus, "EmergencyStopped 진단");
+            Assert.AreEqual(OfficialCheckpointStatus.ActionRejected, s.TryFinishSpecialEventBattle(first.Battle, null, true, out _), "건너뛰기 정산도 거부");
+            Assert.AreEqual("EmergencyStopped", s.LastActionStatus);
+            Assert.AreEqual((before.Gold, before.Hp, before.Deck, before.Relics, before.BuffRemaining),
+                (s.Run.Gold, s.Run.CurrentHp, s.Run.Deck.Count, s.Run.OwnedRelicRecords.Count, s.Run.NodeBuffs.Single().RemainingNodes), "골드·회복·카드·유물·버프 차감 없음");
+            Assert.IsFalse(s.Run.TryGetFixedBattleReward(node, out _), "보상 기록 없음");
+            Assert.IsFalse(s.Run.HasConfirmedNodeEffect(node), "효과 ① 없음");
+            Assert.IsFalse(s.Run.IsNodeCompleted(node), "노드 완료 없음");
+            Assert.AreEqual(RunOutcome.InProgress, s.Run.Outcome, "패배가 아니다");
+            Assert.AreEqual(entry, FileOf(dir), "진입 체크포인트 원문 불변");
+            Assert.AreEqual(profile, ProfileFile(dir), "프로필 불변");
+
+            // 새 Store 복원: 같은 후보·시드·실행 ID, 새 전투 세션에서 정상 재시도
+            var r = Reopen(dir);
+            Ok(r.TryEnterSpecialEventBattle(out var second), r, "re-enter");
+            Assert.AreNotEqual(first.AttemptSessionId.ToString(), second.AttemptSessionId.ToString(), "새 전투 세션");
+            Assert.AreEqual((chosen.BattleExecutionId, first.Checkpoint.BattleSeed), (second.BattleExecutionId, second.Checkpoint.BattleSeed), "같은 실행 ID·시드");
+            CollectionAssert.AreEqual(first.Checkpoint.VictoryCards.ToArray(), second.Checkpoint.VictoryCards.ToArray(), "같은 후보");
+            KillAll(second.Battle, "Imp049AH02:retry");
+            Ok(r.TryFinishSpecialEventBattle(second.Battle, 0, false, out var applied), r, "retry victory");
+            Assert.IsTrue(applied.Ok);
+            Assert.AreEqual((before.Gold + 8, before.Deck + 1), (r.Run.Gold, r.Run.Deck.Count), "정상 재시도 보상 1회");
+            Assert.AreEqual(second.Checkpoint.VictoryCards[0], r.Run.Deck.Last().CardId);
+            Assert.AreEqual(profile, ProfileFile(dir));
+        }
+
         // ===== H04 CID1: 공식 L4 실제 공격 (TEST-14~16) =====
 
         /// <summary>정예 전투 세션을 라운드 단위로 진행해 L4 공격이 CID1 후보를 남길 때까지 돌린다. 적 처치·피해 주입 없음.</summary>
@@ -408,6 +480,51 @@ namespace DarkLegion.Tests.EditMode
             CollectionAssert.AreEqual(r.Run.AppliedFloorDebuffSettlementKeys.OrderBy(k => k, StringComparer.Ordinal).ToArray(),
                 restored.Run.AppliedFloorDebuffSettlementKeys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
             AssertRecaptureEqualsFile(dir);
+        }
+
+        [Test]
+        public void TEST14_F04_H04_RealQueueEmergencyStopAfterRealL4Cid1_DiscardsTheCandidate_ThenOnlyTheNewCauseSettlesOnce()
+        {
+            string dir = EliteCheckpoint();
+            string profile = ProfileFile(dir);
+            var s = Reopen(dir);
+            Ok(s.TryEnterBattle(out var first), s, "enter elite");
+            string entry = FileOf(dir);
+            string node = s.Run.CurrentNodeId;
+            int gold = s.Run.Gold;
+            var c1 = DriveUntilCrusadeCandidate(first);
+            Assert.AreEqual((Crusade, 4, FloorDebuffSourceKind.EliteBattle), (c1.DefinitionId, c1.Floor, c1.SourceKind), "실제 L4 공격의 CID1 후보");
+            StringAssert.StartsWith("Battle:" + first.SessionId + ":", c1.CauseId);
+            Assert.AreEqual(1, first.Player.Statuses.Stacks(StatusType.Vulnerable), "획득 전투에 압박 조기 적용 없음 (L4 공격 Vulnerable 1뿐)");
+
+            ForceRealEmergencyStopByBudget(first);
+            Assert.AreEqual(OfficialCheckpointStatus.ActionRejected, s.TryFinishBattle(first, out var offer), "TryFinishBattle 거부");
+            Assert.IsNull(offer);
+            Assert.AreEqual("EmergencyStopped", s.LastActionStatus);
+            Assert.IsEmpty(s.Run.FloorDebuffs, "미확정 CID1 반영 없음");
+            Assert.IsFalse(s.Run.AppliedFloorDebuffSettlementKeys.Any(k => k.Contains(c1.CauseId) || k == "BattleSettlement:" + first.SessionId), "처리 표식 없음");
+            Assert.IsFalse(s.Run.TryGetFixedBattleReward(node, out _), "보상 없음");
+            Assert.IsFalse(s.Run.IsNodeCompleted(node), "완료 없음");
+            Assert.AreEqual(gold, s.Run.Gold);
+            Assert.AreEqual(entry, FileOf(dir), "파일 불변");
+            Assert.AreEqual(profile, ProfileFile(dir));
+
+            // 새 Store 재진입: 새 실행 원인을 실제 공격이 만들고, 승리 정산은 새 원인만 1회 반영
+            var r = Reopen(dir);
+            Assert.IsEmpty(r.Run.FloorDebuffs);
+            Ok(r.TryEnterBattle(out var second), r, "re-enter elite");
+            var c2 = DriveUntilCrusadeCandidate(second);
+            Assert.AreNotEqual(c1.CauseId, c2.CauseId);
+            StringAssert.StartsWith("Battle:" + second.SessionId + ":", c2.CauseId);
+            KillAll(second, "Imp049AH04:after-stop");
+            Ok(r.TryFinishBattle(second, out _), r, "victory");
+            Assert.AreEqual(c2.CauseId, r.Run.FloorDebuffs.Single().CauseId, "새 원인만 정확히 1회");
+            CollectionAssert.AreEqual(new[] { "Cause:" + c2.CauseId },
+                r.Run.AppliedFloorDebuffSettlementKeys.Where(k => k.StartsWith("Cause:", StringComparison.Ordinal)).ToArray(), "중단된 원인 표식 없음");
+            var restored = Reopen(dir);
+            Assert.AreEqual(c2.CauseId, restored.Run.FloorDebuffs.Single().CauseId, "파일 복원");
+            Assert.IsFalse(restored.Run.AppliedFloorDebuffSettlementKeys.Any(k => k.Contains(c1.CauseId)));
+            Assert.AreEqual(profile, ProfileFile(dir));
         }
 
         /// <summary>L4 실제 공격 → 승리 정산 → 노드 완료까지 마친 체크포인트(F4-N6 Map)와 그 원인 ID.</summary>
@@ -505,6 +622,81 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(1, r.Run.FloorDebuffs.Count);
         }
 
+        /// <summary>
+        /// FIX-01 F06 통제된 재획득. 공식 맵의 4층 정예는 하나뿐이라 두 번째 L4 전투는 자연 진행에 없다.
+        /// 공식 F4 보스 전투 세션(승인된 BossBattle 출처)에 L4 공격과 같은 Core 경계(<c>TryInflictFloorDebuff</c>, 다음 전투부터 적용)로 원인을 넣고,
+        /// 실제 승리 정산(<c>TryFinishBattle</c> → <c>SettleBattleFloorDebuffs</c>)과 v4 파일 저장·복원을 거친다. 공식 데이터는 바꾸지 않는다.
+        /// </summary>
+        private static FloorDebuffAcquireResult InjectBattleCause(BattleContext battle, string cause) =>
+            battle.TryInflictFloorDebuff(Crusade, cause, FloorDebuffEffectKind.BattleStartPlayerVulnerable, 1, purifiable: true, applyImmediately: false);
+
+        [Test]
+        public void TEST16_F06_H04_ControlledBattleSourceReacquisition_PersistsNewInstanceAndBothMarkers_InTheV4File()
+        {
+            string dir = SettledCrusade(out string cause);
+            var s = Reopen(dir);
+            PlayNode(s); // F4-N6 상점
+            PlayNode(s); // F4-N7 전투
+            Assert.AreEqual(NodeKind.Rest, KindOf(s));
+            Ok(s.TryEnterRest(out _), s, "rest");
+            var purified = s.Run.FloorDebuffs.Single();
+            Ok(s.TryRestPurifyFloorDebuff(purified.InstanceSequence, out _), s, "실제 공식 정화");
+            Assert.IsEmpty(s.Run.FloorDebuffs, "기존 인스턴스 제거");
+            Ok(s.TryCompleteNode(out _), s, "rest complete");
+
+            var r = Reopen(dir);
+            Assert.IsEmpty(r.Run.FloorDebuffs);
+            Assert.IsTrue(r.Run.AppliedFloorDebuffSettlementKeys.Contains("Cause:" + cause), "기존 Cause 처리 표식 저장·복원");
+            Assert.AreEqual((4, NodeKind.Boss), (r.Run.Floor, KindOf(r)), "F4 보스 (승인된 전투 출처)");
+            Ok(r.TryEnterBattle(out _), r, "boss entry");
+            string bossEntry = FileOf(dir);
+
+            // 같은 원인: 전투 후보로 다시 넣어도 Core 정산 경계가 처리하지 않는다 (가지 체크포인트)
+            string branch = CopyOf(bossEntry);
+            var old = Reopen(branch);
+            Ok(old.TryEnterBattle(out var oldBattle), old, "boss (same cause)");
+            Assert.AreEqual(FloorDebuffAcquireResult.Ok, InjectBattleCause(oldBattle, cause), "전투 세션은 런 표식을 모른다: 후보만 생성");
+            KillAll(oldBattle, "Imp049AF06:old");
+            Ok(old.TryFinishBattle(oldBattle, out _), old, "boss victory (same cause)");
+            Assert.IsEmpty(old.Run.FloorDebuffs, "같은 원인 재처리 거부");
+            Assert.AreEqual(1, old.Run.AppliedFloorDebuffSettlementKeys.Count(k => k == "Cause:" + cause));
+
+            // 새로운 합법 원인: 새 인스턴스 발급, 승리 정산 1회
+            var b = Reopen(dir);
+            Ok(b.TryEnterBattle(out var boss), b, "boss (new cause)");
+            string fresh = "Battle:" + boss.SessionId + ":Imp049AF06:Controlled";
+            Assert.AreEqual(FloorDebuffAcquireResult.Ok, InjectBattleCause(boss, fresh));
+            Assert.AreEqual(0, boss.Player.Statuses.Stacks(StatusType.Vulnerable), "획득 전투에는 적용하지 않는다");
+            KillAll(boss, "Imp049AF06:new");
+            Ok(b.TryFinishBattle(boss, out var offer), b, "boss victory (new cause)");
+            var acquired = b.Run.FloorDebuffs.Single();
+            Assert.AreEqual((Crusade, fresh, 4, FloorDebuffSourceKind.BossBattle), (acquired.DefinitionId, acquired.CauseId, acquired.Floor, acquired.SourceKind));
+            Assert.AreNotEqual(purified.InstanceSequence, acquired.InstanceSequence, "새 인스턴스");
+            Assert.AreNotEqual(purified.InstanceKey, acquired.InstanceKey);
+
+            // 실제 v4 파일에 새 인스턴스와 기존·신규 원인 표식이 저장된다
+            string file = FileOf(dir);
+            StringAssert.Contains("{\"InstanceSequence\":" + acquired.InstanceSequence + ",\"DefinitionId\":\"" + Crusade + "\",\"Floor\":4,\"SourceKind\":\"BossBattle\",\"CauseId\":\"" + fresh + "\"", file);
+            StringAssert.Contains("Cause:" + cause, file);
+            StringAssert.Contains("Cause:" + fresh, file);
+            var restored = Reopen(dir);
+            var kept = restored.Run.FloorDebuffs.Single();
+            Assert.AreEqual((acquired.InstanceKey, acquired.InstanceSequence, fresh), (kept.InstanceKey, kept.InstanceSequence, kept.CauseId), "새 Store 복원");
+            // 복원 뒤 각 원인 재처리 거부 (런 표식 검사; 공식 이벤트 출처 통합 검증이 아니다)
+            Assert.AreEqual(FloorDebuffAcquireResult.AlreadyPresent, Reacquire(restored.Run, cause));
+            Assert.AreEqual(FloorDebuffAcquireResult.AlreadyPresent, Reacquire(restored.Run, fresh));
+            Assert.AreEqual(1, restored.Run.FloorDebuffs.Count);
+            AssertRecaptureEqualsFile(dir);
+
+            // 실제 층 이동: 층 디버프 제거, 두 처리 표식 유지
+            if (offer != null) Ok(restored.TryConfirmReward(offer.CanSkipCard ? (int?)null : 0), restored, "boss reward");
+            Ok(restored.TryCompleteNode(out _), restored, "boss complete");
+            Assert.AreEqual(5, restored.Run.Floor);
+            var f5 = Reopen(dir);
+            Assert.IsEmpty(f5.Run.FloorDebuffs, "층 이동으로 제거");
+            CollectionAssert.IsSubsetOf(new[] { "Cause:" + cause, "Cause:" + fresh }, f5.Run.AppliedFloorDebuffSettlementKeys.ToArray(), "처리 표식 유지");
+        }
+
         [Test]
         public void TEST17_H04_SameEliteCheckpointAndSameInputs_GiveTheSameFile_AndRestoreConsumesNoRng()
         {
@@ -524,6 +716,142 @@ namespace DarkLegion.Tests.EditMode
                 return FileOf(dir);
             }
             Assert.AreEqual(Play(), Play());
+        }
+
+        // ===== FIX-01 F05: T10-24 통합 (TEST-12·13) =====
+
+        private const string AllyAtkBuff = "NB.ALLY_ATK";
+
+        /// <summary>
+        /// 실제 공식 전투 경로에서 같은 합법 입력을 실행하고 상태 수명·지속 효과·일회성 한도 관찰값을 기록한다.
+        /// 입력: 첫 턴 시작(전투 시작 효과) → 재평가 호출 → L4 적 단계 Vulnerable이 생길 때까지 턴 진행 → 다음 턴에 공식 소환 카드 → 오라 조회 →
+        /// 노드 버프 원천 몫 제거(<c>RemoveBattleNodeBuff</c>) → 처치. 실행 증거(실제 적용 횟수)를 단언으로 남긴다.
+        /// </summary>
+        private static string RunT1024Script(BattleContext battle, RunNodeBuff buff, string who)
+        {
+            var log = new List<string>();
+            var player = battle.Player;
+            Assert.AreEqual(1, battle.ActiveBattleNodeBuffs.Count, who + " 지속 효과 원천 재구성");
+            Assert.AreEqual((buff.InstanceId.ToString(), AllyAtkBuff), (battle.ActiveBattleNodeBuffs[0].InstanceId.ToString(), battle.ActiveBattleNodeBuffs[0].DefinitionId), who + " 원천 = 런 노드 버프 인스턴스");
+            int subsAtStart = battle.Triggers.ActiveSubscriptionCount;
+            Assert.AreEqual(0, player.Statuses.Stacks(StatusType.Vulnerable), who + " 이전 세션 상태 잔존 없음");
+            Assert.AreEqual(0, player.Shield, who + " 시작 전 Shield 0");
+
+            // 1·4: 전투 시작 지속 효과와 일회성 유물(N01 전투당 1회)
+            battle.StartPlayerTurn();
+            Assert.AreEqual(4, player.Shield, who + " RD17-N01 Shield 4 실제 적용 1회");
+            Assert.IsTrue(battle.OfficialRelics.N01Used, who + " N01 발동 기록");
+            battle.ApplyBattleStartPersistentEffects();
+            OfficialRelicEffects.ApplyBattleStart(battle);
+            Assert.AreEqual(4, player.Shield, who + " 재평가·재호출로 일회성 효과 중복 없음");
+            log.Add("start:sh=" + player.Shield + ":subs=" + (battle.Triggers.ActiveSubscriptionCount - subsAtStart));
+
+            // 5·6·7: 적 단계 신규 부여의 실제 기간 증가 → 차감 유예 1회, 동일 기간 재부여는 유예 없음
+            int round = 0;
+            while (player.Statuses.Stacks(StatusType.Vulnerable) == 0 && round < 8)
+            {
+                if (round > 0) battle.StartPlayerTurn();
+                battle.EndPlayerTurn();
+                round++;
+                Assert.AreEqual(BattleOutcome.None, battle.Outcome, who + " 진행 중");
+            }
+            Assert.AreEqual(1, player.Statuses.Stacks(StatusType.Vulnerable), who + " L4 적 단계 Vulnerable 1이 라운드 종료 뒤에도 남는다 (유예 1회)");
+            int lifetime = player.Statuses.LifetimeKey(StatusType.Vulnerable);
+            Assert.Greater(lifetime, 0);
+            Assert.AreEqual(1, battle.PendingFloorDebuffCandidates.Count, who + " 같은 공격의 CID1 후보 (실제 L4 공격 증거)");
+            log.Add("vulnerable@round" + round + ":key=" + lifetime);
+
+            battle.StartPlayerTurn();
+            Assert.AreEqual(1, player.Statuses.Stacks(StatusType.Vulnerable), who + " 다음 턴 시작에도 1");
+
+            // 2·3: 공식 소환 카드 → 노드 버프 오라(NB.ALLY_ATK) 조회 재평가 중복 없음, 원천 제거 시 그 몫만 해제
+            var summon = player.Deck.Hand.First(c => c.CardId == "RD15_C_NEC_SM01");
+            Assert.AreEqual(PlayResult.Ok, battle.PlayCard(summon, null, SlotPosition.Back), who + " 공식 소환");
+            var ally = battle.Allies.Single(a => !a.IsDead);
+            long rng = battle.Random.ConsumedCount;
+            int buffed = battle.EffectiveAttack(ally);
+            for (int i = 0; i < 3; i++) Assert.AreEqual(buffed, battle.EffectiveAttack(ally), who + " 오라 재평가 중복 없음");
+            Assert.AreEqual(rng, battle.Random.ConsumedCount, who + " 조회는 난수를 쓰지 않는다");
+            int subsWithAlly = battle.Triggers.ActiveSubscriptionCount;
+            int shieldBefore = player.Shield;
+            Assert.IsTrue(battle.RemoveBattleNodeBuff(buff.InstanceId), who + " 노드 버프 원천 몫 제거");
+            Assert.AreEqual(buffed - buff.Value, battle.EffectiveAttack(ally), who + " 그 원천의 오라 몫만 해제");
+            Assert.AreEqual(subsWithAlly, battle.Triggers.ActiveSubscriptionCount, who + " 다른 원천 구독 유지");
+            Assert.AreEqual((shieldBefore, 1), (player.Shield, player.Statuses.Stacks(StatusType.Vulnerable)), who + " 다른 원천 효과(유물 Shield·적 상태) 유지");
+            Assert.IsFalse(battle.RemoveBattleNodeBuff(buff.InstanceId), who + " 같은 원천 이중 해제 없음");
+            log.Add("aura:" + buffed + "->" + battle.EffectiveAttack(ally) + ":ally=" + ally.DataId);
+
+            battle.EndPlayerTurn();
+            int after = player.Statuses.Stacks(StatusType.Vulnerable);
+            Assert.AreEqual(0, after, who + " 유예는 한 번뿐: 다음 라운드 종료에 만료 (같은·짧은 재부여는 추가 유예 없음)");
+            log.Add("expired:" + after + ":key=" + player.Statuses.LifetimeKey(StatusType.Vulnerable) + ":relicN01=" + battle.OfficialRelics.N01Used);
+            return string.Join("|", log);
+        }
+
+        [Test]
+        public void TEST12_TEST13_F05_T1024_OfficialBattleEntryCheckpoint_OriginalAndNewStoreSessions_GiveTheSameLifetimeResults()
+        {
+            // F4-N4 휴식에서 NB.ALLY_ATK 획득 → F4-N5 정예(RD16-L4) 전투 진입 체크포인트 (시드 47002, RD17-N01 보유)
+            string dir = NewDir();
+            var s = Start(new OfficialRunCheckpointStore(dir), EliteSeed, "RUN-049A-T1024F");
+            PlayUntil(s, x => x.Run.Floor == 4 && KindOf(x) == NodeKind.Rest, restBuffFirst: true);
+            string restNode = s.Run.CurrentNodeId;
+            Ok(s.TryEnterRest(out var rest), s, "rest");
+            var candidate = rest.BuffCandidates.Single(b => b.Id == AllyAtkBuff);
+            Ok(s.TryRestAcquireBuff(candidate.Id, out _), s, "acquire NB.ALLY_ATK");
+            var buff = s.Run.NodeBuffs.Single(b => b.AcquiredNodeId == restNode);
+            int remaining = buff.RemainingNodes;
+            Ok(s.TryCompleteNode(out _), s, "complete acquisition node");
+            Assert.AreEqual(remaining, s.Run.NodeBuffs.Single(b => b.AcquiredNodeId == restNode).RemainingNodes, "획득 노드 완료는 차감 제외");
+            CollectionAssert.Contains(s.Run.Relics, RelicIds.NormalBoneCharm, "이 시드는 RD17-N01 보유");
+            Assert.AreEqual(NodeKind.Elite, KindOf(s));
+            string eliteNode = s.Run.CurrentNodeId;
+
+            // 원본 세션: 진입 체크포인트를 만든 그 세션
+            Ok(s.TryEnterBattle(out var a), s, "original entry");
+            string entry = FileOf(dir);
+            StringAssert.Contains("\"Phase\":\"BattleEntry\"", entry);
+            Assert.IsFalse(entry.Contains("Vulnerable") || entry.Contains("Aura"), "전투 중간 오라·상태·유예 표식은 파일에 없다 (`RD-19`)");
+            var restoredBuff = s.Run.NodeBuffs.Single(b => b.AcquiredNodeId == restNode);
+            string traceA = RunT1024Script(a, restoredBuff, "original");
+
+            // 새 Store 재진입 세션: 같은 파일 원문에서 새 프로세스처럼 연다
+            string copy = CopyOf(entry);
+            var b = Reopen(copy);
+            var buffB = b.Run.NodeBuffs.Single(x => x.AcquiredNodeId == restNode);
+            Assert.AreEqual((restoredBuff.InstanceId.ToString(), restoredBuff.RemainingNodes, restoredBuff.AcquiredNodeId),
+                (buffB.InstanceId.ToString(), buffB.RemainingNodes, buffB.AcquiredNodeId), "노드 버프 인스턴스·잔여 기간·획득 노드 복원");
+            Ok(b.TryEnterBattle(out var battleB), b, "new store entry");
+            Assert.AreNotEqual(a.Ids.SessionId.ToString(), battleB.Ids.SessionId.ToString(), "새 전투 세션 ID");
+            string traceB = RunT1024Script(battleB, buffB, "new store");
+            Assert.AreEqual(traceA, traceB, "같은 입력 → 같은 상태 수명·기간·효과 결과");
+
+            // 원본 세션 종료 뒤 새 세션에 남는 구독·상태 없음, 정상 승리 ①에서는 차감 없음
+            KillAll(a, "Imp049AF05:a");
+            Ok(s.TryFinishBattle(a, out var offerA), s, "original victory");
+            Assert.IsTrue(a.IsSessionClosed || a.IsBattleEnded);
+            KillAll(battleB, "Imp049AF05:b");
+            Ok(b.TryFinishBattle(battleB, out var offerB), b, "new store victory");
+            Assert.AreEqual(remaining, b.Run.NodeBuffs.Single(x => x.AcquiredNodeId == restNode).RemainingNodes, "① 단계 차감 없음 (전투 중 원천 몫 제거는 런 인스턴스를 지우지 않는다)");
+            if (offerB != null) Ok(b.TryConfirmReward(offerB.CanSkipCard ? (int?)null : 0), b, "reward");
+            var beforeComplete = Reopen(copy);
+            Assert.AreEqual(remaining, beforeComplete.Run.NodeBuffs.Single(x => x.AcquiredNodeId == restNode).RemainingNodes, "복원 뒤에도 ①에서 차감 없음");
+
+            // 11·12: 완료 ②에서만 정확히 1 차감, 만료 제거, 중복 완료 없음
+            Ok(beforeComplete.TryCompleteNode(out _), beforeComplete, "complete ②");
+            var afterComplete = Reopen(copy);
+            Assert.AreEqual(remaining - 1, afterComplete.Run.NodeBuffs.Where(x => x.AcquiredNodeId == restNode).Sum(x => x.RemainingNodes), "② 1 차감 (0이면 만료 제거)");
+            if (remaining - 1 == 0) Assert.IsFalse(afterComplete.Run.NodeBuffs.Any(x => x.AcquiredNodeId == restNode), "만료 제거");
+            Assert.IsTrue(afterComplete.Run.IsNodeCompleted(eliteNode));
+            Assert.AreEqual(OfficialCheckpointStatus.ActionRejected, afterComplete.TryCompleteNode(out _), "중복 완료 없음");
+            AssertRecaptureEqualsFile(copy);
+
+            // 층 이동 경계: 남은 노드 버프·층 디버프 처리 뒤에도 같은 결과
+            PlayUntil(afterComplete, x => x.Run.Floor == 5);
+            var f5 = Reopen(copy);
+            Assert.IsFalse(f5.Run.NodeBuffs.Any(x => x.AcquiredNodeId == restNode), "층 이동 뒤 4층 버프 없음");
+            Assert.IsEmpty(f5.Run.FloorDebuffs, "층 이동으로 4층 디버프 제거");
+            if (offerA != null) Ok(s.TryConfirmReward(offerA.CanSkipCard ? (int?)null : 0), s, "original reward");
         }
 
         // ===== T10-24 노드 버프 수명 (TEST-12·13) =====
