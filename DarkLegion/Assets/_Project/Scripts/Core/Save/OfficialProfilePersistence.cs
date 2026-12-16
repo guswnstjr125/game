@@ -351,7 +351,20 @@ namespace DarkLegion.Core
             OfficialProfileFileStore profileStore,
             OfficialProductCatalog official,
             out OfficialSettlementRecoveryResult result,
-            RunSettlementLedger ledger = null)
+            RunSettlementLedger ledger = null) =>
+            SettlePending(runStore, profileStore, official, null, out result, ledger);
+
+        /// <param name="expectedRunJson">
+        /// 세션 정산이 이미 검증한 디스크 체크포인트 원문. 다시 읽은 원문이 이와 다르면(검증 뒤 외부 변경) 아무것도 바꾸지 않고
+        /// <see cref="OfficialSettlementRecoveryStatus.SettlementConflict"/>로 거부한다 (IMP-049B TEST-19, H03 외부 변경 혼입 방지). null이면 비교하지 않는다.
+        /// </param>
+        private static OfficialSettlementRecoveryStatus SettlePending(
+            OfficialRunCheckpointStore runStore,
+            OfficialProfileFileStore profileStore,
+            OfficialProductCatalog official,
+            string expectedRunJson,
+            out OfficialSettlementRecoveryResult result,
+            RunSettlementLedger ledger)
         {
             if (runStore == null || profileStore == null || official == null)
             {
@@ -371,6 +384,13 @@ namespace DarkLegion.Core
                 result = new OfficialSettlementRecoveryResult(
                     OfficialSettlementRecoveryStatus.RunCheckpointInvalid,
                     error: $"run checkpoint load failed ({runStatus}): {runErr}");
+                return result.Status;
+            }
+            if (expectedRunJson != null && !string.Equals(runJson, expectedRunJson, StringComparison.Ordinal))
+            {
+                result = new OfficialSettlementRecoveryResult(
+                    OfficialSettlementRecoveryStatus.SettlementConflict,
+                    error: "run checkpoint changed on disk after the session was verified");
                 return result.Status;
             }
             if (runDto.Phase != OfficialRunSavePhase.SettlementPending || runDto.Outcome == RunOutcome.InProgress || runDto.Settlement == null)
@@ -630,7 +650,8 @@ namespace DarkLegion.Core
                 return result.Status;
             }
 
-            var status = TrySettlePendingFromFiles(runStore, profileStore, official, out result, ledger);
+            // 검증한 원문으로만 정산한다: 다시 읽는 사이 디스크 대상이 바뀌면 다른 런을 이 세션 이름으로 처리하지 않는다 (IMP-049B TEST-19)
+            var status = SettlePending(runStore, profileStore, official, diskJson, out result, ledger);
             if (status == OfficialSettlementRecoveryStatus.Settled)
                 session.MarkSettledAndFinalized();
             return status;
