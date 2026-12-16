@@ -33,6 +33,8 @@ namespace DarkLegion.Core
         public bool IsReflect;
         /// <summary>광역 피해 여부 (`RD-05` §8, `RD-06` §12). 반격과 직접 피격 효과를 일으키지 않는다.</summary>
         public bool IsArea;
+        /// <summary>몬스터 능력 피해 (IMP-090 `SkillDamageFormula`·F14): 출처의 Weak를 적용하지 않는다.</summary>
+        internal bool IgnoreAttackerWeak;
         /// <summary>명시적 사건 원천 표시 (`RD-05` §16.1). 미지정 시 플래그에서 추론한다.</summary>
         public BattleEventSource? EventSource;
         internal bool IsEnemyAttack;
@@ -111,7 +113,7 @@ namespace DarkLegion.Core
                 Multiplier = damageMultiplier,
                 IsCritical = IsCritical,
                 // Weak는 유닛 공격에만 (D-01: 플레이어 카드 피해에는 적용 안 함)
-                AttackerWeak = Source != null && !(Source is RuntimePlayer) && Source.Statuses.Has(StatusType.Weak),
+                AttackerWeak = !IgnoreAttackerWeak && Source != null && !(Source is RuntimePlayer) && Source.Statuses.Has(StatusType.Weak),
                 TargetDef = Target != null ? Target.EffectiveDefense : 0,
                 TargetVulnerable = Target != null && Target.Statuses.Has(StatusType.Vulnerable),
                 IgnoreDefense = IgnoreDefense,
@@ -147,7 +149,7 @@ namespace DarkLegion.Core
                 BaseDamage = baseDamage,
                 Multiplier = damageMultiplier,
                 IsCritical = hit.IsCritical,
-                AttackerWeak = hit.Source != null && !(hit.Source is RuntimePlayer) && hit.Source.Statuses.Has(StatusType.Weak),
+                AttackerWeak = !hit.IgnoreAttackerWeak && hit.Source != null && !(hit.Source is RuntimePlayer) && hit.Source.Statuses.Has(StatusType.Weak),
                 TargetDef = hit.Target != null ? hit.Target.EffectiveDefense : 0,
                 TargetVulnerable = hit.Target != null && hit.Target.Statuses.Has(StatusType.Vulnerable),
                 IgnoreDefense = hit.IgnoreDefense,
@@ -331,6 +333,9 @@ namespace DarkLegion.Core
                     // IMP-082 D-03: 공식 직접 공격 후 생존 상대 특성 (TK03). 직접 공격 B1에서만, 사망 확정 대상 제외.
                     if (isDirectAttack && !targetWillDie && Source is RuntimeMonster traitOwner && traitOwner.OfficialAttackTrait != null)
                         OfficialCompositeRuntime.EnqueueAfterDirectAttackTrait(context, traitOwner, Target, b1EventSeq);
+                    // IMP-090: 공식 몬스터 특성 OnAttack·AfterDirectAttackReceived (직접 공격 B1에서만).
+                    if (isDirectAttack)
+                        OfficialMonsterTraitRuntime.OnDirectAttack(context, Source, Target, targetWillDie, attackerWillDie, b1EventSeq);
                     // FIX-013-01: 직접 피격(EnemyAttackHit)은 공식 직접 공격(isDirectAttack)에서만 발행 (`RD05-C01`·`C09`).
                     bool isEnemyDirectHit = isDirectAttack
                         && Source is RuntimeEnemy

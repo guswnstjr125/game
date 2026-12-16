@@ -40,6 +40,8 @@ namespace DarkLegion.Core
                 a.AttackTarget = null;
             }
             MonsterEffects.OnPlayerTurnStart(ctx);
+            // IMP-090: 공식 몬스터 특성 PlayerTurnStart (등장 순서, 배열 순서).
+            OfficialMonsterTraitRuntime.OnPlayerTurnStart(ctx);
             // 등장 라운드 < r 인 적만, 등장 순서대로 예고 (RD05-R11, RD06-O02·O03)
             ctx.FixIntents();
         }

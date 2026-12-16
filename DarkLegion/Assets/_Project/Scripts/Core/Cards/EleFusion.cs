@@ -12,6 +12,9 @@ namespace DarkLegion.Core
         /// <summary>전장 재료와 선택 시점 개체 ID (같은 개체인지 재검증, `RD08-V05`와 같은 생애 기준).</summary>
         public readonly List<(RuntimeMonster Unit, BattleEntityId? EntityId)> FieldMaterials = new List<(RuntimeMonster, BattleEntityId?)>();
         public readonly List<RuntimeCard> HandMaterials = new List<RuntimeCard>();
+        /// <summary>전장 융합 결과의 공식 소환 시 특성 사전 선택 적 (IMP-090 F14 FS07). 없으면 null.</summary>
+        public RuntimeEnemy SummonTarget;
+        public BattleEntityId? SummonTargetId;
     }
 
     /// <summary>
@@ -31,7 +34,7 @@ namespace DarkLegion.Core
             if (!play.Def.IsFusionCard) return request != null ? PlayResult.InvalidTarget : PlayResult.Ok;
             if (!ClassAbilityRules.Allows(play.Def.Class, ClassAbility.Fusion)) return PlayResult.InvalidDefinition;
             if (play.Def.Type != CardType.Skill && play.Def.Type != CardType.Action) return PlayResult.InvalidDefinition;
-            if (request == null || play.Target != null || play.Position.HasValue || play.ChosenCard != null
+            if (request == null || play.Position.HasValue || play.ChosenCard != null
                 || play.SelectedAttackerOrAlly != null || (play.ReviveTargets != null && play.ReviveTargets.Count > 0))
                 return PlayResult.InvalidTarget;
             if (request.RecipeId == null || !play.Def.FusionRecipeIds.Contains(request.RecipeId)
@@ -41,6 +44,15 @@ namespace DarkLegion.Core
             if (result == null || result.Type != CardType.Monster) return PlayResult.InvalidTarget;
 
             var selection = new FusionSelection { Mode = request.Mode, RecipeId = request.RecipeId, Result = result };
+            // IMP-090: 전장 결과가 소환 시 지정 적 특성(F14 등)을 가지면 사전 선택 적이 필수, 그 밖은 대상을 받지 않는다.
+            if (request.Mode == FusionMode.Field && OfficialMonsterTraitRuntime.PreselectionOf(result) == OfficialTraitPreselection.Enemy)
+            {
+                if (!(play.Target is RuntimeEnemy chosen) || !ctx.Enemies.Contains(chosen) || !ctx.IsValidLiveUnit(chosen, true))
+                    return PlayResult.InvalidTarget;
+                selection.SummonTarget = chosen;
+                selection.SummonTargetId = chosen.EntityId;
+            }
+            else if (play.Target != null) return PlayResult.InvalidTarget;
             var definitions = new List<string>();
             switch (request.Mode)
             {
@@ -180,6 +192,7 @@ namespace DarkLegion.Core
             // R3-C: 결과는 새 개체·결과 정의의 최대 HP, 재료의 강화·상태·공격 소비를 승계하지 않는다. 연결 카드 없음 (L01).
             var result = MonsterFactory.FromCard(context, Selection.Result, null);
             result.IsFusionResult = true;
+            OfficialMonsterTraitRuntime.Preselect(result, Selection.SummonTarget, Selection.SummonTargetId);
             context.Field.Put((int)reserved.Value, result, context, BattleEntityOrigin.FusionResult);
             Record(context, BattleEventKind.AllySummonSlotConsumed, target: result.EntityId, detail: reserved.Value.ToString(), reason: "Fusion");
             int? summonSeq = Record(context, BattleEventKind.UnitSummoned, target: result.EntityId, detail: reserved.Value.ToString(),

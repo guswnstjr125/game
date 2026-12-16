@@ -500,7 +500,8 @@ namespace DarkLegion.Core
             CreateTokensFirstEmpty(ctx, effect.EffectId, token, effect.TokenAmount, effect.OnCreatedShield);
 
         /// <summary>F8 FirstEmpty 생성 경로 공용 (IMP-088 단일 `CreateToken`도 같은 경로를 쓴다, `onCreatedShield` 0이면 Shield 없음).</summary>
-        internal static void CreateTokensFirstEmpty(BattleContext ctx, string effectId, OfficialTokenDefinition token, int amount, int onCreatedShield)
+        internal static void CreateTokensFirstEmpty(BattleContext ctx, string effectId, OfficialTokenDefinition token, int amount, int onCreatedShield,
+            Action<RuntimeMonster> onCreated = null)
         {
             var result = ctx.BeginOfficialTokenCreation(effectId, token.Id, amount);
             int? cause = ctx.Events.CurrentCauseSequence;
@@ -520,6 +521,7 @@ namespace DarkLegion.Core
                     result.Add(id);
                     if (result.Created == scheduled) Finish();
                     ApplyCreatedShield(ctx, unit, onCreatedShield);
+                    onCreated?.Invoke(unit);
                 }) != SummonResult.Placed)
                     break;
                 scheduled++;
