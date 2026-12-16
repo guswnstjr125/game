@@ -663,7 +663,7 @@ namespace DarkLegion.Tests.EditMode
             var legacyRun = RunFlow.NewRun("RUN-LEGACY", 1, "NEC", 80, new[] { "NEC_MON_001" }, new string[0], false);
             Expect(SaveJson.Write(RunSave.Capture(legacyRun, RunSavePhase.Map)), OfficialCheckpointStatus.LegacyFormat);
             Expect(good.Substring(0, good.Length / 2), OfficialCheckpointStatus.CheckpointUnreadable);
-            Expect(good.Replace("\"SaveVersion\":3", "\"SaveVersion\":4"), OfficialCheckpointStatus.UnsupportedVersion);
+            Expect(good.Replace("\"SaveVersion\":4", "\"SaveVersion\":5"), OfficialCheckpointStatus.UnsupportedVersion);
             var dto = OfficialRunSave.FromJson(good);
             dto.Deck[1].InstanceId = dto.Deck[0].InstanceId;
             Expect(UnvalidatedJson(dto), OfficialCheckpointStatus.RestoreRejected);

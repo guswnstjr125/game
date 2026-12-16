@@ -56,6 +56,7 @@ namespace DarkLegion.Tests
             run.SyncMaxHpBaseline();
             run.InitializeMap();
             run.AttachOfficialCatalog(_official);
+            run.ContentFingerprint = _official.ContentFingerprint; // 공식 런 시작의 판본 귀속 (IMP-049A `01` D-106)
 
             // Start deck (includes duplicate CardIds with unique InstanceIds)
             foreach (string cardId in cfg.StartDeckCardIds)
@@ -209,13 +210,14 @@ namespace DarkLegion.Tests
         }
 
         [Test]
-        public void RoundTrip_Version3_PreservesAllOfficialState_Map_Candidates_Stats_And_Rng()
+        public void RoundTrip_Version4_PreservesAllOfficialState_Map_Candidates_Stats_And_Rng()
         {
             var run = CreateRichOfficialRun();
 
             var dto = OfficialRunSave.Capture(run, OfficialRunSavePhase.ShopOpen);
             Assert.AreEqual(OfficialRunSave.CurrentVersion, dto.SaveVersion);
-            Assert.AreEqual(3, dto.SaveVersion);
+            Assert.AreEqual(4, dto.SaveVersion);
+            Assert.AreEqual(_official.ContentFingerprint, dto.ContentFingerprint);
             Assert.AreEqual(RngStateSnapshot.CurrentVersion, dto.RngState.Version);
             Assert.AreEqual(1, dto.RngState.Version);
 
@@ -327,12 +329,12 @@ namespace DarkLegion.Tests
         [TestCase(0)]
         [TestCase(1)]
         [TestCase(2)]
-        [TestCase(4)]
+        [TestCase(3)]
         [TestCase(99)]
         public void UnsupportedAndLegacySaveVersions_AreRejected_WithoutAutoConversion(int badVersion)
         {
             var dto = OfficialRunSave.Capture(CreateRichOfficialRun(), OfficialRunSavePhase.ShopOpen);
-            string json = OfficialRunSave.ToJson(dto).Replace("\"SaveVersion\":3", $"\"SaveVersion\":{badVersion}");
+            string json = OfficialRunSave.ToJson(dto).Replace("\"SaveVersion\":4", $"\"SaveVersion\":{badVersion}");
 
             Assert.IsFalse(OfficialRunSave.TryFromJson(json, out var parsed, out string err));
             Assert.IsNull(parsed);
@@ -359,8 +361,8 @@ namespace DarkLegion.Tests
             Assert.IsFalse(OfficialRunSave.TryFromJson(legacyJson, out var parsed1, out _));
             Assert.IsNull(parsed1);
 
-            // Official v3 also rejects legacy JSON even if SaveVersion is spoofed to 3
-            string spoofed = legacyJson.Replace("\"SaveVersion\":2", "\"SaveVersion\":3");
+            // Official v4 also rejects legacy JSON even if SaveVersion is spoofed to 4
+            string spoofed = legacyJson.Replace("\"SaveVersion\":2", "\"SaveVersion\":4");
             Assert.IsFalse(OfficialRunSave.TryFromJson(spoofed, out var parsed2, out _));
             Assert.IsNull(parsed2);
         }

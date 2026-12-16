@@ -155,6 +155,9 @@ namespace DarkLegion.Core
         public IReadOnlyList<string> FloorEffectIds { get; }
         public IReadOnlyList<OfficialEffectBinding> EffectBindings { get; }
 
+        /// <summary>검증된 16종 테이블 전체의 콘텐츠 판본 지문 (IMP-049A, `01` D-101·D-102). 생성 뒤 바뀌지 않는다.</summary>
+        public string ContentFingerprint { get; private set; }
+
         private readonly Dictionary<(int floor, int position), OfficialMapSlotDef> _slotsByPos;
         private readonly Dictionary<string, OfficialEffectBinding> _bindingsById;
 
@@ -469,7 +472,7 @@ namespace DarkLegion.Core
             var curseCardIds = new ReadOnlyCollection<string>(cardRows.Where(r => r.Str("kind") == "Curse").Select(r => r.Str("id")).ToArray());
             var allyMonsterIds = new ReadOnlyCollection<string>(monsterRows.Select(r => r.Str("id")).ToArray());
 
-            return new OfficialProductCatalog(
+            var product = new OfficialProductCatalog(
                 catalog,
                 combat,
                 cardCatalog,
@@ -491,6 +494,9 @@ namespace DarkLegion.Core
                 nodeBuffIds,
                 floorEffectIds,
                 bindings);
+            // 지문은 검증·동결된 원본 행에서 한 번 계산한다 (`01` D-101·D-102·D-106)
+            product.ContentFingerprint = OfficialContentFingerprint.Compute(catalog.Schema);
+            return product;
         }
 
         public OfficialClassStartConfig ClassConfig(string classCode)
@@ -546,6 +552,8 @@ namespace DarkLegion.Core
             run.InitializeMap();
             run.StartCrystal = cfg.BaseCrystal;
             run.OfficialCatalog = this;
+            // 콘텐츠 판본은 런 시작 때 런에 귀속한다. 이후 저장은 이 값을 쓰고 현재 카탈로그 값으로 덮지 않는다 (`01` D-106).
+            run.ContentFingerprint = ContentFingerprint;
             return new RunStartResult(RunStartStatus.Started, run);
         }
 

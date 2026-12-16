@@ -41,12 +41,15 @@ namespace DarkLegion.Core
 
     /// <summary>
     /// 공식 런 체크포인트 파일 (IMP-047, D-01). 레거시 <see cref="SaveFileStore.RunFileName"/>과 분리된 한 슬롯이며,
-    /// <see cref="OfficialRunSave"/> v3 JSON만 읽고 쓴다. 쓰기는 IMP-046 원자적 쓰기(<see cref="SaveFileStore.AtomicWrite"/>)를 그대로 쓴다.
+    /// <see cref="OfficialRunSave"/> v4 JSON만 읽고 쓴다 (IMP-049A `01` D-103). 이전 공식 런 파일 <see cref="PreviousVersionFileName"/>(v3)은 미지원 저장으로 분류하고 원문을 보존한다 (`01` D-104). 쓰기는 IMP-046 원자적 쓰기(<see cref="SaveFileStore.AtomicWrite"/>)를 그대로 쓴다.
     /// 레거시 파일을 읽거나 변환하지 않고, 손상 파일을 지우거나 초기화하지 않는다 (`RD-19` §9·§10).
     /// </summary>
     public sealed class OfficialRunCheckpointStore
     {
-        public const string FileName = "official_run_v3.json";
+        public const string FileName = "official_run_v4.json";
+
+        /// <summary>이전 공식 런 저장 v3 파일 이름. 읽어 복원하거나 변환·삭제하지 않는다 (`01` D-104, `RD-19` §10).</summary>
+        public const string PreviousVersionFileName = "official_run_v3.json";
 
         private readonly string _directory;
         private readonly ISaveFileSystem _files;
@@ -59,6 +62,9 @@ namespace DarkLegion.Core
         }
 
         public string FilePath => Path.Combine(_directory, FileName);
+
+        /// <summary>이전 공식 런 v3 파일 경로.</summary>
+        public string PreviousVersionFilePath => Path.Combine(_directory, PreviousVersionFileName);
 
         public bool HasCheckpoint
         {
@@ -95,7 +101,10 @@ namespace DarkLegion.Core
             }
         }
 
-        /// <summary>파일을 읽어 공식 v3 체크포인트로 분류한다. 파일을 바꾸지 않는다.</summary>
+        /// <summary>
+        /// 파일을 읽어 공식 v4 체크포인트로 분류한다. 파일을 바꾸지 않는다.
+        /// v4 파일이 없고 이전 v3 파일이 있으면 <see cref="OfficialCheckpointStatus.UnsupportedVersion"/>이다: 그 런을 없는 것으로 보고 새 런을 열지 않는다 (`01` D-104).
+        /// </summary>
         public OfficialCheckpointStatus TryLoad(OfficialProductCatalog official, out OfficialRunSaveDTO dto, out string json, out string error)
         {
             if (official == null) throw new ArgumentNullException(nameof(official));
@@ -106,7 +115,12 @@ namespace DarkLegion.Core
             {
                 try
                 {
-                    if (!_files.Exists(FilePath)) return OfficialCheckpointStatus.NoCheckpoint;
+                    if (!_files.Exists(FilePath))
+                    {
+                        if (!_files.Exists(PreviousVersionFilePath)) return OfficialCheckpointStatus.NoCheckpoint;
+                        error = PreviousVersionFileName + " is an unsupported official run save (v3); it is kept and not converted";
+                        return OfficialCheckpointStatus.UnsupportedVersion;
+                    }
                     json = _files.ReadAllText(FilePath);
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException || ex is ArgumentException || ex is FormatException)
@@ -132,7 +146,7 @@ namespace DarkLegion.Core
         /// <summary>
         /// 실제 디스크의 공식 프로필 v3 파일에 일치하는 영수증(RunId·Outcome·EndNodeId·Performance)이 저장됐는지
         /// 같은 <see cref="SaveFileStore.SaveWriteLock"/> 안에서 확인한 뒤에만 정산 대기(SettlementPending) 공식 런 파일을 제거한다 (IMP-048 FIX-01).
-        /// 공식 런 저장 v3 스키마를 바꾸지 않으며, 파일이 이미 없으면 멱등 성공이다.
+        /// 공식 런 저장 v4 스키마를 바꾸지 않으며, 파일이 이미 없으면 멱등 성공이다.
         /// expectedJson 누락·불일치, 프로필 미반영 또는 불일치 시 런 파일을 보존하고 거부한다.
         /// </summary>
         internal bool TryFinalizeSettledRun(
@@ -260,7 +274,7 @@ namespace DarkLegion.Core
 
     /// <summary>
     /// 공식 MVP 런의 자동 체크포인트 세션 (IMP-047, `RD-19` §3·§5·§7·§9, `RD-11`, `RD-12`, `RD-13`).
-    /// 공식 흐름 한 단계를 실행한 뒤 그 확정 상태를 <see cref="OfficialRunSave"/> v3로 저장하고, 저장이 끝나야 결과(후보·전투)를 돌려준다.
+    /// 공식 흐름 한 단계를 실행한 뒤 그 확정 상태를 <see cref="OfficialRunSave"/> v4로 저장하고, 저장이 끝나야 결과(후보·전투)를 돌려준다.
     /// <list type="bullet">
     /// <item>저장이 실패하면 직전 정상본이 남고 세션은 <see cref="IsSaveBlocked"/>가 된다. <see cref="RetrySave"/>가 같은 확정 상태를 다시 쓸 뿐 비용·보상·효과·난수를 다시 실행하지 않는다.</item>
     /// <item>전투는 진입 체크포인트만 저장한다. 다시 열면 새 전투 세션 ID로 같은 시드의 전투를 만든다. 전투 중간 상태는 저장하지 않는다.</item>
@@ -339,13 +353,12 @@ namespace DarkLegion.Core
         {
             session = null;
             if (store == null || official == null || profile == null) return OfficialCheckpointStatus.InvalidRequest;
-            if (store.HasCheckpoint)
-            {
-                var existing = store.TryLoad(official, out var dto, out _, out _);
-                if (existing == OfficialCheckpointStatus.Ok)
-                    return dto.Phase == OfficialRunSavePhase.SettlementPending ? OfficialCheckpointStatus.SettlementPending : OfficialCheckpointStatus.ActiveRunExists;
-                return existing == OfficialCheckpointStatus.NoCheckpoint ? OfficialCheckpointStatus.ActiveRunExists : existing;
-            }
+            // v4 체크포인트 또는 이전 v3 파일이 있으면 새 런으로 덮거나 우회하지 않는다 (`RD-19` §3·§10, `01` D-104)
+            var existing = store.TryLoad(official, out var dto, out _, out _);
+            if (existing == OfficialCheckpointStatus.Ok)
+                return dto.Phase == OfficialRunSavePhase.SettlementPending ? OfficialCheckpointStatus.SettlementPending : OfficialCheckpointStatus.ActiveRunExists;
+            if (existing != OfficialCheckpointStatus.NoCheckpoint) return existing;
+            if (store.HasCheckpoint) return OfficialCheckpointStatus.ActiveRunExists;
             var started = official.TryStartOfficialRun(runId, seed, classId, profile, tutorialEnabled: false);
             if (!started.Started || started.Run == null) return OfficialCheckpointStatus.StartRejected;
             session = new OfficialRunCheckpointSession(store, official, eventData, started.Run);
