@@ -64,10 +64,26 @@ namespace DarkLegion.Core
 
         /// <summary>공식 카탈로그 제품 연결 참조 (IMP-044, 메모리 런타임 전용·비영속).</summary>
         public OfficialProductCatalog OfficialCatalog;
-        /// <summary>저장 복원 등 런 재개 시 공식 카탈로그를 메모리에 재연결하고 5층 공식 맵을 보장한다 (RD-19 비영속 계약).</summary>
+        /// <summary>
+        /// 저장 복원 등 런 재개 시 공식 카탈로그를 메모리에 재연결하고 5층 공식 맵을 보장한다 (RD-19 비영속 계약, FIX-07).
+        /// 공식 카탈로그와 호환되지 않는 레거시 클래스·카드·유물 ID가 있으면 연결하지 않고 예외로 차단한다 (원본 저장 삭제·변환 금지).
+        /// </summary>
         public void AttachOfficialCatalog(OfficialProductCatalog official)
         {
-            OfficialCatalog = official ?? throw new System.ArgumentNullException(nameof(official));
+            if (official == null) throw new System.ArgumentNullException(nameof(official));
+            if (string.IsNullOrWhiteSpace(StartClass) || !official.Classes.ContainsKey(StartClass))
+                throw new System.InvalidOperationException($"공식 카탈로그와 호환되지 않는 클래스 저장입니다: {StartClass ?? "null"}");
+            foreach (var card in Deck)
+            {
+                if (card == null || official.Cards.Get(card.CardId) == null)
+                    throw new System.InvalidOperationException($"공식 카탈로그에 없는 카드 ID가 저장에 포함되어 있습니다: {card?.CardId ?? "null"}");
+            }
+            foreach (var relicId in Relics)
+            {
+                if (string.IsNullOrWhiteSpace(relicId) || !official.Relics.TryGet(relicId, out _))
+                    throw new System.InvalidOperationException($"공식 카탈로그에 없는 유물 ID가 저장에 포함되어 있습니다: {relicId ?? "null"}");
+            }
+            OfficialCatalog = official;
             if (Map == null && Mode == RunMode.FiveFloors)
                 InitializeMap();
         }
@@ -774,6 +790,7 @@ namespace DarkLegion.Core
                 ctx.Fusion = official.Fusion;
                 ctx.Evolution = official.Evolutions;
                 ctx.BattleNodeId = run.CurrentNodeId;
+                ctx.IsTutorial = !forced && IsTutorialBattle(run);
                 if (forced) ctx.BattleNodeKind = NodeKind.Battle;
                 AttachPlayerWithCards(run, official.Cards, ctx, tutorial: false);
                 RunStatisticsFlow.NoteBattleEntry(run);

@@ -448,6 +448,82 @@ namespace DarkLegion.Core.Tests
         }
 
         [Test]
+        public void Fix05_OfficialTutorial_FirstNecEnabled_NonSoftLocking_CompletedAndOtherClassDisabled()
+        {
+            var product = LoadProduct();
+
+            // 1. 최초 NEC 런 (tutorialEnabled: true) → F1-N1에서 공식 튜토리얼 활성화, RD15_C_NEC_SM01 소환 시 차단 해제
+            var necFirst = RunMapSession.NewOfficialRun(product, null, "IMP044-FIX05-NEC1", 4451, "NEC", UnlockedAllProfile(), tutorialEnabled: true);
+            Assert.IsTrue(necFirst.Run.TutorialEnabled);
+            var battle = necFirst.EnterBattle();
+            Assert.IsTrue(battle.Context.IsTutorial);
+            Assert.AreEqual(1, battle.TutorialStep);
+            Assert.IsTrue(battle.TutorialBlocking);
+            Assert.AreEqual("RD15_C_NEC_SM01", battle.Capture().HighlightCardId);
+            var starter = battle.Context.Player.Deck.Hand.First(c => c.CardId == "RD15_C_NEC_SM01");
+            Assert.IsTrue(battle.TrySummon(starter.InstanceId, SlotPosition.Front), "공식 NEC 시작 몬스터 소환이 튜토리얼에서 허용되어야 함");
+            Assert.IsFalse(battle.TutorialBlocking, "소환 후 공식 튜토리얼 차단 해제(소프트락 없음)");
+            battle.Context.CloseSession();
+
+            // 2. 완료된 튜토리얼(tutorialEnabled: false 또는 TutorialCompleted: true)은 재실행 금지
+            var necDone = RunMapSession.NewOfficialRun(product, null, "IMP044-FIX05-NEC2", 4452, "NEC", UnlockedAllProfile(), tutorialEnabled: false);
+            var bDone = necDone.EnterBattle();
+            Assert.IsFalse(bDone.Context.IsTutorial);
+            Assert.IsFalse(bDone.TutorialBlocking);
+            bDone.Context.CloseSession();
+
+            // 3. 다른 클래스(ELE)는 튜토리얼 비활성화
+            var eleRun = RunMapSession.NewOfficialRun(product, null, "IMP044-FIX05-ELE", 4453, "ELE", UnlockedAllProfile(), tutorialEnabled: false);
+            var bEle = eleRun.EnterBattle();
+            Assert.IsFalse(bEle.Context.IsTutorial);
+            bEle.Context.CloseSession();
+        }
+
+        [Test]
+        public void Fix06_OfficialShopFlow_ConsumesOfficialProductCatalogCardsAndRelics()
+        {
+            var product = LoadProduct();
+            var run = product.TryStartOfficialRun("IMP044-FIX06-SHOP", 4460, "NEC", UnlockedAllProfile()).Run;
+            run.Floor = 2;
+            run.StageIndex = 5; // 2층 P6 = 공식 상점 칸
+            Assert.AreEqual(NodeKind.Shop, run.Map.KindAt(2, 6));
+
+            bool ok = OfficialShopFlow.TryEnterOrGetVisit(
+                run, run.RunId, run.CurrentNodeId, product.RewardCards, product.Relics,
+                out var visit, out var status);
+            Assert.IsTrue(ok, $"status={status}");
+            Assert.IsNotNull(visit);
+            Assert.IsTrue(visit.Offers.Count > 0);
+            Assert.IsTrue(visit.Offers.Where(o => o.Kind == OfficialShopItemKind.Card)
+                .All(o => o.DefinitionId.StartsWith("RD15_C_", StringComparison.Ordinal) && !product.RewardCards.IsTopCard(o.DefinitionId)),
+                "공식 상점 카드 진열은 공식 카드이며 TOP 제외");
+            Assert.IsTrue(visit.Offers.Where(o => o.Kind == OfficialShopItemKind.Relic)
+                .All(o => product.Relics.TryGet(o.DefinitionId, out _)),
+                "공식 상점 유물 진열은 공식 RelicDef 12종 소속");
+        }
+
+        [Test]
+        public void Fix07_OfficialSaveRoundTrip_ReattachesCleanly_AndLegacySaveRejectedWithoutMutation()
+        {
+            var product = LoadProduct();
+
+            // 1. 정상 공식 런 저장 → 복원 → AttachOfficialCatalog 성공 (비영속 재연결)
+            var officialRun = product.TryStartOfficialRun("IMP044-FIX07-OK", 4470, "NEC", UnlockedAllProfile()).Run;
+            var savedOfficial = RunSave.Capture(officialRun, RunSavePhase.Map);
+            var restoredOfficial = RunSave.Restore(savedOfficial);
+            Assert.IsNull(restoredOfficial.OfficialCatalog, "RD-19: OfficialCatalog는 비영속 참조");
+            restoredOfficial.AttachOfficialCatalog(product);
+            Assert.AreSame(product, restoredOfficial.OfficialCatalog);
+
+            // 2. 레거시 카드 ID를 담은 기존 저장은 AttachOfficialCatalog에서 거부(잘못된 공식 런 승격 방지)
+            var legacyRun = RunFlow.NewRun("IMP044-FIX07-LEG", 4471, "NEC", 80, BattleScreenSession.NecStartDeck, new[] { BattleScreenSession.StartRelicId });
+            var savedLegacy = RunSave.Capture(legacyRun, RunSavePhase.Map);
+            var restoredLegacy = RunSave.Restore(savedLegacy);
+            Assert.Throws<InvalidOperationException>(() => restoredLegacy.AttachOfficialCatalog(product));
+            Assert.IsNull(restoredLegacy.OfficialCatalog, "거부 시 부분 연결 없음");
+        }
+
+        [Test]
         public void Test09_LegacyDesignData32_AndScriptableObjects426_Preserved_NoConsumablesInOfficial()
         {
             string designDataDir = Path.Combine(RepoRoot(), "DarkLegion", "DesignData");

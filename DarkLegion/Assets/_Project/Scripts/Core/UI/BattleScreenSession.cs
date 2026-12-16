@@ -217,6 +217,8 @@ namespace DarkLegion.Core
         const string ShardId = "NEU_MON_001";
         const string BoneId = "NEC_MON_001";
         const string GhoulId = "NEC_MON_002";
+        const string OfficialNecStarterId = "RD15_C_NEC_SM01";
+        bool IsOfficialTutorial => Context != null && Context.IsTutorial && Context.UsesOfficialCombat;
 
         enum Guide
         {
@@ -661,6 +663,11 @@ namespace DarkLegion.Core
 
         void AfterSummon()
         {
+            if (IsOfficialTutorial)
+            {
+                if (_guide == Guide.Shard && OnField(OfficialNecStarterId)) _guide = Guide.Open;
+                return;
+            }
             if (_guide == Guide.Shard && OnField(ShardId)) _guide = Guide.Legion;
             if (_guide == Guide.Legion && OnField(BoneId) && OnField(GhoulId)) _guide = Guide.Open;
         }
@@ -675,6 +682,8 @@ namespace DarkLegion.Core
 
         bool TutorialCard(string cardId)
         {
+            if (IsOfficialTutorial)
+                return _guide == Guide.Shard ? cardId == OfficialNecStarterId : !TutorialBlocking;
             if (_guide == Guide.Shard) return cardId == ShardId;
             if (_guide == Guide.Legion) return (cardId == BoneId || cardId == GhoulId) && !OnField(cardId);
             return !TutorialBlocking;
@@ -803,7 +812,7 @@ namespace DarkLegion.Core
             switch (_guide)
             {
                 case Guide.Shard:
-                    snap.HighlightCardId = ShardId;
+                    snap.HighlightCardId = IsOfficialTutorial ? OfficialNecStarterId : ShardId;
                     snap.HighlightAllySlot = SlotPosition.Front;
                     break;
                 case Guide.Legion:

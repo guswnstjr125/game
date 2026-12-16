@@ -58,6 +58,9 @@ namespace DarkLegion.UI
         /// <summary>실제 제품 신규 런 시작 경계(BeginNewRun)를 EditMode 통합 테스트가 동일하게 호출할 수 있는 내부 진입점.</summary>
         public void StartOfficialRunForProduct(string classId = "NEC", SaveData expected = null) =>
             BeginNewRun(expected, classId ?? "NEC");
+
+        /// <summary>실제 제품 저장 재개 경계(Resume)를 EditMode 통합 테스트가 동일하게 호출할 수 있는 내부 진입점.</summary>
+        public void ResumeForProduct(SaveData save) => Attempt(() => Resume(save));
         SaveData _checkpoint;
         RectTransform _title;
         Text _status;
@@ -455,12 +458,14 @@ namespace DarkLegion.UI
                         throw new InvalidOperationException("공식 카탈로그가 로드되지 않아 새 런을 시작할 수 없습니다.");
                     var meta = _store.LoadMeta();
                     string resolvedClass = string.IsNullOrWhiteSpace(classId) ? "NEC" : classId;
+                    // FIX-05: 기존 develop의 튜토리얼 활성화 조건(!meta.TutorialDone && NEC)을 보존한다.
+                    bool tutorialEnabled = !meta.TutorialDone && string.Equals(resolvedClass, "NEC", StringComparison.Ordinal);
                     var started = _official.TryStartOfficialRun(
                         Guid.NewGuid().ToString("N"),
                         DateTime.UtcNow.Ticks,
                         resolvedClass,
                         RunStartProfile.FromMeta(meta),
-                        tutorialEnabled: false);
+                        tutorialEnabled: tutorialEnabled);
                     if (!started.Started || started.Run == null)
                         throw new InvalidOperationException($"공식 런을 시작할 수 없습니다: {started.Status}");
                     next = RunSave.Capture(started.Run, RunSavePhase.Map);

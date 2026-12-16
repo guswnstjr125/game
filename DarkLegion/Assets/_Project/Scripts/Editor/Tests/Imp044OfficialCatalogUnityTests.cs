@@ -181,5 +181,49 @@ namespace DarkLegion.Editor.Tests
                     Directory.Delete(saveDir, recursive: true);
             }
         }
+
+        // ── FIX-05 & FIX-07 Unity 실제 RunMapView 제품 경계 검증 ──
+
+        [Test]
+        public void Fix05_07_ActualRunMapView_PreservesTutorialCondition_AndBlocksIncompatibleLegacySaveWithoutDeletion()
+        {
+            string saveDir = Path.Combine(Path.GetTempPath(), "dl-fix0507-save-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(saveDir);
+            var go = new GameObject("Fix0507_RunMapView");
+            try
+            {
+                var viewType = Type.GetType("DarkLegion.UI.RunMapView, Assembly-CSharp", throwOnError: true);
+                var view = go.AddComponent(viewType);
+                viewType.GetProperty("SaveDirectory").SetValue(view, saveDir);
+                viewType.GetMethod("InitializeForProduct").Invoke(view, null);
+                Assert.IsFalse((bool)viewType.GetProperty("HasInitializationError").GetValue(view));
+
+                // FIX-05: 최초 NEC 런 → TutorialEnabled == true, 1층 1노드에서 공식 튜토리얼 정상 동작
+                viewType.GetMethod("StartOfficialRunForProduct").Invoke(view, new object[] { "NEC", null });
+                var mapSession = (RunMapSession)viewType.GetProperty("ActiveMapSession").GetValue(view);
+                Assert.IsTrue(mapSession.Run.TutorialEnabled, "최초 NEC 런은 기존 튜토리얼 조건을 보존해야 함");
+                var battle = mapSession.EnterBattle();
+                Assert.IsTrue(battle.Context.IsTutorial);
+                Assert.AreEqual("RD15_C_NEC_SM01", battle.Capture().HighlightCardId);
+                battle.Context.CloseSession();
+
+                // FIX-07: 기존 레거시 저장을 RunMapView.Resume으로 재개 시도 → 차단되고 원본 저장 파일 보존
+                var legacyStore = new SaveFileStore(saveDir);
+                var legacyRun = RunFlow.NewRun("LEGACY-SAVE-01", 99, "NEC", 80, BattleScreenSession.NecStartDeck, new[] { BattleScreenSession.StartRelicId });
+                var legacySave = RunSave.Capture(legacyRun, RunSavePhase.Map);
+                Assert.IsTrue(legacyStore.SaveRun(legacySave));
+
+                viewType.GetMethod("ResumeForProduct").Invoke(view, new object[] { legacySave });
+                Assert.IsTrue((bool)viewType.GetProperty("HasInitializationError").GetValue(view), "레거시 저장은 공식 런으로 승격되지 않고 차단되어야 함");
+                Assert.IsTrue(legacyStore.HasRunSlot, "차단 시 원본 저장 파일은 삭제되지 않고 보존되어야 함");
+                Assert.AreEqual("LEGACY-SAVE-01", legacyStore.LoadRun().RunId, "원본 저장 파일 내용 무변경 보존");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+                if (Directory.Exists(saveDir))
+                    Directory.Delete(saveDir, recursive: true);
+            }
+        }
     }
 }
