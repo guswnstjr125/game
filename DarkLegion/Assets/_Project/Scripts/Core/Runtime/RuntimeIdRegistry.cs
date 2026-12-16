@@ -127,46 +127,6 @@ namespace DarkLegion.Core
             }
         }
 
-        internal RunInstanceId RegisterInstanceSequence(RunInstanceKind kind, int sequence, StaticContentId definitionId)
-        {
-            if (!Enum.IsDefined(typeof(RunInstanceKind), kind))
-                throw new ArgumentOutOfRangeException(nameof(kind));
-            if (sequence < 1)
-                throw new ArgumentOutOfRangeException(nameof(sequence));
-            var expected = RunInstanceRecord.ExpectedStaticKind(kind);
-            if (!definitionId.IsValid || definitionId.Kind != expected)
-                throw new ArgumentException($"definition kind mismatch for {kind}", nameof(definitionId));
-            var id = new RunInstanceId(RunId, kind, sequence);
-            if (_records.ContainsKey(id))
-                throw new InvalidOperationException($"duplicate run instance id: {id}");
-            _records[id] = new RunInstanceRecord(id, definitionId, retired: false);
-            _order.Add(id);
-            switch (kind)
-            {
-                case RunInstanceKind.Card:
-                    if (sequence >= NextCardSequence) NextCardSequence = checked(sequence + 1);
-                    break;
-                case RunInstanceKind.Relic:
-                    if (sequence >= NextRelicSequence) NextRelicSequence = checked(sequence + 1);
-                    break;
-                case RunInstanceKind.NodeBuff:
-                    if (sequence >= NextNodeBuffSequence) NextNodeBuffSequence = checked(sequence + 1);
-                    break;
-                case RunInstanceKind.MapNode:
-                    if (sequence >= NextMapNodeSequence) NextMapNodeSequence = checked(sequence + 1);
-                    break;
-            }
-            return id;
-        }
-
-        internal void EnsureNextBattleSessionSequenceAtLeast(int minNextSequence)
-        {
-            if (minNextSequence > NextBattleSessionSequence)
-            {
-                NextBattleSessionSequence = minNextSequence;
-            }
-        }
-
         /// <summary>전투 생성 카드의 번호만 소비한다. 런 덱에는 등록하지 않는다 (RD07-Z06).</summary>
         internal int ReserveCardSequence(int minSequence)
         {

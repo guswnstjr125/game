@@ -125,7 +125,7 @@ namespace DarkLegion.Core
         /// <summary>새 카드에만 발급하는 다음 개체 ID. 재사용하지 않는다 (`14` §2, D-73).</summary>
         public int NextCardInstanceId = 1;
         public List<string> Relics = new List<string>();
-        /// <summary>상점 인장이 무료 갱신을 쓴 방문 노드. 저장하지 않는다.</summary>
+        /// <summary>상점 인장이 무료 갱신을 쓴 방문 노드. 레거시 RunSave는 저장하지 않고, 공식 런 저장 v3는 RD17-N08 방문당 1회를 지키려고 저장한다 (IMP-045A F-03).</summary>
         internal string ShopSealUsedNodeId;
         private readonly List<RunRelicRecord> _ownedRelicRecords = new List<RunRelicRecord>();
         private readonly System.Collections.ObjectModel.ReadOnlyCollection<RunRelicRecord> _ownedRelicRecordsView;

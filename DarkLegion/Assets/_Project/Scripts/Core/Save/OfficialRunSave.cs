@@ -212,6 +212,61 @@ namespace DarkLegion.Core
     }
 
     /// <summary>
+    /// 공식 런 저장(v3) 런 범위 인스턴스 레지스트리 기록 (`RD-19` §5, `RD-10` §10, `RD-03` §4).
+    /// 은퇴(제거·만료) 기록도 보존해 복원 뒤 같은 번호를 다시 발급하지 않는다. 전투 세션 내부 개체 기록은 담지 않는다.
+    /// </summary>
+    public sealed class OfficialRunInstanceRecordDTO
+    {
+        public RunInstanceKind Kind;
+        public int Sequence;
+        public string DefinitionId;
+        public bool Retired;
+    }
+
+    /// <summary>공식 런 저장(v3) 런 범위 ID 발급 상태 (`RD-19` §5). <see cref="RunIdRegistry.TryRestore"/>로 복원한다.</summary>
+    public sealed class OfficialRunIdRegistryDTO
+    {
+        public int NextCardSequence = 1;
+        public int NextRelicSequence = 1;
+        public int NextNodeBuffSequence = 1;
+        public int NextMapNodeSequence = 1;
+        /// <summary>다음 전투 세션 번호. 전투 세션 ID·전장 개체 ID 자체는 저장하지 않는다 (`RD-19` §5).</summary>
+        public int NextBattleSessionSequence = 1;
+        public List<OfficialRunInstanceRecordDTO> Records = new List<OfficialRunInstanceRecordDTO>();
+    }
+
+    /// <summary>공식 런 저장(v3) 확정 결과 카드 항목 (`RD-13` §5). 공식 런에는 강화가 없어 Upgraded를 담지 않는다 (`RD-19` §2).</summary>
+    public sealed class OfficialRunResultCardDTO
+    {
+        public int InstanceId;
+        public string CardId;
+    }
+
+    /// <summary>
+    /// 공식 런 저장(v3) 확정 정산 대상 (`RD-19` §7 SAVE-P2 1단계, `RD-13` §5 S01·S02).
+    /// <see cref="RunEndConfirmation"/>의 정산 키와 고정된 <see cref="RunResultSnapshot"/> 값만 담는다. 정산 진행·영수증·프로필 반영은 IMP-048 책임이다.
+    /// </summary>
+    public sealed class OfficialRunSettlementTargetDTO
+    {
+        public string RunId;
+        public RunOutcome Outcome;
+        public string EndNodeId;
+        public RunDefeatCause DefeatCause;
+        public string DefeatCauseKey;
+        public string ClassId;
+        public string DifficultyId;
+        public int ReachedFloor;
+        public int ReachedNode;
+        public string ReachedNodeId;
+        public List<string> CompletedNodeIds = new List<string>();
+        public long ActivePlayMilliseconds;
+        public int EnemyKillCount;
+        public List<OfficialBossKillDTO> BossKills = new List<OfficialBossKillDTO>();
+        public List<OfficialRunResultCardDTO> FinalDeck = new List<OfficialRunResultCardDTO>();
+        public List<string> FinalRelicIds = new List<string>();
+    }
+
+    /// <summary>
     /// 공식 MVP 런 저장 스키마 DTO (IMP-045A, SaveVersion = 3, `RD-19` §§2·4·5·6·9·10·11).
     /// 레거시 <see cref="SaveData"/>(v1/v2)와 완전히 분리되며, 전투 중간 상태·레거시 전용 필드·비영속 카탈로그를 담지 않는다.
     /// </summary>
@@ -276,7 +331,11 @@ namespace DarkLegion.Core
         public string ClaimedTopCardId;
         public int? ClaimedTopCardInstanceId;
         public string EmptyDeckDefeatCauseKey;
-        public int NextBattleSessionSequence = 1;
+        /// <summary>RD17-N08 상점 인장으로 무료 갱신을 쓴 방문 노드. 미사용이면 null (F-03).</summary>
+        public string ShopSealUsedNodeId;
+        /// <summary>다음 런 효과 사건 순번 (`RD-10` §10). 사건 기록 자체는 저장하지 않는다 (A-02).</summary>
+        public int NextRunEffectEventSequence = 1;
+        public OfficialRunIdRegistryDTO IdRegistry = new OfficialRunIdRegistryDTO();
 
         public List<OfficialFixedBattleRewardDTO> FixedBattleRewards = new List<OfficialFixedBattleRewardDTO>();
         public List<OfficialShopVisitDTO> ShopVisits = new List<OfficialShopVisitDTO>();
@@ -286,6 +345,8 @@ namespace DarkLegion.Core
 
         public RngStateSnapshot RngState;
         public OfficialRunStatisticsDTO Statistics = new OfficialRunStatisticsDTO();
+        /// <summary>확정 정산 대상. <see cref="OfficialRunSavePhase.SettlementPending"/>에서만 존재한다 (A-01).</summary>
+        public OfficialRunSettlementTargetDTO Settlement;
     }
 
     /// <summary>
@@ -316,10 +377,29 @@ namespace DarkLegion.Core
             "ConfirmedRestCauseKeys", "ConfirmedBattleRewardKeys", "ConfirmedBattleExecutionKeys",
             "ConfirmedShopTransactionKeys", "ShopRemovalUsedNodes", "PendingForcedBattleNodeKeys",
             "TopRewardClaimKey", "ClaimedTopCardId", "ClaimedTopCardInstanceId", "EmptyDeckDefeatCauseKey",
-            "NextBattleSessionSequence",
+            "ShopSealUsedNodeId", "NextRunEffectEventSequence", "IdRegistry",
             "FixedBattleRewards", "ShopVisits", "RestSessions", "NextEventGeneration", "EventSessions",
-            "RngState", "Statistics"
+            "RngState", "Statistics", "Settlement"
         };
+
+        private static readonly string[] IdRegistryFields =
+        {
+            "NextCardSequence", "NextRelicSequence", "NextNodeBuffSequence", "NextMapNodeSequence", "NextBattleSessionSequence", "Records"
+        };
+        private static readonly string[] InstanceRecordFields = { "Kind", "Sequence", "DefinitionId", "Retired" };
+        private static readonly string[] ResultCardFields = { "InstanceId", "CardId" };
+        private static readonly string[] SettlementFields =
+        {
+            "RunId", "Outcome", "EndNodeId", "DefeatCause", "DefeatCauseKey", "ClassId", "DifficultyId",
+            "ReachedFloor", "ReachedNode", "ReachedNodeId", "CompletedNodeIds",
+            "ActivePlayMilliseconds", "EnemyKillCount", "BossKills", "FinalDeck", "FinalRelicIds"
+        };
+
+        /// <summary>
+        /// 발급 카운터 상한 (F-04). 다음 발급 1회가 <c>checked</c> 증가에서 넘치지 않도록 <c>int.MaxValue - 1</c>까지만 받는다.
+        /// 인스턴스 번호는 카운터보다 작아야 하므로 자동으로 이 범위 안에 든다.
+        /// </summary>
+        private const int MaxNextCounter = int.MaxValue - 1;
 
         private static readonly string[] MapFields = { "RuleVersion", "MidRestPositions", "CurrentNodeId", "VisitedNodeIds", "NodeEventIds" };
         private static readonly string[] CardFields = { "InstanceId", "CardId", "FromFusion" };
@@ -483,7 +563,9 @@ namespace DarkLegion.Core
                 ClaimedTopCardId = run.ClaimedTopCardId,
                 ClaimedTopCardInstanceId = run.ClaimedTopCardInstanceId,
                 EmptyDeckDefeatCauseKey = run.EmptyDeckDefeatCauseKey,
-                NextBattleSessionSequence = run.IdRegistry != null ? run.IdRegistry.NextBattleSessionSequence : 1,
+                ShopSealUsedNodeId = run.ShopSealUsedNodeId,
+                NextRunEffectEventSequence = run.NextRunEffectEventSequence,
+                IdRegistry = CaptureIdRegistry(run),
                 FixedBattleRewards = run.FixedBattleRewardsRaw.Values
                     .OrderBy(r => r.Floor).ThenBy(r => r.NodeId, StringComparer.Ordinal)
                     .Select(r => new OfficialFixedBattleRewardDTO
@@ -590,10 +672,74 @@ namespace DarkLegion.Core
                         Floor = b.Floor,
                         BattleExecutionId = b.BattleExecutionId
                     }).ToList()
-                }
+                },
+                Settlement = CaptureSettlement(run.EndConfirmation)
             };
 
             return dto;
+        }
+
+        /// <summary>런 범위 ID 발급 상태와 은퇴 기록을 그대로 옮긴다. 레지스트리가 아직 없으면 덱 카드만 등록된 상태와 같다 (`RunState.EnsureIdRegistry`).</summary>
+        private static OfficialRunIdRegistryDTO CaptureIdRegistry(RunState run)
+        {
+            var registry = run.IdRegistry;
+            if (registry == null)
+            {
+                return new OfficialRunIdRegistryDTO
+                {
+                    NextCardSequence = run.NextCardInstanceId,
+                    Records = run.Deck
+                        .Where(c => c != null && c.InstanceId >= 1 && !string.IsNullOrWhiteSpace(c.CardId))
+                        .Select(c => new OfficialRunInstanceRecordDTO { Kind = RunInstanceKind.Card, Sequence = c.InstanceId, DefinitionId = c.CardId })
+                        .ToList()
+                };
+            }
+            return new OfficialRunIdRegistryDTO
+            {
+                NextCardSequence = registry.NextCardSequence,
+                NextRelicSequence = registry.NextRelicSequence,
+                NextNodeBuffSequence = registry.NextNodeBuffSequence,
+                NextMapNodeSequence = registry.NextMapNodeSequence,
+                NextBattleSessionSequence = registry.NextBattleSessionSequence,
+                Records = registry.SnapshotRecords().Select(r => new OfficialRunInstanceRecordDTO
+                {
+                    Kind = r.Id.Kind,
+                    Sequence = r.Id.Sequence,
+                    DefinitionId = r.DefinitionId.Value,
+                    Retired = r.Retired
+                }).ToList()
+            };
+        }
+
+        /// <summary>확정된 정산 대상(키·결과 스냅숏)을 값으로 옮긴다. 다시 계산하지 않는다 (A-01).</summary>
+        private static OfficialRunSettlementTargetDTO CaptureSettlement(RunEndConfirmation end)
+        {
+            if (end == null) return null;
+            var s = end.Snapshot;
+            return new OfficialRunSettlementTargetDTO
+            {
+                RunId = end.RunId,
+                Outcome = end.Outcome,
+                EndNodeId = end.EndNodeId,
+                DefeatCause = end.DefeatCause,
+                DefeatCauseKey = end.DefeatCauseKey,
+                ClassId = s.ClassId,
+                DifficultyId = s.DifficultyId,
+                ReachedFloor = s.ReachedFloor,
+                ReachedNode = s.ReachedNode,
+                ReachedNodeId = s.ReachedNodeId,
+                CompletedNodeIds = s.CompletedNodeIds.ToList(),
+                ActivePlayMilliseconds = s.ActivePlayMilliseconds,
+                EnemyKillCount = s.EnemyKillCount,
+                BossKills = s.BossKills.Select(b => new OfficialBossKillDTO
+                {
+                    BossDefinitionId = b.BossDefinitionId,
+                    Floor = b.Floor,
+                    BattleExecutionId = b.BattleExecutionId
+                }).ToList(),
+                FinalDeck = s.FinalDeck.Select(c => new OfficialRunResultCardDTO { InstanceId = c.InstanceId, CardId = c.CardId }).ToList(),
+                FinalRelicIds = s.FinalRelicIds.ToList()
+            };
         }
 
         /// <summary>
@@ -645,10 +791,12 @@ namespace DarkLegion.Core
                 err.Add($"Gold {dto.Gold} must be >= 0");
             if (dto.StartCrystal < 0)
                 err.Add($"StartCrystal {dto.StartCrystal} must be >= 0");
-            if (dto.NextBattleSessionSequence < 1)
-                err.Add($"NextBattleSessionSequence {dto.NextBattleSessionSequence} must be >= 1");
-            if (dto.NextEventGeneration < 1)
-                err.Add($"NextEventGeneration {dto.NextEventGeneration} must be >= 1");
+            ValidateCounter(dto.NextCardInstanceId, "NextCardInstanceId", err);
+            ValidateCounter(dto.NextRelicAcquisitionOrder, "NextRelicAcquisitionOrder", err);
+            ValidateCounter(dto.NextNodeBuffAcquisitionOrder, "NextNodeBuffAcquisitionOrder", err);
+            ValidateCounter(dto.NextFloorDebuffSequence, "NextFloorDebuffSequence", err);
+            ValidateCounter(dto.NextEventGeneration, "NextEventGeneration", err);
+            ValidateCounter(dto.NextRunEffectEventSequence, "NextRunEffectEventSequence", err);
 
             var officialCardSet = new HashSet<string>(official.OfficialCardIds, StringComparer.Ordinal);
             var nodeBuffSet = new HashSet<string>(official.NodeBuffIds, StringComparer.Ordinal);
@@ -981,9 +1129,312 @@ namespace DarkLegion.Core
                 }
             }
 
+            RunMapLayout layout = null;
+            if (dto.Map?.MidRestPositions != null && dto.Map.MidRestPositions.Count == RunMapLayout.FloorCount)
+            {
+                try { layout = RunMapLayout.FromMidRestPositions(dto.Map.MidRestPositions); }
+                catch (ArgumentException) { layout = null; } // 이미 위에서 오류로 기록했다
+            }
+
+            ValidateIdRegistry(dto, official, officialCardSet, nodeBuffSet, err);
+            ValidateShopSeal(dto, layout, err);
+            ValidatePhase(dto, layout, err);
+            ValidateSettlement(dto, err);
+
             errors = err.AsReadOnly();
             return err.Count == 0;
         }
+
+        private static void ValidateCounter(int value, string name, List<string> err)
+        {
+            if (value < 1 || value > MaxNextCounter)
+                err.Add($"{name} {value} out of range [1, {MaxNextCounter}]");
+        }
+
+        /// <summary>
+        /// F-01: 런 범위 ID 발급 상태와 은퇴 기록, 살아 있는 카드·유물·노드 버프와의 참조 무결성 (`RD-19` §5·§9, `RD-03` §4).
+        /// 카운터 축소·중복·충돌·정의 불일치를 거부한다. 맵 노드 인스턴스는 공식 경로에서 발급하지 않으므로 기록을 받지 않는다.
+        /// </summary>
+        private static void ValidateIdRegistry(
+            OfficialRunSaveDTO dto,
+            OfficialProductCatalog official,
+            HashSet<string> officialCardSet,
+            HashSet<string> nodeBuffSet,
+            List<string> err)
+        {
+            var reg = dto.IdRegistry;
+            if (reg == null)
+            {
+                err.Add("IdRegistry is required");
+                return;
+            }
+            ValidateCounter(reg.NextCardSequence, "IdRegistry.NextCardSequence", err);
+            ValidateCounter(reg.NextRelicSequence, "IdRegistry.NextRelicSequence", err);
+            ValidateCounter(reg.NextNodeBuffSequence, "IdRegistry.NextNodeBuffSequence", err);
+            ValidateCounter(reg.NextMapNodeSequence, "IdRegistry.NextMapNodeSequence", err);
+            ValidateCounter(reg.NextBattleSessionSequence, "IdRegistry.NextBattleSessionSequence", err);
+            if (reg.NextCardSequence < dto.NextCardInstanceId)
+                err.Add($"IdRegistry.NextCardSequence {reg.NextCardSequence} < NextCardInstanceId {dto.NextCardInstanceId}");
+            if (reg.Records == null)
+            {
+                err.Add("IdRegistry.Records is required");
+                return;
+            }
+
+            var byKey = new Dictionary<(RunInstanceKind, int), OfficialRunInstanceRecordDTO>();
+            var indexOf = new Dictionary<OfficialRunInstanceRecordDTO, int>();
+            for (int i = 0; i < reg.Records.Count; i++)
+            {
+                var r = reg.Records[i];
+                string w = $"IdRegistry.Records[{i}]";
+                if (r == null) { err.Add(w + " is null"); continue; }
+                if (!Enum.IsDefined(typeof(RunInstanceKind), r.Kind)) { err.Add($"{w} invalid Kind {(int)r.Kind}"); continue; }
+                if (r.Kind == RunInstanceKind.MapNode) { err.Add($"{w} MapNode records are not issued by the official run"); continue; }
+                int next = r.Kind == RunInstanceKind.Card ? reg.NextCardSequence
+                    : r.Kind == RunInstanceKind.Relic ? reg.NextRelicSequence
+                    : reg.NextNodeBuffSequence;
+                if (r.Sequence < 1 || r.Sequence >= next)
+                    err.Add($"{w} {r.Kind} #{r.Sequence} collides with next counter {next}");
+                bool knownDefinition =
+                    r.Kind == RunInstanceKind.Card ? r.DefinitionId != null && officialCardSet.Contains(r.DefinitionId)
+                    : r.Kind == RunInstanceKind.Relic ? !string.IsNullOrWhiteSpace(r.DefinitionId) && official.Relics.TryGet(r.DefinitionId, out _)
+                    : r.DefinitionId != null && nodeBuffSet.Contains(r.DefinitionId);
+                if (!knownDefinition)
+                    err.Add($"{w} unknown {r.Kind} definition '{r.DefinitionId ?? "null"}'");
+                if (byKey.ContainsKey((r.Kind, r.Sequence)))
+                {
+                    err.Add($"{w} duplicate {r.Kind} #{r.Sequence}");
+                    continue;
+                }
+                byKey[(r.Kind, r.Sequence)] = r;
+                indexOf[r] = i;
+            }
+
+            bool MatchesActive(RunInstanceKind kind, int sequence, string definitionId) =>
+                byKey.TryGetValue((kind, sequence), out var rec) && !rec.Retired
+                && string.Equals(rec.DefinitionId, definitionId, StringComparison.Ordinal);
+
+            var liveCards = new HashSet<int>();
+            if (dto.Deck != null)
+            {
+                for (int i = 0; i < dto.Deck.Count; i++)
+                {
+                    var c = dto.Deck[i];
+                    if (c == null) continue;
+                    liveCards.Add(c.InstanceId);
+                    if (!MatchesActive(RunInstanceKind.Card, c.InstanceId, c.CardId))
+                        err.Add($"Deck[{i}] has no matching active IdRegistry record (Card #{c.InstanceId} '{c.CardId ?? "null"}')");
+                }
+            }
+            var liveRelics = new HashSet<int>();
+            if (dto.OwnedRelicRecords != null)
+            {
+                for (int i = 0; i < dto.OwnedRelicRecords.Count; i++)
+                {
+                    var r = dto.OwnedRelicRecords[i];
+                    if (r == null) continue;
+                    liveRelics.Add(r.InstanceSequence);
+                    if (!MatchesActive(RunInstanceKind.Relic, r.InstanceSequence, r.RelicId))
+                        err.Add($"OwnedRelicRecords[{i}] has no matching active IdRegistry record (Relic #{r.InstanceSequence} '{r.RelicId ?? "null"}')");
+                }
+            }
+            var liveBuffs = new HashSet<int>();
+            if (dto.NodeBuffs != null)
+            {
+                for (int i = 0; i < dto.NodeBuffs.Count; i++)
+                {
+                    var b = dto.NodeBuffs[i];
+                    if (b == null) continue;
+                    liveBuffs.Add(b.InstanceSequence);
+                    if (!MatchesActive(RunInstanceKind.NodeBuff, b.InstanceSequence, b.DefinitionId))
+                        err.Add($"NodeBuffs[{i}] has no matching active IdRegistry record (NodeBuff #{b.InstanceSequence} '{b.DefinitionId ?? "null"}')");
+                }
+            }
+            foreach (var kv in byKey)
+            {
+                var rec = kv.Value;
+                if (rec.Retired) continue;
+                bool live = rec.Kind == RunInstanceKind.Card ? liveCards.Contains(rec.Sequence)
+                    : rec.Kind == RunInstanceKind.Relic ? liveRelics.Contains(rec.Sequence)
+                    : liveBuffs.Contains(rec.Sequence);
+                if (!live)
+                    err.Add($"IdRegistry.Records[{indexOf[rec]}] active {rec.Kind} #{rec.Sequence} has no live instance");
+            }
+        }
+
+        /// <summary>F-03: RD17-N08 상점 인장 사용 표식. 인장 보유·공식 상점 칸·그 칸의 갱신된 방문과 일치해야 한다. 값을 추정·보정하지 않는다.</summary>
+        private static void ValidateShopSeal(OfficialRunSaveDTO dto, RunMapLayout layout, List<string> err)
+        {
+            string node = dto.ShopSealUsedNodeId;
+            if (node == null) return;
+            if (!IsValidOfficialNodeId(node))
+            {
+                err.Add($"ShopSealUsedNodeId '{node}' is not a valid node id");
+                return;
+            }
+            if (dto.Relics == null || !dto.Relics.Contains(RelicIds.NormalShopSeal))
+                err.Add($"ShopSealUsedNodeId '{node}' is set but {RelicIds.NormalShopSeal} is not owned");
+            if (layout != null && layout.KindAt(node[1] - '0', node[4] - '0') != NodeKind.Shop)
+                err.Add($"ShopSealUsedNodeId '{node}' is not a shop node");
+            if (dto.ShopVisits == null || !dto.ShopVisits.Any(v => v != null && string.Equals(v.NodeId, node, StringComparison.Ordinal) && v.RefreshCount >= 1))
+                err.Add($"ShopSealUsedNodeId '{node}' has no refreshed shop visit");
+        }
+
+        /// <summary>
+        /// F-02: 저장 단계와 현재 칸·활성 후보·Outcome·정산 대상의 교차 검증 (`RD-19` §5·§9). 과거 칸의 완료 기록은 활성 후보로 보지 않는다.
+        /// 단계를 바꾸거나 후보를 고치지 않는다.
+        /// </summary>
+        private static void ValidatePhase(OfficialRunSaveDTO dto, RunMapLayout layout, List<string> err)
+        {
+            var phase = dto.Phase;
+            if (!Enum.IsDefined(typeof(OfficialRunSavePhase), phase)) return; // 위에서 기록했다
+            bool ended = dto.Outcome != RunOutcome.InProgress;
+            if (phase == OfficialRunSavePhase.SettlementPending)
+            {
+                if (!ended) err.Add("Phase SettlementPending requires an ended Outcome");
+                if (dto.Settlement == null) err.Add("Phase SettlementPending requires Settlement");
+                return;
+            }
+            if (ended) err.Add($"Phase {phase} requires Outcome InProgress (got {dto.Outcome})");
+            if (dto.Settlement != null) err.Add($"Settlement is only allowed in Phase SettlementPending (got {phase})");
+
+            if (layout == null || dto.Floor < 1 || dto.Floor > RunMapLayout.FloorCount
+                || dto.StageIndex < 0 || dto.StageIndex >= RunMap.NodesPerFloor || string.IsNullOrWhiteSpace(dto.RunId))
+                return; // 칸을 특정할 수 없다 (위에서 기록했다)
+
+            string cur = RunState.NodeId(dto.Floor, dto.StageIndex + 1);
+            string curKey = dto.RunId + ":" + cur;
+            var kind = layout.KindAt(dto.Floor, dto.StageIndex + 1);
+            bool combatKind = kind == NodeKind.Battle || kind == NodeKind.Elite || kind == NodeKind.Boss;
+
+            var rewards = (dto.FixedBattleRewards ?? new List<OfficialFixedBattleRewardDTO>())
+                .Where(r => r != null && string.Equals(r.NodeId, cur, StringComparison.Ordinal)).ToList();
+            bool anyReward = rewards.Count > 0;
+            bool rewardActive = rewards.Any(r => !r.Confirmed);
+            bool shopActive = dto.ShopVisits != null && dto.ShopVisits.Any(v => v != null && string.Equals(v.NodeId, cur, StringComparison.Ordinal) && !v.Closed);
+            bool restActive = dto.RestSessions != null && dto.RestSessions.Any(s => s != null && string.Equals(s.NodeId, cur, StringComparison.Ordinal) && !s.Consumed);
+            // 특수 전투 보상·전투 실행이 확정된 세션은 다음 호출에서 해결로 정리되는 상태다 (OfficialEventFlow.ApplySpecialBattleVictory).
+            var openEvents = (dto.EventSessions ?? new List<OfficialEventSessionDTO>())
+                .Where(s => s != null && string.Equals(s.NodeId, cur, StringComparison.Ordinal) && !s.Resolved
+                    && !(s.BattlePending && !string.IsNullOrWhiteSpace(s.BattleExecutionId)
+                        && (rewards.Any(r => r.Confirmed && string.Equals(r.BattleExecutionId, s.BattleExecutionId, StringComparison.Ordinal))
+                            || (dto.ConfirmedBattleExecutionKeys != null && dto.ConfirmedBattleExecutionKeys.Contains(s.BattleExecutionId)))))
+                .ToList();
+            bool eventActive = openEvents.Count > 0;
+            bool eventBattlePending = openEvents.Any(s => s.BattlePending);
+            bool forcedPending = dto.PendingForcedBattleNodeKeys != null && dto.PendingForcedBattleNodeKeys.Contains(curKey);
+            bool completed = dto.CompletedNodeProgressionKeys != null && dto.CompletedNodeProgressionKeys.Contains(curKey);
+
+            bool ok;
+            switch (phase)
+            {
+                case OfficialRunSavePhase.Map:
+                    ok = !rewardActive && !shopActive && !restActive && !eventActive && !forcedPending;
+                    break;
+                case OfficialRunSavePhase.BattleEntry:
+                    ok = !rewardActive && !shopActive && !restActive && !completed
+                        && ((combatKind && !eventActive && !anyReward)
+                            || (kind == NodeKind.Event && eventBattlePending && forcedPending));
+                    break;
+                case OfficialRunSavePhase.RewardPending:
+                    ok = rewardActive && (combatKind || kind == NodeKind.Event) && !shopActive && !restActive && !completed;
+                    break;
+                case OfficialRunSavePhase.ShopOpen:
+                    ok = kind == NodeKind.Shop && shopActive && !rewardActive && !eventActive && !restActive && !completed;
+                    break;
+                case OfficialRunSavePhase.EventPending:
+                    ok = kind == NodeKind.Event && eventActive && !eventBattlePending && !forcedPending
+                        && !rewardActive && !shopActive && !restActive && !completed;
+                    break;
+                case OfficialRunSavePhase.RestPending:
+                    ok = kind == NodeKind.Rest && restActive && !rewardActive && !shopActive && !eventActive && !completed;
+                    break;
+                default:
+                    ok = false;
+                    break;
+            }
+            if (!ok)
+                err.Add($"Phase {phase} contradicts current node {cur} ({kind}): reward={rewardActive}, shop={shopActive}, event={eventActive}, eventBattle={eventBattlePending}, rest={restActive}, forcedBattle={forcedPending}, completed={completed}");
+        }
+
+        /// <summary>
+        /// A-01: 확정 정산 대상과 런 상태의 정합성 (`RD-19` §7, `RD-13` §5). 확정값을 다시 계산해 쓰지 않으며, 저장된 값이 런 상태와 어긋나면 거부한다.
+        /// </summary>
+        private static void ValidateSettlement(OfficialRunSaveDTO dto, List<string> err)
+        {
+            var s = dto.Settlement;
+            if (s == null) return;
+            if (!string.Equals(s.RunId, dto.RunId, StringComparison.Ordinal))
+                err.Add($"Settlement.RunId '{s.RunId ?? "null"}' does not match RunId '{dto.RunId ?? "null"}'");
+            if (!Enum.IsDefined(typeof(RunOutcome), s.Outcome) || s.Outcome == RunOutcome.InProgress || s.Outcome != dto.Outcome)
+                err.Add($"Settlement.Outcome {s.Outcome} does not match ended Outcome {dto.Outcome}");
+            if (dto.Floor >= 1 && dto.Floor <= RunMapLayout.FloorCount && dto.StageIndex >= 0 && dto.StageIndex < RunMap.NodesPerFloor
+                && !string.Equals(s.EndNodeId, RunState.NodeId(dto.Floor, dto.StageIndex + 1), StringComparison.Ordinal))
+                err.Add($"Settlement.EndNodeId '{s.EndNodeId ?? "null"}' does not match current node");
+            if (!string.Equals(s.ClassId, dto.StartClass, StringComparison.Ordinal))
+                err.Add($"Settlement.ClassId '{s.ClassId ?? "null"}' does not match StartClass");
+            if (!string.Equals(s.DifficultyId, dto.DifficultyId, StringComparison.Ordinal))
+                err.Add($"Settlement.DifficultyId '{s.DifficultyId ?? "null"}' does not match DifficultyId");
+
+            // 패배 원인: 런 덱 0장 우선, 그다음 HP 0 (RunStatisticsFlow.TryClassifyDefeat와 같은 계약)
+            RunDefeatCause expectedCause;
+            string expectedKey = null;
+            if (dto.Outcome != RunOutcome.Defeat) expectedCause = RunDefeatCause.None;
+            else if (!string.IsNullOrEmpty(dto.EmptyDeckDefeatCauseKey)) { expectedCause = RunDefeatCause.RunDeckEmpty; expectedKey = dto.EmptyDeckDefeatCauseKey; }
+            else if (dto.CurrentHp <= 0) expectedCause = RunDefeatCause.PlayerHpZero;
+            else { expectedCause = RunDefeatCause.None; err.Add("Settlement has an unclassified defeat (no empty-deck cause and HP > 0)"); }
+            if (s.DefeatCause != expectedCause || !string.Equals(s.DefeatCauseKey, expectedKey, StringComparison.Ordinal))
+                err.Add($"Settlement.DefeatCause {s.DefeatCause}/'{s.DefeatCauseKey ?? "null"}' does not match {expectedCause}/'{expectedKey ?? "null"}'");
+
+            if (s.CompletedNodeIds == null)
+            {
+                err.Add("Settlement.CompletedNodeIds is required");
+            }
+            else
+            {
+                var expectedCompleted = new List<string>();
+                for (int f = 1; f <= RunMapLayout.FloorCount; f++)
+                    for (int n = 1; n <= RunMap.NodesPerFloor; n++)
+                    {
+                        string id = RunState.NodeId(f, n);
+                        if (dto.CompletedNodeProgressionKeys != null && dto.CompletedNodeProgressionKeys.Contains(dto.RunId + ":" + id))
+                            expectedCompleted.Add(id);
+                    }
+                if (!s.CompletedNodeIds.SequenceEqual(expectedCompleted, StringComparer.Ordinal))
+                    err.Add("Settlement.CompletedNodeIds does not match CompletedNodeProgressionKeys");
+            }
+
+            bool reachedNone = s.ReachedFloor == 0 && s.ReachedNode == 0;
+            bool reachedValid = reachedNone
+                ? s.ReachedNodeId == null
+                : s.ReachedFloor >= 1 && s.ReachedFloor <= RunMapLayout.FloorCount && s.ReachedNode >= 1 && s.ReachedNode <= RunMap.NodesPerFloor
+                    && string.Equals(s.ReachedNodeId, RunState.NodeId(s.ReachedFloor, s.ReachedNode), StringComparison.Ordinal)
+                    && (s.ReachedFloor < dto.Floor || (s.ReachedFloor == dto.Floor && s.ReachedNode <= dto.StageIndex + 1));
+            if (!reachedValid)
+                err.Add($"Settlement.Reached {s.ReachedFloor}/{s.ReachedNode}/'{s.ReachedNodeId ?? "null"}' is invalid");
+
+            if (dto.Statistics != null)
+            {
+                if (s.ActivePlayMilliseconds != dto.Statistics.ActivePlayMilliseconds)
+                    err.Add($"Settlement.ActivePlayMilliseconds {s.ActivePlayMilliseconds} does not match Statistics {dto.Statistics.ActivePlayMilliseconds}");
+                int kills = dto.Statistics.KillKeys?.Count ?? 0;
+                if (s.EnemyKillCount != kills)
+                    err.Add($"Settlement.EnemyKillCount {s.EnemyKillCount} does not match Statistics kill keys {kills}");
+                if (s.BossKills == null || dto.Statistics.BossKills == null
+                    || !s.BossKills.Select(BossKillKey).SequenceEqual(dto.Statistics.BossKills.Select(BossKillKey), StringComparer.Ordinal))
+                    err.Add("Settlement.BossKills does not match Statistics.BossKills");
+            }
+            if (s.FinalDeck == null || dto.Deck == null
+                || !s.FinalDeck.Select(c => c == null ? null : c.InstanceId + "|" + c.CardId)
+                    .SequenceEqual(dto.Deck.Where(c => c != null && !c.FromFusion).Select(c => c.InstanceId + "|" + c.CardId), StringComparer.Ordinal))
+                err.Add("Settlement.FinalDeck does not match the run deck (fusion results excluded)");
+            if (s.FinalRelicIds == null || dto.Relics == null
+                || !s.FinalRelicIds.SequenceEqual(dto.Relics.Where(id => !string.IsNullOrEmpty(id)), StringComparer.Ordinal))
+                err.Add("Settlement.FinalRelicIds does not match Relics");
+        }
+
+        private static string BossKillKey(OfficialBossKillDTO b) =>
+            b == null ? null : b.BossDefinitionId + "|" + b.Floor.ToString(CultureInfo.InvariantCulture) + "|" + b.BattleExecutionId;
 
         /// <summary>
         /// 검증된 <see cref="OfficialRunSaveDTO"/>를 새 <see cref="RunState"/>로 원자적 인메모리 복원한다.
@@ -1030,7 +1481,9 @@ namespace DarkLegion.Core
                 TutorialCompleted = dto.TutorialCompleted,
                 NextCardInstanceId = dto.NextCardInstanceId,
                 NextNodeBuffAcquisitionOrder = dto.NextNodeBuffAcquisitionOrder,
-                NextFloorDebuffSequence = dto.NextFloorDebuffSequence
+                NextFloorDebuffSequence = dto.NextFloorDebuffSequence,
+                NextRunEffectEventSequence = dto.NextRunEffectEventSequence,
+                ShopSealUsedNodeId = dto.ShopSealUsedNodeId
             };
             candidate.RestoreOutcomeDirect(dto.Outcome);
             candidate.UnlockedRelicsAtStart = dto.UnlockedRelicsAtStart.ToList();
@@ -1041,9 +1494,27 @@ namespace DarkLegion.Core
             foreach (var kv in dto.Map.NodeEventIds)
                 candidate.NodeEventIds[kv.Key] = kv.Value;
 
-            // 2. Deck & RunIdRegistry
+            // 2. RunIdRegistry (F-01): 저장된 발급 카운터·은퇴 기록을 기존 RunIdRegistry.TryRestore로 복원한다. 번호를 다시 발급하지 않는다.
             var runLifetimeId = new RunLifetimeId(dto.RunId);
-            var registry = new RunIdRegistry(runLifetimeId);
+            var idRecords = dto.IdRegistry.Records.Select(r => new RunInstanceRecord(
+                new RunInstanceId(runLifetimeId, r.Kind, r.Sequence),
+                new StaticContentId(RunInstanceRecord.ExpectedStaticKind(r.Kind), r.DefinitionId),
+                r.Retired)).ToList();
+            var idCheck = RunIdRegistry.TryRestore(
+                runLifetimeId,
+                idRecords,
+                dto.IdRegistry.NextCardSequence,
+                dto.IdRegistry.NextRelicSequence,
+                dto.IdRegistry.NextNodeBuffSequence,
+                dto.IdRegistry.NextMapNodeSequence,
+                dto.IdRegistry.NextBattleSessionSequence,
+                out var registry);
+            if (!idCheck.IsValid)
+            {
+                errors = new[] { "IdRegistry restore rejected: " + idCheck.Reason };
+                return false;
+            }
+
             foreach (var c in dto.Deck)
             {
                 candidate.Deck.Add(new RunCard
@@ -1053,20 +1524,14 @@ namespace DarkLegion.Core
                     Upgraded = false,
                     FromFusion = c.FromFusion
                 });
-                registry.RegisterCardSequence(c.InstanceId, new StaticContentId(StaticContentKind.Card, c.CardId));
             }
-            registry.EnsureNextCardSequenceAtLeast(dto.NextCardInstanceId);
-            registry.EnsureNextBattleSessionSequenceAtLeast(dto.NextBattleSessionSequence);
 
             // 3. Relics
             candidate.Relics.AddRange(dto.Relics);
             var relicRecords = new List<RunRelicRecord>(dto.OwnedRelicRecords.Count);
             foreach (var r in dto.OwnedRelicRecords)
             {
-                var instId = registry.RegisterInstanceSequence(
-                    RunInstanceKind.Relic,
-                    r.InstanceSequence,
-                    new StaticContentId(StaticContentKind.Relic, r.RelicId));
+                var instId = new RunInstanceId(runLifetimeId, RunInstanceKind.Relic, r.InstanceSequence);
                 relicRecords.Add(new RunRelicRecord(instId, r.RelicId, r.Source, r.GrantKey, r.AcquisitionOrder, r.AcquiredFloor, r.AcquiredNodeId));
             }
             candidate.RestoreOwnedRelicState(relicRecords, dto.AppliedRelicGrantKeys, dto.NextRelicAcquisitionOrder);
@@ -1076,10 +1541,7 @@ namespace DarkLegion.Core
             // 4. Persistent Effects & CID1
             foreach (var b in dto.NodeBuffs)
             {
-                var instId = registry.RegisterInstanceSequence(
-                    RunInstanceKind.NodeBuff,
-                    b.InstanceSequence,
-                    new StaticContentId(StaticContentKind.NodeBuff, b.DefinitionId));
+                var instId = new RunInstanceId(runLifetimeId, RunInstanceKind.NodeBuff, b.InstanceSequence);
                 candidate.NodeBuffs.Add(new RunNodeBuff(
                     instId, b.DefinitionId, b.EffectKind, b.Value, b.RemainingNodes,
                     b.AcquiredNodeId, b.AcquiredFloor, b.AcquisitionOrder));
@@ -1246,6 +1708,31 @@ namespace DarkLegion.Core
                 dto.Statistics.EnteredNodeKeys,
                 bossKills);
 
+            // 8-1. 확정 정산 대상 (A-01): 저장된 값으로 결과 스냅숏을 고정하고 종료 확정을 연결한다. 다시 계산하지 않으며 프로필 정산을 실행하지 않는다.
+            if (dto.Settlement != null)
+            {
+                var s = dto.Settlement;
+                var snapshot = new RunResultSnapshot(
+                    s.RunId,
+                    s.ClassId,
+                    s.DifficultyId,
+                    candidate.Mode,
+                    s.Outcome,
+                    s.DefeatCause,
+                    s.DefeatCauseKey,
+                    s.ReachedFloor,
+                    s.ReachedNode,
+                    s.ReachedNodeId,
+                    s.CompletedNodeIds,
+                    s.ActivePlayMilliseconds,
+                    s.EnemyKillCount,
+                    s.BossKills.Select(b => new RunBossKillRecord(b.BossDefinitionId, b.Floor, b.BattleExecutionId)),
+                    s.FinalDeck.Select(c => new RunResultCard(c.InstanceId, c.CardId, false)),
+                    s.FinalRelicIds);
+                candidate.Statistics.Seal(snapshot);
+                candidate.EndConfirmation = new RunEndConfirmation(candidate, snapshot);
+            }
+
             // 9. Attach IdRegistry & non-persisted OfficialProductCatalog
             candidate.RestoreIdRegistry(registry);
             candidate.AttachOfficialCatalog(official);
@@ -1262,6 +1749,7 @@ namespace DarkLegion.Core
             if (dto.RngState == null) throw new OfficialRunSaveFormatException("RngState is required for serialization");
             if (dto.Map == null) throw new OfficialRunSaveFormatException("Map is required for serialization");
             if (dto.Statistics == null) throw new OfficialRunSaveFormatException("Statistics is required for serialization");
+            if (dto.IdRegistry == null || dto.IdRegistry.Records == null) throw new OfficialRunSaveFormatException("IdRegistry is required for serialization");
 
             var sb = new StringBuilder(2048);
             sb.Append('{');
@@ -1389,7 +1877,24 @@ namespace DarkLegion.Core
             WriteStr(sb, "ClaimedTopCardId", dto.ClaimedTopCardId);
             WriteNullableInt(sb, "ClaimedTopCardInstanceId", dto.ClaimedTopCardInstanceId);
             WriteStr(sb, "EmptyDeckDefeatCauseKey", dto.EmptyDeckDefeatCauseKey);
-            WriteInt(sb, "NextBattleSessionSequence", dto.NextBattleSessionSequence);
+            WriteStr(sb, "ShopSealUsedNodeId", dto.ShopSealUsedNodeId);
+            WriteInt(sb, "NextRunEffectEventSequence", dto.NextRunEffectEventSequence);
+            sb.Append(",\"IdRegistry\":{");
+            WriteInt(sb, "NextCardSequence", dto.IdRegistry.NextCardSequence, first: true);
+            WriteInt(sb, "NextRelicSequence", dto.IdRegistry.NextRelicSequence);
+            WriteInt(sb, "NextNodeBuffSequence", dto.IdRegistry.NextNodeBuffSequence);
+            WriteInt(sb, "NextMapNodeSequence", dto.IdRegistry.NextMapNodeSequence);
+            WriteInt(sb, "NextBattleSessionSequence", dto.IdRegistry.NextBattleSessionSequence);
+            WriteArray(sb, "Records", dto.IdRegistry.Records, (w, r) =>
+            {
+                w.Append('{');
+                WriteStr(w, "Kind", r.Kind.ToString(), first: true);
+                WriteInt(w, "Sequence", r.Sequence);
+                WriteStr(w, "DefinitionId", r.DefinitionId);
+                WriteBool(w, "Retired", r.Retired);
+                w.Append('}');
+            });
+            sb.Append('}');
 
             WriteArray(sb, "FixedBattleRewards", dto.FixedBattleRewards, (w, r) =>
             {
@@ -1505,6 +2010,46 @@ namespace DarkLegion.Core
             });
             sb.Append('}');
 
+            if (dto.Settlement == null)
+            {
+                sb.Append(",\"Settlement\":null");
+            }
+            else
+            {
+                var st = dto.Settlement;
+                sb.Append(",\"Settlement\":{");
+                WriteStr(sb, "RunId", st.RunId, first: true);
+                WriteStr(sb, "Outcome", st.Outcome.ToString());
+                WriteStr(sb, "EndNodeId", st.EndNodeId);
+                WriteStr(sb, "DefeatCause", st.DefeatCause.ToString());
+                WriteStr(sb, "DefeatCauseKey", st.DefeatCauseKey);
+                WriteStr(sb, "ClassId", st.ClassId);
+                WriteStr(sb, "DifficultyId", st.DifficultyId);
+                WriteInt(sb, "ReachedFloor", st.ReachedFloor);
+                WriteInt(sb, "ReachedNode", st.ReachedNode);
+                WriteStr(sb, "ReachedNodeId", st.ReachedNodeId);
+                WriteStrList(sb, "CompletedNodeIds", st.CompletedNodeIds);
+                WriteLong(sb, "ActivePlayMilliseconds", st.ActivePlayMilliseconds);
+                WriteInt(sb, "EnemyKillCount", st.EnemyKillCount);
+                WriteArray(sb, "BossKills", st.BossKills, (w, b) =>
+                {
+                    w.Append('{');
+                    WriteStr(w, "BossDefinitionId", b.BossDefinitionId, first: true);
+                    WriteInt(w, "Floor", b.Floor);
+                    WriteStr(w, "BattleExecutionId", b.BattleExecutionId);
+                    w.Append('}');
+                });
+                WriteArray(sb, "FinalDeck", st.FinalDeck, (w, c) =>
+                {
+                    w.Append('{');
+                    WriteInt(w, "InstanceId", c.InstanceId, first: true);
+                    WriteStr(w, "CardId", c.CardId);
+                    w.Append('}');
+                });
+                WriteStrList(sb, "FinalRelicIds", st.FinalRelicIds);
+                sb.Append('}');
+            }
+
             sb.Append('}');
             return sb.ToString();
         }
@@ -1603,14 +2148,17 @@ namespace DarkLegion.Core
                 || !ReadNullableStr(root, "ClaimedTopCardId", "root", out string topCardId, out error)
                 || !ReadNullableInt(root, "ClaimedTopCardInstanceId", "root", out int? topCardInst, out error)
                 || !ReadNullableStr(root, "EmptyDeckDefeatCauseKey", "root", out string emptyDeckKey, out error)
-                || !ReadInt(root, "NextBattleSessionSequence", "root", out int nextBattleSeq, out error)
+                || !ReadNullableStr(root, "ShopSealUsedNodeId", "root", out string shopSealNode, out error)
+                || !ReadInt(root, "NextRunEffectEventSequence", "root", out int nextEffectEventSeq, out error)
+                || !ReadIdRegistry(root["IdRegistry"], out var idRegistry, out error)
                 || !ReadFixedBattleRewards(root["FixedBattleRewards"], out var fixedRewards, out error)
                 || !ReadShopVisits(root["ShopVisits"], out var shopVisits, out error)
                 || !ReadRestSessions(root["RestSessions"], out var restSessions, out error)
                 || !ReadInt(root, "NextEventGeneration", "root", out int nextEventGen, out error)
                 || !ReadEventSessions(root["EventSessions"], out var eventSessions, out error)
                 || !ReadRngState(root["RngState"], out var rngSnapshot, out error)
-                || !ReadStatistics(root["Statistics"], out var statsDto, out error))
+                || !ReadStatistics(root["Statistics"], out var statsDto, out error)
+                || !ReadSettlement(root["Settlement"], out var settlementDto, out error))
             {
                 return false;
             }
@@ -1675,14 +2223,17 @@ namespace DarkLegion.Core
                 ClaimedTopCardId = topCardId,
                 ClaimedTopCardInstanceId = topCardInst,
                 EmptyDeckDefeatCauseKey = emptyDeckKey,
-                NextBattleSessionSequence = nextBattleSeq,
+                ShopSealUsedNodeId = shopSealNode,
+                NextRunEffectEventSequence = nextEffectEventSeq,
+                IdRegistry = idRegistry,
                 FixedBattleRewards = fixedRewards,
                 ShopVisits = shopVisits,
                 RestSessions = restSessions,
                 NextEventGeneration = nextEventGen,
                 EventSessions = eventSessions,
                 RngState = rngSnapshot,
-                Statistics = statsDto
+                Statistics = statsDto,
+                Settlement = settlementDto
             };
             error = null;
             return true;
@@ -1806,7 +2357,9 @@ namespace DarkLegion.Core
                     err.Add($"ShopVisits[{i}].Floor out of range");
                 if (!IsValidOfficialNodeId(v.NodeId))
                     err.Add($"ShopVisits[{i}].NodeId invalid");
-                if (v.Generation < 1 || v.RefreshCount < 0 || v.NextBuffDurationSalt < 0 || v.NextConfirmationGeneration < 1)
+                // 상점 방문은 세대 0으로 열린다 (OfficialShopFlow.TryEnterOrGetVisit). 갱신마다 1씩 오른다.
+                if (v.Generation < 0 || v.Generation > MaxNextCounter || v.RefreshCount < 0 || v.RefreshCount > v.Generation
+                    || v.NextBuffDurationSalt < 0 || v.NextConfirmationGeneration < 1 || v.NextConfirmationGeneration > MaxNextCounter)
                     err.Add($"ShopVisits[{i}] invalid counters");
                 if (!Enum.IsDefined(typeof(RelicAcquireStatus), v.RelicSlotStatus))
                     err.Add($"ShopVisits[{i}].RelicSlotStatus invalid");
@@ -1821,7 +2374,7 @@ namespace DarkLegion.Core
                         if (o == null) { err.Add($"ShopVisits[{i}].Offers[{j}] is null"); continue; }
                         if (string.IsNullOrWhiteSpace(o.OfferId) || !offerIds.Add(o.OfferId))
                             err.Add($"ShopVisits[{i}].Offers[{j}] invalid or duplicate OfferId");
-                        if (o.Generation < 1 || o.Slot < 0 || o.Price < 0)
+                        if (o.Generation < 0 || o.Generation > v.Generation || o.Slot < 0 || o.Price < 0)
                             err.Add($"ShopVisits[{i}].Offers[{j}] invalid slot/price/generation");
                         if (!Enum.IsDefined(typeof(OfficialShopItemKind), o.Kind))
                             err.Add($"ShopVisits[{i}].Offers[{j}] invalid Kind");
@@ -2814,6 +3367,114 @@ namespace DarkLegion.Core
                 return;
             }
             throw new OfficialRunSaveFormatException("unsupported JSON token type");
+        }
+
+        private static bool ReadIdRegistry(object raw, out OfficialRunIdRegistryDTO registry, out string error)
+        {
+            registry = null;
+            if (!(raw is Dictionary<string, object> o)) { error = "IdRegistry must be an object"; return false; }
+            if (!ExactFields(o, IdRegistryFields, "IdRegistry", out error)) return false;
+            if (!ReadInt(o, "NextCardSequence", "IdRegistry", out int nextCard, out error)
+                || !ReadInt(o, "NextRelicSequence", "IdRegistry", out int nextRelic, out error)
+                || !ReadInt(o, "NextNodeBuffSequence", "IdRegistry", out int nextBuff, out error)
+                || !ReadInt(o, "NextMapNodeSequence", "IdRegistry", out int nextMapNode, out error)
+                || !ReadInt(o, "NextBattleSessionSequence", "IdRegistry", out int nextSession, out error))
+                return false;
+            if (!(o["Records"] is List<object> arr)) { error = "IdRegistry.Records must be an array"; return false; }
+            var records = new List<OfficialRunInstanceRecordDTO>(arr.Count);
+            for (int i = 0; i < arr.Count; i++)
+            {
+                string w = $"IdRegistry.Records[{i}]";
+                if (!(arr[i] is Dictionary<string, object> ro)) { error = w + " must be an object"; return false; }
+                if (!ExactFields(ro, InstanceRecordFields, w, out error)) return false;
+                if (!ReadEnum(ro, "Kind", w, out RunInstanceKind kind, out error)
+                    || !ReadInt(ro, "Sequence", w, out int sequence, out error)
+                    || !ReadRequiredStr(ro, "DefinitionId", w, out string definitionId, out error)
+                    || !ReadBool(ro, "Retired", w, out bool retired, out error))
+                    return false;
+                records.Add(new OfficialRunInstanceRecordDTO { Kind = kind, Sequence = sequence, DefinitionId = definitionId, Retired = retired });
+            }
+            registry = new OfficialRunIdRegistryDTO
+            {
+                NextCardSequence = nextCard,
+                NextRelicSequence = nextRelic,
+                NextNodeBuffSequence = nextBuff,
+                NextMapNodeSequence = nextMapNode,
+                NextBattleSessionSequence = nextSession,
+                Records = records
+            };
+            error = null;
+            return true;
+        }
+
+        private static bool ReadSettlement(object raw, out OfficialRunSettlementTargetDTO settlement, out string error)
+        {
+            settlement = null;
+            if (raw == null) { error = null; return true; }
+            if (!(raw is Dictionary<string, object> o)) { error = "Settlement must be null or an object"; return false; }
+            if (!ExactFields(o, SettlementFields, "Settlement", out error)) return false;
+            const string W = "Settlement";
+            if (!ReadRequiredStr(o, "RunId", W, out string runId, out error)
+                || !ReadEnum(o, "Outcome", W, out RunOutcome outcome, out error)
+                || !ReadRequiredStr(o, "EndNodeId", W, out string endNodeId, out error)
+                || !ReadEnum(o, "DefeatCause", W, out RunDefeatCause cause, out error)
+                || !ReadNullableStr(o, "DefeatCauseKey", W, out string causeKey, out error)
+                || !ReadRequiredStr(o, "ClassId", W, out string classId, out error)
+                || !ReadRequiredStr(o, "DifficultyId", W, out string difficultyId, out error)
+                || !ReadInt(o, "ReachedFloor", W, out int reachedFloor, out error)
+                || !ReadInt(o, "ReachedNode", W, out int reachedNode, out error)
+                || !ReadNullableStr(o, "ReachedNodeId", W, out string reachedNodeId, out error)
+                || !ReadStrList(o, "CompletedNodeIds", W, out var completed, out error)
+                || !ReadLong(o, "ActivePlayMilliseconds", W, out long activeMs, out error)
+                || !ReadInt(o, "EnemyKillCount", W, out int kills, out error)
+                || !ReadStrList(o, "FinalRelicIds", W, out var relicIds, out error))
+                return false;
+            if (!(o["BossKills"] is List<object> bkArr)) { error = "Settlement.BossKills must be an array"; return false; }
+            var bossKills = new List<OfficialBossKillDTO>(bkArr.Count);
+            for (int i = 0; i < bkArr.Count; i++)
+            {
+                string w = $"Settlement.BossKills[{i}]";
+                if (!(bkArr[i] is Dictionary<string, object> bko)) { error = w + " must be an object"; return false; }
+                if (!ExactFields(bko, BossKillFields, w, out error)) return false;
+                if (!ReadRequiredStr(bko, "BossDefinitionId", w, out string bossId, out error)
+                    || !ReadInt(bko, "Floor", w, out int floor, out error)
+                    || !ReadRequiredStr(bko, "BattleExecutionId", w, out string execId, out error))
+                    return false;
+                bossKills.Add(new OfficialBossKillDTO { BossDefinitionId = bossId, Floor = floor, BattleExecutionId = execId });
+            }
+            if (!(o["FinalDeck"] is List<object> deckArr)) { error = "Settlement.FinalDeck must be an array"; return false; }
+            var finalDeck = new List<OfficialRunResultCardDTO>(deckArr.Count);
+            for (int i = 0; i < deckArr.Count; i++)
+            {
+                string w = $"Settlement.FinalDeck[{i}]";
+                if (!(deckArr[i] is Dictionary<string, object> co)) { error = w + " must be an object"; return false; }
+                if (!ExactFields(co, ResultCardFields, w, out error)) return false;
+                if (!ReadInt(co, "InstanceId", w, out int instanceId, out error)
+                    || !ReadRequiredStr(co, "CardId", w, out string cardId, out error))
+                    return false;
+                finalDeck.Add(new OfficialRunResultCardDTO { InstanceId = instanceId, CardId = cardId });
+            }
+            settlement = new OfficialRunSettlementTargetDTO
+            {
+                RunId = runId,
+                Outcome = outcome,
+                EndNodeId = endNodeId,
+                DefeatCause = cause,
+                DefeatCauseKey = causeKey,
+                ClassId = classId,
+                DifficultyId = difficultyId,
+                ReachedFloor = reachedFloor,
+                ReachedNode = reachedNode,
+                ReachedNodeId = reachedNodeId,
+                CompletedNodeIds = completed,
+                ActivePlayMilliseconds = activeMs,
+                EnemyKillCount = kills,
+                BossKills = bossKills,
+                FinalDeck = finalDeck,
+                FinalRelicIds = relicIds
+            };
+            error = null;
+            return true;
         }
 
         private static bool ReadStatistics(object raw, out OfficialRunStatisticsDTO stats, out string error)
