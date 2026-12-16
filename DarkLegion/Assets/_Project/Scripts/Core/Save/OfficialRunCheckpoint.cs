@@ -129,6 +129,54 @@ namespace DarkLegion.Core
             }
         }
 
+        /// <summary>
+        /// 프로필 반영이 확인된 정산 대기(SettlementPending) 공식 런 파일을 제거해 종료를 확정하고 이어하기를 비활성화한다 (IMP-048 H01 8~9단계).
+        /// 공식 런 저장 v3 스키마를 바꾸지 않으며, 파일이 이미 없으면 멱등 성공이다.
+        /// 파일 내용이 <paramref name="expectedJson"/> 또는 <paramref name="expectedRunId"/>와 다르면 삭제하지 않고 거부한다.
+        /// </summary>
+        public bool TryFinalizeSettledRun(
+            string expectedJson,
+            string expectedRunId,
+            OfficialProductCatalog official,
+            out SaveFileStore.CheckpointDiagnostic failure)
+        {
+            failure = null;
+            if (string.IsNullOrWhiteSpace(expectedRunId) || official == null)
+            {
+                failure = new SaveFileStore.CheckpointDiagnostic { Code = "INVALID_FINALIZE_REQUEST", Stage = "DeleteSettledRun" };
+                return false;
+            }
+            lock (SaveFileStore.SaveWriteLock)
+            {
+                string stage = "VerifySettledRun";
+                try
+                {
+                    if (!_files.Exists(FilePath)) return true;
+                    string current = _files.ReadAllText(FilePath);
+                    if (expectedJson != null && !string.Equals(current, expectedJson, StringComparison.Ordinal))
+                    {
+                        failure = new SaveFileStore.CheckpointDiagnostic { Code = "CHECKPOINT_MISMATCH", Stage = stage };
+                        return false;
+                    }
+                    if (Classify(current, official, out var dto, out _) != OfficialCheckpointStatus.Ok
+                        || dto.Phase != OfficialRunSavePhase.SettlementPending
+                        || !string.Equals(dto.RunId, expectedRunId, StringComparison.Ordinal))
+                    {
+                        failure = new SaveFileStore.CheckpointDiagnostic { Code = "NOT_SETTLEMENT_PENDING", Stage = stage };
+                        return false;
+                    }
+                    stage = "DeleteSettledRun";
+                    _files.Delete(FilePath);
+                    return true;
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException || ex is ArgumentException || ex is FormatException)
+                {
+                    failure = new SaveFileStore.CheckpointDiagnostic { Code = "RUN_FINALIZE_FAILED", Stage = stage, ExceptionType = ex.GetType().Name };
+                    return false;
+                }
+            }
+        }
+
         internal static OfficialCheckpointStatus Classify(string json, OfficialProductCatalog official, out OfficialRunSaveDTO dto, out string error)
         {
             dto = null;

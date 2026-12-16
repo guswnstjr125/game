@@ -134,6 +134,24 @@ namespace DarkLegion.Core
                 None, None, settlements, profile);
         }
 
+        /// <summary>
+        /// IMP-048 공식 프로필 상태(<see cref="PlayerProfileState"/>)와 공식 런 체크포인트(<see cref="OfficialRunSaveDTO"/>)에서 시작 스냅샷을 만든다.
+        /// 프로필이 없으면 <see cref="Unavailable"/>, 공식 런이 <see cref="OfficialRunSavePhase.SettlementPending"/>이면 새 런을 차단한다.
+        /// </summary>
+        public static RunStartProfile FromOfficialState(
+            PlayerProfileState profileState,
+            OfficialRunSaveDTO runSlot = null,
+            RunSettlementLedger settlements = null)
+        {
+            if (profileState == null) return Unavailable();
+            bool slotPending = runSlot != null && runSlot.Phase == OfficialRunSavePhase.SettlementPending;
+            return new RunStartProfile(true, profileState.UnlockedClassIds, slotPending,
+                slotPending ? runSlot.RunId : null,
+                runSlot != null && !slotPending ? runSlot.RunId : null,
+                profileState.LastSettledRunId,
+                None, None, settlements, PlayerProfile.FromRestoredState(profileState));
+        }
+
         /// <summary>런 ID가 프로필 또는 정산 장부에서 이미 정산된 런의 것이다.</summary>
         public bool IsRunIdSettled(string runId) =>
             runId != null

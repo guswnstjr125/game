@@ -122,6 +122,86 @@ namespace DarkLegion.Core
     }
 
     /// <summary>
+    /// 정상 종료 런의 U13-5 적격 실적 4개 (`RD-13` §7 U13-5·U13-7·U13-8, IMP-048 D02).
+    /// 원본은 확정된 <see cref="RunResultSnapshot"/>이며 불변이다. 보스 처치는 전체 적 처치 수에 이미 포함된다.
+    /// </summary>
+    public sealed class RunSettlementPerformance : IEquatable<RunSettlementPerformance>
+    {
+        public static readonly RunSettlementPerformance Zero = new RunSettlementPerformance(0, 0, 0, 0);
+
+        public long CompletedNodeCount { get; }
+        public long ActivePlayMilliseconds { get; }
+        public long EnemyKillCount { get; }
+        public long BossKillCount { get; }
+
+        public RunSettlementPerformance(
+            long completedNodeCount,
+            long activePlayMilliseconds,
+            long enemyKillCount,
+            long bossKillCount)
+        {
+            if (completedNodeCount < 0) throw new ArgumentOutOfRangeException(nameof(completedNodeCount), "must be >= 0");
+            if (activePlayMilliseconds < 0) throw new ArgumentOutOfRangeException(nameof(activePlayMilliseconds), "must be >= 0");
+            if (enemyKillCount < 0) throw new ArgumentOutOfRangeException(nameof(enemyKillCount), "must be >= 0");
+            if (bossKillCount < 0) throw new ArgumentOutOfRangeException(nameof(bossKillCount), "must be >= 0");
+            if (bossKillCount > enemyKillCount) throw new ArgumentOutOfRangeException(nameof(bossKillCount), "must be <= enemyKillCount");
+            CompletedNodeCount = completedNodeCount;
+            ActivePlayMilliseconds = activePlayMilliseconds;
+            EnemyKillCount = enemyKillCount;
+            BossKillCount = bossKillCount;
+        }
+
+        public static RunSettlementPerformance FromSnapshot(RunResultSnapshot snapshot)
+        {
+            if (snapshot == null) throw new ArgumentNullException(nameof(snapshot));
+            return new RunSettlementPerformance(
+                snapshot.CompletedNodeCount,
+                snapshot.ActivePlayMilliseconds,
+                snapshot.EnemyKillCount,
+                snapshot.BossKills.Count);
+        }
+
+        public static bool TryAdd(RunSettlementPerformance left, RunSettlementPerformance right, out RunSettlementPerformance sum)
+        {
+            sum = null;
+            if (left == null || right == null) return false;
+            if (left.CompletedNodeCount > long.MaxValue - right.CompletedNodeCount
+                || left.ActivePlayMilliseconds > long.MaxValue - right.ActivePlayMilliseconds
+                || left.EnemyKillCount > long.MaxValue - right.EnemyKillCount
+                || left.BossKillCount > long.MaxValue - right.BossKillCount)
+            {
+                return false;
+            }
+            sum = new RunSettlementPerformance(
+                left.CompletedNodeCount + right.CompletedNodeCount,
+                left.ActivePlayMilliseconds + right.ActivePlayMilliseconds,
+                left.EnemyKillCount + right.EnemyKillCount,
+                left.BossKillCount + right.BossKillCount);
+            return true;
+        }
+
+        public bool Equals(RunSettlementPerformance other) =>
+            other != null
+            && CompletedNodeCount == other.CompletedNodeCount
+            && ActivePlayMilliseconds == other.ActivePlayMilliseconds
+            && EnemyKillCount == other.EnemyKillCount
+            && BossKillCount == other.BossKillCount;
+
+        public override bool Equals(object obj) => Equals(obj as RunSettlementPerformance);
+
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                int h = CompletedNodeCount.GetHashCode();
+                h = h * 31 + ActivePlayMilliseconds.GetHashCode();
+                h = h * 31 + EnemyKillCount.GetHashCode();
+                return h * 31 + BossKillCount.GetHashCode();
+            }
+        }
+    }
+
+    /// <summary>
     /// 이번 런이 프로필 기록에 넘기는 논리 차분 (`RD-13` §7 U13-5·T13-27, PM-05 입력). 메타 재화·점수·성장 항목은 없다 (T13-28).
     /// 기록·해금·업적 평가는 IMP-034A/B가 이 값으로 한다.
     /// </summary>
@@ -135,6 +215,8 @@ namespace DarkLegion.Core
         public string DifficultyId { get; }
         /// <summary>노드를 모두 정상 완료한 층. 미완료 층은 제외한다 (T13-27).</summary>
         public IReadOnlyList<int> NormallyCompletedFloors { get; }
+        /// <summary>이번 런의 U13-5 적격 실적 4개 (IMP-048 D02).</summary>
+        public RunSettlementPerformance Performance { get; }
 
         internal RunSettlementRecordDiff(RunState run, RunResultSnapshot snapshot)
         {
@@ -153,6 +235,7 @@ namespace DarkLegion.Core
                 if (all) floors.Add(floor);
             }
             NormallyCompletedFloors = new ReadOnlyCollection<int>(floors);
+            Performance = RunSettlementPerformance.FromSnapshot(snapshot);
         }
     }
 
@@ -171,16 +254,21 @@ namespace DarkLegion.Core
         }
     }
 
-    /// <summary>프로필 반영 결과: 이번 정산으로 새로 확정된 해금·업적 ID. 분리된 읽기 전용 사본.</summary>
+    /// <summary>프로필 반영 결과: 이번 정산으로 새로 확정된 해금·업적 ID 및 U13-5 적격 실적. 분리된 읽기 전용 사본.</summary>
     public sealed class RunSettlementApplication
     {
         public IReadOnlyList<string> NewUnlockIds { get; }
         public IReadOnlyList<string> NewAchievementIds { get; }
+        public RunSettlementPerformance Performance { get; }
 
-        public RunSettlementApplication(IEnumerable<string> newUnlockIds, IEnumerable<string> newAchievementIds)
+        public RunSettlementApplication(
+            IEnumerable<string> newUnlockIds,
+            IEnumerable<string> newAchievementIds,
+            RunSettlementPerformance performance = null)
         {
             NewUnlockIds = Array.AsReadOnly((newUnlockIds ?? Enumerable.Empty<string>()).ToArray());
             NewAchievementIds = Array.AsReadOnly((newAchievementIds ?? Enumerable.Empty<string>()).ToArray());
+            Performance = performance ?? RunSettlementPerformance.Zero;
         }
     }
 
@@ -197,12 +285,13 @@ namespace DarkLegion.Core
         bool TryApply(RunSettlementTarget target, out RunSettlementApplication applied);
     }
 
-    /// <summary>정산 영수증 (`RD-13` §5 S02): 종료 키, 스냅샷 참조, 확정 기록 차분, 신규 해금·업적 ID, 완료 상태. 불변.</summary>
+    /// <summary>정산 영수증 (`RD-13` §5 S02): 종료 키, 스냅샷 참조, 확정 기록 차분, U13-5 실적, 신규 해금·업적 ID, 완료 상태. 불변.</summary>
     public sealed class RunSettlementReceipt
     {
         public RunSettlementKey Key { get; }
         public RunResultSnapshot Snapshot { get; }
         public RunSettlementRecordDiff RecordDiff { get; }
+        public RunSettlementPerformance Performance { get; }
         public IReadOnlyList<string> NewUnlockIds { get; }
         public IReadOnlyList<string> NewAchievementIds { get; }
         /// <summary>프로필 반영 완료. 영수증은 반영이 끝난 정산에만 만든다.</summary>
@@ -213,6 +302,7 @@ namespace DarkLegion.Core
             Key = target.Key;
             Snapshot = target.Snapshot;
             RecordDiff = target.RecordDiff;
+            Performance = applied.Performance ?? target.RecordDiff.Performance;
             NewUnlockIds = Array.AsReadOnly(applied.NewUnlockIds.ToArray());
             NewAchievementIds = Array.AsReadOnly(applied.NewAchievementIds.ToArray());
             IsProfileApplied = true;
@@ -317,7 +407,16 @@ namespace DarkLegion.Core
             if (target == null) return RunSettlementStatus.NothingPending;
             if (!target.Key.Equals(key)) return RunSettlementStatus.SettlementKeyMismatch;
 
-            if (!profile.TryGetApplied(key, out var applied) || applied == null)
+            if (profile.TryGetApplied(key, out var applied) && applied != null)
+            {
+                // 동일 정산 키에 상충하는 Performance가 들어오면 재지급·덮어쓰기 없이 거부한다 (IMP-048 D05·D07).
+                if (applied.Performance != null && target.RecordDiff?.Performance != null
+                    && !applied.Performance.Equals(target.RecordDiff.Performance))
+                {
+                    return RunSettlementStatus.SettlementKeyMismatch;
+                }
+            }
+            else
             {
                 if (!profile.TryApply(target, out applied) || applied == null)
                     return RunSettlementStatus.ProfileApplyFailed;
