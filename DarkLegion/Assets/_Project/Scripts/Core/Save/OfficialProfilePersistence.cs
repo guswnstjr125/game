@@ -111,9 +111,11 @@ namespace DarkLegion.Core
         }
 
         /// <summary>
-        /// 후보 프로필 상태를 원자적으로 저장한다. <paramref name="expectedJson"/>이 현재 디스크 파일과 다르면
-        /// 오래된 프로필 덮어쓰기(<see cref="OfficialProfileStoreStatus.StaleProfile"/>)로 거부한다.
-        /// 검증 실패·쓰기 실패 시 기존 정상본을 그대로 유지한다.
+        /// 기존 유효한 공식 프로필 v3 파일을 후보 프로필 상태로 원자적으로 갱신한다 (IMP-048 FIX-03).
+        /// - <paramref name="expectedJson"/>이 비어 있으면 암묵적 신규 생성을 차단한다(<see cref="OfficialProfileStoreStatus.InvalidRequest"/>).
+        /// - 기존 파일이 없거나(<see cref="OfficialProfileStoreStatus.NotFound"/>), 손상·v2·레거시·미지원 버전이면 덮어쓰지 않고 보존한다.
+        /// - 기존 유효 파일이 <paramref name="expectedJson"/>과 다르면 <see cref="OfficialProfileStoreStatus.StaleProfile"/>로 거부한다.
+        /// - 신규 생성은 <see cref="TryCreateNew"/> 또는 <see cref="TryCreateAndOpenNewProfile"/>만 허용한다.
         /// </summary>
         public OfficialProfileStoreStatus TrySave(
             string expectedJson,
@@ -126,6 +128,11 @@ namespace DarkLegion.Core
             if (candidate == null)
             {
                 failure = new SaveFileStore.CheckpointDiagnostic { Code = "INVALID_PROFILE_STATE", Stage = "Validate" };
+                return OfficialProfileStoreStatus.InvalidRequest;
+            }
+            if (string.IsNullOrWhiteSpace(expectedJson))
+            {
+                failure = new SaveFileStore.CheckpointDiagnostic { Code = "PROFILE_EXPECTED_REQUIRED", Stage = "CompareProfile" };
                 return OfficialProfileStoreStatus.InvalidRequest;
             }
 
@@ -146,8 +153,18 @@ namespace DarkLegion.Core
                 string stage = "CompareProfile";
                 try
                 {
-                    bool exists = _files.Exists(FilePath);
-                    string current = exists ? _files.ReadAllText(FilePath) : null;
+                    if (!_files.Exists(FilePath))
+                    {
+                        failure = new SaveFileStore.CheckpointDiagnostic { Code = "PROFILE_NOT_FOUND", Stage = stage };
+                        return OfficialProfileStoreStatus.NotFound;
+                    }
+                    string current = _files.ReadAllText(FilePath);
+                    var existingStatus = ClassifyAndRestore(current, out _, out _);
+                    if (existingStatus != OfficialProfileStoreStatus.Ok)
+                    {
+                        failure = new SaveFileStore.CheckpointDiagnostic { Code = "PROFILE_EXISTING_INVALID", Stage = stage };
+                        return existingStatus;
+                    }
                     if (!string.Equals(current, expectedJson, StringComparison.Ordinal))
                     {
                         failure = new SaveFileStore.CheckpointDiagnostic { Code = "PROFILE_STALE_OVERWRITE", Stage = stage };
@@ -364,7 +381,7 @@ namespace DarkLegion.Core
                 return result.Status;
             }
 
-            // 2. 런 인메모리 복원 → 종료 확정 및 정산 대상 구성 (비용·보상·난수·실적 재실행 없음)
+            // 2. 디스크에서 복원한 정산 대상을 권위 데이터로 구성 (비용·보상·난수·실적 재실행 없음, IMP-048 FIX-04)
             if (!OfficialRunSave.TryRestore(runDto, official, out var run, out var restoreErrors))
             {
                 result = new OfficialSettlementRecoveryResult(
@@ -380,32 +397,54 @@ namespace DarkLegion.Core
                     error: "run end confirm failed: " + endStatus);
                 return result.Status;
             }
-            if (!string.Equals(endConf.SettlementKey.RunId, runDto.Settlement.RunId, StringComparison.Ordinal)
-                || endConf.SettlementKey.Outcome != runDto.Settlement.Outcome
-                || !string.Equals(endConf.SettlementKey.EndNodeId, runDto.Settlement.EndNodeId, StringComparison.Ordinal))
+            var diskTarget = new RunSettlementTarget(run, endConf);
+            var dtoPerf = new RunSettlementPerformance(
+                runDto.Settlement.CompletedNodeIds.Count,
+                runDto.Settlement.ActivePlayMilliseconds,
+                runDto.Settlement.EnemyKillCount,
+                runDto.Settlement.BossKills.Count);
+            if (!string.Equals(diskTarget.Key.RunId, runDto.Settlement.RunId, StringComparison.Ordinal)
+                || diskTarget.Key.Outcome != runDto.Settlement.Outcome
+                || !string.Equals(diskTarget.Key.EndNodeId, runDto.Settlement.EndNodeId, StringComparison.Ordinal)
+                || !diskTarget.RecordDiff.Performance.Equals(dtoPerf))
             {
                 result = new OfficialSettlementRecoveryResult(
                     OfficialSettlementRecoveryStatus.SettlementConflict,
-                    error: "restored EndConfirmation key does not match persisted Settlement target");
+                    error: "restored EndConfirmation does not match persisted Settlement target");
                 return result.Status;
             }
 
-            var effectiveLedger = ledger ?? new RunSettlementLedger();
-            var beginStatus = RunSettlementFlow.TryBegin(effectiveLedger, run, run.RunId, out var target);
-            if (beginStatus == RunSettlementStatus.AlreadySettled)
+            // 외부 메모리 Ledger가 전달된 경우 디스크 정산 대상과 RunId·Outcome·EndNodeId·Performance 일치를 검증한다 (FIX-04).
+            RunSettlementReceipt existingLedgerReceipt = null;
+            if (ledger != null)
             {
-                // 메모리 장부에는 이미 영수증이 있더라도 디스크 프로필 파일과 실제 대조한다.
-                target = new RunSettlementTarget(run, endConf);
-            }
-            else if (beginStatus != RunSettlementStatus.Pending && beginStatus != RunSettlementStatus.AlreadyPending)
-            {
-                result = new OfficialSettlementRecoveryResult(
-                    OfficialSettlementRecoveryStatus.SettlementConflict,
-                    error: "settlement begin rejected: " + beginStatus);
-                return result.Status;
+                if (ledger.TryGetReceipt(diskTarget.Key.RunId, out existingLedgerReceipt))
+                {
+                    if (!existingLedgerReceipt.Key.Equals(diskTarget.Key)
+                        || !existingLedgerReceipt.Performance.Equals(diskTarget.RecordDiff.Performance))
+                    {
+                        result = new OfficialSettlementRecoveryResult(
+                            OfficialSettlementRecoveryStatus.SettlementConflict,
+                            error: $"external ledger settled receipt conflicts with disk target for RunId '{diskTarget.Key.RunId}'");
+                        return result.Status;
+                    }
+                }
+                else if (ledger.HasPendingSettlement)
+                {
+                    var pending = ledger.PendingTarget;
+                    if (pending == null
+                        || !pending.Key.Equals(diskTarget.Key)
+                        || !pending.RecordDiff.Performance.Equals(diskTarget.RecordDiff.Performance))
+                    {
+                        result = new OfficialSettlementRecoveryResult(
+                            OfficialSettlementRecoveryStatus.SettlementConflict,
+                            error: $"external ledger pending target conflicts with disk target for RunId '{diskTarget.Key.RunId}'");
+                        return result.Status;
+                    }
+                }
             }
 
-            // 3. 실제 공식 프로필 v3 파일 읽기 (메모리 플래그만으로 판단하지 않음, 읽기 실패 시 신규 생성 금지)
+            // 3. 실제 공식 프로필 v3 파일 읽기 (메모리 Ledger·플래그만으로 판단하지 않음, 읽기 실패 시 신규 생성 금지)
             var profStatus = profileStore.TryLoad(out var profileState, out string profileJson, out string profileErr);
             if (profStatus != OfficialProfileStoreStatus.Ok)
             {
@@ -420,16 +459,26 @@ namespace DarkLegion.Core
             PlayerProfileState finalProfileState;
             RunSettlementApplication application;
 
-            if (profileState.IsRunSettled(target.Key.RunId))
+            if (profileState.IsRunSettled(diskTarget.Key.RunId))
             {
-                if (!profileState.TryGetApplied(target.Key, out var existingApplied)
+                if (!profileState.TryGetApplied(diskTarget.Key, out var existingApplied)
                     || existingApplied == null
-                    || !existingApplied.Performance.Equals(target.RecordDiff.Performance))
+                    || !existingApplied.Performance.Equals(diskTarget.RecordDiff.Performance))
                 {
                     result = new OfficialSettlementRecoveryResult(
                         OfficialSettlementRecoveryStatus.SettlementConflict,
                         profileState: profileState,
-                        error: $"conflicting persisted receipt for RunId '{target.Key.RunId}'");
+                        error: $"conflicting persisted receipt for RunId '{diskTarget.Key.RunId}'");
+                    return result.Status;
+                }
+                if (existingLedgerReceipt != null
+                    && (!SequenceEqualsOrdinal(existingLedgerReceipt.NewUnlockIds, existingApplied.NewUnlockIds)
+                        || !SequenceEqualsOrdinal(existingLedgerReceipt.NewAchievementIds, existingApplied.NewAchievementIds)))
+                {
+                    result = new OfficialSettlementRecoveryResult(
+                        OfficialSettlementRecoveryStatus.SettlementConflict,
+                        profileState: profileState,
+                        error: $"external ledger receipt unlocks/achievements conflict with persisted profile for RunId '{diskTarget.Key.RunId}'");
                     return result.Status;
                 }
                 reusedExisting = true;
@@ -439,13 +488,13 @@ namespace DarkLegion.Core
             else
             {
                 // 5~6. 미반영 정산: 후보 프로필 상태 생성 후 단일 원자 저장 경계에 기록
-                var candidate = profileState.Apply(target, out application);
+                var candidate = profileState.Apply(diskTarget, out application);
                 if (candidate == null || application == null)
                 {
                     result = new OfficialSettlementRecoveryResult(
                         OfficialSettlementRecoveryStatus.SettlementConflict,
                         profileState: profileState,
-                        error: $"profile rejected settlement target for RunId '{target.Key.RunId}'");
+                        error: $"profile rejected settlement target for RunId '{diskTarget.Key.RunId}'");
                     return result.Status;
                 }
 
@@ -462,8 +511,8 @@ namespace DarkLegion.Core
                 finalProfileState = candidate;
             }
 
-            // 7~9. 프로필 저장 확인 뒤 공식 런 종료 확정 및 이어하기 비활성화
-            if (!runStore.TryFinalizeSettledRun(runJson, target.Key.RunId, official, out var finFail))
+            // 7~9. 실제 저장된 프로필 영수증을 SaveWriteLock 안에서 재검증한 뒤 공식 런 종료 확정 (FIX-01)
+            if (!runStore.TryFinalizeSettledRun(runJson, diskTarget, profileStore, official, out var finFail))
             {
                 result = new OfficialSettlementRecoveryResult(
                     OfficialSettlementRecoveryStatus.RunFinalizeFailed,
@@ -474,12 +523,12 @@ namespace DarkLegion.Core
                 return result.Status;
             }
 
-            var receipt = new RunSettlementReceipt(target, application);
-            if (!effectiveLedger.IsRunSettled(target.Key.RunId))
+            var receipt = new RunSettlementReceipt(diskTarget, application);
+            if (ledger != null && !ledger.IsRunSettled(diskTarget.Key.RunId))
             {
-                if (!effectiveLedger.HasPendingSettlement)
-                    effectiveLedger.SetPending(target);
-                effectiveLedger.Complete(receipt);
+                if (!ledger.HasPendingSettlement)
+                    ledger.SetPending(diskTarget);
+                ledger.Complete(receipt);
             }
 
             result = new OfficialSettlementRecoveryResult(
@@ -491,8 +540,9 @@ namespace DarkLegion.Core
         }
 
         /// <summary>
-        /// 정상 종료 후 <see cref="OfficialRunSavePhase.SettlementPending"/>으로 저장된 체크포인트 세션을 정산 완료한다.
-        /// 저장 실패 대기 중이면 재시도하지 않고 먼저 저장이 확정되어야 한다.
+        /// 정상 종료 후 <see cref="OfficialRunSavePhase.SettlementPending"/>으로 저장된 체크포인트 세션을 정산 완료한다 (IMP-048 FIX-02).
+        /// 전달된 세션의 Store 경로·RunId·마지막 확정 체크포인트 원문·정산 키·Performance가 실제 디스크 체크포인트와 정확히 일치해야 한다.
+        /// 불일치 시 프로필 및 런 파일을 변경하지 않고 <see cref="OfficialSettlementRecoveryStatus.SettlementConflict"/>로 거부한다.
         /// </summary>
         public static OfficialSettlementRecoveryStatus TrySettleSession(
             OfficialRunCheckpointSession session,
@@ -515,14 +565,84 @@ namespace DarkLegion.Core
                     failure: session.LastSaveFailure);
                 return result.Status;
             }
-            if (session.Phase != OfficialRunSavePhase.SettlementPending)
+            if (session.Phase != OfficialRunSavePhase.SettlementPending || session.Run == null || string.IsNullOrWhiteSpace(session.SavedJson))
             {
                 result = new OfficialSettlementRecoveryResult(
                     OfficialSettlementRecoveryStatus.RunNotEnded,
-                    error: $"session phase is {session.Phase}, not SettlementPending");
+                    error: $"session phase is {session.Phase}, not a persisted SettlementPending session");
                 return result.Status;
             }
-            return TrySettlePendingFromFiles(runStore, profileStore, official, out result, ledger);
+            if (!string.Equals(session.StoreFilePath, runStore.FilePath, StringComparison.OrdinalIgnoreCase))
+            {
+                result = new OfficialSettlementRecoveryResult(
+                    OfficialSettlementRecoveryStatus.SettlementConflict,
+                    error: "session belongs to a different checkpoint store");
+                return result.Status;
+            }
+
+            var diskStatus = runStore.TryLoad(official, out var diskDto, out string diskJson, out string diskErr);
+            if (diskStatus == OfficialCheckpointStatus.NoCheckpoint)
+            {
+                result = new OfficialSettlementRecoveryResult(
+                    OfficialSettlementRecoveryStatus.NoPendingSettlement,
+                    error: "no checkpoint exists on disk for this session");
+                return result.Status;
+            }
+            if (diskStatus != OfficialCheckpointStatus.Ok)
+            {
+                result = new OfficialSettlementRecoveryResult(
+                    OfficialSettlementRecoveryStatus.RunCheckpointInvalid,
+                    error: $"disk checkpoint unreadable ({diskStatus}): {diskErr}");
+                return result.Status;
+            }
+            if (diskDto.Phase != OfficialRunSavePhase.SettlementPending
+                || diskDto.Settlement == null
+                || !string.Equals(session.SavedJson, diskJson, StringComparison.Ordinal)
+                || !string.Equals(session.Run.RunId, diskDto.RunId, StringComparison.Ordinal))
+            {
+                result = new OfficialSettlementRecoveryResult(
+                    OfficialSettlementRecoveryStatus.SettlementConflict,
+                    error: "session checkpoint does not match persisted disk checkpoint");
+                return result.Status;
+            }
+            var sessionEnd = session.Run.EndConfirmation;
+            if (sessionEnd == null
+                || !string.Equals(sessionEnd.SettlementKey.RunId, diskDto.Settlement.RunId, StringComparison.Ordinal)
+                || sessionEnd.SettlementKey.Outcome != diskDto.Settlement.Outcome
+                || !string.Equals(sessionEnd.SettlementKey.EndNodeId, diskDto.Settlement.EndNodeId, StringComparison.Ordinal))
+            {
+                result = new OfficialSettlementRecoveryResult(
+                    OfficialSettlementRecoveryStatus.SettlementConflict,
+                    error: "session EndConfirmation does not match disk settlement key");
+                return result.Status;
+            }
+            var sessionPerf = RunSettlementPerformance.FromSnapshot(sessionEnd.Snapshot);
+            var diskPerf = new RunSettlementPerformance(
+                diskDto.Settlement.CompletedNodeIds.Count,
+                diskDto.Settlement.ActivePlayMilliseconds,
+                diskDto.Settlement.EnemyKillCount,
+                diskDto.Settlement.BossKills.Count);
+            if (!sessionPerf.Equals(diskPerf))
+            {
+                result = new OfficialSettlementRecoveryResult(
+                    OfficialSettlementRecoveryStatus.SettlementConflict,
+                    error: "session Performance does not match disk settlement Performance");
+                return result.Status;
+            }
+
+            var status = TrySettlePendingFromFiles(runStore, profileStore, official, out result, ledger);
+            if (status == OfficialSettlementRecoveryStatus.Settled)
+                session.MarkSettledAndFinalized();
+            return status;
+        }
+
+        private static bool SequenceEqualsOrdinal(IReadOnlyList<string> a, IReadOnlyList<string> b)
+        {
+            if (ReferenceEquals(a, b)) return true;
+            if (a == null || b == null || a.Count != b.Count) return false;
+            for (int i = 0; i < a.Count; i++)
+                if (!string.Equals(a[i], b[i], StringComparison.Ordinal)) return false;
+            return true;
         }
 
         /// <summary>

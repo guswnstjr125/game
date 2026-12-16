@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using DarkLegion.Core;
 using NUnit.Framework;
 
@@ -532,6 +533,326 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(OfficialProfileStoreStatus.Unreadable, profileStore.TryLoad(out _, out _, out _));
             Assert.AreEqual(OfficialProfileStoreStatus.AlreadyExists, profileStore.TryCreateNew(out _, out _, out _));
             Assert.IsFalse(OfficialSettlementRecovery.ReadOfficialRunStartProfile(runStore, profileStore, _official).IsAvailable);
+        }
+
+        // ===== FIX-01 (CHECK-01 / F01~F03): 미정산 런 삭제 차단 & 실제 프로필 영수증 검증 후 종료 확정 =====
+
+        [Test]
+        public void Fix01_UnsettledRunDeletion_IsBlocked_AndRequiresPersistedMatchingProfileReceipt()
+        {
+            // F01: 공개 우회 API 없음 (public 메서드 제거)
+            var publicMethod = typeof(OfficialRunCheckpointStore).GetMethod(
+                "TryFinalizeSettledRun",
+                BindingFlags.Public | BindingFlags.Instance);
+            Assert.IsNull(publicMethod, "TryFinalizeSettledRun must not be publicly callable");
+
+            var profileStore = NewProfileStore();
+            var runStore = NewRunStore();
+            Assert.AreEqual(OfficialProfileStoreStatus.Ok, profileStore.TryCreateNew(out _, out _, out _));
+
+            PersistSettlementPendingRun(runStore, profileStore, "RUN-FIX01", "NEC", RunOutcome.Forfeit, 2, 11000L, 3, 0);
+            Assert.AreEqual(OfficialCheckpointStatus.Ok, runStore.TryLoad(_official, out var runDto, out string runJson, out _));
+            Assert.IsTrue(OfficialRunSave.TryRestore(runDto, _official, out var restoredRun, out _));
+            var endSt = RunEndFlow.TryConfirmEnd(restoredRun, restoredRun.RunId, out var endConf);
+            Assert.IsTrue(endSt == RunEndStatus.Confirmed || endSt == RunEndStatus.AlreadyConfirmed, endSt.ToString());
+            var target = new RunSettlementTarget(restoredRun, endConf);
+
+            // F01: 프로필 미반영 상태에서 종료 확정 시도 → 거부 및 런 파일 원문 보존
+            Assert.IsFalse(runStore.TryFinalizeSettledRun(runJson, target, profileStore, _official, out var noReceiptFail));
+            Assert.AreEqual("PROFILE_RECEIPT_NOT_PERSISTED", noReceiptFail.Code);
+            Assert.IsTrue(runStore.HasCheckpoint);
+            Assert.AreEqual(runJson, File.ReadAllText(runStore.FilePath));
+
+            // F01: expectedJson null 전달 → 거부 및 런 파일 보존
+            Assert.IsFalse(runStore.TryFinalizeSettledRun(null, target, profileStore, _official, out var nullExpectedFail));
+            Assert.AreEqual("INVALID_FINALIZE_REQUEST", nullExpectedFail.Code);
+            Assert.AreEqual(runJson, File.ReadAllText(runStore.FilePath));
+
+            // F02: 정상 정산 복구 경계에서는 실제 프로필 저장 후 런 파일 제거
+            Assert.AreEqual(OfficialSettlementRecoveryStatus.Settled,
+                OfficialSettlementRecovery.TrySettlePendingFromFiles(runStore, profileStore, _official, out var settled));
+            Assert.IsFalse(runStore.HasCheckpoint);
+            Assert.AreEqual(1, settled.ProfileState.ForfeitCount);
+            // 멱등성: 이미 삭제된 상태에서는 true
+            Assert.IsTrue(runStore.TryFinalizeSettledRun(runJson, target, profileStore, _official, out _));
+        }
+
+        // ===== FIX-02 (CHECK-02 / F04~F05): 세션-디스크 일치 검증 & 종료된 세션 체크포인트 재생성 방지 =====
+
+        [Test]
+        public void Fix02_StaleOrMismatchedSession_IsRejected_AndFinalizedSessionCannotRecreateCheckpoint()
+        {
+            var profileStore = NewProfileStore();
+            var runStore = NewRunStore();
+            Assert.AreEqual(OfficialProfileStoreStatus.Ok, profileStore.TryCreateNew(out _, out _, out _));
+
+            // 세션 A 시작 후 포기 → SettlementPending
+            var sessionA = StartOfficialSession(runStore, profileStore, "RUN-FIX02-A", "NEC", seed: 48201L);
+            SeedRunStats(sessionA.Run, 15000L, 4, 0);
+            Assert.AreEqual(OfficialCheckpointStatus.Ok, sessionA.TryForfeit());
+            Assert.AreEqual(OfficialRunSavePhase.SettlementPending, sessionA.Phase);
+
+            // 다른 디렉터리의 Store를 전달하면 거부 (프로필·런 파일 불변)
+            string otherDir = Path.Combine(_tempRoot, "other-store");
+            Directory.CreateDirectory(otherDir);
+            var otherRunStore = new OfficialRunCheckpointStore(otherDir);
+            string profileBefore = File.ReadAllText(profileStore.FilePath);
+            string runBefore = File.ReadAllText(runStore.FilePath);
+            Assert.AreEqual(OfficialSettlementRecoveryStatus.SettlementConflict,
+                OfficialSettlementRecovery.TrySettleSession(sessionA, otherRunStore, profileStore, _official, out _));
+            Assert.AreEqual(profileBefore, File.ReadAllText(profileStore.FilePath));
+            Assert.AreEqual(runBefore, File.ReadAllText(runStore.FilePath));
+
+            // 정상 세션 A 정산 완료
+            Assert.AreEqual(OfficialSettlementRecoveryStatus.Settled,
+                OfficialSettlementRecovery.TrySettleSession(sessionA, runStore, profileStore, _official, out var settledA));
+            Assert.IsFalse(runStore.HasCheckpoint);
+            Assert.IsFalse(sessionA.IsPlayable);
+            Assert.AreEqual(OfficialCheckpointStatus.NotPlayable, sessionA.RetrySave());
+            Assert.AreEqual(OfficialCheckpointStatus.NotPlayable, sessionA.TryReturnToCheckpoint());
+            Assert.AreEqual(OfficialCheckpointStatus.NotPlayable, sessionA.TryForfeit());
+            Assert.IsFalse(runStore.HasCheckpoint, "종료된 세션은 체크포인트를 재생성할 수 없음");
+
+            // 세션 B를 새로 시작·포기한 뒤, 오래된 세션 A로 정산 시도 → SettlementConflict, 파일 불변
+            var sessionB = StartOfficialSession(runStore, profileStore, "RUN-FIX02-B", "NEC", seed: 48202L);
+            SeedRunStats(sessionB.Run, 22000L, 5, 0);
+            Assert.AreEqual(OfficialCheckpointStatus.Ok, sessionB.TryForfeit());
+            string profileBeforeB = File.ReadAllText(profileStore.FilePath);
+            string runBeforeB = File.ReadAllText(runStore.FilePath);
+
+            Assert.AreEqual(OfficialSettlementRecoveryStatus.SettlementConflict,
+                OfficialSettlementRecovery.TrySettleSession(sessionA, runStore, profileStore, _official, out _));
+            Assert.AreEqual(profileBeforeB, File.ReadAllText(profileStore.FilePath));
+            Assert.AreEqual(runBeforeB, File.ReadAllText(runStore.FilePath));
+
+            // 정상 세션 B는 그대로 정산 가능
+            Assert.AreEqual(OfficialSettlementRecoveryStatus.Settled,
+                OfficialSettlementRecovery.TrySettleSession(sessionB, runStore, profileStore, _official, out var settledB));
+            Assert.AreEqual(2, settledB.ProfileState.ForfeitCount);
+            Assert.IsFalse(runStore.HasCheckpoint);
+        }
+
+        // ===== FIX-03 (CHECK-03 / F06~F07): 손상·v2·레거시 프로필 덮어쓰기 차단 & 암묵적 신규 생성 차단 =====
+
+        [Test]
+        public void Fix03_CorruptedV2LegacyOverwrite_AndImplicitCreationViaTrySave_AreRejected()
+        {
+            var profileStore = NewProfileStore();
+            var freshState = PlayerProfileState.New();
+            string validNewJson = OfficialProfileSave.ToJson(OfficialProfileSave.Capture(freshState));
+
+            // F07: TrySave(null, ...) 및 파일 없을 때 TrySave(validJson, ...) 모두 거부 (파일 미생성)
+            Assert.AreEqual(OfficialProfileStoreStatus.InvalidRequest,
+                profileStore.TrySave(null, freshState, out _, out var nullFail));
+            Assert.AreEqual("PROFILE_EXPECTED_REQUIRED", nullFail.Code);
+            Assert.IsFalse(profileStore.HasProfile);
+
+            Assert.AreEqual(OfficialProfileStoreStatus.NotFound,
+                profileStore.TrySave(validNewJson, freshState, out _, out var notFoundFail));
+            Assert.AreEqual("PROFILE_NOT_FOUND", notFoundFail.Code);
+            Assert.IsFalse(profileStore.HasProfile);
+
+            // F06: 손상 파일 원문을 expectedJson으로 전달해도 덮어쓰기 거부 및 원문 보존
+            const string corrupted = "{broken-json-do-not-overwrite";
+            File.WriteAllText(profileStore.FilePath, corrupted);
+            Assert.AreEqual(OfficialProfileStoreStatus.Unreadable,
+                profileStore.TrySave(corrupted, freshState, out _, out var corruptFail));
+            Assert.AreEqual("PROFILE_EXISTING_INVALID", corruptFail.Code);
+            Assert.AreEqual(corrupted, File.ReadAllText(profileStore.FilePath));
+
+            // F06: v2 프로필 원문을 expectedJson으로 전달해도 덮어쓰기 거부 및 원문 보존
+            string v2Raw = validNewJson.Replace("\"SaveVersion\":3,", "\"SaveVersion\":2,");
+            File.WriteAllText(profileStore.FilePath, v2Raw);
+            Assert.AreEqual(OfficialProfileStoreStatus.UnsupportedVersion,
+                profileStore.TrySave(v2Raw, freshState, out _, out var v2Fail));
+            Assert.AreEqual("PROFILE_EXISTING_INVALID", v2Fail.Code);
+            Assert.AreEqual(v2Raw, File.ReadAllText(profileStore.FilePath));
+
+            // F06: 레거시 v1 MetaSave 원문을 expectedJson으로 전달해도 덮어쓰기 거부 및 원문 보존
+            string legacyV1 = MetaSaveJson.Write(MetaSaveDTO.New());
+            File.WriteAllText(profileStore.FilePath, legacyV1);
+            Assert.AreEqual(OfficialProfileStoreStatus.LegacyFormat,
+                profileStore.TrySave(legacyV1, freshState, out _, out var legacyFail));
+            Assert.AreEqual("PROFILE_EXISTING_INVALID", legacyFail.Code);
+            Assert.AreEqual(legacyV1, File.ReadAllText(profileStore.FilePath));
+        }
+
+        // ===== FIX-04 (CHECK-04 / F08): 메모리 Ledger와 디스크 정산 대상 일치 검증 =====
+
+        [Test]
+        public void Fix04_ConflictingMemoryLedger_IsRejected_AndLedgerAloneNeverSkipsDiskProfileCheck()
+        {
+            var profileStore = NewProfileStore();
+            var runStore = NewRunStore();
+            Assert.AreEqual(OfficialProfileStoreStatus.Ok, profileStore.TryCreateNew(out _, out _, out _));
+
+            PersistSettlementPendingRun(runStore, profileStore, "RUN-FIX04", "NEC", RunOutcome.Forfeit, 4, 18000L, 5, 0);
+            string profileBefore = File.ReadAllText(profileStore.FilePath);
+            string runBefore = File.ReadAllText(runStore.FilePath);
+
+            // 동일 RunId·동일 Outcome·동일 EndNodeId이지만 Performance가 다른 상충 Pending Ledger 생성
+            var fakeRun = ClassSelectionFlow.TryStartNewRun("RUN-FIX04", 48400L, "NEC", RunStartProfile.FromProfile(PlayerProfile.New())).Run;
+            CompleteNodes(fakeRun, 4);
+            SeedRunStats(fakeRun, 99999L, 12, 1); // 상충 실적
+            RunFlow.Forfeit(fakeRun);
+            Assert.AreEqual(RunEndStatus.Confirmed, RunEndFlow.TryConfirmEnd(fakeRun, fakeRun.RunId, out _));
+            var conflictingPendingLedger = new RunSettlementLedger();
+            Assert.AreEqual(RunSettlementStatus.Pending, RunSettlementFlow.TryBegin(conflictingPendingLedger, fakeRun, fakeRun.RunId, out _));
+
+            Assert.AreEqual(OfficialSettlementRecoveryStatus.SettlementConflict,
+                OfficialSettlementRecovery.TrySettlePendingFromFiles(runStore, profileStore, _official, out _, conflictingPendingLedger));
+            Assert.AreEqual(profileBefore, File.ReadAllText(profileStore.FilePath));
+            Assert.AreEqual(runBefore, File.ReadAllText(runStore.FilePath));
+
+            // 상충 Settled 영수증을 가진 외부 Ledger도 거부
+            var conflictingSettledLedger = new RunSettlementLedger();
+            Assert.AreEqual(RunSettlementStatus.Pending, RunSettlementFlow.TryBegin(conflictingSettledLedger, fakeRun, fakeRun.RunId, out var fakeTarget));
+            Assert.AreEqual(RunSettlementStatus.Settled, RunSettlementFlow.TryComplete(conflictingSettledLedger, PlayerProfile.New(), fakeTarget.Key, out _));
+            Assert.AreEqual(OfficialSettlementRecoveryStatus.SettlementConflict,
+                OfficialSettlementRecovery.TrySettlePendingFromFiles(runStore, profileStore, _official, out _, conflictingSettledLedger));
+            Assert.AreEqual(profileBefore, File.ReadAllText(profileStore.FilePath));
+            Assert.AreEqual(runBefore, File.ReadAllText(runStore.FilePath));
+
+            // 정상 디스크 복구는 그대로 성공하며 디스크 실적(18000ms, 5처치) 반영
+            Assert.AreEqual(OfficialSettlementRecoveryStatus.Settled,
+                OfficialSettlementRecovery.TrySettlePendingFromFiles(runStore, profileStore, _official, out var ok));
+            Assert.AreEqual(new RunSettlementPerformance(4, 18000L, 5, 0), ok.ProfileState.ForfeitPerformance);
+        }
+
+        // ===== FIX-05 (CHECK-05 / F09): 실제 EmergencyStop 발생 및 미확정 실적 제외 =====
+
+        private static void ForceRealEmergencyStopByBudget(BattleContext ctx)
+        {
+            int executed = 0;
+            Action<BattleContext> step = null;
+            step = c =>
+            {
+                executed++;
+                if (executed < 1001)
+                    c.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "imp048-emergency-budget", step));
+            };
+            ctx.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "imp048-emergency-budget", step));
+            ctx.Queue.Process();
+        }
+
+        [Test]
+        public void Fix05_RealBattleEmergencyStop_IsNotDefeat_ExcludesUnsettledKills_AndPreservesPriorCheckpoint()
+        {
+            var profileStore = NewProfileStore();
+            var runStore = NewRunStore();
+            Assert.AreEqual(OfficialProfileStoreStatus.Ok, profileStore.TryCreateNew(out _, out string initialProfileJson, out _));
+
+            var session = StartOfficialSession(runStore, profileStore, "RUN-FIX05-EMERG", "NEC", seed: 48500L);
+            // 전투 진입 전 확정 실적 기록 후 체크포인트에 반영되도록 1노드 완료
+            SeedRunStats(session.Run, 5000L, 2, 0);
+            Assert.IsTrue(RunProgression.TryConfirmNodeEffect(session.Run, session.Run.RunId, session.Run.CurrentNodeId, "Imp048:Pre", out _, out _, "Imp048"));
+            Assert.AreEqual(OfficialCheckpointStatus.Ok, session.TryCompleteNode(out _));
+            Assert.AreEqual(2, session.Run.Statistics.EnemyKillCount);
+
+            // 실제 전투 진입
+            Assert.AreEqual(OfficialCheckpointStatus.Ok, session.TryEnterBattle(out var battle));
+            // 전투 중 적 처치 후보 1건 발생(미정산 상태)
+            var firstEnemy = battle.Enemies.First(e => !e.IsDead);
+            battle.Queue.EnqueueMain(new DamageAction { Source = battle.Player, Target = firstEnemy, BaseDamage = 9999, IgnoreShield = true, IgnoreDefense = true });
+            battle.Queue.Process();
+            Assert.GreaterOrEqual(battle.PendingRunKills.Count, 1, "전투 중 미정산 처치 후보 발생");
+
+            // 실제 QueueProcessor 실행 예산 초과로 EmergencyStop 발생
+            ForceRealEmergencyStopByBudget(battle);
+            Assert.IsTrue(battle.Queue.EmergencyStopped, "실제 Queue EmergencyStopped=true");
+            Assert.AreEqual(BattleOutcome.EmergencyStopped, battle.EvaluateOutcome());
+            Assert.AreEqual(BattleOutcome.EmergencyStopped, battle.Outcome);
+
+            // 비상 중단 전투는 정상 종료/패배로 처리 불가
+            Assert.AreEqual(OfficialCheckpointStatus.ActionRejected, session.TryFinishBattle(battle, out _));
+            Assert.AreEqual("EmergencyStopped", session.LastActionStatus);
+            Assert.AreEqual(RunOutcome.InProgress, session.Run.Outcome);
+
+            // 직전 정상 체크포인트로 복귀 → 비상 중단 전투의 미확정 처치는 제외, 직전 확정 실적(2처치·5000ms) 보존
+            Assert.AreEqual(OfficialCheckpointStatus.Ok, session.TryReturnToCheckpoint());
+            Assert.AreEqual(RunOutcome.InProgress, session.Run.Outcome);
+            Assert.AreEqual(2, session.Run.Statistics.EnemyKillCount);
+            Assert.AreEqual(5000L, session.Run.Statistics.ActivePlayMilliseconds);
+
+            // 정산 영수증 생성 없음, 프로필 파일·누계 완전 불변
+            Assert.AreEqual(OfficialSettlementRecoveryStatus.RunNotEnded,
+                OfficialSettlementRecovery.TrySettlePendingFromFiles(runStore, profileStore, _official, out _));
+            Assert.AreEqual(initialProfileJson, File.ReadAllText(profileStore.FilePath));
+
+            // 새 Store에서 정상 체크포인트 복원 가능
+            var freshRunStore = NewRunStore();
+            Assert.AreEqual(OfficialCheckpointStatus.Ok,
+                OfficialRunCheckpointSession.TryResume(freshRunStore, _official, out var resumed, out _, out string err), err);
+            Assert.AreEqual(2, resumed.Run.Statistics.EnemyKillCount);
+            Assert.AreEqual(5000L, resumed.Run.Statistics.ActivePlayMilliseconds);
+        }
+
+        // ===== FIX-06 (CHECK-06 / F10): 실제 파일 기반 Outcome·EndNodeId·Performance 충돌 거부 =====
+
+        private string BuildSettlementPendingJsonInIsolatedStore(
+            string runId,
+            string classId,
+            RunOutcome desiredOutcome,
+            int completedNodesBeforeEnd,
+            long activeMs,
+            int enemyKills,
+            int bossKills)
+        {
+            string isoDir = Path.Combine(_tempRoot, "iso-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(isoDir);
+            var isoProf = new OfficialProfileFileStore(isoDir);
+            var isoRun = new OfficialRunCheckpointStore(isoDir);
+            Assert.AreEqual(OfficialProfileStoreStatus.Ok, isoProf.TryCreateNew(out _, out _, out _));
+            PersistSettlementPendingRun(isoRun, isoProf, runId, classId, desiredOutcome, completedNodesBeforeEnd, activeMs, enemyKills, bossKills);
+            return File.ReadAllText(isoRun.FilePath);
+        }
+
+        [Test]
+        public void Fix06_RealFileSettlementConflicts_Outcome_EndNodeId_Performance_AreRejectedWithoutMutation()
+        {
+            var profileStore = NewProfileStore();
+            var runStore = NewRunStore();
+            Assert.AreEqual(OfficialProfileStoreStatus.Ok, profileStore.TryCreateNew(out _, out _, out _));
+
+            // 1. RUN-FIX06 정상 정산 (Forfeit at F1-N2, 1노드, 4000ms, 1처치, 0보스)
+            PersistSettlementPendingRun(runStore, profileStore, "RUN-FIX06", "NEC", RunOutcome.Forfeit, 1, 4000L, 1, 0);
+            string validRunJson = File.ReadAllText(runStore.FilePath);
+            Assert.AreEqual(OfficialSettlementRecoveryStatus.Settled,
+                OfficialSettlementRecovery.TrySettlePendingFromFiles(runStore, profileStore, _official, out _));
+            string settledProfileJson = File.ReadAllText(profileStore.FilePath);
+
+            // 2. 동일 RunId + 다른 Outcome (Defeat vs Forfeit) 파일 배치 → SettlementConflict, 양 파일 불변
+            string conflictOutcomeRun = BuildSettlementPendingJsonInIsolatedStore("RUN-FIX06", "NEC", RunOutcome.Defeat, 1, 4000L, 1, 0);
+            File.WriteAllText(runStore.FilePath, conflictOutcomeRun);
+            Assert.AreEqual(OfficialSettlementRecoveryStatus.SettlementConflict,
+                OfficialSettlementRecovery.TrySettlePendingFromFiles(runStore, profileStore, _official, out _));
+            Assert.AreEqual(settledProfileJson, File.ReadAllText(profileStore.FilePath));
+            Assert.AreEqual(conflictOutcomeRun, File.ReadAllText(runStore.FilePath));
+
+            // 3. 동일 RunId + 동일 Outcome + 다른 EndNodeId (F1-N4 vs F1-N2) → SettlementConflict, 양 파일 불변
+            string conflictNodeRun = BuildSettlementPendingJsonInIsolatedStore("RUN-FIX06", "NEC", RunOutcome.Forfeit, 3, 4000L, 1, 0);
+            File.WriteAllText(runStore.FilePath, conflictNodeRun);
+            Assert.AreEqual(OfficialSettlementRecoveryStatus.SettlementConflict,
+                OfficialSettlementRecovery.TrySettlePendingFromFiles(runStore, profileStore, _official, out _));
+            Assert.AreEqual(settledProfileJson, File.ReadAllText(profileStore.FilePath));
+            Assert.AreEqual(conflictNodeRun, File.ReadAllText(runStore.FilePath));
+
+            // 4. 동일 RunId + 동일 Outcome + 동일 EndNodeId + 다른 Performance (99999ms vs 4000ms) → SettlementConflict, 양 파일 불변
+            string conflictPerfRun = BuildSettlementPendingJsonInIsolatedStore("RUN-FIX06", "NEC", RunOutcome.Forfeit, 1, 99999L, 1, 0);
+            File.WriteAllText(runStore.FilePath, conflictPerfRun);
+            Assert.AreEqual(OfficialSettlementRecoveryStatus.SettlementConflict,
+                OfficialSettlementRecovery.TrySettlePendingFromFiles(runStore, profileStore, _official, out _));
+            Assert.AreEqual(settledProfileJson, File.ReadAllText(profileStore.FilePath));
+            Assert.AreEqual(conflictPerfRun, File.ReadAllText(runStore.FilePath));
+
+            // 5. 정확한 동일 정산 파일 배치 시 정상 재사용 복구 가능 (실적·횟수 중복 증가 0)
+            File.WriteAllText(runStore.FilePath, validRunJson);
+            Assert.AreEqual(OfficialSettlementRecoveryStatus.Settled,
+                OfficialSettlementRecovery.TrySettlePendingFromFiles(runStore, profileStore, _official, out var recovered));
+            Assert.IsTrue(recovered.ReusedExistingProfileReceipt);
+            Assert.AreEqual(1, recovered.ProfileState.ForfeitCount);
+            Assert.AreEqual(new RunSettlementPerformance(1, 4000L, 1, 0), recovered.ProfileState.ForfeitPerformance);
+            Assert.IsFalse(runStore.HasCheckpoint);
         }
     }
 }
