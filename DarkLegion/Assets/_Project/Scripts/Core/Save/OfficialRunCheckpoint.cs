@@ -304,7 +304,32 @@ namespace DarkLegion.Core
         {
             if (!_blocked) return OfficialCheckpointStatus.NothingToRetry;
             // 캡처까지 끝난 같은 JSON을 다시 쓴다. 캡처 단계에서 멈췄으면 같은 런 상태를 다시 캡처할 뿐 흐름을 실행하지 않는다.
-            return _pendingJson != null ? Write(_pendingJson, _pendingPhase) : Commit(_pendingRequested);
+            if (_pendingJson == null) return Commit(_pendingRequested);
+            DiscardExternalMutation();
+            return Write(_pendingJson, _pendingPhase);
+        }
+
+        /// <summary>
+        /// 저장 실패 중 <see cref="Run"/>을 직접 바꾼 경우(세션 밖 흐름 호출) 그 변경은 확정 상태가 아니다.
+        /// 재시도 전에 메모리 상태를 저장 대기 중인 확정 JSON으로 되돌려, 다음 체크포인트에 섞여 저장되지 않게 한다 (CHECK-04).
+        /// </summary>
+        private void DiscardExternalMutation()
+        {
+            string current = null;
+            try
+            {
+                var dto = OfficialRunSave.Capture(Run);
+                dto.Phase = _pendingPhase;
+                current = OfficialRunSave.ToJson(dto);
+            }
+            catch (Exception ex) when (ex is FormatException || ex is InvalidOperationException || ex is ArgumentException) { }
+            if (string.Equals(current, _pendingJson, StringComparison.Ordinal)) return;
+            if (OfficialRunSave.TryFromJson(_pendingJson, out var pending, out _) && OfficialRunSave.TryRestore(pending, _official, out var confirmed, out _))
+            {
+                CloseActiveBattle();
+                Run = confirmed;
+                LastActionStatus = "ExternalMutationDiscarded";
+            }
         }
 
         /// <summary>저장이 끝난 현재 칸의 고정 전투 보상 후보. 저장 실패 중이면 공개하지 않는다.</summary>
@@ -388,6 +413,85 @@ namespace DarkLegion.Core
             return OfficialCheckpointStatus.Ok;
         }
 
+        /// <summary>현재 이벤트 칸의 확정된 강제 전투 정보로 특수 전투 진입을 요청한다.</summary>
+        public OfficialCheckpointStatus TryEnterSpecialEventBattle(out SpecialEventBattleStart start)
+        {
+            start = null;
+            var session = Run == null ? null : OfficialEventFlow.FindSession(Run, Run.CurrentNodeId);
+            if (session == null) return Gate() != OfficialCheckpointStatus.Ok ? Gate() : Reject("EventNotEntered");
+            return TryEnterSpecialEventBattle(new SpecialEventBattleRequest
+            {
+                RunId = Run.RunId,
+                NodeId = Run.CurrentNodeId,
+                Floor = Run.Floor,
+                EventId = session.EventId,
+                EncounterId = session.EncounterId,
+                BattleExecutionId = session.BattleExecutionId
+            }, out start);
+        }
+
+        /// <summary>
+        /// 끝난 특수 이벤트 전투를 이벤트 전용 경로로 처리한다 (`RD-12` §8, IMP-076).
+        /// 승리: <see cref="OfficialEventFlow.ApplySpecialBattleVictory(RunState, GameDataLoadResult, string, string, int?, bool, OfficialSpecialBattleResult, BattleContext)"/>로
+        /// 체크포인트에 고정된 후보에서 카드를 고르거나 건너뛰어 보상을 1회 확정(효과 ①)하고 저장한다. 카드 선택이 없으면 상태를 바꾸지 않고 후보만 돌려준다.
+        /// 확정이 거부되면 전투 정산도 되돌리고(진입 체크포인트) 진행을 허용하지 않는다. 패배: 종료를 확정하고 SettlementPending을 저장한다.
+        /// </summary>
+        public OfficialCheckpointStatus TryFinishSpecialEventBattle(BattleContext battle, int? cardIndex, bool skipCard, out OfficialEventResult result)
+        {
+            result = null;
+            var gate = Gate();
+            if (gate != OfficialCheckpointStatus.Ok) return gate;
+            if (battle == null || !ReferenceEquals(battle, ActiveBattle) || !OfficialEventFlow.IsSpecialBattleSession(Run, battle))
+                return OfficialCheckpointStatus.InvalidRequest;
+            if (battle.IsAbandoned || battle.Queue.EmergencyStopped || battle.Outcome == BattleOutcome.EmergencyStopped)
+                return Reject("EmergencyStopped");
+            if (battle.Outcome != BattleOutcome.Victory && battle.Outcome != BattleOutcome.Defeat) return Reject("BattleNotEnded");
+            var session = OfficialEventFlow.FindSession(Run, Run.CurrentNodeId);
+            if (session == null || session.SpecialCheckpoint == null) return Reject("NoSpecialCheckpoint");
+
+            if (battle.Outcome == BattleOutcome.Victory && !skipCard && !cardIndex.HasValue)
+            {
+                // 카드 선택 대기: 확정 전 상태라 저장하지 않는다. 후보는 진입 체크포인트에 고정된 목록이다.
+                result = new OfficialEventResult
+                {
+                    Ok = true,
+                    EventId = session.EventId,
+                    Generation = session.Generation,
+                    NeedsCardChoice = true,
+                    CardChoices = new List<string>(session.SpecialCheckpoint.VictoryCards),
+                    EncounterId = session.EncounterId,
+                    BattleExecutionId = session.BattleExecutionId
+                };
+                return Reject("CardChoiceRequired");
+            }
+
+            RunBattle.Finish(Run, battle);
+            if (battle.Outcome == BattleOutcome.Defeat)
+            {
+                ActiveBattle = null;
+                return Commit(null);
+            }
+            var applied = OfficialEventFlow.ApplySpecialBattleVictory(Run, _eventData, Run.RunId, Run.CurrentNodeId, cardIndex, skipCard,
+                new OfficialSpecialBattleResult
+                {
+                    RunId = Run.RunId,
+                    NodeId = Run.CurrentNodeId,
+                    EncounterId = session.EncounterId,
+                    ExecutionId = session.BattleExecutionId,
+                    Outcome = OfficialSpecialBattleOutcome.Victory
+                }, battle);
+            if (applied == null || !applied.Ok)
+            {
+                string reason = "SpecialRewardRejected:" + (applied?.Reason ?? "null");
+                TryReturnToCheckpoint();
+                return Reject(reason);
+            }
+            ActiveBattle = null;
+            var status = Commit(null);
+            if (status == OfficialCheckpointStatus.Ok) result = applied;
+            return status;
+        }
+
         /// <summary>
         /// 끝난 전투를 런에 정산하고 다음 체크포인트를 저장한다.
         /// 승리: 보상 후보를 고정하고 RewardPending 저장 뒤에 <paramref name="offer"/>를 돌려준다. 5층 최종 보스 승리는 보상 없이 효과 ①만 남는다.
@@ -402,15 +506,20 @@ namespace DarkLegion.Core
             if (battle.IsAbandoned || battle.Queue.EmergencyStopped || battle.Outcome == BattleOutcome.EmergencyStopped)
                 return Reject("EmergencyStopped");
             if (battle.Outcome != BattleOutcome.Victory && battle.Outcome != BattleOutcome.Defeat) return Reject("BattleNotEnded");
+            // 특수 이벤트 전투는 일반 전투 보상 경로를 쓰지 않는다 (`RD-12` §8): TryFinishSpecialEventBattle
+            if (OfficialEventFlow.IsSpecialBattleSession(Run, battle)) return Reject("SpecialEventBattle");
 
             var kind = CurrentKind();
             RunBattle.Finish(Run, battle);
             ActiveBattle = null;
             FixedBattleReward generated = null;
-            if (Run.Outcome == RunOutcome.InProgress && battle.Outcome == BattleOutcome.Victory && !Run.HasConfirmedNodeEffect(Run.CurrentNodeId))
+            if (Run.Outcome == RunOutcome.InProgress && battle.Outcome == BattleOutcome.Victory && !Run.HasConfirmedNodeEffect(Run.CurrentNodeId)
+                && !BattleRewards.TryGenerateOrGetFromSettledBattle(Run, battle, RewardKindOf(kind), _official.RewardCards, _official.Relics, out generated, out var rs))
             {
-                if (!BattleRewards.TryGenerateOrGetFromSettledBattle(Run, battle, RewardKindOf(kind), _official.RewardCards, _official.Relics, out generated, out var rs))
-                    LastActionStatus = rs.ToString(); // 확정한 전투 정산은 그대로 저장한다
+                // 보상 생성이 거부되면 승리를 정상 종료로 처리하지 않는다: 진입 체크포인트로 되돌리고 진행을 허용하지 않는다
+                string reason = "RewardRejected:" + rs;
+                TryReturnToCheckpoint();
+                return Reject(reason);
             }
             var status = Commit(generated != null ? OfficialRunSavePhase.RewardPending : (OfficialRunSavePhase?)null);
             if (status == OfficialCheckpointStatus.Ok) offer = generated;

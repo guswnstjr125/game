@@ -42,9 +42,13 @@ namespace DarkLegion.Tests.EditMode
                 _physical.Move(source, destination);
             }
 
+            public int ReplaceCalls;
+            public int FailReplaceAtCall = -1;
+
             public void Replace(string source, string destination)
             {
-                if (FailReplace) throw new IOException("injected replace failure");
+                ReplaceCalls++;
+                if (FailReplace || ReplaceCalls == FailReplaceAtCall) throw new IOException("injected replace failure");
                 _physical.Replace(source, destination);
             }
         }
@@ -787,41 +791,231 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void J04_ForcedEventBattlePending_IsABattleEntryCheckpoint_AndKeepsTheConfirmedChoice()
         {
-            var legacyEncounters = GameDataLoader.Load(StageOneBattleSim.Data()); // SpecialEventBattle의 편성 원본 (`RD-18` §5, IMP-076)
             var store = new OfficialRunCheckpointStore(NewDir());
-            Assert.AreEqual(OfficialCheckpointStatus.Ok, OfficialRunCheckpointSession.TryStartNew(store, _official, "RUN-047-J4", 47003L, "NEC", Profile(), out var s, legacyEncounters));
-            PlayUntil(s, x => KindOf(x) == NodeKind.Event);
-            string node = s.Run.CurrentNodeId;
-            s.Run.NodeEventIds[node] = SpecialEventBattle.SoulPrisonEventId;
-            Ok(s.TryEnterEvent(out _), s, "enter");
-            Ok(s.TrySelectEvent(new OfficialEventRequest { RunId = s.Run.RunId, NodeId = node, Option = 1 }, out var chosen), s, "soul prison option 1");
-            Assert.IsTrue(chosen.NeedsSpecialBattle);
+            var s = SoulPrisonBattlePending(store, out string node, out var chosen);
             Assert.AreEqual(OfficialRunSavePhase.BattleEntry, s.Phase, "강제 이벤트 전투 대기는 전투 진입 체크포인트");
 
-            Assert.AreEqual(OfficialCheckpointStatus.Ok, OfficialRunCheckpointSession.TryResume(store, _official, out var resumed, out _, out string error, legacyEncounters), error);
+            var resumed = Resume(store);
             Assert.AreEqual(OfficialRunSavePhase.BattleEntry, resumed.Phase);
             Assert.IsTrue(resumed.Run.HasPendingForcedBattle(node), "강제 전투 대기 보존");
+            var restored = OfficialEventFlow.FindSession(resumed.Run, node);
+            Assert.AreEqual((chosen.EncounterId, chosen.BattleExecutionId), (restored.EncounterId, restored.BattleExecutionId));
+            CollectionAssert.AreEqual(OfficialEventFlow.FindSession(s.Run, node).VictoryCards, restored.VictoryCards, "확정 승리 후보 보존");
             Assert.AreEqual(OfficialCheckpointStatus.ActionRejected,
                 resumed.TrySelectEvent(new OfficialEventRequest { RunId = resumed.Run.RunId, NodeId = node, Option = 1 }, out _), "확정한 선택을 다시 적용하지 않는다");
             Assert.AreEqual(OfficialCheckpointStatus.ActionRejected, resumed.TryCompleteNode(out _), "전투 전 노드 완료 없음");
+            Assert.AreEqual(OfficialCheckpointStatus.ActionRejected, resumed.TryEnterBattle(out _), "이벤트 칸은 일반 전투 진입이 아니다");
             AssertResumeIdentity(store);
+        }
 
-            // 특수 전투 진입은 진입 체크포인트를 이 세션의 저장으로 확보한다. 진입이 실패하면 확정 상태를 바꾸지 않는다
+        /// <summary>공식 카탈로그만으로 영혼 감옥 선택 1을 확정해 특수 전투 대기(BattleEntry)에 둔다 (F01).</summary>
+        private OfficialRunCheckpointSession SoulPrisonBattlePending(OfficialRunCheckpointStore store, out string node, out OfficialEventResult chosen)
+        {
+            var s = Start(store, seed: 47003L);
+            PlayUntil(s, x => KindOf(x) == NodeKind.Event);
+            node = s.Run.CurrentNodeId;
+            s.Run.NodeEventIds[node] = SpecialEventBattle.SoulPrisonEventId; // 이 칸의 이벤트 추첨 결과 고정 (공개 전)
+            Ok(s.TryEnterEvent(out _), s, "enter soul prison");
+            Ok(s.TrySelectEvent(new OfficialEventRequest { RunId = s.Run.RunId, NodeId = node, Option = 1 }, out chosen), s, "soul prison option 1 (공식 카탈로그만)");
+            Assert.IsTrue(chosen.NeedsSpecialBattle, "이 시드의 분기는 특수 전투");
+            Assert.AreEqual(SpecialEventBattle.EncounterIdFor(s.Run.Floor), chosen.EncounterId, "공식 편성 ID");
+            return s;
+        }
+
+        private string[] EnemySignature(BattleContext b) =>
+            b.Enemies.Select(e => e.DataId + ":" + e.CurrentHP + ":" + e.MaxHP).ToArray();
+
+        [Test]
+        public void K01_OfficialSoulPrisonBattle_StartsFromFile_AndRestartsWithANewSessionOnly()
+        {
+            var store = new OfficialRunCheckpointStore(NewDir());
+            SoulPrisonBattlePending(store, out string node, out var chosen);
+            var s = Resume(store);
+            string rngBefore = RngJson(s.Run);
+
+            Assert.AreEqual(OfficialCheckpointStatus.Ok, s.TryEnterSpecialEventBattle(out var first), s.LastActionStatus + " " + s.LastSaveFailure?.Code);
+            Assert.IsNotNull(first?.Battle, "실제 특수 전투 초기화");
+            Assert.AreSame(first.Battle, s.ActiveBattle);
+            Assert.AreEqual(OfficialRunSavePhase.BattleEntry, s.Phase);
+            Assert.AreEqual(chosen.BattleExecutionId, first.BattleExecutionId);
+            // 공식 편성·공식 카드
+            var encounter = _official.Combat.Encounters.Single(e => e.Id == SpecialEventBattle.EncounterIdFor(s.Run.Floor));
+            CollectionAssert.IsSubsetOf(first.Battle.Enemies.Select(e => e.DataId).Distinct().ToArray(), encounter.EnemyIds.Concat(encounter.QueueEnemyIds).ToArray(), "공식 편성의 적");
+            Assert.IsTrue(s.Run.Deck.All(c => _official.Cards.Get(c.CardId) != null), "공식 카드 정의");
+            Assert.AreEqual(rngBefore, RngJson(s.Run), "진입은 런 난수를 쓰지 않는다 (시드는 노드 시드)");
+            string firstSession = first.AttemptSessionId.ToString();
+            string[] enemies = EnemySignature(first.Battle);
             string entry = FileText(store);
-            var status = resumed.TryEnterSpecialEventBattle(new SpecialEventBattleRequest
+            StringAssert.DoesNotContain(firstSession, entry, "세션 ID 미저장");
+
+            // 비상 중단 → 체크포인트 → 재진입: 새 세션, 같은 실행 ID·편성·후보
+            KillAll(first.Battle, "Imp047K01:first"); // 이전 세션이 승리로 끝났어도 결과로 인정하지 않는다 (F08)
+            Ok(s.TryReturnToCheckpoint(), s, "emergency return");
+            Assert.AreEqual(OfficialCheckpointStatus.InvalidRequest, s.TryFinishSpecialEventBattle(first.Battle, 0, false, out _), "중단된 이전 세션 결과 거부");
+            Assert.AreEqual(OfficialCheckpointStatus.InvalidRequest, s.TryFinishBattle(first.Battle, out _));
+
+            var again = Resume(store);
+            Ok(again.TryEnterSpecialEventBattle(out var second), again, "restart from file");
+            Assert.AreNotEqual(firstSession, second.AttemptSessionId.ToString(), "새 전투 세션 ID");
+            Assert.Greater(second.AttemptSessionId.SessionSequence, first.AttemptSessionId.SessionSequence);
+            Assert.AreEqual(first.BattleExecutionId, second.BattleExecutionId, "같은 특수 전투 실행 ID");
+            Assert.AreEqual(first.Checkpoint.BattleSeed, second.Checkpoint.BattleSeed, "같은 시드");
+            CollectionAssert.AreEqual(first.Checkpoint.VictoryCards.ToArray(), second.Checkpoint.VictoryCards.ToArray(), "같은 확정 후보");
+            CollectionAssert.AreEqual(enemies, EnemySignature(second.Battle), "같은 편성");
+            Assert.AreEqual(rngBefore, RngJson(again.Run), "후보 재추첨·추가 난수 없음");
+        }
+
+        [Test]
+        public void K02_OfficialSoulPrisonVictory_ConfirmsTheEventRewardOnce_ThenCompletesTheNode()
+        {
+            var store = new OfficialRunCheckpointStore(NewDir());
+            SoulPrisonBattlePending(store, out string node, out _);
+            var s = Resume(store);
+            Ok(s.TryEnterSpecialEventBattle(out var start), s, "enter");
+            KillAll(start.Battle, "Imp047K02");
+            string entry = FileText(store);
+            (int gold, int deck) before = (s.Run.Gold, s.Run.Deck.Count);
+
+            Assert.AreEqual(OfficialCheckpointStatus.ActionRejected, s.TryFinishBattle(start.Battle, out _), "특수 전투에 일반 전투 보상 경로 없음");
+            Assert.AreEqual("SpecialEventBattle", s.LastActionStatus);
+            Assert.AreEqual(OfficialCheckpointStatus.ActionRejected, s.TryFinishSpecialEventBattle(start.Battle, null, false, out var waiting));
+            Assert.IsTrue(waiting.NeedsCardChoice);
+            CollectionAssert.AreEqual(start.Checkpoint.VictoryCards.ToArray(), waiting.CardChoices.ToArray(), "체크포인트 고정 후보");
+            Assert.AreEqual(entry, FileText(store), "카드 선택 대기는 저장하지 않는다");
+            Assert.AreEqual(before, (s.Run.Gold, s.Run.Deck.Count));
+
+            Ok(s.TryFinishSpecialEventBattle(start.Battle, 0, false, out var applied), s, "victory reward");
+            Assert.IsTrue(applied.Ok);
+            int gold = BattleRewardEconomy.GoldFor(BattleRewardKind.SpecialEventBattle, s.Run.Floor);
+            Assert.AreEqual((before.gold + gold, before.deck + 1), (s.Run.Gold, s.Run.Deck.Count), "특수 전투 보상 1회 (전용 경제)");
+            Assert.AreEqual(start.Checkpoint.VictoryCards[0], s.Run.Deck.Last().CardId);
+            Assert.IsTrue(s.Run.HasConfirmedNodeEffect(node), "효과 ①");
+            Assert.IsFalse(s.Run.IsNodeCompleted(node), "② 분리");
+            Assert.IsTrue(s.Run.TryGetFixedBattleReward(node, out var reward) && reward.IsSpecialEventReward && reward.Confirmed, "이벤트 보상 한 경로");
+            Assert.IsTrue(s.Run.HasConfirmedBattleExecution(start.AttemptSessionId.ToString()), "전투 실행 완료 키");
+
+            // 보상 확정 후 복원: 재지급·재진입 없음, ②만 남는다
+            var r = Resume(store);
+            Assert.AreEqual((before.gold + gold, before.deck + 1, s.Run.CurrentHp), (r.Run.Gold, r.Run.Deck.Count, r.Run.CurrentHp));
+            Assert.IsTrue(r.Run.HasConfirmedBattleExecution(start.AttemptSessionId.ToString()));
+            Assert.IsFalse(r.Run.HasPendingForcedBattle(node));
+            Assert.AreEqual(OfficialCheckpointStatus.ActionRejected, r.TryEnterSpecialEventBattle(out _), "확정 뒤 재진입 없음");
+            Assert.AreEqual(OfficialCheckpointStatus.ActionRejected,
+                r.TrySelectEvent(new OfficialEventRequest { RunId = r.Run.RunId, NodeId = node, Option = 1 }, out _));
+            Assert.AreEqual((before.gold + gold, before.deck + 1), (r.Run.Gold, r.Run.Deck.Count));
+            Ok(r.TryCompleteNode(out _), r, "complete ②");
+            Assert.AreEqual(OfficialRunSavePhase.Map, r.Phase);
+            Assert.AreEqual(node, RunState.NodeId(r.Run.Floor, r.Run.Node - 1));
+            AssertResumeIdentity(store);
+        }
+
+        [Test]
+        public void K03_SameSpecialCheckpointSameInput_ReproducesTheSameResult()
+        {
+            var store = new OfficialRunCheckpointStore(NewDir());
+            SoulPrisonBattlePending(store, out _, out _);
+            string pending = FileText(store);
+
+            string Play()
             {
-                RunId = resumed.Run.RunId, NodeId = node, Floor = resumed.Run.Floor, EventId = SpecialEventBattle.SoulPrisonEventId,
-                EncounterId = chosen.EncounterId, BattleExecutionId = chosen.BattleExecutionId
-            }, out var start);
-            TestContext.WriteLine("special battle start: " + status + " " + resumed.LastActionStatus);
-            if (status == OfficialCheckpointStatus.Ok)
-                Assert.AreEqual(OfficialRunSavePhase.BattleEntry, resumed.Phase);
-            else
-            {
-                Assert.IsNull(start);
-                Assert.IsTrue(resumed.Run.HasPendingForcedBattle(node));
-                Assert.AreEqual(OfficialRunSave.FromJson(entry).RngState.ToJson(), RngJson(resumed.Run), "실패한 진입은 난수를 쓰지 않는다");
+                var dir = NewDir();
+                Directory.CreateDirectory(dir);
+                File.WriteAllText(Path.Combine(dir, OfficialRunCheckpointStore.FileName), pending);
+                var copy = new OfficialRunCheckpointStore(dir);
+                var r = Resume(copy);
+                Ok(r.TryEnterSpecialEventBattle(out var start), r, "enter copy");
+                KillAll(start.Battle, "Imp047K03");
+                Ok(r.TryFinishSpecialEventBattle(start.Battle, 1, false, out _), r, "finish copy");
+                return FileText(copy);
             }
+            Assert.AreEqual(Play(), Play(), "같은 특수 전투 체크포인트·같은 입력 → 같은 결과");
+        }
+
+        [Test]
+        public void K04_OfficialSoulPrisonDefeat_IsSettlementPending_AndEmergencyStopIsNotDefeat()
+        {
+            var store = new OfficialRunCheckpointStore(NewDir());
+            SoulPrisonBattlePending(store, out string node, out _);
+            var s = Resume(store);
+            Ok(s.TryEnterSpecialEventBattle(out var start), s, "enter");
+            Ok(s.TryReturnToCheckpoint(), s, "emergency");
+            Assert.AreEqual(RunOutcome.InProgress, s.Run.Outcome, "비상 중단은 패배가 아니다");
+            Ok(s.TryEnterSpecialEventBattle(out start), s, "re-enter");
+            Lethal(start.Battle);
+            Assert.AreEqual(BattleOutcome.Defeat, start.Battle.Outcome);
+            Ok(s.TryFinishSpecialEventBattle(start.Battle, null, false, out _), s, "defeat");
+            Assert.AreEqual(OfficialCheckpointStatus.SettlementPending, OfficialRunCheckpointSession.TryResume(store, _official, out _, out var settled, out _));
+            Assert.AreEqual((RunOutcome.Defeat, RunDefeatCause.PlayerHpZero, node), (settled.Settlement.Outcome, settled.Settlement.DefeatCause, settled.Settlement.EndNodeId));
+            Assert.IsFalse(settled.FixedBattleRewards.Any(r => r.NodeId == node), "패배에는 보상 없음");
+        }
+
+        [Test]
+        public void K05_SpecialEntrySaveFailures_HideTheBattle_KeepTheOriginal_AndRetryWithoutRedrawing()
+        {
+            var files = new FaultFiles();
+            var store = new OfficialRunCheckpointStore(NewDir(), files);
+            SoulPrisonBattlePending(store, out string node, out _);
+            var s = Resume(store);
+            string pending = FileText(store);
+            string rng = RngJson(s.Run);
+            (int hp, int gold, int deck) cost = (s.Run.CurrentHp, s.Run.Gold, s.Run.Deck.Count);
+
+            // ① 첫 진입 체크포인트 확보 실패: 전투를 만들지 않는다
+            files.FailReplaceAtCall = files.ReplaceCalls + 1;
+            Assert.AreEqual(OfficialCheckpointStatus.SaveFailed, s.TryEnterSpecialEventBattle(out var hidden));
+            Assert.IsNull(hidden);
+            Assert.IsNull(s.ActiveBattle);
+            Assert.IsNull(OfficialEventFlow.FindSession(s.Run, node).ActiveSpecialBattle, "전투 미생성");
+            Assert.AreEqual(pending, FileText(store), "정상본 유지");
+            Assert.AreEqual(OfficialCheckpointStatus.SaveBlocked, s.TryEnterSpecialEventBattle(out _));
+            Ok(s.RetrySave(), s, "retry 1");
+
+            // ② 진입 뒤 저장 실패: 만든 세션을 닫고 공개하지 않는다. 재시도 뒤 재진입은 더 새 세션
+            files.FailReplaceAtCall = files.ReplaceCalls + 2;
+            Assert.AreEqual(OfficialCheckpointStatus.SaveFailed, s.TryEnterSpecialEventBattle(out hidden));
+            Assert.IsNull(hidden);
+            Assert.IsNull(s.ActiveBattle);
+            var closed = OfficialEventFlow.FindSession(s.Run, node).ActiveSpecialBattle;
+            Assert.IsNotNull(closed, "실패한 시도도 세션 번호를 썼다");
+            Assert.IsTrue(closed.IsSessionClosed, "실패한 시도의 세션은 닫힌다");
+            Ok(s.RetrySave(), s, "retry 2");
+            Ok(s.TryEnterSpecialEventBattle(out var start), s, "enter after retry");
+            Assert.Greater(start.AttemptSessionId.SessionSequence, closed.SessionId.SessionSequence, "닫힌 시도의 세션 ID를 재사용하지 않는다");
+
+            Assert.AreEqual(rng, RngJson(s.Run), "재시도는 선택·후보·난수를 다시 쓰지 않는다");
+            Assert.AreEqual(cost, (s.Run.CurrentHp, s.Run.Gold, s.Run.Deck.Count), "확정 비용 보존");
+            var resumed = Resume(store);
+            Assert.IsTrue(resumed.Run.HasPendingForcedBattle(node));
+            Assert.AreEqual(cost, (resumed.Run.CurrentHp, resumed.Run.Gold, resumed.Run.Deck.Count));
+        }
+
+        [Test]
+        public void K06_DirectRunMutationWhileSaveIsBlocked_IsDiscardedBeforeTheRetry()
+        {
+            var files = new FaultFiles();
+            var store = new OfficialRunCheckpointStore(NewDir(), files);
+            var s = Start(store, seed: 47002L);
+            PlayUntil(s, x => KindOf(x) == NodeKind.Shop);
+            Ok(s.TryEnterShop(out var visit), s, "enter shop");
+            var buy = visit.Offers.Where(o => !o.Sold && o.Price <= s.Run.Gold).OrderBy(o => o.Price).First();
+            files.FailReplace = true;
+            Assert.AreEqual(OfficialCheckpointStatus.SaveFailed, s.TryBuyShopOffer(buy.OfferId, out _));
+            int confirmedGold = s.Run.Gold;
+
+            // 세션 밖에서 공식 흐름을 직접 호출해도 (저장 실패 중 진행) 그 변경은 확정되지 않는다
+            Assert.IsTrue(s.Run.TryGetOfficialShopVisit(s.Run.CurrentNodeId, out var live));
+            Assert.IsTrue(OfficialShopFlow.TryLeaveShop(s.Run, s.Run.RunId, s.Run.CurrentNodeId, live.VisitId, out _), "가변 RunState 직접 호출");
+            s.Run.Gold += 999;
+            Assert.AreEqual(OfficialCheckpointStatus.SaveBlocked, s.TryCompleteNode(out _), "세션 경로는 계속 차단");
+
+            files.FailReplace = false;
+            Ok(s.RetrySave(), s, "retry");
+            Assert.AreEqual("ExternalMutationDiscarded", s.LastActionStatus);
+            Assert.AreEqual(confirmedGold, s.Run.Gold, "확정 상태로 되돌림");
+            Assert.IsTrue(s.Run.TryGetOfficialShopVisit(s.Run.CurrentNodeId, out var reopened) && !reopened.Closed, "직접 호출한 퇴장은 확정되지 않음");
+            Ok(s.TryLeaveShop(), s, "leave via session");
+            var resumed = Resume(store);
+            Assert.AreEqual(confirmedGold, resumed.Run.Gold, "외부 변경은 파일에 섞이지 않는다");
         }
 
         [Test]
