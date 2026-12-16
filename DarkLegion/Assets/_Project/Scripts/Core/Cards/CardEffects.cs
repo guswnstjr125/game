@@ -472,8 +472,12 @@ namespace DarkLegion.Core
 
         public static CardHandler For(string cardId) => cardId != null && Handlers.TryGetValue(cardId, out var h) ? h : null;
 
-        /// <summary>정의의 카드 동작. 공식 Composite 카드(IMP-082)는 정의가 가진 동작, 그 밖은 ID별 기존 동작.</summary>
-        public static CardHandler For(CardDefinition def) => def?.OfficialComposite?.Handler ?? For(def?.Id);
+        /// <summary>
+        /// 정의의 카드 동작. 공식 카드(IMP-088)·공식 Composite 카드(IMP-082)는 정의가 가진 동작이며 레거시로 대체하지 않는다.
+        /// 그 밖은 ID별 기존 동작.
+        /// </summary>
+        public static CardHandler For(CardDefinition def) =>
+            def?.Official != null ? def.Official.Handler : def?.OfficialComposite?.Handler ?? For(def?.Id);
 
         internal static bool CanExecuteNormally(BattleContext ctx, RuntimeUnit target, int baseThreshold, int bonus = 0)
         {
@@ -556,6 +560,12 @@ namespace DarkLegion.Core
         {
             var def = c.Cards?.Get(card.CardId);
             if (def == null || def.Type != CardType.Curse) return;
+            // 공식 저주(IMP-088): 공식 행의 OnDraw 계약만 쓴다. 레거시 Value1 해석은 레거시 정의에만 남긴다.
+            if (def.Official != null)
+            {
+                OfficialCardRuntime.OnDrawn(c, card, def.Official);
+                return;
+            }
             int value = (int)def.Param("Value1", false);
             switch (card.CardId)
             {

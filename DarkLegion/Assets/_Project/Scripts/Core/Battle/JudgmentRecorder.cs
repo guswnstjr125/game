@@ -33,6 +33,15 @@ namespace DarkLegion.Core
         public int? CurrentCauseSequence => _causeStack.Count > 0 ? (int?)_causeStack.Peek() : null;
         internal bool ContainsEventInActiveJu(int sequence) => HasActiveJu && _activeJuEventRoots.ContainsKey(sequence);
 
+        /// <summary>활성 JU의 사건 조회 (읽기 전용, IMP-088 사망 원인 판정). 없거나 JU 밖이면 null.</summary>
+        internal BattleEventRecord FindActiveEvent(int sequence)
+        {
+            if (!HasActiveJu) return null;
+            foreach (var e in _activeJuEvents)
+                if (e.Sequence == sequence) return e;
+            return null;
+        }
+
         /// <summary>가장 최근 수신부 전달 실패 예외(격리 기록, 무음 은폐 금지).</summary>
         public Exception LastSinkException { get; private set; }
 

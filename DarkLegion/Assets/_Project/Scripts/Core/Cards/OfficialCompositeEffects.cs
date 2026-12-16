@@ -489,9 +489,13 @@ namespace DarkLegion.Core
         // ---------- F8 (CORE-03·04·05, FIX-05·06) ----------
 
         /// <summary>예약되지 않은 첫 빈 슬롯마다 1기씩 생성을 시도한다. 빈 슬롯 0은 생성 0 결과다.</summary>
-        private static void CreateTokensFirstEmpty(BattleContext ctx, OfficialCompositeEffect effect, OfficialTokenDefinition token)
+        private static void CreateTokensFirstEmpty(BattleContext ctx, OfficialCompositeEffect effect, OfficialTokenDefinition token) =>
+            CreateTokensFirstEmpty(ctx, effect.EffectId, token, effect.TokenAmount, effect.OnCreatedShield);
+
+        /// <summary>F8 FirstEmpty 생성 경로 공용 (IMP-088 단일 `CreateToken`도 같은 경로를 쓴다, `onCreatedShield` 0이면 Shield 없음).</summary>
+        internal static void CreateTokensFirstEmpty(BattleContext ctx, string effectId, OfficialTokenDefinition token, int amount, int onCreatedShield)
         {
-            var result = ctx.BeginOfficialTokenCreation(effect.EffectId, token.Id, effect.TokenAmount);
+            var result = ctx.BeginOfficialTokenCreation(effectId, token.Id, amount);
             int? cause = ctx.Events.CurrentCauseSequence;
             int scheduled = 0;
             bool recorded = false;
@@ -501,14 +505,14 @@ namespace DarkLegion.Core
                 recorded = true;
                 RecordTokensCreated(ctx, cause, result);
             }
-            while (scheduled < effect.TokenAmount && ctx.Field.AutoAllySlot().HasValue)
+            while (scheduled < amount && ctx.Field.AutoAllySlot().HasValue)
             {
                 var unit = token.Create(ctx);
                 if (ctx.Field.TrySummonAlly(unit, null, ctx, id =>
                 {
                     result.Add(id);
                     if (result.Created == scheduled) Finish();
-                    ApplyCreatedShield(ctx, unit, effect);
+                    ApplyCreatedShield(ctx, unit, onCreatedShield);
                 }) != SummonResult.Placed)
                     break;
                 scheduled++;
@@ -560,7 +564,7 @@ namespace DarkLegion.Core
                 {
                     result.Add(id);
                     RecordTokensCreated(ctx, cause, result);
-                    ApplyCreatedShield(ctx, unit, effect);
+                    ApplyCreatedShield(ctx, unit, effect.OnCreatedShield);
                 }
             }.Execute(ctx);
         }
@@ -581,10 +585,10 @@ namespace DarkLegion.Core
         }
 
         /// <summary>onCreated Shield: 방금 실제로 배치된 그 개체에만, 개체당 1회 (상한 99는 상태 계약).</summary>
-        private static void ApplyCreatedShield(BattleContext ctx, RuntimeMonster unit, OfficialCompositeEffect effect)
+        private static void ApplyCreatedShield(BattleContext ctx, RuntimeMonster unit, int shield)
         {
-            if (effect.OnCreatedShield > 0 && ctx.IsValidLiveUnit(unit, requireTargetable: false))
-                unit.Statuses.Apply(StatusType.Shield, effect.OnCreatedShield, ctx);
+            if (shield > 0 && ctx.IsValidLiveUnit(unit, requireTargetable: false))
+                unit.Statuses.Apply(StatusType.Shield, shield, ctx);
         }
 
         private static void RecordTokensCreated(BattleContext ctx, int? cause, OfficialTokenCreationResult result)

@@ -37,6 +37,8 @@ namespace DarkLegion.Core
         private int _lastLifetime;
         private BattleContext _journal; // 상태 변경 사건을 남길 전투
         private readonly List<TimedAttackBuff> _attackBuffs = new List<TimedAttackBuff>();
+        // 기간형 DEF 버프 (IMP-088 `DefAdd` RoundEnd, `RD-18` §6.10 D-1). ATK 버프와 같은 수명·동일 정의 규칙.
+        private readonly List<TimedAttackBuff> _defenseBuffs = new List<TimedAttackBuff>();
         // Burn·Poison 스택의 부여 측 기록 (IMP-033B A-02). 피해·수명·사건에는 쓰지 않는다.
         private readonly Dictionary<StatusType, DotAttributionLedger> _dotAttribution = new Dictionary<StatusType, DotAttributionLedger>();
         private StatusSource _pendingDotSource;
@@ -82,6 +84,38 @@ namespace DarkLegion.Core
                 foreach (var buff in _attackBuffs) sum += buff.Amount;
                 return sum;
             }
+        }
+
+        /// <summary>기간형 DEF 버프의 합.</summary>
+        public int TimedDefenseBonus
+        {
+            get
+            {
+                int sum = 0;
+                foreach (var buff in _defenseBuffs) sum += buff.Amount;
+                return sum;
+            }
+        }
+
+        /// <summary>같은 정의의 기간형 ATK 버프가 걸려 있는지 (`ActiveSameDefinition`). 조회만 한다.</summary>
+        internal bool HasTimedAttackBuff(string definitionId) => _attackBuffs.Exists(b => b.DefinitionId == definitionId);
+
+        /// <summary>같은 정의의 기간형 DEF 버프가 걸려 있는지 (`ActiveSameDefinition`). 조회만 한다.</summary>
+        internal bool HasTimedDefenseBuff(string definitionId) => _defenseBuffs.Exists(b => b.DefinitionId == definitionId);
+
+        /// <summary>기간형 DEF 버프. 같은 정의가 이미 걸려 있으면 거절한다 (중첩·갱신 없음).</summary>
+        internal bool AddTimedDefenseBuff(string definitionId, int amount, int rounds, BattleContext context)
+        {
+            if (_defenseBuffs.Exists(b => b.DefinitionId == definitionId)) return false;
+            _journal = context;
+            var buff = new TimedAttackBuff
+            {
+                DefinitionId = definitionId, Amount = amount, Rounds = rounds, Key = ++_lastLifetime,
+                SkipNextExpiry = context.State == BattleState.EnemyPhase || context.State == BattleState.TurnEnd
+            };
+            _defenseBuffs.Add(buff);
+            Notify($"DefBuff:{definitionId}#{buff.Key}", "Grant", amount, TimedDefenseBonus, false);
+            return true;
         }
 
         /// <summary>같은 정의가 이미 걸려 있으면 거절한다 (`RD-21` T21-09).</summary>
@@ -215,6 +249,16 @@ namespace DarkLegion.Core
                     Notify($"AtkBuff:{buff.DefinitionId}#{buff.Key}", "Expire", -buff.Amount, TimedAttackBonus, false);
                 }
             }
+            for (int i = _defenseBuffs.Count - 1; i >= 0; i--)
+            {
+                var buff = _defenseBuffs[i];
+                if (buff.SkipNextExpiry) buff.SkipNextExpiry = false;
+                else if (--buff.Rounds <= 0)
+                {
+                    _defenseBuffs.RemoveAt(i);
+                    Notify($"DefBuff:{buff.DefinitionId}#{buff.Key}", "Expire", -buff.Amount, TimedDefenseBonus, false);
+                }
+            }
             foreach (var type in Durations)
             {
                 if (_skipNextExpiry.Remove(type)) continue;
@@ -229,6 +273,7 @@ namespace DarkLegion.Core
             _skipNextExpiry.Clear();
             _lifetimes.Clear();
             _attackBuffs.Clear();
+            _defenseBuffs.Clear();
             _dotAttribution.Clear();
             _journal = null;
             _normalShield = 0;
