@@ -411,8 +411,10 @@ namespace DarkLegion.Core
                 string target = branches != null && branches.Count > 0 ? OfficialRows.Text(OfficialRows.Map(branches[0]), "target") : null;
                 switch (target)
                 {
-                    case "LockedEnemyMonsters":
                     case "SelectedDiscardCard":
+                        // `RD-18` §6.6 C1: 루트 한도 3필드가 없는 F7(`EFF.BEA.GK08` 예외)은 IMP-089 담당이다. 한도가 있는 F7은 IMP-082 그대로.
+                        return HasRootLimitField(effect) ? OfficialEffectRuntimeOwner.Imp082Composite : OfficialEffectRuntimeOwner.OtherWork;
+                    case "LockedEnemyMonsters":
                     case "AllySlots":
                     case "OtherLivingAllies":
                         return OfficialEffectRuntimeOwner.Imp082Composite;
@@ -426,6 +428,9 @@ namespace DarkLegion.Core
                 && Enum.IsDefined(typeof(OfficialEffectKind), parsed) && IsSingleShapeSupported(effect)
                 ? OfficialEffectRuntimeOwner.Imp088 : OfficialEffectRuntimeOwner.OtherWork;
         }
+
+        private static bool HasRootLimitField(DataRow effect) =>
+            effect.Has("limitScope") || effect.Has("limitCount") || effect.Has("successRule");
 
         private static bool IsSingleShapeSupported(DataRow effect)
         {

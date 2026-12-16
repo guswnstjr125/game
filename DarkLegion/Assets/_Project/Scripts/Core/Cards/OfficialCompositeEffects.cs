@@ -192,6 +192,13 @@ namespace DarkLegion.Core
             return new OfficialCompositeEffect(id, OfficialCompositeFamily.F7) { RoundLimit = OfficialRows.PositiveInt(row, t, "limitCount") };
         }
 
+        /// <summary>
+        /// 루트 한도가 없는 F7 회수 (`RD-18` §6.6 C1, `EFF.BEA.GK08` 전용). IMP-089가 같은 회수 경로(<see cref="OfficialCompositeRuntime.ExecuteRecall"/>)를
+        /// 쓰기 위한 정의다. 라운드 한도 0은 한도 없음이며, 기존 IMP-082 F7 카드의 한도는 바꾸지 않는다.
+        /// </summary>
+        internal static OfficialCompositeEffect RecallWithoutRootLimit(string effectId) =>
+            new OfficialCompositeEffect(effectId, OfficialCompositeFamily.F7) { RoundLimit = 0 };
+
         private static OfficialCompositeEffect ReadF8(string id, List<IReadOnlyDictionary<string, object>> branches, bool rootLimit,
             Func<string, string, DataRow> lookup)
         {
