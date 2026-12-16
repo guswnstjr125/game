@@ -193,8 +193,11 @@ namespace DarkLegion.Core
             return dealt;
         }
 
+        internal bool Applied { get; private set; }
+
         public override void Execute(BattleContext context)
         {
+            Applied = false;
             LastDealt = 0;
             LastCounterDealt = 0;
             if (Target == null || Target.IsDead || !Target.IsTargetable
@@ -260,6 +263,7 @@ namespace DarkLegion.Core
                 LastDealt = ApplyDamageToUnit(
                     context, Source, Target, d1,
                     IgnoreShield || SetHpToZero, IsStatusTick, DotType, IsEnemyAttack, AttributionCardId);
+                Applied = true;
                 OfficialRelicEffects.ConsumeAppliedDamageLimits(context);
                 bool targetWillDie = !targetWasConfirmedBefore && Target.CurrentHP <= 0;
 

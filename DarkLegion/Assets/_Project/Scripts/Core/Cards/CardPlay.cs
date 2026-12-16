@@ -405,6 +405,16 @@ namespace DarkLegion.Core
             {
                 if (!TargetOk(ctx, CardTarget.SelectedEnemy, play.Target)) return PlayResult.InvalidTarget;
             }
+            else if (preselection == OfficialTraitPreselection.HealableAlly || preselection == OfficialTraitPreselection.PoisonedAlly)
+            {
+                if (play.Target == null)
+                {
+                    if (ctx.Allies.Any(ally => OfficialMonsterTraitRuntime.IsSelectableAlly(ctx, ally, preselection)))
+                        return PlayResult.InvalidTarget;
+                }
+                else if (!OfficialMonsterTraitRuntime.IsSelectableAlly(ctx, play.Target as RuntimeMonster, preselection))
+                    return PlayResult.InvalidTarget;
+            }
             else if (preselection == OfficialTraitPreselection.OtherAlly)
             {
                 if (play.Target != null && !TargetOk(ctx, CardTarget.SelectedAlly, play.Target)) return PlayResult.InvalidTarget;

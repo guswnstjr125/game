@@ -376,7 +376,7 @@ namespace DarkLegion.Core
         }
     }
 
-    public enum TriggerEventKind { UnitDied, AllySummoned, AllyAttacked, EnemyAttackHit, EnemySpawned, AllyRevived, AllyFused, AllyEvolved }
+    public enum TriggerEventKind { UnitDied, AllySummoned, AllyAttacked, EnemyAttackHit, EnemySpawned, AllyRevived, AllyFused, AllyEvolved, AllyActualHealed }
 
     /// <summary>같은 사건에서의 등록 순서 분류 (`RD05-X07`): 처치 → 사망 → 그 밖.</summary>
     public enum TriggerEffectClass { Kill, Death, Other }

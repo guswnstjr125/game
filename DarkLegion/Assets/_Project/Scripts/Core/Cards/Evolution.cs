@@ -170,6 +170,7 @@ namespace DarkLegion.Core
             m.EvolutionStage = stageBefore + 1;
             m.EvolutionProgress = 0;
             m.HasEvolved = true;
+            OfficialMonsterTraitRuntime.OnEvolved(context, m, def);
             int? evolvedSeq = null;
             if (events.HasActiveJu)
                 evolvedSeq = events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary, BattleEventKind.Evolved,

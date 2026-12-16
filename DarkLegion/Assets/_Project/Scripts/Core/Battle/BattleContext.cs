@@ -1366,13 +1366,20 @@ namespace DarkLegion.Core
                 MetaPlayerHeal += actual;
                 MetaPlayerOverheal += overflow;
             }
+            int? healSequence = null;
             if (Events.HasActiveJu)
             {
                 int? cause = Events.CurrentCauseSequence;
-                Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary, BattleEventKind.Healed,
+                healSequence = Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary, BattleEventKind.Healed,
                     BattleEventSource.Heal, cause, targetEntityId: unit.EntityId, deltaValue: actual, afterValue: after,
                     detailCode: $"Requested={amount};Actual={actual};Overflow={overflow}" + (blocked ? ";CannotHeal" : "")
-                        + (string.IsNullOrEmpty(source) ? "" : ";Source=" + source));
+                        + (string.IsNullOrEmpty(source) ? "" : ";Source=" + source)).Sequence;
+            }
+            if (actual > 0 && unit is RuntimeMonster healedAlly && healedAlly.Team == TeamType.Player && !healedAlly.IsDead)
+            {
+                if (healSequence.HasValue) Events.PushCause(healSequence.Value);
+                try { Triggers.Dispatch(this, new TriggerEventInfo(TriggerEventKind.AllyActualHealed, healedAlly)); }
+                finally { if (healSequence.HasValue) Events.PopCause(healSequence.Value); }
             }
             return actual;
         }

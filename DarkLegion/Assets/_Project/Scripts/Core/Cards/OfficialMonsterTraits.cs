@@ -17,23 +17,26 @@ namespace DarkLegion.Core
         PlayerTurnStart,
         SacrificeSucceeded,
         OtherAllySacrificed,
-        FusionResultPlaced
+        FusionResultPlaced,
+        OtherAllyEvolved, OnSelfRevived, OtherAllyRevived, OnSummonOrSelfRevived, OtherAllyActualHealed
     }
 
     /// <summary>특성 효과 종류. 단일 kind 6종·Draw와 Composite 2형태(F14·F15)만 받는다.</summary>
-    public enum OfficialTraitKind { Shield, ApplyStatus, Damage, CreateToken, AllyAtkAdd, ExtraAttack, Draw, SummonDamageThenBurn, FusionResultBundle }
+    public enum OfficialTraitKind { Shield, ApplyStatus, Damage, CreateToken, AllyAtkAdd, ExtraAttack, Draw, SummonDamageThenBurn, FusionResultBundle, Heal, RemoveStatus, EvolutionOrRevivalBundle }
 
     public enum OfficialTraitScope
     {
         Self, EnemyOne, OtherAllyOne, DirectAttackTarget, DirectAttacker, AllOtherAllyMonsters, AllEnemyMonsters,
         EarliestAppearedEnemy, EarliestOtherLivingAlly, EarliestLivingEnemyMonster, FirstEmptyAllySlot, EmptyAllySlots,
-        PlayerHand, SummonedMonster, PreselectedEnemy, PlacedFusionResult
+        PlayerHand, SummonedMonster, PreselectedEnemy, PlacedFusionResult, EvolvedAlly, RevivedAlly,
+        EarliestOtherLivingActiveIncompleteAlly, OptionalSelectedOtherHealableAlly, OptionalSelectedOtherPoisonedAlly,
+        MostDamagedOtherHealableAllyTieByOrder, OtherLivingAllyMonsters, EarliestLivingEnemy
     }
 
     public enum OfficialTraitFilter { None, SurvivingTargetOnly, SurvivingSelfAndAttacker, AnyEnemyHasBurn, TokenOnly, OwnDirectAttackDamage, SkillDamageFormula, FixedShieldable }
 
     /// <summary>소환 사용 요청이 받는 사전 선택 (`RD-15` R3-B "소환 시 대상은 사전 입력으로 검증").</summary>
-    public enum OfficialTraitPreselection { None, Enemy, OtherAlly }
+    public enum OfficialTraitPreselection { None, Enemy, OtherAlly, HealableAlly, PoisonedAlly }
 
     /// <summary>
     /// IMP-091 인수 인터페이스 (RT90-AC-08): BEA·HOL 특성처럼 IMP-090 배정 밖의 효과를 같은 묶기 경로에 붙인다.
@@ -84,20 +87,46 @@ namespace DarkLegion.Core
         /// <summary>공식 행의 원래 `triggerEvent` (예: `AfterOtherAllyDied`).</summary>
         public string RawTrigger { get; }
 
+        internal string LimitShareKey { get; }
+        internal string CountKey => LimitShareKey ?? EffectId;
+
         internal bool HasLimit => RoundLimit > 0 || EntityCombatLimit > 0 || OriginalCardCombatLimit > 0;
 
         private OfficialMonsterTrait(string effectId, OfficialTraitTrigger trigger, OfficialTraitKind kind, OfficialTraitScope scope,
             OfficialTraitFilter filter, StatusType? status, int amount, int amountPerSacrifice, int roundLimit, int entityCombatLimit,
             int originalCardCombatLimit, OfficialTokenDefinition token, int followUpBurn, int bundleMaxHp, int bundleAtk, int bundleShield,
-            string rawTrigger)
+            string rawTrigger, string shareKey = null, string workId = OfficialMonsterTraits.WorkId)
         {
             EffectId = effectId; Trigger = trigger; Kind = kind; Scope = scope; Filter = filter; Status = status; Amount = amount;
             AmountPerSacrifice = amountPerSacrifice; RoundLimit = roundLimit; EntityCombatLimit = entityCombatLimit;
             OriginalCardCombatLimit = originalCardCombatLimit; Token = token; FollowUpBurn = followUpBurn;
             BundleMaxHp = bundleMaxHp; BundleAtk = bundleAtk; BundleShield = bundleShield; RawTrigger = rawTrigger;
-            WorkId = OfficialMonsterTraits.WorkId;
+            WorkId = workId;
+            LimitShareKey = shareKey;
             if (trigger == OfficialTraitTrigger.AfterDirectAttack)
                 AttackTrait = new OfficialAllyAttackTrait(effectId, status.Value, amount, roundLimit);
+        }
+
+        internal static OfficialMonsterTrait FromBeaHolRow(DataRow row)
+        {
+            const string table = SchemaTableNames.EffectDef;
+            string kind = row.Str("kind");
+            string trigger = row.Str("triggerEvent");
+            int Value(string field) => row.ContainsColumn(field) ? OfficialRows.PositiveInt(row, table, field) : 0;
+            var steps = kind == "Composite"
+                ? OfficialRows.List(new DataRow((IReadOnlyDictionary<string, object>)OfficialRows.List(row, "branches")[0]), "steps")
+                : null;
+            int BundleAmount(int step) => steps == null ? 0 :
+                OfficialRows.PositiveInt(new DataRow((IReadOnlyDictionary<string, object>)steps[step]), table, "amount");
+            string statusId = OfficialRows.OptionalString(row, "statusId");
+            StatusType? status = statusId == "STATUS_POISON" ? StatusType.Poison :
+                statusId == "STATUS_WEAK" ? (StatusType?)StatusType.Weak : null;
+            return new OfficialMonsterTrait(row.Str("id"), Enum.Parse<OfficialTraitTrigger>(trigger),
+                kind == "Composite" ? OfficialTraitKind.EvolutionOrRevivalBundle : Enum.Parse<OfficialTraitKind>(kind),
+                Enum.Parse<OfficialTraitScope>(row.Str("targetScope")), OfficialTraitFilter.None, status,
+                Value("amount"), 0, Value("limitCount"), Value("entityCombatLimit"), Value("originalCardCombatLimit"),
+                null, 0, 0, BundleAmount(0), BundleAmount(1), trigger, OfficialRows.OptionalString(row, "limitShareKey"),
+                OfficialBeaHolMonsterTraitFamily.Id);
         }
 
         private OfficialMonsterTrait(IOfficialMonsterTraitExtension extension, string workId)
@@ -336,6 +365,9 @@ namespace DarkLegion.Core
         public IReadOnlyList<OfficialMonsterTrait> CardFollowUps { get; }
         internal OfficialAllyAttackTrait AttackTrait { get; }
         internal OfficialTraitPreselection Preselection { get; }
+        /// <summary>Official RK04 eligibility: other-ally revival effects do not qualify.</summary>
+        public bool HasOwnOnReviveTrait => Traits.Any(trait => trait.Trigger == OfficialTraitTrigger.OnSelfRevived
+            || trait.Trigger == OfficialTraitTrigger.OnSummonOrSelfRevived);
 
         internal OfficialMonsterTraitBundle(string monsterId, IReadOnlyList<OfficialMonsterTrait> traits, IReadOnlyList<OfficialMonsterTrait> followUps)
         {
@@ -351,7 +383,10 @@ namespace DarkLegion.Core
             bool ally = all.Any(x => x.Scope == OfficialTraitScope.OtherAllyOne);
             if (enemy && ally)
                 throw new OfficialCombatDataException(SchemaTableNames.AllyMonsterDef, monsterId, "effectIds", "적·아군 사전 선택을 함께 받는 특성 묶음은 지원하지 않습니다");
-            Preselection = enemy ? OfficialTraitPreselection.Enemy : ally ? OfficialTraitPreselection.OtherAlly : OfficialTraitPreselection.None;
+            Preselection = enemy ? OfficialTraitPreselection.Enemy : ally ? OfficialTraitPreselection.OtherAlly :
+                all.Any(x => x.Scope == OfficialTraitScope.OptionalSelectedOtherHealableAlly) ? OfficialTraitPreselection.HealableAlly :
+                all.Any(x => x.Scope == OfficialTraitScope.OptionalSelectedOtherPoisonedAlly) ? OfficialTraitPreselection.PoisonedAlly :
+                OfficialTraitPreselection.None;
         }
 
         /// <summary>카드 수준 희생 후속 효과를 더한 새 묶음 (`CardDef` kind Monster, `effectIds` = `Sacrifice` 다음 후속).</summary>
@@ -418,8 +453,16 @@ namespace DarkLegion.Core
             if (lookup == null) throw new ArgumentNullException(nameof(lookup));
             string id = monster.Str("id");
             string kind = monster.Str("kind");
-            if (kind != "Normal" && kind != "Fusion")
-                throw new OfficialCombatDataException(t, id, "kind", "Normal·Fusion 몬스터만 묶습니다 (토큰은 OfficialTokenDefinition)");
+            if ((id.StartsWith("RD15_M_BEA_", StringComparison.Ordinal) || id.StartsWith("RD15_M_HOL_", StringComparison.Ordinal))
+                && families?.Any(family => family is OfficialBeaHolMonsterTraitFamily) == true)
+            {
+                var errors = new List<DataValidationError>();
+                MonsterTraitSchema.ValidateMonsterAttributes(id, monster, errors);
+                if (errors.Count > 0)
+                    throw new OfficialCombatDataException(t, id, "effectIds", errors[0].ToString());
+            }
+            if (kind != "Normal" && kind != "Fusion" && kind != "Evolution")
+                throw new OfficialCombatDataException(t, id, "kind", "Normal·Fusion·Evolution 몬스터만 묶습니다 (토큰은 OfficialTokenDefinition)");
             string single = OfficialRows.OptionalString(monster, "effectId");
             var many = OfficialRows.List(monster, "effectIds");
             if (single != null && many != null) throw new OfficialCombatDataException(t, id, "effectIds", "effectId와 effectIds를 함께 쓸 수 없습니다");
@@ -445,7 +488,15 @@ namespace DarkLegion.Core
                     var ext = family?.TryBind(row, lookup);
                     if (ext == null) continue;
                     if (ext.EffectId != effectId) throw new OfficialCombatDataException(t, id, "effectIds", "확장 특성 ID 불일치: " + effectId);
-                    extended = OfficialMonsterTrait.FromExtension(ext, family.WorkId);
+                    if (ext is OfficialBeaHolMonsterTraitFamily.Binding binding)
+                    {
+                        var code = effectId.Split('.');
+                        if (id != $"RD15_M_{code[2]}_{code[3]}" || monster.Str("classId") != "CLASS." + code[2]
+                            || kind != (code[3].StartsWith("EV", StringComparison.Ordinal) ? "Evolution" : "Normal"))
+                            throw new OfficialCombatDataException(t, id, "effectIds", "BEA·HOL 공식 특성 소유자 불일치");
+                        extended = binding.Trait;
+                    }
+                    else extended = OfficialMonsterTrait.FromExtension(ext, family.WorkId);
                     break;
                 }
                 traits.Add(extended ?? throw new OfficialCombatDataException(t, id, "effectIds", effectId + "은(는) 지원하지 않는 특성입니다"));
@@ -467,7 +518,7 @@ namespace DarkLegion.Core
     /// <summary>배치된 개체 1기의 특성 상태: 묶음·사전 선택·개체별 한도. 새 개체(재소환·부활·토큰)는 새 상태다.</summary>
     internal sealed class OfficialMonsterTraitState
     {
-        internal readonly OfficialMonsterTraitBundle Bundle;
+        internal OfficialMonsterTraitBundle Bundle;
         internal BattleEntityId? AttachedEntityId;
         internal RuntimeUnit PreselectedTarget;
         internal BattleEntityId? PreselectedTargetId;
@@ -525,8 +576,45 @@ namespace DarkLegion.Core
             if (monster == null || bundle == null) return;
             monster.OfficialTraitState = new OfficialMonsterTraitState(bundle);
             OfficialCardRuntime.DeclareMonsterTraits(monster, bundle.Traits.Select(x => x.EffectId));
-            if (bundle.AttackTrait != null) monster.OfficialAttackTrait = bundle.AttackTrait;
+            monster.OfficialAttackTrait = bundle.AttackTrait;
         }
+
+        internal static void OnEvolved(BattleContext ctx, RuntimeMonster monster, CardDefinition definition)
+        {
+            var next = definition.OfficialMonsterTraits;
+            var state = monster.OfficialTraitState;
+            if (state == null && next == null) return;
+            monster.OfficialDeclaredTraits.Clear();
+            monster.OfficialAttackTrait = null;
+            monster.OfficialTraitRound = 0;
+            monster.OfficialTraitRoundSuccesses = 0;
+            if (next == null)
+            {
+                monster.OfficialTraitState = null;
+                return;
+            }
+            if (state == null)
+            {
+                Prepare(monster, definition);
+            }
+            else
+            {
+                state.Bundle = next;
+                state.AttachedEntityId = null;
+                state.PreselectedTarget = null;
+                state.PreselectedTargetId = null;
+                OfficialCardRuntime.DeclareMonsterTraits(monster, next.Traits.Select(x => x.EffectId));
+                monster.OfficialAttackTrait = next.AttackTrait;
+            }
+            OnPlaced(ctx, monster);
+        }
+
+        internal static bool IsSelectableAlly(BattleContext ctx, RuntimeMonster ally, OfficialTraitPreselection selection) =>
+            IsLiveFieldAlly(ctx, ally) && ally.IsTargetable && (selection == OfficialTraitPreselection.HealableAlly
+                ? CanHeal(ally)
+                : ally.Statuses.Stacks(StatusType.Poison) > 0);
+
+        private static bool CanHeal(RuntimeMonster ally) => !ally.Flags.CannotHeal && ally.CurrentHP < ally.MaxHP.FinalValue;
 
         /// <summary>소환 사용 요청의 사전 선택을 개체에 고정한다 (실행 때 같은 개체인지 다시 확인, 재지정 없음).</summary>
         internal static void Preselect(RuntimeMonster monster, RuntimeUnit target) => Preselect(monster, target, target?.EntityId);
@@ -547,48 +635,112 @@ namespace DarkLegion.Core
             if (state == null || !m.EntityId.HasValue || state.AttachedEntityId.HasValue) return;
             state.AttachedEntityId = m.EntityId;
             foreach (var trait in state.Bundle.Traits)
+                Attach(ctx, m, trait);
+        }
+
+        internal static void Attach(BattleContext ctx, RuntimeMonster m, OfficialMonsterTrait trait)
+        {
+            if (trait.Extension != null)
             {
-                if (trait.Extension != null)
-                {
-                    trait.Extension.Attach(ctx, m);
-                    continue;
-                }
-                var captured = trait;
-                switch (trait.Trigger)
-                {
-                    case OfficialTraitTrigger.OnSummon:
-                        ctx.Triggers.Register(TriggerEventKind.AllySummoned, TriggerEffectClass.Other, m,
-                            (x, info) => ReferenceEquals(info.Subject, m) ? Action(x, m, captured, y => ResolveOnSummon(y, m, captured)) : null);
-                        break;
-                    case OfficialTraitTrigger.OnDeath:
-                        ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, m,
-                            (x, info) => Action(x, m, captured, y => ResolveOnDeath(y, m, captured), ownerMustLive: false));
-                        break;
-                    case OfficialTraitTrigger.OtherAllyDied:
-                        ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Other, m,
-                            (x, info) => IsOtherAlly(m, info.Subject) && (captured.Filter != OfficialTraitFilter.TokenOnly || ((RuntimeMonster)info.Subject).IsToken)
-                                ? Action(x, m, captured, y => ResolveSelf(y, m, captured)) : null);
-                        break;
-                    case OfficialTraitTrigger.OtherAllySacrificed:
-                        ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Other, m,
-                            (x, info) => info.IsSacrifice && IsOtherAlly(m, info.Subject) ? Action(x, m, captured, y => ResolveSacrificed(y, m, captured)) : null);
-                        break;
-                    case OfficialTraitTrigger.OnKill:
-                        ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Kill, m,
-                            (x, info) => IsOwnDirectAttackKill(x, m, info) ? Action(x, m, captured, y => GrantExtraAttack(y, m, captured)) : null);
-                        break;
-                    case OfficialTraitTrigger.FusionResultPlaced:
-                        ctx.Triggers.Register(TriggerEventKind.AllyFused, TriggerEffectClass.Other, m, (x, info) =>
-                        {
-                            if (!(info.Subject is RuntimeMonster result) || ReferenceEquals(result, m) || !result.IsFusionResult || !result.EntityId.HasValue) return null;
-                            var resultId = result.EntityId.Value;
-                            return Action(x, m, captured, y => ResolveFusionPlaced(y, m, captured, result, resultId));
-                        });
-                        break;
-                    // AfterDirectAttack(TK03 형태)·OnAttack·AfterDirectAttackReceived: DamageAction 직접 공격 B1 (OnDirectAttack).
-                    // PlayerTurnStart: TurnFlow (OnPlayerTurnStart). SacrificeSucceeded: 희생 카드 후속 단계 (OnSacrificeSucceeded).
-                }
+                trait.Extension.Attach(ctx, m);
+                return;
             }
+            var captured = trait;
+            switch (trait.Trigger)
+            {
+                case OfficialTraitTrigger.OnSummonOrSelfRevived:
+                case OfficialTraitTrigger.OnSummon:
+                    ctx.Triggers.Register(TriggerEventKind.AllySummoned, TriggerEffectClass.Other, m,
+                        (x, info) => ReferenceEquals(info.Subject, m) ? Action(x, m, captured, y => ResolveOnSummon(y, m, captured)) : null);
+                    if (trait.Trigger == OfficialTraitTrigger.OnSummonOrSelfRevived)
+                        RegisterReaction(ctx, m, trait, TriggerEventKind.AllyRevived, self: true);
+                    break;
+                case OfficialTraitTrigger.OnSelfRevived:
+                    RegisterReaction(ctx, m, trait, TriggerEventKind.AllyRevived, self: true);
+                    break;
+                case OfficialTraitTrigger.OtherAllyRevived:
+                    RegisterReaction(ctx, m, trait, TriggerEventKind.AllyRevived, self: false);
+                    break;
+                case OfficialTraitTrigger.OtherAllyEvolved:
+                    RegisterReaction(ctx, m, trait, TriggerEventKind.AllyEvolved, self: false);
+                    break;
+                case OfficialTraitTrigger.OtherAllyActualHealed:
+                    RegisterReaction(ctx, m, trait, TriggerEventKind.AllyActualHealed, self: false);
+                    break;
+                case OfficialTraitTrigger.OnDeath:
+                    ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, m,
+                        (x, info) => Action(x, m, captured, y => ResolveOnDeath(y, m, captured), ownerMustLive: false));
+                    break;
+                case OfficialTraitTrigger.OtherAllyDied:
+                    ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Other, m,
+                        (x, info) => IsOtherAlly(m, info.Subject) && (captured.Filter != OfficialTraitFilter.TokenOnly || ((RuntimeMonster)info.Subject).IsToken)
+                            ? Action(x, m, captured, y => ResolveSelf(y, m, captured)) : null);
+                    break;
+                case OfficialTraitTrigger.OtherAllySacrificed:
+                    ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Other, m,
+                        (x, info) => info.IsSacrifice && IsOtherAlly(m, info.Subject) ? Action(x, m, captured, y => ResolveSacrificed(y, m, captured)) : null);
+                    break;
+                case OfficialTraitTrigger.OnKill:
+                    ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Kill, m,
+                        (x, info) => IsOwnDirectAttackKill(x, m, info) ? Action(x, m, captured, y => captured.Kind == OfficialTraitKind.ExtraAttack
+                            ? GrantExtraAttack(y, m, captured) : ResolveSelf(y, m, captured)) : null);
+                    break;
+                case OfficialTraitTrigger.FusionResultPlaced:
+                    ctx.Triggers.Register(TriggerEventKind.AllyFused, TriggerEffectClass.Other, m, (x, info) =>
+                    {
+                        if (!(info.Subject is RuntimeMonster result) || ReferenceEquals(result, m) || !result.IsFusionResult || !result.EntityId.HasValue) return null;
+                        var resultId = result.EntityId.Value;
+                        return Action(x, m, captured, y => ResolveFusionPlaced(y, m, captured, result, resultId));
+                    });
+                    break;
+                // AfterDirectAttack(TK03 형태)·OnAttack·AfterDirectAttackReceived: DamageAction 직접 공격 B1 (OnDirectAttack).
+                // PlayerTurnStart: TurnFlow (OnPlayerTurnStart). SacrificeSucceeded: 희생 카드 후속 단계 (OnSacrificeSucceeded).
+            }
+        }
+
+        private static void RegisterReaction(BattleContext ctx, RuntimeMonster owner, OfficialMonsterTrait trait,
+            TriggerEventKind kind, bool self)
+        {
+            ctx.Triggers.Register(kind, TriggerEffectClass.Other, owner, (battle, info) =>
+            {
+                if (!(info.Subject is RuntimeMonster subject) || !subject.EntityId.HasValue
+                    || !(self ? ReferenceEquals(subject, owner) : IsOtherAlly(owner, subject)))
+                    return null;
+                var subjectId = subject.EntityId.Value;
+                return Action(battle, owner, trait, current =>
+                    subject.EntityId.Equals(subjectId) && IsLiveFieldAlly(current, subject)
+                    && ResolveReaction(current, owner, trait, subject, subjectId));
+            });
+        }
+
+        private static bool ResolveReaction(BattleContext ctx, RuntimeMonster owner, OfficialMonsterTrait trait,
+            RuntimeMonster subject, BattleEntityId subjectId)
+        {
+            if (trait.Kind == OfficialTraitKind.EvolutionOrRevivalBundle)
+            {
+                var key = (trait.EffectId, subjectId);
+                bool revival = trait.Trigger == OfficialTraitTrigger.OtherAllyRevived;
+                if (revival && ctx.MonsterTraitLedger.BundledResults.Contains(key)) return false;
+                bool attack = ctx.TryModifyAttack(subject, trait.BundleAtk);
+                int before = subject.Statuses.Stacks(StatusType.Shield);
+                subject.Statuses.Apply(StatusType.Shield, trait.BundleShield, ctx);
+                bool applied = attack || subject.Statuses.Stacks(StatusType.Shield) > before;
+                if (applied && revival) ctx.MonsterTraitLedger.BundledResults.Add(key);
+                return applied;
+            }
+            if (trait.Scope == OfficialTraitScope.EvolvedAlly || trait.Scope == OfficialTraitScope.RevivedAlly)
+                return Shield(ctx, owner, trait, new List<RuntimeMonster> { subject });
+            if (trait.Scope == OfficialTraitScope.EarliestLivingEnemy)
+            {
+                var enemy = ctx.Enemies.Where(e => !e.DeathConfirmed && ctx.IsValidLiveUnit(e, requireTargetable: true))
+                    .OrderBy(e => e.EntityId.Value.Sequence).FirstOrDefault();
+                if (enemy == null) return false;
+                var damage = new DamageAction { Source = owner, Target = enemy, BaseDamage = trait.Amount, IgnoreAttackerWeak = true,
+                    EventSource = BattleEventSource.Trigger, AttributionCardId = trait.EffectId };
+                damage.Execute(ctx);
+                return damage.Applied;
+            }
+            return ResolveOnSummon(ctx, owner, trait);
         }
 
         // ---------- 시점 훅 ----------
@@ -668,9 +820,12 @@ namespace DarkLegion.Core
         {
             if (!Available(ctx, owner, trait)) return null;
             var ownerId = owner.EntityId;
+            var bundle = owner.OfficialTraitState.Bundle;
             return new EffectAction(BattleActionType.Trigger, trait.EffectId, x =>
             {
-                if (ownerMustLive && (owner.IsDead || !Equals(ownerId, owner.EntityId))) return;
+                if (!ReferenceEquals(bundle, owner.OfficialTraitState?.Bundle)) return;
+                if (ownerMustLive && !IsLiveFieldAlly(x, owner)) return;
+                if (ownerMustLive && !Equals(ownerId, owner.EntityId)) return;
                 Run(x, owner, trait, resolve);
             });
         }
@@ -701,7 +856,7 @@ namespace DarkLegion.Core
         {
             if (!trait.HasLimit) return true;
             var state = owner.OfficialTraitState;
-            var c = state.Count(trait.EffectId);
+            var c = state.Count(trait.CountKey);
             if (trait.RoundLimit > 0 && c.Round == ctx.Turn && c.RoundCount >= trait.RoundLimit) return false;
             if (trait.EntityCombatLimit > 0 && c.CombatCount >= trait.EntityCombatLimit) return false;
             if (trait.OriginalCardCombatLimit > 0
@@ -713,7 +868,7 @@ namespace DarkLegion.Core
         private static void Consume(BattleContext ctx, RuntimeMonster owner, OfficialMonsterTrait trait)
         {
             if (!trait.HasLimit) return;
-            owner.OfficialTraitState.Consume(trait.EffectId, ctx.Turn);
+            owner.OfficialTraitState.Consume(trait.CountKey, ctx.Turn);
             if (trait.OriginalCardCombatLimit > 0)
             {
                 var key = OriginalCardKey(owner, trait);
@@ -730,6 +885,13 @@ namespace DarkLegion.Core
         {
             switch (trait.Kind)
             {
+                case OfficialTraitKind.Heal:
+                    return Heal(ctx, owner, trait);
+                case OfficialTraitKind.RemoveStatus:
+                    var target = AllyTargets(ctx, owner, trait).SingleOrDefault();
+                    if (target == null) return false;
+                    target.Statuses.Remove(trait.Status.Value);
+                    return true;
                 case OfficialTraitKind.Shield:
                     if (trait.Filter == OfficialTraitFilter.AnyEnemyHasBurn
                         && !ctx.Enemies.Any(e => ctx.IsValidLiveUnit(e, requireTargetable: false) && e.Statuses.Stacks(StatusType.Burn) > 0))
@@ -777,9 +939,16 @@ namespace DarkLegion.Core
                 : ApplyStatusAll(ctx, owner, trait, OfficialCardRuntime.LockedEnemyMonsters(ctx));
 
         private static bool ResolvePlayerTurnStart(BattleContext ctx, RuntimeMonster owner, OfficialMonsterTrait trait) =>
-            trait.Kind == OfficialTraitKind.CreateToken
-                ? CreateTokens(ctx, owner, trait)
-                : Shield(ctx, owner, trait, AllyTargets(ctx, owner, trait));
+            ResolveOnSummon(ctx, owner, trait);
+
+        private static bool Heal(BattleContext ctx, RuntimeMonster owner, OfficialMonsterTrait trait)
+        {
+            bool healed = false;
+            foreach (var ally in AllyTargets(ctx, owner, trait))
+                if (IsLiveFieldAlly(ctx, ally))
+                    healed |= ctx.Heal(ally, trait.Amount, CardEffects.HealSrc(owner)) > 0;
+            return healed;
+        }
 
         private static bool ResolveSacrificeFollowUp(BattleContext ctx, RuntimeMonster owner, OfficialMonsterTrait trait, CardPlay play)
         {
@@ -930,10 +1099,17 @@ namespace DarkLegion.Core
             {
                 case OfficialTraitScope.Self:
                     return IsLiveFieldAlly(ctx, owner) ? new List<RuntimeMonster> { owner } : new List<RuntimeMonster>();
+                case OfficialTraitScope.OtherLivingAllyMonsters:
                 case OfficialTraitScope.AllOtherAllyMonsters:
                     return others;
                 case OfficialTraitScope.EarliestOtherLivingAlly:
                     return others.Take(1).ToList();
+                case OfficialTraitScope.MostDamagedOtherHealableAllyTieByOrder:
+                    return others.Where(CanHeal).OrderByDescending(a => a.MaxHP.FinalValue - a.CurrentHP).Take(1).ToList();
+                case OfficialTraitScope.EarliestOtherLivingActiveIncompleteAlly:
+                    return others.Where(a => OfficialSkillRuntime.IsActiveIncomplete(ctx, a)).Take(1).ToList();
+                case OfficialTraitScope.OptionalSelectedOtherHealableAlly:
+                case OfficialTraitScope.OptionalSelectedOtherPoisonedAlly:
                 case OfficialTraitScope.OtherAllyOne:
                     var state = owner.OfficialTraitState;
                     var ally = state.PreselectedTarget as RuntimeMonster;
@@ -943,6 +1119,12 @@ namespace DarkLegion.Core
                         ctx.RecordInvalidTarget(trait.EffectId, ally, expectedTargetId: state.PreselectedTargetId);
                         return new List<RuntimeMonster>();
                     }
+                    if (trait.Scope == OfficialTraitScope.OptionalSelectedOtherHealableAlly
+                        && !IsSelectableAlly(ctx, ally, OfficialTraitPreselection.HealableAlly))
+                        return new List<RuntimeMonster>();
+                    if (trait.Scope == OfficialTraitScope.OptionalSelectedOtherPoisonedAlly
+                        && !IsSelectableAlly(ctx, ally, OfficialTraitPreselection.PoisonedAlly))
+                        return new List<RuntimeMonster>();
                     return new List<RuntimeMonster> { ally };
                 default:
                     return new List<RuntimeMonster>();
