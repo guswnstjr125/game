@@ -71,6 +71,13 @@ namespace DarkLegion.Core
 
         internal SpecialEventBattleCheckpoint(RunState run, string eventId, string encounterId, string battleExecutionId,
             Encounter encounter, bool includesSecondWave, int battleSeed, IEnumerable<string> victoryCards)
+            : this(run, eventId, encounterId, battleExecutionId, encounter.Floor, encounter.Node, encounter.Variant, includesSecondWave, battleSeed, victoryCards)
+        {
+        }
+
+        /// <summary>공식 편성 체크포인트: 편성은 공식 ID(`ENC.F{층}.N3`) 하나로 정해지고 변형·Wave 추첨이 없다 (IMP-047 FIX-01).</summary>
+        internal SpecialEventBattleCheckpoint(RunState run, string eventId, string encounterId, string battleExecutionId,
+            int sourceFloor, int sourcePosition, string variant, bool includesSecondWave, int battleSeed, IEnumerable<string> victoryCards)
         {
             RunId = run.RunId;
             NodeId = run.CurrentNodeId;
@@ -80,9 +87,9 @@ namespace DarkLegion.Core
             EncounterId = encounterId;
             BattleExecutionId = battleExecutionId;
             SelectionKey = "Event:" + NodeId + ":" + eventId + ":Opt1";
-            EncounterSourceFloor = encounter.Floor;
-            EncounterSourcePosition = encounter.Node;
-            EncounterVariant = encounter.Variant;
+            EncounterSourceFloor = sourceFloor;
+            EncounterSourcePosition = sourcePosition;
+            EncounterVariant = variant;
             IncludesSecondWave = includesSecondWave;
             BattleSeed = battleSeed;
             VictoryCards = new List<string>(victoryCards).AsReadOnly();
@@ -155,6 +162,16 @@ namespace DarkLegion.Core
 
         public static string EncounterIdFor(int floor) => "ENC.F" + floor + ".N3";
 
+        /// <summary>공식 체크포인트의 편성 변형 표식. 공식 편성은 ID 하나로 정해진다.</summary>
+        public const string OfficialEncounterVariant = "OFFICIAL";
+
+        /// <summary>공식 카탈로그에 그 층의 특수 전투 공식 편성이 있는가 (`RD-18` §5).</summary>
+        public static bool HasOfficialEncounter(OfficialProductCatalog official, int floor)
+        {
+            string id = EncounterIdFor(floor);
+            return official?.Combat?.Encounters != null && official.Combat.Encounters.Any(e => string.Equals(e.Id, id, StringComparison.Ordinal));
+        }
+
         public static bool TryGetCheckpoint(RunState run, string nodeId, out SpecialEventBattleCheckpoint checkpoint)
         {
             checkpoint = null;
@@ -218,8 +235,23 @@ namespace DarkLegion.Core
                 return SpecialEventBattleStatus.AttemptAlreadyEnded;
 
             var checkpoint = session.SpecialCheckpoint;
-            Encounter encounter;
-            if (checkpoint == null)
+            var official = run.OfficialCatalog;
+            Encounter encounter = null;
+            if (official != null)
+            {
+                // 공식 런: 공식 편성·카드·전투 초기화 경로만 쓴다. 레거시 편성으로 대체하지 않는다 (IMP-047 FIX-01, `RD-18` §5)
+                if (!HasOfficialEncounter(official, run.Floor)) return SpecialEventBattleStatus.EncounterUnavailable;
+                if (checkpoint == null)
+                {
+                    var candidate = new SpecialEventBattleCheckpoint(run, session.EventId, encounterId, session.BattleExecutionId,
+                        run.Floor, EncounterSourcePosition, OfficialEncounterVariant, false, run.NodeSeed, session.VictoryCards);
+                    if (!TrySecure(secureCheckpoint, candidate)) return SpecialEventBattleStatus.CheckpointFailed;
+                    session.SpecialCheckpoint = checkpoint = candidate;
+                }
+                else if (!checkpoint.Matches(run) || !string.Equals(checkpoint.EncounterId, encounterId, StringComparison.Ordinal))
+                    return SpecialEventBattleStatus.CheckpointMismatch;
+            }
+            else if (checkpoint == null)
             {
                 var variants = data.Encounters.Variants(run.Floor, EncounterSourcePosition);
                 if (variants.Count == 0) return SpecialEventBattleStatus.EncounterUnavailable;
@@ -243,7 +275,9 @@ namespace DarkLegion.Core
             BattleContext battle;
             try
             {
-                battle = RunBattle.StartSpecialEvent(run, data, encounter, checkpoint.IncludesSecondWave, checkpoint.BattleSeed);
+                battle = official != null
+                    ? RunBattle.StartOfficialSpecialEvent(run, official, checkpoint.BattleSeed)
+                    : RunBattle.StartSpecialEvent(run, data, encounter, checkpoint.IncludesSecondWave, checkpoint.BattleSeed);
             }
             catch (Exception)
             {

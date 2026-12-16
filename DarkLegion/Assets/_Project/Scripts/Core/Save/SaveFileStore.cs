@@ -366,7 +366,7 @@ namespace DarkLegion.Core
             }
         }
 
-        private static bool IsSaveTemporaryFile(string name, string fileName)
+        internal static bool IsSaveTemporaryFile(string name, string fileName)
         {
             if (name == fileName + ".tmp") return true;
             return name.Length == fileName.Length + 37 && name.StartsWith(fileName + ".", StringComparison.Ordinal)
@@ -374,7 +374,7 @@ namespace DarkLegion.Core
                 && Guid.TryParseExact(name.Substring(fileName.Length + 1, 32), "N", out _);
         }
 
-        private static readonly object SaveWriteLock = new object();
+        internal static readonly object SaveWriteLock = new object();
 
         public bool EnterShopAndPersist(SaveData expected, GameDataLoadResult data) =>
             UpdateMapAndPersist(expected, run => ShopFlow.Enter(run, data));
@@ -447,13 +447,17 @@ namespace DarkLegion.Core
             lock (SaveWriteLock)
             {
                 ClearCheckpointDiagnostic();
-                bool saved = AtomicWrite(Path.Combine(_directory, fileName), serialize, validate, out failure);
+                bool saved = AtomicWrite(_files, _directory, Path.Combine(_directory, fileName), serialize, validate, out failure);
                 LastCheckpointDiagnostic = failure;
                 return saved;
             }
         }
 
-        private bool AtomicWrite(string path, Func<string> serialize, Action<string> validate, out CheckpointDiagnostic failure)
+        /// <summary>
+        /// IMP-046 원자적 쓰기: 직렬화·검증 → 기존 대상 검증 → 임시 파일 → 교체. 실패하면 원본을 그대로 둔다.
+        /// 공식 체크포인트 경로(IMP-047 <see cref="OfficialRunCheckpointStore"/>)가 같은 절차를 쓰도록 공유한다. 호출자는 <see cref="SaveWriteLock"/>을 잡는다.
+        /// </summary>
+        internal static bool AtomicWrite(ISaveFileSystem files, string directory, string path, Func<string> serialize, Action<string> validate, out CheckpointDiagnostic failure)
         {
             failure = null;
             string temp = null;
@@ -466,17 +470,17 @@ namespace DarkLegion.Core
 
                 stage = "CheckDestination";
                 code = "SAVE_READ_FAILED";
-                bool replace = _files.Exists(path);
-                if (replace) validate(_files.ReadAllText(path));
+                bool replace = files.Exists(path);
+                if (replace) validate(files.ReadAllText(path));
 
                 code = "SAVE_WRITE_FAILED";
                 stage = "CreateDirectory";
-                _files.CreateDirectory(_directory);
+                files.CreateDirectory(directory);
                 stage = "WriteTemporary";
                 temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                _files.WriteAllText(temp, contents);
-                if (replace) { stage = "ReplaceFile"; _files.Replace(temp, path); }
-                else { stage = "MoveFile"; _files.Move(temp, path); }
+                files.WriteAllText(temp, contents);
+                if (replace) { stage = "ReplaceFile"; files.Replace(temp, path); }
+                else { stage = "MoveFile"; files.Move(temp, path); }
                 return true;
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException ||
@@ -484,14 +488,16 @@ namespace DarkLegion.Core
                 ex is ArgumentException || ex is OverflowException || (stage == "Serialize" && ex is NullReferenceException))
             {
                 failure = new CheckpointDiagnostic { Code = code, Stage = stage, ExceptionType = ex.GetType().Name };
-                if (temp != null) TryDelete(temp);
+                if (temp != null) TryDelete(files, temp);
                 return false;
             }
         }
 
-        private void TryDelete(string path)
+        private void TryDelete(string path) => TryDelete(_files, path);
+
+        internal static void TryDelete(ISaveFileSystem files, string path)
         {
-            try { if (_files.Exists(path)) _files.Delete(path); }
+            try { if (files.Exists(path)) files.Delete(path); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
             catch (NotSupportedException) { }

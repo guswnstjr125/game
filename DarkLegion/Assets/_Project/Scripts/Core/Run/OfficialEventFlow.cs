@@ -467,7 +467,7 @@ namespace DarkLegion.Core
                 string id = cards[i];
                 if (string.IsNullOrWhiteSpace(id) || !seen.Add(id)) return false;
                 if (TopIds.Contains(id) || OfficialTopCardIds.IsAnyOfficialTop(id)) return false;
-                var card = data.Cards.Get(id);
+                var card = (run.OfficialCatalog?.Cards ?? data.Cards).Get(id); // 공식 런은 공식 카드 카탈로그
                 if (card == null || card.Type == CardType.Curse) return false;
                 if (!string.Equals(card.Class, run.StartClass, StringComparison.Ordinal)) return false;
             }
@@ -881,7 +881,12 @@ namespace DarkLegion.Core
             if (id == "EVT_SOUL_PRISON" && option == 1)
             {
                 if (session.Option1Cards.Count < 3) { reason = "cards"; return false; }
-                if (data.Encounters.Variants(run.Floor, 7).Count == 0) { reason = "encounter"; return false; }
+                // 공식 런은 공식 편성 `ENC.F{층}.N3`으로 판단한다. 레거시 편성으로 대체하지 않는다 (`RD-18` §5, IMP-047 FIX-01)
+                if (run.OfficialCatalog != null)
+                {
+                    if (!SpecialEventBattle.HasOfficialEncounter(run.OfficialCatalog, run.Floor)) { reason = "encounter"; return false; }
+                }
+                else if (data.Encounters.Variants(run.Floor, 7).Count == 0) { reason = "encounter"; return false; }
                 return true;
             }
             if (id == "EVT_WANDER_MERCHANT" && option == 1)
