@@ -403,6 +403,51 @@ namespace DarkLegion.Core.Tests
         // ── TEST-09: 기존 레거시 JSON 32종 및 SO 426개 보존, 소비형 아이템 제외 ──
 
         [Test]
+        public void Fix01_RunMapSession_AndBattleScreenSession_RouteOfficialBattleRewardsAndSpecialBattle()
+        {
+            var product = LoadProduct();
+            var mapSession = RunMapSession.NewOfficialRun(product, null, "IMP044-FIX01-MAP", 4410, "NEC", UnlockedAllProfile());
+            Assert.AreSame(product, mapSession.Run.OfficialCatalog);
+            Assert.AreEqual(80, mapSession.Run.MaxHp);
+            Assert.AreEqual(3, mapSession.Run.StartCrystal);
+            Assert.AreEqual(10, mapSession.Run.Deck.Count);
+
+            var battle = mapSession.EnterBattle();
+            Assert.IsNotNull(battle.Context.OfficialCombat);
+            Assert.AreEqual(product.Combat.Encounter("ENC.F1.N1").EnemyIds.Count, battle.Context.Enemies.Count);
+
+            int safety = 0;
+            while (battle.Context.Outcome == BattleOutcome.None && safety++ < 20)
+            {
+                foreach (var e in battle.Context.Enemies.Where(x => !x.IsDead).ToArray())
+                {
+                    battle.Context.Queue.EnqueueMain(new DamageAction
+                    {
+                        Source = battle.Context.Player,
+                        Target = e,
+                        BaseDamage = e.CurrentHP + 999,
+                        IsDirectAttack = false
+                    });
+                }
+                battle.Context.Queue.Process();
+                battle.Context.EvaluateOutcome();
+            }
+            var result = mapSession.Result();
+            Assert.AreEqual(BattleOutcome.Victory, result.Battle);
+            Assert.AreEqual(BattleRewardEconomy.GoldFor(BattleRewardKind.Normal, 1), result.RewardGold);
+            Assert.AreEqual(3, result.CardChoices.Length);
+            Assert.IsTrue(result.CardChoices.All(id => id.StartsWith("RD15_C_NEC_", StringComparison.Ordinal)));
+
+            // 특수 전투(영혼 감옥) 경로 확인
+            int eventPos = Enumerable.Range(1, 9).First(p => mapSession.Run.Map.KindAt(1, p) == NodeKind.Event);
+            mapSession.Run.StageIndex = eventPos - 1;
+            var special = BattleScreenSession.StartForced(mapSession.Run, null);
+            Assert.IsNotNull(special.Context.OfficialCombat);
+            Assert.AreEqual(product.Combat.Encounter("ENC.F1.N3").EnemyIds.Count, special.Context.Enemies.Count);
+            special.Context.CloseSession();
+        }
+
+        [Test]
         public void Test09_LegacyDesignData32_AndScriptableObjects426_Preserved_NoConsumablesInOfficial()
         {
             string designDataDir = Path.Combine(RepoRoot(), "DarkLegion", "DesignData");

@@ -64,6 +64,13 @@ namespace DarkLegion.Core
 
         /// <summary>공식 카탈로그 제품 연결 참조 (IMP-044, 메모리 런타임 전용·비영속).</summary>
         public OfficialProductCatalog OfficialCatalog;
+        /// <summary>저장 복원 등 런 재개 시 공식 카탈로그를 메모리에 재연결하고 5층 공식 맵을 보장한다 (RD-19 비영속 계약).</summary>
+        public void AttachOfficialCatalog(OfficialProductCatalog official)
+        {
+            OfficialCatalog = official ?? throw new System.ArgumentNullException(nameof(official));
+            if (Map == null && Mode == RunMode.FiveFloors)
+                InitializeMap();
+        }
         public string RunId;
         public long RngSeed;
         public string StartClass;

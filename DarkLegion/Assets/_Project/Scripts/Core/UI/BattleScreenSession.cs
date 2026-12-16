@@ -265,8 +265,19 @@ namespace DarkLegion.Core
         static BattleScreenSession Start(RunState run, GameDataLoadResult data, bool forced)
         {
             if (run == null) throw new ArgumentNullException(nameof(run));
-            if (data == null) throw new ArgumentNullException(nameof(data));
-            var context = forced ? RunBattle.StartForced(run, data) : RunBattle.Start(run, data);
+            BattleContext context;
+            if (run.OfficialCatalog != null)
+            {
+                // IMP-044 FIX-01: 공식 런은 항상 공식 전투 진입점을 사용하며 레거시로 자동 대체하지 않는다.
+                context = forced
+                    ? RunBattle.StartOfficialSpecialEvent(run, run.OfficialCatalog, run.NodeSeed)
+                    : RunBattle.StartOfficial(run, run.OfficialCatalog);
+            }
+            else
+            {
+                if (data == null) throw new ArgumentNullException(nameof(data));
+                context = forced ? RunBattle.StartForced(run, data) : RunBattle.Start(run, data);
+            }
             var session = new BattleScreenSession(run, context);
             session.BeginPlayerTurn();
             return session;

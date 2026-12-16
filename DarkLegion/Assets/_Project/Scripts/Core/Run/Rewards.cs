@@ -161,6 +161,8 @@ namespace DarkLegion.Core
         {
             if (kind != NodeKind.Battle && kind != NodeKind.Elite && kind != NodeKind.Boss) throw new System.ArgumentException($"{kind} has no battle reward", nameof(kind));
             var rng = new BattleRandom(Seeds.StreamSeed(run.RngSeed, RngStreamKind.Reward, run.Floor, run.StageIndex));
+            if (run.OfficialCatalog != null)
+                return ForOfficialBattle(run, kind, rng);
             var row = data.Rewards.Row(kind, run.Floor);
             var reward = new PendingReward
             {
@@ -172,6 +174,45 @@ namespace DarkLegion.Core
             reward.CardChoices = CardRewardRoller.Roll(rng, pool, row, 3, reward.RarityRolls);
             if (kind == NodeKind.Elite) reward.RelicChoices = data.Rewards.EliteRelicPool(run.Floor).Where(r => !run.Relics.Contains(r)).ToList();
             if (kind == NodeKind.Boss) reward.AutoRelic = data.Rewards.BossRelic(run.Floor);
+            return reward;
+        }
+
+        private static PendingReward ForOfficialBattle(RunState run, NodeKind kind, BattleRandom rng)
+        {
+            var official = run.OfficialCatalog;
+            var rewardKind = kind == NodeKind.Elite ? BattleRewardKind.Elite
+                : kind == NodeKind.Boss ? BattleRewardKind.Boss
+                : BattleRewardKind.Normal;
+            var reward = new PendingReward
+            {
+                NodeId = run.CurrentNodeId,
+                Source = kind == NodeKind.Elite ? RewardSource.Elite : kind == NodeKind.Boss ? RewardSource.Boss : RewardSource.Battle,
+                Gold = BattleRewardEconomy.GoldFor(rewardKind, run.Floor)
+            };
+            var candidates = official.RewardCards.EligibleFor(run.StartClass, rewardKind, run.Floor)
+                .Select(c => c.Id)
+                .ToList();
+            int take = System.Math.Min(3, candidates.Count);
+            for (int i = 0; i < take; i++)
+            {
+                int j = rng.Next(i, candidates.Count);
+                string picked = candidates[j];
+                candidates[j] = candidates[i];
+                candidates[i] = picked;
+                reward.CardChoices.Add(picked);
+            }
+            if (kind == NodeKind.Elite)
+            {
+                var rolled = RelicAcquisition.RollCandidate(run, official.Relics, RelicAcquireChannel.EliteReward, rng);
+                if (rolled.Selected != null)
+                    reward.RelicChoices.Add(rolled.Selected.Id);
+            }
+            else if (kind == NodeKind.Boss && run.Floor < 5)
+            {
+                var rolled = RelicAcquisition.RollCandidate(run, official.Relics, RelicAcquireChannel.BossReward, rng);
+                if (rolled.Selected != null)
+                    reward.AutoRelic = rolled.Selected.Id;
+            }
             return reward;
         }
 

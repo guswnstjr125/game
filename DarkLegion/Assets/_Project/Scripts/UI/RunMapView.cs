@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using DarkLegion.Core;
+using DarkLegion.Data;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -43,6 +44,20 @@ namespace DarkLegion.UI
 
         GameDataLoadResult _loaded;
         SaveFileStore _store;
+        OfficialProductCatalog _official;
+        /// <summary>테스트가 공식 카탈로그 경로를 지정할 때 Start 전에 넣는다. null이면 기본 OfficialCatalog.</summary>
+        public string OfficialCatalogDirectory;
+        public OfficialProductCatalog OfficialCatalog => _official;
+        public RunMapSession ActiveMapSession => _map;
+        public bool HasInitializationError => _errorRoot != null && _errorRoot.gameObject.activeSelf;
+        public string InitializationErrorText => _errorText != null ? _errorText.text : null;
+
+        /// <summary>실제 제품 초기화 경로(Start)와 동일한 부트스트랩을 EditMode 통합 테스트가 호출할 수 있는 내부 진입점.</summary>
+        public void InitializeForProduct() => Start();
+
+        /// <summary>실제 제품 신규 런 시작 경계(BeginNewRun)를 EditMode 통합 테스트가 동일하게 호출할 수 있는 내부 진입점.</summary>
+        public void StartOfficialRunForProduct(string classId = "NEC", SaveData expected = null) =>
+            BeginNewRun(expected, classId ?? "NEC");
         SaveData _checkpoint;
         RectTransform _title;
         Text _status;
@@ -436,16 +451,19 @@ namespace DarkLegion.UI
             {
                 if (next == null)
                 {
+                    if (_official == null)
+                        throw new InvalidOperationException("공식 카탈로그가 로드되지 않아 새 런을 시작할 수 없습니다.");
                     var meta = _store.LoadMeta();
-                    RunState run;
-                    if (classId == null)
-                    {
-                        run = RunMapSession.NewNecRun(_loaded, DateTime.UtcNow.Ticks, !meta.TutorialDone).Run;
-                        run.RunId = Guid.NewGuid().ToString("N");
-                    }
-                    else run = new ClassSelectScreenSession(meta).Start(Guid.NewGuid().ToString("N"), DateTime.UtcNow.Ticks, classId,
-                        !meta.TutorialDone && classId == "NEC"); // 희생 안내 전투(D-32)의 고정 손패는 NEC 카드다.
-                    next = RunSave.Capture(run, RunSavePhase.Map);
+                    string resolvedClass = string.IsNullOrWhiteSpace(classId) ? "NEC" : classId;
+                    var started = _official.TryStartOfficialRun(
+                        Guid.NewGuid().ToString("N"),
+                        DateTime.UtcNow.Ticks,
+                        resolvedClass,
+                        RunStartProfile.FromMeta(meta),
+                        tutorialEnabled: false);
+                    if (!started.Started || started.Run == null)
+                        throw new InvalidOperationException($"공식 런을 시작할 수 없습니다: {started.Status}");
+                    next = RunSave.Capture(started.Run, RunSavePhase.Map);
                 }
 
                 bool saved = expected == null
@@ -467,7 +485,10 @@ namespace DarkLegion.UI
         void Resume(SaveData save)
         {
             if (save == null) throw new InvalidOperationException("이어할 저장이 없습니다.");
-            _map = new RunMapSession(RunSave.Restore(save), _loaded);
+            if (_official == null) throw new InvalidOperationException("공식 카탈로그가 로드되지 않아 런을 재개할 수 없습니다.");
+            var restored = RunSave.Restore(save);
+            restored.AttachOfficialCatalog(_official);
+            _map = new RunMapSession(restored, _loaded);
             _title.gameObject.SetActive(false);
             _classRoot.gameObject.SetActive(false);
             _resultRoot.gameObject.SetActive(false);
@@ -555,12 +576,23 @@ namespace DarkLegion.UI
             if (_canvasGo == null) Build();
             try
             {
+                // IMP-044 FIX-01: 실제 Unity 제품 시작 시 OfficialRequired로 공식 카탈로그를 먼저 로드한다 (누락·오류 시 레거시 대체 금지).
+                _official = OfficialCatalogRuntimeLoader.LoadRequired(OfficialCatalogDirectory);
+                foreach (string tbl in new[] { SchemaTableNames.CardDef, SchemaTableNames.AllyMonsterDef, SchemaTableNames.EnemyDef, SchemaTableNames.RelicDef, SchemaTableNames.EventDef, SchemaTableNames.NodeBuffDef })
+                {
+                    foreach (var row in _official.Raw.Schema.RowsOf(tbl))
+                    {
+                        string display = row.Str("displayName");
+                        if (!string.IsNullOrEmpty(display))
+                            _names[row.Str("id")] = display;
+                    }
+                }
                 _data = BattleScreenView.LoadData();
-                foreach (var row in _data.Rows("Cards_Master")) _names[row.Str("ID")] = row.Str("카드명");
-                foreach (var row in _data.Rows("Cards_Text")) _names[row.Str("Card_ID")] = row.Str("Name_KO");
-                foreach (var row in _data.Rows("Curse_Cards")) _names[row.Str("Curse_ID")] = row.Str("Name_KO");
-                foreach (var row in _data.Rows("Relics_MVP")) _names[row.Str("Relic_ID")] = row.Str("Name_KO");
-                foreach (var row in _data.Rows("Consumables")) _names[row.Str("CON_ID")] = row.Str("Name_KO");
+                foreach (var row in _data.Rows("Cards_Master")) if (!_names.ContainsKey(row.Str("ID"))) _names[row.Str("ID")] = row.Str("카드명");
+                foreach (var row in _data.Rows("Cards_Text")) if (!_names.ContainsKey(row.Str("Card_ID"))) _names[row.Str("Card_ID")] = row.Str("Name_KO");
+                foreach (var row in _data.Rows("Curse_Cards")) if (!_names.ContainsKey(row.Str("Curse_ID"))) _names[row.Str("Curse_ID")] = row.Str("Name_KO");
+                foreach (var row in _data.Rows("Relics_MVP")) if (!_names.ContainsKey(row.Str("Relic_ID"))) _names[row.Str("Relic_ID")] = row.Str("Name_KO");
+                foreach (var row in _data.Rows("Consumables")) if (!_names.ContainsKey(row.Str("CON_ID"))) _names[row.Str("CON_ID")] = row.Str("Name_KO");
                 foreach (var row in _data.Rows("Cards_Text")) _texts[row.Str("Card_ID")] = row.Str("Text_KO");
                 foreach (var row in _data.Rows("Relics_MVP")) _texts[row.Str("Relic_ID")] = row.Str("Text_KO");
                 foreach (var row in _data.Rows("Consumables")) _texts[row.Str("CON_ID")] = row.Str("Text_KO");
@@ -573,6 +605,7 @@ namespace DarkLegion.UI
             }
             catch (Exception ex)
             {
+                _official = null;
                 _retry = Start;
                 _errorText.text = "초기화할 수 없습니다. " + ex.Message;
                 _errorRoot.gameObject.SetActive(true);
