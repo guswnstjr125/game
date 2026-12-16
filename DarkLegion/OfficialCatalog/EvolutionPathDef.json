@@ -1,0 +1,93 @@
+{
+  "rows": [
+    {
+      "displayName": "어린 늑대 첫 전이",
+      "fromMonsterId": "RD15_M_BEA_SM01",
+      "id": "EVO.BEA.00",
+      "kind": "Evolution",
+      "outcomes": [
+        {
+          "monsterId": "RD15_M_BEA_NM10",
+          "weight": 90
+        },
+        {
+          "monsterId": "RD15_M_BEA_NM11",
+          "weight": 10
+        }
+      ],
+      "requiredRounds": 2,
+      "requiresActivation": true
+    },
+    {
+      "displayName": "숲 늑대 진화",
+      "fromMonsterId": "RD15_M_BEA_NM10",
+      "id": "EVO.BEA.01",
+      "kind": "Evolution",
+      "requiredRounds": 2,
+      "requiresActivation": false,
+      "toMonsterId": "RD15_M_BEA_EV01",
+      "weight": 100
+    },
+    {
+      "displayName": "붉은 늑대 진화",
+      "fromMonsterId": "RD15_M_BEA_NM11",
+      "id": "EVO.BEA.02",
+      "kind": "Evolution",
+      "requiredRounds": 2,
+      "requiresActivation": false,
+      "toMonsterId": "RD15_M_BEA_EV02",
+      "weight": 100
+    },
+    {
+      "displayName": "거대 거미 진화",
+      "fromMonsterId": "RD15_M_BEA_NM12",
+      "id": "EVO.BEA.03",
+      "kind": "Evolution",
+      "requiredRounds": 2,
+      "requiresActivation": false,
+      "toMonsterId": "RD15_M_BEA_EV03",
+      "weight": 100
+    },
+    {
+      "displayName": "검치호 진화",
+      "fromMonsterId": "RD15_M_BEA_NM13",
+      "id": "EVO.BEA.04",
+      "kind": "Evolution",
+      "requiredRounds": 2,
+      "requiresActivation": false,
+      "toMonsterId": "RD15_M_BEA_EV04",
+      "weight": 100
+    },
+    {
+      "displayName": "숲의 군주 진화",
+      "fromMonsterId": "RD15_M_BEA_TP01",
+      "id": "EVO.BEA.05",
+      "kind": "Evolution",
+      "requiredRounds": 2,
+      "requiresActivation": false,
+      "toMonsterId": "RD15_M_BEA_EV05",
+      "weight": 100
+    },
+    {
+      "displayName": "베히모스 진화",
+      "fromMonsterId": "RD15_M_BEA_TP02",
+      "id": "EVO.BEA.06",
+      "kind": "Evolution",
+      "requiredRounds": 2,
+      "requiresActivation": false,
+      "toMonsterId": "RD15_M_BEA_EV06",
+      "weight": 100
+    },
+    {
+      "displayName": "원초의 야수 진화",
+      "fromMonsterId": "RD15_M_BEA_TP03",
+      "id": "EVO.BEA.07",
+      "kind": "Evolution",
+      "requiredRounds": 2,
+      "requiresActivation": false,
+      "toMonsterId": "RD15_M_BEA_EV07",
+      "weight": 100
+    }
+  ],
+  "source": "OfficialCatalog.xlsx/EvolutionPathDef"
+}

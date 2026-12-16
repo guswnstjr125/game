@@ -217,6 +217,8 @@ namespace DarkLegion.Core
         const string ShardId = "NEU_MON_001";
         const string BoneId = "NEC_MON_001";
         const string GhoulId = "NEC_MON_002";
+        const string OfficialNecStarterId = "RD15_C_NEC_SM01";
+        bool IsOfficialTutorial => Context != null && Context.IsTutorial && Context.UsesOfficialCombat;
 
         enum Guide
         {
@@ -265,8 +267,19 @@ namespace DarkLegion.Core
         static BattleScreenSession Start(RunState run, GameDataLoadResult data, bool forced)
         {
             if (run == null) throw new ArgumentNullException(nameof(run));
-            if (data == null) throw new ArgumentNullException(nameof(data));
-            var context = forced ? RunBattle.StartForced(run, data) : RunBattle.Start(run, data);
+            BattleContext context;
+            if (run.OfficialCatalog != null)
+            {
+                // IMP-044 FIX-01: 공식 런은 항상 공식 전투 진입점을 사용하며 레거시로 자동 대체하지 않는다.
+                context = forced
+                    ? RunBattle.StartOfficialSpecialEvent(run, run.OfficialCatalog, run.NodeSeed)
+                    : RunBattle.StartOfficial(run, run.OfficialCatalog);
+            }
+            else
+            {
+                if (data == null) throw new ArgumentNullException(nameof(data));
+                context = forced ? RunBattle.StartForced(run, data) : RunBattle.Start(run, data);
+            }
             var session = new BattleScreenSession(run, context);
             session.BeginPlayerTurn();
             return session;
@@ -426,12 +439,15 @@ namespace DarkLegion.Core
 
         IEnumerable<RuntimeCard> Candidates(RuntimeCard card)
         {
-            var handler = CardEffects.For(card.CardId);
+            var def = Context.Cards?.Get(card.CardId);
+            var handler = def != null ? CardEffects.For(def) : CardEffects.For(card.CardId);
             var deck = Context.Player.Deck;
             switch (handler == null ? CardPick.None : handler.Pick)
             {
                 case CardPick.DiscardMonster:
                     return deck.DiscardPile.Where(IsMonsterCard);
+                case CardPick.DiscardOriginalMonster:
+                    return deck.DiscardPile.Where(c => IsMonsterCard(c) && c.IsFromRunDeck && !c.IsTemporary && !c.IsBattleFusionResult);
                 case CardPick.HandMonster:
                     return deck.Hand.Where(c => c != card && IsMonsterCard(c));
                 default:
@@ -470,11 +486,11 @@ namespace DarkLegion.Core
             var card = FindHand(instanceId);
             var def = card == null ? null : Context.Cards?.Get(card.CardId);
             if (def == null || def.Type == CardType.Monster
-                || (def.Type == CardType.Curse && CardEffects.For(card.CardId) == null) || !TutorialPlay(card.CardId, targetUnitId))
+                || (def.Type == CardType.Curse && CardEffects.For(def) == null) || !TutorialPlay(card.CardId, targetUnitId))
                 return false;
             var target = FindUnit(targetUnitId);
             // RD08-V02: 부활 카드는 사망 개체의 카드(최신 생애의 사망 표식)를 사전 선택 대상으로 넘긴다. 이전 생애 개체는 거부된다.
-            if (CardEffects.For(card.CardId)?.ReviveMax > 0)
+            if (CardEffects.For(def)?.ReviveMax > 0)
             {
                 if (!(target is RuntimeMonster corpse) || !Context.CanReviveAlly(corpse)) return false;
                 return Commit(() => Context.PlayCard(new CardPlay { Card = card, ReviveTargets = new[] { corpse.SourceCard } }) == PlayResult.Ok, () => { });
@@ -647,6 +663,11 @@ namespace DarkLegion.Core
 
         void AfterSummon()
         {
+            if (IsOfficialTutorial)
+            {
+                if (_guide == Guide.Shard && OnField(OfficialNecStarterId)) _guide = Guide.Open;
+                return;
+            }
             if (_guide == Guide.Shard && OnField(ShardId)) _guide = Guide.Legion;
             if (_guide == Guide.Legion && OnField(BoneId) && OnField(GhoulId)) _guide = Guide.Open;
         }
@@ -661,6 +682,8 @@ namespace DarkLegion.Core
 
         bool TutorialCard(string cardId)
         {
+            if (IsOfficialTutorial)
+                return _guide == Guide.Shard ? cardId == OfficialNecStarterId : !TutorialBlocking;
             if (_guide == Guide.Shard) return cardId == ShardId;
             if (_guide == Guide.Legion) return (cardId == BoneId || cardId == GhoulId) && !OnField(cardId);
             return !TutorialBlocking;
@@ -702,7 +725,7 @@ namespace DarkLegion.Core
         HandCardView ViewOf(RuntimeCard card)
         {
             var def = Context.Cards?.Get(card.CardId);
-            var handler = CardEffects.For(card.CardId);
+            var handler = def != null ? CardEffects.For(def) : CardEffects.For(card.CardId);
             var target = handler == null ? CardTarget.None : handler.Target;
             bool monster = def != null && def.Type == CardType.Monster;
             int cost = CardPlayer.ResolveCost(card);
@@ -789,7 +812,7 @@ namespace DarkLegion.Core
             switch (_guide)
             {
                 case Guide.Shard:
-                    snap.HighlightCardId = ShardId;
+                    snap.HighlightCardId = IsOfficialTutorial ? OfficialNecStarterId : ShardId;
                     snap.HighlightAllySlot = SlotPosition.Front;
                     break;
                 case Guide.Legion:

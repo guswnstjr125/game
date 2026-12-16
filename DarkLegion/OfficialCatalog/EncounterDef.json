@@ -1,0 +1,308 @@
+{
+  "rows": [
+    {
+      "displayName": "1층 보스",
+      "enemyIds": [
+        "RD16-B1",
+        "RD16-N13"
+      ],
+      "floor": 1,
+      "id": "ENC.F1.B1",
+      "kind": "Boss",
+      "queueEnemyIds": []
+    },
+    {
+      "displayName": "1층 정예",
+      "enemyIds": [
+        "RD16-L1",
+        "RD16-N13"
+      ],
+      "floor": 1,
+      "id": "ENC.F1.E1",
+      "kind": "Elite",
+      "queueEnemyIds": [
+        "RD16-N11"
+      ]
+    },
+    {
+      "displayName": "1층 일반 1",
+      "enemyIds": [
+        "RD16-N11"
+      ],
+      "floor": 1,
+      "id": "ENC.F1.N1",
+      "kind": "Normal",
+      "queueEnemyIds": []
+    },
+    {
+      "displayName": "1층 일반 2",
+      "enemyIds": [
+        "RD16-N12"
+      ],
+      "floor": 1,
+      "id": "ENC.F1.N2",
+      "kind": "Normal",
+      "queueEnemyIds": []
+    },
+    {
+      "displayName": "1층 일반 3",
+      "enemyIds": [
+        "RD16-N11",
+        "RD16-N11"
+      ],
+      "floor": 1,
+      "id": "ENC.F1.N3",
+      "kind": "Normal",
+      "queueEnemyIds": []
+    },
+    {
+      "displayName": "2층 보스",
+      "enemyIds": [
+        "RD16-B2",
+        "RD16-N21"
+      ],
+      "floor": 2,
+      "id": "ENC.F2.B1",
+      "kind": "Boss",
+      "queueEnemyIds": []
+    },
+    {
+      "displayName": "2층 정예",
+      "enemyIds": [
+        "RD16-L2",
+        "RD16-N21"
+      ],
+      "floor": 2,
+      "id": "ENC.F2.E1",
+      "kind": "Elite",
+      "queueEnemyIds": [
+        "RD16-N22"
+      ]
+    },
+    {
+      "displayName": "2층 일반 1",
+      "enemyIds": [
+        "RD16-N21"
+      ],
+      "floor": 2,
+      "id": "ENC.F2.N1",
+      "kind": "Normal",
+      "queueEnemyIds": []
+    },
+    {
+      "displayName": "2층 일반 2",
+      "enemyIds": [
+        "RD16-N21",
+        "RD16-N22"
+      ],
+      "floor": 2,
+      "id": "ENC.F2.N2",
+      "kind": "Normal",
+      "queueEnemyIds": []
+    },
+    {
+      "displayName": "2층 일반 3",
+      "enemyIds": [
+        "RD16-N23",
+        "RD16-N22"
+      ],
+      "floor": 2,
+      "id": "ENC.F2.N3",
+      "kind": "Normal",
+      "queueEnemyIds": [
+        "RD16-N21",
+        "RD16-N21"
+      ]
+    },
+    {
+      "displayName": "3층 보스",
+      "enemyIds": [
+        "RD16-B3",
+        "RD16-N31"
+      ],
+      "floor": 3,
+      "id": "ENC.F3.B1",
+      "kind": "Boss",
+      "queueEnemyIds": []
+    },
+    {
+      "displayName": "3층 정예",
+      "enemyIds": [
+        "RD16-L3",
+        "RD16-N32"
+      ],
+      "floor": 3,
+      "id": "ENC.F3.E1",
+      "kind": "Elite",
+      "queueEnemyIds": [
+        "RD16-N31"
+      ]
+    },
+    {
+      "displayName": "3층 일반 1",
+      "enemyIds": [
+        "RD16-N31",
+        "RD16-N33"
+      ],
+      "floor": 3,
+      "id": "ENC.F3.N1",
+      "kind": "Normal",
+      "queueEnemyIds": []
+    },
+    {
+      "displayName": "3층 일반 2",
+      "enemyIds": [
+        "RD16-N32",
+        "RD16-N31"
+      ],
+      "floor": 3,
+      "id": "ENC.F3.N2",
+      "kind": "Normal",
+      "queueEnemyIds": [
+        "RD16-N33",
+        "RD16-N31"
+      ]
+    },
+    {
+      "displayName": "3층 일반 3",
+      "enemyIds": [
+        "RD16-N33",
+        "RD16-N32"
+      ],
+      "floor": 3,
+      "id": "ENC.F3.N3",
+      "kind": "Normal",
+      "queueEnemyIds": [
+        "RD16-N31",
+        "RD16-N31"
+      ]
+    },
+    {
+      "displayName": "4층 보스",
+      "enemyIds": [
+        "RD16-B4",
+        "RD16-N42"
+      ],
+      "floor": 4,
+      "id": "ENC.F4.B1",
+      "kind": "Boss",
+      "queueEnemyIds": []
+    },
+    {
+      "displayName": "4층 정예",
+      "enemyIds": [
+        "RD16-L4",
+        "RD16-N41"
+      ],
+      "floor": 4,
+      "id": "ENC.F4.E1",
+      "kind": "Elite",
+      "queueEnemyIds": [
+        "RD16-N42"
+      ]
+    },
+    {
+      "displayName": "4층 일반 1",
+      "enemyIds": [
+        "RD16-N42",
+        "RD16-N41"
+      ],
+      "floor": 4,
+      "id": "ENC.F4.N1",
+      "kind": "Normal",
+      "queueEnemyIds": []
+    },
+    {
+      "displayName": "4층 일반 2",
+      "enemyIds": [
+        "RD16-N43",
+        "RD16-N42"
+      ],
+      "floor": 4,
+      "id": "ENC.F4.N2",
+      "kind": "Normal",
+      "queueEnemyIds": [
+        "RD16-N41",
+        "RD16-N42"
+      ]
+    },
+    {
+      "displayName": "4층 일반 3",
+      "enemyIds": [
+        "RD16-N41",
+        "RD16-N43"
+      ],
+      "floor": 4,
+      "id": "ENC.F4.N3",
+      "kind": "Normal",
+      "queueEnemyIds": [
+        "RD16-N42",
+        "RD16-N41"
+      ]
+    },
+    {
+      "displayName": "5층 보스",
+      "enemyIds": [
+        "RD16-B5",
+        "RD16-N51"
+      ],
+      "floor": 5,
+      "id": "ENC.F5.B1",
+      "kind": "Boss",
+      "queueEnemyIds": []
+    },
+    {
+      "displayName": "5층 정예",
+      "enemyIds": [
+        "RD16-L5",
+        "RD16-N51"
+      ],
+      "floor": 5,
+      "id": "ENC.F5.E1",
+      "kind": "Elite",
+      "queueEnemyIds": [
+        "RD16-N53"
+      ]
+    },
+    {
+      "displayName": "5층 일반 1",
+      "enemyIds": [
+        "RD16-N51",
+        "RD16-N53"
+      ],
+      "floor": 5,
+      "id": "ENC.F5.N1",
+      "kind": "Normal",
+      "queueEnemyIds": []
+    },
+    {
+      "displayName": "5층 일반 2",
+      "enemyIds": [
+        "RD16-N52",
+        "RD16-N51"
+      ],
+      "floor": 5,
+      "id": "ENC.F5.N2",
+      "kind": "Normal",
+      "queueEnemyIds": [
+        "RD16-N53",
+        "RD16-N51"
+      ]
+    },
+    {
+      "displayName": "5층 일반 3",
+      "enemyIds": [
+        "RD16-N53",
+        "RD16-N52"
+      ],
+      "floor": 5,
+      "id": "ENC.F5.N3",
+      "kind": "Normal",
+      "queueEnemyIds": [
+        "RD16-N51",
+        "RD16-N53"
+      ]
+    }
+  ],
+  "source": "OfficialCatalog.xlsx/EncounterDef"
+}

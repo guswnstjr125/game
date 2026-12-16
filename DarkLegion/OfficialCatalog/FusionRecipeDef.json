@@ -1,0 +1,61 @@
+{
+  "rows": [
+    {
+      "displayName": "마그마 정령 융합",
+      "id": "FUS.ELE.01",
+      "kind": "Recipe",
+      "materialAId": "RD15_M_ELE_NM10",
+      "materialBId": "RD15_M_ELE_NM09",
+      "resultMonsterId": "RD15_M_ELE_FS01"
+    },
+    {
+      "displayName": "불티 수호자 융합",
+      "id": "FUS.ELE.02",
+      "kind": "Recipe",
+      "materialAId": "RD15_M_ELE_NM05",
+      "materialBId": "RD15_M_ELE_NM04",
+      "resultMonsterId": "RD15_M_ELE_FS02"
+    },
+    {
+      "displayName": "잿불 도깨비장 융합",
+      "id": "FUS.ELE.03",
+      "kind": "Recipe",
+      "materialAId": "RD15_M_ELE_NM01",
+      "materialBId": "RD15_M_ELE_NM08",
+      "resultMonsterId": "RD15_M_ELE_FS03"
+    },
+    {
+      "displayName": "용암 비늘 융합",
+      "id": "FUS.ELE.04",
+      "kind": "Recipe",
+      "materialAId": "RD15_M_ELE_NM11",
+      "materialBId": "RD15_M_ELE_NM09",
+      "resultMonsterId": "RD15_M_ELE_FS04"
+    },
+    {
+      "displayName": "석영 용광로 융합",
+      "id": "FUS.ELE.05",
+      "kind": "Recipe",
+      "materialAId": "RD15_M_ELE_NM03",
+      "materialBId": "RD15_M_ELE_NM14",
+      "resultMonsterId": "RD15_M_ELE_FS05"
+    },
+    {
+      "displayName": "유리 용병 융합",
+      "id": "FUS.ELE.06",
+      "kind": "Recipe",
+      "materialAId": "RD15_M_ELE_NM12",
+      "materialBId": "RD15_M_ELE_NM06",
+      "resultMonsterId": "RD15_M_ELE_FS06"
+    },
+    {
+      "displayName": "분출하는 화령 융합",
+      "id": "FUS.ELE.07",
+      "kind": "Recipe",
+      "materialAId": "RD15_M_ELE_NM05",
+      "materialBId": "RD15_M_ELE_NM13",
+      "resultMonsterId": "RD15_M_ELE_FS07"
+    }
+  ],
+  "source": "OfficialCatalog.xlsx/FusionRecipeDef"
+}

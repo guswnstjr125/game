@@ -637,6 +637,7 @@ namespace DarkLegion.Core
         }
 
         internal static bool HasTaunt(BattleContext c, RuntimeMonster m) => m.Statuses.Has(StatusType.Taunt)
+            || c.Cards?.Get(m.DataId)?.DefensiveTaunt == true
             || m.DataId == "BEA_MON_012"
             || (m.DataId == "BEA_MON_010" && c.Field.PositionOf(m) == SlotPosition.Front);
 

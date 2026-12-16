@@ -1,0 +1,37 @@
+{
+  "rows": [
+    {
+      "baseCrystal": 3,
+      "displayName": "야수",
+      "handLimit": 10,
+      "id": "CLASS.BEA",
+      "kind": "Playable",
+      "startDeckSize": 10
+    },
+    {
+      "baseCrystal": 3,
+      "displayName": "원소술사",
+      "handLimit": 10,
+      "id": "CLASS.ELE",
+      "kind": "Playable",
+      "startDeckSize": 10
+    },
+    {
+      "baseCrystal": 3,
+      "displayName": "성자",
+      "handLimit": 10,
+      "id": "CLASS.HOL",
+      "kind": "Playable",
+      "startDeckSize": 10
+    },
+    {
+      "baseCrystal": 3,
+      "displayName": "사령술사",
+      "handLimit": 10,
+      "id": "CLASS.NEC",
+      "kind": "Playable",
+      "startDeckSize": 10
+    }
+  ],
+  "source": "OfficialCatalog.xlsx/ClassDef"
+}

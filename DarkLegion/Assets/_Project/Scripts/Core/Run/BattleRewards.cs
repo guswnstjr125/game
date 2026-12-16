@@ -170,6 +170,33 @@ namespace DarkLegion.Core
     {
         private readonly Dictionary<string, RewardCardDefinition> _defs =
             new Dictionary<string, RewardCardDefinition>(StringComparer.Ordinal);
+        private Dictionary<string, HashSet<string>> _officialTopByClass;
+        private HashSet<string> _officialTopAll;
+
+        /// <summary>공식 PoolDef(POOL.TOP.{class}) 기반 TOP 카드 집합을 등록한다 (IMP-044).</summary>
+        public void SetOfficialTopPool(string classCode, IEnumerable<string> cardIds)
+        {
+            if (string.IsNullOrWhiteSpace(classCode)) throw new ArgumentException("classCode required", nameof(classCode));
+            if (cardIds == null) throw new ArgumentNullException(nameof(cardIds));
+            if (_officialTopByClass == null) _officialTopByClass = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+            if (_officialTopAll == null) _officialTopAll = new HashSet<string>(StringComparer.Ordinal);
+            var set = new HashSet<string>(cardIds.Where(id => !string.IsNullOrWhiteSpace(id)), StringComparer.Ordinal);
+            _officialTopByClass[classCode] = set;
+            foreach (string id in set) _officialTopAll.Add(id);
+        }
+
+        public bool IsTopCard(string cardId) =>
+            !string.IsNullOrWhiteSpace(cardId) && (_officialTopAll != null
+                ? _officialTopAll.Contains(cardId)
+                : OfficialTopCardIds.IsAnyOfficialTop(cardId));
+
+        public bool IsTopCardForClass(string classCode, string cardId)
+        {
+            if (string.IsNullOrWhiteSpace(classCode) || string.IsNullOrWhiteSpace(cardId)) return false;
+            if (_officialTopByClass != null)
+                return _officialTopByClass.TryGetValue(classCode, out var set) && set.Contains(cardId);
+            return OfficialTopCardIds.IsOfficialTopForClass(classCode, cardId);
+        }
 
         public IReadOnlyList<RewardCardDefinition> All =>
             _defs.Values.OrderBy(d => d.Id, StringComparer.Ordinal).ToArray();
@@ -198,7 +225,7 @@ namespace DarkLegion.Core
                 .ToArray();
         }
 
-        private static bool MatchesPool(RewardCardDefinition d, string startClass, BattleRewardKind kind, int floor)
+        private bool MatchesPool(RewardCardDefinition d, string startClass, BattleRewardKind kind, int floor)
         {
             switch (kind)
             {
@@ -206,7 +233,7 @@ namespace DarkLegion.Core
                 case BattleRewardKind.Elite:
                 case BattleRewardKind.SpecialEventBattle:
                     // RD-12 R01 & A-08: 시작 클래스의 획득 가능 전용 카드 + 전용 시작 스킬 예외. 공식 TOP·시작 몬스터·공통·생성/융합/진화/저주 제외.
-                    return !OfficialTopCardIds.IsAnyOfficialTop(d.Id)
+                    return !IsTopCard(d.Id)
                         && string.Equals(d.OwnerClass, startClass, StringComparison.Ordinal)
                         && (d.Scope == RewardCardScope.ClassObtainable || d.Scope == RewardCardScope.ClassStartSkill);
 
@@ -216,10 +243,10 @@ namespace DarkLegion.Core
                         // RD-12 R03 & RD-18 부록: 3층 보스는 해당 클래스 공식 TOP 몬스터 3종만 허용.
                         return string.Equals(d.OwnerClass, startClass, StringComparison.Ordinal)
                             && d.Scope == RewardCardScope.TopMonster
-                            && OfficialTopCardIds.IsOfficialTopForClass(startClass, d.Id);
+                            && IsTopCardForClass(startClass, d.Id);
                     }
                     // RD-12 §2 U12-1: 1·2·4층 보스는 획득 가능 공통 카드 풀 전용(공식 TOP 제외).
-                    return !OfficialTopCardIds.IsAnyOfficialTop(d.Id)
+                    return !IsTopCard(d.Id)
                         && string.Equals(d.OwnerClass, "COM", StringComparison.Ordinal)
                         && d.Scope == RewardCardScope.CommonObtainable;
 

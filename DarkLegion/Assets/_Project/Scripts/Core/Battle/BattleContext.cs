@@ -669,6 +669,8 @@ namespace DarkLegion.Core
         /// <summary>적 행동표 (임포터가 채운다, `10` Enemy_Actions).</summary>
         public EnemyKitCatalog EnemyKits { get; set; }
         internal OfficialEnemyRuntime OfficialCombat { get; set; }
+        /// <summary>공식 적·인카운터·보스 전투 런타임 연결 여부 (IMP-044 제품 검증용 읽기 전용 속성).</summary>
+        public bool UsesOfficialCombat => OfficialCombat != null;
         /// <summary>융합 레시피·랜덤 풀 (임포터가 채운다, `09` Fusion_Recipes·Fusion_RandomPool).</summary>
         public FusionCatalog Fusion { get; set; }
         /// <summary>진화 단계·경로 (`RD-09` E01, RD-15 공급). null이면 이 전투에서 진화가 없다.</summary>

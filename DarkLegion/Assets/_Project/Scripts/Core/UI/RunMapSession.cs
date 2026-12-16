@@ -92,6 +92,23 @@ namespace DarkLegion.Core
             return new RunMapSession(NewRun(seed, tutorialEnabled), data);
         }
 
+        /// <summary>IMP-044 FIX-01: 공식 카탈로그 기반 신규 런 세션. 실패 시 예외(레거시 대체 금지).</summary>
+        public static RunMapSession NewOfficialRun(
+            OfficialProductCatalog official,
+            GameDataLoadResult data,
+            string runId,
+            long seed,
+            string classId,
+            RunStartProfile profile,
+            bool tutorialEnabled = false)
+        {
+            if (official == null) throw new ArgumentNullException(nameof(official));
+            var started = official.TryStartOfficialRun(runId, seed, classId, profile, tutorialEnabled);
+            if (!started.Started || started.Run == null)
+                throw new InvalidOperationException($"공식 런을 시작할 수 없습니다: {started.Status}");
+            return new RunMapSession(started.Run, data ?? new GameDataLoadResult());
+        }
+
         static RunState NewRun(long seed, bool tutorialEnabled) =>
             RunFlow.NewRun("RUN-1", seed, "NEC", BattleScreenSession.StartHp, BattleScreenSession.NecStartDeck,
                 new[] { BattleScreenSession.StartRelicId }, tutorialEnabled);

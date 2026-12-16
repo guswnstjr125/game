@@ -54,7 +54,7 @@ namespace DarkLegion.Editor
                 throw new BuildFailedException("Windows 빌드 출력은 Unity 프로젝트 외부의 별도 폴더를 사용하세요.");
 
             ValidateSource(source);
-            ValidateOfficialCatalogOrThrow(UnityProjectRoot(), ResolveModeOrThrow());
+            var officialResult = ValidateOfficialCatalogOrThrow(UnityProjectRoot(), ResolveModeOrThrow());
             try
             {
                 Directory.CreateDirectory(destination);
@@ -63,10 +63,22 @@ namespace DarkLegion.Editor
                     string name = table + ".json";
                     File.Copy(Path.Combine(source, name), Path.Combine(destination, name), overwrite: true);
                 }
+
+                // IMP-044: 검증된 공식 JSON 16종을 빌드 출력의 OfficialCatalog 폴더에도 함께 배포한다.
+                if (!officialResult.OfficialCatalogAbsent)
+                {
+                    string officialSource = ResolveOfficialCatalogDirectory(UnityProjectRoot());
+                    string officialDestination = Path.Combine(outputDirectory, OfficialCatalogGate.DefaultRelativeDirectoryName);
+                    Directory.CreateDirectory(officialDestination);
+                    foreach (string fileName in OfficialCatalogLoader.FileNames)
+                    {
+                        File.Copy(Path.Combine(officialSource, fileName), Path.Combine(officialDestination, fileName), overwrite: true);
+                    }
+                }
             }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
             {
-                throw new BuildFailedException($"DesignData를 '{destination}'에 배포하지 못했습니다. {error.Message}");
+                throw new BuildFailedException($"DesignData/OfficialCatalog를 '{outputDirectory}'에 배포하지 못했습니다. {error.Message}");
             }
         }
 

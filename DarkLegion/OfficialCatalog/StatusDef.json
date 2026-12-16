@@ -1,0 +1,48 @@
+{
+  "rows": [
+    {
+      "displayName": "Bind",
+      "id": "STATUS_BIND",
+      "kind": "Bind"
+    },
+    {
+      "displayName": "Burn",
+      "id": "STATUS_BURN",
+      "kind": "Burn",
+      "maxStacks": 20
+    },
+    {
+      "displayName": "회복 불가",
+      "id": "STATUS_CANNOT_HEAL",
+      "kind": "CannotHeal"
+    },
+    {
+      "displayName": "Poison",
+      "id": "STATUS_POISON",
+      "kind": "Poison",
+      "maxStacks": 20
+    },
+    {
+      "displayName": "Shield",
+      "id": "STATUS_SHIELD",
+      "kind": "Shield",
+      "maxStacks": 99
+    },
+    {
+      "displayName": "Stun",
+      "id": "STATUS_STUN",
+      "kind": "Stun"
+    },
+    {
+      "displayName": "Vulnerable",
+      "id": "STATUS_VULNERABLE",
+      "kind": "Vulnerable"
+    },
+    {
+      "displayName": "Weak",
+      "id": "STATUS_WEAK",
+      "kind": "Weak"
+    }
+  ],
+  "source": "OfficialCatalog.xlsx/StatusDef"
+}

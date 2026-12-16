@@ -1,0 +1,12 @@
+{
+  "rows": [
+    {
+      "displayName": "성전 압박",
+      "effectId": "CrusadePressure",
+      "floor": 4,
+      "id": "FD.CRUSADE_PRESSURE",
+      "kind": "FloorDebuff"
+    }
+  ],
+  "source": "OfficialCatalog.xlsx/FloorEffectDef"
+}
