@@ -103,6 +103,8 @@ namespace DarkLegion.Core
         public bool IsReflect;
         public bool IsArea;
         public bool IsAttack;
+        /// <summary>몬스터 능력 광역 피해 (IMP-090 `SkillDamageFormula`): 출처의 Weak를 적용하지 않는다.</summary>
+        internal bool IgnoreAttackerWeak;
         internal AttackSequence AttackSequence;
         public bool IsEnemyAttack;
         public bool IsExecute;

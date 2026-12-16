@@ -405,6 +405,8 @@ namespace DarkLegion.Core
         internal Dictionary<string, BattleEntityId> OfficialGrantedTraits { get; } = new Dictionary<string, BattleEntityId>(System.StringComparer.Ordinal);
         /// <summary>F1 `OncePerEntity` 적용 기록 (효과 ID@개체 순번). 같은 개체의 성장 뒤에도 유지, 새 개체는 없음에서 시작.</summary>
         internal HashSet<string> OfficialOncePerEntity { get; } = new HashSet<string>(System.StringComparer.Ordinal);
+        /// <summary>공식 몬스터 특성 상태 (IMP-090): 정의 묶음·사전 선택·개체별 한도. 새 개체는 새 상태다.</summary>
+        internal OfficialMonsterTraitState OfficialTraitState { get; set; }
 
         public RuntimeMonster(string unitId, string dataId, int maxHp, int attack, int defense, RuntimeCard sourceCard, bool isToken = false)
             : base(unitId, dataId, TeamType.Player, maxHp, attack, defense)

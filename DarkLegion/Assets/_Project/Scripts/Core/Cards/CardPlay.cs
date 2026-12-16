@@ -237,6 +237,7 @@ namespace DarkLegion.Core
                     else if (isMonster)
                     {
                         var monster = MonsterFactory.FromCard(ctx, play.Def, card);
+                        OfficialMonsterTraitRuntime.Preselect(monster, play.Target);
                         play.Summoned = monster;
                         ctx.Field.TrySummonAlly(monster, play.Position, ctx, _ =>
                         {
@@ -354,6 +355,7 @@ namespace DarkLegion.Core
                 if (isMonster)
                 {
                     session.Summon = MonsterFactory.FromCard(ctx, play.Def, card);
+                    OfficialMonsterTraitRuntime.Preselect(session.Summon, play.Target);
                     play.Summoned = session.Summon;
                 }
                 // 스킬 예약(F8 SacrificeReserved)은 지정 칸 없이 예약되지 않은 첫 빈 슬롯이다.
@@ -387,6 +389,9 @@ namespace DarkLegion.Core
             }
             if (handler?.Enqueue != null)
                 ctx.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "SacrificeReward", x => handler.Enqueue(x, play)));
+            // IMP-090: 공식 몬스터 카드의 희생 후속 (실제 희생·실제 소환 뒤, NEC.NM12·NM13·TP03.A).
+            if (isMonster && OfficialMonsterTraitRuntime.HasSacrificeFollowUps(play.Def))
+                ctx.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "OfficialSacrificeFollowUp", x => OfficialMonsterTraitRuntime.OnSacrificeSucceeded(x, play)));
         }
 
         private static PlayResult ValidateMonster(BattleContext ctx, CardPlay play, CardHandler handler)
@@ -394,8 +399,21 @@ namespace DarkLegion.Core
             var targetRule = handler?.Target ?? CardTarget.None;
             bool takesAlly = targetRule == CardTarget.OptionalAlly || targetRule == CardTarget.AdjacentAlly || targetRule == CardTarget.SelectedFriendly;
             if (targetRule == CardTarget.SelectedFriendly && !TargetOk(ctx, targetRule, play.Target)) return PlayResult.InvalidTarget;
-            if (play.Target != null && !takesAlly) return PlayResult.InvalidTarget;
-            if (play.Target != null && targetRule != CardTarget.SelectedFriendly && !TargetOk(ctx, CardTarget.SelectedAlly, play.Target)) return PlayResult.InvalidTarget;
+            // IMP-090: 공식 특성의 소환 시 사전 선택 (`RD-15` R3-B "소환 시 대상은 사전 입력으로 검증"). 적은 필수, 다른 아군은 선택.
+            var preselection = OfficialMonsterTraitRuntime.PreselectionOf(play.Def);
+            if (preselection == OfficialTraitPreselection.Enemy)
+            {
+                if (!TargetOk(ctx, CardTarget.SelectedEnemy, play.Target)) return PlayResult.InvalidTarget;
+            }
+            else if (preselection == OfficialTraitPreselection.OtherAlly)
+            {
+                if (play.Target != null && !TargetOk(ctx, CardTarget.SelectedAlly, play.Target)) return PlayResult.InvalidTarget;
+            }
+            else
+            {
+                if (play.Target != null && !takesAlly) return PlayResult.InvalidTarget;
+                if (play.Target != null && targetRule != CardTarget.SelectedFriendly && !TargetOk(ctx, CardTarget.SelectedAlly, play.Target)) return PlayResult.InvalidTarget;
+            }
             // RD08-S14: 만석에서도 필수 희생 조건(최소 ≥ 1) 몬스터 카드는 유효하게 고른 희생 대상의 칸으로 배치 가능하다.
             // 칸은 첫 실제 희생 때 정하므로 지정 칸과, 칸을 알아야 하는 카드 검사(AdjacentAlly)는 받지 않는다.
             if (play.Sacrifices != null && play.Sacrifices.Count > 0 && SacrificeSpec(play.Def, handler).min >= 1
@@ -452,6 +470,7 @@ namespace DarkLegion.Core
             };
             if (def.Soulbound) m.Tags.Add("Soulbound");
             if (card != null && card.IsBattleFusionResult) m.IsFusionResult = true;
+            OfficialMonsterTraitRuntime.Prepare(m, def);
             return m;
         }
 

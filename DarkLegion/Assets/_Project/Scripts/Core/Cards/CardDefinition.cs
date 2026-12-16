@@ -91,6 +91,11 @@ namespace DarkLegion.Core
         /// null이 아니면 레거시 카드 동작으로 대체하지 않는다 (사용 불가 저주는 동작 null).
         /// </summary>
         public OfficialCard Official { get; internal set; }
+        /// <summary>
+        /// 공식 몬스터 특성 묶음 (IMP-090 RT90-01). <see cref="OfficialMonsterTraits.AttachTo"/>만 채운다 (IMP-044 변환이 호출).
+        /// null이면 공식 특성이 없다. 레거시 <see cref="MonsterEffects"/>로 대체하지 않는다.
+        /// </summary>
+        public OfficialMonsterTraitBundle OfficialMonsterTraits { get; internal set; }
         internal bool RequiresMonsterEffectHandler;
         internal readonly Dictionary<string, double> MonsterEffectValues = new Dictionary<string, double>();
         public Dictionary<string, double> Params = new Dictionary<string, double>();

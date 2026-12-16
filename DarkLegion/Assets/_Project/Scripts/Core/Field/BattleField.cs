@@ -443,6 +443,8 @@ namespace DarkLegion.Core
             {
                 _queuedAllySummons.Remove(m);
                 if (!context.Allies.Contains(m)) context.Allies.Add(m);
+                // IMP-090: 배치된 개체마다 공식 특성 구독을 1회 등록한다 (소환·융합 결과·부활·토큰 공통, 재등록 없음).
+                OfficialMonsterTraitRuntime.OnPlaced(context, m);
             }
             if (unit is RuntimeEnemy e)
             {
