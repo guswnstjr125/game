@@ -272,6 +272,23 @@ namespace DarkLegion.Core
         /// <summary>런 시드 기반 용도별 난수 스트림 (`RD-01` §7, `RD-10` B01).</summary>
         public RngStreams EnsureRngStreams() => _rngStreams ?? (_rngStreams = new RngStreams(RngSeed));
 
+        /// <summary>
+        /// 체크포인트용 난수 상태 (IMP-078, `RD-19` §6 SAVE-P1). 아직 스트림이 없으면 빈 스냅숏이다.
+        /// 난수를 소비하지 않고 스트림을 만들지 않는다. 파일 저장·런 저장 스키마 연결은 IMP-045A다.
+        /// </summary>
+        public RngStateSnapshot CaptureRngState() =>
+            _rngStreams != null ? _rngStreams.CaptureSnapshot() : new RngStreams(RngSeed).CaptureSnapshot();
+
+        /// <summary>
+        /// 체크포인트 난수 상태로 되돌린다. RunSeed가 이 런과 다르거나 스냅숏이 없으면 거부하고 기존 상태를 그대로 둔다.
+        /// 확정된 후보·결과는 다시 뽑지 않는다 (저장된 값은 각 런 상태가 보유). 난수를 소비하지 않는다.
+        /// </summary>
+        public bool TryRestoreRngState(RngStateSnapshot snapshot, out string error)
+        {
+            // 같은 인스턴스 안에서 교체한다 (기존 참조도 복원 상태를 본다). RunSeed 불일치·null은 변경 없이 거부.
+            return EnsureRngStreams().TryRestoreSnapshot(snapshot, out error);
+        }
+
         /// <summary>런 시작 때 한 번 확정한 5층 맵 (`RD-11` §3 M01). 5층 런 시작 전에는 null이며 조회는 재생성하지 않는다.</summary>
         public RunMapLayout Map { get; private set; }
 

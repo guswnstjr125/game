@@ -206,5 +206,59 @@ namespace DarkLegion.Core
 
         /// <summary>지정 스트림을 초기화해 다음 요청 시 초기 파생 시드부터 다시 시작하게 한다.</summary>
         public bool ResetStream(RngStreamKey key) => _streams.Remove(key);
+
+        /// <summary>
+        /// 생성된 스트림 전체를 RunSeed와 함께 결정적 키 순서로 스냅숏한다 (IMP-078, `RD-19` SAVE-P1).
+        /// 난수를 소비하지 않고 미사용 스트림을 만들지 않는다.
+        /// </summary>
+        public RngStateSnapshot CaptureSnapshot()
+        {
+            if (!RngStateSnapshot.TryCreate(RunSeed, CaptureActiveStates(), out var snapshot, out string error))
+            {
+                // 관리 중인 스트림은 모두 파생 시드·유효 상태로만 들어오므로 여기 오면 내부 불변식 위반이다.
+                throw new InvalidOperationException("RNG streams hold an invalid state: " + error);
+            }
+            return snapshot;
+        }
+
+        /// <summary>검증된 스냅숏으로 새 스트림 묶음을 만든다. 난수를 소비하지 않는다 (복원 뒤 소비 위치 그대로).</summary>
+        public static RngStreams FromSnapshot(RngStateSnapshot snapshot)
+        {
+            if (snapshot == null) throw new ArgumentNullException(nameof(snapshot));
+            var streams = new RngStreams(snapshot.RunSeed);
+            foreach (var s in snapshot.Streams)
+            {
+                streams._streams[s.Key] = BattleRandom.FromState(s.State);
+            }
+            return streams;
+        }
+
+        /// <summary>
+        /// 같은 RunSeed의 스냅숏으로 전체 스트림을 한 번에 교체한다 (`RD-19` §6·§9).
+        /// 스냅숏에 없는 스트림은 제거되어 다음 접근 때 원래 파생 시드로 시작한다.
+        /// RunSeed가 다르거나 스냅숏이 없으면 아무것도 바꾸지 않고 false다 (부분 복원 없음). 난수를 소비하지 않는다.
+        /// </summary>
+        public bool TryRestoreSnapshot(RngStateSnapshot snapshot, out string error)
+        {
+            if (snapshot == null)
+            {
+                error = "snapshot is null";
+                return false;
+            }
+            if (snapshot.RunSeed != RunSeed)
+            {
+                error = $"RunSeed mismatch: expected {RunSeed}, got {snapshot.RunSeed}";
+                return false;
+            }
+            var replacement = new Dictionary<RngStreamKey, BattleRandom>(snapshot.Streams.Count);
+            foreach (var s in snapshot.Streams)
+            {
+                replacement[s.Key] = BattleRandom.FromState(s.State);
+            }
+            _streams.Clear();
+            foreach (var pair in replacement) _streams[pair.Key] = pair.Value;
+            error = null;
+            return true;
+        }
     }
 }
