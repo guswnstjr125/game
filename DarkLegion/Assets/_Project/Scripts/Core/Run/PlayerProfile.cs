@@ -113,6 +113,13 @@ namespace DarkLegion.Core
         /// <summary>이 런 ID의 정산이 프로필에 반영됐다.</summary>
         public bool IsRunSettled(string runId) => runId != null && _appliedByRunId.ContainsKey(runId);
 
+        /// <summary>
+        /// 적용된 정산 전부(정산 키와 그 정산이 확정한 신규 해금·업적)의 분리된 읽기 전용 사본 (IMP-045B 공식 프로필 저장 Capture 전용).
+        /// 키와 적용 결과는 불변이며 내부 컬렉션을 노출하지 않는다. 상태·정산·해금 동작은 바꾸지 않는다.
+        /// </summary>
+        internal IReadOnlyList<KeyValuePair<RunSettlementKey, RunSettlementApplication>> SnapshotAppliedSettlements() =>
+            Array.AsReadOnly(_applied.ToArray());
+
         internal bool TryGetApplied(RunSettlementKey key, out RunSettlementApplication applied)
         {
             applied = null;
