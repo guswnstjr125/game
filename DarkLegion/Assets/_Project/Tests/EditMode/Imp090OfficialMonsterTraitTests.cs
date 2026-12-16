@@ -234,7 +234,13 @@ namespace DarkLegion.Tests.EditMode
 
             // 트리거 11종이 모두 쓰인다 (NEC.NM09 `AfterOtherAllyDied`는 OtherAllyDied 시점).
             var traits = covered.Select(id => OfficialMonsterTrait.FromRow(Row(SchemaTableNames.EffectDef, id), Row)).ToList();
-            CollectionAssert.AreEquivalent(Enum.GetValues(typeof(OfficialTraitTrigger)), traits.Select(t => t.Trigger).Distinct());
+            CollectionAssert.AreEquivalent(new[]
+            {
+                OfficialTraitTrigger.OnSummon, OfficialTraitTrigger.AfterDirectAttack, OfficialTraitTrigger.OnAttack,
+                OfficialTraitTrigger.AfterDirectAttackReceived, OfficialTraitTrigger.OnDeath, OfficialTraitTrigger.OtherAllyDied,
+                OfficialTraitTrigger.OnKill, OfficialTraitTrigger.PlayerTurnStart, OfficialTraitTrigger.SacrificeSucceeded,
+                OfficialTraitTrigger.OtherAllySacrificed, OfficialTraitTrigger.FusionResultPlaced
+            }, traits.Select(t => t.Trigger).Distinct());
             var nm09 = traits.Single(t => t.EffectId == "EFF.MON.NEC.NM09");
             Assert.AreEqual(("AfterOtherAllyDied", OfficialTraitTrigger.OtherAllyDied), (nm09.RawTrigger, nm09.Trigger));
         }
