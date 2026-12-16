@@ -237,6 +237,42 @@ namespace DarkLegion.Core
 
         internal void Seal(RunResultSnapshot snapshot) => ResultSnapshot = snapshot;
 
+        // IMP-045A 공식 런 저장(v3) 전용 내부 조회·복원 훅. 열린 타이머 핸들·미정산 전투 중간 상태는 제외한다.
+        internal IReadOnlyCollection<string> KillKeysRaw => _killKeys;
+        internal IReadOnlyCollection<string> SettledBattleKeysRaw => _settledBattleKeys;
+        internal IReadOnlyCollection<string> EnteredNodeKeysRaw => _enteredNodeKeys;
+
+        internal void RestorePersistentState(
+            long activePlayMilliseconds,
+            IEnumerable<string> killKeys,
+            IEnumerable<string> settledBattleKeys,
+            IEnumerable<string> enteredNodeKeys,
+            IEnumerable<RunBossKillRecord> bossKills)
+        {
+            _killKeys.Clear();
+            if (killKeys != null)
+            {
+                foreach (var k in killKeys) _killKeys.Add(k);
+            }
+            _settledBattleKeys.Clear();
+            if (settledBattleKeys != null)
+            {
+                foreach (var k in settledBattleKeys) _settledBattleKeys.Add(k);
+            }
+            _enteredNodeKeys.Clear();
+            if (enteredNodeKeys != null)
+            {
+                foreach (var k in enteredNodeKeys) _enteredNodeKeys.Add(k);
+            }
+            _bossKills.Clear();
+            if (bossKills != null) _bossKills.AddRange(bossKills);
+            _openSegmentStart = null;
+            _openSegmentClock = null;
+            _runEndedAt = null;
+            ResultSnapshot = null;
+            ActivePlayMilliseconds = activePlayMilliseconds;
+        }
+
         private static string KillKey(string runId, BattleEntityId id) =>
             runId + "|S" + id.SessionId.SessionSequence + "|E" + id.Sequence;
 

@@ -125,7 +125,7 @@ namespace DarkLegion.Core
         /// <summary>새 카드에만 발급하는 다음 개체 ID. 재사용하지 않는다 (`14` §2, D-73).</summary>
         public int NextCardInstanceId = 1;
         public List<string> Relics = new List<string>();
-        /// <summary>상점 인장이 무료 갱신을 쓴 방문 노드. 저장하지 않는다.</summary>
+        /// <summary>상점 인장이 무료 갱신을 쓴 방문 노드. 레거시 RunSave는 저장하지 않고, 공식 런 저장 v3는 RD17-N08 방문당 1회를 지키려고 저장한다 (IMP-045A F-03).</summary>
         internal string ShopSealUsedNodeId;
         private readonly List<RunRelicRecord> _ownedRelicRecords = new List<RunRelicRecord>();
         private readonly System.Collections.ObjectModel.ReadOnlyCollection<RunRelicRecord> _ownedRelicRecordsView;
@@ -573,6 +573,135 @@ namespace DarkLegion.Core
                     _retiredTemporaryMaxHpModifierIds.Add(m.ModifierId);
                     _temporaryMaxHpModifiers.RemoveAt(i);
                 }
+            }
+        }
+
+        // IMP-045A 공식 런 저장(v3) 전용 내부 조회·복원 훅. 레거시 RunSave와 분리한다.
+        internal IReadOnlyDictionary<string, NodeEffectConfirmation> ConfirmedNodeEffectsRaw => _confirmedNodeEffects;
+        internal IReadOnlyCollection<string> RetiredTemporaryMaxHpModifierIdsRaw => _retiredTemporaryMaxHpModifierIds;
+        internal IReadOnlyCollection<string> PendingForcedBattleNodeKeysRaw => _pendingForcedBattleNodeKeys;
+        internal IReadOnlyDictionary<string, FixedBattleReward> FixedBattleRewardsRaw => _fixedBattleRewards;
+        internal IReadOnlyDictionary<string, OfficialShopVisit> OfficialShopVisitsRaw => _officialShopVisits;
+        internal IReadOnlyCollection<string> ShopRemovalUsedNodesRaw => _shopRemovalUsedNodes;
+        internal IReadOnlyDictionary<string, OfficialRestSession> OfficialRestSessionsRaw => _officialRestSessions;
+
+        internal void RestoreMapLayout(RunMapLayout map) => Map = map;
+        internal void RestoreOutcomeDirect(RunOutcome outcome) => _outcome = outcome;
+        internal void RestoreIdRegistry(RunIdRegistry registry) => IdRegistry = registry;
+
+        internal void RestoreOwnedRelicState(
+            IEnumerable<RunRelicRecord> records,
+            IEnumerable<string> grantKeys,
+            int nextOrder)
+        {
+            _ownedRelicRecords.Clear();
+            if (records != null) _ownedRelicRecords.AddRange(records);
+            _appliedRelicGrantKeys.Clear();
+            if (grantKeys != null)
+            {
+                foreach (var k in grantKeys) _appliedRelicGrantKeys.Add(k);
+            }
+            NextRelicAcquisitionOrder = nextOrder;
+        }
+
+        internal void RestoreProgressionState(
+            IEnumerable<NodeEffectConfirmation> confirmations,
+            IEnumerable<string> completedProgressionKeys,
+            IEnumerable<string> completedFloorHealKeys,
+            IEnumerable<RunTemporaryMaxHpModifier> tempMods,
+            IEnumerable<string> retiredTempModIds,
+            IEnumerable<string> pendingForcedBattleKeys)
+        {
+            _confirmedNodeEffects.Clear();
+            if (confirmations != null)
+            {
+                foreach (var c in confirmations)
+                    _confirmedNodeEffects[RunProgression.NodeKey(this, c.NodeId)] = c;
+            }
+            _completedNodeProgressionKeys.Clear();
+            if (completedProgressionKeys != null)
+            {
+                foreach (var k in completedProgressionKeys) _completedNodeProgressionKeys.Add(k);
+            }
+            _completedFloorHealKeys.Clear();
+            if (completedFloorHealKeys != null)
+            {
+                foreach (var k in completedFloorHealKeys) _completedFloorHealKeys.Add(k);
+            }
+            _temporaryMaxHpModifiers.Clear();
+            if (tempMods != null) _temporaryMaxHpModifiers.AddRange(tempMods);
+            _retiredTemporaryMaxHpModifierIds.Clear();
+            if (retiredTempModIds != null)
+            {
+                foreach (var k in retiredTempModIds) _retiredTemporaryMaxHpModifierIds.Add(k);
+            }
+            _pendingForcedBattleNodeKeys.Clear();
+            if (pendingForcedBattleKeys != null)
+            {
+                foreach (var k in pendingForcedBattleKeys) _pendingForcedBattleNodeKeys.Add(k);
+            }
+        }
+
+        internal void RestoreConfirmedCandidatesAndKeys(
+            IEnumerable<FixedBattleReward> rewards,
+            IEnumerable<string> confirmedRewardKeys,
+            IEnumerable<string> confirmedBattleExecKeys,
+            string topClaimKey,
+            string topCardId,
+            int? topCardInstanceId,
+            string emptyDeckCauseKey,
+            IEnumerable<OfficialShopVisit> shopVisits,
+            IEnumerable<string> confirmedShopTxKeys,
+            IEnumerable<string> shopRemovalUsedNodes,
+            IEnumerable<OfficialRestSession> restSessions,
+            IEnumerable<string> confirmedRestCauseKeys)
+        {
+            _fixedBattleRewards.Clear();
+            if (rewards != null)
+            {
+                foreach (var r in rewards)
+                    _fixedBattleRewards[RunProgression.NodeKey(this, r.NodeId)] = r;
+            }
+            _confirmedBattleRewardKeys.Clear();
+            if (confirmedRewardKeys != null)
+            {
+                foreach (var k in confirmedRewardKeys) _confirmedBattleRewardKeys.Add(k);
+            }
+            _confirmedBattleExecutionKeys.Clear();
+            if (confirmedBattleExecKeys != null)
+            {
+                foreach (var k in confirmedBattleExecKeys) _confirmedBattleExecutionKeys.Add(k);
+            }
+            TopRewardClaimKey = topClaimKey;
+            ClaimedTopCardId = topCardId;
+            ClaimedTopCardInstanceId = topCardInstanceId;
+            EmptyDeckDefeatCauseKey = emptyDeckCauseKey;
+            _officialShopVisits.Clear();
+            if (shopVisits != null)
+            {
+                foreach (var v in shopVisits)
+                    _officialShopVisits[RunProgression.NodeKey(this, v.NodeId)] = v;
+            }
+            _confirmedShopTransactionKeys.Clear();
+            if (confirmedShopTxKeys != null)
+            {
+                foreach (var k in confirmedShopTxKeys) _confirmedShopTransactionKeys.Add(k);
+            }
+            _shopRemovalUsedNodes.Clear();
+            if (shopRemovalUsedNodes != null)
+            {
+                foreach (var k in shopRemovalUsedNodes) _shopRemovalUsedNodes.Add(k);
+            }
+            _officialRestSessions.Clear();
+            if (restSessions != null)
+            {
+                foreach (var s in restSessions)
+                    _officialRestSessions[RunProgression.NodeKey(this, s.NodeId)] = s;
+            }
+            _confirmedRestCauseKeys.Clear();
+            if (confirmedRestCauseKeys != null)
+            {
+                foreach (var k in confirmedRestCauseKeys) _confirmedRestCauseKeys.Add(k);
             }
         }
     }
