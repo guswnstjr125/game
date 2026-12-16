@@ -25,6 +25,27 @@ namespace DarkLegion.Core
             return result;
         }
 
+        private readonly Dictionary<string, OfficialRoundEvolutionRegistration> _roundEvolutionRegistrations =
+            new Dictionary<string, OfficialRoundEvolutionRegistration>();
+
+        /// <summary>F17 이번 라운드 등록 (`RD-18` §6.6 C5, IMP-089). 다른 라운드의 등록은 없는 것으로 본다.</summary>
+        internal OfficialRoundEvolutionRegistration RoundEvolutionRegistration(string effectId) =>
+            _roundEvolutionRegistrations.TryGetValue(effectId, out var r) && r.Round == Turn ? r : null;
+
+        internal void AddRoundEvolutionRegistration(OfficialRoundEvolutionRegistration registration) =>
+            _roundEvolutionRegistrations[registration.EffectId] = registration;
+
+        /// <summary>
+        /// 라운드 종료 진화 판정과 파생 처리 뒤 미소비 F17 등록을 만료한다 (`AfterRoundEndEvolution`, `RD-09` R3-D).
+        /// 구독을 해제하므로 다음 라운드 진화에는 발동하지 않는다.
+        /// </summary>
+        internal void ExpireRoundEvolutionRegistrations()
+        {
+            foreach (var registration in _roundEvolutionRegistrations.Values)
+                if (registration.Subscription != null) Triggers.Unregister(registration.Subscription);
+            _roundEvolutionRegistrations.Clear();
+        }
+
         /// <summary>비용 확정 뒤 효과가 실행되지 않은 사유 (사건 진단, 상태 변화 없음).</summary>
         internal void RecordCompositeSkip(string effectId, RuntimeCard source, string reason) =>
             RecordDiagnostic($"CompositeSkipped:{effectId}:{reason}");

@@ -2212,6 +2212,8 @@ namespace DarkLegion.Core
             // RD-09 E02·E03: 지속 피해·만료와 그 파생 Death·Trigger를 모두 처리한 뒤 진화 후보를 정한다.
             Queue.Process();
             EvolutionRules.RunRoundEndPhase(this);
+            // IMP-089 F17: 진화 판정과 파생 처리 뒤 미소비 등록 만료 (`AfterRoundEndEvolution`).
+            ExpireRoundEvolutionRegistrations();
             // 라운드 수만으로 승패를 열지 않는다 (RD05-L01). HP·적·비상 중단만 본다.
             bool canResolveOutcome = Queue.EmergencyStopped
                 || (Player != null && (Player.IsDead || Player.CurrentHP <= 0))
