@@ -6,14 +6,14 @@ using System.Text;
 
 namespace DarkLegion.Core
 {
-    /// <summary>공식 런 저장(v3) 데이터가 손상됐거나 계약에 맞지 않을 때 던진다 (`RD-19` §9·§10). 복원 거부이며 패배가 아니다.</summary>
+    /// <summary>공식 런 저장(v4) 데이터가 손상됐거나 계약에 맞지 않을 때 던진다 (`RD-19` §9·§10). 복원 거부이며 패배가 아니다.</summary>
     public sealed class OfficialRunSaveFormatException : FormatException
     {
         public OfficialRunSaveFormatException(string message) : base(message) { }
         public OfficialRunSaveFormatException(string message, Exception inner) : base(message, inner) { }
     }
 
-    /// <summary>공식 런 저장(v3) 체크포인트 단계 (`RD-19` §2·§4). 전투 중간 상태는 저장하지 않는다.</summary>
+    /// <summary>공식 런 저장(v4) 체크포인트 단계 (`RD-19` §2·§4). 전투 중간 상태는 저장하지 않는다.</summary>
     public enum OfficialRunSavePhase
     {
         Map = 0,
@@ -25,7 +25,7 @@ namespace DarkLegion.Core
         SettlementPending = 6
     }
 
-    /// <summary>공식 런 저장(v3) 덱 카드 항목 (`RD-19` §5). 레거시 UpgradeLevel은 포함하지 않는다.</summary>
+    /// <summary>공식 런 저장(v4) 덱 카드 항목 (`RD-19` §5). 레거시 UpgradeLevel은 포함하지 않는다.</summary>
     public sealed class OfficialRunCardDTO
     {
         public int InstanceId;
@@ -33,7 +33,7 @@ namespace DarkLegion.Core
         public bool FromFusion;
     }
 
-    /// <summary>공식 런 저장(v3) 5층 45노드 단일 경로 맵 상태 (`RD-19` §4, FIX-05).</summary>
+    /// <summary>공식 런 저장(v4) 5층 45노드 단일 경로 맵 상태 (`RD-19` §4, FIX-05).</summary>
     public sealed class OfficialRunMapDTO
     {
         public int RuleVersion = RunMapLayout.RuleVersion;
@@ -43,7 +43,7 @@ namespace DarkLegion.Core
         public Dictionary<string, string> NodeEventIds = new Dictionary<string, string>(StringComparer.Ordinal);
     }
 
-    /// <summary>공식 런 저장(v3) 보유 유물 상세 기록 (`RD-12` L03, `RD-19` §5).</summary>
+    /// <summary>공식 런 저장(v4) 보유 유물 상세 기록 (`RD-12` L03, `RD-19` §5).</summary>
     public sealed class OfficialRunRelicRecordDTO
     {
         public int InstanceSequence;
@@ -55,7 +55,7 @@ namespace DarkLegion.Core
         public string AcquiredNodeId;
     }
 
-    /// <summary>공식 런 저장(v3) 노드 단위 지속 버프 (`RD-10` B01~B04, `RD-19` §4).</summary>
+    /// <summary>공식 런 저장(v4) 노드 단위 지속 버프 (`RD-10` B01~B04, `RD-19` §4).</summary>
     public sealed class OfficialRunNodeBuffDTO
     {
         public int InstanceSequence;
@@ -68,7 +68,7 @@ namespace DarkLegion.Core
         public int AcquisitionOrder;
     }
 
-    /// <summary>공식 런 저장(v3) 층 단위 지속 디버프 (`RD-10` D01~D04, `RD-19` §4).</summary>
+    /// <summary>공식 런 저장(v4) 층 단위 지속 디버프 (`RD-10` D01~D04, `RD-19` §4).</summary>
     public sealed class OfficialRunFloorDebuffDTO
     {
         public int InstanceSequence;
@@ -81,7 +81,7 @@ namespace DarkLegion.Core
         public int Value;
     }
 
-    /// <summary>공식 런 저장(v3) 임시 최대 HP 수정치 (`RD-11` F02).</summary>
+    /// <summary>공식 런 저장(v4) 임시 최대 HP 수정치 (`RD-11` F02).</summary>
     public sealed class OfficialTemporaryMaxHpModifierDTO
     {
         public string ModifierId;
@@ -90,7 +90,7 @@ namespace DarkLegion.Core
         public int? BoundNodeBuffInstanceSequence;
     }
 
-    /// <summary>공식 런 저장(v3) 노드 효과 확정(①) 기록 (`RD-11` P03 ①).</summary>
+    /// <summary>공식 런 저장(v4) 노드 효과 확정(①) 기록 (`RD-11` P03 ①).</summary>
     public sealed class OfficialNodeEffectConfirmationDTO
     {
         public int Floor;
@@ -100,7 +100,7 @@ namespace DarkLegion.Core
         public string ConfirmationKey;
     }
 
-    /// <summary>공식 런 저장(v3) 전투 보상 확정 후보 (`RD-12` R02·R03·S01, D-04).</summary>
+    /// <summary>공식 런 저장(v4) 전투 보상 확정 후보 (`RD-12` R02·R03·S01, D-04).</summary>
     public sealed class OfficialFixedBattleRewardDTO
     {
         public string RewardKey;
@@ -124,7 +124,7 @@ namespace DarkLegion.Core
         public int? VictoryHealAppliedOverheal;
     }
 
-    /// <summary>공식 런 저장(v3) 상점 개별 확정 상품 (`RD-12` §6.1, D-04).</summary>
+    /// <summary>공식 런 저장(v4) 상점 개별 확정 상품 (`RD-12` §6.1, D-04).</summary>
     public sealed class OfficialShopOfferDTO
     {
         public string OfferId;
@@ -136,7 +136,7 @@ namespace DarkLegion.Core
         public bool Sold;
     }
 
-    /// <summary>공식 런 저장(v3) 상점 방문 확정 후보 (`RD-12` §6.1~6.4, D-04).</summary>
+    /// <summary>공식 런 저장(v4) 상점 방문 확정 후보 (`RD-12` §6.1~6.4, D-04).</summary>
     public sealed class OfficialShopVisitDTO
     {
         public string VisitId;
@@ -153,7 +153,7 @@ namespace DarkLegion.Core
         public int NextConfirmationGeneration = 1;
     }
 
-    /// <summary>공식 런 저장(v3) 휴식 세션 확정 후보 (`RD-11` §4~5, D-04).</summary>
+    /// <summary>공식 런 저장(v4) 휴식 세션 확정 후보 (`RD-11` §4~5, D-04).</summary>
     public sealed class OfficialRestSessionDTO
     {
         public string SessionId;
@@ -165,7 +165,7 @@ namespace DarkLegion.Core
         public string ConsumedEffectKey;
     }
 
-    /// <summary>공식 런 저장(v3) 이벤트 세션 확정 후보 (`RD-12` §7, D-04). 활성 전투 객체는 제외한다.</summary>
+    /// <summary>공식 런 저장(v4) 이벤트 세션 확정 후보 (`RD-12` §7, D-04). 활성 전투 객체는 제외한다.</summary>
     public sealed class OfficialEventSessionDTO
     {
         public string NodeId;
@@ -193,7 +193,7 @@ namespace DarkLegion.Core
         public bool BranchCard;
     }
 
-    /// <summary>공식 런 저장(v3) 보스 처치 기록 (`RD-13` §6, D-03).</summary>
+    /// <summary>공식 런 저장(v4) 보스 처치 기록 (`RD-13` §6, D-03).</summary>
     public sealed class OfficialBossKillDTO
     {
         public string BossDefinitionId;
@@ -201,7 +201,7 @@ namespace DarkLegion.Core
         public string BattleExecutionId;
     }
 
-    /// <summary>공식 런 저장(v3) 런 영속 통계 (`RD-13` §6, D-03). 열린 타이머·미정산 전투 중간 상태는 제외한다.</summary>
+    /// <summary>공식 런 저장(v4) 런 영속 통계 (`RD-13` §6, D-03). 열린 타이머·미정산 전투 중간 상태는 제외한다.</summary>
     public sealed class OfficialRunStatisticsDTO
     {
         public long ActivePlayMilliseconds;
@@ -212,7 +212,7 @@ namespace DarkLegion.Core
     }
 
     /// <summary>
-    /// 공식 런 저장(v3) 런 범위 인스턴스 레지스트리 기록 (`RD-19` §5, `RD-10` §10, `RD-03` §4).
+    /// 공식 런 저장(v4) 런 범위 인스턴스 레지스트리 기록 (`RD-19` §5, `RD-10` §10, `RD-03` §4).
     /// 은퇴(제거·만료) 기록도 보존해 복원 뒤 같은 번호를 다시 발급하지 않는다. 전투 세션 내부 개체 기록은 담지 않는다.
     /// </summary>
     public sealed class OfficialRunInstanceRecordDTO
@@ -223,7 +223,7 @@ namespace DarkLegion.Core
         public bool Retired;
     }
 
-    /// <summary>공식 런 저장(v3) 런 범위 ID 발급 상태 (`RD-19` §5). <see cref="RunIdRegistry.TryRestore"/>로 복원한다.</summary>
+    /// <summary>공식 런 저장(v4) 런 범위 ID 발급 상태 (`RD-19` §5). <see cref="RunIdRegistry.TryRestore"/>로 복원한다.</summary>
     public sealed class OfficialRunIdRegistryDTO
     {
         public int NextCardSequence = 1;
@@ -235,7 +235,7 @@ namespace DarkLegion.Core
         public List<OfficialRunInstanceRecordDTO> Records = new List<OfficialRunInstanceRecordDTO>();
     }
 
-    /// <summary>공식 런 저장(v3) 확정 결과 카드 항목 (`RD-13` §5). 공식 런에는 강화가 없어 Upgraded를 담지 않는다 (`RD-19` §2).</summary>
+    /// <summary>공식 런 저장(v4) 확정 결과 카드 항목 (`RD-13` §5). 공식 런에는 강화가 없어 Upgraded를 담지 않는다 (`RD-19` §2).</summary>
     public sealed class OfficialRunResultCardDTO
     {
         public int InstanceId;
@@ -243,7 +243,7 @@ namespace DarkLegion.Core
     }
 
     /// <summary>
-    /// 공식 런 저장(v3) 확정 정산 대상 (`RD-19` §7 SAVE-P2 1단계, `RD-13` §5 S01·S02).
+    /// 공식 런 저장(v4) 확정 정산 대상 (`RD-19` §7 SAVE-P2 1단계, `RD-13` §5 S01·S02).
     /// <see cref="RunEndConfirmation"/>의 정산 키와 고정된 <see cref="RunResultSnapshot"/> 값만 담는다. 정산 진행·영수증·프로필 반영은 IMP-048 책임이다.
     /// </summary>
     public sealed class OfficialRunSettlementTargetDTO
@@ -267,12 +267,14 @@ namespace DarkLegion.Core
     }
 
     /// <summary>
-    /// 공식 MVP 런 저장 스키마 DTO (IMP-045A, SaveVersion = 3, `RD-19` §§2·4·5·6·9·10·11).
+    /// 공식 MVP 런 저장 스키마 DTO (IMP-045A, IMP-049A v4: SaveVersion = 4 + ContentFingerprint, `RD-19` §§2·4·5·6·9·10·11, `01` D-103).
     /// 레거시 <see cref="SaveData"/>(v1/v2)와 완전히 분리되며, 전투 중간 상태·레거시 전용 필드·비영속 카탈로그를 담지 않는다.
     /// </summary>
     public sealed class OfficialRunSaveDTO
     {
         public int SaveVersion = OfficialRunSave.CurrentVersion;
+        /// <summary>런 시작 때 귀속한 공식 콘텐츠 판본 지문 (소문자 16진수 64자리, `01` D-101~D-106).</summary>
+        public string ContentFingerprint;
         public string RunId;
         public string StartClass;
         public string DifficultyId = RunDifficulty.NormalId;
@@ -350,19 +352,20 @@ namespace DarkLegion.Core
     }
 
     /// <summary>
-    /// 공식 MVP 런 저장 스키마(v3)의 캡처·검증·인메모리 복원·결정적 JSON 직렬화/역직렬화 계약 (IMP-045A).
-    /// - SaveVersion = 3 (레거시 v1/v2와 완전 분리, 자동 변환·삭제·대체 금지)
+    /// 공식 MVP 런 저장 스키마(v4)의 캡처·검증·인메모리 복원·결정적 JSON 직렬화/역직렬화 계약 (IMP-045A, IMP-049A).
+    /// - SaveVersion = 4 (IMP-049A `01` D-103: v3 + 필수 ContentFingerprint. v3·레거시 v1/v2는 자동 변환·삭제·대체 금지)
+    /// - ContentFingerprint는 현재 공식 카탈로그 지문과 같아야 복원한다 (`RD-19` §10, `01` D-105)
     /// - RngStateSnapshot.CurrentVersion = 1 (독립 버전 관리, 난수 0회 소비)
     /// - 실패 시 기존 RunState를 변경하지 않으며 부분 복원 객체를 반환하지 않는다 (원자적 복원)
     /// - 파일 I/O, UI 화면 전환, 전투 시작, 보상/후보 재생성, 프로필 정산을 수행하지 않는다.
     /// </summary>
     public static class OfficialRunSave
     {
-        public const int CurrentVersion = 3;
+        public const int CurrentVersion = 4;
 
         private static readonly string[] RootFields =
         {
-            "SaveVersion", "RunId", "StartClass", "DifficultyId", "Phase", "Outcome",
+            "SaveVersion", "ContentFingerprint", "RunId", "StartClass", "DifficultyId", "Phase", "Outcome",
             "TutorialEnabled", "TutorialCompleted", "RngSeed",
             "Floor", "StageIndex", "CurrentHp", "MaxHp", "BaseMaxHp", "PermanentMaxHpDelta",
             "MaxHpBaselineInitialized", "LastComputedMaxHp", "Gold", "StartCrystal", "UnlockedRelicsAtStart",
@@ -436,16 +439,16 @@ namespace DarkLegion.Core
         private static readonly string[] StatisticsFields = { "ActivePlayMilliseconds", "KillKeys", "SettledBattleKeys", "EnteredNodeKeys", "BossKills" };
 
         /// <summary>
-        /// 진행 중·체크포인트 <see cref="RunState"/>를 공식 런 저장 v3 DTO로 캡처한다.
+        /// 진행 중·체크포인트 <see cref="RunState"/>를 공식 런 저장 v4 DTO로 캡처한다.
         /// 난수를 소비하지 않으며, 런 상태·맵·후보·통계를 변경하지 않는다.
         /// </summary>
         public static OfficialRunSaveDTO Capture(RunState run, OfficialRunSavePhase phase = OfficialRunSavePhase.Map)
         {
             if (run == null) throw new ArgumentNullException(nameof(run));
             if (run.Mode != RunMode.FiveFloors)
-                throw new OfficialRunSaveFormatException("OfficialRunSave v3 requires RunMode.FiveFloors");
+                throw new OfficialRunSaveFormatException("OfficialRunSave v4 requires RunMode.FiveFloors");
             if (run.Map == null)
-                throw new OfficialRunSaveFormatException("OfficialRunSave v3 requires an initialized 5-floor RunMapLayout");
+                throw new OfficialRunSaveFormatException("OfficialRunSave v4 requires an initialized 5-floor RunMapLayout");
             if (!Enum.IsDefined(typeof(OfficialRunSavePhase), phase))
                 throw new ArgumentOutOfRangeException(nameof(phase));
 
@@ -456,6 +459,8 @@ namespace DarkLegion.Core
             var dto = new OfficialRunSaveDTO
             {
                 SaveVersion = CurrentVersion,
+                // 런에 귀속된 지문을 그대로 쓴다. 현재 카탈로그 값으로 덮지 않는다 (`01` D-106)
+                ContentFingerprint = run.ContentFingerprint,
                 RunId = run.RunId,
                 StartClass = run.StartClass,
                 DifficultyId = run.DifficultyId,
@@ -764,6 +769,11 @@ namespace DarkLegion.Core
 
             if (dto.SaveVersion != CurrentVersion)
                 err.Add($"unsupported SaveVersion {dto.SaveVersion} (expected {CurrentVersion})");
+            // 콘텐츠 판본 (`RD-19` §10, `01` D-105): 누락·형식 오류·불일치는 복원 거부. 값을 채우거나 현재 값으로 바꾸지 않는다.
+            if (!OfficialContentFingerprint.IsWellFormed(dto.ContentFingerprint))
+                err.Add("ContentFingerprint is missing or malformed");
+            else if (!string.Equals(dto.ContentFingerprint, official.ContentFingerprint, StringComparison.Ordinal))
+                err.Add($"ContentFingerprint {dto.ContentFingerprint} does not match the official catalog {official.ContentFingerprint}");
             if (string.IsNullOrWhiteSpace(dto.RunId))
                 err.Add("RunId is required");
             if (string.IsNullOrWhiteSpace(dto.StartClass) || !official.Classes.ContainsKey(dto.StartClass))
@@ -1464,6 +1474,7 @@ namespace DarkLegion.Core
 
             var candidate = new RunState(RunMode.FiveFloors)
             {
+                ContentFingerprint = dto.ContentFingerprint,
                 RunId = dto.RunId,
                 RngSeed = dto.RngSeed,
                 StartClass = dto.StartClass,
@@ -1754,6 +1765,7 @@ namespace DarkLegion.Core
             var sb = new StringBuilder(2048);
             sb.Append('{');
             WriteInt(sb, "SaveVersion", dto.SaveVersion, first: true);
+            WriteStr(sb, "ContentFingerprint", dto.ContentFingerprint);
             WriteStr(sb, "RunId", dto.RunId);
             WriteStr(sb, "StartClass", dto.StartClass);
             WriteStr(sb, "DifficultyId", dto.DifficultyId);
@@ -2097,6 +2109,13 @@ namespace DarkLegion.Core
                 return false;
             }
 
+            if (!ReadRequiredStr(root, "ContentFingerprint", "root", out string contentFingerprint, out error)) return false;
+            if (!OfficialContentFingerprint.IsWellFormed(contentFingerprint))
+            {
+                error = "root.ContentFingerprint must be 64 lowercase hex characters";
+                return false;
+            }
+
             if (!ReadRequiredStr(root, "RunId", "root", out string runId, out error)
                 || !ReadRequiredStr(root, "StartClass", "root", out string startClass, out error)
                 || !ReadRequiredStr(root, "DifficultyId", "root", out string difficultyId, out error)
@@ -2172,6 +2191,7 @@ namespace DarkLegion.Core
             dto = new OfficialRunSaveDTO
             {
                 SaveVersion = saveVersion,
+                ContentFingerprint = contentFingerprint,
                 RunId = runId,
                 StartClass = startClass,
                 DifficultyId = difficultyId,

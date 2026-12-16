@@ -62,15 +62,39 @@ namespace DarkLegion.Core
             _confirmedRestCauseKeysView = new ReadOnlyStringSet(_confirmedRestCauseKeys);
         }
 
-        /// <summary>공식 카탈로그 제품 연결 참조 (IMP-044, 메모리 런타임 전용·비영속).</summary>
-        public OfficialProductCatalog OfficialCatalog;
+        /// <summary>
+        /// 공식 카탈로그 제품 연결 참조 (IMP-044, 메모리 런타임 전용·비영속). 외부 설정자는 없다:
+        /// 런 시작 귀속(<see cref="BindOfficialCatalogAtStart"/>)과 판본을 검사하는 <see cref="AttachOfficialCatalog"/>로만 바뀐다 (IMP-049A FIX-01 F01, `01` D-106).
+        /// </summary>
+        public OfficialProductCatalog OfficialCatalog { get; private set; }
+
+        /// <summary>새 공식 런을 시작할 때 카탈로그를 연결하고 그 콘텐츠 판본을 런에 귀속한다 (`01` D-106).</summary>
+        internal void BindOfficialCatalogAtStart(OfficialProductCatalog official)
+        {
+            if (official == null) throw new System.ArgumentNullException(nameof(official));
+            OfficialCatalog = official;
+            ContentFingerprint = official.ContentFingerprint;
+        }
+
+        /// <summary>
+        /// 이 런이 시작된 공식 콘텐츠 판본 지문 (IMP-049A, `01` D-101~D-106, `RD-19` §10). 런 시작 때 귀속하고 복원 때 파일 값을 그대로 쓴다.
+        /// 공개 설정자는 없다: 저장할 때 현재 카탈로그 값으로 다시 지정하지 않는다.
+        /// </summary>
+        public string ContentFingerprint { get; internal set; }
         /// <summary>
         /// 저장 복원 등 런 재개 시 공식 카탈로그를 메모리에 재연결하고 5층 공식 맵을 보장한다 (RD-19 비영속 계약, FIX-07).
         /// 공식 카탈로그와 호환되지 않는 레거시 클래스·카드·유물 ID가 있으면 연결하지 않고 예외로 차단한다 (원본 저장 삭제·변환 금지).
+        /// 런에 귀속된 판본 또는 이미 연결된 카탈로그의 판본과 다른 판본은 연결하지 않는다. 런 판본을 새 판본으로 바꾸거나 새로 귀속하지 않는다
+        /// (IMP-049A FIX-01 F01, `01` D-105·D-106). 거부는 런 상태를 바꾸기 전에 한다.
         /// </summary>
         public void AttachOfficialCatalog(OfficialProductCatalog official)
         {
             if (official == null) throw new System.ArgumentNullException(nameof(official));
+            foreach (string edition in new[] { ContentFingerprint, OfficialCatalog?.ContentFingerprint })
+            {
+                if (edition != null && !string.Equals(edition, official.ContentFingerprint, System.StringComparison.Ordinal))
+                    throw new System.InvalidOperationException($"런 콘텐츠 판본 {edition}과 다른 판본 카탈로그({official.ContentFingerprint ?? "null"})는 연결하지 않습니다");
+            }
             if (string.IsNullOrWhiteSpace(StartClass) || !official.Classes.ContainsKey(StartClass))
                 throw new System.InvalidOperationException($"공식 카탈로그와 호환되지 않는 클래스 저장입니다: {StartClass ?? "null"}");
             foreach (var card in Deck)
@@ -125,7 +149,7 @@ namespace DarkLegion.Core
         /// <summary>새 카드에만 발급하는 다음 개체 ID. 재사용하지 않는다 (`14` §2, D-73).</summary>
         public int NextCardInstanceId = 1;
         public List<string> Relics = new List<string>();
-        /// <summary>상점 인장이 무료 갱신을 쓴 방문 노드. 레거시 RunSave는 저장하지 않고, 공식 런 저장 v3는 RD17-N08 방문당 1회를 지키려고 저장한다 (IMP-045A F-03).</summary>
+        /// <summary>상점 인장이 무료 갱신을 쓴 방문 노드. 레거시 RunSave는 저장하지 않고, 공식 런 저장 v4는 RD17-N08 방문당 1회를 지키려고 저장한다 (IMP-045A F-03).</summary>
         internal string ShopSealUsedNodeId;
         private readonly List<RunRelicRecord> _ownedRelicRecords = new List<RunRelicRecord>();
         private readonly System.Collections.ObjectModel.ReadOnlyCollection<RunRelicRecord> _ownedRelicRecordsView;

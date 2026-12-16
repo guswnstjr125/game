@@ -513,10 +513,16 @@ namespace DarkLegion.Tests.EditMode
             Ok(r1.TrySelectEvent(new OfficialEventRequest { RunId = r1.Run.RunId, NodeId = node, Option = 1 }, out var paid), r1, "altar option 1");
             Assert.AreEqual(hp - 8, r1.Run.CurrentHp, "HP 8 직접 차감");
             Assert.AreEqual(buffs + 1, r1.Run.NodeBuffs.Count, "공개된 버프 지급");
+            var altarBuff = r1.Run.NodeBuffs.Single(b => b.AcquiredNodeId == node);
+            Assert.Greater(altarBuff.RemainingNodes, 0, "확정된 잔여 기간");
 
             // 완료 뒤 이어하기: HP를 다시 빼지 않고 기간을 다시 뽑지 않는다
             var r2 = Resume(store);
             Assert.AreEqual((hp - 8, buffs + 1), (r2.Run.CurrentHp, r2.Run.NodeBuffs.Count));
+            var restoredAltarBuff = r2.Run.NodeBuffs.Single(b => b.AcquiredNodeId == node);
+            Assert.AreEqual((altarBuff.InstanceId.ToString(), altarBuff.DefinitionId, altarBuff.RemainingNodes),
+                (restoredAltarBuff.InstanceId.ToString(), restoredAltarBuff.DefinitionId, restoredAltarBuff.RemainingNodes),
+                "피의 제단 버프 인스턴스 ID·정의·확정 잔여 기간 복원 (IMP-049A FIX-01 F07, TEST-07)");
             string rng = RngJson(r2.Run);
             Assert.AreEqual(OfficialCheckpointStatus.ActionRejected, r2.TrySelectEvent(new OfficialEventRequest { RunId = r2.Run.RunId, NodeId = node, Option = 1 }, out _));
             Assert.AreEqual((hp - 8, buffs + 1, rng), (r2.Run.CurrentHp, r2.Run.NodeBuffs.Count, RngJson(r2.Run)));
@@ -663,7 +669,7 @@ namespace DarkLegion.Tests.EditMode
             var legacyRun = RunFlow.NewRun("RUN-LEGACY", 1, "NEC", 80, new[] { "NEC_MON_001" }, new string[0], false);
             Expect(SaveJson.Write(RunSave.Capture(legacyRun, RunSavePhase.Map)), OfficialCheckpointStatus.LegacyFormat);
             Expect(good.Substring(0, good.Length / 2), OfficialCheckpointStatus.CheckpointUnreadable);
-            Expect(good.Replace("\"SaveVersion\":3", "\"SaveVersion\":4"), OfficialCheckpointStatus.UnsupportedVersion);
+            Expect(good.Replace("\"SaveVersion\":4", "\"SaveVersion\":5"), OfficialCheckpointStatus.UnsupportedVersion);
             var dto = OfficialRunSave.FromJson(good);
             dto.Deck[1].InstanceId = dto.Deck[0].InstanceId;
             Expect(UnvalidatedJson(dto), OfficialCheckpointStatus.RestoreRejected);
