@@ -131,7 +131,7 @@ namespace DarkLegion.Tests.EditMode
         {
             var state = PlayerProfile.New().State;
             var dto = OfficialProfileSave.Capture(state);
-            Assert.AreEqual(2, dto.SaveVersion);
+            Assert.AreEqual(3, dto.SaveVersion);
             CollectionAssert.AreEqual(new[] { "NEC" }, dto.UnlockedClassIds);
             Assert.IsEmpty(dto.ClassClears);
             Assert.IsEmpty(dto.Receipts);
@@ -209,14 +209,14 @@ namespace DarkLegion.Tests.EditMode
         // ========== B. 스키마 버전과 레거시 분리 (RD-19 §10, D-02) ==========
 
         [Test]
-        public void B01_OnlyVersionTwoIsAccepted()
+        public void B01_OnlyVersionThreeIsAccepted()
         {
             string json = OfficialProfileSave.ToJson(RichDto());
-            StringAssert.StartsWith("{\"SaveVersion\":2,", json);
-            foreach (var v in new[] { "0", "1", "3", "-1", "2147483647", "\"2\"", "2.0", "null" })
-                AssertJsonRejected(Replace(json, "\"SaveVersion\":2,", "\"SaveVersion\":" + v + ","), "SaveVersion " + v);
+            StringAssert.StartsWith("{\"SaveVersion\":3,", json);
+            foreach (var v in new[] { "0", "1", "2", "4", "-1", "2147483647", "\"3\"", "3.0", "null" })
+                AssertJsonRejected(Replace(json, "\"SaveVersion\":3,", "\"SaveVersion\":" + v + ","), "SaveVersion " + v);
             var dto = RichDto();
-            dto.SaveVersion = 3;
+            dto.SaveVersion = 2;
             AssertRejected(dto, "SaveVersion");
         }
 
@@ -228,7 +228,7 @@ namespace DarkLegion.Tests.EditMode
             legacy.LastSettledRunId = "RUN-LEGACY";
             string v1 = MetaSaveJson.Write(legacy);
             AssertJsonRejected(v1, "MetaSave v1");
-            AssertJsonRejected(Replace(v1, "\"SaveVersion\":1", "\"SaveVersion\":2"), "MetaSave v1 with version patched to 2");
+            AssertJsonRejected(Replace(v1, "\"SaveVersion\":1", "\"SaveVersion\":3"), "MetaSave v1 with version patched to 3");
             AssertJsonRejected(Replace(v1, "\"SaveVersion\":1", "\"SaveVersion\":0"), "MetaSave v0");
             AssertJsonRejected("{\"UnlockedClasses\":[\"NEC\"],\"MetaSoul\":5}", "MetaSave v0 without version");
         }
@@ -255,8 +255,8 @@ namespace DarkLegion.Tests.EditMode
             var cases = new Dictionary<string, string>
             {
                 ["missing root field"] = Replace(json, ",\"ForfeitCount\":1", ""),
-                ["unknown root field"] = Replace(json, "\"SaveVersion\":2,", "\"SaveVersion\":2,\"MetaSoul\":0,"),
-                ["duplicate root key"] = Replace(json, "\"SaveVersion\":2,", "\"SaveVersion\":2,\"SaveVersion\":2,"),
+                ["unknown root field"] = Replace(json, "\"SaveVersion\":3,", "\"SaveVersion\":3,\"MetaSoul\":0,"),
+                ["duplicate root key"] = Replace(json, "\"SaveVersion\":3,", "\"SaveVersion\":3,\"SaveVersion\":3,"),
                 ["missing clear field"] = Replace(json, "{\"ClassId\":\"BEA\",\"DifficultyId\":\"DIFF.NORMAL\",\"VictoryCount\":1}", "{\"ClassId\":\"BEA\",\"DifficultyId\":\"DIFF.NORMAL\"}"),
                 ["unknown receipt field"] = Replace(json, "{\"RunId\":\"RUN-045B-03\",", "{\"Snapshot\":null,\"RunId\":\"RUN-045B-03\","),
                 ["wrong type: count as string"] = Replace(json, "\"DefeatCount\":1", "\"DefeatCount\":\"1\""),

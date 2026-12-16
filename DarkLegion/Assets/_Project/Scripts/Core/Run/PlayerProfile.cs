@@ -21,6 +21,71 @@ namespace DarkLegion.Core
         }
     }
 
+    /// <summary>종료 유형별(Victory·Defeat·Forfeit) 및 전체 정상 종료 U13-5 적격 실적 파생 누계 (IMP-048 D04). 불변.</summary>
+    public sealed class PlayerProfilePerformanceTotals
+    {
+        public RunSettlementPerformance Victory { get; }
+        public RunSettlementPerformance Defeat { get; }
+        public RunSettlementPerformance Forfeit { get; }
+        public RunSettlementPerformance Total { get; }
+
+        internal PlayerProfilePerformanceTotals(
+            RunSettlementPerformance victory,
+            RunSettlementPerformance defeat,
+            RunSettlementPerformance forfeit,
+            RunSettlementPerformance total)
+        {
+            Victory = victory ?? RunSettlementPerformance.Zero;
+            Defeat = defeat ?? RunSettlementPerformance.Zero;
+            Forfeit = forfeit ?? RunSettlementPerformance.Zero;
+            Total = total ?? RunSettlementPerformance.Zero;
+        }
+
+        public RunSettlementPerformance ForOutcome(RunOutcome outcome)
+        {
+            switch (outcome)
+            {
+                case RunOutcome.Victory: return Victory;
+                case RunOutcome.Defeat: return Defeat;
+                case RunOutcome.Forfeit: return Forfeit;
+                default: return RunSettlementPerformance.Zero;
+            }
+        }
+
+        internal static bool TryCompute(
+            IEnumerable<KeyValuePair<RunSettlementKey, RunSettlementApplication>> applied,
+            out PlayerProfilePerformanceTotals totals)
+        {
+            totals = null;
+            var v = RunSettlementPerformance.Zero;
+            var d = RunSettlementPerformance.Zero;
+            var f = RunSettlementPerformance.Zero;
+            foreach (var pair in applied)
+            {
+                var perf = pair.Value?.Performance ?? RunSettlementPerformance.Zero;
+                switch (pair.Key.Outcome)
+                {
+                    case RunOutcome.Victory:
+                        if (!RunSettlementPerformance.TryAdd(v, perf, out v)) return false;
+                        break;
+                    case RunOutcome.Defeat:
+                        if (!RunSettlementPerformance.TryAdd(d, perf, out d)) return false;
+                        break;
+                    case RunOutcome.Forfeit:
+                        if (!RunSettlementPerformance.TryAdd(f, perf, out f)) return false;
+                        break;
+                }
+            }
+            if (!RunSettlementPerformance.TryAdd(v, d, out var vd)
+                || !RunSettlementPerformance.TryAdd(vd, f, out var total))
+            {
+                return false;
+            }
+            totals = new PlayerProfilePerformanceTotals(v, d, f, total);
+            return true;
+        }
+    }
+
     /// <summary>
     /// 영구 프로필의 불변 상태 (`RD-19` §4: 클래스 개방·클리어, NEU 달성 표시, 기본 난이도 기록, 정산 완료 기록).
     /// 런 상태와 분리된다. 메타 재화·점수·영구 성장·카드/유물 해금은 없다 (RP-06-F91).
@@ -65,6 +130,12 @@ namespace DarkLegion.Core
         public bool IsNeuConditionAchieved => _unlocked.Contains(NeuClassId);
         /// <summary>영구 기록된 도전과제 ID (지원 정의 순서, 읽기 전용). 업적은 클래스 개방 조건이 아니다 (`RD-13` §7).</summary>
         public IReadOnlyList<string> AchievementIds { get; }
+        /// <summary>영수증별 Performance에서 파생한 종료 유형별·전체 정상 종료 U13-5 실적 누계 (IMP-048 D04).</summary>
+        public PlayerProfilePerformanceTotals PerformanceTotals { get; }
+        public RunSettlementPerformance VictoryPerformance => PerformanceTotals.Victory;
+        public RunSettlementPerformance DefeatPerformance => PerformanceTotals.Defeat;
+        public RunSettlementPerformance ForfeitPerformance => PerformanceTotals.Forfeit;
+        public RunSettlementPerformance TotalPerformance => PerformanceTotals.Total;
 
         internal PlayerProfileState(
             HashSet<string> unlocked,
@@ -75,6 +146,9 @@ namespace DarkLegion.Core
             string lastSettledRunId,
             HashSet<string> achievements)
         {
+            if (!PlayerProfilePerformanceTotals.TryCompute(applied, out var perfTotals))
+                throw new OverflowException("profile performance totals overflow Int64");
+            PerformanceTotals = perfTotals;
             _achievements = achievements;
             AchievementIds = Array.AsReadOnly(SupportedAchievementIds.Where(achievements.Contains).ToArray());
             _unlocked = unlocked;
@@ -175,7 +249,13 @@ namespace DarkLegion.Core
             // 정상 종료 정산에서만 평가한다(비상 중단·오류는 정산 대상이 없다). 정의 ID당 최초 1회 (`RD-13` §7 U13-6·PM-05, T13-27·30).
             foreach (var id in SupportedAchievementIds)
                 if (IsAchievementMet(id, diff) && achievements.Add(id)) newAchievements.Add(id);
-            application = new RunSettlementApplication(newUnlocks, newAchievements);
+            var perf = diff.Performance ?? RunSettlementPerformance.Zero;
+            if (!RunSettlementPerformance.TryAdd(PerformanceTotals.ForOutcome(diff.Outcome), perf, out _)
+                || !RunSettlementPerformance.TryAdd(PerformanceTotals.Total, perf, out _))
+            {
+                return null;
+            }
+            application = new RunSettlementApplication(newUnlocks, newAchievements, perf);
             var applied = new Dictionary<RunSettlementKey, RunSettlementApplication>(_applied) { [key] = application };
             var byRunId = new Dictionary<string, RunSettlementKey>(_appliedByRunId, StringComparer.Ordinal) { [key.RunId] = key };
             return new PlayerProfileState(unlocked, clears, victories, defeats, forfeits, applied, byRunId, key.RunId, achievements);
@@ -222,6 +302,16 @@ namespace DarkLegion.Core
         /// </summary>
         public static PlayerProfile New(Func<PlayerProfileState, bool> commit = null) => new PlayerProfile(PlayerProfileState.New(), commit);
 
+        /// <summary>
+        /// 검증·복원된 <see cref="PlayerProfileState"/>로 영구 프로필 인스턴스를 연다 (IMP-048 D06).
+        /// <paramref name="commit"/> 경계가 성공할 때만 상태를 교체한다.
+        /// </summary>
+        public static PlayerProfile FromRestoredState(PlayerProfileState state, Func<PlayerProfileState, bool> commit = null)
+        {
+            if (state == null) throw new ArgumentNullException(nameof(state));
+            return new PlayerProfile(state, commit);
+        }
+
         public IReadOnlyList<string> UnlockedClassIds => State.UnlockedClassIds;
         public IReadOnlyList<PlayerClassClearRecord> ClassClears => State.ClassClears;
         public bool IsNeuConditionAchieved => State.IsNeuConditionAchieved;
@@ -230,6 +320,11 @@ namespace DarkLegion.Core
         public int VictoryCount => State.VictoryCount;
         public int DefeatCount => State.DefeatCount;
         public int ForfeitCount => State.ForfeitCount;
+        public PlayerProfilePerformanceTotals PerformanceTotals => State.PerformanceTotals;
+        public RunSettlementPerformance VictoryPerformance => State.VictoryPerformance;
+        public RunSettlementPerformance DefeatPerformance => State.DefeatPerformance;
+        public RunSettlementPerformance ForfeitPerformance => State.ForfeitPerformance;
+        public RunSettlementPerformance TotalPerformance => State.TotalPerformance;
         public string LastSettledRunId => State.LastSettledRunId;
         public int SettledRunCount => State.SettledRunCount;
         public bool IsClassUnlocked(string classId) => State.IsClassUnlocked(classId);
@@ -243,7 +338,16 @@ namespace DarkLegion.Core
             applied = null;
             if (target == null) return false;
             var current = State;
-            if (current.TryGetApplied(target.Key, out applied)) return true; // 이미 반영: 최초 결과를 돌려준다
+            if (current.TryGetApplied(target.Key, out var existing))
+            {
+                if (existing.Performance != null && target.RecordDiff?.Performance != null
+                    && !existing.Performance.Equals(target.RecordDiff.Performance))
+                {
+                    return false;
+                }
+                applied = existing;
+                return true; // 이미 반영: 최초 결과를 돌려준다
+            }
             // 커밋 경계 안에서의 재진입 반영은 거부한다. 바깥 후보가 안쪽 결과를 덮어쓰거나 바깥 실패 뒤 일부만 남는 것을 막는다.
             // 조회는 막지 않으며, 보호는 커밋이 끝나면(예외 포함) 풀린다. (PM-CHECK-03)
             if (_committing) return false;

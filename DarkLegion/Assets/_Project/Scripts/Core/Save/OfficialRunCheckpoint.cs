@@ -129,6 +129,85 @@ namespace DarkLegion.Core
             }
         }
 
+        /// <summary>
+        /// 실제 디스크의 공식 프로필 v3 파일에 일치하는 영수증(RunId·Outcome·EndNodeId·Performance)이 저장됐는지
+        /// 같은 <see cref="SaveFileStore.SaveWriteLock"/> 안에서 확인한 뒤에만 정산 대기(SettlementPending) 공식 런 파일을 제거한다 (IMP-048 FIX-01).
+        /// 공식 런 저장 v3 스키마를 바꾸지 않으며, 파일이 이미 없으면 멱등 성공이다.
+        /// expectedJson 누락·불일치, 프로필 미반영 또는 불일치 시 런 파일을 보존하고 거부한다.
+        /// </summary>
+        internal bool TryFinalizeSettledRun(
+            string expectedJson,
+            RunSettlementTarget verifiedTarget,
+            OfficialProfileFileStore profileStore,
+            OfficialProductCatalog official,
+            out SaveFileStore.CheckpointDiagnostic failure)
+        {
+            failure = null;
+            if (string.IsNullOrWhiteSpace(expectedJson) || verifiedTarget == null || profileStore == null || official == null)
+            {
+                failure = new SaveFileStore.CheckpointDiagnostic { Code = "INVALID_FINALIZE_REQUEST", Stage = "VerifySettledRun" };
+                return false;
+            }
+            lock (SaveFileStore.SaveWriteLock)
+            {
+                string stage = "VerifyProfileReceipt";
+                try
+                {
+                    if (profileStore.TryLoad(out var persistedProfile, out _, out _) != OfficialProfileStoreStatus.Ok
+                        || persistedProfile == null
+                        || !persistedProfile.TryGetApplied(verifiedTarget.Key, out var persistedApplied)
+                        || persistedApplied == null)
+                    {
+                        failure = new SaveFileStore.CheckpointDiagnostic { Code = "PROFILE_RECEIPT_NOT_PERSISTED", Stage = stage };
+                        return false;
+                    }
+                    if (!persistedApplied.Performance.Equals(verifiedTarget.RecordDiff.Performance))
+                    {
+                        failure = new SaveFileStore.CheckpointDiagnostic { Code = "PROFILE_RECEIPT_MISMATCH", Stage = stage };
+                        return false;
+                    }
+
+                    stage = "VerifySettledRun";
+                    if (!_files.Exists(FilePath)) return true;
+                    string current = _files.ReadAllText(FilePath);
+                    if (!string.Equals(current, expectedJson, StringComparison.Ordinal))
+                    {
+                        failure = new SaveFileStore.CheckpointDiagnostic { Code = "CHECKPOINT_MISMATCH", Stage = stage };
+                        return false;
+                    }
+                    if (Classify(current, official, out var dto, out _) != OfficialCheckpointStatus.Ok
+                        || dto.Phase != OfficialRunSavePhase.SettlementPending
+                        || dto.Settlement == null
+                        || !string.Equals(dto.RunId, verifiedTarget.Key.RunId, StringComparison.Ordinal)
+                        || !string.Equals(dto.Settlement.RunId, verifiedTarget.Key.RunId, StringComparison.Ordinal)
+                        || dto.Settlement.Outcome != verifiedTarget.Key.Outcome
+                        || !string.Equals(dto.Settlement.EndNodeId, verifiedTarget.Key.EndNodeId, StringComparison.Ordinal))
+                    {
+                        failure = new SaveFileStore.CheckpointDiagnostic { Code = "NOT_SETTLEMENT_PENDING", Stage = stage };
+                        return false;
+                    }
+                    var settlementPerf = new RunSettlementPerformance(
+                        dto.Settlement.CompletedNodeIds.Count,
+                        dto.Settlement.ActivePlayMilliseconds,
+                        dto.Settlement.EnemyKillCount,
+                        dto.Settlement.BossKills.Count);
+                    if (!settlementPerf.Equals(verifiedTarget.RecordDiff.Performance))
+                    {
+                        failure = new SaveFileStore.CheckpointDiagnostic { Code = "SETTLEMENT_PERFORMANCE_MISMATCH", Stage = stage };
+                        return false;
+                    }
+                    stage = "DeleteSettledRun";
+                    _files.Delete(FilePath);
+                    return true;
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException || ex is ArgumentException || ex is FormatException)
+                {
+                    failure = new SaveFileStore.CheckpointDiagnostic { Code = "RUN_FINALIZE_FAILED", Stage = stage, ExceptionType = ex.GetType().Name };
+                    return false;
+                }
+            }
+        }
+
         internal static OfficialCheckpointStatus Classify(string json, OfficialProductCatalog official, out OfficialRunSaveDTO dto, out string error)
         {
             dto = null;
@@ -196,9 +275,21 @@ namespace DarkLegion.Core
         private readonly GameDataLoadResult _eventData;
         private string _savedJson;
         private bool _blocked;
+        private bool _settledFinalized;
         private string _pendingJson;
         private OfficialRunSavePhase _pendingPhase;
         private OfficialRunSavePhase? _pendingRequested;
+
+        internal string StoreFilePath => _store.FilePath;
+
+        internal void MarkSettledAndFinalized()
+        {
+            _settledFinalized = true;
+            _blocked = false;
+            _pendingJson = null;
+            _pendingRequested = null;
+            CloseActiveBattle();
+        }
 
         private OfficialRunCheckpointSession(OfficialRunCheckpointStore store, OfficialProductCatalog official, GameDataLoadResult eventData, RunState run)
         {
@@ -219,7 +310,7 @@ namespace DarkLegion.Core
 
         public bool IsSaveBlocked => _blocked;
 
-        public bool IsPlayable => !IsSaveBlocked && Run != null && Run.Outcome == RunOutcome.InProgress && Phase != OfficialRunSavePhase.SettlementPending;
+        public bool IsPlayable => !_settledFinalized && !IsSaveBlocked && Run != null && Run.Outcome == RunOutcome.InProgress && Phase != OfficialRunSavePhase.SettlementPending;
 
         /// <summary>마지막 저장 실패 진단. 성공하면 null.</summary>
         public SaveFileStore.CheckpointDiagnostic LastSaveFailure { get; private set; }
@@ -302,6 +393,7 @@ namespace DarkLegion.Core
         /// </summary>
         public OfficialCheckpointStatus RetrySave()
         {
+            if (_settledFinalized) return OfficialCheckpointStatus.NotPlayable;
             if (!_blocked) return OfficialCheckpointStatus.NothingToRetry;
             // 캡처까지 끝난 같은 JSON을 다시 쓴다. 캡처 단계에서 멈췄으면 같은 런 상태를 다시 캡처할 뿐 흐름을 실행하지 않는다.
             if (_pendingJson == null) return Commit(_pendingRequested);
@@ -345,6 +437,7 @@ namespace DarkLegion.Core
         /// </summary>
         public OfficialCheckpointStatus TryReturnToCheckpoint()
         {
+            if (_settledFinalized) return OfficialCheckpointStatus.NotPlayable;
             if (IsSaveBlocked) return OfficialCheckpointStatus.SaveBlocked;
             if (_savedJson == null) return OfficialCheckpointStatus.NoCheckpoint;
             if (Phase == OfficialRunSavePhase.SettlementPending) return OfficialCheckpointStatus.NotPlayable;

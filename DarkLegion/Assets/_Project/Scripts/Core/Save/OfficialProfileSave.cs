@@ -30,9 +30,18 @@ namespace DarkLegion.Core
             public int VictoryCount;
         }
 
+        /// <summary>영수증 1건의 U13-5 적격 실적 4개 (IMP-048 D02·D03). 권위 데이터이며 JSON 루트에 중복 저장하지 않는다.</summary>
+        public sealed class Performance
+        {
+            public long CompletedNodeCount;
+            public long ActivePlayMilliseconds;
+            public long EnemyKillCount;
+            public long BossKillCount;
+        }
+
         /// <summary>
-        /// 적용된 정산 1건 (`RD-13` S02). 정산 키(<see cref="RunSettlementKey"/>: 런 ID·종료 유형·종료 노드)와
-        /// 그 정산이 새로 확정한 해금·업적 ID(<see cref="RunSettlementApplication"/>)다.
+        /// 적용된 정산 1건 (`RD-13` S02, IMP-048 D03). 정산 키(<see cref="RunSettlementKey"/>: 런 ID·종료 유형·종료 노드),
+        /// 그 정산이 새로 확정한 해금·업적 ID(<see cref="RunSettlementApplication"/>), U13-5 적격 실적(<see cref="Performance"/>)이다.
         /// </summary>
         public sealed class Receipt
         {
@@ -41,6 +50,7 @@ namespace DarkLegion.Core
             public string EndNodeId;
             public List<string> NewUnlockIds = new List<string>();
             public List<string> NewAchievementIds = new List<string>();
+            public Performance Performance = new Performance();
         }
 
         public int SaveVersion = OfficialProfileSave.CurrentVersion;
@@ -63,13 +73,15 @@ namespace DarkLegion.Core
     /// </summary>
     public static class OfficialProfileSave
     {
-        public const int CurrentVersion = 2;
+        public const int CurrentVersion = 3;
+        public const string FileName = "official_profile_v3.json";
 
         private const string NecClassId = "NEC";
         private const string AchievementFinalClear = PlayerProfileState.AchievementClearFloor5;
         private const string AchievementFloorOneClear = PlayerProfileState.AchievementClearFloor1;
         /// <summary>공식 노드 ID의 최대 층 (5층 공식 런). 노드 번호는 <see cref="RunMap.NodesPerFloor"/>까지다.</summary>
         private const int MaxFloor = 5;
+        private const int MaxOfficialNodes = MaxFloor * RunMap.NodesPerFloor;
         /// <summary>MVP 지원 난이도 정의 ID (`RD-13` D01, A-03).</summary>
         private static readonly string[] SupportedDifficultyIds = { RunDifficulty.NormalId };
 
@@ -79,7 +91,8 @@ namespace DarkLegion.Core
             "AchievementIds", "Receipts", "LastSettledRunId",
         };
         private static readonly string[] ClassClearFields = { "ClassId", "DifficultyId", "VictoryCount" };
-        private static readonly string[] ReceiptFields = { "RunId", "Outcome", "EndNodeId", "NewUnlockIds", "NewAchievementIds" };
+        private static readonly string[] ReceiptFields = { "RunId", "Outcome", "EndNodeId", "NewUnlockIds", "NewAchievementIds", "Performance" };
+        private static readonly string[] PerformanceFields = { "CompletedNodeCount", "ActivePlayMilliseconds", "EnemyKillCount", "BossKillCount" };
 
         // ---------- Capture ----------
 
@@ -107,6 +120,13 @@ namespace DarkLegion.Core
                         EndNodeId = p.Key.EndNodeId,
                         NewUnlockIds = p.Value.NewUnlockIds.ToList(),
                         NewAchievementIds = p.Value.NewAchievementIds.ToList(),
+                        Performance = new OfficialProfileSaveDTO.Performance
+                        {
+                            CompletedNodeCount = p.Value.Performance.CompletedNodeCount,
+                            ActivePlayMilliseconds = p.Value.Performance.ActivePlayMilliseconds,
+                            EnemyKillCount = p.Value.Performance.EnemyKillCount,
+                            BossKillCount = p.Value.Performance.BossKillCount,
+                        },
                     })
                     .ToList(),
                 LastSettledRunId = state.LastSettledRunId,
@@ -213,6 +233,10 @@ namespace DarkLegion.Core
             var unlockSources = new Dictionary<string, int>(StringComparer.Ordinal);
             var achievementSources = new Dictionary<string, int>(StringComparer.Ordinal);
             int victories = 0, defeats = 0, forfeits = 0;
+            var perfVictory = RunSettlementPerformance.Zero;
+            var perfDefeat = RunSettlementPerformance.Zero;
+            var perfForfeit = RunSettlementPerformance.Zero;
+            bool perfOverflow = false;
             for (int i = 0; i < dto.Receipts.Count; i++)
             {
                 var r = dto.Receipts[i];
@@ -274,6 +298,73 @@ namespace DarkLegion.Core
                     if (r.Outcome != RunOutcome.Victory && r.NewAchievementIds.Contains(AchievementFinalClear))
                         err.Add($"{where} is not a victory but lists {AchievementFinalClear} (PM-05)");
                 }
+
+                // U13-5 영수증별 Performance 검증 (IMP-048 D02·D03·D05)
+                if (r.Performance == null)
+                {
+                    err.Add($"{where}.Performance is required");
+                }
+                else
+                {
+                    var p = r.Performance;
+                    bool perfValid = true;
+                    if (p.CompletedNodeCount < 0 || p.CompletedNodeCount > MaxOfficialNodes)
+                    {
+                        err.Add($"{where}.Performance.CompletedNodeCount {p.CompletedNodeCount} must be in [0, {MaxOfficialNodes}]");
+                        perfValid = false;
+                    }
+                    else if (r.Outcome == RunOutcome.Victory && p.CompletedNodeCount != MaxOfficialNodes)
+                    {
+                        err.Add($"{where}.Performance.CompletedNodeCount {p.CompletedNodeCount} must be {MaxOfficialNodes} for a normal victory");
+                        perfValid = false;
+                    }
+                    else if (r.NewAchievementIds != null && r.NewAchievementIds.Contains(AchievementFloorOneClear) && p.CompletedNodeCount < RunMap.NodesPerFloor)
+                    {
+                        err.Add($"{where}.Performance.CompletedNodeCount {p.CompletedNodeCount} must be >= {RunMap.NodesPerFloor} when {AchievementFloorOneClear} is granted");
+                        perfValid = false;
+                    }
+                    if (p.ActivePlayMilliseconds < 0)
+                    {
+                        err.Add($"{where}.Performance.ActivePlayMilliseconds {p.ActivePlayMilliseconds} must be >= 0");
+                        perfValid = false;
+                    }
+                    if (p.EnemyKillCount < 0)
+                    {
+                        err.Add($"{where}.Performance.EnemyKillCount {p.EnemyKillCount} must be >= 0");
+                        perfValid = false;
+                    }
+                    if (p.BossKillCount < 0)
+                    {
+                        err.Add($"{where}.Performance.BossKillCount {p.BossKillCount} must be >= 0");
+                        perfValid = false;
+                    }
+                    else if (p.EnemyKillCount >= 0 && p.BossKillCount > p.EnemyKillCount)
+                    {
+                        err.Add($"{where}.Performance.BossKillCount {p.BossKillCount} must be <= EnemyKillCount {p.EnemyKillCount}");
+                        perfValid = false;
+                    }
+                    if (perfValid && ended && !perfOverflow)
+                    {
+                        var itemPerf = new RunSettlementPerformance(p.CompletedNodeCount, p.ActivePlayMilliseconds, p.EnemyKillCount, p.BossKillCount);
+                        bool added = r.Outcome == RunOutcome.Victory
+                            ? RunSettlementPerformance.TryAdd(perfVictory, itemPerf, out perfVictory)
+                            : r.Outcome == RunOutcome.Defeat
+                                ? RunSettlementPerformance.TryAdd(perfDefeat, itemPerf, out perfDefeat)
+                                : RunSettlementPerformance.TryAdd(perfForfeit, itemPerf, out perfForfeit);
+                        if (!added)
+                        {
+                            perfOverflow = true;
+                            err.Add($"{where}.Performance causes Int64 overflow in {r.Outcome} aggregate");
+                        }
+                    }
+                }
+            }
+
+            if (!perfOverflow
+                && (!RunSettlementPerformance.TryAdd(perfVictory, perfDefeat, out var perfVD)
+                    || !RunSettlementPerformance.TryAdd(perfVD, perfForfeit, out _)))
+            {
+                err.Add("Receipts Performance total sum overflows Int64");
             }
 
             // 영수증이 개방·업적을 설명해야 한다: 각 해금·업적은 정확히 한 영수증이 처음 확정했다 (C02·C03, U13-6).
@@ -346,7 +437,12 @@ namespace DarkLegion.Core
             foreach (var r in dto.Receipts.OrderBy(x => x.RunId, StringComparer.Ordinal))
             {
                 var key = new RunSettlementKey(r.RunId, r.Outcome, r.EndNodeId);
-                applied.Add(key, new RunSettlementApplication(r.NewUnlockIds.ToArray(), r.NewAchievementIds.ToArray()));
+                var perf = new RunSettlementPerformance(
+                    r.Performance.CompletedNodeCount,
+                    r.Performance.ActivePlayMilliseconds,
+                    r.Performance.EnemyKillCount,
+                    r.Performance.BossKillCount);
+                applied.Add(key, new RunSettlementApplication(r.NewUnlockIds.ToArray(), r.NewAchievementIds.ToArray(), perf));
                 appliedByRunId.Add(r.RunId, key);
             }
             var achievements = new HashSet<string>(dto.AchievementIds, StringComparer.Ordinal);
@@ -389,6 +485,15 @@ namespace DarkLegion.Core
                 b.Append(",\"EndNodeId\":"); WriteString(b, r.EndNodeId);
                 b.Append(",\"NewUnlockIds\":"); WriteStrings(b, r.NewUnlockIds);
                 b.Append(",\"NewAchievementIds\":"); WriteStrings(b, r.NewAchievementIds);
+                b.Append(",\"Performance\":{\"CompletedNodeCount\":")
+                    .Append(r.Performance.CompletedNodeCount.ToString(CultureInfo.InvariantCulture))
+                    .Append(",\"ActivePlayMilliseconds\":")
+                    .Append(r.Performance.ActivePlayMilliseconds.ToString(CultureInfo.InvariantCulture))
+                    .Append(",\"EnemyKillCount\":")
+                    .Append(r.Performance.EnemyKillCount.ToString(CultureInfo.InvariantCulture))
+                    .Append(",\"BossKillCount\":")
+                    .Append(r.Performance.BossKillCount.ToString(CultureInfo.InvariantCulture))
+                    .Append('}');
                 b.Append('}');
             }
             b.Append(']');
@@ -478,6 +583,18 @@ namespace DarkLegion.Core
                 if (!ReadString(o, "EndNodeId", where, out r.EndNodeId, out error)) return false;
                 if (!ReadStringList(o, "NewUnlockIds", where, out r.NewUnlockIds, out error)) return false;
                 if (!ReadStringList(o, "NewAchievementIds", where, out r.NewAchievementIds, out error)) return false;
+                if (!(o["Performance"] is Dictionary<string, object> po))
+                {
+                    error = $"{where}.Performance must be an object";
+                    return false;
+                }
+                string perfWhere = where + ".Performance";
+                if (!ExactFields(po, PerformanceFields, perfWhere, out error)) return false;
+                r.Performance = new OfficialProfileSaveDTO.Performance();
+                if (!ReadLong(po, "CompletedNodeCount", perfWhere, out r.Performance.CompletedNodeCount, out error)) return false;
+                if (!ReadLong(po, "ActivePlayMilliseconds", perfWhere, out r.Performance.ActivePlayMilliseconds, out error)) return false;
+                if (!ReadLong(po, "EnemyKillCount", perfWhere, out r.Performance.EnemyKillCount, out error)) return false;
+                if (!ReadLong(po, "BossKillCount", perfWhere, out r.Performance.BossKillCount, out error)) return false;
                 result.Receipts.Add(r);
             }
             if (root["LastSettledRunId"] == null) result.LastSettledRunId = null;
@@ -567,6 +684,19 @@ namespace DarkLegion.Core
                 return false;
             }
             value = (int)l;
+            error = null;
+            return true;
+        }
+
+        private static bool ReadLong(Dictionary<string, object> o, string field, string where, out long value, out string error)
+        {
+            if (!(o[field] is long l))
+            {
+                value = 0;
+                error = $"{where}.{field} must be an Int64";
+                return false;
+            }
+            value = l;
             error = null;
             return true;
         }
