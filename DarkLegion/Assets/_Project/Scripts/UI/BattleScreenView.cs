@@ -972,7 +972,9 @@ namespace DarkLegion.UI
 
         public void OnPointerClick(PointerEventData eventData)
         {
-            if (DragSource.SkipClick)
+            // 드래그를 놓은 곳이 누른 대상과 같으면 입력 모듈이 클릭도 보낸다. 이 클릭은 버린다 (FIX-QA-04 #375).
+            // SkipClick은 프레임마다 풀리므로 놓기 전에 멈춘 드래그는 eventData.dragging으로 판정한다.
+            if (DragSource.SkipClick || eventData.dragging)
             {
                 DragSource.SkipClick = false;
                 return;
@@ -996,9 +998,12 @@ namespace DarkLegion.UI
         public int CardInstance = -1;
         public string UnitId;
         RectTransform _ghost;
+        // 이번 드래그가 8px 넘게 움직였는지. 프레임마다 풀리는 SkipClick과 달리 드래그가 끝날 때까지 유지한다 (FIX-QA-04 #375).
+        bool _moved;
 
         public void OnBeginDrag(PointerEventData eventData)
         {
+            _moved = false;
             _ghost = new GameObject("Drag", typeof(RectTransform)).GetComponent<RectTransform>();
             _ghost.SetParent(transform.root, false);
             _ghost.sizeDelta = new Vector2(80f, 40f);
@@ -1010,7 +1015,11 @@ namespace DarkLegion.UI
 
         public void OnDrag(PointerEventData eventData)
         {
-            if (Vector2.Distance(eventData.pressPosition, eventData.position) > 8f) SkipClick = true;
+            if (Vector2.Distance(eventData.pressPosition, eventData.position) > 8f)
+            {
+                SkipClick = true;
+                _moved = true;
+            }
             if (_ghost != null) _ghost.position = eventData.position;
         }
 
@@ -1021,7 +1030,9 @@ namespace DarkLegion.UI
                 _ghost.gameObject.SetActive(false);
                 Destroy(_ghost.gameObject);
             }
-            if (!SkipClick) return;
+            bool moved = _moved;
+            _moved = false;
+            if (!moved) return;
             var hits = new List<RaycastResult>();
             EventSystem.current.RaycastAll(eventData, hits);
             foreach (var hit in hits)
