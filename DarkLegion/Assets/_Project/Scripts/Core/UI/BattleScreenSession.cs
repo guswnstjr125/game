@@ -309,6 +309,8 @@ namespace DarkLegion.Core
                 switch (_guide)
                 {
                     case Guide.Shard:
+                        // 공식 경로는 사용자 승인 문구 (FIX-QA-02 #372). 레거시 경로는 기존 문구 유지.
+                        if (IsOfficialTutorial) return "강조된 몬스터 카드를 앞줄에 소환하라.";
                         return "지옥에서 힘은 대가로 얻는다. 먼저 수정 골렘 파편을 소환하라. 비용은 없다.";
                     case Guide.Legion:
                         return "Crystal로 군단을 세워라. 뼈 병사와 굶주린 구울을 소환하라.";

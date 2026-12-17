@@ -97,6 +97,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(snap.EndTurnEnabled);
             Assert.IsFalse(snap.FusionEnabled);
             Assert.AreEqual("NEU_MON_001", snap.HighlightCardId);
+            Assert.AreEqual("지옥에서 힘은 대가로 얻는다. 먼저 수정 골렘 파편을 소환하라. 비용은 없다.", snap.TutorialMessage,
+                "레거시 경로 1단계 문구는 그대로 (FIX-QA-02 #372는 공식 경로만 수정)");
             Assert.AreEqual(SlotPosition.Front, snap.HighlightAllySlot);
             Assert.IsTrue(snap.Hand.Single(c => c.CardId == "NEU_MON_001").Playable);
             Assert.IsFalse(snap.Hand.Single(c => c.CardId == "NEC_MON_001").Playable);

@@ -460,8 +460,13 @@ namespace DarkLegion.Core.Tests
             Assert.AreEqual(1, battle.TutorialStep);
             Assert.IsTrue(battle.TutorialBlocking);
             Assert.AreEqual("RD15_C_NEC_SM01", battle.Capture().HighlightCardId);
+            // FIX-QA-02 #372: 공식 경로 1단계 안내는 사용자 승인 문구 그대로 (카드명·무료 안내 없음)
+            Assert.AreEqual("강조된 몬스터 카드를 앞줄에 소환하라.", battle.TutorialMessage);
+            Assert.AreEqual(battle.TutorialMessage, battle.Capture().TutorialMessage);
+            Assert.AreEqual(3, battle.Context.Player.CurrentCrystal);
             var starter = battle.Context.Player.Deck.Hand.First(c => c.CardId == "RD15_C_NEC_SM01");
             Assert.IsTrue(battle.TrySummon(starter.InstanceId, SlotPosition.Front), "공식 NEC 시작 몬스터 소환이 튜토리얼에서 허용되어야 함");
+            Assert.AreEqual(2, battle.Context.Player.CurrentCrystal, "튜토리얼 소환도 실제 비용 1을 소비 (FIX-QA-02 #372)");
             Assert.IsFalse(battle.TutorialBlocking, "소환 후 공식 튜토리얼 차단 해제(소프트락 없음)");
             battle.Context.CloseSession();
 
