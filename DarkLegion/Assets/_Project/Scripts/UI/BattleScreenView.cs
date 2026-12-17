@@ -54,6 +54,27 @@ namespace DarkLegion.UI
         internal Action OpenPause;
         internal Func<bool> InputBlocked;
 
+        /// <summary>전투 화면 입력을 받지 않는 상태: 세션 없음 또는 맵 화면의 차단(일시정지·설정·오류 등). 클릭·버튼·키·드래그가 같은 판정을 쓴다 (FIX-QA-01).</summary>
+        bool Blocked() => _session == null || InputBlocked?.Invoke() == true;
+
+        Action Guarded(Action action) => () => { if (!Blocked()) action(); };
+
+        /// <summary>
+        /// 일시정지 차단 사유를 세션에 걸거나 푼다 (RD-02 §3·§7, FIX-QA-01). 소유자는 맵 화면의 일시정지 메뉴다.
+        /// 일시정지 전의 선택은 지우지 않는다. 재개하면 최신 스냅숏으로 다시 그려 후보를 재검증한다 (RD-02 §6.1).
+        /// </summary>
+        internal void SetPaused(bool paused)
+        {
+            if (_session == null) return;
+            if (paused)
+            {
+                _session.Pause();
+                return;
+            }
+            _session.Resume();
+            Refresh();
+        }
+
         /// <summary>
         /// 맵 화면이 만든 전투를 이어받는다 (Start 전에 호출). 전투가 끝나면 "결과 보기" 버튼이 나오고 누르면 onResult를 부른다.
         /// 호출하지 않으면 기존대로 1층 노드 1 전투를 스스로 만든다.
@@ -110,7 +131,7 @@ namespace DarkLegion.UI
 
         void Update()
         {
-            if (_session == null || InputBlocked?.Invoke() == true) return;
+            if (Blocked()) return;
             var before = _session.TutorialStep;
             if (before == 4 || before == 5) _session.AdvanceTipClock(Time.unscaledDeltaTime);
             var keys = Keyboard.current;
@@ -162,7 +183,7 @@ namespace DarkLegion.UI
 
         public void DropOn(SlotPosition position, bool allySlot, int cardInstance, string unitId)
         {
-            if (_session == null || _modal || InputBlocked?.Invoke() == true || _session.Context.Outcome != BattleOutcome.None) return;
+            if (Blocked() || _modal || _session.Context.Outcome != BattleOutcome.None) return;
             if (cardInstance >= 0 && allySlot)
             {
                 var card = _session.Capture().Hand.FirstOrDefault(c => c.InstanceId == cardInstance);
@@ -609,8 +630,8 @@ namespace DarkLegion.UI
                 }
                 var click = box.gameObject.AddComponent<Clicker>();
                 var captured = slot;
-                click.Left = () => { if (allies) ClickAlly(captured, snap.ChoiceRequestId); else ClickEnemy(captured); };
-                click.Right = () => { if (captured.Occupied) ShowDetail(UnitDetail(captured)); };
+                click.Left = Guarded(() => { if (allies) ClickAlly(captured, snap.ChoiceRequestId); else ClickEnemy(captured); });
+                click.Right = Guarded(() => { if (captured.Occupied) ShowDetail(UnitDetail(captured)); });
                 var drag = box.gameObject.AddComponent<DragSource>();
                 drag.Owner = this;
                 drag.UnitId = slot.Occupied && allies ? slot.UnitId : null;
@@ -627,11 +648,11 @@ namespace DarkLegion.UI
                     Label(cmd, slot.CommandLabel + " (" + slot.Command + ")", 16);
                     var cmdClick = cmd.gameObject.AddComponent<Clicker>();
                     string unitId = slot.UnitId;
-                    cmdClick.Left = () =>
+                    cmdClick.Left = Guarded(() =>
                     {
                         _session.ToggleCommand(unitId);
                         Refresh();
-                    };
+                    });
                 }
             }
         }
@@ -651,8 +672,8 @@ namespace DarkLegion.UI
                     + (card.Selectable ? "\n[버리기 선택]" : card.Playable ? "" : "\n사용 불가"), 16);
                 var click = box.gameObject.AddComponent<Clicker>();
                 var captured = card;
-                click.Left = () => ClickCard(captured, snap.ChoiceRequestId);
-                click.Right = () => ShowDetail(CardDetail(captured));
+                click.Left = Guarded(() => ClickCard(captured, snap.ChoiceRequestId));
+                click.Right = Guarded(() => ShowDetail(CardDetail(captured)));
                 var drag = box.gameObject.AddComponent<DragSource>();
                 drag.Owner = this;
                 drag.CardInstance = card.InstanceId;
@@ -807,7 +828,7 @@ namespace DarkLegion.UI
             Label(box, text, 18);
             var button = box.gameObject.AddComponent<Button>();
             button.targetGraphic = box.GetComponent<Image>();
-            button.onClick.AddListener(() => action());
+            button.onClick.AddListener(() => Guarded(action)());
             return button;
         }
 

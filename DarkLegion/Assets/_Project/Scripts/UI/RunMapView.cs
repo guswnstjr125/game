@@ -94,6 +94,8 @@ namespace DarkLegion.UI
         Text _displayOptions;
         Button _pauseButton;
         int _pauseFrame;
+        BattleScreenView _battleView;
+        RectTransform _pauseShield;
         bool _settingsFromPause;
         int _resolutionIndex = 1;
         int _modeIndex;
@@ -136,12 +138,24 @@ namespace DarkLegion.UI
             if (_battleGo != null && _checkpoint.Phase != RunSavePhase.BattleEntry) return;
             _pauseFrame = Time.frameCount;
             _pauseRoot.gameObject.SetActive(true);
+            SetBattlePaused(true);
         }
 
         void ResumePlay()
         {
             _pauseFrame = Time.frameCount;
             _pauseRoot.gameObject.SetActive(false);
+            SetBattlePaused(false);
+        }
+
+        /// <summary>
+        /// 전투 중 일시정지: 세션에 차단 사유를 걸고, 메뉴 밖 화면 전체를 투명 차단 영역으로 덮는다 (RD-02 §5·§7, FIX-QA-01).
+        /// 설정·런 포기 창으로 넘어가도 일시정지는 유지되고, 계속·타이틀로·런 포기 확정·전투 닫기에서만 풀린다.
+        /// </summary>
+        void SetBattlePaused(bool paused)
+        {
+            _pauseShield.gameObject.SetActive(paused && _battleView != null);
+            if (_battleView != null) _battleView.SetPaused(paused);
         }
 
         void OpenSettings(bool fromPause)
@@ -332,6 +346,8 @@ namespace DarkLegion.UI
         void CloseBattle()
         {
             if (_battleGo == null) return;
+            _pauseShield.gameObject.SetActive(false);
+            _battleView = null;
             _battleGo.SetActive(false);
             Destroy(_battleGo);
             _battleGo = null;
@@ -995,6 +1011,7 @@ namespace DarkLegion.UI
             view.OnBattleFinished = () => Attempt(SaveBattleOutcome);
             view.OpenPause = OpenPause;
             view.InputBlocked = InputBlocked;
+            _battleView = view;
         }
 
         void CloseNodeScreen()
@@ -1271,6 +1288,14 @@ namespace DarkLegion.UI
             pauseControl.gameObject.AddComponent<GraphicRaycaster>();
             _pauseButton = ActionButton(pauseControl, "일시정지", new Vector2(820f, 415f), OpenPause);
             _pauseButton.name = "PauseGame";
+            // 전투 일시정지 전용 투명 차단 영역 (FIX-QA-01). 메뉴(70 이상) 아래, 전투 화면과 일시정지 버튼(60) 위. 보이지 않는다.
+            _pauseShield = Stretch(_canvasGo.transform, "PauseShield");
+            var shieldCanvas = _pauseShield.gameObject.AddComponent<Canvas>();
+            shieldCanvas.overrideSorting = true;
+            shieldCanvas.sortingOrder = 69;
+            _pauseShield.gameObject.AddComponent<GraphicRaycaster>();
+            _pauseShield.gameObject.AddComponent<Image>().color = Color.clear;
+            _pauseShield.gameObject.SetActive(false);
             _title = Stretch(_canvasGo.transform, "Title");
             Label(_title, "다크 레기온", 44).rectTransform.anchoredPosition = new Vector2(0f, 400f);
             var newFive = ActionButton(_title, "5층 모드 새 게임", new Vector2(0f, 300f), () => StartNew(true));

@@ -235,6 +235,7 @@ namespace DarkLegion.Core
         Guide _guide;
         float _tipSeconds;
         bool _busy;
+        bool _paused;
         bool _finished;
 
         public BattleContext Context { get; }
@@ -331,9 +332,20 @@ namespace DarkLegion.Core
                 Context.EvaluateOutcome();
         }
 
+        /// <summary>
+        /// 일시정지 차단 사유 (RD-02 §3·§5·§7, FIX-QA-01 #371). 소유자는 일시정지 메뉴다.
+        /// 일시정지 동안 전투 상태를 바꾸는 입력은 모두 거부하고 조회만 남긴다. 다른 잠금(선택 대기·튜토리얼·종료)은 건드리지 않는다.
+        /// </summary>
+        public bool Paused => _paused;
+
+        public void Pause() => _paused = true;
+
+        public void Resume() => _paused = false;
+
         public bool Allows(BattleScreenInput input)
         {
             if (_busy) return false;
+            if (_paused && input != BattleScreenInput.Inspect) return false;
             SyncEmergencyOutcome();
             if (Context.Outcome != BattleOutcome.None) return input == BattleScreenInput.Inspect;
             if (Context.BlocksNormalInput && input != BattleScreenInput.Inspect

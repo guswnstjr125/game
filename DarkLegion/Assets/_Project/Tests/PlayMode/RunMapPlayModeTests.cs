@@ -1,10 +1,12 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using DarkLegion.Core;
 
@@ -182,6 +184,81 @@ namespace DarkLegion.Tests.PlayMode
             yield return Press(b => b.name == "ContinueGame", "이어하기");
             Assert.NotNull(BattleView());
             Assert.AreEqual(seed, Map.Run.NodeSeed);
+        }
+
+        /// <summary>
+        /// FIX-QA-01 (#371): 전투 일시정지 중 손패·칸·명령 클릭과 전투 버튼이 전투 상태와 선택을 바꾸지 않고,
+        /// 메뉴 밖 화면 전체가 입력을 막으며, 재개 후 같은 입력이 정상 동작한다 (RD-02 §5·§7).
+        /// </summary>
+        [UnityTest]
+        public IEnumerator FixQa01_PauseFromBattle_BlocksBattleClicksAndWholeScreen_ResumeRestores()
+        {
+            yield return Press(b => TextOf(b).StartsWith("F1-N1"), "전투");
+            var battle = BattleView();
+            var session = (BattleScreenSession)battle.GetType().GetField("_session", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(battle);
+            var canvas = GameObject.Find("BattleCanvas");
+            var before = Fingerprint(battle, session);
+            var outside = new[] { new Vector2(4f, 4f), new Vector2(Screen.width - 4f, Screen.height - 4f), new Vector2(Screen.width * 0.5f, 4f), CenterOf(HandRow(battle).GetChild(0)) };
+
+            yield return Press(b => b.name == "PauseGame", "일시정지");
+            Assert.IsTrue(session.Paused, "전투 세션에 일시정지 차단 사유가 걸린다");
+            foreach (var point in outside)
+                Assert.AreEqual("PauseShield", TopHit(point), "메뉴 밖 " + point + " 입력은 일시정지 차단 영역이 받는다");
+
+            // 재현 A: 손패 카드 → 빈 칸 클릭. 재현 B: 명령 버튼 클릭. 그 밖의 칸·우클릭 조회·전투 버튼(턴 종료·희생·융합·더미).
+            var clickers = canvas.GetComponentsInChildren<MonoBehaviour>().Where(m => m.GetType().Name == "Clicker").ToArray();
+            Assert.IsNotEmpty(clickers);
+            foreach (var clicker in clickers)
+            {
+                foreach (var button in new[] { PointerEventData.InputButton.Left, PointerEventData.InputButton.Right })
+                {
+                    if (clicker == null) continue;
+                    ExecuteEvents.Execute(clicker.gameObject, new PointerEventData(EventSystem.current) { button = button }, ExecuteEvents.pointerClickHandler);
+                }
+            }
+            yield return null;
+            foreach (var button in canvas.GetComponentsInChildren<Button>()) button.onClick.Invoke();
+            yield return null;
+            Assert.AreEqual(before, Fingerprint(battle, session), "일시정지 중 전투 상태·선택·창 불변");
+            Assert.IsTrue(GameObject.Find("ResumeGame") != null, "일시정지 메뉴는 그대로 열려 있다");
+
+            yield return Press(b => b.name == "ResumeGame", "계속");
+            Assert.IsFalse(session.Paused, "재개하면 일시정지 차단 사유만 풀린다");
+            Assert.AreNotEqual("PauseShield", TopHit(outside[0]), "재개 후 차단 영역이 사라진다");
+            var snap = session.Capture();
+            int index = Array.FindIndex(snap.Hand, c => c.Playable);
+            Assert.GreaterOrEqual(index, 0, "재개 후 사용할 수 있는 카드가 있다");
+            ExecuteEvents.Execute(HandRow(battle).GetChild(index).gameObject, new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left }, ExecuteEvents.pointerClickHandler);
+            yield return null;
+            Assert.AreEqual(snap.Hand[index].InstanceId, Field<int>(battle, "_selectedCard"), "재개 후 손패 클릭이 정상 동작한다");
+        }
+
+        static string Fingerprint(Component battle, BattleScreenSession session)
+        {
+            var c = session.Context;
+            return string.Join("|", new[]
+            {
+                "HP " + c.Player.CurrentHP, "Crystal " + c.Player.CurrentCrystal, "Turn " + c.Turn, "State " + c.State,
+                "Hand " + string.Join(",", c.Player.Deck.Hand.Select(card => card.InstanceId.ToString()).ToArray()),
+                "Allies " + string.Join(",", c.Allies.Select(a => a.UnitId + "@" + c.Field.PositionOf(a) + ":" + a.Command + ":" + a.CurrentHP).ToArray()),
+                "Enemies " + string.Join(",", c.Enemies.Select(e => e.UnitId + ":" + e.CurrentHP).ToArray()),
+                "Tutorial " + session.TutorialStep, "Choice " + session.Capture().Choice,
+                "SelectedCard " + Field<int>(battle, "_selectedCard"), "SelectedAlly " + Field<string>(battle, "_selectedAlly"), "Modal " + Field<bool>(battle, "_modal"),
+            });
+        }
+
+        static T Field<T>(Component battle, string name) =>
+            (T)battle.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(battle);
+
+        static RectTransform HandRow(Component battle) => Field<RectTransform>(battle, "_handRow");
+
+        static Vector2 CenterOf(Transform target) => RectTransformUtility.WorldToScreenPoint(null, ((RectTransform)target).position);
+
+        static string TopHit(Vector2 point)
+        {
+            var hits = new List<RaycastResult>();
+            EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = point }, hits);
+            return hits.Count == 0 ? "(없음)" : hits[0].gameObject.name;
         }
 
         [Test]
