@@ -948,7 +948,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual("ReservedSlotOccupied", batch.Events.Single(e => e.Kind == BattleEventKind.AllySummonFailed).DetailCode);
             Assert.AreEqual(0, batch.Events.Count(e => e.Kind == BattleEventKind.AllySummonSlotConsumed));
             var created = batch.Events.Single(e => e.Kind == BattleEventKind.TokensCreated);
-            Assert.AreEqual((1, 0, TK02 + ":"), (created.DeltaValue, created.AfterValue, created.DetailCode), "요청 1·실제 0·빈 ID 목록");
+            Assert.AreEqual(((int?)1, (int?)0, TK02 + ":"), (created.DeltaValue, created.AfterValue, created.DetailCode), "요청 1·실제 0·빈 ID 목록");
             Assert.That(IndexOf(batch, BattleEventKind.TokensCreated), Is.GreaterThan(IndexOf(batch, BattleEventKind.AllySummonFailed)));
             var result = _ctx.OfficialTokenCreations.Single();
             Assert.AreEqual((TK02, 1, 0), (result.DefinitionId, result.Requested, result.Created));
