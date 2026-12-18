@@ -272,7 +272,7 @@ namespace DarkLegion.Tests.EditMode
             var runEventsDoc = docs.Single(d => d.DomainFileName == RunEventsFile);
             CollectionAssert.AreEquivalent(new[] { EvtT, SlotT }, runEventsDoc.Tables.Keys.ToArray(), "신규 EffectDef·PoolDef 0행 (D-05)");
             Assert.AreEqual(0, full.PendingExternalReferences.Count);
-            Assert.AreEqual(949 + 49, full.ResolvedInternalReferenceCount, "949 + run-events 참조 49 = 998");
+            Assert.AreEqual(949 + 49 + 6, full.ResolvedInternalReferenceCount, "949 + run-events 참조 49 = 998, FIX-QA-05 (#379): + NodeBuff poolId 3·effectId 3 = 1004");
         }
 
         [Test]

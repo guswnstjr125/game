@@ -188,7 +188,7 @@ class CommonWorkbookContractTests(unittest.TestCase):
         self.assertEqual(full["pending_external_references"], [])
         # 783 기준 + CUR_001 해소 1 + 신규 내부 44 + 상태 8 = 836 (신규 참조 59 = 해소 52 + 보류 7)
         # IMP-040E: 836 + 공통 몬스터 7 + 특성 참조 4 = 847, IMP-041A: +11 +8 = 866, IMP-041B: +9 +8 = 883
-        self.assertEqual(full["resolved_internal_references"], 783 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49)  # IMP-041C: +66 = 949, IMP-043B: +49 = 998
+        self.assertEqual(full["resolved_internal_references"], 783 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49 + 6)  # IMP-041C: +66 = 949, IMP-043B: +49 = 998, FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
         counts = full["table_counts"]
         self.assertEqual((counts["CardDef"], counts["AllyMonsterDef"], counts["EffectDef"], counts["PoolDef"]), (182, 93 + 7, 183 + 4 + 6 + 2, 16))
         self.assertEqual(sum(counts.values()), 517 + 11 + 26 + 12 + 25 + 53)  # IMP-041A: 26, IMP-041B: 12, IMP-041C: 25, IMP-043B: 53
@@ -478,11 +478,11 @@ class CommonContractBypassTests(unittest.TestCase):
         full = validate_tables(copy.deepcopy(self.base))
         self.assertTrue(full["ok"], full["errors"])
         # IMP-040E: +7+4, IMP-041A: +11+8, IMP-041B: +9+8 = 883, IMP-041C: +66 = 949
-        self.assertEqual((len(full["pending_external_references"]), full["resolved_internal_references"]), (0, 836 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49))  # IMP-043B: +49
+        self.assertEqual((len(full["pending_external_references"]), full["resolved_internal_references"]), (0, 836 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49 + 6))  # IMP-043B: +49, FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
         # 공통 몬스터 미적재(monsters-common.xlsx) 보류는 계약 위반이 아니다.
         no_monsters = validate_tables({k: copy.deepcopy(v) for k, v in self.base.items() if k != "monsters-common.xlsx"})
         self.assertTrue(no_monsters["ok"], no_monsters["errors"])
-        self.assertEqual((len(no_monsters["pending_external_references"]), no_monsters["resolved_internal_references"]), (7, 836 + 11 + 8 + 9 + 8 + 66 + 49))  # IMP-043B: +49
+        self.assertEqual((len(no_monsters["pending_external_references"]), no_monsters["resolved_internal_references"]), (7, 836 + 11 + 8 + 9 + 8 + 66 + 49 + 6))  # IMP-043B: +49, FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
         self.assertTrue(all(p["owner_domain"] == "monsters-common.xlsx" for p in no_monsters["pending_external_references"]))
 
     def test_f08_staging_without_common_domain_unchanged(self):
@@ -492,7 +492,7 @@ class CommonContractBypassTests(unittest.TestCase):
         rep = validate_tables(tables)
         self.assertTrue(rep["ok"], rep["errors"])
         self.assertEqual([p["target_id"] for p in rep["pending_external_references"]], ["CUR_001"])
-        self.assertEqual(rep["resolved_internal_references"], 783)
+        self.assertEqual(rep["resolved_internal_references"], 783 + 6)  # FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
 
 if __name__ == "__main__":
     unittest.main()

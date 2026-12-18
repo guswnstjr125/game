@@ -206,7 +206,7 @@ class RunEventStagingTests(unittest.TestCase):
             "MapSlotTemplate": 45, "NodeBuffDef": 3, "PoolDef": 16, "RelicDef": 12, "StatusDef": 8,
         })
         self.assertEqual(full["pending_external_references"], [])
-        self.assertEqual(full["resolved_internal_references"], 949 + 49)
+        self.assertEqual(full["resolved_internal_references"], 949 + 49 + 6)  # FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
 
     def test_rejection_cases_same_table_as_csharp(self):
         baseline = self.validate(copy.deepcopy(self.base["EventDef"]), copy.deepcopy(self.base["MapSlotTemplate"]))

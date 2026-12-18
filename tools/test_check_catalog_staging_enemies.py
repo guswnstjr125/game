@@ -152,14 +152,14 @@ class EnemyWorkbookContractTests(unittest.TestCase):
                          (25, 195, 182, 100, 16))
         self.assertEqual(full["pending_external_references"], [])
         # 847 + 적 내부 11 + 외부 해소 8 + 보스 내부 9 + 외부 해소 8 = 883
-        self.assertEqual(full["resolved_internal_references"], 847 + 11 + 8 + 9 + 8 + 66 + 49)  # IMP-041C: 인카운터 원소 66, IMP-043B: run-events 참조 49
+        self.assertEqual(full["resolved_internal_references"], 847 + 11 + 8 + 9 + 8 + 66 + 49 + 6)  # IMP-041C: 인카운터 원소 66, IMP-043B: run-events 참조 49, FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
 
     def test_f16_directory_without_enemies_is_unchanged(self):
         paths = [p for p in sorted(STAGING.glob("*.xlsx")) if p.name not in (DOM, "bosses.xlsx", "encounters.xlsx", "run-events.xlsx")]  # IMP-041C: encounters.xlsx도 적을 배치 참조, IMP-043B: run-events.xlsx는 편성을 참조 (기존 조합 유지)
         rep = staging.validate_workbooks(paths)
         self.assertTrue(rep["ok"], rep["errors"])
         self.assertEqual(rep["pending_external_references"], [])
-        self.assertEqual(rep["resolved_internal_references"], 847)
+        self.assertEqual(rep["resolved_internal_references"], 847 + 6)  # FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
 
 
 def _set(dom, table, rid, **changes):

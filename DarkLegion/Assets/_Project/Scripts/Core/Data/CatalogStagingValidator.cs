@@ -496,6 +496,10 @@ namespace DarkLegion.Core
                 }
             }
 
+            // RD-18 §6·§7·§11·§16.2 (FIX-QA-05 #379, IMP-042 PM-CHECK-01 이행): 상태이상·층 효과·노드 버프 행.
+            // Python check_catalog_staging.validate_status_buff_rows와 같은 판정이며 참조는 CheckReference 3상태를 그대로 쓴다.
+            ValidateStagingStatusBuffRows(tableRowsById, effectRowsById, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+
             if (tableRowsById.TryGetValue(SchemaTableNames.CardDef, out var cards))
             {
                 foreach (var kv in cards)
@@ -885,6 +889,87 @@ namespace DarkLegion.Core
                     errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "curseCardId", SchemaErrorKind.RuleInvariantViolation, curseId ?? "<missing>", $"공식 유물 효과 '{id}'의 curseCardId는 '{spec.RequiredCurseCardId}'여야 합니다."));
                 if (spec.RequiredMinFinalDamage.HasValue && (!parsedMinFinal.HasValue || parsedMinFinal.Value != spec.RequiredMinFinalDamage.Value))
                     errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "minFinalDamage", SchemaErrorKind.RuleInvariantViolation, parsedMinFinal?.ToString(CultureInfo.InvariantCulture) ?? "<missing>", $"공식 유물 효과 '{id}'의 minFinalDamage는 {spec.RequiredMinFinalDamage.Value}이어야 합니다."));
+            }
+        }
+
+        /// <summary>
+        /// RD-18 §6·§7·§11 (FIX-QA-05 #379, C01~C17): StatusDef·FloorEffectDef·NodeBuffDef 행 판정. 필수 id·displayName·kind·소유권·중복은
+        /// 1차 패스가 보고하므로 여기서는 그 뒤의 필드 규칙만 본다. kind 허용값·maxStacks·노드 버프 금지 필드·공식 3종 대응은
+        /// 전체 스키마(DataSchemaValidator)와 같은 판정 함수를 쓴다.
+        /// </summary>
+        private static void ValidateStagingStatusBuffRows(
+            Dictionary<string, Dictionary<string, (string domain, DataRow row)>> tableRowsById,
+            Dictionary<string, DataRow> effectRowsById,
+            Dictionary<string, (string domain, string table, StaticContentKind kind)> globalIdOwners,
+            IReadOnlyDictionary<string, StaticContentKind> registry,
+            List<DataValidationError> errors,
+            List<StagingPendingExternalReference> pendingExternals,
+            ref int resolvedInternalCount)
+        {
+            string NonEmptyKind(DataRow row) =>
+                row.TryGetRaw("kind", out object raw) && raw is string k && !string.IsNullOrWhiteSpace(k) ? k : null;
+
+            if (tableRowsById.TryGetValue(SchemaTableNames.StatusDef, out var statuses))
+            {
+                foreach (var kv in statuses)
+                {
+                    string kind = NonEmptyKind(kv.Value.row);
+                    if (kind == null) continue;
+                    DataSchemaValidator.ValidateTableKindEnum(SchemaTableNames.StatusDef, kv.Key, kind, errors);
+                    DataSchemaValidator.ValidateStatusMaxStacks(kv.Key, kv.Value.row, kind, errors);
+                }
+            }
+
+            if (tableRowsById.TryGetValue(SchemaTableNames.FloorEffectDef, out var floorEffects))
+            {
+                foreach (var kv in floorEffects)
+                {
+                    string id = kv.Key;
+                    var row = kv.Value.row;
+                    string kind = NonEmptyKind(row);
+                    if (kind != null)
+                        DataSchemaValidator.ValidateTableKindEnum(SchemaTableNames.FloorEffectDef, id, kind, errors);
+                    TryReadRequiredInt(SchemaTableNames.FloorEffectDef, id, row, "floor", 1, SchemaInvariants.FloorCount, errors, out _);
+                    if (row.ContainsColumn("effectId")
+                        && TryReadRequiredString(SchemaTableNames.FloorEffectDef, id, row, "effectId", errors, out string effectId)
+                        && !DataSchemaValidator.IsApprovedHandlerId(effectId))
+                    {
+                        CheckReference(kv.Value.domain, SchemaTableNames.FloorEffectDef, id, "effectId", effectId, StaticContentKind.Effect,
+                            globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                    }
+                }
+            }
+
+            if (tableRowsById.TryGetValue(SchemaTableNames.NodeBuffDef, out var nodeBuffs))
+            {
+                foreach (var kv in nodeBuffs)
+                {
+                    string id = kv.Key;
+                    var row = kv.Value.row;
+                    string kind = NonEmptyKind(row);
+                    if (kind != null)
+                        DataSchemaValidator.ValidateTableKindEnum(SchemaTableNames.NodeBuffDef, id, kind, errors);
+                    DataSchemaValidator.ValidateNodeBuffForbiddenFields(id, row, errors);
+                    TryReadRequiredInt(SchemaTableNames.NodeBuffDef, id, row, "value", 1, int.MaxValue, errors, out _);
+                    if (TryReadRequiredString(SchemaTableNames.NodeBuffDef, id, row, "poolId", errors, out string poolId))
+                    {
+                        CheckReference(kv.Value.domain, SchemaTableNames.NodeBuffDef, id, "poolId", poolId, StaticContentKind.Pool,
+                            globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                        if (!string.Equals(poolId, SchemaInvariants.NodeBuffPoolId, StringComparison.Ordinal))
+                            errors.Add(new DataValidationError(SchemaTableNames.NodeBuffDef, id, "poolId", SchemaErrorKind.RuleInvariantViolation, poolId,
+                                $"노드 버프 풀은 '{SchemaInvariants.NodeBuffPoolId}'여야 합니다 (RD-18 §7)."));
+                    }
+                    if (TryReadRequiredString(SchemaTableNames.NodeBuffDef, id, row, "effectId", errors, out string effectId))
+                    {
+                        if (DataSchemaValidator.IsApprovedHandlerId(effectId))
+                            errors.Add(new DataValidationError(SchemaTableNames.NodeBuffDef, id, "effectId", SchemaErrorKind.UnsupportedContent, effectId,
+                                "노드 버프는 특수 HandlerId를 호출할 수 없습니다 (RD-18 §6·§11)."));
+                        else
+                            CheckReference(kv.Value.domain, SchemaTableNames.NodeBuffDef, id, "effectId", effectId, StaticContentKind.Effect,
+                                globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                    }
+                    DataSchemaValidator.ValidateOfficialNodeBuffCorrespondence(id, row, effectRowsById, errors);
+                }
             }
         }
 

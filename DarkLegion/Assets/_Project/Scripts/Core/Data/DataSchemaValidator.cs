@@ -59,6 +59,19 @@ namespace DarkLegion.Core
             "Sacrifice", "Fusion", "Evolution", "Revive", "Execute", "BossPhase", "CreateBattleCurse", "CrusadePressure"
         };
 
+        /// <summary>
+        /// RD-18 §6.17·§7 (FIX-QA-05 #379, PMD-A14-2): 공식 노드 버프 3종의 효과 ID·효과 kind·수치.
+        /// NodeBuffDef.value와 연결된 EffectDef.amount는 각각 이 수치와 같아야 한다. 공식 3종 밖으로 일반화하지 않는다.
+        /// 런타임 효과는 Core 상수(NodeBuffDefinition.Official*)가 계산하며 이 표는 데이터 검증에만 쓴다.
+        /// </summary>
+        internal static readonly IReadOnlyDictionary<string, (string EffectId, string EffectKind, int Value)> OfficialNodeBuffEffects =
+            new Dictionary<string, (string EffectId, string EffectKind, int Value)>(StringComparer.Ordinal)
+            {
+                [NodeBuffIds.AllyAtk] = ("EFF.NB.ALLY_ATK", "AllyAtkAdd", 1),
+                [NodeBuffIds.FirstCrystal] = ("EFF.NB.FIRST_CRYSTAL", "CrystalGain", 1),
+                [NodeBuffIds.PlayerShield] = ("EFF.NB.PLAYER_SHIELD", "Shield", 4),
+            };
+
         internal static bool IsApprovedHandlerId(string id) => id != null && ApprovedHandlerIds.Contains(id);
         internal static bool IsApprovedEffectKind(string kind) => kind != null && ApprovedEffectKinds.Contains(kind);
         internal static bool IsApprovedApplicationMode(string mode) => mode != null && ApprovedApplicationModes.Contains(mode);
@@ -228,7 +241,7 @@ namespace DarkLegion.Core
             if (officialFullCatalog)
                 EncounterDataSchema.ValidateOfficialPresence(indexedTables[SchemaTableNames.EncounterDef].Keys, fullCatalog: true, errors);
             ValidateRelicDefs(indexedTables[SchemaTableNames.RelicDef], tableKinds[SchemaTableNames.RelicDef], tableKinds[SchemaTableNames.EffectDef], staticIndex, globalIdKinds, errors);
-            ValidateNodeBuffDefs(indexedTables[SchemaTableNames.NodeBuffDef], staticIndex, globalIdKinds, errors);
+            ValidateNodeBuffDefs(indexedTables[SchemaTableNames.NodeBuffDef], indexedTables[SchemaTableNames.EffectDef], officialFullCatalog, staticIndex, globalIdKinds, errors);
             ValidateFusionRecipeDefs(indexedTables[SchemaTableNames.FusionRecipeDef], tableKinds[SchemaTableNames.AllyMonsterDef], staticIndex, globalIdKinds, errors);
             ValidateEvolutionPathDefs(indexedTables[SchemaTableNames.EvolutionPathDef], tableKinds[SchemaTableNames.AllyMonsterDef], staticIndex, globalIdKinds, errors);
             ValidatePoolDefs(indexedTables[SchemaTableNames.PoolDef], tableKinds[SchemaTableNames.PoolDef], staticIndex, globalIdKinds, errors);
@@ -344,20 +357,28 @@ namespace DarkLegion.Core
                 {
                     errors.Add(new DataValidationError(SchemaTableNames.StatusDef, id, "id", SchemaErrorKind.UnsupportedContent, id, "RD-18 §6 금지 상태 ID는 등록할 수 없습니다."));
                 }
-                if (row.ContainsColumn("maxStacks") && kinds.TryGetValue(id, out string kind))
+                if (kinds.TryGetValue(id, out string kind))
                 {
-                    if (TryReadRequiredInt(SchemaTableNames.StatusDef, id, row, "maxStacks", 1, int.MaxValue, errors, out int maxStacks))
-                    {
-                        if ((kind == "Burn" || kind == "Poison") && maxStacks != SchemaInvariants.MaxBurnOrPoisonStacks)
-                        {
-                            errors.Add(new DataValidationError(SchemaTableNames.StatusDef, id, "maxStacks", SchemaErrorKind.RuleInvariantViolation, maxStacks.ToString(CultureInfo.InvariantCulture), $"{kind} 최대 스택은 {SchemaInvariants.MaxBurnOrPoisonStacks}이어야 합니다."));
-                        }
-                        else if (kind == "Shield" && maxStacks != SchemaInvariants.MaxShield)
-                        {
-                            errors.Add(new DataValidationError(SchemaTableNames.StatusDef, id, "maxStacks", SchemaErrorKind.RuleInvariantViolation, maxStacks.ToString(CultureInfo.InvariantCulture), $"Shield 최대치는 {SchemaInvariants.MaxShield}이어야 합니다."));
-                        }
-                    }
+                    ValidateStatusMaxStacks(id, row, kind, errors);
                 }
+            }
+        }
+
+        /// <summary>
+        /// RD-18 §11 (PMD-A14-1): maxStacks는 선택 필드다. 있으면 1 이상 정수이고 Burn·Poison은 20, Shield는 99다.
+        /// 전체 스키마와 staging(CatalogStagingValidator, FIX-QA-05)이 함께 쓴다.
+        /// </summary>
+        internal static void ValidateStatusMaxStacks(string id, DataRow row, string kind, List<DataValidationError> errors)
+        {
+            if (kind == null || !row.ContainsColumn("maxStacks")) return;
+            if (!TryReadRequiredInt(SchemaTableNames.StatusDef, id, row, "maxStacks", 1, int.MaxValue, errors, out int maxStacks)) return;
+            if ((kind == "Burn" || kind == "Poison") && maxStacks != SchemaInvariants.MaxBurnOrPoisonStacks)
+            {
+                errors.Add(new DataValidationError(SchemaTableNames.StatusDef, id, "maxStacks", SchemaErrorKind.RuleInvariantViolation, maxStacks.ToString(CultureInfo.InvariantCulture), $"{kind} 최대 스택은 {SchemaInvariants.MaxBurnOrPoisonStacks}이어야 합니다."));
+            }
+            else if (kind == "Shield" && maxStacks != SchemaInvariants.MaxShield)
+            {
+                errors.Add(new DataValidationError(SchemaTableNames.StatusDef, id, "maxStacks", SchemaErrorKind.RuleInvariantViolation, maxStacks.ToString(CultureInfo.InvariantCulture), $"Shield 최대치는 {SchemaInvariants.MaxShield}이어야 합니다."));
             }
         }
 
@@ -890,6 +911,8 @@ namespace DarkLegion.Core
 
         private static void ValidateNodeBuffDefs(
             Dictionary<string, DataRow> rows,
+            Dictionary<string, DataRow> effectRows,
+            bool officialFullCatalog,
             Dictionary<StaticContentId, string> staticIndex,
             Dictionary<string, StaticContentKind?> globalIdKinds,
             List<DataValidationError> errors)
@@ -898,14 +921,7 @@ namespace DarkLegion.Core
             {
                 string id = kv.Key;
                 var row = kv.Value;
-                if (row.ContainsColumn("classId"))
-                {
-                    errors.Add(new DataValidationError(SchemaTableNames.NodeBuffDef, id, "classId", SchemaErrorKind.ForbiddenField, DescribeRaw(row, "classId"), "노드 버프에는 클래스 제한(classId)을 둘 수 없습니다 (RD-18 §11)."));
-                }
-                if (row.ContainsColumn("durationProbs"))
-                {
-                    errors.Add(new DataValidationError(SchemaTableNames.NodeBuffDef, id, "durationProbs", SchemaErrorKind.ForbiddenField, DescribeRaw(row, "durationProbs"), "기간 확률 표는 노드 버프 행에 중복 복사할 수 없습니다 (RD-18 §7·§11)."));
-                }
+                ValidateNodeBuffForbiddenFields(id, row, errors);
                 TryReadRequiredInt(SchemaTableNames.NodeBuffDef, id, row, "value", 1, int.MaxValue, errors, out _);
 
                 if (!row.ContainsColumn("poolId"))
@@ -921,12 +937,6 @@ namespace DarkLegion.Core
                     }
                 }
 
-                if (row.ContainsColumn("effectIds"))
-                {
-                    errors.Add(new DataValidationError(SchemaTableNames.NodeBuffDef, id, "effectIds", SchemaErrorKind.ForbiddenField, DescribeRaw(row, "effectIds"),
-                        "effectIds는 CardDef 전용입니다. 노드 버프에서 콘텐츠 제한을 우회할 수 없습니다 (RD-18 / FIX-10D)."));
-                }
-
                 if (!row.ContainsColumn("effectId"))
                 {
                     errors.Add(new DataValidationError(SchemaTableNames.NodeBuffDef, id, "effectId", SchemaErrorKind.MissingRequiredField, "", "NodeBuffDef는 effectId가 필수입니다."));
@@ -936,7 +946,86 @@ namespace DarkLegion.Core
                     // RD-18 §6·§11: StatusDef, FloorEffectDef, HandlerId 참조 금지 (EffectDef만 허용)
                     ValidateEffectOrHandlerReference(SchemaTableNames.NodeBuffDef, id, row, "effectId", allowHandlerId: false, staticIndex, globalIdKinds, errors);
                 }
+
+                // RD-18 §6.17·§7 (FIX-QA-05 #379, PMD-A14-3 B안): staging을 거치지 않는 공식 전체 카탈로그 경로(OfficialCatalogLoader·
+                // CatalogCheck·빌드 게이트의 StrictFullCatalog)도 공식 대응을 검사한다. 적 20종 미등록 거부(IMP-041A FIX-06)와 같이
+                // Official 문맥 + 수량 불변량 강제일 때만 켠다. 공식 ID를 빌려 쓰는 구조 검증·레거시 fixture는 공식 데이터가 아니다.
+                if (officialFullCatalog)
+                    ValidateOfficialNodeBuffCorrespondence(id, row, effectRows, errors);
             }
+        }
+
+        /// <summary>RD-18 §11·FIX-10D: 노드 버프 행 금지 필드 (classId·durationProbs·effectIds). 전체 스키마와 staging이 함께 쓴다.</summary>
+        internal static void ValidateNodeBuffForbiddenFields(string id, DataRow row, List<DataValidationError> errors)
+        {
+            if (row.ContainsColumn("classId"))
+            {
+                errors.Add(new DataValidationError(SchemaTableNames.NodeBuffDef, id, "classId", SchemaErrorKind.ForbiddenField, DescribeRaw(row, "classId"), "노드 버프에는 클래스 제한(classId)을 둘 수 없습니다 (RD-18 §11)."));
+            }
+            if (row.ContainsColumn("durationProbs"))
+            {
+                errors.Add(new DataValidationError(SchemaTableNames.NodeBuffDef, id, "durationProbs", SchemaErrorKind.ForbiddenField, DescribeRaw(row, "durationProbs"), "기간 확률 표는 노드 버프 행에 중복 복사할 수 없습니다 (RD-18 §7·§11)."));
+            }
+            if (row.ContainsColumn("effectIds"))
+            {
+                errors.Add(new DataValidationError(SchemaTableNames.NodeBuffDef, id, "effectIds", SchemaErrorKind.ForbiddenField, DescribeRaw(row, "effectIds"),
+                    "effectIds는 CardDef 전용입니다. 노드 버프에서 콘텐츠 제한을 우회할 수 없습니다 (RD-18 / FIX-10D)."));
+            }
+        }
+
+        /// <summary>
+        /// RD-18 §6.17·§7 (FIX-QA-05 #379, PMD-A14-2·PM-01·PM-02): 공식 노드 버프 3종의 effectId·EffectDef.kind·NodeBuffDef.value·EffectDef.amount가
+        /// <see cref="OfficialNodeBuffEffects"/>와 정확히 같은지 본다. 같은 kind의 다른 효과, value와 amount를 같은 잘못된 값으로 바꾼 경우도 거부한다.
+        /// 참조 존재·종류·자료형 오류는 각 경로의 참조·필드 검사가 따로 보고한다. 전체 스키마와 staging이 함께 쓴다.
+        /// </summary>
+        internal static void ValidateOfficialNodeBuffCorrespondence(
+            string id,
+            DataRow row,
+            IReadOnlyDictionary<string, DataRow> effectRowsById,
+            List<DataValidationError> errors)
+        {
+            if (!OfficialNodeBuffEffects.TryGetValue(id, out var spec)) return;
+
+            string effectId = row.TryGetRaw("effectId", out object rawEffect) ? rawEffect as string : null;
+            if (!string.IsNullOrWhiteSpace(effectId) && !string.Equals(effectId, spec.EffectId, StringComparison.Ordinal))
+            {
+                errors.Add(new DataValidationError(SchemaTableNames.NodeBuffDef, id, "effectId", SchemaErrorKind.RuleInvariantViolation, effectId,
+                    $"공식 노드 버프는 '{spec.EffectId}'를 참조해야 합니다 (RD-18 §6.17)."));
+            }
+            if (row.TryGetRaw("value", out object rawValue) && TryAsExactInt(rawValue, out int value) && value >= 1 && value != spec.Value)
+            {
+                errors.Add(new DataValidationError(SchemaTableNames.NodeBuffDef, id, "value", SchemaErrorKind.RuleInvariantViolation, value.ToString(CultureInfo.InvariantCulture),
+                    $"공식 노드 버프 수치는 {spec.Value}입니다 (RD-18 §7)."));
+            }
+
+            if (!string.Equals(effectId, spec.EffectId, StringComparison.Ordinal) || effectRowsById == null
+                || !effectRowsById.TryGetValue(spec.EffectId, out var effect))
+                return;
+
+            if (effect.TryGetRaw("kind", out object rawKind) && rawKind is string effectKind && !string.IsNullOrWhiteSpace(effectKind)
+                && !string.Equals(effectKind, spec.EffectKind, StringComparison.Ordinal))
+            {
+                errors.Add(new DataValidationError(SchemaTableNames.EffectDef, spec.EffectId, "kind", SchemaErrorKind.RuleInvariantViolation, effectKind,
+                    $"공식 노드 버프 '{id}' 효과 kind는 '{spec.EffectKind}'여야 합니다 (RD-18 §6.17)."));
+            }
+            if (!effect.TryGetRaw("amount", out object rawAmount) || rawAmount == null)
+            {
+                errors.Add(new DataValidationError(SchemaTableNames.EffectDef, spec.EffectId, "amount", SchemaErrorKind.MissingRequiredField, "null",
+                    $"공식 노드 버프 '{id}' 효과 수치 {spec.Value}가 필요합니다 (RD-18 §7)."));
+            }
+            else if (TryAsExactInt(rawAmount, out int amount) && amount != spec.Value)
+            {
+                errors.Add(new DataValidationError(SchemaTableNames.EffectDef, spec.EffectId, "amount", SchemaErrorKind.RuleInvariantViolation, amount.ToString(CultureInfo.InvariantCulture),
+                    $"공식 노드 버프 '{id}' 효과 수치는 {spec.Value}입니다 (RD-18 §7)."));
+            }
+        }
+
+        private static bool TryAsExactInt(object raw, out int value)
+        {
+            value = 0;
+            if (!(raw is double d) || double.IsNaN(d) || double.IsInfinity(d) || Math.Floor(d) != d || d < int.MinValue || d > int.MaxValue) return false;
+            value = (int)d;
+            return true;
         }
 
         private static void ValidateFusionRecipeDefs(
@@ -1355,7 +1444,7 @@ namespace DarkLegion.Core
             }
         }
 
-        private static void ValidateTableKindEnum(string table, string id, string kind, List<DataValidationError> errors)
+        internal static void ValidateTableKindEnum(string table, string id, string kind, List<DataValidationError> errors)
         {
             HashSet<string> allowed;
             switch (table)

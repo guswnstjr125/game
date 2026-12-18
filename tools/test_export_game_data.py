@@ -51,6 +51,9 @@ def write_fixture(path, change=lambda book: None):
     add("EffectDef", "EFF.CRYSTAL", "CrystalGain")
     add("EffectDef", "EFF.ALLY_ATK", "AllyAtkAdd")
     add("EffectDef", "EFF.APPLY_VULN", "ApplyStatus", statusId="ST.VULN")
+    # RD-18 §6.17·§7 (FIX-QA-05 #379): 공식 노드 버프 3종은 전용 공식 효과(EFF.NB.*)와 공식 수치로 연결한다.
+    for name, kind, amount in [("ALLY_ATK", "AllyAtkAdd", 1), ("FIRST_CRYSTAL", "CrystalGain", 1), ("PLAYER_SHIELD", "Shield", 4)]:
+        add("EffectDef", f"EFF.NB.{name}", kind, amount=amount)
     add("FloorEffectDef", "FD.CRUSADE_PRESSURE", "FloorDebuff", floor=5, effectId="EFF.APPLY_VULN")
     for code, kind, count in [("N", "Normal", 15), ("E", "Elite", 5), ("B", "Boss", 5)]:
         for i in range(1, count + 1):
@@ -73,10 +76,10 @@ def write_fixture(path, change=lambda book: None):
             add("MapSlotTemplate", f"NODE.F{floor}.P{pos}", kind, floor=floor, position=pos, encounterId=enc_id)
 
     buff_ids = []
-    for name, effect in [("ALLY_ATK", "ALLY_ATK"), ("FIRST_CRYSTAL", "CRYSTAL"), ("PLAYER_SHIELD", "SHIELD")]:
+    for name in ("ALLY_ATK", "FIRST_CRYSTAL", "PLAYER_SHIELD"):
         buff_ids.append(f"NB.{name}")
         add("NodeBuffDef", f"NB.{name}", "NodeBuff", poolId="POOL.NODE_BUFF",
-            effectId=f"EFF.{effect}", value=4 if name == "PLAYER_SHIELD" else 1)
+            effectId=f"EFF.NB.{name}", value=4 if name == "PLAYER_SHIELD" else 1)
     add("PoolDef", "POOL.NODE_BUFF", "NodeBuff", entries=buff_ids)
     for code, kind, count in [("N", "Normal", 8), ("B", "Boss", 4)]:
         pool = f"POOL.RELIC.{kind.upper()}"
