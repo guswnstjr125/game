@@ -1052,7 +1052,8 @@ namespace DarkLegion.Tests.EditMode
             StringAssert.Contains("summon placement callback failed", Details(batch, BattleEventKind.EmergencyStopped).Single());
             Assert.AreEqual(SlotPosition.Middle, _ctx.Field.PositionOf(summon), "배치는 이미 확정됐다");
             CollectionAssert.AreEqual(new[] { "Middle" }, Details(batch, BattleEventKind.AllySummonSlotConsumed), "소비 사건 1회");
-            Assert.AreEqual(1, Count(batch, BattleEventKind.UnitSummoned));
+            Assert.AreEqual(1, Count(batch, BattleEventKind.UnitSummoned), "UnitSummoned은 콜백 앞에 이미 기록됐다 (삭제·위장 없음)");
+            Assert.AreEqual(0, Count(batch, BattleEventKind.AllySummonFailed), "내부 예외를 정상 실패로 위장하지 않음 (EXEC-03 `PM-CHECK-03`)");
             int consumed = batch.Events.First(e => e.Kind == BattleEventKind.AllySummonSlotConsumed).Sequence;
             int summoned = batch.Events.First(e => e.Kind == BattleEventKind.UnitSummoned).Sequence;
             Assert.Less(consumed, summoned, "소비 → 배치 사건 순서");

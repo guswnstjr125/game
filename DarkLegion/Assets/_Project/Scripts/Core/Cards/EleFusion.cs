@@ -216,7 +216,11 @@ namespace DarkLegion.Core
             var result = MonsterFactory.FromCard(context, Selection.Result, null);
             result.IsFusionResult = true;
             OfficialMonsterTraitRuntime.Preselect(result, Selection.SummonTarget, Selection.SummonTargetId);
-            var placed = context.Field.TryPlaceAlly(context, result, resultSlot, reserved, this, BattleEntityOrigin.FusionResult);
+            // 소비 사건은 실제 예약 소비 시점(ID·슬롯 등록, 예약 기록 제거 직후)에 기록한다 (FIX-QA-06 EXEC-03 `PM-FIX-02`).
+            // 정상 경로 순서(소비 → 배치 → 결과 생성)는 같고, 소비 뒤 특성 구독 예외에서도 실제 소비와 사건이 일치한다.
+            var placed = context.Field.TryPlaceAlly(context, result, resultSlot, reserved, this, BattleEntityOrigin.FusionResult,
+                onReservationConsumed: consumed =>
+                    Record(context, BattleEventKind.AllySummonSlotConsumed, target: result.EntityId, detail: consumed.ToString(), reason: "Fusion"));
             if (placed != AllyPlacementFailure.None)
             {
                 // 재료 제거 뒤 결과 배치 실패: 소유 예약 정리, FusionResultCreated·성공 트리거 없이 비상 중단 (EX-08, `PM-F04`).
@@ -225,7 +229,6 @@ namespace DarkLegion.Core
                     context.Queue.EmergencyCleanup($"fusion result placement rejected after material removal: {placed}");
                 return;
             }
-            Record(context, BattleEventKind.AllySummonSlotConsumed, target: result.EntityId, detail: resultSlot.ToString(), reason: "Fusion");
             int? summonSeq = Record(context, BattleEventKind.UnitSummoned, target: result.EntityId, detail: resultSlot.ToString(),
                 source: BattleEventSource.Summon);
             Record(context, BattleEventKind.FusionResultCreated, target: result.EntityId, detail: Selection.Result.Id);
