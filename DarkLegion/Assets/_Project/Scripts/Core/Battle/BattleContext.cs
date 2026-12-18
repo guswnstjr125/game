@@ -1534,14 +1534,9 @@ namespace DarkLegion.Core
         {
             var session = ActiveSacrificeSession;
             if (session == null) return;
-            if (session.Reservation.HasValue)
-            {
-                var token = session.Reservation.Value;
-                session.Reservation = null;
-                if (Field.TryReleaseAllyReservation(this, token, session.ReservationKind, session) && Events.HasActiveJu)
-                    Events.RecordEvent(BattleEventStage.Derived, BattleEventKind.AllySummonSlotReleased, BattleEventSource.Summon,
-                        Events.CurrentCauseSequence, cardInstanceId: session.Card?.InstanceId, detailCode: token.Slot.ToString());
-            }
+            // 다른 예약 해제 경로와 같은 규칙: 원인 사건이 있으면 Derived, 없으면 Primary (T5-48). 실제 해제 때만 기록한다.
+            // 카드 사용 원인은 큐 처리 전에 닫히므로 정착 시점 원인이 없을 수 있다 (FIX-QA-06 EXEC-02 `PM-CHECK-02`, EX-11).
+            ReleaseSacrificeReservation(session, Events.CurrentCauseSequence);
             CloseSacrificeSession(session);
         }
 

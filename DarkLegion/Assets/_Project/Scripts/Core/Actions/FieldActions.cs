@@ -32,6 +32,8 @@ namespace DarkLegion.Core
         internal AllyReservationToken? Reservation;
         /// <summary>예약 소유자. null이면 이 소환 Main 자신이다 (`TrySummonAlly`).</summary>
         internal object ReservationOwner;
+        /// <summary><see cref="Reservation"/>을 실제로 소비한 시점에 한 번 불린다 (희생·GK06 소비 사건 기록, EXEC-02 `PM-FIX-01`).</summary>
+        internal System.Action<SlotPosition> OnReservationConsumed;
 
         public override BattleActionType Type => BattleActionType.Summon;
 
@@ -40,7 +42,8 @@ namespace DarkLegion.Core
             if (Unit is RuntimeMonster)
             {
                 var owner = ReservationOwner ?? this;
-                var failure = context.Field.TryPlaceAlly(context, Unit, Position, Reservation, owner);
+                var failure = context.Field.TryPlaceAlly(context, Unit, Position, Reservation, owner,
+                    onReservationConsumed: OnReservationConsumed);
                 if (failure != AllyPlacementFailure.None)
                 {
                     // 확정 중 내부 예외는 이미 비상 중단으로 처리했다. 정상 실패로 공개하지 않는다 (`PM-F05` D).
@@ -333,14 +336,18 @@ namespace DarkLegion.Core
             var slot = reservation.Value.Slot;
             session.Reservation = null;
             context.CloseSacrificeSession(session);
-            if (context.Events.HasActiveJu)
-                context.Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
-                    BattleEventKind.AllySummonSlotConsumed, BattleEventSource.Summon, cause,
-                    cardInstanceId: session.Card?.InstanceId, detailCode: slot.ToString());
+            // 소비 사건은 실제 예약 소비 시점에 기록한다 (EXEC-02 `PM-FIX-01`). 정상 경로 순서(소비 → 배치)는 같다.
             new SummonAction
             {
                 Unit = session.Summon, Position = slot, Reservation = reservation, ReservationOwner = session,
-                OnPlaced = OnPlaced, CauseEventSequence = cause
+                OnPlaced = OnPlaced, CauseEventSequence = cause,
+                OnReservationConsumed = consumed =>
+                {
+                    if (context.Events.HasActiveJu)
+                        context.Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                            BattleEventKind.AllySummonSlotConsumed, BattleEventSource.Summon, cause,
+                            cardInstanceId: session.Card?.InstanceId, detailCode: consumed.ToString());
+                }
             }.Execute(context);
         }
 

@@ -445,13 +445,14 @@ namespace DarkLegion.Core
         /// 성공 사건·호출부 후속 효과(C)는 호출부가 결과를 보고 공개한다 (`PM-F07`).
         /// </summary>
         internal AllyPlacementFailure TryPlaceAlly(BattleContext context, RuntimeUnit unit, SlotPosition slot,
-            AllyReservationToken? token, object owner, BattleEntityOrigin? originOverride = null)
+            AllyReservationToken? token, object owner, BattleEntityOrigin? originOverride = null,
+            System.Action<SlotPosition> onReservationConsumed = null)
         {
             var failure = CheckAllyPlacement(context, unit, slot, token, owner);
             if (failure != AllyPlacementFailure.None) return failure;
             try
             {
-                CommitAllyPlacement((int)slot, (RuntimeMonster)unit, context, originOverride);
+                CommitAllyPlacement((int)slot, (RuntimeMonster)unit, context, originOverride, token.HasValue ? onReservationConsumed : null);
             }
             catch (System.Exception ex)
             {
@@ -461,13 +462,19 @@ namespace DarkLegion.Core
             return AllyPlacementFailure.None;
         }
 
-        private void CommitAllyPlacement(int index, RuntimeMonster unit, BattleContext context, BattleEntityOrigin? originOverride)
+        /// <param name="onReservationConsumed">
+        /// 소유 예약을 실제로 소비한 바로 그 시점(슬롯 등록·예약 기록 제거 직후)에 한 번 부른다. 소비 사건을 실제 소비와 맞추는 데 쓴다
+        /// (FIX-QA-06 EXEC-02 `PM-FIX-01`): 앞선 ID 등록이 실패하면 부르지 않고, 뒤의 특성 구독이 실패해도 이미 부른 사실은 남는다.
+        /// </param>
+        private void CommitAllyPlacement(int index, RuntimeMonster unit, BattleContext context, BattleEntityOrigin? originOverride,
+            System.Action<SlotPosition> onReservationConsumed)
         {
             var origin = originOverride ?? (unit.IsToken ? BattleEntityOrigin.Token : BattleEntityOrigin.NormalSummon);
             // 기존 정상 경로와 같은 순서: EntityId 발급 → 슬롯 등록 → 예약 소비 → SpawnRound → 대기 정리 → Allies → 특성 구독.
             context.Ids.RegisterUnit(unit, origin, (SlotPosition)index);
             _allies[index] = unit;
             _allyReservations[index] = null; // 사전 검증에서 소유가 확인된 예약만 있을 수 있다
+            onReservationConsumed?.Invoke((SlotPosition)index);
             unit.PositionDefBonus = 0;
             // 배치 시점의 라운드 번호 기록. 전투 시작 전(Turn=0) 배치는 라운드 0 (`RD05-R12`).
             unit.SpawnRound = context.Turn;

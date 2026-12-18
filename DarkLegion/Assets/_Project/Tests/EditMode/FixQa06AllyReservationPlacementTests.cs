@@ -986,6 +986,80 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(BattleOutcomePersistence.ShouldOverwriteBattleEntryCheckpoint(_ctx.Outcome));
         }
 
+        // ---------- EXEC-02 PM-FIX-01: 희생 예약 소환 확정 단계별 내부 예외 — 소비 사건 = 실제 소비 ----------
+
+        /// <summary>희생 몬스터 카드를 쓰고, 희생 사망 트리거(소환 Main 앞)에서 소환 개체·카드에 내부 예외를 주입한다.</summary>
+        private (RuntimeCard card, RuntimeMonster summon) PlaySacrificeWithInjection(Action<RuntimeMonster, RuntimeCard> inject)
+        {
+            var victim = Ally(SlotPosition.Front);
+            var card = InHand(SacMon);
+            RuntimeMonster summon = null;
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, victim, (c, info) =>
+                new EffectAction(BattleActionType.Trigger, "Inject", x =>
+                {
+                    summon = x.ActiveSacrificeSession.Summon;
+                    inject(summon, card);
+                }));
+            _ctx.Player.CurrentCrystal = 1;
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(new CardPlay { Card = card, Sacrifices = new[] { victim } }));
+            Assert.IsTrue(victim.IsDead, "희생은 이미 일어났다 (롤백 없음)");
+            return (card, summon);
+        }
+
+        [Test]
+        public void E02_SacrificeSummon_RegisterUnitFailsBeforeConsumption_NoConsumedEvent_EmergencyStop()
+        {
+            var (_, summon) = PlaySacrificeWithInjection((m, c) =>
+                typeof(RuntimeUnit).GetProperty(nameof(RuntimeUnit.DataId)).SetValue(m, " "));
+
+            var batch = Last;
+            Assert.AreEqual(JudgmentResultCode.EmergencyStopped, batch.ResultCode);
+            StringAssert.Contains("ally placement commit failed", Details(batch, BattleEventKind.EmergencyStopped).Single());
+            Assert.AreEqual(0, Count(batch, BattleEventKind.AllySummonSlotConsumed), "실제 소비 전 실패: 허위 소비 사건 0");
+            Assert.AreEqual(0, Count(batch, BattleEventKind.UnitSummoned));
+            Assert.AreEqual(0, Count(batch, BattleEventKind.AllySummonFailed), "내부 예외를 정상 실패로 위장하지 않음");
+            Assert.IsNull(summon.EntityId, "ID 발급 0");
+            Assert.IsFalse(_ctx.Allies.Contains(summon));
+            Assert.AreEqual(0, _ctx.Field.ReservedAllySlotCount, "비상 폐기");
+            Assert.AreEqual(BattleOutcome.EmergencyStopped, _ctx.Outcome, "정상 정착·정산 차단");
+            Assert.IsFalse(BattleOutcomePersistence.ShouldOverwriteBattleEntryCheckpoint(_ctx.Outcome), "정상 저장 차단");
+        }
+
+        [Test]
+        public void E02_SacrificeSummon_TraitAttachFailsAfterConsumption_ConsumedOnceMatchesState_EmergencyStop()
+        {
+            var (_, summon) = PlaySacrificeWithInjection((m, c) => m.OfficialTraitState = new OfficialMonsterTraitState(ThrowingBundle()));
+
+            var batch = Last;
+            Assert.AreEqual(JudgmentResultCode.EmergencyStopped, batch.ResultCode);
+            StringAssert.Contains("ally placement commit failed", Details(batch, BattleEventKind.EmergencyStopped).Single());
+            Assert.IsTrue(summon.EntityId.HasValue, "예약 소비·ID 발급은 실제로 일어났다");
+            CollectionAssert.AreEqual(new[] { "Middle" }, Details(batch, BattleEventKind.AllySummonSlotConsumed), "실제 소비와 소비 사건 1회 일치");
+            Assert.AreEqual(0, Count(batch, BattleEventKind.UnitSummoned), "성공 사건·트리거 0");
+            Assert.AreEqual(0, Count(batch, BattleEventKind.AllySummonFailed));
+            Assert.AreEqual(BattleOutcome.EmergencyStopped, _ctx.Outcome);
+            Assert.IsFalse(BattleOutcomePersistence.ShouldOverwriteBattleEntryCheckpoint(_ctx.Outcome));
+        }
+
+        [Test]
+        public void E02_SacrificeSummon_OnPlacedCallbackFails_PlacedAndConsumedOnce_EmergencyStop()
+        {
+            // 카드 연결 콜백(PlaceUsedMonster) 내부 예외: 사용 중 카드가 InUse가 아니게 만든다 (internal setter, 테스트 전용).
+            var (card, summon) = PlaySacrificeWithInjection((m, c) => c.Zone = CardZone.Hand);
+
+            var batch = Last;
+            Assert.AreEqual(JudgmentResultCode.EmergencyStopped, batch.ResultCode);
+            StringAssert.Contains("summon placement callback failed", Details(batch, BattleEventKind.EmergencyStopped).Single());
+            Assert.AreEqual(SlotPosition.Middle, _ctx.Field.PositionOf(summon), "배치는 이미 확정됐다");
+            CollectionAssert.AreEqual(new[] { "Middle" }, Details(batch, BattleEventKind.AllySummonSlotConsumed), "소비 사건 1회");
+            Assert.AreEqual(1, Count(batch, BattleEventKind.UnitSummoned));
+            int consumed = batch.Events.First(e => e.Kind == BattleEventKind.AllySummonSlotConsumed).Sequence;
+            int summoned = batch.Events.First(e => e.Kind == BattleEventKind.UnitSummoned).Sequence;
+            Assert.Less(consumed, summoned, "소비 → 배치 사건 순서");
+            Assert.AreEqual(BattleOutcome.EmergencyStopped, _ctx.Outcome);
+            Assert.IsFalse(BattleOutcomePersistence.ShouldOverwriteBattleEntryCheckpoint(_ctx.Outcome));
+        }
+
         // ---------- EX-11·EX-12: 정착 전후 검사 ----------
 
         [Test]
@@ -1006,6 +1080,29 @@ namespace DarkLegion.Tests.EditMode
 
             AssertNormalJu("합법 희생 세션: 정착 전 오탐 0");
             CollectionAssert.AreEqual(new[] { "Back" }, Details(Last, BattleEventKind.AllySummonSlotReleased), "기존 정착 해제");
+            AssertSettledClean("정착 후 잔존 예약 0");
+        }
+
+        /// <summary>
+        /// EXEC-02 `PM-CHECK-02`: EX-11과 같은 합법 희생 세션 예약이지만 정착 시점에 원인 사건이 없는 상태.
+        /// 실제 카드 JU도 카드 사용 원인(`PushCause`)을 큐 처리 전에 닫으므로, 이런 상태가 생기면 정착 시점의 원인 스택은 비어 있다.
+        /// 해제 사건은 다른 예약 해제 경로와 같은 규칙(원인 있으면 Derived, 없으면 Primary)으로 남고 JU 무결성을 지킨다.
+        /// </summary>
+        [Test]
+        public void EX11_NoCauseAtSettlement_ReleasedAsPrimary_BatchIntegrityKept_SettledToZero()
+        {
+            Judge("OpenSessionNoCause", c =>
+            {
+                var session = new CardSacrificeSession { ReservationKind = AllyReservationKind.SacrificeMonster, SacrificeMin = 1 };
+                c.BeginSacrificeSession(session);
+                Assert.IsTrue(c.Field.TryReserveAllySlot(c, SlotPosition.Back, session.ReservationKind, session, out var token));
+                session.Reservation = token;
+                Assert.IsNull(c.Events.CurrentCauseSequence, "원인 사건 없음");
+            });
+
+            AssertNormalJu("원인 없는 정착: 예외·비상 중단 0");
+            var released = Last.Events.Single(e => e.Kind == BattleEventKind.AllySummonSlotReleased);
+            Assert.AreEqual(("Back", BattleEventStage.Primary, (int?)null), (released.DetailCode, released.Stage, released.CauseSequence));
             AssertSettledClean("정착 후 잔존 예약 0");
         }
 

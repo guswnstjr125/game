@@ -572,12 +572,17 @@ namespace DarkLegion.Core
             var slot = reservation.Value.Slot;
             session.Reservation = null;
             ctx.CloseSacrificeSession(session);
-            if (ctx.Events.HasActiveJu)
-                ctx.Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
-                    BattleEventKind.AllySummonSlotConsumed, BattleEventSource.Summon, cause, cardInstanceId: cardId, detailCode: slot.ToString());
+            // 소비 사건은 실제 예약 소비 시점에 기록한다 (EXEC-02 `PM-FIX-01`). 정상 경로 순서(소비 → 배치 → 결과 → Shield)는 같다.
             new SummonAction
             {
                 Unit = unit, Position = slot, CauseEventSequence = cause, Reservation = reservation, ReservationOwner = session,
+                OnReservationConsumed = consumed =>
+                {
+                    if (ctx.Events.HasActiveJu)
+                        ctx.Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                            BattleEventKind.AllySummonSlotConsumed, BattleEventSource.Summon, cause, cardInstanceId: cardId,
+                            detailCode: consumed.ToString());
+                },
                 OnPlaced = id =>
                 {
                     result.Add(id);
