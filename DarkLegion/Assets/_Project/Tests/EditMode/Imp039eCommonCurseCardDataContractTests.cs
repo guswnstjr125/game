@@ -255,7 +255,8 @@ namespace DarkLegion.Tests.EditMode
             // IMP-041A: 847 + 적 내부 11 + 적 외부 해소 8 = 866, IMP-041B: 866 + 보스 내부 9 + 보스 외부 해소 8 = 883
             // IMP-041C: 883 + 인카운터 원소 66(활성 42 + 대기 19 + 보스 본체 5) = 949
             // IMP-043B: + run-events 참조 49 (칸 encounterId 25·영혼 감옥 N3 10·풀 9·저주 5) = 998
-            Assert.AreEqual(783 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49, full.ResolvedInternalReferenceCount);
+            // FIX-QA-05 (#379): + statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 = 1004
+            Assert.AreEqual(783 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49 + 6, full.ResolvedInternalReferenceCount);
         }
 
         // ---------- 3. 거부 사례 (staging, Python REJECTIONS와 같은 표) ----------
@@ -708,14 +709,14 @@ namespace DarkLegion.Tests.EditMode
             var full = ValidateAll();
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
             // IMP-041A: enemies.xlsx 적 내부 11 + 적 외부 해소 8 → 866, IMP-041B: bosses.xlsx 보스 내부 9 + 외부 해소 8 → 883, IMP-041C: encounters.xlsx 원소 66 → 949
-            Assert.AreEqual((0, 836 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49), (full.PendingExternalReferences.Count, full.ResolvedInternalReferenceCount)); // IMP-043B: +49
+            Assert.AreEqual((0, 836 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49 + 6), (full.PendingExternalReferences.Count, full.ResolvedInternalReferenceCount)); // IMP-043B: +49, FIX-QA-05 (#379): NodeBuff poolId 3·effectId 3 +6
             // F08: 공통 도메인(cards-common.xlsx, IMP-040E monsters-common.xlsx)이 없는 기존 staging 조합은 IMP-040D 결과(보류 CUR_001 1건, 해결 783)를 유지한다.
             // IMP-041A·041B·041C·043B: 그 뒤에 추가된 enemies.xlsx·bosses.xlsx·encounters.xlsx·run-events.xlsx도 기존 조합에서 뺀다 (CUR_001 보류 추가).
             var withoutCommon = AllSheets().Where(kv => kv.Key != CardsFile && kv.Key != "monsters-common.xlsx" && kv.Key != "enemies.xlsx" && kv.Key != "bosses.xlsx" && kv.Key != "encounters.xlsx" && kv.Key != "run-events.xlsx").Select(kv => ToDocument(kv.Key, kv.Value)).ToArray();
             var pre = CatalogStagingValidator.Validate(withoutCommon, Imp039bEleCardDataContractTests.OfficialRegistry());
             Assert.IsTrue(pre.IsValid, Dump(pre.Errors));
             CollectionAssert.AreEqual(new[] { "CUR_001" }, pre.PendingExternalReferences.Select(p => p.TargetId).ToArray());
-            Assert.AreEqual(783, pre.ResolvedInternalReferenceCount);
+            Assert.AreEqual(783 + 6, pre.ResolvedInternalReferenceCount); // FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 +6 (보류 CUR_001 1건 유지)
         }
 
         private static void RemoveCommonEffects(Dictionary<string, List<DataRow>> t, params string[] keep) =>

@@ -310,7 +310,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(591 + 53, docs.Sum(d => d.Tables.Values.Sum(r => r.Count))); // IMP-043B: EventDef 8 + MapSlotTemplate 45
             Assert.AreEqual(25, docs.Sum(d => d.Tables.TryGetValue(EncT, out var r) ? r.Count : 0));
             Assert.AreEqual(0, full.PendingExternalReferences.Count);
-            Assert.AreEqual(949 + 49, full.ResolvedInternalReferenceCount, "883 + 66 = 949, IMP-043B: + run-events 참조 49 = 998");
+            Assert.AreEqual(949 + 49 + 6, full.ResolvedInternalReferenceCount, "883 + 66 = 949, IMP-043B: + run-events 참조 49 = 998, FIX-QA-05: + NodeBuff poolId 3·effectId 3 = 1004");
         }
 
         // ---------- FIX-03·04 / PM-02·03·05: 구조·생성 제한 (3경로 동치, 정확값과 분리) ----------

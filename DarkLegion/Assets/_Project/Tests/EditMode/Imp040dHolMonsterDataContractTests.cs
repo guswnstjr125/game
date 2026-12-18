@@ -465,7 +465,7 @@ namespace DarkLegion.Tests.EditMode
             CollectionAssert.IsEmpty(full.PendingExternalReferences);
             // IMP-041A: 847 + 적 내부 11 + 적 외부 해소 8 = 866, IMP-041B: 866 + 보스 내부 9 + 보스 외부 해소 8 = 883
             // IMP-041C: 883 + 인카운터 원소 66(활성 42 + 대기 19 + 보스 본체 5) = 949
-            Assert.AreEqual(783 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49, full.ResolvedInternalReferenceCount); // IMP-043B: run-events 참조 49 → 998
+            Assert.AreEqual(783 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49 + 6, full.ResolvedInternalReferenceCount); // IMP-043B: run-events 참조 49 → 998, FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3 + effectId 3 → 1004
         }
 
         // ---------- 3. 거부 사례 (FIX-01~07, Python REJECTIONS와 동일) ----------

@@ -264,7 +264,7 @@ namespace DarkLegion.Tests.EditMode
             // IMP-041A: 적 내부 참조 11 + 외부 해소 8 → 866, IMP-041B: 보스 내부 9 + 외부 해소 8 → 883
             // IMP-041C: 인카운터 enemyIds·queueEnemyIds 원소 66(활성 42 + 대기 19 + 보스 본체 5) 해소 → 949
             Assert.AreEqual(20 - 19 - 1 + 7 - 7, full.PendingExternalReferences.Count);
-            Assert.AreEqual(727 + 19 + 19 + 2 + 16 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49, full.ResolvedInternalReferenceCount); // IMP-043B: run-events 참조 49 → 998
+            Assert.AreEqual(727 + 19 + 19 + 2 + 16 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49 + 6, full.ResolvedInternalReferenceCount); // IMP-043B: run-events 참조 49 → 998, FIX-QA-05 (#379): NodeBuff poolId 3·effectId 3 → 1004
             Assert.AreEqual(0, full.PendingExternalReferences.Count(p => p.OwnerDomain == "monsters-bea.xlsx"));
         }
 

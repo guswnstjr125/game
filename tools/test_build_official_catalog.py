@@ -45,7 +45,7 @@ class BuildOfficialCatalogTests(unittest.TestCase):
         headers, rows, report = build_official_catalog.collect_staging_tables(staging)
         self.assertEqual(report["errors"], [])
         self.assertEqual(report["pending_external_references"], [])
-        self.assertEqual(report["resolved_internal_references"], 998)
+        self.assertEqual(report["resolved_internal_references"], 998 + 6)  # FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
         self.assertEqual(len(rows), 16)
         actual_counts = {t: len(rows[t]) for t in export_game_data.CATALOG_TABLES}
         self.assertEqual(actual_counts, EXPECTED_COUNTS)

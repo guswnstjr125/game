@@ -178,7 +178,7 @@ class BossWorkbookContractTests(unittest.TestCase):
             (25, 5, 195, 182, 100, 16),
         )
         self.assertEqual(full["pending_external_references"], [])
-        self.assertEqual(full["resolved_internal_references"], 883 + 66 + 49)  # IMP-041C: 인카운터 원소 66 = 949, IMP-043B: + run-events 참조 49 = 998
+        self.assertEqual(full["resolved_internal_references"], 883 + 66 + 49 + 6)  # IMP-041C: 인카운터 원소 66 = 949, IMP-043B: + run-events 참조 49 = 998, FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
 
     def test_pm01_strict_numeric_and_bool_types_match_csharp(self):
         # 정상 정수 1 및 JSON 숫자 정규화 1.0 허용

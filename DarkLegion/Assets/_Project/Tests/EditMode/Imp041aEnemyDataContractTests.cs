@@ -219,7 +219,7 @@ namespace DarkLegion.Tests.EditMode
             var full = ValidateDocs(all);
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
             Assert.AreEqual(0, full.PendingExternalReferences.Count);
-            Assert.AreEqual(847 + 11 + 8 + 9 + 8 + 66 + 49, full.ResolvedInternalReferenceCount); // IMP-041C: 인카운터 원소 66, IMP-043B: run-events 참조 49
+            Assert.AreEqual(847 + 11 + 8 + 9 + 8 + 66 + 49 + 6, full.ResolvedInternalReferenceCount); // IMP-041C: 인카운터 원소 66, IMP-043B: run-events 참조 49, FIX-QA-05 (#379): NodeBuff poolId 3·effectId 3 +6
         }
 
         [Test]
@@ -233,7 +233,7 @@ namespace DarkLegion.Tests.EditMode
             var res = ValidateDocs(all);
             Assert.IsTrue(res.IsValid, Dump(res.Errors));
             Assert.AreEqual(0, res.PendingExternalReferences.Count);
-            Assert.AreEqual(847, res.ResolvedInternalReferenceCount);
+            Assert.AreEqual(847 + 6, res.ResolvedInternalReferenceCount); // FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 +6
         }
 
         // ---------- F02~F14·F17 거부 사례 (Python REJECTIONS와 같은 표) ----------

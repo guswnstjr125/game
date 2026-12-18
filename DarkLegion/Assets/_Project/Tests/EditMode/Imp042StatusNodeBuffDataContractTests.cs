@@ -261,7 +261,9 @@ namespace DarkLegion.Tests.EditMode
             var result = CatalogStagingValidator.Validate(new[] { Document(File) }, OfficialRegistry());
             Assert.IsTrue(result.IsValid, string.Join(" | ", result.Errors.Select(e => e.ToString())));
             CollectionAssert.IsEmpty(result.PendingExternalReferences);
-            Assert.AreEqual(3, result.ResolvedInternalReferenceCount);
+            // POOL.NODE_BUFF.entries 3 + NodeBuffDef.poolId 3 + NodeBuffDef.effectId 3 (FIX-QA-05: 승인 staging 참조 검사).
+            // FD.CRUSADE_PRESSURE.effectId는 HandlerId라 참조 수에 넣지 않는다 (Python test_alone_resolves_internally와 같은 수).
+            Assert.AreEqual(9, result.ResolvedInternalReferenceCount);
         }
 
         // ---------- 거부 사례 (Python StatusBuffMutationTests와 같은 표) ----------
@@ -368,6 +370,236 @@ namespace DarkLegion.Tests.EditMode
             Expect(SchemaTableNames.FloorEffectDef, SchemaInvariants.CrusadePressureId, "floor", t => t[SchemaTableNames.FloorEffectDef][0]["floor"] = 0.0);
             Expect(SchemaTableNames.FloorEffectDef, SchemaInvariants.CrusadePressureId, "kind", t => t[SchemaTableNames.FloorEffectDef][0]["kind"] = "Debuff");
             Expect(SchemaTableNames.PoolDef, SchemaInvariants.NodeBuffPoolId, "id", t => t[SchemaTableNames.PoolDef].Clear());
+        }
+
+        // ---------- FIX-QA-05 (#379, IMP-042 PM-CHECK-01 이행): 승인 staging 판정과 C#·Python 의미 판정 일치 ----------
+        // ParityCases는 tools/test_check_catalog_staging_statuses_buffs.py PARITY_CASES와 같은 표다 (이름·변형·기대 판정).
+        // 기대값은 (테이블, ID, 필드) 거부 대상 집합과 PendingExternal 목록이며, 오류 문장은 비교하지 않는다 (PM-04).
+
+        private delegate void Edit(Dictionary<string, List<Dictionary<string, object>>> t);
+
+        private static Dictionary<string, object> RowOf(Dictionary<string, List<Dictionary<string, object>>> t, string table, string id) =>
+            t[table].First(r => (string)r["id"] == id);
+
+        private static Edit Set(string table, string id, string field, object value) => t => RowOf(t, table, id)[field] = value;
+        private static Edit Drop(string table, string id, string field) => t => RowOf(t, table, id).Remove(field);
+        private static Edit RemoveRow(string table, string id) => t => t[table].RemoveAll(r => (string)r["id"] == id);
+        private static Edit AddRow(string table, Dictionary<string, object> row) => t => t[table].Add(new Dictionary<string, object>(row, StringComparer.Ordinal));
+        private static Edit Seq(params Edit[] edits) => t => { foreach (var e in edits) e(t); };
+
+        private const string S = SchemaTableNames.StatusDef, F = SchemaTableNames.FloorEffectDef, N = SchemaTableNames.NodeBuffDef, E = SchemaTableNames.EffectDef;
+        private const string FD = SchemaInvariants.CrusadePressureId;
+
+        private static (string, string, string)[] T(params (string, string, string)[] targets) => targets;
+        private static (string, string, string, string)[] P(params (string, string, string, string)[] pending) => pending;
+        private static readonly (string, string, string)[] None = new (string, string, string)[0];
+        private static readonly (string, string, string, string)[] NoPending = new (string, string, string, string)[0];
+
+        private static readonly (string name, Edit edit, (string, string, string)[] expected, (string, string, string, string)[] pending)[] ParityCases =
+        {
+            // C01~C04 StatusDef (PMD-A14-1)
+            ("status_kind_unapproved", Set(S, "STATUS_BURN", "kind", "Silenced"), T((S, "STATUS_BURN", "kind")), NoPending),
+            ("status_kind_forbidden_taunt", Set(S, "STATUS_WEAK", "kind", "Taunt"), T((S, "STATUS_WEAK", "kind")), NoPending),
+            ("burn_max_stacks_19", Set(S, "STATUS_BURN", "maxStacks", 19.0), T((S, "STATUS_BURN", "maxStacks")), NoPending),
+            ("burn_max_stacks_21", Set(S, "STATUS_BURN", "maxStacks", 21.0), T((S, "STATUS_BURN", "maxStacks")), NoPending),
+            ("poison_max_stacks_21", Set(S, "STATUS_POISON", "maxStacks", 21.0), T((S, "STATUS_POISON", "maxStacks")), NoPending),
+            ("shield_max_stacks_98", Set(S, "STATUS_SHIELD", "maxStacks", 98.0), T((S, "STATUS_SHIELD", "maxStacks")), NoPending),
+            ("shield_max_stacks_100", Set(S, "STATUS_SHIELD", "maxStacks", 100.0), T((S, "STATUS_SHIELD", "maxStacks")), NoPending),
+            ("max_stacks_zero", Set(S, "STATUS_WEAK", "maxStacks", 0.0), T((S, "STATUS_WEAK", "maxStacks")), NoPending),
+            ("max_stacks_decimal", Set(S, "STATUS_BURN", "maxStacks", 20.5), T((S, "STATUS_BURN", "maxStacks")), NoPending),
+            ("max_stacks_string", Set(S, "STATUS_BURN", "maxStacks", "20"), T((S, "STATUS_BURN", "maxStacks")), NoPending),
+            ("max_stacks_boolean", Set(S, "STATUS_SHIELD", "maxStacks", true), T((S, "STATUS_SHIELD", "maxStacks")), NoPending),
+            ("max_stacks_missing_allowed", Seq(Drop(S, "STATUS_BURN", "maxStacks"), Drop(S, "STATUS_POISON", "maxStacks"), Drop(S, "STATUS_SHIELD", "maxStacks")), None, NoPending),
+            ("max_stacks_other_status_allowed", Set(S, "STATUS_WEAK", "maxStacks", 5.0), None, NoPending),
+            // C05~C07 FloorEffectDef
+            ("floor_zero", Set(F, FD, "floor", 0.0), T((F, FD, "floor")), NoPending),
+            ("floor_six", Set(F, FD, "floor", 6.0), T((F, FD, "floor")), NoPending),
+            ("floor_decimal", Set(F, FD, "floor", 4.5), T((F, FD, "floor")), NoPending),
+            ("floor_string", Set(F, FD, "floor", "4"), T((F, FD, "floor")), NoPending),
+            ("floor_missing", Drop(F, FD, "floor"), T((F, FD, "floor")), NoPending),
+            ("floor_one_allowed", Set(F, FD, "floor", 1.0), None, NoPending),
+            ("floor_five_allowed", Set(F, FD, "floor", 5.0), None, NoPending),
+            ("floor_kind_unapproved", Set(F, FD, "kind", "Debuff"), T((F, FD, "kind")), NoPending),
+            ("floor_kind_rule_allowed", Set(F, FD, "kind", "FloorRule"), None, NoPending),
+            ("floor_effect_status_reference", Set(F, FD, "effectId", "STATUS_BURN"), T((F, FD, "effectId")), NoPending),
+            ("floor_effect_unregistered", Set(F, FD, "effectId", "EFF.UNKNOWN.X"), T((F, FD, "effectId")), NoPending),
+            ("floor_effect_same_domain_missing", Set(F, FD, "effectId", "EFF.NB.MISSING"), T((F, FD, "effectId")), NoPending),
+            ("floor_effect_optional", Drop(F, FD, "effectId"), None, NoPending),
+            ("floor_effect_internal_effect_allowed", Set(F, FD, "effectId", "EFF.NB.ALLY_ATK"), None, NoPending),
+            ("floor_effect_external_pending", Set(F, FD, "effectId", "EFF.NEC.SK01"), None, P((F, FD, "effectId", "EFF.NEC.SK01"))),
+            // 기존 FIX-05 공용 카드 효과 참조 제한은 그대로 유지되고, 참조 자체는 다른 도메인 보류로 남는다 (PM-05)
+            ("floor_effect_common_card_effect", Set(F, FD, "effectId", "EFF.COM.G02"), T((F, FD, "effectId")), P((F, FD, "effectId", "EFF.COM.G02"))),
+            // C08~C13 NodeBuffDef
+            ("buff_kind_unapproved", Set(N, NodeBuffIds.AllyAtk, "kind", "Buff"), T((N, NodeBuffIds.AllyAtk, "kind")), NoPending),
+            ("buff_value_zero", Set(N, NodeBuffIds.AllyAtk, "value", 0.0), T((N, NodeBuffIds.AllyAtk, "value")), NoPending),
+            ("buff_value_negative", Set(N, NodeBuffIds.FirstCrystal, "value", -1.0), T((N, NodeBuffIds.FirstCrystal, "value")), NoPending),
+            ("buff_value_decimal", Set(N, NodeBuffIds.PlayerShield, "value", 4.5), T((N, NodeBuffIds.PlayerShield, "value")), NoPending),
+            ("buff_value_string", Set(N, NodeBuffIds.AllyAtk, "value", "1"), T((N, NodeBuffIds.AllyAtk, "value")), NoPending),
+            ("buff_value_boolean", Set(N, NodeBuffIds.AllyAtk, "value", true), T((N, NodeBuffIds.AllyAtk, "value")), NoPending),
+            ("buff_value_missing", Drop(N, NodeBuffIds.AllyAtk, "value"), T((N, NodeBuffIds.AllyAtk, "value")), NoPending),
+            ("buff_pool_missing", Drop(N, NodeBuffIds.AllyAtk, "poolId"), T((N, NodeBuffIds.AllyAtk, "poolId")), NoPending),
+            ("buff_pool_other_pool", Set(N, NodeBuffIds.AllyAtk, "poolId", "POOL.COMMON"), T((N, NodeBuffIds.AllyAtk, "poolId")), P((N, NodeBuffIds.AllyAtk, "poolId", "POOL.COMMON"))),
+            ("buff_pool_wrong_kind", Set(N, NodeBuffIds.AllyAtk, "poolId", "STATUS_BURN"), T((N, NodeBuffIds.AllyAtk, "poolId")), NoPending),
+            ("buff_effect_missing", Drop(N, NodeBuffIds.AllyAtk, "effectId"), T((N, NodeBuffIds.AllyAtk, "effectId")), NoPending),
+            ("buff_effect_handler", Set(N, NodeBuffIds.AllyAtk, "effectId", "Sacrifice"), T((N, NodeBuffIds.AllyAtk, "effectId")), NoPending),
+            ("buff_effect_crusade_pressure", Set(N, NodeBuffIds.AllyAtk, "effectId", "CrusadePressure"), T((N, NodeBuffIds.AllyAtk, "effectId")), NoPending),
+            ("buff_effect_status", Set(N, NodeBuffIds.AllyAtk, "effectId", "STATUS_BURN"), T((N, NodeBuffIds.AllyAtk, "effectId")), NoPending),
+            ("buff_effect_floor_effect", Set(N, NodeBuffIds.AllyAtk, "effectId", FD), T((N, NodeBuffIds.AllyAtk, "effectId")), NoPending),
+            ("buff_effect_unregistered", Set(N, NodeBuffIds.AllyAtk, "effectId", "EFF.NB.MISSING"), T((N, NodeBuffIds.AllyAtk, "effectId")), NoPending),
+            ("buff_class_id_forbidden", Set(N, NodeBuffIds.AllyAtk, "classId", "CLASS.NEC"), T((N, NodeBuffIds.AllyAtk, "classId")), NoPending),
+            ("buff_duration_probs_forbidden", Set(N, NodeBuffIds.AllyAtk, "durationProbs", "[70, 25, 5]"), T((N, NodeBuffIds.AllyAtk, "durationProbs")), NoPending),
+            // C14~C15 공식 3종 대응 (PMD-A14-2, PM-01·PM-02)
+            ("effect_kind_mismatch", Set(E, "EFF.NB.ALLY_ATK", "kind", "Shield"), T((E, "EFF.NB.ALLY_ATK", "kind")), NoPending),
+            ("effect_kind_swapped", Set(E, "EFF.NB.FIRST_CRYSTAL", "kind", "AllyAtkAdd"), T((E, "EFF.NB.FIRST_CRYSTAL", "kind")), NoPending),
+            ("buff_value_only", Set(N, NodeBuffIds.PlayerShield, "value", 5.0), T((N, NodeBuffIds.PlayerShield, "value")), NoPending),
+            ("effect_amount_only", Set(E, "EFF.NB.PLAYER_SHIELD", "amount", 5.0), T((E, "EFF.NB.PLAYER_SHIELD", "amount")), NoPending),
+            ("effect_amount_missing", Drop(E, "EFF.NB.FIRST_CRYSTAL", "amount"), T((E, "EFF.NB.FIRST_CRYSTAL", "amount")), NoPending),
+            ("pm01_value_and_amount_same_wrong", Seq(Set(N, NodeBuffIds.PlayerShield, "value", 5.0), Set(E, "EFF.NB.PLAYER_SHIELD", "amount", 5.0)),
+                T((N, NodeBuffIds.PlayerShield, "value"), (E, "EFF.NB.PLAYER_SHIELD", "amount")), NoPending),
+            ("pm02_same_kind_other_effect", Seq(
+                AddRow(E, new Dictionary<string, object> { ["id"] = "EFF.NB.ALLY_ATK_ALT", ["displayName"] = "x", ["kind"] = "AllyAtkAdd", ["amount"] = 1.0 }),
+                Set(N, NodeBuffIds.AllyAtk, "effectId", "EFF.NB.ALLY_ATK_ALT")), T((N, NodeBuffIds.AllyAtk, "effectId")), NoPending),
+            ("official_effect_swapped", Set(N, NodeBuffIds.AllyAtk, "effectId", "EFF.NB.FIRST_CRYSTAL"), T((N, NodeBuffIds.AllyAtk, "effectId")), NoPending),
+            // C16~C17 같은 도메인 참조 누락
+            ("same_domain_effect_row_missing", RemoveRow(E, "EFF.NB.FIRST_CRYSTAL"), T((N, NodeBuffIds.FirstCrystal, "effectId")), NoPending),
+            ("same_domain_pool_row_missing", t => t.Remove(SchemaTableNames.PoolDef),
+                T((N, NodeBuffIds.AllyAtk, "poolId"), (N, NodeBuffIds.FirstCrystal, "poolId"), (N, NodeBuffIds.PlayerShield, "poolId")), NoPending),
+        };
+
+        [Test]
+        public void Staging_ApprovedContract_MatchesPythonParityTable()
+        {
+            // Python validate_workbooks와 같은 전체 부록 등록표를 쓴다 (다른 도메인 보류 판정 비교, PM-05).
+            var fullRegistry = Imp039bEleCardDataContractTests.OfficialRegistry();
+            var failures = new List<string>();
+            foreach (var c in ParityCases)
+            {
+                var result = CatalogStagingValidator.Validate(new[] { Document(File, t => c.edit(t)) }, fullRegistry);
+                var actual = new HashSet<(string, string, string)>(result.Errors.Select(e => (e.Table, e.RecordId, e.Field ?? "")));
+                var expected = new HashSet<(string, string, string)>(c.expected);
+                var actualPending = result.PendingExternalReferences
+                    .Select(p => (p.SourceTable, p.SourceId, p.Field, p.TargetId)).OrderBy(x => x).ToList();
+                var expectedPending = c.pending.OrderBy(x => x).ToList();
+                if (!actual.SetEquals(expected) || result.IsValid != (expected.Count == 0) || !actualPending.SequenceEqual(expectedPending))
+                    failures.Add($"{c.name}: 기대 [{string.Join(", ", expected)}] 실제 [{string.Join(", ", actual)}] 보류 [{string.Join(", ", actualPending)}] :: "
+                        + string.Join(" | ", result.Errors.Select(e => e.ToString())));
+            }
+            Assert.IsEmpty(failures, string.Join("\n", failures));
+            Assert.AreEqual(57, ParityCases.Length, "Python PARITY_CASES와 같은 수");
+        }
+
+        [Test]
+        public void Staging_EmptyAndNullReferences_AreRejected()
+        {
+            // xlsx로 만들 수 없는 null·빈 문자열 (Python 시트 읽기는 빈 칸을 필드 생략으로 바꾼다)
+            AssertRejects(FD, "effectId", t => RowOf(t, F, FD)["effectId"] = "");
+            AssertRejects(FD, "effectId", t => RowOf(t, F, FD)["effectId"] = null);
+            AssertRejects(NodeBuffIds.AllyAtk, "poolId", t => RowOf(t, N, NodeBuffIds.AllyAtk)["poolId"] = "");
+            AssertRejects(NodeBuffIds.AllyAtk, "effectId", t => RowOf(t, N, NodeBuffIds.AllyAtk)["effectId"] = " ");
+            AssertRejects(NodeBuffIds.AllyAtk, "effectIds", t => RowOf(t, N, NodeBuffIds.AllyAtk)["effectIds"] = new List<object> { "EFF.NB.ALLY_ATK" });
+            AssertRejects("STATUS_BURN", "kind", t => RowOf(t, S, "STATUS_BURN")["kind"] = 7.0);
+        }
+
+        [Test]
+        public void OfficialNodeBuffCorrespondence_MatchesRd18AndCore()
+        {
+            CollectionAssert.AreEquivalent(NodeBuffs.Keys, DataSchemaValidator.OfficialNodeBuffEffects.Keys);
+            foreach (var kv in NodeBuffs)
+            {
+                var spec = DataSchemaValidator.OfficialNodeBuffEffects[kv.Key];
+                Assert.AreEqual(EffectIdOf(kv.Key), spec.EffectId, kv.Key);
+                Assert.AreEqual(kv.Value.effectKind, spec.EffectKind, kv.Key);
+                Assert.AreEqual(kv.Value.core.Value, spec.Value, kv.Key);
+            }
+        }
+
+        // 전체 스키마 공식 대응 검사는 staging을 거치지 않는 공식 전체 카탈로그 경로(StrictFullCatalog: OfficialCatalogLoader·CatalogCheck·빌드 게이트)에서
+        // 켜진다 (PMD-A14-3 B안). 실제 공식 JSON 16종을 읽어 한 행만 바꾼 뒤 OfficialCatalogLoader.Load로 검증한다.
+
+        private static Dictionary<string, string> OfficialFiles() =>
+            OfficialCatalogLoader.FileNames.ToDictionary(
+                name => name,
+                name => System.IO.File.ReadAllText(Path.Combine(RepoRoot(), "DarkLegion", "OfficialCatalog", name)),
+                StringComparer.Ordinal);
+
+        /// <summary>공식 JSON에서 id가 같은 평면 행 객체 하나의 문자열을 바꾼다 (중첩 없는 행 전용).</summary>
+        private static Dictionary<string, string> MutateOfficial(Dictionary<string, string> files, string table, string id, string from, string to)
+        {
+            string name = table + ".json";
+            var match = new System.Text.RegularExpressions.Regex("\\{[^{}]*\"id\": \"" + System.Text.RegularExpressions.Regex.Escape(id) + "\"[^{}]*\\}").Match(files[name]);
+            Assert.IsTrue(match.Success, $"{name}/{id} 행을 찾을 수 없습니다.");
+            Assert.IsTrue(match.Value.Contains(from), $"{name}/{id}에 '{from}'이 없습니다: {match.Value}");
+            var copy = new Dictionary<string, string>(files, StringComparer.Ordinal);
+            copy[name] = files[name].Substring(0, match.Index) + match.Value.Replace(from, to) + files[name].Substring(match.Index + match.Length);
+            return copy;
+        }
+
+        private static IReadOnlyList<DataValidationError> OfficialLoadErrors(Func<Dictionary<string, string>, Dictionary<string, string>> mutate)
+        {
+            var result = OfficialCatalogLoader.Load(mutate(OfficialFiles()));
+            Assert.IsFalse(result.IsValid, "변형한 공식 카탈로그가 통과했습니다");
+            return result.Errors;
+        }
+
+        private static void AssertOnlyTargets(IReadOnlyList<DataValidationError> errors, params (string table, string id, string field)[] expected)
+        {
+            var actual = new HashSet<(string, string, string)>(errors.Select(e => (e.Table, e.RecordId, e.Field ?? "")));
+            Assert.IsTrue(actual.SetEquals(expected),
+                $"기대 [{string.Join(", ", expected)}] 실제 [{string.Join(", ", actual)}] :: " + string.Join(" | ", errors.Select(e => e.ToString())));
+        }
+
+        [Test]
+        public void OfficialFullCatalog_AcceptsOfficialNodeBuffs()
+        {
+            var result = OfficialCatalogLoader.Load(OfficialFiles());
+            Assert.IsTrue(result.IsValid, string.Join(" | ", result.Errors.Select(e => e.ToString())));
+        }
+
+        [Test]
+        public void OfficialFullCatalog_RejectsOfficialNodeBuffCorrespondenceViolations()
+        {
+            // T14 종류 대응
+            AssertOnlyTargets(OfficialLoadErrors(f => MutateOfficial(f, E, "EFF.NB.ALLY_ATK", "\"kind\": \"AllyAtkAdd\"", "\"kind\": \"Shield\"")),
+                (E, "EFF.NB.ALLY_ATK", "kind"));
+            // T15 수치 대응: value만, amount만, amount 누락
+            AssertOnlyTargets(OfficialLoadErrors(f => MutateOfficial(f, N, NodeBuffIds.PlayerShield, "\"value\": 4", "\"value\": 5")),
+                (N, NodeBuffIds.PlayerShield, "value"));
+            AssertOnlyTargets(OfficialLoadErrors(f => MutateOfficial(f, E, "EFF.NB.PLAYER_SHIELD", "\"amount\": 4", "\"amount\": 5")),
+                (E, "EFF.NB.PLAYER_SHIELD", "amount"));
+            AssertOnlyTargets(OfficialLoadErrors(f => MutateOfficial(f, E, "EFF.NB.FIRST_CRYSTAL", "\"amount\": 1,", "")),
+                (E, "EFF.NB.FIRST_CRYSTAL", "amount"));
+            // PM-01 value·amount를 같은 잘못된 값으로
+            AssertOnlyTargets(OfficialLoadErrors(f => MutateOfficial(MutateOfficial(f, N, NodeBuffIds.PlayerShield, "\"value\": 4", "\"value\": 5"),
+                    E, "EFF.NB.PLAYER_SHIELD", "\"amount\": 4", "\"amount\": 5")),
+                (N, NodeBuffIds.PlayerShield, "value"), (E, "EFF.NB.PLAYER_SHIELD", "amount"));
+            // PM-02 실제로 존재하는 같은 kind·같은 수치의 다른 공식 효과(EFF.SHIELD.ALLY4 Shield 4) 참조: 참조 자체는 유효하므로 공식 대응만 거부한다.
+            var pm02 = OfficialLoadErrors(f => MutateOfficial(f, N, NodeBuffIds.PlayerShield, "\"effectId\": \"EFF.NB.PLAYER_SHIELD\"", "\"effectId\": \"EFF.SHIELD.ALLY4\""));
+            AssertOnlyTargets(pm02, (N, NodeBuffIds.PlayerShield, "effectId"));
+            Assert.AreEqual(SchemaErrorKind.RuleInvariantViolation, pm02.Single().ErrorKind);
+            // 공식 효과끼리 바꿔 참조
+            AssertOnlyTargets(OfficialLoadErrors(f => MutateOfficial(f, N, NodeBuffIds.AllyAtk, "\"effectId\": \"EFF.NB.ALLY_ATK\"", "\"effectId\": \"EFF.NB.FIRST_CRYSTAL\"")),
+                (N, NodeBuffIds.AllyAtk, "effectId"));
+        }
+
+        [Test]
+        public void StructuralOnly_DoesNotApplyOfficialCorrespondence_ButKeepsFieldRules()
+        {
+            // 공식 대응은 공식 전체 카탈로그 문맥 전용이다. 구조 검증(부분 표)은 기존 필드 규칙만 적용한다.
+            var structural = ValidateDomainSchema(t => Set(E, "EFF.NB.ALLY_ATK", "kind", "Shield")(t));
+            Assert.IsTrue(structural.IsValid, string.Join(" | ", structural.Errors.Select(e => e.ToString())));
+            // T08·T09 전체 스키마 쪽 직접 거부 (A14-PREP-01 테스트 공백)
+            var floorRef = ValidateDomainSchema(t => Set(F, FD, "effectId", "STATUS_BURN")(t));
+            Assert.IsTrue(floorRef.Errors.Any(e => e.Table == F && e.RecordId == FD && e.Field == "effectId"), string.Join(" | ", floorRef.Errors.Select(e => e.ToString())));
+            var buffKind = ValidateDomainSchema(t => Set(N, NodeBuffIds.AllyAtk, "kind", "Buff")(t));
+            Assert.IsTrue(buffKind.Errors.Any(e => e.Table == N && e.RecordId == NodeBuffIds.AllyAtk && e.Field == "kind"), string.Join(" | ", buffKind.Errors.Select(e => e.ToString())));
+        }
+
+        [Test]
+        public void FullSchema_MaxStacksMissing_IsAllowed()
+        {
+            // PM-03: maxStacks는 선택 필드다 (PMD-A14-1).
+            var result = ValidateDomainSchema(t => Seq(Drop(S, "STATUS_BURN", "maxStacks"), Drop(S, "STATUS_POISON", "maxStacks"), Drop(S, "STATUS_SHIELD", "maxStacks"))(t));
+            Assert.IsTrue(result.IsValid, string.Join(" | ", result.Errors.Select(e => e.ToString())));
         }
     }
 }

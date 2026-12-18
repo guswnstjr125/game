@@ -141,7 +141,9 @@ class StatusBuffStagingTests(unittest.TestCase):
         report = staging.validate_workbooks([BUFFS])
         self.assertTrue(report["ok"], report["errors"])
         self.assertEqual(report["pending_external_references"], [])
-        self.assertEqual(report["resolved_internal_references"], 3)  # POOL.NODE_BUFF.entries 3
+        # POOL.NODE_BUFF.entries 3 + NodeBuffDef.poolId 3 + NodeBuffDef.effectId 3 (FIX-QA-05: 승인 staging 참조 검사).
+        # FD.CRUSADE_PRESSURE.effectId는 HandlerId라 참조 수에 넣지 않는다.
+        self.assertEqual(report["resolved_internal_references"], 9)
         self.assertEqual(report["table_counts"],
                          {"EffectDef": 3, "FloorEffectDef": 1, "NodeBuffDef": 3, "PoolDef": 1, "StatusDef": 8})
 
@@ -157,7 +159,7 @@ class StatusBuffStagingTests(unittest.TestCase):
         self.assertEqual(by_source, {"cards-nec.xlsx": 5, "monsters-nec.xlsx": 6, "relics.xlsx": 2})
         self.assertEqual(len(after["pending_external_references"]), len(before["pending_external_references"]) - 13)
         self.assertFalse(any(p["owner_domain"] == "statuses-buffs.xlsx" for p in after["pending_external_references"]))
-        self.assertEqual(after["resolved_internal_references"], before["resolved_internal_references"] + 13 + 3)
+        self.assertEqual(after["resolved_internal_references"], before["resolved_internal_references"] + 13 + 9)
 
 
 class StatusBuffMutationTests(unittest.TestCase):
@@ -221,6 +223,193 @@ class StatusBuffMutationTests(unittest.TestCase):
     def test_sheet_outside_domain(self):
         self.assert_rejects("statuses-buffs.xlsx/RelicDef: 도메인(IMP-042)이 소유하지 않은 시트",
                             lambda t: t.update(RelicDef=[{"id": "RD17-N01", "displayName": "x", "kind": "Normal"}]))
+
+
+
+# ---------- FIX-QA-05 (#379, IMP-042 PM-CHECK-01 이행): 승인 staging 판정과 C#·Python 의미 판정 일치 ----------
+# 아래 PARITY_CASES는 C# Imp042StatusNodeBuffDataContractTests.ParityCases와 같은 표다 (이름·변형·기대 판정).
+# 기대값은 (테이블, ID, 필드) 거부 대상 집합과 PendingExternal 목록이며, 오류 문장은 비교하지 않는다 (PM-04).
+
+def _row(t, table, rid):
+    return next(r for r in t[table] if r["id"] == rid)
+
+
+def _set(table, rid, **values):
+    return lambda t: _row(t, table, rid).update(values)
+
+
+def _drop(table, rid, field):
+    return lambda t: _row(t, table, rid).pop(field)
+
+
+def _remove(table, rid):
+    return lambda t: t.update({table: [r for r in t[table] if r["id"] != rid]})
+
+
+def _add(table, row):
+    return lambda t: t[table].append(dict(row))
+
+
+def _seq(*edits):
+    def run(t):
+        for edit in edits:
+            edit(t)
+    return run
+
+
+S, F, N, E = "StatusDef", "FloorEffectDef", "NodeBuffDef", "EffectDef"
+FD = "FD.CRUSADE_PRESSURE"
+
+# (이름, 변형, 기대 거부 대상, 기대 PendingExternal (source_table, source_id, field, target_id))
+PARITY_CASES = [
+    # C01~C04 StatusDef (PMD-A14-1)
+    ("status_kind_unapproved", _set(S, "STATUS_BURN", kind="Silenced"), {(S, "STATUS_BURN", "kind")}, []),
+    ("status_kind_forbidden_taunt", _set(S, "STATUS_WEAK", kind="Taunt"), {(S, "STATUS_WEAK", "kind")}, []),
+    ("burn_max_stacks_19", _set(S, "STATUS_BURN", maxStacks=19), {(S, "STATUS_BURN", "maxStacks")}, []),
+    ("burn_max_stacks_21", _set(S, "STATUS_BURN", maxStacks=21), {(S, "STATUS_BURN", "maxStacks")}, []),
+    ("poison_max_stacks_21", _set(S, "STATUS_POISON", maxStacks=21), {(S, "STATUS_POISON", "maxStacks")}, []),
+    ("shield_max_stacks_98", _set(S, "STATUS_SHIELD", maxStacks=98), {(S, "STATUS_SHIELD", "maxStacks")}, []),
+    ("shield_max_stacks_100", _set(S, "STATUS_SHIELD", maxStacks=100), {(S, "STATUS_SHIELD", "maxStacks")}, []),
+    ("max_stacks_zero", _set(S, "STATUS_WEAK", maxStacks=0), {(S, "STATUS_WEAK", "maxStacks")}, []),
+    ("max_stacks_decimal", _set(S, "STATUS_BURN", maxStacks=20.5), {(S, "STATUS_BURN", "maxStacks")}, []),
+    ("max_stacks_string", _set(S, "STATUS_BURN", maxStacks="20"), {(S, "STATUS_BURN", "maxStacks")}, []),
+    ("max_stacks_boolean", _set(S, "STATUS_SHIELD", maxStacks=True), {(S, "STATUS_SHIELD", "maxStacks")}, []),
+    ("max_stacks_missing_allowed", _seq(_drop(S, "STATUS_BURN", "maxStacks"), _drop(S, "STATUS_POISON", "maxStacks"),
+                                        _drop(S, "STATUS_SHIELD", "maxStacks")), set(), []),
+    ("max_stacks_other_status_allowed", _set(S, "STATUS_WEAK", maxStacks=5), set(), []),
+    # C05~C07 FloorEffectDef
+    ("floor_zero", _set(F, FD, floor=0), {(F, FD, "floor")}, []),
+    ("floor_six", _set(F, FD, floor=6), {(F, FD, "floor")}, []),
+    ("floor_decimal", _set(F, FD, floor=4.5), {(F, FD, "floor")}, []),
+    ("floor_string", _set(F, FD, floor="4"), {(F, FD, "floor")}, []),
+    ("floor_missing", _drop(F, FD, "floor"), {(F, FD, "floor")}, []),
+    ("floor_one_allowed", _set(F, FD, floor=1), set(), []),
+    ("floor_five_allowed", _set(F, FD, floor=5), set(), []),
+    ("floor_kind_unapproved", _set(F, FD, kind="Debuff"), {(F, FD, "kind")}, []),
+    ("floor_kind_rule_allowed", _set(F, FD, kind="FloorRule"), set(), []),
+    ("floor_effect_status_reference", _set(F, FD, effectId="STATUS_BURN"), {(F, FD, "effectId")}, []),
+    ("floor_effect_unregistered", _set(F, FD, effectId="EFF.UNKNOWN.X"), {(F, FD, "effectId")}, []),
+    ("floor_effect_same_domain_missing", _set(F, FD, effectId="EFF.NB.MISSING"), {(F, FD, "effectId")}, []),
+    ("floor_effect_optional", _drop(F, FD, "effectId"), set(), []),
+    ("floor_effect_internal_effect_allowed", _set(F, FD, effectId="EFF.NB.ALLY_ATK"), set(), []),
+    ("floor_effect_external_pending", _set(F, FD, effectId="EFF.NEC.SK01"), set(),
+     [(F, FD, "effectId", "EFF.NEC.SK01")]),
+    # 기존 FIX-05 공용 카드 효과 참조 제한은 그대로 유지되고, 참조 자체는 다른 도메인 보류로 남는다 (PM-05)
+    ("floor_effect_common_card_effect", _set(F, FD, effectId="EFF.COM.G02"), {(F, FD, "effectId")},
+     [(F, FD, "effectId", "EFF.COM.G02")]),
+    # C08~C13 NodeBuffDef
+    ("buff_kind_unapproved", _set(N, "NB.ALLY_ATK", kind="Buff"), {(N, "NB.ALLY_ATK", "kind")}, []),
+    ("buff_value_zero", _set(N, "NB.ALLY_ATK", value=0), {(N, "NB.ALLY_ATK", "value")}, []),
+    ("buff_value_negative", _set(N, "NB.FIRST_CRYSTAL", value=-1), {(N, "NB.FIRST_CRYSTAL", "value")}, []),
+    ("buff_value_decimal", _set(N, "NB.PLAYER_SHIELD", value=4.5), {(N, "NB.PLAYER_SHIELD", "value")}, []),
+    ("buff_value_string", _set(N, "NB.ALLY_ATK", value="1"), {(N, "NB.ALLY_ATK", "value")}, []),
+    ("buff_value_boolean", _set(N, "NB.ALLY_ATK", value=True), {(N, "NB.ALLY_ATK", "value")}, []),
+    ("buff_value_missing", _drop(N, "NB.ALLY_ATK", "value"), {(N, "NB.ALLY_ATK", "value")}, []),
+    ("buff_pool_missing", _drop(N, "NB.ALLY_ATK", "poolId"), {(N, "NB.ALLY_ATK", "poolId")}, []),
+    ("buff_pool_other_pool", _set(N, "NB.ALLY_ATK", poolId="POOL.COMMON"), {(N, "NB.ALLY_ATK", "poolId")},
+     [(N, "NB.ALLY_ATK", "poolId", "POOL.COMMON")]),
+    ("buff_pool_wrong_kind", _set(N, "NB.ALLY_ATK", poolId="STATUS_BURN"), {(N, "NB.ALLY_ATK", "poolId")}, []),
+    ("buff_effect_missing", _drop(N, "NB.ALLY_ATK", "effectId"), {(N, "NB.ALLY_ATK", "effectId")}, []),
+    ("buff_effect_handler", _set(N, "NB.ALLY_ATK", effectId="Sacrifice"), {(N, "NB.ALLY_ATK", "effectId")}, []),
+    ("buff_effect_crusade_pressure", _set(N, "NB.ALLY_ATK", effectId="CrusadePressure"), {(N, "NB.ALLY_ATK", "effectId")}, []),
+    ("buff_effect_status", _set(N, "NB.ALLY_ATK", effectId="STATUS_BURN"), {(N, "NB.ALLY_ATK", "effectId")}, []),
+    ("buff_effect_floor_effect", _set(N, "NB.ALLY_ATK", effectId=FD), {(N, "NB.ALLY_ATK", "effectId")}, []),
+    ("buff_effect_unregistered", _set(N, "NB.ALLY_ATK", effectId="EFF.NB.MISSING"), {(N, "NB.ALLY_ATK", "effectId")}, []),
+    ("buff_class_id_forbidden", _set(N, "NB.ALLY_ATK", classId="CLASS.NEC"), {(N, "NB.ALLY_ATK", "classId")}, []),
+    ("buff_duration_probs_forbidden", _set(N, "NB.ALLY_ATK", durationProbs="[70, 25, 5]"),
+     {(N, "NB.ALLY_ATK", "durationProbs")}, []),
+    # C14~C15 공식 3종 대응 (PMD-A14-2, PM-01·PM-02)
+    ("effect_kind_mismatch", _set(E, "EFF.NB.ALLY_ATK", kind="Shield"), {(E, "EFF.NB.ALLY_ATK", "kind")}, []),
+    ("effect_kind_swapped", _set(E, "EFF.NB.FIRST_CRYSTAL", kind="AllyAtkAdd"), {(E, "EFF.NB.FIRST_CRYSTAL", "kind")}, []),
+    ("buff_value_only", _set(N, "NB.PLAYER_SHIELD", value=5), {(N, "NB.PLAYER_SHIELD", "value")}, []),
+    ("effect_amount_only", _set(E, "EFF.NB.PLAYER_SHIELD", amount=5), {(E, "EFF.NB.PLAYER_SHIELD", "amount")}, []),
+    ("effect_amount_missing", _drop(E, "EFF.NB.FIRST_CRYSTAL", "amount"), {(E, "EFF.NB.FIRST_CRYSTAL", "amount")}, []),
+    ("pm01_value_and_amount_same_wrong", _seq(_set(N, "NB.PLAYER_SHIELD", value=5), _set(E, "EFF.NB.PLAYER_SHIELD", amount=5)),
+     {(N, "NB.PLAYER_SHIELD", "value"), (E, "EFF.NB.PLAYER_SHIELD", "amount")}, []),
+    ("pm02_same_kind_other_effect", _seq(
+        _add(E, {"id": "EFF.NB.ALLY_ATK_ALT", "displayName": "x", "kind": "AllyAtkAdd", "amount": 1}),
+        _set(N, "NB.ALLY_ATK", effectId="EFF.NB.ALLY_ATK_ALT")), {(N, "NB.ALLY_ATK", "effectId")}, []),
+    ("official_effect_swapped", _set(N, "NB.ALLY_ATK", effectId="EFF.NB.FIRST_CRYSTAL"), {(N, "NB.ALLY_ATK", "effectId")}, []),
+    # C16~C17 같은 도메인 참조 누락
+    ("same_domain_effect_row_missing", _remove(E, "EFF.NB.FIRST_CRYSTAL"), {(N, "NB.FIRST_CRYSTAL", "effectId")}, []),
+    ("same_domain_pool_row_missing", lambda t: t.pop("PoolDef"),
+     {(N, "NB.ALLY_ATK", "poolId"), (N, "NB.FIRST_CRYSTAL", "poolId"), (N, "NB.PLAYER_SHIELD", "poolId")}, []),
+]
+
+_ERROR_PREFIX = re.compile(r"^(?P<dom>[^/]+)/(?P<table>[A-Za-z]+)/(?P<rest>[^:]+): ")
+
+
+def error_targets(errors: list[str]) -> set[tuple[str, str, str]]:
+    """`도메인/테이블/ID.필드: 문장` 오류를 (테이블, ID, 필드)로 바꾼다. 필드가 없는 오류는 필드 ''로 둔다."""
+    out = set()
+    for e in errors:
+        m = _ERROR_PREFIX.match(e)
+        if not m:
+            out.add(("", "", e))
+            continue
+        rest = m.group("rest")
+        rid, field = rest, ""
+        if "." in rest:
+            head, tail = rest.rsplit(".", 1)
+            if re.fullmatch(r"[a-z][A-Za-z0-9]*(\[\d+\])?", tail):
+                rid, field = head, tail
+        out.add((m.group("table"), rid, field))
+    return out
+
+
+class StatusBuffApprovedContractTests(unittest.TestCase):
+    """FIX-QA-05: PM-CHECK-01 승인 staging 판정 (C01~C18, T02~T17)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tables = read_rows(BUFFS)
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def report_for(self, edit) -> dict:
+        tables = copy.deepcopy(self.tables)
+        edit(tables)
+        return staging.validate_workbooks([write_tables(pathlib.Path(self.tmp.name) / "statuses-buffs.xlsx", tables)])
+
+    def test_parity_cases(self):
+        self.assertEqual(len(PARITY_CASES), 57, "C# ParityCases와 같은 수")
+        for name, edit, expected, pending in PARITY_CASES:
+            with self.subTest(name):
+                report = self.report_for(edit)
+                self.assertEqual(error_targets(report["errors"]), expected, report["errors"])
+                self.assertEqual(report["ok"], not expected)
+                actual_pending = sorted((p["source_table"], p["source_id"], p["field"], p["target_id"])
+                                        for p in report["pending_external_references"])
+                self.assertEqual(actual_pending, sorted(pending))
+
+    def test_effect_ids_column_is_rejected(self):
+        # C13: NodeBuffDef.effectIds는 시트 읽기 단계에서 거부된다 (export_game_data.catalog_rows, FIX-10E).
+        report = self.report_for(_set(N, "NB.ALLY_ATK", effectIds='["EFF.NB.ALLY_ATK"]'))
+        self.assertFalse(report["ok"])
+        self.assertTrue(any("NodeBuffDef" in e and "effectIds" in e for e in report["errors"]), report["errors"])
+
+    def test_status_kind_wrong_type_is_rejected(self):
+        report = self.report_for(_set(S, "STATUS_BURN", kind=7))
+        self.assertFalse(report["ok"])
+        self.assertTrue(any(e.startswith("statuses-buffs.xlsx/StatusDef/STATUS_BURN") and "kind" in e for e in report["errors"]),
+                        report["errors"])
+
+    def test_official_correspondence_table_matches_rd18(self):
+        self.assertEqual(staging.OFFICIAL_NODE_BUFF_EFFECTS, {
+            bid: (effect_id(bid), kind, value) for bid, (value, kind) in NODE_BUFFS.items()
+        })
+
+    def test_error_target_parser(self):
+        self.assertEqual(error_targets([
+            "statuses-buffs.xlsx/NodeBuffDef/NB.ALLY_ATK.effectId: x",
+            "statuses-buffs.xlsx/EffectDef/EFF.NB.ALLY_ATK.kind: y",
+            "statuses-buffs.xlsx/PoolDef/POOL.NODE_BUFF.entries[2]: z",
+        ]), {("NodeBuffDef", "NB.ALLY_ATK", "effectId"), ("EffectDef", "EFF.NB.ALLY_ATK", "kind"),
+             ("PoolDef", "POOL.NODE_BUFF", "entries[2]")})
 
 
 if __name__ == "__main__":

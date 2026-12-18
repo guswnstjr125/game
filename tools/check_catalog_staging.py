@@ -69,6 +69,23 @@ APPROVED_HANDLERS = {
     "Sacrifice", "Fusion", "Evolution", "Revive", "Execute", "BossPhase", "CreateBattleCurse", "CrusadePressure",
 }
 LEGACY_PREFIXES = ("REL_", "NEC_MON_", "ELE_MON_", "BEA_MON_", "HOL_MON_")
+# RD-18 §6·§7·§11 (FIX-QA-05 #379, IMP-042 PM-CHECK-01 이행): 상태이상·층 효과·노드 버프 행 판정.
+# C# DataSchemaValidator(전체 스키마)와 CatalogStagingValidator(staging)의 같은 이름 집합·상수와 같다.
+APPROVED_STATUS_KINDS = {"Burn", "Poison", "Weak", "Vulnerable", "Shield", "Bind", "Stun", "CannotHeal"}
+FLOOR_EFFECT_KINDS = {"FloorDebuff", "FloorRule"}
+NODE_BUFF_KINDS = {"NodeBuff"}
+# PMD-A14-1: maxStacks는 선택 필드다. 있으면 1 이상 정수이고 Burn·Poison은 20, Shield는 99다 (RD-18 §11, RD-10 S02).
+STATUS_FIXED_MAX_STACKS = {"Burn": 20, "Poison": 20, "Shield": 99}
+FLOOR_COUNT = 5
+NODE_BUFF_POOL_ID = "POOL.NODE_BUFF"
+NODE_BUFF_FORBIDDEN_FIELDS = ("classId", "durationProbs", "effectIds")
+# PMD-A14-2 (RD-18 §6.17·§7): 공식 노드 버프 3종의 효과 ID·효과 kind·수치. NodeBuffDef.value와 EffectDef.amount는
+# 각각 이 수치와 같아야 한다. 공식 3종 밖의 노드 버프로 일반화하지 않는다.
+OFFICIAL_NODE_BUFF_EFFECTS = {
+    "NB.ALLY_ATK": ("EFF.NB.ALLY_ATK", "AllyAtkAdd", 1),
+    "NB.FIRST_CRYSTAL": ("EFF.NB.FIRST_CRYSTAL", "CrystalGain", 1),
+    "NB.PLAYER_SHIELD": ("EFF.NB.PLAYER_SHIELD", "Shield", 4),
+}
 ALLY_MONSTER_KINDS = {"Normal", "Token", "Fusion", "Evolution"}
 FORBIDDEN_IDS = {"STATUS_TAUNT", "RD15_C_G20", "RD15_C_G21", "RD15_C_G24"}
 UNAPPROVED_TARGET_ALIASES = {
@@ -2070,6 +2087,9 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
             if sorted(seen_e) != exp_boss:
                 errors.append(f"{dom}/PoolDef/{rec_id}.entries: 공식 보스 유물 4종 불일치 (실제: {sorted(seen_e)}).")
 
+    # RD-18 §6·§7·§11·§16.2 (FIX-QA-05 #379, IMP-042 PM-CHECK-01 이행): 상태이상·층 효과·노드 버프 행.
+    # C# CatalogStagingValidator.ValidateStagingStatusBuffRows와 같은 판정이며 참조는 check_ref 3상태를 그대로 쓴다.
+    validate_status_buff_rows(table_rows, errors, check_ref)
     validate_card_permissions(table_rows, errors)
     # RD-18 §16.2 (IMP-040B): 융합 레시피 행 — 재료·결과 참조, 재료 A≠B, 재료는 융합 결과가 아니고 결과는 Fusion
     loaded_monsters = table_rows.get("AllyMonsterDef", {})
@@ -2195,6 +2215,100 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
         "resolved_internal_references": resolved_internal,
     }
 
+
+
+def non_empty_str(value) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def validate_status_buff_rows(table_rows: dict, errors: list[str], check_ref) -> None:
+    """RD-18 §6·§7·§11 (FIX-QA-05 #379): StatusDef·FloorEffectDef·NodeBuffDef 행 판정 (C01~C17).
+
+    필수 kind·id·displayName·소유권·중복은 첫 패스가 보고하므로 여기서는 그 뒤의 필드 규칙만 본다.
+    """
+    for rec_id, (dom, row) in table_rows.get("StatusDef", {}).items():
+        kind = row.get("kind")
+        if not non_empty_str(kind):
+            continue
+        if kind not in APPROVED_STATUS_KINDS:
+            errors.append(f"{dom}/StatusDef/{rec_id}.kind: 승인되지 않은 상태 kind '{kind}' (RD-18 §6 승인 8종).")
+        if "maxStacks" in row:
+            max_stacks = row["maxStacks"]
+            if not positive_int(max_stacks):
+                errors.append(f"{dom}/StatusDef/{rec_id}.maxStacks: 1 이상 정수여야 합니다 (실제 {max_stacks!r}).")
+            elif kind in STATUS_FIXED_MAX_STACKS and max_stacks != STATUS_FIXED_MAX_STACKS[kind]:
+                errors.append(f"{dom}/StatusDef/{rec_id}.maxStacks: {kind} 최대 스택은 {STATUS_FIXED_MAX_STACKS[kind]}이어야 합니다 "
+                              f"(실제 {max_stacks}, RD-18 §11).")
+
+    for rec_id, (dom, row) in table_rows.get("FloorEffectDef", {}).items():
+        kind = row.get("kind")
+        if non_empty_str(kind) and kind not in FLOOR_EFFECT_KINDS:
+            errors.append(f"{dom}/FloorEffectDef/{rec_id}.kind: 허용되지 않은 FloorEffectDef.kind '{kind}'.")
+        if "floor" not in row:
+            errors.append(f"{dom}/FloorEffectDef/{rec_id}.floor: 필수입니다.")
+        elif not positive_int(row["floor"]) or row["floor"] > FLOOR_COUNT:
+            errors.append(f"{dom}/FloorEffectDef/{rec_id}.floor: 1~{FLOOR_COUNT} 정수여야 합니다 (실제 {row['floor']!r}, RD-18 §5).")
+        if "effectId" in row:
+            eff_id = row["effectId"]
+            if not non_empty_str(eff_id):
+                errors.append(f"{dom}/FloorEffectDef/{rec_id}.effectId: 비어 있지 않은 문자열이어야 합니다.")
+            elif eff_id not in APPROVED_HANDLERS:
+                check_ref(dom, "FloorEffectDef", rec_id, "effectId", eff_id, "Effect")
+
+    effects = table_rows.get("EffectDef", {})
+    for rec_id, (dom, row) in table_rows.get("NodeBuffDef", {}).items():
+        kind = row.get("kind")
+        if non_empty_str(kind) and kind not in NODE_BUFF_KINDS:
+            errors.append(f"{dom}/NodeBuffDef/{rec_id}.kind: NodeBuff여야 합니다 (실제 '{kind}').")
+        for field in NODE_BUFF_FORBIDDEN_FIELDS:
+            if field in row:
+                errors.append(f"{dom}/NodeBuffDef/{rec_id}.{field}: 노드 버프 행의 금지 필드입니다 (RD-18 §11·FIX-10D).")
+        value = row.get("value")
+        value_ok = positive_int(value)
+        if "value" not in row:
+            errors.append(f"{dom}/NodeBuffDef/{rec_id}.value: 필수입니다.")
+        elif not value_ok:
+            errors.append(f"{dom}/NodeBuffDef/{rec_id}.value: 1 이상 정수여야 합니다 (실제 {value!r}, RD-18 §11).")
+        pool_id = row.get("poolId")
+        if "poolId" not in row:
+            errors.append(f"{dom}/NodeBuffDef/{rec_id}.poolId: 필수입니다.")
+        elif not non_empty_str(pool_id):
+            errors.append(f"{dom}/NodeBuffDef/{rec_id}.poolId: 비어 있지 않은 문자열이어야 합니다.")
+        else:
+            check_ref(dom, "NodeBuffDef", rec_id, "poolId", pool_id, "Pool")
+            if pool_id != NODE_BUFF_POOL_ID:
+                errors.append(f"{dom}/NodeBuffDef/{rec_id}.poolId: 노드 버프 풀은 '{NODE_BUFF_POOL_ID}'여야 합니다 (RD-18 §7).")
+        eff_id = row.get("effectId")
+        if "effectId" not in row:
+            errors.append(f"{dom}/NodeBuffDef/{rec_id}.effectId: 필수입니다.")
+        elif not non_empty_str(eff_id):
+            errors.append(f"{dom}/NodeBuffDef/{rec_id}.effectId: 비어 있지 않은 문자열이어야 합니다.")
+        elif eff_id in APPROVED_HANDLERS:
+            errors.append(f"{dom}/NodeBuffDef/{rec_id}.effectId: 노드 버프는 특수 HandlerId '{eff_id}'를 호출할 수 없습니다 (RD-18 §6·§11).")
+        else:
+            check_ref(dom, "NodeBuffDef", rec_id, "effectId", eff_id, "Effect")
+
+        # PMD-A14-2·PM-01·PM-02: 공식 3종은 효과 ID·효과 kind·수치가 RD-18 §6.17·§7과 정확히 같아야 한다.
+        spec = OFFICIAL_NODE_BUFF_EFFECTS.get(rec_id)
+        if spec is None:
+            continue
+        exp_eid, exp_kind, exp_value = spec
+        if non_empty_str(eff_id) and eff_id != exp_eid:
+            errors.append(f"{dom}/NodeBuffDef/{rec_id}.effectId: 공식 노드 버프는 '{exp_eid}'를 참조해야 합니다 (실제 '{eff_id}', RD-18 §6.17).")
+        if value_ok and value != exp_value:
+            errors.append(f"{dom}/NodeBuffDef/{rec_id}.value: 공식 수치는 {exp_value}입니다 (실제 {value}, RD-18 §7).")
+        if eff_id != exp_eid or exp_eid not in effects:
+            continue
+        eff_dom, eff_row = effects[exp_eid]
+        eff_kind = eff_row.get("kind")
+        if non_empty_str(eff_kind) and eff_kind != exp_kind:
+            errors.append(f"{eff_dom}/EffectDef/{exp_eid}.kind: 공식 노드 버프 '{rec_id}' 효과 kind는 '{exp_kind}'여야 합니다 "
+                          f"(실제 '{eff_kind}', RD-18 §6.17).")
+        if "amount" not in eff_row:
+            errors.append(f"{eff_dom}/EffectDef/{exp_eid}.amount: 공식 노드 버프 '{rec_id}' 효과 수치 {exp_value}가 필요합니다 (RD-18 §7).")
+        elif type(eff_row["amount"]) is int and eff_row["amount"] != exp_value:
+            errors.append(f"{eff_dom}/EffectDef/{exp_eid}.amount: 공식 노드 버프 '{rec_id}' 효과 수치는 {exp_value}입니다 "
+                          f"(실제 {eff_row['amount']}, RD-18 §7).")
 
 CLASS_CARD_DOMAINS = {
     "cards-nec.xlsx": "CLASS.NEC", "cards-ele.xlsx": "CLASS.ELE",

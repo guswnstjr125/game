@@ -191,7 +191,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
             Assert.AreEqual(0, full.PendingExternalReferences.Count);
             // 공용 몬스터 카드 monsterId 7건 해소 + 특성 참조 4건 (836 + 7 + 4 = 847), IMP-041A: +11+8 (866), IMP-041B: +9+8 (883), IMP-041C: +66 (949)
-            Assert.AreEqual(836 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49, full.ResolvedInternalReferenceCount); // IMP-043B: +49 (998)
+            Assert.AreEqual(836 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49 + 6, full.ResolvedInternalReferenceCount); // IMP-043B: +49 (998), FIX-QA-05 (#379): NodeBuff poolId 3·effectId 3 +6 (1004)
         }
 
         [Test]
@@ -204,7 +204,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(res.IsValid, Dump(res.Errors));
             CollectionAssert.AreEquivalent(CommonMonsterIds, res.PendingExternalReferences.Select(p => p.TargetId));
             Assert.IsTrue(res.PendingExternalReferences.All(p => p.OwnerDomain == MonstersFile));
-            Assert.AreEqual(836 + 11 + 8 + 9 + 8 + 66 + 49, res.ResolvedInternalReferenceCount); // IMP-041A: +11+8, IMP-041B: +9+8, IMP-041C: +66 (인카운터 원소는 적·보스 도메인 소유), IMP-043B: +49 (run-events 참조는 공용 몬스터와 무관)
+            Assert.AreEqual(836 + 11 + 8 + 9 + 8 + 66 + 49 + 6, res.ResolvedInternalReferenceCount); /* FIX-QA-05 (#379): NodeBuff poolId 3·effectId 3 +6 */ // IMP-041A: +11+8, IMP-041B: +9+8, IMP-041C: +66 (인카운터 원소는 적·보스 도메인 소유), IMP-043B: +49 (run-events 참조는 공용 몬스터와 무관)
         }
 
         // ---------- 3. 거부 사례 (FIX-01~06, Python REJECTIONS와 동일) ----------

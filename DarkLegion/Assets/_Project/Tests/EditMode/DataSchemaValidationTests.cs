@@ -86,6 +86,10 @@ namespace DarkLegion.Tests.EditMode
             tables[SchemaTableNames.EffectDef].Add(Row(("id", "EFF.ALLY_ATK"), ("displayName", "아군 공격력"), ("kind", "AllyAtkAdd")));
             tables[SchemaTableNames.EffectDef].Add(Row(("id", "EFF.TOKEN"), ("displayName", "토큰 생성"), ("kind", "CreateToken"), ("tokenId", "RD15_M_TOK01")));
             tables[SchemaTableNames.EffectDef].Add(Row(("id", "EFF.APPLY_VULN"), ("displayName", "취약 부여"), ("kind", "ApplyStatus"), ("statusId", "ST.VULN")));
+            // RD-18 §6.17·§7 (FIX-QA-05 #379): 공식 노드 버프 3종은 전용 공식 효과(EFF.NB.*)와 공식 수치로 연결한다.
+            tables[SchemaTableNames.EffectDef].Add(Row(("id", "EFF.NB.ALLY_ATK"), ("displayName", "전열의 기세"), ("kind", "AllyAtkAdd"), ("amount", 1.0)));
+            tables[SchemaTableNames.EffectDef].Add(Row(("id", "EFF.NB.FIRST_CRYSTAL"), ("displayName", "여분의 수정"), ("kind", "CrystalGain"), ("amount", 1.0)));
+            tables[SchemaTableNames.EffectDef].Add(Row(("id", "EFF.NB.PLAYER_SHIELD"), ("displayName", "얇은 장막"), ("kind", "Shield"), ("amount", 4.0)));
 
             // 5) FloorEffectDef
             tables[SchemaTableNames.FloorEffectDef].Add(Row(
@@ -146,13 +150,13 @@ namespace DarkLegion.Tests.EditMode
             // 9) NodeBuffDef (3종) & PoolDef (POOL.NODE_BUFF + 유물/카드/이벤트 풀)
             tables[SchemaTableNames.NodeBuffDef].Add(Row(
                 ("id", "NB.ALLY_ATK"), ("displayName", "전열의 기세"), ("kind", "NodeBuff"),
-                ("poolId", SchemaInvariants.NodeBuffPoolId), ("effectId", "EFF.ALLY_ATK"), ("value", 1.0)));
+                ("poolId", SchemaInvariants.NodeBuffPoolId), ("effectId", "EFF.NB.ALLY_ATK"), ("value", 1.0)));
             tables[SchemaTableNames.NodeBuffDef].Add(Row(
                 ("id", "NB.FIRST_CRYSTAL"), ("displayName", "여분의 수정"), ("kind", "NodeBuff"),
-                ("poolId", SchemaInvariants.NodeBuffPoolId), ("effectId", "EFF.CRYSTAL"), ("value", 1.0)));
+                ("poolId", SchemaInvariants.NodeBuffPoolId), ("effectId", "EFF.NB.FIRST_CRYSTAL"), ("value", 1.0)));
             tables[SchemaTableNames.NodeBuffDef].Add(Row(
                 ("id", "NB.PLAYER_SHIELD"), ("displayName", "얇은 장막"), ("kind", "NodeBuff"),
-                ("poolId", SchemaInvariants.NodeBuffPoolId), ("effectId", "EFF.SHIELD"), ("value", 4.0)));
+                ("poolId", SchemaInvariants.NodeBuffPoolId), ("effectId", "EFF.NB.PLAYER_SHIELD"), ("value", 4.0)));
 
             tables[SchemaTableNames.PoolDef].Add(Row(
                 ("id", SchemaInvariants.NodeBuffPoolId), ("displayName", "노드 버프 풀"), ("kind", "NodeBuff"),

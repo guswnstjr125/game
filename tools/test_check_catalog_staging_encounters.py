@@ -249,7 +249,7 @@ class EncounterWorkbookContractTests(unittest.TestCase):
             (25, 25, 5, 195, 182, 100, 16),
         )
         self.assertEqual(full["pending_external_references"], [])
-        self.assertEqual(full["resolved_internal_references"], 949 + 49)  # 883 + 66, IMP-043B: + run-events 참조 49 = 998
+        self.assertEqual(full["resolved_internal_references"], 949 + 49 + 6)  # 883 + 66, IMP-043B: + run-events 참조 49 = 998, FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
 
 
 class EncounterRuleTests(unittest.TestCase):
