@@ -191,6 +191,12 @@ namespace DarkLegion.Tests.EditMode
                 && e.ResolutionReason == "FusionMaterial"));
             Assert.AreEqual(1, Of(batch, BattleEventKind.AllySummonSlotReserved).Count());
             Assert.AreEqual(1, Of(batch, BattleEventKind.AllySummonSlotConsumed).Count());
+            // FIX-QA-06 EXEC-03 `PM-FIX-02`: 소비 사건 기록 시점을 옮긴 뒤에도 정상 순서 재료 제거 → 예약 → 소비 → 배치 → 결과 생성은 같다.
+            var reservedEv = Of(batch, BattleEventKind.AllySummonSlotReserved).Single();
+            var consumedEv = Of(batch, BattleEventKind.AllySummonSlotConsumed).Single();
+            Assert.That(removed[0].Sequence < reservedEv.Sequence && reservedEv.Sequence < consumedEv.Sequence
+                && consumedEv.Sequence < summon.Sequence && summon.Sequence < created.Sequence);
+            Assert.AreEqual((consumedEv.DetailCode, consumedEv.TargetEntityId), (summon.DetailCode, summon.TargetEntityId), "같은 칸·같은 결과 개체");
             Assert.AreEqual(0, Of(batch, BattleEventKind.UnitDied).Count() + Of(batch, BattleEventKind.Sacrificed).Count()
                 + Of(batch, BattleEventKind.DeathMarkAdded).Count());
 
@@ -422,6 +428,71 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(1, Last.Events.Count(e => e.Kind == BattleEventKind.CardMoved && e.CardInstanceId == ex.SourceCard.InstanceId),
                 "Exhaust 재료 카드도 소멸 영역으로 한 번만");
             Assert.AreEqual(1, _ctx.Player.Deck.ExhaustPile.Count(c => c == ex.SourceCard));
+        }
+
+        // ---------- FIX-QA-06 (#381 EX-08): 재료 제거 뒤 결과 배치 확정 내부 예외 ----------
+
+        [Test]
+        public void FixQa06_EX08_FieldFusion_ResultCommitFailsAfterMaterialRemoval_NoResultCreated_EmergencyStop()
+        {
+            var a = Ally(MatA, SlotPosition.Middle);
+            var b = Ally(MatB, SlotPosition.Back);
+            // 결과 개체의 특성 구독이 던지게 해 배치 확정 단계의 내부 예외를 만든다 (테스트 전용 주입, 제품 우회 API 없음).
+            _ctx.Cards.Get(Result).OfficialMonsterTraits = FixQa06Force.ThrowingTraitBundle();
+            int summoned = 0;
+            _ctx.Triggers.AllySummoned += (c, m) => summoned++;
+            _ctx.Player.CurrentCrystal = 3;
+
+            Assert.AreEqual(PlayResult.Ok, FieldFuse("FUS_T_AB", b, a));
+
+            var batch = Last;
+            Assert.AreEqual(JudgmentResultCode.EmergencyStopped, batch.ResultCode);
+            StringAssert.Contains("ally placement commit failed", Of(batch, BattleEventKind.EmergencyStopped).Single().DetailCode);
+            Assert.AreEqual(2, Of(batch, BattleEventKind.FusionMaterialRemoved).Count(), "재료 제거는 이미 일어났다 (임의 롤백 없음)");
+            Assert.AreEqual(0, Of(batch, BattleEventKind.FusionResultCreated).Count(), "결과 생성 사건 0");
+            Assert.AreEqual(0, Of(batch, BattleEventKind.UnitSummoned).Count());
+            Assert.AreEqual(0, summoned, "성공 트리거 0");
+            Assert.AreEqual(0, _ctx.Field.ReservedAllySlotCount, "비상 폐기");
+            Assert.AreEqual(BattleOutcome.EmergencyStopped, _ctx.Outcome, "정상 정착 차단");
+            Assert.IsFalse(BattleOutcomePersistence.ShouldOverwriteBattleEntryCheckpoint(_ctx.Outcome), "정상 저장 차단");
+        }
+
+        /// <summary>
+        /// FIX-QA-06 EXEC-03 `PM-FIX-02`: 결과 개체가 슬롯에 등록되고 예약 기록이 실제로 지워진 뒤 특성 구독이 던지는 경우.
+        /// 실제 예약 소비 1회와 소비 사건 1회가 일치해야 하고, 아직 일어나지 않은 성공 사건(배치·결과 생성)은 없다.
+        /// </summary>
+        [Test]
+        public void FixQa06_E03_FieldFusion_TraitAttachFailsAfterConsumption_ConsumedEventMatchesActualConsumption_EmergencyStop()
+        {
+            var a = Ally(MatA, SlotPosition.Middle);
+            var b = Ally(MatB, SlotPosition.Back);
+            _ctx.Cards.Get(Result).OfficialMonsterTraits = FixQa06Force.ThrowingTraitBundle();
+            int summoned = 0, fused = 0;
+            _ctx.Triggers.AllySummoned += (c, m) => summoned++;
+            _ctx.Triggers.Register(TriggerEventKind.AllyFused, TriggerEffectClass.Other, null, (c, info) => { fused++; return null; });
+            _ctx.Player.CurrentCrystal = 3;
+
+            Assert.AreEqual(PlayResult.Ok, FieldFuse("FUS_T_AB", b, a));
+
+            var batch = Last;
+            Assert.AreEqual(JudgmentResultCode.EmergencyStopped, batch.ResultCode);
+            StringAssert.Contains("ally placement commit failed", Of(batch, BattleEventKind.EmergencyStopped).Single().DetailCode);
+            var result = _ctx.Allies.SingleOrDefault(x => x.IsFusionResult);
+            Assert.IsNotNull(result, "결과 개체는 아군 목록에 이미 등록됐다 (임의 롤백 없음)");
+            Assert.IsTrue(result.EntityId.HasValue, "ID 발급은 실제로 일어났다");
+            Assert.AreEqual(SlotPosition.Middle, _ctx.Field.PositionOf(result), "예약 칸에 실제 배치(예약 소비)됐다");
+            var consumed = Of(batch, BattleEventKind.AllySummonSlotConsumed).ToList();
+            Assert.AreEqual(1, consumed.Count, "실제 예약 소비 1회 = 소비 사건 1회");
+            Assert.AreEqual(("Middle", result.EntityId), (consumed[0].DetailCode, consumed[0].TargetEntityId));
+            Assert.Less(Of(batch, BattleEventKind.AllySummonSlotReserved).Single().Sequence, consumed[0].Sequence, "예약 → 소비");
+            Assert.AreEqual(0, Of(batch, BattleEventKind.UnitSummoned).Count(), "미발생 성공 사건 0");
+            Assert.AreEqual(0, Of(batch, BattleEventKind.FusionResultCreated).Count(), "미발생 결과 생성 사건 0");
+            Assert.AreEqual(0, Of(batch, BattleEventKind.AllySummonFailed).Count() + Of(batch, BattleEventKind.FusionSkipped).Count(),
+                "내부 예외를 정상 실패로 위장하지 않음");
+            Assert.AreEqual((0, 0), (summoned, fused), "성공 트리거 0");
+            Assert.AreEqual(0, _ctx.Field.ReservedAllySlotCount, "비상 폐기");
+            Assert.AreEqual(BattleOutcome.EmergencyStopped, _ctx.Outcome, "정상 정착 차단");
+            Assert.IsFalse(BattleOutcomePersistence.ShouldOverwriteBattleEntryCheckpoint(_ctx.Outcome), "정상 저장 차단");
         }
 
         // ---------- 반복·실행 시점 소실 (F06, T9-08) ----------

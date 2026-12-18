@@ -140,7 +140,7 @@ namespace DarkLegion.Core
             var events = context.Events;
             int? cause = CauseEventSequence ?? events.CurrentCauseSequence;
             var stage = cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary;
-            string failure = FusionRules.Revalidate(context, Selection);
+            string failure = FusionRules.Revalidate(context, Selection) ?? ResultPlacementFailure(context);
             if (failure != null)
             {
                 if (events.HasActiveJu)
@@ -164,6 +164,22 @@ namespace DarkLegion.Core
             }
         }
 
+        /// <summary>
+        /// 재료를 제거하기 전에 전장 결과 배치 조건을 본다 (FIX-QA-06 `PM-F04`): 결과 칸이 될 첫 재료 칸에 다른 요청의 예약이 없어야 한다.
+        /// 실패는 기존 건너뜀 계약(재료·카드 변화 0)으로 처리한다.
+        /// </summary>
+        private string ResultPlacementFailure(BattleContext context)
+        {
+            if (Selection.Mode != FusionMode.Field) return null;
+            if (context.IsBattleEnded || context.IsSessionClosed || !context.Ids.IsActive) return "BattleEnded";
+            foreach (var material in Selection.FieldMaterials)
+            {
+                var pos = context.Field.PositionOf(material.Unit);
+                if (pos.HasValue && context.Field.IsAllySlotReserved(pos.Value)) return "ResultSlotReserved";
+            }
+            return null;
+        }
+
         private void ExecuteField(BattleContext context)
         {
             var events = context.Events;
@@ -171,7 +187,7 @@ namespace DarkLegion.Core
             // 재료는 RD-04 슬롯 순서대로 제거한다. 첫 재료 칸을 해제 즉시 이 Main의 결과 배치용으로 확보한다 (F02·F07).
             var ordered = Selection.FieldMaterials.Select(x => x.Unit)
                 .OrderBy(m => (int)context.Field.PositionOf(m).Value).ToList();
-            SlotPosition? reserved = null;
+            AllyReservationToken? reserved = null;
             foreach (var m in ordered)
             {
                 var entityId = m.EntityId;
@@ -181,21 +197,39 @@ namespace DarkLegion.Core
                 int? removedSeq = Record(context, BattleEventKind.FusionMaterialRemoved, target: entityId,
                     card: m.SourceCard?.InstanceId, detail: released?.ToString(), reason: FusionRules.MaterialReason);
                 if (m.SourceCard != null) ExhaustMaterialCard(context, deck, m.SourceCard, removedSeq);
-                if (!reserved.HasValue && released.HasValue && context.Field.TryReserveReleasedAllySlot(released.Value))
+                if (!reserved.HasValue && released.HasValue
+                    && context.Field.TryReserveReleasedAllySlot(context, released.Value, AllyReservationKind.FieldFusion, this, out var token))
                 {
-                    reserved = released;
+                    reserved = token;
                     Record(context, BattleEventKind.AllySummonSlotReserved, detail: released.Value.ToString(), reason: "Fusion");
                 }
             }
-            if (!reserved.HasValue) throw new System.InvalidOperationException("validated fusion material slot could not be reserved");
+            if (!reserved.HasValue)
+            {
+                // 재료 제거 뒤 결과 칸을 잡지 못한 내부 실패: 성공 사건·트리거 없이 비상 중단한다 (EX-08, 임의 복구·롤백 없음).
+                context.Queue.EmergencyCleanup("validated fusion material slot could not be reserved");
+                return;
+            }
+            var resultSlot = reserved.Value.Slot;
 
             // R3-C: 결과는 새 개체·결과 정의의 최대 HP, 재료의 강화·상태·공격 소비를 승계하지 않는다. 연결 카드 없음 (L01).
             var result = MonsterFactory.FromCard(context, Selection.Result, null);
             result.IsFusionResult = true;
             OfficialMonsterTraitRuntime.Preselect(result, Selection.SummonTarget, Selection.SummonTargetId);
-            context.Field.Put((int)reserved.Value, result, context, BattleEntityOrigin.FusionResult);
-            Record(context, BattleEventKind.AllySummonSlotConsumed, target: result.EntityId, detail: reserved.Value.ToString(), reason: "Fusion");
-            int? summonSeq = Record(context, BattleEventKind.UnitSummoned, target: result.EntityId, detail: reserved.Value.ToString(),
+            // 소비 사건은 실제 예약 소비 시점(ID·슬롯 등록, 예약 기록 제거 직후)에 기록한다 (FIX-QA-06 EXEC-03 `PM-FIX-02`).
+            // 정상 경로 순서(소비 → 배치 → 결과 생성)는 같고, 소비 뒤 특성 구독 예외에서도 실제 소비와 사건이 일치한다.
+            var placed = context.Field.TryPlaceAlly(context, result, resultSlot, reserved, this, BattleEntityOrigin.FusionResult,
+                onReservationConsumed: consumed =>
+                    Record(context, BattleEventKind.AllySummonSlotConsumed, target: result.EntityId, detail: consumed.ToString(), reason: "Fusion"));
+            if (placed != AllyPlacementFailure.None)
+            {
+                // 재료 제거 뒤 결과 배치 실패: 소유 예약 정리, FusionResultCreated·성공 트리거 없이 비상 중단 (EX-08, `PM-F04`).
+                context.Field.TryReleaseAllyReservation(context, reserved.Value, AllyReservationKind.FieldFusion, this);
+                if (placed != AllyPlacementFailure.CommitFailed)
+                    context.Queue.EmergencyCleanup($"fusion result placement rejected after material removal: {placed}");
+                return;
+            }
+            int? summonSeq = Record(context, BattleEventKind.UnitSummoned, target: result.EntityId, detail: resultSlot.ToString(),
                 source: BattleEventSource.Summon);
             Record(context, BattleEventKind.FusionResultCreated, target: result.EntityId, detail: Selection.Result.Id);
             if (summonSeq.HasValue) context.Events.PushCause(summonSeq.Value);

@@ -16,18 +16,55 @@ namespace DarkLegion.Core
         Soulbound
     }
 
-    /// <summary>예약한 칸에 유닛을 놓는다 (`06` §8 SummonAction, `09` §2).</summary>
+    /// <summary>
+    /// 예약한 칸에 유닛을 놓는다 (`06` §8 SummonAction, `09` §2). 아군은 공통 배치 관문을 거친다 (FIX-QA-06 `FIX-02`·`FIX-04`):
+    /// 토큰이 있으면 그 소유 예약 칸에만, 토큰 없는 직접 호출은 예약되지 않은 빈 칸에만 배치하며 점유 개체를 덮어쓰지 않는다.
+    /// 배치하지 못하면 실패 사건만 남기고 성공 사건·OnPlaced·소환 트리거를 내지 않는다.
+    /// </summary>
     public sealed class SummonAction : BattleAction
     {
         public RuntimeUnit Unit;
         public SlotPosition Position;
         internal System.Action<BattleEntityId> OnPlaced;
+        /// <summary>배치 실패 시 호출된다 (생성 결과 확정용). 비상 중단으로 끝난 확정 실패에는 부르지 않는다.</summary>
+        internal System.Action<AllyPlacementFailure> OnFailed;
+        /// <summary>이 소환이 소비할 소유 예약. 없으면 예약되지 않은 빈 칸만 쓸 수 있다.</summary>
+        internal AllyReservationToken? Reservation;
+        /// <summary>예약 소유자. null이면 이 소환 Main 자신이다 (`TrySummonAlly`).</summary>
+        internal object ReservationOwner;
+        /// <summary><see cref="Reservation"/>을 실제로 소비한 시점에 한 번 불린다 (희생·GK06 소비 사건 기록, EXEC-02 `PM-FIX-01`).</summary>
+        internal System.Action<SlotPosition> OnReservationConsumed;
 
         public override BattleActionType Type => BattleActionType.Summon;
 
         public override void Execute(BattleContext context)
         {
-            context.Field.Put((int)Position, Unit, context);
+            if (Unit is RuntimeMonster)
+            {
+                var owner = ReservationOwner ?? this;
+                var failure = context.Field.TryPlaceAlly(context, Unit, Position, Reservation, owner,
+                    onReservationConsumed: OnReservationConsumed);
+                if (failure != AllyPlacementFailure.None)
+                {
+                    // 확정 중 내부 예외는 이미 비상 중단으로 처리했다. 정상 실패로 공개하지 않는다 (`PM-F05` D).
+                    if (failure == AllyPlacementFailure.CommitFailed) return;
+                    if (Reservation.HasValue)
+                        context.Field.TryReleaseAllyReservation(context, Reservation.Value, Reservation.Value.Kind, owner);
+                    if (context.Events.HasActiveJu)
+                    {
+                        int? failCause = CauseEventSequence ?? context.Events.CurrentCauseSequence;
+                        context.Events.RecordEvent(failCause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                            BattleEventKind.AllySummonFailed, BattleEventSource.Summon, failCause,
+                            detailCode: failure.ToString());
+                    }
+                    OnFailed?.Invoke(failure);
+                    return;
+                }
+            }
+            else
+            {
+                context.Field.Put((int)Position, Unit, context);
+            }
             int? summonEventSeq = null;
             if (context.Events.HasActiveJu)
             {
@@ -44,7 +81,16 @@ namespace DarkLegion.Core
             }
             try
             {
-                OnPlaced?.Invoke(Unit.EntityId.Value);
+                try
+                {
+                    OnPlaced?.Invoke(Unit.EntityId.Value);
+                }
+                catch (System.Exception ex)
+                {
+                    // 배치 확정 콜백(카드 연결·생성 결과) 내부 예외: 정상 정착·저장을 막는 비상 중단 (EX-10, `PM-R04`).
+                    context.Queue.EmergencyCleanup($"summon placement callback failed: {ex.GetType().Name}: {ex.Message}");
+                    return;
+                }
                 if (Unit is RuntimeMonster m)
                 {
                     if (m.IsToken) context.MetaTokenSummons++;
@@ -88,12 +134,14 @@ namespace DarkLegion.Core
                 Fail(context, cause, "TargetInvalid");
                 return;
             }
-            var slot = context.Field.AutoAllySlot();
-            if (!slot.HasValue)
+            // ② 칸 확보: 카드 이동·표식 제거·Graveyard 정리 전에 단기 소유 예약을 잡는다 (FIX-QA-06 `PM-F03`).
+            // 실패하면 기존 NoSlot 사건만 남기고 카드·표식·Graveyard는 그대로다 (`PM-R03`).
+            if (!context.Field.TryReserveAllySlot(context, null, AllyReservationKind.Revive, this, out var reservation))
             {
                 Fail(context, cause, "NoSlot");
                 return;
             }
+            var slot = reservation.Slot;
             var def = context.Cards.Get(Card.CardId);
             var mark = Card.DeathMark;
             bool restored;
@@ -102,6 +150,7 @@ namespace DarkLegion.Core
             finally { context.DeferDeathMarkRemovedEvent = false; }
             if (!restored)
             {
+                context.Field.TryReleaseAllyReservation(context, reservation, AllyReservationKind.Revive, this);
                 Fail(context, cause, "TargetInvalid");
                 return;
             }
@@ -121,7 +170,15 @@ namespace DarkLegion.Core
             if (HpOverride.HasValue)
                 monster.CurrentHP = System.Math.Max(1, System.Math.Min(monster.MaxHP.FinalValue, HpOverride.Value));
             monster.RevivedRound = context.Turn;
-            context.Field.Put((int)slot.Value, monster, context, BattleEntityOrigin.Revive);
+            var placed = context.Field.TryPlaceAlly(context, monster, slot, reservation, this, BattleEntityOrigin.Revive);
+            if (placed != AllyPlacementFailure.None)
+            {
+                // 카드 이동 뒤의 배치 실패는 정상 부활 실패가 아니다: 소유 예약을 정리하고 비상 중단한다 (EX-06, 임의 롤백 없음).
+                context.Field.TryReleaseAllyReservation(context, reservation, AllyReservationKind.Revive, this);
+                if (placed != AllyPlacementFailure.CommitFailed)
+                    context.Queue.EmergencyCleanup($"revive placement rejected after card move: {placed}");
+                return;
+            }
             Revived = monster;
             int? reviveSeq = null;
             if (context.Events.HasActiveJu)
@@ -129,7 +186,7 @@ namespace DarkLegion.Core
                 reviveSeq = context.Events.RecordEvent(BattleEventStage.Derived, BattleEventKind.Revived, BattleEventSource.Revive,
                     moveSeq ?? cause, actorEntityId: mark.LastEntityId, targetEntityId: monster.EntityId, cardInstanceId: Card.InstanceId,
                     afterValue: monster.CurrentHP,
-                    detailCode: $"{slot.Value};By=" + (Reviver != null ? Reviver.InstanceId.ToString() : "Effect")).Sequence;
+                    detailCode: $"{slot};By=" + (Reviver != null ? Reviver.InstanceId.ToString() : "Effect")).Sequence;
                 context.Events.PushCause(reviveSeq.Value);
             }
             try
@@ -166,7 +223,13 @@ namespace DarkLegion.Core
         public RuntimeMonster Summon;
         public readonly System.Collections.Generic.List<RuntimeMonster> Targets = new System.Collections.Generic.List<RuntimeMonster>();
         public int ActualCount;
-        public SlotPosition? ReservedSlot;
+        /// <summary>카드의 최소 희생 수 (`def.SacrificeMin ?? handler.SacrificeMin ?? 0`). 1 이상이면 필수 희생 (AMB-01, `RD08-S13`).</summary>
+        public int SacrificeMin;
+        /// <summary>이 세션이 소유한 아군 소환 예약 토큰 (FIX-QA-06 `PM-F01`). 예약 레코드의 Owner는 이 세션이다.</summary>
+        public AllyReservationToken? Reservation;
+        /// <summary>예약 종류: 몬스터 카드 <see cref="AllyReservationKind.SacrificeMonster"/>, 후열 교대 <see cref="AllyReservationKind.SacrificeSkillToken"/>.</summary>
+        public AllyReservationKind ReservationKind;
+        public SlotPosition? ReservedSlot => Reservation?.Slot;
         /// <summary>만석 경로: 첫 실제 희생으로 칸이 해제되면 그 칸을 예약한다 (`RD08-S13`·`S14`).</summary>
         public bool AwaitingReleasedSlot;
         public bool Closed;
@@ -235,8 +298,9 @@ namespace DarkLegion.Core
     }
 
     /// <summary>
-    /// 희생 카드의 소환 Main (`RD-08` §5.4 ③-c). 예약 칸이 있으면 소비하며 배치하고, 없으면 실패 사건을 남긴다.
-    /// 실패한 카드는 정착 때 사용 후 이동을 한 번 한다 (`RD07` §8.1).
+    /// 희생 카드의 소환 Main (`RD-08` §5.4 ③-c, FIX-QA-06 `FIX-01`). 실행 직전에 전투 종료 → 예약 유무 → 실제 희생 최소 수량
+    /// → 예약 칸 점유 → 예약 소유권을 차례로 다시 본다. 실패하면 소유 예약을 해제하고 실패 사건을 남기며(환불 없음),
+    /// 카드는 정착 때 사용 후 이동을 한 번 한다 (`RD07` §8.1). 성공하면 예약을 소비하며 배치한다.
     /// </summary>
     internal sealed class SacrificeSummonAction : BattleAction
     {
@@ -250,24 +314,41 @@ namespace DarkLegion.Core
             int? cause = CauseEventSequence ?? context.Events.CurrentCauseSequence;
             var session = Session;
             if (session == null || session.Closed || session.Summon == null) return;
-            if (!session.ReservedSlot.HasValue)
+            var reservation = session.Reservation;
+            string failure = null;
+            if (context.IsBattleEnded || context.IsSessionClosed || !context.Ids.IsActive) failure = "BattleEnded";
+            else if (!reservation.HasValue) failure = "NoReservedSlot";
+            else if (session.SacrificeMin >= 1 && session.ActualCount < session.SacrificeMin) failure = "InsufficientActualSacrifice";
+            else if (context.Field.At(TeamType.Player, reservation.Value.Slot) != null) failure = "ReservedSlotOccupied";
+            else if (context.Field.CheckAllyPlacement(context, session.Summon, reservation.Value.Slot, reservation, session)
+                     != AllyPlacementFailure.None) failure = "ReservationInvalid";
+            if (failure != null)
             {
                 session.AwaitingReleasedSlot = false;
+                context.ReleaseSacrificeReservation(session, cause);
                 context.CloseSacrificeSession(session);
                 if (context.Events.HasActiveJu)
                     context.Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
                         BattleEventKind.AllySummonFailed, BattleEventSource.Summon, cause,
-                        cardInstanceId: session.Card?.InstanceId, detailCode: "NoReservedSlot");
+                        cardInstanceId: session.Card?.InstanceId, detailCode: failure);
                 return;
             }
-            var slot = session.ReservedSlot.Value;
-            session.ReservedSlot = null;
+            var slot = reservation.Value.Slot;
+            session.Reservation = null;
             context.CloseSacrificeSession(session);
-            if (context.Events.HasActiveJu)
-                context.Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
-                    BattleEventKind.AllySummonSlotConsumed, BattleEventSource.Summon, cause,
-                    cardInstanceId: session.Card?.InstanceId, detailCode: slot.ToString());
-            new SummonAction { Unit = session.Summon, Position = slot, OnPlaced = OnPlaced, CauseEventSequence = cause }.Execute(context);
+            // 소비 사건은 실제 예약 소비 시점에 기록한다 (EXEC-02 `PM-FIX-01`). 정상 경로 순서(소비 → 배치)는 같다.
+            new SummonAction
+            {
+                Unit = session.Summon, Position = slot, Reservation = reservation, ReservationOwner = session,
+                OnPlaced = OnPlaced, CauseEventSequence = cause,
+                OnReservationConsumed = consumed =>
+                {
+                    if (context.Events.HasActiveJu)
+                        context.Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                            BattleEventKind.AllySummonSlotConsumed, BattleEventSource.Summon, cause,
+                            cardInstanceId: session.Card?.InstanceId, detailCode: consumed.ToString());
+                }
+            }.Execute(context);
         }
 
         public override string ToString() => $"SacrificeSummon {Session?.Summon?.UnitId}";

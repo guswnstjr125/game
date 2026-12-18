@@ -147,6 +147,21 @@ namespace DarkLegion.Core
                     Queue.Process();
                     if (!Queue.EmergencyStopped && _pendingChoice == null && !VerifyReinforcementInvariants(out var failure))
                         Queue.EmergencyCleanup(failure);
+                    // FIX-QA-06 `PM-F06`: 일반 JU와 SubmitChoice 재개가 공유하는 정상 정착 경계 (비상 중단·선택 대기 제외).
+                    // ① 정착 전 무결성 검사 → ② 기존 희생 세션 정착 → ③ 정착 후 잔존 예약·대기 검사. 위반은 비상 중단이다.
+                    if (!Queue.EmergencyStopped && _pendingChoice == null)
+                    {
+                        if (!Field.VerifyAllyFieldInvariants(this, settled: false, out var allyFailure))
+                        {
+                            Queue.EmergencyCleanup(allyFailure);
+                        }
+                        else
+                        {
+                            SettleSacrificeSession();
+                            if (!Field.VerifyAllyFieldInvariants(this, settled: true, out allyFailure))
+                                Queue.EmergencyCleanup(allyFailure);
+                        }
+                    }
                     bool playerDeadOrZero = Player != null && (Player.IsDead || Player.CurrentHP <= 0);
                     bool hasCombatContext = hadCombatants || (Player != null && HasAnyEnemyRecord());
                     if (ChoiceEmergencyStopped || playerDeadOrZero || (hasCombatContext && !Queue.HasPendingActions))
@@ -179,7 +194,6 @@ namespace DarkLegion.Core
                 _choiceEnabledJudgment = null;
             }
 
-            if (!ChoiceEmergencyStopped && _pendingChoice == null) SettleSacrificeSession();
             var resultCode = DetermineJudgmentResultCode();
             if (resultCode == JudgmentResultCode.AwaitChoice)
             {
@@ -1506,9 +1520,9 @@ namespace DarkLegion.Core
             var session = ActiveSacrificeSession;
             if (session == null || session.Closed || !session.AwaitingReleasedSlot || session.ReservedSlot.HasValue) return;
             if (!(unit is RuntimeMonster m) || !session.Targets.Contains(m)) return;
-            if (!Field.TryReserveReleasedAllySlot(slot)) return;
+            if (!Field.TryReserveReleasedAllySlot(this, slot, session.ReservationKind, session, out var reservation)) return;
             session.AwaitingReleasedSlot = false;
-            session.ReservedSlot = slot;
+            session.Reservation = reservation;
             if (Events.HasActiveJu)
                 Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
                     BattleEventKind.AllySummonSlotReserved, BattleEventSource.Sacrifice, cause,
@@ -1520,16 +1534,27 @@ namespace DarkLegion.Core
         {
             var session = ActiveSacrificeSession;
             if (session == null) return;
-            if (session.ReservedSlot.HasValue)
-            {
-                var slot = session.ReservedSlot.Value;
-                session.ReservedSlot = null;
-                Field.ReleaseAllySummonSlot(slot);
-                if (Events.HasActiveJu)
-                    Events.RecordEvent(BattleEventStage.Derived, BattleEventKind.AllySummonSlotReleased, BattleEventSource.Summon,
-                        Events.CurrentCauseSequence, cardInstanceId: session.Card?.InstanceId, detailCode: slot.ToString());
-            }
+            // 다른 예약 해제 경로와 같은 규칙: 원인 사건이 있으면 Derived, 없으면 Primary (T5-48). 실제 해제 때만 기록한다.
+            // 카드 사용 원인은 큐 처리 전에 닫히므로 정착 시점 원인이 없을 수 있다 (FIX-QA-06 EXEC-02 `PM-CHECK-02`, EX-11).
+            ReleaseSacrificeReservation(session, Events.CurrentCauseSequence);
             CloseSacrificeSession(session);
+        }
+
+        /// <summary>
+        /// 희생 세션의 소유 예약을 해제하고 실제로 해제했을 때만 해제 사건을 남긴다 (FIX-QA-06 `PM-R01`·`FIX-05`).
+        /// 칸 점유와 무관하게 정당한 소유자는 해제할 수 있고, 점유 개체·다른 요청의 예약은 그대로 둔다.
+        /// </summary>
+        internal bool ReleaseSacrificeReservation(CardSacrificeSession session, int? cause)
+        {
+            if (session?.Reservation == null) return false;
+            var token = session.Reservation.Value;
+            session.Reservation = null;
+            if (!Field.TryReleaseAllyReservation(this, token, session.ReservationKind, session)) return false;
+            if (Events.HasActiveJu)
+                Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                    BattleEventKind.AllySummonSlotReleased, BattleEventSource.Summon, cause,
+                    cardInstanceId: session.Card?.InstanceId, detailCode: token.Slot.ToString());
+            return true;
         }
 
         /// <summary>비상 중단: 실패 세션의 예약을 강제 소환·정착 없이 버린다 (`RD08-J08`).</summary>
