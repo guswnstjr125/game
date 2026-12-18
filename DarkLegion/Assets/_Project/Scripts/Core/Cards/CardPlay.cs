@@ -344,7 +344,13 @@ namespace DarkLegion.Core
         {
             var card = play.Card;
             var deck = ctx.Player.Deck;
-            var session = new CardSacrificeSession { Card = card };
+            var session = new CardSacrificeSession
+            {
+                Card = card,
+                // AMB-01: 필수 희생(최소 ≥ 1) 판정은 기존 공식 해석 경로의 최소 희생 수를 쓴다. 선택 희생(최소 0)은 미달 판정이 없다.
+                SacrificeMin = SacrificeSpec(play.Def, handler).min,
+                ReservationKind = isMonster ? AllyReservationKind.SacrificeMonster : AllyReservationKind.SacrificeSkillToken
+            };
             session.Targets.AddRange(play.Sacrifices);
             play.SacrificeSession = session;
             ctx.BeginSacrificeSession(session);
@@ -359,9 +365,10 @@ namespace DarkLegion.Core
                     play.Summoned = session.Summon;
                 }
                 // 스킬 예약(F8 SacrificeReserved)은 지정 칸 없이 예약되지 않은 첫 빈 슬롯이다.
-                if (ctx.Field.TryReserveAllySummonSlot(isMonster ? play.Position : null, out var slot))
+                if (ctx.Field.TryReserveAllySlot(ctx, isMonster ? play.Position : null, session.ReservationKind, session, out var reservation))
                 {
-                    session.ReservedSlot = slot;
+                    session.Reservation = reservation;
+                    var slot = reservation.Slot;
                     int? cause = ctx.Events.CurrentCauseSequence;
                     ctx.Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
                         BattleEventKind.AllySummonSlotReserved, BattleEventSource.Summon, cause,
@@ -506,18 +513,25 @@ namespace DarkLegion.Core
             }
 
             System.Action<BattleEntityId> onPlaced = null;
+            System.Action<AllyPlacementFailure> onFailed = null;
+            int resolved = 0;
             if (placed != null)
             {
+                // 예약한 소환이 모두 확정(배치 또는 실패)되면 결과 사건 1회: 요청·실제·ID 목록 (FIX-QA-06 T54).
                 onPlaced = id =>
                 {
                     placed.Add(id);
-                    if (placed.Count == scheduled) RecordResult();
+                    if (++resolved == scheduled) RecordResult();
+                };
+                onFailed = _ =>
+                {
+                    if (++resolved == scheduled) RecordResult();
                 };
             }
 
             while (scheduled < requested && context.Field.AutoAllySlot().HasValue)
             {
-                if (context.Field.TrySummonAlly(Token(context.NextUnitNameSequence(), hp, atk, 0), null, context, onPlaced) != SummonResult.Placed)
+                if (context.Field.TrySummonAlly(Token(context.NextUnitNameSequence(), hp, atk, 0), null, context, onPlaced, onFailed) != SummonResult.Placed)
                     break;
                 scheduled++;
             }

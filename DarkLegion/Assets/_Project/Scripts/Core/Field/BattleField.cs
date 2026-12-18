@@ -27,6 +27,66 @@ namespace DarkLegion.Core
         InvalidPosition
     }
 
+    /// <summary>아군 소환 칸 예약의 종류 (FIX-QA-06 `PM-A7-F03`, `RD08-S13`). 예약 토큰과 활성 예약 레코드가 같은 종류여야 소비·해제할 수 있다.</summary>
+    internal enum AllyReservationKind
+    {
+        None = 0,
+        NormalSummon,
+        SacrificeMonster,
+        SacrificeSkillToken,
+        FieldFusion,
+        Revive,
+        LegacyReplace
+    }
+
+    /// <summary>
+    /// 아군 소환 칸 예약 토큰 (FIX-QA-06 `PM-F01`). 전투 세션·세션 안에서 재사용하지 않는 예약 ID·칸·종류를 담는다.
+    /// 소유자(Owner)는 활성 예약 레코드가 참조로 가진다. 기본값 토큰은 예약 ID 0이라 무효다.
+    /// </summary>
+    internal readonly struct AllyReservationToken
+    {
+        public BattleSessionId SessionId { get; }
+        public ulong Id { get; }
+        public SlotPosition Slot { get; }
+        public AllyReservationKind Kind { get; }
+
+        internal AllyReservationToken(BattleSessionId sessionId, ulong id, SlotPosition slot, AllyReservationKind kind)
+        {
+            SessionId = sessionId;
+            Id = id;
+            Slot = slot;
+            Kind = kind;
+        }
+
+        public bool IsValid => Id != 0 && SessionId.IsValid && Kind != AllyReservationKind.None;
+
+        public override string ToString() => $"AllyReservation#{Id}({Kind}@{Slot})";
+    }
+
+    /// <summary>공통 아군 배치 관문의 결과 (FIX-QA-06 `PM-F05`·`F07`). 사전 거부는 상태·ID·난수 변화 0이다.</summary>
+    internal enum AllyPlacementFailure
+    {
+        None = 0,
+        /// <summary>전투 종료·비상 중단·세션 종료.</summary>
+        BattleEnded,
+        /// <summary>배치할 수 없는 개체 (null·사망·아군 몬스터 아님).</summary>
+        UnitInvalid,
+        /// <summary>이미 EntityId를 가졌거나 전장·Allies에 등록된 개체 (이전·현재·폐기 ID 포함, `PM-F02`).</summary>
+        AlreadyRegistered,
+        /// <summary>다른 소환 요청이 대기 중인 개체 (`PM-F02`).</summary>
+        QueuedElsewhere,
+        /// <summary>아군 용량 밖 칸.</summary>
+        InvalidSlot,
+        /// <summary>칸이 이미 점유되어 있다. 점유 개체는 덮어쓰지 않는다 (`PM-A7-F02`).</summary>
+        SlotOccupied,
+        /// <summary>다른 요청이 예약한 칸이다 (`PM-A7-F04`).</summary>
+        SlotReserved,
+        /// <summary>예약 토큰 소유권 검증 실패 (`PM-R01`).</summary>
+        ReservationInvalid,
+        /// <summary>사전 검증 통과 뒤 배치 확정 중 내부 예외. 비상 중단으로 처리했다 (`PM-F05` D).</summary>
+        CommitFailed
+    }
+
     /// <summary>
     /// 아군 4 / 일반 적·하수인 4 슬롯 + 슬롯 밖 독립 보스 본체 (`RD-04`, IMP-010).
     /// 자동 배치 = 가장 작은 번호의 빈 칸. 위치 DEF 보너스 없음. 사망 후 자동 당김 없음.
@@ -40,15 +100,34 @@ namespace DarkLegion.Core
 
         private readonly RuntimeUnit[] _allies = new RuntimeUnit[AllySlotCount];
         private readonly RuntimeUnit[] _enemies = new RuntimeUnit[EnemySlotCount];
-        private readonly bool[] _allyReserved = new bool[AllySlotCount];
+        /// <summary>활성 아군 소환 예약 레코드 (칸당 최대 1, FIX-QA-06 `PM-A7-F03`). null이면 예약 없음.</summary>
+        private readonly AllyReservationRecord[] _allyReservations = new AllyReservationRecord[AllySlotCount];
+        /// <summary>단조 증가 예약 ID. 전투 RNG·EntityId 발급과 무관하며 같은 전장에서 재사용하지 않는다.</summary>
+        private ulong _lastAllyReservationId;
         private readonly bool[] _enemyReserved = new bool[EnemySlotCount];
         private readonly System.Collections.Generic.List<SlotPosition> _reservedEnemySlotOrder =
             new System.Collections.Generic.List<SlotPosition>();
         private readonly System.Collections.Generic.Dictionary<SlotPosition, int?> _reservedSlotReleaseCauses =
             new System.Collections.Generic.Dictionary<SlotPosition, int?>();
-        /// <summary>SummonAction 대기 중인 동일 아군 개체. 중복 예약 방지 (FINAL-010-02).</summary>
-        private readonly System.Collections.Generic.HashSet<RuntimeMonster> _queuedAllySummons =
-            new System.Collections.Generic.HashSet<RuntimeMonster>();
+        /// <summary>SummonAction 대기 중인 아군 개체 → 그 소환의 소유 예약 ID. 중복 예약·타 요청 실행 방지 (FINAL-010-02, FIX-QA-06 `PM-F02`).</summary>
+        private readonly System.Collections.Generic.Dictionary<RuntimeMonster, ulong> _queuedAllySummons =
+            new System.Collections.Generic.Dictionary<RuntimeMonster, ulong>();
+
+        private sealed class AllyReservationRecord
+        {
+            public readonly ulong Id;
+            public readonly BattleSessionId SessionId;
+            public readonly AllyReservationKind Kind;
+            public readonly object Owner;
+
+            public AllyReservationRecord(ulong id, BattleSessionId sessionId, AllyReservationKind kind, object owner)
+            {
+                Id = id;
+                SessionId = sessionId;
+                Kind = kind;
+                Owner = owner;
+            }
+        }
         private RuntimeMonster _pendingToken;
 
         /// <summary>슬롯 밖 독립 보스 본체. 일반 적 슬롯을 점유하지 않는다.</summary>
@@ -200,7 +279,7 @@ namespace DarkLegion.Core
             => TrySummonAlly(monster, position, context, null);
 
         internal SummonResult TrySummonAlly(RuntimeMonster monster, SlotPosition? position, BattleContext context,
-            System.Action<BattleEntityId> onPlaced)
+            System.Action<BattleEntityId> onPlaced, System.Action<AllyPlacementFailure> onFailed = null)
         {
             if (monster == null || context == null) return SummonResult.RejectedFullField;
             if (context.BlocksNormalInput || context.IsSessionClosed || !context.Ids.IsActive)
@@ -208,59 +287,251 @@ namespace DarkLegion.Core
             // 동일 개체 재배치·대기 중 재요청·이전 세션 EntityId 재사용 거부 (FINAL-010-02).
             if (PositionOf(monster).HasValue
                 || context.Allies.Contains(monster)
-                || _queuedAllySummons.Contains(monster)
+                || _queuedAllySummons.ContainsKey(monster)
                 || monster.EntityId.HasValue)
                 return SummonResult.RejectedOccupied;
             var result = CheckAllySummonSlot(position, out var slot);
             if (result != SummonResult.Placed) return result;
-            if (!context.Queue.TryEnqueueMain(new SummonAction
-                { Unit = monster, Position = slot, OnPlaced = onPlaced }))
+            // 소환 Main이 예약 소유자다. 실행 때 같은 토큰·같은 소유자로만 예약 칸을 소비한다 (FIX-QA-06 `PM-A7-F03`·`F04`).
+            var action = new SummonAction { Unit = monster, Position = slot, OnPlaced = onPlaced, OnFailed = onFailed };
+            var token = Reserve(context, slot, AllyReservationKind.NormalSummon, action);
+            action.Reservation = token;
+            if (!context.Queue.TryEnqueueMain(action))
+            {
+                // 큐 등록 실패: 소유 예약을 즉시 해제하고 대기 상태를 남기지 않는다 (T20).
+                TryReleaseAllyReservation(context, token, AllyReservationKind.NormalSummon, action);
                 return SummonResult.RejectedFullField;
-            _allyReserved[(int)slot] = true;
-            _queuedAllySummons.Add(monster);
+            }
+            _queuedAllySummons[monster] = token.Id;
             return SummonResult.Placed;
         }
 
-        /// <summary>예약된 아군 칸 수 (대기 중 소환과 희생 소환 예약). 정상 JU 정착 뒤에는 0이다 (`RD08-S13`).</summary>
+        /// <summary>예약된 아군 칸 수 (대기 중 소환·희생 소환·융합·부활 예약). 정상 JU 정착 뒤에는 0이다 (`RD08-S13`).</summary>
         public int ReservedAllySlotCount
         {
             get
             {
                 int n = 0;
-                foreach (bool r in _allyReserved) if (r) n++;
+                foreach (var r in _allyReservations) if (r != null) n++;
                 return n;
             }
         }
 
-        /// <summary>희생 카드 ②: 소환 Main 없이 칸만 예약한다 (`RD08-S13`).</summary>
-        internal bool TryReserveAllySummonSlot(SlotPosition? position, out SlotPosition slot)
+        /// <summary>그 아군 칸에 활성 소환 예약이 있는지.</summary>
+        public bool IsAllySlotReserved(SlotPosition pos)
         {
-            if (CheckAllySummonSlot(position, out slot) != SummonResult.Placed) return false;
-            _allyReserved[(int)slot] = true;
+            int i = (int)pos;
+            return i >= 0 && i < AllySlotCount && _allyReservations[i] != null;
+        }
+
+        /// <summary>SummonAction 대기 중인 아군 소환 수. 정상 JU 정착 뒤에는 0이다 (`INV-07`).</summary>
+        internal int QueuedAllySummonCount => _queuedAllySummons.Count;
+
+        /// <summary>
+        /// 예약되지 않은 빈 칸을 소유자 이름으로 예약한다. 지정 칸이 없으면 RD-04 순서의 첫 빈 칸 (`RD08-S13`, FIX-QA-06 `PM-A7-F03`).
+        /// </summary>
+        internal bool TryReserveAllySlot(BattleContext context, SlotPosition? position, AllyReservationKind kind, object owner,
+            out AllyReservationToken token)
+        {
+            token = default;
+            if (!CanReserve(context, kind, owner)) return false;
+            if (CheckAllySummonSlot(position, out var slot) != SummonResult.Placed) return false;
+            token = Reserve(context, slot, kind, owner);
             return true;
         }
 
-        /// <summary>만석 경로: 희생으로 방금 해제된 칸을 예약한다 (`RD08-S13`).</summary>
-        internal bool TryReserveReleasedAllySlot(SlotPosition slot)
+        /// <summary>방금 해제된 칸(만석 희생·융합 첫 재료)을 소유자 이름으로 예약한다 (`RD08-S13`, `RD-09` F02).</summary>
+        internal bool TryReserveReleasedAllySlot(BattleContext context, SlotPosition slot, AllyReservationKind kind, object owner,
+            out AllyReservationToken token)
         {
+            token = default;
             int index = (int)slot;
-            if (index < 0 || index >= AllySlotCount || !IsAllyFree(index)) return false;
-            _allyReserved[index] = true;
+            if (!CanReserve(context, kind, owner) || index < 0 || index >= AllySlotCount || !IsAllyFree(index)) return false;
+            token = Reserve(context, slot, kind, owner);
             return true;
         }
 
-        internal void ReleaseAllySummonSlot(SlotPosition slot)
+        /// <summary>
+        /// 예약 소유권 공통 6조건 (FIX-QA-06 `PM-R01`): 유효한 예약 ID, SessionId 일치, 활성 예약 ID 일치,
+        /// 토큰 칸 = 요청 칸, 예약 종류 일치, Owner 참조 일치. 칸 점유 여부는 보지 않는다 (소비 측이 따로 본다).
+        /// </summary>
+        internal bool IsOwnedAllyReservation(BattleContext context, AllyReservationToken token, SlotPosition slot,
+            AllyReservationKind kind, object owner)
         {
-            int index = (int)slot;
-            if (index >= 0 && index < AllySlotCount && _allies[index] == null) _allyReserved[index] = false;
+            if (context == null || owner == null || !token.IsValid) return false;
+            if (!token.SessionId.Equals(context.SessionId)) return false;
+            int index = (int)token.Slot;
+            if (index < 0 || index >= AllySlotCount) return false;
+            var record = _allyReservations[index];
+            if (record == null || record.Id != token.Id || !record.SessionId.Equals(token.SessionId)) return false;
+            if (token.Slot != slot) return false;
+            if (kind == AllyReservationKind.None || token.Kind != kind || record.Kind != kind) return false;
+            return ReferenceEquals(record.Owner, owner);
         }
 
-        /// <summary>비상 중단: 강제 소환 없이 아군 소환 예약을 버린다 (`RD08-S13`·`J08`).</summary>
+        /// <summary>
+        /// 소유 예약 해제 (`PM-R01`): 6조건만 보고 칸 점유와 무관하게 해제한다. 점유 개체와 다른 요청의 예약은 그대로 둔다.
+        /// 다른 소유자의 토큰·소비·해제된 토큰·이전 세션 토큰은 거부한다 (상태 변화 0).
+        /// </summary>
+        internal bool TryReleaseAllyReservation(BattleContext context, AllyReservationToken token, AllyReservationKind kind, object owner)
+        {
+            if (!IsOwnedAllyReservation(context, token, token.Slot, kind, owner)) return false;
+            _allyReservations[(int)token.Slot] = null;
+            ForgetQueuedSummons(token.Id);
+            return true;
+        }
+
+        /// <summary>비상 중단·Core 오류: 강제 소환 없이 모든 아군 소환 예약과 대기를 버린다 (`RD08-S13`·`J08`).</summary>
         internal void DiscardAllySummonReservations()
         {
-            for (int i = 0; i < AllySlotCount; i++)
-                if (_allies[i] == null) _allyReserved[i] = false;
+            for (int i = 0; i < AllySlotCount; i++) _allyReservations[i] = null;
             _queuedAllySummons.Clear();
+        }
+
+        private bool CanReserve(BattleContext context, AllyReservationKind kind, object owner) =>
+            context != null && owner != null && kind != AllyReservationKind.None
+            && !context.IsSessionClosed && context.Ids.IsActive && context.SessionId.IsValid;
+
+        private AllyReservationToken Reserve(BattleContext context, SlotPosition slot, AllyReservationKind kind, object owner)
+        {
+            ulong id = checked(++_lastAllyReservationId);
+            _allyReservations[(int)slot] = new AllyReservationRecord(id, context.SessionId, kind, owner);
+            return new AllyReservationToken(context.SessionId, id, slot, kind);
+        }
+
+        private void ForgetQueuedSummons(ulong reservationId)
+        {
+            RuntimeMonster queued = null;
+            foreach (var pair in _queuedAllySummons)
+                if (pair.Value == reservationId) { queued = pair.Key; break; }
+            if (queued != null) _queuedAllySummons.Remove(queued);
+        }
+
+        /// <summary>
+        /// 공통 아군 배치 관문 A단계: 사전 검증만 한다 (FIX-QA-06 `PM-F05`, `INV-08`). 상태·ID·난수·사건 변화 0.
+        /// 토큰이 있으면 그 소유 예약 칸에만, 토큰이 없으면 예약되지 않은 빈 칸에만 배치할 수 있다.
+        /// </summary>
+        internal AllyPlacementFailure CheckAllyPlacement(BattleContext context, RuntimeUnit unit, SlotPosition slot,
+            AllyReservationToken? token, object owner)
+        {
+            if (context == null || context.IsSessionClosed || !context.Ids.IsActive || context.IsBattleEnded)
+                return AllyPlacementFailure.BattleEnded;
+            if (!(unit is RuntimeMonster monster) || monster.IsDead || monster.DeathConfirmed)
+                return AllyPlacementFailure.UnitInvalid;
+            // 이전·현재·폐기 EntityId 보유 개체와 이미 등록된 개체는 신규 배치가 아니다. 기존 상태를 건드리지 않고 거부한다 (`PM-F02`).
+            if (monster.EntityId.HasValue || PositionOf(monster).HasValue || context.Allies.Contains(monster))
+                return AllyPlacementFailure.AlreadyRegistered;
+            if (_queuedAllySummons.TryGetValue(monster, out var queuedReservation)
+                && (!token.HasValue || token.Value.Id != queuedReservation))
+                return AllyPlacementFailure.QueuedElsewhere;
+            int index = (int)slot;
+            if (index < 0 || index >= AllySlotCount) return AllyPlacementFailure.InvalidSlot;
+            if (_allies[index] != null) return AllyPlacementFailure.SlotOccupied;
+            if (token.HasValue)
+            {
+                if (!IsOwnedAllyReservation(context, token.Value, slot, token.Value.Kind, owner))
+                    return AllyPlacementFailure.ReservationInvalid;
+            }
+            else if (_allyReservations[index] != null)
+            {
+                return AllyPlacementFailure.SlotReserved;
+            }
+            return AllyPlacementFailure.None;
+        }
+
+        /// <summary>
+        /// 공통 아군 배치 관문 (FIX-QA-06 `FIX-02`): A 사전 검증 → B 배치 확정(EntityId·슬롯·예약 소비·Allies·특성).
+        /// 사전 거부는 0-delta다. 확정 중 내부 예외는 정상 거부로 위장하지 않고 비상 중단으로 바꾼다 (`PM-F05` D, `PM-R04`).
+        /// 성공 사건·호출부 후속 효과(C)는 호출부가 결과를 보고 공개한다 (`PM-F07`).
+        /// </summary>
+        internal AllyPlacementFailure TryPlaceAlly(BattleContext context, RuntimeUnit unit, SlotPosition slot,
+            AllyReservationToken? token, object owner, BattleEntityOrigin? originOverride = null)
+        {
+            var failure = CheckAllyPlacement(context, unit, slot, token, owner);
+            if (failure != AllyPlacementFailure.None) return failure;
+            try
+            {
+                CommitAllyPlacement((int)slot, (RuntimeMonster)unit, context, originOverride);
+            }
+            catch (System.Exception ex)
+            {
+                context.Queue.EmergencyCleanup($"ally placement commit failed in slot {slot}: {ex.GetType().Name}: {ex.Message}");
+                return AllyPlacementFailure.CommitFailed;
+            }
+            return AllyPlacementFailure.None;
+        }
+
+        private void CommitAllyPlacement(int index, RuntimeMonster unit, BattleContext context, BattleEntityOrigin? originOverride)
+        {
+            var origin = originOverride ?? (unit.IsToken ? BattleEntityOrigin.Token : BattleEntityOrigin.NormalSummon);
+            // 기존 정상 경로와 같은 순서: EntityId 발급 → 슬롯 등록 → 예약 소비 → SpawnRound → 대기 정리 → Allies → 특성 구독.
+            context.Ids.RegisterUnit(unit, origin, (SlotPosition)index);
+            _allies[index] = unit;
+            _allyReservations[index] = null; // 사전 검증에서 소유가 확인된 예약만 있을 수 있다
+            unit.PositionDefBonus = 0;
+            // 배치 시점의 라운드 번호 기록. 전투 시작 전(Turn=0) 배치는 라운드 0 (`RD05-R12`).
+            unit.SpawnRound = context.Turn;
+            _queuedAllySummons.Remove(unit);
+            if (!context.Allies.Contains(unit)) context.Allies.Add(unit);
+            // IMP-090: 배치된 개체마다 공식 특성 구독을 1회 등록한다 (소환·융합 결과·부활·토큰 공통, 재등록 없음).
+            OfficialMonsterTraitRuntime.OnPlaced(context, unit);
+        }
+
+        /// <summary>
+        /// 아군 전장 무결성 검사 (FIX-QA-06 `FIX-06`, `INV-01`~`07`·`INV-EX-01`·`02`). 정상 JU 정착 전(<paramref name="settled"/>=false)에는
+        /// 구조 불변조건과 희생 세션 밖 예약 누수를, 정착 후에는 잔존 예약·대기·고아 세션 0을 본다.
+        /// </summary>
+        internal bool VerifyAllyFieldInvariants(BattleContext context, bool settled, out string failure)
+        {
+            failure = null;
+            var seen = new System.Collections.Generic.HashSet<RuntimeUnit>();
+            var ids = new System.Collections.Generic.HashSet<BattleEntityId>();
+            for (int i = 0; i < AllySlotCount; i++)
+            {
+                var unit = _allies[i];
+                if (unit == null) continue;
+                if (!seen.Add(unit)) return Fail($"ally {unit.UnitId} occupies multiple slots", out failure);          // INV-03
+                if (!(unit is RuntimeMonster m) || !context.Allies.Contains(m))
+                    return Fail($"ally slot {(SlotPosition)i} unit {unit.UnitId} is not registered in Allies", out failure); // INV-02
+                if (!unit.EntityId.HasValue || !context.Ids.ValidateUnitReference(unit).IsValid)
+                    return Fail($"ally slot {(SlotPosition)i} unit {unit.UnitId} has no active entity id", out failure);    // INV-04
+                if (!ids.Add(unit.EntityId.Value))
+                    return Fail($"duplicate active ally entity id {unit.EntityId.Value}", out failure);                     // INV-05
+                if (_allyReservations[i] != null)
+                    return Fail($"ally slot {(SlotPosition)i} is occupied and reserved", out failure);                     // INV-EX-01
+            }
+            foreach (var ally in context.Allies)
+            {
+                // INV-01: 활성 등록된 생존 아군은 정확히 한 칸에 있다 (필드 밖 생존 아군 = 유령 금지).
+                if (ally == null || ally.IsDead || ally.DeathConfirmed || !ally.EntityId.HasValue) continue;
+                if (!context.Ids.ValidateUnitReference(ally).IsValid) continue;
+                if (!seen.Contains(ally)) return Fail($"live ally {ally.UnitId} is registered but not on the field", out failure);
+            }
+            var session = context.ActiveSacrificeSession;
+            if (!settled)
+            {
+                // 정착 전: 남아도 되는 예약은 아직 열린 희생 세션의 소유 예약뿐이다 (`PM-F06`, EX-11·EX-12).
+                for (int i = 0; i < AllySlotCount; i++)
+                {
+                    var record = _allyReservations[i];
+                    if (record == null) continue;
+                    bool ownedBySession = session != null && !session.Closed && ReferenceEquals(record.Owner, session)
+                        && session.Reservation.HasValue && session.Reservation.Value.Id == record.Id;
+                    if (!ownedBySession) return Fail($"ally reservation leak in slot {(SlotPosition)i} ({record.Kind})", out failure);
+                }
+                if (_queuedAllySummons.Count > 0) return Fail($"queued ally summons remain after queue drain: {_queuedAllySummons.Count}", out failure);
+                return true;
+            }
+            if (ReservedAllySlotCount > 0) return Fail($"ally reservations remain after settlement: {ReservedAllySlotCount}", out failure); // INV-06
+            if (_queuedAllySummons.Count > 0) return Fail($"queued ally summons remain after settlement: {_queuedAllySummons.Count}", out failure); // INV-07
+            if (session != null) return Fail("sacrifice session remains after settlement", out failure);                          // INV-EX-02
+            return true;
+        }
+
+        private static bool Fail(string message, out string failure)
+        {
+            failure = "ally field invariant: " + message;
+            return false;
         }
 
         internal SummonResult CheckAllySummonSlot(SlotPosition? position, out SlotPosition slot)
@@ -300,13 +571,19 @@ namespace DarkLegion.Core
         {
             var token = _pendingToken;
             _pendingToken = null;
-            _allyReserved[(int)SlotPosition.Front] = true;
             context.ConfirmDeath(
                 victim,
                 killer: null,
                 causeEventSequence: context.Events.CurrentCauseSequence,
                 kind: DeathKind.Damage);
-            context.Queue.EnqueueMain(new SummonAction { Unit = token, Position = SlotPosition.Front });
+            // 레거시 교체도 예약 배열을 직접 조작하지 않고 소유 예약으로 Front를 확보한다 (FIX-QA-06 PATH-13).
+            var summon = new SummonAction { Unit = token, Position = SlotPosition.Front };
+            if (TryReserveReleasedAllySlot(context, SlotPosition.Front, AllyReservationKind.LegacyReplace, summon, out var reservation))
+            {
+                summon.Reservation = reservation;
+                if (!context.Queue.TryEnqueueMain(summon))
+                    TryReleaseAllyReservation(context, reservation, AllyReservationKind.LegacyReplace, summon);
+            }
             context.State = BattleState.PlayerPhase;
         }
 
@@ -418,13 +695,23 @@ namespace DarkLegion.Core
                 context.Ids.RecordMove(unit.EntityId.Value, to);
         }
 
-        /// <summary>SummonAction이 부른다: 예약한 칸에 유닛을 놓고 전투 개체 ID를 발급·등록한다.</summary>
+        /// <summary>
+        /// 적 배치와 내부 직접 배치용. 아군 몬스터는 공통 관문(<see cref="TryPlaceAlly"/>)을 거치며, 점유·예약 칸을 덮어쓰지 않는다
+        /// (FIX-QA-06 `FIX-02`). 아군 사전 거부는 호출부의 계약 위반이므로 예외로 알린다.
+        /// </summary>
         internal void Put(int index, RuntimeUnit unit, BattleContext context, BattleEntityOrigin? originOverride = null)
         {
             if (unit is RuntimeEnemy be && be.IsBoss)
                 throw new System.InvalidOperationException("independent boss cannot occupy a field slot");
             if (index < 0 || index >= (unit.Team == TeamType.Enemy ? EnemySlotCount : AllySlotCount))
                 throw new System.ArgumentOutOfRangeException(nameof(index));
+            if (unit is RuntimeMonster)
+            {
+                var failure = TryPlaceAlly(context, unit, (SlotPosition)index, null, null, originOverride);
+                if (failure != AllyPlacementFailure.None && failure != AllyPlacementFailure.CommitFailed)
+                    throw new System.InvalidOperationException($"ally placement rejected in slot {(SlotPosition)index}: {failure}");
+                return;
+            }
 
             var origin = originOverride ?? (unit is RuntimeMonster rm
                 ? (rm.IsToken ? BattleEntityOrigin.Token : BattleEntityOrigin.NormalSummon)
@@ -435,17 +722,9 @@ namespace DarkLegion.Core
 
             var slots = Slots(unit.Team);
             slots[index] = unit;
-            if (unit.Team != TeamType.Enemy) _allyReserved[index] = false;
             unit.PositionDefBonus = 0;
             // 배치 시점의 라운드 번호 기록. 전투 시작 전(Turn=0) 배치는 라운드 0 (`RD05-R12`).
             unit.SpawnRound = context.Turn;
-            if (unit is RuntimeMonster m)
-            {
-                _queuedAllySummons.Remove(m);
-                if (!context.Allies.Contains(m)) context.Allies.Add(m);
-                // IMP-090: 배치된 개체마다 공식 특성 구독을 1회 등록한다 (소환·융합 결과·부활·토큰 공통, 재등록 없음).
-                OfficialMonsterTraitRuntime.OnPlaced(context, m);
-            }
             if (unit is RuntimeEnemy e)
             {
                 if (!context.Enemies.Contains(e)) context.Enemies.Add(e);
@@ -523,7 +802,7 @@ namespace DarkLegion.Core
             return -1;
         }
 
-        private bool IsAllyFree(int index) => _allies[index] == null && !_allyReserved[index];
+        private bool IsAllyFree(int index) => _allies[index] == null && _allyReservations[index] == null;
 
         private RuntimeUnit[] Slots(TeamType team) => team == TeamType.Enemy ? _enemies : _allies;
     }

@@ -506,6 +506,7 @@ namespace DarkLegion.Core
             var result = ctx.BeginOfficialTokenCreation(effectId, token.Id, amount);
             int? cause = ctx.Events.CurrentCauseSequence;
             int scheduled = 0;
+            int resolved = 0;
             bool recorded = false;
             void Finish()
             {
@@ -519,9 +520,13 @@ namespace DarkLegion.Core
                 if (ctx.Field.TrySummonAlly(unit, null, ctx, id =>
                 {
                     result.Add(id);
-                    if (result.Created == scheduled) Finish();
+                    if (++resolved == scheduled) Finish();
                     ApplyCreatedShield(ctx, unit, onCreatedShield);
                     onCreated?.Invoke(unit);
+                }, _ =>
+                {
+                    // 예약한 생성이 배치되지 못해도 결과 사건은 요청·실제 수로 한 번 남긴다 (`RD08-K02`, T54).
+                    if (++resolved == scheduled) Finish();
                 }) != SummonResult.Placed)
                     break;
                 scheduled++;
@@ -546,10 +551,15 @@ namespace DarkLegion.Core
             }
             var token = effect.TokenCandidates[0];
             var result = ctx.BeginOfficialTokenCreation(effect.EffectId, token.Id, effect.TokenAmount);
-            // 배치 실패 (FIX-04): 예약 없음·전투 종료, 또는 예약 칸을 예약 무시 배치가 이미 점유. 덮어쓰지 않고
-            // 예약 해제 → AllySummonFailed → TokensCreated(요청 1, 실제 0, 빈 ID 목록), Shield 없음 (`RD08-K02`·S13).
-            string failure = !session.ReservedSlot.HasValue || ctx.IsBattleEnded || !ctx.Ids.IsActive ? "NoReservedSlot"
-                : ctx.Field.At(TeamType.Player, session.ReservedSlot.Value) != null ? "ReservedSlotOccupied" : null;
+            // 배치 실패 (FIX-04, FIX-QA-06 `FIX-09`): 예약 없음·전투 종료, 예약 칸 점유(2차 방어), 예약 소유권 불일치.
+            // 덮어쓰지 않고 소유 예약 해제 → AllySummonFailed → TokensCreated(요청 1, 실제 0, 빈 ID 목록), Shield 없음 (`RD08-K02`·S13).
+            var reservation = session.Reservation;
+            string failure = !reservation.HasValue || ctx.IsBattleEnded || !ctx.Ids.IsActive ? "NoReservedSlot"
+                : ctx.Field.At(TeamType.Player, reservation.Value.Slot) != null ? "ReservedSlotOccupied" : null;
+            var unit = failure == null ? token.Create(ctx) : null;
+            if (failure == null
+                && ctx.Field.CheckAllyPlacement(ctx, unit, reservation.Value.Slot, reservation, session) != AllyPlacementFailure.None)
+                failure = "ReservationInvalid";
             if (failure != null)
             {
                 ReleaseReservation(ctx, session, cause);
@@ -559,16 +569,15 @@ namespace DarkLegion.Core
                 RecordTokensCreated(ctx, cause, result);
                 return;
             }
-            var slot = session.ReservedSlot.Value;
-            session.ReservedSlot = null;
+            var slot = reservation.Value.Slot;
+            session.Reservation = null;
             ctx.CloseSacrificeSession(session);
             if (ctx.Events.HasActiveJu)
                 ctx.Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
                     BattleEventKind.AllySummonSlotConsumed, BattleEventSource.Summon, cause, cardInstanceId: cardId, detailCode: slot.ToString());
-            var unit = token.Create(ctx);
             new SummonAction
             {
-                Unit = unit, Position = slot, CauseEventSequence = cause,
+                Unit = unit, Position = slot, CauseEventSequence = cause, Reservation = reservation, ReservationOwner = session,
                 OnPlaced = id =>
                 {
                     result.Add(id);
@@ -580,16 +589,8 @@ namespace DarkLegion.Core
 
         private static void ReleaseReservation(BattleContext ctx, CardSacrificeSession session, int? cause)
         {
-            if (session.ReservedSlot.HasValue)
-            {
-                var slot = session.ReservedSlot.Value;
-                session.ReservedSlot = null;
-                ctx.Field.ReleaseAllySummonSlot(slot);
-                if (ctx.Events.HasActiveJu)
-                    ctx.Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
-                        BattleEventKind.AllySummonSlotReleased, BattleEventSource.Summon, cause,
-                        cardInstanceId: session.Card?.InstanceId, detailCode: slot.ToString());
-            }
+            // 소유 예약은 칸 점유와 무관하게 해제한다. 점유 개체·다른 요청의 예약은 보존한다 (FIX-QA-06 `PM-R01`).
+            ctx.ReleaseSacrificeReservation(session, cause);
             ctx.CloseSacrificeSession(session);
         }
 

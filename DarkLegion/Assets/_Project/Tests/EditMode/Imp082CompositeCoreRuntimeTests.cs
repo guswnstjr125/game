@@ -924,23 +924,28 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void F8_RearSwap_ReservedSlotOccupiedAfterSacrifice_PlacementFails_ZeroResult()
         {
+            // FIX-QA-06 2차 방어 (`PM-R06`, #381 T51·EX-15): 직접 SummonAction은 1차 방어에서 막히므로, 테스트 전용 Reflection으로
+            // 정합 강제 점유(유효 EntityId·Allies 등록·생존·슬롯 일치)를 만든다. 제품 어셈블리에 우회 API는 없다.
             var victim = Ally(SlotPosition.Front);
             var other = Ally(SlotPosition.Middle);
-            RuntimeMonster intruder = null;
+            RuntimeMonster intruder = other;
             _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, victim, (c, info) =>
                 new EffectAction(BattleActionType.Trigger, "Intrude", x =>
                 {
-                    intruder = MonsterFactory.Token(4, 2, 0);
-                    new SummonAction { Unit = intruder, Position = SlotPosition.Back }.Execute(x);
+                    Assert.IsTrue(x.Field.IsAllySlotReserved(SlotPosition.Back), "희생 전 Back 예약");
+                    FixQa06Force.MoveIntoSlot(x, intruder, SlotPosition.Back);
                 }));
             var card = InHand(GK06);
+            var intruderId = intruder.EntityId;
 
             Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, victim));
 
             Assert.IsTrue(victim.IsDead, "실제 희생 성공");
             Assert.AreSame(intruder, _ctx.Field.At(TeamType.Player, SlotPosition.Back), "점유 개체를 덮어쓰지 않음");
+            Assert.AreEqual(intruderId, intruder.EntityId, "점유 개체 ID 보존");
             Assert.AreEqual(0, _ctx.Allies.Count(a => a.DataId == TK02), "TK02 생성 0");
-            Assert.AreEqual(0, intruder.Shield + other.Shield, "Shield 미적용");
+            Assert.AreEqual(0, intruder.Shield, "Shield 미적용");
+            Assert.AreEqual(1, Last.Events.Count(e => e.Kind == BattleEventKind.AllySummonSlotReleased), "소유 예약 정상 해제");
             Assert.AreEqual(0, _ctx.Field.ReservedAllySlotCount, "잔존 예약 0");
             Assert.AreEqual(2, _ctx.Player.CurrentCrystal, "비용 유지");
             Assert.AreEqual(CardZone.DiscardPile, card.Zone);
@@ -953,6 +958,39 @@ namespace DarkLegion.Tests.EditMode
             var result = _ctx.OfficialTokenCreations.Single();
             Assert.AreEqual((TK02, 1, 0), (result.DefinitionId, result.Requested, result.Created));
             CollectionAssert.IsEmpty(result.CreatedEntityIds);
+            Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(batch).IsValid);
+        }
+
+        /// <summary>
+        /// FIX-QA-06 1차 방어 (#381 T09·EX-15): 희생 뒤 파생 효과의 직접 <see cref="SummonAction"/>은 GK06 예약 칸(Back)에 들어갈 수 없다.
+        /// 침입 개체는 등록되지 않고, TK02는 자기 예약 칸에 정상 생성된다.
+        /// </summary>
+        [Test]
+        public void F8_RearSwap_DirectSummonIntoReservedSlot_FirstDefenseBlocks_TK02Placed()
+        {
+            var victim = Ally(SlotPosition.Front);
+            Ally(SlotPosition.Middle);
+            RuntimeMonster intruder = null;
+            _ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, victim, (c, info) =>
+                new EffectAction(BattleActionType.Trigger, "Intrude", x =>
+                {
+                    intruder = MonsterFactory.Token(4, 2, 0);
+                    new SummonAction { Unit = intruder, Position = SlotPosition.Back }.Execute(x);
+                }));
+
+            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(InHand(GK06), victim));
+
+            Assert.IsNull(intruder.EntityId, "침입 개체 등록 0");
+            Assert.IsFalse(_ctx.Allies.Contains(intruder));
+            var token = _ctx.Allies.Single(a => a.DataId == TK02);
+            Assert.AreEqual(SlotPosition.Back, _ctx.Field.PositionOf(token), "TK02는 자기 예약 칸");
+            Assert.AreEqual(2, token.Shield);
+            var batch = Last;
+            Assert.AreEqual("SlotReserved", batch.Events.Single(e => e.Kind == BattleEventKind.AllySummonFailed).DetailCode);
+            Assert.AreEqual(1, batch.Events.Count(e => e.Kind == BattleEventKind.AllySummonSlotConsumed));
+            var created = batch.Events.Single(e => e.Kind == BattleEventKind.TokensCreated);
+            Assert.AreEqual(((int?)1, (int?)1), (created.DeltaValue, created.AfterValue));
+            Assert.AreEqual(0, _ctx.Field.ReservedAllySlotCount);
             Assert.IsTrue(JudgmentRecorder.VerifyBatchIntegrity(batch).IsValid);
         }
 

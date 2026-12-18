@@ -868,6 +868,31 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(10, lord.Attack.FinalValue, "개체당 전투 최대 2회");
         }
 
+        /// <summary>
+        /// FIX-QA-06 (#381 T48): NEC.TP03 선택 희생의 실제 희생 수별 효과 유지 — 0개(희생 없음), 선택 2·실행 전 1 소실(실제 1).
+        /// 실제 희생 수만큼 고정 피해 4·ATK +2가 붙고, 0이면 둘 다 없다. 소환은 모두 정상이다 (최소 희생 0, `PM-R02`).
+        /// </summary>
+        [TestCase(0)]
+        [TestCase(1)]
+        public void Test06_FixQa06_NecTp03_ActualSacrificeCount_EffectsScale(int actual)
+        {
+            var e1 = Enemy("E1", SlotPosition.Front, hp: 40, def: 3);
+            RuntimeMonster[] picks = new RuntimeMonster[0];
+            if (actual == 1)
+            {
+                var f1 = Summon(Plain);
+                var f2 = Summon(Plain);
+                picks = new[] { f1, f2 };
+                _ctx.Player.CrystalSpent += (b, a) =>
+                    _ctx.Queue.EnqueueMain(new DamageAction { Target = f2, BaseDamage = 999, IgnoreDefense = true, IgnoreShield = true });
+            }
+            Assert.AreEqual(PlayResult.Ok, PlayCard(InHand(NecSacTp03), e1, sacrifices: picks));
+            var lord = _ctx.Allies.Single(a => a.DataId == NecSacTp03);
+            Assert.AreEqual(40 - 4 * actual, e1.CurrentHP, "실제 희생 수 × 4 고정 피해 (DEF 무시)");
+            Assert.AreEqual(6 + 2 * actual, lord.Attack.FinalValue, "실제 희생 수 × ATK +2");
+            Assert.AreEqual(0, _ctx.Field.ReservedAllySlotCount);
+        }
+
         [Test]
         public void Test06_SacrificeFollowUp_NecTp03A_TargetGone_NoDamage_NoRetarget()
         {
