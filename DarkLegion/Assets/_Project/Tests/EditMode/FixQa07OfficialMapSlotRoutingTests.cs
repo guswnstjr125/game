@@ -250,5 +250,266 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(NodeKind.Event, RunMap.KindOf(legacy, 1, 6), "레거시 1층 6번 이벤트 유지");
             Assert.AreEqual(NodeKind.Shop, RunMap.KindOf(legacy, 2, 6), "레거시 2층 6번 상점 유지");
         }
+
+        [Test]
+        public void T08_PMF01_OfficialMidRest_RestScreenSession_HealsConfirmsContinuesAndCompletesNode()
+        {
+            var official = LoadOfficial();
+            var data = LoadDesignData();
+
+            RunState run = null;
+            for (long seed = 1; seed <= 30; seed++)
+            {
+                var candidate = official.TryStartOfficialRun($"FIXQA07-MIDREST-{seed}", seed, "NEC", DefaultProfile()).Run;
+                if (candidate.Map.KindAt(1, 4) == NodeKind.Rest)
+                {
+                    run = candidate;
+                    break;
+                }
+            }
+            Assert.IsNotNull(run, "F1-N4가 중간 휴식으로 결정되는 시드를 찾아야 한다");
+            run.Floor = 1;
+            run.StageIndex = 3; // F1-N4
+            run.CurrentHp = 50; // MaxHp 80, floor(80 * 0.30) = 24 -> 74
+
+            var session = new RestScreenSession(run, data);
+            var snap = session.Capture();
+            Assert.IsTrue(snap.CanHeal, "공식 중간 휴식 노드(F1-N4)에서 HP < MaxHp이면 회복 선택이 가능해야 한다");
+            Assert.AreEqual(24, snap.HealAmount);
+            Assert.AreEqual(74, snap.HealPreviewHp);
+            Assert.IsFalse(snap.CanUpgrade, "공식 휴식은 카드 강화를 제공하지 않는다");
+            Assert.IsFalse(snap.ContinueOnly);
+
+            Assert.IsTrue(session.ChooseHeal(), "공식 중간 휴식 회복 선택 성공");
+            Assert.AreEqual(RestScreenPhase.PreviewHeal, session.Phase);
+            Assert.AreEqual(50, run.CurrentHp, "확정 전 HP 불변");
+            Assert.IsTrue(session.Back(), "미리보기 취소 시 선택지로 복귀");
+            Assert.AreEqual(50, run.CurrentHp, "취소 후 HP 불변");
+
+            Assert.IsTrue(session.ChooseHeal());
+            Assert.IsTrue(session.Confirm(), "공식 중간 휴식 회복 확정 성공");
+            Assert.AreEqual(RestScreenPhase.Result, session.Phase);
+            Assert.IsNotNull(session.Result);
+            Assert.IsTrue(session.Result.Healed);
+            Assert.AreEqual(50, session.Result.HpBefore);
+            Assert.AreEqual(74, session.Result.HpAfter);
+            Assert.AreEqual(74, run.CurrentHp);
+            Assert.IsFalse(session.Confirm(), "중복 확정 차단");
+
+            string tempDir = Path.Combine(Path.GetTempPath(), "dl_fixqa07_midrest_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var store = new SaveFileStore(tempDir);
+                Assert.IsTrue(store.SaveRestResult(run, session.Result), "RestPending 체크포인트 저장 성공");
+                var restSave = store.LoadRun();
+                Assert.IsTrue(store.ContinueRestAndPersist(restSave), "ContinueRestAndPersist로 F1-N4 노드 완료");
+
+                var nextSave = store.LoadRun();
+                Assert.AreEqual(RunSavePhase.Map, nextSave.Phase);
+                var restored = RunSave.Restore(nextSave);
+                restored.AttachOfficialCatalog(official);
+                Assert.AreEqual(74, restored.CurrentHp);
+                Assert.IsTrue(restored.IsNodeCompleted("F1-N4"));
+                Assert.AreEqual("F1-N5", restored.CurrentNodeId);
+                var mapSession = new RunMapSession(restored, data);
+                Assert.IsTrue(mapSession.CanEnter(1, 5), "F1-N4 휴식 완료 후 F1-N5 진입 가능");
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+            }
+        }
+
+        [Test]
+        public void T09_PMF01_OfficialPreBossP8Rest_RestScreenSession_HealsConfirmsAndUnlocksBoss()
+        {
+            var official = LoadOfficial();
+            var data = LoadDesignData();
+            var run = official.TryStartOfficialRun("FIXQA07-P8REST", 4401, "NEC", DefaultProfile()).Run;
+            run.Floor = 1;
+            run.StageIndex = 7; // F1-N8 (보스 직전 공식 휴식)
+            run.CurrentHp = 50;
+
+            var session = new RestScreenSession(run, data);
+            var snap = session.Capture();
+            Assert.IsTrue(snap.CanHeal, "보스 직전 공식 휴식(P8)에서도 회복 선택 가능");
+            Assert.AreEqual(24, snap.HealAmount);
+            Assert.AreEqual(74, snap.HealPreviewHp);
+            Assert.IsTrue(session.ChooseHeal());
+            Assert.IsTrue(session.Confirm());
+            Assert.AreEqual(74, run.CurrentHp);
+
+            string tempDir = Path.Combine(Path.GetTempPath(), "dl_fixqa07_p8rest_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var store = new SaveFileStore(tempDir);
+                Assert.IsTrue(store.SaveRestResult(run, session.Result));
+                Assert.IsTrue(store.ContinueRestAndPersist(store.LoadRun()));
+                var restored = RunSave.Restore(store.LoadRun());
+                restored.AttachOfficialCatalog(official);
+                Assert.AreEqual("F1-N9", restored.CurrentNodeId);
+                Assert.IsTrue(new RunMapSession(restored, data).CanEnter(1, 9), "F1-N8 휴식 완료 후 보스 노드 F1-N9 진입 가능");
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+            }
+        }
+
+        [Test]
+        public void T10_PMF01_OfficialRest_FullHpAndFloorDebuff_NoSoftLock_AndLegacyBypassBlocked()
+        {
+            var official = LoadOfficial();
+            var data = LoadDesignData();
+            var run = official.TryStartOfficialRun("FIXQA07-FULLHP", 4401, "NEC", DefaultProfile()).Run;
+            run.Floor = 1;
+            run.StageIndex = 7; // F1-N8
+            run.CurrentHp = run.MaxHp; // 80/80
+            // 정화 가능한 층 디버프가 존재해도 현재 RestScreenView(회복/계속 UI)에서 소프트락되지 않아야 한다
+            Assert.IsTrue(RunPersistentEffects.TryAcquireFloorDebuffFromEvent(
+                run, SchemaInvariants.CrusadePressureId, "FIXQA07_DEBUFF", out _, out _, purifiable: true));
+
+            var session = new RestScreenSession(run, data);
+            var snap = session.Capture();
+            Assert.IsFalse(snap.CanHeal, "최대 HP에서는 회복 비활성");
+            Assert.IsFalse(snap.CanUpgrade, "공식 휴식에서는 강화 비활성");
+            Assert.IsTrue(snap.ContinueOnly, "회복 불가 시 계속 버튼이 노출되어 소프트락되지 않아야 한다");
+            Assert.IsFalse(session.ChooseHeal());
+            Assert.IsTrue(session.Continue(), "ContinueOnly로 진행 가능");
+            Assert.IsTrue(session.Result.ContinuedOnly);
+
+            // 레거시 RestFlow 직접 우회 차단 계약(Events.cs:62) 유지 확인
+            run.CurrentHp = 50;
+            Assert.IsFalse(RestFlow.Heal(run, data), "공식 런에서 레거시 RestFlow.Heal 직접 호출은 계속 차단");
+            Assert.IsFalse(RestFlow.Upgrade(run, data, run.Deck[0].InstanceId), "공식 런에서 레거시 RestFlow.Upgrade 직접 호출은 계속 차단");
+        }
+
+        [Test]
+        public void T11_PMF02_SaveRestore_PreservesAll45OfficialMapSlots_AndDistinguishesRestoreVsCorruptedBattleEntry()
+        {
+            var official = LoadOfficial();
+            var data = LoadDesignData();
+
+            for (long seed = 1; seed <= 10; seed++)
+            {
+                var run = official.TryStartOfficialRun($"FIXQA07-SAVE45-{seed}", seed, "NEC", DefaultProfile()).Run;
+                var before = official.MapSlots.ToDictionary(
+                    s => (s.Floor, s.Position),
+                    s => RunMap.KindOf(run, s.Floor, s.Position));
+
+                var mapSave = RunSave.Capture(run, RunSavePhase.Map);
+                var restored = RunSave.Restore(mapSave);
+                restored.AttachOfficialCatalog(official);
+                var views = new RunMapSession(restored, data).Capture().Nodes;
+                Assert.AreEqual(45, views.Length);
+
+                foreach (var slot in official.MapSlots)
+                {
+                    var expected = before[(slot.Floor, slot.Position)];
+                    Assert.AreEqual(expected, RunMap.KindOf(restored, slot.Floor, slot.Position),
+                        $"seed={seed} {slot.Id} 복원 후 RunMap.KindOf 불일치");
+                    var view = views.Single(v => v.Floor == slot.Floor && v.Node == slot.Position);
+                    Assert.AreEqual(expected, view.Kind, $"seed={seed} {slot.Id} 복원 후 RunMapSession 스냅샷 불일치");
+                }
+            }
+
+            // S03: 오염된 F1-N4 BattleEntry 저장은 RunSave.Restore 자체는 성공하되, EnterBattle() 진입 단계에서 거부됨을 구분 검증
+            var badRun = official.TryStartOfficialRun("FIXQA07-BAD-ENTRY", 4401, "NEC", DefaultProfile()).Run;
+            badRun.Floor = 1;
+            badRun.StageIndex = 3; // F1-N4
+            var badSave = RunSave.Capture(badRun, RunSavePhase.BattleEntry);
+            RunState badRestored = null;
+            Assert.DoesNotThrow(() => badRestored = RunSave.Restore(badSave), "RunSave.Restore 자체는 스키마 유효 시 성공");
+            badRestored.AttachOfficialCatalog(official);
+            Assert.That(RunMap.KindOf(badRestored), Is.EqualTo(NodeKind.Rest).Or.EqualTo(NodeKind.Event));
+            var badSession = new RunMapSession(badRestored, data);
+            var ex = Assert.Throws<InvalidOperationException>(() => badSession.EnterBattle(), "EnterBattle 단계에서 비전투 슬롯 거부");
+            Assert.That(ex.Message, Does.Not.Contain("encounterId"));
+        }
+
+        [Test]
+        public void T12_PMF03_OfficialEventSlot_CompletesEndToEnd_AndUnlocksNextNode()
+        {
+            var official = LoadOfficial();
+            var data = LoadDesignData();
+
+            RunState run = null;
+            for (long seed = 1; seed <= 30; seed++)
+            {
+                var candidate = official.TryStartOfficialRun($"FIXQA07-EVT-E2E-{seed}", seed, "NEC", DefaultProfile()).Run;
+                if (candidate.Map.KindAt(1, 4) == NodeKind.Event)
+                {
+                    run = candidate;
+                    break;
+                }
+            }
+            Assert.IsNotNull(run, "F1-N4가 이벤트로 결정되는 시드를 찾아야 한다");
+            run.Floor = 1;
+            run.StageIndex = 3; // F1-N4
+
+            var entered = OfficialEventFlow.Enter(run, data, run.RunId, "F1-N4");
+            Assert.IsTrue(entered.Ok, $"공식 이벤트 진입 성공: {entered.Reason}");
+            Assert.IsFalse(string.IsNullOrWhiteSpace(entered.EventId));
+
+            var options = OfficialEventFlow.Options(run, data, run.RunId, "F1-N4");
+            Assert.AreEqual(3, options.Count);
+            // Option 3은 공식 이벤트의 안전 종료/선택 경로 (강제 전투·카드 추가 없이 효과 확정 ① 수행)
+            var safeOpt = options.LastOrDefault(o => o.Enabled);
+            Assert.IsNotNull(safeOpt, "활성 공식 이벤트 선택지가 최소 1개 이상 있어야 한다");
+
+            var selected = OfficialEventFlow.Select(run, data, new OfficialEventRequest
+            {
+                RunId = run.RunId,
+                NodeId = "F1-N4",
+                Option = safeOpt.Option,
+                SkipCard = true
+            });
+            Assert.IsTrue(selected.Ok, $"공식 이벤트 선택 확정 성공: {selected.Reason}");
+            Assert.IsTrue(run.HasConfirmedNodeEffect("F1-N4"), "공식 이벤트 효과 확정 ① 기록");
+            Assert.IsTrue(RunProgression.TryCompleteNode(run, run.RunId, "F1-N4", out var completion),
+                $"공식 이벤트 노드 완료 ② 성공: {completion.Status}");
+
+            var mapSave = RunSave.Capture(run, RunSavePhase.Map);
+            var restored = RunSave.Restore(mapSave);
+            restored.AttachOfficialCatalog(official);
+            Assert.IsTrue(restored.IsNodeCompleted("F1-N4"));
+            Assert.AreEqual("F1-N5", restored.CurrentNodeId);
+            Assert.IsTrue(new RunMapSession(restored, data).CanEnter(1, 5), "F1-N4 공식 이벤트 완료 후 F1-N5 진입 가능");
+        }
+
+        [Test]
+        public void T13_PMF03_OfficialShopRestore_PreservesOfficialCatalogAndShopState_CoreBoundary()
+        {
+            var official = LoadOfficial();
+            var data = LoadDesignData();
+            var run = official.TryStartOfficialRun("FIXQA07-SHOP-RESTORE", 4401, "NEC", DefaultProfile()).Run;
+            run.Floor = 2;
+            run.StageIndex = 5; // F2-N6 Shop
+
+            string tempDir = Path.Combine(Path.GetTempPath(), "dl_fixqa07_shop_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var store = new SaveFileStore(tempDir);
+                Assert.IsTrue(store.SaveRun(RunSave.Capture(run, RunSavePhase.Map)));
+                var beforeShop = store.LoadRun();
+                Assert.IsTrue(store.EnterShopAndPersist(beforeShop, data), "상점 입장 체크포인트 저장 성공");
+
+                // RunMapView.ClickNode(L914~916) 및 ShopCommit(L846~848)과 동일한 Core 복원 경로 검증
+                var restored = RunSave.Restore(store.LoadRun());
+                restored.AttachOfficialCatalog(official);
+                var mapSession = new RunMapSession(restored, data);
+
+                Assert.IsNotNull(restored.OfficialCatalog);
+                Assert.IsNotNull(restored.Shop, "복원 후 상점 진열 유지");
+                Assert.AreEqual(NodeKind.Shop, RunMap.KindOf(restored, 2, 6));
+                Assert.AreEqual(45, mapSession.Capture().Nodes.Length);
+                foreach (var slot in official.MapSlots)
+                    Assert.AreEqual(run.Map.KindAt(slot.Floor, slot.Position), RunMap.KindOf(restored, slot.Floor, slot.Position), slot.Id);
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+            }
+        }
     }
 }

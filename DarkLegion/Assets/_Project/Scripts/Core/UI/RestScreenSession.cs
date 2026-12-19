@@ -106,7 +106,27 @@ namespace DarkLegion.Core
             return session;
         }
 
-        RestOptions Options => RestFlow.Options(_run, _data);
+        bool IsOfficialRest => _run.Map != null;
+
+        RestOptions Options
+        {
+            get
+            {
+                if (!IsOfficialRest) return RestFlow.Options(_run, _data);
+                var preview = OfficialRestFlow.PreviewHeal(_run);
+                bool consumed = _run.Outcome != RunOutcome.InProgress
+                    || _run.IsNodeCompleted(_nodeId)
+                    || _run.ConsumedRestNodeIds.Contains(_nodeId)
+                    || _run.HasConfirmedNodeEffect(_nodeId);
+                return new RestOptions
+                {
+                    CanHeal = !consumed && preview.CanHeal,
+                    HealAmount = preview.Requested,
+                    CanUpgrade = false,
+                    CanPurify = false
+                };
+            }
+        }
 
         List<RunCard> Candidates() => _run.Deck.Where(c => RunDeckRules.IsUpgradable(c, _data.Cards)).ToList();
 
@@ -153,7 +173,19 @@ namespace DarkLegion.Core
             var result = new RestScreenResult { NodeId = _nodeId, HpBefore = before, MaxHp = _run.MaxHp };
             if (Phase == RestScreenPhase.PreviewHeal)
             {
-                if (!RestFlow.Heal(_run, _data)) return false;
+                if (IsOfficialRest)
+                {
+                    if (!OfficialRestFlow.TryEnterOrGetSession(_run, _run.RunId, _nodeId, out var officialSession, out _))
+                        return false;
+                    if (!OfficialRestFlow.TryHeal(_run, _run.RunId, _nodeId, officialSession.SessionId, out var healResult, out _))
+                        return false;
+                    result.HpBefore = healResult.HpBefore;
+                    result.MaxHp = healResult.EffectiveMaxHp;
+                }
+                else
+                {
+                    if (!RestFlow.Heal(_run, _data)) return false;
+                }
                 result.Healed = true;
             }
             else
@@ -195,15 +227,20 @@ namespace DarkLegion.Core
         public RestScreenSnapshot Capture()
         {
             var o = Options;
+            var officialPreview = IsOfficialRest ? OfficialRestFlow.PreviewHeal(_run) : null;
+            int maxHp = officialPreview != null && officialPreview.EffectiveMaxHp > 0 ? officialPreview.EffectiveMaxHp : _run.MaxHp;
+            int healPreviewHp = officialPreview != null
+                ? officialPreview.CurrentHp + officialPreview.Actual
+                : Math.Min(_run.MaxHp, _run.CurrentHp + o.HealAmount);
             var snap = new RestScreenSnapshot
             {
                 NodeId = _nodeId,
                 Hp = _run.CurrentHp,
-                MaxHp = _run.MaxHp,
+                MaxHp = maxHp,
                 Phase = Phase,
                 CanHeal = o.CanHeal,
                 HealAmount = o.HealAmount,
-                HealPreviewHp = Math.Min(_run.MaxHp, _run.CurrentHp + o.HealAmount),
+                HealPreviewHp = healPreviewHp,
                 CanUpgrade = o.CanUpgrade,
                 ContinueOnly = o.ContinueOnly && Phase == RestScreenPhase.Choosing,
                 SelectedUpgrade = _selectedUpgrade,
