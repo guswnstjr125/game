@@ -83,7 +83,7 @@ namespace DarkLegion.Core
             _run = run ?? throw new ArgumentNullException(nameof(run));
             _data = data ?? throw new ArgumentNullException(nameof(data));
             if (run.Outcome != RunOutcome.InProgress) throw new ArgumentException("끝난 런이다", nameof(run));
-            if (RunMap.KindOf(run.Floor, run.Node, run.Stage1Build) != NodeKind.Rest)
+            if (RunMap.KindOf(run) != NodeKind.Rest)
                 throw new ArgumentException(run.CurrentNodeId + "은 휴식 노드가 아니다", nameof(run));
             _nodeId = run.CurrentNodeId;
             _onComplete = onComplete;

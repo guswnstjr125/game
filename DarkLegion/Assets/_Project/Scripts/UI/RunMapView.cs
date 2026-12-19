@@ -843,7 +843,9 @@ namespace DarkLegion.UI
                 if (ok)
                 {
                     _checkpoint = _store.LoadRun();
-                    _map = new RunMapSession(RunSave.Restore(_checkpoint), _loaded);
+                    var restored = RunSave.Restore(_checkpoint);
+                    if (_official != null) restored.AttachOfficialCatalog(_official);
+                    _map = new RunMapSession(restored, _loaded);
                 }
                 view.Notice = ok ? "" : failure;
                 view.Refresh();
@@ -909,7 +911,9 @@ namespace DarkLegion.UI
                                 throw new InvalidOperationException("상점 노드 진입을 저장하지 못했습니다.");
                             _checkpoint = _store.LoadRun();
                         }
-                        _map = new RunMapSession(RunSave.Restore(_checkpoint), _loaded);
+                        var shopRestored = RunSave.Restore(_checkpoint);
+                        if (_official != null) shopRestored.AttachOfficialCatalog(_official);
+                        _map = new RunMapSession(shopRestored, _loaded);
                         OpenShop();
                         break;
                     case NodeKind.Sanctuary:
