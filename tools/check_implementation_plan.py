@@ -141,7 +141,13 @@ def validate(data, manifest):
     hist = data["historical-test-mapping.json"]
     require(hist["status_counts"]==counts["history"] and len(hist["entries"])==counts["history"]["VERIFIED"]+counts["history"]["CANDIDATE"] and len(hist["supplemental_rd04"])==counts["rd04"] and not hist["actual_tests_run"], "DATA-09 역사 테스트 범위")
     rc = data["rc-mapping.json"]
-    require(len({r["group_id"] for r in rc["entries"]})==counts["rc"] and all(r["mapping_status"]=="UNRESOLVED" for r in rc["entries"]), "DATA-10 RC 계약")
+    approved_rc = set(manifest.get("approved_rc_contracts", []))
+    require(len({r["group_id"] for r in rc["entries"]})==counts["rc"] and approved_rc <= {r["group_id"] for r in rc["entries"]}, "DATA-10 RC 계약 집합")
+    for r in rc["entries"]:
+        if r["group_id"] in approved_rc:
+            require(r["mapping_status"]=="CONFIRMED" and r.get("original_contract") is None and bool(r.get("approved_contract")) and bool(r.get("primary_implementation_imp")) and bool(r.get("integration_verification_imp")), f"DATA-10 승인 RC 계약 {r['group_id']}")
+        else:
+            require(r["mapping_status"]=="UNRESOLVED", f"DATA-10 미승인 RC 상태 {r['group_id']}")
     require("RC-SAVE-16" in ids["IMP-046"]["test_refs"] and "RC-SAVE16" in ids["IMP-049B"]["test_refs"] and not any(t.startswith("RC-PLAN") for x in items for t in x["test_refs"]), "DATA-10 승인된 보류 표기")
     dup = data["duplicate-responsibility.json"]
     dup_refs = {r["test_ref"]:{a["issue_id"] for a in r["assignments"]} for r in dup["entries"]}
