@@ -84,7 +84,7 @@ namespace DarkLegion.Core
             && !run.IsNodeCompleted(run.CurrentNodeId)
             && !run.HasConfirmedNodeEffect(run.CurrentNodeId)
             && !run.TryGetOfficialShopVisit(run.CurrentNodeId, out _)
-            && RunMap.KindOf(run.Floor, run.Node, run.Stage1Build) == NodeKind.Shop;
+            && RunMap.KindOf(run) == NodeKind.Shop;
 
         private static bool IsOpen(RunState run) =>
             IsShopNode(run) && run.Shop?.NodeId == run.CurrentNodeId && run.Shop.StockIds.Count == SlotCount;

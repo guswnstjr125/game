@@ -761,10 +761,12 @@ namespace DarkLegion.Core
             return KindOf(run, run.Floor, run.Node);
         }
 
-        /// <summary>특정 런 맵 칸의 종류. F3-N3은 같은 런 시드로 언제 조회해도 같은 분기.</summary>
+        /// <summary>특정 런 맵 칸의 종류. 공식 카탈로그가 결합된 런은 공식 45슬롯 맵(`RunMapLayout`)을 권위 기준으로 사용하고, 레거시 런은 기존 고정·성소 규칙을 유지한다.</summary>
         public static NodeKind KindOf(RunState run, int floor, int node)
         {
             if (run == null) throw new System.ArgumentNullException(nameof(run));
+            if (run.OfficialCatalog != null && run.Map != null)
+                return run.Map.KindAt(floor, node);
             if (!run.Stage1Build && floor == 3 && node == 3)
             {
                 int seed = Seeds.NodeSeed(run.RngSeed, floor, node - 1);
