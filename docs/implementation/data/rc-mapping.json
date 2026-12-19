@@ -921,10 +921,10 @@
     },
     {
       "group_id": "RC-UI01",
-      "mapping_status": "UNRESOLVED",
+      "mapping_status": "CONFIRMED",
       "original_contract": null,
-      "primary_implementation_imp": null,
-      "integration_verification_imp": null,
+      "primary_implementation_imp": "IMP-050A",
+      "integration_verification_imp": "IMP-059A",
       "related_official_scope": {
         "path": "docs/redesign/RD-20_UI_상세설계.md",
         "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
@@ -954,14 +954,52 @@
       ],
       "alternate_spelling_assignments": [],
       "registration_status": "PRESENT",
-      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+      "contract_review": "역사적 원문 미확보(original_contract: null) 보존. RD-20 §14 및 #233 완료 조건 기반으로 사용자 승인된 신규 확정 계약 반영 (실제 테스트 NOT_RUN).",
+      "final_integration_verification_imp": "IMP-067",
+      "approved_contract": {
+        "title": "Core 읽기 모델 단방향 바인딩 및 스냅숏 권위 검증",
+        "purpose": "Core와 Unity UI의 책임을 분리하고 화면 상태가 Core의 정착된 스냅숏과 일치하도록 보장한다.",
+        "official_basis": [
+          "RD-20 §14 P-01",
+          "IMP-050A (#233) 공식 포함 범위 및 완료 조건",
+          "IP-05 T09/T10/T11"
+        ],
+        "scope": [
+          "Unity UI는 Core 상태를 직접 변경하지 않는다.",
+          "Unity UI는 Core가 제공하는 읽기 모델 및 정착된 스냅숏을 표시한다.",
+          "UI 표시와 Core 스냅숏이 불일치할 경우 Core 스냅숏을 권위로 적용한다.",
+          "사용자 입력은 승인된 명령 및 입력 경계를 통해 Core에 전달한다.",
+          "UI 자체가 독립적인 게임 진행 상태의 권위가 되지 않는다.",
+          "IMP-050A(#233)의 공통 바인딩 및 프리팹 책임 안에서 검증한다."
+        ],
+        "exclusions": [
+          "Core 전투 규칙 변경",
+          "미승인 UI-REV01~12 설계 적용",
+          "후속 화면별 전용 UI(#237~#246)"
+        ],
+        "verification_timing": {
+          "pre_start": "계약·책임·검증 범위 확정 및 사용자 승인 (RDY-06)",
+          "post_implementation": "IMP-050A 구현 완료 후 T09(Unity EditMode)/T10(Unity PlayMode) 직접 검증",
+          "integration": "IMP-059A(MS-07 단계 통합) 및 IMP-067(MS-09 최종 Unity 통합 검증)"
+        },
+        "verification_methods": [
+          "T09",
+          "T10",
+          "T11"
+        ],
+        "pass_conditions": "UI 바인딩 갱신·표시·조회 경로에서 Core 상태 직접 변경 0건 및 불일치 주입 시 Core 정착 스냅숏 우선 반영",
+        "fail_conditions": "UI가 Core 상태를 직접 변경하거나 Core 정착 스냅숏과 다른 상태를 유지",
+        "approval_source": "MS-07 PREP-02 A안 사용자 승인 (2026-12-19, MS-07 CONTRACT-01)",
+        "historical_original_present": false,
+        "actual_test_status": "NOT_RUN"
+      }
     },
     {
       "group_id": "RC-UI02",
-      "mapping_status": "UNRESOLVED",
+      "mapping_status": "CONFIRMED",
       "original_contract": null,
-      "primary_implementation_imp": null,
-      "integration_verification_imp": null,
+      "primary_implementation_imp": "IMP-050A",
+      "integration_verification_imp": "IMP-059A",
       "related_official_scope": {
         "path": "docs/redesign/RD-20_UI_상세설계.md",
         "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
@@ -991,7 +1029,44 @@
       ],
       "alternate_spelling_assignments": [],
       "registration_status": "PRESENT",
-      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+      "contract_review": "역사적 원문 미확보(original_contract: null) 보존. RD-20 §14 및 #233 완료 조건 기반으로 사용자 승인된 신규 확정 계약 반영 (실제 테스트 NOT_RUN).",
+      "final_integration_verification_imp": "IMP-067",
+      "approved_contract": {
+        "title": "화면 생명주기 구독 해제 및 새 세션 초기화 검증",
+        "purpose": "화면 전환, 파괴, 재바인딩 및 새 세션 시작에서 기존 구독과 세션 상태가 잘못 유지되지 않도록 보장한다.",
+        "official_basis": [
+          "IMP-050A (#233) 공식 완료 조건",
+          "RD-20 §14 바인딩 및 화면 생명주기 계약",
+          "IP-05 T09/T10/T11"
+        ],
+        "scope": [
+          "화면 전환 또는 파괴 시 이전 구독을 적절하게 해제한다.",
+          "재바인딩 시 이전 세션의 구독이 잔존하지 않는다.",
+          "새 세션 시작 시 이전 화면의 상태 및 구독이 잘못 재사용되지 않는다.",
+          "화면 생명주기에 따른 이전 구독 잔존은 0건이어야 한다.",
+          "중복 콜백은 0건이어야 한다.",
+          "IMP-050A(#233)의 공통 바인딩 및 생명주기 책임 안에서 검증한다."
+        ],
+        "exclusions": [
+          "IMP-050B 입력 잠금·소유권·복구 규칙",
+          "미승인 UI-REV01~12 설계 적용"
+        ],
+        "verification_timing": {
+          "pre_start": "계약·책임·검증 범위 확정 및 사용자 승인 (RDY-06)",
+          "post_implementation": "IMP-050A 구현 완료 후 T09(Unity EditMode)/T10(Unity PlayMode) 직접 검증",
+          "integration": "IMP-059A(MS-07 단계 통합) 및 IMP-067(MS-09 최종 Unity 통합 검증)"
+        },
+        "verification_methods": [
+          "T09",
+          "T10",
+          "T11"
+        ],
+        "pass_conditions": "화면 전환·재바인딩·파괴 후 이전 세션 이벤트 발행 시 구 구독자 콜백 0건, 새 세션 바인딩 후 이전 세션 잔존 상태 0건",
+        "fail_conditions": "중복 콜백 발생, 구독 해제 누락, 이전 세션 상태 잔존",
+        "approval_source": "MS-07 PREP-02 A안 사용자 승인 (2026-12-19, MS-07 CONTRACT-01)",
+        "historical_original_present": false,
+        "actual_test_status": "NOT_RUN"
+      }
     },
     {
       "group_id": "RC-UI03",

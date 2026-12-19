@@ -81,7 +81,7 @@
     "external-dependencies.json": "5df2e73d53c125d802831a2eb3f5e74f23a479c326de3e5eac0915d2a8a21236",
     "rp-traceability.json": "a70940e0ec4681444e103c19b05de57abd8dc13a72469b58733c0f918fe5adcc",
     "historical-test-mapping.json": "d922755d0429a3aebb6d7e23b421a93c2c851e5ce32ad2980e49e29e7c90a3d2",
-    "rc-mapping.json": "6338838ddc3b6b9aa0f35c5518bce1f26ca6ec66af3504774f1a4230406ca188",
+    "rc-mapping.json": "e63a4a53f78de24dcdc79ad0c856e3bf3a04f72c7347a3a31842daf78cbcc077",
     "duplicate-responsibility.json": "d3c8fe93aeaf8d0953cf2dba7bbb97f270df6c4946d94fdfec601eeb19b9834a",
     "operating-rules.json": "8c065d6ca03b0ca27f3f5f1b7c6f3f2dc6acbe80a858ffbffcd67e31d435ee0d",
     "pending-ready-checks.json": "35602fbe20ea40af0f5bffaa29ca396e9794fdfe1aaddcc97286bbf1aed18f3e",
@@ -307,5 +307,9 @@
       "공식 기준 버전 확정 기록",
       "이후 변경 승인 이력"
     ]
-  }
+  },
+  "approved_rc_contracts": [
+    "RC-UI01",
+    "RC-UI02"
+  ]
 }
