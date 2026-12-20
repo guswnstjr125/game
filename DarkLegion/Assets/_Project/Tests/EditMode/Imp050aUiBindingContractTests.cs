@@ -241,10 +241,33 @@ namespace DarkLegion.Tests.EditMode
 
             channel.CloseSession();
             Assert.IsTrue(channel.IsClosed);
+            Assert.IsFalse(scope.IsBoundToOpenSession, "닫힌 세션은 활성 오픈 세션 바인딩이 아니다");
             Assert.AreEqual(0, channel.ActiveSubscriberCount);
             Assert.Throws<InvalidOperationException>(() => channel.PublishSettled());
             Assert.Throws<InvalidOperationException>(() => scope.Bind(channel, _ => { }));
             Assert.IsFalse(scope.ReconcileWithCore());
+        }
+
+        [Test]
+        public void RC_UI02_T08_InvalidRebind_PreservesExistingOpenSessionBinding()
+        {
+            var active = new UiReadModelChannel<int>("SES-ACTIVE", () => 11);
+            var closed = new UiReadModelChannel<int>("SES-CLOSED-TARGET", () => 22);
+            closed.CloseSession();
+
+            var scope = new UiBindingScope<int>();
+            int applied = -1;
+            scope.Bind(active, v => applied = v);
+            Assert.IsTrue(scope.IsBoundToOpenSession);
+            Assert.AreEqual(11, applied);
+
+            Assert.Throws<ArgumentNullException>(() => scope.Bind(null, v => applied = v));
+            Assert.Throws<InvalidOperationException>(() => scope.Bind(closed, v => applied = v));
+
+            Assert.IsTrue(scope.IsBoundToOpenSession);
+            Assert.AreEqual("SES-ACTIVE", scope.BoundSessionId);
+            Assert.AreEqual(1, active.ActiveSubscriberCount);
+            Assert.AreEqual(11, applied);
         }
     }
 }

@@ -34,6 +34,8 @@ namespace DarkLegion.UI
 
         Action _onPrimaryCommand;
         Action _onSecondaryCommand;
+        Button _boundPrimaryButton;
+        Button _boundSecondaryButton;
 
         public Text HeaderLabel => _headerLabel;
         public Text BodyLabel => _bodyLabel;
@@ -41,7 +43,7 @@ namespace DarkLegion.UI
         public Button PrimaryButton => _primaryButton;
         public Button SecondaryButton => _secondaryButton;
 
-        /// <summary>프리팹 생성 또는 코드 조립 시 필수 uGUI 참조를 연결한다.</summary>
+        /// <summary>프리팹 생성 또는 코드 조립 시 필수 uGUI 참조를 연결한다. 버튼 참조가 바뀌면 기존 리스너를 먼저 정리한다.</summary>
         public void ConfigureReferences(
             Text headerLabel,
             Text bodyLabel,
@@ -51,6 +53,9 @@ namespace DarkLegion.UI
             Button secondaryButton,
             Text secondaryButtonLabel)
         {
+            if (!ReferenceEquals(_primaryButton, primaryButton) || !ReferenceEquals(_secondaryButton, secondaryButton))
+                ClearCommandListeners();
+
             _headerLabel = headerLabel;
             _bodyLabel = bodyLabel;
             _noticeLabel = noticeLabel;
@@ -60,7 +65,7 @@ namespace DarkLegion.UI
             _secondaryButtonLabel = secondaryButtonLabel;
         }
 
-        /// <summary>승인된 명령 경계 콜백을 등록한다. 기존 리스너를 먼저 제거해 중복 콜백을 차단한다.</summary>
+        /// <summary>승인된 명령 경계 콜백을 등록한다. 자신이 등록한 기존 리스너만 먼저 제거해 중복 콜백을 차단한다.</summary>
         public void BindCommands(Action onPrimaryCommand, Action onSecondaryCommand = null)
         {
             ClearCommandListeners();
@@ -68,9 +73,15 @@ namespace DarkLegion.UI
             _onSecondaryCommand = onSecondaryCommand;
 
             if (_primaryButton != null && _onPrimaryCommand != null)
+            {
                 _primaryButton.onClick.AddListener(InvokePrimaryCommand);
+                _boundPrimaryButton = _primaryButton;
+            }
             if (_secondaryButton != null && _onSecondaryCommand != null)
+            {
                 _secondaryButton.onClick.AddListener(InvokeSecondaryCommand);
+                _boundSecondaryButton = _secondaryButton;
+            }
         }
 
         protected override void OnApplyAuthoritativeSnapshot(SharedScreenDisplayModel snapshot)
@@ -105,19 +116,27 @@ namespace DarkLegion.UI
         {
             _onPrimaryCommand = null;
             _onSecondaryCommand = null;
-            if (_primaryButton != null) _primaryButton.onClick.RemoveAllListeners();
-            if (_secondaryButton != null) _secondaryButton.onClick.RemoveAllListeners();
+            if (_boundPrimaryButton != null)
+            {
+                _boundPrimaryButton.onClick.RemoveListener(InvokePrimaryCommand);
+                _boundPrimaryButton = null;
+            }
+            if (_boundSecondaryButton != null)
+            {
+                _boundSecondaryButton.onClick.RemoveListener(InvokeSecondaryCommand);
+                _boundSecondaryButton = null;
+            }
         }
 
         void InvokePrimaryCommand()
         {
-            if (!IsBound) return;
+            if (!IsBoundToOpenSession) return;
             _onPrimaryCommand?.Invoke();
         }
 
         void InvokeSecondaryCommand()
         {
-            if (!IsBound) return;
+            if (!IsBoundToOpenSession) return;
             _onSecondaryCommand?.Invoke();
         }
     }

@@ -95,6 +95,7 @@ namespace DarkLegion.Core
         Action<TSnapshot> _boundHandler;
 
         public bool IsBound => _source != null;
+        public bool IsBoundToOpenSession => _source != null && !_source.IsClosed;
         public string BoundSessionId { get; private set; }
         public long LastAppliedRevision { get; private set; }
         public TSnapshot CurrentSnapshot { get; private set; }

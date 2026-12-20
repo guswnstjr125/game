@@ -13,14 +13,22 @@ namespace DarkLegion.UI
         readonly UiBindingScope<TSnapshot> _scope = new UiBindingScope<TSnapshot>();
 
         public bool IsBound => _scope.IsBound;
+        public bool IsBoundToOpenSession => _scope.IsBoundToOpenSession;
         public string BoundSessionId => _scope.BoundSessionId;
         public long LastAppliedRevision => _scope.LastAppliedRevision;
         public int ReceivedNotificationCount => _scope.ReceivedNotificationCount;
         public TSnapshot CurrentSnapshot => _scope.CurrentSnapshot;
 
-        /// <summary>Core 읽기 모델 소스에 바인딩한다. 기존 바인딩이 있으면 먼저 정리한다.</summary>
+        /// <summary>Core 읽기 모델 소스에 바인딩한다. 유효성 검사 후 기존 바인딩이 있으면 화면·명령까지 먼저 정리한다.</summary>
         public void Bind(IUiReadModelSource<TSnapshot> source)
         {
+            if (source == null) throw new ArgumentNullException(nameof(source));
+            if (source.IsClosed)
+                throw new InvalidOperationException($"Cannot bind to closed UI session '{source.SessionId}'.");
+
+            if (_scope.IsBound)
+                Unbind();
+
             _scope.Bind(source, OnApplyAuthoritativeSnapshot);
         }
 
