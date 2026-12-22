@@ -81,7 +81,7 @@
     "external-dependencies.json": "b1bd9458f368961c24c10e6739431a58d7d8ca8dd09e5bc7b627540813a72989",
     "rp-traceability.json": "0234f9dc599a6c9c1b72c9cd990c0c1ab9d11a4188ab046088202474a400d0f2",
     "historical-test-mapping.json": "d922755d0429a3aebb6d7e23b421a93c2c851e5ce32ad2980e49e29e7c90a3d2",
-    "rc-mapping.json": "d127d3bfe342b15715d8465b4baebd30b7c2284861e0b3e8d9cacbeb7fa75123",
+    "rc-mapping.json": "d4fa641ec53b3effbf616017ebfa92ec59ea9b70a9518c8dbb34c5575c40617b",
     "duplicate-responsibility.json": "d3c8fe93aeaf8d0953cf2dba7bbb97f270df6c4946d94fdfec601eeb19b9834a",
     "operating-rules.json": "8c065d6ca03b0ca27f3f5f1b7c6f3f2dc6acbe80a858ffbffcd67e31d435ee0d",
     "pending-ready-checks.json": "4166535436b9029ceff1aa8e0b32f4d0f0bf590a90b97d8424c0bf1b274b3a8d",
@@ -321,7 +321,9 @@
     "RC-UI02",
     "RC-UI03",
     "RC-UI04",
-    "RC-UI05"
+    "RC-UI05",
+    "RC-UI06",
+    "RC-UI07"
   ],
   "completed_products": {
     "IMP-001": "MS-01",

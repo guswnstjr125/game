@@ -69,7 +69,7 @@ Cloud 구현과 Windows 검증을 나누는 작업은 다음 조건을 지킨다
 - 동일 작업을 여러 AI에게 중복 구현하도록 하는 운영 방식은 허용하지 않는다.
 - Windows 검증 담당 AI는 해당 시점에 선정한다.
 
-G-3의 나머지 조건인 한글 폰트와 라이선스는 정해지지 않았다. IMP-050C(#235) 착수 전에 결정한다([IP-08](IP-08-approval-history.md) 재편 근거 설계 §18.2). 따라서 위 기록은 G-3 전체 완료가 아니다.
+G-3의 나머지 조건인 한글 폰트와 라이선스는 Noto Sans KR 정적 Regular·Bold(2.004, OFL 1.1)로 정했다([선정 승인](https://github.com/guswnstjr125/game/issues/147#issuecomment-7509548582), [반입 승인](https://github.com/guswnstjr125/game/issues/235#issuecomment-7971851410)). 선정이 적용 완료를 뜻하지는 않는다. TMP 적용과 실제 Unity 검증은 IMP-050C(#235)에서 하며 위 검증 의무는 그대로다.
 
 ## 메타데이터 관리 META-01~09
 
