@@ -40,6 +40,37 @@
 | RDY-13 | PM Ready 적격 판정 |
 | RDY-14 | 사용자 Ready 전환 승인 |
 
+**G-3 실행 범위 (REVISION-DOCS-01, 2026-12-22, 사용자 승인 D-03)**
+
+RDY-11(개발 환경 및 검증 가능 여부)은 아래 실행 범위로 판단한다.
+
+| 구분 | 승인 실행 범위 |
+| --- | --- |
+| 공식 문서 개정 | Claude Code Cloud |
+| 제품 코드 구현 | Claude Code Cloud |
+| Core 검증 | GitHub Actions 필수 CI 및 해당 작업 계약 |
+| Design 검증 | GitHub Actions 필수 CI 및 해당 작업 계약 |
+| Unity 버전 | 6000.3.29f1 |
+| Unity EditMode | Windows 로컬 개발 환경 |
+| Unity PlayMode | Windows 로컬 개발 환경 |
+| Unity GUI | Windows 로컬 개발 환경 |
+| Windows Player 빌드 | 해당 작업의 필수 계약에 따라 Windows 환경 |
+| 실제 실플레이 | 해당 작업의 필수 계약에 따라 Windows 환경 |
+| 최종 검수 | ChatGPT PM |
+| 최종 승인 | 사용자 |
+
+Cloud 구현과 Windows 검증을 나누는 작업은 다음 조건을 지킨다.
+
+- 동일 작업 및 동일 승인 범위로 진행한다.
+- 검증 대상 Commit·Tree를 식별한다.
+- 실제 Unity 검증 결과를 확보한다. GUI 검증이 필수이면 실제 GUI 증거를 확보한다.
+- 검증 이후 변경이 생기면 영향 범위를 다시 확인한다.
+- 필수 검증이 끝나지 않은 상태에서 완료 또는 병합 적격으로 판정하지 않는다. 필수 Unity 검증을 생략하거나 Core·Design CI로 대체하지 않는다.
+- 동일 작업을 여러 AI에게 중복 구현하도록 하는 운영 방식은 허용하지 않는다.
+- Windows 검증 담당 AI는 해당 시점에 선정한다.
+
+G-3의 나머지 조건인 한글 폰트와 라이선스는 정해지지 않았다. IMP-050C(#235) 착수 전에 결정한다([IP-08](IP-08-approval-history.md) 재편 근거 설계 §18.2). 따라서 위 기록은 G-3 전체 완료가 아니다.
+
 ## 메타데이터 관리 META-01~09
 
 | ID | 기준 |

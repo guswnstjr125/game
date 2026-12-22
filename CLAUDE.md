@@ -16,7 +16,7 @@
 
 ## 충돌할 때
 
-- 저장소 규칙이 이긴다: `.claude/skills/game-design/SKILL.md`, `docs/design/01_MVP_설계_동결_선언.md` §4·§7.
-- 결정은 `01` §7의 D 번호로만 기록한다. `domain-modeling`의 ADR·GLOSSARY 파일을 따로 만들지 않는다 (결정 로그가 둘이 되면 어긋난다).
-- PR 본문에는 `pr` 스킬 형식과 함께 game-design 스킬 §6의 필수 항목(검사 출력 전체, D 번호와 결정 주체·근거)을 넣는다.
+- 저장소 규칙이 이긴다: `.claude/skills/game-design/SKILL.md`. 제품 규칙은 RP·RD 공식 문서가 이긴다. 결정은 해당 RP/RD의 결정 표와 개정 이력에 적고 근거 Issue·PR을 잇는다. `docs/design/01` §7의 D 기록은 역사로 보존하며 새 번호를 더하지 않는다.
+- `domain-modeling`의 ADR·GLOSSARY 파일을 따로 만들지 않는다 (결정 로그가 둘이 되면 어긋난다).
+- PR 본문에는 `pr` 스킬 형식과 함께 game-design 스킬 §6의 필수 항목(검사 출력 전체, RP/RD 결정 위치와 결정 주체·근거)을 넣는다.
 - 작성자는 병합하지 않는다 (사용자가 명시적으로 지시한 경우만 예외).
