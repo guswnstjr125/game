@@ -174,7 +174,7 @@ namespace DarkLegion.Tests.PlayMode
             var ctx = Session(battle).Context;
             ctx.Player.CurrentCrystal = 6;
             foreach (int id in new[] { 901, 902 })
-                Assert.IsTrue(ctx.Player.Deck.AddToHand(ctx.Cards.Get("NEC_MON_001").CreateCard(id, false)));
+                Assert.IsTrue(ctx.Player.Deck.AddToHand(ctx.Cards.Get("RD15_C_NEC_NM01").CreateCard(id, false)));
             battle.GetType().GetMethod("Refresh", Hidden).Invoke(battle, null);
             var hand = Session(battle).Capture().Hand;
             return new[] { Array.FindIndex(hand, c => c.InstanceId == 901), Array.FindIndex(hand, c => c.InstanceId == 902) };
@@ -264,6 +264,7 @@ namespace DarkLegion.Tests.PlayMode
             Assert.AreEqual(1, model.ActiveSubscriberCount);
             yield return Tap(Key.Space);
             Assert.AreEqual(2, Session(battle).Context.Turn);
+            yield return null; // 턴 종료를 처리한 프레임의 나머지 입력은 버려진다 (RD-02 §5).
             yield return Press("PauseGame");
             yield return Press("PauseToTitle");
             Assert.IsTrue(model.IsClosed);
