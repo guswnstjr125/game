@@ -1,0 +1,320 @@
+using System;
+using System.Collections;
+using System.Linq;
+using System.Reflection;
+using DarkLegion.Core;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+
+namespace DarkLegion.Tests.PlayMode
+{
+    /// <summary>
+    /// IMP-050B (#234): 실제 화면·키보드·버튼이 같은 입력 게이트를 지나는지 본다 (RC-UI03~05).
+    /// 타이틀 → 새 게임 → F1-N1 전투의 제품 경로를 그대로 쓴다.
+    /// </summary>
+    [Category("IMP_050B")]
+    public sealed class Imp050bInputGatingPlayModeTests
+    {
+        const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Instance;
+
+        GameObject _root;
+        Component _view;
+        string _saveDirectory;
+        Keyboard _keyboard;
+        bool _addedKeyboard;
+        InputSettings.EditorInputBehaviorInPlayMode _editorInput;
+        InputSettings.BackgroundBehavior _background;
+
+        [UnitySetUp]
+        public IEnumerator SetUp()
+        {
+            _editorInput = InputSystem.settings.editorInputBehaviorInPlayMode;
+            _background = InputSystem.settings.backgroundBehavior;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            _addedKeyboard = Keyboard.current == null;
+            _keyboard = Keyboard.current ?? InputSystem.AddDevice<Keyboard>();
+
+            _saveDirectory = System.IO.Path.Combine(Application.temporaryCachePath, Guid.NewGuid().ToString("N"));
+            // 안내 전투의 잠금이 섞이지 않게 안내를 마친 프로필로 시작한다.
+            var meta = MetaSaveDTO.New();
+            meta.TutorialDone = true;
+            Assert.IsTrue(new SaveFileStore(_saveDirectory).SaveMeta(meta));
+            var type = Type.GetType("DarkLegion.UI.RunMapView, Assembly-CSharp");
+            Assert.NotNull(type);
+            _root = new GameObject("RunMap");
+            _view = _root.AddComponent(type);
+            type.GetProperty("SaveDirectory").SetValue(_view, _saveDirectory);
+            yield return null;
+            yield return null;
+            yield return Press("NewGame");
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            foreach (var name in new[] { "BattleScreen", "MapCanvas", "BattleCanvas", "BattleInspectCanvas", "EventSystem" })
+            {
+                var go = GameObject.Find(name);
+                if (go != null) UnityEngine.Object.DestroyImmediate(go);
+            }
+            if (_root != null) UnityEngine.Object.DestroyImmediate(_root);
+            if (System.IO.Directory.Exists(_saveDirectory)) System.IO.Directory.Delete(_saveDirectory, true);
+            if (_addedKeyboard) InputSystem.RemoveDevice(_keyboard);
+            InputSystem.settings.editorInputBehaviorInPlayMode = _editorInput;
+            InputSystem.settings.backgroundBehavior = _background;
+        }
+
+        static Button[] Buttons => UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None);
+        static Button Named(string name) => Buttons.FirstOrDefault(b => b.name == name);
+        static Button Labeled(string text) => Buttons.FirstOrDefault(b => b.GetComponentInChildren<Text>().text == text);
+        static Button Node(string id) => Buttons.FirstOrDefault(b => b.GetComponentInChildren<Text>().text.StartsWith(id));
+
+        static T Field<T>(object target, string name) => (T)target.GetType().GetField(name, Hidden).GetValue(target);
+
+        IEnumerator Press(string name)
+        {
+            var button = Named(name);
+            Assert.NotNull(button, name + " 버튼이 없습니다");
+            button.onClick.Invoke();
+            yield return null;
+            yield return null;
+        }
+
+        /// <summary>키를 한 프레임 누른다. 돌아오는 시점은 그 키를 화면이 처리한 바로 그 프레임이다.</summary>
+        IEnumerator Tap(Key key)
+        {
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(key));
+            yield return null;
+            Assert.IsTrue(_keyboard[key].wasPressedThisFrame, key + " 입력이 화면까지 전달되지 않았습니다");
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+        }
+
+        IEnumerator EnterBattle()
+        {
+            Node("F1-N1").onClick.Invoke();
+            yield return null;
+            yield return null;
+            Assert.NotNull(Battle());
+        }
+
+        static Component Battle()
+        {
+            var go = GameObject.Find("BattleScreen");
+            return go == null ? null : go.GetComponent(Type.GetType("DarkLegion.UI.BattleScreenView, Assembly-CSharp"));
+        }
+
+        static BattleScreenSession Session(Component battle) => Field<BattleScreenSession>(battle, "_session");
+        UiInputGate Gate => Field<UiInputGate>(_view, "_gate");
+        static bool InspectOpen => GameObject.Find("BattleInspectCanvas") != null;
+
+        static string Print(Component battle)
+        {
+            var session = Session(battle);
+            var c = session.Context;
+            return string.Join("|", new[]
+            {
+                "HP " + c.Player.CurrentHP, "Crystal " + c.Player.CurrentCrystal, "Turn " + c.Turn, "State " + c.State,
+                "Rng " + c.Random.ConsumedCount, "Ju " + c.Events.NextJuSequence,
+                "Hand " + string.Join(",", c.Player.Deck.Hand.Select(card => card.InstanceId.ToString()).ToArray()),
+                "Allies " + string.Join(",", c.Allies.Select(a => a.UnitId + "@" + c.Field.PositionOf(a) + ":" + a.Command).ToArray()),
+                "Selected " + Field<int>(battle, "_selectedCard"), "Modal " + Field<bool>(battle, "_modal")
+            });
+        }
+
+        static void ClickTop(Vector2 point, PointerEventData.InputButton button)
+        {
+            var data = new PointerEventData(EventSystem.current) { position = point, button = button };
+            var hits = new System.Collections.Generic.List<RaycastResult>();
+            EventSystem.current.RaycastAll(data, hits);
+            Assert.IsNotEmpty(hits);
+            data.pointerCurrentRaycast = hits[0];
+            ExecuteEvents.ExecuteHierarchy(hits[0].gameObject, data, ExecuteEvents.pointerClickHandler);
+        }
+
+        static Vector2 Center(Component target) =>
+            RectTransformUtility.WorldToScreenPoint(null, ((RectTransform)target.transform).position);
+
+        static int SelectableMonster(Component battle) =>
+            Array.FindIndex(Session(battle).Capture().Hand, c => c.Playable && c.Type == CardType.Monster);
+
+        [UnityTest]
+        public IEnumerator F01_F02_SpaceAndButtonInSameFrame_EndTurnOnce()
+        {
+            yield return EnterBattle();
+            var battle = Battle();
+            var end = Field<Button>(battle, "_endTurn");
+            yield return Tap(Key.Space);
+            Assert.AreEqual(2, Session(battle).Context.Turn, "Space로 턴 종료");
+            end.onClick.Invoke();
+            end.onClick.Invoke();
+            Assert.AreEqual(2, Session(battle).Context.Turn, "같은 프레임의 버튼은 버린다");
+            yield return null;
+            yield return null;
+            Assert.AreEqual(2, Session(battle).Context.Turn, "버린 입력이 나중에 실행되지 않는다");
+            end.onClick.Invoke();
+            Assert.AreEqual(3, Session(battle).Context.Turn, "다음 프레임에는 다시 받는다");
+        }
+
+        [UnityTest]
+        public IEnumerator F07_CardSelected_BlocksSpaceAndEndTurn_EscCancelsWithoutChange()
+        {
+            yield return EnterBattle();
+            var battle = Battle();
+            string before = Print(battle);
+            int index = SelectableMonster(battle);
+            Assert.GreaterOrEqual(index, 0);
+            ClickTop(Center(Field<RectTransform>(battle, "_handRow").GetChild(index)), PointerEventData.InputButton.Left);
+            yield return null;
+            Assert.AreNotEqual(-1, Field<int>(battle, "_selectedCard"));
+            StringAssert.Contains("[선택 필요]", Field<Text>(battle, "_top").text);
+            yield return Tap(Key.Space);
+            Field<Button>(battle, "_endTurn").onClick.Invoke();
+            Assert.AreEqual(1, Session(battle).Context.Turn);
+            yield return null;
+            yield return Tap(Key.Escape);
+            Assert.AreEqual(before, Print(battle), "취소는 상태를 바꾸지 않는다");
+            Assert.IsNull(Named("ResumeGame"), "선택 취소 Esc는 일시정지까지 이어지지 않는다");
+        }
+
+        [UnityTest]
+        public IEnumerator F08_F09_Paused_OpensPilesAndDetails_WithoutChangingBattle()
+        {
+            yield return EnterBattle();
+            var battle = Battle();
+            yield return Press("PauseGame");
+            string before = Print(battle);
+
+            // D 키
+            yield return Tap(Key.D);
+            Assert.IsTrue(InspectOpen, "일시정지 중 D로 덱을 본다");
+            yield return null;
+            // Esc는 조회 창만 닫고 일시정지는 유지한다
+            yield return Tap(Key.Escape);
+            yield return null;
+            Assert.IsFalse(InspectOpen);
+            Assert.NotNull(Named("ResumeGame"));
+
+            // 덱·버림·소멸 버튼 (차단막 위로 실제 클릭 위치를 누른다)
+            foreach (var label in new[] { "덱", "버림", "소멸" })
+            {
+                ClickTop(Center(Labeled(label)), PointerEventData.InputButton.Left);
+                Assert.IsTrue(InspectOpen, label);
+                yield return null;
+                ClickTop(Center(Named("CloseInspect")), PointerEventData.InputButton.Left);
+                Assert.IsFalse(InspectOpen, label + " 닫기");
+                yield return null;
+            }
+
+            // 손패·적 상세 (우클릭). 왼쪽 클릭은 선택하지 않는다
+            var card = Field<RectTransform>(battle, "_handRow").GetChild(0);
+            ClickTop(Center(card), PointerEventData.InputButton.Left);
+            Assert.IsFalse(InspectOpen);
+            ClickTop(Center(card), PointerEventData.InputButton.Right);
+            Assert.IsTrue(InspectOpen, "카드 상세");
+            yield return null;
+            ClickTop(Center(Named("CloseInspect")), PointerEventData.InputButton.Left);
+
+            // 진행 입력은 모두 막힌다
+            yield return Tap(Key.Space);
+            yield return null;
+            yield return Tap(Key.Digit1);
+            yield return null;
+            Assert.AreEqual(before, Print(battle), "조회와 막힌 입력은 전투를 바꾸지 않는다");
+            Assert.IsTrue(Session(battle).Paused);
+
+            yield return Press("ResumeGame");
+            Assert.IsFalse(InspectOpen);
+            Assert.AreEqual(before, Print(battle), "일시정지 전후 상태가 같다");
+        }
+
+        [UnityTest]
+        public IEnumerator F04_F05_F06_LeavingBattle_InvalidatesOldCallbacks_ReentryRunsOnce()
+        {
+            yield return EnterBattle();
+            var oldBattle = Battle();
+            var oldSession = Session(oldBattle);
+            var oldEnd = Field<Button>(oldBattle, "_endTurn").onClick;
+            yield return Press("PauseGame");
+            yield return Press("PauseToTitle");
+            Assert.IsTrue(oldSession.IsClosed);
+            oldEnd.Invoke();
+            Assert.AreEqual(1, oldSession.Context.Turn, "떠난 전투는 진행되지 않는다");
+
+            yield return Press("ContinueGame");
+            var battle = Battle();
+            Assert.AreNotSame(oldSession, Session(battle));
+            oldEnd.Invoke();
+            Assert.AreEqual(1, Session(battle).Context.Turn, "이전 화면의 콜백이 새 전투를 진행하지 않는다");
+            yield return Tap(Key.Space);
+            Assert.AreEqual(2, Session(battle).Context.Turn, "다시 들어온 뒤 입력 한 번은 한 번만 실행된다");
+            Assert.AreEqual(1, oldSession.Context.Turn);
+        }
+
+        [UnityTest]
+        public IEnumerator F10_F11_AutoAttackFlag_BlocksInput_StopButtonRequestsOnce()
+        {
+            yield return EnterBattle();
+            var battle = Battle();
+            Assert.IsNull(Named("StopAutoAttack"));
+            Assert.IsTrue(Gate.BeginAutoAttack(Gate.Owner));
+            yield return null;
+            string before = Print(battle);
+            StringAssert.Contains("[처리 중]", Field<Text>(battle, "_top").text);
+            yield return Tap(Key.Space);
+            yield return null;
+            Assert.AreEqual(before, Print(battle));
+            Named("StopAutoAttack").onClick.Invoke();
+            Assert.IsTrue(Gate.AutoAttackStopRequested);
+            Assert.AreEqual(before, Print(battle), "중지 요청은 전투 상태를 바꾸지 않는다");
+            Gate.EndAutoAttack(Gate.Owner);
+            yield return null;
+            Assert.IsNull(Named("StopAutoAttack"));
+            yield return Tap(Key.Space);
+            Assert.AreEqual(2, Session(battle).Context.Turn);
+        }
+
+        [UnityTest]
+        public IEnumerator F12_Presentation_LocksUntilSync()
+        {
+            yield return EnterBattle();
+            var battle = Battle();
+            long play = Gate.BeginPresentation(Gate.Owner);
+            yield return Tap(Key.Space);
+            yield return null;
+            Assert.AreEqual(1, Session(battle).Context.Turn);
+            Assert.IsTrue(Gate.EndPresentation(play, null));
+            yield return Tap(Key.Space);
+            Assert.AreEqual(2, Session(battle).Context.Turn);
+        }
+
+        [UnityTest]
+        public IEnumerator F13_SaveError_BlocksMap_RetryRunsOnceAndReopens()
+        {
+            int tries = 0;
+            Action failing = () => { if (++tries < 3) throw new InvalidOperationException("시험용 저장 실패"); };
+            _view.GetType().GetMethod("Attempt", Hidden).Invoke(_view, new object[] { failing });
+            Assert.AreEqual(UiInputState.SaveFailed, Gate.State);
+            Node("F1-N1").onClick.Invoke();
+            yield return null;
+            Assert.IsNull(Battle(), "오류 창이 떠 있으면 진행하지 않는다");
+
+            var retry = Labeled("다시 시도");
+            retry.onClick.Invoke();
+            retry.onClick.Invoke();
+            Assert.AreEqual(2, tries, "한 프레임에 재시도는 한 번");
+            Assert.AreEqual(UiInputState.SaveFailed, Gate.State, "재시도가 실패하면 잠금 유지");
+            yield return null;
+            retry.onClick.Invoke();
+            Assert.AreEqual(3, tries);
+            Assert.AreEqual(UiInputState.Ready, Gate.State);
+            yield return null;
+            yield return EnterBattle();
+        }
+    }
+}

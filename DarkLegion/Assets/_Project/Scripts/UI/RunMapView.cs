@@ -109,14 +109,60 @@ namespace DarkLegion.UI
         RectTransform _conRoot;
         int _conSelected = -1;
         CardPickView _mapPick;
+
+        // 모든 화면이 함께 쓰는 입력 게이트 (IMP-050B, RC-UI03~05). 화면이 바뀔 때마다 소유권을 새로 받는다.
+        readonly UiInputGate _gate = new UiInputGate(() => Time.frameCount);
+        bool _pauseDeferred;
         readonly System.Collections.Generic.Dictionary<string, string> _texts = new System.Collections.Generic.Dictionary<string, string>();
 
         bool InputBlocked() => _pauseRoot.gameObject.activeSelf || _settingsRoot.gameObject.activeSelf ||
             _forfeitRoot.gameObject.activeSelf || _errorRoot.gameObject.activeSelf || _pauseFrame == Time.frameCount ||
             _shrineRoot.gameObject.activeSelf || _mapPick != null;
 
+        UiInputOwner TakeScreen(string screen, UiInputState resting = UiInputState.Ready) =>
+            _gate.Take(screen, () => _errorRoot.gameObject.activeSelf ? UiInputState.SaveFailed : resting);
+
+        /// <summary>
+        /// 맵·방·보상·타이틀의 진행 명령이 지나는 유일한 길. 프레임당 1건, 처리 중 1건만 받고 이전 화면의 요청은 버린다.
+        /// 저장 실패는 <see cref="Attempt"/>가 오류 창으로 알린다. 그 밖의 예외는 마지막 저장으로 되돌아가는 재시도만 남긴다.
+        /// </summary>
+        void Command(UiInputOwner owner, UiInputState work, Action action,
+            UiInputRequest request = UiInputRequest.Progress, bool conditionMet = false)
+        {
+            try
+            {
+                _gate.Submit(owner, request, work, () => { action(); return true; }, conditionMet);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex, this);
+                ShowError(ReloadScreen, ex);
+            }
+        }
+
+        /// <summary>명령을 다시 실행하지 않고 마지막 저장에서 화면을 다시 연다 (RD-02 §7).</summary>
+        void ReloadScreen()
+        {
+            CloseMapPick();
+            _shrineRoot.gameObject.SetActive(false);
+            _pauseRoot.gameObject.SetActive(false);
+            _forfeitRoot.gameObject.SetActive(false);
+            CloseBattle();
+            CloseNodeScreen();
+            if (_gate.Owner.Screen != "Title")
+            {
+                Resume(_checkpoint = _store.LoadRun());
+                return;
+            }
+            _startingNew = false;
+            _replaceDialog.gameObject.SetActive(false);
+            CloseMetaGrowth();
+            ShowTitle();
+        }
+
         void Update()
         {
+            if (_pauseDeferred) OpenPause();
             if (Keyboard.current?.escapeKey.wasPressedThisFrame != true || _pauseFrame == Time.frameCount ||
                 _errorRoot == null || _errorRoot.gameObject.activeSelf) return;
             if (_mapPick != null) CloseMapPick();
@@ -127,15 +173,25 @@ namespace DarkLegion.UI
             else if (_creditsRoot.gameObject.activeSelf) CloseCredits();
             else if (_classRoot.gameObject.activeSelf) CloseClassSelect();
             else if (_forfeitRoot.gameObject.activeSelf) CancelForfeit();
-            else if (_pauseRoot.gameObject.activeSelf) ResumePlay();
+            else if (_pauseRoot.gameObject.activeSelf)
+            {
+                // 일시정지 중 연 조회 창이 있으면 그것만 닫고 일시정지는 유지한다.
+                if (_battleView == null || !_battleView.CloseInspect()) ResumePlay();
+            }
             else if (_battleGo == null && _mapRoot.gameObject.activeSelf) OpenPause();
         }
 
         void OpenPause()
         {
+            _pauseDeferred = false;
             if (_map == null || _map.Run.Outcome != RunOutcome.InProgress || InputBlocked()) return;
             if (_battleGo == null && !_mapRoot.gameObject.activeSelf) return;
             if (_battleGo != null && _checkpoint.Phase != RunSavePhase.BattleEntry) return;
+            var result = _gate.Check(_gate.Owner, UiInputRequest.Pause);
+            // 판정 중의 일시정지는 버리지 않고 정착 경계에서 연다 (RD-20 §12.1 상태 6).
+            _pauseDeferred = result == UiInputResult.Deferred;
+            if (result != UiInputResult.Accepted) return;
+            _gate.Paused = true;
             _pauseFrame = Time.frameCount;
             _pauseRoot.gameObject.SetActive(true);
             SetBattlePaused(true);
@@ -145,6 +201,7 @@ namespace DarkLegion.UI
         {
             _pauseFrame = Time.frameCount;
             _pauseRoot.gameObject.SetActive(false);
+            _gate.Paused = false;
             SetBattlePaused(false);
         }
 
@@ -297,11 +354,14 @@ namespace DarkLegion.UI
         void ConfirmMetaPurchase()
         {
             if (string.IsNullOrEmpty(_metaConfirmUnlockId)) return;
-            var result = new MetaGrowthScreenSession(_store).Purchase(_metaConfirmUnlockId);
-            _metaConfirmUnlockId = null;
-            _metaConfirmRoot.gameObject.SetActive(false);
-            _metaNotice.text = result == MetaUnlockResult.Purchased ? "언락을 저장했습니다. 다음 런부터 적용됩니다." : "언락하지 못했습니다: " + result;
-            RefreshMetaGrowth();
+            Command(_gate.Owner, UiInputState.Saving, () =>
+            {
+                var result = new MetaGrowthScreenSession(_store).Purchase(_metaConfirmUnlockId);
+                _metaConfirmUnlockId = null;
+                _metaConfirmRoot.gameObject.SetActive(false);
+                _metaNotice.text = result == MetaUnlockResult.Purchased ? "언락을 저장했습니다. 다음 런부터 적용됩니다." : "언락하지 못했습니다: " + result;
+                RefreshMetaGrowth();
+            });
         }
 
         void OpenForfeit()
@@ -319,7 +379,7 @@ namespace DarkLegion.UI
         void ConfirmForfeit()
         {
             if (!_forfeitRoot.gameObject.activeSelf || _errorRoot.gameObject.activeSelf) return;
-            Attempt(() =>
+            Command(_gate.Owner, UiInputState.Saving, () => Attempt(() =>
             {
                 var run = RunSave.Restore(_checkpoint);
                 RunFlow.Forfeit(run);
@@ -327,26 +387,27 @@ namespace DarkLegion.UI
                 _forfeitRoot.gameObject.SetActive(false);
                 CloseBattle();
                 Attempt(() => Resume(_checkpoint));
-            });
+            }), UiInputRequest.PauseMenu);
         }
 
         void ReturnToTitle()
         {
             if (!_pauseRoot.gameObject.activeSelf || _errorRoot.gameObject.activeSelf) return;
-            Attempt(() =>
+            Command(_gate.Owner, UiInputState.Saving, () => Attempt(() =>
             {
                 // 전투 도중에는 이미 확정된 진입 저장을 그대로 사용한다 (D-37).
                 if (_battleGo == null) WriteCheckpoint(RunSave.Capture(_map.Run, RunSavePhase.Map));
                 ResumePlay();
                 CloseBattle();
                 ShowTitle();
-            });
+            }), UiInputRequest.PauseMenu);
         }
 
         void CloseBattle()
         {
             if (_battleGo == null) return;
             _pauseShield.gameObject.SetActive(false);
+            _battleView.CloseSession();
             _battleView = null;
             _battleGo.SetActive(false);
             Destroy(_battleGo);
@@ -355,6 +416,7 @@ namespace DarkLegion.UI
 
         void ShowTitle()
         {
+            TakeScreen("Title");
             _title.gameObject.SetActive(true);
             _classRoot.gameObject.SetActive(false);
             _pauseButton.gameObject.SetActive(false);
@@ -375,6 +437,17 @@ namespace DarkLegion.UI
         void StartNew(bool fiveFloors)
         {
             if (!_title.gameObject.activeSelf || _startingNew) return;
+            Command(_gate.Owner, UiInputState.Transitioning, () => ChooseNew(fiveFloors));
+        }
+
+        void ContinueRun()
+        {
+            if (!_title.gameObject.activeSelf) return;
+            Command(_gate.Owner, UiInputState.Transitioning, () => Attempt(() => Resume(_checkpoint = _store.LoadRun())));
+        }
+
+        void ChooseNew(bool fiveFloors)
+        {
             _newFive = fiveFloors;
             if (!_store.HasRunSlot)
             {
@@ -405,8 +478,11 @@ namespace DarkLegion.UI
         void ConfirmReplacement()
         {
             if (_startingNew || !_replaceDialog.gameObject.activeSelf || _replaceExpected == null) return;
-            _replaceConfirm.interactable = false;
-            BeginNew(_replaceExpected);
+            Command(_gate.Owner, UiInputState.Transitioning, () =>
+            {
+                _replaceConfirm.interactable = false;
+                BeginNew(_replaceExpected);
+            });
         }
 
         /// <summary>2층 모드는 바로 시작하고, 5층 모드는 클래스 선택 화면을 거친다.</summary>
@@ -451,7 +527,7 @@ namespace DarkLegion.UI
         void PickClass(string classId)
         {
             if (!_classRoot.gameObject.activeSelf || _startingNew || _errorRoot.gameObject.activeSelf) return;
-            BeginNewRun(_classExpected, classId);
+            Command(_gate.Owner, UiInputState.Transitioning, () => BeginNewRun(_classExpected, classId));
         }
 
         void CloseClassSelect()
@@ -558,12 +634,14 @@ namespace DarkLegion.UI
         void Attempt(Action action)
         {
             try { action(); }
-            catch (Exception ex)
-            {
-                _retry = action;
-                _errorText.text = "진행 상태를 저장하거나 불러올 수 없습니다.\n" + ex.Message;
-                _errorRoot.gameObject.SetActive(true);
-            }
+            catch (Exception ex) { ShowError(action, ex); }
+        }
+
+        void ShowError(Action retry, Exception ex)
+        {
+            _retry = retry;
+            _errorText.text = "진행 상태를 저장하거나 불러올 수 없습니다.\n" + ex.Message;
+            _errorRoot.gameObject.SetActive(true);
         }
 
         RectTransform _errorRoot;
@@ -595,6 +673,7 @@ namespace DarkLegion.UI
             _font = BattleScreenView.LoadFont();
             _white = BattleScreenView.White();
             if (_canvasGo == null) Build();
+            TakeScreen("Title");
             try
             {
                 // IMP-044 FIX-01: 실제 Unity 제품 시작 시 OfficialRequired로 공식 카탈로그를 먼저 로드한다 (누락·오류 시 레거시 대체 금지).
@@ -635,6 +714,7 @@ namespace DarkLegion.UI
 
         void OnDestroy()
         {
+            if (_battleView != null) _battleView.CloseSession();
             if (_battleGo != null) Destroy(_battleGo);
             if (_nodeGo != null) Destroy(_nodeGo);
             if (_canvasGo != null) Destroy(_canvasGo);
@@ -643,6 +723,7 @@ namespace DarkLegion.UI
 
         void RefreshMap()
         {
+            var owner = TakeScreen("Map");
             _pauseButton.gameObject.SetActive(true);
             _resultRoot.gameObject.SetActive(false);
             _mapRoot.gameObject.SetActive(true);
@@ -665,7 +746,7 @@ namespace DarkLegion.UI
                 var button = box.gameObject.AddComponent<Button>();
                 button.targetGraphic = box.GetComponent<Image>();
                 var captured = node;
-                button.onClick.AddListener(() => ClickNode(captured));
+                button.onClick.AddListener(() => ClickNode(owner, captured));
             }
 
             if (snap.Outcome == RunOutcome.Victory) _hint.text = "런 승리";
@@ -746,9 +827,10 @@ namespace DarkLegion.UI
             var con = ConsumableScreen.Capture(_map.Run, _loaded);
             if (_conSelected >= con.Slots.Length || !con.Slots[_conSelected].Usable) return;
             var slot = con.Slots[_conSelected];
+            var owner = _gate.Owner;
             if (!slot.NeedsTarget)
             {
-                CommitConsumable(slot.Slot, null);
+                CommitConsumable(owner, slot.Slot, null);
                 return;
             }
             var rows = _map.Run.Deck.Select(c => new CardPickRow
@@ -760,7 +842,12 @@ namespace DarkLegion.UI
             }).OrderBy(r => r.Enabled ? 0 : 1);
             _mapPick = CardPickView.Open("제거할 저주 카드를 고르세요.", "제거", rows,
                 id => { var card = _map.Run.Deck.FirstOrDefault(c => c.InstanceId == id); return card == null ? "" : CardLine(card.CardId); },
-                id => { CloseMapPick(); CommitConsumable(slot.Slot, id); },
+                id =>
+                {
+                    if (_mapPick == null) return;
+                    CloseMapPick();
+                    CommitConsumable(owner, slot.Slot, id);
+                },
                 CloseMapPick);
         }
 
@@ -770,9 +857,9 @@ namespace DarkLegion.UI
             _mapPick = null;
         }
 
-        void CommitConsumable(int slot, int? target)
+        void CommitConsumable(UiInputOwner owner, int slot, int? target)
         {
-            Attempt(() =>
+            Command(owner, UiInputState.Saving, () => Attempt(() =>
             {
                 _checkpoint = _store.LoadRun();
                 bool ok = _store.UseConsumableAndPersist(_checkpoint, _loaded, slot, target);
@@ -784,7 +871,7 @@ namespace DarkLegion.UI
                     return;
                 }
                 Resume(_checkpoint = _store.LoadRun());
-            });
+            }));
         }
 
         string CardLine(string id)
@@ -804,6 +891,7 @@ namespace DarkLegion.UI
             _pauseButton.gameObject.SetActive(false);
             _mapRoot.gameObject.SetActive(false);
             _resultRoot.gameObject.SetActive(false);
+            var owner = TakeScreen("Shop");
             _nodeGo = new GameObject("ShopScreen");
             var view = _nodeGo.AddComponent<ShopScreenView>();
             view.NodeId = _map.Run.CurrentNodeId;
@@ -812,9 +900,9 @@ namespace DarkLegion.UI
             view.Describe = offer => offer.Kind == ShopItemKind.Card ? CardLine(offer.Id).Substring(NameOf(offer.Id).Length).Trim()
                 : _texts.TryGetValue(offer.Id, out var text) ? text : "";
             view.CardLine = CardLine;
-            view.OnBuy = slot => ShopCommit(view, () => _store.BuyShopItemAndPersist(_checkpoint, _loaded, slot), "구매할 수 없습니다.");
-            view.OnRefresh = () => ShopCommit(view, () => _store.RefreshShopAndPersist(_checkpoint, _loaded), "새로고침할 수 없습니다.");
-            view.OnRemove = id => ShopCommit(view, () =>
+            view.OnBuy = slot => ShopCommit(owner, view, () => _store.BuyShopItemAndPersist(_checkpoint, _loaded, slot), "구매할 수 없습니다.");
+            view.OnRefresh = () => ShopCommit(owner, view, () => _store.RefreshShopAndPersist(_checkpoint, _loaded), "새로고침할 수 없습니다.");
+            view.OnRemove = id => ShopCommit(owner, view, () =>
             {
                 bool ok = _store.RemoveShopCardAndPersist(_checkpoint, _loaded, id);
                 view.ClosePick();
@@ -823,20 +911,20 @@ namespace DarkLegion.UI
             view.OnLeave = () =>
             {
                 if (_nodeGo != view.gameObject || InputBlocked()) return;
-                Attempt(() =>
+                Command(owner, UiInputState.RoomProcessing, () => Attempt(() =>
                 {
                     _checkpoint = _store.LoadRun();
                     if (!_store.LeaveShopAndPersist(_checkpoint)) throw new InvalidOperationException("상점 노드 완료를 저장하지 못했습니다.");
                     Attempt(LoadAfterNode);
-                });
+                }));
             };
         }
 
         /// <summary>상점의 변경 하나를 Core 규칙과 원자 저장으로 확정하고 화면을 다시 그린다. 규칙상 안 되면 저장하지 않고 이유만 보인다.</summary>
-        void ShopCommit(ShopScreenView view, Func<bool> commit, string failure)
+        void ShopCommit(UiInputOwner owner, ShopScreenView view, Func<bool> commit, string failure)
         {
             if (_nodeGo != view.gameObject || InputBlocked()) return;
-            Attempt(() =>
+            Command(owner, UiInputState.RoomProcessing, () => Attempt(() =>
             {
                 _checkpoint = _store.LoadRun();
                 bool ok = commit();
@@ -849,7 +937,7 @@ namespace DarkLegion.UI
                 }
                 view.Notice = ok ? "" : failure;
                 view.Refresh();
-            });
+            }));
         }
 
         // ---- 융합 성소 (`37` §2.11, D-62) ----
@@ -874,20 +962,20 @@ namespace DarkLegion.UI
         void AcceptShrine()
         {
             if (!_shrineRoot.gameObject.activeSelf || _errorRoot.gameObject.activeSelf) return;
-            Attempt(() =>
+            Command(_gate.Owner, UiInputState.RoomProcessing, () => Attempt(() =>
             {
                 _checkpoint = _store.LoadRun();
                 if (!_store.VisitFusionSanctuaryAndPersist(_checkpoint))
                     throw new InvalidOperationException("융합 성소 방문을 저장하지 못했습니다.");
                 _shrineRoot.gameObject.SetActive(false);
                 Attempt(LoadAfterNode);
-            });
+            }));
         }
 
-        void ClickNode(MapNodeView node)
+        void ClickNode(UiInputOwner owner, MapNodeView node)
         {
             if (!_mapRoot.gameObject.activeInHierarchy || InputBlocked() || !node.Enterable || !_map.CanEnter(node.Floor, node.Node)) return;
-            Attempt(() =>
+            Command(owner, UiInputState.Transitioning, () => Attempt(() =>
             {
                 switch (node.Kind)
                 {
@@ -924,7 +1012,7 @@ namespace DarkLegion.UI
                         ShowBattle(_map.EnterBattle());
                         break;
                 }
-            });
+            }));
         }
 
         void OpenEvent(EventPendingDTO pending)
@@ -932,10 +1020,11 @@ namespace DarkLegion.UI
             _pauseButton.gameObject.SetActive(false);
             _mapRoot.gameObject.SetActive(false);
             var session = EventScreenSession.RestorePending(_map.Run, _loaded, pending, nameOf: NameOf);
+            var owner = TakeScreen("Event");
             _nodeGo = new GameObject("EventScreen");
             var view = _nodeGo.AddComponent<EventScreenView>();
             view.Attach(session, NameOf);
-            view.HandleInput = (name, action) =>
+            view.HandleInput = (name, action) => Command(owner, UiInputState.RoomProcessing, () =>
             {
                 if (_nodeGo != view.gameObject || _errorRoot.gameObject.activeSelf) return;
                 if (name == "Continue")
@@ -962,7 +1051,7 @@ namespace DarkLegion.UI
                         Attempt(() => Resume(_checkpoint));
                     }
                 });
-            };
+            });
         }
 
         void OpenRest(RestPendingDTO pending)
@@ -971,10 +1060,11 @@ namespace DarkLegion.UI
             _mapRoot.gameObject.SetActive(false);
             var session = pending == null ? new RestScreenSession(_map.Run, _loaded, nameOf: NameOf)
                 : RestScreenSession.RestorePending(_map.Run, _loaded, pending, nameOf: NameOf);
+            var owner = TakeScreen("Rest");
             _nodeGo = new GameObject("RestScreen");
             var view = _nodeGo.AddComponent<RestScreenView>();
             view.Attach(session, NameOf);
-            view.HandleInput = (name, action) =>
+            view.HandleInput = (name, action) => Command(owner, UiInputState.RoomProcessing, () =>
             {
                 if (_nodeGo != view.gameObject || _errorRoot.gameObject.activeSelf) return;
                 if (name == "Continue")
@@ -995,7 +1085,7 @@ namespace DarkLegion.UI
                 action();
                 if (session.Result != null)
                     Attempt(() => WriteCheckpoint(RunSave.CaptureRest(_map.Run, session.Result)));
-            };
+            });
         }
 
         void LoadAfterNode()
@@ -1015,6 +1105,9 @@ namespace DarkLegion.UI
             view.OnBattleFinished = () => Attempt(SaveBattleOutcome);
             view.OpenPause = OpenPause;
             view.InputBlocked = InputBlocked;
+            view.OverlayState = () => _errorRoot.gameObject.activeSelf ? UiInputState.SaveFailed : (UiInputState?)null;
+            view.PauseInspect = () => _pauseRoot.gameObject.activeSelf && !_errorRoot.gameObject.activeSelf;
+            view.TakeInput(_gate);
             _battleView = view;
         }
 
@@ -1093,6 +1186,7 @@ namespace DarkLegion.UI
 
         void ShowResult(BattleResultView result)
         {
+            TakeScreen("Result", result.CanConfirm ? UiInputState.Ready : UiInputState.Settled);
             _pauseButton.gameObject.SetActive(false);
             _mapRoot.gameObject.SetActive(false);
             _resultRoot.gameObject.SetActive(true);
@@ -1124,20 +1218,21 @@ namespace DarkLegion.UI
             bool confirmable = _result != null && _result.CanConfirm;
             _confirm.gameObject.SetActive(confirmable);
             if (!confirmable) return;
+            var owner = _gate.Owner;
 
             for (int i = 0; i < _result.CardChoices.Length; i++)
             {
                 int index = i;
                 bool picked = _pickCard == i;
                 var b = ChoiceButton(NameOf(_result.CardChoices[i]) + "\n" + _result.CardChoices[i], new Vector2(-340f + i * 340f, -20f), picked);
-                b.onClick.AddListener(() => { SaveChoice(_pickCard == index ? (int?)null : index, _pickRelic); });
+                b.onClick.AddListener(() => { SaveChoice(owner, _pickCard == index ? (int?)null : index, _pickRelic); });
             }
             for (int i = 0; i < _result.RelicChoices.Length; i++)
             {
                 int index = i;
                 bool picked = _pickRelic == i;
                 var b = ChoiceButton("유물 " + NameOf(_result.RelicChoices[i]), new Vector2(-340f + i * 340f, -140f), picked);
-                b.onClick.AddListener(() => { SaveChoice(_pickCard, index); });
+                b.onClick.AddListener(() => { SaveChoice(owner, _pickCard, index); });
             }
 
             bool needRelic = _result.NeedsRelicChoice && _pickRelic == null;
@@ -1156,9 +1251,9 @@ namespace DarkLegion.UI
             return button;
         }
 
-        void SaveChoice(int? card, int? relic)
+        void SaveChoice(UiInputOwner owner, int? card, int? relic)
         {
-            Attempt(() =>
+            Command(owner, UiInputState.RewardProcessing, () => Attempt(() =>
             {
                 var run = RunSave.Restore(_checkpoint);
                 var reward = RunSave.RestoreReward(_checkpoint.Reward);
@@ -1166,13 +1261,13 @@ namespace DarkLegion.UI
                 _pickCard = card;
                 _pickRelic = relic;
                 RenderChoices();
-            });
+            }));
         }
 
         void OnConfirm()
         {
-            if (_result == null || !_result.CanConfirm || !_confirm.interactable) return;
-            Attempt(() =>
+            if (!_resultRoot.gameObject.activeSelf || _result == null || !_result.CanConfirm || !_confirm.interactable) return;
+            Command(_gate.Owner, UiInputState.RewardProcessing, () => Attempt(() =>
             {
                 var run = RunSave.Restore(_checkpoint);
                 RunFlow.CompleteNode(run);
@@ -1180,11 +1275,12 @@ namespace DarkLegion.UI
                 if (!_store.ConfirmRewardAndPersist(_checkpoint, _pickCard, _pickRelic, settlement))
                     throw new InvalidOperationException("보상 확정을 저장하지 못했습니다.");
                 Attempt(() => Resume(_checkpoint = _store.LoadRun()));
-            });
+            }));
         }
 
         void ShowRunEnd()
         {
+            TakeScreen("RunEnd", UiInputState.Settled);
             _pauseButton.gameObject.SetActive(false);
             _resultRoot.gameObject.SetActive(true);
             _mapRoot.gameObject.SetActive(false);
@@ -1221,11 +1317,13 @@ namespace DarkLegion.UI
 
         void OnRestart()
         {
-            Attempt(() =>
+            if (!_resultRoot.gameObject.activeSelf) return;
+            // 정산 저장이 끝난 뒤에만 이 화면이 열리므로 [타이틀로] 조건을 만족한다 (RD-20 §12.1 상태 14).
+            Command(_gate.Owner, UiInputState.Transitioning, () => Attempt(() =>
             {
                 _store.DeleteSettledRun();
                 ShowTitle();
-            });
+            }), UiInputRequest.LeaveScreen, conditionMet: true);
         }
 
         static Color NodeColor(MapNodeView node)
@@ -1299,6 +1397,10 @@ namespace DarkLegion.UI
             shieldCanvas.sortingOrder = 69;
             _pauseShield.gameObject.AddComponent<GraphicRaycaster>();
             _pauseShield.gameObject.AddComponent<Image>().color = Color.clear;
+            _pauseShield.gameObject.AddComponent<PauseShield>().Clicked = eventData =>
+            {
+                if (_battleView != null) _battleView.InspectUnder(eventData, _pauseShield);
+            };
             _pauseShield.gameObject.SetActive(false);
             _title = Stretch(_canvasGo.transform, "Title");
             Label(_title, "다크 레기온", 44).rectTransform.anchoredPosition = new Vector2(0f, 400f);
@@ -1308,7 +1410,7 @@ namespace DarkLegion.UI
             var newTwo = ActionButton(_title, "2층 모드 새 게임", new Vector2(0f, 210f), () => StartNew(false));
             newTwo.name = "NewGame";
             newTwo.GetComponent<RectTransform>().sizeDelta = new Vector2(320f, 56f);
-            _continue = ActionButton(_title, "이어하기", new Vector2(0f, 120f), () => Attempt(() => Resume(_checkpoint = _store.LoadRun())));
+            _continue = ActionButton(_title, "이어하기", new Vector2(0f, 120f), ContinueRun);
             _continue.name = "ContinueGame";
             ActionButton(_title, "메타 성장", new Vector2(0f, 30f), OpenMetaGrowth).name = "OpenMetaGrowth";
             ActionButton(_title, "설정", new Vector2(0f, -60f), () => OpenSettings(false));
@@ -1379,11 +1481,11 @@ namespace DarkLegion.UI
             var backdrop = Box(_errorRoot, new Color(0f, 0f, 0f, 0.95f), 1920f, 1080f);
             _errorText = Label(backdrop, "", 30);
             _errorText.raycastTarget = false;
-            ActionButton(backdrop, "다시 시도", new Vector2(0f, -180f), () =>
+            ActionButton(backdrop, "다시 시도", new Vector2(0f, -180f), () => Command(_gate.Owner, UiInputState.Saving, () =>
             {
                 _errorRoot.gameObject.SetActive(false);
                 if (_retry != null) Attempt(_retry);
-            });
+            }, UiInputRequest.Retry));
             _errorRoot.gameObject.SetActive(false);
         }
 
