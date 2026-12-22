@@ -730,10 +730,80 @@ def r17_official_catalog():
 
 
 
+# RD-18 §3 "데이터" 이름 → (카탈로그 시트, kind). "floor"는 서로 다른 층 수
+RD18_COUNTS = {
+    "몬스터 카드": ("CardDef", "Monster"), "스킬 카드": ("CardDef", "Skill"),
+    "저주 카드": ("CardDef", "Curse"), "카드 합계": ("CardDef", None),
+    "아군 몬스터": ("AllyMonsterDef", None),
+    "일반 적": ("EnemyDef", "Normal"), "정예": ("EnemyDef", "Elite"),
+    "보스": ("EnemyDef", "Boss"), "적 정의 합계": ("EnemyDef", None),
+    "전투 편성": ("EncounterDef", None),
+    "일반 유물": ("RelicDef", "Normal"), "보스 유물": ("RelicDef", "Boss"),
+    "유물 합계": ("RelicDef", None),
+    "노드 버프": ("NodeBuffDef", None), "노드 버프 풀": ("PoolDef", "NodeBuff"),
+    "층": ("MapSlotTemplate", "floor"), "칸 템플릿": ("MapSlotTemplate", None),
+}
+
+
+def _official_rows(sheet):
+    """공식 카탈로그 Excel의 시트를 dict 행 목록으로 읽는다. 파일·시트가 없으면 예외(실패)."""
+    book = pathlib.Path(__file__).resolve().parents[1] / "DarkLegion" / "OfficialCatalog.xlsx"
+    wb = openpyxl.load_workbook(book, read_only=True, data_only=True)
+    try:
+        rows = list(wb[sheet].iter_rows(values_only=True))
+    finally:
+        wb.close()
+    return [dict(zip(rows[0], r)) for r in rows[1:] if r and r[0] is not None]
+
+
+def _redesign_section(prefix, heading):
+    """docs/redesign 문서에서 `## <heading>`으로 시작하는 절 본문을 읽는다."""
+    folder = pathlib.Path(__file__).resolve().parents[1] / "docs" / "redesign"
+    found = sorted(folder.glob(prefix + "*.md"))
+    if len(found) != 1:
+        raise FileNotFoundError(f"{prefix}*.md {len(found)}개")
+    m = re.search(rf"^## {re.escape(heading)}.*?$(.*?)(?=^## |\Z)", found[0].read_text(encoding="utf-8"), re.M | re.S)
+    if not m:
+        raise ValueError(f"{found[0].name}: '## {heading}' 절 없음")
+    return m.group(1)
+
+
+def o1_official_boss():
+    """RV-OPS-04 O1: 보스 HP·ATK·DEF가 RD-16 §7과 공식 카탈로그에서 같다."""
+    rd = {}
+    for floor, bid, hp, atk, dfn in re.findall(
+            r"^\| (\d) \| (RD16-B\d) \| [^|]+ \| (\d+) \| (\d+) \| (\d+) \|",
+            _redesign_section("RD-16_", "7. 보스 5종"), re.M):
+        rd[bid] = tuple(int(v) for v in (floor, hp, atk, dfn))
+    catalog = {r["id"]: (r["floor"], r["hp"], r["atk"], r["def"])
+               for r in _official_rows("EnemyDef") if r["kind"] == "Boss"}
+    check("O1 보스 목록", set(rd) == set(catalog) and len(rd) == 5, "RD-16 §7 / EnemyDef",
+          sorted(set(rd) ^ set(catalog)) or len(rd), "같은 보스 5종")
+    for bid in sorted(set(rd) & set(catalog)):
+        check("O1 보스 (층, HP, ATK, DEF)", catalog[bid] == rd[bid], bid, catalog[bid], rd[bid])
+
+
+def o2_official_counts():
+    """RV-OPS-04 O2: RD-18 §3 등록 수량과 공식 카탈로그의 행 수가 정확히 같다."""
+    table = re.findall(r"^\| ([^|]+?) \| (\d+) \|$", _redesign_section("RD-18_데이터", "3. 등록 수량"), re.M)
+    want = {name: int(n) for name, n in table}
+    check("O2 수량 표 항목", set(want) == set(RD18_COUNTS) and len(table) == len(want), "RD-18 §3",
+          sorted(set(want) ^ set(RD18_COUNTS)) or len(table), sorted(RD18_COUNTS))
+    for name in sorted(set(want) & set(RD18_COUNTS)):
+        sheet, kind = RD18_COUNTS[name]
+        rows = _official_rows(sheet)
+        if kind == "floor":
+            got = len({r["floor"] for r in rows})
+        else:
+            got = sum(1 for r in rows if kind is None or r["kind"] == kind)
+        check("O2 " + name, got == want[name], f"RD-18 §3 / {sheet}", got, want[name])
+
+
 RULES = (r1_boss, r2_sacrifice, r3_status, r4_unlock, r5_fusion, r6_cards,
          r7_text, r8_damage, r9_events, r10_exhaust, r11_monster_effects, r12_master_sync,
          r13_classify_contract, r14_ops_xlsx, r15_doc_structure,
-         r16_data_completeness, r17_official_catalog)
+         r16_data_completeness, r17_official_catalog,
+         o1_official_boss, o2_official_counts)
 
 
 def git_revision():

@@ -5,6 +5,8 @@
 
 ## 정본 (먼저 읽는다)
 
+**2026-12-22 개정:** 제품 규칙은 RP·RD 공식 문서(`docs/replan`, `docs/redesign`)가, 공식 콘텐츠 데이터는 `DarkLegion/OfficialCatalog.xlsx`가 정본이다. 결정은 해당 RP/RD의 결정 표와 개정 이력에 적고 근거 Issue·PR을 잇는다. `docs/design`과 D 번호는 역사 기록이며 새 D 번호를 더하지 않는다. 아래에서 이와 다른 문구(`docs/design` 정본, `01` §7 우선, 새 D 번호)는 적용하지 않는다.
+
 | 무엇 | 어디 |
 |---|---|
 | 설계 작업 절차 전체 (결정·값 변경·검산·검사·PR) | `.claude/skills/game-design/SKILL.md` — 설계 규칙·수치·데이터를 건드리면 항상 먼저 |
