@@ -138,6 +138,59 @@ IMP ID는 승인 계획의 고유 키다. 실제 생성 후 별도 등록 대응
 
 | ID | 작업명 | Type | Area | 초기 Priority | 초기 Size |
 | --- | --- | --- | --- | --- | --- |
+| IMP-050A | [IMP-050A] Core·Unity 바인딩 및 프리팹 | feature | ui | P1 | M |
+| IMP-050B | [IMP-050B] 입력 잠금·소유권·복구 | feature | ui | P1 | M |
+| IMP-050C | [IMP-050C] TMP·한글 폰트·문자열 적용 | feature | ui | P1 | M |
+| IMP-051 | [IMP-051] 타이틀 및 클래스 선택 | feature | ui | P1 | M |
+| IMP-052A | [IMP-052A] 전장 배치 및 슬롯 UI | feature | ui | P2 | M |
+| IMP-052B | [IMP-052B] 전투 HUD·행동 예고·상태 표시 | feature | ui | P2 | M |
+| IMP-053 | [IMP-053] 카드 프레임·손패·대상 선택 | feature | ui | P2 | M |
+| IMP-054A | [IMP-054A] NEC·HOL 특수 선택 UI | feature | ui | P2 | M |
+| IMP-054B | [IMP-054B] ELE·BEA 특수 선택 UI | feature | ui | P2 | M |
+| IMP-055 | [IMP-055] 맵 및 노드 UI | feature | ui | P2 | M |
+| IMP-056A | [IMP-056A] 보상 및 상점 UI | feature | ui | P2 | M |
+| IMP-056B | [IMP-056B] 이벤트 및 휴식 UI | feature | ui | P2 | M |
+| IMP-057A | [IMP-057A] 결과·프로필·해금·업적 UI | feature | ui | P2 | M |
+| IMP-057B | [IMP-057B] 저장·복구·정산·오류 UI | feature | ui | P2 | M |
+| IMP-059A | [IMP-059A] UI 전환·입력·재생 통합 | feature | ui | P1 | M |
+| IMP-080 | [IMP-080] 이벤트 재생·속도·스킵 | feature | ui | P1 | M |
+| IMP-092 | [IMP-092] 공식 문구 표 데이터·로더 | feature | data/ui | P1 | M |
+| IMP-093 | [IMP-093] 함정 시스템 구현·연결 | feature | battle/card/data/ui | P1 | L |
+| IMP-094 | [IMP-094] 공식 경로 통합 스모크 | test | ui/run/save | P1 | M |
+| IMP-095 | [IMP-095] 레거시 제거 1단계(MS-07) | refactor | run/battle/ui/save | P1 | L |
+
+## MS-08 작업 목록
+
+| ID | 작업명 | Type | Area | 초기 Priority | 초기 Size |
+| --- | --- | --- | --- | --- | --- |
+| IMP-059B | [IMP-059B] 가독성·해상도·오류 통합 QA | test | ui | P1 | M |
+| IMP-060 | [IMP-060] 시뮬레이터 기반 및 공통 정책 | feature | sim/core | P2 | M |
+| IMP-061A | [IMP-061A] BOT-TEMPO 정책 | feature | sim/core | P2 | M |
+| IMP-061B | [IMP-061B] BOT-SURVIVE 정책 | feature | sim/core | P2 | M |
+| IMP-061C | [IMP-061C] BOT-SYNERGY 정책 | feature | sim/core | P2 | M |
+| IMP-062 | [IMP-062] 전체 런 실행 정책 | feature | sim/core | P2 | M |
+| IMP-063 | [IMP-063] 통계·재현성·결과 보고 | feature | sim/core | P2 | M |
+| IMP-064 | [IMP-064] 공식 밸런스 평가 | test | sim/core | P1 | L |
+| IMP-081 | [IMP-081] DL-HBE v1 평가 엔진 | feature | sim/data | P1 | M |
+| IMP-096 | [IMP-096] 맵 구성 성립 검사 도구 | feature | run/data | P1 | S |
+| IMP-097 | [IMP-097] Core 회귀 중간 검증(MS-08) | test | core/battle/run/save/data | P1 | M |
+| IMP-098 | [IMP-098] 런 자동화 중간 검증(MS-08) | test | sim/run/core | P1 | M |
+| IMP-099 | [IMP-099] Unity 통합 중간 검증(MS-08) | test | ui/core/data | P1 | M |
+| IMP-100 | [IMP-100] 단일 경로 실플레이 검증(MS-08) | test | ui/battle/run/save | P1 | L |
+| IMP-101 | [IMP-101] 중간 Windows 빌드·실행 검증(MS-08) | test | ui/data/core/save | P1 | M |
+
+## MS-09 작업 목록
+
+| ID | 작업명 | Type | Area | 초기 Priority | 초기 Size |
+| --- | --- | --- | --- | --- | --- |
+| IMP-102 | [IMP-102] 랜덤 분기형 맵 구현 | feature | run/ui/save/data | P1 | L |
+| IMP-103 | [IMP-103] 분기 맵 자동 검증(MS-09) | test | sim/run/core | P1 | M |
+| IMP-104 | [IMP-104] 분기 맵 실플레이 검증(MS-09) | test | ui/battle/run/save | P1 | M |
+
+## MS-10 작업 목록
+
+| ID | 작업명 | Type | Area | 초기 Priority | 초기 Size |
+| --- | --- | --- | --- | --- | --- |
 | IMP-058A1 | [IMP-058A1] 픽셀 아트 제작 규격 | docs | ui | P2 | M |
 | IMP-058A2a | [IMP-058A2a] NEC 몬스터·토큰 이미지 | feature | ui | P2 | M |
 | IMP-058A2b | [IMP-058A2b] ELE 몬스터·융합 이미지 | feature | ui | P2 | M |
@@ -155,39 +208,16 @@ IMP ID는 승인 계획의 고유 키다. 실제 생성 후 별도 등록 대응
 | IMP-058A3g | [IMP-058A3g] 카드 프레임·UI 아이콘 | feature | ui | P2 | M |
 | IMP-058A4 | [IMP-058A4] 전투 배경 10종 | feature | ui | P2 | M |
 | IMP-058A5 | [IMP-058A5] 공용 픽셀 VFX | feature | ui | P2 | M |
-| IMP-058B | [IMP-058B] 사운드·배경 음악 | feature | ui | P2 | M |
-| IMP-050A | [IMP-050A] Core·Unity 바인딩 및 프리팹 | feature | ui | P1 | M |
-| IMP-050B | [IMP-050B] 입력 잠금·소유권·복구 | feature | ui | P1 | M |
-| IMP-050C | [IMP-050C] TMP·한글 폰트·문자열 적용 | feature | ui | P1 | M |
-| IMP-051 | [IMP-051] 타이틀 및 클래스 선택 | feature | ui | P1 | M |
-| IMP-052A | [IMP-052A] 전장 배치 및 슬롯 UI | feature | ui | P2 | M |
-| IMP-052B | [IMP-052B] 전투 HUD·행동 예고·상태 표시 | feature | ui | P2 | M |
-| IMP-053 | [IMP-053] 카드 프레임·손패·대상 선택 | feature | ui | P2 | M |
-| IMP-054A | [IMP-054A] NEC·HOL 특수 선택 UI | feature | ui | P2 | M |
-| IMP-054B | [IMP-054B] ELE·BEA 특수 선택 UI | feature | ui | P2 | M |
-| IMP-055 | [IMP-055] 맵 및 노드 UI | feature | ui | P2 | M |
-| IMP-056A | [IMP-056A] 보상 및 상점 UI | feature | ui | P2 | M |
-| IMP-056B | [IMP-056B] 이벤트 및 휴식 UI | feature | ui | P2 | M |
-| IMP-057A | [IMP-057A] 결과·프로필·해금·업적 UI | feature | ui | P2 | M |
-| IMP-057B | [IMP-057B] 저장·복구·정산·오류 UI | feature | ui | P2 | M |
-| IMP-059A | [IMP-059A] UI 전환·입력·재생 통합 | feature | ui | P1 | M |
-| IMP-059B | [IMP-059B] 가독성·해상도·오류 통합 QA | test | ui | P1 | M |
-| IMP-080 | [IMP-080] 이벤트 재생·속도·스킵 | feature | ui | P1 | M |
+| IMP-105 | [IMP-105] 연출 재생·속도·생략 연결 | feature | ui | P1 | M |
 
-## MS-08 작업 목록
+## MS-11 작업 목록
 
 | ID | 작업명 | Type | Area | 초기 Priority | 초기 Size |
 | --- | --- | --- | --- | --- | --- |
-| IMP-060 | [IMP-060] 시뮬레이터 기반 및 공통 정책 | feature | sim/core | P2 | M |
-| IMP-061A | [IMP-061A] BOT-TEMPO 정책 | feature | sim/core | P2 | M |
-| IMP-061B | [IMP-061B] BOT-SURVIVE 정책 | feature | sim/core | P2 | M |
-| IMP-061C | [IMP-061C] BOT-SYNERGY 정책 | feature | sim/core | P2 | M |
-| IMP-062 | [IMP-062] 전체 런 실행 정책 | feature | sim/core | P2 | M |
-| IMP-063 | [IMP-063] 통계·재현성·결과 보고 | feature | sim/core | P2 | M |
-| IMP-064 | [IMP-064] 공식 밸런스 평가 | test | sim/core | P1 | L |
-| IMP-081 | [IMP-081] DL-HBE v1 평가 엔진 | feature | sim/data | P1 | M |
+| IMP-058B | [IMP-058B] 사운드·배경 음악 | feature | ui | P2 | M |
+| IMP-106 | [IMP-106] 음향 사건 연결·동기화 | feature | ui | P1 | M |
 
-## MS-09 작업 목록
+## MS-12 작업 목록
 
 | ID | 작업명 | Type | Area | 초기 Priority | 초기 Size |
 | --- | --- | --- | --- | --- | --- |
@@ -197,10 +227,12 @@ IMP ID는 승인 계획의 고유 키다. 실제 생성 후 별도 등록 대응
 | IMP-068 | [IMP-068] 45노드 실제 플레이 QA | test | ui/battle/run/save | P1 | L |
 | IMP-069 | [IMP-069] 최종 결함 및 출시 조건 검증 | test | core/ui/data/save | P1 | M |
 | IMP-070 | [IMP-070] Windows 빌드 및 안정 버전 검증 | test | ui/data/core/save | P1 | M |
+| IMP-107 | [IMP-107] 레거시 제거 2단계(MS-12) | refactor | data/ui | P1 | M |
+| IMP-108 | [IMP-108] 최종 가독성·해상도·외부 PC 검증(MS-12) | test | ui | P1 | M |
 
 ## 별도 설계 변경 작업 DESIGN-UI-01
 
-UI-REV01~12의 변경 후보를 별도 설계로 검토한다. 제품 진척률과 Milestone에서 제외한다. 현재 동작 계약은 RD-20을 따른다.
+UI-REV01~12의 변경 후보를 별도 설계로 검토한다. 제품 진척률과 Milestone에서 제외한다. UI-REV01은 기능 배치(RD-20 §5, MS-07 IMP-052A)와 시각 표현(MS-10)으로 나눈다. 기능 배치는 RD-20 개정 승인으로 확정되며 DESIGN-UI-01을 기다리지 않는다. 상하 대치형 안은 폐기한다. DESIGN-UI-01은 시각 계약만 맡고 MS-10 앞에 끝낸다. 그림 규격은 640×360 격자 픽셀 아트(REVISION-DESIGN-01 §14.4.1)다. UI-REV04의 고해상도 픽셀 안은 채택하지 않는다.
 
 ## 작업 분할·추가·제외 변경 절차
 

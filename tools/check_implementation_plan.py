@@ -124,12 +124,14 @@ def validate(data, manifest):
                 all(x[k] for k in HEADINGS) and x["ready_check"]==x["id"] for x in items), "DATA-04 메타데이터 및 범위")
     require(Counter(x["priority"] for x in items)==counts["priority"] and Counter(x["size"] for x in items)==counts["size"], "DATA-04 초기 Priority·Size")
     require(all(ids[i]["type"]=="feature" for i in manifest["approved_features"]), "DATA-04 승인 유형")
+    completed = manifest["completed_products"]
+    require(len(completed)==counts["completed"] and all(i in products and ids[i]["milestone"]==m for i,m in completed.items()), "DATA-16 완료 작업 보존")
     csv_ids, edges = csv_edges(data["product-dependencies.csv"])
     require(len(csv_ids)==len(products) and set(csv_ids)==products and len(edges)==counts["product_dependencies"] and all(j in products for _,j in edges), "DATA-05 제품 연결")
     external = data["external-dependencies.json"]
     ext = {(r["issue_id"],r["blocker"]) for r in external["edges"]}
     require(len(ext)==len(external["edges"])==counts["external_dependencies"] and ext=={(i,"DESIGN-UI-01") for i in external["reverse_blocks"]} and all(i in products for i,_ in ext), "DATA-06 외부 연결과 역참조")
-    require(("IMP-058B","DESIGN-UI-01") not in ext and all((i,"DESIGN-UI-01") in ext for i in ("IMP-059A","IMP-059B")), "DATA-06 오디오 범위")
+    require({i for i,_ in ext}=={i for i in products if ids[i]["milestone"]=="MS-10"}, "DATA-06 MS-10 아트 작업만 외부 차단")
     require(len(edges|ext)==counts["product_dependencies"]+counts["external_dependencies"], "DATA-07 전체 연결")
     graph = TopologicalSorter({i:{j for t,j in edges|ext if t==i} for i in ids})
     require(len(tuple(graph.static_order()))==len(ids), "DATA-07 DAG 또는 누락 참조")
@@ -188,7 +190,7 @@ def main():
         manifest=json.loads((DATA/"baseline-manifest.json").read_bytes())
         data=load_data()
         validate(data,manifest)
-        print("PASS IP 문서·DATA-01~15 내부 정합성")
+        print("PASS IP 문서·DATA-01~16 내부 정합성")
         if args.approved_zip:
             original, members=project(args.approved_zip,manifest["zip_sha256"])
             require(data==original and members==manifest["members"], "공식 데이터 변환 및 원본 해시 사전과 불일치")

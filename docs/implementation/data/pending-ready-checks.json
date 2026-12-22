@@ -8,7 +8,8 @@
   ],
   "implementation_gates": [
     "SETUP-10",
-    "사용자 개발 착수 승인"
+    "사용자 개발 착수 승인",
+    "RD-20 개정 승인: IMP-052A, IMP-052B, IMP-053, IMP-054A, IMP-054B, IMP-059A, IMP-059B"
   ],
   "global_unassigned_history_count": 188,
   "rc_contracts_pending": 54,
@@ -2276,7 +2277,8 @@
         "RDY-01~14"
       ],
       "prerequisites": [
-        "IMP-050A"
+        "IMP-050A",
+        "IMP-105"
       ],
       "external_blockers": [],
       "history_refs": [],
@@ -2356,7 +2358,8 @@
         "IMP-034A",
         "IMP-038",
         "IMP-050B",
-        "IMP-050C"
+        "IMP-050C",
+        "IMP-057B"
       ],
       "external_blockers": [],
       "history_refs": [],
@@ -2381,11 +2384,10 @@
       ],
       "prerequisites": [
         "IMP-010",
-        "IMP-050A"
+        "IMP-050A",
+        "IMP-057B"
       ],
-      "external_blockers": [
-        "DESIGN-UI-01"
-      ],
+      "external_blockers": [],
       "history_refs": [],
       "rc_refs": [
         "RC-UI10",
@@ -2406,9 +2408,7 @@
         "IMP-050C",
         "IMP-052A"
       ],
-      "external_blockers": [
-        "DESIGN-UI-01"
-      ],
+      "external_blockers": [],
       "history_refs": [],
       "rc_refs": [
         "RC-UI12",
@@ -2429,9 +2429,7 @@
         "IMP-050B",
         "IMP-052B"
       ],
-      "external_blockers": [
-        "DESIGN-UI-01"
-      ],
+      "external_blockers": [],
       "history_refs": [],
       "rc_refs": [
         "RC-UI14",
@@ -2453,9 +2451,7 @@
         "IMP-024B",
         "IMP-053"
       ],
-      "external_blockers": [
-        "DESIGN-UI-01"
-      ],
+      "external_blockers": [],
       "history_refs": [],
       "rc_refs": [
         "RC-UI17",
@@ -2477,9 +2473,7 @@
         "IMP-053",
         "IMP-075"
       ],
-      "external_blockers": [
-        "DESIGN-UI-01"
-      ],
+      "external_blockers": [],
       "history_refs": [],
       "rc_refs": [
         "RC-UI19",
@@ -2498,7 +2492,8 @@
       "prerequisites": [
         "IMP-029B",
         "IMP-050B",
-        "IMP-050C"
+        "IMP-050C",
+        "IMP-057B"
       ],
       "external_blockers": [],
       "history_refs": [],
@@ -2517,7 +2512,8 @@
       ],
       "prerequisites": [
         "IMP-031",
-        "IMP-055"
+        "IMP-055",
+        "IMP-057B"
       ],
       "external_blockers": [],
       "history_refs": [],
@@ -2543,7 +2539,8 @@
       "prerequisites": [
         "IMP-032B",
         "IMP-055",
-        "IMP-076"
+        "IMP-076",
+        "IMP-057B"
       ],
       "external_blockers": [],
       "history_refs": [],
@@ -2563,7 +2560,8 @@
       ],
       "prerequisites": [
         "IMP-034B",
-        "IMP-051"
+        "IMP-051",
+        "IMP-057B"
       ],
       "external_blockers": [],
       "history_refs": [],
@@ -2614,28 +2612,12 @@
         "IMP-056B",
         "IMP-057A",
         "IMP-057B",
-        "IMP-058A2a",
-        "IMP-058A2b",
-        "IMP-058A2c",
-        "IMP-058A2d",
-        "IMP-058A2e",
-        "IMP-058A2f",
-        "IMP-058A2g",
-        "IMP-058A3a",
-        "IMP-058A3b",
-        "IMP-058A3c",
-        "IMP-058A3d",
-        "IMP-058A3e",
-        "IMP-058A3f",
-        "IMP-058A3g",
-        "IMP-058A4",
-        "IMP-058A5",
-        "IMP-058B",
-        "IMP-080"
+        "IMP-080",
+        "IMP-093",
+        "IMP-094",
+        "IMP-095"
       ],
-      "external_blockers": [
-        "DESIGN-UI-01"
-      ],
+      "external_blockers": [],
       "history_refs": [],
       "rc_refs": [
         "RC-UI29"
@@ -2654,9 +2636,7 @@
         "IMP-049B",
         "IMP-059A"
       ],
-      "external_blockers": [
-        "DESIGN-UI-01"
-      ],
+      "external_blockers": [],
       "history_refs": [],
       "rc_refs": [
         "RC-UI30",
@@ -2675,11 +2655,11 @@
       "prerequisites": [
         "IMP-050B",
         "IMP-052B",
-        "IMP-071"
+        "IMP-071",
+        "IMP-053",
+        "IMP-093"
       ],
-      "external_blockers": [
-        "DESIGN-UI-01"
-      ],
+      "external_blockers": [],
       "history_refs": [],
       "rc_refs": [
         "RC-UI32"
@@ -2803,7 +2783,8 @@
         "IMP-044",
         "IMP-062",
         "IMP-063",
-        "IMP-081"
+        "IMP-081",
+        "IMP-096"
       ],
       "external_blockers": [],
       "history_refs": [
@@ -2855,7 +2836,8 @@
       "prerequisites": [
         "IMP-035",
         "IMP-044",
-        "IMP-049B"
+        "IMP-049B",
+        "IMP-107"
       ],
       "external_blockers": [],
       "history_refs": [],
@@ -2889,8 +2871,8 @@
         "RDY-01~14"
       ],
       "prerequisites": [
-        "IMP-059B",
-        "IMP-065"
+        "IMP-065",
+        "IMP-108"
       ],
       "external_blockers": [],
       "history_refs": [],
@@ -2955,6 +2937,314 @@
       "history_refs": [],
       "rc_refs": [],
       "rc_pending_unassigned": "RC-PLAN01~04",
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-092",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-050C"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-093",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-053",
+        "IMP-092"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": true,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-094",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-054A",
+        "IMP-054B",
+        "IMP-056A",
+        "IMP-056B",
+        "IMP-057A",
+        "IMP-080"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-095",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-094"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": true,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-096",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-097",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-035",
+        "IMP-044",
+        "IMP-049B"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-098",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-062",
+        "IMP-063",
+        "IMP-097"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-099",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-059B",
+        "IMP-097"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-100",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-064",
+        "IMP-098",
+        "IMP-099"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": true,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-101",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-102",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-055",
+        "IMP-064",
+        "IMP-096"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": true,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-103",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-062",
+        "IMP-063",
+        "IMP-097",
+        "IMP-102"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-104",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-064",
+        "IMP-099",
+        "IMP-102",
+        "IMP-103"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-105",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-058A1",
+        "IMP-058A2a",
+        "IMP-058A2b",
+        "IMP-058A2c",
+        "IMP-058A2d",
+        "IMP-058A2e",
+        "IMP-058A2f",
+        "IMP-058A2g",
+        "IMP-058A3a",
+        "IMP-058A3b",
+        "IMP-058A3c",
+        "IMP-058A3d",
+        "IMP-058A3e",
+        "IMP-058A3f",
+        "IMP-058A3g",
+        "IMP-058A4",
+        "IMP-058A5"
+      ],
+      "external_blockers": [
+        "DESIGN-UI-01"
+      ],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-106",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-058B"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-107",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-095"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-108",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-049B",
+        "IMP-059A"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
       "rp_approved_links": [],
       "split_review": false,
       "status": "PENDING"
