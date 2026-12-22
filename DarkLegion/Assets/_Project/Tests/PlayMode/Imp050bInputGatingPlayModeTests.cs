@@ -238,6 +238,9 @@ namespace DarkLegion.Tests.PlayMode
             yield return null;
             Assert.AreEqual(-1, Field<int>(battle, "_selectedCard"), "상태 3: 합법 대상 확정만 받는다");
             Assert.AreEqual(ally.UnitId, Field<string>(battle, "_selectedAlly"));
+            battle.GetType().GetMethod("DropOn").Invoke(battle, new object[] { SlotPosition.Middle, true, 901, null });
+            Assert.IsFalse(Session(battle).Capture().Allies.Single(a => a.Position == SlotPosition.Middle).Occupied, "드래그도 같은 규칙이다");
+            Assert.AreEqual(ally.UnitId, Field<string>(battle, "_selectedAlly"));
             yield return Tap(Key.Escape);
             yield return null;
             Assert.IsNull(Field<string>(battle, "_selectedAlly"));

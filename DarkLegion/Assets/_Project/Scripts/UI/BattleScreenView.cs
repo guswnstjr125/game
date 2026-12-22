@@ -277,8 +277,9 @@ namespace DarkLegion.UI
         public void DropOn(SlotPosition position, bool allySlot, int cardInstance, string unitId)
         {
             if (Blocked() || _modal || _session.Context.Outcome != BattleOutcome.None) return;
-            // 드래그도 선택 → 확정과 같은 길이다 (RD-20 §7.1). 이미 고른 것이 있으면 그 확정으로 본다.
-            var request = HasSelection ? UiInputRequest.ConfirmSelection : UiInputRequest.Progress;
+            // 드래그도 선택 → 확정과 같은 길이다 (RD-20 §7.1). 고른 것을 끌면 그 확정이고, 다른 것을 끌면 새 진행 입력이라 선택 중에는 막힌다.
+            bool picked = cardInstance >= 0 ? cardInstance == _selectedCard : !string.IsNullOrEmpty(unitId) && unitId == _selectedAlly;
+            var request = picked ? UiInputRequest.ConfirmSelection : UiInputRequest.Progress;
             if (cardInstance >= 0 && allySlot)
             {
                 var card = _session.Capture().Hand.FirstOrDefault(c => c.InstanceId == cardInstance);
