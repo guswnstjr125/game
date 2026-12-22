@@ -161,6 +161,112 @@ namespace DarkLegion.Tests.PlayMode
             Assert.AreEqual(3, Session(battle).Context.Turn, "다음 프레임에는 다시 받는다");
         }
 
+        sealed class Probe : IBattleEventSink
+        {
+            readonly Action _act;
+            public Probe(Action act) { _act = act; }
+            public void OnJudgmentSettled(JudgmentEventBatch batch) => _act();
+        }
+
+        /// <summary>비용을 넉넉히 두고 손패에 소환 카드 두 장을 더한 뒤 화면을 맞춘다. 두 카드의 손패 위치를 돌려준다.</summary>
+        static int[] GiveTwoMonsters(Component battle)
+        {
+            var ctx = Session(battle).Context;
+            ctx.Player.CurrentCrystal = 6;
+            foreach (int id in new[] { 901, 902 })
+                Assert.IsTrue(ctx.Player.Deck.AddToHand(ctx.Cards.Get("NEC_MON_001").CreateCard(id, false)));
+            battle.GetType().GetMethod("Refresh", Hidden).Invoke(battle, null);
+            var hand = Session(battle).Capture().Hand;
+            return new[] { Array.FindIndex(hand, c => c.InstanceId == 901), Array.FindIndex(hand, c => c.InstanceId == 902) };
+        }
+
+        static void ClickHand(Component battle, int index) =>
+            ClickTop(Center(Field<RectTransform>(battle, "_handRow").GetChild(index)), PointerEventData.InputButton.Left);
+
+        static void ClickSlot(Component battle, SlotPosition position) =>
+            ClickTop(Center(Field<RectTransform>(battle, "_allyRow").GetChild((int)position)), PointerEventData.InputButton.Left);
+
+        [UnityTest]
+        public IEnumerator F03_InputDuringJudgment_IsDropped_AndNeverRunsLater()
+        {
+            yield return EnterBattle();
+            var battle = Battle();
+            int index = GiveTwoMonsters(battle)[0];
+            yield return null;
+            var end = Field<Button>(battle, "_endTurn").onClick;
+            var state = UiInputState.Ready;
+            int probes = 0;
+            Session(battle).Context.EventSink = new Probe(() =>
+            {
+                if (probes++ > 0) return;
+                state = Gate.State;
+                end.Invoke();
+                ClickHand(battle, index);
+            });
+            end.Invoke();
+            Assert.Greater(probes, 0, "판정 도중에 입력을 넣어야 의미가 있다");
+            Assert.AreEqual(UiInputState.Resolving, state);
+            Assert.AreEqual(2, Session(battle).Context.Turn);
+            for (int i = 0; i < 3; i++) yield return null;
+            Assert.AreEqual(2, Session(battle).Context.Turn, "판정 중 입력은 끝난 뒤에도 실행되지 않는다");
+            Assert.AreEqual(-1, Field<int>(battle, "_selectedCard"));
+        }
+
+        [UnityTest]
+        public IEnumerator F07_SelectionChange_CardStateAllows_TargetStateNeedsCancel()
+        {
+            yield return EnterBattle();
+            var battle = Battle();
+            var cards = GiveTwoMonsters(battle);
+            yield return null;
+            ClickHand(battle, cards[0]);
+            yield return null;
+            Assert.AreEqual(901, Field<int>(battle, "_selectedCard"));
+            ClickHand(battle, cards[1]);
+            yield return null;
+            Assert.AreEqual(902, Field<int>(battle, "_selectedCard"), "상태 2: 다른 손패로 바꾼다");
+            ClickSlot(battle, SlotPosition.Front);
+            yield return null;
+            var ally = Session(battle).Capture().Allies.Single(a => a.Position == SlotPosition.Front);
+            Assert.IsTrue(ally.Occupied);
+
+            ClickSlot(battle, SlotPosition.Front);
+            yield return null;
+            Assert.AreEqual(UiInputState.TargetSelecting, Gate.State);
+            int left = Array.FindIndex(Session(battle).Capture().Hand, c => c.InstanceId == 901);
+            ClickHand(battle, left);
+            yield return null;
+            Assert.AreEqual(-1, Field<int>(battle, "_selectedCard"), "상태 3: 합법 대상 확정만 받는다");
+            Assert.AreEqual(ally.UnitId, Field<string>(battle, "_selectedAlly"));
+            yield return Tap(Key.Escape);
+            yield return null;
+            Assert.IsNull(Field<string>(battle, "_selectedAlly"));
+            ClickHand(battle, left);
+            yield return null;
+            Assert.AreEqual(901, Field<int>(battle, "_selectedCard"), "취소한 뒤에는 고를 수 있다");
+        }
+
+        [UnityTest]
+        public IEnumerator V01_BattleView_BindsOnce_UnbindsWhenDisabledOrLeft()
+        {
+            yield return EnterBattle();
+            var battle = Battle();
+            var model = Session(battle).ReadModel;
+            Assert.AreEqual(1, model.ActiveSubscriberCount);
+            ((Behaviour)battle).enabled = false;
+            Assert.AreEqual(0, model.ActiveSubscriberCount);
+            Field<Button>(battle, "_endTurn").onClick.Invoke();
+            Assert.AreEqual(1, Session(battle).Context.Turn, "꺼진 화면의 버튼은 전투를 진행하지 않는다");
+            ((Behaviour)battle).enabled = true;
+            Assert.AreEqual(1, model.ActiveSubscriberCount);
+            yield return Tap(Key.Space);
+            Assert.AreEqual(2, Session(battle).Context.Turn);
+            yield return Press("PauseGame");
+            yield return Press("PauseToTitle");
+            Assert.IsTrue(model.IsClosed);
+            Assert.AreEqual(0, model.ActiveSubscriberCount);
+        }
+
         [UnityTest]
         public IEnumerator F07_CardSelected_BlocksSpaceAndEndTurn_EscCancelsWithoutChange()
         {

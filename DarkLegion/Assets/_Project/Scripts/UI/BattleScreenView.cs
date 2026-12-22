@@ -58,6 +58,8 @@ namespace DarkLegion.UI
         /// <summary>일시정지 메뉴가 맨 앞에 있어 전투 조회를 받을 수 있는지 (RD-20 §2).</summary>
         internal Func<bool> PauseInspect;
 
+        // 전투 세션과의 연결·해제는 IMP-050A 바인딩이 맡는다.
+        readonly UiBindingScope<BattleScreenSnapshot> _binding = new UiBindingScope<BattleScreenSnapshot>();
         UiInputGate _gate;
         UiInputOwner _owner;
         UiInputState _selectionState;
@@ -86,6 +88,8 @@ namespace DarkLegion.UI
             var state = _session.InputState;
             if (state != UiInputState.Ready) return state;
             if (_picking) return UiInputState.TargetSelecting;
+            // 안내 전투가 이동·공격을 막는 동안 아군 클릭은 대상을 고르는 행동 제안이 아니다.
+            if (_selectedAlly != null && _session.TutorialBlocking) return UiInputState.Ready;
             return HasSelection ? _selectionState : UiInputState.Ready;
         }
 
@@ -96,6 +100,7 @@ namespace DarkLegion.UI
         /// <summary>전투 명령을 보내는 유일한 길. 예외는 기록하고 잠금을 유지한다. 복구는 다음 <see cref="Refresh"/>가 맡는다.</summary>
         UiInputResult Submit(UiInputRequest request, Func<bool> command, bool conditionMet = false)
         {
+            if (!_binding.IsBoundToOpenSession) return UiInputResult.OwnershipExpired;
             try
             {
                 return _gate.Submit(_owner, request, UiInputState.Resolving, command, conditionMet);
@@ -146,16 +151,19 @@ namespace DarkLegion.UI
         void OnEnable()
         {
             if (_canvasGo != null) _canvasGo.SetActive(true);
+            Refresh();
         }
 
         void OnDisable()
         {
             CloseInspect();
+            _binding.Unbind();
             if (_canvasGo != null) _canvasGo.SetActive(false);
         }
 
         void OnDestroy()
         {
+            _binding.Unbind();
             if (_inspectGo != null) Destroy(_inspectGo);
             if (_canvasGo != null) Destroy(_canvasGo);
             if (_eventsGo != null) Destroy(_eventsGo);
@@ -624,7 +632,8 @@ namespace DarkLegion.UI
 
         void PickFusion(int instanceId)
         {
-            if (!Can(UiInputRequest.Select)) return;
+            // 재료 고르기는 새 선택이 아니라 이 창의 후보 선택이다 (RD-02 §5 사전 선택).
+            if (!Can(UiInputRequest.ConfirmSelection)) return;
             if (_fuseA == instanceId)
             {
                 _fuseA = _fuseB;
@@ -741,13 +750,13 @@ namespace DarkLegion.UI
         /// </summary>
         void Refresh()
         {
-            if (_session == null) return;
+            if (_session == null || _session.IsClosed) return;
             try
             {
-                Render();
+                Sync();
                 if (!_gate.Faulted || _session.Faulted) return;
                 _gate.Recover(_owner, null);
-                Render();
+                Sync();
             }
             catch (Exception ex)
             {
@@ -756,9 +765,15 @@ namespace DarkLegion.UI
             }
         }
 
-        void Render()
+        /// <summary>세션이 바뀌었으면 이전 연결을 끊고 새로 잇는다. 같은 세션이면 정착 스냅숏으로 다시 맞춘다.</summary>
+        void Sync()
         {
-            var snap = _session.Capture();
+            if (_binding.BoundSessionId != _session.ReadModel.SessionId) _binding.Bind(_session.ReadModel, Render);
+            else _binding.ReconcileWithCore();
+        }
+
+        void Render(BattleScreenSnapshot snap)
+        {
             bool open = UiInputMatrix.Decide(_gate.State, UiInputRequest.Progress) == UiInputResult.Accepted;
             _shownTip = snap.TutorialStep;
             _topText = "층 " + snap.Floor + " · 노드 " + snap.Node

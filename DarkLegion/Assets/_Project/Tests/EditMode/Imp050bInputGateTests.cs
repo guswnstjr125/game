@@ -8,7 +8,7 @@ using NUnit.Framework;
 namespace DarkLegion.Tests.EditMode
 {
     /// <summary>
-    /// IMP-050B (#234) 입력 잠금·소유권·복구. RC-UI03(14×6 표), RC-UI04(프레임당 1건·즉시 잠금), RC-UI05(세대·오류 잠금).
+    /// IMP-050B (#234) 입력 잠금·소유권·복구. RC-UI03~05는 같은 계약 전체를 함께 검증하며 번호별 구분은 미확정이다 (rc-mapping.json).
     /// 기대값은 RD-20 §12.1 표에서 손으로 옮겼다. 제품 코드의 표를 읽어 만들지 않는다.
     /// 명령이 실제로 실행된 횟수와 전투 상태를 함께 본다.
     /// </summary>
@@ -37,7 +37,7 @@ namespace DarkLegion.Tests.EditMode
         UiInputResult Run(UiInputRequest request, Action count, UiInputOwner owner = null) =>
             _gate.Submit(owner ?? _owner, request, UiInputState.Resolving, () => { count(); return true; });
 
-        // ---- F07 / RC-UI03: 14×6 ----
+        // ---- F07: 14×6 표 ----
 
         // 진행·조회·취소·전환·단축키·재시도. 허=허용 제=제한 차=차단 보=보류 조=조건부 없=해당 없음
         [TestCase(1, "허허없제허없")]
@@ -100,7 +100,7 @@ namespace DarkLegion.Tests.EditMode
             // 칸에 적힌 요청만 받는다. 조건부 칸은 조건이 없으면 거부다.
             yield return Case(UiInputState.Ready, Go, Ok, Submit, Pick, Look, Pause, Space, Digit, D, Esc);
             yield return Case(UiInputState.CardSelected, Ok, Pick, Look, Cancel, Shut, Pause, Digit, D, Esc);
-            yield return Case(UiInputState.TargetSelecting, Ok, Pick, Look, Cancel, Shut, Pause, D, Esc);
+            yield return Case(UiInputState.TargetSelecting, Ok, Look, Cancel, Shut, Pause, D, Esc);
             yield return Case(UiInputState.ChoicePending, Submit, Look, Shut, Pause, D, Esc);
             yield return Case(UiInputState.Confirmed, Look);
             yield return Case(UiInputState.Resolving, Look);
@@ -152,7 +152,7 @@ namespace DarkLegion.Tests.EditMode
         public void LockLabel_UsesOfficialWords(UiInputState state, string label) =>
             Assert.AreEqual(label, UiInputMatrix.LockLabel(state));
 
-        // ---- F01~F03 / RC-UI04 ----
+        // ---- F01~F03: 프레임당 1건·즉시 잠금 ----
 
         [Test]
         public void F01_SameFrame_OnlyFirstProgressRuns_NextFrameOpens()
@@ -223,7 +223,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(0, inner);
         }
 
-        // ---- F04~F06 / RC-UI05 ----
+        // ---- F04~F06: 이전 화면·세션·세대 ----
 
         [Test]
         public void F04_ScreenChange_RejectsPreviousOwner()
@@ -232,6 +232,8 @@ namespace DarkLegion.Tests.EditMode
             var old = _owner;
             var next = _gate.Take("B", () => UiInputState.Ready);
             Assert.Greater(next.Generation, old.Generation);
+            Assert.IsFalse(old.IsOpen, "이전 화면의 IMP-050A 세션이 닫힌다");
+            Assert.IsTrue(next.IsOpen);
             foreach (var request in TableRequests)
                 Assert.AreEqual(UiInputResult.OwnershipExpired, Run(request, () => runs++, old), request.ToString());
             Assert.AreEqual(0, runs);
@@ -286,6 +288,34 @@ namespace DarkLegion.Tests.EditMode
             foreach (var owner in owners) Run(Go, () => runs++, owner);
             Assert.AreEqual(1, runs, "이름이 같아도 이전 진입의 구독은 실행되지 않는다");
             Assert.AreEqual(4, owners.Select(o => o.Generation).Distinct().Count());
+        }
+
+        [Test]
+        public void V01_BattleSession_UsesImp050aBinding_CloseCutsSubscriptionAndUpdates()
+        {
+            var first = Battle();
+            var second = Battle();
+            Assert.AreNotEqual(first.ReadModel.SessionId, second.ReadModel.SessionId);
+            var scope = new UiBindingScope<BattleScreenSnapshot>();
+            int applied = 0;
+            BattleScreenSnapshot shown = null;
+            Action<BattleScreenSnapshot> apply = s => { applied++; shown = s; };
+            for (int i = 0; i < 3; i++) scope.Bind(first.ReadModel, apply);
+            Assert.AreEqual(1, first.ReadModel.ActiveSubscriberCount, "같은 화면을 다시 열어도 구독은 하나");
+            Assert.IsTrue(first.TryEndTurn());
+            Assert.IsTrue(scope.ReconcileWithCore());
+            Assert.AreEqual(2, shown.Turn);
+
+            scope.Bind(second.ReadModel, apply);
+            Assert.AreEqual(0, first.ReadModel.ActiveSubscriberCount);
+            Assert.AreEqual(1, shown.Turn, "새 전투의 값만 보인다");
+            second.Close();
+            Assert.IsFalse(scope.IsBoundToOpenSession);
+            Assert.AreEqual(0, second.ReadModel.ActiveSubscriberCount);
+            int before = applied;
+            Assert.IsFalse(scope.ReconcileWithCore());
+            Assert.AreEqual(before, applied, "닫힌 전투는 화면을 바꾸지 않는다");
+            Assert.Throws<InvalidOperationException>(() => scope.Bind(second.ReadModel, apply));
         }
 
         // ---- F08·F09: 일시정지 ----
@@ -494,6 +524,30 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(reentered);
             Assert.AreEqual(1, session.Context.Turn);
             Assert.AreEqual(UiInputState.Ready, session.InputState, "거부된 명령 뒤에는 다시 열린다");
+        }
+
+        [Test]
+        public void F03_RealEndTurn_InputDuringJudgment_IsDroppedByGate()
+        {
+            var session = Battle();
+            int probes = 0;
+            int ran = 0;
+            session.Context.EventSink = new Probe(() =>
+            {
+                probes++;
+                if (Run(Go, () => ran++) == UiInputResult.Accepted || session.TryEndTurn()) ran++;
+            });
+            Assert.AreEqual(UiInputResult.Accepted, _gate.Submit(_owner, Go, UiInputState.Resolving, () => session.TryEndTurn()));
+            Assert.Greater(probes, 0, "판정 도중에 입력을 넣어야 의미가 있다");
+            Assert.AreEqual(0, ran);
+            Assert.AreEqual(2, session.Context.Turn);
+        }
+
+        sealed class Probe : IBattleEventSink
+        {
+            readonly Action _act;
+            public Probe(Action act) { _act = act; }
+            public void OnJudgmentSettled(JudgmentEventBatch batch) => _act();
         }
 
         [Test]

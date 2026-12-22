@@ -237,8 +237,9 @@ namespace DarkLegion.Core
         bool _busy;
         bool _paused;
         bool _finished;
-        bool _closed;
         bool _faulted;
+        static int _serial;
+        readonly UiReadModelChannel<BattleScreenSnapshot> _readModel;
 
         public BattleContext Context { get; }
         public RunState Run => _run;
@@ -248,7 +249,11 @@ namespace DarkLegion.Core
             _run = run;
             Context = context;
             _guide = context.IsTutorial ? Guide.Shard : Guide.Off;
+            _readModel = new UiReadModelChannel<BattleScreenSnapshot>("Battle#" + System.Threading.Interlocked.Increment(ref _serial), Capture);
         }
+
+        /// <summary>화면이 바인딩하는 읽기 모델 (IMP-050A 계약). 세션의 열림·닫힘도 여기 하나로 정한다.</summary>
+        public IUiReadModelSource<BattleScreenSnapshot> ReadModel => _readModel;
 
         /// <summary>타이틀이 없을 때 1층 노드 1. 시작 덱·피의 잔·HP 80 (`18` §2, D-32).</summary>
         public static BattleScreenSession StartFirstNecBattle(GameDataLoadResult data, long seed, bool tutorialEnabled)
@@ -347,9 +352,9 @@ namespace DarkLegion.Core
         public void Resume() => _paused = false;
 
         /// <summary>화면이 이 전투를 떠났다. 닫힌 세션은 모든 명령을 거부하고 다시 열리지 않는다 (IMP-050B, RD-02 §8).</summary>
-        public bool IsClosed => _closed;
+        public bool IsClosed => _readModel.IsClosed;
 
-        public void Close() => _closed = true;
+        public void Close() => _readModel.CloseSession();
 
         /// <summary>명령 처리 중 예외가 났다. 정착을 확인할 수 없으므로 이 세션의 잠금을 풀지 않고 판정도 다시 실행하지 않는다 (RD-02 §7).</summary>
         public bool Faulted => _faulted;
@@ -359,7 +364,7 @@ namespace DarkLegion.Core
         {
             get
             {
-                if (_closed) return UiInputState.Transitioning;
+                if (IsClosed) return UiInputState.Transitioning;
                 if (_faulted) return UiInputState.Presenting;
                 bool enemy = Context.State == BattleState.EnemyPhase;
                 if (_busy) return enemy ? UiInputState.EnemyActing : UiInputState.Resolving;
@@ -381,7 +386,7 @@ namespace DarkLegion.Core
 
         public bool Allows(BattleScreenInput input)
         {
-            if (_closed) return false;
+            if (IsClosed) return false;
             if (_busy || _faulted) return input == BattleScreenInput.Inspect;
             if (_paused && input != BattleScreenInput.Inspect) return false;
             SyncEmergencyOutcome();
@@ -652,7 +657,7 @@ namespace DarkLegion.Core
         /// <summary>팁을 누른다 (`37` §3). 4 다음은 5, 5 다음은 안내 끝.</summary>
         public bool DismissTip()
         {
-            if (_closed) return false;
+            if (IsClosed) return false;
             if (_guide == Guide.TipIntent)
             {
                 _guide = Guide.TipCommand;
@@ -672,7 +677,7 @@ namespace DarkLegion.Core
         public void AdvanceTipClock(float seconds)
         {
             if (_guide != Guide.TipIntent && _guide != Guide.TipCommand) return;
-            if (seconds <= 0 || _closed) return;
+            if (seconds <= 0 || IsClosed) return;
             _tipSeconds += seconds;
             if (_tipSeconds >= BattleScreenRules.TipDismissSeconds) DismissTip();
         }

@@ -48,11 +48,11 @@ namespace DarkLegion.Core
     {
         /// <summary>상태를 바꾸는 진행 입력.</summary>
         Progress,
-        /// <summary>고른 카드·대상의 확정.</summary>
+        /// <summary>고른 카드·대상의 확정. 확정에 필요한 후보 고르기도 여기에 든다.</summary>
         ConfirmSelection,
         /// <summary>현재 중간 선택 요청의 제출.</summary>
         SubmitChoice,
-        /// <summary>카드·대상을 고르거나 바꾸기. 게임 상태는 바꾸지 않는다.</summary>
+        /// <summary>카드·아군을 새로 고르거나 다른 것으로 바꾸기. 진행 열로 판정한다 (상태 1·2만 받는다).</summary>
         Select,
         Inspect,
         CancelSelection,
@@ -177,10 +177,12 @@ namespace DarkLegion.Core
                 case UiInputState.Ready:
                     return request == UiInputRequest.Pause;
                 case UiInputState.CardSelected:
+                    // 손패 번호(1~0)를 받는 상태라 다른 카드로 바꾸기도 같은 길로 받는다.
                     return request == UiInputRequest.ConfirmSelection || request == UiInputRequest.Select || request == UiInputRequest.Pause
                         || request == UiInputRequest.KeyEscape || request == UiInputRequest.KeyDigit || request == UiInputRequest.KeyPiles;
                 case UiInputState.TargetSelecting:
-                    return request == UiInputRequest.ConfirmSelection || request == UiInputRequest.Select || request == UiInputRequest.Pause
+                    // 합법 대상 확정만 받는다. 새 카드·아군은 취소한 뒤에 고른다.
+                    return request == UiInputRequest.ConfirmSelection || request == UiInputRequest.Pause
                         || request == UiInputRequest.KeyEscape || request == UiInputRequest.KeyPiles;
                 case UiInputState.ChoicePending:
                     return request == UiInputRequest.SubmitChoice || request == UiInputRequest.CloseChoiceWindow || request == UiInputRequest.Pause
@@ -216,10 +218,16 @@ namespace DarkLegion.Core
         }
     }
 
-    /// <summary>화면 하나의 입력 소유권. 화면이 바뀌면 새로 발급되고 이전 소유권의 요청은 모두 거부된다 (RD-02 §8).</summary>
+    /// <summary>
+    /// 화면 하나의 입력 소유권. 화면이 바뀌면 새로 발급되고 이전 소유권의 요청은 모두 거부된다 (RD-02 §8).
+    /// 수명은 IMP-050A의 읽기 모델 세션(<see cref="UiReadModelChannel{TSnapshot}"/>)을 그대로 쓴다. 세션이 닫히면 소유권도 끝난다.
+    /// </summary>
     public sealed class UiInputOwner
     {
-        internal readonly Func<UiInputState> RestingState;
+        readonly UiReadModelChannel<UiInputState> _session;
+
+        /// <summary>아직 현재 화면의 소유권인지.</summary>
+        public bool IsOpen => !_session.IsClosed;
 
         public string Screen { get; }
         public long Generation { get; }
@@ -228,8 +236,12 @@ namespace DarkLegion.Core
         {
             Screen = screen;
             Generation = generation;
-            RestingState = restingState;
+            _session = new UiReadModelChannel<UiInputState>(screen + "#" + generation, restingState);
         }
+
+        internal UiInputState RestingState() => _session.CaptureSnapshot();
+
+        internal void Close() => _session.CloseSession();
     }
 
     /// <summary>
@@ -294,11 +306,14 @@ namespace DarkLegion.Core
             Paused = false;
             Faulted = false;
             if (_active) _activeState = UiInputState.Transitioning;
-            _owner = new UiInputOwner(screen, ++_generation, restingState);
+            var next = new UiInputOwner(screen, _generation + 1, restingState);
+            _owner?.Close();
+            _generation++;
+            _owner = next;
             return _owner;
         }
 
-        public bool Owns(UiInputOwner owner) => owner != null && ReferenceEquals(owner, _owner);
+        public bool Owns(UiInputOwner owner) => owner != null && ReferenceEquals(owner, _owner) && owner.IsOpen;
 
         /// <summary>지금 이 요청을 받을 수 있는지 본다. 아무것도 바꾸지 않는다.</summary>
         public UiInputResult Check(UiInputOwner owner, UiInputRequest request, bool conditionMet = false)
