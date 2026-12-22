@@ -1,26 +1,6 @@
 {
   "edges": [
     {
-      "issue_id": "IMP-052A",
-      "blocker": "DESIGN-UI-01"
-    },
-    {
-      "issue_id": "IMP-052B",
-      "blocker": "DESIGN-UI-01"
-    },
-    {
-      "issue_id": "IMP-053",
-      "blocker": "DESIGN-UI-01"
-    },
-    {
-      "issue_id": "IMP-054A",
-      "blocker": "DESIGN-UI-01"
-    },
-    {
-      "issue_id": "IMP-054B",
-      "blocker": "DESIGN-UI-01"
-    },
-    {
       "issue_id": "IMP-058A1",
       "blocker": "DESIGN-UI-01"
     },
@@ -89,15 +69,7 @@
       "blocker": "DESIGN-UI-01"
     },
     {
-      "issue_id": "IMP-059A",
-      "blocker": "DESIGN-UI-01"
-    },
-    {
-      "issue_id": "IMP-059B",
-      "blocker": "DESIGN-UI-01"
-    },
-    {
-      "issue_id": "IMP-080",
+      "issue_id": "IMP-105",
       "blocker": "DESIGN-UI-01"
     }
   ],
@@ -119,20 +91,55 @@
     "IMP-058A3g",
     "IMP-058A4",
     "IMP-058A5",
-    "IMP-052A",
-    "IMP-052B",
-    "IMP-053",
-    "IMP-054A",
-    "IMP-054B",
-    "IMP-059A",
-    "IMP-059B",
-    "IMP-080"
+    "IMP-105"
   ],
   "removed": {
     "issue_id": "IMP-058B",
     "blocker": "DESIGN-UI-01"
   },
-  "product_edge_count": 288,
-  "external_edge_count": 25,
-  "combined_edge_count": 313
+  "product_edge_count": 375,
+  "external_edge_count": 18,
+  "combined_edge_count": 393,
+  "gate_changes": [
+    {
+      "issue_id": "IMP-052A",
+      "from": "DESIGN-UI-01",
+      "to": "RD-20 개정 승인"
+    },
+    {
+      "issue_id": "IMP-052B",
+      "from": "DESIGN-UI-01",
+      "to": "RD-20 개정 승인"
+    },
+    {
+      "issue_id": "IMP-053",
+      "from": "DESIGN-UI-01",
+      "to": "RD-20 개정 승인"
+    },
+    {
+      "issue_id": "IMP-054A",
+      "from": "DESIGN-UI-01",
+      "to": "RD-20 개정 승인"
+    },
+    {
+      "issue_id": "IMP-054B",
+      "from": "DESIGN-UI-01",
+      "to": "RD-20 개정 승인"
+    },
+    {
+      "issue_id": "IMP-059A",
+      "from": "DESIGN-UI-01",
+      "to": "RD-20 개정 승인"
+    },
+    {
+      "issue_id": "IMP-059B",
+      "from": "DESIGN-UI-01",
+      "to": "RD-20 개정 승인"
+    },
+    {
+      "issue_id": "IMP-080",
+      "from": "DESIGN-UI-01",
+      "to": "IMP-105 (연출분 분할)"
+    }
+  ]
 }
