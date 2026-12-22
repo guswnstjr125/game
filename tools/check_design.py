@@ -678,6 +678,10 @@ def r17_official_catalog():
         check("R17 env mode invalid noted", True,
               "DARKLEGION_REQUIRE_OFFICIAL_CATALOG", mode_env, "invalid must fail closed")
     required = mode_env.lower() in {"1", "true", "yes", "required", "official", "officialrequired"}
+    if required:  # RV-OPS-06: 아래 분기의 "게이트가 실패했으므로 통과" 판정과 별개로 누락 자체를 실패로 센다
+        check("R17 required official catalog present", is_dir and bool(entries) and env_book.is_file(),
+              f"{env_catalog} / {env_book}",
+              f"dir={is_dir} entries={len(entries)} workbook={env_book.is_file()}", "카탈로그 폴더·JSON·통합 Excel 존재")
 
     if is_file and not is_dir:
         r = run_gate(env_catalog, "development")

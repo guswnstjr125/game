@@ -16,6 +16,8 @@ jobs:
           python-version: "3.12"
       - run: pip install openpyxl
       - name: check_design
+        env:
+          DARKLEGION_REQUIRE_OFFICIAL_CATALOG: required
         run: python3 tools/check_design.py
       - name: check_implementation_plan
         run: python3 tools/check_implementation_plan.py
