@@ -272,8 +272,9 @@ namespace DarkLegion.UI
 
         void BuildChrome()
         {
+            // 런 화면의 불투명 배경(0)보다 앞이다. 순서가 같으면 전투가 가려질 수 있다.
             // 배율은 짧은 쪽에 맞춘다. 16:9가 아니어도 기준 화면 전체가 보이고 클릭 자리는 그림과 같다 (§7.4.1).
-            _canvasGo = UiKit.Canvas(null, "BattleCanvas", 0).gameObject;
+            _canvasGo = UiKit.Canvas(null, "BattleCanvas", 1).gameObject;
             if (FindFirstObjectByType<EventSystem>() == null)
             {
                 _eventsGo = new GameObject("EventSystem");

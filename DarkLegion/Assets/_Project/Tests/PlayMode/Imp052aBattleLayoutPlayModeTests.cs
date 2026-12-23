@@ -115,4 +115,20 @@ namespace DarkLegion.Tests.PlayMode
             Assert.AreEqual(rng, Ctx.Random.ConsumedCount);
         }
     }
+
+    /// <summary>런 화면에서 전투로 들어가는 실제 경로. 런 화면의 배경이 전투를 가리면 안 된다.</summary>
+    [Category("IMP_052A")]
+    public sealed class Imp052aBattleInRunPlayModeTests : RunScreenPlayModeBase
+    {
+        [UnityTest]
+        public IEnumerator Battle_IsDrawnAboveTheRunScreen()
+        {
+            yield return StartRun();
+            yield return AdvanceTo(v => v.Screen == RunScreen.Battle);
+            yield return null;
+            var battle = GameObject.Find("BattleCanvas").GetComponent<Canvas>();
+            var run = GameObject.Find("ScreenCanvas").GetComponent<Canvas>();
+            Assert.Greater(battle.sortingOrder, run.sortingOrder);
+        }
+    }
 }
