@@ -41,8 +41,9 @@ namespace DarkLegion.Core
         public string ClassName(string classId, string existingName) =>
             _names.IsOfficial("CLASS." + classId) ? _names.NameOf("CLASS." + classId) : existingName;
 
-        /// <summary>공식 상태는 이름 조회를 거친다. 공식 행이 없는 도발은 기존 이름을 쓴다.</summary>
-        public string StatusName(StatusView status) => status.OfficialId == null ? status.Name : _names.NameOf(status.OfficialId);
+        /// <summary>공식 상태는 이름 조회를, 공식 전투의 도발은 공식 문구를 거친다. 레거시 전투의 도발은 기존 이름을 쓴다.</summary>
+        public string StatusName(StatusView status) => status.TextKey != null ? OfficialText(status.TextKey)
+            : status.OfficialId == null ? status.Name : _names.NameOf(status.OfficialId);
 
         public string CardDescription(string id) => Description("card", id);
         public string RelicDescription(string id) => Description("relic", id);

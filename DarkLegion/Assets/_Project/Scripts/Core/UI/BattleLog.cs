@@ -282,8 +282,10 @@ namespace DarkLegion.Core
             var target = Unit("target", e.TargetEntityId);
             if (id.StartsWith("AtkBuff:", StringComparison.Ordinal)) return Line("log.attack_bonus", target, BattleLogArg.Change("amount", delta));
             if (id.StartsWith("DefBuff:", StringComparison.Ordinal)) return Line("log.defense_bonus", target, BattleLogArg.Change("amount", delta));
-            string status = Enum.TryParse(id, out StatusType type) ? StatusView.OfficialIdOf(type) ?? id : id;
-            return Line("log.status", target, BattleLogArg.Of("status", status), BattleLogArg.Change("amount", delta));
+            var status = !Enum.TryParse(id, out StatusType type) ? BattleLogArg.Of("status", id)
+                : type == StatusType.Taunt ? BattleLogArg.Key("status", StatusView.TauntTextKey)
+                : BattleLogArg.Of("status", StatusView.OfficialIdOf(type));
+            return Line("log.status", target, status, BattleLogArg.Change("amount", delta));
         }
 
         static bool IsAbsorb(BattleEventRecord e) =>

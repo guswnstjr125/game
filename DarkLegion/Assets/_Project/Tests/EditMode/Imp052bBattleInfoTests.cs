@@ -146,6 +146,24 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(AttackReadiness.Blocked, s.Capture().Allies[0].Readiness);
         }
 
+        /// <summary>도발은 적이든 아군이든 공식 문구로 보이고, 있고 없음뿐이라 수치가 없다 (RD-20 §6.2).</summary>
+        [Test]
+        public void Taunt_IsShownByTheOfficialKeyword_ForEnemiesAndAllies()
+        {
+            var s = Open("ENC.F1.B1");
+            var shield = s.Context.Enemies.Single(e => e.Statuses.Has(StatusType.Taunt));
+            var card = OfficialBattleFixture.Give(s, "RD15_C_G09");
+            Assert.IsTrue(s.Context.Cards.Get(card.CardId).DefensiveTaunt);
+            Assert.IsTrue(s.TrySummon(card.InstanceId, SlotPosition.Front));
+            var snap = s.Capture();
+            foreach (var slot in new[] { snap.Enemies.Single(e => e.UnitId == shield.UnitId), snap.Allies[0] })
+            {
+                var taunt = slot.Statuses.Single();
+                Assert.AreEqual((StatusView.TauntTextKey, (string)null, 0), (taunt.TextKey, taunt.OfficialId, taunt.Amount));
+            }
+            Assert.IsEmpty(snap.Boss.Statuses);
+        }
+
         [Test]
         public void RelicsAndBuffs_AreInTheSnapshot()
         {

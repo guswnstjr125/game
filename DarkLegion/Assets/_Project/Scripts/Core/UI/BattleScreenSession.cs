@@ -167,8 +167,13 @@ namespace DarkLegion.Core
     {
         /// <summary>공식 StatusDef ID. 공식 상태가 아닌 도발은 null이다. 화면 이름은 이 ID로 찾는다.</summary>
         public string OfficialId;
+        /// <summary>공식 문구 키로 이름을 찾는 표시. 공식 전투의 도발만 쓴다. 있고 없음뿐이라 <see cref="Amount"/>는 0이다.</summary>
+        public string TextKey;
         public string Name;
         public int Amount;
+
+        /// <summary>공식 데이터의 도발은 방어형뿐이다 (<c>taunt = Defensive</c>).</summary>
+        public const string TauntTextKey = "keyword.TauntDefensive.name";
 
         public static string OfficialIdOf(StatusType type) =>
             type == StatusType.Taunt ? null : "STATUS_" + type.ToString().ToUpperInvariant();
@@ -1083,12 +1088,19 @@ namespace DarkLegion.Core
             return unit == null ? (SlotPosition?)null : Context.Field.PositionOf(unit);
         }
 
-        static StatusView[] StatusesOf(RuntimeUnit unit)
+        StatusView[] StatusesOf(RuntimeUnit unit)
         {
             var list = new List<StatusView>();
             foreach (StatusType type in Enum.GetValues(typeof(StatusType)))
             {
                 if (type == StatusType.Shield) continue;
+                if (type == StatusType.Taunt && Context.UsesOfficialCombat)
+                {
+                    // 아군 도발은 상태가 아니라 카드 정의에 있다. 적과 같은 표시를 쓴다 (RD-20 §6.2).
+                    if (unit.Statuses.Has(type) || unit is RuntimeMonster monster && MonsterEffects.HasTaunt(Context, monster))
+                        list.Add(new StatusView { TextKey = StatusView.TauntTextKey, Name = type.ToString() });
+                    continue;
+                }
                 int amount = unit.Statuses.Stacks(type);
                 if (amount > 0) list.Add(new StatusView { OfficialId = StatusView.OfficialIdOf(type), Name = type.ToString(), Amount = amount });
             }

@@ -70,12 +70,18 @@ namespace DarkLegion.Tests.PlayMode
             return button != null && button.interactable;
         }
 
-        /// <summary>누락 문구와 잘린 글자가 없다. 말줄임 칸은 전체를 상세에서 보이므로 넘침으로 보지 않는다 (§7.7).</summary>
+        // 화면에 영문으로 남는 것은 수치 이름, 키 이름과 공식 문구의 Post-MVP뿐이다. 그 밖의 영문은 내부 이름이 샌 것이다.
+        static readonly HashSet<string> Latin = new HashSet<string> { "HP", "ATK", "DEF", "Enter", "Esc", "Space", "Tab", "Post", "MVP" };
+
+        /// <summary>내부 영문 이름, 폐기된 표시, 누락 문구와 잘린 글자가 없다. 말줄임 칸은 전체를 상세에서 보이므로 넘침으로 보지 않는다 (§7.7).</summary>
         void CheckTexts()
         {
             foreach (var text in UnityEngine.Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None))
             {
                 StringAssert.DoesNotContain("[MISSING", text.text, text.name + " · " + Where());
+                StringAssert.DoesNotContain("융합 충전", text.text, "폐기된 표시 (RD-20 §5.2) · " + Where());
+                foreach (System.Text.RegularExpressions.Match word in System.Text.RegularExpressions.Regex.Matches(text.text, "[A-Za-z]{2,}"))
+                    Assert.IsTrue(Latin.Contains(word.Value), "영문 이름 " + word.Value + " · " + text.name + ": " + text.text + " · " + Where());
                 text.ForceMeshUpdate();
                 Assert.IsFalse(text.isTextOverflowing && text.overflowMode != TextOverflowModes.Ellipsis, text.transform.parent.name + "/" + text.name + " 넘침: " + text.text + " · " + Where());
             }
