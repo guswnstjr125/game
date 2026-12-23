@@ -54,13 +54,6 @@ namespace DarkLegion.Core
         public const string MetaFileName = "meta.json";
         private readonly string _directory;
         private readonly ISaveFileSystem _files;
-        public sealed class CheckpointDiagnostic
-        {
-            public string Code { get; internal set; }
-            public string Stage { get; internal set; }
-            public string ExceptionType { get; internal set; }
-        }
-
         public CheckpointDiagnostic LastCheckpointDiagnostic { get; private set; }
 
         private void RecordCheckpointDiagnostic(string code, string stage, Exception exception = null)
@@ -81,7 +74,7 @@ namespace DarkLegion.Core
 
         public void DeleteSettledRun()
         {
-            lock (SaveWriteLock)
+            lock (AtomicSaveFile.WriteLock)
             {
                 var run = LoadRun();
                 if (run == null) return;
@@ -141,7 +134,7 @@ namespace DarkLegion.Core
         /// <summary>메타 해금을 재화 차감과 같은 원자 저장으로 확정한다.</summary>
         public MetaUnlockResult PurchaseUnlockAndPersist(string unlockId)
         {
-            lock (SaveWriteLock)
+            lock (AtomicSaveFile.WriteLock)
             {
                 MetaSaveDTO meta;
                 try { meta = LoadMeta(); }
@@ -355,26 +348,16 @@ namespace DarkLegion.Core
         /// <summary>앱 시작 시 미확정 임시 파일만 정리한다. 확정 슬롯은 건드리지 않는다.</summary>
         public void CleanupTemporaryFiles()
         {
-            lock (SaveWriteLock)
+            lock (AtomicSaveFile.WriteLock)
             {
                 foreach (string path in _files.GetFiles(_directory, "*.tmp"))
                 {
                     string name = Path.GetFileName(path);
-                    if (IsSaveTemporaryFile(name, RunFileName) || IsSaveTemporaryFile(name, MetaFileName))
-                        TryDelete(path);
+                    if (AtomicSaveFile.IsTemporaryFile(name, RunFileName) || AtomicSaveFile.IsTemporaryFile(name, MetaFileName))
+                        AtomicSaveFile.TryDelete(_files, path);
                 }
             }
         }
-
-        internal static bool IsSaveTemporaryFile(string name, string fileName)
-        {
-            if (name == fileName + ".tmp") return true;
-            return name.Length == fileName.Length + 37 && name.StartsWith(fileName + ".", StringComparison.Ordinal)
-                && name.EndsWith(".tmp", StringComparison.Ordinal)
-                && Guid.TryParseExact(name.Substring(fileName.Length + 1, 32), "N", out _);
-        }
-
-        internal static readonly object SaveWriteLock = new object();
 
         public bool EnterShopAndPersist(SaveData expected, GameDataLoadResult data) =>
             UpdateMapAndPersist(expected, run => ShopFlow.Enter(run, data));
@@ -416,7 +399,7 @@ namespace DarkLegion.Core
         }
         private bool ReplaceCheckpoint(SaveData expected, SaveData next)
         {
-            lock (SaveWriteLock)
+            lock (AtomicSaveFile.WriteLock)
                 return ReplaceCheckpointLocked(expected, next);
         }
 
@@ -444,63 +427,13 @@ namespace DarkLegion.Core
 
         private bool SaveFile(string fileName, Func<string> serialize, Action<string> validate, out CheckpointDiagnostic failure)
         {
-            lock (SaveWriteLock)
+            lock (AtomicSaveFile.WriteLock)
             {
                 ClearCheckpointDiagnostic();
-                bool saved = AtomicWrite(_files, _directory, Path.Combine(_directory, fileName), serialize, validate, out failure);
+                bool saved = AtomicSaveFile.TryWrite(_files, _directory, Path.Combine(_directory, fileName), serialize, validate, out failure);
                 LastCheckpointDiagnostic = failure;
                 return saved;
             }
-        }
-
-        /// <summary>
-        /// IMP-046 원자적 쓰기: 직렬화·검증 → 기존 대상 검증 → 임시 파일 → 교체. 실패하면 원본을 그대로 둔다.
-        /// 공식 체크포인트 경로(IMP-047 <see cref="OfficialRunCheckpointStore"/>)가 같은 절차를 쓰도록 공유한다. 호출자는 <see cref="SaveWriteLock"/>을 잡는다.
-        /// </summary>
-        internal static bool AtomicWrite(ISaveFileSystem files, string directory, string path, Func<string> serialize, Action<string> validate, out CheckpointDiagnostic failure)
-        {
-            failure = null;
-            string temp = null;
-            string stage = "Serialize";
-            string code = "SAVE_SERIALIZE_FAILED";
-            try
-            {
-                string contents = serialize();
-                validate(contents);
-
-                stage = "CheckDestination";
-                code = "SAVE_READ_FAILED";
-                bool replace = files.Exists(path);
-                if (replace) validate(files.ReadAllText(path));
-
-                code = "SAVE_WRITE_FAILED";
-                stage = "CreateDirectory";
-                files.CreateDirectory(directory);
-                stage = "WriteTemporary";
-                temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                files.WriteAllText(temp, contents);
-                if (replace) { stage = "ReplaceFile"; files.Replace(temp, path); }
-                else { stage = "MoveFile"; files.Move(temp, path); }
-                return true;
-            }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException ||
-                ex is NotSupportedException || ex is InvalidOperationException || ex is FormatException ||
-                ex is ArgumentException || ex is OverflowException || (stage == "Serialize" && ex is NullReferenceException))
-            {
-                failure = new CheckpointDiagnostic { Code = code, Stage = stage, ExceptionType = ex.GetType().Name };
-                if (temp != null) TryDelete(files, temp);
-                return false;
-            }
-        }
-
-        private void TryDelete(string path) => TryDelete(_files, path);
-
-        internal static void TryDelete(ISaveFileSystem files, string path)
-        {
-            try { if (files.Exists(path)) files.Delete(path); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-            catch (NotSupportedException) { }
         }
     }
 }

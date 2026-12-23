@@ -1051,5 +1051,40 @@ namespace DarkLegion.Sim.Tests
             Assert.IsTrue(SimOptions.IsProtected(System.IO.Path.Combine(root, "SaveData", "official_run_v4.json")));
             Assert.IsFalse(SimOptions.IsProtected(root + "-other"));
         }
+
+        /// <summary>연결 폴더(junction·심볼릭 링크)를 거쳐도 실제 위치가 사용자 저장이면 막는다 (CX-F004). 링크만 만들고 저장 폴더에는 쓰지 않는다.</summary>
+        [Test]
+        public void OutputThroughALinkIntoTheSaveFolder_IsProtected()
+        {
+            string localLow = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile), "AppData", "LocalLow");
+            string output = TempOutput(), dir = Path.GetDirectoryName(output), first = Path.Combine(dir, "first"), second = Path.Combine(dir, "second"), safe = Path.Combine(dir, "safe");
+            try
+            {
+                Link(first, localLow);
+                Link(second, first);
+                Directory.CreateDirectory(Path.Combine(dir, "real"));
+                Link(safe, Path.Combine(dir, "real"));
+
+                Assert.IsTrue(SimOptions.IsProtected(Path.Combine(first, "DarkLegion", "DarkLegion", "x.json")));
+                Assert.IsTrue(SimOptions.IsProtected(Path.Combine(second, "DefaultCompany", "DarkLegion", "x.json")), "링크를 거친 링크");
+                Assert.IsFalse(SimOptions.IsProtected(Path.Combine(first, "Other", "x.json")));
+                Assert.IsFalse(SimOptions.IsProtected(Path.Combine(safe, "x.json")), "저장 밖을 가리키는 링크는 막지 않는다");
+                Assert.IsNotNull(SimOptions.CheckOutput(Path.Combine(safe, "x.json"), out _));
+            }
+            finally
+            {
+                foreach (string link in new[] { second, first, safe }) if (Directory.Exists(link) || new DirectoryInfo(link).LinkTarget != null) Directory.Delete(link);
+                Cleanup(output);
+            }
+        }
+
+        static void Link(string path, string target)
+        {
+            if (!System.OperatingSystem.IsWindows()) { Directory.CreateSymbolicLink(path, target); return; }
+            // 심볼릭 링크는 관리자 권한이 필요해 junction을 쓴다
+            using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c mklink /J \"" + path + "\" \"" + target + "\"") { CreateNoWindow = true, RedirectStandardOutput = true }))
+                p.WaitForExit();
+            Assert.IsNotNull(new DirectoryInfo(path).LinkTarget, "링크를 만들지 못했다");
+        }
     }
 }
