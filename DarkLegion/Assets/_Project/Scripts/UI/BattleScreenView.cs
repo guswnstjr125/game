@@ -667,9 +667,10 @@ namespace DarkLegion.UI
             switch (guideId)
             {
                 case "T01": return _handRow;
-                case "T02":
+                case "T02": return (RectTransform)_resources.transform.parent;
                 case "T03": return _allyRow;
-                case "T04":
+                case "T04": return _intentRow;
+                case "T07": return (RectTransform)_endTurn.transform;
                 case "T08": return _enemyRow;
                 case "T13": return _bossRow;
                 default: return null;

@@ -106,6 +106,15 @@ namespace DarkLegion.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator Guides_PointAtTheThingTheyExplain()
+        {
+            yield return Open("ENC.F2.B1");
+            var target = _view.GetType().GetMethod("GuideTarget", Hidden);
+            foreach (var (id, name) in new[] { ("T01", "Hand"), ("T02", "Crystal"), ("T03", "Allies"), ("T04", "Intents"), ("T07", "EndTurn"), ("T08", "Enemies"), ("T13", "RightEnd") })
+                Assert.AreEqual(name, ((RectTransform)target.Invoke(_view, new object[] { id })).name, id);
+        }
+
+        [UnityTest]
         public IEnumerator BossBody_OpensItsDetail_WithoutChangingTheBattle()
         {
             yield return Open("ENC.F2.B1");
