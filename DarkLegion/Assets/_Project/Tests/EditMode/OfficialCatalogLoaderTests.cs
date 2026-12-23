@@ -41,7 +41,7 @@ namespace DarkLegion.Tests.EditMode
         internal static Dictionary<string, string> ExporterDocuments(Dictionary<string, List<DataRow>> tables)
         {
             var docs = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var kv in tables)
+            foreach (var kv in DataSchemaValidationTests.Sheets(tables).ToDictionary(s => s.Name, s => s.Rows))
             {
                 var sb = new StringBuilder();
                 sb.Append("{\n  \"rows\": [");
@@ -106,7 +106,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(result.IsValid, string.Join("\n", result.Errors));
             Assert.IsNotNull(result.Catalog);
             Assert.AreEqual(16, result.Catalog.Schema.TableCounts.Count);
-            Assert.AreEqual(182, result.Catalog.Schema.TableCounts[SchemaTableNames.CardDef]);
+            Assert.AreEqual(192, result.Catalog.Schema.TableCounts[SchemaTableNames.CardDef]);
             Assert.AreEqual(45, result.Catalog.Schema.TableCounts[SchemaTableNames.MapSlotTemplate]);
         }
 
@@ -520,11 +520,12 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual("Shield", buff.EffectKind);
 
             Assert.IsFalse(catalog.TryGetEffectLink(SchemaTableNames.CardDef, "RD15_C_M001", out _), "effectId가 없는 몬스터 카드는 연결이 없다");
-            // 픽스처의 effectId 보유 행: 스킬 87 + 공식 저주 5 + 유물 12 + 노드 버프 3 + 보스 패턴 5 + 층 효과 1 (PM-FIX-02 RESUME-01: 공식 저주 effectId 5 추가로 108 → 113)
+            // 픽스처의 effectId 보유 행: 스킬 97 + 공식 저주 5 + 유물 12 + 노드 버프 3 + 보스 패턴 5 + 층 효과 1 (PM-FIX-02 RESUME-01: 공식 저주 effectId 5 추가로 108 → 113)
             // IMP-040E: 공식 공용 몬스터 특성 effectId 4 (G10·G11·G26·G12) 추가로 113 → 117
             // IMP-041A: 공식 적 효과 effectId 6 + 정예 L3 curseEffectId HandlerId 1 추가로 117 → 124
             // IMP-041B: 레거시 BP.F1~F5(5) → 공식 BP.BOSS.B1~B5(중첩 effectId 3 + phase2EffectId 1 + handlerId 5 + phaseHandlerId 1 = 10) 교체로 124 → 129
-            Assert.AreEqual(129, catalog.EffectLinks.Count);
+            // IMP-093: 스킬 카드 87 → 97로 129 → 139
+            Assert.AreEqual(139, catalog.EffectLinks.Count);
             CollectionAssert.AreEqual(new[] { "BossPhase", "CreateBattleCurse", "Execute" }, catalog.HandlerIds);
         }
 

@@ -242,14 +242,14 @@ class EncounterWorkbookContractTests(unittest.TestCase):
         self.assertEqual(len(all_paths), 17)  # IMP-043B: run-events.xlsx 추가
         full = staging.validate_workbooks(all_paths)
         self.assertTrue(full["ok"], full["errors"])
-        self.assertEqual(sum(full["table_counts"].values()), 591 + 53)  # IMP-043B: EventDef 8 + MapSlotTemplate 45
+        self.assertEqual(sum(full["table_counts"].values()), 591 + 53 + 20)  # IMP-043B: EventDef 8 + MapSlotTemplate 45
         c = full["table_counts"]
         self.assertEqual(
             (c["EncounterDef"], c["EnemyDef"], c["BossPatternDef"], c["EffectDef"], c["CardDef"], c["AllyMonsterDef"], c["PoolDef"]),
-            (25, 25, 5, 195, 182, 100, 16),
+            (25, 25, 5, 205, 192, 100, 16),
         )
         self.assertEqual(full["pending_external_references"], [])
-        self.assertEqual(full["resolved_internal_references"], 949 + 49 + 6)  # 883 + 66, IMP-043B: + run-events 참조 49 = 998, FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
+        self.assertEqual(full["resolved_internal_references"], 949 + 49 + 6 + 30)  # 883 + 66, IMP-043B: + run-events 참조 49 = 998, FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
 
 
 class EncounterRuleTests(unittest.TestCase):

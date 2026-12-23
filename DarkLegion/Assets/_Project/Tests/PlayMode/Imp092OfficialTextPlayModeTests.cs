@@ -153,7 +153,7 @@ namespace DarkLegion.Tests.PlayMode
         {
             yield return OpenShop("RD15_C_G07");
             var ids = Schema().RowsOf(SchemaTableNames.CardDef).ToDictionary(r => r.Str("id"), r => r.Str("displayName"));
-            Assert.AreEqual(182, ids.Count);
+            Assert.AreEqual(192, ids.Count);
             foreach (var pair in ids)
             {
                 string text = ShowOffer(ShopItemKind.Card, pair.Key);

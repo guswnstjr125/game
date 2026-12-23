@@ -561,7 +561,7 @@ namespace DarkLegion.Tests.EditMode
         {
             var tables = DataSchemaValidationTests.BuildValidFullCatalogRows();
             mutate(tables);
-            var sheets = tables.Select(kv => new DataSheet(kv.Key, "test", kv.Value)).ToArray();
+            var sheets = DataSchemaValidationTests.Sheets(tables);
             return GameDataLoader.ValidateSchema(new GameData(sheets), SchemaValidationOptions.StructuralOnly);
         }
 

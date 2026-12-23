@@ -98,6 +98,8 @@ namespace DarkLegion.Core
         /// null이면 공식 특성이 없다. 레거시 <see cref="MonsterEffects"/>로 대체하지 않는다.
         /// </summary>
         public OfficialMonsterTraitBundle OfficialMonsterTraits { get; internal set; }
+        /// <summary>지연 발동(함정) 스킬의 실행 정의 (`RD07-Y08`, IMP-093). null이면 함정이 아니다. 함정이면 사용할 때 효과 대신 설치한다.</summary>
+        public TrapDefinition Trap { get; internal set; }
         internal bool RequiresMonsterEffectHandler;
         internal readonly Dictionary<string, double> MonsterEffectValues = new Dictionary<string, double>();
         public Dictionary<string, double> Params = new Dictionary<string, double>();

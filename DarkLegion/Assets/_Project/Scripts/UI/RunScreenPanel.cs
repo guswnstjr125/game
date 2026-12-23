@@ -109,6 +109,9 @@ namespace DarkLegion.UI
         internal static string CardKind(CardType type) =>
             type == CardType.Monster ? "몬스터" : type == CardType.Curse ? "저주" : type == CardType.Skill ? "스킬" : "액션";
 
+        /// <summary>함정은 종류가 스킬인 카드의 키워드다. 이름 옆에 함께 보인다 (DR-01).</summary>
+        internal static string CardKind(CardType type, bool trap) => CardKind(type) + (trap ? " · 함정" : "");
+
         internal static string Card(CardDefinition card)
         {
             if (card == null) return "";
@@ -116,7 +119,7 @@ namespace DarkLegion.UI
             {
                 case CardType.Monster: return "몬스터 · 비용 " + card.Cost + "\nHP " + card.Hp + "  ATK " + card.Atk + "  DEF " + card.Def;
                 case CardType.Curse: return "저주";
-                default: return CardKind(card.Type) + " · 비용 " + card.Cost;
+                default: return CardKind(card.Type, card.Trap != null) + " · 비용 " + card.Cost;
             }
         }
 

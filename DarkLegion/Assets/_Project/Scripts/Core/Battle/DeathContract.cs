@@ -211,7 +211,8 @@ namespace DarkLegion.Core
             int groupId = context.NextDamageGroupId();
             int? bundleCause = CauseEventSequence ?? context.Events.CurrentCauseSequence;
             var lethalOrder = new List<RuntimeUnit>();
-            var lethalMeta = new Dictionary<RuntimeUnit, (RuntimeUnit killer, int? firstLethalSeq, bool isExecute)>();
+            (RuntimeUnit source, int? cause)? playerLoss = null;
+            var lethalMeta = new Dictionary<RuntimeUnit, (RuntimeUnit killer, int? firstLethalSeq, bool isExecute, bool byTrap)>();
 
             for (int i = 0; i < hits.Count; i++)
             {
@@ -271,11 +272,13 @@ namespace DarkLegion.Core
                     dmgSeq = ev.Sequence;
                 }
 
+                if (target is RuntimePlayer && dealt > 0 && !hit.DotType.HasValue) playerLoss = (hit.Source, dmgSeq ?? bundleCause);
+
                 bool willDieThisHit = !target.DeathConfirmed && target.CurrentHP <= 0;
                 // RD05-X01 / T5-24: 한 개체가 같은 묶음에서 두 번 이상 HP ≤ 0에 도달해도 최초 치명 피해 1건만 기록한다.
                 if (willDieThisHit && !lethalMeta.ContainsKey(target))
                 {
-                    lethalMeta[target] = (hit.Source, dmgSeq ?? bundleCause, hit.IsExecute);
+                    lethalMeta[target] = (hit.Source, dmgSeq ?? bundleCause, hit.IsExecute, hit.EventSource == BattleEventSource.Trap);
                     lethalOrder.Add(target);
                 }
 
@@ -305,8 +308,10 @@ namespace DarkLegion.Core
                     meta.firstLethalSeq,
                     DeathKind.Damage,
                     groupId,
-                    isExecute: meta.isExecute);
+                    isExecute: meta.isExecute,
+                    statusTickAttribution: victim is RuntimeEnemy && meta.byTrap ? StatusDamageAttribution.Player : StatusDamageAttribution.None);
             }
+            if (playerLoss.HasValue) context.Traps.OnPlayerHpLost(playerLoss.Value.source, playerLoss.Value.cause);
         }
 
         private List<DamageGroupHit> ResolveHits(BattleContext context)

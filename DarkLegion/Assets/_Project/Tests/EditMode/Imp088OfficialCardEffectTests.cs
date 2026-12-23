@@ -277,7 +277,7 @@ namespace DarkLegion.Tests.EditMode
         public void Test01_Trace_ClassifyAll195_OnlyImp088And082ShapesAccepted()
         {
             var all = Imp088OfficialData.Rows(SchemaTableNames.EffectDef).ToList();
-            Assert.AreEqual(195, all.Count, "staging EffectDef 195행");
+            Assert.AreEqual(205, all.Count, "staging EffectDef 205행");
             var imp088 = all.Where(r => OfficialCardEffect.Classify(r) == OfficialEffectRuntimeOwner.Imp088).Select(r => r.Str("id")).ToList();
             var expectedIds = Imp088OfficialData.AssignedEffectIds.Concat(Imp088OfficialData.StartSkillEffectIds).ToList();
             CollectionAssert.AreEquivalent(expectedIds, imp088,

@@ -9,7 +9,7 @@ namespace DarkLegion.Core.Tests
 {
     /// <summary>
     /// IMP-044 전체 콘텐츠 데이터 제품 통합 집중 검증 (TEST-01~TEST-09, T7-40 / FIX-10B).
-    /// 실제 생성된 DarkLegion/OfficialCatalog(16종 JSON, 644행)을 OfficialRequired로 로드하고
+    /// 실제 생성된 DarkLegion/OfficialCatalog(16종 JSON, 664행)을 OfficialRequired로 로드하고
     /// Core 정의 변환·효과 195종·적25/인카운터25/보스5·특성·융합7·진화8·보상/풀/유물/이벤트/맵·fail-closed를 검증한다.
     /// </summary>
     [TestFixture]
@@ -42,10 +42,10 @@ namespace DarkLegion.Core.Tests
             return RunStartProfile.FromMeta(meta);
         }
 
-        // ── TEST-01: 공식 카탈로그 16개 논리 테이블·644행·Ordinal 정렬·복수 effectIds ──
+        // ── TEST-01: 공식 카탈로그 16개 논리 테이블·664행·Ordinal 정렬·복수 effectIds ──
 
         [Test]
-        public void Test01_OfficialCatalog_HasExact16Tables_644Rows_OrdinalIds_AndMultiEffectLinks()
+        public void Test01_OfficialCatalog_HasExact16Tables_664Rows_OrdinalIds_AndMultiEffectLinks()
         {
             var gate = OfficialCatalogGate.Validate(OfficialCatalogDir(), OfficialCatalogGateMode.OfficialRequired);
             Assert.IsTrue(gate.IsSuccess, gate.Message);
@@ -55,12 +55,12 @@ namespace DarkLegion.Core.Tests
 
             var counts = gate.Catalog.Schema.TableCounts;
             Assert.AreEqual(16, counts.Count);
-            Assert.AreEqual(182, counts[SchemaTableNames.CardDef]);
+            Assert.AreEqual(192, counts[SchemaTableNames.CardDef]);
             Assert.AreEqual(100, counts[SchemaTableNames.AllyMonsterDef]);
             Assert.AreEqual(25, counts[SchemaTableNames.EnemyDef]);
             Assert.AreEqual(25, counts[SchemaTableNames.EncounterDef]);
             Assert.AreEqual(5, counts[SchemaTableNames.BossPatternDef]);
-            Assert.AreEqual(195, counts[SchemaTableNames.EffectDef]);
+            Assert.AreEqual(205, counts[SchemaTableNames.EffectDef]);
             Assert.AreEqual(16, counts[SchemaTableNames.PoolDef]);
             Assert.AreEqual(4, counts[SchemaTableNames.ClassDef]);
             Assert.AreEqual(8, counts[SchemaTableNames.StatusDef]);
@@ -71,7 +71,7 @@ namespace DarkLegion.Core.Tests
             Assert.AreEqual(3, counts[SchemaTableNames.NodeBuffDef]);
             Assert.AreEqual(8, counts[SchemaTableNames.EventDef]);
             Assert.AreEqual(45, counts[SchemaTableNames.MapSlotTemplate]);
-            Assert.AreEqual(644, counts.Values.Sum());
+            Assert.AreEqual(664, counts.Values.Sum());
 
             foreach (string table in SchemaTableNames.All)
             {
@@ -92,20 +92,20 @@ namespace DarkLegion.Core.Tests
             Assert.AreEqual("EFF.MON.BEA.TP03.B", tp03Links[1].TargetId);
         }
 
-        // ── TEST-02: CardDef 182, AllyMonsterDef 100, EffectDef 195 전체 바인딩 및 제품 실행 경로 ──
+        // ── TEST-02: CardDef 192, AllyMonsterDef 100, EffectDef 205 전체 바인딩 및 제품 실행 경로 ──
 
         [Test]
-        public void Test02_Cards182_Monsters100_AndAll195EffectsBoundToExactOwners()
+        public void Test02_Cards192_Monsters100_AndAll205EffectsBoundToExactOwners()
         {
             var product = LoadProduct();
-            Assert.AreEqual(182, product.OfficialCardIds.Count);
+            Assert.AreEqual(192, product.OfficialCardIds.Count);
             Assert.AreEqual(90, product.MonsterCardIds.Count);
-            Assert.AreEqual(87, product.SkillCardIds.Count);
+            Assert.AreEqual(97, product.SkillCardIds.Count);
             Assert.AreEqual(5, product.CurseCardIds.Count);
             Assert.AreEqual(100, product.AllyMonsterIds.Count);
 
-            // 195종 효과 전체 책임 배정 수량 (RD-18 §6.17: 기존 39 + IMP-088 47 + IMP-089 30 + IMP-090 45 + IMP-091 34 = 195)
-            Assert.AreEqual(195, product.EffectBindings.Count);
+            // 205종 효과 전체 책임 배정 수량 (RD-18 §6.17: 기존 39 + IMP-088 47 + IMP-089 30 + IMP-090 45 + IMP-091 34 + IMP-093 10 = 205)
+            Assert.AreEqual(205, product.EffectBindings.Count);
             int existing = product.EffectBindings.Count(b => b.ExecutionOwner.StartsWith("Existing(", StringComparison.Ordinal));
             int imp088 = product.EffectBindings.Count(b => b.ExecutionOwner == "IMP-088");
             int imp089 = product.EffectBindings.Count(b => b.ExecutionOwner == "IMP-089");
@@ -116,9 +116,11 @@ namespace DarkLegion.Core.Tests
             Assert.AreEqual(30, imp089, "IMP-089 30종");
             Assert.AreEqual(45, imp090, "IMP-090 45종");
             Assert.AreEqual(34, imp091, "IMP-091 34종");
-            Assert.AreEqual(195, existing + imp088 + imp089 + imp090 + imp091);
+            int imp093 = product.EffectBindings.Count(b => b.ExecutionOwner == "IMP-093");
+            Assert.AreEqual(10, imp093, "IMP-093 함정 10종");
+            Assert.AreEqual(205, existing + imp088 + imp089 + imp090 + imp091 + imp093);
 
-            // 모든 공식 스킬 87종이 CardEffects.For(CardDefinition) 또는 FusionRecipeIds로 실행 가능
+            // 모든 공식 스킬 97종이 CardEffects.For(CardDefinition) 또는 FusionRecipeIds로 실행 가능
             foreach (string skillId in product.SkillCardIds)
             {
                 var def = product.Cards.Get(skillId);
@@ -309,12 +311,12 @@ namespace DarkLegion.Core.Tests
             {
                 var normalCandidates = product.RewardCards.EligibleFor(cls, BattleRewardKind.Normal, 1);
                 var boss3Candidates = product.RewardCards.EligibleFor(cls, BattleRewardKind.Boss, 3);
-                Assert.AreEqual(32, normalCandidates.Count, cls);
+                Assert.AreEqual(cls == "BEA" ? 38 : 32, normalCandidates.Count, cls); // IMP-093: BEA 함정 6
                 Assert.AreEqual(3, boss3Candidates.Count, cls);
                 CollectionAssert.AreEquivalent(product.Pools["POOL.TOP." + cls], boss3Candidates.Select(c => c.Id).ToList());
                 Assert.IsFalse(normalCandidates.Any(c => product.RewardCards.IsTopCard(c.Id)));
             }
-            Assert.AreEqual(23, product.RewardCards.EligibleFor("NEC", BattleRewardKind.Boss, 1).Count);
+            Assert.AreEqual(27, product.RewardCards.EligibleFor("NEC", BattleRewardKind.Boss, 1).Count); // IMP-093: 공용 함정 4
             Assert.AreEqual(0, product.RewardCards.EligibleFor("NEC", BattleRewardKind.Boss, 5).Count);
 
             // 유물 12종, 이벤트 8종, 노드 버프 3종, 층 효과 1종, 맵 45칸

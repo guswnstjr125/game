@@ -17,7 +17,9 @@ namespace DarkLegion.Core
         PlayedThisTurn,
         InUse,
         /// <summary>수명이 끝나 덱의 어느 영역에도 속하지 않는다.</summary>
-        Removed
+        Removed,
+        /// <summary>설치되어 발동을 기다리는 함정 (`RD-07` §11.2 Y09).</summary>
+        Installed
     }
 
     /// <summary>
@@ -117,6 +119,7 @@ namespace DarkLegion.Core
         private readonly List<RuntimeCard> _destroyed = new List<RuntimeCard>();
         private readonly List<RuntimeCard> _playedThisTurn = new List<RuntimeCard>();
         private readonly List<RuntimeCard> _inUse = new List<RuntimeCard>();
+        private readonly List<RuntimeCard> _installed = new List<RuntimeCard>();
         private readonly BattleRandom _random;
         private int _highestIssuedInstanceId;
 
@@ -228,7 +231,7 @@ namespace DarkLegion.Core
             if (card.OwnerDeck == this && card.Zone == CardZone.Hand) return true;
             if (card.OwnerDeck == this && (card.Zone == CardZone.InUse || card.Zone == CardZone.OnField
                 || card.Zone == CardZone.ExhaustPile || card.Zone == CardZone.Destroyed
-                || card.Zone == CardZone.PlayedThisTurn || card.Zone == CardZone.Removed))
+                || card.Zone == CardZone.PlayedThisTurn || card.Zone == CardZone.Removed || card.Zone == CardZone.Installed))
                 return false;
             if (!HasHandSpace)
             {
@@ -278,6 +281,27 @@ namespace DarkLegion.Core
             if (card.OwnerDeck != this || card.Zone != CardZone.InUse)
                 throw new System.InvalidOperationException("summoned card is not in use");
             Move(card, CardZone.OnField);
+        }
+
+        /// <summary>사용 중인 함정 카드를 설치 영역으로 옮긴다 (`RD07-Y09`).</summary>
+        internal void InstallTrap(RuntimeCard card) => MoveTrap(card, CardZone.InUse, CardZone.Installed);
+
+        /// <summary>발동이 확정된 함정을 설치 영역에서 뺀다. 효과가 끝날 때까지 사용 중이다 (`RD07-Y12`).</summary>
+        internal void UseTrap(RuntimeCard card) => MoveTrap(card, CardZone.Installed, CardZone.InUse);
+
+        /// <summary>끝난 함정을 버린 더미로 보낸다. 발동한 함정에 Exhaust가 있으면 소멸 영역이다 (`RD07-Y12`·`Y13`).</summary>
+        internal void DiscardTrap(RuntimeCard card)
+        {
+            var from = card.Zone;
+            MoveTrap(card, from == CardZone.InUse ? CardZone.InUse : CardZone.Installed,
+                from == CardZone.InUse && card.ExhaustOnUse ? CardZone.ExhaustPile : CardZone.DiscardPile);
+            KeywordCardMoved?.Invoke(card, from, "Trap");
+        }
+
+        private void MoveTrap(RuntimeCard card, CardZone from, CardZone to)
+        {
+            if (card.OwnerDeck != this || card.Zone != from) throw new System.InvalidOperationException($"trap {card} is not in {from}");
+            Move(card, to, "Trap");
         }
 
         /// <summary>사망·희생한 몬스터의 연결 카드를 버린 더미 또는 소멸 영역으로 옮긴다 (RD07-E02).</summary>
@@ -402,7 +426,7 @@ namespace DarkLegion.Core
         }
 
         public int TotalCount => _draw.Count + _hand.Count + _discard.Count + _exhaust.Count + _field.Count
-            + _playedThisTurn.Count + _inUse.Count;
+            + _playedThisTurn.Count + _inUse.Count + _installed.Count;
 
         internal System.Action<RuntimeCard> EnteredDiscard;
 
@@ -415,7 +439,7 @@ namespace DarkLegion.Core
         internal void RemoveBattleGeneratedCards()
         {
             var cards = _draw.Concat(_hand).Concat(_discard).Concat(_exhaust).Concat(_field)
-                .Concat(_destroyed).Concat(_playedThisTurn).Concat(_inUse);
+                .Concat(_destroyed).Concat(_playedThisTurn).Concat(_inUse).Concat(_installed);
             foreach (var card in cards.Where(card => card.BattleCardId.HasValue).ToArray())
                 Move(card, CardZone.Removed);
         }
@@ -492,6 +516,7 @@ namespace DarkLegion.Core
                 case CardZone.PlayedThisTurn: return _playedThisTurn;
                 case CardZone.InUse: return _inUse;
                 case CardZone.OnField: return _field;
+                case CardZone.Installed: return _installed;
                 default: throw new System.ArgumentOutOfRangeException(nameof(zone));
             }
         }

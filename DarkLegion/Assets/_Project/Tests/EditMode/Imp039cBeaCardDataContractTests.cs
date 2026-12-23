@@ -154,13 +154,16 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void Workbook_MatchesRd18Appendix_34Cards_16Effects_2Pools_AndNoEvoResultCards()
         {
-            var official = AppendixBeaCards();
+            // 함정 6종은 Imp093TrapDataContractTests가 대조한다.
+            var official = AppendixBeaCards().Where(kv => !TrapDataSchema.IsTrapCardId(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
             Assert.AreEqual(36, official.Count);
             var startIds = official.Where(kv => kv.Value.pool.StartsWith("시작 덱", StringComparison.Ordinal)).Select(kv => kv.Key).ToHashSet(StringComparer.Ordinal);
             CollectionAssert.AreEquivalent(new[] { "RD15_C_BEA_SM01", "RD15_C_BEA_SS01" }, startIds);
 
             var raw = Raw(CardsFile);
             CollectionAssert.AreEquivalent(new[] { "CardDef", "EffectDef", "PoolDef" }, raw.Keys);
+            raw["CardDef"].RemoveAll(r => TrapDataSchema.IsTrapCardId((string)r["id"]));
+            raw["EffectDef"].RemoveAll(r => TrapDataSchema.IsTrapEffectId((string)r["id"]));
             Assert.AreEqual(34, raw["CardDef"].Count);
             Assert.AreEqual(16, raw["EffectDef"].Count);
             Assert.AreEqual(2, raw["PoolDef"].Count);
@@ -201,7 +204,7 @@ namespace DarkLegion.Tests.EditMode
             var pools = raw["PoolDef"].ToDictionary(r => (string)r["id"], StringComparer.Ordinal);
             var classEntries = ((IReadOnlyList<object>)pools["POOL.CLASS.BEA"]["entries"]).Cast<string>().ToArray();
             var topEntries = ((IReadOnlyList<object>)pools["POOL.TOP.BEA"]["entries"]).Cast<string>().ToArray();
-            Assert.AreEqual(32, classEntries.Length);
+            Assert.AreEqual(38, classEntries.Length); // 32 + 함정 6 (DR-04)
             Assert.AreEqual(3, topEntries.Length);
             Assert.IsTrue(classEntries.Contains("RD15_C_BEA_SS01"));
             Assert.IsFalse(classEntries.Contains("RD15_C_BEA_SM01"));
@@ -212,7 +215,7 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void Effects_16Rows_MatchApprovedSingleAndCompositeContracts()
         {
-            var effects = Raw(CardsFile)["EffectDef"].ToDictionary(r => (string)r["id"], StringComparer.Ordinal);
+            var effects = Raw(CardsFile)["EffectDef"].Where(r => !TrapDataSchema.IsTrapEffectId((string)r["id"])).ToDictionary(r => (string)r["id"], StringComparer.Ordinal);
             Assert.AreEqual(16, effects.Count);
             CollectionAssert.AreEquivalent(Singles.Keys.Concat(Composites.Keys), effects.Keys);
 
@@ -248,8 +251,8 @@ namespace DarkLegion.Tests.EditMode
         {
             var alone = CatalogStagingValidator.Validate(new[] { Document(CardsFile) }, Registry());
             Assert.IsTrue(alone.IsValid, Dump(alone.Errors));
-            Assert.AreEqual(55, alone.PendingExternalReferences.Count);
-            Assert.AreEqual(50, alone.ResolvedInternalReferenceCount);
+            Assert.AreEqual(55 + 8, alone.PendingExternalReferences.Count);
+            Assert.AreEqual(50 + 12, alone.ResolvedInternalReferenceCount); // IMP-093: 함정 카드→효과 6 + 풀→카드 6, 보류는 classId 6 + 상태 2
             Assert.AreEqual(18, alone.PendingExternalReferences.Count(p => p.OwnerDomain == "monsters-bea.xlsx"));
 
             string stagingDir = Path.Combine(RepoRoot(), "DarkLegion", "CatalogStaging");
@@ -264,7 +267,7 @@ namespace DarkLegion.Tests.EditMode
             // IMP-041A: 적 내부 참조 11 + 외부 해소 8 → 866, IMP-041B: 보스 내부 9 + 외부 해소 8 → 883
             // IMP-041C: 인카운터 enemyIds·queueEnemyIds 원소 66(활성 42 + 대기 19 + 보스 본체 5) 해소 → 949
             Assert.AreEqual(20 - 19 - 1 + 7 - 7, full.PendingExternalReferences.Count);
-            Assert.AreEqual(727 + 19 + 19 + 2 + 16 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49 + 6, full.ResolvedInternalReferenceCount); // IMP-043B: run-events 참조 49 → 998, FIX-QA-05 (#379): NodeBuff poolId 3·effectId 3 → 1004
+            Assert.AreEqual(727 + 19 + 19 + 2 + 16 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49 + 6 + 30, full.ResolvedInternalReferenceCount); // IMP-043B: run-events 참조 49 → 998, FIX-QA-05 (#379): NodeBuff poolId 3·effectId 3 → 1004
             Assert.AreEqual(0, full.PendingExternalReferences.Count(p => p.OwnerDomain == "monsters-bea.xlsx"));
         }
 
@@ -508,7 +511,7 @@ namespace DarkLegion.Tests.EditMode
 
         private static SchemaValidationResult ValidateFull(Dictionary<string, List<DataRow>> tables)
         {
-            var sheets = tables.Select(kv => new DataSheet(kv.Key, "test", kv.Value)).ToArray();
+            var sheets = DataSchemaValidationTests.Sheets(tables);
             return DataSchemaValidator.Validate(new GameData(sheets), SchemaValidationOptions.LegacyFullCatalog);
         }
 

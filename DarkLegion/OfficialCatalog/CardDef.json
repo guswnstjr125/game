@@ -336,6 +336,60 @@
       "monsterId": "RD15_M_BEA_TP03"
     },
     {
+      "classId": "CLASS.BEA",
+      "cost": 2,
+      "delayed": true,
+      "displayName": "곰덫",
+      "effectId": "EFF.BEA.TR01",
+      "id": "RD15_C_BEA_TR01",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 1,
+      "delayed": true,
+      "displayName": "독침 함정",
+      "effectId": "EFF.BEA.TR02",
+      "id": "RD15_C_BEA_TR02",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 2,
+      "delayed": true,
+      "displayName": "몰이 그물",
+      "effectId": "EFF.BEA.TR03",
+      "id": "RD15_C_BEA_TR03",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 1,
+      "delayed": true,
+      "displayName": "피 냄새",
+      "effectId": "EFF.BEA.TR04",
+      "id": "RD15_C_BEA_TR04",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 1,
+      "delayed": true,
+      "displayName": "역습 신호",
+      "effectId": "EFF.BEA.TR05",
+      "id": "RD15_C_BEA_TR05",
+      "kind": "Skill"
+    },
+    {
+      "classId": "CLASS.BEA",
+      "cost": 1,
+      "delayed": true,
+      "displayName": "추적 표식",
+      "effectId": "EFF.BEA.TR06",
+      "id": "RD15_C_BEA_TR06",
+      "kind": "Skill"
+    },
+    {
       "classId": "COM",
       "cost": 1,
       "displayName": "견제",
@@ -357,6 +411,42 @@
       "displayName": "전투 강화",
       "effectId": "EFF.ATK.ROUND1",
       "id": "RD15_C_COM_SS03",
+      "kind": "Skill"
+    },
+    {
+      "classId": "COM",
+      "cost": 1,
+      "delayed": true,
+      "displayName": "가시 덫",
+      "effectId": "EFF.COM.TR01",
+      "id": "RD15_C_COM_TR01",
+      "kind": "Skill"
+    },
+    {
+      "classId": "COM",
+      "cost": 1,
+      "delayed": true,
+      "displayName": "버팀목 장치",
+      "effectId": "EFF.COM.TR02",
+      "id": "RD15_C_COM_TR02",
+      "kind": "Skill"
+    },
+    {
+      "classId": "COM",
+      "cost": 1,
+      "delayed": true,
+      "displayName": "경보 종",
+      "effectId": "EFF.COM.TR03",
+      "id": "RD15_C_COM_TR03",
+      "kind": "Skill"
+    },
+    {
+      "classId": "COM",
+      "cost": 1,
+      "delayed": true,
+      "displayName": "연막 통",
+      "effectId": "EFF.COM.TR04",
+      "id": "RD15_C_COM_TR04",
       "kind": "Skill"
     },
     {

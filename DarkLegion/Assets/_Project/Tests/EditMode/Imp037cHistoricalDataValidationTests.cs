@@ -22,7 +22,7 @@ namespace DarkLegion.Tests.EditMode
 
         private static GameData ToGameData(Dictionary<string, List<DataRow>> tables)
         {
-            var sheets = tables.Select(kv => new DataSheet(kv.Key, "test", kv.Value)).ToArray();
+            var sheets = DataSchemaValidationTests.Sheets(tables);
             return new GameData(sheets);
         }
 

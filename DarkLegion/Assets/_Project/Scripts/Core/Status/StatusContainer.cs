@@ -170,6 +170,7 @@ namespace DarkLegion.Core
                     finally { _pendingDotSource = StatusSource.Unattributed; }
                     if (type == StatusType.Burn && _owner is RuntimeEnemy && _values[type] > oldStacks && context != null)
                         MonsterEffects.OnEnemyBurnApplied(context);
+                    if (_values[type] > oldStacks) NoteTrapCondition(type, context);
                     return true;
                 case StatusType.Taunt:
                     _values[type] = 1;
@@ -183,8 +184,15 @@ namespace DarkLegion.Core
                     {
                         _skipNextExpiry.Add(type);
                     }
+                    NoteTrapCondition(type, context);
                     return true;
             }
+        }
+
+        /// <summary>적에게 상태가 실제로 늘었을 때만 함정 조건을 알린다. 상한·짧은 재부여로 늘지 않았으면 부르지 않는다.</summary>
+        private void NoteTrapCondition(StatusType type, BattleContext context)
+        {
+            if (_owner is RuntimeEnemy enemy) context?.Traps.OnEnemyStatusApplied(enemy, type);
         }
 
         internal void ConsumeBurn(int amount)

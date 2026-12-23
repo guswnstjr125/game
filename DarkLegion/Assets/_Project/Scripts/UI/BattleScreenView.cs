@@ -804,7 +804,8 @@ namespace DarkLegion.UI
         {
             string text = Display.CardDescription(card.CardId);
             string up = card.Upgraded ? " 강화" : "";
-            return DisplayCard(card.CardId) + up + "\n비용 " + card.Cost + (string.IsNullOrEmpty(text) ? "" : "\n" + text);
+            return DisplayCard(card.CardId) + up + "\n비용 " + card.Cost + (string.IsNullOrEmpty(text) ? "" : "\n" + text)
+                + (card.Input == CardInputType.Trap ? "\n\n함정: " + Display.OfficialText("keyword.Trap.desc") : "");
         }
 
         /// <summary>

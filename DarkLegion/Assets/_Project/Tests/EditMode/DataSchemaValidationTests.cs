@@ -186,7 +186,7 @@ namespace DarkLegion.Tests.EditMode
             tables[SchemaTableNames.PoolDef].Add(Row(
                 ("id", "POOL.RELIC.BOSS"), ("displayName", "보스 유물 풀"), ("kind", "Relic"), ("entries", bossRelicEntries)));
 
-            // 10) CardDef (182장: Monster 90, Skill 87, Curse 5)
+            // 10) CardDef (192장: Monster 90, Skill 97, Curse 5)
             for (int i = 1; i <= 90; i++)
             {
                 string monsterRef = $"RD15_M_N{((i - 1) % 83) + 1:D2}";
@@ -194,7 +194,7 @@ namespace DarkLegion.Tests.EditMode
                     ("id", $"RD15_C_M{i:D3}"), ("displayName", $"몬스터 카드 {i}"), ("kind", "Monster"),
                     ("classId", classIds[(i - 1) % 4]), ("cost", 1.0), ("monsterId", monsterRef)));
             }
-            for (int i = 1; i <= 87; i++)
+            for (int i = 1; i <= 97; i++)
             {
                 tables[SchemaTableNames.CardDef].Add(Row(
                     ("id", $"RD15_C_S{i:D3}"), ("displayName", $"스킬 카드 {i}"), ("kind", "Skill"),
@@ -255,9 +255,17 @@ namespace DarkLegion.Tests.EditMode
             return tables;
         }
 
+        /// <summary>합성 카탈로그의 시트. 공식 수량 검사(EffectDef 205행, DR-04)에 모자란 효과 행만 참조 없는 합성 행으로 채운다. 원본 표는 바꾸지 않는다.</summary>
+        internal static DataSheet[] Sheets(Dictionary<string, List<DataRow>> tables) =>
+            tables.Select(kv => new DataSheet(kv.Key, "test", kv.Key == SchemaTableNames.EffectDef ? WithFillerEffects(kv.Value) : kv.Value)).ToArray();
+
+        internal static List<DataRow> WithFillerEffects(List<DataRow> effects) =>
+            effects.Count == 0 ? effects : effects.Concat(Enumerable.Range(1, System.Math.Max(0, SchemaInvariants.TotalEffectCount - effects.Count))
+                .Select(i => Row(("id", $"EFF.FILL.{i:D3}"), ("displayName", $"합성 효과 {i}"), ("kind", "Damage")))).ToList();
+
         private static GameData ToGameData(Dictionary<string, List<DataRow>> tables)
         {
-            var sheets = tables.Select(kv => new DataSheet(kv.Key, "test", kv.Value)).ToArray();
+            var sheets = DataSchemaValidationTests.Sheets(tables);
             return new GameData(sheets);
         }
 
@@ -270,7 +278,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(result.IsValid, string.Join("\n", result.Errors));
             Assert.AreEqual(0, result.Errors.Count);
             Assert.IsNotNull(result.Catalog);
-            Assert.AreEqual(182, result.Catalog.TableCounts[SchemaTableNames.CardDef]);
+            Assert.AreEqual(192, result.Catalog.TableCounts[SchemaTableNames.CardDef]);
             Assert.AreEqual(100, result.Catalog.TableCounts[SchemaTableNames.AllyMonsterDef]);
             Assert.AreEqual(25, result.Catalog.TableCounts[SchemaTableNames.EnemyDef]);
             Assert.AreEqual(45, result.Catalog.TableCounts[SchemaTableNames.MapSlotTemplate]);
@@ -428,7 +436,7 @@ namespace DarkLegion.Tests.EditMode
         public void CountInvariantsViolation_IsRejectedInStrictMode()
         {
             var tables = BuildValidFullCatalogRows();
-            tables[SchemaTableNames.CardDef].RemoveAt(0); // 182 → 181, Monster 90 → 89
+            tables[SchemaTableNames.CardDef].RemoveAt(0); // 192 → 191, Monster 90 → 89
             tables[SchemaTableNames.MapSlotTemplate].RemoveAt(0); // 45 → 44
 
             var result = GameDataLoader.ValidateSchema(ToGameData(tables), SchemaValidationOptions.StrictFullCatalog);
@@ -481,7 +489,7 @@ namespace DarkLegion.Tests.EditMode
 
             // 부분 검증(StructuralOnly)을 먼저 수행해도 이후 기본 엄격 검증이 오염되지 않는다
             var incomplete = BuildValidFullCatalogRows();
-            incomplete[SchemaTableNames.CardDef].RemoveAt(0); // 182 -> 181
+            incomplete[SchemaTableNames.CardDef].RemoveAt(0); // 192 -> 191
             var partialOk = GameDataLoader.ValidateSchema(ToGameData(incomplete), SchemaValidationOptions.LegacyStructuralOnly);
             Assert.IsTrue(partialOk.IsValid, string.Join("\n", partialOk.Errors));
 

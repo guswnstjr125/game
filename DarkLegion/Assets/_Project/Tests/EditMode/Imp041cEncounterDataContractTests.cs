@@ -164,7 +164,7 @@ namespace DarkLegion.Tests.EditMode
         }
 
         private static SchemaValidationResult ValidateFull(Dictionary<string, List<DataRow>> tables, SchemaValidationOptions options = null) =>
-            DataSchemaValidator.Validate(new GameData(tables.Select(kv => new DataSheet(kv.Key, "test", kv.Value)).ToArray()), options);
+            DataSchemaValidator.Validate(new GameData(DataSchemaValidationTests.Sheets(tables)), options);
 
         private static void EditRow(List<Dictionary<string, object>> rows, string id, (string key, object value)[] changes)
         {
@@ -307,10 +307,10 @@ namespace DarkLegion.Tests.EditMode
             var docs = files.Select(p => ToDocument(Path.GetFileName(p), Imp038ClassStartDeckDataContractTests.ReadWorkbook(p))).ToArray();
             var full = Staging(docs);
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
-            Assert.AreEqual(591 + 53, docs.Sum(d => d.Tables.Values.Sum(r => r.Count))); // IMP-043B: EventDef 8 + MapSlotTemplate 45
+            Assert.AreEqual(591 + 53 + 20, docs.Sum(d => d.Tables.Values.Sum(r => r.Count))); // IMP-043B: EventDef 8 + MapSlotTemplate 45
             Assert.AreEqual(25, docs.Sum(d => d.Tables.TryGetValue(EncT, out var r) ? r.Count : 0));
             Assert.AreEqual(0, full.PendingExternalReferences.Count);
-            Assert.AreEqual(949 + 49 + 6, full.ResolvedInternalReferenceCount, "883 + 66 = 949, IMP-043B: + run-events 참조 49 = 998, FIX-QA-05: + NodeBuff poolId 3·effectId 3 = 1004");
+            Assert.AreEqual(949 + 49 + 6 + 30, full.ResolvedInternalReferenceCount, "883 + 66 = 949, IMP-043B: + run-events 참조 49 = 998, FIX-QA-05: + NodeBuff poolId 3·effectId 3 = 1004, IMP-093: + 함정 30 = 1034");
         }
 
         // ---------- FIX-03·04 / PM-02·03·05: 구조·생성 제한 (3경로 동치, 정확값과 분리) ----------

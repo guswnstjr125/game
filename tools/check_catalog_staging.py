@@ -27,6 +27,7 @@ APPENDIX_PATH = ROOT / "docs" / "redesign" / "RD-18_부록_콘텐츠_ID_등록�
 
 sys.path.insert(0, str(ROOT / "tools"))
 import export_game_data as exporter  # noqa: E402
+import trap_catalog_rules as traps  # noqa: E402
 
 DOMAIN_SPECS = {
     "classes.xlsx": ("IMP-038", {"ClassDef", "CardDef", "EffectDef", "PoolDef"}),
@@ -130,7 +131,7 @@ def load_official_registry(appendix_path: pathlib.Path = APPENDIX_PATH) -> dict[
         if not m0:
             continue
         first_id = m0.group(1)
-        if section.startswith("## 1."):
+        if section.startswith(("## 1.", "### 1.1")):
             registry[first_id] = "Card"
             if len(cols) >= 6:
                 for tok in code_re.findall(cols[5]):
@@ -377,6 +378,8 @@ COMPOSITE_CLASS_FAMILIES = {
     "RevivedAllyBundle": "F21",
     # RD-18 §6.10 (IMP-039E 사용자 A안 승인 D-2): 공용 스킬 전용 F22 버린 더미 공용 비몬스터 스킬 회수 (EFF.COM.G23 전용)
     "SelectedDiscardCommonSkill": "F22",
+    # 상세 설계 §6.3.6·§8.2 DR-03 (IMP-093): 함정 전용 F23 두 단계 묶음 (delayed 카드 전용)
+    traps.TRAP_BRANCH_TARGET: traps.TRAP_FAMILY,
 }
 F7_EXHAUST_LIMIT_OMITTED_IDS = {"EFF.BEA.GK08"}
 # RD-15 R3-D·RD-18 §6.2·§6.4·§6.6 (IMP-039C PM-FIX-01): 공식 BEA 복합 효과 ID별 승인 패밀리와 형태 서명.
@@ -445,7 +448,7 @@ COMPOSITE_F7_LIMIT = ("Round", 1, "CardMovedToHand")
 
 # RD-18 §6.2·§6.4·§6.6·§6.8 FIX-06: 스킬 카드의 effectId 단독으로만 참조하는 복합 효과 패밀리.
 ELE_SINGLE_STEP_FAMILIES = ("F10", "F12", "F13")
-SKILL_ONLY_COMPOSITE_FAMILIES = ("F7", "F10", "F11", "F12", "F13", "F16", "F17", "F19", "F20", "F22")
+SKILL_ONLY_COMPOSITE_FAMILIES = ("F7", "F10", "F11", "F12", "F13", "F16", "F17", "F19", "F20", "F22", traps.TRAP_FAMILY)
 # FIX-02: 공식 융합 스킬의 레시피 목록 (RD-15 R3-C 기믹 스킬, RD-18 부록 §6). 추가·누락·대체·순서 변경을 거부한다.
 OFFICIAL_FUSION_RECIPES = {
     "EFF.ELE.GK01": ["FUS.ELE.01", "FUS.ELE.03", "FUS.ELE.04"],
@@ -620,8 +623,9 @@ OFFICIAL_COMMON_CARDS = {
     "CUR_004": ("피의 대가", "Curse", "CUR", 0, "EFF.CUR_004", False, True),
     "CUR_005": ("망각", "Curse", "CUR", 1, "EFF.CUR_005", True, False),
 }
-# RD-12·RD-15 R4-A·R4-B: POOL.COMMON 공식 23종 (공통 몬스터 7 + 공통 획득 스킬 16)
-OFFICIAL_COMMON_POOL = [cid for cid, spec in OFFICIAL_COMMON_CARDS.items() if spec[2] == "COM"]
+# RD-12·RD-15 R4-A·R4-B, DR-04 (IMP-093): POOL.COMMON 공식 27종 (공통 몬스터 7 + 공통 획득 스킬 16 + 공용 함정 4)
+OFFICIAL_COMMON_POOL = ([cid for cid, spec in OFFICIAL_COMMON_CARDS.items() if spec[2] == "COM"]
+                        + [cid for cid, spec in traps.OFFICIAL_TRAP_CARDS.items() if spec[1] == "COM"])
 
 
 def _common_single(kind, scope, amount=None, trigger="CardPlayConfirmed", **extra):
@@ -718,8 +722,8 @@ def common_card_contract_errors(rec_id: str, row: dict):
 
 def common_effect_contract_errors(rec_id: str, row: dict):
     """RD-18 §6.10 (IMP-039E FIX-04·08·D-1~3): 공식 공용·저주 효과 21종 고정 검증 (단일·복합)."""
-    if not common_effect_card_class(rec_id):
-        return
+    if not common_effect_card_class(rec_id) or traps.is_trap_effect_id(rec_id):
+        return  # 공용 함정 효과는 traps.trap_effect_errors가 맡는다 (DR-03)
     label = f"공식 공용·저주 효과 '{rec_id}'"
     if rec_id in OFFICIAL_COMMON_SINGLE_EFFECTS:
         spec = OFFICIAL_COMMON_SINGLE_EFFECTS[rec_id]
@@ -1367,11 +1371,16 @@ def validate_composite(row):
     family = composite_family(branches) if isinstance(branches, list) and branches else None
     allow_f7_limit = family == "F7" and row.get("id") not in F7_EXHAUST_LIMIT_OMITTED_IDS
     allowed_root = ({"id", "displayName", "kind", "branches"} | (COMPOSITE_LIMIT_FIELDS if allow_f7_limit else set())
-                    | MONSTER_FAMILY_ROOT_FIELDS.get(family, set()))
+                    | MONSTER_FAMILY_ROOT_FIELDS.get(family, set())
+                    | ({"triggerEvent", "targetScope"} if family == traps.TRAP_FAMILY else set()))
     for field in sorted(row.keys() - allowed_root):
         yield field, "복합 효과 루트에서 허용되지 않는 필드입니다."
     if not isinstance(branches, list) or not branches:
         yield "branches", "비어 있지 않은 분기 배열이 필요합니다."
+        return
+    if family == traps.TRAP_FAMILY:
+        if not traps.is_trap_effect(row):
+            yield "triggerEvent", "TrapTriggered 묶음은 함정 발동 조건이 필요합니다 (DR-03)."
         return
     if row.get("id") in OFFICIAL_FUSION_RECIPES and family != "F10":
         yield "branches", "공식 융합 스킬은 F10 융합 레시피 선택이어야 합니다 (FIX-02)."
@@ -1856,6 +1865,9 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
         # RD-18 §6.10 (IMP-039E FIX-04·08·D-1~3): 공식 공용·저주 효과 21종 고정 검증 (단일·복합 포함)
         for field, message in common_effect_contract_errors(rec_id, row):
             errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
+        # DR-03 (IMP-093): 함정 효과 10종과 함정 전용 대상
+        for field, message in traps.trap_effect_errors(rec_id, row):
+            errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
         if kind == "Composite" or "branches" in row or rec_id in OFFICIAL_BEA_SHAPES or rec_id in OFFICIAL_MONSTER_FAMILIES:
             for field, message in validate_composite(row):
                 errors.append(f"{dom}/EffectDef/{rec_id}.{field}: {message}")
@@ -2021,6 +2033,9 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
             errors.append(f"{dom}/CardDef/{rec_id}.{field}: {message}")
         for field, message in common_card_contract_errors(rec_id, row):
             errors.append(f"{dom}/CardDef/{rec_id}.{field}: {message}")
+        # DR-01·DR-02·DR-04 (IMP-093): 지연 발동 키워드와 공식 함정 카드 10장
+        for field, message in traps.trap_card_errors(rec_id, row):
+            errors.append(f"{dom}/CardDef/{rec_id}.{field}: {message}")
         if "classId" in row:
             class_id = row.get("classId")
             if not isinstance(class_id, str) or not class_id.strip():
@@ -2081,7 +2096,7 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
                 errors.append(f"{dom}/PoolDef/{rec_id}.entries: 공식 일반 유물 8종 불일치 (실제: {sorted(seen_e)}).")
         elif rec_id == "POOL.COMMON":
             if sorted(seen_e) != sorted(OFFICIAL_COMMON_POOL) or len(entries) != len(OFFICIAL_COMMON_POOL):
-                errors.append(f"{dom}/PoolDef/{rec_id}.entries: 공식 공통 획득 카드 23종과 일치해야 합니다 (RD-12, RD-15 R4-A·R4-B, FIX-03).")
+                errors.append(f"{dom}/PoolDef/{rec_id}.entries: 공식 공통 획득 카드 27종과 일치해야 합니다 (RD-12, RD-15 R4-A·R4-B, FIX-03, DR-04).")
         elif rec_id == "POOL.RELIC.BOSS":
             exp_boss = sorted(k for k, v in OFFICIAL_RELIC_SPECS.items() if v[0] == "Boss")
             if sorted(seen_e) != exp_boss:
@@ -2131,6 +2146,7 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
 
     validate_skill_composite_references(table_rows, errors)
     validate_common_effect_references(table_rows, errors)
+    traps.validate_trap_references(table_rows, ALL_EFFECT_REFERENCE_TABLES, errors)
     validate_card_pool_permissions(table_rows, errors)
     validate_monster_traits(table_rows, errors, seen_domains)
     # RD-18 §5 D1 (IMP-040B): 원소 변환 형태 카드의 몬스터 원소 = 시작 스킬 분기 원소 (카드·몬스터가 적재된 경우)

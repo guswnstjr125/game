@@ -226,6 +226,8 @@ namespace DarkLegion.Core
         /// <summary>선택 대기 때문에 턴 종료가 막힌 이유. 막히지 않았거나 다른 이유면 null.</summary>
         public string EndTurnBlockedReason;
         public HandCardView[] Hand = new HandCardView[0];
+        /// <summary>설치한 함정, 설치 순서. 공식 전투가 아니면 비어 있다.</summary>
+        public InstalledTrapView[] Traps = new InstalledTrapView[0];
         public SlotView[] Allies = new SlotView[BattleField.AllySlotCount];
         public SlotView[] Enemies = new SlotView[BattleField.EnemySlotCount];
         /// <summary>보스전인지. 보스 본체는 적 4칸과 다른 자리를 쓴다 (DC-UI-BTL-03).</summary>
@@ -507,6 +509,7 @@ namespace DarkLegion.Core
                 WaitingDiscard = Context.State == BattleState.WaitingDiscard,
                 WaitingReplace = Context.State == BattleState.WaitingReplace,
                 Hand = deck.Hand.Select(ViewOf).ToArray(),
+                Traps = InstalledTrapView.Of(Context),
                 PlayerStatuses = StatusesOf(player),
                 DrawPile = Ids(deck.DrawPile),
                 DiscardPile = Ids(deck.DiscardPile),

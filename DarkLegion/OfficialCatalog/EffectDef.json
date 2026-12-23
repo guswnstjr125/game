@@ -321,6 +321,66 @@
       "kind": "Composite"
     },
     {
+      "amount": 9,
+      "applicationMode": "Grant",
+      "displayName": "곰덫",
+      "id": "EFF.BEA.TR01",
+      "kind": "Damage",
+      "sourceFilter": "SkillDamageFormula",
+      "targetScope": "TriggerActor",
+      "triggerEvent": "TrapEnemyAttack"
+    },
+    {
+      "amount": 3,
+      "applicationMode": "Grant",
+      "displayName": "독침 함정",
+      "id": "EFF.BEA.TR02",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_POISON",
+      "targetScope": "TriggerActor",
+      "triggerEvent": "TrapEnemyAttack"
+    },
+    {
+      "amount": 4,
+      "applicationMode": "Grant",
+      "displayName": "몰이 그물",
+      "id": "EFF.BEA.TR03",
+      "kind": "Damage",
+      "sourceFilter": "SkillDamageFormula",
+      "targetScope": "AllEnemyMonsters",
+      "triggerEvent": "TrapEnemySpecial"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "피 냄새",
+      "id": "EFF.BEA.TR04",
+      "kind": "Draw",
+      "targetScope": "Player",
+      "triggerEvent": "TrapAllyDied"
+    },
+    {
+      "amount": 6,
+      "applicationMode": "Grant",
+      "displayName": "역습 신호",
+      "id": "EFF.BEA.TR05",
+      "kind": "Damage",
+      "sourceFilter": "SkillDamageFormula",
+      "targetScope": "TriggerActor",
+      "triggerEvent": "TrapPlayerHpLost"
+    },
+    {
+      "amount": 5,
+      "applicationMode": "Grant",
+      "displayName": "추적 표식",
+      "id": "EFF.BEA.TR06",
+      "kind": "Damage",
+      "sourceFilter": "SkillDamageFormula",
+      "statusId": "STATUS_POISON",
+      "targetScope": "TriggerActor",
+      "triggerEvent": "TrapEnemyStatusApplied"
+    },
+    {
       "amount": 2,
       "displayName": "독림의 어미 · 직접 공격 대상 아군 몬스터 Poison 2",
       "id": "EFF.BOSS.B2_POISON",
@@ -563,6 +623,64 @@
       "displayName": "예비 패 회수",
       "id": "EFF.COM.G23",
       "kind": "Composite"
+    },
+    {
+      "amount": 5,
+      "applicationMode": "Grant",
+      "displayName": "가시 덫",
+      "id": "EFF.COM.TR01",
+      "kind": "Damage",
+      "sourceFilter": "SkillDamageFormula",
+      "targetScope": "TriggerActor",
+      "triggerEvent": "TrapEnemyAttack"
+    },
+    {
+      "amount": 7,
+      "applicationMode": "Grant",
+      "displayName": "버팀목 장치",
+      "id": "EFF.COM.TR02",
+      "kind": "Shield",
+      "sourceFilter": "ShieldAbsorbAndExpire",
+      "targetScope": "TriggerTarget",
+      "triggerEvent": "TrapAllyLethal"
+    },
+    {
+      "branches": [
+        {
+          "steps": [
+            {
+              "amount": 3,
+              "mode": "SkillDamageFormula",
+              "op": "Damage",
+              "to": "TriggerActor"
+            },
+            {
+              "after": "Survived",
+              "amount": 1,
+              "op": "ApplyStatus",
+              "statusId": "STATUS_VULNERABLE",
+              "to": "TriggerActor"
+            }
+          ],
+          "target": "TrapTriggered",
+          "when": {}
+        }
+      ],
+      "displayName": "경보 종",
+      "id": "EFF.COM.TR03",
+      "kind": "Composite",
+      "targetScope": "TriggerActor",
+      "triggerEvent": "TrapEnemySpawned"
+    },
+    {
+      "amount": 2,
+      "applicationMode": "Grant",
+      "displayName": "연막 통",
+      "id": "EFF.COM.TR04",
+      "kind": "ApplyStatus",
+      "statusId": "STATUS_WEAK",
+      "targetScope": "TriggerActor",
+      "triggerEvent": "TrapEnemySpecial"
     },
     {
       "amount": 1,

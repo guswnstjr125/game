@@ -49,9 +49,11 @@ namespace DarkLegion.Core
     public static class SchemaInvariants
     {
         public const int MonsterCardCount = 90;
-        public const int SkillCardCount = 87;
+        public const int SkillCardCount = 97;
         public const int CurseCardCount = 5;
-        public const int TotalCardCount = 182;
+        public const int TotalCardCount = 192;
+        /// <summary>EffectDef 행 수 = 195 + 함정 고유 효과 10 (상세 설계 §6.3.6, DR-04).</summary>
+        public const int TotalEffectCount = 205;
         public const int AllyMonsterCount = 100;
         public const int NormalEnemyCount = 15;
         public const int EliteEnemyCount = 5;
@@ -162,7 +164,7 @@ namespace DarkLegion.Core
         public static readonly SchemaValidationOptions LegacyStructuralOnly =
             new SchemaValidationOptions(enforceExactCatalogCounts: false, context: CatalogValidationContext.Legacy);
 
-        /// <summary>true이면 RD-18 §3·§11의 정확한 전체 카탈로그 수량(182/100/25/25/12/3/1/45/7)을 강제한다.</summary>
+        /// <summary>true이면 RD-18 §3·§11의 정확한 전체 카탈로그 수량(192/100/25/25/12/3/1/45/7)을 강제한다.</summary>
         public bool EnforceExactCatalogCounts { get; }
 
         /// <summary>공식/레거시 검증 문맥. 기본값은 <see cref="CatalogValidationContext.Official"/>이다.</summary>

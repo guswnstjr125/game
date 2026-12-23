@@ -230,7 +230,7 @@ namespace DarkLegion.Tests.EditMode
 
         private static SchemaValidationResult ValidateFull(Dictionary<string, List<DataRow>> tables, SchemaValidationOptions options = null)
         {
-            var sheets = tables.Select(kv => new DataSheet(kv.Key, "test", kv.Value)).ToArray();
+            var sheets = DataSchemaValidationTests.Sheets(tables);
             return DataSchemaValidator.Validate(new GameData(sheets), options);
         }
 
@@ -399,12 +399,12 @@ namespace DarkLegion.Tests.EditMode
             var docs = files.Select(p => ToDocument(Path.GetFileName(p), Imp038ClassStartDeckDataContractTests.ReadWorkbook(p))).ToArray();
             var full = CatalogStagingValidator.Validate(docs, reg);
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
-            Assert.AreEqual(566 + 25 + 53, docs.Sum(d => d.Tables.Values.Sum(r => r.Count))); // IMP-041C: EncounterDef 25, IMP-043B: EventDef 8 + MapSlotTemplate 45
+            Assert.AreEqual(566 + 25 + 53 + 20, docs.Sum(d => d.Tables.Values.Sum(r => r.Count))); // IMP-041C: EncounterDef 25, IMP-043B: EventDef 8 + MapSlotTemplate 45
             Assert.AreEqual(25, docs.Sum(d => d.Tables.TryGetValue(EneT, out var r) ? r.Count : 0));
             Assert.AreEqual(5, docs.Sum(d => d.Tables.TryGetValue(PatT, out var r) ? r.Count : 0));
-            Assert.AreEqual(195, docs.Sum(d => d.Tables.TryGetValue(EffT, out var r) ? r.Count : 0));
+            Assert.AreEqual(205, docs.Sum(d => d.Tables.TryGetValue(EffT, out var r) ? r.Count : 0));
             Assert.AreEqual(0, full.PendingExternalReferences.Count);
-            Assert.AreEqual(883 + 66 + 49 + 6, full.ResolvedInternalReferenceCount, "866 + 9 + 8 = 883, IMP-041C: + 인카운터 원소 66 = 949, IMP-043B: + run-events 참조 49 = 998, FIX-QA-05: + NodeBuff poolId 3·effectId 3 = 1004");
+            Assert.AreEqual(883 + 66 + 49 + 6 + 30, full.ResolvedInternalReferenceCount, "866 + 9 + 8 = 883, IMP-041C: + 인카운터 원소 66 = 949, IMP-043B: + run-events 참조 49 = 998, FIX-QA-05: + NodeBuff poolId 3·effectId 3 = 1004");
         }
 
         // ---------- 그룹 3~12 & PM-01/PM-02: 인메모리 계약 검증 (TDD Red→Green) ----------

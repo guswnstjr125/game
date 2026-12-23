@@ -91,7 +91,7 @@ def write_fixture(path, change=lambda book: None):
     for i in range(1, 91):
         add("CardDef", f"RD15_C_M{i:03}", "Monster", classId="CLASS.NEC", cost=1,
             monsterId=f"RD15_M_N{(i-1)%83+1:02}")
-    for i in range(1, 88):
+    for i in range(1, 98):
         add("CardDef", f"RD15_C_S{i:03}", "Skill", classId="COM" if i > 75 else "CLASS.NEC",
             cost=1, effectId="EFF.DMG")
     for i in range(1, 6):
@@ -126,7 +126,7 @@ def _sheet_rows(sheet):
 def apply_official_curse_fixture(book):
     """PM-FIX-02 RESUME-01: 공식 검증 경로(Official 문맥) 테스트 전용. 승인된 cards-common.xlsx의
     공식 저주 CardDef 5행과 EffectDef 5행(EFF.CUR_001~005)을 그대로 적용한다.
-    같은 ID의 레거시 저주 행은 제자리에서 교체하고(카드 182·저주 5 유지), 새 열은 기존 열 뒤에 붙인다.
+    같은 ID의 레거시 저주 행은 제자리에서 교체하고(카드 192·저주 5 유지), 새 열은 기존 열 뒤에 붙인다.
     공식 저주 효과가 참조하는 상태(STATUS_BURN·STATUS_WEAK)만 추가한다. 제품 Excel은 읽기만 한다."""
     source = openpyxl.load_workbook(REPO / "DarkLegion" / "CatalogStaging" / "cards-common.xlsx",
                                     read_only=True, data_only=True)
@@ -167,7 +167,7 @@ def apply_official_curse_fixture(book):
 def apply_official_common_monster_fixture(book):
     """IMP-040E FIX-06: 공식 검증 경로(Official 문맥) 테스트 전용. 공식 전체 카탈로그는 공용 몬스터 7종·특성 4종이 필수다.
     승인된 monsters-common.xlsx의 AllyMonsterDef 7행·EffectDef 4행과 cards-common.xlsx의 공용 몬스터 카드 7행을 그대로 적용한다.
-    합성 몬스터 RD15_M_N77~N83과 그 카드 RD15_C_M077~M083을 같은 자리에서 교체하므로 몬스터 100·카드 182 수량이 유지된다.
+    합성 몬스터 RD15_M_N77~N83과 그 카드 RD15_C_M077~M083을 같은 자리에서 교체하므로 몬스터 100·카드 192 수량이 유지된다.
     C# Imp040eCommonMonsterDataContractTests.ApplyOfficialCommonMonsters와 같은 규칙이다. 제품 Excel은 읽기만 한다."""
     staging = REPO / "DarkLegion" / "CatalogStaging"
     official = {}
@@ -353,6 +353,15 @@ def apply_official_run_event_fixture(book):
             sheet.append(row)
 
 
+def fill_official_effects(book, total=205):
+    """IMP-093: 공식 EffectDef는 정확히 205행이다. 합성 카탈로그의 모자란 행을 채운다 (C# WithFillerEffects와 같은 규칙)."""
+    sheet = book["EffectDef"]
+    header, rows = _sheet_rows(sheet)
+    for i in range(1, total - len(rows) + 1):
+        record = {"id": f"EFF.FILL.{i:03}", "displayName": f"합성 효과 {i}", "kind": "Damage"}
+        sheet.append([record.get(key) for key in header])
+
+
 def write_official_fixture(path, change=lambda book: None):
     """write_fixture(레거시 원본, 계약 그대로)의 복사본에 공식 저주·공용 몬스터·적·보스·인카운터·이벤트·칸 계약을 적용한 뒤 테스트별 변경을 적용한다."""
     def official_then_change(book):
@@ -363,6 +372,7 @@ def write_official_fixture(path, change=lambda book: None):
         apply_official_encounter_fixture(book)
         apply_official_run_event_fixture(book)
         change(book)
+        fill_official_effects(book)
     write_fixture(path, official_then_change)
 
 
@@ -517,11 +527,11 @@ class CoreLoaderCompatibilityTests(unittest.TestCase):
         code, report, stderr = self.load()
         self.assertEqual(code, 0, stderr)
         self.assertEqual(report["errors"], [])
-        self.assertEqual(report["tables"]["CardDef"], 182)
+        self.assertEqual(report["tables"]["CardDef"], 192)
         self.assertEqual(len(report["tables"]), 16)
         # 공식 저주 effectId 5 추가 (108 → 113), IMP-040E 4 (113 → 117), IMP-041A 7 (117 → 124),
         # IMP-041B: 레거시 BP.F1~F5(5) → 공식 BP.BOSS.B1~B5(중첩 effectId 3 + phase2EffectId 1 + handlerId 5 + phaseHandlerId 1 = 10) 교체 (124 → 129)
-        self.assertEqual(report["effectLinks"], 129)
+        self.assertEqual(report["effectLinks"], 129 + 10)  # IMP-093: 합성 스킬 10
         self.assertEqual(report["handlerIds"], ["BossPhase", "CreateBattleCurse", "Execute"])
 
     def test_composite_start_skill_round_trips_through_official_exporter_and_loader(self):
@@ -556,7 +566,7 @@ class CoreLoaderCompatibilityTests(unittest.TestCase):
         code, report, stderr = self.load()
         self.assertEqual(code, 0, stderr)
         self.assertEqual(report["errors"], [])
-        self.assertEqual(report["effectLinks"], 129)  # ... IMP-041A (117 → 124), IMP-041B (124 → 129)
+        self.assertEqual(report["effectLinks"], 129 + 10)  # IMP-093: 합성 스킬 10  # ... IMP-041A (117 → 124), IMP-041B (124 → 129)
 
     def test_core_loader_links_handler_id_from_exporter_output(self):
         def sacrifice_monster(book):
@@ -571,7 +581,7 @@ class CoreLoaderCompatibilityTests(unittest.TestCase):
         code, report, stderr = self.load()
         self.assertEqual(code, 0, stderr)
         # 공식 저주 5 (109 → 114), IMP-040E 4 (114 → 118), IMP-041A 7 (118 → 125), IMP-041B +5 (125 → 130)
-        self.assertEqual(report["effectLinks"], 130)
+        self.assertEqual(report["effectLinks"], 130 + 10)  # IMP-093: 합성 스킬 10
         self.assertEqual(report["handlerIds"], ["BossPhase", "CreateBattleCurse", "Execute", "Sacrifice"])
 
     def test_f19_enemy_fields_survive_excel_json_core_and_f20_curse_handler_links(self):
@@ -1006,7 +1016,7 @@ class Imp082CompositeExcelJsonCoreTests(unittest.TestCase):
                     table["rows"] += [{k: v for k, v in zip(header, row) if k is not None and v is not None} for row in rows]
             finally:
                 source.close()
-        self.assertEqual(sum(len(t["rows"]) for t in tables.values()), 644, "공식 staging 행 수")
+        self.assertEqual(sum(len(t["rows"]) for t in tables.values()), 664, "공식 staging 행 수")
         with tempfile.TemporaryDirectory() as temporary:
             root = pathlib.Path(temporary)
             book = openpyxl.Workbook()

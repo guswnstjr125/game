@@ -34,7 +34,13 @@
         "RD15_C_BEA_GK05",
         "RD15_C_BEA_GK06",
         "RD15_C_BEA_GK07",
-        "RD15_C_BEA_GK08"
+        "RD15_C_BEA_GK08",
+        "RD15_C_BEA_TR01",
+        "RD15_C_BEA_TR02",
+        "RD15_C_BEA_TR03",
+        "RD15_C_BEA_TR04",
+        "RD15_C_BEA_TR05",
+        "RD15_C_BEA_TR06"
       ],
       "id": "POOL.CLASS.BEA",
       "kind": "Card"
@@ -181,7 +187,11 @@
         "RD15_C_G18",
         "RD15_C_G19",
         "RD15_C_G22",
-        "RD15_C_G23"
+        "RD15_C_G23",
+        "RD15_C_COM_TR01",
+        "RD15_C_COM_TR02",
+        "RD15_C_COM_TR03",
+        "RD15_C_COM_TR04"
       ],
       "id": "POOL.COMMON",
       "kind": "Card"

@@ -219,7 +219,14 @@ namespace DarkLegion.Core
             c.Events.PushCause(ev.Sequence);
             try
             {
-                if (c.OfficialCombat == null)
+                c.Traps.OpenDeclarationWindow(enemy, d, target, intent.Scope);
+                if (enemy.IsDead || c.Queue.EmergencyStopped)
+                {
+                    // 함정이 행동한 적을 쓰러뜨렸다: 선언한 행동의 효과를 실행하지 않는다 (상세 설계 §6.3.2 1-3, RD05-X11).
+                    if (enemy.IsDead) entry.Status = IntentExecutionStatus.ActorDied;
+                    c.RecordDiagnostic($"Cancelled:EnemyAction:{d.ActionId}", enemy);
+                }
+                else if (c.OfficialCombat == null)
                     EnemyAi.Execute(c, enemy, d, target, intent.Scope);
                 else
                     c.OfficialCombat.Execute(c, enemy, d, target, intent, ev.Sequence);

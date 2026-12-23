@@ -15,7 +15,9 @@ namespace DarkLegion.Core
         NotImplemented,
         /// <summary>사용 효과가 없는 카드 (드로우 시 저주, D-75).</summary>
         Unplayable,
-        InvalidDefinition
+        InvalidDefinition,
+        /// <summary>함정 설치 한도에 닿았다 (`RD07-Y09`). 문구는 `ui.card.trap_full`이다.</summary>
+        TrapZoneFull
     }
 
     /// <summary>카드가 고르는 대상의 종류 (`10` §1 TargetRule).</summary>
@@ -237,6 +239,7 @@ namespace DarkLegion.Core
                     if (!TargetOk(ctx, handler.Target, play.Target) || (handler.Validate != null && !handler.Validate(ctx, play)))
                         return PlayResult.InvalidTarget;
                 }
+                if (play.Def.Trap != null && ctx.Traps.IsFull) return PlayResult.TrapZoneFull;
             }
             return PlayResult.Ok;
         }
@@ -275,6 +278,11 @@ namespace DarkLegion.Core
                             card.KeywordUseSequence = null;
                             handler?.Enqueue?.Invoke(ctx, play);
                         });
+                    }
+                    else if (play.Def.Trap != null)
+                    {
+                        ctx.Traps.Install(card, play.Def.Trap);
+                        card.KeywordUseSequence = null;
                     }
                     else
                     {

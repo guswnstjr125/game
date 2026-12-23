@@ -16,6 +16,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
 import check_catalog_staging as staging  # noqa: E402
+import trap_catalog_rules as traps  # noqa: E402
 from test_check_catalog_staging_nec import by_id, read_rows, write_tables  # noqa: E402
 
 STAGING = ROOT / "DarkLegion" / "CatalogStaging"
@@ -136,15 +137,16 @@ def validate_tables(file_map: dict[str, dict[str, list[dict]]]) -> dict:
 
 class BeaWorkbookContractTests(unittest.TestCase):
     def test_card_effect_pool_rows_match_rd18_appendix_and_rd15(self):
-        official = appendix_bea_cards()
+        # 함정 6종은 test_trap_catalog_rules.py가 대조한다 (IMP-093)
+        official = {k: v for k, v in appendix_bea_cards().items() if not traps.is_trap_card_id(k)}
         self.assertEqual(len(official), 36)
         start = {cid for cid, card in official.items() if card["pool"].startswith("시작 덱")}
         self.assertEqual(start, {"RD15_C_BEA_SM01", "RD15_C_BEA_SS01"})
 
         wb = read_rows(BEA)
         self.assertEqual(set(wb), {"CardDef", "EffectDef", "PoolDef"})
-        cards = by_id(wb["CardDef"])
-        effects = by_id(wb["EffectDef"])
+        cards = {k: v for k, v in by_id(wb["CardDef"]).items() if not traps.is_trap_card_id(k)}
+        effects = {k: v for k, v in by_id(wb["EffectDef"]).items() if not traps.is_trap_effect_id(k)}
         pools = by_id(wb["PoolDef"])
         self.assertEqual(len(cards), 34)
         self.assertEqual(len(effects), 16)
@@ -182,7 +184,7 @@ class BeaWorkbookContractTests(unittest.TestCase):
             for forbidden in ("limitScope", "limitCount", "successRule"):
                 self.assertNotIn(forbidden, row, eid)
 
-        self.assertEqual(len(pools["POOL.CLASS.BEA"]["entries"]), 32)
+        self.assertEqual(len(pools["POOL.CLASS.BEA"]["entries"]), 32 + 6)
         self.assertIn("RD15_C_BEA_SS01", pools["POOL.CLASS.BEA"]["entries"])
         self.assertNotIn("RD15_C_BEA_SM01", pools["POOL.CLASS.BEA"]["entries"])
         self.assertEqual(pools["POOL.TOP.BEA"]["entries"], ["RD15_C_BEA_TP01", "RD15_C_BEA_TP02", "RD15_C_BEA_TP03"])
@@ -191,8 +193,8 @@ class BeaWorkbookContractTests(unittest.TestCase):
     def test_staging_alone_and_full_directory_pending_formula(self):
         alone = staging.validate_workbooks([BEA])
         self.assertTrue(alone["ok"], alone["errors"])
-        self.assertEqual(len(alone["pending_external_references"]), 55)
-        self.assertEqual(alone["resolved_internal_references"], 50)
+        self.assertEqual(len(alone["pending_external_references"]), 55 + 8)
+        self.assertEqual(alone["resolved_internal_references"], 50 + 12)
         self.assertEqual(sum(1 for p in alone["pending_external_references"] if p["owner_domain"] == "monsters-bea.xlsx"), 18)
 
         all_paths = sorted(STAGING.glob("*.xlsx"))
@@ -203,7 +205,7 @@ class BeaWorkbookContractTests(unittest.TestCase):
         # IMP-039E: CUR_001 해소 → 공통 몬스터 7건 보류, 해소 783 + CUR_001 1 + 내부 44 + statusId 8 = 836
         # IMP-040E: 공통 몬스터 7건 해소 + 특성 참조 4건 → 보류 0, 해소 836 + 7 + 4 = 847
         self.assertEqual(len(full["pending_external_references"]), 20 - 19 - 1 + 7 - 7)
-        self.assertEqual(full["resolved_internal_references"], 727 + 19 + 19 + 2 + 16 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49 + 6)  # IMP-041A: +11+8, IMP-041B: +9+8, IMP-041C: +66, IMP-043B: +49, FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
+        self.assertEqual(full["resolved_internal_references"], 727 + 19 + 19 + 2 + 16 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49 + 6 + 30)  # IMP-041A: +11+8, IMP-041B: +9+8, IMP-041C: +66, IMP-043B: +49, FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
         self.assertEqual(sum(1 for p in full["pending_external_references"] if p["owner_domain"] == "monsters-bea.xlsx"), 0)
 
 
