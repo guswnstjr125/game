@@ -16,6 +16,8 @@ namespace DarkLegion.Core
         internal bool AllowsChoiceInActiveJudgment => _choiceEnabledJudgment.HasValue;
         private bool ChoiceBattleEnded => IsAbandoned || !Ids.IsActive || State == BattleState.End || Outcome != BattleOutcome.None;
         private bool ChoiceEmergencyStopped => Queue.EmergencyStopped || Outcome == BattleOutcome.EmergencyStopped;
+        /// <summary>지금 판정이 선택을 요청했거나 앞선 선택이 아직 남아 있다.</summary>
+        internal bool IsAwaitingChoice => _pendingChoice != null || _choice != null;
         internal bool BlocksNormalInput => (_choice != null && !Events.HasActiveJu) || ChoiceBattleEnded || ChoiceEmergencyStopped;
 
         internal void ClearPendingChoices()
