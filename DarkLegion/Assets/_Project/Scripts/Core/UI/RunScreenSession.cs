@@ -672,7 +672,7 @@ namespace DarkLegion.Core
             }
         }
 
-        static string CodeOf(SaveFileStore.CheckpointDiagnostic failure) => failure == null ? null : Short(failure.Code) + "@" + failure.Stage;
+        static string CodeOf(CheckpointDiagnostic failure) => failure == null ? null : Short(failure.Code) + "@" + failure.Stage;
 
         static string Short(string text) => text == null || text.Length <= 60 ? text : text.Substring(0, 60);
 

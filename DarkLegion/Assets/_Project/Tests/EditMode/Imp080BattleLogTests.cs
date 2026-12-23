@@ -278,14 +278,14 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(1, s.Context.OfficialCombat.SummonAttemptsOf(s.Context.Field.Boss), "한도를 넘은 시도는 횟수를 더 쓰지 않는다");
         }
 
-        /// <summary>전투가 비상 중단돼 Core가 소환을 거부해도 결과가 조용히 사라지지 않는다 (FIX-01 F017).</summary>
+        /// <summary>전투가 비상 중단돼 Core가 소환을 거부해도 결과와 까닭이 조용히 사라지지 않는다 (FIX-01 F017, 상세 설계 §6.5.2, CX-F005).</summary>
         [Test]
         public void BossSummon_RefusedByTheStoppedBattle_IsStillRecorded()
         {
             var s = BossWithFreeSlots(3);
             var (result, text, arrived) = Summon(s, 3, before: c => c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "Deep", _ => { })
                 { TriggerDepth = BattleLimits.MaxTriggerDepth + 1 }));
-            Assert.AreEqual(((int?)3, (int?)0, (string)null, 0), (result.DeltaValue, result.AfterValue, result.ResolutionReason, arrived));
+            Assert.AreEqual(((int?)3, (int?)0, "BattleStopped", 0), (result.DeltaValue, result.AfterValue, result.ResolutionReason, arrived));
             StringAssert.EndsWith(": 3마리 중 0마리 소환", text);
         }
 

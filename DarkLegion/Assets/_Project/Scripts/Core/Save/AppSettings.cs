@@ -147,14 +147,14 @@ namespace DarkLegion.Core
             var next = Current.Copy();
             change(next);
             Current = next;
-            lock (SaveFileStore.SaveWriteLock)
-                LastSaveFailed = !SaveFileStore.AtomicWrite(_files, _directory, FilePath, next.ToJson, text => AppSettings.FromJson(text), out _);
+            lock (AtomicSaveFile.WriteLock)
+                LastSaveFailed = !AtomicSaveFile.TryWrite(_files, _directory, FilePath, next.ToJson, text => AppSettings.FromJson(text), out _);
             return !LastSaveFailed;
         }
 
         AppSettings Load()
         {
-            lock (SaveFileStore.SaveWriteLock)
+            lock (AtomicSaveFile.WriteLock)
             {
                 try
                 {

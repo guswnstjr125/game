@@ -167,7 +167,7 @@ namespace DarkLegion.Core
         /// <summary>전투 한정 보스 전용 디버프 만료 (`RD-10` §8): DetailCode = 정의ID.</summary>
         BossDebuffExpired = 48,
         /// <summary>적 하수인 소환 행동의 결과 (`RD-04` §10, RV-04-02): Actor = 소환한 적, DeltaValue = 요청 수, AfterValue = 실제 수,
-        /// DetailCode = "정의ID:버린 수", ResolutionReason = 버린 사유 (빈 칸 부족이면 NoEmptySlot, 버리지 않았으면 null).</summary>
+        /// DetailCode = "정의ID:버린 수", ResolutionReason = 버린 사유 (빈 칸 부족 NoEmptySlot, 소환 한도 SpawnLimit, 전투 종료·중단 BattleStopped, 버리지 않았으면 null).</summary>
         EnemySummonResolved = 49,
         /// <summary>함정 설치 (DC-TRP-03): CardInstanceId = 함정 카드, DeltaValue = 설치 순번, AfterValue = 설치된 수, DetailCode = 카드 ID.</summary>
         TrapInstalled = 50,
