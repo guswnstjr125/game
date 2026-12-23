@@ -23,6 +23,10 @@ namespace DarkLegion.Core
             return play.Target is RuntimeMonster m && CanImbue(ctx, m, play.Element.Value) ? PlayResult.Ok : PlayResult.InvalidTarget;
         }
 
+        /// <summary>원소 강화로 더하는 값 (`RD-15` R3-A 강화표): 불 ATK+1 / 물 Shield+4 / 바람 ATK+1·Shield+2 / 땅 DEF+1.</summary>
+        internal static (int attack, int defense, int shield) EnhancementOf(ElementKind element) =>
+            element == ElementKind.Fire ? (1, 0, 0) : element == ElementKind.Water ? (0, 0, 4) : element == ElementKind.Wind ? (1, 0, 2) : (0, 1, 0);
+
         /// <summary>이 개체에 이 원소로 부여할 수 있는가. ① 검증과 실행 직전 재검증이 같은 기준을 쓴다.</summary>
         internal static bool CanImbue(BattleContext ctx, RuntimeMonster m, ElementKind element)
         {
@@ -79,25 +83,13 @@ namespace DarkLegion.Core
             Record(context, BattleEventKind.ElementTransformed, m, $"{from}>{form.Id}:{Element}");
         }
 
-        /// <summary>원소 강화 1회 (`RD-15` R3-A 강화표): 불 ATK+1 / 물 Shield+4 / 바람 ATK+1·Shield+2 / 땅 DEF+1. 정의는 바꾸지 않는다.</summary>
+        /// <summary>원소 강화 1회 (<see cref="ElementRules.EnhancementOf"/>). 정의는 바꾸지 않는다.</summary>
         private void Enhance(BattleContext context, RuntimeMonster m)
         {
-            switch (Element)
-            {
-                case ElementKind.Fire:
-                    m.Attack.AdditiveModifier += 1;
-                    break;
-                case ElementKind.Water:
-                    m.Statuses.Apply(StatusType.Shield, 4, context);
-                    break;
-                case ElementKind.Wind:
-                    m.Attack.AdditiveModifier += 1;
-                    m.Statuses.Apply(StatusType.Shield, 2, context);
-                    break;
-                case ElementKind.Earth:
-                    m.Defense.AdditiveModifier += 1;
-                    break;
-            }
+            var (attack, defense, shield) = ElementRules.EnhancementOf(Element);
+            m.Attack.AdditiveModifier += attack;
+            m.Defense.AdditiveModifier += defense;
+            if (shield > 0) m.Statuses.Apply(StatusType.Shield, shield, context);
             m.ElementEnhancement = Element;
             Record(context, BattleEventKind.ElementEnhanced, m, Element.ToString());
         }

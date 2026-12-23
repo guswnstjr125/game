@@ -62,6 +62,10 @@ namespace DarkLegion.Core
             throw new System.InvalidOperationException("unreachable");
         }
 
+        /// <summary>다음 단계가 될 수 있는 정의 ID, 등록 순서. 진화하지 않으면 빈 목록이다.</summary>
+        public IReadOnlyList<string> NextForms(string monsterId) =>
+            monsterId != null && _paths.TryGetValue(monsterId, out var list) ? list.Select(p => p.to).ToArray() : new string[0];
+
         internal string OnlyPath(string fromMonsterId) => _paths[fromMonsterId][0].to;
     }
 

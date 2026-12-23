@@ -397,12 +397,17 @@ namespace DarkLegion.UI
             public readonly string Name;
             public readonly string Label;
             public readonly Func<bool> Pick;
+            public readonly bool Enabled;
+            /// <summary>고른 뒤에도 다음 단계가 남는지. 아직 전투는 바뀌지 않는다.</summary>
+            public readonly bool More;
 
-            public PickerItem(string name, string label, Func<bool> pick)
+            public PickerItem(string name, string label, Func<bool> pick, bool enabled = true, bool more = false)
             {
                 Name = name;
                 Label = label;
                 Pick = pick;
+                Enabled = enabled;
+                More = more;
             }
         }
 
@@ -410,7 +415,7 @@ namespace DarkLegion.UI
         /// 스크롤 목록 선택 창 (부활 대상·카드 선택 공용). 항목을 누르면 한 번만 실행하고 닫는다.
         /// 확인 버튼은 숨기고 아래 [취소]만 둔다.
         /// </summary>
-        void ShowPicker(string headingText, string name, PickerItem[] items)
+        void ShowPicker(string headingText, string name, PickerItem[] items, float row = 56f)
         {
             ClearReviveTargets();
             ShowModal("", CloseModal, "취소");
@@ -421,7 +426,7 @@ namespace DarkLegion.UI
             Place(heading, 0f, 232f);
             Label(heading, headingText, 22);
 
-            _reviveScroll = Box(_modalRoot, new Color(0f, 0f, 0f, 0.25f), 620, 360);
+            _reviveScroll = Box(_modalRoot, new Color(0f, 0f, 0f, 0.25f), 780, 360);
             heading.SetParent(_reviveScroll, true);
             _reviveScroll.name = name;
             var viewport = Stretch(_reviveScroll);
@@ -430,7 +435,7 @@ namespace DarkLegion.UI
             content.anchorMin = new Vector2(0f, 1f);
             content.anchorMax = Vector2.one;
             content.pivot = new Vector2(0.5f, 1f);
-            content.sizeDelta = new Vector2(0f, items.Length * 56f + 8f);
+            content.sizeDelta = new Vector2(0f, items.Length * row + 8f);
             content.anchoredPosition = Vector2.zero;
             var scroll = _reviveScroll.gameObject.AddComponent<ScrollRect>();
             scroll.viewport = viewport;
@@ -443,10 +448,17 @@ namespace DarkLegion.UI
             for (int i = 0; i < items.Length; i++)
             {
                 var item = items[i];
-                var button = ActionButton(content, item.Label, new Vector2(0f, -32f - i * 56f), () =>
+                var button = ActionButton(content, item.Label, new Vector2(0f, -4f - (i + 0.5f) * row), () =>
                 {
                     // 같은 창에서 두 번 누르거나 닫힌 뒤 늦게 도착한 클릭은 무시한다
                     if (!_modal || _reviveScroll != owner) return;
+                    if (item.More)
+                    {
+                        if (!Can(UiInputRequest.ConfirmSelection) || !item.Pick()) return;
+                        CloseModal();
+                        Refresh();
+                        return;
+                    }
                     if (Dropped(Submit(UiInputRequest.ConfirmSelection, item.Pick))) return;
                     CloseModal();
                     ClearSelection();
@@ -456,7 +468,8 @@ namespace DarkLegion.UI
                 button.GetComponentInChildren<TMP_Text>().fontSize = 22;
                 var rect = (RectTransform)button.transform;
                 rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1f);
-                rect.sizeDelta = new Vector2(580f, 48f);
+                rect.sizeDelta = new Vector2(740f, row - 8f);
+                button.interactable = item.Enabled;
             }
         }
 
@@ -692,6 +705,11 @@ namespace DarkLegion.UI
         internal RectTransform GuideTarget(string guideId)
         {
             var card = GuideFlow.CardOf(guideId, _session.Capture());
+            if (guideId == "C-BEA-1")
+            {
+                int evolving = Array.FindIndex(_session.Capture().Allies, a => a.Evolution != null);
+                return evolving < 0 ? _allyRow : (RectTransform)_allyRow.Find("Ally_" + (evolving + 1));
+            }
             if (card != null) return HandBox(_session.Capture(), card.InstanceId.ToString());
             switch (guideId)
             {

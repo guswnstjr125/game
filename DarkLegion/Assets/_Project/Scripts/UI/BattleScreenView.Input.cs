@@ -66,6 +66,8 @@ namespace DarkLegion.UI
             _autoAttack.gameObject.SetActive(Official && !_gate.AutoAttackRunning);
             // 공식 전투의 희생은 카드의 선택 단계로만 일어난다 (DC-CRD-06).
             _sacrifice.gameObject.SetActive(!Official);
+            // 공식 융합도 융합 카드로만 한다. 레거시 영구 융합 창은 공식 전투에서 열리지 않는다.
+            _fusion.gameObject.SetActive(!Official);
             bool picking = Official && HasSelection && snap.Choice == BattleChoiceMode.None;
             _confirmPick.gameObject.SetActive(picking && _flow != null);
             _cancelPick.gameObject.SetActive(picking);
@@ -111,6 +113,10 @@ namespace DarkLegion.UI
                         int chosen = _flow.FreedSlots.Count;
                         return name + "희생할 아군을 고르세요 (" + chosen + "/" + (_flow.SacrificeMin == _flow.SacrificeMax ? "" : "최대 ") + _flow.SacrificeMax + ")."
                             + (_flow.Ready ? (chosen == 0 ? " 희생 없이" : FreedText() + " 이대로") + " 확정해도 됩니다." : "");
+                    case CardInputStep.Recipe: return name + "레시피를 고르세요.";
+                    case CardInputStep.Element: return name + "원소를 고르세요.";
+                    case CardInputStep.Material:
+                        return name + "재료를 고르세요 (" + (_flow.Picks.Count - 1) + "/2). " + string.Join(" + ", _flow.Recipe.Materials.Select(NameOf));
                     case CardInputStep.Token: return name + "소환할 몬스터를 고르세요.";
                 }
                 if (!Summons(_flow)) return name + "확정하면 사용합니다.";
@@ -214,10 +220,17 @@ namespace DarkLegion.UI
                 for (int i = 0; i < _flow.Picks.Count; i++)
                 {
                     var picked = Units(snap).FirstOrDefault(u => u.slot.UnitId == _flow.Picks[i].Key);
-                    if (picked.box == null) continue;
-                    // 만석에서 희생한 칸에 새 아군이 나오면 그 칸이 예약 칸이다 (RD08-S13).
+                    if (picked.box == null)
+                    {
+                        var card = HandBox(snap, _flow.Picks[i].Key);
+                        if (card != null) Mark(card, "Picked", "재료", UiKit.Focused, true);
+                        continue;
+                    }
+                    // 만석에서 희생한 칸이나 앞쪽 재료 칸에 새 아군이 나오면 그 칸이 예약 칸이다 (RD08-S13, RD-09 F07).
                     bool freed = picked.ally && _flow.FreedSlots.Contains(picked.slot.Position);
-                    Mark(picked.box, "Picked", freed ? _flow.LandingSlot == picked.slot.Position ? "희생 · 예약" : "희생" : "선택 " + (i + 1), UiKit.Focused);
+                    string label = freed ? "희생" : _flow.Picks[i].Step == CardInputStep.Material ? "재료" : null;
+                    bool lands = label != null && picked.ally && _flow.LandingSlot == picked.slot.Position;
+                    Mark(picked.box, "Picked", label == null ? "선택 " + (i + 1) : label + (lands ? " · 예약" : ""), UiKit.Focused);
                 }
             DrawLanding(snap, _flow);
             if (_aim == null) return;
@@ -339,7 +352,7 @@ namespace DarkLegion.UI
 
         void DrawOfficialCard(RectTransform box, HandCardView card, int index, int count, bool open)
         {
-            bool candidate = _flow != null && _flow.Step == CardInputStep.HandCard;
+            bool candidate = PicksHand;
             Line(box, "Cost", "[" + (index < 9 ? index + 1 : 0) + "]  비용 " + card.Cost, 24, 102f, 36f);
             Line(box, "Name", NameOf(card.CardId) + (card.Upgraded ? " 강화" : ""), 24, 54f, 66f, 21);
             Line(box, "Kind", RunLabels.CardKind(card.Type), 21, 6f, 32f).color = Quiet;
@@ -357,6 +370,9 @@ namespace DarkLegion.UI
             };
             hover.Hide = _ => Leave(detail, _zoomRow);
         }
+
+        /// <summary>지금 손패의 카드도 고를 수 있는 단계인지.</summary>
+        bool PicksHand => _flow != null && (_flow.Step == CardInputStep.HandCard || _flow.Step == CardInputStep.Material);
 
         /// <summary>카드 표면의 효과. 몬스터는 능력치가 먼저다. 다 들어가지 않으면 확대와 상세에서 읽는다.</summary>
         string CardBrief(HandCardView card)
@@ -378,6 +394,8 @@ namespace DarkLegion.UI
                 case CardInputType.HandCard: return "손패에서 선택";
                 case CardInputType.DiscardCard: return "버린 더미";
                 case CardInputType.Token: return "몬스터 선택";
+                case CardInputType.AllyElement: return "아군, 원소";
+                case CardInputType.Fusion: return "융합 재료";
                 case CardInputType.Revive: return "부활 대상";
                 case CardInputType.Sacrifice:
                 case CardInputType.SacrificeReserve: return "아군 희생";
@@ -431,7 +449,7 @@ namespace DarkLegion.UI
                 ConfirmCard();
                 return;
             }
-            if (_flow != null && _flow.Step == CardInputStep.HandCard)
+            if (PicksHand)
             {
                 PickTarget(card.InstanceId.ToString());
                 return;
@@ -456,24 +474,44 @@ namespace DarkLegion.UI
             return true;
         }
 
-        static bool OnList(CardInputStep step) => step == CardInputStep.DiscardCard || step == CardInputStep.Token || step == CardInputStep.Revive;
+        static bool OnList(CardInputStep step) => step == CardInputStep.DiscardCard || step == CardInputStep.Token || step == CardInputStep.Revive
+            || step == CardInputStep.Element || step == CardInputStep.Recipe;
 
-        /// <summary>버린 더미와 토큰은 화면에 놓여 있지 않으므로 목록에서 고른다.</summary>
+        /// <summary>버린 더미, 토큰, 원소, 레시피는 화면에 놓여 있지 않으므로 목록에서 고른다.</summary>
         void OpenFlowPicker()
         {
             var flow = _flow;
             string heading = NameOf(flow.Card.CardId) + (flow.Step == CardInputStep.Token ? ": 소환할 몬스터를 고르세요."
+                : flow.Step == CardInputStep.Element ? ": " + NameOf(flow.Picks[0].DataId) + "에게 줄 원소를 고르세요."
+                : flow.Step == CardInputStep.Recipe ? ": 레시피를 고르세요. (비용 " + flow.Card.Cost + ")\n결과 몬스터는 재료의 강화와 상태를 이어받지 않습니다."
                 : flow.Step == CardInputStep.Revive ? ": 부활할 몬스터를 고르세요. (빈 칸 " + _session.Capture().Allies.Count(a => !a.Occupied) + ")\n"
                     + ((int)flow.LandingSlot + 1) + "번 칸에 최대 HP로 새로 나옵니다. 이전 강화와 상태는 없습니다."
                 : ": 버린 더미에서 가져올 카드를 고르세요.");
-            ShowPicker(heading, "CardChoices", flow.Options().Where(o => o.Valid).Select(o => new PickerItem("CardChoice_" + o.Key, NameOf(o.DataId) + RevivalText(o),
-                () => flow.Pick(o.Key) && _session.TryPlay(flow))).ToArray());
-            var first = _reviveScroll.GetComponentInChildren<Button>();
+            // 원소와 레시피는 고를 수 없는 것도 까닭과 함께 보인다.
+            bool all = flow.Step == CardInputStep.Element || flow.Step == CardInputStep.Recipe;
+            bool more = flow.Step == CardInputStep.Recipe;
+            ShowPicker(heading, "CardChoices", flow.Options().Where(o => all || o.Valid).Select(o => new PickerItem("CardChoice_" + o.Key, ChoiceText(o),
+                () => flow.Pick(o.Key) && (more || _session.TryPlay(flow)), o.Valid, more)).ToArray(), more ? 84f : 56f);
+            var first = _reviveScroll.GetComponentsInChildren<Button>().FirstOrDefault(b => b.interactable);
             if (first != null) UiKit.Focus(first);
         }
 
-        static string RevivalText(CardInputOption option) => option.Revival == null ? ""
-            : (option.Upgraded ? " 강화" : "") + " · HP " + option.Revival.Hp + " · ATK " + option.Revival.Attack + " · DEF " + option.Revival.Defense;
+        string ChoiceText(CardInputOption option)
+        {
+            string form = option.DataId == null ? "" : NameOf(option.DataId) + (option.Upgraded ? " 강화" : "");
+            if (option.Form != null) form += " · HP " + option.Form.Hp + " · ATK " + option.Form.Attack + " · DEF " + option.Form.Defense;
+            if (option.Element.HasValue)
+                return ElementName(option.Element.Value) + ": " + (!option.Valid ? option.Reason : option.Form != null ? form : GainText(option.Gain.Value));
+            if (option.Materials == null) return form;
+            return form + "\n" + (option.Valid ? "재료: " + string.Join(" + ", option.Materials.Select(NameOf))
+                : option.Missing.Count > 0 ? "재료 없음: " + string.Join(", ", option.Missing.Select(NameOf)) : option.Reason);
+        }
+
+        static string ElementName(ElementKind element) =>
+            element == ElementKind.Fire ? "불" : element == ElementKind.Water ? "물" : element == ElementKind.Wind ? "바람" : "땅";
+
+        static string GainText((int attack, int defense, int shield) gain) => string.Join(" · ", new[]
+            { gain.attack > 0 ? "ATK +" + gain.attack : null, gain.defense > 0 ? "DEF +" + gain.defense : null, gain.shield > 0 ? "보호막 " + gain.shield : null }.Where(t => t != null));
 
         void PickTarget(string key)
         {
@@ -493,8 +531,13 @@ namespace DarkLegion.UI
             if (!Can(UiInputRequest.ConfirmSelection) || !_flow.Pick(key)) return;
             _aim = null;
             // 선택 희생은 몇 마리를 골랐든 확정을 따로 받는다 (유형 15).
-            if (_flow.Step == CardInputStep.Confirm && _flow.Type != CardInputType.OptionalSacrifice) ConfirmCard();
-            else Refresh();
+            if (_flow.Step == CardInputStep.Confirm && _flow.Type != CardInputType.OptionalSacrifice)
+            {
+                ConfirmCard();
+                return;
+            }
+            Refresh();
+            if (OnList(_flow.Step)) OpenFlowPicker();
         }
 
         /// <summary>모은 선택으로 카드를 한 번 쓴다. 아직 고를 것이 남았으면 아무 일도 없다.</summary>
@@ -613,7 +656,7 @@ namespace DarkLegion.UI
             }
             if (_flow.StepCount == 0 || Summons(_flow) && allySlot && targetUnit == null && _flow.Ready) ConfirmCard();
             else if (targetUnit != null && _flow.Options().Any(o => o.Key == targetUnit && o.Valid)) PickTarget(targetUnit);
-            else if (Summons(_flow) && allySlot || _flow.Step == CardInputStep.HandCard) Refresh();
+            else if (Summons(_flow) && allySlot || PicksHand) Refresh();
             else if (!picked) DropSelection();
         }
 
