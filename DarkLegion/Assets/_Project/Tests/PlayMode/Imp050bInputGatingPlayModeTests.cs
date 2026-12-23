@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using DarkLegion.Core;
 using NUnit.Framework;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -72,8 +73,8 @@ namespace DarkLegion.Tests.PlayMode
 
         static Button[] Buttons => UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None);
         static Button Named(string name) => Buttons.FirstOrDefault(b => b.name == name);
-        static Button Labeled(string text) => Buttons.FirstOrDefault(b => b.GetComponentInChildren<Text>().text == text);
-        static Button Node(string id) => Buttons.FirstOrDefault(b => b.GetComponentInChildren<Text>().text.StartsWith(id));
+        static Button Labeled(string text) => Buttons.FirstOrDefault(b => b.GetComponentInChildren<TMP_Text>().text == text);
+        static Button Node(string id) => Buttons.FirstOrDefault(b => b.GetComponentInChildren<TMP_Text>().text.StartsWith(id));
 
         static T Field<T>(object target, string name) => (T)target.GetType().GetField(name, Hidden).GetValue(target);
 
@@ -282,7 +283,7 @@ namespace DarkLegion.Tests.PlayMode
             ClickTop(Center(Field<RectTransform>(battle, "_handRow").GetChild(index)), PointerEventData.InputButton.Left);
             yield return null;
             Assert.AreNotEqual(-1, Field<int>(battle, "_selectedCard"));
-            StringAssert.Contains("[선택 필요]", Field<Text>(battle, "_top").text);
+            StringAssert.Contains("[선택 필요]", Field<TMP_Text>(battle, "_top").text);
             yield return Tap(Key.Space);
             Field<Button>(battle, "_endTurn").onClick.Invoke();
             Assert.AreEqual(1, Session(battle).Context.Turn);
@@ -375,7 +376,7 @@ namespace DarkLegion.Tests.PlayMode
             Assert.IsTrue(Gate.BeginAutoAttack(Gate.Owner));
             yield return null;
             string before = Print(battle);
-            StringAssert.Contains("[처리 중]", Field<Text>(battle, "_top").text);
+            StringAssert.Contains("[처리 중]", Field<TMP_Text>(battle, "_top").text);
             yield return Tap(Key.Space);
             yield return null;
             Assert.AreEqual(before, Print(battle));

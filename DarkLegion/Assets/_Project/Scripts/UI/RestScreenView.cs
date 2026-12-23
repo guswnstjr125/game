@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using DarkLegion.Core;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
@@ -23,16 +24,16 @@ namespace DarkLegion.UI
         RestScreenSession _attached;
         Func<string, string> _attachedNames;
         Func<string, string> _nameOf = id => id;
-        readonly Dictionary<string, string> _names = new Dictionary<string, string>();
+        /// <summary>맵 화면이 Start 전에 넘긴다. 단독 실행이면 스스로 만든다.</summary>
+        internal UiDisplayText Display;
         readonly Dictionary<string, string> _before = new Dictionary<string, string>();
         readonly Dictionary<string, string> _after = new Dictionary<string, string>();
-        Font _font;
         Sprite _white;
         GameObject _canvasGo;
         GameObject _eventsGo;
         RectTransform _root;
         RectTransform _content;
-        Text _header;
+        TMP_Text _header;
 
         /// <summary>맵이 만든 세션을 이어받는다 (Start 전에 호출).</summary>
         internal void Attach(RestScreenSession session, Func<string, string> nameOf)
@@ -63,22 +64,20 @@ namespace DarkLegion.UI
 
         void Start()
         {
-            _font = BattleScreenView.LoadFont();
             _white = BattleScreenView.White();
             BuildChrome();
             try
             {
                 var data = BattleScreenView.LoadData();
                 LoadUpgradeText(data);
+                Display ??= UiProductText.Load(data);
+                _nameOf = _attachedNames ?? Display.NameOf;
                 if (_attached != null)
                 {
                     _session = _attached;
-                    if (_attachedNames != null) _nameOf = _attachedNames;
-                    else LoadNames(data);
                     Refresh();
                     return;
                 }
-                LoadNames(data);
                 var loaded = GameDataLoader.Load(data);
                 var run = RunFlow.NewRun("RUN-1", DateTime.UtcNow.Ticks, "NEC", BattleScreenSession.StartHp,
                     BattleScreenSession.NecStartDeck, new[] { BattleScreenSession.StartRelicId });
@@ -91,13 +90,6 @@ namespace DarkLegion.UI
             {
                 _header.text = "휴식 데이터를 읽지 못했습니다. " + ex.Message;
             }
-        }
-
-        void LoadNames(GameData data)
-        {
-            foreach (var row in data.Rows("Cards_Master")) _names[row.Str("ID")] = row.Str("카드명");
-            foreach (var row in data.Rows("Cards_Text")) _names[row.Str("Card_ID")] = row.Str("Name_KO");
-            _nameOf = NameOf;
         }
 
         void LoadUpgradeText(GameData data)
@@ -124,12 +116,6 @@ namespace DarkLegion.UI
             if (value.StartsWith(bonus, StringComparison.Ordinal) && int.TryParse(value.Substring(bonus.Length), out int bonusAmount))
                 return "추가 크리스탈 +" + bonusAmount;
             return value;
-        }
-
-        string NameOf(string id)
-        {
-            if (string.IsNullOrEmpty(id)) return "";
-            return _names.TryGetValue(id, out var name) && name.Length > 0 ? name : id;
         }
 
         void Refresh()
@@ -179,7 +165,7 @@ namespace DarkLegion.UI
                 int col = i % 5, row = i / 5;
                 bool picked = snap.SelectedUpgrade == card.InstanceId;
                 int id = card.InstanceId;
-                var button = AddButton(card.Name + "\n" + card.CardId, -560f + col * 280f, 320f - row * 90f - 60f, 260f, 76f, "Card" + id, () => { _session.SelectUpgrade(id); Refresh(); });
+                var button = AddButton(Display.NameWithLegacyId(card.CardId), -560f + col * 280f, 320f - row * 90f - 60f, 260f, 76f, "Card" + id, () => { _session.SelectUpgrade(id); Refresh(); });
                 button.GetComponent<Image>().color = picked ? new Color(0.6f, 0.45f, 0.12f, 1f) : new Color(0.22f, 0.24f, 0.3f, 1f);
             }
             if (snap.SelectedUpgrade >= 0)
@@ -256,23 +242,7 @@ namespace DarkLegion.UI
             return rt;
         }
 
-        Text Label(RectTransform parent, string text, int size)
-        {
-            var rt = NewRect("Label", parent);
-            Stretch(rt);
-            rt.offsetMin = new Vector2(8f, 6f);
-            rt.offsetMax = new Vector2(-8f, -6f);
-            var label = rt.gameObject.AddComponent<Text>();
-            label.font = _font;
-            label.fontSize = size;
-            label.color = Color.white;
-            label.alignment = TextAnchor.MiddleCenter;
-            label.horizontalOverflow = HorizontalWrapMode.Wrap;
-            label.verticalOverflow = VerticalWrapMode.Overflow;
-            label.raycastTarget = false;
-            label.text = text;
-            return label;
-        }
+        static TMP_Text Label(RectTransform parent, string text, int size) => UiProductText.Label(parent, text, size, 8f, 6f);
 
         void AddText(string text, int size, float x, float y, float w, float h, string name)
         {

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using DarkLegion.Core;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -13,15 +14,14 @@ namespace DarkLegion.UI
 {
     /// <summary>
     /// 1층 노드 1 전투 화면 (`37` §2.1·§3). 규칙은 <see cref="BattleScreenSession"/>만 부른다.
-    /// 글자는 uGUI Text다. 한글 폰트가 OS에 있으면 그걸 쓰고, 없으면 카드 ID가 남는다.
+    /// 이름과 문구는 <see cref="UiDisplayText"/>로 찾는다 (IMP-050C).
     ///</summary>
     public sealed class BattleScreenView : MonoBehaviour
     {
         BattleScreenSession _session;
         GameData _data;
-        readonly Dictionary<string, string> _names = new Dictionary<string, string>();
-        readonly Dictionary<string, string> _cardText = new Dictionary<string, string>();
-        Font _font;
+        /// <summary>맵 화면이 Start 전에 넘긴다. 단독 실행이면 스스로 만든다.</summary>
+        internal UiDisplayText Display;
         Sprite _white;
         int _selectedCard = -1;
         string _selectedAlly;
@@ -32,17 +32,17 @@ namespace DarkLegion.UI
         RectTransform _allyRow;
         RectTransform _enemyRow;
         RectTransform _handRow;
-        Text _top;
-        Text _resources;
-        Text _tutorial;
-        Text _outcome;
+        TMP_Text _top;
+        TMP_Text _resources;
+        TMP_Text _tutorial;
+        TMP_Text _outcome;
         Button _endTurn;
         Button _sacrifice;
         Button _fusion;
         RectTransform _modalRoot;
         RectTransform _modalBackdrop;
         Button _modalConfirm;
-        Text _modalText;
+        TMP_Text _modalText;
         RectTransform _reviveScroll;
         Button _resultButton;
         GameObject _canvasGo;
@@ -67,7 +67,7 @@ namespace DarkLegion.UI
         string _topText = "";
         Button _stopAutoAttack;
         GameObject _inspectGo;
-        Text _inspectText;
+        TMP_Text _inspectText;
 
         /// <summary>이 화면이 입력 소유권을 받는다. 맵 화면은 Start 전에 부르고, 단독 실행이면 스스로 만든다 (IMP-050B).</summary>
         internal void TakeInput(UiInputGate gate)
@@ -171,14 +171,13 @@ namespace DarkLegion.UI
 
         void Start()
         {
-            _font = LoadFont();
             _white = White();
             if (_owner == null) TakeInput(new UiInputGate(() => Time.frameCount));
             BuildChrome();
             if (_attached != null)
             {
                 _data = _attachedData;
-                RememberNames(_data);
+                Display ??= UiProductText.Load(_data);
                 _session = _attached;
                 Refresh();
                 return;
@@ -186,7 +185,7 @@ namespace DarkLegion.UI
             try
             {
                 _data = LoadData();
-                RememberNames(_data);
+                Display ??= UiProductText.Load(_data);
                 var loaded = GameDataLoader.Load(_data);
                 _session = BattleScreenSession.StartFirstNecBattle(loaded, DateTime.UtcNow.Ticks, tutorialEnabled: true);
                 Refresh();
@@ -373,7 +372,7 @@ namespace DarkLegion.UI
                 : NameOf(card.CardId) + ": 손패에서 소멸시킬 몬스터를 고르세요.";
             ShowPicker(heading, "CardChoices", choices.Select(choice => new PickerItem(
                 "CardChoice_" + choice.InstanceId,
-                NameOf(choice.CardId) + " (" + choice.CardId + ")" + (choice.Upgraded ? " 강화" : "") + " · 비용 " + choice.Cost,
+                DisplayCard(choice.CardId) + (choice.Upgraded ? " 강화" : "") + " · 비용 " + choice.Cost,
                 () => _session.TryPlayWithCard(card.InstanceId, choice.InstanceId))).ToArray());
         }
 
@@ -594,7 +593,7 @@ namespace DarkLegion.UI
                 var card = cards[i];
                 bool selected = card.InstanceId == _fuseA || card.InstanceId == _fuseB;
                 int level = _session.Context.Cards.Get(card.CardId).Level;
-                buttons[i].GetComponentInChildren<Text>().text = (selected ? "[선택] " : "") + NameOf(card.CardId) + " · Lv" + level;
+                buttons[i].GetComponentInChildren<TMP_Text>().text = (selected ? "[선택] " : "") + NameOf(card.CardId) + " · Lv" + level;
                 Tint(buttons[i], selected);
             }
         }
@@ -738,9 +737,7 @@ namespace DarkLegion.UI
 
         string CardDetail(HandCardView card)
         {
-            string text;
-            _cardText.TryGetValue(card.CardId, out text);
-
+            string text = Display.CardDescription(card.CardId);
             string up = card.Upgraded ? " 강화" : "";
             return DisplayCard(card.CardId) + up + "\n비용 " + card.Cost + (string.IsNullOrEmpty(text) ? "" : "\n" + text);
         }
@@ -783,7 +780,7 @@ namespace DarkLegion.UI
             string shield = snap.PlayerShield > 0 ? "  Shield " + snap.PlayerShield : "";
             string statuses = snap.PlayerStatuses.Length == 0
                 ? ""
-                : "  " + string.Join(" ", snap.PlayerStatuses.Select(s => s.Name + s.Amount).ToArray());
+                : "  " + string.Join(" ", snap.PlayerStatuses.Select(s => Display.StatusName(s) + s.Amount).ToArray());
             _resources.text = "HP " + snap.Hp + "/" + snap.MaxHp + shield + statuses
                 + "    Crystal " + snap.Crystal
                 + "    융합 충전 " + Pips(snap.FusionCharge)
@@ -857,7 +854,7 @@ namespace DarkLegion.UI
                         + "  ATK " + slot.Atk + "  DEF " + slot.Def
                         + "  Shield " + slot.Shield
                         + command
-                        + "\n" + string.Join(" ", slot.Statuses.Select(s => s.Name + s.Amount).ToArray()), 16);
+                        + "\n" + string.Join(" ", slot.Statuses.Select(s => Display.StatusName(s) + s.Amount).ToArray()), 16);
                 }
                 var click = box.gameObject.AddComponent<Clicker>();
                 var captured = slot;
@@ -941,7 +938,7 @@ namespace DarkLegion.UI
         {
             return DisplayCard(slot.DataId) + "\nHP " + slot.Hp + "/" + slot.MaxHp
                 + " ATK " + slot.Atk + " DEF " + slot.Def + " Shield " + slot.Shield
-                + "\n" + string.Join(" ", slot.Statuses.Select(s => s.Name + " " + s.Amount).ToArray());
+                + "\n" + string.Join(" ", slot.Statuses.Select(s => Display.StatusName(s) + " " + s.Amount).ToArray());
         }
 
         void ClearSelection()
@@ -963,7 +960,7 @@ namespace DarkLegion.UI
             var confirmButton = _modalRoot.Find("Confirm").GetComponent<Button>();
             confirmButton.onClick.RemoveAllListeners();
             confirmButton.onClick.AddListener(() => confirm());
-            confirmButton.GetComponentInChildren<Text>().text = confirmLabel;
+            confirmButton.GetComponentInChildren<TMP_Text>().text = confirmLabel;
             confirmButton.gameObject.SetActive(true);
             confirmButton.interactable = true;
         }
@@ -1109,26 +1106,7 @@ namespace DarkLegion.UI
             return rt;
         }
 
-        Text Label(RectTransform parent, string text, int size)
-        {
-            var go = new GameObject("Label", typeof(RectTransform));
-            go.transform.SetParent(parent, false);
-            var rt = go.GetComponent<RectTransform>();
-            rt.anchorMin = Vector2.zero;
-            rt.anchorMax = Vector2.one;
-            rt.offsetMin = new Vector2(6f, 6f);
-            rt.offsetMax = new Vector2(-6f, -6f);
-            var label = go.AddComponent<Text>();
-            label.font = _font;
-            label.fontSize = size;
-            label.color = Color.white;
-            label.alignment = TextAnchor.MiddleCenter;
-            label.horizontalOverflow = HorizontalWrapMode.Wrap;
-            label.verticalOverflow = VerticalWrapMode.Overflow;
-            label.raycastTarget = false;
-            label.text = text;
-            return label;
-        }
+        static TMP_Text Label(RectTransform parent, string text, int size) => UiProductText.Label(parent, text, size, 6f, 6f);
 
         static void Place(RectTransform rt, float x, float y)
         {
@@ -1149,34 +1127,9 @@ namespace DarkLegion.UI
             return rt;
         }
 
-        string DisplayCard(string id)
-        {
-            string name = NameOf(id);
-            return id == "TOKEN_SKELETON" || _session.Context.Cards.Get(id)?.Type == CardType.Curse
-                ? name : name + " (" + id + ")";
-        }
+        string DisplayCard(string id) => Display.NameWithLegacyId(id);
 
-        string NameOf(string id)
-        {
-            if (string.IsNullOrEmpty(id)) return "";
-            string name;
-            return _names.TryGetValue(id, out name) && name.Length > 0 ? name : id;
-        }
-
-        internal static Font LoadFont()
-        {
-            try
-            {
-                var os = Font.CreateDynamicFontFromOSFont(
-                    new[] { "Malgun Gothic", "Noto Sans CJK KR", "Noto Sans KR", "NanumGothic" }, 20);
-                if (os != null) return os;
-            }
-            catch (Exception)
-            {
-                // OS 폰트가 없으면 기본 폰트. 카드 ID는 그대로 읽힌다.
-            }
-            return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        }
+        string NameOf(string id) => Display.NameOf(id);
 
         internal static Sprite White()
         {
@@ -1193,25 +1146,6 @@ namespace DarkLegion.UI
                 f => Path.GetFileNameWithoutExtension(f),
                 f => File.ReadAllText(f));
             return GameData.FromJson(texts);
-        }
-
-        void RememberNames(GameData data)
-        {
-            foreach (var row in data.Rows("Cards_Master")) _names[row.Str("ID")] = row.Str("카드명");
-            foreach (var row in data.Rows("Cards_Text"))
-            {
-                _names[row.Str("Card_ID")] = row.Str("Name_KO");
-                _cardText[row.Str("Card_ID")] = row.Str("Text_KO");
-            }
-            foreach (var row in data.Rows("Curse_Cards"))
-            {
-                string id = row.Str("Curse_ID");
-                _names[id] = row.Str("Name_KO");
-                _cardText[id] = row.Str("Effect").Replace("Exhaust.", "사용 후 소멸합니다.");
-            }
-            foreach (var row in data.Rows("Monsters_Master").Where(row => row.Str("MON_ID") == "MON_NEC_L1_007"))
-                _names["TOKEN_SKELETON"] = row.Str("Name_KO");
-            foreach (var row in data.Rows("Enemies_Master")) _names[row.Str("ENE_ID")] = row.Str("Name_KO");
         }
     }
 

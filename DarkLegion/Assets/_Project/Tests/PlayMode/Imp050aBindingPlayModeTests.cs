@@ -4,6 +4,7 @@ using System.Reflection;
 using DarkLegion.Core;
 using NUnit.Framework;
 using UnityEditor;
+using TMPro;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -76,7 +77,7 @@ namespace DarkLegion.Tests.PlayMode
             Assert.NotNull(chromeType);
             Assert.NotNull(modelType);
             var chrome = _instance.GetComponent(chromeType);
-            var header = (Text)chromeType.GetProperty("HeaderLabel").GetValue(chrome);
+            var header = (TMP_Text)chromeType.GetProperty("HeaderLabel").GetValue(chrome);
             var primaryBtn = (Button)chromeType.GetProperty("PrimaryButton").GetValue(chrome);
 
             // Reflection으로 UiReadModelChannel<SharedScreenDisplayModel> 생성
@@ -161,7 +162,7 @@ namespace DarkLegion.Tests.PlayMode
             var modelType = Type.GetType("DarkLegion.UI.SharedScreenDisplayModel, Assembly-CSharp");
             var channelType = typeof(UiReadModelChannel<>).MakeGenericType(modelType);
             var chrome = _instance.GetComponent(chromeType);
-            var header = (Text)chromeType.GetProperty("HeaderLabel").GetValue(chrome);
+            var header = (TMP_Text)chromeType.GetProperty("HeaderLabel").GetValue(chrome);
             var primaryBtn = (Button)chromeType.GetProperty("PrimaryButton").GetValue(chrome);
             var secondaryBtn = (Button)chromeType.GetProperty("SecondaryButton").GetValue(chrome);
 
@@ -323,7 +324,7 @@ namespace DarkLegion.Tests.PlayMode
             var modelType = Type.GetType("DarkLegion.UI.SharedScreenDisplayModel, Assembly-CSharp");
             var channelType = typeof(UiReadModelChannel<>).MakeGenericType(modelType);
             var chrome = _instance.GetComponent(chromeType);
-            var header = (Text)chromeType.GetProperty("HeaderLabel").GetValue(chrome);
+            var header = (TMP_Text)chromeType.GetProperty("HeaderLabel").GetValue(chrome);
             var primaryBtn = (Button)chromeType.GetProperty("PrimaryButton").GetValue(chrome);
             var secondaryBtn = (Button)chromeType.GetProperty("SecondaryButton").GetValue(chrome);
 
@@ -374,7 +375,7 @@ namespace DarkLegion.Tests.PlayMode
             var modelType = Type.GetType("DarkLegion.UI.SharedScreenDisplayModel, Assembly-CSharp");
             var channelType = typeof(UiReadModelChannel<>).MakeGenericType(modelType);
             var chrome = _instance.GetComponent(chromeType);
-            var header = (Text)chromeType.GetProperty("HeaderLabel").GetValue(chrome);
+            var header = (TMP_Text)chromeType.GetProperty("HeaderLabel").GetValue(chrome);
             var primaryBtn = (Button)chromeType.GetProperty("PrimaryButton").GetValue(chrome);
 
             // F02-T01: 반복 재바인딩 시 이전 구독 잔존 0건
@@ -415,13 +416,13 @@ namespace DarkLegion.Tests.PlayMode
             var chromeType = Type.GetType("DarkLegion.UI.UiSharedScreenChrome, Assembly-CSharp");
             var modelType = Type.GetType("DarkLegion.UI.SharedScreenDisplayModel, Assembly-CSharp");
             var chrome = _instance.GetComponent(chromeType);
-            var header = (Text)chromeType.GetProperty("HeaderLabel").GetValue(chrome);
-            var body = (Text)chromeType.GetProperty("BodyLabel").GetValue(chrome);
-            var notice = (Text)chromeType.GetProperty("NoticeLabel").GetValue(chrome);
+            var header = (TMP_Text)chromeType.GetProperty("HeaderLabel").GetValue(chrome);
+            var body = (TMP_Text)chromeType.GetProperty("BodyLabel").GetValue(chrome);
+            var notice = (TMP_Text)chromeType.GetProperty("NoticeLabel").GetValue(chrome);
             var primaryBtn = (Button)chromeType.GetProperty("PrimaryButton").GetValue(chrome);
             var secondaryBtn = (Button)chromeType.GetProperty("SecondaryButton").GetValue(chrome);
-            var primaryLabel = primaryBtn.GetComponentInChildren<Text>();
-            var secondaryLabel = secondaryBtn.GetComponentInChildren<Text>();
+            var primaryLabel = primaryBtn.GetComponentInChildren<TMP_Text>();
+            var secondaryLabel = secondaryBtn.GetComponentInChildren<TMP_Text>();
 
             var channelA = CreateChannel(modelType, "SES-OWN-A", () => MakeDisplayModel(modelType, "OWN-A", true, true));
             var channelB = CreateChannel(modelType, "SES-OWN-B", () => MakeDisplayModel(modelType, "OWN-B", true, true));

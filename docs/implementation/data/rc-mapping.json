@@ -1442,10 +1442,10 @@
     },
     {
       "group_id": "RC-UI06",
-      "mapping_status": "UNRESOLVED",
+      "mapping_status": "CONFIRMED",
       "original_contract": null,
-      "primary_implementation_imp": null,
-      "integration_verification_imp": null,
+      "primary_implementation_imp": "IMP-050C",
+      "integration_verification_imp": "IMP-059A",
       "related_official_scope": {
         "path": "docs/redesign/RD-20_UI_상세설계.md",
         "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
@@ -1475,14 +1475,104 @@
       ],
       "alternate_spelling_assignments": [],
       "registration_status": "PRESENT",
-      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+      "contract_review": "역사적 원문 미확보(original_contract: null) 보존. 승인 설계와 #235 범위·완료 조건으로 공통 계약을 작성함. 문구 조립·이름 조회·폰트 원본은 자동 시험 대상이고, 폰트 적용과 실제 Unity 검증은 남아 있어 전체 완료 판정은 PENDING.",
+      "final_integration_verification_imp": "IMP-067",
+      "approved_contract": {
+        "title": "문구 조회·공식 이름·한글 폰트 검증 (IMP-050C 등록 범위 전체)",
+        "purpose": "화면이 문구 키와 공식 이름을 정해진 권위에서만 읽고, 누락이 있어도 진행이 멈추지 않으며, 승인된 한글 폰트로 빠진 글자 없이 읽히는지 확인한다.",
+        "official_basis": [
+          "RD-03 §8 (이름·문구 권위, 템플릿 인자)",
+          "RD-18 §17 (공식 문구 표, 누락 표시)",
+          "RD-20 §13 문자열·이미지 계약, 크기와 대비(RV-20-11), 누락 처리(RV-20-13)",
+          "TECH-01B TB-10·TB-17, V-01·V-02",
+          "REVISION-DESIGN-01 EXEC-03 §7.7, §8.2 DC-DAT-03, DR-05, RV-03-01, DH-04·DH-18",
+          "IMP-079 (#147) 폰트 선정 사용자 승인",
+          "IMP-050C (#235) 포함·제외 범위와 완료 조건"
+        ],
+        "scope": [
+          "승인된 Noto Sans KR Regular·Bold(2.004, 정적 OTF)를 화면에 적용한다.",
+          "실제로 표시하는 글자의 누락 글리프가 0이다.",
+          "문구 서비스가 키와 인자로 문장을 만든다.",
+          "없는 키와 빈 문장은 `[MISSING:키]`로 보이고 같은 대상은 한 번만 기록한다.",
+          "문구가 빠져도 제품 진행이 유지된다.",
+          "공식 콘텐츠의 이름은 카탈로그 `displayName`에서 읽는다.",
+          "공식 ID를 레거시 이름으로 대신하지 않는다. 이름이 없으면 `[MISSING:ID]`로 보인다.",
+          "승인된 폰트 폴백을 쓰고 폰트에 없는 기호를 글자로 쓰지 않는다.",
+          "OFL 전문과 저작권 고지를 폰트와 함께 둔다.",
+          "기존 화면과 입력 동작이 회귀하지 않는다.",
+          "720p·1080p·4K에서 적용한 글자를 읽을 수 있다."
+        ],
+        "exclusions": [
+          "공식 문구 표 내용·변환 도구·로더 (IMP-092)",
+          "기존 화면 고정 문구의 일괄 키 전환",
+          "화면 배치 재설계",
+          "Core 전투·런 규칙과 저장 계약 변경",
+          "승인되지 않은 폰트와 신규 패키지"
+        ],
+        "preconditions": [
+          "IMP-050A(#233)의 공통 바인딩이 병합돼 있다.",
+          "TMP 화면 전환은 IMP-050B(#234) 병합 뒤 최신 develop에서 한다.",
+          "Unity 6000.3.29f1에서 검증 대상 Commit·Tree를 식별할 수 있다."
+        ],
+        "input_conditions": [
+          "인자가 없는 키, 인자가 하나인 키, 여러 개인 키를 조회한다.",
+          "없는 키, 빈 문장, 중괄호가 맞지 않는 문장 틀, 빠진 인자를 넣고 같은 요청을 반복한다.",
+          "공식 카탈로그의 모든 행, 공식·레거시 양쪽에 있는 ID, 레거시 전용 ID의 이름을 조회한다.",
+          "이름이 빠진 시험용 공식 행을 조회한다.",
+          "적용한 화면을 세 해상도에서 연다."
+        ],
+        "expected_behavior": [
+          "정상 키는 정확한 문장을, 완성할 수 없는 문장은 `[MISSING:키]`를 돌려주고 예외로 끝나지 않는다.",
+          "같은 누락은 한 번, 서로 다른 누락은 각각 기록한다.",
+          "공식 ID는 항상 `displayName`으로 보이고 레거시 전용 ID는 기존 이름을 유지한다.",
+          "누락 표식이 보여도 입력과 진행이 이어진다.",
+          "한글이 승인 폰트로 보이고 빠진 글자가 없다."
+        ],
+        "exception_and_recovery": [
+          "누락 뒤에도 정상 키와 이름은 그대로 조회된다.",
+          "누락은 게임 상태, 난수, 저장을 바꾸지 않는다."
+        ],
+        "verification_environment": {
+          "core_design_ci": "GitHub Actions 필수 CI",
+          "unity": "Windows 로컬 개발 환경, Unity 6000.3.29f1 (IP-06 G-3 실행 범위). CI로 대체하지 않는다"
+        },
+        "required_evidence": {
+          "editmode": "문구 조립·누락·기록, 공식 이름·레거시 호환, 폰트 원본 해시, 적용 글자의 누락 글리프 결과",
+          "playmode": "화면의 이름·문구 표시, 누락 때 진행 유지, IMP-050B 입력 회귀 결과",
+          "gui": "Unity 6000.3.29f1에서 한글 렌더링, 폴백, 720p/1080p/4K 가독성"
+        },
+        "verification_timing": {
+          "pre_start": "계약·책임·검증 범위 확정 및 사용자 승인 (RDY-06)",
+          "post_implementation": "IMP-050C 구현 완료 후 T09(Unity EditMode)/T10(Unity PlayMode)/T11(수동 QA) 직접 검증",
+          "integration": "IMP-059A(MS-07 단계 통합) 및 IMP-067(MS-12 최종 Unity 통합 검증)"
+        },
+        "verification_methods": [
+          "T01",
+          "T14",
+          "T09",
+          "T10",
+          "T11"
+        ],
+        "pass_conditions": "위 기대 동작이 필수 환경에서 모두 확인되고 T01·T14·T09·T10·T11에 미검증 필수 항목이 없다",
+        "fail_conditions": "누락 글리프가 1자 이상이거나, 누락 때 빈칸·예외·진행 중단이 생기거나, 같은 누락이 반복 기록되거나, 공식 ID가 레거시 이름이나 ID로 보이거나, 승인 해시와 다른 폰트를 쓰거나, OFL 전문·저작권 고지가 빠지거나, 기존 입력·화면 동작이 회귀한다",
+        "responsibility_boundary": [
+          "IMP-092는 공식 문구 표와 변환·로더, IMP-059B는 전체 화면 가독성, IMP-059A는 단계 통합을 맡는다.",
+          "RC-UI06·07은 등록 자료에서 같은 IMP-050C 범위를 함께 배정받았다. 그래서 두 항목이 같은 계약 전체를 충족해야 한다."
+        ],
+        "undetermined": [
+          "RC-UI06·07 사이의 번호별 구분은 원문이 없어 미확정이다. 번호의 뜻을 추정하지 않았다."
+        ],
+        "approval_source": "IMP-050C RDY-CHECK-01 D-1 사용자 승인 (2026-12-23): https://github.com/guswnstjr125/game/issues/235#issuecomment-7971851410",
+        "historical_original_present": false,
+        "actual_test_status": "PENDING"
+      }
     },
     {
       "group_id": "RC-UI07",
-      "mapping_status": "UNRESOLVED",
+      "mapping_status": "CONFIRMED",
       "original_contract": null,
-      "primary_implementation_imp": null,
-      "integration_verification_imp": null,
+      "primary_implementation_imp": "IMP-050C",
+      "integration_verification_imp": "IMP-059A",
       "related_official_scope": {
         "path": "docs/redesign/RD-20_UI_상세설계.md",
         "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
@@ -1512,7 +1602,97 @@
       ],
       "alternate_spelling_assignments": [],
       "registration_status": "PRESENT",
-      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+      "contract_review": "역사적 원문 미확보(original_contract: null) 보존. 승인 설계와 #235 범위·완료 조건으로 공통 계약을 작성함. 문구 조립·이름 조회·폰트 원본은 자동 시험 대상이고, 폰트 적용과 실제 Unity 검증은 남아 있어 전체 완료 판정은 PENDING.",
+      "final_integration_verification_imp": "IMP-067",
+      "approved_contract": {
+        "title": "문구 조회·공식 이름·한글 폰트 검증 (IMP-050C 등록 범위 전체)",
+        "purpose": "화면이 문구 키와 공식 이름을 정해진 권위에서만 읽고, 누락이 있어도 진행이 멈추지 않으며, 승인된 한글 폰트로 빠진 글자 없이 읽히는지 확인한다.",
+        "official_basis": [
+          "RD-03 §8 (이름·문구 권위, 템플릿 인자)",
+          "RD-18 §17 (공식 문구 표, 누락 표시)",
+          "RD-20 §13 문자열·이미지 계약, 크기와 대비(RV-20-11), 누락 처리(RV-20-13)",
+          "TECH-01B TB-10·TB-17, V-01·V-02",
+          "REVISION-DESIGN-01 EXEC-03 §7.7, §8.2 DC-DAT-03, DR-05, RV-03-01, DH-04·DH-18",
+          "IMP-079 (#147) 폰트 선정 사용자 승인",
+          "IMP-050C (#235) 포함·제외 범위와 완료 조건"
+        ],
+        "scope": [
+          "승인된 Noto Sans KR Regular·Bold(2.004, 정적 OTF)를 화면에 적용한다.",
+          "실제로 표시하는 글자의 누락 글리프가 0이다.",
+          "문구 서비스가 키와 인자로 문장을 만든다.",
+          "없는 키와 빈 문장은 `[MISSING:키]`로 보이고 같은 대상은 한 번만 기록한다.",
+          "문구가 빠져도 제품 진행이 유지된다.",
+          "공식 콘텐츠의 이름은 카탈로그 `displayName`에서 읽는다.",
+          "공식 ID를 레거시 이름으로 대신하지 않는다. 이름이 없으면 `[MISSING:ID]`로 보인다.",
+          "승인된 폰트 폴백을 쓰고 폰트에 없는 기호를 글자로 쓰지 않는다.",
+          "OFL 전문과 저작권 고지를 폰트와 함께 둔다.",
+          "기존 화면과 입력 동작이 회귀하지 않는다.",
+          "720p·1080p·4K에서 적용한 글자를 읽을 수 있다."
+        ],
+        "exclusions": [
+          "공식 문구 표 내용·변환 도구·로더 (IMP-092)",
+          "기존 화면 고정 문구의 일괄 키 전환",
+          "화면 배치 재설계",
+          "Core 전투·런 규칙과 저장 계약 변경",
+          "승인되지 않은 폰트와 신규 패키지"
+        ],
+        "preconditions": [
+          "IMP-050A(#233)의 공통 바인딩이 병합돼 있다.",
+          "TMP 화면 전환은 IMP-050B(#234) 병합 뒤 최신 develop에서 한다.",
+          "Unity 6000.3.29f1에서 검증 대상 Commit·Tree를 식별할 수 있다."
+        ],
+        "input_conditions": [
+          "인자가 없는 키, 인자가 하나인 키, 여러 개인 키를 조회한다.",
+          "없는 키, 빈 문장, 중괄호가 맞지 않는 문장 틀, 빠진 인자를 넣고 같은 요청을 반복한다.",
+          "공식 카탈로그의 모든 행, 공식·레거시 양쪽에 있는 ID, 레거시 전용 ID의 이름을 조회한다.",
+          "이름이 빠진 시험용 공식 행을 조회한다.",
+          "적용한 화면을 세 해상도에서 연다."
+        ],
+        "expected_behavior": [
+          "정상 키는 정확한 문장을, 완성할 수 없는 문장은 `[MISSING:키]`를 돌려주고 예외로 끝나지 않는다.",
+          "같은 누락은 한 번, 서로 다른 누락은 각각 기록한다.",
+          "공식 ID는 항상 `displayName`으로 보이고 레거시 전용 ID는 기존 이름을 유지한다.",
+          "누락 표식이 보여도 입력과 진행이 이어진다.",
+          "한글이 승인 폰트로 보이고 빠진 글자가 없다."
+        ],
+        "exception_and_recovery": [
+          "누락 뒤에도 정상 키와 이름은 그대로 조회된다.",
+          "누락은 게임 상태, 난수, 저장을 바꾸지 않는다."
+        ],
+        "verification_environment": {
+          "core_design_ci": "GitHub Actions 필수 CI",
+          "unity": "Windows 로컬 개발 환경, Unity 6000.3.29f1 (IP-06 G-3 실행 범위). CI로 대체하지 않는다"
+        },
+        "required_evidence": {
+          "editmode": "문구 조립·누락·기록, 공식 이름·레거시 호환, 폰트 원본 해시, 적용 글자의 누락 글리프 결과",
+          "playmode": "화면의 이름·문구 표시, 누락 때 진행 유지, IMP-050B 입력 회귀 결과",
+          "gui": "Unity 6000.3.29f1에서 한글 렌더링, 폴백, 720p/1080p/4K 가독성"
+        },
+        "verification_timing": {
+          "pre_start": "계약·책임·검증 범위 확정 및 사용자 승인 (RDY-06)",
+          "post_implementation": "IMP-050C 구현 완료 후 T09(Unity EditMode)/T10(Unity PlayMode)/T11(수동 QA) 직접 검증",
+          "integration": "IMP-059A(MS-07 단계 통합) 및 IMP-067(MS-12 최종 Unity 통합 검증)"
+        },
+        "verification_methods": [
+          "T01",
+          "T14",
+          "T09",
+          "T10",
+          "T11"
+        ],
+        "pass_conditions": "위 기대 동작이 필수 환경에서 모두 확인되고 T01·T14·T09·T10·T11에 미검증 필수 항목이 없다",
+        "fail_conditions": "누락 글리프가 1자 이상이거나, 누락 때 빈칸·예외·진행 중단이 생기거나, 같은 누락이 반복 기록되거나, 공식 ID가 레거시 이름이나 ID로 보이거나, 승인 해시와 다른 폰트를 쓰거나, OFL 전문·저작권 고지가 빠지거나, 기존 입력·화면 동작이 회귀한다",
+        "responsibility_boundary": [
+          "IMP-092는 공식 문구 표와 변환·로더, IMP-059B는 전체 화면 가독성, IMP-059A는 단계 통합을 맡는다.",
+          "RC-UI06·07은 등록 자료에서 같은 IMP-050C 범위를 함께 배정받았다. 그래서 두 항목이 같은 계약 전체를 충족해야 한다."
+        ],
+        "undetermined": [
+          "RC-UI06·07 사이의 번호별 구분은 원문이 없어 미확정이다. 번호의 뜻을 추정하지 않았다."
+        ],
+        "approval_source": "IMP-050C RDY-CHECK-01 D-1 사용자 승인 (2026-12-23): https://github.com/guswnstjr125/game/issues/235#issuecomment-7971851410",
+        "historical_original_present": false,
+        "actual_test_status": "PENDING"
+      }
     },
     {
       "group_id": "RC-UI08",
