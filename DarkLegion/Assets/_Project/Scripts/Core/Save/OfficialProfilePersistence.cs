@@ -23,7 +23,7 @@ namespace DarkLegion.Core
 
     /// <summary>
     /// 공식 영구 프로필 파일 저장소 (IMP-048 D01·D06, `official_profile_v3.json`).
-    /// - IMP-046 <see cref="SaveFileStore.AtomicWrite"/>와 <see cref="SaveFileStore.SaveWriteLock"/>을 재사용한다.
+    /// - IMP-046 <see cref="AtomicSaveFile.TryWrite"/>와 <see cref="AtomicSaveFile.WriteLock"/>을 재사용한다.
     /// - 레거시 `meta.json` 및 공식 프로필 v2와 분리되며 자동 변환·삭제·덮어쓰기를 하지 않는다.
     /// - 파일 읽기 실패·손상 시 신규 프로필로 대체하지 않으며, 명시적 <see cref="TryCreateNew"/>만 새 파일을 만든다.
     /// </summary>
@@ -45,7 +45,7 @@ namespace DarkLegion.Core
 
         public bool HasProfile
         {
-            get { lock (SaveFileStore.SaveWriteLock) return _files.Exists(FilePath); }
+            get { lock (AtomicSaveFile.WriteLock) return _files.Exists(FilePath); }
         }
 
         /// <summary>공식 프로필 v3 파일을 읽고 검증·복원한다. 파일을 변경하거나 신규 생성하지 않는다.</summary>
@@ -54,7 +54,7 @@ namespace DarkLegion.Core
             state = null;
             json = null;
             error = null;
-            lock (SaveFileStore.SaveWriteLock)
+            lock (AtomicSaveFile.WriteLock)
             {
                 try
                 {
@@ -77,7 +77,7 @@ namespace DarkLegion.Core
         public OfficialProfileStoreStatus TryCreateNew(
             out PlayerProfileState state,
             out string savedJson,
-            out SaveFileStore.CheckpointDiagnostic failure)
+            out CheckpointDiagnostic failure)
         {
             state = null;
             savedJson = null;
@@ -85,23 +85,23 @@ namespace DarkLegion.Core
             var fresh = PlayerProfileState.New();
             string candidateJson = OfficialProfileSave.ToJson(OfficialProfileSave.Capture(fresh));
 
-            lock (SaveFileStore.SaveWriteLock)
+            lock (AtomicSaveFile.WriteLock)
             {
                 try
                 {
                     if (_files.Exists(FilePath))
                     {
-                        failure = new SaveFileStore.CheckpointDiagnostic { Code = "PROFILE_ALREADY_EXISTS", Stage = "CheckExists" };
+                        failure = new CheckpointDiagnostic { Code = "PROFILE_ALREADY_EXISTS", Stage = "CheckExists" };
                         return OfficialProfileStoreStatus.AlreadyExists;
                     }
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException || ex is ArgumentException)
                 {
-                    failure = new SaveFileStore.CheckpointDiagnostic { Code = "PROFILE_CHECK_FAILED", Stage = "CheckExists", ExceptionType = ex.GetType().Name };
+                    failure = new CheckpointDiagnostic { Code = "PROFILE_CHECK_FAILED", Stage = "CheckExists", ExceptionType = ex.GetType().Name };
                     return OfficialProfileStoreStatus.SaveFailed;
                 }
 
-                if (!SaveFileStore.AtomicWrite(_files, _directory, FilePath, () => candidateJson, ValidateContents, out failure))
+                if (!AtomicSaveFile.TryWrite(_files, _directory, FilePath, () => candidateJson, ValidateContents, out failure))
                     return OfficialProfileStoreStatus.SaveFailed;
 
                 state = fresh;
@@ -121,18 +121,18 @@ namespace DarkLegion.Core
             string expectedJson,
             PlayerProfileState candidate,
             out string savedJson,
-            out SaveFileStore.CheckpointDiagnostic failure)
+            out CheckpointDiagnostic failure)
         {
             savedJson = null;
             failure = null;
             if (candidate == null)
             {
-                failure = new SaveFileStore.CheckpointDiagnostic { Code = "INVALID_PROFILE_STATE", Stage = "Validate" };
+                failure = new CheckpointDiagnostic { Code = "INVALID_PROFILE_STATE", Stage = "Validate" };
                 return OfficialProfileStoreStatus.InvalidRequest;
             }
             if (string.IsNullOrWhiteSpace(expectedJson))
             {
-                failure = new SaveFileStore.CheckpointDiagnostic { Code = "PROFILE_EXPECTED_REQUIRED", Stage = "CompareProfile" };
+                failure = new CheckpointDiagnostic { Code = "PROFILE_EXPECTED_REQUIRED", Stage = "CompareProfile" };
                 return OfficialProfileStoreStatus.InvalidRequest;
             }
 
@@ -144,40 +144,40 @@ namespace DarkLegion.Core
             }
             catch (Exception ex) when (ex is OfficialProfileSaveFormatException || ex is FormatException || ex is OverflowException || ex is ArgumentException)
             {
-                failure = new SaveFileStore.CheckpointDiagnostic { Code = "PROFILE_VALIDATION_FAILED", Stage = "Validate", ExceptionType = ex.GetType().Name };
+                failure = new CheckpointDiagnostic { Code = "PROFILE_VALIDATION_FAILED", Stage = "Validate", ExceptionType = ex.GetType().Name };
                 return OfficialProfileStoreStatus.ValidationRejected;
             }
 
-            lock (SaveFileStore.SaveWriteLock)
+            lock (AtomicSaveFile.WriteLock)
             {
                 string stage = "CompareProfile";
                 try
                 {
                     if (!_files.Exists(FilePath))
                     {
-                        failure = new SaveFileStore.CheckpointDiagnostic { Code = "PROFILE_NOT_FOUND", Stage = stage };
+                        failure = new CheckpointDiagnostic { Code = "PROFILE_NOT_FOUND", Stage = stage };
                         return OfficialProfileStoreStatus.NotFound;
                     }
                     string current = _files.ReadAllText(FilePath);
                     var existingStatus = ClassifyAndRestore(current, out _, out _);
                     if (existingStatus != OfficialProfileStoreStatus.Ok)
                     {
-                        failure = new SaveFileStore.CheckpointDiagnostic { Code = "PROFILE_EXISTING_INVALID", Stage = stage };
+                        failure = new CheckpointDiagnostic { Code = "PROFILE_EXISTING_INVALID", Stage = stage };
                         return existingStatus;
                     }
                     if (!string.Equals(current, expectedJson, StringComparison.Ordinal))
                     {
-                        failure = new SaveFileStore.CheckpointDiagnostic { Code = "PROFILE_STALE_OVERWRITE", Stage = stage };
+                        failure = new CheckpointDiagnostic { Code = "PROFILE_STALE_OVERWRITE", Stage = stage };
                         return OfficialProfileStoreStatus.StaleProfile;
                     }
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException || ex is ArgumentException || ex is FormatException)
                 {
-                    failure = new SaveFileStore.CheckpointDiagnostic { Code = "PROFILE_READ_FAILED", Stage = stage, ExceptionType = ex.GetType().Name };
+                    failure = new CheckpointDiagnostic { Code = "PROFILE_READ_FAILED", Stage = stage, ExceptionType = ex.GetType().Name };
                     return OfficialProfileStoreStatus.SaveFailed;
                 }
 
-                if (!SaveFileStore.AtomicWrite(_files, _directory, FilePath, () => candidateJson, ValidateContents, out failure))
+                if (!AtomicSaveFile.TryWrite(_files, _directory, FilePath, () => candidateJson, ValidateContents, out failure))
                     return OfficialProfileStoreStatus.SaveFailed;
 
                 savedJson = candidateJson;
@@ -201,7 +201,7 @@ namespace DarkLegion.Core
         /// <summary>명시적으로 신규 공식 프로필 v3를 생성·저장하고 커밋 경계가 연결된 <see cref="PlayerProfile"/>을 연다.</summary>
         public OfficialProfileStoreStatus TryCreateAndOpenNewProfile(
             out PlayerProfile profile,
-            out SaveFileStore.CheckpointDiagnostic failure)
+            out CheckpointDiagnostic failure)
         {
             profile = null;
             var status = TryCreateNew(out var state, out string savedJson, out failure);
@@ -213,11 +213,11 @@ namespace DarkLegion.Core
         /// <summary>이 경로의 미확정 프로필 임시 파일만 정리한다. 확정 파일과 레거시 파일은 건드리지 않는다.</summary>
         public void CleanupTemporaryFiles()
         {
-            lock (SaveFileStore.SaveWriteLock)
+            lock (AtomicSaveFile.WriteLock)
             {
                 foreach (string path in _files.GetFiles(_directory, "*.tmp"))
-                    if (SaveFileStore.IsSaveTemporaryFile(Path.GetFileName(path), FileName))
-                        SaveFileStore.TryDelete(_files, path);
+                    if (AtomicSaveFile.IsTemporaryFile(Path.GetFileName(path), FileName))
+                        AtomicSaveFile.TryDelete(_files, path);
             }
         }
 
@@ -315,7 +315,7 @@ namespace DarkLegion.Core
         /// <summary>프로필에 이미 반영돼 있던 최초 영수증을 재사용해 런 종료만 확정했다 (D08 프로필 저장 후 런 종료 전 중단 복구).</summary>
         public bool ReusedExistingProfileReceipt { get; }
         public string Error { get; }
-        public SaveFileStore.CheckpointDiagnostic Failure { get; }
+        public CheckpointDiagnostic Failure { get; }
 
         internal OfficialSettlementRecoveryResult(
             OfficialSettlementRecoveryStatus status,
@@ -323,7 +323,7 @@ namespace DarkLegion.Core
             PlayerProfileState profileState = null,
             bool reusedExistingProfileReceipt = false,
             string error = null,
-            SaveFileStore.CheckpointDiagnostic failure = null)
+            CheckpointDiagnostic failure = null)
         {
             Status = status;
             Receipt = receipt;
