@@ -273,6 +273,24 @@ namespace DarkLegion.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator Dialogs_KeepArrowKeysInside_WhileTheBattleIsBehind()
+        {
+            yield return EnterBattle();
+            yield return Tap(Key.Escape);
+            var pause = Named("ResumeGame").transform.parent;
+            foreach (var b in pause.GetComponentsInChildren<Button>())
+                foreach (var next in new[] { b.FindSelectableOnUp(), b.FindSelectableOnDown(), b.FindSelectableOnLeft(), b.FindSelectableOnRight() })
+                    Assert.IsTrue(next == null || next.transform.IsChildOf(pause), b.name + " → " + next);
+            Assert.AreSame(Named("OpenForfeit"), Named("ResumeGame").FindSelectableOnDown());
+            yield return Press("PauseToTitle");
+            var cancel = Named("ConfirmCancel");
+            Assert.AreSame(Named("ConfirmAccept"), cancel.FindSelectableOnLeft());
+            Assert.IsTrue(cancel.FindSelectableOnRight() == null && cancel.FindSelectableOnUp() == null && cancel.FindSelectableOnDown() == null);
+            yield return Tap(Key.LeftArrow);
+            Assert.AreSame(Named("ConfirmAccept").gameObject, EventSystem.current.currentSelectedGameObject);
+        }
+
+        [UnityTest]
         public IEnumerator PauseToTitle_ThenContinue_RestartsTheBattle_WithABanner()
         {
             yield return EnterBattle();

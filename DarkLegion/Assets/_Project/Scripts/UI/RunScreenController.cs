@@ -189,6 +189,7 @@ namespace DarkLegion.UI
             _screenRoot.gameObject.SetActive(true);
             _panel.First = null;
             _panel.Render(View);
+            UiKit.Contain(_screenRoot);
             if (!ModalOpen) UiKit.Focus(_panel.First);
         }
 
@@ -329,6 +330,7 @@ namespace DarkLegion.UI
             _shield.gameObject.SetActive(_battleView != null);
             _pauseRoot.gameObject.SetActive(true);
             if (_battleView != null) _battleView.SetPaused(true);
+            UiKit.Contain(_pauseRoot);
             UiKit.Focus(_pauseRoot.GetComponentInChildren<Button>());
         }
 
@@ -385,6 +387,7 @@ namespace DarkLegion.UI
             });
             var cancel = UiKit.Button(panel, "ConfirmCancel", "취소", 170f, -125f, 300f, 64f, CloseConfirm);
             _confirmRoot.gameObject.SetActive(true);
+            UiKit.Contain(_confirmRoot);
             UiKit.Focus(cancel);
         }
 
@@ -424,6 +427,7 @@ namespace DarkLegion.UI
             });
             if (error.CanQuit) Add("ErrorQuit", "게임 종료", AskQuit);
             _errorRoot.gameObject.SetActive(true);
+            UiKit.Contain(_errorRoot);
             UiKit.Focus(first);
         }
 

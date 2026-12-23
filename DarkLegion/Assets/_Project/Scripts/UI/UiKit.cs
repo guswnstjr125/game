@@ -97,6 +97,42 @@ namespace DarkLegion.UI
             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(target == null ? null : target.gameObject);
         }
 
+        /// <summary>
+        /// 방향키 이동을 <paramref name="scope"/> 안으로 묶는다. uGUI 자동 이동은 뒤에 가려진 화면의 버튼까지 고르므로 쓰지 않는다.
+        /// 그 방향에 버튼이 없으면 초점이 그대로 남는다.
+        /// </summary>
+        internal static void Contain(Transform scope)
+        {
+            var all = Array.FindAll(scope.GetComponentsInChildren<Selectable>(), s => s.IsInteractable());
+            foreach (var from in all)
+            {
+                Selectable Toward(Vector2 direction)
+                {
+                    Selectable best = null;
+                    float bestScore = float.MaxValue;
+                    foreach (var to in all)
+                    {
+                        Vector2 delta = scope.InverseTransformPoint(to.transform.position) - scope.InverseTransformPoint(from.transform.position);
+                        float along = Vector2.Dot(delta, direction);
+                        if (along < 1f) continue;
+                        float score = along + 2f * (delta - along * direction).magnitude;
+                        if (score >= bestScore) continue;
+                        bestScore = score;
+                        best = to;
+                    }
+                    return best;
+                }
+                from.navigation = new Navigation
+                {
+                    mode = Navigation.Mode.Explicit,
+                    selectOnUp = Toward(Vector2.up),
+                    selectOnDown = Toward(Vector2.down),
+                    selectOnLeft = Toward(Vector2.left),
+                    selectOnRight = Toward(Vector2.right)
+                };
+            }
+        }
+
         /// <summary><c>Tab</c>·<c>Shift+Tab</c>으로 같은 창의 다음 버튼에 초점을 옮긴다.</summary>
         internal static void FocusNext(Transform scope, bool backwards)
         {
