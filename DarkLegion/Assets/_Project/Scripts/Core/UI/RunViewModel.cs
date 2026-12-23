@@ -148,6 +148,9 @@ namespace DarkLegion.Core
         public bool BattleResumed { get; internal set; }
         /// <summary>특수 전투 승리 뒤 카드 선택을 기다린다. 후보는 <see cref="SpecialCards"/>.</summary>
         public IReadOnlyList<string> SpecialCards { get; internal set; }
+        /// <summary>특수 전투 승리의 골드와 회복 요청량. 실제량은 <see cref="RewardHealActual"/>.</summary>
+        public int SpecialGold { get; internal set; }
+        public int SpecialHeal { get; internal set; }
         public FixedBattleReward Reward { get; internal set; }
         /// <summary>보상을 확정하면 실제로 회복할 HP. 요청량은 <see cref="FixedBattleReward.VictoryHealRequested"/>.</summary>
         public int RewardHealActual { get; internal set; }
@@ -157,6 +160,12 @@ namespace DarkLegion.Core
         public OfficialRestSession Rest { get; internal set; }
         public OfficialEventResult Event { get; internal set; }
         public IReadOnlyList<OfficialEventOptionView> EventOptions { get; internal set; }
+        /// <summary>이벤트 화면의 단계와 선택지. 효과가 확정됐으면 null.</summary>
+        public RunEventView EventScreen { get; internal set; }
+        /// <summary>휴식 회복의 요청량·실제량과 비활성 사유.</summary>
+        public OfficialRestHealPreview RestHeal { get; internal set; }
+        /// <summary>방금 확정한 이벤트·휴식의 결과. 이어하기 뒤에는 남아 있지 않다.</summary>
+        public NodeOutcomeView Outcome { get; internal set; }
         /// <summary>현재 이벤트·휴식의 효과가 확정돼 [계속]만 남았다.</summary>
         public bool NodeEffectConfirmed { get; internal set; }
         /// <summary>직전에 완료한 노드. 층 이동 표시에 쓴다. 다음 명령을 접수하면 비운다.</summary>

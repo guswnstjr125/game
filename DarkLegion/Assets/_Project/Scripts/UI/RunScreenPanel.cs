@@ -37,7 +37,7 @@ namespace DarkLegion.UI
         internal virtual bool Escape() => false;
 
         /// <summary>이번 프레임에 누른 숫자 키(1~<paramref name="count"/>). 없으면 0.</summary>
-        protected static int NumberKey(Keyboard keys, int count)
+        internal static int NumberKey(Keyboard keys, int count)
         {
             for (int i = 0; i < count; i++)
                 if (keys[Key.Digit1 + i].wasPressedThisFrame || keys[Key.Numpad1 + i].wasPressedThisFrame) return i + 1;
@@ -134,8 +134,10 @@ namespace DarkLegion.UI
             }
         }
 
-        internal static string NodeBuff(RunScreenController host, RunBuffView buff) => host.Display.OfficialText("nodebuff." + buff.DefinitionId + ".desc", ("value", buff.Value))
-            + "\n남은 전투 노드 " + buff.RemainingNodes;
+        internal static string BuffEffect(RunScreenController host, string id, int value) => host.Display.OfficialText("nodebuff." + id + ".desc", ("value", value));
+
+        internal static string NodeBuff(RunScreenController host, RunBuffView buff) => BuffEffect(host, buff.DefinitionId, buff.Value)
+            + "\n남은 전투 노드 " + buff.RemainingNodes + " · 다음 전투에 적용됩니다.";
 
         internal static string Node(NodeKind kind)
         {

@@ -36,6 +36,7 @@ namespace DarkLegion.Core
         bool _battleResumed;
         IReadOnlyList<string> _specialCards;
         NodeCompletionResult _completion;
+        NodeOutcomeView _outcome;
         RunSummaryView _leftFloor;
         RunSettlementReceipt _receipt;
         string _rejected;
@@ -144,6 +145,7 @@ namespace DarkLegion.Core
             _afterRetry = null;
             _completion = null;
             _leftFloor = null;
+            _outcome = null;
             _receipt = null;
             _rejected = null;
             _battleResumed = false;
@@ -166,14 +168,24 @@ namespace DarkLegion.Core
                 case NodeKind.Boss:
                     return Do(RunSavePoint.EnterNode, OpenBattle, Route);
                 case NodeKind.Event:
-                    return Do(RunSavePoint.EnterNode, () => _run.TryEnterEvent(out _), Route);
+                    return Do(RunSavePoint.EnterNode, () => _run.TryEnterEvent(out _), Route) || Unavailable();
                 case NodeKind.Shop:
                     return Do(RunSavePoint.EnterNode, () => _run.TryEnterShop(out _), Route);
                 case NodeKind.Rest:
-                    return Do(RunSavePoint.EnterNode, () => _run.TryEnterRest(out _), Route);
+                    return Do(RunSavePoint.EnterNode, () => _run.TryEnterRest(out _), Route) || Unavailable();
                 default:
                     return Reject("UnknownNodeKind");
             }
+        }
+
+        /// <summary>진입이 거부됐으면 후보를 만들 수 없는 데이터 오류다. 임의 보상이나 강제 완료로 넘기지 않는다.</summary>
+        bool Unavailable()
+        {
+            if (_error != null || _rejected == null) return false;
+            _error = new RunError(RunErrorKind.NodeUnavailable, null, _rejected);
+            PauseClock();
+            Publish();
+            return false;
         }
 
         /// <summary>효과가 확정된 이벤트·휴식을 끝내고 다음 노드로 간다 (②).</summary>
@@ -268,8 +280,7 @@ namespace DarkLegion.Core
             if (_specialCards != null)
             {
                 if (cardIndex.HasValue && (cardIndex.Value < 0 || cardIndex.Value >= _specialCards.Count)) return Reject("InvalidCard");
-                return Do(RunSavePoint.ConfirmEffect,
-                    () => _run.TryFinishSpecialEventBattle(_battle.Context, cardIndex, !cardIndex.HasValue, out _), LeaveBattle);
+                return DoEffect(() => _run.TryFinishSpecialEventBattle(_battle.Context, cardIndex, !cardIndex.HasValue, out _), LeaveBattle, null, 0);
             }
             return Do(RunSavePoint.ConfirmEffect, () => _run.TryConfirmReward(cardIndex), Route);
         }
@@ -299,7 +310,27 @@ namespace DarkLegion.Core
 
         public bool RestPurify(int targetInstanceSequence) => InRest(() => _run.TryRestPurifyFloorDebuff(targetInstanceSequence, out _));
 
-        bool InRest(Func<OfficialCheckpointStatus> command) => Ready(RunScreen.Rest) && Do(RunSavePoint.ConfirmEffect, command, Route);
+        bool InRest(Func<OfficialCheckpointStatus> command) => Ready(RunScreen.Rest) && DoEffect(command, Route, null, 0);
+
+        /// <summary>이벤트·휴식의 효과를 확정한다. 결과 표시는 저장이 끝난 뒤 앞뒤 값을 비교해 만든다.</summary>
+        bool DoEffect(Func<OfficialCheckpointStatus> command, Action then, string eventId, int option)
+        {
+            var before = Summary();
+            return Do(RunSavePoint.ConfirmEffect, command, () =>
+            {
+                if (_run.Run.HasConfirmedNodeEffect(before.NodeId))
+                    _outcome = NodeOutcomeView.Of(before, RunSummaryView.Of(_run.Run), eventId, option, OfficialEventFlow.FindSession(_run.Run, before.NodeId)?.BranchSuccess == true);
+                then();
+            });
+        }
+
+        /// <summary>런의 표시 값. 특수 전투 보상을 고르는 동안의 HP는 아직 런에 정산되지 않아 전투 값을 쓴다.</summary>
+        RunSummaryView Summary()
+        {
+            var summary = RunSummaryView.Of(_run.Run, _battle?.Context);
+            if (_specialCards != null) summary.Hp = Math.Max(0, _battle.Context.Player.CurrentHP);
+            return summary;
+        }
 
         // ===== 이벤트 =====
 
@@ -309,11 +340,17 @@ namespace DarkLegion.Core
             if (request == null || !Ready(RunScreen.Event)) return false;
             request.RunId = _run.Run.RunId;
             request.NodeId = _run.Run.CurrentNodeId;
-            return Do(RunSavePoint.ConfirmEffect, () => _run.TrySelectEvent(request, out _), Route);
+            var session = OfficialEventFlow.FindSession(_run.Run, request.NodeId);
+            int option = session == null ? request.Option : session.AwaitingIntermediate ? 1 : session.AwaitingCard ? session.AwaitOption : request.Option;
+            return DoEffect(() => _run.TrySelectEvent(request, out _), Route, session?.EventId, option);
         }
 
-        public bool ConfirmEventLethal(int generation) =>
-            Ready(RunScreen.Event) && Do(RunSavePoint.ConfirmEffect, () => _run.TryConfirmEventLethal(generation, out _), Route);
+        public bool ConfirmEventLethal(int generation)
+        {
+            if (!Ready(RunScreen.Event)) return false;
+            var session = OfficialEventFlow.FindSession(_run.Run, _run.Run.CurrentNodeId);
+            return DoEffect(() => _run.TryConfirmEventLethal(generation, out _), Route, session?.EventId, session?.PendingOption ?? 0);
+        }
 
         public bool CancelEvent() =>
             Ready(RunScreen.Event) && Do(RunSavePoint.ConfirmEffect, () => _run.TryCancelEvent(out _), Route);
@@ -625,12 +662,13 @@ namespace DarkLegion.Core
             var run = _run?.Run;
             // 저장하지 못한 동안의 런 값은 아직 확정 결과가 아니므로 넘기지 않는다.
             if (run == null || _run.IsSaveBlocked) return view;
-            view.Run = RunSummaryView.Of(run, _battle?.Context);
+            view.Run = Summary();
             view.Completion = _completion;
             view.LeftFloor = _leftFloor;
             view.BattleResumed = _battleResumed;
             view.SpecialCards = _specialCards;
             view.NodeEffectConfirmed = run.HasConfirmedNodeEffect(run.CurrentNodeId);
+            if (view.NodeEffectConfirmed && _outcome?.NodeId == run.CurrentNodeId) view.Outcome = _outcome;
             switch (_screen)
             {
                 case RunScreen.Reward:
@@ -638,6 +676,12 @@ namespace DarkLegion.Core
                     {
                         view.Reward = offer;
                         view.RewardHealActual = Math.Min(offer.VictoryHealRequested, Math.Max(0, run.MaxHp - run.CurrentHp));
+                    }
+                    if (_specialCards != null)
+                    {
+                        view.SpecialGold = BattleRewardEconomy.GoldFor(BattleRewardKind.SpecialEventBattle, run.Floor);
+                        view.SpecialHeal = BattleRewardEconomy.VictoryHealRequestFor(BattleRewardKind.SpecialEventBattle, run.Floor);
+                        view.RewardHealActual = Math.Min(view.SpecialHeal, Math.Max(0, run.MaxHp - view.Run.Hp));
                     }
                     break;
                 case RunScreen.Shop:
@@ -649,10 +693,12 @@ namespace DarkLegion.Core
                     break;
                 case RunScreen.Rest:
                     if (run.TryGetOfficialRestSession(run.CurrentNodeId, out var rest)) view.Rest = rest;
+                    view.RestHeal = OfficialRestFlow.PreviewHeal(run);
                     break;
                 case RunScreen.Event:
                     view.Event = OfficialEventFlow.Inspect(run, _eventData, run.RunId, run.CurrentNodeId);
                     view.EventOptions = OfficialEventFlow.Options(run, _eventData, run.RunId, run.CurrentNodeId).AsReadOnly();
+                    if (!view.NodeEffectConfirmed) view.EventScreen = RunEventView.Of(run, _eventData);
                     break;
             }
             return view;

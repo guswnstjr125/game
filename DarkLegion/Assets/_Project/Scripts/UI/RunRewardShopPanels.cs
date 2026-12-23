@@ -28,26 +28,91 @@ namespace DarkLegion.UI
         internal static string CardBody(RunScreenController host, string cardId) => RunLabels.Card(host.Official.Cards.Get(cardId)) + "\n\n" + host.Display.CardDescription(cardId);
     }
 
-    /// <summary>SCR-05 전투 보상. 후보는 저장이 끝난 세션 값만 읽는다.</summary>
-    sealed class RunRewardPanel : RunScreenPanel
+    /// <summary>카드 3택 1 줄. 보상과 이벤트가 함께 쓴다. 고른 뒤 확정하고, 확정 전에는 바꿀 수 있다.</summary>
+    sealed class CardChoiceRow
     {
         const int Skip = -1;
+        readonly RunScreenPanel _panel;
+        readonly RunScreenController _host;
+        readonly Transform _root;
+        readonly string _name;
+        readonly Action<int?> _confirm;
         int? _choice;
         IReadOnlyList<string> _cards;
         bool _canSkip;
+
+        /// <param name="confirm">고른 카드 번호. null은 건너뛰기.</param>
+        internal CardChoiceRow(RunScreenPanel panel, RunScreenController host, Transform root, string name, Action<int?> confirm)
+        {
+            _panel = panel;
+            _host = host;
+            _root = root;
+            _name = name;
+            _confirm = confirm;
+        }
+
+        internal void Draw(IReadOnlyList<string> cards, bool canSkip)
+        {
+            _cards = cards;
+            _canSkip = canSkip;
+            float x = -580f * (_cards.Count - 1) / 2f;
+            for (int i = 0; i < _cards.Count; i++, x += 580f)
+            {
+                int at = i;
+                var tile = ChoiceTile.Draw(_root, _name + "Card_" + (i + 1), _host.NameOf(_cards[i]), ChoiceTile.CardBody(_host, _cards[i]), _choice == i ? "선택됨" : (i + 1).ToString(),
+                    x, -55f, 550f, 400f, _choice == i, true, () => Choose(at), () => { if (_choice == at) Confirm(); else Choose(at); });
+                if (_choice == i || _panel.First == null) _panel.First = tile;
+            }
+            if (_canSkip)
+            {
+                var skip = UiKit.Button(_root, _name + "Skip", (_choice == Skip ? "✓ " : "") + "카드 건너뛰기 (S)", -230f, -340f, 420f, 72f, () => Choose(Skip), 28,
+                    () => { if (_choice == Skip) Confirm(); else Choose(Skip); });
+                if (_choice == Skip)
+                {
+                    UiKit.Frame(skip.transform, 420f, 72f, 5f, UiKit.Focused);
+                    _panel.First = skip;
+                }
+            }
+            UiKit.Button(_root, _name + "Confirm", "선택 확정", _canSkip ? 230f : 0f, -340f, 420f, 72f, Confirm, 28).interactable = _choice != null;
+        }
+
+        void Choose(int choice)
+        {
+            _choice = choice;
+            _host.Redraw();
+        }
+
+        void Confirm()
+        {
+            if (_choice != null) _confirm(_choice == Skip ? null : _choice);
+        }
+
+        internal void ReadKeys(Keyboard keys)
+        {
+            int number = RunScreenPanel.NumberKey(keys, _cards.Count);
+            if (number > 0) Choose(number - 1);
+            else if (_canSkip && keys.sKey.wasPressedThisFrame) Choose(Skip);
+        }
+    }
+
+    /// <summary>SCR-05 전투 보상. 후보는 저장이 끝난 세션 값만 읽는다.</summary>
+    sealed class RunRewardPanel : RunScreenPanel
+    {
+        CardChoiceRow _cards;
 
         internal override void Render(RunViewModel view)
         {
             var run = view.Run;
             var reward = view.Reward;
-            _cards = reward != null ? reward.CardChoices : view.SpecialCards;
-            _canSkip = reward == null || reward.CanSkipCard;
+            bool canSkip = reward == null || reward.CanSkipCard;
+            _cards ??= new CardChoiceRow(this, Host, Root, "Reward", card => Host.Submit(UiInputRequest.Progress, s => s.ConfirmReward(card)));
             RunHud.Draw(Host, Root, run);
             UiKit.Text(Root, "RewardTitle", reward == null ? "특수 전투 승리" : reward.IsTopReward ? "승리 보상 · 반드시 1장 선택" : "승리 보상 · 카드 1장 선택", 40, 0f, 265f, 1500f, 60f);
+            int gold = reward?.Gold ?? view.SpecialGold, heal = reward?.VictoryHealRequested ?? view.SpecialHeal;
+            UiKit.Text(Root, "RewardGains", "골드 +" + gold + (heal > 0 ? "      회복 " + view.RewardHealActual + " (최대 " + heal + ")" : ""),
+                30, reward?.RelicChannel == null ? 0f : -330f, 195f, 760f, 56f);
             if (reward != null)
             {
-                UiKit.Text(Root, "RewardGains", "골드 +" + reward.Gold + (reward.VictoryHealRequested > 0 ? "      회복 " + view.RewardHealActual + " (최대 " + reward.VictoryHealRequested + ")" : ""),
-                    30, reward.RelicChannel == null ? 0f : -330f, 195f, 760f, 56f);
                 if (reward.RelicOfferId != null)
                 {
                     var relic = UiKit.Button(Root, "RewardRelic", "유물 +  " + Host.NameOf(reward.RelicOfferId), 330f, 195f, 520f, 60f, () => { }, 28);
@@ -56,47 +121,14 @@ namespace DarkLegion.UI
                 else if (reward.RelicChannel != null) UiKit.Text(Root, "RewardRelicNone", "남은 유물 없음", 28, 330f, 195f, 520f, 60f);
             }
 
-            float x = -580f * (_cards.Count - 1) / 2f;
-            for (int i = 0; i < _cards.Count; i++, x += 580f)
-            {
-                int at = i;
-                var tile = ChoiceTile.Draw(Root, "RewardCard_" + (i + 1), Host.NameOf(_cards[i]), ChoiceTile.CardBody(Host, _cards[i]), _choice == i ? "선택됨" : (i + 1).ToString(),
-                    x, -55f, 550f, 400f, _choice == i, true, () => Choose(at), () => { if (_choice == at) Confirm(); else Choose(at); });
-                if (_choice == i || First == null) First = tile;
-            }
-            if (_canSkip)
-            {
-                var skip = UiKit.Button(Root, "RewardSkip", (_choice == Skip ? "✓ " : "") + "카드 건너뛰기 (S)", -230f, -340f, 420f, 72f, () => Choose(Skip), 28,
-                    () => { if (_choice == Skip) Confirm(); else Choose(Skip); });
-                if (_choice == Skip)
-                {
-                    UiKit.Frame(skip.transform, 420f, 72f, 5f, UiKit.Focused);
-                    First = skip;
-                }
-            }
-            UiKit.Button(Root, "RewardConfirm", "선택 확정", _canSkip ? 230f : 0f, -340f, 420f, 72f, Confirm, 28).interactable = _choice != null;
-            UiKit.Text(Root, "RewardHint", "1~3 카드 선택" + (_canSkip ? " · S 건너뛰기" : "") + " · Enter 확정 · D 런 덱 · Esc 일시정지", 24, 0f, -470f, 1500f, 44f);
-        }
-
-        void Choose(int choice)
-        {
-            _choice = choice;
-            Host.Redraw();
-        }
-
-        void Confirm()
-        {
-            if (_choice == null) return;
-            int? card = _choice == Skip ? null : _choice;
-            Host.Submit(UiInputRequest.Progress, s => s.ConfirmReward(card));
+            _cards.Draw(reward != null ? reward.CardChoices : view.SpecialCards, canSkip);
+            UiKit.Text(Root, "RewardHint", "1~3 카드 선택" + (canSkip ? " · S 건너뛰기" : "") + " · Enter 확정 · D 런 덱 · Esc 일시정지", 24, 0f, -470f, 1500f, 44f);
         }
 
         internal override void ReadKeys(Keyboard keys)
         {
-            int number = NumberKey(keys, _cards.Count);
-            if (number > 0) Choose(number - 1);
-            else if (_canSkip && keys.sKey.wasPressedThisFrame) Choose(Skip);
-            else if (keys.dKey.wasPressedThisFrame) Host.OpenDeck();
+            if (keys.dKey.wasPressedThisFrame) Host.OpenDeck();
+            else _cards.ReadKeys(keys);
         }
     }
 
@@ -164,7 +196,7 @@ namespace DarkLegion.UI
             {
                 case OfficialShopItemKind.Relic: return "일반 유물\n\n" + Host.Display.RelicDescription(slot.DefinitionId);
                 case OfficialShopItemKind.NodeBuff:
-                    return "노드 버프\n\n" + Host.Display.OfficialText("nodebuff." + slot.DefinitionId + ".desc", ("value", slot.BuffValue)) + "\n\n지속 기간은 산 뒤에 정해집니다.";
+                    return "노드 버프\n\n" + RunLabels.BuffEffect(Host, slot.DefinitionId, slot.BuffValue) + "\n\n지속 기간은 산 뒤에 정해집니다.";
                 default: return ChoiceTile.CardBody(Host, slot.DefinitionId);
             }
         }

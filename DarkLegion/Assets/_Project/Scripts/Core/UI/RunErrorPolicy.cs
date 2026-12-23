@@ -25,6 +25,8 @@ namespace DarkLegion.Core
         SettlementConflict,
         ProfileUnreadable,
         EmergencyStopped,
+        /// <summary>현재 칸의 후보를 만들 수 없는 데이터 오류. 기회 소비·노드 완료·버프 차감이 없다 (RD-11 PM-02, RD-12 E03).</summary>
+        NodeUnavailable,
         /// <summary>공식 카탈로그를 읽지 못해 타이틀도 열 수 없다.</summary>
         CatalogUnreadable
     }
