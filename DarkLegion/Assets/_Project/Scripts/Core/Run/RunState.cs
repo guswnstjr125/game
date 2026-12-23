@@ -68,6 +68,12 @@ namespace DarkLegion.Core
         /// </summary>
         public OfficialProductCatalog OfficialCatalog { get; private set; }
 
+        /// <summary>
+        /// 폐기된 융합 충전(D-03)과 레거시 메타 누계를 적용하는 런인지. 공식 런은 희생·융합·보상 계약이 따로 있어 쓰지 않는다
+        /// (`IP-01` §65, `IP-07` §2 공통 #4). 레거시 화면의 런만 참이다.
+        /// </summary>
+        internal bool UsesLegacyProgress => OfficialCatalog == null;
+
         /// <summary>새 공식 런을 시작할 때 카탈로그를 연결하고 그 콘텐츠 판본을 런에 귀속한다 (`01` D-106).</summary>
         internal void BindOfficialCatalogAtStart(OfficialProductCatalog official)
         {
@@ -1095,18 +1101,9 @@ namespace DarkLegion.Core
             }
             if (ctx.RunSettlementApplied) return;
             run.CurrentHp = System.Math.Max(0, ctx.Player.CurrentHP);
-            run.FusionCharge = ctx.Player.FusionCharge;
+            if (run.UsesLegacyProgress) AddLegacyProgress(run, ctx);
             run.FinalJudgmentUsed = ctx.FinalJudgmentUsed;
-            run.MetaProgress.TotalSacrifice += ctx.MetaSacrifices;
-            run.MetaProgress.TotalFusion += ctx.FusionHistory.Count;
-            run.MetaProgress.TotalExecuteKill += ctx.MetaExecuteKills;
-            run.MetaProgress.TotalBurnDamage += ctx.MetaBurnDamage;
-            run.MetaProgress.TotalPoisonDamage += ctx.MetaPoisonDamage;
-            run.MetaProgress.CardsPlayed += ctx.MetaCardsPlayed;
-            run.MetaProgress.ZeroCostCardsPlayed += ctx.MetaZeroCostCardsPlayed;
             run.RelicUsedThisRun = new Dictionary<string, bool>(ctx.RelicUsedThisRun);
-            if (run.Floor <= 2 && ctx.MetaNonSacrificeAllyDeaths > 0) run.MetaProgress.NoAllyDeathThroughFloor2 = false;
-            if (ctx.MetaBossKilledOnFirstTurn) run.MetaProgress.BossKilledOnFirstTurn = true;
             if (ctx.IsTutorial && ctx.Outcome != BattleOutcome.None) run.TutorialCompleted = true; // 승리·패배 기록 (`14` §3)
             RunStatisticsFlow.ApplySettledBattle(run, ctx); // 정상 정산된 처치만 런 통계로 (`RD-13` §6.1, IMP-033B)
             if (ctx.Outcome == BattleOutcome.Defeat)
@@ -1138,6 +1135,21 @@ namespace DarkLegion.Core
                 RunProgression.RecordProductEffectConfirmation(run, run.CurrentNodeId, $"Battle:{run.CurrentNodeId}:FinalBossVictory", "FinalBossVictory");
             ctx.RunSettlementApplied = true;
             ctx.CloseSession();
+        }
+
+        /// <summary>레거시 런의 남은 융합 충전과 메타 목표 누계 (`41` §4.1).</summary>
+        private static void AddLegacyProgress(RunState run, BattleContext ctx)
+        {
+            run.FusionCharge = ctx.Player.FusionCharge;
+            run.MetaProgress.TotalSacrifice += ctx.MetaSacrifices;
+            run.MetaProgress.TotalFusion += ctx.FusionHistory.Count;
+            run.MetaProgress.TotalExecuteKill += ctx.MetaExecuteKills;
+            run.MetaProgress.TotalBurnDamage += ctx.MetaBurnDamage;
+            run.MetaProgress.TotalPoisonDamage += ctx.MetaPoisonDamage;
+            run.MetaProgress.CardsPlayed += ctx.MetaCardsPlayed;
+            run.MetaProgress.ZeroCostCardsPlayed += ctx.MetaZeroCostCardsPlayed;
+            if (run.Floor <= 2 && ctx.MetaNonSacrificeAllyDeaths > 0) run.MetaProgress.NoAllyDeathThroughFloor2 = false;
+            if (ctx.MetaBossKilledOnFirstTurn) run.MetaProgress.BossKilledOnFirstTurn = true;
         }
 
         /// <summary>

@@ -203,7 +203,11 @@ namespace DarkLegion.Core
         internal void SummonMinions(BattleContext battle, RuntimeEnemy enemy, string id, int count, int limit)
         {
             var actor = State(enemy);
-            if (actor.SummonAttempts >= limit) return;
+            if (actor.SummonAttempts >= limit)
+            {
+                RecordSummonResult(battle, enemy, id, count, 0, "SpawnLimit");
+                return;
+            }
             actor.SummonAttempts++;
             var def = _catalog.Enemy(id);
             _allocated.TryGetValue(id, out int allocated);
@@ -223,11 +227,17 @@ namespace DarkLegion.Core
                 }
                 var minion = CreateEnemy(id);
                 minion.SummonedBy = enemy;
-                if (!battle.TrySummonEnemy(enemy, minion)) return;
+                if (!battle.TrySummonEnemy(enemy, minion)) break; // 전투가 끝났거나 멈췄다. 그때까지의 결과는 남긴다.
                 _allocated[id] = ++allocated;
                 actor.SummonSuccesses++;
                 placed++;
             }
+            RecordSummonResult(battle, enemy, id, count, placed, reason);
+        }
+
+        /// <summary>요청 수, 실제 수, 버린 수, 모자란 까닭을 사건 하나로 남긴다 (상세 설계 §6.5.2).</summary>
+        private static void RecordSummonResult(BattleContext battle, RuntimeEnemy enemy, string id, int count, int placed, string reason)
+        {
             if (!battle.Events.HasActiveJu) return;
             int? cause = battle.Events.CurrentCauseSequence;
             battle.Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary, BattleEventKind.EnemySummonResolved,

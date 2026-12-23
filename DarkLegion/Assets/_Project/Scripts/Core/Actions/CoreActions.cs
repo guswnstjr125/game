@@ -66,6 +66,10 @@ namespace DarkLegion.Core
             return CalculateDamageCore(context, BaseDamage, false);
         }
 
+        /// <summary>전투당 1회 피해 감소를 이미 쓴 것으로 보고 계산한다. 상태는 바꾸지 않는다.</summary>
+        internal int CalculateDamageWithoutLimitedReduction(BattleContext context) =>
+            CalculateDamageCore(context, BaseDamage, false, limitedReduction: false);
+
         /// <summary>
         /// 상태를 바꾸지 않고 직접 공격 시 대상이 공격자에게 줄 반격 피해량(d2)을 사전 계산한다 (`RD-05` `RD05-C05`·`D06`·`N04`).
         /// 직접 공격이 아니거나 대상이 플레이어 본체·ATK 0 이하·공격자 무효/무적이면 0을 반환한다.
@@ -98,7 +102,7 @@ namespace DarkLegion.Core
             return true;
         }
 
-        private int CalculateDamageCore(BattleContext context, int baseDamage, bool applying)
+        private int CalculateDamageCore(BattleContext context, int baseDamage, bool applying, bool limitedReduction = true)
         {
             if (IsReflect) return DamageCalculator.ReflectDamage(baseDamage);
             if (IsStatusTick) return DamageCalculator.TickDamage(baseDamage);
@@ -106,7 +110,7 @@ namespace DarkLegion.Core
             if (context.IsAbyssHeartEmpowered(Source) && IsAttack) damageMultiplier *= 1.5;
             baseDamage = OfficialRelicEffects.AdjustOutgoingBaseDamage(context, this, baseDamage, applying);
             int flatReduction = Target != null ? MonsterEffects.DamageReductionFor(context, Target) : 0;
-            flatReduction = OfficialRelicEffects.AdjustIncomingFlatReduction(context, this, flatReduction, applying);
+            if (limitedReduction) flatReduction = OfficialRelicEffects.AdjustIncomingFlatReduction(context, this, flatReduction, applying);
             return DamageCalculator.AttackDamage(new DamageRequest
             {
                 BaseDamage = baseDamage,

@@ -169,8 +169,10 @@ namespace DarkLegion.Tests.PlayMode
             int gold = View.Run.Gold;
             yield return Tap(Key.Digit5);
             _files.Fail = true;
+            // 저장 실패를 알리는 로그만 허용한다. 재시도부터는 다시 오류 로그를 실패로 본다.
             LogAssert.ignoreFailingMessages = true;
             yield return Tap(Key.Enter);
+            LogAssert.ignoreFailingMessages = false;
             Assert.NotNull(View.Error);
             Assert.IsNull(View.ShopSlots);
             _files.Fail = false;

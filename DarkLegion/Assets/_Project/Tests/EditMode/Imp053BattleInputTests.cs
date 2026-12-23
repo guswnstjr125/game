@@ -120,6 +120,41 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(AutoAttackStop.BattleEnded, s.StepAutoAttack(null).Stop);
         }
 
+        /// <summary>
+        /// 멈춤 사유 (§6.1.1): NoAttacker·BattleEnded·SessionClosed는 위에서, StopRequested는 화면 입력이라 PlayMode와 IMP-050B 시험에서 본다.
+        /// 어느 사유든 멈춘 뒤에는 공격이 더 일어나지 않는다.
+        /// </summary>
+        [Test]
+        public void AutoAttack_StopsWithoutAttacking([Values(AutoAttackStop.NoTarget, AutoAttackStop.AwaitChoice, AutoAttackStop.EmergencyStopped, AutoAttackStop.Busy)] AutoAttackStop expected)
+        {
+            var s = Ready();
+            var c = s.Context;
+            if (expected == AutoAttackStop.NoTarget) foreach (var e in c.Enemies) e.Flags.Untargetable = true;
+            if (expected == AutoAttackStop.AwaitChoice) c.ExecuteJudgment(new JudgmentInputRecord("Play"), x => Assert.IsTrue(x.RequestChoice<int>(_ => true, (_, __) => { })), JudgmentInputKind.Player);
+            if (expected == AutoAttackStop.EmergencyStopped) Imp057bRunScreenSessionTests.Judge(c, x => x.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "Deep", _ => { })
+                { TriggerDepth = BattleLimits.MaxTriggerDepth + 1 }));
+            string before = Print(s);
+            AutoAttackStop stop = AutoAttackStop.None;
+            if (expected == AutoAttackStop.Busy)
+            {
+                // 적 행동 중 입력: 적 행동 판정이 끝나는 순간에 자동 공격을 요청한다.
+                var probe = new ProbeSink(e => { if (e.Source == BattleEventSource.EnemyAction && stop == AutoAttackStop.None) stop = s.StepAutoAttack(null).Stop; });
+                c.EventSink = probe;
+                Assert.IsTrue(s.TryEndTurn());
+                Assert.AreEqual(expected, stop);
+                return;
+            }
+            Assert.AreEqual(expected, s.StepAutoAttack(null).Stop);
+            Assert.AreEqual(before, Print(s));
+        }
+
+        sealed class ProbeSink : IBattleEventSink
+        {
+            readonly Action<BattleEventRecord> _seen;
+            internal ProbeSink(Action<BattleEventRecord> seen) => _seen = seen;
+            public void OnJudgmentSettled(JudgmentEventBatch batch) { foreach (var e in batch.Events) _seen(e); }
+        }
+
         [Test]
         public void Preview_MatchesTheRealAttack_AndChangesNothing([Values(0, 3)] int shield, [Values(0, 2)] int allyShield, [Values(null, StatusType.Weak, StatusType.Vulnerable)] StatusType? status, [Values(1, 20)] int hp)
         {

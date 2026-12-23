@@ -82,6 +82,7 @@ CONTRACT_KEYS = (
         "log.reinforce", "log.trap", "log.auto_attack"]),
     ("전투 기록 추가", "PNL-02 필수 테스트(사건 종류 전부의 문장), RD-20 §14", "#249", [
         "log.player", "log.summon", "log.summon_failed", "log.enemy_summon",
+        "log.enemy_summon_partial", "log.enemy_summon_no_slot", "log.enemy_summon_limit",
         "log.token", "log.intent", "log.enemy_action", "log.enemy_action_on",
         "log.enemy_blocked", "log.enemy_no_target", "log.retarget", "log.phase",
         "log.card", "log.crystal", "log.draw", "log.recycle",

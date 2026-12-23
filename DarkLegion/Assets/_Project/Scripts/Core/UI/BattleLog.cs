@@ -65,11 +65,13 @@ namespace DarkLegion.Core
     public sealed class BattleLog : IBattleEventSink
     {
         public const int Limit = 300;
+        const int DiagnosticLimit = 20;
         const string PlayerKey = "log.player";
 
         readonly BattleContext _battle;
         readonly IBattleEventSink _next;
         readonly List<BattleLogLine> _lines = new List<BattleLogLine>();
+        readonly List<JudgmentEventBatch> _recent = new List<JudgmentEventBatch>();
         readonly Dictionary<BattleEntityId, string> _units = new Dictionary<BattleEntityId, string>();
         readonly Dictionary<int, string> _cards = new Dictionary<int, string>();
         readonly Dictionary<string, string> _intents = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -81,6 +83,8 @@ namespace DarkLegion.Core
         public IReadOnlyList<BattleLogLine> Lines => _lines;
         /// <summary>마지막으로 받은 판정 단위.</summary>
         public BattleLogGroup Last { get; private set; }
+        /// <summary>개발 진단용. 최근 판정 단위의 사건을 고치지 않고 오래된 순으로 둔다 (RV-20-07). 제품 화면은 읽지 않는다.</summary>
+        internal IReadOnlyList<JudgmentEventBatch> RecentJudgments => _recent;
         /// <summary>켜져 있는 동안 정착한 직접 공격은 전체 자동 공격으로 적는다.</summary>
         internal bool Automatic { get; set; }
 
@@ -100,6 +104,8 @@ namespace DarkLegion.Core
         void Add(JudgmentEventBatch batch)
         {
             if (batch == null) return;
+            _recent.Add(batch);
+            if (_recent.Count > DiagnosticLimit) _recent.RemoveAt(0);
             int before = _lines.Count;
             if (_battle.Turn > 0 && _battle.Turn != _round)
             {
@@ -250,7 +256,7 @@ namespace DarkLegion.Core
                 case BattleEventKind.BossDebuffApplied: return Line("log.boss_debuff", BattleLogArg.Of("name", Before(detail, ':')));
                 case BattleEventKind.BossDebuffExpired: return Line("log.boss_debuff_ended", BattleLogArg.Of("name", detail));
                 case BattleEventKind.EnemySummonResolved:
-                    return Line("log.enemy_summon", Unit("actor", e.ActorEntityId), BattleLogArg.Number("count", e.AfterValue ?? 0));
+                    return EnemySummonLine(e);
                 case BattleEventKind.TrapInstalled: return Line("log.trap_installed", Card(e));
                 case BattleEventKind.TrapFired: return Line("log.trap", Card(e));
                 case BattleEventKind.TrapRemoved:
@@ -260,6 +266,18 @@ namespace DarkLegion.Core
                     // 문구를 정하지 않은 새 사건도 조용히 사라지지 않는다. 화면이 [MISSING:키]로 보인다.
                     return Line("log.event." + e.Kind);
             }
+        }
+
+        /// <summary>보스 소환 결과 (RD-20 §9.1). 수와 까닭은 Core가 사건에 적은 값 그대로다.</summary>
+        BattleLogLine EnemySummonLine(BattleEventRecord e)
+        {
+            int requested = e.DeltaValue ?? 0, actual = e.AfterValue ?? 0;
+            var actor = Unit("actor", e.ActorEntityId);
+            if (actual == 0 && e.ResolutionReason == "NoEmptySlot") return Line("log.enemy_summon_no_slot", actor);
+            if (actual == 0 && e.ResolutionReason == "SpawnLimit") return Line("log.enemy_summon_limit", actor);
+            return actual < requested
+                ? Line("log.enemy_summon_partial", actor, BattleLogArg.Number("requested", requested), BattleLogArg.Number("count", actual))
+                : Line("log.enemy_summon", actor, BattleLogArg.Number("count", actual));
         }
 
         BattleLogLine EnemyActionLine(BattleEventRecord e)
