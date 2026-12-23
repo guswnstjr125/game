@@ -20,6 +20,7 @@ namespace DarkLegion.Tests.PlayMode
     /// <summary>
     /// IMP-057B (#246): 제품 장면이 공식 세션만으로 화면을 바꾸고, 저장 실패·일시정지·확인 창이 입력을 막는지 본다 (RC-UI27·RC-UI28).
     /// </summary>
+    [NoLegacyCalls]
     [Category("IMP_057B")]
     public sealed class Imp057bRunScreenPlayModeTests
     {

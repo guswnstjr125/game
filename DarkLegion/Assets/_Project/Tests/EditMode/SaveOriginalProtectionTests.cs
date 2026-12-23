@@ -85,7 +85,7 @@ namespace DarkLegion.Tests.EditMode
             return save;
         }
 
-        private bool Save(bool meta, int value, out SaveFileStore.CheckpointDiagnostic failure) =>
+        private bool Save(bool meta, int value, out CheckpointDiagnostic failure) =>
             meta ? _store.SaveMeta(new MetaSaveDTO { MetaSoul = value }, out failure)
                  : _store.SaveRun(RunData(value), out failure);
 
@@ -222,7 +222,7 @@ namespace DarkLegion.Tests.EditMode
         {
             Assert.IsTrue(Save(meta, 1, out _));
             byte[] original = File.ReadAllBytes(PathFor(meta));
-            SaveFileStore.CheckpointDiagnostic failure;
+            CheckpointDiagnostic failure;
             Assert.IsFalse(meta ? _store.SaveMeta(null, out failure) : _store.SaveRun(null, out failure));
             Assert.AreEqual("SAVE_SERIALIZE_FAILED", failure.Code);
             Assert.AreEqual("Serialize", failure.Stage);

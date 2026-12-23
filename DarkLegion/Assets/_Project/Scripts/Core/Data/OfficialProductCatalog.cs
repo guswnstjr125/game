@@ -539,7 +539,7 @@ namespace DarkLegion.Core
                 return new RunStartResult(status, null);
 
             var cfg = ClassConfig(classId);
-            var run = RunFlow.NewRun(
+            var run = RunLifecycle.Create(
                 runId,
                 seed,
                 cfg.ShortCode,
@@ -548,7 +548,7 @@ namespace DarkLegion.Core
                 Array.Empty<string>(),
                 tutorialEnabled: tutorialEnabled,
                 mode: RunMode.FiveFloors,
-                meta: profile.DetachedUnlocks());
+                unlocks: profile.DetachedUnlocks());
             run.InitializeMap();
             run.StartCrystal = cfg.BaseCrystal;
             // 콘텐츠 판본은 런 시작 때 런에 귀속한다. 이후 저장은 이 값을 쓰고 현재 카탈로그 값으로 덮지 않는다 (`01` D-106).
