@@ -289,7 +289,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(s.TrySummon(card.InstanceId, SlotPosition.Front));
             Assert.AreEqual(AttackReadiness.Waiting, s.Capture().Allies[0].Readiness);
             EndTurn(s);
-            if (!s.Capture().Allies[0].Occupied) Assert.Inconclusive("아군이 살아남지 못함");
+            Assert.IsTrue(s.Capture().Allies[0].Occupied, "아군이 살아 있어야 다음 라운드의 공격 가능 표시를 볼 수 있다");
             Assert.AreEqual((AttackReadiness.Ready, 1), (s.Capture().Allies[0].Readiness, s.Capture().Allies[0].AttacksLeft));
             s.Context.Allies[0].Statuses.Apply(StatusType.Stun, 1, s.Context);
             Assert.AreEqual(AttackReadiness.Blocked, s.Capture().Allies[0].Readiness);
