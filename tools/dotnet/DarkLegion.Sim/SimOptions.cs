@@ -229,9 +229,11 @@ namespace DarkLegion.Sim
             string full = Path.GetFullPath(fullPath);
             string qa = Path.GetFullPath(@"C:\DarkLegion-QA");
             string localLow = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                "AppData", "LocalLow", "DefaultCompany", "DarkLegion");
-            return Under(full, qa) || Under(full, localLow);
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AppData", "LocalLow");
+            // 회사명 변경(G-1) 전 폴더에도 사용자 저장이 남아 있을 수 있어 둘 다 지킨다.
+            return Under(full, qa)
+                || Under(full, Path.Combine(localLow, "DefaultCompany", "DarkLegion"))
+                || Under(full, Path.Combine(localLow, "DarkLegion", "DarkLegion"));
         }
 
         static bool Under(string full, string root)

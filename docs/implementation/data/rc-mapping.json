@@ -2399,10 +2399,10 @@
     },
     {
       "group_id": "RC-UI27",
-      "mapping_status": "UNRESOLVED",
+      "mapping_status": "CONFIRMED",
       "original_contract": null,
-      "primary_implementation_imp": null,
-      "integration_verification_imp": null,
+      "primary_implementation_imp": "IMP-057B",
+      "integration_verification_imp": "IMP-059A",
       "related_official_scope": {
         "path": "docs/redesign/RD-20_UI_상세설계.md",
         "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
@@ -2432,14 +2432,105 @@
       ],
       "alternate_spelling_assignments": [],
       "registration_status": "PRESENT",
-      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+      "contract_review": "역사적 원문 미확보(original_contract: null) 보존. MS-07 AUTONOMOUS EXEC-01 RESUME-01 D3(사용자 승인, 2026-12-23)에 따라 승인 설계와 #246 범위·완료 조건으로 계약을 작성함. 세부 계약의 적합성은 최종 PM 검수에서 판정하고 CONFIRMED는 반영 PR의 병합으로 효력이 생김. 계약 작성은 검증 PASS가 아님.",
+      "final_integration_verification_imp": "IMP-067",
+      "approved_contract": {
+        "title": "저장·복구·정산·오류 화면과 공식 화면 전환 검증 (IMP-057B 등록 범위 전체)",
+        "purpose": "제품 화면이 공식 런 세션 하나로만 진행되고, 저장·정산이 실패해도 확정 결과를 잃거나 두 번 적용하지 않으며, 오류 종류마다 승인된 버튼만 주는지 확인한다.",
+        "official_basis": [
+          "RD-20 §3.1·§4.1·§11.1·§11.2·§11.3·§12.1",
+          "RD-19 §3·§7 SAVE-P2",
+          "RD-13 §5 S02·U13-8",
+          "REVISION-DESIGN-01 EXEC-03 §7.8, §7.10, §8.3.1 DC-ARC-01~07, §8.3.2, §9.5, §9.6, DC-DAT-05, OVL-02·03, POP-01, POP-03-P·C",
+          "IMP-057B (#246) 포함·제외 범위와 완료 조건"
+        ],
+        "scope": [
+          "새 런, 이어하기, 노드 진입, 전투 종료, 보상 확정, 노드 완료, 포기, 정산을 공식 세션 명령으로만 진행한다.",
+          "저장 단계 7종을 저장된 화면에서 이어 한다.",
+          "저장 실패 시점 ①~⑦과 그 밖의 오류마다 허용 버튼을 RD-20 표와 같게 둔다.",
+          "저장 중에는 모든 입력을 막고 0.3초 이상 걸릴 때만 '저장 중'을 보인다.",
+          "일시정지와 포기·종료·타이틀 확인 창을 제공한다.",
+          "앱 설정 파일을 런·프로필과 따로 저장한다.",
+          "제품명·회사명 확정에 따른 새 저장 폴더와 기존 저장 폴더를 모두 보호한다."
+        ],
+        "exclusions": [
+          "Core 전투·저장 규칙과 저장 버전·DTO 변경",
+          "결과 화면 내용 (IMP-057A)",
+          "타이틀·클래스·맵·보상·이벤트·상점·휴식 화면 내용 (IMP-051A, IMP-055A~056B)",
+          "레거시 화면과 코드 삭제 (IMP-095)",
+          "기존 저장 파일의 자동 이동·변환"
+        ],
+        "preconditions": [
+          "IMP-050A~C, IMP-092의 바인딩·입력·문구 계약이 병합돼 있다.",
+          "회사명·제품명(G-1)이 확정돼 있다.",
+          "Unity 6000.3.29f1에서 검증 대상 Commit·Tree를 식별할 수 있다."
+        ],
+        "input_conditions": [
+          "저장 단계 7종을 각각 만든 뒤 앱을 다시 열어 이어 한다.",
+          "시점 ①~⑦마다 쓰기 실패를 넣고, 다시 실패시킨 뒤 성공시킨다.",
+          "손상, 지문 불일치, 없는 정의, 미지원 버전, v3, 레거시 저장, 손상 프로필을 각각 둔다.",
+          "정산 중 프로필 쓰기 실패와 런 파일 지우기 실패를 넣는다.",
+          "전투 비상 중단 뒤 재시도하고, 전투 중 타이틀로 나갔다가 이어 한다.",
+          "저장을 0.3초 넘게 늦추고 버튼을 연타한다.",
+          "일시정지와 확인 창에서 Esc·Tab·Enter와 진행 키를 누른다."
+        ],
+        "expected_behavior": [
+          "이어한 화면이 저장 단계와 같고 난수·비용·보상을 다시 실행하지 않는다.",
+          "저장 성공 전에는 새 결과가 화면에 나오지 않고 다른 명령을 받지 않는다.",
+          "재시도가 성공하면 원래 흐름을 한 번만 이어 간다. 실패하면 같은 창에 횟수를 보인다.",
+          "③·④·⑥은 재시도만, ①·②·⑤·⑦은 재시도와 타이틀·종료, 그 밖의 저장 오류는 타이틀·종료, 비상 중단은 전투 재시도·타이틀만 준다.",
+          "종료 키마다 영수증과 프로필 반영이 1건이고 정산 대기 중에는 새 런을 막는다.",
+          "레거시·v3·손상 파일의 내용과 수정 시각이 그대로다.",
+          "확인 창의 기본 초점은 취소이고 확인은 한 번만 실행된다."
+        ],
+        "exception_and_recovery": [
+          "재시도는 확정된 같은 상태를 다시 쓴다.",
+          "비상 중단은 패배로 처리하지 않고 전투 진입 체크포인트에서 새 전투 세션을 연다.",
+          "이탈은 포기나 패배로 처리하지 않는다. 마지막 정상 체크포인트가 남는다.",
+          "정산은 프로필에 있는 영수증을 먼저 찾아 다시 지급하지 않는다."
+        ],
+        "verification_environment": {
+          "core_design_ci": "GitHub Actions 필수 CI",
+          "unity": "Windows 로컬 개발 환경, Unity 6000.3.29f1 (IP-06 G-3 실행 범위). CI로 대체하지 않는다"
+        },
+        "required_evidence": {
+          "editmode": "7단계 이어하기, 7시점 실패·재시도, 오류 종류별 버튼, 정산 1회, 원본 보호, 설정 파일 결과",
+          "playmode": "제품 장면 연결, 저장 중 차단, 오류·일시정지·확인 창, 전투 재시작 결과",
+          "gui": "Windows Player에서 새 런 → 전투 → 종료 → 이어하기, 오류 창, 일시정지 화면. 자동 시험 결과와 따로 적는다"
+        },
+        "verification_timing": {
+          "pre_start": "계약·책임·검증 범위 확정 (RDY-06, RESUME-01 D3)",
+          "post_implementation": "IMP-057B 구현 완료 후 T01·T14·T09·T10·T11 직접 검증",
+          "integration": "IMP-059A(MS-07 단계 통합) 및 IMP-067(MS-12 최종 Unity 통합 검증)"
+        },
+        "verification_methods": [
+          "T01",
+          "T14",
+          "T09",
+          "T10",
+          "T11"
+        ],
+        "pass_conditions": "PASS: 위 기대 동작이 필수 환경에서 모두 확인되고 등록된 검증 유형에 미검증 필수 항목이 없다",
+        "fail_conditions": "FAIL: 이어하기가 다른 단계로 가거나, 허용표와 다른 버튼이 있거나, 저장 전에 결과가 보이거나, 보상·정산이 두 번 적용되거나, 기존 저장 파일이 바뀐다",
+        "responsibility_boundary": [
+          "IMP-047~049B는 Core 저장·복구 규칙, IMP-050B는 입력 게이트, IMP-057B는 화면 연결을 맡는다.",
+          "IMP-059A는 단계 통합을 맡는다.",
+          "NOT RUN: 필수 환경에서 실행하지 않은 항목. BLOCKED: 선행 결함이나 승인 대기로 실행할 수 없는 항목. 둘 다 PASS로 세지 않는다."
+        ],
+        "undetermined": [
+          "RC-UI27·RC-UI28 사이의 번호별 구분은 원문이 없어 미확정이다. 등록 자료가 같은 IMP-057B 범위를 배정했으므로 모두 같은 계약 전체를 충족해야 한다."
+        ],
+        "approval_source": "MS-07 AUTONOMOUS EXEC-01 RESUME-01 D3 사용자 승인 (2026-12-23): 기존 공식 설계에 근거한 계약 작성 및 적용",
+        "historical_original_present": false,
+        "actual_test_status": "NOT_RUN"
+      }
     },
     {
       "group_id": "RC-UI28",
-      "mapping_status": "UNRESOLVED",
+      "mapping_status": "CONFIRMED",
       "original_contract": null,
-      "primary_implementation_imp": null,
-      "integration_verification_imp": null,
+      "primary_implementation_imp": "IMP-057B",
+      "integration_verification_imp": "IMP-059A",
       "related_official_scope": {
         "path": "docs/redesign/RD-20_UI_상세설계.md",
         "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
@@ -2469,7 +2560,98 @@
       ],
       "alternate_spelling_assignments": [],
       "registration_status": "PRESENT",
-      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+      "contract_review": "역사적 원문 미확보(original_contract: null) 보존. MS-07 AUTONOMOUS EXEC-01 RESUME-01 D3(사용자 승인, 2026-12-23)에 따라 승인 설계와 #246 범위·완료 조건으로 계약을 작성함. 세부 계약의 적합성은 최종 PM 검수에서 판정하고 CONFIRMED는 반영 PR의 병합으로 효력이 생김. 계약 작성은 검증 PASS가 아님.",
+      "final_integration_verification_imp": "IMP-067",
+      "approved_contract": {
+        "title": "저장·복구·정산·오류 화면과 공식 화면 전환 검증 (IMP-057B 등록 범위 전체)",
+        "purpose": "제품 화면이 공식 런 세션 하나로만 진행되고, 저장·정산이 실패해도 확정 결과를 잃거나 두 번 적용하지 않으며, 오류 종류마다 승인된 버튼만 주는지 확인한다.",
+        "official_basis": [
+          "RD-20 §3.1·§4.1·§11.1·§11.2·§11.3·§12.1",
+          "RD-19 §3·§7 SAVE-P2",
+          "RD-13 §5 S02·U13-8",
+          "REVISION-DESIGN-01 EXEC-03 §7.8, §7.10, §8.3.1 DC-ARC-01~07, §8.3.2, §9.5, §9.6, DC-DAT-05, OVL-02·03, POP-01, POP-03-P·C",
+          "IMP-057B (#246) 포함·제외 범위와 완료 조건"
+        ],
+        "scope": [
+          "새 런, 이어하기, 노드 진입, 전투 종료, 보상 확정, 노드 완료, 포기, 정산을 공식 세션 명령으로만 진행한다.",
+          "저장 단계 7종을 저장된 화면에서 이어 한다.",
+          "저장 실패 시점 ①~⑦과 그 밖의 오류마다 허용 버튼을 RD-20 표와 같게 둔다.",
+          "저장 중에는 모든 입력을 막고 0.3초 이상 걸릴 때만 '저장 중'을 보인다.",
+          "일시정지와 포기·종료·타이틀 확인 창을 제공한다.",
+          "앱 설정 파일을 런·프로필과 따로 저장한다.",
+          "제품명·회사명 확정에 따른 새 저장 폴더와 기존 저장 폴더를 모두 보호한다."
+        ],
+        "exclusions": [
+          "Core 전투·저장 규칙과 저장 버전·DTO 변경",
+          "결과 화면 내용 (IMP-057A)",
+          "타이틀·클래스·맵·보상·이벤트·상점·휴식 화면 내용 (IMP-051A, IMP-055A~056B)",
+          "레거시 화면과 코드 삭제 (IMP-095)",
+          "기존 저장 파일의 자동 이동·변환"
+        ],
+        "preconditions": [
+          "IMP-050A~C, IMP-092의 바인딩·입력·문구 계약이 병합돼 있다.",
+          "회사명·제품명(G-1)이 확정돼 있다.",
+          "Unity 6000.3.29f1에서 검증 대상 Commit·Tree를 식별할 수 있다."
+        ],
+        "input_conditions": [
+          "저장 단계 7종을 각각 만든 뒤 앱을 다시 열어 이어 한다.",
+          "시점 ①~⑦마다 쓰기 실패를 넣고, 다시 실패시킨 뒤 성공시킨다.",
+          "손상, 지문 불일치, 없는 정의, 미지원 버전, v3, 레거시 저장, 손상 프로필을 각각 둔다.",
+          "정산 중 프로필 쓰기 실패와 런 파일 지우기 실패를 넣는다.",
+          "전투 비상 중단 뒤 재시도하고, 전투 중 타이틀로 나갔다가 이어 한다.",
+          "저장을 0.3초 넘게 늦추고 버튼을 연타한다.",
+          "일시정지와 확인 창에서 Esc·Tab·Enter와 진행 키를 누른다."
+        ],
+        "expected_behavior": [
+          "이어한 화면이 저장 단계와 같고 난수·비용·보상을 다시 실행하지 않는다.",
+          "저장 성공 전에는 새 결과가 화면에 나오지 않고 다른 명령을 받지 않는다.",
+          "재시도가 성공하면 원래 흐름을 한 번만 이어 간다. 실패하면 같은 창에 횟수를 보인다.",
+          "③·④·⑥은 재시도만, ①·②·⑤·⑦은 재시도와 타이틀·종료, 그 밖의 저장 오류는 타이틀·종료, 비상 중단은 전투 재시도·타이틀만 준다.",
+          "종료 키마다 영수증과 프로필 반영이 1건이고 정산 대기 중에는 새 런을 막는다.",
+          "레거시·v3·손상 파일의 내용과 수정 시각이 그대로다.",
+          "확인 창의 기본 초점은 취소이고 확인은 한 번만 실행된다."
+        ],
+        "exception_and_recovery": [
+          "재시도는 확정된 같은 상태를 다시 쓴다.",
+          "비상 중단은 패배로 처리하지 않고 전투 진입 체크포인트에서 새 전투 세션을 연다.",
+          "이탈은 포기나 패배로 처리하지 않는다. 마지막 정상 체크포인트가 남는다.",
+          "정산은 프로필에 있는 영수증을 먼저 찾아 다시 지급하지 않는다."
+        ],
+        "verification_environment": {
+          "core_design_ci": "GitHub Actions 필수 CI",
+          "unity": "Windows 로컬 개발 환경, Unity 6000.3.29f1 (IP-06 G-3 실행 범위). CI로 대체하지 않는다"
+        },
+        "required_evidence": {
+          "editmode": "7단계 이어하기, 7시점 실패·재시도, 오류 종류별 버튼, 정산 1회, 원본 보호, 설정 파일 결과",
+          "playmode": "제품 장면 연결, 저장 중 차단, 오류·일시정지·확인 창, 전투 재시작 결과",
+          "gui": "Windows Player에서 새 런 → 전투 → 종료 → 이어하기, 오류 창, 일시정지 화면. 자동 시험 결과와 따로 적는다"
+        },
+        "verification_timing": {
+          "pre_start": "계약·책임·검증 범위 확정 (RDY-06, RESUME-01 D3)",
+          "post_implementation": "IMP-057B 구현 완료 후 T01·T14·T09·T10·T11 직접 검증",
+          "integration": "IMP-059A(MS-07 단계 통합) 및 IMP-067(MS-12 최종 Unity 통합 검증)"
+        },
+        "verification_methods": [
+          "T01",
+          "T14",
+          "T09",
+          "T10",
+          "T11"
+        ],
+        "pass_conditions": "PASS: 위 기대 동작이 필수 환경에서 모두 확인되고 등록된 검증 유형에 미검증 필수 항목이 없다",
+        "fail_conditions": "FAIL: 이어하기가 다른 단계로 가거나, 허용표와 다른 버튼이 있거나, 저장 전에 결과가 보이거나, 보상·정산이 두 번 적용되거나, 기존 저장 파일이 바뀐다",
+        "responsibility_boundary": [
+          "IMP-047~049B는 Core 저장·복구 규칙, IMP-050B는 입력 게이트, IMP-057B는 화면 연결을 맡는다.",
+          "IMP-059A는 단계 통합을 맡는다.",
+          "NOT RUN: 필수 환경에서 실행하지 않은 항목. BLOCKED: 선행 결함이나 승인 대기로 실행할 수 없는 항목. 둘 다 PASS로 세지 않는다."
+        ],
+        "undetermined": [
+          "RC-UI27·RC-UI28 사이의 번호별 구분은 원문이 없어 미확정이다. 등록 자료가 같은 IMP-057B 범위를 배정했으므로 모두 같은 계약 전체를 충족해야 한다."
+        ],
+        "approval_source": "MS-07 AUTONOMOUS EXEC-01 RESUME-01 D3 사용자 승인 (2026-12-23): 기존 공식 설계에 근거한 계약 작성 및 적용",
+        "historical_original_present": false,
+        "actual_test_status": "NOT_RUN"
+      }
     },
     {
       "group_id": "RC-UI29",

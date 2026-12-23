@@ -11,7 +11,8 @@ $ErrorActionPreference = "Stop"
 $full = [System.IO.Path]::GetFullPath($OutDir)
 $blocked = @(
     [System.IO.Path]::GetFullPath("C:\DarkLegion-QA"),
-    [System.IO.Path]::GetFullPath((Join-Path $env:USERPROFILE "AppData\LocalLow\DefaultCompany\DarkLegion"))
+    [System.IO.Path]::GetFullPath((Join-Path $env:USERPROFILE "AppData\LocalLow\DefaultCompany\DarkLegion")),
+    [System.IO.Path]::GetFullPath((Join-Path $env:USERPROFILE "AppData\LocalLow\DarkLegion\DarkLegion"))
 )
 foreach ($root in $blocked) {
     if ($full.Equals($root, [System.StringComparison]::OrdinalIgnoreCase) -or

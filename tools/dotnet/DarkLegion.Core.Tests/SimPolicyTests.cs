@@ -1039,5 +1039,17 @@ namespace DarkLegion.Sim.Tests
             string dir = Path.GetDirectoryName(path);
             if (dir != null && Directory.Exists(dir)) Directory.Delete(dir, true);
         }
+
+        /// <summary>G-1 (#246): 회사명을 바꾼 뒤에도 이전 저장 폴더와 새 저장 폴더를 모두 쓰기 금지로 지킨다.</summary>
+        [TestCase("DefaultCompany")]
+        [TestCase("darklegion")]
+        public void UserSaveFoldersOfBothCompanyNames_AreProtected(string company)
+        {
+            string root = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile),
+                "AppData", "LocalLow", company, "DarkLegion");
+            Assert.IsTrue(SimOptions.IsProtected(root));
+            Assert.IsTrue(SimOptions.IsProtected(System.IO.Path.Combine(root, "SaveData", "official_run_v4.json")));
+            Assert.IsFalse(SimOptions.IsProtected(root + "-other"));
+        }
     }
 }
