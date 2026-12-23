@@ -86,7 +86,7 @@ namespace DarkLegion.UI
             foreach (var buff in snap.NodeBuffs)
             {
                 string name = NameOf(buff.DefinitionId);
-                chips.Add(("Buff_" + buff.DefinitionId, name + " · " + buff.RemainingNodes + "노드", "노드 버프 · " + name, Display.OfficialText("nodebuff." + buff.DefinitionId + ".desc", ("value", buff.Value))
+                chips.Add(("Buff_" + buff.DefinitionId, buff.RemainingNodes + "노드 " + name, "노드 버프 · " + name, Display.OfficialText("nodebuff." + buff.DefinitionId + ".desc", ("value", buff.Value))
                     + "\n남은 노드 " + buff.RemainingNodes + " (칸을 끝낼 때마다 1 감소). 다음 층으로 가면 사라집니다."));
             }
             foreach (var debuff in snap.FloorDebuffs)
