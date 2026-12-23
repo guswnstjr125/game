@@ -127,6 +127,37 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsEmpty(_records);
         }
 
+        /// <summary>EXEC-03에서 조건을 바로잡은 문장. 같은 능력의 카드와 몬스터는 같은 문장을 쓴다.</summary>
+        [TestCase("처형 공격. 도발을 우선해 정한 아군 몬스터 하나의 현재 HP가 최대 HP의 1/2 이하이면 HP를 모두 없앰(보호막 무시). 아니면 그 대상에게 기본 공격. 아군 몬스터가 없으면 기본 공격. 처형된 몬스터의 반격도 적용.", "boss.BP.BOSS.B4.step.3", "boss.BP.BOSS.B4.step.6", "boss.BP.BOSS.B4.step.9")]
+        [TestCase("모든 아군 몬스터와 플레이어에게 피해 4. 반격할 수 없음. 두 번째 페이즈로 이미 바뀌었으면 대신 기본 공격.", "boss.BP.BOSS.B5.step.4")]
+        [TestCase("융합 결과 카드를 뺀 손패의 다른 카드 1장을 무작위로 소멸. 소멸할 수 있는 다른 카드가 없으면 사용 불가. 사용 후 소멸.", "card.CUR_005.desc")]
+        [TestCase("진화가 진행 중인 지정한 아군 하나의 진화 진행도 +1. 이번 라운드에 소환했거나 현재 단계의 진행도를 다 채운 아군은 지정 불가. 진화 단계당 한 번. 바로 진화하지는 않음. 사용 후 소멸.", "card.RD15_C_BEA_GK01.desc")]
+        [TestCase("방어형 도발. 플레이어 턴 시작 시 자신에게 보호막 4 부여. 진화 전에는 전투당 2회, 진화 전후를 합쳐 전투당 3회. 진화: 소환한 라운드를 빼고 2라운드 생존하면 태고의 베히모스.", "card.RD15_C_BEA_TP02.desc", "monster.RD15_M_BEA_TP02.desc")]
+        [TestCase("직접 공격을 받은 뒤 자신과 공격한 적이 모두 살아 있으면 그 적에게 화상 2 부여. 라운드당 2회.", "card.RD15_C_ELE_FS04.desc", "monster.RD15_M_ELE_FS04.desc")]
+        [TestCase("직접 공격을 받은 뒤 자신과 공격한 적이 모두 살아 있으면 그 적에게 화상 3 부여. 라운드당 2회, 전투당 3회. 플레이어 턴 시작 시 자신에게 보호막 4 부여. 전투당 3회. 전투당 횟수는 재소환·부활해도 합산.", "card.RD15_C_ELE_TP02.desc", "monster.RD15_M_ELE_TP02.desc")]
+        [TestCase("플레이어 턴 시작 시 회복할 수 있는 다른 아군 중 HP가 가장 많이 줄어든 하나(같으면 먼저 등장한 아군)의 HP 2 회복. 전투당 2회.", "card.RD15_C_HOL_NM07.desc", "monster.RD15_M_HOL_NM07.desc")]
+        [TestCase("자신이 부활하면 회복할 수 있는 다른 아군 중 HP가 가장 많이 줄어든 하나(같으면 먼저 등장한 아군)의 HP 4 회복.", "card.RD15_C_HOL_NM15.desc", "monster.RD15_M_HOL_NM15.desc")]
+        [TestCase("소환 시 다른 모든 아군 몬스터의 HP 3 회복. 전투당 1회. 플레이어 턴 시작 시 회복할 수 있는 다른 아군 중 HP가 가장 많이 줄어든 하나(같으면 먼저 등장한 아군)의 HP 4 회복. 전투당 3회. 전투당 횟수는 재소환·부활해도 합산.", "card.RD15_C_HOL_TP02.desc", "monster.RD15_M_HOL_TP02.desc")]
+        [TestCase("직접 공격 1회. 공격한 대상이 살아 있으면 취약 1라운드 부여. 전투당 1회, 취약 기간이 늘어나지 않으면 횟수를 쓰지 않음. 취약 기간이 늘어났을 때 성전 압박 상태가 없으면 함께 부여하며 다음 전투부터 적용. 첫 행동은 공격 대신 사슬 사제 1기 소환. 전투당 1회.", "enemy.RD16-L4.desc")]
+        [TestCase("내 피를 바친다 (HP 8 잃음, 노드 버프 하나 획득. HP가 남지 않으면 버프 없이 패배)", "event.EVT_BLOOD_ALTAR.opt1.label")]
+        [TestCase("군단의 피를 바친다 (고른 카드 1장 영구 제거, 노드 버프 하나 획득. 덱에 카드가 남지 않으면 버프 없이 패배)", "event.EVT_BLOOD_ALTAR.opt2.label")]
+        [TestCase("카드를 바친다 (고른 카드 1장 영구 제거, 골드 +15. 덱에 카드가 남지 않으면 골드 없이 패배)", "event.EVT_FORGOTTEN_SHRINE.opt2.label")]
+        [TestCase("피로 산다 (HP 4 잃음, 무작위 카드 1장 획득. HP가 남지 않으면 카드 없이 패배)", "event.EVT_WANDER_MERCHANT.opt2.label")]
+        [TestCase("할 일을 마쳤으면 턴을 종료하세요. 남은 손패는 버린 더미로 갑니다. 다만 휘발 카드는 소멸하고 임시 카드는 사라지며, 아직 쓰지 않은 융합 결과 카드는 손패에 남습니다. 이어서 적이 행동합니다.", "guide.T07.body")]
+        [TestCase("전투에서 이기면 보상을 받습니다. 카드가 덱에 맞지 않으면 건너뛰어도 됩니다. 다만 3층 보스의 카드 보상은 반드시 하나를 골라야 하고, 5층 보스를 이기면 보상 없이 런이 끝납니다.", "guide.T09.body")]
+        [TestCase("사용하면 다음 플레이어 턴 시작에 같은 카드의 임시 복제 한 장을 손패에 추가. 손패가 가득 차 있으면 복제는 바로 제거되며 다음 턴으로 미뤄지지 않음. 복제는 사용하거나 턴이 끝나면 제거되고, 다시 복제되지 않음.", "keyword.Echo.desc")]
+        [TestCase("사용하면 바로 발동하지 않고 설치됨. 조건이 맞으면 설치한 순서대로 발동하고 버린 더미로 이동. 소멸 키워드가 있는 함정은 발동하면 소멸 영역으로 이동. 기한이 지난 함정은 발동하지 않고 버린 더미로 이동. 동시에 3장까지 설치 가능하며 전투가 끝나면 사라짐.", "keyword.Trap.desc")]
+        [TestCase("중독 피해를 받기 직전, 중독 수치가 가장 큰 아군 몬스터(같으면 먼저 등장한 아군)의 중독 1 제거. 전투당 1회.", "relic.RD17-B02.desc")]
+        [TestCase("카드를 사용하면 카드 1장 드로우. 전투당 1회. 손패가 가득 차 있으면 드로우하지 않고 횟수도 쓰지 않음.", "relic.RD17-N03.desc")]
+        [TestCase("카드로 보호막 부여 시 그 수치 +1. 대상이 여럿이면 보호막 수치를 더 늘릴 수 있는 아군 중 가장 먼저 등장한 하나에만 적용. 라운드당 1회. 실제로 늘어나지 않으면 횟수를 쓰지 않음.", "relic.RD17-N05.desc")]
+        [TestCase("아군 몬스터가 피해로 사망하면 카드 1장 드로우. 토큰과 처형 포함, 희생과 융합 제외. 전투당 1회. 손패가 가득 차 있으면 드로우하지 않고 횟수도 쓰지 않음.", "relic.RD17-N07.desc")]
+        public void CorrectedSentence_StatesTheOfficialCondition(string expected, params string[] keys)
+        {
+            var display = Display();
+            foreach (string key in keys) Assert.AreEqual(expected, display.OfficialText(key), key);
+            Assert.IsEmpty(_records);
+        }
+
         [Test]
         public void ElementImbue_NamesEveryFormAndEveryBonus()
         {

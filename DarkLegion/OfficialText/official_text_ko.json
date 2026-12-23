@@ -192,7 +192,7 @@
         "shield=STATUS_SHIELD/id"
       ],
       "key": "boss.BP.BOSS.B4.step.3",
-      "ko": "처형 공격. 현재 HP가 최대 HP의 {num}/{den} 이하인 아군 몬스터의 HP를 모두 없앰({shield} 무시). 대상이 없으면 기본 공격."
+      "ko": "처형 공격. 도발을 우선해 정한 아군 몬스터 하나의 현재 HP가 최대 HP의 {num}/{den} 이하이면 HP를 모두 없앰({shield} 무시). 아니면 그 대상에게 기본 공격. 아군 몬스터가 없으면 기본 공격. 처형된 몬스터의 반격도 적용."
     },
     {
       "key": "boss.BP.BOSS.B4.step.4",
@@ -214,7 +214,7 @@
         "shield=STATUS_SHIELD/id"
       ],
       "key": "boss.BP.BOSS.B4.step.6",
-      "ko": "처형 공격. 현재 HP가 최대 HP의 {num}/{den} 이하인 아군 몬스터의 HP를 모두 없앰({shield} 무시). 대상이 없으면 기본 공격."
+      "ko": "처형 공격. 도발을 우선해 정한 아군 몬스터 하나의 현재 HP가 최대 HP의 {num}/{den} 이하이면 HP를 모두 없앰({shield} 무시). 아니면 그 대상에게 기본 공격. 아군 몬스터가 없으면 기본 공격. 처형된 몬스터의 반격도 적용."
     },
     {
       "key": "boss.BP.BOSS.B4.step.7",
@@ -231,7 +231,7 @@
         "shield=STATUS_SHIELD/id"
       ],
       "key": "boss.BP.BOSS.B4.step.9",
-      "ko": "처형 공격. 현재 HP가 최대 HP의 {num}/{den} 이하인 아군 몬스터의 HP를 모두 없앰({shield} 무시). 대상이 없으면 기본 공격."
+      "ko": "처형 공격. 도발을 우선해 정한 아군 몬스터 하나의 현재 HP가 최대 HP의 {num}/{den} 이하이면 HP를 모두 없앰({shield} 무시). 아니면 그 대상에게 기본 공격. 아군 몬스터가 없으면 기본 공격. 처형된 몬스터의 반격도 적용."
     },
     {
       "key": "boss.BP.BOSS.B5.step.1",
@@ -254,7 +254,7 @@
         "amount=EFF.BOSS.B5_AOE/amount"
       ],
       "key": "boss.BP.BOSS.B5.step.4",
-      "ko": "모든 아군 몬스터와 플레이어에게 피해 {amount}. 반격할 수 없음. 두 번째 페이즈로 이미 바뀌었으면 건너뜀."
+      "ko": "모든 아군 몬스터와 플레이어에게 피해 {amount}. 반격할 수 없음. 두 번째 페이즈로 이미 바뀌었으면 대신 기본 공격."
     },
     {
       "key": "boss.BP.BOSS.B5.step.5",
@@ -323,7 +323,7 @@
         "exhaust=text:keyword.Exhaust.name"
       ],
       "key": "card.CUR_005.desc",
-      "ko": "손패의 다른 카드 {amount}장을 무작위로 소멸. 소멸할 다른 카드가 없으면 사용 불가. 사용 후 {exhaust}."
+      "ko": "융합 결과 카드를 뺀 손패의 다른 카드 {amount}장을 무작위로 소멸. 소멸할 수 있는 다른 카드가 없으면 사용 불가. 사용 후 {exhaust}."
     },
     {
       "args": [
@@ -331,7 +331,7 @@
         "exhaust=text:keyword.Exhaust.name"
       ],
       "key": "card.RD15_C_BEA_GK01.desc",
-      "ko": "진화가 진행 중인 지정한 아군 하나의 진화 진행도 +{amount}. 진화 단계당 한 번. 사용 후 {exhaust}."
+      "ko": "진화가 진행 중인 지정한 아군 하나의 진화 진행도 +{amount}. 이번 라운드에 소환했거나 현재 단계의 진행도를 다 채운 아군은 지정 불가. 진화 단계당 한 번. 바로 진화하지는 않음. 사용 후 {exhaust}."
     },
     {
       "args": [
@@ -605,10 +605,11 @@
         "ulimit=EFF.MON.BEA.TP02/entityCombatLimit",
         "evo=text:keyword.Evolution.name",
         "rounds=EVO.BEA.06/requiredRounds",
-        "to=EVO.BEA.06/toMonsterId"
+        "to=EVO.BEA.06/toMonsterId",
+        "total=EFF.MON.BEA.EV06/entityCombatLimit"
       ],
       "key": "card.RD15_C_BEA_TP02.desc",
-      "ko": "{taunt}. 플레이어 턴 시작 시 자신에게 {shield} {amount} 부여. 전투당 {ulimit}회. {evo}: 소환한 라운드를 빼고 {rounds}라운드 생존하면 {to}."
+      "ko": "{taunt}. 플레이어 턴 시작 시 자신에게 {shield} {amount} 부여. 진화 전에는 전투당 {ulimit}회, 진화 전후를 합쳐 전투당 {total}회. {evo}: 소환한 라운드를 빼고 {rounds}라운드 생존하면 {to}."
     },
     {
       "args": [
@@ -680,7 +681,7 @@
         "limit=EFF.MON.ELE.FS04/limitCount"
       ],
       "key": "card.RD15_C_ELE_FS04.desc",
-      "ko": "직접 공격을 받고 생존하면 공격한 적에게 {status} {amount} 부여. 라운드당 {limit}회."
+      "ko": "직접 공격을 받은 뒤 자신과 공격한 적이 모두 살아 있으면 그 적에게 {status} {amount} 부여. 라운드당 {limit}회."
     },
     {
       "args": [
@@ -988,7 +989,7 @@
         "guard_limit=EFF.MON.ELE.TP02.B/originalCardCombatLimit"
       ],
       "key": "card.RD15_C_ELE_TP02.desc",
-      "ko": "직접 공격을 받고 생존하면 공격한 적에게 {status} {amount} 부여. 라운드당 {limit}회, 전투당 {climit}회. 플레이어 턴 시작 시 자신에게 {shield} {guard} 부여. 전투당 {guard_limit}회. 전투당 횟수는 재소환·부활해도 합산."
+      "ko": "직접 공격을 받은 뒤 자신과 공격한 적이 모두 살아 있으면 그 적에게 {status} {amount} 부여. 라운드당 {limit}회, 전투당 {climit}회. 플레이어 턴 시작 시 자신에게 {shield} {guard} 부여. 전투당 {guard_limit}회. 전투당 횟수는 재소환·부활해도 합산."
     },
     {
       "args": [
@@ -1238,7 +1239,7 @@
         "ulimit=EFF.MON.HOL.NM07/entityCombatLimit"
       ],
       "key": "card.RD15_C_HOL_NM07.desc",
-      "ko": "플레이어 턴 시작 시 HP가 가장 많이 줄어든 다른 아군의 HP {amount} 회복. 전투당 {ulimit}회."
+      "ko": "플레이어 턴 시작 시 회복할 수 있는 다른 아군 중 HP가 가장 많이 줄어든 하나(같으면 먼저 등장한 아군)의 HP {amount} 회복. 전투당 {ulimit}회."
     },
     {
       "args": [
@@ -1301,7 +1302,7 @@
         "amount=EFF.MON.HOL.NM15/amount"
       ],
       "key": "card.RD15_C_HOL_NM15.desc",
-      "ko": "자신이 부활하면 HP가 가장 많이 줄어든 다른 아군의 HP {amount} 회복."
+      "ko": "자신이 부활하면 회복할 수 있는 다른 아군 중 HP가 가장 많이 줄어든 하나(같으면 먼저 등장한 아군)의 HP {amount} 회복."
     },
     {
       "args": [
@@ -1437,7 +1438,7 @@
         "climit2=EFF.MON.HOL.TP02.B/originalCardCombatLimit"
       ],
       "key": "card.RD15_C_HOL_TP02.desc",
-      "ko": "소환 시 다른 모든 아군 몬스터의 HP {amount} 회복. 전투당 {climit}회. 플레이어 턴 시작 시 HP가 가장 많이 줄어든 다른 아군의 HP {amount2} 회복. 전투당 {climit2}회. 전투당 횟수는 재소환·부활해도 합산."
+      "ko": "소환 시 다른 모든 아군 몬스터의 HP {amount} 회복. 전투당 {climit}회. 플레이어 턴 시작 시 회복할 수 있는 다른 아군 중 HP가 가장 많이 줄어든 하나(같으면 먼저 등장한 아군)의 HP {amount2} 회복. 전투당 {climit2}회. 전투당 횟수는 재소환·부활해도 합산."
     },
     {
       "args": [
@@ -1892,7 +1893,7 @@
         "summon_limit=RD16-L4/summonCombatLimit"
       ],
       "key": "enemy.RD16-L4.desc",
-      "ko": "직접 공격 {attacks}회. 공격한 대상이 살아 있으면 {status} {amount}라운드 부여, 전투당 {limit}회. 이때 {floor} 상태가 없으면 함께 부여하며 다음 전투부터 적용. 첫 행동은 공격 대신 {summon} {count}기 소환. 전투당 {summon_limit}회."
+      "ko": "직접 공격 {attacks}회. 공격한 대상이 살아 있으면 {status} {amount}라운드 부여. 전투당 {limit}회, {status} 기간이 늘어나지 않으면 횟수를 쓰지 않음. {status} 기간이 늘어났을 때 {floor} 상태가 없으면 함께 부여하며 다음 전투부터 적용. 첫 행동은 공격 대신 {summon} {count}기 소환. 전투당 {summon_limit}회."
     },
     {
       "args": [
@@ -2078,7 +2079,7 @@
         "hp=EVT_BLOOD_ALTAR/choices.0:opt1.costs.0:CurrentHpLoss.value"
       ],
       "key": "event.EVT_BLOOD_ALTAR.opt1.label",
-      "ko": "내 피를 바친다 (HP {hp} 잃음, 노드 버프 하나 획득)"
+      "ko": "내 피를 바친다 (HP {hp} 잃음, 노드 버프 하나 획득. HP가 남지 않으면 버프 없이 패배)"
     },
     {
       "key": "event.EVT_BLOOD_ALTAR.opt1.result.done",
@@ -2089,7 +2090,7 @@
         "count=EVT_BLOOD_ALTAR/choices.1:opt2.costs.0:RemoveRunCard.count"
       ],
       "key": "event.EVT_BLOOD_ALTAR.opt2.label",
-      "ko": "군단의 피를 바친다 (고른 카드 {count}장 영구 제거, 노드 버프 하나 획득)"
+      "ko": "군단의 피를 바친다 (고른 카드 {count}장 영구 제거, 노드 버프 하나 획득. 덱에 카드가 남지 않으면 버프 없이 패배)"
     },
     {
       "key": "event.EVT_BLOOD_ALTAR.opt2.result.done",
@@ -2297,7 +2298,7 @@
         "gold=EVT_FORGOTTEN_SHRINE/choices.1:opt2.effects.0:GainGold.value"
       ],
       "key": "event.EVT_FORGOTTEN_SHRINE.opt2.label",
-      "ko": "카드를 바친다 (고른 카드 {count}장 영구 제거, 골드 +{gold})"
+      "ko": "카드를 바친다 (고른 카드 {count}장 영구 제거, 골드 +{gold}. 덱에 카드가 남지 않으면 골드 없이 패배)"
     },
     {
       "key": "event.EVT_FORGOTTEN_SHRINE.opt2.result.done",
@@ -2450,7 +2451,7 @@
         "count=EVT_WANDER_MERCHANT/choices.1:opt2.effects.0:RandomClassCard.count"
       ],
       "key": "event.EVT_WANDER_MERCHANT.opt2.label",
-      "ko": "피로 산다 (HP {hp} 잃음, 무작위 카드 {count}장 획득)"
+      "ko": "피로 산다 (HP {hp} 잃음, 무작위 카드 {count}장 획득. HP가 남지 않으면 카드 없이 패배)"
     },
     {
       "key": "event.EVT_WANDER_MERCHANT.opt2.result.done",
@@ -2631,7 +2632,7 @@
         "ethereal=text:keyword.Ethereal.name"
       ],
       "key": "guide.T07.body",
-      "ko": "할 일을 마쳤으면 턴을 종료하세요. {ethereal} 카드와 임시 카드를 뺀 남은 손패는 버린 더미로 가고, 이어서 적이 행동합니다."
+      "ko": "할 일을 마쳤으면 턴을 종료하세요. 남은 손패는 버린 더미로 갑니다. 다만 {ethereal} 카드는 소멸하고 임시 카드는 사라지며, 아직 쓰지 않은 융합 결과 카드는 손패에 남습니다. 이어서 적이 행동합니다."
     },
     {
       "key": "guide.T07.title",
@@ -2647,7 +2648,9 @@
     },
     {
       "key": "guide.T09.body",
-      "ko": "전투에서 이기면 보상을 받습니다. 카드가 덱에 맞지 않으면 건너뛰어도 됩니다."
+      "ko": "전투에서 이기면 보상을 받습니다. 카드가 덱에 맞지 않으면 건너뛰어도 됩니다. 다만 3층 보스의 카드 보상은 반드시 하나를 골라야 하고, 5층 보스를 이기면 보상 없이 런이 끝납니다.",
+      "note": "층 번호는 규칙 수치가 아니라 이름이다",
+      "numeral_ok": true
     },
     {
       "key": "guide.T09.title",
@@ -2695,7 +2698,7 @@
     },
     {
       "key": "keyword.Echo.desc",
-      "ko": "사용하면 다음 플레이어 턴 시작에 같은 카드의 임시 복제 한 장을 손패에 추가. 복제는 사용하거나 턴이 끝나면 제거되고, 다시 복제되지 않음."
+      "ko": "사용하면 다음 플레이어 턴 시작에 같은 카드의 임시 복제 한 장을 손패에 추가. 손패가 가득 차 있으면 복제는 바로 제거되며 다음 턴으로 미뤄지지 않음. 복제는 사용하거나 턴이 끝나면 제거되고, 다시 복제되지 않음."
     },
     {
       "key": "keyword.Echo.name",
@@ -2766,8 +2769,11 @@
       "ko": "공격형 도발"
     },
     {
+      "args": [
+        "exhaust=text:keyword.Exhaust.name"
+      ],
       "key": "keyword.Trap.desc",
-      "ko": "사용하면 바로 발동하지 않고 설치됨. 조건이 맞으면 설치한 순서대로 발동하고 버린 더미로 이동. 동시에 3장까지 설치 가능하며 전투가 끝나면 사라짐.",
+      "ko": "사용하면 바로 발동하지 않고 설치됨. 조건이 맞으면 설치한 순서대로 발동하고 버린 더미로 이동. {exhaust} 키워드가 있는 함정은 발동하면 소멸 영역으로 이동. 기한이 지난 함정은 발동하지 않고 버린 더미로 이동. 동시에 3장까지 설치 가능하며 전투가 끝나면 사라짐.",
       "note": "설치 한도 3 (RD07-Y09). 카탈로그 필드가 없다",
       "numeral_ok": true
     },
@@ -3033,10 +3039,11 @@
         "ulimit=EFF.MON.BEA.TP02/entityCombatLimit",
         "evo=text:keyword.Evolution.name",
         "rounds=EVO.BEA.06/requiredRounds",
-        "to=EVO.BEA.06/toMonsterId"
+        "to=EVO.BEA.06/toMonsterId",
+        "total=EFF.MON.BEA.EV06/entityCombatLimit"
       ],
       "key": "monster.RD15_M_BEA_TP02.desc",
-      "ko": "{taunt}. 플레이어 턴 시작 시 자신에게 {shield} {amount} 부여. 전투당 {ulimit}회. {evo}: 소환한 라운드를 빼고 {rounds}라운드 생존하면 {to}."
+      "ko": "{taunt}. 플레이어 턴 시작 시 자신에게 {shield} {amount} 부여. 진화 전에는 전투당 {ulimit}회, 진화 전후를 합쳐 전투당 {total}회. {evo}: 소환한 라운드를 빼고 {rounds}라운드 생존하면 {to}."
     },
     {
       "args": [
@@ -3086,7 +3093,7 @@
         "limit=EFF.MON.ELE.FS04/limitCount"
       ],
       "key": "monster.RD15_M_ELE_FS04.desc",
-      "ko": "직접 공격을 받고 생존하면 공격한 적에게 {status} {amount} 부여. 라운드당 {limit}회."
+      "ko": "직접 공격을 받은 뒤 자신과 공격한 적이 모두 살아 있으면 그 적에게 {status} {amount} 부여. 라운드당 {limit}회."
     },
     {
       "args": [
@@ -3227,7 +3234,7 @@
         "guard_limit=EFF.MON.ELE.TP02.B/originalCardCombatLimit"
       ],
       "key": "monster.RD15_M_ELE_TP02.desc",
-      "ko": "직접 공격을 받고 생존하면 공격한 적에게 {status} {amount} 부여. 라운드당 {limit}회, 전투당 {climit}회. 플레이어 턴 시작 시 자신에게 {shield} {guard} 부여. 전투당 {guard_limit}회. 전투당 횟수는 재소환·부활해도 합산."
+      "ko": "직접 공격을 받은 뒤 자신과 공격한 적이 모두 살아 있으면 그 적에게 {status} {amount} 부여. 라운드당 {limit}회, 전투당 {climit}회. 플레이어 턴 시작 시 자신에게 {shield} {guard} 부여. 전투당 {guard_limit}회. 전투당 횟수는 재소환·부활해도 합산."
     },
     {
       "args": [
@@ -3299,7 +3306,7 @@
         "ulimit=EFF.MON.HOL.NM07/entityCombatLimit"
       ],
       "key": "monster.RD15_M_HOL_NM07.desc",
-      "ko": "플레이어 턴 시작 시 HP가 가장 많이 줄어든 다른 아군의 HP {amount} 회복. 전투당 {ulimit}회."
+      "ko": "플레이어 턴 시작 시 회복할 수 있는 다른 아군 중 HP가 가장 많이 줄어든 하나(같으면 먼저 등장한 아군)의 HP {amount} 회복. 전투당 {ulimit}회."
     },
     {
       "args": [
@@ -3362,7 +3369,7 @@
         "amount=EFF.MON.HOL.NM15/amount"
       ],
       "key": "monster.RD15_M_HOL_NM15.desc",
-      "ko": "자신이 부활하면 HP가 가장 많이 줄어든 다른 아군의 HP {amount} 회복."
+      "ko": "자신이 부활하면 회복할 수 있는 다른 아군 중 HP가 가장 많이 줄어든 하나(같으면 먼저 등장한 아군)의 HP {amount} 회복."
     },
     {
       "args": [
@@ -3384,7 +3391,7 @@
         "climit2=EFF.MON.HOL.TP02.B/originalCardCombatLimit"
       ],
       "key": "monster.RD15_M_HOL_TP02.desc",
-      "ko": "소환 시 다른 모든 아군 몬스터의 HP {amount} 회복. 전투당 {climit}회. 플레이어 턴 시작 시 HP가 가장 많이 줄어든 다른 아군의 HP {amount2} 회복. 전투당 {climit2}회. 전투당 횟수는 재소환·부활해도 합산."
+      "ko": "소환 시 다른 모든 아군 몬스터의 HP {amount} 회복. 전투당 {climit}회. 플레이어 턴 시작 시 회복할 수 있는 다른 아군 중 HP가 가장 많이 줄어든 하나(같으면 먼저 등장한 아군)의 HP {amount2} 회복. 전투당 {climit2}회. 전투당 횟수는 재소환·부활해도 합산."
     },
     {
       "args": [
@@ -3572,7 +3579,7 @@
         "limit=RD17-B02/limitCount"
       ],
       "key": "relic.RD17-B02.desc",
-      "ko": "{status} 피해를 받기 직전, {status} 수치가 가장 큰 아군 몬스터의 {status} {amount} 제거. 전투당 {limit}회."
+      "ko": "{status} 피해를 받기 직전, {status} 수치가 가장 큰 아군 몬스터(같으면 먼저 등장한 아군)의 {status} {amount} 제거. 전투당 {limit}회."
     },
     {
       "args": [
@@ -3615,7 +3622,7 @@
         "limit=RD17-N03/limitCount"
       ],
       "key": "relic.RD17-N03.desc",
-      "ko": "카드를 사용하면 카드 {amount}장 드로우. 전투당 {limit}회."
+      "ko": "카드를 사용하면 카드 {amount}장 드로우. 전투당 {limit}회. 손패가 가득 차 있으면 드로우하지 않고 횟수도 쓰지 않음."
     },
     {
       "args": [
@@ -3632,7 +3639,7 @@
         "limit=RD17-N05/limitCount"
       ],
       "key": "relic.RD17-N05.desc",
-      "ko": "카드로 {shield} 부여 시 그 수치 +{amount}. 대상이 여럿이면 가장 먼저 등장한 하나에만 적용. 라운드당 {limit}회."
+      "ko": "카드로 {shield} 부여 시 그 수치 +{amount}. 대상이 여럿이면 {shield} 수치를 더 늘릴 수 있는 아군 중 가장 먼저 등장한 하나에만 적용. 라운드당 {limit}회. 실제로 늘어나지 않으면 횟수를 쓰지 않음."
     },
     {
       "args": [
@@ -3649,7 +3656,7 @@
         "limit=RD17-N07/limitCount"
       ],
       "key": "relic.RD17-N07.desc",
-      "ko": "아군 몬스터가 피해로 사망하면 카드 {amount}장 드로우. 희생과 융합 제외. 전투당 {limit}회."
+      "ko": "아군 몬스터가 피해로 사망하면 카드 {amount}장 드로우. 토큰과 처형 포함, 희생과 융합 제외. 전투당 {limit}회. 손패가 가득 차 있으면 드로우하지 않고 횟수도 쓰지 않음."
     },
     {
       "args": [

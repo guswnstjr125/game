@@ -118,7 +118,7 @@ namespace DarkLegion.Tests.PlayMode
             yield return AssertPreview(0, "재배치  [스킬 · 비용 2]\n카드 2장 드로우.\n제거 가격 80 골드");
             yield return AssertPreview(1, "불씨 조명  [스킬 · 비용 1]\n지정한 적 하나에게 피해 2. 대상이 생존하면 화상 1 부여.\n제거 가격 80 골드");
             yield return AssertPreview(2, "용암 거수  [몬스터 · 비용 3 · HP 15 ATK 4 DEF 2]\n"
-                + "직접 공격을 받고 생존하면 공격한 적에게 화상 3 부여. 라운드당 2회, 전투당 3회. 플레이어 턴 시작 시 자신에게 보호막 4 부여. 전투당 3회. 전투당 횟수는 재소환·부활해도 합산.\n제거 가격 80 골드");
+                + "직접 공격을 받은 뒤 자신과 공격한 적이 모두 살아 있으면 그 적에게 화상 3 부여. 라운드당 2회, 전투당 3회. 플레이어 턴 시작 시 자신에게 보호막 4 부여. 전투당 3회. 전투당 횟수는 재소환·부활해도 합산.\n제거 가격 80 골드");
             yield return AssertPreview(3, "허무  [저주 · 비용 1]\n플레이어에게 저주 피해 1. 보호막 먼저 흡수. 사용 후 소멸.\n제거 가격 80 골드");
             yield return AssertPreview(4, "영혼 추출  [스킬 · 비용 0]\n아군 몬스터 1마리를 지정한다. 이번 턴 해당 몬스터가 사망하면 카드 2장을 드로우한다. 희생으로 죽어도 발동한다.\n제거 가격 80 골드");
         }
@@ -131,6 +131,21 @@ namespace DarkLegion.Tests.PlayMode
             yield return Press(b => b.name == "ConsumableSlot0", "정화의 물");
             yield return Press(b => b.name == "UseConsumable", "사용");
             yield return AssertPreview(curse.InstanceId, "허무  [저주 · 비용 1]\n플레이어에게 저주 피해 1. 보호막 먼저 흡수. 사용 후 소멸.");
+        }
+
+        /// <summary>EXEC-03에서 길어진 저주 설명. 실제 정화 창에서 줄 수가 늘지 않아 짧은 저주와 높이가 같다. 칸 높이 자체는 #248이 다룬다.</summary>
+        [UnityTest]
+        public IEnumerator MapPurifyWindow_CorrectedCurseText_AddsNoLine()
+        {
+            yield return OpenMap("CUR_005", "RD15_C_G07");
+            var curse = ((RunMapSession)_view.GetType().GetField("_map", Hidden).GetValue(_view)).Run.Deck.First(c => c.CardId == "CUR_005");
+            yield return Press(b => b.name == "ConsumableSlot0", "정화의 물");
+            yield return Press(b => b.name == "UseConsumable", "사용");
+            yield return AssertPreview(curse.InstanceId, "망각  [저주 · 비용 1]\n융합 결과 카드를 뺀 손패의 다른 카드 1장을 무작위로 소멸. 소멸할 수 있는 다른 카드가 없으면 사용 불가. 사용 후 소멸.");
+            var label = GameObject.Find("Preview").GetComponentInChildren<TMP_Text>();
+            label.ForceMeshUpdate();
+            float Height(string text) => label.GetPreferredValues(text, label.rectTransform.rect.width, 0f).y;
+            Assert.AreEqual(Height("허무  [저주 · 비용 1]\n" + Display().CardDescription("CUR_001")), Height(label.text), 0.01f, "설명이 한 줄을 넘는다");
         }
 
         [UnityTest]
@@ -175,14 +190,14 @@ namespace DarkLegion.Tests.PlayMode
             {
                 ["RD17-N01"] = "뼈 부적\n전투 시작 시 플레이어에게 보호막 4 부여. 전투당 1회.",
                 ["RD17-N02"] = "메마른 샘\n비용이 있는 카드를 사용하면 크리스탈 1 돌려받음. 전투당 1회.",
-                ["RD17-N03"] = "낡은 지도\n카드를 사용하면 카드 1장 드로우. 전투당 1회.",
+                ["RD17-N03"] = "낡은 지도\n카드를 사용하면 카드 1장 드로우. 전투당 1회. 손패가 가득 차 있으면 드로우하지 않고 횟수도 쓰지 않음.",
                 ["RD17-N04"] = "가시 반지\n아군의 직접 공격 기본 피해 +1. 라운드당 1회.",
-                ["RD17-N05"] = "철 파편\n카드로 보호막 부여 시 그 수치 +1. 대상이 여럿이면 가장 먼저 등장한 하나에만 적용. 라운드당 1회.",
+                ["RD17-N05"] = "철 파편\n카드로 보호막 부여 시 그 수치 +1. 대상이 여럿이면 보호막 수치를 더 늘릴 수 있는 아군 중 가장 먼저 등장한 하나에만 적용. 라운드당 1회. 실제로 늘어나지 않으면 횟수를 쓰지 않음.",
                 ["RD17-N06"] = "독안개 병\n아군이 중독 부여 시 그 수치 +1. 전투당 1회.",
-                ["RD17-N07"] = "재의 주머니\n아군 몬스터가 피해로 사망하면 카드 1장 드로우. 희생과 융합 제외. 전투당 1회.",
+                ["RD17-N07"] = "재의 주머니\n아군 몬스터가 피해로 사망하면 카드 1장 드로우. 토큰과 처형 포함, 희생과 융합 제외. 전투당 1회. 손패가 가득 차 있으면 드로우하지 않고 횟수도 쓰지 않음.",
                 ["RD17-N08"] = "상점 인장\n상점에서 아직 팔리지 않은 상품을 무료로 새로고침. 방문당 1회.",
                 ["RD17-B01"] = "묘지 열쇠\n적의 공격이나 스킬로 플레이어 또는 아군이 받는 피해 -1. 최소 피해 1, 처형과 지속 피해 제외. 전투당 1회.",
-                ["RD17-B02"] = "해독 이끼\n중독 피해를 받기 직전, 중독 수치가 가장 큰 아군 몬스터의 중독 1 제거. 전투당 1회.",
+                ["RD17-B02"] = "해독 이끼\n중독 피해를 받기 직전, 중독 수치가 가장 큰 아군 몬스터(같으면 먼저 등장한 아군)의 중독 1 제거. 전투당 1회.",
                 ["RD17-B03"] = "봉인 주머니\n전투 중 만들어진 허무 카드가 버린 더미에 들어가면 1장 소멸. 런 덱의 저주 제외. 전투당 1회.",
                 ["RD17-B04"] = "왕관 파편\n적의 광역 피해를 받기 직전 플레이어에게 보호막 4 부여. 전투당 1회."
             };
