@@ -38,6 +38,27 @@ namespace DarkLegion.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator Intent_ShowsNoDamageNumber_WhileTheTargetIsUndecided()
+        {
+            yield return Open("ENC.F1.N1");
+            Ctx.Player.Statuses.Apply(StatusType.Shield, 99, Ctx);
+            Assert.IsTrue(Session.TrySummon(Give("RD15_C_NEC_NM01").InstanceId, SlotPosition.Front));
+            Assert.IsTrue(Session.TryEndTurn());
+            Redraw();
+            StringAssert.Contains("공격 " + Snap.Enemies[0].IntentInfo.Damage, TextOf("Intent_1"));
+            Ctx.ExecuteJudgment(new JudgmentInputRecord("Kill"), c => c.Queue.EnqueueMain(new DamageGroupAction(new[] { new DamageGroupHit
+                { Source = c.Player, Target = c.Allies[0], BaseDamage = 999, Multiplier = 1, IgnoreDefense = true, IgnoreShield = true, EventSource = BattleEventSource.Skill } })));
+            Redraw();
+            StringAssert.Contains("대상 변경 예정", TextOf("Enemy_1"));
+            string text = TextOf("Intent_1");
+            StringAssert.Contains("공격", text);
+            StringAssert.DoesNotMatch("[0-9]", text);
+            StringAssert.DoesNotContain("대상 없음", text);
+            yield return Click("Enemy_1", PointerEventData.InputButton.Right);
+            StringAssert.DoesNotContain("공격 0", Field<TMPro.TMP_Text>("_modalText").text);
+        }
+
+        [UnityTest]
         public IEnumerator EveryBattleKind_FitsItsText()
         {
             foreach (var id in new[] { "ENC.F1.E1", "ENC.F2.E1", "ENC.F3.E1", "ENC.F4.E1", "ENC.F5.E1", "ENC.F1.B1", "ENC.F2.B1", "ENC.F3.B1", "ENC.F4.B1", "ENC.F5.B1" })

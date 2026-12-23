@@ -286,16 +286,18 @@ namespace DarkLegion.UI
         /// <summary>예고 두 줄: 종류와 수치, 대상 (DC-UI-BTL-06). 값은 Core가 준 것만 쓴다.</summary>
         string IntentText(IntentView intent)
         {
-            string hits = intent.Damage + (intent.Repeat > 1 ? "×" + intent.Repeat : "");
+            // 대상을 다시 고를 예고는 피해가 아직 없다. 0으로 채우지 않는다 (RD-20 §9.1 P2-5).
+            string hits = (intent.DamageKnown ? intent.Damage.ToString() : "") + (intent.Repeat > 1 ? "×" + intent.Repeat : "");
+            string target = intent.WillRetarget && intent.TargetDataId == null && !intent.TargetsPlayer ? "" : "\n→ " + TargetName(intent);
             switch (intent.Action)
             {
                 case IntentAction.Waiting: return "이번 라운드\n행동 없음";
-                case IntentAction.Attack: return "◀ 공격 " + hits + "\n→ " + TargetName(intent);
-                case IntentAction.Execution: return "◀ 처형 " + hits + "\n→ " + TargetName(intent);
+                case IntentAction.Attack: return "◀ 공격 " + hits + target;
+                case IntentAction.Execution: return "◀ 처형 " + hits + target;
                 case IntentAction.Area: return "≪ 광역 " + hits + "\n→ " + (intent.TargetsPlayer ? "아군 전체·나" : "아군 전체");
                 case IntentAction.Summon: return "＋ 소환 " + intent.SummonRequest;
                 case IntentAction.Curse: return "▼ 저주 카드";
-                case IntentAction.Status: return "▼ 상태 부여\n→ " + TargetName(intent);
+                case IntentAction.Status: return "▼ 상태 부여" + target;
                 case IntentAction.Buff: return "▲ 강화";
                 case IntentAction.Special: return "◆ 특수";
                 case IntentAction.Disabled: return "× 행동 불가";
