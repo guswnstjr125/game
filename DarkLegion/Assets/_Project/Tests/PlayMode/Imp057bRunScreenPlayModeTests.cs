@@ -129,6 +129,53 @@ namespace DarkLegion.Tests.PlayMode
             Assert.AreEqual(turn + 1, Session.Battle.Capture().Turn, "재개 뒤 입력이 돌아온다");
         }
 
+        static string PauseText() => UnityEngine.Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Single(t => t.name == "PauseSummary").text;
+
+        /// <summary>일시정지를 열어 HP 줄을 확인하고 닫는다.</summary>
+        IEnumerator SeePauseHp(int hp, int max, string when)
+        {
+            yield return Tap(Key.Escape);
+            StringAssert.Contains("HP " + hp + "/" + max + " ·", PauseText(), when);
+            yield return Tap(Key.Escape);
+            Assert.IsNull(Named("ResumeGame"), when);
+        }
+
+        void ChangePlayer(Action<BattleContext> change) =>
+            Session.Battle.Context.ExecuteJudgment(new JudgmentInputRecord("Imp057B", Session.Battle.Context.Player.EntityId), change, JudgmentInputKind.System);
+
+        /// <summary>전투 중에는 전투 HP, 그 밖에는 런 HP를 보인다. 보기만 해서는 전투·런·저장이 바뀌지 않는다 (FIX-02).</summary>
+        [UnityTest]
+        public IEnumerator Pause_ShowsTheBattleHpInBattle_AndTheRunHpOutside_WithoutChangingAnything()
+        {
+            yield return Press("NewRun_NEC");
+            yield return SeePauseHp(80, 80, "맵");
+            yield return Press("Node_1");
+            yield return SeePauseHp(80, 80, "전투 진입 직후");
+
+            var player = Session.Battle.Context.Player;
+            ChangePlayer(c => c.Queue.EnqueueMain(new DamageAction { Source = c.Enemies.First(e => !e.IsDead), Target = player, BaseDamage = 5, IgnoreShield = true, IgnoreDefense = true }));
+            Assert.AreEqual(75, player.CurrentHP);
+            yield return SeePauseHp(75, 80, "피해 뒤");
+
+            ChangePlayer(c => c.Heal(player, 2));
+            player.Shield = 9;
+            Assert.AreEqual(77, player.CurrentHP);
+            int writes = _files.RunWrites, logged = Session.Battle.Context.Events.NextEventSequence;
+            string saved = File.ReadAllText(Path.Combine(_dir, OfficialRunCheckpointStore.FileName));
+            var before = Session.Battle.Capture();
+            for (int i = 0; i < 3; i++) yield return SeePauseHp(77, 80, "회복과 보호막 뒤, 보호막은 더하지 않는다");
+            var after = Session.Battle.Capture();
+            Assert.AreEqual((before.Hp, before.PlayerShield, before.Turn, before.Crystal, before.DrawCount, before.DiscardCount, before.Hand.Length),
+                (after.Hp, after.PlayerShield, after.Turn, after.Crystal, after.DrawCount, after.DiscardCount, after.Hand.Length));
+            Assert.AreEqual((logged, writes, 80), (Session.Battle.Context.Events.NextEventSequence, _files.RunWrites, View.Run.Hp));
+            Assert.AreEqual(saved, File.ReadAllText(Path.Combine(_dir, OfficialRunCheckpointStore.FileName)));
+
+            KillEnemies();
+            yield return Settle();
+            Assert.AreEqual((RunScreen.Reward, 77), (View.Screen, View.Run.Hp));
+            yield return SeePauseHp(77, 80, "전투가 끝난 보상 화면");
+        }
+
         [UnityTest]
         public IEnumerator Dialogs_KeepArrowKeysInside_WhileTheBattleIsBehind()
         {

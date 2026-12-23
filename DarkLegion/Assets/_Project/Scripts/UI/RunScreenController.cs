@@ -382,8 +382,11 @@ namespace DarkLegion.UI
         {
             UiKit.Clear(_pauseRoot);
             var run = View.Run;
+            // 전투 중에는 전투 HP를 보인다. 런 HP는 전투가 끝나야 바뀐다 (FIX-02).
+            var fighter = _shownBattle?.Context.Player;
+            int hp = fighter?.CurrentHP ?? run.Hp, maxHp = fighter?.MaxHP.FinalValue ?? run.MaxHp;
             var panel = Dialog(_pauseRoot, 640f, 620f, "일시정지");
-            UiKit.Text(panel, "PauseSummary", ClassName(run.ClassId) + " · " + run.Floor + "층 " + run.Node + "번\nHP " + run.Hp + "/" + run.MaxHp + " · 골드 " + run.Gold,
+            UiKit.Text(panel, "PauseSummary", ClassName(run.ClassId) + " · " + run.Floor + "층 " + run.Node + "번\nHP " + hp + "/" + maxHp + " · 골드 " + run.Gold,
                 24, 0f, 160f, 580f, 80f);
             UiKit.Button(panel, "ResumeGame", "계속", 0f, 60f, 360f, 64f, Resume);
             UiKit.Button(panel, "PauseSettings", "설정", 0f, -20f, 360f, 64f, OpenSettings);
