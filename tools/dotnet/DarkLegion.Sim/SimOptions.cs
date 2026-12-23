@@ -224,9 +224,16 @@ namespace DarkLegion.Sim
             return full;
         }
 
+        /// <summary>QA 저장과 사용자 저장 안인가. 적힌 경로와, 연결 폴더를 모두 푼 실제 위치를 둘 다 본다.</summary>
         public static bool IsProtected(string fullPath)
         {
             string full = Path.GetFullPath(fullPath);
+            string real = RealPath(full);
+            return real == null || InSaveFolders(full) || InSaveFolders(real);
+        }
+
+        static bool InSaveFolders(string full)
+        {
             string qa = Path.GetFullPath(@"C:\DarkLegion-QA");
             string localLow = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AppData", "LocalLow");
@@ -236,10 +243,46 @@ namespace DarkLegion.Sim
                 || Under(full, Path.Combine(localLow, "DarkLegion", "DarkLegion"));
         }
 
+        /// <summary>경로 중간의 심볼릭 링크와 junction을 푼 위치. 풀 수 없으면(순환, 접근 거부) null이다.</summary>
+        static string RealPath(string full)
+        {
+            try
+            {
+                for (int links = 0; links < 32; links++)
+                {
+                    string next = FollowFirstLink(full);
+                    if (next == null) return full;
+                    full = next;
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return null;
+        }
+
+        static string FollowFirstLink(string full)
+        {
+            string at = Path.GetPathRoot(full);
+            foreach (string part in full.Substring(at.Length).Split(new[] { Path.DirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                at = Path.Combine(at, part);
+                string target = new FileInfo(at).LinkTarget;
+                if (target == null) continue;
+                return Path.GetFullPath(Path.Combine(Path.GetDirectoryName(at), target, Path.GetRelativePath(at, full)));
+            }
+            return null;
+        }
+
         static bool Under(string full, string root)
         {
             try { root = Path.GetFullPath(root); }
             catch (Exception) { return false; }
+            string real = RealPath(root);
+            return Within(full, root) || real != null && Within(full, real);
+        }
+
+        static bool Within(string full, string root)
+        {
             if (full.Equals(root, StringComparison.OrdinalIgnoreCase)) return true;
             string prefix = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
                 + Path.DirectorySeparatorChar;
