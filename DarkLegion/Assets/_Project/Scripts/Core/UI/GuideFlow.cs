@@ -6,7 +6,7 @@ namespace DarkLegion.Core
 {
     /// <summary>
     /// 게임 안내의 조건 (DC-CLS-06, OVL-04). 화면에 이미 보이는 상태를 읽기만 하고 런·전투·난수를 바꾸지 않는다.
-    /// 클래스 안내는 IMP-054A·054B, 함정(T14)은 IMP-093이 해당 화면과 함께 조건을 더한다.
+    /// ELE·BEA 안내는 IMP-054B, 함정(T14)은 IMP-093이 해당 화면과 함께 조건을 더한다.
     /// </summary>
     public static class GuideFlow
     {
@@ -40,6 +40,23 @@ namespace DarkLegion.Core
             }
         }
 
+        /// <summary>안내가 가리키는 손패. 손패 하나를 가리키는 안내가 아니면 null.</summary>
+        public static HandCardView CardOf(string id, BattleScreenSnapshot snap)
+        {
+            switch (id)
+            {
+                case "C-NEC-1": return snap.Hand.FirstOrDefault(IsSacrifice);
+                case "C-HOL-1": return snap.Hand.FirstOrDefault(IsRevive);
+                case "C-HOL-2": return snap.Hand.FirstOrDefault(c => c.Heals);
+                default: return null;
+            }
+        }
+
+        static bool IsSacrifice(HandCardView card) => card.Input >= CardInputType.Sacrifice && card.Input <= CardInputType.OptionalSacrifice;
+
+        // 되살릴 카드가 있을 때만 알린다.
+        static bool IsRevive(HandCardView card) => card.Input == CardInputType.Revive && card.Playable;
+
         static IEnumerable<string> InBattle(BattleScreenSession session)
         {
             var battle = session.Context;
@@ -56,6 +73,9 @@ namespace DarkLegion.Core
             if (canAttack) yield return "T05";
             if (canAttack && (battle.Turn >= 2 || battle.Allies.Count(battle.CanStillAttack) >= 2)) yield return "T06";
             if (!playable && !canAttack) yield return "T07";
+            if (snap.Hand.Any(IsSacrifice)) yield return "C-NEC-1";
+            if (snap.Hand.Any(IsRevive)) yield return "C-HOL-1";
+            if (snap.Hand.Any(c => c.Heals)) yield return "C-HOL-2";
         }
     }
 }

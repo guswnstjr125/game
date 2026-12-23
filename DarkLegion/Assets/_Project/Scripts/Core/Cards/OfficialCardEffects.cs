@@ -696,6 +696,8 @@ namespace DarkLegion.Core
             else if (effect.Kind == OfficialEffectKind.Heal || effect.Composite?.UsesHeal == true)
             {
                 handler.RequiredClassAbility = ClassAbility.CombatHeal;
+                handler.HealAmount = effect.Kind == OfficialEffectKind.Heal ? effect.Amount
+                    : effect.Composite.Branches.SelectMany(b => b.Steps).First(s => s.Op == "Heal").Amount;
             }
             return handler;
         }

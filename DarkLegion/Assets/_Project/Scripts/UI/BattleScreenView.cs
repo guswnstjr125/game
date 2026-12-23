@@ -416,7 +416,7 @@ namespace DarkLegion.UI
             ShowModal("", CloseModal, "취소");
             _picking = true;
             _modalRoot.Find("Confirm").gameObject.SetActive(false);
-            var heading = Box(_modalRoot, Color.clear, 620, 40);
+            var heading = Box(_modalRoot, Color.clear, 860, headingText.Contains("\n") ? 84 : 44);
             heading.GetComponent<Image>().raycastTarget = false;
             Place(heading, 0f, 232f);
             Label(heading, headingText, 22);
@@ -453,6 +453,7 @@ namespace DarkLegion.UI
                     Refresh();
                 });
                 button.name = item.Name;
+                button.GetComponentInChildren<TMP_Text>().fontSize = 22;
                 var rect = (RectTransform)button.transform;
                 rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1f);
                 rect.sizeDelta = new Vector2(580f, 48f);
@@ -690,6 +691,8 @@ namespace DarkLegion.UI
         /// <summary>게임 안내가 가리킬 자리.</summary>
         internal RectTransform GuideTarget(string guideId)
         {
+            var card = GuideFlow.CardOf(guideId, _session.Capture());
+            if (card != null) return HandBox(_session.Capture(), card.InstanceId.ToString());
             switch (guideId)
             {
                 case "T01": return _handRow;
@@ -885,7 +888,7 @@ namespace DarkLegion.UI
             _modal = false;
             _picking = false;
             // 목록에서 고르던 카드는 목록을 닫으면 취소다. 아직 아무것도 쓰지 않았다.
-            if (_flow != null && (_flow.Step == CardInputStep.DiscardCard || _flow.Step == CardInputStep.Token)) ClearSelection();
+            if (_flow != null && OnList(_flow.Step)) ClearSelection();
             if (_modalBackdrop != null) _modalBackdrop.gameObject.SetActive(false);
         }
 
@@ -903,9 +906,9 @@ namespace DarkLegion.UI
 
         Button ActionButton(RectTransform parent, string text, Vector2 pos, Action action)
         {
-            var box = Box(parent, new Color(0.22f, 0.24f, 0.3f, 1f), 110, 40);
+            var box = Box(parent, new Color(0.22f, 0.24f, 0.3f, 1f), 120, 48);
             box.anchoredPosition = pos;
-            Label(box, text, 18);
+            Label(box, text, 21);
             var button = box.gameObject.AddComponent<Button>();
             button.targetGraphic = box.GetComponent<Image>();
             button.onClick.AddListener(() => Guarded(action)());

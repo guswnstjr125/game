@@ -64,6 +64,8 @@ namespace DarkLegion.UI
             UiKit.Clear(_zoomRow);
             _hovered = null;
             _autoAttack.gameObject.SetActive(Official && !_gate.AutoAttackRunning);
+            // 공식 전투의 희생은 카드의 선택 단계로만 일어난다 (DC-CRD-06).
+            _sacrifice.gameObject.SetActive(!Official);
             bool picking = Official && HasSelection && snap.Choice == BattleChoiceMode.None;
             _confirmPick.gameObject.SetActive(picking && _flow != null);
             _cancelPick.gameObject.SetActive(picking);
@@ -104,10 +106,15 @@ namespace DarkLegion.UI
                     case CardInputStep.Ally: return name + "아군을 고르세요." + more;
                     case CardInputStep.HandCard: return name + "손패에서 버릴 공통 스킬을 고르세요.";
                     case CardInputStep.DiscardCard: return name + "버린 더미에서 가져올 카드를 고르세요.";
+                    case CardInputStep.Revive: return name + "부활할 몬스터를 고르세요.";
+                    case CardInputStep.Sacrifice:
+                        int chosen = _flow.FreedSlots.Count;
+                        return name + "희생할 아군을 고르세요 (" + chosen + "/" + (_flow.SacrificeMin == _flow.SacrificeMax ? "" : "최대 ") + _flow.SacrificeMax + ")."
+                            + (_flow.Ready ? (chosen == 0 ? " 희생 없이" : FreedText() + " 이대로") + " 확정해도 됩니다." : "");
                     case CardInputStep.Token: return name + "소환할 몬스터를 고르세요.";
                 }
-                if (_flow.Type != CardInputType.Summon) return name + "확정하면 사용합니다.";
-                return name + "확정하면 " + (Array.FindIndex(snap.Allies, a => !a.Occupied) + 1) + "번 칸에 소환합니다.";
+                if (!Summons(_flow)) return name + "확정하면 사용합니다.";
+                return name + FreedText() + " 확정하면 " + ((int)_flow.LandingSlot + 1) + "번 칸에 소환합니다.";
             }
             if (_selectedAlly == null) return null;
             var ally = snap.Allies.FirstOrDefault(a => a.UnitId == _selectedAlly);
@@ -115,6 +122,11 @@ namespace DarkLegion.UI
             return NameOf(ally.DataId) + ": " + (ally.Readiness == AttackReadiness.Ready ? "공격할 적을 고르세요." : ally.Readiness == AttackReadiness.Waiting
                 ? "다음 라운드부터 공격합니다." : ally.Readiness == AttackReadiness.Blocked ? "상태 때문에 공격할 수 없습니다." : "이번 라운드 공격을 다 썼습니다.");
         }
+
+        static bool Summons(CardInputFlow flow) => flow.Type == CardInputType.Summon || flow.Type == CardInputType.OptionalSacrifice;
+
+        /// <summary>고른 희생으로 비워질 칸 번호. 희생이 없으면 빈 문장이다.</summary>
+        string FreedText() => _flow.FreedSlots.Count == 0 ? "" : " 비워질 칸 " + string.Join("·", _flow.FreedSlots.Select(s => (int)s + 1)) + ".";
 
         static string AutoShort(AutoAttackStop stop)
         {
@@ -202,14 +214,38 @@ namespace DarkLegion.UI
                 for (int i = 0; i < _flow.Picks.Count; i++)
                 {
                     var picked = Units(snap).FirstOrDefault(u => u.slot.UnitId == _flow.Picks[i].Key);
-                    if (picked.box != null) Mark(picked.box, "Picked", "선택 " + (i + 1), UiKit.Focused);
+                    if (picked.box == null) continue;
+                    // 만석에서 희생한 칸에 새 아군이 나오면 그 칸이 예약 칸이다 (RD08-S13).
+                    bool freed = picked.ally && _flow.FreedSlots.Contains(picked.slot.Position);
+                    Mark(picked.box, "Picked", freed ? _flow.LandingSlot == picked.slot.Position ? "희생 · 예약" : "희생" : "선택 " + (i + 1), UiKit.Focused);
                 }
+            DrawLanding(snap, _flow);
             if (_aim == null) return;
             var aimed = Units(snap).FirstOrDefault(u => u.slot.UnitId == _aim);
             var box = aimed.box != null ? aimed.box : HandBox(snap, _aim);
             if (box == null) return;
             UiKit.Frame(Over(box, "Aim", Color.clear), box.rect.width + 12f, box.rect.height + 12f, 4f, Color.white);
             if (_selectedAlly != null && aimed.box != null) ShowPreview(aimed.slot, aimed.box);
+            if (_flow != null && aimed.box != null) ShowHeal(aimed.slot, aimed.box);
+        }
+
+        /// <summary>새 아군이 나올 빈 칸 (예약 칸).</summary>
+        void DrawLanding(BattleScreenSnapshot snap, CardInputFlow flow)
+        {
+            if (flow?.LandingSlot == null) return;
+            int index = Array.FindIndex(snap.Allies, a => a.Position == flow.LandingSlot.Value && !a.Occupied);
+            if (index < 0) return;
+            var slot = (RectTransform)_allyRow.Find("Ally_" + (index + 1));
+            UiKit.Frame(Over(slot, "SummonSlot", Color.clear), slot.rect.width, slot.rect.height, 7f, Usable);
+            Mark(slot, "Reserved", "예약", Usable);
+        }
+
+        /// <summary>회복 카드로 고를 아군의 실제 회복량과 넘치는 양 (RV-20-08).</summary>
+        void ShowHeal(SlotView ally, RectTransform box)
+        {
+            var heal = _flow.HealOf(ally.UnitId);
+            if (heal == null || !_flow.Options().Any(o => o.Key == ally.UnitId && o.Valid)) return;
+            Bubble(box, "HealPreview", "회복 +" + heal.Value.actual + (heal.Value.overflow > 0 ? "\n초과 " + heal.Value.overflow : ""), Usable);
         }
 
         RectTransform HandBox(BattleScreenSnapshot snap, string key)
@@ -252,9 +288,10 @@ namespace DarkLegion.UI
         void Mark(RectTransform box, string name, string text, Color color, bool above = false)
         {
             Vector2 at = _aimRow.InverseTransformPoint(box.position);
-            var mark = UiKit.Box(_aimRow, name, UiKit.Back, at.x, at.y + (box.rect.height / 2f + 19f) * (above ? 1f : -1f), 96f, 34f);
+            float width = Mathf.Max(96f, text.Length * 21f + 12f);
+            var mark = UiKit.Box(_aimRow, name, UiKit.Back, at.x, at.y + (box.rect.height / 2f + 19f) * (above ? 1f : -1f), width, 34f);
             mark.GetComponent<Image>().raycastTarget = false;
-            UiKit.Text(mark, "Text", text, 21, 0f, 0f, 92f, 34f).color = color;
+            UiKit.Text(mark, "Text", text, 21, 0f, 0f, width - 4f, 34f).color = color;
         }
 
         /// <summary>공격할 아군을 고른 동안 적에 올리면 예상 결과를 보인다 (DC-UI-BTL-12).</summary>
@@ -263,11 +300,17 @@ namespace DarkLegion.UI
             UiKit.Clear(_previewRow);
             var preview = _session.PreviewAttack(ally ?? _selectedAlly, enemy.UnitId);
             if (preview == null || preview.Rejection != AttackRejection.None) return;
+            Bubble(box, "AttackPreview", PreviewText(preview), preview.AttackerDies ? Warn : UiKit.Focused);
+        }
+
+        void Bubble(RectTransform box, string name, string text, Color color)
+        {
+            UiKit.Clear(_previewRow);
             Vector2 at = _previewRow.InverseTransformPoint(box.position);
-            var bubble = UiKit.Box(_previewRow, "AttackPreview", UiKit.Card, at.x, at.y - box.rect.height / 2f - 40f, 196f, 76f);
+            var bubble = UiKit.Box(_previewRow, name, UiKit.Card, at.x, at.y - box.rect.height / 2f - 40f, 196f, 76f);
             bubble.GetComponent<Image>().raycastTarget = false;
-            UiKit.Frame(bubble, 196f, 76f, 3f, preview.AttackerDies ? Warn : UiKit.Focused);
-            UiKit.Text(bubble, "Text", PreviewText(preview), 24, 0f, 0f, 188f, 72f);
+            UiKit.Frame(bubble, 196f, 76f, 3f, color);
+            UiKit.Text(bubble, "Text", text, 24, 0f, 0f, 188f, 72f);
         }
 
         /// <summary>칸에 포인터가 드나들 때의 표시와 Alt 상세.</summary>
@@ -280,8 +323,9 @@ namespace DarkLegion.UI
             {
                 _hovered = detail;
                 if (!ally && _selectedAlly != null) ShowPreview(slot, box);
+                if (ally && _flow != null) ShowHeal(slot, box);
             };
-            hover.Hide = _ => Leave(detail, ally ? null : _previewRow);
+            hover.Hide = _ => Leave(detail, _previewRow);
         }
 
         void Leave(Action detail, RectTransform row)
@@ -319,9 +363,8 @@ namespace DarkLegion.UI
         {
             string text = Display.CardDescription(card.CardId);
             if (card.Type != CardType.Monster) return text;
-            var def = _session.Context.Cards.Get(card.CardId);
-            return "HP " + (card.Upgraded ? def.UpHp ?? def.Hp : def.Hp) + "  ATK " + (card.Upgraded ? def.UpAtk ?? def.Atk : def.Atk)
-                + (def.Def > 0 || def.UpDef > 0 ? "  DEF " + (card.Upgraded ? def.UpDef ?? def.Def : def.Def) : "") + "\n" + text;
+            var (hp, attack, defense) = MonsterFactory.StatsOf(_session.Context.Cards.Get(card.CardId), card.Upgraded);
+            return "HP " + hp + "  ATK " + attack + (defense > 0 ? "  DEF " + defense : "") + "\n" + text;
         }
 
         static string InputHint(CardInputType type)
@@ -335,6 +378,11 @@ namespace DarkLegion.UI
                 case CardInputType.HandCard: return "손패에서 선택";
                 case CardInputType.DiscardCard: return "버린 더미";
                 case CardInputType.Token: return "몬스터 선택";
+                case CardInputType.Revive: return "부활 대상";
+                case CardInputType.Sacrifice:
+                case CardInputType.SacrificeReserve: return "아군 희생";
+                case CardInputType.SacrificeEnemy: return "아군 희생, 적";
+                case CardInputType.OptionalSacrifice: return "소환 · 희생 가능";
                 case CardInputType.Summon: return "소환";
                 default: return "바로 사용";
             }
@@ -404,20 +452,28 @@ namespace DarkLegion.UI
             _flow = flow;
             _selectedCard = instanceId;
             _selectionState = flow.StepCount == 0 ? UiInputState.CardSelected : UiInputState.TargetSelecting;
-            if (flow.Step == CardInputStep.DiscardCard || flow.Step == CardInputStep.Token) OpenFlowPicker();
+            if (OnList(flow.Step)) OpenFlowPicker();
             return true;
         }
+
+        static bool OnList(CardInputStep step) => step == CardInputStep.DiscardCard || step == CardInputStep.Token || step == CardInputStep.Revive;
 
         /// <summary>버린 더미와 토큰은 화면에 놓여 있지 않으므로 목록에서 고른다.</summary>
         void OpenFlowPicker()
         {
             var flow = _flow;
-            string heading = NameOf(flow.Card.CardId) + (flow.Step == CardInputStep.Token ? ": 소환할 몬스터를 고르세요." : ": 버린 더미에서 가져올 카드를 고르세요.");
-            ShowPicker(heading, "CardChoices", flow.Options().Where(o => o.Valid).Select(o => new PickerItem("CardChoice_" + o.Key, NameOf(o.DataId),
+            string heading = NameOf(flow.Card.CardId) + (flow.Step == CardInputStep.Token ? ": 소환할 몬스터를 고르세요."
+                : flow.Step == CardInputStep.Revive ? ": 부활할 몬스터를 고르세요. (빈 칸 " + _session.Capture().Allies.Count(a => !a.Occupied) + ")\n"
+                    + ((int)flow.LandingSlot + 1) + "번 칸에 최대 HP로 새로 나옵니다. 이전 강화와 상태는 없습니다."
+                : ": 버린 더미에서 가져올 카드를 고르세요.");
+            ShowPicker(heading, "CardChoices", flow.Options().Where(o => o.Valid).Select(o => new PickerItem("CardChoice_" + o.Key, NameOf(o.DataId) + RevivalText(o),
                 () => flow.Pick(o.Key) && _session.TryPlay(flow))).ToArray());
             var first = _reviveScroll.GetComponentInChildren<Button>();
             if (first != null) UiKit.Focus(first);
         }
+
+        static string RevivalText(CardInputOption option) => option.Revival == null ? ""
+            : (option.Upgraded ? " 강화" : "") + " · HP " + option.Revival.Hp + " · ATK " + option.Revival.Attack + " · DEF " + option.Revival.Defense;
 
         void PickTarget(string key)
         {
@@ -436,7 +492,8 @@ namespace DarkLegion.UI
             }
             if (!Can(UiInputRequest.ConfirmSelection) || !_flow.Pick(key)) return;
             _aim = null;
-            if (_flow.Step == CardInputStep.Confirm) ConfirmCard();
+            // 선택 희생은 몇 마리를 골랐든 확정을 따로 받는다 (유형 15).
+            if (_flow.Step == CardInputStep.Confirm && _flow.Type != CardInputType.OptionalSacrifice) ConfirmCard();
             else Refresh();
         }
 
@@ -453,7 +510,7 @@ namespace DarkLegion.UI
         {
             if (_flow != null)
             {
-                if (_flow.Type == CardInputType.Summon && _flow.Step == CardInputStep.Confirm && !slot.Occupied) ConfirmCard();
+                if (Summons(_flow) && _flow.Ready && !slot.Occupied) ConfirmCard();
                 else if (slot.Occupied && _flow.StepCount > 0) PickTarget(slot.UnitId);
                 return;
             }
@@ -522,14 +579,8 @@ namespace DarkLegion.UI
             }
             var flow = _session.BeginCard(cardInstance);
             if (flow == null) return;
-            int free = Array.FindIndex(snap.Allies, a => !a.Occupied);
             if (flow.Type != CardInputType.Summon) DrawTargets(snap, flow, null);
-            else if (free >= 0)
-            {
-                var slot = (RectTransform)_allyRow.Find("Ally_" + (free + 1));
-                UiKit.Frame(Over(slot, "SummonSlot", Color.clear), slot.rect.width, slot.rect.height, 7f, UiKit.Focused);
-                Mark(slot, "Arrow", "▲", UiKit.Focused);
-            }
+            DrawLanding(snap, flow);
         }
 
         internal void DragEnded()
@@ -560,9 +611,9 @@ namespace DarkLegion.UI
                 if (!picked) DropSelection();
                 return;
             }
-            if (_flow.StepCount == 0) ConfirmCard();
+            if (_flow.StepCount == 0 || Summons(_flow) && allySlot && targetUnit == null && _flow.Ready) ConfirmCard();
             else if (targetUnit != null && _flow.Options().Any(o => o.Key == targetUnit && o.Valid)) PickTarget(targetUnit);
-            else if (_flow.Type == CardInputType.Summon && allySlot || _flow.Step == CardInputStep.HandCard) Refresh();
+            else if (Summons(_flow) && allySlot || _flow.Step == CardInputStep.HandCard) Refresh();
             else if (!picked) DropSelection();
         }
 
