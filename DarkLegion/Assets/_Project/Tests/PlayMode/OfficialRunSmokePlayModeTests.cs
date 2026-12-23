@@ -98,7 +98,7 @@ namespace DarkLegion.Tests.PlayMode
             var battle = Session.Battle;
             Assert.IsTrue(battle.Context.UsesOfficialCombat, "공식 전투 · " + Where());
             var refused = new HashSet<string>();
-            int round = 0;
+            int round = 0, checkedRound = 0;
             _autoUsed = false;
             while (Session.Battle == battle && battle.Context.Outcome == BattleOutcome.None)
             {
@@ -112,6 +112,7 @@ namespace DarkLegion.Tests.PlayMode
                 }
                 if (snap.Choice == BattleChoiceMode.Discard) { yield return Click("Card_" + (Array.FindIndex(snap.Hand, c => c.Selectable) + 1)); continue; }
                 if (snap.Choice == BattleChoiceMode.Replace) { yield return Click("Ally_" + (Array.FindIndex(snap.Allies, a => a.Selectable) + 1)); continue; }
+                if (snap.Turn != checkedRound) { checkedRound = snap.Turn; CheckNoRetiredRules(); }
                 if (_idle) { yield return Click("EndTurn"); continue; }
                 int card = Array.FindIndex(snap.Hand, c => c.Playable && !refused.Contains(c.InstanceId.ToString()));
                 if (card >= 0)
@@ -197,6 +198,7 @@ namespace DarkLegion.Tests.PlayMode
             Assert.IsNull(Session.Error, Where());
             foreach (var view in UnityEngine.Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
                 CollectionAssert.DoesNotContain(LegacyViews, view.GetType().Name, Where());
+            CheckNoRetiredRules();
             if (View.Screen != RunScreen.Battle) CheckTexts();
             switch (View.Screen)
             {
@@ -245,8 +247,26 @@ namespace DarkLegion.Tests.PlayMode
             }
         }
 
+        static string Print(RunMetaProgressDTO m) => string.Join("|", typeof(RunMetaProgressDTO).GetFields().OrderBy(f => f.Name, StringComparer.Ordinal)
+            .Select(f => f.Name + "=" + (f.GetValue(m) is System.Collections.IEnumerable list && !(f.GetValue(m) is string) ? string.Join(",", list.Cast<object>()) : f.GetValue(m))));
+        static readonly string Untouched = Print(new RunMetaProgressDTO());
+        int _ruleChecks;
+
+        /// <summary>폐기된 규칙(융합 충전, 무료 융합, 옛 메타 누적)이 런과 전투에 한 번도 쌓이지 않았다. 모든 화면 단계와 결과 직전에 본다.</summary>
+        void CheckNoRetiredRules()
+        {
+            var held = (OfficialRunCheckpointSession)typeof(RunScreenSession).GetField("_run", Hidden).GetValue(Session);
+            if (held?.Run == null) return;
+            _ruleChecks++;
+            Assert.NotNull(held.Run.OfficialCatalog, "공식 카탈로그 런 · " + Where());
+            Assert.AreEqual((0, false, Untouched), (held.Run.FusionCharge, held.Run.FreeFusionPending, Print(held.Run.MetaProgress)), "폐기된 규칙 · " + Where());
+            var player = Session.Battle?.Context.Player;
+            if (player != null) Assert.AreEqual((0, false), (player.FusionCharge, player.FreeFusionAvailable), "폐기된 규칙 · " + Where());
+        }
+
         IEnumerator Begin(string classId)
         {
+            _ruleChecks = 0;
             _nodes.Clear();
             _inputs.Clear();
             _battles = 0;
@@ -272,7 +292,7 @@ namespace DarkLegion.Tests.PlayMode
                 yield return Click("ContinueRun");
                 Assert.AreEqual(before, (View.Run.Floor, View.Run.Node, View.Run.Hp, View.Run.Gold, View.Run.Deck.Count));
             }
-            Debug.Log("[W08] " + (View.Receipt == null ? "" : View.Receipt.Snapshot.ClassId + " " + View.Receipt.Snapshot.Outcome + " ") + View.Screen + " 노드 " + _nodes.Count + " 전투 " + _battles + " 입력 " + string.Join(", ", _inputs.Select(p => p.Key + " " + p.Value)) + "\n[W08] " + string.Join(" / ", _nodes));
+            Debug.Log("[W08] " + (View.Receipt == null ? "" : View.Receipt.Snapshot.ClassId + " " + View.Receipt.Snapshot.Outcome + " ") + View.Screen + " 노드 " + _nodes.Count + " 전투 " + _battles + " 폐기 규칙 확인 " + _ruleChecks + " 입력 " + string.Join(", ", _inputs.Select(p => p.Key + " " + p.Value)) + "\n[W08] " + string.Join(" / ", _nodes));
             Assert.AreEqual(RunScreen.Result, View.Screen, Where());
             CheckTexts();
         }
