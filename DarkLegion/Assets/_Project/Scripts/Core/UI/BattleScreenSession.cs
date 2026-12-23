@@ -301,11 +301,15 @@ namespace DarkLegion.Core
 
         public BattleContext Context { get; }
         public RunState Run => _run;
+        /// <summary>이 전투의 기록 (PNL-02). 공식 전투가 아니면 null. 저장하지 않고 전투와 함께 사라진다.</summary>
+        public BattleLog Log { get; }
 
         BattleScreenSession(RunState run, BattleContext context)
         {
             _run = run;
             Context = context;
+            // 레거시 전투에는 기록 화면이 없다. 이미 연결된 수신부가 있으면 이어서 넘긴다.
+            if (context.UsesOfficialCombat) context.EventSink = Log = new BattleLog(context, context.EventSink);
             _guide = context.IsTutorial ? Guide.Shard : Guide.Off;
             _readModel = new UiReadModelChannel<BattleScreenSnapshot>("Battle#" + System.Threading.Interlocked.Increment(ref _serial), Capture);
         }
@@ -686,7 +690,10 @@ namespace DarkLegion.Core
         public AutoAttackStep StepAutoAttack(string previousAllyId)
         {
             var step = NextAutoAttack(previousAllyId);
-            return step.Stop != AutoAttackStop.None || Attack(step.Attacker, step.Target) ? step : new AutoAttackStep(AutoAttackStop.Busy);
+            if (step.Stop != AutoAttackStop.None) return step;
+            if (Log != null) Log.Automatic = true;
+            try { return Attack(step.Attacker, step.Target) ? step : new AutoAttackStep(AutoAttackStop.Busy); }
+            finally { if (Log != null) Log.Automatic = false; }
         }
 
         /// <summary>공통 희생 Crystal은 없다 (RD08-D06). 기존 화면 호환을 위해 항상 0.</summary>

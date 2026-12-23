@@ -45,6 +45,9 @@ namespace DarkLegion.Core
         public static readonly UiArea AutoAttack = new UiArea(1440, 700, 216, 64);
         public static readonly UiArea EndTurn = new UiArea(1680, 700, 216, 64);
 
+        /// <summary>전투 기록 띠 (PNL-02). 열려 있어도 누르는 자리를 가리지 않는다. 공식 전투에서 비는 연출 도구 자리만 겹친다.</summary>
+        public static readonly UiArea Log = new UiArea(396, 690, 1032, 130);
+
         public static UiArea Ally(int index) => new UiArea(240 + 176 * Slot(index, BattleField.AllySlotCount), 240, 168, 300);
         public static UiArea Enemy(int index) => new UiArea(984 + 176 * Slot(index, BattleField.EnemySlotCount), 240, 168, 300);
         public static UiArea Intent(int index) => new UiArea(984 + 176 * Slot(index, BattleField.EnemySlotCount), 184, 168, 52);

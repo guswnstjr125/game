@@ -55,6 +55,13 @@ namespace DarkLegion.Core
         public string OfficialText(string key, params (string name, object value)[] runtime) =>
             _officialTexts.Get(key, _arguments.Of(key).Concat(runtime).ToArray());
 
+        /// <summary>전투 기록 한 줄의 문장 (PNL-02). 문구가 없는 사건은 <c>[MISSING:키]</c>로 보인다.</summary>
+        public string LogText(BattleLogLine line)
+        {
+            var args = line.Args.Select(a => (a.Name, (object)(a.TextKey != null ? OfficialText(a.TextKey) : a.DefinitionId != null ? NameOf(a.DefinitionId) : a.Text))).ToArray();
+            return (line.Automatic ? OfficialText("log.auto_attack") + " · " : "") + OfficialText(line.Key, args);
+        }
+
         /// <summary>
         /// 공식 콘텐츠는 공식 문구만 쓴다. 문구가 없으면 기존 설명으로 돌리지 않고 [MISSING:키]로 보인다.
         /// 공식 여부는 카탈로그에 있는지로 정한다. 저주 CUR_001~005처럼 양쪽에 있는 ID도 공식이다.

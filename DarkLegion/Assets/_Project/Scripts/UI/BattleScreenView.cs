@@ -132,7 +132,7 @@ namespace DarkLegion.UI
                 _session.Pause();
                 return;
             }
-            CloseInspect();
+            HideInspect();
             _session.Resume();
             Refresh();
         }
@@ -156,7 +156,8 @@ namespace DarkLegion.UI
 
         void OnDisable()
         {
-            CloseInspect();
+            HideInspect();
+            CloseLog();
             _binding.Unbind();
             if (_canvasGo != null) _canvasGo.SetActive(false);
         }
@@ -199,6 +200,7 @@ namespace DarkLegion.UI
         void Update()
         {
             ShowLockState();
+            UpdateLog(Keyboard.current);
             if (_session != null && Blocked() && Keyboard.current?.dKey.wasPressedThisFrame == true
                 && InspectOpen() && Can(UiInputRequest.KeyPiles)) ShowPile("덱", _session.Capture().DrawPile);
             if (Blocked()) return;
@@ -227,6 +229,7 @@ namespace DarkLegion.UI
                 if (CloseInspect() || !Can(UiInputRequest.KeyEscape)) return;
                 if (_modal) CloseModal();
                 else if (HasSelection) ClearSelection();
+                else if (CloseLog()) return;
                 else if (_session.Context.Outcome == BattleOutcome.None)
                 {
                     OpenPause?.Invoke();
@@ -781,8 +784,10 @@ namespace DarkLegion.UI
             _inspectGo.SetActive(true);
         }
 
-        /// <summary>열려 있던 별도 조회 창을 닫았으면 true.</summary>
-        internal bool CloseInspect()
+        /// <summary>메뉴보다 앞에 뜬 조회 창이나 전투 기록을 닫았으면 true.</summary>
+        internal bool CloseInspect() => HideInspect() || _session != null && _session.Paused && CloseLog();
+
+        bool HideInspect()
         {
             if (_inspectGo == null || !_inspectGo.activeSelf) return false;
             _inspectGo.SetActive(false);

@@ -594,6 +594,7 @@ namespace DarkLegion.UI
 
             var top = Spot(_board, "TopBar", BattleLayout.TopBar, UiKit.Panel);
             _top = UiKit.Text(top, "Top", "", 26, -340f, 0f, 1200f, 48f, TextAlignmentOptions.MidlineLeft);
+            Pile(top, "기록", 456f, ToggleLog);
             Pile(top, "덱", 560f, () => ShowPile("덱", _session.Capture().DrawPile));
             Pile(top, "버림", 664f, () => ShowPile("버린 더미", _session.Capture().DiscardPile));
             Pile(top, "소멸", 768f, () => ShowPile("소멸 더미", _session.Capture().ExhaustPile));

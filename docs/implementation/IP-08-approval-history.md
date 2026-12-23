@@ -114,3 +114,5 @@ IP-DOCS-05에서 develop 대상 PR과 검증 결과를 검토한다. 공식 기�
 **MS-07 IMP-054A RC-UI17·RC-UI18 검증 계약 (RESUME-01 D3, 2026-12-23).** 등록 자료가 [IMP-054A #240](https://github.com/guswnstjr125/game/issues/240)에 배정한 번호다. 번호별 역사 원문은 없다(`original_contract: null`). 단계 통합은 `IMP-059A`(#247), 최종 Unity 통합은 `IMP-067`(#260)이다.
 
 **MS-07 IMP-054B RC-UI19·RC-UI20 검증 계약 (RESUME-01 D3, 2026-12-23).** 등록 자료가 [IMP-054B #241](https://github.com/guswnstjr125/game/issues/241)에 배정한 번호다. 번호별 역사 원문은 없다(`original_contract: null`). 단계 통합은 `IMP-059A`(#247), 최종 Unity 통합은 `IMP-067`(#260)이다.
+
+**MS-07 IMP-080 RC-UI32 검증 계약 (RESUME-01 D3, 2026-12-23).** 등록 자료가 [IMP-080 #249](https://github.com/guswnstjr125/game/issues/249)에 배정한 번호다. 번호별 역사 원문은 없다(`original_contract: null`). 범위는 MS-07분인 전투 기록이다. 단계 통합은 `IMP-059A`(#247), 최종 Unity 통합은 `IMP-067`(#260)이다.
