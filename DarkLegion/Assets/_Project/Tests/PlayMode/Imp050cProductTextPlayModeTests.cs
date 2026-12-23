@@ -144,7 +144,47 @@ namespace DarkLegion.Tests.PlayMode
             yield return Press(b => b.name == "MetaBack", "메타 성장 닫기");
             yield return Press(b => b.name == "NewGameFive", "5층 모드");
             foreach (var pair in official) StringAssert.StartsWith(pair.Value + "\n", LabelIn("Class_" + pair.Key));
+            AssertClassCardsHideCodes();
             AssertProductLabels("클래스 선택");
+        }
+
+        /// <summary>클래스 카드는 이름만 보이고 내부 코드는 보이지 않는다. 선택과 저장은 내부 코드로 한다 (EXEC-05 F11).</summary>
+        [UnityTest]
+        public IEnumerator ClassSelect_HidesClassCodes_KeepsLocks_AndStartsRunWithInternalClassId()
+        {
+            var store = new SaveFileStore(_saveDirectory);
+            var meta = store.LoadMeta();
+            meta.UnlockedClasses.AddRange(new[] { "ELE", "NEU" });
+            Assert.IsTrue(store.SaveMeta(meta));
+            yield return Press(b => b.name == "NewGameFive", "5층 모드");
+            AssertClassCardsHideCodes();
+
+            foreach (string id in new[] { "BEA", "HOL", "NEU" })
+            {
+                var locked = GameObject.Find("Class_" + id);
+                Assert.IsFalse(locked.GetComponent<Button>().interactable, id);
+                ExecuteEvents.Execute(locked, new PointerEventData(EventSystem.current), ExecuteEvents.pointerClickHandler);
+                yield return null;
+                Assert.NotNull(GameObject.Find("ClassSelect"), id + " 잠금");
+                Assert.IsNull(store.LoadRun(), id + " 잠금");
+            }
+
+            yield return Press(b => b.name == "Class_ELE", "원소술사");
+            Assert.IsNull(GameObject.Find("ClassSelect"));
+            Assert.AreEqual("ELE", Field<RunMapSession>(_view, "_map").Run.StartClass);
+            Assert.AreEqual("ELE", store.LoadRun().StartClass);
+        }
+
+        static void AssertClassCardsHideCodes()
+        {
+            var names = new Dictionary<string, string>
+                { ["NEC"] = "사령술사", ["ELE"] = "원소술사", ["BEA"] = "야수", ["HOL"] = "성자", ["NEU"] = "무속성" };
+            foreach (var pair in names)
+            {
+                string label = LabelIn("Class_" + pair.Key);
+                Assert.AreEqual(pair.Value, label.Split('\n')[0]);
+                foreach (string code in names.Keys) StringAssert.DoesNotContain(code, label);
+            }
         }
 
         static string LabelIn(string name)

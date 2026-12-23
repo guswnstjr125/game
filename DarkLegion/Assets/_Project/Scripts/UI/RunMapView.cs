@@ -506,7 +506,7 @@ namespace DarkLegion.UI
             for (int i = 0; i < rows.Count; i++)
             {
                 var row = rows[i];
-                string body = _display.ClassName(row.ClassId, row.Name) + "\n" + row.ClassId + "\n" + (row.Selectable
+                string body = _display.ClassName(row.ClassId, row.Name) + "\n" + (row.Selectable
                     ? "HP " + row.Hp + "  골드 " + row.Gold + "\n유물 " + NameOf(row.RelicId) + "\n시작 덱 " + row.DeckCount + "장"
                     : row.UnlockText);
                 var box = Box(_classButtons, row.Selectable ? new Color(0.22f, 0.24f, 0.3f, 1f) : new Color(0.12f, 0.12f, 0.15f, 1f), 340f, 330f);
