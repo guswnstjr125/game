@@ -165,7 +165,10 @@ namespace DarkLegion.Core
         /// <summary>전투 한정 보스 전용 디버프 적용 (`RD-10` §8): DetailCode = "정의ID:행동ID".</summary>
         BossDebuffApplied = 47,
         /// <summary>전투 한정 보스 전용 디버프 만료 (`RD-10` §8): DetailCode = 정의ID.</summary>
-        BossDebuffExpired = 48
+        BossDebuffExpired = 48,
+        /// <summary>적 하수인 소환 행동의 결과 (`RD-04` §10, RV-04-02): Actor = 소환한 적, DeltaValue = 요청 수, AfterValue = 실제 수,
+        /// DetailCode = "정의ID:버린 수", ResolutionReason = 버린 사유 (빈 칸 부족이면 NoEmptySlot, 버리지 않았으면 null).</summary>
+        EnemySummonResolved = 49
     }
 
     /// <summary>사건 원천 표시 (`RD-01` §4.3).</summary>
@@ -277,6 +280,8 @@ namespace DarkLegion.Core
         public string IntentId { get; }
         /// <summary>T6-27 공통 계약 필드: 적 행동 변경·차단·대상 없음 사유 추적 코드 (`IMP-016A/B`에서 발행).</summary>
         public string ResolutionReason { get; }
+        /// <summary>충원 사건에서 배치 뒤 남은 대기 적 수 (`RD04-Q05`, RV-01-01). 종류와 순서는 담지 않는다. 다른 사건은 null.</summary>
+        public int? RemainingReserve { get; }
 
         internal BattleEventRecord(
             BattleSessionId sessionId,
@@ -294,7 +299,8 @@ namespace DarkLegion.Core
             int? afterValue,
             string detailCode,
             string intentId,
-            string resolutionReason)
+            string resolutionReason,
+            int? remainingReserve = null)
         {
             SessionId = sessionId;
             JuId = juId;
@@ -312,6 +318,7 @@ namespace DarkLegion.Core
             DetailCode = detailCode ?? string.Empty;
             IntentId = intentId;
             ResolutionReason = resolutionReason;
+            RemainingReserve = remainingReserve;
         }
 
         public bool Equals(BattleEventRecord other)
@@ -330,6 +337,7 @@ namespace DarkLegion.Core
                 && CardInstanceId == other.CardInstanceId
                 && DeltaValue == other.DeltaValue
                 && AfterValue == other.AfterValue
+                && RemainingReserve == other.RemainingReserve
                 && string.Equals(DetailCode, other.DetailCode, StringComparison.Ordinal)
                 && string.Equals(IntentId, other.IntentId, StringComparison.Ordinal)
                 && string.Equals(ResolutionReason, other.ResolutionReason, StringComparison.Ordinal);
@@ -354,6 +362,7 @@ namespace DarkLegion.Core
                 hash = (hash * 397) ^ CardInstanceId.GetHashCode();
                 hash = (hash * 397) ^ DeltaValue.GetHashCode();
                 hash = (hash * 397) ^ AfterValue.GetHashCode();
+                hash = (hash * 397) ^ RemainingReserve.GetHashCode();
                 hash = (hash * 397) ^ StringComparer.Ordinal.GetHashCode(DetailCode);
                 hash = (hash * 397) ^ (IntentId != null ? StringComparer.Ordinal.GetHashCode(IntentId) : 0);
                 hash = (hash * 397) ^ (ResolutionReason != null ? StringComparer.Ordinal.GetHashCode(ResolutionReason) : 0);

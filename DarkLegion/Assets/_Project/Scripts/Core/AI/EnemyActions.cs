@@ -487,6 +487,11 @@ namespace DarkLegion.Core
             return (chosen, chosen != null, reason);
         }
 
+        /// <summary>지금 예고 대상이 처형 조건을 채우고 있는지. 조회 전용이다 (RD-20 §9.2).</summary>
+        internal static bool WouldExecute(BattleContext ctx, BattleContext.IntentEntry entry) =>
+            entry.Def?.ActionType == "Execution" && entry.Intent.TargetId.HasValue
+            && CanExecuteMonster(ctx.Allies.FirstOrDefault(a => entry.Intent.TargetId.Equals(a.EntityId)), entry.Def);
+
         private static bool CanExecuteMonster(RuntimeUnit target, EnemyActionDef action) =>
             target is RuntimeMonster && target.CurrentHP > 0
             && (long)target.CurrentHP * action.ExecuteThresholdDenominator <= (long)target.MaxHP.FinalValue * action.ExecuteThresholdNumerator;

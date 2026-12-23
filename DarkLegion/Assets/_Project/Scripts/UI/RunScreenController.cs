@@ -248,6 +248,7 @@ namespace DarkLegion.UI
             UiKit.Focus(null);
             var view = new GameObject("BattleScreen").AddComponent<BattleScreenView>();
             view.Display = _display;
+            view.Tip = Tip;
             view.Attach(battle, _data, null);
             view.OnBattleFinished = () => _battleFinished = true;
             view.OpenPause = OpenPause;

@@ -126,7 +126,8 @@ namespace DarkLegion.Core
             int? afterValue = null,
             string detailCode = null,
             string intentId = null,
-            string resolutionReason = null)
+            string resolutionReason = null,
+            int? remainingReserve = null)
         {
             if (IsDeliveringToSink) throw new InvalidOperationException("cannot record events during read-only event sink delivery");
             if (!HasActiveJu) throw new InvalidOperationException("no active judgment unit");
@@ -150,7 +151,7 @@ namespace DarkLegion.Core
 
             return RecordInternal(
                 stage, kind, source, causeSequence, actorEntityId, targetEntityId,
-                cardInstanceId, deltaValue, afterValue, detailCode, intentId, resolutionReason);
+                cardInstanceId, deltaValue, afterValue, detailCode, intentId, resolutionReason, remainingReserve);
         }
 
         /// <summary>
@@ -365,7 +366,8 @@ namespace DarkLegion.Core
             int? afterValue,
             string detailCode,
             string intentId,
-            string resolutionReason)
+            string resolutionReason,
+            int? remainingReserve = null)
         {
             int seq = checked(NextEventSequence++);
             int rootSeq;
@@ -401,7 +403,8 @@ namespace DarkLegion.Core
                 afterValue: afterValue,
                 detailCode: detailCode,
                 intentId: intentId,
-                resolutionReason: resolutionReason);
+                resolutionReason: resolutionReason,
+                remainingReserve: remainingReserve);
 
             _recordedSequences.Add(seq);
             _activeJuEventRoots[seq] = rootSeq;

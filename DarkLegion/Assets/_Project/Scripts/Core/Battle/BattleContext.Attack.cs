@@ -48,6 +48,9 @@ namespace DarkLegion.Core
             return new AttackResult(AttackRejection.None, events);
         }
 
+        /// <summary>도발 중인 적이 있어 다른 적을 직접 공격할 수 없는지 (`RD05-K01` 7).</summary>
+        internal bool HasTauntingEnemy => Enemies.Any(IsValidTaunt);
+
         /// <summary>상태를 바꾸지 않고 개별 공격 가능 여부를 판정한다 (`RD05-K01`).</summary>
         public AttackRejection CheckAttack(RuntimeMonster attacker, RuntimeEnemy target)
         {

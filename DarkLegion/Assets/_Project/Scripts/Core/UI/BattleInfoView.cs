@@ -1,0 +1,152 @@
+using System.Collections.Generic;
+using System.Linq;
+
+namespace DarkLegion.Core
+{
+    /// <summary>예고의 종류. 화면이 아이콘과 이름을 고르는 데 쓴다 (RD-20 §9.1).</summary>
+    public enum IntentAction
+    {
+        /// <summary>예고가 없다 (실행이 끝났거나 예고 전).</summary>
+        None,
+        /// <summary>등장한 라운드라 행동하지 않는다 (RV-20-06).</summary>
+        Waiting,
+        Attack,
+        /// <summary>처형 공격. 조건이 맞지 않으면 일반 공격이 된다.</summary>
+        Execution,
+        Area,
+        Summon,
+        Curse,
+        Status,
+        Buff,
+        Special,
+        /// <summary>예고를 정할 때부터 행동 불가.</summary>
+        Disabled
+    }
+
+    /// <summary>적 하나의 이번 라운드 예고 (DC-UI-BTL-06). Core 조회 값을 옮기기만 하며 화면은 추측해 채우지 않는다.</summary>
+    public sealed class IntentView
+    {
+        public IntentAction Action;
+        /// <summary>단일 대상의 전장 개체. 플레이어면 <see cref="TargetsPlayer"/>만 참이다.</summary>
+        public string TargetUnitId;
+        public string TargetDataId;
+        public bool TargetsPlayer;
+        /// <summary>광역의 지금 예상 대상.</summary>
+        public string[] AreaUnitIds = new string[0];
+        /// <summary>현재 상태 기준 한 번의 예상 피해. 실제 피해는 실행 직전에 정해진다 (P2).</summary>
+        public int Damage;
+        public int Repeat = 1;
+        /// <summary>플레이어가 이 예고 전체로 받을 예상 피해.</summary>
+        public int PlayerDamage;
+        public int SummonRequest;
+        public string StatusId;
+        public int StatusAmount;
+        /// <summary>실행 직전에 대상이나 수치가 바뀔 수 있다.</summary>
+        public bool CanChange;
+        /// <summary>예고한 대상이 더는 유효하지 않아 실행 때 다시 고른다.</summary>
+        public bool WillRetarget;
+        public bool Blocked;
+        /// <summary>지금 대상이 처형 조건을 채우고 있다. 처형을 확정하지 않는다 (RD-20 §9.2).</summary>
+        public bool ExecuteRisk;
+
+        internal static IntentView Of(BattleContext battle, RuntimeEnemy enemy)
+        {
+            var view = new IntentView();
+            var entries = battle.IntentEntries.Where(e => e.Enemy == enemy).ToList();
+            if (entries.Count == 0)
+            {
+                view.Action = enemy.SpawnRound >= battle.Turn && !battle.IsBattleEnded ? IntentAction.Waiting : IntentAction.None;
+                return view;
+            }
+            var left = entries.Where(e => e.Status == IntentExecutionStatus.Pending).ToList();
+            if (entries[0].Intent.State == IntentState.Disabled)
+            {
+                view.Action = IntentAction.Disabled;
+                return view;
+            }
+            if (left.Count == 0) return view;
+            var first = left[0];
+            view.Action = ActionOf(first);
+            view.Repeat = left.Count;
+            view.SummonRequest = first.Intent.SummonCount;
+            var status = left.Select(e => e.Intent).FirstOrDefault(i => i.StatusKind.HasValue);
+            if (status != null)
+            {
+                view.StatusId = StatusView.OfficialIdOf(status.StatusKind.Value);
+                view.StatusAmount = status.StatusStacks;
+            }
+            var target = first.Intent.TargetId;
+            if (target.HasValue)
+            {
+                var unit = battle.Allies.FirstOrDefault(a => target.Equals(a.EntityId));
+                view.TargetsPlayer = target.Equals(battle.Player?.EntityId);
+                view.TargetUnitId = unit?.UnitId;
+                view.TargetDataId = unit?.DataId;
+            }
+            foreach (var entry in left)
+            {
+                var preview = battle.PreviewIntent(entry.Intent.IntentId);
+                view.Blocked |= preview.WillBeBlocked;
+                if (entry == first)
+                {
+                    view.Damage = preview.ExpectedHits.Count == 0 ? 0 : preview.ExpectedHits.Max(h => h.Damage);
+                    view.WillRetarget = target.HasValue && !preview.TargetStillValid;
+                    view.CanChange = target.HasValue || preview.ExpectedHits.Count > 0 || view.Action == IntentAction.Summon;
+                    view.AreaUnitIds = preview.AreaTargets.Select(id => battle.Allies.FirstOrDefault(a => id.Equals(a.EntityId))?.UnitId).Where(id => id != null).ToArray();
+                    if (view.Action == IntentAction.Area) view.TargetsPlayer = preview.AreaTargets.Any(id => id.Equals(battle.Player?.EntityId));
+                    view.ExecuteRisk = !preview.WillBeBlocked && preview.TargetStillValid && EnemyAi.WouldExecute(battle, first);
+                }
+                if (!preview.WillBeBlocked)
+                    view.PlayerDamage += preview.ExpectedHits.Where(h => h.TargetId.Equals(battle.Player?.EntityId)).Sum(h => h.Damage);
+            }
+            return view;
+        }
+
+        static IntentAction ActionOf(BattleContext.IntentEntry entry)
+        {
+            if (entry.Def?.ActionType == "Execution") return IntentAction.Execution;
+            if (entry.Def?.ActionType == "AddCurseCard") return IntentAction.Curse;
+            switch (entry.Intent.Category)
+            {
+                case IntentCategory.DirectAttack: return IntentAction.Attack;
+                case IntentCategory.MonsterArea:
+                case IntentCategory.FullArea: return IntentAction.Area;
+                case IntentCategory.Summon: return IntentAction.Summon;
+                case IntentCategory.StatusApply: return IntentAction.Status;
+                case IntentCategory.Buff: return IntentAction.Buff;
+                case IntentCategory.Disabled: return IntentAction.Disabled;
+                default: return IntentAction.Special;
+            }
+        }
+    }
+
+    /// <summary>보스 본체 전용 표시 값 (DC-UI-BTL-03).</summary>
+    public sealed class BossInfoView
+    {
+        public int Step;
+        public int Phase;
+        public int PhaseCount;
+        /// <summary>이 HP 이하가 되면 다음 페이즈다. 한 페이즈뿐이면 0.</summary>
+        public int PhaseHp;
+        public int AreasLeft;
+        /// <summary>이번 페이즈의 전체 광역 한도. 광역이 없는 보스는 0.</summary>
+        public int AreaLimit;
+        public int SummonsLeft;
+        public int SummonLimit;
+        /// <summary>도발하는 하수인이 있어 본체를 직접 공격할 수 없다. 스킬은 쓸 수 있다.</summary>
+        public bool DirectAttackBlocked;
+    }
+
+    /// <summary>아군 몬스터가 이번 라운드에 공격할 수 있는지 (RD-20 §6.2).</summary>
+    public enum AttackReadiness
+    {
+        /// <summary>남은 공격이 있다.</summary>
+        Ready,
+        /// <summary>소환·부활·융합 배치 라운드라 다음 라운드부터 공격한다.</summary>
+        Waiting,
+        /// <summary>공격 횟수를 다 썼다.</summary>
+        Done,
+        /// <summary>속박이나 기절로 직접 공격할 수 없다. 반격은 한다.</summary>
+        Blocked
+    }
+}

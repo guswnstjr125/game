@@ -1855,7 +1855,7 @@ namespace DarkLegion.Core
             int? reinforceSeq = null;
             if (Events.HasActiveJu)
             {
-                // RD04-R01: 충원의 원인은 그 칸을 비운 칸 해제 사건(D). RD04-Q05: 대기열 남은 수(Q)는 사건에 담지 않는다.
+                // RD04-R01: 충원의 원인은 그 칸을 비운 칸 해제 사건(D). RD04-Q05: 배치 뒤 남은 수만 담고 대기 적의 종류와 순서는 담지 않는다.
                 int? cause = (releaseCause.HasValue && Events.ContainsEventInActiveJu(releaseCause.Value))
                     ? releaseCause
                     : Events.CurrentCauseSequence;
@@ -1866,7 +1866,8 @@ namespace DarkLegion.Core
                     causeSequence: cause,
                     targetEntityId: enemy.EntityId,
                     afterValue: Turn,
-                    detailCode: $"Reinforce:{slot}:{enemy.DataId}");
+                    detailCode: $"Reinforce:{slot}:{enemy.DataId}",
+                    remainingReserve: _enemyReserveQueue.Count);
                 reinforceSeq = ev.Sequence;
                 Events.PushCause(ev.Sequence);
             }
