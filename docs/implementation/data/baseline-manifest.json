@@ -81,7 +81,7 @@
     "external-dependencies.json": "b1bd9458f368961c24c10e6739431a58d7d8ca8dd09e5bc7b627540813a72989",
     "rp-traceability.json": "0234f9dc599a6c9c1b72c9cd990c0c1ab9d11a4188ab046088202474a400d0f2",
     "historical-test-mapping.json": "38a58ee099ff0864010491190059942a844ae948858b18019f068565894a0c92",
-    "rc-mapping.json": "c4942a6dfb96996ba9e2ab5cb33114608a6e949c0ea56ae815829b25e80f9988",
+    "rc-mapping.json": "9cdf3bf9987db79374b0fc037a8751b5bcef03d0567a958f778eab5d6ba4b210",
     "duplicate-responsibility.json": "d3c8fe93aeaf8d0953cf2dba7bbb97f270df6c4946d94fdfec601eeb19b9834a",
     "operating-rules.json": "8c065d6ca03b0ca27f3f5f1b7c6f3f2dc6acbe80a858ffbffcd67e31d435ee0d",
     "pending-ready-checks.json": "b78ee1a4b324174753178c2f838a9d922f0149038ce47dfc17f9262ebede1cb2",
@@ -324,6 +324,8 @@
     "RC-UI05",
     "RC-UI06",
     "RC-UI07",
+    "RC-UI08",
+    "RC-UI09",
     "RC-UI27",
     "RC-UI28"
   ],

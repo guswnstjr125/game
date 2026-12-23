@@ -13,6 +13,8 @@ namespace DarkLegion.UI
         internal static readonly Color Panel = new Color(0.10f, 0.11f, 0.15f, 1f);
         internal static readonly Color Card = new Color(0.16f, 0.18f, 0.24f, 1f);
         internal static readonly Color Control = new Color(0.22f, 0.26f, 0.36f, 1f);
+        internal static readonly Color Hover = new Color(0.27f, 0.32f, 0.44f, 1f);
+        internal static readonly Color Focused = new Color(1f, 0.80f, 0.30f, 1f);
         internal static readonly Color Accent = new Color(0.30f, 0.44f, 0.62f, 1f);
 
         internal static RectTransform Canvas(Transform parent, string name, int order)
@@ -46,8 +48,22 @@ namespace DarkLegion.UI
             rt.SetParent(parent, false);
             rt.sizeDelta = new Vector2(width, height);
             rt.anchoredPosition = new Vector2(x, y);
-            rt.GetComponent<Image>().color = color;
+            rt.GetComponent<Image>().color = UiPalette.Map(color);
             return rt;
+        }
+
+        /// <summary>안쪽 테두리 네 변. 색만으로 선택을 알리지 않는다 (§7.7).</summary>
+        internal static void Frame(Transform parent, float width, float height, float thickness, Color color)
+        {
+            void Side(float x, float y, float w, float h)
+            {
+                var side = Box(parent, "Frame", color, x, y, w, h);
+                side.GetComponent<Image>().raycastTarget = false;
+            }
+            Side(0f, height / 2f - thickness / 2f, width, thickness);
+            Side(0f, -height / 2f + thickness / 2f, width, thickness);
+            Side(-width / 2f + thickness / 2f, 0f, thickness, height);
+            Side(width / 2f - thickness / 2f, 0f, thickness, height);
         }
 
         internal static TMP_Text Text(Transform parent, string name, string text, int size, float x, float y, float width, float height,
@@ -63,17 +79,19 @@ namespace DarkLegion.UI
             return label;
         }
 
-        internal static Button Button(Transform parent, string name, string text, float x, float y, float width, float height, Action onClick, int size = 26)
+        internal static Button Button(Transform parent, string name, string text, float x, float y, float width, float height, Action onClick, int size = 26, Action onSubmit = null)
         {
             var box = Box(parent, name, Color.white, x, y, width, height);
             UiProductText.Label(box, text, size, 8f, 4f);
-            var button = box.gameObject.AddComponent<Button>();
+            var button = box.gameObject.AddComponent<SubmitButton>();
+            button.Submitted = onSubmit;
             button.targetGraphic = box.GetComponent<Image>();
             var colors = button.colors;
-            colors.normalColor = Control;
-            colors.highlightedColor = Accent;
-            colors.selectedColor = Accent;
-            colors.pressedColor = Back;
+            colors.normalColor = UiPalette.Map(Control);
+            // 올린 버튼과 키보드 초점이 같은 색이면 어느 쪽이 Enter를 받는지 알 수 없다.
+            colors.highlightedColor = UiPalette.Map(Hover);
+            colors.selectedColor = UiPalette.Map(Accent);
+            colors.pressedColor = UiPalette.Map(Back);
             colors.disabledColor = new Color(0.13f, 0.14f, 0.17f, 1f);
             colors.fadeDuration = 0f;
             button.colors = colors;
@@ -101,7 +119,7 @@ namespace DarkLegion.UI
         /// 방향키 이동을 <paramref name="scope"/> 안으로 묶는다. uGUI 자동 이동은 뒤에 가려진 화면의 버튼까지 고르므로 쓰지 않는다.
         /// 그 방향에 버튼이 없으면 초점이 그대로 남는다.
         /// </summary>
-        internal static void Contain(Transform scope)
+        internal static void Contain(Transform scope, bool horizontal = true)
         {
             var all = Array.FindAll(scope.GetComponentsInChildren<Selectable>(), s => s.IsInteractable());
             foreach (var from in all)
@@ -127,8 +145,8 @@ namespace DarkLegion.UI
                     mode = Navigation.Mode.Explicit,
                     selectOnUp = Toward(Vector2.up),
                     selectOnDown = Toward(Vector2.down),
-                    selectOnLeft = Toward(Vector2.left),
-                    selectOnRight = Toward(Vector2.right)
+                    selectOnLeft = horizontal ? Toward(Vector2.left) : null,
+                    selectOnRight = horizontal ? Toward(Vector2.right) : null
                 };
             }
         }

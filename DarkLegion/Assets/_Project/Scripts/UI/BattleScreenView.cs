@@ -199,7 +199,7 @@ namespace DarkLegion.UI
         void Update()
         {
             ShowLockState();
-            if (_session != null && _session.Paused && Keyboard.current?.dKey.wasPressedThisFrame == true
+            if (_session != null && Blocked() && Keyboard.current?.dKey.wasPressedThisFrame == true
                 && InspectOpen() && Can(UiInputRequest.KeyPiles)) ShowPile("덱", _session.Capture().DrawPile);
             if (Blocked()) return;
             var before = _session.TutorialStep;
@@ -659,7 +659,10 @@ namespace DarkLegion.UI
 
         /// <summary>조회 입력을 받는지. 일시정지 중에는 메뉴가 맨 앞에 있을 때만 연다 (RD-20 §2, D-RDY-02).</summary>
         bool InspectOpen() => _session != null && Can(UiInputRequest.Inspect)
-            && (!Blocked() || (_session.Paused && PauseInspect?.Invoke() == true));
+            && (!Blocked() || PauseInspect?.Invoke() == true);
+
+        /// <summary>게임 안내가 가리킬 자리. 전투 배치를 바꾸는 IMP-052A·B가 채운다.</summary>
+        internal RectTransform GuideTarget(string guideId) => guideId == "T01" ? _handRow : guideId == "T02" || guideId == "T03" ? _allyRow : guideId == "T04" || guideId == "T08" || guideId == "T13" ? _enemyRow : null;
 
         Action Inspecting(Action action) => () => { if (InspectOpen()) action(); };
 

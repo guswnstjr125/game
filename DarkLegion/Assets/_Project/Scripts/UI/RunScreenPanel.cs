@@ -27,6 +27,12 @@ namespace DarkLegion.UI
         /// <summary>창이 없을 때의 키 입력.</summary>
         internal virtual void ReadKeys(Keyboard keys) { }
 
+        /// <summary>좌우 키를 화면이 직접 쓰면 초점 이동에서 뺀다.</summary>
+        internal virtual bool OwnsHorizontalKeys => false;
+
+        /// <summary>게임 안내가 테두리로 가리킬 자리. 없으면 null.</summary>
+        internal virtual RectTransform GuideTarget(string guideId) => null;
+
         /// <summary><c>Esc</c>를 화면이 처리했으면 true. false면 런 화면에서 일시정지를 연다.</summary>
         internal virtual bool Escape() => false;
     }
@@ -42,35 +48,11 @@ namespace DarkLegion.UI
         }
     }
 
-    /// <summary>SCR-01 타이틀.</summary>
-    sealed class RunTitlePanel : RunScreenPanel
-    {
-        internal override void Render(RunViewModel view)
-        {
-            var title = view.Title;
-            UiKit.Text(Root, "ProductName", "다크 레기온", 64, 0f, 330f, 1400f, 100f);
-            float y = 120f;
-            if (title.Profile != null)
-                foreach (string classId in title.Profile.UnlockedClassIds)
-                {
-                    string id = classId;
-                    var start = UiKit.Button(Root, "NewRun_" + id, "새 런: " + Host.NameOf(id), 0f, y, 420f, 64f,
-                        () => Host.Submit(UiInputRequest.Progress, s => s.StartNew(id)));
-                    start.interactable = title.CanStartNew;
-                    if (First == null && title.CanStartNew) First = start;
-                    y -= 80f;
-                }
-            var resume = UiKit.Button(Root, "ContinueRun", title.CanResumeSettlement ? "정산 이어하기" : "이어하기", 0f, y, 420f, 64f,
-                () => Host.Submit(UiInputRequest.Progress, s => s.Resume()));
-            resume.interactable = title.Slot != RunSlotState.Empty;
-            if (First == null) First = resume;
-            UiKit.Button(Root, "QuitGame", "게임 종료", 0f, y - 80f, 420f, 64f, Host.AskQuit);
-        }
-    }
-
     /// <summary>SCR-03 맵. 현재 칸으로만 들어갈 수 있다.</summary>
     sealed class RunMapPanel : RunScreenPanel
     {
+        internal override RectTransform GuideTarget(string guideId) => First == null ? null : (RectTransform)First.transform;
+
         internal override void Render(RunViewModel view)
         {
             var run = view.Run;
