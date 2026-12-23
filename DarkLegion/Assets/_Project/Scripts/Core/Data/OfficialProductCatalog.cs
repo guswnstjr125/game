@@ -553,7 +553,20 @@ namespace DarkLegion.Core
             run.StartCrystal = cfg.BaseCrystal;
             // 콘텐츠 판본은 런 시작 때 런에 귀속한다. 이후 저장은 이 값을 쓰고 현재 카탈로그 값으로 덮지 않는다 (`01` D-106).
             run.BindOfficialCatalogAtStart(this);
+            GrantStartRelic(run);
             return new RunStartResult(RunStartStatus.Started, run);
+        }
+
+        /// <summary>
+        /// 시작 유물은 일반 유물 무작위 1개다 (`RD-12` L01, `RD-17` §2). 결과는 소유 기록으로 저장하므로 다시 뽑지 않는다.
+        /// 노드 보상과 겹치지 않게 0층 키의 시드를 쓰고, 런의 난수 스트림은 소비하지 않는다. 후보가 없으면 데이터 오류다 (L02).
+        /// </summary>
+        private void GrantStartRelic(RunState run)
+        {
+            var rng = new BattleRandom(Seeds.StreamSeed(run.RngSeed, RngStreamKind.Reward));
+            var rolled = RelicAcquisition.RollAndGrant(run, Relics, RelicAcquireChannel.RunStart, rng, "RunStart");
+            if (rolled.Status != RelicAcquireStatus.Ok)
+                throw new InvalidOperationException($"시작 유물을 지급할 수 없습니다: {rolled.Status}");
         }
 
         private static CardDefinition BuildMonsterCardDefinition(
