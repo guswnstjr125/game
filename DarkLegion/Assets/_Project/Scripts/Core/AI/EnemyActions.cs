@@ -284,7 +284,7 @@ namespace DarkLegion.Core
                             Source = self, Target = planned, BaseDamage = self.Attack.FinalValue, Multiplier = d.Value,
                             PenetrationRate = d.ActionType == "Attack" ? d.PenetrationRate : 0,
                             IsEnemyAttack = true, IsDirectAttack = IsDirectAttackDef(d)
-                        }.CalculateDamage(ctx)));
+                        }, ctx));
                     break;
                 case "Execute":
                     if (planned != null)
@@ -292,9 +292,9 @@ namespace DarkLegion.Core
                     break;
                 case "Execution":
                     if (planned != null)
-                        hits.Add(new IntentExpectedHit(planned.EntityId ?? default(BattleEntityId),
-                            CanExecuteMonster(planned, d) ? planned.CurrentHP
-                            : new DamageAction { Source = self, Target = planned, BaseDamage = self.Attack.FinalValue, Multiplier = d.Value, PenetrationRate = d.PenetrationRate, IsEnemyAttack = true, IsDirectAttack = true }.CalculateDamage(ctx)));
+                        hits.Add(CanExecuteMonster(planned, d)
+                            ? new IntentExpectedHit(planned.EntityId ?? default(BattleEntityId), planned.CurrentHP)
+                            : new IntentExpectedHit(planned.EntityId ?? default(BattleEntityId), new DamageAction { Source = self, Target = planned, BaseDamage = self.Attack.FinalValue, Multiplier = d.Value, PenetrationRate = d.PenetrationRate, IsEnemyAttack = true, IsDirectAttack = true }, ctx));
                     break;
                 case "AoE":
                 case "AoE+SelfDeath":
@@ -304,7 +304,7 @@ namespace DarkLegion.Core
                         hits.Add(new IntentExpectedHit(t.EntityId ?? default(BattleEntityId), new DamageAction
                         {
                             Source = self, Target = t, BaseDamage = (int)d.Value, IsEnemyAttack = true
-                        }.CalculateDamage(ctx)));
+                        }, ctx));
                     }
                     break;
                 case "ApplyStatus":
