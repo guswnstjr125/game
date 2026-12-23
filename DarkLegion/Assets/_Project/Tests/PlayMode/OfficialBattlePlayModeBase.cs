@@ -15,6 +15,7 @@ using UnityEngine.UI;
 namespace DarkLegion.Tests.PlayMode
 {
     /// <summary>공식 인카운터 하나를 전투 화면으로 바로 연다. 클릭은 모두 실제 화면 자리에 레이캐스트로 넣는다.</summary>
+    [NoLegacyCalls]
     public abstract class OfficialBattlePlayModeBase
     {
         protected const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Instance;

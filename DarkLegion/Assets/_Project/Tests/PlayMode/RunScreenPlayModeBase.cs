@@ -18,6 +18,7 @@ using UnityEngine.UI;
 namespace DarkLegion.Tests.PlayMode
 {
     /// <summary>제품 화면 PlayMode 시험의 공통 준비: 임시 저장 폴더, 쓰기 고장, 가상 키보드.</summary>
+    [NoLegacyCalls]
     public abstract class RunScreenPlayModeBase
     {
         protected const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Instance;
