@@ -30,7 +30,8 @@ namespace DarkLegion.Tests.PlayMode
             _clicker = viewType.Assembly.GetType("DarkLegion.UI.Clicker");
             Assert.NotNull(_clicker);
             _root = new GameObject("BattleScreen");
-            _view = _root.AddComponent(viewType);
+            _root.AddComponent(viewType.Assembly.GetType("DarkLegion.UI.FirstNecBattleStarter"));
+            _view = _root.GetComponent(viewType);
             yield return null;
             yield return null;
         }

@@ -137,9 +137,12 @@ namespace DarkLegion.UI
             Refresh();
         }
 
+        /// <summary>전투를 만들지 못한 까닭.</summary>
+        internal string OpenError;
+
         /// <summary>
         /// 맵 화면이 만든 전투를 이어받는다 (Start 전에 호출). 전투가 끝나면 "결과 보기" 버튼이 나오고 누르면 onResult를 부른다.
-        /// 호출하지 않으면 기존대로 1층 노드 1 전투를 스스로 만든다.
+        /// 화면은 전투를 스스로 만들지 않는다 (#246). 이어받을 전투가 없으면 <see cref="OpenError"/>를 보인다.
         /// </summary>
         internal void Attach(BattleScreenSession session, GameData data, Action onResult)
         {
@@ -175,26 +178,15 @@ namespace DarkLegion.UI
             _white = White();
             if (_owner == null) TakeInput(new UiInputGate(() => Time.frameCount));
             BuildChrome();
-            if (_attached != null)
+            if (_attached == null)
             {
-                _data = _attachedData;
-                Display ??= UiProductText.Load(_data);
-                _session = _attached;
-                Refresh();
+                _top.text = "전투 데이터를 읽지 못했습니다. " + OpenError;
                 return;
             }
-            try
-            {
-                _data = LoadData();
-                Display ??= UiProductText.Load(_data);
-                var loaded = GameDataLoader.Load(_data);
-                _session = BattleScreenSession.StartFirstNecBattle(loaded, DateTime.UtcNow.Ticks, tutorialEnabled: true);
-                Refresh();
-            }
-            catch (Exception ex)
-            {
-                _top.text = "전투 데이터를 읽지 못했습니다. " + ex.Message;
-            }
+            _data = _attachedData;
+            Display ??= UiProductText.Load(_data);
+            _session = _attached;
+            Refresh();
         }
 
         void Update()
