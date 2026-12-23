@@ -355,6 +355,45 @@ namespace DarkLegion.Tests.EditMode
             CollectionAssert.IsSubsetOf(receipt.NewUnlockIds.Where(id => id.Length == 3), title.Profile.UnlockedClassIds);
         }
 
+        /// <summary>
+        /// 공식 런은 폐기된 융합 충전과 레거시 메타 누계를 쌓지 않는다 (#246 "공식 경로의 레거시 호출 0", IP-07 §2 공통 #4).
+        /// 전투는 희생·카드 사용·적 처치를 실제로 한 뒤 끝낸다. 레거시 런의 충전은 RunTests와 Imp029b가 그대로 확인한다.
+        /// </summary>
+        [Test]
+        public void OfficialRun_NeverAdvancesRetiredRules()
+        {
+            var s = Open(NewDir());
+            Assert.IsTrue(s.StartNew("NEC"));
+            var untouched = MetaPrint(new RunMetaProgressDTO());
+            int battles = 0;
+            for (int i = 0; i < 45; i++)
+            {
+                if (s.Screen == RunScreen.Map) Assert.IsTrue(s.EnterNode());
+                if (s.Screen == RunScreen.Battle)
+                {
+                    battles++;
+                    var ctx = s.Battle.Context;
+                    Assert.AreEqual((0, false), (ctx.Player.FusionCharge, ctx.Player.FreeFusionAvailable), View(s).Run.NodeId);
+                    ctx.RecordCardPlayed(0);
+                    ctx.MetaSacrifices++;
+                    ctx.MetaExecuteKills++;
+                    ctx.MetaBossKilledOnFirstTurn = true;
+                    ctx.MetaNonSacrificeAllyDeaths++;
+                }
+                var run = RunOf(s);
+                PlayNode(s);
+                Assert.AreEqual((0, false, untouched), (run.FusionCharge, run.FreeFusionPending, MetaPrint(run.MetaProgress)), "칸 " + (i + 1));
+            }
+            Assert.AreEqual(RunScreen.Result, s.Screen);
+            Assert.Greater(battles, 20);
+        }
+
+        static RunState RunOf(RunScreenSession s) => ((OfficialRunCheckpointSession)typeof(RunScreenSession)
+            .GetField("_run", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(s)).Run;
+
+        static string MetaPrint(RunMetaProgressDTO m) => string.Join("|", string.Join(",", m.ClearedFloors), m.TotalSacrifice, m.TotalFusion, m.TotalExecuteKill,
+            m.TotalBurnDamage, m.TotalPoisonDamage, m.NoAllyDeathThroughFloor2, m.BossKilledOnFirstTurn, m.CardsPlayed, m.ZeroCostCardsPlayed);
+
         // ===== 저장 실패 7시점 (RD-20 §11.2) =====
 
         [Test]

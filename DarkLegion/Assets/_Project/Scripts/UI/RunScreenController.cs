@@ -77,7 +77,7 @@ namespace DarkLegion.UI
                 var official = OfficialCatalogRuntimeLoader.LoadRequired(OfficialCatalogDirectory);
                 _data = BattleScreenView.LoadData();
                 _display = UiProductText.Load(_data, official);
-                string directory = SaveDirectory ?? RunMapView.EditorQaSaveDirectory(Environment.GetCommandLineArgs())
+                string directory = SaveDirectory ?? QaSaveDirectory.Resolve(Environment.GetCommandLineArgs())
                     ?? System.IO.Path.Combine(Application.persistentDataPath, "SaveData");
                 Session = new RunScreenSession(directory, official, null, Files);
             }
