@@ -86,7 +86,9 @@ namespace DarkLegion.Tests.EditMode
             var order = events.Select(e => e.Kind).Where(k => k == BattleEventKind.CardUsed || k == BattleEventKind.Revived || k == BattleEventKind.CardsDrawn).ToArray();
             CollectionAssert.AreEqual(new[] { BattleEventKind.CardUsed, BattleEventKind.Revived, BattleEventKind.CardsDrawn }, order);
             var drawn = events.Single(e => e.Kind == BattleEventKind.CardsDrawn);
-            Assert.AreEqual((1, card.InstanceId, BattleEventSource.Skill), (drawn.DeltaValue, drawn.CardInstanceId, drawn.Source));
+            Assert.AreEqual(1, drawn.DeltaValue);
+            Assert.AreEqual(card.InstanceId, drawn.CardInstanceId);
+            Assert.AreEqual(BattleEventSource.Skill, drawn.Source);
             Assert.AreEqual(1, s.Context.Player.Deck.Hand.Count);
             Assert.IsTrue(Used(s));
         }
