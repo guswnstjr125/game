@@ -445,7 +445,7 @@ namespace DarkLegion.Core
             {
                 for (int node = 1; node <= RunMap.NodesPerFloor; node++)
                 {
-                    string id = RunState.NodeId(floor, node);
+                    string id = run.IdAt(floor, node);
                     if (!run.IsNodeCompleted(id)) continue;
                     completed.Add(id);
                     reachedFloor = floor;
@@ -468,7 +468,7 @@ namespace DarkLegion.Core
                 causeKey,
                 reachedFloor,
                 reachedNode,
-                reachedFloor == 0 ? null : RunState.NodeId(reachedFloor, reachedNode),
+                reachedFloor == 0 ? null : run.IdAt(reachedFloor, reachedNode),
                 completed,
                 stats.ActivePlayMilliseconds,
                 stats.EnemyKillCount,

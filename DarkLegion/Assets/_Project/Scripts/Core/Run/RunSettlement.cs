@@ -231,7 +231,7 @@ namespace DarkLegion.Core
             {
                 bool all = true;
                 for (int node = 1; node <= RunMap.NodesPerFloor && all; node++)
-                    all = completed.Contains(RunState.NodeId(floor, node));
+                    all = completed.Contains(run.IdAt(floor, node));
                 if (all) floors.Add(floor);
             }
             NormallyCompletedFloors = new ReadOnlyCollection<int>(floors);

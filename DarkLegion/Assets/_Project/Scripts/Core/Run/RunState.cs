@@ -324,7 +324,11 @@ namespace DarkLegion.Core
         }
 
         public int Node => StageIndex + 1;
-        public string CurrentNodeId => NodeId(Floor, Node);
+        public string CurrentNodeId => IdAt(Floor, Node);
+
+        /// <summary>맵이 정한 노드 ID. 맵이 없는 레거시 런만 위치로 만든다.</summary>
+        internal string IdAt(int floor, int node) =>
+            Map != null && floor >= 1 && floor <= RunMapLayout.FloorCount && node >= 1 && node <= RunMap.NodesPerFloor ? Map.NodeAt(floor, node).Id : NodeId(floor, node);
         public int NodeSeed => Seeds.NodeSeed(RngSeed, Floor, StageIndex);
 
         /// <summary>런 범위 ID 수명 레지스트리 (`RD-03` §4, `RD-18` §10, `RD-19` §5).</summary>

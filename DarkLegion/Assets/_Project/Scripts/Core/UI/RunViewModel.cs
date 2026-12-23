@@ -106,7 +106,7 @@ namespace DarkLegion.Core
                 Node = run.Node,
                 NodeId = run.CurrentNodeId,
                 NodeKind = run.Map.KindAt(run.Floor, run.Node),
-                CompletedNodes = nodes.Count(n => run.IsNodeCompleted(RunState.NodeId(n.Floor, n.Position))),
+                CompletedNodes = nodes.Count(n => run.IsNodeCompleted(n.Id)),
                 TotalNodes = nodes.Count,
                 Hp = run.CurrentHp,
                 MaxHp = run.MaxHp,
@@ -116,7 +116,7 @@ namespace DarkLegion.Core
                     Floor = n.Floor,
                     Node = n.Position,
                     Kind = n.Kind,
-                    Completed = run.IsNodeCompleted(RunState.NodeId(n.Floor, n.Position)),
+                    Completed = run.IsNodeCompleted(n.Id),
                     Current = n.Position == run.Node
                 }).ToList().AsReadOnly(),
                 Deck = run.Deck.Select(c => new RunCardView { InstanceId = c.InstanceId, CardId = c.CardId }).ToList().AsReadOnly(),
@@ -154,6 +154,8 @@ namespace DarkLegion.Core
         public bool NodeEffectConfirmed { get; internal set; }
         /// <summary>직전에 완료한 노드. 층 이동 표시에 쓴다. 다음 명령을 접수하면 비운다.</summary>
         public NodeCompletionResult Completion { get; internal set; }
+        /// <summary>직전에 떠난 층의 마지막 값. 층을 옮겼을 때만 있다 (OVL-01).</summary>
+        public RunSummaryView LeftFloor { get; internal set; }
         public RunSettlementReceipt Receipt { get; internal set; }
         /// <summary>마지막 명령을 규칙이 거부한 이유. 성공하면 null.</summary>
         public string RejectedReason { get; internal set; }
