@@ -318,7 +318,7 @@ namespace DarkLegion.Core
 
             // 1) 노드 완료 키 기록 (중복 완료·중복 이동 방지)
             run.MarkNodeProgressionCompleted(completingNodeId);
-            if (run.Node == RunMap.NodesPerFloor && !run.MetaProgress.ClearedFloors.Contains(run.Floor))
+            if (run.UsesLegacyProgress && run.Node == RunMap.NodesPerFloor && !run.MetaProgress.ClearedFloors.Contains(run.Floor))
                 run.MetaProgress.ClearedFloors.Add(run.Floor);
             if (!run.VisitedNodeIds.Contains(completingNodeId))
                 run.VisitedNodeIds.Add(completingNodeId);
@@ -329,8 +329,8 @@ namespace DarkLegion.Core
             // 3) 만료된 노드 버프에 연결된 임시 최대 HP 수정치 제거 및 U11-9 상한 보정 (회복·피해 트리거 0)
             RecalculateEffectiveMaxHp(run);
 
-            // 4) 융합 충전 (+1, 노드 3·6·9, 상한 3)
-            if (RunMap.GivesFusionCharge(run.Node))
+            // 4) 레거시 융합 충전 (+1, 노드 3·6·9, 상한 3). 공식 런에는 없는 규칙이다
+            if (run.UsesLegacyProgress && RunMap.GivesFusionCharge(run.Node))
                 run.FusionCharge = Math.Min(FusionSystem.MaxCharge, run.FusionCharge + 1);
 
             // 5-A) 층 내부 일반 이동

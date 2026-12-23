@@ -166,6 +166,32 @@ namespace DarkLegion.Tests.PlayMode
             Assert.NotNull(Field<string>("_selectedAlly"), "멈춘 뒤에는 바로 조작할 수 있다");
         }
 
+        /// <summary>FV-01의 화면 쪽: 버튼 한 번으로 한 자동 공격과, 같은 시드의 새 전투에서 클릭으로 한 개별 공격의 결과가 같다.</summary>
+        [UnityTest]
+        public IEnumerator AutoAttack_EqualsClickingTheSameAttacks([Values("ENC.F1.N3", "ENC.F1.E1", "ENC.F5.B1")] string encounter)
+        {
+            yield return OpenReady(encounter);
+            var sink = new RecordingBattleEventSink();
+            Ctx.EventSink = sink;
+            var names = Ctx.Allies.Cast<RuntimeUnit>().Concat(Ctx.Enemies).ToDictionary(u => u.EntityId.Value, u => u.UnitId);
+            yield return Click("AutoAttack");
+            yield return WaitForAutoAttack();
+            string expected = Print();
+            var plan = sink.SnapshotBatches().SelectMany(b => b.Events)
+                .Where(e => e.Kind == BattleEventKind.DamageApplied && e.Source == BattleEventSource.DirectAttack)
+                .Select(e => (Ally: names[e.ActorEntityId.Value], Enemy: names[e.TargetEntityId.Value])).ToArray();
+            Assert.IsNotEmpty(plan);
+
+            yield return OpenReady(encounter);
+            foreach (var (ally, enemy) in plan)
+            {
+                yield return Click("Ally_" + (1 + System.Array.FindIndex(Snap.Allies, a => a.UnitId == ally)));
+                yield return Click(Snap.Boss?.UnitId == enemy ? "Boss" : "Enemy_" + (1 + System.Array.FindIndex(Snap.Enemies, e => e.UnitId == enemy)));
+            }
+            Assert.AreEqual(expected, Print());
+            Assert.AreEqual(2, Ctx.Turn);
+        }
+
         [UnityTest]
         public IEnumerator EndTurn_ShowsWhatIsLeft_AndMakesNoAttack()
         {
