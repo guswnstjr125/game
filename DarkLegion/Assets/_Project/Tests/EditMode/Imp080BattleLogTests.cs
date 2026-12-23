@@ -177,6 +177,18 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual((51, 350), (log.Lines[0].EventSequence.Value, log.Lines[299].EventSequence.Value));
         }
 
+        /// <summary>RV-20-07: 개발 진단용 사건 목록은 최근 판정 단위 20건이다. 숨긴 사건도 그대로 있고, 공개 표면에 없어 제품 화면이 읽지 못한다.</summary>
+        [Test]
+        public void Diagnostics_KeepTheLast20JudgmentsAsCoreRecordedThem()
+        {
+            var s = OfficialBattleFixture.Open("ENC.F1.N1", "NEC", 100);
+            var log = new BattleLog(s.Context);
+            for (int i = 1; i <= 25; i++) log.OnJudgmentSettled(Batch(s, i, Event(s, i, BattleEventKind.Diagnostic, BattleEventSource.System)));
+            CollectionAssert.AreEqual(Enumerable.Range(6, 20), log.RecentJudgments.Select(b => b.JuId.Sequence));
+            Assert.AreEqual(BattleEventKind.Diagnostic, log.RecentJudgments.Last().Events.Single().Kind);
+            Assert.IsEmpty(typeof(BattleLog).GetProperties().Where(p => p.Name == nameof(BattleLog.RecentJudgments)));
+        }
+
         [Test]
         public void Absorbed_IsWrittenOnTheDamageLine()
         {
@@ -212,6 +224,69 @@ namespace DarkLegion.Tests.EditMode
                 }
             }
             Assert.Greater(seen, 0);
+        }
+
+        const string Minion = "RD16-N31";
+
+        static BattleScreenSession BossWithFreeSlots(int free)
+        {
+            var s = OfficialBattleFixture.Open("ENC.F3.B1", "NEC", 100);
+            while (s.Context.Field.FreeUnreservedEnemySlotCount > free)
+                Assert.IsTrue(s.Context.TrySummonEnemy(null, s.Context.OfficialCombat.CreateEnemy(Minion)));
+            return s;
+        }
+
+        /// <summary>보스 소환을 실제로 실행하고, 결과 사건 하나와 그 줄, 그 판정의 등장 줄 수를 돌려준다.</summary>
+        (BattleEventRecord Event, string Text, int Arrived) Summon(BattleScreenSession s, int requested, Action<BattleContext> before = null)
+        {
+            var groups = Watch(s);
+            Imp057bRunScreenSessionTests.Judge(s.Context, c =>
+            {
+                before?.Invoke(c);
+                c.OfficialCombat.SummonMinions(c, c.Field.Boss, Minion, requested, 1);
+            });
+            var (batch, group) = groups.All.Single();
+            var result = batch.Events.Single(e => e.Kind == BattleEventKind.EnemySummonResolved);
+            var line = group.Lines.Single(l => l.EventSequence == result.Sequence);
+            Assert.AreEqual(s.Context.Field.Boss.UnitId, line.ActorUnitId);
+            Assert.IsTrue(group.Lines.Where(l => l.Kind == BattleEventKind.UnitSummoned).All(l => l.EventSequence < line.EventSequence), "등장한 다음에 결과를 적는다");
+            return (result, _text.LogText(line), group.Lines.Count(l => l.Kind == BattleEventKind.UnitSummoned));
+        }
+
+        /// <summary>상세 설계 §6.5.2 표와 RD-20 §9.1. 소환 한도로 막힌 때는 FIX-01 F002가 요구한다.</summary>
+        [TestCase(3, 1, 1, "1마리 소환")]
+        [TestCase(3, 3, 3, "3마리 소환")]
+        [TestCase(2, 3, 2, "3마리 중 2마리 소환")]
+        [TestCase(0, 1, 0, "빈 자리가 없어 소환하지 못함")]
+        [TestCase(0, 3, 0, "빈 자리가 없어 소환하지 못함")]
+        public void BossSummon_SaysWhatReallyHappened(int free, int requested, int actual, string expected)
+        {
+            var s = BossWithFreeSlots(free);
+            var (result, text, arrived) = Summon(s, requested);
+            StringAssert.EndsWith(": " + expected, text);
+            Assert.AreEqual(((int?)requested, (int?)actual, actual), (result.DeltaValue, result.AfterValue, arrived));
+        }
+
+        [Test]
+        public void BossSummon_OverTheCombatLimit_IsWrittenAsALimit()
+        {
+            var s = BossWithFreeSlots(3);
+            StringAssert.EndsWith(": 1마리 소환", Summon(s, 1).Text);
+            var (result, text, arrived) = Summon(s, 1);
+            StringAssert.EndsWith(": 소환 한도에 도달해 소환하지 못함", text);
+            Assert.AreEqual(((int?)1, (int?)0, "SpawnLimit", 0), (result.DeltaValue, result.AfterValue, result.ResolutionReason, arrived));
+            Assert.AreEqual(1, s.Context.OfficialCombat.SummonAttemptsOf(s.Context.Field.Boss), "한도를 넘은 시도는 횟수를 더 쓰지 않는다");
+        }
+
+        /// <summary>전투가 비상 중단돼 Core가 소환을 거부해도 결과가 조용히 사라지지 않는다 (FIX-01 F017).</summary>
+        [Test]
+        public void BossSummon_RefusedByTheStoppedBattle_IsStillRecorded()
+        {
+            var s = BossWithFreeSlots(3);
+            var (result, text, arrived) = Summon(s, 3, before: c => c.Queue.EnqueueTrigger(new EffectAction(BattleActionType.Trigger, "Deep", _ => { })
+                { TriggerDepth = BattleLimits.MaxTriggerDepth + 1 }));
+            Assert.AreEqual(((int?)3, (int?)0, (string)null, 0), (result.DeltaValue, result.AfterValue, result.ResolutionReason, arrived));
+            StringAssert.EndsWith(": 3마리 중 0마리 소환", text);
         }
 
         [Test]

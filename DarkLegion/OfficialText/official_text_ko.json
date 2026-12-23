@@ -3077,7 +3077,30 @@
         "count=@실제 소환 수"
       ],
       "key": "log.enemy_summon",
-      "ko": "{actor}: 적 {count} 소환"
+      "ko": "{actor}: {count}마리 소환"
+    },
+    {
+      "args": [
+        "actor=@행동한 적 이름"
+      ],
+      "key": "log.enemy_summon_limit",
+      "ko": "{actor}: 소환 한도에 도달해 소환하지 못함"
+    },
+    {
+      "args": [
+        "actor=@행동한 적 이름"
+      ],
+      "key": "log.enemy_summon_no_slot",
+      "ko": "{actor}: 빈 자리가 없어 소환하지 못함"
+    },
+    {
+      "args": [
+        "actor=@행동한 적 이름",
+        "requested=@예고한 소환 수",
+        "count=@실제 소환 수"
+      ],
+      "key": "log.enemy_summon_partial",
+      "ko": "{actor}: {requested}마리 중 {count}마리 소환"
     },
     {
       "args": [
