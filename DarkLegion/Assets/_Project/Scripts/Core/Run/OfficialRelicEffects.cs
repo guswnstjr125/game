@@ -22,6 +22,8 @@ namespace DarkLegion.Core
         public bool PendingN04;
         public bool PendingB01;
         public bool ApplyingBonus;
+        /// <summary>쓴 카드의 고유 효과가 끝나면 할 낡은 지도 드로우 (D-108). 없으면 null.</summary>
+        public System.Action PendingN03;
         public readonly List<RuntimeUnit> PendingShieldTargets = new List<RuntimeUnit>();
 
         /// <summary>이 유물의 한도를 이미 썼는지 (화면 표시용). 상점 인장은 전투 한도가 없다.</summary>
@@ -107,8 +109,20 @@ namespace DarkLegion.Core
             {
                 if (!seen.Add(id)) continue;
                 if (id == RelicIds.NormalDrySpring) TryDrySpring(ctx, state, cost);
-                else if (id == RelicIds.NormalOldMap) TryOldMap(ctx, state);
+                else if (id == RelicIds.NormalOldMap && !state.N03Used) ReserveOldMap(ctx, state);
             }
+        }
+
+        /// <summary>
+        /// 카드 고유 효과의 큐가 모두 비었을 때 부른다 (D-108). 카드가 선택을 기다리면 그 선택까지 끝난 뒤로 미룬다.
+        /// 드로우가 새 효과를 큐에 넣을 수 있다.
+        /// </summary>
+        internal static void OnCardEffectsResolved(BattleContext ctx)
+        {
+            var draw = ctx.OfficialRelics?.PendingN03;
+            if (draw == null || ctx.IsAwaitingChoice) return;
+            ctx.OfficialRelics.PendingN03 = null;
+            if (!ctx.Player.IsDead) draw();
         }
 
         internal static void NoteShieldGrant(BattleContext ctx, RuntimeUnit target)
@@ -199,6 +213,10 @@ namespace DarkLegion.Core
             if (applying) state.PendingB01 = true;
             return reduction + 1;
         }
+
+        /// <summary>이 피해가 들어가면 전투당 1회 감소(B01)를 쓰는지. 조회 전용이다.</summary>
+        internal static bool SpendsLimitedReduction(BattleContext ctx, DamageAction action) =>
+            AdjustIncomingFlatReduction(ctx, action, 0, applying: false) > 0;
 
         internal static int AdjustIncomingFlatReduction(BattleContext ctx, DamageGroupHit hit, int reduction)
         {
@@ -322,6 +340,21 @@ namespace DarkLegion.Core
             if (state.N02Used || cost <= 0) return;
             ctx.Player.CurrentCrystal += 1;
             state.N02Used = true;
+        }
+
+        /// <summary>드로우 기록이 지금 쓰는 카드를 출처·원인으로 남기도록 함께 담아 둔다.</summary>
+        private static void ReserveOldMap(BattleContext ctx, OfficialRelicState state)
+        {
+            var origin = ctx.CurrentOrigin;
+            int? cause = ctx.Events.CurrentCauseSequence;
+            state.PendingN03 = () =>
+            {
+                // 카드가 중간에 선택을 받으면 판정이 나뉜다. 앞 판정의 사건은 원인으로 잇지 않는다.
+                bool linked = cause.HasValue && ctx.Events.ContainsEventInActiveJu(cause.Value);
+                if (linked) ctx.Events.PushCause(cause.Value);
+                try { ctx.RunWithOrigin(origin, () => TryOldMap(ctx, state)); }
+                finally { if (linked) ctx.Events.PopCause(cause.Value); }
+            };
         }
 
         private static void TryOldMap(BattleContext ctx, OfficialRelicState state)

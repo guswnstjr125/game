@@ -35,7 +35,25 @@ namespace DarkLegion.Core
         public BattleEntityId TargetId { get; }
         public int Damage { get; }
 
-        internal IntentExpectedHit(BattleEntityId targetId, int damage) { TargetId = targetId; Damage = damage; }
+        /// <summary>이 피해가 전투당 1회 피해 감소를 쓴다 (`RD-17` B01).</summary>
+        internal bool SpendsLimitedReduction { get; }
+        /// <summary>앞선 피해가 그 1회를 이미 썼을 때의 피해량.</summary>
+        internal int DamageOnceSpent { get; }
+
+        internal IntentExpectedHit(BattleEntityId targetId, int damage)
+        {
+            TargetId = targetId;
+            Damage = DamageOnceSpent = damage;
+            SpendsLimitedReduction = false;
+        }
+
+        internal IntentExpectedHit(BattleEntityId targetId, DamageAction hit, BattleContext battle)
+        {
+            TargetId = targetId;
+            Damage = hit.CalculateDamage(battle);
+            SpendsLimitedReduction = OfficialRelicEffects.SpendsLimitedReduction(battle, hit);
+            DamageOnceSpent = SpendsLimitedReduction ? hit.CalculateDamageWithoutLimitedReduction(battle) : Damage;
+        }
     }
 
     /// <summary>현재 상태 기준 조회 값 (`RD06-§9.2` 2번). 저장하지 않으며 조회는 상태·난수를 바꾸지 않는다.</summary>
