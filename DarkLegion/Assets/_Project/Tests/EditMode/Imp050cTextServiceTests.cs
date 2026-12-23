@@ -283,6 +283,24 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(2, _records.Count);
         }
 
+        /// <summary>DC-DAT-03: 상태는 화면용 문구 status.&lt;ID&gt;.name이 있으면 그것을, 없으면 displayName을 쓴다. 시험 문구는 제품 데이터가 아니다.</summary>
+        [Test]
+        public void NAM_11_StatusName_UsesStatusTextFirst_ThenDisplayName()
+        {
+            var texts = new FakeTexts(new Dictionary<string, string>
+            {
+                ["status.STATUS_BIND.name"] = "시험용 상태 이름",
+                ["status.STATUS_BURN.name"] = " ",
+                ["status.CUR_001.name"] = "쓰면 안 되는 문구"
+            });
+            var names = new UiNameResolver(OfficialSchema(), LegacyData(), _log, texts);
+            Assert.AreEqual("시험용 상태 이름", names.NameOf("STATUS_BIND"));
+            Assert.AreEqual("Burn", names.NameOf("STATUS_BURN"), "빈 문구는 없는 것과 같다");
+            Assert.AreEqual("회복 불가", names.NameOf("STATUS_CANNOT_HEAL"));
+            Assert.AreEqual("허무", names.NameOf("CUR_001"), "상태가 아닌 공식 콘텐츠는 displayName만 쓴다");
+            Assert.IsEmpty(_records);
+        }
+
         // ---- 책임 경계와 폰트 원본 ----
 
         [Test]
