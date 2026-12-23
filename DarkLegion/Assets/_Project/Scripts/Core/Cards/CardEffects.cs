@@ -741,17 +741,21 @@ namespace DarkLegion.Core
             if (CardEffects.CanExecuteNormally(c, target, singleThreshold, ally.ExecuteThresholdBonus))
                 CardEffects.Execute(c, ally, target, isAttack: true, attackSequence: attackSequence);
             else
-                c.Queue.EnqueueMain(new DamageAction
-                {
-                    Source = ally, Target = target, IsAttack = true,
-                    IsDirectAttack = true,
-                    IsArea = false,
-                    EventSource = BattleEventSource.DirectAttack,
-                    AttackSequence = attackSequence,
-                    BaseDamage = c.EffectiveAttack(ally),
-                    Multiplier = AttackMultiplier(c, ally, target), IgnoreShield = ally.DataId == "HOL_MON_010"
-                });
+                c.Queue.EnqueueMain(DirectAttack(c, ally, target, attackSequence));
         }
+
+        /// <summary>아군 직접 공격 1회의 피해. 실제 공격과 예상 피해가 같은 값을 쓴다.</summary>
+        internal static DamageAction DirectAttack(BattleContext c, RuntimeMonster ally, RuntimeUnit target, AttackSequence attackSequence) =>
+            new DamageAction
+            {
+                Source = ally, Target = target, IsAttack = true,
+                IsDirectAttack = true,
+                IsArea = false,
+                EventSource = BattleEventSource.DirectAttack,
+                AttackSequence = attackSequence,
+                BaseDamage = c.EffectiveAttack(ally),
+                Multiplier = AttackMultiplier(c, ally, target), IgnoreShield = ally.DataId == "HOL_MON_010"
+            };
 
         private static double AttackMultiplier(BattleContext c, RuntimeMonster ally, RuntimeUnit target) =>
             ally.DataId == "ELE_MON_011" && target.Statuses.Has(StatusType.Burn)

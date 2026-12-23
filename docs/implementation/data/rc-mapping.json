@@ -2402,10 +2402,10 @@
     },
     {
       "group_id": "RC-UI14",
-      "mapping_status": "UNRESOLVED",
+      "mapping_status": "CONFIRMED",
       "original_contract": null,
-      "primary_implementation_imp": null,
-      "integration_verification_imp": null,
+      "primary_implementation_imp": "IMP-053",
+      "integration_verification_imp": "IMP-059A",
       "related_official_scope": {
         "path": "docs/redesign/RD-20_UI_상세설계.md",
         "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
@@ -2435,14 +2435,97 @@
       ],
       "alternate_spelling_assignments": [],
       "registration_status": "PRESENT",
-      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+      "contract_review": "역사적 원문 미확보(original_contract: null) 보존. MS-07 AUTONOMOUS EXEC-01 RESUME-01 D3(사용자 승인, 2026-12-23)에 따라 승인 설계와 #239 범위·완료 조건으로 계약을 작성함. 세부 계약의 적합성은 최종 PM 검수에서 판정하고 CONFIRMED는 반영 PR의 병합으로 효력이 생김. 계약 작성은 검증 PASS가 아님.",
+      "final_integration_verification_imp": "IMP-067",
+      "approved_contract": {
+        "title": "개별·자동 공격, 카드 입력과 대상 선택, 턴 종료와 손패 검증 (IMP-053 등록 범위)",
+        "purpose": "플레이어의 공격·카드·턴 종료 입력이 각각 Core 명령 하나로만 실행되고, 취소와 잘못된 대상이 아무것도 바꾸지 않으며, 자동 공격이 같은 순서의 수동 공격과 같은 결과를 내는지 확인한다.",
+        "official_basis": [
+          "RD-05 R05·R16, RD-06 F01~F04·A04, RD-04 S07·S08, RD-08 S08, RD-20 §7.1·§12",
+          "REVISION-DESIGN-01 EXEC-03 §6.1 DC-BTL-01~03·09, §6.1.1, §7.4 DC-UI-BTL-08·09·11~15, §7.5, §7.6 DC-UI-06",
+          "IMP-053 (#239) 포함·제외 범위와 완료 조건"
+        ],
+        "scope": [
+          "RC-UI14: 개별 공격, 예상 피해, 전체 자동 공격의 순서·멈춤 사유·중지",
+          "RC-UI15: 공식 카드 182장의 입력 유형, 유형 1·2·4~9·11·17·18의 단계와 대상, 확정·취소",
+          "RC-UI16: 공격 없는 턴 종료, 남은 행동 표시, 손패 최대 10장의 읽기와 확대",
+          "공식 전투 화면에서 레거시 공격·방어 지정과 일괄 공격 호출 0"
+        ],
+        "exclusions": [
+          "희생·부활 입력 유형 10·12~15 (IMP-054A)",
+          "융합·원소 입력 유형 3·16 (IMP-054B)",
+          "함정 입력 유형 19의 효과 연결 (IMP-093)",
+          "레거시 코드 삭제 (IMP-095)",
+          "전투 규칙 변경"
+        ],
+        "preconditions": [
+          "공식 카탈로그로 연 전투가 있다.",
+          "공격할 수 있는 아군이 있다.",
+          "Unity 6000.3.29f1에서 검증 대상 Commit·Tree를 식별할 수 있다."
+        ],
+        "input_conditions": [
+          "아군을 누르고 적이나 보스를 누른다. 같은 것을 끌어다 놓는다.",
+          "같은 전투 둘에서 한쪽은 자동 공격, 다른 쪽은 같은 순서의 수동 공격을 한다.",
+          "자동 공격 도중 버튼, A, Esc로 멈춘다.",
+          "유형마다 카드를 고르고, 잘못된 대상을 누르고, 취소하고, 확정한다.",
+          "손패 10장에서 카드마다 포인터를 올린다.",
+          "공격이 남은 채 턴을 끝낸다."
+        ],
+        "expected_behavior": [
+          "자동 공격과 같은 순서의 수동 공격은 최종 상태, 난수 소비 수, 사건 순서가 같다.",
+          "예상 피해·반격·처치가 실제 사건 값과 같고 조회는 상태와 난수를 바꾸지 않는다.",
+          "중지 요청은 진행 중인 공격이 정착한 뒤에 듣는다. 자동 공격은 턴을 끝내지 않는다.",
+          "고를 수 있는 대상만 굵은 테두리와 화살표로 보이고 나머지는 까닭과 함께 어둡다.",
+          "잘못된 대상, 취소, 두 번째 제출은 비용·카드·난수를 바꾸지 않는다.",
+          "182장이 설계 §7.6 표와 같은 유형으로 나뉘고 빠짐과 겹침이 없다.",
+          "턴 종료는 아군의 공격이나 방어를 만들지 않는다.",
+          "10장에서도 비용·이름·종류·효과·까닭을 읽을 수 있고 확대가 클릭을 가로채지 않는다."
+        ],
+        "exception_and_recovery": [
+          "자동 공격이 1,000회를 넘으면 기록을 남기고 멈춘다.",
+          "공격이나 카드 실행 중 예외가 나면 입력을 잠근 채 최신 상태로 다시 맞춘다."
+        ],
+        "verification_environment": {
+          "core_design_ci": "GitHub Actions 필수 CI",
+          "unity": "Windows 로컬 개발 환경, Unity 6000.3.29f1 (IP-06 G-3 실행 범위). CI로 대체하지 않는다"
+        },
+        "required_evidence": {
+          "editmode": "자동·수동 결과 비교, 대상 순서와 멈춤 사유, 예상 값과 실제 값, 182장 유형 대조, 단계별 확정·취소, 턴 종료",
+          "playmode": "화면 자리의 클릭·드래그·키보드 입력, 대상 표시, 자동 공격 중지, 손패 10장 글자와 확대",
+          "gui": "Windows Player에서 개별 공격, 자동 공격과 중지, 카드 사용, 턴 종료와 3개 해상도의 글자"
+        },
+        "verification_timing": {
+          "pre_start": "계약·책임·검증 범위 확정 (RDY-06, RESUME-01 D3)",
+          "post_implementation": "IMP-053 구현 완료 후 T01·T14·T09·T10·T11 직접 검증",
+          "integration": "IMP-059A(MS-07 단계 통합) 및 IMP-067(MS-12 최종 Unity 통합 검증)"
+        },
+        "verification_methods": [
+          "T01",
+          "T14",
+          "T09",
+          "T10",
+          "T11"
+        ],
+        "pass_conditions": "PASS: 위 기대 동작이 필수 환경에서 모두 확인되고 등록된 검증 유형에 미검증 필수 항목이 없다",
+        "fail_conditions": "FAIL: 자동과 수동의 결과가 다르거나, 예상 값이 실제와 다르거나, 잘못된 대상이나 취소가 상태를 바꾸거나, 턴 종료가 공격을 만든다",
+        "responsibility_boundary": [
+          "IMP-053은 입력 공통 단계와 위 유형을 맡는다. 같은 단계 위에 IMP-054A·IMP-054B·IMP-093이 나머지 유형을 더한다.",
+          "NOT RUN: 필수 환경에서 실행하지 않은 항목. BLOCKED: 선행 결함이나 승인 대기로 실행할 수 없는 항목. 둘 다 PASS로 세지 않는다."
+        ],
+        "undetermined": [
+          "RC-UI14·RC-UI15·RC-UI16 사이의 번호별 구분은 원문이 없어 미확정이다. 등록 자료가 같은 IMP-053 범위를 배정했으므로 모두 같은 계약 전체를 충족해야 한다."
+        ],
+        "approval_source": "MS-07 AUTONOMOUS EXEC-01 RESUME-01 D3 사용자 승인 (2026-12-23): 기존 공식 설계에 근거한 계약 작성 및 적용",
+        "historical_original_present": false,
+        "actual_test_status": "NOT_RUN"
+      }
     },
     {
       "group_id": "RC-UI15",
-      "mapping_status": "UNRESOLVED",
+      "mapping_status": "CONFIRMED",
       "original_contract": null,
-      "primary_implementation_imp": null,
-      "integration_verification_imp": null,
+      "primary_implementation_imp": "IMP-053",
+      "integration_verification_imp": "IMP-059A",
       "related_official_scope": {
         "path": "docs/redesign/RD-20_UI_상세설계.md",
         "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
@@ -2472,14 +2555,97 @@
       ],
       "alternate_spelling_assignments": [],
       "registration_status": "PRESENT",
-      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+      "contract_review": "역사적 원문 미확보(original_contract: null) 보존. MS-07 AUTONOMOUS EXEC-01 RESUME-01 D3(사용자 승인, 2026-12-23)에 따라 승인 설계와 #239 범위·완료 조건으로 계약을 작성함. 세부 계약의 적합성은 최종 PM 검수에서 판정하고 CONFIRMED는 반영 PR의 병합으로 효력이 생김. 계약 작성은 검증 PASS가 아님.",
+      "final_integration_verification_imp": "IMP-067",
+      "approved_contract": {
+        "title": "개별·자동 공격, 카드 입력과 대상 선택, 턴 종료와 손패 검증 (IMP-053 등록 범위)",
+        "purpose": "플레이어의 공격·카드·턴 종료 입력이 각각 Core 명령 하나로만 실행되고, 취소와 잘못된 대상이 아무것도 바꾸지 않으며, 자동 공격이 같은 순서의 수동 공격과 같은 결과를 내는지 확인한다.",
+        "official_basis": [
+          "RD-05 R05·R16, RD-06 F01~F04·A04, RD-04 S07·S08, RD-08 S08, RD-20 §7.1·§12",
+          "REVISION-DESIGN-01 EXEC-03 §6.1 DC-BTL-01~03·09, §6.1.1, §7.4 DC-UI-BTL-08·09·11~15, §7.5, §7.6 DC-UI-06",
+          "IMP-053 (#239) 포함·제외 범위와 완료 조건"
+        ],
+        "scope": [
+          "RC-UI14: 개별 공격, 예상 피해, 전체 자동 공격의 순서·멈춤 사유·중지",
+          "RC-UI15: 공식 카드 182장의 입력 유형, 유형 1·2·4~9·11·17·18의 단계와 대상, 확정·취소",
+          "RC-UI16: 공격 없는 턴 종료, 남은 행동 표시, 손패 최대 10장의 읽기와 확대",
+          "공식 전투 화면에서 레거시 공격·방어 지정과 일괄 공격 호출 0"
+        ],
+        "exclusions": [
+          "희생·부활 입력 유형 10·12~15 (IMP-054A)",
+          "융합·원소 입력 유형 3·16 (IMP-054B)",
+          "함정 입력 유형 19의 효과 연결 (IMP-093)",
+          "레거시 코드 삭제 (IMP-095)",
+          "전투 규칙 변경"
+        ],
+        "preconditions": [
+          "공식 카탈로그로 연 전투가 있다.",
+          "공격할 수 있는 아군이 있다.",
+          "Unity 6000.3.29f1에서 검증 대상 Commit·Tree를 식별할 수 있다."
+        ],
+        "input_conditions": [
+          "아군을 누르고 적이나 보스를 누른다. 같은 것을 끌어다 놓는다.",
+          "같은 전투 둘에서 한쪽은 자동 공격, 다른 쪽은 같은 순서의 수동 공격을 한다.",
+          "자동 공격 도중 버튼, A, Esc로 멈춘다.",
+          "유형마다 카드를 고르고, 잘못된 대상을 누르고, 취소하고, 확정한다.",
+          "손패 10장에서 카드마다 포인터를 올린다.",
+          "공격이 남은 채 턴을 끝낸다."
+        ],
+        "expected_behavior": [
+          "자동 공격과 같은 순서의 수동 공격은 최종 상태, 난수 소비 수, 사건 순서가 같다.",
+          "예상 피해·반격·처치가 실제 사건 값과 같고 조회는 상태와 난수를 바꾸지 않는다.",
+          "중지 요청은 진행 중인 공격이 정착한 뒤에 듣는다. 자동 공격은 턴을 끝내지 않는다.",
+          "고를 수 있는 대상만 굵은 테두리와 화살표로 보이고 나머지는 까닭과 함께 어둡다.",
+          "잘못된 대상, 취소, 두 번째 제출은 비용·카드·난수를 바꾸지 않는다.",
+          "182장이 설계 §7.6 표와 같은 유형으로 나뉘고 빠짐과 겹침이 없다.",
+          "턴 종료는 아군의 공격이나 방어를 만들지 않는다.",
+          "10장에서도 비용·이름·종류·효과·까닭을 읽을 수 있고 확대가 클릭을 가로채지 않는다."
+        ],
+        "exception_and_recovery": [
+          "자동 공격이 1,000회를 넘으면 기록을 남기고 멈춘다.",
+          "공격이나 카드 실행 중 예외가 나면 입력을 잠근 채 최신 상태로 다시 맞춘다."
+        ],
+        "verification_environment": {
+          "core_design_ci": "GitHub Actions 필수 CI",
+          "unity": "Windows 로컬 개발 환경, Unity 6000.3.29f1 (IP-06 G-3 실행 범위). CI로 대체하지 않는다"
+        },
+        "required_evidence": {
+          "editmode": "자동·수동 결과 비교, 대상 순서와 멈춤 사유, 예상 값과 실제 값, 182장 유형 대조, 단계별 확정·취소, 턴 종료",
+          "playmode": "화면 자리의 클릭·드래그·키보드 입력, 대상 표시, 자동 공격 중지, 손패 10장 글자와 확대",
+          "gui": "Windows Player에서 개별 공격, 자동 공격과 중지, 카드 사용, 턴 종료와 3개 해상도의 글자"
+        },
+        "verification_timing": {
+          "pre_start": "계약·책임·검증 범위 확정 (RDY-06, RESUME-01 D3)",
+          "post_implementation": "IMP-053 구현 완료 후 T01·T14·T09·T10·T11 직접 검증",
+          "integration": "IMP-059A(MS-07 단계 통합) 및 IMP-067(MS-12 최종 Unity 통합 검증)"
+        },
+        "verification_methods": [
+          "T01",
+          "T14",
+          "T09",
+          "T10",
+          "T11"
+        ],
+        "pass_conditions": "PASS: 위 기대 동작이 필수 환경에서 모두 확인되고 등록된 검증 유형에 미검증 필수 항목이 없다",
+        "fail_conditions": "FAIL: 자동과 수동의 결과가 다르거나, 예상 값이 실제와 다르거나, 잘못된 대상이나 취소가 상태를 바꾸거나, 턴 종료가 공격을 만든다",
+        "responsibility_boundary": [
+          "IMP-053은 입력 공통 단계와 위 유형을 맡는다. 같은 단계 위에 IMP-054A·IMP-054B·IMP-093이 나머지 유형을 더한다.",
+          "NOT RUN: 필수 환경에서 실행하지 않은 항목. BLOCKED: 선행 결함이나 승인 대기로 실행할 수 없는 항목. 둘 다 PASS로 세지 않는다."
+        ],
+        "undetermined": [
+          "RC-UI14·RC-UI15·RC-UI16 사이의 번호별 구분은 원문이 없어 미확정이다. 등록 자료가 같은 IMP-053 범위를 배정했으므로 모두 같은 계약 전체를 충족해야 한다."
+        ],
+        "approval_source": "MS-07 AUTONOMOUS EXEC-01 RESUME-01 D3 사용자 승인 (2026-12-23): 기존 공식 설계에 근거한 계약 작성 및 적용",
+        "historical_original_present": false,
+        "actual_test_status": "NOT_RUN"
+      }
     },
     {
       "group_id": "RC-UI16",
-      "mapping_status": "UNRESOLVED",
+      "mapping_status": "CONFIRMED",
       "original_contract": null,
-      "primary_implementation_imp": null,
-      "integration_verification_imp": null,
+      "primary_implementation_imp": "IMP-053",
+      "integration_verification_imp": "IMP-059A",
       "related_official_scope": {
         "path": "docs/redesign/RD-20_UI_상세설계.md",
         "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
@@ -2509,7 +2675,90 @@
       ],
       "alternate_spelling_assignments": [],
       "registration_status": "PRESENT",
-      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+      "contract_review": "역사적 원문 미확보(original_contract: null) 보존. MS-07 AUTONOMOUS EXEC-01 RESUME-01 D3(사용자 승인, 2026-12-23)에 따라 승인 설계와 #239 범위·완료 조건으로 계약을 작성함. 세부 계약의 적합성은 최종 PM 검수에서 판정하고 CONFIRMED는 반영 PR의 병합으로 효력이 생김. 계약 작성은 검증 PASS가 아님.",
+      "final_integration_verification_imp": "IMP-067",
+      "approved_contract": {
+        "title": "개별·자동 공격, 카드 입력과 대상 선택, 턴 종료와 손패 검증 (IMP-053 등록 범위)",
+        "purpose": "플레이어의 공격·카드·턴 종료 입력이 각각 Core 명령 하나로만 실행되고, 취소와 잘못된 대상이 아무것도 바꾸지 않으며, 자동 공격이 같은 순서의 수동 공격과 같은 결과를 내는지 확인한다.",
+        "official_basis": [
+          "RD-05 R05·R16, RD-06 F01~F04·A04, RD-04 S07·S08, RD-08 S08, RD-20 §7.1·§12",
+          "REVISION-DESIGN-01 EXEC-03 §6.1 DC-BTL-01~03·09, §6.1.1, §7.4 DC-UI-BTL-08·09·11~15, §7.5, §7.6 DC-UI-06",
+          "IMP-053 (#239) 포함·제외 범위와 완료 조건"
+        ],
+        "scope": [
+          "RC-UI14: 개별 공격, 예상 피해, 전체 자동 공격의 순서·멈춤 사유·중지",
+          "RC-UI15: 공식 카드 182장의 입력 유형, 유형 1·2·4~9·11·17·18의 단계와 대상, 확정·취소",
+          "RC-UI16: 공격 없는 턴 종료, 남은 행동 표시, 손패 최대 10장의 읽기와 확대",
+          "공식 전투 화면에서 레거시 공격·방어 지정과 일괄 공격 호출 0"
+        ],
+        "exclusions": [
+          "희생·부활 입력 유형 10·12~15 (IMP-054A)",
+          "융합·원소 입력 유형 3·16 (IMP-054B)",
+          "함정 입력 유형 19의 효과 연결 (IMP-093)",
+          "레거시 코드 삭제 (IMP-095)",
+          "전투 규칙 변경"
+        ],
+        "preconditions": [
+          "공식 카탈로그로 연 전투가 있다.",
+          "공격할 수 있는 아군이 있다.",
+          "Unity 6000.3.29f1에서 검증 대상 Commit·Tree를 식별할 수 있다."
+        ],
+        "input_conditions": [
+          "아군을 누르고 적이나 보스를 누른다. 같은 것을 끌어다 놓는다.",
+          "같은 전투 둘에서 한쪽은 자동 공격, 다른 쪽은 같은 순서의 수동 공격을 한다.",
+          "자동 공격 도중 버튼, A, Esc로 멈춘다.",
+          "유형마다 카드를 고르고, 잘못된 대상을 누르고, 취소하고, 확정한다.",
+          "손패 10장에서 카드마다 포인터를 올린다.",
+          "공격이 남은 채 턴을 끝낸다."
+        ],
+        "expected_behavior": [
+          "자동 공격과 같은 순서의 수동 공격은 최종 상태, 난수 소비 수, 사건 순서가 같다.",
+          "예상 피해·반격·처치가 실제 사건 값과 같고 조회는 상태와 난수를 바꾸지 않는다.",
+          "중지 요청은 진행 중인 공격이 정착한 뒤에 듣는다. 자동 공격은 턴을 끝내지 않는다.",
+          "고를 수 있는 대상만 굵은 테두리와 화살표로 보이고 나머지는 까닭과 함께 어둡다.",
+          "잘못된 대상, 취소, 두 번째 제출은 비용·카드·난수를 바꾸지 않는다.",
+          "182장이 설계 §7.6 표와 같은 유형으로 나뉘고 빠짐과 겹침이 없다.",
+          "턴 종료는 아군의 공격이나 방어를 만들지 않는다.",
+          "10장에서도 비용·이름·종류·효과·까닭을 읽을 수 있고 확대가 클릭을 가로채지 않는다."
+        ],
+        "exception_and_recovery": [
+          "자동 공격이 1,000회를 넘으면 기록을 남기고 멈춘다.",
+          "공격이나 카드 실행 중 예외가 나면 입력을 잠근 채 최신 상태로 다시 맞춘다."
+        ],
+        "verification_environment": {
+          "core_design_ci": "GitHub Actions 필수 CI",
+          "unity": "Windows 로컬 개발 환경, Unity 6000.3.29f1 (IP-06 G-3 실행 범위). CI로 대체하지 않는다"
+        },
+        "required_evidence": {
+          "editmode": "자동·수동 결과 비교, 대상 순서와 멈춤 사유, 예상 값과 실제 값, 182장 유형 대조, 단계별 확정·취소, 턴 종료",
+          "playmode": "화면 자리의 클릭·드래그·키보드 입력, 대상 표시, 자동 공격 중지, 손패 10장 글자와 확대",
+          "gui": "Windows Player에서 개별 공격, 자동 공격과 중지, 카드 사용, 턴 종료와 3개 해상도의 글자"
+        },
+        "verification_timing": {
+          "pre_start": "계약·책임·검증 범위 확정 (RDY-06, RESUME-01 D3)",
+          "post_implementation": "IMP-053 구현 완료 후 T01·T14·T09·T10·T11 직접 검증",
+          "integration": "IMP-059A(MS-07 단계 통합) 및 IMP-067(MS-12 최종 Unity 통합 검증)"
+        },
+        "verification_methods": [
+          "T01",
+          "T14",
+          "T09",
+          "T10",
+          "T11"
+        ],
+        "pass_conditions": "PASS: 위 기대 동작이 필수 환경에서 모두 확인되고 등록된 검증 유형에 미검증 필수 항목이 없다",
+        "fail_conditions": "FAIL: 자동과 수동의 결과가 다르거나, 예상 값이 실제와 다르거나, 잘못된 대상이나 취소가 상태를 바꾸거나, 턴 종료가 공격을 만든다",
+        "responsibility_boundary": [
+          "IMP-053은 입력 공통 단계와 위 유형을 맡는다. 같은 단계 위에 IMP-054A·IMP-054B·IMP-093이 나머지 유형을 더한다.",
+          "NOT RUN: 필수 환경에서 실행하지 않은 항목. BLOCKED: 선행 결함이나 승인 대기로 실행할 수 없는 항목. 둘 다 PASS로 세지 않는다."
+        ],
+        "undetermined": [
+          "RC-UI14·RC-UI15·RC-UI16 사이의 번호별 구분은 원문이 없어 미확정이다. 등록 자료가 같은 IMP-053 범위를 배정했으므로 모두 같은 계약 전체를 충족해야 한다."
+        ],
+        "approval_source": "MS-07 AUTONOMOUS EXEC-01 RESUME-01 D3 사용자 승인 (2026-12-23): 기존 공식 설계에 근거한 계약 작성 및 적용",
+        "historical_original_present": false,
+        "actual_test_status": "NOT_RUN"
+      }
     },
     {
       "group_id": "RC-UI17",

@@ -636,6 +636,12 @@ namespace DarkLegion.Core
                     handler.ReviveMax = 1;
                     break;
             }
+            handler.TakesSecondAlly = effect.NeedsSecondaryAlly;
+            handler.SecondAllyOptional = effect.Family == OfficialSkillFamily.F19;
+            handler.SearchesDrawPile = effect.Family == OfficialSkillFamily.F13;
+            if (effect.Family == OfficialSkillFamily.F12) handler.Pick = CardPick.DiscardFusionMaterial;
+            else if (effect.Family == OfficialSkillFamily.F22) handler.Pick = CardPick.DiscardCommonSkill;
+            else if (effect.Steps.Any(s => s.Op == OfficialSkillOp.Discard)) handler.Pick = CardPick.HandCommonSkill;
             if (effect.UsesHeal) handler.RequiredClassAbility = ClassAbility.CombatHeal;
             return handler;
         }

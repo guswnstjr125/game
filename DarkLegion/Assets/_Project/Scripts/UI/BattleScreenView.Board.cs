@@ -56,7 +56,9 @@ namespace DarkLegion.UI
             DrawAllies(snap);
             DrawEnemies(snap);
             DrawRightEnd(snap);
-            DrawHand(snap);
+            if (_flow != null && snap.Hand.All(c => c.InstanceId != _selectedCard)) ClearSelection();
+            DrawHand(snap, open);
+            DrawInput(snap, open);
         }
 
         void DrawPlayer(BattleScreenSnapshot snap)
@@ -120,6 +122,8 @@ namespace DarkLegion.UI
                 Connect(box, slot, true, () => ClickAlly(slot, snap.ChoiceRequestId));
                 if (!slot.Occupied) continue;
                 Corner(box, ReadyText(slot), slot.Readiness == AttackReadiness.Ready ? Color.white : slot.Readiness == AttackReadiness.Blocked ? Warn : Quiet);
+                // 공식 전투의 아군은 공격·방어 명령을 미리 정하지 않는다. 고른 적을 바로 공격한다 (DC-BTL-01).
+                if (Official) continue;
                 var command = UiKit.Box(box, "Command", UiKit.Control, 0f, -125f, 152f, 48f);
                 UiProductText.Label(command, slot.CommandLabel, 24, 4f, 2f);
                 string unitId = slot.UnitId;
@@ -362,9 +366,11 @@ namespace DarkLegion.UI
             drop.Owner = this;
             drop.Position = slot.Position;
             drop.AllySlot = allies;
+            drop.UnitId = slot.Occupied ? slot.UnitId : null;
+            ConnectHover(box, slot, allies);
         }
 
-        void DrawHand(BattleScreenSnapshot snap)
+        void DrawHand(BattleScreenSnapshot snap, bool open)
         {
             UiKit.Clear(_handRow);
             for (int i = 0; i < snap.Hand.Length; i++)
@@ -372,10 +378,14 @@ namespace DarkLegion.UI
                 var card = snap.Hand[i];
                 bool selected = card.InstanceId == _selectedCard;
                 var box = Spot(_handRow, "Card_" + (i + 1), BattleLayout.Hand(i, snap.Hand.Length), CardColor(card, selected, snap));
-                Line(box, "Cost", "[" + (i < 9 ? i + 1 : 0) + "]  비용 " + card.Cost, 24, 98f, 36f);
-                Line(box, "Name", NameOf(card.CardId) + (card.Upgraded ? " 강화" : ""), 26, 36f, 80f, 21);
-                Line(box, "Kind", RunLabels.CardKind(card.Type), 22, -24f, 34f).color = Quiet;
-                Line(box, "State", card.Selectable ? "버리기 선택" : card.Playable ? "" : "사용 불가", 22, -95f, 36f);
+                if (Official) DrawOfficialCard(box, card, i, snap.Hand.Length, open);
+                else
+                {
+                    Line(box, "Cost", "[" + (i < 9 ? i + 1 : 0) + "]  비용 " + card.Cost, 24, 98f, 36f);
+                    Line(box, "Name", NameOf(card.CardId) + (card.Upgraded ? " 강화" : ""), 26, 36f, 80f, 21);
+                    Line(box, "Kind", RunLabels.CardKind(card.Type), 22, -24f, 34f).color = Quiet;
+                    Line(box, "State", card.Selectable ? "버리기 선택" : card.Playable ? "" : "사용 불가", 22, -95f, 36f);
+                }
                 if (selected) UiKit.Frame(box, 176f, 248f, 5f, UiKit.Focused);
                 var click = box.gameObject.AddComponent<Clicker>();
                 click.Left = Guarded(() => ClickCard(card, snap.ChoiceRequestId));
@@ -524,6 +534,7 @@ namespace DarkLegion.UI
             _handRow = Group(_board, "Hand", BattleLayout.Hand(0, BattleLayout.HandLimit), BattleLayout.Hand(BattleLayout.HandLimit - 1, BattleLayout.HandLimit));
 
             _linkRow = UiKit.Stretch(_board, "Links");
+            BuildInput();
 
             var outcomeBackdrop = Backdrop("Outcome");
             var outcomePanel = Box(outcomeBackdrop, new Color(0.1f, 0.1f, 0.13f, 1f), 560, 208);

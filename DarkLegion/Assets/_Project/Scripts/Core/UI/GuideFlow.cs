@@ -6,7 +6,7 @@ namespace DarkLegion.Core
 {
     /// <summary>
     /// 게임 안내의 조건 (DC-CLS-06, OVL-04). 화면에 이미 보이는 상태를 읽기만 하고 런·전투·난수를 바꾸지 않는다.
-    /// 클래스 안내는 IMP-054A·054B, 함정(T14)은 IMP-093, 공격(T05·T06)은 IMP-053가 해당 화면과 함께 조건을 더한다.
+    /// 클래스 안내는 IMP-054A·054B, 함정(T14)은 IMP-093이 해당 화면과 함께 조건을 더한다.
     /// </summary>
     public static class GuideFlow
     {
@@ -23,7 +23,8 @@ namespace DarkLegion.Core
         public static string Next(AppSettings settings, RunViewModel view, BattleScreenSession battle)
         {
             if (settings == null || !settings.TutorialEnabled || view == null || view.Error != null) return null;
-            return Valid(view, battle).FirstOrDefault(id => !settings.TutorialSeen.Contains(id));
+            return Valid(view, battle).FirstOrDefault(id => !settings.TutorialSeen.Contains(id)
+                && (id != "T06" || settings.TutorialSeen.Contains("T05")));
         }
 
         static IEnumerable<string> Valid(RunViewModel view, BattleScreenSession battle)
@@ -52,6 +53,8 @@ namespace DarkLegion.Core
             if (battle.Enemies.Any(e => !e.IsDead && e.Statuses.Has(StatusType.Taunt))) yield return "T08";
             if (battle.MetaCardsPlayed > 0) yield return "T02";
             if (battle.Allies.Any(a => !a.IsDead)) yield return "T03";
+            if (canAttack) yield return "T05";
+            if (canAttack && (battle.Turn >= 2 || battle.Allies.Count(battle.CanStillAttack) >= 2)) yield return "T06";
             if (!playable && !canAttack) yield return "T07";
         }
     }
