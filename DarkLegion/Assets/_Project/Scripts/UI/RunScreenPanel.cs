@@ -106,6 +106,9 @@ namespace DarkLegion.UI
             }
         }
 
+        internal static string CardKind(CardType type) =>
+            type == CardType.Monster ? "몬스터" : type == CardType.Curse ? "저주" : type == CardType.Skill ? "스킬" : "액션";
+
         internal static string Card(CardDefinition card)
         {
             if (card == null) return "";
@@ -113,7 +116,7 @@ namespace DarkLegion.UI
             {
                 case CardType.Monster: return "몬스터 · 비용 " + card.Cost + "\nHP " + card.Hp + "  ATK " + card.Atk + "  DEF " + card.Def;
                 case CardType.Curse: return "저주";
-                default: return (card.Type == CardType.Skill ? "스킬" : "액션") + " · 비용 " + card.Cost;
+                default: return CardKind(card.Type) + " · 비용 " + card.Cost;
             }
         }
 

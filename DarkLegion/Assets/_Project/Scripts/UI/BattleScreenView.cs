@@ -16,7 +16,7 @@ namespace DarkLegion.UI
     /// 1층 노드 1 전투 화면 (`37` §2.1·§3). 규칙은 <see cref="BattleScreenSession"/>만 부른다.
     /// 이름과 문구는 <see cref="UiDisplayText"/>로 찾는다 (IMP-050C).
     ///</summary>
-    public sealed class BattleScreenView : MonoBehaviour
+    public sealed partial class BattleScreenView : MonoBehaviour
     {
         BattleScreenSession _session;
         GameData _data;
@@ -661,8 +661,20 @@ namespace DarkLegion.UI
         bool InspectOpen() => _session != null && Can(UiInputRequest.Inspect)
             && (!Blocked() || PauseInspect?.Invoke() == true);
 
-        /// <summary>게임 안내가 가리킬 자리. 전투 배치를 바꾸는 IMP-052A·B가 채운다.</summary>
-        internal RectTransform GuideTarget(string guideId) => guideId == "T01" ? _handRow : guideId == "T02" || guideId == "T03" ? _allyRow : guideId == "T04" || guideId == "T08" || guideId == "T13" ? _enemyRow : null;
+        /// <summary>게임 안내가 가리킬 자리.</summary>
+        internal RectTransform GuideTarget(string guideId)
+        {
+            switch (guideId)
+            {
+                case "T01": return _handRow;
+                case "T02":
+                case "T03": return _allyRow;
+                case "T04":
+                case "T08": return _enemyRow;
+                case "T13": return _bossRow;
+                default: return null;
+            }
+        }
 
         Action Inspecting(Action action) => () => { if (InspectOpen()) action(); };
 
@@ -777,30 +789,7 @@ namespace DarkLegion.UI
         {
             bool open = UiInputMatrix.Decide(_gate.State, UiInputRequest.Progress) == UiInputResult.Accepted;
             _shownTip = snap.TutorialStep;
-            _topText = "층 " + snap.Floor + " · 노드 " + snap.Node
-                + "    턴 " + snap.Turn
-                + "    덱 " + snap.DrawCount + "  버림 " + snap.DiscardCount + "  소멸 " + snap.ExhaustCount;
-            string shield = snap.PlayerShield > 0 ? "  Shield " + snap.PlayerShield : "";
-            string statuses = snap.PlayerStatuses.Length == 0
-                ? ""
-                : "  " + string.Join(" ", snap.PlayerStatuses.Select(s => Display.StatusName(s) + s.Amount).ToArray());
-            _resources.text = "HP " + snap.Hp + "/" + snap.MaxHp + shield + statuses
-                + "    Crystal " + snap.Crystal
-                + "    융합 충전 " + Pips(snap.FusionCharge)
-                + (snap.FreeFusion ? "    무료 융합 (충전을 쓰지 않음)" : "");
-            // 선택 대기 안내가 안내 전투 문구보다 먼저다 (GUI-08). 턴 종료가 막힌 이유도 같이 보인다.
-            _tutorial.text = snap.Choice != BattleChoiceMode.None
-                ? snap.ChoicePrompt + "\n턴 종료 불가: " + snap.EndTurnBlockedReason
-                : snap.TutorialMessage ?? "";
-            _tutorial.color = snap.Choice != BattleChoiceMode.None ? new Color(1f, 0.85f, 0.35f, 1f) : Color.white;
-            ShowLockState();
-            _endTurn.interactable = snap.EndTurnEnabled && open;
-            _sacrifice.interactable = snap.SacrificeEnabled && !string.IsNullOrEmpty(_selectedAlly);
-            _fusion.interactable = snap.FusionEnabled && open;
-            Tint(_sacrifice, snap.HighlightSacrifice);
-            Rebuild(_allyRow, snap.Allies, true, snap);
-            Rebuild(_enemyRow, snap.Enemies, false, snap);
-            RebuildHand(snap);
+            DrawBoard(snap, open);
             _outcome.rectTransform.parent.parent.gameObject.SetActive(snap.Outcome != BattleOutcome.None);
             // FIX-006-01: 비상 중단은 결과 버튼으로 보상/패배/Resume 흐름에 들어가지 않는다.
             _resultButton.gameObject.SetActive(_onResult != null
@@ -835,115 +824,6 @@ namespace DarkLegion.UI
             button.colors = colors;
         }
 
-        void Rebuild(RectTransform row, SlotView[] slots, bool allies, BattleScreenSnapshot snap)
-        {
-            for (int i = row.childCount - 1; i >= 0; i--) Destroy(row.GetChild(i).gameObject);
-            foreach (var slot in slots)
-            {
-                if (slot.Hidden) continue;
-                bool highlight = allies && snap.HighlightAllySlot == slot.Position;
-                var box = Box(row, highlight ? new Color(0.55f, 0.42f, 0.12f, 1f) : allies ? AllyColor(slot) : EnemyColor(slot), allies ? 270 : 200, 250);
-                string title = allies ? slot.Position + (slot.Selectable ? "  [교체 대상]" : "") : slot.Position + (string.IsNullOrEmpty(slot.IntentLabel) ? "" : "\n" + slot.IntentLabel + " (" + slot.Intent + ")");
-                if (slot.ExecuteAuraTurns > 0) title += "\n처형 오라 " + slot.ExecuteAuraTurns + "턴";
-                if (!slot.Occupied)
-                {
-                    Label(box, title + "\n(빈 칸)", 18);
-                }
-                else
-                {
-                    string command = allies ? "\n" + slot.CommandLabel + " (" + slot.Command + ")" : "";
-                    Label(box, title + "\n" + DisplayCard(slot.DataId)
-                        + "\nHP " + slot.Hp + "/" + slot.MaxHp
-                        + "  ATK " + slot.Atk + "  DEF " + slot.Def
-                        + "  Shield " + slot.Shield
-                        + command
-                        + "\n" + string.Join(" ", slot.Statuses.Select(s => Display.StatusName(s) + s.Amount).ToArray()), 16);
-                }
-                var click = box.gameObject.AddComponent<Clicker>();
-                var captured = slot;
-                click.Left = Guarded(() => { if (allies) ClickAlly(captured, snap.ChoiceRequestId); else ClickEnemy(captured); });
-                click.Right = Inspecting(() => { if (captured.Occupied) ShowDetail(UnitDetail(captured)); });
-                var drag = box.gameObject.AddComponent<DragSource>();
-                drag.Owner = this;
-                drag.UnitId = slot.Occupied && allies ? slot.UnitId : null;
-                var drop = box.gameObject.AddComponent<SlotDrop>();
-                drop.Owner = this;
-                drop.Position = slot.Position;
-                drop.AllySlot = allies;
-                if (allies && slot.Occupied)
-                {
-                    var cmd = Box(box, new Color(0.25f, 0.25f, 0.3f, 1f), 120, 36);
-                    cmd.anchorMin = new Vector2(0.5f, 0f);
-                    cmd.anchorMax = new Vector2(0.5f, 0f);
-                    cmd.anchoredPosition = new Vector2(0f, 24f);
-                    Label(cmd, slot.CommandLabel + " (" + slot.Command + ")", 16);
-                    var cmdClick = cmd.gameObject.AddComponent<Clicker>();
-                    string unitId = slot.UnitId;
-                    cmdClick.Left = Guarded(() =>
-                    {
-                        if (_modal || Dropped(Submit(UiInputRequest.Progress, () => _session.ToggleCommand(unitId)))) return;
-                        Refresh();
-                    });
-                }
-            }
-        }
-
-        void RebuildHand(BattleScreenSnapshot snap)
-        {
-            for (int i = _handRow.childCount - 1; i >= 0; i--) Destroy(_handRow.GetChild(i).gameObject);
-            for (int i = 0; i < snap.Hand.Length; i++)
-            {
-                var card = snap.Hand[i];
-                bool selected = card.InstanceId == _selectedCard;
-                var box = Box(_handRow, CardColor(card, selected, snap), 170, 140);
-                string key = i < 9 ? (i + 1).ToString() : "0";
-                Label(box, key + "  " + DisplayCard(card.CardId)
-                    + (card.Upgraded ? " 강화" : "")
-                    + "\n비용 " + card.Cost
-                    + (card.Selectable ? "\n[버리기 선택]" : card.Playable ? "" : "\n사용 불가"), 16);
-                var click = box.gameObject.AddComponent<Clicker>();
-                var captured = card;
-                click.Left = Guarded(() => ClickCard(captured, snap.ChoiceRequestId));
-                click.Right = Inspecting(() => ShowDetail(CardDetail(captured)));
-                var drag = box.gameObject.AddComponent<DragSource>();
-                drag.Owner = this;
-                drag.CardInstance = card.InstanceId;
-            }
-        }
-
-        static Color CardColor(HandCardView card, bool selected, BattleScreenSnapshot snap)
-        {
-            bool highlight = card.CardId == snap.HighlightCardId || card.CardId == snap.HighlightCardId2;
-            if (selected) return new Color(0.75f, 0.6f, 0.2f, 1f);
-            if (card.Selectable) return SelectableColor;
-            if (!card.Playable) return new Color(0.2f, 0.2f, 0.22f, 1f);
-            if (highlight) return new Color(0.45f, 0.4f, 0.15f, 1f);
-            return new Color(0.18f, 0.22f, 0.28f, 1f);
-        }
-
-        /// <summary>선택 대기에서 고를 수 있는 카드·아군 (GUI-08).</summary>
-        static readonly Color SelectableColor = new Color(0.5f, 0.28f, 0.08f, 1f);
-
-        static Color AllyColor(SlotView slot)
-        {
-            if (slot.Selectable) return SelectableColor;
-            if (slot.Occupied && slot.Command == UnitCommand.Defend) return new Color(0.15f, 0.25f, 0.35f, 1f);
-            return new Color(0.12f, 0.16f, 0.22f, 1f);
-        }
-
-        static Color EnemyColor(SlotView slot)
-        {
-            if (!string.IsNullOrEmpty(slot.IntentLabel)) return new Color(0.28f, 0.14f, 0.14f, 1f);
-            return new Color(0.16f, 0.12f, 0.12f, 1f);
-        }
-
-        string UnitDetail(SlotView slot)
-        {
-            return DisplayCard(slot.DataId) + "\nHP " + slot.Hp + "/" + slot.MaxHp
-                + " ATK " + slot.Atk + " DEF " + slot.Def + " Shield " + slot.Shield
-                + "\n" + string.Join(" ", slot.Statuses.Select(s => Display.StatusName(s) + " " + s.Amount).ToArray());
-        }
-
         void ClearSelection()
         {
             _selectedCard = -1;
@@ -976,89 +856,6 @@ namespace DarkLegion.UI
             if (_modalBackdrop != null) _modalBackdrop.gameObject.SetActive(false);
         }
 
-        void BuildChrome()
-        {
-            var canvasGo = new GameObject("BattleCanvas");
-            _canvasGo = canvasGo;
-            var canvas = canvasGo.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            var scaler = canvasGo.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            canvasGo.AddComponent<GraphicRaycaster>();
-            if (FindFirstObjectByType<EventSystem>() == null)
-            {
-                var events = new GameObject("EventSystem");
-                events.AddComponent<EventSystem>();
-                events.AddComponent<InputSystemUIInputModule>();
-                _eventsGo = events;
-            }
-
-            var root = Stretch(canvasGo.transform);
-            // 맨 뒤의 투명한 바탕. 빈 곳의 우클릭 취소만 받는다.
-            var ground = Stretch(root);
-            ground.name = "CancelArea";
-            ground.gameObject.AddComponent<Image>().color = Color.clear;
-            ground.gameObject.AddComponent<Clicker>().Right = Guarded(CancelSelection);
-            _top = Label(Box(root, new Color(0.08f, 0.08f, 0.1f, 1f), 1900, 48), "", 22);
-            Place(_top.rectTransform.parent as RectTransform, 0f, 500f);
-            _allyRow = Row(root, -40f);
-            _enemyRow = Row(root, -40f);
-            var rows = Box(root, new Color(0f, 0f, 0f, 0f), 1900, 280);
-            Place(rows, 0f, 220f);
-            _allyRow.SetParent(rows, false);
-            _enemyRow.SetParent(rows, false);
-            _allyRow.sizeDelta = new Vector2(860f, 260f);
-            _enemyRow.sizeDelta = new Vector2(1040f, 260f);
-            _allyRow.anchoredPosition = new Vector2(-470f, 0f);
-            _enemyRow.anchoredPosition = new Vector2(470f, 0f);
-            _allyRow.GetComponent<Image>().raycastTarget = false;
-            _enemyRow.GetComponent<Image>().raycastTarget = false;
-            rows.GetComponent<Image>().raycastTarget = false;
-
-            var bar = Box(root, new Color(0.1f, 0.1f, 0.12f, 1f), 1900, 56);
-            Place(bar, 0f, -20f);
-            _resources = Label(bar, "", 22);
-            _endTurn = ActionButton(bar, "턴 종료", new Vector2(760f, 0f), EndTurn);
-            _sacrifice = ActionButton(bar, "희생", new Vector2(560f, 0f), OpenSacrifice);
-            _fusion = ActionButton(bar, "융합", new Vector2(640f, 0f), OpenFusion);
-            _stopAutoAttack = ActionButton(bar, "자동 공격 중지", new Vector2(410f, 0f), () => _gate.RequestAutoAttackStop(_owner));
-            _stopAutoAttack.GetComponent<RectTransform>().sizeDelta = new Vector2(160f, 40f);
-            _stopAutoAttack.name = "StopAutoAttack";
-            _stopAutoAttack.gameObject.SetActive(false);
-            Tiny(bar, "덱", new Vector2(-760f, 0f), () => ShowPile("덱", _session.Capture().DrawPile));
-            Tiny(bar, "버림", new Vector2(-680f, 0f), () => ShowPile("버린 더미", _session.Capture().DiscardPile));
-            Tiny(bar, "소멸", new Vector2(-600f, 0f), () => ShowPile("소멸 더미", _session.Capture().ExhaustPile));
-
-            _handRow = Row(root, -340f);
-            _handRow.GetComponent<Image>().raycastTarget = false;
-            var tutorialBar = Box(root, new Color(0.12f, 0.1f, 0.05f, 1f), 1900, 72);
-            Place(tutorialBar, 0f, -500f);
-            _tutorial = Label(tutorialBar, "", 20);
-            var outcomeBackdrop = Box(root, new Color(0f, 0f, 0f, 0.35f), 1900, 1080);
-            Place(outcomeBackdrop, 0f, 0f);
-            var outcomePanel = Box(outcomeBackdrop, new Color(0.1f, 0.1f, 0.13f, 1f), 560, 208);
-            Place(outcomePanel, 0f, 100f);
-            _outcome = Label(outcomePanel, "", 42);
-            _outcome.rectTransform.offsetMin = new Vector2(6f, 80f);
-            _resultButton = ActionButton(outcomePanel, "결과 보기", new Vector2(0f, -52f), () =>
-            {
-                if (_onResult != null) Submit(UiInputRequest.LeaveScreen, () => { _onResult(); return true; }, conditionMet: true);
-            });
-            outcomeBackdrop.gameObject.SetActive(false);
-
-            _modalBackdrop = Box(root, new Color(0f, 0f, 0f, 0.35f), 1900, 1080);
-            Place(_modalBackdrop, 0f, 0f);
-            _modalRoot = Box(_modalBackdrop, new Color(0.1f, 0.1f, 0.13f, 1f), 900, 640);
-            Place(_modalRoot, 0f, 0f);
-            _modalText = Label(_modalRoot, "", 22);
-            var confirm = ActionButton(_modalRoot, "확인", new Vector2(-120f, -260f), () => { });
-            confirm.name = "Confirm";
-            _modalConfirm = confirm;
-            ActionButton(_modalRoot, "취소", new Vector2(120f, -260f), () => { CloseModal(); Refresh(); }).name = "Cancel";
-            _modalBackdrop.gameObject.SetActive(false);
-        }
-
         Button Tiny(RectTransform parent, string text, Vector2 pos, Action action)
         {
             var button = ActionButton(parent, text, pos, action);
@@ -1080,18 +877,6 @@ namespace DarkLegion.UI
             button.targetGraphic = box.GetComponent<Image>();
             button.onClick.AddListener(() => Guarded(action)());
             return button;
-        }
-
-        RectTransform Row(Transform parent, float y)
-        {
-            var row = Box(parent, new Color(0f, 0f, 0f, 0f), 1800, 160);
-            Place(row, 0f, y);
-            var layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
-            layout.spacing = 8f;
-            layout.childAlignment = TextAnchor.MiddleCenter;
-            layout.childForceExpandWidth = false;
-            layout.childForceExpandHeight = false;
-            return row;
         }
 
         RectTransform Box(Transform parent, Color color, float width, float height)
