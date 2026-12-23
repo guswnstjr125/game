@@ -147,7 +147,7 @@ namespace DarkLegion.Tests.PlayMode
         [UnityTest]
         public IEnumerator Pause_ShowsTheBattleHpInBattle_AndTheRunHpOutside_WithoutChangingAnything()
         {
-            yield return Press("NewRun_NEC");
+            yield return StartRun();
             yield return SeePauseHp(80, 80, "맵");
             yield return Press("Node_1");
             yield return SeePauseHp(80, 80, "전투 진입 직후");
