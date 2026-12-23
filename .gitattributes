@@ -1,0 +1,2 @@
+# 공식 문구 JSON은 변환 결과와 바이트로 비교한다. Windows에서도 LF로 받는다 (IMP-092 #388).
+DarkLegion/OfficialText/official_text_ko.json text eol=lf

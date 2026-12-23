@@ -13,6 +13,9 @@
 RD-18: python3 tools/export_game_data.py --catalog --input BOOK.xlsx --out DIR [--check]
 공식 이름의 시트 16개를 사용하며 배열 셀은 JSON 배열 텍스트로 입력한다.
 수식·오류 셀은 입력 워크북에서 값으로 확정한다.
+RD-18 §17: python3 tools/export_game_data.py --text [--input BOOK.xlsx] [--out DIR] [--check]
+공식 문구 표(DarkLegion/OfficialText.xlsx)를 DarkLegion/OfficialText/official_text_ko.json으로 변환한다.
+표시 전용이라 위 공식 이름의 시트 16개와 카탈로그 폴더에 섞지 않는다.
 의존성: openpyxl, 카탈로그 모드에는 .NET 8 SDK
 """
 import argparse
@@ -26,6 +29,8 @@ import tempfile
 import zipfile
 
 import openpyxl
+
+import official_text
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DESIGN = ROOT / "docs" / "design"
@@ -387,13 +392,49 @@ def catalog_main(args):
 
 
 
+def text_main(args):
+    """공식 문구 표 변환. 카탈로그·레거시 출력과 폴더를 나눈다."""
+    parser = argparse.ArgumentParser(description="공식 문구 Excel을 표시 전용 JSON으로 변환합니다.")
+    parser.add_argument("--text", action="store_true", help="공식 문구 모드")
+    parser.add_argument("--input", type=pathlib.Path, default=official_text.WORKBOOK, help="시트 Text_ko를 담은 .xlsx")
+    parser.add_argument("--out", type=pathlib.Path, default=official_text.OUTPUT, help="문구 JSON 출력 디렉터리")
+    parser.add_argument("--check", action="store_true", help="변환 결과와 바이트 비교만 수행")
+    options = parser.parse_args(args)
+    output = options.out.resolve()
+    try:
+        for protected in (DEFAULT_OUT.resolve(), DESIGN.resolve(), official_text.CATALOG.resolve()):
+            if output == protected or protected in output.parents or output in protected.parents:
+                raise ValueError("문구 출력은 공식 카탈로그 및 레거시 경로와 분리해야 합니다")
+        if linked(options.out):
+            raise ValueError("출력 경로에 심볼릭 링크나 정션을 사용할 수 없습니다")
+        payload = official_text.convert(options.input.resolve())
+        target = output / official_text.FILE_NAME
+        stale = not target.is_file() or target.read_bytes() != payload
+        if options.check:
+            if stale:
+                print(f"[STALE] {official_text.FILE_NAME}")
+            return int(stale)
+        if stale:
+            output.mkdir(parents=True, exist_ok=True)
+            # 쓰다가 멈춰도 기존 파일이 깨지지 않게 임시 파일로 바꿔치기한다.
+            staging = target.with_suffix(".tmp")
+            staging.write_bytes(payload)
+            staging.replace(target)
+        print(f"{official_text.FILE_NAME} validated → {output}")
+        return 0
+    except (OSError, ValueError, openpyxl.utils.exceptions.InvalidFileException, zipfile.BadZipFile) as error:
+        print(error, file=sys.stderr)
+        return 1
+
 
 def main():
     args = sys.argv[1:]
+    if "--text" in args:
+        sys.exit(text_main(args))
     if "--catalog" in args:
         sys.exit(catalog_main(args))
     if any(arg == "--input" or arg.startswith("--input=") for arg in args):
-        sys.exit("--input은 --catalog 모드에서만 사용할 수 있습니다")
+        sys.exit("--input은 --catalog·--text 모드에서만 사용할 수 있습니다")
     check_only = "--check" in args
     out_dir = pathlib.Path(args[args.index("--out") + 1]) if "--out" in args else DEFAULT_OUT
     if not check_only:

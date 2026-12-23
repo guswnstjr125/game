@@ -22,6 +22,8 @@ import sys
 
 import openpyxl
 
+import official_text
+
 DESIGN = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "docs/design")
 
 # 정본 기대값 (01 §7)
@@ -803,11 +805,32 @@ def o2_official_counts():
         check("O2 " + name, got == want[name], f"RD-18 §3 / {sheet}", got, want[name])
 
 
+def o3_official_text():
+    """RV-OPS-05 O3: 공식 문구 표가 독립 필수 키 목록을 모두 채우고 공식 데이터와 맞는다 (RD-18 §17)."""
+    target = official_text.OUTPUT / official_text.FILE_NAME
+    if not target.is_file():
+        check("O3 문구 JSON 존재", False, str(target), "없음", "있음")
+        return
+    try:
+        want = official_text.convert()
+        rows = official_text.read_json()
+    except ValueError as error:
+        check("O3 문구 표 형식", False, "OfficialText", str(error), "오류 없음")
+        return
+    check("O3 Excel/JSON 일치", target.read_bytes() == want, target.name, "다름", "export_game_data.py --text 결과와 같음")
+    catalog = official_text.Catalog.load()
+    errors = collections.defaultdict(list)
+    for key, reason in official_text.validate(rows, catalog, official_text.font_glyphs()):
+        errors[key].append(reason)
+    for key in sorted(set(official_text.required_keys(catalog)) | set(errors)):
+        check("O3 문구", key not in errors, key, "; ".join(errors[key]), "오류 없음")
+
+
 RULES = (r1_boss, r2_sacrifice, r3_status, r4_unlock, r5_fusion, r6_cards,
          r7_text, r8_damage, r9_events, r10_exhaust, r11_monster_effects, r12_master_sync,
          r13_classify_contract, r14_ops_xlsx, r15_doc_structure,
          r16_data_completeness, r17_official_catalog,
-         o1_official_boss, o2_official_counts)
+         o1_official_boss, o2_official_counts, o3_official_text)
 
 
 def git_revision():

@@ -4091,13 +4091,15 @@
         "ui"
       ],
       "priority": "P1",
-      "size": "M",
+      "size": "L",
       "test_types": [
         "T01",
         "T14",
         "T06",
         "T07",
-        "T09"
+        "T09",
+        "T10",
+        "T11"
       ],
       "test_refs": [],
       "product_issue": true,

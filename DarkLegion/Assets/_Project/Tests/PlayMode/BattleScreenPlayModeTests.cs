@@ -104,7 +104,7 @@ namespace DarkLegion.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator CurseDetail_UsesDesignNameAndEffect()
+        public IEnumerator CurseDetail_UsesOfficialNameAndText()
         {
             var curse = Session.Context.Cards.Get("CUR_001").CreateCard(999, false);
             Session.Context.Player.Deck.AddToHand(curse);
@@ -112,8 +112,9 @@ namespace DarkLegion.Tests.PlayMode
             var detail = (string)_view.GetType().GetMethod("CardDetail", BindingFlags.NonPublic | BindingFlags.Instance)
                 .Invoke(_view, new object[] { card });
             StringAssert.StartsWith("허무\n비용 1\n", detail);
-            StringAssert.Contains("아무 효과 없음", detail);
+            StringAssert.Contains("플레이어에게 저주 피해 1. ", detail);
             StringAssert.Contains("소멸", detail);
+            StringAssert.DoesNotContain("아무 효과 없음", detail, "레거시 저주 설명을 쓰지 않는다");
             StringAssert.DoesNotContain("CUR_001", detail);
             Assert.IsTrue(Session.Context.Cards.Get("CUR_001").Exhaust);
             yield break;
