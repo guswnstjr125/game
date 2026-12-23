@@ -283,7 +283,13 @@ namespace DarkLegion.UI
                 else if (flow == null || flow.Picks.All(p => p.Key != pair.Key))
                 {
                     var shade = Over(box, "NoTarget", new Color(0f, 0f, 0f, 0.72f));
-                    UiKit.Text(shade, "Reason", "고를 수 없음\n" + pair.Value, 21, 0f, 0f, box.rect.width - 12f, 160f);
+                    var reason = UiKit.Text(shade, "Reason", "고를 수 없음\n" + pair.Value, 21, 0f, 0f, box.rect.width - 12f, 160f);
+                    // 칸의 HP·ATK와 겹치지 않게 칸 아래쪽의 불투명한 띠에 놓는다.
+                    float high = Mathf.Min(reason.GetPreferredValues(reason.text, box.rect.width - 12f, 0f).y + 8f, box.rect.height);
+                    var strip = UiKit.Box(shade, "ReasonStrip", UiKit.Back, 0f, (high - box.rect.height) / 2f, box.rect.width, high);
+                    strip.GetComponent<Image>().raycastTarget = false;
+                    reason.rectTransform.SetParent(strip, false);
+                    reason.rectTransform.sizeDelta = new Vector2(box.rect.width - 12f, high);
                 }
             }
         }

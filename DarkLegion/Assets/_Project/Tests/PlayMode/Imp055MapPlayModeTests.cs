@@ -55,6 +55,23 @@ namespace DarkLegion.Tests.PlayMode
             CollectionAssert.AreEqual(before, File.ReadAllBytes(RunFile));
         }
 
+        /// <summary>맵에서 연 일시정지 창의 버튼은 그 자리에서 마우스를 실제로 받는다.</summary>
+        [UnityTest]
+        public IEnumerator Pause_OnTheMap_TakesTheMouse()
+        {
+            yield return StartRun();
+            yield return Tap(Key.Escape);
+            foreach (var name in new[] { "ResumeGame", "PauseDeck", "PauseSettings", "OpenForfeit", "PauseToTitle" })
+            {
+                var corners = new Vector3[4];
+                ((RectTransform)Named(name).transform).GetWorldCorners(corners);
+                var hits = new System.Collections.Generic.List<RaycastResult>();
+                EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = (corners[0] + corners[2]) / 2f }, hits);
+                var top = hits.Count == 0 ? null : ExecuteEvents.GetEventHandler<IPointerClickHandler>(hits[0].gameObject);
+                Assert.AreEqual(name, top == null ? null : top.name, string.Join(" > ", hits.Select(h => h.gameObject.name + "@" + h.sortingOrder)));
+            }
+        }
+
         [UnityTest]
         public IEnumerator Deck_CanBeReadWhilePaused_InBattle()
         {

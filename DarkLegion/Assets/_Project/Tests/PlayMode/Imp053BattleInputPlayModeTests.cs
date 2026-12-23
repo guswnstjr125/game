@@ -99,6 +99,10 @@ namespace DarkLegion.Tests.PlayMode
             string before = Print();
             yield return Click("Ally_1");
             StringAssert.Contains("도발하는 적이 먼저입니다", TextOf("NoTarget"));
+            var strip = Rect("ReasonStrip");
+            var stats = Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None)
+                .Where(r => r.name == "Stats").OrderBy(r => Vector2.Distance(At(r), At(strip))).First();
+            Assert.LessOrEqual(At(strip, 0.5f, 1f).y, At(stats, 0.5f, 0f).y + 1f, "사유가 칸의 수치를 가리지 않는다");
             yield return Click("Enemy_2");
             Assert.AreEqual(before, Print());
             StringAssert.Contains("도발하는 적이 먼저입니다", TextOf("GuideLine"));
