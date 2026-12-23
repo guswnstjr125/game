@@ -116,3 +116,5 @@ IP-DOCS-05에서 develop 대상 PR과 검증 결과를 검토한다. 공식 기�
 **MS-07 IMP-054B RC-UI19·RC-UI20 검증 계약 (RESUME-01 D3, 2026-12-23).** 등록 자료가 [IMP-054B #241](https://github.com/guswnstjr125/game/issues/241)에 배정한 번호다. 번호별 역사 원문은 없다(`original_contract: null`). 단계 통합은 `IMP-059A`(#247), 최종 Unity 통합은 `IMP-067`(#260)이다.
 
 **MS-07 IMP-080 RC-UI32 검증 계약 (RESUME-01 D3, 2026-12-23).** 등록 자료가 [IMP-080 #249](https://github.com/guswnstjr125/game/issues/249)에 배정한 번호다. 번호별 역사 원문은 없다(`original_contract: null`). 범위는 MS-07분인 전투 기록이다. 단계 통합은 `IMP-059A`(#247), 최종 Unity 통합은 `IMP-067`(#260)이다.
+
+**MS-07 IMP-059A RC-UI29 검증 계약과 FIX-01 보완 (RESUME-01 D3, FIX-01 사용자 승인, 2026-12-24).** 등록 자료가 [IMP-059A #247](https://github.com/guswnstjr125/game/issues/247)에 배정한 번호다. 번호별 역사 원문은 없다(`original_contract: null`). 범위는 #247 재편 계약 그대로이고 완료 조건을 줄이지 않았다. IMP-059A는 HOLD이며 착수하지 않았다. 실행 결과는 NOT RUN이고, #391 제거와 스모크 재통과 전에는 실행할 수 없다(BLOCKED). 이미 승인된 D-107·D-108과 RD-20 RV-20-06을 `RC-UI12·13`, `RC-UI17·18`, `RC-UI32`의 기대 동작에 연결했다. `RC-UI06·07`은 `PENDING`을 유지한다.
