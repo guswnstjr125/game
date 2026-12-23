@@ -154,7 +154,7 @@ IMP ID는 승인 계획의 고유 키다. 실제 생성 후 별도 등록 대응
 | IMP-057B | [IMP-057B] 저장·복구·정산·오류 UI | feature | ui | P2 | M |
 | IMP-059A | [IMP-059A] UI 전환·입력·재생 통합 | feature | ui | P1 | M |
 | IMP-080 | [IMP-080] 이벤트 재생·속도·스킵 | feature | ui | P1 | M |
-| IMP-092 | [IMP-092] 공식 문구 표 데이터·로더 | feature | data/ui | P1 | M |
+| IMP-092 | [IMP-092] 공식 문구 표 데이터·로더 | feature | data/ui | P1 | L |
 | IMP-093 | [IMP-093] 함정 시스템 구현·연결 | feature | battle/card/data/ui | P1 | L |
 | IMP-094 | [IMP-094] 공식 경로 통합 스모크 | test | ui/run/save | P1 | M |
 | IMP-095 | [IMP-095] 레거시 제거 1단계(MS-07) | refactor | run/battle/ui/save | P1 | L |

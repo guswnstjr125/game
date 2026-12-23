@@ -2954,7 +2954,7 @@
       "rc_refs": [],
       "rc_pending_unassigned": null,
       "rp_approved_links": [],
-      "split_review": false,
+      "split_review": true,
       "status": "PENDING"
     },
     {

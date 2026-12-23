@@ -11,13 +11,6 @@ namespace DarkLegion.Tests.EditMode
     [Category("IMP_050C")]
     public class Imp050cDisplayTextTests
     {
-        private sealed class FakeTexts : IUiTextSource
-        {
-            private readonly Dictionary<string, string> _map;
-            public FakeTexts(Dictionary<string, string> map) { _map = map; }
-            public bool TryGetTemplate(string key, out string template) => _map.TryGetValue(key, out template);
-        }
-
         private readonly List<string> _records = new List<string>();
 
         [SetUp]
@@ -42,7 +35,7 @@ namespace DarkLegion.Tests.EditMode
             Directory.GetFiles(Path.Combine(ProductFolder(), "DesignData"), "*.json")
                 .ToDictionary(Path.GetFileNameWithoutExtension, File.ReadAllText));
 
-        private UiDisplayText Display(IUiTextSource officialTexts = null) =>
+        private UiDisplayText Display(OfficialTextCatalog officialTexts = null) =>
             new UiDisplayText(OfficialSchema(), Existing(), _records.Add, officialTexts);
 
         [Test]
@@ -103,32 +96,26 @@ namespace DarkLegion.Tests.EditMode
             foreach (var row in data.Rows("Cards_Text")) Assert.AreEqual(row.Str("Text_KO"), display.CardDescription(row.Str("Card_ID")));
             foreach (var row in data.Rows("Relics_MVP")) Assert.AreEqual(row.Str("Text_KO"), display.RelicDescription(row.Str("Relic_ID")));
             foreach (var row in data.Rows("Consumables")) Assert.AreEqual(row.Str("Text_KO"), display.ConsumableDescription(row.Str("CON_ID")));
-            foreach (var row in data.Rows("Curse_Cards"))
-                Assert.AreEqual(row.Str("Effect").Replace("Exhaust.", "사용 후 소멸합니다."), display.CardDescription(row.Str("Curse_ID")));
             Assert.IsEmpty(_records);
         }
 
-        /// <summary>공식 설명은 공식 문구 표(#388)가 생기기 전에는 요청하지 않는다. 화면이 [MISSING]으로 채워지지 않는다.</summary>
+        /// <summary>공식 문구 표를 읽지 못하면 공식 설명은 누락으로 보인다. 저주도 기존 설명으로 돌아가지 않는다 (IMP-092 #388).</summary>
         [Test]
-        public void OfficialDescriptions_AreNotRequestedBeforeOfficialTextTableExists()
+        public void OfficialDescriptions_AreMissing_WhenOfficialTextTableIsUnavailable()
         {
             var display = Display();
-            foreach (var row in OfficialSchema().RowsOf(SchemaTableNames.CardDef).Where(r => !r.Str("id").StartsWith("CUR_")))
-                Assert.AreEqual("", display.CardDescription(row.Str("id")));
-            Assert.AreEqual("", display.RelicDescription("RD17-B01"));
+            foreach (var row in OfficialSchema().RowsOf(SchemaTableNames.CardDef))
+                Assert.AreEqual("[MISSING:card." + row.Str("id") + ".desc]", display.CardDescription(row.Str("id")));
+            Assert.AreEqual("[MISSING:relic.RD17-B01.desc]", display.RelicDescription("RD17-B01"));
             Assert.AreEqual("", display.CardDescription(null));
-            Assert.IsEmpty(_records);
+            Assert.AreEqual(_records.Distinct().Count(), _records.Count);
         }
 
         [Test]
         public void OfficialTextSource_WinsOverExistingText_AndBlankTextIsMissingOnce()
         {
-            var display = Display(new FakeTexts(new Dictionary<string, string>
-            {
-                ["card.CUR_001.desc"] = "시험용 공식 설명",
-                ["card.CUR_002.desc"] = " ",
-                ["status.STATUS_BIND.name"] = "시험용 상태 이름"
-            }));
+            var display = Display(OfficialTextCatalog.Parse("{\"rows\":[{\"key\":\"card.CUR_001.desc\",\"ko\":\"시험용 공식 설명\"},"
+                + "{\"key\":\"card.CUR_002.desc\",\"ko\":\" \"},{\"key\":\"status.STATUS_BIND.name\",\"ko\":\"시험용 상태 이름\"}]}"));
             Assert.AreEqual("시험용 공식 설명", display.CardDescription("CUR_001"));
             for (int i = 0; i < 3; i++) Assert.AreEqual("[MISSING:card.CUR_002.desc]", display.CardDescription("CUR_002"));
             Assert.AreEqual("시험용 상태 이름", display.StatusName(new StatusView { OfficialId = "STATUS_BIND", Name = "Bind" }));

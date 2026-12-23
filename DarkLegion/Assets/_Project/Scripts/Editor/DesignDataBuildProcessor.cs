@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using DarkLegion.Core;
+using DarkLegion.Data;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -49,6 +50,7 @@ namespace DarkLegion.Editor
             if (!IsWindows(report.summary.platform)) return;
             ValidateSource(SourceDirectory());
             ValidateFontLicenses(Application.dataPath);
+            ValidateOfficialText(UnityProjectRoot());
             ValidateOfficialCatalogOrThrow(UnityProjectRoot(), ResolveModeOrThrow());
         }
 
@@ -74,6 +76,7 @@ namespace DarkLegion.Editor
                 }
 
                 DeployFontLicenses(Application.dataPath, outputDirectory);
+                DeployOfficialText(UnityProjectRoot(), outputDirectory);
 
                 // IMP-044: 검증된 공식 JSON 16종을 빌드 출력의 OfficialCatalog 폴더에도 함께 배포한다.
                 if (!officialResult.OfficialCatalogAbsent)
@@ -89,7 +92,7 @@ namespace DarkLegion.Editor
             }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
             {
-                throw new BuildFailedException($"DesignData/OfficialCatalog/Licenses를 '{outputDirectory}'에 배포하지 못했습니다. {error.Message}");
+                throw new BuildFailedException($"DesignData/OfficialCatalog/OfficialText/Licenses를 '{outputDirectory}'에 배포하지 못했습니다. {error.Message}");
             }
         }
 
@@ -110,6 +113,21 @@ namespace DarkLegion.Editor
                 Directory.CreateDirectory(Path.GetDirectoryName(target));
                 File.Copy(Path.Combine(assetsDirectory, source), target, overwrite: true);
             }
+        }
+
+        /// <summary>공식 문구 표는 카탈로그와 따로 검사하고 배포한다 (IMP-092). 내용 검사는 tools/check_design.py의 O3가 맡는다.</summary>
+        public static void ValidateOfficialText(string unityProjectRoot)
+        {
+            var errors = OfficialTextRuntimeLoader.Read(Path.Combine(unityProjectRoot, OfficialTextCatalog.RelativePath)).Errors;
+            if (errors.Count > 0) throw new BuildFailedException("공식 문구 표를 배포할 수 없습니다. " + string.Join(" | ", errors.Take(20)));
+        }
+
+        public static void DeployOfficialText(string unityProjectRoot, string outputDirectory)
+        {
+            ValidateOfficialText(unityProjectRoot);
+            string target = Path.Combine(outputDirectory, OfficialTextCatalog.RelativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(target));
+            File.Copy(Path.Combine(unityProjectRoot, OfficialTextCatalog.RelativePath), target, overwrite: true);
         }
 
         public static OfficialCatalogGateMode ResolveModeOrThrow()

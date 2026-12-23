@@ -215,7 +215,7 @@ namespace DarkLegion.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator Battle_ShowsStatusName_FromOfficialStatus()
+        public IEnumerator Battle_ShowsStatusName_FromOfficialText()
         {
             yield return EnterBattle();
             var battle = Battle();
@@ -223,8 +223,10 @@ namespace DarkLegion.Tests.PlayMode
             enemy.Statuses.Apply(StatusType.Poison, 3, Session(battle).Context);
             battle.GetType().GetMethod("Refresh", Hidden).Invoke(battle, null);
             yield return null;
-            string expected = Official(_view).RowsOf(SchemaTableNames.StatusDef).Single(r => r.Str("id") == "STATUS_POISON").Str("displayName");
+            var texts = OfficialTextCatalog.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(Application.dataPath, "..", OfficialTextCatalog.RelativePath)));
+            Assert.IsTrue(texts.TryGetTemplate("status.STATUS_POISON.name", out string expected));
             StringAssert.Contains(expected + "3", AllText());
+            StringAssert.DoesNotContain("Poison", AllText());
         }
 
         /// <summary>이름이 빠진 공식 콘텐츠가 있어도 [MISSING:ID]로 보이고 기록은 한 번이며 전투는 이어진다.</summary>
@@ -250,7 +252,8 @@ namespace DarkLegion.Tests.PlayMode
             Field<Button>(battle, "_endTurn").onClick.Invoke();
             yield return null;
             Assert.AreEqual(turn + 1, Session(battle).Context.Turn);
-            Assert.AreEqual(1, records.Count);
+            Assert.AreEqual(1, records.Count(r => r.StartsWith("[MISSING:" + id + "] ")));
+            Assert.AreEqual(records.Distinct().Count(), records.Count, "같은 누락은 한 번만 기록한다");
         }
 
         [UnityTest]

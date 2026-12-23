@@ -1,0 +1,3929 @@
+{
+  "rows": [
+    {
+      "key": "ach.ACH_CLEAR_F1.cond",
+      "ko": "1층을 정상 완료.",
+      "note": "층 번호는 규칙 수치가 아니라 이름이다",
+      "numeral_ok": true
+    },
+    {
+      "key": "ach.ACH_CLEAR_F1.name",
+      "ko": "첫 번째 관문"
+    },
+    {
+      "key": "ach.ACH_CLEAR_F5.cond",
+      "ko": "5층 보스를 쓰러뜨리고 런에서 승리.",
+      "note": "층 번호는 규칙 수치가 아니라 이름이다",
+      "numeral_ok": true
+    },
+    {
+      "key": "ach.ACH_CLEAR_F5.name",
+      "ko": "심연의 끝"
+    },
+    {
+      "key": "boss.BP.BOSS.B1.step.1",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B1.step.10",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B1.step.2",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B1.step.3",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B1.step.4",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "args": [
+        "summon=BP.BOSS.B1/steps.4:Summon.spawnEnemyId",
+        "count=BP.BOSS.B1/steps.4:Summon.spawnCount",
+        "limit=BP.BOSS.B1/steps.4:Summon.spawnCombatLimit"
+      ],
+      "key": "boss.BP.BOSS.B1.step.5",
+      "ko": "빈 칸에 {summon} {count}기 소환. 전투당 {limit}회."
+    },
+    {
+      "key": "boss.BP.BOSS.B1.step.6",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B1.step.7",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B1.step.8",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B1.step.9",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "args": [
+        "status=EFF.BOSS.B2_POISON/statusId",
+        "amount=EFF.BOSS.B2_POISON/amount"
+      ],
+      "key": "boss.BP.BOSS.B2.step.1",
+      "ko": "기본 공격 후 공격한 아군 몬스터에게 {status} {amount} 부여."
+    },
+    {
+      "key": "boss.BP.BOSS.B2.step.10",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B2.step.2",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "args": [
+        "status=EFF.BOSS.B2_POISON/statusId",
+        "amount=EFF.BOSS.B2_POISON/amount"
+      ],
+      "key": "boss.BP.BOSS.B2.step.3",
+      "ko": "기본 공격 후 공격한 아군 몬스터에게 {status} {amount} 부여."
+    },
+    {
+      "key": "boss.BP.BOSS.B2.step.4",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "args": [
+        "summon=BP.BOSS.B2/steps.4:Summon.spawnEnemyId",
+        "count=BP.BOSS.B2/steps.4:Summon.spawnCount",
+        "limit=BP.BOSS.B2/steps.4:Summon.spawnCombatLimit"
+      ],
+      "key": "boss.BP.BOSS.B2.step.5",
+      "ko": "빈 칸에 {summon} {count}기 소환. 전투당 {limit}회."
+    },
+    {
+      "key": "boss.BP.BOSS.B2.step.6",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B2.step.7",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B2.step.8",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B2.step.9",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B3.step.1",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B3.step.10",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "args": [
+        "curse=BP.BOSS.B3/steps.1:CreateCurse.curseCardId",
+        "count=BP.BOSS.B3/steps.1:CreateCurse.createCount",
+        "cap=BP.BOSS.B3/steps.1:CreateCurse.curseBattleSafetyCap"
+      ],
+      "key": "boss.BP.BOSS.B3.step.2",
+      "ko": "버린 더미에 {curse} {count}장 생성. 한 전투에 최대 {cap}장."
+    },
+    {
+      "key": "boss.BP.BOSS.B3.step.3",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "args": [
+        "curse=BP.BOSS.B3/steps.3:CreateCurse.curseCardId",
+        "count=BP.BOSS.B3/steps.3:CreateCurse.createCount",
+        "cap=BP.BOSS.B3/steps.3:CreateCurse.curseBattleSafetyCap"
+      ],
+      "key": "boss.BP.BOSS.B3.step.4",
+      "ko": "버린 더미에 {curse} {count}장 생성. 한 전투에 최대 {cap}장."
+    },
+    {
+      "args": [
+        "summon=BP.BOSS.B3/steps.4:Summon.spawnEnemyId",
+        "count=BP.BOSS.B3/steps.4:Summon.spawnCount",
+        "limit=BP.BOSS.B3/steps.4:Summon.spawnCombatLimit"
+      ],
+      "key": "boss.BP.BOSS.B3.step.5",
+      "ko": "빈 칸에 {summon} {count}기 소환. 전투당 {limit}회."
+    },
+    {
+      "key": "boss.BP.BOSS.B3.step.6",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B3.step.7",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B3.step.8",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B3.step.9",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B4.step.1",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B4.step.10",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B4.step.2",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "args": [
+        "num=BP.BOSS.B4/steps.2:ExecuteAttack.executeThresholdNum",
+        "den=BP.BOSS.B4/steps.2:ExecuteAttack.executeThresholdDen",
+        "shield=STATUS_SHIELD/id"
+      ],
+      "key": "boss.BP.BOSS.B4.step.3",
+      "ko": "처형 공격. 현재 HP가 최대 HP의 {num}/{den} 이하인 아군 몬스터의 HP를 모두 없앰({shield} 무시). 대상이 없으면 기본 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B4.step.4",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "args": [
+        "summon=BP.BOSS.B4/steps.4:Summon.spawnEnemyId",
+        "count=BP.BOSS.B4/steps.4:Summon.spawnCount",
+        "limit=BP.BOSS.B4/steps.4:Summon.spawnCombatLimit"
+      ],
+      "key": "boss.BP.BOSS.B4.step.5",
+      "ko": "빈 칸에 {summon} {count}기 소환. 전투당 {limit}회."
+    },
+    {
+      "args": [
+        "num=BP.BOSS.B4/steps.5:ExecuteAttack.executeThresholdNum",
+        "den=BP.BOSS.B4/steps.5:ExecuteAttack.executeThresholdDen",
+        "shield=STATUS_SHIELD/id"
+      ],
+      "key": "boss.BP.BOSS.B4.step.6",
+      "ko": "처형 공격. 현재 HP가 최대 HP의 {num}/{den} 이하인 아군 몬스터의 HP를 모두 없앰({shield} 무시). 대상이 없으면 기본 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B4.step.7",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B4.step.8",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "args": [
+        "num=BP.BOSS.B4/steps.8:ExecuteAttack.executeThresholdNum",
+        "den=BP.BOSS.B4/steps.8:ExecuteAttack.executeThresholdDen",
+        "shield=STATUS_SHIELD/id"
+      ],
+      "key": "boss.BP.BOSS.B4.step.9",
+      "ko": "처형 공격. 현재 HP가 최대 HP의 {num}/{den} 이하인 아군 몬스터의 HP를 모두 없앰({shield} 무시). 대상이 없으면 기본 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B5.step.1",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B5.step.10",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B5.step.2",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B5.step.3",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "args": [
+        "amount=EFF.BOSS.B5_AOE/amount"
+      ],
+      "key": "boss.BP.BOSS.B5.step.4",
+      "ko": "모든 아군 몬스터와 플레이어에게 피해 {amount}. 반격할 수 없음. 두 번째 페이즈로 이미 바뀌었으면 건너뜀."
+    },
+    {
+      "key": "boss.BP.BOSS.B5.step.5",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "args": [
+        "summon=BP.BOSS.B5/steps.5:Summon.spawnEnemyId",
+        "count=BP.BOSS.B5/steps.5:Summon.spawnCount",
+        "limit=BP.BOSS.B5/steps.5:Summon.spawnCombatLimit"
+      ],
+      "key": "boss.BP.BOSS.B5.step.6",
+      "ko": "빈 칸에 {summon} {count}기 소환. 전투당 {limit}회."
+    },
+    {
+      "key": "boss.BP.BOSS.B5.step.7",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B5.step.8",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "key": "boss.BP.BOSS.B5.step.9",
+      "ko": "기본 공격. 아군 몬스터를 먼저 노리고, 없으면 플레이어를 공격."
+    },
+    {
+      "args": [
+        "amount=EFF.CUR_001/amount",
+        "shield=STATUS_SHIELD/id",
+        "exhaust=text:keyword.Exhaust.name"
+      ],
+      "key": "card.CUR_001.desc",
+      "ko": "플레이어에게 저주 피해 {amount}. {shield} 먼저 흡수. 사용 후 {exhaust}."
+    },
+    {
+      "args": [
+        "status=EFF.CUR_002/statusId",
+        "amount=EFF.CUR_002/amount",
+        "ethereal=text:keyword.Ethereal.name"
+      ],
+      "key": "card.CUR_002.desc",
+      "ko": "사용 불가. 드로우로 손패에 들어오면 플레이어에게 {status} {amount} 부여. {ethereal}."
+    },
+    {
+      "args": [
+        "status=EFF.CUR_003/statusId",
+        "amount=EFF.CUR_003/amount",
+        "exhaust=text:keyword.Exhaust.name"
+      ],
+      "key": "card.CUR_003.desc",
+      "ko": "지정한 아군 하나에게 {status} {amount}라운드 부여. 사용 후 {exhaust}."
+    },
+    {
+      "args": [
+        "amount=EFF.CUR_004/amount",
+        "shield=STATUS_SHIELD/id",
+        "ethereal=text:keyword.Ethereal.name"
+      ],
+      "key": "card.CUR_004.desc",
+      "ko": "사용 불가. 드로우로 손패에 들어오면 플레이어에게 저주 피해 {amount}. {shield} 먼저 흡수. {ethereal}."
+    },
+    {
+      "args": [
+        "amount=EFF.CUR_005/amount",
+        "exhaust=text:keyword.Exhaust.name"
+      ],
+      "key": "card.CUR_005.desc",
+      "ko": "손패의 다른 카드 {amount}장을 무작위로 소멸. 소멸할 다른 카드가 없으면 사용 불가. 사용 후 {exhaust}."
+    },
+    {
+      "args": [
+        "amount=EFF.BEA.GK01/branches.0.steps.0:AdvanceEvolutionProgress.amount",
+        "exhaust=text:keyword.Exhaust.name"
+      ],
+      "key": "card.RD15_C_BEA_GK01.desc",
+      "ko": "진화가 진행 중인 지정한 아군 하나의 진화 진행도 +{amount}. 진화 단계당 한 번. 사용 후 {exhaust}."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.BEA.GK02/amount"
+      ],
+      "key": "card.RD15_C_BEA_GK02.desc",
+      "ko": "진화할 수 있는 지정한 아군 하나에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "amount=EFF.BEA.GK03/branches.0.steps.0:AllyAtkAdd.amount"
+      ],
+      "key": "card.RD15_C_BEA_GK03.desc",
+      "ko": "진화한 적이 있는 지정한 아군 하나의 ATK +{amount}. 사망 또는 전투 종료까지. 개체당 한 번."
+    },
+    {
+      "args": [
+        "amount=EFF.BEA.GK04/branches.0:FirstValidAllyEvolution.steps.0:Draw.amount"
+      ],
+      "key": "card.RD15_C_BEA_GK04.desc",
+      "ko": "이번 라운드에 아군이 처음 진화하면 카드 {amount}장 드로우. 사용과 발동은 각각 라운드당 한 번."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.BEA.GK05/amount"
+      ],
+      "key": "card.RD15_C_BEA_GK05.desc",
+      "ko": "진화할 수 있는 모든 아군에게 각각 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "amount=EFF.BEA.GK06/branches.0:LivingEvolvedAlly.steps.0:Damage.amount"
+      ],
+      "key": "card.RD15_C_BEA_GK06.desc",
+      "ko": "지정한 적 하나에게 피해 {amount}. 진화한 아군이 살아 있을 때만 사용 가능."
+    },
+    {
+      "args": [
+        "amount=EFF.BEA.GK07/branches.0.steps.0:MaxHpAdd.amount",
+        "shield=STATUS_SHIELD/id",
+        "amount2=EFF.BEA.GK07/branches.0.steps.1:Shield.amount"
+      ],
+      "key": "card.RD15_C_BEA_GK07.desc",
+      "ko": "진화할 수 있는 지정한 아군 하나의 최대 HP +{amount}. 이어서 {shield} {amount2} 부여. 현재 HP는 늘지 않으며 최대 HP는 사망 또는 전투 종료까지. 개체당 한 번."
+    },
+    {
+      "args": [
+        "exhaust=text:keyword.Exhaust.name"
+      ],
+      "key": "card.RD15_C_BEA_GK08.desc",
+      "ko": "버린 더미에서 원본 몬스터 카드 하나를 골라 손패로 이동. 사용 후 {exhaust}."
+    },
+    {
+      "key": "card.RD15_C_BEA_NM01.desc",
+      "ko": "특성 없음."
+    },
+    {
+      "key": "card.RD15_C_BEA_NM02.desc",
+      "ko": "특성 없음."
+    },
+    {
+      "key": "card.RD15_C_BEA_NM03.desc",
+      "ko": "특성 없음."
+    },
+    {
+      "key": "card.RD15_C_BEA_NM04.desc",
+      "ko": "특성 없음."
+    },
+    {
+      "args": [
+        "status=EFF.MON.BEA.NM05/statusId",
+        "amount=EFF.MON.BEA.NM05/amount",
+        "limit=EFF.MON.BEA.NM05/limitCount"
+      ],
+      "key": "card.RD15_C_BEA_NM05.desc",
+      "ko": "직접 공격 후 살아 있는 대상에게 {status} {amount} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.BEA.NM06/amount"
+      ],
+      "key": "card.RD15_C_BEA_NM06.desc",
+      "ko": "소환 시 자신에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.BEA.NM07/amount",
+        "limit=EFF.MON.BEA.NM07/limitCount"
+      ],
+      "key": "card.RD15_C_BEA_NM07.desc",
+      "ko": "직접 공격으로 적을 처치하면 자신에게 {shield} {amount} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "taunt=text:keyword.TauntDefensive.name"
+      ],
+      "key": "card.RD15_C_BEA_NM08.desc",
+      "ko": "{taunt}."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.BEA.NM09/amount",
+        "ulimit=EFF.MON.BEA.NM09/entityCombatLimit"
+      ],
+      "key": "card.RD15_C_BEA_NM09.desc",
+      "ko": "직접 공격으로 적을 처치하면 자신의 ATK +{amount}. 전투당 {ulimit}회."
+    },
+    {
+      "args": [
+        "evo=text:keyword.Evolution.name",
+        "rounds=EVO.BEA.01/requiredRounds",
+        "to=EVO.BEA.01/toMonsterId"
+      ],
+      "key": "card.RD15_C_BEA_NM10.desc",
+      "ko": "{evo}: 소환한 라운드를 빼고 {rounds}라운드 생존하면 {to}."
+    },
+    {
+      "args": [
+        "evo=text:keyword.Evolution.name",
+        "rounds=EVO.BEA.02/requiredRounds",
+        "to=EVO.BEA.02/toMonsterId"
+      ],
+      "key": "card.RD15_C_BEA_NM11.desc",
+      "ko": "{evo}: 소환한 라운드를 빼고 {rounds}라운드 생존하면 {to}."
+    },
+    {
+      "args": [
+        "evo=text:keyword.Evolution.name",
+        "rounds=EVO.BEA.03/requiredRounds",
+        "to=EVO.BEA.03/toMonsterId"
+      ],
+      "key": "card.RD15_C_BEA_NM12.desc",
+      "ko": "{evo}: 소환한 라운드를 빼고 {rounds}라운드 생존하면 {to}."
+    },
+    {
+      "args": [
+        "evo=text:keyword.Evolution.name",
+        "rounds=EVO.BEA.04/requiredRounds",
+        "to=EVO.BEA.04/toMonsterId"
+      ],
+      "key": "card.RD15_C_BEA_NM13.desc",
+      "ko": "{evo}: 소환한 라운드를 빼고 {rounds}라운드 생존하면 {to}."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.BEA.NM14/amount",
+        "limit=EFF.MON.BEA.NM14/limitCount"
+      ],
+      "key": "card.RD15_C_BEA_NM14.desc",
+      "ko": "다른 아군이 진화하면 그 아군에게 {shield} {amount} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.BEA.NM15/amount"
+      ],
+      "key": "card.RD15_C_BEA_NM15.desc",
+      "ko": "플레이어 턴 시작 시 진화가 진행 중인 다른 아군 중 가장 먼저 등장한 하나에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "amount=EFF.BEA.SK01/amount"
+      ],
+      "key": "card.RD15_C_BEA_SK01.desc",
+      "ko": "지정한 적 하나에게 피해 {amount}."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.BEA.SK02/branches.0.steps.0:Shield.amount",
+        "amount2=EFF.BEA.SK02/branches.0.steps.1:Draw.amount"
+      ],
+      "key": "card.RD15_C_BEA_SK02.desc",
+      "ko": "지정한 아군 하나에게 {shield} {amount} 부여. 이어서 카드 {amount2}장 드로우."
+    },
+    {
+      "args": [
+        "status=EFF.BEA.SK03/statusId",
+        "amount=EFF.BEA.SK03/amount"
+      ],
+      "key": "card.RD15_C_BEA_SK03.desc",
+      "ko": "모든 적 몬스터(보스 본체 제외)에게 {status} {amount}라운드 부여."
+    },
+    {
+      "args": [
+        "amount=EFF.BEA.SK04/branches.0.steps.0:AllyAtkAdd.amount"
+      ],
+      "key": "card.RD15_C_BEA_SK04.desc",
+      "ko": "지정한 아군 하나의 ATK +{amount}. 이번 라운드 종료까지. 이미 적용 중인 아군에게는 중첩 불가."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.BEA.SK05/amount"
+      ],
+      "key": "card.RD15_C_BEA_SK05.desc",
+      "ko": "지정한 아군 하나에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "status=EFF.BEA.SK06/statusId",
+        "amount=EFF.BEA.SK06/amount"
+      ],
+      "key": "card.RD15_C_BEA_SK06.desc",
+      "ko": "지정한 적 하나에게 {status} {amount} 부여."
+    },
+    {
+      "args": [
+        "amount=EFF.BEA.SK07/amount"
+      ],
+      "key": "card.RD15_C_BEA_SK07.desc",
+      "ko": "모든 적 몬스터(보스 본체 제외)에게 피해 {amount}."
+    },
+    {
+      "args": [
+        "amount=EFF.BEA.SK08/branches.0.steps.0:MaxHpAdd.amount",
+        "shield=STATUS_SHIELD/id",
+        "amount2=EFF.BEA.SK08/branches.0.steps.1:Shield.amount"
+      ],
+      "key": "card.RD15_C_BEA_SK08.desc",
+      "ko": "지정한 아군 하나의 최대 HP +{amount}. 이어서 {shield} {amount2} 부여. 현재 HP는 늘지 않으며 최대 HP는 사망 또는 전투 종료까지. 개체당 한 번."
+    },
+    {
+      "args": [
+        "evo=text:keyword.Evolution.name",
+        "seed=RD15_C_BEA_SS01/id",
+        "rounds=EVO.BEA.00/requiredRounds",
+        "w1=EVO.BEA.00/outcomes.0:RD15_M_BEA_NM10.weight",
+        "to1=EVO.BEA.00/outcomes.0:RD15_M_BEA_NM10.monsterId",
+        "w2=EVO.BEA.00/outcomes.1:RD15_M_BEA_NM11.weight",
+        "to2=EVO.BEA.00/outcomes.1:RD15_M_BEA_NM11.monsterId"
+      ],
+      "key": "card.RD15_C_BEA_SM01.desc",
+      "ko": "{evo}: {seed} 카드로 활성화. 활성화한 라운드를 빼고 {rounds}라운드 생존하면 {w1}% 확률로 {to1}, {w2}% 확률로 {to2}."
+    },
+    {
+      "args": [
+        "wolf=RD15_M_BEA_SM01/id",
+        "rounds=EFF.BEA.SEED/branches.0:UnseededYoungWolf.steps.0:ActivateEvolution.pathId>requiredRounds",
+        "hp=EFF.BEA.SEED/branches.1:Other.steps.0:MaxHpAdd.amount",
+        "atk=EFF.BEA.SEED/branches.1:Other.steps.1:AllyAtkAdd.amount",
+        "shield=STATUS_SHIELD/id",
+        "guard=EFF.BEA.SEED/branches.1:Other.steps.2:Shield.amount"
+      ],
+      "key": "card.RD15_C_BEA_SS01.desc",
+      "ko": "{wolf}: 진화를 활성화. 활성화한 라운드를 빼고 {rounds}라운드 생존하면 진화. 그 밖의 아군: 최대 HP +{hp}, ATK +{atk}, {shield} {guard} 부여. 현재 HP는 늘지 않으며 최대 HP와 ATK는 사망 또는 전투 종료까지. 개체당 한 번."
+    },
+    {
+      "args": [
+        "atk=EFF.MON.BEA.TP01/branches.0.steps.0:AllyAtkAdd.amount",
+        "shield=STATUS_SHIELD/id",
+        "guard=EFF.MON.BEA.TP01/branches.0.steps.1:Shield.amount",
+        "ulimit=EFF.MON.BEA.TP01/entityCombatLimit",
+        "evo=text:keyword.Evolution.name",
+        "rounds=EVO.BEA.05/requiredRounds",
+        "to=EVO.BEA.05/toMonsterId"
+      ],
+      "key": "card.RD15_C_BEA_TP01.desc",
+      "ko": "다른 아군이 진화하면 그 아군의 ATK +{atk}, {shield} {guard} 부여. ATK는 사망 또는 전투 종료까지. 진화 전후를 합쳐 전투당 {ulimit}회. {evo}: 소환한 라운드를 빼고 {rounds}라운드 생존하면 {to}."
+    },
+    {
+      "args": [
+        "taunt=text:keyword.TauntDefensive.name",
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.BEA.TP02/amount",
+        "ulimit=EFF.MON.BEA.TP02/entityCombatLimit",
+        "evo=text:keyword.Evolution.name",
+        "rounds=EVO.BEA.06/requiredRounds",
+        "to=EVO.BEA.06/toMonsterId"
+      ],
+      "key": "card.RD15_C_BEA_TP02.desc",
+      "ko": "{taunt}. 플레이어 턴 시작 시 자신에게 {shield} {amount} 부여. 전투당 {ulimit}회. {evo}: 소환한 라운드를 빼고 {rounds}라운드 생존하면 {to}."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.BEA.TP03.A/amount",
+        "ulimit=EFF.MON.BEA.TP03.A/entityCombatLimit",
+        "extra=EFF.MON.BEA.TP03.B/amount",
+        "limit=EFF.MON.BEA.TP03.B/limitCount",
+        "evo=text:keyword.Evolution.name",
+        "rounds=EVO.BEA.07/requiredRounds",
+        "to=EVO.BEA.07/toMonsterId"
+      ],
+      "key": "card.RD15_C_BEA_TP03.desc",
+      "ko": "직접 공격으로 적을 처치하면 자신의 ATK +{amount}, 전투당 {ulimit}회. 같은 조건에서 추가 공격 기회 {extra}회, 라운드당 {limit}회. 두 횟수 모두 진화 전후를 합산. {evo}: 소환한 라운드를 빼고 {rounds}라운드 생존하면 {to}."
+    },
+    {
+      "args": [
+        "amount=EFF.DAMAGE.BASE3/amount"
+      ],
+      "key": "card.RD15_C_COM_SS01.desc",
+      "ko": "지정한 적 하나에게 피해 {amount}."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.SHIELD.ALLY4/amount"
+      ],
+      "key": "card.RD15_C_COM_SS02.desc",
+      "ko": "지정한 아군 하나에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "amount=EFF.ATK.ROUND1/branches.0.steps.0:AllyAtkAdd.amount"
+      ],
+      "key": "card.RD15_C_COM_SS03.desc",
+      "ko": "지정한 아군 하나의 ATK +{amount}. 이번 라운드 종료까지. 이미 적용 중인 아군에게는 중첩 불가."
+    },
+    {
+      "args": [
+        "status=EFF.MON.ELE.FS01.A/statusId",
+        "amount=EFF.MON.ELE.FS01.A/amount",
+        "status2=EFF.MON.ELE.FS01.B/statusId",
+        "amount2=EFF.MON.ELE.FS01.B/amount",
+        "limit=EFF.MON.ELE.FS01.B/limitCount"
+      ],
+      "key": "card.RD15_C_ELE_FS01.desc",
+      "ko": "소환 시 지정한 적 하나에게 {status} {amount} 부여. 직접 공격 후 살아 있는 대상에게 {status2} {amount2} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "taunt=text:keyword.TauntDefensive.name",
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.ELE.FS02/amount"
+      ],
+      "key": "card.RD15_C_ELE_FS02.desc",
+      "ko": "{taunt}. 소환 시 자신에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.ELE.FS03/amount",
+        "limit=EFF.MON.ELE.FS03/limitCount"
+      ],
+      "key": "card.RD15_C_ELE_FS03.desc",
+      "ko": "직접 공격으로 적을 처치하면 추가 공격 기회 {amount}회. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "status=EFF.MON.ELE.FS04/statusId",
+        "amount=EFF.MON.ELE.FS04/amount",
+        "limit=EFF.MON.ELE.FS04/limitCount"
+      ],
+      "key": "card.RD15_C_ELE_FS04.desc",
+      "ko": "직접 공격을 받고 생존하면 공격한 적에게 {status} {amount} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "taunt=text:keyword.TauntDefensive.name",
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.ELE.FS05/amount",
+        "ulimit=EFF.MON.ELE.FS05/entityCombatLimit"
+      ],
+      "key": "card.RD15_C_ELE_FS05.desc",
+      "ko": "{taunt}. 플레이어 턴 시작 시 자신에게 {shield} {amount} 부여. 전투당 {ulimit}회."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.ELE.FS06/amount"
+      ],
+      "key": "card.RD15_C_ELE_FS06.desc",
+      "ko": "소환 시 다른 모든 아군 몬스터에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.ELE.FS07/branches.0.steps.0:Damage.amount",
+        "status=EFF.MON.ELE.FS07/branches.0.steps.1:ApplyStatus.statusId",
+        "amount2=EFF.MON.ELE.FS07/branches.0.steps.1:ApplyStatus.amount"
+      ],
+      "key": "card.RD15_C_ELE_FS07.desc",
+      "ko": "소환 시 지정한 적 하나에게 피해 {amount}. 대상이 생존하면 {status} {amount2} 부여."
+    },
+    {
+      "args": [
+        "results=EFF.ELE.GK01/branches.0.steps.0:Fuse.recipeIds>resultMonsterId"
+      ],
+      "key": "card.RD15_C_ELE_GK01.desc",
+      "ko": "재료 몬스터 둘을 융합해 다음 중 하나로 만듦: {results}. 전장의 재료끼리, 또는 전장이 가득 찼을 때 손패의 재료끼리만 가능."
+    },
+    {
+      "args": [
+        "results=EFF.ELE.GK02/branches.0.steps.0:Fuse.recipeIds>resultMonsterId"
+      ],
+      "key": "card.RD15_C_ELE_GK02.desc",
+      "ko": "재료 몬스터 둘을 융합해 다음 중 하나로 만듦: {results}. 전장의 재료끼리, 또는 전장이 가득 찼을 때 손패의 재료끼리만 가능."
+    },
+    {
+      "args": [
+        "results=EFF.ELE.GK03/branches.0.steps.0:Fuse.recipeIds>resultMonsterId"
+      ],
+      "key": "card.RD15_C_ELE_GK03.desc",
+      "ko": "재료 몬스터 둘을 융합해 다음 중 하나로 만듦: {results}. 전장의 재료끼리, 또는 전장이 가득 찼을 때 손패의 재료끼리만 가능."
+    },
+    {
+      "args": [
+        "results=EFF.ELE.GK04/branches.0.steps.0:Fuse.recipeIds>resultMonsterId",
+        "exhaust=text:keyword.Exhaust.name"
+      ],
+      "key": "card.RD15_C_ELE_GK04.desc",
+      "ko": "재료 몬스터 둘을 융합해 다음 중 하나로 만듦: {results}. 전장의 재료끼리, 또는 전장이 가득 찼을 때 손패의 재료끼리만 가능. 사용 후 {exhaust}."
+    },
+    {
+      "args": [
+        "exhaust=text:keyword.Exhaust.name"
+      ],
+      "key": "card.RD15_C_ELE_GK05.desc",
+      "ko": "버린 더미에서 융합 재료 몬스터 카드 하나를 골라 손패로 이동. 사용 후 {exhaust}."
+    },
+    {
+      "args": [
+        "depth=EFF.ELE.GK06/branches.0.steps.0:MoveToHand.depth",
+        "exhaust=text:keyword.Exhaust.name"
+      ],
+      "key": "card.RD15_C_ELE_GK06.desc",
+      "ko": "뽑을 더미 위 {depth}장 안에서 첫 번째 융합 재료 몬스터 카드를 손패로 이동. 없으면 이동하지 않음. 뽑을 더미가 비어 있으면 사용 불가. 사용 후 {exhaust}."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.ELE.GK07/amount"
+      ],
+      "key": "card.RD15_C_ELE_GK07.desc",
+      "ko": "지정한 융합 결과 몬스터 하나에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "amount=EFF.ELE.GK08/branches.0:LivingAllyFusionResult.steps.0:Damage.amount",
+        "status=EFF.ELE.GK08/branches.0:LivingAllyFusionResult.steps.1:ApplyStatus.statusId",
+        "amount2=EFF.ELE.GK08/branches.0:LivingAllyFusionResult.steps.1:ApplyStatus.amount"
+      ],
+      "key": "card.RD15_C_ELE_GK08.desc",
+      "ko": "지정한 적 하나에게 피해 {amount}. 대상이 생존하면 {status} {amount2} 부여. 살아 있는 아군 융합 결과 몬스터가 있을 때만 사용 가능."
+    },
+    {
+      "key": "card.RD15_C_ELE_NM01.desc",
+      "ko": "특성 없음."
+    },
+    {
+      "key": "card.RD15_C_ELE_NM02.desc",
+      "ko": "특성 없음."
+    },
+    {
+      "key": "card.RD15_C_ELE_NM03.desc",
+      "ko": "특성 없음."
+    },
+    {
+      "key": "card.RD15_C_ELE_NM04.desc",
+      "ko": "특성 없음."
+    },
+    {
+      "args": [
+        "status=EFF.MON.ELE.NM05/statusId",
+        "amount=EFF.MON.ELE.NM05/amount"
+      ],
+      "key": "card.RD15_C_ELE_NM05.desc",
+      "ko": "공격 시 대상에게 {status} {amount} 부여."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.ELE.NM06/amount"
+      ],
+      "key": "card.RD15_C_ELE_NM06.desc",
+      "ko": "소환 시 자신에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "status=EFF.MON.ELE.NM07/statusId",
+        "amount=EFF.MON.ELE.NM07/amount"
+      ],
+      "key": "card.RD15_C_ELE_NM07.desc",
+      "ko": "소환 시 지정한 적 하나에게 {status} {amount}라운드 부여."
+    },
+    {
+      "args": [
+        "status=EFF.MON.ELE.NM08/statusId",
+        "amount=EFF.MON.ELE.NM08/amount",
+        "limit=EFF.MON.ELE.NM08/limitCount"
+      ],
+      "key": "card.RD15_C_ELE_NM08.desc",
+      "ko": "직접 공격 후 살아 있는 대상에게 {status} {amount} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "status=EFF.MON.ELE.NM09/statusId",
+        "amount=EFF.MON.ELE.NM09/amount"
+      ],
+      "key": "card.RD15_C_ELE_NM09.desc",
+      "ko": "사망 시 가장 먼저 등장한 적에게 {status} {amount} 부여. 융합 재료로 제거될 때는 발동하지 않음."
+    },
+    {
+      "args": [
+        "status=EFF.MON.ELE.NM10/statusId",
+        "amount=EFF.MON.ELE.NM10/amount"
+      ],
+      "key": "card.RD15_C_ELE_NM10.desc",
+      "ko": "소환 시 지정한 적 하나에게 {status} {amount} 부여."
+    },
+    {
+      "args": [
+        "burn=STATUS_BURN/id",
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.ELE.NM11/amount"
+      ],
+      "key": "card.RD15_C_ELE_NM11.desc",
+      "ko": "소환 시 {burn} 상태인 적이 있으면 자신에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.ELE.NM12/amount"
+      ],
+      "key": "card.RD15_C_ELE_NM12.desc",
+      "ko": "소환 시 지정한 다른 아군 하나에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "status=EFF.MON.ELE.NM13/statusId",
+        "amount=EFF.MON.ELE.NM13/amount"
+      ],
+      "key": "card.RD15_C_ELE_NM13.desc",
+      "ko": "소환 시 지정한 적 하나에게 {status} {amount} 부여."
+    },
+    {
+      "args": [
+        "taunt=text:keyword.TauntDefensive.name"
+      ],
+      "key": "card.RD15_C_ELE_NM14.desc",
+      "ko": "{taunt}."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.ELE.NM15/amount",
+        "limit=EFF.MON.ELE.NM15/limitCount"
+      ],
+      "key": "card.RD15_C_ELE_NM15.desc",
+      "ko": "융합 결과 몬스터가 전장에 배치되면 그 몬스터에게 {shield} {amount} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "status=EFF.ELE.SK01/statusId",
+        "amount=EFF.ELE.SK01/amount"
+      ],
+      "key": "card.RD15_C_ELE_SK01.desc",
+      "ko": "지정한 적 하나에게 {status} {amount} 부여."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.ELE.SK02/amount"
+      ],
+      "key": "card.RD15_C_ELE_SK02.desc",
+      "ko": "지정한 아군 하나에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "status=EFF.ELE.SK03/branches.0.steps.0:RemoveStatus.statusId",
+        "amount=EFF.ELE.SK03/branches.0.steps.0:RemoveStatus.maxAmount",
+        "shield=STATUS_SHIELD/id",
+        "amount2=EFF.ELE.SK03/branches.0.steps.1:Shield.amountPerRemoved"
+      ],
+      "key": "card.RD15_C_ELE_SK03.desc",
+      "ko": "지정한 적 하나의 {status} 최대 {amount} 제거. 제거한 수치마다 지정한 아군 하나에게 {shield} {amount2} 부여."
+    },
+    {
+      "args": [
+        "amount=EFF.ELE.SK04/branches.0.steps.0:AllyAtkAdd.amount",
+        "status=EFF.ELE.SK04/branches.0.steps.1:ApplyStatus.statusId",
+        "amount2=EFF.ELE.SK04/branches.0.steps.1:ApplyStatus.amount"
+      ],
+      "key": "card.RD15_C_ELE_SK04.desc",
+      "ko": "지정한 아군 하나의 ATK +{amount}. 다음 라운드 종료까지. 이어서 그 아군에게 {status} {amount2} 부여. 이미 적용 중인 아군에게는 중첩 불가."
+    },
+    {
+      "args": [
+        "amount=EFF.ELE.SK05/branches.0.steps.0:Damage.amount",
+        "amount2=EFF.ELE.SK05/branches.0.steps.1:Damage.amount"
+      ],
+      "key": "card.RD15_C_ELE_SK05.desc",
+      "ko": "지정한 적 하나에게 피해 {amount}. 이 피해로 처치하면 남은 적 몬스터 모두에게 피해 {amount2}. 광역 피해는 보스 본체 제외."
+    },
+    {
+      "args": [
+        "status=EFF.ELE.SK06/statusId",
+        "amount=EFF.ELE.SK06/amount"
+      ],
+      "key": "card.RD15_C_ELE_SK06.desc",
+      "ko": "모든 적 몬스터(보스 본체 제외)에게 {status} {amount} 부여."
+    },
+    {
+      "args": [
+        "status=EFF.ELE.SK07/branches.0:SelectedAllyHasStatus.steps.0:RemoveStatus.statusId",
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.ELE.SK07/branches.0:SelectedAllyHasStatus.steps.1:Shield.amount"
+      ],
+      "key": "card.RD15_C_ELE_SK07.desc",
+      "ko": "지정한 아군 하나의 {status} 모두 제거. 이어서 그 아군에게 {shield} {amount} 부여. {status} 상태인 아군에게만 사용 가능."
+    },
+    {
+      "args": [
+        "amount=EFF.ELE.SK08/branches.0.steps.0:Draw.amount",
+        "shield=STATUS_SHIELD/id",
+        "amount2=EFF.ELE.SK08/branches.0.steps.1:Shield.amount"
+      ],
+      "key": "card.RD15_C_ELE_SK08.desc",
+      "ko": "카드 {amount}장 드로우. 이어서 지정한 아군 하나에게 {shield} {amount2} 부여."
+    },
+    {
+      "key": "card.RD15_C_ELE_SM01.desc",
+      "ko": "특성 없음."
+    },
+    {
+      "args": [
+        "base=RD15_M_ELE_SM01/id",
+        "fire=EFF.ELE.IMBUE/branches.0:Fire+TransformableElemental.steps.0:TransformElement.formCardId",
+        "water=EFF.ELE.IMBUE/branches.1:Water+TransformableElemental.steps.0:TransformElement.formCardId",
+        "wind=EFF.ELE.IMBUE/branches.2:Wind+TransformableElemental.steps.0:TransformElement.formCardId",
+        "earth=EFF.ELE.IMBUE/branches.3:Earth+TransformableElemental.steps.0:TransformElement.formCardId",
+        "fire_atk=EFF.ELE.IMBUE/branches.4:Fire+ElementEnhancementEligible.steps.0:AllyAtkAdd.amount",
+        "shield=STATUS_SHIELD/id",
+        "water_shield=EFF.ELE.IMBUE/branches.5:Water+ElementEnhancementEligible.steps.0:Shield.amount",
+        "wind_atk=EFF.ELE.IMBUE/branches.6:Wind+ElementEnhancementEligible.steps.0:AllyAtkAdd.amount",
+        "wind_shield=EFF.ELE.IMBUE/branches.6:Wind+ElementEnhancementEligible.steps.1:Shield.amount",
+        "earth_def=EFF.ELE.IMBUE/branches.7:Earth+ElementEnhancementEligible.steps.0:DefAdd.amount"
+      ],
+      "key": "card.RD15_C_ELE_SS01.desc",
+      "ko": "지정한 아군 하나에게 고른 원소를 부여. {base}: 고른 원소의 하급 정령({fire}·{water}·{wind}·{earth})으로 변환. 그 밖의 아군: 불은 ATK +{fire_atk}, 물은 {shield} {water_shield}, 바람은 ATK +{wind_atk}과 {shield} {wind_shield}, 땅은 DEF +{earth_def}. 고유 원소가 있는 정령은 그 원소만 가능. 변환과 강화는 각각 개체당 한 번이며, 변환한 라운드에는 강화 불가. ATK·DEF는 사망 또는 전투 종료까지."
+    },
+    {
+      "args": [
+        "status=EFF.MON.ELE.TP01.A/statusId",
+        "amount=EFF.MON.ELE.TP01.A/amount",
+        "status2=EFF.MON.ELE.TP01.B/statusId",
+        "amount2=EFF.MON.ELE.TP01.B/amount",
+        "limit=EFF.MON.ELE.TP01.B/limitCount"
+      ],
+      "key": "card.RD15_C_ELE_TP01.desc",
+      "ko": "소환 시 모든 적 몬스터(보스 본체 제외)에게 {status} {amount} 부여. 융합 결과 몬스터가 전장에 배치되면 모든 적 몬스터에게 {status2} {amount2} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "status=EFF.MON.ELE.TP02.A/statusId",
+        "amount=EFF.MON.ELE.TP02.A/amount",
+        "limit=EFF.MON.ELE.TP02.A/limitCount",
+        "climit=EFF.MON.ELE.TP02.A/originalCardCombatLimit",
+        "shield=STATUS_SHIELD/id",
+        "guard=EFF.MON.ELE.TP02.B/amount",
+        "guard_limit=EFF.MON.ELE.TP02.B/originalCardCombatLimit"
+      ],
+      "key": "card.RD15_C_ELE_TP02.desc",
+      "ko": "직접 공격을 받고 생존하면 공격한 적에게 {status} {amount} 부여. 라운드당 {limit}회, 전투당 {climit}회. 플레이어 턴 시작 시 자신에게 {shield} {guard} 부여. 전투당 {guard_limit}회. 전투당 횟수는 재소환·부활해도 합산."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.ELE.TP03.A/amount",
+        "hp=EFF.MON.ELE.TP03.B/branches.0.steps.0:MaxHpAdd.amount",
+        "atk=EFF.MON.ELE.TP03.B/branches.0.steps.1:AllyAtkAdd.amount",
+        "guard=EFF.MON.ELE.TP03.B/branches.0.steps.2:Shield.amount",
+        "ulimit=EFF.MON.ELE.TP03.B/entityCombatLimit"
+      ],
+      "key": "card.RD15_C_ELE_TP03.desc",
+      "ko": "소환 시 자신에게 {shield} {amount} 부여. 융합 결과 몬스터가 전장에 배치되면 그 몬스터의 최대 HP +{hp}, ATK +{atk}, {shield} {guard} 부여. 현재 HP는 늘지 않음. 최대 HP와 ATK는 사망 또는 전투 종료까지. 대상 개체당 한 번, 전투당 {ulimit}회."
+    },
+    {
+      "key": "card.RD15_C_G01.desc",
+      "ko": "특성 없음."
+    },
+    {
+      "args": [
+        "amount=EFF.COM.G02/amount"
+      ],
+      "key": "card.RD15_C_G02.desc",
+      "ko": "지정한 적 하나에게 피해 {amount}."
+    },
+    {
+      "args": [
+        "amount=EFF.COM.G03/amount"
+      ],
+      "key": "card.RD15_C_G03.desc",
+      "ko": "모든 적 몬스터(보스 본체 제외)에게 피해 {amount}."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.COM.G04/amount"
+      ],
+      "key": "card.RD15_C_G04.desc",
+      "ko": "지정한 아군 하나에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "amount=EFF.COM.G05/branches.0.steps.0:AllyAtkAdd.amount"
+      ],
+      "key": "card.RD15_C_G05.desc",
+      "ko": "지정한 아군 하나의 ATK +{amount}. 다음 라운드 종료까지. 이미 적용 중인 아군에게는 중첩 불가."
+    },
+    {
+      "args": [
+        "status=EFF.COM.G06/statusId"
+      ],
+      "key": "card.RD15_C_G06.desc",
+      "ko": "지정한 아군 하나의 {status} 모두 제거. {status} 상태인 아군에게만 사용 가능."
+    },
+    {
+      "args": [
+        "amount=EFF.COM.G07/amount"
+      ],
+      "key": "card.RD15_C_G07.desc",
+      "ko": "카드 {amount}장 드로우."
+    },
+    {
+      "args": [
+        "amount=EFF.COM.G08/amount",
+        "exhaust=text:keyword.Exhaust.name"
+      ],
+      "key": "card.RD15_C_G08.desc",
+      "ko": "다음 플레이어 턴에 크리스탈 +{amount}. 사용 후 {exhaust}."
+    },
+    {
+      "args": [
+        "taunt=text:keyword.TauntDefensive.name"
+      ],
+      "key": "card.RD15_C_G09.desc",
+      "ko": "{taunt}."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.COM.G10/amount"
+      ],
+      "key": "card.RD15_C_G10.desc",
+      "ko": "소환 시 다른 아군 중 가장 먼저 등장한 하나에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.COM.G11/amount"
+      ],
+      "key": "card.RD15_C_G11.desc",
+      "ko": "소환 시 가장 먼저 등장한 적 몬스터 하나에게 피해 {amount}."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.COM.G12/amount"
+      ],
+      "key": "card.RD15_C_G12.desc",
+      "ko": "소환 시 모든 적 몬스터(보스 본체 제외)에게 피해 {amount}."
+    },
+    {
+      "args": [
+        "amount=EFF.COM.G13/branches.0.steps.0:Damage.amount",
+        "status=EFF.COM.G13/branches.0.steps.1:ApplyStatus.statusId",
+        "amount2=EFF.COM.G13/branches.0.steps.1:ApplyStatus.amount"
+      ],
+      "key": "card.RD15_C_G13.desc",
+      "ko": "지정한 적 하나에게 피해 {amount}. 대상이 생존하면 {status} {amount2} 부여."
+    },
+    {
+      "args": [
+        "status=EFF.COM.G14/statusId"
+      ],
+      "key": "card.RD15_C_G14.desc",
+      "ko": "지정한 아군 하나의 {status} 모두 제거. {status} 상태인 아군에게만 사용 가능."
+    },
+    {
+      "args": [
+        "status=EFF.COM.G15/branches.0.steps.0:ApplyStatus.statusId",
+        "amount=EFF.COM.G15/branches.0.steps.0:ApplyStatus.amount",
+        "shield=STATUS_SHIELD/id",
+        "amount2=EFF.COM.G15/branches.0.steps.1:Shield.amount"
+      ],
+      "key": "card.RD15_C_G15.desc",
+      "ko": "지정한 적 하나에게 {status} {amount}라운드 부여. 이어서 지정한 아군 하나에게 {shield} {amount2} 부여."
+    },
+    {
+      "args": [
+        "status=EFF.COM.G16/statusId",
+        "amount=EFF.COM.G16/amount"
+      ],
+      "key": "card.RD15_C_G16.desc",
+      "ko": "지정한 적 하나에게 {status} {amount}라운드 부여."
+    },
+    {
+      "args": [
+        "status=EFF.COM.G17/statusId",
+        "amount=EFF.COM.G17/amount"
+      ],
+      "key": "card.RD15_C_G17.desc",
+      "ko": "지정한 적 하나에게 {status} {amount}라운드 부여."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.COM.G18/amount"
+      ],
+      "key": "card.RD15_C_G18.desc",
+      "ko": "살아 있는 모든 아군 몬스터에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "amount=EFF.COM.G19/branches.0.steps.0:DefAdd.amount"
+      ],
+      "key": "card.RD15_C_G19.desc",
+      "ko": "지정한 아군 하나의 DEF +{amount}. 이번 라운드 종료까지. 이미 적용 중인 아군에게는 중첩 불가."
+    },
+    {
+      "args": [
+        "amount=EFF.COM.G22/branches.0.steps.1:Draw.amount"
+      ],
+      "key": "card.RD15_C_G22.desc",
+      "ko": "손패에서 다른 공용 스킬 카드 하나를 골라 버리고 카드 {amount}장 드로우."
+    },
+    {
+      "args": [
+        "exhaust=text:keyword.Exhaust.name"
+      ],
+      "key": "card.RD15_C_G23.desc",
+      "ko": "버린 더미에서 공용 스킬 카드 하나를 골라 손패로 이동. 사용 후 {exhaust}."
+    },
+    {
+      "key": "card.RD15_C_G25.desc",
+      "ko": "특성 없음."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.COM.G26/amount",
+        "climit=EFF.MON.COM.G26/originalCardCombatLimit"
+      ],
+      "key": "card.RD15_C_G26.desc",
+      "ko": "플레이어 턴 시작 시 다른 아군 중 가장 먼저 등장한 하나에게 {shield} {amount} 부여. 전투당 {climit}회(재소환·부활해도 합산)."
+    },
+    {
+      "args": [
+        "amount=EFF.HOL.HK01/branches.0.steps.0:Heal.amount",
+        "shield=STATUS_SHIELD/id",
+        "amount2=EFF.HOL.HK01/branches.0.steps.1:Shield.amount"
+      ],
+      "key": "card.RD15_C_HOL_HK01.desc",
+      "ko": "지정한 아군 하나의 HP {amount} 회복. 실제 회복했으면 그 아군에게 {shield} {amount2} 부여. HP가 줄었고 회복할 수 있는 아군에게만 사용 가능."
+    },
+    {
+      "args": [
+        "amount=EFF.HOL.HK02/amount"
+      ],
+      "key": "card.RD15_C_HOL_HK02.desc",
+      "ko": "지정한 아군 하나의 HP {amount} 회복. HP가 줄었고 회복할 수 있는 아군에게만 사용 가능."
+    },
+    {
+      "args": [
+        "max=EFF.HOL.HK03/branches.0.maxTargets",
+        "amount=EFF.HOL.HK03/branches.0.steps.0:Heal.amount"
+      ],
+      "key": "card.RD15_C_HOL_HK03.desc",
+      "ko": "서로 다른 아군을 최대 {max}기까지 지정해 각각 HP {amount} 회복. HP가 줄었고 회복할 수 있는 아군에게만 사용 가능."
+    },
+    {
+      "args": [
+        "amount=EFF.HOL.HK04/branches.0.steps.0:Heal.amount",
+        "amount2=EFF.HOL.HK04/branches.0.steps.1:Draw.amount"
+      ],
+      "key": "card.RD15_C_HOL_HK04.desc",
+      "ko": "지정한 아군 하나의 HP {amount} 회복. 실제 회복했으면 카드 {amount2}장 드로우. HP가 줄었고 회복할 수 있는 아군에게만 사용 가능."
+    },
+    {
+      "key": "card.RD15_C_HOL_NM01.desc",
+      "ko": "특성 없음."
+    },
+    {
+      "key": "card.RD15_C_HOL_NM02.desc",
+      "ko": "특성 없음."
+    },
+    {
+      "key": "card.RD15_C_HOL_NM03.desc",
+      "ko": "특성 없음."
+    },
+    {
+      "key": "card.RD15_C_HOL_NM04.desc",
+      "ko": "특성 없음."
+    },
+    {
+      "args": [
+        "taunt=text:keyword.TauntDefensive.name"
+      ],
+      "key": "card.RD15_C_HOL_NM05.desc",
+      "ko": "{taunt}."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.HOL.NM06/amount"
+      ],
+      "key": "card.RD15_C_HOL_NM06.desc",
+      "ko": "소환 시 지정한 다른 아군 하나의 HP {amount} 회복. 회복할 대상이 없어도 소환 가능."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.HOL.NM07/amount",
+        "ulimit=EFF.MON.HOL.NM07/entityCombatLimit"
+      ],
+      "key": "card.RD15_C_HOL_NM07.desc",
+      "ko": "플레이어 턴 시작 시 HP가 가장 많이 줄어든 다른 아군의 HP {amount} 회복. 전투당 {ulimit}회."
+    },
+    {
+      "args": [
+        "status=EFF.MON.HOL.NM08/statusId"
+      ],
+      "key": "card.RD15_C_HOL_NM08.desc",
+      "ko": "소환 시 지정한 다른 아군 하나의 {status} 모두 제거. 제거할 대상이 없어도 소환 가능."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.HOL.NM09/amount"
+      ],
+      "key": "card.RD15_C_HOL_NM09.desc",
+      "ko": "소환 시 지정한 다른 아군 하나의 HP {amount} 회복. 회복할 대상이 없어도 소환 가능."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.HOL.NM10/amount"
+      ],
+      "key": "card.RD15_C_HOL_NM10.desc",
+      "ko": "자신이 부활하면 자신에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "status=EFF.MON.HOL.NM11/statusId",
+        "amount=EFF.MON.HOL.NM11/amount"
+      ],
+      "key": "card.RD15_C_HOL_NM11.desc",
+      "ko": "자신이 부활하면 모든 적 몬스터(보스 본체 제외)에게 {status} {amount}라운드 부여."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.HOL.NM12/amount",
+        "limit=EFF.MON.HOL.NM12/limitCount"
+      ],
+      "key": "card.RD15_C_HOL_NM12.desc",
+      "ko": "다른 아군이 부활하면 그 아군에게 {shield} {amount} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.HOL.NM13/amount",
+        "limit=EFF.MON.HOL.NM13/limitCount"
+      ],
+      "key": "card.RD15_C_HOL_NM13.desc",
+      "ko": "다른 아군이 부활하면 가장 먼저 등장한 적에게 피해 {amount}. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "taunt=text:keyword.TauntDefensive.name",
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.HOL.NM14/amount"
+      ],
+      "key": "card.RD15_C_HOL_NM14.desc",
+      "ko": "{taunt}. 자신이 부활하면 자신에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.HOL.NM15/amount"
+      ],
+      "key": "card.RD15_C_HOL_NM15.desc",
+      "ko": "자신이 부활하면 HP가 가장 많이 줄어든 다른 아군의 HP {amount} 회복."
+    },
+    {
+      "args": [
+        "exhaust=text:keyword.Exhaust.name"
+      ],
+      "key": "card.RD15_C_HOL_RK01.desc",
+      "ko": "이번 전투에서 사망한 버린 더미의 원본 몬스터 하나를 골라 빈 칸에 부활. 사용 후 {exhaust}."
+    },
+    {
+      "args": [
+        "cost=EFF.HOL.RK02/branches.0.steps.0:Revive.maxCost",
+        "exhaust=text:keyword.Exhaust.name"
+      ],
+      "key": "card.RD15_C_HOL_RK02.desc",
+      "ko": "이번 전투에서 사망한 버린 더미의 원본 몬스터 중 원래 비용이 {cost} 이하인 하나를 골라 빈 칸에 부활. 사용 후 {exhaust}."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.HOL.RK03/branches.0.steps.0:Revive.onRevived.0:Shield.amount",
+        "exhaust=text:keyword.Exhaust.name"
+      ],
+      "key": "card.RD15_C_HOL_RK03.desc",
+      "ko": "이번 전투에서 사망한 버린 더미의 원본 몬스터 하나를 골라 빈 칸에 부활. 부활한 아군에게 {shield} {amount} 부여. 사용 후 {exhaust}."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.HOL.RK04/branches.0.steps.0:Revive.onRevived.0:Shield.amount",
+        "exhaust=text:keyword.Exhaust.name"
+      ],
+      "key": "card.RD15_C_HOL_RK04.desc",
+      "ko": "이번 전투에서 사망한 버린 더미의 원본 몬스터 중 자신이 부활할 때 발동하는 특성이 있는 하나를 골라 빈 칸에 부활. 부활한 아군에게 {shield} {amount} 부여. 사용 후 {exhaust}."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.HOL.SK01/amount"
+      ],
+      "key": "card.RD15_C_HOL_SK01.desc",
+      "ko": "살아 있는 모든 아군 몬스터에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "amount=EFF.HOL.SK02/branches.0.steps.0:Damage.amount",
+        "status=EFF.HOL.SK02/branches.0.steps.1:ApplyStatus.statusId",
+        "amount2=EFF.HOL.SK02/branches.0.steps.1:ApplyStatus.amount"
+      ],
+      "key": "card.RD15_C_HOL_SK02.desc",
+      "ko": "지정한 적 하나에게 피해 {amount}. 대상이 생존하면 {status} {amount2}라운드 부여."
+    },
+    {
+      "args": [
+        "amount=EFF.HOL.SK03/amount"
+      ],
+      "key": "card.RD15_C_HOL_SK03.desc",
+      "ko": "지정한 적 하나에게 피해 {amount}."
+    },
+    {
+      "args": [
+        "amount=EFF.HOL.SK04/amount",
+        "exhaust=text:keyword.Exhaust.name"
+      ],
+      "key": "card.RD15_C_HOL_SK04.desc",
+      "ko": "모든 적 몬스터(보스 본체 제외)에게 피해 {amount}. 사용 후 {exhaust}."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.HOL.SK05/amount",
+        "exhaust=text:keyword.Exhaust.name"
+      ],
+      "key": "card.RD15_C_HOL_SK05.desc",
+      "ko": "살아 있는 모든 아군 몬스터에게 {shield} {amount} 부여. 사용 후 {exhaust}."
+    },
+    {
+      "args": [
+        "status=EFF.HOL.SK06/branches.0:SelectedAllyHasStatus.steps.0:RemoveStatus.statusId",
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.HOL.SK06/branches.0:SelectedAllyHasStatus.steps.1:Shield.amount"
+      ],
+      "key": "card.RD15_C_HOL_SK06.desc",
+      "ko": "지정한 아군 하나의 {status} 모두 제거. 이어서 그 아군에게 {shield} {amount} 부여. {status} 상태인 아군에게만 사용 가능."
+    },
+    {
+      "args": [
+        "status=EFF.HOL.SK07/branches.0.steps.0:ApplyStatus.statusId",
+        "amount=EFF.HOL.SK07/branches.0.steps.0:ApplyStatus.amount",
+        "shield=STATUS_SHIELD/id",
+        "amount2=EFF.HOL.SK07/branches.0.steps.1:Shield.amount"
+      ],
+      "key": "card.RD15_C_HOL_SK07.desc",
+      "ko": "지정한 적 하나에게 {status} {amount}라운드 부여. 이어서 지정한 아군 하나에게 {shield} {amount2} 부여."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.HOL.SK08/amount"
+      ],
+      "key": "card.RD15_C_HOL_SK08.desc",
+      "ko": "지정한 아군 하나에게 {shield} {amount} 부여."
+    },
+    {
+      "key": "card.RD15_C_HOL_SM01.desc",
+      "ko": "특성 없음."
+    },
+    {
+      "args": [
+        "heal=EFF.HOL.LIGHT/branches.1:BelowMax.steps.0:Heal.amount",
+        "shield=STATUS_SHIELD/id",
+        "guard=EFF.HOL.LIGHT/branches.0:Full.steps.0:Shield.amount"
+      ],
+      "key": "card.RD15_C_HOL_SS01.desc",
+      "ko": "지정한 아군 하나의 HP {heal} 회복. 효과를 처리할 때 HP가 가득하면 회복 대신 {shield} {guard} 부여."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.HOL.TP01.A/amount",
+        "climit=EFF.MON.HOL.TP01.A/originalCardCombatLimit",
+        "atk=EFF.MON.HOL.TP01.B/branches.0.steps.0:AllyAtkAdd.amount",
+        "shield=STATUS_SHIELD/id",
+        "guard=EFF.MON.HOL.TP01.B/branches.0.steps.1:Shield.amount",
+        "climit2=EFF.MON.HOL.TP01.B/originalCardCombatLimit"
+      ],
+      "key": "card.RD15_C_HOL_TP01.desc",
+      "ko": "자신이 부활하면 다른 모든 아군 몬스터의 HP {amount} 회복. 전투당 {climit}회. 다른 아군이 부활하면 그 아군의 ATK +{atk}, {shield} {guard} 부여. ATK는 사망 또는 전투 종료까지. 부활한 개체당 한 번, 전투당 {climit2}회. 전투당 횟수는 재소환·부활해도 합산."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.HOL.TP02.A/amount",
+        "climit=EFF.MON.HOL.TP02.A/originalCardCombatLimit",
+        "amount2=EFF.MON.HOL.TP02.B/amount",
+        "climit2=EFF.MON.HOL.TP02.B/originalCardCombatLimit"
+      ],
+      "key": "card.RD15_C_HOL_TP02.desc",
+      "ko": "소환 시 다른 모든 아군 몬스터의 HP {amount} 회복. 전투당 {climit}회. 플레이어 턴 시작 시 HP가 가장 많이 줄어든 다른 아군의 HP {amount2} 회복. 전투당 {climit2}회. 전투당 횟수는 재소환·부활해도 합산."
+    },
+    {
+      "args": [
+        "taunt=text:keyword.TauntDefensive.name",
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.HOL.TP03.A/amount",
+        "climit=EFF.MON.HOL.TP03.A/originalCardCombatLimit",
+        "amount2=EFF.MON.HOL.TP03.B/amount",
+        "limit=EFF.MON.HOL.TP03.B/limitCount",
+        "climit2=EFF.MON.HOL.TP03.B/originalCardCombatLimit"
+      ],
+      "key": "card.RD15_C_HOL_TP03.desc",
+      "ko": "{taunt}. 소환 또는 부활할 때 자신에게 {shield} {amount} 부여. 전투당 {climit}회. 다른 아군이 실제로 회복하면 자신에게 {shield} {amount2} 부여. 라운드당 {limit}회, 전투당 {climit2}회. 전투당 횟수는 재소환·부활해도 합산."
+    },
+    {
+      "args": [
+        "amount=EFF.NEC.GK01/amount",
+        "limit=EFF.NEC.GK01/limitCount"
+      ],
+      "key": "card.RD15_C_NEC_GK01.desc",
+      "ko": "지정한 아군 하나를 희생하고, 희생에 성공하면 카드 {amount}장 드로우. 이름이 같은 카드는 라운드당 {limit}회만 사용 가능."
+    },
+    {
+      "args": [
+        "token=EFF.NEC.GK02/tokenId",
+        "amount=EFF.NEC.GK02/amount"
+      ],
+      "key": "card.RD15_C_NEC_GK02.desc",
+      "ko": "빈 칸에 {token} 최대 {amount}기 생성."
+    },
+    {
+      "args": [
+        "amount=EFF.NEC.GK03/amount"
+      ],
+      "key": "card.RD15_C_NEC_GK03.desc",
+      "ko": "지정한 아군 하나를 희생하고, 희생에 성공하면 모든 적 몬스터(보스 본체 제외)에게 피해 {amount}."
+    },
+    {
+      "args": [
+        "amount=EFF.NEC.GK04/amount",
+        "exhaust=text:keyword.Exhaust.name"
+      ],
+      "key": "card.RD15_C_NEC_GK04.desc",
+      "ko": "지정한 아군 하나를 희생하고, 희생에 성공하면 다음 플레이어 턴에 크리스탈 +{amount}. 사용 후 {exhaust}."
+    },
+    {
+      "args": [
+        "status=EFF.NEC.GK05/statusId",
+        "amount=EFF.NEC.GK05/amount"
+      ],
+      "key": "card.RD15_C_NEC_GK05.desc",
+      "ko": "지정한 아군 하나를 희생하고, 희생에 성공하면 지정한 적 하나에게 {status} {amount} 부여."
+    },
+    {
+      "args": [
+        "token=EFF.NEC.GK06/branches.0.steps.0:CreateToken.tokenId",
+        "amount=EFF.NEC.GK06/branches.0.steps.0:CreateToken.amount",
+        "shield=STATUS_SHIELD/id",
+        "amount2=EFF.NEC.GK06/branches.0.steps.0:CreateToken.onCreated.0:Shield.amount"
+      ],
+      "key": "card.RD15_C_NEC_GK06.desc",
+      "ko": "지정한 아군 하나를 희생하고, 희생에 성공하면 {token} {amount}기 생성. 생성된 몬스터에게 {shield} {amount2} 부여."
+    },
+    {
+      "args": [
+        "amount=EFF.NEC.GK07/branches.0.steps.0:AllyAtkAdd.amount"
+      ],
+      "key": "card.RD15_C_NEC_GK07.desc",
+      "ko": "지정한 아군 하나를 희생하고, 희생에 성공하면 살아 있는 다른 모든 아군의 ATK +{amount}. 다음 라운드 종료까지. 이미 적용 중인 아군에게는 중첩 불가."
+    },
+    {
+      "args": [
+        "tokens=EFF.NEC.GK08/branches.0.steps.0:CreateToken.tokenChoices",
+        "amount=EFF.NEC.GK08/branches.0.steps.0:CreateToken.amount",
+        "shield=STATUS_SHIELD/id",
+        "amount2=EFF.NEC.GK08/branches.0.steps.0:CreateToken.onCreated.0:Shield.amount"
+      ],
+      "key": "card.RD15_C_NEC_GK08.desc",
+      "ko": "{tokens} 가운데 고른 몬스터 {amount}기를 빈 칸에 생성. 생성된 몬스터에게 {shield} {amount2} 부여."
+    },
+    {
+      "key": "card.RD15_C_NEC_NM01.desc",
+      "ko": "특성 없음."
+    },
+    {
+      "key": "card.RD15_C_NEC_NM02.desc",
+      "ko": "특성 없음."
+    },
+    {
+      "key": "card.RD15_C_NEC_NM03.desc",
+      "ko": "특성 없음."
+    },
+    {
+      "key": "card.RD15_C_NEC_NM04.desc",
+      "ko": "특성 없음."
+    },
+    {
+      "args": [
+        "status=EFF.MON.NEC.NM05/statusId",
+        "amount=EFF.MON.NEC.NM05/amount"
+      ],
+      "key": "card.RD15_C_NEC_NM05.desc",
+      "ko": "소환 시 지정한 적 하나에게 {status} {amount} 부여."
+    },
+    {
+      "args": [
+        "status=EFF.MON.NEC.NM06/statusId",
+        "amount=EFF.MON.NEC.NM06/amount",
+        "limit=EFF.MON.NEC.NM06/limitCount"
+      ],
+      "key": "card.RD15_C_NEC_NM06.desc",
+      "ko": "직접 공격 후 살아 있는 대상에게 {status} {amount} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "status=EFF.MON.NEC.NM07/statusId",
+        "amount=EFF.MON.NEC.NM07/amount",
+        "limit=EFF.MON.NEC.NM07/limitCount"
+      ],
+      "key": "card.RD15_C_NEC_NM07.desc",
+      "ko": "직접 공격 후 살아 있는 대상에게 {status} {amount} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "token=EFF.MON.NEC.NM08/tokenId",
+        "amount=EFF.MON.NEC.NM08/amount"
+      ],
+      "key": "card.RD15_C_NEC_NM08.desc",
+      "ko": "사망 시 빈 칸에 {token} {amount}기 생성."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.NEC.NM09/amount",
+        "limit=EFF.MON.NEC.NM09/limitCount"
+      ],
+      "key": "card.RD15_C_NEC_NM09.desc",
+      "ko": "다른 아군이 사망하면 자신에게 {shield} {amount} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "token=EFF.MON.NEC.NM10/tokenId",
+        "amount=EFF.MON.NEC.NM10/amount"
+      ],
+      "key": "card.RD15_C_NEC_NM10.desc",
+      "ko": "사망 시 빈 칸에 {token} {amount}기 생성."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.NEC.NM11/amount",
+        "limit=EFF.MON.NEC.NM11/limitCount",
+        "ulimit=EFF.MON.NEC.NM11/entityCombatLimit"
+      ],
+      "key": "card.RD15_C_NEC_NM11.desc",
+      "ko": "다른 아군이 사망하면 자신의 ATK +{amount}. 라운드당 {limit}회, 전투당 {ulimit}회."
+    },
+    {
+      "args": [
+        "max=RD15_C_NEC_NM12/sacrificeMax",
+        "amount=EFF.MON.NEC.NM12/amount"
+      ],
+      "key": "card.RD15_C_NEC_NM12.desc",
+      "ko": "소환할 때 다른 아군을 최대 {max}기까지 골라 희생 가능. 실제로 희생했으면 카드 {amount}장 드로우."
+    },
+    {
+      "args": [
+        "max=RD15_C_NEC_NM13/sacrificeMax",
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.NEC.NM13/amount"
+      ],
+      "key": "card.RD15_C_NEC_NM13.desc",
+      "ko": "소환할 때 다른 아군을 최대 {max}기까지 골라 희생 가능. 실제로 희생했으면 자신에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "token=EFF.MON.NEC.NM14/tokenId",
+        "amount=EFF.MON.NEC.NM14/amount"
+      ],
+      "key": "card.RD15_C_NEC_NM14.desc",
+      "ko": "소환 시 빈 칸에 {token} {amount}기 생성."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.NEC.NM15/amount",
+        "limit=EFF.MON.NEC.NM15/limitCount",
+        "ulimit=EFF.MON.NEC.NM15/entityCombatLimit"
+      ],
+      "key": "card.RD15_C_NEC_NM15.desc",
+      "ko": "다른 아군 토큰이 사망하면 자신의 ATK +{amount}. 라운드당 {limit}회, 전투당 {ulimit}회."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.NEC.SK01/amount"
+      ],
+      "key": "card.RD15_C_NEC_SK01.desc",
+      "ko": "지정한 아군 하나에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "status=EFF.NEC.SK02/statusId",
+        "amount=EFF.NEC.SK02/amount"
+      ],
+      "key": "card.RD15_C_NEC_SK02.desc",
+      "ko": "지정한 적 하나에게 {status} {amount} 부여."
+    },
+    {
+      "args": [
+        "status=EFF.NEC.SK03/branches.0:One.steps.0:ApplyStatus.statusId",
+        "amount=EFF.NEC.SK03/branches.0:One.steps.0:ApplyStatus.amount",
+        "status2=EFF.NEC.SK03/branches.1:TwoOrMore.steps.0:ApplyStatus.statusId",
+        "amount2=EFF.NEC.SK03/branches.1:TwoOrMore.steps.0:ApplyStatus.amount"
+      ],
+      "key": "card.RD15_C_NEC_SK03.desc",
+      "ko": "적 몬스터가 하나면 {status} {amount}, 둘 이상이면 모든 적 몬스터에게 각각 {status2} {amount2} 부여. 보스 본체 제외."
+    },
+    {
+      "args": [
+        "status=EFF.NEC.SK04/statusId",
+        "amount=EFF.NEC.SK04/amount"
+      ],
+      "key": "card.RD15_C_NEC_SK04.desc",
+      "ko": "지정한 적 하나에게 {status} {amount}라운드 부여."
+    },
+    {
+      "args": [
+        "amount=EFF.NEC.SK05/amount",
+        "limit=EFF.NEC.SK05/limitCount"
+      ],
+      "key": "card.RD15_C_NEC_SK05.desc",
+      "ko": "카드 {amount}장 드로우. 이름이 같은 카드는 라운드당 {limit}회만 사용 가능."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.NEC.SK06/amount"
+      ],
+      "key": "card.RD15_C_NEC_SK06.desc",
+      "ko": "살아 있는 모든 아군 몬스터에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "limit=EFF.NEC.SK07/limitCount"
+      ],
+      "key": "card.RD15_C_NEC_SK07.desc",
+      "ko": "버린 더미에서 원본 몬스터 카드 하나를 골라 손패로 이동. 토큰과 전투 중 만들어진 카드 제외. 이름이 같은 카드는 라운드당 {limit}회만 사용 가능."
+    },
+    {
+      "args": [
+        "amount=EFF.NEC.SK08/amount"
+      ],
+      "key": "card.RD15_C_NEC_SK08.desc",
+      "ko": "지정한 적 하나에게 피해 {amount}."
+    },
+    {
+      "key": "card.RD15_C_NEC_SM01.desc",
+      "ko": "특성 없음."
+    },
+    {
+      "args": [
+        "amount=EFF.NEC.BLOOD_MARK/branches.0:Traitless.steps.0:GrantDeathTrait.followUp.amount"
+      ],
+      "key": "card.RD15_C_NEC_SS01.desc",
+      "ko": "특성이 없는 지정한 아군 하나에게 피의 낙인 부여. 직접 공격하다 반격에 사망하거나 적의 직접 공격에 사망하면 그 적에게 고정 피해 {amount}(DEF 무시). 스킬·지속 피해·희생으로 사망하면 발동하지 않음. 개체당 한 번, 사망 또는 전투 종료까지."
+    },
+    {
+      "args": [
+        "status=EFF.MON.NEC.TP01.A/statusId",
+        "amount=EFF.MON.NEC.TP01.A/amount",
+        "status2=EFF.MON.NEC.TP01.B/statusId",
+        "amount2=EFF.MON.NEC.TP01.B/amount",
+        "limit=EFF.MON.NEC.TP01.B/limitCount"
+      ],
+      "key": "card.RD15_C_NEC_TP01.desc",
+      "ko": "소환 시 모든 적 몬스터(보스 본체 제외)에게 {status} {amount} 부여. 다른 아군이 희생되면 모든 적 몬스터에게 {status2} {amount2} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "token=EFF.MON.NEC.TP02.A/tokenId",
+        "amount=EFF.MON.NEC.TP02.A/amount",
+        "token2=EFF.MON.NEC.TP02.B/tokenId",
+        "amount2=EFF.MON.NEC.TP02.B/amount",
+        "ulimit=EFF.MON.NEC.TP02.B/entityCombatLimit"
+      ],
+      "key": "card.RD15_C_NEC_TP02.desc",
+      "ko": "소환 시 빈 칸에 {token} 최대 {amount}기 생성. 플레이어 턴 시작 시 빈 칸이 있으면 {token2} {amount2}기 생성. 턴 시작 생성은 전투당 {ulimit}회."
+    },
+    {
+      "args": [
+        "max=RD15_C_NEC_TP03/sacrificeMax",
+        "per=EFF.MON.NEC.TP03.A/amountPerSacrifice",
+        "amount=EFF.MON.NEC.TP03.B/amount",
+        "ulimit=EFF.MON.NEC.TP03.B/entityCombatLimit"
+      ],
+      "key": "card.RD15_C_NEC_TP03.desc",
+      "ko": "소환할 때 다른 아군을 최대 {max}기까지 골라 희생 가능. 실제로 희생한 아군 하나마다 지정한 적에게 주는 고정 피해 +{per}(DEF 무시, 한 번에 적용). 다른 아군이 희생되면 자신의 ATK +{amount}. 전투당 {ulimit}회."
+    },
+    {
+      "key": "class.CLASS.BEA.identity",
+      "ko": "야수를 길러 내는 무리의 우두머리. 버틴 시간만큼 군단이 강해진다."
+    },
+    {
+      "key": "class.CLASS.BEA.strategy1",
+      "ko": "진화·야수"
+    },
+    {
+      "key": "class.CLASS.BEA.strategy2",
+      "ko": "함정 중심·연속 공격"
+    },
+    {
+      "args": [
+        "class=CLASS.ELE/id"
+      ],
+      "key": "class.CLASS.BEA.unlock",
+      "ko": "{class} 클래스로 런에서 승리하면 해금."
+    },
+    {
+      "key": "class.CLASS.ELE.identity",
+      "ko": "원소를 엮어 전장을 불태우는 술사. 재료를 모아 더 강한 존재로 융합한다."
+    },
+    {
+      "key": "class.CLASS.ELE.strategy1",
+      "ko": "융합·원소 연계"
+    },
+    {
+      "key": "class.CLASS.ELE.strategy2",
+      "ko": "직접·광역 마법"
+    },
+    {
+      "args": [
+        "class=CLASS.NEC/id"
+      ],
+      "key": "class.CLASS.ELE.unlock",
+      "ko": "{class} 클래스로 런에서 승리하면 해금."
+    },
+    {
+      "key": "class.CLASS.HOL.identity",
+      "ko": "쓰러진 자를 다시 일으키는 성자. 치유와 보호로 끝까지 버틴다."
+    },
+    {
+      "key": "class.CLASS.HOL.strategy1",
+      "ko": "회복·보호·부활"
+    },
+    {
+      "key": "class.CLASS.HOL.strategy2",
+      "ko": "신성 공격·반격"
+    },
+    {
+      "args": [
+        "class=CLASS.BEA/id"
+      ],
+      "key": "class.CLASS.HOL.unlock",
+      "ko": "{class} 클래스로 런에서 승리하면 해금."
+    },
+    {
+      "key": "class.CLASS.NEC.identity",
+      "ko": "죽음을 밑천으로 삼는 군단의 주인. 아군을 희생해 더 큰 힘을 부른다."
+    },
+    {
+      "key": "class.CLASS.NEC.strategy1",
+      "ko": "희생·사망·소환"
+    },
+    {
+      "key": "class.CLASS.NEC.strategy2",
+      "ko": "저주·물량·지속 피해"
+    },
+    {
+      "key": "class.CLASS.NEU.achieved",
+      "ko": "조건 달성"
+    },
+    {
+      "key": "class.CLASS.NEU.name",
+      "ko": "중립"
+    },
+    {
+      "key": "class.CLASS.NEU.unavailable",
+      "ko": "후속 개발(Post-MVP) — 현재 플레이 불가"
+    },
+    {
+      "key": "class.CLASS.NEU.unlock",
+      "ko": "기본 클래스 모두로 런에서 승리하면 조건 달성."
+    },
+    {
+      "key": "enemy.RD16-B1.desc",
+      "ko": "기본 공격은 아군 몬스터를 먼저 노리고, 아군 몬스터가 없을 때만 플레이어를 공격. 정해진 행동을 모두 마치면 기본 공격 반복."
+    },
+    {
+      "key": "enemy.RD16-B2.desc",
+      "ko": "기본 공격은 아군 몬스터를 먼저 노리고, 아군 몬스터가 없을 때만 플레이어를 공격. 정해진 행동을 모두 마치면 기본 공격 반복."
+    },
+    {
+      "key": "enemy.RD16-B3.desc",
+      "ko": "기본 공격은 아군 몬스터를 먼저 노리고, 아군 몬스터가 없을 때만 플레이어를 공격. 정해진 행동을 모두 마치면 기본 공격 반복."
+    },
+    {
+      "key": "enemy.RD16-B4.desc",
+      "ko": "기본 공격은 아군 몬스터를 먼저 노리고, 아군 몬스터가 없을 때만 플레이어를 공격. 정해진 행동을 모두 마치면 기본 공격 반복."
+    },
+    {
+      "args": [
+        "hp=BP.BOSS.B5/phaseTransitionHpThreshold",
+        "amount=EFF.BOSS.B5_AOE/amount"
+      ],
+      "key": "enemy.RD16-B5.desc",
+      "ko": "기본 공격은 아군 몬스터를 먼저 노리고, 아군 몬스터가 없을 때만 플레이어를 공격. 정해진 행동을 모두 마치면 기본 공격 반복. HP가 {hp} 이하가 되면 두 번째 페이즈로 바뀌고, 다음 기본 공격 한 번을 모든 아군과 플레이어에게 피해 {amount}를 주는 광역 공격으로 대체."
+    },
+    {
+      "args": [
+        "taunt=text:keyword.TauntDefensive.name",
+        "attacks=RD16-L1/attackCount",
+        "summon=RD16-L1/summonEnemyId",
+        "count=RD16-L1/summonCount",
+        "summon_limit=RD16-L1/summonCombatLimit"
+      ],
+      "key": "enemy.RD16-L1.desc",
+      "ko": "{taunt}. 직접 공격 {attacks}회. 첫 행동은 공격 대신 {summon} {count}기 소환. 전투당 {summon_limit}회."
+    },
+    {
+      "args": [
+        "attacks=RD16-L2/attackCount",
+        "status=EFF.ENE.L2/statusId",
+        "amount=EFF.ENE.L2/amount",
+        "summon=RD16-L2/summonEnemyId",
+        "count=RD16-L2/summonCount",
+        "summon_limit=RD16-L2/summonCombatLimit"
+      ],
+      "key": "enemy.RD16-L2.desc",
+      "ko": "직접 공격 {attacks}회. 첫 공격은 공격한 아군 몬스터에게 {status} {amount} 부여. 첫 행동은 공격 대신 {summon} {count}기 소환. 전투당 {summon_limit}회."
+    },
+    {
+      "args": [
+        "attacks=RD16-L3/attackCount",
+        "summon=RD16-L3/summonEnemyId",
+        "count=RD16-L3/summonCount",
+        "summon_limit=RD16-L3/summonCombatLimit",
+        "step=RD16-L3/curseActionStep",
+        "curse=RD16-L3/curseCardId",
+        "curse_count=RD16-L3/curseCount"
+      ],
+      "key": "enemy.RD16-L3.desc",
+      "ko": "직접 공격 {attacks}회. 첫 행동은 공격 대신 {summon} {count}기 소환. 전투당 {summon_limit}회. {step}번째 행동은 공격 대신 버린 더미에 {curse} {curse_count}장 생성."
+    },
+    {
+      "args": [
+        "attacks=RD16-L4/attackCount",
+        "status=EFF.ENE.L4/statusId",
+        "amount=EFF.ENE.L4/amount",
+        "limit=EFF.ENE.L4/limitCount",
+        "floor=EFF.ENE.L4/floorEffectId",
+        "summon=RD16-L4/summonEnemyId",
+        "count=RD16-L4/summonCount",
+        "summon_limit=RD16-L4/summonCombatLimit"
+      ],
+      "key": "enemy.RD16-L4.desc",
+      "ko": "직접 공격 {attacks}회. 공격한 대상이 살아 있으면 {status} {amount}라운드 부여, 전투당 {limit}회. 이때 {floor} 상태가 없으면 함께 부여하며 다음 전투부터 적용. 첫 행동은 공격 대신 {summon} {count}기 소환. 전투당 {summon_limit}회."
+    },
+    {
+      "args": [
+        "attacks=RD16-L5/attackCount",
+        "summon=RD16-L5/summonEnemyId",
+        "count=RD16-L5/summonCount",
+        "summon_limit=RD16-L5/summonCombatLimit"
+      ],
+      "key": "enemy.RD16-L5.desc",
+      "ko": "직접 공격 {attacks}회. 첫 행동은 공격 대신 {summon} {count}기 소환. 전투당 {summon_limit}회."
+    },
+    {
+      "args": [
+        "attacks=RD16-N11/attackCount"
+      ],
+      "key": "enemy.RD16-N11.desc",
+      "ko": "직접 공격 {attacks}회."
+    },
+    {
+      "args": [
+        "attacks=RD16-N12/attackCount",
+        "cap=RD16-N12/combatSpawnLimit"
+      ],
+      "key": "enemy.RD16-N12.desc",
+      "ko": "직접 공격 {attacks}회. 한 전투에 최대 {cap}기까지만 등장."
+    },
+    {
+      "args": [
+        "taunt=text:keyword.TauntDefensive.name",
+        "attacks=RD16-N13/attackCount"
+      ],
+      "key": "enemy.RD16-N13.desc",
+      "ko": "{taunt}. 직접 공격 {attacks}회."
+    },
+    {
+      "args": [
+        "attacks=RD16-N21/attackCount",
+        "status=EFF.ENE.N21/statusId",
+        "amount=EFF.ENE.N21/amount"
+      ],
+      "key": "enemy.RD16-N21.desc",
+      "ko": "직접 공격 {attacks}회. 공격한 아군 몬스터에게 {status} {amount} 부여."
+    },
+    {
+      "args": [
+        "attacks=RD16-N22/attackCount"
+      ],
+      "key": "enemy.RD16-N22.desc",
+      "ko": "직접 공격 {attacks}회."
+    },
+    {
+      "args": [
+        "attacks=RD16-N23/attackCount",
+        "cap=RD16-N23/combatSpawnLimit"
+      ],
+      "key": "enemy.RD16-N23.desc",
+      "ko": "직접 공격 {attacks}회. 한 전투에 최대 {cap}기까지만 등장."
+    },
+    {
+      "args": [
+        "attacks=RD16-N31/attackCount",
+        "status=EFF.ENE.N31/statusId",
+        "amount=EFF.ENE.N31/amount"
+      ],
+      "key": "enemy.RD16-N31.desc",
+      "ko": "직접 공격 {attacks}회. 공격한 아군 몬스터에게 {status} {amount}라운드 부여."
+    },
+    {
+      "args": [
+        "attacks=RD16-N32/attackCount",
+        "status=EFF.ENE.N32/statusId",
+        "amount=EFF.ENE.N32/amount"
+      ],
+      "key": "enemy.RD16-N32.desc",
+      "ko": "직접 공격 {attacks}회. 공격한 아군 몬스터에게 {status} {amount}라운드 부여."
+    },
+    {
+      "args": [
+        "attacks=RD16-N33/attackCount",
+        "cap=RD16-N33/fieldConcurrentLimit"
+      ],
+      "key": "enemy.RD16-N33.desc",
+      "ko": "직접 공격 {attacks}회. 전장에 동시에 최대 {cap}기만 존재."
+    },
+    {
+      "args": [
+        "attacks=RD16-N41/attackCount"
+      ],
+      "key": "enemy.RD16-N41.desc",
+      "ko": "직접 공격 {attacks}회."
+    },
+    {
+      "args": [
+        "attacks=RD16-N42/attackCount",
+        "status=EFF.ENE.N42/statusId",
+        "amount=EFF.ENE.N42/amount"
+      ],
+      "key": "enemy.RD16-N42.desc",
+      "ko": "직접 공격 {attacks}회. 공격한 아군 몬스터에게 {status} {amount}라운드 부여."
+    },
+    {
+      "args": [
+        "attacks=RD16-N43/attackCount",
+        "cap=RD16-N43/combatSpawnLimit"
+      ],
+      "key": "enemy.RD16-N43.desc",
+      "ko": "직접 공격 {attacks}회. 한 전투에 최대 {cap}기까지만 등장."
+    },
+    {
+      "args": [
+        "attacks=RD16-N51/attackCount"
+      ],
+      "key": "enemy.RD16-N51.desc",
+      "ko": "직접 공격 {attacks}회."
+    },
+    {
+      "args": [
+        "attacks=RD16-N52/attackCount",
+        "cap=RD16-N52/combatSpawnLimit"
+      ],
+      "key": "enemy.RD16-N52.desc",
+      "ko": "직접 공격 {attacks}회. 한 전투에 최대 {cap}기까지만 등장."
+    },
+    {
+      "args": [
+        "attacks=RD16-N53/attackCount"
+      ],
+      "key": "enemy.RD16-N53.desc",
+      "ko": "직접 공격 {attacks}회."
+    },
+    {
+      "key": "err.battle_stopped",
+      "ko": "내부 오류로 전투를 멈췄습니다. 패배로 처리되지 않으며 전투 시작 지점의 저장은 보존됩니다."
+    },
+    {
+      "key": "err.save_content_changed",
+      "ko": "게임 데이터가 바뀌어 이 런을 이어 할 수 없습니다. 파일은 그대로 보관됩니다."
+    },
+    {
+      "key": "err.save_corrupt",
+      "ko": "저장 파일이 손상되어 이 런을 복원할 수 없습니다. 패배로 처리되지 않으며 파일은 지우지 않았습니다."
+    },
+    {
+      "key": "err.save_previous_version",
+      "ko": "이전 버전에서 저장한 런입니다. 이 버전에서는 이어 할 수 없으며 파일은 그대로 보관됩니다."
+    },
+    {
+      "key": "err.save_unknown_definition",
+      "ko": "저장에 있는 콘텐츠를 게임 데이터에서 찾을 수 없어 복원하지 않았습니다. 패배로 처리되지 않으며 파일은 그대로 보관됩니다."
+    },
+    {
+      "key": "err.save_unsupported",
+      "ko": "이 버전에서 지원하지 않는 저장 형식입니다. 저장을 변환하지 않으며 파일은 그대로 보관됩니다."
+    },
+    {
+      "key": "err.settlement_mismatch",
+      "ko": "정산 기록이 서로 맞지 않습니다. 보상이 두 번 지급되지 않도록 정산을 멈췄습니다."
+    },
+    {
+      "key": "event.EVT_BLOOD_ALTAR.body",
+      "ko": "검게 굳은 피로 덮인 제단이 있다. 홈을 따라 흐르는 피는 아직 따뜻하다. 제단은 무언가를 바치면 되돌려 준다고 속삭인다."
+    },
+    {
+      "args": [
+        "value=EVT_BLOOD_ALTAR/choices.0:opt1.conditions.1:CurrentHpAtLeast.value"
+      ],
+      "key": "event.EVT_BLOOD_ALTAR.disabled.CurrentHpAtLeast",
+      "ko": "HP {value} 이상 필요."
+    },
+    {
+      "key": "event.EVT_BLOOD_ALTAR.disabled.NodeBuffCandidate",
+      "ko": "받을 수 있는 노드 버프가 없음."
+    },
+    {
+      "args": [
+        "value=EVT_BLOOD_ALTAR/choices.1:opt2.conditions.1:RunDeckAtLeast.value"
+      ],
+      "key": "event.EVT_BLOOD_ALTAR.disabled.RunDeckAtLeast",
+      "ko": "덱에 카드가 {value}장 이상 필요."
+    },
+    {
+      "args": [
+        "hp=EVT_BLOOD_ALTAR/choices.0:opt1.costs.0:CurrentHpLoss.value"
+      ],
+      "key": "event.EVT_BLOOD_ALTAR.opt1.label",
+      "ko": "내 피를 바친다 (HP {hp} 잃음, 노드 버프 하나 획득)"
+    },
+    {
+      "key": "event.EVT_BLOOD_ALTAR.opt1.result.done",
+      "ko": "피가 홈을 채우자 뜨거운 기운이 군단을 감싼다."
+    },
+    {
+      "args": [
+        "count=EVT_BLOOD_ALTAR/choices.1:opt2.costs.0:RemoveRunCard.count"
+      ],
+      "key": "event.EVT_BLOOD_ALTAR.opt2.label",
+      "ko": "군단의 피를 바친다 (고른 카드 {count}장 영구 제거, 노드 버프 하나 획득)"
+    },
+    {
+      "key": "event.EVT_BLOOD_ALTAR.opt2.result.done",
+      "ko": "제물이 쓰러지자 제단이 낮게 울린다. 군단 어딘가가 조금 더 강해졌다."
+    },
+    {
+      "key": "event.EVT_BLOOD_ALTAR.opt3.label",
+      "ko": "손대지 않는다"
+    },
+    {
+      "key": "event.EVT_BLOOD_ALTAR.opt3.result.done",
+      "ko": "제단의 속삭임이 등 뒤로 멀어진다."
+    },
+    {
+      "key": "event.EVT_CURSED_CHEST.body",
+      "ko": "쇠사슬로 묶인 상자가 바닥에 반쯤 묻혀 있다. 자물쇠는 이미 부서졌고, 틈새로 차가운 숨결 같은 것이 새어 나온다."
+    },
+    {
+      "key": "event.EVT_CURSED_CHEST.disabled.RelicCandidate",
+      "ko": "받을 수 있는 일반 유물이 없음."
+    },
+    {
+      "args": [
+        "w1=EVT_CURSED_CHEST/choices.0:opt1.effects.1:Branch.outcomes.0.weight",
+        "curse=EVT_CURSED_CHEST/choices.0:opt1.effects.1:Branch.outcomes.0.effects.0:AddCurse.cardId",
+        "w2=EVT_CURSED_CHEST/choices.0:opt1.effects.1:Branch.outcomes.1.weight"
+      ],
+      "key": "event.EVT_CURSED_CHEST.opt1.label",
+      "ko": "상자를 연다 (일반 유물 하나 획득. {w1}% 확률로 {curse} 저주 추가, {w2}% 확률로 저주 없음)"
+    },
+    {
+      "args": [
+        "curse=EVT_CURSED_CHEST/choices.0:opt1.effects.1:Branch.outcomes.0.effects.0:AddCurse.cardId"
+      ],
+      "key": "event.EVT_CURSED_CHEST.opt1.result.branch1",
+      "ko": "유물을 꺼내는 순간 무언가 손목을 감는다. 덱에 섞여 든 저주: {curse}."
+    },
+    {
+      "key": "event.EVT_CURSED_CHEST.opt1.result.branch2",
+      "ko": "상자 안에는 오래된 유물 하나뿐이다."
+    },
+    {
+      "args": [
+        "gold=EVT_CURSED_CHEST/choices.1:opt2.effects.0:GainGold.value"
+      ],
+      "key": "event.EVT_CURSED_CHEST.opt2.label",
+      "ko": "사슬만 풀어 판다 (골드 +{gold})"
+    },
+    {
+      "key": "event.EVT_CURSED_CHEST.opt2.result.done",
+      "ko": "녹슨 사슬도 지옥에서는 값이 나간다."
+    },
+    {
+      "key": "event.EVT_CURSED_CHEST.opt3.label",
+      "ko": "그대로 둔다"
+    },
+    {
+      "key": "event.EVT_CURSED_CHEST.opt3.result.done",
+      "ko": "상자는 다시 흙 속으로 가라앉는다."
+    },
+    {
+      "key": "event.EVT_DARK_WAGER.body",
+      "ko": "해골 둘이 뼈 주사위를 굴리다 고개를 든다. \"한 판 하지. 지는 쪽이 내놓는 거야.\" 판 위에는 금화와 핏자국이 함께 흩어져 있다."
+    },
+    {
+      "key": "event.EVT_DARK_WAGER.disabled.ClassCardCandidates",
+      "ko": "받을 수 있는 카드가 부족함."
+    },
+    {
+      "args": [
+        "w1=EVT_DARK_WAGER/choices.0:opt1.effects.0:Branch.outcomes.0.weight",
+        "hp=EVT_DARK_WAGER/choices.0:opt1.effects.0:Branch.outcomes.0.effects.0:ChooseOne.options.0.0:HealRequest.value",
+        "gold=EVT_DARK_WAGER/choices.0:opt1.effects.0:Branch.outcomes.0.effects.0:ChooseOne.options.1.0:GainGold.value",
+        "w2=EVT_DARK_WAGER/choices.0:opt1.effects.0:Branch.outcomes.1.weight",
+        "loss=EVT_DARK_WAGER/choices.0:opt1.effects.0:Branch.outcomes.1.effects.0:CurrentHpLoss.value"
+      ],
+      "key": "event.EVT_DARK_WAGER.opt1.label",
+      "ko": "첫 판을 건다 ({w1}% 확률로 HP {hp} 회복 또는 골드 +{gold} 중 하나 선택, {w2}% 확률로 HP {loss} 잃음)"
+    },
+    {
+      "key": "event.EVT_DARK_WAGER.opt1.result.branch1",
+      "ko": "해골이 혀를 차며 술잔과 금화를 내민다. 둘 다 가져가게 둘 생각은 없어 보인다."
+    },
+    {
+      "key": "event.EVT_DARK_WAGER.opt1.result.branch2",
+      "ko": "주사위가 등을 돌린다. 해골이 뼈 칼로 값을 받아 간다."
+    },
+    {
+      "args": [
+        "w1=EVT_DARK_WAGER/choices.1:opt2.effects.0:Branch.outcomes.0.weight",
+        "count=EVT_DARK_WAGER/choices.1:opt2.effects.0:Branch.outcomes.0.effects.0:RandomClassCard.count",
+        "w2=EVT_DARK_WAGER/choices.1:opt2.effects.0:Branch.outcomes.1.weight",
+        "curse=EVT_DARK_WAGER/choices.1:opt2.effects.0:Branch.outcomes.1.effects.0:AddCurse.cardId"
+      ],
+      "key": "event.EVT_DARK_WAGER.opt2.label",
+      "ko": "영혼을 건다 ({w1}% 확률로 무작위 카드 {count}장 획득, {w2}% 확률로 {curse} 저주 추가)"
+    },
+    {
+      "key": "event.EVT_DARK_WAGER.opt2.result.branch1",
+      "ko": "해골이 혀를 차며 카드 한 장을 던진다."
+    },
+    {
+      "args": [
+        "curse=EVT_DARK_WAGER/choices.1:opt2.effects.0:Branch.outcomes.1.effects.0:AddCurse.cardId"
+      ],
+      "key": "event.EVT_DARK_WAGER.opt2.result.branch2",
+      "ko": "해골이 낄낄거린다. 덱에 새겨진 저주: {curse}."
+    },
+    {
+      "key": "event.EVT_DARK_WAGER.opt3.label",
+      "ko": "판을 뒤엎는다"
+    },
+    {
+      "key": "event.EVT_DARK_WAGER.opt3.result.done",
+      "ko": "주사위가 굴러 떨어진다. 해골들은 투덜대며 다시 판을 짠다."
+    },
+    {
+      "key": "event.EVT_DEVIL_PACT.body",
+      "ko": "불꽃 속에서 뿔 달린 그림자가 몸을 숙인다. \"영웅이었다지. 그 이름값, 아직 남아 있나?\" 그림자가 손바닥을 펼치자 피로 쓴 계약서 두 장이 떠오른다."
+    },
+    {
+      "key": "event.EVT_DEVIL_PACT.disabled.ClassCardCandidates",
+      "ko": "받을 수 있는 카드가 부족함."
+    },
+    {
+      "args": [
+        "value=EVT_DEVIL_PACT/choices.0:opt1.conditions.0:MaxHpAtLeast.value"
+      ],
+      "key": "event.EVT_DEVIL_PACT.disabled.MaxHpAtLeast",
+      "ko": "최대 HP {value} 이상 필요."
+    },
+    {
+      "key": "event.EVT_DEVIL_PACT.disabled.RelicCandidate",
+      "ko": "받을 수 있는 일반 유물이 없음."
+    },
+    {
+      "args": [
+        "hp=EVT_DEVIL_PACT/choices.0:opt1.costs.0:MaxHpDelta.value",
+        "count=EVT_DEVIL_PACT/choices.0:opt1.effects.0:ClassCardChoice.count"
+      ],
+      "key": "event.EVT_DEVIL_PACT.opt1.label",
+      "ko": "살을 내준다 (최대 HP {hp}, 카드 {count}장 중 하나 선택, 건너뛸 수 있음)"
+    },
+    {
+      "key": "event.EVT_DEVIL_PACT.opt1.result.done",
+      "ko": "계약서가 살 속으로 녹아든다. 몸은 가벼워지고, 손에 새 힘이 쥐어진다."
+    },
+    {
+      "args": [
+        "w1=EVT_DEVIL_PACT/choices.1:opt2.effects.0:Branch.outcomes.0.weight",
+        "curse1=EVT_DEVIL_PACT/choices.1:opt2.effects.0:Branch.outcomes.0.effects.0:AddCurse.cardId",
+        "w2=EVT_DEVIL_PACT/choices.1:opt2.effects.0:Branch.outcomes.1.weight",
+        "curse2=EVT_DEVIL_PACT/choices.1:opt2.effects.0:Branch.outcomes.1.effects.0:AddCurse.cardId"
+      ],
+      "key": "event.EVT_DEVIL_PACT.opt2.label",
+      "ko": "영혼에 낙인을 받는다 (저주 한 장: {w1}% {curse1}, {w2}% {curse2}. 일반 유물 하나 획득)"
+    },
+    {
+      "args": [
+        "curse=EVT_DEVIL_PACT/choices.1:opt2.effects.0:Branch.outcomes.0.effects.0:AddCurse.cardId"
+      ],
+      "key": "event.EVT_DEVIL_PACT.opt2.result.branch1",
+      "ko": "그림자가 웃는다. \"{curse}. 오래 지니게 될 거다.\" 대가로 내민 상자에서 빛이 샌다."
+    },
+    {
+      "args": [
+        "curse=EVT_DEVIL_PACT/choices.1:opt2.effects.0:Branch.outcomes.1.effects.0:AddCurse.cardId"
+      ],
+      "key": "event.EVT_DEVIL_PACT.opt2.result.branch2",
+      "ko": "그림자가 웃는다. \"{curse}. 오래 지니게 될 거다.\" 대가로 내민 상자에서 빛이 샌다."
+    },
+    {
+      "key": "event.EVT_DEVIL_PACT.opt3.label",
+      "ko": "계약서를 찢는다"
+    },
+    {
+      "key": "event.EVT_DEVIL_PACT.opt3.result.done",
+      "ko": "찢긴 종이가 재가 된다. 그림자는 아무 말 없이 불 속으로 물러난다."
+    },
+    {
+      "key": "event.EVT_FORGOTTEN_SHRINE.body",
+      "ko": "이름이 지워진 신의 제단이다. 지옥 한가운데에서도 이곳만은 조용하다. 꺼진 촛대 하나가 아직 손님을 기다린다."
+    },
+    {
+      "args": [
+        "value=EVT_FORGOTTEN_SHRINE/choices.1:opt2.conditions.0:RunDeckAtLeast.value"
+      ],
+      "key": "event.EVT_FORGOTTEN_SHRINE.disabled.RunDeckAtLeast",
+      "ko": "덱에 카드가 {value}장 이상 필요."
+    },
+    {
+      "args": [
+        "hp=EVT_FORGOTTEN_SHRINE/choices.0:opt1.effects.0:HealRequest.value"
+      ],
+      "key": "event.EVT_FORGOTTEN_SHRINE.opt1.label",
+      "ko": "무릎을 꿇는다 (HP {hp} 회복)"
+    },
+    {
+      "key": "event.EVT_FORGOTTEN_SHRINE.opt1.result.done",
+      "ko": "오래전 버린 기도가 입에서 흘러나온다. 몸이 조금 가벼워진다."
+    },
+    {
+      "args": [
+        "count=EVT_FORGOTTEN_SHRINE/choices.1:opt2.costs.0:RemoveRunCard.count",
+        "gold=EVT_FORGOTTEN_SHRINE/choices.1:opt2.effects.0:GainGold.value"
+      ],
+      "key": "event.EVT_FORGOTTEN_SHRINE.opt2.label",
+      "ko": "카드를 바친다 (고른 카드 {count}장 영구 제거, 골드 +{gold})"
+    },
+    {
+      "key": "event.EVT_FORGOTTEN_SHRINE.opt2.result.done",
+      "ko": "촛대에 불이 붙는다. 바친 자리에 금화 몇 닢이 남아 있다."
+    },
+    {
+      "key": "event.EVT_FORGOTTEN_SHRINE.opt3.label",
+      "ko": "떠난다"
+    },
+    {
+      "key": "event.EVT_FORGOTTEN_SHRINE.opt3.result.done",
+      "ko": "촛대는 다시 어둠에 묻힌다."
+    },
+    {
+      "key": "event.EVT_GRAVE_WHISPER.body",
+      "ko": "이름 없는 무덤들 사이로 낮은 목소리가 새어 나온다. \"네가 버린 이름을 알고 있다.\" 무덤 하나가 열리고, 그 안에서 차가운 손이 무언가를 내민다."
+    },
+    {
+      "key": "event.EVT_GRAVE_WHISPER.disabled.ClassCardCandidates",
+      "ko": "받을 수 있는 카드가 부족함."
+    },
+    {
+      "args": [
+        "curse=EVT_GRAVE_WHISPER/choices.0:opt1.effects.0:AddCurse.cardId",
+        "count=EVT_GRAVE_WHISPER/choices.0:opt1.effects.1:ClassCardChoice.count"
+      ],
+      "key": "event.EVT_GRAVE_WHISPER.opt1.label",
+      "ko": "속삭임을 듣는다 ({curse} 저주 추가, 카드 {count}장 중 하나 선택, 건너뛸 수 있음)"
+    },
+    {
+      "args": [
+        "curse=EVT_GRAVE_WHISPER/choices.0:opt1.effects.0:AddCurse.cardId"
+      ],
+      "key": "event.EVT_GRAVE_WHISPER.opt1.result.done",
+      "ko": "목소리가 네 이름을 가져간다. 무덤 속 손이 카드를 펼친다. 덱에 스며든 저주: {curse}."
+    },
+    {
+      "args": [
+        "hp=EVT_GRAVE_WHISPER/choices.1:opt2.effects.0:HealRequest.value"
+      ],
+      "key": "event.EVT_GRAVE_WHISPER.opt2.label",
+      "ko": "무덤의 냉기로 상처를 덮는다 (HP {hp} 회복)"
+    },
+    {
+      "key": "event.EVT_GRAVE_WHISPER.opt2.result.done",
+      "ko": "냉기가 상처를 얼린다. 아픔이 잠시 멀어진다."
+    },
+    {
+      "key": "event.EVT_GRAVE_WHISPER.opt3.label",
+      "ko": "귀를 막고 지나간다"
+    },
+    {
+      "key": "event.EVT_GRAVE_WHISPER.opt3.result.done",
+      "ko": "속삭임이 등 뒤에서 오래 이름을 부른다."
+    },
+    {
+      "key": "event.EVT_SOUL_PRISON.body",
+      "ko": "뼈로 만든 우리 안에서 희미한 영혼이 몸을 웅크린다. \"꺼내 줘. 보답할게.\" 우리 뒤 어둠 속에서 무언가가 숨을 죽이고 있다."
+    },
+    {
+      "key": "event.EVT_SOUL_PRISON.disabled.ClassCardCandidates",
+      "ko": "받을 수 있는 카드가 부족함."
+    },
+    {
+      "key": "event.EVT_SOUL_PRISON.disabled.EncounterAvailable",
+      "ko": "이 층에서 진행할 수 있는 전투가 없음."
+    },
+    {
+      "args": [
+        "w1=EVT_SOUL_PRISON/choices.0:opt1.effects.0:Branch.outcomes.0.weight",
+        "count=EVT_SOUL_PRISON/choices.0:opt1.effects.0:Branch.outcomes.0.effects.0:ClassCardChoice.count",
+        "w2=EVT_SOUL_PRISON/choices.0:opt1.effects.0:Branch.outcomes.1.weight",
+        "count2=EVT_SOUL_PRISON/choices.0:opt1.effects.0:Branch.outcomes.1.effects.0:SpecialBattle.victoryEffects.0:ClassCardChoice.count",
+        "gold=EVT_SOUL_PRISON/choices.0:opt1.effects.0:Branch.outcomes.1.effects.0:SpecialBattle.victoryEffects.1:GainGold.valueByFloor",
+        "hp=EVT_SOUL_PRISON/choices.0:opt1.effects.0:Branch.outcomes.1.effects.0:SpecialBattle.victoryEffects.2:HealRequest.value"
+      ],
+      "key": "event.EVT_SOUL_PRISON.opt1.label",
+      "ko": "우리를 부순다 ({w1}% 확률로 카드 {count}장 중 하나 선택, {w2}% 확률로 전투. 승리하면 카드 {count2}장 중 하나 선택, 층에 따라 골드 {gold}, HP {hp} 회복. 카드 선택은 건너뛸 수 있음)"
+    },
+    {
+      "args": [
+        "count=EVT_SOUL_PRISON/choices.0:opt1.effects.0:Branch.outcomes.0.effects.0:ClassCardChoice.count"
+      ],
+      "key": "event.EVT_SOUL_PRISON.opt1.result.branch1",
+      "ko": "영혼이 빛이 되어 흩어지고, 빛 속에 카드 {count}장이 떠오른다."
+    },
+    {
+      "key": "event.EVT_SOUL_PRISON.opt1.result.branch2",
+      "ko": "우리가 부서지자 어둠 속의 간수가 몸을 일으킨다."
+    },
+    {
+      "args": [
+        "hp=EVT_SOUL_PRISON/choices.1:opt2.effects.0:HealRequest.value"
+      ],
+      "key": "event.EVT_SOUL_PRISON.opt2.label",
+      "ko": "영혼의 온기를 받는다 (HP {hp} 회복)"
+    },
+    {
+      "key": "event.EVT_SOUL_PRISON.opt2.result.done",
+      "ko": "영혼이 마지막 온기를 건넨다. 상처가 조금 아문다."
+    },
+    {
+      "key": "event.EVT_SOUL_PRISON.opt3.label",
+      "ko": "지나친다"
+    },
+    {
+      "key": "event.EVT_SOUL_PRISON.opt3.result.done",
+      "ko": "등 뒤에서 흐느끼는 소리가 오래 이어진다."
+    },
+    {
+      "key": "event.EVT_WANDER_MERCHANT.body",
+      "ko": "얼굴 없는 상인이 등에 진 궤짝을 내려놓는다. \"산 자든 죽은 자든 손님이지. 금이 없으면 피도 받네.\""
+    },
+    {
+      "key": "event.EVT_WANDER_MERCHANT.disabled.ClassCardCandidates",
+      "ko": "받을 수 있는 카드가 부족함."
+    },
+    {
+      "args": [
+        "value=EVT_WANDER_MERCHANT/choices.1:opt2.conditions.0:CurrentHpAtLeast.value"
+      ],
+      "key": "event.EVT_WANDER_MERCHANT.disabled.CurrentHpAtLeast",
+      "ko": "HP {value} 이상 필요."
+    },
+    {
+      "args": [
+        "value=EVT_WANDER_MERCHANT/choices.0:opt1.conditions.0:GoldAtLeast.value"
+      ],
+      "key": "event.EVT_WANDER_MERCHANT.disabled.GoldAtLeast",
+      "ko": "골드 {value} 이상 필요."
+    },
+    {
+      "args": [
+        "gold=EVT_WANDER_MERCHANT/choices.0:opt1.costs.0:GoldPay.value",
+        "count=EVT_WANDER_MERCHANT/choices.0:opt1.effects.0:ClassCardChoice.count"
+      ],
+      "key": "event.EVT_WANDER_MERCHANT.opt1.label",
+      "ko": "금으로 산다 (골드 {gold} 지불, 카드 {count}장 중 하나 선택, 건너뛸 수 있음)"
+    },
+    {
+      "args": [
+        "count=EVT_WANDER_MERCHANT/choices.0:opt1.effects.0:ClassCardChoice.count"
+      ],
+      "key": "event.EVT_WANDER_MERCHANT.opt1.result.done",
+      "ko": "상인이 궤짝을 열어 카드 {count}장을 보인다. 하나만 고르라는 듯 손가락을 세운다."
+    },
+    {
+      "args": [
+        "hp=EVT_WANDER_MERCHANT/choices.1:opt2.costs.0:CurrentHpLoss.value",
+        "count=EVT_WANDER_MERCHANT/choices.1:opt2.effects.0:RandomClassCard.count"
+      ],
+      "key": "event.EVT_WANDER_MERCHANT.opt2.label",
+      "ko": "피로 산다 (HP {hp} 잃음, 무작위 카드 {count}장 획득)"
+    },
+    {
+      "key": "event.EVT_WANDER_MERCHANT.opt2.result.done",
+      "ko": "상인이 피 한 방울을 병에 담고, 말없이 카드 한 장을 내민다."
+    },
+    {
+      "key": "event.EVT_WANDER_MERCHANT.opt3.label",
+      "ko": "사지 않는다"
+    },
+    {
+      "key": "event.EVT_WANDER_MERCHANT.opt3.result.done",
+      "ko": "상인은 궤짝을 다시 지고 안개 속으로 걸어간다."
+    },
+    {
+      "key": "floor.1.intro",
+      "ko": "이름 없는 뼈가 층층이 쌓인 묘지다. 이곳에서 죽음은 끝이 아니라 줄을 서는 일이다."
+    },
+    {
+      "key": "floor.1.name",
+      "ko": "죽음의 지하묘지"
+    },
+    {
+      "key": "floor.2.intro",
+      "ko": "뿌리는 피를 마시고 잎은 독을 머금는다. 숲은 들어온 자를 천천히 삼킨다."
+    },
+    {
+      "key": "floor.2.name",
+      "ko": "타락한 숲"
+    },
+    {
+      "key": "floor.3.intro",
+      "ko": "기도가 끊긴 자리에 저주가 자랐다. 제단은 아직 누군가의 이름을 되뇐다."
+    },
+    {
+      "key": "floor.3.name",
+      "ko": "저주받은 성소"
+    },
+    {
+      "key": "floor.4.intro",
+      "ko": "한때 죄를 심판하던 곳이다. 이제 심판만 남고 정의는 사라졌다."
+    },
+    {
+      "key": "floor.4.name",
+      "ko": "타락한 성전"
+    },
+    {
+      "key": "floor.5.intro",
+      "ko": "더 내려갈 곳은 없다. 왕좌의 주인은 네가 올 것을 알고 있었다."
+    },
+    {
+      "key": "floor.5.name",
+      "ko": "심연의 왕좌"
+    },
+    {
+      "args": [
+        "vuln=STATUS_VULNERABLE/id"
+      ],
+      "key": "floordebuff.FD.CRUSADE_PRESSURE.desc",
+      "ko": "이 층의 다음 전투부터 전투 시작 시 플레이어에게 {vuln} 1라운드 부여. 중첩되지 않으며, 휴식의 정화나 층 이동으로 제거.",
+      "note": "RD-16 §11의 1라운드. 내장 처리기 CrusadePressure의 값이라 카탈로그 필드가 없다",
+      "numeral_ok": true
+    },
+    {
+      "args": [
+        "wolf=RD15_M_BEA_SM01/id",
+        "seed=RD15_C_BEA_SS01/id"
+      ],
+      "key": "guide.C-BEA-1.body",
+      "ko": "진화할 수 있는 몬스터는 소환한 라운드를 빼고 살아남은 라운드마다 진행도가 쌓이며, {wolf}는 {seed} 카드로 먼저 활성화해야 합니다. 진행도가 차면 라운드가 끝날 때 추가 비용 없이 진화합니다."
+    },
+    {
+      "key": "guide.C-BEA-1.title",
+      "ko": "진화 진행도"
+    },
+    {
+      "args": [
+        "card=RD15_C_ELE_SS01/id",
+        "base=RD15_M_ELE_SM01/id"
+      ],
+      "key": "guide.C-ELE-1.body",
+      "ko": "{card} 카드로 아군에게 원소를 하나 부여합니다. {base}은 고른 원소의 하급 정령으로 변합니다."
+    },
+    {
+      "key": "guide.C-ELE-1.title",
+      "ko": "원소"
+    },
+    {
+      "key": "guide.C-ELE-2.body",
+      "ko": "정해진 두 재료를 합치면 더 강한 몬스터가 됩니다. 재료는 전장의 몬스터끼리 고르며, 아군 칸이 가득 찼을 때는 손패의 몬스터 카드끼리도 고를 수 있습니다."
+    },
+    {
+      "key": "guide.C-ELE-2.title",
+      "ko": "융합"
+    },
+    {
+      "key": "guide.C-HOL-1.body",
+      "ko": "부활 카드는 이번 전투에서 사망한 몬스터를 빈 칸에 되돌립니다. 부활한 라운드에는 직접 공격할 수 없습니다."
+    },
+    {
+      "key": "guide.C-HOL-1.title",
+      "ko": "부활"
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id"
+      ],
+      "key": "guide.C-HOL-2.body",
+      "ko": "회복은 줄어든 HP만 채우며 최대 HP를 넘지 않습니다. {shield}은 피해를 대신 막고 라운드가 끝나면 사라지지만, 적 차례에 얻은 몫은 다음 라운드가 끝날 때까지 남습니다."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id"
+      ],
+      "key": "guide.C-HOL-2.title",
+      "ko": "회복과 {shield}"
+    },
+    {
+      "args": [
+        "card=RD15_C_NEC_SK07/id"
+      ],
+      "key": "guide.C-NEC-1.body",
+      "ko": "희생 카드는 고른 아군을 희생해 효과를 냅니다. 버린 더미로 간 원본 몬스터 카드는 {card} 카드로 손패에 되찾을 수 있지만, 토큰과 소멸한 카드는 되찾을 수 없습니다."
+    },
+    {
+      "key": "guide.C-NEC-1.title",
+      "ko": "희생 선택"
+    },
+    {
+      "key": "guide.T01.body",
+      "ko": "손패의 카드를 고르고, 대상이 필요한 카드는 대상도 지정해 사용합니다. 몬스터 카드는 빈 칸에 소환되고, 스킬 카드는 함정을 빼면 바로 효과를 냅니다."
+    },
+    {
+      "key": "guide.T01.title",
+      "ko": "카드 사용"
+    },
+    {
+      "key": "guide.T02.body",
+      "ko": "카드를 쓰면 비용만큼 크리스탈이 줄어듭니다. 크리스탈은 플레이어 턴이 시작될 때 다시 채워집니다."
+    },
+    {
+      "key": "guide.T02.title",
+      "ko": "크리스탈"
+    },
+    {
+      "key": "guide.T03.body",
+      "ko": "소환한 몬스터는 그 라운드에 직접 공격할 수 없습니다. 공격을 받으면 반격은 하며, 다음 라운드부터 공격할 수 있습니다."
+    },
+    {
+      "key": "guide.T03.title",
+      "ko": "소환과 소환 라운드"
+    },
+    {
+      "key": "guide.T04.body",
+      "ko": "적 위의 표시는 이번 라운드에 할 행동입니다. 예고를 보고 막을지, 먼저 쓰러뜨릴지 정하세요."
+    },
+    {
+      "key": "guide.T04.title",
+      "ko": "적 행동 예고"
+    },
+    {
+      "key": "guide.T05.body",
+      "ko": "공격할 아군을 고른 뒤 적을 고르면 직접 공격합니다. ATK가 있는 적은 이 공격에 쓰러져도 반격하므로, 아군의 남은 HP를 살피세요."
+    },
+    {
+      "key": "guide.T05.title",
+      "ko": "개별 공격"
+    },
+    {
+      "key": "guide.T06.body",
+      "ko": "공격할 수 있는 아군이 차례로 자동 공격하며, 도중에 멈출 수 있습니다. 자동 공격이 끝나도 턴은 끝나지 않습니다."
+    },
+    {
+      "key": "guide.T06.title",
+      "ko": "전체 자동 공격"
+    },
+    {
+      "args": [
+        "ethereal=text:keyword.Ethereal.name"
+      ],
+      "key": "guide.T07.body",
+      "ko": "할 일을 마쳤으면 턴을 종료하세요. {ethereal} 카드와 임시 카드를 뺀 남은 손패는 버린 더미로 가고, 이어서 적이 행동합니다."
+    },
+    {
+      "key": "guide.T07.title",
+      "ko": "턴 종료"
+    },
+    {
+      "key": "guide.T08.body",
+      "ko": "도발이 있는 적이 있으면 직접 공격은 그 적만 노릴 수 있습니다. 스킬은 도발의 제한을 받지 않습니다."
+    },
+    {
+      "key": "guide.T08.title",
+      "ko": "도발"
+    },
+    {
+      "key": "guide.T09.body",
+      "ko": "전투에서 이기면 보상을 받습니다. 카드가 덱에 맞지 않으면 건너뛰어도 됩니다."
+    },
+    {
+      "key": "guide.T09.title",
+      "ko": "보상"
+    },
+    {
+      "key": "guide.T10.body",
+      "ko": "현재 층의 경로를 따라 다음 칸으로 이동합니다. 칸의 종류를 확인하고 앞으로의 전투를 준비하세요."
+    },
+    {
+      "key": "guide.T10.title",
+      "ko": "맵과 이동"
+    },
+    {
+      "key": "guide.T11.body",
+      "ko": "휴식에서는 할 수 있는 일 가운데 하나만 고릅니다. 지금 가장 필요한 것을 고르세요."
+    },
+    {
+      "key": "guide.T11.title",
+      "ko": "휴식"
+    },
+    {
+      "key": "guide.T12.body",
+      "ko": "골드로 카드와 유물 등을 사고, 필요 없는 카드를 제거할 수 있습니다. 골드는 런이 끝나면 사라집니다."
+    },
+    {
+      "key": "guide.T12.title",
+      "ko": "상점"
+    },
+    {
+      "key": "guide.T13.body",
+      "ko": "보스 본체를 쓰러뜨리면 하수인이 남아 있어도 승리합니다. 보스는 정해진 순서로 행동하므로 다음 행동에 대비하세요."
+    },
+    {
+      "key": "guide.T13.title",
+      "ko": "보스 본체"
+    },
+    {
+      "key": "guide.T14.body",
+      "ko": "함정 카드는 사용하면 설치되고, 조건이 맞을 때 저절로 발동합니다. 여러 함정이 함께 맞으면 설치한 순서대로 하나씩 조건을 다시 확인해 발동합니다."
+    },
+    {
+      "key": "guide.T14.title",
+      "ko": "함정"
+    },
+    {
+      "key": "keyword.Echo.desc",
+      "ko": "사용하면 다음 플레이어 턴 시작에 같은 카드의 임시 복제 한 장을 손패에 추가. 복제는 사용하거나 턴이 끝나면 제거되고, 다시 복제되지 않음."
+    },
+    {
+      "key": "keyword.Echo.name",
+      "ko": "메아리"
+    },
+    {
+      "key": "keyword.Ethereal.desc",
+      "ko": "턴 종료 시 손패에 남아 있으면 소멸."
+    },
+    {
+      "key": "keyword.Ethereal.name",
+      "ko": "휘발"
+    },
+    {
+      "key": "keyword.Evolution.desc",
+      "ko": "정해진 라운드를 생존하면 상위 몬스터로 변함. 받은 강화와 상태는 유지되고, 현재 HP는 회복되지 않음."
+    },
+    {
+      "key": "keyword.Evolution.name",
+      "ko": "진화"
+    },
+    {
+      "key": "keyword.Exhaust.desc",
+      "ko": "사용하면 소멸 영역으로 이동. 이번 전투에서 다시 쓸 수 없으며 런 덱에서는 사라지지 않음. 몬스터 카드는 소환한 몬스터가 사망하거나 희생될 때 소멸."
+    },
+    {
+      "key": "keyword.Exhaust.name",
+      "ko": "소멸"
+    },
+    {
+      "key": "keyword.Fusion.desc",
+      "ko": "정해진 두 재료 몬스터를 합쳐 하나의 결과 몬스터로 만듦. 재료 제거는 사망이나 희생이 아니며, 재료의 강화와 상태는 이어지지 않음."
+    },
+    {
+      "key": "keyword.Fusion.name",
+      "ko": "융합"
+    },
+    {
+      "key": "keyword.Revive.desc",
+      "ko": "이번 전투에서 사망한 아군 몬스터를 최대 HP로 빈 칸에 되돌림. 소환 시 효과는 발동하지 않으며, 부활한 라운드에는 직접 공격 불가."
+    },
+    {
+      "key": "keyword.Revive.name",
+      "ko": "부활"
+    },
+    {
+      "key": "keyword.Sacrifice.desc",
+      "ko": "카드 효과로 고른 아군 몬스터를 사망시킴. 그 대가는 카드마다 다름."
+    },
+    {
+      "key": "keyword.Sacrifice.name",
+      "ko": "희생"
+    },
+    {
+      "key": "keyword.TauntDefensive.desc",
+      "ko": "상대의 직접 공격은 도발 개체만 노릴 수 있음. 도발 개체가 여럿이면 그중에서 선택. 스킬·광역·특수 행동은 도발을 무시."
+    },
+    {
+      "key": "keyword.TauntDefensive.name",
+      "ko": "방어형 도발"
+    },
+    {
+      "key": "keyword.TauntOffensive.desc",
+      "ko": "상대의 직접 공격은 도발 개체만 노릴 수 있음. 도발 개체가 여럿이면 그중에서 선택. 스킬·광역·특수 행동은 도발을 무시. 사망하면 고유한 사망 효과 발동."
+    },
+    {
+      "key": "keyword.TauntOffensive.name",
+      "ko": "공격형 도발"
+    },
+    {
+      "key": "keyword.Trap.desc",
+      "ko": "사용하면 바로 발동하지 않고 설치됨. 조건이 맞으면 설치한 순서대로 발동하고 버린 더미로 이동. 동시에 3장까지 설치 가능하며 전투가 끝나면 사라짐.",
+      "note": "설치 한도 3 (RD07-Y09). 카탈로그 필드가 없다",
+      "numeral_ok": true
+    },
+    {
+      "key": "keyword.Trap.name",
+      "ko": "함정"
+    },
+    {
+      "args": [
+        "actor=@공격한 개체 이름",
+        "target=@공격받은 개체 이름"
+      ],
+      "key": "log.attack",
+      "ko": "{actor} → {target}: 직접 공격"
+    },
+    {
+      "key": "log.auto_attack",
+      "ko": "전체 자동 공격"
+    },
+    {
+      "args": [
+        "target=@피해를 받은 개체 이름",
+        "amount=@HP 감소량",
+        "absorbed=@Shield 흡수량"
+      ],
+      "key": "log.damage",
+      "ko": "{target}: 피해 {amount}, 흡수 {absorbed}"
+    },
+    {
+      "args": [
+        "target=@사망한 개체 이름"
+      ],
+      "key": "log.death",
+      "ko": "{target}: 사망"
+    },
+    {
+      "args": [
+        "target=@회복한 개체 이름",
+        "amount=@실제 회복량"
+      ],
+      "key": "log.heal",
+      "ko": "{target}: HP {amount} 회복"
+    },
+    {
+      "args": [
+        "target=@등장한 적 이름",
+        "count=@남은 대기 적 수"
+      ],
+      "key": "log.reinforce",
+      "ko": "{target} 등장. 대기 적 {count}"
+    },
+    {
+      "args": [
+        "round=@라운드 번호"
+      ],
+      "key": "log.round",
+      "ko": "라운드 {round}"
+    },
+    {
+      "args": [
+        "target=@상태를 받은 개체 이름",
+        "status=@상태 이름",
+        "amount=@수치 또는 라운드"
+      ],
+      "key": "log.status",
+      "ko": "{target}: {status} {amount}"
+    },
+    {
+      "args": [
+        "card=@함정 카드 이름"
+      ],
+      "key": "log.trap",
+      "ko": "함정 발동: {card}"
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.BEA.EV01/amount"
+      ],
+      "key": "monster.RD15_M_BEA_EV01.desc",
+      "ko": "플레이어 턴 시작 시 자신에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.BEA.EV02/amount",
+        "ulimit=EFF.MON.BEA.EV02/entityCombatLimit"
+      ],
+      "key": "monster.RD15_M_BEA_EV02.desc",
+      "ko": "직접 공격으로 적을 처치하면 자신의 ATK +{amount}. 전투당 {ulimit}회."
+    },
+    {
+      "args": [
+        "status=EFF.MON.BEA.EV03/statusId",
+        "amount=EFF.MON.BEA.EV03/amount",
+        "limit=EFF.MON.BEA.EV03/limitCount"
+      ],
+      "key": "monster.RD15_M_BEA_EV03.desc",
+      "ko": "직접 공격 후 살아 있는 대상에게 {status} {amount} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.BEA.EV04/amount",
+        "limit=EFF.MON.BEA.EV04/limitCount"
+      ],
+      "key": "monster.RD15_M_BEA_EV04.desc",
+      "ko": "직접 공격으로 적을 처치하면 추가 공격 기회 {amount}회. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "atk=EFF.MON.BEA.EV05/branches.0.steps.0:AllyAtkAdd.amount",
+        "shield=STATUS_SHIELD/id",
+        "guard=EFF.MON.BEA.EV05/branches.0.steps.1:Shield.amount",
+        "ulimit=EFF.MON.BEA.EV05/entityCombatLimit"
+      ],
+      "key": "monster.RD15_M_BEA_EV05.desc",
+      "ko": "다른 아군이 진화하면 그 아군의 ATK +{atk}, {shield} {guard} 부여. ATK는 사망 또는 전투 종료까지. 진화 전후를 합쳐 전투당 {ulimit}회."
+    },
+    {
+      "args": [
+        "taunt=text:keyword.TauntDefensive.name",
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.BEA.EV06/amount",
+        "ulimit=EFF.MON.BEA.EV06/entityCombatLimit"
+      ],
+      "key": "monster.RD15_M_BEA_EV06.desc",
+      "ko": "{taunt}. 플레이어 턴 시작 시 자신에게 {shield} {amount} 부여. 진화 전후를 합쳐 전투당 {ulimit}회."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.BEA.EV07.A/amount",
+        "ulimit=EFF.MON.BEA.EV07.A/entityCombatLimit",
+        "extra=EFF.MON.BEA.EV07.B/amount",
+        "limit=EFF.MON.BEA.EV07.B/limitCount"
+      ],
+      "key": "monster.RD15_M_BEA_EV07.desc",
+      "ko": "직접 공격으로 적을 처치하면 자신의 ATK +{amount}, 전투당 {ulimit}회. 같은 조건에서 추가 공격 기회 {extra}회, 라운드당 {limit}회. 두 횟수 모두 진화 전후를 합산."
+    },
+    {
+      "args": [
+        "status=EFF.MON.BEA.NM05/statusId",
+        "amount=EFF.MON.BEA.NM05/amount",
+        "limit=EFF.MON.BEA.NM05/limitCount"
+      ],
+      "key": "monster.RD15_M_BEA_NM05.desc",
+      "ko": "직접 공격 후 살아 있는 대상에게 {status} {amount} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.BEA.NM06/amount"
+      ],
+      "key": "monster.RD15_M_BEA_NM06.desc",
+      "ko": "소환 시 자신에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.BEA.NM07/amount",
+        "limit=EFF.MON.BEA.NM07/limitCount"
+      ],
+      "key": "monster.RD15_M_BEA_NM07.desc",
+      "ko": "직접 공격으로 적을 처치하면 자신에게 {shield} {amount} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "taunt=text:keyword.TauntDefensive.name"
+      ],
+      "key": "monster.RD15_M_BEA_NM08.desc",
+      "ko": "{taunt}."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.BEA.NM09/amount",
+        "ulimit=EFF.MON.BEA.NM09/entityCombatLimit"
+      ],
+      "key": "monster.RD15_M_BEA_NM09.desc",
+      "ko": "직접 공격으로 적을 처치하면 자신의 ATK +{amount}. 전투당 {ulimit}회."
+    },
+    {
+      "args": [
+        "evo=text:keyword.Evolution.name",
+        "rounds=EVO.BEA.01/requiredRounds",
+        "to=EVO.BEA.01/toMonsterId"
+      ],
+      "key": "monster.RD15_M_BEA_NM10.desc",
+      "ko": "{evo}: 소환한 라운드를 빼고 {rounds}라운드 생존하면 {to}."
+    },
+    {
+      "args": [
+        "evo=text:keyword.Evolution.name",
+        "rounds=EVO.BEA.02/requiredRounds",
+        "to=EVO.BEA.02/toMonsterId"
+      ],
+      "key": "monster.RD15_M_BEA_NM11.desc",
+      "ko": "{evo}: 소환한 라운드를 빼고 {rounds}라운드 생존하면 {to}."
+    },
+    {
+      "args": [
+        "evo=text:keyword.Evolution.name",
+        "rounds=EVO.BEA.03/requiredRounds",
+        "to=EVO.BEA.03/toMonsterId"
+      ],
+      "key": "monster.RD15_M_BEA_NM12.desc",
+      "ko": "{evo}: 소환한 라운드를 빼고 {rounds}라운드 생존하면 {to}."
+    },
+    {
+      "args": [
+        "evo=text:keyword.Evolution.name",
+        "rounds=EVO.BEA.04/requiredRounds",
+        "to=EVO.BEA.04/toMonsterId"
+      ],
+      "key": "monster.RD15_M_BEA_NM13.desc",
+      "ko": "{evo}: 소환한 라운드를 빼고 {rounds}라운드 생존하면 {to}."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.BEA.NM14/amount",
+        "limit=EFF.MON.BEA.NM14/limitCount"
+      ],
+      "key": "monster.RD15_M_BEA_NM14.desc",
+      "ko": "다른 아군이 진화하면 그 아군에게 {shield} {amount} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.BEA.NM15/amount"
+      ],
+      "key": "monster.RD15_M_BEA_NM15.desc",
+      "ko": "플레이어 턴 시작 시 진화가 진행 중인 다른 아군 중 가장 먼저 등장한 하나에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "evo=text:keyword.Evolution.name",
+        "seed=RD15_C_BEA_SS01/id",
+        "rounds=EVO.BEA.00/requiredRounds",
+        "w1=EVO.BEA.00/outcomes.0:RD15_M_BEA_NM10.weight",
+        "to1=EVO.BEA.00/outcomes.0:RD15_M_BEA_NM10.monsterId",
+        "w2=EVO.BEA.00/outcomes.1:RD15_M_BEA_NM11.weight",
+        "to2=EVO.BEA.00/outcomes.1:RD15_M_BEA_NM11.monsterId"
+      ],
+      "key": "monster.RD15_M_BEA_SM01.desc",
+      "ko": "{evo}: {seed} 카드로 활성화. 활성화한 라운드를 빼고 {rounds}라운드 생존하면 {w1}% 확률로 {to1}, {w2}% 확률로 {to2}."
+    },
+    {
+      "args": [
+        "atk=EFF.MON.BEA.TP01/branches.0.steps.0:AllyAtkAdd.amount",
+        "shield=STATUS_SHIELD/id",
+        "guard=EFF.MON.BEA.TP01/branches.0.steps.1:Shield.amount",
+        "ulimit=EFF.MON.BEA.TP01/entityCombatLimit",
+        "evo=text:keyword.Evolution.name",
+        "rounds=EVO.BEA.05/requiredRounds",
+        "to=EVO.BEA.05/toMonsterId"
+      ],
+      "key": "monster.RD15_M_BEA_TP01.desc",
+      "ko": "다른 아군이 진화하면 그 아군의 ATK +{atk}, {shield} {guard} 부여. ATK는 사망 또는 전투 종료까지. 진화 전후를 합쳐 전투당 {ulimit}회. {evo}: 소환한 라운드를 빼고 {rounds}라운드 생존하면 {to}."
+    },
+    {
+      "args": [
+        "taunt=text:keyword.TauntDefensive.name",
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.BEA.TP02/amount",
+        "ulimit=EFF.MON.BEA.TP02/entityCombatLimit",
+        "evo=text:keyword.Evolution.name",
+        "rounds=EVO.BEA.06/requiredRounds",
+        "to=EVO.BEA.06/toMonsterId"
+      ],
+      "key": "monster.RD15_M_BEA_TP02.desc",
+      "ko": "{taunt}. 플레이어 턴 시작 시 자신에게 {shield} {amount} 부여. 전투당 {ulimit}회. {evo}: 소환한 라운드를 빼고 {rounds}라운드 생존하면 {to}."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.BEA.TP03.A/amount",
+        "ulimit=EFF.MON.BEA.TP03.A/entityCombatLimit",
+        "extra=EFF.MON.BEA.TP03.B/amount",
+        "limit=EFF.MON.BEA.TP03.B/limitCount",
+        "evo=text:keyword.Evolution.name",
+        "rounds=EVO.BEA.07/requiredRounds",
+        "to=EVO.BEA.07/toMonsterId"
+      ],
+      "key": "monster.RD15_M_BEA_TP03.desc",
+      "ko": "직접 공격으로 적을 처치하면 자신의 ATK +{amount}, 전투당 {ulimit}회. 같은 조건에서 추가 공격 기회 {extra}회, 라운드당 {limit}회. 두 횟수 모두 진화 전후를 합산. {evo}: 소환한 라운드를 빼고 {rounds}라운드 생존하면 {to}."
+    },
+    {
+      "args": [
+        "status=EFF.MON.ELE.FS01.A/statusId",
+        "amount=EFF.MON.ELE.FS01.A/amount",
+        "status2=EFF.MON.ELE.FS01.B/statusId",
+        "amount2=EFF.MON.ELE.FS01.B/amount",
+        "limit=EFF.MON.ELE.FS01.B/limitCount"
+      ],
+      "key": "monster.RD15_M_ELE_FS01.desc",
+      "ko": "소환 시 지정한 적 하나에게 {status} {amount} 부여. 직접 공격 후 살아 있는 대상에게 {status2} {amount2} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "taunt=text:keyword.TauntDefensive.name",
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.ELE.FS02/amount"
+      ],
+      "key": "monster.RD15_M_ELE_FS02.desc",
+      "ko": "{taunt}. 소환 시 자신에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.ELE.FS03/amount",
+        "limit=EFF.MON.ELE.FS03/limitCount"
+      ],
+      "key": "monster.RD15_M_ELE_FS03.desc",
+      "ko": "직접 공격으로 적을 처치하면 추가 공격 기회 {amount}회. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "status=EFF.MON.ELE.FS04/statusId",
+        "amount=EFF.MON.ELE.FS04/amount",
+        "limit=EFF.MON.ELE.FS04/limitCount"
+      ],
+      "key": "monster.RD15_M_ELE_FS04.desc",
+      "ko": "직접 공격을 받고 생존하면 공격한 적에게 {status} {amount} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "taunt=text:keyword.TauntDefensive.name",
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.ELE.FS05/amount",
+        "ulimit=EFF.MON.ELE.FS05/entityCombatLimit"
+      ],
+      "key": "monster.RD15_M_ELE_FS05.desc",
+      "ko": "{taunt}. 플레이어 턴 시작 시 자신에게 {shield} {amount} 부여. 전투당 {ulimit}회."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.ELE.FS06/amount"
+      ],
+      "key": "monster.RD15_M_ELE_FS06.desc",
+      "ko": "소환 시 다른 모든 아군 몬스터에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.ELE.FS07/branches.0.steps.0:Damage.amount",
+        "status=EFF.MON.ELE.FS07/branches.0.steps.1:ApplyStatus.statusId",
+        "amount2=EFF.MON.ELE.FS07/branches.0.steps.1:ApplyStatus.amount"
+      ],
+      "key": "monster.RD15_M_ELE_FS07.desc",
+      "ko": "소환 시 지정한 적 하나에게 피해 {amount}. 대상이 생존하면 {status} {amount2} 부여."
+    },
+    {
+      "args": [
+        "status=EFF.MON.ELE.NM05/statusId",
+        "amount=EFF.MON.ELE.NM05/amount"
+      ],
+      "key": "monster.RD15_M_ELE_NM05.desc",
+      "ko": "공격 시 대상에게 {status} {amount} 부여."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.ELE.NM06/amount"
+      ],
+      "key": "monster.RD15_M_ELE_NM06.desc",
+      "ko": "소환 시 자신에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "status=EFF.MON.ELE.NM07/statusId",
+        "amount=EFF.MON.ELE.NM07/amount"
+      ],
+      "key": "monster.RD15_M_ELE_NM07.desc",
+      "ko": "소환 시 지정한 적 하나에게 {status} {amount}라운드 부여."
+    },
+    {
+      "args": [
+        "status=EFF.MON.ELE.NM08/statusId",
+        "amount=EFF.MON.ELE.NM08/amount",
+        "limit=EFF.MON.ELE.NM08/limitCount"
+      ],
+      "key": "monster.RD15_M_ELE_NM08.desc",
+      "ko": "직접 공격 후 살아 있는 대상에게 {status} {amount} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "status=EFF.MON.ELE.NM09/statusId",
+        "amount=EFF.MON.ELE.NM09/amount"
+      ],
+      "key": "monster.RD15_M_ELE_NM09.desc",
+      "ko": "사망 시 가장 먼저 등장한 적에게 {status} {amount} 부여. 융합 재료로 제거될 때는 발동하지 않음."
+    },
+    {
+      "args": [
+        "status=EFF.MON.ELE.NM10/statusId",
+        "amount=EFF.MON.ELE.NM10/amount"
+      ],
+      "key": "monster.RD15_M_ELE_NM10.desc",
+      "ko": "소환 시 지정한 적 하나에게 {status} {amount} 부여."
+    },
+    {
+      "args": [
+        "burn=STATUS_BURN/id",
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.ELE.NM11/amount"
+      ],
+      "key": "monster.RD15_M_ELE_NM11.desc",
+      "ko": "소환 시 {burn} 상태인 적이 있으면 자신에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.ELE.NM12/amount"
+      ],
+      "key": "monster.RD15_M_ELE_NM12.desc",
+      "ko": "소환 시 지정한 다른 아군 하나에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "status=EFF.MON.ELE.NM13/statusId",
+        "amount=EFF.MON.ELE.NM13/amount"
+      ],
+      "key": "monster.RD15_M_ELE_NM13.desc",
+      "ko": "소환 시 지정한 적 하나에게 {status} {amount} 부여."
+    },
+    {
+      "args": [
+        "taunt=text:keyword.TauntDefensive.name"
+      ],
+      "key": "monster.RD15_M_ELE_NM14.desc",
+      "ko": "{taunt}."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.ELE.NM15/amount",
+        "limit=EFF.MON.ELE.NM15/limitCount"
+      ],
+      "key": "monster.RD15_M_ELE_NM15.desc",
+      "ko": "융합 결과 몬스터가 전장에 배치되면 그 몬스터에게 {shield} {amount} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "status=EFF.MON.ELE.TP01.A/statusId",
+        "amount=EFF.MON.ELE.TP01.A/amount",
+        "status2=EFF.MON.ELE.TP01.B/statusId",
+        "amount2=EFF.MON.ELE.TP01.B/amount",
+        "limit=EFF.MON.ELE.TP01.B/limitCount"
+      ],
+      "key": "monster.RD15_M_ELE_TP01.desc",
+      "ko": "소환 시 모든 적 몬스터(보스 본체 제외)에게 {status} {amount} 부여. 융합 결과 몬스터가 전장에 배치되면 모든 적 몬스터에게 {status2} {amount2} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "status=EFF.MON.ELE.TP02.A/statusId",
+        "amount=EFF.MON.ELE.TP02.A/amount",
+        "limit=EFF.MON.ELE.TP02.A/limitCount",
+        "climit=EFF.MON.ELE.TP02.A/originalCardCombatLimit",
+        "shield=STATUS_SHIELD/id",
+        "guard=EFF.MON.ELE.TP02.B/amount",
+        "guard_limit=EFF.MON.ELE.TP02.B/originalCardCombatLimit"
+      ],
+      "key": "monster.RD15_M_ELE_TP02.desc",
+      "ko": "직접 공격을 받고 생존하면 공격한 적에게 {status} {amount} 부여. 라운드당 {limit}회, 전투당 {climit}회. 플레이어 턴 시작 시 자신에게 {shield} {guard} 부여. 전투당 {guard_limit}회. 전투당 횟수는 재소환·부활해도 합산."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.ELE.TP03.A/amount",
+        "hp=EFF.MON.ELE.TP03.B/branches.0.steps.0:MaxHpAdd.amount",
+        "atk=EFF.MON.ELE.TP03.B/branches.0.steps.1:AllyAtkAdd.amount",
+        "guard=EFF.MON.ELE.TP03.B/branches.0.steps.2:Shield.amount",
+        "ulimit=EFF.MON.ELE.TP03.B/entityCombatLimit"
+      ],
+      "key": "monster.RD15_M_ELE_TP03.desc",
+      "ko": "소환 시 자신에게 {shield} {amount} 부여. 융합 결과 몬스터가 전장에 배치되면 그 몬스터의 최대 HP +{hp}, ATK +{atk}, {shield} {guard} 부여. 현재 HP는 늘지 않음. 최대 HP와 ATK는 사망 또는 전투 종료까지. 대상 개체당 한 번, 전투당 {ulimit}회."
+    },
+    {
+      "args": [
+        "taunt=text:keyword.TauntDefensive.name"
+      ],
+      "key": "monster.RD15_M_G09.desc",
+      "ko": "{taunt}."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.COM.G10/amount"
+      ],
+      "key": "monster.RD15_M_G10.desc",
+      "ko": "소환 시 다른 아군 중 가장 먼저 등장한 하나에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.COM.G11/amount"
+      ],
+      "key": "monster.RD15_M_G11.desc",
+      "ko": "소환 시 가장 먼저 등장한 적 몬스터 하나에게 피해 {amount}."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.COM.G12/amount"
+      ],
+      "key": "monster.RD15_M_G12.desc",
+      "ko": "소환 시 모든 적 몬스터(보스 본체 제외)에게 피해 {amount}."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.COM.G26/amount",
+        "climit=EFF.MON.COM.G26/originalCardCombatLimit"
+      ],
+      "key": "monster.RD15_M_G26.desc",
+      "ko": "플레이어 턴 시작 시 다른 아군 중 가장 먼저 등장한 하나에게 {shield} {amount} 부여. 전투당 {climit}회(재소환·부활해도 합산)."
+    },
+    {
+      "args": [
+        "taunt=text:keyword.TauntDefensive.name"
+      ],
+      "key": "monster.RD15_M_HOL_NM05.desc",
+      "ko": "{taunt}."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.HOL.NM06/amount"
+      ],
+      "key": "monster.RD15_M_HOL_NM06.desc",
+      "ko": "소환 시 지정한 다른 아군 하나의 HP {amount} 회복. 회복할 대상이 없어도 소환 가능."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.HOL.NM07/amount",
+        "ulimit=EFF.MON.HOL.NM07/entityCombatLimit"
+      ],
+      "key": "monster.RD15_M_HOL_NM07.desc",
+      "ko": "플레이어 턴 시작 시 HP가 가장 많이 줄어든 다른 아군의 HP {amount} 회복. 전투당 {ulimit}회."
+    },
+    {
+      "args": [
+        "status=EFF.MON.HOL.NM08/statusId"
+      ],
+      "key": "monster.RD15_M_HOL_NM08.desc",
+      "ko": "소환 시 지정한 다른 아군 하나의 {status} 모두 제거. 제거할 대상이 없어도 소환 가능."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.HOL.NM09/amount"
+      ],
+      "key": "monster.RD15_M_HOL_NM09.desc",
+      "ko": "소환 시 지정한 다른 아군 하나의 HP {amount} 회복. 회복할 대상이 없어도 소환 가능."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.HOL.NM10/amount"
+      ],
+      "key": "monster.RD15_M_HOL_NM10.desc",
+      "ko": "자신이 부활하면 자신에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "status=EFF.MON.HOL.NM11/statusId",
+        "amount=EFF.MON.HOL.NM11/amount"
+      ],
+      "key": "monster.RD15_M_HOL_NM11.desc",
+      "ko": "자신이 부활하면 모든 적 몬스터(보스 본체 제외)에게 {status} {amount}라운드 부여."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.HOL.NM12/amount",
+        "limit=EFF.MON.HOL.NM12/limitCount"
+      ],
+      "key": "monster.RD15_M_HOL_NM12.desc",
+      "ko": "다른 아군이 부활하면 그 아군에게 {shield} {amount} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.HOL.NM13/amount",
+        "limit=EFF.MON.HOL.NM13/limitCount"
+      ],
+      "key": "monster.RD15_M_HOL_NM13.desc",
+      "ko": "다른 아군이 부활하면 가장 먼저 등장한 적에게 피해 {amount}. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "taunt=text:keyword.TauntDefensive.name",
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.HOL.NM14/amount"
+      ],
+      "key": "monster.RD15_M_HOL_NM14.desc",
+      "ko": "{taunt}. 자신이 부활하면 자신에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.HOL.NM15/amount"
+      ],
+      "key": "monster.RD15_M_HOL_NM15.desc",
+      "ko": "자신이 부활하면 HP가 가장 많이 줄어든 다른 아군의 HP {amount} 회복."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.HOL.TP01.A/amount",
+        "climit=EFF.MON.HOL.TP01.A/originalCardCombatLimit",
+        "atk=EFF.MON.HOL.TP01.B/branches.0.steps.0:AllyAtkAdd.amount",
+        "shield=STATUS_SHIELD/id",
+        "guard=EFF.MON.HOL.TP01.B/branches.0.steps.1:Shield.amount",
+        "climit2=EFF.MON.HOL.TP01.B/originalCardCombatLimit"
+      ],
+      "key": "monster.RD15_M_HOL_TP01.desc",
+      "ko": "자신이 부활하면 다른 모든 아군 몬스터의 HP {amount} 회복. 전투당 {climit}회. 다른 아군이 부활하면 그 아군의 ATK +{atk}, {shield} {guard} 부여. ATK는 사망 또는 전투 종료까지. 부활한 개체당 한 번, 전투당 {climit2}회. 전투당 횟수는 재소환·부활해도 합산."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.HOL.TP02.A/amount",
+        "climit=EFF.MON.HOL.TP02.A/originalCardCombatLimit",
+        "amount2=EFF.MON.HOL.TP02.B/amount",
+        "climit2=EFF.MON.HOL.TP02.B/originalCardCombatLimit"
+      ],
+      "key": "monster.RD15_M_HOL_TP02.desc",
+      "ko": "소환 시 다른 모든 아군 몬스터의 HP {amount} 회복. 전투당 {climit}회. 플레이어 턴 시작 시 HP가 가장 많이 줄어든 다른 아군의 HP {amount2} 회복. 전투당 {climit2}회. 전투당 횟수는 재소환·부활해도 합산."
+    },
+    {
+      "args": [
+        "taunt=text:keyword.TauntDefensive.name",
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.HOL.TP03.A/amount",
+        "climit=EFF.MON.HOL.TP03.A/originalCardCombatLimit",
+        "amount2=EFF.MON.HOL.TP03.B/amount",
+        "limit=EFF.MON.HOL.TP03.B/limitCount",
+        "climit2=EFF.MON.HOL.TP03.B/originalCardCombatLimit"
+      ],
+      "key": "monster.RD15_M_HOL_TP03.desc",
+      "ko": "{taunt}. 소환 또는 부활할 때 자신에게 {shield} {amount} 부여. 전투당 {climit}회. 다른 아군이 실제로 회복하면 자신에게 {shield} {amount2} 부여. 라운드당 {limit}회, 전투당 {climit2}회. 전투당 횟수는 재소환·부활해도 합산."
+    },
+    {
+      "args": [
+        "status=EFF.MON.NEC.NM05/statusId",
+        "amount=EFF.MON.NEC.NM05/amount"
+      ],
+      "key": "monster.RD15_M_NEC_NM05.desc",
+      "ko": "소환 시 지정한 적 하나에게 {status} {amount} 부여."
+    },
+    {
+      "args": [
+        "status=EFF.MON.NEC.NM06/statusId",
+        "amount=EFF.MON.NEC.NM06/amount",
+        "limit=EFF.MON.NEC.NM06/limitCount"
+      ],
+      "key": "monster.RD15_M_NEC_NM06.desc",
+      "ko": "직접 공격 후 살아 있는 대상에게 {status} {amount} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "status=EFF.MON.NEC.NM07/statusId",
+        "amount=EFF.MON.NEC.NM07/amount",
+        "limit=EFF.MON.NEC.NM07/limitCount"
+      ],
+      "key": "monster.RD15_M_NEC_NM07.desc",
+      "ko": "직접 공격 후 살아 있는 대상에게 {status} {amount} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "token=EFF.MON.NEC.NM08/tokenId",
+        "amount=EFF.MON.NEC.NM08/amount"
+      ],
+      "key": "monster.RD15_M_NEC_NM08.desc",
+      "ko": "사망 시 빈 칸에 {token} {amount}기 생성."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.NEC.NM09/amount",
+        "limit=EFF.MON.NEC.NM09/limitCount"
+      ],
+      "key": "monster.RD15_M_NEC_NM09.desc",
+      "ko": "다른 아군이 사망하면 자신에게 {shield} {amount} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "token=EFF.MON.NEC.NM10/tokenId",
+        "amount=EFF.MON.NEC.NM10/amount"
+      ],
+      "key": "monster.RD15_M_NEC_NM10.desc",
+      "ko": "사망 시 빈 칸에 {token} {amount}기 생성."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.NEC.NM11/amount",
+        "limit=EFF.MON.NEC.NM11/limitCount",
+        "ulimit=EFF.MON.NEC.NM11/entityCombatLimit"
+      ],
+      "key": "monster.RD15_M_NEC_NM11.desc",
+      "ko": "다른 아군이 사망하면 자신의 ATK +{amount}. 라운드당 {limit}회, 전투당 {ulimit}회."
+    },
+    {
+      "args": [
+        "max=RD15_C_NEC_NM12/sacrificeMax",
+        "amount=EFF.MON.NEC.NM12/amount"
+      ],
+      "key": "monster.RD15_M_NEC_NM12.desc",
+      "ko": "소환할 때 다른 아군을 최대 {max}기까지 골라 희생 가능. 실제로 희생했으면 카드 {amount}장 드로우."
+    },
+    {
+      "args": [
+        "max=RD15_C_NEC_NM13/sacrificeMax",
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.MON.NEC.NM13/amount"
+      ],
+      "key": "monster.RD15_M_NEC_NM13.desc",
+      "ko": "소환할 때 다른 아군을 최대 {max}기까지 골라 희생 가능. 실제로 희생했으면 자신에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "token=EFF.MON.NEC.NM14/tokenId",
+        "amount=EFF.MON.NEC.NM14/amount"
+      ],
+      "key": "monster.RD15_M_NEC_NM14.desc",
+      "ko": "소환 시 빈 칸에 {token} {amount}기 생성."
+    },
+    {
+      "args": [
+        "amount=EFF.MON.NEC.NM15/amount",
+        "limit=EFF.MON.NEC.NM15/limitCount",
+        "ulimit=EFF.MON.NEC.NM15/entityCombatLimit"
+      ],
+      "key": "monster.RD15_M_NEC_NM15.desc",
+      "ko": "다른 아군 토큰이 사망하면 자신의 ATK +{amount}. 라운드당 {limit}회, 전투당 {ulimit}회."
+    },
+    {
+      "args": [
+        "status=EFF.MON.NEC.TK03/statusId",
+        "amount=EFF.MON.NEC.TK03/amount",
+        "limit=EFF.MON.NEC.TK03/limitCount"
+      ],
+      "key": "monster.RD15_M_NEC_TK03.desc",
+      "ko": "직접 공격 후 살아 있는 대상에게 {status} {amount} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "status=EFF.MON.NEC.TP01.A/statusId",
+        "amount=EFF.MON.NEC.TP01.A/amount",
+        "status2=EFF.MON.NEC.TP01.B/statusId",
+        "amount2=EFF.MON.NEC.TP01.B/amount",
+        "limit=EFF.MON.NEC.TP01.B/limitCount"
+      ],
+      "key": "monster.RD15_M_NEC_TP01.desc",
+      "ko": "소환 시 모든 적 몬스터(보스 본체 제외)에게 {status} {amount} 부여. 다른 아군이 희생되면 모든 적 몬스터에게 {status2} {amount2} 부여. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "token=EFF.MON.NEC.TP02.A/tokenId",
+        "amount=EFF.MON.NEC.TP02.A/amount",
+        "token2=EFF.MON.NEC.TP02.B/tokenId",
+        "amount2=EFF.MON.NEC.TP02.B/amount",
+        "ulimit=EFF.MON.NEC.TP02.B/entityCombatLimit"
+      ],
+      "key": "monster.RD15_M_NEC_TP02.desc",
+      "ko": "소환 시 빈 칸에 {token} 최대 {amount}기 생성. 플레이어 턴 시작 시 빈 칸이 있으면 {token2} {amount2}기 생성. 턴 시작 생성은 전투당 {ulimit}회."
+    },
+    {
+      "args": [
+        "max=RD15_C_NEC_TP03/sacrificeMax",
+        "per=EFF.MON.NEC.TP03.A/amountPerSacrifice",
+        "amount=EFF.MON.NEC.TP03.B/amount",
+        "ulimit=EFF.MON.NEC.TP03.B/entityCombatLimit"
+      ],
+      "key": "monster.RD15_M_NEC_TP03.desc",
+      "ko": "소환할 때 다른 아군을 최대 {max}기까지 골라 희생 가능. 실제로 희생한 아군 하나마다 지정한 적에게 주는 고정 피해 +{per}(DEF 무시, 한 번에 적용). 다른 아군이 희생되면 자신의 ATK +{amount}. 전투당 {ulimit}회."
+    },
+    {
+      "args": [
+        "value=NB.ALLY_ATK/value"
+      ],
+      "key": "nodebuff.NB.ALLY_ATK.desc",
+      "ko": "모든 아군 몬스터의 ATK +{value}. 전투 중 나온 아군에게도 적용."
+    },
+    {
+      "args": [
+        "value=NB.FIRST_CRYSTAL/value"
+      ],
+      "key": "nodebuff.NB.FIRST_CRYSTAL.desc",
+      "ko": "각 전투의 첫 플레이어 턴에 크리스탈 +{value}."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "value=NB.PLAYER_SHIELD/value"
+      ],
+      "key": "nodebuff.NB.PLAYER_SHIELD.desc",
+      "ko": "전투 시작 시 플레이어에게 {shield} {value} 부여."
+    },
+    {
+      "args": [
+        "amount=EFF.RELIC.B01/amount",
+        "min=EFF.RELIC.B01/minFinalDamage",
+        "limit=RD17-B01/limitCount"
+      ],
+      "key": "relic.RD17-B01.desc",
+      "ko": "적의 공격이나 스킬로 플레이어 또는 아군이 받는 피해 -{amount}. 최소 피해 {min}, 처형과 지속 피해 제외. 전투당 {limit}회."
+    },
+    {
+      "args": [
+        "status=EFF.RELIC.B02/statusId",
+        "amount=EFF.RELIC.B02/amount",
+        "limit=RD17-B02/limitCount"
+      ],
+      "key": "relic.RD17-B02.desc",
+      "ko": "{status} 피해를 받기 직전, {status} 수치가 가장 큰 아군 몬스터의 {status} {amount} 제거. 전투당 {limit}회."
+    },
+    {
+      "args": [
+        "curse=EFF.RELIC.B03/curseCardId",
+        "amount=EFF.RELIC.B03/amount",
+        "limit=RD17-B03/limitCount"
+      ],
+      "key": "relic.RD17-B03.desc",
+      "ko": "전투 중 만들어진 {curse} 카드가 버린 더미에 들어가면 {amount}장 소멸. 런 덱의 저주 제외. 전투당 {limit}회."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.RELIC.B04/amount",
+        "limit=RD17-B04/limitCount"
+      ],
+      "key": "relic.RD17-B04.desc",
+      "ko": "적의 광역 피해를 받기 직전 플레이어에게 {shield} {amount} 부여. 전투당 {limit}회."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.RELIC.N01/amount",
+        "limit=RD17-N01/limitCount"
+      ],
+      "key": "relic.RD17-N01.desc",
+      "ko": "전투 시작 시 플레이어에게 {shield} {amount} 부여. 전투당 {limit}회."
+    },
+    {
+      "args": [
+        "amount=EFF.RELIC.N02/amount",
+        "limit=RD17-N02/limitCount"
+      ],
+      "key": "relic.RD17-N02.desc",
+      "ko": "비용이 있는 카드를 사용하면 크리스탈 {amount} 돌려받음. 전투당 {limit}회."
+    },
+    {
+      "args": [
+        "amount=EFF.RELIC.N03/amount",
+        "limit=RD17-N03/limitCount"
+      ],
+      "key": "relic.RD17-N03.desc",
+      "ko": "카드를 사용하면 카드 {amount}장 드로우. 전투당 {limit}회."
+    },
+    {
+      "args": [
+        "amount=EFF.RELIC.N04/amount",
+        "limit=RD17-N04/limitCount"
+      ],
+      "key": "relic.RD17-N04.desc",
+      "ko": "아군의 직접 공격 기본 피해 +{amount}. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.RELIC.N05/amount",
+        "limit=RD17-N05/limitCount"
+      ],
+      "key": "relic.RD17-N05.desc",
+      "ko": "카드로 {shield} 부여 시 그 수치 +{amount}. 대상이 여럿이면 가장 먼저 등장한 하나에만 적용. 라운드당 {limit}회."
+    },
+    {
+      "args": [
+        "status=EFF.RELIC.N06/statusId",
+        "amount=EFF.RELIC.N06/amount",
+        "limit=RD17-N06/limitCount"
+      ],
+      "key": "relic.RD17-N06.desc",
+      "ko": "아군이 {status} 부여 시 그 수치 +{amount}. 전투당 {limit}회."
+    },
+    {
+      "args": [
+        "amount=EFF.RELIC.N07/amount",
+        "limit=RD17-N07/limitCount"
+      ],
+      "key": "relic.RD17-N07.desc",
+      "ko": "아군 몬스터가 피해로 사망하면 카드 {amount}장 드로우. 희생과 융합 제외. 전투당 {limit}회."
+    },
+    {
+      "args": [
+        "limit=RD17-N08/limitCount"
+      ],
+      "key": "relic.RD17-N08.desc",
+      "ko": "상점에서 아직 팔리지 않은 상품을 무료로 새로고침. 방문당 {limit}회."
+    },
+    {
+      "key": "status.STATUS_BIND.desc",
+      "ko": "직접 공격 불가. 반격은 가능. 다시 받으면 더 긴 기간 적용."
+    },
+    {
+      "key": "status.STATUS_BIND.name",
+      "ko": "속박"
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "max=STATUS_BURN/maxStacks"
+      ],
+      "key": "status.STATUS_BURN.desc",
+      "ko": "라운드 종료 시 수치만큼 피해를 받고 수치가 1 감소. DEF 무시, {shield} 적용. 최대 {max}.",
+      "note": "RD-10 §3·§4의 감소량 1. 카탈로그 필드가 없다",
+      "numeral_ok": true
+    },
+    {
+      "key": "status.STATUS_BURN.name",
+      "ko": "화상"
+    },
+    {
+      "key": "status.STATUS_CANNOT_HEAL.desc",
+      "ko": "HP를 회복할 수 없음."
+    },
+    {
+      "args": [
+        "shield=STATUS_SHIELD/id",
+        "max=STATUS_POISON/maxStacks"
+      ],
+      "key": "status.STATUS_POISON.desc",
+      "ko": "라운드 종료 시 수치만큼 피해. 수치는 저절로 줄지 않음. DEF 무시, {shield} 적용. 최대 {max}."
+    },
+    {
+      "key": "status.STATUS_POISON.name",
+      "ko": "중독"
+    },
+    {
+      "args": [
+        "max=STATUS_SHIELD/maxStacks"
+      ],
+      "key": "status.STATUS_SHIELD.desc",
+      "ko": "받는 피해를 대신 흡수. 라운드 종료 시 사라지지만, 적 차례에 얻은 몫은 다음 라운드 종료까지 남음. 최대 {max}."
+    },
+    {
+      "key": "status.STATUS_SHIELD.name",
+      "ko": "보호막"
+    },
+    {
+      "key": "status.STATUS_STUN.desc",
+      "ko": "모든 행동 불가. 반격은 가능. 다시 받으면 더 긴 기간 적용."
+    },
+    {
+      "key": "status.STATUS_STUN.name",
+      "ko": "기절"
+    },
+    {
+      "key": "status.STATUS_VULNERABLE.desc",
+      "ko": "받는 피해가 25% 증가. 지속 피해에는 적용되지 않음. 다시 받으면 더 긴 기간 적용.",
+      "note": "RD-05 §7 피해 공식의 Vulnerable 배율. 카탈로그 필드가 없다",
+      "numeral_ok": true
+    },
+    {
+      "key": "status.STATUS_VULNERABLE.name",
+      "ko": "취약"
+    },
+    {
+      "key": "status.STATUS_WEAK.desc",
+      "ko": "공격과 반격으로 주는 피해가 25% 감소. 플레이어 카드 피해와 지속 피해에는 적용되지 않음. 다시 받으면 더 긴 기간 적용.",
+      "note": "RD-05 §7 피해 공식의 Weak 배율. 카탈로그 필드가 없다",
+      "numeral_ok": true
+    },
+    {
+      "key": "status.STATUS_WEAK.name",
+      "ko": "약화"
+    },
+    {
+      "key": "trap.when.TrapAllyDied",
+      "ko": "아군 몬스터가 사망할 때. 희생 제외."
+    },
+    {
+      "key": "trap.when.TrapAllyLethal",
+      "ko": "적의 행동으로 아군 몬스터가 치명 피해를 받게 될 때."
+    },
+    {
+      "key": "trap.when.TrapEnemyAttack",
+      "ko": "적이 직접 공격을 선언할 때."
+    },
+    {
+      "key": "trap.when.TrapEnemySpawned",
+      "ko": "적이 소환되거나 충원될 때. 전투 시작 배치 제외."
+    },
+    {
+      "key": "trap.when.TrapEnemySpecial",
+      "ko": "적이 직접 공격이 아닌 행동을 선언할 때."
+    },
+    {
+      "key": "trap.when.TrapEnemyStatusApplied",
+      "ko": "적에게 정해진 상태가 실제로 부여될 때."
+    },
+    {
+      "key": "trap.when.TrapPlayerHpLost",
+      "ko": "적의 피해로 플레이어의 HP가 실제로 줄었을 때."
+    },
+    {
+      "key": "ui.auto.await_choice",
+      "ko": "먼저 선택을 마쳐야 합니다"
+    },
+    {
+      "key": "ui.auto.busy",
+      "ko": "지금은 자동 공격을 할 수 없습니다"
+    },
+    {
+      "key": "ui.auto.no_attacker",
+      "ko": "공격할 수 있는 아군이 없습니다"
+    },
+    {
+      "key": "ui.auto.no_target",
+      "ko": "공격할 수 있는 대상이 없습니다"
+    },
+    {
+      "key": "ui.battle.acts_next_round",
+      "ko": "다음 라운드부터 행동"
+    },
+    {
+      "args": [
+        "count=@남은 대기 적 수"
+      ],
+      "key": "ui.battle.reserve",
+      "ko": "대기 적 {count}"
+    },
+    {
+      "key": "ui.battle.reserve_empty",
+      "ko": "대기 적 0 · 모두 등장",
+      "note": "공식 화면 원문의 0 (RD-20). 바뀌지 않는 상태 이름이다",
+      "numeral_ok": true
+    },
+    {
+      "key": "ui.battle.reserve_hint",
+      "ko": "칸이 비면 바로 나옵니다. 누가 나올지는 보이지 않습니다."
+    },
+    {
+      "key": "ui.battle.restart_notice",
+      "ko": "이 전투는 처음부터 다시 시작됩니다"
+    },
+    {
+      "key": "ui.battle.resumed",
+      "ko": "전투 시작 지점에서 재개합니다"
+    },
+    {
+      "args": [
+        "limit=@함정 설치 한도"
+      ],
+      "key": "ui.card.trap_full",
+      "ko": "더 설치할 수 없습니다. 함정은 {limit}장까지 설치할 수 있습니다"
+    },
+    {
+      "key": "ui.class.difficulty_normal",
+      "ko": "기본"
+    },
+    {
+      "args": [
+        "count=@시작 유물 수"
+      ],
+      "key": "ui.class.start_relic",
+      "ko": "일반 유물 무작위 {count}개"
+    },
+    {
+      "key": "ui.event.hp_zero_warning",
+      "ko": "선택 시 HP 0 즉시 패배, 버프·기간 추첨 없음",
+      "note": "공식 화면 원문의 0 (RD-20). 바뀌지 않는 상태 이름이다",
+      "numeral_ok": true
+    },
+    {
+      "key": "ui.guide.ask",
+      "ko": "안내를 볼까요?"
+    },
+    {
+      "key": "ui.guide.close",
+      "ko": "이 안내 닫기"
+    },
+    {
+      "key": "ui.guide.disable_all",
+      "ko": "모든 안내 끄기"
+    },
+    {
+      "key": "ui.guide.next",
+      "ko": "다음"
+    },
+    {
+      "key": "ui.guide.show",
+      "ko": "안내 보기"
+    },
+    {
+      "key": "ui.guide.skip",
+      "ko": "건너뛰기"
+    },
+    {
+      "key": "ui.lock.await_choice",
+      "ko": "선택 필요"
+    },
+    {
+      "key": "ui.lock.enemy_turn",
+      "ko": "적 행동 중"
+    },
+    {
+      "key": "ui.lock.processing",
+      "ko": "처리 중"
+    },
+    {
+      "key": "ui.lock.saving",
+      "ko": "저장 중"
+    },
+    {
+      "key": "ui.monster.no_trait",
+      "ko": "특성 없음."
+    },
+    {
+      "key": "ui.result.abandoned",
+      "ko": "런 포기"
+    },
+    {
+      "key": "ui.result.defeat_deck",
+      "ko": "패배 (영구 런 덱 0장)",
+      "note": "공식 화면 원문의 0 (RD-20). 바뀌지 않는 상태 이름이다",
+      "numeral_ok": true
+    },
+    {
+      "key": "ui.result.defeat_hp",
+      "ko": "패배 (플레이어 HP 0)",
+      "note": "공식 화면 원문의 0 (RD-20). 바뀌지 않는 상태 이름이다",
+      "numeral_ok": true
+    },
+    {
+      "key": "ui.result.victory",
+      "ko": "승리"
+    },
+    {
+      "key": "ui.save.saving",
+      "ko": "진행 상태를 저장하는 중..."
+    },
+    {
+      "key": "ui.save.settling",
+      "ko": "런 결과를 정산하는 중..."
+    },
+    {
+      "key": "ui.title.legacy_save",
+      "ko": "이전 버전 저장은 그대로 보관되며 읽지 않습니다"
+    },
+    {
+      "key": "ui.title.no_run",
+      "ko": "진행 중인 런이 없습니다"
+    },
+    {
+      "key": "ui.title.run_in_progress",
+      "ko": "진행 중인 런이 있습니다. 이어하기 후 일시정지 메뉴에서 포기할 수 있습니다"
+    },
+    {
+      "key": "world.background",
+      "ko": "너는 한때 영웅이었다. 악마의 타락을 막으려 금기에 손을 댔고, 그 죄로 지옥에 떨어졌다. 이제 살아남으려면 괴물의 군단을 이끌어야 한다."
+    },
+    {
+      "key": "world.ending",
+      "ko": "너는 지옥에서 벗어났다. 그러나 현실 세계는 무너지기 직전이다. 이제 너는 지옥 군단의 군주다."
+    }
+  ],
+  "source": "OfficialText.xlsx/Text_ko"
+}
