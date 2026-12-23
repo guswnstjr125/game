@@ -184,7 +184,7 @@ namespace DarkLegion.Tests.PlayMode
             yield return Tap(Key.Digit3);
             yield return Tap(Key.Enter);
             Assert.AreEqual(buff, View.Run.NodeBuffs.Last().DefinitionId);
-            Assert.IsTrue(HasText("얻은 노드 버프: ") && HasText("남은 전투 노드 " + View.Run.NodeBuffs.Last().RemainingNodes));
+            Assert.IsTrue(HasText("얻은 노드 버프: ") && HasText("남은 노드 " + View.Run.NodeBuffs.Last().RemainingNodes));
             AssertTextFits();
         }
 

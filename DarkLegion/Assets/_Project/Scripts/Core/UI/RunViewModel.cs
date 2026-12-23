@@ -64,6 +64,8 @@ namespace DarkLegion.Core
         public int Value { get; internal set; }
         /// <summary>노드 버프의 남은 노드 수. 층 디버프는 0.</summary>
         public int RemainingNodes { get; internal set; }
+        /// <summary>이 층의 다음 전투까지 남아 있어 그 전투에 적용된다. 노드 버프만 쓴다.</summary>
+        public bool AppliesNextBattle { get; internal set; }
         /// <summary>정화 대상 지정에 쓰는 번호. 노드 버프는 0.</summary>
         public int InstanceSequence { get; internal set; }
         public bool Purifiable { get; internal set; }
@@ -97,6 +99,19 @@ namespace DarkLegion.Core
         public IReadOnlyList<RunBuffView> NodeBuffs { get; internal set; }
         public IReadOnlyList<RunBuffView> FloorDebuffs { get; internal set; }
 
+        /// <summary>모든 노드가 완료 때 1씩 차감하고 얻은 노드는 빼 준다 (RD-10 B03). 층을 옮기면 사라지므로 이 층만 본다.</summary>
+        static bool AppliesNextBattle(RunState run, RunNodeBuff buff)
+        {
+            foreach (var node in run.Map.Nodes.Where(n => n.Floor == run.Floor && n.Position >= run.Node).OrderBy(n => n.Position))
+            {
+                bool battle = node.Kind == NodeKind.Battle || node.Kind == NodeKind.Elite || node.Kind == NodeKind.Boss;
+                if (!battle || run.HasConfirmedNodeEffect(node.Id) || run.TryGetFixedBattleReward(node.Id, out _)) continue;
+                int passed = node.Position - run.Node - (buff.AcquiredNodeId == run.CurrentNodeId ? 1 : 0);
+                return buff.RemainingNodes > passed;
+            }
+            return false;
+        }
+
         internal static RunSummaryView Of(RunState run, BattleContext battle = null)
         {
             var nodes = run.Map.Nodes;
@@ -124,7 +139,7 @@ namespace DarkLegion.Core
                 Deck = run.Deck.Select(c => new RunCardView { InstanceId = c.InstanceId, CardId = c.CardId }).ToList().AsReadOnly(),
                 Relics = run.Relics.ToList().AsReadOnly(),
                 RelicUses = run.Relics.Select(id => RelicUseView.Of(run, battle, id)).ToList().AsReadOnly(),
-                NodeBuffs = run.NodeBuffs.Select(b => new RunBuffView { DefinitionId = b.DefinitionId, Value = b.Value, RemainingNodes = b.RemainingNodes }).ToList().AsReadOnly(),
+                NodeBuffs = run.NodeBuffs.Select(b => new RunBuffView { DefinitionId = b.DefinitionId, Value = b.Value, RemainingNodes = b.RemainingNodes, AppliesNextBattle = AppliesNextBattle(run, b) }).ToList().AsReadOnly(),
                 FloorDebuffs = run.FloorDebuffs.Select(d => new RunBuffView
                 {
                     DefinitionId = d.DefinitionId, Value = d.Value, InstanceSequence = d.InstanceSequence, Purifiable = d.Purifiable

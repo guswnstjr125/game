@@ -137,7 +137,7 @@ namespace DarkLegion.UI
         internal static string BuffEffect(RunScreenController host, string id, int value) => host.Display.OfficialText("nodebuff." + id + ".desc", ("value", value));
 
         internal static string NodeBuff(RunScreenController host, RunBuffView buff) => BuffEffect(host, buff.DefinitionId, buff.Value)
-            + "\n남은 전투 노드 " + buff.RemainingNodes + " · 다음 전투에 적용됩니다.";
+            + "\n남은 노드 " + buff.RemainingNodes + " (칸을 끝낼 때마다 1 감소). " + (buff.AppliesNextBattle ? "이 층의 다음 전투에 적용됩니다." : "이 층의 다음 전투 전에 끝납니다.");
 
         internal static string Node(NodeKind kind)
         {

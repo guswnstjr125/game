@@ -376,6 +376,30 @@ namespace DarkLegion.Tests.EditMode
             }
         }
 
+        /// <summary>버프는 전투가 아닌 칸을 끝내도 1 줄어든다. 표시가 실제 만료와 같아야 한다.</summary>
+        [Test]
+        public void NodeBuff_ShowsWhetherItReachesTheNextBattle([Values(1, 2, 3)] int length)
+        {
+            var s = At(1, NodeKind.Event);
+            var run = RunOf(s);
+            run.NodeBuffs.Clear();
+            Assert.IsTrue(RunPersistentEffects.TryAcquireNodeBuff(run, NodeBuffIds.AllyAtk, new BattleRandom(1), out var buff, out _));
+            buff.RemainingNodes = length;
+            bool shown = View(Refresh(s)).Run.NodeBuffs.Single().AppliesNextBattle;
+            for (int guard = 0; guard < 9 && !(s.Screen == RunScreen.Map && View(s).Run.NodeKind != NodeKind.Event && View(s).Run.NodeKind != NodeKind.Rest); guard++)
+            {
+                run.NodeEventIds[run.CurrentNodeId] = "EVT_CURSED_CHEST";
+                Runs.PlayNode(s);
+            }
+            Assert.AreEqual(run.NodeBuffs.Contains(buff), shown);
+        }
+
+        static RunScreenSession Refresh(RunScreenSession s)
+        {
+            typeof(RunScreenSession).GetMethod("Publish", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(s, null);
+            return s;
+        }
+
         [Test]
         public void Rest_AtFullHpWithoutDebuff_StillFinishesThroughABuff()
         {

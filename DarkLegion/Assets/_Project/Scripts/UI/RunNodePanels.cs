@@ -32,7 +32,7 @@ namespace DarkLegion.UI
             lines.AddRange(o.RemovedCards.Select(id => "제거한 카드: " + host.NameOf(id)));
             lines.AddRange(o.AddedCards.Select(id => (host.Official.Cards.Get(id)?.Type == CardType.Curse ? "덱에 들어온 저주: " : "얻은 카드: ") + host.NameOf(id)));
             lines.AddRange(o.AddedRelics.Select(id => "얻은 유물: " + host.NameOf(id) + " — " + host.Display.RelicDescription(id)));
-            lines.AddRange(o.AddedBuffs.Select(b => "얻은 노드 버프: " + host.NameOf(b.DefinitionId) + " — " + RunLabels.BuffEffect(host, b.DefinitionId, b.Value) + " 남은 전투 노드 " + b.RemainingNodes));
+            lines.AddRange(o.AddedBuffs.Select(b => "얻은 노드 버프: " + host.NameOf(b.DefinitionId) + " — " + RunLabels.BuffEffect(host, b.DefinitionId, b.Value) + " 남은 노드 " + b.RemainingNodes));
             lines.AddRange(o.PurifiedDebuffs.Select(id => "정화한 층 디버프: " + host.NameOf(id)));
             if (lines.Count == 0) lines.Add("바뀐 것이 없습니다.");
             return lines;
