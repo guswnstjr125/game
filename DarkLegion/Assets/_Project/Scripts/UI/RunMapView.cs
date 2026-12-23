@@ -855,13 +855,20 @@ namespace DarkLegion.UI
             }));
         }
 
+        /// <summary>
+        /// 카드 이름·종류·비용·설명. 맵의 저주 선택, 상점 진열, 상점 카드 제거가 함께 쓴다.
+        /// 공식 카탈로그에 있는 카드는 공식 정의를 쓰고, 없는 레거시 카드만 기존 정의를 쓴다 (IMP-092 #388).
+        /// </summary>
         string CardLine(string id)
         {
-            var def = _loaded.Cards.Get(id);
+            var official = _official.Cards.Get(id);
+            var def = official ?? _loaded.Cards.Get(id);
             if (def == null) return NameOf(id);
             string text = _display.CardDescription(id);
             string type = def.Type == CardType.Monster ? "몬스터" : def.Type == CardType.Skill ? "스킬" : def.Type == CardType.Action ? "행동" : "저주";
-            string stats = def.Type == CardType.Monster ? " · Lv" + def.Level + " HP " + def.Hp + " ATK " + def.Atk + " DEF " + def.Def : "";
+            // 레벨은 레거시 수치다. 공식 몬스터에는 없다.
+            string level = official == null ? "Lv" + def.Level + " " : "";
+            string stats = def.Type == CardType.Monster ? " · " + level + "HP " + def.Hp + " ATK " + def.Atk + " DEF " + def.Def : "";
             return NameOf(id) + "  [" + type + " · 비용 " + def.Cost + stats + "]" + (string.IsNullOrEmpty(text) ? "" : "\n" + text);
         }
 

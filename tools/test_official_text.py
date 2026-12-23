@@ -210,6 +210,13 @@ class ConverterTest(unittest.TestCase):
         self.assertEqual(0, self.run_tool().returncode)
         self.assertEqual(payload, (self.out / text.FILE_NAME).read_bytes())
 
+    def test_windows_checkout_keeps_lf(self):
+        """바이트로 비교하므로 core.autocrlf=true인 Windows 체크아웃에서도 LF여야 한다."""
+        got = subprocess.run(["git", "check-attr", "text", "eol", "--", "DarkLegion/OfficialText/official_text_ko.json"],
+                             cwd=EXPORTER.parent.parent, capture_output=True, text=True, check=True).stdout
+        self.assertRegex(got, r"text: set\n")
+        self.assertRegex(got, r"eol: lf\n")
+
     def test_check_reports_difference_without_writing(self):
         self.write(("world.a", "글", None, None, None))
         missing = self.run_tool("--check")

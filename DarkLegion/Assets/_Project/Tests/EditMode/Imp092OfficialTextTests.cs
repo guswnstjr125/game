@@ -233,5 +233,32 @@ namespace DarkLegion.Tests.EditMode
             steps[index] = step;
             return WithSteps(row, steps);
         }
+
+        // ---- 상태 이름 (F10, DC-DAT-03) ----
+
+        /// <summary>상태 이름은 문구 키가 있으면 그 문구, 없거나 비면 공식 displayName이다. 기존 이름 표로는 돌아가지 않는다.</summary>
+        [Test]
+        public void StatusName_FallsBackOnlyToOfficialDisplayName()
+        {
+            var burn = new StatusView { OfficialId = "STATUS_BURN", Name = "레거시" };
+            Assert.AreEqual("화상", Display().StatusName(burn));
+            Assert.AreEqual("Burn", Display(Texts()).StatusName(burn));
+            Assert.AreEqual("Burn", Display(Texts(Row("status.STATUS_BURN.name", " "))).StatusName(burn));
+
+            var legacy = GameData.FromJson(new Dictionary<string, string>
+                { ["Curse_Cards"] = "{\"source\":\"시험\",\"rows\":[{\"Curse_ID\":\"STATUS_BURN\",\"Name_KO\":\"레거시 이름\"}]}" });
+            Assert.AreEqual("Burn", new UiDisplayText(_schema, legacy, _records.Add, Texts()).StatusName(burn));
+            Assert.IsEmpty(_records);
+        }
+
+        /// <summary>상태 설명에는 displayName 대체가 없다. 없거나 비면 누락으로 보인다.</summary>
+        [Test]
+        public void StatusDescription_IsMissing_WhenKeyIsAbsentOrBlank()
+        {
+            const string key = "status.STATUS_BURN.desc";
+            Assert.AreEqual("[MISSING:" + key + "]", Display(Texts()).OfficialText(key));
+            Assert.AreEqual("[MISSING:" + key + "]", Display(Texts(Row(key, " "))).OfficialText(key));
+            Assert.AreEqual(2, _records.Count);
+        }
     }
 }
