@@ -70,11 +70,15 @@ namespace DarkLegion.Tests.PlayMode
         public IEnumerator Title_WithOnlyALegacySave_KeepsIt_AndAllowsANewRun()
         {
             Close();
-            string legacy = Path.Combine(_dir, "run_save.json");
-            File.WriteAllText(legacy, "legacy");
+            // 레거시 화면이 실제로 쓰는 두 파일이다. 다른 이름을 쓰면 이 시험은 아무것도 보지 못한다.
+            string run = Path.Combine(_dir, SaveFileStore.RunFileName), meta = Path.Combine(_dir, SaveFileStore.MetaFileName);
+            File.WriteAllText(run, "legacy-run");
+            File.WriteAllText(meta, "legacy-meta");
             yield return Launch();
-            Assert.IsTrue(Named("NewRun").interactable);
-            Assert.AreEqual("legacy", File.ReadAllText(legacy));
+            Assert.IsTrue(HasText("이전 버전 저장은 그대로 보관"), "레거시 저장이 있음을 알린다");
+            yield return StartRun();
+            Assert.IsTrue(File.Exists(Path.Combine(_dir, OfficialRunCheckpointStore.FileName)));
+            Assert.AreEqual(("legacy-run", "legacy-meta"), (File.ReadAllText(run), File.ReadAllText(meta)));
         }
 
         [UnityTest]
