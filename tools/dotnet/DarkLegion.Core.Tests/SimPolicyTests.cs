@@ -1073,10 +1073,13 @@ namespace DarkLegion.Sim.Tests
             }
             finally
             {
-                foreach (string link in new[] { second, first, safe }) if (Directory.Exists(link) || new DirectoryInfo(link).LinkTarget != null) Directory.Delete(link);
+                foreach (string link in new[] { second, first, safe }) if (new DirectoryInfo(link).LinkTarget != null) Unlink(link);
                 Cleanup(output);
             }
         }
+
+        /// <summary>링크만 지우고 가리키는 폴더는 건드리지 않는다. Linux에서는 가리키는 곳이 없는 링크도 지운다.</summary>
+        static void Unlink(string link) { if (System.OperatingSystem.IsWindows()) Directory.Delete(link); else File.Delete(link); }
 
         static void Link(string path, string target)
         {
