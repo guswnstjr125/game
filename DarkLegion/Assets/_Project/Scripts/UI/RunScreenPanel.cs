@@ -35,6 +35,14 @@ namespace DarkLegion.UI
 
         /// <summary><c>Esc</c>를 화면이 처리했으면 true. false면 런 화면에서 일시정지를 연다.</summary>
         internal virtual bool Escape() => false;
+
+        /// <summary>이번 프레임에 누른 숫자 키(1~<paramref name="count"/>). 없으면 0.</summary>
+        protected static int NumberKey(Keyboard keys, int count)
+        {
+            for (int i = 0; i < count; i++)
+                if (keys[Key.Digit1 + i].wasPressedThisFrame || keys[Key.Numpad1 + i].wasPressedThisFrame) return i + 1;
+            return 0;
+        }
     }
 
     /// <summary>아직 연결하지 않은 화면의 자리. 레거시 화면으로 돌리지 않는다 (§9 IMP-057B).</summary>
@@ -110,6 +118,19 @@ namespace DarkLegion.UI
                 case CardType.Monster: return "몬스터 · 비용 " + card.Cost + "\nHP " + card.Hp + "  ATK " + card.Atk + "  DEF " + card.Def;
                 case CardType.Curse: return "저주";
                 default: return (card.Type == CardType.Skill ? "스킬" : "액션") + " · 비용 " + card.Cost;
+            }
+        }
+
+        /// <summary>유물 한도 (RD-20 §7): 범위와 남은 횟수. 효과가 없어 발동하지 않으면 1/1로 남는다.</summary>
+        internal static string RelicLimit(RelicUseView use)
+        {
+            string left = use.Used ? " 0/1" : " 1/1";
+            switch (use.Scope)
+            {
+                case RelicLimitScope.Round: return "라운드당" + left;
+                case RelicLimitScope.Battle: return "전투당" + left;
+                case RelicLimitScope.ShopVisit: return "상점당" + left;
+                default: return "";
             }
         }
 

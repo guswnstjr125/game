@@ -221,6 +221,8 @@ namespace DarkLegion.UI
             {
                 case RunScreen.Title: return new RunTitlePanel();
                 case RunScreen.Map: return new RunMapPanel();
+                case RunScreen.Reward: return new RunRewardPanel();
+                case RunScreen.Shop: return new RunShopPanel();
                 default: return new PendingScreenPanel();
             }
         }

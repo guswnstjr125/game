@@ -210,7 +210,13 @@ namespace DarkLegion.Tests.PlayMode
         }
 
         /// <summary>세션을 직접 바꾼 뒤 화면을 새 상태로 맞춘다.</summary>
-        protected void Redraw() => ControllerType.GetMethod("Render", Hidden).Invoke(_controller, null);
+        protected void Redraw()
+        {
+            typeof(RunScreenSession).GetMethod("Publish", Hidden).Invoke(Session, null);
+            Draw();
+        }
+
+        void Draw() => ControllerType.GetMethod("Render", Hidden).Invoke(_controller, null);
 
         protected void OpenPick(int[] keys, int blocked, Action<int[]> done)
         {
@@ -232,6 +238,17 @@ namespace DarkLegion.Tests.PlayMode
             pickType.GetField("Done", any).SetValue(pick, accept);
             ControllerType.GetMethod("OpenCards", any).Invoke(_controller, new object[] { "시험", items, pick });
         }
+
+        /// <summary>세션을 직접 진행해 조건에 맞는 화면에서 멈추고 다시 그린다.</summary>
+        protected IEnumerator AdvanceTo(Func<RunViewModel, bool> stop)
+        {
+            for (int guard = 0; guard < 260 && !stop(View); guard++) Advance();
+            Assert.IsTrue(stop(View), "목표 화면에 도달하지 못함: " + View.Screen);
+            Redraw();
+            yield return Settle();
+        }
+
+        protected RunState Run => ((OfficialRunCheckpointSession)typeof(RunScreenSession).GetField("_run", Hidden).GetValue(Session)).Run;
 
         /// <summary>화면을 거치지 않고 세션 명령으로 한 단계 진행한다.</summary>
         protected void Advance()

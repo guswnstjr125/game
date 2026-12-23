@@ -17,7 +17,11 @@ namespace DarkLegion.UI
             UiKit.Button(root, "OpenPause", "≡", 870f, 500f, 80f, 60f, host.OpenPause, 32);
 
             var chips = new List<(string name, string text, string title, string body)>();
-            foreach (string relic in run.Relics) chips.Add(("Relic_" + relic, host.NameOf(relic), "유물 · " + host.NameOf(relic), host.Display.RelicDescription(relic)));
+            foreach (var use in run.RelicUses)
+            {
+                string name = host.NameOf(use.RelicId), limit = RunLabels.RelicLimit(use);
+                chips.Add(("Relic_" + use.RelicId, name + "\n" + limit, "유물 · " + name, host.Display.RelicDescription(use.RelicId) + (limit == "" ? "" : "\n" + limit)));
+            }
             Row(host, root, "유물", chips, 425f);
             chips.Clear();
             foreach (var buff in run.NodeBuffs)
@@ -35,7 +39,7 @@ namespace DarkLegion.UI
             float x = -805f + width / 2f;
             foreach (var chip in chips)
             {
-                var box = UiKit.Button(root, chip.name, chip.text, x, y, width - 8f, 66f, () => { }, 21);
+                var box = UiKit.Button(root, chip.name, chip.text, x, y, width - 8f, 72f, () => { }, 21);
                 host.Tip(box.gameObject, chip.title, chip.body);
                 x += width;
             }
