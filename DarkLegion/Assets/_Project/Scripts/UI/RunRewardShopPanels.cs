@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using DarkLegion.Core;
+using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -23,6 +24,16 @@ namespace DarkLegion.UI
             if (!open) tile.GetComponent<Image>().color = new Color(0.6f, 0.6f, 0.6f, 1f);
             if (selected) UiKit.Frame(tile.transform, width, height, 6f, UiKit.Focused);
             return tile;
+        }
+
+        /// <summary>21까지 줄여도 넘치는 카드 설명은 말줄임으로 두고 전체는 포인터나 초점으로 보인다 (RD-20 §7.7).</summary>
+        internal static void FitCard(RunScreenController host, Button tile, string cardId)
+        {
+            var body = tile.GetComponentsInChildren<TMP_Text>().First(t => t.name == "TileBody");
+            body.ForceMeshUpdate();
+            if (!body.isTextOverflowing) return;
+            body.overflowMode = TextOverflowModes.Ellipsis;
+            host.Tip(tile.gameObject, host.NameOf(cardId), host.Display.CardDescription(cardId));
         }
 
         internal static string CardBody(RunScreenController host, string cardId) => RunLabels.Card(host.Official.Cards.Get(cardId)) + "\n\n" + host.Display.CardDescription(cardId);
@@ -61,6 +72,7 @@ namespace DarkLegion.UI
                 int at = i;
                 var tile = ChoiceTile.Draw(_root, _name + "Card_" + (i + 1), _host.NameOf(_cards[i]), ChoiceTile.CardBody(_host, _cards[i]), _choice == i ? "선택됨" : (i + 1).ToString(),
                     x, -55f, 550f, 400f, _choice == i, true, () => Choose(at), () => { if (_choice == at) Confirm(); else Choose(at); });
+                ChoiceTile.FitCard(_host, tile, _cards[i]);
                 if (_choice == i || _panel.First == null) _panel.First = tile;
             }
             if (_canSkip)
