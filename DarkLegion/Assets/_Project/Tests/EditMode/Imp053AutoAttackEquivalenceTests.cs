@@ -19,7 +19,7 @@ namespace DarkLegion.Tests.EditMode
         /// <summary>경계 조건이 실제로 나왔는지 센다. 0이면 표본이 그 조건을 못 본 것이다.</summary>
         sealed class Seen
         {
-            internal int Attacks, AttackerDied, TargetDied, Taunt, Reinforced, ExtraAttack, BlockedAlly, SummonRoundAlly, ShieldedTarget, BossBody, BattleEnded, OnceRelic, SecondRound;
+            internal int Attacks, AttackerDied, TargetDied, Taunt, Reinforced, ExtraAttack, BlockedAlly, SummonRoundAlly, ShieldedTarget, BossBody, BattleEnded, OnceRelic, SecondRound, TrapFired;
         }
 
         static string[] EncountersOf(OfficialEncounterKind kind) => Enumerable.Range(1, 5).SelectMany(f => Enumerable.Range(1, 9))
@@ -39,6 +39,9 @@ namespace DarkLegion.Tests.EditMode
             if (pick.Next(3) == 0) c.Relics.Add(RelicIds.NormalAshPouch);
             int allies = 1 + pick.Next(4);
             for (int i = 0; i < allies; i++) Summon(s, pool[pick.Next(pool.Length)]);
+            // 자동 공격 중에 발동하는 함정: 아군 사망·적 등장·적 상태 부여 (#389).
+            foreach (var trap in new[] { "RD15_C_BEA_TR04", "RD15_C_COM_TR03", "RD15_C_BEA_TR06" })
+                if (pick.Next(2) == 0) Summon(s, trap);
             c.Player.Statuses.Apply(StatusType.Shield, 99, c);
             Assert.IsTrue(s.TryEndTurn());
             foreach (var ally in c.Allies.Where(a => !a.IsDead).ToArray())
@@ -78,7 +81,7 @@ namespace DarkLegion.Tests.EditMode
             string Cards(IEnumerable<RuntimeCard> cards) => string.Join(",", cards.Select(x => x.InstanceId));
             var deck = c.Player.Deck;
             return string.Join("|", c.Turn, c.State, c.Outcome, c.Random.ConsumedCount, c.Player.CurrentCrystal, Units(new RuntimeUnit[] { c.Player }), Units(c.Allies), Units(c.Enemies),
-                c.EnemyReserveQueueCount, Cards(deck.Hand), Cards(deck.DrawPile), Cards(deck.DiscardPile), Cards(deck.ExhaustPile), string.Join(",", c.Relics.Select(r => r + c.OfficialRelics.IsUsed(r))));
+                c.EnemyReserveQueueCount, Cards(deck.Hand), Cards(deck.DrawPile), Cards(deck.DiscardPile), Cards(deck.ExhaustPile), string.Join(",", c.Traps.Installed.Select(t => t.Card.InstanceId)), string.Join(",", c.Relics.Select(r => r + c.OfficialRelics.IsUsed(r))));
         }
 
         // 전투 ID는 전투마다 새로 만들므로 비교에서 뺀다.
@@ -117,7 +120,7 @@ namespace DarkLegion.Tests.EditMode
                 }
             }
             TestContext.WriteLine(cls + " " + kind + ": " + string.Join(", ", typeof(Seen).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Select(f => f.Name + "=" + f.GetValue(seen))));
-            var always = new[] { seen.Attacks, seen.AttackerDied, seen.TargetDied, seen.Taunt, seen.ExtraAttack, seen.BlockedAlly, seen.SummonRoundAlly, seen.ShieldedTarget, seen.OnceRelic, seen.SecondRound };
+            var always = new[] { seen.Attacks, seen.AttackerDied, seen.TargetDied, seen.Taunt, seen.ExtraAttack, seen.BlockedAlly, seen.SummonRoundAlly, seen.ShieldedTarget, seen.OnceRelic, seen.SecondRound, seen.TrapFired };
             Assert.IsTrue(always.All(n => n > 0), "경계 조건이 표본에 모두 있어야 한다");
             Assert.Greater(kind == OfficialEncounterKind.Boss ? seen.BossBody : seen.Reinforced, 0);
         }
@@ -133,7 +136,7 @@ namespace DarkLegion.Tests.EditMode
             {
                 Assert.Less(guard, 200);
                 var next = s.NextAutoAttack(previous);
-                int reserve = c.EnemyReserveQueueCount;
+                int reserve = c.EnemyReserveQueueCount, traps = c.Traps.Installed.Count;
                 bool ring = c.OfficialRelics.IsUsed(RelicIds.NormalThornRing);
                 if (next.Stop == AutoAttackStop.None)
                 {
@@ -149,6 +152,7 @@ namespace DarkLegion.Tests.EditMode
                 if (step.Attacker.IsDead) seen.AttackerDied++;
                 if (step.Target.IsDead) seen.TargetDied++;
                 if (c.EnemyReserveQueueCount < reserve) seen.Reinforced++;
+                if (c.Traps.Installed.Count < traps) seen.TrapFired++;
                 if (!ring && c.OfficialRelics.IsUsed(RelicIds.NormalThornRing)) seen.OnceRelic++;
                 previous = step.Attacker.UnitId;
                 plan.Add((step.Attacker.UnitId, step.Target.UnitId));

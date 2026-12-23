@@ -585,6 +585,137 @@ namespace DarkLegion.Tests.EditMode
             CollectionAssert.AreEqual(preview, Fired());
         }
 
+        // ---------- 함정과 유물 (`01` D-109: 함정 효과도 카드 효과로 센다) ----------
+
+        private void Own(string relic)
+        {
+            _ctx.Relics.Add(relic);
+            OfficialRelicEffects.Attach(_ctx);
+        }
+
+        private bool Spent(string relic) => _ctx.OfficialRelics.IsUsed(relic);
+
+        private BattleEventRecord[] Changed(StatusType type) =>
+            Of(BattleEventKind.StatusChanged).Where(e => e.DetailCode != null && e.DetailCode.Contains(type.ToString())).ToArray();
+
+        /// <summary>버팀목 장치의 보호막에 철 파편이 1을 더한다. 설치에는 아무 일도 없고, 발동 한 번에 한 번만 더한다.</summary>
+        [Test]
+        public void D109_IronShard_AddsOne_WhenTheTrapGivesTheShield_NotOnInstall()
+        {
+            Own(RelicIds.NormalIronShard);
+            var ally = Ally(SlotPosition.Front, 10);
+            Enemy(SlotPosition.Front, 80, Hit());
+            StartTurn();
+            var brace = Install(Brace);
+            Assert.AreEqual((0, false), (ally.Shield, Spent(RelicIds.NormalIronShard)), "설치는 보호막을 주지 않는다");
+            Assert.IsEmpty(Changed(StatusType.Shield));
+            _ctx.EndPlayerTurn();
+
+            AssertFired(brace);
+            var gains = Changed(StatusType.Shield).Where(e => e.TargetEntityId.Equals(ally.EntityId) && e.DeltaValue > 0).ToArray();
+            CollectionAssert.AreEqual(new int?[] { 7, 1 }, gains.Select(e => e.DeltaValue).ToArray());
+            Assert.AreEqual(BattleEventSource.Trap, gains[0].Source, "카드(함정)가 준 7");
+            Assert.AreEqual(brace.InstanceId, gains[0].CardInstanceId);
+            Assert.AreEqual((BattleEventSource.System, (int?)null), (gains[1].Source, gains[1].CardInstanceId), "유물이 더한 1은 카드 몫이 아니다");
+            Assert.AreEqual(8, ally.CurrentHP, "피해 10 중 7 + 1을 막는다");
+        }
+
+        [Test]
+        public void D109_IronShard_SpendsTheRoundOnce_AcrossTwoTraps()
+        {
+            Own(RelicIds.NormalIronShard);
+            Ally(SlotPosition.Middle, 10);
+            Ally(SlotPosition.Front, 10);
+            Enemy(SlotPosition.Front, 80, HitAll());
+            StartTurn();
+            Install(Brace);
+            Install(Brace);
+            _ctx.EndPlayerTurn();
+            Assert.AreEqual(2, Fired().Length);
+            CollectionAssert.AreEqual(new int?[] { 7, 1, 7 }, Changed(StatusType.Shield).Where(e => e.DeltaValue > 0).Select(e => e.DeltaValue).ToArray());
+        }
+
+        [TestCase(BearTrap)]
+        [TestCase(Dart)]
+        public void D109_IronShard_IgnoresTrapsWithoutAShield(string trap)
+        {
+            Own(RelicIds.NormalIronShard);
+            var ally = Ally(SlotPosition.Front);
+            Enemy(SlotPosition.Front, 80, Hit());
+            StartTurn();
+            var card = Install(trap);
+            _ctx.EndPlayerTurn();
+            AssertFired(card);
+            Assert.AreEqual(0, ally.Shield);
+            Assert.IsEmpty(Changed(StatusType.Shield));
+        }
+
+        /// <summary>독침 함정의 중독 3에 독안개 병이 1을 더한다. 두 번째 함정에는 더하지 않는다.</summary>
+        [Test]
+        public void D109_PoisonVial_AddsOne_WhenTheTrapPoisons_OncePerCombat()
+        {
+            Own(RelicIds.NormalPoisonVial);
+            Ally(SlotPosition.Front);
+            var e = Enemy(SlotPosition.Front, 80, Hit());
+            StartTurn();
+            var first = Install(Dart);
+            var second = Install(Dart);
+            Assert.AreEqual((0, false), (e.Statuses.Stacks(StatusType.Poison), Spent(RelicIds.NormalPoisonVial)), "설치는 중독을 주지 않는다");
+            _ctx.EndPlayerTurn();
+            AssertFired(first);
+            AssertFired(second);
+            var gains = Changed(StatusType.Poison).Where(x => x.DeltaValue > 0).ToArray();
+            CollectionAssert.AreEqual(new int?[] { 4, 3 }, gains.Select(x => x.DeltaValue).ToArray(), "3 + 1, 그다음은 3");
+            Assert.IsTrue(gains.All(x => x.Source == BattleEventSource.Trap));
+            CollectionAssert.AreEqual(new int?[] { first.InstanceId, second.InstanceId }, gains.Select(x => x.CardInstanceId).ToArray());
+            Assert.IsTrue(Spent(RelicIds.NormalPoisonVial));
+        }
+
+        [Test]
+        public void D109_PoisonVial_InATrapChain_AddsOnce_AndDoesNotTriggerItself()
+        {
+            Own(RelicIds.NormalPoisonVial);
+            Ally(SlotPosition.Front);
+            Enemy(SlotPosition.Front, 80, Hit());
+            StartTurn();
+            Install(Dart);
+            Install(Marker);
+            _ctx.EndPlayerTurn();
+            CollectionAssert.AreEqual(new[] { Dart, Marker }, Fired(), "중독 부여 한 번에 표식 한 번");
+            Assert.AreEqual(1, Changed(StatusType.Poison).Count(x => x.DeltaValue > 0));
+            Assert.IsFalse(_ctx.Queue.EmergencyStopped);
+        }
+
+        [TestCase(BearTrap)]
+        [TestCase(Thorn)]
+        public void D109_PoisonVial_IgnoresTrapsWithoutPoison(string trap)
+        {
+            Own(RelicIds.NormalPoisonVial);
+            Ally(SlotPosition.Front);
+            var e = Enemy(SlotPosition.Front, 80, Hit());
+            StartTurn();
+            AssertFiredAfterEnemyTurn(Install(trap));
+            Assert.AreEqual(0, e.Statuses.Stacks(StatusType.Poison));
+            Assert.IsFalse(Spent(RelicIds.NormalPoisonVial));
+        }
+
+        /// <summary>적이 준 중독은 함정·카드의 몫이 아니다.</summary>
+        [Test]
+        public void D109_PoisonVial_IgnoresEnemyPoison()
+        {
+            Own(RelicIds.NormalPoisonVial);
+            var ally = Ally(SlotPosition.Front);
+            var e = Enemy(SlotPosition.Front, 80, Buff());
+            Judge(c => c.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.EnemyAction, Actor = e }, () => ally.Statuses.Apply(StatusType.Poison, 3, c)));
+            Assert.AreEqual((3, false), (ally.Statuses.Stacks(StatusType.Poison), Spent(RelicIds.NormalPoisonVial)));
+        }
+
+        private void AssertFiredAfterEnemyTurn(RuntimeCard card)
+        {
+            _ctx.EndPlayerTurn();
+            AssertFired(card);
+        }
+
         // ---------- 공식 카드 10종 ----------
 
         [Test]
