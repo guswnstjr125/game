@@ -39,6 +39,12 @@ namespace DarkLegion.Tests.PlayMode
             string.Join(",", Ctx.Allies.Select(a => a.CurrentHP + ":" + a.RemainingAttacks)), string.Join(",", Ctx.Enemies.Select(e => e.CurrentHP + ":" + e.Shield)),
             string.Join(",", Ctx.Player.Deck.Hand.Select(c => c.InstanceId)), string.Join(",", Ctx.Player.Deck.DiscardPile.Select(c => c.InstanceId)));
 
+        static Rect Area(RectTransform rect)
+        {
+            Vector2 low = At(rect, 0f, 0f), high = At(rect, 1f, 1f);
+            return UnityEngine.Rect.MinMaxRect(low.x, low.y, high.x, high.y);
+        }
+
         static IEnumerator Drag(string from, string to)
         {
             Vector2 start = At(Rect(from)), end = At(Rect(to));
@@ -64,6 +70,9 @@ namespace DarkLegion.Tests.PlayMode
             yield return Click("Ally_1");
             Assert.IsTrue(Exists("Target") && Exists("Arrow"));
             StringAssert.Contains("공격할 적을 고르세요", TextOf("GuideLine"));
+            foreach (var mark in Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).Where(t => t.name == "Arrow"))
+                for (int i = 1; i <= Snap.Enemies.Count(e => e.Occupied); i++)
+                    Assert.IsFalse(Area(mark).Overlaps(Area(Rect("Intent_" + i))) || Area(mark).Overlaps(Area(Rect("Enemy_" + i))), "화살표가 예고나 칸의 글자를 가리지 않는다");
             var ally = Ctx.Allies[0];
             var enemy = Ctx.Enemies[0];
             var preview = Session.PreviewAttack(ally.UnitId, enemy.UnitId);

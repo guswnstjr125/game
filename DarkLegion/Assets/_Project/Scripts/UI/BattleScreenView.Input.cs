@@ -229,7 +229,7 @@ namespace DarkLegion.UI
                 if (pair.Value == null)
                 {
                     UiKit.Frame(Over(box, "Target", Color.clear), box.rect.width, box.rect.height, 7f, UiKit.Focused);
-                    Mark(box, "Arrow", "▼", UiKit.Focused);
+                    Mark(box, "Arrow", unit.box != null ? "▲" : "▼", UiKit.Focused, unit.box == null);
                 }
                 else if (flow == null || flow.Picks.All(p => p.Key != pair.Key))
                 {
@@ -248,10 +248,11 @@ namespace DarkLegion.UI
             return over;
         }
 
-        void Mark(RectTransform box, string name, string text, Color color)
+        /// <summary>칸 바깥에 붙는 짧은 표시. 적 칸 위에는 예고가 있으므로 칸은 아래, 손패는 위에 붙인다.</summary>
+        void Mark(RectTransform box, string name, string text, Color color, bool above = false)
         {
             Vector2 at = _aimRow.InverseTransformPoint(box.position);
-            var mark = UiKit.Box(_aimRow, name, UiKit.Back, at.x, at.y + box.rect.height / 2f + 2f, 96f, 34f);
+            var mark = UiKit.Box(_aimRow, name, UiKit.Back, at.x, at.y + (box.rect.height / 2f + 19f) * (above ? 1f : -1f), 96f, 34f);
             mark.GetComponent<Image>().raycastTarget = false;
             UiKit.Text(mark, "Text", text, 21, 0f, 0f, 92f, 34f).color = color;
         }
@@ -527,7 +528,7 @@ namespace DarkLegion.UI
             {
                 var slot = (RectTransform)_allyRow.Find("Ally_" + (free + 1));
                 UiKit.Frame(Over(slot, "SummonSlot", Color.clear), slot.rect.width, slot.rect.height, 7f, UiKit.Focused);
-                Mark(slot, "Arrow", "▼", UiKit.Focused);
+                Mark(slot, "Arrow", "▲", UiKit.Focused);
             }
         }
 
