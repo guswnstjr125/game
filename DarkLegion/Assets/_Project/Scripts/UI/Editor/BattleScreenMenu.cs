@@ -11,7 +11,7 @@ namespace DarkLegion.UI
         public static void PlayFloor1Node1()
         {
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            new GameObject("BattleScreen").AddComponent<BattleScreenView>();
+            new GameObject("BattleScreen").AddComponent<FirstNecBattleStarter>();
             EditorApplication.delayCall += () => EditorApplication.EnterPlaymode();
         }
     }
