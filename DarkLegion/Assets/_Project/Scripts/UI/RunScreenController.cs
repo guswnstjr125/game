@@ -82,7 +82,7 @@ namespace DarkLegion.UI
                 Official = official;
                 _data = BattleScreenView.LoadData();
                 _display = UiProductText.Load(_data, official);
-                string directory = SaveDirectory ?? RunMapView.EditorQaSaveDirectory(Environment.GetCommandLineArgs())
+                string directory = SaveDirectory ?? QaSaveDirectory.Resolve(Environment.GetCommandLineArgs())
                     ?? System.IO.Path.Combine(Application.persistentDataPath, "SaveData");
                 OpenSettingsFile(directory);
                 Session = new RunScreenSession(directory, official, null, Files);
