@@ -78,7 +78,7 @@ namespace DarkLegion.Tests.PlayMode
             yield return OpenShop();
             AssertTextFits();
             Assert.AreEqual(5, Buttons("ShopSlot_").Length);
-            int gold = View.Run.Gold;
+            int gold = View.Run.Gold, buffs = View.Run.NodeBuffs.Count;
             yield return Tap(Key.Digit5);
             Assert.IsTrue(HasText("구매  25 골드"));
             yield return Tap(Key.Escape);
@@ -86,7 +86,7 @@ namespace DarkLegion.Tests.PlayMode
             Assert.IsFalse(Named("ShopBuy").interactable);
             yield return Tap(Key.Digit5);
             yield return Tap(Key.Enter);
-            Assert.AreEqual((gold - 25, 1), (View.Run.Gold, View.Run.NodeBuffs.Count));
+            Assert.AreEqual((gold - 25, buffs + 1), (View.Run.Gold, View.Run.NodeBuffs.Count));
             Assert.IsTrue(HasText("판매 완료"));
             Assert.IsFalse(Named("ShopSlot_5").interactable);
             AssertTextFits();

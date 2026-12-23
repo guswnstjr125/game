@@ -606,7 +606,7 @@ namespace DarkLegion.Core
                 var card = run.Deck.FirstOrDefault(c => c.InstanceId == removeId.Value);
                 if (card == null) return Fail("stale target");
                 run.RemoveCard(card);
-                if (run.Deck.Count == 0) return Defeat(run, session);
+                if (run.Deck.Count == 0) return EmptyDeckDefeat(run, session, option);
                 if (!GrantBuff(run, session.AltarBuff2))
                 {
                     run.Deck.Add(card);
@@ -676,7 +676,7 @@ namespace DarkLegion.Core
                 var card = removeId.HasValue ? run.Deck.FirstOrDefault(c => c.InstanceId == removeId.Value) : null;
                 if (card == null) return Fail("stale target");
                 run.RemoveCard(card);
-                if (run.Deck.Count == 0) return Defeat(run, session);
+                if (run.Deck.Count == 0) return EmptyDeckDefeat(run, session, option);
                 run.Gold += 15;
             }
             else if (id == "EVT_DARK_WAGER" && option == 1)
@@ -721,6 +721,18 @@ namespace DarkLegion.Core
         {
             run.CurrentHp = 0;
             run.Outcome = RunOutcome.Defeat;
+            return Defeated(run, session);
+        }
+
+        /// <summary>마지막 카드 제거로 진 런. HP는 그대로 두고 원인 효과 키를 남긴다 (`RD-12` §6.4, 상점 제거와 같은 계약).</summary>
+        private static OfficialEventResult EmptyDeckDefeat(RunState run, OfficialEventSession session, int option)
+        {
+            run.RecordEmptyDeckDefeat("Event:" + session.NodeId + ":" + session.EventId + ":Opt" + option);
+            return Defeated(run, session);
+        }
+
+        private static OfficialEventResult Defeated(RunState run, OfficialEventSession session)
+        {
             session.Resolved = true;
             var result = ViewOf(run, session, true);
             result.Defeated = true;

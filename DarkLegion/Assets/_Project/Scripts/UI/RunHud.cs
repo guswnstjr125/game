@@ -32,7 +32,7 @@ namespace DarkLegion.UI
             Row(host, root, "효과", chips, 350f);
         }
 
-        static void Row(RunScreenController host, Transform root, string label, List<(string name, string text, string title, string body)> chips, float y)
+        internal static void Row(RunScreenController host, Transform root, string label, List<(string name, string text, string title, string body)> chips, float y)
         {
             UiKit.Text(root, "Hud" + label, label + (chips.Count == 0 ? " 없음" : ""), 24, -880f, y, 130f, 64f, TextAlignmentOptions.MidlineLeft);
             float width = Mathf.Min(230f, 1740f / Mathf.Max(1, chips.Count));

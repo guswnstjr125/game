@@ -39,6 +39,7 @@ namespace DarkLegion.Core
         NodeOutcomeView _outcome;
         RunSummaryView _leftFloor;
         RunSettlementReceipt _receipt;
+        volatile bool _settling;
         string _rejected;
         bool _inactive;
 
@@ -555,8 +556,27 @@ namespace DarkLegion.Core
             _specialCards = null;
         }
 
-        /// <summary>정산을 한 번 진행한다 (§9.5). 같은 키는 정산 조정자가 기존 영수증으로 돌려준다.</summary>
+        /// <summary>정산을 처리하는 중이다. 저장 스레드 밖에서 진행 표시(OVL-02)만 읽는다.</summary>
+        public bool IsSettling => _settling;
+
+        /// <summary>프로필을 읽을 수 없는 이유를 오류 창으로 알린다 (PNL-01). 파일은 건드리지 않는다.</summary>
+        public bool ReportProfileProblem()
+        {
+            if (!Ready(RunScreen.Title) || _title?.ProfileProblem == null) return false;
+            _error = _title.ProfileProblem;
+            Publish();
+            return true;
+        }
+
         bool SettleRun()
+        {
+            _settling = true;
+            try { return SettleOnce(); }
+            finally { _settling = false; }
+        }
+
+        /// <summary>정산을 한 번 진행한다 (§9.5). 같은 키는 정산 조정자가 기존 영수증으로 돌려준다.</summary>
+        bool SettleOnce()
         {
             OfficialSettlementRecoveryResult result;
             if (_run == null) OfficialSettlementRecovery.TrySettlePendingFromFiles(_runs, _profiles, _official, out result);
@@ -585,9 +605,18 @@ namespace DarkLegion.Core
         {
             var view = new RunTitleView { HasLegacySave = HasLegacySave() };
             var profile = _profiles.TryLoad(out var state, out _, out string profileError);
-            if (profile == OfficialProfileStoreStatus.Ok) view.Profile = state;
+            if (profile == OfficialProfileStoreStatus.Ok)
+            {
+                view.Profile = state;
+                foreach (var applied in state.SnapshotAppliedSettlements())
+                {
+                    if (applied.Key.RunId != state.LastSettledRunId) continue;
+                    view.LastRunOutcome = applied.Key.Outcome;
+                    view.LastRunPerformance = applied.Value.Performance;
+                }
+            }
             else if (profile == OfficialProfileStoreStatus.NotFound) view.Profile = PlayerProfileState.New();
-            else view.Problem = new RunError(RunErrorKind.ProfileUnreadable, null, "PROFILE_" + profile + (profileError == null ? "" : ":" + Short(profileError)));
+            else view.Problem = view.ProfileProblem = new RunError(RunErrorKind.ProfileUnreadable, null, "PROFILE_" + profile + (profileError == null ? "" : ":" + Short(profileError)));
 
             var status = _runs.TryLoad(_official, out var dto, out _, out string error);
             if (status == OfficialCheckpointStatus.NoCheckpoint) return view;

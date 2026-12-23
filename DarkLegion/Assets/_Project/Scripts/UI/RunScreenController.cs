@@ -46,6 +46,7 @@ namespace DarkLegion.UI
         RectTransform _pauseRoot;
         RectTransform _confirmRoot;
         RectTransform _savingRoot;
+        TMP_Text _savingText;
         RectTransform _errorRoot;
         TMP_Text _banner;
         float _bannerUntil;
@@ -124,8 +125,15 @@ namespace DarkLegion.UI
             var session = Session;
             _work = Task.Run(() => command(session));
             if (Task.WaitAny(new Task[] { _work }, SavingNoticeMilliseconds) >= 0) return CompleteWork();
-            _savingRoot.gameObject.SetActive(true);
+            ShowSaving();
             return true;
+        }
+
+        /// <summary>오래 걸리는 저장(OVL-03)이나 정산(OVL-02)을 알린다. 진행 입력은 이미 막혀 있다.</summary>
+        void ShowSaving()
+        {
+            _savingText.text = Session.IsSettling ? _display.OfficialText("ui.save.settling") : "저장 중";
+            _savingRoot.gameObject.SetActive(true);
         }
 
         bool CompleteWork()
@@ -225,7 +233,9 @@ namespace DarkLegion.UI
                 case RunScreen.Shop: return new RunShopPanel();
                 case RunScreen.Event: return new RunEventPanel();
                 case RunScreen.Rest: return new RunRestPanel();
-                default: return new PendingScreenPanel();
+                case RunScreen.Result: return new RunResultPanel();
+                // 전투는 전투 화면이, 정산은 진행 표시나 오류 창이 맡는다.
+                default: throw new InvalidOperationException("화면이 없는 런 단계: " + screen);
             }
         }
 
@@ -275,6 +285,7 @@ namespace DarkLegion.UI
             if (Busy)
             {
                 if (_work.IsCompleted) CompleteWork();
+                else ShowSaving();
                 return;
             }
             if (Session == null)
@@ -547,7 +558,7 @@ namespace DarkLegion.UI
             _pauseRoot = Layer("Pause", 70, new Color(0f, 0f, 0f, 0.6f));
             BuildSettingsLayers();
             _savingRoot = Layer("Saving", 90, new Color(0f, 0f, 0f, 0.6f));
-            UiKit.Text(_savingRoot, "SavingText", "저장 중", 40, 0f, 0f, 600f, 80f);
+            _savingText = UiKit.Text(_savingRoot, "SavingText", "", 40, 0f, 0f, 1200f, 80f);
             _errorRoot = Layer("Error", 100, new Color(0f, 0f, 0f, 0.9f));
             _confirmRoot = Layer("Confirm", 110, new Color(0f, 0f, 0f, 0.6f));
         }
