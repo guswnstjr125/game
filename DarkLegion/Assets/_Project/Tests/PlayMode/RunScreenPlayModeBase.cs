@@ -191,7 +191,7 @@ namespace DarkLegion.Tests.PlayMode
                     foreach (var e in c.Enemies.Where(x => !x.IsDead).ToList())
                         c.Queue.EnqueueMain(new DamageAction { Source = c.Player, Target = e, BaseDamage = 9999, IgnoreShield = true, IgnoreDefense = true });
                 }, JudgmentInputKind.System);
-                if (ctx.Outcome == BattleOutcome.None) { ctx.StartPlayerTurn(); ctx.EndPlayerTurn(); }
+                if (ctx.Outcome == BattleOutcome.None) { ctx.StartPlayerTurn(); ctx.EndPlayerTurnOnly(); }
             }
             Assert.AreEqual(BattleOutcome.Victory, ctx.Outcome);
         }
