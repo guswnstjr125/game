@@ -1,5 +1,6 @@
 using System;
 using DarkLegion.Core;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -24,34 +25,34 @@ namespace DarkLegion.UI
     /// </summary>
     public sealed class UiSharedScreenChrome : UiScreenBindingBehaviour<SharedScreenDisplayModel>
     {
-        [SerializeField] Text _headerLabel;
-        [SerializeField] Text _bodyLabel;
-        [SerializeField] Text _noticeLabel;
+        [SerializeField] TMP_Text _headerLabel;
+        [SerializeField] TMP_Text _bodyLabel;
+        [SerializeField] TMP_Text _noticeLabel;
         [SerializeField] Button _primaryButton;
-        [SerializeField] Text _primaryButtonLabel;
+        [SerializeField] TMP_Text _primaryButtonLabel;
         [SerializeField] Button _secondaryButton;
-        [SerializeField] Text _secondaryButtonLabel;
+        [SerializeField] TMP_Text _secondaryButtonLabel;
 
         Action _onPrimaryCommand;
         Action _onSecondaryCommand;
         Button _boundPrimaryButton;
         Button _boundSecondaryButton;
 
-        public Text HeaderLabel => _headerLabel;
-        public Text BodyLabel => _bodyLabel;
-        public Text NoticeLabel => _noticeLabel;
+        public TMP_Text HeaderLabel => _headerLabel;
+        public TMP_Text BodyLabel => _bodyLabel;
+        public TMP_Text NoticeLabel => _noticeLabel;
         public Button PrimaryButton => _primaryButton;
         public Button SecondaryButton => _secondaryButton;
 
         /// <summary>프리팹 생성 또는 코드 조립 시 필수 uGUI 참조를 연결한다. 버튼 참조가 바뀌면 기존 리스너를 먼저 정리한다.</summary>
         public void ConfigureReferences(
-            Text headerLabel,
-            Text bodyLabel,
-            Text noticeLabel,
+            TMP_Text headerLabel,
+            TMP_Text bodyLabel,
+            TMP_Text noticeLabel,
             Button primaryButton,
-            Text primaryButtonLabel,
+            TMP_Text primaryButtonLabel,
             Button secondaryButton,
-            Text secondaryButtonLabel)
+            TMP_Text secondaryButtonLabel)
         {
             if (!ReferenceEquals(_primaryButton, primaryButton) || !ReferenceEquals(_secondaryButton, secondaryButton))
                 ClearCommandListeners();

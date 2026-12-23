@@ -105,6 +105,59 @@ namespace DarkLegion.Editor.Tests
             AssertDrawnBy(primary, "뼈병사", _regular);
         }
 
+        /// <summary>제품 기본 폰트는 Noto Sans KR Regular, 다음은 TMP 기본 폰트다. 되돌아오는 폴백이 없다.</summary>
+        [Test]
+        public void TmpSettings_DefaultIsNotoRegular_FallbackHasNoCycle_AndHangulWrapsByWord()
+        {
+            var regular = Load(Folder, "Regular");
+            Assert.AreSame(regular, TMP_Settings.defaultFontAsset);
+            CollectionAssert.AreEqual(new[] { "LiberationSans SDF" }, TMP_Settings.fallbackFontAssets.Select(f => f.name).ToArray());
+            var path = new Stack<TMP_FontAsset>();
+            void Walk(TMP_FontAsset font)
+            {
+                Assert.IsNotNull(font, "깨진 폴백 참조");
+                CollectionAssert.DoesNotContain(path, font, "순환 폴백");
+                path.Push(font);
+                foreach (var next in font.fallbackFontAssetTable ?? new List<TMP_FontAsset>()) Walk(next);
+                path.Pop();
+            }
+            path.Push(regular);
+            foreach (var next in TMP_Settings.fallbackFontAssets) Walk(next);
+            Assert.IsNull(TMP_Settings.defaultSpriteAsset);
+            Assert.IsTrue(TMP_Settings.useModernHangulLineBreakingRules);
+
+            var label = _go.AddComponent<TextMeshProUGUI>();
+            label.font = _regular;
+            label.fontSize = 24;
+            label.text = "적을 처치하면 버린 더미에서 가장 최근에 들어간 몬스터 카드를 손패로 되돌립니다.";
+            label.rectTransform.sizeDelta = new Vector2(200f, 400f);
+            label.ForceMeshUpdate(true, true);
+            Assert.Greater(label.textInfo.lineCount, 2);
+            for (int i = 0; i < label.textInfo.lineCount - 1; i++)
+            {
+                int last = label.textInfo.lineInfo[i].lastCharacterIndex;
+                Assert.IsTrue(char.IsWhiteSpace(label.textInfo.characterInfo[last].character), "단어 가운데에서 줄이 바뀌었다: " + i);
+            }
+        }
+
+        [TestCase("SharedScreenRoot", 5)]
+        [TestCase("SharedActionButton", 1)]
+        public void SharedPrefabs_UseTmpWithNoto_AndKeepReferences(string name, int labels)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/UI/" + name + ".prefab");
+            Assert.IsEmpty(prefab.GetComponentsInChildren<UnityEngine.UI.Text>(true));
+            foreach (var t in prefab.GetComponentsInChildren<Transform>(true))
+                Assert.AreEqual(0, GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(t.gameObject), t.name);
+            var texts = prefab.GetComponentsInChildren<TMP_Text>(true);
+            Assert.AreEqual(labels, texts.Length);
+            foreach (var text in texts)
+            {
+                Assert.AreSame(Load(Folder, "Regular"), text.font);
+                Assert.IsNotNull(text.fontSharedMaterial);
+                Assert.IsFalse(text.raycastTarget);
+            }
+        }
+
         void AssertDrawnBy(TMP_FontAsset font, string text, TMP_FontAsset expected)
         {
             var label = _go.AddComponent<TextMeshProUGUI>();

@@ -3,6 +3,7 @@ using System.Collections;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
+using TMPro;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -47,7 +48,7 @@ namespace DarkLegion.Tests.PlayMode
 
         RunState Run => (RunState)typeof(EventScreenSession).GetField("_run", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(Session);
 
-        static string AllText() => string.Join("\n", UnityEngine.Object.FindObjectsByType<Text>(FindObjectsSortMode.None).Select(t => t.text));
+        static string AllText() => string.Join("\n", UnityEngine.Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Select(t => t.text));
 
         static Button ButtonNamed(string name)
         {

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
@@ -31,12 +32,11 @@ namespace DarkLegion.UI
         Action<int> _onConfirm;
         Action _onCancel;
         int _selected = -1;
-        Font _font;
         Sprite _white;
         GameObject _canvasGo;
         GameObject _eventsGo;
         RectTransform _content;
-        Text _previewText;
+        TMP_Text _previewText;
         Button _confirm;
 
         public static CardPickView Open(string title, string confirmText, IEnumerable<CardPickRow> rows, Func<int, string> preview,
@@ -55,7 +55,6 @@ namespace DarkLegion.UI
 
         void Start()
         {
-            _font = BattleScreenView.LoadFont();
             _white = BattleScreenView.White();
             Build();
             Render();
@@ -156,23 +155,7 @@ namespace DarkLegion.UI
             return rt;
         }
 
-        Text Label(RectTransform parent, string text, int size)
-        {
-            var rt = NewRect("Label", parent);
-            Stretch(rt);
-            rt.offsetMin = new Vector2(6f, 4f);
-            rt.offsetMax = new Vector2(-6f, -4f);
-            var label = rt.gameObject.AddComponent<Text>();
-            label.font = _font;
-            label.fontSize = size;
-            label.color = Color.white;
-            label.alignment = TextAnchor.MiddleCenter;
-            label.horizontalOverflow = HorizontalWrapMode.Wrap;
-            label.verticalOverflow = VerticalWrapMode.Overflow;
-            label.raycastTarget = false;
-            label.text = text;
-            return label;
-        }
+        static TMP_Text Label(RectTransform parent, string text, int size) => UiProductText.Label(parent, text, size, 6f, 4f);
 
         Button AddButton(RectTransform parent, string text, float x, float y, float w, float h, string name, Action action)
         {

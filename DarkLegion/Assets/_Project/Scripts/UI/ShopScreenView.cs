@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using DarkLegion.Core;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
@@ -26,17 +27,15 @@ namespace DarkLegion.UI
         internal Action<int> OnRemove;
         internal Action OnLeave;
 
-        Font _font;
         Sprite _white;
         GameObject _canvasGo;
         GameObject _eventsGo;
         RectTransform _content;
-        Text _header;
+        TMP_Text _header;
         CardPickView _pick;
 
         void Start()
         {
-            _font = BattleScreenView.LoadFont();
             _white = BattleScreenView.White();
             BuildChrome();
             Refresh();
@@ -186,23 +185,7 @@ namespace DarkLegion.UI
             return rt;
         }
 
-        Text Label(RectTransform parent, string text, int size)
-        {
-            var rt = NewRect("Label", parent);
-            Stretch(rt);
-            rt.offsetMin = new Vector2(8f, 6f);
-            rt.offsetMax = new Vector2(-8f, -6f);
-            var label = rt.gameObject.AddComponent<Text>();
-            label.font = _font;
-            label.fontSize = size;
-            label.color = Color.white;
-            label.alignment = TextAnchor.MiddleCenter;
-            label.horizontalOverflow = HorizontalWrapMode.Wrap;
-            label.verticalOverflow = VerticalWrapMode.Overflow;
-            label.raycastTarget = false;
-            label.text = text;
-            return label;
-        }
+        static TMP_Text Label(RectTransform parent, string text, int size) => UiProductText.Label(parent, text, size, 8f, 6f);
 
         void AddOfferDescription(RectTransform offer, string description, Color color, float width)
         {
@@ -213,11 +196,10 @@ namespace DarkLegion.UI
             viewport.gameObject.AddComponent<RectMask2D>();
 
             var label = Label(viewport, description, 20);
-            label.alignment = TextAnchor.UpperCenter;
+            label.alignment = TextAlignmentOptions.Top;
             label.color = color;
             float space = offer.sizeDelta.y - 56f;
-            var settings = label.GetGenerationSettings(new Vector2(width - 16f, 0f));
-            float requiredHeight = label.cachedTextGeneratorForLayout.GetPreferredHeight(description, settings) / label.pixelsPerUnit + 12f;
+            float requiredHeight = label.GetPreferredValues(description, width - 16f, Mathf.Infinity).y + 12f;
             if (requiredHeight <= space) return;
 
             viewport.offsetMin = new Vector2(0f, 32f);

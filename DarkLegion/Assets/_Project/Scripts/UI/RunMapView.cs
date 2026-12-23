@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using DarkLegion.Core;
 using DarkLegion.Data;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -21,7 +22,6 @@ namespace DarkLegion.UI
 
         RunMapSession _map;
         GameData _data;
-        Font _font;
         Sprite _white;
         GameObject _canvasGo;
         GameObject _eventsGo;
@@ -30,17 +30,17 @@ namespace DarkLegion.UI
         RectTransform _mapRoot;
         RectTransform _nodesRoot;
         RectTransform _resultRoot;
-        Text _top;
-        Text _hint;
-        Text _resultText;
+        TMP_Text _top;
+        TMP_Text _hint;
+        TMP_Text _resultText;
         Button _confirm;
-        Text _confirmLabel;
+        TMP_Text _confirmLabel;
         Button _restart;
         RectTransform _choicesRoot;
         BattleResultView _result;
         int? _pickCard;
         int? _pickRelic;
-        readonly System.Collections.Generic.Dictionary<string, string> _names = new System.Collections.Generic.Dictionary<string, string>();
+        UiDisplayText _display;
 
         GameDataLoadResult _loaded;
         SaveFileStore _store;
@@ -63,12 +63,12 @@ namespace DarkLegion.UI
         public void ResumeForProduct(SaveData save) => Attempt(() => Resume(save));
         SaveData _checkpoint;
         RectTransform _title;
-        Text _status;
+        TMP_Text _status;
         Button _continue;
         RectTransform _replaceDialog;
         RectTransform _classRoot;
         RectTransform _classButtons;
-        Text _classInfo;
+        TMP_Text _classInfo;
         ClassSelectScreenSession _classSession;
         SaveData _classExpected;
         bool _newFive;
@@ -81,9 +81,9 @@ namespace DarkLegion.UI
         RectTransform _metaRoot;
         RectTransform _metaContent;
         RectTransform _metaConfirmRoot;
-        Text _metaBalance;
-        Text _metaNotice;
-        Text _metaConfirmText;
+        TMP_Text _metaBalance;
+        TMP_Text _metaNotice;
+        TMP_Text _metaConfirmText;
         string _metaConfirmUnlockId;
         bool _showMetaAchievements;
 
@@ -91,7 +91,7 @@ namespace DarkLegion.UI
         RectTransform _settingsRoot;
         RectTransform _creditsRoot;
         RectTransform _forfeitRoot;
-        Text _displayOptions;
+        TMP_Text _displayOptions;
         Button _pauseButton;
         int _pauseFrame;
         BattleScreenView _battleView;
@@ -105,7 +105,7 @@ namespace DarkLegion.UI
 
         // 상점·성소·소모품 연결 (2차 MVP, `37` §2.8·§2.10·§2.11)
         RectTransform _shrineRoot;
-        Text _shrineText;
+        TMP_Text _shrineText;
         RectTransform _conRoot;
         int _conSelected = -1;
         CardPickView _mapPick;
@@ -113,7 +113,6 @@ namespace DarkLegion.UI
         // 모든 화면이 함께 쓰는 입력 게이트 (IMP-050B, RC-UI03~05). 화면이 바뀔 때마다 소유권을 새로 받는다.
         readonly UiInputGate _gate = new UiInputGate(() => Time.frameCount);
         bool _pauseDeferred;
-        readonly System.Collections.Generic.Dictionary<string, string> _texts = new System.Collections.Generic.Dictionary<string, string>();
 
         bool InputBlocked() => _pauseRoot.gameObject.activeSelf || _settingsRoot.gameObject.activeSelf ||
             _forfeitRoot.gameObject.activeSelf || _errorRoot.gameObject.activeSelf || _pauseFrame == Time.frameCount ||
@@ -306,7 +305,7 @@ namespace DarkLegion.UI
                     var body = Label(box, row.Name + "\n" + row.Effect + "\n" + cost + "\n" + state, 21);
                     body.rectTransform.offsetMin = new Vector2(12f, 8f);
                     body.rectTransform.offsetMax = new Vector2(-195f, -8f);
-                    body.alignment = TextAnchor.MiddleLeft;
+                    body.alignment = TextAlignmentOptions.Left;
                     if (!row.Unlocked)
                     {
                         string unlockId = row.UnlockId;
@@ -507,7 +506,7 @@ namespace DarkLegion.UI
             for (int i = 0; i < rows.Count; i++)
             {
                 var row = rows[i];
-                string body = row.Name + "\n" + row.ClassId + "\n" + (row.Selectable
+                string body = _display.ClassName(row.ClassId, row.Name) + "\n" + row.ClassId + "\n" + (row.Selectable
                     ? "HP " + row.Hp + "  골드 " + row.Gold + "\n유물 " + NameOf(row.RelicId) + "\n시작 덱 " + row.DeckCount + "장"
                     : row.UnlockText);
                 var box = Box(_classButtons, row.Selectable ? new Color(0.22f, 0.24f, 0.3f, 1f) : new Color(0.12f, 0.12f, 0.15f, 1f), 340f, 330f);
@@ -645,7 +644,7 @@ namespace DarkLegion.UI
         }
 
         RectTransform _errorRoot;
-        Text _errorText;
+        TMP_Text _errorText;
 
         // QA uses distinct editor and player directories before any save store operation.
         public static string EditorQaSaveDirectory(string[] args)
@@ -670,7 +669,6 @@ namespace DarkLegion.UI
 
         void Start()
         {
-            _font = BattleScreenView.LoadFont();
             _white = BattleScreenView.White();
             if (_canvasGo == null) Build();
             TakeScreen("Title");
@@ -678,24 +676,8 @@ namespace DarkLegion.UI
             {
                 // IMP-044 FIX-01: 실제 Unity 제품 시작 시 OfficialRequired로 공식 카탈로그를 먼저 로드한다 (누락·오류 시 레거시 대체 금지).
                 _official = OfficialCatalogRuntimeLoader.LoadRequired(OfficialCatalogDirectory);
-                foreach (string tbl in new[] { SchemaTableNames.CardDef, SchemaTableNames.AllyMonsterDef, SchemaTableNames.EnemyDef, SchemaTableNames.RelicDef, SchemaTableNames.EventDef, SchemaTableNames.NodeBuffDef })
-                {
-                    foreach (var row in _official.Raw.Schema.RowsOf(tbl))
-                    {
-                        string display = row.Str("displayName");
-                        if (!string.IsNullOrEmpty(display))
-                            _names[row.Str("id")] = display;
-                    }
-                }
                 _data = BattleScreenView.LoadData();
-                foreach (var row in _data.Rows("Cards_Master")) if (!_names.ContainsKey(row.Str("ID"))) _names[row.Str("ID")] = row.Str("카드명");
-                foreach (var row in _data.Rows("Cards_Text")) if (!_names.ContainsKey(row.Str("Card_ID"))) _names[row.Str("Card_ID")] = row.Str("Name_KO");
-                foreach (var row in _data.Rows("Curse_Cards")) if (!_names.ContainsKey(row.Str("Curse_ID"))) _names[row.Str("Curse_ID")] = row.Str("Name_KO");
-                foreach (var row in _data.Rows("Relics_MVP")) if (!_names.ContainsKey(row.Str("Relic_ID"))) _names[row.Str("Relic_ID")] = row.Str("Name_KO");
-                foreach (var row in _data.Rows("Consumables")) if (!_names.ContainsKey(row.Str("CON_ID"))) _names[row.Str("CON_ID")] = row.Str("Name_KO");
-                foreach (var row in _data.Rows("Cards_Text")) _texts[row.Str("Card_ID")] = row.Str("Text_KO");
-                foreach (var row in _data.Rows("Relics_MVP")) _texts[row.Str("Relic_ID")] = row.Str("Text_KO");
-                foreach (var row in _data.Rows("Consumables")) _texts[row.Str("CON_ID")] = row.Str("Text_KO");
+                _display = UiProductText.Load(_data, _official);
                 _loaded = GameDataLoader.Load(_data);
                 string directory = SaveDirectory ?? EditorQaSaveDirectory(Environment.GetCommandLineArgs())
                     ?? System.IO.Path.Combine(Application.persistentDataPath, "SaveData");
@@ -807,8 +789,7 @@ namespace DarkLegion.UI
             string info = "전투 중에는 쓸 수 없고 맵에서만 씁니다. 최대 " + ConsumableSnapshot.Limit + "칸.";
             if (selected != null)
             {
-                _texts.TryGetValue(selected.Id, out var text);
-                info = NameOf(selected.Id) + ": " + text + "\n"
+                info = NameOf(selected.Id) + ": " + _display.ConsumableDescription(selected.Id) + "\n"
                     + (selected.Usable ? "사용 가능 (맵)" : "사용 불가") + (selected.Note.Length > 0 ? " — " + selected.Note : "");
             }
             var infoBox = Box(bar, new Color(0f, 0f, 0f, 0f), 760f, 80f);
@@ -816,9 +797,9 @@ namespace DarkLegion.UI
             infoBox.name = "ConsumableInfo";
             infoBox.GetComponent<Image>().raycastTarget = false;
             var infoLabel = Label(infoBox, info, 19);
-            infoLabel.resizeTextForBestFit = true;
-            infoLabel.resizeTextMinSize = 16;
-            infoLabel.resizeTextMaxSize = 19;
+            infoLabel.fontSizeMin = 16;
+            infoLabel.fontSizeMax = 19;
+            infoLabel.enableAutoSizing = true;
         }
 
         void UseSelectedConsumable()
@@ -877,8 +858,8 @@ namespace DarkLegion.UI
         string CardLine(string id)
         {
             var def = _loaded.Cards.Get(id);
-            _texts.TryGetValue(id, out var text);
             if (def == null) return NameOf(id);
+            string text = _display.CardDescription(id);
             string type = def.Type == CardType.Monster ? "몬스터" : def.Type == CardType.Skill ? "스킬" : def.Type == CardType.Action ? "행동" : "저주";
             string stats = def.Type == CardType.Monster ? " · Lv" + def.Level + " HP " + def.Hp + " ATK " + def.Atk + " DEF " + def.Def : "";
             return NameOf(id) + "  [" + type + " · 비용 " + def.Cost + stats + "]" + (string.IsNullOrEmpty(text) ? "" : "\n" + text);
@@ -898,7 +879,7 @@ namespace DarkLegion.UI
             view.NameOf = NameOf;
             view.Capture = () => ShopScreenSession.Capture(_map.Run, _loaded);
             view.Describe = offer => offer.Kind == ShopItemKind.Card ? CardLine(offer.Id).Substring(NameOf(offer.Id).Length).Trim()
-                : _texts.TryGetValue(offer.Id, out var text) ? text : "";
+                : offer.Kind == ShopItemKind.Relic ? _display.RelicDescription(offer.Id) : _display.ConsumableDescription(offer.Id);
             view.CardLine = CardLine;
             view.OnBuy = slot => ShopCommit(owner, view, () => _store.BuyShopItemAndPersist(_checkpoint, _loaded, slot), "구매할 수 없습니다.");
             view.OnRefresh = () => ShopCommit(owner, view, () => _store.RefreshShopAndPersist(_checkpoint, _loaded), "새로고침할 수 없습니다.");
@@ -1063,6 +1044,7 @@ namespace DarkLegion.UI
             var owner = TakeScreen("Rest");
             _nodeGo = new GameObject("RestScreen");
             var view = _nodeGo.AddComponent<RestScreenView>();
+            view.Display = _display;
             view.Attach(session, NameOf);
             view.HandleInput = (name, action) => Command(owner, UiInputState.RoomProcessing, () =>
             {
@@ -1101,6 +1083,7 @@ namespace DarkLegion.UI
             _mapRoot.gameObject.SetActive(false);
             _battleGo = new GameObject("BattleScreen");
             var view = _battleGo.AddComponent<BattleScreenView>();
+            view.Display = _display;
             view.Attach(session, _data, OnBattleDone);
             view.OnBattleFinished = () => Attempt(SaveBattleOutcome);
             view.OpenPause = OpenPause;
@@ -1309,11 +1292,7 @@ namespace DarkLegion.UI
             _restart.gameObject.SetActive(true);
         }
 
-        string NameOf(string id)
-        {
-            string name;
-            return _names.TryGetValue(id, out name) && name.Length > 0 ? name : id;
-        }
+        string NameOf(string id) => _display.NameOf(id);
 
         void OnRestart()
         {
@@ -1379,7 +1358,7 @@ namespace DarkLegion.UI
             _choicesRoot = Stretch(panel, "Choices");
             _confirm = ActionButton(panel, "확정", new Vector2(0f, -290f), OnConfirm);
             _confirm.GetComponent<RectTransform>().sizeDelta = new Vector2(420f, 64f);
-            _confirmLabel = _confirm.GetComponentInChildren<Text>();
+            _confirmLabel = _confirm.GetComponentInChildren<TMP_Text>();
             _restart = ActionButton(panel, "타이틀로", new Vector2(0f, -290f), OnRestart);
             _resultRoot.gameObject.SetActive(false);
 
@@ -1524,7 +1503,7 @@ namespace DarkLegion.UI
             ActionButton(settings, "뒤로", new Vector2(0f, -180f), CloseSettings);
 
             var credits = BuildMenu("Credits", 71, "크레딧", out _creditsRoot);
-            Label(credits, "다크 레기온 개발팀\n게임 엔진: Unity\n현재 UI 글꼴: 시스템 글꼴", 26);
+            Label(credits, "다크 레기온 개발팀\n게임 엔진: Unity\nUI 글꼴: Noto Sans KR 2.004 (SIL Open Font License 1.1)\n© 2014-2021 Adobe (http://www.adobe.com/).", 26);
             ActionButton(credits, "뒤로", new Vector2(0f, -180f), CloseCredits);
 
             var forfeit = BuildMenu("Forfeit", 71, "런을 포기할까요?", out _forfeitRoot);
@@ -1562,26 +1541,7 @@ namespace DarkLegion.UI
             return rt;
         }
 
-        Text Label(RectTransform parent, string text, int size)
-        {
-            var go = new GameObject("Label", typeof(RectTransform));
-            go.transform.SetParent(parent, false);
-            var rt = go.GetComponent<RectTransform>();
-            rt.anchorMin = Vector2.zero;
-            rt.anchorMax = Vector2.one;
-            rt.offsetMin = new Vector2(6f, 6f);
-            rt.offsetMax = new Vector2(-6f, -6f);
-            var label = go.AddComponent<Text>();
-            label.font = _font;
-            label.fontSize = size;
-            label.color = Color.white;
-            label.alignment = TextAnchor.MiddleCenter;
-            label.horizontalOverflow = HorizontalWrapMode.Wrap;
-            label.verticalOverflow = VerticalWrapMode.Overflow;
-            label.raycastTarget = false;
-            label.text = text;
-            return label;
-        }
+        static TMP_Text Label(RectTransform parent, string text, int size) => UiProductText.Label(parent, text, size, 6f, 6f);
 
         Button ActionButton(RectTransform parent, string text, Vector2 pos, Action action)
         {

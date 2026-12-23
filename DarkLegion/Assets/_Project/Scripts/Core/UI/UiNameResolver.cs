@@ -43,6 +43,8 @@ namespace DarkLegion.Core
             LoadLegacy(legacy);
         }
 
+        public bool IsOfficial(string id) => !string.IsNullOrEmpty(id) && _official.ContainsKey(id);
+
         /// <summary>
         /// 공식 ID는 공식 이름, 이름이 비었으면 <c>[MISSING:ID]</c>. 레거시 전용 ID는 기존 이름.
         /// 어느 표에도 없는 ID는 기존 화면처럼 ID를 그대로, 빈 ID는 빈 문자열을 돌려준다.

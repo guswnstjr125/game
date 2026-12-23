@@ -133,8 +133,13 @@ namespace DarkLegion.Core
 
     public sealed class StatusView
     {
+        /// <summary>공식 StatusDef ID. 공식 상태가 아닌 도발은 null이다. 화면 이름은 이 ID로 찾는다.</summary>
+        public string OfficialId;
         public string Name;
         public int Amount;
+
+        public static string OfficialIdOf(StatusType type) =>
+            type == StatusType.Taunt ? null : "STATUS_" + type.ToString().ToUpperInvariant();
     }
 
     /// <summary>융합 창에 보여줄 비용·예상 결과 (`37` §2.1). 확인 전에 난수를 굴리지 않는다.</summary>
@@ -913,7 +918,7 @@ namespace DarkLegion.Core
             {
                 if (type == StatusType.Shield) continue;
                 int amount = unit.Statuses.Stacks(type);
-                if (amount > 0) list.Add(new StatusView { Name = type.ToString(), Amount = amount });
+                if (amount > 0) list.Add(new StatusView { OfficialId = StatusView.OfficialIdOf(type), Name = type.ToString(), Amount = amount });
             }
             return list.ToArray();
         }

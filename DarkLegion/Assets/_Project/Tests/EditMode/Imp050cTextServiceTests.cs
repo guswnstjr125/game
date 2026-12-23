@@ -308,7 +308,7 @@ namespace DarkLegion.Tests.EditMode
         {
             string core = Path.Combine(RepoRoot(), "DarkLegion", "Assets", "_Project", "Scripts", "Core");
             string ui = Path.Combine(core, "UI") + Path.DirectorySeparatorChar;
-            var types = new[] { nameof(UiTextService), nameof(UiNameResolver), nameof(IUiTextSource), nameof(UiMissingTextLog) };
+            var types = new[] { nameof(UiTextService), nameof(UiNameResolver), nameof(IUiTextSource), nameof(UiMissingTextLog), nameof(UiDisplayText) };
             var offenders = Directory.GetFiles(core, "*.cs", SearchOption.AllDirectories)
                 .Where(f => !f.StartsWith(ui, StringComparison.Ordinal))
                 .Where(f => { string source = File.ReadAllText(f); return types.Any(source.Contains); });

@@ -1,5 +1,6 @@
 using System.IO;
 using DarkLegion.UI;
+using TMPro;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UI;
@@ -22,7 +23,7 @@ namespace DarkLegion.Editor
             EnsureFolder("Assets/_Project", "Prefabs");
             EnsureFolder("Assets/_Project/Prefabs", "UI");
 
-            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>("Assets/_Project/Fonts/NotoSansKR/NotoSansKR-Regular SDF.asset");
             BuildActionButtonPrefab(font);
             BuildScreenRootPrefab(font);
             AssetDatabase.SaveAssets();
@@ -30,7 +31,7 @@ namespace DarkLegion.Editor
             Debug.Log("[IMP-050A] Shared UI prefabs built successfully.");
         }
 
-        static void BuildActionButtonPrefab(Font font)
+        static void BuildActionButtonPrefab(TMP_FontAsset font)
         {
             var root = new GameObject("SharedActionButton", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
             try
@@ -42,7 +43,7 @@ namespace DarkLegion.Editor
                 var btn = root.GetComponent<Button>();
                 btn.targetGraphic = img;
 
-                CreateLabel(root.transform, "Label", font, 22, TextAnchor.MiddleCenter);
+                CreateLabel(root.transform, "Label", font, 22);
                 PrefabUtility.SaveAsPrefabAsset(root, SharedActionButtonPath);
             }
             finally
@@ -51,7 +52,7 @@ namespace DarkLegion.Editor
             }
         }
 
-        static void BuildScreenRootPrefab(Font font)
+        static void BuildScreenRootPrefab(TMP_FontAsset font)
         {
             var root = new GameObject("SharedScreenRoot", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(UiSharedScreenChrome));
             try
@@ -64,14 +65,14 @@ namespace DarkLegion.Editor
                 scaler.matchWidthOrHeight = 0.5f;
 
                 var headerBar = CreateBox(root.transform, "Header", new Color(0.08f, 0.08f, 0.10f, 1f), 1900f, 56f, 0f, 500f);
-                var headerLabel = CreateLabel(headerBar, "HeaderLabel", font, 24, TextAnchor.MiddleCenter);
+                var headerLabel = CreateLabel(headerBar, "HeaderLabel", font, 24);
 
                 var bodyBox = CreateBox(root.transform, "Body", new Color(0.10f, 0.11f, 0.14f, 0.92f), 1600f, 680f, 0f, 40f);
-                var bodyLabel = CreateLabel(bodyBox, "BodyLabel", font, 24, TextAnchor.MiddleCenter);
+                var bodyLabel = CreateLabel(bodyBox, "BodyLabel", font, 24);
 
                 var noticeBox = CreateBox(root.transform, "Notice", new Color(0f, 0f, 0f, 0f), 1600f, 60f, 0f, -340f);
                 noticeBox.GetComponent<Image>().raycastTarget = false;
-                var noticeLabel = CreateLabel(noticeBox, "NoticeLabel", font, 20, TextAnchor.MiddleCenter);
+                var noticeLabel = CreateLabel(noticeBox, "NoticeLabel", font, 20);
 
                 var primaryGo = CreateButton(root.transform, "PrimaryButton", font, -160f, -430f, 260f, 64f, out var primaryLabel);
                 var secondaryGo = CreateButton(root.transform, "SecondaryButton", font, 160f, -430f, 260f, 64f, out var secondaryLabel);
@@ -114,31 +115,33 @@ namespace DarkLegion.Editor
             return rt;
         }
 
-        static GameObject CreateButton(Transform parent, string name, Font font, float x, float y, float w, float h, out Text label)
+        static GameObject CreateButton(Transform parent, string name, TMP_FontAsset font, float x, float y, float w, float h, out TMP_Text label)
         {
             var rt = CreateBox(parent, name, new Color(0.22f, 0.24f, 0.30f, 1f), w, h, x, y);
             var btn = rt.gameObject.AddComponent<Button>();
             btn.targetGraphic = rt.GetComponent<Image>();
-            label = CreateLabel(rt, "Label", font, 22, TextAnchor.MiddleCenter);
+            label = CreateLabel(rt, "Label", font, 22);
             return rt.gameObject;
         }
 
-        static Text CreateLabel(Transform parent, string name, Font font, int size, TextAnchor align)
+        static TMP_Text CreateLabel(Transform parent, string name, TMP_FontAsset font, int size)
         {
-            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
+            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
             go.transform.SetParent(parent, false);
             var rt = go.GetComponent<RectTransform>();
             rt.anchorMin = Vector2.zero;
             rt.anchorMax = Vector2.one;
             rt.offsetMin = new Vector2(8f, 6f);
             rt.offsetMax = new Vector2(-8f, -6f);
-            var text = go.GetComponent<Text>();
+            var text = go.GetComponent<TMP_Text>();
             text.font = font;
             text.fontSize = size;
             text.color = Color.white;
-            text.alignment = align;
-            text.horizontalOverflow = HorizontalWrapMode.Wrap;
-            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.alignment = TextAlignmentOptions.Center;
+            text.textWrappingMode = TextWrappingModes.Normal;
+            text.overflowMode = TextOverflowModes.Overflow;
+            text.richText = false;
+            text.parseCtrlCharacters = false;
             text.raycastTarget = false;
             return text;
         }

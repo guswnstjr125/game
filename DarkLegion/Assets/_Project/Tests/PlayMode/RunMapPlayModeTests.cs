@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
+using TMPro;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.EventSystems;
@@ -82,9 +83,9 @@ namespace DarkLegion.Tests.PlayMode
 
         static Button[] Buttons => UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None);
 
-        static string TextOf(Button b) => b.GetComponentInChildren<Text>().text;
+        static string TextOf(Button b) => b.GetComponentInChildren<TMP_Text>().text;
 
-        static string AllText() => string.Join("\n", UnityEngine.Object.FindObjectsByType<Text>(FindObjectsSortMode.None).Select(t => t.text));
+        static string AllText() => string.Join("\n", UnityEngine.Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Select(t => t.text));
 
         IEnumerator Press(Func<Button, bool> match, string what)
         {
@@ -516,7 +517,7 @@ namespace DarkLegion.Tests.PlayMode
             Assert.AreEqual(result.RewardGold, snap.Gold);
             Assert.IsFalse(Buttons.Any(b => TextOf(b).StartsWith("확정")), "확정한 뒤 보상 화면은 닫힙니다");
             Assert.AreEqual(MapNodeState.Visited, snap.Nodes[0].State);
-            StringAssert.Contains("F1-N1\n전투\n완료", Buttons.First(b => TextOf(b).StartsWith("F1-N1")).GetComponentInChildren<Text>().text);
+            StringAssert.Contains("F1-N1\n전투\n완료", Buttons.First(b => TextOf(b).StartsWith("F1-N1")).GetComponentInChildren<TMP_Text>().text);
             StringAssert.Contains("F1-N2 전투: 노드를 눌러", AllText());
         }
 

@@ -3,6 +3,7 @@ using System.Collections;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
+using TMPro;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -60,7 +61,7 @@ namespace DarkLegion.Tests.PlayMode
 
         static Button[] Buttons => UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None);
 
-        static string TextOf(Button b) => b.GetComponentInChildren<Text>().text;
+        static string TextOf(Button b) => b.GetComponentInChildren<TMP_Text>().text;
 
         static Button Named(string name) => Buttons.FirstOrDefault(b => b.name == name);
 
@@ -74,7 +75,7 @@ namespace DarkLegion.Tests.PlayMode
         {
             var go = GameObject.Find(objectName);
             Assert.NotNull(go, objectName);
-            return string.Join("\n", go.GetComponentsInChildren<Text>().Select(t => t.text));
+            return string.Join("\n", go.GetComponentsInChildren<TMP_Text>().Select(t => t.text));
         }
 
         IEnumerator Press(Func<Button, bool> match, string what)

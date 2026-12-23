@@ -3,6 +3,7 @@ using System.Collections;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
+using TMPro;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -79,7 +80,7 @@ namespace DarkLegion.Tests.PlayMode
 
         IEnumerator ClickButton(string label)
         {
-            var button = UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None).FirstOrDefault(b => b.GetComponentInChildren<Text>().text == label);
+            var button = UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None).FirstOrDefault(b => b.GetComponentInChildren<TMP_Text>().text == label);
             Assert.NotNull(button, label + " 버튼이 없습니다");
             button.onClick.Invoke();
             yield return null;
@@ -88,13 +89,13 @@ namespace DarkLegion.Tests.PlayMode
         [UnityTest]
         public IEnumerator Start_ShowsFirstBattleFromCore()
         {
-            Assert.NotNull(Session, Field<Text>("_top").text);
+            Assert.NotNull(Session, Field<TMP_Text>("_top").text);
             var s = Snap;
             Assert.AreEqual(80, s.Hp);
             Assert.AreEqual(3, s.Crystal);
             Assert.AreEqual(5, s.Hand.Length);
             Assert.AreEqual(1, s.Turn);
-            StringAssert.Contains("턴 1    덱", Field<Text>("_top").text);
+            StringAssert.Contains("턴 1    덱", Field<TMP_Text>("_top").text);
             Assert.AreEqual(1, s.TutorialStep);
             Assert.AreEqual(5, Field<RectTransform>("_handRow").childCount);
             Assert.AreEqual(2, s.Enemies.Count(e => e.Occupied));
