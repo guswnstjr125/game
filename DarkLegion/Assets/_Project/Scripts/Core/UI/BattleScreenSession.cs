@@ -525,7 +525,7 @@ namespace DarkLegion.Core
                 if (Context.OfficialCombat != null) snap.Boss.BossInfo = Context.OfficialCombat.BossInfoOf(Context, boss);
             }
             if (!snap.BossBattle) snap.QueuedEnemyCount = Context.EnemyReserveQueueCount;
-            snap.IncomingDamage = snap.Enemies.Append(snap.Boss).Sum(e => e?.IntentInfo?.PlayerDamage ?? 0);
+            snap.IncomingDamage = Context.PreviewIncomingDamage();
             snap.AttacksLeft = Context.Allies.Where(Context.CanStillAttack).Sum(a => a.RemainingAttacks);
             snap.PlayableCards = snap.Hand.Count(c => c.Playable);
             snap.AutoAttackBlock = NextAutoAttack(null).Stop;
