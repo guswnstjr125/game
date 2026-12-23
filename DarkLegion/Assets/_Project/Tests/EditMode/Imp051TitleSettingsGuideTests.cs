@@ -38,6 +38,39 @@ namespace DarkLegion.Tests.EditMode
         SettingsEditor Editor() => new SettingsEditor(new AppSettingsStore(_dir), _display);
         AppSettings Saved() => new AppSettingsStore(_dir).Current;
 
+        // ===== 시작 유물 (RD-12 L01, RD-17 §2, RD-20 §4.2) =====
+
+        static string CatalogDirectory()
+        {
+            var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+            while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "DarkLegion", "OfficialCatalog"))) dir = dir.Parent;
+            Assert.NotNull(dir, "저장소 루트를 찾지 못했습니다");
+            return Path.Combine(dir.FullName, "DarkLegion", "OfficialCatalog");
+        }
+
+        [TestCase("NEC")] [TestCase("ELE")] [TestCase("BEA")] [TestCase("HOL")]
+        public void NewRun_StartsWithOneRandomNormalRelic(string classId)
+        {
+            var official = OfficialProductCatalog.LoadRequired(CatalogDirectory());
+            var meta = MetaSaveDTO.New();
+            meta.UnlockedClasses.AddRange(new[] { "ELE", "BEA", "HOL" });
+            var profile = RunStartProfile.FromMeta(meta);
+            var seen = new HashSet<string>();
+            for (long seed = 1; seed <= 60; seed++)
+            {
+                var run = official.TryStartOfficialRun("R" + seed, seed, classId, profile).Run;
+                var record = run.OwnedRelicRecords.Single();
+                Assert.AreEqual(RelicAcquireChannel.RunStart, record.Source);
+                Assert.IsTrue(official.Relics.TryGet(record.RelicId, out var def));
+                Assert.AreEqual(RelicCategory.Normal, def.Category);
+                CollectionAssert.AreEqual(new[] { record.RelicId }, run.Relics);
+                seen.Add(record.RelicId);
+                var again = official.TryStartOfficialRun("R" + seed, seed, classId, profile).Run;
+                Assert.AreEqual(record.RelicId, again.Relics.Single(), "같은 시드는 같은 유물");
+            }
+            Assert.AreEqual(8, seen.Count, "일반 유물 8종이 모두 후보다");
+        }
+
         // ===== 설정 =====
 
         [Test]
