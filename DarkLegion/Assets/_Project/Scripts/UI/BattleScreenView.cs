@@ -53,6 +53,67 @@ namespace DarkLegion.UI
         internal Action OnBattleFinished;
         internal Action OpenPause;
         internal Func<bool> InputBlocked;
+        /// <summary>맵 화면이 전투 위에 띄운 상태(오류 창 등). 없으면 null.</summary>
+        internal Func<UiInputState?> OverlayState;
+        /// <summary>일시정지 메뉴가 맨 앞에 있어 전투 조회를 받을 수 있는지 (RD-20 §2).</summary>
+        internal Func<bool> PauseInspect;
+
+        // 전투 세션과의 연결·해제는 IMP-050A 바인딩이 맡는다.
+        readonly UiBindingScope<BattleScreenSnapshot> _binding = new UiBindingScope<BattleScreenSnapshot>();
+        UiInputGate _gate;
+        UiInputOwner _owner;
+        UiInputState _selectionState;
+        bool _picking;
+        string _topText = "";
+        Button _stopAutoAttack;
+        GameObject _inspectGo;
+        Text _inspectText;
+
+        /// <summary>이 화면이 입력 소유권을 받는다. 맵 화면은 Start 전에 부르고, 단독 실행이면 스스로 만든다 (IMP-050B).</summary>
+        internal void TakeInput(UiInputGate gate)
+        {
+            _gate = gate;
+            _owner = gate.Take("BattleScreen", RestingState);
+        }
+
+        /// <summary>전투를 떠난다. 세션을 닫아 늦게 도착한 명령을 모두 거부한다 (RD-02 §8).</summary>
+        internal void CloseSession() => (_session ?? _attached)?.Close();
+
+        /// <summary>RD-20 §12.1의 상태. 전투 정착 상태 위에 이 화면의 카드·대상 선택만 덧씌운다.</summary>
+        UiInputState RestingState()
+        {
+            var overlay = OverlayState?.Invoke();
+            if (overlay.HasValue) return overlay.Value;
+            if (_session == null) return UiInputState.Transitioning;
+            var state = _session.InputState;
+            if (state != UiInputState.Ready) return state;
+            if (_picking) return UiInputState.TargetSelecting;
+            // 안내 전투가 이동·공격을 막는 동안 아군 클릭은 대상을 고르는 행동 제안이 아니다.
+            if (_selectedAlly != null && _session.TutorialBlocking) return UiInputState.Ready;
+            return HasSelection ? _selectionState : UiInputState.Ready;
+        }
+
+        bool HasSelection => _selectedCard >= 0 || _selectedAlly != null;
+
+        bool Can(UiInputRequest request) => _gate.Check(_owner, request) == UiInputResult.Accepted;
+
+        /// <summary>전투 명령을 보내는 유일한 길. 예외는 기록하고 잠금을 유지한다. 복구는 다음 <see cref="Refresh"/>가 맡는다.</summary>
+        UiInputResult Submit(UiInputRequest request, Func<bool> command, bool conditionMet = false)
+        {
+            if (!_binding.IsBoundToOpenSession) return UiInputResult.OwnershipExpired;
+            try
+            {
+                return _gate.Submit(_owner, request, UiInputState.Resolving, command, conditionMet);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex, this);
+                return UiInputResult.Invalid;
+            }
+        }
+
+        /// <summary>규칙 판정까지 가지 못하고 버려진 입력. 화면의 선택도 그대로 둔다.</summary>
+        static bool Dropped(UiInputResult result) => result != UiInputResult.Accepted && result != UiInputResult.Invalid;
 
         /// <summary>전투 화면 입력을 받지 않는 상태: 세션 없음 또는 맵 화면의 차단(일시정지·설정·오류 등). 클릭·버튼·키·드래그가 같은 판정을 쓴다 (FIX-QA-01).</summary>
         bool Blocked() => _session == null || InputBlocked?.Invoke() == true;
@@ -71,6 +132,7 @@ namespace DarkLegion.UI
                 _session.Pause();
                 return;
             }
+            CloseInspect();
             _session.Resume();
             Refresh();
         }
@@ -89,15 +151,20 @@ namespace DarkLegion.UI
         void OnEnable()
         {
             if (_canvasGo != null) _canvasGo.SetActive(true);
+            Refresh();
         }
 
         void OnDisable()
         {
+            CloseInspect();
+            _binding.Unbind();
             if (_canvasGo != null) _canvasGo.SetActive(false);
         }
 
         void OnDestroy()
         {
+            _binding.Unbind();
+            if (_inspectGo != null) Destroy(_inspectGo);
             if (_canvasGo != null) Destroy(_canvasGo);
             if (_eventsGo != null) Destroy(_eventsGo);
         }
@@ -106,6 +173,7 @@ namespace DarkLegion.UI
         {
             _font = LoadFont();
             _white = White();
+            if (_owner == null) TakeInput(new UiInputGate(() => Time.frameCount));
             BuildChrome();
             if (_attached != null)
             {
@@ -131,6 +199,9 @@ namespace DarkLegion.UI
 
         void Update()
         {
+            ShowLockState();
+            if (_session != null && _session.Paused && Keyboard.current?.dKey.wasPressedThisFrame == true
+                && InspectOpen() && Can(UiInputRequest.KeyPiles)) ShowPile("덱", _session.Capture().DrawPile);
             if (Blocked()) return;
             var before = _session.TutorialStep;
             if (before == 4 || before == 5) _session.AdvanceTipClock(Time.unscaledDeltaTime);
@@ -146,10 +217,16 @@ namespace DarkLegion.UI
 
         void ReadKeys(Keyboard keys)
         {
+            if (_gate.AutoAttackRunning && (keys.aKey.wasPressedThisFrame || keys.escapeKey.wasPressedThisFrame))
+            {
+                _gate.RequestAutoAttackStop(_owner);
+                return;
+            }
             if (keys.escapeKey.wasPressedThisFrame)
             {
+                if (CloseInspect() || !Can(UiInputRequest.KeyEscape)) return;
                 if (_modal) CloseModal();
-                else if (_selectedCard >= 0 || _selectedAlly != null) ClearSelection();
+                else if (HasSelection) ClearSelection();
                 else if (_session.Context.Outcome == BattleOutcome.None)
                 {
                     OpenPause?.Invoke();
@@ -158,16 +235,16 @@ namespace DarkLegion.UI
                 Refresh();
                 return;
             }
-            if (_modal || _session.Context.Outcome != BattleOutcome.None) return;
-            if (keys.spaceKey.wasPressedThisFrame && _session.Allows(BattleScreenInput.EndTurn))
+            if (_session.Context.Outcome != BattleOutcome.None) return;
+            // 구 S(희생)·F(융합) 단축키는 없다 (RD-20 §7.1). 조회는 선택 창이 떠 있어도 된다.
+            if (keys.dKey.wasPressedThisFrame && Can(UiInputRequest.KeyPiles)) ShowPile("덱", _session.Capture().DrawPile);
+            if (_modal) return;
+            if (keys.spaceKey.wasPressedThisFrame && Can(UiInputRequest.KeyEndTurn) && _session.Allows(BattleScreenInput.EndTurn))
             {
-                _session.TryEndTurn();
-                Refresh();
+                EndTurn();
                 return;
             }
-            if (keys.sKey.wasPressedThisFrame) OpenSacrifice();
-            if (keys.fKey.wasPressedThisFrame) OpenFusion();
-            if (keys.dKey.wasPressedThisFrame) ShowPile("덱", _session.Capture().DrawPile);
+            if (!Can(UiInputRequest.KeyDigit)) return;
             var digits = new[]
             {
                 Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5,
@@ -177,21 +254,41 @@ namespace DarkLegion.UI
             var hand = snapshot.Hand;
             for (int i = 0; i < digits.Length && i < hand.Length; i++)
             {
-                if (keys[digits[i]].wasPressedThisFrame) ClickCard(hand[i], snapshot.ChoiceRequestId);
+                if (!keys[digits[i]].wasPressedThisFrame) continue;
+                ClickCard(hand[i], snapshot.ChoiceRequestId);
+                return;
             }
+        }
+
+        void EndTurn()
+        {
+            if (_modal || Dropped(Submit(UiInputRequest.Progress, () => _session.TryEndTurn()))) return;
+            Refresh();
+        }
+
+        /// <summary>우클릭 취소. 빈 곳을 누르면 고른 카드·아군을 내려놓는다 (RD-20 §12.1).</summary>
+        void CancelSelection()
+        {
+            if (!HasSelection || !Can(UiInputRequest.CancelSelection)) return;
+            ClearSelection();
+            Refresh();
         }
 
         public void DropOn(SlotPosition position, bool allySlot, int cardInstance, string unitId)
         {
             if (Blocked() || _modal || _session.Context.Outcome != BattleOutcome.None) return;
+            // 드래그도 선택 → 확정과 같은 길이다 (RD-20 §7.1). 고른 것을 끌면 그 확정이고, 다른 것을 끌면 새 진행 입력이라 선택 중에는 막힌다.
+            bool picked = cardInstance >= 0 ? cardInstance == _selectedCard : !string.IsNullOrEmpty(unitId) && unitId == _selectedAlly;
+            var request = picked ? UiInputRequest.ConfirmSelection : UiInputRequest.Progress;
             if (cardInstance >= 0 && allySlot)
             {
                 var card = _session.Capture().Hand.FirstOrDefault(c => c.InstanceId == cardInstance);
-                if (card != null && card.Type == CardType.Monster) _session.TrySummon(cardInstance, position);
+                if (card != null && card.Type == CardType.Monster
+                    && Dropped(Submit(request, () => _session.TrySummon(cardInstance, position)))) return;
             }
             else if (!string.IsNullOrEmpty(unitId) && allySlot)
             {
-                _session.TryMove(unitId, position);
+                if (Dropped(Submit(request, () => _session.TryMove(unitId, position)))) return;
             }
             ClearSelection();
             Refresh();
@@ -202,14 +299,14 @@ namespace DarkLegion.UI
             var snap = _session.Capture();
             if (requestId.HasValue)
             {
-                if (snap.Choice == BattleChoiceMode.Discard && Nullable.Equals(requestId, snap.ChoiceRequestId) && card.Selectable)
-                    _session.TryDiscard(card.InstanceId, requestId);
+                if (snap.Choice == BattleChoiceMode.Discard && Nullable.Equals(requestId, snap.ChoiceRequestId) && card.Selectable
+                    && Dropped(Submit(UiInputRequest.SubmitChoice, () => _session.TryDiscard(card.InstanceId, requestId)))) return;
                 Refresh();
                 return;
             }
             if (snap.Choice == BattleChoiceMode.Discard)
             {
-                if (card.Selectable) _session.TryDiscard(card.InstanceId, requestId);
+                if (card.Selectable && Dropped(Submit(UiInputRequest.SubmitChoice, () => _session.TryDiscard(card.InstanceId, requestId)))) return;
                 Refresh();
                 return;
             }
@@ -219,6 +316,9 @@ namespace DarkLegion.UI
                 ShowDetail(CardDetail(card));
                 return;
             }
+            // 바로 쓰는 카드는 진행 입력, 나머지는 고르기다.
+            bool immediate = card.CardId != "HOL_SKL_004" && card.Pick == CardPick.None && card.Type != CardType.Monster && !card.NeedsTarget;
+            if (!Can(immediate ? UiInputRequest.Progress : UiInputRequest.Select)) return;
             if (card.CardId == "HOL_SKL_004")
             {
                 OpenRevivePicker(card.InstanceId);
@@ -233,10 +333,11 @@ namespace DarkLegion.UI
             {
                 _selectedCard = card.InstanceId;
                 _selectedAlly = null;
+                _selectionState = card.Type == CardType.Monster ? UiInputState.CardSelected : UiInputState.TargetSelecting;
                 Refresh();
                 return;
             }
-            _session.TryPlay(card.InstanceId, null);
+            if (Dropped(Submit(UiInputRequest.Progress, () => _session.TryPlay(card.InstanceId, null)))) return;
             ClearSelection();
             Refresh();
         }
@@ -280,9 +381,9 @@ namespace DarkLegion.UI
         {
             public readonly string Name;
             public readonly string Label;
-            public readonly Action Pick;
+            public readonly Func<bool> Pick;
 
-            public PickerItem(string name, string label, Action pick)
+            public PickerItem(string name, string label, Func<bool> pick)
             {
                 Name = name;
                 Label = label;
@@ -298,6 +399,7 @@ namespace DarkLegion.UI
         {
             ClearReviveTargets();
             ShowModal("", CloseModal, "취소");
+            _picking = true;
             _modalRoot.Find("Confirm").gameObject.SetActive(false);
             var heading = Box(_modalRoot, Color.clear, 620, 40);
             heading.GetComponent<Image>().raycastTarget = false;
@@ -330,7 +432,7 @@ namespace DarkLegion.UI
                 {
                     // 같은 창에서 두 번 누르거나 닫힌 뒤 늦게 도착한 클릭은 무시한다
                     if (!_modal || _reviveScroll != owner) return;
-                    item.Pick();
+                    if (Dropped(Submit(UiInputRequest.ConfirmSelection, item.Pick))) return;
                     CloseModal();
                     ClearSelection();
                     Refresh();
@@ -355,15 +457,15 @@ namespace DarkLegion.UI
             var snap = _session.Capture();
             if (requestId.HasValue)
             {
-                if (snap.Choice == BattleChoiceMode.Replace && Nullable.Equals(requestId, snap.ChoiceRequestId) && slot.Selectable)
-                    _session.TryReplace(slot.UnitId, requestId);
+                if (snap.Choice == BattleChoiceMode.Replace && Nullable.Equals(requestId, snap.ChoiceRequestId) && slot.Selectable
+                    && Dropped(Submit(UiInputRequest.SubmitChoice, () => _session.TryReplace(slot.UnitId, requestId)))) return;
                 Refresh();
                 return;
             }
             if (snap.Choice == BattleChoiceMode.Replace)
             {
                 // 교체 대기에서는 고를 수 있는 Front 아군만 받는다 (`09` §3)
-                if (slot.Selectable) _session.TryReplace(slot.UnitId, requestId);
+                if (slot.Selectable && Dropped(Submit(UiInputRequest.SubmitChoice, () => _session.TryReplace(slot.UnitId, requestId)))) return;
                 Refresh();
                 return;
             }
@@ -371,22 +473,26 @@ namespace DarkLegion.UI
             if (_selectedCard >= 0)
             {
                 var card = snap.Hand.FirstOrDefault(c => c.InstanceId == _selectedCard);
+                Func<bool> command = null;
                 if (card != null && card.Type == CardType.Monster && !slot.Occupied)
-                    _session.TrySummon(_selectedCard, slot.Position);
+                    command = () => _session.TrySummon(_selectedCard, slot.Position);
                 else if (card != null && card.NeedsTarget && slot.Occupied)
-                    _session.TryPlay(_selectedCard, slot.UnitId);
+                    command = () => _session.TryPlay(_selectedCard, slot.UnitId);
+                if (command != null && Dropped(Submit(UiInputRequest.ConfirmSelection, command))) return;
                 ClearSelection();
                 Refresh();
                 return;
             }
             if (_selectedAlly != null && !slot.Occupied)
             {
-                _session.TryMove(_selectedAlly, slot.Position);
+                if (Dropped(Submit(UiInputRequest.ConfirmSelection, () => _session.TryMove(_selectedAlly, slot.Position)))) return;
                 ClearSelection();
                 Refresh();
                 return;
             }
+            if (!Can(UiInputRequest.Select)) return;
             _selectedAlly = slot.Occupied ? slot.UnitId : null;
+            _selectionState = UiInputState.TargetSelecting;
             Refresh();
         }
 
@@ -398,12 +504,19 @@ namespace DarkLegion.UI
             if (_selectedCard >= 0)
             {
                 var card = snap.Hand.FirstOrDefault(c => c.InstanceId == _selectedCard);
-                if (card != null && card.NeedsTarget) _session.TryPlay(_selectedCard, slot.UnitId);
+                if (card != null && card.NeedsTarget
+                    && Dropped(Submit(UiInputRequest.ConfirmSelection, () => _session.TryPlay(_selectedCard, slot.UnitId)))) return;
                 ClearSelection();
                 Refresh();
                 return;
             }
-            if (_selectedAlly != null) _session.TrySetAttackTarget(_selectedAlly, slot.UnitId);
+            if (_selectedAlly != null)
+            {
+                var result = Submit(UiInputRequest.ConfirmSelection, () => _session.TrySetAttackTarget(_selectedAlly, slot.UnitId));
+                if (Dropped(result)) return;
+                // 확정하면 대상 선택이 끝난다. 남겨 두면 턴 종료가 계속 막힌다 (RD-20 §12.1 상태 3).
+                if (result == UiInputResult.Accepted) ClearSelection();
+            }
             Refresh();
         }
 
@@ -414,11 +527,12 @@ namespace DarkLegion.UI
             int gain = _session.SacrificeGain(_selectedAlly);
             if (gain <= 0) return;
             ShowModal("희생\nCrystal +" + gain + "\n확인하면 그 아군을 희생한다.", ConfirmSacrifice, "확인");
+            _picking = true;
         }
 
         void ConfirmSacrifice()
         {
-            _session.TrySacrifice(_selectedAlly);
+            if (Dropped(Submit(UiInputRequest.ConfirmSelection, () => _session.TrySacrifice(_selectedAlly)))) return;
             CloseModal();
             ClearSelection();
             Refresh();
@@ -426,10 +540,11 @@ namespace DarkLegion.UI
 
         void OpenFusion()
         {
-            if (_modal || !_session.Capture().FusionEnabled) return;
+            if (_modal || !Can(UiInputRequest.Progress) || !_session.Capture().FusionEnabled) return;
             _fuseA = -1;
             _fuseB = -1;
             ShowModal("", ConfirmFusion, "융합 확정");
+            _picking = true;
             var text = _modalText.rectTransform;
             text.anchorMin = new Vector2(0f, 0.5f);
             text.anchorMax = Vector2.one;
@@ -503,8 +618,11 @@ namespace DarkLegion.UI
         void ConfirmFusion()
         {
             if (!_modal || !_modalConfirm.interactable) return;
-            if (!_session.TryFuse(_fuseA, _fuseB))
+            var result = Submit(UiInputRequest.ConfirmSelection, () => _session.TryFuse(_fuseA, _fuseB));
+            if (Dropped(result)) return;
+            if (result == UiInputResult.Invalid)
             {
+                if (_gate.Faulted) Refresh();
                 RefreshFusion();
                 return;
             }
@@ -515,6 +633,8 @@ namespace DarkLegion.UI
 
         void PickFusion(int instanceId)
         {
+            // 재료 고르기는 새 선택이 아니라 이 창의 후보 선택이다 (RD-02 §5 사전 선택).
+            if (!Can(UiInputRequest.ConfirmSelection)) return;
             if (_fuseA == instanceId)
             {
                 _fuseA = _fuseB;
@@ -528,10 +648,93 @@ namespace DarkLegion.UI
         void ShowPile(string title, string[] ids)
         {
             string body = ids.Length == 0 ? "(없음)" : string.Join("\n", ids.Select(NameOf).ToArray());
-            ShowModal(title + "\n" + body, CloseModal, "닫기");
+            ShowDetail(title + "\n" + body);
         }
 
-        void ShowDetail(string body) => ShowModal(body, CloseModal, "닫기");
+        /// <summary>조회 창. 게임 상태도 선택도 바꾸지 않는다. 일시정지 메뉴나 선택 창이 떠 있으면 그 위의 별도 창을 써서 아래 창을 건드리지 않는다.</summary>
+        void ShowDetail(string body)
+        {
+            if (_session.Paused || _picking) ShowInspect(body);
+            else ShowModal(body, CloseModal, "닫기");
+        }
+
+        /// <summary>조회 입력을 받는지. 일시정지 중에는 메뉴가 맨 앞에 있을 때만 연다 (RD-20 §2, D-RDY-02).</summary>
+        bool InspectOpen() => _session != null && Can(UiInputRequest.Inspect)
+            && (!Blocked() || (_session.Paused && PauseInspect?.Invoke() == true));
+
+        Action Inspecting(Action action) => () => { if (InspectOpen()) action(); };
+
+        /// <summary>
+        /// 일시정지 차단막이 받은 클릭에서 조회만 골라 넘긴다: 더미 버튼(왼쪽)과 카드·유닛 상세(오른쪽).
+        /// 나머지는 차단막이 그대로 삼키므로 상태를 바꾸는 입력은 닿지 않는다.
+        /// </summary>
+        internal void InspectUnder(PointerEventData eventData, Transform shield)
+        {
+            if (!InspectOpen()) return;
+            var hits = new List<RaycastResult>();
+            EventSystem.current.RaycastAll(eventData, hits);
+            foreach (var hit in hits)
+            {
+                var target = hit.gameObject.transform;
+                if (target.IsChildOf(shield)) continue;
+                if (!target.IsChildOf(_canvasGo.transform)) return;
+                var pile = target.GetComponentInParent<InspectButton>();
+                if (pile != null)
+                {
+                    if (eventData.button == PointerEventData.InputButton.Left) pile.Open?.Invoke();
+                    return;
+                }
+                var clicker = target.GetComponentInParent<Clicker>();
+                if (clicker != null && eventData.button == PointerEventData.InputButton.Right) clicker.Right?.Invoke();
+                return;
+            }
+        }
+
+        void ShowInspect(string body)
+        {
+            if (_inspectGo == null)
+            {
+                // 일시정지 메뉴(70)·설정(71) 위, 오류 창(100) 아래.
+                _inspectGo = new GameObject("BattleInspectCanvas");
+                var canvas = _inspectGo.AddComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                canvas.sortingOrder = 75;
+                var scaler = _inspectGo.AddComponent<CanvasScaler>();
+                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.referenceResolution = new Vector2(1920f, 1080f);
+                _inspectGo.AddComponent<GraphicRaycaster>();
+                var backdrop = Stretch(_inspectGo.transform);
+                backdrop.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.5f);
+                var panel = Box(backdrop, new Color(0.1f, 0.1f, 0.13f, 1f), 900, 640);
+                Place(panel, 0f, 0f);
+                _inspectText = Label(panel, "", 22);
+                var close = ActionButton(panel, "닫기", new Vector2(0f, -260f), () => { });
+                close.name = "CloseInspect";
+                close.onClick.RemoveAllListeners();
+                close.onClick.AddListener(() => CloseInspect());
+            }
+            _inspectText.text = body;
+            _inspectGo.SetActive(true);
+        }
+
+        /// <summary>열려 있던 별도 조회 창을 닫았으면 true.</summary>
+        internal bool CloseInspect()
+        {
+            if (_inspectGo == null || !_inspectGo.activeSelf) return false;
+            _inspectGo.SetActive(false);
+            return true;
+        }
+
+        /// <summary>잠긴 동안 상단 바에 잠금 상태를 글자로 보인다 (DC-UI-BTL-17).</summary>
+        void ShowLockState()
+        {
+            if (_session == null) return;
+            string label = UiInputMatrix.LockLabel(_gate.State);
+            string text = label.Length == 0 ? _topText : _topText + "    [" + label + "]";
+            if (_top.text != text) _top.text = text;
+            if (_stopAutoAttack.gameObject.activeSelf != _gate.AutoAttackRunning)
+                _stopAutoAttack.gameObject.SetActive(_gate.AutoAttackRunning);
+        }
 
         string CardDetail(HandCardView card)
         {
@@ -542,12 +745,39 @@ namespace DarkLegion.UI
             return DisplayCard(card.CardId) + up + "\n비용 " + card.Cost + (string.IsNullOrEmpty(text) ? "" : "\n" + text);
         }
 
+        /// <summary>
+        /// 최신 정착 스냅숏으로 화면을 맞춘다. 그리다 실패하면 입력을 잠그고, 다시 맞추는 데 성공했을 때만 연다 (RD-02 §7).
+        /// Core 판정은 다시 실행하지 않는다. 세션 자체가 정착을 확인하지 못했으면 잠금을 풀지 않는다.
+        /// </summary>
         void Refresh()
         {
-            if (_session == null) return;
-            var snap = _session.Capture();
+            if (_session == null || _session.IsClosed) return;
+            try
+            {
+                Sync();
+                if (!_gate.Faulted || _session.Faulted) return;
+                _gate.Recover(_owner, null);
+                Sync();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex, this);
+                _gate.Fault(_owner);
+            }
+        }
+
+        /// <summary>세션이 바뀌었으면 이전 연결을 끊고 새로 잇는다. 같은 세션이면 정착 스냅숏으로 다시 맞춘다.</summary>
+        void Sync()
+        {
+            if (_binding.BoundSessionId != _session.ReadModel.SessionId) _binding.Bind(_session.ReadModel, Render);
+            else _binding.ReconcileWithCore();
+        }
+
+        void Render(BattleScreenSnapshot snap)
+        {
+            bool open = UiInputMatrix.Decide(_gate.State, UiInputRequest.Progress) == UiInputResult.Accepted;
             _shownTip = snap.TutorialStep;
-            _top.text = "층 " + snap.Floor + " · 노드 " + snap.Node
+            _topText = "층 " + snap.Floor + " · 노드 " + snap.Node
                 + "    턴 " + snap.Turn
                 + "    덱 " + snap.DrawCount + "  버림 " + snap.DiscardCount + "  소멸 " + snap.ExhaustCount;
             string shield = snap.PlayerShield > 0 ? "  Shield " + snap.PlayerShield : "";
@@ -563,9 +793,10 @@ namespace DarkLegion.UI
                 ? snap.ChoicePrompt + "\n턴 종료 불가: " + snap.EndTurnBlockedReason
                 : snap.TutorialMessage ?? "";
             _tutorial.color = snap.Choice != BattleChoiceMode.None ? new Color(1f, 0.85f, 0.35f, 1f) : Color.white;
-            _endTurn.interactable = snap.EndTurnEnabled;
+            ShowLockState();
+            _endTurn.interactable = snap.EndTurnEnabled && open;
             _sacrifice.interactable = snap.SacrificeEnabled && !string.IsNullOrEmpty(_selectedAlly);
-            _fusion.interactable = snap.FusionEnabled;
+            _fusion.interactable = snap.FusionEnabled && open;
             Tint(_sacrifice, snap.HighlightSacrifice);
             Rebuild(_allyRow, snap.Allies, true, snap);
             Rebuild(_enemyRow, snap.Enemies, false, snap);
@@ -631,7 +862,7 @@ namespace DarkLegion.UI
                 var click = box.gameObject.AddComponent<Clicker>();
                 var captured = slot;
                 click.Left = Guarded(() => { if (allies) ClickAlly(captured, snap.ChoiceRequestId); else ClickEnemy(captured); });
-                click.Right = Guarded(() => { if (captured.Occupied) ShowDetail(UnitDetail(captured)); });
+                click.Right = Inspecting(() => { if (captured.Occupied) ShowDetail(UnitDetail(captured)); });
                 var drag = box.gameObject.AddComponent<DragSource>();
                 drag.Owner = this;
                 drag.UnitId = slot.Occupied && allies ? slot.UnitId : null;
@@ -650,7 +881,7 @@ namespace DarkLegion.UI
                     string unitId = slot.UnitId;
                     cmdClick.Left = Guarded(() =>
                     {
-                        _session.ToggleCommand(unitId);
+                        if (_modal || Dropped(Submit(UiInputRequest.Progress, () => _session.ToggleCommand(unitId)))) return;
                         Refresh();
                     });
                 }
@@ -673,7 +904,7 @@ namespace DarkLegion.UI
                 var click = box.gameObject.AddComponent<Clicker>();
                 var captured = card;
                 click.Left = Guarded(() => ClickCard(captured, snap.ChoiceRequestId));
-                click.Right = Guarded(() => ShowDetail(CardDetail(captured)));
+                click.Right = Inspecting(() => ShowDetail(CardDetail(captured)));
                 var drag = box.gameObject.AddComponent<DragSource>();
                 drag.Owner = this;
                 drag.CardInstance = card.InstanceId;
@@ -722,6 +953,7 @@ namespace DarkLegion.UI
         void ShowModal(string body, Action confirm, string confirmLabel)
         {
             _modal = true;
+            _picking = false;
             ClearPicks();
             _modalBackdrop.gameObject.SetActive(true);
             _modalText.rectTransform.anchorMin = Vector2.zero;
@@ -740,6 +972,7 @@ namespace DarkLegion.UI
         {
             ClearReviveTargets();
             _modal = false;
+            _picking = false;
             if (_modalBackdrop != null) _modalBackdrop.gameObject.SetActive(false);
         }
 
@@ -762,6 +995,11 @@ namespace DarkLegion.UI
             }
 
             var root = Stretch(canvasGo.transform);
+            // 맨 뒤의 투명한 바탕. 빈 곳의 우클릭 취소만 받는다.
+            var ground = Stretch(root);
+            ground.name = "CancelArea";
+            ground.gameObject.AddComponent<Image>().color = Color.clear;
+            ground.gameObject.AddComponent<Clicker>().Right = Guarded(CancelSelection);
             _top = Label(Box(root, new Color(0.08f, 0.08f, 0.1f, 1f), 1900, 48), "", 22);
             Place(_top.rectTransform.parent as RectTransform, 0f, 500f);
             _allyRow = Row(root, -40f);
@@ -781,9 +1019,13 @@ namespace DarkLegion.UI
             var bar = Box(root, new Color(0.1f, 0.1f, 0.12f, 1f), 1900, 56);
             Place(bar, 0f, -20f);
             _resources = Label(bar, "", 22);
-            _endTurn = ActionButton(bar, "턴 종료", new Vector2(760f, 0f), () => { _session.TryEndTurn(); Refresh(); });
+            _endTurn = ActionButton(bar, "턴 종료", new Vector2(760f, 0f), EndTurn);
             _sacrifice = ActionButton(bar, "희생", new Vector2(560f, 0f), OpenSacrifice);
             _fusion = ActionButton(bar, "융합", new Vector2(640f, 0f), OpenFusion);
+            _stopAutoAttack = ActionButton(bar, "자동 공격 중지", new Vector2(410f, 0f), () => _gate.RequestAutoAttackStop(_owner));
+            _stopAutoAttack.GetComponent<RectTransform>().sizeDelta = new Vector2(160f, 40f);
+            _stopAutoAttack.name = "StopAutoAttack";
+            _stopAutoAttack.gameObject.SetActive(false);
             Tiny(bar, "덱", new Vector2(-760f, 0f), () => ShowPile("덱", _session.Capture().DrawPile));
             Tiny(bar, "버림", new Vector2(-680f, 0f), () => ShowPile("버린 더미", _session.Capture().DiscardPile));
             Tiny(bar, "소멸", new Vector2(-600f, 0f), () => ShowPile("소멸 더미", _session.Capture().ExhaustPile));
@@ -799,7 +1041,10 @@ namespace DarkLegion.UI
             Place(outcomePanel, 0f, 100f);
             _outcome = Label(outcomePanel, "", 42);
             _outcome.rectTransform.offsetMin = new Vector2(6f, 80f);
-            _resultButton = ActionButton(outcomePanel, "결과 보기", new Vector2(0f, -52f), () => { if (_onResult != null) _onResult(); });
+            _resultButton = ActionButton(outcomePanel, "결과 보기", new Vector2(0f, -52f), () =>
+            {
+                if (_onResult != null) Submit(UiInputRequest.LeaveScreen, () => { _onResult(); return true; }, conditionMet: true);
+            });
             outcomeBackdrop.gameObject.SetActive(false);
 
             _modalBackdrop = Box(root, new Color(0f, 0f, 0f, 0.35f), 1900, 1080);
@@ -818,6 +1063,11 @@ namespace DarkLegion.UI
         {
             var button = ActionButton(parent, text, pos, action);
             button.GetComponent<RectTransform>().sizeDelta = new Vector2(70f, 32f);
+            // 더미 조회는 일시정지 중에도 열린다. 전투 버튼과 달리 조회 판정을 쓴다.
+            var open = Inspecting(action);
+            button.onClick.RemoveAllListeners();
+            button.onClick.AddListener(() => open());
+            button.gameObject.AddComponent<InspectButton>().Open = open;
             return button;
         }
 
@@ -982,6 +1232,20 @@ namespace DarkLegion.UI
             if (eventData.button == PointerEventData.InputButton.Right) { if (Right != null) Right(); }
             else if (Left != null) Left();
         }
+    }
+
+    /// <summary>일시정지 중에도 열리는 조회 버튼 표시 (D-RDY-02).</summary>
+    sealed class InspectButton : MonoBehaviour
+    {
+        public Action Open;
+    }
+
+    /// <summary>전투 일시정지 차단막. 클릭을 모두 받아 삼키고 조회 후보만 전투 화면에 넘긴다.</summary>
+    sealed class PauseShield : MonoBehaviour, IPointerClickHandler
+    {
+        public Action<PointerEventData> Clicked;
+
+        public void OnPointerClick(PointerEventData eventData) => Clicked?.Invoke(eventData);
     }
 
     sealed class SlotDrop : MonoBehaviour

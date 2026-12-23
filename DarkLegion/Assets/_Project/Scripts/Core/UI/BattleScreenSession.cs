@@ -237,6 +237,9 @@ namespace DarkLegion.Core
         bool _busy;
         bool _paused;
         bool _finished;
+        bool _faulted;
+        static int _serial;
+        readonly UiReadModelChannel<BattleScreenSnapshot> _readModel;
 
         public BattleContext Context { get; }
         public RunState Run => _run;
@@ -246,7 +249,11 @@ namespace DarkLegion.Core
             _run = run;
             Context = context;
             _guide = context.IsTutorial ? Guide.Shard : Guide.Off;
+            _readModel = new UiReadModelChannel<BattleScreenSnapshot>("Battle#" + System.Threading.Interlocked.Increment(ref _serial), Capture);
         }
+
+        /// <summary>화면이 바인딩하는 읽기 모델 (IMP-050A 계약). 세션의 열림·닫힘도 여기 하나로 정한다.</summary>
+        public IUiReadModelSource<BattleScreenSnapshot> ReadModel => _readModel;
 
         /// <summary>타이틀이 없을 때 1층 노드 1. 시작 덱·피의 잔·HP 80 (`18` §2, D-32).</summary>
         public static BattleScreenSession StartFirstNecBattle(GameDataLoadResult data, long seed, bool tutorialEnabled)
@@ -344,9 +351,43 @@ namespace DarkLegion.Core
 
         public void Resume() => _paused = false;
 
+        /// <summary>화면이 이 전투를 떠났다. 닫힌 세션은 모든 명령을 거부하고 다시 열리지 않는다 (IMP-050B, RD-02 §8).</summary>
+        public bool IsClosed => _readModel.IsClosed;
+
+        public void Close() => _readModel.CloseSession();
+
+        /// <summary>명령 처리 중 예외가 났다. 정착을 확인할 수 없으므로 이 세션의 잠금을 풀지 않고 판정도 다시 실행하지 않는다 (RD-02 §7).</summary>
+        public bool Faulted => _faulted;
+
+        /// <summary>Core 정착 상태로 본 입력 상태 (RD-20 §12.1). 카드·대상 선택과 연출은 화면이 덧씌운다.</summary>
+        public UiInputState InputState
+        {
+            get
+            {
+                if (IsClosed) return UiInputState.Transitioning;
+                if (_faulted) return UiInputState.Presenting;
+                bool enemy = Context.State == BattleState.EnemyPhase;
+                if (_busy) return enemy ? UiInputState.EnemyActing : UiInputState.Resolving;
+                if (Context.Outcome != BattleOutcome.None || Context.Queue.EmergencyStopped) return UiInputState.Settled;
+                if (enemy) return UiInputState.EnemyActing;
+                switch (Context.State)
+                {
+                    case BattleState.WaitingDiscard:
+                    case BattleState.WaitingReplace:
+                        return UiInputState.ChoicePending;
+                    case BattleState.PlayerPhase:
+                    case BattleState.CommandPhase:
+                        return UiInputState.Ready;
+                    default:
+                        return UiInputState.Resolving;
+                }
+            }
+        }
+
         public bool Allows(BattleScreenInput input)
         {
-            if (_busy) return false;
+            if (IsClosed) return false;
+            if (_busy || _faulted) return input == BattleScreenInput.Inspect;
             if (_paused && input != BattleScreenInput.Inspect) return false;
             SyncEmergencyOutcome();
             if (Context.Outcome != BattleOutcome.None) return input == BattleScreenInput.Inspect;
@@ -556,7 +597,7 @@ namespace DarkLegion.Core
             var ally = LivingAlly(unitId);
             if (ally == null) return false;
             var next = ally.Command == UnitCommand.Attack ? UnitCommand.Defend : UnitCommand.Attack;
-            return Context.SetCommand(ally, next);
+            return Execute(() => Context.SetCommand(ally, next));
         }
 
         public bool TrySetAttackTarget(string allyId, string enemyId)
@@ -565,7 +606,7 @@ namespace DarkLegion.Core
             var ally = LivingAlly(allyId);
             var enemy = FindUnit(enemyId) as RuntimeEnemy;
             if (ally == null || enemy == null) return false;
-            return Context.SetAttackTarget(ally, enemy);
+            return Execute(() => Context.SetAttackTarget(ally, enemy));
         }
 
         public bool TryMove(string unitId, SlotPosition to)
@@ -579,12 +620,13 @@ namespace DarkLegion.Core
         public bool TryEndTurn()
         {
             if (!Allows(BattleScreenInput.EndTurn)) return false;
-            _busy = true;
-            var outcome = Context.EndPlayerTurn();
-            _busy = false;
-            if (outcome == BattleOutcome.None && Context.Outcome == BattleOutcome.None) BeginPlayerTurn();
-            else Settle();
-            return true;
+            return Execute(() =>
+            {
+                var outcome = Context.EndPlayerTurn();
+                if (outcome == BattleOutcome.None && Context.Outcome == BattleOutcome.None) BeginPlayerTurn();
+                else Settle();
+                return true;
+            });
         }
 
         public bool TryDiscard(int instanceId) => TryDiscard(instanceId, Context.ActiveChoice?.Id);
@@ -594,11 +636,12 @@ namespace DarkLegion.Core
             if (!Nullable.Equals(requestId, Context.ActiveChoice?.Id) || !Allows(BattleScreenInput.ChooseDiscard)) return false;
             var card = FindHand(instanceId);
             if (card == null) return false;
-            _busy = true;
-            bool ok = Context.ResolveDiscard(card);
-            _busy = false;
-            if (ok) Settle();
-            return ok;
+            return Execute(() =>
+            {
+                bool ok = Context.ResolveDiscard(card);
+                if (ok) Settle();
+                return ok;
+            });
         }
 
         public bool TryReplace(string unitId) => TryReplace(unitId, Context.ActiveChoice?.Id);
@@ -614,6 +657,7 @@ namespace DarkLegion.Core
         /// <summary>팁을 누른다 (`37` §3). 4 다음은 5, 5 다음은 안내 끝.</summary>
         public bool DismissTip()
         {
+            if (IsClosed) return false;
             if (_guide == Guide.TipIntent)
             {
                 _guide = Guide.TipCommand;
@@ -633,7 +677,7 @@ namespace DarkLegion.Core
         public void AdvanceTipClock(float seconds)
         {
             if (_guide != Guide.TipIntent && _guide != Guide.TipCommand) return;
-            if (seconds <= 0) return;
+            if (seconds <= 0 || IsClosed) return;
             _tipSeconds += seconds;
             if (_tipSeconds >= BattleScreenRules.TipDismissSeconds) DismissTip();
         }
@@ -657,22 +701,36 @@ namespace DarkLegion.Core
 
         bool Commit(Func<bool> act, Action after)
         {
-            _busy = true;
-            bool ok = act();
-            if (ok) Context.Queue.Process();
-            _busy = false;
-            if (!ok) return false;
-            SyncEmergencyOutcome();
-            // FIX-006-02: 비상 중단이 확정되면 튜토리얼·정상 후속 콜백을 실행하지 않는다.
-            // act() 자체는 성공했으므로 true를 유지하되, after로 정상 진행을 이어가지 않는다.
-            if (Context.Outcome == BattleOutcome.EmergencyStopped)
+            return Execute(() =>
             {
+                if (!act()) return false;
+                Context.Queue.Process();
+                SyncEmergencyOutcome();
+                // FIX-006-02: 비상 중단이 확정되면 튜토리얼·정상 후속 콜백을 실행하지 않는다.
+                // act() 자체는 성공했으므로 true를 유지하되, after로 정상 진행을 이어가지 않는다.
+                if (Context.Outcome != BattleOutcome.EmergencyStopped) after?.Invoke();
                 Settle();
                 return true;
+            });
+        }
+
+        /// <summary>명령 하나를 잠그고 실행한다. 후속 처리와 정산까지 끝나야 잠금을 풀고, 예외가 나면 풀지 않는다 (IMP-050B).</summary>
+        bool Execute(Func<bool> command)
+        {
+            _busy = true;
+            try
+            {
+                return command();
             }
-            after?.Invoke();
-            Settle();
-            return true;
+            catch
+            {
+                _faulted = true;
+                throw;
+            }
+            finally
+            {
+                _busy = false;
+            }
         }
 
         void AfterSummon()
