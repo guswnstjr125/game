@@ -36,15 +36,17 @@ namespace DarkLegion.Core
             public string Id;
             public string Name;
             public string Effect;
+            /// <summary>있으면 Name·Effect의 {0}에 클래스 이름을 넣는다.</summary>
+            public string ClassId;
         }
 
         static readonly UnlockText[] UnlockDefinitions =
         {
-            new UnlockText { Id = "NEC", Name = "네크로맨서", Effect = "기본 클래스 · 처음부터 언락" },
-            new UnlockText { Id = "UNL_CLASS_ELE", Name = "정령 클래스", Effect = "정령 클래스로 5층 런을 시작할 수 있다." },
-            new UnlockText { Id = "UNL_CLASS_BEA", Name = "야수 클래스", Effect = "야수 클래스로 5층 런을 시작할 수 있다." },
-            new UnlockText { Id = "UNL_CLASS_HOL", Name = "신성 클래스", Effect = "신성 클래스로 5층 런을 시작할 수 있다." },
-            new UnlockText { Id = "UNL_CLASS_NEU", Name = "무속성 클래스", Effect = "무속성 클래스로 5층 런을 시작할 수 있다." },
+            new UnlockText { Id = "NEC", ClassId = "NEC", Name = "{0}", Effect = "기본 클래스 · 처음부터 언락" },
+            new UnlockText { Id = "UNL_CLASS_ELE", ClassId = "ELE", Name = "{0} 클래스", Effect = "{0} 클래스로 5층 런을 시작할 수 있다." },
+            new UnlockText { Id = "UNL_CLASS_BEA", ClassId = "BEA", Name = "{0} 클래스", Effect = "{0} 클래스로 5층 런을 시작할 수 있다." },
+            new UnlockText { Id = "UNL_CLASS_HOL", ClassId = "HOL", Name = "{0} 클래스", Effect = "{0} 클래스로 5층 런을 시작할 수 있다." },
+            new UnlockText { Id = "UNL_CLASS_NEU", ClassId = "NEU", Name = "{0} 클래스", Effect = "{0} 클래스로 5층 런을 시작할 수 있다." },
             new UnlockText { Id = "UNL_CARD_RARE_T1", Name = "Rare 카드 풀", Effect = "카드 보상에 Rare 카드가 포함된다." },
             new UnlockText { Id = "UNL_CARD_LEG", Name = "Legendary 카드 풀", Effect = "카드 보상에 Legendary 카드가 포함된다." }
         };
@@ -61,13 +63,31 @@ namespace DarkLegion.Core
 
         readonly SaveFileStore _store;
         readonly MetaSaveDTO _memoryMeta;
+        readonly UiDisplayText _display;
 
-        public MetaGrowthScreenSession(SaveFileStore store) => _store = store ?? throw new ArgumentNullException(nameof(store));
-        public MetaGrowthScreenSession(MetaSaveDTO meta) => _memoryMeta = meta ?? MetaSaveDTO.New();
+        /// <param name="display">제품 화면의 이름 조회. 있으면 클래스를 공식 이름으로 보인다.</param>
+        public MetaGrowthScreenSession(SaveFileStore store, UiDisplayText display = null)
+        {
+            _store = store ?? throw new ArgumentNullException(nameof(store));
+            _display = display;
+        }
+
+        public MetaGrowthScreenSession(MetaSaveDTO meta, UiDisplayText display = null)
+        {
+            _memoryMeta = meta ?? MetaSaveDTO.New();
+            _display = display;
+        }
 
         MetaSaveDTO Meta => _store != null ? _store.LoadMeta() : _memoryMeta;
         public int MetaSoul => Meta.MetaSoul;
         public int MetaSigil => Meta.MetaSigil;
+
+        string Fill(string text, string classId)
+        {
+            if (classId == null) return text;
+            string name = ClassSelectScreenSession.NameOf(classId);
+            return string.Format(text, _display == null ? name : _display.ClassName(classId, name));
+        }
 
         public IReadOnlyList<MetaUnlockView> Unlocks()
         {
@@ -78,8 +98,8 @@ namespace DarkLegion.Core
                     return new MetaUnlockView
                     {
                         UnlockId = text.Id,
-                        Name = text.Name,
-                        Effect = text.Effect,
+                        Name = Fill(text.Name, text.ClassId),
+                        Effect = Fill(text.Effect, text.ClassId),
                         ConditionText = "조건 없음",
                         Unlocked = true,
                         PurchaseAvailable = false
@@ -88,8 +108,8 @@ namespace DarkLegion.Core
                 return new MetaUnlockView
                 {
                     UnlockId = text.Id,
-                    Name = text.Name,
-                    Effect = text.Effect,
+                    Name = Fill(text.Name, text.ClassId),
+                    Effect = Fill(text.Effect, text.ClassId),
                     ConditionText = ConditionLabels.TryGetValue(progress.Condition ?? "", out string label)
                         ? label + (progress.TargetProgress > 0 ? " " + progress.Progress + "/" + progress.TargetProgress : "")
                         : progress.Condition,

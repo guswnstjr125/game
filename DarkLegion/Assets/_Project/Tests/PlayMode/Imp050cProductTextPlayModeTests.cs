@@ -132,6 +132,29 @@ namespace DarkLegion.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator ClassSelectAndMetaGrowth_ShowSameOfficialClassNames()
+        {
+            var official = Official(_view).RowsOf(SchemaTableNames.ClassDef)
+                .ToDictionary(r => r.Str("id").Substring("CLASS.".Length), r => r.Str("displayName"));
+            yield return Press(b => b.name == "OpenMetaGrowth", "메타 성장");
+            StringAssert.StartsWith(official["NEC"] + "\n", LabelIn("MetaUnlock_NEC"));
+            foreach (string id in new[] { "ELE", "BEA", "HOL" })
+                StringAssert.StartsWith(official[id] + " 클래스\n" + official[id] + " 클래스로 ", LabelIn("MetaUnlock_UNL_CLASS_" + id));
+            AssertProductLabels("메타 성장");
+            yield return Press(b => b.name == "MetaBack", "메타 성장 닫기");
+            yield return Press(b => b.name == "NewGameFive", "5층 모드");
+            foreach (var pair in official) StringAssert.StartsWith(pair.Value + "\n", LabelIn("Class_" + pair.Key));
+            AssertProductLabels("클래스 선택");
+        }
+
+        static string LabelIn(string name)
+        {
+            var go = GameObject.Find(name);
+            Assert.NotNull(go, name);
+            return go.GetComponentInChildren<TMP_Text>().text;
+        }
+
+        [UnityTest]
         public IEnumerator Battle_ShowsOfficialNames_NotIds()
         {
             yield return EnterBattle();

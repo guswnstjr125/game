@@ -25,12 +25,13 @@ namespace DarkLegion.Core
     /// </summary>
     public sealed class ClassSelectScreenSession
     {
+        // 공식 ClassDef의 displayName과 같은 이름. 제품 화면은 UiDisplayText로 공식 이름을 먼저 읽는다. NEU는 공식 행이 없다.
         static readonly Dictionary<string, string> Names = new Dictionary<string, string>
         {
-            ["NEC"] = "네크로맨서",
-            ["ELE"] = "정령",
+            ["NEC"] = "사령술사",
+            ["ELE"] = "원소술사",
             ["BEA"] = "야수",
-            ["HOL"] = "신성",
+            ["HOL"] = "성자",
             ["NEU"] = "무속성"
         };
 

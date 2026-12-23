@@ -171,6 +171,27 @@ namespace DarkLegion.Editor.Tests
             Assert.IsEmpty(wrong, new string(wrong));
         }
 
+        /// <summary>Player 빌드 출력에 폰트 라이선스 원문이 바이트까지 그대로 들어간다 (EXEC-04 F03).</summary>
+        [Test]
+        public void PlayerOutput_ContainsFontLicenses_Unchanged_AndMissingSourceStopsBuild()
+        {
+            string output = Path.Combine(Path.GetTempPath(), "dl-font-license-" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                DesignDataBuildProcessor.DeployFontLicenses(Application.dataPath, output);
+                Assert.AreEqual(3, Directory.GetFiles(output, "*", SearchOption.AllDirectories).Length);
+                foreach (var (source, destination) in DesignDataBuildProcessor.FontLicenses)
+                    CollectionAssert.AreEqual(File.ReadAllBytes(Path.Combine(Application.dataPath, source)), File.ReadAllBytes(Path.Combine(output, destination)), destination);
+                StringAssert.Contains("SIL OPEN FONT LICENSE", File.ReadAllText(Path.Combine(output, "Licenses/NotoSansKR/LICENSE.txt")));
+                StringAssert.Contains("Adobe", File.ReadAllText(Path.Combine(output, "Licenses/NotoSansKR/COPYRIGHT.txt")));
+                Assert.Throws<UnityEditor.Build.BuildFailedException>(() => DesignDataBuildProcessor.ValidateFontLicenses(output));
+            }
+            finally
+            {
+                if (Directory.Exists(output)) Directory.Delete(output, true);
+            }
+        }
+
         static string ProductCharacters()
         {
             string catalog = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "OfficialCatalog"));

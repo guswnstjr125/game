@@ -68,6 +68,33 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(expected, Display().ClassName(classId, "기존 이름"));
         }
 
+        /// <summary>클래스 선택과 메타 성장은 같은 공식 이름을 쓴다. 공식 이름이 바뀌면 화면도 따라간다 (EXEC-04 F02).</summary>
+        [Test]
+        public void ClassScreens_ShareOfficialClassNames()
+        {
+            var official = OfficialSchema().RowsOf(SchemaTableNames.ClassDef)
+                .ToDictionary(r => r.Str("id").Substring("CLASS.".Length), r => r.Str("displayName"));
+            CollectionAssert.AreEquivalent(new[] { "NEC", "ELE", "BEA", "HOL" }, official.Keys);
+            foreach (var pair in official) Assert.AreEqual(pair.Value, ClassSelectScreenSession.NameOf(pair.Key), pair.Key);
+
+            var growth = new MetaGrowthScreenSession(MetaSaveDTO.New(), Display()).Unlocks().ToDictionary(r => r.UnlockId);
+            Assert.AreEqual(official["NEC"], growth["NEC"].Name);
+            foreach (string id in new[] { "ELE", "BEA", "HOL" })
+            {
+                Assert.AreEqual(official[id] + " 클래스", growth["UNL_CLASS_" + id].Name);
+                Assert.AreEqual(official[id] + " 클래스로 5층 런을 시작할 수 있다.", growth["UNL_CLASS_" + id].Effect);
+            }
+            Assert.AreEqual("무속성 클래스", growth["UNL_CLASS_NEU"].Name, "공식 행이 없는 NEU는 기존 이름");
+
+            var rows = SchemaTableNames.All.ToDictionary(t => t, t => (IReadOnlyList<DataRow>)(t == SchemaTableNames.ClassDef
+                ? new[] { new DataRow(new Dictionary<string, object> { ["id"] = "CLASS.ELE", ["displayName"] = "바뀐 이름" }) } : new DataRow[0]));
+            var changed = (ValidatedSchemaCatalog)Activator.CreateInstance(typeof(ValidatedSchemaCatalog),
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance, null,
+                new object[] { rows, new Dictionary<StaticContentId, string>() }, null);
+            var display = new UiDisplayText(changed, Existing(), _records.Add);
+            Assert.AreEqual("바뀐 이름 클래스", new MetaGrowthScreenSession(MetaSaveDTO.New(), display).Unlocks().Single(r => r.UnlockId == "UNL_CLASS_ELE").Name);
+        }
+
         [Test]
         public void ExistingDescriptions_AreReadThroughTextService()
         {

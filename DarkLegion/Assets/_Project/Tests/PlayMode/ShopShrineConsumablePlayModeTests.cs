@@ -371,8 +371,8 @@ namespace DarkLegion.Tests.PlayMode
             yield return PressNamed("OpenMetaGrowth");
             Assert.IsTrue(Active("MetaGrowthRoot"));
             StringAssert.Contains("타락의 영혼  80", TextIn("MetaGrowthRoot"));
-            StringAssert.Contains("네크로맨서", TextIn("MetaGrowthRoot"));
-            StringAssert.Contains("정령 클래스", TextIn("MetaGrowthRoot"));
+            StringAssert.Contains("사령술사", TextIn("MetaGrowthRoot"));
+            StringAssert.Contains("원소술사 클래스", TextIn("MetaGrowthRoot"));
             StringAssert.Contains("1층 클리어 3회 0/3", TextIn("MetaGrowthRoot"));
             Assert.IsTrue(Named("MetaBuy_UNL_CLASS_ELE").interactable);
             Assert.IsFalse(Named("MetaBuy_UNL_CLASS_BEA").interactable);
@@ -407,7 +407,7 @@ namespace DarkLegion.Tests.PlayMode
             yield return OpenTitle();
             yield return PressNamed("OpenMetaGrowth");
             StringAssert.Contains("타락의 영혼  0", TextIn("MetaGrowthRoot"));
-            StringAssert.Contains("정령 클래스", TextIn("MetaGrowthRoot"));
+            StringAssert.Contains("원소술사 클래스", TextIn("MetaGrowthRoot"));
             Assert.IsNull(Named("MetaBuy_UNL_CLASS_ELE"));
         }
 

@@ -286,7 +286,7 @@ namespace DarkLegion.UI
 
         void RefreshMetaGrowth()
         {
-            var session = new MetaGrowthScreenSession(_store);
+            var session = new MetaGrowthScreenSession(_store, _display);
             _metaBalance.text = "타락의 영혼  " + session.MetaSoul + "      심연 인장  " + session.MetaSigil;
             for (int i = _metaContent.childCount - 1; i >= 0; i--) Destroy(_metaContent.GetChild(i).gameObject);
             if (!_showMetaAchievements)
@@ -1207,7 +1207,7 @@ namespace DarkLegion.UI
             {
                 int index = i;
                 bool picked = _pickCard == i;
-                var b = ChoiceButton(NameOf(_result.CardChoices[i]) + "\n" + _result.CardChoices[i], new Vector2(-340f + i * 340f, -20f), picked);
+                var b = ChoiceButton(NameOf(_result.CardChoices[i]), new Vector2(-340f + i * 340f, -20f), picked);
                 b.onClick.AddListener(() => { SaveChoice(owner, _pickCard == index ? (int?)null : index, _pickRelic); });
             }
             for (int i = 0; i < _result.RelicChoices.Length; i++)

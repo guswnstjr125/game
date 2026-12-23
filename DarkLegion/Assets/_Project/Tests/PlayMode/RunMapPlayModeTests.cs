@@ -87,6 +87,37 @@ namespace DarkLegion.Tests.PlayMode
 
         static string AllText() => string.Join("\n", UnityEngine.Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Select(t => t.text));
 
+        /// <summary>보상 카드 버튼을 후보 순서대로 찾는다. 이름이 같은 카드가 있을 수 있어 글자로 고르지 않는다.</summary>
+        Button[] CardChoiceButtons()
+        {
+            var root = (Transform)_view.GetType().GetField("_choicesRoot", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(_view);
+            return Enumerable.Range(0, Result.CardChoices.Length).Select(i => root.GetChild(i).GetComponent<Button>()).ToArray();
+        }
+
+        /// <summary>후보 버튼은 공식 displayName만 보이고 내부 ID는 보이지 않는다 (RC-UI06·07).</summary>
+        void AssertCardChoicesShowOfficialNamesOnly()
+        {
+            var names = ((OfficialProductCatalog)_view.GetType().GetProperty("OfficialCatalog").GetValue(_view)).Raw.Schema
+                .RowsOf(SchemaTableNames.CardDef).ToDictionary(r => r.Str("id"), r => r.Str("displayName"));
+            var buttons = CardChoiceButtons();
+            string shown = AllText();
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                string id = Result.CardChoices[i];
+                Assert.IsTrue(names.ContainsKey(id), id + "는 공식 카드여야 한다");
+                Assert.AreEqual(names[id], TextOf(buttons[i]), id);
+                StringAssert.DoesNotContain(id, shown);
+            }
+            StringAssert.DoesNotContain("[MISSING", shown);
+        }
+
+        /// <summary>저장된 보상 선택을 내부 ID로 읽는다.</summary>
+        static string SavedPick(SaveFileStore store)
+        {
+            var reward = store.LoadRun().Reward;
+            return reward.SelectedCard < 0 ? null : reward.CardChoices[reward.SelectedCard];
+        }
+
         IEnumerator Press(Func<Button, bool> match, string what)
         {
             var button = Buttons.FirstOrDefault(match);
@@ -379,8 +410,11 @@ namespace DarkLegion.Tests.PlayMode
             var reward = Result;
             int expectedGold = reward.RewardGold;
             string expectedCard = reward.CardChoices[1];
-            yield return Press(b => TextOf(b).Contains(expectedCard), "보상 카드 선택");
+            AssertCardChoicesShowOfficialNamesOnly();
+            var second = CardChoiceButtons()[1];
+            yield return Press(b => b == second, "보상 카드 선택");
             Assert.AreEqual(RunSavePhase.RewardPending, store.LoadRun().Phase);
+            Assert.AreEqual(expectedCard, SavedPick(store), "고른 카드의 내부 ID가 저장됩니다");
 
             UnityEngine.Object.Destroy(_root);
             yield return null;
@@ -388,7 +422,9 @@ namespace DarkLegion.Tests.PlayMode
             yield return OpenTitle();
             yield return Press(b => b.name == "ContinueGame", "보상 이어하기");
             Assert.AreEqual((1, goldBefore), (Map.Run.Node, Map.Run.Gold), "복구 전에는 보상 미지급");
-            Assert.IsTrue(Buttons.Any(b => TextOf(b).Contains(expectedCard)), "선택 후보 복구");
+            CollectionAssert.AreEqual(reward.CardChoices, Result.CardChoices, "선택 후보 복구");
+            AssertCardChoicesShowOfficialNamesOnly();
+            Assert.AreEqual(expectedCard, SavedPick(store), "고른 카드 복구");
             yield return Press(b => TextOf(b).StartsWith("확정: "), "보상 확정");
 
             Assert.AreEqual((2, expectedGold, 11), (Map.Run.Node, Map.Run.Gold, Map.Run.Deck.Count));
@@ -499,12 +535,13 @@ namespace DarkLegion.Tests.PlayMode
             Assert.IsFalse(Buttons.Any(b => TextOf(b) == "타이틀로"), "일반 승리에는 다시 시작이 없습니다");
             var result = Result;
             Assert.AreEqual(3, result.CardChoices.Length);
-            foreach (var id in result.CardChoices)
-                Assert.IsTrue(Buttons.Any(b => TextOf(b).Contains(id)), id + " 카드 후보 버튼");
+            AssertCardChoicesShowOfficialNamesOnly();
             Assert.IsTrue(Buttons.Any(b => TextOf(b) == "카드 건너뛰고 확정"), "고르지 않으면 건너뛰기로 확정");
 
             // 두 번째 후보를 고르면 확정 버튼이 그 카드 이름으로 바뀐다
-            yield return Press(b => TextOf(b).Contains(result.CardChoices[1]), "두 번째 카드 후보");
+            var second = CardChoiceButtons()[1];
+            yield return Press(b => b == second, "두 번째 카드 후보");
+            Assert.AreEqual(result.CardChoices[1], SavedPick(new SaveFileStore(_saveDirectory)), "고른 카드의 내부 ID가 저장됩니다");
             Assert.IsTrue(Buttons.Any(b => TextOf(b).StartsWith("확정: ")));
             Assert.AreEqual(1, Map.Capture().Node, "고르기만 해서는 확정되지 않습니다");
             Assert.AreEqual(0, Map.Capture().Gold);

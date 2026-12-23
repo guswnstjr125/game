@@ -34,12 +34,21 @@ namespace DarkLegion.Editor
             "Reward_BattleTable", "Reward_EliteRelic", "Shop_Prices", "Status_Master",
         };
 
+        /// <summary>Player에 들어가는 폰트의 라이선스 원문 (Assets 기준 경로 → 빌드 출력 기준 경로, IMP-050C). 원문을 그대로 복사한다.</summary>
+        public static readonly (string Source, string Destination)[] FontLicenses =
+        {
+            ("_Project/Fonts/NotoSansKR/LICENSE.txt", "Licenses/NotoSansKR/LICENSE.txt"),
+            ("_Project/Fonts/NotoSansKR/COPYRIGHT.txt", "Licenses/NotoSansKR/COPYRIGHT.txt"),
+            ("TextMesh Pro/Fonts/LiberationSans - OFL.txt", "Licenses/LiberationSans/LiberationSans - OFL.txt"),
+        };
+
         public int callbackOrder => 0;
 
         public void OnPreprocessBuild(BuildReport report)
         {
             if (!IsWindows(report.summary.platform)) return;
             ValidateSource(SourceDirectory());
+            ValidateFontLicenses(Application.dataPath);
             ValidateOfficialCatalogOrThrow(UnityProjectRoot(), ResolveModeOrThrow());
         }
 
@@ -64,6 +73,8 @@ namespace DarkLegion.Editor
                     File.Copy(Path.Combine(source, name), Path.Combine(destination, name), overwrite: true);
                 }
 
+                DeployFontLicenses(Application.dataPath, outputDirectory);
+
                 // IMP-044: 검증된 공식 JSON 16종을 빌드 출력의 OfficialCatalog 폴더에도 함께 배포한다.
                 if (!officialResult.OfficialCatalogAbsent)
                 {
@@ -78,7 +89,26 @@ namespace DarkLegion.Editor
             }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
             {
-                throw new BuildFailedException($"DesignData/OfficialCatalog를 '{outputDirectory}'에 배포하지 못했습니다. {error.Message}");
+                throw new BuildFailedException($"DesignData/OfficialCatalog/Licenses를 '{outputDirectory}'에 배포하지 못했습니다. {error.Message}");
+            }
+        }
+
+        public static void ValidateFontLicenses(string assetsDirectory)
+        {
+            var missing = FontLicenses.Select(file => file.Source)
+                .Where(name => !File.Exists(Path.Combine(assetsDirectory, name))).ToArray();
+            if (missing.Length > 0)
+                throw new BuildFailedException("배포할 폰트 라이선스 원문이 없습니다. 누락: " + string.Join(", ", missing));
+        }
+
+        public static void DeployFontLicenses(string assetsDirectory, string outputDirectory)
+        {
+            ValidateFontLicenses(assetsDirectory);
+            foreach (var (source, destination) in FontLicenses)
+            {
+                string target = Path.Combine(outputDirectory, destination);
+                Directory.CreateDirectory(Path.GetDirectoryName(target));
+                File.Copy(Path.Combine(assetsDirectory, source), target, overwrite: true);
             }
         }
 

@@ -14,7 +14,7 @@ namespace DarkLegion.Tests.EditMode
             var rows = new ClassSelectScreenSession(MetaSaveDTO.New()).Rows();
             CollectionAssert.AreEqual(new[] { "NEC", "ELE", "BEA", "HOL", "NEU" }, rows.Select(r => r.ClassId).ToArray());
             CollectionAssert.AreEqual(new[] { true, false, false, false, false }, rows.Select(r => r.Selectable).ToArray());
-            Assert.AreEqual("네크로맨서", rows[0].Name);
+            Assert.AreEqual("사령술사", rows[0].Name);
             Assert.AreEqual((80, 0, "REL_BLOOD_CHALICE", 10), (rows[0].Hp, rows[0].Gold, rows[0].RelicId, rows[0].DeckCount));
             Assert.AreEqual((80, 40, "REL_CURSED_SKULL"), (rows[4].Hp, rows[4].Gold, rows[4].RelicId));
             Assert.AreEqual(80, rows[3].Hp, "RD-15 U15-1·2");
