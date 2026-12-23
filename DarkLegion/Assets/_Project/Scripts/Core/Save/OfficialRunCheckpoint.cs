@@ -41,7 +41,7 @@ namespace DarkLegion.Core
 
     /// <summary>
     /// 공식 런 체크포인트 파일 (IMP-047, D-01). 레거시 <see cref="SaveFileStore.RunFileName"/>과 분리된 한 슬롯이며,
-    /// <see cref="OfficialRunSave"/> v4 JSON만 읽고 쓴다 (IMP-049A `01` D-103). 이전 공식 런 파일 <see cref="PreviousVersionFileName"/>(v3)은 미지원 저장으로 분류하고 원문을 보존한다 (`01` D-104). 쓰기는 IMP-046 원자적 쓰기(<see cref="SaveFileStore.AtomicWrite"/>)를 그대로 쓴다.
+    /// <see cref="OfficialRunSave"/> v4 JSON만 읽고 쓴다 (IMP-049A `01` D-103). 이전 공식 런 파일 <see cref="PreviousVersionFileName"/>(v3)은 미지원 저장으로 분류하고 원문을 보존한다 (`01` D-104). 쓰기는 IMP-046 원자적 쓰기(<see cref="AtomicSaveFile.TryWrite"/>)를 그대로 쓴다.
     /// 레거시 파일을 읽거나 변환하지 않고, 손상 파일을 지우거나 초기화하지 않는다 (`RD-19` §9·§10).
     /// </summary>
     public sealed class OfficialRunCheckpointStore
@@ -68,7 +68,7 @@ namespace DarkLegion.Core
 
         public bool HasCheckpoint
         {
-            get { lock (SaveFileStore.SaveWriteLock) return _files.Exists(FilePath); }
+            get { lock (AtomicSaveFile.WriteLock) return _files.Exists(FilePath); }
         }
 
         /// <summary>
@@ -77,11 +77,11 @@ namespace DarkLegion.Core
         /// 같은 쓰기 잠금 안에서, 최초 v4 생성이면 이전 v3 파일이 없을 때만 쓰고(PREVIOUS_VERSION_PRESENT, `01` D-104),
         /// 기존 v4 교체면 같은 RunId의 체크포인트만 쓴다(RUN_MISMATCH, `RD-19` §3 단일 런 슬롯) (IMP-049A FIX-01 F02).
         /// </summary>
-        public bool TryReplace(string expectedJson, string json, OfficialProductCatalog official, out SaveFileStore.CheckpointDiagnostic failure)
+        public bool TryReplace(string expectedJson, string json, OfficialProductCatalog official, out CheckpointDiagnostic failure)
         {
             if (json == null) throw new ArgumentNullException(nameof(json));
             if (official == null) throw new ArgumentNullException(nameof(official));
-            lock (SaveFileStore.SaveWriteLock)
+            lock (AtomicSaveFile.WriteLock)
             {
                 string stage = "CompareCheckpoint";
                 try
@@ -90,7 +90,7 @@ namespace DarkLegion.Core
                     string current = exists ? _files.ReadAllText(FilePath) : null;
                     if (!string.Equals(current, expectedJson, StringComparison.Ordinal))
                     {
-                        failure = new SaveFileStore.CheckpointDiagnostic { Code = "CHECKPOINT_MISMATCH", Stage = stage };
+                        failure = new CheckpointDiagnostic { Code = "CHECKPOINT_MISMATCH", Stage = stage };
                         return false;
                     }
                     if (current == null)
@@ -98,22 +98,22 @@ namespace DarkLegion.Core
                         stage = "CheckPreviousVersion";
                         if (_files.Exists(PreviousVersionFilePath))
                         {
-                            failure = new SaveFileStore.CheckpointDiagnostic { Code = "PREVIOUS_VERSION_PRESENT", Stage = stage };
+                            failure = new CheckpointDiagnostic { Code = "PREVIOUS_VERSION_PRESENT", Stage = stage };
                             return false;
                         }
                     }
                     else if (IsOtherRun(current, json, official))
                     {
-                        failure = new SaveFileStore.CheckpointDiagnostic { Code = "RUN_MISMATCH", Stage = "CompareRun" };
+                        failure = new CheckpointDiagnostic { Code = "RUN_MISMATCH", Stage = "CompareRun" };
                         return false;
                     }
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException || ex is ArgumentException)
                 {
-                    failure = new SaveFileStore.CheckpointDiagnostic { Code = "SAVE_READ_FAILED", Stage = stage, ExceptionType = ex.GetType().Name };
+                    failure = new CheckpointDiagnostic { Code = "SAVE_READ_FAILED", Stage = stage, ExceptionType = ex.GetType().Name };
                     return false;
                 }
-                return SaveFileStore.AtomicWrite(_files, _directory, FilePath, () => json, contents => ValidateContents(contents, official), out failure);
+                return AtomicSaveFile.TryWrite(_files, _directory, FilePath, () => json, contents => ValidateContents(contents, official), out failure);
             }
         }
 
@@ -127,7 +127,7 @@ namespace DarkLegion.Core
             dto = null;
             json = null;
             error = null;
-            lock (SaveFileStore.SaveWriteLock)
+            lock (AtomicSaveFile.WriteLock)
             {
                 try
                 {
@@ -151,17 +151,17 @@ namespace DarkLegion.Core
         /// <summary>앱 시작 시 이 경로의 미확정 임시 파일만 정리한다. 확정 파일과 레거시 파일은 건드리지 않는다.</summary>
         public void CleanupTemporaryFiles()
         {
-            lock (SaveFileStore.SaveWriteLock)
+            lock (AtomicSaveFile.WriteLock)
             {
                 foreach (string path in _files.GetFiles(_directory, "*.tmp"))
-                    if (SaveFileStore.IsSaveTemporaryFile(Path.GetFileName(path), FileName))
-                        SaveFileStore.TryDelete(_files, path);
+                    if (AtomicSaveFile.IsTemporaryFile(Path.GetFileName(path), FileName))
+                        AtomicSaveFile.TryDelete(_files, path);
             }
         }
 
         /// <summary>
         /// 실제 디스크의 공식 프로필 v3 파일에 일치하는 영수증(RunId·Outcome·EndNodeId·Performance)이 저장됐는지
-        /// 같은 <see cref="SaveFileStore.SaveWriteLock"/> 안에서 확인한 뒤에만 정산 대기(SettlementPending) 공식 런 파일을 제거한다 (IMP-048 FIX-01).
+        /// 같은 <see cref="AtomicSaveFile.WriteLock"/> 안에서 확인한 뒤에만 정산 대기(SettlementPending) 공식 런 파일을 제거한다 (IMP-048 FIX-01).
         /// 공식 런 저장 v4 스키마를 바꾸지 않으며, 파일이 이미 없으면 멱등 성공이다.
         /// expectedJson 누락·불일치, 프로필 미반영 또는 불일치 시 런 파일을 보존하고 거부한다.
         /// </summary>
@@ -170,15 +170,15 @@ namespace DarkLegion.Core
             RunSettlementTarget verifiedTarget,
             OfficialProfileFileStore profileStore,
             OfficialProductCatalog official,
-            out SaveFileStore.CheckpointDiagnostic failure)
+            out CheckpointDiagnostic failure)
         {
             failure = null;
             if (string.IsNullOrWhiteSpace(expectedJson) || verifiedTarget == null || profileStore == null || official == null)
             {
-                failure = new SaveFileStore.CheckpointDiagnostic { Code = "INVALID_FINALIZE_REQUEST", Stage = "VerifySettledRun" };
+                failure = new CheckpointDiagnostic { Code = "INVALID_FINALIZE_REQUEST", Stage = "VerifySettledRun" };
                 return false;
             }
-            lock (SaveFileStore.SaveWriteLock)
+            lock (AtomicSaveFile.WriteLock)
             {
                 string stage = "VerifyProfileReceipt";
                 try
@@ -188,12 +188,12 @@ namespace DarkLegion.Core
                         || !persistedProfile.TryGetApplied(verifiedTarget.Key, out var persistedApplied)
                         || persistedApplied == null)
                     {
-                        failure = new SaveFileStore.CheckpointDiagnostic { Code = "PROFILE_RECEIPT_NOT_PERSISTED", Stage = stage };
+                        failure = new CheckpointDiagnostic { Code = "PROFILE_RECEIPT_NOT_PERSISTED", Stage = stage };
                         return false;
                     }
                     if (!persistedApplied.Performance.Equals(verifiedTarget.RecordDiff.Performance))
                     {
-                        failure = new SaveFileStore.CheckpointDiagnostic { Code = "PROFILE_RECEIPT_MISMATCH", Stage = stage };
+                        failure = new CheckpointDiagnostic { Code = "PROFILE_RECEIPT_MISMATCH", Stage = stage };
                         return false;
                     }
 
@@ -202,7 +202,7 @@ namespace DarkLegion.Core
                     string current = _files.ReadAllText(FilePath);
                     if (!string.Equals(current, expectedJson, StringComparison.Ordinal))
                     {
-                        failure = new SaveFileStore.CheckpointDiagnostic { Code = "CHECKPOINT_MISMATCH", Stage = stage };
+                        failure = new CheckpointDiagnostic { Code = "CHECKPOINT_MISMATCH", Stage = stage };
                         return false;
                     }
                     if (Classify(current, official, out var dto, out _) != OfficialCheckpointStatus.Ok
@@ -213,7 +213,7 @@ namespace DarkLegion.Core
                         || dto.Settlement.Outcome != verifiedTarget.Key.Outcome
                         || !string.Equals(dto.Settlement.EndNodeId, verifiedTarget.Key.EndNodeId, StringComparison.Ordinal))
                     {
-                        failure = new SaveFileStore.CheckpointDiagnostic { Code = "NOT_SETTLEMENT_PENDING", Stage = stage };
+                        failure = new CheckpointDiagnostic { Code = "NOT_SETTLEMENT_PENDING", Stage = stage };
                         return false;
                     }
                     var settlementPerf = new RunSettlementPerformance(
@@ -223,7 +223,7 @@ namespace DarkLegion.Core
                         dto.Settlement.BossKills.Count);
                     if (!settlementPerf.Equals(verifiedTarget.RecordDiff.Performance))
                     {
-                        failure = new SaveFileStore.CheckpointDiagnostic { Code = "SETTLEMENT_PERFORMANCE_MISMATCH", Stage = stage };
+                        failure = new CheckpointDiagnostic { Code = "SETTLEMENT_PERFORMANCE_MISMATCH", Stage = stage };
                         return false;
                     }
                     stage = "DeleteSettledRun";
@@ -232,7 +232,7 @@ namespace DarkLegion.Core
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException || ex is ArgumentException || ex is FormatException)
                 {
-                    failure = new SaveFileStore.CheckpointDiagnostic { Code = "RUN_FINALIZE_FAILED", Stage = stage, ExceptionType = ex.GetType().Name };
+                    failure = new CheckpointDiagnostic { Code = "RUN_FINALIZE_FAILED", Stage = stage, ExceptionType = ex.GetType().Name };
                     return false;
                 }
             }
@@ -282,7 +282,7 @@ namespace DarkLegion.Core
         }
 
         /// <summary>
-        /// 두 체크포인트가 모두 유효하고 RunId가 다르면 true. 어느 한쪽이 유효하지 않으면 false를 돌려 원자적 쓰기의 기존 검증(<see cref="SaveFileStore.AtomicWrite"/>)이 거부하게 둔다.
+        /// 두 체크포인트가 모두 유효하고 RunId가 다르면 true. 어느 한쪽이 유효하지 않으면 false를 돌려 원자적 쓰기의 기존 검증(<see cref="AtomicSaveFile.TryWrite"/>)이 거부하게 둔다.
         /// </summary>
         private static bool IsOtherRun(string current, string json, OfficialProductCatalog official)
         {
@@ -360,7 +360,7 @@ namespace DarkLegion.Core
         public bool IsPlayable => !_settledFinalized && !IsSaveBlocked && Run != null && Run.Outcome == RunOutcome.InProgress && Phase != OfficialRunSavePhase.SettlementPending;
 
         /// <summary>마지막 저장 실패 진단. 성공하면 null.</summary>
-        public SaveFileStore.CheckpointDiagnostic LastSaveFailure { get; private set; }
+        public CheckpointDiagnostic LastSaveFailure { get; private set; }
 
         /// <summary>공식 흐름이 거부했을 때 그 상태 값 (진단용).</summary>
         public string LastActionStatus { get; private set; }
@@ -675,7 +675,7 @@ namespace DarkLegion.Core
                 if (RunBattle.Forfeit(Run, ActiveBattle) != BattleAbandonStatus.Accepted) return Reject("BattleForfeitRejected");
                 ActiveBattle = null;
             }
-            else RunFlow.Forfeit(Run);
+            else RunLifecycle.Forfeit(Run);
             return Commit(null);
         }
 
@@ -942,7 +942,7 @@ namespace DarkLegion.Core
             _blocked = true;
             _pendingJson = null;
             _pendingRequested = requested;
-            LastSaveFailure = new SaveFileStore.CheckpointDiagnostic { Code = code, Stage = "Capture" };
+            LastSaveFailure = new CheckpointDiagnostic { Code = code, Stage = "Capture" };
             return OfficialCheckpointStatus.SaveFailed;
         }
 
