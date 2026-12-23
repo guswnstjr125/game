@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 using DarkLegion.Core;
 using NUnit.Framework;
 using NUnit.Framework.Interfaces;
+using UnityEngine;
 using UnityEngine.TestTools;
 
 namespace DarkLegion.Tests.PlayMode
@@ -22,7 +24,25 @@ namespace DarkLegion.Tests.PlayMode
         public static readonly Type[] Services = { typeof(RunFlow), typeof(SaveFileStore), typeof(EventFlow), typeof(ShopFlow), typeof(RestFlow), typeof(MetaProgression) };
         static readonly Dictionary<Type, MethodBase[]> Methods = Services.ToDictionary(t => t, MethodsOf);
 
-        public static bool On => Coverage.enabled;
+        public static bool On => Coverage.enabled && _ready;
+        static bool _ready;
+
+        /// <summary>
+        /// Coverage는 메인 스레드에서 컴파일된 메서드만 센다. 공식 세션은 런 생성과 저장을 다른 스레드에서 하므로,
+        /// 제품 코드가 돌기 전에 대상 메서드를 여기서 모두 컴파일해 둔다. 그 뒤에는 어느 스레드에서 실행돼도 센다.
+        /// </summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Prepare()
+        {
+            if (!Coverage.enabled) return;
+            foreach (var method in Methods.Values.SelectMany(m => m))
+            {
+                Assert.IsFalse(method.ContainsGenericParameters, "셀 수 없는 제네릭 메서드: " + method);
+                method.MethodHandle.GetFunctionPointer();
+            }
+            _ready = true;
+        }
+
         public static int MethodCount => Methods.Values.Sum(m => m.Length);
 
         static MethodBase[] MethodsOf(Type type) => type.GetMethods(All).Cast<MethodBase>().Concat(type.GetConstructors(All)).Where(m => m.GetMethodBody() != null)
@@ -33,14 +53,13 @@ namespace DarkLegion.Tests.PlayMode
             foreach (var method in Methods.Values.SelectMany(m => m)) Coverage.ResetFor(method);
         }
 
-        /// <summary>이 서비스의 메서드가 실행된 횟수. 메서드마다 가장 많이 실행된 줄의 횟수를 더한다.</summary>
-        public static int Calls(Type service) => Methods[service].Sum(Hits);
+        /// <summary>이 서비스의 메서드가 불린 횟수 (메서드마다 첫 줄이 실행된 횟수의 합).</summary>
+        public static int Calls(Type service) => Methods[service].Sum(CallsOf);
 
-        static int Hits(MethodBase method)
-        {
-            var points = Coverage.GetSequencePointsFor(method);
-            return points == null || points.Length == 0 ? 0 : points.Max(p => (int)p.hitCount);
-        }
+        static int CallsOf(MethodBase method) => (int?)Coverage.GetSequencePointsFor(method)?.FirstOrDefault().hitCount ?? 0;
+
+        /// <summary>한 줄이라도 실행됐는가.</summary>
+        static bool Ran(MethodBase method) => Coverage.GetSequencePointsFor(method)?.Any(p => p.hitCount > 0) == true;
 
         public static string Report() => "[금지 서비스 호출] " + (On ? "계측 켜짐, 메서드 " + MethodCount + "개: " + string.Join(", ", Services.Select(s => s.Name + " " + Calls(s))) : "계측 꺼짐, 세지 않음");
 
@@ -48,7 +67,7 @@ namespace DarkLegion.Tests.PlayMode
         {
             TestContext.Out.WriteLine(Report());
             if (!On) return;
-            var called = Methods.SelectMany(p => p.Value).Where(m => Hits(m) > 0).Select(m => m.DeclaringType.Name + "." + m.Name + " " + Hits(m) + "회").ToArray();
+            var called = Methods.SelectMany(p => p.Value).Where(Ran).Select(m => m.DeclaringType.Name + "." + m.Name + " " + CallsOf(m) + "회").ToArray();
             Assert.IsEmpty(called, "공식 경로가 금지 서비스를 불렀다");
         }
     }
@@ -74,7 +93,7 @@ namespace DarkLegion.Tests.PlayMode
             foreach (var other in LegacyCallCounter.Services) Assert.AreEqual(0, LegacyCallCounter.Calls(other), other.Name);
 
             Call(service);
-            Call(service);
+            Task.Run(() => Call(service)).Wait(); // 공식 세션처럼 다른 스레드에서도
 
             Assert.AreEqual(2, LegacyCallCounter.Calls(service));
         }
