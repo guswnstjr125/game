@@ -227,7 +227,11 @@ namespace DarkLegion.Core
                 }
                 var minion = CreateEnemy(id);
                 minion.SummonedBy = enemy;
-                if (!battle.TrySummonEnemy(enemy, minion)) break; // 전투가 끝났거나 멈췄다. 그때까지의 결과는 남긴다.
+                if (!battle.TrySummonEnemy(enemy, minion))
+                {
+                    reason = "BattleStopped"; // 전투가 끝났거나 멈췄다. 그때까지의 결과는 남긴다.
+                    break;
+                }
                 _allocated[id] = ++allocated;
                 actor.SummonSuccesses++;
                 placed++;
