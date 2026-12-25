@@ -113,12 +113,12 @@ namespace DarkLegion.Tests.PlayMode
             {
                 var snap = battle.Capture();
                 CheckStarter(snap.Relics);
-                foreach (var card in snap.Hand.Where(c => c.TopDirectUsed))
-                    Assert.IsFalse(card.Playable, Where());
-                foreach (var card in snap.DiscardPileEntries.Where(c => c.TopDirectUsed))
+                foreach (var entry in snap.Hand.Where(c => c.TopDirectUsed))
+                    Assert.IsFalse(entry.Playable, Where());
+                foreach (var entry in snap.DiscardPileEntries.Where(c => c.TopDirectUsed))
                 {
-                    Assert.AreEqual(card.Revivable ? "ui.card.top_used_revivable" : "ui.card.top_used_non_revivable",
-                        card.TopStatusTextKey, Where());
+                    Assert.AreEqual(entry.Revivable ? "ui.entry.top_used_revivable" : "ui.entry.top_used_non_revivable",
+                        entry.TopStatusTextKey, Where());
                     _usedTopObservations++;
                 }
                 if (snap.Turn != round)
