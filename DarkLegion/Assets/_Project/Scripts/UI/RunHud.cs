@@ -45,7 +45,15 @@ namespace DarkLegion.UI
                 var chip = chips[i];
                 float width = hasStarter && i == 0 ? starterWidth : regular;
                 float x = left + width / 2f;
-                var box = UiKit.Button(root, chip.name, chip.text, x, y, width - 8f, 72f, () => { }, 21);
+                // 유물 13개까지 두 줄의 이름과 한도를 유지한다. 좁을 때는 글자 대신 여백을 줄인다.
+                bool compact = hasStarter && width < 155f;
+                var box = UiKit.Button(root, chip.name, chip.text, x, y, width - (compact ? 4f : 8f), 72f, () => { }, 21);
+                if (compact)
+                {
+                    var rect = box.GetComponentInChildren<TMP_Text>().rectTransform;
+                    rect.offsetMin = new Vector2(0f, 4f);
+                    rect.offsetMax = new Vector2(0f, -4f);
+                }
                 host.Tip(box.gameObject, chip.title, chip.body);
                 left += width;
             }
