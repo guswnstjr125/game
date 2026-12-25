@@ -15,7 +15,7 @@ namespace DarkLegion.Core
         private static readonly HashSet<string> CardKinds = new HashSet<string>(StringComparer.Ordinal) { "Monster", "Skill", "Curse" };
         private static readonly HashSet<string> AllyMonsterKinds = new HashSet<string>(StringComparer.Ordinal) { "Normal", "Token", "Fusion", "Evolution" };
         private static readonly HashSet<string> EnemyKinds = new HashSet<string>(StringComparer.Ordinal) { "Normal", "Elite", "Boss" };
-        private static readonly HashSet<string> RelicKinds = new HashSet<string>(StringComparer.Ordinal) { "Normal", "Boss" };
+        private static readonly HashSet<string> RelicKinds = new HashSet<string>(StringComparer.Ordinal) { "Normal", "Boss", "Starter" };
         private static readonly HashSet<string> MapSlotKinds = new HashSet<string>(StringComparer.Ordinal) { "Battle", "Elite", "Boss", "Event", "Rest", "Shop", RunEventDataSchema.RestOrEventKind };
         private static readonly HashSet<string> PoolKinds = new HashSet<string>(StringComparer.Ordinal) { "Card", "Relic", "NodeBuff", "Event", "Enemy" };
         private static readonly HashSet<string> LimitScopes = new HashSet<string>(StringComparer.Ordinal) { "None", "Round", "Combat", "Visit", "OriginalCard" };
@@ -39,12 +39,12 @@ namespace DarkLegion.Core
             "STATUS_TAUNT", "Taunt", "Silenced", "Frozen", "CannotDraw"
         };
 
-        /// <summary>RD-18 §6·§16.3 승인 EffectDef 유형 (기존 15종, IMP-040B ExtraAttack, IMP-038 Composite).</summary>
+        /// <summary>RD-18 §6·§16.3·§18(10) 승인 EffectDef 유형 (기존 15종, IMP-040B ExtraAttack, IMP-038 Composite, IMP-109 CardCostReduction).</summary>
         private static readonly HashSet<string> ApprovedEffectKinds = new HashSet<string>(StringComparer.Ordinal)
         {
             "Damage", "DirectAttackModify", "Shield", "Heal", "CrystalRefund", "CrystalGain",
             "Draw", "Discard", "Exhaust", "ApplyStatus", "RemoveStatus", "CreateToken", "AllyAtkAdd",
-            "ShopRefreshFree", "IncomingFlatReduction", "ExtraAttack", "Composite"
+            "ShopRefreshFree", "IncomingFlatReduction", "ExtraAttack", "CardCostReduction", "Composite"
         };
 
         /// <summary>RD-18 §16.3 EffectDef.applicationMode 허용값 (생략 시 Grant).</summary>
@@ -165,7 +165,14 @@ namespace DarkLegion.Core
             }
 
             // 3) 2차 패스: 테이블별 필수 필드, 타입, 범위, 참조 무결성, 종류 불일치 및 도메인 규칙 검증
-            ValidateClassDefs(indexedTables[SchemaTableNames.ClassDef], errors);
+            ValidateClassDefs(
+                indexedTables[SchemaTableNames.ClassDef],
+                tableKinds[SchemaTableNames.ClassDef],
+                tableKinds[SchemaTableNames.RelicDef],
+                effectiveOptions.Context == CatalogValidationContext.Official,
+                staticIndex,
+                globalIdKinds,
+                errors);
             ValidateStatusDefs(indexedTables[SchemaTableNames.StatusDef], tableKinds[SchemaTableNames.StatusDef], errors);
             ValidateEffectDefs(indexedTables[SchemaTableNames.EffectDef], tableKinds[SchemaTableNames.EffectDef], tableKinds[SchemaTableNames.CardDef], staticIndex, globalIdKinds, errors);
             ValidateFloorEffectDefs(indexedTables[SchemaTableNames.FloorEffectDef], staticIndex, globalIdKinds, errors);
@@ -246,7 +253,7 @@ namespace DarkLegion.Core
             ValidateNodeBuffDefs(indexedTables[SchemaTableNames.NodeBuffDef], indexedTables[SchemaTableNames.EffectDef], officialFullCatalog, staticIndex, globalIdKinds, errors);
             ValidateFusionRecipeDefs(indexedTables[SchemaTableNames.FusionRecipeDef], tableKinds[SchemaTableNames.AllyMonsterDef], staticIndex, globalIdKinds, errors);
             ValidateEvolutionPathDefs(indexedTables[SchemaTableNames.EvolutionPathDef], tableKinds[SchemaTableNames.AllyMonsterDef], staticIndex, globalIdKinds, errors);
-            ValidatePoolDefs(indexedTables[SchemaTableNames.PoolDef], tableKinds[SchemaTableNames.PoolDef], staticIndex, globalIdKinds, errors);
+            ValidatePoolDefs(indexedTables[SchemaTableNames.PoolDef], tableKinds[SchemaTableNames.PoolDef], tableKinds[SchemaTableNames.RelicDef], staticIndex, globalIdKinds, errors);
             ValidateEventDefs(indexedTables[SchemaTableNames.EventDef], tableKinds[SchemaTableNames.EventDef], staticIndex, globalIdKinds, errors);
             ValidateMapSlotTemplates(indexedTables[SchemaTableNames.MapSlotTemplate], tableKinds[SchemaTableNames.MapSlotTemplate], staticIndex, globalIdKinds, errors);
             // RD-18 §6.16 (IMP-043B D-01·D-02·D-03·FIX-05): 선택지 선언 구조·RestOrEvent 위치는 모든 문맥, 공식 8종·45칸 정확값·미등록 거부는 Official 문맥,
@@ -309,12 +316,21 @@ namespace DarkLegion.Core
             return SchemaValidationResult.Succeeded(new ValidatedSchemaCatalog(readOnlyTables, staticIndex), warnings);
         }
 
-        private static void ValidateClassDefs(Dictionary<string, DataRow> rows, List<DataValidationError> errors)
+        private static void ValidateClassDefs(
+            Dictionary<string, DataRow> rows,
+            Dictionary<string, string> classKinds,
+            Dictionary<string, string> relicKinds,
+            bool officialContext,
+            Dictionary<StaticContentId, string> staticIndex,
+            Dictionary<string, StaticContentKind?> globalIdKinds,
+            List<DataValidationError> errors)
         {
+            var seenStartRelics = new HashSet<string>(StringComparer.Ordinal);
             foreach (var kv in rows)
             {
                 string id = kv.Key;
                 var row = kv.Value;
+                classKinds.TryGetValue(id, out string classKind);
                 if (!id.StartsWith("CLASS.", StringComparison.Ordinal))
                 {
                     errors.Add(new DataValidationError(SchemaTableNames.ClassDef, id, "id", SchemaErrorKind.RuleInvariantViolation, id, "ClassDef ID는 'CLASS.' 접두사여야 합니다."));
@@ -341,6 +357,48 @@ namespace DarkLegion.Core
                         && hand != SchemaInvariants.HandLimit)
                     {
                         errors.Add(new DataValidationError(SchemaTableNames.ClassDef, id, "handLimit", SchemaErrorKind.RuleInvariantViolation, hand.ToString(CultureInfo.InvariantCulture), $"손패 상한은 {SchemaInvariants.HandLimit}이어야 합니다."));
+                    }
+                }
+
+                // PD-REV-01 A (D-114, RD-18 §12·§18): Playable 클래스의 고정 시작 유물 연결 (startRelicId)
+                if (row.ContainsColumn("startRelicId"))
+                {
+                    if (id == "CLASS.NEU" || classKind != "Playable")
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.ClassDef, id, "startRelicId", SchemaErrorKind.ForbiddenField, DescribeRaw(row, "startRelicId"),
+                            "Playable 클래스만 startRelicId를 가질 수 있습니다 (CLASS.NEU·Reserved 금지, PD-REV-01 A)."));
+                    }
+                    else if (TryReadNonEmptyOptionalString(SchemaTableNames.ClassDef, id, row, "startRelicId", errors, out string startRelicId))
+                    {
+                        ValidateStaticReferenceValue(SchemaTableNames.ClassDef, id, "startRelicId", startRelicId, StaticContentKind.Relic, staticIndex, globalIdKinds, errors);
+                        if (relicKinds.TryGetValue(startRelicId, out string rk) && rk != "Starter")
+                        {
+                            errors.Add(new DataValidationError(SchemaTableNames.ClassDef, id, "startRelicId", SchemaErrorKind.RuleInvariantViolation, startRelicId,
+                                $"ClassDef.startRelicId는 Starter 종류의 RelicDef여야 합니다 (실제: {rk}, PD-REV-01 A)."));
+                        }
+                        if (!seenStartRelics.Add(startRelicId))
+                        {
+                            errors.Add(new DataValidationError(SchemaTableNames.ClassDef, id, "startRelicId", SchemaErrorKind.DuplicateId, startRelicId,
+                                $"시작 유물 '{startRelicId}'가 다른 클래스와 중복 연결되었습니다 (PD-REV-01 A)."));
+                        }
+                    }
+                }
+                else if (officialContext && classKind == "Playable")
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.ClassDef, id, "startRelicId", SchemaErrorKind.MissingRequiredField, "",
+                        "Playable ClassDef는 startRelicId가 필수입니다 (PD-REV-01 A, RD-18 §18)."));
+                }
+            }
+
+            // 연결되지 않은 시작 유물(Starter) 거부 (Official 문맥 및 ClassDef 존재 시)
+            if (officialContext && rows.Count > 0)
+            {
+                foreach (var kv in relicKinds)
+                {
+                    if (kv.Value == "Starter" && !seenStartRelics.Contains(kv.Key))
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.RelicDef, kv.Key, "id", SchemaErrorKind.RuleInvariantViolation, kv.Key,
+                            $"시작 유물 '{kv.Key}'가 어떤 Playable ClassDef.startRelicId에도 연결되지 않았습니다 (PD-REV-01 A)."));
                     }
                 }
             }
@@ -446,6 +504,40 @@ namespace DarkLegion.Core
                 if (row.ContainsColumn("minFinalDamage"))
                 {
                     TryReadRequiredInt(SchemaTableNames.EffectDef, id, row, "minFinalDamage", 1, int.MaxValue, errors, out _);
+                }
+                if (row.ContainsColumn("drawnCardCostReduction"))
+                {
+                    if (kinds.TryGetValue(id, out string dKind) && dKind != "Draw")
+                        errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "drawnCardCostReduction", SchemaErrorKind.ForbiddenField, DescribeRaw(row, "drawnCardCostReduction"),
+                            "drawnCardCostReduction은 Draw 효과 전용 필드입니다 (RD-18 §18(10))."));
+                    TryReadRequiredInt(SchemaTableNames.EffectDef, id, row, "drawnCardCostReduction", 1, int.MaxValue, errors, out _);
+                }
+                bool hasHpNum = row.ContainsColumn("hpThresholdNumerator");
+                bool hasHpDen = row.ContainsColumn("hpThresholdDenominator");
+                if (hasHpNum || hasHpDen)
+                {
+                    if (!hasHpNum)
+                        errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "hpThresholdNumerator", SchemaErrorKind.MissingRequiredField, "",
+                            "hpThresholdDenominator를 지정하면 hpThresholdNumerator가 필수입니다 (RD-18 §18(10))."));
+                    if (!hasHpDen)
+                        errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "hpThresholdDenominator", SchemaErrorKind.MissingRequiredField, "",
+                            "hpThresholdNumerator를 지정하면 hpThresholdDenominator가 필수입니다 (RD-18 §18(10))."));
+                    int hpNum = 0;
+                    int hpDen = 0;
+                    bool numOk = hasHpNum && TryReadRequiredInt(SchemaTableNames.EffectDef, id, row, "hpThresholdNumerator", 1, int.MaxValue, errors, out hpNum);
+                    bool denOk = hasHpDen && TryReadRequiredInt(SchemaTableNames.EffectDef, id, row, "hpThresholdDenominator", 2, int.MaxValue, errors, out hpDen);
+                    if (numOk && denOk && hpNum >= hpDen)
+                        errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "hpThresholdNumerator", SchemaErrorKind.OutOfRange, $"{hpNum}/{hpDen}",
+                            "hpThresholdNumerator는 hpThresholdDenominator보다 작아야 합니다 (RD-18 §18(10))."));
+                }
+                if (row.ContainsColumn("overflow"))
+                {
+                    if (kinds.TryGetValue(id, out string oKind) && oKind != "Heal")
+                        errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "overflow", SchemaErrorKind.ForbiddenField, DescribeRaw(row, "overflow"),
+                            "overflow는 Heal 효과 전용 필드입니다 (RD-18 §18(10))."));
+                    if (TryReadNonEmptyOptionalString(SchemaTableNames.EffectDef, id, row, "overflow", errors, out string ovf) && ovf != "Shield")
+                        errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "overflow", SchemaErrorKind.InvalidEnum, ovf,
+                            "overflow는 'Shield'만 허용됩니다 (RD-18 §18(10))."));
                 }
                 if (row.ContainsColumn("triggerEvent"))
                 {
@@ -857,7 +949,15 @@ namespace DarkLegion.Core
                 string id = kv.Key;
                 var row = kv.Value;
                 relicKinds.TryGetValue(id, out string relicKind);
-                if (!row.ContainsColumn("poolId"))
+                if (relicKind == "Starter")
+                {
+                    if (row.ContainsColumn("poolId"))
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "poolId", SchemaErrorKind.ForbiddenField, DescribeRaw(row, "poolId"),
+                            "시작 유물(kind=Starter)에는 poolId를 둘 수 없습니다 (PD-REV-01 A, RD-18 §16.3)."));
+                    }
+                }
+                else if (!row.ContainsColumn("poolId"))
                 {
                     errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "poolId", SchemaErrorKind.MissingRequiredField, "", "RelicDef는 poolId가 필수입니다."));
                 }
@@ -894,8 +994,16 @@ namespace DarkLegion.Core
 
                 if (row.ContainsColumn("eligibleFloors"))
                 {
-                    int maxFloor = relicKind == "Boss" ? 4 : SchemaInvariants.FloorCount;
-                    TryReadDistinctIntArray(SchemaTableNames.RelicDef, id, row, "eligibleFloors", 1, maxFloor, errors, out _);
+                    if (relicKind == "Starter")
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "eligibleFloors", SchemaErrorKind.ForbiddenField, DescribeRaw(row, "eligibleFloors"),
+                            "시작 유물(kind=Starter)에는 eligibleFloors를 둘 수 없습니다 (PD-REV-01 A, RD-18 §16.3)."));
+                    }
+                    else
+                    {
+                        int maxFloor = relicKind == "Boss" ? 4 : SchemaInvariants.FloorCount;
+                        TryReadDistinctIntArray(SchemaTableNames.RelicDef, id, row, "eligibleFloors", 1, maxFloor, errors, out _);
+                    }
                 }
 
                 ValidateLimitFields(SchemaTableNames.RelicDef, id, row, errors, requireSuccessRuleWhenLimited: true);
@@ -1104,6 +1212,7 @@ namespace DarkLegion.Core
         private static void ValidatePoolDefs(
             Dictionary<string, DataRow> rows,
             Dictionary<string, string> kinds,
+            Dictionary<string, string> relicKinds,
             Dictionary<StaticContentId, string> staticIndex,
             Dictionary<string, StaticContentKind?> globalIdKinds,
             List<DataValidationError> errors)
@@ -1127,6 +1236,13 @@ namespace DarkLegion.Core
                 foreach (string entry in entries)
                 {
                     ValidateStaticReferenceValue(SchemaTableNames.PoolDef, id, "entries", entry, targetKind.Value, staticIndex, globalIdKinds, errors);
+                    if (poolKind == "Relic"
+                        && ((relicKinds != null && relicKinds.TryGetValue(entry, out string rk) && rk == "Starter")
+                            || entry.StartsWith("RD17-S", StringComparison.Ordinal)))
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.PoolDef, id, "entries", SchemaErrorKind.RuleInvariantViolation, entry,
+                            $"시작 유물 '{entry}'는 유물 획득 풀({id})에 넣을 수 없습니다 (PD-REV-01 A, RD-18 §12)."));
+                    }
                 }
             }
         }
@@ -1263,7 +1379,15 @@ namespace DarkLegion.Core
 
             CheckCount(SchemaTableNames.EncounterDef, "total", indexedTables[SchemaTableNames.EncounterDef].Count, SchemaInvariants.EncounterCount, errors);
 
-            CheckCount(SchemaTableNames.RelicDef, "total", indexedTables[SchemaTableNames.RelicDef].Count, SchemaInvariants.TotalRelicCount, errors);
+            if (options.Context == CatalogValidationContext.Official)
+            {
+                CheckCount(SchemaTableNames.RelicDef, "total", indexedTables[SchemaTableNames.RelicDef].Count, SchemaInvariants.TotalRelicCount, errors);
+                CheckCount(SchemaTableNames.RelicDef, "kind=Starter", CountKind(tableKinds[SchemaTableNames.RelicDef], "Starter"), SchemaInvariants.StarterRelicCount, errors);
+            }
+            else
+            {
+                CheckCount(SchemaTableNames.RelicDef, "total", indexedTables[SchemaTableNames.RelicDef].Count, SchemaInvariants.NormalRelicCount + SchemaInvariants.BossRelicCount, errors);
+            }
             CheckCount(SchemaTableNames.RelicDef, "kind=Normal", CountKind(tableKinds[SchemaTableNames.RelicDef], "Normal"), SchemaInvariants.NormalRelicCount, errors);
             CheckCount(SchemaTableNames.RelicDef, "kind=Boss", CountKind(tableKinds[SchemaTableNames.RelicDef], "Boss"), SchemaInvariants.BossRelicCount, errors);
 

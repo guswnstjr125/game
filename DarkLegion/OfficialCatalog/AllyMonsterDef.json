@@ -255,7 +255,7 @@
         "EFF.MON.BEA.TP03.A",
         "EFF.MON.BEA.TP03.B"
       ],
-      "hp": 14,
+      "hp": 16,
       "id": "RD15_M_BEA_TP03",
       "kind": "Normal"
     },
@@ -531,7 +531,7 @@
       "kind": "Normal"
     },
     {
-      "atk": 4,
+      "atk": 5,
       "classId": "CLASS.ELE",
       "def": 2,
       "displayName": "흑요석 골렘",
@@ -539,7 +539,7 @@
         "EFF.MON.ELE.TP03.A",
         "EFF.MON.ELE.TP03.B"
       ],
-      "hp": 14,
+      "hp": 17,
       "id": "RD15_M_ELE_TP03",
       "kind": "Normal"
     },
@@ -612,7 +612,7 @@
       "kind": "Normal"
     },
     {
-      "atk": 4,
+      "atk": 3,
       "classId": "CLASS.HOL",
       "def": 0,
       "displayName": "이단 심판관",
@@ -621,7 +621,7 @@
       "kind": "Normal"
     },
     {
-      "atk": 3,
+      "atk": 2,
       "classId": "CLASS.HOL",
       "def": 0,
       "displayName": "철퇴병",
@@ -743,7 +743,7 @@
       "def": 1,
       "displayName": "순례의 수문장",
       "effectId": "EFF.MON.HOL.NM14",
-      "hp": 10,
+      "hp": 9,
       "id": "RD15_M_HOL_NM14",
       "kind": "Normal",
       "taunt": "Defensive"
@@ -794,9 +794,9 @@
       "kind": "Normal"
     },
     {
-      "atk": 6,
+      "atk": 4,
       "classId": "CLASS.HOL",
-      "def": 1,
+      "def": 0,
       "displayName": "성역 기사",
       "effectIds": [
         "EFF.MON.HOL.TP03.A",
@@ -989,7 +989,7 @@
       "kind": "Token"
     },
     {
-      "atk": 5,
+      "atk": 4,
       "classId": "CLASS.NEC",
       "def": 1,
       "displayName": "리치",
@@ -1010,7 +1010,7 @@
         "EFF.MON.NEC.TP02.A",
         "EFF.MON.NEC.TP02.B"
       ],
-      "hp": 14,
+      "hp": 16,
       "id": "RD15_M_NEC_TP02",
       "kind": "Normal"
     },
@@ -1020,7 +1020,7 @@
       "def": 1,
       "displayName": "공포의 군주",
       "effectId": "EFF.MON.NEC.TP03.B",
-      "hp": 14,
+      "hp": 17,
       "id": "RD15_M_NEC_TP03",
       "kind": "Normal"
     }

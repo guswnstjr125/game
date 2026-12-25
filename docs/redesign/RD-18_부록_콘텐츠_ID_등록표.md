@@ -420,10 +420,14 @@ IMP-038의 복합 효과는 `EFF.NEC.BLOOD_MARK`, `EFF.ELE.IMBUE`, `EFF.BEA.SEED
 | `ENC.F5.E1` | 5 | L5,N51 | N53 | N51 | 4 |
 | `ENC.F5.B1` | 5 | B5+N51,N52 | 없음 | N51 | 4 |
 
-## 5. 유물 12종
+## 5. 유물 16종
 
 | 정식 ID | 설계 ID | 이름 | 구분 | 사건 | 대상 | 수치 | 한도 | 성공 | 풀 |
 |---|---|---|---|---|---|---|---|---|---|
+| `RD17-S01` | S01 | 망자의 왕관 | 시작 | 아군(토큰 포함) 피해 사망·희생 | 다음 유료 몬스터 소환 카드 | 비용 −1 (최소 0) | 전투 | 소환 성공 시 할인 적용 | 제외 (`CLASS.NEC` 고정) |
+| `RD17-S02` | S02 | 원소의 핵 | 시작 | 원소 변환·융합 성공 (화상 제외) | 다음 플레이어 턴 Crystal | +1 | 전투 | 다음 턴 예약 +1 | 제외 (`CLASS.ELE` 고정) |
+| `RD17-S03` | S03 | 사냥꾼의 증표 | 시작 | 직접 공격·직접 피해 함정 실제 HP 피해 (`3×HP'≤MaxHP` 또는 처치) | 뽑힌 카드 개체 | 드로우 1·비용 −1 | 전투 | 손패 진입 성공 | 제외 (`CLASS.BEA` 고정) |
+| `RD17-S04` | S04 | 구원의 성서 | 시작 | 아군 회복·부활 전체 완료 후 | 결손 최대 생존 아군(회복 불가 제외; 전원 만피 시 원래 대상 선두) | HP 4 회복·초과 Shield | 전투 | 실제 회복 또는 Shield ≥ 1 | 제외 (`CLASS.HOL` 고정) |
 | `RD17-N01` | N01 | 뼈 부적 | 일반 | 전투 시작 | 플레이어 | Shield 4 | 전투 | 실제 부여 ≥ 1 | 일반 풀 |
 | `RD17-N02` | N02 | 메마른 샘 | 일반 | 카드 Crystal 지불 확정 | 그 턴 Crystal | 반환 1 | 전투 | 실제 반환 ≥ 1 | 일반 풀 |
 | `RD17-N03` | N03 | 낡은 지도 | 일반 | 카드 사용 확정 | 손패 | 드로우 1 | 전투 | 손패 진입 성공 | 일반 풀 |
@@ -437,12 +441,16 @@ IMP-038의 복합 효과는 `EFF.NEC.BLOOD_MARK`, `EFF.ELE.IMBUE`, `EFF.BEA.SEED
 | `RD17-B03` | B03 | 봉인 주머니 | 보스 | 전투 생성 CUR_001 버림 | 그 1장 | Exhaust | 전투 | 그 카드 Exhaust | 보스 풀(1~2층) |
 | `RD17-B04` | B04 | 왕관 파편 | 보스 | 첫 광역 피해 전 | 플레이어 | Shield 4 | 전투 | 실제 부여 ≥ 1 | 보스 풀(1~4층) |
 
-### 5.1 유물 12종 EffectDef 및 층별 자격 등록표 (A-03~A-05)
+### 5.1 유물 16종 EffectDef 및 층별 자격 등록표 (A-03~A-05, PD-REV-01 A)
 
-`RelicDef`는 `poolId`·`effectId`·`limitScope`·`limitCount`·`successRule`·`eligibleFloors`를 소유하며 특수 `HandlerId`를 호출하지 않는다 (`RD-18` §6·§16.3). `PoolDef`에는 `eligibleFloors`를 중복 정의하지 않는다.
+`RelicDef`는 `effectId`·`limitScope`·`limitCount`·`successRule`을 소유하며 특수 `HandlerId`를 호출하지 않는다 (`RD-18` §6·§16.3). 일반·보스 유물은 `poolId`·`eligibleFloors`를 소유하고, 시작 유물(`kind=Starter`)은 `poolId`와 `eligibleFloors`를 두지 않는다. `PoolDef`에는 `eligibleFloors`를 중복 정의하지 않는다.
 
 | 유물 ID | `EffectDef` ID | `kind` | `applicationMode` | `amount` | `triggerEvent` | `targetScope` | `sourceFilter` | 한도 (`limitScope`/`limitCount`/`successRule`) | 추가 참조·제약 | `eligibleFloors` (`RelicDef`) |
 |---|---|---|---|---:|---|---|---|---|---|---|
+| `RD17-S01` | `EFF.RELIC.S01` | `CardCostReduction` | `Grant` | 1 | `AllyDeathOrSacrifice` | `NextPaidMonsterSummon` | `AllyMonsterIncludingToken` | `Combat` / 1 / `DiscountAppliedToSummonSuccess` | `CLASS.NEC` 고정(`startRelicId`), 최소 비용 0 | 없음 (`Starter`) |
+| `RD17-S02` | `EFF.RELIC.S02` | `CrystalGain` | `Grant` | 1 | `ElementTransformOrFusionSucceeded` | `PlayerNextTurnCrystal` | `TransformOrFusionNotBurn` | `Combat` / 1 / `NextTurnCrystalReserved` | `CLASS.ELE` 고정(`startRelicId`), 다음 턴 예약 | 없음 (`Starter`) |
+| `RD17-S03` | `EFF.RELIC.S03` | `Draw` | `Grant` | 1 | `EnemyActualHpDamageAfterHit` | `PlayerHandDrawnCard` | `DirectAttackOrDirectDamageTrapOnly` | `Combat` / 1 / `CardEnteredHand` | `CLASS.BEA` 고정(`startRelicId`), `drawnCardCostReduction=1`, `hpThresholdNumerator=1`, `hpThresholdDenominator=3` | 없음 (`Starter`) |
+| `RD17-S04` | `EFF.RELIC.S04` | `Heal` | `Grant` | 4 | `AfterAllAllyHealOrReviveResolved` | `MostDamagedHealableAllyTieByOrder` | `AllyHealOrReviveNotSelfRelic` | `Combat` / 1 / `ActualHealOrShieldAtLeastOne` | `CLASS.HOL` 고정(`startRelicId`), `overflow=Shield`, `MaxShield=99`, 자기 재귀 금지 | 없음 (`Starter`) |
 | `RD17-N01` | `EFF.RELIC.N01` | `Shield` | `Grant` | 4 | `BattleStartAfterCrusadePressure` | `Player` | `System` | `Combat` / 1 / `ActualShieldGainAtLeastOne` | `MaxShield=99` | `[1,2,3,4,5]` |
 | `RD17-N02` | `EFF.RELIC.N02` | `CrystalRefund` | `Grant` | 1 | `CardCrystalPaidConfirmed` | `PlayerCurrentTurnCrystal` | `PaidCardCostGtZero` | `Combat` / 1 / `ActualCrystalRefundAtLeastOne` | 다음 턴 이월 없음 | `[1,2,3,4,5]` |
 | `RD17-N03` | `EFF.RELIC.N03` | `Draw` | `Grant` | 1 | `CardPlayConfirmed` | `PlayerHand` | `AnyConfirmedCardPlay` | `Combat` / 1 / `CardEnteredHand` | `HandLimit=10` | `[1,2,3,4,5]` |
@@ -456,16 +464,9 @@ IMP-038의 복합 효과는 `EFF.NEC.BLOOD_MARK`, `EFF.ELE.IMBUE`, `EFF.BEA.SEED
 | `RD17-B03` | `EFF.RELIC.B03` | `Exhaust` | `Grant` | 1 | `BattleCreatedCurseEnterDiscard` | `CreatedCurseCard` | `BattleCreatedCur001Only` | `Combat` / 1 / `CurseCardExhausted` | `curseCardId=CUR_001`, 런 덱 저주 제외 | `[1,2]` |
 | `RD17-B04` | `EFF.RELIC.B04` | `Shield` | `Grant` | 4 | `BeforeEnemyAreaDamage` | `Player` | `EnemyAreaDamageAlivePlayer` | `Combat` / 1 / `ActualShieldGainAtLeastOne` | `MaxShield=99`, 취소 광역·HP 0 제외 | `[1,2,3,4]` |
 
-### 5.2 시작 유물 4종 정식 ID (BALANCE-REVISION-01 `UD-02 A`·`PD-REV-01 A`)
+### 5.2 시작 유물 4종 정식 등록 이력 (BALANCE-REVISION-01 `UD-02 A`·`PD-REV-01 A` → `IMP-109` `#424`)
 
-> 유물 ID(`RD17-S01`~`S04`), 효과 ID(`EFF.RELIC.S01`~`S04`), 분류(`RelicDef.kind=Starter`, `poolId` 없음), 클래스 연결(`ClassDef.startRelicId`)은 `PD-REV-01 A`(사용자 승인 2026-12-25)로 확정했다. 공식 카탈로그에는 아직 등록하지 않았다. 검사기는 §5·§5.1만 등록표로 읽으므로, 후속 구현에서 데이터와 함께 이 4종을 §5·§5.1로 옮기고 `EffectDef`의 종류·대상·한도 값을 그때 채운다.
-
-| 유물 ID | `EffectDef` ID | 소유 클래스 | 이름 | 분류 | 승인된 E3 효과 요약 | 한도 | 풀 |
-|---|---|---|---|---|---|---|---|
-| `RD17-S01` | `EFF.RELIC.S01` | `CLASS.NEC` | 망자의 왕관 | `Starter` | 아군(토큰 포함) 사망·희생 시 다음 유료 소환 비용 -1(최소 0, 소환 성공 때 소비) | `Combat` / 1 | 보상·상점·이벤트 풀 제외 |
-| `RD17-S02` | `EFF.RELIC.S02` | `CLASS.ELE` | 원소의 핵 | `Starter` | 원소 변환·융합 성공 시 다음 플레이어 턴 Crystal +1 *(화상 제외)* | `Combat` / 1 | 보상·상점·이벤트 풀 제외 |
-| `RD17-S03` | `EFF.RELIC.S03` | `CLASS.BEA` | 사냥꾼의 증표 | `Starter` | 직접 공격·직접 피해 함정 HP 피해 > 0 & (`3×HP'≤MaxHP` 또는 처치) → 드로우 1·개체 비용 -1 (`PD-01/02 A`) | `Combat` / 1 | 보상·상점·이벤트 풀 제외 |
-| `RD17-S04` | `EFF.RELIC.S04` | `CLASS.HOL` | 구원의 성서 | `Starter` | 회복·부활이 모두 끝난 뒤 → HP 결손이 가장 큰 생존 아군(회복 불가 제외) 추가 회복 4 + 초과 유물 Shield (`PD-03 A`·`PD-REV-02`, 자기 재귀 금지) | `Combat` / 1 | 보상·상점·이벤트 풀 제외 |
+> `PD-REV-01 A`(2026-12-25)로 확정된 시작 유물 4종(`RD17-S01`~`S04`)과 효과 4종(`EFF.RELIC.S01`~`S04`)은 `IMP-109`(`#424`, `REG-01`) 구현에서 §5·§5.1 정식 등록표로 편입 완료했다(등록표 ID 합계 581 → 589). 세부 규칙은 `RD-17` §3.5를 따른다.
 
 ## 6. 융합 7·진화 8
 

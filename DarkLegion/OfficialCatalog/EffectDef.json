@@ -2340,7 +2340,7 @@
       "triggerEvent": "PlayerTurnStart"
     },
     {
-      "amount": 5,
+      "amount": 3,
       "applicationMode": "Grant",
       "displayName": "성역 기사 · 소환 또는 자기 부활 시 Shield",
       "id": "EFF.MON.HOL.TP03.A",
@@ -2507,7 +2507,7 @@
       "triggerEvent": "AfterDirectAttack"
     },
     {
-      "amount": 2,
+      "amount": 1,
       "applicationMode": "Grant",
       "displayName": "리치 · 소환 독",
       "id": "EFF.MON.NEC.TP01.A",
@@ -2602,7 +2602,7 @@
               },
               "duration": "EntityOrBattleEnd",
               "followUp": {
-                "amount": 5,
+                "amount": 2,
                 "mode": "FixedShieldable",
                 "op": "Damage"
               },
@@ -2981,6 +2981,50 @@
       "sourceFilter": "OfficialShopVisit",
       "targetScope": "UnsoldShopSlots",
       "triggerEvent": "ShopRefresh"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "망자의 왕관 효과",
+      "id": "EFF.RELIC.S01",
+      "kind": "CardCostReduction",
+      "sourceFilter": "AllyMonsterIncludingToken",
+      "targetScope": "NextPaidMonsterSummon",
+      "triggerEvent": "AllyDeathOrSacrifice"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "원소의 핵 효과",
+      "id": "EFF.RELIC.S02",
+      "kind": "CrystalGain",
+      "sourceFilter": "TransformOrFusionNotBurn",
+      "targetScope": "PlayerNextTurnCrystal",
+      "triggerEvent": "ElementTransformOrFusionSucceeded"
+    },
+    {
+      "amount": 1,
+      "applicationMode": "Grant",
+      "displayName": "사냥꾼의 증표 효과",
+      "drawnCardCostReduction": 1,
+      "hpThresholdDenominator": 3,
+      "hpThresholdNumerator": 1,
+      "id": "EFF.RELIC.S03",
+      "kind": "Draw",
+      "sourceFilter": "DirectAttackOrDirectDamageTrapOnly",
+      "targetScope": "PlayerHandDrawnCard",
+      "triggerEvent": "EnemyActualHpDamageAfterHit"
+    },
+    {
+      "amount": 4,
+      "applicationMode": "Grant",
+      "displayName": "구원의 성서 효과",
+      "id": "EFF.RELIC.S04",
+      "kind": "Heal",
+      "overflow": "Shield",
+      "sourceFilter": "AllyHealOrReviveNotSelfRelic",
+      "targetScope": "MostDamagedHealableAllyTieByOrder",
+      "triggerEvent": "AfterAllAllyHealOrReviveResolved"
     },
     {
       "amount": 4,

@@ -604,8 +604,8 @@ namespace DarkLegion.Core
             new Dictionary<string, (string, int, int, int, bool, string[])>(StringComparer.Ordinal)
             {
                 ["SM01"] = ("견습 기사", 6, 2, 0, false, Array.Empty<string>()),
-                ["NM01"] = ("이단 심판관", 6, 4, 0, false, Array.Empty<string>()),
-                ["NM02"] = ("철퇴병", 7, 3, 0, false, Array.Empty<string>()),
+                ["NM01"] = ("이단 심판관", 6, 3, 0, false, Array.Empty<string>()),
+                ["NM02"] = ("철퇴병", 7, 2, 0, false, Array.Empty<string>()),
                 ["NM03"] = ("고위 심판관", 7, 6, 0, false, Array.Empty<string>()),
                 ["NM04"] = ("빛의 창병", 9, 5, 0, false, Array.Empty<string>()),
                 ["NM05"] = ("방패병", 9, 2, 2, true, Array.Empty<string>()),
@@ -617,11 +617,11 @@ namespace DarkLegion.Core
                 ["NM11"] = ("축복받은 성기사", 7, 5, 0, false, new[] { HolEffectPrefix + "NM11" }),
                 ["NM12"] = ("성소 종지기", 6, 2, 0, false, new[] { HolEffectPrefix + "NM12" }),
                 ["NM13"] = ("전장의 부제", 8, 4, 0, false, new[] { HolEffectPrefix + "NM13" }),
-                ["NM14"] = ("순례의 수문장", 10, 2, 1, true, new[] { HolEffectPrefix + "NM14" }),
+                ["NM14"] = ("순례의 수문장", 9, 2, 1, true, new[] { HolEffectPrefix + "NM14" }),
                 ["NM15"] = ("서임 기사", 8, 4, 0, false, new[] { HolEffectPrefix + "NM15" }),
                 ["TP01"] = ("발키리", 12, 8, 1, false, new[] { HolEffectPrefix + "TP01.A", HolEffectPrefix + "TP01.B" }),
                 ["TP02"] = ("대천사", 14, 5, 2, false, new[] { HolEffectPrefix + "TP02.A", HolEffectPrefix + "TP02.B" }),
-                ["TP03"] = ("성역 기사", 15, 6, 1, true, new[] { HolEffectPrefix + "TP03.A", HolEffectPrefix + "TP03.B" }),
+                ["TP03"] = ("성역 기사", 15, 4, 0, true, new[] { HolEffectPrefix + "TP03.A", HolEffectPrefix + "TP03.B" }),
             };
 
         // FIX-01·02·04·06: 공식 HOL 몬스터 특성 16종의 루트 필드 집합과 값 (id·displayName·branches 제외)
@@ -678,7 +678,7 @@ namespace DarkLegion.Core
                 [HolEffectPrefix + "TP02.B"] = Spec(("kind", "Heal"), ("applicationMode", "Grant"), ("amount", 4),
                     ("triggerEvent", "PlayerTurnStart"), ("targetScope", "MostDamagedOtherHealableAllyTieByOrder"),
                     ("originalCardCombatLimit", 3), ("successRule", healRule)),
-                [HolEffectPrefix + "TP03.A"] = Spec(("kind", "Shield"), ("applicationMode", "Grant"), ("amount", 5),
+                [HolEffectPrefix + "TP03.A"] = Spec(("kind", "Shield"), ("applicationMode", "Grant"), ("amount", 3),
                     ("triggerEvent", "OnSummonOrSelfRevived"), ("targetScope", "Self"), ("sourceFilter", shieldLife),
                     ("originalCardCombatLimit", 2), ("successRule", shieldRule)),
                 [HolEffectPrefix + "TP03.B"] = Spec(("kind", "Shield"), ("applicationMode", "Grant"), ("amount", 3),

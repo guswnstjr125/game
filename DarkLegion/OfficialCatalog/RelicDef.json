@@ -194,6 +194,42 @@
       "limitScope": "Visit",
       "poolId": "POOL.RELIC.NORMAL",
       "successRule": "ShopRefreshExecuted"
+    },
+    {
+      "displayName": "망자의 왕관",
+      "effectId": "EFF.RELIC.S01",
+      "id": "RD17-S01",
+      "kind": "Starter",
+      "limitCount": 1,
+      "limitScope": "Combat",
+      "successRule": "DiscountAppliedToSummonSuccess"
+    },
+    {
+      "displayName": "원소의 핵",
+      "effectId": "EFF.RELIC.S02",
+      "id": "RD17-S02",
+      "kind": "Starter",
+      "limitCount": 1,
+      "limitScope": "Combat",
+      "successRule": "NextTurnCrystalReserved"
+    },
+    {
+      "displayName": "사냥꾼의 증표",
+      "effectId": "EFF.RELIC.S03",
+      "id": "RD17-S03",
+      "kind": "Starter",
+      "limitCount": 1,
+      "limitScope": "Combat",
+      "successRule": "CardEnteredHand"
+    },
+    {
+      "displayName": "구원의 성서",
+      "effectId": "EFF.RELIC.S04",
+      "id": "RD17-S04",
+      "kind": "Starter",
+      "limitCount": 1,
+      "limitScope": "Combat",
+      "successRule": "ActualHealOrShieldAtLeastOne"
     }
   ],
   "source": "OfficialCatalog.xlsx/RelicDef"

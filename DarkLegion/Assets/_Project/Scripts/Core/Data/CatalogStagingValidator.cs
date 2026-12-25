@@ -99,7 +99,7 @@ namespace DarkLegion.Core
         }
     }
 
-    /// <summary>공식 유물 12종 정적 의미 명세 (`RD-17` §3~§5, `RD-18` §16.3, `RD-18 부록` §5.1).</summary>
+    /// <summary>공식 유물 16종(시작 4 + 일반 8 + 보스 4) 정적 의미 명세 (`RD-17` §3~§5, `RD-18` §16.3, `RD-18 부록` §5.1).</summary>
     internal sealed class OfficialRelicSemanticSpec
     {
         public string RelicId { get; }
@@ -119,13 +119,19 @@ namespace DarkLegion.Core
         public string RequiredStatusId { get; }
         public string RequiredCurseCardId { get; }
         public int? RequiredMinFinalDamage { get; }
+        public int? RequiredDrawnCardCostReduction { get; }
+        public int? RequiredHpThresholdNumerator { get; }
+        public int? RequiredHpThresholdDenominator { get; }
+        public string RequiredOverflow { get; }
 
         public OfficialRelicSemanticSpec(
             string relicId, string relicKind, string poolId, string effectId,
             string effectKind, string applicationMode, int amount,
             string triggerEvent, string targetScope, string sourceFilter,
             string limitScope, int limitCount, string successRule, int[] eligibleFloors,
-            string requiredStatusId = null, string requiredCurseCardId = null, int? requiredMinFinalDamage = null)
+            string requiredStatusId = null, string requiredCurseCardId = null, int? requiredMinFinalDamage = null,
+            int? requiredDrawnCardCostReduction = null, int? requiredHpThresholdNumerator = null,
+            int? requiredHpThresholdDenominator = null, string requiredOverflow = null)
         {
             RelicId = relicId;
             RelicKind = relicKind;
@@ -144,6 +150,10 @@ namespace DarkLegion.Core
             RequiredStatusId = requiredStatusId;
             RequiredCurseCardId = requiredCurseCardId;
             RequiredMinFinalDamage = requiredMinFinalDamage;
+            RequiredDrawnCardCostReduction = requiredDrawnCardCostReduction;
+            RequiredHpThresholdNumerator = requiredHpThresholdNumerator;
+            RequiredHpThresholdDenominator = requiredHpThresholdDenominator;
+            RequiredOverflow = requiredOverflow;
         }
     }
 
@@ -159,10 +169,21 @@ namespace DarkLegion.Core
 
         public static readonly IReadOnlyList<string> OfficialRelicEffectIds = Array.AsReadOnly(new[]
         {
+            "EFF.RELIC.S01", "EFF.RELIC.S02", "EFF.RELIC.S03", "EFF.RELIC.S04",
             "EFF.RELIC.N01", "EFF.RELIC.N02", "EFF.RELIC.N03", "EFF.RELIC.N04",
             "EFF.RELIC.N05", "EFF.RELIC.N06", "EFF.RELIC.N07", "EFF.RELIC.N08",
             "EFF.RELIC.B01", "EFF.RELIC.B02", "EFF.RELIC.B03", "EFF.RELIC.B04"
         });
+
+        internal static readonly IReadOnlyDictionary<string, string> OfficialClassStarterRelics =
+            new ReadOnlyDictionary<string, string>(
+                new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["CLASS.NEC"] = "RD17-S01",
+                    ["CLASS.ELE"] = "RD17-S02",
+                    ["CLASS.BEA"] = "RD17-S03",
+                    ["CLASS.HOL"] = "RD17-S04",
+                });
 
         private static readonly HashSet<string> StartDeckCardIds = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -189,6 +210,10 @@ namespace DarkLegion.Core
         private static readonly IReadOnlyDictionary<string, OfficialRelicSemanticSpec> OfficialRelicSpecs =
             new[]
             {
+                new OfficialRelicSemanticSpec("RD17-S01", "Starter", null, "EFF.RELIC.S01", "CardCostReduction", "Grant", 1, "AllyDeathOrSacrifice", "NextPaidMonsterSummon", "AllyMonsterIncludingToken", "Combat", 1, "DiscountAppliedToSummonSuccess", null),
+                new OfficialRelicSemanticSpec("RD17-S02", "Starter", null, "EFF.RELIC.S02", "CrystalGain", "Grant", 1, "ElementTransformOrFusionSucceeded", "PlayerNextTurnCrystal", "TransformOrFusionNotBurn", "Combat", 1, "NextTurnCrystalReserved", null),
+                new OfficialRelicSemanticSpec("RD17-S03", "Starter", null, "EFF.RELIC.S03", "Draw", "Grant", 1, "EnemyActualHpDamageAfterHit", "PlayerHandDrawnCard", "DirectAttackOrDirectDamageTrapOnly", "Combat", 1, "CardEnteredHand", null, requiredDrawnCardCostReduction: 1, requiredHpThresholdNumerator: 1, requiredHpThresholdDenominator: 3),
+                new OfficialRelicSemanticSpec("RD17-S04", "Starter", null, "EFF.RELIC.S04", "Heal", "Grant", 4, "AfterAllAllyHealOrReviveResolved", "MostDamagedHealableAllyTieByOrder", "AllyHealOrReviveNotSelfRelic", "Combat", 1, "ActualHealOrShieldAtLeastOne", null, requiredOverflow: "Shield"),
                 new OfficialRelicSemanticSpec("RD17-N01", "Normal", RelicPoolIds.Normal, "EFF.RELIC.N01", "Shield", "Grant", 4, "BattleStartAfterCrusadePressure", "Player", "System", "Combat", 1, "ActualShieldGainAtLeastOne", new[] { 1, 2, 3, 4, 5 }),
                 new OfficialRelicSemanticSpec("RD17-N02", "Normal", RelicPoolIds.Normal, "EFF.RELIC.N02", "CrystalRefund", "Grant", 1, "CardCrystalPaidConfirmed", "PlayerCurrentTurnCrystal", "PaidCardCostGtZero", "Combat", 1, "ActualCrystalRefundAtLeastOne", new[] { 1, 2, 3, 4, 5 }),
                 new OfficialRelicSemanticSpec("RD17-N03", "Normal", RelicPoolIds.Normal, "EFF.RELIC.N03", "Draw", "Grant", 1, "CardPlayConfirmed", "PlayerHand", "AnyConfirmedCardPlay", "Combat", 1, "CardEnteredHand", new[] { 1, 2, 3, 4, 5 }),
@@ -470,7 +495,9 @@ namespace DarkLegion.Core
                 }
             }
 
-            // 2차 패스: 도메인별 스키마, 유물 12종 공식 의미 규칙 및 내부·외부 참조 3상태 검증
+            // 2차 패스: 도메인별 스키마, 클래스 시작 유물 연결, 유물 16종 공식 의미 규칙 및 내부·외부 참조 3상태 검증
+            ValidateStagingClasses(tableRowsById, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+
             if (tableRowsById.TryGetValue(SchemaTableNames.EffectDef, out var effects))
             {
                 foreach (var kv in effects)
@@ -490,9 +517,10 @@ namespace DarkLegion.Core
 
             if (tableRowsById.TryGetValue(SchemaTableNames.PoolDef, out var pools))
             {
+                tableRowsById.TryGetValue(SchemaTableNames.RelicDef, out var loadedRelicsForPool);
                 foreach (var kv in pools)
                 {
-                    ValidateStagingPool(kv.Value.domain, kv.Key, kv.Value.row, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                    ValidateStagingPool(kv.Value.domain, kv.Key, kv.Value.row, loadedRelicsForPool, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
                 }
             }
 
@@ -819,6 +847,48 @@ namespace DarkLegion.Core
             if (row.ContainsColumn("minFinalDamage") && TryReadRequiredInt(SchemaTableNames.EffectDef, id, row, "minFinalDamage", 1, int.MaxValue, errors, out int mfd))
                 parsedMinFinal = mfd;
 
+            int? parsedDrawnCostRed = null;
+            if (row.ContainsColumn("drawnCardCostReduction"))
+            {
+                if (kind != "Draw")
+                    errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "drawnCardCostReduction", SchemaErrorKind.ForbiddenField, kind,
+                        "drawnCardCostReduction은 Draw 효과 전용 필드입니다 (RD-18 §18(10))."));
+                if (TryReadRequiredInt(SchemaTableNames.EffectDef, id, row, "drawnCardCostReduction", 1, int.MaxValue, errors, out int dcr))
+                    parsedDrawnCostRed = dcr;
+            }
+
+            int? parsedHpNum = null;
+            int? parsedHpDen = null;
+            bool hasHpNum = row.ContainsColumn("hpThresholdNumerator");
+            bool hasHpDen = row.ContainsColumn("hpThresholdDenominator");
+            if (hasHpNum || hasHpDen)
+            {
+                if (!hasHpNum)
+                    errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "hpThresholdNumerator", SchemaErrorKind.MissingRequiredField, "",
+                        "hpThresholdDenominator를 지정하면 hpThresholdNumerator가 필수입니다 (RD-18 §18(10))."));
+                if (!hasHpDen)
+                    errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "hpThresholdDenominator", SchemaErrorKind.MissingRequiredField, "",
+                        "hpThresholdNumerator를 지정하면 hpThresholdDenominator가 필수입니다 (RD-18 §18(10))."));
+                if (hasHpNum && TryReadRequiredInt(SchemaTableNames.EffectDef, id, row, "hpThresholdNumerator", 1, int.MaxValue, errors, out int hn))
+                    parsedHpNum = hn;
+                if (hasHpDen && TryReadRequiredInt(SchemaTableNames.EffectDef, id, row, "hpThresholdDenominator", 2, int.MaxValue, errors, out int hd))
+                    parsedHpDen = hd;
+                if (parsedHpNum.HasValue && parsedHpDen.HasValue && parsedHpNum.Value >= parsedHpDen.Value)
+                    errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "hpThresholdNumerator", SchemaErrorKind.OutOfRange, $"{parsedHpNum}/{parsedHpDen}",
+                        "hpThresholdNumerator는 hpThresholdDenominator보다 작아야 합니다 (RD-18 §18(10))."));
+            }
+
+            string overflow = null;
+            if (row.ContainsColumn("overflow"))
+            {
+                if (kind != "Heal")
+                    errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "overflow", SchemaErrorKind.ForbiddenField, kind,
+                        "overflow는 Heal 효과 전용 필드입니다 (RD-18 §18(10))."));
+                if (TryReadRequiredString(SchemaTableNames.EffectDef, id, row, "overflow", errors, out overflow) && overflow != "Shield")
+                    errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "overflow", SchemaErrorKind.InvalidEnum, overflow,
+                        "overflow는 'Shield'만 허용됩니다 (RD-18 §18(10))."));
+            }
+
             string triggerEvent = null;
             if (row.ContainsColumn("triggerEvent"))
                 TryReadRequiredString(SchemaTableNames.EffectDef, id, row, "triggerEvent", errors, out triggerEvent);
@@ -894,6 +964,96 @@ namespace DarkLegion.Core
                     errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "curseCardId", SchemaErrorKind.RuleInvariantViolation, curseId ?? "<missing>", $"공식 유물 효과 '{id}'의 curseCardId는 '{spec.RequiredCurseCardId}'여야 합니다."));
                 if (spec.RequiredMinFinalDamage.HasValue && (!parsedMinFinal.HasValue || parsedMinFinal.Value != spec.RequiredMinFinalDamage.Value))
                     errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "minFinalDamage", SchemaErrorKind.RuleInvariantViolation, parsedMinFinal?.ToString(CultureInfo.InvariantCulture) ?? "<missing>", $"공식 유물 효과 '{id}'의 minFinalDamage는 {spec.RequiredMinFinalDamage.Value}이어야 합니다."));
+                if (spec.RequiredDrawnCardCostReduction.HasValue && (!parsedDrawnCostRed.HasValue || parsedDrawnCostRed.Value != spec.RequiredDrawnCardCostReduction.Value))
+                    errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "drawnCardCostReduction", SchemaErrorKind.RuleInvariantViolation, parsedDrawnCostRed?.ToString(CultureInfo.InvariantCulture) ?? "<missing>", $"공식 유물 효과 '{id}'의 drawnCardCostReduction은 {spec.RequiredDrawnCardCostReduction.Value}이어야 합니다."));
+                if (spec.RequiredHpThresholdNumerator.HasValue && (!parsedHpNum.HasValue || parsedHpNum.Value != spec.RequiredHpThresholdNumerator.Value))
+                    errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "hpThresholdNumerator", SchemaErrorKind.RuleInvariantViolation, parsedHpNum?.ToString(CultureInfo.InvariantCulture) ?? "<missing>", $"공식 유물 효과 '{id}'의 hpThresholdNumerator는 {spec.RequiredHpThresholdNumerator.Value}이어야 합니다."));
+                if (spec.RequiredHpThresholdDenominator.HasValue && (!parsedHpDen.HasValue || parsedHpDen.Value != spec.RequiredHpThresholdDenominator.Value))
+                    errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "hpThresholdDenominator", SchemaErrorKind.RuleInvariantViolation, parsedHpDen?.ToString(CultureInfo.InvariantCulture) ?? "<missing>", $"공식 유물 효과 '{id}'의 hpThresholdDenominator는 {spec.RequiredHpThresholdDenominator.Value}이어야 합니다."));
+                if (spec.RequiredOverflow != null && overflow != spec.RequiredOverflow)
+                    errors.Add(new DataValidationError(SchemaTableNames.EffectDef, id, "overflow", SchemaErrorKind.RuleInvariantViolation, overflow ?? "<missing>", $"공식 유물 효과 '{id}'의 overflow는 '{spec.RequiredOverflow}'여야 합니다."));
+            }
+        }
+
+        private static void ValidateStagingClasses(
+            Dictionary<string, Dictionary<string, (string domain, DataRow row)>> tableRowsById,
+            Dictionary<string, (string domain, string table, StaticContentKind kind)> globalIdOwners,
+            IReadOnlyDictionary<string, StaticContentKind> registry,
+            List<DataValidationError> errors,
+            List<StagingPendingExternalReference> pendingExternals,
+            ref int resolvedInternalCount)
+        {
+            if (!tableRowsById.TryGetValue(SchemaTableNames.ClassDef, out var classes)) return;
+            tableRowsById.TryGetValue(SchemaTableNames.RelicDef, out var loadedRelics);
+            var seenStartRelics = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var kv in classes)
+            {
+                string id = kv.Key;
+                string domain = kv.Value.domain;
+                var row = kv.Value.row;
+                string classKind = row.TryGetRaw("kind", out object rawKind) ? rawKind as string : null;
+                if (!id.StartsWith("CLASS.", StringComparison.Ordinal))
+                    errors.Add(new DataValidationError(SchemaTableNames.ClassDef, id, "id", SchemaErrorKind.RuleInvariantViolation, id, "ClassDef ID는 'CLASS.' 접두사여야 합니다."));
+                if (classKind != "Playable" && classKind != "Reserved")
+                    errors.Add(new DataValidationError(SchemaTableNames.ClassDef, id, "kind", SchemaErrorKind.InvalidEnum, classKind ?? "", "ClassDef.kind는 Playable 또는 Reserved여야 합니다."));
+                if (row.ContainsColumn("startDeckSize") && TryReadRequiredInt(SchemaTableNames.ClassDef, id, row, "startDeckSize", 1, int.MaxValue, errors, out int deckSize) && deckSize != SchemaInvariants.StartDeckSize)
+                    errors.Add(new DataValidationError(SchemaTableNames.ClassDef, id, "startDeckSize", SchemaErrorKind.RuleInvariantViolation, deckSize.ToString(CultureInfo.InvariantCulture), $"시작 덱 크기는 {SchemaInvariants.StartDeckSize}이어야 합니다."));
+                if (row.ContainsColumn("baseCrystal") && TryReadRequiredInt(SchemaTableNames.ClassDef, id, row, "baseCrystal", 0, int.MaxValue, errors, out int crystal) && crystal != SchemaInvariants.BaseCrystal)
+                    errors.Add(new DataValidationError(SchemaTableNames.ClassDef, id, "baseCrystal", SchemaErrorKind.RuleInvariantViolation, crystal.ToString(CultureInfo.InvariantCulture), $"기본 Crystal은 {SchemaInvariants.BaseCrystal}이어야 합니다."));
+                if (row.ContainsColumn("handLimit") && TryReadRequiredInt(SchemaTableNames.ClassDef, id, row, "handLimit", 1, int.MaxValue, errors, out int hand) && hand != SchemaInvariants.HandLimit)
+                    errors.Add(new DataValidationError(SchemaTableNames.ClassDef, id, "handLimit", SchemaErrorKind.RuleInvariantViolation, hand.ToString(CultureInfo.InvariantCulture), $"손패 상한은 {SchemaInvariants.HandLimit}이어야 합니다."));
+
+                if (row.ContainsColumn("startRelicId"))
+                {
+                    if (id == "CLASS.NEU" || classKind != "Playable")
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.ClassDef, id, "startRelicId", SchemaErrorKind.ForbiddenField, row.Str("startRelicId") ?? "",
+                            "Playable 클래스만 startRelicId를 가질 수 있습니다 (CLASS.NEU·Reserved 금지, PD-REV-01 A)."));
+                    }
+                    else if (TryReadRequiredString(SchemaTableNames.ClassDef, id, row, "startRelicId", errors, out string startRelicId))
+                    {
+                        CheckReference(domain, SchemaTableNames.ClassDef, id, "startRelicId", startRelicId, StaticContentKind.Relic, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                        if (loadedRelics != null && loadedRelics.TryGetValue(startRelicId, out var loadedRelic))
+                        {
+                            string rk = loadedRelic.row.Str("kind");
+                            if (rk != "Starter")
+                                errors.Add(new DataValidationError(SchemaTableNames.ClassDef, id, "startRelicId", SchemaErrorKind.RuleInvariantViolation, startRelicId,
+                                    $"ClassDef.startRelicId는 Starter 종류의 RelicDef여야 합니다 (실제: {rk}, PD-REV-01 A)."));
+                        }
+                        else if (OfficialRelicSpecs.TryGetValue(startRelicId, out var knownSpec) && knownSpec.RelicKind != "Starter")
+                        {
+                            errors.Add(new DataValidationError(SchemaTableNames.ClassDef, id, "startRelicId", SchemaErrorKind.RuleInvariantViolation, startRelicId,
+                                $"ClassDef.startRelicId는 Starter 종류의 RelicDef여야 합니다 (실제: {knownSpec.RelicKind}, PD-REV-01 A)."));
+                        }
+                        if (!seenStartRelics.Add(startRelicId))
+                        {
+                            errors.Add(new DataValidationError(SchemaTableNames.ClassDef, id, "startRelicId", SchemaErrorKind.DuplicateId, startRelicId,
+                                $"시작 유물 '{startRelicId}'가 다른 클래스와 중복 연결되었습니다 (PD-REV-01 A)."));
+                        }
+                        if (OfficialClassStarterRelics.TryGetValue(id, out string expectedStartRelic) && startRelicId != expectedStartRelic)
+                        {
+                            errors.Add(new DataValidationError(SchemaTableNames.ClassDef, id, "startRelicId", SchemaErrorKind.RuleInvariantViolation, startRelicId,
+                                $"공식 클래스 '{id}'의 startRelicId는 '{expectedStartRelic}'여야 합니다 (PD-REV-01 A)."));
+                        }
+                    }
+                }
+                else if (classKind == "Playable")
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.ClassDef, id, "startRelicId", SchemaErrorKind.MissingRequiredField, "",
+                        "Playable ClassDef는 startRelicId가 필수입니다 (PD-REV-01 A, RD-18 §18)."));
+                }
+            }
+
+            if (loadedRelics != null)
+            {
+                foreach (var kv in loadedRelics)
+                {
+                    if (kv.Value.row.Str("kind") == "Starter" && !seenStartRelics.Contains(kv.Key))
+                    {
+                        errors.Add(new DataValidationError(SchemaTableNames.RelicDef, kv.Key, "id", SchemaErrorKind.RuleInvariantViolation, kv.Key,
+                            $"시작 유물 '{kv.Key}'가 어떤 Playable ClassDef.startRelicId에도 연결되지 않았습니다 (PD-REV-01 A)."));
+                    }
+                }
             }
         }
 
@@ -992,17 +1152,25 @@ namespace DarkLegion.Core
         {
             if (!row.TryGetRaw("kind", out object rawKind) || !(rawKind is string kind))
                 return;
-            if (kind != "Normal" && kind != "Boss")
+            if (kind != "Normal" && kind != "Boss" && kind != "Starter")
             {
                 errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "kind", SchemaErrorKind.InvalidEnum, kind,
-                    "RelicDef.kind는 Normal 또는 Boss여야 합니다."));
+                    "RelicDef.kind는 Normal, Boss 또는 Starter여야 합니다."));
             }
 
             // DataSchemaValidator와 동일한 금지 별칭 및 effectIds 차단 (PM-CHECK-01 일치)
             DataSchemaContentRules.ValidateRelicContent(id, row, effectKindsById, errors);
 
             string poolId = null;
-            if (!row.ContainsColumn("poolId"))
+            if (kind == "Starter")
+            {
+                if (row.ContainsColumn("poolId"))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "poolId", SchemaErrorKind.ForbiddenField, row.Str("poolId") ?? "",
+                        "시작 유물(kind=Starter)에는 poolId를 둘 수 없습니다 (PD-REV-01 A, RD-18 §16.3)."));
+                }
+            }
+            else if (!row.ContainsColumn("poolId"))
             {
                 errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "poolId", SchemaErrorKind.MissingRequiredField, "", "RelicDef는 poolId가 필수입니다."));
             }
@@ -1045,7 +1213,15 @@ namespace DarkLegion.Core
             ValidateLimitFields(SchemaTableNames.RelicDef, id, row, errors, requireSuccessRuleWhenLimited: true);
 
             List<int> parsedFloors = null;
-            if (kind == "Boss")
+            if (kind == "Starter")
+            {
+                if (row.ContainsColumn("eligibleFloors"))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "eligibleFloors", SchemaErrorKind.ForbiddenField, "",
+                        "시작 유물(kind=Starter)에는 eligibleFloors를 둘 수 없습니다 (PD-REV-01 A, RD-18 §16.3)."));
+                }
+            }
+            else if (kind == "Boss")
             {
                 if (!row.ContainsColumn("eligibleFloors"))
                 {
@@ -1074,12 +1250,12 @@ namespace DarkLegion.Core
                 }
             }
 
-            // PM-CHECK-03: 공식 유물 12종 RelicDef 의미 검증 (1:1 effectId, kind, poolId, 한도, 층별 자격)
+            // PM-CHECK-03: 공식 유물 16종 RelicDef 의미 검증 (1:1 effectId, kind, poolId, 한도, 층별 자격)
             if (OfficialRelicSpecs.TryGetValue(id, out var spec))
             {
                 if (kind != spec.RelicKind)
                     errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "kind", SchemaErrorKind.RuleInvariantViolation, kind, $"공식 유물 '{id}'의 kind는 '{spec.RelicKind}'여야 합니다."));
-                if (poolId != spec.PoolId)
+                if (spec.PoolId != null && poolId != spec.PoolId)
                     errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "poolId", SchemaErrorKind.RuleInvariantViolation, poolId ?? "<missing>", $"공식 유물 '{id}'의 poolId는 '{spec.PoolId}'여야 합니다."));
                 if (effectId != spec.EffectId)
                     errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "effectId", SchemaErrorKind.RuleInvariantViolation, effectId ?? "<missing>", $"공식 유물 '{id}'는 1:1 대응 EffectDef '{spec.EffectId}'를 참조해야 합니다 (RD-18 부록 §5.1)."));
@@ -1095,7 +1271,7 @@ namespace DarkLegion.Core
                 if (sRule != spec.SuccessRule)
                     errors.Add(new DataValidationError(SchemaTableNames.RelicDef, id, "successRule", SchemaErrorKind.RuleInvariantViolation, sRule ?? "<missing>", $"공식 유물 '{id}'의 successRule은 '{spec.SuccessRule}'여야 합니다."));
 
-                if (parsedFloors != null)
+                if (spec.EligibleFloors != null && parsedFloors != null)
                 {
                     var actualSorted = parsedFloors.OrderBy(x => x).ToArray();
                     if (!actualSorted.SequenceEqual(spec.EligibleFloors))
@@ -1460,6 +1636,7 @@ namespace DarkLegion.Core
             string domain,
             string id,
             DataRow row,
+            Dictionary<string, (string domain, DataRow row)> loadedRelics,
             Dictionary<string, (string domain, string table, StaticContentKind kind)> globalIdOwners,
             IReadOnlyDictionary<string, StaticContentKind> registry,
             List<DataValidationError> errors,
@@ -1502,6 +1679,13 @@ namespace DarkLegion.Core
                     continue;
                 }
                 CheckReference(domain, SchemaTableNames.PoolDef, id, $"entries[{i}]", entry, entryKind.Value, globalIdOwners, registry, errors, pendingExternals, ref resolvedInternalCount);
+                if (poolKind == "Relic"
+                    && ((loadedRelics != null && loadedRelics.TryGetValue(entry, out var rel) && rel.row.Str("kind") == "Starter")
+                        || entry.StartsWith("RD17-S", StringComparison.Ordinal)))
+                {
+                    errors.Add(new DataValidationError(SchemaTableNames.PoolDef, id, $"entries[{i}]", SchemaErrorKind.RuleInvariantViolation, entry,
+                        $"시작 유물 '{entry}'는 유물 획득 풀({id})에 넣을 수 없습니다 (PD-REV-01 A, RD-18 §12)."));
+                }
             }
 
             // PM-CHECK-03: 공식 유물 풀 2종의 일반/보스 채널 분리 및 정확성 검증
