@@ -256,14 +256,13 @@ namespace DarkLegion.Tests.EditMode
             ally.CurrentHP = ally.MaxHP.FinalValue - missing;
             var flow = Begin(s, "RD15_C_" + id);
             var preview = flow.HealOf(ally.UnitId);
-            int before = ally.CurrentHP;
             var sink = new RecordingBattleEventSink();
             s.Context.EventSink = sink;
             Assert.IsTrue(flow.Pick(ally.UnitId));
             Assert.IsTrue(s.TryPlay(flow));
-            // IMP-109 (UD-02 A): HOL 시작 유물 구원의 성서(RD17-S04)는 카드 회복 완료 후 결손 최대 아군을 4 더 회복한다.
-            int expectedAfterScripture = Math.Min(ally.MaxHP.FinalValue, before + preview.Value.actual + 4);
-            Assert.AreEqual(expectedAfterScripture, ally.CurrentHP);
+            // IMP-109 (`01` D-113): 카드 회복(HK01 3, HK02 8, HK03 4, HK04 5, SS01 4) 뒤 구원의 성서가 4를 더 회복한다. 결손 20에서 남는 결손을 손으로 뺐다.
+            int left = missing == 1 ? 0 : id == "HOL_HK01" ? 13 : id == "HOL_HK02" ? 8 : id == "HOL_HK04" ? 11 : 12;
+            Assert.AreEqual(left, ally.MaxHP.FinalValue - ally.CurrentHP);
             var healed = sink.SnapshotBatches().SelectMany(b => b.Events).First(e => e.Kind == BattleEventKind.Healed);
             StringAssert.Contains("Actual=" + preview.Value.actual + ";Overflow=" + preview.Value.overflow, healed.DetailCode);
         }
