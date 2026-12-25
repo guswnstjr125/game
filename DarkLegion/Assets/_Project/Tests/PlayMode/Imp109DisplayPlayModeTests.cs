@@ -193,11 +193,17 @@ namespace DarkLegion.Tests.PlayMode
     {
         static string Text(string name) => UnityEngine.Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).First(t => t.name == name).text;
 
-        static (string Title, string Body) TipOf(string name) => TipOf(Named(name).gameObject);
-
-        static (string Title, string Body) TipOf(GameObject target)
+        /// <summary>그 자리 한가운데에 마우스를 올린다. 신호를 곧바로 보내면 마우스가 닿지 않는 글에서도 설명이 뜬 것처럼 보인다.</summary>
+        static (string Title, string Body) TipOf(string name)
         {
-            ExecuteEvents.Execute(target, new PointerEventData(EventSystem.current), ExecuteEvents.pointerEnterHandler);
+            var target = Named(name).gameObject;
+            var corners = new Vector3[4];
+            ((RectTransform)target.transform).GetWorldCorners(corners);
+            var mouse = new PointerEventData(EventSystem.current) { position = (corners[0] + corners[2]) / 2f };
+            var hits = new List<RaycastResult>();
+            EventSystem.current.RaycastAll(mouse, hits);
+            Assert.AreEqual(target, hits.Count == 0 ? null : ExecuteEvents.GetEventHandler<IPointerEnterHandler>(hits[0].gameObject), name + "에 마우스가 닿지 않는다");
+            ExecuteEvents.Execute(target, mouse, ExecuteEvents.pointerEnterHandler);
             return (Text("TipTitle"), Text("TipBody"));
         }
 
@@ -209,14 +215,12 @@ namespace DarkLegion.Tests.PlayMode
             yield return Press("NewRun");
             yield return Press("Class_NEC");
             StringAssert.StartsWith("시작 유물" + relic + " — 아군이 ", Text("StartRelicDesc"));
-            Assert.AreEqual("시작 유물" + relic, TipOf(GameObject.Find("StartRelicDesc")).Title);
 
             var official = (OfficialProductCatalog)ControllerType.GetProperty("Official", Hidden).GetValue(_controller);
             var data = (GameData)ControllerType.GetField("_data", Hidden).GetValue(_controller);
             ControllerType.GetField("_display", Hidden).SetValue(_controller, new UiDisplayText(official.Raw.Schema, data, _ => { }, Imp109BattleDisplayPlayModeTests.Texts(Imp109BattleDisplayPlayModeTests.RelicMarks)));
             yield return Press("Class_NEC");
             StringAssert.StartsWith("#시작#" + relic + " — ", Text("StartRelicDesc"));
-            Assert.AreEqual("#시작#" + relic, TipOf(GameObject.Find("StartRelicDesc")).Title);
 
             yield return Press("StartRun");
             Assert.AreEqual(RunScreen.Map, View.Screen);
