@@ -117,7 +117,7 @@ namespace DarkLegion.Tests.PlayMode
                     Assert.IsFalse(entry.Playable, Where());
                 foreach (var entry in snap.DiscardPileEntries.Where(c => c.TopDirectUsed))
                 {
-                    Assert.AreEqual(entry.Revivable ? "ui.entry.top_used_revivable" : "ui.entry.top_used_non_revivable",
+                    Assert.AreEqual(entry.Revivable ? "ui.card.top_used_revivable" : "ui.card.top_used_non_revivable",
                         entry.TopStatusTextKey, Where());
                     _usedTopObservations++;
                 }
