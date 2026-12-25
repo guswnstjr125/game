@@ -31,6 +31,7 @@ namespace DarkLegion.Tests.PlayMode
         InputSettings.EditorInputBehaviorInPlayMode _editorInput;
         InputSettings.BackgroundBehavior _background;
 
+        protected static OfficialProductCatalog Catalog => _catalog;
         protected BattleContext Ctx => Session.Context;
         protected BattleScreenSnapshot Snap => Session.Capture();
 

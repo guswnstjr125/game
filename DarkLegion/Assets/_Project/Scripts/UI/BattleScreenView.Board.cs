@@ -39,7 +39,7 @@ namespace DarkLegion.UI
                 + "    턴 " + snap.Turn
                 + "    덱 " + snap.DrawCount + "  버림 " + snap.DiscardCount + "  소멸 " + snap.ExhaustCount;
             // 융합 충전은 폐기된 표시다. 레거시 전투에만 남는다 (RD-20 §5.2). 다음 턴 예약 크리스탈은 단일 출처(NextTurnCrystal)로 표시한다 (RD-20 §6.1).
-            string nextCrystal = snap.NextTurnCrystal > 0 ? "  (다음 턴 +" + snap.NextTurnCrystal + ")"
+            string nextCrystal = snap.NextTurnCrystal > 0 ? "  (+예약" + snap.NextTurnCrystal + ")"
                 : snap.NextTurnCrystal < 0 ? "  (다음 턴 " + snap.NextTurnCrystal + ")" : "";
             _resources.text = "크리스탈 " + snap.Crystal + nextCrystal + (Official ? "" : (snap.FusionCharge > 0 ? "   융합 충전 " + Pips(snap.FusionCharge) : "") + (snap.FreeFusion ? "   무료 융합" : ""));
             // 선택 대기 안내가 안내 전투 문구보다 먼저다 (GUI-08). 턴 종료가 막힌 이유도 같이 보인다.
@@ -87,8 +87,7 @@ namespace DarkLegion.UI
             {
                 string name = NameOf(use.RelicId), limit = RunLabels.RelicLimit(use);
                 string prefix = use.IsStarter ? "[시작] " : "";
-                string kindTitle = use.IsStarter ? "시작 유물 · " : "유물 · ";
-                chips.Add(("Relic_" + use.RelicId, prefix + name + (limit == "" ? "" : use.Used ? " 0/1" : " 1/1"), kindTitle + name, Display.RelicDescription(use.RelicId) + (limit == "" ? "" : "\n" + limit)));
+                chips.Add(("Relic_" + use.RelicId, prefix + name + (limit == "" ? "" : use.Used ? " 0/1" : " 1/1"), RunLabels.RelicKind(use.RelicId) + " · " + name, RunLabels.RelicTip(Display, use)));
             }
             foreach (var buff in snap.NodeBuffs)
             {
@@ -102,16 +101,18 @@ namespace DarkLegion.UI
                 chips.Add(("Debuff_" + debuff.InstanceSequence, name + " " + debuff.Value, "층 디버프 · " + name, "수치 " + debuff.Value + ". "
                     + (debuff.Purifiable ? "휴식에서 정화할 수 있습니다." : "정화할 수 없습니다.") + " 다음 층으로 가면 사라집니다."));
             }
-            bool hasStarter = snap.Relics.Count > 0 && snap.Relics[0].IsStarter;
-            const float starterWidth = 320f;
-            float regular = Mathf.Min(250f, (1872f - (hasStarter ? starterWidth : 0f)) / Mathf.Max(1, chips.Count - (hasStarter ? 1 : 0)));
+            // 글이 다 보이는 너비를 먼저 주고 남는 자리를 똑같이 나눈다. 시작 유물까지 13개여도 이름과 한도가 보인다. 그래도 모자라면 말줄임한다 (§7.7).
+            var ruler = UiKit.Text(_effectRow, "Ruler", "", 21, 0f, 0f, 1872f, 40f);
+            var needs = chips.Select(c => ruler.GetPreferredValues(c.text).x + 17f).ToArray();
+            DestroyImmediate(ruler.gameObject);
+            float sum = needs.Sum(), scale = Mathf.Min(1f, 1872f / Mathf.Max(1f, sum)), spare = Mathf.Max(0f, 1872f - sum) / Mathf.Max(1, chips.Count);
             float left = -936f;
             for (int i = 0; i < chips.Count; i++)
             {
                 var chip = chips[i];
-                float width = hasStarter && i == 0 ? starterWidth : regular;
+                float width = Mathf.Min(needs[i] * scale + spare, Mathf.Max(250f, needs[i]));
                 float x = left + width / 2f;
-                var box = UiKit.Box(_effectRow, chip.name, chip.name[0] == 'D' ? EnemyBack : UiKit.Panel, x, 0f, width - 8f, 40f);
+                var box = UiKit.Box(_effectRow, chip.name, chip.name[0] == 'D' ? EnemyBack : UiKit.Panel, x, 0f, width - Mathf.Min(8f, 4f + spare), 40f);
                 Line(box, "Text", chip.text, 22, 0f, 34f, 21);
                 Tip?.Invoke(box.gameObject, chip.title, chip.body);
                 left += width;

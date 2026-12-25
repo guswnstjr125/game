@@ -21,8 +21,7 @@ namespace DarkLegion.UI
             {
                 string name = host.NameOf(use.RelicId), limit = RunLabels.RelicLimit(use);
                 string prefix = use.IsStarter ? "[시작] " : "";
-                string kindTitle = use.IsStarter ? "시작 유물 · " : "유물 · ";
-                chips.Add(("Relic_" + use.RelicId, prefix + name + "\n" + limit, kindTitle + name, host.Display.RelicDescription(use.RelicId) + (limit == "" ? "" : "\n" + limit)));
+                chips.Add(("Relic_" + use.RelicId, prefix + name + "\n" + limit, RunLabels.RelicKind(use.RelicId) + " · " + name, RunLabels.RelicTip(host.Display, use)));
             }
             Row(host, root, "유물", chips, 425f, run.RelicUses.Count > 0 && run.RelicUses[0].IsStarter);
             chips.Clear();

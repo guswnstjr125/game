@@ -128,7 +128,7 @@ namespace DarkLegion.UI
                 if (reward.RelicOfferId != null)
                 {
                     var relic = UiKit.Button(Root, "RewardRelic", "유물 +  " + Host.NameOf(reward.RelicOfferId), 330f, 195f, 520f, 60f, () => { }, 28);
-                    Host.Tip(relic.gameObject, "유물 · " + Host.NameOf(reward.RelicOfferId), Host.Display.RelicDescription(reward.RelicOfferId));
+                    Host.Tip(relic.gameObject, RunLabels.RelicKind(reward.RelicOfferId) + " · " + Host.NameOf(reward.RelicOfferId), Host.Display.RelicDescription(reward.RelicOfferId));
                 }
                 else if (reward.RelicChannel != null) UiKit.Text(Root, "RewardRelicNone", "남은 유물 없음", 28, 330f, 195f, 520f, 60f);
             }

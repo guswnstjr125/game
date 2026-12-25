@@ -364,8 +364,7 @@ namespace DarkLegion.UI
             Line(box, "Name", NameOf(card.CardId) + (card.Upgraded ? " 강화" : ""), 24, 54f, 66f, 21);
             Line(box, "Kind", RunLabels.CardKind(card.Type, card.Input == CardInputType.Trap), 21, 6f, 32f).color = card.Input == CardInputType.Trap ? Warn : Quiet;
             Cut(UiKit.Text(box, "Effect", CardBrief(card), 21, 0f, -42f, 164f, 66f));
-            string blocked = !string.IsNullOrEmpty(card.BlockedReasonKey) ? Display.OfficialText(card.BlockedReasonKey) : card.BlockedReason ?? "사용 불가";
-            string state = card.Selectable ? "버리기 선택" : card.Playable ? InputHint(card.Input) : blocked;
+            string state = card.Selectable ? "버리기 선택" : card.Playable ? InputHint(card.Input) : BlockedText(card) ?? "사용 불가";
             Line(box, "State", state, 21, -101f, 34f, 21).color = card.Playable || card.Selectable ? Usable : Warn;
             if (card.Playable && open && !candidate && card.InstanceId != _selectedCard) UiKit.Frame(box, 176f, 248f, 3f, Usable);
 
@@ -426,8 +425,12 @@ namespace DarkLegion.UI
             Line(box, "Cost", zoomCost + "  " + RunLabels.CardKind(card.Type, card.Input == CardInputType.Trap), 24, 145f, 36f, 21);
             Line(box, "Name", NameOf(card.CardId) + (card.Upgraded ? " 강화" : ""), 26, 104f, 44f, 21);
             Cut(UiKit.Text(box, "Effect", CardBrief(card), 21, 0f, -16f, 222f, 192f));
-            Line(box, "State", card.BlockedReason ?? "오른쪽 클릭: 상세", 21, -140f, 34f, 21).color = card.BlockedReason == null ? Quiet : Warn;
+            string blocked = BlockedText(card);
+            Line(box, "State", blocked ?? "오른쪽 클릭: 상세", 21, -140f, 34f, 21).color = blocked == null ? Quiet : Warn;
         }
+
+        /// <summary>쓸 수 없는 까닭. 공식 문구 키가 있으면 문구 표에서 읽는다 (RD-20 §6.1). 쓸 수 있으면 null.</summary>
+        string BlockedText(HandCardView card) => string.IsNullOrEmpty(card.BlockedReasonKey) ? card.BlockedReason : Display.OfficialText(card.BlockedReasonKey);
 
         /// <summary>자리를 넘는 뒷부분을 잘라 …로 끝낸다. 전체는 확대나 상세에서 보인다 (§7.7).</summary>
         static void Cut(TMP_Text label)
@@ -466,7 +469,8 @@ namespace DarkLegion.UI
             }
             if (!card.Playable)
             {
-                ShowDetail(CardDetail(card) + (card.BlockedReason == null ? "" : "\n\n사용할 수 없습니다: " + card.BlockedReason));
+                string blocked = BlockedText(card);
+                ShowDetail(CardDetail(card) + (blocked == null ? "" : "\n\n사용할 수 없습니다: " + blocked));
                 return;
             }
             if (Can(UiInputRequest.Select) && BeginCard(card.InstanceId)) Refresh();

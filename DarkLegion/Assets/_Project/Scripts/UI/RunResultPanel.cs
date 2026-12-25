@@ -28,7 +28,7 @@ namespace DarkLegion.UI
                 : string.Join(", ", run.BossKills.Select(b => b.Floor + "층 " + Host.NameOf(b.BossDefinitionId)))), 26, 0f, 245f, 1760f, 76f));
 
             RunHud.Row(Host, Root, "유물", run.FinalRelicIds.Select(id =>
-                ("Relic_" + id, Host.NameOf(id), "유물 · " + Host.NameOf(id), text.RelicDescription(id))).ToList(), 160f);
+                ("Relic_" + id, Host.NameOf(id), RunLabels.RelicKind(id) + " · " + Host.NameOf(id), text.RelicDescription(id))).ToList(), 160f);
 
             UiKit.Box(Root, "ResultNewsBack", UiKit.Panel, 0f, -90f, 1500f, 340f);
             var news = receipt.NewUnlockIds.Select(id => id == "NEU" ? Host.ClassName(id) + " " + text.OfficialText("class.CLASS.NEU.achieved") + " — " + text.OfficialText("class.CLASS.NEU.unavailable")
