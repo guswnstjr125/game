@@ -3,6 +3,7 @@
 > 2026-12-05 · A1~A12, P1~P4, NB1, NBP1~4, COST1 반영. RD-18 설계 완료. 피의 제단 ① 비용 8은 이벤트 본문이며 새 ID가 아니다.
 > 2026-12-12 · IMP-033B A-03 사용자 승인: §7에 기본 난이도 `DIFF.NORMAL`을 등록했다.
 > 2026-12-12 · IMP-043A BLOCKED 해소 사용자 A안 승인(A-03~A-05): §5.1에 공식 유물 12종 `EffectDef` ID(`EFF.RELIC.N01`~`B04`), `kind`/`applicationMode` 및 보스 층별 자격(`eligibleFloors`)을 등록했다.
+> **BALANCE-REVISION-01 개정 (`UD-01 A`·`UD-02 A`·`UD-03 B`·`UD-04 A`):** §2 아군 9종(11필드), §3 적 20종(39필드), §4 보스 편성 3개(`ENC.F3~F5.B1`)를 E3 승인값으로 갱신하고, §5.2에 시작 유물 4종의 ID를 따로 적었다(2026-12-24에는 후보였고, `PD-REV-01 A`로 2026-12-25에 정식 확정). 공식 Excel·JSON·검증기 미반영.
 
 이 표의 ID는 정의 식별자다. 배열 순서나 표시 이름이 아니다.
 
@@ -10,10 +11,10 @@
 
 보류 코드 `RD15_C_G20`, `RD15_C_G21`, `RD15_C_G24`는 카드가 아니다.
 
-카드 182종. 몬스터 정의 100종. 적 25종. 편성 25종. 유물 12종. 노드 버프 3종. 노드 버프 풀 1종. 칸 템플릿 45개.
+카드 192종(함정 10종 포함, §1.1). 몬스터 정의 100종. 적 25종. 편성 25종. 유물 16종(공용 12종 + 시작 유물 4종 §5.2, `PD-REV-01 A` 확정. 시작 유물은 공식 카탈로그 미반영). 노드 버프 3종. 노드 버프 풀 1종. 칸 템플릿 45개.
 카드·몬스터 ID 중복 0건. 노드 버프는 카드·유물·상태 수량에 넣지 않는다.
 
-카드 구분: Monster 90, Skill 87, Curse 5.
+카드 구분: Monster 90, Skill 97(함정 10 포함), Curse 5.
 
 ## 1. 카드 182종
 
@@ -246,9 +247,9 @@ IMP-038의 복합 효과는 `EFF.NEC.BLOOD_MARK`, `EFF.ELE.IMBUE`, `EFF.BEA.SEED
 | `RD15_M_NEC_NM13` | 시체 포식자 | NEC | 일반 | 9 | 4 | 1 | `RD15_C_NEC_NM13` | 예 | 예 | 클래스 보상 | RD-15 R3-B |
 | `RD15_M_NEC_NM14` | 하급 소환사 | NEC | 일반 | 9 | 3 | 1 | `RD15_C_NEC_NM14` | 예 | 예 | 클래스 보상 | RD-15 R3-B |
 | `RD15_M_NEC_NM15` | 송장 매듭꾼 | NEC | 일반 | 9 | 3 | 1 | `RD15_C_NEC_NM15` | 예 | 예 | 클래스 보상 | RD-15 R3-B |
-| `RD15_M_NEC_TP01` | 리치 | NEC | TOP | 15 | 5 | 1 | `RD15_C_NEC_TP01` | 예 | 예 | 3층 TOP | RD-15 R3-B |
-| `RD15_M_NEC_TP02` | 뼈의 군주 | NEC | TOP | 14 | 4 | 2 | `RD15_C_NEC_TP02` | 예 | 예 | 3층 TOP | RD-15 R3-B |
-| `RD15_M_NEC_TP03` | 공포의 군주 | NEC | TOP | 14 | 6 | 1 | `RD15_C_NEC_TP03` | 예 | 예 | 3층 TOP | RD-15 R3-B |
+| `RD15_M_NEC_TP01` | 리치 | NEC | TOP | 15 | 4 | 1 | `RD15_C_NEC_TP01` | 예 | 예 | 3층 TOP | RD-15 R3-B · BALANCE-REVISION-01 (E3) |
+| `RD15_M_NEC_TP02` | 뼈의 군주 | NEC | TOP | 16 | 4 | 2 | `RD15_C_NEC_TP02` | 예 | 예 | 3층 TOP | RD-15 R3-B · BALANCE-REVISION-01 (E3) |
+| `RD15_M_NEC_TP03` | 공포의 군주 | NEC | TOP | 17 | 6 | 1 | `RD15_C_NEC_TP03` | 예 | 예 | 3층 TOP | RD-15 R3-B · BALANCE-REVISION-01 (E3) |
 | `RD15_M_NEC_TK01` | 해골 토큰 | NEC | 토큰 | 4 | 2 | 0 | `-` | 효과 생성 | 아니오 | 카드 풀 제외 | RD-15 R3-B |
 | `RD15_M_NEC_TK02` | 방어형 해골 | NEC | 토큰 | 5 | 1 | 1 | `-` | 효과 생성 | 아니오 | 카드 풀 제외 | RD-15 R3-B |
 | `RD15_M_NEC_TK03` | 역병 해골 | NEC | 토큰 | 3 | 1 | 0 | `-` | 효과 생성 | 아니오 | 카드 풀 제외 | RD-15 R3-B |
@@ -269,7 +270,7 @@ IMP-038의 복합 효과는 `EFF.NEC.BLOOD_MARK`, `EFF.ELE.IMBUE`, `EFF.BEA.SEED
 | `RD15_M_ELE_NM15` | 열류 조율자 | ELE | 일반 | 8 | 3 | 1 | `RD15_C_ELE_NM15` | 예 | 예 | 클래스 보상 | RD-15 R3-C |
 | `RD15_M_ELE_TP01` | 지옥불 드래곤 | ELE | TOP | 14 | 6 | 1 | `RD15_C_ELE_TP01` | 예 | 예 | 3층 TOP | RD-15 R3-C |
 | `RD15_M_ELE_TP02` | 용암 거수 | ELE | TOP | 15 | 4 | 2 | `RD15_C_ELE_TP02` | 예 | 예 | 3층 TOP | RD-15 R3-C |
-| `RD15_M_ELE_TP03` | 흑요석 골렘 | ELE | TOP | 14 | 4 | 2 | `RD15_C_ELE_TP03` | 예 | 예 | 3층 TOP | RD-15 R3-C |
+| `RD15_M_ELE_TP03` | 흑요석 골렘 | ELE | TOP | 17 | 5 | 2 | `RD15_C_ELE_TP03` | 예 | 예 | 3층 TOP | RD-15 R3-C · BALANCE-REVISION-01 (E3) |
 | `RD15_M_ELE_FS01` | 마그마 정령 | ELE | 융합 결과 | 13 | 5 | 1 | `RD15_C_ELE_FS01` | 손패 융합 후 | 아니오 | 융합 전용 | RD-15 R3-C |
 | `RD15_M_ELE_FS02` | 불티 수호자 | ELE | 융합 결과 | 16 | 4 | 2 | `RD15_C_ELE_FS02` | 손패 융합 후 | 아니오 | 융합 전용 | RD-15 R3-C |
 | `RD15_M_ELE_FS03` | 잿불 도깨비장 | ELE | 융합 결과 | 12 | 6 | 0 | `RD15_C_ELE_FS03` | 손패 융합 후 | 아니오 | 융합 전용 | RD-15 R3-C |
@@ -294,7 +295,7 @@ IMP-038의 복합 효과는 `EFF.NEC.BLOOD_MARK`, `EFF.ELE.IMBUE`, `EFF.BEA.SEED
 | `RD15_M_BEA_NM15` | 야생 수호자 | BEA | 일반 | 9 | 3 | 1 | `RD15_C_BEA_NM15` | 예 | 예 | 클래스 보상 | RD-15 R3-D |
 | `RD15_M_BEA_TP01` | 숲의 군주 | BEA | TOP | 14 | 6 | 2 | `RD15_C_BEA_TP01` | 예 | 예 | 3층 TOP | RD-15 R3-D |
 | `RD15_M_BEA_TP02` | 베히모스 | BEA | TOP | 16 | 3 | 2 | `RD15_C_BEA_TP02` | 예 | 예 | 3층 TOP | RD-15 R3-D |
-| `RD15_M_BEA_TP03` | 원초의 야수 | BEA | TOP | 14 | 7 | 1 | `RD15_C_BEA_TP03` | 예 | 예 | 3층 TOP | RD-15 R3-D |
+| `RD15_M_BEA_TP03` | 원초의 야수 | BEA | TOP | 16 | 7 | 1 | `RD15_C_BEA_TP03` | 예 | 예 | 3층 TOP | RD-15 R3-D · BALANCE-REVISION-01 (E3) |
 | `RD15_M_BEA_EV01` | 우두머리 늑대 | BEA | 진화 전용 | 15 | 4 | 2 | `-` | 진화만 | 아니오 | 카드 풀 제외 | RD-15 R3-D |
 | `RD15_M_BEA_EV02` | 붉은 우두머리 늑대 | BEA | 진화 전용 | 16 | 6 | 2 | `-` | 진화만 | 아니오 | 카드 풀 제외 | RD-15 R3-D |
 | `RD15_M_BEA_EV03` | 맹독 거미 | BEA | 진화 전용 | 13 | 3 | 1 | `-` | 진화만 | 아니오 | 카드 풀 제외 | RD-15 R3-D |
@@ -302,8 +303,8 @@ IMP-038의 복합 효과는 `EFF.NEC.BLOOD_MARK`, `EFF.ELE.IMBUE`, `EFF.BEA.SEED
 | `RD15_M_BEA_EV05` | 고대 늑대신 | BEA | 진화 전용 | 17 | 7 | 2 | `-` | 진화만 | 아니오 | 카드 풀 제외 | RD-15 R3-D |
 | `RD15_M_BEA_EV06` | 태고의 베히모스 | BEA | 진화 전용 | 21 | 4 | 2 | `-` | 진화만 | 아니오 | 카드 풀 제외 | RD-15 R3-D |
 | `RD15_M_BEA_EV07` | 야수의 지배자 | BEA | 진화 전용 | 18 | 8 | 2 | `-` | 진화만 | 아니오 | 카드 풀 제외 | RD-15 R3-D |
-| `RD15_M_HOL_NM01` | 이단 심판관 | HOL | 일반 | 6 | 4 | 0 | `RD15_C_HOL_NM01` | 예 | 예 | 클래스 보상 | RD-15 R3-E · RD-21 PACKAGE-02 |
-| `RD15_M_HOL_NM02` | 철퇴병 | HOL | 일반 | 7 | 3 | 0 | `RD15_C_HOL_NM02` | 예 | 예 | 클래스 보상 | RD-15 R3-E |
+| `RD15_M_HOL_NM01` | 이단 심판관 | HOL | 일반 | 6 | 3 | 0 | `RD15_C_HOL_NM01` | 예 | 예 | 클래스 보상 | RD-15 R3-E · RD-21 PACKAGE-02 · BALANCE-REVISION-01 (E3) |
+| `RD15_M_HOL_NM02` | 철퇴병 | HOL | 일반 | 7 | 2 | 0 | `RD15_C_HOL_NM02` | 예 | 예 | 클래스 보상 | RD-15 R3-E · BALANCE-REVISION-01 (E3) |
 | `RD15_M_HOL_NM03` | 고위 심판관 | HOL | 일반 | 7 | 6 | 0 | `RD15_C_HOL_NM03` | 예 | 예 | 클래스 보상 | RD-15 R3-E |
 | `RD15_M_HOL_NM04` | 빛의 창병 | HOL | 일반 | 9 | 5 | 0 | `RD15_C_HOL_NM04` | 예 | 예 | 클래스 보상 | RD-15 R3-E |
 | `RD15_M_HOL_NM05` | 방패병 | HOL | 일반 | 9 | 2 | 2 | `RD15_C_HOL_NM05` | 예 | 예 | 클래스 보상 | RD-15 R3-E |
@@ -315,11 +316,11 @@ IMP-038의 복합 효과는 `EFF.NEC.BLOOD_MARK`, `EFF.ELE.IMBUE`, `EFF.BEA.SEED
 | `RD15_M_HOL_NM11` | 축복받은 성기사 | HOL | 일반 | 7 | 5 | 0 | `RD15_C_HOL_NM11` | 예 | 예 | 클래스 보상 | RD-15 R3-E |
 | `RD15_M_HOL_NM12` | 성소 종지기 | HOL | 일반 | 6 | 2 | 0 | `RD15_C_HOL_NM12` | 예 | 예 | 클래스 보상 | RD-15 R3-E |
 | `RD15_M_HOL_NM13` | 전장의 부제 | HOL | 일반 | 8 | 4 | 0 | `RD15_C_HOL_NM13` | 예 | 예 | 클래스 보상 | RD-15 R3-E |
-| `RD15_M_HOL_NM14` | 순례의 수문장 | HOL | 일반 | 10 | 2 | 1 | `RD15_C_HOL_NM14` | 예 | 예 | 클래스 보상 | RD-15 R3-E |
+| `RD15_M_HOL_NM14` | 순례의 수문장 | HOL | 일반 | 9 | 2 | 1 | `RD15_C_HOL_NM14` | 예 | 예 | 클래스 보상 | RD-15 R3-E · BALANCE-REVISION-01 (E3) |
 | `RD15_M_HOL_NM15` | 서임 기사 | HOL | 일반 | 8 | 4 | 0 | `RD15_C_HOL_NM15` | 예 | 예 | 클래스 보상 | RD-15 R3-E |
 | `RD15_M_HOL_TP01` | 발키리 | HOL | TOP | 12 | 8 | 1 | `RD15_C_HOL_TP01` | 예 | 예 | 3층 TOP | RD-15 R3-E |
 | `RD15_M_HOL_TP02` | 대천사 | HOL | TOP | 14 | 5 | 2 | `RD15_C_HOL_TP02` | 예 | 예 | 3층 TOP | RD-15 R3-E |
-| `RD15_M_HOL_TP03` | 성역 기사 | HOL | TOP | 15 | 6 | 1 | `RD15_C_HOL_TP03` | 예 | 예 | 3층 TOP | RD-15 R3-E |
+| `RD15_M_HOL_TP03` | 성역 기사 | HOL | TOP | 15 | 4 | 0 | `RD15_C_HOL_TP03` | 예 | 예 | 3층 TOP | RD-15 R3-E · BALANCE-REVISION-01 (E3) |
 | `RD15_M_G10` | 예비 교대병 | COM | 공통 | 5 | 2 | 0 | `RD15_C_G10` | 예 | 예 | 공통 보스·상점 | RD-15 R4-A |
 | `RD15_M_G11` | 쇠뇌 지원병 | COM | 공통 | 7 | 4 | 0 | `RD15_C_G11` | 예 | 예 | 공통 보스·상점 | RD-15 R4-A |
 | `RD15_M_G09` | 전선 방벽병 | COM | 공통 | 8 | 2 | 2 | `RD15_C_G09` | 예 | 예 | 공통 보스·상점 | RD-15 R4-A |
@@ -337,28 +338,28 @@ IMP-038의 복합 효과는 `EFF.NEC.BLOOD_MARK`, `EFF.ELE.IMBUE`, `EFF.BEA.SEED
 | `RD16-N11` | 해골 병사 | 1 | 일반 | 8 | 2 | 0 | 없음 |
 | `RD16-N12` | 시체 벌레 | 1 | 일반 | 10 | 3 | 0 | 한 전투 1기 |
 | `RD16-N13` | 뼈 방패 | 1 | 일반 | 8 | 2 | 1 | 도발 |
-| `RD16-N21` | 독이끼 | 2 | 일반 | 10 | 2 | 0 | 아군 몬스터 Poison 1 |
-| `RD16-N22` | 이끼 덩굴 | 2 | 일반 | 12 | 3 | 1 | 없음 |
-| `RD16-N23` | 가시 늑대 | 2 | 일반 | 14 | 4 | 0 | 한 전투 1기 |
-| `RD16-N31` | 성소 망령 | 3 | 일반 | 14 | 3 | 0 | Weak 1라운드 |
-| `RD16-N32` | 속박 수도사 | 3 | 일반 | 16 | 3 | 1 | Bind 1라운드 |
-| `RD16-N33` | 저주 종 | 3 | 일반 | 12 | 4 | 0 | 저주 생성 없음. 동시 1기 |
-| `RD16-N41` | 타락 기사 | 4 | 일반 | 16 | 4 | 1 | 없음 |
-| `RD16-N42` | 사슬 사제 | 4 | 일반 | 14 | 3 | 0 | Weak 1라운드 |
-| `RD16-N43` | 성전 파수 | 4 | 일반 | 18 | 5 | 0 | 한 전투 1기 |
-| `RD16-N51` | 심연 감시 | 5 | 일반 | 18 | 4 | 1 | 없음 |
-| `RD16-N52` | 공허 발톱 | 5 | 일반 | 16 | 5 | 0 | 한 전투 1기 |
-| `RD16-N53` | 절망 신도 | 5 | 일반 | 22 | 4 | 1 | 없음 |
+| `RD16-N21` | 독이끼 | 2 | 일반 | 14 | 4 | 0 | 아군 몬스터 Poison 1 (E3) |
+| `RD16-N22` | 이끼 덩굴 | 2 | 일반 | 16 | 7 | 1 | 없음 (E3) |
+| `RD16-N23` | 가시 늑대 | 2 | 일반 | 19 | 8 | 0 | 한 전투 1기 (E3) |
+| `RD16-N31` | 성소 망령 | 3 | 일반 | 17 | 4 | 0 | Weak 1라운드 (E3) |
+| `RD16-N32` | 속박 수도사 | 3 | 일반 | 19 | 7 | 1 | Bind 1라운드 (E3) |
+| `RD16-N33` | 저주 종 | 3 | 일반 | 14 | 8 | 0 | 저주 생성 없음. 동시 1기 (E3) |
+| `RD16-N41` | 타락 기사 | 4 | 일반 | 20 | 8 | 1 | 없음 (E3) |
+| `RD16-N42` | 사슬 사제 | 4 | 일반 | 18 | 4 | 0 | Weak 1라운드 (E3) |
+| `RD16-N43` | 성전 파수 | 4 | 일반 | 23 | 10 | 0 | 한 전투 1기 (E3) |
+| `RD16-N51` | 심연 감시 | 5 | 일반 | 23 | 7 | 1 | 없음 (E3) |
+| `RD16-N52` | 공허 발톱 | 5 | 일반 | 20 | 8 | 0 | 한 전투 1기 (E3) |
+| `RD16-N53` | 절망 신도 | 5 | 일반 | 27 | 4 | 1 | 없음 (E3) |
 | `RD16-L1` | 납골 문지기 | 1 | 정예 | 16 | 3 | 1 | 직접 1. 도발. 소환 1 |
-| `RD16-L2` | 독림 추적자 | 2 | 정예 | 18 | 3 | 0 | 직접 2. 첫 공격 Poison 1 |
-| `RD16-L3` | 성소 심부름꾼 | 3 | 정예 | 20 | 4 | 1 | 소환 1. 허무 단계 2 |
-| `RD16-L4` | 타락 집행관 | 4 | 정예 | 24 | 4 | 1 | Vulnerable 1. 성전 압박 |
-| `RD16-L5` | 심연 사냥꾼 | 5 | 정예 | 26 | 3 | 1 | 직접 2 |
+| `RD16-L2` | 독림 추적자 | 2 | 정예 | 27 | 4 | 0 | 직접 2. 첫 공격 Poison 1 (E3) |
+| `RD16-L3` | 성소 심부름꾼 | 3 | 정예 | 24 | 7 | 1 | 소환 1. 허무 단계 2 (E3) |
+| `RD16-L4` | 타락 집행관 | 4 | 정예 | 30 | 9 | 1 | Vulnerable 1. 성전 압박 (E3) |
+| `RD16-L5` | 심연 사냥꾼 | 5 | 정예 | 32 | 4 | 1 | 직접 2 (E3) |
 | `RD16-B1` | 묘지 파수꾼 | 1 | 보스 | 28 | 3 | 1 | 하수인 N13. 5단계 소환 |
-| `RD16-B2` | 독림의 어미 | 2 | 보스 | 32 | 3 | 1 | 1·3 Poison 2. 5단계 소환 N21 |
-| `RD16-B3` | 성소의 저주술사 | 3 | 보스 | 36 | 4 | 1 | 2·4 허무. 5단계 소환 N31 |
-| `RD16-B4` | 타락한 심판관 | 4 | 보스 | 42 | 4 | 1 | 3·6·9 처형. 5단계 소환 N42 |
-| `RD16-B5` | 심연의 왕 | 5 | 보스 | 50 | 5 | 1 | 페이즈 광역. 6단계 소환 N51 |
+| `RD16-B2` | 독림의 어미 | 2 | 보스 | 35 | 8 | 1 | 하수인 N21(PD-R8 A). 1·3 Poison 2. 5단계 소환 N21 (E3) |
+| `RD16-B3` | 성소의 저주술사 | 3 | 보스 | 40 | 9 | 1 | 하수인 N31,N33. 2·4 허무. 5단계 소환 N31 (E3) |
+| `RD16-B4` | 타락한 심판관 | 4 | 보스 | 46 | 10 | 1 | 하수인 N42,N43. 3·6·9 처형. 5단계 소환 N42 (E3) |
+| `RD16-B5` | 심연의 왕 | 5 | 보스 | 55 | 10 | 1 | 하수인 N51,N52. 페이즈(HP<=25) 광역. 6단계 소환 N51 (E3) |
 
 ### 3.1 적 효과 6종 (IMP-041A)
 
@@ -407,17 +408,17 @@ IMP-038의 복합 효과는 `EFF.NEC.BLOOD_MARK`, `EFF.ELE.IMBUE`, `EFF.BEA.SEED
 | `ENC.F3.N2` | 3 | N32,N31 | N33,N31 | 없음 | 4 |
 | `ENC.F3.N3` | 3 | N33,N32 | N31,N31 | 없음 | 4 |
 | `ENC.F3.E1` | 3 | L3,N32 | N31 | N33 | 4 |
-| `ENC.F3.B1` | 3 | B3+N31 | 없음 | N31 | 3 |
+| `ENC.F3.B1` | 3 | B3+N31,N33 | 없음 | N31 | 4 |
 | `ENC.F4.N1` | 4 | N42,N41 | 없음 | 없음 | 2 |
 | `ENC.F4.N2` | 4 | N43,N42 | N41,N42 | 없음 | 4 |
 | `ENC.F4.N3` | 4 | N41,N43 | N42,N41 | 없음 | 4 |
 | `ENC.F4.E1` | 4 | L4,N41 | N42 | N42 | 4 |
-| `ENC.F4.B1` | 4 | B4+N42 | 없음 | N42 | 3 |
+| `ENC.F4.B1` | 4 | B4+N42,N43 | 없음 | N42 | 4 |
 | `ENC.F5.N1` | 5 | N51,N53 | 없음 | 없음 | 2 |
 | `ENC.F5.N2` | 5 | N52,N51 | N53,N51 | 없음 | 4 |
 | `ENC.F5.N3` | 5 | N53,N52 | N51,N53 | 없음 | 4 |
 | `ENC.F5.E1` | 5 | L5,N51 | N53 | N51 | 4 |
-| `ENC.F5.B1` | 5 | B5+N51 | 없음 | N51 | 3 |
+| `ENC.F5.B1` | 5 | B5+N51,N52 | 없음 | N51 | 4 |
 
 ## 5. 유물 12종
 
@@ -455,6 +456,17 @@ IMP-038의 복합 효과는 `EFF.NEC.BLOOD_MARK`, `EFF.ELE.IMBUE`, `EFF.BEA.SEED
 | `RD17-B03` | `EFF.RELIC.B03` | `Exhaust` | `Grant` | 1 | `BattleCreatedCurseEnterDiscard` | `CreatedCurseCard` | `BattleCreatedCur001Only` | `Combat` / 1 / `CurseCardExhausted` | `curseCardId=CUR_001`, 런 덱 저주 제외 | `[1,2]` |
 | `RD17-B04` | `EFF.RELIC.B04` | `Shield` | `Grant` | 4 | `BeforeEnemyAreaDamage` | `Player` | `EnemyAreaDamageAlivePlayer` | `Combat` / 1 / `ActualShieldGainAtLeastOne` | `MaxShield=99`, 취소 광역·HP 0 제외 | `[1,2,3,4]` |
 
+### 5.2 시작 유물 4종 정식 ID (BALANCE-REVISION-01 `UD-02 A`·`PD-REV-01 A`)
+
+> 유물 ID(`RD17-S01`~`S04`), 효과 ID(`EFF.RELIC.S01`~`S04`), 분류(`RelicDef.kind=Starter`, `poolId` 없음), 클래스 연결(`ClassDef.startRelicId`)은 `PD-REV-01 A`(사용자 승인 2026-12-25)로 확정했다. 공식 카탈로그에는 아직 등록하지 않았다. 검사기는 §5·§5.1만 등록표로 읽으므로, 후속 구현에서 데이터와 함께 이 4종을 §5·§5.1로 옮기고 `EffectDef`의 종류·대상·한도 값을 그때 채운다.
+
+| 유물 ID | `EffectDef` ID | 소유 클래스 | 이름 | 분류 | 승인된 E3 효과 요약 | 한도 | 풀 |
+|---|---|---|---|---|---|---|---|
+| `RD17-S01` | `EFF.RELIC.S01` | `CLASS.NEC` | 망자의 왕관 | `Starter` | 아군(토큰 포함) 사망·희생 시 다음 유료 소환 비용 -1(최소 0, 소환 성공 때 소비) | `Combat` / 1 | 보상·상점·이벤트 풀 제외 |
+| `RD17-S02` | `EFF.RELIC.S02` | `CLASS.ELE` | 원소의 핵 | `Starter` | 원소 변환·융합 성공 시 다음 플레이어 턴 Crystal +1 *(화상 제외)* | `Combat` / 1 | 보상·상점·이벤트 풀 제외 |
+| `RD17-S03` | `EFF.RELIC.S03` | `CLASS.BEA` | 사냥꾼의 증표 | `Starter` | 직접 공격·직접 피해 함정 HP 피해 > 0 & (`3×HP'≤MaxHP` 또는 처치) → 드로우 1·개체 비용 -1 (`PD-01/02 A`) | `Combat` / 1 | 보상·상점·이벤트 풀 제외 |
+| `RD17-S04` | `EFF.RELIC.S04` | `CLASS.HOL` | 구원의 성서 | `Starter` | 회복·부활이 모두 끝난 뒤 → HP 결손이 가장 큰 생존 아군(회복 불가 제외) 추가 회복 4 + 초과 유물 Shield (`PD-03 A`·`PD-REV-02`, 자기 재귀 금지) | `Combat` / 1 | 보상·상점·이벤트 풀 제외 |
+
 ## 6. 융합 7·진화 8
 
 | ID | 종류 | 재료 또는 원본 | 결과 |
@@ -479,10 +491,10 @@ IMP-038의 복합 효과는 `EFF.NEC.BLOOD_MARK`, `EFF.ELE.IMBUE`, `EFF.BEA.SEED
 
 | 정식 ID | 이름 | 근거 |
 |---|---|---|
-| `CLASS.NEC` | 피의 의식 | RD-15 4클래스 |
-| `CLASS.ELE` | 원소 부여 | RD-15 4클래스 |
-| `CLASS.BEA` | 성장 | RD-15 4클래스 |
-| `CLASS.HOL` | 신성한 빛 | RD-15 4클래스 |
+| `CLASS.NEC` | 피의 의식 | RD-15 4클래스 · 시작 유물 `RD17-S01` (`startRelicId`, `PD-REV-01 A`. 데이터 미반영) |
+| `CLASS.ELE` | 원소 부여 | RD-15 4클래스 · 시작 유물 `RD17-S02` (`startRelicId`, `PD-REV-01 A`. 데이터 미반영) |
+| `CLASS.BEA` | 성장 | RD-15 4클래스 · 시작 유물 `RD17-S03` (`startRelicId`, `PD-REV-01 A`. 데이터 미반영) |
+| `CLASS.HOL` | 신성한 빛 | RD-15 4클래스 · 시작 유물 `RD17-S04` (`startRelicId`, `PD-REV-01 A`. 데이터 미반영) |
 | `DIFF.NORMAL` | 일반 | RD-13 D01 · IMP-033B A-03 사용자 승인. MVP 유일 난이도, 적 수치 배율 항등 |
 | `STATUS_BURN` | Burn | RD-10. Taunt 상태는 등록하지 않음 |
 | `STATUS_POISON` | Poison | RD-10. Taunt 상태는 등록하지 않음 |
