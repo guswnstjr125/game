@@ -257,7 +257,7 @@ namespace DarkLegion.Tests.PlayMode
             var s = Session;
             switch (s.Screen)
             {
-                case RunScreen.Map: Assert.IsTrue(s.EnterNode()); break;
+                case RunScreen.Map: Assert.IsTrue(s.EnterNode(), s.Error?.Code ?? s.ReadModel.CaptureSnapshot().RejectedReason); break;
                 case RunScreen.Battle: Win(s.Battle.Context); Assert.IsTrue(s.FinishBattle()); break;
                 case RunScreen.Reward:
                     var reward = s.ReadModel.CaptureSnapshot().Reward;

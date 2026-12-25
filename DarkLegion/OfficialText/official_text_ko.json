@@ -4209,7 +4209,7 @@
         "limit=RD17-S04/limitCount"
       ],
       "key": "relic.RD17-S04.desc",
-      "ko": "아군 회복 또는 부활이 모두 끝난 뒤 HP 결손이 가장 큰 아군의 HP를 {amount} 더 회복하고, 초과 회복량은 {shield}로 전환(모두 만피면 원래 대상 중 먼저 등장한 아군에게 {shield} {amount}). 전투당 {limit}회.",
+      "ko": "아군 회복 또는 부활이 모두 끝난 뒤 HP 결손이 가장 큰 아군의 HP를 {amount} 더 회복하고, 초과 회복량은 {shield}으로 전환(모두 만피면 원래 대상 중 먼저 등장한 아군에게 {shield} {amount}). 전투당 {limit}회.",
       "note": "RD-17 §3.5"
     },
     {
