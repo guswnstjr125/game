@@ -60,7 +60,20 @@ namespace DarkLegion.Core
         public string LogText(BattleLogLine line)
         {
             var args = line.Args.Select(a => (a.Name, (object)(a.TextKey != null ? OfficialText(a.TextKey) : a.DefinitionId != null ? NameOf(a.DefinitionId) : a.Text))).ToArray();
-            return (line.Automatic ? OfficialText("log.auto_attack") + " · " : "") + OfficialText(line.Key, args);
+            string text = OfficialText(line.Key, args);
+            if (line.StarterChange != null)
+            {
+                string label = line.Args[0].DefinitionId switch
+                {
+                    RelicIds.StarterCrown => "소환 비용",
+                    RelicIds.StarterCore => "다음 턴 크리스탈",
+                    RelicIds.StarterToken => "뽑은 카드 비용",
+                    RelicIds.StarterScripture => "회복과 보호막 합계",
+                    _ => throw new InvalidOperationException()
+                };
+                return text + " · " + label + " " + line.StarterChange;
+            }
+            return (line.Automatic ? OfficialText("log.auto_attack") + " · " : "") + text;
         }
 
         /// <summary>

@@ -427,5 +427,69 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(1, handCheap.Cost);
             Assert.IsTrue(handCheap.IsDiscounted);
         }
+
+        private static UiDisplayText LogDisplay()
+        {
+            var existing = GameData.FromJson(Directory.GetFiles(Path.Combine(_repoRoot, "DarkLegion", "DesignData"), "*.json")
+                .ToDictionary(Path.GetFileNameWithoutExtension, File.ReadAllText));
+            var texts = OfficialTextCatalog.Parse(File.ReadAllText(Path.Combine(_repoRoot, "DarkLegion", OfficialTextCatalog.RelativePath)));
+            return new UiDisplayText(_catalog.Raw.Schema, existing, message => Assert.Fail(message), texts);
+        }
+
+        [Test]
+        public void TP16_StarterEffectAppearsOnceInBattleLog()
+        {
+            var s = OpenSession("ELE", seed: 318);
+            var ctx = s.Context;
+            var display = LogDisplay();
+            for (int i = 0; i < 2; i++)
+            {
+                var elem = GiveHand(ctx, "RD15_C_ELE_SM01");
+                Assert.AreEqual(PlayResult.Ok, CardPlayer.Play(ctx, new CardPlay { Card = elem, Position = i == 0 ? SlotPosition.Front : SlotPosition.Middle }));
+                var imbue = GiveHand(ctx, "RD15_C_ELE_SS01");
+                Assert.AreEqual(PlayResult.Ok, CardPlayer.Play(ctx, new CardPlay { Card = imbue, Target = ctx.Allies[i], Element = ElementKind.Fire }));
+            }
+            Assert.AreEqual(1, s.Capture().NextTurnCrystal);
+            var lines = s.Log.Lines.Select(display.LogText).ToArray();
+            Assert.AreEqual(1, lines.Count(line => line.Contains("원소의 핵") && line.Contains("크리스탈 +1")), string.Join("\n", lines));
+        }
+
+        [TestCase("NEC", "망자의 왕관", "소환 비용 -1")]
+        [TestCase("HOL", "구원의 성서", "회복과 보호막 합계 +4")]
+        [TestCase("BEA", "사냥꾼의 증표", "뽑은 카드 비용")]
+        public void TP16_StarterLogRequiresSuccessfulEffect(string cls, string name, string effect)
+        {
+            var s = OpenSession(cls);
+            var ctx = s.Context;
+            var card = GiveHand(ctx, "RD15_C_" + cls + "_SM01");
+            Assert.AreEqual(PlayResult.Ok, CardPlayer.Play(ctx, new CardPlay { Card = card, Position = SlotPosition.Front }));
+            var ally = ctx.Allies[0];
+            var display = LogDisplay();
+            bool HasName(BattleLogLine line) => display.LogText(line).Contains(name);
+            if (cls == "NEC")
+            {
+                KillUnit(ctx, ally);
+                Assert.IsFalse(s.Log.Lines.Any(HasName), "할인 예약만으로 한도를 쓰지 않는다");
+                var next = GiveHand(ctx, "RD15_C_NEC_NM03");
+                Assert.AreEqual(PlayResult.Ok, CardPlayer.Play(ctx, new CardPlay { Card = next, Position = SlotPosition.Front }));
+            }
+            else if (cls == "HOL")
+            {
+                ally.CurrentHP--;
+                var heal = GiveHand(ctx, "RD15_C_HOL_SS01");
+                Assert.AreEqual(PlayResult.Ok, CardPlayer.Play(ctx, new CardPlay { Card = heal, Target = ally }));
+            }
+            else
+            {
+                var enemy = ctx.Enemies[0];
+                enemy.CurrentHP = 2;
+                ctx.ExecuteJudgment(new JudgmentInputRecord("Attack", ally.EntityId, enemy.EntityId, null), b =>
+                    b.Queue.EnqueueMain(new DamageAction { Source = ally, Target = enemy, BaseDamage = 1,
+                        IsDirectAttack = true, IsAttack = true, IgnoreDefense = true }), JudgmentInputKind.System);
+            }
+            Assert.IsTrue(s.Capture().Relics.Single(r => r.IsStarter).Used);
+            StringAssert.Contains(effect, display.LogText(s.Log.Lines.Single(HasName)));
+        }
+
     }
 }

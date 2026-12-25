@@ -336,6 +336,15 @@ namespace DarkLegion.Core
 
         // ---------- 시작 유물 4종 (RD17-S01~S04, D-113~D-117) ----------
 
+        // 실제 효과가 확정됐을 때만 발동을 기록한다. 회복·방어막·드로우 자체는 기존 사건이 기록한다.
+        private static void RecordStarter(BattleContext ctx, string id, int amount)
+        {
+            if (!ctx.Events.HasActiveJu) return;
+            var cause = ctx.Events.CurrentCauseSequence;
+            ctx.Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary,
+                BattleEventKind.ActionExecuted, BattleEventSource.Trigger, cause, deltaValue: amount, detailCode: id);
+        }
+
         /// <summary>NEC 망자의 왕관(RD17-S01): 아군 몬스터(토큰 포함) 피해 사망 또는 희생 시 다음 유료 몬스터 소환 비용 -1 예약 (전투당 1회).</summary>
         internal static void OnAllyDeathOrSacrifice(BattleContext ctx, RuntimeUnit unit, DeathKind kind)
         {
@@ -365,6 +374,7 @@ namespace DarkLegion.Core
             if (state == null || !state.S01DiscountReserved || state.S01Used) return;
             state.S01DiscountReserved = false;
             state.S01Used = true;
+            RecordStarter(ctx, RelicIds.StarterCrown, -1);
         }
 
         /// <summary>ELE 원소의 핵(RD17-S02): 원소 변환 성공 시 다음 플레이어 턴 Crystal +1 예약 (전투당 1회).</summary>
@@ -380,6 +390,7 @@ namespace DarkLegion.Core
                 return;
             ctx.Player.NextTurnCrystal += 1;
             state.S02Used = true;
+            RecordStarter(ctx, RelicIds.StarterCore, 1);
         }
 
         /// <summary>
@@ -403,6 +414,7 @@ namespace DarkLegion.Core
             {
                 drawn[0].CombatCostDiscount += 1;
                 state.S03Used = true;
+                RecordStarter(ctx, RelicIds.StarterToken, drawn[0].Cost > 0 ? -1 : 0);
             }
         }
 
@@ -513,7 +525,11 @@ namespace DarkLegion.Core
             {
                 state.ApplyingS04 = false;
             }
-            if (actualHealed + shieldGained >= 1) state.S04Used = true;
+            if (actualHealed + shieldGained >= 1)
+            {
+                state.S04Used = true;
+                RecordStarter(ctx, RelicIds.StarterScripture, actualHealed + shieldGained);
+            }
         }
 
         private static bool IsEligibleS04Target(BattleContext ctx, RuntimeMonster ally) =>

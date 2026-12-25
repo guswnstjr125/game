@@ -40,6 +40,7 @@ namespace DarkLegion.Core
         /// <summary>전체 자동 공격이 한 공격인지.</summary>
         public bool Automatic { get; internal set; }
         public string Key { get; internal set; }
+        internal string StarterChange { get; set; }
         public IReadOnlyList<BattleLogArg> Args { get; internal set; }
         /// <summary>관련 유닛. 화면이 이 줄에 올렸을 때 강조한다. 없으면 null.</summary>
         public string ActorUnitId { get; internal set; }
@@ -187,7 +188,13 @@ namespace DarkLegion.Core
             switch (e.Kind)
             {
                 case BattleEventKind.ActionExecuted:
-                    // 직접 공격 선언만 게임의 일이다. 나머지는 큐가 실행한 내부 동작 이름이다.
+                    // 시작 유물 발동과 직접 공격 선언만 공개한다. 큐 내부 동작 이름은 숨긴다.
+                    if (e.Source == BattleEventSource.Trigger && RelicIds.IsStarter(detail))
+                    {
+                        var effect = Line("log.card", BattleLogArg.Of("card", detail));
+                        effect.StarterChange = BattleLogArg.Change("amount", e.DeltaValue ?? 0).Text;
+                        return effect;
+                    }
                     if (e.Source != BattleEventSource.DirectAttack) return null;
                     var attack = Line("log.attack", Unit("actor", e.ActorEntityId), Unit("target", e.TargetEntityId));
                     attack.Automatic = Automatic;
