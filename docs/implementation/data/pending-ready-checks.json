@@ -2615,7 +2615,8 @@
         "IMP-080",
         "IMP-093",
         "IMP-094",
-        "IMP-095"
+        "IMP-095",
+        "IMP-109"
       ],
       "external_blockers": [],
       "history_refs": [],
@@ -3247,6 +3248,27 @@
       "rc_pending_unassigned": null,
       "rp_approved_links": [],
       "split_review": false,
+      "status": "PENDING"
+    },
+    {
+      "issue_id": "IMP-109",
+      "required_rules": [
+        "RDY-01~14"
+      ],
+      "prerequisites": [
+        "IMP-054A",
+        "IMP-054B",
+        "IMP-056A",
+        "IMP-056B",
+        "IMP-057A",
+        "IMP-080"
+      ],
+      "external_blockers": [],
+      "history_refs": [],
+      "rc_refs": [],
+      "rc_pending_unassigned": null,
+      "rp_approved_links": [],
+      "split_review": true,
       "status": "PENDING"
     }
   ]
