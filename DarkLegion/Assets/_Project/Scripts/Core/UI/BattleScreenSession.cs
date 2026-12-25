@@ -115,7 +115,7 @@ namespace DarkLegion.Core
         public CardInputType Input;
         /// <summary>고른 아군을 회복하는 공식 카드인지.</summary>
         public bool Heals;
-        /// <summary>쓸 수 없는 까닭. 쓸 수 있거나 다른 이유로 잠긴 동안이면 null.</summary>
+        /// <summary>쓸 수 없는 까닭. 쓸 수 있거나 다른 이유로 잠긴 동안이면 null. <see cref="BlockedReasonKey"/>가 있으면 같은 키다.</summary>
         public string BlockedReason;
         /// <summary>공식 문구 키로 표시해야 하는 차단 사유(예: `ui.card.top_already_used`). 없으면 null.</summary>
         public string BlockedReasonKey;
@@ -1020,8 +1020,7 @@ namespace DarkLegion.Core
             }
             else if (topAlreadyUsed)
             {
-                reason = "이번 전투에서 이미 직접 사용한 카드입니다";
-                reasonKey = CardInputFlow.TopAlreadyUsedKey;
+                reason = reasonKey = CardInputFlow.TopAlreadyUsedKey;
             }
             return new HandCardView
             {

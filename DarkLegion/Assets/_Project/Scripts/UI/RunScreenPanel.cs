@@ -137,13 +137,14 @@ namespace DarkLegion.UI
         }
 
         /// <summary>유물 분류 이름 (RD-20 §10.5).</summary>
-        internal static string RelicKind(string id) => RelicIds.IsStarter(id) ? "시작 유물" : RelicIds.IsBoss(id) ? "보스 유물" : "일반 유물";
+        internal static string RelicKind(UiDisplayText text, string id) =>
+            text.OfficialText(RelicIds.IsStarter(id) ? "ui.relic.starter" : RelicIds.IsBoss(id) ? "ui.relic.boss" : "ui.relic.normal");
 
         /// <summary>보유 유물의 짧은 상세: 설명, 한도, 시작 유물의 잠금 (RD-20 §10.5).</summary>
         internal static string RelicTip(UiDisplayText text, RelicUseView use)
         {
             string limit = RelicLimit(use);
-            return text.RelicDescription(use.RelicId) + (limit == "" ? "" : "\n" + limit) + (use.IsStarter ? "\n판매·제거 불가" : "");
+            return text.RelicDescription(use.RelicId) + (limit == "" ? "" : "\n" + limit) + (use.IsStarter ? "\n" + text.OfficialText("ui.relic.starter_locked") : "");
         }
 
         internal static string BuffEffect(RunScreenController host, string id, int value) => host.Display.OfficialText("nodebuff." + id + ".desc", ("value", value));

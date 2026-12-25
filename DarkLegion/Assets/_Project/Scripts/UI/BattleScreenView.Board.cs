@@ -38,9 +38,8 @@ namespace DarkLegion.UI
             _topText = snap.Floor + "층 · 노드 " + snap.Node
                 + "    턴 " + snap.Turn
                 + "    덱 " + snap.DrawCount + "  버림 " + snap.DiscardCount + "  소멸 " + snap.ExhaustCount;
-            // 융합 충전은 폐기된 표시다. 레거시 전투에만 남는다 (RD-20 §5.2). 다음 턴 예약 크리스탈은 단일 출처(NextTurnCrystal)로 표시한다 (RD-20 §6.1).
-            string nextCrystal = snap.NextTurnCrystal > 0 ? "  (+예약" + snap.NextTurnCrystal + ")"
-                : snap.NextTurnCrystal < 0 ? "  (다음 턴 " + snap.NextTurnCrystal + ")" : "";
+            // 융합 충전은 폐기된 표시다. 레거시 전투에만 남는다 (RD-20 §5.2). 예약 표시는 NextTurnCrystal 하나에서 나오고, 다음 턴에 더 받을 양이 있을 때만 보인다 (RD-20 §6.1).
+            string nextCrystal = snap.NextTurnCrystal > 0 ? "  " + Display.OfficialText("ui.battle.crystal_reserved", ("amount", snap.NextTurnCrystal)) : "";
             _resources.text = "크리스탈 " + snap.Crystal + nextCrystal + (Official ? "" : (snap.FusionCharge > 0 ? "   융합 충전 " + Pips(snap.FusionCharge) : "") + (snap.FreeFusion ? "   무료 융합" : ""));
             // 선택 대기 안내가 안내 전투 문구보다 먼저다 (GUI-08). 턴 종료가 막힌 이유도 같이 보인다.
             _tutorial.text = snap.Choice != BattleChoiceMode.None
@@ -86,8 +85,8 @@ namespace DarkLegion.UI
             foreach (var use in snap.Relics)
             {
                 string name = NameOf(use.RelicId), limit = RunLabels.RelicLimit(use);
-                string prefix = use.IsStarter ? "[시작] " : "";
-                chips.Add(("Relic_" + use.RelicId, prefix + name + (limit == "" ? "" : use.Used ? " 0/1" : " 1/1"), RunLabels.RelicKind(use.RelicId) + " · " + name, RunLabels.RelicTip(Display, use)));
+                string prefix = use.IsStarter ? Display.OfficialText("ui.relic.starter_tag") + " " : "";
+                chips.Add(("Relic_" + use.RelicId, prefix + name + (limit == "" ? "" : use.Used ? " 0/1" : " 1/1"), RunLabels.RelicKind(Display, use.RelicId) + " · " + name, RunLabels.RelicTip(Display, use)));
             }
             foreach (var buff in snap.NodeBuffs)
             {

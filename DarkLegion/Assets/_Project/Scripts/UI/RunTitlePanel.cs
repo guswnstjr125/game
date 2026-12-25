@@ -118,12 +118,13 @@ namespace DarkLegion.UI
                 return;
             }
             string startRelicName = Host.NameOf(config.StartRelicId);
+            string startRelicTitle = RunLabels.RelicKind(Host.Display, config.StartRelicId) + " · " + startRelicName;
             string startRelicDesc = Host.Display.RelicDescription(config.StartRelicId);
             UiKit.Text(Root, "ClassStart", "HP " + OfficialClassStartConfig.OfficialStartHp + " · 크리스탈 " + config.BaseCrystal + " · 골드 0 · 시작 유물 "
                 + Host.Display.OfficialText("ui.class.start_relic", ("relic", startRelicName)) + " · 난이도 " + Host.Display.OfficialText("ui.class.difficulty_normal"),
                 26, 0f, -85f, 1740f, 44f);
-            var relicInfo = UiKit.Text(Root, "StartRelicDesc", "시작 유물 · " + startRelicName + " — " + startRelicDesc, 21, 0f, -158f, 1740f, 94f);
-            Host.Tip(relicInfo.gameObject, "시작 유물 · " + startRelicName, startRelicDesc);
+            var relicInfo = UiKit.Text(Root, "StartRelicDesc", startRelicTitle + " — " + startRelicDesc, 21, 0f, -158f, 1740f, 94f);
+            Host.Tip(relicInfo.gameObject, startRelicTitle, startRelicDesc);
             UiKit.Text(Root, "DeckHeader", "시작 덱 " + config.StartDeckCardIds.Count + "장", 24, 0f, -230f, 900f, 36f);
             var groups = config.StartDeckCardIds.GroupBy(c => c).ToList();
             float x = -(groups.Count - 1) * 155f;

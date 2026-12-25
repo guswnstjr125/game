@@ -3257,6 +3257,42 @@
     },
     {
       "args": [
+        "relic=@시작 유물 이름",
+        "amount=@비용 변화량"
+      ],
+      "key": "log.relic.RD17-S01",
+      "ko": "{relic} 사용 · 소환 비용 {amount}",
+      "note": "D10 A (D-120), RD-17 §3.5"
+    },
+    {
+      "args": [
+        "relic=@시작 유물 이름",
+        "amount=@예약 변화량"
+      ],
+      "key": "log.relic.RD17-S02",
+      "ko": "{relic} 사용 · 다음 턴 크리스탈 {amount}",
+      "note": "D10 A (D-120), RD-17 §3.5"
+    },
+    {
+      "args": [
+        "relic=@시작 유물 이름",
+        "amount=@비용 변화량"
+      ],
+      "key": "log.relic.RD17-S03",
+      "ko": "{relic} 사용 · 뽑은 카드 비용 {amount}",
+      "note": "D10 A (D-120), RD-17 §3.5"
+    },
+    {
+      "args": [
+        "relic=@시작 유물 이름",
+        "amount=@회복량과 보호막의 합"
+      ],
+      "key": "log.relic.RD17-S04",
+      "ko": "{relic} 사용 · 회복과 보호막 합계 {amount}",
+      "note": "D10 A (D-120), RD-17 §3.5"
+    },
+    {
+      "args": [
         "actor=@행동한 적 이름",
         "target=@새 대상 이름"
       ],
@@ -4339,6 +4375,14 @@
     },
     {
       "args": [
+        "amount=@다음 턴에 더 받을 크리스탈"
+      ],
+      "key": "ui.battle.crystal_reserved",
+      "ko": "(+예약{amount})",
+      "note": "D10 A (D-120), RD-20 §6.1"
+    },
+    {
+      "args": [
         "count=@남은 대기 적 수"
       ],
       "key": "ui.battle.reserve",
@@ -4361,6 +4405,14 @@
     {
       "key": "ui.battle.resumed",
       "ko": "전투 시작 지점에서 재개합니다"
+    },
+    {
+      "args": [
+        "amount=@줄어든 비용"
+      ],
+      "key": "ui.card.discount",
+      "ko": "(할인 -{amount})",
+      "note": "D10 A (D-120), RD-20 §6.1"
     },
     {
       "key": "ui.card.top_already_used",
@@ -4445,6 +4497,31 @@
     {
       "key": "ui.monster.no_trait",
       "ko": "특성 없음."
+    },
+    {
+      "key": "ui.relic.boss",
+      "ko": "보스 유물",
+      "note": "D10 A (D-120), RD-20 §10.5"
+    },
+    {
+      "key": "ui.relic.normal",
+      "ko": "일반 유물",
+      "note": "D10 A (D-120), RD-20 §10.5"
+    },
+    {
+      "key": "ui.relic.starter",
+      "ko": "시작 유물",
+      "note": "D10 A (D-120), RD-20 §10.5"
+    },
+    {
+      "key": "ui.relic.starter_locked",
+      "ko": "판매·제거 불가",
+      "note": "D10 A (D-120), RD-20 §10.5"
+    },
+    {
+      "key": "ui.relic.starter_tag",
+      "ko": "[시작]",
+      "note": "D10 A (D-120), RD-20 §10.5"
     },
     {
       "key": "ui.result.abandoned",

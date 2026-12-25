@@ -97,6 +97,10 @@ CONTRACT_KEYS = (
         "log.stopped", "log.action.DirectAttack", "log.action.SingleSpecial", "log.action.MonsterArea",
         "log.action.FullArea", "log.action.PlayerOnly", "log.action.StatusApply", "log.action.Buff",
         "log.action.Summon", "log.action.OtherSpecial", "log.action.Disabled"]),
+    ("시작 유물·예약·할인 표시", "RD-20 §6.1·§10.5, PNL-02, 01 D-120", "#424", [
+        "ui.battle.crystal_reserved", "ui.card.discount",
+        "ui.relic.starter", "ui.relic.normal", "ui.relic.boss", "ui.relic.starter_tag", "ui.relic.starter_locked",
+        "log.relic.RD17-S01", "log.relic.RD17-S02", "log.relic.RD17-S03", "log.relic.RD17-S04"]),
 )
 
 

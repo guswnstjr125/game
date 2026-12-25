@@ -359,8 +359,7 @@ namespace DarkLegion.UI
         void DrawOfficialCard(RectTransform box, HandCardView card, int index, int count, bool open)
         {
             bool candidate = PicksHand;
-            string costLabel = card.IsDiscounted ? "비용 " + card.Cost + " (-" + (card.BaseCost - card.Cost) + ")" : "비용 " + card.Cost;
-            Line(box, "Cost", "[" + (index < 9 ? index + 1 : 0) + "]  " + costLabel, 24, 102f, 36f);
+            Line(box, "Cost", "[" + (index < 9 ? index + 1 : 0) + "]  비용 " + card.Cost + (card.IsDiscounted ? " (-" + (card.BaseCost - card.Cost) + ")" : ""), 24, 102f, 36f);
             Line(box, "Name", NameOf(card.CardId) + (card.Upgraded ? " 강화" : ""), 24, 54f, 66f, 21);
             Line(box, "Kind", RunLabels.CardKind(card.Type, card.Input == CardInputType.Trap), 21, 6f, 32f).color = card.Input == CardInputType.Trap ? Warn : Quiet;
             Cut(UiKit.Text(box, "Effect", CardBrief(card), 21, 0f, -42f, 164f, 66f));
@@ -421,8 +420,8 @@ namespace DarkLegion.UI
             var box = UiKit.Box(_zoomRow, "HandZoom", UiKit.Card, area.CenterX, area.CenterY, area.Width, area.Height);
             box.GetComponent<Image>().raycastTarget = false;
             UiKit.Frame(box, area.Width, area.Height, 4f, card.Playable ? Usable : Quiet);
-            string zoomCost = card.IsDiscounted ? "비용 " + card.Cost + " (할인 -" + (card.BaseCost - card.Cost) + ")" : "비용 " + card.Cost;
-            Line(box, "Cost", zoomCost + "  " + RunLabels.CardKind(card.Type, card.Input == CardInputType.Trap), 24, 145f, 36f, 21);
+            string discount = card.IsDiscounted ? " " + Display.OfficialText("ui.card.discount", ("amount", card.BaseCost - card.Cost)) : "";
+            Line(box, "Cost", "비용 " + card.Cost + discount + "  " + RunLabels.CardKind(card.Type, card.Input == CardInputType.Trap), 24, 145f, 36f, 21);
             Line(box, "Name", NameOf(card.CardId) + (card.Upgraded ? " 강화" : ""), 26, 104f, 44f, 21);
             Cut(UiKit.Text(box, "Effect", CardBrief(card), 21, 0f, -16f, 222f, 192f));
             string blocked = BlockedText(card);

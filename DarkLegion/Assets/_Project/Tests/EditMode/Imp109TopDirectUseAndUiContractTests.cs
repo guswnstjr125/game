@@ -357,22 +357,34 @@ namespace DarkLegion.Tests.EditMode
         }
 
         // =====================================================================
-        // TP-16 & TP-26: 화면 스냅샷·TOP 문구 3종·OfficialText 668키·[MISSING] 0건
+        // TP-16 & TP-26: 화면 스냅샷·TOP 문구 3종·OfficialText 679키·[MISSING] 0건
         // =====================================================================
 
         [Test]
-        public void TP16_TP26_UiSnapshotTopKeys_RelicHud_OfficialText668_NoMissing()
+        public void TP16_TP26_UiSnapshotTopKeys_RelicHud_OfficialText679_NoMissing()
         {
-            // 1) OfficialText 668키 및 TOP 카드 설명 12개에 "(부활 가능)" 미포함 확인
+            // 1) OfficialText 679키(기존 668 + D-120의 화면 문구 11) 및 TOP 카드 설명 12개에 "(부활 가능)" 미포함 확인
             string textPath = Path.Combine(_repoRoot, "DarkLegion", "OfficialText", "official_text_ko.json");
             var texts = OfficialTextCatalog.Parse(File.ReadAllText(textPath));
-            Assert.AreEqual(668, texts.Keys.Count, "OfficialText 668키");
+            Assert.AreEqual(679, texts.Keys.Count, "OfficialText 679키");
             Assert.IsEmpty(texts.Errors);
             foreach (var key in new[] { "ui.card.top_used_revivable", "ui.card.top_used_non_revivable", "ui.card.top_already_used",
                 "relic.RD17-S01.desc", "relic.RD17-S02.desc", "relic.RD17-S03.desc", "relic.RD17-S04.desc" })
             {
                 Assert.IsTrue(texts.TryGetTemplate(key, out string val), key);
                 Assert.IsFalse(val.Contains("[MISSING]"), key);
+            }
+            foreach (var (key, ko) in new[]
+            {
+                ("ui.battle.crystal_reserved", "(+예약{amount})"), ("ui.card.discount", "(할인 -{amount})"),
+                ("ui.relic.starter", "시작 유물"), ("ui.relic.normal", "일반 유물"), ("ui.relic.boss", "보스 유물"),
+                ("ui.relic.starter_tag", "[시작]"), ("ui.relic.starter_locked", "판매·제거 불가"),
+                ("log.relic.RD17-S01", "{relic} 사용 · 소환 비용 {amount}"), ("log.relic.RD17-S02", "{relic} 사용 · 다음 턴 크리스탈 {amount}"),
+                ("log.relic.RD17-S03", "{relic} 사용 · 뽑은 카드 비용 {amount}"), ("log.relic.RD17-S04", "{relic} 사용 · 회복과 보호막 합계 {amount}"),
+            })
+            {
+                Assert.IsTrue(texts.TryGetTemplate(key, out string val), key);
+                Assert.AreEqual(ko, val, key);
             }
             foreach (var tid in _catalog.TopCardIds)
             {
@@ -397,6 +409,7 @@ namespace DarkLegion.Tests.EditMode
             var handHol = snapBlocked.Hand.Single(c => c.InstanceId == topHol.InstanceId);
             Assert.IsFalse(handHol.Playable);
             Assert.AreEqual("ui.card.top_already_used", handHol.BlockedReasonKey);
+            Assert.AreEqual(handHol.BlockedReasonKey, handHol.BlockedReason, "사유 문장은 코드에 두지 않는다");
 
             // NEC(부활 불가 클래스): ui.card.top_used_non_revivable
             var sNec = OpenSession("NEC", seed: 317);
@@ -450,13 +463,14 @@ namespace DarkLegion.Tests.EditMode
                 Assert.AreEqual(PlayResult.Ok, CardPlayer.Play(ctx, new CardPlay { Card = imbue, Target = ctx.Allies[i], Element = ElementKind.Fire }));
             }
             Assert.AreEqual(1, s.Capture().NextTurnCrystal);
-            var lines = s.Log.Lines.Select(display.LogText).ToArray();
-            Assert.AreEqual(1, lines.Count(line => line.Contains("원소의 핵") && line.Contains("크리스탈 +1")), string.Join("\n", lines));
+            var core = s.Log.Lines.Where(line => display.LogText(line).Contains("원소의 핵")).ToArray();
+            Assert.AreEqual(1, core.Length, string.Join("\n", s.Log.Lines.Select(display.LogText)));
+            Assert.AreEqual(("log.relic.RD17-S02", "원소의 핵 사용 · 다음 턴 크리스탈 +1"), (core[0].Key, display.LogText(core[0])));
         }
 
-        [TestCase("NEC", "망자의 왕관", "소환 비용 -1")]
-        [TestCase("HOL", "구원의 성서", "회복과 보호막 합계 +4")]
-        [TestCase("BEA", "사냥꾼의 증표", "뽑은 카드 비용")]
+        [TestCase("NEC", "망자의 왕관", "망자의 왕관 사용 · 소환 비용 -1")]
+        [TestCase("HOL", "구원의 성서", "구원의 성서 사용 · 회복과 보호막 합계 +4")]
+        [TestCase("BEA", "사냥꾼의 증표", "사냥꾼의 증표 사용 · 뽑은 카드 비용 ")]
         public void TP16_StarterLogRequiresSuccessfulEffect(string cls, string name, string effect)
         {
             var s = OpenSession(cls);
@@ -487,8 +501,11 @@ namespace DarkLegion.Tests.EditMode
                     b.Queue.EnqueueMain(new DamageAction { Source = ally, Target = enemy, BaseDamage = 1,
                         IsDirectAttack = true, IsAttack = true, IgnoreDefense = true }), JudgmentInputKind.System);
             }
-            Assert.IsTrue(s.Capture().Relics.Single(r => r.IsStarter).Used);
-            StringAssert.Contains(effect, display.LogText(s.Log.Lines.Single(HasName)));
+            var starter = s.Capture().Relics.Single(r => r.IsStarter);
+            Assert.IsTrue(starter.Used);
+            var used = s.Log.Lines.Single(HasName);
+            Assert.AreEqual("log.relic." + starter.RelicId, used.Key);
+            StringAssert.StartsWith(effect, display.LogText(used));
         }
 
     }

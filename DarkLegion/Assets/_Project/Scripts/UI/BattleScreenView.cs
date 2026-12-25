@@ -687,9 +687,9 @@ namespace DarkLegion.UI
 
         void ShowDiscardPile(string title, PileCardView[] entries)
         {
-            if (entries == null || entries.Length == 0)
+            if (entries.Length == 0)
             {
-                ShowDetail(title + "\n(없음)");
+                ShowPile(title, Array.Empty<string>());
                 return;
             }
             var lines = entries.Select(e =>

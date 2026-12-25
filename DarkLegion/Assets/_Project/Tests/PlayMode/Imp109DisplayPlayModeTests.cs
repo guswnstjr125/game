@@ -21,6 +21,35 @@ namespace DarkLegion.Tests.PlayMode
             "RD17-N01", "RD17-N02", "RD17-N03", "RD17-N04", "RD17-N05", "RD17-N06", "RD17-N07", "RD17-N08", "RD17-B01", "RD17-B02", "RD17-B03", "RD17-B04"
         };
 
+        /// <summary>시험용 문구만 든 표. 화면에 박아 둔 글이 있으면 이 표로 바꿔도 그대로 남는다.</summary>
+        internal static OfficialTextCatalog Texts(params (string key, string ko)[] rows)
+        {
+            var texts = OfficialTextCatalog.Parse("{\"rows\":[" + string.Join(",", rows.Select(r => "{\"key\":\"" + r.key + "\",\"ko\":\"" + r.ko + "\"}")) + "]}");
+            Assert.IsEmpty(texts.Errors);
+            return texts;
+        }
+
+        /// <summary>유물 분류와 시작 유물 표시의 자리마다 다른 글자 (D-120).</summary>
+        internal static readonly (string key, string ko)[] RelicMarks =
+        {
+            ("ui.relic.starter", "#시작#"), ("ui.relic.normal", "#일반#"), ("ui.relic.boss", "#보스#"), ("ui.relic.starter_tag", "#꼬리표#"), ("ui.relic.starter_locked", "#잠금#")
+        };
+
+        void UseTexts(params (string key, string ko)[] rows)
+        {
+            _view.GetType().GetField("Display", Hidden).SetValue(_view, new UiDisplayText(Catalog.Raw.Schema, Field<GameData>("_data"), _ => { }, Texts(rows)));
+            Redraw();
+        }
+
+        Dictionary<string, (string Title, string Body)> RelicTips()
+        {
+            var tips = new Dictionary<string, (string Title, string Body)>();
+            Action<GameObject, string, string> record = (target, title, body) => tips[target.name] = (title, body);
+            _view.GetType().GetField("Tip", Hidden).SetValue(_view, record);
+            Redraw();
+            return tips;
+        }
+
         static void Hover(string name) =>
             ExecuteEvents.ExecuteHierarchy(Rect(name).gameObject, new PointerEventData(EventSystem.current), ExecuteEvents.pointerEnterHandler);
 
@@ -37,10 +66,7 @@ namespace DarkLegion.Tests.PlayMode
             Ctx.Player.CurrentCrystal = 9;
 
             const string reason = "표에서 바꾼 사유";
-            var texts = OfficialTextCatalog.Parse("{\"rows\":[{\"key\":\"ui.card.top_already_used\",\"ko\":\"" + reason + "\"}]}");
-            Assert.IsEmpty(texts.Errors);
-            _view.GetType().GetField("Display", Hidden).SetValue(_view, new UiDisplayText(Catalog.Raw.Schema, Field<GameData>("_data"), _ => { }, texts));
-            Redraw();
+            UseTexts(("ui.card.top_already_used", reason));
             yield return null;
 
             string card = "Card_" + (Array.FindIndex(Snap.Hand, c => c.InstanceId == top.InstanceId) + 1);
@@ -67,15 +93,76 @@ namespace DarkLegion.Tests.PlayMode
             Assert.AreEqual("크리스탈 4", Crystal());
         }
 
+        /// <summary>예약 표시는 다음 턴에 더 받을 양이다 (RD-20 §6.1 `+예약n`). 줄어들 양은 보이지 않지만 값과 다음 턴 계산은 그대로다.</summary>
+        [UnityTest]
+        public IEnumerator Reservation_IsShownOnlyWhenPositive_AndEveryValueStillCounts()
+        {
+            foreach (var (reserved, shown, nextTurn) in new[] { (2, "크리스탈 3  (+예약2)", 5), (0, "크리스탈 3", 3), (-2, "크리스탈 3", 1), (-5, "크리스탈 3", 0) })
+            {
+                yield return Open("ENC.F1.N3", "ELE");
+                Ctx.Player.NextTurnCrystal = reserved;
+                Redraw();
+                Assert.AreEqual((shown, reserved), (Field<TMP_Text>("_resources").text, Snap.NextTurnCrystal));
+                Assert.IsTrue(Session.TryEndTurn());
+                Redraw();
+                Assert.AreEqual((nextTurn, 0, "크리스탈 " + nextTurn), (Ctx.Player.CurrentCrystal, Ctx.Player.NextTurnCrystal, Field<TMP_Text>("_resources").text));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Discount_Reservation_Relics_AndLog_FollowTheTextTable()
+        {
+            yield return Open("ENC.F1.N3");
+            Session.Run.Relics.AddRange(new[] { "RD17-N05", "RD17-B01" });
+            Assert.AreEqual(PlayResult.Ok, CardPlayer.Play(Ctx, new CardPlay { Card = Give("RD15_C_NEC_SM01"), Position = SlotPosition.Front }));
+            Ctx.ExecuteJudgment(new JudgmentInputRecord("Kill"), c => c.Queue.EnqueueMain(
+                new DamageAction { Source = c.Enemies[0], Target = c.Allies[0], BaseDamage = 999, IgnoreDefense = true }));
+            var cheap = Give("RD15_C_NEC_NM03", 9002, 3);
+            Ctx.Player.NextTurnCrystal = 2;
+            Redraw();
+            yield return null;
+            string card = "Card_" + (Array.FindIndex(Snap.Hand, c => c.InstanceId == cheap.InstanceId) + 1);
+            StringAssert.Contains("비용 1 (-1)", TextOf(card), "손패");
+            Hover(card);
+            StringAssert.StartsWith("비용 1 (할인 -1)  몬스터", TextOf("HandZoom"), "확대");
+
+            UseTexts(RelicMarks.Concat(new[] { ("ui.battle.crystal_reserved", "#예약 {amount}#"), ("ui.card.discount", "#할인 {amount}#"), ("log.relic.RD17-S01", "#기록 {relic} {amount}#") }).ToArray());
+            var tips = RelicTips();
+            yield return null;
+            Assert.AreEqual("크리스탈 3  #예약 2#", Field<TMP_Text>("_resources").text);
+            Hover(card);
+            StringAssert.StartsWith("비용 1 #할인 1#  몬스터", TextOf("HandZoom"), "확대");
+            StringAssert.StartsWith("#꼬리표# 망자의 왕관", TextOf("Relic_RD17-S01"));
+            StringAssert.StartsWith("철 파편", TextOf("Relic_RD17-N05"));
+            Assert.AreEqual(("#시작# · 망자의 왕관", "#일반# · 철 파편", "#보스# · 묘지 열쇠"),
+                (tips["Relic_RD17-S01"].Title, tips["Relic_RD17-N05"].Title, tips["Relic_RD17-B01"].Title));
+            StringAssert.EndsWith("\n전투당 1/1\n#잠금#", tips["Relic_RD17-S01"].Body);
+            StringAssert.DoesNotContain("#잠금#", tips["Relic_RD17-N05"].Body + tips["Relic_RD17-B01"].Body);
+
+            Assert.AreEqual(PlayResult.Ok, CardPlayer.Play(Ctx, new CardPlay { Card = cheap, Position = SlotPosition.Front }));
+            Redraw();
+            yield return Click("Pile_기록");
+            StringAssert.Contains("#기록 망자의 왕관 -1#", TextOf("BattleLog"));
+        }
+
+        [UnityTest]
+        public IEnumerator EmptyDiscardPile_ReadsTheSameAsTheOtherPiles()
+        {
+            yield return Open("ENC.F1.N3");
+            foreach (var (pile, title) in new[] { ("Pile_버림", "버린 더미"), ("Pile_소멸", "소멸 더미") })
+            {
+                yield return Click(pile);
+                Assert.AreEqual(title + "\n(없음)", Field<TMP_Text>("_modalText").text);
+                yield return Tap(Key.Escape);
+            }
+        }
+
         [UnityTest]
         public IEnumerator RelicTips_NameTheKind_AndOnlyTheStarterIsLocked()
         {
             yield return Open("ENC.F1.N3");
             Session.Run.Relics.AddRange(new[] { "RD17-N05", "RD17-B01" });
-            var tips = new Dictionary<string, (string Title, string Body)>();
-            Action<GameObject, string, string> record = (target, title, body) => tips[target.name] = (title, body);
-            _view.GetType().GetField("Tip", Hidden).SetValue(_view, record);
-            Redraw();
+            var tips = RelicTips();
             Assert.AreEqual(("시작 유물 · 망자의 왕관", "일반 유물 · 철 파편", "보스 유물 · 묘지 열쇠"),
                 (tips["Relic_RD17-S01"].Title, tips["Relic_RD17-N05"].Title, tips["Relic_RD17-B01"].Title));
             StringAssert.EndsWith("\n전투당 1/1\n판매·제거 불가", tips["Relic_RD17-S01"].Body);
@@ -106,10 +193,48 @@ namespace DarkLegion.Tests.PlayMode
     {
         static string Text(string name) => UnityEngine.Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).First(t => t.name == name).text;
 
-        static (string Title, string Body) TipOf(string name)
+        static (string Title, string Body) TipOf(string name) => TipOf(Named(name).gameObject);
+
+        static (string Title, string Body) TipOf(GameObject target)
         {
-            ExecuteEvents.Execute(Named(name).gameObject, new PointerEventData(EventSystem.current), ExecuteEvents.pointerEnterHandler);
+            ExecuteEvents.Execute(target, new PointerEventData(EventSystem.current), ExecuteEvents.pointerEnterHandler);
             return (Text("TipTitle"), Text("TipBody"));
+        }
+
+        /// <summary>같은 문장이 진짜 표와 시험용 표에서 모두 맞아야 한다. 화면에 박아 둔 글은 시험용 표에서 드러난다.</summary>
+        [UnityTest]
+        public IEnumerator ClassSelect_Map_Reward_AndResult_ReadTheRelicTextsFromTheTable()
+        {
+            const string relic = " · 망자의 왕관";
+            yield return Press("NewRun");
+            yield return Press("Class_NEC");
+            StringAssert.StartsWith("시작 유물" + relic + " — 아군이 ", Text("StartRelicDesc"));
+            Assert.AreEqual("시작 유물" + relic, TipOf(GameObject.Find("StartRelicDesc")).Title);
+
+            var official = (OfficialProductCatalog)ControllerType.GetProperty("Official", Hidden).GetValue(_controller);
+            var data = (GameData)ControllerType.GetField("_data", Hidden).GetValue(_controller);
+            ControllerType.GetField("_display", Hidden).SetValue(_controller, new UiDisplayText(official.Raw.Schema, data, _ => { }, Imp109BattleDisplayPlayModeTests.Texts(Imp109BattleDisplayPlayModeTests.RelicMarks)));
+            yield return Press("Class_NEC");
+            StringAssert.StartsWith("#시작#" + relic + " — ", Text("StartRelicDesc"));
+            Assert.AreEqual("#시작#" + relic, TipOf(GameObject.Find("StartRelicDesc")).Title);
+
+            yield return Press("StartRun");
+            Assert.AreEqual(RunScreen.Map, View.Screen);
+            StringAssert.StartsWith("#꼬리표# 망자의 왕관\n", Named("Relic_RD17-S01").GetComponentInChildren<TMP_Text>().text);
+            var starter = TipOf("Relic_RD17-S01");
+            Assert.AreEqual("#시작#" + relic, starter.Title);
+            StringAssert.EndsWith("\n전투당 1/1\n#잠금#", starter.Body);
+
+            foreach (var (node, kind) in new[] { (NodeKind.Elite, "#일반# · "), (NodeKind.Boss, "#보스# · ") })
+            {
+                yield return AdvanceTo(v => v.Screen == RunScreen.Reward && v.Run.NodeKind == node && v.Reward?.RelicOfferId != null);
+                StringAssert.StartsWith(kind, TipOf("RewardRelic").Title);
+            }
+            yield return Tap(Key.Escape);
+            yield return Press("OpenForfeit");
+            yield return Press("ConfirmAccept");
+            Assert.AreEqual(RunScreen.Result, View.Screen);
+            Assert.AreEqual("#시작#" + relic, TipOf("Relic_RD17-S01").Title);
         }
 
         [UnityTest]
