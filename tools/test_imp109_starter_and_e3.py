@@ -235,9 +235,12 @@ class Imp109CheckDesignO2NegativeTests(unittest.TestCase):
         base_classes = check_design._official_rows("ClassDef")
         base_pools = check_design._official_rows("PoolDef")
 
-        # 1) 시작 유물 1개 누락 (3/8/4/15)
-        f1 = self._run_o2_with_override({"RelicDef": [r for r in base_relics if r["id"] != "RD17-S04"]})
-        self.assertTrue(any("시작 유물" in x or "유물 분류 합계" in x for x in f1), f1)
+        # 1) 분류마다 유물 1개 누락
+        for relic_id, kind, want in (("RD17-S04", "시작 유물", 4), ("RD17-N08", "일반 유물", 8), ("RD17-B04", "보스 유물", 4)):
+            with self.subTest(missing=relic_id):
+                f1 = self._run_o2_with_override({"RelicDef": [r for r in base_relics if r["id"] != relic_id]})
+                self.assertIn(f"[FAIL] O2 {kind} | RD-18 §3 / RelicDef | got={want - 1} want={want}", f1)
+                self.assertIn("[FAIL] O2 유물 합계 | RD-18 §3 / RelicDef | got=15 want=16", f1)
 
         # 2) 클래스 시작 유물 중복 연결
         dup_classes = copy.deepcopy(base_classes)

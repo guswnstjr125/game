@@ -264,21 +264,19 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(PlayResult.Ok, CardPlayer.Play(ctx, new CardPlay { Card = top, Position = SlotPosition.Front }));
             KillUnit(ctx, ctx.Allies.Single(a => a.SourceCard == top));
             Assert.AreEqual(CardZone.DiscardPile, top.Zone);
-            // 드로우 더미 비우고 일반 카드 1장만 버림 더미에 둠
+            // 뽑을 더미를 모두 버린 더미로 옮긴다
             while (ctx.Player.Deck.DrawPile.Count > 0)
             {
                 var d = ctx.Player.Deck.DrawPile[0];
                 ctx.Player.Deck.AddToHand(d);
                 if (d.Zone == CardZone.Hand) ctx.Player.Deck.DiscardFromHand(d);
             }
-            var normal = ctx.Player.Deck.DiscardPile.First(c => !c.TopDirectUsedInBattle);
-            // 모든 비TOP 카드가 뽑히고 사용 완료 TOP만 버린 더미에 남아야 함
             int nonTopInDiscard = ctx.Player.Deck.DiscardPile.Count(c => !c.TopDirectUsedInBattle);
             while (ctx.Player.Deck.Hand.Count > 0) ctx.Player.Deck.ExhaustFromHand(ctx.Player.Deck.Hand[0]);
-            ctx.Player.Deck.Draw(nonTopInDiscard + 5);
-            Assert.AreEqual(CardZone.DiscardPile, top.Zone, "사용 완료 TOP은 버린 더미에 남고 재드로우 제외");
-            Assert.IsFalse(ctx.Player.Deck.Hand.Contains(top));
-            Assert.IsNotNull(normal);
+            Assert.That(nonTopInDiscard, Is.InRange(1, RuntimeDeck.HandLimit));
+            Assert.AreEqual(nonTopInDiscard, ctx.Player.Deck.Draw(nonTopInDiscard + 5).Count, "버린 일반 카드는 모두 다시 섞여 뽑힌다");
+            CollectionAssert.AreEqual(new[] { top }, ctx.Player.Deck.DiscardPile, "사용 완료 TOP은 버린 더미에 남고 재드로우 제외");
+            Assert.AreEqual(CardZone.DiscardPile, top.Zone);
 
             // 3) TP-10: 새벽의 이장(NEC_SK07) 및 야생의 집결(BEA_GK08) 회수 후보에서 사용 완료 TOP 제외
             var sk07 = GiveHand(ctx, "RD15_C_NEC_SK07");

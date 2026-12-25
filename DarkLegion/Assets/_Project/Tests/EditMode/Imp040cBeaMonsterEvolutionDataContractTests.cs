@@ -328,9 +328,10 @@ namespace DarkLegion.Tests.EditMode
             // IMP-043B: run-events.xlsx의 POOL.RELIC.NORMAL 참조 4건(악마 ②·저주 상자 ① 조건·지급)은 relics.xlsx 제외 조합이므로 보류(TrackedPendingExternal)다.
             // IMP-109 (PD-REV-01 A): classes.xlsx의 ClassDef.startRelicId 4건(RD17-S01~S04 -> relics.xlsx)도 relics.xlsx 제외 조합이므로 보류(4 + 4 = 8건).
             Assert.AreEqual(8, result.PendingExternalReferences.Count);
-            Assert.IsTrue(result.PendingExternalReferences.All(p => p.OwnerDomain == "relics.xlsx"
-                && ((p.SourceTable == SchemaTableNames.EventDef && p.TargetId == "POOL.RELIC.NORMAL")
-                    || (p.SourceTable == SchemaTableNames.ClassDef && p.Field == "startRelicId"))));
+            Assert.IsTrue(result.PendingExternalReferences.All(p => p.OwnerDomain == "relics.xlsx"));
+            Assert.AreEqual(4, result.PendingExternalReferences.Count(p => p.SourceTable == SchemaTableNames.EventDef && p.TargetId == "POOL.RELIC.NORMAL"));
+            CollectionAssert.AreEquivalent(new[] { "RD17-S01", "RD17-S02", "RD17-S03", "RD17-S04" },
+                result.PendingExternalReferences.Where(p => p.SourceTable == SchemaTableNames.ClassDef && p.Field == "startRelicId").Select(p => p.TargetId).ToArray());
         }
 
         // ---------- 거부 사례: staging·전체 카탈로그 같은 표 (Python BeaMonsterMutationTests와 같다) ----------

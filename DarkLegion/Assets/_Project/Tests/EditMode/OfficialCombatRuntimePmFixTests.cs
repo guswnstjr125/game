@@ -371,7 +371,9 @@ namespace DarkLegion.Tests.EditMode
             var boss = battle.Field.Boss;
             battle.StartPlayerTurn();
             // IMP-109 (UD-01 A, D-112): ENC.F4.B1 시작 하수인이 2기(N42, N43)이므로 비보스 적 전원을 제거한다.
-            foreach (var minion in battle.Enemies.Where(e => !e.IsBoss).ToArray()) Kill(battle, minion);
+            var minions = battle.Enemies.Where(e => !e.IsBoss).ToArray();
+            Assert.That(minions.Select(e => e.DataId), Is.EqualTo(new[] { "RD16-N42", "RD16-N43" }));
+            foreach (var minion in minions) Kill(battle, minion);
             foreach (var ally in allies) ally(battle);
             EndTurn(battle);
             Round(battle);

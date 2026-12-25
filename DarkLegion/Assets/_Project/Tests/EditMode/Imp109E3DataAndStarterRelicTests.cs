@@ -221,46 +221,64 @@ namespace DarkLegion.Tests.EditMode
             var start = _catalog.TryStartOfficialRun("RUN-TP05", 5050L, "NEC", AllUnlockedProfile());
             Assert.IsTrue(start.Started);
             var run = start.Run;
-            var starterIds = new HashSet<string>(new[] { RelicIds.StarterCrown, RelicIds.StarterCore, RelicIds.StarterToken, RelicIds.StarterScripture });
+            var normal = new[]
+            {
+                RelicIds.NormalBoneCharm, RelicIds.NormalDrySpring, RelicIds.NormalOldMap, RelicIds.NormalThornRing,
+                RelicIds.NormalIronShard, RelicIds.NormalPoisonVial, RelicIds.NormalAshPouch, RelicIds.NormalShopSeal,
+            };
+            // 1~4층 보스가 주는 유물 (RD-17 §3). 5층 보스는 유물을 주지 않는다.
+            var boss = new[]
+            {
+                new[] { RelicIds.BossGraveKey, RelicIds.BossAntidoteMoss, RelicIds.BossSealPouch, RelicIds.BossCrownShard },
+                new[] { RelicIds.BossGraveKey, RelicIds.BossSealPouch, RelicIds.BossCrownShard },
+                new[] { RelicIds.BossGraveKey, RelicIds.BossCrownShard },
+                new[] { RelicIds.BossGraveKey, RelicIds.BossCrownShard },
+            };
 
-            // 시작 직후 일반 유물 후보 8종 전부 보존 (이전처럼 7종이 아님)
-            var eliteCandidates = RelicAcquisition.GetCandidates(run, _catalog.Relics, RelicAcquireChannel.EliteReward, 1).Candidates;
-            Assert.AreEqual(8, eliteCandidates.Count, "일반 유물 8종 전부 보존");
-
-            // 4개 채널 × 1~5층 후보 목록 전수 검사
+            // 채널 4개 × 1~5층: 후보가 정확히 이 목록이다. 후보가 없어도 되는 곳은 5층 보스 하나뿐이다.
             var channels = new[] { RelicAcquireChannel.EliteReward, RelicAcquireChannel.BossReward, RelicAcquireChannel.Shop, RelicAcquireChannel.Event };
+            var filled = new List<(RelicAcquireChannel ch, int floor, string[] ids)>();
             foreach (var ch in channels)
             {
                 for (int floor = 1; floor <= 5; floor++)
                 {
-                    var cands = RelicAcquisition.GetCandidates(run, _catalog.Relics, ch, floor).Candidates;
-                    Assert.IsFalse(cands.Any(d => starterIds.Contains(d.Id)), $"{ch} F{floor}에 시작 유물 혼입 금지");
+                    var found = RelicAcquisition.GetCandidates(run, _catalog.Relics, ch, floor);
+                    if (ch == RelicAcquireChannel.BossReward && floor == 5)
+                    {
+                        Assert.AreEqual((RelicAcquireStatus.FloorIneligible, 0), (found.Status, found.Candidates.Count), "5층 보스");
+                        continue;
+                    }
+                    var ids = ch == RelicAcquireChannel.BossReward ? boss[floor - 1] : normal;
+                    Assert.AreEqual(RelicAcquireStatus.Ok, found.Status, $"{ch} F{floor}");
+                    CollectionAssert.AreEqual(ids, found.Candidates.Select(d => d.Id).ToArray(), $"{ch} F{floor}");
+                    filled.Add((ch, floor, ids));
                 }
             }
+            Assert.AreEqual(19, filled.Count);
 
-            // 1,000회 고정 시드 추첨에서 시작 유물 0회
-            var rng = new System.Random(109005);
+            // 제품의 추첨을 고정 시드로 1,000회 돌린다. 매번 후보 하나가 나오고, 일반 8종과 보스 4종이 모두 나온다.
+            var rng = new BattleRandom(109005);
+            var drawn = new HashSet<string>();
             for (int i = 0; i < 1000; i++)
             {
-                var ch = channels[i % channels.Length];
-                int floor = (i % 4) + 1;
-                var cands = RelicAcquisition.GetCandidates(run, _catalog.Relics, ch, floor).Candidates;
-                if (cands.Count > 0)
-                {
-                    var picked = cands[rng.Next(cands.Count)];
-                    Assert.IsFalse(starterIds.Contains(picked.Id));
-                }
+                var (ch, floor, ids) = filled[i % filled.Count];
+                var rolled = RelicAcquisition.RollCandidate(run, _catalog.Relics, ch, rng, floor);
+                Assert.AreEqual(RelicAcquireStatus.Ok, rolled.Status, $"{ch} F{floor}");
+                CollectionAssert.Contains(ids, rolled.Selected.Id, $"{ch} F{floor}");
+                drawn.Add(rolled.Selected.Id);
             }
+            CollectionAssert.AreEquivalent(normal.Concat(boss[0]), drawn);
 
-            // 직접 요청 시 ChannelMismatch 거부
+            // 직접 요청하면 이미 가진 것이든 아니든 ChannelMismatch로 거부하고 런은 그대로다
             foreach (var ch in channels)
             {
-                foreach (var sid in starterIds)
+                foreach (var sid in new[] { RelicIds.StarterCrown, RelicIds.StarterCore, RelicIds.StarterToken, RelicIds.StarterScripture })
                 {
                     Assert.IsFalse(RelicAcquisition.TryGrant(run, _catalog.Relics, sid, ch, $"BAD:{ch}:{sid}", out _, out var st, 1));
-                    Assert.IsTrue(st == RelicAcquireStatus.ChannelMismatch || st == RelicAcquireStatus.AlreadyOwned, $"{ch}/{sid} => {st}");
+                    Assert.AreEqual(RelicAcquireStatus.ChannelMismatch, st, $"{ch}/{sid}");
                 }
             }
+            CollectionAssert.AreEqual(new[] { RelicIds.StarterCrown }, run.Relics);
         }
 
         // =====================================================================
@@ -321,6 +339,7 @@ namespace DarkLegion.Tests.EditMode
                 foreach (var extra in existing12)
                 {
                     combos++;
+                    string at = cls + "+" + extra;
                     var start = _catalog.TryStartOfficialRun($"COMBO-{combos}", 1500 + combos, cls, AllUnlockedProfile());
                     Assert.IsTrue(start.Started);
                     var ch = RelicIds.IsBoss(extra) ? RelicAcquireChannel.BossReward : RelicAcquireChannel.EliteReward;
@@ -333,12 +352,13 @@ namespace DarkLegion.Tests.EditMode
                     if (cls == "NEC")
                     {
                         var sac = GiveHand(ctx, "RD15_C_NEC_GK01");
-                        CardPlayer.Play(ctx, new CardPlay { Card = sac, Target = ally, Sacrifices = new[] { ally } });
+                        Assert.AreEqual(PlayResult.Ok, CardPlayer.Play(ctx, new CardPlay { Card = sac, Target = ally, Sacrifices = new[] { ally } }), at);
+                        PlaceAlly(ctx, "RD15_C_NEC_NM03", SlotPosition.Front); // 예약한 할인을 쓴다
                     }
                     else if (cls == "ELE")
                     {
                         var imbue = GiveHand(ctx, "RD15_C_ELE_SS01");
-                        CardPlayer.Play(ctx, new CardPlay { Card = imbue, Target = ally, Element = ElementKind.Fire });
+                        Assert.AreEqual(PlayResult.Ok, CardPlayer.Play(ctx, new CardPlay { Card = imbue, Target = ally, Element = ElementKind.Fire }), at);
                     }
                     else if (cls == "BEA")
                     {
@@ -348,10 +368,11 @@ namespace DarkLegion.Tests.EditMode
                     {
                         DealDirectDamage(ctx, ctx.Enemies[0], ally, 3, direct: true);
                         var light = GiveHand(ctx, "RD15_C_HOL_SS01");
-                        CardPlayer.Play(ctx, new CardPlay { Card = light, Target = ally });
+                        Assert.AreEqual(PlayResult.Ok, CardPlayer.Play(ctx, new CardPlay { Card = light, Target = ally }), at);
                     }
+                    Assert.IsTrue(ctx.OfficialRelics.IsUsed(RelicIds.StarterForClass(cls)), at + " 시작 유물이 발동했다");
                     ctx.EndPlayerTurn();
-                    Assert.IsFalse(ctx.Queue.EmergencyStopped, $"{cls}+{extra} 무한 연쇄/비상 중단 금지");
+                    Assert.IsFalse(ctx.Queue.EmergencyStopped, at + " 무한 연쇄/비상 중단 금지");
                 }
             }
             Assert.AreEqual(48, combos);
