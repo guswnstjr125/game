@@ -101,6 +101,31 @@ namespace DarkLegion.Tests.PlayMode
         Component BattleView => GameObject.Find("BattleScreen")?.GetComponent("BattleScreenView");
         T Hold<T>(string field) => (T)BattleView.GetType().GetField(field, Hidden).GetValue(BattleView);
 
+        // E3에서 처음 보이는 카드를 매번 받으면 전열이 부족해진다. 고정 덱을 주입하지 않고
+        // 화면에 제시된 후보 중 소환을 우선한다. 이 목록은 스모크의 선호 순서로만 쓴다.
+        static int Preference(string id)
+        {
+            switch (id)
+            {
+                case "RD15_C_NEC_TP03": case "RD15_C_ELE_TP03": case "RD15_C_BEA_TP03": return 12;
+                case "RD15_C_NEC_TP01": case "RD15_C_NEC_TP02": case "RD15_C_ELE_TP01":
+                case "RD15_C_ELE_TP02": case "RD15_C_BEA_TP01": case "RD15_C_BEA_TP02":
+                case "RD15_C_HOL_TP01": case "RD15_C_HOL_TP02": case "RD15_C_HOL_TP03": return 11;
+                case "RD15_C_HOL_NM03": return 8;
+                case null: return 0;
+            }
+            if (!id.Contains("_NM") && !id.Contains("_FS") && !id.EndsWith("_G11", StringComparison.Ordinal)) return 0;
+            return id.EndsWith("04", StringComparison.Ordinal) || id.EndsWith("02", StringComparison.Ordinal) ? 8 : 6;
+        }
+
+        static int? RewardPick(IReadOnlyList<string> options, bool optional)
+        {
+            int i = Enumerable.Range(0, options.Count).OrderByDescending(k => Preference(options[k])).First();
+            return optional && Preference(options[i]) == 0 ? (int?)null : i;
+        }
+
+        bool FocusBoss => !_idle && _starter == "RD17-S01";
+
         IEnumerator PlayBattle()
         {
             _battles++;
@@ -129,10 +154,14 @@ namespace DarkLegion.Tests.PlayMode
                     if (round == 1 || round == 3) CheckTexts();
                 }
                 if (snap.Choice == BattleChoiceMode.Discard) { yield return Click("Card_" + (Array.FindIndex(snap.Hand, c => c.Selectable) + 1)); continue; }
-                if (snap.Choice == BattleChoiceMode.Replace) { yield return Click("Ally_" + (Array.FindIndex(snap.Allies, a => a.Selectable) + 1)); continue; }
+                if (snap.Choice == BattleChoiceMode.Replace) { yield return Click("Ally_" + (Array.IndexOf(snap.Allies, snap.Allies.Where(a => a.Selectable).OrderBy(a => a.Atk).First()) + 1)); continue; }
                 if (snap.Turn != checkedRound) { checkedRound = snap.Turn; CheckNoRetiredRules(); }
                 if (_idle) { yield return Click("EndTurn"); continue; }
-                int card = Array.FindIndex(snap.Hand, c => c.Playable && !refused.Contains(c.InstanceId.ToString()));
+                var preferred = snap.Hand.Where(c => c.Playable && !refused.Contains(c.InstanceId.ToString())
+                    && (!FocusBoss || c.Type != CardType.Curse)
+                    && (c.Type != CardType.Monster || snap.Allies.Any(a => !a.Occupied) || Preference(c.CardId) > 10))
+                    .OrderByDescending(c => Preference(c.CardId)).FirstOrDefault();
+                int card = Array.IndexOf(snap.Hand, preferred);
                 if (card >= 0)
                 {
                     refused.Add(snap.Hand[card].InstanceId.ToString());
@@ -156,7 +185,7 @@ namespace DarkLegion.Tests.PlayMode
                     int left = snap.AttacksLeft;
                     var foes = Foes(snap).Where(f => battle.PreviewAttack(attacker.UnitId, f.id)?.Rejection == AttackRejection.None).ToList();
                     if (foes.Count == 0) { refused.Add(attacker.UnitId); continue; }
-                    string at = foes.OrderByDescending(f => enemy != null && f.id == enemy.UnitId).First().box;
+                    string at = foes.OrderByDescending(f => FocusBoss && f.id == snap.Boss?.UnitId).ThenByDescending(f => enemy != null && f.id == enemy.UnitId).First().box;
                     yield return Click("Ally_" + (Array.IndexOf(snap.Allies, attacker) + 1));
                     yield return Click(at);
                     if (Session.Battle == battle && battle.Context.Outcome == BattleOutcome.None && battle.Capture().AttacksLeft == left) refused.Add(attacker.UnitId);
@@ -229,11 +258,15 @@ namespace DarkLegion.Tests.PlayMode
                     break;
                 case RunScreen.Battle: yield return PlayBattle(); break;
                 case RunScreen.Reward:
-                    yield return Click("RewardCard_1");
+                    int? pick = RewardPick(View.Reward?.CardChoices ?? View.SpecialCards, View.Reward?.CanSkipCard ?? true);
+                    yield return Click(pick.HasValue ? "RewardCard_" + (pick.Value + 1) : "RewardSkip");
                     yield return Click("RewardConfirm");
                     break;
                 case RunScreen.Shop:
-                    var slot = View.ShopSlots.Slots.FirstOrDefault(s => s.CanBuy);
+                    var slot = View.ShopSlots.Slots
+                        .Where(s => s.CanBuy && (!FocusBoss || s.Kind != OfficialShopItemKind.Card || Preference(s.DefinitionId) > 0))
+                        .OrderByDescending(s => FocusBoss && s.Kind == OfficialShopItemKind.Relic ? 15 : Preference(s.DefinitionId))
+                        .FirstOrDefault();
                     if (slot != null)
                     {
                         yield return Click("ShopSlot_" + (slot.Slot + 1));
@@ -295,7 +328,9 @@ namespace DarkLegion.Tests.PlayMode
                 "NEC" => "RD17-S01", "ELE" => "RD17-S02", "BEA" => "RD17-S03", "HOL" => "RD17-S04",
                 _ => throw new ArgumentOutOfRangeException(nameof(classId))
             };
-            FixSeed(390);
+            // E3 스모크용 재현 시드. 아무 입력 없이 패배하는 대조군은 기존 시드를 유지한다.
+            FixSeed(_idle ? 390 : classId switch { "NEC" => 394, "ELE" => 399, "BEA" => 392, "HOL" => 410,
+                _ => throw new ArgumentOutOfRangeException(nameof(classId)) });
             yield return Click("NewRun");
             yield return Click("Class_" + classId);
             yield return Click("StartRun");
