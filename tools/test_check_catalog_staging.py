@@ -133,8 +133,8 @@ class CatalogStagingTests(unittest.TestCase):
         rep = staging.validate_workbooks([actual])
         self.assertTrue(rep["ok"], rep["errors"])
         self.assertFalse(rep["is_full_official_catalog"])
-        self.assertEqual(rep["table_counts"], {"EffectDef": 12, "PoolDef": 2, "RelicDef": 12})
-        self.assertEqual(rep["resolved_internal_references"], 36)
+        self.assertEqual(rep["table_counts"], {"EffectDef": 16, "PoolDef": 2, "RelicDef": 16})
+        self.assertEqual(rep["resolved_internal_references"], 40)
         self.assertEqual(len(rep["pending_external_references"]), 3)
 
     def test_all_rd18_appendix_ids_have_unique_ownership_across_17_domains(self):
@@ -172,8 +172,8 @@ class CompositeEffectTests(unittest.TestCase):
         workbook = ROOT / 'DarkLegion' / 'CatalogStaging' / 'classes.xlsx'
         report = staging.validate_workbooks([workbook])
         self.assertTrue(report['ok'], report['errors'])
-        self.assertEqual(len(report['pending_external_references']), 9)
-        self.assertEqual(len(staging.load_official_registry()), 561 + 20)  # IMP-093: 함정 카드 10 + 효과 10, 548 + §3.1 EFF.ENE 6 + §3.2 BP.BOSS 5 + EFF.BOSS 2
+        self.assertEqual(len(report['pending_external_references']), 13)  # IMP-109: +4 ClassDef.startRelicId (RD17-S01~S04 -> relics.xlsx)
+        self.assertEqual(len(staging.load_official_registry()), 561 + 20 + 8)  # IMP-109: +4 RD17-S01~S04 + 4 EFF.RELIC.S01~S04 -> 589
 
     def test_start_skill_effects_match_rd15(self):
         workbook = ROOT / "DarkLegion" / "CatalogStaging" / "classes.xlsx"
@@ -188,7 +188,7 @@ class CompositeEffectTests(unittest.TestCase):
         self.assertEqual(blood["deathTargets"], {
             "DirectAttackCounter": "RecordedDefender", "EnemyDirectAttack": "RecordedAttacker",
         })
-        self.assertEqual(blood["followUp"], {"op": "Damage", "mode": "FixedShieldable", "amount": 5})
+        self.assertEqual(blood["followUp"], {"op": "Damage", "mode": "FixedShieldable", "amount": 2})  # IMP-109 (UD-01 A, D-112): 5 -> 2
         self.assertEqual(blood["duration"], "EntityOrBattleEnd")
         elements = effects["EFF.ELE.IMBUE"]["branches"]
         self.assertEqual({item["when"]["element"]: item["steps"][0]["formCardId"] for item in elements

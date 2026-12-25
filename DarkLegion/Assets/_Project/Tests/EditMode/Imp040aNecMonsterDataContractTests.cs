@@ -39,7 +39,7 @@ namespace DarkLegion.Tests.EditMode
             ["NM15"] = Spec(("kind", "AllyAtkAdd"), ("amount", 1), ("triggerEvent", "OtherAllyDied"), ("targetScope", "Self"), ("sourceFilter", "TokenOnly"),
                 ("limitScope", "Round"), ("limitCount", 1), ("entityCombatLimit", 3), ("successRule", "ActualAtkGainAtLeastOne")),
             ["TK03"] = PoisonAfterAttack(),
-            ["TP01.A"] = Spec(("kind", "ApplyStatus"), ("amount", 2), ("triggerEvent", "OnSummon"), ("targetScope", "AllEnemyMonsters"), ("statusId", "STATUS_POISON")),
+            ["TP01.A"] = Spec(("kind", "ApplyStatus"), ("amount", 1), ("triggerEvent", "OnSummon"), ("targetScope", "AllEnemyMonsters"), ("statusId", "STATUS_POISON")),
             ["TP01.B"] = Spec(("kind", "ApplyStatus"), ("amount", 1), ("triggerEvent", "OtherAllySacrificed"), ("targetScope", "AllEnemyMonsters"), ("statusId", "STATUS_POISON"),
                 ("limitScope", "Round"), ("limitCount", 1), ("successRule", "ActualPoisonGainAtLeastOne")),
             ["TP02.A"] = Spec(("kind", "CreateToken"), ("amount", 2), ("triggerEvent", "OnSummon"), ("targetScope", "EmptyAllySlots"), ("tokenId", M + "TK01")),
@@ -145,6 +145,18 @@ namespace DarkLegion.Tests.EditMode
                 }
                 else if (section.StartsWith("## 2.", StringComparison.Ordinal))
                     registry[id] = line.Contains("토큰") ? StaticContentKind.Token : StaticContentKind.AllyMonster;
+                else if (section.StartsWith("## 5.", StringComparison.Ordinal))
+                    registry[id] = StaticContentKind.Relic;
+                else if (section.StartsWith("### 5.1", StringComparison.Ordinal))
+                {
+                    registry[id] = StaticContentKind.Relic;
+                    if (cols.Length >= 2)
+                    {
+                        var effM = code.Match(cols[1]);
+                        if (effM.Success && effM.Groups[1].Value.StartsWith("EFF.", StringComparison.Ordinal))
+                            registry[effM.Groups[1].Value] = StaticContentKind.Effect;
+                    }
+                }
                 else if (section.StartsWith("## 6.", StringComparison.Ordinal) && id.StartsWith("EVO.", StringComparison.Ordinal))
                     registry[id] = StaticContentKind.EvolutionPath;
                 else if (section.StartsWith("## 7.", StringComparison.Ordinal))
@@ -390,7 +402,7 @@ namespace DarkLegion.Tests.EditMode
             // relics.xlsx 결합 검증은 Python 테스트가 맡는다 (이 공용 xlsx 읽기 도우미는 정수 배열을 문자열로 읽는다).
             var result = CatalogStagingValidator.Validate(new[] { Document("classes.xlsx"), Document("cards-nec.xlsx"), Document("monsters-nec.xlsx") }, OfficialRegistry());
             Assert.IsTrue(result.IsValid, string.Join(" | ", result.Errors.Select(e => e.ToString())));
-            Assert.AreEqual(8 + 5 + 6, result.PendingExternalReferences.Count);
+            Assert.AreEqual(8 + 4 + 5 + 6, result.PendingExternalReferences.Count); // IMP-109: classes.xlsx startRelicId +4
             Assert.IsFalse(result.PendingExternalReferences.Any(p => p.OwnerDomain == "monsters-nec.xlsx" || p.OwnerDomain == "classes.xlsx" || p.OwnerDomain == "cards-nec.xlsx"));
         }
 

@@ -277,7 +277,7 @@ namespace DarkLegion.Tests.EditMode
         public void Test01_Trace_ClassifyAll195_OnlyImp088And082ShapesAccepted()
         {
             var all = Imp088OfficialData.Rows(SchemaTableNames.EffectDef).ToList();
-            Assert.AreEqual(205, all.Count, "staging EffectDef 205행");
+            Assert.AreEqual(209, all.Count, "staging EffectDef 209행 (시작 유물 4 포함)");
             var imp088 = all.Where(r => OfficialCardEffect.Classify(r) == OfficialEffectRuntimeOwner.Imp088).Select(r => r.Str("id")).ToList();
             var expectedIds = Imp088OfficialData.AssignedEffectIds.Concat(Imp088OfficialData.StartSkillEffectIds).ToList();
             CollectionAssert.AreEquivalent(expectedIds, imp088,
@@ -1047,9 +1047,9 @@ namespace DarkLegion.Tests.EditMode
             enemy.Statuses.Apply(StatusType.Vulnerable, 2, _ctx);
             EnemyDirectAttack(enemy, ally, 50);
             Assert.IsTrue(ally.IsDead);
-            // 아군 반격 1 (ATK 3 − DEF 3 → 최소 1, Vulnerable 2배 → 2) 뒤 낙인 고정 5 (DEF·Vulnerable 무시)
+            // 아군 반격 1 (ATK 3 − DEF 3 → 최소 1, Vulnerable 2배 → 2) 뒤 낙인 고정 2 (DEF·Vulnerable 무시, IMP-109 UD-01 A)
             var markHit = Last.Events.Single(e => e.Kind == BattleEventKind.DamageApplied && e.TargetEntityId.Equals(enemy.EntityId) && e.Source == BattleEventSource.Trigger);
-            Assert.AreEqual(5, -markHit.DeltaValue, "고정 5: DEF 3·Vulnerable 무시");
+            Assert.AreEqual(2, -markHit.DeltaValue, "고정 2: DEF 3·Vulnerable 무시");
             Assert.AreEqual(30, other.CurrentHP, "다른 적 무영향");
             var batch = Last;
             int died = IndexOf(batch, e => e.Kind == BattleEventKind.UnitDied && e.TargetEntityId.Equals(ally.EntityId));
@@ -1062,10 +1062,10 @@ namespace DarkLegion.Tests.EditMode
         public void Test07_BloodMark_ShieldAbsorbsFirst()
         {
             var ally = Marked(out var enemy);
-            enemy.Statuses.Apply(StatusType.Shield, 3, _ctx);
+            enemy.Statuses.Apply(StatusType.Shield, 2, _ctx);
             EnemyDirectAttack(enemy, ally, 50);
-            // 반격 1이 Shield 1을 먼저 쓰고, 낙인 5 중 남은 Shield 2를 흡수한 뒤 3
-            Assert.AreEqual(30 - 3, enemy.CurrentHP, "Shield 먼저 흡수");
+            // 반격 1이 Shield 1을 먼저 쓰고, 낙인 2 중 남은 Shield 1을 흡수한 뒤 HP 1 감소 (IMP-109 UD-01 A)
+            Assert.AreEqual(30 - 1, enemy.CurrentHP, "Shield 먼저 흡수");
             Assert.AreEqual(0, enemy.Shield);
         }
 
@@ -1079,7 +1079,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(result.Accepted, result.Rejection.ToString());
             Assert.IsTrue(ally.IsDead, "반격 사망");
             int atk = 3; // NEC_MON_001 ATK
-            Assert.AreEqual(30 - atk - 5, enemy.CurrentHP, "직접 공격 피해 + 낙인 5");
+            Assert.AreEqual(30 - atk - 2, enemy.CurrentHP, "직접 공격 피해 + 낙인 2 (IMP-109 UD-01 A)");
         }
 
         [Test]

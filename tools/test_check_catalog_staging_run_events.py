@@ -199,14 +199,14 @@ class RunEventStagingTests(unittest.TestCase):
         self.assertEqual(len(all_paths), 17)
         full = staging.validate_workbooks(all_paths)
         self.assertTrue(full["ok"], full["errors"])
-        self.assertEqual(sum(full["table_counts"].values()), 664)
+        self.assertEqual(sum(full["table_counts"].values()), 672)
         self.assertEqual(full["table_counts"], {
-            "AllyMonsterDef": 100, "BossPatternDef": 5, "CardDef": 192, "ClassDef": 4, "EffectDef": 205, "EncounterDef": 25,
+            "AllyMonsterDef": 100, "BossPatternDef": 5, "CardDef": 192, "ClassDef": 4, "EffectDef": 209, "EncounterDef": 25,
             "EnemyDef": 25, "EventDef": 8, "EvolutionPathDef": 8, "FloorEffectDef": 1, "FusionRecipeDef": 7,
-            "MapSlotTemplate": 45, "NodeBuffDef": 3, "PoolDef": 16, "RelicDef": 12, "StatusDef": 8,
+            "MapSlotTemplate": 45, "NodeBuffDef": 3, "PoolDef": 16, "RelicDef": 16, "StatusDef": 8,
         })
         self.assertEqual(full["pending_external_references"], [])
-        self.assertEqual(full["resolved_internal_references"], 949 + 49 + 6 + 30)  # FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
+        self.assertEqual(full["resolved_internal_references"], 949 + 49 + 6 + 30 + 11)  # IMP-109: +11 -> 1045
 
     def test_rejection_cases_same_table_as_csharp(self):
         baseline = self.validate(copy.deepcopy(self.base["EventDef"]), copy.deepcopy(self.base["MapSlotTemplate"]))

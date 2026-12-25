@@ -39,8 +39,8 @@ F21_BRANCHES = [{
 
 OFFICIAL_MONSTERS = [
     ("SM01", "견습 기사", 6, 2, 0, 1, False, []),
-    ("NM01", "이단 심판관", 6, 4, 0, 1, False, []),  # RD-21 PACKAGE-02: HP 5 -> 6
-    ("NM02", "철퇴병", 7, 3, 0, 1, False, []),
+    ("NM01", "이단 심판관", 6, 3, 0, 1, False, []),  # IMP-109 (UD-01 A, D-112): ATK 4 -> 3
+    ("NM02", "철퇴병", 7, 2, 0, 1, False, []),  # IMP-109 (UD-01 A, D-112): ATK 3 -> 2
     ("NM03", "고위 심판관", 7, 6, 0, 2, False, []),
     ("NM04", "빛의 창병", 9, 5, 0, 2, False, []),
     ("NM05", "방패병", 9, 2, 2, 2, True, []),
@@ -52,11 +52,11 @@ OFFICIAL_MONSTERS = [
     ("NM11", "축복받은 성기사", 7, 5, 0, 2, False, ["EFF.MON.HOL.NM11"]),
     ("NM12", "성소 종지기", 6, 2, 0, 1, False, ["EFF.MON.HOL.NM12"]),
     ("NM13", "전장의 부제", 8, 4, 0, 2, False, ["EFF.MON.HOL.NM13"]),
-    ("NM14", "순례의 수문장", 10, 2, 1, 2, True, ["EFF.MON.HOL.NM14"]),
+    ("NM14", "순례의 수문장", 9, 2, 1, 2, True, ["EFF.MON.HOL.NM14"]),  # IMP-109 (UD-01 A, D-112): HP 10 -> 9
     ("NM15", "서임 기사", 8, 4, 0, 2, False, ["EFF.MON.HOL.NM15"]),
     ("TP01", "발키리", 12, 8, 1, 3, False, ["EFF.MON.HOL.TP01.A", "EFF.MON.HOL.TP01.B"]),
     ("TP02", "대천사", 14, 5, 2, 3, False, ["EFF.MON.HOL.TP02.A", "EFF.MON.HOL.TP02.B"]),
-    ("TP03", "성역 기사", 15, 6, 1, 3, True, ["EFF.MON.HOL.TP03.A", "EFF.MON.HOL.TP03.B"]),
+    ("TP03", "성역 기사", 15, 4, 0, 3, True, ["EFF.MON.HOL.TP03.A", "EFF.MON.HOL.TP03.B"]),  # IMP-109: ATK 6->4, DEF 1->0
 ]
 
 EXPECTED_RK04_ELIGIBLE = [
@@ -196,12 +196,12 @@ class HolMonsterWorkbookContractTests(unittest.TestCase):
         self.assertEqual(len(all_paths), 17)  # IMP-043B: run-events.xlsx 추가; IMP-039E~041C 추가
         full = staging.validate_workbooks(all_paths)
         self.assertTrue(full["ok"], full["errors"])
-        self.assertEqual(sum(full["table_counts"].values()), 467 + 50 + 11 + 26 + 12 + 25 + 53 + 20)  # IMP-040E: 11, IMP-041A: 26, IMP-041B: 12, IMP-041C: 25, IMP-043B: 53
-        self.assertEqual((full["table_counts"]["AllyMonsterDef"], full["table_counts"]["EffectDef"]), (93 + 7, 162 + 21 + 4 + 6 + 2 + 10))
+        self.assertEqual(sum(full["table_counts"].values()), 467 + 50 + 11 + 26 + 12 + 25 + 53 + 20 + 8)  # IMP-109: +8 -> 672
+        self.assertEqual((full["table_counts"]["AllyMonsterDef"], full["table_counts"]["EffectDef"]), (93 + 7, 162 + 21 + 4 + 6 + 2 + 10 + 4))
         # IMP-039E: CUR_001 해소, 공통 몬스터 7건 보류 (783 + 1 + 44 + 8 = 836)
         # IMP-040E: 공통 몬스터 7건(G10·G11·G09·G25·G26·G12·G01) 해소 + 특성 참조 4건 → 보류 0, 836 + 7 + 4 = 847
         self.assertEqual(full["pending_external_references"], [])
-        self.assertEqual(full["resolved_internal_references"], 783 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49 + 6 + 30)  # IMP-041A: +11+8, IMP-041B: +9+8, IMP-041C: +66, IMP-043B: +49, FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
+        self.assertEqual(full["resolved_internal_references"], 783 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49 + 6 + 30 + 11)  # IMP-109: +11 -> 1045
 
 
 def _mon(mid, **changes):

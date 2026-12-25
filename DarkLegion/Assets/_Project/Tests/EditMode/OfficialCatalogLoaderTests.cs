@@ -525,7 +525,8 @@ namespace DarkLegion.Tests.EditMode
             // IMP-041A: 공식 적 효과 effectId 6 + 정예 L3 curseEffectId HandlerId 1 추가로 117 → 124
             // IMP-041B: 레거시 BP.F1~F5(5) → 공식 BP.BOSS.B1~B5(중첩 effectId 3 + phase2EffectId 1 + handlerId 5 + phaseHandlerId 1 = 10) 교체로 124 → 129
             // IMP-093: 스킬 카드 87 → 97로 129 → 139
-            Assert.AreEqual(139, catalog.EffectLinks.Count);
+            // IMP-109 (PD-REV-01 A): 시작 유물 4종(RD17-S01~S04 -> EFF.RELIC.S01~S04) 추가로 139 → 143
+            Assert.AreEqual(143, catalog.EffectLinks.Count);
             CollectionAssert.AreEqual(new[] { "BossPhase", "CreateBattleCurse", "Execute" }, catalog.HandlerIds);
         }
 

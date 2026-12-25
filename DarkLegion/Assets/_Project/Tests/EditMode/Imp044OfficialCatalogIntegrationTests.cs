@@ -60,18 +60,18 @@ namespace DarkLegion.Core.Tests
             Assert.AreEqual(25, counts[SchemaTableNames.EnemyDef]);
             Assert.AreEqual(25, counts[SchemaTableNames.EncounterDef]);
             Assert.AreEqual(5, counts[SchemaTableNames.BossPatternDef]);
-            Assert.AreEqual(205, counts[SchemaTableNames.EffectDef]);
+            Assert.AreEqual(209, counts[SchemaTableNames.EffectDef]);
             Assert.AreEqual(16, counts[SchemaTableNames.PoolDef]);
             Assert.AreEqual(4, counts[SchemaTableNames.ClassDef]);
             Assert.AreEqual(8, counts[SchemaTableNames.StatusDef]);
-            Assert.AreEqual(12, counts[SchemaTableNames.RelicDef]);
+            Assert.AreEqual(16, counts[SchemaTableNames.RelicDef]);
             Assert.AreEqual(8, counts[SchemaTableNames.EvolutionPathDef]);
             Assert.AreEqual(7, counts[SchemaTableNames.FusionRecipeDef]);
             Assert.AreEqual(1, counts[SchemaTableNames.FloorEffectDef]);
             Assert.AreEqual(3, counts[SchemaTableNames.NodeBuffDef]);
             Assert.AreEqual(8, counts[SchemaTableNames.EventDef]);
             Assert.AreEqual(45, counts[SchemaTableNames.MapSlotTemplate]);
-            Assert.AreEqual(664, counts.Values.Sum());
+            Assert.AreEqual(672, counts.Values.Sum());
 
             foreach (string table in SchemaTableNames.All)
             {
@@ -104,21 +104,21 @@ namespace DarkLegion.Core.Tests
             Assert.AreEqual(5, product.CurseCardIds.Count);
             Assert.AreEqual(100, product.AllyMonsterIds.Count);
 
-            // 205종 효과 전체 책임 배정 수량 (RD-18 §6.17: 기존 39 + IMP-088 47 + IMP-089 30 + IMP-090 45 + IMP-091 34 + IMP-093 10 = 205)
-            Assert.AreEqual(205, product.EffectBindings.Count);
+            // 209종 효과 전체 책임 배정 수량 (RD-18 §6.17: 기존 43[시작 유물 4 포함] + IMP-088 47 + IMP-089 30 + IMP-090 45 + IMP-091 34 + IMP-093 10 = 209)
+            Assert.AreEqual(209, product.EffectBindings.Count);
             int existing = product.EffectBindings.Count(b => b.ExecutionOwner.StartsWith("Existing(", StringComparison.Ordinal));
             int imp088 = product.EffectBindings.Count(b => b.ExecutionOwner == "IMP-088");
             int imp089 = product.EffectBindings.Count(b => b.ExecutionOwner == "IMP-089");
             int imp090 = product.EffectBindings.Count(b => b.ExecutionOwner == "IMP-090");
             int imp091 = product.EffectBindings.Count(b => b.ExecutionOwner == "IMP-091");
-            Assert.AreEqual(39, existing, "기존 실행 책임 39종");
+            Assert.AreEqual(43, existing, "기존 실행 책임 43종(시작 유물 4 포함)");
             Assert.AreEqual(47, imp088, "IMP-088 47종");
             Assert.AreEqual(30, imp089, "IMP-089 30종");
             Assert.AreEqual(45, imp090, "IMP-090 45종");
             Assert.AreEqual(34, imp091, "IMP-091 34종");
             int imp093 = product.EffectBindings.Count(b => b.ExecutionOwner == "IMP-093");
             Assert.AreEqual(10, imp093, "IMP-093 함정 10종");
-            Assert.AreEqual(205, existing + imp088 + imp089 + imp090 + imp091 + imp093);
+            Assert.AreEqual(209, existing + imp088 + imp089 + imp090 + imp091 + imp093);
 
             // 모든 공식 스킬 97종이 CardEffects.For(CardDefinition) 또는 FusionRecipeIds로 실행 가능
             foreach (string skillId in product.SkillCardIds)
@@ -319,8 +319,8 @@ namespace DarkLegion.Core.Tests
             Assert.AreEqual(27, product.RewardCards.EligibleFor("NEC", BattleRewardKind.Boss, 1).Count); // IMP-093: 공용 함정 4
             Assert.AreEqual(0, product.RewardCards.EligibleFor("NEC", BattleRewardKind.Boss, 5).Count);
 
-            // 유물 12종, 이벤트 8종, 노드 버프 3종, 층 효과 1종, 맵 45칸
-            Assert.AreEqual(12, product.Relics.All.Count);
+            // 유물 16종(시작 4 + 일반 8 + 보스 4), 이벤트 8종, 노드 버프 3종, 층 효과 1종, 맵 45칸
+            Assert.AreEqual(16, product.Relics.All.Count);
             Assert.AreEqual(8, product.Events.Count);
             Assert.AreEqual(3, product.NodeBuffIds.Count);
             Assert.AreEqual(1, product.FloorEffectIds.Count);

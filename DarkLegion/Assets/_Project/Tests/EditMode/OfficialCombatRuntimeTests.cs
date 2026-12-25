@@ -120,7 +120,8 @@ namespace DarkLegion.Tests.EditMode
         public void B5ReplacesOnlyTheNextOriginalBasicStep(int transitionRound, int firstRound, int areaRound)
         {
             var battle = OfficialCombatSession.Create(LoadCatalog(), "ENC.F5.B1", 123);
-            battle.Player = new RuntimePlayer("player", 200, new RuntimeDeck(System.Array.Empty<RuntimeCard>(), battle.Random));
+            // IMP-109 (UD-01 A, D-112): E3 B5(ATK 10)+N51(ATK 7)+N52(ATK 8) = 라운드당 25 피해이므로 11라운드 검증용 더미 HP를 500으로 둔다.
+            battle.Player = new RuntimePlayer("player", 500, new RuntimeDeck(System.Array.Empty<RuntimeCard>(), battle.Random));
             var boss = battle.Field.Boss;
             for (int round = 1; round <= areaRound + 1; round++)
             {
@@ -128,7 +129,8 @@ namespace DarkLegion.Tests.EditMode
                 var action = battle.Intents[boss].Single();
                 if (round == transitionRound)
                 {
-                    battle.Queue.EnqueueMain(new DamageAction { Target = boss, BaseDamage = 50 - 26, IgnoreDefense = true });
+                    // IMP-109 (UD-01 A, D-112): B5 MaxHP 50 -> 55, 2페이즈 절대 HP 임계값 25 이하 유지.
+                    battle.Queue.EnqueueMain(new DamageAction { Target = boss, BaseDamage = 55 - 26, IgnoreDefense = true });
                     battle.Queue.Process();
                     Assert.That(battle.BossPhaseOf(boss), Is.EqualTo(1));
                     battle.Queue.EnqueueMain(new DamageAction { Target = boss, BaseDamage = 1, IgnoreDefense = true });

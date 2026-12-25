@@ -241,8 +241,8 @@ class NecStagingValidationTests(unittest.TestCase):
     def test_with_classes_resolves_start_skill_and_class(self):
         report = staging.validate_workbooks([CLASSES, NEC, MONSTERS])
         self.assertTrue(report["ok"], report["errors"])
-        # classes 8 (NEC 시작 몬스터 해소), NEC 카드 5 (몬스터·토큰 해소), NEC 몬스터 6 (상태)
-        self.assertEqual(len(report["pending_external_references"]), 8 + 5 + 6)
+        # classes 8 + startRelicId 4 (IMP-109), NEC 카드 5 (몬스터·토큰 해소), NEC 몬스터 6 (상태)
+        self.assertEqual(len(report["pending_external_references"]), 8 + 4 + 5 + 6)
 
     def test_with_classes_and_relics_resolves_start_skill_and_class(self):
         report = staging.validate_workbooks([CLASSES, NEC, MONSTERS, RELICS])

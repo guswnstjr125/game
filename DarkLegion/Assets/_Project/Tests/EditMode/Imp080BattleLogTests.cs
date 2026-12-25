@@ -230,7 +230,8 @@ namespace DarkLegion.Tests.EditMode
 
         static BattleScreenSession BossWithFreeSlots(int free)
         {
-            var s = OfficialBattleFixture.Open("ENC.F3.B1", "NEC", 100);
+            // IMP-109 (UD-01 A): F3~F5 보스는 시작 하수인 2기(빈 칸 2)이므로 3칸 테스트는 하수인 1기인 F2 보스를 쓴다.
+            var s = OfficialBattleFixture.Open("ENC.F2.B1", "NEC", 100);
             while (s.Context.Field.FreeUnreservedEnemySlotCount > free)
                 Assert.IsTrue(s.Context.TrySummonEnemy(null, s.Context.OfficialCombat.CreateEnemy(Minion)));
             return s;

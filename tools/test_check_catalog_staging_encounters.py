@@ -48,17 +48,17 @@ _OFFICIAL = [
     ("ENC.F3.N2", 3, "Normal", ["N32", "N31"], ["N33", "N31"]),
     ("ENC.F3.N3", 3, "Normal", ["N33", "N32"], ["N31", "N31"]),
     ("ENC.F3.E1", 3, "Elite", ["L3", "N32"], ["N31"]),
-    ("ENC.F3.B1", 3, "Boss", ["B3", "N31"], []),
+    ("ENC.F3.B1", 3, "Boss", ["B3", "N31", "N33"], []),
     ("ENC.F4.N1", 4, "Normal", ["N42", "N41"], []),
     ("ENC.F4.N2", 4, "Normal", ["N43", "N42"], ["N41", "N42"]),
     ("ENC.F4.N3", 4, "Normal", ["N41", "N43"], ["N42", "N41"]),
     ("ENC.F4.E1", 4, "Elite", ["L4", "N41"], ["N42"]),
-    ("ENC.F4.B1", 4, "Boss", ["B4", "N42"], []),
+    ("ENC.F4.B1", 4, "Boss", ["B4", "N42", "N43"], []),
     ("ENC.F5.N1", 5, "Normal", ["N51", "N53"], []),
     ("ENC.F5.N2", 5, "Normal", ["N52", "N51"], ["N53", "N51"]),
     ("ENC.F5.N3", 5, "Normal", ["N53", "N52"], ["N51", "N53"]),
     ("ENC.F5.E1", 5, "Elite", ["L5", "N51"], ["N53"]),
-    ("ENC.F5.B1", 5, "Boss", ["B5", "N51"], []),
+    ("ENC.F5.B1", 5, "Boss", ["B5", "N51", "N52"], []),
 ]
 
 
@@ -208,7 +208,7 @@ class EncounterWorkbookContractTests(unittest.TestCase):
         active = sum(len(r["enemyIds"]) for r in rows if r["kind"] != "Boss") + sum(len(r["enemyIds"]) - 1 for r in rows if r["kind"] == "Boss")
         queue = sum(len(r["queueEnemyIds"]) for r in rows)
         bosses = sum(1 for r in rows if r["kind"] == "Boss")
-        self.assertEqual((active, queue, bosses), (42, 19, 5))
+        self.assertEqual((active, queue, bosses), (45, 19, 5))  # IMP-109 (UD-01 A, D-112): F3~F5 보스 시작 하수인 +3
         unique = {x for r in rows for x in r["enemyIds"] + r["queueEnemyIds"]}
         self.assertEqual(len(unique), 25)
 
@@ -218,7 +218,7 @@ class EncounterWorkbookContractTests(unittest.TestCase):
         self.assertEqual(rows["ENC.F3.N3"]["queueEnemyIds"], ["RD16-N31", "RD16-N31"])
         self.assertEqual(rows["ENC.F2.N3"]["enemyIds"], ["RD16-N23", "RD16-N22"])
         self.assertEqual(rows["ENC.F2.N3"]["queueEnemyIds"], ["RD16-N21", "RD16-N21"])
-        self.assertEqual(rows["ENC.F5.B1"]["enemyIds"], ["RD16-B5", "RD16-N51"])
+        self.assertEqual(rows["ENC.F5.B1"]["enemyIds"], ["RD16-B5", "RD16-N51", "RD16-N52"])
         self.assertEqual(rows["ENC.F5.B1"]["queueEnemyIds"], [])
 
     def test_g21_staging_alone_66_pending_25_unique_0_resolved(self):
@@ -227,12 +227,12 @@ class EncounterWorkbookContractTests(unittest.TestCase):
         self.assertEqual(alone["table_counts"], {"EncounterDef": 25})
         self.assertEqual(alone["resolved_internal_references"], 0)
         pend = alone["pending_external_references"]
-        self.assertEqual(len(pend), 66)
+        self.assertEqual(len(pend), 69)  # IMP-109: 활성 45 + 대기 19 + 보스 본체 5
         self.assertEqual(len({p["target_id"] for p in pend}), 25)
         by_field = {"enemyIds": 0, "queueEnemyIds": 0}
         for p in pend:
             by_field[p["field"].split("[")[0]] += 1
-        self.assertEqual(by_field, {"enemyIds": 47, "queueEnemyIds": 19})  # 활성 42 + 보스 본체 5 = 47
+        self.assertEqual(by_field, {"enemyIds": 50, "queueEnemyIds": 19})  # 활성 45 + 보스 본체 5 = 50
         owners = {p["owner_domain"] for p in pend if p["target_id"].startswith("RD16-B")}
         self.assertEqual(owners, {"bosses.xlsx"})
         self.assertEqual(sum(p["target_id"].startswith("RD16-B") for p in pend), 5)
@@ -242,14 +242,14 @@ class EncounterWorkbookContractTests(unittest.TestCase):
         self.assertEqual(len(all_paths), 17)  # IMP-043B: run-events.xlsx 추가
         full = staging.validate_workbooks(all_paths)
         self.assertTrue(full["ok"], full["errors"])
-        self.assertEqual(sum(full["table_counts"].values()), 591 + 53 + 20)  # IMP-043B: EventDef 8 + MapSlotTemplate 45
+        self.assertEqual(sum(full["table_counts"].values()), 591 + 53 + 20 + 8)  # IMP-109: +8 -> 672
         c = full["table_counts"]
         self.assertEqual(
             (c["EncounterDef"], c["EnemyDef"], c["BossPatternDef"], c["EffectDef"], c["CardDef"], c["AllyMonsterDef"], c["PoolDef"]),
-            (25, 25, 5, 205, 192, 100, 16),
+            (25, 25, 5, 209, 192, 100, 16),
         )
         self.assertEqual(full["pending_external_references"], [])
-        self.assertEqual(full["resolved_internal_references"], 949 + 49 + 6 + 30)  # 883 + 66, IMP-043B: + run-events 참조 49 = 998, FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
+        self.assertEqual(full["resolved_internal_references"], 949 + 49 + 6 + 30 + 11)  # IMP-109: +11 -> 1045
 
 
 class EncounterRuleTests(unittest.TestCase):

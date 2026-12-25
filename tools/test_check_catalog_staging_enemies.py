@@ -38,24 +38,24 @@ OFFICIAL_ENEMIES = [
     _enemy("RD16-N11", "해골 병사", "Normal", 1, 8, 2, 0),
     _enemy("RD16-N12", "시체 벌레", "Normal", 1, 10, 3, 0, combatSpawnLimit=1),
     _enemy("RD16-N13", "뼈 방패", "Normal", 1, 8, 2, 1, taunt="Defensive"),
-    _enemy("RD16-N21", "독이끼", "Normal", 2, 10, 2, 0, effectId="EFF.ENE.N21"),
-    _enemy("RD16-N22", "이끼 덩굴", "Normal", 2, 12, 3, 1),
-    _enemy("RD16-N23", "가시 늑대", "Normal", 2, 14, 4, 0, combatSpawnLimit=1),
-    _enemy("RD16-N31", "성소 망령", "Normal", 3, 14, 3, 0, effectId="EFF.ENE.N31"),
-    _enemy("RD16-N32", "속박 수도사", "Normal", 3, 16, 3, 1, effectId="EFF.ENE.N32"),
-    _enemy("RD16-N33", "저주 종", "Normal", 3, 12, 4, 0, fieldConcurrentLimit=1),
-    _enemy("RD16-N41", "타락 기사", "Normal", 4, 16, 4, 1),
-    _enemy("RD16-N42", "사슬 사제", "Normal", 4, 14, 3, 0, effectId="EFF.ENE.N42"),
-    _enemy("RD16-N43", "성전 파수", "Normal", 4, 18, 5, 0, combatSpawnLimit=1),
-    _enemy("RD16-N51", "심연 감시", "Normal", 5, 18, 4, 1),
-    _enemy("RD16-N52", "공허 발톱", "Normal", 5, 16, 5, 0, combatSpawnLimit=1),
-    _enemy("RD16-N53", "절망 신도", "Normal", 5, 22, 4, 1),
+    _enemy("RD16-N21", "독이끼", "Normal", 2, 14, 4, 0, effectId="EFF.ENE.N21"),
+    _enemy("RD16-N22", "이끼 덩굴", "Normal", 2, 16, 7, 1),
+    _enemy("RD16-N23", "가시 늑대", "Normal", 2, 19, 8, 0, combatSpawnLimit=1),
+    _enemy("RD16-N31", "성소 망령", "Normal", 3, 17, 4, 0, effectId="EFF.ENE.N31"),
+    _enemy("RD16-N32", "속박 수도사", "Normal", 3, 19, 7, 1, effectId="EFF.ENE.N32"),
+    _enemy("RD16-N33", "저주 종", "Normal", 3, 14, 8, 0, fieldConcurrentLimit=1),
+    _enemy("RD16-N41", "타락 기사", "Normal", 4, 20, 8, 1),
+    _enemy("RD16-N42", "사슬 사제", "Normal", 4, 18, 4, 0, effectId="EFF.ENE.N42"),
+    _enemy("RD16-N43", "성전 파수", "Normal", 4, 23, 10, 0, combatSpawnLimit=1),
+    _enemy("RD16-N51", "심연 감시", "Normal", 5, 23, 7, 1),
+    _enemy("RD16-N52", "공허 발톱", "Normal", 5, 20, 8, 0, combatSpawnLimit=1),
+    _enemy("RD16-N53", "절망 신도", "Normal", 5, 27, 4, 1),
     _enemy("RD16-L1", "납골 문지기", "Elite", 1, 16, 3, 1, taunt="Defensive", summonEnemyId="RD16-N11", **SUMMON),
-    _enemy("RD16-L2", "독림 추적자", "Elite", 2, 18, 3, 0, 2, effectId="EFF.ENE.L2", summonEnemyId="RD16-N21", **SUMMON),
-    _enemy("RD16-L3", "성소 심부름꾼", "Elite", 3, 20, 4, 1, summonEnemyId="RD16-N33", **SUMMON,
+    _enemy("RD16-L2", "독림 추적자", "Elite", 2, 27, 4, 0, 2, effectId="EFF.ENE.L2", summonEnemyId="RD16-N21", **SUMMON),
+    _enemy("RD16-L3", "성소 심부름꾼", "Elite", 3, 24, 7, 1, summonEnemyId="RD16-N33", **SUMMON,
            curseEffectId="CreateBattleCurse", curseCardId="CUR_001", curseCount=1, curseActionStep=2),
-    _enemy("RD16-L4", "타락 집행관", "Elite", 4, 24, 4, 1, effectId="EFF.ENE.L4", summonEnemyId="RD16-N42", **SUMMON),
-    _enemy("RD16-L5", "심연 사냥꾼", "Elite", 5, 26, 3, 1, 2, summonEnemyId="RD16-N51", **SUMMON),
+    _enemy("RD16-L4", "타락 집행관", "Elite", 4, 30, 9, 1, effectId="EFF.ENE.L4", summonEnemyId="RD16-N42", **SUMMON),
+    _enemy("RD16-L5", "심연 사냥꾼", "Elite", 5, 32, 4, 1, 2, summonEnemyId="RD16-N51", **SUMMON),
 ]
 
 
@@ -146,20 +146,20 @@ class EnemyWorkbookContractTests(unittest.TestCase):
         self.assertEqual(len(all_paths), 17)  # IMP-043B: run-events.xlsx 추가; IMP-041A: enemies.xlsx, IMP-041B: bosses.xlsx, IMP-041C: encounters.xlsx 추가
         full = staging.validate_workbooks(all_paths)
         self.assertTrue(full["ok"], full["errors"])
-        self.assertEqual(sum(full["table_counts"].values()), 528 + 26 + 12 + 25 + 53 + 20)  # IMP-043B: 53
+        self.assertEqual(sum(full["table_counts"].values()), 528 + 26 + 12 + 25 + 53 + 20 + 8)  # IMP-109: +8 -> 672
         counts = full["table_counts"]
         self.assertEqual((counts["EnemyDef"], counts["EffectDef"], counts["CardDef"], counts["AllyMonsterDef"], counts["PoolDef"]),
-                         (25, 205, 192, 100, 16))
+                         (25, 209, 192, 100, 16))
         self.assertEqual(full["pending_external_references"], [])
         # 847 + 적 내부 11 + 외부 해소 8 + 보스 내부 9 + 외부 해소 8 = 883
-        self.assertEqual(full["resolved_internal_references"], 847 + 11 + 8 + 9 + 8 + 66 + 49 + 6 + 30)  # IMP-041C: 인카운터 원소 66, IMP-043B: run-events 참조 49, FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
+        self.assertEqual(full["resolved_internal_references"], 847 + 11 + 8 + 9 + 8 + 66 + 49 + 6 + 30 + 11)  # IMP-109: +11 -> 1045
 
     def test_f16_directory_without_enemies_is_unchanged(self):
         paths = [p for p in sorted(STAGING.glob("*.xlsx")) if p.name not in (DOM, "bosses.xlsx", "encounters.xlsx", "run-events.xlsx")]  # IMP-041C: encounters.xlsx도 적을 배치 참조, IMP-043B: run-events.xlsx는 편성을 참조 (기존 조합 유지)
         rep = staging.validate_workbooks(paths)
         self.assertTrue(rep["ok"], rep["errors"])
         self.assertEqual(rep["pending_external_references"], [])
-        self.assertEqual(rep["resolved_internal_references"], 847 + 6 + 30)  # FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
+        self.assertEqual(rep["resolved_internal_references"], 847 + 6 + 30 + 8)  # IMP-109: startRelicId 4 + Starter effectId 4 (+8 -> 891)
 
 
 def _set(dom, table, rid, **changes):

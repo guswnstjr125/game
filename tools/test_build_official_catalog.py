@@ -22,11 +22,11 @@ EXPECTED_COUNTS = {
     "EnemyDef": 25,
     "EncounterDef": 25,
     "BossPatternDef": 5,
-    "EffectDef": 205,
+    "EffectDef": 209,
     "PoolDef": 16,
     "ClassDef": 4,
     "StatusDef": 8,
-    "RelicDef": 12,
+    "RelicDef": 16,
     "EvolutionPathDef": 8,
     "FusionRecipeDef": 7,
     "FloorEffectDef": 1,
@@ -45,11 +45,11 @@ class BuildOfficialCatalogTests(unittest.TestCase):
         headers, rows, report = build_official_catalog.collect_staging_tables(staging)
         self.assertEqual(report["errors"], [])
         self.assertEqual(report["pending_external_references"], [])
-        self.assertEqual(report["resolved_internal_references"], 998 + 6 + 30)  # FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
+        self.assertEqual(report["resolved_internal_references"], 998 + 6 + 30 + 11)  # IMP-109: +startRelicId 4 + Starter effectId 4 + F3~F5 보스 하수인 3 = 1045
         self.assertEqual(len(rows), 16)
         actual_counts = {t: len(rows[t]) for t in export_game_data.CATALOG_TABLES}
         self.assertEqual(actual_counts, EXPECTED_COUNTS)
-        self.assertEqual(sum(actual_counts.values()), 664)
+        self.assertEqual(sum(actual_counts.values()), 672)
 
         # 모든 테이블이 ID 서수(Ordinal) 정렬되어 있는지 확인
         for table, table_rows in rows.items():
@@ -76,7 +76,7 @@ class BuildOfficialCatalogTests(unittest.TestCase):
             doc = json.loads((json_dir / f"{table}.json").read_text(encoding="utf-8"))
             self.assertEqual(len(doc["rows"]), expected, f"{table}.json row count mismatch")
             total += len(doc["rows"])
-        self.assertEqual(total, 664)
+        self.assertEqual(total, 672)
 
     def test_deterministic_rebuild_and_drift_detection(self):
         staging = ROOT / "DarkLegion" / "CatalogStaging"

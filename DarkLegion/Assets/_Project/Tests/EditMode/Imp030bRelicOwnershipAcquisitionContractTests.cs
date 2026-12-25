@@ -63,7 +63,7 @@ namespace DarkLegion.Tests.EditMode
             var runB = NewRun("RUN-030B-B", 3002L);
             int catalogCountBefore = _catalog.All.Count;
 
-            Assert.IsTrue(RelicAcquisition.TryGrant(runA, _catalog, RelicIds.NormalBoneCharm, RelicAcquireChannel.RunStart, "START:A", out var r1, out var s1));
+            Assert.IsTrue(RelicAcquisition.TryGrant(runA, _catalog, RelicIds.StarterCrown, RelicAcquireChannel.RunStart, "START:A", out var r1, out var s1));
             Assert.AreEqual(RelicAcquireStatus.Ok, s1);
             Assert.IsNotNull(r1);
             Assert.AreEqual(1, r1.AcquisitionOrder);
@@ -76,18 +76,18 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreNotEqual(r1.InstanceId, r2.InstanceId);
 
             // 보유 상태 및 순서 보존
-            Assert.IsTrue(runA.HasRelic(RelicIds.NormalBoneCharm));
+            Assert.IsTrue(runA.HasRelic(RelicIds.StarterCrown));
             Assert.IsTrue(runA.HasRelic(RelicIds.BossGraveKey));
-            CollectionAssert.AreEqual(new[] { RelicIds.NormalBoneCharm, RelicIds.BossGraveKey }, runA.Relics);
-            CollectionAssert.AreEqual(new[] { RelicIds.NormalBoneCharm, RelicIds.BossGraveKey }, runA.OwnedRelicRecords.Select(x => x.RelicId).ToArray());
+            CollectionAssert.AreEqual(new[] { RelicIds.StarterCrown, RelicIds.BossGraveKey }, runA.Relics);
+            CollectionAssert.AreEqual(new[] { RelicIds.StarterCrown, RelicIds.BossGraveKey }, runA.OwnedRelicRecords.Select(x => x.RelicId).ToArray());
 
             // 서로 다른 Run 완전 격리 & 원본 카탈로그 불변
-            Assert.IsFalse(runB.HasRelic(RelicIds.NormalBoneCharm), "다른 Run에 소유권이 누출되면 안 된다");
+            Assert.IsFalse(runB.HasRelic(RelicIds.StarterCrown), "다른 Run에 소유권이 누출되면 안 된다");
             Assert.IsFalse(runB.HasRelic(RelicIds.BossGraveKey));
             Assert.AreEqual(0, runB.Relics.Count);
             Assert.AreEqual(0, runB.OwnedRelicRecords.Count);
             Assert.AreEqual(catalogCountBefore, _catalog.All.Count, "원본 유물 카탈로그 불변");
-            Assert.AreEqual(12, catalogCountBefore, "공식 유물 12종(일반 8 + 보스 4)");
+            Assert.AreEqual(16, catalogCountBefore, "공식 유물 16종(시작 4 + 일반 8 + 보스 4)");
         }
 
         // =========================================================================
@@ -458,9 +458,9 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void Check01_Official12HaveNoUnlockRequirement_AndUnlockedRelicsAtStartSnapshotIsImmutable()
         {
-            // 공식 유물 12종은 별도 해금 조건이 없는 기본 허용 정의 (RD-13 §§1·6, RD-17 §§1·3, RD-18 부록 §5)
-            Assert.AreEqual(12, _catalog.All.Count);
-            Assert.IsTrue(_catalog.All.All(d => string.IsNullOrEmpty(d.RequiredUnlockId)), "공식 12종은 RequiredUnlockId가 없다");
+            // 공식 유물 16종(시작 4 + 일반 8 + 보스 4)은 별도 해금 조건이 없는 기본 허용 정의 (RD-13 §§1·6, RD-17 §§1·3·3.5, RD-18 부록 §5)
+            Assert.AreEqual(16, _catalog.All.Count);
+            Assert.IsTrue(_catalog.All.All(d => string.IsNullOrEmpty(d.RequiredUnlockId)), "공식 16종은 RequiredUnlockId가 없다");
 
             var meta = MetaSaveDTO.New();
             var profile = RunStartProfile.FromMeta(meta);

@@ -62,7 +62,7 @@ EXPECTED_EFFECTS = {
     "TK03": dict(kind="ApplyStatus", amount=1, triggerEvent="AfterDirectAttack", targetScope="DirectAttackTarget",
                  sourceFilter="SurvivingTargetOnly", statusId=POISON, limitScope="Round", limitCount=1,
                  successRule="ActualPoisonGainAtLeastOne"),
-    "TP01.A": dict(kind="ApplyStatus", amount=2, triggerEvent="OnSummon", targetScope="AllEnemyMonsters", statusId=POISON),
+    "TP01.A": dict(kind="ApplyStatus", amount=1, triggerEvent="OnSummon", targetScope="AllEnemyMonsters", statusId=POISON),  # IMP-109: 2 -> 1
     "TP01.B": dict(kind="ApplyStatus", amount=1, triggerEvent="OtherAllySacrificed", targetScope="AllEnemyMonsters",
                    statusId=POISON, limitScope="Round", limitCount=1, successRule="ActualPoisonGainAtLeastOne"),
     "TP02.A": dict(kind="CreateToken", amount=2, triggerEvent="OnSummon", targetScope="EmptyAllySlots",

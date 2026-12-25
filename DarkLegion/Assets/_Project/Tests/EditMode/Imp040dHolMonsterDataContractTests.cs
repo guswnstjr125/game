@@ -35,8 +35,8 @@ namespace DarkLegion.Tests.EditMode
         private static readonly (string code, string name, int hp, int atk, int def, int cardCost, bool taunt, string[] traits)[] OfficialMonsters =
         {
             ("SM01", "견습 기사", 6, 2, 0, 1, false, Array.Empty<string>()),
-            ("NM01", "이단 심판관", 6, 4, 0, 1, false, Array.Empty<string>()), // RD-21 PACKAGE-02: HP 5 -> 6
-            ("NM02", "철퇴병", 7, 3, 0, 1, false, Array.Empty<string>()),
+            ("NM01", "이단 심판관", 6, 3, 0, 1, false, Array.Empty<string>()), // IMP-109 (UD-01 A, D-112): ATK 4 -> 3
+            ("NM02", "철퇴병", 7, 2, 0, 1, false, Array.Empty<string>()), // IMP-109 (UD-01 A, D-112): ATK 3 -> 2
             ("NM03", "고위 심판관", 7, 6, 0, 2, false, Array.Empty<string>()),
             ("NM04", "빛의 창병", 9, 5, 0, 2, false, Array.Empty<string>()),
             ("NM05", "방패병", 9, 2, 2, 2, true, Array.Empty<string>()),
@@ -48,11 +48,11 @@ namespace DarkLegion.Tests.EditMode
             ("NM11", "축복받은 성기사", 7, 5, 0, 2, false, new[] { "EFF.MON.HOL.NM11" }),
             ("NM12", "성소 종지기", 6, 2, 0, 1, false, new[] { "EFF.MON.HOL.NM12" }),
             ("NM13", "전장의 부제", 8, 4, 0, 2, false, new[] { "EFF.MON.HOL.NM13" }),
-            ("NM14", "순례의 수문장", 10, 2, 1, 2, true, new[] { "EFF.MON.HOL.NM14" }),
+            ("NM14", "순례의 수문장", 9, 2, 1, 2, true, new[] { "EFF.MON.HOL.NM14" }), // IMP-109 (UD-01 A, D-112): HP 10 -> 9
             ("NM15", "서임 기사", 8, 4, 0, 2, false, new[] { "EFF.MON.HOL.NM15" }),
             ("TP01", "발키리", 12, 8, 1, 3, false, new[] { "EFF.MON.HOL.TP01.A", "EFF.MON.HOL.TP01.B" }),
             ("TP02", "대천사", 14, 5, 2, 3, false, new[] { "EFF.MON.HOL.TP02.A", "EFF.MON.HOL.TP02.B" }),
-            ("TP03", "성역 기사", 15, 6, 1, 3, true, new[] { "EFF.MON.HOL.TP03.A", "EFF.MON.HOL.TP03.B" }),
+            ("TP03", "성역 기사", 15, 4, 0, 3, true, new[] { "EFF.MON.HOL.TP03.A", "EFF.MON.HOL.TP03.B" }), // IMP-109 (UD-01 A, D-112): ATK 6->4, DEF 1->0
         };
 
         private static readonly string[] ExpectedRk04Eligible =
@@ -422,7 +422,7 @@ namespace DarkLegion.Tests.EditMode
             // TP03.A: 결합 트리거 OnSummonOrSelfRevived
             var tp03a = effects["EFF.MON.HOL.TP03.A"];
             Assert.AreEqual("Shield", tp03a["kind"]);
-            Assert.AreEqual(5, Convert.ToInt32(tp03a["amount"], CultureInfo.InvariantCulture));
+            Assert.AreEqual(3, Convert.ToInt32(tp03a["amount"], CultureInfo.InvariantCulture)); // IMP-109 (UD-01 A, D-112): Shield 5 -> 3
             Assert.AreEqual("OnSummonOrSelfRevived", tp03a["triggerEvent"]);
             Assert.AreEqual("Self", tp03a["targetScope"]);
             Assert.AreEqual("ShieldAbsorbAndExpire", tp03a["sourceFilter"]);
@@ -457,7 +457,7 @@ namespace DarkLegion.Tests.EditMode
 
             var all = AllSheets();
             Assert.AreEqual(17, all.Count); // IMP-039E: cards-common.xlsx, IMP-040E: monsters-common.xlsx, IMP-041A: enemies.xlsx, IMP-041B: bosses.xlsx, IMP-041C: encounters.xlsx, IMP-043B: run-events.xlsx 추가
-            Assert.AreEqual(467 + 50 + 11 + 26 + 12 + 25 + 53 + 20, all.Values.Sum(wb => wb.Values.Sum(rows => rows.Count))); // IMP-040E: 11, IMP-041A: 26, IMP-041B: 12, IMP-041C: 25, IMP-043B: 53
+            Assert.AreEqual(467 + 50 + 11 + 26 + 12 + 25 + 53 + 20 + 8, all.Values.Sum(wb => wb.Values.Sum(rows => rows.Count))); // IMP-109: +8 -> 672
             var full = ValidateAll();
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
             // IMP-039E: CUR_001 해소, 공통 몬스터 7건 보류 (783 + 1 + 44 + 8 = 836)
@@ -465,7 +465,7 @@ namespace DarkLegion.Tests.EditMode
             CollectionAssert.IsEmpty(full.PendingExternalReferences);
             // IMP-041A: 847 + 적 내부 11 + 적 외부 해소 8 = 866, IMP-041B: 866 + 보스 내부 9 + 보스 외부 해소 8 = 883
             // IMP-041C: 883 + 인카운터 원소 66(활성 42 + 대기 19 + 보스 본체 5) = 949
-            Assert.AreEqual(783 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49 + 6 + 30, full.ResolvedInternalReferenceCount); // IMP-043B: run-events 참조 49 → 998, FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3 + effectId 3 → 1004
+            Assert.AreEqual(783 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49 + 6 + 30 + 11, full.ResolvedInternalReferenceCount); // IMP-043B: run-events 참조 49 → 998, FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3 + effectId 3 → 1004
         }
 
         // ---------- 3. 거부 사례 (FIX-01~07, Python REJECTIONS와 동일) ----------

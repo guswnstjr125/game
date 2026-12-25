@@ -26,27 +26,24 @@ namespace DarkLegion.Tests.EditMode
         [TearDown]
         public void TearDown() => Directory.Delete(_dir, true);
 
-        static readonly Lazy<long> SealSeed = new Lazy<long>(() => SeedWith(RelicIds.NormalShopSeal, true));
-        static readonly Lazy<long> PlainSeed = new Lazy<long>(() => SeedWith(RelicIds.NormalShopSeal, false));
+        static readonly Lazy<long> PlainSeed = new Lazy<long>(() => 1L);
 
-        /// <summary>시작 유물이 조건에 맞는 첫 시드.</summary>
-        static long SeedWith(string relic, bool owned)
-        {
-            Runs.EnsureCatalog();
-            for (long seed = 1; seed < 200; seed++)
-                if ((Runs._official.TryStartOfficialRun("R", seed, "NEC", RunStartProfile.FromMeta(MetaSaveDTO.New())).Run.Relics.Single() == relic) == owned) return seed;
-            throw new InvalidOperationException(relic);
-        }
-
-        RunScreenSession Shop(long seed, int floor)
+        RunScreenSession ShopWithRelic(long seed, int floor, string extraNormalRelic)
         {
             var s = Runs.Open(_dir, seed: seed);
             Assert.IsTrue(s.StartNew("NEC"));
+            if (!string.IsNullOrEmpty(extraNormalRelic))
+            {
+                var run = RunOf(s);
+                Assert.IsTrue(RelicAcquisition.TryGrant(run, Runs._official.Relics, extraNormalRelic, RelicAcquireChannel.EliteReward, "TEST:" + extraNormalRelic, out _, out var st, floorOverride: 1), st.ToString());
+            }
             Runs.PlayTo(s, r => r.Floor == floor && r.NodeKind == NodeKind.Shop);
             Assert.IsTrue(s.EnterNode());
             Assert.AreEqual(RunScreen.Shop, s.Screen);
             return s;
         }
+
+        RunScreenSession Shop(long seed, int floor) => ShopWithRelic(seed, floor, null);
 
         static RunState RunOf(RunScreenSession s) =>
             ((OfficialRunCheckpointSession)typeof(RunScreenSession).GetField("_run", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(s)).Run;
@@ -140,7 +137,7 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void ShopSeal_RefreshesUnsoldSlotsOnce_AndKeepsSoldOnesSold()
         {
-            var s = Shop(SealSeed.Value, 2);
+            var s = ShopWithRelic(PlainSeed.Value, 2, RelicIds.NormalShopSeal);
             var before = Runs.View(s).ShopSlots;
             Assert.IsTrue(before.HasSeal && before.CanRefresh);
             Assert.IsTrue(s.BuyShopOffer(before.Slots[1].OfferId));
@@ -239,17 +236,18 @@ namespace DarkLegion.Tests.EditMode
                 [RelicIds.NormalIronShard] = RelicLimitScope.Round,
                 [RelicIds.NormalShopSeal] = RelicLimitScope.ShopVisit
             };
-            var s = Runs.Open(_dir, seed: SeedWith(RelicIds.NormalBoneCharm, true));
+            var s = Runs.Open(_dir, seed: PlainSeed.Value);
             Assert.IsTrue(s.StartNew("NEC"));
             var run = RunOf(s);
+            Assert.IsTrue(RelicAcquisition.TryGrant(run, Runs._official.Relics, RelicIds.NormalBoneCharm, RelicAcquireChannel.EliteReward, "TEST:N01", out _, out var st, floorOverride: 1), st.ToString());
             foreach (string id in OfficialRelicEffects.OfficialIds)
                 Assert.AreEqual(expected.TryGetValue(id, out var scope) ? scope : RelicLimitScope.Battle, RelicUseView.Of(run, null, id).Scope, id);
             Assert.AreEqual(RelicLimitScope.None, RelicUseView.Of(run, null, "REL_BLOOD_CHALICE").Scope);
 
-            var bone = Runs.View(s).Run.RelicUses.Single();
+            var bone = Runs.View(s).Run.RelicUses.Single(r => r.RelicId == RelicIds.NormalBoneCharm);
             Assert.AreEqual((RelicIds.NormalBoneCharm, false), (bone.RelicId, bone.Used), "맵에서는 아직 쓰지 않았다");
             Assert.IsTrue(s.EnterNode());
-            Assert.IsTrue(Runs.View(s).Run.RelicUses.Single().Used, "전투 시작 Shield로 한도를 썼다");
+            Assert.IsTrue(Runs.View(s).Run.RelicUses.Single(r => r.RelicId == RelicIds.NormalBoneCharm).Used, "전투 시작 Shield로 한도를 썼다");
         }
     }
 }

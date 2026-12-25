@@ -44,6 +44,10 @@ namespace DarkLegion.Tests.EditMode
                 ["EVO.BEA.00"] = StaticContentKind.EvolutionPath,
                 ["EFF.NEC.BLOOD_MARK"] = StaticContentKind.Effect,
                 ["POOL.START.NEC"] = StaticContentKind.Pool,
+                ["RD17-S01"] = StaticContentKind.Relic,
+                ["RD17-S02"] = StaticContentKind.Relic,
+                ["RD17-S03"] = StaticContentKind.Relic,
+                ["RD17-S04"] = StaticContentKind.Relic,
             };
         }
 
@@ -531,7 +535,12 @@ namespace DarkLegion.Tests.EditMode
             var result = CatalogStagingValidator.Validate(new[] { LoadDocument() }, Registry());
             Assert.IsTrue(result.IsValid, string.Join(" | ", result.Errors.Select(e => e.ToString())));
             Assert.IsFalse(result.IsFullOfficialCatalogValidated);
-            Assert.AreEqual(9, result.PendingExternalReferences.Count);
+            // IMP-109 (PD-REV-01 A, D-113·D-114): ClassDef.startRelicId 4건(RD17-S01~S04 -> relics.xlsx)이 추가되어 9 -> 13건.
+            Assert.AreEqual(13, result.PendingExternalReferences.Count);
+            var startRelics = result.PendingExternalReferences.Where(p => p.Field == "startRelicId")
+                .OrderBy(p => p.TargetId, StringComparer.Ordinal).ToArray();
+            CollectionAssert.AreEqual(new[] { "RD17-S01", "RD17-S02", "RD17-S03", "RD17-S04" }, startRelics.Select(p => p.TargetId).ToArray());
+            Assert.IsTrue(startRelics.All(p => p.OwnerDomain == "relics.xlsx" && p.ExpectedKind == StaticContentKind.Relic));
             var pending = result.PendingExternalReferences.Where(p => p.Field == "monsterId")
                 .OrderBy(p => p.SourceId, StringComparer.Ordinal).ToArray();
             Assert.AreEqual(4, pending.Length);

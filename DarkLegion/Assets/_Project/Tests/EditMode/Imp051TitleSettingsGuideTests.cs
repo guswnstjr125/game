@@ -51,7 +51,9 @@ namespace DarkLegion.Tests.EditMode
         [TestCase("NEC")] [TestCase("ELE")] [TestCase("BEA")] [TestCase("HOL")]
         public void NewRun_StartsWithOneRandomNormalRelic(string classId)
         {
+            // IMP-109 (UD-02 A, D-113·D-114): 무작위 일반 유물 시작 지급 폐지 → 클래스 전용 시작 유물 1종 고정 지급.
             var official = OfficialProductCatalog.LoadRequired(CatalogDirectory());
+            string expectedStarter = official.ClassConfig(classId).StartRelicId;
             var meta = MetaSaveDTO.New();
             meta.UnlockedClasses.AddRange(new[] { "ELE", "BEA", "HOL" });
             var profile = RunStartProfile.FromMeta(meta);
@@ -62,13 +64,14 @@ namespace DarkLegion.Tests.EditMode
                 var record = run.OwnedRelicRecords.Single();
                 Assert.AreEqual(RelicAcquireChannel.RunStart, record.Source);
                 Assert.IsTrue(official.Relics.TryGet(record.RelicId, out var def));
-                Assert.AreEqual(RelicCategory.Normal, def.Category);
-                CollectionAssert.AreEqual(new[] { record.RelicId }, run.Relics);
+                Assert.AreEqual(RelicCategory.Starter, def.Category);
+                Assert.AreEqual(expectedStarter, record.RelicId);
+                CollectionAssert.AreEqual(new[] { expectedStarter }, run.Relics);
                 seen.Add(record.RelicId);
                 var again = official.TryStartOfficialRun("R" + seed, seed, classId, profile).Run;
                 Assert.AreEqual(record.RelicId, again.Relics.Single(), "같은 시드는 같은 유물");
             }
-            Assert.AreEqual(8, seen.Count, "일반 유물 8종이 모두 후보다");
+            Assert.AreEqual(1, seen.Count, "모든 시드에서 클래스 고정 시작 유물 1종");
         }
 
         // ===== 설정 =====

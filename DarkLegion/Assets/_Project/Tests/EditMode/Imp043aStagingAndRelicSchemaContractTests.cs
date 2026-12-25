@@ -50,6 +50,10 @@ namespace DarkLegion.Tests.EditMode
                 ["RD17-B02"] = StaticContentKind.Relic,
                 ["RD17-B03"] = StaticContentKind.Relic,
                 ["RD17-B04"] = StaticContentKind.Relic,
+                ["RD17-S01"] = StaticContentKind.Relic,
+                ["RD17-S02"] = StaticContentKind.Relic,
+                ["RD17-S03"] = StaticContentKind.Relic,
+                ["RD17-S04"] = StaticContentKind.Relic,
                 ["EFF.RELIC.N01"] = StaticContentKind.Effect,
                 ["EFF.RELIC.N02"] = StaticContentKind.Effect,
                 ["EFF.RELIC.N03"] = StaticContentKind.Effect,
@@ -62,6 +66,10 @@ namespace DarkLegion.Tests.EditMode
                 ["EFF.RELIC.B02"] = StaticContentKind.Effect,
                 ["EFF.RELIC.B03"] = StaticContentKind.Effect,
                 ["EFF.RELIC.B04"] = StaticContentKind.Effect,
+                ["EFF.RELIC.S01"] = StaticContentKind.Effect,
+                ["EFF.RELIC.S02"] = StaticContentKind.Effect,
+                ["EFF.RELIC.S03"] = StaticContentKind.Effect,
+                ["EFF.RELIC.S04"] = StaticContentKind.Effect,
             };
 
         private static (List<DataRow> relics, List<DataRow> effects, List<DataRow> pools) BuildOfficial12RelicFixtureRows()
@@ -80,6 +88,10 @@ namespace DarkLegion.Tests.EditMode
                 Row(("id", "EFF.RELIC.B02"), ("displayName", "해독 이끼 효과"), ("kind", "RemoveStatus"), ("applicationMode", "Grant"), ("amount", 1.0), ("statusId", "STATUS_POISON"), ("triggerEvent", "BeforeAllyPoisonTick"), ("targetScope", "HighestPoisonAllyTieByOrder"), ("sourceFilter", "AllyPoisonStackGtZero")),
                 Row(("id", "EFF.RELIC.B03"), ("displayName", "봉인 주머니 효과"), ("kind", "Exhaust"), ("applicationMode", "Grant"), ("amount", 1.0), ("curseCardId", "CUR_001"), ("triggerEvent", "BattleCreatedCurseEnterDiscard"), ("targetScope", "CreatedCurseCard"), ("sourceFilter", "BattleCreatedCur001Only")),
                 Row(("id", "EFF.RELIC.B04"), ("displayName", "왕관 파편 효과"), ("kind", "Shield"), ("applicationMode", "Grant"), ("amount", 4.0), ("triggerEvent", "BeforeEnemyAreaDamage"), ("targetScope", "Player"), ("sourceFilter", "EnemyAreaDamageAlivePlayer")),
+                Row(("id", "EFF.RELIC.S01"), ("displayName", "망자의 왕관 효과"), ("kind", "CardCostReduction"), ("applicationMode", "Grant"), ("amount", 1.0), ("triggerEvent", "AllyDeathOrSacrifice"), ("targetScope", "NextPaidMonsterSummon"), ("sourceFilter", "AllyMonsterIncludingToken")),
+                Row(("id", "EFF.RELIC.S02"), ("displayName", "원소의 핵 효과"), ("kind", "CrystalGain"), ("applicationMode", "Grant"), ("amount", 1.0), ("triggerEvent", "ElementTransformOrFusionSucceeded"), ("targetScope", "PlayerNextTurnCrystal"), ("sourceFilter", "TransformOrFusionNotBurn")),
+                Row(("id", "EFF.RELIC.S03"), ("displayName", "사냥꾼의 증표 효과"), ("kind", "Draw"), ("applicationMode", "Grant"), ("amount", 1.0), ("triggerEvent", "EnemyActualHpDamageAfterHit"), ("targetScope", "PlayerHandDrawnCard"), ("sourceFilter", "DirectAttackOrDirectDamageTrapOnly"), ("drawnCardCostReduction", 1.0), ("hpThresholdNumerator", 1.0), ("hpThresholdDenominator", 3.0)),
+                Row(("id", "EFF.RELIC.S04"), ("displayName", "구원의 성서 효과"), ("kind", "Heal"), ("applicationMode", "Grant"), ("amount", 4.0), ("triggerEvent", "AfterAllAllyHealOrReviveResolved"), ("targetScope", "MostDamagedHealableAllyTieByOrder"), ("sourceFilter", "AllyHealOrReviveNotSelfRelic"), ("overflow", "Shield")),
             };
 
             var relics = new List<DataRow>
@@ -96,6 +108,10 @@ namespace DarkLegion.Tests.EditMode
                 Row(("id", "RD17-B02"), ("displayName", "해독 이끼"), ("kind", "Boss"), ("poolId", "POOL.RELIC.BOSS"), ("effectId", "EFF.RELIC.B02"), ("limitScope", "Combat"), ("limitCount", 1.0), ("successRule", "ActualPoisonReducedByOne"), ("eligibleFloors", IntArr(1))),
                 Row(("id", "RD17-B03"), ("displayName", "봉인 주머니"), ("kind", "Boss"), ("poolId", "POOL.RELIC.BOSS"), ("effectId", "EFF.RELIC.B03"), ("limitScope", "Combat"), ("limitCount", 1.0), ("successRule", "CurseCardExhausted"), ("eligibleFloors", IntArr(1, 2))),
                 Row(("id", "RD17-B04"), ("displayName", "왕관 파편"), ("kind", "Boss"), ("poolId", "POOL.RELIC.BOSS"), ("effectId", "EFF.RELIC.B04"), ("limitScope", "Combat"), ("limitCount", 1.0), ("successRule", "ActualShieldGainAtLeastOne"), ("eligibleFloors", IntArr(1, 2, 3, 4))),
+                Row(("id", "RD17-S01"), ("displayName", "망자의 왕관"), ("kind", "Starter"), ("effectId", "EFF.RELIC.S01"), ("limitScope", "Combat"), ("limitCount", 1.0), ("successRule", "DiscountAppliedToSummonSuccess")),
+                Row(("id", "RD17-S02"), ("displayName", "원소의 핵"), ("kind", "Starter"), ("effectId", "EFF.RELIC.S02"), ("limitScope", "Combat"), ("limitCount", 1.0), ("successRule", "NextTurnCrystalReserved")),
+                Row(("id", "RD17-S03"), ("displayName", "사냥꾼의 증표"), ("kind", "Starter"), ("effectId", "EFF.RELIC.S03"), ("limitScope", "Combat"), ("limitCount", 1.0), ("successRule", "CardEnteredHand")),
+                Row(("id", "RD17-S04"), ("displayName", "구원의 성서"), ("kind", "Starter"), ("effectId", "EFF.RELIC.S04"), ("limitScope", "Combat"), ("limitCount", 1.0), ("successRule", "ActualHealOrShieldAtLeastOne")),
             };
 
             var pools = new List<DataRow>
@@ -200,23 +216,33 @@ namespace DarkLegion.Tests.EditMode
             var reg = BuildOfficialRegistryFixture();
             var (relics, effects, pools) = BuildOfficial12RelicFixtureRows();
 
-            // 1) 공식 12종 유물 ID 및 EffectDef ID 12종 정확성 + 기존 Core(RelicAcquisition·OfficialRelicEffects) 일치
-            CollectionAssert.AreEqual(OfficialRelicEffects.OfficialIds.ToArray(), relics.Select(r => r.Str("id")).ToArray());
-            CollectionAssert.AreEqual(CatalogStagingValidator.OfficialRelicEffectIds.ToArray(), effects.Select(e => e.Str("id")).ToArray());
+            // 1) 공식 16종 유물 ID 및 EffectDef ID 16종 정확성 + 기존 Core(RelicAcquisition·OfficialRelicEffects) 일치
+            CollectionAssert.AreEquivalent(OfficialRelicEffects.OfficialIds.ToArray(), relics.Select(r => r.Str("id")).ToArray());
+            CollectionAssert.AreEquivalent(CatalogStagingValidator.OfficialRelicEffectIds.ToArray(), effects.Select(e => e.Str("id")).ToArray());
 
             var officialCoreCatalog = RelicCatalog.CreateOfficial();
             foreach (var r in relics)
             {
                 string id = r.Str("id");
                 Assert.IsTrue(officialCoreCatalog.TryGet(id, out var coreDef), $"Core RelicCatalog에 {id} 존재");
-                Assert.AreEqual(coreDef.Category == RelicCategory.Boss ? "Boss" : "Normal", r.Str("kind"));
-                Assert.AreEqual(coreDef.PoolId, r.Str("poolId"));
-
-                Assert.IsTrue(r.TryGetRaw("eligibleFloors", out object rawFloors));
-                var floors = ((IReadOnlyList<object>)rawFloors).Select(v => (int)(double)v).OrderBy(x => x).ToArray();
-                for (int f = 1; f <= 5; f++)
+                string expectedKind = coreDef.Category == RelicCategory.Boss ? "Boss"
+                    : coreDef.Category == RelicCategory.Starter ? "Starter" : "Normal";
+                Assert.AreEqual(expectedKind, r.Str("kind"));
+                if (coreDef.Category == RelicCategory.Starter)
                 {
-                    Assert.AreEqual(coreDef.IsEligibleOnFloor(f), floors.Contains(f), $"{id} F{f} 층 자격 Core 일치");
+                    Assert.IsNull(coreDef.PoolId, $"{id} Starter는 poolId 없음");
+                    Assert.IsFalse(r.TryGetRaw("poolId", out _), $"{id} Starter 행에 poolId 없음");
+                    Assert.IsFalse(r.TryGetRaw("eligibleFloors", out _), $"{id} Starter 행에 eligibleFloors 없음");
+                }
+                else
+                {
+                    Assert.AreEqual(coreDef.PoolId, r.Str("poolId"));
+                    Assert.IsTrue(r.TryGetRaw("eligibleFloors", out object rawFloors));
+                    var floors = ((IReadOnlyList<object>)rawFloors).Select(v => (int)(double)v).OrderBy(x => x).ToArray();
+                    for (int f = 1; f <= 5; f++)
+                    {
+                        Assert.AreEqual(coreDef.IsEligibleOnFloor(f), floors.Contains(f), $"{id} F{f} 층 자격 Core 일치");
+                    }
                 }
             }
 
@@ -287,6 +313,8 @@ namespace DarkLegion.Tests.EditMode
             fullTables[SchemaTableNames.StatusDef][poison >= 0 ? poison : 1] = Row(("id", "STATUS_POISON"), ("displayName", "Poison"), ("kind", "Poison"), ("maxStacks", 20.0));
             var (relics, effects, pools) = BuildOfficial12RelicFixtureRows();
             fullTables[SchemaTableNames.RelicDef] = relics;
+            var effectIds = new HashSet<string>(effects.Select(e => e.Str("id")), StringComparer.Ordinal);
+            fullTables[SchemaTableNames.EffectDef].RemoveAll(r => effectIds.Contains(r.Str("id")));
             fullTables[SchemaTableNames.EffectDef].AddRange(effects);
             fullTables[SchemaTableNames.PoolDef].RemoveAll(r => r.Str("id") == "POOL.RELIC.NORMAL" || r.Str("id") == "POOL.RELIC.BOSS");
             fullTables[SchemaTableNames.PoolDef].AddRange(pools);

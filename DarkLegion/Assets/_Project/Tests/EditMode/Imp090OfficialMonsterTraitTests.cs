@@ -362,7 +362,7 @@ namespace DarkLegion.Tests.EditMode
             Summon("RD15_M_ELE_TP01");
             Assert.AreEqual((3, 3, 0), (Burn(e1), Burn(e2), Burn(boss)), "ELE.TP01.A 적 몬스터 전체 Burn 3, 보스 본체 제외");
             Summon("RD15_M_NEC_TP01");
-            Assert.AreEqual((2, 2, 0), (Poison(e1), Poison(e2), Poison(boss)), "NEC.TP01.A 적 몬스터 전체 Poison 2");
+            Assert.AreEqual((1, 1, 0), (Poison(e1), Poison(e2), Poison(boss)), "NEC.TP01.A 적 몬스터 전체 Poison 1 (IMP-109 UD-01 A)");
             var traits = _ctx.Cards.Get("RD15_M_ELE_TP01").OfficialMonsterTraits.Traits;
             CollectionAssert.AreEqual(new[] { "EFF.MON.ELE.TP01.A", "EFF.MON.ELE.TP01.B" }, traits.Select(t => t.EffectId), "같은 정의 배열 순서");
         }

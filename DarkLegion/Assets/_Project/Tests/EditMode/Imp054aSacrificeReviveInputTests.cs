@@ -188,7 +188,7 @@ namespace DarkLegion.Tests.EditMode
             source.Upgraded = upgraded;
             ally.MaxHP.AdditiveModifier += 5;
             ally.Attack.AdditiveModifier += 3;
-            ally.Statuses.Apply(StatusType.Shield, 4, s.Context);
+            ally.Statuses.Apply(StatusType.Shield, 7, s.Context);
             Kill(s, ally);
             var flow = Begin(s, "RD15_C_" + id);
             Assert.AreEqual(CardInputStep.Revive, flow.Step);
@@ -205,9 +205,10 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreNotEqual(ally.EntityId, back.EntityId, "새 개체다");
             Assert.AreEqual((preview.Hp, preview.Hp, preview.Attack, preview.Defense),
                 (back.CurrentHP, back.MaxHP.FinalValue, back.Attack.FinalValue, back.Defense.FinalValue));
-            // RK03은 되살린 뒤 보호막 6을 준다. 성직자 유물이 여기에 더할 수 있다.
-            if (id == "HOL_RK01") Assert.AreEqual(0, back.Shield, "이전 보호막은 남지 않는다");
-            else Assert.That(back.Shield, Is.InRange(6, 9), "이전 보호막 4는 더해지지 않는다");
+            // IMP-109 (UD-02 A): HOL 고정 시작 유물 구원의 성서(RD17-S04)는 부활 완료 후 적격 전원 만피 시 보호막 +4를 부여한다.
+            // 이전 생애의 보호막 7은 상속되지 않는다 (RK01: 0+4=4, RK03: 6+4=10).
+            if (id == "HOL_RK01") Assert.AreEqual(4, back.Shield, "이전 보호막 7은 남지 않고 성서 보호막 4만 적용된다");
+            else Assert.AreEqual(10, back.Shield, "이전 보호막 7은 더해지지 않고 RK03 보호막 6 + 성서 보호막 4 = 10");
             string after = Print(s);
             Assert.IsFalse(s.TryPlay(flow));
             Assert.AreEqual(after, Print(s));
@@ -260,7 +261,9 @@ namespace DarkLegion.Tests.EditMode
             s.Context.EventSink = sink;
             Assert.IsTrue(flow.Pick(ally.UnitId));
             Assert.IsTrue(s.TryPlay(flow));
-            Assert.AreEqual(before + preview.Value.actual, ally.CurrentHP);
+            // IMP-109 (UD-02 A): HOL 시작 유물 구원의 성서(RD17-S04)는 카드 회복 완료 후 결손 최대 아군을 4 더 회복한다.
+            int expectedAfterScripture = Math.Min(ally.MaxHP.FinalValue, before + preview.Value.actual + 4);
+            Assert.AreEqual(expectedAfterScripture, ally.CurrentHP);
             var healed = sink.SnapshotBatches().SelectMany(b => b.Events).First(e => e.Kind == BattleEventKind.Healed);
             StringAssert.Contains("Actual=" + preview.Value.actual + ";Overflow=" + preview.Value.overflow, healed.DetailCode);
         }
