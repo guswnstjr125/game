@@ -30,6 +30,15 @@ namespace DarkLegion.Tests.PlayMode
         bool _idle;
         bool _autoUsed;
         int _battles;
+        int _usedTopObservations;
+        string _starter;
+
+        void CheckStarter(IReadOnlyList<RelicUseView> relics)
+        {
+            Assert.AreEqual(1, relics.Count(r => r.IsStarter), Where());
+            Assert.AreEqual(_starter, relics[0].RelicId, Where());
+            Assert.AreEqual(RelicLimitScope.Battle, relics[0].Scope, Where());
+        }
 
         // ===== 화면 입력 =====
 
@@ -103,6 +112,15 @@ namespace DarkLegion.Tests.PlayMode
             while (Session.Battle == battle && battle.Context.Outcome == BattleOutcome.None)
             {
                 var snap = battle.Capture();
+                CheckStarter(snap.Relics);
+                foreach (var card in snap.Hand.Where(c => c.TopDirectUsed))
+                    Assert.IsFalse(card.Playable, Where());
+                foreach (var card in snap.DiscardPileEntries.Where(c => c.TopDirectUsed))
+                {
+                    Assert.AreEqual(card.Revivable ? "ui.card.top_used_revivable" : "ui.card.top_used_non_revivable",
+                        card.TopStatusTextKey, Where());
+                    _usedTopObservations++;
+                }
                 if (snap.Turn != round)
                 {
                     round = snap.Turn;
@@ -203,6 +221,7 @@ namespace DarkLegion.Tests.PlayMode
             switch (View.Screen)
             {
                 case RunScreen.Map:
+                    CheckStarter(View.Run.RelicUses);
                     float until = Time.realtimeSinceStartup + 8f;
                     while (Find("FloorMove") != null && Time.realtimeSinceStartup < until) yield return null;
                     _nodes.Add(View.Run.Floor + "-" + View.Run.Node + " " + View.Run.NodeKind);
@@ -270,10 +289,18 @@ namespace DarkLegion.Tests.PlayMode
             _nodes.Clear();
             _inputs.Clear();
             _battles = 0;
+            _usedTopObservations = 0;
+            _starter = classId switch
+            {
+                "NEC" => "RD17-S01", "ELE" => "RD17-S02", "BEA" => "RD17-S03", "HOL" => "RD17-S04",
+                _ => throw new ArgumentOutOfRangeException(nameof(classId))
+            };
             FixSeed(390);
             yield return Click("NewRun");
             yield return Click("Class_" + classId);
             yield return Click("StartRun");
+            CollectionAssert.AreEqual(new[] { _starter }, View.Run.Relics);
+            CheckStarter(View.Run.RelicUses);
             Assert.AreEqual((RunScreen.Map, 1, 1), (View.Screen, View.Run.Floor, View.Run.Node));
         }
 
@@ -292,6 +319,7 @@ namespace DarkLegion.Tests.PlayMode
                 yield return Click("ContinueRun");
                 Assert.AreEqual(before, (View.Run.Floor, View.Run.Node, View.Run.Hp, View.Run.Gold, View.Run.Deck.Count));
             }
+            Debug.Log("[IMP-109] " + _starter + " 사용 완료 TOP 관찰 횟수 " + _usedTopObservations);
             Debug.Log("[W08] " + (View.Receipt == null ? "" : View.Receipt.Snapshot.ClassId + " " + View.Receipt.Snapshot.Outcome + " ") + View.Screen + " 노드 " + _nodes.Count + " 전투 " + _battles + " 폐기 규칙 확인 " + _ruleChecks + " 입력 " + string.Join(", ", _inputs.Select(p => p.Key + " " + p.Value)) + "\n[W08] " + string.Join(" / ", _nodes));
             Assert.AreEqual(RunScreen.Result, View.Screen, Where());
             CheckTexts();
