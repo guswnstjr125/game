@@ -38,8 +38,10 @@ namespace DarkLegion.UI
             _topText = snap.Floor + "층 · 노드 " + snap.Node
                 + "    턴 " + snap.Turn
                 + "    덱 " + snap.DrawCount + "  버림 " + snap.DiscardCount + "  소멸 " + snap.ExhaustCount;
-            // 융합 충전은 폐기된 표시다. 레거시 전투에만 남는다 (RD-20 §5.2).
-            _resources.text = "크리스탈 " + snap.Crystal + (Official ? "" : (snap.FusionCharge > 0 ? "   융합 충전 " + Pips(snap.FusionCharge) : "") + (snap.FreeFusion ? "   무료 융합" : ""));
+            // 융합 충전은 폐기된 표시다. 레거시 전투에만 남는다 (RD-20 §5.2). 다음 턴 예약 크리스탈은 단일 출처(NextTurnCrystal)로 표시한다 (RD-20 §6.1).
+            string nextCrystal = snap.NextTurnCrystal > 0 ? "  (다음 턴 +" + snap.NextTurnCrystal + ")"
+                : snap.NextTurnCrystal < 0 ? "  (다음 턴 " + snap.NextTurnCrystal + ")" : "";
+            _resources.text = "크리스탈 " + snap.Crystal + nextCrystal + (Official ? "" : (snap.FusionCharge > 0 ? "   융합 충전 " + Pips(snap.FusionCharge) : "") + (snap.FreeFusion ? "   무료 융합" : ""));
             // 선택 대기 안내가 안내 전투 문구보다 먼저다 (GUI-08). 턴 종료가 막힌 이유도 같이 보인다.
             _tutorial.text = snap.Choice != BattleChoiceMode.None
                 ? snap.ChoicePrompt + "\n턴 종료 불가: " + snap.EndTurnBlockedReason
@@ -84,7 +86,9 @@ namespace DarkLegion.UI
             foreach (var use in snap.Relics)
             {
                 string name = NameOf(use.RelicId), limit = RunLabels.RelicLimit(use);
-                chips.Add(("Relic_" + use.RelicId, name + (limit == "" ? "" : use.Used ? " 0/1" : " 1/1"), "유물 · " + name, Display.RelicDescription(use.RelicId) + (limit == "" ? "" : "\n" + limit)));
+                string prefix = use.IsStarter ? "[시작] " : "";
+                string kindTitle = use.IsStarter ? "시작 유물 · " : "유물 · ";
+                chips.Add(("Relic_" + use.RelicId, prefix + name + (limit == "" ? "" : use.Used ? " 0/1" : " 1/1"), kindTitle + name, Display.RelicDescription(use.RelicId) + (limit == "" ? "" : "\n" + limit)));
             }
             foreach (var buff in snap.NodeBuffs)
             {
@@ -598,7 +602,7 @@ namespace DarkLegion.UI
             _top = UiKit.Text(top, "Top", "", 26, -340f, 0f, 1200f, 48f, TextAlignmentOptions.MidlineLeft);
             Pile(top, "기록", 456f, ToggleLog);
             Pile(top, "덱", 560f, () => ShowPile("덱", _session.Capture().DrawPile));
-            Pile(top, "버림", 664f, () => ShowPile("버린 더미", _session.Capture().DiscardPile));
+            Pile(top, "버림", 664f, () => ShowDiscardPile("버린 더미", _session.Capture().DiscardPileEntries));
             Pile(top, "소멸", 768f, () => ShowPile("소멸 더미", _session.Capture().ExhaustPile));
             UiKit.Button(top, "BattlePause", "≡", 890f, 0f, 72f, 50f, () =>
             {

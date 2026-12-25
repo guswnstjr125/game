@@ -685,6 +685,23 @@ namespace DarkLegion.UI
             ShowDetail(title + "\n" + body);
         }
 
+        void ShowDiscardPile(string title, PileCardView[] entries)
+        {
+            if (entries == null || entries.Length == 0)
+            {
+                ShowDetail(title + "\n(없음)");
+                return;
+            }
+            var lines = entries.Select(e =>
+            {
+                string name = NameOf(e.CardId);
+                return string.IsNullOrEmpty(e.TopStatusTextKey)
+                    ? name
+                    : name + " — " + Display.OfficialText(e.TopStatusTextKey);
+            }).ToArray();
+            ShowDetail(title + "\n" + string.Join("\n", lines));
+        }
+
         /// <summary>조회 창. 게임 상태도 선택도 바꾸지 않는다. 일시정지 메뉴나 선택 창이 떠 있으면 그 위의 별도 창을 써서 아래 창을 건드리지 않는다.</summary>
         void ShowDetail(string body)
         {

@@ -296,13 +296,18 @@ namespace DarkLegion.Core
             return true;
         }
 
+        public const string TopAlreadyUsedKey = "ui.card.top_already_used";
+        public const string TopUsedRevivableKey = "ui.card.top_used_revivable";
+        public const string TopUsedNonRevivableKey = "ui.card.top_used_non_revivable";
+
         /// <summary>쓸 수 없는 까닭. 지금 시작할 수 있으면 null.</summary>
         public string BlockedReason()
         {
             var def = _battle.Cards?.Get(Card.CardId);
             if (def == null || Type == CardInputType.None || !Connected) return "사용 불가";
             if (def.Type == CardType.Curse && _handler == null) return "사용할 수 없는 저주";
-            if (_battle.Player.CurrentCrystal < CardPlayer.ResolveCost(Card)) return "크리스탈 부족";
+            if (_battle.IsTopCard(Card) && Card.TopDirectUsedInBattle) return "이번 전투에서 이미 직접 사용한 카드입니다";
+            if (_battle.Player.CurrentCrystal < CardPlayer.ResolveCost(_battle, Card)) return "크리스탈 부족";
             var check = Check(_picks);
             if (check == PlayResult.TrapZoneFull) return "함정은 " + TrapZone.Limit + "개까지 설치";
             if (_required == 0 && check == PlayResult.Ok) return null;

@@ -20,7 +20,9 @@ namespace DarkLegion.UI
             foreach (var use in run.RelicUses)
             {
                 string name = host.NameOf(use.RelicId), limit = RunLabels.RelicLimit(use);
-                chips.Add(("Relic_" + use.RelicId, name + "\n" + limit, "유물 · " + name, host.Display.RelicDescription(use.RelicId) + (limit == "" ? "" : "\n" + limit)));
+                string prefix = use.IsStarter ? "[시작] " : "";
+                string kindTitle = use.IsStarter ? "시작 유물 · " : "유물 · ";
+                chips.Add(("Relic_" + use.RelicId, prefix + name + "\n" + limit, kindTitle + name, host.Display.RelicDescription(use.RelicId) + (limit == "" ? "" : "\n" + limit)));
             }
             Row(host, root, "유물", chips, 425f);
             chips.Clear();

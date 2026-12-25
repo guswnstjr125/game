@@ -117,15 +117,19 @@ namespace DarkLegion.UI
                 UiKit.Text(Root, "ClassStart", Host.Display.OfficialText("class.CLASS.NEU.unavailable"), 28, 0f, -120f, 1500f, 60f);
                 return;
             }
+            string startRelicName = Host.NameOf(config.StartRelicId);
+            string startRelicDesc = Host.Display.RelicDescription(config.StartRelicId);
             UiKit.Text(Root, "ClassStart", "HP " + OfficialClassStartConfig.OfficialStartHp + " · 크리스탈 " + config.BaseCrystal + " · 골드 0 · 시작 유물 "
-                + Host.Display.OfficialText("ui.class.start_relic", ("count", 1)) + " · 난이도 " + Host.Display.OfficialText("ui.class.difficulty_normal"),
-                28, 0f, -90f, 1700f, 50f);
-            UiKit.Text(Root, "DeckHeader", "시작 덱 " + config.StartDeckCardIds.Count + "장", 26, 0f, -150f, 900f, 40f);
+                + Host.Display.OfficialText("ui.class.start_relic", ("relic", startRelicName)) + " · 난이도 " + Host.Display.OfficialText("ui.class.difficulty_normal"),
+                26, 0f, -85f, 1740f, 44f);
+            var relicInfo = UiKit.Text(Root, "StartRelicDesc", "시작 유물 · " + startRelicName + " — " + startRelicDesc, 21, 0f, -130f, 1740f, 44f);
+            Host.Tip(relicInfo.gameObject, "시작 유물 · " + startRelicName, startRelicDesc);
+            UiKit.Text(Root, "DeckHeader", "시작 덱 " + config.StartDeckCardIds.Count + "장", 24, 0f, -175f, 900f, 36f);
             var groups = config.StartDeckCardIds.GroupBy(c => c).ToList();
             float x = -(groups.Count - 1) * 155f;
             foreach (var group in groups)
             {
-                var card = UiKit.Button(Root, "Deck_" + group.Key, Host.NameOf(group.Key) + "\n×" + group.Count(), x, -230f, 290f, 90f, () => { }, 24);
+                var card = UiKit.Button(Root, "Deck_" + group.Key, Host.NameOf(group.Key) + "\n×" + group.Count(), x, -250f, 290f, 88f, () => { }, 24);
                 Host.Tip(card.gameObject, Host.NameOf(group.Key), Host.Display.CardDescription(group.Key));
                 x += 310f;
             }

@@ -359,11 +359,13 @@ namespace DarkLegion.UI
         void DrawOfficialCard(RectTransform box, HandCardView card, int index, int count, bool open)
         {
             bool candidate = PicksHand;
-            Line(box, "Cost", "[" + (index < 9 ? index + 1 : 0) + "]  비용 " + card.Cost, 24, 102f, 36f);
+            string costLabel = card.IsDiscounted ? "비용 " + card.Cost + " (-" + (card.BaseCost - card.Cost) + ")" : "비용 " + card.Cost;
+            Line(box, "Cost", "[" + (index < 9 ? index + 1 : 0) + "]  " + costLabel, 24, 102f, 36f);
             Line(box, "Name", NameOf(card.CardId) + (card.Upgraded ? " 강화" : ""), 24, 54f, 66f, 21);
             Line(box, "Kind", RunLabels.CardKind(card.Type, card.Input == CardInputType.Trap), 21, 6f, 32f).color = card.Input == CardInputType.Trap ? Warn : Quiet;
             Cut(UiKit.Text(box, "Effect", CardBrief(card), 21, 0f, -42f, 164f, 66f));
-            string state = card.Selectable ? "버리기 선택" : card.Playable ? InputHint(card.Input) : card.BlockedReason ?? "사용 불가";
+            string blocked = !string.IsNullOrEmpty(card.BlockedReasonKey) ? Display.OfficialText(card.BlockedReasonKey) : card.BlockedReason ?? "사용 불가";
+            string state = card.Selectable ? "버리기 선택" : card.Playable ? InputHint(card.Input) : blocked;
             Line(box, "State", state, 21, -101f, 34f, 21).color = card.Playable || card.Selectable ? Usable : Warn;
             if (card.Playable && open && !candidate && card.InstanceId != _selectedCard) UiKit.Frame(box, 176f, 248f, 3f, Usable);
 
@@ -420,7 +422,8 @@ namespace DarkLegion.UI
             var box = UiKit.Box(_zoomRow, "HandZoom", UiKit.Card, area.CenterX, area.CenterY, area.Width, area.Height);
             box.GetComponent<Image>().raycastTarget = false;
             UiKit.Frame(box, area.Width, area.Height, 4f, card.Playable ? Usable : Quiet);
-            Line(box, "Cost", "비용 " + card.Cost + "  " + RunLabels.CardKind(card.Type, card.Input == CardInputType.Trap), 24, 145f, 36f, 21);
+            string zoomCost = card.IsDiscounted ? "비용 " + card.Cost + " (할인 -" + (card.BaseCost - card.Cost) + ")" : "비용 " + card.Cost;
+            Line(box, "Cost", zoomCost + "  " + RunLabels.CardKind(card.Type, card.Input == CardInputType.Trap), 24, 145f, 36f, 21);
             Line(box, "Name", NameOf(card.CardId) + (card.Upgraded ? " 강화" : ""), 26, 104f, 44f, 21);
             Cut(UiKit.Text(box, "Effect", CardBrief(card), 21, 0f, -16f, 222f, 192f));
             Line(box, "State", card.BlockedReason ?? "오른쪽 클릭: 상세", 21, -140f, 34f, 21).color = card.BlockedReason == null ? Quiet : Warn;

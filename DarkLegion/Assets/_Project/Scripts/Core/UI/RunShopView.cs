@@ -18,12 +18,14 @@ namespace DarkLegion.Core
     {
         public string RelicId { get; private set; }
         public RelicLimitScope Scope { get; private set; }
+        /// <summary>클래스 전용 고정 시작 유물인지 (`RD-17` §3.5, `RD-20` §10.5).</summary>
+        public bool IsStarter { get; private set; }
         /// <summary>지금 범위에서 이미 발동했다. 범위 밖(전투 유물을 맵에서 볼 때)이면 false.</summary>
         public bool Used { get; private set; }
 
         internal static RelicUseView Of(RunState run, BattleContext battle, string relicId)
         {
-            var view = new RelicUseView { RelicId = relicId };
+            var view = new RelicUseView { RelicId = relicId, IsStarter = RelicIds.IsStarter(relicId) };
             if (!OfficialRelicEffects.IsOfficial(relicId)) return view;
             if (relicId == RelicIds.NormalShopSeal)
             {

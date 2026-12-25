@@ -99,9 +99,14 @@ namespace DarkLegion.Core
         public string CardId;
         public CardType Type;
         public int Cost;
+        /// <summary>할인 전 카드 기본 비용. <see cref="Cost"/>와 비교해 할인 표시를 결정한다.</summary>
+        public int BaseCost;
+        public bool IsDiscounted => Cost < BaseCost;
         public bool Upgraded;
         public bool Playable;
         public bool NeedsTarget;
+        /// <summary>이번 전투에서 직접 사용을 완료한 TOP 개체인지 (`RD-07` RD07-TP01).</summary>
+        public bool TopDirectUsed;
         /// <summary>버릴 카드 선택 대기에서 고를 수 있다 (GUI-08).</summary>
         public bool Selectable;
         /// <summary>쓰기 전에 카드 1장을 골라야 한다 (GUI-09). 후보는 <see cref="BattleScreenSession.CardChoices"/>.</summary>
@@ -112,6 +117,19 @@ namespace DarkLegion.Core
         public bool Heals;
         /// <summary>쓸 수 없는 까닭. 쓸 수 있거나 다른 이유로 잠긴 동안이면 null.</summary>
         public string BlockedReason;
+        /// <summary>공식 문구 키로 표시해야 하는 차단 사유(예: `ui.card.top_already_used`). 없으면 null.</summary>
+        public string BlockedReasonKey;
+    }
+
+    /// <summary>버린 더미 등 더미 조회 한 줄 (`RD-20` §6.1, `RD-07` RD07-TP04).</summary>
+    public sealed class PileCardView
+    {
+        public int InstanceId;
+        public string CardId;
+        public bool TopDirectUsed;
+        public bool Revivable;
+        /// <summary>사용 완료 TOP이면 `ui.card.top_used_revivable` 또는 `ui.card.top_used_non_revivable`. 일반/미사용이면 null.</summary>
+        public string TopStatusTextKey;
     }
 
     /// <summary>아군 3칸·적 5칸 (`37` §2.1).</summary>
@@ -200,6 +218,8 @@ namespace DarkLegion.Core
         public int MaxHp;
         public int PlayerShield;
         public int Crystal;
+        /// <summary>다음 플레이어 턴 시작에 더해질 예약 크리스탈 (`RD-20` §6.1, `RuntimePlayer.NextTurnCrystal` 단일 출처).</summary>
+        public int NextTurnCrystal;
         public int FusionCharge;
         /// <summary>성소에서 받은 무료 융합이 남아 있다 (충전을 쓰지 않는다, D-62).</summary>
         public bool FreeFusion;
@@ -256,6 +276,7 @@ namespace DarkLegion.Core
         public StatusView[] PlayerStatuses = new StatusView[0];
         public string[] DrawPile = new string[0];
         public string[] DiscardPile = new string[0];
+        public PileCardView[] DiscardPileEntries = new PileCardView[0];
         public string[] ExhaustPile = new string[0];
     }
 
@@ -501,6 +522,7 @@ namespace DarkLegion.Core
                 MaxHp = player.MaxHP.FinalValue,
                 PlayerShield = player.Shield,
                 Crystal = player.CurrentCrystal,
+                NextTurnCrystal = player.NextTurnCrystal,
                 FusionCharge = player.FusionCharge,
                 DrawCount = deck.DrawPile.Count,
                 DiscardCount = deck.DiscardPile.Count,
@@ -522,6 +544,7 @@ namespace DarkLegion.Core
                 PlayerStatuses = StatusesOf(player),
                 DrawPile = Ids(deck.DrawPile),
                 DiscardPile = Ids(deck.DiscardPile),
+                DiscardPileEntries = deck.DiscardPile.Select(DiscardViewOf).ToArray(),
                 ExhaustPile = Ids(deck.ExhaustPile)
             };
             FillHighlight(snap);
@@ -595,9 +618,9 @@ namespace DarkLegion.Core
             switch (handler == null ? CardPick.None : handler.Pick)
             {
                 case CardPick.DiscardMonster:
-                    return deck.DiscardPile.Where(IsMonsterCard);
+                    return deck.DiscardPile.Where(c => !c.TopDirectUsedInBattle && IsMonsterCard(c));
                 case CardPick.DiscardOriginalMonster:
-                    return deck.DiscardPile.Where(c => IsMonsterCard(c) && c.IsFromRunDeck && !c.IsTemporary && !c.IsBattleFusionResult);
+                    return deck.DiscardPile.Where(c => !c.TopDirectUsedInBattle && IsMonsterCard(c) && c.IsFromRunDeck && !c.IsTemporary && !c.IsBattleFusionResult);
                 case CardPick.HandMonster:
                     return deck.Hand.Where(c => c != card && IsMonsterCard(c));
                 default:
@@ -615,7 +638,9 @@ namespace DarkLegion.Core
                 InstanceId = card.InstanceId,
                 CardId = card.CardId,
                 Type = def == null ? CardType.Skill : def.Type,
-                Cost = CardPlayer.ResolveCost(card),
+                Cost = CardPlayer.ResolveCost(Context, card),
+                BaseCost = card.Cost,
+                TopDirectUsed = card.TopDirectUsedInBattle,
                 Upgraded = card.Upgraded,
                 Selectable = true
             };
@@ -944,15 +969,32 @@ namespace DarkLegion.Core
             return ally;
         }
 
+        PileCardView DiscardViewOf(RuntimeCard card)
+        {
+            bool topUsed = Context.IsTopCard(card) && card.TopDirectUsedInBattle;
+            bool revivable = topUsed
+                && Context.CanReviveCard(card)
+                && ClassAbilityRules.Allows(Context.Player?.ClassId, ClassAbility.Revive);
+            return new PileCardView
+            {
+                InstanceId = card.InstanceId,
+                CardId = card.CardId,
+                TopDirectUsed = topUsed,
+                Revivable = revivable,
+                TopStatusTextKey = !topUsed ? null : revivable ? CardInputFlow.TopUsedRevivableKey : CardInputFlow.TopUsedNonRevivableKey
+            };
+        }
+
         HandCardView ViewOf(RuntimeCard card)
         {
             var def = Context.Cards?.Get(card.CardId);
             var handler = def != null ? CardEffects.For(def) : CardEffects.For(card.CardId);
             var target = handler == null ? CardTarget.None : handler.Target;
             bool monster = def != null && def.Type == CardType.Monster;
-            int cost = CardPlayer.ResolveCost(card);
+            bool topAlreadyUsed = Context.IsTopCard(card) && card.TopDirectUsedInBattle;
+            int cost = CardPlayer.ResolveCost(Context, card);
             bool playable = false;
-            if (Context.Outcome == BattleOutcome.None && def != null && (def.Type != CardType.Curse || handler != null)
+            if (Context.Outcome == BattleOutcome.None && def != null && !topAlreadyUsed && (def.Type != CardType.Curse || handler != null)
                 && Context.Player.CurrentCrystal >= cost)
             {
                 if (monster)
@@ -961,6 +1003,7 @@ namespace DarkLegion.Core
                     playable = TargetAvailable(target) && (handler == null || handler.Pick == CardPick.None || Candidates(card).Any());
             }
             string reason = null;
+            string reasonKey = null;
             var input = CardInputType.None;
             if (Context.UsesOfficialCombat)
             {
@@ -968,20 +1011,32 @@ namespace DarkLegion.Core
                 input = flow.Type;
                 bool open = Context.Outcome == BattleOutcome.None && TutorialCard(card.CardId)
                     && Allows(monster ? BattleScreenInput.Summon : BattleScreenInput.PlaySkillOrAction);
-                if (open) reason = flow.BlockedReason();
+                if (open)
+                {
+                    reason = flow.BlockedReason();
+                    if (topAlreadyUsed) reasonKey = CardInputFlow.TopAlreadyUsedKey;
+                }
                 playable = open && reason == null;
+            }
+            else if (topAlreadyUsed)
+            {
+                reason = "이번 전투에서 이미 직접 사용한 카드입니다";
+                reasonKey = CardInputFlow.TopAlreadyUsedKey;
             }
             return new HandCardView
             {
                 Input = input,
                 Heals = Context.UsesOfficialCombat && handler?.HealAmount > 0,
                 BlockedReason = reason,
+                BlockedReasonKey = reasonKey,
                 Selectable = Context.Outcome == BattleOutcome.None && Context.State == BattleState.WaitingDiscard,
                 Pick = handler == null ? CardPick.None : handler.Pick,
                 InstanceId = card.InstanceId,
                 CardId = card.CardId,
                 Type = def == null ? CardType.Skill : def.Type,
                 Cost = cost,
+                BaseCost = card.Cost,
+                TopDirectUsed = topAlreadyUsed,
                 Upgraded = card.Upgraded,
                 Playable = playable,
                 NeedsTarget = target == CardTarget.SelectedEnemy || target == CardTarget.SelectedAlly || target == CardTarget.AdjacentAlly || target == CardTarget.GraveyardAlly
