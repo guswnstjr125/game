@@ -310,7 +310,12 @@ namespace DarkLegion.Core
         private static bool HasNoNonStartRelics(RunState run)
         {
             string start = ClassSelectionFlow.StartRelic(run.StartClass);
-            return run.Relics.All(relic => relic == start || ClassSelectionFlow.IsBossRelic(relic));
+            string officialStart = RelicIds.StarterForClass(run.StartClass);
+            return run.Relics.All(relic =>
+                relic == start
+                || (officialStart != null && relic == officialStart)
+                || ClassSelectionFlow.IsBossRelic(relic)
+                || RelicIds.IsBoss(relic));
         }
 
         private static bool ConditionProgress(MetaSaveDTO meta, string condition, out int progress, out int target)

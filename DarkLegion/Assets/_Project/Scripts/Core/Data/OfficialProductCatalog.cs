@@ -38,6 +38,7 @@ namespace DarkLegion.Core
         public int HandLimit { get; }
         public int StartDeckSize { get; }
         public IReadOnlyList<string> StartDeckCardIds { get; }
+        public string StartRelicId { get; }
 
         public OfficialClassStartConfig(
             string classId,
@@ -46,7 +47,8 @@ namespace DarkLegion.Core
             int baseCrystal,
             int handLimit,
             int startDeckSize,
-            IReadOnlyList<string> startDeckCardIds)
+            IReadOnlyList<string> startDeckCardIds,
+            string startRelicId)
         {
             ClassId = classId;
             ShortCode = shortCode;
@@ -55,6 +57,7 @@ namespace DarkLegion.Core
             HandLimit = handLimit;
             StartDeckSize = startDeckSize;
             StartDeckCardIds = startDeckCardIds;
+            StartRelicId = startRelicId;
         }
     }
 
@@ -146,6 +149,7 @@ namespace DarkLegion.Core
         public EvolutionCatalog Evolutions { get; }
         public FusionCatalog Fusion { get; }
         public RewardCardCatalog RewardCards { get; }
+        public IReadOnlyList<string> TopCardIds { get; }
         public RelicCatalog Relics { get; }
         public IReadOnlyDictionary<string, IReadOnlyList<string>> Pools { get; }
         public IReadOnlyDictionary<string, OfficialClassStartConfig> Classes { get; }
@@ -175,6 +179,7 @@ namespace DarkLegion.Core
             EvolutionCatalog evolutions,
             FusionCatalog fusion,
             RewardCardCatalog rewardCards,
+            IReadOnlyList<string> topCardIds,
             RelicCatalog relics,
             IReadOnlyDictionary<string, IReadOnlyList<string>> pools,
             IReadOnlyDictionary<string, OfficialClassStartConfig> classes,
@@ -197,6 +202,7 @@ namespace DarkLegion.Core
             Evolutions = evolutions;
             Fusion = fusion;
             RewardCards = rewardCards;
+            TopCardIds = topCardIds;
             Relics = relics;
             Pools = pools;
             Classes = classes;
@@ -439,13 +445,13 @@ namespace DarkLegion.Core
             }
 
             // 10. RewardCardCatalog (공식 PoolDef 기반: POOL.CLASS.* + POOL.COMMON + POOL.TOP.*)
-            var rewardCards = BuildOfficialRewardCatalog(pools, tables[SchemaTableNames.CardDef], tables[SchemaTableNames.AllyMonsterDef]);
+            var rewardCards = BuildOfficialRewardCatalog(pools, tables[SchemaTableNames.CardDef], tables[SchemaTableNames.AllyMonsterDef], out var topCardIds);
 
-            // 11. RelicCatalog (공식 RelicDef 12종 + POOL.RELIC.NORMAL/BOSS)
+            // 11. RelicCatalog (공식 RelicDef 16종 = 시작 4 + 일반 8 + 보스 4)
             var relics = BuildOfficialRelicCatalog(schema.RowsOf(SchemaTableNames.RelicDef), pools);
 
-            // 12. ClassDef 4종 + 시작 덱 10장 (RD-15 R3-A)
-            var classes = BuildOfficialClassConfigs(schema.RowsOf(SchemaTableNames.ClassDef), pools, tables[SchemaTableNames.CardDef]);
+            // 12. ClassDef 4종 + 시작 덱 10장 + 고정 시작 유물 1종 (RD-15 R3-A, RD-17 §3.5)
+            var classes = BuildOfficialClassConfigs(schema.RowsOf(SchemaTableNames.ClassDef), pools, tables[SchemaTableNames.CardDef], relics);
 
             // 13. EventDef 8종
             var events = BuildOfficialEvents(schema.RowsOf(SchemaTableNames.EventDef));
@@ -486,6 +492,7 @@ namespace DarkLegion.Core
                 evolutions,
                 fusion,
                 rewardCards,
+                topCardIds,
                 relics,
                 new ReadOnlyDictionary<string, IReadOnlyList<string>>(pools),
                 new ReadOnlyDictionary<string, OfficialClassStartConfig>(classes),
@@ -558,15 +565,14 @@ namespace DarkLegion.Core
         }
 
         /// <summary>
-        /// 시작 유물은 일반 유물 무작위 1개다 (`RD-12` L01, `RD-17` §2). 결과는 소유 기록으로 저장하므로 다시 뽑지 않는다.
-        /// 노드 보상과 겹치지 않게 0층 키의 시드를 쓰고, 런의 난수 스트림은 소비하지 않는다. 후보가 없으면 데이터 오류다 (L02).
+        /// 시작 유물은 선택 클래스의 전용 시작 유물 1종 고정 지급이다 (`RD-12` L01, `RD-17` §3.5, `01` D-113·D-114).
+        /// 런 난수를 소비하지 않으며, 소유 기록으로 저장하므로 이어하기 시 재지급하지 않는다.
         /// </summary>
         private void GrantStartRelic(RunState run)
         {
-            var rng = new BattleRandom(Seeds.StreamSeed(run.RngSeed, RngStreamKind.Reward));
-            var rolled = RelicAcquisition.RollAndGrant(run, Relics, RelicAcquireChannel.RunStart, rng, "RunStart");
-            if (rolled.Status != RelicAcquireStatus.Ok)
-                throw new InvalidOperationException($"시작 유물을 지급할 수 없습니다: {rolled.Status}");
+            string startRelicId = ClassConfig(run.StartClass).StartRelicId;
+            if (!RelicAcquisition.TryGrant(run, Relics, startRelicId, RelicAcquireChannel.RunStart, "RunStart", out _, out var status))
+                throw new InvalidOperationException($"시작 유물을 지급할 수 없습니다: {status}");
         }
 
         private static CardDefinition BuildMonsterCardDefinition(
@@ -712,11 +718,13 @@ namespace DarkLegion.Core
         private static RewardCardCatalog BuildOfficialRewardCatalog(
             Dictionary<string, IReadOnlyList<string>> pools,
             Dictionary<string, DataRow> cardsById,
-            Dictionary<string, DataRow> monstersById)
+            Dictionary<string, DataRow> monstersById,
+            out IReadOnlyList<string> topCardIds)
         {
             var catalog = new RewardCardCatalog();
             var topByClass = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
             var allTop = new HashSet<string>(StringComparer.Ordinal);
+            var orderedTop = new List<string>();
 
             // 1. TOP 풀 등록 및 검증 (POOL.TOP.{class})
             foreach (string cls in PlayableClasses)
@@ -730,10 +738,11 @@ namespace DarkLegion.Core
                 foreach (string cid in topEntries)
                 {
                     ValidatePoolCardCollectible(topPoolId, cid, cardsById, monstersById);
-                    allTop.Add(cid);
+                    if (allTop.Add(cid)) orderedTop.Add(cid);
                     catalog.Add(new RewardCardDefinition(cid, cls, RewardCardScope.TopMonster));
                 }
             }
+            topCardIds = new ReadOnlyCollection<string>(orderedTop);
 
             // 2. 클래스 보상 풀 (POOL.CLASS.{class}) — TOP 풀과 교집합 0 강제
             foreach (string cls in PlayableClasses)
@@ -800,6 +809,23 @@ namespace DarkLegion.Core
             {
                 string id = row.Str("id");
                 string kindText = row.Str("kind");
+                if (kindText == "Starter")
+                {
+                    string starterPoolId = OfficialRows.OptionalString(row, "poolId");
+                    if (!string.IsNullOrEmpty(starterPoolId))
+                        throw new OfficialCombatDataException(SchemaTableNames.RelicDef, id, "poolId", "Starter 유물은 poolId를 가질 수 없습니다.");
+                    var starterFloors = OfficialRows.List(row, "eligibleFloors");
+                    if (starterFloors != null && starterFloors.Count > 0)
+                        throw new OfficialCombatDataException(SchemaTableNames.RelicDef, id, "eligibleFloors", "Starter 유물은 eligibleFloors를 가질 수 없습니다.");
+                    foreach (var pool in pools)
+                    {
+                        if ((pool.Key == RelicPoolIds.Normal || pool.Key == RelicPoolIds.Boss)
+                            && pool.Value.Contains(id, StringComparer.Ordinal))
+                            throw new OfficialCombatDataException(SchemaTableNames.PoolDef, pool.Key, "entries", $"Starter 유물은 보상 풀에 포함될 수 없습니다: {id}");
+                    }
+                    catalog.Add(new RelicDefinition(id, RelicCategory.Starter, null, null));
+                    continue;
+                }
                 RelicCategory category = kindText == "Boss" ? RelicCategory.Boss
                     : kindText == "Normal" ? RelicCategory.Normal
                     : throw new OfficialCombatDataException(SchemaTableNames.RelicDef, id, "kind", $"지원하지 않는 유물 종류: {kindText}");
@@ -818,9 +844,11 @@ namespace DarkLegion.Core
         private static Dictionary<string, OfficialClassStartConfig> BuildOfficialClassConfigs(
             IEnumerable<DataRow> classRows,
             Dictionary<string, IReadOnlyList<string>> pools,
-            Dictionary<string, DataRow> cardsById)
+            Dictionary<string, DataRow> cardsById,
+            RelicCatalog relics)
         {
             var result = new Dictionary<string, OfficialClassStartConfig>(StringComparer.Ordinal);
+            var seenStartRelics = new HashSet<string>(StringComparer.Ordinal);
             foreach (var row in classRows)
             {
                 string classId = row.Str("id");
@@ -829,6 +857,11 @@ namespace DarkLegion.Core
                 int baseCrystal = ReadPositiveInt(row, SchemaTableNames.ClassDef, classId, "baseCrystal");
                 int handLimit = ReadPositiveInt(row, SchemaTableNames.ClassDef, classId, "handLimit");
                 int startDeckSize = ReadPositiveInt(row, SchemaTableNames.ClassDef, classId, "startDeckSize");
+                string startRelicId = OfficialRows.RequiredString(row, SchemaTableNames.ClassDef, "startRelicId");
+                if (!relics.TryGet(startRelicId, out var startRelicDef) || startRelicDef.Category != RelicCategory.Starter)
+                    throw new OfficialCombatDataException(SchemaTableNames.ClassDef, classId, "startRelicId", $"유효한 Starter 유물 ID가 아닙니다: {startRelicId}");
+                if (!seenStartRelics.Add(startRelicId))
+                    throw new OfficialCombatDataException(SchemaTableNames.ClassDef, classId, "startRelicId", $"시작 유물이 다른 클래스와 중복 연결되었습니다: {startRelicId}");
                 string startPoolId = "POOL.START." + shortCode;
                 if (!pools.TryGetValue(startPoolId, out var entries) || entries.Count == 0)
                     throw new OfficialCombatDataException(SchemaTableNames.PoolDef, startPoolId, "entries", $"클래스 시작 풀이 없습니다: {startPoolId}");
@@ -852,7 +885,12 @@ namespace DarkLegion.Core
 
                 result[shortCode] = new OfficialClassStartConfig(
                     classId, shortCode, displayName, baseCrystal, handLimit, startDeckSize,
-                    new ReadOnlyCollection<string>(deck));
+                    new ReadOnlyCollection<string>(deck), startRelicId);
+            }
+            foreach (var def in relics.All)
+            {
+                if (def.Category == RelicCategory.Starter && !seenStartRelics.Contains(def.Id))
+                    throw new OfficialCombatDataException(SchemaTableNames.RelicDef, def.Id, "id", $"클래스에 연결되지 않은 Starter 유물입니다: {def.Id}");
             }
             return result;
         }

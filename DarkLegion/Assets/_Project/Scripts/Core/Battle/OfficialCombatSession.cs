@@ -9,7 +9,19 @@ namespace DarkLegion.Core
         public static BattleContext Create(OfficialCatalog catalog, string encounterId, int seed, BattleIdRegistry ids = null)
         {
             var combat = OfficialCombatCatalog.Create(catalog);
-            return Create(combat, combat.Encounter(encounterId), seed, ids);
+            var battle = Create(combat, combat.Encounter(encounterId), seed, ids);
+            var topIds = new System.Collections.Generic.List<string>();
+            foreach (var pool in catalog.Schema.RowsOf(SchemaTableNames.PoolDef))
+            {
+                string pid = pool.Str("id");
+                if (pid == null || !pid.StartsWith("POOL.TOP.", StringComparison.Ordinal)) continue;
+                var entries = OfficialRows.List(pool, "entries");
+                if (entries == null) continue;
+                foreach (object item in entries)
+                    if (item is string cid && !string.IsNullOrWhiteSpace(cid)) topIds.Add(cid);
+            }
+            battle.SetOfficialTopCardIds(topIds);
+            return battle;
         }
 
         /// <summary>변환된 공식 카탈로그와 인카운터로 전투를 만든다. 테스트 전용 합성 인카운터도 이 경로를 쓴다.</summary>

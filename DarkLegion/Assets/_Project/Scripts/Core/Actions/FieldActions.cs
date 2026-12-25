@@ -194,6 +194,7 @@ namespace DarkLegion.Core
                 MonsterEffects.ResetExtraActions(context, monster);
                 context.MetaRevives++;
                 context.Triggers.RaiseAllyRevived(context, monster);
+                if (monster.Team == TeamType.Player) OfficialRelicEffects.NoteAllyRevive(context, monster);
             }
             finally
             {

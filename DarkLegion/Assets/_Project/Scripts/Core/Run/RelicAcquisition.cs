@@ -11,9 +11,14 @@ namespace DarkLegion.Core
         public const string Boss = "POOL.RELIC.BOSS";
     }
 
-    /// <summary>공식 유물 12종 정식 ID (`RD-17`, `RD-18` 부록 §5).</summary>
+    /// <summary>공식 유물 16종 정식 ID (시작 4 + 일반 8 + 보스 4, `RD-17`, `RD-18` 부록 §5, `01` D-113·D-114).</summary>
     public static class RelicIds
     {
+        public const string StarterCrown = "RD17-S01";
+        public const string StarterCore = "RD17-S02";
+        public const string StarterToken = "RD17-S03";
+        public const string StarterScripture = "RD17-S04";
+
         public const string NormalBoneCharm = "RD17-N01";
         public const string NormalDrySpring = "RD17-N02";
         public const string NormalOldMap = "RD17-N03";
@@ -27,12 +32,47 @@ namespace DarkLegion.Core
         public const string BossAntidoteMoss = "RD17-B02";
         public const string BossSealPouch = "RD17-B03";
         public const string BossCrownShard = "RD17-B04";
+
+        public static bool IsStarter(string relicId) =>
+            relicId == StarterCrown || relicId == StarterCore || relicId == StarterToken || relicId == StarterScripture;
+
+        public static bool IsBoss(string relicId) =>
+            relicId == BossGraveKey || relicId == BossAntidoteMoss || relicId == BossSealPouch || relicId == BossCrownShard;
+
+        public static string StarterForClass(string classCode)
+        {
+            switch (classCode)
+            {
+                case "NEC":
+                case "CLASS.NEC": return StarterCrown;
+                case "ELE":
+                case "CLASS.ELE": return StarterCore;
+                case "BEA":
+                case "CLASS.BEA": return StarterToken;
+                case "HOL":
+                case "CLASS.HOL": return StarterScripture;
+                default: return null;
+            }
+        }
+
+        public static bool TryGetStarterClass(string relicId, out string classCode)
+        {
+            switch (relicId)
+            {
+                case StarterCrown: classCode = "NEC"; return true;
+                case StarterCore: classCode = "ELE"; return true;
+                case StarterToken: classCode = "BEA"; return true;
+                case StarterScripture: classCode = "HOL"; return true;
+                default: classCode = null; return false;
+            }
+        }
     }
 
     public enum RelicCategory
     {
         Normal = 0,
-        Boss = 1
+        Boss = 1,
+        Starter = 2
     }
 
     public enum RelicAcquireChannel
@@ -81,10 +121,22 @@ namespace DarkLegion.Core
         {
             if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("relic id must not be empty", nameof(id));
             if (!Enum.IsDefined(typeof(RelicCategory), category)) throw new ArgumentOutOfRangeException(nameof(category));
-            if (string.IsNullOrWhiteSpace(poolId)) throw new ArgumentException("pool id must not be empty", nameof(poolId));
             if (weight <= 0) throw new ArgumentOutOfRangeException(nameof(weight), "weight must be >= 1");
 
             var floors = (eligibleFloors ?? Array.Empty<int>()).Distinct().OrderBy(f => f).ToList();
+            if (category == RelicCategory.Starter)
+            {
+                if (!string.IsNullOrWhiteSpace(poolId))
+                    throw new ArgumentException("starter relic must not belong to a reward pool", nameof(poolId));
+                if (floors.Count > 0)
+                    throw new ArgumentException("starter relic must not declare eligible floors", nameof(eligibleFloors));
+                poolId = null;
+            }
+            else if (string.IsNullOrWhiteSpace(poolId))
+            {
+                throw new ArgumentException("pool id must not be empty", nameof(poolId));
+            }
+
             Id = id;
             Category = category;
             PoolId = poolId;
@@ -112,10 +164,16 @@ namespace DarkLegion.Core
         public IReadOnlyList<RelicDefinition> All =>
             _defs.Values.OrderBy(d => d.Id, StringComparer.Ordinal).ToArray();
 
-        /// <summary>공식 MVP 유물 12종(일반 8 + 보스 4) 및 `PACKAGE-04` 층 적격 풀을 구성한다 (`RD-17` §3, `RD-18` 부록 §5).</summary>
+        /// <summary>공식 MVP 유물 16종(시작 4 + 일반 8 + 보스 4) 및 `PACKAGE-04` 층 적격 풀을 구성한다 (`RD-17` §3·§3.5, `RD-18` 부록 §5).</summary>
         public static RelicCatalog CreateOfficial()
         {
             var catalog = new RelicCatalog();
+            // 클래스 전용 시작 유물 4종 (RelicCategory.Starter, 보상 풀·층 자격 없음, PD-REV-01 A)
+            catalog.Add(new RelicDefinition(RelicIds.StarterCrown, RelicCategory.Starter, null, null));
+            catalog.Add(new RelicDefinition(RelicIds.StarterCore, RelicCategory.Starter, null, null));
+            catalog.Add(new RelicDefinition(RelicIds.StarterToken, RelicCategory.Starter, null, null));
+            catalog.Add(new RelicDefinition(RelicIds.StarterScripture, RelicCategory.Starter, null, null));
+
             // 일반 유물 8종 (POOL.RELIC.NORMAL, 1~5층)
             catalog.Add(new RelicDefinition(RelicIds.NormalBoneCharm, RelicCategory.Normal, RelicPoolIds.Normal, AllFloors));
             catalog.Add(new RelicDefinition(RelicIds.NormalDrySpring, RelicCategory.Normal, RelicPoolIds.Normal, AllFloors));
@@ -240,10 +298,19 @@ namespace DarkLegion.Core
             new HashSet<string>(RelicEffects.Implemented, StringComparer.Ordinal);
 
         private static RelicCategory RequiredCategoryFor(RelicAcquireChannel channel) =>
-            channel == RelicAcquireChannel.BossReward ? RelicCategory.Boss : RelicCategory.Normal;
+            channel == RelicAcquireChannel.RunStart ? RelicCategory.Starter
+            : channel == RelicAcquireChannel.BossReward ? RelicCategory.Boss
+            : RelicCategory.Normal;
 
         private static string RequiredPoolFor(RelicAcquireChannel channel) =>
-            channel == RelicAcquireChannel.BossReward ? RelicPoolIds.Boss : RelicPoolIds.Normal;
+            channel == RelicAcquireChannel.RunStart ? null
+            : channel == RelicAcquireChannel.BossReward ? RelicPoolIds.Boss
+            : RelicPoolIds.Normal;
+
+        private static bool MatchesRunClassForStarter(RunState run, RelicDefinition definition) =>
+            !RelicIds.TryGetStarterClass(definition.Id, out string ownerClass)
+            || string.IsNullOrWhiteSpace(run.StartClass)
+            || string.Equals(ownerClass, run.StartClass, StringComparison.Ordinal);
 
         private static bool IsUnlockedForRun(RunState run, RelicDefinition definition) =>
             string.IsNullOrEmpty(definition.RequiredUnlockId)
@@ -271,19 +338,25 @@ namespace DarkLegion.Core
             var requiredCategory = RequiredCategoryFor(channel);
             var requiredPool = RequiredPoolFor(channel);
 
-            var staticPool = catalog.All
-                .Where(d => d.Category == requiredCategory
-                    && string.Equals(d.PoolId, requiredPool, StringComparison.Ordinal))
-                .ToArray();
+            var staticPool = channel == RelicAcquireChannel.RunStart
+                ? catalog.All.Where(d => d.Category == RelicCategory.Starter && string.IsNullOrEmpty(d.PoolId)).ToArray()
+                : catalog.All.Where(d => d.Category == requiredCategory
+                    && string.Equals(d.PoolId, requiredPool, StringComparison.Ordinal)).ToArray();
 
             if (staticPool.Length == 0)
                 return new RelicCandidateResult(RelicAcquireStatus.InvalidPoolData, Array.Empty<RelicDefinition>());
 
-            var candidates = staticPool
-                .Where(d => d.IsEligibleOnFloor(floor)
-                    && IsUnlockedForRun(run, d)
-                    && !run.HasRelic(d.Id))
-                .ToArray();
+            var candidates = channel == RelicAcquireChannel.RunStart
+                ? staticPool
+                    .Where(d => MatchesRunClassForStarter(run, d)
+                        && IsUnlockedForRun(run, d)
+                        && !run.HasRelic(d.Id))
+                    .ToArray()
+                : staticPool
+                    .Where(d => d.IsEligibleOnFloor(floor)
+                        && IsUnlockedForRun(run, d)
+                        && !run.HasRelic(d.Id))
+                    .ToArray();
 
             if (candidates.Length == 0)
             {
@@ -370,18 +443,33 @@ namespace DarkLegion.Core
                 status = RelicAcquireStatus.UnknownDefinition;
                 return false;
             }
-            if (def.Category != RequiredCategoryFor(channel)
-                || !string.Equals(def.PoolId, RequiredPoolFor(channel), StringComparison.Ordinal))
+            if (def.Category != RequiredCategoryFor(channel))
             {
                 status = RelicAcquireStatus.ChannelMismatch;
                 return false;
             }
-
-            floor = floorOverride ?? run.Floor;
-            if ((channel == RelicAcquireChannel.BossReward && (floor < 1 || floor > 4)) || !def.IsEligibleOnFloor(floor))
+            if (channel == RelicAcquireChannel.RunStart)
             {
-                status = RelicAcquireStatus.FloorIneligible;
-                return false;
+                if (!string.IsNullOrEmpty(def.PoolId) || def.EligibleFloors.Count > 0 || !MatchesRunClassForStarter(run, def))
+                {
+                    status = RelicAcquireStatus.ChannelMismatch;
+                    return false;
+                }
+                floor = floorOverride ?? run.Floor;
+            }
+            else
+            {
+                if (!string.Equals(def.PoolId, RequiredPoolFor(channel), StringComparison.Ordinal))
+                {
+                    status = RelicAcquireStatus.ChannelMismatch;
+                    return false;
+                }
+                floor = floorOverride ?? run.Floor;
+                if ((channel == RelicAcquireChannel.BossReward && (floor < 1 || floor > 4)) || !def.IsEligibleOnFloor(floor))
+                {
+                    status = RelicAcquireStatus.FloorIneligible;
+                    return false;
+                }
             }
             if (!IsUnlockedForRun(run, def))
             {

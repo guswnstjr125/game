@@ -244,6 +244,7 @@ namespace DarkLegion.Core
                 if (summonSeq.HasValue) context.Events.PopCause(summonSeq.Value);
             }
             context.Triggers.RaiseAllyFused(context, result);
+            OfficialRelicEffects.OnAllyFused(context);
         }
 
         private void ExecuteHand(BattleContext context)
@@ -264,6 +265,7 @@ namespace DarkLegion.Core
             deck.AddToHand(result);
             Record(context, BattleEventKind.FusionResultCreated, card: result.InstanceId, detail: $"{Selection.Result.Id}>{result.Zone}");
             context.Triggers.RaiseAllyFused(context, null);
+            OfficialRelicEffects.OnAllyFused(context);
         }
 
         private void ExhaustMaterialCard(BattleContext context, RuntimeDeck deck, RuntimeCard card, int? cause)

@@ -429,6 +429,25 @@ namespace DarkLegion.Core
         public System.Collections.Generic.List<string> Relics { get; } = new System.Collections.Generic.List<string>();
         /// <summary>이 전투의 공식 유물 발동 한도. 전투가 끝나면 비운다.</summary>
         internal OfficialRelicState OfficialRelics;
+        private readonly System.Collections.Generic.HashSet<string> _officialTopCardIds =
+            new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
+
+        /// <summary>공식 PoolDef(POOL.TOP.*) 기반 TOP 카드 ID 집합을 전투 세션에 등록한다 (PD-REV-05, D-116).</summary>
+        internal void SetOfficialTopCardIds(System.Collections.Generic.IEnumerable<string> cardIds)
+        {
+            _officialTopCardIds.Clear();
+            if (cardIds == null) return;
+            foreach (string id in cardIds)
+            {
+                if (!string.IsNullOrWhiteSpace(id)) _officialTopCardIds.Add(id);
+            }
+        }
+
+        /// <summary>공식 `POOL.TOP.*` 소속 카드 정의인지. `_TP` 문자열이 아니라 등록된 TOP 풀로만 판정한다 (D-116).</summary>
+        public bool IsTopCard(string cardId) => !string.IsNullOrWhiteSpace(cardId) && _officialTopCardIds.Contains(cardId);
+
+        /// <summary>카드 개체가 공식 `POOL.TOP.*` 소속인지 (전투 중 형태 변환·진화 뒤에도 원본 TOP 자격을 유지한다).</summary>
+        public bool IsTopCard(RuntimeCard card) => card != null && (IsTopCard(card.CardId) || IsTopCard(card.OriginalCardId));
 
         /// <summary>이 전투 노드의 유형 (`RD-10` D01 출처 검증). 일반 전투에서는 신규 층 디버프 부여가 금지된다.</summary>
         public NodeKind BattleNodeKind { get; set; } = NodeKind.Battle;
@@ -1439,6 +1458,7 @@ namespace DarkLegion.Core
             }
             if (actual > 0 && unit is RuntimeMonster healedAlly && healedAlly.Team == TeamType.Player && !healedAlly.IsDead)
             {
+                OfficialRelicEffects.NoteAllyHeal(this, healedAlly);
                 if (healSequence.HasValue) Events.PushCause(healSequence.Value);
                 try { Triggers.Dispatch(this, new TriggerEventInfo(TriggerEventKind.AllyActualHealed, healedAlly)); }
                 finally { if (healSequence.HasValue) Events.PopCause(healSequence.Value); }
@@ -2346,7 +2366,9 @@ namespace DarkLegion.Core
                 Player.Statuses.ClearAll();
                 Player.NextTurnCrystal = 0; // 다음 턴 Crystal은 전투 안에서만 (D-70)
                 Player.CorruptChaliceBurn = 0;
+                Player.Deck?.ClearBattleCardModifiers();
             }
+            OfficialRelicEffects.ClearBattleReservations(this);
             PendingDeathCrownDamage = 0;
             _activeBossDebuffs.Clear();
             ClearPendingChoices();

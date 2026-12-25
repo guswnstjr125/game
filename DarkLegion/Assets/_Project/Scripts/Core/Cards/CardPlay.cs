@@ -17,7 +17,9 @@ namespace DarkLegion.Core
         Unplayable,
         InvalidDefinition,
         /// <summary>함정 설치 한도에 닿았다 (`RD07-Y09`). 문구는 `ui.card.trap_full`이다.</summary>
-        TrapZoneFull
+        TrapZoneFull,
+        /// <summary>이번 전투에서 이미 손패 직접 사용을 완료한 TOP 카드다 (`RD07-TP01`, `01` D-116). 문구는 `ui.card.top_already_used`다.</summary>
+        TopAlreadyUsed
     }
 
     /// <summary>카드가 고르는 대상의 종류 (`10` §1 TargetRule).</summary>
@@ -107,6 +109,8 @@ namespace DarkLegion.Core
         public IReadOnlyList<string> TokenChoices;
         /// <summary>① 검증을 통과한 융합 선택의 사본. 실행 Main은 이 사본만 재검증한다.</summary>
         internal FusionSelection FusionSelection;
+        /// <summary>이 카드 사용 검증 시 NEC 망자의 왕관(RD17-S01) 할인 예약이 적용되었는지. 실제 소환 성공 시에만 소비한다 (D-117).</summary>
+        internal bool UsesStarterCrownDiscount;
         public bool Upgraded => Card.Upgraded;
         public double P(string key, double fallback = 0) => Def.Param(key, Card.Upgraded, fallback);
     }
@@ -152,7 +156,16 @@ namespace DarkLegion.Core
     /// </summary>
     public static class CardPlayer
     {
-        internal static int ResolveCost(RuntimeCard card) => System.Math.Max(0, card.Cost);
+        internal static int ResolveCost(RuntimeCard card) => System.Math.Max(0, card.Cost - card.CombatCostDiscount);
+
+        internal static int ResolveCost(BattleContext ctx, RuntimeCard card)
+        {
+            if (card == null) return 0;
+            int cost = ResolveCost(card);
+            if (ctx != null && OfficialRelicEffects.AppliesCrownDiscount(ctx, card))
+                cost = System.Math.Max(0, cost - 1);
+            return cost;
+        }
 
         /// <summary>지금 이 선택으로 쓸 수 있는지 <see cref="Play"/>와 같은 검사로 본다. 비용·상태·난수·사건을 바꾸지 않는다.</summary>
         internal static PlayResult Check(BattleContext ctx, CardPlay request) => Validate(ctx, request, out _, out _, out _);
@@ -194,7 +207,9 @@ namespace DarkLegion.Core
                 return PlayResult.NotInHand;
             play.Def = ctx.Cards?.Get(play.Card.CardId);
             if (play.Def == null) return PlayResult.UnknownCard;
-            cost = ResolveCost(play.Card);
+            if (ctx.IsTopCard(play.Card) && play.Card.TopDirectUsedInBattle) return PlayResult.TopAlreadyUsed;
+            play.UsesStarterCrownDiscount = OfficialRelicEffects.AppliesCrownDiscount(ctx, play.Card);
+            cost = ResolveCost(ctx, play.Card);
             if (play.Def.CostFor(play.Card.Upgraded) < 0 || !ctx.Player.CanPayCrystal(cost)) return PlayResult.NotEnoughCrystal;
 
             handler = CardEffects.For(play.Def);
@@ -259,6 +274,8 @@ namespace DarkLegion.Core
                 {
                     if (!ctx.Player.TrySpendCrystal(cost, (before, after) => ctx.RecordCardCost(card, before, after)))
                         throw new System.InvalidOperationException("validated card cost could not be paid");
+                    card.CombatCostDiscount = 0;
+                    if (ctx.IsTopCard(card)) card.TopDirectUsedInBattle = true;
                     var deck = ctx.Player.Deck;
                     card.ExhaustOnUse = play.Def.Exhaust;
                     deck.BeginUse(card);
@@ -273,6 +290,7 @@ namespace DarkLegion.Core
                         play.Summoned = monster;
                         ctx.Field.TrySummonAlly(monster, play.Position, ctx, _ =>
                         {
+                            if (play.UsesStarterCrownDiscount) OfficialRelicEffects.ConsumeStarterCrownDiscount(ctx);
                             deck.PlaceUsedMonster(card);
                             ctx.RecordKeywordMove(card, CardZone.Hand, "Use");
                             card.KeywordUseSequence = null;
@@ -310,6 +328,7 @@ namespace DarkLegion.Core
             finally
             {
                 OfficialRelicEffects.FlushShieldGrants(ctx);
+                OfficialRelicEffects.FlushAllyHeals(ctx);
                 ctx.Events.PopCause(sequence);
                 ctx.IsApplyingCardUse = false;
             }
@@ -425,6 +444,7 @@ namespace DarkLegion.Core
                     Session = session,
                     OnPlaced = _ =>
                     {
+                        if (play.UsesStarterCrownDiscount) OfficialRelicEffects.ConsumeStarterCrownDiscount(ctx);
                         deck.PlaceUsedMonster(card);
                         ctx.RecordKeywordMove(card, CardZone.Hand, "Use");
                         card.KeywordUseSequence = null;

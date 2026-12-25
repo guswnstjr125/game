@@ -56,6 +56,10 @@ namespace DarkLegion.Core
         public BattleCardInstanceId? BattleCardId { get; internal set; }
         public string CreationEffectId { get; internal set; }
         public int Cost { get; set; }
+        /// <summary>전투 중 이 카드 개체에만 붙은 비용 할인 (BEA 사냥꾼의 증표 RD17-S03, PD-01 A). SetBattleForm이 덮어쓰지 않는다.</summary>
+        public int CombatCostDiscount { get; internal set; }
+        /// <summary>TOP-C2-Impl-1 (`RD-07` RD07-TP01~TP06, `01` D-116): 이번 전투에서 손패 직접 사용을 완료한 TOP 개체인지. 전투 종료 시 초기화.</summary>
+        public bool TopDirectUsedInBattle { get; internal set; }
         public bool IsEthereal { get; set; }
         public bool ExhaustOnUse { get; set; }
         public bool HasEcho { get; internal set; }
@@ -161,7 +165,7 @@ namespace DarkLegion.Core
                 int index = eligible == null ? _draw.Count - 1 : _draw.FindLastIndex(eligible);
                 if (index < 0)
                 {
-                    var recycled = eligible == null ? new List<RuntimeCard>(_discard) : _discard.FindAll(eligible);
+                    var recycled = _discard.FindAll(c => !c.TopDirectUsedInBattle && (eligible == null || eligible(c)));
                     if (recycled.Count == 0) break;
                     Shuffle(recycled);
                     steps?.Add(new DrawStep(recycled.AsEnumerable().Reverse().Select(c => c.InstanceId).ToArray()));
@@ -213,6 +217,18 @@ namespace DarkLegion.Core
         internal void ClearDeathMarks()
         {
             foreach (var card in _discard) card.DeathMark = null;
+        }
+
+        /// <summary>전투 종료 때 카드 개체별 전투 한정 할인·TOP 직접 사용 기록을 초기화한다 (`RD07-TP06`, `PD-01 A`).</summary>
+        internal void ClearBattleCardModifiers()
+        {
+            var all = _draw.Concat(_hand).Concat(_discard).Concat(_exhaust).Concat(_field)
+                .Concat(_destroyed).Concat(_playedThisTurn).Concat(_inUse).Concat(_installed);
+            foreach (var card in all)
+            {
+                card.CombatCostDiscount = 0;
+                card.TopDirectUsedInBattle = false;
+            }
         }
         internal event System.Action<RuntimeCard, string> TemporaryCardRemoved;
         internal event System.Action<RuntimeCard, CardZone, string> KeywordCardMoved;
@@ -323,7 +339,7 @@ namespace DarkLegion.Core
         /// <summary>버린 더미의 카드를 손패로 (묘지 도굴, `17`: "DiscardPile에서"). 손패가 10장이면 버린 더미에 그대로 둔다.</summary>
         public void ReturnToHand(RuntimeCard card)
         {
-            if (card?.OwnerDeck == this && card.Zone == CardZone.DiscardPile)
+            if (card?.OwnerDeck == this && card.Zone == CardZone.DiscardPile && !card.TopDirectUsedInBattle)
                 AddToHand(card);
         }
 
@@ -333,7 +349,7 @@ namespace DarkLegion.Core
         /// </summary>
         internal bool TryMoveDiscardToHand(RuntimeCard card)
         {
-            if (card == null || card.OwnerDeck != this || card.Zone != CardZone.DiscardPile || !_discard.Contains(card) || !HasHandSpace)
+            if (card == null || card.OwnerDeck != this || card.Zone != CardZone.DiscardPile || card.TopDirectUsedInBattle || !_discard.Contains(card) || !HasHandSpace)
                 return false;
             Move(card, CardZone.Hand);
             return card.Zone == CardZone.Hand && _hand.Contains(card);

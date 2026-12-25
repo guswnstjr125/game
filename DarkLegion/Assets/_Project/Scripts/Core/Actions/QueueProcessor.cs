@@ -155,6 +155,12 @@ namespace DarkLegion.Core
                     } while (HasPendingActions && !EmergencyStopped);
 
                     if (_processDepth == 1 && !EmergencyStopped)
+                    {
+                        OfficialRelicEffects.FlushAllyHeals(_context);
+                        if (HasPendingActions) continue;
+                    }
+
+                    if (_processDepth == 1 && !EmergencyStopped)
                         OfficialRelicEffects.OnCardEffectsResolved(_context);
 
                     if (_processDepth == 1 && !EmergencyStopped && !HasPendingActions)
@@ -174,7 +180,11 @@ namespace DarkLegion.Core
             }
             finally
             {
-                if (_processDepth == 1) OfficialRelicEffects.FlushShieldGrants(_context);
+                if (_processDepth == 1)
+                {
+                    OfficialRelicEffects.FlushShieldGrants(_context);
+                    OfficialRelicEffects.FlushAllyHeals(_context);
+                }
                 _processDepth--;
             }
         }
