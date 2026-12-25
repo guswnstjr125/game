@@ -102,13 +102,19 @@ namespace DarkLegion.UI
                 chips.Add(("Debuff_" + debuff.InstanceSequence, name + " " + debuff.Value, "층 디버프 · " + name, "수치 " + debuff.Value + ". "
                     + (debuff.Purifiable ? "휴식에서 정화할 수 있습니다." : "정화할 수 없습니다.") + " 다음 층으로 가면 사라집니다."));
             }
-            float width = Mathf.Min(250f, 1872f / Mathf.Max(1, chips.Count)), x = -936f + width / 2f;
-            foreach (var chip in chips)
+            bool hasStarter = snap.Relics.Count > 0 && snap.Relics[0].IsStarter;
+            const float starterWidth = 320f;
+            float regular = Mathf.Min(250f, (1872f - (hasStarter ? starterWidth : 0f)) / Mathf.Max(1, chips.Count - (hasStarter ? 1 : 0)));
+            float left = -936f;
+            for (int i = 0; i < chips.Count; i++)
             {
+                var chip = chips[i];
+                float width = hasStarter && i == 0 ? starterWidth : regular;
+                float x = left + width / 2f;
                 var box = UiKit.Box(_effectRow, chip.name, chip.name[0] == 'D' ? EnemyBack : UiKit.Panel, x, 0f, width - 8f, 40f);
                 Line(box, "Text", chip.text, 22, 0f, 34f, 21);
                 Tip?.Invoke(box.gameObject, chip.title, chip.body);
-                x += width;
+                left += width;
             }
         }
 

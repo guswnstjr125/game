@@ -24,7 +24,7 @@ namespace DarkLegion.UI
                 string kindTitle = use.IsStarter ? "시작 유물 · " : "유물 · ";
                 chips.Add(("Relic_" + use.RelicId, prefix + name + "\n" + limit, kindTitle + name, host.Display.RelicDescription(use.RelicId) + (limit == "" ? "" : "\n" + limit)));
             }
-            Row(host, root, "유물", chips, 425f);
+            Row(host, root, "유물", chips, 425f, run.RelicUses.Count > 0 && run.RelicUses[0].IsStarter);
             chips.Clear();
             foreach (var buff in run.NodeBuffs)
                 chips.Add(("Buff_" + buff.DefinitionId, host.NameOf(buff.DefinitionId) + "\n남은 노드 " + buff.RemainingNodes, "노드 버프 · " + host.NameOf(buff.DefinitionId), RunLabels.NodeBuff(host, buff)));
@@ -34,16 +34,20 @@ namespace DarkLegion.UI
             Row(host, root, "효과", chips, 350f);
         }
 
-        internal static void Row(RunScreenController host, Transform root, string label, List<(string name, string text, string title, string body)> chips, float y)
+        internal static void Row(RunScreenController host, Transform root, string label, List<(string name, string text, string title, string body)> chips, float y, bool hasStarter = false)
         {
             UiKit.Text(root, "Hud" + label, label + (chips.Count == 0 ? " 없음" : ""), 24, -880f, y, 130f, 64f, TextAlignmentOptions.MidlineLeft);
-            float width = Mathf.Min(230f, 1740f / Mathf.Max(1, chips.Count));
-            float x = -805f + width / 2f;
-            foreach (var chip in chips)
+            const float starterWidth = 254f;
+            float regular = Mathf.Min(230f, (1740f - (hasStarter ? starterWidth : 0f)) / Mathf.Max(1, chips.Count - (hasStarter ? 1 : 0)));
+            float left = -805f;
+            for (int i = 0; i < chips.Count; i++)
             {
+                var chip = chips[i];
+                float width = hasStarter && i == 0 ? starterWidth : regular;
+                float x = left + width / 2f;
                 var box = UiKit.Button(root, chip.name, chip.text, x, y, width - 8f, 72f, () => { }, 21);
                 host.Tip(box.gameObject, chip.title, chip.body);
-                x += width;
+                left += width;
             }
         }
     }
