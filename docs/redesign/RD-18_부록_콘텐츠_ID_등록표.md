@@ -3,7 +3,7 @@
 > 2026-12-05 · A1~A12, P1~P4, NB1, NBP1~4, COST1 반영. RD-18 설계 완료. 피의 제단 ① 비용 8은 이벤트 본문이며 새 ID가 아니다.
 > 2026-12-12 · IMP-033B A-03 사용자 승인: §7에 기본 난이도 `DIFF.NORMAL`을 등록했다.
 > 2026-12-12 · IMP-043A BLOCKED 해소 사용자 A안 승인(A-03~A-05): §5.1에 공식 유물 12종 `EffectDef` ID(`EFF.RELIC.N01`~`B04`), `kind`/`applicationMode` 및 보스 층별 자격(`eligibleFloors`)을 등록했다.
-> **BALANCE-REVISION-01 개정 (`UD-01 A`·`UD-02 A`·`UD-03 B`·`UD-04 A`):** §2 아군 9종(11필드), §3 적 20종(39필드), §4 보스 편성 3개(`ENC.F3~F5.B1`)를 E3 승인값으로 갱신하고, §5.2에 시작 유물 4종의 ID를 따로 적었다(2026-12-24에는 후보였고, `PD-REV-01 A`로 2026-12-25에 정식 확정). 공식 Excel·JSON·검증기 미반영.
+> **BALANCE-REVISION-01 개정 (`UD-01 A`·`UD-02 A`·`UD-03 B`·`UD-04 A`):** §2 아군 9종(11필드), §3 적 20종(39필드), §4 보스 편성 3개(`ENC.F3~F5.B1`), §5·§5.1 시작 유물 4종(`RD17-S01~S04`, `EFF.RELIC.S01~S04`, `PD-REV-01 A` 정식 확정)을 IMP-109(#424)에서 공식 Excel·JSON·검증기에 반영했다(등록표 589 ID).
 
 이 표의 ID는 정의 식별자다. 배열 순서나 표시 이름이 아니다.
 
@@ -11,7 +11,7 @@
 
 보류 코드 `RD15_C_G20`, `RD15_C_G21`, `RD15_C_G24`는 카드가 아니다.
 
-카드 192종(함정 10종 포함, §1.1). 몬스터 정의 100종. 적 25종. 편성 25종. 유물 16종(공용 12종 + 시작 유물 4종 §5.2, `PD-REV-01 A` 확정. 시작 유물은 공식 카탈로그 미반영). 노드 버프 3종. 노드 버프 풀 1종. 칸 템플릿 45개.
+카드 192종(함정 10종 포함, §1.1). 몬스터 정의 100종. 적 25종. 편성 25종. 유물 16종(시작 유물 4종 + 공용 12종 §5·§5.1, `PD-REV-01 A` 확정, IMP-109/#424 공식 카탈로그 반영). 노드 버프 3종. 노드 버프 풀 1종. 칸 템플릿 45개.
 카드·몬스터 ID 중복 0건. 노드 버프는 카드·유물·상태 수량에 넣지 않는다.
 
 카드 구분: Monster 90, Skill 97(함정 10 포함), Curse 5.
@@ -492,10 +492,10 @@ IMP-038의 복합 효과는 `EFF.NEC.BLOOD_MARK`, `EFF.ELE.IMBUE`, `EFF.BEA.SEED
 
 | 정식 ID | 이름 | 근거 |
 |---|---|---|
-| `CLASS.NEC` | 피의 의식 | RD-15 4클래스 · 시작 유물 `RD17-S01` (`startRelicId`, `PD-REV-01 A`. 데이터 미반영) |
-| `CLASS.ELE` | 원소 부여 | RD-15 4클래스 · 시작 유물 `RD17-S02` (`startRelicId`, `PD-REV-01 A`. 데이터 미반영) |
-| `CLASS.BEA` | 성장 | RD-15 4클래스 · 시작 유물 `RD17-S03` (`startRelicId`, `PD-REV-01 A`. 데이터 미반영) |
-| `CLASS.HOL` | 신성한 빛 | RD-15 4클래스 · 시작 유물 `RD17-S04` (`startRelicId`, `PD-REV-01 A`. 데이터 미반영) |
+| `CLASS.NEC` | 피의 의식 | RD-15 4클래스 · 시작 유물 `RD17-S01` (`startRelicId`, `PD-REV-01 A`, IMP-109/#424 반영) |
+| `CLASS.ELE` | 원소 부여 | RD-15 4클래스 · 시작 유물 `RD17-S02` (`startRelicId`, `PD-REV-01 A`, IMP-109/#424 반영) |
+| `CLASS.BEA` | 성장 | RD-15 4클래스 · 시작 유물 `RD17-S03` (`startRelicId`, `PD-REV-01 A`, IMP-109/#424 반영) |
+| `CLASS.HOL` | 신성한 빛 | RD-15 4클래스 · 시작 유물 `RD17-S04` (`startRelicId`, `PD-REV-01 A`, IMP-109/#424 반영) |
 | `DIFF.NORMAL` | 일반 | RD-13 D01 · IMP-033B A-03 사용자 승인. MVP 유일 난이도, 적 수치 배율 항등 |
 | `STATUS_BURN` | Burn | RD-10. Taunt 상태는 등록하지 않음 |
 | `STATUS_POISON` | Poison | RD-10. Taunt 상태는 등록하지 않음 |
