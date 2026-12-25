@@ -314,8 +314,7 @@ namespace DarkLegion.Core
             return run.Relics.All(relic =>
                 relic == start
                 || (officialStart != null && relic == officialStart)
-                || ClassSelectionFlow.IsBossRelic(relic)
-                || RelicIds.IsBoss(relic));
+                || ClassSelectionFlow.IsBossRelic(relic));
         }
 
         private static bool ConditionProgress(MetaSaveDTO meta, string condition, out int progress, out int target)

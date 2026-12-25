@@ -720,5 +720,29 @@ namespace DarkLegion.Tests.EditMode
             Judge(s.Context, c => c.Queue.EnqueueMain(new DamageAction { Source = enemy, Target = ally, BaseDamage = 99, IsStatusTick = true, DotType = StatusType.Poison }));
             Assert.AreEqual((true, 14), (ally.IsDead, enemy.CurrentHP), "독");
         }
+
+        // ---------- 도전과제의 시작 유물 인식 (TP-17) ----------
+
+        static bool NoRelicWin(string cls, params string[] relics)
+        {
+            var run = RunFlow.NewRun("RUN-NO-RELIC", 11, cls, 80, new[] { "NEU_MON_001" }, new string[0], mode: RunMode.FiveFloors);
+            run.Relics.AddRange(relics);
+            run.Outcome = RunOutcome.Victory;
+            return MetaProgression.CreateSettlement(run, MetaSaveDTO.New()).NewAchievements.Contains("ACH_NO_RELIC_WIN");
+        }
+
+        [TestCase("NEC", "REL_BLOOD_CHALICE", "RD17-S01", "RD17-S02")]
+        [TestCase("ELE", "REL_CORRUPT_CHALICE", "RD17-S02", "RD17-S03")]
+        [TestCase("BEA", "REL_ABYSS_HEART", "RD17-S03", "RD17-S04")]
+        [TestCase("HOL", "REL_FORBIDDEN_CANDLE", "RD17-S04", "RD17-S01")]
+        public void TP17_NoRelicWin_AddsOnlyTheOfficialStarter(string cls, string legacyStarter, string starter, string otherStarter)
+        {
+            Assert.IsTrue(NoRelicWin(cls, legacyStarter), "기존 시작 유물");
+            Assert.IsTrue(NoRelicWin(cls, legacyStarter, "REL_BOSS_1F", "REL_BOSS_5F"), "기존 보스 유물");
+            Assert.IsTrue(NoRelicWin(cls, starter), "공식 시작 유물");
+            // 나머지는 기준 커밋 bdd9c084와 같다. 공식 보스 유물을 뺄지는 정한 적이 없어 다른 유물로 센다.
+            foreach (var other in new[] { otherStarter, "REL_UNC_001", "RD17-N01", "RD17-B01", "RD17-B02", "RD17-B03", "RD17-B04" })
+                Assert.IsFalse(NoRelicWin(cls, starter, other), other);
+        }
     }
 }
