@@ -17,19 +17,19 @@ namespace DarkLegion.Editor.Tests
         private static string UnityProjectRoot() => Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
 
         [Test]
-        public void Test07_UnityRuntimeLoader_LoadsOfficialCatalog16_664Rows_205Effects()
+        public void Test07_UnityRuntimeLoader_LoadsOfficialCatalog16_672Rows_209Effects()
         {
             var product = OfficialCatalogRuntimeLoader.LoadRequired();
             Assert.IsNotNull(product);
             Assert.AreEqual(16, product.Raw.Schema.TableCounts.Count);
-            Assert.AreEqual(664, product.Raw.Schema.TableCounts.Values.Sum());
+            Assert.AreEqual(672, product.Raw.Schema.TableCounts.Values.Sum());
             Assert.AreEqual(192, product.OfficialCardIds.Count);
             Assert.AreEqual(100, product.AllyMonsterIds.Count);
-            Assert.AreEqual(205, product.EffectBindings.Count);
+            Assert.AreEqual(209, product.EffectBindings.Count);
             Assert.AreEqual(25, product.Combat.Enemies.Count);
             Assert.AreEqual(25, product.Combat.Encounters.Count);
             Assert.AreEqual(5, product.Combat.BossPatterns.Count);
-            Assert.AreEqual(12, product.Relics.All.Count);
+            Assert.AreEqual(16, product.Relics.All.Count);
             Assert.AreEqual(8, product.Events.Count);
             Assert.AreEqual(45, product.MapSlots.Count);
         }
@@ -42,7 +42,7 @@ namespace DarkLegion.Editor.Tests
             Assert.IsFalse(result.OfficialCatalogAbsent);
             Assert.AreEqual(0, result.Errors.Count);
             Assert.AreEqual(0, result.Warnings.Count);
-            Assert.AreEqual(664, result.Catalog.Schema.TableCounts.Values.Sum());
+            Assert.AreEqual(672, result.Catalog.Schema.TableCounts.Values.Sum());
         }
 
         [Test]

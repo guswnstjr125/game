@@ -134,7 +134,7 @@ namespace DarkLegion.Tests.EditMode
                     Assert.IsTrue(s.FinishBattle(), at + " finish " + View(s).RejectedReason);
                     break;
                 case RunScreen.Reward:
-                    Assert.IsTrue(s.ConfirmReward(view.Reward == null || view.Reward.CanSkipCard ? (int?)null : 0), at + " reward " + View(s).RejectedReason);
+                    Assert.IsTrue(s.ConfirmReward(view.Reward == null || view.Reward.CanSkipCard ? (int?)null : 0), at + " reward " + View(s).RejectedReason + " " + s.Error?.Kind + " " + s.Error?.Code);
                     break;
                 case RunScreen.Shop:
                     Assert.IsTrue(s.LeaveShop(), at + " shop");
