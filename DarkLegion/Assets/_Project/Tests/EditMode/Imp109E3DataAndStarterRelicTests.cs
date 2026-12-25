@@ -9,7 +9,7 @@ namespace DarkLegion.Tests.EditMode
 {
     /// <summary>
     /// IMP-109 (BALANCE-IMPLEMENTATION-01): E3 밸런스 수치·시작 유물 4종·피의 의식·48조합·저장 지문·부정 스키마 8종 계약 테스트.
-    /// 커버리지: TP-01~07, TP-14, TP-15, TP-17, TP-20~24, TP-28.
+    /// 커버리지: TP-01~07, TP-14, TP-15, TP-17, TP-20~24, TP-28, TP-29 B.
     /// </summary>
     [Category("IMP_109")]
     public sealed class Imp109E3DataAndStarterRelicTests
@@ -409,6 +409,21 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsNull(resumed);
             CollectionAssert.AreEqual(oldSaveBytes, File.ReadAllBytes(store.FilePath), "차단된 저장 파일 원본 바이트 보존");
             Assert.IsTrue(originalBytes.Length > 0);
+        }
+
+        // =====================================================================
+        // TP-29 B: 공식 데이터가 승인한 그대로다. Git 이력 없이 돈다 (기준 커밋 대조는 tools/check_imp109_baseline.py)
+        // =====================================================================
+
+        /// <summary>
+        /// 공식 JSON 16종의 내용 전체를 판본 지문 하나로 고정한다 (`RD-19` §10, `01` D-112~D-114).
+        /// 데이터를 바꾸기로 결정했으면 그 D 번호를 여기에 적고 값을 새로 넣는다. 지문이 바뀌면 그 전에 저장한 런은 이어할 수 없다.
+        /// </summary>
+        [Test]
+        public void TP29_OfficialCatalog_IsExactlyTheApprovedContent()
+        {
+            Assert.AreEqual(672, SchemaTableNames.All.Sum(t => _catalog.Raw.Schema.RowsOf(t).Count));
+            Assert.AreEqual("8a57833b3a778e0e0dae8c2154ee8242ef5b986c3cfb4110d301829e83af863f", _catalog.ContentFingerprint);
         }
 
         // =====================================================================

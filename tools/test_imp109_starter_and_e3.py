@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""IMP-109 (BALANCE-IMPLEMENTATION-01): TP-01·02·24·25·28·29 Python 계약·부정 데이터·범위 검증."""
+"""IMP-109 (BALANCE-IMPLEMENTATION-01): TP-01·02·24·25·28 Python 계약·부정 데이터 검증과 TP-29 A의 판정 시험.
+
+Git 이력 없이 돈다. 기준 커밋과의 대조(TP-29 A) 자체는 여기에 없고 check_imp109_baseline.py를 따로 실행한다.
+"""
 from __future__ import annotations
 
 import copy
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -16,11 +20,11 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import check_catalog_staging as staging  # noqa: E402
 import check_design  # noqa: E402
+import check_imp109_baseline as baseline  # noqa: E402
 from test_check_catalog_staging_nec import by_id, read_rows, write_tables  # noqa: E402
 
 STAGING = ROOT / "DarkLegion" / "CatalogStaging"
 OFFICIAL = ROOT / "DarkLegion" / "OfficialCatalog"
-BASELINE_COMMIT = "bdd9c084801ab963baef317130572d6a1244f48a"
 
 # TP-01: E3 승인 수치 (검사기 고정값이 없는 7건 포함 전수 고정)
 EXPECTED_E3_ENEMIES = {
@@ -57,6 +61,10 @@ EXPECTED_E3_BOSS_ENCOUNTERS = {
 }
 
 
+def tearDownModule():
+    print("\nTP-29 A(기준 커밋 대조)는 이 묶음에 없다. 따로 실행: python tools/check_imp109_baseline.py", file=sys.stderr)
+
+
 def _load_json_rows(table: str) -> dict[str, dict]:
     doc = json.loads((OFFICIAL / f"{table}.json").read_text(encoding="utf-8"))
     return {row["id"]: row for row in doc["rows"]}
@@ -69,7 +77,7 @@ def _validate_map(tables_by_file: dict[str, dict[str, list[dict]]]) -> dict:
 
 
 class Imp109E3DataAndScopeTests(unittest.TestCase):
-    """TP-01, TP-02, TP-28, TP-29."""
+    """TP-01, TP-02, TP-28."""
 
     def test_tp01_all_56_approved_values_including_7_non_hardcoded_rows(self):
         enemies = _load_json_rows("EnemyDef")
@@ -113,51 +121,70 @@ class Imp109E3DataAndScopeTests(unittest.TestCase):
         self.assertEqual(full["pending_external_references"], [])
         self.assertEqual(full["resolved_internal_references"], 1045)
 
-    def test_tp29_catalog_diff_against_baseline_matches_exact_approved_scope(self):
-        # 기준 HEAD bdd9c084와 JSON 16종을 필드 단위로 비교한다.
-        check_git = subprocess.run(
-            ["git", "-C", str(ROOT), "cat-file", "-e", f"{BASELINE_COMMIT}^{{commit}}"],
-            capture_output=True, text=True,
-        )
-        if check_git.returncode != 0:
-            self.skipTest(f"baseline commit {BASELINE_COMMIT} not present in shallow clone")
 
-        unchanged_tables = [
-            "BossPatternDef", "CardDef", "EventDef", "EvolutionPathDef", "FloorEffectDef",
-            "FusionRecipeDef", "MapSlotTemplate", "NodeBuffDef", "PoolDef", "StatusDef",
-        ]
-        for tbl in unchanged_tables:
-            base_raw = subprocess.check_output(
-                ["git", "-C", str(ROOT), "show", f"{BASELINE_COMMIT}:DarkLegion/OfficialCatalog/{tbl}.json"],
-                text=True, encoding="utf-8",
-            )
-            curr_raw = (OFFICIAL / f"{tbl}.json").read_text(encoding="utf-8")
-            self.assertEqual(curr_raw, base_raw, f"미승인 변경 감지: {tbl}.json")
+class Imp109BaselineComparisonTests(unittest.TestCase):
+    """TP-29 A의 판정이 맞는지 본다. 기준 커밋이 없어도 돌도록, 지금 데이터에서 승인한 변경을 되돌려 기준으로 쓴다."""
 
-        # 변경 허용 테이블 6종에서 정확히 56 BD-A + 4 startRelicId + 8 신규 행(Starter Relic 4 + Effect 4)만 바뀐다.
-        changed_fields = 0
-        added_rows = []
-        for tbl in ("ClassDef", "EnemyDef", "EncounterDef", "AllyMonsterDef", "EffectDef", "RelicDef"):
-            base_rows = {r["id"]: r for r in json.loads(subprocess.check_output(
-                ["git", "-C", str(ROOT), "show", f"{BASELINE_COMMIT}:DarkLegion/OfficialCatalog/{tbl}.json"],
-                text=True, encoding="utf-8",
-            ))["rows"]}
-            curr_rows = _load_json_rows(tbl)
-            self.assertEqual(set(base_rows) - set(curr_rows), set(), f"{tbl}: 행 삭제 금지")
-            for rid in sorted(set(curr_rows) - set(base_rows)):
-                added_rows.append((tbl, rid))
-            for rid in sorted(set(base_rows) & set(curr_rows)):
-                b, c = base_rows[rid], curr_rows[rid]
-                for key in set(b) | set(c):
-                    if b.get(key) != c.get(key):
-                        changed_fields += 1
+    @classmethod
+    def setUpClass(cls):
+        cls.current = {table: json.loads(text)["rows"] for table, text in baseline.read_current().items()}
+        cls.base = copy.deepcopy(cls.current)
+        for table, rows in baseline.APPROVED.items():
+            by = by_id(cls.base[table])
+            for row_id, fields in rows.items():
+                for path, (before, _) in fields.items():
+                    *parents, last = path.split(".")
+                    target = by[row_id]
+                    for step in parents:
+                        target = target[int(step)] if isinstance(target, list) else target[step]
+                    if before is baseline.ABSENT:
+                        del target[last]
+                    else:
+                        target[last] = before
+        for table, ids in baseline.NEW_ROWS.items():
+            cls.base[table] = [r for r in cls.base[table] if r["id"] not in ids]
 
-        self.assertEqual(sorted(added_rows), sorted([
-            ("RelicDef", "RD17-S01"), ("RelicDef", "RD17-S02"), ("RelicDef", "RD17-S03"), ("RelicDef", "RD17-S04"),
-            ("EffectDef", "EFF.RELIC.S01"), ("EffectDef", "EFF.RELIC.S02"),
-            ("EffectDef", "EFF.RELIC.S03"), ("EffectDef", "EFF.RELIC.S04"),
-        ]))
-        self.assertEqual(changed_fields, 56 + 4)
+    def problems(self, mutate):
+        current = copy.deepcopy(self.current)
+        mutate(current)
+        as_files = [{table: json.dumps({"rows": rows}) for table, rows in tables.items()} for tables in (self.base, current)]
+        return baseline.problems(*as_files)
+
+    def test_only_the_approved_changes_pass(self):
+        self.assertEqual(self.problems(lambda t: None), [])
+
+    def test_every_other_change_is_named(self):
+        def swap_one_for_another(t):  # 바뀐 개수는 60 그대로다
+            by_id(t["EnemyDef"])["RD16-N21"]["hp"] = 10
+            by_id(t["EnemyDef"])["RD16-N11"]["hp"] = 9
+
+        cases = {
+            "함정 비용": (lambda t: by_id(t["CardDef"])["RD15_C_COM_TR01"].__setitem__("cost", 9), ["CardDef/RD15_C_COM_TR01/cost"]),
+            "보스 행동": (lambda t: t["BossPatternDef"][0]["steps"][0].__setitem__("stepKind", "X"), ["BossPatternDef/"]),
+            "승인 값과 다른 값": (lambda t: by_id(t["EnemyDef"])["RD16-B5"].__setitem__("hp", 56), ["EnemyDef/RD16-B5/hp"]),
+            "빠진 승인 변경": (lambda t: by_id(t["ClassDef"])["CLASS.HOL"].pop("startRelicId"), ["ClassDef/CLASS.HOL/startRelicId"]),
+            "개수만 같음": (swap_one_for_another, ["EnemyDef/RD16-N21/hp", "EnemyDef/RD16-N11/hp"]),
+            "사라진 행": (lambda t: t["EventDef"].pop(), ["EventDef"]),
+            "승인하지 않은 새 행": (lambda t: t["RelicDef"].append({"id": "RD17-X01"}), ["RelicDef/RD17-X01"]),
+            "빠진 새 행": (lambda t: t["EffectDef"].remove(by_id(t["EffectDef"])["EFF.RELIC.S03"]), ["EffectDef/EFF.RELIC.S03"]),
+            "행 순서": (lambda t: t["PoolDef"].reverse(), ["PoolDef: 행 순서"]),
+            "정수가 실수로": (lambda t: by_id(t["CardDef"])["RD15_C_COM_TR01"].__setitem__("cost", 1.0), ["CardDef/RD15_C_COM_TR01/cost"]),
+            "필드 순서만": (lambda t: t["NodeBuffDef"].__setitem__(0, dict(reversed(t["NodeBuffDef"][0].items()))), ["NodeBuffDef: 바꾸지 않기로 한 파일"]),
+            "없어진 표": (lambda t: t.pop("StatusDef"), ["StatusDef"]),
+        }
+        for name, (mutate, expected) in cases.items():
+            with self.subTest(case=name):
+                found = "\n".join(self.problems(mutate))
+                for text in expected:
+                    self.assertIn(text, found)
+
+    def test_missing_baseline_is_not_run_and_never_pass(self):
+        with tempfile.TemporaryDirectory() as empty:
+            run = subprocess.run([sys.executable, "-X", "utf8", str(ROOT / "tools" / "check_imp109_baseline.py")],
+                                 env={**os.environ, "GIT_DIR": empty}, capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+        self.assertIn("NOT RUN", run.stdout)
+        self.assertNotIn("PASS", run.stdout)
 
 
 class Imp109StarterRelicNegativeSchemaTests(unittest.TestCase):
