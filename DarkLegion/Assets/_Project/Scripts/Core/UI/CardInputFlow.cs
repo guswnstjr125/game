@@ -39,7 +39,11 @@ namespace DarkLegion.Core
         Ally,
         HandCard,
         DiscardCard,
-        Token
+        Token,
+        /// <summary>희생할 아군.</summary>
+        Sacrifice,
+        /// <summary>버린 더미에 있는, 되살릴 몬스터 카드.</summary>
+        Revive
     }
 
     /// <summary>한 단계의 후보. 고를 수 없는 후보도 까닭과 함께 담는다.</summary>
@@ -51,8 +55,20 @@ namespace DarkLegion.Core
         public bool Valid { get; internal set; }
         /// <summary>고를 수 없는 까닭. 고를 수 있으면 null.</summary>
         public string Reason { get; internal set; }
+        /// <summary>부활 후보가 새로 나올 때의 능력치. 부활 후보가 아니면 null.</summary>
+        public RevivalPreview Revival { get; internal set; }
+        /// <summary>강화된 카드인지. 카드 후보가 아니면 false.</summary>
+        public bool Upgraded => Card != null && Card.Upgraded;
         internal RuntimeUnit Unit;
         internal RuntimeCard Card;
+    }
+
+    /// <summary>되살린 몬스터의 처음 능력치. 원래 카드의 새 개체이므로 최대 HP이고, 죽기 전의 강화와 상태는 없다 (RD08-R05·Z04).</summary>
+    public sealed class RevivalPreview
+    {
+        public int Hp { get; internal set; }
+        public int Attack { get; internal set; }
+        public int Defense { get; internal set; }
     }
 
     /// <summary>
@@ -77,6 +93,26 @@ namespace DarkLegion.Core
         public CardInputStep Step => _picks.Count < _steps.Count ? _steps[_picks.Count] : CardInputStep.Confirm;
         /// <summary>지금 고른 것만으로 확정할 수 있는지.</summary>
         public bool Ready => Connected && Check(_picks) == PlayResult.Ok;
+        /// <summary>희생해야 하는 최소 수. 0이면 희생하지 않아도 된다.</summary>
+        public int SacrificeMin { get; }
+        /// <summary>희생할 수 있는 최대 수. 0이면 희생 카드가 아니다.</summary>
+        public int SacrificeMax { get; }
+        /// <summary>지금 고른 희생으로 비워질 칸, 고른 순서.</summary>
+        public IReadOnlyList<SlotPosition> FreedSlots => _picks.Where((p, i) => _steps[i] == CardInputStep.Sacrifice)
+            .Select(p => _battle.Field.PositionOf(p.Unit)).Where(p => p.HasValue).Select(p => p.Value).ToArray();
+        /// <summary>
+        /// 이 카드가 새 아군을 놓을 칸 (RD08-S13): 첫 빈 칸, 없으면 처음 비워질 칸. 아직 정해지지 않았거나 놓지 않는 카드면 null.
+        /// </summary>
+        public SlotPosition? LandingSlot
+        {
+            get
+            {
+                if (Type != CardInputType.Summon && Type != CardInputType.OptionalSacrifice
+                    && Type != CardInputType.SacrificeReserve && Type != CardInputType.Revive) return null;
+                var free = _battle.Field.AutoAllySlot();
+                return free ?? FreedSlots.Cast<SlotPosition?>().FirstOrDefault();
+            }
+        }
         /// <summary>남은 단계가 골라도 되고 안 골라도 되는 단계뿐인지.</summary>
         public bool Optional => _picks.Count >= _required;
 
@@ -87,6 +123,7 @@ namespace DarkLegion.Core
             var def = battle.Cards?.Get(card.CardId);
             _handler = CardEffects.For(def);
             Type = TypeOf(def);
+            if (def != null) (SacrificeMin, SacrificeMax) = CardPlayer.SacrificeSpec(def, _handler);
             Plan(def);
         }
 
@@ -131,6 +168,17 @@ namespace DarkLegion.Core
                 case CardInputType.DiscardCard: Need(CardInputStep.DiscardCard); break;
                 case CardInputType.Token: Need(CardInputStep.Token); break;
                 case CardInputType.Summon: PlanSummonTarget(def); break;
+                case CardInputType.Revive: Need(CardInputStep.Revive); break;
+                case CardInputType.Sacrifice:
+                case CardInputType.SacrificeReserve:
+                case CardInputType.SacrificeEnemy:
+                case CardInputType.OptionalSacrifice:
+                    // 소환할 때 고르는 대상은 꼭 필요하므로, 고르지 않아도 되는 희생보다 먼저 받는다 (공포의 군주).
+                    if (Type == CardInputType.OptionalSacrifice) PlanSummonTarget(def);
+                    if (SacrificeMin > 0) Need(Enumerable.Repeat(CardInputStep.Sacrifice, SacrificeMin).ToArray());
+                    _steps.AddRange(Enumerable.Repeat(CardInputStep.Sacrifice, SacrificeMax - SacrificeMin));
+                    if (Type == CardInputType.SacrificeEnemy) Need(CardInputStep.Enemy);
+                    break;
                 case CardInputType.NoTarget:
                 case CardInputType.DrawPileSearch:
                 case CardInputType.Curse:
@@ -179,6 +227,8 @@ namespace DarkLegion.Core
                 if (!option.Valid)
                     option.Reason = _picks.Any(p => p.Key == option.Key) ? "이미 골랐습니다"
                         : step == CardInputStep.Enemy ? "이 카드로 고를 수 없는 적입니다"
+                        : step == CardInputStep.Sacrifice ? "희생할 수 없는 아군입니다"
+                        : step == CardInputStep.Revive ? "이 카드로 부활할 수 없습니다"
                         : step == CardInputStep.Ally ? "이 카드의 조건에 맞지 않는 아군입니다"
                         : "이 카드로 고를 수 없습니다";
             }
@@ -209,9 +259,23 @@ namespace DarkLegion.Core
             if (def == null || Type == CardInputType.None || !Connected) return "사용 불가";
             if (def.Type == CardType.Curse && _handler == null) return "사용할 수 없는 저주";
             if (_battle.Player.CurrentCrystal < CardPlayer.ResolveCost(Card)) return "크리스탈 부족";
-            if (def.Type == CardType.Monster && !_battle.Field.AutoAllySlot().HasValue) return "빈 칸 없음";
-            if (_required == 0 ? Check(_picks) == PlayResult.Ok : Options().Any(o => o.Valid)) return null;
+            if (_required == 0 && Check(_picks) == PlayResult.Ok) return null;
+            // 희생하지 않아도 되는 몬스터 카드는 희생을 골라도 만석에서 쓸 수 없다 (RD08-S14).
+            if (!_battle.Field.AutoAllySlot().HasValue && (def.Type == CardType.Monster || Type == CardInputType.Revive)) return "빈 칸 없음";
+            if (_required > 0 && Options().Any(o => o.Valid)) return null;
+            if (Step == CardInputStep.Revive) return "부활할 카드 없음";
+            if (Step == CardInputStep.Sacrifice) return "희생할 아군 없음";
             return _steps.Count > 0 ? "대상 없음" : "조건 부족";
+        }
+
+        /// <summary>이 아군을 고르면 실제로 회복할 양과 최대 HP를 넘어 사라질 양. 회복 카드가 아니거나 회복하지 않을 아군이면 null.</summary>
+        public (int actual, int overflow)? HealOf(string unitId)
+        {
+            int amount = _handler?.HealAmount ?? 0;
+            var ally = _battle.Allies.FirstOrDefault(a => a.UnitId == unitId && !a.IsDead);
+            if (amount <= 0 || ally == null || ally.Flags.CannotHeal || ally.CurrentHP >= ally.MaxHP.FinalValue) return null;
+            int actual = Math.Min(amount, ally.MaxHP.FinalValue - ally.CurrentHP);
+            return (actual, amount - actual);
         }
 
         /// <summary>고른 것을 모은 카드 사용 명령.</summary>
@@ -230,6 +294,7 @@ namespace DarkLegion.Core
         CardPlay Build(IReadOnlyList<CardInputOption> picks)
         {
             var play = new CardPlay { Card = Card };
+            var sacrifices = new List<RuntimeMonster>();
             for (int i = 0; i < picks.Count; i++)
             {
                 var pick = picks[i];
@@ -243,7 +308,15 @@ namespace DarkLegion.Core
                     case CardInputStep.HandCard:
                     case CardInputStep.DiscardCard: play.ChosenCard = pick.Card; break;
                     case CardInputStep.Token: play.TokenChoices = new[] { pick.DataId }; break;
+                    case CardInputStep.Revive: play.ReviveTargets = new[] { pick.Card }; break;
+                    case CardInputStep.Sacrifice: sacrifices.Add((RuntimeMonster)pick.Unit); break;
                 }
+            }
+            if (sacrifices.Count > 0)
+            {
+                play.Sacrifices = sacrifices;
+                // 대상이 아군인 희생 카드는 희생할 아군이 곧 대상이다.
+                if (_handler?.Target == CardTarget.SelectedAlly) play.Target = sacrifices[0];
             }
             return play;
         }
@@ -253,12 +326,22 @@ namespace DarkLegion.Core
             switch (step)
             {
                 case CardInputStep.Enemy: return _battle.Enemies.Where(e => !e.IsDead).Select(UnitOption);
+                case CardInputStep.Sacrifice:
                 case CardInputStep.Ally: return _battle.Allies.Where(a => !a.IsDead).Select(UnitOption);
                 case CardInputStep.HandCard: return _battle.Player.Deck.Hand.Where(c => c != Card).Select(CardOption);
                 case CardInputStep.DiscardCard: return _battle.Player.Deck.DiscardPile.Select(CardOption);
+                case CardInputStep.Revive: return _battle.ReviveCandidates().Select(ReviveOption);
                 case CardInputStep.Token: return _handler.TokenCandidates.Select(id => new CardInputOption { Key = id, DataId = id });
                 default: return Enumerable.Empty<CardInputOption>();
             }
+        }
+
+        CardInputOption ReviveOption(RuntimeCard card)
+        {
+            var option = CardOption(card);
+            var (hp, attack, defense) = MonsterFactory.StatsOf(_battle.Cards.Get(card.CardId), card.Upgraded);
+            option.Revival = new RevivalPreview { Hp = hp, Attack = attack, Defense = defense };
+            return option;
         }
 
         static CardInputOption UnitOption(RuntimeUnit unit) => new CardInputOption { Key = unit.UnitId, DataId = unit.DataId, Unit = unit };

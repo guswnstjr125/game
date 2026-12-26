@@ -642,7 +642,11 @@ namespace DarkLegion.Core
             if (effect.Family == OfficialSkillFamily.F12) handler.Pick = CardPick.DiscardFusionMaterial;
             else if (effect.Family == OfficialSkillFamily.F22) handler.Pick = CardPick.DiscardCommonSkill;
             else if (effect.Steps.Any(s => s.Op == OfficialSkillOp.Discard)) handler.Pick = CardPick.HandCommonSkill;
-            if (effect.UsesHeal) handler.RequiredClassAbility = ClassAbility.CombatHeal;
+            if (effect.UsesHeal)
+            {
+                handler.RequiredClassAbility = ClassAbility.CombatHeal;
+                handler.HealAmount = effect.Steps.First(s => s.Op == OfficialSkillOp.Heal).Amount;
+            }
             return handler;
         }
 

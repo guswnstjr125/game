@@ -2762,10 +2762,10 @@
     },
     {
       "group_id": "RC-UI17",
-      "mapping_status": "UNRESOLVED",
+      "mapping_status": "CONFIRMED",
       "original_contract": null,
-      "primary_implementation_imp": null,
-      "integration_verification_imp": null,
+      "primary_implementation_imp": "IMP-054A",
+      "integration_verification_imp": "IMP-059A",
       "related_official_scope": {
         "path": "docs/redesign/RD-20_UI_상세설계.md",
         "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
@@ -2795,14 +2795,91 @@
       ],
       "alternate_spelling_assignments": [],
       "registration_status": "PRESENT",
-      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+      "contract_review": "역사적 원문 미확보(original_contract: null) 보존. MS-07 AUTONOMOUS EXEC-01 RESUME-01 D3(사용자 승인, 2026-12-23)에 따라 승인 설계와 #240 범위·완료 조건으로 계약을 작성함. 세부 계약의 적합성은 최종 PM 검수에서 판정하고 CONFIRMED는 반영 PR의 병합으로 효력이 생김. 계약 작성은 검증 PASS가 아님.",
+      "final_integration_verification_imp": "IMP-067",
+      "approved_contract": {
+        "title": "희생·부활·회복 대상 선택과 예약 칸 검증 (IMP-054A 등록 범위)",
+        "purpose": "희생과 부활 카드의 입력 단계가 카드 사용 명령 하나로만 실행되고, 화면이 보인 후보·예약 칸·부활 능력치·회복량이 실제 결과와 같은지 확인한다.",
+        "official_basis": [
+          "RD-08 S08~S10·S13·S14, V02~V08, H05~H09, Z04, RD-15 R3-B, RD-20 §8 NEC·HOL",
+          "REVISION-DESIGN-01 EXEC-03 §7.6 유형 10·12~15, §6.4 DC-CRD-06, DC-CLS-06 C-NEC-1·C-HOL-1·C-HOL-2, RV-20-08",
+          "IMP-054A (#240) 포함·제외 범위와 완료 조건"
+        ],
+        "scope": [
+          "RC-UI17: 유형 12~15의 희생 대상, 비워질 칸, 예약 칸, 선택 희생의 확정",
+          "RC-UI18: 유형 10의 부활 후보와 부활 뒤 능력치, 회복 카드의 실제 회복량과 초과량",
+          "희생 단독 버튼 제거, 클래스 안내 3종의 조건"
+        ],
+        "exclusions": [
+          "희생·부활·회복 규칙 변경",
+          "융합·원소·진화 입력 (IMP-054B)",
+          "레거시 코드 삭제 (IMP-095)"
+        ],
+        "preconditions": [
+          "공식 카탈로그로 연 NEC와 HOL 전투가 있다.",
+          "Unity 6000.3.29f1에서 검증 대상 Commit·Tree를 식별할 수 있다."
+        ],
+        "input_conditions": [
+          "희생 카드를 고르고 아군을 고른다. 같은 선택을 두 번 낸다.",
+          "희생과 적을 함께 고르는 카드에서 중간에 취소한다.",
+          "빈 칸이 있을 때와 만석일 때 후열 교대를 쓴다.",
+          "선택 희생 몬스터를 희생 0, 1, 최대 수로 소환한다. 만석에서도 시도한다.",
+          "강화된 아군과 버프가 있던 아군을 죽인 뒤 부활 카드를 쓴다.",
+          "조금 다친 아군과 많이 다친 아군에게 회복 카드를 쓴다."
+        ],
+        "expected_behavior": [
+          "희생할 수 있는 아군만 고를 수 있고 희생 불가 아군은 까닭이 보인다.",
+          "선택 수 n/필요 수와 비워질 칸 번호가 보인다.",
+          "예약으로 보인 칸에 새 아군이 실제로 나온다.",
+          "희생 0도 유효하고, 최소 희생이 0인 몬스터 카드는 만석에서 거부된다.",
+          "부활 목록의 HP·ATK·DEF가 부활한 새 개체와 같고 이전 버프·상태가 남지 않는다.",
+          "회복 예상의 실제량과 초과량이 회복 사건 값과 같다.",
+          "취소와 두 번째 제출은 비용·카드·난수를 바꾸지 않는다."
+        ],
+        "exception_and_recovery": [
+          "단계 도중 취소하면 카드가 손패에 그대로 남는다."
+        ],
+        "verification_environment": {
+          "core_design_ci": "GitHub Actions 필수 CI",
+          "unity": "Windows 로컬 개발 환경, Unity 6000.3.29f1 (IP-06 G-3 실행 범위). CI로 대체하지 않는다"
+        },
+        "required_evidence": {
+          "editmode": "유형 10·12~15의 단계와 거부, 예약 칸과 실제 칸, 부활 예상과 실제, 회복 예상과 사건, 안내 조건",
+          "playmode": "화면 자리의 클릭과 키보드 입력, 예약 칸 표시, 부활 목록, 회복 예상, 글자 넘침",
+          "gui": "Windows Player에서 희생 카드, 선택 희생 소환, 부활, 회복과 3개 해상도의 글자"
+        },
+        "verification_timing": {
+          "pre_start": "계약·책임·검증 범위 확정 (RDY-06, RESUME-01 D3)",
+          "post_implementation": "IMP-054A 구현 완료 후 T01·T14·T09·T10·T11 직접 검증",
+          "integration": "IMP-059A(MS-07 단계 통합) 및 IMP-067(MS-12 최종 Unity 통합 검증)"
+        },
+        "verification_methods": [
+          "T01",
+          "T14",
+          "T09",
+          "T10",
+          "T11"
+        ],
+        "pass_conditions": "PASS: 위 기대 동작이 필수 환경에서 모두 확인되고 등록된 검증 유형에 미검증 필수 항목이 없다",
+        "fail_conditions": "FAIL: 화면이 보인 칸·능력치·회복량이 실제와 다르거나, 취소나 중복 제출이 상태를 바꾸거나, 비용이 두 번 빠진다",
+        "responsibility_boundary": [
+          "IMP-054A는 유형 10·12~15를 맡는다. 유형 3·16은 IMP-054B가 맡는다.",
+          "NOT RUN: 필수 환경에서 실행하지 않은 항목. BLOCKED: 선행 결함이나 승인 대기로 실행할 수 없는 항목. 둘 다 PASS로 세지 않는다."
+        ],
+        "undetermined": [
+          "RC-UI17·RC-UI18 사이의 번호별 구분은 원문이 없어 미확정이다. 등록 자료가 같은 IMP-054A 범위를 배정했으므로 모두 같은 계약 전체를 충족해야 한다."
+        ],
+        "approval_source": "MS-07 AUTONOMOUS EXEC-01 RESUME-01 D3 사용자 승인 (2026-12-23): 기존 공식 설계에 근거한 계약 작성 및 적용",
+        "historical_original_present": false,
+        "actual_test_status": "NOT_RUN"
+      }
     },
     {
       "group_id": "RC-UI18",
-      "mapping_status": "UNRESOLVED",
+      "mapping_status": "CONFIRMED",
       "original_contract": null,
-      "primary_implementation_imp": null,
-      "integration_verification_imp": null,
+      "primary_implementation_imp": "IMP-054A",
+      "integration_verification_imp": "IMP-059A",
       "related_official_scope": {
         "path": "docs/redesign/RD-20_UI_상세설계.md",
         "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
@@ -2832,7 +2909,84 @@
       ],
       "alternate_spelling_assignments": [],
       "registration_status": "PRESENT",
-      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+      "contract_review": "역사적 원문 미확보(original_contract: null) 보존. MS-07 AUTONOMOUS EXEC-01 RESUME-01 D3(사용자 승인, 2026-12-23)에 따라 승인 설계와 #240 범위·완료 조건으로 계약을 작성함. 세부 계약의 적합성은 최종 PM 검수에서 판정하고 CONFIRMED는 반영 PR의 병합으로 효력이 생김. 계약 작성은 검증 PASS가 아님.",
+      "final_integration_verification_imp": "IMP-067",
+      "approved_contract": {
+        "title": "희생·부활·회복 대상 선택과 예약 칸 검증 (IMP-054A 등록 범위)",
+        "purpose": "희생과 부활 카드의 입력 단계가 카드 사용 명령 하나로만 실행되고, 화면이 보인 후보·예약 칸·부활 능력치·회복량이 실제 결과와 같은지 확인한다.",
+        "official_basis": [
+          "RD-08 S08~S10·S13·S14, V02~V08, H05~H09, Z04, RD-15 R3-B, RD-20 §8 NEC·HOL",
+          "REVISION-DESIGN-01 EXEC-03 §7.6 유형 10·12~15, §6.4 DC-CRD-06, DC-CLS-06 C-NEC-1·C-HOL-1·C-HOL-2, RV-20-08",
+          "IMP-054A (#240) 포함·제외 범위와 완료 조건"
+        ],
+        "scope": [
+          "RC-UI17: 유형 12~15의 희생 대상, 비워질 칸, 예약 칸, 선택 희생의 확정",
+          "RC-UI18: 유형 10의 부활 후보와 부활 뒤 능력치, 회복 카드의 실제 회복량과 초과량",
+          "희생 단독 버튼 제거, 클래스 안내 3종의 조건"
+        ],
+        "exclusions": [
+          "희생·부활·회복 규칙 변경",
+          "융합·원소·진화 입력 (IMP-054B)",
+          "레거시 코드 삭제 (IMP-095)"
+        ],
+        "preconditions": [
+          "공식 카탈로그로 연 NEC와 HOL 전투가 있다.",
+          "Unity 6000.3.29f1에서 검증 대상 Commit·Tree를 식별할 수 있다."
+        ],
+        "input_conditions": [
+          "희생 카드를 고르고 아군을 고른다. 같은 선택을 두 번 낸다.",
+          "희생과 적을 함께 고르는 카드에서 중간에 취소한다.",
+          "빈 칸이 있을 때와 만석일 때 후열 교대를 쓴다.",
+          "선택 희생 몬스터를 희생 0, 1, 최대 수로 소환한다. 만석에서도 시도한다.",
+          "강화된 아군과 버프가 있던 아군을 죽인 뒤 부활 카드를 쓴다.",
+          "조금 다친 아군과 많이 다친 아군에게 회복 카드를 쓴다."
+        ],
+        "expected_behavior": [
+          "희생할 수 있는 아군만 고를 수 있고 희생 불가 아군은 까닭이 보인다.",
+          "선택 수 n/필요 수와 비워질 칸 번호가 보인다.",
+          "예약으로 보인 칸에 새 아군이 실제로 나온다.",
+          "희생 0도 유효하고, 최소 희생이 0인 몬스터 카드는 만석에서 거부된다.",
+          "부활 목록의 HP·ATK·DEF가 부활한 새 개체와 같고 이전 버프·상태가 남지 않는다.",
+          "회복 예상의 실제량과 초과량이 회복 사건 값과 같다.",
+          "취소와 두 번째 제출은 비용·카드·난수를 바꾸지 않는다."
+        ],
+        "exception_and_recovery": [
+          "단계 도중 취소하면 카드가 손패에 그대로 남는다."
+        ],
+        "verification_environment": {
+          "core_design_ci": "GitHub Actions 필수 CI",
+          "unity": "Windows 로컬 개발 환경, Unity 6000.3.29f1 (IP-06 G-3 실행 범위). CI로 대체하지 않는다"
+        },
+        "required_evidence": {
+          "editmode": "유형 10·12~15의 단계와 거부, 예약 칸과 실제 칸, 부활 예상과 실제, 회복 예상과 사건, 안내 조건",
+          "playmode": "화면 자리의 클릭과 키보드 입력, 예약 칸 표시, 부활 목록, 회복 예상, 글자 넘침",
+          "gui": "Windows Player에서 희생 카드, 선택 희생 소환, 부활, 회복과 3개 해상도의 글자"
+        },
+        "verification_timing": {
+          "pre_start": "계약·책임·검증 범위 확정 (RDY-06, RESUME-01 D3)",
+          "post_implementation": "IMP-054A 구현 완료 후 T01·T14·T09·T10·T11 직접 검증",
+          "integration": "IMP-059A(MS-07 단계 통합) 및 IMP-067(MS-12 최종 Unity 통합 검증)"
+        },
+        "verification_methods": [
+          "T01",
+          "T14",
+          "T09",
+          "T10",
+          "T11"
+        ],
+        "pass_conditions": "PASS: 위 기대 동작이 필수 환경에서 모두 확인되고 등록된 검증 유형에 미검증 필수 항목이 없다",
+        "fail_conditions": "FAIL: 화면이 보인 칸·능력치·회복량이 실제와 다르거나, 취소나 중복 제출이 상태를 바꾸거나, 비용이 두 번 빠진다",
+        "responsibility_boundary": [
+          "IMP-054A는 유형 10·12~15를 맡는다. 유형 3·16은 IMP-054B가 맡는다.",
+          "NOT RUN: 필수 환경에서 실행하지 않은 항목. BLOCKED: 선행 결함이나 승인 대기로 실행할 수 없는 항목. 둘 다 PASS로 세지 않는다."
+        ],
+        "undetermined": [
+          "RC-UI17·RC-UI18 사이의 번호별 구분은 원문이 없어 미확정이다. 등록 자료가 같은 IMP-054A 범위를 배정했으므로 모두 같은 계약 전체를 충족해야 한다."
+        ],
+        "approval_source": "MS-07 AUTONOMOUS EXEC-01 RESUME-01 D3 사용자 승인 (2026-12-23): 기존 공식 설계에 근거한 계약 작성 및 적용",
+        "historical_original_present": false,
+        "actual_test_status": "NOT_RUN"
+      }
     },
     {
       "group_id": "RC-UI19",

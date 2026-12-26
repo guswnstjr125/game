@@ -108,6 +108,8 @@ namespace DarkLegion.Core
         public CardPick Pick;
         /// <summary>공식 카드의 입력 유형 (§7.6). 공식 전투가 아니면 None이다.</summary>
         public CardInputType Input;
+        /// <summary>고른 아군을 회복하는 공식 카드인지.</summary>
+        public bool Heals;
         /// <summary>쓸 수 없는 까닭. 쓸 수 있거나 다른 이유로 잠긴 동안이면 null.</summary>
         public string BlockedReason;
     }
@@ -939,6 +941,7 @@ namespace DarkLegion.Core
             return new HandCardView
             {
                 Input = input,
+                Heals = Context.UsesOfficialCombat && handler?.HealAmount > 0,
                 BlockedReason = reason,
                 Selectable = Context.Outcome == BattleOutcome.None && Context.State == BattleState.WaitingDiscard,
                 Pick = handler == null ? CardPick.None : handler.Pick,

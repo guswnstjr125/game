@@ -122,6 +122,8 @@ namespace DarkLegion.Core
         internal bool TakesSecondAlly;
         /// <summary>아군을 1~2마리 고르는 카드. 둘째는 고르지 않아도 된다.</summary>
         internal bool SecondAllyOptional;
+        /// <summary>고른 아군 하나에게 요청하는 회복량. 0이면 고른 아군을 회복하는 카드가 아니다.</summary>
+        internal int HealAmount;
         /// <summary>뽑을 더미를 살펴 고르는 카드.</summary>
         internal bool SearchesDrawPile;
         /// <summary>고를 수 있는 토큰 정의 ID.</summary>
@@ -325,7 +327,7 @@ namespace DarkLegion.Core
         }
 
         /// <summary>희생 수 [최소, 최대]: 정의 값이 있으면 정의, 없으면 카드 동작 (`RD08-S03`·`S09`).</summary>
-        private static (int min, int max) SacrificeSpec(CardDefinition def, CardHandler handler) =>
+        internal static (int min, int max) SacrificeSpec(CardDefinition def, CardHandler handler) =>
             (def.SacrificeMin ?? handler?.SacrificeMin ?? 0, def.SacrificeMax ?? handler?.SacrificeMax ?? 0);
 
         /// <summary>
@@ -501,12 +503,14 @@ namespace DarkLegion.Core
         /// <summary>전투 컨텍스트 없이 만든 토큰(테스트 직접 생성)용 순번. 전투 경로는 세션 순번을 쓴다 (IMP-027).</summary>
         private static int _seq;
 
+        /// <summary>이 카드로 새로 나오는 개체의 처음 능력치.</summary>
+        public static (int hp, int attack, int defense) StatsOf(CardDefinition def, bool upgraded) => upgraded
+            ? (def.UpHp ?? def.Hp, def.UpAtk ?? def.Atk, def.UpDef ?? def.Def)
+            : (def.Hp, def.Atk, def.Def);
+
         public static RuntimeMonster FromCard(BattleContext ctx, CardDefinition def, RuntimeCard card)
         {
-            bool up = card != null && card.Upgraded;
-            int hp = up && def.UpHp.HasValue ? def.UpHp.Value : def.Hp;
-            int atk = up && def.UpAtk.HasValue ? def.UpAtk.Value : def.Atk;
-            int dfn = up && def.UpDef.HasValue ? def.UpDef.Value : def.Def;
+            var (hp, atk, dfn) = StatsOf(def, card != null && card.Upgraded);
             // 개체 이름은 사건 DetailCode에 실리므로 세션 안에서만 증가한다: 같은 시드·입력 → 같은 사건 (RD-03 §4, IMP-027).
             var m = new RuntimeMonster($"M{(ctx != null ? ctx.NextUnitNameSequence() : ++_seq)}", def.Id, hp, atk, dfn, card)
             {
