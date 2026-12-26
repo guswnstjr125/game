@@ -22,6 +22,7 @@ namespace DarkLegion.Tests.EditMode
         private const long SoulPrisonSeed = 49079L;
         /// <summary>4층 노드 5 정예(ENC.F4.E1: RD16-L4 + RD16-N41)에 도달하는 시드.</summary>
         private const long EliteSeed = 47002L;
+        private const long BoneCharmEliteSeed = 47006L;
 
         private static OfficialProductCatalog _official;
         private readonly List<string> _dirs = new List<string>();
@@ -791,9 +792,9 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void TEST12_TEST13_F05_T1024_OfficialBattleEntryCheckpoint_OriginalAndNewStoreSessions_GiveTheSameLifetimeResults()
         {
-            // F4-N4 휴식에서 NB.ALLY_ATK 획득 → F4-N5 정예(RD16-L4) 전투 진입 체크포인트 (시드 47002, RD17-N01 보유)
+            // F4-N4 휴식에서 NB.ALLY_ATK 획득 → F4-N5 정예(RD16-L4) 전투 진입 체크포인트 (시드 47006, RD17-N01 보유)
             string dir = NewDir();
-            var s = Start(new OfficialRunCheckpointStore(dir), EliteSeed, "RUN-049A-T1024F");
+            var s = Start(new OfficialRunCheckpointStore(dir), BoneCharmEliteSeed, "RUN-049A-T1024F");
             PlayUntil(s, x => x.Run.Floor == 4 && KindOf(x) == NodeKind.Rest, restBuffFirst: true);
             string restNode = s.Run.CurrentNodeId;
             Ok(s.TryEnterRest(out var rest), s, "rest");

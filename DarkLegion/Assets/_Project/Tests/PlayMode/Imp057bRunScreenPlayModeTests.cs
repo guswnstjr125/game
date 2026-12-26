@@ -22,153 +22,8 @@ namespace DarkLegion.Tests.PlayMode
     /// </summary>
     [NoLegacyCalls]
     [Category("IMP_057B")]
-    public sealed class Imp057bRunScreenPlayModeTests
+    public sealed class Imp057bRunScreenPlayModeTests : RunScreenPlayModeBase
     {
-        const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Instance;
-        static readonly Type ControllerType = Type.GetType("DarkLegion.UI.RunScreenController, Assembly-CSharp");
-
-        sealed class ProbeFs : ISaveFileSystem
-        {
-            readonly PhysicalSaveFileSystem _p = new PhysicalSaveFileSystem();
-            public volatile bool Fail;
-            public volatile int DelayMilliseconds;
-            public int RunWrites;
-
-            public void CreateDirectory(string path) => _p.CreateDirectory(path);
-            public bool Exists(string path) => _p.Exists(path);
-            public string ReadAllText(string path) => _p.ReadAllText(path);
-            public void WriteAllText(string path, string contents)
-            {
-                if (Path.GetFileName(path).StartsWith(OfficialRunCheckpointStore.FileName, StringComparison.Ordinal))
-                {
-                    RunWrites++;
-                    if (DelayMilliseconds > 0) Thread.Sleep(DelayMilliseconds);
-                    if (Fail) throw new IOException("injected");
-                }
-                _p.WriteAllText(path, contents);
-            }
-            public void Move(string source, string destination) => _p.Move(source, destination);
-            public void Replace(string source, string destination) => _p.Replace(source, destination);
-            public void Delete(string path) => _p.Delete(path);
-            public string[] GetFiles(string path, string pattern) => _p.GetFiles(path, pattern);
-        }
-
-        GameObject _go;
-        Component _controller;
-        string _dir;
-        ProbeFs _files;
-        Keyboard _keyboard;
-        bool _addedKeyboard;
-        InputSettings.EditorInputBehaviorInPlayMode _editorInput;
-        InputSettings.BackgroundBehavior _background;
-
-        [UnitySetUp]
-        public IEnumerator SetUp()
-        {
-            _editorInput = InputSystem.settings.editorInputBehaviorInPlayMode;
-            _background = InputSystem.settings.backgroundBehavior;
-            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
-            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
-            _addedKeyboard = Keyboard.current == null;
-            _keyboard = Keyboard.current ?? InputSystem.AddDevice<Keyboard>();
-            _dir = Path.Combine(Application.temporaryCachePath, Guid.NewGuid().ToString("N"));
-            _files = new ProbeFs();
-            yield return Launch();
-        }
-
-        [TearDown]
-        public void TearDown()
-        {
-            Close();
-            if (Directory.Exists(_dir)) Directory.Delete(_dir, true);
-            if (_addedKeyboard) InputSystem.RemoveDevice(_keyboard);
-            InputSystem.settings.editorInputBehaviorInPlayMode = _editorInput;
-            InputSystem.settings.backgroundBehavior = _background;
-        }
-
-        IEnumerator Launch(string catalog = null)
-        {
-            Assert.NotNull(ControllerType);
-            _go = new GameObject("RunMap");
-            _controller = _go.AddComponent(ControllerType);
-            Set("SaveDirectory", _dir);
-            Set("Files", _files);
-            Set("OfficialCatalogDirectory", catalog);
-            yield return null;
-            yield return null;
-        }
-
-        void Close()
-        {
-            foreach (var name in new[] { "RunScreens", "BattleScreen", "BattleCanvas", "BattleInspectCanvas", "EventSystem" })
-            {
-                var go = GameObject.Find(name);
-                if (go != null) UnityEngine.Object.DestroyImmediate(go);
-            }
-            if (_go != null) UnityEngine.Object.DestroyImmediate(_go);
-        }
-
-        void Set(string property, object value) => ControllerType.GetProperty(property).SetValue(_controller, value);
-        T Get<T>(string property) => (T)ControllerType.GetProperty(property).GetValue(_controller);
-        RunViewModel View => Get<RunViewModel>("View");
-        RunScreenSession Session => Get<RunScreenSession>("Session");
-
-        static Button Named(string name) => UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None).FirstOrDefault(b => b.name == name);
-        static bool HasText(string part) => UnityEngine.Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Any(t => t.text.Contains(part));
-
-        IEnumerator Settle()
-        {
-            float until = Time.realtimeSinceStartup + 10f;
-            while (Get<bool>("Busy") && Time.realtimeSinceStartup < until) yield return null;
-            Assert.IsFalse(Get<bool>("Busy"));
-            yield return null;
-            yield return null;
-        }
-
-        IEnumerator Press(string name)
-        {
-            var button = Named(name);
-            Assert.NotNull(button, name + " 버튼이 없습니다");
-            Assert.IsTrue(button.interactable, name + " 비활성");
-            button.onClick.Invoke();
-            yield return Settle();
-        }
-
-        IEnumerator Tap(Key key)
-        {
-            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(key));
-            yield return null;
-            InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
-            yield return null;
-            yield return Settle();
-        }
-
-        IEnumerator EnterBattle()
-        {
-            yield return Press("NewRun_NEC");
-            Assert.AreEqual(RunScreen.Map, View.Screen);
-            yield return Press("Node_1");
-            Assert.AreEqual(RunScreen.Battle, View.Screen);
-            Assert.NotNull(GameObject.Find("BattleScreen"));
-        }
-
-        void KillEnemies()
-        {
-            var ctx = Session.Battle.Context;
-            for (int wave = 0; wave < 6 && ctx.Outcome == BattleOutcome.None; wave++)
-            {
-                ctx.ExecuteJudgment(new JudgmentInputRecord("Imp057B", ctx.Player.EntityId), c =>
-                {
-                    foreach (var e in c.Enemies.Where(x => !x.IsDead).ToList())
-                        c.Queue.EnqueueMain(new DamageAction { Source = c.Player, Target = e, BaseDamage = 9999, IgnoreShield = true, IgnoreDefense = true });
-                }, JudgmentInputKind.System);
-                if (ctx.Outcome == BattleOutcome.None) { ctx.StartPlayerTurn(); ctx.EndPlayerTurn(); }
-            }
-            Assert.AreEqual(BattleOutcome.Victory, ctx.Outcome);
-            var view = GameObject.Find("BattleScreen").GetComponent("BattleScreenView");
-            view.GetType().GetMethod("Refresh", Hidden).Invoke(view, null);
-        }
-
         [Test]
         public void ProductScene_StartsTheOfficialController_AndNotTheLegacyMap()
         {
@@ -191,7 +46,7 @@ namespace DarkLegion.Tests.PlayMode
             Close();
             yield return Launch();
             Assert.IsTrue(View.Title.CanContinue);
-            Assert.IsFalse(Named("NewRun_NEC").interactable);
+            Assert.IsFalse(Named("NewRun").interactable);
             yield return Press("ContinueRun");
             Assert.AreEqual(RunScreen.Reward, View.Screen);
         }
@@ -199,7 +54,8 @@ namespace DarkLegion.Tests.PlayMode
         [UnityTest]
         public IEnumerator DoubleClick_StartsOneRun()
         {
-            var button = Named("NewRun_NEC");
+            yield return Press("NewRun");
+            var button = Named("StartRun");
             button.onClick.Invoke();
             button.onClick.Invoke();
             yield return Settle();
@@ -209,13 +65,14 @@ namespace DarkLegion.Tests.PlayMode
         [UnityTest]
         public IEnumerator SlowSave_ShowsSaving_BlocksInput_AndHidesTheResultUntilDone()
         {
+            yield return Press("NewRun");
             _files.DelayMilliseconds = 900;
-            Named("NewRun_NEC").onClick.Invoke();
+            Named("StartRun").onClick.Invoke();
             Assert.IsTrue(Get<bool>("Busy"));
             yield return null;
             Assert.IsTrue(HasText("저장 중"));
             Assert.IsNull(Named("Node_1"), "저장 전 맵 노출 금지");
-            Named("NewRun_NEC").onClick.Invoke();
+            Named("StartRun").onClick.Invoke();
             yield return Settle();
             Assert.IsFalse(HasText("저장 중"));
             Assert.AreEqual((RunScreen.Map, 1), (View.Screen, _files.RunWrites));
@@ -224,7 +81,7 @@ namespace DarkLegion.Tests.PlayMode
         [UnityTest]
         public IEnumerator SaveFailure_OffersTheOfficialButtons_IgnoresEscape_AndRetryContinues()
         {
-            yield return Press("NewRun_NEC");
+            yield return StartRun();
             _files.Fail = true;
             yield return Press("Node_1");
             Assert.IsNull(GameObject.Find("BattleScreen"));
@@ -291,7 +148,7 @@ namespace DarkLegion.Tests.PlayMode
         [UnityTest]
         public IEnumerator Pause_ShowsTheBattleHpInBattle_AndTheRunHpOutside_WithoutChangingAnything()
         {
-            yield return Press("NewRun_NEC");
+            yield return StartRun();
             yield return SeePauseHp(80, 80, "맵");
             yield return Press("Node_1");
             yield return SeePauseHp(80, 80, "전투 진입 직후");
@@ -329,7 +186,7 @@ namespace DarkLegion.Tests.PlayMode
             foreach (var b in pause.GetComponentsInChildren<Button>())
                 foreach (var next in new[] { b.FindSelectableOnUp(), b.FindSelectableOnDown(), b.FindSelectableOnLeft(), b.FindSelectableOnRight() })
                     Assert.IsTrue(next == null || next.transform.IsChildOf(pause), b.name + " → " + next);
-            Assert.AreSame(Named("OpenForfeit"), Named("ResumeGame").FindSelectableOnDown());
+            Assert.AreSame(Named("PauseSettings"), Named("ResumeGame").FindSelectableOnDown());
             yield return Press("PauseToTitle");
             var cancel = Named("ConfirmCancel");
             Assert.AreSame(Named("ConfirmAccept"), cancel.FindSelectableOnLeft());
@@ -355,7 +212,7 @@ namespace DarkLegion.Tests.PlayMode
         [UnityTest]
         public IEnumerator Forfeit_SettlesOnce_AndUnlocksTheNextRun()
         {
-            yield return Press("NewRun_NEC");
+            yield return StartRun();
             yield return Tap(Key.Escape);
             yield return Press("OpenForfeit");
             yield return Press("ConfirmAccept");
@@ -379,12 +236,13 @@ namespace DarkLegion.Tests.PlayMode
         [UnityTest]
         public IEnumerator DamagedSave_IsReported_AndLeftUntouched()
         {
-            yield return Press("NewRun_NEC");
+            yield return StartRun();
             Close();
             string path = Path.Combine(_dir, OfficialRunCheckpointStore.FileName);
             File.WriteAllText(path, "{broken");
             yield return Launch();
-            yield return Press("ContinueRun");
+            Assert.IsFalse(Named("ContinueRun").interactable, "유효한 이어하기만 활성");
+            yield return Press("SaveProblem");
             Assert.IsTrue(HasText("손상"));
             Assert.IsNull(Named("RetrySave"));
             yield return Press("ErrorToTitle");
