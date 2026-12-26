@@ -953,6 +953,7 @@ namespace DarkLegion.Core
             {
                 ctx = OfficialCombatSession.Create(official.Raw, encounterId, seed, battleIds);
                 ctx.Cards = official.Cards;
+                ctx.SetOfficialTopCardIds(official.TopCardIds);
                 ctx.FinalJudgmentUsed = run.FinalJudgmentUsed;
                 ctx.Fusion = official.Fusion;
                 ctx.Evolution = official.Evolutions;

@@ -744,6 +744,7 @@ RD18_COUNTS = {
     "일반 적": ("EnemyDef", "Normal"), "정예": ("EnemyDef", "Elite"),
     "보스": ("EnemyDef", "Boss"), "적 정의 합계": ("EnemyDef", None),
     "전투 편성": ("EncounterDef", None),
+    "시작 유물": ("RelicDef", "Starter"),
     "일반 유물": ("RelicDef", "Normal"), "보스 유물": ("RelicDef", "Boss"),
     "유물 합계": ("RelicDef", None),
     "노드 버프": ("NodeBuffDef", None), "노드 버프 풀": ("PoolDef", "NodeBuff"),
@@ -803,6 +804,29 @@ def o2_official_counts():
         else:
             got = sum(1 for r in rows if kind is None or r["kind"] == kind)
         check("O2 " + name, got == want[name], f"RD-18 §3 / {sheet}", got, want[name])
+
+    # PD-REV-05 / TP-25: 시작 유물 4·일반 8·보스 4·합계 16, 클래스당 1:1 연결, 보상 풀 제외 검사
+    relics = _official_rows("RelicDef")
+    starter_ids = {r["id"] for r in relics if r.get("kind") == "Starter"}
+    normal_ids = {r["id"] for r in relics if r.get("kind") == "Normal"}
+    boss_ids = {r["id"] for r in relics if r.get("kind") == "Boss"}
+    check("O2 유물 분류 합계", len(starter_ids) == 4 and len(normal_ids) == 8 and len(boss_ids) == 4 and len(relics) == 16,
+          "RelicDef", (len(starter_ids), len(normal_ids), len(boss_ids), len(relics)), "(4, 8, 4, 16)")
+    classes = _official_rows("ClassDef")
+    class_starters = [r.get("startRelicId") for r in classes]
+    check("O2 클래스 시작 유물 1:1 연결",
+          len(classes) == 4 and all(s in starter_ids for s in class_starters) and len(set(class_starters)) == 4,
+          "ClassDef.startRelicId", class_starters, sorted(starter_ids))
+    starter_with_pool = [r["id"] for r in relics if r.get("kind") == "Starter" and (r.get("poolId") or r.get("eligibleFloors"))]
+    check("O2 시작 유물 풀·층 제외", len(starter_with_pool) == 0, "RelicDef(Starter)", starter_with_pool, [])
+    pool_rows = {r["id"]: (json.loads(r["entries"]) if isinstance(r.get("entries"), str) else (r.get("entries") or []))
+                 for r in _official_rows("PoolDef")}
+    normal_pool = set(pool_rows.get("POOL.RELIC.NORMAL", []))
+    boss_pool = set(pool_rows.get("POOL.RELIC.BOSS", []))
+    check("O2 시작 유물 보상 풀 미포함",
+          normal_pool == normal_ids and boss_pool == boss_ids and not (starter_ids & (normal_pool | boss_pool)),
+          "PoolDef(POOL.RELIC.*)", (len(normal_pool), len(boss_pool), sorted(starter_ids & (normal_pool | boss_pool))),
+          "(8, 4, [])")
 
 
 def o3_official_text():

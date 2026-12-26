@@ -118,6 +118,18 @@ namespace DarkLegion.Tests.EditMode
                 // IMP-043B: Python load_official_registry와 같이 전투 편성(§4)을 Encounter로 등록한다 (칸·영혼 감옥 encounterId 보류 추적).
                 else if (section.StartsWith("## 4.", StringComparison.Ordinal))
                     registry[id] = StaticContentKind.Encounter;
+                else if (section.StartsWith("## 5.", StringComparison.Ordinal))
+                    registry[id] = StaticContentKind.Relic;
+                else if (section.StartsWith("### 5.1", StringComparison.Ordinal))
+                {
+                    registry[id] = StaticContentKind.Relic;
+                    if (cols.Length >= 2)
+                    {
+                        var effM = code.Match(cols[1]);
+                        if (effM.Success && effM.Groups[1].Value.StartsWith("EFF.", StringComparison.Ordinal))
+                            registry[effM.Groups[1].Value] = StaticContentKind.Effect;
+                    }
+                }
                 else if (section.StartsWith("## 6.", StringComparison.Ordinal))
                     registry[id] = id.StartsWith("FUS.", StringComparison.Ordinal) ? StaticContentKind.FusionRecipe : StaticContentKind.EvolutionPath;
                 else if (section.StartsWith("## 7.", StringComparison.Ordinal))

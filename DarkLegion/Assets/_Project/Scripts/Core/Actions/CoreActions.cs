@@ -384,6 +384,21 @@ namespace DarkLegion.Core
 
                 if (Target is RuntimePlayer && LastDealt > 0 && !DotType.HasValue)
                     context.Traps.OnPlayerHpLost(Source, b1EventSeq ?? bundleCause);
+
+                if (Target is RuntimeEnemy enemyTarget && LastDealt > 0)
+                {
+                    bool eligibleDirect = isDirectAttack && Source is RuntimeMonster allyAttacker && allyAttacker.Team == TeamType.Player;
+                    bool eligibleTrap = EventSource == BattleEventSource.Trap && !IsStatusTick && !IsCounter && !IsReflect
+                        && OfficialRelicEffects.IsApprovedDirectDamageTrap(AttributionCardId);
+                    if (eligibleDirect || eligibleTrap)
+                    {
+                        OfficialRelicEffects.OnEnemyActualHpDamage(
+                            context, enemyTarget, LastDealt,
+                            System.Math.Max(0, enemyTarget.CurrentHP),
+                            enemyTarget.MaxHP.FinalValue,
+                            targetWillDie);
+                    }
+                }
             }
             finally
             {

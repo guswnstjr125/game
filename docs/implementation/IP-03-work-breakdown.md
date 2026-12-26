@@ -158,6 +158,7 @@ IMP ID는 승인 계획의 고유 키다. 실제 생성 후 별도 등록 대응
 | IMP-093 | [IMP-093] 함정 시스템 구현·연결 | feature | battle/card/data/ui | P1 | L |
 | IMP-094 | [IMP-094] 공식 경로 통합 스모크 | test | ui/run/save | P1 | M |
 | IMP-095 | [IMP-095] 레거시 제거 1단계(MS-07) | refactor | run/battle/ui/save | P1 | L |
+| IMP-109 | [IMP-109] E3 공식 밸런스 및 클래스 시작 유물·TOP 제한 통합 구현 | feature | data/battle/card/run/ui/save | P1 | XL |
 
 ## MS-08 작업 목록
 

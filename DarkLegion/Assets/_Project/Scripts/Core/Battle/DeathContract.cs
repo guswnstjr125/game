@@ -213,6 +213,7 @@ namespace DarkLegion.Core
             var lethalOrder = new List<RuntimeUnit>();
             (RuntimeUnit source, int? cause)? playerLoss = null;
             var lethalMeta = new Dictionary<RuntimeUnit, (RuntimeUnit killer, int? firstLethalSeq, bool isExecute, bool byTrap)>();
+            var starterTrapHits = new List<(RuntimeEnemy enemy, int dealt)>();
 
             for (int i = 0; i < hits.Count; i++)
             {
@@ -250,6 +251,12 @@ namespace DarkLegion.Core
                     context, hit.Source, target, damage,
                     hit.IgnoreShield, hit.IsStatusTick, hit.DotType, hit.IsEnemyAttack, hit.AttributionCardId);
                 OfficialRelicEffects.ConsumeAppliedDamageLimits(context);
+                if (target is RuntimeEnemy trapEnemy && dealt > 0 && hit.EventSource == BattleEventSource.Trap
+                    && !hit.IsStatusTick && !hit.IsReflect
+                    && OfficialRelicEffects.IsApprovedDirectDamageTrap(hit.AttributionCardId))
+                {
+                    starterTrapHits.Add((trapEnemy, dealt));
+                }
 
                 int? dmgSeq = null;
                 if (context.Events.HasActiveJu)
@@ -312,6 +319,15 @@ namespace DarkLegion.Core
                     statusTickAttribution: victim is RuntimeEnemy && meta.byTrap ? StatusDamageAttribution.Player : StatusDamageAttribution.None);
             }
             if (playerLoss.HasValue) context.Traps.OnPlayerHpLost(playerLoss.Value.source, playerLoss.Value.cause);
+            for (int i = 0; i < starterTrapHits.Count; i++)
+            {
+                var h = starterTrapHits[i];
+                OfficialRelicEffects.OnEnemyActualHpDamage(
+                    context, h.enemy, h.dealt,
+                    Math.Max(0, h.enemy.CurrentHP),
+                    h.enemy.MaxHP.FinalValue,
+                    h.enemy.DeathConfirmed);
+            }
         }
 
         private List<DamageGroupHit> ResolveHits(BattleContext context)

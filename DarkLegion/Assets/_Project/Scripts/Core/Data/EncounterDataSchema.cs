@@ -58,17 +58,17 @@ namespace DarkLegion.Core
             ["ENC.F3.N2"] = S("3층 일반 2", "Normal", 3, "N32,N31", "N33,N31"),
             ["ENC.F3.N3"] = S("3층 일반 3", "Normal", 3, "N33,N32", "N31,N31"),
             ["ENC.F3.E1"] = S("3층 정예", "Elite", 3, "L3,N32", "N31"),
-            ["ENC.F3.B1"] = S("3층 보스", "Boss", 3, "B3,N31"),
+            ["ENC.F3.B1"] = S("3층 보스", "Boss", 3, "B3,N31,N33"),
             ["ENC.F4.N1"] = S("4층 일반 1", "Normal", 4, "N42,N41"),
             ["ENC.F4.N2"] = S("4층 일반 2", "Normal", 4, "N43,N42", "N41,N42"),
             ["ENC.F4.N3"] = S("4층 일반 3", "Normal", 4, "N41,N43", "N42,N41"),
             ["ENC.F4.E1"] = S("4층 정예", "Elite", 4, "L4,N41", "N42"),
-            ["ENC.F4.B1"] = S("4층 보스", "Boss", 4, "B4,N42"),
+            ["ENC.F4.B1"] = S("4층 보스", "Boss", 4, "B4,N42,N43"),
             ["ENC.F5.N1"] = S("5층 일반 1", "Normal", 5, "N51,N53"),
             ["ENC.F5.N2"] = S("5층 일반 2", "Normal", 5, "N52,N51", "N53,N51"),
             ["ENC.F5.N3"] = S("5층 일반 3", "Normal", 5, "N53,N52", "N51,N53"),
             ["ENC.F5.E1"] = S("5층 정예", "Elite", 5, "L5,N51", "N53"),
-            ["ENC.F5.B1"] = S("5층 보스", "Boss", 5, "B5,N51"),
+            ["ENC.F5.B1"] = S("5층 보스", "Boss", 5, "B5,N51,N52"),
         };
 
         internal static IEnumerable<string> OfficialEncounterIds => OfficialEncounters.Keys;

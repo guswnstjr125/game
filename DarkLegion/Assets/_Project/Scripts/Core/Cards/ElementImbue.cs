@@ -81,6 +81,7 @@ namespace DarkLegion.Core
             m.ElementTransformedRound = context.Turn;
             m.SourceCard?.SetBattleForm(form.Id, form.CostFor(m.SourceCard.Upgraded));
             Record(context, BattleEventKind.ElementTransformed, m, $"{from}>{form.Id}:{Element}");
+            OfficialRelicEffects.OnElementTransformed(context);
         }
 
         /// <summary>원소 강화 1회 (<see cref="ElementRules.EnhancementOf"/>). 정의는 바꾸지 않는다.</summary>

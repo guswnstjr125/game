@@ -20,9 +20,10 @@ namespace DarkLegion.UI
             foreach (var use in run.RelicUses)
             {
                 string name = host.NameOf(use.RelicId), limit = RunLabels.RelicLimit(use);
-                chips.Add(("Relic_" + use.RelicId, name + "\n" + limit, "유물 · " + name, host.Display.RelicDescription(use.RelicId) + (limit == "" ? "" : "\n" + limit)));
+                string prefix = use.IsStarter ? host.Display.OfficialText("ui.relic.starter_tag") + " " : "";
+                chips.Add(("Relic_" + use.RelicId, prefix + name + "\n" + limit, RunLabels.RelicKind(host.Display, use.RelicId) + " · " + name, RunLabels.RelicTip(host.Display, use)));
             }
-            Row(host, root, "유물", chips, 425f);
+            Row(host, root, "유물", chips, 425f, run.RelicUses.Count > 0 && run.RelicUses[0].IsStarter);
             chips.Clear();
             foreach (var buff in run.NodeBuffs)
                 chips.Add(("Buff_" + buff.DefinitionId, host.NameOf(buff.DefinitionId) + "\n남은 노드 " + buff.RemainingNodes, "노드 버프 · " + host.NameOf(buff.DefinitionId), RunLabels.NodeBuff(host, buff)));
@@ -32,16 +33,28 @@ namespace DarkLegion.UI
             Row(host, root, "효과", chips, 350f);
         }
 
-        internal static void Row(RunScreenController host, Transform root, string label, List<(string name, string text, string title, string body)> chips, float y)
+        internal static void Row(RunScreenController host, Transform root, string label, List<(string name, string text, string title, string body)> chips, float y, bool hasStarter = false)
         {
             UiKit.Text(root, "Hud" + label, label + (chips.Count == 0 ? " 없음" : ""), 24, -880f, y, 130f, 64f, TextAlignmentOptions.MidlineLeft);
-            float width = Mathf.Min(230f, 1740f / Mathf.Max(1, chips.Count));
-            float x = -805f + width / 2f;
-            foreach (var chip in chips)
+            const float starterWidth = 254f;
+            float regular = Mathf.Min(230f, (1740f - (hasStarter ? starterWidth : 0f)) / Mathf.Max(1, chips.Count - (hasStarter ? 1 : 0)));
+            float left = -805f;
+            for (int i = 0; i < chips.Count; i++)
             {
-                var box = UiKit.Button(root, chip.name, chip.text, x, y, width - 8f, 72f, () => { }, 21);
+                var chip = chips[i];
+                float width = hasStarter && i == 0 ? starterWidth : regular;
+                float x = left + width / 2f;
+                // 유물 13개까지 두 줄의 이름과 한도를 유지한다. 좁을 때는 글자 대신 여백을 줄인다.
+                bool compact = hasStarter && width < 155f;
+                var box = UiKit.Button(root, chip.name, chip.text, x, y, width - (compact ? 4f : 8f), 72f, () => { }, 21);
+                if (compact)
+                {
+                    var rect = box.GetComponentInChildren<TMP_Text>().rectTransform;
+                    rect.offsetMin = new Vector2(0f, 4f);
+                    rect.offsetMax = new Vector2(0f, -4f);
+                }
                 host.Tip(box.gameObject, chip.title, chip.body);
-                x += width;
+                left += width;
             }
         }
     }

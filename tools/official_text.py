@@ -71,7 +71,8 @@ CONTRACT_KEYS = (
         "ui.battle.reserve", "ui.battle.reserve_empty", "ui.battle.reserve_hint", "ui.battle.acts_next_round",
         "ui.lock.processing", "ui.lock.enemy_turn", "ui.lock.await_choice", "ui.lock.saving",
         "ui.auto.busy", "ui.auto.no_attacker", "ui.auto.no_target", "ui.auto.await_choice",
-        "ui.card.trap_full", "ui.event.hp_zero_warning",
+        "ui.card.trap_full", "ui.card.top_used_revivable", "ui.card.top_used_non_revivable", "ui.card.top_already_used",
+        "ui.event.hp_zero_warning",
         "ui.result.victory", "ui.result.defeat_hp", "ui.result.defeat_deck", "ui.result.abandoned",
         "ui.guide.ask", "ui.guide.show", "ui.guide.skip", "ui.guide.next", "ui.guide.close", "ui.guide.disable_all"]),
     ("오류", "RD-20 §11.3", "#388 (화면 #236)", [
@@ -96,6 +97,10 @@ CONTRACT_KEYS = (
         "log.stopped", "log.action.DirectAttack", "log.action.SingleSpecial", "log.action.MonsterArea",
         "log.action.FullArea", "log.action.PlayerOnly", "log.action.StatusApply", "log.action.Buff",
         "log.action.Summon", "log.action.OtherSpecial", "log.action.Disabled"]),
+    ("시작 유물·예약·할인 표시", "RD-20 §6.1·§10.5, PNL-02, 01 D-120", "#424", [
+        "ui.battle.crystal_reserved", "ui.card.discount",
+        "ui.relic.starter", "ui.relic.normal", "ui.relic.boss", "ui.relic.starter_tag", "ui.relic.starter_locked",
+        "log.relic.RD17-S01", "log.relic.RD17-S02", "log.relic.RD17-S03", "log.relic.RD17-S04"]),
 )
 
 
@@ -517,12 +522,24 @@ def validate(rows, catalog, glyphs=None):
             for word in sorted(need.words):
                 if word not in row["ko"]:
                     errors.append((key, f"데이터의 조건을 나타내는 말 '{word}'가 문장에 없습니다"))
+    top_card_ids = {
+        cid
+        for pool in catalog.of("PoolDef")
+        if pool["id"].startswith("POOL.TOP.")
+        for cid in pool.get("entries", [])
+    }
     for card in catalog.of("CardDef"):
         if not card.get("monsterId"):
             continue
         mine = table.get(f"card.{card['id']}.desc")
         other = table.get(f"monster.{card['monsterId']}.desc") or table.get("ui.monster.no_trait")
-        if mine and other and (mine["ko"], mine.get("args")) != (other["ko"], other.get("args")):
+        if not (mine and other):
+            continue
+        if card["id"] in top_card_ids:
+            expected_ko = other["ko"] + " 전투당 손패에서 1회 직접 사용."
+            if (mine["ko"], mine.get("args")) != (expected_ko, other.get("args")):
+                errors.append((mine["key"], "TOP 카드 설명은 몬스터 특성 뒤에 '전투당 손패에서 1회 직접 사용.'을 붙여야 합니다"))
+        elif (mine["ko"], mine.get("args")) != (other["ko"], other.get("args")):
             errors.append((mine["key"], "같은 몬스터의 특성 문장과 다릅니다"))
     if glyphs is not None:
         for key, ko in texts.items():

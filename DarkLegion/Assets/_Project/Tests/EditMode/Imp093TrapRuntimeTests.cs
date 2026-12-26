@@ -718,6 +718,88 @@ namespace DarkLegion.Tests.EditMode
 
         // ---------- 공식 카드 10종 ----------
 
+        // ---------- 함정과 사냥꾼의 증표 (`01` D-113, `RD-17` §3.5): 직접 피해 함정 여섯 종만 센다 ----------
+
+        /// <summary>함정을 설치하고 그 함정이 발동할 일을 실제로 일으킨다. 대상은 최대 HP 30(1/3은 10)이고, 뽑을 더미에는 카드 한 장만 둔다.</summary>
+        private (RuntimeCard Trap, RuntimeEnemy Target, RuntimeCard Next) Spring(string trap, int hp)
+        {
+            RuntimeEnemy target = null;
+            if (trap == Bell) Enemy(SlotPosition.Middle, 80, Hit());
+            else
+            {
+                if (trap == Thorn || trap == BearTrap || trap == Dart) Ally(SlotPosition.Front);
+                target = Enemy(SlotPosition.Front, 30, trap == Net || trap == Marker ? Buff() : Hit(trap == Riposte ? "PlayerDirect" : null));
+                target.CurrentHP = hp;
+            }
+            StartTurn();
+            var next = _ctx.Cards.Get(BearTrap).CreateCard(++_id, false);
+            _ctx.Player.Deck.PlaceOnTop(new[] { next });
+            var card = Install(trap);
+            if (trap == Bell)
+            {
+                var caller = _ctx.Enemies[0];
+                target = new RuntimeEnemy("S", "NONE", 30, 1, 0, false) { CurrentHP = hp };
+                Judge(c => Assert.IsTrue(c.TrySummonEnemy(caller, target)));
+            }
+            else if (trap == Marker) Judge(c => target.Statuses.Apply(StatusType.Poison, 1, c));
+            else _ctx.EndPlayerTurn();
+            return (card, target, next);
+        }
+
+        [TestCase(Thorn, 5)]
+        [TestCase(Bell, 3)]
+        [TestCase(BearTrap, 9)]
+        [TestCase(Net, 4)]
+        [TestCase(Riposte, 6)]
+        [TestCase(Marker, 5)]
+        public void D113_HunterToken_CountsTheSixDirectDamageTraps(string trap, int damage)
+        {
+            Own(RelicIds.StarterToken);
+            var (card, target, next) = Spring(trap, 10 + damage);
+            AssertFired(card);
+            Assert.AreEqual(10, target.CurrentHP);
+            Assert.AreEqual((true, CardZone.Hand, 1, 1), (Spent(RelicIds.StarterToken), next.Zone, next.CombatCostDiscount, CardPlayer.ResolveCost(_ctx, next)), "비용 2인 카드를 뽑아 1에 쓴다");
+        }
+
+        [TestCase(Thorn, 5)]
+        [TestCase(Bell, 3)]
+        [TestCase(BearTrap, 9)]
+        [TestCase(Net, 4)]
+        [TestCase(Riposte, 6)]
+        [TestCase(Marker, 5)]
+        public void D113_HunterToken_WaitsJustAboveOneThird(string trap, int damage)
+        {
+            Own(RelicIds.StarterToken);
+            var (card, target, next) = Spring(trap, 11 + damage);
+            AssertFired(card);
+            Assert.AreEqual(11, target.CurrentHP);
+            Assert.AreEqual((false, CardZone.DrawPile, 0), (Spent(RelicIds.StarterToken), next.Zone, next.CombatCostDiscount));
+        }
+
+        [Test]
+        public void D113_HunterToken_IgnoresThePoisonDart()
+        {
+            Own(RelicIds.StarterToken);
+            var (card, target, next) = Spring(Dart, 10);
+            AssertFired(card);
+            Assert.AreEqual(7, target.CurrentHP, "중독 3");
+            Assert.AreEqual((false, CardZone.DrawPile), (Spent(RelicIds.StarterToken), next.Zone));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void D113_HunterToken_OnATrapKill_DrawsOnlyWhileTheBattleGoesOn(bool anotherEnemy)
+        {
+            Own(RelicIds.StarterToken);
+            if (anotherEnemy) Enemy(SlotPosition.Middle, 80, Buff());
+            var (card, target, next) = Spring(BearTrap, 9);
+            AssertFired(card);
+            Assert.IsTrue(target.IsDead);
+            Assert.AreEqual(anotherEnemy ? BattleOutcome.None : BattleOutcome.Victory, _ctx.Outcome);
+            Assert.AreEqual(anotherEnemy, Spent(RelicIds.StarterToken));
+            Assert.AreEqual(anotherEnemy ? 1 : 0, next.CombatCostDiscount);
+        }
+
         [Test]
         public void OfficialTraps_LoadWithExpectedConditionsAndCosts()
         {

@@ -259,20 +259,20 @@ namespace DarkLegion.Tests.EditMode
             var docs = files.Select(p => Doc(Path.GetFileName(p), Raw(Path.GetFileName(p)))).ToArray();
             var full = Staging(docs);
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
-            Assert.AreEqual(664, docs.Sum(d => d.Tables.Values.Sum(r => r.Count)), "591 + 53 + 함정 카드·효과 20");
+            Assert.AreEqual(672, docs.Sum(d => d.Tables.Values.Sum(r => r.Count)), "664 + IMP-109 Starter Relic 4 + Effect 4 = 672");
             Assert.AreEqual(16, docs.SelectMany(d => d.Tables.Keys).Distinct().Count(), "16개 논리 테이블");
             var counts = docs.SelectMany(d => d.Tables).GroupBy(kv => kv.Key).ToDictionary(g => g.Key, g => g.Sum(kv => kv.Value.Count));
             var expectedCounts = new Dictionary<string, int>
             {
-                ["CardDef"] = 192, ["AllyMonsterDef"] = 100, ["EnemyDef"] = 25, ["EncounterDef"] = 25, ["BossPatternDef"] = 5, ["EffectDef"] = 205,
-                ["PoolDef"] = 16, ["ClassDef"] = 4, ["StatusDef"] = 8, ["RelicDef"] = 12, ["EvolutionPathDef"] = 8, ["FusionRecipeDef"] = 7,
+                ["CardDef"] = 192, ["AllyMonsterDef"] = 100, ["EnemyDef"] = 25, ["EncounterDef"] = 25, ["BossPatternDef"] = 5, ["EffectDef"] = 209,
+                ["PoolDef"] = 16, ["ClassDef"] = 4, ["StatusDef"] = 8, ["RelicDef"] = 16, ["EvolutionPathDef"] = 8, ["FusionRecipeDef"] = 7,
                 ["FloorEffectDef"] = 1, ["NodeBuffDef"] = 3, ["EventDef"] = 8, ["MapSlotTemplate"] = 45,
             };
             CollectionAssert.AreEquivalent(expectedCounts, counts);
             var runEventsDoc = docs.Single(d => d.DomainFileName == RunEventsFile);
             CollectionAssert.AreEquivalent(new[] { EvtT, SlotT }, runEventsDoc.Tables.Keys.ToArray(), "신규 EffectDef·PoolDef 0행 (D-05)");
             Assert.AreEqual(0, full.PendingExternalReferences.Count);
-            Assert.AreEqual(949 + 49 + 6 + 30, full.ResolvedInternalReferenceCount, "949 + run-events 참조 49 = 998, FIX-QA-05 (#379): + NodeBuff poolId 3·effectId 3 = 1004, IMP-093: + 함정 30 = 1034");
+            Assert.AreEqual(949 + 49 + 6 + 30 + 11, full.ResolvedInternalReferenceCount, "1034 + IMP-109 (startRelicId 4 + Starter effectId 4 + F3~F5 보스 하수인 3) = 1045");
         }
 
         [Test]

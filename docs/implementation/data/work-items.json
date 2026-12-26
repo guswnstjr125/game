@@ -4557,6 +4557,44 @@
       "completion": "FV-13·18 기준 유지. 외부 PC 1런 완주 증거. EXT 항목별 결과. 실행 확인만으로 GUI 확인을 대신하지 않음. 공통: 필수 테스트와 CI 통과, 미검증 필수 항목 없음, 사용자 승인 뒤 PR 병합과 병합 뒤 검증(AC-01~12).",
       "official_basis": "REVISION-DESIGN-01 EXEC-03 §14.6.1(7·12), §7.7, §13.3 #248 최종분, DH-18·25; REVISION-REORG-01; PM-01~08.\n[승인된 상세 설계서](https://github.com/guswnstjr125/game/blob/f68bd396dad09aee2f937a2b6a1b263d68c3eb32/docs/audit/DarkLegion_REVISION-DESIGN-01_%EC%83%81%EC%84%B8_%EC%84%A4%EA%B3%84%EC%84%9C.md)",
       "ready_check": "IMP-108"
+    },
+    {
+      "id": "IMP-109",
+      "title": "[IMP-109] E3 공식 밸런스 및 클래스 시작 유물·TOP 제한 통합 구현",
+      "milestone": "MS-07",
+      "type": "feature",
+      "areas": [
+        "data",
+        "battle",
+        "card",
+        "run",
+        "ui",
+        "save"
+      ],
+      "priority": "P1",
+      "size": "XL",
+      "test_types": [
+        "T01",
+        "T02",
+        "T03",
+        "T04",
+        "T05",
+        "T06",
+        "T07",
+        "T08",
+        "T09",
+        "T10",
+        "T11",
+        "T13",
+        "T14"
+      ],
+      "test_refs": [],
+      "product_issue": true,
+      "scope": "승인된 E3 수치 56개 필드, 클래스별 고정 시작 유물 4종, TOP 카드의 전투당 1회 직접 사용 제한을 공식 문서·Excel·JSON·코드·화면·문구·검사기·시험에 함께 반영한다. 공식 카탈로그 JSON을 LF로 고정한다.",
+      "exclusions": "새 수치 결정과 승률 판정(MS-08), IMP-094 완료 판정, 레거시 제거(IMP-095), 최종 통합 검증(IMP-059A), 저장 형식 변경, 새 카드 필드와 범용 사용 제한 체계",
+      "completion": "BALANCE-IMPLEMENTATION-01 완료 조건 BAC-01~37. 공통: 필수 테스트와 CI 통과, 미검증 필수 항목 없음, 사용자 승인 뒤 PR 병합과 병합 뒤 검증(AC-01~12).",
+      "official_basis": "RD-07 §7·§11.3, RD-15, RD-16, RD-17 §3.5, RD-18 §18, RD-20 §6.1; 01 D-112~D-119; BALANCE-REVISION-01 UD-01~05, PD-REV-01~08; PM-01~08.",
+      "ready_check": "IMP-109"
     }
   ]
 }

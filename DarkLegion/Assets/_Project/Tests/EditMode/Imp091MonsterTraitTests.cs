@@ -56,7 +56,7 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [TestCase("BEA_NM06", 2)]
-        [TestCase("HOL_TP03", 5)]
+        [TestCase("HOL_TP03", 3)]
         public void SummonShield(string code, int expected)
         {
             var owner = Summon(code);
@@ -187,7 +187,7 @@ namespace DarkLegion.Tests.EditMode
 
         [TestCase("HOL_NM10", 5)]
         [TestCase("HOL_NM14", 4)]
-        [TestCase("HOL_TP03", 5)]
+        [TestCase("HOL_TP03", 3)]
         [TestCase("HOL_NM06", 0)]
         public void ReviveIsNewEntityButKeepsOriginalCard(string code, int expectedShield)
         {
@@ -282,16 +282,16 @@ namespace DarkLegion.Tests.EditMode
             var knight = Summon("HOL_TP03");
             var ally = SummonPlain();
             Run(c => c.Heal(ally, 4));
-            Assert.AreEqual(5, Shield(knight));
+            Assert.AreEqual(3, Shield(knight));
             ally = ReviveAfterDeath(ally);
-            Assert.AreEqual(5, Shield(knight), "부활은 회복이 아니다");
+            Assert.AreEqual(3, Shield(knight), "부활은 회복이 아니다");
             knight.CurrentHP--;
             Run(c => c.Heal(knight, 4));
-            Assert.AreEqual(5, Shield(knight), "자기 회복 제외");
+            Assert.AreEqual(3, Shield(knight), "자기 회복 제외");
             ally.CurrentHP -= 4;
             Run(c => c.Heal(ally, 2));
             Run(c => c.Heal(ally, 2));
-            Assert.AreEqual(8, Shield(knight), "같은 라운드에 1회 소비");
+            Assert.AreEqual(6, Shield(knight), "같은 라운드에 1회 소비");
         }
 
         [Test]
@@ -302,7 +302,7 @@ namespace DarkLegion.Tests.EditMode
             ally.CurrentHP -= 3;
             _ctx.Heal(ally, 1);
             _ctx.Queue.Process();
-            Assert.AreEqual(8, Shield(knight));
+            Assert.AreEqual(6, Shield(knight));
         }
 
         [Test]

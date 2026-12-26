@@ -187,7 +187,9 @@ namespace DarkLegion.Core
             switch (e.Kind)
             {
                 case BattleEventKind.ActionExecuted:
-                    // 직접 공격 선언만 게임의 일이다. 나머지는 큐가 실행한 내부 동작 이름이다.
+                    // 시작 유물 발동과 직접 공격 선언만 공개한다. 큐 내부 동작 이름은 숨긴다.
+                    if (e.Source == BattleEventSource.Trigger && RelicIds.IsStarter(detail))
+                        return Line("log.relic." + detail, BattleLogArg.Of("relic", detail), BattleLogArg.Change("amount", e.DeltaValue ?? 0));
                     if (e.Source != BattleEventSource.DirectAttack) return null;
                     var attack = Line("log.attack", Unit("actor", e.ActorEntityId), Unit("target", e.TargetEntityId));
                     attack.Automatic = Automatic;

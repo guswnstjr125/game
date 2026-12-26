@@ -30,12 +30,15 @@ namespace DarkLegion.Tests.EditMode
 
         private static void Grant(RunState run, string relicId)
         {
-            bool boss = relicId.StartsWith("RD17-B");
+            bool boss = RelicIds.IsBoss(relicId);
+            var channel = boss ? RelicAcquireChannel.BossReward
+                : RelicIds.IsStarter(relicId) ? RelicAcquireChannel.RunStart
+                : RelicAcquireChannel.EliteReward;
             Assert.IsTrue(RelicAcquisition.TryGrant(
                 run,
                 Catalog,
                 relicId,
-                boss ? RelicAcquireChannel.BossReward : RelicAcquireChannel.RunStart,
+                channel,
                 "IMP077:" + relicId + ":" + run.Relics.Count,
                 out _,
                 out var status,
@@ -630,7 +633,8 @@ namespace DarkLegion.Tests.EditMode
                     Assert.IsFalse(OfficialRelicEffects.OfficialRelicExecutesClassAbility(relic, "NEC", ability));
                     Assert.IsFalse(OfficialRelicEffects.OfficialRelicExecutesClassAbility(relic, "ELE", ability));
                     Assert.IsFalse(OfficialRelicEffects.OfficialRelicExecutesClassAbility(relic, "BEA", ability));
-                    Assert.IsFalse(OfficialRelicEffects.OfficialRelicExecutesClassAbility(relic, "HOL", ability));
+                    bool expectedHol = relic == RelicIds.StarterScripture && ability == ClassAbility.CombatHeal;
+                    Assert.AreEqual(expectedHol, OfficialRelicEffects.OfficialRelicExecutesClassAbility(relic, "HOL", ability), relic + "/HOL/" + ability);
                     Assert.IsFalse(OfficialRelicEffects.OfficialRelicExecutesClassAbility(relic, "NEU", ability));
                 }
             }

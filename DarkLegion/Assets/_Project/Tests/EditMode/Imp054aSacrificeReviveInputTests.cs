@@ -188,7 +188,7 @@ namespace DarkLegion.Tests.EditMode
             source.Upgraded = upgraded;
             ally.MaxHP.AdditiveModifier += 5;
             ally.Attack.AdditiveModifier += 3;
-            ally.Statuses.Apply(StatusType.Shield, 4, s.Context);
+            ally.Statuses.Apply(StatusType.Shield, 7, s.Context);
             Kill(s, ally);
             var flow = Begin(s, "RD15_C_" + id);
             Assert.AreEqual(CardInputStep.Revive, flow.Step);
@@ -205,9 +205,10 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreNotEqual(ally.EntityId, back.EntityId, "새 개체다");
             Assert.AreEqual((preview.Hp, preview.Hp, preview.Attack, preview.Defense),
                 (back.CurrentHP, back.MaxHP.FinalValue, back.Attack.FinalValue, back.Defense.FinalValue));
-            // RK03은 되살린 뒤 보호막 6을 준다. 성직자 유물이 여기에 더할 수 있다.
-            if (id == "HOL_RK01") Assert.AreEqual(0, back.Shield, "이전 보호막은 남지 않는다");
-            else Assert.That(back.Shield, Is.InRange(6, 9), "이전 보호막 4는 더해지지 않는다");
+            // IMP-109 (UD-02 A): HOL 고정 시작 유물 구원의 성서(RD17-S04)는 부활 완료 후 적격 전원 만피 시 보호막 +4를 부여한다.
+            // 이전 생애의 보호막 7은 상속되지 않는다 (RK01: 0+4=4, RK03: 6+4=10).
+            if (id == "HOL_RK01") Assert.AreEqual(4, back.Shield, "이전 보호막 7은 남지 않고 성서 보호막 4만 적용된다");
+            else Assert.AreEqual(10, back.Shield, "이전 보호막 7은 더해지지 않고 RK03 보호막 6 + 성서 보호막 4 = 10");
             string after = Print(s);
             Assert.IsFalse(s.TryPlay(flow));
             Assert.AreEqual(after, Print(s));
@@ -255,12 +256,13 @@ namespace DarkLegion.Tests.EditMode
             ally.CurrentHP = ally.MaxHP.FinalValue - missing;
             var flow = Begin(s, "RD15_C_" + id);
             var preview = flow.HealOf(ally.UnitId);
-            int before = ally.CurrentHP;
             var sink = new RecordingBattleEventSink();
             s.Context.EventSink = sink;
             Assert.IsTrue(flow.Pick(ally.UnitId));
             Assert.IsTrue(s.TryPlay(flow));
-            Assert.AreEqual(before + preview.Value.actual, ally.CurrentHP);
+            // IMP-109 (`01` D-113): 카드 회복(HK01 3, HK02 8, HK03 4, HK04 5, SS01 4) 뒤 구원의 성서가 4를 더 회복한다. 결손 20에서 남는 결손을 손으로 뺐다.
+            int left = missing == 1 ? 0 : id == "HOL_HK01" ? 13 : id == "HOL_HK02" ? 8 : id == "HOL_HK04" ? 11 : 12;
+            Assert.AreEqual(left, ally.MaxHP.FinalValue - ally.CurrentHP);
             var healed = sink.SnapshotBatches().SelectMany(b => b.Events).First(e => e.Kind == BattleEventKind.Healed);
             StringAssert.Contains("Actual=" + preview.Value.actual + ";Overflow=" + preview.Value.overflow, healed.DetailCode);
         }

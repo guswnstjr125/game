@@ -86,6 +86,18 @@ namespace DarkLegion.Tests.EditMode
                 }
                 else if (section.StartsWith("## 2.", StringComparison.Ordinal))
                     registry[id] = line.Contains("토큰") ? StaticContentKind.Token : StaticContentKind.AllyMonster;
+                else if (section.StartsWith("## 5.", StringComparison.Ordinal))
+                    registry[id] = StaticContentKind.Relic;
+                else if (section.StartsWith("### 5.1", StringComparison.Ordinal))
+                {
+                    registry[id] = StaticContentKind.Relic;
+                    if (cols.Length >= 2)
+                    {
+                        var effM = code.Match(cols[1]);
+                        if (effM.Success && effM.Groups[1].Value.StartsWith("EFF.", StringComparison.Ordinal))
+                            registry[effM.Groups[1].Value] = StaticContentKind.Effect;
+                    }
+                }
                 else if (section.StartsWith("## 6.", StringComparison.Ordinal) && id.StartsWith("EVO.", StringComparison.Ordinal))
                     registry[id] = StaticContentKind.EvolutionPath;
                 else if (section.StartsWith("## 7.", StringComparison.Ordinal))
@@ -315,7 +327,7 @@ namespace DarkLegion.Tests.EditMode
             // relics.xlsx 결합 검증은 Python 테스트가 맡는다 (이 공용 xlsx 읽기 도우미는 정수 배열을 문자열로 읽는다).
             var result = CatalogStagingValidator.Validate(new[] { Document("classes.xlsx"), Document("cards-nec.xlsx"), Document("monsters-nec.xlsx") }, OfficialRegistry());
             Assert.IsTrue(result.IsValid, string.Join(" | ", result.Errors.Select(e => e.ToString())));
-            Assert.AreEqual(8 + 5 + 6, result.PendingExternalReferences.Count); // classes 8, NEC 카드 5, NEC 몬스터 6 (IMP-040A)
+            Assert.AreEqual(8 + 4 + 5 + 6, result.PendingExternalReferences.Count); // classes 8 + startRelicId 4 (IMP-109), NEC 카드 5, NEC 몬스터 6 (IMP-040A)
             Assert.IsFalse(result.PendingExternalReferences.Any(p => p.OwnerDomain == "classes.xlsx"));
         }
 

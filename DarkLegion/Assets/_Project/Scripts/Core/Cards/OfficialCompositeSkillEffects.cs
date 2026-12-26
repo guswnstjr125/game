@@ -820,7 +820,7 @@ namespace DarkLegion.Core
         internal static bool IsFusionMaterialCandidate(BattleContext ctx, RuntimeCard card)
         {
             var deck = ctx.Player?.Deck;
-            if (deck == null || card == null || card.OwnerDeck != deck || card.Zone != CardZone.DiscardPile || !deck.DiscardPile.Contains(card)) return false;
+            if (deck == null || card == null || card.OwnerDeck != deck || card.Zone != CardZone.DiscardPile || card.TopDirectUsedInBattle || !deck.DiscardPile.Contains(card)) return false;
             if (card.BattleCardId.HasValue && !ctx.Ids.ValidateBattleCardReference(card.BattleCardId.Value).IsValid) return false;
             return IsFusionMaterialCard(ctx, card);
         }

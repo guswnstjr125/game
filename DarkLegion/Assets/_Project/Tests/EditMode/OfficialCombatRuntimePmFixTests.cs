@@ -24,19 +24,19 @@ namespace DarkLegion.Tests.EditMode
         private static readonly (string Id, OfficialEnemyKind Kind, int Hp, int Atk, int Def)[] OfficialStats =
         {
             ("RD16-N11", OfficialEnemyKind.Normal, 8, 2, 0), ("RD16-N12", OfficialEnemyKind.Normal, 10, 3, 0),
-            ("RD16-N13", OfficialEnemyKind.Normal, 8, 2, 1), ("RD16-N21", OfficialEnemyKind.Normal, 10, 2, 0),
-            ("RD16-N22", OfficialEnemyKind.Normal, 12, 3, 1), ("RD16-N23", OfficialEnemyKind.Normal, 14, 4, 0),
-            ("RD16-N31", OfficialEnemyKind.Normal, 14, 3, 0), ("RD16-N32", OfficialEnemyKind.Normal, 16, 3, 1),
-            ("RD16-N33", OfficialEnemyKind.Normal, 12, 4, 0), ("RD16-N41", OfficialEnemyKind.Normal, 16, 4, 1),
-            ("RD16-N42", OfficialEnemyKind.Normal, 14, 3, 0), ("RD16-N43", OfficialEnemyKind.Normal, 18, 5, 0),
-            ("RD16-N51", OfficialEnemyKind.Normal, 18, 4, 1), ("RD16-N52", OfficialEnemyKind.Normal, 16, 5, 0),
-            ("RD16-N53", OfficialEnemyKind.Normal, 22, 4, 1),
-            ("RD16-L1", OfficialEnemyKind.Elite, 16, 3, 1), ("RD16-L2", OfficialEnemyKind.Elite, 18, 3, 0),
-            ("RD16-L3", OfficialEnemyKind.Elite, 20, 4, 1), ("RD16-L4", OfficialEnemyKind.Elite, 24, 4, 1),
-            ("RD16-L5", OfficialEnemyKind.Elite, 26, 3, 1),
-            ("RD16-B1", OfficialEnemyKind.Boss, 28, 3, 1), ("RD16-B2", OfficialEnemyKind.Boss, 32, 3, 1),
-            ("RD16-B3", OfficialEnemyKind.Boss, 36, 4, 1), ("RD16-B4", OfficialEnemyKind.Boss, 42, 4, 1),
-            ("RD16-B5", OfficialEnemyKind.Boss, 50, 5, 1),
+            ("RD16-N13", OfficialEnemyKind.Normal, 8, 2, 1), ("RD16-N21", OfficialEnemyKind.Normal, 14, 4, 0),
+            ("RD16-N22", OfficialEnemyKind.Normal, 16, 7, 1), ("RD16-N23", OfficialEnemyKind.Normal, 19, 8, 0),
+            ("RD16-N31", OfficialEnemyKind.Normal, 17, 4, 0), ("RD16-N32", OfficialEnemyKind.Normal, 19, 7, 1),
+            ("RD16-N33", OfficialEnemyKind.Normal, 14, 8, 0), ("RD16-N41", OfficialEnemyKind.Normal, 20, 8, 1),
+            ("RD16-N42", OfficialEnemyKind.Normal, 18, 4, 0), ("RD16-N43", OfficialEnemyKind.Normal, 23, 10, 0),
+            ("RD16-N51", OfficialEnemyKind.Normal, 23, 7, 1), ("RD16-N52", OfficialEnemyKind.Normal, 20, 8, 0),
+            ("RD16-N53", OfficialEnemyKind.Normal, 27, 4, 1),
+            ("RD16-L1", OfficialEnemyKind.Elite, 16, 3, 1), ("RD16-L2", OfficialEnemyKind.Elite, 27, 4, 0),
+            ("RD16-L3", OfficialEnemyKind.Elite, 24, 7, 1), ("RD16-L4", OfficialEnemyKind.Elite, 30, 9, 1),
+            ("RD16-L5", OfficialEnemyKind.Elite, 32, 4, 1),
+            ("RD16-B1", OfficialEnemyKind.Boss, 28, 3, 1), ("RD16-B2", OfficialEnemyKind.Boss, 35, 8, 1),
+            ("RD16-B3", OfficialEnemyKind.Boss, 40, 9, 1), ("RD16-B4", OfficialEnemyKind.Boss, 46, 10, 1),
+            ("RD16-B5", OfficialEnemyKind.Boss, 55, 10, 1),
         };
 
         // ---------- 픽스처 ----------
@@ -370,7 +370,10 @@ namespace DarkLegion.Tests.EditMode
             var battle = Session("ENC.F4.B1");
             var boss = battle.Field.Boss;
             battle.StartPlayerTurn();
-            Kill(battle, battle.Enemies.Single(e => !e.IsBoss));
+            // IMP-109 (UD-01 A, D-112): ENC.F4.B1 시작 하수인이 2기(N42, N43)이므로 비보스 적 전원을 제거한다.
+            var minions = battle.Enemies.Where(e => !e.IsBoss).ToArray();
+            Assert.That(minions.Select(e => e.DataId), Is.EqualTo(new[] { "RD16-N42", "RD16-N43" }));
+            foreach (var minion in minions) Kill(battle, minion);
             foreach (var ally in allies) ally(battle);
             EndTurn(battle);
             Round(battle);

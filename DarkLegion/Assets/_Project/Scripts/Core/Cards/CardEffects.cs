@@ -322,7 +322,7 @@ namespace DarkLegion.Core
             {
                 // 묘지 도굴: 버린 더미의 Monster 카드 1장을 손패로
                 Pick = CardPick.DiscardMonster,
-                Validate = (c, p) => p.ChosenCard != null && p.ChosenCard.Zone == CardZone.DiscardPile && IsMonster(c, p.ChosenCard),
+                Validate = (c, p) => p.ChosenCard != null && p.ChosenCard.Zone == CardZone.DiscardPile && !p.ChosenCard.TopDirectUsedInBattle && IsMonster(c, p.ChosenCard),
                 Enqueue = (c, p) => c.Queue.EnqueueMain(Fx("GraveRob", x => x.Player.Deck.ReturnToHand(p.ChosenCard)))
             },
             ["NEU_SKL_001"] = new CardHandler

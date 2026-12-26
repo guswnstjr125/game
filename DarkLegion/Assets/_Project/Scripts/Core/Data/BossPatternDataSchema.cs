@@ -140,10 +140,10 @@ namespace DarkLegion.Core
         private static readonly Dictionary<string, BossEnemySpec> OfficialBosses = new Dictionary<string, BossEnemySpec>(StringComparer.Ordinal)
         {
             ["RD16-B1"] = new BossEnemySpec("묘지 파수꾼", 1, 28, 3, 1),
-            ["RD16-B2"] = new BossEnemySpec("독림의 어미", 2, 32, 3, 1),
-            ["RD16-B3"] = new BossEnemySpec("성소의 저주술사", 3, 36, 4, 1),
-            ["RD16-B4"] = new BossEnemySpec("타락한 심판관", 4, 42, 4, 1),
-            ["RD16-B5"] = new BossEnemySpec("심연의 왕", 5, 50, 5, 1),
+            ["RD16-B2"] = new BossEnemySpec("독림의 어미", 2, 35, 8, 1),
+            ["RD16-B3"] = new BossEnemySpec("성소의 저주술사", 3, 40, 9, 1),
+            ["RD16-B4"] = new BossEnemySpec("타락한 심판관", 4, 46, 10, 1),
+            ["RD16-B5"] = new BossEnemySpec("심연의 왕", 5, 55, 10, 1),
         };
 
         private static readonly Dictionary<string, BossPatternSpec> OfficialPatterns = new Dictionary<string, BossPatternSpec>(StringComparer.Ordinal)

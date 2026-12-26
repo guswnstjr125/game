@@ -453,6 +453,7 @@ namespace DarkLegion.Core
         {
             _run(context);
             OfficialRelicEffects.FlushShieldGrants(context);
+            OfficialRelicEffects.FlushAllyHeals(context);
         }
 
         public override string ToString() => _label;

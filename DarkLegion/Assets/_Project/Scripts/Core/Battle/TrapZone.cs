@@ -308,6 +308,7 @@ namespace DarkLegion.Core
                 _ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.Trap, CardInstanceId = trap.Card.InstanceId },
                     () => RunSteps(trap.Definition, cause));
                 OfficialRelicEffects.FlushShieldGrants(_ctx);
+                OfficialRelicEffects.FlushAllyHeals(_ctx);
                 if (_ctx.Queue.EmergencyStopped) return;
                 deck.DiscardTrap(trap.Card);
                 Record(BattleEventKind.TrapRemoved, trap, fired, reason: TrapRemovalReason.Fired);

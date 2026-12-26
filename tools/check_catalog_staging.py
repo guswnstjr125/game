@@ -62,7 +62,7 @@ START_SKILL_EFFECTS = {
 APPROVED_EFFECT_KINDS = {
     "Damage", "DirectAttackModify", "Shield", "Heal", "CrystalRefund", "CrystalGain",
     "Draw", "Discard", "Exhaust", "ApplyStatus", "RemoveStatus", "CreateToken", "AllyAtkAdd",
-    "ShopRefreshFree", "IncomingFlatReduction", "ExtraAttack",
+    "ShopRefreshFree", "IncomingFlatReduction", "ExtraAttack", "CardCostReduction",
 }
 APPROVED_APP_MODES = {"Grant", "ModifyDelta"}
 APPROVED_LIMIT_SCOPES = {"None", "Round", "Combat", "Visit", "OriginalCard"}
@@ -94,19 +94,30 @@ UNAPPROVED_TARGET_ALIASES = {
     "unitTarget", "monsterTarget", "allyTarget", "side", "affectsAllies", "affectsMonsters",
 }
 
+OFFICIAL_CLASS_STARTER_RELICS = {
+    "CLASS.NEC": "RD17-S01",
+    "CLASS.ELE": "RD17-S02",
+    "CLASS.BEA": "RD17-S03",
+    "CLASS.HOL": "RD17-S04",
+}
+
 OFFICIAL_RELIC_SPECS = {
-    "RD17-N01": ("Normal", "POOL.RELIC.NORMAL", "EFF.RELIC.N01", "Shield", "Grant", 4, "BattleStartAfterCrusadePressure", "Player", "System", "Combat", 1, "ActualShieldGainAtLeastOne", [1, 2, 3, 4, 5], None, None, None),
-    "RD17-N02": ("Normal", "POOL.RELIC.NORMAL", "EFF.RELIC.N02", "CrystalRefund", "Grant", 1, "CardCrystalPaidConfirmed", "PlayerCurrentTurnCrystal", "PaidCardCostGtZero", "Combat", 1, "ActualCrystalRefundAtLeastOne", [1, 2, 3, 4, 5], None, None, None),
-    "RD17-N03": ("Normal", "POOL.RELIC.NORMAL", "EFF.RELIC.N03", "Draw", "Grant", 1, "CardPlayConfirmed", "PlayerHand", "AnyConfirmedCardPlay", "Combat", 1, "CardEnteredHand", [1, 2, 3, 4, 5], None, None, None),
-    "RD17-N04": ("Normal", "POOL.RELIC.NORMAL", "EFF.RELIC.N04", "DirectAttackModify", "ModifyDelta", 1, "AllyDirectAttackBaseDamage", "AttackBaseDamage", "AllyDirectAttackOnly", "Round", 1, "BaseDamageModifierApplied", [1, 2, 3, 4, 5], None, None, None),
-    "RD17-N05": ("Normal", "POOL.RELIC.NORMAL", "EFF.RELIC.N05", "Shield", "ModifyDelta", 1, "CardShieldGrant", "PlayerOrFirstEligibleAlly", "CardSkillOrSummonOnly", "Round", 1, "ActualShieldDeltaAtLeastOne", [1, 2, 3, 4, 5], None, None, None),
-    "RD17-N06": ("Normal", "POOL.RELIC.NORMAL", "EFF.RELIC.N06", "ApplyStatus", "ModifyDelta", 1, "AllyPoisonGrant", "PoisonGrantEvent", "AllyPoisonSourceOnly", "Combat", 1, "ActualPoisonDeltaAtLeastOne", [1, 2, 3, 4, 5], "STATUS_POISON", None, None),
-    "RD17-N07": ("Normal", "POOL.RELIC.NORMAL", "EFF.RELIC.N07", "Draw", "Grant", 1, "AllyDamageDeath", "PlayerHand", "DamageDeathNotSacrifice", "Combat", 1, "CardEnteredHand", [1, 2, 3, 4, 5], None, None, None),
-    "RD17-N08": ("Normal", "POOL.RELIC.NORMAL", "EFF.RELIC.N08", "ShopRefreshFree", "Grant", 0, "ShopRefresh", "UnsoldShopSlots", "OfficialShopVisit", "Visit", 1, "ShopRefreshExecuted", [1, 2, 3, 4, 5], None, None, None),
-    "RD17-B01": ("Boss", "POOL.RELIC.BOSS", "EFF.RELIC.B01", "IncomingFlatReduction", "ModifyDelta", 1, "IncomingFormulaDamage", "PlayerOrAllyIncomingHit", "EnemyFormulaHitOnly", "Combat", 1, "FlatReductionApplied", [1, 2, 3, 4], None, None, 1),
-    "RD17-B02": ("Boss", "POOL.RELIC.BOSS", "EFF.RELIC.B02", "RemoveStatus", "Grant", 1, "BeforeAllyPoisonTick", "HighestPoisonAllyTieByOrder", "AllyPoisonStackGtZero", "Combat", 1, "ActualPoisonReducedByOne", [1], "STATUS_POISON", None, None),
-    "RD17-B03": ("Boss", "POOL.RELIC.BOSS", "EFF.RELIC.B03", "Exhaust", "Grant", 1, "BattleCreatedCurseEnterDiscard", "CreatedCurseCard", "BattleCreatedCur001Only", "Combat", 1, "CurseCardExhausted", [1, 2], None, "CUR_001", None),
-    "RD17-B04": ("Boss", "POOL.RELIC.BOSS", "EFF.RELIC.B04", "Shield", "Grant", 4, "BeforeEnemyAreaDamage", "Player", "EnemyAreaDamageAlivePlayer", "Combat", 1, "ActualShieldGainAtLeastOne", [1, 2, 3, 4], None, None, None),
+    "RD17-S01": ("Starter", None, "EFF.RELIC.S01", "CardCostReduction", "Grant", 1, "AllyDeathOrSacrifice", "NextPaidMonsterSummon", "AllyMonsterIncludingToken", "Combat", 1, "DiscountAppliedToSummonSuccess", None, None, None, None, None, None, None, None),
+    "RD17-S02": ("Starter", None, "EFF.RELIC.S02", "CrystalGain", "Grant", 1, "ElementTransformOrFusionSucceeded", "PlayerNextTurnCrystal", "TransformOrFusionNotBurn", "Combat", 1, "NextTurnCrystalReserved", None, None, None, None, None, None, None, None),
+    "RD17-S03": ("Starter", None, "EFF.RELIC.S03", "Draw", "Grant", 1, "EnemyActualHpDamageAfterHit", "PlayerHandDrawnCard", "DirectAttackOrDirectDamageTrapOnly", "Combat", 1, "CardEnteredHand", None, None, None, None, 1, 1, 3, None),
+    "RD17-S04": ("Starter", None, "EFF.RELIC.S04", "Heal", "Grant", 4, "AfterAllAllyHealOrReviveResolved", "MostDamagedHealableAllyTieByOrder", "AllyHealOrReviveNotSelfRelic", "Combat", 1, "ActualHealOrShieldAtLeastOne", None, None, None, None, None, None, None, "Shield"),
+    "RD17-N01": ("Normal", "POOL.RELIC.NORMAL", "EFF.RELIC.N01", "Shield", "Grant", 4, "BattleStartAfterCrusadePressure", "Player", "System", "Combat", 1, "ActualShieldGainAtLeastOne", [1, 2, 3, 4, 5], None, None, None, None, None, None, None),
+    "RD17-N02": ("Normal", "POOL.RELIC.NORMAL", "EFF.RELIC.N02", "CrystalRefund", "Grant", 1, "CardCrystalPaidConfirmed", "PlayerCurrentTurnCrystal", "PaidCardCostGtZero", "Combat", 1, "ActualCrystalRefundAtLeastOne", [1, 2, 3, 4, 5], None, None, None, None, None, None, None),
+    "RD17-N03": ("Normal", "POOL.RELIC.NORMAL", "EFF.RELIC.N03", "Draw", "Grant", 1, "CardPlayConfirmed", "PlayerHand", "AnyConfirmedCardPlay", "Combat", 1, "CardEnteredHand", [1, 2, 3, 4, 5], None, None, None, None, None, None, None),
+    "RD17-N04": ("Normal", "POOL.RELIC.NORMAL", "EFF.RELIC.N04", "DirectAttackModify", "ModifyDelta", 1, "AllyDirectAttackBaseDamage", "AttackBaseDamage", "AllyDirectAttackOnly", "Round", 1, "BaseDamageModifierApplied", [1, 2, 3, 4, 5], None, None, None, None, None, None, None),
+    "RD17-N05": ("Normal", "POOL.RELIC.NORMAL", "EFF.RELIC.N05", "Shield", "ModifyDelta", 1, "CardShieldGrant", "PlayerOrFirstEligibleAlly", "CardSkillOrSummonOnly", "Round", 1, "ActualShieldDeltaAtLeastOne", [1, 2, 3, 4, 5], None, None, None, None, None, None, None),
+    "RD17-N06": ("Normal", "POOL.RELIC.NORMAL", "EFF.RELIC.N06", "ApplyStatus", "ModifyDelta", 1, "AllyPoisonGrant", "PoisonGrantEvent", "AllyPoisonSourceOnly", "Combat", 1, "ActualPoisonDeltaAtLeastOne", [1, 2, 3, 4, 5], "STATUS_POISON", None, None, None, None, None, None),
+    "RD17-N07": ("Normal", "POOL.RELIC.NORMAL", "EFF.RELIC.N07", "Draw", "Grant", 1, "AllyDamageDeath", "PlayerHand", "DamageDeathNotSacrifice", "Combat", 1, "CardEnteredHand", [1, 2, 3, 4, 5], None, None, None, None, None, None, None),
+    "RD17-N08": ("Normal", "POOL.RELIC.NORMAL", "EFF.RELIC.N08", "ShopRefreshFree", "Grant", 0, "ShopRefresh", "UnsoldShopSlots", "OfficialShopVisit", "Visit", 1, "ShopRefreshExecuted", [1, 2, 3, 4, 5], None, None, None, None, None, None, None),
+    "RD17-B01": ("Boss", "POOL.RELIC.BOSS", "EFF.RELIC.B01", "IncomingFlatReduction", "ModifyDelta", 1, "IncomingFormulaDamage", "PlayerOrAllyIncomingHit", "EnemyFormulaHitOnly", "Combat", 1, "FlatReductionApplied", [1, 2, 3, 4], None, None, 1, None, None, None, None),
+    "RD17-B02": ("Boss", "POOL.RELIC.BOSS", "EFF.RELIC.B02", "RemoveStatus", "Grant", 1, "BeforeAllyPoisonTick", "HighestPoisonAllyTieByOrder", "AllyPoisonStackGtZero", "Combat", 1, "ActualPoisonReducedByOne", [1], "STATUS_POISON", None, None, None, None, None, None),
+    "RD17-B03": ("Boss", "POOL.RELIC.BOSS", "EFF.RELIC.B03", "Exhaust", "Grant", 1, "BattleCreatedCurseEnterDiscard", "CreatedCurseCard", "BattleCreatedCur001Only", "Combat", 1, "CurseCardExhausted", [1, 2], None, "CUR_001", None, None, None, None, None),
+    "RD17-B04": ("Boss", "POOL.RELIC.BOSS", "EFF.RELIC.B04", "Shield", "Grant", 4, "BeforeEnemyAreaDamage", "Player", "EnemyAreaDamageAlivePlayer", "Combat", 1, "ActualShieldGainAtLeastOne", [1, 2, 3, 4], None, None, None, None, None, None, None),
 }
 OFFICIAL_RELIC_SPECS_BY_EFFECT = {spec[2]: (rid, spec) for rid, spec in OFFICIAL_RELIC_SPECS.items()}
 
@@ -1697,6 +1708,48 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
         elif "limitCount" in row:
             errors.append(f"{dom}/{table}/{rec_id}.limitCount: limitScope=None이면 limitCount 금지.")
 
+    # ClassDef 검증 (PD-REV-01 A, D-114, RD-18 §12·§18)
+    loaded_relics_for_class = table_rows.get("RelicDef", {})
+    seen_start_relics: set[str] = set()
+    for rec_id, (dom, row) in table_rows.get("ClassDef", {}).items():
+        if not rec_id.startswith("CLASS."):
+            errors.append(f"{dom}/ClassDef/{rec_id}.id: ClassDef ID는 'CLASS.' 접두사여야 합니다.")
+        ckind = row.get("kind")
+        if ckind not in ("Playable", "Reserved"):
+            errors.append(f"{dom}/ClassDef/{rec_id}.kind: Playable 또는 Reserved여야 합니다.")
+        if "startDeckSize" in row and (type(row["startDeckSize"]) is not int or row["startDeckSize"] != 10):
+            errors.append(f"{dom}/ClassDef/{rec_id}.startDeckSize: 시작 덱 크기는 10이어야 합니다.")
+        if "baseCrystal" in row and (type(row["baseCrystal"]) is not int or row["baseCrystal"] != 3):
+            errors.append(f"{dom}/ClassDef/{rec_id}.baseCrystal: 기본 Crystal은 3이어야 합니다.")
+        if "handLimit" in row and (type(row["handLimit"]) is not int or row["handLimit"] != 10):
+            errors.append(f"{dom}/ClassDef/{rec_id}.handLimit: 손패 상한은 10이어야 합니다.")
+        if "startRelicId" in row:
+            srid = row["startRelicId"]
+            if rec_id == "CLASS.NEU" or ckind != "Playable":
+                errors.append(f"{dom}/ClassDef/{rec_id}.startRelicId: Playable 클래스만 startRelicId를 가질 수 있습니다 (PD-REV-01 A).")
+            elif not isinstance(srid, str) or not srid.strip():
+                errors.append(f"{dom}/ClassDef/{rec_id}.startRelicId: 비어 있지 않은 문자열이어야 합니다.")
+            else:
+                check_ref(dom, "ClassDef", rec_id, "startRelicId", srid, "Relic")
+                if srid in loaded_relics_for_class:
+                    rk = loaded_relics_for_class[srid][1].get("kind")
+                    if rk != "Starter":
+                        errors.append(f"{dom}/ClassDef/{rec_id}.startRelicId: Starter 종류의 RelicDef여야 합니다 (실제: {rk}, PD-REV-01 A).")
+                elif srid in OFFICIAL_RELIC_SPECS and OFFICIAL_RELIC_SPECS[srid][0] != "Starter":
+                    errors.append(f"{dom}/ClassDef/{rec_id}.startRelicId: Starter 종류의 RelicDef여야 합니다 (실제: {OFFICIAL_RELIC_SPECS[srid][0]}, PD-REV-01 A).")
+                if srid in seen_start_relics:
+                    errors.append(f"{dom}/ClassDef/{rec_id}.startRelicId: 시작 유물 '{srid}'가 다른 클래스와 중복 연결되었습니다 (PD-REV-01 A).")
+                else:
+                    seen_start_relics.add(srid)
+                if rec_id in OFFICIAL_CLASS_STARTER_RELICS and srid != OFFICIAL_CLASS_STARTER_RELICS[rec_id]:
+                    errors.append(f"{dom}/ClassDef/{rec_id}.startRelicId: 공식 클래스 '{rec_id}'의 startRelicId는 '{OFFICIAL_CLASS_STARTER_RELICS[rec_id]}'여야 합니다 (PD-REV-01 A).")
+        elif ckind == "Playable":
+            errors.append(f"{dom}/ClassDef/{rec_id}.startRelicId: Playable ClassDef는 startRelicId가 필수입니다 (PD-REV-01 A).")
+    if table_rows.get("ClassDef") and loaded_relics_for_class:
+        for rid, (rdom, rrow) in loaded_relics_for_class.items():
+            if rrow.get("kind") == "Starter" and rid not in seen_start_relics:
+                errors.append(f"{rdom}/RelicDef/{rid}.id: 시작 유물 '{rid}'가 어떤 Playable ClassDef.startRelicId에도 연결되지 않았습니다 (PD-REV-01 A).")
+
     # AllyMonsterDef 검증 (RD-18 §5·§6.3). 능력치·종류·클래스와 특성 참조 형식.
     for rec_id, (dom, row) in table_rows.get("AllyMonsterDef", {}).items():
         if row.get("kind") not in ALLY_MONSTER_KINDS:
@@ -1888,6 +1941,33 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
             errors.append(f"{dom}/EffectDef/{rec_id}.amount: 0 이상 정수여야 합니다.")
         if "minFinalDamage" in row and (isinstance(row["minFinalDamage"], bool) or not isinstance(row["minFinalDamage"], int) or row["minFinalDamage"] < 1):
             errors.append(f"{dom}/EffectDef/{rec_id}.minFinalDamage: 1 이상 정수여야 합니다.")
+        if "drawnCardCostReduction" in row:
+            if kind != "Draw":
+                errors.append(f"{dom}/EffectDef/{rec_id}.drawnCardCostReduction: Draw 효과 전용 필드입니다 (RD-18 §18(10)).")
+            if isinstance(row["drawnCardCostReduction"], bool) or not isinstance(row["drawnCardCostReduction"], int) or row["drawnCardCostReduction"] < 1:
+                errors.append(f"{dom}/EffectDef/{rec_id}.drawnCardCostReduction: 1 이상 정수여야 합니다.")
+        has_hp_num = "hpThresholdNumerator" in row
+        has_hp_den = "hpThresholdDenominator" in row
+        if has_hp_num or has_hp_den:
+            if not has_hp_num:
+                errors.append(f"{dom}/EffectDef/{rec_id}.hpThresholdNumerator: hpThresholdDenominator와 함께 지정해야 합니다.")
+            if not has_hp_den:
+                errors.append(f"{dom}/EffectDef/{rec_id}.hpThresholdDenominator: hpThresholdNumerator와 함께 지정해야 합니다.")
+            num_v = row.get("hpThresholdNumerator")
+            den_v = row.get("hpThresholdDenominator")
+            num_ok = has_hp_num and not isinstance(num_v, bool) and isinstance(num_v, int) and num_v >= 1
+            den_ok = has_hp_den and not isinstance(den_v, bool) and isinstance(den_v, int) and den_v >= 2
+            if has_hp_num and not num_ok:
+                errors.append(f"{dom}/EffectDef/{rec_id}.hpThresholdNumerator: 1 이상 정수여야 합니다.")
+            if has_hp_den and not den_ok:
+                errors.append(f"{dom}/EffectDef/{rec_id}.hpThresholdDenominator: 2 이상 정수여야 합니다.")
+            if num_ok and den_ok and num_v >= den_v:
+                errors.append(f"{dom}/EffectDef/{rec_id}.hpThresholdNumerator: hpThresholdDenominator보다 작아야 합니다.")
+        if "overflow" in row:
+            if kind != "Heal":
+                errors.append(f"{dom}/EffectDef/{rec_id}.overflow: Heal 효과 전용 필드입니다 (RD-18 §18(10)).")
+            if row["overflow"] != "Shield":
+                errors.append(f"{dom}/EffectDef/{rec_id}.overflow: 'Shield'만 허용됩니다 (실제: {row['overflow']!r}).")
         for meta_field in ("triggerEvent", "targetScope", "sourceFilter"):
             if meta_field in row and (not isinstance(row[meta_field], str) or not row[meta_field].strip()):
                 errors.append(f"{dom}/EffectDef/{rec_id}.{meta_field}: 비어 있지 않은 문자열이어야 합니다.")
@@ -1938,10 +2018,10 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
                     errors.append(f"{dom}/EffectDef/{rec_id}.curseCardId: 전투 생성 저주는 CUR_001만 허용됩니다.")
                 curse_card_kind_error(dom, "EffectDef", rec_id, row["curseCardId"])
 
-        # PM-CHECK-03 공식 유물 12종 EffectDef 의미 검증
+        # PM-CHECK-03 공식 유물 16종 EffectDef 의미 검증
         if rec_id in OFFICIAL_RELIC_SPECS_BY_EFFECT:
             _, sp = OFFICIAL_RELIC_SPECS_BY_EFFECT[rec_id]
-            _, _, _, exp_kind, exp_mode, exp_amt, exp_trig, exp_tgt, exp_src, _, _, _, _, exp_st, exp_cur, exp_mfd = sp
+            _, _, _, exp_kind, exp_mode, exp_amt, exp_trig, exp_tgt, exp_src, _, _, _, _, exp_st, exp_cur, exp_mfd, exp_dcr, exp_hpn, exp_hpd, exp_ovf = sp
             if kind != exp_kind:
                 errors.append(f"{dom}/EffectDef/{rec_id}.kind: 기대 '{exp_kind}', 실제 '{kind}'.")
             if app_mode != exp_mode:
@@ -1960,19 +2040,30 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
                 errors.append(f"{dom}/EffectDef/{rec_id}.curseCardId: 기대 '{exp_cur}', 실제 {row.get('curseCardId')!r}.")
             if exp_mfd is not None and row.get("minFinalDamage") != exp_mfd:
                 errors.append(f"{dom}/EffectDef/{rec_id}.minFinalDamage: 기대 {exp_mfd}, 실제 {row.get('minFinalDamage')!r}.")
+            if exp_dcr is not None and row.get("drawnCardCostReduction") != exp_dcr:
+                errors.append(f"{dom}/EffectDef/{rec_id}.drawnCardCostReduction: 기대 {exp_dcr}, 실제 {row.get('drawnCardCostReduction')!r}.")
+            if exp_hpn is not None and row.get("hpThresholdNumerator") != exp_hpn:
+                errors.append(f"{dom}/EffectDef/{rec_id}.hpThresholdNumerator: 기대 {exp_hpn}, 실제 {row.get('hpThresholdNumerator')!r}.")
+            if exp_hpd is not None and row.get("hpThresholdDenominator") != exp_hpd:
+                errors.append(f"{dom}/EffectDef/{rec_id}.hpThresholdDenominator: 기대 {exp_hpd}, 실제 {row.get('hpThresholdDenominator')!r}.")
+            if exp_ovf is not None and row.get("overflow") != exp_ovf:
+                errors.append(f"{dom}/EffectDef/{rec_id}.overflow: 기대 '{exp_ovf}', 실제 {row.get('overflow')!r}.")
 
     # RelicDef 검증
     for rec_id, (dom, row) in table_rows.get("RelicDef", {}).items():
         kind = row.get("kind")
-        if kind not in ("Normal", "Boss"):
-            errors.append(f"{dom}/RelicDef/{rec_id}.kind: Normal 또는 Boss여야 합니다.")
+        if kind not in ("Normal", "Boss", "Starter"):
+            errors.append(f"{dom}/RelicDef/{rec_id}.kind: Normal, Boss 또는 Starter여야 합니다.")
         for bad_alias in UNAPPROVED_TARGET_ALIASES:
             if bad_alias in row:
                 errors.append(f"{dom}/RelicDef/{rec_id}.{bad_alias}: 승인되지 않은 대상 별칭 필드 (FIX-05).")
         if "effectIds" in row:
             errors.append(f"{dom}/RelicDef/{rec_id}.effectIds: CardDef 전용 필드입니다.")
         pool_id = row.get("poolId")
-        if not isinstance(pool_id, str) or not pool_id.strip():
+        if kind == "Starter":
+            if "poolId" in row:
+                errors.append(f"{dom}/RelicDef/{rec_id}.poolId: 시작 유물(kind=Starter)에는 poolId를 둘 수 없습니다 (PD-REV-01 A).")
+        elif not isinstance(pool_id, str) or not pool_id.strip():
             errors.append(f"{dom}/RelicDef/{rec_id}.poolId: 필수입니다.")
         else:
             check_ref(dom, "RelicDef", rec_id, "poolId", pool_id, "Pool")
@@ -1991,7 +2082,10 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
         validate_limit_fields(dom, "RelicDef", rec_id, row, require_success=True)
 
         parsed_floors = None
-        if kind == "Boss":
+        if kind == "Starter":
+            if "eligibleFloors" in row:
+                errors.append(f"{dom}/RelicDef/{rec_id}.eligibleFloors: 시작 유물(kind=Starter)에는 eligibleFloors를 둘 수 없습니다 (PD-REV-01 A).")
+        elif kind == "Boss":
             if "eligibleFloors" not in row:
                 errors.append(f"{dom}/RelicDef/{rec_id}.eligibleFloors: 보스 유물은 eligibleFloors(1~4층) 필수.")
             else:
@@ -2005,12 +2099,12 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
             if effects[eff_id][1].get("kind") == "ShopRefreshFree" and row.get("limitScope") != "Visit":
                 errors.append(f"{dom}/RelicDef/{rec_id}.limitScope: ShopRefreshFree 유물은 Visit 한도 필수.")
 
-        # PM-CHECK-03 공식 유물 12종 RelicDef 의미 검증
+        # PM-CHECK-03 공식 유물 16종 RelicDef 의미 검증
         if rec_id in OFFICIAL_RELIC_SPECS:
-            exp_rkind, exp_pool, exp_eff, _, _, _, _, _, _, exp_lscope, exp_lcnt, exp_srule, exp_floors, _, _, _ = OFFICIAL_RELIC_SPECS[rec_id]
+            exp_rkind, exp_pool, exp_eff, _, _, _, _, _, _, exp_lscope, exp_lcnt, exp_srule, exp_floors, _, _, _, _, _, _, _ = OFFICIAL_RELIC_SPECS[rec_id]
             if kind != exp_rkind:
                 errors.append(f"{dom}/RelicDef/{rec_id}.kind: 기대 '{exp_rkind}', 실제 '{kind}'.")
-            if pool_id != exp_pool:
+            if exp_pool is not None and pool_id != exp_pool:
                 errors.append(f"{dom}/RelicDef/{rec_id}.poolId: 기대 '{exp_pool}', 실제 '{pool_id}'.")
             if eff_id != exp_eff:
                 errors.append(f"{dom}/RelicDef/{rec_id}.effectId: 1:1 기대 '{exp_eff}', 실제 '{eff_id}'.")
@@ -2020,7 +2114,7 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
                 errors.append(f"{dom}/RelicDef/{rec_id}.limitCount: 기대 {exp_lcnt}, 실제 {row.get('limitCount')!r}.")
             if row.get("successRule") != exp_srule:
                 errors.append(f"{dom}/RelicDef/{rec_id}.successRule: 기대 '{exp_srule}', 실제 {row.get('successRule')!r}.")
-            if parsed_floors is not None and parsed_floors != exp_floors:
+            if exp_floors is not None and parsed_floors is not None and parsed_floors != exp_floors:
                 errors.append(f"{dom}/RelicDef/{rec_id}.eligibleFloors: 기대 {exp_floors}, 실제 {parsed_floors}.")
 
     # CardDef 참조 검증 (RD-18 §16.2). classId·effectId는 동일 도메인, monsterId는 등록된 타 도메인 보류.
@@ -2086,6 +2180,10 @@ def validate_workbooks(paths: list[pathlib.Path], appendix_path: pathlib.Path = 
                 continue
             seen_e.add(entry)
             check_ref(dom, "PoolDef", rec_id, f"entries[{i}]", entry, pool_entry_kinds[pkind])
+            if pkind == "Relic":
+                loaded_relic = table_rows.get("RelicDef", {}).get(entry)
+                if entry.startswith("RD17-S") or (loaded_relic is not None and loaded_relic[1].get("kind") == "Starter"):
+                    errors.append(f"{dom}/PoolDef/{rec_id}.entries[{i}]: 시작 유물 '{entry}'는 유물 획득 풀({rec_id})에 넣을 수 없습니다 (PD-REV-01 A, RD-18 §12).")
             loaded_card = table_rows.get("CardDef", {}).get(entry) if pkind == "Card" else None
             if pkind == "Card" and (entry.startswith("CUR_") or (loaded_card is not None and loaded_card[1].get("kind") == "Curse")):
                 errors.append(f"{dom}/PoolDef/{rec_id}.entries[{i}]: 저주 카드 '{entry}'는 카드 풀에 넣을 수 없습니다 (RD-12, RD-15 R4-C, FIX-03).")
@@ -3107,8 +3205,8 @@ def is_revive_trigger_effect(row: dict) -> bool:
 
 OFFICIAL_HOL_MONSTERS = {
     "SM01": ("견습 기사", 6, 2, 0, False, []),
-    "NM01": ("이단 심판관", 6, 4, 0, False, []),
-    "NM02": ("철퇴병", 7, 3, 0, False, []),
+    "NM01": ("이단 심판관", 6, 3, 0, False, []),
+    "NM02": ("철퇴병", 7, 2, 0, False, []),
     "NM03": ("고위 심판관", 7, 6, 0, False, []),
     "NM04": ("빛의 창병", 9, 5, 0, False, []),
     "NM05": ("방패병", 9, 2, 2, True, []),
@@ -3120,11 +3218,11 @@ OFFICIAL_HOL_MONSTERS = {
     "NM11": ("축복받은 성기사", 7, 5, 0, False, [HOL_EFFECT_PREFIX + "NM11"]),
     "NM12": ("성소 종지기", 6, 2, 0, False, [HOL_EFFECT_PREFIX + "NM12"]),
     "NM13": ("전장의 부제", 8, 4, 0, False, [HOL_EFFECT_PREFIX + "NM13"]),
-    "NM14": ("순례의 수문장", 10, 2, 1, True, [HOL_EFFECT_PREFIX + "NM14"]),
+    "NM14": ("순례의 수문장", 9, 2, 1, True, [HOL_EFFECT_PREFIX + "NM14"]),
     "NM15": ("서임 기사", 8, 4, 0, False, [HOL_EFFECT_PREFIX + "NM15"]),
     "TP01": ("발키리", 12, 8, 1, False, [HOL_EFFECT_PREFIX + "TP01.A", HOL_EFFECT_PREFIX + "TP01.B"]),
     "TP02": ("대천사", 14, 5, 2, False, [HOL_EFFECT_PREFIX + "TP02.A", HOL_EFFECT_PREFIX + "TP02.B"]),
-    "TP03": ("성역 기사", 15, 6, 1, True, [HOL_EFFECT_PREFIX + "TP03.A", HOL_EFFECT_PREFIX + "TP03.B"]),
+    "TP03": ("성역 기사", 15, 4, 0, True, [HOL_EFFECT_PREFIX + "TP03.A", HOL_EFFECT_PREFIX + "TP03.B"]),
 }
 
 OFFICIAL_HOL_MONSTER_EFFECTS = {
@@ -3164,7 +3262,7 @@ OFFICIAL_HOL_MONSTER_EFFECTS = {
     HOL_EFFECT_PREFIX + "TP02.B": {"kind": "Heal", "applicationMode": "Grant", "amount": 4,
                                    "triggerEvent": "PlayerTurnStart", "targetScope": "MostDamagedOtherHealableAllyTieByOrder",
                                    "originalCardCombatLimit": 3, "successRule": "ActualHealAtLeastOne"},
-    HOL_EFFECT_PREFIX + "TP03.A": {"kind": "Shield", "applicationMode": "Grant", "amount": 5,
+    HOL_EFFECT_PREFIX + "TP03.A": {"kind": "Shield", "applicationMode": "Grant", "amount": 3,
                                    "triggerEvent": "OnSummonOrSelfRevived", "targetScope": "Self", "sourceFilter": "ShieldAbsorbAndExpire",
                                    "originalCardCombatLimit": 2, "successRule": "ActualShieldGainAtLeastOne"},
     HOL_EFFECT_PREFIX + "TP03.B": {"kind": "Shield", "applicationMode": "Grant", "amount": 3,
@@ -3303,25 +3401,25 @@ OFFICIAL_ENEMIES = {
     "RD16-N11": _official_enemy("해골 병사", "Normal", 1, 8, 2, 0),
     "RD16-N12": _official_enemy("시체 벌레", "Normal", 1, 10, 3, 0, combatSpawnLimit=1),
     "RD16-N13": _official_enemy("뼈 방패", "Normal", 1, 8, 2, 1, taunt="Defensive"),
-    "RD16-N21": _official_enemy("독이끼", "Normal", 2, 10, 2, 0, effectId=ENEMY_EFFECT_PREFIX + "N21"),
-    "RD16-N22": _official_enemy("이끼 덩굴", "Normal", 2, 12, 3, 1),
-    "RD16-N23": _official_enemy("가시 늑대", "Normal", 2, 14, 4, 0, combatSpawnLimit=1),
-    "RD16-N31": _official_enemy("성소 망령", "Normal", 3, 14, 3, 0, effectId=ENEMY_EFFECT_PREFIX + "N31"),
-    "RD16-N32": _official_enemy("속박 수도사", "Normal", 3, 16, 3, 1, effectId=ENEMY_EFFECT_PREFIX + "N32"),
-    "RD16-N33": _official_enemy("저주 종", "Normal", 3, 12, 4, 0, fieldConcurrentLimit=1),
-    "RD16-N41": _official_enemy("타락 기사", "Normal", 4, 16, 4, 1),
-    "RD16-N42": _official_enemy("사슬 사제", "Normal", 4, 14, 3, 0, effectId=ENEMY_EFFECT_PREFIX + "N42"),
-    "RD16-N43": _official_enemy("성전 파수", "Normal", 4, 18, 5, 0, combatSpawnLimit=1),
-    "RD16-N51": _official_enemy("심연 감시", "Normal", 5, 18, 4, 1),
-    "RD16-N52": _official_enemy("공허 발톱", "Normal", 5, 16, 5, 0, combatSpawnLimit=1),
-    "RD16-N53": _official_enemy("절망 신도", "Normal", 5, 22, 4, 1),
+    "RD16-N21": _official_enemy("독이끼", "Normal", 2, 14, 4, 0, effectId=ENEMY_EFFECT_PREFIX + "N21"),
+    "RD16-N22": _official_enemy("이끼 덩굴", "Normal", 2, 16, 7, 1),
+    "RD16-N23": _official_enemy("가시 늑대", "Normal", 2, 19, 8, 0, combatSpawnLimit=1),
+    "RD16-N31": _official_enemy("성소 망령", "Normal", 3, 17, 4, 0, effectId=ENEMY_EFFECT_PREFIX + "N31"),
+    "RD16-N32": _official_enemy("속박 수도사", "Normal", 3, 19, 7, 1, effectId=ENEMY_EFFECT_PREFIX + "N32"),
+    "RD16-N33": _official_enemy("저주 종", "Normal", 3, 14, 8, 0, fieldConcurrentLimit=1),
+    "RD16-N41": _official_enemy("타락 기사", "Normal", 4, 20, 8, 1),
+    "RD16-N42": _official_enemy("사슬 사제", "Normal", 4, 18, 4, 0, effectId=ENEMY_EFFECT_PREFIX + "N42"),
+    "RD16-N43": _official_enemy("성전 파수", "Normal", 4, 23, 10, 0, combatSpawnLimit=1),
+    "RD16-N51": _official_enemy("심연 감시", "Normal", 5, 23, 7, 1),
+    "RD16-N52": _official_enemy("공허 발톱", "Normal", 5, 20, 8, 0, combatSpawnLimit=1),
+    "RD16-N53": _official_enemy("절망 신도", "Normal", 5, 27, 4, 1),
     "RD16-L1": _official_enemy("납골 문지기", "Elite", 1, 16, 3, 1, taunt="Defensive", summonEnemyId="RD16-N11", **_ELITE_SUMMON),
-    "RD16-L2": _official_enemy("독림 추적자", "Elite", 2, 18, 3, 0, 2, effectId=ENEMY_EFFECT_PREFIX + "L2", summonEnemyId="RD16-N21",
+    "RD16-L2": _official_enemy("독림 추적자", "Elite", 2, 27, 4, 0, 2, effectId=ENEMY_EFFECT_PREFIX + "L2", summonEnemyId="RD16-N21",
                                **_ELITE_SUMMON),
-    "RD16-L3": _official_enemy("성소 심부름꾼", "Elite", 3, 20, 4, 1, summonEnemyId="RD16-N33", **_ELITE_SUMMON,
+    "RD16-L3": _official_enemy("성소 심부름꾼", "Elite", 3, 24, 7, 1, summonEnemyId="RD16-N33", **_ELITE_SUMMON,
                                curseEffectId="CreateBattleCurse", curseCardId="CUR_001", curseCount=1, curseActionStep=2),
-    "RD16-L4": _official_enemy("타락 집행관", "Elite", 4, 24, 4, 1, effectId=ENEMY_L4_EFFECT, summonEnemyId="RD16-N42", **_ELITE_SUMMON),
-    "RD16-L5": _official_enemy("심연 사냥꾼", "Elite", 5, 26, 3, 1, 2, summonEnemyId="RD16-N51", **_ELITE_SUMMON),
+    "RD16-L4": _official_enemy("타락 집행관", "Elite", 4, 30, 9, 1, effectId=ENEMY_L4_EFFECT, summonEnemyId="RD16-N42", **_ELITE_SUMMON),
+    "RD16-L5": _official_enemy("심연 사냥꾼", "Elite", 5, 32, 4, 1, 2, summonEnemyId="RD16-N51", **_ELITE_SUMMON),
 }
 
 
@@ -3435,10 +3533,10 @@ def enemy_effect_reference_errors(table: str, row: dict):
 # C# BossPatternDataSchema와 1:1 동치 판정이다. 실제 보스 전투 실행과 BossStep 변환은 BOSS-RT-01~05 책임이다.
 OFFICIAL_BOSS_ENEMIES = {
     "RD16-B1": {"displayName": "묘지 파수꾼", "kind": "Boss", "floor": 1, "hp": 28, "atk": 3, "def": 1},
-    "RD16-B2": {"displayName": "독림의 어미", "kind": "Boss", "floor": 2, "hp": 32, "atk": 3, "def": 1},
-    "RD16-B3": {"displayName": "성소의 저주술사", "kind": "Boss", "floor": 3, "hp": 36, "atk": 4, "def": 1},
-    "RD16-B4": {"displayName": "타락한 심판관", "kind": "Boss", "floor": 4, "hp": 42, "atk": 4, "def": 1},
-    "RD16-B5": {"displayName": "심연의 왕", "kind": "Boss", "floor": 5, "hp": 50, "atk": 5, "def": 1},
+    "RD16-B2": {"displayName": "독림의 어미", "kind": "Boss", "floor": 2, "hp": 35, "atk": 8, "def": 1},
+    "RD16-B3": {"displayName": "성소의 저주술사", "kind": "Boss", "floor": 3, "hp": 40, "atk": 9, "def": 1},
+    "RD16-B4": {"displayName": "타락한 심판관", "kind": "Boss", "floor": 4, "hp": 46, "atk": 10, "def": 1},
+    "RD16-B5": {"displayName": "심연의 왕", "kind": "Boss", "floor": 5, "hp": 55, "atk": 10, "def": 1},
 }
 
 OFFICIAL_BOSS_EFFECTS = {
@@ -3817,17 +3915,17 @@ OFFICIAL_ENCOUNTERS = {
     "ENC.F3.N2": _enc_spec("3층 일반 2", "Normal", 3, "N32,N31", "N33,N31"),
     "ENC.F3.N3": _enc_spec("3층 일반 3", "Normal", 3, "N33,N32", "N31,N31"),
     "ENC.F3.E1": _enc_spec("3층 정예", "Elite", 3, "L3,N32", "N31"),
-    "ENC.F3.B1": _enc_spec("3층 보스", "Boss", 3, "B3,N31"),
+    "ENC.F3.B1": _enc_spec("3층 보스", "Boss", 3, "B3,N31,N33"),
     "ENC.F4.N1": _enc_spec("4층 일반 1", "Normal", 4, "N42,N41"),
     "ENC.F4.N2": _enc_spec("4층 일반 2", "Normal", 4, "N43,N42", "N41,N42"),
     "ENC.F4.N3": _enc_spec("4층 일반 3", "Normal", 4, "N41,N43", "N42,N41"),
     "ENC.F4.E1": _enc_spec("4층 정예", "Elite", 4, "L4,N41", "N42"),
-    "ENC.F4.B1": _enc_spec("4층 보스", "Boss", 4, "B4,N42"),
+    "ENC.F4.B1": _enc_spec("4층 보스", "Boss", 4, "B4,N42,N43"),
     "ENC.F5.N1": _enc_spec("5층 일반 1", "Normal", 5, "N51,N53"),
     "ENC.F5.N2": _enc_spec("5층 일반 2", "Normal", 5, "N52,N51", "N53,N51"),
     "ENC.F5.N3": _enc_spec("5층 일반 3", "Normal", 5, "N53,N52", "N51,N53"),
     "ENC.F5.E1": _enc_spec("5층 정예", "Elite", 5, "L5,N51", "N53"),
-    "ENC.F5.B1": _enc_spec("5층 보스", "Boss", 5, "B5,N51"),
+    "ENC.F5.B1": _enc_spec("5층 보스", "Boss", 5, "B5,N51,N52"),
 }
 
 

@@ -38,8 +38,9 @@ namespace DarkLegion.UI
             _topText = snap.Floor + "층 · 노드 " + snap.Node
                 + "    턴 " + snap.Turn
                 + "    덱 " + snap.DrawCount + "  버림 " + snap.DiscardCount + "  소멸 " + snap.ExhaustCount;
-            // 융합 충전은 폐기된 표시다. 레거시 전투에만 남는다 (RD-20 §5.2).
-            _resources.text = "크리스탈 " + snap.Crystal + (Official ? "" : (snap.FusionCharge > 0 ? "   융합 충전 " + Pips(snap.FusionCharge) : "") + (snap.FreeFusion ? "   무료 융합" : ""));
+            // 융합 충전은 폐기된 표시다. 레거시 전투에만 남는다 (RD-20 §5.2). 예약 표시는 NextTurnCrystal 하나에서 나오고, 다음 턴에 더 받을 양이 있을 때만 보인다 (RD-20 §6.1).
+            string nextCrystal = snap.NextTurnCrystal > 0 ? "  " + Display.OfficialText("ui.battle.crystal_reserved", ("amount", snap.NextTurnCrystal)) : "";
+            _resources.text = "크리스탈 " + snap.Crystal + nextCrystal + (Official ? "" : (snap.FusionCharge > 0 ? "   융합 충전 " + Pips(snap.FusionCharge) : "") + (snap.FreeFusion ? "   무료 융합" : ""));
             // 선택 대기 안내가 안내 전투 문구보다 먼저다 (GUI-08). 턴 종료가 막힌 이유도 같이 보인다.
             _tutorial.text = snap.Choice != BattleChoiceMode.None
                 ? snap.ChoicePrompt + "\n턴 종료 불가: " + snap.EndTurnBlockedReason
@@ -84,7 +85,8 @@ namespace DarkLegion.UI
             foreach (var use in snap.Relics)
             {
                 string name = NameOf(use.RelicId), limit = RunLabels.RelicLimit(use);
-                chips.Add(("Relic_" + use.RelicId, name + (limit == "" ? "" : use.Used ? " 0/1" : " 1/1"), "유물 · " + name, Display.RelicDescription(use.RelicId) + (limit == "" ? "" : "\n" + limit)));
+                string prefix = use.IsStarter ? Display.OfficialText("ui.relic.starter_tag") + " " : "";
+                chips.Add(("Relic_" + use.RelicId, prefix + name + (limit == "" ? "" : use.Used ? " 0/1" : " 1/1"), RunLabels.RelicKind(Display, use.RelicId) + " · " + name, RunLabels.RelicTip(Display, use)));
             }
             foreach (var buff in snap.NodeBuffs)
             {
@@ -98,13 +100,21 @@ namespace DarkLegion.UI
                 chips.Add(("Debuff_" + debuff.InstanceSequence, name + " " + debuff.Value, "층 디버프 · " + name, "수치 " + debuff.Value + ". "
                     + (debuff.Purifiable ? "휴식에서 정화할 수 있습니다." : "정화할 수 없습니다.") + " 다음 층으로 가면 사라집니다."));
             }
-            float width = Mathf.Min(250f, 1872f / Mathf.Max(1, chips.Count)), x = -936f + width / 2f;
-            foreach (var chip in chips)
+            // 글이 다 보이는 너비를 먼저 주고 남는 자리를 똑같이 나눈다. 시작 유물까지 13개여도 이름과 한도가 보인다. 그래도 모자라면 말줄임한다 (§7.7).
+            var ruler = UiKit.Text(_effectRow, "Ruler", "", 21, 0f, 0f, 1872f, 40f);
+            var needs = chips.Select(c => ruler.GetPreferredValues(c.text).x + 17f).ToArray();
+            DestroyImmediate(ruler.gameObject);
+            float sum = needs.Sum(), scale = Mathf.Min(1f, 1872f / Mathf.Max(1f, sum)), spare = Mathf.Max(0f, 1872f - sum) / Mathf.Max(1, chips.Count);
+            float left = -936f;
+            for (int i = 0; i < chips.Count; i++)
             {
-                var box = UiKit.Box(_effectRow, chip.name, chip.name[0] == 'D' ? EnemyBack : UiKit.Panel, x, 0f, width - 8f, 40f);
+                var chip = chips[i];
+                float width = Mathf.Min(needs[i] * scale + spare, Mathf.Max(250f, needs[i]));
+                float x = left + width / 2f;
+                var box = UiKit.Box(_effectRow, chip.name, chip.name[0] == 'D' ? EnemyBack : UiKit.Panel, x, 0f, width - Mathf.Min(8f, 4f + spare), 40f);
                 Line(box, "Text", chip.text, 22, 0f, 34f, 21);
                 Tip?.Invoke(box.gameObject, chip.title, chip.body);
-                x += width;
+                left += width;
             }
         }
 
@@ -598,7 +608,7 @@ namespace DarkLegion.UI
             _top = UiKit.Text(top, "Top", "", 26, -340f, 0f, 1200f, 48f, TextAlignmentOptions.MidlineLeft);
             Pile(top, "기록", 456f, ToggleLog);
             Pile(top, "덱", 560f, () => ShowPile("덱", _session.Capture().DrawPile));
-            Pile(top, "버림", 664f, () => ShowPile("버린 더미", _session.Capture().DiscardPile));
+            Pile(top, "버림", 664f, () => ShowDiscardPile("버린 더미", _session.Capture().DiscardPileEntries));
             Pile(top, "소멸", 768f, () => ShowPile("소멸 더미", _session.Capture().ExhaustPile));
             UiKit.Button(top, "BattlePause", "≡", 890f, 0f, 72f, 50f, () =>
             {

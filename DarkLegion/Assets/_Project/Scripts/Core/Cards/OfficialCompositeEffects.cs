@@ -462,7 +462,7 @@ namespace DarkLegion.Core
             var deck = ctx.Player?.Deck;
             if (card == null || deck == null || card.OwnerDeck != deck || card.Zone != CardZone.DiscardPile || !deck.DiscardPile.Contains(card))
                 return false;
-            if (!card.IsFromRunDeck || card.IsTemporary || card.CreationEffectId != null || card.IsBattleFusionResult || card.FromFusion)
+            if (!card.IsFromRunDeck || card.IsTemporary || card.CreationEffectId != null || card.IsBattleFusionResult || card.FromFusion || card.TopDirectUsedInBattle)
                 return false;
             if (card.BattleCardId.HasValue && !ctx.Ids.ValidateBattleCardReference(card.BattleCardId.Value).IsValid) return false;
             return ctx.Cards?.Get(card.CardId)?.Type == CardType.Monster;

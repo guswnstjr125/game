@@ -595,7 +595,9 @@
         "to=EVO.BEA.05/toMonsterId"
       ],
       "key": "card.RD15_C_BEA_TP01.desc",
-      "ko": "다른 아군이 진화하면 그 아군의 ATK +{atk}, {shield} {guard} 부여. ATK는 사망 또는 전투 종료까지. 진화 전후를 합쳐 전투당 {ulimit}회. {evo}: 소환한 라운드를 빼고 {rounds}라운드 생존하면 {to}."
+      "ko": "다른 아군이 진화하면 그 아군의 ATK +{atk}, {shield} {guard} 부여. ATK는 사망 또는 전투 종료까지. 진화 전후를 합쳐 전투당 {ulimit}회. {evo}: 소환한 라운드를 빼고 {rounds}라운드 생존하면 {to}. 전투당 손패에서 1회 직접 사용.",
+      "note": "RD07-TP02",
+      "numeral_ok": true
     },
     {
       "args": [
@@ -609,7 +611,9 @@
         "total=EFF.MON.BEA.EV06/entityCombatLimit"
       ],
       "key": "card.RD15_C_BEA_TP02.desc",
-      "ko": "{taunt}. 플레이어 턴 시작 시 자신에게 {shield} {amount} 부여. 진화 전에는 전투당 {ulimit}회, 진화 전후를 합쳐 전투당 {total}회. {evo}: 소환한 라운드를 빼고 {rounds}라운드 생존하면 {to}."
+      "ko": "{taunt}. 플레이어 턴 시작 시 자신에게 {shield} {amount} 부여. 진화 전에는 전투당 {ulimit}회, 진화 전후를 합쳐 전투당 {total}회. {evo}: 소환한 라운드를 빼고 {rounds}라운드 생존하면 {to}. 전투당 손패에서 1회 직접 사용.",
+      "note": "RD07-TP02",
+      "numeral_ok": true
     },
     {
       "args": [
@@ -622,7 +626,9 @@
         "to=EVO.BEA.07/toMonsterId"
       ],
       "key": "card.RD15_C_BEA_TP03.desc",
-      "ko": "직접 공격으로 적을 처치하면 자신의 ATK +{amount}, 전투당 {ulimit}회. 같은 조건에서 추가 공격 기회 {extra}회, 라운드당 {limit}회. 두 횟수 모두 진화 전후를 합산. {evo}: 소환한 라운드를 빼고 {rounds}라운드 생존하면 {to}."
+      "ko": "직접 공격으로 적을 처치하면 자신의 ATK +{amount}, 전투당 {ulimit}회. 같은 조건에서 추가 공격 기회 {extra}회, 라운드당 {limit}회. 두 횟수 모두 진화 전후를 합산. {evo}: 소환한 라운드를 빼고 {rounds}라운드 생존하면 {to}. 전투당 손패에서 1회 직접 사용.",
+      "note": "RD07-TP02",
+      "numeral_ok": true
     },
     {
       "args": [
@@ -1072,7 +1078,9 @@
         "limit=EFF.MON.ELE.TP01.B/limitCount"
       ],
       "key": "card.RD15_C_ELE_TP01.desc",
-      "ko": "소환 시 모든 적 몬스터(보스 본체 제외)에게 {status} {amount} 부여. 융합 결과 몬스터가 전장에 배치되면 모든 적 몬스터에게 {status2} {amount2} 부여. 라운드당 {limit}회."
+      "ko": "소환 시 모든 적 몬스터(보스 본체 제외)에게 {status} {amount} 부여. 융합 결과 몬스터가 전장에 배치되면 모든 적 몬스터에게 {status2} {amount2} 부여. 라운드당 {limit}회. 전투당 손패에서 1회 직접 사용.",
+      "note": "RD07-TP02",
+      "numeral_ok": true
     },
     {
       "args": [
@@ -1085,7 +1093,9 @@
         "guard_limit=EFF.MON.ELE.TP02.B/originalCardCombatLimit"
       ],
       "key": "card.RD15_C_ELE_TP02.desc",
-      "ko": "직접 공격을 받은 뒤 자신과 공격한 적이 모두 살아 있으면 그 적에게 {status} {amount} 부여. 라운드당 {limit}회, 전투당 {climit}회. 플레이어 턴 시작 시 자신에게 {shield} {guard} 부여. 전투당 {guard_limit}회. 전투당 횟수는 재소환·부활해도 합산."
+      "ko": "직접 공격을 받은 뒤 자신과 공격한 적이 모두 살아 있으면 그 적에게 {status} {amount} 부여. 라운드당 {limit}회, 전투당 {climit}회. 플레이어 턴 시작 시 자신에게 {shield} {guard} 부여. 전투당 {guard_limit}회. 전투당 횟수는 재소환·부활해도 합산. 전투당 손패에서 1회 직접 사용.",
+      "note": "RD07-TP02",
+      "numeral_ok": true
     },
     {
       "args": [
@@ -1097,7 +1107,9 @@
         "ulimit=EFF.MON.ELE.TP03.B/entityCombatLimit"
       ],
       "key": "card.RD15_C_ELE_TP03.desc",
-      "ko": "소환 시 자신에게 {shield} {amount} 부여. 융합 결과 몬스터가 전장에 배치되면 그 몬스터의 최대 HP +{hp}, ATK +{atk}, {shield} {guard} 부여. 현재 HP는 늘지 않음. 최대 HP와 ATK는 사망 또는 전투 종료까지. 대상 개체당 한 번, 전투당 {ulimit}회."
+      "ko": "소환 시 자신에게 {shield} {amount} 부여. 융합 결과 몬스터가 전장에 배치되면 그 몬스터의 최대 HP +{hp}, ATK +{atk}, {shield} {guard} 부여. 현재 HP는 늘지 않음. 최대 HP와 ATK는 사망 또는 전투 종료까지. 대상 개체당 한 번, 전투당 {ulimit}회. 전투당 손패에서 1회 직접 사용.",
+      "note": "RD07-TP02",
+      "numeral_ok": true
     },
     {
       "key": "card.RD15_C_G01.desc",
@@ -1524,7 +1536,9 @@
         "climit2=EFF.MON.HOL.TP01.B/originalCardCombatLimit"
       ],
       "key": "card.RD15_C_HOL_TP01.desc",
-      "ko": "자신이 부활하면 다른 모든 아군 몬스터의 HP {amount} 회복. 전투당 {climit}회. 다른 아군이 부활하면 그 아군의 ATK +{atk}, {shield} {guard} 부여. ATK는 사망 또는 전투 종료까지. 부활한 개체당 한 번, 전투당 {climit2}회. 전투당 횟수는 재소환·부활해도 합산."
+      "ko": "자신이 부활하면 다른 모든 아군 몬스터의 HP {amount} 회복. 전투당 {climit}회. 다른 아군이 부활하면 그 아군의 ATK +{atk}, {shield} {guard} 부여. ATK는 사망 또는 전투 종료까지. 부활한 개체당 한 번, 전투당 {climit2}회. 전투당 횟수는 재소환·부활해도 합산. 전투당 손패에서 1회 직접 사용.",
+      "note": "RD07-TP02",
+      "numeral_ok": true
     },
     {
       "args": [
@@ -1534,7 +1548,9 @@
         "climit2=EFF.MON.HOL.TP02.B/originalCardCombatLimit"
       ],
       "key": "card.RD15_C_HOL_TP02.desc",
-      "ko": "소환 시 다른 모든 아군 몬스터의 HP {amount} 회복. 전투당 {climit}회. 플레이어 턴 시작 시 회복할 수 있는 다른 아군 중 HP가 가장 많이 줄어든 하나(같으면 먼저 등장한 아군)의 HP {amount2} 회복. 전투당 {climit2}회. 전투당 횟수는 재소환·부활해도 합산."
+      "ko": "소환 시 다른 모든 아군 몬스터의 HP {amount} 회복. 전투당 {climit}회. 플레이어 턴 시작 시 회복할 수 있는 다른 아군 중 HP가 가장 많이 줄어든 하나(같으면 먼저 등장한 아군)의 HP {amount2} 회복. 전투당 {climit2}회. 전투당 횟수는 재소환·부활해도 합산. 전투당 손패에서 1회 직접 사용.",
+      "note": "RD07-TP02",
+      "numeral_ok": true
     },
     {
       "args": [
@@ -1547,7 +1563,9 @@
         "climit2=EFF.MON.HOL.TP03.B/originalCardCombatLimit"
       ],
       "key": "card.RD15_C_HOL_TP03.desc",
-      "ko": "{taunt}. 소환 또는 부활할 때 자신에게 {shield} {amount} 부여. 전투당 {climit}회. 다른 아군이 실제로 회복하면 자신에게 {shield} {amount2} 부여. 라운드당 {limit}회, 전투당 {climit2}회. 전투당 횟수는 재소환·부활해도 합산."
+      "ko": "{taunt}. 소환 또는 부활할 때 자신에게 {shield} {amount} 부여. 전투당 {climit}회. 다른 아군이 실제로 회복하면 자신에게 {shield} {amount2} 부여. 라운드당 {limit}회, 전투당 {climit2}회. 전투당 횟수는 재소환·부활해도 합산. 전투당 손패에서 1회 직접 사용.",
+      "note": "RD07-TP02",
+      "numeral_ok": true
     },
     {
       "args": [
@@ -1809,7 +1827,9 @@
         "limit=EFF.MON.NEC.TP01.B/limitCount"
       ],
       "key": "card.RD15_C_NEC_TP01.desc",
-      "ko": "소환 시 모든 적 몬스터(보스 본체 제외)에게 {status} {amount} 부여. 다른 아군이 희생되면 모든 적 몬스터에게 {status2} {amount2} 부여. 라운드당 {limit}회."
+      "ko": "소환 시 모든 적 몬스터(보스 본체 제외)에게 {status} {amount} 부여. 다른 아군이 희생되면 모든 적 몬스터에게 {status2} {amount2} 부여. 라운드당 {limit}회. 전투당 손패에서 1회 직접 사용.",
+      "note": "RD07-TP02",
+      "numeral_ok": true
     },
     {
       "args": [
@@ -1820,7 +1840,9 @@
         "ulimit=EFF.MON.NEC.TP02.B/entityCombatLimit"
       ],
       "key": "card.RD15_C_NEC_TP02.desc",
-      "ko": "소환 시 빈 칸에 {token} 최대 {amount}기 생성. 플레이어 턴 시작 시 빈 칸이 있으면 {token2} {amount2}기 생성. 턴 시작 생성은 전투당 {ulimit}회."
+      "ko": "소환 시 빈 칸에 {token} 최대 {amount}기 생성. 플레이어 턴 시작 시 빈 칸이 있으면 {token2} {amount2}기 생성. 턴 시작 생성은 전투당 {ulimit}회. 전투당 손패에서 1회 직접 사용.",
+      "note": "RD07-TP02",
+      "numeral_ok": true
     },
     {
       "args": [
@@ -1830,7 +1852,9 @@
         "ulimit=EFF.MON.NEC.TP03.B/entityCombatLimit"
       ],
       "key": "card.RD15_C_NEC_TP03.desc",
-      "ko": "소환할 때 다른 아군을 최대 {max}기까지 골라 희생 가능. 실제로 희생한 아군 하나마다 지정한 적에게 주는 고정 피해 +{per}(DEF 무시, 한 번에 적용). 다른 아군이 희생되면 자신의 ATK +{amount}. 전투당 {ulimit}회."
+      "ko": "소환할 때 다른 아군을 최대 {max}기까지 골라 희생 가능. 실제로 희생한 아군 하나마다 지정한 적에게 주는 고정 피해 +{per}(DEF 무시, 한 번에 적용). 다른 아군이 희생되면 자신의 ATK +{amount}. 전투당 {ulimit}회. 전투당 손패에서 1회 직접 사용.",
+      "note": "RD07-TP02",
+      "numeral_ok": true
     },
     {
       "key": "class.CLASS.BEA.identity",
@@ -3233,6 +3257,42 @@
     },
     {
       "args": [
+        "relic=@시작 유물 이름",
+        "amount=@비용 변화량"
+      ],
+      "key": "log.relic.RD17-S01",
+      "ko": "{relic} 사용 · 소환 비용 {amount}",
+      "note": "D10 A (D-120), RD-17 §3.5"
+    },
+    {
+      "args": [
+        "relic=@시작 유물 이름",
+        "amount=@예약 변화량"
+      ],
+      "key": "log.relic.RD17-S02",
+      "ko": "{relic} 사용 · 다음 턴 크리스탈 {amount}",
+      "note": "D10 A (D-120), RD-17 §3.5"
+    },
+    {
+      "args": [
+        "relic=@시작 유물 이름",
+        "amount=@비용 변화량"
+      ],
+      "key": "log.relic.RD17-S03",
+      "ko": "{relic} 사용 · 뽑은 카드 비용 {amount}",
+      "note": "D10 A (D-120), RD-17 §3.5"
+    },
+    {
+      "args": [
+        "relic=@시작 유물 이름",
+        "amount=@회복량과 보호막의 합"
+      ],
+      "key": "log.relic.RD17-S04",
+      "ko": "{relic} 사용 · 회복과 보호막 합계 {amount}",
+      "note": "D10 A (D-120), RD-17 §3.5"
+    },
+    {
+      "args": [
         "actor=@행동한 적 이름",
         "target=@새 대상 이름"
       ],
@@ -4148,6 +4208,47 @@
       "ko": "상점에서 아직 팔리지 않은 상품을 무료로 새로고침. 방문당 {limit}회."
     },
     {
+      "args": [
+        "amount=EFF.RELIC.S01/amount",
+        "limit=RD17-S01/limitCount"
+      ],
+      "key": "relic.RD17-S01.desc",
+      "ko": "아군이 피해로 사망하거나 희생되면 다음 유료 몬스터 소환 카드의 비용 {amount} 감소(최소 0, 소환 성공 시 소비). 전투당 {limit}회.",
+      "note": "RD-17 §3.5 최소 비용 하한 0",
+      "numeral_ok": true
+    },
+    {
+      "args": [
+        "amount=EFF.RELIC.S02/amount",
+        "limit=RD17-S02/limitCount"
+      ],
+      "key": "relic.RD17-S02.desc",
+      "ko": "원소 변환 또는 융합에 성공하면 다음 플레이어 턴 크리스탈 +{amount}(화상·원소 강화 제외). 전투당 {limit}회.",
+      "note": "RD-17 §3.5"
+    },
+    {
+      "args": [
+        "num=EFF.RELIC.S03/hpThresholdNumerator",
+        "den=EFF.RELIC.S03/hpThresholdDenominator",
+        "amount=EFF.RELIC.S03/amount",
+        "discount=EFF.RELIC.S03/drawnCardCostReduction",
+        "limit=RD17-S03/limitCount"
+      ],
+      "key": "relic.RD17-S03.desc",
+      "ko": "직접 공격 또는 직접 피해 함정으로 적에게 실제 HP 피해를 주고, 그 적이 최대 HP의 {num}/{den} 이하가 되거나 처치되면 카드 {amount}장 드로우 및 뽑은 카드 개체의 비용 {discount} 감소(스킬 피해·반격·상태이상 피해 제외). 전투당 {limit}회.",
+      "note": "RD-17 §3.5"
+    },
+    {
+      "args": [
+        "amount=EFF.RELIC.S04/amount",
+        "shield=STATUS_SHIELD/id",
+        "limit=RD17-S04/limitCount"
+      ],
+      "key": "relic.RD17-S04.desc",
+      "ko": "아군 회복 또는 부활이 모두 끝난 뒤 HP 결손이 가장 큰 아군의 HP를 {amount} 더 회복하고, 초과 회복량은 {shield}으로 전환(모두 만피면 원래 대상 중 먼저 등장한 아군에게 {shield} {amount}). 전투당 {limit}회.",
+      "note": "RD-17 §3.5"
+    },
+    {
       "key": "status.STATUS_BIND.desc",
       "ko": "직접 공격 불가. 반격은 가능. 다시 받으면 더 긴 기간 적용."
     },
@@ -4274,6 +4375,14 @@
     },
     {
       "args": [
+        "amount=@다음 턴에 더 받을 크리스탈"
+      ],
+      "key": "ui.battle.crystal_reserved",
+      "ko": "(+예약{amount})",
+      "note": "D10 A (D-120), RD-20 §6.1"
+    },
+    {
+      "args": [
         "count=@남은 대기 적 수"
       ],
       "key": "ui.battle.reserve",
@@ -4299,6 +4408,29 @@
     },
     {
       "args": [
+        "amount=@줄어든 비용"
+      ],
+      "key": "ui.card.discount",
+      "ko": "(할인 -{amount})",
+      "note": "D10 A (D-120), RD-20 §6.1"
+    },
+    {
+      "key": "ui.card.top_already_used",
+      "ko": "이번 전투에서 이미 직접 사용한 카드입니다",
+      "note": "PD-REV-04 A (D-116)"
+    },
+    {
+      "key": "ui.card.top_used_non_revivable",
+      "ko": "사용 완료 · 재드로우 제외",
+      "note": "PD-REV-04 A (D-116)"
+    },
+    {
+      "key": "ui.card.top_used_revivable",
+      "ko": "사용 완료 · 재드로우 제외 (부활 가능)",
+      "note": "PD-REV-04 A (D-116)"
+    },
+    {
+      "args": [
         "limit=@함정 설치 한도"
       ],
       "key": "ui.card.trap_full",
@@ -4310,10 +4442,11 @@
     },
     {
       "args": [
-        "count=@시작 유물 수"
+        "relic=@클래스 고정 시작 유물 이름"
       ],
       "key": "ui.class.start_relic",
-      "ko": "일반 유물 무작위 {count}개"
+      "ko": "{relic} (고정)",
+      "note": "UD-02 A (D-113)"
     },
     {
       "key": "ui.event.hp_zero_warning",
@@ -4364,6 +4497,31 @@
     {
       "key": "ui.monster.no_trait",
       "ko": "특성 없음."
+    },
+    {
+      "key": "ui.relic.boss",
+      "ko": "보스 유물",
+      "note": "D10 A (D-120), RD-20 §10.5"
+    },
+    {
+      "key": "ui.relic.normal",
+      "ko": "일반 유물",
+      "note": "D10 A (D-120), RD-20 §10.5"
+    },
+    {
+      "key": "ui.relic.starter",
+      "ko": "시작 유물",
+      "note": "D10 A (D-120), RD-20 §10.5"
+    },
+    {
+      "key": "ui.relic.starter_locked",
+      "ko": "판매·제거 불가",
+      "note": "D10 A (D-120), RD-20 §10.5"
+    },
+    {
+      "key": "ui.relic.starter_tag",
+      "ko": "[시작]",
+      "note": "D10 A (D-120), RD-20 §10.5"
     },
     {
       "key": "ui.result.abandoned",

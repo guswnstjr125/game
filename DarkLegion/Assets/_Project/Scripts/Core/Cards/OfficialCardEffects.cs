@@ -1012,6 +1012,7 @@ namespace DarkLegion.Core
         /// 피의 낙인 부여 (`EFF.NEC.BLOOD_MARK`): 그 개체의 사망 효과(Death)로 등록한다. 기존 RD-05 사망 확정 → 칸 해제 → 처치·사망·그 밖 등록 순서를 그대로 쓴다.
         /// 자기 직접 공격 뒤 반격 사망이면 기록된 방어자, 적 직접 공격 사망이면 기록된 공격자에게만 고정 피해(Shield 흡수)를 준다.
         /// 스킬·지속 피해·희생·광역·반사 사망은 미발동. 실행 시 그 상대가 사망 확정·전장 이탈이면 미발동이며 다른 적으로 바꾸지 않는다.
+        /// 보스 본체는 칸이 없어도 전장에 있는 상대다 (RD04-B01).
         /// </summary>
         internal static void GrantDeathTrait(BattleContext ctx, RuntimeMonster marked, string effectId, int followUpDamage)
         {
@@ -1025,7 +1026,7 @@ namespace DarkLegion.Core
                 return new EffectAction(BattleActionType.Trigger, effectId, y =>
                 {
                     if (!Equals(opponentId, opponent.EntityId) || opponent.DeathConfirmed || !y.IsValidLiveUnit(opponent, requireTargetable: false)
-                        || !y.Enemies.Contains(opponent) || !y.Field.PositionOf(opponent).HasValue)
+                        || !y.Enemies.Contains(opponent) || (!ReferenceEquals(opponent, y.Field.Boss) && !y.Field.PositionOf(opponent).HasValue))
                     {
                         y.RecordInvalidTarget(effectId, opponent, expectedTargetId: opponentId);
                         return;

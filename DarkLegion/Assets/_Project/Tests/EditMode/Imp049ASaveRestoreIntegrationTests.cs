@@ -94,7 +94,7 @@ namespace DarkLegion.Tests.EditMode
         private static NodeKind KindOf(OfficialRunCheckpointSession s) => s.Run.Map.KindAt(s.Run.Floor, s.Run.Node);
 
         private static void Ok(OfficialCheckpointStatus status, OfficialRunCheckpointSession s, string what) =>
-            Assert.AreEqual(OfficialCheckpointStatus.Ok, status, what + " " + s.LastActionStatus + " " + s.LastSaveFailure?.Code);
+            Assert.AreEqual(OfficialCheckpointStatus.Ok, status, what + " " + s.LastActionStatus + " " + s.LastSaveFailure?.Code + " " + s.LastSaveFailure?.Stage + " " + s.LastSaveFailure?.ExceptionType);
 
         private static void AssertRecaptureEqualsFile(string dir)
         {

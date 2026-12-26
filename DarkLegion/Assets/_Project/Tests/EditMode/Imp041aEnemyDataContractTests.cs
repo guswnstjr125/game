@@ -46,24 +46,24 @@ namespace DarkLegion.Tests.EditMode
             Enemy("RD16-N11", "해골 병사", "Normal", 1, 8, 2, 0),
             Enemy("RD16-N12", "시체 벌레", "Normal", 1, 10, 3, 0, 1, With(("combatSpawnLimit", 1))),
             Enemy("RD16-N13", "뼈 방패", "Normal", 1, 8, 2, 1, 1, With(("taunt", "Defensive"))),
-            Enemy("RD16-N21", "독이끼", "Normal", 2, 10, 2, 0, 1, With(("effectId", "EFF.ENE.N21"))),
-            Enemy("RD16-N22", "이끼 덩굴", "Normal", 2, 12, 3, 1),
-            Enemy("RD16-N23", "가시 늑대", "Normal", 2, 14, 4, 0, 1, With(("combatSpawnLimit", 1))),
-            Enemy("RD16-N31", "성소 망령", "Normal", 3, 14, 3, 0, 1, With(("effectId", "EFF.ENE.N31"))),
-            Enemy("RD16-N32", "속박 수도사", "Normal", 3, 16, 3, 1, 1, With(("effectId", "EFF.ENE.N32"))),
-            Enemy("RD16-N33", "저주 종", "Normal", 3, 12, 4, 0, 1, With(("fieldConcurrentLimit", 1))),
-            Enemy("RD16-N41", "타락 기사", "Normal", 4, 16, 4, 1),
-            Enemy("RD16-N42", "사슬 사제", "Normal", 4, 14, 3, 0, 1, With(("effectId", "EFF.ENE.N42"))),
-            Enemy("RD16-N43", "성전 파수", "Normal", 4, 18, 5, 0, 1, With(("combatSpawnLimit", 1))),
-            Enemy("RD16-N51", "심연 감시", "Normal", 5, 18, 4, 1),
-            Enemy("RD16-N52", "공허 발톱", "Normal", 5, 16, 5, 0, 1, With(("combatSpawnLimit", 1))),
-            Enemy("RD16-N53", "절망 신도", "Normal", 5, 22, 4, 1),
+            Enemy("RD16-N21", "독이끼", "Normal", 2, 14, 4, 0, 1, With(("effectId", "EFF.ENE.N21"))),
+            Enemy("RD16-N22", "이끼 덩굴", "Normal", 2, 16, 7, 1),
+            Enemy("RD16-N23", "가시 늑대", "Normal", 2, 19, 8, 0, 1, With(("combatSpawnLimit", 1))),
+            Enemy("RD16-N31", "성소 망령", "Normal", 3, 17, 4, 0, 1, With(("effectId", "EFF.ENE.N31"))),
+            Enemy("RD16-N32", "속박 수도사", "Normal", 3, 19, 7, 1, 1, With(("effectId", "EFF.ENE.N32"))),
+            Enemy("RD16-N33", "저주 종", "Normal", 3, 14, 8, 0, 1, With(("fieldConcurrentLimit", 1))),
+            Enemy("RD16-N41", "타락 기사", "Normal", 4, 20, 8, 1),
+            Enemy("RD16-N42", "사슬 사제", "Normal", 4, 18, 4, 0, 1, With(("effectId", "EFF.ENE.N42"))),
+            Enemy("RD16-N43", "성전 파수", "Normal", 4, 23, 10, 0, 1, With(("combatSpawnLimit", 1))),
+            Enemy("RD16-N51", "심연 감시", "Normal", 5, 23, 7, 1),
+            Enemy("RD16-N52", "공허 발톱", "Normal", 5, 20, 8, 0, 1, With(("combatSpawnLimit", 1))),
+            Enemy("RD16-N53", "절망 신도", "Normal", 5, 27, 4, 1),
             Enemy("RD16-L1", "납골 문지기", "Elite", 1, 16, 3, 1, 1, Elite("RD16-N11", ("taunt", "Defensive"))),
-            Enemy("RD16-L2", "독림 추적자", "Elite", 2, 18, 3, 0, 2, Elite("RD16-N21", ("effectId", "EFF.ENE.L2"))),
-            Enemy("RD16-L3", "성소 심부름꾼", "Elite", 3, 20, 4, 1, 1, Elite("RD16-N33",
+            Enemy("RD16-L2", "독림 추적자", "Elite", 2, 27, 4, 0, 2, Elite("RD16-N21", ("effectId", "EFF.ENE.L2"))),
+            Enemy("RD16-L3", "성소 심부름꾼", "Elite", 3, 24, 7, 1, 1, Elite("RD16-N33",
                 ("curseEffectId", "CreateBattleCurse"), ("curseCardId", "CUR_001"), ("curseCount", 1), ("curseActionStep", 2))),
-            Enemy("RD16-L4", "타락 집행관", "Elite", 4, 24, 4, 1, 1, Elite("RD16-N42", ("effectId", "EFF.ENE.L4"))),
-            Enemy("RD16-L5", "심연 사냥꾼", "Elite", 5, 26, 3, 1, 2, Elite("RD16-N51")),
+            Enemy("RD16-L4", "타락 집행관", "Elite", 4, 30, 9, 1, 1, Elite("RD16-N42", ("effectId", "EFF.ENE.L4"))),
+            Enemy("RD16-L5", "심연 사냥꾼", "Elite", 5, 32, 4, 1, 2, Elite("RD16-N51")),
         };
 
         private static Dictionary<string, object> Rider(string name, string status, params (string key, object value)[] extra)
@@ -212,14 +212,14 @@ namespace DarkLegion.Tests.EditMode
 
             var all = AllSheets();
             Assert.AreEqual(17, all.Count); // IMP-041A: enemies.xlsx, IMP-041B: bosses.xlsx, IMP-041C: encounters.xlsx, IMP-043B: run-events.xlsx 추가
-            Assert.AreEqual(528 + 26 + 12 + 25 + 53 + 20, all.Values.Sum(wb => wb.Values.Sum(rows => rows.Count))); // IMP-043B: EventDef 8 + MapSlotTemplate 45
+            Assert.AreEqual(528 + 26 + 12 + 25 + 53 + 20 + 8, all.Values.Sum(wb => wb.Values.Sum(rows => rows.Count))); // IMP-109: Starter Relic 4 + Effect 4 (+8 -> 672)
             int Count(string table) => all.Values.Sum(wb => wb.TryGetValue(table, out var rows) ? rows.Count : 0);
-            Assert.AreEqual((25, 205, 192, 100, 16),
+            Assert.AreEqual((25, 209, 192, 100, 16),
                 (Count(EneT), Count(EffT), Count(SchemaTableNames.CardDef), Count(SchemaTableNames.AllyMonsterDef), Count(SchemaTableNames.PoolDef)));
             var full = ValidateDocs(all);
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
             Assert.AreEqual(0, full.PendingExternalReferences.Count);
-            Assert.AreEqual(847 + 11 + 8 + 9 + 8 + 66 + 49 + 6 + 30, full.ResolvedInternalReferenceCount); // IMP-041C: 인카운터 원소 66, IMP-043B: run-events 참조 49, FIX-QA-05 (#379): NodeBuff poolId 3·effectId 3 +6
+            Assert.AreEqual(847 + 11 + 8 + 9 + 8 + 66 + 49 + 6 + 30 + 11, full.ResolvedInternalReferenceCount); // IMP-109: +11 -> 1045
         }
 
         [Test]
@@ -233,7 +233,7 @@ namespace DarkLegion.Tests.EditMode
             var res = ValidateDocs(all);
             Assert.IsTrue(res.IsValid, Dump(res.Errors));
             Assert.AreEqual(0, res.PendingExternalReferences.Count);
-            Assert.AreEqual(847 + 6 + 30, res.ResolvedInternalReferenceCount); // FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 +6
+            Assert.AreEqual(847 + 6 + 30 + 8, res.ResolvedInternalReferenceCount); // IMP-109: startRelicId 4 + Starter effectId 4 (+8 -> 891)
         }
 
         // ---------- F02~F14·F17 거부 사례 (Python REJECTIONS와 같은 표) ----------

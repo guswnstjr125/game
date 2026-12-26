@@ -42,17 +42,17 @@ namespace DarkLegion.Tests.EditMode
             ("ENC.F3.N2", 3, "Normal", new[] { "N32", "N31" }, new[] { "N33", "N31" }),
             ("ENC.F3.N3", 3, "Normal", new[] { "N33", "N32" }, new[] { "N31", "N31" }),
             ("ENC.F3.E1", 3, "Elite", new[] { "L3", "N32" }, new[] { "N31" }),
-            ("ENC.F3.B1", 3, "Boss", new[] { "B3", "N31" }, new string[0]),
+            ("ENC.F3.B1", 3, "Boss", new[] { "B3", "N31", "N33" }, new string[0]),
             ("ENC.F4.N1", 4, "Normal", new[] { "N42", "N41" }, new string[0]),
             ("ENC.F4.N2", 4, "Normal", new[] { "N43", "N42" }, new[] { "N41", "N42" }),
             ("ENC.F4.N3", 4, "Normal", new[] { "N41", "N43" }, new[] { "N42", "N41" }),
             ("ENC.F4.E1", 4, "Elite", new[] { "L4", "N41" }, new[] { "N42" }),
-            ("ENC.F4.B1", 4, "Boss", new[] { "B4", "N42" }, new string[0]),
+            ("ENC.F4.B1", 4, "Boss", new[] { "B4", "N42", "N43" }, new string[0]),
             ("ENC.F5.N1", 5, "Normal", new[] { "N51", "N53" }, new string[0]),
             ("ENC.F5.N2", 5, "Normal", new[] { "N52", "N51" }, new[] { "N53", "N51" }),
             ("ENC.F5.N3", 5, "Normal", new[] { "N53", "N52" }, new[] { "N51", "N53" }),
             ("ENC.F5.E1", 5, "Elite", new[] { "L5", "N51" }, new[] { "N53" }),
-            ("ENC.F5.B1", 5, "Boss", new[] { "B5", "N51" }, new string[0]),
+            ("ENC.F5.B1", 5, "Boss", new[] { "B5", "N51", "N52" }, new string[0]),
         };
 
         private static List<object> Full(params string[] ids) => ids.Select(x => (object)("RD16-" + x)).ToList();
@@ -277,13 +277,13 @@ namespace DarkLegion.Tests.EditMode
             int active = rows.Sum(r => L(r, "enemyIds").Count - ((string)r["kind"] == "Boss" ? 1 : 0));
             int queue = rows.Sum(r => L(r, "queueEnemyIds").Count);
             int bosses = rows.Count(r => (string)r["kind"] == "Boss");
-            Assert.AreEqual((42, 19, 5), (active, queue, bosses));
+            Assert.AreEqual((45, 19, 5), (active, queue, bosses)); // IMP-109 (UD-01 A, D-112): F3~F5 보스 시작 하수인 +3 (42 -> 45)
             Assert.AreEqual(25, rows.SelectMany(r => L(r, "enemyIds").Concat(L(r, "queueEnemyIds"))).Distinct().Count());
             var byId = rows.ToDictionary(r => (string)r["id"]);
             CollectionAssert.AreEqual(Full("N11", "N11"), L(byId["ENC.F1.N3"], "enemyIds"));
             CollectionAssert.AreEqual(Full("N31", "N31"), L(byId["ENC.F3.N3"], "queueEnemyIds"));
             CollectionAssert.AreEqual(Full("N23", "N22"), L(byId["ENC.F2.N3"], "enemyIds"));
-            CollectionAssert.AreEqual(Full("B5", "N51"), L(byId["ENC.F5.B1"], "enemyIds"));
+            CollectionAssert.AreEqual(Full("B5", "N51", "N52"), L(byId["ENC.F5.B1"], "enemyIds"));
             Assert.AreEqual(0, L(byId["ENC.F5.B1"], "queueEnemyIds").Count);
         }
 
@@ -295,9 +295,9 @@ namespace DarkLegion.Tests.EditMode
             var alone = Staging(ToDocument(EncountersFile, Raw(EncountersFile)));
             Assert.IsTrue(alone.IsValid, Dump(alone.Errors));
             Assert.AreEqual(0, alone.ResolvedInternalReferenceCount);
-            Assert.AreEqual(66, alone.PendingExternalReferences.Count, "활성 42 + 대기 19 + 보스 본체 5");
+            Assert.AreEqual(69, alone.PendingExternalReferences.Count, "활성 45 + 대기 19 + 보스 본체 5 (IMP-109: +3)");
             Assert.AreEqual(25, alone.PendingExternalReferences.Select(p => p.TargetId).Distinct().Count());
-            Assert.AreEqual(47, alone.PendingExternalReferences.Count(p => p.Field.StartsWith("enemyIds[", StringComparison.Ordinal)));
+            Assert.AreEqual(50, alone.PendingExternalReferences.Count(p => p.Field.StartsWith("enemyIds[", StringComparison.Ordinal)));
             Assert.AreEqual(19, alone.PendingExternalReferences.Count(p => p.Field.StartsWith("queueEnemyIds[", StringComparison.Ordinal)));
             CollectionAssert.AreEquivalent(new[] { "bosses.xlsx" },
                 alone.PendingExternalReferences.Where(p => p.TargetId.StartsWith("RD16-B", StringComparison.Ordinal)).Select(p => p.OwnerDomain).Distinct().ToArray());
@@ -307,10 +307,10 @@ namespace DarkLegion.Tests.EditMode
             var docs = files.Select(p => ToDocument(Path.GetFileName(p), Imp038ClassStartDeckDataContractTests.ReadWorkbook(p))).ToArray();
             var full = Staging(docs);
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
-            Assert.AreEqual(591 + 53 + 20, docs.Sum(d => d.Tables.Values.Sum(r => r.Count))); // IMP-043B: EventDef 8 + MapSlotTemplate 45
+            Assert.AreEqual(591 + 53 + 20 + 8, docs.Sum(d => d.Tables.Values.Sum(r => r.Count))); // IMP-109: Starter Relic 4 + Effect 4 (+8 -> 672)
             Assert.AreEqual(25, docs.Sum(d => d.Tables.TryGetValue(EncT, out var r) ? r.Count : 0));
             Assert.AreEqual(0, full.PendingExternalReferences.Count);
-            Assert.AreEqual(949 + 49 + 6 + 30, full.ResolvedInternalReferenceCount, "883 + 66 = 949, IMP-043B: + run-events 참조 49 = 998, FIX-QA-05: + NodeBuff poolId 3·effectId 3 = 1004, IMP-093: + 함정 30 = 1034");
+            Assert.AreEqual(949 + 49 + 6 + 30 + 11, full.ResolvedInternalReferenceCount, "IMP-109: +11 -> 1045");
         }
 
         // ---------- FIX-03·04 / PM-02·03·05: 구조·생성 제한 (3경로 동치, 정확값과 분리) ----------
@@ -568,7 +568,7 @@ namespace DarkLegion.Tests.EditMode
                 CollectionAssert.AreEqual(Full("N23", "N22"), Arr("ENC.F2.N3", "enemyIds"));
                 CollectionAssert.AreEqual(Full("N21", "N21"), Arr("ENC.F2.N3", "queueEnemyIds"));
                 CollectionAssert.AreEqual(Full("N42", "N41"), Arr("ENC.F4.N3", "queueEnemyIds"));
-                CollectionAssert.AreEqual(Full("B5", "N51"), Arr("ENC.F5.B1", "enemyIds"));
+                CollectionAssert.AreEqual(Full("B5", "N51", "N52"), Arr("ENC.F5.B1", "enemyIds"));
                 Assert.AreEqual(0, Arr("ENC.F5.B1", "queueEnemyIds").Count);
                 Assert.IsFalse(result.Catalog.EffectLinks.Any(l => l.OwnerTable == EncT), "EncounterDef는 효과 연결이 없다");
             }

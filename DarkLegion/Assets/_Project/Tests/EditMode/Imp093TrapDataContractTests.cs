@@ -63,7 +63,7 @@ namespace DarkLegion.Tests.EditMode
         public void Counts_AndPools_FollowDr04()
         {
             Assert.AreEqual(192, Imp088OfficialData.Rows(CardT).Count());
-            Assert.AreEqual(205, Imp088OfficialData.Rows(EffT).Count());
+            Assert.AreEqual(209, Imp088OfficialData.Rows(EffT).Count());
             Assert.AreEqual(16, Imp088OfficialData.Rows(SchemaTableNames.PoolDef).Count());
             string[] Entries(string pool) => OfficialRows.List(Imp088OfficialData.Row(SchemaTableNames.PoolDef, pool), "entries").Cast<string>().ToArray();
             Assert.AreEqual(27, Entries("POOL.COMMON").Length);
