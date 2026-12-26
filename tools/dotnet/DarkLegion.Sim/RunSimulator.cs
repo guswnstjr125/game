@@ -40,7 +40,11 @@ namespace DarkLegion.Sim
                 var store = new SaveFileStore(directory);
                 var meta = MetaSaveDTO.New();
                 if (options.ClassId != "NEC") meta.UnlockedClasses.Add(options.ClassId);
-                RunState run = ClassSelectionFlow.StartNewRun("SIM-RUN", options.Seed, options.ClassId, meta);
+                var official = DesignDataFiles.LoadOfficial();
+                var started = official.TryStartOfficialRun("SIM-RUN", options.Seed, options.ClassId, RunStartProfile.FromMeta(meta));
+                if (!started.Started || started.Run == null)
+                    return Fail(report, null, "Error", "OfficialStartFailed");
+                RunState run = started.Run;
                 if (!store.SaveRun(RunSave.Capture(run, RunSavePhase.Map)))
                     return Fail(report, run, "Error", "SaveFailed");
                 run = RestoreRun(store.LoadRun());
@@ -92,6 +96,7 @@ namespace DarkLegion.Sim
         {
             var r = RunSave.Restore(save);
             if (r.Mode == RunMode.FiveFloors && r.Map == null) r.InitializeMap();
+            if (r.OfficialCatalog == null) r.AttachOfficialCatalog(DesignDataFiles.LoadOfficial());
             return r;
         }
 

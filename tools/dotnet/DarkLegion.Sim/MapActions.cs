@@ -17,19 +17,10 @@ namespace DarkLegion.Sim
                 run.InitializeMap();
         }
 
-        private static RewardCardCatalog BuildSimShopCatalog(RunState run, GameDataLoadResult data, OfficialProductCatalog official)
+        private static OfficialProductCatalog RequireOfficialCatalog(RunState run)
         {
-            if (run.OfficialCatalog != null) return run.OfficialCatalog.RewardCards;
-            var cat = new RewardCardCatalog();
-            foreach (var id in data.Cards.Ids)
-            {
-                var def = data.Cards.Get(id);
-                if (def == null || def.Type == CardType.Curse) continue;
-                var scope = def.Class == "NEU" ? RewardCardScope.CommonObtainable : RewardCardScope.ClassObtainable;
-                if (scope == RewardCardScope.CommonObtainable)
-                    cat.Add(new RewardCardDefinition(def.Id, "COM", RewardCardScope.CommonObtainable));
-            }
-            return cat;
+            if (run != null && run.OfficialCatalog != null) return run.OfficialCatalog;
+            return DesignDataFiles.LoadOfficial();
         }
 
         public static RunState PlayShop(SimOptions options, GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, out string status, out string reason)
@@ -37,9 +28,11 @@ namespace DarkLegion.Sim
             status = null;
             reason = null;
             EnsureOfficialMap(run);
-            var relics = run.OfficialCatalog != null ? run.OfficialCatalog.Relics : RelicCatalog.CreateOfficial();
-            var shopCards = BuildSimShopCatalog(run, data, run.OfficialCatalog);
-            var shopCardDefs = run.OfficialCatalog != null ? run.OfficialCatalog.Cards : data.Cards;
+            var official = RequireOfficialCatalog(run);
+            if (run.OfficialCatalog == null) run.AttachOfficialCatalog(official);
+            var relics = official.Relics;
+            var shopCards = official.RewardCards;
+            var shopCardDefs = official.Cards;
             string nodeId = run.CurrentNodeId;
             if (!OfficialShopFlow.TryEnterOrGetVisit(run, run.RunId, nodeId, shopCards, relics, out var visit, out _))
             {
@@ -98,6 +91,7 @@ namespace DarkLegion.Sim
             reason = null;
             forcedBattle = false;
             EnsureOfficialMap(run);
+            if (run.OfficialCatalog == null) run.AttachOfficialCatalog(DesignDataFiles.LoadOfficial());
             string nodeId = run.CurrentNodeId;
             var entered = OfficialEventFlow.Enter(run, data, run.RunId, nodeId);
             if (!entered.Ok)
