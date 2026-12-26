@@ -38,8 +38,8 @@ namespace DarkLegion.UI
             _topText = snap.Floor + "층 · 노드 " + snap.Node
                 + "    턴 " + snap.Turn
                 + "    덱 " + snap.DrawCount + "  버림 " + snap.DiscardCount + "  소멸 " + snap.ExhaustCount;
-            _resources.text = "크리스탈 " + snap.Crystal
-                + (snap.FusionCharge > 0 ? "   융합 충전 " + Pips(snap.FusionCharge) : "") + (snap.FreeFusion ? "   무료 융합" : "");
+            // 융합 충전은 폐기된 표시다. 레거시 전투에만 남는다 (RD-20 §5.2).
+            _resources.text = "크리스탈 " + snap.Crystal + (Official ? "" : (snap.FusionCharge > 0 ? "   융합 충전 " + Pips(snap.FusionCharge) : "") + (snap.FreeFusion ? "   무료 융합" : ""));
             // 선택 대기 안내가 안내 전투 문구보다 먼저다 (GUI-08). 턴 종료가 막힌 이유도 같이 보인다.
             _tutorial.text = snap.Choice != BattleChoiceMode.None
                 ? snap.ChoicePrompt + "\n턴 종료 불가: " + snap.EndTurnBlockedReason
@@ -286,16 +286,18 @@ namespace DarkLegion.UI
         /// <summary>예고 두 줄: 종류와 수치, 대상 (DC-UI-BTL-06). 값은 Core가 준 것만 쓴다.</summary>
         string IntentText(IntentView intent)
         {
-            string hits = intent.Damage + (intent.Repeat > 1 ? "×" + intent.Repeat : "");
+            // 대상을 다시 고를 예고는 피해가 아직 없다. 0으로 채우지 않는다 (RD-20 §9.1 P2-5).
+            string hits = (intent.DamageKnown ? intent.Damage.ToString() : "") + (intent.Repeat > 1 ? "×" + intent.Repeat : "");
+            string target = intent.WillRetarget && intent.TargetDataId == null && !intent.TargetsPlayer ? "" : "\n→ " + TargetName(intent);
             switch (intent.Action)
             {
                 case IntentAction.Waiting: return "이번 라운드\n행동 없음";
-                case IntentAction.Attack: return "◀ 공격 " + hits + "\n→ " + TargetName(intent);
-                case IntentAction.Execution: return "◀ 처형 " + hits + "\n→ " + TargetName(intent);
+                case IntentAction.Attack: return "◀ 공격 " + hits + target;
+                case IntentAction.Execution: return "◀ 처형 " + hits + target;
                 case IntentAction.Area: return "≪ 광역 " + hits + "\n→ " + (intent.TargetsPlayer ? "아군 전체·나" : "아군 전체");
                 case IntentAction.Summon: return "＋ 소환 " + intent.SummonRequest;
                 case IntentAction.Curse: return "▼ 저주 카드";
-                case IntentAction.Status: return "▼ 상태 부여\n→ " + TargetName(intent);
+                case IntentAction.Status: return "▼ 상태 부여" + target;
                 case IntentAction.Buff: return "▲ 강화";
                 case IntentAction.Special: return "◆ 특수";
                 case IntentAction.Disabled: return "× 행동 불가";
@@ -502,7 +504,7 @@ namespace DarkLegion.UI
             return UiKit.Card;
         }
 
-        string StatusText(StatusView[] statuses) => string.Join("  ", statuses.Select(s => Display.StatusName(s) + s.Amount));
+        string StatusText(StatusView[] statuses) => string.Join("  ", statuses.Select(s => Display.StatusName(s) + (s.Amount > 0 ? s.Amount.ToString() : "")));
 
         string UnitDetail(SlotView slot) => NameOf(slot.DataId) + "\nHP " + slot.Hp + "/" + slot.MaxHp
             + "   ATK " + slot.Atk + "   DEF " + slot.Def + "   보호막 " + slot.Shield

@@ -35,6 +35,8 @@ namespace DarkLegion.Core
         public string[] AreaUnitIds = new string[0];
         /// <summary>현재 상태 기준 한 번의 예상 피해. 실제 피해는 실행 직전에 정해진다 (P2).</summary>
         public int Damage;
+        /// <summary>Core가 예상 피해를 주었다. 대상을 다시 골라야 하면 아직 정해지지 않았으므로 거짓이고, 화면은 0으로 채우지 않는다.</summary>
+        public bool DamageKnown = true;
         public int Repeat = 1;
         /// <summary>플레이어가 이 예고 전체로 받을 예상 피해.</summary>
         public int PlayerDamage;
@@ -95,6 +97,7 @@ namespace DarkLegion.Core
                 {
                     view.Damage = preview.ExpectedHits.Count == 0 ? 0 : preview.ExpectedHits.Max(h => h.Damage);
                     view.WillRetarget = target.HasValue && !preview.TargetStillValid;
+                    view.DamageKnown = !view.WillRetarget;
                     view.CanChange = target.HasValue || preview.ExpectedHits.Count > 0 || view.Action == IntentAction.Summon;
                     view.AreaUnitIds = preview.AreaTargets.Select(id => battle.Allies.FirstOrDefault(a => id.Equals(a.EntityId))?.UnitId).Where(id => id != null).ToArray();
                     if (view.Action == IntentAction.Area) view.TargetsPlayer = preview.AreaTargets.Any(id => id.Equals(battle.Player?.EntityId));

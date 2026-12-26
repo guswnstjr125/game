@@ -216,6 +216,17 @@ namespace DarkLegion.Tests.PlayMode
                 if (card.OwnerClass == "COM") Tile(card.Id, 356f, 440f);
                 Tile(card.Id, 550f, 400f);
             }
+            // 시작 스킬도 보상 후보다. 칸에 다 들어가지 않으면 말줄임과 전체 설명 툴팁이 함께 있어야 한다 (#390에서 발견).
+            foreach (var card in official.RewardCards.All.Where(c => c.Scope == RewardCardScope.ClassStartSkill))
+            {
+                string text = (string)tileType.GetMethod("CardBody", any).Invoke(null, new object[] { _controller, card.Id });
+                var tile = (Component)tileType.GetMethod("Draw", any).Invoke(null, new object[] { root.transform, "Probe", display.NameOf(card.Id), text, "1", 0f, 0f, 550f, 400f, false, true, (Action)(() => { }), null });
+                tileType.GetMethod("FitCard", any).Invoke(null, new object[] { _controller, tile, card.Id });
+                var body = tile.GetComponentsInChildren<TMP_Text>().First(t => t.name == "TileBody");
+                body.ForceMeshUpdate();
+                if (body.isTextOverflowing && (body.overflowMode != TextOverflowModes.Ellipsis || tile.GetComponents<MonoBehaviour>().All(m => m.GetType().Name != "HoverTip"))) misfits.Add(card.Id + " 잘림");
+                UnityEngine.Object.DestroyImmediate(tile.gameObject);
+            }
             foreach (var top in OfficialTopCardIds.Nec.Concat(OfficialTopCardIds.Ele).Concat(OfficialTopCardIds.Bea).Concat(OfficialTopCardIds.Hol)) Tile(top, 550f, 400f);
 
             var target = new GameObject("TipTarget", typeof(RectTransform));

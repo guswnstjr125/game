@@ -107,7 +107,10 @@ namespace DarkLegion.Tests.PlayMode
             var row = Rect("LogLine_" + Rows().Length);
             var target = Top(At(row));
             ExecuteEvents.ExecuteHierarchy(target, new PointerEventData(EventSystem.current), ExecuteEvents.pointerEnterHandler);
-            Assert.Less(Vector2.Distance(At(Rect("LogTarget")), At(Rect("Enemy_" + enemy))), 2f);
+            // 행위자와 대상에 표시가 하나씩 붙는다. 찾는 순서는 정해져 있지 않으므로 전부 본다.
+            var marks = UnityEngine.Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).Where(r => r.name == "LogTarget").ToArray();
+            Assert.AreEqual(line.TargetUnitId == null || line.TargetUnitId == line.ActorUnitId ? 1 : 2, marks.Length);
+            Assert.IsTrue(marks.Any(m => Vector2.Distance(At(m), At(Rect("Enemy_" + enemy))) < 2f), "행위자 칸에 표시");
             ExecuteEvents.ExecuteHierarchy(target, new PointerEventData(EventSystem.current), ExecuteEvents.pointerExitHandler);
             yield return null;
             Assert.IsFalse(Exists("LogTarget"));

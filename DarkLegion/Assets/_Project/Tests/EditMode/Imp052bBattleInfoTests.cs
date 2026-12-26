@@ -53,6 +53,23 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(0, snap.IncomingDamage, "막힐 행동은 받을 피해에 넣지 않는다");
         }
 
+        /// <summary>예고한 대상이 무효가 되면 새 대상은 실행 직전에 정해진다. 그때까지 피해는 0이 아니라 알 수 없음이다 (RD-20 §9.1 P2-5).</summary>
+        [Test]
+        public void Intent_DamageIsUnknown_NotZero_WhenTheTargetWillChange([Values(true, false)] bool byTaunt)
+        {
+            var s = Open("ENC.F1.N1");
+            Survive(s);
+            Assert.IsTrue(s.TrySummon(OfficialBattleFixture.Give(s, "RD15_C_NEC_NM01").InstanceId, SlotPosition.Front));
+            EndTurn(s);
+            var before = s.Capture().Enemies[0].IntentInfo;
+            Assert.AreEqual((true, false, s.Context.Allies[0].UnitId), (before.DamageKnown, before.WillRetarget, before.TargetUnitId));
+            if (byTaunt) Assert.IsTrue(s.TrySummon(OfficialBattleFixture.Give(s, "RD15_C_G09").InstanceId, SlotPosition.Middle));
+            else s.Context.ExecuteJudgment(new JudgmentInputRecord("Kill"), c => c.Queue.EnqueueMain(new DamageGroupAction(new[] { new DamageGroupHit
+                { Source = c.Player, Target = c.Allies[0], BaseDamage = 999, Multiplier = 1, IgnoreDefense = true, IgnoreShield = true, EventSource = BattleEventSource.Skill } })));
+            var after = s.Capture().Enemies[0].IntentInfo;
+            Assert.AreEqual((IntentAction.Attack, true, false), (after.Action, after.WillRetarget, after.DamageKnown));
+        }
+
         // ===== 받을 피해 합계와 전투당 1회 피해 감소 (묘지 열쇠 RD17-B01, FIX-01 D05) =====
 
         static IEnumerable<string> Encounters() => Enumerable.Range(1, 5).SelectMany(f => Enumerable.Range(1, 9).Select(n => OfficialBattleFixture.Catalog.SlotAt(f, n).EncounterId))
@@ -215,6 +232,34 @@ namespace DarkLegion.Tests.EditMode
             }
         }
 
+        /// <summary>4층 보스 3단계의 처형 예고: 현재 HP × 2 ≤ 최대 HP일 때만 위험하고, 벗어나면 일반 공격 예상으로 돌아온다 (RD-20 §9.2).</summary>
+        [Test]
+        public void FourthBoss_ExecutionRisk_FollowsTheTargetsHp()
+        {
+            var s = Open("ENC.F4.B1");
+            Survive(s);
+            Assert.IsTrue(s.TrySummon(OfficialBattleFixture.Give(s, "RD15_C_NEC_NM01").InstanceId, SlotPosition.Front));
+            for (int guard = 0; s.Capture().Boss.IntentInfo.Action != IntentAction.Execution; guard++)
+            {
+                Assert.Less(guard, 3, "3단계에 처형 예고가 나온다");
+                foreach (var ally in s.Context.Allies.Where(a => a != null && !a.IsDead)) ally.Statuses.Apply(StatusType.Shield, 99, s.Context);
+                EndTurn(s);
+            }
+            Assert.AreEqual(3, s.Capture().Boss.BossInfo.Step);
+            var target = s.Context.Allies.Single(a => a.UnitId == s.Capture().Boss.IntentInfo.TargetUnitId);
+            int half = (int)target.MaxHP.FinalValue / 2;
+            target.Statuses.Apply(StatusType.Shield, 5, s.Context);
+            target.CurrentHP = half + 1;
+            var safe = s.Capture().Boss.IntentInfo;
+            target.CurrentHP = half;
+            var risk = s.Capture().Boss.IntentInfo;
+            Assert.AreEqual((false, true), (safe.ExecuteRisk, risk.ExecuteRisk));
+            Assert.AreEqual(half, risk.Damage, "보호막과 방어를 무시하고 남은 HP만큼");
+            Assert.AreNotEqual(half + 1, safe.Damage, "조건을 벗어나면 일반 공격 예상");
+            target.CurrentHP = half + 1;
+            Assert.IsFalse(s.Capture().Boss.IntentInfo.ExecuteRisk, "위험 표시는 처형을 예약하지 않는다");
+        }
+
         [Test]
         public void FifthBoss_AreaLimitRenews_WhenThePhaseChanges()
         {
@@ -293,6 +338,24 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual((AttackReadiness.Ready, 1), (s.Capture().Allies[0].Readiness, s.Capture().Allies[0].AttacksLeft));
             s.Context.Allies[0].Statuses.Apply(StatusType.Stun, 1, s.Context);
             Assert.AreEqual(AttackReadiness.Blocked, s.Capture().Allies[0].Readiness);
+        }
+
+        /// <summary>도발은 적이든 아군이든 공식 문구로 보이고, 있고 없음뿐이라 수치가 없다 (RD-20 §6.2).</summary>
+        [Test]
+        public void Taunt_IsShownByTheOfficialKeyword_ForEnemiesAndAllies()
+        {
+            var s = Open("ENC.F1.B1");
+            var shield = s.Context.Enemies.Single(e => e.Statuses.Has(StatusType.Taunt));
+            var card = OfficialBattleFixture.Give(s, "RD15_C_G09");
+            Assert.IsTrue(s.Context.Cards.Get(card.CardId).DefensiveTaunt);
+            Assert.IsTrue(s.TrySummon(card.InstanceId, SlotPosition.Front));
+            var snap = s.Capture();
+            foreach (var slot in new[] { snap.Enemies.Single(e => e.UnitId == shield.UnitId), snap.Allies[0] })
+            {
+                var taunt = slot.Statuses.Single();
+                Assert.AreEqual((StatusView.TauntTextKey, (string)null, 0), (taunt.TextKey, taunt.OfficialId, taunt.Amount));
+            }
+            Assert.IsEmpty(snap.Boss.Statuses);
         }
 
         [Test]

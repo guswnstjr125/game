@@ -116,3 +116,7 @@ IP-DOCS-05에서 develop 대상 PR과 검증 결과를 검토한다. 공식 기�
 **MS-07 IMP-054B RC-UI19·RC-UI20 검증 계약 (RESUME-01 D3, 2026-12-23).** 등록 자료가 [IMP-054B #241](https://github.com/guswnstjr125/game/issues/241)에 배정한 번호다. 번호별 역사 원문은 없다(`original_contract: null`). 단계 통합은 `IMP-059A`(#247), 최종 Unity 통합은 `IMP-067`(#260)이다.
 
 **MS-07 IMP-080 RC-UI32 검증 계약 (RESUME-01 D3, 2026-12-23).** 등록 자료가 [IMP-080 #249](https://github.com/guswnstjr125/game/issues/249)에 배정한 번호다. 번호별 역사 원문은 없다(`original_contract: null`). 범위는 MS-07분인 전투 기록이다. 단계 통합은 `IMP-059A`(#247), 최종 Unity 통합은 `IMP-067`(#260)이다.
+
+**MS-07 IMP-059A RC-UI29 검증 계약과 FIX-01 보완 (RESUME-01 D3, FIX-01 사용자 승인, 2026-12-24).** 등록 자료가 [IMP-059A #247](https://github.com/guswnstjr125/game/issues/247)에 배정한 번호다. 번호별 역사 원문은 없다(`original_contract: null`). 범위는 #247 재편 계약 그대로이고 완료 조건을 줄이지 않았다. IMP-059A는 HOLD이며 착수하지 않았다. 실행 결과는 NOT RUN이고, #391 제거와 스모크 재통과 전에는 실행할 수 없다(BLOCKED). 이미 승인된 D-107·D-108과 RD-20 RV-20-06을 `RC-UI12·13`, `RC-UI17·18`, `RC-UI32`의 기대 동작에 연결했다. `RC-UI06·07`은 `PENDING`을 유지한다.
+
+**MS-07 기존 실패 시험의 한시적 예외 (FIX-02, 사용자 승인, 2026-12-24).** 사용자가 [#390에서 승인했다](https://github.com/guswnstjr125/game/issues/390#issuecomment-8007738809). 원문: «기존 실패 시험은 정확한 시험명과 기존 실패 근거를 고정하고 공식 제품 경로에 영향이 없는 경우에만 #391 제거 전까지 한시적 예외를 승인한다. 간헐 실패는 별도 관리하며 신규 실패 허용 및 예외 자동 연장은 금지한다.» 시험 결과는 FAIL로 두고 PASS로 바꾸지 않는다. 적용 범위는 #390 제거 전 스모크와 #391 착수 적격성 평가뿐이다. #391 대상별 검증, 제거 뒤 #390 재검증, #247, MS-07 완료, MS-08에는 이어지지 않는다. 시험별 적격 판정의 확정은 PM 검토(PENDING)다. #391 제거는 승인하지 않았다.
