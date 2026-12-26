@@ -1,0 +1,116 @@
+{
+  "evidence_id": "EV-E4-GUI-K11",
+  "target_original": "evidence/original/gui/K11_log_counter_mark.jpg",
+  "encoding": "base64-rfc4648-ascii-no-whitespace",
+  "total_parts": 15,
+  "base64_total_chars": 235288,
+  "expected_decoded_bytes": 176465,
+  "expected_decoded_sha256": "8da636234f7b36848c490fad66053f540de479304018df604c548ef4636ba7a2",
+  "parts": [
+    {
+      "order": 1,
+      "path": "evidence/transport/gui/K11_log_counter_mark/part-0001.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "6aefafe3fa739c83f8610e4921efed8aeed8f1643a2bc4979f20beb4776dfa09"
+    },
+    {
+      "order": 2,
+      "path": "evidence/transport/gui/K11_log_counter_mark/part-0002.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "ebf4f357cffeac23e72ea2e2b9deca6787f4093c32dde097d8237c22aad8f72c"
+    },
+    {
+      "order": 3,
+      "path": "evidence/transport/gui/K11_log_counter_mark/part-0003.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "3b6319ce007726618a18f7e4e75252194b75be3de2f68164fee68cac134f191d"
+    },
+    {
+      "order": 4,
+      "path": "evidence/transport/gui/K11_log_counter_mark/part-0004.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "b3b8e525adde219a529bdb58f608b403077354e355594da14896f788545c6882"
+    },
+    {
+      "order": 5,
+      "path": "evidence/transport/gui/K11_log_counter_mark/part-0005.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "bce1de84a34b7cd9cabfb788f2c34ede9db1b87c743b8981a129cd5f53490108"
+    },
+    {
+      "order": 6,
+      "path": "evidence/transport/gui/K11_log_counter_mark/part-0006.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "3d01c70e6026519c90cba00a7d7f6a6b2ee866b4b11c4bccf686372dddb35e4b"
+    },
+    {
+      "order": 7,
+      "path": "evidence/transport/gui/K11_log_counter_mark/part-0007.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "eed86c9f4ac809adfd0eda647ae109446a834dae36101730a6ee333a9ecd0689"
+    },
+    {
+      "order": 8,
+      "path": "evidence/transport/gui/K11_log_counter_mark/part-0008.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "d74bb1570550e89958470bbb1c2db99643e11f0218e0983e227657eb7f781c9e"
+    },
+    {
+      "order": 9,
+      "path": "evidence/transport/gui/K11_log_counter_mark/part-0009.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "470aed870ae30f42e827a41641ee185184cc38c37683e3c10b67f0a67e5905dc"
+    },
+    {
+      "order": 10,
+      "path": "evidence/transport/gui/K11_log_counter_mark/part-0010.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "52392cb052646341551bfbea79a6466568135a857b766a4e561482bdfc867868"
+    },
+    {
+      "order": 11,
+      "path": "evidence/transport/gui/K11_log_counter_mark/part-0011.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "df89c7b62d5ba6a91901ba6cae14c994720397ca6f5433c4550c270ce1c2ad5a"
+    },
+    {
+      "order": 12,
+      "path": "evidence/transport/gui/K11_log_counter_mark/part-0012.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "9b39d1c626d3d3dd66d06b2d9b68c4fa5691c8f16fbc1c8d7aba85212f433bb7"
+    },
+    {
+      "order": 13,
+      "path": "evidence/transport/gui/K11_log_counter_mark/part-0013.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "02ecc15d3ad5309e2fdea64bb26ddb474a4a9c56fb05d0bf1a0c463f04e4c8c7"
+    },
+    {
+      "order": 14,
+      "path": "evidence/transport/gui/K11_log_counter_mark/part-0014.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "6523d9fd75be8657bf3dfefe6898ed79950a212f38ca4905dc8f730c5ca45587"
+    },
+    {
+      "order": 15,
+      "path": "evidence/transport/gui/K11_log_counter_mark/part-0015.b64.txt",
+      "chars": 5912,
+      "bytes": 5912,
+      "sha256": "5180be7eccc1c7038d3db66a0cead9d858f722e53a2d4b61166f952b90939f69"
+    }
+  ]
+}

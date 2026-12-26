@@ -1,0 +1,102 @@
+{
+  "evidence_id": "EV-E4-GUI-K14",
+  "target_original": "evidence/original/gui/K14_before_last.jpg",
+  "encoding": "base64-rfc4648-ascii-no-whitespace",
+  "total_parts": 13,
+  "base64_total_chars": 212308,
+  "expected_decoded_bytes": 159229,
+  "expected_decoded_sha256": "c6da24310b1b26de4ab92e6587d9b161081fd24ecc2471ff37fd6ad0bedb1dbe",
+  "parts": [
+    {
+      "order": 1,
+      "path": "evidence/transport/gui/K14_before_last/part-0001.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "b19e5dccd8d8f810fc833040cd3926471003a2c76325cea964045e4282fd28de"
+    },
+    {
+      "order": 2,
+      "path": "evidence/transport/gui/K14_before_last/part-0002.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "66d3eb26212a699973839f4e7be8190374122bb47a220101da543c58a542de77"
+    },
+    {
+      "order": 3,
+      "path": "evidence/transport/gui/K14_before_last/part-0003.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "71237b88947b84a37c77cc81168d41826ef873c21184d375f57dc2f54d161c6a"
+    },
+    {
+      "order": 4,
+      "path": "evidence/transport/gui/K14_before_last/part-0004.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "ae2dc58bcdceaa4cc806225dc35735d10affd6a40ac05e039c43d5862f6498d5"
+    },
+    {
+      "order": 5,
+      "path": "evidence/transport/gui/K14_before_last/part-0005.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "13a8e0def230003faeb370738379167b4b806aac7586b703ca2050d25e4b624e"
+    },
+    {
+      "order": 6,
+      "path": "evidence/transport/gui/K14_before_last/part-0006.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "1d77da0b51af8456481704c240b76b787ab164a2a71792b1059e942573be4943"
+    },
+    {
+      "order": 7,
+      "path": "evidence/transport/gui/K14_before_last/part-0007.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "b04cc8daee9b5e25f4ca2d416f5dab8669d5ea869a042a05cecbcec7287bb431"
+    },
+    {
+      "order": 8,
+      "path": "evidence/transport/gui/K14_before_last/part-0008.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "5a721684a5cf4818fccbd6e1a1f857b0d11b44c58c0bae0dd5ccc77e11997d33"
+    },
+    {
+      "order": 9,
+      "path": "evidence/transport/gui/K14_before_last/part-0009.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "0402caa9c32a5c19bb3b9e947d0cca6476a1478a1c9f1ba11a418a03fe7b64a5"
+    },
+    {
+      "order": 10,
+      "path": "evidence/transport/gui/K14_before_last/part-0010.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "3bd8e764628b1590e5ec80ace0d20bc87fecfb0bbc28cc850e4916f923ab929d"
+    },
+    {
+      "order": 11,
+      "path": "evidence/transport/gui/K14_before_last/part-0011.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "c0075c30357e66b222621e297d10a1931f658f64a06438a9f5b9bc22219ee2e1"
+    },
+    {
+      "order": 12,
+      "path": "evidence/transport/gui/K14_before_last/part-0012.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "4daf9fcc9aade789248e58ab4594a7b2e7e200f79c767e2cdc0b3b8e2db516df"
+    },
+    {
+      "order": 13,
+      "path": "evidence/transport/gui/K14_before_last/part-0013.b64.txt",
+      "chars": 15700,
+      "bytes": 15700,
+      "sha256": "18d797c18a470f92fbb1fe56bc4a2618e73b4f7e5c7c3d0b44055cf6166f7b9a"
+    }
+  ]
+}

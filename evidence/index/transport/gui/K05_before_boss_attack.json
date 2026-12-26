@@ -1,0 +1,95 @@
+{
+  "evidence_id": "EV-E4-GUI-K05",
+  "target_original": "evidence/original/gui/K05_before_boss_attack.jpg",
+  "encoding": "base64-rfc4648-ascii-no-whitespace",
+  "total_parts": 12,
+  "base64_total_chars": 191784,
+  "expected_decoded_bytes": 143836,
+  "expected_decoded_sha256": "b42cb41f417aa8df04778bc08549bf077d35ecd3ee1c2631187fffeb06a1ebda",
+  "parts": [
+    {
+      "order": 1,
+      "path": "evidence/transport/gui/K05_before_boss_attack/part-0001.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "f6a15472272652a198c251789fc86e816cccd3dc9d7d49c33ebcf7dc63fa03f4"
+    },
+    {
+      "order": 2,
+      "path": "evidence/transport/gui/K05_before_boss_attack/part-0002.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "cdd2294a118f11c5ad44e27f37c8429cb6f2763a2f71d269adea49bb109e97ff"
+    },
+    {
+      "order": 3,
+      "path": "evidence/transport/gui/K05_before_boss_attack/part-0003.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "043e3e54d62e17da42b9deacab40076e2c67cde9f383c9b4e8be4f922014b3f8"
+    },
+    {
+      "order": 4,
+      "path": "evidence/transport/gui/K05_before_boss_attack/part-0004.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "2492085a0b234058903cc3ddb67afedeed97e5356a5734a079381ad55b99a99b"
+    },
+    {
+      "order": 5,
+      "path": "evidence/transport/gui/K05_before_boss_attack/part-0005.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "5849c3293d88968b6bc13441b2f03cd84e9ee3c92ad4e7d281921a61b106f4e1"
+    },
+    {
+      "order": 6,
+      "path": "evidence/transport/gui/K05_before_boss_attack/part-0006.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "f17f73d4c173af45ed0e75c28f370777c3a78f7df32bef9556e6f313df46965c"
+    },
+    {
+      "order": 7,
+      "path": "evidence/transport/gui/K05_before_boss_attack/part-0007.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "a5f03c165541e62fc1ae78165204e61df09c998cf1e9287cfce7267830e633a3"
+    },
+    {
+      "order": 8,
+      "path": "evidence/transport/gui/K05_before_boss_attack/part-0008.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "88c2716d18bb97fb448490f824ef6dbcb612b30d0cccdc69d3105cd95ba1e85f"
+    },
+    {
+      "order": 9,
+      "path": "evidence/transport/gui/K05_before_boss_attack/part-0009.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "4d61aa0292cd326fd5b09f9bfefb0aa1c8f90108fe9d0016e80e3b4c250e8464"
+    },
+    {
+      "order": 10,
+      "path": "evidence/transport/gui/K05_before_boss_attack/part-0010.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "e06fd32aac4fccd10e18c8ce9cf6e2c79c0193300a929bb9c56defb595529a63"
+    },
+    {
+      "order": 11,
+      "path": "evidence/transport/gui/K05_before_boss_attack/part-0011.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "857a3c95070b6b8d206fdbc5062da8ab7569b662a407a4e6ed0cb15886f48e12"
+    },
+    {
+      "order": 12,
+      "path": "evidence/transport/gui/K05_before_boss_attack/part-0012.b64.txt",
+      "chars": 11560,
+      "bytes": 11560,
+      "sha256": "ed5131e53080986c85294908fe32a5bdc18c835c72c2f061431db2987fe0221e"
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "evidence_id": "EV-E4-MANIFEST",
+  "target_original": "evidence/original/SHA256SUMS.csv",
+  "encoding": "base64-rfc4648-ascii-no-whitespace",
+  "total_parts": 2,
+  "base64_total_chars": 29356,
+  "expected_decoded_bytes": 22017,
+  "expected_decoded_sha256": "5ebf50dab328bcc7aab67dbdfb9b38c400d901eaf12ea6119f354a9536ac70c9",
+  "parts": [
+    {
+      "order": 1,
+      "path": "evidence/transport/manifest/part-0001.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "856dcf67652b981918a7deb07cbbb7edd07600c6a87cb9316d627f0a1c5db444"
+    },
+    {
+      "order": 2,
+      "path": "evidence/transport/manifest/part-0002.b64.txt",
+      "chars": 12972,
+      "bytes": 12972,
+      "sha256": "3ecaa0fb088646009ea1c9c8e85301ab396e8d6a1f8e2774c69b5371928acdb6"
+    }
+  ]
+}

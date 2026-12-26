@@ -1,0 +1,88 @@
+{
+  "evidence_id": "EV-E4-GUI-K15",
+  "target_original": "evidence/original/gui/K15_reward.jpg",
+  "encoding": "base64-rfc4648-ascii-no-whitespace",
+  "total_parts": 11,
+  "base64_total_chars": 171864,
+  "expected_decoded_bytes": 128896,
+  "expected_decoded_sha256": "80b8d7b97193af7339f552d584103d6363d728aa1f14a18535b62a68581584d8",
+  "parts": [
+    {
+      "order": 1,
+      "path": "evidence/transport/gui/K15_reward/part-0001.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "2c6133a00cb06a4642c7c653176a8cc9d50a1dcd1c58a303410d00c2436e3a16"
+    },
+    {
+      "order": 2,
+      "path": "evidence/transport/gui/K15_reward/part-0002.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "d1e7377ef2733aaedc63a2e5fa5a2a9c7ff09f36f666723a19d0c12f9b148174"
+    },
+    {
+      "order": 3,
+      "path": "evidence/transport/gui/K15_reward/part-0003.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "98f71d2ad5395f75c30c764c3acb05c863441b852092d18bd0e10d356201542f"
+    },
+    {
+      "order": 4,
+      "path": "evidence/transport/gui/K15_reward/part-0004.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "03cf8f9837db78883d0eab4470fad703f0817dce5bbd7e0de6881fd61c8582b2"
+    },
+    {
+      "order": 5,
+      "path": "evidence/transport/gui/K15_reward/part-0005.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "06e185164b7e4a42e4cfeacb3e2143d8dbef5a0973c35f54c8c435a6ab7d8115"
+    },
+    {
+      "order": 6,
+      "path": "evidence/transport/gui/K15_reward/part-0006.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "df83bb408cbbbbefe77db112fa32f82695c82654f907efa89619b6b2a003b60f"
+    },
+    {
+      "order": 7,
+      "path": "evidence/transport/gui/K15_reward/part-0007.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "46e18a8a8cb0a9f48c3f5c75d771170ead80e07ac1a6fe1114f83a404b80fabb"
+    },
+    {
+      "order": 8,
+      "path": "evidence/transport/gui/K15_reward/part-0008.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "cf682dafa7ccacc29e4e152b5a787c5e5b9f7bf0e7270b2804812fb91be17f7f"
+    },
+    {
+      "order": 9,
+      "path": "evidence/transport/gui/K15_reward/part-0009.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "9630c78faeac97cada492b8db25abbbaa82d5dbeb0aa50611d3cd6a5274a2bd2"
+    },
+    {
+      "order": 10,
+      "path": "evidence/transport/gui/K15_reward/part-0010.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "ef25322afb99572d525fb930f43d79b8f661b05f7d5a6cc56171a1770536e3dc"
+    },
+    {
+      "order": 11,
+      "path": "evidence/transport/gui/K15_reward/part-0011.b64.txt",
+      "chars": 8024,
+      "bytes": 8024,
+      "sha256": "17af490bdf17465ab67d1440faf5ebfec685687b4beb94351867335bbb6b4d66"
+    }
+  ]
+}

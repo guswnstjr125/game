@@ -1,0 +1,368 @@
+{
+  "evidence_id": "EV-E4-E3-CSV",
+  "target_original": "evidence/original/10_E3_SAME_SEED_RUNS.csv",
+  "encoding": "base64-rfc4648-ascii-no-whitespace",
+  "total_parts": 51,
+  "base64_total_chars": 824476,
+  "expected_decoded_bytes": 618356,
+  "expected_decoded_sha256": "95e774e030d2e4fe5cfb940ac3e6b43e7ff6df895a4b0915c28acb00a310d717",
+  "parts": [
+    {
+      "order": 1,
+      "path": "evidence/transport/e3/part-0001.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "91bbf38e09655f70dda9bec19d0ef0bb3f0d284b0a86dcbdb257185425f956f4"
+    },
+    {
+      "order": 2,
+      "path": "evidence/transport/e3/part-0002.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "01ccd2e05c2481ccbc53f855b3ea1ae1742b04a045fdf7eac44a56ac39708856"
+    },
+    {
+      "order": 3,
+      "path": "evidence/transport/e3/part-0003.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "656bcb4b09f6eb397887e7f60b33ecafd640af4dba757ba800973212cdc579d7"
+    },
+    {
+      "order": 4,
+      "path": "evidence/transport/e3/part-0004.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "d0b95fc80264fc3bbfe112d3baf718e312ff1082c41c1551c010b490c92d3773"
+    },
+    {
+      "order": 5,
+      "path": "evidence/transport/e3/part-0005.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "a86c52be15c138221b1913edc89be0665cbe5d409b3df9db60938c47e7d30592"
+    },
+    {
+      "order": 6,
+      "path": "evidence/transport/e3/part-0006.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "09e8dba5d7d01a6893df03c8d474378bea878db036767f232a73ef9cb06e372e"
+    },
+    {
+      "order": 7,
+      "path": "evidence/transport/e3/part-0007.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "fe6a823df4fead6320907b38889daf37e305d86858220b612bb8041b26902ae9"
+    },
+    {
+      "order": 8,
+      "path": "evidence/transport/e3/part-0008.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "712afc76c178a9e1b30b16f8bac089efdc280f7634d7cfb0d56c052458153c08"
+    },
+    {
+      "order": 9,
+      "path": "evidence/transport/e3/part-0009.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "f5bab0a29058d909aafdf7f8b0dfd86993fc26ccaf3f53f41f279fefa67f636c"
+    },
+    {
+      "order": 10,
+      "path": "evidence/transport/e3/part-0010.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "499ae6da820cc0c826ae6bd0e4bf2b17c25e065a61d228f2764a70ec39d474bf"
+    },
+    {
+      "order": 11,
+      "path": "evidence/transport/e3/part-0011.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "d6e81a1fd79737256919edca71c8fe5bcaef852d36868538eb7b293a1f4dacb6"
+    },
+    {
+      "order": 12,
+      "path": "evidence/transport/e3/part-0012.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "3d660f4efef7003da7a3870700873d15956cd59d9952f598e96b6459578d4113"
+    },
+    {
+      "order": 13,
+      "path": "evidence/transport/e3/part-0013.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "42f32d859ec4dfe5120c57e656da5041c774ccf387fc99ceae008538b23869cb"
+    },
+    {
+      "order": 14,
+      "path": "evidence/transport/e3/part-0014.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "c4427a3550a5b8019d7dc68b058a00f137ea23d786bf14aa09dc06c9bea7e6bf"
+    },
+    {
+      "order": 15,
+      "path": "evidence/transport/e3/part-0015.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "d2c2cd9e15ecccadfd3520a185d762e24a71b9d198d01c3cac8848cee636a003"
+    },
+    {
+      "order": 16,
+      "path": "evidence/transport/e3/part-0016.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "7ccba5493aa225ab8936830cf01c618971abe88210321955f3b29aeeb27dcdc1"
+    },
+    {
+      "order": 17,
+      "path": "evidence/transport/e3/part-0017.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "99ba2f5569527e2fc9b21abe37305d64b6f7bc8ffba2d47bd1ed69a5d1a447ec"
+    },
+    {
+      "order": 18,
+      "path": "evidence/transport/e3/part-0018.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "e79adc355797b6f49e0f313f18a83ec8ea392ce40b1f650333f142b19ca2c0ed"
+    },
+    {
+      "order": 19,
+      "path": "evidence/transport/e3/part-0019.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "ef97910e89f041eeb621aa96fcaedab19d2fd9d2f2c63eafb79b02afbf7de9c3"
+    },
+    {
+      "order": 20,
+      "path": "evidence/transport/e3/part-0020.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "ba469ce18842810005bb9b388d22795dc043f6b6783d89098e2a1d0243f13383"
+    },
+    {
+      "order": 21,
+      "path": "evidence/transport/e3/part-0021.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "c50956a8dc469d23f6496c7d14c1288373b92f6933e383d956e300d6103d24e3"
+    },
+    {
+      "order": 22,
+      "path": "evidence/transport/e3/part-0022.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "a9d02d24d0c9eb727f7a91b7ededaee83bce6ff275839fa40eade5ecc3f895bd"
+    },
+    {
+      "order": 23,
+      "path": "evidence/transport/e3/part-0023.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "d7211d7000550f1356926028faf574b85db31dbc65d5471ad8e8eab9775fa4e2"
+    },
+    {
+      "order": 24,
+      "path": "evidence/transport/e3/part-0024.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "c57c861552e28b6c4beeca3912a8210cc4ef2add06f24a30ea6a7f0156afb350"
+    },
+    {
+      "order": 25,
+      "path": "evidence/transport/e3/part-0025.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "deadd5e81c878c53e449c0a4376a7815529b7db5cb72b1c712825c28495c2c1f"
+    },
+    {
+      "order": 26,
+      "path": "evidence/transport/e3/part-0026.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "18f62ff90cf94e0ab913f657eccb0cda97d00ed2db225857606177422a249127"
+    },
+    {
+      "order": 27,
+      "path": "evidence/transport/e3/part-0027.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "9c1919af89501d556c7566f4f6575f30575c57a8af1c2731ccefe61b32c603d5"
+    },
+    {
+      "order": 28,
+      "path": "evidence/transport/e3/part-0028.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "3e6fc5dc161d969f4110e44f381fc83816cf0450b8121db6d8c1477c71c39125"
+    },
+    {
+      "order": 29,
+      "path": "evidence/transport/e3/part-0029.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "814f912a1b5232fa9ca6d954979d89115ad01227b05539d562486c99a5efad7f"
+    },
+    {
+      "order": 30,
+      "path": "evidence/transport/e3/part-0030.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "0223f88e0face6afc729e037b799ff653d37342c851a4f88574fde321eeef1dd"
+    },
+    {
+      "order": 31,
+      "path": "evidence/transport/e3/part-0031.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "e2770f9de75b7463f558573e722092f048e2d8f3cca993903235dfef866b911c"
+    },
+    {
+      "order": 32,
+      "path": "evidence/transport/e3/part-0032.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "299d21da1cb21dd14227e283634934306f552b1bffa6b5a9c21fde9effe966e6"
+    },
+    {
+      "order": 33,
+      "path": "evidence/transport/e3/part-0033.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "319500af54b00242b6668b5fa0378d1b1ed190b495b84f35fed9eefc633df1e9"
+    },
+    {
+      "order": 34,
+      "path": "evidence/transport/e3/part-0034.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "8aa6db7d98f81f44cf5beddf88c67314430bfd161212ec59304de181d532ac45"
+    },
+    {
+      "order": 35,
+      "path": "evidence/transport/e3/part-0035.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "c7e36ee0a0a34832593e8be201b0718b4b06114665ff239dce3429b1875bfb7c"
+    },
+    {
+      "order": 36,
+      "path": "evidence/transport/e3/part-0036.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "7ccd84879bc98ab7dd3a7d6ea427290c04ad8edca9bd267c6e3b4092eadae62d"
+    },
+    {
+      "order": 37,
+      "path": "evidence/transport/e3/part-0037.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "21bec5d1a2b096e5e4c6c4fb3c04567f1b43990ebef91c31fe8c8d4952244be3"
+    },
+    {
+      "order": 38,
+      "path": "evidence/transport/e3/part-0038.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "e737ec018b85e6271b094202e77215781d028c58a803a23837fbcd5b0503f5aa"
+    },
+    {
+      "order": 39,
+      "path": "evidence/transport/e3/part-0039.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "a12d8f663782b464fa827133ae126b9878093328b6391231c657637a59ee0644"
+    },
+    {
+      "order": 40,
+      "path": "evidence/transport/e3/part-0040.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "31813f8cc8ca421cdab2a477e7d4d1220134961551d9ce27bd4f782a3cc679c1"
+    },
+    {
+      "order": 41,
+      "path": "evidence/transport/e3/part-0041.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "5a3882de77e0d58d2f24cb26dff189b82cfbf61f464b63d6631187be4210a2c7"
+    },
+    {
+      "order": 42,
+      "path": "evidence/transport/e3/part-0042.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "611c666428951093328fd91249f2eb597dfe9a26bda345fc1cce0028697177cb"
+    },
+    {
+      "order": 43,
+      "path": "evidence/transport/e3/part-0043.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "89974879be206dc19c188f2d0651bc87863e1fed1b236728926d34602620309b"
+    },
+    {
+      "order": 44,
+      "path": "evidence/transport/e3/part-0044.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "fe60b564d6c1af19d74a347ba3d6e4e9ed9cf9faa3ceac742f185a7255de7b12"
+    },
+    {
+      "order": 45,
+      "path": "evidence/transport/e3/part-0045.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "c3c84c14afe35cc24fa9ecc21d62298373cd7e8837ef58a17338f7f965f79d01"
+    },
+    {
+      "order": 46,
+      "path": "evidence/transport/e3/part-0046.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "b13b590ecf291df8298b2acc78e36cc86cea3bb46a072721a6df47a5e58a1c13"
+    },
+    {
+      "order": 47,
+      "path": "evidence/transport/e3/part-0047.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "a23ff3dd2bf0863d9638cd1fe125595199c08c2017a41c29c789202ee34c070e"
+    },
+    {
+      "order": 48,
+      "path": "evidence/transport/e3/part-0048.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "1b5d99420ed19fb73be370d755b08f9f877f15df56c000c42d376181e0a072f1"
+    },
+    {
+      "order": 49,
+      "path": "evidence/transport/e3/part-0049.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "65259257533d03125ec42302e37d9a3f14ac87003819a7034be0abde956aaf69"
+    },
+    {
+      "order": 50,
+      "path": "evidence/transport/e3/part-0050.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "7ba71c6fa81658a067fc15a46566f011667f525f7b804317eb052d2e1bc8d277"
+    },
+    {
+      "order": 51,
+      "path": "evidence/transport/e3/part-0051.b64.txt",
+      "chars": 5276,
+      "bytes": 5276,
+      "sha256": "e288edc62a97029c8882028cee2d9e39680b336a4e63ddaeb830a146bd45e4fe"
+    }
+  ]
+}

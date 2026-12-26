@@ -1,0 +1,116 @@
+{
+  "evidence_id": "EV-E4-GUI-K18",
+  "target_original": "evidence/original/gui/K18_log_slot_enemy.jpg",
+  "encoding": "base64-rfc4648-ascii-no-whitespace",
+  "total_parts": 15,
+  "base64_total_chars": 236172,
+  "expected_decoded_bytes": 177128,
+  "expected_decoded_sha256": "f0c8c4269d124823e10d1c817d10ec697798e65a6e41f2f55acc1d8b5e4596ce",
+  "parts": [
+    {
+      "order": 1,
+      "path": "evidence/transport/gui/K18_log_slot_enemy/part-0001.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "a70932e10b094e1ef545c9fcf13028004999025e51a86f94fac7d3613b6bdd50"
+    },
+    {
+      "order": 2,
+      "path": "evidence/transport/gui/K18_log_slot_enemy/part-0002.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "43ac1f7721719baf4f9a01164e93d1cb6fa2a965aea4966e184023a8b0427025"
+    },
+    {
+      "order": 3,
+      "path": "evidence/transport/gui/K18_log_slot_enemy/part-0003.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "154f9a768eb3ef139ef0da0b30d556fbeab69ed174000479b171a0065b9d7934"
+    },
+    {
+      "order": 4,
+      "path": "evidence/transport/gui/K18_log_slot_enemy/part-0004.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "8731d124203c2dfab8262d771c89137140c148cbcb974019a6dabfeee11266c0"
+    },
+    {
+      "order": 5,
+      "path": "evidence/transport/gui/K18_log_slot_enemy/part-0005.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "aa8d1b9768456969e59d54eb06b90cb8dbb9bfea3cfa409af5bddc6781762940"
+    },
+    {
+      "order": 6,
+      "path": "evidence/transport/gui/K18_log_slot_enemy/part-0006.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "72d31ded9ee22c54adcb7f2b693bd4f211b1a2cbf19bb2199b201ba01f759d15"
+    },
+    {
+      "order": 7,
+      "path": "evidence/transport/gui/K18_log_slot_enemy/part-0007.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "767ec37055b49103aa232df12e2da3c7184fce990c734502bdbfd256cbe915c7"
+    },
+    {
+      "order": 8,
+      "path": "evidence/transport/gui/K18_log_slot_enemy/part-0008.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "1c33e1b4e70bcc5ea71c8676e2119bc0916d7d2481160f0403fa16649ab528db"
+    },
+    {
+      "order": 9,
+      "path": "evidence/transport/gui/K18_log_slot_enemy/part-0009.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "9a656f4c8ccaa1cebea501bfde0ba0f423674e0cfbbc42435e4b5c04c39d9032"
+    },
+    {
+      "order": 10,
+      "path": "evidence/transport/gui/K18_log_slot_enemy/part-0010.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "51830139af6dd9232030317dae082281fd0315ea91b0b720408438e4913aa685"
+    },
+    {
+      "order": 11,
+      "path": "evidence/transport/gui/K18_log_slot_enemy/part-0011.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "398edd0d6de7d6282fcda9eb654c5420d11a682c1d47b6b5ae37eeda5d7516b7"
+    },
+    {
+      "order": 12,
+      "path": "evidence/transport/gui/K18_log_slot_enemy/part-0012.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "8f76337d44d805ba90084a016b6f96bbedd27874c5406c851b8d266d5f4f3736"
+    },
+    {
+      "order": 13,
+      "path": "evidence/transport/gui/K18_log_slot_enemy/part-0013.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "86558c9bd509b8b7c62969d90894e6c240324628368e766304d55d9473fe9f63"
+    },
+    {
+      "order": 14,
+      "path": "evidence/transport/gui/K18_log_slot_enemy/part-0014.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "065e2a7066d59f63df5f3ed72160479a38f75e8559fb651ecf63390c8dced0a1"
+    },
+    {
+      "order": 15,
+      "path": "evidence/transport/gui/K18_log_slot_enemy/part-0015.b64.txt",
+      "chars": 6796,
+      "bytes": 6796,
+      "sha256": "f6a1d4eca8fca78a85e8ff9fbeb0038bc3127c19b9284d45eb76b081ca38bd2a"
+    }
+  ]
+}

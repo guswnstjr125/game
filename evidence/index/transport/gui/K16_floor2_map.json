@@ -1,0 +1,74 @@
+{
+  "evidence_id": "EV-E4-GUI-K16",
+  "target_original": "evidence/original/gui/K16_floor2_map.jpg",
+  "encoding": "base64-rfc4648-ascii-no-whitespace",
+  "total_parts": 9,
+  "base64_total_chars": 138348,
+  "expected_decoded_bytes": 103759,
+  "expected_decoded_sha256": "43526501612d8e0fa7cee1ff069183e64d4555e8de89b7396ec29a4ac6a17d3e",
+  "parts": [
+    {
+      "order": 1,
+      "path": "evidence/transport/gui/K16_floor2_map/part-0001.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "ec5e5cb47c30b13b802e91d24bb4b70abdef3c67873cff13386c5ddcfede0ad1"
+    },
+    {
+      "order": 2,
+      "path": "evidence/transport/gui/K16_floor2_map/part-0002.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "03a6cf19af0ad6bc7385d0673437e69355a1c9b445a47cc3b179a05c1d47e7bc"
+    },
+    {
+      "order": 3,
+      "path": "evidence/transport/gui/K16_floor2_map/part-0003.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "d55fefb6be60f140e65ce8a5d15dae96f729cf8a1c6868754cd0beec1d543624"
+    },
+    {
+      "order": 4,
+      "path": "evidence/transport/gui/K16_floor2_map/part-0004.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "53a77f37a2ffb5fd28167fdf74b71f67d6e374b6ba794694efe3f0a1b5ced8d7"
+    },
+    {
+      "order": 5,
+      "path": "evidence/transport/gui/K16_floor2_map/part-0005.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "88136b74fa89f80f803c2c0e4b6896544a57c881943e07acda46961f9a1aa246"
+    },
+    {
+      "order": 6,
+      "path": "evidence/transport/gui/K16_floor2_map/part-0006.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "50d18612370653722d1cdabf9ec46ca1043e1c6f5955c6a0f5bb10fea9f873ef"
+    },
+    {
+      "order": 7,
+      "path": "evidence/transport/gui/K16_floor2_map/part-0007.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "388d7cd2affc356888824b30f959cc520e1f0560a90aad8e215133c5affeee74"
+    },
+    {
+      "order": 8,
+      "path": "evidence/transport/gui/K16_floor2_map/part-0008.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "32a4b313e4313b4e5876016976a7e166cf5423c478b1e783504f536cfc4753ba"
+    },
+    {
+      "order": 9,
+      "path": "evidence/transport/gui/K16_floor2_map/part-0009.b64.txt",
+      "chars": 7276,
+      "bytes": 7276,
+      "sha256": "4dbbe6dc56eb91493b34245f04f7b396fd69cbb5e801554b9e7ba0bfb9c8be4a"
+    }
+  ]
+}

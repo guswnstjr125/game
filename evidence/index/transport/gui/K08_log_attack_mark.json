@@ -1,0 +1,123 @@
+{
+  "evidence_id": "EV-E4-GUI-K08",
+  "target_original": "evidence/original/gui/K08_log_attack_mark.jpg",
+  "encoding": "base64-rfc4648-ascii-no-whitespace",
+  "total_parts": 16,
+  "base64_total_chars": 256392,
+  "expected_decoded_bytes": 192292,
+  "expected_decoded_sha256": "a30f04a183471305ab99133274ef5ace13dc4b23a1b0829a59bdc07e32eb85c2",
+  "parts": [
+    {
+      "order": 1,
+      "path": "evidence/transport/gui/K08_log_attack_mark/part-0001.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "cfb6aedb3d296d4e31cd41ffcd0eed3dbca364eef03ffa44864418be2010aeda"
+    },
+    {
+      "order": 2,
+      "path": "evidence/transport/gui/K08_log_attack_mark/part-0002.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "ca122276c9221c3ef6825da50cea4cdaed83e64ccd6d3fb0935a8c67b1dd5c82"
+    },
+    {
+      "order": 3,
+      "path": "evidence/transport/gui/K08_log_attack_mark/part-0003.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "8a2b3a9f9624a2b8e8d51ed73a1cc096d9fc76f24ba0023ac3a892423e2cbc72"
+    },
+    {
+      "order": 4,
+      "path": "evidence/transport/gui/K08_log_attack_mark/part-0004.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "3638f310b66c6292bfa75f10b87a8c74f94e6453a77736334cd53a92728df5cd"
+    },
+    {
+      "order": 5,
+      "path": "evidence/transport/gui/K08_log_attack_mark/part-0005.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "d0d757eef41047740fbed03d4260290a3613350dc11077e14d91fc134cc1be10"
+    },
+    {
+      "order": 6,
+      "path": "evidence/transport/gui/K08_log_attack_mark/part-0006.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "961e2575a17ff9d052fa643a62feca207e889ad41d23a78c842639a3cf244adf"
+    },
+    {
+      "order": 7,
+      "path": "evidence/transport/gui/K08_log_attack_mark/part-0007.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "5260230ac0f46c2e03cf9d384cb0d03e5a3971d0aea8d9477b70a41e0cb2c518"
+    },
+    {
+      "order": 8,
+      "path": "evidence/transport/gui/K08_log_attack_mark/part-0008.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "d54a28ae519a832d8821a5cb5491a9e536dc883e3a491edcf93b83e6d5447b4a"
+    },
+    {
+      "order": 9,
+      "path": "evidence/transport/gui/K08_log_attack_mark/part-0009.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "9716b014c2880031f6e3a1192ada820c4b0a3c9f8e62d989736cf7f5f3b6a8b0"
+    },
+    {
+      "order": 10,
+      "path": "evidence/transport/gui/K08_log_attack_mark/part-0010.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "1b7c41d863bf6579fba36106edbce13eb58f8599fec04075bd720f98461fb3b7"
+    },
+    {
+      "order": 11,
+      "path": "evidence/transport/gui/K08_log_attack_mark/part-0011.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "af14f4158d6847d37f8baf65bfdf0da9be2e0729b09a90c3582634c26e5a66ff"
+    },
+    {
+      "order": 12,
+      "path": "evidence/transport/gui/K08_log_attack_mark/part-0012.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "05ec12f770e1308b4c3ff5fe17df4585e5e579a87e114f3a68951e9e8f9a4bc4"
+    },
+    {
+      "order": 13,
+      "path": "evidence/transport/gui/K08_log_attack_mark/part-0013.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "834bd3c842a3169b4d6ea015a395e680c0ab854ad963e018bed148b35ebe95a2"
+    },
+    {
+      "order": 14,
+      "path": "evidence/transport/gui/K08_log_attack_mark/part-0014.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "5787b07cdd8cd388b57ee0030c9f69269a3730958dd56397f32e29d99bef1d13"
+    },
+    {
+      "order": 15,
+      "path": "evidence/transport/gui/K08_log_attack_mark/part-0015.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "8c69ec120ab4f4b07717ef534eefc53806ca683a53ecfd7fef918e2bf9dd27af"
+    },
+    {
+      "order": 16,
+      "path": "evidence/transport/gui/K08_log_attack_mark/part-0016.b64.txt",
+      "chars": 10632,
+      "bytes": 10632,
+      "sha256": "edf56ebb912f7c7c56cca0691863bb64e53cb09c644afb2130ac1363a2e04ce4"
+    }
+  ]
+}

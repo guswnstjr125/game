@@ -1,0 +1,109 @@
+{
+  "evidence_id": "EV-E4-GUI-K17",
+  "target_original": "evidence/original/gui/K17_slot_enemy.jpg",
+  "encoding": "base64-rfc4648-ascii-no-whitespace",
+  "total_parts": 14,
+  "base64_total_chars": 216948,
+  "expected_decoded_bytes": 162709,
+  "expected_decoded_sha256": "8f5a700ee39c34aaa4b812b4c942a5f0f413c306363f1e22df3d4d448b5ec693",
+  "parts": [
+    {
+      "order": 1,
+      "path": "evidence/transport/gui/K17_slot_enemy/part-0001.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "a70932e10b094e1ef545c9fcf13028004999025e51a86f94fac7d3613b6bdd50"
+    },
+    {
+      "order": 2,
+      "path": "evidence/transport/gui/K17_slot_enemy/part-0002.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "43ac1f7721719baf4f9a01164e93d1cb6fa2a965aea4966e184023a8b0427025"
+    },
+    {
+      "order": 3,
+      "path": "evidence/transport/gui/K17_slot_enemy/part-0003.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "154f9a768eb3ef139ef0da0b30d556fbeab69ed174000479b171a0065b9d7934"
+    },
+    {
+      "order": 4,
+      "path": "evidence/transport/gui/K17_slot_enemy/part-0004.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "8731d124203c2dfab8262d771c89137140c148cbcb974019a6dabfeee11266c0"
+    },
+    {
+      "order": 5,
+      "path": "evidence/transport/gui/K17_slot_enemy/part-0005.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "aa8d1b9768456969e59d54eb06b90cb8dbb9bfea3cfa409af5bddc6781762940"
+    },
+    {
+      "order": 6,
+      "path": "evidence/transport/gui/K17_slot_enemy/part-0006.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "72d31ded9ee22c54adcb7f2b693bd4f211b1a2cbf19bb2199b201ba01f759d15"
+    },
+    {
+      "order": 7,
+      "path": "evidence/transport/gui/K17_slot_enemy/part-0007.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "767ec37055b49103aa232df12e2da3c7184fce990c734502bdbfd256cbe915c7"
+    },
+    {
+      "order": 8,
+      "path": "evidence/transport/gui/K17_slot_enemy/part-0008.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "2d0d9ee98642bb797325d9fa96724fc54dd80ce488b2ce837cff2f7f851ea062"
+    },
+    {
+      "order": 9,
+      "path": "evidence/transport/gui/K17_slot_enemy/part-0009.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "effe32098ce3f8ed82250f84df09ecefa45698e52e802b747fa0215fa49fa5d4"
+    },
+    {
+      "order": 10,
+      "path": "evidence/transport/gui/K17_slot_enemy/part-0010.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "8f95b23569aadd4cbd90fe5192299c74e8cdc46cc9b53bb9436a646f7c628776"
+    },
+    {
+      "order": 11,
+      "path": "evidence/transport/gui/K17_slot_enemy/part-0011.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "86cbff65ffbda88c9f00d61c68110fbc0d1d0d0d0b01572ad6f4c55a9e20c060"
+    },
+    {
+      "order": 12,
+      "path": "evidence/transport/gui/K17_slot_enemy/part-0012.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "9755c428171dcbeb8f8775fa4caefd9dc5eada5fdc6716cb1ddfbf6690f7f4bd"
+    },
+    {
+      "order": 13,
+      "path": "evidence/transport/gui/K17_slot_enemy/part-0013.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "fa42d8256574425526d72f69569feccb95ff025f44105ec395f3a3a28ee5ecd8"
+    },
+    {
+      "order": 14,
+      "path": "evidence/transport/gui/K17_slot_enemy/part-0014.b64.txt",
+      "chars": 3956,
+      "bytes": 3956,
+      "sha256": "400ecb61751916a171a33e402c4699695742c130a491dac8ccfc4f6ae923537f"
+    }
+  ]
+}

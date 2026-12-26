@@ -1,0 +1,360 @@
+{
+  "evidence_id": "EV-E4-ZIP",
+  "target_original": "evidence/original/IMP-109_PRQ-FIX-01_PM_PACKAGE.zip",
+  "sub_index_order": 6,
+  "sub_index_total": 6,
+  "part_order_range": [
+    326,
+    374
+  ],
+  "encoding": "base64-rfc4648-ascii-no-whitespace",
+  "total_parts": 374,
+  "base64_total_chars": 6115580,
+  "expected_decoded_bytes": 4586684,
+  "expected_decoded_sha256": "4a45c1ef2157ff61d325d7cff43857a0932ec1503787f90865afb424b1b8689c",
+  "parts": [
+    {
+      "order": 326,
+      "path": "evidence/transport/zip/part-0326.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "85ef7435c5cd7615b5d8a7dbd5d15a93e9d14ea24324afb33491b40d673ffc9e"
+    },
+    {
+      "order": 327,
+      "path": "evidence/transport/zip/part-0327.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "8f8a6e8f8c3816e0890451b204a30c616deda105e72ec0da668c26794d9e7dfe"
+    },
+    {
+      "order": 328,
+      "path": "evidence/transport/zip/part-0328.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "e79942499f19d33df2970cdd455a15b562754b9b374b23632b577141bb80fa6d"
+    },
+    {
+      "order": 329,
+      "path": "evidence/transport/zip/part-0329.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "b6b53cf4b86a69f8db922dfbfdd374e84ac472b0b74fd7634fcdbfd6a09e5438"
+    },
+    {
+      "order": 330,
+      "path": "evidence/transport/zip/part-0330.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "a76351fe88dc9a3e1cd7b8ea5fb4369a7887edc4086970b617b35a683e19736e"
+    },
+    {
+      "order": 331,
+      "path": "evidence/transport/zip/part-0331.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "6b30a0a20f421294f53bbf3f219086ebfdfbff042b86b2edcf69083f59167d0d"
+    },
+    {
+      "order": 332,
+      "path": "evidence/transport/zip/part-0332.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "ac6487ab50103722f115c8f544d1a0715f6fd284cd92d8cf079ae0247c089235"
+    },
+    {
+      "order": 333,
+      "path": "evidence/transport/zip/part-0333.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "006afcfc3abd323bce4d8b0a03fc24b2e998a76cc05660049fa8020b2518135d"
+    },
+    {
+      "order": 334,
+      "path": "evidence/transport/zip/part-0334.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "e4fae773bded9df8b9d5a5a0b3045fde681c439ef7fb6da410e3d1cbcdea98e5"
+    },
+    {
+      "order": 335,
+      "path": "evidence/transport/zip/part-0335.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "50f95a78d36c13372d0e5d64392d11b020b01dabe2ecc85147b66e6db340a9ba"
+    },
+    {
+      "order": 336,
+      "path": "evidence/transport/zip/part-0336.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "41d65734cfad57ef4c42d82e2907bb0f7c92ceb257787c3b5756e6384b8317b6"
+    },
+    {
+      "order": 337,
+      "path": "evidence/transport/zip/part-0337.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "dd5ed3f6e06a7e5b336d647ab777d2f6b9fea00d279fb8640c4694c5794e1ca5"
+    },
+    {
+      "order": 338,
+      "path": "evidence/transport/zip/part-0338.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "5a28cf79e6169f6918e6ed019952b4a8bfab2aba03060e001037e4e23f8ad1ee"
+    },
+    {
+      "order": 339,
+      "path": "evidence/transport/zip/part-0339.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "282800994d87fe0d6ed7227ae60660fd4b81b3209ac9f8a983c13282099bd39d"
+    },
+    {
+      "order": 340,
+      "path": "evidence/transport/zip/part-0340.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "89429dac3113f6b012728f4f852169256a0469809d931e4730340bf4048d743d"
+    },
+    {
+      "order": 341,
+      "path": "evidence/transport/zip/part-0341.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "046fde1b0e0790a765bb4e30a637f22f2f23806e28bd7b3a438aaf5ed9e1ea90"
+    },
+    {
+      "order": 342,
+      "path": "evidence/transport/zip/part-0342.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "4f92732d62dc0226981e35097fe7a8666bd73cc317cb6ad5afe042a0d882c71d"
+    },
+    {
+      "order": 343,
+      "path": "evidence/transport/zip/part-0343.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "828a9a82085a6ee0ba351b0c2c0a84220290561bf82060c503f67a1455f036c7"
+    },
+    {
+      "order": 344,
+      "path": "evidence/transport/zip/part-0344.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "50744ea032b7630d3b91cd818e279e29a688113e3a588eab678059ea2f7c9d46"
+    },
+    {
+      "order": 345,
+      "path": "evidence/transport/zip/part-0345.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "e94526f18a90ae1ad50c9a194506a3e3961ed29d7f8dc784ebd90422b4e99dc1"
+    },
+    {
+      "order": 346,
+      "path": "evidence/transport/zip/part-0346.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "9a32e352a21ca567863303b4eee8304908fbd91071eddc2aac27f84c1c34d45b"
+    },
+    {
+      "order": 347,
+      "path": "evidence/transport/zip/part-0347.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "5261328679b5859533627549003f1e289e00b3d1cf2bb757c6c51d2c64695e4c"
+    },
+    {
+      "order": 348,
+      "path": "evidence/transport/zip/part-0348.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "e11282ed561d779eaa0af55dfee67177cca538722a8f4c037289c96f656899c0"
+    },
+    {
+      "order": 349,
+      "path": "evidence/transport/zip/part-0349.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "ace0febbfa93db8717cfd111cdf69e3bcb2e1728a1e00defe8d06db0b6034dc7"
+    },
+    {
+      "order": 350,
+      "path": "evidence/transport/zip/part-0350.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "0f7cd6a9502270434629f8a7d3d3b0e3835b44655724c790ea9438217da5d3d4"
+    },
+    {
+      "order": 351,
+      "path": "evidence/transport/zip/part-0351.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "5234c59bc8869f000766f78411c9358620a3860cb56f5fe6a22f7a35cc66b11e"
+    },
+    {
+      "order": 352,
+      "path": "evidence/transport/zip/part-0352.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "c71639ed76cb53c434ab292ff3a042e00faa9832e9cc9ccc0927d3e1e9bd1ec5"
+    },
+    {
+      "order": 353,
+      "path": "evidence/transport/zip/part-0353.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "c5457854db810cc88d633d67c2e302b04d1b3d0cda1b76d43cdb751a3ff9f176"
+    },
+    {
+      "order": 354,
+      "path": "evidence/transport/zip/part-0354.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "f71cbb123a8e6343c5848f1b66a9a6296b16e99cf6a4a3419947fa9341bd6fb1"
+    },
+    {
+      "order": 355,
+      "path": "evidence/transport/zip/part-0355.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "6f219b982b007a677ce46fbb2e8f6ae8ed1dbd7b0e60e53cdd403952523e8304"
+    },
+    {
+      "order": 356,
+      "path": "evidence/transport/zip/part-0356.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "b6050629c912a3b88caae010f54ab2b0b08ba0d64335ce8aac98133f3d02ad28"
+    },
+    {
+      "order": 357,
+      "path": "evidence/transport/zip/part-0357.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "2eb9c5509e7c175301d937b1165fca1c217b404aec6954858f1152b94a604f69"
+    },
+    {
+      "order": 358,
+      "path": "evidence/transport/zip/part-0358.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "01d063fe25c1c44cfbe1e84f62d34b9ea0ecbe455e852c0dce96d1a5ba159c2b"
+    },
+    {
+      "order": 359,
+      "path": "evidence/transport/zip/part-0359.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "8bc698367b914308b8b1bfd602a476b8d4289f9e1d9916b34677d427aa3bb7ec"
+    },
+    {
+      "order": 360,
+      "path": "evidence/transport/zip/part-0360.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "e066640d77aae91b56ccb54d7b1104b0f114da4ac80bd4b69810dd93fcad8708"
+    },
+    {
+      "order": 361,
+      "path": "evidence/transport/zip/part-0361.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "b1a5105a5065503ce40a5bb43155ef12c5e02a118bfd716d099c433fa8703da9"
+    },
+    {
+      "order": 362,
+      "path": "evidence/transport/zip/part-0362.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "a2eb1e80865fd6ff26df6676bd66985cd6aa77e14ada33a958dbd7907759eb70"
+    },
+    {
+      "order": 363,
+      "path": "evidence/transport/zip/part-0363.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "3e644bf32392e9eb61d08bd313a13f1de46bf4cbc1a0ab9134e15acd4fc63a65"
+    },
+    {
+      "order": 364,
+      "path": "evidence/transport/zip/part-0364.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "7c5b1e5ca4f86203c6ac42194abd7bce419f286dd73c99ff5a245f45eb738b10"
+    },
+    {
+      "order": 365,
+      "path": "evidence/transport/zip/part-0365.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "10f752456ea64eab1980c3e464754fc0d251e3e15a0c1a4b0408c5a2cc93122b"
+    },
+    {
+      "order": 366,
+      "path": "evidence/transport/zip/part-0366.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "65f06b243d443c321ce50b7055d471917ce9987aeaf88d396fe0efc4b893d2eb"
+    },
+    {
+      "order": 367,
+      "path": "evidence/transport/zip/part-0367.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "f9dbad2b6f2d34276d01836b3ebe0d0b235b41e23a0c59e4eb5fc91235768623"
+    },
+    {
+      "order": 368,
+      "path": "evidence/transport/zip/part-0368.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "25bc8314286b060d090333dc165fb0129f95ac875b8b0f490158d3a8177bb8f6"
+    },
+    {
+      "order": 369,
+      "path": "evidence/transport/zip/part-0369.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "6c1a3065dc59aee55be1d523d89ca74773efe4bfbb870d9e9b680af1d6013bcb"
+    },
+    {
+      "order": 370,
+      "path": "evidence/transport/zip/part-0370.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "bf40c86051486f4839ccdb4bbf518c7b72f347b9fba2f1f92c47952d0884d437"
+    },
+    {
+      "order": 371,
+      "path": "evidence/transport/zip/part-0371.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "b66c6f77894433cb5f0d82a3d9b7ddb9e2e1524bd9343531ba4837da764d8d65"
+    },
+    {
+      "order": 372,
+      "path": "evidence/transport/zip/part-0372.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "d08026186175477b013d0100561330b6e0674ab80949129ad87643ca80ffbf22"
+    },
+    {
+      "order": 373,
+      "path": "evidence/transport/zip/part-0373.b64.txt",
+      "chars": 16384,
+      "bytes": 16384,
+      "sha256": "f0646aa1c439fbc2989b18ffd96363f9b93128e6e5b7fb9f431ef4d5b26965ab"
+    },
+    {
+      "order": 374,
+      "path": "evidence/transport/zip/part-0374.b64.txt",
+      "chars": 4348,
+      "bytes": 4348,
+      "sha256": "3babcf10b02ae95f19146de64b488bb4d4aa459fba9fc1df8ac46c24b035b6d8"
+    }
+  ]
+}
