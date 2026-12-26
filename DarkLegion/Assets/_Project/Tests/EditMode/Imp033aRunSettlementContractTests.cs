@@ -224,7 +224,7 @@ namespace DarkLegion.Tests.EditMode
 
             var run = NewRun("RUN-033A-BAD");
             RunStatisticsFlow.BeginActivePlay(run, run.RunId, clock);
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             clock.Now = 50;
             Assert.AreEqual(RunEndStatus.RunIdMismatch, RunEndFlow.TryConfirmEnd(run, "RUN-OTHER", out var e1));
             Assert.IsNull(e1);
@@ -247,7 +247,7 @@ namespace DarkLegion.Tests.EditMode
         public void A06_AfterTheRunEnds_BattleNodeEffectNodeProgressRestAndNodeEntryAreBlocked()
         {
             var run = NewRun("RUN-033A-AFTER");
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             ConfirmEnd(run);
 
             Assert.Throws<InvalidOperationException>(() => RunBattle.Start(run, _data), "종료 런에 새 전투 없음");
@@ -258,7 +258,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(OfficialRestFlow.TryEnterOrGetSession(run, run.RunId, run.CurrentNodeId, out _, out var rest));
             Assert.AreEqual(OfficialRestStatus.RunNotInProgress, rest);
             Assert.AreEqual(RunNodeEntryStatus.Sealed, RunStatisticsFlow.RecordNodeEntered(run, run.RunId, run.CurrentNodeId), "확정 뒤 통계 봉인 (IMP-033B)");
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             Assert.AreEqual(RunOutcome.Forfeit, run.Outcome, "종료 결과는 바뀌지 않는다");
         }
 
@@ -275,7 +275,7 @@ namespace DarkLegion.Tests.EditMode
             clock.Now = 300;
             RunStatisticsFlow.BeginActivePlay(run, run.RunId, clock);
             clock.Now = 450;
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             var end = ConfirmEnd(run);
             clock.Now = 10_000;
             Assert.AreEqual(250L, end.Snapshot.ActivePlayMilliseconds);
@@ -303,7 +303,7 @@ namespace DarkLegion.Tests.EditMode
 
             var quit = NewRun("RUN-033A-T-QUIT");
             for (int i = 0; i < 10; i++) ConfirmAndComplete(quit); // 1층 정상 완료 + 2층 1번
-            RunFlow.Forfeit(quit);
+            RunLifecycle.Forfeit(quit);
             ConfirmEnd(quit);
             var other = new RunSettlementLedger();
             var q = Begin(other, quit);
@@ -321,7 +321,7 @@ namespace DarkLegion.Tests.EditMode
         public void C02_Receipt_IsKeyedByRunAndEndConfirmation_AndIsImmutable()
         {
             var run = NewRun("RUN-033A-RECEIPT");
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             var end = ConfirmEnd(run);
             var ledger = new RunSettlementLedger();
             Begin(ledger, run);
@@ -377,7 +377,7 @@ namespace DarkLegion.Tests.EditMode
         public void C04_FailedApply_LeavesNoPartialChange_AndTheSameKeyRetries()
         {
             var run = NewRun("RUN-033A-FAIL");
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             var end = ConfirmEnd(run);
             var ledger = new RunSettlementLedger();
             var target = Begin(ledger, run);
@@ -401,7 +401,7 @@ namespace DarkLegion.Tests.EditMode
         {
             // SAVE-P2: 프로필 반영 후·런 종료 기록 전에 끊긴 경우 재지급 없이 종료만 확정한다.
             var run = NewRun("RUN-033A-RESUME");
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             var end = ConfirmEnd(run);
             var ledger = new RunSettlementLedger();
             Begin(ledger, run);
@@ -417,10 +417,10 @@ namespace DarkLegion.Tests.EditMode
         public void C06_OtherRunKeys_OtherPendingRuns_AndMissingRequests_AreRejectedWithoutChange()
         {
             var a = NewRun("RUN-033A-A");
-            RunFlow.Forfeit(a);
+            RunLifecycle.Forfeit(a);
             var endA = ConfirmEnd(a);
             var b = NewRun("RUN-033A-B");
-            RunFlow.Forfeit(b);
+            RunLifecycle.Forfeit(b);
             var endB = ConfirmEnd(b);
             var ledger = new RunSettlementLedger();
             var profile = new FakeProfile();
@@ -439,7 +439,7 @@ namespace DarkLegion.Tests.EditMode
 
             // 같은 런 ID를 가진 다른(이전) 런 객체의 종료는 이 정산을 대신하지 못한다.
             var stale = NewRun("RUN-033A-A", 9);
-            RunFlow.Forfeit(stale);
+            RunLifecycle.Forfeit(stale);
             ConfirmEnd(stale);
             Assert.AreEqual(RunSettlementStatus.AlreadyPending, RunSettlementFlow.TryBegin(ledger, stale, stale.RunId, out var same));
             Assert.AreSame(targetA, same);
@@ -453,7 +453,7 @@ namespace DarkLegion.Tests.EditMode
         {
             var meta = MetaSaveDTO.New();
             var run = NewRun("RUN-033A-PEND");
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             var end = ConfirmEnd(run);
             var ledger = new RunSettlementLedger();
             Assert.AreEqual(RunStartStatus.Started, ClassSelectionFlow.CheckStart("RUN-NEXT", "NEC", RunStartProfile.FromMeta(meta, null, ledger)), "종료 확정만으로는 차단하지 않는다");
@@ -563,7 +563,7 @@ namespace DarkLegion.Tests.EditMode
             clock.Now = 4_000;
             RunStatisticsFlow.EndActivePlay(paused, paused.RunId, clock); // 포기 확인 메뉴(제외 구간)
             clock.Now = 10_000;
-            RunFlow.Forfeit(paused);
+            RunLifecycle.Forfeit(paused);
             AssertFrozenAt(paused, clock, 4_000);
         }
 
@@ -578,7 +578,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(early.HasPendingSettlement);
 
             var run = NewRun("RUN-033A-PM02");
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             var end = ConfirmEnd(run);
             Begin(ledger, run);
 
@@ -606,7 +606,7 @@ namespace DarkLegion.Tests.EditMode
             var meta = MetaSaveDTO.New();
             var ledger = new RunSettlementLedger();
             var run = NewRun("RUN-033A-PM02-LEDGER");
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             var end = ConfirmEnd(run);
             Begin(ledger, run);
             var slot = new SaveData { RunId = "RUN-SLOT", Phase = RunSavePhase.SettlementPending };
@@ -623,7 +623,7 @@ namespace DarkLegion.Tests.EditMode
             var run = NewRun(runId, 77);
             for (int i = 0; i < completedNodes; i++) ConfirmAndComplete(run);
             if (emptyDeck) run.RecordEmptyDeckDefeat("SHOP:" + run.CurrentNodeId + ":REMOVE");
-            else RunFlow.Forfeit(run);
+            else RunLifecycle.Forfeit(run);
             ConfirmEnd(run);
             return run;
         }

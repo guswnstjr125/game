@@ -138,7 +138,7 @@ namespace DarkLegion.Tests.EditMode
             var quitter = PlayerProfile.New();
             var quit = Start(quitter, "NEC", "RUN-034B-F1-QUIT");
             CompleteNodes(quit, RunMap.NodesPerFloor + 3);
-            RunFlow.Forfeit(quit);
+            RunLifecycle.Forfeit(quit);
             CollectionAssert.AreEqual(new[] { F1 }, Settle(quitter, quit).NewAchievementIds.ToArray(), "포기여도 완료 층 업적 인정");
 
             Assert.IsFalse(lost.HasAchievement(F5) || quitter.HasAchievement(F5), "최종 클리어 업적은 정상 승리만");
@@ -160,7 +160,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsEmpty(Settle(profile, hp).NewAchievementIds);
 
             var quit = Start(profile, "NEC", "RUN-034B-QUIT0");
-            RunFlow.Forfeit(quit);
+            RunLifecycle.Forfeit(quit);
             Assert.IsEmpty(Settle(profile, quit).NewAchievementIds);
             Assert.IsEmpty(profile.AchievementIds);
         }
@@ -195,7 +195,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(BattleOutcome.Victory, ctx.Outcome);
             RunBattle.Finish(boss, ctx);
             Assert.IsFalse(boss.IsNodeCompleted(boss.CurrentNodeId), "보스 처치만, 노드 완료 미확정");
-            RunFlow.Forfeit(boss);
+            RunLifecycle.Forfeit(boss);
             var bossReceipt = Settle(bossOnly, boss);
             CollectionAssert.IsEmpty(bossReceipt.RecordDiff.NormallyCompletedFloors);
             Assert.IsEmpty(bossReceipt.NewAchievementIds);
@@ -207,7 +207,7 @@ namespace DarkLegion.Tests.EditMode
             string last = effect.CurrentNodeId;
             Assert.IsTrue(RunProgression.TryConfirmNodeEffect(effect, effect.RunId, last, "Imp034b:" + last, out _, out var st, "Imp034b"), st.ToString());
             Assert.IsFalse(effect.IsNodeCompleted(last));
-            RunFlow.Forfeit(effect);
+            RunLifecycle.Forfeit(effect);
             Assert.IsEmpty(Settle(effectOnly, effect).NewAchievementIds);
             Assert.IsEmpty(bossOnly.AchievementIds.Concat(effectOnly.AchievementIds));
         }
@@ -269,7 +269,7 @@ namespace DarkLegion.Tests.EditMode
             CompleteNodes(deck, RunMap.NodesPerFloor);
             deck.RecordEmptyDeckDefeat("SHOP:F2-N1:REMOVE");
             Settle(profile, deck);
-            Settle(profile, Start(profile, "NEC", "RUN-034B-D2-B").Let(r => RunFlow.Forfeit(r)));
+            Settle(profile, Start(profile, "NEC", "RUN-034B-D2-B").Let(r => RunLifecycle.Forfeit(r)));
             string before = Snapshot(profile);
 
             // 같은 RunId로 다시 만든 승리 런(다른 종료 키)
@@ -327,7 +327,7 @@ namespace DarkLegion.Tests.EditMode
             var outer = Target(Win(profile, "NEC", "RUN-034B-D4-OUT"));
             var other = Start(profile, "NEC", "RUN-034B-D4-IN");
             CompleteNodes(other, RunMap.NodesPerFloor);
-            RunFlow.Forfeit(other);
+            RunLifecycle.Forfeit(other);
             inner = Target(other);
 
             Assert.IsTrue(profile.TryApply(outer, out var applied));

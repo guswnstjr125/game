@@ -351,7 +351,7 @@ namespace DarkLegion.Tests.EditMode
 
             ctx.EvaluateOutcome();
             RunBattle.Finish(run, ctx);
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             var meta = MetaSaveDTO.New();
             meta.Stats.TotalSacrifice = 47;
             var settlement = MetaProgression.CreateSettlement(run, meta);

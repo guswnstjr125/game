@@ -331,7 +331,7 @@ namespace DarkLegion.Core
 
             // 4) 레거시 융합 충전 (+1, 노드 3·6·9, 상한 3). 공식 런에는 없는 규칙이다
             if (run.UsesLegacyProgress && RunMap.GivesFusionCharge(run.Node))
-                run.FusionCharge = Math.Min(FusionSystem.MaxCharge, run.FusionCharge + 1);
+                run.FusionCharge = Math.Min(RunSave.LegacyMaxFusionCharge, run.FusionCharge + 1);
 
             // 5-A) 층 내부 일반 이동
             if (run.Node < RunMap.NodesPerFloor)

@@ -67,7 +67,7 @@ namespace DarkLegion.Core
         {
             [HandlerKind.Curse] = new HashSet<string>(CurseEffects.Implemented),
             [HandlerKind.Relic] = new HashSet<string>(RelicEffects.Implemented),
-            [HandlerKind.Event] = new HashSet<string>(EventFlow.Implemented),
+            [HandlerKind.Event] = new HashSet<string>(OfficialEventFlow.OfficialIds),
         };
 
         /// <summary>저주·유물·이벤트 핸들러를 구현한 코드가 자기 ID를 등록한다.</summary>

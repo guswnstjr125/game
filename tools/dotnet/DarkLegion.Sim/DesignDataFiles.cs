@@ -17,6 +17,36 @@ namespace DarkLegion.Sim
             return GameDataLoader.Load(GameData.FromJson(texts));
         }
 
+        private static OfficialProductCatalog _officialCache;
+
+        public static OfficialProductCatalog LoadOfficial()
+        {
+            if (_officialCache != null) return _officialCache;
+            string dir = FindOfficial();
+            if (dir == null) throw new FileNotFoundException("DarkLegion/OfficialCatalog 없음");
+            _officialCache = OfficialProductCatalog.LoadRequired(dir);
+            return _officialCache;
+        }
+
+        public static string FindOfficial()
+        {
+            foreach (string start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
+            {
+                for (var dir = new DirectoryInfo(start); dir != null; dir = dir.Parent)
+                {
+                    foreach (string candidate in new[]
+                    {
+                        Path.Combine(dir.FullName, "OfficialCatalog"),
+                        Path.Combine(dir.FullName, "DarkLegion", "OfficialCatalog")
+                    })
+                    {
+                        if (Directory.Exists(candidate) && File.Exists(Path.Combine(candidate, "CardDef.json"))) return candidate;
+                    }
+                }
+            }
+            return null;
+        }
+
         public static string Find()
         {
             foreach (string start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })

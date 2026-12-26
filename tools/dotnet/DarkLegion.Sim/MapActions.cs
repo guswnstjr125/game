@@ -6,17 +6,42 @@ using DarkLegion.Core;
 namespace DarkLegion.Sim
 {
     /// <summary>
-    /// 맵 노드의 코어 호출. nec-bot은 상점 무구매와 이벤트 3번을 유지한다.
-    /// 성소는 무료 융합권만 주고 맵으로 돌아간다. 재료 융합은 다음 전투의 코어 융합이다.
+    /// 맵 노드의 공식 Core 호출 (LG-04: OfficialShopFlow·OfficialEventFlow·OfficialRestFlow 사용).
+    /// nec-bot은 상점 무구매와 이벤트 3번을 유지한다. 정책 우선순위는 변경하지 않는다.
     /// </summary>
     public static class MapActions
     {
+        private static void EnsureOfficialMap(RunState run)
+        {
+            if (run != null && run.Mode == RunMode.FiveFloors && run.Map == null)
+                run.InitializeMap();
+        }
+
+        private static RewardCardCatalog BuildSimShopCatalog(RunState run, GameDataLoadResult data, OfficialProductCatalog official)
+        {
+            if (run.OfficialCatalog != null) return run.OfficialCatalog.RewardCards;
+            var cat = new RewardCardCatalog();
+            foreach (var id in data.Cards.Ids)
+            {
+                var def = data.Cards.Get(id);
+                if (def == null || def.Type == CardType.Curse) continue;
+                var scope = def.Class == "NEU" ? RewardCardScope.CommonObtainable : RewardCardScope.ClassObtainable;
+                if (scope == RewardCardScope.CommonObtainable)
+                    cat.Add(new RewardCardDefinition(def.Id, "COM", RewardCardScope.CommonObtainable));
+            }
+            return cat;
+        }
+
         public static RunState PlayShop(SimOptions options, GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, out string status, out string reason)
         {
             status = null;
             reason = null;
-            var before = store.LoadRun();
-            if (!store.EnterShopAndPersist(before, data))
+            EnsureOfficialMap(run);
+            var relics = run.OfficialCatalog != null ? run.OfficialCatalog.Relics : RelicCatalog.CreateOfficial();
+            var shopCards = BuildSimShopCatalog(run, data, run.OfficialCatalog);
+            var shopCardDefs = run.OfficialCatalog != null ? run.OfficialCatalog.Cards : data.Cards;
+            string nodeId = run.CurrentNodeId;
+            if (!OfficialShopFlow.TryEnterOrGetVisit(run, run.RunId, nodeId, shopCards, relics, out var visit, out _))
             {
                 status = "Stopped";
                 reason = "UnsupportedNode:Shop";
@@ -24,96 +49,100 @@ namespace DarkLegion.Sim
             }
             if (policy != null && policy.Name != "nec-bot")
             {
-                var banned = new HashSet<int>();
-                bool refreshed = false;
+                var banned = new HashSet<string>(StringComparer.Ordinal);
                 for (int step = 0; step < 8; step++)
                 {
-                    var open = RunSave.Restore(store.LoadRun());
-                    var offers = ShopFlow.Offers(open, data);
-                    int slot = ChooseOffer(policy, open, data, offers, banned);
-                    if (slot >= 0)
+                    var offer = ChooseOffer(policy, run, shopCardDefs, data, visit.Offers, banned);
+                    if (offer != null)
                     {
-                        if (!store.BuyShopItemAndPersist(store.LoadRun(), data, slot)) banned.Add(slot);
-                        else banned.Clear();
+                        if (!OfficialShopFlow.TryBuyOffer(run, run.RunId, nodeId, visit.VisitId, visit.Generation, offer.OfferId, relics, out _, out _))
+                            banned.Add(offer.OfferId);
+                        else
+                            banned.Clear();
                         continue;
                     }
-                    if (!refreshed && open.Shop != null && open.Shop.RefreshCount == 0 && HasUnsoldCard(open))
+                    if (OfficialRelicEffects.ShopSealMakesRefreshFree(run) && visit.Offers.Any(o => !o.Sold))
                     {
-                        refreshed = true;
-                        if (!store.RefreshShopAndPersist(store.LoadRun(), data)) break;
-                        continue;
+                        if (OfficialShopFlow.TryRefresh(run, run.RunId, nodeId, visit.VisitId, visit.Generation, shopCards, relics, out _, out _))
+                        {
+                            banned.Clear();
+                            continue;
+                        }
                     }
-                    int remove = ChooseRemoval(open, data);
-                    if (remove >= 0 && store.RemoveShopCardAndPersist(store.LoadRun(), data, remove)) continue;
+                    int remove = ChooseRemoval(run, data, visit);
+                    if (remove >= 0 && OfficialShopFlow.TryRemoveCard(run, run.RunId, nodeId, visit.VisitId, remove, out _, out _))
+                        continue;
                     break;
                 }
             }
-            var opened = store.LoadRun();
-            if (!store.LeaveShopAndPersist(opened))
+            if (!OfficialShopFlow.TryLeaveShop(run, run.RunId, nodeId, visit.VisitId, out _)
+                || !RunProgression.TryCompleteNode(run, run.RunId, nodeId, out _))
             {
                 status = "Error";
                 reason = "SaveFailed";
                 return run;
             }
-            run = RunSave.Restore(store.LoadRun());
+            if (!store.SaveRun(RunSave.Capture(run, RunSavePhase.Map)))
+            {
+                status = "Error";
+                reason = "SaveFailed";
+                return run;
+            }
             if (options != null && options.Verbose) Console.WriteLine("  shop leave next=" + run.CurrentNodeId);
             return run;
         }
 
-        public static RunState UseMapConsumables(SaveFileStore store, GameDataLoadResult data, IBattlePolicy policy, RunState run)
-        {
-            if (policy == null || policy.Name == "nec-bot" || run == null || run.Shop != null || run.Consumables.Count == 0) return run;
-            for (int guard = 0; guard < 3; guard++)
-            {
-                int slot = ConsumableSlot(run, data);
-                if (slot < 0) return run;
-                int? target = null;
-                if (data.Shop.Consumables.TryGetValue(run.Consumables[slot], out var item) && item.effect == "RemoveCurseCard")
-                {
-                    var curse = run.Deck.FirstOrDefault(c => data.Shop.CurseRemovalPrices.ContainsKey(c.CardId));
-                    if (curse == null) return run;
-                    target = curse.InstanceId;
-                }
-                if (!store.SaveRun(RunSave.Capture(run, RunSavePhase.Map))) return run;
-                if (!store.UseConsumableAndPersist(store.LoadRun(), data, slot, target)) return run;
-                run = RunSave.Restore(store.LoadRun());
-            }
-            return run;
-        }
-
-        public static RunState PlayEvent(SimOptions options, GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, RunMapSession map, out bool forcedBattle, out string status, out string reason)
+        public static RunState PlayEvent(SimOptions options, GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, out bool forcedBattle, out string status, out string reason)
         {
             status = null;
             reason = null;
             forcedBattle = false;
-            var screen = map.EnterEvent(_ => { });
-            if (!store.SaveRun(RunSave.CaptureEventPending(run, screen.CapturePending())))
-            {
-                status = "Error";
-                reason = "SaveFailed";
-                return run;
-            }
-            int option = EventOption(policy, screen.EventId, run, data);
-            if (!screen.IsEnabled(option)) option = 3;
-            if (!screen.Choose(option) && option != 3) option = screen.Choose(3) ? 3 : option;
-            if (screen.Phase == EventScreenPhase.Picking)
-            {
-                if (!PickEvent(screen, policy, run, data) || !screen.Confirm())
-                {
-                    if (screen.Phase == EventScreenPhase.Picking) screen.Back();
-                    if (screen.Phase != EventScreenPhase.Choosing || !screen.Choose(3))
-                    {
-                        status = "Stopped";
-                        reason = "InvalidChoice";
-                        return RunSave.Restore(store.LoadRun());
-                    }
-                }
-            }
-            if (screen.Phase != EventScreenPhase.Result || screen.Result == null)
+            EnsureOfficialMap(run);
+            string nodeId = run.CurrentNodeId;
+            var entered = OfficialEventFlow.Enter(run, data, run.RunId, nodeId);
+            if (!entered.Ok)
             {
                 status = "Stopped";
                 reason = "InvalidChoice";
-                return RunSave.Restore(store.LoadRun());
+                return run;
+            }
+
+            int safeOption = SafeLeaveOption(run, data, nodeId);
+            int option = EventOption(policy, entered.EventId, run, data);
+            var req = BuildEventRequest(run, data, nodeId, entered, policy, option);
+            var res = OfficialEventFlow.Select(run, data, req);
+            if (!res.Ok && option != safeOption)
+            {
+                option = safeOption;
+                res = OfficialEventFlow.Select(run, data, new OfficialEventRequest { RunId = run.RunId, NodeId = nodeId, Option = safeOption });
+            }
+            if (res.Ok && res.NeedsLethalConfirm)
+            {
+                OfficialEventFlow.Select(run, data, new OfficialEventRequest { RunId = run.RunId, NodeId = nodeId, Cancel = true });
+                option = safeOption;
+                res = OfficialEventFlow.Select(run, data, new OfficialEventRequest { RunId = run.RunId, NodeId = nodeId, Option = safeOption });
+            }
+            if (res.Ok && res.NeedsCardChoice)
+            {
+                int cardIdx = 0;
+                if (res.CardChoices != null && res.CardChoices.Count > 0 && policy != null)
+                {
+                    var deck = run.Deck.Select(c => c.CardId).ToList();
+                    cardIdx = policy.ChooseRewardCard(data.Cards, run.StartClass, deck, res.CardChoices.ToArray());
+                    if (cardIdx < 0 || cardIdx >= res.CardChoices.Count) cardIdx = 0;
+                }
+                res = OfficialEventFlow.Select(run, data, new OfficialEventRequest { RunId = run.RunId, NodeId = nodeId, Option = option, CardIndex = cardIdx });
+            }
+            if (res.Ok && res.NeedsIntermediateChoice)
+            {
+                int choice = run.CurrentHp < run.MaxHp ? 1 : 2;
+                res = OfficialEventFlow.Select(run, data, new OfficialEventRequest { RunId = run.RunId, NodeId = nodeId, Option = option, IntermediateChoice = choice });
+            }
+            if (!res.Ok)
+            {
+                status = "Stopped";
+                reason = "InvalidChoice";
+                return run;
             }
             if (run.Outcome != RunOutcome.InProgress)
             {
@@ -125,32 +154,35 @@ namespace DarkLegion.Sim
                 }
                 status = "Defeat";
                 reason = run.CurrentHp <= 0 ? "HPDepleted" : "RulesDefeat";
-                if (options.Verbose) Console.WriteLine("  event defeat option=" + screen.Result.Option + " hp=" + run.CurrentHp);
+                if (options != null && options.Verbose) Console.WriteLine("  event defeat option=" + option + " hp=" + run.CurrentHp);
                 return run;
             }
-            if (screen.Result.ForcedBattle)
+            if (res.NeedsSpecialBattle)
             {
-                if (!store.SaveEventResult(run, screen.CapturePending()) || !store.ContinueEventAndPersist(store.LoadRun()))
-                {
-                    status = "Error";
-                    reason = "SaveFailed";
-                    return run;
-                }
-                run = RunSave.Restore(store.LoadRun());
-                run = UseMapConsumables(store, data, policy, run);
                 forcedBattle = true;
-                if (options.Verbose) Console.WriteLine("  forced battle");
+                if (options != null && options.Verbose) Console.WriteLine("  forced battle");
                 return run;
             }
-            if (!store.SaveEventResult(run, screen.CapturePending()) || !store.ContinueEventAndPersist(store.LoadRun()))
+            if (!RunProgression.TryCompleteNode(run, run.RunId, nodeId, out _)
+                || !store.SaveRun(RunSave.Capture(run, RunSavePhase.Map)))
             {
                 status = "Error";
                 reason = "SaveFailed";
                 return run;
             }
-            run = RunSave.Restore(store.LoadRun());
-            if (options.Verbose) Console.WriteLine("  event option=" + screen.Result.Option + " next=" + run.CurrentNodeId);
+            if (options != null && options.Verbose) Console.WriteLine("  event option=" + option + " next=" + run.CurrentNodeId);
             return run;
+        }
+
+        private static OfficialEventRequest BuildEventRequest(RunState run, GameDataLoadResult data, string nodeId, OfficialEventResult entered, IBattlePolicy policy, int option)
+        {
+            var req = new OfficialEventRequest { RunId = run.RunId, NodeId = nodeId, Option = option };
+            if ((entered.EventId == "EVT_BLOOD_ALTAR" || entered.EventId == "EVT_FORGOTTEN_SHRINE") && option == 2)
+            {
+                int removeId = SacrificeInstance(run.Deck, data.Cards, run.StartClass);
+                if (removeId >= 0) req.RemoveInstanceId = removeId;
+            }
+            return req;
         }
 
         static bool SaveTerminalEvent(SaveFileStore store, RunState run)
@@ -170,60 +202,62 @@ namespace DarkLegion.Sim
             }
         }
 
-        public static RunState PlayRest(SaveFileStore store, GameDataLoadResult data, IBattlePolicy policy, RunState run, RunMapSession map, out string status, out string reason)
+        public static RunState PlayRest(SaveFileStore store, GameDataLoadResult data, IBattlePolicy policy, RunState run, out string status, out string reason)
         {
             status = null;
             reason = null;
-            var screen = map.EnterRest();
-            var options = screen.Capture();
-            RestScreenResult result;
-            if (options.CanHeal)
-            {
-                if (!screen.ChooseHeal() || !screen.Confirm())
-                {
-                    status = "Stopped";
-                    reason = "InvalidChoice";
-                    return run;
-                }
-                result = screen.Result;
-            }
-            else if (options.ContinueOnly)
-            {
-                result = new RestScreenResult
-                {
-                    NodeId = run.CurrentNodeId,
-                    ContinuedOnly = true,
-                    HpBefore = run.CurrentHp,
-                    HpAfter = run.CurrentHp,
-                    MaxHp = run.MaxHp
-                };
-            }
-            else
+            EnsureOfficialMap(run);
+            string nodeId = run.CurrentNodeId;
+            if (!OfficialRestFlow.TryEnterOrGetSession(run, run.RunId, nodeId, out var session, out _))
             {
                 status = "Stopped";
                 reason = "InvalidChoice";
                 return run;
             }
-            if (!store.SaveRestResult(run, result) || !store.ContinueRestAndPersist(store.LoadRun()))
+            var healPreview = OfficialRestFlow.PreviewHeal(run);
+            bool acted = false;
+            if (healPreview.CanHeal)
+                acted = OfficialRestFlow.TryHeal(run, run.RunId, nodeId, session.SessionId, out _, out _);
+            if (!acted && OfficialRestFlow.PurifiableDebuffs(run).Count > 0)
+            {
+                var debuff = OfficialRestFlow.PurifiableDebuffs(run)[0];
+                acted = OfficialRestFlow.TryPurifyFloorDebuff(run, run.RunId, nodeId, session.SessionId, debuff.InstanceSequence, out _, out _);
+            }
+            if (!acted && session.BuffCandidates.Count > 0)
+                acted = OfficialRestFlow.TryAcquireBuff(run, run.RunId, nodeId, session.SessionId, session.BuffCandidates[0].Id, out _, out _);
+
+            if (!acted || !RunProgression.TryCompleteNode(run, run.RunId, nodeId, out _)
+                || !store.SaveRun(RunSave.Capture(run, RunSavePhase.Map)))
             {
                 status = "Error";
                 reason = "SaveFailed";
                 return run;
             }
-            return RunSave.Restore(store.LoadRun());
+            return run;
+        }
+
+        private static int SafeLeaveOption(RunState run, GameDataLoadResult data, string nodeId)
+        {
+            var opts = OfficialEventFlow.Options(run, data, run.RunId, nodeId);
+            for (int i = opts.Count - 1; i >= 0; i--)
+            {
+                if (opts[i].Enabled) return opts[i].Option;
+            }
+            return 3;
         }
 
         public static int EventOption(IBattlePolicy policy, string eventId, RunState run, GameDataLoadResult data)
         {
+            EnsureOfficialMap(run);
             if (policy == null || policy.Name == "nec-bot") return 3;
-            bool first = EventFlow.IsEnabled(run, data, eventId, 1);
-            bool second = EventFlow.IsEnabled(run, data, eventId, 2);
+            var opts = OfficialEventFlow.Options(run, data, run.RunId, run.CurrentNodeId);
+            int safe = SafeLeaveOption(run, data, run.CurrentNodeId);
+            bool first = opts.Count >= 1 ? opts[0].Enabled : true;
+            bool second = opts.Count >= 2 ? opts[1].Enabled : true;
             if (policy.Name == "random")
             {
-                var enabled = new List<int>();
-                if (first) enabled.Add(1);
-                if (second) enabled.Add(2);
-                enabled.Add(3);
+                var enabled = opts.Where(o => o.Enabled).Select(o => o.Option).ToList();
+                if (enabled.Count == 0) enabled.Add(safe);
                 return enabled[Mix(run.NodeSeed, run.Floor, run.Node, enabled.Count)];
             }
             bool hurt = run.MaxHp > 0 && run.CurrentHp * 100 / run.MaxHp < 70;
@@ -233,56 +267,31 @@ namespace DarkLegion.Sim
                 case "EVT_SOUL_PRISON":
                     if (hurt && second) return 2;
                     if (!hurt && first) return 1;
-                    return 3;
+                    return safe;
                 case "EVT_GRAVE_WHISPER":
-                    return hurt && second ? 2 : 3;
+                    return hurt && second ? 2 : safe;
                 case "EVT_WANDER_MERCHANT":
                     if (first && run.Gold >= 8) return 1;
                     if (second && run.CurrentHp > 20) return 2;
-                    return 3;
+                    return safe;
                 case "EVT_CURSED_CHEST":
-                    return second ? 2 : 3;
+                    return second ? 2 : safe;
                 case "EVT_FORGOTTEN_SHRINE":
                     if (first && (hurt || !necro)) return 1;
                     if (necro && second) return 2;
-                    return first ? 1 : 3;
+                    return first ? 1 : safe;
                 case "EVT_BLOOD_ALTAR":
                     if (necro && second) return 2;
                     if (first && run.CurrentHp > 40) return 1;
-                    return 3;
+                    return safe;
                 default:
-                    return 3;
+                    return safe;
             }
         }
 
-        static bool PickEvent(EventScreenSession screen, IBattlePolicy policy, RunState run, GameDataLoadResult data)
+        public static int SacrificeInstance(IEnumerable<RunCard> cards, CardCatalog catalog, string classId)
         {
-            var snap = screen.Capture();
-            if (snap.NeedsCard && snap.CardChoices != null && snap.CardChoices.Length > 0)
-            {
-                var deck = run.Deck.Select(c => c.CardId).ToList();
-                int index = policy.ChooseRewardCard(data.Cards, run.StartClass, deck, snap.CardChoices);
-                if (index < 0 || index >= snap.CardChoices.Length) index = 0;
-                if (!screen.SelectCard(index)) return false;
-            }
-            snap = screen.Capture();
-            if (snap.NeedsRelic && snap.RelicChoices != null && snap.RelicChoices.Length > 0)
-            {
-                int index = policy.ChooseRewardRelic(run.StartClass, run.Relics, snap.RelicChoices);
-                if (index < 0 || index >= snap.RelicChoices.Length || !screen.SelectRelic(index)) return false;
-            }
-            snap = screen.Capture();
-            if (snap.NeedsSacrifice)
-            {
-                int instance = SacrificeInstance(snap.SacrificeCandidates, data.Cards, run.StartClass);
-                if (instance < 0 || !screen.SelectSacrifice(instance)) return false;
-            }
-            return true;
-        }
-
-        public static int SacrificeInstance(EventCardView[] cards, CardCatalog catalog, string classId)
-        {
-            EventCardView best = null;
+            RunCard best = null;
             int bestScore = int.MinValue;
             if (cards == null) return -1;
             foreach (var card in cards)
@@ -302,99 +311,67 @@ namespace DarkLegion.Sim
             return best == null ? -1 : best.InstanceId;
         }
 
-        static int ChooseOffer(IBattlePolicy policy, RunState run, GameDataLoadResult data, IReadOnlyList<ShopOffer> offers, HashSet<int> banned)
+        static OfficialShopOffer ChooseOffer(IBattlePolicy policy, RunState run, CardCatalog officialCards, GameDataLoadResult data, IReadOnlyList<OfficialShopOffer> offers, HashSet<string> banned)
         {
-            var affordable = new List<ShopOffer>();
+            var affordable = new List<OfficialShopOffer>();
             foreach (var offer in offers)
             {
-                if (offer.Sold || banned.Contains(offer.Slot) || run.Gold < offer.Price) continue;
-                if (!CanTake(run, data, offer)) continue;
+                if (offer.Sold || banned.Contains(offer.OfferId) || run.Gold < offer.Price) continue;
+                if (!CanTake(run, officialCards, data, offer)) continue;
                 affordable.Add(offer);
             }
-            if (affordable.Count == 0) return -1;
+            if (affordable.Count == 0) return null;
             if (policy.Name == "random")
             {
                 affordable.Sort((a, b) => a.Slot.CompareTo(b.Slot));
-                return affordable[Mix(run.NodeSeed, run.Floor, run.Shop.RefreshCount, affordable.Count)].Slot;
+                return affordable[Mix(run.NodeSeed, run.Floor, run.Node, affordable.Count)];
             }
-            ShopOffer best = null;
+            OfficialShopOffer best = null;
             int bestScore = int.MinValue;
             foreach (var offer in affordable)
             {
-                int score = OfferScore(run, data, offer);
+                int score = OfferScore(run, officialCards, data, offer);
                 if (best == null || score > bestScore || (score == bestScore && offer.Slot < best.Slot))
                 {
                     best = offer;
                     bestScore = score;
                 }
             }
-            return best == null ? -1 : best.Slot;
+            return best;
         }
 
-        static bool CanTake(RunState run, GameDataLoadResult data, ShopOffer offer)
+        static bool CanTake(RunState run, CardCatalog officialCards, GameDataLoadResult data, OfficialShopOffer offer)
         {
-            if (offer.Kind == ShopItemKind.Relic) return !run.Relics.Contains(offer.Id);
-            if (offer.Kind == ShopItemKind.Consumable) return run.Consumables.Count < 3;
-            var def = data.Cards.Get(offer.Id);
+            if (offer.Kind == OfficialShopItemKind.Relic) return !run.Relics.Contains(offer.DefinitionId);
+            if (offer.Kind == OfficialShopItemKind.NodeBuff) return true;
+            var def = officialCards?.Get(offer.DefinitionId) ?? data.Cards.Get(offer.DefinitionId);
             return def != null && def.Type != CardType.Curse;
         }
 
-        static int OfferScore(RunState run, GameDataLoadResult data, ShopOffer offer)
+        static int OfferScore(RunState run, CardCatalog officialCards, GameDataLoadResult data, OfficialShopOffer offer)
         {
-            if (offer.Kind == ShopItemKind.Card)
+            if (offer.Kind == OfficialShopItemKind.Card)
             {
-                var def = data.Cards.Get(offer.Id);
+                var def = officialCards?.Get(offer.DefinitionId) ?? data.Cards.Get(offer.DefinitionId);
                 int score = 100 + (def.Class == run.StartClass ? 80 : 0) + def.Level * 5 + def.Atk;
-                if (!run.Deck.Any(c => c.CardId == offer.Id)) score += 20;
+                if (!run.Deck.Any(c => c.CardId == offer.DefinitionId)) score += 20;
                 return score;
             }
-            if (offer.Kind == ShopItemKind.Relic) return run.Relics.Contains(offer.Id) ? int.MinValue : 90;
-            if (offer.Id == "CON_HP_SMALL") return run.CurrentHp < run.MaxHp ? 70 : 10;
-            if (offer.Id == "CON_PURIFY") return run.Deck.Any(c => data.Shop.CurseRemovalPrices.ContainsKey(c.CardId)) ? 75 : 5;
-            return 40;
+            if (offer.Kind == OfficialShopItemKind.Relic) return run.Relics.Contains(offer.DefinitionId) ? int.MinValue : 90;
+            return 70;
         }
 
-        static int ChooseRemoval(RunState run, GameDataLoadResult data)
+        static int ChooseRemoval(RunState run, GameDataLoadResult data, OfficialShopVisit visit)
         {
-            if (run.ShopRemovalsUsed >= 2) return -1;
+            if (visit.RemovalUsed || run.Deck.Count <= 1 || run.Gold < OfficialShopPrices.CardRemoval) return -1;
             RunCard best = null;
-            int bestPrice = int.MaxValue;
             foreach (var card in run.Deck)
             {
-                if (!data.Shop.CurseRemovalPrices.TryGetValue(card.CardId, out int price)) continue;
-                if (run.Gold < price) continue;
-                if (best == null || price < bestPrice || (price == bestPrice && card.InstanceId < best.InstanceId))
-                {
-                    best = card;
-                    bestPrice = price;
-                }
+                var def = data.Cards.Get(card.CardId);
+                if (def == null || def.Type != CardType.Curse) continue;
+                if (best == null || card.InstanceId < best.InstanceId) best = card;
             }
             return best == null ? -1 : best.InstanceId;
-        }
-
-        static bool HasUnsoldCard(RunState run)
-        {
-            for (int i = 0; i < 5 && i < run.Shop.StockIds.Count; i++)
-            {
-                if (!run.Shop.PurchasedSlots.Contains(i) && run.Shop.StockIds[i].Length > 0) return true;
-            }
-            return false;
-        }
-
-        static int ConsumableSlot(RunState run, GameDataLoadResult data)
-        {
-            bool hurt = run.MaxHp > 0 && run.CurrentHp * 100 / run.MaxHp < 70;
-            for (int i = 0; i < run.Consumables.Count; i++)
-            {
-                if (!data.Shop.Consumables.TryGetValue(run.Consumables[i], out var item)) continue;
-                if (item.effect == "HealPlayer" && hurt && run.CurrentHp < run.MaxHp) return i;
-            }
-            for (int i = 0; i < run.Consumables.Count; i++)
-            {
-                if (!data.Shop.Consumables.TryGetValue(run.Consumables[i], out var item)) continue;
-                if (item.effect == "RemoveCurseCard" && run.Deck.Any(c => data.Shop.CurseRemovalPrices.ContainsKey(c.CardId))) return i;
-            }
-            return -1;
         }
 
         static int Mix(long seed, int a, int b, int count)

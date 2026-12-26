@@ -359,44 +359,6 @@ namespace DarkLegion.Core
             }
         }
 
-        public bool EnterShopAndPersist(SaveData expected, GameDataLoadResult data) =>
-            UpdateMapAndPersist(expected, run => ShopFlow.Enter(run, data));
-
-        public bool VisitFusionSanctuaryAndPersist(SaveData expected) =>
-            UpdateMapAndPersist(expected, SanctuaryFlow.Visit);
-
-        public bool BuyShopItemAndPersist(SaveData expected, GameDataLoadResult data, int slot) =>
-            UpdateMapAndPersist(expected, run => ShopFlow.Buy(run, data, slot));
-
-        public bool RefreshShopAndPersist(SaveData expected, GameDataLoadResult data) =>
-            UpdateMapAndPersist(expected, run => ShopFlow.Refresh(run, data));
-
-        public bool RemoveShopCardAndPersist(SaveData expected, GameDataLoadResult data, int instanceId) =>
-            UpdateMapAndPersist(expected, run => ShopFlow.RemoveCard(run, data, instanceId));
-
-        public bool LeaveShopAndPersist(SaveData expected) =>
-            UpdateMapAndPersist(expected, ShopFlow.Leave);
-
-        public bool UseConsumableAndPersist(SaveData expected, GameDataLoadResult data, int slot, int? targetCard = null) =>
-            UpdateMapAndPersist(expected, run => ConsumableFlow.Use(run, data, slot, targetCard));
-
-        private bool UpdateMapAndPersist(SaveData expected, Func<RunState, bool> update)
-        {
-            ClearCheckpointDiagnostic();
-            if (expected == null) { RecordCheckpointDiagnostic("EXPECTED_CHECKPOINT_MISSING", "UpdateMapAndPersist"); return false; }
-            if (expected.Phase != RunSavePhase.Map) { RecordCheckpointDiagnostic("INVALID_RUN_PHASE", "UpdateMapAndPersist"); return false; }
-            string stage = "Restore";
-            try
-            {
-                var run = RunSave.Restore(expected);
-                stage = "Action";
-                if (run.Stage1Build) { RecordCheckpointDiagnostic("STAGE_ONE_REJECTED", stage); return false; }
-                if (!update(run)) { RecordCheckpointDiagnostic("ACTION_REJECTED", stage); return false; }
-                stage = "Capture";
-                return ReplaceCheckpoint(expected, RunSave.Capture(run, RunSavePhase.Map));
-            }
-            catch (InvalidOperationException ex) { RecordCheckpointDiagnostic(stage == "Restore" ? "RESTORE_FAILED" : stage == "Action" ? "ACTION_FAILED" : "CAPTURE_FAILED", stage, ex); return false; }
-        }
         private bool ReplaceCheckpoint(SaveData expected, SaveData next)
         {
             lock (AtomicSaveFile.WriteLock)

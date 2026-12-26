@@ -257,28 +257,5 @@ namespace DarkLegion.Tests.PlayMode
             Assert.AreEqual(1, new SaveFileStore(_saveDirectory).LoadRun().SaveVersion);
             Assert.AreEqual(18, Buttons.Count(b => TextOf(b).StartsWith("F") && TextOf(b).Contains("-N")));
         }
-
-        [UnityTest]
-        public IEnumerator FiveFloor_ContinueFromFloorTwo_ShopNodeOpensShopInsteadOfPassingThrough()
-        {
-            var store = new SaveFileStore(_saveDirectory);
-            var run = ClassSelectionFlow.StartNewRun("PM-SHOP", 11, "NEC", MetaSaveDTO.New());
-            run.Floor = 2;
-            run.StageIndex = 5;
-            Assert.IsTrue(store.SaveRun(RunSave.Capture(run, RunSavePhase.Map)));
-
-            yield return OpenTitle();
-            yield return Press(b => b.name == "ContinueGame", "이어하기");
-            Assert.AreEqual("F2-N6", Map.Run.CurrentNodeId);
-            yield return Press(b => TextOf(b).StartsWith("F2-N6"), "상점 노드");
-            // 임시 자동 통과는 없다: 상점 화면이 열리고 노드는 떠나기 전까지 그대로다.
-            Assert.IsNotNull(GameObject.Find("ShopCanvas"));
-            Assert.AreEqual("F2-N6", Map.Run.CurrentNodeId);
-            Assert.IsNotNull(RunSave.Restore(store.LoadRun()).Shop);
-            yield return Press(b => b.name == "LeaveShop", "떠나기");
-            Assert.AreEqual("F2-N7", Map.Run.CurrentNodeId);
-            Assert.AreEqual("F2-N7", RunSave.Restore(store.LoadRun()).CurrentNodeId);
-            Assert.IsNull(RunSave.Restore(store.LoadRun()).Shop);
-        }
     }
 }

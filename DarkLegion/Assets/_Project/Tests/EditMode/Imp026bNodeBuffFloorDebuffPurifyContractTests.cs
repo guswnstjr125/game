@@ -233,8 +233,8 @@ namespace DarkLegion.Tests.EditMode
             battle.EndBattleCleanup();
             Assert.AreEqual(3, b1.RemainingNodes, "전투 종료만으로 노드 버프가 차감·제거되지 않는다");
 
-            // 미완료 조회(휴식 옵션 조회·정화 후보 조회)는 차감 없음
-            _ = RestFlow.Options(run, _data);
+            // 미완료 조회(공식 휴식 회복 미리보기·정화 후보 조회)는 차감 없음
+            _ = OfficialRestFlow.PreviewHeal(run);
             _ = RunPersistentEffects.PurifiableFloorDebuffs(run);
             Assert.AreEqual(3, b1.RemainingNodes);
 
@@ -512,9 +512,8 @@ namespace DarkLegion.Tests.EditMode
 
             // 대상 없음: 정화 비활성, 다른 휴식 기능(회복)은 선택 가능
             Assert.IsFalse(RunPersistentEffects.CanPurifyAtRest(run));
-            var optEmpty = RestFlow.Options(run, _data);
-            Assert.IsFalse(optEmpty.CanPurify);
-            Assert.IsTrue(optEmpty.CanHeal, "정화 대상이 없어도 회복 등 다른 휴식 기능 선택 가능 (U10-6 A)");
+            Assert.IsEmpty(OfficialRestFlow.PurifiableDebuffs(run));
+            Assert.IsTrue(OfficialRestFlow.PreviewHeal(run).CanHeal, "정화 대상이 없어도 회복 등 다른 휴식 기능 선택 가능 (U10-6 A)");
             Assert.AreEqual(rngBefore, rng.ConsumedCount);
 
             // 층 디버프 2개 보유 (1개는 정화 가능, 1개는 정화 불가) + 다른 층(오염 방지용) 검증
@@ -526,7 +525,7 @@ namespace DarkLegion.Tests.EditMode
             var candidates = RunPersistentEffects.PurifiableFloorDebuffs(run);
             Assert.AreEqual(2, candidates.Count);
             Assert.IsTrue(RunPersistentEffects.CanPurifyAtRest(run));
-            Assert.IsTrue(RestFlow.Options(run, _data).CanPurify);
+            Assert.AreEqual(2, OfficialRestFlow.PurifiableDebuffs(run).Count);
             Assert.AreEqual(rngBefore, rng.ConsumedCount, "정화 후보 조회는 난수를 소비하지 않는다");
 
             // 취소: 기회 미소비, 대상 유지, RNG 0

@@ -385,37 +385,8 @@ namespace DarkLegion.Sim
 
         IEnumerable<Draft> FusionDrafts(BattleContext ctx)
         {
-            var monsters = ctx.Player.Deck.Hand.Where(c => IsMonster(ctx, c)).OrderBy(c => c.InstanceId).ToList();
-            for (int i = 0; i < monsters.Count; i++)
-            {
-                for (int j = i + 1; j < monsters.Count; j++)
-                {
-                    var a = monsters[i];
-                    var b = monsters[j];
-                    if (FusionSystem.Validate(ctx, a, b) != FusionError.None) continue;
-                    int level = ctx.Cards.Get(a.CardId).Level;
-                    var capturedA = a;
-                    var capturedB = b;
-                    yield return new Draft
-                    {
-                        Key = "fuse:" + a.InstanceId + ":" + b.InstanceId,
-                        Kind = "fuse",
-                        Cost = FusionSystem.CostFor(level),
-                        Level = level,
-                        Apply = () =>
-                        {
-                            var outcome = ctx.Fuse(capturedA, capturedB);
-                            if (!outcome.Ok)
-                            {
-                                Reject("fuse");
-                                return false;
-                            }
-                            Tally.Fusions++;
-                            return true;
-                        }
-                    };
-                }
-            }
+            // 레거시 영구 융합(FusionSystem)은 LG-04에서 제거되었다. 공식 전투 융합은 융합 카드 초안으로 실행된다.
+            yield break;
         }
 
         IEnumerable<Draft> AttackAndMoveDrafts(BattleContext ctx)
@@ -930,7 +901,7 @@ namespace DarkLegion.Sim
             foreach (var ally in ctx.Allies) text.Append(ally.UnitId).Append(ally.CurrentHP).Append(ally.RemainingAttacks).Append(ally.IsDead);
             text.Append(";e");
             foreach (var enemy in ctx.Enemies) text.Append(enemy.UnitId).Append(enemy.CurrentHP).Append(enemy.IsDead);
-            text.Append(ctx.Graveyard.Count).Append(ctx.FusionHistory.Count);
+            text.Append(ctx.Graveyard.Count);
             return text.ToString();
         }
 

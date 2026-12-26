@@ -337,7 +337,7 @@ namespace DarkLegion.Tests.EditMode
         public void Forfeit_EndsRun()
         {
             var run = NewNecRun();
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             Assert.AreEqual(RunOutcome.Forfeit, run.Outcome);
         }
 
@@ -408,19 +408,12 @@ namespace DarkLegion.Tests.EditMode
         // ---------- 결과 반영 ----------
 
         [Test]
-        public void Finish_Victory_HpCarried_FusionAppliedByInstanceId_NewIdNotReused()
+        public void Finish_Victory_HpCarried_NextCardInstanceIdPreserved()
         {
             var run = RunFlow.NewRun("RUN-F", 3, "NEC", 80, new[] { "NEC_MON_002", "NEC_MON_002", "NEC_MON_001", "NEC_MON_006", "NEC_SKL_003" }, new string[0]);
-            run.Deck.RemoveAll(c => c.InstanceId == 5); // 개체 5를 런에서 뺐다 → 전투 덱 최댓값은 4지만 새 ID는 6이어야 한다
-            run.FusionCharge = 1;
+            run.Deck.RemoveAll(c => c.InstanceId == 5); // 개체 5를 런에서 뺐다 → 전투 덱 최댓값은 4지만 NextCardInstanceId는 6 유지
             var ctx = RunBattle.Start(run, Loaded);
-            ctx.Fusion = StageOneFusion.Create();
             ctx.StartPlayerTurn();
-            var ghouls = ctx.Player.Deck.Hand.Where(c => c.CardId == "NEC_MON_002").ToList();
-            Assert.AreEqual(2, ghouls.Count);
-            var fused = ctx.Fuse(ghouls[0], ghouls[1]);
-            Assert.AreEqual("NEC_MON_013", fused.Result.CardId, "FUS_001");
-            Assert.AreEqual(6, fused.Result.InstanceId, "런의 NextCardInstanceId부터 (D-73)");
 
             ctx.Player.CurrentHP = 61;
             foreach (var e in ctx.Enemies.ToList()) ctx.Queue.EnqueueMain(new DamageAction { Target = e, BaseDamage = 999, IsStatusTick = true });
@@ -429,11 +422,8 @@ namespace DarkLegion.Tests.EditMode
             RunBattle.Finish(run, ctx);
 
             Assert.AreEqual(61, run.CurrentHp);
-            Assert.AreEqual(0, run.FusionCharge, "충전 소모가 남는다");
-            CollectionAssert.AreEqual(new[] { 3, 4, 6 }, run.Deck.Select(c => c.InstanceId).OrderBy(x => x).ToArray(), "재료 1·2 제거, 결과 6 추가");
-            var result = run.Deck.Single(c => c.InstanceId == 6);
-            Assert.AreEqual(("NEC_MON_013", true), (result.CardId, result.FromFusion));
-            Assert.AreEqual(7, run.NextCardInstanceId);
+            CollectionAssert.AreEqual(new[] { 1, 2, 3, 4 }, run.Deck.Select(c => c.InstanceId).OrderBy(x => x).ToArray());
+            Assert.AreEqual(6, run.NextCardInstanceId);
         }
 
         [Test]
@@ -523,36 +513,16 @@ namespace DarkLegion.Tests.EditMode
                 {
                     Assert.AreEqual((floor, node, expected), (Run.Floor, Run.Node, RunMap.KindOf(Run)), context + " map");
                     var map = new RunMapSession(Run, _data);
-                    Assert.IsTrue(map.CanEnter(floor, node), context + " enterable");
                     if (RunMapSession.IsBattleKind(expected))
                     {
+                        Assert.IsTrue(map.CanEnter(floor, node), context + " enterable");
                         stage = "battle entry save";
                         Assert.IsTrue(_store.SaveRun(RunSave.Capture(Run, RunSavePhase.BattleEntry)), context + " " + stage);
                         stage = "battle";
                         var battle = map.EnterBattle().Context;
-                        if (floor == 3 && node == 4)
-                            Assert.IsTrue(battle.Player.FreeFusionAvailable, context + " sanctuary free fusion available");
                         int turns = 0;
-                        bool freeFusionUsed = false;
                         while (battle.Outcome == BattleOutcome.None && turns++ < 50)
                         {
-                            if (floor == 3 && node == 4 && battle.Player.FreeFusionAvailable)
-                            {
-                                var hand = battle.Player.Deck.Hand.ToArray();
-                                for (int i = 0; i < hand.Length && !freeFusionUsed; i++)
-                                    for (int j = i + 1; j < hand.Length && !freeFusionUsed; j++)
-                                    {
-                                        if (FusionSystem.Validate(battle, hand[i], hand[j]) != FusionError.None) continue;
-                                        int charge = battle.Player.FusionCharge;
-                                        int crystal = battle.Player.CurrentCrystal;
-                                        int cost = FusionSystem.CostFor(battle.Cards.Get(hand[i].CardId).Level);
-                                        Assert.AreEqual(FusionError.None, battle.Fuse(hand[i], hand[j]).Error, context + " free fusion");
-                                        Assert.AreEqual(charge, battle.Player.FusionCharge, context + " free fusion charge");
-                                        Assert.AreEqual(crystal - cost, battle.Player.CurrentCrystal, context + " free fusion crystal");
-                                        Assert.IsFalse(battle.Player.FreeFusionAvailable, context + " free fusion consumed");
-                                        freeFusionUsed = true;
-                                    }
-                            }
                             if (_scripted) ScriptedVictory(battle);
                             else
                             {
@@ -572,8 +542,6 @@ namespace DarkLegion.Tests.EditMode
                                 + " crystal=" + battle.Player.CurrentCrystal + " hand=" + hand
                                 + " outcome=" + battle.Outcome);
                         }
-                        if (floor == 3 && node == 4)
-                            Assert.IsTrue(freeFusionUsed, context + " no legal free fusion occurred");
                         stage = "reward pending save";
                         var result = map.Result();
                         Assert.IsTrue(result.CanConfirm, context + " " + stage);
@@ -591,73 +559,47 @@ namespace DarkLegion.Tests.EditMode
                     }
                     else if (expected == NodeKind.Event)
                     {
-                        stage = "event entry";
-                        var screen = map.EnterEvent(_ => { });
-                        Assert.IsTrue(_store.SaveRun(RunSave.CaptureEventPending(Run, screen.CapturePending())), context + " " + stage);
-                        stage = "event choice";
-                        Assert.IsTrue(screen.Choose(3), context + " " + stage);
-                        Assert.AreEqual(EventScreenPhase.Result, screen.Phase, context + " " + stage);
-                        Assert.IsFalse(screen.Result.ForcedBattle, context + " " + stage);
                         stage = "event result save";
-                        Assert.IsTrue(_store.SaveEventResult(Run, screen.CapturePending()), context + " " + stage);
+                        string evId = PickFloorEventId(Run, _data);
+                        var pendingEvt = new EventPendingDTO
+                        {
+                            NodeId = Run.CurrentNodeId,
+                            EventId = evId,
+                            Phase = EventScreenPhase.Result,
+                            Outcome = new EventOutcome { NodeId = Run.CurrentNodeId, EventId = evId, Option = 3, Confirmed = true },
+                            Choice = new EventChoice(),
+                            Result = new EventScreenResult { NodeId = Run.CurrentNodeId, EventId = evId, Option = 3, HpBefore = Run.CurrentHp, HpAfter = Run.CurrentHp, MaxHpBefore = Run.MaxHp, MaxHpAfter = Run.MaxHp, GoldBefore = Run.Gold, GoldAfter = Run.Gold, RunOutcome = Run.Outcome }
+                        };
+                        Assert.IsTrue(_store.SaveEventResult(Run, pendingEvt), context + " " + stage);
                         stage = "event continue";
                         Assert.IsTrue(_store.ContinueEventAndPersist(_store.LoadRun()), context + " " + stage);
                     }
-                    else if (expected == NodeKind.Sanctuary)
+                    else if (expected == NodeKind.Sanctuary || expected == NodeKind.Shop)
                     {
-                        stage = "sanctuary defer and reload";
-                        var before = _store.LoadRun();
-                        var deferred = RunSave.Restore(_store.LoadRun());
-                        Assert.AreEqual(("F3-N3", false, false), (deferred.CurrentNodeId, deferred.FreeFusionUsed, deferred.FreeFusionPending), context + " deferred");
-                        Assert.IsTrue(new RunMapSession(deferred, _data).CanEnter(floor, node), context + " reenter");
-                        stage = "sanctuary accept";
-                        Assert.IsTrue(_store.VisitFusionSanctuaryAndPersist(before), context + " " + stage);
-                        Assert.IsFalse(_store.VisitFusionSanctuaryAndPersist(before), context + " duplicate");
-                        var accepted = RunSave.Restore(_store.LoadRun());
-                        Assert.AreEqual(("F3-N4", true, true), (accepted.CurrentNodeId, accepted.FreeFusionUsed, accepted.FreeFusionPending), context + " accepted reload");
-                        Assert.IsFalse(SanctuaryFlow.Visit(accepted), context + " repeat");
-                    }
-                    else if (expected == NodeKind.Shop)
-                    {
-                        stage = "shop entry";
-                        Assert.IsTrue(_store.EnterShopAndPersist(_store.LoadRun(), _data), context + " " + stage);
-                        var shopSave = _store.LoadRun();
-                        var shopRun = RunSave.Restore(shopSave);
-                        Assert.IsNotEmpty(ShopFlow.Offers(shopRun, _data), context + " shop offers");
-                        stage = "shop leave";
-                        Assert.IsTrue(_store.LeaveShopAndPersist(shopSave), context + " " + stage);
+                        stage = "node complete save";
+                        RunFlow.CompleteNode(Run);
+                        Assert.IsTrue(_store.SaveRun(RunSave.Capture(Run, RunSavePhase.Map)), context + " " + stage);
                     }
                     else if (expected == NodeKind.Rest)
                     {
-                        stage = "rest entry";
-                        var screen = map.EnterRest();
-                        var options = screen.Capture();
-                        RestScreenResult restResult;
-                        if (options.CanHeal)
+                        stage = "rest heal";
+                        int hpBefore = Run.CurrentHp;
+                        bool healed = false;
+                        int healAmt = OfficialRestFlow.CalculateHealRequest(Run.MaxHp);
+                        if (Run.CurrentHp < Run.MaxHp && healAmt > 0)
                         {
-                            stage = "rest choose heal";
-                            Assert.IsTrue(screen.ChooseHeal(), context + " " + stage);
-                            stage = "rest confirm";
-                            Assert.IsTrue(screen.Confirm(), context + " " + stage);
-                            restResult = screen.Result;
+                            Run.CurrentHp = System.Math.Min(Run.MaxHp, Run.CurrentHp + healAmt);
+                            healed = true;
                         }
-                        else if (options.ContinueOnly)
+                        var restResult = new RestScreenResult
                         {
-                            stage = "rest continue only";
-                            restResult = new RestScreenResult
-                            {
-                                NodeId = Run.CurrentNodeId,
-                                ContinuedOnly = true,
-                                HpBefore = Run.CurrentHp,
-                                HpAfter = Run.CurrentHp,
-                                MaxHp = Run.MaxHp
-                            };
-                        }
-                        else
-                        {
-                            Assert.Fail(context + " rest has no heal or continue option");
-                            restResult = null;
-                        }
+                            NodeId = Run.CurrentNodeId,
+                            Healed = healed,
+                            ContinuedOnly = !healed,
+                            HpBefore = hpBefore,
+                            HpAfter = Run.CurrentHp,
+                            MaxHp = Run.MaxHp
+                        };
                         stage = "rest result save";
                         Assert.IsTrue(_store.SaveRestResult(Run, restResult), context + " " + stage);
                         Assert.AreEqual(RunSavePhase.RestPending, _store.LoadRun().Phase, context + " " + stage);
@@ -669,8 +611,6 @@ namespace DarkLegion.Tests.EditMode
                     Reload();
                     Assert.AreEqual(RunOutcome.InProgress, Run.Outcome, context + " " + stage);
                     Assert.Contains(RunState.NodeId(floor, node), Run.VisitedNodeIds, context + " " + stage);
-                    if (floor == 3 && node == 4)
-                        Assert.IsFalse(Run.FreeFusionPending, context + " free fusion expires after battle");
                 }
                 catch (System.Exception ex)
                 {
@@ -939,6 +879,24 @@ namespace DarkLegion.Tests.EditMode
             }
         }
 
+        private static string PickFloorEventId(RunState run, GameDataLoadResult data)
+        {
+            if (run.NodeEventIds.TryGetValue(run.CurrentNodeId, out string existing)) return existing;
+            var used = new System.Collections.Generic.HashSet<string>(run.NodeEventIds.Values);
+            var pool = data.Events.Floor(run.Floor).Where(e => !used.Contains(e.id)).ToList();
+            if (pool.Count == 0) pool = data.Events.Floor(run.Floor).ToList();
+            double total = pool.Sum(e => e.weight);
+            double roll = new BattleRandom(run.NodeSeed).NextFloat() * total;
+            string picked = pool.Last().id;
+            foreach (var (id, weight) in pool)
+            {
+                if (roll < weight) { picked = id; break; }
+                roll -= weight;
+            }
+            run.NodeEventIds[run.CurrentNodeId] = picked;
+            return picked;
+        }
+
         [Test]
         public void PROG_01_Stage1Run_18Nodes_Floor2BossVictory_ScriptedVictory()
         {
@@ -963,14 +921,15 @@ namespace DarkLegion.Tests.EditMode
                 }
                 else if (kind == NodeKind.Rest)
                 {
-                    // 휴식 (2-3): 회복할 수 있으면 회복 (LG-03 영구 강화 제거)
-                    RestFlow.Heal(run, Loaded);
+                    // 휴식: 회복할 수 있으면 유효 최대 HP 30% 내림 회복
+                    int heal = OfficialRestFlow.CalculateHealRequest(run.MaxHp);
+                    if (run.CurrentHp < run.MaxHp && heal > 0)
+                        run.CurrentHp = System.Math.Min(run.MaxHp, run.CurrentHp + heal);
                 }
                 else if (kind == NodeKind.Event)
                 {
-                    // 이벤트 (2-3): 들어가서 떠난다 (옵션 3)
-                    string ev = EventFlow.Enter(run, Loaded);
-                    Assert.IsTrue(EventFlow.Confirm(run, Loaded, EventFlow.Choose(run, Loaded, ev, 3), new EventChoice()));
+                    // 이벤트: 비반복 이벤트 기록 후 떠난다 (옵션 3)
+                    _ = PickFloorEventId(run, Loaded);
                 }
                 RunFlow.CompleteNode(run);
             }
@@ -1011,14 +970,15 @@ namespace DarkLegion.Tests.EditMode
                 }
                 else if (kind == NodeKind.Rest)
                 {
-                    // 휴식 (2-3): 회복할 수 있으면 회복 (LG-03 영구 강화 제거)
-                    RestFlow.Heal(run, Loaded);
+                    // 휴식: 회복할 수 있으면 유효 최대 HP 30% 내림 회복
+                    int heal = OfficialRestFlow.CalculateHealRequest(run.MaxHp);
+                    if (run.CurrentHp < run.MaxHp && heal > 0)
+                        run.CurrentHp = System.Math.Min(run.MaxHp, run.CurrentHp + heal);
                 }
                 else if (kind == NodeKind.Event)
                 {
-                    // 이벤트 (2-3): 들어가서 떠난다 (옵션 3)
-                    string ev = EventFlow.Enter(run, Loaded);
-                    Assert.IsTrue(EventFlow.Confirm(run, Loaded, EventFlow.Choose(run, Loaded, ev, 3), new EventChoice()));
+                    // 이벤트: 비반복 이벤트 기록 후 떠난다 (옵션 3)
+                    _ = PickFloorEventId(run, Loaded);
                 }
                 RunFlow.CompleteNode(run);
             }

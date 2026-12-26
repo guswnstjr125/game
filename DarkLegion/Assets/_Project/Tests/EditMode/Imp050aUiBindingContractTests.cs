@@ -36,32 +36,33 @@ namespace DarkLegion.Tests.EditMode
         public void RC_UI01_T01_InitialBind_AppliesAuthoritativeCoreSnapshot_WithoutMutatingCoreState()
         {
             var official = LoadOfficial();
-            var data = LoadDesignData();
             var run = official.TryStartOfficialRun("IMP050A-UI01-T01", 4401, "NEC", DefaultProfile()).Run;
             run.Floor = 1;
             run.StageIndex = 7; // F1-N8 Rest
             run.CurrentHp = 50;
             int goldBefore = run.Gold;
             int deckBefore = run.Deck.Count;
-            var restSession = new RestScreenSession(run, data);
+            Assert.IsTrue(OfficialRestFlow.TryEnterOrGetSession(run, run.RunId, "F1-N8", out var restSession, out _));
 
-            var channel = new UiReadModelChannel<RestScreenSnapshot>("REST-SES-1", restSession.Capture);
-            var scope = new UiBindingScope<RestScreenSnapshot>();
+            var channel = new UiReadModelChannel<OfficialRestHealPreview>(
+                restSession.SessionId,
+                () => OfficialRestFlow.PreviewHeal(run));
+            var scope = new UiBindingScope<OfficialRestHealPreview>();
             int applyCount = 0;
-            RestScreenSnapshot applied = null;
+            OfficialRestHealPreview applied = null;
 
             scope.Bind(channel, snap => { applyCount++; applied = snap; });
 
             Assert.IsTrue(scope.IsBound);
-            Assert.AreEqual("REST-SES-1", scope.BoundSessionId);
+            Assert.AreEqual(restSession.SessionId, scope.BoundSessionId);
             Assert.AreEqual(1, applyCount, "최초 바인딩 시 정착 스냅숏 1회 즉시 적용");
             Assert.IsNotNull(applied);
-            Assert.AreEqual("F1-N8", applied.NodeId);
-            Assert.AreEqual(50, applied.Hp);
-            Assert.AreEqual(80, applied.MaxHp);
+            Assert.AreEqual("F1-N8", run.CurrentNodeId);
+            Assert.AreEqual(50, run.CurrentHp);
+            Assert.AreEqual(80, run.MaxHp);
             Assert.IsTrue(applied.CanHeal);
-            Assert.AreEqual(24, applied.HealAmount);
-            Assert.AreEqual(74, applied.HealPreviewHp);
+            Assert.AreEqual(24, applied.Requested);
+            Assert.AreEqual(74, run.CurrentHp + applied.Actual);
             // 바인딩만으로 Core 상태 무변경
             Assert.AreEqual(50, run.CurrentHp);
             Assert.AreEqual(goldBefore, run.Gold);
@@ -72,35 +73,39 @@ namespace DarkLegion.Tests.EditMode
         public void RC_UI01_T02_ApprovedCommandUpdatesCore_ThenPublishSettledSynchronizesUi()
         {
             var official = LoadOfficial();
-            var data = LoadDesignData();
             var run = official.TryStartOfficialRun("IMP050A-UI01-T02", 4401, "NEC", DefaultProfile()).Run;
             run.Floor = 1;
             run.StageIndex = 7;
             run.CurrentHp = 50;
-            var restSession = new RestScreenSession(run, data);
-            var channel = new UiReadModelChannel<RestScreenSnapshot>("REST-SES-2", restSession.Capture);
-            var scope = new UiBindingScope<RestScreenSnapshot>();
+            Assert.IsTrue(OfficialRestFlow.TryEnterOrGetSession(run, run.RunId, "F1-N8", out var restSession, out _));
+            var channel = new UiReadModelChannel<(int Hp, bool Consumed, bool Completed)>(
+                restSession.SessionId,
+                () => (run.CurrentHp, restSession.Consumed, run.IsNodeCompleted("F1-N8")));
+            var scope = new UiBindingScope<(int Hp, bool Consumed, bool Completed)>();
 
             int displayedHp = -1;
-            RestScreenPhase displayedPhase = RestScreenPhase.Choosing;
-            scope.Bind(channel, snap => { displayedHp = snap.Hp; displayedPhase = snap.Phase; });
+            bool displayedConsumed = false;
+            bool displayedCompleted = false;
+            scope.Bind(channel, snap => { displayedHp = snap.Hp; displayedConsumed = snap.Consumed; displayedCompleted = snap.Completed; });
 
             Assert.AreEqual(50, displayedHp);
-            Assert.AreEqual(RestScreenPhase.Choosing, displayedPhase);
+            Assert.IsFalse(displayedConsumed);
+            Assert.IsFalse(displayedCompleted);
 
-            // 승인된 명령 경계: ChooseHeal -> PublishSettled (HP 불변, Phase만 전환)
-            Assert.IsTrue(restSession.ChooseHeal());
-            channel.PublishSettled();
-            Assert.AreEqual(50, displayedHp);
-            Assert.AreEqual(RestScreenPhase.PreviewHeal, displayedPhase);
-            Assert.AreEqual(1L, scope.LastAppliedRevision);
-
-            // 승인된 명령 경계: Confirm -> PublishSettled (HP 50 -> 74, Phase Result)
-            Assert.IsTrue(restSession.Confirm());
+            // 승인된 명령 경계: OfficialRestFlow.TryHeal -> PublishSettled (HP 50 -> 74, Consumed true)
+            Assert.IsTrue(OfficialRestFlow.TryHeal(run, run.RunId, "F1-N8", restSession.SessionId, out _, out _));
             channel.PublishSettled();
             Assert.AreEqual(74, run.CurrentHp);
             Assert.AreEqual(74, displayedHp);
-            Assert.AreEqual(RestScreenPhase.Result, displayedPhase);
+            Assert.IsTrue(displayedConsumed);
+            Assert.IsFalse(displayedCompleted);
+            Assert.AreEqual(1L, scope.LastAppliedRevision);
+
+            // 승인된 명령 경계: RunProgression.TryCompleteNode -> PublishSettled (Completed true)
+            Assert.IsTrue(RunProgression.TryCompleteNode(run, run.RunId, "F1-N8", out _));
+            channel.PublishSettled();
+            Assert.AreEqual(74, displayedHp);
+            Assert.IsTrue(displayedCompleted);
             Assert.AreEqual(2L, scope.LastAppliedRevision);
             Assert.AreEqual(2, scope.ReceivedNotificationCount);
         }

@@ -649,19 +649,15 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void NEU_MON_002_Mimic_FusionUsesOtherMaterialClass()
+        public void NEU_MON_002_Mimic_IsRegisteredAsClassMimicInCatalog()
         {
-            // NEC 풀과 NEC+NEU 풀에 결과를 하나씩만 두면 어느 풀을 썼는지 바로 보인다
             var f = new FusionCatalog();
             f.AddPool("NEC", 1, "NEC_POOL_RESULT", 1);
             f.AddPool("NEC+NEU", 1, "MIXED_POOL_RESULT", 1);
             f.AddPool("NEU", 1, "NEU_POOL_RESULT", 1);
             f.AddClassMimic("NEU_MON_002");
-            var r = new BattleRandom(1);
-            Assert.AreEqual("NEC_POOL_RESULT", FusionSystem.Resolve(f, "NEU_MON_002", "NEC_MON_003", 1, r, out _), "슬라임 = NEC로 취급 → NEC + NEC");
-            Assert.AreEqual("NEC_POOL_RESULT", FusionSystem.Resolve(f, "NEC_MON_003", "NEU_MON_002", 1, r, out _), "순서 무관");
-            Assert.AreEqual("MIXED_POOL_RESULT", FusionSystem.Resolve(f, "NEU_MON_003", "NEC_MON_003", 1, r, out _), "다른 NEU 카드는 그대로");
-            Assert.AreEqual("NEU_POOL_RESULT", FusionSystem.Resolve(f, "NEU_MON_002", "NEU_MON_002", 1, r, out _), "둘 다 슬라임이면 NEU");
+            Assert.IsTrue(f.IsClassMimic("NEU_MON_002"));
+            Assert.IsFalse(f.IsClassMimic("NEU_MON_003"));
             Assert.IsTrue(StageOneFusion.Create().IsClassMimic("NEU_MON_002"), "픽스처도 Monster_Effects FusionAsClass를 옮긴다");
         }
 

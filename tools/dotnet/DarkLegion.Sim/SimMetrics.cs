@@ -279,7 +279,7 @@ namespace DarkLegion.Sim
                 Failed = failed,
                 SummonCardPlays = summons,
                 Sacrifices = battle.MetaSacrifices,
-                Fusions = battle.FusionHistory.Count,
+                Fusions = 0,
                 AllyDeaths = AllyDeaths,
                 AllySacrificeDeaths = AllySacrificeDeaths,
                 EnemyDeaths = EnemyDeaths,

@@ -330,7 +330,7 @@ namespace DarkLegion.Tests.EditMode
             var run = ClassSelectionFlow.TryStartNewRun("RUN-048-IDEMP", 48009L, "NEC", RunStartProfile.FromProfile(profile)).Run;
             CompleteNodes(run, 5);
             SeedRunStats(run, 25000L, 6, 0);
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             Assert.AreEqual(RunEndStatus.Confirmed, RunEndFlow.TryConfirmEnd(run, run.RunId, out var endConf));
             Assert.AreEqual(RunSettlementStatus.Pending, RunSettlementFlow.TryBegin(ledger, run, run.RunId, out var target));
             Assert.AreEqual(RunSettlementStatus.Settled, RunSettlementFlow.TryComplete(ledger, profile, target.Key, out var firstReceipt));
@@ -344,7 +344,7 @@ namespace DarkLegion.Tests.EditMode
             var conflictingRun = ClassSelectionFlow.TryStartNewRun("RUN-048-IDEMP", 48009L, "NEC", RunStartProfile.FromProfile(PlayerProfile.New())).Run;
             CompleteNodes(conflictingRun, 5);
             SeedRunStats(conflictingRun, 99999L, 12, 1); // 다른 실적
-            RunFlow.Forfeit(conflictingRun);
+            RunLifecycle.Forfeit(conflictingRun);
             Assert.AreEqual(RunEndStatus.Confirmed, RunEndFlow.TryConfirmEnd(conflictingRun, conflictingRun.RunId, out _));
             var freshLedger = new RunSettlementLedger();
             Assert.AreEqual(RunSettlementStatus.Pending, RunSettlementFlow.TryBegin(freshLedger, conflictingRun, conflictingRun.RunId, out var conflictTarget));
@@ -694,7 +694,7 @@ namespace DarkLegion.Tests.EditMode
             var fakeRun = ClassSelectionFlow.TryStartNewRun("RUN-FIX04", 48400L, "NEC", RunStartProfile.FromProfile(PlayerProfile.New())).Run;
             CompleteNodes(fakeRun, 4);
             SeedRunStats(fakeRun, 99999L, 12, 1); // 상충 실적
-            RunFlow.Forfeit(fakeRun);
+            RunLifecycle.Forfeit(fakeRun);
             Assert.AreEqual(RunEndStatus.Confirmed, RunEndFlow.TryConfirmEnd(fakeRun, fakeRun.RunId, out _));
             var conflictingPendingLedger = new RunSettlementLedger();
             Assert.AreEqual(RunSettlementStatus.Pending, RunSettlementFlow.TryBegin(conflictingPendingLedger, fakeRun, fakeRun.RunId, out _));

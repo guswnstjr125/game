@@ -166,24 +166,6 @@ namespace DarkLegion.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator PauseForfeit_CancelKeepsRunAndConfirmSettlesThenReturnsToTitle()
-        {
-            var store = new SaveFileStore(_saveDirectory);
-            var id = Map.Run.RunId;
-            yield return Press(b => b.name == "PauseGame", "일시정지");
-            yield return Press(b => b.name == "OpenForfeit", "런 포기");
-            yield return Press(b => b.name == "CancelForfeit", "취소");
-            Assert.AreEqual(RunSavePhase.Map, store.LoadRun().Phase);
-
-            yield return Press(b => b.name == "OpenForfeit", "런 포기");
-            yield return Press(b => b.name == "ConfirmForfeit", "런 포기 확인");
-            Assert.AreEqual(RunOutcome.Forfeit, Map.Run.Outcome);
-            Assert.AreEqual(id, store.LoadMeta().LastSettledRunId);
-            yield return Press(b => TextOf(b) == "타이틀로", "결과에서 타이틀로");
-            Assert.IsFalse(store.HasRunSlot);
-        }
-
-        [UnityTest]
         public IEnumerator PauseFromMap_CanResumeOrReturnToTitleAndContinue()
         {
             var id = Map.Run.RunId;
@@ -353,25 +335,6 @@ namespace DarkLegion.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator Continue_RestoresConfirmedRestWithoutHealingTwice()
-        {
-            yield return ShowNode(1, 8);
-            Map.Run.CurrentHp = 50;
-            yield return Press(b => TextOf(b).StartsWith("F1-N8"), "휴식 노드");
-            yield return Press(b => Named(b, "Heal"), "회복");
-            yield return Press(b => Named(b, "Confirm"), "회복 확정");
-            UnityEngine.Object.Destroy(_root);
-            yield return null;
-            yield return null;
-            yield return OpenTitle();
-
-            yield return Press(b => b.name == "ContinueGame", "이어하기");
-            Assert.AreEqual((8, 74), (Map.Run.Node, Map.Run.CurrentHp));
-            yield return Press(b => Named(b, "Continue"), "휴식 결과 계속");
-            Assert.AreEqual((9, 74), (Map.Run.Node, Map.Run.CurrentHp));
-        }
-
-        [UnityTest]
         public IEnumerator RepeatedNodeAndRewardCallbacks_AdvanceExactlyOneNode()
         {
             var store = new SaveFileStore(_saveDirectory);
@@ -431,66 +394,6 @@ namespace DarkLegion.Tests.PlayMode
             Assert.AreEqual(expectedCard, Map.Run.Deck.Last().CardId);
             Assert.AreEqual(RunSavePhase.Map, store.LoadRun().Phase);
             Assert.AreEqual(1, store.LoadRun().Map.VisitedNodeIds.Count);
-        }
-
-        [UnityTest]
-        public IEnumerator RunMapView_CompletesAllEighteenNodesAcrossBothFloors()
-        {
-            var store = new SaveFileStore(_saveDirectory);
-            var nodeKinds = new[]
-            {
-                "Battle", "Battle", "Event", "Battle", "Elite", "Event", "Battle", "Rest", "Boss",
-                "Battle", "Battle", "Event", "Battle", "Elite", "Event", "Battle", "Rest", "Boss"
-            };
-
-            for (int i = 0; i < nodeKinds.Length; i++)
-            {
-                int floor = i / 9 + 1;
-                int node = i % 9 + 1;
-                string nodeId = "F" + floor + "-N" + node;
-                bool forcedBattle = nodeId == "F1-N3";
-                if (forcedBattle) UseSecondEventBranch("EVT_SOUL_PRISON");
-                yield return Press(b => TextOf(b).StartsWith(nodeId), nodeId + " 진입");
-
-                if (nodeKinds[i] == "Battle" || nodeKinds[i] == "Elite" || nodeKinds[i] == "Boss")
-                {
-                    yield return EndBattle(BattleOutcome.Victory);
-                    yield return Press(b => TextOf(b) == "결과 보기", nodeId + " 전투 결과");
-                    if (nodeKinds[i] == "Elite") yield return Press(b => TextOf(b).StartsWith("유물 "), nodeId + " 유물 선택");
-                    yield return Press(b => TextOf(b) == "카드 건너뛰고 확정", nodeId + " 보상 확정");
-                }
-                else if (nodeKinds[i] == "Event")
-                {
-                    if (forcedBattle)
-                        yield return Press(b => b.name == "Option1", nodeId + " 영혼 감옥 강제 전투 선택");
-                    else yield return Press(b => b.name == "Option3", nodeId + " 이벤트 안전 선택");
-                    yield return Press(b => b.name == "Continue", nodeId + " 이벤트 계속");
-                    if (forcedBattle)
-                    {
-                        Assert.AreEqual(RunSavePhase.BattleEntry, store.LoadRun().Phase, "강제 전투 진입 체크포인트");
-                        Assert.IsTrue(store.LoadRun().BattleEntryEvent.Result.ForcedBattle);
-                        yield return EndBattle(BattleOutcome.Victory);
-                        yield return Press(b => TextOf(b) == "결과 보기", nodeId + " 강제 전투 결과");
-                        yield return Press(b => TextOf(b) == "카드 건너뛰고 확정", nodeId + " 강제 전투 보상 확정");
-                    }
-                }
-                else
-                {
-                    yield return Press(b => b.name == "Continue", nodeId + " 휴식 계속");
-                }
-
-                Assert.AreEqual(i + 1, store.LoadRun().Map.VisitedNodeIds.Count, nodeId + " 방문 기록");
-                if (i < nodeKinds.Length - 1)
-                {
-                    Assert.AreEqual(RunSavePhase.Map, store.LoadRun().Phase, nodeId + " 다음 맵 저장");
-                    Assert.AreEqual(floor == 1 && node == 9 ? (2, 1) : node == 9 ? (2, 1) : (floor, node + 1),
-                        (store.LoadRun().Floor, store.LoadRun().StageIndex + 1), nodeId + " 다음 위치");
-                }
-            }
-
-            Assert.AreEqual(RunOutcome.Victory, Map.Run.Outcome);
-            Assert.AreEqual(18, store.LoadRun().Map.VisitedNodeIds.Count);
-            Assert.AreEqual(2, store.LoadRun().Settlement.ClearedFloors.Count, "두 층 정산 기록");
         }
 
         [UnityTest]
@@ -602,125 +505,6 @@ namespace DarkLegion.Tests.PlayMode
             CollectionAssert.AreEqual(new[] { "REL_BLOOD_CHALICE", "REL_COM_002" }, Map.Run.Relics);
             Assert.AreEqual(10, Map.Capture().DeckCount);
             Assert.AreEqual(RunOutcome.InProgress, Map.Capture().Outcome);
-        }
-
-        IEnumerator ShowNode(int floor, int node)
-        {
-            Map.Run.Floor = floor;
-            Map.Run.StageIndex = node - 1;
-            _view.GetType().GetMethod("RefreshMap", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(_view, null);
-            yield return null;
-        }
-
-        void UseSecondEventBranch(string eventId)
-        {
-            Map.Run.NodeEventIds[Map.Run.CurrentNodeId] = eventId;
-            for (long seed = 1; seed <= 40; seed++)
-            {
-                Map.Run.RngSeed = seed;
-                var rng = new BattleRandom(Map.Run.NodeSeed);
-                rng.NextFloat();
-                if (!rng.Chance(0.5)) return;
-            }
-            Assert.Fail("50% 두 번째 분기의 테스트 시드를 찾지 못했습니다");
-        }
-
-        static bool Named(Button button, string name) => button.gameObject.name == name;
-
-        [UnityTest]
-        public IEnumerator Event_ContinueReturnsToMapAndChargesOnce()
-        {
-            yield return ShowNode(1, 3);
-            yield return Press(b => TextOf(b).StartsWith("F1-N3"), "이벤트 노드");
-            Assert.NotNull(GameObject.Find("EventScreen"));
-            yield return Press(b => Named(b, "Option3"), "이벤트 세 번째 선택");
-            Assert.AreEqual(3, Map.Run.Node);
-
-            var next = Buttons.Single(b => Named(b, "Continue"));
-            next.onClick.Invoke();
-            next.onClick.Invoke();
-            yield return null;
-            Assert.IsNull(GameObject.Find("EventScreen"));
-            Assert.AreEqual((4, 1), (Map.Run.Node, Map.Run.FusionCharge));
-            yield return Press(b => TextOf(b).StartsWith("F1-N4"), "다음 전투 노드");
-            Assert.NotNull(GameObject.Find("BattleScreen"));
-        }
-
-        [UnityTest]
-        public IEnumerator ForcedEventVictory_ConfirmsNormalRewardAndReturnsToMap()
-        {
-            yield return ShowNode(1, 3);
-            UseSecondEventBranch("EVT_SOUL_PRISON");
-            yield return Press(b => TextOf(b).StartsWith("F1-N3"), "영혼 감옥 노드");
-            yield return Press(b => Named(b, "Option1"), "우리를 부순다");
-            yield return Press(b => Named(b, "Continue"), "강제 전투 시작");
-            Assert.IsNull(GameObject.Find("EventScreen"));
-            yield return EndBattle(BattleOutcome.Victory);
-            yield return Press(b => TextOf(b) == "결과 보기", "강제 전투 결과");
-            Assert.AreEqual((3, 0, 0), (Map.Run.Node, Map.Run.Gold, Map.Run.FusionCharge));
-            var result = Result;
-            Assert.That(result.RewardGold, Is.InRange(5, 10));
-            Assert.IsFalse(result.NeedsRelicChoice);
-            Assert.AreEqual(3, result.CardChoices.Length);
-            yield return Press(b => TextOf(b) == "카드 건너뛰고 확정", "강제 전투 보상 확정");
-            Assert.AreEqual((4, result.RewardGold, 1), (Map.Run.Node, Map.Run.Gold, Map.Run.FusionCharge));
-            Assert.IsFalse(Map.ConfirmReward(null, null));
-        }
-
-        [UnityTest]
-        public IEnumerator ForcedEventDefeat_EndsRunWithoutRewardOrNodeCompletion()
-        {
-            yield return ShowNode(1, 3);
-            UseSecondEventBranch("EVT_SOUL_PRISON");
-            yield return Press(b => TextOf(b).StartsWith("F1-N3"), "영혼 감옥 노드");
-            yield return Press(b => Named(b, "Option1"), "우리를 부순다");
-            yield return Press(b => Named(b, "Continue"), "강제 전투 시작");
-            yield return EndBattle(BattleOutcome.Defeat);
-            yield return Press(b => TextOf(b) == "결과 보기", "강제 전투 결과");
-            StringAssert.Contains("패배 — 런 종료", AllText());
-            Assert.AreEqual((RunOutcome.Defeat, 3, 0, 0), (Map.Run.Outcome, Map.Run.Node, Map.Run.Gold, Map.Run.FusionCharge));
-            Assert.IsFalse(Map.ConfirmReward(null, null));
-        }
-
-        [UnityTest]
-        public IEnumerator FatalEvent_OpensRunDefeatWithoutCompletingNode()
-        {
-            yield return ShowNode(2, 6);
-            Map.Run.CurrentHp = 12;
-            UseSecondEventBranch("EVT_DARK_WAGER");
-            yield return Press(b => TextOf(b).StartsWith("F2-N6"), "어둠의 내기 노드");
-            yield return Press(b => Named(b, "Option1"), "첫 내기");
-            Assert.IsNull(GameObject.Find("EventScreen"));
-            Assert.IsNull(GameObject.Find("BattleScreen"));
-            StringAssert.Contains("패배 — 런 종료", AllText());
-            Assert.AreEqual((RunOutcome.Defeat, 6, 0), (Map.Run.Outcome, Map.Run.Node, Map.Run.FusionCharge));
-            Assert.IsTrue(Buttons.Any(b => TextOf(b) == "타이틀로"));
-        }
-
-        [UnityTest]
-        public IEnumerator RestHeal_ReturnsToMapAfterOneApplication()
-        {
-            yield return ShowNode(1, 8);
-            Map.Run.CurrentHp = 50;
-            yield return Press(b => TextOf(b).StartsWith("F1-N8"), "휴식 노드");
-            Assert.NotNull(GameObject.Find("RestScreen"));
-            yield return Press(b => Named(b, "Heal"), "회복");
-            yield return Press(b => Named(b, "Confirm"), "회복 확정");
-            Assert.AreEqual((8, 74), (Map.Run.Node, Map.Run.CurrentHp));
-            yield return Press(b => Named(b, "Continue"), "휴식 결과 계속");
-            Assert.IsNull(GameObject.Find("RestScreen"));
-            Assert.AreEqual((9, 74), (Map.Run.Node, Map.Run.CurrentHp));
-        }
-
-        [UnityTest]
-        public IEnumerator RestWithoutAvailableChoices_CanContinueToBoss()
-        {
-            yield return ShowNode(1, 8);
-            yield return Press(b => TextOf(b).StartsWith("F1-N8"), "휴식 노드");
-            yield return Press(b => Named(b, "Continue"), "휴식 건너뛰기");
-            Assert.IsNull(GameObject.Find("RestScreen"));
-            Assert.AreEqual((9, 80), (Map.Run.Node, Map.Run.CurrentHp));
-            Assert.IsTrue(Map.CanEnter(1, 9));
         }
 
         [UnityTest]

@@ -150,9 +150,6 @@ namespace DarkLegion.Tests.EditMode
 
             Assert.AreEqual(NodeKind.Rest, RunMap.KindOf(restRun));
             Assert.IsTrue(OfficialRestFlow.IsOfficialRestNode(restRun, "F1-N4"));
-            // RestScreenSession 생성자가 공식 중간 휴식 노드(F1-N4)를 거부하지 않아야 한다
-            var uiSession = new RestScreenSession(restRun, data);
-            Assert.IsNotNull(uiSession);
             // 공식 휴식 경로(OfficialRestFlow)에서 F1-N4 휴식 회복이 정상 동작해야 한다
             Assert.IsTrue(OfficialRestFlow.TryEnterOrGetSession(restRun, restRun.RunId, "F1-N4", out var restSession, out var openStatus),
                 openStatus.ToString());
@@ -205,15 +202,17 @@ namespace DarkLegion.Tests.EditMode
             eventRun.Floor = 1;
             eventRun.StageIndex = 3; // F1-N4 Event
             Assert.AreEqual(NodeKind.Event, RunMap.KindOf(eventRun));
-            string eventId = EventFlow.Enter(eventRun, data);
-            Assert.IsFalse(string.IsNullOrWhiteSpace(eventId));
+            var evtEnter = OfficialEventFlow.Enter(eventRun, data, eventRun.RunId, "F1-N4");
+            Assert.IsTrue(evtEnter.Ok, evtEnter.Reason);
+            Assert.IsFalse(string.IsNullOrWhiteSpace(evtEnter.EventId));
 
-            // 2층 P6 Shop 진입
+            // 2층 P6 Shop 진입 (공식 OfficialShopFlow)
             eventRun.Floor = 2;
             eventRun.StageIndex = 5; // F2-N6
             Assert.AreEqual(NodeKind.Shop, RunMap.KindOf(eventRun));
-            Assert.IsTrue(ShopFlow.Enter(eventRun, data), "공식 2층 P6 상점 진입 성공");
-            Assert.IsNotNull(eventRun.Shop);
+            Assert.IsTrue(OfficialShopFlow.TryEnterOrGetVisit(eventRun, eventRun.RunId, "F2-N6", official.RewardCards, official.Relics, out var shopVisit, out var shopStatus),
+                $"공식 2층 P6 상점 진입 성공: {shopStatus}");
+            Assert.IsNotNull(shopVisit);
         }
 
         [Test]
@@ -252,7 +251,7 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void T08_PMF01_OfficialMidRest_RestScreenSession_HealsConfirmsContinuesAndCompletesNode()
+        public void T08_PMF01_OfficialMidRest_OfficialRestFlow_HealsConfirmsContinuesAndCompletesNode()
         {
             var official = LoadOfficial();
             var data = LoadDesignData();
@@ -272,34 +271,24 @@ namespace DarkLegion.Tests.EditMode
             run.StageIndex = 3; // F1-N4
             run.CurrentHp = 50; // MaxHp 80, floor(80 * 0.30) = 24 -> 74
 
-            var session = new RestScreenSession(run, data);
-            var snap = session.Capture();
-            Assert.IsTrue(snap.CanHeal, "공식 중간 휴식 노드(F1-N4)에서 HP < MaxHp이면 회복 선택이 가능해야 한다");
-            Assert.AreEqual(24, snap.HealAmount);
-            Assert.AreEqual(74, snap.HealPreviewHp);
-            Assert.IsFalse(snap.ContinueOnly);
+            Assert.IsTrue(OfficialRestFlow.TryEnterOrGetSession(run, run.RunId, "F1-N4", out var session, out var openSt), openSt.ToString());
+            var preview = OfficialRestFlow.PreviewHeal(run);
+            Assert.IsTrue(preview.CanHeal, "공식 중간 휴식 노드(F1-N4)에서 HP < MaxHp이면 회복 선택이 가능해야 한다");
+            Assert.AreEqual(24, preview.Requested);
+            Assert.AreEqual(74, run.CurrentHp + preview.Actual);
 
-            Assert.IsTrue(session.ChooseHeal(), "공식 중간 휴식 회복 선택 성공");
-            Assert.AreEqual(RestScreenPhase.PreviewHeal, session.Phase);
-            Assert.AreEqual(50, run.CurrentHp, "확정 전 HP 불변");
-            Assert.IsTrue(session.Back(), "미리보기 취소 시 선택지로 복귀");
-            Assert.AreEqual(50, run.CurrentHp, "취소 후 HP 불변");
-
-            Assert.IsTrue(session.ChooseHeal());
-            Assert.IsTrue(session.Confirm(), "공식 중간 휴식 회복 확정 성공");
-            Assert.AreEqual(RestScreenPhase.Result, session.Phase);
-            Assert.IsNotNull(session.Result);
-            Assert.IsTrue(session.Result.Healed);
-            Assert.AreEqual(50, session.Result.HpBefore);
-            Assert.AreEqual(74, session.Result.HpAfter);
+            Assert.IsTrue(OfficialRestFlow.TryHeal(run, run.RunId, "F1-N4", session.SessionId, out var healOutcome, out var healSt), healSt.ToString());
+            Assert.AreEqual(50, healOutcome.HpBefore);
+            Assert.AreEqual(74, healOutcome.HpAfter);
             Assert.AreEqual(74, run.CurrentHp);
-            Assert.IsFalse(session.Confirm(), "중복 확정 차단");
+            Assert.IsFalse(OfficialRestFlow.TryHeal(run, run.RunId, "F1-N4", session.SessionId, out _, out _), "중복 확정 차단");
 
             string tempDir = Path.Combine(Path.GetTempPath(), "dl_fixqa07_midrest_" + Guid.NewGuid().ToString("N"));
             try
             {
                 var store = new SaveFileStore(tempDir);
-                Assert.IsTrue(store.SaveRestResult(run, session.Result), "RestPending 체크포인트 저장 성공");
+                var restResult = new RestScreenResult { NodeId = "F1-N4", Healed = true, HpBefore = 50, HpAfter = 74, MaxHp = run.MaxHp };
+                Assert.IsTrue(store.SaveRestResult(run, restResult), "RestPending 체크포인트 저장 성공");
                 var restSave = store.LoadRun();
                 Assert.IsTrue(store.ContinueRestAndPersist(restSave), "ContinueRestAndPersist로 F1-N4 노드 완료");
 
@@ -320,7 +309,7 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void T09_PMF01_OfficialPreBossP8Rest_RestScreenSession_HealsConfirmsAndUnlocksBoss()
+        public void T09_PMF01_OfficialPreBossP8Rest_OfficialRestFlow_HealsConfirmsAndUnlocksBoss()
         {
             var official = LoadOfficial();
             var data = LoadDesignData();
@@ -329,20 +318,20 @@ namespace DarkLegion.Tests.EditMode
             run.StageIndex = 7; // F1-N8 (보스 직전 공식 휴식)
             run.CurrentHp = 50;
 
-            var session = new RestScreenSession(run, data);
-            var snap = session.Capture();
-            Assert.IsTrue(snap.CanHeal, "보스 직전 공식 휴식(P8)에서도 회복 선택 가능");
-            Assert.AreEqual(24, snap.HealAmount);
-            Assert.AreEqual(74, snap.HealPreviewHp);
-            Assert.IsTrue(session.ChooseHeal());
-            Assert.IsTrue(session.Confirm());
+            Assert.IsTrue(OfficialRestFlow.TryEnterOrGetSession(run, run.RunId, "F1-N8", out var session, out _));
+            var preview = OfficialRestFlow.PreviewHeal(run);
+            Assert.IsTrue(preview.CanHeal, "보스 직전 공식 휴식(P8)에서도 회복 선택 가능");
+            Assert.AreEqual(24, preview.Requested);
+            Assert.AreEqual(74, run.CurrentHp + preview.Actual);
+            Assert.IsTrue(OfficialRestFlow.TryHeal(run, run.RunId, "F1-N8", session.SessionId, out _, out _));
             Assert.AreEqual(74, run.CurrentHp);
 
             string tempDir = Path.Combine(Path.GetTempPath(), "dl_fixqa07_p8rest_" + Guid.NewGuid().ToString("N"));
             try
             {
                 var store = new SaveFileStore(tempDir);
-                Assert.IsTrue(store.SaveRestResult(run, session.Result));
+                var restResult = new RestScreenResult { NodeId = "F1-N8", Healed = true, HpBefore = 50, HpAfter = 74, MaxHp = run.MaxHp };
+                Assert.IsTrue(store.SaveRestResult(run, restResult));
                 Assert.IsTrue(store.ContinueRestAndPersist(store.LoadRun()));
                 var restored = RunSave.Restore(store.LoadRun());
                 restored.AttachOfficialCatalog(official);
@@ -356,29 +345,26 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void T10_PMF01_OfficialRest_FullHpAndFloorDebuff_NoSoftLock_AndLegacyBypassBlocked()
+        public void T10_PMF01_OfficialRest_FullHpAndFloorDebuff_PurifyAvailable_NoSoftLock()
         {
             var official = LoadOfficial();
-            var data = LoadDesignData();
             var run = official.TryStartOfficialRun("FIXQA07-FULLHP", 4401, "NEC", DefaultProfile()).Run;
             run.Floor = 1;
             run.StageIndex = 7; // F1-N8
             run.CurrentHp = run.MaxHp; // 80/80
-            // 정화 가능한 층 디버프가 존재해도 현재 RestScreenView(회복/계속 UI)에서 소프트락되지 않아야 한다
             Assert.IsTrue(RunPersistentEffects.TryAcquireFloorDebuffFromEvent(
-                run, SchemaInvariants.CrusadePressureId, "FIXQA07_DEBUFF", out _, out _, purifiable: true));
+                run, SchemaInvariants.CrusadePressureId, "FIXQA07_DEBUFF", out var debuff, out _, purifiable: true));
 
-            var session = new RestScreenSession(run, data);
-            var snap = session.Capture();
-            Assert.IsFalse(snap.CanHeal, "최대 HP에서는 회복 비활성");
-            Assert.IsTrue(snap.ContinueOnly, "회복 불가 시 계속 버튼이 노출되어 소프트락되지 않아야 한다");
-            Assert.IsFalse(session.ChooseHeal());
-            Assert.IsTrue(session.Continue(), "ContinueOnly로 진행 가능");
-            Assert.IsTrue(session.Result.ContinuedOnly);
-
-            // 레거시 RestFlow 직접 우회 차단 계약(Events.cs) 유지 확인
-            run.CurrentHp = 50;
-            Assert.IsFalse(RestFlow.Heal(run, data), "공식 런에서 레거시 RestFlow.Heal 직접 호출은 계속 차단");
+            Assert.IsTrue(OfficialRestFlow.TryEnterOrGetSession(run, run.RunId, "F1-N8", out var session, out _));
+            var preview = OfficialRestFlow.PreviewHeal(run);
+            Assert.IsFalse(preview.CanHeal, "최대 HP에서는 회복 비활성");
+            Assert.IsNotEmpty(OfficialRestFlow.PurifiableDebuffs(run), "정화 가능 층 디버프 보유 시 정화 활성");
+            Assert.AreEqual(3, session.BuffCandidates.Count, "버프 선택 가능");
+            Assert.IsFalse(OfficialRestFlow.TryHeal(run, run.RunId, "F1-N8", session.SessionId, out _, out _));
+            Assert.IsTrue(OfficialRestFlow.TryPurifyFloorDebuff(run, run.RunId, "F1-N8", session.SessionId, debuff.InstanceSequence, out _, out _));
+            Assert.IsTrue(RunProgression.TryCompleteNode(run, run.RunId, "F1-N8", out var completed));
+            Assert.AreEqual(NodeCompleteStatus.Ok, completed.Status);
+            Assert.AreEqual("F1-N9", run.CurrentNodeId);
         }
 
         [Test]
@@ -487,17 +473,15 @@ namespace DarkLegion.Tests.EditMode
             try
             {
                 var store = new SaveFileStore(tempDir);
+                Assert.IsTrue(OfficialShopFlow.TryEnterOrGetVisit(run, run.RunId, "F2-N6", official.RewardCards, official.Relics, out var visit, out _));
+                Assert.IsNotNull(visit);
                 Assert.IsTrue(store.SaveRun(RunSave.Capture(run, RunSavePhase.Map)));
-                var beforeShop = store.LoadRun();
-                Assert.IsTrue(store.EnterShopAndPersist(beforeShop, data), "상점 입장 체크포인트 저장 성공");
 
-                // RunMapView.ClickNode(L914~916) 및 ShopCommit(L846~848)과 동일한 Core 복원 경로 검증
                 var restored = RunSave.Restore(store.LoadRun());
                 restored.AttachOfficialCatalog(official);
                 var mapSession = new RunMapSession(restored, data);
 
                 Assert.IsNotNull(restored.OfficialCatalog);
-                Assert.IsNotNull(restored.Shop, "복원 후 상점 진열 유지");
                 Assert.AreEqual(NodeKind.Shop, RunMap.KindOf(restored, 2, 6));
                 Assert.AreEqual(45, mapSession.Capture().Nodes.Length);
                 foreach (var slot in official.MapSlots)

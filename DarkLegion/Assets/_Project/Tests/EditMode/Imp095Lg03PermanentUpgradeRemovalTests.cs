@@ -26,19 +26,20 @@ namespace DarkLegion.Tests.EditMode
         public void RemovedLg03Symbols_AreAbsentByReflection()
         {
             const BindingFlags any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+            var coreAsm = typeof(RunState).Assembly;
 
-            Assert.IsNull(typeof(RunDeckRules).GetMethod("IsUpgradable", any));
-            Assert.IsNull(typeof(RestOptions).GetField("CanUpgrade", any));
-            Assert.IsNull(typeof(RestOptions).GetProperty("CanUpgrade", any));
-            Assert.IsNull(typeof(RestFlow).GetMethod("Upgrade", any));
+            // LG-04에서 상위 레거시 타입 자체도 제거됨 (LG-03 심볼 부재 유지)
+            Assert.IsNull(coreAsm.GetType("DarkLegion.Core.RunDeckRules"));
+            Assert.IsNull(coreAsm.GetType("DarkLegion.Core.RestOptions"));
+            Assert.IsNull(coreAsm.GetType("DarkLegion.Core.RestFlow"));
+            Assert.IsNull(coreAsm.GetType("DarkLegion.Core.RestScreenPhase"));
+            Assert.IsNull(coreAsm.GetType("DarkLegion.Core.RestCardView"));
+            Assert.IsNull(coreAsm.GetType("DarkLegion.Core.RestScreenSession"));
+            Assert.IsNull(coreAsm.GetType("DarkLegion.Core.RestScreenSnapshot"));
+            Assert.IsNull(coreAsm.GetType("DarkLegion.Core.EventCardView"));
+            Assert.IsNull(coreAsm.GetType("DarkLegion.Core.EventScreenSnapshot"));
+            Assert.IsNull(coreAsm.GetType("DarkLegion.Core.EventScreenSession"));
 
-            Assert.IsFalse(Enum.GetNames(typeof(RestScreenPhase)).Contains("PickingUpgrade"));
-            Assert.IsNull(typeof(RestScreenSession).Assembly.GetType("DarkLegion.Core.RestCardView"));
-            Assert.IsNull(typeof(RestScreenSession).GetMethod("ChooseUpgrade", any));
-            Assert.IsNull(typeof(RestScreenSession).GetMethod("SelectUpgrade", any));
-            Assert.IsNull(typeof(RestScreenSnapshot).GetField("CanUpgrade", any));
-            Assert.IsNull(typeof(RestScreenSnapshot).GetField("UpgradeCandidates", any));
-            Assert.IsNull(typeof(RestScreenSnapshot).GetField("SelectedUpgrade", any));
             Assert.IsNull(typeof(RestScreenResult).GetField("Upgraded", any));
             Assert.IsNull(typeof(RestScreenResult).GetField("UpgradedInstanceId", any));
             Assert.IsNull(typeof(RestScreenResult).GetField("UpgradedCardId", any));
@@ -46,12 +47,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsNull(typeof(EventOutcome).GetField("NeedsUpgradeChoice", any));
             Assert.IsNull(typeof(EventOutcome).GetField("RandomUpgradeAfterSacrifice", any));
             Assert.IsNull(typeof(EventChoice).GetField("UpgradeInstanceId", any));
-            Assert.IsNull(typeof(EventCardView).GetField("Upgraded", any));
             Assert.IsNull(typeof(EventScreenResult).GetField("UpgradedCardIds", any));
-            Assert.IsNull(typeof(EventScreenSnapshot).GetField("NeedsUpgrade", any));
-            Assert.IsNull(typeof(EventScreenSnapshot).GetField("UpgradeCandidates", any));
-            Assert.IsNull(typeof(EventScreenSnapshot).GetField("SelectedUpgrade", any));
-            Assert.IsNull(typeof(EventScreenSession).GetMethod("SelectUpgrade", any));
 
             Assert.IsNull(typeof(CardDefinition).GetField("HasUpgrade", any));
             Assert.IsNull(typeof(CardDefinition).GetMethod("CostFor", any));
@@ -221,7 +217,8 @@ namespace DarkLegion.Tests.EditMode
             run.StageIndex = 2; // F1-N3 Event
             run.NodeEventIds[run.CurrentNodeId] = "EVT_BLOOD_ALTAR";
 
-            // 1) 강화 정보 없는 기존 이벤트 저장: 정상 읽기·쓰기·복원·확정
+            // 1) 강화 정보 없는 기존 이벤트 저장: 정상 읽기·쓰기·복원 무손실
+            run.Gold = 10;
             var normalBase = RunSave.CaptureEventPending(run, new EventPendingDTO
             {
                 NodeId = "F1-N3",
@@ -230,16 +227,10 @@ namespace DarkLegion.Tests.EditMode
                 Outcome = new EventOutcome { NodeId = "F1-N3", EventId = "EVT_WANDER_MERCHANT", Option = 1, GoldDelta = -8, CardChoices = new List<string> { "NEC_MON_001", "NEC_MON_002", "NEC_SKL_003" }, CardChooseOne = true },
                 Choice = new EventChoice { CardIndex = 0 }
             });
-            run.Gold = 10;
-            normalBase.Gold = 10;
             string normalJson = SaveJson.Write(normalBase);
             var normalRead = SaveJson.Read(normalJson);
             Assert.AreEqual(normalJson, SaveJson.Write(normalRead), "사례 1: 비강화 이벤트 저장 원문 일치");
-            var normalRun = RunSave.Restore(normalRead);
-            var normalSession = EventScreenSession.RestorePending(normalRun, _data, normalRead.Reward.Event);
-            Assert.IsTrue(normalSession.CanConfirm);
-            Assert.IsTrue(normalSession.Confirm());
-            Assert.AreEqual(2, normalRun.Gold);
+            Assert.AreEqual(normalJson, SaveJson.Write(RunSave.CaptureEventPending(RunSave.Restore(normalRead), normalRead.Reward.Event)), "사례 1: 복원 후 재캡처 무손실");
 
             // 공통 베이스 이벤트 Picking JSON 생성
             var pickBase = RunSave.CaptureEventPending(run, new EventPendingDTO
@@ -252,22 +243,17 @@ namespace DarkLegion.Tests.EditMode
             });
             string pickBaseJson = SaveJson.Write(pickBase);
 
-            // 2) NeedsUpgradeChoice=true 진행 중 저장: 유실 없음 + 잘못된 확정 차단 + Back 복귀 가능
+            // 2) NeedsUpgradeChoice=true 진행 중 저장: 유실 없음 + 재저장 무손실 + 영구 강화 미실행
             string needsUpgradeJson = pickBaseJson.Replace("\"NeedsUpgradeChoice\":false", "\"NeedsUpgradeChoice\":true");
             var needsUpgradeSave = SaveJson.Read(needsUpgradeJson);
             Assert.AreEqual(needsUpgradeJson, SaveJson.Write(needsUpgradeSave), "사례 2: NeedsUpgradeChoice=true 원문 보존");
+            Assert.IsTrue(needsUpgradeSave.Reward.Event.LegacyNeedsUpgradeChoice);
             var needsUpgradeRun = RunSave.Restore(needsUpgradeSave);
-            var needsUpgradeSession = EventScreenSession.RestorePending(needsUpgradeRun, _data, needsUpgradeSave.Reward.Event);
-            Assert.AreEqual(EventScreenPhase.Picking, needsUpgradeSession.Phase);
-            Assert.IsFalse(needsUpgradeSession.CanConfirm, "사례 2: 미확정 강화 선택 저장은 잘못 확정되지 않아야 한다");
-            Assert.IsFalse(needsUpgradeSession.Confirm());
             Assert.AreEqual(80, needsUpgradeRun.CurrentHp);
-            Assert.AreEqual(needsUpgradeJson, SaveJson.Write(RunSave.CaptureEventPending(needsUpgradeRun, needsUpgradeSession.CapturePending())), "사례 2: CapturePending 재저장 무손실");
-            Assert.IsTrue(needsUpgradeSession.Back());
-            Assert.AreEqual(EventScreenPhase.Choosing, needsUpgradeSession.Phase);
+            Assert.AreEqual(needsUpgradeJson, SaveJson.Write(RunSave.CaptureEventPending(needsUpgradeRun, needsUpgradeSave.Reward.Event)), "사례 2: 재캡처 무손실");
             Assert.IsFalse(needsUpgradeRun.Deck.Any(c => c.Upgraded));
 
-            // 3) RandomUpgradeAfterSacrifice=true 저장: 유실 없음 + 잘못된 희생 확정 차단
+            // 3) RandomUpgradeAfterSacrifice=true 저장: 유실 없음 + 재저장 무손실 + 영구 강화 미실행
             var sacBase = RunSave.CaptureEventPending(run, new EventPendingDTO
             {
                 NodeId = "F1-N3",
@@ -279,27 +265,23 @@ namespace DarkLegion.Tests.EditMode
             string randUpgradeJson = SaveJson.Write(sacBase).Replace("\"RandomUpgradeAfterSacrifice\":false", "\"RandomUpgradeAfterSacrifice\":true");
             var randUpgradeSave = SaveJson.Read(randUpgradeJson);
             Assert.AreEqual(randUpgradeJson, SaveJson.Write(randUpgradeSave), "사례 3: RandomUpgradeAfterSacrifice=true 원문 보존");
+            Assert.IsTrue(randUpgradeSave.Reward.Event.LegacyRandomUpgradeAfterSacrifice);
             var randUpgradeRun = RunSave.Restore(randUpgradeSave);
-            var randUpgradeSession = EventScreenSession.RestorePending(randUpgradeRun, _data, randUpgradeSave.Reward.Event);
-            Assert.IsFalse(randUpgradeSession.CanConfirm, "사례 3: 무작위 강화 전제 희생 저장은 강화 없이 확정되지 않아야 한다");
-            Assert.IsFalse(randUpgradeSession.Confirm());
             Assert.AreEqual(10, randUpgradeRun.Deck.Count);
             Assert.IsFalse(randUpgradeRun.Deck.Any(c => c.Upgraded));
 
-            // 4) UpgradeInstanceId 존재 저장: 유실 없음 + 잘못된 확정 차단 + 영구 강화 미실행
+            // 4) UpgradeInstanceId 존재 저장: 유실 없음 + 재저장 무손실 + 영구 강화 미실행
             string upIdJson = pickBaseJson
                 .Replace("\"NeedsUpgradeChoice\":false", "\"NeedsUpgradeChoice\":true")
                 .Replace("\"UpgradeInstanceId\":null", "\"UpgradeInstanceId\":3");
             var upIdSave = SaveJson.Read(upIdJson);
             Assert.AreEqual(upIdJson, SaveJson.Write(upIdSave), "사례 4: UpgradeInstanceId=3 원문 보존");
+            Assert.AreEqual(3, upIdSave.Reward.Event.LegacyUpgradeInstanceId);
             var upIdRun = RunSave.Restore(upIdSave);
-            var upIdSession = EventScreenSession.RestorePending(upIdRun, _data, upIdSave.Reward.Event);
-            Assert.IsFalse(upIdSession.CanConfirm);
-            Assert.IsFalse(upIdSession.Confirm());
-            Assert.AreEqual(upIdJson, SaveJson.Write(RunSave.CaptureEventPending(upIdRun, upIdSession.CapturePending())), "사례 4: CapturePending 재저장 무손실");
+            Assert.AreEqual(upIdJson, SaveJson.Write(RunSave.CaptureEventPending(upIdRun, upIdSave.Reward.Event)), "사례 4: 재캡처 무손실");
             Assert.IsFalse(upIdRun.Deck.Any(c => c.Upgraded));
 
-            // 5) UpgradedCardIds가 비어 있지 않은 완료(Result) 저장: 유실 없음 + 재실행 없이 Continue 1회 완료
+            // 5) UpgradedCardIds가 비어 있지 않은 완료(Result) 저장: 유실 없음 + 재캡처 무손실
             var resBase = RunSave.CaptureEventPending(run, new EventPendingDTO
             {
                 NodeId = "F1-N3",
@@ -312,17 +294,12 @@ namespace DarkLegion.Tests.EditMode
             string upIdsJson = SaveJson.Write(resBase).Replace("\"UpgradedCardIds\":[]", "\"UpgradedCardIds\":[\"NEC_SKL_003\"]");
             var upIdsSave = SaveJson.Read(upIdsJson);
             Assert.AreEqual(upIdsJson, SaveJson.Write(upIdsSave), "사례 5: UpgradedCardIds 원문 보존");
+            CollectionAssert.AreEqual(new[] { "NEC_SKL_003" }, upIdsSave.Reward.Event.LegacyUpgradedCardIds);
             var upIdsRun = RunSave.Restore(upIdsSave);
-            int eventCompleted = 0;
-            var upIdsSession = EventScreenSession.RestorePending(upIdsRun, _data, upIdsSave.Reward.Event, _ => { eventCompleted++; RunFlow.CompleteNode(upIdsRun); });
-            Assert.AreEqual(EventScreenPhase.Result, upIdsSession.Phase);
-            Assert.IsFalse(upIdsSession.Confirm());
-            Assert.AreEqual(upIdsJson, SaveJson.Write(RunSave.CaptureEventPending(upIdsRun, upIdsSession.CapturePending())), "사례 5: CapturePending 재저장 무손실");
-            Assert.IsTrue(upIdsSession.Continue());
-            Assert.AreEqual(1, eventCompleted);
+            Assert.AreEqual(upIdsJson, SaveJson.Write(RunSave.CaptureEventPending(upIdsRun, upIdsSave.Reward.Event)), "사례 5: 재캡처 무손실");
             Assert.IsFalse(upIdsRun.Deck.Any(c => c.Upgraded));
 
-            // 6) 기존 강화 완료 휴식 저장: 원문 보존 + 거부 없이 Continue 1회 완료 + 영구 강화 재실행 없음
+            // 6) 기존 강화 완료 휴식 저장: 원문 보존 + 영구 강화 재실행 없음
             var restRun = RunFlow.NewRun("RUN-LG03-REST-OLD", 39302L, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" }, mode: RunMode.FiveFloors);
             restRun.StageIndex = 7;
             restRun.Deck[0].Upgraded = true;
@@ -342,11 +319,6 @@ namespace DarkLegion.Tests.EditMode
             var restRead = SaveJson.Read(restJson);
             Assert.AreEqual(restJson, SaveJson.Write(restRead), "사례 6: 기존 강화 완료 휴식 저장 원문 보존");
             var restRestored = RunSave.Restore(restRead);
-            int restCompleted = 0;
-            var restSession = RestScreenSession.RestorePending(restRestored, _data, restRead.Rest, _ => { restCompleted++; RunFlow.CompleteNode(restRestored); });
-            Assert.AreEqual(RestScreenPhase.Result, restSession.Phase);
-            Assert.IsTrue(restSession.Continue());
-            Assert.AreEqual(1, restCompleted);
             Assert.AreEqual(1, restRestored.Deck.Count(c => c.Upgraded), "사례 6: 추가 강화 없음");
         }
     }

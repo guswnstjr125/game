@@ -146,7 +146,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(100, run.Gold);
 
             // 7) 종료된 런은 획득 거부
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             Assert.IsFalse(RelicAcquisition.TryGrant(run, _catalog, RelicIds.NormalBoneCharm, RelicAcquireChannel.Shop, "AFTER:FORFEIT", out _, out var endedStatus));
             Assert.AreEqual(RelicAcquireStatus.RunNotInProgress, endedStatus);
         }
@@ -393,39 +393,29 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(run.HasRelic("REL_BOSS_1F"));
             Assert.IsTrue(run.OwnedRelicRecords.Any(r => r.RelicId == "REL_BOSS_1F" && r.Source == RelicAcquireChannel.BossReward));
 
-            // 2) EventFlow.Confirm: 중복 유물 추가 방지 + 신규 유물은 소유 기록에 등록
-            var evt = new EventOutcome
-            {
-                NodeId = "F1-N3",
-                EventId = "EVT_DEVIL_PACT",
-                Option = 2,
-                RelicChoices = new List<string> { "REL_BLOOD_CHALICE", "REL_COM_001" }
-            };
-            Assert.IsTrue(EventFlow.Confirm(run, _data, evt, new EventChoice { RelicIndex = 1 }));
-            Assert.IsTrue(run.HasRelic("REL_COM_001"));
-            Assert.IsTrue(run.OwnedRelicRecords.Any(r => r.RelicId == "REL_COM_001" && r.Source == RelicAcquireChannel.Event));
-
-            // 3) RunBattle.Start 회귀: 보유 유물이 전투 컨텍스트에 정상 전달
+            // 2) RunBattle.Start 회귀: 보유 유물이 전투 컨텍스트에 정상 전달
             var battle = RunBattle.Start(run, _data);
             CollectionAssert.AreEqual(run.Relics, battle.Relics);
             battle.EndBattleCleanup();
 
-            // 4) ShopFlow.Buy: 유물 구매 시 소유 기록 등록, 이미 보유한 유물 구매 시도 시 골드 차감 전 거부
+            // 3) OfficialShopFlow.TryBuyOffer: 유물 구매 시 소유 기록 등록, 이미 보유한 유물 중복 구매 차단
             var shopRun = NewRun("RUN-030B-SHOP", 3021L);
+            shopRun.InitializeMap();
             shopRun.Floor = 2;
             shopRun.StageIndex = 5; // F2-N6 (Shop)
             shopRun.Gold = 500;
-            Assert.IsTrue(ShopFlow.Enter(shopRun, _data));
-            var relicOffer = ShopFlow.Offers(shopRun, _data).FirstOrDefault(o => o.Kind == ShopItemKind.Relic && !o.Sold);
+            var shopCards = new RewardCardCatalog();
+            shopCards.Add(new RewardCardDefinition("NEC_SKL_001", "COM", RewardCardScope.CommonObtainable));
+            Assert.IsTrue(OfficialShopFlow.TryEnterOrGetVisit(shopRun, shopRun.RunId, "F2-N6", shopCards, _catalog, out var shopVisit, out _));
+            var relicOffer = shopVisit.Offers.FirstOrDefault(o => o.Kind == OfficialShopItemKind.Relic && !o.Sold);
             Assert.IsNotNull(relicOffer);
-            Assert.IsTrue(ShopFlow.Buy(shopRun, _data, relicOffer.Slot));
-            Assert.IsTrue(shopRun.HasRelic(relicOffer.Id));
-            Assert.IsTrue(shopRun.OwnedRelicRecords.Any(r => r.RelicId == relicOffer.Id && r.Source == RelicAcquireChannel.Shop));
+            Assert.IsTrue(OfficialShopFlow.TryBuyOffer(shopRun, shopRun.RunId, "F2-N6", shopVisit.VisitId, shopVisit.Generation, relicOffer.OfferId, _catalog, out _, out _));
+            Assert.IsTrue(shopRun.HasRelic(relicOffer.DefinitionId));
+            Assert.IsTrue(shopRun.OwnedRelicRecords.Any(r => r.RelicId == relicOffer.DefinitionId && r.Source == RelicAcquireChannel.Shop));
 
-            // 동일 유물을 이미 보유한 상태에서 슬롯 재구매 시도 -> 거부 및 골드 불변
-            shopRun.Shop.PurchasedSlots.Remove(relicOffer.Slot);
+            // 동일 유물 재구매 시도 -> 거부 및 골드 불변
             int goldBeforeDup = shopRun.Gold;
-            Assert.IsFalse(ShopFlow.Buy(shopRun, _data, relicOffer.Slot), "이미 보유한 유물 상점 구매는 골드 차감 전 거부");
+            Assert.IsFalse(OfficialShopFlow.TryBuyOffer(shopRun, shopRun.RunId, "F2-N6", shopVisit.VisitId, shopVisit.Generation, relicOffer.OfferId, _catalog, out _, out _));
             Assert.AreEqual(goldBeforeDup, shopRun.Gold);
         }
 
@@ -511,7 +501,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(run.TryAcquireRelic("RD17-UNKNOWN", RelicAcquireChannel.EliteReward, out _, out var sUnknown, "CHK02:UNK"));
             Assert.AreEqual(RelicAcquireStatus.UnknownDefinition, sUnknown);
 
-            // 2) 실제 제품 경로(RewardFlow.Confirm / EventFlow.Confirm)에서도 공식 유물 규칙 우회 불가
+            // 2) 실제 제품 경로(RewardFlow.Confirm)에서도 공식 유물 규칙 우회 불가
             var badBossReward = new PendingReward
             {
                 NodeId = "F2-N9",
@@ -521,26 +511,6 @@ namespace DarkLegion.Tests.EditMode
             };
             Assert.IsFalse(RewardFlow.Confirm(run, badBossReward, cardIndex: null, relicIndex: null), "F2 보스 보상에서 B02 지급 거부");
             Assert.IsFalse(badBossReward.Confirmed);
-
-            var badEvent = new EventOutcome
-            {
-                NodeId = "F2-N3",
-                EventId = "EVT_CURSED_CHEST",
-                Option = 1,
-                AutoRelic = RelicIds.BossGraveKey, // 이벤트에서 보스 유물 불가
-                CursesToAdd = new List<string> { "CUR_003" }
-            };
-            Assert.IsFalse(EventFlow.Confirm(run, _data, badEvent, new EventChoice()), "이벤트에서 보스 유물 지급 거부");
-            Assert.IsFalse(badEvent.Confirmed);
-
-            var unknownEvent = new EventOutcome
-            {
-                NodeId = "F2-N3",
-                EventId = "EVT_CURSED_CHEST",
-                Option = 1,
-                AutoRelic = "RD17-UNKNOWN"
-            };
-            Assert.IsFalse(EventFlow.Confirm(run, _data, unknownEvent, new EventChoice()), "이벤트에서 미등록 유물 지급 거부");
 
             // 거부 후 모든 상태 불변
             Assert.AreEqual(100, run.Gold);
@@ -571,40 +541,7 @@ namespace DarkLegion.Tests.EditMode
             int recordsBefore = run.OwnedRelicRecords.Count;
             int keysBefore = run.AppliedRelicGrantKeys.Count;
 
-            // 1) 이벤트 선택 유물 실패(이미 보유) -> 저주·HP·MaxHP·골드·확정 상태 일체 무변경
-            var dupEvtChoice = new EventOutcome
-            {
-                NodeId = "F1-N3",
-                EventId = "EVT_DEVIL_PACT",
-                Option = 2,
-                MaxHpDelta = -8,
-                GoldDelta = -10,
-                CursesToAdd = new List<string> { "CUR_002" },
-                RelicChoices = new List<string> { "REL_COM_001" }
-            };
-            Assert.IsFalse(EventFlow.Confirm(run, _data, dupEvtChoice, new EventChoice { RelicIndex = 0 }));
-            Assert.IsFalse(dupEvtChoice.Confirmed);
-            Assert.AreEqual(hpBefore, run.CurrentHp);
-            Assert.AreEqual(maxHpBefore, run.MaxHp);
-            Assert.AreEqual(50, run.Gold);
-            Assert.AreEqual(deckBefore, run.Deck.Count);
-            Assert.AreEqual(recordsBefore, run.OwnedRelicRecords.Count);
-            Assert.AreEqual(keysBefore, run.AppliedRelicGrantKeys.Count);
-
-            // 2) 이벤트 자동 유물 실패(이미 보유) -> 저주 추가 없이 원자적 거부
-            var dupEvtAuto = new EventOutcome
-            {
-                NodeId = "F1-N3",
-                EventId = "EVT_CURSED_CHEST",
-                Option = 1,
-                AutoRelic = "REL_COM_001",
-                CursesToAdd = new List<string> { "CUR_003" }
-            };
-            Assert.IsFalse(EventFlow.Confirm(run, _data, dupEvtAuto, new EventChoice()));
-            Assert.IsFalse(dupEvtAuto.Confirmed);
-            Assert.AreEqual(deckBefore, run.Deck.Count);
-
-            // 3) 보상 선택 유물 실패(이미 보유) -> 골드·카드·확정 상태 무변경
+            // 1) 보상 선택 유물 실패(이미 보유) -> 골드·카드·확정 상태 무변경
             var dupEliteReward = new PendingReward
             {
                 NodeId = "F1-N5",
@@ -615,8 +552,12 @@ namespace DarkLegion.Tests.EditMode
             };
             Assert.IsFalse(RewardFlow.Confirm(run, dupEliteReward, cardIndex: 0, relicIndex: 0));
             Assert.IsFalse(dupEliteReward.Confirmed);
+            Assert.AreEqual(hpBefore, run.CurrentHp);
+            Assert.AreEqual(maxHpBefore, run.MaxHp);
             Assert.AreEqual(50, run.Gold);
             Assert.AreEqual(deckBefore, run.Deck.Count);
+            Assert.AreEqual(recordsBefore, run.OwnedRelicRecords.Count);
+            Assert.AreEqual(keysBefore, run.AppliedRelicGrantKeys.Count);
 
             // 4) 정상 고갈(후보 없음) 보상은 다른 보상(골드·카드) 정상 확정 (RD-12 L02)
             var exhaustedReward = new PendingReward
@@ -672,21 +613,16 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(restored.HasRelic("REL_BLOOD_CHALICE"));
             Assert.IsTrue(restored.HasRelic("REL_COM_001"));
 
-            // 복원된 유물 재획득 거부
-            var dupAfterRestore = new EventOutcome
-            {
-                NodeId = "F1-N3",
-                EventId = "EVT_CURSED_CHEST",
-                Option = 1,
-                AutoRelic = "REL_COM_001"
-            };
-            Assert.IsFalse(EventFlow.Confirm(restored, _data, dupAfterRestore, new EventChoice()), "복원된 유물 재획득 차단");
+            // 복원된 유물 재획득 거부 (TryAcquireRelic 경로)
+            Assert.IsFalse(restored.TryAcquireRelic("REL_COM_001", RelicAcquireChannel.Event, out _, out _, "POST-RESTORE:DUP"), "복원된 레거시 유물 재획득 차단");
 
-            // 복원 이후 신규 공식 유물 획득 시 기존 2개 뒤인 순번 3으로 단조 증가
+            // 복원 이후 신규 공식 유물 획득 시 기존 2개 뒤인 순번 3으로 단조 증가 + 동일 공식 유물 재획득은 AlreadyOwned
             Assert.IsTrue(restored.TryAcquireRelic(RelicIds.NormalBoneCharm, RelicAcquireChannel.EliteReward, out var newRec, out var newStatus, "POST-RESTORE:1"));
             Assert.AreEqual(RelicAcquireStatus.Ok, newStatus);
             Assert.AreEqual(3, newRec.AcquisitionOrder, "복원된 기존 유물 2개 뒤 순번 3 부여");
             Assert.IsTrue(restored.IdRegistry.Validate(newRec.InstanceId, RunInstanceKind.Relic).IsValid);
+            Assert.IsFalse(restored.TryAcquireRelic(RelicIds.NormalBoneCharm, RelicAcquireChannel.Shop, out _, out var dupOfficialSt, "POST-RESTORE:DUP-OFF"));
+            Assert.AreEqual(RelicAcquireStatus.AlreadyOwned, dupOfficialSt);
         }
 
         [Test]

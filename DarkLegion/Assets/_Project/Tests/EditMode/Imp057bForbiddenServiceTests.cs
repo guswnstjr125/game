@@ -5,10 +5,10 @@ using DarkLegion.Core;
 
 namespace DarkLegion.Tests.EditMode
 {
-    /// <summary>#246 완료 조건: 공식 경로에서 RunFlow·v2 SaveFileStore·EventFlow·ShopFlow·RestFlow·MetaProgression 호출 0.</summary>
+    /// <summary>#246 완료 조건: 공식 경로에서 RunFlow·v2 SaveFileStore·MetaProgression 호출 0 (LG-04: EventFlow·ShopFlow·RestFlow·SanctuaryFlow·ConsumableFlow·FusionSystem 제거 확인).</summary>
     public sealed class Imp057bForbiddenServiceTests
     {
-        static readonly Type[] Forbidden = { typeof(RunFlow), typeof(SaveFileStore), typeof(EventFlow), typeof(ShopFlow), typeof(RestFlow), typeof(MetaProgression) };
+        static readonly Type[] Forbidden = { typeof(RunFlow), typeof(SaveFileStore), typeof(MetaProgression) };
 
         [Test]
         public void OfficialPath_HasNoCallIntoAnyForbiddenService([ValueSource(nameof(Forbidden))] Type service)
@@ -18,10 +18,18 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
+        public void Lg04RemovedLegacyServices_AreAbsentFromCoreAssembly()
+        {
+            var core = typeof(RunFlow).Assembly;
+            foreach (string name in new[] { "EventFlow", "ShopFlow", "RestFlow", "SanctuaryFlow", "ConsumableFlow", "FusionSystem", "EventScreenSession", "RestScreenSession", "ShopScreenSession" })
+                Assert.IsNull(core.GetType("DarkLegion.Core." + name), name + " must be removed in LG-04");
+        }
+
+        [Test]
         public void TheSameWalk_FindsTheLegacyCalls([ValueSource(nameof(Forbidden))] Type service)
         {
             var legacy = new OfficialCallGraph(typeof(RunFlow).Assembly)
-                .Walk(typeof(RunMapSession), typeof(EventScreenSession), typeof(RestScreenSession), typeof(ShopScreenSession), typeof(MetaGrowthScreenSession), typeof(ClassSelectionFlow), typeof(SaveFileStore));
+                .Walk(typeof(RunMapSession), typeof(MetaGrowthScreenSession), typeof(ClassSelectionFlow), typeof(SaveFileStore));
             if (service == typeof(SaveFileStore)) legacy = new OfficialCallGraph(typeof(RunFlow).Assembly).Walk(typeof(MetaGrowthScreenSession));
             Assert.IsNotEmpty(legacy.EntriesInto(service));
         }

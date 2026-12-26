@@ -83,33 +83,6 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void PmCheck01_ConfirmedEffect_BlocksNewSessionAndReentry()
         {
-            var legacy = NewRun("RUN-PM01-LEGACY");
-            bool placed = false;
-            for (int i = 0; i < 9; i++)
-            {
-                legacy.StageIndex = i;
-                if (legacy.Map.KindAt(legacy.Floor, legacy.Node) == NodeKind.Event && RunMap.KindOf(legacy) == NodeKind.Event)
-                {
-                    placed = true;
-                    break;
-                }
-            }
-            Assert.IsTrue(placed, "legacy event node");
-            legacy.NodeEventIds[legacy.CurrentNodeId] = "EVT_FORGOTTEN_SHRINE";
-            string id = EventFlow.Enter(legacy, _data);
-            Assert.IsTrue(EventFlow.Confirm(legacy, _data, EventFlow.Choose(legacy, _data, id, 3), new EventChoice()));
-            Assert.IsTrue(legacy.HasConfirmedNodeEffect(legacy.CurrentNodeId));
-            int hp = legacy.CurrentHp;
-            int gold = legacy.Gold;
-            int deck = legacy.Deck.Count;
-            long rng = Consumed(legacy, 0);
-            var blocked = OfficialEventFlow.Enter(legacy, _data, legacy.RunId, legacy.CurrentNodeId);
-            Assert.IsFalse(blocked.Ok);
-            Assert.AreEqual(hp, legacy.CurrentHp);
-            Assert.AreEqual(gold, legacy.Gold);
-            Assert.AreEqual(deck, legacy.Deck.Count);
-            Assert.AreEqual(rng, Consumed(legacy, 0));
-
             var reward = NewRun("RUN-PM01-REWARD");
             Assert.IsTrue(RunProgression.TryConfirmNodeEffect(reward, reward.RunId, reward.CurrentNodeId, "Reward:node", out _, out _));
             int rewardHp = reward.CurrentHp;
@@ -447,12 +420,6 @@ namespace DarkLegion.Tests.EditMode
             string completedId = run.CurrentNodeId;
             Assert.IsTrue(RunProgression.TryCompleteNode(run, run.RunId, completedId, out _));
             Assert.IsTrue(run.IsNodeCompleted(completedId));
-
-            var legacy = NewRun("RUN-PM07-LEGACY", 77);
-            legacy.StageIndex = 2;
-            string id = EventFlow.Enter(legacy, _data);
-            CollectionAssert.Contains(EventFlow.Implemented.ToList(), id);
-            Assert.IsTrue(EventFlow.IsEnabled(legacy, _data, id, 3));
         }
     }
 }

@@ -93,7 +93,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(run.EnsureRngStreams().HasStream(RngStreamKey.ForNodeBuff(1, 7, 0)), "조회·재진입 시 NodeBuff RNG 미소비");
 
             // 5) 종료된 런 진입 거부
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             Assert.IsFalse(OfficialRestFlow.TryEnterOrGetSession(run, run.RunId, "F1-N8", out _, out var endedSt));
             Assert.AreEqual(OfficialRestStatus.RunNotInProgress, endedSt);
         }
@@ -337,21 +337,19 @@ namespace DarkLegion.Tests.EditMode
         // =========================================================================
 
         [Test]
-        public void Check05_CrossChoiceAtomicity_BlocksHealBuffPurifyCrossAndLegacyRestFlowBypass_WithStep1Step2Separation()
+        public void Check05_CrossChoiceAtomicity_BlocksHealBuffPurifyCross_WithStep1Step2Separation()
         {
-            // 1) 공식 휴식 세션 진입 직후: 레거시 RestFlow.Heal 우회 차단 (LG-03: RestFlow.Upgrade 제거됨)
+            // 1) 공식 휴식 세션 진입 직후: 효과 확정① 전 완료② 거부, 선택 후 교차 선택 차단
             var run1 = NewOfficialRunAtRest("RUN-CHK05-A", 32501L, floor: 1, currentHp: 50);
             Assert.IsTrue(RunPersistentEffects.TryAcquireFloorDebuffFromEvent(run1, SchemaInvariants.CrusadePressureId, "CHK05_D1", out var d1, out _));
             Assert.IsTrue(OfficialRestFlow.TryEnterOrGetSession(run1, run1.RunId, "F1-N8", out var ses1, out _));
-
-            Assert.IsFalse(RestFlow.Heal(run1, _data), "공식 휴식 세션이 열린 노드에서 레거시 회복 우회 금지");
             Assert.AreEqual(50, run1.CurrentHp);
 
             // 효과 확정① 전에는 노드 완료② 거부
             Assert.IsFalse(RunProgression.TryCompleteNode(run1, run1.RunId, "F1-N8", out var beforeConfirm));
             Assert.AreEqual(NodeCompleteStatus.EffectNotConfirmed, beforeConfirm.Status);
 
-            // 회복 확정① 후 버프·정화·레거시 모두 거부
+            // 회복 확정① 후 버프·정화 모두 거부
             Assert.IsTrue(OfficialRestFlow.TryHeal(run1, run1.RunId, "F1-N8", ses1.SessionId, out _, out _));
             Assert.IsFalse(OfficialRestFlow.TryAcquireBuff(run1, run1.RunId, "F1-N8", ses1.SessionId, NodeBuffIds.AllyAtk, out _, out _));
             Assert.IsFalse(OfficialRestFlow.TryPurifyFloorDebuff(run1, run1.RunId, "F1-N8", ses1.SessionId, d1.InstanceSequence, out _, out _));
@@ -374,9 +372,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(40, run1.CurrentHp);
             Assert.IsFalse(sesF2.Consumed);
 
-            // 2) 공식 5층 맵 런에서는 세션 생성 전 레거시 RestFlow.Heal도 차단되며, 직접 정화로 소비한 노드에서는 공식 휴식 진입 차단
+            // 2) 직접 정화로 소비한 노드에서는 공식 휴식 진입 차단
             var run2 = NewOfficialRunAtRest("RUN-CHK05-B", 32502L, floor: 1, currentHp: 50);
-            Assert.IsFalse(RestFlow.Heal(run2, _data), "공식 5층 맵 런에서 세션 생성 전 레거시 회복 차단");
             Assert.IsTrue(RunPersistentEffects.TryAcquireFloorDebuffFromEvent(run2, SchemaInvariants.CrusadePressureId, "CHK05_D2", out var d2, out _));
             Assert.IsTrue(RunPersistentEffects.TryPurifyFloorDebuff(run2, d2.InstanceSequence, out _));
             Assert.IsFalse(OfficialRestFlow.TryEnterOrGetSession(run2, run2.RunId, "F1-N8", out _, out var alreadySt));
@@ -388,16 +385,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(RunPersistentEffects.TryPurifyFloorDebuff(run3, d3.InstanceSequence, out var nonRestPurify));
             Assert.AreEqual(RestPurifyResult.InvalidTarget, nonRestPurify);
             Assert.IsTrue(run3.FloorDebuffs.Contains(d3));
-        }
-
-        [Test]
-        public void Check05_LegacyTwoFloorRestFlowCompatibility_PreservedWithoutRegression()
-        {
-            var legacy = RunFlow.NewRun("RUN-LEG-REST", 32504L, "NEC", 80, StageOneBattleSim.NecStartDeck, Array.Empty<string>(), mode: RunMode.TwoFloors);
-            legacy.StageIndex = 7;
-            legacy.CurrentHp = 40;
-            Assert.IsTrue(RestFlow.Heal(legacy, _data));
-            Assert.AreEqual(64, legacy.CurrentHp);
         }
 
         // =========================================================================
@@ -433,58 +420,44 @@ namespace DarkLegion.Tests.EditMode
         // =========================================================================
 
         [Test]
-        public void PmCheck01_OfficialMapBlocksLegacyRestUpgradeAndHealBeforeAndAfterSession_WhilePreservingLegacyTwoFloorCompatibility()
+        public void PmCheck01_OfficialRestContract_GuardsPreSessionPostSessionAndInvalidStates()
         {
-            // 1) 공식 5층 맵 런 휴식 노드(F1-N8): 공식 세션 생성 전 레거시 RestFlow.Heal 직접 우회 차단
+            // 1) 공식 5층 맵 런 휴식 노드(F1-N8) 및 중간 휴식 노드: 세션 생성 전 소비·효과 확정 없음
             var run = NewOfficialRunAtRest("RUN-PMC01-A", 32701L, floor: 1, currentHp: 50);
             Assert.IsFalse(run.ConsumedRestNodeIds.Contains("F1-N8"));
             Assert.IsFalse(run.HasConfirmedNodeEffect("F1-N8"));
-
-            Assert.IsFalse(RestFlow.Heal(run, _data), "공식 5층 맵 런에서 세션 생성 전 레거시 회복 우회 금지 (RD-11 §5·§9 #8)");
             Assert.AreEqual(50, run.CurrentHp);
-            Assert.IsFalse(run.ConsumedRestNodeIds.Contains("F1-N8"));
-            Assert.IsFalse(run.HasConfirmedNodeEffect("F1-N8"));
 
-            // 중간 휴식 노드에서도 동일하게 세션 생성 전 레거시 우회 차단
             int midRestPos = run.Map.MidRestPosition(1);
             run.StageIndex = midRestPos - 1;
             string midRestNodeId = run.CurrentNodeId;
             Assert.IsTrue(OfficialRestFlow.IsOfficialRestNode(run, midRestNodeId));
-            Assert.IsFalse(RestFlow.Heal(run, _data));
-            Assert.AreEqual(50, run.CurrentHp);
             Assert.IsFalse(run.ConsumedRestNodeIds.Contains(midRestNodeId));
             Assert.IsFalse(run.HasConfirmedNodeEffect(midRestNodeId));
 
-            // 2) 공식 휴식 선택 후 레거시 경로 재실행 차단
+            // 2) 공식 휴식 선택 후 재실행 차단
             run.StageIndex = 7; // F1-N8
             Assert.IsTrue(OfficialRestFlow.TryEnterOrGetSession(run, run.RunId, "F1-N8", out var ses, out _));
             Assert.IsTrue(OfficialRestFlow.TryHeal(run, run.RunId, "F1-N8", ses.SessionId, out _, out _));
+            Assert.IsTrue(run.ConsumedRestNodeIds.Contains("F1-N8"));
+            Assert.IsTrue(run.HasConfirmedNodeEffect("F1-N8"));
             run.CurrentHp = 40;
-            Assert.IsFalse(RestFlow.Heal(run, _data));
+            Assert.IsFalse(OfficialRestFlow.TryHeal(run, run.RunId, "F1-N8", ses.SessionId, out _, out _));
             Assert.AreEqual(40, run.CurrentHp);
 
-            // 3) 비휴식 노드·완료 노드·종료 런·HP 0 상태 우회 차단
+            // 3) 비휴식 노드·HP 0·종료 런 차단
             var edgeRun = NewOfficialRunAtRest("RUN-PMC01-EDGE", 32702L, floor: 1, stageIndexOverride: 0, currentHp: 50); // F1-N1 (Battle)
-            Assert.IsFalse(RestFlow.Heal(edgeRun, _data));
+            Assert.IsFalse(OfficialRestFlow.TryEnterOrGetSession(edgeRun, edgeRun.RunId, "F1-N1", out _, out _));
 
             edgeRun.StageIndex = 7; // F1-N8
             edgeRun.CurrentHp = 0;
-            Assert.IsFalse(RestFlow.Heal(edgeRun, _data));
             Assert.IsFalse(OfficialRestFlow.TryEnterOrGetSession(edgeRun, edgeRun.RunId, "F1-N8", out _, out var hp0St));
             Assert.AreEqual(OfficialRestStatus.RunNotInProgress, hp0St);
 
             edgeRun.CurrentHp = 50;
-            RunFlow.Forfeit(edgeRun);
-            Assert.IsFalse(RestFlow.Heal(edgeRun, _data));
-
-            // 4) 레거시 2층 런(run.Map == null) 호환성 유지 (회복만 유지, 영구 강화는 LG-03 제거)
-            var legacy = RunFlow.NewRun("RUN-PMC01-LEG", 32703L, "NEC", 80, StageOneBattleSim.NecStartDeck, Array.Empty<string>(), mode: RunMode.TwoFloors);
-            legacy.StageIndex = 7;
-            legacy.CurrentHp = 40;
-            var legOpt = RestFlow.Options(legacy, _data);
-            Assert.IsTrue(legOpt.CanHeal);
-            Assert.IsTrue(RestFlow.Heal(legacy, _data));
-            Assert.AreEqual(64, legacy.CurrentHp);
+            RunLifecycle.Forfeit(edgeRun);
+            Assert.IsFalse(OfficialRestFlow.TryEnterOrGetSession(edgeRun, edgeRun.RunId, "F1-N8", out _, out var forfeitSt));
+            Assert.AreEqual(OfficialRestStatus.RunNotInProgress, forfeitSt);
         }
 
         [Test]
@@ -616,44 +589,36 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(0, runRng.NodeBuffs.Count);
             Assert.AreEqual(0, runRng.EffectEvents.Count);
 
-            // 3) 조회 일관성: RestFlow.Options 및 CanPurifyAtRest가 실제 실행 가능 여부와 100% 일치 (상태·RNG 무변경)
+            // 3) 조회 일관성: OfficialRestFlow 및 CanPurifyAtRest가 실제 실행 가능 여부와 100% 일치 (상태·RNG 무변경)
             var runQ = NewOfficialRunAtRest("RUN-PMC03-QUERY", 32723L, floor: 1, currentHp: 50);
             Assert.IsTrue(RunPersistentEffects.TryAcquireFloorDebuffFromEvent(runQ, SchemaInvariants.CrusadePressureId, "PMC03_D", out var dQ, out _));
 
-            // 비휴식 노드(F1-N1): CanHeal=false, CanPurify=false
+            // 비휴식 노드(F1-N1): IsOfficialRestNode=false, CanPurifyAtRest=false
             runQ.StageIndex = 0; // F1-N1
-            var optNonRest = RestFlow.Options(runQ, _data);
-            Assert.IsFalse(optNonRest.CanHeal, "비휴식 노드에서 CanHeal=false");
-            Assert.IsFalse(optNonRest.CanPurify, "비휴식 노드에서 CanPurify=false");
+            Assert.IsFalse(OfficialRestFlow.IsOfficialRestNode(runQ, runQ.CurrentNodeId), "비휴식 노드에서 IsOfficialRestNode=false");
             Assert.IsFalse(RunPersistentEffects.CanPurifyAtRest(runQ), "비휴식 노드에서 CanPurifyAtRest=false");
 
-            // 공식 5층 휴식 노드(F1-N8) 세션 생성 전: 레거시 CanHeal=false, CanPurify=true
+            // 공식 5층 휴식 노드(F1-N8) 세션 생성 전: PreviewHeal.CanHeal=true, CanPurifyAtRest=true
             runQ.StageIndex = 7; // F1-N8
-            var optPreSes = RestFlow.Options(runQ, _data);
-            Assert.IsFalse(optPreSes.CanHeal, "공식 5층 맵 런에서 레거시 RestFlow.Options.CanHeal=false");
-            Assert.IsTrue(optPreSes.CanPurify, "정화 대상이 있는 공식 휴식 노드에서는 CanPurify=true");
+            Assert.IsTrue(OfficialRestFlow.IsOfficialRestNode(runQ, runQ.CurrentNodeId));
+            Assert.IsTrue(OfficialRestFlow.PreviewHeal(runQ).CanHeal, "공식 5층 휴식 노드에서 CanHeal=true");
+            Assert.IsTrue(RunPersistentEffects.CanPurifyAtRest(runQ), "정화 대상이 있는 공식 휴식 노드에서는 CanPurifyAtRest=true");
 
-            // HP 0 상태: CanPurifyAtRest=false, RestFlow.Options 전부 false
+            // HP 0 상태: CanPurifyAtRest=false, 세션 진입 거부
             runQ.CurrentHp = 0;
             Assert.IsFalse(RunPersistentEffects.CanPurifyAtRest(runQ), "HP 0에서는 CanPurifyAtRest=false");
-            var optHp0 = RestFlow.Options(runQ, _data);
-            Assert.IsFalse(optHp0.CanHeal);
-            Assert.IsFalse(optHp0.CanPurify);
+            Assert.IsFalse(OfficialRestFlow.TryEnterOrGetSession(runQ, runQ.RunId, "F1-N8", out _, out _));
             runQ.CurrentHp = 50;
 
-            // 공식 세션 진입 + 회복 소비 후: Options 전부 false, CanPurifyAtRest=false
+            // 공식 세션 진입 + 회복 소비 후: CanPurifyAtRest=false, 재회복 거부
             Assert.IsTrue(OfficialRestFlow.TryEnterOrGetSession(runQ, runQ.RunId, "F1-N8", out var sesQ, out _));
             Assert.IsTrue(OfficialRestFlow.TryHeal(runQ, runQ.RunId, "F1-N8", sesQ.SessionId, out _, out _));
-            var optConsumed = RestFlow.Options(runQ, _data);
-            Assert.IsFalse(optConsumed.CanHeal);
-            Assert.IsFalse(optConsumed.CanPurify);
             Assert.IsFalse(RunPersistentEffects.CanPurifyAtRest(runQ));
+            Assert.IsFalse(OfficialRestFlow.TryHeal(runQ, runQ.RunId, "F1-N8", sesQ.SessionId, out _, out _));
 
-            // 노드 완료 후에도 조회 결과 전부 false, 조회에 의한 RNG 소비 0
+            // 노드 완료 후에도 재진입 거부, 조회에 의한 RNG 소비 0
             Assert.IsTrue(RunProgression.TryCompleteNode(runQ, runQ.RunId, "F1-N8", out _));
-            var optAfterComplete = RestFlow.Options(runQ, _data);
-            Assert.IsFalse(optAfterComplete.CanHeal);
-            Assert.IsFalse(optAfterComplete.CanPurify);
+            Assert.IsFalse(OfficialRestFlow.TryEnterOrGetSession(runQ, runQ.RunId, "F1-N8", out _, out _));
             Assert.IsFalse(runQ.EnsureRngStreams().HasStream(RngStreamKey.ForNodeBuff(1, 7, 0)));
             Assert.IsTrue(runQ.FloorDebuffs.Contains(dQ));
         }

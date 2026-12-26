@@ -46,7 +46,7 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void FiveFloorMap_Shows45NodesAndLetsShopAndSanctuaryNodesBePassed()
+        public void FiveFloorMap_Shows45Nodes_AndNonBattleNodesAreNotEnteredThroughLegacyRunMapSession()
         {
             var data = StageOneBattleSim.Loaded();
             var run = ClassSelectionFlow.StartNewRun("R-MAP", 3, "NEC", MetaSaveDTO.New());
@@ -59,7 +59,7 @@ namespace DarkLegion.Tests.EditMode
             run.Floor = 2;
             run.StageIndex = 5;
             var shop = map.Capture().Nodes.Single(n => n.State == MapNodeState.Current);
-            Assert.AreEqual(("F2-N6", NodeKind.Shop, true), (shop.Id, shop.Kind, shop.Enterable));
+            Assert.AreEqual(("F2-N6", NodeKind.Shop, false), (shop.Id, shop.Kind, shop.Enterable));
         }
 
         [Test]
