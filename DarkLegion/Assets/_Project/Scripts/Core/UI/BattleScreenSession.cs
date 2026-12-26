@@ -7,40 +7,32 @@ namespace DarkLegion.Core
     /// <summary>전투 화면 입력 (`37` §2.1). 화면은 이 목록으로 잠그고, 통과한 입력만 Core를 부른다.</summary>
     public enum BattleScreenInput
     {
-        Summon,
-        PlaySkillOrAction,
-        Sacrifice,
-        Fusion,
-        ToggleCommand,
-        SetAttackTarget,
-        Move,
-        EndTurn,
-        Attack,
-        Inspect,
-        ChooseDiscard,
-        ChooseReplace
+        Summon = 0,
+        PlaySkillOrAction = 1,
+        Move = 6,
+        EndTurn = 7,
+        Attack = 8,
+        Inspect = 9,
+        ChooseDiscard = 10
     }
 
     /// <summary>
     /// 효과가 플레이어의 선택을 기다리는 상태 (GUI-08). 선택을 마치기 전에는 다른 입력·턴 종료가 막힌다.
-    /// 둘 다 효과의 일부라 취소가 없다 (D-63 버리기, `09` §3.2 "선택 필수").
+    /// 효과의 일부라 취소가 없다 (D-63 버리기).
     /// </summary>
     public enum BattleChoiceMode
     {
-        None,
+        None = 0,
         /// <summary>손패에서 버릴 카드 (기회 포착, D-63).</summary>
-        Discard,
-        /// <summary>토큰을 놓을 칸이 없어 교체할 Front 아군 (`09` §3).</summary>
-        Replace
+        Discard = 1
     }
 
     /// <summary>
-    /// 페이즈별 입력 잠금. Main Phase 밖에서는 `37` §2.1 표대로 막고, 커맨드·턴 종료만 Command Phase에서도 연다.
-    /// 상세 보기는 항상. 버릴 카드·토큰 교체는 Core가 그 상태로 들어갈 때만 (`09` §3.2, D-63).
+    /// 페이즈별 입력 잠금. 상세 보기는 항상, 버릴 카드는 Core가 그 상태로 들어갈 때만 (D-63).
     /// </summary>
     public static class BattleScreenRules
     {
-        /// <summary>2턴 팁이 닫히는 시간 (`37` §3, 단계 4·5).</summary>
+        /// <summary>2턴 팁이 닫히는 시간 (`37` §3, 단계 4).</summary>
         public const int TipDismissSeconds = 3;
 
         public static bool PhaseAllows(BattleScreenInput input, BattleState state)
@@ -49,23 +41,15 @@ namespace DarkLegion.Core
             {
                 case BattleScreenInput.Inspect:
                     return true;
-                case BattleScreenInput.Sacrifice:
-                    // RD08-S01·T8-20: 전장 몬스터를 골라 희생하는 독립 입력은 없다. 희생은 카드 사용 JU 안에서만 일어난다.
-                    return false;
                 case BattleScreenInput.Summon:
                 case BattleScreenInput.PlaySkillOrAction:
-                case BattleScreenInput.Fusion:
                 case BattleScreenInput.Move:
                     return state == BattleState.PlayerPhase;
-                case BattleScreenInput.ToggleCommand:
-                case BattleScreenInput.SetAttackTarget:
                 case BattleScreenInput.EndTurn:
                 case BattleScreenInput.Attack:
                     return state == BattleState.PlayerPhase || state == BattleState.CommandPhase;
                 case BattleScreenInput.ChooseDiscard:
                     return state == BattleState.WaitingDiscard;
-                case BattleScreenInput.ChooseReplace:
-                    return state == BattleState.WaitingReplace;
                 default:
                     return false;
             }
@@ -84,11 +68,6 @@ namespace DarkLegion.Core
                 case IntentKind.Special: return "특수";
                 default: return "";
             }
-        }
-
-        public static string CommandLabel(UnitCommand command)
-        {
-            return command == UnitCommand.Defend ? "방어" : "공격";
         }
     }
 
@@ -146,8 +125,6 @@ namespace DarkLegion.Core
         public int Atk;
         public int Def;
         public int Shield;
-        public UnitCommand Command;
-        public string CommandLabel;
         public IntentKind Intent;
         public string IntentLabel;
         /// <summary>진화할 수 있는 아군의 진행도. 진화하지 않으면 null.</summary>
@@ -164,9 +141,6 @@ namespace DarkLegion.Core
         public AttackReadiness Readiness;
         public int AttacksLeft;
         public int ExecuteAuraTurns;
-        public string AttackTargetId;
-        /// <summary>토큰 교체 대기에서 고를 수 있는 아군 (Front, GUI-08).</summary>
-        public bool Selectable;
         public StatusView[] Statuses = new StatusView[0];
     }
 
@@ -197,16 +171,6 @@ namespace DarkLegion.Core
             type == StatusType.Taunt ? null : "STATUS_" + type.ToString().ToUpperInvariant();
     }
 
-    /// <summary>융합 창에 보여줄 비용·예상 결과 (`37` §2.1). 확인 전에 난수를 굴리지 않는다.</summary>
-    public sealed class FusionPreview
-    {
-        public int Cost;
-        public string ResultCardId;
-        public bool Random;
-        public bool CanConfirm;
-        public FusionError Error;
-    }
-
     /// <summary>전투 화면이 그릴 값. Core 상태를 읽기만 한다.</summary>
     public sealed class BattleScreenSnapshot
     {
@@ -227,22 +191,17 @@ namespace DarkLegion.Core
         public int DiscardCount;
         public int ExhaustCount;
         public bool EndTurnEnabled;
-        public bool FusionEnabled;
-        public bool SacrificeEnabled;
         public BattleOutcome Outcome;
         public BattleState State;
-        /// <summary>0이면 안내 문구 없음. 1~5는 `37` §3.</summary>
+        /// <summary>0이면 안내 문구 없음. 1~4는 `37` §3.</summary>
         public int TutorialStep;
         public string TutorialMessage;
         public bool TutorialBlocking;
         public string HighlightCardId;
         public string HighlightCardId2;
         public SlotPosition? HighlightAllySlot;
-        public bool HighlightSacrifice;
         public bool HighlightIntents;
-        public bool HighlightCommands;
         public bool WaitingDiscard;
-        public bool WaitingReplace;
         /// <summary>지금 기다리는 선택과 그 안내 (GUI-08). None이면 안내는 null.</summary>
         public BattleChoiceMode Choice;
         public BattleChoiceId? ChoiceRequestId;
@@ -310,7 +269,6 @@ namespace DarkLegion.Core
             Legion,
             Open,
             TipIntent,
-            TipCommand,
             TipsDone
         }
 
@@ -403,7 +361,6 @@ namespace DarkLegion.Core
                     // 단계 2(추출→직접 희생)는 RD08-S01·D06으로 진행할 수 없어 건너뛴다 (IMP-024A, 사용자 결정 2026-12-11).
                     case Guide.Legion: return 3;
                     case Guide.TipIntent: return 4;
-                    case Guide.TipCommand: return 5;
                     default: return 0;
                 }
             }
@@ -423,8 +380,6 @@ namespace DarkLegion.Core
                         return "Crystal로 군단을 세워라. 뼈 병사와 굶주린 구울을 소환하라.";
                     case Guide.TipIntent:
                         return "적 머리 위 아이콘은 이번 턴 적이 할 행동의 종류다. 공격이 오면 대비하라.";
-                    case Guide.TipCommand:
-                        return "몬스터를 누르면 공격과 방어를 바꿀 수 있다. 방어하면 이번 턴 Shield를 얻는다.";
                     default:
                         return null;
                 }
@@ -473,7 +428,6 @@ namespace DarkLegion.Core
                 switch (Context.State)
                 {
                     case BattleState.WaitingDiscard:
-                    case BattleState.WaitingReplace:
                         return UiInputState.ChoicePending;
                     case BattleState.PlayerPhase:
                     case BattleState.CommandPhase:
@@ -492,8 +446,7 @@ namespace DarkLegion.Core
             SyncEmergencyOutcome();
             if (Context.Outcome != BattleOutcome.None) return input == BattleScreenInput.Inspect;
             if (Context.BlocksNormalInput && input != BattleScreenInput.Inspect
-                && !(input == BattleScreenInput.ChooseDiscard && Context.State == BattleState.WaitingDiscard)
-                && !(input == BattleScreenInput.ChooseReplace && Context.State == BattleState.WaitingReplace)) return false;
+                && !(input == BattleScreenInput.ChooseDiscard && Context.State == BattleState.WaitingDiscard)) return false;
             if (!BattleScreenRules.PhaseAllows(input, Context.State)) return false;
             if (!TutorialBlocking) return true;
             switch (_guide)
@@ -529,8 +482,6 @@ namespace DarkLegion.Core
                 ExhaustCount = deck.ExhaustPile.Count,
                 EndTurnEnabled = Allows(BattleScreenInput.EndTurn),
                 FreeFusion = player.FreeFusionAvailable,
-                FusionEnabled = !Context.UsesOfficialCombat && Allows(BattleScreenInput.Fusion) && (player.FusionCharge > 0 || player.FreeFusionAvailable),
-                SacrificeEnabled = Allows(BattleScreenInput.Sacrifice) && LivingAlly(null) != null,
                 Outcome = Context.Outcome,
                 State = Context.State,
                 TutorialStep = TutorialStep,
@@ -538,7 +489,6 @@ namespace DarkLegion.Core
                 TutorialBlocking = TutorialBlocking,
                 ChoiceRequestId = Context.ActiveChoice?.Id,
                 WaitingDiscard = Context.State == BattleState.WaitingDiscard,
-                WaitingReplace = Context.State == BattleState.WaitingReplace,
                 Hand = deck.Hand.Select(ViewOf).ToArray(),
                 Traps = InstalledTrapView.Of(Context),
                 PlayerStatuses = StatusesOf(player),
@@ -581,14 +531,6 @@ namespace DarkLegion.Core
                 snap.PendingDiscards = Context.PendingDiscards;
                 snap.ChoicePrompt = "버릴 카드를 손패에서 " + Context.PendingDiscards + "장 고르세요. (기회 포착)";
                 snap.EndTurnBlockedReason = "버릴 카드를 먼저 고르세요.";
-            }
-            else if (Context.State == BattleState.WaitingReplace)
-            {
-                snap.Choice = BattleChoiceMode.Replace;
-                snap.ChoicePrompt = "토큰을 놓을 빈 칸이 없습니다. 교체할 Front 아군을 고르세요.";
-                snap.EndTurnBlockedReason = "교체할 Front 아군을 먼저 고르세요.";
-                var front = Context.Field.At(TeamType.Player, SlotPosition.Front) as RuntimeMonster;
-                snap.Allies[(int)SlotPosition.Front].Selectable = front != null && !front.IsDead;
             }
         }
 
@@ -726,63 +668,6 @@ namespace DarkLegion.Core
             finally { if (Log != null) Log.Automatic = false; }
         }
 
-        /// <summary>공통 희생 Crystal은 없다 (RD08-D06). 기존 화면 호환을 위해 항상 0.</summary>
-        public int SacrificeGain(string unitId) => 0;
-
-        /// <summary>전장 몬스터 직접 희생 입력은 없다 (RD08-S01·T8-20). 항상 거부하며 상태를 바꾸지 않는다.</summary>
-        public bool TrySacrifice(string unitId) => false;
-
-        public FusionPreview PreviewFusion(int instanceA, int instanceB)
-        {
-            var preview = new FusionPreview { Error = FusionError.NotInHand };
-            var a = FindHand(instanceA);
-            var b = FindHand(instanceB);
-            if (a == null || b == null) return preview;
-            var da = Context.Cards?.Get(a.CardId);
-            var db = Context.Cards?.Get(b.CardId);
-            if (da != null && db != null && da.Type == CardType.Monster && db.Type == CardType.Monster
-                && da.Level == db.Level && a != b)
-            {
-                preview.Cost = FusionSystem.CostFor(da.Level);
-                if (Context.Fusion != null && Context.Fusion.TryGetFixed(a.CardId, b.CardId, out _, out var result))
-                    preview.ResultCardId = result;
-                else
-                    preview.Random = true;
-            }
-            var error = FusionSystem.Validate(Context, a, b);
-            // 공식 융합은 융합 카드로만 한다. 레거시 영구 융합은 공식 전투에서 부르지 않는다.
-            if (error == FusionError.None && (Context.UsesOfficialCombat || !Allows(BattleScreenInput.Fusion))) error = FusionError.InvalidPhase;
-            preview.Error = error;
-            preview.CanConfirm = error == FusionError.None;
-            return preview;
-        }
-
-        public bool TryFuse(int instanceA, int instanceB)
-        {
-            if (!PreviewFusion(instanceA, instanceB).CanConfirm) return false;
-            var a = FindHand(instanceA);
-            var b = FindHand(instanceB);
-            return Commit(() => Context.Fuse(a, b).Ok, null);
-        }
-
-        public bool ToggleCommand(string unitId)
-        {
-            if (!Allows(BattleScreenInput.ToggleCommand)) return false;
-            var ally = LivingAlly(unitId);
-            if (ally == null) return false;
-            var next = ally.Command == UnitCommand.Attack ? UnitCommand.Defend : UnitCommand.Attack;
-            return Execute(() => Context.SetCommand(ally, next));
-        }
-
-        public bool TrySetAttackTarget(string allyId, string enemyId)
-        {
-            if (!Allows(BattleScreenInput.SetAttackTarget)) return false;
-            var ally = LivingAlly(allyId);
-            var enemy = FindUnit(enemyId) as RuntimeEnemy;
-            if (ally == null || enemy == null) return false;
-            return Execute(() => Context.SetAttackTarget(ally, enemy));
-        }
-
         public bool TryMove(string unitId, SlotPosition to)
         {
             if (!Allows(BattleScreenInput.Move)) return false;
@@ -796,8 +681,8 @@ namespace DarkLegion.Core
             if (!Allows(BattleScreenInput.EndTurn)) return false;
             return Execute(() =>
             {
-                // 공식 전투의 턴 종료는 공격을 만들지 않는다 (DC-BTL-03). 레거시 전투만 방어·일괄 공격을 먼저 실행한다.
-                var outcome = Context.UsesOfficialCombat ? Context.EndPlayerTurnOnly() : Context.EndPlayerTurn();
+                // 턴 종료는 공격·방어 보호막을 만들지 않는다 (DC-BTL-03, LG-02).
+                var outcome = Context.EndPlayerTurn();
                 if (outcome == BattleOutcome.None && Context.Outcome == BattleOutcome.None) BeginPlayerTurn();
                 else Settle();
                 return true;
@@ -819,27 +704,11 @@ namespace DarkLegion.Core
             });
         }
 
-        public bool TryReplace(string unitId) => TryReplace(unitId, Context.ActiveChoice?.Id);
-
-        public bool TryReplace(string unitId, BattleChoiceId? requestId)
-        {
-            if (!Nullable.Equals(requestId, Context.ActiveChoice?.Id) || !Allows(BattleScreenInput.ChooseReplace)) return false;
-            var ally = FindUnit(unitId);
-            if (ally == null) return false;
-            return Commit(() => Context.Field.ResolveReplace(ally, Context), null);
-        }
-
-        /// <summary>팁을 누른다 (`37` §3). 4 다음은 5, 5 다음은 안내 끝.</summary>
+        /// <summary>팁을 누른다 (`37` §3). 4 다음은 안내 끝.</summary>
         public bool DismissTip()
         {
             if (IsClosed) return false;
             if (_guide == Guide.TipIntent)
-            {
-                _guide = Guide.TipCommand;
-                _tipSeconds = 0;
-                return true;
-            }
-            if (_guide == Guide.TipCommand)
             {
                 _guide = Guide.TipsDone;
                 _tipSeconds = 0;
@@ -851,7 +720,7 @@ namespace DarkLegion.Core
         /// <summary>팁이 떠 있는 동안만 쌓인다. <see cref="BattleScreenRules.TipDismissSeconds"/>초면 닫힌다.</summary>
         public void AdvanceTipClock(float seconds)
         {
-            if (_guide != Guide.TipIntent && _guide != Guide.TipCommand) return;
+            if (_guide != Guide.TipIntent) return;
             if (seconds <= 0 || IsClosed) return;
             _tipSeconds += seconds;
             if (_tipSeconds >= BattleScreenRules.TipDismissSeconds) DismissTip();
@@ -1087,9 +956,6 @@ namespace DarkLegion.Core
             if (unit is RuntimeMonster monster)
             {
                 view.Atk = Context.EffectiveAttack(monster);
-                view.Command = monster.Command;
-                view.CommandLabel = BattleScreenRules.CommandLabel(monster.Command);
-                view.AttackTargetId = monster.AttackTarget == null ? null : monster.AttackTarget.UnitId;
                 view.AttacksLeft = monster.RemainingAttacks;
                 view.FusionResult = monster.IsFusionResult;
                 view.Element = monster.ElementEnhancement;
@@ -1129,9 +995,6 @@ namespace DarkLegion.Core
                     break;
                 case Guide.TipIntent:
                     snap.HighlightIntents = true;
-                    break;
-                case Guide.TipCommand:
-                    snap.HighlightCommands = true;
                     break;
             }
         }

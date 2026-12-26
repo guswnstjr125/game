@@ -186,7 +186,6 @@ namespace DarkLegion.Tests.EditMode
             ctx.Queue.EnqueueMain(new DamageAction { Source = attacker, Target = elite, BaseDamage = 1, IsAttack = true, IsDirectAttack = true });
             ctx.Queue.Process();
             Assert.AreEqual(20 - expectedCounter - 3, attacker.CurrentHP, "B2 반격 + 반사 3 고정");
-            attacker.Command = UnitCommand.Defend;
             ctx.EndPlayerTurn();
             int hpBeforeSecond = attacker.CurrentHP;
             ctx.Queue.EnqueueMain(new DamageAction { Source = attacker, Target = elite, BaseDamage = 1, IsAttack = true, IsDirectAttack = true });

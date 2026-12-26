@@ -5,12 +5,10 @@ namespace DarkLegion.Core
 {
     /// <summary>
     /// 라운드 진행 (`RD-05` §3): 플레이어 턴 시작 → 행동 → 플레이어 턴 종료 → 적 턴 → 라운드 종료.
-    /// 레거시 커맨드 Resolve는 IMP-012 개별 공격 JU로 이전하기 전까지 호환 경로로 유지한다.
+    /// 플레이어 공격은 개별 공격(`TryAttack`) 및 전체 자동 공격(`AutoAttackPlanner`)으로만 실행되며 턴 종료는 공격·방어 보호막을 생성하지 않는다 (`DC-BTL-03`, LG-02).
     /// </summary>
     public static class TurnFlow
     {
-        public const int DefendShieldBase = 3;
-
         public static void StartPlayerTurn(BattleContext ctx)
         {
             if (ctx.CanStartPlayerTurn()) ApplyPlayerTurnStart(ctx);
@@ -34,11 +32,6 @@ namespace DarkLegion.Core
                 ctx.EvaluateOutcome();
                 return;
             }
-            foreach (var a in ctx.Allies)
-            {
-                a.Command = UnitCommand.Attack;
-                a.AttackTarget = null;
-            }
             MonsterEffects.OnPlayerTurnStart(ctx);
             // IMP-090: 공식 몬스터 특성 PlayerTurnStart (등장 순서, 배열 순서).
             OfficialMonsterTraitRuntime.OnPlayerTurnStart(ctx);
@@ -46,52 +39,17 @@ namespace DarkLegion.Core
             ctx.FixIntents();
         }
 
-        /// <param name="legacyBatch">레거시 방어·일괄 공격을 먼저 실행할지. 공식 화면의 턴 종료는 false다 (DC-BTL-03).</param>
-        public static BattleOutcome EndPlayerTurn(BattleContext ctx, bool legacyBatch = true)
+        /// <summary>플레이어 턴을 종료하고 적 턴·라운드 종료를 진행한다 (DC-BTL-03, RD05-R05). 공격·방어 보호막을 자동 생성하지 않는다.</summary>
+        public static BattleOutcome EndPlayerTurn(BattleContext ctx)
         {
             // AwaitChoice·전투 종료·비상 중단·중간 선택·비 PlayerPhase: 무효 (RD05-R04, SAFE-011-02·03·04)
             if (ctx.BlocksNormalInput || ctx.IsBattleEnded || ctx.IsSessionClosed) return ctx.Outcome;
-            if (ctx.ActiveChoice != null
-                || ctx.State == BattleState.WaitingDiscard
-                || ctx.State == BattleState.WaitingReplace) return ctx.Outcome;
-            // PlayerPhase·CommandPhase는 플레이어 행동 가능 구간의 일부 (RD05-R04, 레거시 Command Phase)
+            if (ctx.ActiveChoice != null || ctx.State == BattleState.WaitingDiscard) return ctx.Outcome;
             if (ctx.State != BattleState.PlayerPhase && ctx.State != BattleState.CommandPhase)
                 return ctx.Outcome;
 
-            // 레거시 Resolve: 명시 방어만. 미공격 자동 방어 없음 (F23, RD05-R05).
             ctx.State = BattleState.Resolving;
-            if (legacyBatch && ResolveLegacyBatch(ctx) != BattleOutcome.None) return ctx.Outcome;
             return FinishRound(ctx);
-        }
-
-        static BattleOutcome ResolveLegacyBatch(BattleContext ctx)
-        {
-            var order = Enumerable.Range(0, BattleField.AllySlotCount)
-                .Select(i => ctx.Field.At(TeamType.Player, (SlotPosition)i) as RuntimeMonster)
-                .Where(m => m != null && !m.IsDead).ToList();
-
-            // 임시 호환 정책 (FIX-012-02, 최종 설계 아님): 이번 턴에 개별 공격을 한 몬스터는 방어 보호막을 받지 않는다.
-            // 방어 명령 몬스터는 아래 일괄 공격에서 빠지므로 이 시점의 소비 횟수는 개별 공격뿐이다.
-            foreach (var m in order.Where(m => m.Command == UnitCommand.Defend && m.Statuses.CanUseAbility && m.AttacksConsumedThisTurn == 0))
-            {
-                m.Statuses.Apply(StatusType.Shield, DefendShieldBase + m.EffectiveDefense, ctx);
-            }
-            foreach (var m in order.Where(m => m.Command == UnitCommand.Attack))
-            {
-                // 소환 턴 자격 없으면 남은 횟수(X)가 있어도 공격하지 않는다 (T5-07, RD05-N01).
-                if (!m.CanBasicAttack(ctx.Turn)) continue;
-                var attackSequence = new AttackSequence();
-                while (m.RemainingAttacks > 0)
-                {
-                    if (m.IsDead || !m.Statuses.CanDirectAttack) break;
-                    // FIX-011-03: 유효 대상 확정 후에만 U 소비. 대상 없으면 U 불변.
-                    var target = ctx.BatchAttackTarget(m);
-                    if (target == null) break;
-                    if (!ctx.ResolveAttack(m, target, attackSequence)) break;
-                    if (ctx.EvaluateOutcome() != BattleOutcome.None) return ctx.Outcome;
-                }
-            }
-            return ctx.EvaluateOutcome();
         }
 
         static BattleOutcome FinishRound(BattleContext ctx)

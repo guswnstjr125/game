@@ -33,7 +33,7 @@ namespace DarkLegion.Tests.PlayMode
                 "DarkLegion.Core.RestScreenSession, DarkLegion.Core", "DarkLegion.Core.ClassSelectScreenSession, DarkLegion.Core", "DarkLegion.Core.MetaGrowthScreenSession, DarkLegion.Core",
                 "DarkLegion.Core.SanctuaryFlow, DarkLegion.Core", "DarkLegion.Core.ConsumableFlow, DarkLegion.Core"
             }.SelectMany(name => MethodsOf(Type.GetType(name, true)))
-            .Concat(Named(typeof(TurnFlow), "ResolveLegacyBatch")).Concat(Named(typeof(RunProgression), "CompleteCurrentNodeLegacy"))
+            .Concat(Named(typeof(RunProgression), "CompleteCurrentNodeLegacy"))
             .Concat(Named(typeof(RunBattle), "Start", "StartForced", "StartSpecialEvent", "AddLegacyProgress"))
             .Concat(Named(typeof(BattleScreenSession), "StartFirstNecBattle")).ToArray();
 
@@ -143,8 +143,9 @@ namespace DarkLegion.Tests.PlayMode
                 RunFlow.CompleteNode(RunFlow.NewRun("M", 7, "NEC", 80, new[] { "NEC_MON_001" }, new string[0]));
             }).GetAwaiter().GetResult();
 
-            foreach (string name in new[] { "BattleScreenSession.StartFirstNecBattle", "RunBattle.Start", "RunBattle.StartForced", "RunBattle.AddLegacyProgress", "TurnFlow.ResolveLegacyBatch", "RunProgression.CompleteCurrentNodeLegacy" })
+            foreach (string name in new[] { "BattleScreenSession.StartFirstNecBattle", "RunBattle.Start", "RunBattle.StartForced", "RunBattle.AddLegacyProgress", "RunProgression.CompleteCurrentNodeLegacy" })
                 Assert.Greater(LegacyCallCounter.LegacyOnlyCalls(name), 0, name);
+            Assert.IsNull(typeof(TurnFlow).GetMethod("ResolveLegacyBatch", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static), "LG-02: ResolveLegacyBatch 제거 확인");
         }
 
         /// <summary>서비스마다 공개 메서드 하나를 한 번 부른다. 그 메서드는 같은 서비스의 다른 메서드를 부르지 않는다.</summary>

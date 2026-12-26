@@ -267,7 +267,7 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void MIX_IndividualThenEndTurn_DoesNotRepeatConsumedAttack()
+        public void MIX_EndTurn_DoesNotExecuteBatchAttack_OrGrantDefendShield()
         {
             var a = Ally(SlotPosition.Front, atk: 3);
             var b = Ally(SlotPosition.Middle, atk: 5);
@@ -275,30 +275,16 @@ namespace DarkLegion.Tests.EditMode
             _ctx.StartPlayerTurn();
             AssertAccepted(a, e);
 
-            _ctx.EndPlayerTurn(); // 임시 호환 일괄 공격: b만 남은 횟수 1
+            _ctx.EndPlayerTurn(); // LG-02: 일괄 공격·방어 보호막 없음
 
-            Assert.AreEqual(42, e.CurrentHP, "a 3 + b 5, a 재공격 없음");
+            Assert.AreEqual(47, e.CurrentHP, "개별 공격 a(3)만 적용, 턴 종료 일괄 공격 없음");
             Assert.AreEqual(1, a.AttacksConsumedThisTurn);
-            Assert.AreEqual(1, b.AttacksConsumedThisTurn);
+            Assert.AreEqual(0, b.AttacksConsumedThisTurn);
+            Assert.AreEqual(0, b.Shield);
         }
 
         [Test]
-        public void MIX_BatchUsesOnlyRemainingAttacks()
-        {
-            var a = Ally(SlotPosition.Front, atk: 3);
-            var e = Enemy(SlotPosition.Front);
-            _ctx.StartPlayerTurn();
-            a.BonusAttacksThisTurn = 2; // 총 3
-            AssertAccepted(a, e);
-
-            _ctx.EndPlayerTurn();
-
-            Assert.AreEqual(41, e.CurrentHP);
-            Assert.AreEqual(3, a.AttacksConsumedThisTurn);
-        }
-
-        [Test]
-        public void EVT_AllyAttacked_IsRaisedOncePerAttack_OnBothPaths()
+        public void EVT_AllyAttacked_IsRaisedOncePerIndividualAttack()
         {
             int legacy = 0, bus = 0;
             _ctx.Triggers.AllyAttacked += (c, ally, target, killed) => legacy++;
@@ -312,151 +298,13 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(1, legacy);
             Assert.AreEqual(1, bus);
 
-            _ctx.EndPlayerTurn();
+            AssertAccepted(a, e);
             Assert.AreEqual(2, legacy);
             Assert.AreEqual(2, bus);
-        }
-
-        // ---------- FIX-012-01: 임시 일괄 공격의 도발 제한 ----------
-
-        [Test]
-        public void FIX01_Batch_IgnoresNonTauntChoice_AndHitsTaunt()
-        {
-            var a = Ally(SlotPosition.Front);
-            var plain = Enemy(SlotPosition.Front);
-            var taunt = Enemy(SlotPosition.Back, taunt: true);
-            _ctx.StartPlayerTurn();
-            Assert.IsTrue(_ctx.SetAttackTarget(a, plain), "화면의 선택 입력은 그대로 받는다");
 
             _ctx.EndPlayerTurn();
-
-            Assert.AreEqual(50, plain.CurrentHP);
-            Assert.AreEqual(47, taunt.CurrentHP);
-        }
-
-        [Test]
-        public void FIX01_Batch_KeepsChosenTauntAmongSeveral()
-        {
-            var a = Ally(SlotPosition.Front);
-            var first = Enemy(SlotPosition.Front, taunt: true);
-            var chosen = Enemy(SlotPosition.Back, taunt: true);
-            _ctx.StartPlayerTurn();
-            Assert.IsTrue(_ctx.SetAttackTarget(a, chosen));
-
-            _ctx.EndPlayerTurn();
-
-            Assert.AreEqual(50, first.CurrentHP);
-            Assert.AreEqual(47, chosen.CurrentHP);
-        }
-
-        [Test]
-        public void FIX01_Batch_AutoTaunt_UsesAppearanceOrder_NotSlotOrCollectionOrder()
-        {
-            Ally(SlotPosition.Front);
-            var earliest = Enemy(SlotPosition.Back, taunt: true);
-            var later = Enemy(SlotPosition.Front, taunt: true);
-            _ctx.Enemies.Remove(later);
-            _ctx.Enemies.Insert(0, later);
-            _ctx.StartPlayerTurn();
-
-            _ctx.EndPlayerTurn();
-
-            Assert.AreEqual(47, earliest.CurrentHP);
-            Assert.AreEqual(50, later.CurrentHP);
-        }
-
-        [Test]
-        public void FIX01_Batch_DeadOrUntargetableTaunt_GivesNoRestriction()
-        {
-            var a = Ally(SlotPosition.Front);
-            var plain = Enemy(SlotPosition.Front);
-            var hidden = Enemy(SlotPosition.Middle, taunt: true);
-            var dead = Enemy(SlotPosition.Back, hp: 3, taunt: true);
-            var killer = Ally(SlotPosition.Middle);
-            hidden.Flags.Untargetable = true;
-            _ctx.StartPlayerTurn();
-            AssertAccepted(killer, dead);
-            Assert.IsTrue(dead.IsDead);
-            Assert.IsTrue(_ctx.SetAttackTarget(a, plain));
-
-            _ctx.EndPlayerTurn();
-
-            Assert.AreEqual(47, plain.CurrentHP);
-            Assert.AreEqual(50, hidden.CurrentHP);
-        }
-
-        [Test]
-        public void FIX01_Batch_NoLegalTarget_ConsumesNoAttack()
-        {
-            var a = Ally(SlotPosition.Front);
-            var hidden = Enemy(SlotPosition.Front);
-            hidden.Flags.Untargetable = true;
-            _ctx.StartPlayerTurn();
-
-            _ctx.EndPlayerTurn();
-
-            Assert.AreEqual(0, a.AttacksConsumedThisTurn);
-            Assert.AreEqual(50, hidden.CurrentHP);
-        }
-
-        // ---------- FIX-012-02: 방어 명령 임시 호환 정책 ----------
-
-        /// <summary>HIT8(공격 8)에게 DEF 1 아군이 맞는다. 방어 보호막(3+1)이 있으면 HP 3, 없으면 7 감소.</summary>
-        private RuntimeMonster DefendingAlly(out RuntimeEnemy hitter)
-        {
-            var a = new RuntimeMonster("D" + (++_nextId), "NEC_MON_001", 20, 3, 1, null, false);
-            Assert.AreEqual(SummonResult.Placed, _ctx.Field.TrySummonAlly(a, SlotPosition.Front, _ctx));
-            _ctx.Queue.Process();
-            hitter = new RuntimeEnemy("H" + (++_nextId), "ENE_TEST_HIT8", 50, 8, 0, false);
-            Assert.IsTrue(_ctx.Field.PlaceEnemy(hitter, SlotPosition.Front, _ctx));
-            _ctx.StartPlayerTurn();
-            Assert.IsTrue(_ctx.SetCommand(a, UnitCommand.Defend));
-            return a;
-        }
-
-        [Test]
-        public void FIX02_DefendThenIndividualAttack_GetsNoDefendShield()
-        {
-            var a = DefendingAlly(out var hitter);
-            AssertAccepted(a, hitter);
-
-            _ctx.EndPlayerTurn();
-
-            // IMP-013 / RD05-C02: 개별 공격 시 반격 7(8−1) + 적 턴 공격 7(방어 보호막 미지급) = 14 → 20−14=6
-            Assert.AreEqual(6, a.CurrentHP);
-            Assert.AreEqual(1, a.AttacksConsumedThisTurn);
-        }
-
-        [Test]
-        public void FIX02_RejectedAttack_KeepsDefendShield()
-        {
-            var a = DefendingAlly(out _);
-            AssertRejected(AttackRejection.InvalidTarget, a, null);
-
-            _ctx.EndPlayerTurn();
-
-            Assert.AreEqual(17, a.CurrentHP);
-        }
-
-        [Test]
-        public void FIX02_DefendWithoutAttack_KeepsShield_AndShieldReturnsNextTurn()
-        {
-            var a = DefendingAlly(out var hitter);
-            _ctx.EndPlayerTurn();
-            Assert.AreEqual(17, a.CurrentHP);
-            Assert.AreEqual(0, a.AttacksConsumedThisTurn);
-
-            _ctx.StartPlayerTurn();
-            AssertAccepted(a, hitter);
-            _ctx.EndPlayerTurn();
-            // IMP-013 / RD05-C02: 공격 턴 반격 7 + 적 턴 공격 7(보호막 미지급) → 17−14=3
-            Assert.AreEqual(3, a.CurrentHP, "공격한 턴만 보호막 미지급");
-
-            _ctx.StartPlayerTurn();
-            Assert.IsTrue(_ctx.SetCommand(a, UnitCommand.Defend));
-            _ctx.EndPlayerTurn();
-            // 다음 턴 방어 보호막 4(3+1) 재지급 → 7−4=3 감소 → 3−3=0 (보호막 미지급 시 -4)
-            Assert.AreEqual(0, a.CurrentHP, "다음 턴에는 다시 지급");
+            Assert.AreEqual(2, legacy, "턴 종료는 공격 사건을 추가 발행하지 않는다 (LG-02)");
+            Assert.AreEqual(2, bus);
         }
     }
 }

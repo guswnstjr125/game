@@ -81,7 +81,7 @@ namespace DarkLegion.Tests.EditMode
             for (int i = 0; i < 4; i++) Summon(ctx, Ally("A" + i));
             var token = new RuntimeMonster("T", "TOK", 5, 1, 0, null, true);
             Assert.AreEqual(SummonResult.RejectedFullField, ctx.Field.TrySummonAlly(token, null, ctx));
-            Assert.AreNotEqual(BattleState.WaitingReplace, ctx.State);
+            Assert.AreEqual(BattleState.PlayerPhase, ctx.State);
             Assert.AreEqual(4, ctx.Allies.Count);
             Assert.IsFalse(token.EntityId.HasValue, "실패 시 EntityId 미발급");
         }

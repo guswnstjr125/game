@@ -31,8 +31,6 @@ namespace DarkLegion.Sim
         readonly PickKind _kind;
         readonly long _seed;
         readonly List<string> _notes = new List<string>();
-        readonly HashSet<string> _commanded = new HashSet<string>();
-        readonly HashSet<string> _targeted = new HashSet<string>();
         bool _moved;
 
         public HeuristicPolicy(string name, string bias, PickKind kind, long seed)
@@ -63,8 +61,6 @@ namespace DarkLegion.Sim
         {
             HitActionLimit = false;
             BlockReason = null;
-            _commanded.Clear();
-            _targeted.Clear();
             _moved = false;
             if (maxActions < 1) maxActions = 1;
             var banned = new HashSet<string>();
@@ -134,24 +130,13 @@ namespace DarkLegion.Sim
                     }
                     continue;
                 }
-                if (ctx.State == BattleState.WaitingReplace)
-                {
-                    var front = ctx.Field.At(TeamType.Player, SlotPosition.Front) as RuntimeMonster;
-                    if (front == null || !ctx.Field.ResolveReplace(front, ctx))
-                    {
-                        BlockReason = "WaitingReplace";
-                        return false;
-                    }
-                    ctx.Queue.Process();
-                    continue;
-                }
                 if (ctx.State == BattleState.PlayerPhase || ctx.Outcome != BattleOutcome.None) return true;
                 BlockReason = "InvalidPhase:" + ctx.State;
                 return false;
             }
-            if (ctx.State == BattleState.WaitingDiscard || ctx.State == BattleState.WaitingReplace)
+            if (ctx.State == BattleState.WaitingDiscard)
             {
-                BlockReason = ctx.State == BattleState.WaitingDiscard ? "WaitingDiscard" : "WaitingReplace";
+                BlockReason = "WaitingDiscard";
                 return false;
             }
             return true;
@@ -288,7 +273,7 @@ namespace DarkLegion.Sim
             }
             foreach (var draft in SacrificeDrafts(ctx)) yield return draft;
             foreach (var draft in FusionDrafts(ctx)) yield return draft;
-            foreach (var draft in CommandDrafts(ctx)) yield return draft;
+            foreach (var draft in AttackAndMoveDrafts(ctx)) yield return draft;
         }
 
         IEnumerable<Draft> MonsterDrafts(BattleContext ctx, RuntimeCard card, CardDefinition def, int cost)
@@ -433,45 +418,34 @@ namespace DarkLegion.Sim
             }
         }
 
-        IEnumerable<Draft> CommandDrafts(BattleContext ctx)
+        IEnumerable<Draft> AttackAndMoveDrafts(BattleContext ctx)
         {
-            var desired = DesiredCommand(ctx);
-            var enemies = ctx.Enemies.Where(e => e.IsTargetable).OrderBy(e => e.CurrentHP).ThenBy(e => e.UnitId, System.StringComparer.Ordinal).ToList();
             foreach (var ally in LivingAllies(ctx))
             {
-                if (!ally.Statuses.CanDirectAttack) continue;
-                if (_kind == PickKind.Random)
+                var targets = ctx.LegalAttackTargets(ally);
+                if (targets.Count == 0) continue;
+                var ordered = targets.OrderBy(e => e.CurrentHP + e.Shield).ThenBy(e => e.UnitId, System.StringComparer.Ordinal).ToList();
+                var choices = _kind == PickKind.Random ? ordered : ordered.Take(1).ToList();
+                foreach (var enemy in choices)
                 {
-                    if (!_commanded.Contains(ally.UnitId))
+                    var preview = ctx.PreviewAttack(ally, enemy);
+                    var capturedAlly = ally;
+                    var capturedEnemy = enemy;
+                    yield return new Draft
                     {
-                        foreach (var cmd in new[] { UnitCommand.Attack, UnitCommand.Defend })
+                        Key = "attack:" + StableUnit(ctx, ally) + ":" + StableUnit(ctx, enemy) + ":" + ally.AttacksConsumedThisTurn,
+                        Kind = "attack",
+                        EstimatedDamage = preview.Damage,
+                        Kill = preview.TargetDies,
+                        TargetHp = enemy.CurrentHP,
+                        Apply = () =>
                         {
-                            if (ally.Command == cmd) continue;
-                            var captured = ally;
-                            var capturedCmd = cmd;
-                            yield return CommandDraft(ctx, captured, capturedCmd);
+                            if (!ctx.TryAttack(capturedAlly, capturedEnemy).Accepted) return false;
+                            Tally.Commands++;
+                            return true;
                         }
-                    }
-                    if (!_targeted.Contains(ally.UnitId))
-                    {
-                        foreach (var enemy in enemies)
-                        {
-                            if (ally.AttackTarget == enemy) continue;
-                            yield return TargetDraft(ctx, ally, enemy);
-                        }
-                    }
-                    continue;
+                    };
                 }
-                if (desired == UnitCommand.Defend)
-                {
-                    if (ally.Command != UnitCommand.Defend && !_commanded.Contains(ally.UnitId))
-                        yield return CommandDraft(ctx, ally, UnitCommand.Defend);
-                    continue;
-                }
-                if (enemies.Count > 0 && ally.AttackTarget != enemies[0] && !_targeted.Contains(ally.UnitId))
-                    yield return TargetDraft(ctx, ally, enemies[0]);
-                else if (ally.Command != UnitCommand.Attack && !_commanded.Contains(ally.UnitId))
-                    yield return CommandDraft(ctx, ally, UnitCommand.Attack);
             }
             if (_moved) yield break;
             foreach (var ally in LivingAllies(ctx))
@@ -501,45 +475,6 @@ namespace DarkLegion.Sim
                     };
                 }
             }
-        }
-
-        Draft CommandDraft(BattleContext ctx, RuntimeMonster ally, UnitCommand cmd)
-        {
-            var captured = ally;
-            var capturedCmd = cmd;
-            return new Draft
-            {
-                Key = "command:" + StableUnit(ctx, ally) + ":" + cmd,
-                Kind = "command",
-                Apply = () =>
-                {
-                    if (!ctx.SetCommand(captured, capturedCmd)) return false;
-                    _commanded.Add(captured.UnitId);
-                    _targeted.Add(captured.UnitId);
-                    Tally.Commands++;
-                    return true;
-                }
-            };
-        }
-
-        Draft TargetDraft(BattleContext ctx, RuntimeMonster ally, RuntimeEnemy enemy)
-        {
-            var captured = ally;
-            var capturedEnemy = enemy;
-            return new Draft
-            {
-                Key = "target:" + StableUnit(ctx, ally) + ":" + StableUnit(ctx, enemy),
-                Kind = "target",
-                TargetHp = enemy.CurrentHP,
-                Apply = () =>
-                {
-                    if (!ctx.SetAttackTarget(captured, capturedEnemy)) return false;
-                    _commanded.Add(captured.UnitId);
-                    _targeted.Add(captured.UnitId);
-                    Tally.Commands++;
-                    return true;
-                }
-            };
         }
 
         Draft Select(BattleContext ctx, List<Draft> drafts, int step)
@@ -617,8 +552,7 @@ namespace DarkLegion.Sim
                 if (FreeSlots(ctx).Count > 0 && LivingAllies(ctx).Count == 0) score = 200;
                 return score;
             }
-            if (draft.Kind == "command") return 55;
-            if (draft.Kind == "target") return 70;
+            if (draft.Kind == "attack") return 85 + (draft.Kill ? 40 : 0) + draft.EstimatedDamage;
             if (draft.Kind == "move") return 160;
             return CardScore(ctx, draft);
         }
@@ -628,14 +562,7 @@ namespace DarkLegion.Sim
             bool threatened = IncomingAttack(ctx);
             int ratio = HpRatio(ctx);
             bool pressed = threatened && ratio <= 55;
-            if (draft.Kind == "command")
-            {
-                bool defend = draft.Key != null && draft.Key.EndsWith(":Defend", System.StringComparison.Ordinal);
-                if (threatened && defend) return 900;
-                if (!threatened && !defend) return 80;
-                return 30;
-            }
-            if (draft.Kind == "target") return threatened ? 40 : 120;
+            if (draft.Kind == "attack") return (pressed ? 40 : 120) + (draft.Kill ? 40 : 0);
             if (draft.Kind == "move") return 20;
             if (draft.Kind == "sacrifice") return pressed ? 10 : 80 + draft.CrystalGain;
             if (draft.Kind == "fuse") return pressed ? 10 : 200;
@@ -692,7 +619,7 @@ namespace DarkLegion.Sim
             if (draft.Kind == "sacrifice" || draft.CardId == "NEC_ACT_001") return 400 + draft.CrystalGain * 20;
             if (draft.EstimatedDamage > 0 || draft.IsSummon) return 300 + draft.EstimatedDamage + draft.Level * 5;
             if (draft.Kind == "fuse") return 250;
-            if (draft.Kind == "command" || draft.Kind == "target") return 20;
+            if (draft.Kind == "attack") return 60 + draft.EstimatedDamage;
             if (draft.Kind == "move") return 15;
             return 10;
         }
@@ -839,15 +766,6 @@ namespace DarkLegion.Sim
                 .OrderByDescending(c => c.Cost).ThenBy(c => c.InstanceId).FirstOrDefault();
             if (expensive != null) return expensive;
             return hand.OrderBy(c => c.CardId == Shard ? 0 : 1).ThenBy(c => c.Cost).ThenBy(c => c.InstanceId).First();
-        }
-
-        UnitCommand DesiredCommand(BattleContext ctx)
-        {
-            if (_kind == PickKind.Guard && IncomingAttack(ctx)) return UnitCommand.Defend;
-            int ratio = HpRatio(ctx);
-            if (_bias == "BEA") return ratio <= 15 ? UnitCommand.Defend : UnitCommand.Attack;
-            if (_bias == "HOL" || _bias == "ELE") return ratio <= 40 ? UnitCommand.Defend : UnitCommand.Attack;
-            return ratio <= 30 ? UnitCommand.Defend : UnitCommand.Attack;
         }
 
         static int HpRatio(BattleContext ctx)
@@ -1012,7 +930,7 @@ namespace DarkLegion.Sim
             text.Append(";d");
             foreach (var card in ctx.Player.Deck.DiscardPile) text.Append(',').Append(card.InstanceId);
             text.Append(";a");
-            foreach (var ally in ctx.Allies) text.Append(ally.UnitId).Append(ally.CurrentHP).Append((int)ally.Command).Append(ally.IsDead);
+            foreach (var ally in ctx.Allies) text.Append(ally.UnitId).Append(ally.CurrentHP).Append(ally.RemainingAttacks).Append(ally.IsDead);
             text.Append(";e");
             foreach (var enemy in ctx.Enemies) text.Append(enemy.UnitId).Append(enemy.CurrentHP).Append(enemy.IsDead);
             text.Append(ctx.Graveyard.Count).Append(ctx.FusionHistory.Count);

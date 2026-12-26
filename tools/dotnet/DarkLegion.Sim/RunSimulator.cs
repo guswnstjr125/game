@@ -178,7 +178,7 @@ namespace DarkLegion.Sim
                 }
                 policy.PlayMainPhase(battle, options.MaxActions);
                 if (watch != null && policy.HitActionLimit) watch.ActionLimit = true;
-                if (battle.State == BattleState.WaitingReplace || battle.State == BattleState.WaitingDiscard)
+                if (battle.State == BattleState.WaitingDiscard)
                 {
                     string why = string.IsNullOrEmpty(policy.BlockReason) ? "UnsupportedAction" : policy.BlockReason;
                     Record(null, null, why);

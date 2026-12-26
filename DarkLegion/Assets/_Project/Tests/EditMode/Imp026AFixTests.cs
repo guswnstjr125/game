@@ -66,33 +66,21 @@ namespace DarkLegion.Tests.EditMode
         // ---------- FIX-026A-01 행동 자격 ----------
 
         [Test]
-        public void FIX01_Bind_KeepsDefendCommandAndShield_StunBlocksIt()
+        public void FIX01_Bind_BlocksDirectAttackOnly_StunBlocksAbilityToo()
         {
             var bound = Ally(SlotPosition.Front);
             var stunned = Ally(SlotPosition.Middle);
-            Enemy(dataId: "ENE_TEST_HIT8", atk: 8);
+            var enemy = Enemy(dataId: "ENE_TEST_HIT8", atk: 8);
             _ctx.StartPlayerTurn();
             bound.Statuses.Apply(StatusType.Bind, 2, _ctx);
             stunned.Statuses.Apply(StatusType.Stun, 2, _ctx);
 
-            Assert.IsTrue(_ctx.SetCommand(bound, UnitCommand.Defend), "Bind는 직접 공격만 막는다");
-            Assert.IsFalse(_ctx.SetCommand(stunned, UnitCommand.Defend), "Stun은 전체 능동 행동");
-            Assert.IsFalse(_ctx.SetCommand(bound, UnitCommand.Attack), "Bind 상태의 공격 커맨드는 직접 공격");
-            Assert.IsFalse(_ctx.SetAttackTarget(bound, _ctx.Enemies[0]));
-        }
-
-        [Test]
-        public void FIX01_BoundDefendAlly_GetsShieldAtTurnEnd_StunnedDoesNot()
-        {
-            var bound = Ally(SlotPosition.Front, def: 1);
-            Enemy(dataId: "ENE_TEST_HIT8", atk: 8);
-            _ctx.StartPlayerTurn();
-            Assert.IsTrue(_ctx.SetCommand(bound, UnitCommand.Defend));
-            bound.Statuses.Apply(StatusType.Bind, 2, _ctx);
-
-            _ctx.EndPlayerTurn();
-
-            Assert.AreEqual(27, bound.CurrentHP, "방어 보호막 4 → 8 − 1 = 7 중 4 흡수 → 3 피해");
+            Assert.IsTrue(bound.Statuses.CanUseAbility, "Bind는 직접 공격만 막는다");
+            Assert.IsFalse(bound.Statuses.CanDirectAttack, "Bind는 직접 공격 차단");
+            Assert.AreEqual(AttackRejection.ActionBlocked, _ctx.TryAttack(bound, enemy).Rejection);
+            Assert.IsFalse(stunned.Statuses.CanUseAbility, "Stun은 전체 능동 행동 차단");
+            Assert.IsFalse(stunned.Statuses.CanDirectAttack);
+            Assert.AreEqual(AttackRejection.ActionBlocked, _ctx.TryAttack(stunned, enemy).Rejection);
         }
 
         [Test]

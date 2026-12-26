@@ -245,11 +245,8 @@ namespace DarkLegion.Tests.EditMode
                 {
                     session.CardChoices(card.InstanceId);
                 }
-                if (ctx.Player.Deck.Hand.Count >= 2)
-                {
-                    session.PreviewFusion(ctx.Player.Deck.Hand[0].InstanceId, ctx.Player.Deck.Hand[1].InstanceId);
-                }
-                session.SacrificeGain("NON_EXISTENT");
+                session.NextAutoAttack(null);
+                session.PreviewAttack("NON_EXISTENT", "NO_ENEMY");
                 session.AdvanceTipClock(1.5f);
                 ctx.Targetable(TeamType.Player);
                 ctx.Targetable(TeamType.Enemy);
@@ -269,12 +266,8 @@ namespace DarkLegion.Tests.EditMode
             // 2) 무효 입력·취소 경로 (`RD-01` `TP-06`, `RD-02` §6.1)
             Assert.IsFalse(session.TrySummon(-999, SlotPosition.Front));
             Assert.IsFalse(session.TryPlay(-999, "NO_TARGET"));
-            Assert.IsFalse(session.TrySacrifice("NO_ALLY"));
-            Assert.IsFalse(session.TryFuse(-1, -2));
             Assert.IsFalse(session.TryDiscard(-1));
-            Assert.IsFalse(session.TryReplace("NO_ALLY"));
-            Assert.IsFalse(session.ToggleCommand("NO_ALLY"));
-            Assert.IsFalse(session.TrySetAttackTarget("NO_ALLY", "NO_ENEMY"));
+            Assert.IsFalse(session.TryAttack("NO_ALLY", "NO_ENEMY"));
             Assert.IsFalse(session.TryMove("NO_ALLY", SlotPosition.Middle));
             Assert.AreEqual(PlayResult.NotInHand, ctx.PlayCard(null, null));
             // IMP-024A: 직접 희생 API 제거 (RD08-S01). 무효 희생 선택은 카드 ①에서 거부되고 난수 소비 0 (T8-03).
@@ -319,7 +312,7 @@ namespace DarkLegion.Tests.EditMode
                     session.Capture();
                     session.Allows(BattleScreenInput.Summon);
                     session.TryPlay(-1, "BAD");
-                    session.TrySacrifice("BAD");
+                    session.TryAttack("BAD", "BAD");
                     session.AdvanceTipClock(5f);
                 }
 
@@ -334,8 +327,8 @@ namespace DarkLegion.Tests.EditMode
                 if (injectQueriesAndInvalidInputs)
                 {
                     var snapMid = session.Capture();
-                    if (snapMid.Allies.Length > 0) session.SacrificeGain(snapMid.Allies[0].UnitId);
-                    session.TryFuse(1, 2);
+                    if (snapMid.Allies.Length > 0) session.PreviewAttack(snapMid.Allies[0].UnitId, "NO_ENEMY");
+                    session.NextAutoAttack(null);
                 }
 
                 // 턴 종료 2회 실행 (적 의도·행동·드로우·셔플 등 실제 Core 난수 경로 포함)

@@ -85,7 +85,7 @@ namespace DarkLegion.Core
             if (battle.Queue.EmergencyStopped || battle.Outcome == BattleOutcome.EmergencyStopped) return new AutoAttackStep(AutoAttackStop.EmergencyStopped);
             if (battle.IsBattleEnded) return new AutoAttackStep(AutoAttackStop.BattleEnded);
             if (battle.IsSessionClosed) return new AutoAttackStep(AutoAttackStop.SessionClosed);
-            if (battle.ActiveChoice != null || battle.State == BattleState.WaitingDiscard || battle.State == BattleState.WaitingReplace)
+            if (battle.ActiveChoice != null || battle.State == BattleState.WaitingDiscard)
                 return new AutoAttackStep(AutoAttackStop.AwaitChoice);
             if (battle.State != BattleState.PlayerPhase && battle.State != BattleState.CommandPhase || battle.Events.HasActiveJu)
                 return new AutoAttackStep(AutoAttackStop.Busy);

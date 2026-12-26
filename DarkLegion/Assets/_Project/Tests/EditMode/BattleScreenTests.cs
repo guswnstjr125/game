@@ -45,22 +45,17 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(BattleScreenRules.PhaseAllows(BattleScreenInput.Summon, BattleState.PlayerPhase));
             Assert.IsFalse(BattleScreenRules.PhaseAllows(BattleScreenInput.Summon, BattleState.CommandPhase));
             Assert.IsFalse(BattleScreenRules.PhaseAllows(BattleScreenInput.Summon, BattleState.EnemyPhase));
-            Assert.IsFalse(BattleScreenRules.PhaseAllows(BattleScreenInput.Fusion, BattleState.Resolving));
             Assert.IsFalse(BattleScreenRules.PhaseAllows(BattleScreenInput.Move, BattleState.TurnEnd));
-            Assert.IsFalse(BattleScreenRules.PhaseAllows(BattleScreenInput.Sacrifice, BattleState.WaitingDiscard));
 
-            Assert.IsTrue(BattleScreenRules.PhaseAllows(BattleScreenInput.ToggleCommand, BattleState.PlayerPhase));
-            Assert.IsTrue(BattleScreenRules.PhaseAllows(BattleScreenInput.ToggleCommand, BattleState.CommandPhase));
-            Assert.IsTrue(BattleScreenRules.PhaseAllows(BattleScreenInput.SetAttackTarget, BattleState.CommandPhase));
+            Assert.IsTrue(BattleScreenRules.PhaseAllows(BattleScreenInput.Attack, BattleState.PlayerPhase));
+            Assert.IsTrue(BattleScreenRules.PhaseAllows(BattleScreenInput.Attack, BattleState.CommandPhase));
             Assert.IsTrue(BattleScreenRules.PhaseAllows(BattleScreenInput.EndTurn, BattleState.CommandPhase));
             Assert.IsFalse(BattleScreenRules.PhaseAllows(BattleScreenInput.EndTurn, BattleState.EnemyPhase));
-            Assert.IsFalse(BattleScreenRules.PhaseAllows(BattleScreenInput.ToggleCommand, BattleState.Resolving));
+            Assert.IsFalse(BattleScreenRules.PhaseAllows(BattleScreenInput.Attack, BattleState.Resolving));
 
             Assert.IsTrue(BattleScreenRules.PhaseAllows(BattleScreenInput.Inspect, BattleState.EnemyPhase));
             Assert.IsTrue(BattleScreenRules.PhaseAllows(BattleScreenInput.ChooseDiscard, BattleState.WaitingDiscard));
             Assert.IsFalse(BattleScreenRules.PhaseAllows(BattleScreenInput.ChooseDiscard, BattleState.PlayerPhase));
-            Assert.IsTrue(BattleScreenRules.PhaseAllows(BattleScreenInput.ChooseReplace, BattleState.WaitingReplace));
-            Assert.IsFalse(BattleScreenRules.PhaseAllows(BattleScreenInput.ChooseReplace, BattleState.PlayerPhase));
         }
 
         [Test]
@@ -80,7 +75,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(3, session.Context.Player.CurrentCrystal, "MaxCrystal 3");
             Assert.IsTrue(session.Allows(BattleScreenInput.EndTurn));
             Assert.IsTrue(session.Allows(BattleScreenInput.Summon));
-            Assert.IsFalse(session.Capture().FusionEnabled, "충전 0이면 융합 비활성");
         }
 
         [Test]
@@ -95,7 +89,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(1, session.TutorialStep);
             Assert.IsTrue(session.TutorialBlocking);
             Assert.IsFalse(snap.EndTurnEnabled);
-            Assert.IsFalse(snap.FusionEnabled);
             Assert.AreEqual("NEU_MON_001", snap.HighlightCardId);
             Assert.AreEqual("지옥에서 힘은 대가로 얻는다. 먼저 수정 골렘 파편을 소환하라. 비용은 없다.", snap.TutorialMessage,
                 "레거시 경로 1단계 문구는 그대로 (FIX-QA-02 #372는 공식 경로만 수정)");
@@ -112,7 +105,6 @@ namespace DarkLegion.Tests.EditMode
             int crystal = session.Context.Player.CurrentCrystal;
             Assert.IsFalse(session.TryEndTurn());
             Assert.IsFalse(session.TrySummon(Id(session, "NEC_MON_001"), SlotPosition.Back));
-            Assert.IsFalse(session.TryFuse(Id(session, "NEC_MON_001"), Id(session, "NEC_MON_002")));
             Assert.AreEqual(crystal, session.Context.Player.CurrentCrystal);
             Assert.AreEqual(1, session.Context.Turn);
             Assert.AreEqual(5, session.Context.Player.Deck.Hand.Count);
@@ -128,12 +120,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(0, session.Context.EffectiveAttack(shard));
             Assert.AreEqual(0, shard.EffectiveDefense, "DEF 0 (T5-21)");
             Assert.IsFalse(session.Allows(BattleScreenInput.EndTurn));
-            Assert.IsFalse(session.Allows(BattleScreenInput.Fusion));
-
-            // T8-20: 전장 몬스터 직접 희생 입력 없음. 공통 희생 Crystal 없음 (RD08-D06)
-            Assert.IsFalse(session.Allows(BattleScreenInput.Sacrifice));
-            Assert.AreEqual(0, session.SacrificeGain(shard.UnitId));
-            Assert.IsFalse(session.TrySacrifice(shard.UnitId));
             Assert.IsFalse(shard.IsDead);
             Assert.AreEqual(3, session.Context.Player.CurrentCrystal);
 
@@ -177,21 +163,16 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void CommandPhase_AllowsCommandAndEndTurn_NotSummon()
+        public void CommandPhase_AllowsEndTurn_NotSummon()
         {
             var session = Guide(SlotPosition.Front, SlotPosition.Middle);
-            var bone = Ally(session, "NEC_MON_001");
             session.Context.State = BattleState.CommandPhase;
             int crystal = session.Context.Player.CurrentCrystal;
             Assert.IsFalse(session.TrySummon(session.Context.Player.Deck.Hand[0].InstanceId, SlotPosition.Back));
             Assert.AreEqual(crystal, session.Context.Player.CurrentCrystal);
-            Assert.IsTrue(session.ToggleCommand(bone.UnitId));
-            Assert.AreEqual(UnitCommand.Defend, bone.Command);
-            Assert.AreEqual("방어", session.Capture().Allies[0].CommandLabel);
 
             Assert.IsTrue(session.TryEndTurn());
-            // IMP-011 / RD05-R10: 소환 턴 기본 공격 불가. IMP-013 / RD05-C02·N04: 두 적 직접 공격 시 소환 턴 아군(ATK 3) 반격(3-1=2) → 각 14-2=12.
-            // IMP-016B / RD06-M01: 예고가 플레이어를 가리킨 뒤 소환한 비도발 아군은 예고 대상을 바꾸지 않아 반격이 없다 → 각 14 (이전 12).
+            // LG-02: 턴 종료는 공격을 만들지 않는다.
             Assert.AreEqual(14, session.Context.Field.At(TeamType.Enemy, SlotPosition.Front).CurrentHP);
             Assert.AreEqual(14, session.Context.Field.At(TeamType.Enemy, SlotPosition.Middle).CurrentHP);
             Assert.AreEqual(2, session.Context.Turn);
@@ -199,28 +180,25 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void EnemyPhase_BlocksCommandAndEndTurn()
+        public void EnemyPhase_BlocksAttackAndEndTurn()
         {
             var session = Guide(SlotPosition.Front, SlotPosition.Middle);
             var bone = Ally(session, "NEC_MON_001");
+            var enemy = session.Context.Enemies.First(e => !e.IsDead);
             session.Context.State = BattleState.EnemyPhase;
-            Assert.IsFalse(session.ToggleCommand(bone.UnitId));
-            Assert.AreEqual(UnitCommand.Attack, bone.Command);
+            Assert.IsFalse(session.TryAttack(bone.UnitId, enemy.UnitId));
             Assert.IsFalse(session.TryEndTurn());
             Assert.AreEqual(1, session.Context.Turn);
             Assert.IsTrue(session.Allows(BattleScreenInput.Inspect));
         }
 
         [Test]
-        public void FirstAttack_DealsTwo_ToFrontEnemy_AndOpensIntentTip()
+        public void EndTurnAfterGuidance_DoesNotDealDamage_AndOpensIntentTip()
         {
             var session = Guide(SlotPosition.Front, SlotPosition.Middle);
             var front = session.Context.Enemies.Single(e => session.Context.Field.PositionOf(e) == SlotPosition.Front);
             var back = session.Context.Enemies.Single(e => session.Context.Field.PositionOf(e) == SlotPosition.Middle);
-            Assert.IsTrue(session.TrySetAttackTarget(Ally(session, "NEC_MON_001").UnitId, front.UnitId));
             Assert.IsTrue(session.TryEndTurn());
-            // IMP-011 / RD05-R10: 소환 턴 기본 공격 불가. IMP-013 / RD05-C02·N04: 두 적 직접 공격 시 소환 턴 아군(ATK 3) 반격(3-1=2) → 각 14-2=12.
-            // IMP-016B / RD06-M01: 예고가 플레이어를 가리킨 뒤 소환한 비도발 아군은 예고 대상을 바꾸지 않아 반격이 없다 → 각 14 (이전 12).
             Assert.AreEqual(14, front.CurrentHP);
             Assert.AreEqual(14, back.CurrentHP);
             Assert.AreEqual(2, session.Context.Turn);
@@ -242,45 +220,10 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(4, session.TutorialStep);
             session.AdvanceTipClock(2f);
             Assert.AreEqual(4, session.TutorialStep, "3초 전에는 닫히지 않는다");
-            session.AdvanceTipClock(1f);
-            Assert.AreEqual(5, session.TutorialStep);
-            StringAssert.Contains("공격과 방어", session.TutorialMessage);
             Assert.IsTrue(session.Allows(BattleScreenInput.EndTurn), "팁은 입력을 막지 않는다");
-            session.AdvanceTipClock(3f);
+            session.AdvanceTipClock(1f);
             Assert.AreEqual(0, session.TutorialStep);
             Assert.IsNull(session.TutorialMessage);
-        }
-
-        [Test]
-        public void Fusion_PreviewAndCost_AfterGuidance()
-        {
-            var session = Guide(SlotPosition.Front, SlotPosition.Middle);
-            session.Context.Player.FusionCharge = 1;
-            // IMP-024A: 안내에 희생 단계가 없어 안내 뒤 Crystal이 1이다 (기존 3). 융합 비용 검사를 위해 3으로 맞춘다.
-            session.Context.Player.CurrentCrystal = 3;
-            var bone = session.Context.Cards.Get("NEC_MON_001").CreateCard(100, false);
-            var ghoulA = session.Context.Cards.Get("NEC_MON_002").CreateCard(101, false);
-            var ghoulB = session.Context.Cards.Get("NEC_MON_002").CreateCard(102, false);
-            session.Context.Player.Deck.AddToHand(bone);
-            session.Context.Player.Deck.AddToHand(ghoulA);
-            var random = session.PreviewFusion(100, 101);
-            Assert.AreEqual(2, random.Cost, "Lv1 융합 비용 2");
-            Assert.IsTrue(random.Random, "뼈 병사 + 구울은 고정 레시피가 아니다");
-            Assert.IsNull(random.ResultCardId);
-
-            session.Context.Player.Deck.AddToHand(ghoulB);
-            var fixedRecipe = session.PreviewFusion(101, 102);
-            Assert.AreEqual("NEC_MON_013", fixedRecipe.ResultCardId, "FUS_001 식인 구울");
-            Assert.IsFalse(fixedRecipe.Random);
-            Assert.AreEqual(2, fixedRecipe.Cost);
-            Assert.IsTrue(fixedRecipe.CanConfirm);
-
-            Assert.IsTrue(session.TryFuse(101, 102));
-            Assert.AreEqual(1, session.Context.Player.CurrentCrystal, "3 - 2");
-            Assert.AreEqual(0, session.Context.Player.FusionCharge, "충전 1 - 1");
-            Assert.IsTrue(session.Context.Player.Deck.Hand.Any(c => c.CardId == "NEC_MON_013"));
-            Assert.IsFalse(session.Context.Player.Deck.Hand.Any(c => c.InstanceId == 101));
-            Assert.IsFalse(session.Context.Player.Deck.Hand.Any(c => c.InstanceId == 102));
         }
 
         [Test]
@@ -319,7 +262,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(1, snap.PendingDiscards);
             Assert.IsTrue(snap.Hand.All(c => c.Selectable), "손패는 전부 버릴 수 있다");
             Assert.IsTrue(snap.Hand.All(c => !c.Playable), "대기 중에는 카드를 쓸 수 없다");
-            Assert.IsTrue(snap.Allies.All(a => !a.Selectable));
             Assert.IsFalse(snap.EndTurnEnabled);
             StringAssert.Contains("버릴 카드", snap.EndTurnBlockedReason, "턴 종료가 막힌 이유");
             Assert.IsFalse(session.TryEndTurn());
@@ -375,7 +317,7 @@ namespace DarkLegion.Tests.EditMode
             var snap = session.Capture();
             Assert.AreEqual(BattleChoiceMode.None, snap.Choice);
             Assert.AreEqual(BattleField.AllySlotCount, ctx.Allies.Count);
-            Assert.IsFalse(session.TryReplace(snap.Allies[(int)SlotPosition.Front].UnitId), "교체 대기 없으면 교체 입력 무시");
+            Assert.AreEqual(BattleState.PlayerPhase, ctx.State);
         }
 
         // ---- GUI-09: 고른 카드가 필요한 카드 (묘지 도굴, 연금술) ----

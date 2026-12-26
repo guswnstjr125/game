@@ -40,8 +40,7 @@ namespace DarkLegion.Core
             if (Outcome != BattleOutcome.None || State == BattleState.End) return BattleAbandonStatus.AlreadyEnded;
             bool stable = !Events.HasActiveJu && !Queue.IsProcessing && !Queue.HasPendingActions
                 && !IsReadOnlyCallback && !IsDeliveringEvents && !_submittingChoice && !_validatingChoice;
-            bool allowedState = State == BattleState.PlayerPhase
-                || State == BattleState.WaitingReplace || State == BattleState.WaitingDiscard;
+            bool allowedState = State == BattleState.PlayerPhase || State == BattleState.WaitingDiscard;
             if (!stable || !allowedState) return BattleAbandonStatus.NotAllowedState;
 
             IsAbandoned = true;       // ① 이후 모든 입력·콜백은 거부된다

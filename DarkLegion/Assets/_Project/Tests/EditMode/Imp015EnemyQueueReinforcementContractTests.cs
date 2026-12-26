@@ -553,7 +553,7 @@ namespace DarkLegion.Tests.EditMode
             _ctx.InitializeEnemyFormation(new[] { e1, e2, e3, e4, q1 });
             _ctx.StartPlayerTurn(); // Round 1: 초기 4마리 예고 확정 (SpawnRound 0 < 1)
             var ally = SummonAlly(SlotPosition.Front, hp: 50, atk: 8, def: 0);
-            ally.Command = UnitCommand.Defend; // 플레이어 일괄 공격 건너뛰고 적 턴에서 반격으로 처치
+            // 턴 종료는 일괄 공격 없음 → 적 턴에서 반격으로 처치 (LG-02)
             // IMP-016B / RD06-M01·M02: 예고 뒤 소환한 아군은 도발일 때만 예고 대상을 바꾼다 (이전에는 매번 앞줄 아군을 쳤다).
             ally.Statuses.Apply(StatusType.Taunt, 1, _ctx);
 
@@ -582,7 +582,6 @@ namespace DarkLegion.Tests.EditMode
 
             var sinkR2 = new RecordingBattleEventSink();
             _ctx.EventSink = sinkR2;
-            ally.Command = UnitCommand.Defend;
             Assert.AreEqual(BattleOutcome.None, _ctx.EndPlayerTurn());
             Assert.IsTrue(sinkR2.SnapshotAllEvents().Any(ev => ev.Kind == BattleEventKind.DamageApplied && ev.ActorEntityId == q1.EntityId),
                 "다음 라운드에는 충원된 Q1이 정상적으로 행동해야 한다");
@@ -1010,8 +1009,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(_ctx.Intents.ContainsKey(q1));
             var sinkR2 = new RecordingBattleEventSink();
             _ctx.EventSink = sinkR2;
-            ally1.Command = UnitCommand.Defend;
-            ally2.Command = UnitCommand.Defend;
             Assert.AreEqual(BattleOutcome.None, _ctx.EndPlayerTurn());
             Assert.IsTrue(sinkR2.SnapshotAllEvents().Any(ev => ev.Kind == BattleEventKind.DamageApplied && ev.ActorEntityId == q1.EntityId));
         }

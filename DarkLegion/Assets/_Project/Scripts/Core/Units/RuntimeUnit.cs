@@ -2,13 +2,6 @@ using System.Collections.Generic;
 
 namespace DarkLegion.Core
 {
-    /// <summary>몬스터 커맨드 (D-27). 스킬 커맨드는 Post-MVP.</summary>
-    public enum UnitCommand
-    {
-        Attack,
-        Defend
-    }
-
     public enum TeamType
     {
         Player,
@@ -344,10 +337,6 @@ namespace DarkLegion.Core
         /// <summary>몬스터 레벨. 해골 토큰은 Lv1 (`17` NEC_ACT_002). 희생 Crystal은 없다 (RD08-D06).</summary>
         public int Level { get; set; } = 1;
         public bool IsSoulbound => Tags.Contains("Soulbound");
-        /// <summary>커맨드 (D-27). 턴 시작에 공격으로 돌아간다.</summary>
-        public UnitCommand Command { get; set; } = UnitCommand.Attack;
-        /// <summary>플레이어가 고른 공격 대상. 없거나 죽었으면 기본 대상 (Taunt 적 → 적 앞줄).</summary>
-        public RuntimeEnemy AttackTarget { get; set; }
         /// <summary>고유 다회 공격 보너스 M (0 또는 1). 턴 시작에 유지 (`RD05-N05`, F100).</summary>
         public int InherentMultiAttackBonus { get; set; }
         /// <summary>이번 플레이어 턴에 획득한 추가 공격 X. 턴 시작에 0 (`RD05-N05·N06`).</summary>

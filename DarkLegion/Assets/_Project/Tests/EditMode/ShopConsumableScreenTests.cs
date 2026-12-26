@@ -385,7 +385,7 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void Battle_FreeFusionEnablesFusionWithoutCharge()
+        public void Battle_FreeFusionFlag_PropagatesToSnapshot()
         {
             var run = RunFlow.NewRun("RUN-FREE", 3, "NEC", BattleScreenSession.StartHp, BattleScreenSession.NecStartDeck,
                 new[] { BattleScreenSession.StartRelicId });
@@ -393,13 +393,11 @@ namespace DarkLegion.Tests.EditMode
             var snap = BattleScreenSession.Start(run, Data).Capture();
             Assert.AreEqual(0, snap.FusionCharge);
             Assert.IsTrue(snap.FreeFusion);
-            Assert.IsTrue(snap.FusionEnabled);
 
             var plain = RunFlow.NewRun("RUN-PLAIN", 3, "NEC", BattleScreenSession.StartHp, BattleScreenSession.NecStartDeck,
                 new[] { BattleScreenSession.StartRelicId });
             var none = BattleScreenSession.Start(plain, Data).Capture();
             Assert.IsFalse(none.FreeFusion);
-            Assert.IsFalse(none.FusionEnabled);
         }
     }
 }

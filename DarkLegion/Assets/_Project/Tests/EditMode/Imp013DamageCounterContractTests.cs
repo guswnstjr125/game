@@ -577,7 +577,6 @@ namespace DarkLegion.Tests.EditMode
             var sink = new RecordingBattleEventSink();
             _ctx.EventSink = sink;
             _ctx.StartPlayerTurn();
-            _ctx.SetCommand(beast, UnitCommand.Defend); // 방어 보호막 3 → 8-3=5 → HP -2 사망
 
             Assert.AreEqual(BattleOutcome.None, _ctx.EndPlayerTurn());
             Assert.IsTrue(beast.IsDead);
@@ -609,7 +608,6 @@ namespace DarkLegion.Tests.EditMode
             _ctx.Player.CurrentCrystal = 10;
             Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(flameShield, null));
             _ctx.Queue.Process();
-            _ctx.SetCommand(ally, UnitCommand.Defend);
 
             int hitCount = 0;
             _ctx.Triggers.EnemyAttackHit += (c, e, t) => hitCount++;
@@ -637,7 +635,6 @@ namespace DarkLegion.Tests.EditMode
             var sink2 = new RecordingBattleEventSink();
             ctx2.EventSink = sink2;
             ctx2.StartPlayerTurn();
-            ctx2.SetCommand(strongAlly, UnitCommand.Defend);
 
             Assert.AreEqual(BattleOutcome.Victory, ctx2.EndPlayerTurn());
             Assert.IsTrue(dyingEnemy.IsDead);
@@ -672,7 +669,7 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void REG_IndividualAndBatchAttack_ShareAttackCount_AndApplySameCounterContract()
+        public void REG_MultipleIndividualAttacks_ShareAttackCount_AndEndTurnAddsNone()
         {
             var ally = Ally(SlotPosition.Front, hp: 30, atk: 4, def: 0);
             var enemy = Enemy(SlotPosition.Front, hp: 30, atk: 3, def: 0);
@@ -686,11 +683,16 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(27, ally.CurrentHP);
             Assert.AreEqual(1, ally.AttacksConsumedThisTurn);
 
-            // 2회차 임시 일괄 공격: 남은 1회만 실행 → enemy 26→22, ally 27→24, U=2
-            Assert.AreEqual(BattleOutcome.None, _ctx.EndPlayerTurn());
+            // 2회차 개별 공격 JU: 남은 1회 실행 → enemy 26→22, ally 27→24, U=2
+            var r2 = _ctx.TryAttack(ally, enemy);
+            Assert.IsTrue(r2.Accepted);
             Assert.AreEqual(22, enemy.CurrentHP);
             Assert.AreEqual(24, ally.CurrentHP);
             Assert.AreEqual(2, ally.AttacksConsumedThisTurn);
+
+            // 턴 종료는 추가 공격을 생성하지 않는다 (LG-02)
+            Assert.AreEqual(BattleOutcome.None, _ctx.EndPlayerTurn());
+            Assert.AreEqual(22, enemy.CurrentHP);
         }
 
         [Test]
@@ -757,7 +759,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(0, enemy.Statuses.Stacks(StatusType.Poison), "비직접 적 피해는 REL_COM_002를 발동하지 않는다");
 
             // 실제 제품 적 직접 공격 경로(EnemyAi.Execute Attack)에서는 정확히 1회 발행
-            _ctx.SetCommand(ally, UnitCommand.Defend);
             Assert.AreEqual(BattleOutcome.None, _ctx.EndPlayerTurn());
             Assert.AreEqual(1, legacyHits, "실제 적 직접 공격 1회만 발행");
             Assert.AreEqual(1, busHits);
@@ -862,7 +863,6 @@ namespace DarkLegion.Tests.EditMode
             var sink2 = new RecordingBattleEventSink();
             ctx2.EventSink = sink2;
             ctx2.StartPlayerTurn();
-            ctx2.SetCommand(beast, UnitCommand.Defend);
             Assert.AreEqual(BattleOutcome.None, ctx2.EndPlayerTurn());
 
             var enemyBatch = sink2.SnapshotBatches().Single(b => b.Input.ActionKind == "EnemyAction");

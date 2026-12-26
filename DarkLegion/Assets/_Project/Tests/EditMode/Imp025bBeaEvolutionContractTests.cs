@@ -236,11 +236,12 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void T9_13_BattleEndedBeforePhase9_NoEvolution_PlayerDeathNotReversed()
         {
-            // 앞선 JU(플레이어 일괄 공격)에서 전투 종료 → 단계 9 미진입
+            // 앞선 JU(개별 공격)에서 전투 종료 → 단계 9 미진입
             _enemy.CurrentHP = 1;
             var a = Ally(Quick, SlotPosition.Front);
             NextRound();
-            Assert.AreEqual(BattleOutcome.Victory, _ctx.EndPlayerTurn());
+            Assert.IsTrue(_ctx.TryAttack(a, _enemy).Accepted);
+            Assert.AreEqual(BattleOutcome.Victory, _ctx.Outcome);
             Assert.AreEqual((Quick, 0), (a.DataId, a.EvolutionProgress));
 
             // 같은 JU의 지속 피해로 플레이어 사망 → 새 진화 등록 없음, 패배 유지

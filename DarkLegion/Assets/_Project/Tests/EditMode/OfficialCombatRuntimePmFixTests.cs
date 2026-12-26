@@ -77,10 +77,9 @@ namespace DarkLegion.Tests.EditMode
             EndTurn(battle);
         }
 
-        /// <summary>아군 몬스터는 방어 명령으로 둔다. 일괄 공격의 반격 피해가 검증 대상 HP를 바꾸지 않게 한다.</summary>
+        /// <summary>턴 종료는 일괄 공격을 실행하지 않으므로 검증 대상 HP를 바꾸지 않는다 (LG-02).</summary>
         private static void EndTurn(BattleContext battle)
         {
-            foreach (var ally in battle.Allies.Where(a => !a.IsDead)) ally.Command = UnitCommand.Defend;
             battle.EndPlayerTurn();
             Assert.That(battle.Queue.EmergencyStopped, Is.False);
         }
@@ -402,7 +401,7 @@ namespace DarkLegion.Tests.EditMode
         public void Fix03_B4UsesANormalDirectAttackAboveHalf()
         {
             RuntimeMonster ally = null;
-            var (battle, boss) = B4AtExecutionStep(b => ally = Ally(b, "ally", SlotPosition.Front, hp: 20));
+            var (battle, boss) = B4AtExecutionStep(b => ally = Ally(b, "ally", SlotPosition.Front, hp: 20, def: 3));
             var intent = IntentOf(battle, boss);
             ((RuntimeUnit)ally).CurrentHP = 11;
             EndTurn(battle);
@@ -426,8 +425,8 @@ namespace DarkLegion.Tests.EditMode
         public void Fix03_B4JudgesTheRetargetedMonsterAtExecutionTime(int otherHp, bool executes)
         {
             var (battle, boss) = B4AtExecutionStep(
-                b => Ally(b, "a", SlotPosition.Front, hp: 20),
-                b => Ally(b, "b", SlotPosition.Middle, hp: 20));
+                b => Ally(b, "a", SlotPosition.Front, hp: 20, def: 3),
+                b => Ally(b, "b", SlotPosition.Middle, hp: 20, def: 3));
             var intent = IntentOf(battle, boss);
             var planned = battle.Allies.Single(a => a.EntityId.Equals(intent.TargetId));
             var other = battle.Allies.Single(a => a != planned);

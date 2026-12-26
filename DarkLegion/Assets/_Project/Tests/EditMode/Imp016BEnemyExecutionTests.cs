@@ -265,7 +265,7 @@ namespace DarkLegion.Tests.EditMode
             var a = Ally(ctx, SlotPosition.Front, atk: 99, taunt: true);
             var dying = Enemy(ctx, "K14", SlotPosition.Front, 5, new EnemyActionDef { ActionId = "H1", ActionType = "Attack", Value = 1, RepeatCount = 2 });
             Enemy(ctx, "K14b", SlotPosition.Middle, 500, Atk("PlayerDirect"));
-            ctx.StartPlayerTurn(); a.Command = UnitCommand.Defend; // 일괄 공격 대신 적 턴 반격으로 처치
+            ctx.StartPlayerTurn(); // 턴 종료는 일괄 공격 없음 → 적 턴 반격으로 처치 (LG-02)
             var ids = ctx.IntentList.Select(i => i.IntentId).ToList();
             ctx.EndPlayerTurn();
             Assert.IsTrue(dying.IsDead);

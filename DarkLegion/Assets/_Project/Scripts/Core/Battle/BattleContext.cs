@@ -3,17 +3,15 @@ namespace DarkLegion.Core
 {
     public enum BattleState
     {
-        Idle,
-        PlayerPhase,
-        /// <summary>토큰 교체 대상 선택 대기 (`09` §3.2). Main Phase에서만 들어간다.</summary>
-        WaitingReplace,
+        Idle = 0,
+        PlayerPhase = 1,
         /// <summary>손패에서 버릴 카드 선택 대기 (기회 포착, D-63).</summary>
-        WaitingDiscard,
-        CommandPhase,
-        Resolving,
-        EnemyPhase,
-        TurnEnd,
-        End
+        WaitingDiscard = 3,
+        CommandPhase = 4,
+        Resolving = 5,
+        EnemyPhase = 6,
+        TurnEnd = 7,
+        End = 8
     }
 
     public enum BattleOutcome
@@ -1009,17 +1007,11 @@ namespace DarkLegion.Core
             return State == BattleState.TurnEnd || State == BattleState.Idle;
         }
 
+        /// <summary>공격을 실행하지 않는 플레이어 턴 종료 (DC-BTL-03, RD05-R05). 남은 공격과 크리스탈이 있어도 끝난다.</summary>
         public BattleOutcome EndPlayerTurn()
         {
             if (IsReadOnlyCallback) throw new System.InvalidOperationException("cannot end player turn during read-only callback");
             return BlocksNormalInput ? Outcome : TurnFlow.EndPlayerTurn(this);
-        }
-
-        /// <summary>공격을 실행하지 않는 턴 종료 (DC-BTL-03, RD05-R05). 남은 공격과 크리스탈이 있어도 끝난다.</summary>
-        public BattleOutcome EndPlayerTurnOnly()
-        {
-            if (IsReadOnlyCallback) throw new System.InvalidOperationException("cannot end player turn during read-only callback");
-            return BlocksNormalInput ? Outcome : TurnFlow.EndPlayerTurn(this, legacyBatch: false);
         }
 
         /// <summary>
@@ -1035,26 +1027,6 @@ namespace DarkLegion.Core
                 return;
             }
             ExecuteJudgment(new JudgmentInputRecord(phaseName), body);
-        }
-
-        /// <summary>커맨드 변경 (D-27, `37` §2.1). Main(Player Phase)과 Command Phase에서만, Bind·Stun이면 불가.</summary>
-        public bool SetCommand(RuntimeMonster m, UnitCommand cmd)
-        {
-            // Bind는 직접 공격만, Stun은 전체 능동 행동을 막는다 (`RD-10` A01). 방어 명령은 직접 공격이 아니다.
-            bool eligible = cmd == UnitCommand.Defend ? m != null && m.Statuses.CanUseAbility : m != null && m.Statuses.CanDirectAttack;
-            if (IsReadOnlyCallback || BlocksNormalInput || !AcceptsCommandInput || !IsValidLiveUnit(m, requireTargetable: false) || !Allies.Contains(m) || !eligible) return false;
-            m.Command = cmd;
-            return true;
-        }
-
-        /// <summary>공격 대상 변경 (D-27, `37` §2.1). 살아 있는 적만. 고르면 커맨드는 공격이 된다.</summary>
-        public bool SetAttackTarget(RuntimeMonster m, RuntimeEnemy target)
-        {
-            if (IsReadOnlyCallback || BlocksNormalInput || !AcceptsCommandInput || !IsValidLiveUnit(m, requireTargetable: false) || !Allies.Contains(m) || !m.Statuses.CanDirectAttack
-                || !IsValidLiveUnit(target, requireTargetable: true) || !Enemies.Contains(target)) return false;
-            m.Command = UnitCommand.Attack;
-            m.AttackTarget = target;
-            return true;
         }
 
         /// <summary>

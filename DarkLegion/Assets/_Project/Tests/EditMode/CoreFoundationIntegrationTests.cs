@@ -1097,7 +1097,7 @@ namespace DarkLegion.Tests.EditMode
                 c => Assert.AreEqual(SummonResult.RejectedFullField, c.Field.TrySummonAlly(incomingToken, null, c)),
                 JudgmentInputKind.Player);
             Assert.AreNotEqual(JudgmentResultCode.AwaitChoice, rejectSummon.ResultCode);
-            Assert.AreNotEqual(BattleState.WaitingReplace, repCtx.State);
+            Assert.AreEqual(BattleState.PlayerPhase, repCtx.State);
             Assert.IsFalse(incomingToken.EntityId.HasValue);
             // 공통 선택 요청 ID/중복 거부는 위 6A Discard 경로에서 유지 검증.
 

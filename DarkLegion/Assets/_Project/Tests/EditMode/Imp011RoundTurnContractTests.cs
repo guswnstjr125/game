@@ -379,12 +379,10 @@ namespace DarkLegion.Tests.EditMode
         {
             var ctx = NewBattle(406);
             var ally = Ally("A", atk: 0);
-            ally.Command = UnitCommand.Defend;
             Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(ally, null, ctx));
             ctx.Queue.Process();
             Assert.IsTrue(ctx.Field.PlaceEnemy(IdleEnemy(), null, ctx));
             ctx.StartPlayerTurn();
-            ally.Command = UnitCommand.Defend;
             ally.AttacksConsumedThisTurn = 1;
             ctx.Player.CurrentCrystal = 1;
             ctx.Player.Deck.AddToHand(new RuntimeCard(1, "NEC_MON_001", 1));
@@ -435,6 +433,17 @@ namespace DarkLegion.Tests.EditMode
             if (hasValidTarget) Assert.IsTrue(ctx.Field.PlaceEnemy(visible, SlotPosition.Middle, ctx));
             ctx.StartPlayerTurn();
 
+            var step = AutoAttackPlanner.Next(ctx);
+            if (hasValidTarget)
+            {
+                Assert.AreEqual(AutoAttackStop.None, step.Stop);
+                Assert.AreSame(visible, step.Target);
+                Assert.IsTrue(ctx.TryAttack(step.Attacker, step.Target).Accepted);
+            }
+            else
+            {
+                Assert.AreEqual(AutoAttackStop.NoTarget, step.Stop);
+            }
             Assert.AreEqual(BattleOutcome.None, ctx.EndPlayerTurn());
 
             Assert.AreEqual(hasValidTarget ? 1 : 0, ally.AttacksConsumedThisTurn);
@@ -446,14 +455,19 @@ namespace DarkLegion.Tests.EditMode
         public void FIX011_04_LethalRoundEndTickPreventsWavePlacement()
         {
             var ctx = NewBattle(408);
-            Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(Ally("A", atk: 3), null, ctx));
+            var ally = Ally("A", atk: 3);
+            Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(ally, null, ctx));
             ctx.Queue.Process();
-            Assert.IsTrue(ctx.Field.PlaceEnemy(IdleEnemy("First", hp: 1), null, ctx));
+            var first = IdleEnemy("First", hp: 1);
+            Assert.IsTrue(ctx.Field.PlaceEnemy(first, null, ctx));
             var next = IdleEnemy("Next");
             ctx.QueueWave(next);
             ctx.Player.CurrentHP = 1;
             ctx.Player.Statuses.Apply(StatusType.Burn, 1, ctx);
             ctx.StartPlayerTurn();
+            // LG-02: 공식 개별 공격으로 1웨이브 처치 후, 라운드 종료 치명 Burn 틱이 2웨이브 배치를 막는지 검증
+            Assert.IsTrue(ctx.TryAttack(ally, first).Accepted);
+            Assert.IsTrue(first.IsDead);
             var sink = new RecordingBattleEventSink();
             ctx.EventSink = sink;
 

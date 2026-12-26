@@ -64,10 +64,6 @@ namespace DarkLegion.UI
             UiKit.Clear(_zoomRow);
             _hovered = null;
             _autoAttack.gameObject.SetActive(Official && !_gate.AutoAttackRunning);
-            // 공식 전투의 희생은 카드의 선택 단계로만 일어난다 (DC-CRD-06).
-            _sacrifice.gameObject.SetActive(!Official);
-            // 공식 융합도 융합 카드로만 한다. 레거시 영구 융합 창은 공식 전투에서 열리지 않는다.
-            _fusion.gameObject.SetActive(!Official);
             bool picking = Official && HasSelection && snap.Choice == BattleChoiceMode.None;
             _confirmPick.gameObject.SetActive(picking && _flow != null);
             _cancelPick.gameObject.SetActive(picking);

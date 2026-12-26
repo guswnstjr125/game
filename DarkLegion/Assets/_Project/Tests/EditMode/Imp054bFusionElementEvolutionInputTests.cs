@@ -174,13 +174,13 @@ namespace DarkLegion.Tests.EditMode
         public void LegacyPermanentFusion_IsNotReachableInAnOfficialBattle()
         {
             var s = Open("ELE");
-            var a = OfficialBattleFixture.Give(s, C + "ELE_NM10");
-            var b = OfficialBattleFixture.Give(s, C + "ELE_NM10");
+            OfficialBattleFixture.Give(s, C + "ELE_NM10");
+            OfficialBattleFixture.Give(s, C + "ELE_NM10");
             s.Context.Player.FusionCharge = 3;
             string before = Print(s);
-            Assert.IsFalse(s.Capture().FusionEnabled);
-            Assert.IsFalse(s.PreviewFusion(a.InstanceId, b.InstanceId).CanConfirm);
-            Assert.IsFalse(s.TryFuse(a.InstanceId, b.InstanceId));
+            Assert.IsNull(typeof(BattleScreenSession).GetMethod("PreviewFusion"));
+            Assert.IsNull(typeof(BattleScreenSession).GetMethod("TryFuse"));
+            Assert.IsFalse(System.Enum.IsDefined(typeof(BattleScreenInput), "Fusion"));
             Assert.AreEqual(before, Print(s));
         }
 

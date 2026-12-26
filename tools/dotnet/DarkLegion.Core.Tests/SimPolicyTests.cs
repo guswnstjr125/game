@@ -237,7 +237,7 @@ namespace DarkLegion.Sim.Tests
             Assert.IsNull(policy.BlockReason);
             Assert.GreaterOrEqual(withCharge.FusionHistory.Count, 1);
             Assert.AreNotEqual(BattleState.WaitingDiscard, withCharge.State);
-            Assert.AreNotEqual(BattleState.WaitingReplace, withCharge.State);
+            Assert.AreEqual(BattleState.PlayerPhase, withCharge.State);
 
             var noCharge = FullField(loaded, 0);
             var blocked = PolicyFactory.Create("common-v1", "NEC", 1);
@@ -291,7 +291,7 @@ namespace DarkLegion.Sim.Tests
                 Assert.AreEqual(0, policy.RejectedPlays, policy.BlockReason + " " + string.Join(";", policy.Notes));
                 Assert.IsNull(policy.BlockReason);
                 Assert.AreNotEqual(BattleState.WaitingDiscard, ctx.State);
-                Assert.AreNotEqual(BattleState.WaitingReplace, ctx.State);
+                Assert.That(ctx.State, Is.EqualTo(BattleState.PlayerPhase).Or.EqualTo(BattleState.End));
                 ctx.EndPlayerTurn();
             }
             Assert.AreNotEqual(BattleOutcome.None, ctx.Outcome);
