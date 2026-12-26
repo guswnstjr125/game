@@ -142,8 +142,7 @@ namespace DarkLegion.Core
         NodeKind CurrentKind => RunMap.KindOf(Run);
 
         bool CanEnterCurrent => Run.Outcome == RunOutcome.InProgress && _active == null && !_nodeScreenOpen
-            && (IsBattleKind(CurrentKind) || CurrentKind == NodeKind.Rest || CurrentKind == NodeKind.Event || CurrentKind == NodeKind.Sanctuary
-                || CurrentKind == NodeKind.Shop);
+            && IsBattleKind(CurrentKind);
 
         public bool CanEnter(int floor, int node) => CanEnterCurrent && floor == Run.Floor && node == Run.Node;
 
@@ -208,55 +207,6 @@ namespace DarkLegion.Core
         {
             if (!Result().CanConfirm) throw new InvalidOperationException("확정할 보상이 없습니다.");
             return RunSave.CaptureRewardPending(Run, _reward);
-        }
-
-        public bool VisitFusionSanctuary(Action onComplete = null)
-        {
-            if (!CanEnterCurrent || CurrentKind != NodeKind.Sanctuary) return false;
-            if (!SanctuaryFlow.Visit(Run)) return false;
-            onComplete?.Invoke();
-            return true;
-        }
-
-        public EventScreenSession EnterEvent(Action<BattleScreenSession> onComplete, Func<string, string> nameOf = null)
-        {
-            if (!CanEnterCurrent || CurrentKind != NodeKind.Event)
-                throw new InvalidOperationException($"{Run.CurrentNodeId}에는 이벤트로 들어갈 수 없다");
-
-            var run = Run;
-            if (onComplete == null) throw new ArgumentNullException(nameof(onComplete));
-            string eventId = EventFlow.Enter(run, _data);
-            var session = new EventScreenSession(run.Floor, eventId, run, _data, result =>
-            {
-                if (!IsCurrentScreen(run, result.NodeId)) return;
-                BattleScreenSession forced = null;
-                if (run.Outcome == RunOutcome.InProgress)
-                {
-                    if (result.ForcedBattle) forced = StartBattle(NodeKind.Battle, forced: true);
-                    else RunProgression.TryCompleteNode(run, run.RunId, result.NodeId, out _);
-                }
-                _nodeScreenOpen = false;
-                onComplete(forced);
-            }, nameOf);
-            _nodeScreenOpen = true;
-            return session;
-        }
-
-        public RestScreenSession EnterRest(Action onComplete = null, Func<string, string> nameOf = null)
-        {
-            if (!CanEnterCurrent || CurrentKind != NodeKind.Rest)
-                throw new InvalidOperationException($"{Run.CurrentNodeId}에는 휴식으로 들어갈 수 없다");
-
-            var run = Run;
-            var session = new RestScreenSession(run, _data, result =>
-            {
-                if (!IsCurrentScreen(run, result.NodeId) || run.Outcome != RunOutcome.InProgress) return;
-                RunProgression.TryCompleteNode(run, run.RunId, result.NodeId, out _);
-                _nodeScreenOpen = false;
-                onComplete?.Invoke();
-            }, nameOf);
-            _nodeScreenOpen = true;
-            return session;
         }
 
         bool IsCurrentScreen(RunState run, string nodeId) =>

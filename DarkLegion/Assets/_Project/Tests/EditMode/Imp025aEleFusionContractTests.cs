@@ -744,7 +744,7 @@ namespace DarkLegion.Tests.EditMode
                 }
             }));
             Assert.AreEqual(CardZone.ExhaustPile, f1.Zone);
-            Assert.IsEmpty(ctx.FusionHistory, "신규 융합은 런 덱 편입 기록(D-73)을 만들지 않는다 (L05·X30)");
+            // LG-04: 레거시 FusionHistory 제거됨 — 아래 런 덱 ID·수량 불변 단언으로 영구 편입 없음 직접 검증.
 
             foreach (var e in ctx.Enemies.ToList()) ctx.Queue.EnqueueMain(new DamageAction { Target = e, BaseDamage = 999, IsStatusTick = true });
             ctx.Queue.Process();

@@ -369,7 +369,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(8, run.Gold);
 
             // 7) 종료된 런(Forfeit)에서 생성·확정 거부
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             Assert.IsFalse(BattleRewards.TryGenerateOrGet(run, run.RunId, "F1-N3", BattleRewardKind.Normal, BattleOutcome.Victory, _cards, _relics, out _, out var endedGen));
             Assert.AreEqual(BattleRewardStatus.RunNotInProgress, endedGen);
         }
@@ -403,8 +403,7 @@ namespace DarkLegion.Tests.EditMode
             forcedRun.StageIndex = eventPos - 1;
             string eventNodeId = forcedRun.CurrentNodeId;
             string nextNodeAfterEvent = RunState.NodeId(1, eventPos + 1);
-            var forcedEvt = new EventOutcome { NodeId = eventNodeId, EventId = "EVT_SOUL_PRISON", Option = 1, ForcedBattle = true };
-            Assert.IsTrue(EventFlow.Confirm(forcedRun, _data, forcedEvt, new EventChoice()));
+            forcedRun.MarkPendingForcedBattle(eventNodeId);
             Assert.IsFalse(RunProgression.TryCompleteNode(forcedRun, forcedRun.RunId, eventNodeId, out var beforeForcedReward));
             Assert.AreEqual(NodeCompleteStatus.EffectNotConfirmed, beforeForcedReward.Status);
 
@@ -681,14 +680,14 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(BattleRewardStatus.InvalidNodeKind, noPendingSt);
 
             // 이벤트 강제 전투 대기 등록 (EVT_SOUL_PRISON)
-            var forcedEvt = new EventOutcome { NodeId = eventNodeId, EventId = "EVT_SOUL_PRISON", Option = 1, ForcedBattle = true };
-            Assert.IsTrue(EventFlow.Confirm(run, _data, forcedEvt, new EventChoice()));
+            run.MarkPendingForcedBattle(eventNodeId);
+            const string execId = "EXEC-1";
 
             // 2) 패배·비상중단·미완료 시 보상 거부 및 강제 전투 대기 상태 보존
             foreach (var badOutcome in new[] { BattleOutcome.Defeat, BattleOutcome.EmergencyStopped, BattleOutcome.None })
             {
                 Assert.IsFalse(BattleRewards.TryGenerateOrGetSpecialEventReward(
-                    run, run.RunId, eventNodeId, "EVT_SOUL_PRISON", "EXEC-1", badOutcome, _cards, out _, out var badSt));
+                    run, run.RunId, eventNodeId, "EVT_SOUL_PRISON", execId, badOutcome, _cards, out _, out var badSt));
                 Assert.AreEqual(BattleRewardStatus.InvalidBattleOutcome, badSt);
             }
             Assert.IsFalse(RunProgression.TryCompleteNode(run, run.RunId, eventNodeId, out var blockedBeforeWin));
@@ -696,13 +695,13 @@ namespace DarkLegion.Tests.EditMode
 
             // 3) 사전 고정 3후보 등록 경로(TryRegisterFixedSpecialEventReward): TOP 카드 포함·중복·부족은 거부
             Assert.IsFalse(BattleRewards.TryRegisterFixedSpecialEventReward(
-                run, run.RunId, eventNodeId, "EVT_SOUL_PRISON", "EXEC-1", BattleOutcome.Victory,
+                run, run.RunId, eventNodeId, "EVT_SOUL_PRISON", execId, BattleOutcome.Victory,
                 new[] { "RD15_C_NEC_M01", "RD15_C_NEC_M02", OfficialTopCardIds.Nec[0] }, out _, out var topInSpecSt));
             Assert.AreEqual(BattleRewardStatus.InvalidRewardParameters, topInSpecSt);
 
             var fixedCards = new[] { "RD15_C_NEC_M01", "RD15_C_NEC_M02", "RD15_C_NEC_S01" };
             Assert.IsTrue(BattleRewards.TryRegisterFixedSpecialEventReward(
-                run, run.RunId, eventNodeId, "EVT_SOUL_PRISON", "EXEC-1", BattleOutcome.Victory, fixedCards, out var specOffer, out var specSt));
+                run, run.RunId, eventNodeId, "EVT_SOUL_PRISON", execId, BattleOutcome.Victory, fixedCards, out var specOffer, out var specSt));
             Assert.AreEqual(BattleRewardStatus.Ok, specSt);
             Assert.IsTrue(specOffer.IsSpecialEventReward);
             Assert.AreEqual(8, specOffer.Gold);
@@ -723,7 +722,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(73, run.CurrentHp);
             Assert.AreEqual(deckBefore + 1, run.Deck.Count);
             Assert.AreEqual("RD15_C_NEC_M02", specOffer.ClaimedCardId);
-            Assert.IsTrue(run.HasConfirmedBattleExecution("EXEC-1"));
+            Assert.IsTrue(run.HasConfirmedBattleExecution(execId));
             Assert.IsTrue(run.HasConfirmedNodeEffect(eventNodeId));
             Assert.AreEqual(eventNodeId, run.CurrentNodeId);
 
@@ -731,7 +730,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(BattleRewards.TryConfirm(run, run.RunId, specOffer, cardIndex: 0, relicCatalog: null, out var reConfSt));
             Assert.AreEqual(BattleRewardStatus.RewardAlreadyConfirmed, reConfSt);
             Assert.IsFalse(BattleRewards.TryRegisterFixedSpecialEventReward(
-                run, run.RunId, eventNodeId, "EVT_SOUL_PRISON", "EXEC-1", BattleOutcome.Victory, fixedCards, out _, out var reRegSt));
+                run, run.RunId, eventNodeId, "EVT_SOUL_PRISON", execId, BattleOutcome.Victory, fixedCards, out _, out var reRegSt));
             Assert.AreEqual(BattleRewardStatus.RewardAlreadyConfirmed, reRegSt);
 
             // 7) 명시적 노드 완료②로 다음 노드 진행

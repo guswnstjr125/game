@@ -136,7 +136,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsEmpty(Settle(profile, deck).NewUnlockIds);
 
             var quit = Start(profile, "NEC", "RUN-034A-QUIT");
-            RunFlow.Forfeit(quit);
+            RunLifecycle.Forfeit(quit);
             Assert.IsEmpty(Settle(profile, quit).NewUnlockIds);
 
             Assert.AreEqual(0, profile.VictoryCount);
@@ -233,7 +233,7 @@ namespace DarkLegion.Tests.EditMode
             string before = Snapshot(profile);
 
             var sameId = ClassSelectionFlow.TryStartNewRun("RUN-034A-D2", 9, "NEC", RunStartProfile.FromMeta(MetaSaveDTO.New())).Run; // 이전 콜백 등 같은 ID의 다른 종료
-            RunFlow.Forfeit(sameId);
+            RunLifecycle.Forfeit(sameId);
             Assert.IsFalse(profile.TryApply(Target(sameId), out var conflict));
             Assert.IsNull(conflict);
             Assert.IsFalse(profile.TryApply(null, out _));
@@ -280,7 +280,7 @@ namespace DarkLegion.Tests.EditMode
             var first = Win(profile, "NEC", "RUN-034A-D4-1");
             Settle(profile, first);
             var second = Start(profile, "ELE", "RUN-034A-D4-2");
-            RunFlow.Forfeit(second);
+            RunLifecycle.Forfeit(second);
             Settle(profile, second);
             string before = Snapshot(profile);
 
@@ -323,7 +323,7 @@ namespace DarkLegion.Tests.EditMode
             CollectionAssert.AreEqual(relicsAtStart, running.UnlockedRelicsAtStart.ToArray(), "진행했던 런의 시작 스냅샷 불변");
             var beforeSettle = RunStartProfile.FromProfile(profile);
             var quit = Start(profile, "NEC", "RUN-034A-E1-QUIT");
-            RunFlow.Forfeit(quit);
+            RunLifecycle.Forfeit(quit);
             Settle(profile, quit);
             Assert.AreEqual(quit.RunId, beforeSettle.LastSettledRunId, "마지막 정산 런 ID는 조회 시점 값");
 
@@ -377,7 +377,7 @@ namespace DarkLegion.Tests.EditMode
             var lost = StartElsewhere("ELE", "RUN-034A-PM01-LOST");
             lost.RecordEmptyDeckDefeat("SHOP:F1-N1:REMOVE");
             var quit = StartElsewhere("BEA", "RUN-034A-PM01-QUIT");
-            RunFlow.Forfeit(quit);
+            RunLifecycle.Forfeit(quit);
             string before = Snapshot(profile);
             Assert.IsFalse(profile.TryApply(Target(lost), out var a1));
             Assert.IsFalse(profile.TryApply(Target(quit), out var a2));
@@ -442,10 +442,10 @@ namespace DarkLegion.Tests.EditMode
             });
             outer = Target(Win(profile, "NEC", "RUN-034A-PM03-OUT"));
             var otherRun = Start(profile, "NEC", "RUN-034A-PM03-OTHER");
-            RunFlow.Forfeit(otherRun);
+            RunLifecycle.Forfeit(otherRun);
             other = Target(otherRun);
             var conflictRun = ClassSelectionFlow.TryStartNewRun("RUN-034A-PM03-OUT", 7, "NEC", RunStartProfile.FromMeta(MetaSaveDTO.New())).Run;
-            RunFlow.Forfeit(conflictRun);
+            RunLifecycle.Forfeit(conflictRun);
             sameRunOtherEnd = Target(conflictRun);
 
             Assert.IsTrue(profile.TryApply(outer, out var applied));
@@ -480,7 +480,7 @@ namespace DarkLegion.Tests.EditMode
             });
             outer = Target(Win(profile, "NEC", "RUN-034A-PM03-F1"));
             var otherRun = Start(profile, "NEC", "RUN-034A-PM03-F2");
-            RunFlow.Forfeit(otherRun);
+            RunLifecycle.Forfeit(otherRun);
             other = Target(otherRun);
             string before = Snapshot(profile);
             Assert.Throws<InvalidOperationException>(() => profile.TryApply(outer, out _));

@@ -90,7 +90,6 @@ namespace DarkLegion.UI
         RectTransform _pauseRoot;
         RectTransform _settingsRoot;
         RectTransform _creditsRoot;
-        RectTransform _forfeitRoot;
         TMP_Text _displayOptions;
         Button _pauseButton;
         int _pauseFrame;
@@ -103,20 +102,12 @@ namespace DarkLegion.UI
         static readonly int[] ResolutionWidths = { 1280, 1920, 2560, 3840 };
         static readonly string[] DisplayModes = { "전체 화면", "창", "테두리 없는 창" };
 
-        // 상점·성소·소모품 연결 (2차 MVP, `37` §2.8·§2.10·§2.11)
-        RectTransform _shrineRoot;
-        TMP_Text _shrineText;
-        RectTransform _conRoot;
-        int _conSelected = -1;
-        CardPickView _mapPick;
-
         // 모든 화면이 함께 쓰는 입력 게이트 (IMP-050B, RC-UI03~05). 화면이 바뀔 때마다 소유권을 새로 받는다.
         readonly UiInputGate _gate = new UiInputGate(() => Time.frameCount);
         bool _pauseDeferred;
 
         bool InputBlocked() => _pauseRoot.gameObject.activeSelf || _settingsRoot.gameObject.activeSelf ||
-            _forfeitRoot.gameObject.activeSelf || _errorRoot.gameObject.activeSelf || _pauseFrame == Time.frameCount ||
-            _shrineRoot.gameObject.activeSelf || _mapPick != null;
+            _errorRoot.gameObject.activeSelf || _pauseFrame == Time.frameCount;
 
         UiInputOwner TakeScreen(string screen, UiInputState resting = UiInputState.Ready) =>
             _gate.Take(screen, () => _errorRoot.gameObject.activeSelf ? UiInputState.SaveFailed : resting);
@@ -142,10 +133,7 @@ namespace DarkLegion.UI
         /// <summary>명령을 다시 실행하지 않고 마지막 저장에서 화면을 다시 연다 (RD-02 §7).</summary>
         void ReloadScreen()
         {
-            CloseMapPick();
-            _shrineRoot.gameObject.SetActive(false);
             _pauseRoot.gameObject.SetActive(false);
-            _forfeitRoot.gameObject.SetActive(false);
             CloseBattle();
             CloseNodeScreen();
             if (_gate.Owner.Screen != "Title")
@@ -164,14 +152,11 @@ namespace DarkLegion.UI
             if (_pauseDeferred) OpenPause();
             if (Keyboard.current?.escapeKey.wasPressedThisFrame != true || _pauseFrame == Time.frameCount ||
                 _errorRoot == null || _errorRoot.gameObject.activeSelf) return;
-            if (_mapPick != null) CloseMapPick();
-            else if (_shrineRoot.gameObject.activeSelf) CloseShrine();
-            else if (_metaConfirmRoot.gameObject.activeSelf) _metaConfirmRoot.gameObject.SetActive(false);
+            if (_metaConfirmRoot.gameObject.activeSelf) _metaConfirmRoot.gameObject.SetActive(false);
             else if (_metaRoot.gameObject.activeSelf) CloseMetaGrowth();
             else if (_settingsRoot.gameObject.activeSelf) CloseSettings();
             else if (_creditsRoot.gameObject.activeSelf) CloseCredits();
             else if (_classRoot.gameObject.activeSelf) CloseClassSelect();
-            else if (_forfeitRoot.gameObject.activeSelf) CancelForfeit();
             else if (_pauseRoot.gameObject.activeSelf)
             {
                 // 일시정지 중 연 조회 창이 있으면 그것만 닫고 일시정지는 유지한다.
@@ -361,32 +346,6 @@ namespace DarkLegion.UI
                 _metaNotice.text = result == MetaUnlockResult.Purchased ? "언락을 저장했습니다. 다음 런부터 적용됩니다." : "언락하지 못했습니다: " + result;
                 RefreshMetaGrowth();
             });
-        }
-
-        void OpenForfeit()
-        {
-            _pauseRoot.gameObject.SetActive(false);
-            _forfeitRoot.gameObject.SetActive(true);
-        }
-
-        void CancelForfeit()
-        {
-            _forfeitRoot.gameObject.SetActive(false);
-            _pauseRoot.gameObject.SetActive(true);
-        }
-
-        void ConfirmForfeit()
-        {
-            if (!_forfeitRoot.gameObject.activeSelf || _errorRoot.gameObject.activeSelf) return;
-            Command(_gate.Owner, UiInputState.Saving, () => Attempt(() =>
-            {
-                var run = RunSave.Restore(_checkpoint);
-                RunFlow.Forfeit(run);
-                WriteCheckpoint(RunSave.CaptureSettlement(run, Settlement(run)));
-                _forfeitRoot.gameObject.SetActive(false);
-                CloseBattle();
-                Attempt(() => Resume(_checkpoint));
-            }), UiInputRequest.PauseMenu);
         }
 
         void ReturnToTitle()
@@ -591,15 +550,14 @@ namespace DarkLegion.UI
             switch (save.Phase)
             {
                 case RunSavePhase.Map:
-                    // 상점에 들어간 채 저장했으면 같은 진열(구매 상태 포함)로 상점을 다시 연다.
-                    if (_map.Run.Shop != null && ShopScreenSession.IsOpen(_map.Run, _loaded)) OpenShop();
-                    else RefreshMap();
+                    RefreshMap();
                     break;
                 case RunSavePhase.BattleEntry:
                     ShowBattle(save.BattleEntryEvent == null ? _map.EnterBattle() : _map.ResumeForcedBattle());
                     break;
                 case RunSavePhase.RewardPending:
-                    if (save.Reward.Event != null) OpenEvent(save.Reward.Event);
+                    if (save.Reward.Event != null)
+                        throw new InvalidOperationException("레거시 이벤트 화면은 LG-04에서 제거되었습니다.");
                     else
                     {
                         var r = save.Reward;
@@ -616,7 +574,8 @@ namespace DarkLegion.UI
                         RenderChoices();
                     }
                     break;
-                case RunSavePhase.RestPending: OpenRest(save.Rest); break;
+                case RunSavePhase.RestPending:
+                    throw new InvalidOperationException("레거시 휴식 화면은 LG-04에서 제거되었습니다.");
                 case RunSavePhase.SettlementPending:
                     if (!_store.ApplySettlement(save.Settlement)) throw new InvalidOperationException("정산을 저장할 수 없습니다.");
                     ShowRunEnd();
@@ -719,225 +678,9 @@ namespace DarkLegion.UI
             {
                 var current = snap.Nodes.First(n => n.State == MapNodeState.Current);
                 _hint.text = current.Enterable
-                    ? current.Id + " " + current.KindLabel + ": 노드를 눌러 " + current.KindLabel + (current.Kind == NodeKind.Event || current.Kind == NodeKind.Rest
-                        || current.Kind == NodeKind.Shop || current.Kind == NodeKind.Sanctuary ? " 화면을 엽니다." : "에 들어갑니다.")
+                    ? current.Id + " " + current.KindLabel + ": 노드를 눌러 " + current.KindLabel + "에 들어갑니다."
                     : current.Id + " " + current.KindLabel + ": 이 노드의 화면은 아직 없습니다.";
             }
-            RenderConsumables();
-        }
-
-        // ---- 소모품 칸 (`37` §2.10, D-62): 맵에서만 쓰고 최대 3칸 ----
-
-        void RenderConsumables()
-        {
-            for (int i = _conRoot.childCount - 1; i >= 0; i--)
-            {
-                var previousBar = _conRoot.GetChild(i).gameObject;
-                previousBar.SetActive(false);
-                Destroy(previousBar);
-            }
-            var con = ConsumableScreen.Capture(_map.Run, _loaded);
-            if (_conSelected >= con.Slots.Length) _conSelected = -1;
-            var bar = Box(_conRoot, new Color(0.08f, 0.08f, 0.1f, 1f), 1900f, 92f);
-            Place(bar, 0f, -482f);
-            bar.GetComponent<Image>().raycastTarget = false;
-            var head = Label(bar, "소모품 " + con.Count + "/" + ConsumableSnapshot.Limit, 22);
-            head.rectTransform.anchorMin = head.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            head.rectTransform.sizeDelta = new Vector2(200f, 60f);
-            head.rectTransform.anchoredPosition = new Vector2(-800f, 0f);
-            for (int i = 0; i < ConsumableSnapshot.Limit; i++)
-            {
-                bool filled = i < con.Slots.Length;
-                var slotBox = Box(bar, !filled ? new Color(0.12f, 0.12f, 0.15f, 1f)
-                    : i == _conSelected ? new Color(0.6f, 0.45f, 0.12f, 1f) : new Color(0.22f, 0.24f, 0.3f, 1f), 219f, 64f);
-                Place(slotBox, -593f + i * 235f, 0f);
-                slotBox.name = "ConsumableSlot" + i;
-                Label(slotBox, filled ? NameOf(con.Slots[i].Id) : "빈 칸", 22);
-                var button = slotBox.gameObject.AddComponent<Button>();
-                button.targetGraphic = slotBox.GetComponent<Image>();
-                button.interactable = filled;
-                int index = i;
-                button.onClick.AddListener(() => { if (!InputBlocked()) { _conSelected = index; RenderConsumables(); } });
-            }
-            var selected = _conSelected >= 0 ? con.Slots[_conSelected] : null;
-            var use = Box(bar, selected != null && selected.Usable ? new Color(0.22f, 0.4f, 0.28f, 1f) : new Color(0.12f, 0.12f, 0.15f, 1f), 150f, 64f);
-            Place(use, 78f, 0f);
-            use.name = "UseConsumable";
-            Label(use, "사용", 24);
-            var useButton = use.gameObject.AddComponent<Button>();
-            useButton.targetGraphic = use.GetComponent<Image>();
-            useButton.interactable = selected != null && selected.Usable;
-            useButton.onClick.AddListener(UseSelectedConsumable);
-            string info = "전투 중에는 쓸 수 없고 맵에서만 씁니다. 최대 " + ConsumableSnapshot.Limit + "칸.";
-            if (selected != null)
-            {
-                info = NameOf(selected.Id) + ": " + _display.ConsumableDescription(selected.Id) + "\n"
-                    + (selected.Usable ? "사용 가능 (맵)" : "사용 불가") + (selected.Note.Length > 0 ? " — " + selected.Note : "");
-            }
-            var infoBox = Box(bar, new Color(0f, 0f, 0f, 0f), 760f, 80f);
-            Place(infoBox, 552f, 0f);
-            infoBox.name = "ConsumableInfo";
-            infoBox.GetComponent<Image>().raycastTarget = false;
-            var infoLabel = Label(infoBox, info, 19);
-            infoLabel.fontSizeMin = 16;
-            infoLabel.fontSizeMax = 19;
-            infoLabel.enableAutoSizing = true;
-        }
-
-        void UseSelectedConsumable()
-        {
-            if (InputBlocked() || _conSelected < 0) return;
-            var con = ConsumableScreen.Capture(_map.Run, _loaded);
-            if (_conSelected >= con.Slots.Length || !con.Slots[_conSelected].Usable) return;
-            var slot = con.Slots[_conSelected];
-            var owner = _gate.Owner;
-            if (!slot.NeedsTarget)
-            {
-                CommitConsumable(owner, slot.Slot, null);
-                return;
-            }
-            var rows = _map.Run.Deck.Select(c => new CardPickRow
-            {
-                InstanceId = c.InstanceId,
-                Label = NameOf(c.CardId),
-                Enabled = slot.TargetInstanceIds.Contains(c.InstanceId),
-                Note = slot.TargetInstanceIds.Contains(c.InstanceId) ? "" : "저주만 고를 수 있습니다."
-            }).OrderBy(r => r.Enabled ? 0 : 1);
-            _mapPick = CardPickView.Open("제거할 저주 카드를 고르세요.", "제거", rows,
-                id => { var card = _map.Run.Deck.FirstOrDefault(c => c.InstanceId == id); return card == null ? "" : CardLine(card.CardId); },
-                id =>
-                {
-                    if (_mapPick == null) return;
-                    CloseMapPick();
-                    CommitConsumable(owner, slot.Slot, id);
-                },
-                CloseMapPick);
-        }
-
-        void CloseMapPick()
-        {
-            if (_mapPick != null) _mapPick.Close();
-            _mapPick = null;
-        }
-
-        void CommitConsumable(UiInputOwner owner, int slot, int? target)
-        {
-            Command(owner, UiInputState.Saving, () => Attempt(() =>
-            {
-                _checkpoint = _store.LoadRun();
-                bool ok = _store.UseConsumableAndPersist(_checkpoint, _loaded, slot, target);
-                _conSelected = -1;
-                if (!ok)
-                {
-                    RenderConsumables();
-                    _hint.text = "소모품을 사용하지 못했습니다. 사용 조건을 확인해 주세요.";
-                    return;
-                }
-                Resume(_checkpoint = _store.LoadRun());
-            }));
-        }
-
-        /// <summary>
-        /// 카드 이름·종류·비용·설명. 맵의 저주 선택, 상점 진열, 상점 카드 제거가 함께 쓴다.
-        /// 공식 카탈로그에 있는 카드는 공식 정의를 쓰고, 없는 레거시 카드만 기존 정의를 쓴다 (IMP-092 #388).
-        /// </summary>
-        string CardLine(string id)
-        {
-            var official = _official.Cards.Get(id);
-            var def = official ?? _loaded.Cards.Get(id);
-            if (def == null) return NameOf(id);
-            string text = _display.CardDescription(id);
-            string type = def.Type == CardType.Monster ? "몬스터" : def.Type == CardType.Skill ? "스킬" : def.Type == CardType.Action ? "행동" : "저주";
-            string stats = def.Type == CardType.Monster ? " · HP " + def.Hp + " ATK " + def.Atk + " DEF " + def.Def : "";
-            return NameOf(id) + "  [" + type + " · 비용 " + def.Cost + stats + "]" + (string.IsNullOrEmpty(text) ? "" : "\n" + text);
-        }
-
-        // ---- 상점 (`37` §2.8, D-62) ----
-
-        void OpenShop()
-        {
-            _pauseButton.gameObject.SetActive(false);
-            _mapRoot.gameObject.SetActive(false);
-            _resultRoot.gameObject.SetActive(false);
-            var owner = TakeScreen("Shop");
-            _nodeGo = new GameObject("ShopScreen");
-            var view = _nodeGo.AddComponent<ShopScreenView>();
-            view.NodeId = _map.Run.CurrentNodeId;
-            view.NameOf = NameOf;
-            view.Capture = () => ShopScreenSession.Capture(_map.Run, _loaded);
-            view.Describe = offer => offer.Kind == ShopItemKind.Card ? CardLine(offer.Id).Substring(NameOf(offer.Id).Length).Trim()
-                : offer.Kind == ShopItemKind.Relic ? _display.RelicDescription(offer.Id) : _display.ConsumableDescription(offer.Id);
-            view.CardLine = CardLine;
-            view.OnBuy = slot => ShopCommit(owner, view, () => _store.BuyShopItemAndPersist(_checkpoint, _loaded, slot), "구매할 수 없습니다.");
-            view.OnRefresh = () => ShopCommit(owner, view, () => _store.RefreshShopAndPersist(_checkpoint, _loaded), "새로고침할 수 없습니다.");
-            view.OnRemove = id => ShopCommit(owner, view, () =>
-            {
-                bool ok = _store.RemoveShopCardAndPersist(_checkpoint, _loaded, id);
-                view.ClosePick();
-                return ok;
-            }, "카드를 제거할 수 없습니다.");
-            view.OnLeave = () =>
-            {
-                if (_nodeGo != view.gameObject || InputBlocked()) return;
-                Command(owner, UiInputState.RoomProcessing, () => Attempt(() =>
-                {
-                    _checkpoint = _store.LoadRun();
-                    if (!_store.LeaveShopAndPersist(_checkpoint)) throw new InvalidOperationException("상점 노드 완료를 저장하지 못했습니다.");
-                    Attempt(LoadAfterNode);
-                }));
-            };
-        }
-
-        /// <summary>상점의 변경 하나를 Core 규칙과 원자 저장으로 확정하고 화면을 다시 그린다. 규칙상 안 되면 저장하지 않고 이유만 보인다.</summary>
-        void ShopCommit(UiInputOwner owner, ShopScreenView view, Func<bool> commit, string failure)
-        {
-            if (_nodeGo != view.gameObject || InputBlocked()) return;
-            Command(owner, UiInputState.RoomProcessing, () => Attempt(() =>
-            {
-                _checkpoint = _store.LoadRun();
-                bool ok = commit();
-                if (ok)
-                {
-                    _checkpoint = _store.LoadRun();
-                    var restored = RunSave.Restore(_checkpoint);
-                    if (_official != null) restored.AttachOfficialCatalog(_official);
-                    _map = new RunMapSession(restored, _loaded);
-                }
-                view.Notice = ok ? "" : failure;
-                view.Refresh();
-            }));
-        }
-
-        // ---- 융합 성소 (`37` §2.11, D-62) ----
-
-        void OpenShrine()
-        {
-            var run = _map.Run;
-            _shrineText.text = "두 영혼을 하나로 묶는 제단이다. 축복을 받으면 다음 전투에서 한 번, 충전 없이 융합할 수 있다.\n\n"
-                + "[축복을 받는다]를 선택해야 무료 융합 1회를 저장하고 이 노드를 완료한다. [나중에]는 화면만 닫으며, 노드는 미완료라 다시 방문할 수 있다.\n"
-                + "효과: 무료 융합 1회 (융합 충전은 쓰지 않고, Crystal 비용은 그대로)\n"
-                + "현재 융합 충전 " + run.FusionCharge + "/" + FusionSystem.MaxCharge + "\n\n"
-                + "전투 중 손패의 같은 레벨 몬스터 카드 2장을 골라 [융합]을 누르면 더 강한 몬스터 카드 1장이 됩니다.";
-            _shrineRoot.gameObject.SetActive(true);
-        }
-
-        void CloseShrine()
-        {
-            _pauseFrame = Time.frameCount;
-            _shrineRoot.gameObject.SetActive(false);
-        }
-
-        void AcceptShrine()
-        {
-            if (!_shrineRoot.gameObject.activeSelf || _errorRoot.gameObject.activeSelf) return;
-            Command(_gate.Owner, UiInputState.RoomProcessing, () => Attempt(() =>
-            {
-                _checkpoint = _store.LoadRun();
-                if (!_store.VisitFusionSanctuaryAndPersist(_checkpoint))
-                    throw new InvalidOperationException("융합 성소 방문을 저장하지 못했습니다.");
-                _shrineRoot.gameObject.SetActive(false);
-                Attempt(LoadAfterNode);
-            }));
         }
 
         void ClickNode(UiInputOwner owner, MapNodeView node)
@@ -945,123 +688,9 @@ namespace DarkLegion.UI
             if (!_mapRoot.gameObject.activeInHierarchy || InputBlocked() || !node.Enterable || !_map.CanEnter(node.Floor, node.Node)) return;
             Command(owner, UiInputState.Transitioning, () => Attempt(() =>
             {
-                switch (node.Kind)
-                {
-                    case NodeKind.Event:
-                        string id = EventFlow.Enter(_map.Run, _loaded);
-                        WriteCheckpoint(RunSave.CaptureEventPending(_map.Run, new EventPendingDTO
-                        {
-                            NodeId = node.Id, EventId = id, Phase = EventScreenPhase.Choosing
-                        }));
-                        OpenEvent(_checkpoint.Reward.Event);
-                        break;
-                    case NodeKind.Rest:
-                        OpenRest(null);
-                        break;
-                    case NodeKind.Shop:
-                        // 입장을 원자 저장한 뒤 진열을 보인다. 이미 입장했으면 저장된 같은 진열을 다시 연다.
-                        _checkpoint = _store.LoadRun();
-                        if (RunSave.Restore(_checkpoint).Shop == null)
-                        {
-                            if (!_store.EnterShopAndPersist(_checkpoint, _loaded))
-                                throw new InvalidOperationException("상점 노드 진입을 저장하지 못했습니다.");
-                            _checkpoint = _store.LoadRun();
-                        }
-                        var shopRestored = RunSave.Restore(_checkpoint);
-                        if (_official != null) shopRestored.AttachOfficialCatalog(_official);
-                        _map = new RunMapSession(shopRestored, _loaded);
-                        OpenShop();
-                        break;
-                    case NodeKind.Sanctuary:
-                        OpenShrine();
-                        break;
-                    default:
-                        WriteCheckpoint(RunSave.Capture(_map.Run, RunSavePhase.BattleEntry));
-                        ShowBattle(_map.EnterBattle());
-                        break;
-                }
+                WriteCheckpoint(RunSave.Capture(_map.Run, RunSavePhase.BattleEntry));
+                ShowBattle(_map.EnterBattle());
             }));
-        }
-
-        void OpenEvent(EventPendingDTO pending)
-        {
-            _pauseButton.gameObject.SetActive(false);
-            _mapRoot.gameObject.SetActive(false);
-            var session = EventScreenSession.RestorePending(_map.Run, _loaded, pending, nameOf: NameOf);
-            var owner = TakeScreen("Event");
-            _nodeGo = new GameObject("EventScreen");
-            var view = _nodeGo.AddComponent<EventScreenView>();
-            view.Attach(session, NameOf);
-            view.HandleInput = (name, action) => Command(owner, UiInputState.RoomProcessing, () =>
-            {
-                if (_nodeGo != view.gameObject || _errorRoot.gameObject.activeSelf) return;
-                if (name == "Continue")
-                {
-                    Attempt(() =>
-                    {
-                        if (!_store.ContinueEventAndPersist(_checkpoint))
-                            throw new InvalidOperationException("이벤트 노드 완료를 저장하지 못했습니다.");
-                        Attempt(LoadAfterNode);
-                    });
-                    return;
-                }
-
-                action();
-                Attempt(() =>
-                {
-                    var run = _map.Run;
-                    if (run.Outcome == RunOutcome.InProgress)
-                        WriteCheckpoint(RunSave.CaptureEventPending(run, session.CapturePending()));
-                    else
-                    {
-                        WriteCheckpoint(RunSave.CaptureSettlement(run, Settlement(run)));
-                        CloseNodeScreen();
-                        Attempt(() => Resume(_checkpoint));
-                    }
-                });
-            });
-        }
-
-        void OpenRest(RestPendingDTO pending)
-        {
-            _pauseButton.gameObject.SetActive(false);
-            _mapRoot.gameObject.SetActive(false);
-            var session = pending == null ? new RestScreenSession(_map.Run, _loaded, nameOf: NameOf)
-                : RestScreenSession.RestorePending(_map.Run, _loaded, pending, nameOf: NameOf);
-            var owner = TakeScreen("Rest");
-            _nodeGo = new GameObject("RestScreen");
-            var view = _nodeGo.AddComponent<RestScreenView>();
-            view.Display = _display;
-            view.Attach(session, NameOf);
-            view.HandleInput = (name, action) => Command(owner, UiInputState.RoomProcessing, () =>
-            {
-                if (_nodeGo != view.gameObject || _errorRoot.gameObject.activeSelf) return;
-                if (name == "Continue")
-                {
-                    if (session.Result == null) action();
-                    if (session.Result == null) return;
-                    Attempt(() =>
-                    {
-                        if (_checkpoint.Phase != RunSavePhase.RestPending)
-                            WriteCheckpoint(RunSave.CaptureRest(_map.Run, session.Result));
-                        if (!_store.ContinueRestAndPersist(_checkpoint))
-                            throw new InvalidOperationException("휴식 노드 완료를 저장하지 못했습니다.");
-                        Attempt(LoadAfterNode);
-                    });
-                    return;
-                }
-
-                action();
-                if (session.Result != null)
-                    Attempt(() => WriteCheckpoint(RunSave.CaptureRest(_map.Run, session.Result)));
-            });
-        }
-
-        void LoadAfterNode()
-        {
-            _checkpoint = _store.LoadRun();
-            CloseNodeScreen();
-            Resume(_checkpoint);
         }
 
         void ShowBattle(BattleScreenSession session)
@@ -1335,7 +964,6 @@ namespace DarkLegion.UI
             var hintBar = Box(_mapRoot, new Color(0.1f, 0.1f, 0.12f, 1f), 1900f, 56f);
             Place(hintBar, 0f, -400f);
             _hint = Label(hintBar, "", 24);
-            _conRoot = Stretch(_mapRoot, "Consumables");
 
             _resultRoot = Stretch(_canvasGo.transform, "ResultRoot");
             var panel = Box(_resultRoot, new Color(0f, 0f, 0f, 0.9f), 1100f, 720f);
@@ -1460,14 +1088,7 @@ namespace DarkLegion.UI
             var pause = BuildMenu("Pause", 70, "일시정지", out _pauseRoot);
             ActionButton(pause, "계속", new Vector2(0f, 90f), ResumePlay).name = "ResumeGame";
             ActionButton(pause, "설정", new Vector2(0f, 0f), () => OpenSettings(true));
-            ActionButton(pause, "런 포기", new Vector2(0f, -90f), OpenForfeit).name = "OpenForfeit";
             ActionButton(pause, "타이틀로", new Vector2(0f, -180f), ReturnToTitle).name = "PauseToTitle";
-
-            var shrine = BuildMenu("Shrine", 72, "융합 성소", out _shrineRoot);
-            _shrineText = Label(shrine, "", 24);
-            _shrineText.rectTransform.anchoredPosition = new Vector2(0f, 10f);
-            ActionButton(shrine, "축복을 받는다", new Vector2(-170f, -210f), AcceptShrine).name = "AcceptShrine";
-            ActionButton(shrine, "나중에", new Vector2(170f, -210f), CloseShrine).name = "CloseShrine";
 
             var settings = BuildMenu("Settings", 71, "화면 설정", out _settingsRoot);
             _displayOptions = Label(settings, "", 24);
@@ -1492,11 +1113,6 @@ namespace DarkLegion.UI
             var credits = BuildMenu("Credits", 71, "크레딧", out _creditsRoot);
             Label(credits, "다크 레기온 개발팀\n게임 엔진: Unity\nUI 글꼴: Noto Sans KR 2.004 (SIL Open Font License 1.1)\n© 2014-2021 Adobe (http://www.adobe.com/).", 26);
             ActionButton(credits, "뒤로", new Vector2(0f, -180f), CloseCredits);
-
-            var forfeit = BuildMenu("Forfeit", 71, "런을 포기할까요?", out _forfeitRoot);
-            Label(forfeit, "현재 런은 패배로 정산됩니다.", 25);
-            ActionButton(forfeit, "런 포기", new Vector2(-120f, -150f), ConfirmForfeit).name = "ConfirmForfeit";
-            ActionButton(forfeit, "취소", new Vector2(120f, -150f), CancelForfeit).name = "CancelForfeit";
         }
 
         RectTransform BuildMenu(string name, int order, string heading, out RectTransform root)

@@ -40,10 +40,14 @@ namespace DarkLegion.Sim
                 var store = new SaveFileStore(directory);
                 var meta = MetaSaveDTO.New();
                 if (options.ClassId != "NEC") meta.UnlockedClasses.Add(options.ClassId);
-                RunState run = ClassSelectionFlow.StartNewRun("SIM-RUN", options.Seed, options.ClassId, meta);
+                var official = DesignDataFiles.LoadOfficial();
+                var started = official.TryStartOfficialRun("SIM-RUN", options.Seed, options.ClassId, RunStartProfile.FromMeta(meta));
+                if (!started.Started || started.Run == null)
+                    return Fail(report, null, "Error", "OfficialStartFailed");
+                RunState run = started.Run;
                 if (!store.SaveRun(RunSave.Capture(run, RunSavePhase.Map)))
                     return Fail(report, run, "Error", "SaveFailed");
-                run = RunSave.Restore(store.LoadRun());
+                run = RestoreRun(store.LoadRun());
                 var startCards = run.Deck.Select(c => c.CardId).ToList();
                 var startRelics = run.Relics.ToList();
                 var policy = PolicyFactory.Create(options.Policy, options.ClassId, options.Seed);
@@ -88,30 +92,39 @@ namespace DarkLegion.Sim
             return report;
         }
 
+        static RunState RestoreRun(SaveData save)
+        {
+            var r = RunSave.Restore(save);
+            if (r.Mode == RunMode.FiveFloors && r.Map == null) r.InitializeMap();
+            if (r.OfficialCatalog == null) r.AttachOfficialCatalog(DesignDataFiles.LoadOfficial());
+            return r;
+        }
+
         static RunState Advance(SimOptions options, GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, SimReport report, out string status, out string reason)
         {
             status = null;
             reason = null;
-            NodeKind kind = RunMap.KindOf(run);
+            if (run.Mode == RunMode.FiveFloors && run.Map == null) run.InitializeMap();
+            NodeKind kind = run.Map != null ? run.Map.KindAt(run.Floor, run.Node) : RunMap.KindOf(run);
             if (options.Verbose)
                 Console.WriteLine(run.CurrentNodeId + " " + kind + " hp=" + run.CurrentHp + " gold=" + run.Gold);
-            var map = new RunMapSession(run, data);
-            if (!map.CanEnter(run.Floor, run.Node))
-            {
-                status = "Error";
-                reason = "CannotEnter";
-                return run;
-            }
             if (RunMapSession.IsBattleKind(kind))
+            {
+                var map = new RunMapSession(run, data);
+                if (!map.CanEnter(run.Floor, run.Node))
+                {
+                    status = "Error";
+                    reason = "CannotEnter";
+                    return run;
+                }
                 return Battle(options, data, store, policy, run, map, kind, report, out status, out reason);
+            }
             if (kind == NodeKind.Event)
-                return Event(options, data, store, policy, run, map, report, out status, out reason);
+                return Event(options, data, store, policy, run, report, out status, out reason);
             if (kind == NodeKind.Rest)
-                return Rest(data, store, policy, run, map, out status, out reason);
+                return Rest(data, store, policy, run, out status, out reason);
             if (kind == NodeKind.Shop)
                 return Shop(options, data, store, policy, run, out status, out reason);
-            if (kind == NodeKind.Sanctuary)
-                return Sanctuary(options, store, run, out status, out reason);
             status = "Stopped";
             reason = "UnsupportedNode:" + kind;
             return run;
@@ -121,18 +134,6 @@ namespace DarkLegion.Sim
         {
             status = null;
             reason = null;
-            run = MapActions.UseMapConsumables(store, data, policy, run);
-            // 소모품은 저장을 복원해 새 RunState를 만든다. 맵이 옛 객체를 들고 있으면 전투는 그 객체에서 죽고, 기록은 회복된 객체의 HP를 읽어 RulesDefeat가 된다.
-            if (!ReferenceEquals(run, map.Run))
-            {
-                map = new RunMapSession(run, data);
-                if (!map.CanEnter(run.Floor, run.Node))
-                {
-                    status = "Error";
-                    reason = "CannotEnter";
-                    return run;
-                }
-            }
             if (!store.SaveRun(RunSave.Capture(run, RunSavePhase.BattleEntry)))
             {
                 status = "Error";
@@ -290,7 +291,7 @@ namespace DarkLegion.Sim
                 CardsPlayed = battle.MetaCardsPlayed,
                 SummonCount = null,
                 SacrificeCount = battle.MetaSacrifices,
-                FusionCount = battle.FusionHistory.Count,
+                FusionCount = 0,
                 StopReason = stopReason,
                 RewardCard = rewardCard,
                 RewardRelic = rewardRelic
@@ -310,11 +311,11 @@ namespace DarkLegion.Sim
             var pending = store.LoadRun();
             if (store.ConfirmRewardAndPersist(pending, card, relic))
             {
-                run = RunSave.Restore(store.LoadRun());
+                run = RestoreRun(store.LoadRun());
                 return true;
             }
             if (floor != 5 || node != RunMap.NodesPerFloor) return false;
-            var copy = RunSave.Restore(pending);
+            var copy = RestoreRun(pending);
             var reward = RunSave.RestoreReward(pending.Reward);
             if (!RewardFlow.Confirm(copy, reward, card, relic)) return false;
             RunFlow.CompleteNode(copy);
@@ -325,44 +326,115 @@ namespace DarkLegion.Sim
             return true;
         }
 
-        static RunState Event(SimOptions options, GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, RunMapSession map, SimReport report, out string status, out string reason)
+        static RunState Event(SimOptions options, GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, SimReport report, out string status, out string reason)
         {
             bool forced;
-            run = MapActions.PlayEvent(options, data, store, policy, run, map, out forced, out status, out reason);
+            run = MapActions.PlayEvent(options, data, store, policy, run, out forced, out status, out reason);
             if (status != null || !forced) return run;
-            var forcedMap = new RunMapSession(run, data);
-            if (!forcedMap.CanEnter(run.Floor, run.Node))
+            string nodeId = run.CurrentNodeId;
+            var evSession = OfficialEventFlow.FindSession(run, nodeId);
+            if (evSession == null)
             {
                 status = "Error";
                 reason = "CannotEnter";
                 return run;
             }
-            return Play(options, data, store, policy, run, forcedMap, forcedMap.ResumeForcedBattle(), NodeKind.Battle, report, out status, out reason);
+            var startStatus = SpecialEventBattle.TryStart(run, data, new SpecialEventBattleRequest
+            {
+                RunId = run.RunId,
+                NodeId = nodeId,
+                Floor = run.Floor,
+                EventId = evSession.EventId,
+                EncounterId = evSession.EncounterId,
+                BattleExecutionId = evSession.BattleExecutionId
+            }, _ => true, out var started);
+            if (startStatus != SpecialEventBattleStatus.Started || started == null || started.Battle == null)
+            {
+                status = "Error";
+                reason = "CannotEnter";
+                return run;
+            }
+            return PlaySpecialEventBattle(options, data, store, policy, run, evSession, started.Battle, report, out status, out reason);
         }
 
-        static RunState Rest(GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, RunMapSession map, out string status, out string reason)
+        static RunState PlaySpecialEventBattle(SimOptions options, GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, OfficialEventSession evSession, BattleContext battle, SimReport report, out string status, out string reason)
         {
-            return MapActions.PlayRest(store, data, policy, run, map, out status, out reason);
+            status = null;
+            reason = null;
+            policy.BeginBattle();
+            int floor = run.Floor;
+            int node = run.Node;
+            int hpStart = run.CurrentHp;
+            string nodeId = run.CurrentNodeId;
+            int spins = 0;
+            while (battle.Outcome == BattleOutcome.None)
+            {
+                if (++spins > options.MaxTurns)
+                {
+                    AddBattle(report, battle, NodeKind.Battle, floor, node, hpStart, null, null, "TurnLimit");
+                    status = "Stopped";
+                    reason = "TurnLimit";
+                    return run;
+                }
+                battle.StartPlayerTurn();
+                if (battle.Outcome != BattleOutcome.None) break;
+                policy.PlayMainPhase(battle, options.MaxActions);
+                if (policy.BlockReason != null)
+                {
+                    AddBattle(report, battle, NodeKind.Battle, floor, node, hpStart, null, null, policy.BlockReason);
+                    status = "Stopped";
+                    reason = policy.BlockReason;
+                    return run;
+                }
+                if (battle.Outcome != BattleOutcome.None) break;
+                battle.EndPlayerTurn();
+            }
+            RunBattle.Finish(run, battle);
+            if (battle.Outcome == BattleOutcome.Defeat)
+            {
+                AddBattle(report, battle, NodeKind.Battle, floor, node, hpStart, null, null, null, run.CurrentHp);
+                status = "Defeat";
+                reason = DefeatReason(battle, run.CurrentHp);
+                return run;
+            }
+            if (battle.Outcome != BattleOutcome.Victory)
+            {
+                AddBattle(report, battle, NodeKind.Battle, floor, node, hpStart, null, null, "UnexpectedOutcome");
+                status = "Stopped";
+                reason = "UnexpectedOutcome";
+                return run;
+            }
+            var applied = OfficialEventFlow.ApplySpecialBattleVictory(
+                run, data, run.RunId, nodeId, cardIndex: null, skipCard: true,
+                new OfficialSpecialBattleResult
+                {
+                    RunId = run.RunId,
+                    NodeId = nodeId,
+                    EncounterId = evSession.EncounterId,
+                    ExecutionId = evSession.BattleExecutionId,
+                    Outcome = OfficialSpecialBattleOutcome.Victory
+                }, battle);
+            if (applied == null || !applied.Ok
+                || !RunProgression.TryCompleteNode(run, run.RunId, nodeId, out _)
+                || !store.SaveRun(RunSave.Capture(run, RunSavePhase.Map)))
+            {
+                AddBattle(report, battle, NodeKind.Battle, floor, node, hpStart, null, null, "SaveFailed", run.CurrentHp);
+                status = "Error";
+                reason = "SaveFailed";
+                return run;
+            }
+            AddBattle(report, battle, NodeKind.Battle, floor, node, hpStart, null, null, null, run.CurrentHp);
+            return run;
+        }
+
+        static RunState Rest(GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, out string status, out string reason)
+        {
+            return MapActions.PlayRest(store, data, policy, run, out status, out reason);
         }
 
         static RunState Shop(SimOptions options, GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, out string status, out string reason)
         {
             return MapActions.PlayShop(options, data, store, policy, run, out status, out reason);
-        }
-
-        static RunState Sanctuary(SimOptions options, SaveFileStore store, RunState run, out string status, out string reason)
-        {
-            status = null;
-            reason = null;
-            if (!store.VisitFusionSanctuaryAndPersist(store.LoadRun()))
-            {
-                status = "Stopped";
-                reason = "InvalidChoice";
-                return run;
-            }
-            run = RunSave.Restore(store.LoadRun());
-            if (options.Verbose) Console.WriteLine("  sanctuary next=" + run.CurrentNodeId);
-            return run;
         }
 
         static SimReport Finish(SimReport report, RunState run, List<string> startCards, List<string> startRelics, string status, string reason)

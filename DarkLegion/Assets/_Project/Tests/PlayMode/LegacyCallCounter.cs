@@ -21,17 +21,15 @@ namespace DarkLegion.Tests.PlayMode
     {
         const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
-        public static readonly Type[] Services = { typeof(RunFlow), typeof(SaveFileStore), typeof(EventFlow), typeof(ShopFlow), typeof(RestFlow), typeof(MetaProgression) };
+        public static readonly Type[] Services = { typeof(RunFlow), typeof(SaveFileStore), typeof(MetaProgression) };
         static readonly Dictionary<Type, MethodBase[]> Methods = Services.ToDictionary(t => t, MethodsOf);
 
         /// <summary>공식 경로가 쓰지 않아야 하는 레거시 전용 화면·세션과 함수 (#390 "공식 경로의 레거시 호출 0"). 공용 클래스 안의 레거시 분기는 함수로 짚는다.</summary>
         static readonly MethodBase[] LegacyOnly = new[]
             {
-                "DarkLegion.UI.RunMapView, Assembly-CSharp", "DarkLegion.UI.ShopScreenView, Assembly-CSharp", "DarkLegion.UI.EventScreenView, Assembly-CSharp",
-                "DarkLegion.UI.RestScreenView, Assembly-CSharp", "DarkLegion.UI.CardPickView, Assembly-CSharp", "DarkLegion.UI.FirstNecBattleStarter, Assembly-CSharp",
-                "DarkLegion.Core.RunMapSession, DarkLegion.Core", "DarkLegion.Core.ShopScreenSession, DarkLegion.Core", "DarkLegion.Core.EventScreenSession, DarkLegion.Core",
-                "DarkLegion.Core.RestScreenSession, DarkLegion.Core", "DarkLegion.Core.ClassSelectScreenSession, DarkLegion.Core", "DarkLegion.Core.MetaGrowthScreenSession, DarkLegion.Core",
-                "DarkLegion.Core.SanctuaryFlow, DarkLegion.Core", "DarkLegion.Core.ConsumableFlow, DarkLegion.Core"
+                "DarkLegion.UI.RunMapView, Assembly-CSharp", "DarkLegion.UI.FirstNecBattleStarter, Assembly-CSharp",
+                "DarkLegion.Core.RunMapSession, DarkLegion.Core",
+                "DarkLegion.Core.ClassSelectScreenSession, DarkLegion.Core", "DarkLegion.Core.MetaGrowthScreenSession, DarkLegion.Core"
             }.SelectMany(name => MethodsOf(Type.GetType(name, true)))
             .Concat(Named(typeof(RunProgression), "CompleteCurrentNodeLegacy"))
             .Concat(Named(typeof(RunBattle), "Start", "StartForced", "StartSpecialEvent", "AddLegacyProgress"))
@@ -146,16 +144,24 @@ namespace DarkLegion.Tests.PlayMode
             foreach (string name in new[] { "BattleScreenSession.StartFirstNecBattle", "RunBattle.Start", "RunBattle.StartForced", "RunBattle.AddLegacyProgress", "RunProgression.CompleteCurrentNodeLegacy" })
                 Assert.Greater(LegacyCallCounter.LegacyOnlyCalls(name), 0, name);
             Assert.IsNull(typeof(TurnFlow).GetMethod("ResolveLegacyBatch", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static), "LG-02: ResolveLegacyBatch 제거 확인");
+            foreach (string removed in new[]
+            {
+                "DarkLegion.Core.EventFlow, DarkLegion.Core", "DarkLegion.Core.ShopFlow, DarkLegion.Core",
+                "DarkLegion.Core.RestFlow, DarkLegion.Core", "DarkLegion.Core.SanctuaryFlow, DarkLegion.Core",
+                "DarkLegion.Core.ConsumableFlow, DarkLegion.Core", "DarkLegion.Core.FusionSystem, DarkLegion.Core",
+                "DarkLegion.Core.EventScreenSession, DarkLegion.Core", "DarkLegion.Core.RestScreenSession, DarkLegion.Core",
+                "DarkLegion.Core.ShopScreenSession, DarkLegion.Core", "DarkLegion.UI.EventScreenView, Assembly-CSharp",
+                "DarkLegion.UI.RestScreenView, Assembly-CSharp", "DarkLegion.UI.ShopScreenView, Assembly-CSharp",
+                "DarkLegion.UI.CardPickView, Assembly-CSharp"
+            })
+                Assert.IsNull(Type.GetType(removed), "LG-04 제거 확인: " + removed);
         }
 
         /// <summary>서비스마다 공개 메서드 하나를 한 번 부른다. 그 메서드는 같은 서비스의 다른 메서드를 부르지 않는다.</summary>
         static void Call(Type service)
         {
-            if (service == typeof(RunFlow)) RunFlow.Forfeit(new DarkLegion.Core.RunState(RunMode.FiveFloors));
+            if (service == typeof(RunFlow)) RunFlow.NewRun("C", 1, "NEC", 80, new[] { "NEC_MON_001" }, new string[0]);
             else if (service == typeof(SaveFileStore)) new SaveFileStore("unused");
-            else if (service == typeof(EventFlow)) EventFlow.IsEnabled(null, null, "EVT_SOUL_PRISON", 3);
-            else if (service == typeof(ShopFlow)) typeof(ShopFlow).GetMethod("IsShopNode", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { null });
-            else if (service == typeof(RestFlow)) typeof(RestFlow).GetMethod("CanUseRestAction", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { null });
             else if (service == typeof(MetaProgression)) MetaProgression.IsClassUnlocked(null, "ELE");
         }
     }

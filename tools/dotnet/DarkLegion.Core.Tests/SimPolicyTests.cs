@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -13,18 +14,11 @@ namespace DarkLegion.Sim.Tests
     /// </summary>
     public class SimPolicyTests
     {
-        // SAFE-010-08: T5-21 위치 DEF 0 (IMP-010). IMP-011: 소환 턴 기본 공격 불가. IMP-013: F18 직접 공격 상호 피해(반격) 반영.
-        // IMP-016B / RD06-M01: 1라운드 예고(아군 없음)가 플레이어를 가리켜 두 적 BASIC 5+5=10 피해만 늘었다 (라운드 수·보상 불변, 이벤트 추적으로 확인). 80 → 70.
-        [TestCase("NEC", 4, 70, "NEU_MON_002")]
-        // IMP-016B / RD06-M01: 같은 시드·봇으로 기준 develop과 비교하면 첫 분기는 1라운드 적 2기의 대상(아군 반격 → 플레이어 직접 5+5)뿐이고, 이후 반격 피해 감소와 아군 상태 차이가 이어진다. 74 → 62.
-        // IMP-024A / RD08-S01·D06: 기준 develop(653c9b48)과 같은 시드·봇 비교 시 유일한 차이는 직접 희생 1회(희생 Crystal 포함)가
-        // 없어진 것이다 (sacrificeCount 1 → 0, 사용 카드 9장 동일). 전투가 1라운드 늘어 4턴·62 → 5턴·57.
-        [TestCase("ELE", 5, 57, "NEU_ACT_002")]
-        // IMP-016B / RD06-M01: 위와 같은 사유로 10 피해만 늘었다 (라운드 수·보상 불변). 80 → 70.
-        [TestCase("BEA", 5, 70, "NEU_ACT_002")]
-        // IMP-016B / RD06-M01: 위와 같은 분기로 1라운드 반격(적 HP -4)이 사라져 전투가 1라운드 늘고 피해가 늘었다. 5턴·85 → 6턴·75.
-        // IMP-019 / RD-15 U15-1·2: 시작 HP 80, 동일 피해 10이므로 종료 HP 70.
-        [TestCase("HOL", 6, 70, "NEC_ACT_002")]
+        // LG-04 EXEC-02: 시뮬레이터 공식 런 시작 뒤 시드 2026 첫 전투 실측. 정책 점수·우선순위는 바꾸지 않았다.
+        [TestCase("NEC", 2, 78, "RD15_C_NEC_SK02")]
+        [TestCase("ELE", 2, 78, "RD15_C_ELE_SK02")]
+        [TestCase("BEA", 2, 78, "RD15_C_BEA_SK04")]
+        [TestCase("HOL", 2, 78, "RD15_C_HOL_SK02")]
         public void NecBot_Seed2026FirstBattle_MatchesExistingResult(string classId, int turns, int hp, string reward)
         {
             var report = Run(classId, "battle", "nec-bot");
@@ -225,28 +219,6 @@ namespace DarkLegion.Sim.Tests
             Assert.AreEqual(Run(classId, "battle", policy).ToJson(), Run(classId, "battle", policy).ToJson());
         }
 
-        [Test]
-        public void CommonV1_FusesWhenFieldIsFull_AndRefusesWithoutCharge()
-        {
-            var loaded = StageOneBattleSim.Loaded();
-            var withCharge = FullField(loaded, 1);
-            var policy = (HeuristicPolicy)PolicyFactory.Create("common-v1", "NEC", 1);
-            policy.BeginBattle();
-            policy.PlayMainPhase(withCharge, 8);
-            Assert.AreEqual(0, policy.RejectedPlays);
-            Assert.IsNull(policy.BlockReason);
-            Assert.GreaterOrEqual(withCharge.FusionHistory.Count, 1);
-            Assert.AreNotEqual(BattleState.WaitingDiscard, withCharge.State);
-            Assert.AreEqual(BattleState.PlayerPhase, withCharge.State);
-
-            var noCharge = FullField(loaded, 0);
-            var blocked = PolicyFactory.Create("common-v1", "NEC", 1);
-            blocked.BeginBattle();
-            blocked.PlayMainPhase(noCharge, 8);
-            Assert.AreEqual(0, blocked.RejectedPlays);
-            Assert.AreEqual(0, noCharge.FusionHistory.Count);
-        }
-
         [TestCase("common-v1")]
         [TestCase("greedy")]
         [TestCase("random")]
@@ -358,7 +330,7 @@ namespace DarkLegion.Sim.Tests
                 policy.PlayMainPhase(ctx, 40);
                 ctx.EndPlayerTurn();
             }
-            return ctx.Outcome + ":" + ctx.Turn + ":" + ctx.Player.CurrentHP + ":" + ctx.MetaCardsPlayed + ":" + ctx.MetaSacrifices + ":" + ctx.FusionHistory.Count;
+            return ctx.Outcome + ":" + ctx.Turn + ":" + ctx.Player.CurrentHP + ":" + ctx.MetaCardsPlayed + ":" + ctx.MetaSacrifices;
         }
 
         static BattleContext FullField(GameDataLoadResult loaded, int charge)
@@ -491,7 +463,7 @@ namespace DarkLegion.Sim.Tests
             Assert.AreEqual(plain.Battles[0].FusionCount, metrics.Battles[0].Fusions);
             Assert.AreEqual(plain.Battles[0].NetHp, metrics.Battles[0].NetHp);
             Assert.AreEqual(plain.Battles[0].SacrificeCount, metrics.Battles[0].AllySacrificeDeaths);
-            Assert.That(metrics.OwnedRelics, Does.Contain("REL_BLOOD_CHALICE"));
+            Assert.That(metrics.OwnedRelics, Does.Contain("RD17-S01"));
         }
 
         [Test]
@@ -873,14 +845,14 @@ namespace DarkLegion.Sim.Tests
                 Assert.IsNull(commonStatus, commonReason);
                 Assert.AreEqual(500, nec.Gold);
                 Assert.AreEqual(necRun.Deck.Count, nec.Deck.Count);
-                Assert.AreEqual(0, nec.Relics.Count);
+                Assert.AreEqual(necRun.Relics.Count, nec.Relics.Count);
                 Assert.AreEqual(0, nec.Consumables.Count);
                 Assert.IsNull(nec.Shop);
                 Assert.AreEqual(7, nec.Node);
                 Assert.Less(common.Gold, 500);
                 Assert.IsNull(common.Shop);
                 Assert.AreEqual(7, common.Node);
-                Assert.Greater(common.Deck.Count + common.Relics.Count + common.Consumables.Count, necRun.Deck.Count);
+                Assert.Greater(common.Deck.Count + common.Relics.Count + common.Consumables.Count, necRun.Deck.Count + necRun.Relics.Count);
             }
             finally
             {
@@ -890,14 +862,70 @@ namespace DarkLegion.Sim.Tests
         }
 
         [Test]
-        public void Shop_CannotBuyWithoutGold_AndConsumablesFollowRules()
+        public void Shop_CommonBuy_GrantsOnlyOfficialCardIds()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var official = DesignDataFiles.LoadOfficial();
+            var officialIds = new HashSet<string>(official.Cards.Ids, StringComparer.Ordinal);
+            var commonRun = ShopRun();
+            var startIds = new HashSet<int>(commonRun.Deck.Select(c => c.InstanceId));
+            int startDeck = commonRun.Deck.Count;
+            int startRelics = commonRun.Relics.Count;
+            string commonDir = TempDir();
+            try
+            {
+                var commonStore = new SaveFileStore(commonDir);
+                Assert.IsTrue(commonStore.SaveRun(RunSave.Capture(commonRun, RunSavePhase.Map)));
+                var common = MapActions.PlayShop(new SimOptions(), data, commonStore, PolicyFactory.Create("common-v1", "NEC", 7), commonRun, out string status, out string reason);
+                Assert.IsNull(status, reason);
+                Assert.Greater(common.Deck.Count + common.Relics.Count, startDeck + startRelics);
+                var bought = common.Deck.Where(c => !startIds.Contains(c.InstanceId)).ToArray();
+                Assert.IsNotEmpty(bought, "common-v1이 상점 카드를 사지 않아 공식 ID를 확인할 수 없다");
+                foreach (var card in bought)
+                    Assert.IsTrue(officialIds.Contains(card.CardId), "상점 구매 카드가 공식 CardDef에 없다: " + card.CardId);
+            }
+            finally
+            {
+                DeleteDir(commonDir);
+            }
+        }
+
+        [Test]
+        public void Event_WanderMerchant_GrantsOnlyOfficialCardIds()
+        {
+            var data = StageOneBattleSim.Loaded();
+            var official = DesignDataFiles.LoadOfficial();
+            var officialIds = new HashSet<string>(official.Cards.Ids, StringComparer.Ordinal);
+            var run = EventRun();
+            run.Gold = 50;
+            run.NodeEventIds[run.CurrentNodeId] = "EVT_WANDER_MERCHANT";
+            var startIds = new HashSet<int>(run.Deck.Select(c => c.InstanceId));
+            string dir = TempDir();
+            try
+            {
+                var store = new SaveFileStore(dir);
+                Assert.IsTrue(store.SaveRun(RunSave.Capture(run, RunSavePhase.Map)));
+                var after = MapActions.PlayEvent(new SimOptions(), data, store, PolicyFactory.Create("common-v1", "NEC", 1), run, out bool forced, out string status, out string reason);
+                Assert.IsNull(status, reason);
+                Assert.IsFalse(forced);
+                var gained = after.Deck.Where(c => !startIds.Contains(c.InstanceId)).ToArray();
+                Assert.IsNotEmpty(gained, "방랑 상인 보상 카드가 없어 공식 ID를 확인할 수 없다");
+                foreach (var card in gained)
+                    Assert.IsTrue(officialIds.Contains(card.CardId), "이벤트 보상 카드가 공식 CardDef에 없다: " + card.CardId);
+            }
+            finally
+            {
+                DeleteDir(dir);
+            }
+        }
+
+        [Test]
+        public void Shop_CannotBuyWithoutGold()
         {
             var data = StageOneBattleSim.Loaded();
             var broke = ShopRun();
             broke.Gold = 0;
             string shopDir = TempDir();
-            string healDir = TempDir();
-            string purifyDir = TempDir();
             try
             {
                 var shop = new SaveFileStore(shopDir);
@@ -907,36 +935,10 @@ namespace DarkLegion.Sim.Tests
                 Assert.AreEqual(0, left.Gold);
                 Assert.AreEqual(broke.Deck.Count, left.Deck.Count);
                 Assert.IsNull(left.Shop);
-
-                var hurt = BattleRun();
-                hurt.CurrentHp = 40;
-                hurt.Consumables.Add("CON_HP_SMALL");
-                var heal = new SaveFileStore(healDir);
-                var healed = MapActions.UseMapConsumables(heal, data, PolicyFactory.Create("common-v1", "NEC", 1), hurt);
-                Assert.AreEqual(55, healed.CurrentHp);
-                Assert.AreEqual(0, healed.Consumables.Count);
-                var necHurt = BattleRun();
-                necHurt.CurrentHp = 40;
-                necHurt.Consumables.Add("CON_HP_SMALL");
-                var untouched = MapActions.UseMapConsumables(heal, data, PolicyFactory.Create("nec-bot", "NEC", 1), necHurt);
-                Assert.AreEqual(40, untouched.CurrentHp);
-                Assert.AreEqual(1, untouched.Consumables.Count);
-
-                var cursed = BattleRun();
-                cursed.AddCard("CUR_002");
-                cursed.Consumables.Add("CON_PURIFY");
-                int before = cursed.Deck.Count;
-                var purify = new SaveFileStore(purifyDir);
-                var cleaned = MapActions.UseMapConsumables(purify, data, PolicyFactory.Create("common-v1", "NEC", 1), cursed);
-                Assert.AreEqual(before - 1, cleaned.Deck.Count);
-                Assert.IsFalse(cleaned.Deck.Any(c => c.CardId == "CUR_002"));
-                Assert.AreEqual(0, cleaned.Consumables.Count);
             }
             finally
             {
                 DeleteDir(shopDir);
-                DeleteDir(healDir);
-                DeleteDir(purifyDir);
             }
         }
 
@@ -944,7 +946,7 @@ namespace DarkLegion.Sim.Tests
         public void EventAndRest_NecSkipsRisk_CommonCanChangeTheRun()
         {
             var data = StageOneBattleSim.Loaded();
-            var run = BattleRun();
+            var run = EventRun();
             Assert.AreEqual(3, MapActions.EventOption(PolicyFactory.Create("nec-bot", "NEC", 1), "EVT_CURSED_CHEST", run, data));
             Assert.AreEqual(2, MapActions.EventOption(PolicyFactory.Create("common-v1", "NEC", 1), "EVT_CURSED_CHEST", run, data));
             Assert.AreEqual(3, MapActions.EventOption(PolicyFactory.Create("common-v1", "NEC", 1), "EVT_DEVIL_PACT", run, data));
@@ -952,6 +954,7 @@ namespace DarkLegion.Sim.Tests
 
             var necEvent = EventRun();
             var commonEvent = EventRun();
+            int startEventNode = necEvent.Node;
             string necDir = TempDir();
             string commonDir = TempDir();
             string restDir = TempDir();
@@ -961,22 +964,19 @@ namespace DarkLegion.Sim.Tests
                 var commonStore = new SaveFileStore(commonDir);
                 Assert.IsTrue(necStore.SaveRun(RunSave.Capture(necEvent, RunSavePhase.Map)));
                 Assert.IsTrue(commonStore.SaveRun(RunSave.Capture(commonEvent, RunSavePhase.Map)));
-                var necMap = new RunMapSession(necEvent, data);
-                var commonMap = new RunMapSession(commonEvent, data);
-                var necAfter = MapActions.PlayEvent(new SimOptions(), data, necStore, PolicyFactory.Create("nec-bot", "NEC", 1), necEvent, necMap, out bool necForced, out string necStatus, out string necReason);
-                var commonAfter = MapActions.PlayEvent(new SimOptions(), data, commonStore, PolicyFactory.Create("common-v1", "NEC", 1), commonEvent, commonMap, out bool commonForced, out string commonStatus, out string commonReason);
+                var necAfter = MapActions.PlayEvent(new SimOptions(), data, necStore, PolicyFactory.Create("nec-bot", "NEC", 1), necEvent, out bool necForced, out string necStatus, out string necReason);
+                var commonAfter = MapActions.PlayEvent(new SimOptions(), data, commonStore, PolicyFactory.Create("common-v1", "NEC", 1), commonEvent, out bool commonForced, out string commonStatus, out string commonReason);
                 Assert.IsNull(necStatus, necReason);
                 Assert.IsNull(commonStatus, commonReason);
                 Assert.IsFalse(necForced);
                 Assert.IsFalse(commonForced);
-                Assert.AreEqual(4, necAfter.Node);
-                Assert.AreEqual(4, commonAfter.Node);
+                Assert.AreEqual(startEventNode + 1, necAfter.Node);
+                Assert.AreEqual(startEventNode + 1, commonAfter.Node);
                 Assert.AreEqual(0, necAfter.Gold);
 
                 var restRun = RestRun();
-                int hp = restRun.CurrentHp;
                 var restStore = new SaveFileStore(restDir);
-                var rested = MapActions.PlayRest(restStore, data, PolicyFactory.Create("common-v1", "NEC", 1), restRun, new RunMapSession(restRun, data), out string restStatus, out string restReason);
+                var rested = MapActions.PlayRest(restStore, data, PolicyFactory.Create("common-v1", "NEC", 1), restRun, out string restStatus, out string restReason);
                 Assert.IsNull(restStatus, restReason);
                 Assert.AreEqual(80, rested.CurrentHp);
                 Assert.IsFalse(rested.Deck.Any(c => c.Upgraded));
@@ -990,23 +990,12 @@ namespace DarkLegion.Sim.Tests
             }
         }
 
-        [Test]
-        public void FreeFusion_FusesWithoutCharge()
-        {
-            var loaded = StageOneBattleSim.Loaded();
-            var ctx = FullField(loaded, 0);
-            ctx.Player.FreeFusionAvailable = true;
-            var policy = PolicyFactory.Create("common-v1", "NEC", 1);
-            policy.BeginBattle();
-            policy.PlayMainPhase(ctx, 8);
-            Assert.AreEqual(0, policy.RejectedPlays);
-            Assert.GreaterOrEqual(ctx.FusionHistory.Count, 1);
-            Assert.IsFalse(ctx.Player.FreeFusionAvailable);
-        }
-
         static RunState ShopRun()
         {
-            var run = RunFlow.NewRun("SHOP", 7, "NEC", 80, StageOneBattleSim.NecStartDeck, System.Array.Empty<string>(), mode: RunMode.FiveFloors);
+            var official = DesignDataFiles.LoadOfficial();
+            var started = official.TryStartOfficialRun("SHOP", 7, "NEC", RunStartProfile.FromMeta(MetaSaveDTO.New()));
+            Assert.IsTrue(started.Started);
+            var run = started.Run;
             run.Floor = 3;
             run.StageIndex = 5;
             run.Gold = 500;
@@ -1015,7 +1004,10 @@ namespace DarkLegion.Sim.Tests
 
         static RunState BattleRun()
         {
-            var run = RunFlow.NewRun("MAP", 2026, "NEC", 80, StageOneBattleSim.NecStartDeck, System.Array.Empty<string>(), mode: RunMode.FiveFloors);
+            var official = DesignDataFiles.LoadOfficial();
+            var started = official.TryStartOfficialRun("MAP", 2026, "NEC", RunStartProfile.FromMeta(MetaSaveDTO.New()));
+            Assert.IsTrue(started.Started);
+            var run = started.Run;
             run.Floor = 1;
             run.StageIndex = 0;
             return run;
@@ -1024,7 +1016,8 @@ namespace DarkLegion.Sim.Tests
         static RunState EventRun()
         {
             var run = BattleRun();
-            run.StageIndex = 2;
+            int pos = Enumerable.Range(1, RunMap.NodesPerFloor).First(p => run.Map.KindAt(1, p) == NodeKind.Event);
+            run.StageIndex = pos - 1;
             return run;
         }
 

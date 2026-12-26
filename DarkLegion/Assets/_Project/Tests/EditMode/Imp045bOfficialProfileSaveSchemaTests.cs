@@ -32,7 +32,7 @@ namespace DarkLegion.Tests.EditMode
             deck.RecordEmptyDeckDefeat("SHOP:F2-N1:REMOVE");
             Settle(_rich, deck);
             var quit = Keep(Start(_rich, "ELE", "RUN-045B-03"));
-            RunFlow.Forfeit(quit);
+            RunLifecycle.Forfeit(quit);
             Settle(_rich, quit);
             Settle(_rich, Keep(Win(_rich, "ELE", "RUN-045B-04")));
             Settle(_rich, Keep(Win(_rich, "BEA", "RUN-045B-05")));
@@ -348,7 +348,7 @@ namespace DarkLegion.Tests.EditMode
 
             var p = PlayerProfile.New();
             var quit = Start(p, "NEC", "RUN-045B-D05");
-            RunFlow.Forfeit(quit);
+            RunLifecycle.Forfeit(quit);
             Settle(p, quit);
             dto = OfficialProfileSave.Capture(p.State);
             dto.AchievementIds.Add(F5);
@@ -477,7 +477,7 @@ namespace DarkLegion.Tests.EditMode
             var quitter = PlayerProfile.New();
             var quit = Start(quitter, "NEC", "RUN-045B-D06-QUIT");
             CompleteNodes(quit, RunMap.NodesPerFloor + 2);
-            RunFlow.Forfeit(quit);
+            RunLifecycle.Forfeit(quit);
             CollectionAssert.AreEqual(new[] { F1 }, Settle(quitter, quit).NewAchievementIds.ToArray());
             var quitRestored = OfficialProfileSave.Restore(OfficialProfileSave.FromJson(OfficialProfileSave.ToJson(OfficialProfileSave.Capture(quitter.State))));
             Assert.AreEqual(Describe(quitter.State), Describe(quitRestored));

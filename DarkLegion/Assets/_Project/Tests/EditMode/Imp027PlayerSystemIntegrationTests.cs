@@ -554,7 +554,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(PlayResult.Ok, battle.PlayCard(new CardPlay { Card = HandCard(battle, Imbue), Target = spirit, Element = ElementKind.Fire }));
             Assert.AreEqual(Fire, seedCard.CardId);
             FieldFusion(battle);
-            Assert.AreEqual(0, battle.FusionHistory.Count, "ELE 융합은 레거시 런 FusionHistory를 쓰지 않는다 (IMP-025A, IP-01 §65)");
+            // LG-04: 레거시 FusionHistory 제거됨 — 전투 종료 후 런 덱 불변으로 영구 편입 없음 유지.
 
             // 정예 층 디버프: CID1 전투 원인 (출처·세션·실행 구분). 같은 실행 재처리는 같은 ID → 무시
             string cause = BattleCause(battle, 1);

@@ -66,6 +66,77 @@ namespace DarkLegion.Core
         public EventPendingDTO Event;
     }
 
+    /// <summary>레거시 이벤트 저장 단계 (LG-05 보존용 순수 DTO, 실행 기능 없음).</summary>
+    public enum EventScreenPhase
+    {
+        Choosing,
+        Picking,
+        Result
+    }
+
+    /// <summary>레거시 이벤트 선택 결과 DTO (LG-05 보존용 순수 DTO, 실행 기능 없음).</summary>
+    public sealed class EventOutcome
+    {
+        public string NodeId;
+        public string EventId;
+        public int Option;
+        public int HpDelta;
+        public int MaxHpDelta;
+        public int GoldDelta;
+        public List<string> CursesToAdd = new List<string>();
+        public List<string> CardChoices = new List<string>();
+        public bool CardChooseOne;
+        public List<string> RelicChoices = new List<string>();
+        public string AutoRelic;
+        public bool NeedsSacrificeChoice;
+        public bool ForcedBattle;
+        public bool Confirmed;
+    }
+
+    /// <summary>레거시 이벤트 선택 입력 DTO (LG-05 보존용 순수 DTO).</summary>
+    public sealed class EventChoice
+    {
+        public int? CardIndex;
+        public int? RelicIndex;
+        public int? SacrificeInstanceId;
+    }
+
+    /// <summary>레거시 이벤트 확정 결과 DTO (LG-05 보존용 순수 DTO).</summary>
+    public sealed class EventScreenResult
+    {
+        public string NodeId;
+        public string EventId;
+        public int Option;
+        public string Text;
+        public int HpBefore;
+        public int HpAfter;
+        public int MaxHpBefore;
+        public int MaxHpAfter;
+        public int GoldBefore;
+        public int GoldAfter;
+        public string[] CardsGained = new string[0];
+        public string[] CursesGained = new string[0];
+        public string RelicGained;
+        public string SacrificedCardId;
+        public bool ForcedBattle;
+        public RunOutcome RunOutcome;
+
+        public int HpDelta => HpAfter - HpBefore;
+        public int MaxHpDelta => MaxHpAfter - MaxHpBefore;
+        public int GoldDelta => GoldAfter - GoldBefore;
+    }
+
+    /// <summary>레거시 휴식 확정 결과 DTO (LG-05 보존용 순수 DTO).</summary>
+    public sealed class RestScreenResult
+    {
+        public string NodeId;
+        public bool Healed;
+        public bool ContinuedOnly;
+        public int HpBefore;
+        public int HpAfter;
+        public int MaxHp;
+    }
+
     /// <summary>D-67 이벤트에서 저장하는 선택 진행 또는 확정 결과.</summary>
     public sealed class EventPendingDTO
     {
@@ -157,6 +228,9 @@ namespace DarkLegion.Core
     {
         internal const int TwoFloorVersion = 1;
         internal const int FiveFloorVersion = 2;
+        internal const int LegacyMaxFusionCharge = 3;
+        internal const int LegacyShopCardSlots = 5;
+        internal const int LegacyShopSlotCount = 7;
 
         internal static bool SupportsVersion(int version) => version == TwoFloorVersion || version == FiveFloorVersion;
 
@@ -321,7 +395,7 @@ namespace DarkLegion.Core
             if (save.BattleEntryEvent != null && (save.Phase != RunSavePhase.BattleEntry || save.BattleEntryEvent.Outcome == null || !save.BattleEntryEvent.Outcome.ForcedBattle || save.BattleEntryEvent.Result == null || !save.BattleEntryEvent.Result.ForcedBattle || save.BattleEntryEvent.NodeId != save.Map?.CurrentNodeId)) throw new InvalidOperationException("unexpected battle-entry event");
             if (save.Floor < 1 || save.Floor > (mode == RunMode.FiveFloors ? 5 : 2) || save.StageIndex < 0 || save.StageIndex > 8)
                 throw new InvalidOperationException($"bad position F{save.Floor} index {save.StageIndex}");
-            if (save.Gold < 0 || save.FusionCharge < 0 || save.FusionCharge > FusionSystem.MaxCharge || save.ShopRemovalsUsed < 0 || save.ShopRemovalsUsed > 2)
+            if (save.Gold < 0 || save.FusionCharge < 0 || save.FusionCharge > LegacyMaxFusionCharge || save.ShopRemovalsUsed < 0 || save.ShopRemovalsUsed > 2)
                 throw new InvalidOperationException("run economy state is invalid");
             if (mode == RunMode.FiveFloors && (save.StartCrystal < 3 || save.StartCrystal > 4 || save.UnlockedRelicsAtStart == null || save.UnlockedRelicsAtStart.Any(string.IsNullOrEmpty) || save.UnlockedRelicsAtStart.Distinct().Count() != save.UnlockedRelicsAtStart.Count || !ValidMetaProgress(save.MetaProgress)))
                 throw new InvalidOperationException("run meta state is invalid");
@@ -331,10 +405,10 @@ namespace DarkLegion.Core
             if (save.Shop != null && save.Shop.NodeId != null &&
                 (save.Phase != RunSavePhase.Map || mode != RunMode.FiveFloors || save.Shop.NodeId != node
                 || RunMap.KindOf(save.Floor, save.StageIndex + 1, false) != NodeKind.Shop
-                || save.Shop.StockIds == null || save.Shop.StockIds.Count != ShopFlow.SlotCount
+                || save.Shop.StockIds == null || save.Shop.StockIds.Count != LegacyShopSlotCount
                 || save.Shop.StockIds.Any(id => id == null)
                 || save.Shop.PurchasedSlots.Any(slot => save.Shop.StockIds[slot].Length == 0)
-                || save.Shop.StockIds.Take(ShopFlow.CardSlots).Where(id => id.Length != 0).GroupBy(id => id).Any(g => g.Count() > 1)))
+                || save.Shop.StockIds.Take(LegacyShopCardSlots).Where(id => id.Length != 0).GroupBy(id => id).Any(g => g.Count() > 1)))
                 throw new InvalidOperationException("shop inventory is invalid");
             if (save.Map == null || save.Map.CurrentNodeId != node)
                 throw new InvalidOperationException("map node does not match floor and stage");

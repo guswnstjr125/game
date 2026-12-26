@@ -578,17 +578,11 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void Check05_LeaveDoesNotCompleteNode_AndLegacyEventFlowStillWorks()
+        public void Check05_LeaveDoesNotCompleteNode()
         {
             var run = Open("EVT_SOUL_PRISON", "RUN-LEGACY");
             Assert.IsTrue(Select(run, 3).Ok);
             Assert.IsFalse(run.IsNodeCompleted(run.CurrentNodeId));
-
-            var legacy = NewRun("RUN-LEGACY-FLOW", 77);
-            legacy.StageIndex = 2;
-            string id = EventFlow.Enter(legacy, _data);
-            CollectionAssert.Contains(EventFlow.Implemented.ToList(), id);
-            Assert.IsTrue(EventFlow.IsEnabled(legacy, _data, id, 3));
         }
     }
 }

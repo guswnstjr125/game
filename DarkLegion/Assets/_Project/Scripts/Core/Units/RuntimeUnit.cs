@@ -199,7 +199,7 @@ namespace DarkLegion.Core
         }
 
         /// <summary>충전 추가. 최대 3을 넘지 않는다.</summary>
-        public void GainFusionCharge(int amount) => FusionCharge = System.Math.Min(FusionSystem.MaxCharge, FusionCharge + amount);
+        public void GainFusionCharge(int amount) => FusionCharge = System.Math.Min(RunSave.LegacyMaxFusionCharge, FusionCharge + amount);
         public RuntimeDeck Deck { get; }
         public string ClassId { get; }
 

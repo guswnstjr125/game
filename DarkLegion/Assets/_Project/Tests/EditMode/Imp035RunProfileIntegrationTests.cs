@@ -81,7 +81,7 @@ namespace DarkLegion.Tests.EditMode
         {
             public readonly List<string> Trace = new List<string>();
             public int RestHealActual, VictoryHealActual, FloorFullHeals, EventHealActual;
-            public int Battles, Shops, Rests, Events, Sanctuaries, Completed;
+            public int Battles, Shops, Rests, Events, Completed;
         }
 
         private static BattleRewardKind RewardKindOf(NodeKind kind) =>
@@ -171,10 +171,6 @@ namespace DarkLegion.Tests.EditMode
                     log.Trace.Add(entered.EventId + " opt" + option);
                     break;
                 }
-                case NodeKind.Sanctuary:
-                    log.Sanctuaries++;
-                    Assert.IsTrue(SanctuaryFlow.Visit(run), nodeId + " sanctuary");
-                    return; // Visit이 노드를 완료한다
                 default:
                     Assert.Fail("unexpected node kind " + kind + " at " + nodeId);
                     break;
@@ -408,7 +404,7 @@ namespace DarkLegion.Tests.EditMode
             var quit = StartFromProfile(profile, "NEC", "RUN-035-D1-QUIT", 35002L, ledger);
             var qlog = new RunLog();
             for (int i = 0; i < 3; i++) PlayNode(quit, qlog);
-            RunFlow.Forfeit(quit);
+            RunLifecycle.Forfeit(quit);
             Assert.AreEqual(RunOutcome.Forfeit, quit.Outcome);
             var forfeited = Settle(profile, quit, ledger);
             Assert.IsEmpty(forfeited.NewUnlockIds);

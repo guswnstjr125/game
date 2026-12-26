@@ -807,23 +807,7 @@ namespace DarkLegion.Core
         }
     }
 
-    /// <summary>3층 노드 3 융합 성소 (`03` §5, D-03·D-62). 무료 융합권을 지급하고 노드를 완료한다.</summary>
-    public static class SanctuaryFlow
-    {
-        public static bool Visit(RunState run)
-        {
-            if (run == null || run.Outcome != RunOutcome.InProgress || run.CurrentHp <= 0 || run.Stage1Build
-                || RunMap.KindOf(run) != NodeKind.Sanctuary || run.FreeFusionUsed || run.FreeFusionPending
-                || run.VisitedNodeIds.Contains(run.CurrentNodeId) || run.IsNodeCompleted(run.CurrentNodeId)) return false;
-            string nodeId = run.CurrentNodeId;
-            run.FreeFusionUsed = true;
-            run.FreeFusionPending = true;
-            RunProgression.RecordProductEffectConfirmation(run, nodeId, $"Sanctuary:{nodeId}:Visit", "Sanctuary");
-            return RunProgression.TryCompleteNode(run, run.RunId, nodeId, out _);
-        }
-    }
-
-    /// <summary>레거시 런 진행: 새 런, 노드 완료(충전·층 이동·승리, D-03·D-66), 포기. 공식 경로는 부르지 않는다 (#246). 공용 부분은 <see cref="RunLifecycle"/>에 있다.</summary>
+    /// <summary>레거시 런 진행: 새 런, 노드 완료(충전·층 이동·승리, D-03·D-66). 공식 경로는 부르지 않는다 (#246). 공용 부분은 <see cref="RunLifecycle"/>에 있다. 레거시 포기와 융합 성소는 LG-04에서 제거되었다.</summary>
     public static class RunFlow
     {
         public static RunState NewRun(string runId, long rngSeed, string startClass, int maxHp, IEnumerable<string> startDeck, IEnumerable<string> startRelics, bool tutorialEnabled = false, RunMode mode = RunMode.TwoFloors, MetaSaveDTO meta = null)
@@ -841,8 +825,6 @@ namespace DarkLegion.Core
         /// <summary>런 ID·대상 노드 ID·효과 확정(①)을 검증해 노드를 1회 완료한다 (`RD-11` P02·P03·F01~F03).</summary>
         public static bool TryCompleteNode(RunState run, string expectedRunId, string expectedNodeId, out NodeCompletionResult result) =>
             RunProgression.TryCompleteNode(run, expectedRunId, expectedNodeId, out result);
-
-        public static void Forfeit(RunState run) => RunLifecycle.Forfeit(run);
     }
 
     /// <summary>
@@ -1102,19 +1084,6 @@ namespace DarkLegion.Core
             }
             run.FreeFusionPending = false;
             RunPersistentEffects.SettleBattleFloorDebuffs(run, ctx);
-            foreach (var f in ctx.FusionHistory)
-            {
-                run.Deck.RemoveAll(c => c.InstanceId == f.MaterialAInstance || c.InstanceId == f.MaterialBInstance);
-                run.Deck.Add(new RunCard { InstanceId = f.ResultInstance, CardId = f.Result, FromFusion = true });
-                run.NextCardInstanceId = System.Math.Max(run.NextCardInstanceId, f.ResultInstance + 1);
-                if (run.IdRegistry != null)
-                {
-                    run.IdRegistry.Retire(new RunInstanceId(run.IdRegistry.RunId, RunInstanceKind.Card, f.MaterialAInstance));
-                    run.IdRegistry.Retire(new RunInstanceId(run.IdRegistry.RunId, RunInstanceKind.Card, f.MaterialBInstance));
-                    run.IdRegistry.RegisterCardSequence(f.ResultInstance, new StaticContentId(StaticContentKind.Card, f.Result));
-                    run.IdRegistry.EnsureNextCardSequenceAtLeast(run.NextCardInstanceId);
-                }
-            }
             // 공식 맵 5층 최종 보스는 보상이 없으므로(`RD-12` §2) 정상 승리 정산이 그 노드의 효과 ①이다 (`RD-11` P03 보스 행, F03).
             // 이 기록이 없으면 제품 경로에서 최종 보스 노드를 완료할 수 없다 (IMP-035). 일반·정예·1~4층 보스는 보상 확정이 ①을 기록한다.
             if (IsCurrentOfficialFinalBossSession(run, ctx))
@@ -1128,7 +1097,6 @@ namespace DarkLegion.Core
         {
             run.FusionCharge = ctx.Player.FusionCharge;
             run.MetaProgress.TotalSacrifice += ctx.MetaSacrifices;
-            run.MetaProgress.TotalFusion += ctx.FusionHistory.Count;
             run.MetaProgress.TotalExecuteKill += ctx.MetaExecuteKills;
             run.MetaProgress.TotalBurnDamage += ctx.MetaBurnDamage;
             run.MetaProgress.TotalPoisonDamage += ctx.MetaPoisonDamage;

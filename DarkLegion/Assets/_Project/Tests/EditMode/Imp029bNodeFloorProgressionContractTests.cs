@@ -125,38 +125,36 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(NodeCompleteStatus.Ok, r1.Status);
             Assert.AreEqual("F1-N2", run.CurrentNodeId);
 
-            // 2) EventFlow.Confirm: 강제 전투 이벤트는 완료② 미허용 및 타 이벤트 우회 차단; 일반 이벤트는 별도 노드에서 효과① 확정 후 완료②
-            run.StageIndex = 2; // F1-N3 (Event)
-            var forcedEvt = new EventOutcome
-            {
-                NodeId = "F1-N3",
-                EventId = "EVT_SOUL_PRISON",
-                Option = 1,
-                ForcedBattle = true
-            };
-            Assert.IsTrue(EventFlow.Confirm(run, _data, forcedEvt, new EventChoice()));
-            Assert.IsFalse(RunProgression.TryCompleteNode(run, run.RunId, "F1-N3", out var forcedBlock));
+            // 2) OfficialEventFlow.Select: 강제 전투 이벤트는 완료② 미허용; 일반 이벤트는 효과① 확정 후 완료②
+            int evtPos1 = Enumerable.Range(1, RunMap.NodesPerFloor).First(p => run.Map.KindAt(1, p) == NodeKind.Event);
+            run.StageIndex = evtPos1 - 1;
+            string evtNode1 = run.CurrentNodeId;
+            run.NodeEventIds[evtNode1] = "EVT_SOUL_PRISON";
+            Assert.IsTrue(OfficialEventFlow.Enter(run, _data, run.RunId, evtNode1).Ok);
+            var forcedSel = OfficialEventFlow.Select(run, _data, new OfficialEventRequest { RunId = run.RunId, NodeId = evtNode1, Option = 1 });
+            Assert.IsTrue(forcedSel.Ok);
+            Assert.IsTrue(forcedSel.NeedsSpecialBattle);
+            Assert.IsFalse(RunProgression.TryCompleteNode(run, run.RunId, evtNode1, out var forcedBlock));
             Assert.AreEqual(NodeCompleteStatus.EffectNotConfirmed, forcedBlock.Status, "강제 전투 이벤트는 전투·보상 확정 전 완료 불가");
 
             // 강제 전투 보상 확정 후에는 완료② 허용
             var forcedReward = RewardFlow.ForBattle(run, NodeKind.Battle, _data);
             Assert.IsTrue(RewardFlow.Confirm(run, forcedReward, cardIndex: null, relicIndex: null));
-            Assert.IsTrue(RunProgression.TryCompleteNode(run, run.RunId, "F1-N3", out var r3));
-            Assert.AreEqual("F1-N4", r3.NextNodeId);
+            Assert.IsTrue(RunProgression.TryCompleteNode(run, run.RunId, evtNode1, out var rEvt1));
+            Assert.AreEqual(RunState.NodeId(1, evtPos1 + 1), rEvt1.NextNodeId);
 
-            // 일반 이벤트 노드(F1-N6)에서 효과① 확정 후 완료②
-            run.StageIndex = 5; // F1-N6 (Event)
-            var normalEvt = new EventOutcome
-            {
-                NodeId = "F1-N6",
-                EventId = "EVT_FORGOTTEN_SHRINE",
-                Option = 1,
-                HpDelta = 5
-            };
-            Assert.IsTrue(EventFlow.Confirm(run, _data, normalEvt, new EventChoice()));
-            Assert.AreEqual("F1-N6", run.CurrentNodeId);
-            Assert.IsTrue(RunProgression.TryCompleteNode(run, run.RunId, "F1-N6", out var r6));
-            Assert.AreEqual("F1-N7", r6.NextNodeId);
+            // 일반 이벤트 노드에서 효과① 확정 후 완료②
+            var normalRun = NewFiveFloorRun("RUN-G01-EVT-NORM", 29021L);
+            int evtPos2 = Enumerable.Range(1, RunMap.NodesPerFloor).First(p => normalRun.Map.KindAt(1, p) == NodeKind.Event);
+            normalRun.StageIndex = evtPos2 - 1;
+            string evtNode2 = normalRun.CurrentNodeId;
+            normalRun.NodeEventIds[evtNode2] = "EVT_FORGOTTEN_SHRINE";
+            normalRun.CurrentHp = 50;
+            Assert.IsTrue(OfficialEventFlow.Enter(normalRun, _data, normalRun.RunId, evtNode2).Ok);
+            Assert.IsTrue(OfficialEventFlow.Select(normalRun, _data, new OfficialEventRequest { RunId = normalRun.RunId, NodeId = evtNode2, Option = 1 }).Ok);
+            Assert.AreEqual(evtNode2, normalRun.CurrentNodeId);
+            Assert.IsTrue(RunProgression.TryCompleteNode(normalRun, normalRun.RunId, evtNode2, out var rEvt2));
+            Assert.AreEqual(RunState.NodeId(1, evtPos2 + 1), rEvt2.NextNodeId);
 
             // 3) 공식 휴식 회복(OfficialRestFlow.TryHeal): 효과① 확정 후 명시적 완료②로 진행 (RD-11 §5·P03)
             run.StageIndex = 7; // F1-N8 (Rest)
@@ -452,15 +450,19 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(0, hpZeroRun.CurrentHp);
             Assert.Throws<InvalidOperationException>(() => RunFlow.CompleteNode(hpZeroRun), "레거시 CompleteNode도 HP 0 부활 차단");
 
-            // 2) ShopFlow.Leave: 엄격 완료 1회, 중복 Leave 거부 및 다음 노드 미진행
+            // 2) OfficialShopFlow.TryLeaveShop + TryCompleteNode: 엄격 완료 1회, 중복 Leave 거부 및 다음 노드 미진행
             var shopRun = NewFiveFloorRun("RUN-CHK01-SHOP", 2911L);
             shopRun.Floor = 2;
             shopRun.StageIndex = 5; // F2-N6 (Shop)
-            Assert.IsTrue(ShopFlow.Enter(shopRun, _data));
-            Assert.IsTrue(ShopFlow.Leave(shopRun));
+            var shopCards = new RewardCardCatalog();
+            shopCards.Add(new RewardCardDefinition("NEC_SKL_001", "COM", RewardCardScope.CommonObtainable));
+            var shopRelics = RelicCatalog.CreateOfficial();
+            Assert.IsTrue(OfficialShopFlow.TryEnterOrGetVisit(shopRun, shopRun.RunId, "F2-N6", shopCards, shopRelics, out var shopVisit, out _));
+            Assert.IsTrue(OfficialShopFlow.TryLeaveShop(shopRun, shopRun.RunId, "F2-N6", shopVisit.VisitId, out _));
+            Assert.IsTrue(RunProgression.TryCompleteNode(shopRun, shopRun.RunId, "F2-N6", out _));
             Assert.AreEqual("F2-N7", shopRun.CurrentNodeId);
             Assert.IsTrue(shopRun.IsNodeCompleted("F2-N6"));
-            Assert.IsFalse(ShopFlow.Leave(shopRun), "상점 종료 중복 호출은 다음 노드를 완료하지 않는다");
+            Assert.IsFalse(OfficialShopFlow.TryLeaveShop(shopRun, shopRun.RunId, "F2-N6", shopVisit.VisitId, out _), "상점 종료 중복 호출은 다음 노드를 완료하지 않는다");
             Assert.AreEqual("F2-N7", shopRun.CurrentNodeId);
             Assert.AreEqual(1, shopRun.VisitedNodeIds.Count(id => id == "F2-N6"));
 
@@ -484,9 +486,8 @@ namespace DarkLegion.Tests.EditMode
             // 1) 휴식 경로(5층 공식 런): 동일 노드 중복 선택·교차(회복<->버프<->정화)·레거시 강화/회복·비휴식 노드 차단, 실패 후 재선택 허용
             var restRun = NewFiveFloorRun("RUN-CHK02-REST", 2913L);
             restRun.CurrentHp = 40;
-            // 비휴식 노드(F1-N1)에서 공식·레거시 휴식 모두 거부
+            // 비휴식 노드(F1-N1)에서 공식 휴식 거부
             Assert.IsFalse(OfficialRestFlow.TryEnterOrGetSession(restRun, restRun.RunId, "F1-N1", out _, out _), "비휴식 노드에서는 공식 휴식 거부");
-            Assert.IsFalse(RestFlow.Heal(restRun, _data), "비휴식 노드에서는 회복 거부");
             Assert.AreEqual(40, restRun.CurrentHp);
 
             // 휴식 노드(F1-N8) 진입: 가득 찬 HP로 회복 실패 후에도 기회는 소비되지 않아 공식 버프 선택 가능
@@ -503,19 +504,18 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(RunPersistentEffects.TryAcquireFloorDebuffFromEvent(restRun, SchemaInvariants.CrusadePressureId, "CHK02_FD", out var fd, out _));
             Assert.IsFalse(OfficialRestFlow.TryAcquireBuff(restRun, restRun.RunId, "F1-N8", chkRestSes.SessionId, NodeBuffIds.FirstCrystal, out _, out _), "버프 선택 후 추가 버프 거부");
             Assert.IsFalse(OfficialRestFlow.TryHeal(restRun, restRun.RunId, "F1-N8", chkRestSes.SessionId, out _, out _), "버프 선택 후 공식 회복 거부");
-            Assert.IsFalse(RestFlow.Heal(restRun, _data), "버프 선택 후 레거시 회복 거부");
             Assert.AreEqual(40, restRun.CurrentHp);
             Assert.IsFalse(RunPersistentEffects.TryPurifyFloorDebuff(restRun, fd.InstanceSequence, out var purifyRes), "버프 선택 후 정화 거부");
             Assert.AreEqual(RestPurifyResult.RestChoiceAlreadyConsumed, purifyRes);
 
-            // 별도 휴식 노드에서 정화 성공 -> ① 기록 및 완료② 허용, 정화 후 회복·강화 거부
+            // 별도 휴식 노드에서 정화 성공 -> ① 기록 및 완료② 허용, 정화 후 회복 거부
             var purifyRun = NewFiveFloorRun("RUN-CHK02-PURIFY", 2914L);
             purifyRun.StageIndex = 7; // F1-N8 (Rest)
             purifyRun.CurrentHp = 40;
             Assert.IsTrue(RunPersistentEffects.TryAcquireFloorDebuffFromEvent(purifyRun, SchemaInvariants.CrusadePressureId, "CHK02_FD2", out var fd2, out _));
-            Assert.IsTrue(RunPersistentEffects.TryPurifyFloorDebuff(purifyRun, fd2.InstanceSequence, out var pOk));
-            Assert.AreEqual(RestPurifyResult.Ok, pOk);
-            Assert.IsFalse(RestFlow.Heal(purifyRun, _data), "정화 후 회복 거부");
+            Assert.IsTrue(OfficialRestFlow.TryEnterOrGetSession(purifyRun, purifyRun.RunId, "F1-N8", out var purSes, out _));
+            Assert.IsTrue(OfficialRestFlow.TryPurifyFloorDebuff(purifyRun, purifyRun.RunId, "F1-N8", purSes.SessionId, fd2.InstanceSequence, out _, out _));
+            Assert.IsFalse(OfficialRestFlow.TryHeal(purifyRun, purifyRun.RunId, "F1-N8", purSes.SessionId, out _, out _), "정화 후 회복 거부");
             Assert.AreEqual(40, purifyRun.CurrentHp);
             Assert.IsTrue(RunProgression.TryCompleteNode(purifyRun, purifyRun.RunId, "F1-N8", out var afterPurify), "정화 성공 후 완료② 허용");
             Assert.AreEqual("F1-N9", afterPurify.NextNodeId);
@@ -532,14 +532,16 @@ namespace DarkLegion.Tests.EditMode
 
             // 3) 이벤트 경로: 동일 노드 중복 이벤트 확정 및 강제 전투 미완료 상태 우회 차단
             var evtRun = NewFiveFloorRun("RUN-CHK02-EVT", 2916L);
-            evtRun.StageIndex = 2; // F1-N3 (Event)
-            var forced = new EventOutcome { NodeId = "F1-N3", EventId = "EVT_SOUL_PRISON", Option = 1, ForcedBattle = true };
-            Assert.IsTrue(EventFlow.Confirm(evtRun, _data, forced, new EventChoice()));
-            var bypass = new EventOutcome { NodeId = "F1-N3", EventId = "EVT_FORGOTTEN_SHRINE", Option = 1, HpDelta = 10 };
+            int chkEvtPos = Enumerable.Range(1, RunMap.NodesPerFloor).First(p => evtRun.Map.KindAt(1, p) == NodeKind.Event);
+            evtRun.StageIndex = chkEvtPos - 1;
+            string chkEvtNode = evtRun.CurrentNodeId;
+            evtRun.NodeEventIds[chkEvtNode] = "EVT_SOUL_PRISON";
+            Assert.IsTrue(OfficialEventFlow.Enter(evtRun, _data, evtRun.RunId, chkEvtNode).Ok);
+            Assert.IsTrue(OfficialEventFlow.Select(evtRun, _data, new OfficialEventRequest { RunId = evtRun.RunId, NodeId = chkEvtNode, Option = 1 }).Ok);
             evtRun.CurrentHp = 50;
-            Assert.IsFalse(EventFlow.Confirm(evtRun, _data, bypass, new EventChoice()), "강제 전투 대기 중 일반 이벤트 우회 거부");
+            Assert.IsFalse(OfficialEventFlow.Select(evtRun, _data, new OfficialEventRequest { RunId = evtRun.RunId, NodeId = chkEvtNode, Option = 2 }).Ok,
+                "강제 전투 대기 중 타 이벤트 선택지 우회 거부");
             Assert.AreEqual(50, evtRun.CurrentHp);
-            Assert.IsFalse(bypass.Confirmed);
         }
 
         [Test]
@@ -625,13 +627,26 @@ namespace DarkLegion.Tests.EditMode
 
             // 1) 이벤트 결과 체크포인트 복원 후 ContinueEventAndPersist 1회 진행 및 중복 거부
             var evtRun = NewFiveFloorRun("RUN-CHK04-EVT", 2919L);
-            evtRun.StageIndex = 2; // F1-N3
-            var evtSession = new EventScreenSession(1, "EVT_FORGOTTEN_SHRINE", evtRun, _data);
-            Assert.IsTrue(evtSession.Choose(1));
-            Assert.IsTrue(store.SaveEventResult(evtRun, evtSession.CapturePending()));
+            int saveEvtPos = Enumerable.Range(1, RunMap.NodesPerFloor).First(p => evtRun.Map.KindAt(1, p) == NodeKind.Event);
+            evtRun.StageIndex = saveEvtPos - 1;
+            string saveEvtNode = evtRun.CurrentNodeId;
+            evtRun.NodeEventIds[saveEvtNode] = "EVT_FORGOTTEN_SHRINE";
+            evtRun.CurrentHp = 50;
+            Assert.IsTrue(OfficialEventFlow.Enter(evtRun, _data, evtRun.RunId, saveEvtNode).Ok);
+            Assert.IsTrue(OfficialEventFlow.Select(evtRun, _data, new OfficialEventRequest { RunId = evtRun.RunId, NodeId = saveEvtNode, Option = 1 }).Ok);
+            var evtPending = new EventPendingDTO
+            {
+                NodeId = saveEvtNode,
+                EventId = "EVT_FORGOTTEN_SHRINE",
+                Phase = EventScreenPhase.Result,
+                Outcome = new EventOutcome { NodeId = saveEvtNode, EventId = "EVT_FORGOTTEN_SHRINE", Option = 1, Confirmed = true },
+                Choice = new EventChoice(),
+                Result = new EventScreenResult { NodeId = saveEvtNode, EventId = "EVT_FORGOTTEN_SHRINE", Option = 1, HpBefore = 50, HpAfter = evtRun.CurrentHp, MaxHpBefore = evtRun.MaxHp, MaxHpAfter = evtRun.MaxHp, RunOutcome = RunOutcome.InProgress }
+            };
+            Assert.IsTrue(store.SaveEventResult(evtRun, evtPending));
             var evtSave = store.LoadRun();
             Assert.IsTrue(store.ContinueEventAndPersist(evtSave));
-            Assert.AreEqual("F1-N4", store.LoadRun().Map.CurrentNodeId);
+            Assert.AreEqual(RunState.NodeId(1, saveEvtPos + 1), store.LoadRun().Map.CurrentNodeId);
             Assert.IsFalse(store.ContinueEventAndPersist(evtSave), "스테일 이벤트 체크포인트 재실행 거부");
 
             // 2) 휴식 결과 체크포인트 복원 후 ContinueRestAndPersist 1회 진행 및 중복 거부

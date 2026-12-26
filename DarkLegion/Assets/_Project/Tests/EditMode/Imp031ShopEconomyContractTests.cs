@@ -312,28 +312,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual("F2-N6", runExhRef.ShopSealUsedNodeId);
         }
 
-        [Test]
-        public void Check03_LegacyShopFlowFiveFloorMap_DoesNotConflictLegacyFreeRefreshWithShopSealN08()
-        {
-            // 공식 5층 맵 런(run.Map != null)에서 레거시 ShopFlow.Refresh 호출 시:
-            // N08 미소유면 기본 무료·유료 갱신 우회 차단, N08 소유면 1회 무료 후 2회차 차단
-            var runNoSeal = NewOfficialRunAtShop("RUN-LEG-NO", 31304L, floor: 2, gold: 50);
-            runNoSeal.Relics.Remove(RelicIds.NormalShopSeal);
-            Assert.IsTrue(ShopFlow.Enter(runNoSeal, _data));
-            Assert.IsFalse(ShopFlow.Refresh(runNoSeal, _data), "공식 5층 맵 런에서는 N08 미소유 시 레거시 갱신 우회 차단");
-            Assert.AreEqual(50, runNoSeal.Gold);
-
-            var runSeal = NewOfficialRunAtShop("RUN-LEG-SEAL", 31305L, floor: 2, gold: 50);
-            if (!runSeal.HasRelic(RelicIds.NormalShopSeal))
-                Assert.IsTrue(runSeal.TryAcquireRelic(RelicIds.NormalShopSeal, RelicAcquireChannel.Event, out _, out _, "TEST:N08-LEG"));
-            Assert.IsTrue(ShopFlow.Enter(runSeal, _data));
-            Assert.IsTrue(ShopFlow.Refresh(runSeal, _data));
-            Assert.AreEqual(50, runSeal.Gold, "N08 소유 시 1회 무료");
-            Assert.AreEqual("F2-N6", runSeal.ShopSealUsedNodeId);
-            Assert.IsFalse(ShopFlow.Refresh(runSeal, _data), "공식 5층 맵 런에서 동일 방문 2회차 유료 갱신 우회 차단");
-            Assert.AreEqual(50, runSeal.Gold);
-        }
-
         // =========================================================================
         // CHECK-04. 카드 제거(30G, 방문당 1회), 동명 인스턴스 구분, TOP 재획득 금지, 영구 덱 0 패배
         // =========================================================================
@@ -667,7 +645,7 @@ namespace DarkLegion.Tests.EditMode
             var endedRun = NewOfficialRunAtShop("RUN-PM02-END", 31803L, floor: 2, gold: 100);
             Assert.IsTrue(OfficialShopFlow.TryEnterOrGetVisit(endedRun, endedRun.RunId, "F2-N6", _cards, _relics, out var endVisit, out _));
             var endBuffOffer = endVisit.Offers.First(o => o.Kind == OfficialShopItemKind.NodeBuff);
-            RunFlow.Forfeit(endedRun);
+            RunLifecycle.Forfeit(endedRun);
             Assert.IsFalse(OfficialShopFlow.TryBuyOffer(endedRun, endedRun.RunId, "F2-N6", endVisit.VisitId, endVisit.Generation, endBuffOffer.OfferId, _relics, out _, out var endSt));
             Assert.AreEqual(OfficialShopStatus.RunNotInProgress, endSt);
             Assert.IsFalse(endedRun.EnsureRngStreams().HasStream(nbKey0));
@@ -694,54 +672,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(1, okVisit.NextBuffDurationSalt);
             Assert.AreEqual(75, okRun.Gold);
             Assert.IsTrue(okBuy.AcquiredNodeBuff.RemainingNodes >= 1 && okBuy.AcquiredNodeBuff.RemainingNodes <= 3);
-        }
-
-        [Test]
-        public void PmCheck03_OfficialAndLegacyShopMutualExclusion_BlocksCrossRemovalConsumableRefreshAndPostLeaveBypass()
-        {
-            // 1) 공식 상점 진입 + 카드 제거 이후 레거시 ShopFlow 우회 진입·구매·제거·갱신·종료 전부 차단
-            var run1 = NewOfficialRunAtShop("RUN-PM03-A", 31805L, floor: 2, gold: 300);
-            Assert.IsTrue(OfficialShopFlow.TryEnterOrGetVisit(run1, run1.RunId, "F2-N6", _cards, _relics, out var v1, out _));
-            Assert.IsTrue(OfficialShopFlow.TryRemoveCard(run1, run1.RunId, "F2-N6", v1.VisitId, run1.Deck[0].InstanceId, out _, out _));
-
-            Assert.IsFalse(ShopFlow.Enter(run1, _data), "공식 상점이 열린 노드에서 레거시 상점 중복 진입 금지");
-            Assert.IsEmpty(ShopFlow.Offers(run1, _data));
-            Assert.IsFalse(ShopFlow.RemoveCard(run1, _data, run1.Deck[0].InstanceId));
-            Assert.IsFalse(ShopFlow.Refresh(run1, _data));
-            Assert.IsFalse(ShopFlow.Leave(run1));
-
-            // 공식 상점 종료 이후에도 레거시 상점 진입·거래 차단
-            Assert.IsTrue(OfficialShopFlow.TryLeaveShop(run1, run1.RunId, "F2-N6", v1.VisitId, out _));
-            Assert.IsFalse(ShopFlow.Enter(run1, _data), "공식 상점 종료 이후 레거시 상점 진입 금지");
-
-            // 2) 공식 5층 맵 런에서 레거시 ShopFlow 직접 진입 시: 소비형 상품 0, ConsumableFlow 차단, 기본/유료 갱신 차단, 제거 1회 제한, 공식 상점 중복 진입 차단
-            var run2 = NewOfficialRunAtShop("RUN-PM03-B", 31806L, floor: 2, gold: 300);
-            run2.Relics.Remove(RelicIds.NormalShopSeal);
-            Assert.IsTrue(ShopFlow.Enter(run2, _data));
-            Assert.IsFalse(OfficialShopFlow.TryEnterOrGetVisit(run2, run2.RunId, "F2-N6", _cards, _relics, out _, out var crossSt),
-                "레거시 상점이 열린 노드에서 공식 상점 중복 진입 금지");
-            Assert.AreEqual(OfficialShopStatus.VisitAlreadyClosed, crossSt);
-
-            var legacyOffers = ShopFlow.Offers(run2, _data);
-            Assert.IsFalse(legacyOffers.Any(o => o.Kind == ShopItemKind.Consumable), "공식 5층 맵 런은 레거시 상점에서도 소비형 상품 미생성 (RP-06-F83)");
-            Assert.IsFalse(ShopFlow.Buy(run2, _data, ShopFlow.ConsumableSlot), "공식 5층 맵 런 소비형 구매 차단");
-            Assert.IsFalse(ShopFlow.Refresh(run2, _data), "공식 5층 맵 런은 N08 미소유 시 레거시 갱신도 차단");
-
-            // 레거시 카드 제거 1회 성공 후 2회차 거부 (방문당 1회 제한 공유)
-            Assert.IsTrue(ShopFlow.RemoveCard(run2, _data, run2.Deck[0].InstanceId));
-            Assert.IsFalse(ShopFlow.RemoveCard(run2, _data, run2.Deck[0].InstanceId), "공식 5층 맵 런은 레거시 경로에서도 방문당 제거 1회 제한");
-
-            // 레거시 상점 종료 후 공식 상점 거래 차단
-            Assert.IsTrue(ShopFlow.Leave(run2));
-            Assert.IsFalse(OfficialShopFlow.TryEnterOrGetVisit(run2, run2.RunId, "F2-N6", _cards, _relics, out _, out var postLegSt));
-            Assert.AreEqual(OfficialShopStatus.NodeAlreadyCompleted, postLegSt);
-
-            // 공식 5층 맵 런 ConsumableFlow.Use 차단
-            var run3 = NewOfficialRunAtShop("RUN-PM03-CON", 31807L, floor: 2, gold: 100);
-            run3.CurrentHp = 50;
-            run3.Consumables.Add(_data.Shop.Consumables.Keys.First());
-            Assert.IsFalse(ConsumableFlow.Use(run3, _data, 0, null), "공식 5층 맵 런은 소비형 아이템 사용 차단 (RP-06-F83)");
-            Assert.AreEqual(50, run3.CurrentHp);
         }
 
         [Test]

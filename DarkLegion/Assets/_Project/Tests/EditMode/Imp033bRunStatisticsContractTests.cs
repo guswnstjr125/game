@@ -254,7 +254,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(RunBattleStatisticsStatus.RunIdMismatch, RunStatisticsFlow.SettleBattle(b, ctxA));
             Assert.AreEqual(0, b.Statistics.EnemyKillCount);
 
-            RunFlow.Forfeit(a);
+            RunLifecycle.Forfeit(a);
             Assert.AreEqual(RunBattleStatisticsStatus.RunNotInProgress, RunStatisticsFlow.SettleBattle(a, ctxA));
             Assert.AreEqual(0, a.Statistics.EnemyKillCount);
             Assert.AreEqual(RunBattleStatisticsStatus.InvalidBattle, RunStatisticsFlow.SettleBattle(a, null));
@@ -288,7 +288,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(RunNodeEntryStatus.InvalidRun, RunStatisticsFlow.RecordNodeEntered(null, run.RunId, run.CurrentNodeId));
             Assert.AreEqual(RunNodeEntryStatus.Ok, RunStatisticsFlow.RecordNodeEntered(run, run.RunId, run.CurrentNodeId));
             Assert.AreEqual(RunNodeEntryStatus.AlreadyEntered, RunStatisticsFlow.RecordNodeEntered(run, run.RunId, run.CurrentNodeId));
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             ConfirmEndedEntryRejected(run);
         }
 
@@ -354,7 +354,7 @@ namespace DarkLegion.Tests.EditMode
             var clock = new FakeClock(100);
             Assert.AreEqual(RunPlayTimeStatus.Ok, RunStatisticsFlow.BeginActivePlay(run, run.RunId, clock));
             clock.Now = 700;
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             Assert.AreEqual(RunPlayTimeStatus.RunNotInProgress, RunStatisticsFlow.BeginActivePlay(run, run.RunId, clock));
             Assert.AreEqual(RunResultSnapshotStatus.ActivePlayOpen, RunStatisticsFlow.TryCaptureResult(run, run.RunId, out var none),
                 "열린 구간을 결과 조회 시각으로 닫지 않는다");
@@ -395,7 +395,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsNull(run.ResultSnapshot);
             Assert.IsFalse(run.Statistics.IsSealed);
             Assert.AreEqual(RunResultSnapshotStatus.InvalidRun, RunStatisticsFlow.TryCaptureResult(null, run.RunId, out _));
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             Assert.AreEqual(RunResultSnapshotStatus.RunIdMismatch, RunStatisticsFlow.TryCaptureResult(run, "OTHER", out _));
             Assert.IsNull(run.ResultSnapshot);
         }
@@ -404,7 +404,7 @@ namespace DarkLegion.Tests.EditMode
         public void C04_ResultTypes_ForfeitHpZeroDeckEmpty_AndUnclassifiedDefeatIsRefused()
         {
             var forfeit = NewRun("RUN-033B-FORFEIT");
-            RunFlow.Forfeit(forfeit);
+            RunLifecycle.Forfeit(forfeit);
             var fs = Capture(forfeit);
             Assert.AreEqual(RunOutcome.Forfeit, fs.Outcome);
             Assert.AreEqual(RunDefeatCause.None, fs.DefeatCause);
@@ -457,7 +457,7 @@ namespace DarkLegion.Tests.EditMode
         public void C04_ReachedNode_ExcludesAnUnenteredActiveNode()
         {
             var a = NewRun("RUN-033B-REACH-A");
-            RunFlow.Forfeit(a);
+            RunLifecycle.Forfeit(a);
             var sa = Capture(a);
             Assert.AreEqual(0, sa.ReachedFloor);
             Assert.AreEqual(0, sa.ReachedNode);
@@ -467,7 +467,7 @@ namespace DarkLegion.Tests.EditMode
             var b = NewRun("RUN-033B-REACH-B");
             ConfirmAndComplete(b);
             Assert.AreEqual("F1-N2", b.CurrentNodeId);
-            RunFlow.Forfeit(b);
+            RunLifecycle.Forfeit(b);
             var sb = Capture(b);
             Assert.AreEqual("F1-N1", sb.ReachedNodeId, "미진입 활성 노드는 도달에 넣지 않는다");
             CollectionAssert.AreEqual(new[] { "F1-N1" }, sb.CompletedNodeIds.ToArray());
@@ -475,7 +475,7 @@ namespace DarkLegion.Tests.EditMode
             var c = NewRun("RUN-033B-REACH-C");
             ConfirmAndComplete(c);
             Assert.AreEqual(RunNodeEntryStatus.Ok, RunStatisticsFlow.RecordNodeEntered(c, c.RunId, c.CurrentNodeId));
-            RunFlow.Forfeit(c);
+            RunLifecycle.Forfeit(c);
             var sc = Capture(c);
             Assert.AreEqual("F1-N2", sc.ReachedNodeId);
             Assert.AreEqual(1, sc.ReachedFloor);
@@ -484,7 +484,7 @@ namespace DarkLegion.Tests.EditMode
 
             var d = NewRun("RUN-033B-REACH-D");
             RunBattle.Start(d, _data);
-            RunFlow.Forfeit(d);
+            RunLifecycle.Forfeit(d);
             Assert.AreEqual(RunOutcome.Forfeit, d.Outcome);
             Assert.AreEqual("F1-N1", Capture(d).ReachedNodeId, "전투를 연 노드는 진입한 노드다");
         }
@@ -499,7 +499,7 @@ namespace DarkLegion.Tests.EditMode
             run.Deck.Add(new RunCard { InstanceId = 999, CardId = "FUS_TEST_001", FromFusion = true });
             var expectedCards = run.Deck.Where(c => !c.FromFusion).Select(c => (c.InstanceId, c.CardId, c.Upgraded)).ToList();
             var expectedRelics = run.Relics.ToList();
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
 
             var s = Capture(run);
             CollectionAssert.AreEqual(expectedCards, s.FinalDeck.Select(c => (c.InstanceId, c.CardId, c.Upgraded)).ToList());
@@ -517,7 +517,7 @@ namespace DarkLegion.Tests.EditMode
             var clock = new FakeClock(0);
             RunStatisticsFlow.BeginActivePlay(run, run.RunId, clock);
             clock.Now = 1_234;
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             RunStatisticsFlow.EndActivePlay(run, run.RunId, clock);
             int reads = clock.Reads;
             var first = Capture(run);
@@ -540,7 +540,7 @@ namespace DarkLegion.Tests.EditMode
             WinBattleAtCurrentNode(run);
             run.StageIndex = 0;
             ConfirmAndComplete(run);
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             var s = Capture(run);
             int deckCount = s.FinalDeck.Count;
             int relicCount = s.FinalRelicIds.Count;
@@ -885,7 +885,7 @@ namespace DarkLegion.Tests.EditMode
             WinBattleAtCurrentNode(run);
             ConfirmAndComplete(run);
             Assert.AreEqual(RunDifficulty.NormalId, run.DifficultyId);
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             var s = Capture(run);
             Assert.AreEqual(RunDifficulty.NormalId, s.DifficultyId);
             Assert.AreEqual(RunResultSnapshotStatus.AlreadyCaptured, RunStatisticsFlow.TryCaptureResult(run, run.RunId, out var again));
@@ -921,7 +921,7 @@ namespace DarkLegion.Tests.EditMode
         {
             var run = NewRunAtRest("RUN-033B-R1");
             EnterRest(run);
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             AssertReachedRestOnly(Capture(run));
         }
 
@@ -932,20 +932,20 @@ namespace DarkLegion.Tests.EditMode
             heal.CurrentHp = 30;
             var hs = EnterRest(heal);
             Assert.IsTrue(OfficialRestFlow.TryHeal(heal, heal.RunId, "F1-N8", hs.SessionId, out _, out var healSt), healSt.ToString());
-            RunFlow.Forfeit(heal);
+            RunLifecycle.Forfeit(heal);
             AssertReachedRestOnly(Capture(heal));
 
             var buff = NewRunAtRest("RUN-033B-R3");
             var bs = EnterRest(buff);
             Assert.IsTrue(OfficialRestFlow.TryAcquireBuff(buff, buff.RunId, "F1-N8", bs.SessionId, bs.BuffCandidates[0].Id, out _, out var buffSt), buffSt.ToString());
-            RunFlow.Forfeit(buff);
+            RunLifecycle.Forfeit(buff);
             AssertReachedRestOnly(Capture(buff));
 
             var purify = NewRunAtRest("RUN-033B-R4");
             Assert.IsTrue(RunPersistentEffects.TryAcquireFloorDebuffFromEvent(purify, SchemaInvariants.CrusadePressureId, "EVT_033B", out var debuff, out _, purifiable: true));
             var ps = EnterRest(purify);
             Assert.IsTrue(OfficialRestFlow.TryPurifyFloorDebuff(purify, purify.RunId, "F1-N8", ps.SessionId, debuff.InstanceSequence, out _, out var purifySt, expectedInstanceKey: debuff.InstanceKey), purifySt.ToString());
-            RunFlow.Forfeit(purify);
+            RunLifecycle.Forfeit(purify);
             AssertReachedRestOnly(Capture(purify));
         }
 
@@ -957,7 +957,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(OfficialRestFlow.TryEnterOrGetSession(run, run.RunId, "F1-N7", out _, out _));
             Assert.IsFalse(OfficialRestFlow.TryEnterOrGetSession(run, run.RunId, "F1-N8", out _, out _,
                 new[] { NodeBuffDefinition.OfficialAllyAtk }));
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             var s = Capture(run);
             Assert.IsNull(s.ReachedNodeId, "진입 실패 노드는 도달에 넣지 않는다");
             Assert.AreEqual(0, s.CompletedNodeCount);
@@ -970,7 +970,7 @@ namespace DarkLegion.Tests.EditMode
             var first = EnterRest(run);
             var second = EnterRest(run);
             Assert.AreSame(first, second);
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             var s = Capture(run);
             AssertReachedRestOnly(s);
             Assert.AreEqual(0, s.CompletedNodeIds.Count);
@@ -985,7 +985,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(OfficialRestFlow.TryHeal(run, run.RunId, "F1-N8", session.SessionId, out _, out var st), st.ToString());
             Assert.IsTrue(RunFlow.TryCompleteNode(run, run.RunId, "F1-N8", out var done), done?.Status.ToString());
             Assert.AreEqual("F1-N9", run.CurrentNodeId);
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             var s = Capture(run);
             Assert.AreEqual("F1-N8", s.ReachedNodeId, "다음 노드 미진입");
             Assert.AreEqual(1, s.CompletedNodeCount);
@@ -997,11 +997,11 @@ namespace DarkLegion.Tests.EditMode
             var a = NewRunAtRest("RUN-033B-R8A");
             EnterRest(a);
             var b = NewRunAtRest("RUN-033B-R8B");
-            RunFlow.Forfeit(b);
+            RunLifecycle.Forfeit(b);
             Assert.IsNull(Capture(b).ReachedNodeId, "다른 런의 휴식 세션");
 
             a.StageIndex = 8; // 휴식 세션은 F1-N8에 남고 현재 노드는 F1-N9
-            RunFlow.Forfeit(a);
+            RunLifecycle.Forfeit(a);
             var s = Capture(a);
             Assert.AreNotEqual("F1-N9", s.ReachedNodeId, "이전 노드의 휴식 세션은 현재 노드 진입이 아니다");
             Assert.AreEqual(0, s.CompletedNodeCount);
@@ -1030,7 +1030,7 @@ namespace DarkLegion.Tests.EditMode
             clock.Now = 20;
             RunStatisticsFlow.EndActivePlay(run, run.RunId, clock);
             RunStatisticsFlow.RecordNodeEntered(run, run.RunId, run.CurrentNodeId);
-            RunFlow.Forfeit(run);
+            RunLifecycle.Forfeit(run);
             var s = Capture(run);
             for (int i = 0; i < 3; i++) _ = RunStatisticsFlow.TryCaptureResult(run, run.RunId, out _);
 
@@ -1053,7 +1053,7 @@ namespace DarkLegion.Tests.EditMode
                 ConfirmAndComplete(run);
                 clock.Now = 2_750;
                 RunStatisticsFlow.EndActivePlay(run, run.RunId, clock);
-                RunFlow.Forfeit(run);
+                RunLifecycle.Forfeit(run);
                 return Capture(run);
             }
 

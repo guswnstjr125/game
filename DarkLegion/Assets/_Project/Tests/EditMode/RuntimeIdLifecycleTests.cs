@@ -444,14 +444,26 @@ namespace DarkLegion.Tests.EditMode
             Assert.Greater(afterRemove.InstanceId, added.InstanceId);
             Assert.AreEqual(initialCount + 1, run.Deck.Count);
 
-            // 실제 이벤트 카드 제거(제단 희생) 경로에서도 덱과 레지스트리가 함께 폐기 상태로 동기화된다
-            var sacrificeCandidate = RunDeckRules.MapSacrificeCandidates(run, Data.Cards).First();
-            var sacrificeId = new RunInstanceId(run.IdRegistry.RunId, RunInstanceKind.Card, sacrificeCandidate.InstanceId);
-            Assert.IsTrue(run.IdRegistry.Validate(sacrificeId, RunInstanceKind.Card).IsValid);
-            var outcome = new EventOutcome { NeedsSacrificeChoice = true };
-            Assert.IsTrue(EventFlow.Confirm(run, Data, outcome, new EventChoice { SacrificeInstanceId = sacrificeCandidate.InstanceId }));
-            Assert.IsFalse(run.Deck.Any(c => c.InstanceId == sacrificeCandidate.InstanceId));
-            Assert.AreEqual(IdValidationError.RetiredOrRemoved, run.IdRegistry.Validate(sacrificeId, RunInstanceKind.Card).Error);
+            // 공식 이벤트 카드 제거(잊힌 신전 선택지 2) 경로에서도 덱과 레지스트리가 함께 폐기 상태로 동기화된다 (LG-04)
+            run.InitializeMap();
+            int evtStage = -1;
+            for (int i = 0; i < 9; i++) { if (run.Map.KindAt(1, i + 1) == NodeKind.Event) { evtStage = i; break; } }
+            run.StageIndex = evtStage;
+            run.NodeEventIds[run.CurrentNodeId] = "EVT_FORGOTTEN_SHRINE";
+            Assert.IsTrue(OfficialEventFlow.Enter(run, Data, run.RunId, run.CurrentNodeId).Ok);
+            var removeCandidate = run.Deck[0];
+            var removeId = new RunInstanceId(run.IdRegistry.RunId, RunInstanceKind.Card, removeCandidate.InstanceId);
+            Assert.IsTrue(run.IdRegistry.Validate(removeId, RunInstanceKind.Card).IsValid);
+            var evtRes = OfficialEventFlow.Select(run, Data, new OfficialEventRequest
+            {
+                RunId = run.RunId,
+                NodeId = run.CurrentNodeId,
+                Option = 2,
+                RemoveInstanceId = removeCandidate.InstanceId
+            });
+            Assert.IsTrue(evtRes.Ok, evtRes.Reason);
+            Assert.IsFalse(run.Deck.Any(c => c.InstanceId == removeCandidate.InstanceId));
+            Assert.AreEqual(IdValidationError.RetiredOrRemoved, run.IdRegistry.Validate(removeId, RunInstanceKind.Card).Error);
         }
     }
 }
