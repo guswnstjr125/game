@@ -104,3 +104,5 @@ IP-DOCS-05에서 develop 대상 PR과 검증 결과를 검토한다. 공식 기�
 **MS-07 IMP-056B RC-UI24·25 검증 계약 (RESUME-01 D3, 2026-12-23).** 등록 자료가 [IMP-056B #244](https://github.com/guswnstjr125/game/issues/244)에 배정한 번호다. 번호별 역사 원문은 없다(`original_contract: null`). 단계 통합은 `IMP-059A`(#247), 최종 Unity 통합은 `IMP-067`(#260)이다.
 
 **MS-07 IMP-057A RC-UI26 검증 계약 (RESUME-01 D3, 2026-12-23).** 등록 자료가 [IMP-057A #245](https://github.com/guswnstjr125/game/issues/245)에 배정한 번호다. 번호별 역사 원문은 없다(`original_contract: null`). 단계 통합은 `IMP-059A`(#247), 최종 Unity 통합은 `IMP-067`(#260)이다.
+
+**MS-07 IMP-052A RC-UI10·RC-UI11 검증 계약 (RESUME-01 D3, 2026-12-23).** 등록 자료가 [IMP-052A #237](https://github.com/guswnstjr125/game/issues/237)에 배정한 번호다. 번호별 역사 원문은 없다(`original_contract: null`). 단계 통합은 `IMP-059A`(#247), 최종 Unity 통합은 `IMP-067`(#260)이다.

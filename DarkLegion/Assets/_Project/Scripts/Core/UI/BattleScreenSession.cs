@@ -196,6 +196,10 @@ namespace DarkLegion.Core
         public HandCardView[] Hand = new HandCardView[0];
         public SlotView[] Allies = new SlotView[BattleField.AllySlotCount];
         public SlotView[] Enemies = new SlotView[BattleField.EnemySlotCount];
+        /// <summary>보스전인지. 보스 본체는 적 4칸과 다른 자리를 쓴다 (DC-UI-BTL-03).</summary>
+        public bool BossBattle;
+        /// <summary>보스 본체. 보스전이 아니거나 본체가 쓰러졌으면 null.</summary>
+        public SlotView Boss;
         public StatusView[] PlayerStatuses = new StatusView[0];
         public string[] DrawPile = new string[0];
         public string[] DiscardPile = new string[0];
@@ -467,6 +471,9 @@ namespace DarkLegion.Core
                 snap.Allies[i] = ViewSlot(TeamType.Player, (SlotPosition)i);
             for (int i = 0; i < BattleField.EnemySlotCount; i++)
                 snap.Enemies[i] = ViewSlot(TeamType.Enemy, (SlotPosition)i);
+            var boss = Context.Field.Boss;
+            snap.BossBattle = boss != null || Context.BattleNodeKind == NodeKind.Boss;
+            if (boss != null && !boss.IsDead) snap.Boss = ViewUnit(boss, new SlotView { Occupied = true });
             FillChoice(snap);
             return snap;
         }
@@ -872,7 +879,11 @@ namespace DarkLegion.Core
                 Hidden = extra && unit == null,
                 Occupied = unit != null && !unit.IsDead
             };
-            if (unit == null) return view;
+            return unit == null ? view : ViewUnit(unit, view);
+        }
+
+        SlotView ViewUnit(RuntimeUnit unit, SlotView view)
+        {
             view.UnitId = unit.UnitId;
             view.DataId = unit.DataId;
             view.Hp = unit.CurrentHP;
