@@ -41,6 +41,11 @@ namespace DarkLegion.Core
         public bool HasLegacySave { get; internal set; }
         /// <summary>이어 할 수 없는 이유 또는 프로필을 읽을 수 없는 이유. 없으면 null.</summary>
         public RunError Problem { get; internal set; }
+        /// <summary>프로필을 읽을 수 없는 이유. 런 저장 문제와 따로 둔다. 읽었으면 null.</summary>
+        public RunError ProfileProblem { get; internal set; }
+        /// <summary>마지막으로 정산한 런의 결과와 실적. 없으면 둘 다 null.</summary>
+        public RunOutcome? LastRunOutcome { get; internal set; }
+        public RunSettlementPerformance LastRunPerformance { get; internal set; }
         /// <summary>프로필 스냅숏. 파일이 없으면 새 프로필 기본값, 읽을 수 없으면 null.</summary>
         public PlayerProfileState Profile { get; internal set; }
 

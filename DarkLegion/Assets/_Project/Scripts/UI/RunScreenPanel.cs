@@ -45,17 +45,6 @@ namespace DarkLegion.UI
         }
     }
 
-    /// <summary>아직 연결하지 않은 화면의 자리. 레거시 화면으로 돌리지 않는다 (§9 IMP-057B).</summary>
-    sealed class PendingScreenPanel : RunScreenPanel
-    {
-        internal override void Render(RunViewModel view)
-        {
-            UiKit.Text(Root, "PendingScreen", "준비 중인 화면입니다.\n진행 상태는 저장돼 있습니다.", 32, 0f, 80f, 1200f, 140f);
-            First = UiKit.Button(Root, "PendingToTitle", "타이틀로", 0f, -80f, 280f, 64f,
-                () => Host.Submit(UiInputRequest.Progress, s => s.ReturnToTitle()));
-        }
-    }
-
     /// <summary>SCR-03 맵. 현재 칸으로만 들어갈 수 있다.</summary>
     sealed class RunMapPanel : RunScreenPanel
     {
@@ -96,6 +85,13 @@ namespace DarkLegion.UI
 
     static class RunLabels
     {
+        /// <summary>플레이 시간. 한 시간이 안 되면 분:초로 적는다.</summary>
+        internal static string Time(long milliseconds)
+        {
+            long seconds = milliseconds / 1000;
+            return (seconds < 3600 ? "" : seconds / 3600 + ":") + (seconds / 60 % 60).ToString("00") + ":" + (seconds % 60).ToString("00");
+        }
+
         internal static string Icon(NodeKind kind)
         {
             switch (kind)

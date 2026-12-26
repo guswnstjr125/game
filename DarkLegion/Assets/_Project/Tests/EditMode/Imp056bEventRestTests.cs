@@ -208,6 +208,9 @@ namespace DarkLegion.Tests.EditMode
                 Assert.AreEqual(1, View(s).Run.Deck.Count);
                 Assert.IsTrue(s.ConfirmEventLethal(View(s).EventScreen.LethalGeneration));
                 Assert.AreEqual(RunScreen.Result, s.Screen, id);
+                var end = View(s).Receipt.Snapshot;
+                Assert.AreEqual((RunOutcome.Defeat, RunDefeatCause.RunDeckEmpty, 0), (end.Outcome, end.DefeatCause, end.FinalDeck.Count), id + ": 원인은 HP가 아니라 덱이다 (RD-12 §6.4)");
+                StringAssert.Contains(id, end.DefeatCauseKey);
             }
         }
 

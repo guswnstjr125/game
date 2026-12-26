@@ -11,12 +11,13 @@ namespace DarkLegion.UI
     /// <summary>SCR-01 타이틀, SCR-02 클래스 선택, 크레딧 (IMP-051). 저장 상태는 읽기 모델만 보고 파일을 보지 않는다.</summary>
     sealed class RunTitlePanel : RunScreenPanel
     {
-        enum Page { Main, Classes, Credits }
+        enum Page { Main, Classes, Profile, Credits }
 
         static readonly string[] ClassOrder = { "NEC", "ELE", "BEA", "HOL", "NEU" };
 
         Page _page;
         int _selected;
+        int _tab;
 
         internal override bool OwnsHorizontalKeys => _page == Page.Classes;
 
@@ -26,6 +27,7 @@ namespace DarkLegion.UI
             switch (_page)
             {
                 case Page.Classes: RenderClasses(view.Title.Profile); break;
+                case Page.Profile: First = RunProfilePage.Draw(Host, Root, view.Title, _tab, SelectTab, () => Open(Page.Main)); break;
                 case Page.Credits: RenderCredits(); break;
                 default: RenderMain(view.Title); break;
             }
@@ -54,6 +56,7 @@ namespace DarkLegion.UI
                 if (title.CanContinue) First = resume;
             }
             if (title.Slot == RunSlotState.Blocked) Add("SaveProblem", "저장 상태 보기", Resume);
+            Add("OpenProfile", "프로필·해금·도전과제", OpenProfile);
             Add("OpenGuides", "안내 다시 보기", Host.OpenGuideList);
             Add("OpenSettings", "설정", Host.OpenSettings);
             Add("OpenCredits", "크레딧", () => Open(Page.Credits));
@@ -61,6 +64,20 @@ namespace DarkLegion.UI
             if (title.HasLegacySave)
                 UiKit.Text(Root, "LegacySave", Host.Display.OfficialText("ui.title.legacy_save"), 24, 0f, -480f, 1500f, 50f);
             Host.Tip(fresh.gameObject, null, title.CanStartNew ? null : Status(title));
+        }
+
+        /// <summary>프로필을 읽을 수 없으면 화면에 그 사실을 남기고 오류 창도 띄운다.</summary>
+        void OpenProfile()
+        {
+            _tab = 0;
+            Open(Page.Profile);
+            if (Host.View.Title.ProfileProblem != null) Host.Submit(UiInputRequest.Progress, s => s.ReportProfileProblem());
+        }
+
+        void SelectTab(int tab)
+        {
+            _tab = tab;
+            Host.Redraw();
         }
 
         void Resume() => Host.Submit(UiInputRequest.Progress, s => s.Resume());
@@ -159,6 +176,8 @@ namespace DarkLegion.UI
 
         internal override void ReadKeys(Keyboard keys)
         {
+            if (_page == Page.Profile && keys.tabKey.wasPressedThisFrame)
+                SelectTab((_tab + (keys.shiftKey.isPressed ? RunProfilePage.Tabs - 1 : 1)) % RunProfilePage.Tabs);
             if (_page != Page.Classes) return;
             int step = (keys.rightArrowKey.wasPressedThisFrame ? 1 : 0) - (keys.leftArrowKey.wasPressedThisFrame ? 1 : 0);
             if (step == 0) return;
