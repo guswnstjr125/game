@@ -124,6 +124,13 @@ namespace DarkLegion.Core
         public string CommandLabel;
         public IntentKind Intent;
         public string IntentLabel;
+        /// <summary>적의 이번 라운드 예고. 아군은 null.</summary>
+        public IntentView IntentInfo;
+        /// <summary>보스 본체 전용 값. 보스가 아니면 null.</summary>
+        public BossInfoView BossInfo;
+        /// <summary>아군 몬스터의 공격 가능 상태와 남은 횟수.</summary>
+        public AttackReadiness Readiness;
+        public int AttacksLeft;
         public int ExecuteAuraTurns;
         public string AttackTargetId;
         /// <summary>토큰 교체 대기에서 고를 수 있는 아군 (Front, GUI-08).</summary>
@@ -200,6 +207,14 @@ namespace DarkLegion.Core
         public bool BossBattle;
         /// <summary>보스 본체. 보스전이 아니거나 본체가 쓰러졌으면 null.</summary>
         public SlotView Boss;
+        /// <summary>일반·정예전에서 아직 나오지 않은 적의 수. 보스전은 해당 없음(null)이다. 종류와 순서는 담지 않는다 (DC-ENM-09).</summary>
+        public int? QueuedEnemyCount;
+        /// <summary>지금 예고대로면 플레이어가 받을 예상 피해 합계. 막힐 행동은 뺀다.</summary>
+        public int IncomingDamage;
+        /// <summary>유물의 발동 한도 (획득 순), 노드 버프, 층 디버프.</summary>
+        public IReadOnlyList<RelicUseView> Relics = new RelicUseView[0];
+        public IReadOnlyList<RunBuffView> NodeBuffs = new RunBuffView[0];
+        public IReadOnlyList<RunBuffView> FloorDebuffs = new RunBuffView[0];
         public StatusView[] PlayerStatuses = new StatusView[0];
         public string[] DrawPile = new string[0];
         public string[] DiscardPile = new string[0];
@@ -473,7 +488,16 @@ namespace DarkLegion.Core
                 snap.Enemies[i] = ViewSlot(TeamType.Enemy, (SlotPosition)i);
             var boss = Context.Field.Boss;
             snap.BossBattle = boss != null || Context.BattleNodeKind == NodeKind.Boss;
-            if (boss != null && !boss.IsDead) snap.Boss = ViewUnit(boss, new SlotView { Occupied = true });
+            if (boss != null && !boss.IsDead)
+            {
+                snap.Boss = ViewUnit(boss, new SlotView { Occupied = true });
+                if (Context.OfficialCombat != null) snap.Boss.BossInfo = Context.OfficialCombat.BossInfoOf(Context, boss);
+            }
+            if (!snap.BossBattle) snap.QueuedEnemyCount = Context.EnemyReserveQueueCount;
+            snap.IncomingDamage = Context.PreviewIncomingDamage();
+            snap.Relics = RunSummaryView.RelicsOf(_run, Context);
+            snap.NodeBuffs = RunSummaryView.NodeBuffsOf(_run);
+            snap.FloorDebuffs = RunSummaryView.FloorDebuffsOf(_run);
             FillChoice(snap);
             return snap;
         }
@@ -897,6 +921,10 @@ namespace DarkLegion.Core
                 view.Command = monster.Command;
                 view.CommandLabel = BattleScreenRules.CommandLabel(monster.Command);
                 view.AttackTargetId = monster.AttackTarget == null ? null : monster.AttackTarget.UnitId;
+                view.AttacksLeft = monster.RemainingAttacks;
+                view.Readiness = !monster.Statuses.CanDirectAttack ? AttackReadiness.Blocked
+                    : !monster.CanBasicAttack(Context.Turn) ? AttackReadiness.Waiting
+                    : monster.RemainingAttacks > 0 ? AttackReadiness.Ready : AttackReadiness.Done;
             }
             else if (unit is RuntimeEnemy enemy)
             {
@@ -904,6 +932,7 @@ namespace DarkLegion.Core
                 view.ExecuteAuraTurns = enemy.ExecuteAuraTurns;
                 view.Intent = Context.IntentOf(enemy);
                 view.IntentLabel = BattleScreenRules.IntentLabel(view.Intent);
+                view.IntentInfo = IntentView.Of(Context, enemy);
             }
             return view;
         }

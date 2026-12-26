@@ -783,6 +783,42 @@ namespace DarkLegion.Core
             return new IntentPreview(valid, blocked, hits, area, summons);
         }
 
+        /// <summary>
+        /// 남은 예고가 모두 실행되면 플레이어가 받을 피해의 합 (DC-UI-BTL-01, `01` D-107). 상태·난수·사건을 바꾸지 않는다.
+        /// 예고마다 <see cref="PreviewIntent"/>와 같은 현재 상태 기준이지만, 전투당 1회 피해 감소는 실제 행동 순서에서 처음 맞는 피해에만 넣는다.
+        /// 막힐 행동과 대상이 바뀔 예고의 피해는 더하지 않는다. 대상이 바뀌어도 누군가는 맞으므로 그 공격이 1회를 쓴 것으로 본다.
+        /// </summary>
+        public int PreviewIncomingDamage()
+        {
+            int total = 0;
+            bool spent = false;
+            foreach (var entry in _intentEntries)
+            {
+                if (entry.Status != IntentExecutionStatus.Pending || entry.Intent.State != IntentState.Pending || entry.Enemy.IsDead) continue;
+                var preview = PreviewIntent(entry.Intent.IntentId);
+                if (preview.WillBeBlocked) continue;
+                foreach (var hit in preview.ExpectedHits)
+                {
+                    if (hit.TargetId.Equals(Player?.EntityId)) total += spent ? hit.DamageOnceSpent : hit.Damage;
+                    spent |= hit.SpendsLimitedReduction;
+                }
+                if (!spent && entry.Intent.TargetId.HasValue && !preview.TargetStillValid) spent = RetargetSpendsReduction(entry);
+            }
+            return total;
+        }
+
+        /// <summary>다시 고를 수 있는 대상이 누구든 1회 감소를 쓰는지. 대상에 따라 다르면 정해지지 않은 것이라 거짓이다.</summary>
+        private bool RetargetSpendsReduction(IntentEntry entry)
+        {
+            var candidates = EnemyAi.Candidates(this, entry.Enemy, entry.Def);
+            return candidates.Count > 0 && candidates.All(unit =>
+            {
+                var hits = new System.Collections.Generic.List<IntentExpectedHit>();
+                EnemyAi.Preview(this, entry.Enemy, entry.Def, unit.EntityId, entry.Intent.Scope, hits, new System.Collections.Generic.List<BattleEntityId>(), out _);
+                return hits.Any(h => h.SpendsLimitedReduction);
+            });
+        }
+
         private void AddIntent(RuntimeEnemy enemy, EnemyActionDef source, IntentState state, int repeatIndex = 1)
         {
             bool disabled = state == IntentState.Disabled;
@@ -1855,7 +1891,7 @@ namespace DarkLegion.Core
             int? reinforceSeq = null;
             if (Events.HasActiveJu)
             {
-                // RD04-R01: 충원의 원인은 그 칸을 비운 칸 해제 사건(D). RD04-Q05: 대기열 남은 수(Q)는 사건에 담지 않는다.
+                // RD04-R01: 충원의 원인은 그 칸을 비운 칸 해제 사건(D). RD04-Q05: 배치 뒤 남은 수만 담고 대기 적의 종류와 순서는 담지 않는다.
                 int? cause = (releaseCause.HasValue && Events.ContainsEventInActiveJu(releaseCause.Value))
                     ? releaseCause
                     : Events.CurrentCauseSequence;
@@ -1866,7 +1902,8 @@ namespace DarkLegion.Core
                     causeSequence: cause,
                     targetEntityId: enemy.EntityId,
                     afterValue: Turn,
-                    detailCode: $"Reinforce:{slot}:{enemy.DataId}");
+                    detailCode: $"Reinforce:{slot}:{enemy.DataId}",
+                    remainingReserve: _enemyReserveQueue.Count);
                 reinforceSeq = ev.Sequence;
                 Events.PushCause(ev.Sequence);
             }

@@ -200,6 +200,10 @@ namespace DarkLegion.Core
             return reduction + 1;
         }
 
+        /// <summary>이 피해가 들어가면 전투당 1회 감소(B01)를 쓰는지. 조회 전용이다.</summary>
+        internal static bool SpendsLimitedReduction(BattleContext ctx, DamageAction action) =>
+            AdjustIncomingFlatReduction(ctx, action, 0, applying: false) > 0;
+
         internal static int AdjustIncomingFlatReduction(BattleContext ctx, DamageGroupHit hit, int reduction)
         {
             var state = Active(ctx);

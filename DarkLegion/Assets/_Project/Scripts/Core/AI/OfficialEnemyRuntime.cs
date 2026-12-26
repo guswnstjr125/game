@@ -179,7 +179,7 @@ namespace DarkLegion.Core
             switch (action.ActionType)
             {
                 case "Summon":
-                    Summon(battle, enemy, actor, action.SpawnId);
+                    SummonMinions(battle, enemy, action.SpawnId, actor.SpawnCount, actor.SpawnLimit);
                     return;
                 case "AddCurseCard":
                     var curse = actor.Curse;
@@ -199,22 +199,68 @@ namespace DarkLegion.Core
             }
         }
 
-        private void Summon(BattleContext battle, RuntimeEnemy enemy, Actor actor, string id)
+        /// <summary>소환 행동 한 번 (`RD-04` §10 M01~M07). 빈 칸이 모자라 버린 소환은 대기열로 보내지 않고 다시 나오지 않는다.</summary>
+        internal void SummonMinions(BattleContext battle, RuntimeEnemy enemy, string id, int count, int limit)
         {
-            if (actor.SummonAttempts >= actor.SpawnLimit) return;
+            var actor = State(enemy);
+            if (actor.SummonAttempts >= limit) return;
             actor.SummonAttempts++;
             var def = _catalog.Enemy(id);
             _allocated.TryGetValue(id, out int allocated);
-            for (int i = 0; i < actor.SpawnCount && battle.CalculateEnemySummonAllowance(1) > 0; i++)
+            int placed = 0;
+            string reason = null;
+            while (placed < count)
             {
-                if (def.CombatSpawnLimit.HasValue && allocated >= def.CombatSpawnLimit.Value) break;
-                if (!CanEnterField(battle, id)) break;
+                if (battle.CalculateEnemySummonAllowance(1) <= 0)
+                {
+                    reason = battle.Field.FreeUnreservedEnemySlotCount <= 0 ? "NoEmptySlot" : "SpawnLimit";
+                    break;
+                }
+                if (def.CombatSpawnLimit.HasValue && allocated >= def.CombatSpawnLimit.Value || !CanEnterField(battle, id))
+                {
+                    reason = "SpawnLimit";
+                    break;
+                }
                 var minion = CreateEnemy(id);
                 minion.SummonedBy = enemy;
-                if (!battle.TrySummonEnemy(enemy, minion)) break;
+                if (!battle.TrySummonEnemy(enemy, minion)) return;
                 _allocated[id] = ++allocated;
                 actor.SummonSuccesses++;
+                placed++;
             }
+            if (!battle.Events.HasActiveJu) return;
+            int? cause = battle.Events.CurrentCauseSequence;
+            battle.Events.RecordEvent(cause.HasValue ? BattleEventStage.Derived : BattleEventStage.Primary, BattleEventKind.EnemySummonResolved,
+                BattleEventSource.Summon, cause, actorEntityId: enemy.EntityId, deltaValue: count, afterValue: placed,
+                detailCode: id + ":" + (count - placed), resolutionReason: reason);
+        }
+
+        /// <summary>보스 본체의 행동 단계·페이즈·한도 (`RD-16` §3·§9). 조회 전용이다.</summary>
+        internal BossInfoView BossInfoOf(BattleContext battle, RuntimeEnemy boss)
+        {
+            var pattern = _catalog.BossPatternOf(boss.DataId);
+            _actors.TryGetValue(boss, out var actor);
+            int step = actor?.Step ?? 0, phase = actor?.Phase ?? 1;
+            bool two = pattern.PhaseMode == OfficialBossPhaseMode.TwoPhase;
+            // 예고만 하고 아직 실행하지 않은 광역은 쓴 것이 아니다.
+            bool pending = battle.IntentEntries.Any(e => e.Enemy == boss && e.Status == IntentExecutionStatus.Pending && e.Def?.ActionType == "AoE");
+            int areaStep = 0;
+            for (int i = 0; i < pattern.Steps.Count; i++)
+                if (pattern.Steps[i].Kind == OfficialBossStepKind.PhaseAoE) areaStep = i + 1;
+            bool areaUsed = phase == 1 ? step >= areaStep : actor.UsedPhaseTwoArea;
+            int summonLimit = pattern.Steps.Where(s => s.Kind == OfficialBossStepKind.Summon).Sum(s => s.SpawnCombatLimit);
+            return new BossInfoView
+            {
+                Step = step,
+                Phase = phase,
+                PhaseCount = two ? 2 : 1,
+                PhaseHp = two ? pattern.PhaseTransitionHpThreshold : 0,
+                AreaLimit = areaStep > 0 ? 1 : 0,
+                AreasLeft = areaStep > 0 && (!areaUsed || pending) ? 1 : 0,
+                SummonLimit = summonLimit,
+                SummonsLeft = System.Math.Max(0, summonLimit - (actor?.SummonAttempts ?? 0)),
+                DirectAttackBlocked = !boss.Statuses.Has(StatusType.Taunt) && battle.HasTauntingEnemy
+            };
         }
 
         private void ApplyAttackEffect(BattleContext battle, RuntimeEnemy actor, RuntimeUnit target,

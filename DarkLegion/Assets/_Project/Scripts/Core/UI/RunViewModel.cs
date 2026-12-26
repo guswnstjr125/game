@@ -143,14 +143,23 @@ namespace DarkLegion.Core
                 }).ToList().AsReadOnly(),
                 Deck = run.Deck.Select(c => new RunCardView { InstanceId = c.InstanceId, CardId = c.CardId }).ToList().AsReadOnly(),
                 Relics = run.Relics.ToList().AsReadOnly(),
-                RelicUses = run.Relics.Select(id => RelicUseView.Of(run, battle, id)).ToList().AsReadOnly(),
-                NodeBuffs = run.NodeBuffs.Select(b => new RunBuffView { DefinitionId = b.DefinitionId, Value = b.Value, RemainingNodes = b.RemainingNodes, AppliesNextBattle = AppliesNextBattle(run, b) }).ToList().AsReadOnly(),
-                FloorDebuffs = run.FloorDebuffs.Select(d => new RunBuffView
-                {
-                    DefinitionId = d.DefinitionId, Value = d.Value, InstanceSequence = d.InstanceSequence, Purifiable = d.Purifiable
-                }).ToList().AsReadOnly()
+                RelicUses = RelicsOf(run, battle),
+                NodeBuffs = NodeBuffsOf(run),
+                FloorDebuffs = FloorDebuffsOf(run)
             };
         }
+
+        internal static IReadOnlyList<RelicUseView> RelicsOf(RunState run, BattleContext battle) =>
+            run.Relics.Select(id => RelicUseView.Of(run, battle, id)).ToList().AsReadOnly();
+
+        internal static IReadOnlyList<RunBuffView> NodeBuffsOf(RunState run) =>
+            run.NodeBuffs.Select(b => new RunBuffView { DefinitionId = b.DefinitionId, Value = b.Value, RemainingNodes = b.RemainingNodes, AppliesNextBattle = AppliesNextBattle(run, b) }).ToList().AsReadOnly();
+
+        internal static IReadOnlyList<RunBuffView> FloorDebuffsOf(RunState run) =>
+            run.FloorDebuffs.Select(d => new RunBuffView
+            {
+                DefinitionId = d.DefinitionId, Value = d.Value, InstanceSequence = d.InstanceSequence, Purifiable = d.Purifiable
+            }).ToList().AsReadOnly();
     }
 
     /// <summary>
