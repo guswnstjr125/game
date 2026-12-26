@@ -194,7 +194,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(CardInputStep.Revive, flow.Step);
             var option = flow.Options().Single(o => o.Key == source.InstanceId.ToString());
             Assert.IsTrue(option.Valid);
-            var preview = option.Revival;
+            var preview = option.Form;
             Assert.IsTrue(flow.Pick(option.Key));
             var slot = flow.LandingSlot;
             Assert.AreEqual(SlotPosition.Middle, slot);

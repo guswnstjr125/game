@@ -6,7 +6,7 @@ namespace DarkLegion.Core
 {
     /// <summary>
     /// 게임 안내의 조건 (DC-CLS-06, OVL-04). 화면에 이미 보이는 상태를 읽기만 하고 런·전투·난수를 바꾸지 않는다.
-    /// ELE·BEA 안내는 IMP-054B, 함정(T14)은 IMP-093이 해당 화면과 함께 조건을 더한다.
+    /// 함정(T14)은 IMP-093이 해당 화면과 함께 조건을 더한다.
     /// </summary>
     public static class GuideFlow
     {
@@ -46,6 +46,8 @@ namespace DarkLegion.Core
             switch (id)
             {
                 case "C-NEC-1": return snap.Hand.FirstOrDefault(IsSacrifice);
+                case "C-ELE-1": return snap.Hand.FirstOrDefault(c => c.Input == CardInputType.AllyElement);
+                case "C-ELE-2": return snap.Hand.FirstOrDefault(c => c.Input == CardInputType.Fusion);
                 case "C-HOL-1": return snap.Hand.FirstOrDefault(IsRevive);
                 case "C-HOL-2": return snap.Hand.FirstOrDefault(c => c.Heals);
                 default: return null;
@@ -74,6 +76,9 @@ namespace DarkLegion.Core
             if (canAttack && (battle.Turn >= 2 || battle.Allies.Count(battle.CanStillAttack) >= 2)) yield return "T06";
             if (!playable && !canAttack) yield return "T07";
             if (snap.Hand.Any(IsSacrifice)) yield return "C-NEC-1";
+            if (CardOf("C-ELE-1", snap) != null) yield return "C-ELE-1";
+            if (CardOf("C-ELE-2", snap) != null) yield return "C-ELE-2";
+            if (snap.Allies.Any(a => a.Evolution != null)) yield return "C-BEA-1";
             if (snap.Hand.Any(IsRevive)) yield return "C-HOL-1";
             if (snap.Hand.Any(c => c.Heals)) yield return "C-HOL-2";
         }

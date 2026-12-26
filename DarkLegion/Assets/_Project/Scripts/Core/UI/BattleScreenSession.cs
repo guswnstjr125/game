@@ -132,6 +132,12 @@ namespace DarkLegion.Core
         public string CommandLabel;
         public IntentKind Intent;
         public string IntentLabel;
+        /// <summary>진화할 수 있는 아군의 진행도. 진화하지 않으면 null.</summary>
+        public EvolutionView Evolution;
+        /// <summary>융합으로 나온 몬스터인지.</summary>
+        public bool FusionResult;
+        /// <summary>이미 받은 원소 강화. 없으면 null.</summary>
+        public ElementKind? Element;
         /// <summary>적의 이번 라운드 예고. 아군은 null.</summary>
         public IntentView IntentInfo;
         /// <summary>보스 본체 전용 값. 보스가 아니면 null.</summary>
@@ -144,6 +150,17 @@ namespace DarkLegion.Core
         /// <summary>토큰 교체 대기에서 고를 수 있는 아군 (Front, GUI-08).</summary>
         public bool Selectable;
         public StatusView[] Statuses = new StatusView[0];
+    }
+
+    /// <summary>아군 하나의 진화 진행도 (DC-UI-BTL-07). 진화는 라운드 끝에 저절로 일어나므로 입력은 없다.</summary>
+    public sealed class EvolutionView
+    {
+        public int Progress { get; internal set; }
+        public int Required { get; internal set; }
+        /// <summary>다음 단계가 될 수 있는 몬스터 정의 ID. 갈래가 있으면 여럿이다.</summary>
+        public IReadOnlyList<string> Next { get; internal set; }
+        /// <summary>먼저 씨앗 카드로 활성화해야 진행도가 쌓이는지.</summary>
+        public bool NeedsSeed { get; internal set; }
     }
 
     public sealed class StatusView
@@ -479,7 +496,7 @@ namespace DarkLegion.Core
                 ExhaustCount = deck.ExhaustPile.Count,
                 EndTurnEnabled = Allows(BattleScreenInput.EndTurn),
                 FreeFusion = player.FreeFusionAvailable,
-                FusionEnabled = Allows(BattleScreenInput.Fusion) && (player.FusionCharge > 0 || player.FreeFusionAvailable),
+                FusionEnabled = !Context.UsesOfficialCombat && Allows(BattleScreenInput.Fusion) && (player.FusionCharge > 0 || player.FreeFusionAvailable),
                 SacrificeEnabled = Allows(BattleScreenInput.Sacrifice) && LivingAlly(null) != null,
                 Outcome = Context.Outcome,
                 State = Context.State,
@@ -693,7 +710,8 @@ namespace DarkLegion.Core
                     preview.Random = true;
             }
             var error = FusionSystem.Validate(Context, a, b);
-            if (error == FusionError.None && !Allows(BattleScreenInput.Fusion)) error = FusionError.InvalidPhase;
+            // 공식 융합은 융합 카드로만 한다. 레거시 영구 융합은 공식 전투에서 부르지 않는다.
+            if (error == FusionError.None && (Context.UsesOfficialCombat || !Allows(BattleScreenInput.Fusion))) error = FusionError.InvalidPhase;
             preview.Error = error;
             preview.CanConfirm = error == FusionError.None;
             return preview;
@@ -1004,6 +1022,15 @@ namespace DarkLegion.Core
                 view.CommandLabel = BattleScreenRules.CommandLabel(monster.Command);
                 view.AttackTargetId = monster.AttackTarget == null ? null : monster.AttackTarget.UnitId;
                 view.AttacksLeft = monster.RemainingAttacks;
+                view.FusionResult = monster.IsFusionResult;
+                view.Element = monster.ElementEnhancement;
+                var evolution = Context.Evolution;
+                if (evolution != null && !monster.IsToken && evolution.CanEvolve(monster.DataId) && EvolutionRules.HasAuthority(Context, monster.DataId))
+                    view.Evolution = new EvolutionView
+                    {
+                        Progress = monster.EvolutionProgress, Required = evolution.RequiredRounds(monster.DataId), Next = evolution.NextForms(monster.DataId),
+                        NeedsSeed = evolution.RequiresActivation(monster.DataId) && !monster.EvolutionActivated
+                    };
                 view.Readiness = !monster.Statuses.CanDirectAttack ? AttackReadiness.Blocked
                     : !monster.CanBasicAttack(Context.Turn) ? AttackReadiness.Waiting
                     : monster.RemainingAttacks > 0 ? AttackReadiness.Ready : AttackReadiness.Done;

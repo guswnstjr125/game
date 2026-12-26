@@ -123,7 +123,11 @@ namespace DarkLegion.UI
                 if (!slot.Occupied) continue;
                 Corner(box, ReadyText(slot), slot.Readiness == AttackReadiness.Ready ? Color.white : slot.Readiness == AttackReadiness.Blocked ? Warn : Quiet);
                 // 공식 전투의 아군은 공격·방어 명령을 미리 정하지 않는다. 고른 적을 바로 공격한다 (DC-BTL-01).
-                if (Official) continue;
+                if (Official)
+                {
+                    DrawGrowth(box, slot);
+                    continue;
+                }
                 var command = UiKit.Box(box, "Command", UiKit.Control, 0f, -125f, 152f, 48f);
                 UiProductText.Label(command, slot.CommandLabel, 24, 4f, 2f);
                 string unitId = slot.UnitId;
@@ -133,6 +137,30 @@ namespace DarkLegion.UI
                     Refresh();
                 });
             }
+        }
+
+        /// <summary>진화 진행도와 다음 단계, 융합 결과 표식 (DC-UI-BTL-07). 진화는 저절로 일어나므로 누를 것이 없다.</summary>
+        void DrawGrowth(RectTransform box, SlotView slot)
+        {
+            var evolution = slot.Evolution;
+            if (evolution == null)
+            {
+                if (slot.FusionResult) Line(box, "Growth", "융합 결과", 21, -121f, 32f).color = UiKit.Focused;
+                return;
+            }
+            Line(box, "Growth", evolution.NeedsSeed ? "씨앗 필요" : "진화 " + evolution.Progress + "/" + evolution.Required, 21, -107f, 32f).color = evolution.NeedsSeed ? Warn : UiKit.Focused;
+            Cut(Line(box, "NextForm", "→ " + NameOf(evolution.Next[0]) + (evolution.Next.Count > 1 ? " 외" : ""), 21, -134f, 32f));
+        }
+
+        string GrowthDetail(SlotView slot)
+        {
+            var evolution = slot.Evolution;
+            string text = slot.FusionResult ? "\n\n융합으로 나온 몬스터입니다. 다시 융합 재료로 쓸 수 없습니다." : "";
+            if (slot.Element.HasValue) text += "\n\n원소 강화: " + ElementName(slot.Element.Value) + ". 강화는 한 번만 받을 수 있습니다.";
+            if (evolution == null) return text;
+            string next = string.Join(" 또는 ", evolution.Next.Select(NameOf));
+            return text + "\n\n" + (evolution.NeedsSeed ? "씨앗 카드로 활성화하면 진화 진행도가 쌓입니다. 다음 단계: " + next + "."
+                : "진화 " + evolution.Progress + "/" + evolution.Required + ". 라운드를 " + (evolution.Required - evolution.Progress) + "번 더 생존하면 " + next + "(으)로 진화합니다.");
         }
 
         void DrawEnemies(BattleScreenSnapshot snap)
@@ -410,7 +438,7 @@ namespace DarkLegion.UI
         string UnitDetail(SlotView slot) => NameOf(slot.DataId) + "\nHP " + slot.Hp + "/" + slot.MaxHp
             + "   ATK " + slot.Atk + "   DEF " + slot.Def + "   보호막 " + slot.Shield
             + (slot.Statuses.Length == 0 ? "" : "\n" + StatusText(slot.Statuses))
-            + (slot.IntentInfo == null ? ReadyDetail(slot) : IntentDetail(slot) + BossDetail(slot.BossInfo));
+            + (slot.IntentInfo == null ? ReadyDetail(slot) + GrowthDetail(slot) : IntentDetail(slot) + BossDetail(slot.BossInfo));
 
         // ===== 조립 =====
 
