@@ -1015,7 +1015,7 @@ namespace DarkLegion.Core
             var cards = run.Deck.OrderBy(c => c.InstanceId).Select(c =>
             {
                 var def = cardCatalog.Get(c.CardId) ?? throw new System.InvalidOperationException($"card definition not found: {c.CardId}");
-                var rc = def.CreateCard(c.InstanceId, c.Upgraded);
+                var rc = def.CreateCard(c.InstanceId);
                 rc.IsFromRunDeck = true;
                 rc.FromFusion = c.FromFusion;
                 return rc;

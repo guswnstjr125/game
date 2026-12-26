@@ -25,10 +25,10 @@ namespace DarkLegion.Tests.EditMode
             _ctx.Player.ResetCrystalForTurn();
         }
 
-        private RuntimeCard InHand(string cardId, bool upgraded = false)
+        private RuntimeCard InHand(string cardId)
         {
             // 카드 인스턴스는 정의에서 만든다 (Exhaust·Ethereal·비용은 데이터가 정본)
-            var card = _ctx.Cards.Get(cardId).CreateCard(++_nextId, upgraded);
+            var card = _ctx.Cards.Get(cardId).CreateCard(++_nextId);
             _ctx.Player.Deck.AddToHand(card);
             return card;
         }
@@ -161,7 +161,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(used, null));
             _ctx.Queue.Process();
             Assert.AreEqual(CardZone.DiscardPile, used.Zone);
-            var late = definition.CreateCard(++_nextId, false);
+            var late = definition.CreateCard(++_nextId);
             _ctx.ExecuteJudgment(new JudgmentInputRecord("PlayerTurnEnd"), c =>
             {
                 c.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "AddEthereal", next => next.Player.Deck.AddToHand(late)));
@@ -263,9 +263,9 @@ namespace DarkLegion.Tests.EditMode
             CollectionAssert.AreEqual(new[] { card }, _ctx.Player.Deck.ExhaustPile);
         }
 
-        private RuntimeMonster Ally(string cardId, SlotPosition pos, int hp = 10, bool upgraded = false)
+        private RuntimeMonster Ally(string cardId, SlotPosition pos, int hp = 10)
         {
-            var card = InHand(cardId, upgraded);
+            var card = InHand(cardId);
             _ctx.Player.CurrentCrystal += card.Cost;
             Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, null, pos), cardId);
             _ctx.Queue.Process();
@@ -752,15 +752,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(CardZone.ExhaustPile, card.Zone, "D-24");
         }
 
-        [Test]
-        public void NEC_ACT_001_Upgraded_Bonus2()
-        {
-            var m = Ally("NEC_MON_001", SlotPosition.Front);
-            _ctx.PlayCard(InHand("NEC_ACT_001", upgraded: true), m);
-            _ctx.Queue.Process();
-            Assert.AreEqual(4, _ctx.Player.CurrentCrystal, "3 − 1 + 보너스 2 (희생 +1은 RD08-D06으로 제거, 기존 5)");
-        }
-
         [TestCase(1, 3)]
         [TestCase(3, 1)]
         [TestCase(4, 0)]
@@ -978,14 +969,13 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(finalZone, card.Zone);
         }
 
-        [TestCase(false)]
-        [TestCase(true)]
-        public void NEU_ACT_001_Opportunity_CannotDrawItsOwnInstance(bool upgraded)
+        [Test]
+        public void NEU_ACT_001_Opportunity_CannotDrawItsOwnInstance()
         {
             var deck = _ctx.Player.Deck;
             var filler = InHand("NEU_MON_003");
             deck.DiscardFromHand(filler);
-            var opportunity = InHand("NEU_ACT_001", upgraded);
+            var opportunity = InHand("NEU_ACT_001");
 
             Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(opportunity, null));
             _ctx.Queue.Process();
@@ -1004,7 +994,7 @@ namespace DarkLegion.Tests.EditMode
             var deck = _ctx.Player.Deck;
             var filler = InHand("NEU_MON_003");
             var shard = InHand("NEU_MON_001");
-            for (int i = 0; i < copies; i++) InHand("NEU_ACT_001", upgraded: true);
+            for (int i = 0; i < copies; i++) InHand("NEU_ACT_001");
             deck.DiscardFromHand(filler);
 
             SacrificeShard();
@@ -1149,9 +1139,9 @@ namespace DarkLegion.Tests.EditMode
         {
             foreach (var id in new[] { "NEC_ACT_001", "NEC_ACT_002", "NEC_ACT_003", "NEC_ACT_004" })
             {
-                Assert.IsTrue(_ctx.Cards.Get(id).CreateCard(1, false).ExhaustOnUse, id + " D-24");
+                Assert.IsTrue(_ctx.Cards.Get(id).CreateCard(1).ExhaustOnUse, id + " D-24");
             }
-            Assert.IsTrue(_ctx.Cards.Get("NEU_ACT_001").CreateCard(1, false).IsEthereal);
+            Assert.IsTrue(_ctx.Cards.Get("NEU_ACT_001").CreateCard(1).IsEthereal);
             // 카드 인스턴스의 플래그가 빠져 있어도 사용 시에는 정의를 따른다
             var bare = new RuntimeCard(77, "NEC_ACT_004", 3);
             _ctx.Player.Deck.AddToHand(bare);
@@ -1159,44 +1149,6 @@ namespace DarkLegion.Tests.EditMode
             _ctx.PlayCard(bare, e);
             _ctx.Queue.Process();
             Assert.AreEqual(CardZone.ExhaustPile, bare.Zone);
-        }
-
-        [Test]
-        public void Upgrade_MonsterStatsFromCardsUpgrade()
-        {
-            var m = Ally("NEC_MON_002", SlotPosition.Front, hp: 16, upgraded: true);
-            Assert.AreEqual(16, m.MaxHP.FinalValue, "Up_Params HP=16");
-        }
-
-        [Test]
-        public void Upgrade_CostMinus_SkillCostsZero()
-        {
-            var card = InHand("NEC_SKL_003", upgraded: true);
-            Assert.AreEqual(0, card.Cost);
-            _ctx.Player.CurrentCrystal = 0;
-            Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, Enemy(SlotPosition.Front)));
-        }
-
-        [Test]
-        public void Upgrade_SoulExtractDraws3_LifeDrain19_DeathWhirlTimes12()
-        {
-            for (int i = 0; i < 5; i++) _ctx.Player.Deck.AddToHand(new RuntimeCard(1100 + i, "FILLER", 0));
-            _ctx.Player.Deck.EndTurn();
-            var a = Ally("NEC_MON_001", SlotPosition.Front, hp: 10);
-            _ctx.PlayCard(InHand("NEC_SKL_001", upgraded: true), a);
-            _ctx.Queue.Process();
-            int hand = _ctx.Player.Deck.Hand.Count;
-            _ctx.Player.CurrentCrystal = 6;
-            var e = Enemy(SlotPosition.Front, hp: 60, def: 0);
-            _ctx.PlayCard(InHand("NEC_ACT_003", upgraded: true), null);
-            _ctx.Queue.Process();
-            // floor(10 × 1.2) = 12, Front 적 DEF 0 → 12 (T5-21)
-            Assert.AreEqual(48, e.CurrentHP);
-            _ctx.PlayCard(InHand("NEC_ACT_004", upgraded: true), e);
-            _ctx.Queue.Process();
-            Assert.AreEqual(48 - 19, e.CurrentHP, "19 − DEF 0");
-            Assert.AreEqual(PlayResult.Ok, SacrificeTestSupport.SacrificeByBloodRite(_ctx, a)); // 카드 JU 희생 (RD08-S01)
-            Assert.AreEqual(hand + 3, _ctx.Player.Deck.Hand.Count, "DeathThisTurnDraw=3");
         }
 
         [Test]
@@ -1211,7 +1163,7 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void NEC_SKL_004_GraveRob_OnlyFromDiscardPile()
         {
-            var exhausted = _ctx.Cards.Get("NEC_MON_001").CreateCard(1300, false);
+            var exhausted = _ctx.Cards.Get("NEC_MON_001").CreateCard(1300);
             _ctx.Player.Deck.AddToHand(exhausted);
             _ctx.Player.Deck.ExhaustFromHand(exhausted);
             Assert.AreEqual(PlayResult.InvalidTarget, _ctx.PlayCard(InHand("NEC_SKL_004"), null, chosenCard: exhausted));

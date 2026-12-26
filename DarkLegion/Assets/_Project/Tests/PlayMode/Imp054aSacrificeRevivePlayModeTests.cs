@@ -131,7 +131,7 @@ namespace DarkLegion.Tests.PlayMode
             yield return null;
             yield return Pick("RD15_C_HOL_RK01");
             string row = "CardChoice_" + dead.SourceCard.InstanceId;
-            var stats = MonsterFactory.StatsOf(Ctx.Cards.Get(dead.SourceCard.CardId), dead.SourceCard.Upgraded);
+            var stats = MonsterFactory.StatsOf(Ctx.Cards.Get(dead.SourceCard.CardId));
             StringAssert.Contains("HP " + stats.hp + " · ATK " + stats.attack + " · DEF " + stats.defense, TextOf(row));
             string all = TextOf("Modal");
             StringAssert.Contains("빈 칸 3", all);

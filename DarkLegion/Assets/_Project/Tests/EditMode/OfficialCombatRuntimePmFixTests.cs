@@ -522,7 +522,7 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void Fix04_BattleEndRemovesGeneratedCursesAndKeepsThePermanentDeck()
         {
-            var card = Combat.Enemy("RD16-L3").Curse.Card.CreateCard(900, upgraded: false);
+            var card = Combat.Enemy("RD16-L3").Curse.Card.CreateCard(900);
             card.IsFromRunDeck = true;
             var battle = Session(Combat, Combat.Encounter("ENC.F3.E1"), cards: new[] { card });
             Round(battle);

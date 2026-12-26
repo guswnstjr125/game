@@ -106,7 +106,7 @@ namespace DarkLegion.Tests.EditMode
             battle.Player = new RuntimePlayer("P", 80, deck);
             deck.Draw(1);
             deck.DiscardHand();
-            deck.PlaceOnTop(new[] { curse.CreateCard(2, false) });
+            deck.PlaceOnTop(new[] { curse.CreateCard(2) });
 
             var batch = battle.ExecuteJudgment(new JudgmentInputRecord("Draw"), context =>
                 context.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "DrawTwo", c => c.Player.Deck.Draw(2))));

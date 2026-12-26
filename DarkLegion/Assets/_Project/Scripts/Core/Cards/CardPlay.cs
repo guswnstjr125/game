@@ -111,8 +111,7 @@ namespace DarkLegion.Core
         internal FusionSelection FusionSelection;
         /// <summary>이 카드 사용 검증 시 NEC 망자의 왕관(RD17-S01) 할인 예약이 적용되었는지. 실제 소환 성공 시에만 소비한다 (D-117).</summary>
         internal bool UsesStarterCrownDiscount;
-        public bool Upgraded => Card.Upgraded;
-        public double P(string key, double fallback = 0) => Def.Param(key, Card.Upgraded, fallback);
+        public double P(string key, double fallback = 0) => Def.Param(key, fallback);
     }
 
     /// <summary>카드 하나의 동작: 대상 검사와, 큐에 넣을 효과.</summary>
@@ -210,7 +209,7 @@ namespace DarkLegion.Core
             if (ctx.IsTopCard(play.Card) && play.Card.TopDirectUsedInBattle) return PlayResult.TopAlreadyUsed;
             play.UsesStarterCrownDiscount = OfficialRelicEffects.AppliesCrownDiscount(ctx, play.Card);
             cost = ResolveCost(ctx, play.Card);
-            if (play.Def.CostFor(play.Card.Upgraded) < 0 || !ctx.Player.CanPayCrystal(cost)) return PlayResult.NotEnoughCrystal;
+            if (play.Def.Cost < 0 || !ctx.Player.CanPayCrystal(cost)) return PlayResult.NotEnoughCrystal;
 
             handler = CardEffects.For(play.Def);
             if (handler?.RequiredClassAbility is ClassAbility ability && !ClassAbilityRules.Allows(play.Def.Class, ability))
@@ -532,13 +531,11 @@ namespace DarkLegion.Core
         private static int _seq;
 
         /// <summary>이 카드로 새로 나오는 개체의 처음 능력치.</summary>
-        public static (int hp, int attack, int defense) StatsOf(CardDefinition def, bool upgraded) => upgraded
-            ? (def.UpHp ?? def.Hp, def.UpAtk ?? def.Atk, def.UpDef ?? def.Def)
-            : (def.Hp, def.Atk, def.Def);
+        public static (int hp, int attack, int defense) StatsOf(CardDefinition def) => (def.Hp, def.Atk, def.Def);
 
         public static RuntimeMonster FromCard(BattleContext ctx, CardDefinition def, RuntimeCard card)
         {
-            var (hp, atk, dfn) = StatsOf(def, card != null && card.Upgraded);
+            var (hp, atk, dfn) = StatsOf(def);
             // 개체 이름은 사건 DetailCode에 실리므로 세션 안에서만 증가한다: 같은 시드·입력 → 같은 사건 (RD-03 §4, IMP-027).
             var m = new RuntimeMonster($"M{(ctx != null ? ctx.NextUnitNameSequence() : ++_seq)}", def.Id, hp, atk, dfn, card)
             {

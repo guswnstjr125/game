@@ -279,7 +279,7 @@ namespace DarkLegion.Tests.EditMode
             definition.Params["Discard"] = 2;
             battle.Cards = new CardCatalog();
             battle.Cards.Add(definition);
-            var action = definition.CreateCard(3, upgraded: false);
+            var action = definition.CreateCard(3);
             battle.Player.Deck.AddToHand(action);
             var batch = battle.ExecuteJudgment(new JudgmentInputRecord("DrawThenDiscard"), context =>
                 Assert.AreEqual(PlayResult.Ok, context.PlayCard(action, null)), JudgmentInputKind.Player);
@@ -415,7 +415,7 @@ namespace DarkLegion.Tests.EditMode
             ctx.Player.CurrentCrystal = 5;
 
             var oppDef = ctx.Cards.Get("NEU_ACT_001");
-            var opp = oppDef.CreateCard(900, upgraded: false);
+            var opp = oppDef.CreateCard(900);
             ctx.Player.Deck.AddToHand(opp);
             Assert.IsTrue(session.TryPlay(opp.InstanceId, null));
 

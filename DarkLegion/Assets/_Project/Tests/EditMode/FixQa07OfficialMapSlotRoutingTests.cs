@@ -277,7 +277,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(snap.CanHeal, "공식 중간 휴식 노드(F1-N4)에서 HP < MaxHp이면 회복 선택이 가능해야 한다");
             Assert.AreEqual(24, snap.HealAmount);
             Assert.AreEqual(74, snap.HealPreviewHp);
-            Assert.IsFalse(snap.CanUpgrade, "공식 휴식은 카드 강화를 제공하지 않는다");
             Assert.IsFalse(snap.ContinueOnly);
 
             Assert.IsTrue(session.ChooseHeal(), "공식 중간 휴식 회복 선택 성공");
@@ -372,16 +371,14 @@ namespace DarkLegion.Tests.EditMode
             var session = new RestScreenSession(run, data);
             var snap = session.Capture();
             Assert.IsFalse(snap.CanHeal, "최대 HP에서는 회복 비활성");
-            Assert.IsFalse(snap.CanUpgrade, "공식 휴식에서는 강화 비활성");
             Assert.IsTrue(snap.ContinueOnly, "회복 불가 시 계속 버튼이 노출되어 소프트락되지 않아야 한다");
             Assert.IsFalse(session.ChooseHeal());
             Assert.IsTrue(session.Continue(), "ContinueOnly로 진행 가능");
             Assert.IsTrue(session.Result.ContinuedOnly);
 
-            // 레거시 RestFlow 직접 우회 차단 계약(Events.cs:62) 유지 확인
+            // 레거시 RestFlow 직접 우회 차단 계약(Events.cs) 유지 확인
             run.CurrentHp = 50;
             Assert.IsFalse(RestFlow.Heal(run, data), "공식 런에서 레거시 RestFlow.Heal 직접 호출은 계속 차단");
-            Assert.IsFalse(RestFlow.Upgrade(run, data, run.Deck[0].InstanceId), "공식 런에서 레거시 RestFlow.Upgrade 직접 호출은 계속 차단");
         }
 
         [Test]

@@ -22,7 +22,7 @@ namespace DarkLegion.Tests.EditMode
             var session = BattleScreenSession.Start(NewRun(false), data);
             var context = session.Context;
             var deck = context.Player.Deck;
-            var card = definition.CreateCard(deck.NextInstanceId(), false);
+            var card = definition.CreateCard(deck.NextInstanceId());
             Assert.IsTrue(deck.AddToHand(card));
             context.Player.CurrentCrystal = 0;
             int nextJu = context.Events.NextJuSequence;
@@ -383,8 +383,8 @@ namespace DarkLegion.Tests.EditMode
             session.Context.Player.CurrentCrystal = 3;
             var alchemy = Give(session, "NEU_ACT_002", 900);
             var ghoul = Give(session, "NEC_MON_002", 901);
-            int ghoulCost = session.Context.Cards.Get("NEC_MON_002").CostFor(false);
-            int alchemyCost = session.Context.Cards.Get("NEU_ACT_002").CostFor(false);
+            int ghoulCost = session.Context.Cards.Get("NEC_MON_002").Cost;
+            int alchemyCost = session.Context.Cards.Get("NEU_ACT_002").Cost;
 
             var view = session.Capture().Hand.Single(c => c.InstanceId == 900);
             Assert.AreEqual(CardPick.HandMonster, view.Pick);
@@ -401,7 +401,7 @@ namespace DarkLegion.Tests.EditMode
 
         static RuntimeCard Give(BattleScreenSession session, string cardId, int instanceId)
         {
-            var card = session.Context.Cards.Get(cardId).CreateCard(instanceId, false);
+            var card = session.Context.Cards.Get(cardId).CreateCard(instanceId);
             Assert.IsTrue(session.Context.Player.Deck.AddToHand(card));
             return card;
         }

@@ -73,8 +73,6 @@ namespace DarkLegion.Core
         public IReadOnlyList<string> Missing { get; internal set; } = Array.Empty<string>();
         /// <summary>이 후보를 고르는 단계.</summary>
         public CardInputStep Step { get; internal set; }
-        /// <summary>강화된 카드인지. 카드 후보가 아니면 false.</summary>
-        public bool Upgraded => Card != null && Card.Upgraded;
         internal RuntimeUnit Unit;
         internal RuntimeCard Card;
     }
@@ -426,13 +424,13 @@ namespace DarkLegion.Core
         CardInputOption ReviveOption(RuntimeCard card)
         {
             var option = CardOption(card);
-            option.Form = FormOf(card.CardId, card.Upgraded);
+            option.Form = FormOf(card.CardId);
             return option;
         }
 
-        FormPreview FormOf(string cardId, bool upgraded = false)
+        FormPreview FormOf(string cardId)
         {
-            var (hp, attack, defense) = MonsterFactory.StatsOf(_battle.Cards.Get(cardId), upgraded);
+            var (hp, attack, defense) = MonsterFactory.StatsOf(_battle.Cards.Get(cardId));
             return new FormPreview { Hp = hp, Attack = attack, Defense = defense };
         }
 

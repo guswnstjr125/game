@@ -339,14 +339,11 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void Check05_CrossChoiceAtomicity_BlocksHealBuffPurifyCrossAndLegacyRestFlowBypass_WithStep1Step2Separation()
         {
-            // 1) 공식 휴식 세션 진입 직후: 레거시 RestFlow.Heal 및 RestFlow.Upgrade(카드 강화) 우회 차단
+            // 1) 공식 휴식 세션 진입 직후: 레거시 RestFlow.Heal 우회 차단 (LG-03: RestFlow.Upgrade 제거됨)
             var run1 = NewOfficialRunAtRest("RUN-CHK05-A", 32501L, floor: 1, currentHp: 50);
             Assert.IsTrue(RunPersistentEffects.TryAcquireFloorDebuffFromEvent(run1, SchemaInvariants.CrusadePressureId, "CHK05_D1", out var d1, out _));
             Assert.IsTrue(OfficialRestFlow.TryEnterOrGetSession(run1, run1.RunId, "F1-N8", out var ses1, out _));
-            var upgradable = run1.Deck.First(c => RunDeckRules.IsUpgradable(c, _data.Cards));
 
-            Assert.IsFalse(RestFlow.Upgrade(run1, _data, upgradable.InstanceId), "공식 휴식 세션이 열린 노드에서 레거시 카드 강화 우회 금지");
-            Assert.IsFalse(upgradable.Upgraded);
             Assert.IsFalse(RestFlow.Heal(run1, _data), "공식 휴식 세션이 열린 노드에서 레거시 회복 우회 금지");
             Assert.AreEqual(50, run1.CurrentHp);
 
@@ -359,7 +356,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(OfficialRestFlow.TryAcquireBuff(run1, run1.RunId, "F1-N8", ses1.SessionId, NodeBuffIds.AllyAtk, out _, out _));
             Assert.IsFalse(OfficialRestFlow.TryPurifyFloorDebuff(run1, run1.RunId, "F1-N8", ses1.SessionId, d1.InstanceSequence, out _, out _));
             Assert.IsFalse(RunPersistentEffects.TryPurifyFloorDebuff(run1, d1.InstanceSequence, out _));
-            Assert.IsFalse(RestFlow.Upgrade(run1, _data, upgradable.InstanceId));
 
             // 완료② 실행 후 완료된 휴식 노드 재진입 거부
             Assert.IsTrue(RunProgression.TryCompleteNode(run1, run1.RunId, "F1-N8", out var done1));
@@ -402,10 +398,6 @@ namespace DarkLegion.Tests.EditMode
             legacy.CurrentHp = 40;
             Assert.IsTrue(RestFlow.Heal(legacy, _data));
             Assert.AreEqual(64, legacy.CurrentHp);
-
-            var up = legacy.Deck.First(c => RunDeckRules.IsUpgradable(c, _data.Cards));
-            Assert.IsTrue(RestFlow.Upgrade(legacy, _data, up.InstanceId));
-            Assert.IsTrue(up.Upgraded);
         }
 
         // =========================================================================
@@ -443,14 +435,8 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void PmCheck01_OfficialMapBlocksLegacyRestUpgradeAndHealBeforeAndAfterSession_WhilePreservingLegacyTwoFloorCompatibility()
         {
-            // 1) 공식 5층 맵 런 휴식 노드(F1-N8): 공식 세션 생성 전 레거시 RestFlow.Upgrade 및 RestFlow.Heal 직접 우회 차단
+            // 1) 공식 5층 맵 런 휴식 노드(F1-N8): 공식 세션 생성 전 레거시 RestFlow.Heal 직접 우회 차단
             var run = NewOfficialRunAtRest("RUN-PMC01-A", 32701L, floor: 1, currentHp: 50);
-            var upCard = run.Deck.First(c => RunDeckRules.IsUpgradable(c, _data.Cards));
-
-            Assert.IsFalse(RestFlow.Upgrade(run, _data, upCard.InstanceId), "공식 5층 맵 런에서 세션 생성 전 레거시 카드 강화 금지 (RD-11 §5, RP-06 F57)");
-            Assert.IsFalse(upCard.Upgraded);
-            Assert.IsFalse(run.ConsumedRestNodeIds.Contains("F1-N8"));
-            Assert.IsFalse(run.HasConfirmedNodeEffect("F1-N8"));
 
             Assert.IsFalse(RestFlow.Heal(run, _data), "공식 5층 맵 런에서 세션 생성 전 레거시 회복 우회 금지 (RD-11 §5·§9 #8)");
             Assert.AreEqual(50, run.CurrentHp);
@@ -461,9 +447,7 @@ namespace DarkLegion.Tests.EditMode
             int midRestPos = run.Map.MidRestPosition(1);
             run.StageIndex = midRestPos - 1;
             Assert.IsTrue(OfficialRestFlow.IsOfficialRestNode(run, run.CurrentNodeId));
-            Assert.IsFalse(RestFlow.Upgrade(run, _data, upCard.InstanceId));
             Assert.IsFalse(RestFlow.Heal(run, _data));
-            Assert.IsFalse(upCard.Upgraded);
             Assert.AreEqual(50, run.CurrentHp);
 
             // 2) 공식 휴식 선택 후 레거시 경로 재실행 차단
@@ -472,40 +456,30 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(OfficialRestFlow.TryHeal(run, run.RunId, "F1-N8", ses.SessionId, out _, out _));
             run.CurrentHp = 40;
             Assert.IsFalse(RestFlow.Heal(run, _data));
-            Assert.IsFalse(RestFlow.Upgrade(run, _data, upCard.InstanceId));
             Assert.AreEqual(40, run.CurrentHp);
-            Assert.IsFalse(upCard.Upgraded);
 
             // 3) 비휴식 노드·완료 노드·종료 런·HP 0 상태 우회 차단
             var edgeRun = NewOfficialRunAtRest("RUN-PMC01-EDGE", 32702L, floor: 1, stageIndexOverride: 0, currentHp: 50); // F1-N1 (Battle)
-            var edgeCard = edgeRun.Deck.First(c => RunDeckRules.IsUpgradable(c, _data.Cards));
             Assert.IsFalse(RestFlow.Heal(edgeRun, _data));
-            Assert.IsFalse(RestFlow.Upgrade(edgeRun, _data, edgeCard.InstanceId));
 
             edgeRun.StageIndex = 7; // F1-N8
             edgeRun.CurrentHp = 0;
             Assert.IsFalse(RestFlow.Heal(edgeRun, _data));
-            Assert.IsFalse(RestFlow.Upgrade(edgeRun, _data, edgeCard.InstanceId));
             Assert.IsFalse(OfficialRestFlow.TryEnterOrGetSession(edgeRun, edgeRun.RunId, "F1-N8", out _, out var hp0St));
             Assert.AreEqual(OfficialRestStatus.RunNotInProgress, hp0St);
 
             edgeRun.CurrentHp = 50;
             RunFlow.Forfeit(edgeRun);
             Assert.IsFalse(RestFlow.Heal(edgeRun, _data));
-            Assert.IsFalse(RestFlow.Upgrade(edgeRun, _data, edgeCard.InstanceId));
 
-            // 4) 레거시 2층 런(run.Map == null) 호환성 유지
+            // 4) 레거시 2층 런(run.Map == null) 호환성 유지 (회복만 유지, 영구 강화는 LG-03 제거)
             var legacy = RunFlow.NewRun("RUN-PMC01-LEG", 32703L, "NEC", 80, StageOneBattleSim.NecStartDeck, Array.Empty<string>(), mode: RunMode.TwoFloors);
             legacy.StageIndex = 7;
             legacy.CurrentHp = 40;
             var legOpt = RestFlow.Options(legacy, _data);
             Assert.IsTrue(legOpt.CanHeal);
-            Assert.IsTrue(legOpt.CanUpgrade);
             Assert.IsTrue(RestFlow.Heal(legacy, _data));
             Assert.AreEqual(64, legacy.CurrentHp);
-            var legUp = legacy.Deck.First(c => RunDeckRules.IsUpgradable(c, _data.Cards));
-            Assert.IsTrue(RestFlow.Upgrade(legacy, _data, legUp.InstanceId));
-            Assert.IsTrue(legUp.Upgraded);
         }
 
         [Test]
@@ -641,19 +615,17 @@ namespace DarkLegion.Tests.EditMode
             var runQ = NewOfficialRunAtRest("RUN-PMC03-QUERY", 32723L, floor: 1, currentHp: 50);
             Assert.IsTrue(RunPersistentEffects.TryAcquireFloorDebuffFromEvent(runQ, SchemaInvariants.CrusadePressureId, "PMC03_D", out var dQ, out _));
 
-            // 비휴식 노드(F1-N1): CanHeal=false, CanUpgrade=false, CanPurify=false
+            // 비휴식 노드(F1-N1): CanHeal=false, CanPurify=false
             runQ.StageIndex = 0; // F1-N1
             var optNonRest = RestFlow.Options(runQ, _data);
             Assert.IsFalse(optNonRest.CanHeal, "비휴식 노드에서 CanHeal=false");
-            Assert.IsFalse(optNonRest.CanUpgrade, "비휴식 노드에서 CanUpgrade=false");
             Assert.IsFalse(optNonRest.CanPurify, "비휴식 노드에서 CanPurify=false");
             Assert.IsFalse(RunPersistentEffects.CanPurifyAtRest(runQ), "비휴식 노드에서 CanPurifyAtRest=false");
 
-            // 공식 5층 휴식 노드(F1-N8) 세션 생성 전: 레거시 CanHeal/CanUpgrade=false, CanPurify=true
+            // 공식 5층 휴식 노드(F1-N8) 세션 생성 전: 레거시 CanHeal=false, CanPurify=true
             runQ.StageIndex = 7; // F1-N8
             var optPreSes = RestFlow.Options(runQ, _data);
             Assert.IsFalse(optPreSes.CanHeal, "공식 5층 맵 런에서 레거시 RestFlow.Options.CanHeal=false");
-            Assert.IsFalse(optPreSes.CanUpgrade, "공식 5층 맵 런에서 레거시 RestFlow.Options.CanUpgrade=false");
             Assert.IsTrue(optPreSes.CanPurify, "정화 대상이 있는 공식 휴식 노드에서는 CanPurify=true");
 
             // HP 0 상태: CanPurifyAtRest=false, RestFlow.Options 전부 false
@@ -661,7 +633,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(RunPersistentEffects.CanPurifyAtRest(runQ), "HP 0에서는 CanPurifyAtRest=false");
             var optHp0 = RestFlow.Options(runQ, _data);
             Assert.IsFalse(optHp0.CanHeal);
-            Assert.IsFalse(optHp0.CanUpgrade);
             Assert.IsFalse(optHp0.CanPurify);
             runQ.CurrentHp = 50;
 
@@ -670,7 +641,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(OfficialRestFlow.TryHeal(runQ, runQ.RunId, "F1-N8", sesQ.SessionId, out _, out _));
             var optConsumed = RestFlow.Options(runQ, _data);
             Assert.IsFalse(optConsumed.CanHeal);
-            Assert.IsFalse(optConsumed.CanUpgrade);
             Assert.IsFalse(optConsumed.CanPurify);
             Assert.IsFalse(RunPersistentEffects.CanPurifyAtRest(runQ));
 
@@ -678,7 +648,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(RunProgression.TryCompleteNode(runQ, runQ.RunId, "F1-N8", out _));
             var optAfterComplete = RestFlow.Options(runQ, _data);
             Assert.IsFalse(optAfterComplete.CanHeal);
-            Assert.IsFalse(optAfterComplete.CanUpgrade);
             Assert.IsFalse(optAfterComplete.CanPurify);
             Assert.IsFalse(runQ.EnsureRngStreams().HasStream(RngStreamKey.ForNodeBuff(1, 7, 0)));
             Assert.IsTrue(runQ.FloorDebuffs.Contains(dQ));

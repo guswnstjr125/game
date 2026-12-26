@@ -127,33 +127,10 @@ namespace DarkLegion.Tests.EditMode
             for (int i = 0; i < 7; i++) RunFlow.CompleteNode(run);
             Assert.AreEqual("F1-N8", run.CurrentNodeId);
             Assert.AreEqual(NodeKind.Rest, RunMap.KindOf(1, 8, true));
-            foreach (var c in run.Deck) c.Upgraded = true;
             Assert.IsTrue(RestFlow.Options(run, Data).ContinueOnly);
             int charge = run.FusionCharge;
             RunFlow.CompleteNode(run);
             Assert.AreEqual(("F1-N9", charge), (run.CurrentNodeId, run.FusionCharge), "노드 8은 충전 없음");
-        }
-
-        // ---------- UPG-01 (코어 절반: Cards_Upgrade 카드별 값) ----------
-
-        [Test]
-        public void UPG_01_RestUpgradeUsesCardsUpgradeValuesInBattle()
-        {
-            var run = RunFlow.NewRun("RUN-U", 2, "NEC", 80, new[] { "NEC_MON_001", "NEC_ACT_004" }, new string[0]);
-            Assert.IsTrue(RestFlow.Upgrade(run, Data, 1));
-            Assert.IsTrue(RestFlow.Upgrade(run, Data, 2));
-            var ctx = RunBattle.Start(run, Data);
-            ctx.StartPlayerTurn();
-            ctx.Player.CurrentCrystal = 10;
-            ctx.PlayCard(ctx.Player.Deck.Hand.First(c => c.CardId == "NEC_MON_001"), null, SlotPosition.Front);
-            ctx.Queue.Process();
-            Assert.AreEqual(12, ctx.Allies[0].MaxHP.FinalValue, "뼈 병사 Up_Params HP=12");
-            var target = ctx.Enemies[0];
-            int hp = target.CurrentHP;
-            ctx.PlayCard(ctx.Player.Deck.Hand.First(c => c.CardId == "NEC_ACT_004"), target);
-            ctx.Queue.Process();
-            // 생명력 흡수 Up_Params Damage=19 − Front 구울 DEF 1 = 18 (T5-21)
-            Assert.AreEqual(System.Math.Max(0, hp - 18), System.Math.Max(0, target.CurrentHP));
         }
 
         // ---------- TUT-01 (코어 절반) ----------

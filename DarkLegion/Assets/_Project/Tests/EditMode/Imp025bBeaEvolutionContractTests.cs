@@ -92,7 +92,7 @@ namespace DarkLegion.Tests.EditMode
 
         private static RuntimeCard InHand(BattleContext ctx, string cardId)
         {
-            var card = ctx.Cards.Get(cardId).CreateCard(ctx.Player.Deck.NextInstanceId(), false);
+            var card = ctx.Cards.Get(cardId).CreateCard(ctx.Player.Deck.NextInstanceId());
             Assert.IsTrue(ctx.Player.Deck.AddToHand(card), cardId);
             return card;
         }

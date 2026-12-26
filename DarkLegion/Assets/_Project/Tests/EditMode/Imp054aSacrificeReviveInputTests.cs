@@ -180,12 +180,11 @@ namespace DarkLegion.Tests.EditMode
         // ===== 부활 (유형 10) =====
 
         [Test]
-        public void Revive_PreviewIsTheRealResult([Values("HOL_RK01", "HOL_RK03")] string id, [Values(false, true)] bool upgraded)
+        public void Revive_PreviewIsTheRealResult([Values("HOL_RK01", "HOL_RK03")] string id)
         {
             var s = Open("HOL");
             var ally = s.Context.Allies[1];
             var source = ally.SourceCard;
-            source.Upgraded = upgraded;
             ally.MaxHP.AdditiveModifier += 5;
             ally.Attack.AdditiveModifier += 3;
             ally.Statuses.Apply(StatusType.Shield, 7, s.Context);

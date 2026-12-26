@@ -472,7 +472,7 @@ namespace DarkLegion.UI
                 else
                 {
                     Line(box, "Cost", "[" + (i < 9 ? i + 1 : 0) + "]  비용 " + card.Cost, 24, 98f, 36f);
-                    Line(box, "Name", NameOf(card.CardId) + (card.Upgraded ? " 강화" : ""), 26, 36f, 80f, 21);
+                    Line(box, "Name", NameOf(card.CardId), 26, 36f, 80f, 21);
                     Line(box, "Kind", RunLabels.CardKind(card.Type), 22, -24f, 34f).color = Quiet;
                     Line(box, "State", card.Selectable ? "버리기 선택" : card.Playable ? "" : "사용 불가", 22, -95f, 36f);
                 }

@@ -104,7 +104,7 @@ namespace DarkLegion.Tests.PlayMode
             var ctx = session.Context;
             var deck = ctx.Player.Deck;
             deck.DiscardHand();
-            var prayer = ctx.Cards.Get("HOL_SKL_004").CreateCard(deck.NextInstanceId(), false);
+            var prayer = ctx.Cards.Get("HOL_SKL_004").CreateCard(deck.NextInstanceId());
             deck.PlaceOnTop(new[] { prayer });
             deck.Draw(1);
             ctx.Player.CurrentCrystal = 3;
@@ -114,7 +114,7 @@ namespace DarkLegion.Tests.PlayMode
             {
                 while (fallen.Count < count)
                 {
-                    var card = ctx.Cards.Get("NEU_MON_003").CreateCard(deck.NextInstanceId(), false);
+                    var card = ctx.Cards.Get("NEU_MON_003").CreateCard(deck.NextInstanceId());
                     Assert.IsTrue(deck.AddToHand(card));
                     ctx.Player.CurrentCrystal += card.Cost;
                     Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(card, null, SlotPosition.Front));

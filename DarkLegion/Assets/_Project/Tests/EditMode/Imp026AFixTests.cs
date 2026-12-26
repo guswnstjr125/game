@@ -48,7 +48,7 @@ namespace DarkLegion.Tests.EditMode
 
         private RuntimeCard InHand(string cardId)
         {
-            var card = _ctx.Cards.Get(cardId).CreateCard(++_id, false);
+            var card = _ctx.Cards.Get(cardId).CreateCard(++_id);
             _ctx.Player.Deck.AddToHand(card);
             _ctx.Player.CurrentCrystal += card.Cost;
             return card;

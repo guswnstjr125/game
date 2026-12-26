@@ -176,28 +176,35 @@ namespace DarkLegion.Sim
             reason = null;
             var screen = map.EnterRest();
             var options = screen.Capture();
-            bool nec = policy == null || policy.Name == "nec-bot";
-            bool hurt = run.MaxHp > 0 && run.CurrentHp * 100 / run.MaxHp < 70;
-            bool ok;
-            if ((nec || hurt) && options.CanHeal) ok = screen.ChooseHeal() && screen.Confirm();
-            else if (options.CanUpgrade)
+            RestScreenResult result;
+            if (options.CanHeal)
             {
-                ok = screen.ChooseUpgrade();
-                var candidates = ok ? screen.Capture().UpgradeCandidates : null;
-                int instance = nec || candidates == null || candidates.Length == 0
-                    ? (candidates != null && candidates.Length > 0 ? candidates[0].InstanceId : -1)
-                    : UpgradeInstance(candidates, run.StartClass, data);
-                ok = ok && instance >= 0 && screen.SelectUpgrade(instance) && screen.Confirm();
+                if (!screen.ChooseHeal() || !screen.Confirm())
+                {
+                    status = "Stopped";
+                    reason = "InvalidChoice";
+                    return run;
+                }
+                result = screen.Result;
             }
-            else if (options.CanHeal) ok = screen.ChooseHeal() && screen.Confirm();
-            else ok = false;
-            if (!ok)
+            else if (options.ContinueOnly)
+            {
+                result = new RestScreenResult
+                {
+                    NodeId = run.CurrentNodeId,
+                    ContinuedOnly = true,
+                    HpBefore = run.CurrentHp,
+                    HpAfter = run.CurrentHp,
+                    MaxHp = run.MaxHp
+                };
+            }
+            else
             {
                 status = "Stopped";
                 reason = "InvalidChoice";
                 return run;
             }
-            if (!store.SaveRestResult(run, screen.Result) || !store.ContinueRestAndPersist(store.LoadRun()))
+            if (!store.SaveRestResult(run, result) || !store.ContinueRestAndPersist(store.LoadRun()))
             {
                 status = "Error";
                 reason = "SaveFailed";
@@ -270,12 +277,6 @@ namespace DarkLegion.Sim
                 int instance = SacrificeInstance(snap.SacrificeCandidates, data.Cards, run.StartClass);
                 if (instance < 0 || !screen.SelectSacrifice(instance)) return false;
             }
-            snap = screen.Capture();
-            if (snap.NeedsUpgrade)
-            {
-                int instance = UpgradeInstance(snap.UpgradeCandidates, run.StartClass, data);
-                if (instance < 0 || !screen.SelectUpgrade(instance)) return false;
-            }
             return true;
         }
 
@@ -299,33 +300,6 @@ namespace DarkLegion.Sim
                 }
             }
             return best == null ? -1 : best.InstanceId;
-        }
-
-        public static int UpgradeInstance(RestCardView[] cards, string classId, GameDataLoadResult data)
-        {
-            if (cards == null || cards.Length == 0 || data == null) return -1;
-            RestCardView best = null;
-            int bestScore = int.MinValue;
-            foreach (var card in cards)
-            {
-                var def = data.Cards.Get(card.CardId);
-                int score = def != null && def.Class == classId ? 1000 : 0;
-                if (def != null) score += def.Level * 10;
-                score = score * 10000 - card.InstanceId;
-                if (score > bestScore)
-                {
-                    bestScore = score;
-                    best = card;
-                }
-            }
-            return best == null ? -1 : best.InstanceId;
-        }
-
-        static int UpgradeInstance(EventCardView[] cards, string classId, GameDataLoadResult data)
-        {
-            if (cards == null) return -1;
-            var views = cards.Select(c => new RestCardView { InstanceId = c.InstanceId, CardId = c.CardId }).ToArray();
-            return UpgradeInstance(views, classId, data);
         }
 
         static int ChooseOffer(IBattlePolicy policy, RunState run, GameDataLoadResult data, IReadOnlyList<ShopOffer> offers, HashSet<int> banned)

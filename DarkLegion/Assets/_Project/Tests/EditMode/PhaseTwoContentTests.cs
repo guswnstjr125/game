@@ -56,7 +56,7 @@ namespace DarkLegion.Tests.EditMode
             battle.StartPlayerTurn();
             foreach (var card in battle.Player.Deck.Hand.ToArray()) battle.Player.Deck.MoveAfterUse(card, isMonster: false);
             for (int i = 0; i < 6; i++)
-                battle.Player.Deck.AddToHand(data.Cards.Get("NEC_MON_013").CreateCard(100 + i, false));
+                battle.Player.Deck.AddToHand(data.Cards.Get("NEC_MON_013").CreateCard(100 + i));
 
             var levelTwo = battle.Player.Deck.Hand.ToArray();
             battle.Player.CurrentCrystal = 2;

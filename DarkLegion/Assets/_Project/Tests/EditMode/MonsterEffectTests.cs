@@ -55,17 +55,17 @@ namespace DarkLegion.Tests.EditMode
         private PlayResult PlayRevive(RuntimeCard prayer, RuntimeMonster corpse) =>
             _ctx.PlayCard(new CardPlay { Card = prayer, ReviveTargets = new[] { corpse.SourceCard } });
 
-        private RuntimeCard InHand(string cardId, bool upgraded = false)
+        private RuntimeCard InHand(string cardId)
         {
-            var card = _ctx.Cards.Get(cardId).CreateCard(++_id, upgraded);
+            var card = _ctx.Cards.Get(cardId).CreateCard(++_id);
             _ctx.Player.Deck.AddToHand(card);
             return card;
         }
 
         /// <summary>카드를 내서 소환한다. 비용만큼 Crystal을 먼저 채워 Crystal 계산에 영향을 주지 않는다.</summary>
-        private RuntimeMonster Summon(string cardId, SlotPosition pos, bool upgraded = false, RuntimeUnit target = null)
+        private RuntimeMonster Summon(string cardId, SlotPosition pos, RuntimeUnit target = null)
         {
-            var card = InHand(cardId, upgraded);
+            var card = InHand(cardId);
             _ctx.Player.CurrentCrystal += card.Cost;
             Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, target, pos), cardId);
             _ctx.Queue.Process();
@@ -374,15 +374,15 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(20, ids.Count(id => _ctx.Cards.Get(id).Type == CardType.Monster), "몬스터 20장");
         }
 
-        // ---------- 효과 없는 기본 몬스터: 스탯만 (Cards_Master, Cards_Upgrade Up_Params) ----------
+        // ---------- 효과 없는 기본 몬스터: 기본 스탯만 (LG-03: 영구 강화 배율·스탯 제거) ----------
 
-        [TestCase("NEC_MON_001", 1, 1, 10, 3, 1, 12, 3, 1)]
-        [TestCase("NEC_MON_006", 1, 1, 5, 3, 3, 7, 3, 3)]
-        [TestCase("NEC_MON_008", 2, 2, 20, 6, 2, 22, 6, 2)]
-        [TestCase("NEU_MON_003", 1, 1, 11, 4, 1, 13, 4, 1)]
-        [TestCase("NEU_MON_005", 1, 1, 1, 8, 0, 3, 8, 0)]
-        [TestCase("NEU_MON_006", 1, 1, 9, 3, 2, 11, 3, 2)]
-        public void BasicMonster_StatsOnly(string id, int cost, int level, int hp, int atk, int def, int upHp, int upAtk, int upDef)
+        [TestCase("NEC_MON_001", 1, 1, 10, 3, 1)]
+        [TestCase("NEC_MON_006", 1, 1, 5, 3, 3)]
+        [TestCase("NEC_MON_008", 2, 2, 20, 6, 2)]
+        [TestCase("NEU_MON_003", 1, 1, 11, 4, 1)]
+        [TestCase("NEU_MON_005", 1, 1, 1, 8, 0)]
+        [TestCase("NEU_MON_006", 1, 1, 9, 3, 2)]
+        public void BasicMonster_StatsOnly(string id, int cost, int level, int hp, int atk, int def)
         {
             var def0 = _ctx.Cards.Get(id);
             Assert.AreEqual(cost, def0.Cost);
@@ -396,11 +396,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(def, m.Defense.FinalValue);
             Assert.AreEqual(level, m.Level, "레벨 (희생 Crystal은 RD08-D06으로 없음)");
             Assert.AreEqual(0, _ctx.Player.Deck.Hand.Count, "소환 효과 없음");
-
-            var up = Summon(id, SlotPosition.Middle, upgraded: true);
-            Assert.AreEqual(upHp, up.MaxHP.FinalValue);
-            Assert.AreEqual(upAtk, up.Attack.FinalValue);
-            Assert.AreEqual(upDef, up.Defense.FinalValue);
         }
 
         // ---------- OnAttack (D-70: 커맨드 공격 1회마다, 피해 뒤) ----------
@@ -425,17 +420,6 @@ namespace DarkLegion.Tests.EditMode
             EndRoundNow();
             // 피해 2 → Shield가 흡수, Poison 적용. HP 그대로 (T5-21)
             Assert.AreEqual(20, e.CurrentHP);
-            Assert.AreEqual(1, e.Statuses.Stacks(StatusType.Poison));
-        }
-
-        [Test]
-        public void NEC_MON_014_CursedKnight_AttackAppliesPoison1_Upgraded()
-        {
-            Summon("NEC_MON_014", SlotPosition.Front, upgraded: true);
-            var e = Enemy(SlotPosition.Front, hp: 30);
-            EndRoundNow();
-            // 강화 ATK 7 − 0 = 7 → 23, Poison 1 틱 → 22 (T5-21)
-            Assert.AreEqual(22, e.CurrentHP);
             Assert.AreEqual(1, e.Statuses.Stacks(StatusType.Poison));
         }
 
@@ -604,12 +588,12 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void NEU_MON_002_Mimic_CopiesBaseNotModifiers_UpgradedNeighbour()
+        public void NEU_MON_002_Mimic_CopiesBaseNotModifiers()
         {
-            var n = Summon("NEC_MON_008", SlotPosition.Back, upgraded: true);
+            var n = Summon("NEC_MON_008", SlotPosition.Back);
             n.Attack.AdditiveModifier += 5;
             var s = Summon("NEU_MON_002", SlotPosition.Middle);
-            Assert.AreEqual(22, s.MaxHP.FinalValue, "강화 HP 22");
+            Assert.AreEqual(20, s.MaxHP.FinalValue, "기본 HP 20");
             Assert.AreEqual(6, s.Attack.FinalValue, "보정 +5는 복사하지 않는다");
         }
 
@@ -823,15 +807,16 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(CardZone.Hand, prayer.Zone); Assert.IsTrue(ally.IsDead); Assert.IsTrue(_ctx.Graveyard.Contains(ally));
         }
         // IMP-024A: 희생 Crystal +2가 RD08-D06으로 없어져 비부활 경로 기대 Crystal이 2씩 줄었다 (기존 4·5).
-        // IMP-024B: 부활의 기도 경로 부활 HP = 최대 HP 18 (RD08-Z04, 기존 9 = 50%). 대천사(기존 충돌 콘텐츠)는 5 유지.
-        [TestCase(false, false, 2, 18)]
-        [TestCase(false, true, 3, 18)]
-        [TestCase(true, false, 3, 5)]
+        // IMP-024B: 부활의 기도 경로 부활 HP = 기본 최대 HP (RD08-Z04). 대천사(기존 충돌 콘텐츠)는 5 유지. LG-03: 영구 강화 제거.
+        [TestCase(false, 2)]
+        [TestCase(true, 3)]
         public void Revival_ClearsFrenzyButPreservesTwinSerpentAttacks(
-            bool archangel, bool upgradedPrayer, int expectedCrystal, int expectedHp)
+            bool archangel, int expectedCrystal)
         {
             UseFullCardCatalog();
-            var serpent = Summon("BEA_MON_007", SlotPosition.Front, upgraded: true);
+            int baseHp = _ctx.Cards.Get("BEA_MON_007").Hp;
+            int expectedHp = archangel ? 5 : baseHp;
+            var serpent = Summon("BEA_MON_007", SlotPosition.Front);
             if (archangel) Summon("HOL_MON_012", SlotPosition.Back);
             Enemy(SlotPosition.Front, hp: 100);
             var frenzy = InHand("BEA_ACT_003");
@@ -850,7 +835,7 @@ namespace DarkLegion.Tests.EditMode
             {
                 SacrificeTestSupport.SacrificeByEffect(_ctx, serpent); // 효과 희생 (RD08-S01·S11)
                 Assert.AreEqual(3, _ctx.Player.CurrentCrystal, "공통 희생 Crystal 없음 (RD08-D06)");
-                var prayer = InHand("HOL_SKL_004", upgraded: upgradedPrayer);
+                var prayer = InHand("HOL_SKL_004");
                 Assert.AreEqual(PlayResult.Ok, PlayRevive(prayer, serpent));
                 _ctx.Queue.Process();
                 CollectionAssert.AreEqual(new[] { prayer }, _ctx.Player.Deck.ExhaustPile);
@@ -861,8 +846,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(expectedCrystal, _ctx.Player.CurrentCrystal);
             Assert.AreSame(revived, _ctx.Field.At(TeamType.Player, SlotPosition.Front));
             Assert.AreEqual(CardZone.OnField, serpent.SourceCard.Zone);
-            Assert.IsTrue(serpent.SourceCard.Upgraded);
-            Assert.AreEqual(18, revived.MaxHP.FinalValue);
+            Assert.AreEqual(baseHp, revived.MaxHP.FinalValue);
             Assert.AreEqual(expectedHp, revived.CurrentHP);
 
             int attacks = 0;

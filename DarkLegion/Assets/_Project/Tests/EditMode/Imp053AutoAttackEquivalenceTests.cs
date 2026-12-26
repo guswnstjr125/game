@@ -65,7 +65,7 @@ namespace DarkLegion.Tests.EditMode
 
         static void Summon(BattleScreenSession s, string id)
         {
-            if (!s.Context.Player.Deck.AddToHand(s.Context.Cards.Get(id).CreateCard(s.Context.Player.Deck.NextInstanceId(), false))) return;
+            if (!s.Context.Player.Deck.AddToHand(s.Context.Cards.Get(id).CreateCard(s.Context.Player.Deck.NextInstanceId()))) return;
             s.Context.Player.CurrentCrystal = 9;
             var flow = s.BeginCard(s.Context.Player.Deck.Hand.Last().InstanceId);
             if (flow == null) return;

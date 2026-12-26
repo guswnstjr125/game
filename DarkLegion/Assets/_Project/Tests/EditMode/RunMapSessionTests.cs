@@ -200,25 +200,17 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [TestCase("heal")]
-        [TestCase("upgrade")]
         [TestCase("continue")]
         public void RestContinue_AdvancesOnce_AfterAvailableOption(string choice)
         {
             var map = NewMap();
             map.Run.StageIndex = 7;
             if (choice == "heal") map.Run.CurrentHp = 50;
-            if (choice == "continue")
-                foreach (var card in map.Run.Deck) card.Upgraded = true;
             int callbacks = 0;
             var screen = map.EnterRest(() => callbacks++);
             Assert.IsFalse(map.CanEnter(1, 8));
             Assert.Throws<System.InvalidOperationException>(() => map.EnterRest());
             if (choice == "heal") Assert.IsTrue(screen.ChooseHeal());
-            if (choice == "upgrade")
-            {
-                Assert.IsTrue(screen.ChooseUpgrade());
-                Assert.IsTrue(screen.SelectUpgrade(screen.Capture().UpgradeCandidates[0].InstanceId));
-            }
             if (choice != "continue")
             {
                 Assert.IsTrue(screen.Confirm());
@@ -230,7 +222,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(screen.Continue());
             Assert.AreEqual((9, 1), (map.Run.Node, callbacks));
             Assert.AreEqual(choice == "heal" ? 74 : 80, map.Run.CurrentHp);
-            Assert.AreEqual(choice == "continue" ? 10 : choice == "upgrade" ? 1 : 0, map.Run.Deck.Count(c => c.Upgraded));
+            Assert.AreEqual(0, map.Run.Deck.Count(c => c.Upgraded));
             Assert.IsTrue(map.CanEnter(1, 9));
         }
 
@@ -486,12 +478,6 @@ namespace DarkLegion.Tests.EditMode
                     var restScreen = map.EnterRest(() => completed++);
                     var rest = restScreen.Capture();
                     if (rest.CanHeal) Assert.IsTrue(restScreen.ChooseHeal(), current.Id + " 회복 선택");
-                    else if (rest.CanUpgrade)
-                    {
-                        Assert.IsTrue(restScreen.ChooseUpgrade(), current.Id + " 강화 선택");
-                        int instanceId = restScreen.Capture().UpgradeCandidates[0].InstanceId;
-                        Assert.IsTrue(restScreen.SelectUpgrade(instanceId), current.Id + " 강화 대상");
-                    }
                     if (restScreen.Capture().ContinueOnly)
                     {
                         Assert.IsTrue(restScreen.Continue(), current.Id + " 선택지 없음 계속");

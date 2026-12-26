@@ -379,7 +379,7 @@ namespace DarkLegion.UI
                 : NameOf(card.CardId) + ": 손패에서 소멸시킬 몬스터를 고르세요.";
             ShowPicker(heading, "CardChoices", choices.Select(choice => new PickerItem(
                 "CardChoice_" + choice.InstanceId,
-                DisplayCard(choice.CardId) + (choice.Upgraded ? " 강화" : "") + " · 비용 " + choice.Cost,
+                DisplayCard(choice.CardId) + " · 비용 " + choice.Cost,
                 () => _session.TryPlayWithCard(card.InstanceId, choice.InstanceId))).ToArray());
         }
 
@@ -673,8 +673,7 @@ namespace DarkLegion.UI
         string CardDetail(HandCardView card)
         {
             string text = Display.CardDescription(card.CardId);
-            string up = card.Upgraded ? " 강화" : "";
-            return DisplayCard(card.CardId) + up + "\n비용 " + card.Cost + (string.IsNullOrEmpty(text) ? "" : "\n" + text)
+            return DisplayCard(card.CardId) + "\n비용 " + card.Cost + (string.IsNullOrEmpty(text) ? "" : "\n" + text)
                 + (card.Input == CardInputType.Trap ? "\n\n함정: " + Display.OfficialText("keyword.Trap.desc") : "");
         }
 

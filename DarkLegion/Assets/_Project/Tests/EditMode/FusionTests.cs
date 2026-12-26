@@ -17,7 +17,7 @@ namespace DarkLegion.Tests.EditMode
         private void Setup(int seed, params string[] hand)
         {
             _ctx = new BattleContext(seed) { Cards = StageOneCards.Create(), Fusion = StageOneFusion.Create() };
-            var cards = hand.Select(id => _ctx.Cards.Get(id).CreateCard(++_id, false)).ToList();
+            var cards = hand.Select(id => _ctx.Cards.Get(id).CreateCard(++_id)).ToList();
             _ctx.Player = new RuntimePlayer("P", 80, new RuntimeDeck(cards, _ctx.Random, shuffle: false));
             _ctx.Player.FusionCharge = 1;
             _ctx.StartPlayerTurn();                                       // Crystal 3, 5장 드로우
@@ -159,8 +159,8 @@ namespace DarkLegion.Tests.EditMode
         {
             Setup(1);
             _ctx.Cards.Add(new CardDefinition { Id = "NEC_MON_T3", Type = CardType.Monster, Cost = 3, Level = 3, Hp = 30, Atk = 8 });
-            var a = _ctx.Cards.Get("NEC_MON_T3").CreateCard(100, false);
-            var b = _ctx.Cards.Get("NEC_MON_T3").CreateCard(101, false);
+            var a = _ctx.Cards.Get("NEC_MON_T3").CreateCard(100);
+            var b = _ctx.Cards.Get("NEC_MON_T3").CreateCard(101);
             _ctx.Player.Deck.AddToHand(a);
             _ctx.Player.Deck.AddToHand(b);
             Assert.AreEqual(FusionError.LevelCap, _ctx.Fuse(a, b).Error);

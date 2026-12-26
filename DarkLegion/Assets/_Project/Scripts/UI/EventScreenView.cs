@@ -128,10 +128,6 @@ namespace DarkLegion.UI
             {
                 y = Candidates("제물로 바칠 몬스터", snap.SacrificeCandidates, snap.SelectedSacrifice, "Sacrifice", y, id => { _session.SelectSacrifice(id); Refresh(); });
             }
-            if (snap.NeedsUpgrade)
-            {
-                y = Candidates("강화할 카드", snap.UpgradeCandidates, snap.SelectedUpgrade, "Upgrade", y, id => { _session.SelectUpgrade(id); Refresh(); });
-            }
             if (snap.NeedsRelic)
             {
                 AddText("유물 선택", 24, 0f, y, 1500f, 36f, "RelicTitle");
@@ -181,7 +177,6 @@ namespace DarkLegion.UI
             foreach (var c in r.CardsGained) lines.Add("카드 " + _nameOf(c));
             foreach (var c in r.CursesGained) lines.Add("저주 " + _nameOf(c));
             if (r.SacrificedCardId != null) lines.Add("제거 " + _nameOf(r.SacrificedCardId));
-            foreach (var c in r.UpgradedCardIds) lines.Add("강화 " + _nameOf(c));
             if (r.ForcedBattle) lines.Add("전투가 시작된다");
             if (r.RunOutcome == RunOutcome.Defeat) lines.Add("패배");
             AddText(string.Join("\n", lines.ToArray()), 26, 0f, 120f, 1400f, 500f, "ResultText");

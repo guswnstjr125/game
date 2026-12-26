@@ -6,21 +6,12 @@ namespace DarkLegion.Core
 {
     public enum RestScreenPhase
     {
-        /// <summary>회복·강화 선택지를 보여 준다. 둘 다 안 되면 [계속]만 보인다 (D-69).</summary>
+        /// <summary>회복 선택지를 보여 준다. 회복이 안 되면 [계속]만 보인다 (D-69).</summary>
         Choosing,
         /// <summary>회복을 골랐다. 회복 후 HP 미리보기를 보여 주고 확정을 기다린다. 아직 런은 바뀌지 않았다.</summary>
         PreviewHeal,
-        /// <summary>강화를 골랐다. 덱에서 1장을 고른다. 아직 런은 바뀌지 않았다.</summary>
-        PickingUpgrade,
         /// <summary>확정됨. 결과를 보여 주고 [계속]을 기다린다.</summary>
         Result
-    }
-
-    public sealed class RestCardView
-    {
-        public int InstanceId;
-        public string CardId;
-        public string Name;
     }
 
     /// <summary>휴식 확정 결과. 맵은 이 값을 받은 뒤 노드를 완료한다 (`37` §2.4).</summary>
@@ -28,14 +19,11 @@ namespace DarkLegion.Core
     {
         public string NodeId;
         public bool Healed;
-        public bool Upgraded;
         /// <summary>선택지가 없어 [계속]만 눌렀다 (D-69).</summary>
         public bool ContinuedOnly;
         public int HpBefore;
         public int HpAfter;
         public int MaxHp;
-        public int UpgradedInstanceId;
-        public string UpgradedCardId;
     }
 
     public sealed class RestScreenSnapshot
@@ -48,17 +36,14 @@ namespace DarkLegion.Core
         public int HealAmount;
         /// <summary>회복하면 되는 HP: min(MaxHp, Hp + HealAmount).</summary>
         public int HealPreviewHp;
-        public bool CanUpgrade;
         public bool ContinueOnly;
-        public RestCardView[] UpgradeCandidates = new RestCardView[0];
-        public int SelectedUpgrade = -1;
         public bool CanConfirm;
         public RestScreenResult Result;
     }
 
     /// <summary>
     /// 휴식 화면 (`37` §2.4·§2.9, D-31·D-69, `32` REST-01). 규칙은 <see cref="RestFlow"/>를 그대로 부르고 새 규칙은 두지 않는다.
-    /// 선택 → (강화는 카드 고르기) → 확정 → 결과 → [계속]. 확정 전에는 런이 바뀌지 않고, 회복·강화·계속은 한 번만 적용된다.
+    /// 선택 → 확정 → 결과 → [계속]. 확정 전에는 런이 바뀌지 않고, 회복·계속은 한 번만 적용된다.
     /// 노드 완료(<see cref="RunFlow.CompleteNode"/>)는 [계속]에서 부르는 <c>onComplete</c>를 받은 맵이 한다.
     /// </summary>
     public sealed class RestScreenSession
@@ -68,7 +53,6 @@ namespace DarkLegion.Core
         readonly Action<RestScreenResult> _onComplete;
         readonly Func<string, string> _nameOf;
         readonly string _nodeId;
-        int _selectedUpgrade = -1;
         bool _completed;
 
         public RestScreenPhase Phase { get; private set; } = RestScreenPhase.Choosing;
@@ -96,12 +80,12 @@ namespace DarkLegion.Core
             if (pending == null) throw new ArgumentNullException(nameof(pending));
             if (pending.NodeId != run?.CurrentNodeId || pending.HpAfter != run.CurrentHp || pending.MaxHp != run.MaxHp)
                 throw new InvalidOperationException("rest pending does not match run");
-            if (pending.Upgraded && !run.Deck.Any(c => c.InstanceId == pending.UpgradedInstanceId && c.CardId == pending.UpgradedCardId && c.Upgraded))
-                throw new InvalidOperationException("rest upgrade does not match run");
+            if (pending.Upgraded)
+                throw new InvalidOperationException("rest upgrade is no longer supported (LG-03)");
             var session = new RestScreenSession(run, data, onComplete, nameOf)
             {
                 Phase = RestScreenPhase.Result,
-                Result = new RestScreenResult { NodeId = pending.NodeId, Healed = pending.Healed, Upgraded = pending.Upgraded, ContinuedOnly = pending.ContinuedOnly, HpBefore = pending.HpBefore, HpAfter = pending.HpAfter, MaxHp = pending.MaxHp, UpgradedInstanceId = pending.UpgradedInstanceId, UpgradedCardId = pending.UpgradedCardId }
+                Result = new RestScreenResult { NodeId = pending.NodeId, Healed = pending.Healed, ContinuedOnly = pending.ContinuedOnly, HpBefore = pending.HpBefore, HpAfter = pending.HpAfter, MaxHp = pending.MaxHp }
             };
             return session;
         }
@@ -122,13 +106,10 @@ namespace DarkLegion.Core
                 {
                     CanHeal = !consumed && preview.CanHeal,
                     HealAmount = preview.Requested,
-                    CanUpgrade = false,
                     CanPurify = false
                 };
             }
         }
-
-        List<RunCard> Candidates() => _run.Deck.Where(c => RunDeckRules.IsUpgradable(c, _data.Cards)).ToList();
 
         public bool ChooseHeal()
         {
@@ -137,33 +118,15 @@ namespace DarkLegion.Core
             return true;
         }
 
-        public bool ChooseUpgrade()
-        {
-            if (Phase != RestScreenPhase.Choosing || !Options.CanUpgrade) return false;
-            _selectedUpgrade = -1;
-            Phase = RestScreenPhase.PickingUpgrade;
-            return true;
-        }
-
-        /// <summary>강화할 카드 개체를 고른다. 같은 카드 ID가 여러 장이어도 고른 개체만 대상이다.</summary>
-        public bool SelectUpgrade(int instanceId)
-        {
-            if (Phase != RestScreenPhase.PickingUpgrade) return false;
-            if (!Candidates().Any(c => c.InstanceId == instanceId)) return false;
-            _selectedUpgrade = instanceId;
-            return true;
-        }
-
         /// <summary>선택을 취소하고 선택지로 돌아간다. 런은 바뀌지 않았다.</summary>
         public bool Back()
         {
-            if (Phase != RestScreenPhase.PreviewHeal && Phase != RestScreenPhase.PickingUpgrade) return false;
-            _selectedUpgrade = -1;
+            if (Phase != RestScreenPhase.PreviewHeal) return false;
             Phase = RestScreenPhase.Choosing;
             return true;
         }
 
-        bool CanConfirm => Phase == RestScreenPhase.PreviewHeal || (Phase == RestScreenPhase.PickingUpgrade && _selectedUpgrade >= 0);
+        bool CanConfirm => Phase == RestScreenPhase.PreviewHeal;
 
         /// <summary>마지막 확인. <see cref="RestFlow"/>가 성공할 때만 런을 바꾸고 결과로 간다.</summary>
         public bool Confirm()
@@ -171,40 +134,28 @@ namespace DarkLegion.Core
             if (!CanConfirm) return false;
             int before = _run.CurrentHp;
             var result = new RestScreenResult { NodeId = _nodeId, HpBefore = before, MaxHp = _run.MaxHp };
-            if (Phase == RestScreenPhase.PreviewHeal)
+            if (IsOfficialRest)
             {
-                if (IsOfficialRest)
-                {
-                    if (!OfficialRestFlow.TryEnterOrGetSession(_run, _run.RunId, _nodeId, out var officialSession, out _))
-                        return false;
-                    if (!OfficialRestFlow.TryHeal(_run, _run.RunId, _nodeId, officialSession.SessionId, out var healResult, out _))
-                        return false;
-                    result.HpBefore = healResult.HpBefore;
-                    result.MaxHp = healResult.EffectiveMaxHp;
-                }
-                else
-                {
-                    if (!RestFlow.Heal(_run, _data)) return false;
-                }
-                result.Healed = true;
+                if (!OfficialRestFlow.TryEnterOrGetSession(_run, _run.RunId, _nodeId, out var officialSession, out _))
+                    return false;
+                if (!OfficialRestFlow.TryHeal(_run, _run.RunId, _nodeId, officialSession.SessionId, out var healResult, out _))
+                    return false;
+                result.HpBefore = healResult.HpBefore;
+                result.MaxHp = healResult.EffectiveMaxHp;
             }
             else
             {
-                var card = _run.Deck.First(c => c.InstanceId == _selectedUpgrade);
-                if (!RestFlow.Upgrade(_run, _data, _selectedUpgrade)) return false;
-                result.Upgraded = true;
-                result.UpgradedInstanceId = card.InstanceId;
-                result.UpgradedCardId = card.CardId;
+                if (!RestFlow.Heal(_run, _data)) return false;
             }
+            result.Healed = true;
             result.HpAfter = _run.CurrentHp;
             Result = result;
             Phase = RestScreenPhase.Result;
-            _selectedUpgrade = -1;
             return true;
         }
 
         /// <summary>
-        /// [계속]. 결과에서, 또는 회복·강화가 모두 안 될 때 선택지에서 누른다 (D-69). onComplete를 한 번만 부른다.
+        /// [계속]. 결과에서, 또는 회복이 안 될 때 선택지에서 누른다 (D-69). onComplete를 한 번만 부른다.
         /// </summary>
         public bool Continue()
         {
@@ -232,7 +183,7 @@ namespace DarkLegion.Core
             int healPreviewHp = officialPreview != null
                 ? officialPreview.CurrentHp + officialPreview.Actual
                 : Math.Min(_run.MaxHp, _run.CurrentHp + o.HealAmount);
-            var snap = new RestScreenSnapshot
+            return new RestScreenSnapshot
             {
                 NodeId = _nodeId,
                 Hp = _run.CurrentHp,
@@ -241,15 +192,10 @@ namespace DarkLegion.Core
                 CanHeal = o.CanHeal,
                 HealAmount = o.HealAmount,
                 HealPreviewHp = healPreviewHp,
-                CanUpgrade = o.CanUpgrade,
                 ContinueOnly = o.ContinueOnly && Phase == RestScreenPhase.Choosing,
-                SelectedUpgrade = _selectedUpgrade,
                 CanConfirm = CanConfirm,
                 Result = Result
             };
-            if (Phase == RestScreenPhase.PickingUpgrade)
-                snap.UpgradeCandidates = Candidates().Select(c => new RestCardView { InstanceId = c.InstanceId, CardId = c.CardId, Name = _nameOf(c.CardId) }).ToArray();
-            return snap;
         }
     }
 }

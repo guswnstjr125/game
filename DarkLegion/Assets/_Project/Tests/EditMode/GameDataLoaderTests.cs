@@ -96,7 +96,7 @@ namespace DarkLegion.Tests.EditMode
             CollectionAssert.AreEquivalent(new Dictionary<string, double> { ["Shield"] = 3, ["FrontBonus"] = 2 }, barrier.Params);
             Assert.AreEqual(0, barrier.UpCost);
             Assert.IsFalse(barrier.Exhaust);
-            Assert.IsTrue(barrier.CreateCard(1, false).HasEcho);
+            Assert.IsTrue(barrier.CreateCard(1).HasEcho);
 
             var army = r.Cards.Get("NEC_ACT_002");
             CollectionAssert.AreEquivalent(new Dictionary<string, double> { ["Tokens"] = 3, ["TokenHp"] = 4, ["TokenAtk"] = 2 }, army.Params);
@@ -106,8 +106,8 @@ namespace DarkLegion.Tests.EditMode
 
             var whirl = r.Cards.Get("NEC_ACT_003");
             Assert.IsEmpty(whirl.Params, "Value 칸을 읽지 않는다 (기본 배율 1은 코드)");
-            Assert.AreEqual(1.2, whirl.Param("DamageMult", true, 1.0));
-            Assert.AreEqual(1.0, whirl.Param("DamageMult", false, 1.0));
+            Assert.AreEqual(1.2, whirl.UpParams["DamageMult"]);
+            Assert.AreEqual(1.0, whirl.Param("DamageMult", 1.0));
 
             var drain = r.Cards.Get("NEC_ACT_004");
             Assert.AreEqual(15, drain.Params["Damage"]);

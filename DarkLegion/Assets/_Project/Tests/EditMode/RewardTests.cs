@@ -46,15 +46,15 @@ namespace DarkLegion.Tests.EditMode
             var run = Run(7, "ELE", stage1: false);
             var battle = RunBattle.Start(run, Data);
             battle.StartPlayerTurn();
-            var card = Data.Cards.Get("ELE_SKL_001").CreateCard(100, true);
+            var card = Data.Cards.Get("ELE_SKL_001").CreateCard(100);
             battle.Player.Deck.AddToHand(card);
             var enemy = battle.Enemies.First();
             int crystal = battle.Player.CurrentCrystal;
 
             Assert.AreEqual(PlayResult.Ok, battle.PlayCard(card, enemy));
             battle.Queue.Process();
-            Assert.AreEqual(4, enemy.Statuses.Stacks(StatusType.Burn));
-            Assert.AreEqual(crystal, battle.Player.CurrentCrystal);
+            Assert.AreEqual((int)Data.Cards.Get("ELE_SKL_001").Param("Burn", 0), enemy.Statuses.Stacks(StatusType.Burn));
+            Assert.AreEqual(crystal - card.Cost, battle.Player.CurrentCrystal);
         }
 
         [Test]
@@ -96,7 +96,7 @@ namespace DarkLegion.Tests.EditMode
             var run = Run(7, "BEA", stage1: false);
             var battle = RunBattle.Start(run, Data);
             battle.StartPlayerTurn();
-            var card = Data.Cards.Get("BEA_MON_006").CreateCard(100, false);
+            var card = Data.Cards.Get("BEA_MON_006").CreateCard(100);
             battle.Player.Deck.AddToHand(card);
 
             Assert.AreEqual(PlayResult.Ok, battle.PlayCard(card, null));
@@ -116,7 +116,7 @@ namespace DarkLegion.Tests.EditMode
             var ally = new RuntimeMonster("ALLY", "BEA_MON_003", 20, 2, 0, null);
             battle.Field.TrySummonAlly(ally, SlotPosition.Front, battle);
             battle.Queue.Process();
-            var card = Data.Cards.Get("BEA_SKL_003").CreateCard(100, false);
+            var card = Data.Cards.Get("BEA_SKL_003").CreateCard(100);
             battle.Player.Deck.AddToHand(card);
 
             Assert.AreEqual(PlayResult.Ok, battle.PlayCard(card, ally));
@@ -164,7 +164,7 @@ namespace DarkLegion.Tests.EditMode
             GoTo(run, 3, 9);
             var battle = RunBattle.Start(run, Data);
             battle.StartPlayerTurn();
-            var card = Data.Cards.Get("HOL_ACT_002").CreateCard(100, true);
+            var card = Data.Cards.Get("HOL_ACT_002").CreateCard(100);
             battle.Player.Deck.AddToHand(card);
             var boss = battle.Enemies.Single();
             boss.MaxHP.BaseValue = 100;
@@ -180,7 +180,7 @@ namespace DarkLegion.Tests.EditMode
 
             battle = RunBattle.Start(run, Data);
             battle.StartPlayerTurn();
-            card = Data.Cards.Get("HOL_ACT_002").CreateCard(100, true);
+            card = Data.Cards.Get("HOL_ACT_002").CreateCard(100);
             battle.Player.Deck.AddToHand(card);
             var enemy = battle.Enemies.First();
             enemy.CurrentHP = 1;
@@ -194,7 +194,7 @@ namespace DarkLegion.Tests.EditMode
         {
             var battle = RunBattle.Start(Run(7, "BEA", stage1: false), Data);
             battle.StartPlayerTurn();
-            var card = Data.Cards.Get("BEA_MON_007").CreateCard(100, false);
+            var card = Data.Cards.Get("BEA_MON_007").CreateCard(100);
             battle.Player.Deck.AddToHand(card);
             Assert.AreEqual(PlayResult.Ok, battle.PlayCard(card, null));
             battle.Queue.Process();

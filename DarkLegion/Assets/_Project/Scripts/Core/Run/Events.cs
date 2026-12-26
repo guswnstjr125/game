@@ -3,25 +3,17 @@ using System.Linq;
 
 namespace DarkLegion.Core
 {
-    /// <summary>런 덱 규칙: 강화 가능, 맵 희생 후보 (D-68·D-75).</summary>
+    /// <summary>런 덱 규칙: 맵 희생 후보 (D-68·D-75).</summary>
     public static class RunDeckRules
     {
-        /// <summary>아직 강화하지 않았고 Cards_Upgrade 행이 있는 카드. 저주는 강화할 수 없다 (D-75).</summary>
-        public static bool IsUpgradable(RunCard card, CardCatalog cards)
-        {
-            var def = cards.Get(card.CardId);
-            return !card.Upgraded && def != null && def.Type != CardType.Curse && def.HasUpgrade;
-        }
-
         /// <summary>
-        /// 맵 희생으로 뺄 수 있는 몬스터 개체 (D-68): Soulbound가 아니고, 뺀 뒤 몬스터 카드가 3장 이상 남고 강화할 카드가 남는다.
+        /// 맵 희생으로 뺄 수 있는 몬스터 개체 (D-68): Soulbound가 아니고, 뺀 뒤 몬스터 카드가 3장 이상 남는다.
         /// </summary>
         public static List<RunCard> MapSacrificeCandidates(RunState run, CardCatalog cards)
         {
             var monsters = run.Deck.Where(c => cards.Get(c.CardId)?.Type == CardType.Monster).ToList();
             if (monsters.Count - 1 < 3) return new List<RunCard>();
-            return monsters.Where(m => !cards.Get(m.CardId).Soulbound
-                && run.Deck.Any(o => o != m && IsUpgradable(o, cards))).ToList();
+            return monsters.Where(m => !cards.Get(m.CardId).Soulbound).ToList();
         }
     }
 
@@ -29,10 +21,9 @@ namespace DarkLegion.Core
     {
         public bool CanHeal;
         public int HealAmount;
-        public bool CanUpgrade;
         public bool CanPurify;
-        /// <summary>둘 다 안 되면 [계속]만 보이고 누르면 노드를 완료한다 (D-69). 정화 대상이 있으면 정화도 가능 (`RD-10` D04).</summary>
-        public bool ContinueOnly => !CanHeal && !CanUpgrade && !CanPurify;
+        /// <summary>선택지가 없으면 [계속]만 보이고 누르면 노드를 완료한다 (D-69). 정화 대상이 있으면 정화도 가능 (`RD-10` D04).</summary>
+        public bool ContinueOnly => !CanHeal && !CanPurify;
     }
 
     /// <summary>휴식 노드 (`03` §2, RestNode_Rules, D-69). 노드 완료(RunFlow.CompleteNode)는 호출하는 쪽.</summary>
@@ -48,7 +39,6 @@ namespace DarkLegion.Core
             {
                 CanHeal = canUse && run.CurrentHp < run.MaxHp && healAmount > 0,
                 HealAmount = healAmount,
-                CanUpgrade = canUse && data != null && run.Deck.Any(c => RunDeckRules.IsUpgradable(c, data.Cards)),
                 CanPurify = RunPersistentEffects.CanPurifyAtRest(run)
             };
         }
@@ -58,7 +48,7 @@ namespace DarkLegion.Core
             if (run == null || run.Outcome != RunOutcome.InProgress || run.CurrentHp <= 0) return false;
             if (run.IsNodeCompleted(run.CurrentNodeId) || run.ConsumedRestNodeIds.Contains(run.CurrentNodeId)) return false;
             // 공식 5층 확정 맵 런(run.Map != null)은 OfficialRestFlow(회복·버프·정화 3종)만 허용하며
-            // 공식 세션 생성 전·후 모두 레거시 RestFlow.Heal/Upgrade 우회를 차단한다 (RD-11 §5·§9 #8, RP-06 F57·F77).
+            // 공식 세션 생성 전·후 모두 레거시 RestFlow.Heal 우회를 차단한다 (RD-11 §5·§9 #8, RP-06 F57·F77).
             if (run.Map != null || run.TryGetOfficialRestSession(run.CurrentNodeId, out _)) return false;
             if (!run.Stage1Build)
             {
@@ -76,17 +66,6 @@ namespace DarkLegion.Core
             run.CurrentHp = System.Math.Min(run.MaxHp, run.CurrentHp + o.HealAmount);
             if (!run.Stage1Build) run.ConsumedRestNodeIds.Add(run.CurrentNodeId);
             RunProgression.RecordProductEffectConfirmation(run, run.CurrentNodeId, $"Rest:{run.CurrentNodeId}:Heal", "Rest");
-            return true;
-        }
-
-        public static bool Upgrade(RunState run, GameDataLoadResult data, int instanceId)
-        {
-            if (!CanUseRestAction(run)) return false;
-            var card = run.Deck.FirstOrDefault(c => c.InstanceId == instanceId);
-            if (card == null || !RunDeckRules.IsUpgradable(card, data.Cards)) return false;
-            card.Upgraded = true;
-            if (!run.Stage1Build) run.ConsumedRestNodeIds.Add(run.CurrentNodeId);
-            RunProgression.RecordProductEffectConfirmation(run, run.CurrentNodeId, $"Rest:{run.CurrentNodeId}:Upgrade:{instanceId}", "Rest");
             return true;
         }
     }
@@ -123,10 +102,7 @@ namespace DarkLegion.Core
         public List<string> RelicChoices = new List<string>();
         /// <summary>저주 상자: 무작위로 정해진 유물 (D-68).</summary>
         public string AutoRelic;
-        public bool NeedsUpgradeChoice;
         public bool NeedsSacrificeChoice;
-        /// <summary>피의 제단 옵션 2: 희생 뒤 남은 강화 가능 카드 중 무작위 1장 (확인 때 이벤트 난수로).</summary>
-        public bool RandomUpgradeAfterSacrifice;
         /// <summary>영혼 감옥: 확인 뒤 RunBattle.StartForced로 전투, 승리 시 일반 전투 보상 1회 (D-68).</summary>
         public bool ForcedBattle;
         public bool Confirmed;
@@ -137,7 +113,6 @@ namespace DarkLegion.Core
     {
         public int? CardIndex;
         public int? RelicIndex;
-        public int? UpgradeInstanceId;
         public int? SacrificeInstanceId;
     }
 
@@ -225,7 +200,7 @@ namespace DarkLegion.Core
                 case "EVT_DEVIL_PACT": return option == 1 ? run.MaxHp > 20 : UnownedEliteRelics(run, data).Count > 0;
                 case "EVT_BLOOD_ALTAR":
                     return option == 1
-                        ? run.CurrentHp > 20 && run.Deck.Any(c => RunDeckRules.IsUpgradable(c, data.Cards))
+                        ? run.CurrentHp > 20
                         : RunDeckRules.MapSacrificeCandidates(run, data.Cards).Count > 0;
                 case "EVT_CURSED_CHEST": return option == 1 ? UnownedEliteRelics(run, data).Count > 0 : true;
                 case "EVT_SOUL_PRISON": return true;
@@ -264,12 +239,10 @@ namespace DarkLegion.Core
                     if (option == 1)
                     {
                         o.HpDelta = -20;
-                        o.NeedsUpgradeChoice = true;
                     }
                     else
                     {
                         o.NeedsSacrificeChoice = true;
-                        o.RandomUpgradeAfterSacrifice = true;
                     }
                     break;
                 case "EVT_CURSED_CHEST":
@@ -312,7 +285,6 @@ namespace DarkLegion.Core
                     else
                     {
                         o.NeedsSacrificeChoice = true;
-                        o.NeedsUpgradeChoice = true;
                     }
                     break;
                 case "EVT_DARK_WAGER":
@@ -361,12 +333,6 @@ namespace DarkLegion.Core
                 sacrifice = RunDeckRules.MapSacrificeCandidates(run, data.Cards).FirstOrDefault(c => c.InstanceId == choice.SacrificeInstanceId);
                 if (sacrifice == null) return false;
             }
-            RunCard upgrade = null;
-            if (o.NeedsUpgradeChoice)
-            {
-                upgrade = run.Deck.FirstOrDefault(c => c.InstanceId == choice.UpgradeInstanceId);
-                if (upgrade == null || upgrade == sacrifice || !RunDeckRules.IsUpgradable(upgrade, data.Cards)) return false;
-            }
 
             string choiceRelic = o.RelicChoices.Count > 0 ? o.RelicChoices[choice.RelicIndex.Value] : null;
             string choiceGrantKey = $"Event:{o.NodeId}:{o.EventId}:Choice";
@@ -383,12 +349,6 @@ namespace DarkLegion.Core
             }
 
             if (sacrifice != null) run.RemoveCard(sacrifice); // 전투 희생 트리거 없음 (D-68)
-            if (o.RandomUpgradeAfterSacrifice)
-            {
-                var ups = run.Deck.Where(c => RunDeckRules.IsUpgradable(c, data.Cards)).ToList();
-                if (ups.Count > 0) ups[InnerRandom(run).Next(0, ups.Count)].Upgraded = true; // 이 선택지는 그 전에 난수를 쓰지 않는다
-            }
-            if (upgrade != null) upgrade.Upgraded = true;
 
             if (o.MaxHpDelta != 0)
             {

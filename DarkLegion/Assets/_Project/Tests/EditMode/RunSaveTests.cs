@@ -391,25 +391,22 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void RestPending_RestoresAppliedUpgradeWithoutUpgradingAnotherTime()
+        public void RestPending_RejectsLegacyUpgradedRestOnRestore()
         {
             var data = StageOneBattleSim.Loaded();
             var run = RunFlow.NewRun("RUN-REST-UPGRADE", 20, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" });
             run.StageIndex = 7;
-            var card = run.Deck.First(c => RunDeckRules.IsUpgradable(c, data.Cards));
-            Assert.IsTrue(RestFlow.Upgrade(run, data, card.InstanceId));
-            var result = new RestScreenResult { NodeId = run.CurrentNodeId, Upgraded = true, HpBefore = run.CurrentHp, HpAfter = run.CurrentHp, MaxHp = run.MaxHp, UpgradedInstanceId = card.InstanceId, UpgradedCardId = card.CardId };
-            var save = SaveJson.Read(SaveJson.Write(RunSave.CaptureRest(run, result)));
-            var restored = RunSave.Restore(save);
-            var before = restored.Deck.Select(c => c.Upgraded).ToArray();
-            int complete = 0;
-            var session = RestScreenSession.RestorePending(restored, data, save.Rest, _ => { complete++; RunFlow.CompleteNode(restored); });
-
-            Assert.IsTrue(session.Result.Upgraded);
-            Assert.IsTrue(restored.Deck.Single(c => c.InstanceId == card.InstanceId).Upgraded);
-            Assert.IsTrue(session.Continue());
-            CollectionAssert.AreEqual(before, restored.Deck.Select(c => c.Upgraded).ToArray());
-            Assert.AreEqual(1, complete);
+            var pending = new RestPendingDTO
+            {
+                NodeId = run.CurrentNodeId,
+                Upgraded = true,
+                HpBefore = run.CurrentHp,
+                HpAfter = run.CurrentHp,
+                MaxHp = run.MaxHp,
+                UpgradedInstanceId = run.Deck[0].InstanceId,
+                UpgradedCardId = run.Deck[0].CardId
+            };
+            Assert.Throws<System.InvalidOperationException>(() => RestScreenSession.RestorePending(run, data, pending));
         }
 
         [Test]

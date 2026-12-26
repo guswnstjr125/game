@@ -67,8 +67,6 @@ namespace DarkLegion.Core
         public bool IsTemporary => EchoOriginalInstanceId.HasValue;
         internal int? KeywordUseSequence { get; set; }
         internal bool DeferDiscardAfterUse { get; set; }
-        /// <summary>강화된 카드 (휴식·이벤트, D-31). 수치는 CardDefinition.UpParams.</summary>
-        public bool Upgraded { get; set; }
         /// <summary>융합으로 만든 카드 (`01` D-38, `14` CardSaveDTO.FromFusion).</summary>
         public bool FromFusion { get; set; }
         public bool IsFromRunDeck { get; internal set; }

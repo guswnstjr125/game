@@ -848,9 +848,7 @@ namespace DarkLegion.UI
             if (def == null) return NameOf(id);
             string text = _display.CardDescription(id);
             string type = def.Type == CardType.Monster ? "몬스터" : def.Type == CardType.Skill ? "스킬" : def.Type == CardType.Action ? "행동" : "저주";
-            // 레벨은 레거시 수치다. 공식 몬스터에는 없다.
-            string level = official == null ? "Lv" + def.Level + " " : "";
-            string stats = def.Type == CardType.Monster ? " · " + level + "HP " + def.Hp + " ATK " + def.Atk + " DEF " + def.Def : "";
+            string stats = def.Type == CardType.Monster ? " · HP " + def.Hp + " ATK " + def.Atk + " DEF " + def.Def : "";
             return NameOf(id) + "  [" + type + " · 비용 " + def.Cost + stats + "]" + (string.IsNullOrEmpty(text) ? "" : "\n" + text);
         }
 

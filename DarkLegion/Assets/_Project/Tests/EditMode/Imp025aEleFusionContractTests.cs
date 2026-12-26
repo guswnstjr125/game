@@ -69,7 +69,7 @@ namespace DarkLegion.Tests.EditMode
 
         private RuntimeCard InHand(string cardId)
         {
-            var card = _ctx.Cards.Get(cardId).CreateCard(_ctx.Player.Deck.NextInstanceId(), false);
+            var card = _ctx.Cards.Get(cardId).CreateCard(_ctx.Player.Deck.NextInstanceId());
             Assert.IsTrue(_ctx.Player.Deck.AddToHand(card), cardId);
             return card;
         }
@@ -247,7 +247,7 @@ namespace DarkLegion.Tests.EditMode
                 Assert.AreEqual(CardZone.Hand, result.Zone, "턴 종료에 유지, Ethereal 이동 없음 (L04)");
             }
             while (_ctx.Player.Deck.Hand.Count < RuntimeDeck.HandLimit) InHand("NEU_MON_002");
-            var extra = _ctx.Cards.Get("NEU_MON_002").CreateCard(_ctx.Player.Deck.NextInstanceId(), false);
+            var extra = _ctx.Cards.Get("NEU_MON_002").CreateCard(_ctx.Player.Deck.NextInstanceId());
             Assert.IsFalse(_ctx.Player.Deck.AddToHand(extra), "결과 카드도 손패 상한 10에 포함된다");
             Assert.AreEqual(CardZone.Hand, result.Zone);
         }
@@ -732,7 +732,7 @@ namespace DarkLegion.Tests.EditMode
             var f2 = deck.Hand.Single(c => c.CardId == "NEC_MON_002");
             Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(f1, null, SlotPosition.Front));
             Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(f2, null, SlotPosition.Middle));
-            var fuse = cards.Get(FuseCard).CreateCard(deck.NextInstanceId(), false);
+            var fuse = cards.Get(FuseCard).CreateCard(deck.NextInstanceId());
             Assert.IsTrue(deck.AddToHand(fuse));
             Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(new CardPlay
             {

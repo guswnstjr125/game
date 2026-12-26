@@ -459,7 +459,7 @@ namespace DarkLegion.Tests.EditMode
             var ctx = CorruptChaliceFight(true);
             ctx.Cards = loaded.Cards;
             ctx.StartPlayerTurn();
-            var curse = loaded.Cards.Get("CUR_002").CreateCard(9, false);
+            var curse = loaded.Cards.Get("CUR_002").CreateCard(9);
             CurseEffects.OnDrawn(ctx, curse);
             ctx.Queue.Process();
             Assert.AreEqual(4, ctx.Player.Statuses.Stacks(StatusType.Burn), "유물 2 + 저주 2");

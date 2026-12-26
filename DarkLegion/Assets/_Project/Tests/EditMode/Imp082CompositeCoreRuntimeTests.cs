@@ -139,7 +139,7 @@ namespace DarkLegion.Tests.EditMode
         private RuntimeCard InHand(string cardId, BattleContext ctx = null)
         {
             ctx = ctx ?? _ctx;
-            var card = ctx.Cards.Get(cardId).CreateCard(++_nextId, false);
+            var card = ctx.Cards.Get(cardId).CreateCard(++_nextId);
             card.IsFromRunDeck = true;
             Assert.IsTrue(ctx.Player.Deck.AddToHand(card), cardId);
             return card;

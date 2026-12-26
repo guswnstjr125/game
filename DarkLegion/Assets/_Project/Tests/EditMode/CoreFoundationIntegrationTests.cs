@@ -1015,8 +1015,8 @@ namespace DarkLegion.Tests.EditMode
 
             var oppDef = winCtx.Cards.Get("NEU_ACT_001");
             Assert.IsNotNull(oppDef);
-            var opp1 = oppDef.CreateCard(901, upgraded: false);
-            var opp2 = oppDef.CreateCard(902, upgraded: false);
+            var opp1 = oppDef.CreateCard(901);
+            var opp2 = oppDef.CreateCard(902);
             winCtx.Player.Deck.AddToHand(opp1);
             winCtx.Player.Deck.AddToHand(opp2);
 

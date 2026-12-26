@@ -60,7 +60,7 @@ namespace DarkLegion.Tests.EditMode
 
         private RuntimeCard InHand(string cardId)
         {
-            var card = _ctx.Cards.Get(cardId).CreateCard(_ctx.Player.Deck.NextInstanceId(), false);
+            var card = _ctx.Cards.Get(cardId).CreateCard(_ctx.Player.Deck.NextInstanceId());
             Assert.IsTrue(_ctx.Player.Deck.AddToHand(card), cardId);
             return card;
         }

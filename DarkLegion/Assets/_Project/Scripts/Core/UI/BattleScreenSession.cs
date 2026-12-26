@@ -81,7 +81,6 @@ namespace DarkLegion.Core
         /// <summary>할인 전 카드 기본 비용. <see cref="Cost"/>와 비교해 할인 표시를 결정한다.</summary>
         public int BaseCost;
         public bool IsDiscounted => Cost < BaseCost;
-        public bool Upgraded;
         public bool Playable;
         public bool NeedsTarget;
         /// <summary>이번 전투에서 직접 사용을 완료한 TOP 개체인지 (`RD-07` RD07-TP01).</summary>
@@ -583,7 +582,6 @@ namespace DarkLegion.Core
                 Cost = CardPlayer.ResolveCost(Context, card),
                 BaseCost = card.Cost,
                 TopDirectUsed = card.TopDirectUsedInBattle,
-                Upgraded = card.Upgraded,
                 Selectable = true
             };
         }
@@ -905,7 +903,6 @@ namespace DarkLegion.Core
                 Cost = cost,
                 BaseCost = card.Cost,
                 TopDirectUsed = topAlreadyUsed,
-                Upgraded = card.Upgraded,
                 Playable = playable,
                 NeedsTarget = target == CardTarget.SelectedEnemy || target == CardTarget.SelectedAlly || target == CardTarget.AdjacentAlly || target == CardTarget.GraveyardAlly
             };

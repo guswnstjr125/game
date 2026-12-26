@@ -33,7 +33,7 @@ namespace DarkLegion.Tests.EditMode
             var run = Run();
             run.CurrentHp = 40;
             var o = RestFlow.Options(run, Data);
-            Assert.AreEqual((true, 24, true), (o.CanHeal, o.HealAmount, o.CanUpgrade), "floor(80 × 0.3) = 24");
+            Assert.AreEqual((true, 24), (o.CanHeal, o.HealAmount), "floor(80 × 0.3) = 24");
             Assert.IsTrue(RestFlow.Heal(run, Data));
             Assert.AreEqual(64, run.CurrentHp);
             run.CurrentHp = 70;
@@ -45,33 +45,12 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void Rest_UpgradeChosenCard_OnlyUpgradable()
-        {
-            var run = Run();
-            var target = run.Deck.First(c => c.CardId == "NEC_MON_001");
-            Assert.IsTrue(RestFlow.Upgrade(run, Data, target.InstanceId));
-            Assert.IsTrue(target.Upgraded);
-            Assert.IsFalse(RestFlow.Upgrade(run, Data, target.InstanceId), "이미 강화한 카드");
-            Assert.IsFalse(RestFlow.Upgrade(run, Data, 999), "없는 개체");
-        }
-
-        [Test]
         public void Rest_NeitherAvailable_ContinueOnly()
         {
             var run = Run();
-            foreach (var c in run.Deck) c.Upgraded = true;
             var o = RestFlow.Options(run, Data);
-            Assert.AreEqual((false, false, true), (o.CanHeal, o.CanUpgrade, o.ContinueOnly), "HP 가득 + 강화할 카드 없음 → [계속]만 (D-69)");
+            Assert.AreEqual((false, true), (o.CanHeal, o.ContinueOnly), "HP 가득 → [계속]만 (D-69)");
             Assert.IsFalse(RestFlow.Heal(run, Data));
-        }
-
-        [Test]
-        public void Upgradable_CursesNever_D75()
-        {
-            var run = Run();
-            var curse = run.AddCard("CUR_002");
-            Assert.IsFalse(RunDeckRules.IsUpgradable(curse, Data.Cards));
-            Assert.IsTrue(RunDeckRules.IsUpgradable(run.Deck[0], Data.Cards));
         }
 
         // ---------- 이벤트 추첨 (D-69, PROG-06) ----------
@@ -194,15 +173,13 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void BloodAltar_1_Lose20_UpgradeChosen_NeedsHpOver20AndUpgradable()
+        public void BloodAltar_1_Lose20_NeedsHpOver20()
         {
             var run = AtEvent();
             var o = Choose(run, "EVT_BLOOD_ALTAR", 1);
-            var target = run.Deck.First(c => c.CardId == "NEC_SKL_003");
-            Assert.IsFalse(EventFlow.Confirm(run, Data, o, new EventChoice()), "강화할 카드를 골라야 한다");
-            Assert.IsTrue(EventFlow.Confirm(run, Data, o, new EventChoice { UpgradeInstanceId = target.InstanceId }));
+            Assert.IsTrue(EventFlow.Confirm(run, Data, o, new EventChoice()));
             Assert.AreEqual(60, run.CurrentHp);
-            Assert.IsTrue(target.Upgraded);
+            Assert.IsFalse(run.Deck.Any(c => c.Upgraded));
 
             var low = AtEvent();
             low.CurrentHp = 20;
@@ -210,7 +187,7 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void BloodAltar_2_MapSacrifice_RemovesChosenMonster_RandomUpgrade()
+        public void BloodAltar_2_MapSacrifice_RemovesChosenMonster()
         {
             var run = AtEvent(seed: 6);
             var o = Choose(run, "EVT_BLOOD_ALTAR", 2);
@@ -219,7 +196,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(EventFlow.Confirm(run, Data, o, new EventChoice { SacrificeInstanceId = victim.InstanceId }));
             Assert.IsFalse(run.Deck.Contains(victim));
             Assert.AreEqual(9, run.Deck.Count);
-            Assert.AreEqual(1, run.Deck.Count(c => c.Upgraded), "남은 강화 가능 카드 중 무작위 1장");
+            Assert.AreEqual(0, run.Deck.Count(c => c.Upgraded));
             // 시작 덱 몬스터 6장(뼈 병사·구울·해골·역병 쥐·파편·용병): 5장 남아 3장 이상 → 가능
         }
 
@@ -321,15 +298,14 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void Shrine_2_SacrificeThenChosenUpgrade_NotTheRemovedCard()
+        public void Shrine_2_SacrificeOnly_RemovesChosenMonster()
         {
             var run = AtEvent();
             var o = Choose(run, "EVT_FORGOTTEN_SHRINE", 2);
             var victim = run.Deck.First(c => c.CardId == "NEC_MON_003");
-            Assert.IsFalse(EventFlow.Confirm(run, Data, o, new EventChoice { SacrificeInstanceId = victim.InstanceId, UpgradeInstanceId = victim.InstanceId }), "제거한 카드는 강화할 수 없다");
-            var up = run.Deck.First(c => c.CardId == "NEC_ACT_001");
-            Assert.IsTrue(EventFlow.Confirm(run, Data, o, new EventChoice { SacrificeInstanceId = victim.InstanceId, UpgradeInstanceId = up.InstanceId }));
-            Assert.IsTrue(up.Upgraded);
+            Assert.IsTrue(EventFlow.Confirm(run, Data, o, new EventChoice { SacrificeInstanceId = victim.InstanceId }));
+            Assert.IsFalse(run.Deck.Contains(victim));
+            Assert.IsFalse(run.Deck.Any(c => c.Upgraded));
             Assert.AreEqual(9, run.Deck.Count);
         }
 
@@ -439,7 +415,7 @@ namespace DarkLegion.Tests.EditMode
         public void Cur002_OverflowToDiscard_DoesNotTrigger()
         {
             var ctx = BattleWith("CUR_002");
-            for (int i = 0; i < 10; i++) ctx.Player.Deck.AddToHand(Data.Cards.Get("NEC_SKL_003").CreateCard(100 + i, false));
+            for (int i = 0; i < 10; i++) ctx.Player.Deck.AddToHand(Data.Cards.Get("NEC_SKL_003").CreateCard(100 + i));
             ctx.StartPlayerTurn();
             Assert.AreEqual(0, ctx.Player.Statuses.Stacks(StatusType.Burn), "손패 10장 → 버린 더미, 발동 없음 (D-75)");
         }

@@ -170,7 +170,7 @@ namespace DarkLegion.Tests.EditMode
                 Assert.AreEqual(PlayResult.Ok, CardPlayer.Play(battle, new CardPlay { Card = top, Position = SlotPosition.Front }));
                 var knight = battle.Allies.Single();
                 knight.CurrentHP = 10;
-                var light = battle.Cards.Get(C + "HOL_SS01").CreateCard(deck.NextInstanceId(), false);
+                var light = battle.Cards.Get(C + "HOL_SS01").CreateCard(deck.NextInstanceId());
                 Assert.IsTrue(deck.AddToHand(light));
                 Assert.AreEqual(PlayResult.Ok, CardPlayer.Play(battle, new CardPlay { Card = light, Target = knight }));
                 Assert.AreEqual((true, true), (top.TopDirectUsedInBattle, battle.OfficialRelics.IsUsed(RelicIds.StarterScripture)));
@@ -229,7 +229,7 @@ namespace DarkLegion.Tests.EditMode
 
             // 비용 0 몬스터는 할인을 쓰지 않는다. 공식 카드에는 없어 시험용으로 만든다.
             ctx.Cards.Add(new CardDefinition { Id = "SYN_FREE", Class = "NEC", Type = CardType.Monster, Cost = 0, Hp = 3, Atk = 1 });
-            var free = ctx.Cards.Get("SYN_FREE").CreateCard(ctx.Player.Deck.NextInstanceId(), false);
+            var free = ctx.Cards.Get("SYN_FREE").CreateCard(ctx.Player.Deck.NextInstanceId());
             Assert.IsTrue(ctx.Player.Deck.AddToHand(free));
             Assert.AreEqual(PlayResult.Ok, Play(s, free, slot: SlotPosition.Extra1));
             Assert.AreEqual((9, 1), (ctx.Player.CurrentCrystal, CardPlayer.ResolveCost(ctx, golem)), "비용 0 소환 뒤에도 예약이 남는다");
@@ -376,7 +376,7 @@ namespace DarkLegion.Tests.EditMode
             EmptyPiles(ctx.Player.Deck);
             Hit(ctx, ally, enemy, 1);
             Assert.IsFalse(ctx.OfficialRelics.IsUsed(RelicIds.StarterToken));
-            var card = ctx.Cards.Get(C + "COM_SS01").CreateCard(ctx.Player.Deck.NextInstanceId(), false);
+            var card = ctx.Cards.Get(C + "COM_SS01").CreateCard(ctx.Player.Deck.NextInstanceId());
             ctx.Player.Deck.PlaceOnTop(new[] { card });
             Hit(ctx, ally, enemy, 1);
             Assert.AreEqual((true, CardZone.Hand, 1), (ctx.OfficialRelics.IsUsed(RelicIds.StarterToken), card.Zone, card.CombatCostDiscount));
@@ -388,7 +388,7 @@ namespace DarkLegion.Tests.EditMode
         {
             var (s, enemy, ally) = Hunt(5);
             var ctx = s.Context;
-            var curse = ctx.Cards.Get(id).CreateCard(ctx.Player.Deck.NextInstanceId(), false);
+            var curse = ctx.Cards.Get(id).CreateCard(ctx.Player.Deck.NextInstanceId());
             ctx.Player.Deck.PlaceOnTop(new[] { curse });
             Hit(ctx, ally, enemy, 1);
             Assert.AreEqual((true, CardZone.Hand, 0), (ctx.OfficialRelics.IsUsed(RelicIds.StarterToken), curse.Zone, CardPlayer.ResolveCost(ctx, curse)));
@@ -407,7 +407,7 @@ namespace DarkLegion.Tests.EditMode
             jab.Echo = true;
             try
             {
-                var card = jab.CreateCard(deck.NextInstanceId(), false);
+                var card = jab.CreateCard(deck.NextInstanceId());
                 deck.PlaceOnTop(new[] { card });
                 Hit(ctx, ally, enemy, 1);
                 Assert.AreEqual((CardZone.Hand, 0), (card.Zone, CardPlayer.ResolveCost(ctx, card)), "비용 1이 0이 된다");

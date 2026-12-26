@@ -79,7 +79,7 @@ namespace DarkLegion.Core
             if (!registry.IsValid) throw new System.InvalidOperationException("transforming entity is not registered: " + registry.Reason);
             context.Triggers.ReleaseSource(m, livingOnly: false, definitionId: from);
             m.ElementTransformedRound = context.Turn;
-            m.SourceCard?.SetBattleForm(form.Id, form.CostFor(m.SourceCard.Upgraded));
+            m.SourceCard?.SetBattleForm(form.Id, form.Cost);
             Record(context, BattleEventKind.ElementTransformed, m, $"{from}>{form.Id}:{Element}");
             OfficialRelicEffects.OnElementTransformed(context);
         }

@@ -256,7 +256,7 @@ namespace DarkLegion.Sim
                     Note("알 수 없는 카드: " + card.CardId);
                     continue;
                 }
-                int cost = def.CostFor(card.Upgraded);
+                int cost = def.Cost;
                 if (ctx.Player.CurrentCrystal < cost) continue;
                 if (def.Type == CardType.Monster)
                 {
@@ -366,7 +366,7 @@ namespace DarkLegion.Sim
                         Fodder = target is RuntimeMonster fodder && IsFodder(fodder),
                         TargetHp = target == null ? 0 : target.CurrentHP,
                         CrystalGain = def.Id == "NEC_ACT_001" && target is RuntimeMonster victim
-                            ? (int)def.Param("CrystalBonus", card.Upgraded, 1) // 공통 희생 Crystal 없음 (RD08-D06)
+                            ? (int)def.Param("CrystalBonus", 1) // 공통 희생 Crystal 없음 (RD08-D06)
                             : 0,
                         Apply = () => Play(ctx, card, capturedTarget, null, capturedChosen, false)
                     };
@@ -708,9 +708,9 @@ namespace DarkLegion.Sim
 
         void FillCardFlags(BattleContext ctx, CardDefinition def, RuntimeCard card, RuntimeUnit target, Draft draft)
         {
-            int damage = (int)def.Param("Damage", card.Upgraded, 0);
-            int heal = (int)def.Param("Heal", card.Upgraded, 0);
-            int shield = (int)def.Param("Shield", card.Upgraded, 0);
+            int damage = (int)def.Param("Damage", 0);
+            int heal = (int)def.Param("Heal", 0);
+            int shield = (int)def.Param("Shield", 0);
             draft.Survival = heal > 0 || shield > 0;
             if (damage <= 0 || ctx.Enemies.Count == 0) return;
             if (target is RuntimeEnemy one)
@@ -759,7 +759,7 @@ namespace DarkLegion.Sim
             bool open = FreeSlots(ctx).Count > 0;
             var blocked = hand.Where(c => IsMonster(ctx, c) && !open).OrderByDescending(c => c.Cost).ThenBy(c => c.InstanceId).FirstOrDefault();
             if (blocked != null) return blocked;
-            var expensive = hand.Where(c => ctx.Cards.Get(c.CardId) != null && ctx.Player.CurrentCrystal < ctx.Cards.Get(c.CardId).CostFor(c.Upgraded))
+            var expensive = hand.Where(c => ctx.Cards.Get(c.CardId) != null && ctx.Player.CurrentCrystal < ctx.Cards.Get(c.CardId).Cost)
                 .OrderByDescending(c => c.Cost).ThenBy(c => c.InstanceId).FirstOrDefault();
             if (expensive != null) return expensive;
             return hand.OrderBy(c => c.CardId == Shard ? 0 : 1).ThenBy(c => c.Cost).ThenBy(c => c.InstanceId).First();
@@ -808,7 +808,7 @@ namespace DarkLegion.Sim
             foreach (var card in ctx.Player.Deck.Hand)
             {
                 var def = ctx.Cards.Get(card.CardId);
-                if (def == null || ctx.Player.CurrentCrystal >= def.CostFor(card.Upgraded)) continue;
+                if (def == null || ctx.Player.CurrentCrystal >= def.Cost) continue;
                 if (def.Type == CardType.Monster && FreeSlots(ctx).Count == 0) continue;
                 return true;
             }

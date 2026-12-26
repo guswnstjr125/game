@@ -369,17 +369,16 @@ namespace DarkLegion.Core
             },
             ["NEC_ACT_003"] = new CardHandler
             {
-                // 죽음의 소용돌이: 아군 몬스터마다 자기 현재 HP(강화 ×1.2)만큼 정면의 적에게 카드 피해. 정면이 비면 적 앞줄.
+                // 죽음의 소용돌이: 아군 몬스터마다 자기 현재 HP만큼 정면의 적에게 카드 피해. 정면이 비면 적 앞줄.
                 // 피해를 모두 더하면 "합산 HP"다 (`17` "해당 몬스터 전방의 적", `10` §4 Sum, D-63)
                 Enqueue = (c, p) =>
                 {
-                    double mult = p.P("DamageMult", 1.0);
                     foreach (var a in c.Allies.Where(a => !a.IsDead).ToList())
                     {
                         var pos = c.Field.PositionOf(a);
                         var target = (pos.HasValue ? c.Field.At(TeamType.Enemy, pos.Value) : null) ?? c.Field.FrontLine(TeamType.Enemy);
                         if (target == null || target.IsDead) continue;
-                        c.Queue.EnqueueMain(new DamageAction { Source = c.Player, Target = target, BaseDamage = (int)System.Math.Floor(a.CurrentHP * mult) });
+                        c.Queue.EnqueueMain(new DamageAction { Source = c.Player, Target = target, BaseDamage = a.CurrentHP });
                     }
                 }
             },
@@ -566,7 +565,7 @@ namespace DarkLegion.Core
                 OfficialCardRuntime.OnDrawn(c, card, def.Official);
                 return;
             }
-            int value = (int)def.Param("Value1", false);
+            int value = (int)def.Param("Value1");
             switch (card.CardId)
             {
                 case "CUR_002":
@@ -1099,7 +1098,7 @@ namespace DarkLegion.Core
         /// <summary>몬스터 효과 수치: 카드 정의 Params "Value"(임포터가 Monster_Effects Value에서 채움), 없으면 기본값.</summary>
         private static int Value(BattleContext c, RuntimeMonster m, int fallback)
         {
-            return (int)(c.Cards?.Get(m.DataId)?.Param("Value", m.SourceCard != null && m.SourceCard.Upgraded, fallback) ?? fallback);
+            return (int)(c.Cards?.Get(m.DataId)?.Param("Value", fallback) ?? fallback);
         }
 
         private static void Trigger(BattleContext c, string label, System.Action<BattleContext> run)

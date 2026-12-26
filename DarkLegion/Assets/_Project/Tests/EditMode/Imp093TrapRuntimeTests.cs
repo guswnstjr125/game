@@ -66,7 +66,7 @@ namespace DarkLegion.Tests.EditMode
 
         private RuntimeCard Hand(string id)
         {
-            var card = _ctx.Cards.Get(id).CreateCard(++_id, false);
+            var card = _ctx.Cards.Get(id).CreateCard(++_id);
             card.IsFromRunDeck = true;
             Assert.IsTrue(_ctx.Player.Deck.AddToHand(card), id);
             return card;
@@ -271,7 +271,7 @@ namespace DarkLegion.Tests.EditMode
             var b = Ally(SlotPosition.Middle, 5);
             var e = Enemy(SlotPosition.Front, 80, Buff());
             StartTurn();
-            for (int i = 0; i < 4; i++) _ctx.Player.Deck.AddGeneratedToDiscard(_ctx.Cards.Get(Thorn).CreateCard(++_id, false));
+            for (int i = 0; i < 4; i++) _ctx.Player.Deck.AddGeneratedToDiscard(_ctx.Cards.Get(Thorn).CreateCard(++_id));
             var scent = Install(BloodScent);
             Judge(c => c.Queue.EnqueueMain(new SacrificeAction { Target = a }));
             Assert.IsTrue(a.IsDead);
@@ -732,7 +732,7 @@ namespace DarkLegion.Tests.EditMode
                 target.CurrentHP = hp;
             }
             StartTurn();
-            var next = _ctx.Cards.Get(BearTrap).CreateCard(++_id, false);
+            var next = _ctx.Cards.Get(BearTrap).CreateCard(++_id);
             _ctx.Player.Deck.PlaceOnTop(new[] { next });
             var card = Install(trap);
             if (trap == Bell)
