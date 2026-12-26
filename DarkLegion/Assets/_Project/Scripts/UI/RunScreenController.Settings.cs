@@ -340,13 +340,14 @@ namespace DarkLegion.UI
         /// <summary>창이 닫히면 남은 맨 위 창이나 화면으로 초점을 돌린다.</summary>
         void FocusTopLayer()
         {
-            foreach (var root in new[] { _errorRoot, _confirmRoot, _guideListRoot, _settingsRoot, _offerRoot, _guideRoot, _pauseRoot })
+            foreach (var root in new[] { _errorRoot, _confirmRoot, _guideListRoot, _settingsRoot, _cardsRoot, _offerRoot, _guideRoot, _pauseRoot })
                 if (Shown(root)) { UiKit.Focus(root.GetComponentInChildren<Button>()); return; }
             UiKit.Focus(_battleView == null ? _panel?.First : null);
         }
 
         void BuildSettingsLayers()
         {
+            BuildCardLayers();
             _guideRoot = Layer("GuideBubbleLayer", 72, Color.clear);
             _guideRoot.GetComponent<Image>().raycastTarget = false;
             _offerRoot = Layer("GuideOffer", 73, new Color(0f, 0f, 0f, 0.6f));

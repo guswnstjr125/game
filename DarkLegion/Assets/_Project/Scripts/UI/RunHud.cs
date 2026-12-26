@@ -1,0 +1,44 @@
+using System.Collections.Generic;
+using DarkLegion.Core;
+using TMPro;
+using UnityEngine;
+
+namespace DarkLegion.UI
+{
+    /// <summary>맵·보상·이벤트·상점·휴식이 함께 쓰는 위쪽 정보 줄: HP·골드·런 덱·유물·노드 버프·층 디버프 (W-04). 조회만 한다.</summary>
+    static class RunHud
+    {
+        internal static void Draw(RunScreenController host, Transform root, RunSummaryView run)
+        {
+            UiKit.Box(root, "HudBar", UiKit.Panel, 0f, 500f, 1920f, 80f);
+            UiKit.Text(root, "RunSummary", "HP " + run.Hp + "/" + run.MaxHp + "    골드 " + run.Gold + "    " + host.ClassName(run.ClassId) + "    "
+                + run.Floor + "층 " + host.FloorName(run.Floor) + "    진행 " + run.CompletedNodes + "/" + run.TotalNodes, 28, -240f, 500f, 1380f, 60f, TextAlignmentOptions.MidlineLeft);
+            UiKit.Button(root, "OpenDeck", "런 덱 " + run.Deck.Count + " (D)", 660f, 500f, 230f, 60f, host.OpenDeck);
+            UiKit.Button(root, "OpenPause", "≡", 870f, 500f, 80f, 60f, host.OpenPause, 32);
+
+            var chips = new List<(string name, string text, string title, string body)>();
+            foreach (string relic in run.Relics) chips.Add(("Relic_" + relic, host.NameOf(relic), "유물 · " + host.NameOf(relic), host.Display.RelicDescription(relic)));
+            Row(host, root, "유물", chips, 425f);
+            chips.Clear();
+            foreach (var buff in run.NodeBuffs)
+                chips.Add(("Buff_" + buff.DefinitionId, host.NameOf(buff.DefinitionId) + "\n남은 전투 노드 " + buff.RemainingNodes, "노드 버프 · " + host.NameOf(buff.DefinitionId), RunLabels.NodeBuff(host, buff)));
+            foreach (var debuff in run.FloorDebuffs)
+                chips.Add(("Debuff_" + debuff.InstanceSequence, host.NameOf(debuff.DefinitionId) + "\n" + debuff.Value, "층 디버프 · " + host.NameOf(debuff.DefinitionId),
+                    "수치 " + debuff.Value + ". " + (debuff.Purifiable ? "휴식에서 정화할 수 있습니다." : "정화할 수 없습니다.") + " 다음 층으로 가면 사라집니다."));
+            Row(host, root, "효과", chips, 350f);
+        }
+
+        static void Row(RunScreenController host, Transform root, string label, List<(string name, string text, string title, string body)> chips, float y)
+        {
+            UiKit.Text(root, "Hud" + label, label + (chips.Count == 0 ? " 없음" : ""), 24, -880f, y, 130f, 64f, TextAlignmentOptions.MidlineLeft);
+            float width = Mathf.Min(230f, 1740f / Mathf.Max(1, chips.Count));
+            float x = -805f + width / 2f;
+            foreach (var chip in chips)
+            {
+                var box = UiKit.Button(root, chip.name, chip.text, x, y, width - 8f, 66f, () => { }, 21);
+                host.Tip(box.gameObject, chip.title, chip.body);
+                x += width;
+            }
+        }
+    }
+}

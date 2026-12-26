@@ -56,21 +56,66 @@ namespace DarkLegion.UI
         internal override void Render(RunViewModel view)
         {
             var run = view.Run;
-            UiKit.Text(Root, "RunSummary", run.Floor + "층 " + run.Node + "번   HP " + run.Hp + "/" + run.MaxHp + "   골드 " + run.Gold, 28, 0f, 460f, 1700f, 56f);
+            RunHud.Draw(Host, Root, run);
+            UiKit.Text(Root, "FloorTitle", run.Floor + "층 · " + Host.FloorName(run.Floor), 40, 0f, 230f, 1500f, 64f);
+            UiKit.Text(Root, "FloorIntro", Host.Display.OfficialText("floor." + run.Floor + ".intro"), 26, 0f, 170f, 1700f, 50f);
+            UiKit.Box(Root, "Path", UiKit.Control, 0f, 0f, 200f * (run.FloorNodes.Count - 1), 8f);
             float x = -200f * (run.FloorNodes.Count - 1) / 2f;
             foreach (var node in run.FloorNodes)
             {
-                var button = UiKit.Button(Root, "Node_" + node.Node, node.Node + "\n" + RunLabels.Node(node.Kind) + (node.Completed ? "\n완료" : node.Current ? "\n현재" : ""),
-                    x, 0f, 180f, 150f, () => Host.Submit(UiInputRequest.Progress, s => s.EnterNode()), 24);
+                var button = UiKit.Button(Root, "Node_" + node.Node, RunLabels.Icon(node.Kind) + "\n" + RunLabels.Node(node.Kind) + "\n"
+                    + (node.Completed ? "✓ 완료" : node.Current ? "▶ 현재" : "잠김"), x, 0f, 172f, 170f, () => { if (node.Current) Enter(); }, 26);
                 button.interactable = node.Current;
-                if (node.Current) First = button;
+                if (node.Current)
+                {
+                    First = button;
+                    UiKit.Frame(button.transform, 172f, 170f, 5f, UiKit.Focused);
+                }
+                UiKit.Text(Root, "NodeNumber_" + node.Node, node.Node.ToString(), 24, x, -110f, 120f, 40f);
                 x += 200f;
             }
+            UiKit.Text(Root, "MapHint", "Enter 들어가기 · D 런 덱 · Esc 일시정지", 24, 0f, -470f, 1500f, 44f);
+        }
+
+        /// <summary>유형별 진입 명령은 세션이 확정 맵으로 고른다. 화면은 칸 번호를 넘기지 않는다.</summary>
+        void Enter() => Host.Submit(UiInputRequest.Progress, s => s.EnterNode());
+
+        internal override void ReadKeys(Keyboard keys)
+        {
+            if (keys.dKey.wasPressedThisFrame) Host.OpenDeck();
         }
     }
 
     static class RunLabels
     {
+        internal static string Icon(NodeKind kind)
+        {
+            switch (kind)
+            {
+                case NodeKind.Battle: return "▲";
+                case NodeKind.Elite: return "◆";
+                case NodeKind.Boss: return "★";
+                case NodeKind.Event: return "?";
+                case NodeKind.Shop: return "■";
+                case NodeKind.Rest: return "♥";
+                default: return "·";
+            }
+        }
+
+        internal static string Card(CardDefinition card)
+        {
+            if (card == null) return "";
+            switch (card.Type)
+            {
+                case CardType.Monster: return "몬스터 · 비용 " + card.Cost + "\nHP " + card.Hp + "  ATK " + card.Atk + "  DEF " + card.Def;
+                case CardType.Curse: return "저주";
+                default: return (card.Type == CardType.Skill ? "스킬" : "액션") + " · 비용 " + card.Cost;
+            }
+        }
+
+        internal static string NodeBuff(RunScreenController host, RunBuffView buff) => host.Display.OfficialText("nodebuff." + buff.DefinitionId + ".desc", ("value", buff.Value))
+            + "\n남은 전투 노드 " + buff.RemainingNodes;
+
         internal static string Node(NodeKind kind)
         {
             switch (kind)

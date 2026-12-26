@@ -115,7 +115,7 @@ namespace DarkLegion.UI
         /// </summary>
         internal bool Submit(UiInputRequest request, Func<RunScreenSession, bool> command, bool conditionMet = false)
         {
-            if (Session == null || Busy || Shown(_guideRoot) || Shown(_offerRoot)) return false;
+            if (Session == null || Busy || Shown(_guideRoot) || Shown(_offerRoot) || Shown(_cardsRoot) || Shown(_floorRoot)) return false;
             return _gate.Submit(_gate.Owner, request, UiInputState.Saving, () => Execute(command), conditionMet) == UiInputResult.Accepted;
         }
 
@@ -156,7 +156,7 @@ namespace DarkLegion.UI
             return Error != null ? UiInputState.SaveFailed : (UiInputState?)null;
         }
 
-        bool ModalOpen => Shown(_pauseRoot) || Shown(_confirmRoot) || Shown(_settingsRoot) || Shown(_guideListRoot) || Shown(_offerRoot) || Error != null || Busy;
+        bool ModalOpen => Shown(_pauseRoot) || Shown(_confirmRoot) || Shown(_settingsRoot) || Shown(_guideListRoot) || Shown(_offerRoot) || Shown(_cardsRoot) || Shown(_floorRoot) || Error != null || Busy;
 
         // ===== 그리기 =====
 
@@ -187,6 +187,7 @@ namespace DarkLegion.UI
                 _gate.Take(View.Screen.ToString(), RestingState);
                 _panel = PanelFor(View.Screen);
                 _panel.Open(this, _screenRoot);
+                ShowFloorMove();
             }
             Redraw();
         }
@@ -206,6 +207,8 @@ namespace DarkLegion.UI
         void CloseLayers()
         {
             CloseGuide();
+            HideCards();
+            _floorRoot.gameObject.SetActive(false);
             CloseGuideList();
             CloseSettings();
             ClosePause();
@@ -236,7 +239,7 @@ namespace DarkLegion.UI
             view.OpenPause = OpenPause;
             view.InputBlocked = () => ModalOpen || Shown(_guideRoot) || _escapeFrame == Time.frameCount;
             view.OverlayState = OverlayState;
-            view.PauseInspect = () => (Shown(_pauseRoot) || Shown(_guideRoot)) && !Shown(_confirmRoot) && !Shown(_settingsRoot) && !Shown(_guideListRoot) && Error == null;
+            view.PauseInspect = () => (Shown(_pauseRoot) || Shown(_guideRoot)) && !Shown(_confirmRoot) && !Shown(_settingsRoot) && !Shown(_guideListRoot) && !Shown(_cardsRoot) && Error == null;
             view.TakeInput(_gate);
             _battleView = view;
             if (View.BattleResumed) ShowBanner("전투 시작 지점에서 재개합니다");
@@ -286,6 +289,7 @@ namespace DarkLegion.UI
             if (inactive != _inactive) Session.SetInactive(_inactive = inactive);
             if (_pauseDeferred) OpenPause();
             TickSettings();
+            TickFloorMove();
             ReadKeys();
             UpdateGuide();
         }
@@ -314,6 +318,13 @@ namespace DarkLegion.UI
             {
                 if (escape) { _escapeFrame = Time.frameCount; CloseGuideList(); }
                 else ReadModalKeys(_guideListRoot);
+                return;
+            }
+            if (Shown(_floorRoot)) return;
+            if (Shown(_cardsRoot))
+            {
+                if (escape) { _escapeFrame = Time.frameCount; CloseCards(); }
+                else ReadCardKeys(keys);
                 return;
             }
             if (Shown(_settingsRoot))
@@ -385,15 +396,16 @@ namespace DarkLegion.UI
             // 전투 중에는 전투 HP를 보인다. 런 HP는 전투가 끝나야 바뀐다 (FIX-02).
             var fighter = _shownBattle?.Context.Player;
             int hp = fighter?.CurrentHP ?? run.Hp, maxHp = fighter?.MaxHP.FinalValue ?? run.MaxHp;
-            var panel = Dialog(_pauseRoot, 640f, 620f, "일시정지");
+            var panel = Dialog(_pauseRoot, 640f, 700f, "일시정지");
             UiKit.Text(panel, "PauseSummary", ClassName(run.ClassId) + " · " + run.Floor + "층 " + run.Node + "번\nHP " + hp + "/" + maxHp + " · 골드 " + run.Gold,
-                24, 0f, 160f, 580f, 80f);
-            UiKit.Button(panel, "ResumeGame", "계속", 0f, 60f, 360f, 64f, Resume);
-            UiKit.Button(panel, "PauseSettings", "설정", 0f, -20f, 360f, 64f, OpenSettings);
-            UiKit.Button(panel, "OpenForfeit", "런 포기", 0f, -100f, 360f, 64f, () => Confirm(
+                24, 0f, 200f, 580f, 80f);
+            UiKit.Button(panel, "ResumeGame", "계속", 0f, 110f, 360f, 64f, Resume);
+            UiKit.Button(panel, "PauseDeck", "런 덱", 0f, 34f, 360f, 64f, OpenDeck);
+            UiKit.Button(panel, "PauseSettings", "설정", 0f, -42f, 360f, 64f, OpenSettings);
+            UiKit.Button(panel, "OpenForfeit", "런 포기", 0f, -118f, 360f, 64f, () => Confirm(
                 "런을 포기할까요?", "지금까지의 진행이 끝나고 포기로 기록됩니다. 되돌릴 수 없습니다.", "런 포기",
                 () => Submit(UiInputRequest.PauseMenu, s => s.Forfeit())));
-            UiKit.Button(panel, "PauseToTitle", "타이틀로", 0f, -180f, 360f, 64f, () => Confirm(
+            UiKit.Button(panel, "PauseToTitle", "타이틀로", 0f, -194f, 360f, 64f, () => Confirm(
                 "타이틀로 갈까요?", _battleView != null ? "이 전투는 처음부터 다시 시작됩니다." : "마지막 저장 지점에서 이어 할 수 있습니다.", "타이틀로",
                 () => Submit(UiInputRequest.PauseMenu, s => s.ReturnToTitle())));
         }
@@ -518,6 +530,7 @@ namespace DarkLegion.UI
             }
             if (FindFirstObjectByType<EventSystem>() == null)
                 _eventsGo = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+            UiKit.MoveWithArrowsOnly(EventSystem.current == null ? _eventsGo?.GetComponent<InputSystemUIInputModule>() : EventSystem.current.GetComponent<InputSystemUIInputModule>());
             var back = UiKit.Stretch(UiKit.Canvas(_root, "ScreenCanvas", 0), "Back");
             back.gameObject.AddComponent<Image>().color = UiKit.Back;
             _screenRoot = UiKit.Stretch(back, "Screen");

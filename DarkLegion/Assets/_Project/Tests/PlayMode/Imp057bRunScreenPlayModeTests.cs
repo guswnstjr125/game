@@ -186,7 +186,7 @@ namespace DarkLegion.Tests.PlayMode
             foreach (var b in pause.GetComponentsInChildren<Button>())
                 foreach (var next in new[] { b.FindSelectableOnUp(), b.FindSelectableOnDown(), b.FindSelectableOnLeft(), b.FindSelectableOnRight() })
                     Assert.IsTrue(next == null || next.transform.IsChildOf(pause), b.name + " → " + next);
-            Assert.AreSame(Named("PauseSettings"), Named("ResumeGame").FindSelectableOnDown());
+            Assert.AreSame(Named("PauseDeck"), Named("ResumeGame").FindSelectableOnDown());
             yield return Press("PauseToTitle");
             var cancel = Named("ConfirmCancel");
             Assert.AreSame(Named("ConfirmAccept"), cancel.FindSelectableOnLeft());

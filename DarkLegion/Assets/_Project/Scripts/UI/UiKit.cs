@@ -2,6 +2,8 @@ using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
 namespace DarkLegion.UI
@@ -66,6 +68,24 @@ namespace DarkLegion.UI
             Side(width / 2f - thickness / 2f, 0f, thickness, height);
         }
 
+        /// <summary>세로로 넘기는 목록. 돌려주는 칸에 가운데 원점으로 내용을 놓는다.</summary>
+        internal static RectTransform Scroll(Transform parent, string name, float x, float y, float width, float height, float contentHeight, out ScrollRect scroll)
+        {
+            var view = Box(parent, name, Panel, x, y, width, height);
+            view.gameObject.AddComponent<RectMask2D>();
+            var content = new GameObject("Content", typeof(RectTransform)).GetComponent<RectTransform>();
+            content.SetParent(view, false);
+            content.anchorMin = content.anchorMax = content.pivot = new Vector2(0.5f, 0.5f);
+            content.sizeDelta = new Vector2(width, contentHeight);
+            scroll = view.gameObject.AddComponent<ScrollRect>();
+            scroll.content = content;
+            scroll.viewport = view;
+            scroll.horizontal = false;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 60f;
+            return content;
+        }
+
         internal static TMP_Text Text(Transform parent, string name, string text, int size, float x, float y, float width, float height,
             TextAlignmentOptions alignment = TextAlignmentOptions.Center)
         {
@@ -108,6 +128,16 @@ namespace DarkLegion.UI
                 child.transform.SetParent(null, false);
                 UnityEngine.Object.Destroy(child);
             }
+        }
+
+        /// <summary>uGUI 기본 이동에는 WASD도 들어 있다. A(자동 공격)와 D(덱)가 초점까지 옮기지 않게 화살표만 남긴다 (§7.4).</summary>
+        internal static void MoveWithArrowsOnly(InputSystemUIInputModule module)
+        {
+            var move = module == null || module.move == null ? null : module.move.action;
+            if (move == null) return;
+            for (int i = 0; i < move.bindings.Count; i++)
+                if (Array.IndexOf(new[] { "<Keyboard>/w", "<Keyboard>/a", "<Keyboard>/s", "<Keyboard>/d" }, move.bindings[i].path) >= 0)
+                    move.ApplyBindingOverride(i, "");
         }
 
         internal static void Focus(Selectable target)

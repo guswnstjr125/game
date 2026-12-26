@@ -14,7 +14,7 @@ namespace DarkLegion.Tests.EditMode
     [Category("IMP_057B")]
     public sealed class Imp057bRunScreenSessionTests
     {
-        static OfficialProductCatalog _official;
+        internal static OfficialProductCatalog _official;
         readonly List<string> _dirs = new List<string>();
 
         /// <summary>실제 디스크 위에서 지정한 파일의 쓰기만 실패시킨다.</summary>
@@ -46,7 +46,9 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [OneTimeSetUp]
-        public void LoadCatalog()
+        public void LoadCatalog() => EnsureCatalog();
+
+        internal static void EnsureCatalog()
         {
             if (_official != null) return;
             var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
@@ -71,15 +73,15 @@ namespace DarkLegion.Tests.EditMode
             return d;
         }
 
-        static RunScreenSession Open(string dir, ISaveFileSystem files = null, IRunPlayClock clock = null, long seed = 47001L)
+        internal static RunScreenSession Open(string dir, ISaveFileSystem files = null, IRunPlayClock clock = null, long seed = 47001L)
         {
             int id = 0;
             return new RunScreenSession(dir, _official, null, files, clock, () => "RUN-057B-" + ++id + "-" + Guid.NewGuid().ToString("N"), () => seed);
         }
 
-        static RunViewModel View(RunScreenSession s) => s.ReadModel.CaptureSnapshot();
+        internal static RunViewModel View(RunScreenSession s) => s.ReadModel.CaptureSnapshot();
 
-        static string RunFile(string dir) => Path.Combine(dir, OfficialRunCheckpointStore.FileName);
+        internal static string RunFile(string dir) => Path.Combine(dir, OfficialRunCheckpointStore.FileName);
 
         static OfficialRunSavePhase PhaseOnDisk(string dir)
         {
@@ -87,10 +89,10 @@ namespace DarkLegion.Tests.EditMode
             return dto.Phase;
         }
 
-        static void Judge(BattleContext ctx, Action<BattleContext> act) =>
+        internal static void Judge(BattleContext ctx, Action<BattleContext> act) =>
             ctx.ExecuteJudgment(new JudgmentInputRecord("Imp057B", ctx.Player.EntityId), act, JudgmentInputKind.System);
 
-        static void Win(BattleContext ctx)
+        internal static void Win(BattleContext ctx)
         {
             for (int wave = 0; wave < 6 && ctx.Outcome == BattleOutcome.None; wave++)
             {
@@ -104,7 +106,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(BattleOutcome.Victory, ctx.Outcome);
         }
 
-        static void Lose(BattleContext ctx)
+        internal static void Lose(BattleContext ctx)
         {
             Judge(ctx, c => c.Queue.EnqueueMain(new DamageAction
             {
@@ -114,7 +116,7 @@ namespace DarkLegion.Tests.EditMode
         }
 
         /// <summary>화면 명령만으로 현재 칸을 끝낸다.</summary>
-        static void PlayNode(RunScreenSession s)
+        internal static void PlayNode(RunScreenSession s)
         {
             string at = View(s).Run.NodeId;
             if (s.Screen == RunScreen.Map) Assert.IsTrue(s.EnterNode(), at + " enter " + View(s).RejectedReason);
@@ -122,7 +124,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsNull(s.Error, at + " " + s.Error?.Code);
         }
 
-        static void Step(RunScreenSession s, string at)
+        internal static void Step(RunScreenSession s, string at)
         {
             var view = View(s);
             switch (s.Screen)
@@ -153,7 +155,7 @@ namespace DarkLegion.Tests.EditMode
             }
         }
 
-        static void PlayTo(RunScreenSession s, Func<RunSummaryView, bool> stop)
+        internal static void PlayTo(RunScreenSession s, Func<RunSummaryView, bool> stop)
         {
             for (int guard = 0; guard < 60; guard++)
             {

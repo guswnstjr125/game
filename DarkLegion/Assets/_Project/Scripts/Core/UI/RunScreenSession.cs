@@ -36,6 +36,7 @@ namespace DarkLegion.Core
         bool _battleResumed;
         IReadOnlyList<string> _specialCards;
         NodeCompletionResult _completion;
+        RunSummaryView _leftFloor;
         RunSettlementReceipt _receipt;
         string _rejected;
         bool _inactive;
@@ -142,6 +143,7 @@ namespace DarkLegion.Core
             _retry = null;
             _afterRetry = null;
             _completion = null;
+            _leftFloor = null;
             _receipt = null;
             _rejected = null;
             _battleResumed = false;
@@ -189,6 +191,7 @@ namespace DarkLegion.Core
             return Do(RunSavePoint.CompleteNode, () => _run.TryCompleteNode(out done), () =>
             {
                 _completion = done ?? CompletionAfterRetry(before);
+                _leftFloor = _completion.FloorTransitioned ? before : null;
                 Route();
             });
         }
@@ -375,6 +378,7 @@ namespace DarkLegion.Core
         bool Do(RunSavePoint point, Func<OfficialCheckpointStatus> command, Action then)
         {
             _completion = null;
+            _leftFloor = null;
             PauseClock();
             OfficialCheckpointStatus status;
             try { status = command(); }
@@ -620,6 +624,7 @@ namespace DarkLegion.Core
             if (run == null || _run.IsSaveBlocked) return view;
             view.Run = RunSummaryView.Of(run);
             view.Completion = _completion;
+            view.LeftFloor = _leftFloor;
             view.BattleResumed = _battleResumed;
             view.SpecialCards = _specialCards;
             view.NodeEffectConfirmed = run.HasConfirmedNodeEffect(run.CurrentNodeId);

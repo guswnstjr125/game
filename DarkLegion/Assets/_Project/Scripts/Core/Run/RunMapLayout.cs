@@ -7,12 +7,20 @@ namespace DarkLegion.Core
     /// <summary>확정 맵의 한 칸. 층 표시 번호와 층 안 순번(1~9), 확정 유형만 가진다.</summary>
     public sealed class RunMapNode
     {
+        /// <summary>노드 ID. 화면과 진행 코드는 문자열을 만들지 않고 이 값을 쓴다 (DC-RUN-07).</summary>
+        public string Id { get; }
+        /// <summary>다음 노드 ID. 단일 경로에서는 하나이고 마지막 노드는 비어 있다.</summary>
+        public IReadOnlyList<string> NextIds { get; }
         public int Floor { get; }
         public int Position { get; }
         public NodeKind Kind { get; }
 
         internal RunMapNode(int floor, int position, NodeKind kind)
         {
+            Id = RunState.NodeId(floor, position);
+            NextIds = position < RunMap.NodesPerFloor ? Array.AsReadOnly(new[] { RunState.NodeId(floor, position + 1) })
+                : floor < RunMapLayout.FloorCount ? Array.AsReadOnly(new[] { RunState.NodeId(floor + 1, 1) })
+                : Array.AsReadOnly(Array.Empty<string>());
             Floor = floor;
             Position = position;
             Kind = kind;
@@ -63,12 +71,14 @@ namespace DarkLegion.Core
             return new RngStreamKey(RngStreamKind.Map, floor, 0, RuleVersion);
         }
 
-        public NodeKind KindAt(int floor, int position)
+        public NodeKind KindAt(int floor, int position) => NodeAt(floor, position).Kind;
+
+        public RunMapNode NodeAt(int floor, int position)
         {
             RequireFloor(floor);
             if (position < 1 || position > RunMap.NodesPerFloor)
                 throw new ArgumentOutOfRangeException(nameof(position), position, "position is 1~9");
-            return Nodes[(floor - 1) * RunMap.NodesPerFloor + position - 1].Kind;
+            return Nodes[(floor - 1) * RunMap.NodesPerFloor + position - 1];
         }
 
         public int MidRestPosition(int floor)

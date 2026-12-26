@@ -176,7 +176,13 @@ namespace DarkLegion.Tests.PlayMode
 
         protected void KillEnemies()
         {
-            var ctx = Session.Battle.Context;
+            Win(Session.Battle.Context);
+            var view = GameObject.Find("BattleScreen").GetComponent("BattleScreenView");
+            view.GetType().GetMethod("Refresh", Hidden).Invoke(view, null);
+        }
+
+        protected static void Win(BattleContext ctx)
+        {
             for (int wave = 0; wave < 6 && ctx.Outcome == BattleOutcome.None; wave++)
             {
                 ctx.ExecuteJudgment(new JudgmentInputRecord("Imp057B", ctx.Player.EntityId), c =>
@@ -187,8 +193,70 @@ namespace DarkLegion.Tests.PlayMode
                 if (ctx.Outcome == BattleOutcome.None) { ctx.StartPlayerTurn(); ctx.EndPlayerTurn(); }
             }
             Assert.AreEqual(BattleOutcome.Victory, ctx.Outcome);
-            var view = GameObject.Find("BattleScreen").GetComponent("BattleScreenView");
-            view.GetType().GetMethod("Refresh", Hidden).Invoke(view, null);
+        }
+
+        protected static Button[] Buttons(string prefix) =>
+            UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b => b.name.StartsWith(prefix, StringComparison.Ordinal)).ToArray();
+
+        /// <summary>보이는 글자에 누락 표식과 넘침이 없다.</summary>
+        protected static void AssertTextFits()
+        {
+            foreach (var text in UnityEngine.Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None))
+            {
+                StringAssert.DoesNotContain("[MISSING", text.text, text.name);
+                text.ForceMeshUpdate();
+                Assert.IsFalse(text.isTextOverflowing, text.name + " 넘침: " + text.text);
+            }
+        }
+
+        /// <summary>세션을 직접 바꾼 뒤 화면을 새 상태로 맞춘다.</summary>
+        protected void Redraw() => ControllerType.GetMethod("Render", Hidden).Invoke(_controller, null);
+
+        protected void OpenPick(int[] keys, int blocked, Action<int[]> done)
+        {
+            var assembly = ControllerType.Assembly;
+            var itemType = assembly.GetType("DarkLegion.UI.CardListItem");
+            var pickType = assembly.GetType("DarkLegion.UI.CardListPick");
+            const BindingFlags any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+            var items = Array.CreateInstance(itemType, keys.Length);
+            for (int i = 0; i < keys.Length; i++)
+            {
+                var item = Activator.CreateInstance(itemType, true);
+                itemType.GetField("Key", any).SetValue(item, keys[i]);
+                itemType.GetField("CardId", any).SetValue(item, View.Run.Deck[i].CardId);
+                if (keys[i] == blocked) itemType.GetField("Blocked", any).SetValue(item, "고를 수 없음");
+                items.SetValue(item, i);
+            }
+            var pick = Activator.CreateInstance(pickType, true);
+            Action<System.Collections.Generic.IReadOnlyList<int>> accept = list => done(list.ToArray());
+            pickType.GetField("Done", any).SetValue(pick, accept);
+            ControllerType.GetMethod("OpenCards", any).Invoke(_controller, new object[] { "시험", items, pick });
+        }
+
+        /// <summary>화면을 거치지 않고 세션 명령으로 한 단계 진행한다.</summary>
+        protected void Advance()
+        {
+            var s = Session;
+            switch (s.Screen)
+            {
+                case RunScreen.Map: Assert.IsTrue(s.EnterNode()); break;
+                case RunScreen.Battle: Win(s.Battle.Context); Assert.IsTrue(s.FinishBattle()); break;
+                case RunScreen.Reward:
+                    var reward = s.ReadModel.CaptureSnapshot().Reward;
+                    Assert.IsTrue(s.ConfirmReward(reward == null || reward.CanSkipCard ? (int?)null : 0));
+                    break;
+                case RunScreen.Shop: Assert.IsTrue(s.LeaveShop()); break;
+                case RunScreen.Rest:
+                    var rest = s.ReadModel.CaptureSnapshot();
+                    if (rest.NodeEffectConfirmed) Assert.IsTrue(s.CompleteNode());
+                    else if (!s.RestHeal()) Assert.IsTrue(s.RestAcquireBuff(rest.Rest.BuffCandidates[0].Id));
+                    break;
+                case RunScreen.Event:
+                    if (s.ReadModel.CaptureSnapshot().NodeEffectConfirmed) { Assert.IsTrue(s.CompleteNode()); break; }
+                    Assert.IsTrue(new[] { 3, 2, 1 }.Any(o => s.SelectEvent(new OfficialEventRequest { Option = o, SkipCard = true })));
+                    break;
+                default: Assert.Fail("진행할 수 없는 화면 " + s.Screen); break;
+            }
         }
     }
 }
