@@ -2878,6 +2878,46 @@
       "ko": "함정"
     },
     {
+      "key": "log.action.Buff",
+      "ko": "강화"
+    },
+    {
+      "key": "log.action.DirectAttack",
+      "ko": "직접 공격"
+    },
+    {
+      "key": "log.action.Disabled",
+      "ko": "행동 불가"
+    },
+    {
+      "key": "log.action.FullArea",
+      "ko": "전체 공격"
+    },
+    {
+      "key": "log.action.MonsterArea",
+      "ko": "몬스터 전체 공격"
+    },
+    {
+      "key": "log.action.OtherSpecial",
+      "ko": "특수 행동"
+    },
+    {
+      "key": "log.action.PlayerOnly",
+      "ko": "플레이어 공격"
+    },
+    {
+      "key": "log.action.SingleSpecial",
+      "ko": "특수 공격"
+    },
+    {
+      "key": "log.action.StatusApply",
+      "ko": "상태 부여"
+    },
+    {
+      "key": "log.action.Summon",
+      "ko": "소환"
+    },
+    {
       "args": [
         "actor=@공격한 개체 이름",
         "target=@공격받은 개체 이름"
@@ -2886,8 +2926,59 @@
       "ko": "{actor} → {target}: 직접 공격"
     },
     {
+      "args": [
+        "target=@대상 이름",
+        "amount=@변화량"
+      ],
+      "key": "log.attack_bonus",
+      "ko": "{target}: 공격력 {amount}"
+    },
+    {
       "key": "log.auto_attack",
       "ko": "전체 자동 공격"
+    },
+    {
+      "args": [
+        "name=@디버프 이름"
+      ],
+      "key": "log.boss_debuff",
+      "ko": "보스 디버프: {name}"
+    },
+    {
+      "args": [
+        "name=@디버프 이름"
+      ],
+      "key": "log.boss_debuff_ended",
+      "ko": "보스 디버프 끝: {name}"
+    },
+    {
+      "args": [
+        "card=@카드 이름"
+      ],
+      "key": "log.card",
+      "ko": "{card} 사용"
+    },
+    {
+      "args": [
+        "card=@카드 이름"
+      ],
+      "key": "log.card_created",
+      "ko": "카드 생성: {card}"
+    },
+    {
+      "args": [
+        "card=@카드 이름"
+      ],
+      "key": "log.card_removed",
+      "ko": "카드 제거: {card}"
+    },
+    {
+      "args": [
+        "amount=@변화량",
+        "after=@변화 뒤 크리스탈"
+      ],
+      "key": "log.crystal",
+      "ko": "크리스탈 {amount} (남은 크리스탈 {after})"
     },
     {
       "args": [
@@ -2907,11 +2998,230 @@
     },
     {
       "args": [
+        "target=@대상 이름",
+        "amount=@변화량"
+      ],
+      "key": "log.defense_bonus",
+      "ko": "{target}: 방어력 {amount}"
+    },
+    {
+      "args": [
+        "count=@뽑은 카드 수"
+      ],
+      "key": "log.draw",
+      "ko": "카드 {count}장 뽑음"
+    },
+    {
+      "args": [
+        "card=@카드 이름"
+      ],
+      "key": "log.echo",
+      "ko": "메아리: {card}"
+    },
+    {
+      "args": [
+        "card=@카드 이름"
+      ],
+      "key": "log.echo_reserved",
+      "ko": "메아리 예약: {card}"
+    },
+    {
+      "args": [
+        "before=@변환 전 이름",
+        "after=@변환 뒤 이름"
+      ],
+      "key": "log.element_changed",
+      "ko": "{before} → {after} 변환"
+    },
+    {
+      "args": [
+        "target=@대상 이름"
+      ],
+      "key": "log.element_enhanced",
+      "ko": "{target}: 원소 강화"
+    },
+    {
+      "args": [
+        "actor=@행동한 적 이름",
+        "action=@행동 분류 이름"
+      ],
+      "key": "log.enemy_action",
+      "ko": "{actor}: {action}"
+    },
+    {
+      "args": [
+        "actor=@행동한 적 이름",
+        "target=@대상 이름",
+        "action=@행동 분류 이름"
+      ],
+      "key": "log.enemy_action_on",
+      "ko": "{actor} → {target}: {action}"
+    },
+    {
+      "args": [
+        "actor=@행동한 적 이름"
+      ],
+      "key": "log.enemy_blocked",
+      "ko": "{actor}: 행동이 막힘"
+    },
+    {
+      "args": [
+        "actor=@행동한 적 이름"
+      ],
+      "key": "log.enemy_no_target",
+      "ko": "{actor}: 대상이 없어 행동하지 않음"
+    },
+    {
+      "args": [
+        "actor=@행동한 적 이름",
+        "count=@실제 소환 수"
+      ],
+      "key": "log.enemy_summon",
+      "ko": "{actor}: {count}마리 소환"
+    },
+    {
+      "args": [
+        "actor=@행동한 적 이름"
+      ],
+      "key": "log.enemy_summon_limit",
+      "ko": "{actor}: 소환 한도에 도달해 소환하지 못함"
+    },
+    {
+      "args": [
+        "actor=@행동한 적 이름"
+      ],
+      "key": "log.enemy_summon_no_slot",
+      "ko": "{actor}: 빈 자리가 없어 소환하지 못함"
+    },
+    {
+      "args": [
+        "actor=@행동한 적 이름",
+        "requested=@예고한 소환 수",
+        "count=@실제 소환 수"
+      ],
+      "key": "log.enemy_summon_partial",
+      "ko": "{actor}: {requested}마리 중 {count}마리 소환"
+    },
+    {
+      "args": [
+        "target=@대상 이름"
+      ],
+      "key": "log.evolution_activated",
+      "ko": "{target}: 성장 특성 활성화"
+    },
+    {
+      "args": [
+        "target=@대상 이름",
+        "amount=@새 진행도"
+      ],
+      "key": "log.evolution_progress",
+      "ko": "{target}: 진화 진행도 {amount}"
+    },
+    {
+      "args": [
+        "before=@진화 전 이름",
+        "after=@진화 뒤 이름"
+      ],
+      "key": "log.evolved",
+      "ko": "{before} → {after} 진화"
+    },
+    {
+      "args": [
+        "name=@층 디버프 이름"
+      ],
+      "key": "log.floor_debuff",
+      "ko": "층 디버프 후보: {name}"
+    },
+    {
+      "args": [
+        "card=@카드 이름"
+      ],
+      "key": "log.fusion",
+      "ko": "융합: {card}"
+    },
+    {
+      "args": [
+        "target=@재료 이름"
+      ],
+      "key": "log.fusion_material",
+      "ko": "융합 재료: {target}"
+    },
+    {
+      "args": [
+        "target=@결과 몬스터 이름"
+      ],
+      "key": "log.fusion_result",
+      "ko": "융합 결과: {target}"
+    },
+    {
+      "args": [
+        "card=@카드 이름"
+      ],
+      "key": "log.fusion_skipped",
+      "ko": "{card}: 융합 취소"
+    },
+    {
+      "args": [
         "target=@회복한 개체 이름",
         "amount=@실제 회복량"
       ],
       "key": "log.heal",
       "ko": "{target}: HP {amount} 회복"
+    },
+    {
+      "args": [
+        "actor=@행동한 적 이름",
+        "action=@행동 분류 이름"
+      ],
+      "key": "log.intent",
+      "ko": "{actor}: 예고 {action}"
+    },
+    {
+      "args": [
+        "card=@카드 이름"
+      ],
+      "key": "log.mark_added",
+      "ko": "{card}: 사망 표식 생김"
+    },
+    {
+      "args": [
+        "card=@카드 이름"
+      ],
+      "key": "log.mark_removed",
+      "ko": "{card}: 사망 표식 사라짐"
+    },
+    {
+      "args": [
+        "name=@노드 버프 이름"
+      ],
+      "key": "log.node_buff",
+      "ko": "노드 버프: {name}"
+    },
+    {
+      "args": [
+        "card=@카드 이름"
+      ],
+      "key": "log.overflow",
+      "ko": "손패가 가득 차 버림: {card}"
+    },
+    {
+      "args": [
+        "actor=@보스 이름",
+        "phase=@페이즈 번호"
+      ],
+      "key": "log.phase",
+      "ko": "{actor}: 페이즈 {phase}"
+    },
+    {
+      "key": "log.player",
+      "ko": "플레이어"
+    },
+    {
+      "args": [
+        "count=@섞은 카드 수"
+      ],
+      "key": "log.recycle",
+      "ko": "버린 카드 {count}장을 뽑을 더미로 섞음"
     },
     {
       "args": [
@@ -2923,10 +3233,46 @@
     },
     {
       "args": [
+        "actor=@행동한 적 이름",
+        "target=@새 대상 이름"
+      ],
+      "key": "log.retarget",
+      "ko": "{actor}: 대상 변경 → {target}"
+    },
+    {
+      "args": [
+        "target=@대상 이름"
+      ],
+      "key": "log.revive",
+      "ko": "{target} 부활"
+    },
+    {
+      "args": [
+        "card=@카드 이름"
+      ],
+      "key": "log.revive_failed",
+      "ko": "{card}: 부활 실패"
+    },
+    {
+      "args": [
         "round=@라운드 번호"
       ],
       "key": "log.round",
       "ko": "라운드 {round}"
+    },
+    {
+      "args": [
+        "target=@대상 이름"
+      ],
+      "key": "log.sacrifice",
+      "ko": "{target} 희생"
+    },
+    {
+      "args": [
+        "target=@대상 이름"
+      ],
+      "key": "log.sacrifice_skipped",
+      "ko": "{target}: 희생하지 못함"
     },
     {
       "args": [
@@ -2938,11 +3284,51 @@
       "ko": "{target}: {status} {amount}"
     },
     {
+      "key": "log.stopped",
+      "ko": "전투 처리가 중단됨"
+    },
+    {
+      "args": [
+        "target=@소환된 개체 이름"
+      ],
+      "key": "log.summon",
+      "ko": "{target} 소환"
+    },
+    {
+      "args": [
+        "card=@카드 이름"
+      ],
+      "key": "log.summon_failed",
+      "ko": "{card}: 소환 실패"
+    },
+    {
+      "args": [
+        "target=@토큰 이름",
+        "count=@실제 소환 수"
+      ],
+      "key": "log.token",
+      "ko": "{target} {count} 소환"
+    },
+    {
       "args": [
         "card=@함정 카드 이름"
       ],
       "key": "log.trap",
       "ko": "함정 발동: {card}"
+    },
+    {
+      "args": [
+        "card=@함정 카드 이름"
+      ],
+      "key": "log.trap_installed",
+      "ko": "함정 설치: {card}"
+    },
+    {
+      "args": [
+        "card=@함정 카드 이름"
+      ],
+      "key": "log.trap_removed",
+      "ko": "함정 사라짐: {card}"
     },
     {
       "args": [
