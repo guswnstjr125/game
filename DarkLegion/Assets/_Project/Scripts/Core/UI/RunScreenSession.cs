@@ -284,6 +284,9 @@ namespace DarkLegion.Core
         public bool RemoveShopCard(int cardInstanceId, bool confirmLethal = false, int confirmationGeneration = 0) =>
             InShop(() => _run.TryRemoveShopCard(cardInstanceId, out _, confirmLethal, confirmationGeneration));
 
+        /// <summary>마지막 카드 제거 확인을 취소한다. 골드·덱·제거 횟수·저장이 바뀌지 않는다.</summary>
+        public void CancelShopRemoval() => InShop(() => _run.TryCancelShopRemoval());
+
         public bool LeaveShop() => InShop(_run == null ? (Func<OfficialCheckpointStatus>)null : _run.TryLeaveShop);
 
         bool InShop(Func<OfficialCheckpointStatus> command) => Ready(RunScreen.Shop) && Do(RunSavePoint.ConfirmEffect, command, Route);
@@ -622,7 +625,7 @@ namespace DarkLegion.Core
             var run = _run?.Run;
             // 저장하지 못한 동안의 런 값은 아직 확정 결과가 아니므로 넘기지 않는다.
             if (run == null || _run.IsSaveBlocked) return view;
-            view.Run = RunSummaryView.Of(run);
+            view.Run = RunSummaryView.Of(run, _battle?.Context);
             view.Completion = _completion;
             view.LeftFloor = _leftFloor;
             view.BattleResumed = _battleResumed;
@@ -631,10 +634,18 @@ namespace DarkLegion.Core
             switch (_screen)
             {
                 case RunScreen.Reward:
-                    if (_specialCards == null && _run.TryGetRevealedReward(out var offer)) view.Reward = offer;
+                    if (_specialCards == null && _run.TryGetRevealedReward(out var offer))
+                    {
+                        view.Reward = offer;
+                        view.RewardHealActual = Math.Min(offer.VictoryHealRequested, Math.Max(0, run.MaxHp - run.CurrentHp));
+                    }
                     break;
                 case RunScreen.Shop:
-                    if (run.TryGetOfficialShopVisit(run.CurrentNodeId, out var visit)) view.Shop = visit;
+                    if (run.TryGetOfficialShopVisit(run.CurrentNodeId, out var visit))
+                    {
+                        view.Shop = visit;
+                        view.ShopSlots = RunShopView.Of(run, visit);
+                    }
                     break;
                 case RunScreen.Rest:
                     if (run.TryGetOfficialRestSession(run.CurrentNodeId, out var rest)) view.Rest = rest;

@@ -125,6 +125,10 @@ namespace DarkLegion.Core
             PoolId = poolId ?? NodeBuffIds.PoolId;
         }
 
+        /// <summary>공식 노드 버프 정의. 모르는 ID면 null.</summary>
+        public static NodeBuffDefinition Official(string id) =>
+            id == NodeBuffIds.AllyAtk ? OfficialAllyAtk : id == NodeBuffIds.FirstCrystal ? OfficialFirstCrystal : id == NodeBuffIds.PlayerShield ? OfficialPlayerShield : null;
+
         public static readonly NodeBuffDefinition OfficialAllyAtk =
             new NodeBuffDefinition(NodeBuffIds.AllyAtk, NodeBuffEffectKind.AllyAttackBonus, 1);
         public static readonly NodeBuffDefinition OfficialFirstCrystal =

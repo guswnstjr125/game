@@ -23,6 +23,26 @@ namespace DarkLegion.Core
         public bool PendingB01;
         public bool ApplyingBonus;
         public readonly List<RuntimeUnit> PendingShieldTargets = new List<RuntimeUnit>();
+
+        /// <summary>이 유물의 한도를 이미 썼는지 (화면 표시용). 상점 인장은 전투 한도가 없다.</summary>
+        internal bool IsUsed(string relicId)
+        {
+            switch (relicId)
+            {
+                case RelicIds.NormalBoneCharm: return N01Used;
+                case RelicIds.NormalDrySpring: return N02Used;
+                case RelicIds.NormalOldMap: return N03Used;
+                case RelicIds.NormalThornRing: return N04Used;
+                case RelicIds.NormalIronShard: return N05Used;
+                case RelicIds.NormalPoisonVial: return N06Used;
+                case RelicIds.NormalAshPouch: return N07Used;
+                case RelicIds.BossGraveKey: return B01Used;
+                case RelicIds.BossAntidoteMoss: return B02Used;
+                case RelicIds.BossSealPouch: return B03Used;
+                case RelicIds.BossCrownShard: return B04Used;
+                default: return false;
+            }
+        }
     }
 
     /// <summary>

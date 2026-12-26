@@ -314,18 +314,24 @@ namespace DarkLegion.UI
             {
                 UiKit.Clear(_tipRoot);
                 _tipOwner = owner;
+                // 꺼진 글자는 높이를 잴 수 없다.
+                _tipRoot.gameObject.SetActive(true);
                 Vector2 at = _tipRoot.InverseTransformPoint(owner.transform.position);
                 float half = ((RectTransform)owner.transform).rect.height / 2f;
-                const float width = 620f, height = 190f;
+                const float width = 620f;
+                bool named = !string.IsNullOrEmpty(title);
+                var text = UiKit.Text(_tipRoot, "TipBody", body, 24, 0f, 0f, width - 40f, 170f);
+                float bodyHeight = Mathf.Max(named ? 110f : 160f, text.preferredHeight + 6f);
+                float height = bodyHeight + (named ? 80f : 30f);
                 float y = at.y + half + height / 2f + 10f;
-                if (y + height / 2f > 535f) y = at.y - half - height / 2f - 10f;
+                if (y + height / 2f > 535f) y = Mathf.Max(at.y - half - height / 2f - 10f, -535f + height / 2f);
                 var box = UiKit.Box(_tipRoot, "Tip", UiKit.Card, Mathf.Clamp(at.x, -955f + width / 2f, 955f - width / 2f), y, width, height);
                 box.GetComponent<Image>().raycastTarget = false;
                 UiKit.Frame(box, width, height, 2f, UiKit.Accent);
-                bool named = !string.IsNullOrEmpty(title);
-                if (named) UiKit.Text(box, "TipTitle", title, 28, 0f, 65f, width - 40f, 44f);
-                UiKit.Text(box, "TipBody", body, 24, 0f, named ? -22f : 0f, width - 40f, named ? 126f : 170f);
-                _tipRoot.gameObject.SetActive(true);
+                if (named) UiKit.Text(box, "TipTitle", title, 28, 0f, height / 2f - 34f, width - 40f, 44f);
+                text.rectTransform.SetParent(box, false);
+                text.rectTransform.sizeDelta = new Vector2(width - 40f, bodyHeight);
+                text.rectTransform.anchoredPosition = new Vector2(0f, named ? -25f : 0f);
             };
             tip.Hide = owner =>
             {

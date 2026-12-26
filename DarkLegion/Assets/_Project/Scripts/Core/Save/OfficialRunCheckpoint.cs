@@ -744,6 +744,13 @@ namespace DarkLegion.Core
             return status;
         }
 
+        /// <summary>마지막 카드 제거 확인을 취소한다. 확정 전 상태라 저장하지 않으며, 규칙이 돌려주는 값은 언제나 거부(<c>Cancelled</c>)다.</summary>
+        public OfficialCheckpointStatus TryCancelShopRemoval() => GatedShopAct(visit =>
+        {
+            OfficialShopFlow.TryCancelPendingRemoval(Run, Run.RunId, Run.CurrentNodeId, visit.VisitId, out var s);
+            return s.ToString();
+        });
+
         public OfficialCheckpointStatus TryLeaveShop() =>
             GatedShopAct(visit => OfficialShopFlow.TryLeaveShop(Run, Run.RunId, Run.CurrentNodeId, visit.VisitId, out var s) ? null : s.ToString());
 

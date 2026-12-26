@@ -92,10 +92,12 @@ namespace DarkLegion.Core
         public IReadOnlyList<RunMapNodeView> FloorNodes { get; internal set; }
         public IReadOnlyList<RunCardView> Deck { get; internal set; }
         public IReadOnlyList<string> Relics { get; internal set; }
+        /// <summary><see cref="Relics"/>와 같은 순서의 발동 한도.</summary>
+        public IReadOnlyList<RelicUseView> RelicUses { get; internal set; }
         public IReadOnlyList<RunBuffView> NodeBuffs { get; internal set; }
         public IReadOnlyList<RunBuffView> FloorDebuffs { get; internal set; }
 
-        internal static RunSummaryView Of(RunState run)
+        internal static RunSummaryView Of(RunState run, BattleContext battle = null)
         {
             var nodes = run.Map.Nodes;
             return new RunSummaryView
@@ -121,6 +123,7 @@ namespace DarkLegion.Core
                 }).ToList().AsReadOnly(),
                 Deck = run.Deck.Select(c => new RunCardView { InstanceId = c.InstanceId, CardId = c.CardId }).ToList().AsReadOnly(),
                 Relics = run.Relics.ToList().AsReadOnly(),
+                RelicUses = run.Relics.Select(id => RelicUseView.Of(run, battle, id)).ToList().AsReadOnly(),
                 NodeBuffs = run.NodeBuffs.Select(b => new RunBuffView { DefinitionId = b.DefinitionId, Value = b.Value, RemainingNodes = b.RemainingNodes }).ToList().AsReadOnly(),
                 FloorDebuffs = run.FloorDebuffs.Select(d => new RunBuffView
                 {
@@ -146,7 +149,11 @@ namespace DarkLegion.Core
         /// <summary>특수 전투 승리 뒤 카드 선택을 기다린다. 후보는 <see cref="SpecialCards"/>.</summary>
         public IReadOnlyList<string> SpecialCards { get; internal set; }
         public FixedBattleReward Reward { get; internal set; }
+        /// <summary>보상을 확정하면 실제로 회복할 HP. 요청량은 <see cref="FixedBattleReward.VictoryHealRequested"/>.</summary>
+        public int RewardHealActual { get; internal set; }
         public OfficialShopVisit Shop { get; internal set; }
+        /// <summary>상점 화면의 칸·제거·새로고침 상태.</summary>
+        public RunShopView ShopSlots { get; internal set; }
         public OfficialRestSession Rest { get; internal set; }
         public OfficialEventResult Event { get; internal set; }
         public IReadOnlyList<OfficialEventOptionView> EventOptions { get; internal set; }

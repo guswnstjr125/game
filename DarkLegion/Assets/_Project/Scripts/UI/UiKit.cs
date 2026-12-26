@@ -99,6 +99,15 @@ namespace DarkLegion.UI
             return label;
         }
 
+        /// <summary>긴 문구는 넘칠 때만 21까지 줄인다 (§7.7).</summary>
+        internal static TMP_Text Shrink(TMP_Text label)
+        {
+            label.fontSizeMax = label.fontSize;
+            label.fontSizeMin = 21f;
+            label.enableAutoSizing = true;
+            return label;
+        }
+
         internal static Button Button(Transform parent, string name, string text, float x, float y, float width, float height, Action onClick, int size = 26, Action onSubmit = null)
         {
             var box = Box(parent, name, Color.white, x, y, width, height);

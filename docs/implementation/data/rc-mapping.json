@@ -2458,10 +2458,10 @@
     },
     {
       "group_id": "RC-UI22",
-      "mapping_status": "UNRESOLVED",
+      "mapping_status": "CONFIRMED",
       "original_contract": null,
-      "primary_implementation_imp": null,
-      "integration_verification_imp": null,
+      "primary_implementation_imp": "IMP-056A",
+      "integration_verification_imp": "IMP-059A",
       "related_official_scope": {
         "path": "docs/redesign/RD-20_UI_상세설계.md",
         "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
@@ -2491,14 +2491,84 @@
       ],
       "alternate_spelling_assignments": [],
       "registration_status": "PRESENT",
-      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+      "contract_review": "역사적 원문 미확보(original_contract: null) 보존. MS-07 AUTONOMOUS EXEC-01 RESUME-01 D3(사용자 승인, 2026-12-23)에 따라 승인 설계와 #243 범위·완료 조건으로 계약을 작성함. 세부 계약의 적합성은 최종 PM 검수에서 판정하고 CONFIRMED는 반영 PR의 병합으로 효력이 생김. 계약 작성은 검증 PASS가 아님.",
+      "final_integration_verification_imp": "IMP-067",
+      "approved_contract": {
+        "title": "전투 보상 화면 검증 (IMP-056A 등록 범위 중 보상)",
+        "purpose": "보상 화면이 저장된 공식 후보만 보이고, 한 번 고른 보상이 한 번만 지급되는지 확인한다.",
+        "official_basis": [
+          "RD-12 §2~§5, RD-20 §10.1",
+          "REVISION-DESIGN-01 EXEC-03 SCR-05, W-08, DC-ECO-01·02, §7.10",
+          "IMP-056A (#243) 포함·제외 범위와 완료 조건"
+        ],
+        "scope": [
+          "골드, 승리 회복 실제량과 요청량, 유물 또는 '남은 유물 없음'",
+          "카드 3택 1과 건너뛰기, 3층 보스의 필수 선택",
+          "확정 뒤 노드 완료 연결"
+        ],
+        "exclusions": [
+          "보상 수치와 확률 변경",
+          "특수 전투 보상의 버프 (IMP-056B)",
+          "전투 화면"
+        ],
+        "preconditions": [
+          "전투 승리 저장이 끝나 RewardPending이다.",
+          "Unity 6000.3.29f1에서 검증 대상 Commit·Tree를 식별할 수 있다."
+        ],
+        "input_conditions": [
+          "1~3과 Enter로 카드를 고르고 확정한다.",
+          "S와 Enter로 건너뛴다.",
+          "3층 보스 보상에서 S를 누른다.",
+          "후보가 보일 때 끄고 이어한다."
+        ],
+        "expected_behavior": [
+          "고르기 전에는 확정할 수 없고, 확정 전에는 바꿀 수 있다.",
+          "고른 카드 1장만 덱에 들어가고 보상 확정과 노드 완료가 한 번씩 저장된다.",
+          "3층 보스에는 건너뛰기가 없다.",
+          "이어하기 전후 후보와 회복 표시가 같다."
+        ],
+        "exception_and_recovery": [
+          "확정 저장에 실패하면 결과를 보이지 않고 재시도만 받는다. 재시도해도 지급은 한 번이다."
+        ],
+        "verification_environment": {
+          "core_design_ci": "GitHub Actions 필수 CI",
+          "unity": "Windows 로컬 개발 환경, Unity 6000.3.29f1 (IP-06 G-3 실행 범위). CI로 대체하지 않는다"
+        },
+        "required_evidence": {
+          "editmode": "후보 고정, 회복 실제량, 중복 확정 거부",
+          "playmode": "키 입력별 덱 변화와 저장 횟수, 모든 보상 카드 설명의 칸 맞춤",
+          "gui": "Windows Player에서 일반 전투 보상 선택"
+        },
+        "verification_timing": {
+          "pre_start": "계약·책임·검증 범위 확정 (RDY-06, RESUME-01 D3)",
+          "post_implementation": "IMP-056A 구현 완료 후 T01·T14·T09·T10·T11 직접 검증",
+          "integration": "IMP-059A(MS-07 단계 통합) 및 IMP-067(MS-12 최종 Unity 통합 검증)"
+        },
+        "verification_methods": [
+          "T01",
+          "T14",
+          "T09",
+          "T10",
+          "T11"
+        ],
+        "pass_conditions": "PASS: 위 기대 동작이 필수 환경에서 모두 확인되고 등록된 검증 유형에 미검증 필수 항목이 없다",
+        "fail_conditions": "FAIL: 저장 전에 후보가 보이거나, 지급이 두 번 일어나거나, 이어하기 뒤 후보가 바뀐다",
+        "responsibility_boundary": [
+          "IMP-029B·030B는 보상 규칙, IMP-056A는 표시와 명령 연결을 맡는다.",
+          "NOT RUN: 필수 환경에서 실행하지 않은 항목. BLOCKED: 선행 결함이나 승인 대기로 실행할 수 없는 항목. 둘 다 PASS로 세지 않는다."
+        ],
+        "undetermined": [],
+        "approval_source": "MS-07 AUTONOMOUS EXEC-01 RESUME-01 D3 사용자 승인 (2026-12-23): 기존 공식 설계에 근거한 계약 작성 및 적용",
+        "historical_original_present": false,
+        "actual_test_status": "NOT_RUN"
+      }
     },
     {
       "group_id": "RC-UI23",
-      "mapping_status": "UNRESOLVED",
+      "mapping_status": "CONFIRMED",
       "original_contract": null,
-      "primary_implementation_imp": null,
-      "integration_verification_imp": null,
+      "primary_implementation_imp": "IMP-056A",
+      "integration_verification_imp": "IMP-059A",
       "related_official_scope": {
         "path": "docs/redesign/RD-20_UI_상세설계.md",
         "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
@@ -2528,7 +2598,80 @@
       ],
       "alternate_spelling_assignments": [],
       "registration_status": "PRESENT",
-      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+      "contract_review": "역사적 원문 미확보(original_contract: null) 보존. MS-07 AUTONOMOUS EXEC-01 RESUME-01 D3(사용자 승인, 2026-12-23)에 따라 승인 설계와 #243 범위·완료 조건으로 계약을 작성함. 세부 계약의 적합성은 최종 PM 검수에서 판정하고 CONFIRMED는 반영 PR의 병합으로 효력이 생김. 계약 작성은 검증 PASS가 아님.",
+      "final_integration_verification_imp": "IMP-067",
+      "approved_contract": {
+        "title": "상점 화면 검증 (IMP-056A 등록 범위 중 상점)",
+        "purpose": "상점 화면이 공식 진열과 공식 거래 명령만 쓰고, 비용이 중복되지 않는지 확인한다.",
+        "official_basis": [
+          "RD-12 §6, RD-17 N08, RD-20 §10.2·§10.5",
+          "REVISION-DESIGN-01 EXEC-03 SCR-07, POP-02, POP-03, W-10, DC-ECO-03~07",
+          "IMP-056A (#243) 포함·제외 범위와 완료 조건"
+        ],
+        "scope": [
+          "카드 3·유물 1·노드 버프 1과 가격, 판매 완료와 상품 없음 구분",
+          "카드 제거와 마지막 카드 확인",
+          "상점 인장 새로고침",
+          "나가기 확인, 유물 한도 표시"
+        ],
+        "exclusions": [
+          "가격과 진열 규칙 변경",
+          "G02~G04 판정 (IMP-100)",
+          "레거시 상점 코드 제거 (IMP-095)"
+        ],
+        "preconditions": [
+          "2~5층 상점 진입 저장이 끝나 ShopOpen이다.",
+          "Unity 6000.3.29f1에서 검증 대상 Commit·Tree를 식별할 수 있다."
+        ],
+        "input_conditions": [
+          "1~5와 Enter로 카드·유물·버프를 산다.",
+          "골드가 부족할 때 산다.",
+          "X로 카드를 제거하고, 덱이 1장일 때 제거한다.",
+          "인장이 있을 때와 없을 때 R을 누른다.",
+          "상점에서 일시정지하고, 종료한 뒤 이어한다."
+        ],
+        "expected_behavior": [
+          "공식 카드·유물·버프만 진열하고 산 칸은 판매 완료로 남는다.",
+          "골드가 부족하면 사유가 보이고 변화가 없다.",
+          "제거 후보가 런 덱 전체이고 방문마다 한 번이다. 마지막 카드는 취소가 기본인 확인을 거치고, 확정하면 패배한다.",
+          "새로고침은 인장이 있을 때 방문마다 한 번 무료이고 산 칸을 다시 채우지 않는다.",
+          "일시정지 중에는 상점 키가 무시되고, 이어하기 뒤 진열이 같다."
+        ],
+        "exception_and_recovery": [
+          "거래 저장에 실패하면 다음 거래와 나가기를 막고 재시도만 받는다. 재시도해도 비용은 한 번이다."
+        ],
+        "verification_environment": {
+          "core_design_ci": "GitHub Actions 필수 CI",
+          "unity": "Windows 로컬 개발 환경, Unity 6000.3.29f1 (IP-06 G-3 실행 범위). CI로 대체하지 않는다"
+        },
+        "required_evidence": {
+          "editmode": "구매 3종, 골드 부족, 제거 한도, 마지막 카드, 새로고침, 저장 실패 재시도 결과",
+          "playmode": "키 입력, 제거 목록과 런 덱 비교, 일시정지 입력 차단, 공식 카드 설명의 칸 맞춤",
+          "gui": "Windows Player에서 상점 진열, 공식 유물 설명, 구매, 카드 제거 창"
+        },
+        "verification_timing": {
+          "pre_start": "계약·책임·검증 범위 확정 (RDY-06, RESUME-01 D3)",
+          "post_implementation": "IMP-056A 구현 완료 후 T01·T14·T09·T10·T11 직접 검증",
+          "integration": "IMP-059A(MS-07 단계 통합) 및 IMP-067(MS-12 최종 Unity 통합 검증)"
+        },
+        "verification_methods": [
+          "T01",
+          "T14",
+          "T09",
+          "T10",
+          "T11"
+        ],
+        "pass_conditions": "PASS: 위 기대 동작이 필수 환경에서 모두 확인되고 등록된 검증 유형에 미검증 필수 항목이 없다",
+        "fail_conditions": "FAIL: 레거시 카드가 진열되거나, 비용이 두 번 빠지거나, 확인 없이 마지막 카드가 제거되거나, 이어하기 뒤 진열이 바뀐다",
+        "responsibility_boundary": [
+          "IMP-031은 상점 규칙, IMP-056A는 표시와 명령 연결, IMP-100은 G02~G04 판정을 맡는다.",
+          "NOT RUN: 필수 환경에서 실행하지 않은 항목. BLOCKED: 선행 결함이나 승인 대기로 실행할 수 없는 항목. 둘 다 PASS로 세지 않는다."
+        ],
+        "undetermined": [],
+        "approval_source": "MS-07 AUTONOMOUS EXEC-01 RESUME-01 D3 사용자 승인 (2026-12-23): 기존 공식 설계에 근거한 계약 작성 및 적용",
+        "historical_original_present": false,
+        "actual_test_status": "NOT_RUN"
+      }
     },
     {
       "group_id": "RC-UI24",
