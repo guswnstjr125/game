@@ -1039,5 +1039,55 @@ namespace DarkLegion.Sim.Tests
             string dir = Path.GetDirectoryName(path);
             if (dir != null && Directory.Exists(dir)) Directory.Delete(dir, true);
         }
+
+        /// <summary>G-1 (#246): 회사명을 바꾼 뒤에도 이전 저장 폴더와 새 저장 폴더를 모두 쓰기 금지로 지킨다.</summary>
+        [TestCase("DefaultCompany")]
+        [TestCase("darklegion")]
+        public void UserSaveFoldersOfBothCompanyNames_AreProtected(string company)
+        {
+            string root = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile),
+                "AppData", "LocalLow", company, "DarkLegion");
+            Assert.IsTrue(SimOptions.IsProtected(root));
+            Assert.IsTrue(SimOptions.IsProtected(System.IO.Path.Combine(root, "SaveData", "official_run_v4.json")));
+            Assert.IsFalse(SimOptions.IsProtected(root + "-other"));
+        }
+
+        /// <summary>연결 폴더(junction·심볼릭 링크)를 거쳐도 실제 위치가 사용자 저장이면 막는다 (CX-F004). 링크만 만들고 저장 폴더에는 쓰지 않는다.</summary>
+        [Test]
+        public void OutputThroughALinkIntoTheSaveFolder_IsProtected()
+        {
+            string localLow = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile), "AppData", "LocalLow");
+            string output = TempOutput(), dir = Path.GetDirectoryName(output), first = Path.Combine(dir, "first"), second = Path.Combine(dir, "second"), safe = Path.Combine(dir, "safe");
+            try
+            {
+                Link(first, localLow);
+                Link(second, first);
+                Directory.CreateDirectory(Path.Combine(dir, "real"));
+                Link(safe, Path.Combine(dir, "real"));
+
+                Assert.IsTrue(SimOptions.IsProtected(Path.Combine(first, "DarkLegion", "DarkLegion", "x.json")));
+                Assert.IsTrue(SimOptions.IsProtected(Path.Combine(second, "DefaultCompany", "DarkLegion", "x.json")), "링크를 거친 링크");
+                Assert.IsFalse(SimOptions.IsProtected(Path.Combine(first, "Other", "x.json")));
+                Assert.IsFalse(SimOptions.IsProtected(Path.Combine(safe, "x.json")), "저장 밖을 가리키는 링크는 막지 않는다");
+                Assert.IsNotNull(SimOptions.CheckOutput(Path.Combine(safe, "x.json"), out _));
+            }
+            finally
+            {
+                foreach (string link in new[] { second, first, safe }) if (new DirectoryInfo(link).LinkTarget != null) Unlink(link);
+                Cleanup(output);
+            }
+        }
+
+        /// <summary>링크만 지우고 가리키는 폴더는 건드리지 않는다. Linux에서는 가리키는 곳이 없는 링크도 지운다.</summary>
+        static void Unlink(string link) { if (System.OperatingSystem.IsWindows()) Directory.Delete(link); else File.Delete(link); }
+
+        static void Link(string path, string target)
+        {
+            if (!System.OperatingSystem.IsWindows()) { Directory.CreateSymbolicLink(path, target); return; }
+            // 심볼릭 링크는 관리자 권한이 필요해 junction을 쓴다
+            using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c mklink /J \"" + path + "\" \"" + target + "\"") { CreateNoWindow = true, RedirectStandardOutput = true }))
+                p.WaitForExit();
+            Assert.IsNotNull(new DirectoryInfo(path).LinkTarget, "링크를 만들지 못했다");
+        }
     }
 }

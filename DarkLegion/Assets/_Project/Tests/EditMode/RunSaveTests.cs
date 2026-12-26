@@ -589,7 +589,7 @@ namespace DarkLegion.Tests.EditMode
 
 #if UNITY_EDITOR
         [Test]
-        public void FirstBuildScene_ContainsAnEnabledRunMapView()
+        public void FirstBuildScene_ContainsAnEnabledRunScreenController_AndNoLegacyRunMapView()
         {
             var entry = System.Array.Find(UnityEditor.EditorBuildSettings.scenes, scene => scene.enabled);
             Assert.NotNull(entry);
@@ -598,7 +598,10 @@ namespace DarkLegion.Tests.EditMode
             {
                 Assert.IsTrue(scene.GetRootGameObjects().Any(root =>
                     root.GetComponentsInChildren<UnityEngine.MonoBehaviour>().Any(view =>
-                        view != null && view.enabled && view.GetType().FullName == "DarkLegion.UI.RunMapView")));
+                        view != null && view.enabled && view.GetType().FullName == "DarkLegion.UI.RunScreenController")));
+                Assert.IsFalse(scene.GetRootGameObjects().Any(root =>
+                    root.GetComponentsInChildren<UnityEngine.MonoBehaviour>(true).Any(view =>
+                        view != null && view.GetType().FullName == "DarkLegion.UI.RunMapView")));
             }
             finally
             {

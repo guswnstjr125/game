@@ -242,6 +242,7 @@ namespace DarkLegion.Core
         bool _busy;
         bool _paused;
         bool _finished;
+        bool _settledByRunSession;
         bool _faulted;
         static int _serial;
         readonly UiReadModelChannel<BattleScreenSnapshot> _readModel;
@@ -294,6 +295,18 @@ namespace DarkLegion.Core
                 context = forced ? RunBattle.StartForced(run, data) : RunBattle.Start(run, data);
             }
             var session = new BattleScreenSession(run, context);
+            session.BeginPlayerTurn();
+            return session;
+        }
+
+        /// <summary>
+        /// 공식 런 세션이 진입 저장까지 끝낸 전투를 연다 (IMP-057B). 런 정산은 그 세션의 종료 명령이 맡으므로 여기서는 하지 않는다.
+        /// </summary>
+        public static BattleScreenSession Open(RunState run, BattleContext context)
+        {
+            if (run == null) throw new ArgumentNullException(nameof(run));
+            if (context == null) throw new ArgumentNullException(nameof(context));
+            var session = new BattleScreenSession(run, context) { _settledByRunSession = true };
             session.BeginPlayerTurn();
             return session;
         }
@@ -753,7 +766,7 @@ namespace DarkLegion.Core
         {
             SyncEmergencyOutcome();
             if (_finished || Context.Outcome == BattleOutcome.None) return;
-            RunBattle.Finish(_run, Context);
+            if (!_settledByRunSession) RunBattle.Finish(_run, Context);
             _finished = true;
         }
 

@@ -646,26 +646,8 @@ namespace DarkLegion.UI
         RectTransform _errorRoot;
         TMP_Text _errorText;
 
-        // QA uses distinct editor and player directories before any save store operation.
-        public static string EditorQaSaveDirectory(string[] args)
-        {
-            if (Array.IndexOf(args, "-darkLegionQa") >= 0)
-            {
-#if UNITY_EDITOR
-                const string qaFolder = "DarkLegion-QA-45";
-#else
-                const string qaFolder = "DarkLegion-Player-QA";
-#endif
-                string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), qaFolder, "6cb99920");
-                var directory = new System.IO.DirectoryInfo(path);
-                for (var parent = directory; parent != null; parent = parent.Parent)
-                    if (parent.Exists && (parent.Attributes & System.IO.FileAttributes.ReparsePoint) != 0)
-                        throw new System.IO.IOException("QA 저장 경로에 연결 경로가 있습니다.");
-                directory.Create();
-                return directory.FullName;
-            }
-            return null;
-        }
+        /// <summary>기존 호출자용. 실제 규칙은 <see cref="QaSaveDirectory"/>에 있다.</summary>
+        public static string EditorQaSaveDirectory(string[] args) => QaSaveDirectory.Resolve(args);
 
         void Start()
         {
@@ -679,7 +661,7 @@ namespace DarkLegion.UI
                 _data = BattleScreenView.LoadData();
                 _display = UiProductText.Load(_data, _official);
                 _loaded = GameDataLoader.Load(_data);
-                string directory = SaveDirectory ?? EditorQaSaveDirectory(Environment.GetCommandLineArgs())
+                string directory = SaveDirectory ?? QaSaveDirectory.Resolve(Environment.GetCommandLineArgs())
                     ?? System.IO.Path.Combine(Application.persistentDataPath, "SaveData");
                 _store = new SaveFileStore(directory);
                 _store.CleanupTemporaryFiles();

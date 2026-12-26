@@ -68,6 +68,12 @@ namespace DarkLegion.Core
         /// </summary>
         public OfficialProductCatalog OfficialCatalog { get; private set; }
 
+        /// <summary>
+        /// 폐기된 융합 충전(D-03)과 레거시 메타 누계를 적용하는 런인지. 공식 런은 희생·융합·보상 계약이 따로 있어 쓰지 않는다
+        /// (`IP-01` §65, `IP-07` §2 공통 #4). 레거시 화면의 런만 참이다.
+        /// </summary>
+        internal bool UsesLegacyProgress => OfficialCatalog == null;
+
         /// <summary>새 공식 런을 시작할 때 카탈로그를 연결하고 그 콘텐츠 판본을 런에 귀속한다 (`01` D-106).</summary>
         internal void BindOfficialCatalogAtStart(OfficialProductCatalog official)
         {
@@ -813,24 +819,12 @@ namespace DarkLegion.Core
         }
     }
 
-    /// <summary>런 진행: 새 런, 노드 완료(충전·층 이동·승리, D-03·D-66), 포기.</summary>
+    /// <summary>레거시 런 진행: 새 런, 노드 완료(충전·층 이동·승리, D-03·D-66), 포기. 공식 경로는 부르지 않는다 (#246). 공용 부분은 <see cref="RunLifecycle"/>에 있다.</summary>
     public static class RunFlow
     {
         public static RunState NewRun(string runId, long rngSeed, string startClass, int maxHp, IEnumerable<string> startDeck, IEnumerable<string> startRelics, bool tutorialEnabled = false, RunMode mode = RunMode.TwoFloors, MetaSaveDTO meta = null)
         {
-            ClassSelectionFlow.RequireMvpClass(startClass, nameof(startClass));
-            var run = new RunState(mode) { RunId = runId, RngSeed = rngSeed, StartClass = startClass, MaxHp = maxHp, CurrentHp = maxHp, TutorialEnabled = tutorialEnabled };
-            run.SyncMaxHpBaseline();
-            run.EnsureIdRegistry();
-            if (!run.Stage1Build)
-            {
-                run.RareCardsUnlocked = meta?.UnlockedCards?.Contains("UNL_CARD_RARE_T1") == true;
-                run.LegendaryCardsUnlocked = meta?.UnlockedCards?.Contains("UNL_CARD_LEG") == true;
-                run.UnlockedRelicsAtStart = meta?.UnlockedRelics == null ? new List<string>() : meta.UnlockedRelics.Distinct().OrderBy(id => id, System.StringComparer.Ordinal).ToList();
-            }
-            foreach (var id in startDeck) run.AddCard(id);
-            RelicAcquisition.RegisterStartingRelics(run, startRelics);
-            return run;
+            return RunLifecycle.Create(runId, rngSeed, startClass, maxHp, startDeck, startRelics, tutorialEnabled, mode, meta);
         }
 
         /// <summary>
@@ -844,10 +838,7 @@ namespace DarkLegion.Core
         public static bool TryCompleteNode(RunState run, string expectedRunId, string expectedNodeId, out NodeCompletionResult result) =>
             RunProgression.TryCompleteNode(run, expectedRunId, expectedNodeId, out result);
 
-        public static void Forfeit(RunState run)
-        {
-            if (run.Outcome == RunOutcome.InProgress) run.Outcome = RunOutcome.Forfeit;
-        }
+        public static void Forfeit(RunState run) => RunLifecycle.Forfeit(run);
     }
 
     /// <summary>
@@ -1059,7 +1050,7 @@ namespace DarkLegion.Core
         }
 
         /// <summary>
-        /// 전투 중 런 포기 (`RD-05` §13.6, RD05-L03·L06). 기존 <see cref="RunFlow.Forfeit"/>와 같은 결과(<c>RunOutcome.Forfeit</c>)를 한 번만 기록한다.
+        /// 전투 중 런 포기 (`RD-05` §13.6, RD05-L03·L06). 전투 밖 포기와 같은 결과(<c>RunOutcome.Forfeit</c>)를 한 번만 기록한다.
         /// 전투 요청이 허용되지 않으면 런 결과는 바뀌지 않는다. 승리 보상·정상 전투 정산·이어하기 대상은 없다.
         /// </summary>
         public static BattleAbandonStatus Forfeit(RunState run, BattleContext ctx)
@@ -1070,7 +1061,7 @@ namespace DarkLegion.Core
             return ctx.Abandon(() =>
             {
                 RunStatisticsFlow.ApplyAbandonedBattle(run, ctx); // 포기 전 정착한 JU의 처치만 런 기록 (`RD-13` §5 S01·§6.1, IMP-033B)
-                RunFlow.Forfeit(run);
+                RunLifecycle.Forfeit(run);
             });
         }
 
@@ -1091,18 +1082,9 @@ namespace DarkLegion.Core
             }
             if (ctx.RunSettlementApplied) return;
             run.CurrentHp = System.Math.Max(0, ctx.Player.CurrentHP);
-            run.FusionCharge = ctx.Player.FusionCharge;
+            if (run.UsesLegacyProgress) AddLegacyProgress(run, ctx);
             run.FinalJudgmentUsed = ctx.FinalJudgmentUsed;
-            run.MetaProgress.TotalSacrifice += ctx.MetaSacrifices;
-            run.MetaProgress.TotalFusion += ctx.FusionHistory.Count;
-            run.MetaProgress.TotalExecuteKill += ctx.MetaExecuteKills;
-            run.MetaProgress.TotalBurnDamage += ctx.MetaBurnDamage;
-            run.MetaProgress.TotalPoisonDamage += ctx.MetaPoisonDamage;
-            run.MetaProgress.CardsPlayed += ctx.MetaCardsPlayed;
-            run.MetaProgress.ZeroCostCardsPlayed += ctx.MetaZeroCostCardsPlayed;
             run.RelicUsedThisRun = new Dictionary<string, bool>(ctx.RelicUsedThisRun);
-            if (run.Floor <= 2 && ctx.MetaNonSacrificeAllyDeaths > 0) run.MetaProgress.NoAllyDeathThroughFloor2 = false;
-            if (ctx.MetaBossKilledOnFirstTurn) run.MetaProgress.BossKilledOnFirstTurn = true;
             if (ctx.IsTutorial && ctx.Outcome != BattleOutcome.None) run.TutorialCompleted = true; // 승리·패배 기록 (`14` §3)
             RunStatisticsFlow.ApplySettledBattle(run, ctx); // 정상 정산된 처치만 런 통계로 (`RD-13` §6.1, IMP-033B)
             if (ctx.Outcome == BattleOutcome.Defeat)
@@ -1134,6 +1116,21 @@ namespace DarkLegion.Core
                 RunProgression.RecordProductEffectConfirmation(run, run.CurrentNodeId, $"Battle:{run.CurrentNodeId}:FinalBossVictory", "FinalBossVictory");
             ctx.RunSettlementApplied = true;
             ctx.CloseSession();
+        }
+
+        /// <summary>레거시 런의 남은 융합 충전과 메타 목표 누계 (`41` §4.1).</summary>
+        private static void AddLegacyProgress(RunState run, BattleContext ctx)
+        {
+            run.FusionCharge = ctx.Player.FusionCharge;
+            run.MetaProgress.TotalSacrifice += ctx.MetaSacrifices;
+            run.MetaProgress.TotalFusion += ctx.FusionHistory.Count;
+            run.MetaProgress.TotalExecuteKill += ctx.MetaExecuteKills;
+            run.MetaProgress.TotalBurnDamage += ctx.MetaBurnDamage;
+            run.MetaProgress.TotalPoisonDamage += ctx.MetaPoisonDamage;
+            run.MetaProgress.CardsPlayed += ctx.MetaCardsPlayed;
+            run.MetaProgress.ZeroCostCardsPlayed += ctx.MetaZeroCostCardsPlayed;
+            if (run.Floor <= 2 && ctx.MetaNonSacrificeAllyDeaths > 0) run.MetaProgress.NoAllyDeathThroughFloor2 = false;
+            if (ctx.MetaBossKilledOnFirstTurn) run.MetaProgress.BossKilledOnFirstTurn = true;
         }
 
         /// <summary>
