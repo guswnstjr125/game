@@ -75,6 +75,11 @@ namespace DarkLegion.Core
         public EventOutcome Outcome;
         public EventChoice Choice;
         public EventScreenResult Result;
+        // LG-05 보존용 레거시 이벤트 저장 원문 필드 (LG-03 실행 경로와 분리, 읽기·복제·쓰기 시 유실·변환 금지)
+        internal bool LegacyNeedsUpgradeChoice;
+        internal bool LegacyRandomUpgradeAfterSacrifice;
+        internal int? LegacyUpgradeInstanceId;
+        internal string[] LegacyUpgradedCardIds = new string[0];
     }
 
     /// <summary>확정된 휴식 효과. 런 상태에는 효과 적용 후 값이 들어 있다 (D-84).</summary>
@@ -272,7 +277,19 @@ namespace DarkLegion.Core
                 var x = source.Result;
                 r = new EventScreenResult { NodeId = x.NodeId, EventId = x.EventId, Option = x.Option, Text = x.Text, HpBefore = x.HpBefore, HpAfter = x.HpAfter, MaxHpBefore = x.MaxHpBefore, MaxHpAfter = x.MaxHpAfter, GoldBefore = x.GoldBefore, GoldAfter = x.GoldAfter, CardsGained = x.CardsGained.ToArray(), CursesGained = x.CursesGained.ToArray(), RelicGained = x.RelicGained, SacrificedCardId = x.SacrificedCardId, ForcedBattle = x.ForcedBattle, RunOutcome = x.RunOutcome };
             }
-            return new EventPendingDTO { NodeId = source.NodeId, EventId = source.EventId, Phase = source.Phase, Outcome = o, Choice = c, Result = r };
+            return new EventPendingDTO
+            {
+                NodeId = source.NodeId,
+                EventId = source.EventId,
+                Phase = source.Phase,
+                Outcome = o,
+                Choice = c,
+                Result = r,
+                LegacyNeedsUpgradeChoice = source.LegacyNeedsUpgradeChoice,
+                LegacyRandomUpgradeAfterSacrifice = source.LegacyRandomUpgradeAfterSacrifice,
+                LegacyUpgradeInstanceId = source.LegacyUpgradeInstanceId,
+                LegacyUpgradedCardIds = (source.LegacyUpgradedCardIds ?? new string[0]).ToArray()
+            };
         }
 
         public static SaveData CaptureSettlement(RunState run, SettlementPendingDTO settlement)
@@ -614,10 +631,10 @@ namespace DarkLegion.Core
                 b.Append("{\"NodeId\":").Append(Quote(o.NodeId)).Append(",\"EventId\":").Append(Quote(o.EventId)).Append(",\"Option\":").Append(o.Option).Append(",\"HpDelta\":").Append(o.HpDelta).Append(",\"MaxHpDelta\":").Append(o.MaxHpDelta).Append(",\"GoldDelta\":").Append(o.GoldDelta);
                 b.Append(",\"CursesToAdd\":"); StringArray(b, o.CursesToAdd); b.Append(",\"CardChoices\":"); StringArray(b, o.CardChoices); b.Append(",\"CardChooseOne\":").Append(o.CardChooseOne ? "true" : "false");
                 b.Append(",\"RelicChoices\":"); StringArray(b, o.RelicChoices); b.Append(",\"AutoRelic\":").Append(QuoteNullable(o.AutoRelic));
-                b.Append(",\"NeedsUpgradeChoice\":false,\"NeedsSacrificeChoice\":").Append(o.NeedsSacrificeChoice ? "true" : "false").Append(",\"RandomUpgradeAfterSacrifice\":false,\"ForcedBattle\":").Append(o.ForcedBattle ? "true" : "false").Append(",\"Confirmed\":").Append(o.Confirmed ? "true" : "false").Append('}');
+                b.Append(",\"NeedsUpgradeChoice\":").Append(e.LegacyNeedsUpgradeChoice ? "true" : "false").Append(",\"NeedsSacrificeChoice\":").Append(o.NeedsSacrificeChoice ? "true" : "false").Append(",\"RandomUpgradeAfterSacrifice\":").Append(e.LegacyRandomUpgradeAfterSacrifice ? "true" : "false").Append(",\"ForcedBattle\":").Append(o.ForcedBattle ? "true" : "false").Append(",\"Confirmed\":").Append(o.Confirmed ? "true" : "false").Append('}');
             }
             b.Append(",\"Choice\":");
-            if (e.Choice == null) b.Append("null"); else b.Append("{\"CardIndex\":").Append(NullableInt(e.Choice.CardIndex)).Append(",\"RelicIndex\":").Append(NullableInt(e.Choice.RelicIndex)).Append(",\"UpgradeInstanceId\":null,\"SacrificeInstanceId\":").Append(NullableInt(e.Choice.SacrificeInstanceId)).Append('}');
+            if (e.Choice == null) b.Append("null"); else b.Append("{\"CardIndex\":").Append(NullableInt(e.Choice.CardIndex)).Append(",\"RelicIndex\":").Append(NullableInt(e.Choice.RelicIndex)).Append(",\"UpgradeInstanceId\":").Append(NullableInt(e.LegacyUpgradeInstanceId)).Append(",\"SacrificeInstanceId\":").Append(NullableInt(e.Choice.SacrificeInstanceId)).Append('}');
             b.Append(",\"Result\":");
             if (e.Result == null) b.Append("null");
             else
@@ -625,7 +642,7 @@ namespace DarkLegion.Core
                 var r = e.Result;
                 b.Append("{\"NodeId\":").Append(Quote(r.NodeId)).Append(",\"EventId\":").Append(Quote(r.EventId)).Append(",\"Option\":").Append(r.Option).Append(",\"Text\":").Append(QuoteNullable(r.Text)).Append(",\"HpBefore\":").Append(r.HpBefore).Append(",\"HpAfter\":").Append(r.HpAfter).Append(",\"MaxHpBefore\":").Append(r.MaxHpBefore).Append(",\"MaxHpAfter\":").Append(r.MaxHpAfter).Append(",\"GoldBefore\":").Append(r.GoldBefore).Append(",\"GoldAfter\":").Append(r.GoldAfter);
                 b.Append(",\"CardsGained\":"); StringArray(b, r.CardsGained); b.Append(",\"CursesGained\":"); StringArray(b, r.CursesGained); b.Append(",\"RelicGained\":").Append(QuoteNullable(r.RelicGained)).Append(",\"SacrificedCardId\":").Append(QuoteNullable(r.SacrificedCardId));
-                b.Append(",\"UpgradedCardIds\":[],\"ForcedBattle\":").Append(r.ForcedBattle ? "true" : "false").Append(",\"RunOutcome\":").Append(Quote(r.RunOutcome.ToString())).Append('}');
+                b.Append(",\"UpgradedCardIds\":"); StringArray(b, e.LegacyUpgradedCardIds); b.Append(",\"ForcedBattle\":").Append(r.ForcedBattle ? "true" : "false").Append(",\"RunOutcome\":").Append(Quote(r.RunOutcome.ToString())).Append('}');
             }
             b.Append('}');
         }
@@ -637,16 +654,21 @@ namespace DarkLegion.Core
             {
                 var o = ov as Dictionary<string, object> ?? throw new InvalidOperationException("event outcome");
                 dto.Outcome = new EventOutcome { NodeId = Str(o, "NodeId"), EventId = Str(o, "EventId"), Option = Int(o, "Option"), HpDelta = Int(o, "HpDelta"), MaxHpDelta = Int(o, "MaxHpDelta"), GoldDelta = Int(o, "GoldDelta"), CursesToAdd = StringList(Arr(o, "CursesToAdd")), CardChoices = StringList(Arr(o, "CardChoices")), CardChooseOne = Bool(o, "CardChooseOne"), RelicChoices = StringList(Arr(o, "RelicChoices")), AutoRelic = NullableStr(o, "AutoRelic"), NeedsSacrificeChoice = Bool(o, "NeedsSacrificeChoice"), ForcedBattle = Bool(o, "ForcedBattle"), Confirmed = Bool(o, "Confirmed") };
+                dto.LegacyNeedsUpgradeChoice = OptionalBool(o, "NeedsUpgradeChoice");
+                dto.LegacyRandomUpgradeAfterSacrifice = OptionalBool(o, "RandomUpgradeAfterSacrifice");
             }
             if (e.TryGetValue("Choice", out var cv) && cv != null)
             {
                 var c = cv as Dictionary<string, object> ?? throw new InvalidOperationException("event choice");
                 dto.Choice = new EventChoice { CardIndex = OptionalInt(c, "CardIndex"), RelicIndex = OptionalInt(c, "RelicIndex"), SacrificeInstanceId = OptionalInt(c, "SacrificeInstanceId") };
+                dto.LegacyUpgradeInstanceId = OptionalInt(c, "UpgradeInstanceId");
             }
             if (e.TryGetValue("Result", out var rv) && rv != null)
             {
                 var r = rv as Dictionary<string, object> ?? throw new InvalidOperationException("event result");
                 dto.Result = new EventScreenResult { NodeId = Str(r, "NodeId"), EventId = Str(r, "EventId"), Option = Int(r, "Option"), Text = NullableStr(r, "Text"), HpBefore = Int(r, "HpBefore"), HpAfter = Int(r, "HpAfter"), MaxHpBefore = Int(r, "MaxHpBefore"), MaxHpAfter = Int(r, "MaxHpAfter"), GoldBefore = Int(r, "GoldBefore"), GoldAfter = Int(r, "GoldAfter"), CardsGained = StringList(Arr(r, "CardsGained")).ToArray(), CursesGained = StringList(Arr(r, "CursesGained")).ToArray(), RelicGained = NullableStr(r, "RelicGained"), SacrificedCardId = NullableStr(r, "SacrificedCardId"), ForcedBattle = Bool(r, "ForcedBattle"), RunOutcome = (RunOutcome)Enum.Parse(typeof(RunOutcome), Str(r, "RunOutcome")) };
+                if (r.TryGetValue("UpgradedCardIds", out var uv) && uv != null)
+                    dto.LegacyUpgradedCardIds = StringList(uv as List<object> ?? throw new InvalidOperationException("save field UpgradedCardIds")).ToArray();
             }
             if ((dto.Phase == EventScreenPhase.Picking || dto.Phase == EventScreenPhase.Result) && dto.Outcome == null) throw new InvalidOperationException("event outcome missing");
             if (dto.Phase == EventScreenPhase.Result && (dto.Result == null || !dto.Outcome.Confirmed)) throw new InvalidOperationException("event result missing");

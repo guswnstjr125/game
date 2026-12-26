@@ -437,6 +437,8 @@ namespace DarkLegion.Tests.EditMode
         {
             // 1) 공식 5층 맵 런 휴식 노드(F1-N8): 공식 세션 생성 전 레거시 RestFlow.Heal 직접 우회 차단
             var run = NewOfficialRunAtRest("RUN-PMC01-A", 32701L, floor: 1, currentHp: 50);
+            Assert.IsFalse(run.ConsumedRestNodeIds.Contains("F1-N8"));
+            Assert.IsFalse(run.HasConfirmedNodeEffect("F1-N8"));
 
             Assert.IsFalse(RestFlow.Heal(run, _data), "공식 5층 맵 런에서 세션 생성 전 레거시 회복 우회 금지 (RD-11 §5·§9 #8)");
             Assert.AreEqual(50, run.CurrentHp);
@@ -446,9 +448,12 @@ namespace DarkLegion.Tests.EditMode
             // 중간 휴식 노드에서도 동일하게 세션 생성 전 레거시 우회 차단
             int midRestPos = run.Map.MidRestPosition(1);
             run.StageIndex = midRestPos - 1;
-            Assert.IsTrue(OfficialRestFlow.IsOfficialRestNode(run, run.CurrentNodeId));
+            string midRestNodeId = run.CurrentNodeId;
+            Assert.IsTrue(OfficialRestFlow.IsOfficialRestNode(run, midRestNodeId));
             Assert.IsFalse(RestFlow.Heal(run, _data));
             Assert.AreEqual(50, run.CurrentHp);
+            Assert.IsFalse(run.ConsumedRestNodeIds.Contains(midRestNodeId));
+            Assert.IsFalse(run.HasConfirmedNodeEffect(midRestNodeId));
 
             // 2) 공식 휴식 선택 후 레거시 경로 재실행 차단
             run.StageIndex = 7; // F1-N8

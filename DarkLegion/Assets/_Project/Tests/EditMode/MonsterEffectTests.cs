@@ -807,15 +807,13 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(CardZone.Hand, prayer.Zone); Assert.IsTrue(ally.IsDead); Assert.IsTrue(_ctx.Graveyard.Contains(ally));
         }
         // IMP-024A: 희생 Crystal +2가 RD08-D06으로 없어져 비부활 경로 기대 Crystal이 2씩 줄었다 (기존 4·5).
-        // IMP-024B: 부활의 기도 경로 부활 HP = 기본 최대 HP (RD08-Z04). 대천사(기존 충돌 콘텐츠)는 5 유지. LG-03: 영구 강화 제거.
-        [TestCase(false, 2)]
-        [TestCase(true, 3)]
+        // IMP-024B: 부활의 기도 경로 부활 HP = 기본 최대 HP 16 (RD08-Z04). 대천사(기존 충돌 콘텐츠)는 5 유지. LG-03: 영구 강화 제거.
+        [TestCase(false, 2, 16)]
+        [TestCase(true, 3, 5)]
         public void Revival_ClearsFrenzyButPreservesTwinSerpentAttacks(
-            bool archangel, int expectedCrystal)
+            bool archangel, int expectedCrystal, int expectedHp)
         {
             UseFullCardCatalog();
-            int baseHp = _ctx.Cards.Get("BEA_MON_007").Hp;
-            int expectedHp = archangel ? 5 : baseHp;
             var serpent = Summon("BEA_MON_007", SlotPosition.Front);
             if (archangel) Summon("HOL_MON_012", SlotPosition.Back);
             Enemy(SlotPosition.Front, hp: 100);
@@ -846,7 +844,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(expectedCrystal, _ctx.Player.CurrentCrystal);
             Assert.AreSame(revived, _ctx.Field.At(TeamType.Player, SlotPosition.Front));
             Assert.AreEqual(CardZone.OnField, serpent.SourceCard.Zone);
-            Assert.AreEqual(baseHp, revived.MaxHP.FinalValue);
+            Assert.AreEqual(16, revived.MaxHP.FinalValue);
             Assert.AreEqual(expectedHp, revived.CurrentHP);
 
             int attacks = 0;

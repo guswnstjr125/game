@@ -80,8 +80,7 @@ namespace DarkLegion.Core
             if (pending == null) throw new ArgumentNullException(nameof(pending));
             if (pending.NodeId != run?.CurrentNodeId || pending.HpAfter != run.CurrentHp || pending.MaxHp != run.MaxHp)
                 throw new InvalidOperationException("rest pending does not match run");
-            if (pending.Upgraded)
-                throw new InvalidOperationException("rest upgrade is no longer supported (LG-03)");
+            // LG-05 보존: 이미 확정된 과거 강화 휴식(pending.Upgraded=true)도 거부하지 않고 Result 단계로 복원해 카드를 다시 바꾸지 않고 [계속]만 허용한다.
             var session = new RestScreenSession(run, data, onComplete, nameOf)
             {
                 Phase = RestScreenPhase.Result,

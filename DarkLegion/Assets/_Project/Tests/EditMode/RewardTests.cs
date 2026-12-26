@@ -53,8 +53,8 @@ namespace DarkLegion.Tests.EditMode
 
             Assert.AreEqual(PlayResult.Ok, battle.PlayCard(card, enemy));
             battle.Queue.Process();
-            Assert.AreEqual((int)Data.Cards.Get("ELE_SKL_001").Param("Burn", 0), enemy.Statuses.Stacks(StatusType.Burn));
-            Assert.AreEqual(crystal - card.Cost, battle.Player.CurrentCrystal);
+            Assert.AreEqual(4, enemy.Statuses.Stacks(StatusType.Burn));
+            Assert.AreEqual(crystal - 1, battle.Player.CurrentCrystal);
         }
 
         [Test]

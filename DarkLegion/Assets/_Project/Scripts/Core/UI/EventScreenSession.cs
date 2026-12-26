@@ -101,6 +101,10 @@ namespace DarkLegion.Core
         int _selectedRelic = -1;
         EventScreenResult _result;
         bool _completed;
+        bool _legacyNeedsUpgradeChoice;
+        bool _legacyRandomUpgradeAfterSacrifice;
+        int? _legacyUpgradeInstanceId;
+        string[] _legacyUpgradedCardIds = new string[0];
 
         public EventScreenPhase Phase { get; private set; } = EventScreenPhase.Choosing;
         public string EventId { get; }
@@ -110,7 +114,16 @@ namespace DarkLegion.Core
         /// <summary>D-67: 선택 중 상태와 이미 적용된 결과를 저장 DTO로 내보낸다.</summary>
         public EventPendingDTO CapturePending() => RunSave.CloneEventPending(new EventPendingDTO
         {
-            NodeId = _nodeId, EventId = EventId, Phase = Phase, Outcome = _outcome, Choice = _choice, Result = _result
+            NodeId = _nodeId,
+            EventId = EventId,
+            Phase = Phase,
+            Outcome = _outcome,
+            Choice = _choice,
+            Result = _result,
+            LegacyNeedsUpgradeChoice = _legacyNeedsUpgradeChoice,
+            LegacyRandomUpgradeAfterSacrifice = _legacyRandomUpgradeAfterSacrifice,
+            LegacyUpgradeInstanceId = _legacyUpgradeInstanceId,
+            LegacyUpgradedCardIds = _legacyUpgradedCardIds
         });
 
         /// <summary>이벤트 진행 복구. Result 상태는 저장 결과만 표시하고 EventFlow.Confirm을 다시 부르지 않는다.</summary>
@@ -121,7 +134,14 @@ namespace DarkLegion.Core
             var clone = RunSave.CloneEventPending(pending);
             var session = new EventScreenSession(run.Floor, pending.EventId, run, data, onComplete, nameOf)
             {
-                Phase = clone.Phase, _outcome = clone.Outcome, _choice = clone.Choice ?? new EventChoice(), _result = clone.Result
+                Phase = clone.Phase,
+                _outcome = clone.Outcome,
+                _choice = clone.Choice ?? new EventChoice(),
+                _result = clone.Result,
+                _legacyNeedsUpgradeChoice = clone.LegacyNeedsUpgradeChoice,
+                _legacyRandomUpgradeAfterSacrifice = clone.LegacyRandomUpgradeAfterSacrifice,
+                _legacyUpgradeInstanceId = clone.LegacyUpgradeInstanceId,
+                _legacyUpgradedCardIds = clone.LegacyUpgradedCardIds ?? new string[0]
             };
             session._selectedCard = session._choice.CardIndex ?? -1;
             session._selectedRelic = session._choice.RelicIndex ?? -1;
@@ -165,6 +185,10 @@ namespace DarkLegion.Core
             _choice = new EventChoice();
             _selectedCard = -1;
             _selectedRelic = -1;
+            _legacyNeedsUpgradeChoice = false;
+            _legacyRandomUpgradeAfterSacrifice = false;
+            _legacyUpgradeInstanceId = null;
+            _legacyUpgradedCardIds = new string[0];
             if (!NeedsPick)
             {
                 if (Confirm()) return true;
@@ -185,6 +209,10 @@ namespace DarkLegion.Core
         {
             if (Phase != EventScreenPhase.Picking) return false;
             _outcome = null;
+            _legacyNeedsUpgradeChoice = false;
+            _legacyRandomUpgradeAfterSacrifice = false;
+            _legacyUpgradeInstanceId = null;
+            _legacyUpgradedCardIds = new string[0];
             Phase = EventScreenPhase.Choosing;
             return true;
         }
@@ -221,6 +249,7 @@ namespace DarkLegion.Core
             get
             {
                 if (Phase != EventScreenPhase.Picking) return false;
+                if (_legacyNeedsUpgradeChoice || _legacyRandomUpgradeAfterSacrifice || _legacyUpgradeInstanceId.HasValue) return false;
                 if (_outcome.RelicChoices.Count > 0 && !_choice.RelicIndex.HasValue) return false;
                 if (_outcome.NeedsSacrificeChoice && !_choice.SacrificeInstanceId.HasValue) return false;
                 return true;
