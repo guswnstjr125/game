@@ -73,7 +73,7 @@ namespace DarkLegion.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator Standalone_ShowsHealAndUpgradeOptions_WithPreview()
+        public IEnumerator Standalone_ShowsHealOption_WithoutUpgradeButton()
         {
             yield return OpenStandalone(50);
 
@@ -81,7 +81,7 @@ namespace DarkLegion.Tests.PlayMode
             StringAssert.Contains("HP 50/80", AllText());
             StringAssert.Contains("HP 50 → 74 (+24)", AllText(), "50 + floor(80 × 0.3) = 74");
             Assert.IsTrue(Named("Heal").interactable);
-            Assert.IsTrue(Named("Upgrade").interactable);
+            Assert.IsNull(Named("Upgrade"), "LG-03: 영구 강화 버튼 제거");
             Assert.AreEqual(50, Session.Capture().Hp, "화면을 여는 것만으로는 런이 바뀌지 않는다");
         }
 
@@ -112,37 +112,12 @@ namespace DarkLegion.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator Upgrade_PickCompareConfirm_UpgradesChosenInstance()
-        {
-            yield return OpenStandalone(80);
-
-            yield return Press("Upgrade");
-            var candidates = Session.Capture().UpgradeCandidates;
-            Assert.Greater(candidates.Length, 0);
-            Assert.IsFalse(Named("Confirm").interactable, "카드를 고르기 전에는 확인이 눌리지 않는다");
-
-            int pick = candidates.Single(c => c.CardId == "NEC_SKL_003").InstanceId;
-            yield return Press("Card" + pick);
-            StringAssert.Contains("강화 전: 크리스탈 비용 1", AllText());
-            StringAssert.Contains("강화 후: 크리스탈 비용 0", AllText());
-            Assert.IsTrue(Named("Confirm").interactable);
-            Assert.AreEqual(pick, Session.Capture().SelectedUpgrade);
-
-            yield return Press("Confirm");
-            StringAssert.Contains("강화했습니다", AllText());
-            Assert.AreEqual(pick, Session.Result.UpgradedInstanceId);
-            Assert.IsNull(Named("Confirm"));
-            Assert.IsFalse(Session.Confirm());
-        }
-
-        [UnityTest]
         public IEnumerator Attached_ContinueOnly_ShowsOnlyContinue_AndCompletesOnce()
         {
             var data = Loaded();
             var run = RunFlow.NewRun("RUN-1", 1L, "NEC", BattleScreenSession.StartHp, BattleScreenSession.NecStartDeck,
                 new[] { BattleScreenSession.StartRelicId }, false);
             run.StageIndex = 7;
-            foreach (var card in run.Deck.Where(c => RunDeckRules.IsUpgradable(c, data.Cards))) card.Upgraded = true;
             int calls = 0;
             var session = new RestScreenSession(run, data, r => calls++);
 
@@ -151,7 +126,7 @@ namespace DarkLegion.Tests.PlayMode
             yield return null;
             yield return null;
 
-            StringAssert.Contains("회복할 HP도 강화할 카드도 없습니다", AllText());
+            StringAssert.Contains("회복할 HP가 없습니다", AllText());
             Assert.IsNull(Named("Heal"));
             Assert.IsNull(Named("Upgrade"));
             yield return Press("Continue");

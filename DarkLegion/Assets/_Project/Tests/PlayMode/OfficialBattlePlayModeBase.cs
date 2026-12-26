@@ -87,7 +87,7 @@ namespace DarkLegion.Tests.PlayMode
         protected RuntimeCard Give(string cardId, int id = 9001, int crystal = 9)
         {
             Ctx.Player.CurrentCrystal = crystal;
-            var card = Ctx.Cards.Get(cardId).CreateCard(id, false);
+            var card = Ctx.Cards.Get(cardId).CreateCard(id);
             Assert.IsTrue(Ctx.Player.Deck.AddToHand(card), cardId);
             Redraw();
             return card;

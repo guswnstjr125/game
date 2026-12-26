@@ -50,7 +50,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(snap.CanHeal);
             Assert.AreEqual(24, snap.HealAmount, "floor(80 × 0.3)");
             Assert.AreEqual(80, snap.HealPreviewHp, "75 + 24 = 99, MaxHP 80으로 제한");
-            Assert.IsTrue(snap.CanUpgrade);
             Assert.IsFalse(snap.ContinueOnly);
             Assert.AreEqual(75, run.CurrentHp);
         }
@@ -74,13 +73,11 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(64, run.CurrentHp);
             var result = session.Result;
             Assert.IsTrue(result.Healed);
-            Assert.IsFalse(result.Upgraded);
             Assert.AreEqual(40, result.HpBefore);
             Assert.AreEqual(64, result.HpAfter);
 
             Assert.IsFalse(session.Confirm(), "두 번째 확정은 아무것도 바꾸지 않는다");
             Assert.AreEqual(64, run.CurrentHp, "중복 회복 없음");
-            Assert.IsFalse(session.ChooseUpgrade(), "한 노드에서 선택지는 하나");
             Assert.IsFalse(session.ChooseHeal());
         }
 
@@ -97,76 +94,22 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void Upgrade_ListsUpgradableCardsInDeckOrder_AndChangesNothingUntilConfirmed()
-        {
-            var run = NewRun(80);
-            var session = Open(run);
-            var expected = run.Deck.Where(c => RunDeckRules.IsUpgradable(c, Data.Cards)).Select(c => c.InstanceId).ToArray();
-            Assert.Greater(expected.Length, 0, "시작 덱에 강화할 카드가 있다");
-
-            Assert.IsTrue(session.ChooseUpgrade());
-            var snap = session.Capture();
-            Assert.AreEqual(RestScreenPhase.PickingUpgrade, snap.Phase);
-            CollectionAssert.AreEqual(expected, snap.UpgradeCandidates.Select(c => c.InstanceId).ToArray(), "런 덱 순서");
-            Assert.IsFalse(snap.CanConfirm, "고르기 전에는 확정할 수 없다");
-            Assert.IsFalse(session.Confirm());
-            Assert.IsFalse(session.SelectUpgrade(9999), "후보가 아닌 개체");
-
-            int pick = expected[0];
-            Assert.IsTrue(session.SelectUpgrade(pick));
-            Assert.AreEqual(pick, session.Capture().SelectedUpgrade);
-            Assert.IsTrue(session.Capture().CanConfirm);
-            Assert.IsFalse(run.Deck.Single(c => c.InstanceId == pick).Upgraded, "확정 전에는 덱이 그대로");
-
-            Assert.IsTrue(session.Back());
-            Assert.AreEqual(-1, session.Capture().SelectedUpgrade, "돌아가면 선택이 사라진다");
-            Assert.IsFalse(run.Deck.Single(c => c.InstanceId == pick).Upgraded);
-        }
-
-        [Test]
-        public void Upgrade_SameCardIdTwice_UpgradesOnlyChosenInstance()
-        {
-            var run = NewRun(80);
-            string id = run.Deck.First(c => RunDeckRules.IsUpgradable(c, Data.Cards)).CardId;
-            var first = run.Deck.First(c => c.CardId == id);
-            var second = run.AddCard(id);
-            var session = Open(run);
-
-            Assert.IsTrue(session.ChooseUpgrade());
-            Assert.AreEqual(2, session.Capture().UpgradeCandidates.Count(c => c.CardId == id), "같은 ID 2장 모두 후보");
-            Assert.IsTrue(session.SelectUpgrade(second.InstanceId));
-            Assert.IsTrue(session.Confirm());
-
-            Assert.IsTrue(second.Upgraded, "고른 개체만 강화");
-            Assert.IsFalse(first.Upgraded);
-            Assert.AreEqual(second.InstanceId, session.Result.UpgradedInstanceId);
-            Assert.AreEqual(id, session.Result.UpgradedCardId);
-            Assert.IsFalse(session.Confirm());
-            Assert.IsFalse(session.SelectUpgrade(first.InstanceId), "확정 뒤에는 고를 수 없다");
-            Assert.IsFalse(first.Upgraded, "중복 강화 없음");
-        }
-
-        [Test]
         public void ContinueOnly_WhenNothingToDo_CompletesOnceWithoutChange()
         {
             var run = NewRun(80);
-            foreach (var card in run.Deck.Where(c => RunDeckRules.IsUpgradable(c, Data.Cards))) card.Upgraded = true;
             int calls = 0;
             RestScreenResult got = null;
             var session = Open(run, r => { calls++; got = r; });
 
             var snap = session.Capture();
             Assert.IsFalse(snap.CanHeal);
-            Assert.IsFalse(snap.CanUpgrade);
             Assert.IsTrue(snap.ContinueOnly, "D-69: [계속]만 보인다");
             Assert.IsFalse(session.ChooseHeal());
-            Assert.IsFalse(session.ChooseUpgrade());
 
             Assert.IsTrue(session.Continue());
             Assert.AreEqual(1, calls);
             Assert.IsTrue(got.ContinuedOnly);
             Assert.IsFalse(got.Healed);
-            Assert.IsFalse(got.Upgraded);
             Assert.AreEqual(80, run.CurrentHp);
             Assert.IsFalse(session.Continue(), "두 번째 [계속]은 콜백을 다시 부르지 않는다");
             Assert.AreEqual(1, calls);

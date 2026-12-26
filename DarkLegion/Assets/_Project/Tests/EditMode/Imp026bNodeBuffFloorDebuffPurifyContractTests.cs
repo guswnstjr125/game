@@ -51,7 +51,7 @@ namespace DarkLegion.Tests.EditMode
             var cards = run.Deck.OrderBy(c => c.InstanceId)
                 .Select(c =>
                 {
-                    var rc = _data.Cards.Get(c.CardId).CreateCard(c.InstanceId, c.Upgraded);
+                    var rc = _data.Cards.Get(c.CardId).CreateCard(c.InstanceId);
                     rc.IsFromRunDeck = true;
                     return rc;
                 }).ToList();
@@ -586,7 +586,7 @@ namespace DarkLegion.Tests.EditMode
             var battle = NewStandaloneBattle(run, NodeKind.Battle);
             battle.StartPlayerTurn();
             battle.Player.Statuses.Apply(StatusType.Weak, 2, battle);
-            var battleCurse = _data.Cards.Get("CUR_001").CreateCard(battle.Player.Deck.NextInstanceId(), upgraded: false);
+            var battleCurse = _data.Cards.Get("CUR_001").CreateCard(battle.Player.Deck.NextInstanceId());
             battleCurse.BattleCardId = battle.Ids.IssueBattleCard(battleCurse.StaticCardId, battleCurse.InstanceId);
             battle.Player.Deck.AddToHand(battleCurse);
             var battleRunCurse = battle.Player.Deck.DrawPile.Concat(battle.Player.Deck.Hand).Single(c => c.InstanceId == runCurse.InstanceId);

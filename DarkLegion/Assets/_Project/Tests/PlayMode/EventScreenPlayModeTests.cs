@@ -123,24 +123,15 @@ namespace DarkLegion.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator BloodAltar_PickUpgradeThenConfirm_ShowsCostAndUpgrade()
+        public IEnumerator BloodAltar_Option1_ShowsCostWithoutUpgrade()
         {
             yield return Open("EVT_BLOOD_ALTAR");
             yield return Press("Option1");
 
-            Assert.AreEqual(EventScreenPhase.Picking, Session.Phase);
-            StringAssert.Contains("강화할 카드", AllText());
-            Assert.IsFalse(ButtonNamed("Confirm").interactable, "카드를 고르기 전");
-            var target = Run.Deck.First(c => c.CardId == "NEC_SKL_003");
-            yield return Press("Upgrade" + target.InstanceId);
-            Assert.IsTrue(ButtonNamed("Confirm").interactable);
-            Assert.AreEqual(80, Run.CurrentHp, "확정 전에는 HP가 그대로");
-            yield return Press("Confirm");
-
             Assert.AreEqual(EventScreenPhase.Result, Session.Phase);
             string text = AllText();
             StringAssert.Contains("HP -20 (60/80)", text);
-            StringAssert.Contains("강화 ", text);
+            StringAssert.DoesNotContain("강화할 카드", text);
             StringAssert.Contains("피가 홈을 채우자 덱의 카드 하나가 붉게 달아오른다.", text);
         }
 
@@ -148,7 +139,7 @@ namespace DarkLegion.Tests.PlayMode
         public IEnumerator Back_ReturnsToOptionsWithoutChange()
         {
             yield return Open("EVT_BLOOD_ALTAR");
-            yield return Press("Option1");
+            yield return Press("Option2");
             yield return Press("Back");
 
             Assert.AreEqual(EventScreenPhase.Choosing, Session.Phase);

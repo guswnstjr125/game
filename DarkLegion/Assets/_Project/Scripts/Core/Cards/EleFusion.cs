@@ -257,7 +257,7 @@ namespace DarkLegion.Core
                 ExhaustMaterialCard(context, deck, card, removedSeq);
             }
             // L01: 런 카드가 아닌 전투 생성 결과 카드. 손패 생성에는 등장 효과가 없다 (F10).
-            var result = Selection.Result.CreateCard(deck.NextInstanceId(), upgraded: false);
+            var result = Selection.Result.CreateCard(deck.NextInstanceId());
             result.IsBattleFusionResult = true;
             result.FromFusion = true;
             result.CreationEffectId = Selection.RecipeId;

@@ -35,7 +35,7 @@ namespace DarkLegion.Tests.EditMode
             string dataId = "NEC_MON_001")
         {
             var defCard = _ctx.Cards.Get(dataId) ?? _ctx.Cards.Get("NEC_MON_001");
-            var card = defCard.CreateCard(_ctx.Player.Deck.NextInstanceId(), upgraded: false);
+            var card = defCard.CreateCard(_ctx.Player.Deck.NextInstanceId());
             _ctx.Player.Deck.PlaceOnTop(new[] { card });
             _ctx.Player.Deck.AddToHand(card);
             _ctx.Player.Deck.MoveAfterUse(card, isMonster: true);

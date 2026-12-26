@@ -577,7 +577,7 @@ namespace DarkLegion.Tests.EditMode
 
         static RuntimeCard Give(BattleScreenSession session, string cardId, int instanceId)
         {
-            var card = session.Context.Cards.Get(cardId).CreateCard(instanceId, false);
+            var card = session.Context.Cards.Get(cardId).CreateCard(instanceId);
             Assert.IsTrue(session.Context.Player.Deck.AddToHand(card));
             return card;
         }

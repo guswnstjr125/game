@@ -17,7 +17,7 @@ namespace DarkLegion.Tests.EditMode
         public void SetUp()
         {
             _ctx = new BattleContext(41) { Cards = StageOneCards.Create(), EnemyKits = StageOneEnemies.Create() };
-            var deck = Enumerable.Range(0, 12).Select(i => _ctx.Cards.Get("NEC_SKL_003").CreateCard(100 + i, false));
+            var deck = Enumerable.Range(0, 12).Select(i => _ctx.Cards.Get("NEC_SKL_003").CreateCard(100 + i));
             _ctx.Player = new RuntimePlayer("P", 80, new RuntimeDeck(deck, _ctx.Random));
         }
 

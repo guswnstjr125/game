@@ -327,7 +327,7 @@ namespace DarkLegion.Core
             while (_echoReservations.Count > 0 && _echoReservations.Peek().Round <= Turn)
             {
                 var reservation = _echoReservations.Dequeue();
-                var copy = reservation.Definition.CreateCard(deck.NextInstanceId(), upgraded: false);
+                var copy = reservation.Definition.CreateCard(deck.NextInstanceId());
                 copy.HasEcho = false;
                 copy.EchoOriginalInstanceId = reservation.OriginalId;
                 copy.BattleCardId = Ids.IssueBattleCard(copy.StaticCardId, copy.InstanceId);
@@ -715,7 +715,7 @@ namespace DarkLegion.Core
         internal void AddOfficialBattleCurse(OfficialCurseSpec curse)
         {
             var deck = Player.Deck;
-            var card = curse.Card.CreateCard(deck.NextInstanceId(), upgraded: false);
+            var card = curse.Card.CreateCard(deck.NextInstanceId());
             card.BattleCardId = Ids.IssueBattleCard(new StaticContentId(StaticContentKind.Card, card.CardId), card.InstanceId);
             card.CreationEffectId = curse.HandlerId;
             deck.AddGeneratedToDiscard(card);
@@ -729,7 +729,7 @@ namespace DarkLegion.Core
             if (definition == null || definition.Type != CardType.Curse || Player == null
                 || !_bossCurseExecutions.Add((boss, actionId, turn))) return;
             var deck = Player.Deck;
-            var card = definition.CreateCard(deck.NextInstanceId(), upgraded: false);
+            var card = definition.CreateCard(deck.NextInstanceId());
             card.BattleCardId = Ids.IssueBattleCard(new StaticContentId(StaticContentKind.Card, definition.Id), card.InstanceId);
             card.CreationEffectId = actionId;
             deck.InsertAtRandomInDrawPile(card);

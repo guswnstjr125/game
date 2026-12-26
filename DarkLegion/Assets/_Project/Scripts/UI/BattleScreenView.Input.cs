@@ -356,7 +356,7 @@ namespace DarkLegion.UI
         {
             bool candidate = PicksHand;
             Line(box, "Cost", "[" + (index < 9 ? index + 1 : 0) + "]  비용 " + card.Cost + (card.IsDiscounted ? " (-" + (card.BaseCost - card.Cost) + ")" : ""), 24, 102f, 36f);
-            Line(box, "Name", NameOf(card.CardId) + (card.Upgraded ? " 강화" : ""), 24, 54f, 66f, 21);
+            Line(box, "Name", NameOf(card.CardId), 24, 54f, 66f, 21);
             Line(box, "Kind", RunLabels.CardKind(card.Type, card.Input == CardInputType.Trap), 21, 6f, 32f).color = card.Input == CardInputType.Trap ? Warn : Quiet;
             Cut(UiKit.Text(box, "Effect", CardBrief(card), 21, 0f, -42f, 164f, 66f));
             string state = card.Selectable ? "버리기 선택" : card.Playable ? InputHint(card.Input) : BlockedText(card) ?? "사용 불가";
@@ -381,7 +381,7 @@ namespace DarkLegion.UI
         {
             string text = Display.CardDescription(card.CardId);
             if (card.Type != CardType.Monster) return text;
-            var (hp, attack, defense) = MonsterFactory.StatsOf(_session.Context.Cards.Get(card.CardId), card.Upgraded);
+            var (hp, attack, defense) = MonsterFactory.StatsOf(_session.Context.Cards.Get(card.CardId));
             return "HP " + hp + "  ATK " + attack + (defense > 0 ? "  DEF " + defense : "") + "\n" + text;
         }
 
@@ -418,7 +418,7 @@ namespace DarkLegion.UI
             UiKit.Frame(box, area.Width, area.Height, 4f, card.Playable ? Usable : Quiet);
             string discount = card.IsDiscounted ? " " + Display.OfficialText("ui.card.discount", ("amount", card.BaseCost - card.Cost)) : "";
             Line(box, "Cost", "비용 " + card.Cost + discount + "  " + RunLabels.CardKind(card.Type, card.Input == CardInputType.Trap), 24, 145f, 36f, 21);
-            Line(box, "Name", NameOf(card.CardId) + (card.Upgraded ? " 강화" : ""), 26, 104f, 44f, 21);
+            Line(box, "Name", NameOf(card.CardId), 26, 104f, 44f, 21);
             Cut(UiKit.Text(box, "Effect", CardBrief(card), 21, 0f, -16f, 222f, 192f));
             string blocked = BlockedText(card);
             Line(box, "State", blocked ?? "오른쪽 클릭: 상세", 21, -140f, 34f, 21).color = blocked == null ? Quiet : Warn;
@@ -507,7 +507,7 @@ namespace DarkLegion.UI
 
         string ChoiceText(CardInputOption option)
         {
-            string form = option.DataId == null ? "" : NameOf(option.DataId) + (option.Upgraded ? " 강화" : "");
+            string form = option.DataId == null ? "" : NameOf(option.DataId);
             if (option.Form != null) form += " · HP " + option.Form.Hp + " · ATK " + option.Form.Attack + " · DEF " + option.Form.Defense;
             if (option.Element.HasValue)
                 return ElementName(option.Element.Value) + ": " + (!option.Valid ? option.Reason : option.Form != null ? form : GainText(option.Gain.Value));

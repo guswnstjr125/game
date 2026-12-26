@@ -632,24 +632,34 @@ namespace DarkLegion.Tests.EditMode
                         stage = "rest entry";
                         var screen = map.EnterRest();
                         var options = screen.Capture();
+                        RestScreenResult restResult;
                         if (options.CanHeal)
                         {
                             stage = "rest choose heal";
                             Assert.IsTrue(screen.ChooseHeal(), context + " " + stage);
                             stage = "rest confirm";
                             Assert.IsTrue(screen.Confirm(), context + " " + stage);
+                            restResult = screen.Result;
                         }
-                        else if (options.CanUpgrade)
+                        else if (options.ContinueOnly)
                         {
-                            stage = "rest choose upgrade";
-                            Assert.IsTrue(screen.ChooseUpgrade(), context + " " + stage);
-                            Assert.IsTrue(screen.SelectUpgrade(screen.Capture().UpgradeCandidates[0].InstanceId), context + " " + stage);
-                            stage = "rest confirm";
-                            Assert.IsTrue(screen.Confirm(), context + " " + stage);
+                            stage = "rest continue only";
+                            restResult = new RestScreenResult
+                            {
+                                NodeId = Run.CurrentNodeId,
+                                ContinuedOnly = true,
+                                HpBefore = Run.CurrentHp,
+                                HpAfter = Run.CurrentHp,
+                                MaxHp = Run.MaxHp
+                            };
                         }
-                        else Assert.Fail(context + " rest has no heal or upgrade option");
+                        else
+                        {
+                            Assert.Fail(context + " rest has no heal or continue option");
+                            restResult = null;
+                        }
                         stage = "rest result save";
-                        Assert.IsTrue(_store.SaveRestResult(Run, screen.Result), context + " " + stage);
+                        Assert.IsTrue(_store.SaveRestResult(Run, restResult), context + " " + stage);
                         Assert.AreEqual(RunSavePhase.RestPending, _store.LoadRun().Phase, context + " " + stage);
                         stage = "rest continue";
                         Assert.IsTrue(_store.ContinueRestAndPersist(_store.LoadRun()), context + " " + stage);
@@ -953,12 +963,8 @@ namespace DarkLegion.Tests.EditMode
                 }
                 else if (kind == NodeKind.Rest)
                 {
-                    // 휴식 (2-3): 회복할 수 있으면 회복, 아니면 첫 강화 가능 카드
-                    if (!RestFlow.Heal(run, Loaded))
-                    {
-                        var up = run.Deck.FirstOrDefault(c => RunDeckRules.IsUpgradable(c, Loaded.Cards));
-                        if (up != null) RestFlow.Upgrade(run, Loaded, up.InstanceId);
-                    }
+                    // 휴식 (2-3): 회복할 수 있으면 회복 (LG-03 영구 강화 제거)
+                    RestFlow.Heal(run, Loaded);
                 }
                 else if (kind == NodeKind.Event)
                 {
@@ -1005,12 +1011,8 @@ namespace DarkLegion.Tests.EditMode
                 }
                 else if (kind == NodeKind.Rest)
                 {
-                    // 휴식 (2-3): 회복할 수 있으면 회복, 아니면 첫 강화 가능 카드
-                    if (!RestFlow.Heal(run, Loaded))
-                    {
-                        var up = run.Deck.FirstOrDefault(c => RunDeckRules.IsUpgradable(c, Loaded.Cards));
-                        if (up != null) RestFlow.Upgrade(run, Loaded, up.InstanceId);
-                    }
+                    // 휴식 (2-3): 회복할 수 있으면 회복 (LG-03 영구 강화 제거)
+                    RestFlow.Heal(run, Loaded);
                 }
                 else if (kind == NodeKind.Event)
                 {

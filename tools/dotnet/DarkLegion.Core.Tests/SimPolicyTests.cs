@@ -275,7 +275,7 @@ namespace DarkLegion.Sim.Tests
                 Fusion = loaded.Fusion,
                 EnemyKits = loaded.EnemyKits
             };
-            var card = loaded.Cards.Get("ELE_SKL_002").CreateCard(1, false);
+            var card = loaded.Cards.Get("ELE_SKL_002").CreateCard(1);
             ctx.Player = new RuntimePlayer("P", 80, new RuntimeDeck(new List<RuntimeCard> { card }, ctx.Random, shuffle: false))
             {
                 CurrentHP = 50
@@ -370,7 +370,7 @@ namespace DarkLegion.Sim.Tests
                 EnemyKits = loaded.EnemyKits
             };
             int id = 0;
-            var cards = new[] { "NEC_MON_001", "NEC_MON_001" }.Select(cardId => ctx.Cards.Get(cardId).CreateCard(++id, false)).ToList();
+            var cards = new[] { "NEC_MON_001", "NEC_MON_001" }.Select(cardId => ctx.Cards.Get(cardId).CreateCard(++id)).ToList();
             ctx.Player = new RuntimePlayer("P", 80, new RuntimeDeck(cards, ctx.Random, shuffle: false)) { FusionCharge = charge };
             for (int i = 0; i < 3; i++)
             {
@@ -404,7 +404,7 @@ namespace DarkLegion.Sim.Tests
                 EnemyKits = loaded.EnemyKits
             };
             int id = 0;
-            var cards = ids.Select(cardId => ctx.Cards.Get(cardId).CreateCard(++id, false)).ToList();
+            var cards = ids.Select(cardId => ctx.Cards.Get(cardId).CreateCard(++id)).ToList();
             ctx.Player = new RuntimePlayer("P", 80, new RuntimeDeck(cards, ctx.Random, shuffle: false)) { CurrentHP = hp };
             if (relic != null) ctx.Relics.Add(relic);
             if (ally)
@@ -565,7 +565,7 @@ namespace DarkLegion.Sim.Tests
                 Fusion = loaded.Fusion,
                 EnemyKits = loaded.EnemyKits
             };
-            var card = loaded.Cards.Get("ELE_ACT_002").CreateCard(1, false);
+            var card = loaded.Cards.Get("ELE_ACT_002").CreateCard(1);
             ctx.Player = new RuntimePlayer("P", 40, new RuntimeDeck(new List<RuntimeCard> { card }, ctx.Random, shuffle: false))
             {
                 CurrentHP = 30
@@ -616,7 +616,7 @@ namespace DarkLegion.Sim.Tests
             Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(MonsterFactory.Token(4, 1, 0), SlotPosition.Back, ctx));
             ctx.Queue.Process();
             Assert.AreEqual(1, ctx.MetaTokenSummons);
-            var body = loaded.Cards.Get("NEC_MON_001").CreateCard(2, false);
+            var body = loaded.Cards.Get("NEC_MON_001").CreateCard(2);
             var monster = new RuntimeMonster("M", "NEC_MON_001", 10, 3, 1, body);
             Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(monster, SlotPosition.Middle, ctx));
             ctx.Queue.Process();
@@ -633,8 +633,8 @@ namespace DarkLegion.Sim.Tests
                 Fusion = loaded.Fusion,
                 EnemyKits = loaded.EnemyKits
             };
-            var monsterCard = loaded.Cards.Get("NEC_MON_001").CreateCard(1, false);
-            var revive = loaded.Cards.Get("HOL_SKL_004").CreateCard(2, false);
+            var monsterCard = loaded.Cards.Get("NEC_MON_001").CreateCard(1);
+            var revive = loaded.Cards.Get("HOL_SKL_004").CreateCard(2);
             ctx.Player = new RuntimePlayer("P", 40, new RuntimeDeck(new List<RuntimeCard> { monsterCard, revive }, ctx.Random, shuffle: false));
             Assert.IsTrue(ctx.Field.PlaceEnemy(new RuntimeEnemy("E1", "ENE_TEST", 30, 1, 0, false), SlotPosition.Front, ctx));
             ctx.StartPlayerTurn();
@@ -771,7 +771,7 @@ namespace DarkLegion.Sim.Tests
                 EnemyKits = loaded.EnemyKits
             };
             int id = 0;
-            var cards = new[] { "ELE_SKL_002", "ELE_ACT_002" }.Select(cardId => loaded.Cards.Get(cardId).CreateCard(++id, false)).ToList();
+            var cards = new[] { "ELE_SKL_002", "ELE_ACT_002" }.Select(cardId => loaded.Cards.Get(cardId).CreateCard(++id)).ToList();
             ctx.Player = new RuntimePlayer("P", 80, new RuntimeDeck(cards, ctx.Random, shuffle: false)) { CurrentHP = 70 };
             var intent = attackIntent
                 ? new EnemyActionDef { ActionId = "T_ATK", ActionType = "Attack", Value = 8 }
@@ -978,8 +978,8 @@ namespace DarkLegion.Sim.Tests
                 var restStore = new SaveFileStore(restDir);
                 var rested = MapActions.PlayRest(restStore, data, PolicyFactory.Create("common-v1", "NEC", 1), restRun, new RunMapSession(restRun, data), out string restStatus, out string restReason);
                 Assert.IsNull(restStatus, restReason);
-                Assert.AreEqual(hp, rested.CurrentHp);
-                Assert.IsTrue(rested.Deck.Any(c => c.Upgraded));
+                Assert.AreEqual(80, rested.CurrentHp);
+                Assert.IsFalse(rested.Deck.Any(c => c.Upgraded));
                 Assert.AreEqual(9, rested.Node);
             }
             finally

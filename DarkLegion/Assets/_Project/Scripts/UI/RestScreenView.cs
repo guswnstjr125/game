@@ -26,8 +26,6 @@ namespace DarkLegion.UI
         Func<string, string> _nameOf = id => id;
         /// <summary>맵 화면이 Start 전에 넘긴다. 단독 실행이면 스스로 만든다.</summary>
         internal UiDisplayText Display;
-        readonly Dictionary<string, string> _before = new Dictionary<string, string>();
-        readonly Dictionary<string, string> _after = new Dictionary<string, string>();
         Sprite _white;
         GameObject _canvasGo;
         GameObject _eventsGo;
@@ -69,7 +67,6 @@ namespace DarkLegion.UI
             try
             {
                 var data = BattleScreenView.LoadData();
-                LoadUpgradeText(data);
                 Display ??= UiProductText.Load(data);
                 _nameOf = _attachedNames ?? Display.NameOf;
                 if (_attached != null)
@@ -92,32 +89,6 @@ namespace DarkLegion.UI
             }
         }
 
-        void LoadUpgradeText(GameData data)
-        {
-            foreach (var row in data.Rows("Cards_Upgrade"))
-            {
-                _before[row.Str("Card_ID")] = UpgradeDisplayText(row.Str("Before"));
-                _after[row.Str("Card_ID")] = UpgradeDisplayText(row.Str("After"));
-            }
-            foreach (var row in data.Rows("Cards_Text"))
-            {
-                string id = row.Str("Card_ID");
-                if (!_before.ContainsKey(id) || _before[id].Length == 0) _before[id] = row.Str("Text_KO");
-                if (!_after.ContainsKey(id) || _after[id].Length == 0) _after[id] = row.Str("Text_Up_KO");
-            }
-        }
-
-        static string UpgradeDisplayText(string value)
-        {
-            const string cost = "Crystal";
-            const string bonus = "BonusCrystal";
-            if (value.StartsWith(cost, StringComparison.Ordinal) && int.TryParse(value.Substring(cost.Length), out int costAmount))
-                return "크리스탈 비용 " + costAmount;
-            if (value.StartsWith(bonus, StringComparison.Ordinal) && int.TryParse(value.Substring(bonus.Length), out int bonusAmount))
-                return "추가 크리스탈 +" + bonusAmount;
-            return value;
-        }
-
         void Refresh()
         {
             if (_session == null) return;
@@ -128,7 +99,6 @@ namespace DarkLegion.UI
             {
                 case RestScreenPhase.Choosing: BuildChoosing(snap); break;
                 case RestScreenPhase.PreviewHeal: BuildHealPreview(snap); break;
-                case RestScreenPhase.PickingUpgrade: BuildUpgrade(snap); break;
                 default: BuildResult(snap); break;
             }
         }
@@ -137,16 +107,14 @@ namespace DarkLegion.UI
         {
             if (snap.ContinueOnly)
             {
-                AddText("회복할 HP도 강화할 카드도 없습니다.", 28, 0f, 200f, 1400f, 100f, "Intro");
+                AddText("회복할 HP가 없습니다.", 28, 0f, 200f, 1400f, 100f, "Intro");
                 AddButton("계속", 0f, -100f, 240f, 64f, "Continue", () => { _session.Continue(); Refresh(); });
                 return;
             }
-            AddText("모닥불 곁에서 쉰다. 하나를 고르세요.", 28, 0f, 300f, 1400f, 80f, "Intro");
+            AddText("모닥불 곁에서 쉰다.", 28, 0f, 300f, 1400f, 80f, "Intro");
             string heal = "회복\nHP " + snap.Hp + " → " + snap.HealPreviewHp + " (+" + (snap.HealPreviewHp - snap.Hp) + ")";
             if (!snap.CanHeal) heal = "회복\n(HP가 가득 찼습니다)";
-            AddButton(heal, -340f, 80f, 600f, 160f, "Heal", () => { _session.ChooseHeal(); Refresh(); }).interactable = snap.CanHeal;
-            string up = snap.CanUpgrade ? "강화\n덱에서 카드 1장을 강화합니다" : "강화\n(강화할 카드가 없습니다)";
-            AddButton(up, 340f, 80f, 600f, 160f, "Upgrade", () => { _session.ChooseUpgrade(); Refresh(); }).interactable = snap.CanUpgrade;
+            AddButton(heal, 0f, 80f, 600f, 160f, "Heal", () => { _session.ChooseHeal(); Refresh(); }).interactable = snap.CanHeal;
         }
 
         void BuildHealPreview(RestScreenSnapshot snap)
@@ -156,36 +124,10 @@ namespace DarkLegion.UI
             AddButton("취소", 140f, -100f, 240f, 64f, "Cancel", () => { _session.Back(); Refresh(); });
         }
 
-        void BuildUpgrade(RestScreenSnapshot snap)
-        {
-            AddText("강화할 카드를 고르세요", 26, 0f, 400f, 1500f, 40f, "UpgradeTitle");
-            for (int i = 0; i < snap.UpgradeCandidates.Length; i++)
-            {
-                var card = snap.UpgradeCandidates[i];
-                int col = i % 5, row = i / 5;
-                bool picked = snap.SelectedUpgrade == card.InstanceId;
-                int id = card.InstanceId;
-                var button = AddButton(Display.NameWithLegacyId(card.CardId), -560f + col * 280f, 320f - row * 90f - 60f, 260f, 76f, "Card" + id, () => { _session.SelectUpgrade(id); Refresh(); });
-                button.GetComponent<Image>().color = picked ? new Color(0.6f, 0.45f, 0.12f, 1f) : new Color(0.22f, 0.24f, 0.3f, 1f);
-            }
-            if (snap.SelectedUpgrade >= 0)
-            {
-                var card = snap.UpgradeCandidates.First(c => c.InstanceId == snap.SelectedUpgrade);
-                _before.TryGetValue(card.CardId, out var before);
-                _after.TryGetValue(card.CardId, out var after);
-                AddText("강화 전: " + (string.IsNullOrEmpty(before) ? "-" : before) + "\n강화 후: " + (string.IsNullOrEmpty(after) ? "-" : after),
-                    22, 0f, -200f, 1500f, 110f, "Compare");
-            }
-            var confirm = AddButton("확인", -140f, -380f, 240f, 64f, "Confirm", () => { _session.Confirm(); Refresh(); });
-            confirm.interactable = snap.CanConfirm;
-            AddButton("취소", 140f, -380f, 240f, 64f, "Cancel", () => { _session.Back(); Refresh(); });
-        }
-
         void BuildResult(RestScreenSnapshot snap)
         {
             var r = snap.Result;
             string text = r.Healed ? "회복했습니다.\nHP " + r.HpBefore + " → " + r.HpAfter + " / " + r.MaxHp
-                : r.Upgraded ? "강화했습니다.\n" + _nameOf(r.UpgradedCardId)
                 : "휴식을 마칩니다.";
             AddText(text, 32, 0f, 200f, 1400f, 200f, "ResultText");
             AddButton("계속", 0f, -100f, 240f, 64f, "Continue", () => { _session.Continue(); Refresh(); }).interactable = !_session.Completed;

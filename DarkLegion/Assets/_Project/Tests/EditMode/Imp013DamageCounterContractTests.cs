@@ -603,7 +603,7 @@ namespace DarkLegion.Tests.EditMode
             _ctx.EventSink = sink;
             _ctx.StartPlayerTurn();
 
-            var flameShield = _ctx.Cards.Get("ELE_SKL_002").CreateCard(901, false);
+            var flameShield = _ctx.Cards.Get("ELE_SKL_002").CreateCard(901);
             _ctx.Player.Deck.AddToHand(flameShield);
             _ctx.Player.CurrentCrystal = 10;
             Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(flameShield, null));
@@ -778,7 +778,7 @@ namespace DarkLegion.Tests.EditMode
             _ctx.Player.CurrentCrystal = 10;
 
             // 1) BEA_ACT_002 (IsAttack=true, IsDirectAttack=false 카드 효과): 반사 미등록 + DirectAttack 원천 미추론
-            var charge = fullCards.Get("BEA_ACT_002").CreateCard(951, false);
+            var charge = fullCards.Get("BEA_ACT_002").CreateCard(951);
             _ctx.Player.Deck.AddToHand(charge);
             var chargeBatch = _ctx.ExecuteJudgment(new JudgmentInputRecord("PlayCharge", cardInstanceId: charge.InstanceId),
                 c => Assert.AreEqual(PlayResult.Ok, c.PlayCard(charge, null)), JudgmentInputKind.Player);
@@ -788,7 +788,7 @@ namespace DarkLegion.Tests.EditMode
                 "IsDirectAttack 없는 IsAttack은 DirectAttack 원천으로 추론하지 않는다");
 
             // 2) BEA_ACT_004 (IsAttack=true, IsDirectAttack=false 카드 효과): 반사 미등록 + DirectAttack 원천 미추론
-            var predation = fullCards.Get("BEA_ACT_004").CreateCard(952, false);
+            var predation = fullCards.Get("BEA_ACT_004").CreateCard(952);
             _ctx.Player.Deck.AddToHand(predation);
             var predBatch = _ctx.ExecuteJudgment(new JudgmentInputRecord("PlayPredation", cardInstanceId: predation.InstanceId),
                 c => Assert.AreEqual(PlayResult.Ok, CardPlayer.Play(c, new CardPlay
@@ -881,7 +881,7 @@ namespace DarkLegion.Tests.EditMode
             _ctx.StartPlayerTurn();
             _ctx.Player.CurrentCrystal = 10;
 
-            var card = fullCards.Get("BEA_SKL_004").CreateCard(961, false);
+            var card = fullCards.Get("BEA_SKL_004").CreateCard(961);
             _ctx.Player.Deck.AddToHand(card);
             Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, null));
             _ctx.Queue.Process();

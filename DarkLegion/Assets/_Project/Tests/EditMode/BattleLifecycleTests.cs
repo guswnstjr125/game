@@ -682,7 +682,7 @@ namespace DarkLegion.Tests.EditMode
             var curseDef = ctx.Cards.Get("CUR_001");
             if (curseDef != null)
             {
-                var curse = curseDef.CreateCard(999, upgraded: false);
+                var curse = curseDef.CreateCard(999);
                 ctx.Player.Deck.PlaceOnTop(new[] { curse });
                 ctx.Player.Deck.Draw(1);
                 Assert.AreEqual(0, ctx.Queue.PendingCount);

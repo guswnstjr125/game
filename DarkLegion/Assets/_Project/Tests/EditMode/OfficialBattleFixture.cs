@@ -30,7 +30,7 @@ namespace DarkLegion.Tests.EditMode
         {
             var player = session.Context.Player;
             player.CurrentCrystal = crystal;
-            var card = session.Context.Cards.Get(cardId).CreateCard(player.Deck.NextInstanceId(), false);
+            var card = session.Context.Cards.Get(cardId).CreateCard(player.Deck.NextInstanceId());
             Assert.IsTrue(player.Deck.AddToHand(card), cardId);
             return card;
         }

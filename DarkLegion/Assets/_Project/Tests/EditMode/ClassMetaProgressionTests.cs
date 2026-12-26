@@ -312,7 +312,7 @@ namespace DarkLegion.Tests.EditMode
             var run = RunFlow.NewRun("SKULL", 3, "NEC", 80, Enumerable.Repeat(cardId, copies),
                 new[] { relic }, mode: RunMode.FiveFloors);
             var ctx = new BattleContext(3) { Cards = StageOneCards.Create() };
-            var cards = run.Deck.Select(c => ctx.Cards.Get(c.CardId).CreateCard(c.InstanceId, false)).ToArray();
+            var cards = run.Deck.Select(c => ctx.Cards.Get(c.CardId).CreateCard(c.InstanceId)).ToArray();
             var deck = new RuntimeDeck(new RuntimeCard[0], ctx.Random);
             deck.AddToHand(cards[0]);
             ctx.Player = new RuntimePlayer("P", 80, deck);
@@ -379,12 +379,12 @@ namespace DarkLegion.Tests.EditMode
 
             void KillAllyAndCheckDraw(int id)
             {
-                var card = ctx.Cards.Get("NEU_MON_001").CreateCard(id, false);
+                var card = ctx.Cards.Get("NEU_MON_001").CreateCard(id);
                 deck.AddToHand(card);
                 Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(card, null, SlotPosition.Front));
                 ctx.Queue.Process();
                 var ally = (RuntimeMonster)ctx.Field.At(TeamType.Player, SlotPosition.Front);
-                var draw = ctx.Cards.Get("NEC_MON_001").CreateCard(id + 1, false);
+                var draw = ctx.Cards.Get("NEC_MON_001").CreateCard(id + 1);
                 deck.PlaceOnTop(new[] { draw });
                 ctx.Queue.EnqueueMain(new DamageAction { Target = ally, BaseDamage = 99, IsStatusTick = true });
                 ctx.Queue.Process();
@@ -403,11 +403,11 @@ namespace DarkLegion.Tests.EditMode
             RelicEffects.Attach(ctx);
             ctx.StartPlayerTurn();
 
-            var shard = ctx.Cards.Get("NEU_MON_001").CreateCard(1, false);
+            var shard = ctx.Cards.Get("NEU_MON_001").CreateCard(1);
             deck.AddToHand(shard);
             Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(shard, null, SlotPosition.Front));
             ctx.Queue.Process();
-            var draws = Enumerable.Range(2, 3).Select(id => ctx.Cards.Get("NEC_ACT_001").CreateCard(id, false)).ToArray();
+            var draws = Enumerable.Range(2, 3).Select(id => ctx.Cards.Get("NEC_ACT_001").CreateCard(id)).ToArray();
             deck.PlaceOnTop(draws);
             var ally = (RuntimeMonster)ctx.Field.At(TeamType.Player, SlotPosition.Front);
             SacrificeTestSupport.SacrificeByEffect(ctx, ally); // 효과 희생 (RD08-S01·S11)
@@ -439,7 +439,7 @@ namespace DarkLegion.Tests.EditMode
             var deck = battle.Player.Deck;
             Assert.AreEqual(PlayResult.Ok, battle.PlayCard(deck.Hand.Single(), null, SlotPosition.Front));
             battle.Queue.Process();
-            var draw = data.Cards.Get("NEC_MON_001").CreateCard(2, false);
+            var draw = data.Cards.Get("NEC_MON_001").CreateCard(2);
             deck.PlaceOnTop(new[] { draw });
             SacrificeTestSupport.SacrificeByEffect(battle, (RuntimeMonster)battle.Field.At(TeamType.Player, SlotPosition.Front));
 
@@ -452,9 +452,9 @@ namespace DarkLegion.Tests.EditMode
         public void VoidEcho_SharesDrawLimitAcrossTurnStartRelicAndCard(bool ownsEcho, int firstDraw, int limited)
         {
             var ctx = new BattleContext(3) { Cards = StageOneCards.Create() };
-            var first = ctx.Cards.Get("NEC_ACT_001").CreateCard(1, false);
-            var second = ctx.Cards.Get("NEC_ACT_001").CreateCard(2, false);
-            var third = ctx.Cards.Get("NEC_ACT_001").CreateCard(3, false);
+            var first = ctx.Cards.Get("NEC_ACT_001").CreateCard(1);
+            var second = ctx.Cards.Get("NEC_ACT_001").CreateCard(2);
+            var third = ctx.Cards.Get("NEC_ACT_001").CreateCard(3);
             var deck = new RuntimeDeck(new[] { first }, ctx.Random);
             ctx.Player = new RuntimePlayer("P", 80, deck);
             ctx.Relics.Add("REL_CURSED_SKULL");
@@ -464,7 +464,7 @@ namespace DarkLegion.Tests.EditMode
             ctx.StartPlayerTurn();
             Assert.AreEqual(firstDraw, ctx.Player.CurrentCrystal);
             deck.PlaceOnTop(new[] { second });
-            var shard = ctx.Cards.Get("NEU_MON_001").CreateCard(4, false);
+            var shard = ctx.Cards.Get("NEU_MON_001").CreateCard(4);
             deck.AddToHand(shard);
             Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(shard, null, SlotPosition.Front));
             ctx.Queue.Process();
@@ -474,7 +474,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(limited, ctx.Player.CurrentCrystal, "두개골의 드로우 결과. 공통 희생 Crystal 없음 (RD08-D06, 기존 +1)");
 
             deck.PlaceOnTop(new[] { third });
-            var opportunity = ctx.Cards.Get("NEU_ACT_001").CreateCard(5, false);
+            var opportunity = ctx.Cards.Get("NEU_ACT_001").CreateCard(5);
             deck.AddToHand(opportunity);
             Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(opportunity, null));
             ctx.Queue.Process();
@@ -496,7 +496,7 @@ namespace DarkLegion.Tests.EditMode
         public void VoidEcho_RequiresAnExhaustCardActuallyDrawnIntoHand()
         {
             var ctx = new BattleContext(3) { Cards = StageOneCards.Create() };
-            var ethereal = ctx.Cards.Get("NEU_ACT_001").CreateCard(1, false);
+            var ethereal = ctx.Cards.Get("NEU_ACT_001").CreateCard(1);
             var deck = new RuntimeDeck(new[] { ethereal }, ctx.Random);
             ctx.Player = new RuntimePlayer("P", 80, deck);
             ctx.Relics.Add("REL_RARE_003");
@@ -505,19 +505,19 @@ namespace DarkLegion.Tests.EditMode
             ctx.StartPlayerTurn();
             Assert.AreEqual(CardZone.Hand, ethereal.Zone);
             Assert.AreEqual(3, ctx.Player.CurrentCrystal);
-            var direct = ctx.Cards.Get("NEC_ACT_001").CreateCard(2, false);
+            var direct = ctx.Cards.Get("NEC_ACT_001").CreateCard(2);
             Assert.IsTrue(deck.AddToHand(direct));
             Assert.AreEqual(3, ctx.Player.CurrentCrystal);
             for (int id = 3; id <= 10; id++)
-                Assert.IsTrue(deck.AddToHand(ctx.Cards.Get("NEC_MON_001").CreateCard(id, false)));
+                Assert.IsTrue(deck.AddToHand(ctx.Cards.Get("NEC_MON_001").CreateCard(id)));
 
-            var overflow = ctx.Cards.Get("NEC_ACT_001").CreateCard(11, false);
+            var overflow = ctx.Cards.Get("NEC_ACT_001").CreateCard(11);
             deck.PlaceOnTop(new[] { overflow });
             Assert.IsEmpty(deck.Draw(1));
             Assert.AreEqual(CardZone.DiscardPile, overflow.Zone);
             Assert.AreEqual(3, ctx.Player.CurrentCrystal);
             deck.DiscardFromHand(ethereal);
-            deck.PlaceOnTop(new[] { ctx.Cards.Get("NEC_ACT_001").CreateCard(12, false) });
+            deck.PlaceOnTop(new[] { ctx.Cards.Get("NEC_ACT_001").CreateCard(12) });
             Assert.AreEqual(1, deck.Draw(1).Count);
             Assert.AreEqual(4, ctx.Player.CurrentCrystal);
         }

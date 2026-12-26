@@ -8,7 +8,7 @@ namespace DarkLegion.Core
     {
         /// <summary>선택지 3개를 보여 준다.</summary>
         Choosing,
-        /// <summary>고른 선택지가 카드·유물·희생·강화 대상을 더 골라야 한다. 아직 런은 바뀌지 않았다.</summary>
+        /// <summary>고른 선택지가 카드·유물·희생 대상을 더 골라야 한다. 아직 런은 바뀌지 않았다.</summary>
         Picking,
         /// <summary>확정됨. 결과 문구와 변화를 보여 주고 [계속]을 기다린다.</summary>
         Result
@@ -27,7 +27,6 @@ namespace DarkLegion.Core
     {
         public int InstanceId;
         public string CardId;
-        public bool Upgraded;
     }
 
     /// <summary>이벤트 확정 결과. 맵은 이 값으로 노드를 완료하거나 강제 전투를 시작한다.</summary>
@@ -47,7 +46,6 @@ namespace DarkLegion.Core
         public string[] CursesGained = new string[0];
         public string RelicGained;
         public string SacrificedCardId;
-        public string[] UpgradedCardIds = new string[0];
         /// <summary>영혼 감옥 50%: 노드 완료 전에 맵이 RunBattle.StartForced로 전투를 열고 승리 뒤 일반 전투 보상을 준다 (D-68).</summary>
         public bool ForcedBattle;
         /// <summary>HP가 0 이하가 되면 Defeat (D-51).</summary>
@@ -80,9 +78,6 @@ namespace DarkLegion.Core
         public bool NeedsSacrifice;
         public EventCardView[] SacrificeCandidates = new EventCardView[0];
         public int SelectedSacrifice = -1;
-        public bool NeedsUpgrade;
-        public EventCardView[] UpgradeCandidates = new EventCardView[0];
-        public int SelectedUpgrade = -1;
         public bool CanConfirm;
         public EventScreenResult Result;
     }
@@ -106,6 +101,10 @@ namespace DarkLegion.Core
         int _selectedRelic = -1;
         EventScreenResult _result;
         bool _completed;
+        bool _legacyNeedsUpgradeChoice;
+        bool _legacyRandomUpgradeAfterSacrifice;
+        int? _legacyUpgradeInstanceId;
+        string[] _legacyUpgradedCardIds = new string[0];
 
         public EventScreenPhase Phase { get; private set; } = EventScreenPhase.Choosing;
         public string EventId { get; }
@@ -115,7 +114,16 @@ namespace DarkLegion.Core
         /// <summary>D-67: 선택 중 상태와 이미 적용된 결과를 저장 DTO로 내보낸다.</summary>
         public EventPendingDTO CapturePending() => RunSave.CloneEventPending(new EventPendingDTO
         {
-            NodeId = _nodeId, EventId = EventId, Phase = Phase, Outcome = _outcome, Choice = _choice, Result = _result
+            NodeId = _nodeId,
+            EventId = EventId,
+            Phase = Phase,
+            Outcome = _outcome,
+            Choice = _choice,
+            Result = _result,
+            LegacyNeedsUpgradeChoice = _legacyNeedsUpgradeChoice,
+            LegacyRandomUpgradeAfterSacrifice = _legacyRandomUpgradeAfterSacrifice,
+            LegacyUpgradeInstanceId = _legacyUpgradeInstanceId,
+            LegacyUpgradedCardIds = _legacyUpgradedCardIds
         });
 
         /// <summary>이벤트 진행 복구. Result 상태는 저장 결과만 표시하고 EventFlow.Confirm을 다시 부르지 않는다.</summary>
@@ -126,7 +134,14 @@ namespace DarkLegion.Core
             var clone = RunSave.CloneEventPending(pending);
             var session = new EventScreenSession(run.Floor, pending.EventId, run, data, onComplete, nameOf)
             {
-                Phase = clone.Phase, _outcome = clone.Outcome, _choice = clone.Choice ?? new EventChoice(), _result = clone.Result
+                Phase = clone.Phase,
+                _outcome = clone.Outcome,
+                _choice = clone.Choice ?? new EventChoice(),
+                _result = clone.Result,
+                _legacyNeedsUpgradeChoice = clone.LegacyNeedsUpgradeChoice,
+                _legacyRandomUpgradeAfterSacrifice = clone.LegacyRandomUpgradeAfterSacrifice,
+                _legacyUpgradeInstanceId = clone.LegacyUpgradeInstanceId,
+                _legacyUpgradedCardIds = clone.LegacyUpgradedCardIds ?? new string[0]
             };
             session._selectedCard = session._choice.CardIndex ?? -1;
             session._selectedRelic = session._choice.RelicIndex ?? -1;
@@ -170,6 +185,10 @@ namespace DarkLegion.Core
             _choice = new EventChoice();
             _selectedCard = -1;
             _selectedRelic = -1;
+            _legacyNeedsUpgradeChoice = false;
+            _legacyRandomUpgradeAfterSacrifice = false;
+            _legacyUpgradeInstanceId = null;
+            _legacyUpgradedCardIds = new string[0];
             if (!NeedsPick)
             {
                 if (Confirm()) return true;
@@ -183,14 +202,17 @@ namespace DarkLegion.Core
         bool NeedsPick => _outcome != null
             && ((_outcome.CardChooseOne && _outcome.CardChoices.Count > 0)
                 || _outcome.RelicChoices.Count > 0
-                || _outcome.NeedsSacrificeChoice
-                || _outcome.NeedsUpgradeChoice);
+                || _outcome.NeedsSacrificeChoice);
 
         /// <summary>대상 고르기를 취소하고 선택지로 돌아간다. 런은 바뀌지 않았다.</summary>
         public bool Back()
         {
             if (Phase != EventScreenPhase.Picking) return false;
             _outcome = null;
+            _legacyNeedsUpgradeChoice = false;
+            _legacyRandomUpgradeAfterSacrifice = false;
+            _legacyUpgradeInstanceId = null;
+            _legacyUpgradedCardIds = new string[0];
             Phase = EventScreenPhase.Choosing;
             return true;
         }
@@ -219,15 +241,6 @@ namespace DarkLegion.Core
             if (Phase != EventScreenPhase.Picking || !_outcome.NeedsSacrificeChoice) return false;
             if (!SacrificeCandidates().Any(c => c.InstanceId == instanceId)) return false;
             _choice.SacrificeInstanceId = instanceId;
-            if (_choice.UpgradeInstanceId == instanceId) _choice.UpgradeInstanceId = null;
-            return true;
-        }
-
-        public bool SelectUpgrade(int instanceId)
-        {
-            if (Phase != EventScreenPhase.Picking || !_outcome.NeedsUpgradeChoice) return false;
-            if (!UpgradeCandidates().Any(c => c.InstanceId == instanceId)) return false;
-            _choice.UpgradeInstanceId = instanceId;
             return true;
         }
 
@@ -236,9 +249,9 @@ namespace DarkLegion.Core
             get
             {
                 if (Phase != EventScreenPhase.Picking) return false;
+                if (_legacyNeedsUpgradeChoice || _legacyRandomUpgradeAfterSacrifice || _legacyUpgradeInstanceId.HasValue) return false;
                 if (_outcome.RelicChoices.Count > 0 && !_choice.RelicIndex.HasValue) return false;
                 if (_outcome.NeedsSacrificeChoice && !_choice.SacrificeInstanceId.HasValue) return false;
-                if (_outcome.NeedsUpgradeChoice && !_choice.UpgradeInstanceId.HasValue) return false;
                 return true;
             }
         }
@@ -252,16 +265,14 @@ namespace DarkLegion.Core
             int hp = _run.CurrentHp;
             int maxHp = _run.MaxHp;
             int gold = _run.Gold;
-            var deckBefore = _run.Deck.ToDictionary(c => c.InstanceId, c => (c.CardId, c.Upgraded));
+            var deckBefore = _run.Deck.ToDictionary(c => c.InstanceId, c => c.CardId);
             var relicsBefore = new HashSet<string>(_run.Relics);
             if (!EventFlow.Confirm(_run, _data, _outcome, _choice)) return false;
 
             var gained = _run.Deck.Where(c => !deckBefore.ContainsKey(c.InstanceId)).ToList();
             var curses = gained.Where(c => _data.Cards.Get(c.CardId)?.Type == CardType.Curse).Select(c => c.CardId).ToArray();
             var cards = gained.Where(c => _data.Cards.Get(c.CardId)?.Type != CardType.Curse).Select(c => c.CardId).ToArray();
-            string sacrificed = deckBefore.Where(kv => _run.Deck.All(c => c.InstanceId != kv.Key)).Select(kv => kv.Value.CardId).FirstOrDefault();
-            var upgraded = _run.Deck.Where(c => deckBefore.TryGetValue(c.InstanceId, out var before) && !before.Upgraded && c.Upgraded)
-                .Select(c => c.CardId).ToArray();
+            string sacrificed = deckBefore.Where(kv => _run.Deck.All(c => c.InstanceId != kv.Key)).Select(kv => kv.Value).FirstOrDefault();
             string curseName = curses.Length > 0 ? _nameOf(curses[0]) : "";
             _result = new EventScreenResult
             {
@@ -279,7 +290,6 @@ namespace DarkLegion.Core
                 CursesGained = curses,
                 RelicGained = _run.Relics.FirstOrDefault(r => !relicsBefore.Contains(r)),
                 SacrificedCardId = sacrificed,
-                UpgradedCardIds = upgraded,
                 ForcedBattle = _outcome.ForcedBattle,
                 RunOutcome = _run.Outcome
             };
@@ -299,14 +309,7 @@ namespace DarkLegion.Core
         List<EventCardView> SacrificeCandidates() =>
             RunDeckRules.MapSacrificeCandidates(_run, _data.Cards).Select(View).ToList();
 
-        List<EventCardView> UpgradeCandidates()
-        {
-            int? sacrifice = _choice.SacrificeInstanceId;
-            return _run.Deck.Where(c => RunDeckRules.IsUpgradable(c, _data.Cards) && !(_outcome.NeedsSacrificeChoice && c.InstanceId == sacrifice))
-                .Select(View).ToList();
-        }
-
-        static EventCardView View(RunCard c) => new EventCardView { InstanceId = c.InstanceId, CardId = c.CardId, Upgraded = c.Upgraded };
+        static EventCardView View(RunCard c) => new EventCardView { InstanceId = c.InstanceId, CardId = c.CardId };
 
         public EventScreenSnapshot Capture()
         {
@@ -342,9 +345,6 @@ namespace DarkLegion.Core
                 snap.NeedsSacrifice = _outcome.NeedsSacrificeChoice;
                 snap.SacrificeCandidates = snap.NeedsSacrifice ? SacrificeCandidates().ToArray() : new EventCardView[0];
                 snap.SelectedSacrifice = _choice.SacrificeInstanceId ?? -1;
-                snap.NeedsUpgrade = _outcome.NeedsUpgradeChoice;
-                snap.UpgradeCandidates = snap.NeedsUpgrade ? UpgradeCandidates().ToArray() : new EventCardView[0];
-                snap.SelectedUpgrade = _choice.UpgradeInstanceId ?? -1;
                 snap.CanConfirm = CanConfirm;
             }
             return snap;

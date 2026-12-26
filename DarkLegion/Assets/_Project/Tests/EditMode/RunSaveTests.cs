@@ -396,16 +396,33 @@ namespace DarkLegion.Tests.EditMode
             var data = StageOneBattleSim.Loaded();
             var run = RunFlow.NewRun("RUN-REST-UPGRADE", 20, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" });
             run.StageIndex = 7;
-            var card = run.Deck.First(c => RunDeckRules.IsUpgradable(c, data.Cards));
-            Assert.IsTrue(RestFlow.Upgrade(run, data, card.InstanceId));
-            var result = new RestScreenResult { NodeId = run.CurrentNodeId, Upgraded = true, HpBefore = run.CurrentHp, HpAfter = run.CurrentHp, MaxHp = run.MaxHp, UpgradedInstanceId = card.InstanceId, UpgradedCardId = card.CardId };
-            var save = SaveJson.Read(SaveJson.Write(RunSave.CaptureRest(run, result)));
+            var card = run.Deck[0];
+            card.Upgraded = true;
+            var legacySave = RunSave.Capture(run, RunSavePhase.Map);
+            legacySave.Phase = RunSavePhase.RestPending;
+            legacySave.Rest = new RestPendingDTO
+            {
+                NodeId = run.CurrentNodeId,
+                Upgraded = true,
+                HpBefore = run.CurrentHp,
+                HpAfter = run.CurrentHp,
+                MaxHp = run.MaxHp,
+                UpgradedInstanceId = card.InstanceId,
+                UpgradedCardId = card.CardId
+            };
+            string json = SaveJson.Write(legacySave);
+            var save = SaveJson.Read(json);
+            Assert.AreEqual(json, SaveJson.Write(save), "기존 강화 완료 휴식 저장 원문 보존");
+            Assert.IsTrue(save.Rest.Upgraded);
+            Assert.AreEqual(card.InstanceId, save.Rest.UpgradedInstanceId);
+            Assert.AreEqual(card.CardId, save.Rest.UpgradedCardId);
+
             var restored = RunSave.Restore(save);
             var before = restored.Deck.Select(c => c.Upgraded).ToArray();
             int complete = 0;
             var session = RestScreenSession.RestorePending(restored, data, save.Rest, _ => { complete++; RunFlow.CompleteNode(restored); });
 
-            Assert.IsTrue(session.Result.Upgraded);
+            Assert.AreEqual(RestScreenPhase.Result, session.Phase);
             Assert.IsTrue(restored.Deck.Single(c => c.InstanceId == card.InstanceId).Upgraded);
             Assert.IsTrue(session.Continue());
             CollectionAssert.AreEqual(before, restored.Deck.Select(c => c.Upgraded).ToArray());

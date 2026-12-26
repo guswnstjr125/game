@@ -107,7 +107,7 @@ namespace DarkLegion.Tests.PlayMode
         [UnityTest]
         public IEnumerator CurseDetail_UsesOfficialNameAndText()
         {
-            var curse = Session.Context.Cards.Get("CUR_001").CreateCard(999, false);
+            var curse = Session.Context.Cards.Get("CUR_001").CreateCard(999);
             Session.Context.Player.Deck.AddToHand(curse);
             var card = Snap.Hand.Single(c => c.InstanceId == 999);
             var detail = (string)_view.GetType().GetMethod("CardDetail", BindingFlags.NonPublic | BindingFlags.Instance)
@@ -199,7 +199,7 @@ namespace DarkLegion.Tests.PlayMode
             yield return null;
 
             // 1) Discard 2장 선택 요청(기회 포착): 요청 #1 화면의 Clicker 2개 캡처
-            var opp = ctx.Cards.Get("NEU_ACT_001").CreateCard(950, upgraded: false);
+            var opp = ctx.Cards.Get("NEU_ACT_001").CreateCard(950);
             ctx.Player.Deck.AddToHand(opp);
             Assert.IsTrue(session.TryPlay(opp.InstanceId, null));
             refresh.Invoke(_view, null);

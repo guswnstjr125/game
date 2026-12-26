@@ -476,9 +476,6 @@ namespace DarkLegion.Tests.PlayMode
                 }
                 else
                 {
-                    yield return Press(b => b.name == "Upgrade", nodeId + " 휴식 강화 선택");
-                    yield return Press(b => b.name.StartsWith("Card"), nodeId + " 강화 카드 선택");
-                    yield return Press(b => b.name == "Confirm", nodeId + " 강화 확정");
                     yield return Press(b => b.name == "Continue", nodeId + " 휴식 계속");
                 }
 
@@ -716,26 +713,9 @@ namespace DarkLegion.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator RestUpgrade_ReturnsToMapWithChosenCardUpgraded()
-        {
-            yield return ShowNode(1, 8);
-            int cardId = Map.Run.Deck.First(c => c.CardId == "NEC_MON_001").InstanceId;
-            yield return Press(b => TextOf(b).StartsWith("F1-N8"), "휴식 노드");
-            yield return Press(b => Named(b, "Upgrade"), "강화");
-            yield return Press(b => Named(b, "Card" + cardId), "뼈 병사");
-            yield return Press(b => Named(b, "Confirm"), "강화 확인");
-            Assert.AreEqual(8, Map.Run.Node);
-            yield return Press(b => Named(b, "Continue"), "휴식 결과 계속");
-            Assert.IsNull(GameObject.Find("RestScreen"));
-            Assert.AreEqual(9, Map.Run.Node);
-            Assert.AreEqual(cardId, Map.Run.Deck.Single(c => c.Upgraded).InstanceId);
-        }
-
-        [UnityTest]
         public IEnumerator RestWithoutAvailableChoices_CanContinueToBoss()
         {
             yield return ShowNode(1, 8);
-            foreach (var card in Map.Run.Deck) card.Upgraded = true;
             yield return Press(b => TextOf(b).StartsWith("F1-N8"), "휴식 노드");
             yield return Press(b => Named(b, "Continue"), "휴식 건너뛰기");
             Assert.IsNull(GameObject.Find("RestScreen"));

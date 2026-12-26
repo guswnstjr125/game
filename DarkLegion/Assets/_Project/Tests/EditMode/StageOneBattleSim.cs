@@ -65,7 +65,7 @@ namespace DarkLegion.Tests.EditMode
                 // 피의 잔 턴 첫 희생 Crystal(BloodChaliceBonus)은 RD08-D06으로 제거 (IMP-024A). 유물 재설계는 RD-17.
             };
             int id = 0;
-            var deck = NecStartDeck.Select(c => ctx.Cards.Get(c).CreateCard(++id, false)).ToList();
+            var deck = NecStartDeck.Select(c => ctx.Cards.Get(c).CreateCard(++id)).ToList();
             ctx.Player = new RuntimePlayer("P", StartHp, new RuntimeDeck(deck, ctx.Random));
 
             EncounterFactory.Spawn(ctx, enc, wave2, enc.Node - 1);

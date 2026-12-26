@@ -175,7 +175,7 @@ namespace DarkLegion.Tests.PlayMode
             var ctx = Session(battle).Context;
             ctx.Player.CurrentCrystal = 6;
             foreach (int id in new[] { 901, 902 })
-                Assert.IsTrue(ctx.Player.Deck.AddToHand(ctx.Cards.Get("RD15_C_NEC_NM01").CreateCard(id, false)));
+                Assert.IsTrue(ctx.Player.Deck.AddToHand(ctx.Cards.Get("RD15_C_NEC_NM01").CreateCard(id)));
             battle.GetType().GetMethod("Refresh", Hidden).Invoke(battle, null);
             var hand = Session(battle).Capture().Hand;
             return new[] { Array.FindIndex(hand, c => c.InstanceId == 901), Array.FindIndex(hand, c => c.InstanceId == 902) };

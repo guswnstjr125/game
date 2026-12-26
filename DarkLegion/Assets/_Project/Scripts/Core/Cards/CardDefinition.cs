@@ -81,8 +81,6 @@ namespace DarkLegion.Core
         public bool DropNormal;
         public bool DropElite;
         public bool DropBoss;
-        /// <summary>`08` Cards_Upgrade 행이 있다 = 강화할 수 있는 카드 (D-75). 저주는 false.</summary>
-        public bool HasUpgrade;
         /// <summary>
         /// 공식 Composite 카드 실행 정의 (IMP-082, `RD-18` §6.2 F6~F9). <see cref="OfficialCompositeCards"/>만 채운다.
         /// null이면 기존 카드 동작(<see cref="CardEffects"/>)을 쓴다.
@@ -105,25 +103,21 @@ namespace DarkLegion.Core
         public Dictionary<string, double> Params = new Dictionary<string, double>();
         public Dictionary<string, double> UpParams = new Dictionary<string, double>();
 
-        public int CostFor(bool upgraded) => upgraded && UpCost.HasValue ? UpCost.Value : Cost;
-
         /// <summary>
         /// 이 정의로 카드 인스턴스를 만든다. 비용·Exhaust·Ethereal은 정의(데이터)를 따른다 (D-24).
         /// 덱을 만드는 쪽(런 시작·보상·임포터)은 이 함수만 쓴다.
         /// </summary>
-        public RuntimeCard CreateCard(int instanceId, bool upgraded)
+        public RuntimeCard CreateCard(int instanceId)
         {
-            return new RuntimeCard(instanceId, Id, CostFor(upgraded), Ethereal, Exhaust)
+            return new RuntimeCard(instanceId, Id, Cost, Ethereal, Exhaust)
             {
-                Upgraded = upgraded,
                 HasEcho = Type == CardType.Skill && Echo
             };
         }
 
-        /// <summary>강화 여부에 맞는 수치. 강화 값이 없으면 기본 값, 기본 값도 없으면 fallback.</summary>
-        public double Param(string key, bool upgraded, double fallback = 0)
+        /// <summary>카드 효과 기본 수치. 없으면 fallback.</summary>
+        public double Param(string key, double fallback = 0)
         {
-            if (upgraded && UpParams.TryGetValue(key, out var up)) return up;
             return Params.TryGetValue(key, out var v) ? v : fallback;
         }
     }

@@ -37,7 +37,7 @@ namespace DarkLegion.Tests.EditMode
             if (!isToken)
             {
                 var defCard = _ctx.Cards.Get(dataId) ?? _ctx.Cards.Get("NEC_MON_001");
-                card = defCard.CreateCard(_ctx.Player.Deck.NextInstanceId(), upgraded: false);
+                card = defCard.CreateCard(_ctx.Player.Deck.NextInstanceId());
                 _ctx.Player.Deck.PlaceOnTop(new[] { card });
                 _ctx.Player.Deck.AddToHand(card);
                 _ctx.Player.Deck.MoveAfterUse(card, isMonster: true);
@@ -936,7 +936,7 @@ namespace DarkLegion.Tests.EditMode
             var e3 = PlaceEnemy(SlotPosition.Back, hp: 30, atk: 0, def: 0, id: "E3");
 
             // BEA_SKL_004 발동 (손패에 추가 후 사용)
-            var card = _ctx.Cards.Get("BEA_SKL_004").CreateCard(_ctx.Player.Deck.NextInstanceId(), upgraded: false);
+            var card = _ctx.Cards.Get("BEA_SKL_004").CreateCard(_ctx.Player.Deck.NextInstanceId());
             _ctx.Player.Deck.AddToHand(card);
             _ctx.Player.CurrentCrystal = 10;
             Assert.AreEqual(PlayResult.Ok, _ctx.PlayCard(card, null));
@@ -1108,7 +1108,7 @@ namespace DarkLegion.Tests.EditMode
             var eSecond = PlaceEnemy(SlotPosition.Front, hp: 4, atk: 1, def: 0, id: "E_C2");
             var eThird = PlaceEnemy(SlotPosition.Middle, hp: 4, atk: 1, def: 0, id: "E_C3");
 
-            var card = _ctx.Cards.Get("ELE_ACT_002").CreateCard(_ctx.Player.Deck.NextInstanceId(), upgraded: false);
+            var card = _ctx.Cards.Get("ELE_ACT_002").CreateCard(_ctx.Player.Deck.NextInstanceId());
             _ctx.Player.Deck.PlaceOnTop(new[] { card });
             _ctx.Player.Deck.AddToHand(card);
             _ctx.Player.CurrentCrystal = 10;
@@ -1159,7 +1159,7 @@ namespace DarkLegion.Tests.EditMode
             var target = PlaceEnemy(SlotPosition.Front, hp: 3, atk: 1, def: 0, id: "E_MULTI");
             PlaceEnemy(SlotPosition.Middle, hp: 30, atk: 1, def: 0, id: "E_KEEP");
 
-            var card = _ctx.Cards.Get("BEA_SKL_002").CreateCard(_ctx.Player.Deck.NextInstanceId(), upgraded: false);
+            var card = _ctx.Cards.Get("BEA_SKL_002").CreateCard(_ctx.Player.Deck.NextInstanceId());
             _ctx.Player.Deck.PlaceOnTop(new[] { card });
             _ctx.Player.Deck.AddToHand(card);
             _ctx.Player.CurrentCrystal = 10;
@@ -1259,16 +1259,16 @@ namespace DarkLegion.Tests.EditMode
             var def = _ctx.Cards.Get("NEC_MON_001");
             _ctx.Player.Deck.PlaceOnTop(new[]
             {
-                def.CreateCard(_ctx.Player.Deck.NextInstanceId(), false),
-                def.CreateCard(_ctx.Player.Deck.NextInstanceId(), false),
-                def.CreateCard(_ctx.Player.Deck.NextInstanceId(), false)
+                def.CreateCard(_ctx.Player.Deck.NextInstanceId()),
+                def.CreateCard(_ctx.Player.Deck.NextInstanceId()),
+                def.CreateCard(_ctx.Player.Deck.NextInstanceId())
             });
 
             var angel = SummonAlly(SlotPosition.Back, hp: 5, atk: 3, def: 0, id: "ANGEL_ORD", dataId: "HOL_MON_012");
             var enemy = PlaceEnemy(SlotPosition.Front, hp: 20, atk: 8, def: 0, id: "E_ORD");
 
             // 영혼 추출(NEC_SKL_001) 감시 등록
-            var extractCard = _ctx.Cards.Get("NEC_SKL_001").CreateCard(_ctx.Player.Deck.NextInstanceId(), false);
+            var extractCard = _ctx.Cards.Get("NEC_SKL_001").CreateCard(_ctx.Player.Deck.NextInstanceId());
             _ctx.Player.Deck.PlaceOnTop(new[] { extractCard });
             _ctx.Player.Deck.AddToHand(extractCard);
             _ctx.Player.CurrentCrystal = 10;

@@ -49,7 +49,7 @@ namespace DarkLegion.Tests.EditMode
 
         private static RuntimeCard GiveHand(BattleContext ctx, string cardId)
         {
-            var c = ctx.Cards.Get(cardId).CreateCard(ctx.Player.Deck.NextInstanceId(), false);
+            var c = ctx.Cards.Get(cardId).CreateCard(ctx.Player.Deck.NextInstanceId());
             Assert.IsTrue(ctx.Player.Deck.AddToHand(c), cardId);
             return c;
         }
@@ -99,7 +99,7 @@ namespace DarkLegion.Tests.EditMode
             // POOL.TOP.*에 없지만 ID에 "_TP"가 들어간 시험용 카드는 TOP 제한을 받지 않는다
             const string fakeTp = "SYN_FAKE_TP99";
             ctx.Cards.Add(new CardDefinition { Id = fakeTp, Class = "NEC", Type = CardType.Monster, Cost = 1, Hp = 5, Atk = 2 });
-            var c = ctx.Cards.Get(fakeTp).CreateCard(ctx.Player.Deck.NextInstanceId(), false);
+            var c = ctx.Cards.Get(fakeTp).CreateCard(ctx.Player.Deck.NextInstanceId());
             Assert.IsFalse(ctx.IsTopCard(c), "ID 문자열 _TP로 TOP 판정 금지");
             Assert.IsTrue(ctx.Player.Deck.AddToHand(c));
             Assert.AreEqual(PlayResult.Ok, CardPlayer.Play(ctx, new CardPlay { Card = c, Position = SlotPosition.Front }));
@@ -154,7 +154,7 @@ namespace DarkLegion.Tests.EditMode
             var ctx = s.Context;
 
             // 1) 먼저 아군 사망으로 망자의 왕관 할인 예약 활성화
-            var victim = ctx.Cards.Get("RD15_C_NEC_SM01").CreateCard(ctx.Player.Deck.NextInstanceId(), false);
+            var victim = ctx.Cards.Get("RD15_C_NEC_SM01").CreateCard(ctx.Player.Deck.NextInstanceId());
             var vMon = MonsterFactory.FromCard(ctx, ctx.Cards.Get("RD15_C_NEC_SM01"), victim);
             Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(vMon, SlotPosition.Front, ctx));
             ctx.Queue.Process();
@@ -167,7 +167,7 @@ namespace DarkLegion.Tests.EditMode
             const string topSacId = "RD15_C_NEC_TP01"; // 실제 POOL.TOP.NEC 소속 TOP 카드
             // 아군 1기 배치 후 필수 희생 1의 테스트용 TOP 카드로 등록
             var a1 = MonsterFactory.FromCard(ctx, ctx.Cards.Get("RD15_C_NEC_SM01"),
-                ctx.Cards.Get("RD15_C_NEC_SM01").CreateCard(ctx.Player.Deck.NextInstanceId(), false));
+                ctx.Cards.Get("RD15_C_NEC_SM01").CreateCard(ctx.Player.Deck.NextInstanceId()));
             Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(a1, SlotPosition.Front, ctx));
             ctx.Queue.Process();
             // TOP 카드 정의를 필수 희생 1로 임시 교체 (비용 3 -> 왕관 할인 2 지불, 희생 대상이 CannotBeSacrificed라 희생 실패 -> 소환 실패)
@@ -190,7 +190,7 @@ namespace DarkLegion.Tests.EditMode
             // 사전 선택한 대상이 이미 사망하여 희생 실패하도록 두 번 지정? 아니, CardPlay.Validate가 생존 확인하므로
             // 첫 번째 희생 시 두 번째 희생 대상이 연쇄 사망(또는 CannotBeSacrificed)하는 Trigger를 붙인다!
             var a2 = MonsterFactory.FromCard(ctx, ctx.Cards.Get("RD15_C_NEC_SM01"),
-                ctx.Cards.Get("RD15_C_NEC_SM01").CreateCard(ctx.Player.Deck.NextInstanceId(), false));
+                ctx.Cards.Get("RD15_C_NEC_SM01").CreateCard(ctx.Player.Deck.NextInstanceId()));
             Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(a2, SlotPosition.Middle, ctx));
             ctx.Queue.Process();
             // 필수 희생 2 카드: a1이 희생되면 a2도 즉시 죽어 실제 희생 1 < 최소 2 -> 소환 실패!

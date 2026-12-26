@@ -224,24 +224,14 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void BloodAltar_1_Lose20_ChosenCardUpgraded()
+        public void BloodAltar_1_Lose20_AppliesImmediatelyWithoutUpgradeChoice()
         {
             var run = NewRun(1);
             var s = Open(run, "EVT_BLOOD_ALTAR");
             Assert.IsTrue(s.Choose(1));
-            var snap = s.Capture();
-            Assert.IsTrue(snap.NeedsUpgrade);
-            Assert.IsFalse(snap.NeedsSacrifice);
-            Assert.IsFalse(snap.CanConfirm, "강화할 카드를 골라야 한다");
-            Assert.IsFalse(s.Confirm());
-            Assert.IsFalse(s.SelectUpgrade(999), "후보에 없는 개체");
-            var target = run.Deck.First(c => c.CardId == "NEC_SKL_003");
-            Assert.IsTrue(snap.UpgradeCandidates.Any(c => c.InstanceId == target.InstanceId));
-            Assert.IsTrue(s.SelectUpgrade(target.InstanceId));
-            Assert.IsTrue(s.Confirm());
+            Assert.AreEqual(EventScreenPhase.Result, s.Phase);
             Assert.AreEqual((80, 60, -20), (s.Result.HpBefore, s.Result.HpAfter, s.Result.HpDelta));
-            CollectionAssert.AreEqual(new[] { "NEC_SKL_003" }, s.Result.UpgradedCardIds);
-            Assert.IsTrue(target.Upgraded);
+            Assert.IsFalse(run.Deck.Any(c => c.Upgraded));
         }
 
         [Test]
@@ -255,45 +245,36 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void Shrine_2_SacrificeThenUpgrade_RemovedCardIsNotAnUpgradeCandidate()
+        public void Shrine_2_SacrificeOnly_RemovesChosenMonster()
         {
             var run = NewRun(1);
             var s = Open(run, "EVT_FORGOTTEN_SHRINE");
             Assert.IsTrue(s.Choose(2));
             var victim = run.Deck.First(c => c.CardId == "NEC_MON_003");
-            var up = run.Deck.First(c => c.CardId == "NEC_ACT_001");
 
-            Assert.IsTrue(s.Capture().NeedsSacrifice && s.Capture().NeedsUpgrade);
-            Assert.IsTrue(s.SelectUpgrade(victim.InstanceId), "고르는 순서는 자유");
-            Assert.IsTrue(s.SelectSacrifice(victim.InstanceId));
-            Assert.AreEqual(-1, s.Capture().SelectedUpgrade, "제거할 카드로 정하면 강화 선택이 풀린다");
-            Assert.IsFalse(s.Capture().UpgradeCandidates.Any(c => c.InstanceId == victim.InstanceId));
-            Assert.IsFalse(s.SelectUpgrade(victim.InstanceId));
+            Assert.IsTrue(s.Capture().NeedsSacrifice);
             Assert.IsFalse(s.Confirm());
-            Assert.IsTrue(s.SelectUpgrade(up.InstanceId));
+            Assert.IsTrue(s.SelectSacrifice(victim.InstanceId));
             Assert.IsTrue(s.Confirm());
 
             Assert.AreEqual("NEC_MON_003", s.Result.SacrificedCardId);
-            CollectionAssert.AreEqual(new[] { "NEC_ACT_001" }, s.Result.UpgradedCardIds);
             Assert.AreEqual(9, run.Deck.Count);
             Assert.IsFalse(run.Deck.Contains(victim));
-            Assert.IsTrue(up.Upgraded);
+            Assert.IsFalse(run.Deck.Any(c => c.Upgraded));
         }
 
         [Test]
-        public void BloodAltar_2_SacrificeOnly_OneRandomUpgrade()
+        public void BloodAltar_2_SacrificeOnly_RemovesChosenMonsterWithoutUpgrade()
         {
             var run = NewRun(1, seed: 6);
             var s = Open(run, "EVT_BLOOD_ALTAR");
             Assert.IsTrue(s.Choose(2));
             Assert.IsTrue(s.Capture().NeedsSacrifice);
-            Assert.IsFalse(s.Capture().NeedsUpgrade, "강화 카드는 무작위");
             var victim = run.Deck.First(c => c.CardId == "NEU_MON_001");
             Assert.IsTrue(s.SelectSacrifice(victim.InstanceId));
             Assert.IsTrue(s.Confirm());
             Assert.AreEqual(9, run.Deck.Count);
-            Assert.AreEqual(1, s.Result.UpgradedCardIds.Length);
-            Assert.AreEqual(1, run.Deck.Count(c => c.Upgraded));
+            Assert.AreEqual(0, run.Deck.Count(c => c.Upgraded));
         }
 
         [Test]

@@ -488,8 +488,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(OfficialRestFlow.TryEnterOrGetSession(restRun, restRun.RunId, "F1-N1", out _, out _), "비휴식 노드에서는 공식 휴식 거부");
             Assert.IsFalse(RestFlow.Heal(restRun, _data), "비휴식 노드에서는 회복 거부");
             Assert.AreEqual(40, restRun.CurrentHp);
-            Assert.IsFalse(RestFlow.Upgrade(restRun, _data, restRun.Deck[0].InstanceId), "비휴식 노드에서는 강화 거부");
-            Assert.IsFalse(restRun.Deck[0].Upgraded);
 
             // 휴식 노드(F1-N8) 진입: 가득 찬 HP로 회복 실패 후에도 기회는 소비되지 않아 공식 버프 선택 가능
             restRun.StageIndex = 7; // F1-N8 (Rest)
@@ -497,19 +495,14 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(OfficialRestFlow.TryEnterOrGetSession(restRun, restRun.RunId, "F1-N8", out var chkRestSes, out _));
             Assert.IsFalse(OfficialRestFlow.TryHeal(restRun, restRun.RunId, "F1-N8", chkRestSes.SessionId, out _, out _), "최대 HP 회복 실패는 기회를 소비하지 않는다");
             Assert.IsFalse(restRun.HasConfirmedNodeEffect("F1-N8"));
-            var upCard1 = restRun.Deck.First(c => RunDeckRules.IsUpgradable(c, _data.Cards));
-            Assert.IsFalse(RestFlow.Upgrade(restRun, _data, upCard1.InstanceId), "공식 5층 맵 런에서는 레거시 카드 강화 거부 (RD-11 §5, RP-06 F57)");
-            Assert.IsFalse(upCard1.Upgraded);
             Assert.IsTrue(OfficialRestFlow.TryAcquireBuff(restRun, restRun.RunId, "F1-N8", chkRestSes.SessionId, NodeBuffIds.AllyAtk, out _, out _));
             Assert.AreEqual(1, restRun.NodeBuffs.Count);
 
-            // 버프 선택 후 동일 휴식 노드에서 추가 버프·회복·정화·레거시 강화 모두 거부
+            // 버프 선택 후 동일 휴식 노드에서 추가 버프·회복·정화 모두 거부
             restRun.CurrentHp = 40;
             Assert.IsTrue(RunPersistentEffects.TryAcquireFloorDebuffFromEvent(restRun, SchemaInvariants.CrusadePressureId, "CHK02_FD", out var fd, out _));
             Assert.IsFalse(OfficialRestFlow.TryAcquireBuff(restRun, restRun.RunId, "F1-N8", chkRestSes.SessionId, NodeBuffIds.FirstCrystal, out _, out _), "버프 선택 후 추가 버프 거부");
             Assert.IsFalse(OfficialRestFlow.TryHeal(restRun, restRun.RunId, "F1-N8", chkRestSes.SessionId, out _, out _), "버프 선택 후 공식 회복 거부");
-            Assert.IsFalse(RestFlow.Upgrade(restRun, _data, upCard1.InstanceId), "버프 선택 후 레거시 강화 거부");
-            Assert.IsFalse(upCard1.Upgraded);
             Assert.IsFalse(RestFlow.Heal(restRun, _data), "버프 선택 후 레거시 회복 거부");
             Assert.AreEqual(40, restRun.CurrentHp);
             Assert.IsFalse(RunPersistentEffects.TryPurifyFloorDebuff(restRun, fd.InstanceSequence, out var purifyRes), "버프 선택 후 정화 거부");

@@ -612,7 +612,7 @@ namespace DarkLegion.Tests.EditMode
         {
             var def = ctx.Cards.Get(cardId);
             Assert.IsNotNull(def, cardId);
-            var card = def.CreateCard(instanceId, false);
+            var card = def.CreateCard(instanceId);
             Assert.IsTrue(ctx.Player.Deck.AddToHand(card));
             ctx.Player.CurrentCrystal = 10;
             ctx.State = BattleState.PlayerPhase;

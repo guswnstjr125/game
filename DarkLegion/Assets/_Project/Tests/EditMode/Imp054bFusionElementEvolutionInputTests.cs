@@ -283,7 +283,7 @@ namespace DarkLegion.Tests.EditMode
             var s = Open("ELE");
             var cards = OfficialBattleFixture.Catalog.Cards;
             foreach (var id in cards.Ids.Where(i => i.StartsWith("RD15_C_") || i.StartsWith("CUR_")))
-                Assert.IsTrue(new CardInputFlow(s.Context, cards.Get(id).CreateCard(9500, false)).Connected, id);
+                Assert.IsTrue(new CardInputFlow(s.Context, cards.Get(id).CreateCard(9500)).Connected, id);
         }
 
         [Test]

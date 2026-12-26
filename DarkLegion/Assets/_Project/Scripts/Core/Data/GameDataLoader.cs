@@ -273,7 +273,6 @@ namespace DarkLegion.Core
                     r.Errors.Add($"Cards_Upgrade/{def.Id}: Up_Params format '{row.Str("Up_Params")}'");
                     continue;
                 }
-                def.HasUpgrade = true;
                 foreach (var kv in up)
                 {
                     if (kv.Key == "Cost") def.UpCost = (int)kv.Value;

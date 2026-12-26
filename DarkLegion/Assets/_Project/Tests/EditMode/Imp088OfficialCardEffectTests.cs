@@ -173,7 +173,7 @@ namespace DarkLegion.Tests.EditMode
         private RuntimeCard InHand(string cardId, BattleContext ctx = null)
         {
             ctx = ctx ?? _ctx;
-            var card = ctx.Cards.Get(cardId).CreateCard(++_nextId, false);
+            var card = ctx.Cards.Get(cardId).CreateCard(++_nextId);
             card.IsFromRunDeck = true;
             Assert.IsTrue(ctx.Player.Deck.AddToHand(card), cardId);
             return card;
@@ -555,7 +555,7 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void Test03_Draw_G07_DrawsTwo_AndNec05RoundLimit()
         {
-            foreach (int i in Enumerable.Range(0, 6)) _ctx.Player.Deck.PlaceOnTop(new[] { _ctx.Cards.Get("NEC_MON_001").CreateCard(1000 + i, false) });
+            foreach (int i in Enumerable.Range(0, 6)) _ctx.Player.Deck.PlaceOnTop(new[] { _ctx.Cards.Get("NEC_MON_001").CreateCard(1000 + i) });
             int hand = _ctx.Player.Deck.Hand.Count;
             Assert.AreEqual(PlayResult.Ok, Play("EFF.COM.G07"));
             Assert.AreEqual(hand + 2, _ctx.Player.Deck.Hand.Count, "G07 실제 손패 +2");
@@ -638,7 +638,7 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void Test04_Sacrifice_Gk01_DrawAfterActualSacrifice()
         {
-            foreach (int i in Enumerable.Range(0, 4)) _ctx.Player.Deck.PlaceOnTop(new[] { _ctx.Cards.Get("NEC_MON_001").CreateCard(1000 + i, false) });
+            foreach (int i in Enumerable.Range(0, 4)) _ctx.Player.Deck.PlaceOnTop(new[] { _ctx.Cards.Get("NEC_MON_001").CreateCard(1000 + i) });
             var victim = Ally(SlotPosition.Front);
             int hand = _ctx.Player.Deck.Hand.Count;
             Assert.AreEqual(PlayResult.Ok, Play("EFF.NEC.GK01", victim));
@@ -707,7 +707,7 @@ namespace DarkLegion.Tests.EditMode
             foreach (string id in new[] { "EFF.NEC.GK01", "EFF.NEC.GK03", "EFF.NEC.GK04", "EFF.NEC.GK05" })
             {
                 var ctx = NewBattle(7, out var sink);
-                foreach (int i in Enumerable.Range(0, 4)) ctx.Player.Deck.PlaceOnTop(new[] { ctx.Cards.Get("NEC_MON_001").CreateCard(2000 + i, false) });
+                foreach (int i in Enumerable.Range(0, 4)) ctx.Player.Deck.PlaceOnTop(new[] { ctx.Cards.Get("NEC_MON_001").CreateCard(2000 + i) });
                 var victim = Ally(SlotPosition.Front, ctx: ctx);
                 var enemy = Enemy("E1", SlotPosition.Middle, ctx: ctx);
                 var card = InHand(CardOf(id), ctx);
@@ -1162,7 +1162,7 @@ namespace DarkLegion.Tests.EditMode
 
         private RuntimeCard OnTopOfDraw(string cardId)
         {
-            var card = _ctx.Cards.Get(cardId).CreateCard(++_nextId, false);
+            var card = _ctx.Cards.Get(cardId).CreateCard(++_nextId);
             card.IsFromRunDeck = true;
             _ctx.Player.Deck.PlaceOnTop(new[] { card });
             return card;
@@ -1211,7 +1211,7 @@ namespace DarkLegion.Tests.EditMode
             // 비드로우 손패 배치 (저장 복원과 같은 손패 직접 배치 경로): OnDraw 없음
             InHand("CUR_002");
             InHand("CUR_004");
-            var discard = _ctx.Cards.Get("CUR_004").CreateCard(++_nextId, false);
+            var discard = _ctx.Cards.Get("CUR_004").CreateCard(++_nextId);
             _ctx.Player.Deck.AddGeneratedToDiscard(discard);
             _ctx.Player.Deck.TryMoveDiscardToHand(discard);
             _ctx.Queue.Process();
@@ -1309,7 +1309,7 @@ namespace DarkLegion.Tests.EditMode
             ctx.Cards.Add(new CardDefinition { Id = "CUR_002", Class = "CUR", Type = CardType.Curse, Params = new Dictionary<string, double> { ["Value1"] = 1 } });
             ctx.Player = new RuntimePlayer("P", 80, new RuntimeDeck(new RuntimeCard[0], ctx.Random));
             ctx.BeginTurn();
-            ctx.Player.Deck.PlaceOnTop(new[] { ctx.Cards.Get("CUR_002").CreateCard(1, false) });
+            ctx.Player.Deck.PlaceOnTop(new[] { ctx.Cards.Get("CUR_002").CreateCard(1) });
             ctx.Player.Deck.Draw(1);
             ctx.Queue.Process();
             Assert.AreEqual(1, ctx.Player.Statuses.Stacks(StatusType.Burn), "레거시 Value1 경로 유지");

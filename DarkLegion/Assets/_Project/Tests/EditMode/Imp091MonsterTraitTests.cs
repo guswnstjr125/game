@@ -438,7 +438,7 @@ namespace DarkLegion.Tests.EditMode
 
         private RuntimeCard NewCard(CardDefinition def)
         {
-            var card = def.CreateCard(_ctx.Player.Deck.NextInstanceId(), false);
+            var card = def.CreateCard(_ctx.Player.Deck.NextInstanceId());
             card.IsFromRunDeck = true;
             return card;
         }

@@ -178,7 +178,7 @@ namespace DarkLegion.Core
 
             string resultId = Resolve(ctx.Fusion, a.CardId, b.CardId, level, ctx.Random, out var recipeId);
             resultId = PromoteWithCatalyst(ctx, resultId);
-            var card = ctx.Cards.Get(resultId).CreateCard(deck.NextInstanceId(), false);
+            var card = ctx.Cards.Get(resultId).CreateCard(deck.NextInstanceId());
             card.FromFusion = true;
             deck.AddToHand(card);
             ctx.FusionHistory.Add(new FusionRecord
