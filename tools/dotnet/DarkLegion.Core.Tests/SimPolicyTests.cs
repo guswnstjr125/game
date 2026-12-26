@@ -261,6 +261,50 @@ namespace DarkLegion.Sim.Tests
             Assert.AreEqual(idle.Random.NextUInt(), played.Random.NextUInt());
         }
 
+        [TestCase("common-v1", "ELE")]
+        [TestCase("greedy", "ELE")]
+        [TestCase("ele-guard-v1", "ELE")]
+        public void Policies_KeepCardPriorityAboveAttack_AndUseOfficialTryAttack(string policyName, string classId)
+        {
+            // PM-F01: LG-02 정정 검증 — 처치 가능한 아군 공격이 있어도 기존 우선순위대로 카드 행동(피해/방어)을 먼저 고르고,
+            // 이후 공식 TryAttack으로 공격 가능 횟수(RemainingAttacks) 범위 안에서만 공격한다.
+            var loaded = StageOneBattleSim.Loaded();
+            var ctx = new BattleContext(17)
+            {
+                Cards = loaded.Cards,
+                Fusion = loaded.Fusion,
+                EnemyKits = loaded.EnemyKits
+            };
+            var card = loaded.Cards.Get("ELE_SKL_002").CreateCard(1, false);
+            ctx.Player = new RuntimePlayer("P", 80, new RuntimeDeck(new List<RuntimeCard> { card }, ctx.Random, shuffle: false))
+            {
+                CurrentHP = 50
+            };
+            var ally = MonsterFactory.Token(10, 40, 0);
+            Assert.AreEqual(SummonResult.Placed, ctx.Field.TrySummonAlly(ally, SlotPosition.Front, ctx));
+            ctx.Queue.Process();
+            ctx.EnemyKits.Add("ENE_PMF01_ATK", new EnemyActionDef { ActionId = "T_ATK", ActionType = "Attack", Value = 8 });
+            var enemy = new RuntimeEnemy("E1", "ENE_PMF01_ATK", 5, 1, 0, false);
+            Assert.IsTrue(ctx.Field.PlaceEnemy(enemy, SlotPosition.Front, ctx));
+            ctx.StartPlayerTurn();
+            ctx.Player.CurrentCrystal = 3;
+
+            var policy = PolicyFactory.Create(policyName, classId, 17);
+            policy.BeginBattle();
+            policy.PlayMainPhase(ctx, 1);
+            Assert.AreEqual(0, policy.RejectedPlays, policy.BlockReason);
+            Assert.IsFalse(InHand(ctx, "ELE_SKL_002"), policyName + " should play card before attack");
+            Assert.AreEqual(1, ally.RemainingAttacks, policyName + " should not consume attack before card");
+            Assert.IsFalse(enemy.IsDead);
+
+            policy.PlayMainPhase(ctx, 4);
+            Assert.AreEqual(0, policy.RejectedPlays, policy.BlockReason);
+            Assert.IsNull(policy.BlockReason);
+            Assert.AreEqual(0, ally.RemainingAttacks, policyName + " should execute official TryAttack");
+            Assert.IsTrue(enemy.IsDead);
+            Assert.AreEqual(BattleOutcome.Victory, ctx.Outcome);
+        }
+
         [Test]
         public void RandomPolicy_SameSeed_ReplaysFirstBattle()
         {

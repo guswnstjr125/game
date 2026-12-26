@@ -424,19 +424,16 @@ namespace DarkLegion.Sim
             {
                 var targets = ctx.LegalAttackTargets(ally);
                 if (targets.Count == 0) continue;
-                var ordered = targets.OrderBy(e => e.CurrentHP + e.Shield).ThenBy(e => e.UnitId, System.StringComparer.Ordinal).ToList();
+                var ordered = targets.OrderBy(e => e.CurrentHP).ThenBy(e => e.UnitId, System.StringComparer.Ordinal).ToList();
                 var choices = _kind == PickKind.Random ? ordered : ordered.Take(1).ToList();
                 foreach (var enemy in choices)
                 {
-                    var preview = ctx.PreviewAttack(ally, enemy);
                     var capturedAlly = ally;
                     var capturedEnemy = enemy;
                     yield return new Draft
                     {
                         Key = "attack:" + StableUnit(ctx, ally) + ":" + StableUnit(ctx, enemy) + ":" + ally.AttacksConsumedThisTurn,
                         Kind = "attack",
-                        EstimatedDamage = preview.Damage,
-                        Kill = preview.TargetDies,
                         TargetHp = enemy.CurrentHP,
                         Apply = () =>
                         {
@@ -552,7 +549,7 @@ namespace DarkLegion.Sim
                 if (FreeSlots(ctx).Count > 0 && LivingAllies(ctx).Count == 0) score = 200;
                 return score;
             }
-            if (draft.Kind == "attack") return 85 + (draft.Kill ? 40 : 0) + draft.EstimatedDamage;
+            if (draft.Kind == "attack") return 70;
             if (draft.Kind == "move") return 160;
             return CardScore(ctx, draft);
         }
@@ -562,7 +559,7 @@ namespace DarkLegion.Sim
             bool threatened = IncomingAttack(ctx);
             int ratio = HpRatio(ctx);
             bool pressed = threatened && ratio <= 55;
-            if (draft.Kind == "attack") return (pressed ? 40 : 120) + (draft.Kill ? 40 : 0);
+            if (draft.Kind == "attack") return threatened ? 40 : 120;
             if (draft.Kind == "move") return 20;
             if (draft.Kind == "sacrifice") return pressed ? 10 : 80 + draft.CrystalGain;
             if (draft.Kind == "fuse") return pressed ? 10 : 200;
@@ -619,7 +616,7 @@ namespace DarkLegion.Sim
             if (draft.Kind == "sacrifice" || draft.CardId == "NEC_ACT_001") return 400 + draft.CrystalGain * 20;
             if (draft.EstimatedDamage > 0 || draft.IsSummon) return 300 + draft.EstimatedDamage + draft.Level * 5;
             if (draft.Kind == "fuse") return 250;
-            if (draft.Kind == "attack") return 60 + draft.EstimatedDamage;
+            if (draft.Kind == "attack") return 20;
             if (draft.Kind == "move") return 15;
             return 10;
         }
