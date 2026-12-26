@@ -25,8 +25,6 @@ namespace DarkLegion.UI
         Sprite _white;
         int _selectedCard = -1;
         string _selectedAlly;
-        int _fuseA = -1;
-        int _fuseB = -1;
         int _shownTip = -1;
         bool _modal;
         RectTransform _allyRow;
@@ -37,8 +35,6 @@ namespace DarkLegion.UI
         TMP_Text _tutorial;
         TMP_Text _outcome;
         Button _endTurn;
-        Button _sacrifice;
-        Button _fusion;
         RectTransform _modalRoot;
         RectTransform _modalBackdrop;
         Button _modalConfirm;
@@ -479,21 +475,7 @@ namespace DarkLegion.UI
         void ClickAlly(SlotView slot, BattleChoiceId? requestId)
         {
             var snap = _session.Capture();
-            if (requestId.HasValue)
-            {
-                if (snap.Choice == BattleChoiceMode.Replace && Nullable.Equals(requestId, snap.ChoiceRequestId) && slot.Selectable
-                    && Dropped(Submit(UiInputRequest.SubmitChoice, () => _session.TryReplace(slot.UnitId, requestId)))) return;
-                Refresh();
-                return;
-            }
-            if (snap.Choice == BattleChoiceMode.Replace)
-            {
-                // 교체 대기에서는 고를 수 있는 Front 아군만 받는다 (`09` §3)
-                if (slot.Selectable && Dropped(Submit(UiInputRequest.SubmitChoice, () => _session.TryReplace(slot.UnitId, requestId)))) return;
-                Refresh();
-                return;
-            }
-            if (snap.Choice != BattleChoiceMode.None) return;
+            if (requestId.HasValue || snap.Choice != BattleChoiceMode.None) return;
             if (Official)
             {
                 ClickOfficialAlly(slot);
@@ -546,139 +528,13 @@ namespace DarkLegion.UI
             }
             if (_selectedAlly != null)
             {
-                var result = Submit(UiInputRequest.ConfirmSelection, () => _session.TrySetAttackTarget(_selectedAlly, slot.UnitId));
+                var result = Submit(UiInputRequest.ConfirmSelection, () => _session.TryAttack(_selectedAlly, slot.UnitId));
                 if (Dropped(result)) return;
-                // 확정하면 대상 선택이 끝난다. 남겨 두면 턴 종료가 계속 막힌다 (RD-20 §12.1 상태 3).
                 if (result == UiInputResult.Accepted) ClearSelection();
             }
             Refresh();
         }
 
-        void OpenSacrifice()
-        {
-            if (_modal || string.IsNullOrEmpty(_selectedAlly)) return;
-            if (!_session.Allows(BattleScreenInput.Sacrifice)) return;
-            int gain = _session.SacrificeGain(_selectedAlly);
-            if (gain <= 0) return;
-            ShowModal("희생\nCrystal +" + gain + "\n확인하면 그 아군을 희생한다.", ConfirmSacrifice, "확인");
-            _picking = true;
-        }
-
-        void ConfirmSacrifice()
-        {
-            if (Dropped(Submit(UiInputRequest.ConfirmSelection, () => _session.TrySacrifice(_selectedAlly)))) return;
-            CloseModal();
-            ClearSelection();
-            Refresh();
-        }
-
-        void OpenFusion()
-        {
-            if (_modal || !Can(UiInputRequest.Progress) || !_session.Capture().FusionEnabled) return;
-            _fuseA = -1;
-            _fuseB = -1;
-            ShowModal("", ConfirmFusion, "융합 확정");
-            _picking = true;
-            var text = _modalText.rectTransform;
-            text.anchorMin = new Vector2(0f, 0.5f);
-            text.anchorMax = Vector2.one;
-            text.offsetMin = new Vector2(24f, 30f);
-            text.offsetMax = new Vector2(-24f, -24f);
-            var monsters = _session.Capture().Hand.Where(c => c.Type == CardType.Monster).ToArray();
-            for (int i = 0; i < monsters.Length; i++)
-            {
-                var card = monsters[i];
-                var button = ActionButton(_modalRoot, "", new Vector2(-315f + (i % 4) * 210f, -22f - (i / 4) * 59f), () => PickFusion(card.InstanceId));
-                button.name = "Pick";
-                button.GetComponent<RectTransform>().sizeDelta = new Vector2(198f, 50f);
-            }
-            RefreshFusion();
-        }
-
-        void ClearPicks()
-        {
-            for (int i = _modalRoot.childCount - 1; i >= 0; i--)
-            {
-                var child = _modalRoot.GetChild(i);
-                if (child.name != "Pick") continue;
-                child.gameObject.SetActive(false);
-                Destroy(child.gameObject);
-            }
-        }
-
-        void RefreshFusion()
-        {
-            var snap = _session.Capture();
-            var preview = _session.PreviewFusion(_fuseA, _fuseB);
-            _modalConfirm.interactable = preview.CanConfirm;
-            string selection = _fuseA < 0 || _fuseB < 0
-                ? "같은 레벨의 몬스터 카드 2장을 선택하세요."
-                : preview.CanConfirm ? "융합할 수 있습니다." : "융합 불가 · " + FusionErrorText(preview.Error);
-            string result = preview.Random ? "무작위" : NameOf(preview.ResultCardId);
-            string availableCharge = snap.FreeFusion ? "무료 융합 가능" : "융합 충전 " + snap.FusionCharge + "/3";
-            _modalText.text = "카드 융합\n크리스탈 " + snap.Crystal + " · " + availableCharge + "\n" + selection;
-            if (preview.Cost > 0)
-                _modalText.text += "\n비용 " + preview.Cost + " 크리스탈 · " + (snap.FreeFusion ? "충전 소모 없음" : "충전 1 소모")
-                    + (string.IsNullOrEmpty(result) ? "" : "\n예상 결과 " + result);
-
-            var cards = snap.Hand.Where(c => c.Type == CardType.Monster).ToArray();
-            var buttons = _modalRoot.GetComponentsInChildren<Button>().Where(b => b.name == "Pick").ToArray();
-            for (int i = 0; i < buttons.Length; i++)
-            {
-                var card = cards[i];
-                bool selected = card.InstanceId == _fuseA || card.InstanceId == _fuseB;
-                int level = _session.Context.Cards.Get(card.CardId).Level;
-                buttons[i].GetComponentInChildren<TMP_Text>().text = (selected ? "[선택] " : "") + NameOf(card.CardId) + " · Lv" + level;
-                Tint(buttons[i], selected);
-            }
-        }
-
-        static string FusionErrorText(FusionError error)
-        {
-            switch (error)
-            {
-                case FusionError.LevelMismatch: return "재료의 레벨이 다릅니다.";
-                case FusionError.LevelCap: return "Lv3 카드는 융합할 수 없습니다.";
-                case FusionError.NotEnoughCrystal: return "크리스탈이 부족합니다.";
-                case FusionError.NoCharge: return "융합 충전이 부족합니다.";
-                case FusionError.Soulbound: return "영혼 귀속 카드는 재료로 쓸 수 없습니다.";
-                case FusionError.NoResult: return "융합 결과 카드가 없습니다.";
-                case FusionError.InvalidPhase: return "지금은 융합할 수 없습니다.";
-                case FusionError.SameCard: return "서로 다른 카드 개체를 고르세요.";
-                default: return "선택한 카드를 재료로 쓸 수 없습니다.";
-            }
-        }
-
-        void ConfirmFusion()
-        {
-            if (!_modal || !_modalConfirm.interactable) return;
-            var result = Submit(UiInputRequest.ConfirmSelection, () => _session.TryFuse(_fuseA, _fuseB));
-            if (Dropped(result)) return;
-            if (result == UiInputResult.Invalid)
-            {
-                if (_gate.Faulted) Refresh();
-                RefreshFusion();
-                return;
-            }
-            CloseModal();
-            ClearSelection();
-            Refresh();
-        }
-
-        void PickFusion(int instanceId)
-        {
-            // 재료 고르기는 새 선택이 아니라 이 창의 후보 선택이다 (RD-02 §5 사전 선택).
-            if (!Can(UiInputRequest.ConfirmSelection)) return;
-            if (_fuseA == instanceId)
-            {
-                _fuseA = _fuseB;
-                _fuseB = -1;
-            }
-            else if (_fuseB == instanceId) _fuseB = -1;
-            else if (_fuseA < 0) _fuseA = instanceId;
-            else _fuseB = instanceId;
-            RefreshFusion();
-        }
         void ShowPile(string title, string[] ids)
         {
             string body = ids.Length == 0 ? "(없음)" : string.Join("\n", ids.Select(NameOf).ToArray());
@@ -901,7 +757,6 @@ namespace DarkLegion.UI
         {
             _modal = true;
             _picking = false;
-            ClearPicks();
             _modalBackdrop.gameObject.SetActive(true);
             _modalText.rectTransform.anchorMin = Vector2.zero;
             _modalText.rectTransform.offsetMin = new Vector2(6f, 6f);

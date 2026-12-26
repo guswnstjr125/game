@@ -46,6 +46,7 @@ namespace DarkLegion.Tests.EditMode
 
             _ctx.StartPlayerTurn();
             front.Statuses.Apply(StatusType.Poison, 2, _ctx);
+            Assert.IsTrue(_ctx.TryAttack(front, w1).Accepted);
             var outcome = _ctx.EndPlayerTurn();
             // 뼈 병사 ATK 5 − DEF 0 = 5 → 적 HP 4 → 0. 토큰은 대상이 없어 공격하지 않는다 (T5-21)
             Assert.IsTrue(w1.IsDead);
@@ -73,15 +74,18 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void CORE_03_LastWaveCleared_IsVictory()
         {
-            Ally(SlotPosition.Front, hp: 10, atk: 5);
-            _ctx.Field.PlaceEnemy(Enemy(hp: 4), null, _ctx);
+            var ally = Ally(SlotPosition.Front, hp: 10, atk: 5);
+            var w1 = Enemy(hp: 4);
+            _ctx.Field.PlaceEnemy(w1, null, _ctx);
             var w2 = Enemy(hp: 4);
             _ctx.QueueWave(w2);
 
             _ctx.StartPlayerTurn();
+            Assert.IsTrue(_ctx.TryAttack(ally, w1).Accepted);
             Assert.AreEqual(BattleOutcome.None, _ctx.EndPlayerTurn());
             _ctx.StartPlayerTurn();
-            Assert.AreEqual(BattleOutcome.Victory, _ctx.EndPlayerTurn(), "마지막 Wave 전멸");
+            Assert.IsTrue(_ctx.TryAttack(ally, w2).Accepted);
+            Assert.AreEqual(BattleOutcome.Victory, _ctx.Outcome, "마지막 Wave 전멸");
             Assert.IsTrue(w2.IsDead);
         }
 
@@ -90,7 +94,7 @@ namespace DarkLegion.Tests.EditMode
         {
             // IMP-011: 30턴 강제 패배 제거. 중간 Wave 전멸 시 라운드 종료 후 다음 Wave (D-72).
             // 변경 전: 30턴 종료 Defeat·다음 Wave 없음. 변경 후: Defeat 없이 w2 등장.
-            Ally(SlotPosition.Front, hp: 50, atk: 1);
+            var ally = Ally(SlotPosition.Front, hp: 50, atk: 1);
             var w1 = Enemy(hp: 1000, atk: 0); // IMP-013: 30턴 생존·Wave 전환 격리 검증용 ATK 0 더미
             _ctx.Field.PlaceEnemy(w1, null, _ctx);
             var w2 = Enemy(hp: 10);
@@ -102,6 +106,7 @@ namespace DarkLegion.Tests.EditMode
             }
             _ctx.StartPlayerTurn();
             w1.CurrentHP = 1; // 30턴째에 중간 Wave를 끝낸다: ATK 1 − DEF 0 = 1
+            Assert.IsTrue(_ctx.TryAttack(ally, w1).Accepted);
             Assert.AreEqual(BattleOutcome.None, _ctx.EndPlayerTurn(), "30턴에서도 강제 패배 없음");
             Assert.IsTrue(w1.IsDead);
             Assert.IsTrue(_ctx.Enemies.Contains(w2), "다음 Wave가 나온다");

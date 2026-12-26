@@ -81,7 +81,7 @@ namespace DarkLegion.Tests.EditMode
             for (int i = 0; i < 4; i++) Summon(ctx, Mon("A" + i), null);
             var token = Mon("T1", token: true);
             Assert.AreEqual(SummonResult.RejectedFullField, ctx.Field.TrySummonAlly(token, null, ctx));
-            Assert.AreNotEqual(BattleState.WaitingReplace, ctx.State);
+            Assert.AreEqual(BattleState.PlayerPhase, ctx.State);
             Assert.AreEqual(4, ctx.Allies.Count);
             Assert.AreEqual(3, ctx.Player.CurrentCrystal, "실패 시 Crystal 미소비");
             Assert.IsFalse(token.EntityId.HasValue);
@@ -245,19 +245,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(0, ctx.MetaSacrifices);
             Assert.IsTrue(System.Linq.Enumerable.Any(batch.Events, e => e.Kind == BattleEventKind.SacrificeSkipped && e.DetailCode == "Dead"));
             Assert.IsFalse(System.Linq.Enumerable.Any(batch.Events, e => e.Kind == BattleEventKind.Sacrificed));
-        }
-
-        [Test]
-        public void SUM_FullField_ResolveReplaceDoesNothing()
-        {
-            // SAFE-010-08: 만석 교체 UI 경로 제거. ResolveReplace는 pending이 없어 항상 false.
-            var ctx = NewBattle();
-            for (int i = 0; i < 4; i++) ctx.Field.TrySummonAlly(Mon("A" + i), null, ctx);
-            ctx.Queue.Process();
-            var front = ctx.Field.At(TeamType.Player, SlotPosition.Front);
-            Assert.IsFalse(ctx.Field.ResolveReplace(front, ctx));
-            Assert.IsFalse(front.IsDead);
-            Assert.AreEqual(BattleState.PlayerPhase, ctx.State);
         }
 
         [Test]

@@ -30,11 +30,22 @@ namespace DarkLegion.Tests.EditMode
             if (_ctx.Turn == 0) _ctx.StartPlayerTurn();
         }
 
-        /// <summary>라운드 0 배치 뒤 첫 턴을 열고 턴을 종료한다 (RD05-R10).</summary>
+        /// <summary>라운드 0 배치 뒤 첫 턴을 열고 공식 개별 공격(TryAttack)으로 모든 공격 가능 아군이 공격한 뒤 턴을 종료한다 (LG-02).</summary>
         private BattleOutcome EndRoundNow()
         {
             BeginRound();
-            return _ctx.EndPlayerTurn();
+            var order = Enumerable.Range(0, BattleField.AllySlotCount)
+                .Select(i => _ctx.Field.At(TeamType.Player, (SlotPosition)i) as RuntimeMonster)
+                .Where(m => m != null && !m.IsDead).ToList();
+            foreach (var ally in order)
+            {
+                while (_ctx.Outcome == BattleOutcome.None && ally.CanBasicAttack(_ctx.Turn) && ally.RemainingAttacks > 0 && !ally.IsDead && ally.Statuses.CanDirectAttack)
+                {
+                    var target = TurnFlow.DefaultAllyTarget(_ctx);
+                    if (target == null || !_ctx.TryAttack(ally, target).Accepted) break;
+                }
+            }
+            return _ctx.Outcome != BattleOutcome.None ? _ctx.Outcome : _ctx.EndPlayerTurn();
         }
 
         /// <summary>그 카드의 살아 있는 부활 개체 (부활은 같은 카드의 새 개체, RD08-Z03).</summary>
@@ -465,7 +476,7 @@ namespace DarkLegion.Tests.EditMode
             g.CurrentHP = 10;
             BeginRound(); // X는 턴 시작 초기화 이후에 부여한다
             g.ExtraActionsThisTurn = 1;
-            _ctx.EndPlayerTurn();
+            EndRoundNow();
             // IMP-013 / RD05-C02: 공격 2회 × (반격 −4 + 회복 +2) → 10−4=6
             Assert.AreEqual(6, g.CurrentHP, "공격 2회 × (반격 −4 + 회복 2)");
             Assert.AreEqual(50 - 2 * 5, e.CurrentHP, "ATK 5 − DEF 0 = 5, 두 번 (T5-21)");

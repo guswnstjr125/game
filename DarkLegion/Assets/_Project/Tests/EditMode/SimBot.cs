@@ -28,13 +28,30 @@ namespace DarkLegion.Sim
         public void PlayMainPhase(BattleContext ctx, int maxActions = DefaultActionCap)
         {
             HitActionLimit = false;
-            for (int guard = 0; guard < maxActions && ctx.Outcome == BattleOutcome.None; guard++)
+            int actions = 0;
+            for (; actions < maxActions && ctx.Outcome == BattleOutcome.None; actions++)
             {
-                if (!TryAct(ctx)) return;
+                if (!TryAct(ctx)) break;
                 ctx.Queue.Process();
                 while (ctx.State == BattleState.WaitingDiscard) ctx.ResolveDiscard(DiscardChoice(ctx));
             }
-            HitActionLimit = ctx.Outcome == BattleOutcome.None;
+            if (actions >= maxActions && ctx.Outcome == BattleOutcome.None)
+            {
+                HitActionLimit = true;
+                return;
+            }
+            // LG-02: 카드 행동 종료 후 공식 개별 공격(TryAttack)으로 공격 가능 아군이 슬롯 순 공격
+            var order = Enumerable.Range(0, BattleField.AllySlotCount)
+                .Select(i => ctx.Field.At(TeamType.Player, (SlotPosition)i) as RuntimeMonster)
+                .Where(m => m != null && !m.IsDead).ToList();
+            foreach (var ally in order)
+            {
+                while (ctx.Outcome == BattleOutcome.None && ally.CanBasicAttack(ctx.Turn) && ally.RemainingAttacks > 0 && !ally.IsDead && ally.Statuses.CanDirectAttack)
+                {
+                    var target = TurnFlow.DefaultAllyTarget(ctx);
+                    if (target == null || !ctx.TryAttack(ally, target).Accepted) break;
+                }
+            }
         }
 
         private static CardDefinition Def(BattleContext c, RuntimeCard card) => c.Cards.Get(card.CardId);

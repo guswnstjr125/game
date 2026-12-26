@@ -154,7 +154,6 @@ namespace DarkLegion.Tests.PlayMode
                     if (round == 1 || round == 3) CheckTexts();
                 }
                 if (snap.Choice == BattleChoiceMode.Discard) { yield return Click("Card_" + (Array.FindIndex(snap.Hand, c => c.Selectable) + 1)); continue; }
-                if (snap.Choice == BattleChoiceMode.Replace) { yield return Click("Ally_" + (Array.IndexOf(snap.Allies, snap.Allies.Where(a => a.Selectable).OrderBy(a => a.Atk).First()) + 1)); continue; }
                 if (snap.Turn != checkedRound) { checkedRound = snap.Turn; CheckNoRetiredRules(); }
                 if (_idle) { yield return Click("EndTurn"); continue; }
                 var preferred = snap.Hand.Where(c => c.Playable && !refused.Contains(c.InstanceId.ToString())

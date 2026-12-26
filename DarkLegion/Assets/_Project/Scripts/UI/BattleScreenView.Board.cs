@@ -48,9 +48,6 @@ namespace DarkLegion.UI
             _tutorial.color = snap.Choice != BattleChoiceMode.None ? new Color(1f, 0.85f, 0.35f, 1f) : Color.white;
             ShowLockState();
             _endTurn.interactable = snap.EndTurnEnabled && open;
-            _sacrifice.interactable = snap.SacrificeEnabled && !string.IsNullOrEmpty(_selectedAlly);
-            _fusion.interactable = snap.FusionEnabled && open;
-            Tint(_sacrifice, snap.HighlightSacrifice);
             UiKit.Clear(_linkRow);
             DrawEffects(snap);
             DrawPlayer(snap);
@@ -124,29 +121,13 @@ namespace DarkLegion.UI
             for (int i = 0; i < snap.Allies.Length; i++)
             {
                 var slot = snap.Allies[i];
-                var color = snap.HighlightAllySlot == slot.Position ? new Color(0.55f, 0.42f, 0.12f, 1f)
-                    : slot.Selectable ? SelectableColor
-                    : slot.Occupied && slot.Command == UnitCommand.Defend ? new Color(0.15f, 0.25f, 0.35f, 1f) : AllyBack;
+                var color = snap.HighlightAllySlot == slot.Position ? new Color(0.55f, 0.42f, 0.12f, 1f) : AllyBack;
                 var box = SlotBox(_allyRow, "Ally_" + (i + 1), BattleLayout.Ally(i), slot, i, color);
-                if (slot.Selectable) Line(box, "Pick", "교체 대상", 22, -80f, 34f);
                 if (slot.Occupied && slot.UnitId == _selectedAlly) UiKit.Frame(box, 168f, 300f, 5f, UiKit.Focused);
                 Connect(box, slot, true, () => ClickAlly(slot, snap.ChoiceRequestId));
                 if (!slot.Occupied) continue;
                 Corner(box, ReadyText(slot), slot.Readiness == AttackReadiness.Ready ? Color.white : slot.Readiness == AttackReadiness.Blocked ? Warn : Quiet);
-                // 공식 전투의 아군은 공격·방어 명령을 미리 정하지 않는다. 고른 적을 바로 공격한다 (DC-BTL-01).
-                if (Official)
-                {
-                    DrawGrowth(box, slot);
-                    continue;
-                }
-                var command = UiKit.Box(box, "Command", UiKit.Control, 0f, -125f, 152f, 48f);
-                UiProductText.Label(command, slot.CommandLabel, 24, 4f, 2f);
-                string unitId = slot.UnitId;
-                command.gameObject.AddComponent<Clicker>().Left = Guarded(() =>
-                {
-                    if (_modal || Dropped(Submit(UiInputRequest.Progress, () => _session.ToggleCommand(unitId)))) return;
-                    Refresh();
-                });
+                if (Official) DrawGrowth(box, slot);
             }
         }
 
@@ -445,7 +426,7 @@ namespace DarkLegion.UI
         /// <summary>칸 하나. 비어 있으면 점선과 번호만 보인다.</summary>
         RectTransform SlotBox(RectTransform row, string name, UiArea area, SlotView slot, int index, Color color)
         {
-            var box = Spot(row, name, area, slot.Occupied || slot.Selectable || color != AllyBack && color != EnemyBack ? color : Color.clear);
+            var box = Spot(row, name, area, slot.Occupied || color != AllyBack && color != EnemyBack ? color : Color.clear);
             var number = UiKit.Text(box, "Number", (index + 1).ToString(), 21, -66f, 132f, 30f, 34f);
             number.color = Quiet;
             if (!slot.Occupied)
@@ -625,10 +606,6 @@ namespace DarkLegion.UI
 
             _tutorial = UiProductText.Label(Spot(_board, "GuideLine", BattleLayout.Guide, UiKit.Panel), "", 24, 12f, 4f);
             _resources = UiKit.Shrink(UiProductText.Label(Spot(_board, "Crystal", BattleLayout.Crystal, UiKit.Panel), "", 28, 8f, 4f));
-            var tools = Spot(_board, "Tools", BattleLayout.Presentation, Color.clear);
-            tools.GetComponent<Image>().raycastTarget = false;
-            _sacrifice = Control(tools, "Sacrifice", "희생", -110f, 200f, OpenSacrifice);
-            _fusion = Control(tools, "Fusion", "융합", 110f, 200f, OpenFusion);
             _stopAutoAttack = Control(Spot(_board, "AutoAttackArea", BattleLayout.AutoAttack, Color.clear), "StopAutoAttack", "자동 공격 중지", 0f, 216f, () => _gate.RequestAutoAttackStop(_owner));
             _stopAutoAttack.gameObject.SetActive(false);
             _endTurn = Control(Spot(_board, "EndTurnArea", BattleLayout.EndTurn, Color.clear), "EndTurn", "턴 종료", 0f, 216f, EndTurn);

@@ -12,31 +12,28 @@ namespace DarkLegion.Core
         Extra2 = 4
     }
 
-    /// <summary>아군 소환 요청의 결과 (`09` §3, `RD-04`). 만석 토큰 자동 교체는 하지 않는다 (IMP-010).</summary>
+    /// <summary>아군 소환 요청의 결과 (`09` §3, `RD-04`). 만석 토큰 자동 교체는 하지 않는다 (IMP-010, LG-02).</summary>
     public enum SummonResult
     {
         /// <summary>칸을 잡았고 SummonAction을 큐에 넣었다.</summary>
-        Placed,
+        Placed = 0,
         /// <summary>만석이거나 배치 불가. 비용·ID·사건을 소비하지 않는다.</summary>
-        RejectedFullField,
-        /// <summary>레거시 호환 값. IMP-010 신규 전장에서는 만석 소환이 이 값을 반환하지 않는다.</summary>
-        WaitingReplace,
+        RejectedFullField = 1,
         /// <summary>지정한 칸이 차 있다.</summary>
-        RejectedOccupied,
+        RejectedOccupied = 3,
         /// <summary>아군/적 용량(0~3) 밖 칸을 지정했다.</summary>
-        InvalidPosition
+        InvalidPosition = 4
     }
 
     /// <summary>아군 소환 칸 예약의 종류 (FIX-QA-06 `PM-A7-F03`, `RD08-S13`). 예약 토큰과 활성 예약 레코드가 같은 종류여야 소비·해제할 수 있다.</summary>
     internal enum AllyReservationKind
     {
         None = 0,
-        NormalSummon,
-        SacrificeMonster,
-        SacrificeSkillToken,
-        FieldFusion,
-        Revive,
-        LegacyReplace
+        NormalSummon = 1,
+        SacrificeMonster = 2,
+        SacrificeSkillToken = 3,
+        FieldFusion = 4,
+        Revive = 5
     }
 
     /// <summary>
@@ -128,7 +125,6 @@ namespace DarkLegion.Core
                 Owner = owner;
             }
         }
-        private RuntimeMonster _pendingToken;
 
         /// <summary>슬롯 밖 독립 보스 본체. 일반 적 슬롯을 점유하지 않는다.</summary>
         public RuntimeEnemy Boss { get; private set; }
@@ -556,44 +552,6 @@ namespace DarkLegion.Core
             return SummonResult.Placed;
         }
 
-        /// <summary>레거시 토큰 교체 API. IMP-010에서는 만석 소환이 WaitingReplace에 들어가지 않으므로 항상 false.</summary>
-        public bool ResolveReplace(RuntimeUnit victim, BattleContext context)
-        {
-            if (!context.CanResolveLegacyChoice || !IsReplaceCandidate(victim, context)) return false;
-            if (context.ActiveChoice is BattleChoiceRequest<RuntimeUnit> request && request.IsLegacy)
-                return context.SubmitChoice(request.Id, victim).Status == ChoiceSubmissionStatus.Accepted;
-            if (context.ActiveChoice != null) return false;
-            ApplyReplace(victim, context);
-            return true;
-        }
-
-        private bool IsReplaceCandidate(RuntimeUnit victim, BattleContext context)
-        {
-            return _pendingToken != null && context.State == BattleState.WaitingReplace
-                && victim != null && victim == _allies[(int)SlotPosition.Front]
-                && !victim.IsDead;
-        }
-
-        private void ApplyReplace(RuntimeUnit victim, BattleContext context)
-        {
-            var token = _pendingToken;
-            _pendingToken = null;
-            context.ConfirmDeath(
-                victim,
-                killer: null,
-                causeEventSequence: context.Events.CurrentCauseSequence,
-                kind: DeathKind.Damage);
-            // 레거시 교체도 예약 배열을 직접 조작하지 않고 소유 예약으로 Front를 확보한다 (FIX-QA-06 PATH-13).
-            var summon = new SummonAction { Unit = token, Position = SlotPosition.Front };
-            if (TryReserveReleasedAllySlot(context, SlotPosition.Front, AllyReservationKind.LegacyReplace, summon, out var reservation))
-            {
-                summon.Reservation = reservation;
-                if (!context.Queue.TryEnqueueMain(summon))
-                    TryReleaseAllyReservation(context, reservation, AllyReservationKind.LegacyReplace, summon);
-            }
-            context.State = BattleState.PlayerPhase;
-        }
-
         /// <summary>
         /// 일반 적·하수인 배치. 독립 보스(<see cref="RuntimeEnemy.IsBoss"/>)는 거부한다. 용량 밖(Extra2)·예약 칸·예산 초과 거부.
         /// 일반·정예 전투에서는 `A + Q ≤ 10` 예산(`RD04-Q10`·`Q12`)을 초과할 수 없다. 보스전 하수인은 예산에서 제외된다.
@@ -779,8 +737,6 @@ namespace DarkLegion.Core
         {
             for (int i = 0; i < EnemySlotCount; i++) _enemies[i] = null;
             ClearEnemySlotReservations();
-            _pendingToken = null;
-            if (context.State == BattleState.WaitingReplace) context.State = BattleState.PlayerPhase;
         }
 
         /// <summary>일반 적 슬롯에 점유된 살아 있는 유닛 수(독립 보스 제외).</summary>

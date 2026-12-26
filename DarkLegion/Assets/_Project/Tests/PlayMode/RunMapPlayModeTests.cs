@@ -272,7 +272,7 @@ namespace DarkLegion.Tests.PlayMode
             {
                 "HP " + c.Player.CurrentHP, "Crystal " + c.Player.CurrentCrystal, "Turn " + c.Turn, "State " + c.State,
                 "Hand " + string.Join(",", c.Player.Deck.Hand.Select(card => card.InstanceId.ToString()).ToArray()),
-                "Allies " + string.Join(",", c.Allies.Select(a => a.UnitId + "@" + c.Field.PositionOf(a) + ":" + a.Command + ":" + a.CurrentHP).ToArray()),
+                "Allies " + string.Join(",", c.Allies.Select(a => a.UnitId + "@" + c.Field.PositionOf(a) + ":" + a.RemainingAttacks + ":" + a.CurrentHP).ToArray()),
                 "Enemies " + string.Join(",", c.Enemies.Select(e => e.UnitId + ":" + e.CurrentHP).ToArray()),
                 "Tutorial " + session.TutorialStep, "Choice " + session.Capture().Choice,
                 "SelectedCard " + Field<int>(battle, "_selectedCard"), "SelectedAlly " + Field<string>(battle, "_selectedAlly"), "Modal " + Field<bool>(battle, "_modal"),

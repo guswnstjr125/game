@@ -218,6 +218,7 @@ namespace DarkLegion.Tests.EditMode
             var front = ctx.Enemies[0];
             front.Statuses.Apply(StatusType.Burn, 1, ctx);
             int hp = front.CurrentHP;
+            Assert.IsTrue(ctx.TryAttack(a, front).Accepted);
             ctx.EndPlayerTurn();
             // IMP-013 / RD05-C02: 아군 공격(ATK 3+1 − DEF 1 = 3) + 적 공격 시 아군 반격(3) + 턴 종료 Burn 1 틱 → 7
             Assert.AreEqual(hp - 3 - 3 - 1, front.CurrentHP);

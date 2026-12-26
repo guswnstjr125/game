@@ -208,7 +208,6 @@ namespace DarkLegion.Tests.EditMode
         public void EndTurn_MakesNoAttackAndNoDefence()
         {
             var s = Ready();
-            foreach (var ally in s.Context.Allies) ally.Command = ally == s.Context.Allies[0] ? UnitCommand.Defend : UnitCommand.Attack;
             Assert.Greater(s.Capture().AttacksLeft, 0);
             var sink = new RecordingBattleEventSink();
             s.Context.EventSink = sink;

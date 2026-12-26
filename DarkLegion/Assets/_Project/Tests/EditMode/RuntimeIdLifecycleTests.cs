@@ -303,7 +303,7 @@ namespace DarkLegion.Tests.EditMode
 
             // 타 세션 적을 현재 전투 공격 대상으로 지정 시 거부 (`RD-02` §8, `RD04-S06`)
             var foreignEnemy = battle2.Enemies[0];
-            Assert.IsFalse(battle1.SetAttackTarget(ally, foreignEnemy));
+            Assert.IsFalse(battle1.TryAttack(ally, foreignEnemy).Accepted);
             Assert.AreEqual(IdValidationError.BattleSessionMismatch, battle1.Ids.ValidateUnitReference(foreignEnemy).Error);
             // 타 세션 유닛을 현재 전장에 강제 배치 시도 시 거부
             Assert.Throws<InvalidOperationException>(() => battle1.Field.PlaceEnemy(battle2.Enemies[0], SlotPosition.Extra1, battle1));
@@ -313,7 +313,7 @@ namespace DarkLegion.Tests.EditMode
             battle1.Queue.Process();
             Assert.IsTrue(ally.IsDead);
             Assert.AreEqual(IdValidationError.RetiredOrRemoved, battle1.Ids.ValidateEntityReference(summonedEntityId).Error);
-            Assert.IsFalse(battle1.SetCommand(ally, UnitCommand.Defend));
+            Assert.IsFalse(battle1.TryAttack(ally, battle1.Enemies[0]).Accepted);
 
             // 실제 부활 경로(불사의 촛불 `REL_RARE_001`): 사망 시 이전 EntityId 폐기 + 부활 개체는 신규 EntityId 발급 (`RD-18` §10·§12)
             var reviveRun = RunFlow.NewRun("RUN-REVIVE", 77L, "NEC", 80, StageOneBattleSim.NecStartDeck,
@@ -402,14 +402,11 @@ namespace DarkLegion.Tests.EditMode
 
             int crystalBefore = ctx.Player.CurrentCrystal;
 
-            Assert.IsFalse(ctx.SetCommand(unregAlly, UnitCommand.Defend));
-            Assert.AreEqual(UnitCommand.Attack, unregAlly.Command, "거부 시 Command 상태 변경 0");
+            Assert.IsFalse(ctx.TryAttack(unregAlly, registeredEnemy).Accepted);
+            Assert.AreEqual(0, unregAlly.AttacksConsumedThisTurn, "미등록 아군 공격 거부 시 상태 변경 0");
 
-            Assert.IsFalse(ctx.SetAttackTarget(unregAlly, registeredEnemy));
-            Assert.IsNull(unregAlly.AttackTarget, "거부 시 AttackTarget 상태 변경 0");
-
-            Assert.IsFalse(ctx.SetAttackTarget(registeredAlly, unregEnemy));
-            Assert.IsNull(registeredAlly.AttackTarget, "미등록 적 대상 지정 거부 시 상태 변경 0");
+            Assert.IsFalse(ctx.TryAttack(registeredAlly, unregEnemy).Accepted);
+            Assert.AreEqual(0, registeredAlly.AttacksConsumedThisTurn, "미등록 적 공격 거부 시 상태 변경 0");
 
             // IMP-024A: 직접 희생 API 제거 (RD08-S01). 미등록 아군을 고른 희생 카드는 ① 거부, 변화 0.
             Assert.AreNotEqual(PlayResult.Ok, SacrificeTestSupport.SacrificeByBloodRite(ctx, unregAlly, topUpCrystal: false));
@@ -419,12 +416,10 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsFalse(ctx.TryMoveAlly(unregAlly, SlotPosition.Middle));
             Assert.IsNull(ctx.Field.PositionOf(unregAlly));
 
-            // 세션 종료 후에는 정상 등록됐던 아군·적에 대해서도 4개 입력 경로가 모두 거부되고 상태 변화가 없다 (`RD-02` §8)
+            // 세션 종료 후에는 정상 등록됐던 아군·적에 대해서도 입력 경로가 모두 거부되고 상태 변화가 없다 (`RD-02` §8)
             ctx.Ids.EndSession();
-            Assert.IsFalse(ctx.SetCommand(registeredAlly, UnitCommand.Defend));
-            Assert.AreEqual(UnitCommand.Attack, registeredAlly.Command);
-            Assert.IsFalse(ctx.SetAttackTarget(registeredAlly, registeredEnemy));
-            Assert.IsNull(registeredAlly.AttackTarget);
+            Assert.IsFalse(ctx.TryAttack(registeredAlly, registeredEnemy).Accepted);
+            Assert.AreEqual(0, registeredAlly.AttacksConsumedThisTurn);
             Assert.AreNotEqual(PlayResult.Ok, SacrificeTestSupport.SacrificeByBloodRite(ctx, registeredAlly, topUpCrystal: false));
             Assert.IsFalse(registeredAlly.IsDead);
             Assert.IsFalse(ctx.TryMoveAlly(registeredAlly, SlotPosition.Middle));

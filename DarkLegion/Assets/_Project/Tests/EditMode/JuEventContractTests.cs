@@ -410,8 +410,7 @@ namespace DarkLegion.Tests.EditMode
             bool reentrantExecuteBlocked = false;
             bool reentrantBeginBlocked = false;
             bool queueMutateBlocked = false;
-            bool setCommandResult = true;
-            bool setTargetResult = true;
+            bool attackResult = true;
             bool moveResult = true;
             PlayResult sacrificeResult = PlayResult.Ok;
             PlayResult playResult = PlayResult.Ok;
@@ -428,8 +427,7 @@ namespace DarkLegion.Tests.EditMode
                 try { ctx.Queue.EnqueueMain(new DamageAction { Target = enemy, BaseDamage = 1 }); }
                 catch (InvalidOperationException) { queueMutateBlocked = true; }
 
-                setCommandResult = ctx.SetCommand(ally, UnitCommand.Defend);
-                setTargetResult = ctx.SetAttackTarget(ally, enemy);
+                attackResult = ctx.TryAttack(ally, enemy).Accepted;
                 // IMP-024A: 직접 희생 API 제거 (RD08-S01). 희생 선택을 가진 카드 사용도 전달 중 차단된다.
                 sacrificeResult = ctx.PlayCard(new CardPlay { Card = handCard, Target = ally, Sacrifices = new[] { ally } });
                 moveResult = ctx.TryMoveAlly(ally, SlotPosition.Middle);
@@ -444,15 +442,13 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(reentrantExecuteBlocked, "전달 중 ExecuteJudgment 재진입은 차단되어야 한다");
             Assert.IsTrue(reentrantBeginBlocked, "전달 중 BeginJudgment 재진입은 차단되어야 한다");
             Assert.IsTrue(queueMutateBlocked, "전달 중 액션 큐 변조는 차단되어야 한다");
-            Assert.IsFalse(setCommandResult);
-            Assert.IsFalse(setTargetResult);
+            Assert.IsFalse(attackResult);
             Assert.AreEqual(PlayResult.InvalidPhase, sacrificeResult);
             Assert.IsFalse(moveResult);
             Assert.AreEqual(PlayResult.InvalidPhase, playResult);
 
             // Core 상태·JU 번호·사건 순번·RNG 오염 0
-            Assert.AreEqual(UnitCommand.Attack, ally.Command);
-            Assert.IsNull(ally.AttackTarget);
+            Assert.AreEqual(0, ally.AttacksConsumedThisTurn);
             Assert.IsFalse(ally.IsDead);
             Assert.AreEqual(SlotPosition.Front, ctx.Field.PositionOf(ally));
             Assert.AreEqual(2, ctx.Events.NextJuSequence);

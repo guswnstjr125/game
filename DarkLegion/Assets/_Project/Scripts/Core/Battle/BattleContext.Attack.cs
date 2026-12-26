@@ -58,7 +58,7 @@ namespace DarkLegion.Core
             return rejection != AttackRejection.None ? rejection : CheckAttackTarget(target);
         }
 
-        /// <summary>대상 쪽 검사 (`RD05-K01` 6·7). 개별 공격과 임시 일괄 공격이 함께 쓴다.</summary>
+        /// <summary>대상 쪽 검사 (`RD05-K01` 6·7).</summary>
         private AttackRejection CheckAttackTarget(RuntimeEnemy target)
         {
             if (!IsAttackableEnemy(target)) return AttackRejection.InvalidTarget;
@@ -86,18 +86,6 @@ namespace DarkLegion.Core
             return AttackRejection.None;
         }
 
-        /// <summary>
-        /// 임시 호환 일괄 공격의 대상. 지정 대상이 개별 공격과 같은 검사를 통과하면 그대로 쓴다.
-        /// 아니면 도발 적 중 등장 순서(개체 ID 발급 순, `RD06-A04`·`P07`)가 가장 이른 개체,
-        /// 도발이 없으면 기존 기본 대상. 공격할 대상이 없으면 null.
-        /// </summary>
-        internal RuntimeEnemy BatchAttackTarget(RuntimeMonster attacker)
-        {
-            if (CheckAttackTarget(attacker.AttackTarget) == AttackRejection.None) return attacker.AttackTarget;
-            return Enemies.Where(IsValidTaunt).OrderBy(e => e.EntityId.Value.Sequence).FirstOrDefault()
-                ?? TurnFlow.DefaultAllyTarget(this);
-        }
-
         private bool IsAttackableEnemy(RuntimeEnemy enemy) =>
             IsValidLiveUnit(enemy, requireTargetable: true) && Enemies.Contains(enemy);
 
@@ -105,7 +93,7 @@ namespace DarkLegion.Core
             enemy.Statuses.Has(StatusType.Taunt) && IsAttackableEnemy(enemy);
 
         /// <summary>
-        /// 공격 1회의 공통 처리. 개별 공격과 임시 호환 일괄 공격(<see cref="TurnFlow.EndPlayerTurn"/>)이 함께 쓴다.
+        /// 개별 공격 1회의 공통 처리 (`RD-05` §4).
         /// 횟수 소비 → 공격 사건 A → 피해·후속 큐 처리. 대상 선택과 승패 판정은 호출측 책임이다.
         /// </summary>
         internal bool ResolveAttack(RuntimeMonster attacker, RuntimeEnemy target, AttackSequence attackSequence)

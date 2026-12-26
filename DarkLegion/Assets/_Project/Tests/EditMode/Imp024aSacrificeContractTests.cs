@@ -480,11 +480,10 @@ namespace DarkLegion.Tests.EditMode
             long rng = session.Context.Random.ConsumedCount;
             int nextEvent = session.Context.Events.NextEventSequence;
 
-            Assert.IsFalse(BattleScreenRules.PhaseAllows(BattleScreenInput.Sacrifice, BattleState.PlayerPhase));
-            Assert.IsFalse(session.Allows(BattleScreenInput.Sacrifice));
-            Assert.IsFalse(session.Capture().SacrificeEnabled);
-            Assert.IsFalse(session.TrySacrifice(shard.UnitId));
-            Assert.AreEqual(0, session.SacrificeGain(shard.UnitId));
+            // LG-02: 전장 직접 희생 입력 API·열거값이 제거되어 호출 경로가 없다 (RD08-S01·T8-20).
+            Assert.IsNull(typeof(BattleScreenSession).GetMethod("TrySacrifice"));
+            Assert.IsNull(typeof(BattleScreenSession).GetMethod("SacrificeGain"));
+            Assert.IsFalse(System.Enum.IsDefined(typeof(BattleScreenInput), "Sacrifice"));
 
             Assert.IsFalse(shard.IsDead);
             Assert.AreEqual(crystal, session.Context.Player.CurrentCrystal);

@@ -54,44 +54,37 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void ReproB_Paused_ToggleAttackToDefend_ChangesNothing()
+        public void ReproB_Paused_AttackMoveAndEndTurn_ChangesNothing()
         {
             var session = BattleScreenSession.Start(NewRun(false), Data);
             var monster = Give(session, "NEC_MON_001", 901);
             Assert.IsTrue(session.TrySummon(monster.InstanceId, SlotPosition.Front));
             var ally = session.Context.Allies.Single(a => !a.IsDead && a.SourceCard?.InstanceId == 901);
-            Assert.AreEqual(UnitCommand.Attack, ally.Command, "기준: 소환 직후 공격 명령");
+            // 다음 턴에서 공격 가능 상태로 만든 뒤 일시정지 차단 검증 (LG-02)
+            Assert.IsTrue(session.TryEndTurn());
+            var enemy = session.Context.Enemies.First(e => !e.IsDead);
             session.Pause();
             var before = State.Of(session);
 
-            Assert.IsFalse(session.ToggleCommand(ally.UnitId), "재현 B: 공격→방어 전환 거부");
-            Assert.AreEqual(UnitCommand.Attack, ally.Command);
-            var enemy = session.Context.Enemies.First(e => !e.IsDead);
-            Assert.IsFalse(session.TrySetAttackTarget(ally.UnitId, enemy.UnitId), "대상 선택 거부");
+            Assert.IsFalse(session.TryAttack(ally.UnitId, enemy.UnitId), "개별 공격 거부");
+            Assert.AreEqual(AutoAttackStop.Busy, session.StepAutoAttack(null).Stop, "자동 공격 거부");
             Assert.IsFalse(session.TryMove(ally.UnitId, SlotPosition.Middle), "위치 이동 거부");
             Assert.IsFalse(session.TryEndTurn(), "턴 종료 거부");
 
             State.Of(session).AssertSame(before);
             session.Resume();
-            Assert.IsTrue(session.ToggleCommand(ally.UnitId), "재개 후 명령 변경 정상");
-            Assert.AreEqual(UnitCommand.Defend, ally.Command);
+            Assert.IsTrue(session.TryAttack(ally.UnitId, enemy.UnitId), "재개 후 개별 공격 정상");
         }
 
         [Test]
-        public void Paused_SkillFusionAndEndTurn_ChangeNothing_ResumeRestoresEndTurn()
+        public void Paused_SkillAndEndTurn_ChangeNothing_ResumeRestoresEndTurn()
         {
             var session = BattleScreenSession.Start(NewRun(false), Data);
             var action = Give(session, "NEU_ACT_001", 900);
-            var a = Give(session, "NEC_MON_001", 901);
-            var b = Give(session, "NEC_MON_001", 902);
-            session.Context.Player.FusionCharge = 1;
-            Assert.IsTrue(session.PreviewFusion(a.InstanceId, b.InstanceId).CanConfirm, "기준: 정상 상태에서는 융합 확정 가능");
             session.Pause();
             var before = State.Of(session);
 
             Assert.IsFalse(session.TryPlay(action.InstanceId, null), "스킬·행동 카드 거부");
-            Assert.IsFalse(session.PreviewFusion(a.InstanceId, b.InstanceId).CanConfirm, "융합 확정 불가");
-            Assert.IsFalse(session.TryFuse(a.InstanceId, b.InstanceId));
             Assert.IsFalse(session.TryEndTurn(), "턴 종료 거부");
 
             State.Of(session).AssertSame(before);
@@ -198,7 +191,7 @@ namespace DarkLegion.Tests.EditMode
                     Turn = c.Turn,
                     Phase = c.State,
                     Hand = string.Join(",", c.Player.Deck.Hand.Select(card => card.InstanceId + ":" + card.CardId)),
-                    Allies = string.Join(",", c.Allies.Select(a => a.UnitId + "@" + c.Field.PositionOf(a) + ":" + a.CurrentHP + ":" + a.Command + ":" + a.IsDead)),
+                    Allies = string.Join(",", c.Allies.Select(a => a.UnitId + "@" + c.Field.PositionOf(a) + ":" + a.CurrentHP + ":" + a.RemainingAttacks + ":" + a.IsDead)),
                     Enemies = string.Join(",", c.Enemies.Select(e => e.UnitId + ":" + e.CurrentHP + ":" + e.IsDead)),
                     Choice = snap.Choice,
                 };

@@ -184,12 +184,10 @@ namespace DarkLegion.Tests.EditMode
             battle.StartPlayerTurn();
             Assert.That(battle.Field.TrySummonAlly(defender, SlotPosition.Front, battle), Is.EqualTo(SummonResult.Placed));
             battle.Queue.Process();
-            defender.Command = UnitCommand.Defend;
             battle.EndPlayerTurn();
 
             battle.StartPlayerTurn();
             ((RuntimeUnit)elite).CurrentHP = 1;
-            defender.Command = UnitCommand.Defend;
             var intents = battle.IntentList.Where(x => x.ActorId.Equals(elite.EntityId.Value)).ToArray();
             Assert.That(intents.Select(x => x.StatusKind), Is.EqualTo(new StatusType?[] { StatusType.Poison, null }));
             battle.EndPlayerTurn();

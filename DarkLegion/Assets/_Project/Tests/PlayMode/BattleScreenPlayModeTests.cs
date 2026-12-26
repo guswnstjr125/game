@@ -127,7 +127,6 @@ namespace DarkLegion.Tests.PlayMode
             yield return ClickButton("턴 종료");
             Assert.AreEqual(1, Snap.Turn, "안내 중에는 턴 종료가 잠깁니다");
             Assert.IsFalse(Snap.EndTurnEnabled);
-            Assert.IsFalse(Snap.FusionEnabled);
             string other = Snap.Hand.First(c => c.CardId != Snap.HighlightCardId).CardId;
             int before = Snap.Hand.Length;
             yield return ClickHand(other);
@@ -150,8 +149,7 @@ namespace DarkLegion.Tests.PlayMode
             var shardUnit = Snap.Allies.Single(a => a.Position == slot);
 
             yield return ClickAlly(slot);
-            Assert.IsFalse(Session.Allows(BattleScreenInput.Sacrifice));
-            Assert.IsFalse(Session.TrySacrifice(shardUnit.UnitId));
+            Assert.IsNull(typeof(BattleScreenSession).GetMethod("TrySacrifice"));
             Assert.AreEqual(shardUnit.UnitId, Snap.Allies.Single(a => a.Position == slot).UnitId);
             Assert.AreEqual(3, Snap.Crystal);
 
@@ -170,22 +168,16 @@ namespace DarkLegion.Tests.PlayMode
             Assert.AreEqual(0, Snap.TutorialStep, "1턴의 안내 3단계가 끝나면 입력 잠금이 풀립니다");
             Assert.IsTrue(Snap.EndTurnEnabled);
 
-            // 공격/방어 전환
+            // LG-02: 레거시 공격/방어 토글 버튼 없음
             var ally = Snap.Allies.First(a => a.Occupied);
-            var before = ally.Command;
             int allyIndex = Array.FindIndex(Snap.Allies, a => a.UnitId == ally.UnitId);
-            var cmd = Field<RectTransform>("_allyRow").GetChild(allyIndex).GetComponentsInChildren(_clicker, true).Skip(1).First();
-            Click(cmd);
-            yield return null;
-            Assert.AreNotEqual(before, Snap.Allies.First(a => a.UnitId == ally.UnitId).Command, "공격/방어가 바뀌어야 합니다");
+            Assert.IsNull(Field<RectTransform>("_allyRow").GetChild(allyIndex).Find("Command"), "LG-02: 레거시 Command 버튼 제거");
 
-            // 턴 종료: 적 턴을 지나 턴 2, 안내 4(의도)·5(공격/방어)는 팁이라 3초 뒤 닫힌다
+            // 턴 종료: 적 턴을 지나 턴 2, 안내 4(의도)는 팁이라 3초 뒤 닫힌다
             yield return ClickButton("턴 종료");
             Assert.AreEqual(2, Snap.Turn);
             Assert.AreEqual(BattleOutcome.None, Snap.Outcome);
             Assert.AreEqual(4, Snap.TutorialStep);
-            yield return new WaitForSecondsRealtime(3.3f);
-            Assert.AreEqual(5, Snap.TutorialStep);
             yield return new WaitForSecondsRealtime(3.3f);
             Assert.AreEqual(0, Snap.TutorialStep);
         }

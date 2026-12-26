@@ -311,7 +311,7 @@ namespace DarkLegion.Tests.EditMode
                 Assert.AreEqual(SummonResult.RejectedFullField, context.Field.TrySummonAlly(token, null, context)),
                 JudgmentInputKind.Player);
             Assert.AreNotEqual(JudgmentResultCode.AwaitChoice, batch.ResultCode);
-            Assert.AreNotEqual(BattleState.WaitingReplace, battle.State);
+            Assert.AreEqual(BattleState.PlayerPhase, battle.State);
             Assert.IsFalse(token.EntityId.HasValue);
             Assert.AreEqual(4, battle.Allies.Count);
         }
@@ -340,8 +340,7 @@ namespace DarkLegion.Tests.EditMode
                 Assert.AreEqual(PlayResult.InvalidPhase, battle.PlayCard(handCard, enemy));
                 // IMP-024A: 직접 희생 API는 RD08-S01로 제거. 희생 선택을 가진 카드 사용도 같은 차단을 받는다.
                 Assert.AreEqual(PlayResult.InvalidPhase, battle.PlayCard(new CardPlay { Card = handCard, Target = ally, Sacrifices = new[] { ally } }));
-                Assert.IsFalse(battle.SetCommand(ally, UnitCommand.Defend));
-                Assert.IsFalse(battle.SetAttackTarget(ally, enemy));
+                Assert.IsFalse(battle.TryAttack(ally, enemy).Accepted);
                 Assert.IsFalse(battle.TryMoveAlly(ally, SlotPosition.Middle));
             }
 

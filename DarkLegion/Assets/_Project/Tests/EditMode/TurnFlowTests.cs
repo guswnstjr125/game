@@ -110,55 +110,27 @@ namespace DarkLegion.Tests.EditMode
             var a = Ally(SlotPosition.Front, atk: 3);
             var e = Enemy("ENE_TEST_IDLE", SlotPosition.Front, hp: 20, def: 0);
             _ctx.StartPlayerTurn();
-            Assert.AreEqual(UnitCommand.Attack, a.Command, "기본값 공격");
-            _ctx.EndPlayerTurn();
+            Assert.AreSame(e, TurnFlow.DefaultAllyTarget(_ctx));
+            Assert.IsTrue(_ctx.TryAttack(a, e).Accepted);
             // ATK 3 − DEF 0 = 3 (위치 DEF 0, T5-21)
             Assert.AreEqual(17, e.CurrentHP);
-        }
-
-        [Test]
-        public void CMD_01_DefendShieldIs3PlusCurrentDef_BossHitExample()
-        {
-            // D-27 + T5-21: 뼈 병사(DEF 1) Front 방어 → Shield 3 + 1 = 4. ATK 8 → 8 − 1 = 7, Shield 4 → HP 피해 3
-            var a = Ally(SlotPosition.Front, hp: 10, atk: 3, def: 1);
-            Enemy("ENE_TEST_HIT8", SlotPosition.Front, atk: 8);
-            _ctx.StartPlayerTurn();
-            Assert.IsTrue(_ctx.SetCommand(a, UnitCommand.Defend));
             _ctx.EndPlayerTurn();
-            Assert.AreEqual(7, a.CurrentHP);
-            Assert.AreEqual(0, a.Shield, "턴 종료에 소멸");
+            Assert.AreEqual(17, e.CurrentHP, "턴 종료는 추가 공격을 생성하지 않는다 (LG-02)");
         }
 
         [Test]
-        public void CMD_01_ChangeAttackTarget_AndBindCannotChoose()
+        public void CMD_DefaultAllyTargetOrder_FrontMiddleBack()
         {
-            var a = Ally(SlotPosition.Front, atk: 5);
-            var front = Enemy("ENE_TEST_IDLE", SlotPosition.Front, hp: 20);
-            var back = Enemy("ENE_TEST_IDLE", SlotPosition.Back, hp: 20);
-            _ctx.StartPlayerTurn();
-            Assert.IsTrue(_ctx.SetAttackTarget(a, back));
-            _ctx.EndPlayerTurn();
-            Assert.AreEqual(20, front.CurrentHP);
-            Assert.AreEqual(15, back.CurrentHP, "Back 적: DEF 0, 보너스 없음 → 5");
-
-            _ctx.StartPlayerTurn();
-            a.Statuses.Apply(StatusType.Bind, 1, _ctx);
-            // RD-10 A01(승인): Bind는 직접 공격만 막는다. 방어 명령은 허용, 공격 대상 선택은 불가.
-            Assert.IsTrue(_ctx.SetCommand(a, UnitCommand.Defend), "Bind여도 방어 명령은 가능");
-            Assert.IsFalse(_ctx.SetAttackTarget(a, back), "Bind면 공격 대상 선택 불가");
-        }
-
-        [Test]
-        public void CMD_ResolveOrder_FrontMiddleBack()
-        {
-            var back = Ally(SlotPosition.Back, atk: 4);
             var front = Ally(SlotPosition.Front, atk: 4);
+            var back = Ally(SlotPosition.Back, atk: 4);
             var e = Enemy("ENE_TEST_IDLE", SlotPosition.Front, hp: 3, def: 0);
             var e2 = Enemy("ENE_TEST_IDLE", SlotPosition.Middle, hp: 20, def: 0);
             _ctx.StartPlayerTurn();
-            _ctx.EndPlayerTurn();
-            // Front가 먼저 3 처치 → Back은 앞줄(Middle)로: 4
+            Assert.AreSame(e, TurnFlow.DefaultAllyTarget(_ctx));
+            Assert.IsTrue(_ctx.TryAttack(front, e).Accepted);
             Assert.IsTrue(e.IsDead);
+            Assert.AreSame(e2, TurnFlow.DefaultAllyTarget(_ctx));
+            Assert.IsTrue(_ctx.TryAttack(back, e2).Accepted);
             Assert.AreEqual(16, e2.CurrentHP);
         }
 
@@ -170,7 +142,9 @@ namespace DarkLegion.Tests.EditMode
             var taunt = Enemy("ENE_TEST_IDLE", SlotPosition.Back, hp: 20);
             taunt.Statuses.Apply(StatusType.Taunt, 1, _ctx);
             _ctx.StartPlayerTurn();
-            _ctx.EndPlayerTurn();
+            Assert.AreSame(taunt, TurnFlow.DefaultAllyTarget(_ctx));
+            Assert.AreEqual(AttackRejection.TauntRestricted, _ctx.TryAttack(a, front).Rejection);
+            Assert.IsTrue(_ctx.TryAttack(a, taunt).Accepted);
             Assert.AreEqual(15, taunt.CurrentHP);
             Assert.AreEqual(20, front.CurrentHP);
         }
@@ -179,10 +153,10 @@ namespace DarkLegion.Tests.EditMode
         public void SUM_01_SummonedThisTurn_CannotBasicAttack()
         {
             // IMP-011 / RD05-R10·F21: 소환 턴 기본 공격 불가 (구 D-02 폐기).
-            // 변경 전: 소환 턴 ATK 적용. 변경 후: 피해 0.
             var e = Enemy("ENE_TEST_IDLE", SlotPosition.Front, hp: 20);
             _ctx.StartPlayerTurn();
             var a = Ally(SlotPosition.Front, atk: 3);
+            Assert.AreEqual(AttackRejection.NotEligibleThisRound, _ctx.TryAttack(a, e).Rejection);
             _ctx.EndPlayerTurn();
             Assert.AreEqual(20, e.CurrentHP, "소환 턴 기본 공격 불가");
             Assert.IsFalse(a.CanBasicAttack(_ctx.Turn));
@@ -195,6 +169,9 @@ namespace DarkLegion.Tests.EditMode
             var e = Enemy("ENE_TEST_IDLE", SlotPosition.Front, hp: 20);
             _ctx.StartPlayerTurn();
             a.ExtraActionsThisTurn = 1; // 신속한 지휘 (D-63)
+            Assert.IsTrue(_ctx.TryAttack(a, e).Accepted);
+            Assert.IsTrue(_ctx.TryAttack(a, e).Accepted);
+            Assert.AreEqual(AttackRejection.NoAttacksRemaining, _ctx.TryAttack(a, e).Rejection);
             _ctx.EndPlayerTurn();
             Assert.AreEqual(14, e.CurrentHP, "3×2 − DEF 0 (T5-21)");
         }
@@ -213,8 +190,8 @@ namespace DarkLegion.Tests.EditMode
             _ctx.Queue.EnqueueMain(new DamageAction { Target = front, BaseDamage = 99 });
             _ctx.Queue.Process();
             _ctx.EndPlayerTurn();
-            // IMP-013 / RD05-C02: back 공격 시 반격 8(10−8=2) + 적 단일 공격 8(2−8=-6)
-            Assert.AreEqual(10 - 8 - 8, back.CurrentHP);
+            // LG-02: 턴 종료 일괄 공격 없음 → 적 단일 공격 8만 적용 (10−8=2)
+            Assert.AreEqual(10 - 8, back.CurrentHP);
         }
 
         [Test]
@@ -224,7 +201,6 @@ namespace DarkLegion.Tests.EditMode
             var elite = Enemy("ENE_1F_ELT_001", SlotPosition.Front, hp: 30, atk: 7);
             _ctx.StartPlayerTurn();
             Assert.AreEqual(IntentKind.Summon, _ctx.IntentOf(elite));
-            _ctx.SetCommand(a, UnitCommand.Defend);
             _ctx.EndPlayerTurn();
             var summoned = _ctx.Enemies.Single(x => x != elite);
             Assert.AreEqual("ENE_1F_GHO_001", summoned.DataId);
@@ -243,8 +219,8 @@ namespace DarkLegion.Tests.EditMode
             _ctx.StartPlayerTurn();
             _ctx.EndPlayerTurn();
             Assert.AreEqual(80, _ctx.Player.CurrentHP);
-            // IMP-013 / RD05-C02: 아군 공격 시 반격 8 + 적 단일 공격 8 → 20−16=4
-            Assert.AreEqual(20 - 8 - 8, a.CurrentHP, "반격 8 + 적 공격 8 − DEF 0");
+            // LG-02: 턴 종료 일괄 공격 없음 → 적 단일 공격 8만 적용 (20−8=12)
+            Assert.AreEqual(20 - 8, a.CurrentHP, "적 공격 8 − DEF 0");
         }
 
         [Test]
@@ -264,9 +240,9 @@ namespace DarkLegion.Tests.EditMode
             Enemy("ENE_TEST_AOE4", SlotPosition.Front);
             _ctx.StartPlayerTurn();
             _ctx.EndPlayerTurn();
-            // IMP-013 / RD05-C02: 아군 공격 시 적(ATK 5) 반격 5 + 광역 4(반격 없음) → 20−9=11
-            Assert.AreEqual(20 - 5 - 4, a.CurrentHP, "반격 5 + 광역 4 − DEF 0");
-            Assert.AreEqual(11, b.CurrentHP);
+            // LG-02: 턴 종료 일괄 공격 없음 → 광역 4만 적용 (20−4=16)
+            Assert.AreEqual(20 - 4, a.CurrentHP, "광역 4 − DEF 0");
+            Assert.AreEqual(16, b.CurrentHP);
             Assert.AreEqual(76, _ctx.Player.CurrentHP);
         }
 
@@ -279,8 +255,8 @@ namespace DarkLegion.Tests.EditMode
             Enemy("ENE_1F_GHO_002", SlotPosition.Front, atk: 6);
             _ctx.StartPlayerTurn();
             _ctx.EndPlayerTurn();
-            // IMP-013 / RD05-C02: 아군 공격 반격 6 + 독물기(ATK×0.5=3, 특수라 반격 없음) + Poison 2 틱 → 20−6−3−2=9
-            Assert.AreEqual(20 - 6 - 3 - 2, a.CurrentHP);
+            // LG-02: 턴 종료 일괄 공격 없음 → 독물기(ATK×0.5=3) + Poison 2 틱 → 20−3−2=15
+            Assert.AreEqual(20 - 3 - 2, a.CurrentHP);
             Assert.AreEqual(2, a.Statuses.Stacks(StatusType.Poison));
         }
 
@@ -342,14 +318,15 @@ namespace DarkLegion.Tests.EditMode
         public void ST_03_EnemyShieldFromEnemyPhase_LastsThroughNextPlayerTurn()
         {
             // D-64: Enemy Phase에 얻은 Shield는 그 턴 종료에 사라지지 않고 다음 턴 종료까지 남는다
-            var a = Ally(SlotPosition.Front, hp: 50, atk: 3);
+            var a = Ally(SlotPosition.Front, atk: 3);
             var e = Enemy("ENE_2F_FIR_003", SlotPosition.Front, hp: 30, def: 0);
             _ctx.StartPlayerTurn();
-            _ctx.SetCommand(a, UnitCommand.Defend);
             _ctx.EndPlayerTurn();          // 적: Shield +4
             Assert.AreEqual(4, e.Shield);
             _ctx.StartPlayerTurn();
-            _ctx.EndPlayerTurn();          // 아군 공격 3 − DEF 0 = 3 → Shield 4 → 1, 턴 종료 소멸
+            Assert.IsTrue(_ctx.TryAttack(a, e).Accepted); // 아군 공격 3 − DEF 0 = 3 → Shield 4 → 1
+            Assert.AreEqual(1, e.Shield);
+            _ctx.EndPlayerTurn();          // 턴 종료 소멸
             Assert.AreEqual(30, e.CurrentHP);
             Assert.AreEqual(0, e.Shield, "다음 턴 종료에 소멸");
         }
@@ -381,9 +358,14 @@ namespace DarkLegion.Tests.EditMode
             var other = Ally(SlotPosition.Back, hp: 20, def: 0);
             low.Statuses.Apply(StatusType.Poison, 1, _ctx);
             Enemy("ENE_1F_GHO_002", SlotPosition.Front, atk: 6);
+            // SingleTarget 헬퍼는 preferWithout 시 독 없는 아군(other)을 우선한다 (`12` §7).
+            Assert.AreSame(other, EnemyAi.SingleTarget(_ctx, "LowestHp", StatusType.Poison));
+            // 공식 적 예고·실행(RD06-A02·F04)은 숨은 상태 선호 없이 LowestHp(low)를 고정 대상으로 삼는다.
+            // (LG-02 이전에는 턴 종료 일괄 공격의 반격 6으로 low가 먼저 사망해 other로 재지정되었다.)
             _ctx.StartPlayerTurn();
             _ctx.EndPlayerTurn();
-            Assert.AreEqual(2, other.Statuses.Stacks(StatusType.Poison), "독 없는 아군에게 독물기 (`12` §7 상태이상 대상 우선)");
+            Assert.AreEqual(3, low.Statuses.Stacks(StatusType.Poison), "RD06-A02·F04: LowestHp(low) 대상 독물기 +2");
+            Assert.AreEqual(0, other.Statuses.Stacks(StatusType.Poison));
         }
 
         [Test]
@@ -401,13 +383,13 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void CMD_BoundAllyCannotChangeTarget()
+        public void CMD_BoundAllyCannotDirectAttack()
         {
             var a = Ally(SlotPosition.Front);
             var e = Enemy("ENE_TEST_IDLE", SlotPosition.Back);
             _ctx.StartPlayerTurn();
             a.Statuses.Apply(StatusType.Bind, 1, _ctx);
-            Assert.IsFalse(_ctx.SetAttackTarget(a, e));
+            Assert.AreEqual(AttackRejection.ActionBlocked, _ctx.TryAttack(a, e).Rejection);
         }
     }
 }

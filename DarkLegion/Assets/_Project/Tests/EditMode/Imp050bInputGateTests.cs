@@ -270,10 +270,9 @@ namespace DarkLegion.Tests.EditMode
             foreach (BattleScreenInput input in Enum.GetValues(typeof(BattleScreenInput)))
                 Assert.IsFalse(session.Allows(input), input.ToString());
             Assert.IsFalse(session.TryEndTurn());
-            Assert.IsFalse(session.ToggleCommand(ally.UnitId));
-            Assert.IsFalse(session.TrySetAttackTarget(ally.UnitId, enemy.UnitId));
+            Assert.IsFalse(session.TryAttack(ally.UnitId, enemy.UnitId));
+            Assert.AreEqual(AutoAttackStop.SessionClosed, session.StepAutoAttack(null).Stop);
             Assert.IsFalse(session.TryMove(ally.UnitId, SlotPosition.Back));
-            Assert.IsFalse(session.TrySacrifice(ally.UnitId));
             session.Resume();
             Assert.IsFalse(session.Allows(BattleScreenInput.EndTurn), "닫힌 세션은 재개로 열리지 않는다");
             Assert.AreEqual(before, Print(session));
@@ -591,7 +590,7 @@ namespace DarkLegion.Tests.EditMode
                 "HP " + c.Player.CurrentHP, "Crystal " + c.Player.CurrentCrystal, "Turn " + c.Turn, "State " + c.State,
                 "Rng " + c.Random.ConsumedCount, "Ju " + c.Events.NextJuSequence, "Ev " + c.Events.NextEventSequence,
                 "Hand " + string.Join(",", c.Player.Deck.Hand.Select(card => card.InstanceId.ToString()).ToArray()),
-                "Allies " + string.Join(",", c.Allies.Select(a => a.UnitId + "@" + c.Field.PositionOf(a) + ":" + a.Command + ":" + a.CurrentHP).ToArray()),
+                "Allies " + string.Join(",", c.Allies.Select(a => a.UnitId + "@" + c.Field.PositionOf(a) + ":" + a.RemainingAttacks + ":" + a.CurrentHP).ToArray()),
                 "Enemies " + string.Join(",", c.Enemies.Select(e => e.UnitId + ":" + e.CurrentHP).ToArray())
             });
         }

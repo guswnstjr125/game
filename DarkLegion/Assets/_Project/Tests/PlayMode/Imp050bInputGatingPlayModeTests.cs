@@ -123,7 +123,7 @@ namespace DarkLegion.Tests.PlayMode
                 "HP " + c.Player.CurrentHP, "Crystal " + c.Player.CurrentCrystal, "Turn " + c.Turn, "State " + c.State,
                 "Rng " + c.Random.ConsumedCount, "Ju " + c.Events.NextJuSequence,
                 "Hand " + string.Join(",", c.Player.Deck.Hand.Select(card => card.InstanceId.ToString()).ToArray()),
-                "Allies " + string.Join(",", c.Allies.Select(a => a.UnitId + "@" + c.Field.PositionOf(a) + ":" + a.Command).ToArray()),
+                "Allies " + string.Join(",", c.Allies.Select(a => a.UnitId + "@" + c.Field.PositionOf(a) + ":" + a.RemainingAttacks).ToArray()),
                 "Selected " + Field<int>(battle, "_selectedCard"), "Modal " + Field<bool>(battle, "_modal")
             });
         }
