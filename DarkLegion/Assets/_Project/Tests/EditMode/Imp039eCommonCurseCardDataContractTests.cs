@@ -179,6 +179,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(28, official.Count);
             var raw = Raw(CardsFile);
             CollectionAssert.AreEquivalent(new[] { "CardDef", "EffectDef", "PoolDef" }, raw.Keys);
+            raw["CardDef"].RemoveAll(r => TrapDataSchema.IsTrapCardId((string)r["id"])); // Imp093TrapDataContractTests가 대조한다
+            raw["EffectDef"].RemoveAll(r => TrapDataSchema.IsTrapEffectId((string)r["id"]));
             Assert.AreEqual(28, raw["CardDef"].Count);
             Assert.AreEqual(21, raw["EffectDef"].Count);
             Assert.AreEqual(1, raw["PoolDef"].Count);
@@ -204,13 +206,13 @@ namespace DarkLegion.Tests.EditMode
             var entries = ((IReadOnlyList<object>)raw["PoolDef"][0]["entries"]).Cast<string>().ToArray();
             Assert.AreEqual("POOL.COMMON", raw["PoolDef"][0]["id"]);
             Assert.AreEqual("Card", raw["PoolDef"][0]["kind"]);
-            CollectionAssert.AreEqual(MonsterCodes.Concat(SkillCodes).Select(c => "RD15_C_" + c).ToArray(), entries);
+            CollectionAssert.AreEqual(MonsterCodes.Concat(SkillCodes).Select(c => "RD15_C_" + c).ToArray(), entries.Where(id => !TrapDataSchema.IsTrapCardId(id)).ToArray());
         }
 
         [Test]
         public void Effects_21Rows_MatchOfficialSingleF1F11F22Contracts_AndStartCardsPreserved()
         {
-            var effects = Raw(CardsFile)["EffectDef"].ToDictionary(r => (string)r["id"], StringComparer.Ordinal);
+            var effects = Raw(CardsFile)["EffectDef"].Where(r => !TrapDataSchema.IsTrapEffectId((string)r["id"])).ToDictionary(r => (string)r["id"], StringComparer.Ordinal);
             CollectionAssert.AreEquivalent(Singles.Keys.Concat(Composites.Keys), effects.Keys);
             foreach (var kv in Singles)
             {
@@ -239,12 +241,12 @@ namespace DarkLegion.Tests.EditMode
         {
             var alone = CatalogStagingValidator.Validate(new[] { ToDocument(CardsFile, Raw(CardsFile)) }, Imp039bEleCardDataContractTests.OfficialRegistry());
             Assert.IsTrue(alone.IsValid, Dump(alone.Errors));
-            Assert.AreEqual(15, alone.PendingExternalReferences.Count);
-            Assert.AreEqual(44, alone.ResolvedInternalReferenceCount); // 카드→효과 21 + 풀→카드 23
+            Assert.AreEqual(15 + 2, alone.PendingExternalReferences.Count); // IMP-093: 함정 상태 2
+            Assert.AreEqual(44 + 8, alone.ResolvedInternalReferenceCount); // 카드→효과 21 + 풀→카드 23, IMP-093: + 함정 4 + 4
             var byOwner = alone.PendingExternalReferences.GroupBy(p => p.OwnerDomain).ToDictionary(g => g.Key, g => g.Count());
             Assert.AreEqual(2, byOwner.Count);
             Assert.AreEqual(7, byOwner["monsters-common.xlsx"]);
-            Assert.AreEqual(8, byOwner["statuses-buffs.xlsx"]);
+            Assert.AreEqual(8 + 2, byOwner["statuses-buffs.xlsx"]);
 
             Assert.AreEqual(17, AllSheets().Count); // IMP-040E: monsters-common.xlsx, IMP-041A: enemies.xlsx, IMP-041B: bosses.xlsx, IMP-041C: encounters.xlsx, IMP-043B: run-events.xlsx 추가
             var full = ValidateAll();
@@ -256,7 +258,7 @@ namespace DarkLegion.Tests.EditMode
             // IMP-041C: 883 + 인카운터 원소 66(활성 42 + 대기 19 + 보스 본체 5) = 949
             // IMP-043B: + run-events 참조 49 (칸 encounterId 25·영혼 감옥 N3 10·풀 9·저주 5) = 998
             // FIX-QA-05 (#379): + statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 = 1004
-            Assert.AreEqual(783 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49 + 6, full.ResolvedInternalReferenceCount);
+            Assert.AreEqual(783 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49 + 6 + 30, full.ResolvedInternalReferenceCount);
         }
 
         // ---------- 3. 거부 사례 (staging, Python REJECTIONS와 같은 표) ----------
@@ -406,13 +408,13 @@ namespace DarkLegion.Tests.EditMode
             yield return C("F22 on other effect", Branches("EFF.COM.G22", G23), EffT, "EFF.COM.G22", "branches", "EFF.COM.G23 전용");
             yield return C("G23 as F7", Branches("EFF.COM.G23", F7), EffT, "EFF.COM.G23", "branches", "공식 공용·저주 효과");
             // FIX-03 풀
-            yield return C("curse in POOL.COMMON", Pool(CardsFile, "POOL.COMMON", "CUR_002"), PoolT, "POOL.COMMON", "entries[23]", "저주");
-            yield return C("start skill in POOL.COMMON", Pool(CardsFile, "POOL.COMMON", "RD15_C_COM_SS01"), PoolT, "POOL.COMMON", "entries", "공식 공통 획득 카드 23종");
+            yield return C("curse in POOL.COMMON", Pool(CardsFile, "POOL.COMMON", "CUR_002"), PoolT, "POOL.COMMON", "entries[27]", "저주");
+            yield return C("start skill in POOL.COMMON", Pool(CardsFile, "POOL.COMMON", "RD15_C_COM_SS01"), PoolT, "POOL.COMMON", "entries", "공식 공통 획득 카드 27종");
             yield return C("POOL.COMMON missing entry", all => { var e = (List<object>)Row(all[CardsFile], "PoolDef", "POOL.COMMON")["entries"]; e.RemoveAt(e.Count - 1); },
-                PoolT, "POOL.COMMON", "entries", "공식 공통 획득 카드 23종");
-            yield return C("POOL.COMMON duplicate", Pool(CardsFile, "POOL.COMMON", "RD15_C_G02"), PoolT, "POOL.COMMON", "entries[23]", "중복");
-            yield return C("POOL.COMMON forbidden", Pool(CardsFile, "POOL.COMMON", "RD15_C_G21"), PoolT, "POOL.COMMON", "entries[23]", "금지 ID");
-            yield return C("class card in POOL.COMMON", Pool(CardsFile, "POOL.COMMON", "RD15_C_HOL_SK01"), PoolT, "POOL.COMMON", "entries[23]", "COM 카드가 아닙니다");
+                PoolT, "POOL.COMMON", "entries", "공식 공통 획득 카드 27종");
+            yield return C("POOL.COMMON duplicate", Pool(CardsFile, "POOL.COMMON", "RD15_C_G02"), PoolT, "POOL.COMMON", "entries[27]", "중복");
+            yield return C("POOL.COMMON forbidden", Pool(CardsFile, "POOL.COMMON", "RD15_C_G21"), PoolT, "POOL.COMMON", "entries[27]", "금지 ID");
+            yield return C("class card in POOL.COMMON", Pool(CardsFile, "POOL.COMMON", "RD15_C_HOL_SK01"), PoolT, "POOL.COMMON", "entries[27]", "COM 카드가 아닙니다");
             yield return C("curse in class pool", Pool("cards-hol.xlsx", "POOL.CLASS.HOL", "CUR_003"), PoolT, "POOL.CLASS.HOL", "entries[32]", "저주");
             yield return C("curse in start pool", Pool("classes.xlsx", "POOL.START.NEC", "CUR_002"), PoolT, "POOL.START.NEC", null, "저주");
             // FIX-01 curseCardId 무결성
@@ -578,7 +580,7 @@ namespace DarkLegion.Tests.EditMode
                 Assert.AreEqual("EFF." + id, card.Str("effectId"), id);
                 Assert.AreEqual(trigger, t[EffT].Single(r => r.Str("id") == "EFF." + id).Str("triggerEvent"), id);
             }
-            Assert.AreEqual(182, t[CardT].Count);
+            Assert.AreEqual(192, t[CardT].Count);
             Assert.AreEqual(t[CardT].Count, t[CardT].Select(r => r.Str("id")).Distinct(StringComparer.Ordinal).Count());
             Assert.AreEqual(t[EffT].Count, t[EffT].Select(r => r.Str("id")).Distinct(StringComparer.Ordinal).Count());
             Assert.IsFalse(t[PoolT].Any(p => p.TryGetRaw("entries", out object e) && e is IEnumerable<object> list && list.Any(x => OfficialCurseIds.Contains(x as string))));
@@ -595,7 +597,7 @@ namespace DarkLegion.Tests.EditMode
 
         private static SchemaValidationResult ValidateFull(Dictionary<string, List<DataRow>> tables, SchemaValidationOptions options = null)
         {
-            var sheets = tables.Select(kv => new DataSheet(kv.Key, "test", kv.Value)).ToArray();
+            var sheets = DataSchemaValidationTests.Sheets(tables);
             return DataSchemaValidator.Validate(new GameData(sheets), options);
         }
 
@@ -705,18 +707,18 @@ namespace DarkLegion.Tests.EditMode
             // F07: 정상 공식 staging 외부 참조 보류는 계약 위반이 아니다 (단독 15/44). IMP-040E: 전체는 공통 몬스터 해소로 보류 0/해결 847.
             var alone = CatalogStagingValidator.Validate(new[] { ToDocument(CardsFile, Raw(CardsFile)) }, Imp039bEleCardDataContractTests.OfficialRegistry());
             Assert.IsTrue(alone.IsValid, Dump(alone.Errors));
-            Assert.AreEqual((15, 44), (alone.PendingExternalReferences.Count, alone.ResolvedInternalReferenceCount));
+            Assert.AreEqual((17, 52), (alone.PendingExternalReferences.Count, alone.ResolvedInternalReferenceCount));
             var full = ValidateAll();
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
             // IMP-041A: enemies.xlsx 적 내부 11 + 적 외부 해소 8 → 866, IMP-041B: bosses.xlsx 보스 내부 9 + 외부 해소 8 → 883, IMP-041C: encounters.xlsx 원소 66 → 949
-            Assert.AreEqual((0, 836 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49 + 6), (full.PendingExternalReferences.Count, full.ResolvedInternalReferenceCount)); // IMP-043B: +49, FIX-QA-05 (#379): NodeBuff poolId 3·effectId 3 +6
+            Assert.AreEqual((0, 836 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49 + 6 + 30), (full.PendingExternalReferences.Count, full.ResolvedInternalReferenceCount)); // IMP-043B: +49, FIX-QA-05 (#379): NodeBuff poolId 3·effectId 3 +6
             // F08: 공통 도메인(cards-common.xlsx, IMP-040E monsters-common.xlsx)이 없는 기존 staging 조합은 IMP-040D 결과(보류 CUR_001 1건, 해결 783)를 유지한다.
             // IMP-041A·041B·041C·043B: 그 뒤에 추가된 enemies.xlsx·bosses.xlsx·encounters.xlsx·run-events.xlsx도 기존 조합에서 뺀다 (CUR_001 보류 추가).
             var withoutCommon = AllSheets().Where(kv => kv.Key != CardsFile && kv.Key != "monsters-common.xlsx" && kv.Key != "enemies.xlsx" && kv.Key != "bosses.xlsx" && kv.Key != "encounters.xlsx" && kv.Key != "run-events.xlsx").Select(kv => ToDocument(kv.Key, kv.Value)).ToArray();
             var pre = CatalogStagingValidator.Validate(withoutCommon, Imp039bEleCardDataContractTests.OfficialRegistry());
             Assert.IsTrue(pre.IsValid, Dump(pre.Errors));
             CollectionAssert.AreEqual(new[] { "CUR_001" }, pre.PendingExternalReferences.Select(p => p.TargetId).ToArray());
-            Assert.AreEqual(783 + 6, pre.ResolvedInternalReferenceCount); // FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 +6 (보류 CUR_001 1건 유지)
+            Assert.AreEqual(783 + 6 + 20, pre.ResolvedInternalReferenceCount); // FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 +6 (보류 CUR_001 1건 유지)
         }
 
         private static void RemoveCommonEffects(Dictionary<string, List<DataRow>> t, params string[] keep) =>
@@ -801,7 +803,7 @@ namespace DarkLegion.Tests.EditMode
                 {
                     var t = BuildFullWithoutCommonDomain();
                     c.edit(t);
-                    var r = DataSchemaValidator.Validate(new GameData(t.Select(kv => new DataSheet(kv.Key, "test", kv.Value)).ToArray()), options);
+                    var r = DataSchemaValidator.Validate(new GameData(DataSchemaValidationTests.Sheets(t)), options);
                     foreach (var (id, field, fragment) in c.expected)
                         if (r.IsValid || !Has(r.Errors, CardT, id, field, fragment))
                             failures.Add($"{c.name}/{label} {id}.{field}: " + Dump(r.Errors));
@@ -818,7 +820,7 @@ namespace DarkLegion.Tests.EditMode
         public void PmFix2_F13_FullCatalog_OfficialContext_AcceptsOfficialCurseData()
         {
             Assert.IsTrue(ValidateFull(BuildFullWithCommon()).IsValid, Dump(ValidateFull(BuildFullWithCommon()).Errors));
-            var strict = DataSchemaValidator.Validate(new GameData(BuildFullWithCommon().Select(kv => new DataSheet(kv.Key, "test", kv.Value)).ToArray()), SchemaValidationOptions.StrictFullCatalog);
+            var strict = DataSchemaValidator.Validate(new GameData(DataSchemaValidationTests.Sheets(BuildFullWithCommon())), SchemaValidationOptions.StrictFullCatalog);
             Assert.IsTrue(strict.IsValid, Dump(strict.Errors));
         }
 

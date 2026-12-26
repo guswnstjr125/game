@@ -676,6 +676,8 @@ namespace DarkLegion.Core
             return atk;
         }
         public BattleField Field { get; } = new BattleField();
+        /// <summary>플레이어의 함정 설치 영역 (DC-TRP-02).</summary>
+        public TrapZone Traps { get; }
         public TriggerBus Triggers { get; } = new TriggerBus();
         /// <summary>카드 정의 (임포터가 채운다). 없으면 카드를 쓸 수 없다.</summary>
         public CardCatalog Cards { get; set; }
@@ -1280,6 +1282,7 @@ namespace DarkLegion.Core
             Ids = BattleIdRegistry.CreateStandalone();
             Events = new JudgmentRecorder(Ids.SessionId, Random);
             Queue = new QueueProcessor(this);
+            Traps = new TrapZone(this);
             Triggers._idRegistry = () => Ids;
             MonsterEffects.Attach(this);
             Triggers.UnitDied += FireDeathDrawWatchers;
@@ -2292,6 +2295,7 @@ namespace DarkLegion.Core
             EvolutionRules.RunRoundEndPhase(this);
             // IMP-089 F17: 진화 판정과 파생 처리 뒤 미소비 등록 만료 (`AfterRoundEndEvolution`).
             ExpireRoundEvolutionRegistrations();
+            Traps.ExpireAtRoundEnd();
             // 라운드 수만으로 승패를 열지 않는다 (RD05-L01). HP·적·비상 중단만 본다.
             bool canResolveOutcome = Queue.EmergencyStopped
                 || (Player != null && (Player.IsDead || Player.CurrentHP <= 0))
@@ -2383,6 +2387,7 @@ namespace DarkLegion.Core
                 throw new System.InvalidOperationException("cannot close battle session while action queue is processing");
             if (_sessionClosed) return;
             _sessionClosed = true;
+            Traps.Clear(); // 포기처럼 승패 확정 없이 끝난 전투 (DC-TRP-07 ③)
             ClearBattleTemporaryState();
             _echoReservations.Clear();
             _bossCurseExecutions.Clear();
@@ -2417,6 +2422,7 @@ namespace DarkLegion.Core
             State = BattleState.End;
             ClearPendingChoices();
             PendingDiscards = 0;
+            Traps.Clear();
         }
 
         /// <summary>

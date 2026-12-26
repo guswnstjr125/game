@@ -342,6 +342,9 @@ def needs_of(catalog, key):
         if card.get("monsterId"):
             need.monster(catalog.rows[card["monsterId"]])
         need.fields(card, "sacrificeMax")
+        if card.get("delayed"):  # 함정: 효과 행의 발동 조건 문구를 그대로 보여야 한다 (DR-01, RD07-Y10)
+            need.texts.add("keyword.Trap.name")
+            need.texts.add("trap.when." + catalog.rows[card["effectId"]]["triggerEvent"])
         for flag, keyword in (("exhaust", "Exhaust"), ("ethereal", "Ethereal")):
             if card.get(flag):
                 need.texts.add(f"keyword.{keyword}.name")

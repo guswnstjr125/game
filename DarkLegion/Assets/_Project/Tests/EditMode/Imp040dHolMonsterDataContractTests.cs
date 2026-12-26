@@ -161,7 +161,7 @@ namespace DarkLegion.Tests.EditMode
 
         private static SchemaValidationResult ValidateFull(Dictionary<string, List<DataRow>> tables)
         {
-            var sheets = tables.Select(kv => new DataSheet(kv.Key, "test", kv.Value)).ToArray();
+            var sheets = DataSchemaValidationTests.Sheets(tables);
             return DataSchemaValidator.Validate(new GameData(sheets), SchemaValidationOptions.LegacyFullCatalog);
         }
 
@@ -457,7 +457,7 @@ namespace DarkLegion.Tests.EditMode
 
             var all = AllSheets();
             Assert.AreEqual(17, all.Count); // IMP-039E: cards-common.xlsx, IMP-040E: monsters-common.xlsx, IMP-041A: enemies.xlsx, IMP-041B: bosses.xlsx, IMP-041C: encounters.xlsx, IMP-043B: run-events.xlsx 추가
-            Assert.AreEqual(467 + 50 + 11 + 26 + 12 + 25 + 53, all.Values.Sum(wb => wb.Values.Sum(rows => rows.Count))); // IMP-040E: 11, IMP-041A: 26, IMP-041B: 12, IMP-041C: 25, IMP-043B: 53
+            Assert.AreEqual(467 + 50 + 11 + 26 + 12 + 25 + 53 + 20, all.Values.Sum(wb => wb.Values.Sum(rows => rows.Count))); // IMP-040E: 11, IMP-041A: 26, IMP-041B: 12, IMP-041C: 25, IMP-043B: 53
             var full = ValidateAll();
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
             // IMP-039E: CUR_001 해소, 공통 몬스터 7건 보류 (783 + 1 + 44 + 8 = 836)
@@ -465,7 +465,7 @@ namespace DarkLegion.Tests.EditMode
             CollectionAssert.IsEmpty(full.PendingExternalReferences);
             // IMP-041A: 847 + 적 내부 11 + 적 외부 해소 8 = 866, IMP-041B: 866 + 보스 내부 9 + 보스 외부 해소 8 = 883
             // IMP-041C: 883 + 인카운터 원소 66(활성 42 + 대기 19 + 보스 본체 5) = 949
-            Assert.AreEqual(783 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49 + 6, full.ResolvedInternalReferenceCount); // IMP-043B: run-events 참조 49 → 998, FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3 + effectId 3 → 1004
+            Assert.AreEqual(783 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49 + 6 + 30, full.ResolvedInternalReferenceCount); // IMP-043B: run-events 참조 49 → 998, FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3 + effectId 3 → 1004
         }
 
         // ---------- 3. 거부 사례 (FIX-01~07, Python REJECTIONS와 동일) ----------

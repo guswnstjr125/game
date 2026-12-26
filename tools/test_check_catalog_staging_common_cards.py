@@ -18,6 +18,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
 import check_catalog_staging as staging  # noqa: E402
+import trap_catalog_rules as traps  # noqa: E402
 from test_check_catalog_staging_nec import by_id, read_rows, write_tables  # noqa: E402
 
 STAGING = ROOT / "DarkLegion" / "CatalogStaging"
@@ -114,9 +115,12 @@ class CommonWorkbookContractTests(unittest.TestCase):
         self.assertEqual(len(official), 28)
         wb = read_rows(COMMON)
         self.assertEqual(set(wb), {"CardDef", "EffectDef", "PoolDef"})
-        cards, effects, pools = by_id(wb["CardDef"]), by_id(wb["EffectDef"]), by_id(wb["PoolDef"])
+        # 함정 4종은 test_trap_catalog_rules.py가 대조한다 (IMP-093)
+        cards = {k: v for k, v in by_id(wb["CardDef"]).items() if not traps.is_trap_card_id(k)}
+        effects = {k: v for k, v in by_id(wb["EffectDef"]).items() if not traps.is_trap_effect_id(k)}
+        pools = by_id(wb["PoolDef"])
         self.assertEqual((len(cards), len(effects), len(pools)), (28, 21, 1))
-        self.assertEqual(len(wb["CardDef"]) + len(wb["EffectDef"]) + len(wb["PoolDef"]), 50)
+        self.assertEqual(len(wb["CardDef"]) + len(wb["EffectDef"]) + len(wb["PoolDef"]), 50 + 8)
         self.assertEqual(set(cards), set(official))
         for cid, card in cards.items():
             exp = official[cid]
@@ -142,11 +146,12 @@ class CommonWorkbookContractTests(unittest.TestCase):
 
         pool = pools["POOL.COMMON"]
         self.assertEqual(pool["kind"], "Card")
-        self.assertEqual(pool["entries"], [f"RD15_C_{c}" for c in MONSTER_CODES + SKILL_CODES])
-        self.assertEqual(set(pool["entries"]), {c for c, e in official.items() if e["pool"] == "공통 보스·상점"})
+        entries = [c for c in pool["entries"] if not traps.is_trap_card_id(c)]
+        self.assertEqual(entries, [f"RD15_C_{c}" for c in MONSTER_CODES + SKILL_CODES])
+        self.assertEqual(set(entries), {c for c, e in official.items() if e["pool"] == "공통 보스·상점"})
 
     def test_21_effects_match_official_single_f1_f11_f22_contracts(self):
-        effects = by_id(read_rows(COMMON)["EffectDef"])
+        effects = {k: v for k, v in by_id(read_rows(COMMON)["EffectDef"]).items() if not traps.is_trap_effect_id(k)}
         self.assertEqual(set(effects), set(SINGLE_EFFECTS) | set(COMPOSITE_EFFECTS))
         for eid, spec in SINGLE_EFFECTS.items():
             self.assertEqual(effects[eid], {"id": eid, "displayName": effects[eid]["displayName"], **spec}, eid)
@@ -176,9 +181,9 @@ class CommonWorkbookContractTests(unittest.TestCase):
         for p in alone["pending_external_references"]:
             key = (p["field"].rsplit(".", 1)[-1].split("[")[0], p["owner_domain"])
             by_kind[key] = by_kind.get(key, 0) + 1
-        self.assertEqual(by_kind, {("monsterId", "monsters-common.xlsx"): 7, ("statusId", "statuses-buffs.xlsx"): 8})
-        self.assertEqual(alone["resolved_internal_references"], 44)  # 카드→효과 21 + 풀→카드 23
-        self.assertEqual(alone["table_counts"], {"CardDef": 28, "EffectDef": 21, "PoolDef": 1})
+        self.assertEqual(by_kind, {("monsterId", "monsters-common.xlsx"): 7, ("statusId", "statuses-buffs.xlsx"): 8 + 2})
+        self.assertEqual(alone["resolved_internal_references"], 44 + 8)  # IMP-093: +함정 4+4, 카드→효과 21 + 풀→카드 23
+        self.assertEqual(alone["table_counts"], {"CardDef": 32, "EffectDef": 25, "PoolDef": 1})
 
         all_paths = sorted(STAGING.glob("*.xlsx"))
         self.assertEqual(len(all_paths), 17)  # IMP-043B: run-events.xlsx 추가; IMP-040E: monsters-common.xlsx, IMP-041A: enemies.xlsx, IMP-041B: bosses.xlsx, IMP-041C: encounters.xlsx 추가
@@ -188,10 +193,10 @@ class CommonWorkbookContractTests(unittest.TestCase):
         self.assertEqual(full["pending_external_references"], [])
         # 783 기준 + CUR_001 해소 1 + 신규 내부 44 + 상태 8 = 836 (신규 참조 59 = 해소 52 + 보류 7)
         # IMP-040E: 836 + 공통 몬스터 7 + 특성 참조 4 = 847, IMP-041A: +11 +8 = 866, IMP-041B: +9 +8 = 883
-        self.assertEqual(full["resolved_internal_references"], 783 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49 + 6)  # IMP-041C: +66 = 949, IMP-043B: +49 = 998, FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
+        self.assertEqual(full["resolved_internal_references"], 783 + 1 + 44 + 8 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49 + 6 + 30)  # IMP-041C: +66 = 949, IMP-043B: +49 = 998, FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
         counts = full["table_counts"]
-        self.assertEqual((counts["CardDef"], counts["AllyMonsterDef"], counts["EffectDef"], counts["PoolDef"]), (182, 93 + 7, 183 + 4 + 6 + 2, 16))
-        self.assertEqual(sum(counts.values()), 517 + 11 + 26 + 12 + 25 + 53)  # IMP-041A: 26, IMP-041B: 12, IMP-041C: 25, IMP-043B: 53
+        self.assertEqual((counts["CardDef"], counts["AllyMonsterDef"], counts["EffectDef"], counts["PoolDef"]), (192, 93 + 7, 183 + 4 + 6 + 2 + 10, 16))
+        self.assertEqual(sum(counts.values()), 517 + 11 + 26 + 12 + 25 + 53 + 20)  # IMP-041A: 26, IMP-041B: 12, IMP-041C: 25, IMP-043B: 53
 
 
 def _set_effect(t, eid, row):
@@ -346,12 +351,12 @@ REJECTIONS = [
     ("G23 as F7", _set_branches("EFF.COM.G23", [{"target": "SelectedDiscardCard", "when": {}, "steps": [{"op": "MoveToHand", "cardFilter": "OriginalMonsterCard"}]}]),
      f"{EFF}/EFF.COM.G23.branches", "공식 공용·저주 효과"),
     # FIX-03 풀
-    ("curse in POOL.COMMON", _pool_append("POOL.COMMON", "CUR_002"), f"{POOL}.entries[23]", "저주"),
-    ("start skill in POOL.COMMON", _pool_append("POOL.COMMON", "RD15_C_COM_SS01"), f"{POOL}.entries", "공식 공통 획득 카드 23종"),
-    ("POOL.COMMON missing entry", lambda t: by_id(t[DOM]["PoolDef"])["POOL.COMMON"]["entries"].pop(), f"{POOL}.entries", "공식 공통 획득 카드 23종"),
-    ("POOL.COMMON duplicate", _pool_append("POOL.COMMON", "RD15_C_G02"), f"{POOL}.entries[23]", "중복"),
-    ("POOL.COMMON forbidden", _pool_append("POOL.COMMON", "RD15_C_G21"), f"{POOL}.entries[23]", "금지 ID"),
-    ("class card in POOL.COMMON", _pool_append("POOL.COMMON", "RD15_C_HOL_SK01"), f"{POOL}.entries[23]", "COM 카드가 아닙니다"),
+    ("curse in POOL.COMMON", _pool_append("POOL.COMMON", "CUR_002"), f"{POOL}.entries[27]", "저주"),
+    ("start skill in POOL.COMMON", _pool_append("POOL.COMMON", "RD15_C_COM_SS01"), f"{POOL}.entries", "공식 공통 획득 카드 27종"),
+    ("POOL.COMMON missing entry", lambda t: by_id(t[DOM]["PoolDef"])["POOL.COMMON"]["entries"].pop(), f"{POOL}.entries", "공식 공통 획득 카드 27종"),
+    ("POOL.COMMON duplicate", _pool_append("POOL.COMMON", "RD15_C_G02"), f"{POOL}.entries[27]", "중복"),
+    ("POOL.COMMON forbidden", _pool_append("POOL.COMMON", "RD15_C_G21"), f"{POOL}.entries[27]", "금지 ID"),
+    ("class card in POOL.COMMON", _pool_append("POOL.COMMON", "RD15_C_HOL_SK01"), f"{POOL}.entries[27]", "COM 카드가 아닙니다"),
     ("curse in class pool", _pool_append("POOL.CLASS.HOL", "CUR_003", dom="cards-hol.xlsx"), "cards-hol.xlsx/PoolDef/POOL.CLASS.HOL.entries[32]", "저주"),
     ("curse in start pool", _pool_append("POOL.START.NEC", "CUR_002", dom="classes.xlsx"), "classes.xlsx/PoolDef/POOL.START.NEC.entries", "저주"),
     # FIX-01 curseCardId 무결성
@@ -474,15 +479,15 @@ class CommonContractBypassTests(unittest.TestCase):
     def test_f07_official_pending_external_policy_unchanged(self):
         alone = validate_tables({DOM: copy.deepcopy(self.base[DOM])})
         self.assertTrue(alone["ok"], alone["errors"])
-        self.assertEqual((len(alone["pending_external_references"]), alone["resolved_internal_references"]), (15, 44))
+        self.assertEqual((len(alone["pending_external_references"]), alone["resolved_internal_references"]), (17, 52))
         full = validate_tables(copy.deepcopy(self.base))
         self.assertTrue(full["ok"], full["errors"])
         # IMP-040E: +7+4, IMP-041A: +11+8, IMP-041B: +9+8 = 883, IMP-041C: +66 = 949
-        self.assertEqual((len(full["pending_external_references"]), full["resolved_internal_references"]), (0, 836 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49 + 6))  # IMP-043B: +49, FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
+        self.assertEqual((len(full["pending_external_references"]), full["resolved_internal_references"]), (0, 836 + 7 + 4 + 11 + 8 + 9 + 8 + 66 + 49 + 6 + 30))  # IMP-043B: +49, FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
         # 공통 몬스터 미적재(monsters-common.xlsx) 보류는 계약 위반이 아니다.
         no_monsters = validate_tables({k: copy.deepcopy(v) for k, v in self.base.items() if k != "monsters-common.xlsx"})
         self.assertTrue(no_monsters["ok"], no_monsters["errors"])
-        self.assertEqual((len(no_monsters["pending_external_references"]), no_monsters["resolved_internal_references"]), (7, 836 + 11 + 8 + 9 + 8 + 66 + 49 + 6))  # IMP-043B: +49, FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
+        self.assertEqual((len(no_monsters["pending_external_references"]), no_monsters["resolved_internal_references"]), (7, 836 + 11 + 8 + 9 + 8 + 66 + 49 + 6 + 30))  # IMP-043B: +49, FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
         self.assertTrue(all(p["owner_domain"] == "monsters-common.xlsx" for p in no_monsters["pending_external_references"]))
 
     def test_f08_staging_without_common_domain_unchanged(self):
@@ -492,7 +497,7 @@ class CommonContractBypassTests(unittest.TestCase):
         rep = validate_tables(tables)
         self.assertTrue(rep["ok"], rep["errors"])
         self.assertEqual([p["target_id"] for p in rep["pending_external_references"]], ["CUR_001"])
-        self.assertEqual(rep["resolved_internal_references"], 783 + 6)  # FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
+        self.assertEqual(rep["resolved_internal_references"], 783 + 6 + 20)  # FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
 
 if __name__ == "__main__":
     unittest.main()

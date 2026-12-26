@@ -373,6 +373,7 @@ namespace DarkLegion.Core
                 IsReinforcement = isReinforcement,
                 SpawnSlot = slot
             });
+            ctx.Traps.OnEnemySpawned(enemy);
         }
     }
 

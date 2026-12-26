@@ -48,6 +48,8 @@ namespace DarkLegion.Core
         public bool Blocked;
         /// <summary>지금 대상이 처형 조건을 채우고 있다. 처형을 확정하지 않는다 (RD-20 §9.2).</summary>
         public bool ExecuteRisk;
+        /// <summary>이 예고대로면 발동할 함정의 설치 순서 번호(1부터), 발동 순서 (DC-TRP-10).</summary>
+        public int[] Traps = new int[0];
 
         internal static IntentView Of(BattleContext battle, RuntimeEnemy enemy)
         {
@@ -65,6 +67,8 @@ namespace DarkLegion.Core
                 return view;
             }
             if (left.Count == 0) return view;
+            var installed = battle.Traps.Installed.ToList();
+            view.Traps = battle.Traps.PreviewTriggers(enemy.EntityId.Value).Select(t => installed.IndexOf(t) + 1).ToArray();
             var first = left[0];
             view.Action = ActionOf(first);
             view.Repeat = left.Count;
@@ -118,6 +122,45 @@ namespace DarkLegion.Core
                 default: return IntentAction.Special;
             }
         }
+    }
+
+    /// <summary>설치한 함정 하나 (DC-UI-BTL-10). 순서가 곧 발동 순서다.</summary>
+    public sealed class InstalledTrapView
+    {
+        /// <summary>1부터. 화면의 칸 번호와 같다.</summary>
+        public int Order;
+        public string CardId;
+        public TrapCondition Condition;
+        /// <summary>적에게 부여될 때를 기다리는 상태. 다른 조건이면 null.</summary>
+        public string ConditionStatusId;
+        public TrapEffectView[] Effects = new TrapEffectView[0];
+        /// <summary>남은 라운드. 기한이 없으면 null.</summary>
+        public int? RoundsLeft;
+
+        internal static InstalledTrapView[] Of(BattleContext battle) => battle.Traps.Installed.Select((trap, i) => new InstalledTrapView
+        {
+            Order = i + 1,
+            CardId = trap.Card.CardId,
+            Condition = trap.Definition.Condition,
+            ConditionStatusId = trap.Definition.ConditionStatus.HasValue ? StatusView.OfficialIdOf(trap.Definition.ConditionStatus.Value) : null,
+            Effects = trap.Definition.Steps.Select(s => new TrapEffectView
+            {
+                Kind = s.Kind,
+                Amount = s.Amount,
+                StatusId = s.Status.HasValue ? StatusView.OfficialIdOf(s.Status.Value) : null,
+                AllEnemies = trap.Definition.Scope == TrapDataSchema.ScopeAllEnemies
+            }).ToArray(),
+            RoundsLeft = trap.RoundsLeft(battle.Turn)
+        }).ToArray();
+    }
+
+    /// <summary>함정 효과 한 단계. 값은 공식 데이터 그대로다.</summary>
+    public sealed class TrapEffectView
+    {
+        public TrapStepKind Kind;
+        public int Amount;
+        public string StatusId;
+        public bool AllEnemies;
     }
 
     /// <summary>보스 본체 전용 표시 값 (DC-UI-BTL-03).</summary>

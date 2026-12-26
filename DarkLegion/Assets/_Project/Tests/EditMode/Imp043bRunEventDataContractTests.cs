@@ -99,7 +99,7 @@ namespace DarkLegion.Tests.EditMode
         private static Dictionary<string, List<DataRow>> OfficialFull() => Imp039eCommonCurseCardDataContractTests.BuildValidOfficialFullCatalogRows();
 
         private static SchemaValidationResult ValidateFull(Dictionary<string, List<DataRow>> tables, SchemaValidationOptions options = null) =>
-            DataSchemaValidator.Validate(new GameData(tables.Select(kv => new DataSheet(kv.Key, "test", kv.Value)).ToArray()), options);
+            DataSchemaValidator.Validate(new GameData(DataSchemaValidationTests.Sheets(tables)), options);
 
         private static string Dump(IEnumerable<DataValidationError> errors) =>
             string.Join("\n", errors.Select(e => $"{e.Table}/{e.RecordId}.{e.Field} [{e.ErrorKind}] ({e.ActualOrTargetValue}): {e.Reason}"));
@@ -259,12 +259,12 @@ namespace DarkLegion.Tests.EditMode
             var docs = files.Select(p => Doc(Path.GetFileName(p), Raw(Path.GetFileName(p)))).ToArray();
             var full = Staging(docs);
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
-            Assert.AreEqual(644, docs.Sum(d => d.Tables.Values.Sum(r => r.Count)), "591 + 53");
+            Assert.AreEqual(664, docs.Sum(d => d.Tables.Values.Sum(r => r.Count)), "591 + 53 + 함정 카드·효과 20");
             Assert.AreEqual(16, docs.SelectMany(d => d.Tables.Keys).Distinct().Count(), "16개 논리 테이블");
             var counts = docs.SelectMany(d => d.Tables).GroupBy(kv => kv.Key).ToDictionary(g => g.Key, g => g.Sum(kv => kv.Value.Count));
             var expectedCounts = new Dictionary<string, int>
             {
-                ["CardDef"] = 182, ["AllyMonsterDef"] = 100, ["EnemyDef"] = 25, ["EncounterDef"] = 25, ["BossPatternDef"] = 5, ["EffectDef"] = 195,
+                ["CardDef"] = 192, ["AllyMonsterDef"] = 100, ["EnemyDef"] = 25, ["EncounterDef"] = 25, ["BossPatternDef"] = 5, ["EffectDef"] = 205,
                 ["PoolDef"] = 16, ["ClassDef"] = 4, ["StatusDef"] = 8, ["RelicDef"] = 12, ["EvolutionPathDef"] = 8, ["FusionRecipeDef"] = 7,
                 ["FloorEffectDef"] = 1, ["NodeBuffDef"] = 3, ["EventDef"] = 8, ["MapSlotTemplate"] = 45,
             };
@@ -272,7 +272,7 @@ namespace DarkLegion.Tests.EditMode
             var runEventsDoc = docs.Single(d => d.DomainFileName == RunEventsFile);
             CollectionAssert.AreEquivalent(new[] { EvtT, SlotT }, runEventsDoc.Tables.Keys.ToArray(), "신규 EffectDef·PoolDef 0행 (D-05)");
             Assert.AreEqual(0, full.PendingExternalReferences.Count);
-            Assert.AreEqual(949 + 49 + 6, full.ResolvedInternalReferenceCount, "949 + run-events 참조 49 = 998, FIX-QA-05 (#379): + NodeBuff poolId 3·effectId 3 = 1004");
+            Assert.AreEqual(949 + 49 + 6 + 30, full.ResolvedInternalReferenceCount, "949 + run-events 참조 49 = 998, FIX-QA-05 (#379): + NodeBuff poolId 3·effectId 3 = 1004, IMP-093: + 함정 30 = 1034");
         }
 
         [Test]
@@ -643,7 +643,7 @@ namespace DarkLegion.Tests.EditMode
             foreach (string cls in new[] { "NEC", "ELE", "BEA", "HOL" })
             {
                 var classPool = new HashSet<string>(pools["POOL.CLASS." + cls].Cast<string>());
-                Assert.AreEqual(32, classPool.Count, cls);
+                Assert.AreEqual(cls == "BEA" ? 38 : 32, classPool.Count, cls); // IMP-093: BEA 함정 6
                 Assert.IsTrue(classPool.Contains($"RD15_C_{cls}_SS01"), cls + " A-08: 클래스 전용 시작 스킬은 보상 후보");
                 Assert.IsFalse(classPool.Contains($"RD15_C_{cls}_SM01"), cls + " A-08: 시작 몬스터는 보상 후보 아님");
                 Assert.IsFalse(classPool.Any(id => id.StartsWith("RD15_C_COM_SS", StringComparison.Ordinal)), cls + " 공통 시작 카드 제외");

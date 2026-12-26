@@ -626,6 +626,62 @@
     },
     {
       "args": [
+        "trap=text:keyword.Trap.name",
+        "when=text:trap.when.TrapEnemyAttack",
+        "amount=EFF.BEA.TR01/amount"
+      ],
+      "key": "card.RD15_C_BEA_TR01.desc",
+      "ko": "{trap}. {when} 그 적에게 피해 {amount}."
+    },
+    {
+      "args": [
+        "trap=text:keyword.Trap.name",
+        "when=text:trap.when.TrapEnemyAttack",
+        "status=EFF.BEA.TR02/statusId",
+        "amount=EFF.BEA.TR02/amount"
+      ],
+      "key": "card.RD15_C_BEA_TR02.desc",
+      "ko": "{trap}. {when} 그 적에게 {status} {amount} 부여."
+    },
+    {
+      "args": [
+        "trap=text:keyword.Trap.name",
+        "when=text:trap.when.TrapEnemySpecial",
+        "amount=EFF.BEA.TR03/amount"
+      ],
+      "key": "card.RD15_C_BEA_TR03.desc",
+      "ko": "{trap}. {when} 모든 적 몬스터(보스 본체 제외)에게 피해 {amount}."
+    },
+    {
+      "args": [
+        "trap=text:keyword.Trap.name",
+        "when=text:trap.when.TrapAllyDied",
+        "amount=EFF.BEA.TR04/amount"
+      ],
+      "key": "card.RD15_C_BEA_TR04.desc",
+      "ko": "{trap}. {when} 카드 {amount}장 드로우."
+    },
+    {
+      "args": [
+        "trap=text:keyword.Trap.name",
+        "when=text:trap.when.TrapPlayerHpLost",
+        "amount=EFF.BEA.TR05/amount"
+      ],
+      "key": "card.RD15_C_BEA_TR05.desc",
+      "ko": "{trap}. {when} 그 적에게 피해 {amount}."
+    },
+    {
+      "args": [
+        "trap=text:keyword.Trap.name",
+        "when=text:trap.when.TrapEnemyStatusApplied",
+        "status=EFF.BEA.TR06/statusId",
+        "amount=EFF.BEA.TR06/amount"
+      ],
+      "key": "card.RD15_C_BEA_TR06.desc",
+      "ko": "{trap}. {when} 정해진 상태는 {status}. 그 적에게 피해 {amount}."
+    },
+    {
+      "args": [
         "amount=EFF.DAMAGE.BASE3/amount"
       ],
       "key": "card.RD15_C_COM_SS01.desc",
@@ -645,6 +701,46 @@
       ],
       "key": "card.RD15_C_COM_SS03.desc",
       "ko": "지정한 아군 하나의 ATK +{amount}. 이번 라운드 종료까지. 이미 적용 중인 아군에게는 중첩 불가."
+    },
+    {
+      "args": [
+        "trap=text:keyword.Trap.name",
+        "when=text:trap.when.TrapEnemyAttack",
+        "amount=EFF.COM.TR01/amount"
+      ],
+      "key": "card.RD15_C_COM_TR01.desc",
+      "ko": "{trap}. {when} 그 적에게 피해 {amount}."
+    },
+    {
+      "args": [
+        "trap=text:keyword.Trap.name",
+        "when=text:trap.when.TrapAllyLethal",
+        "shield=STATUS_SHIELD/id",
+        "amount=EFF.COM.TR02/amount"
+      ],
+      "key": "card.RD15_C_COM_TR02.desc",
+      "ko": "{trap}. {when} 치명 피해를 받게 될 아군에게 {shield} {amount} 부여."
+    },
+    {
+      "args": [
+        "trap=text:keyword.Trap.name",
+        "when=text:trap.when.TrapEnemySpawned",
+        "amount=EFF.COM.TR03/branches.0.steps.0:Damage.amount",
+        "status=EFF.COM.TR03/branches.0.steps.1:ApplyStatus.statusId",
+        "amount2=EFF.COM.TR03/branches.0.steps.1:ApplyStatus.amount"
+      ],
+      "key": "card.RD15_C_COM_TR03.desc",
+      "ko": "{trap}. {when} 그 적에게 피해 {amount}. 대상이 생존하면 {status} {amount2}라운드 부여."
+    },
+    {
+      "args": [
+        "trap=text:keyword.Trap.name",
+        "when=text:trap.when.TrapEnemySpecial",
+        "status=EFF.COM.TR04/statusId",
+        "amount=EFF.COM.TR04/amount"
+      ],
+      "key": "card.RD15_C_COM_TR04.desc",
+      "ko": "{trap}. {when} 그 적에게 {status} {amount}라운드 부여."
     },
     {
       "args": [

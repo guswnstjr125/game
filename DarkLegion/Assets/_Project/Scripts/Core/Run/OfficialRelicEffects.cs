@@ -370,14 +370,14 @@ namespace DarkLegion.Core
         {
             var origin = ctx.CurrentOrigin;
             return origin != null && origin.CardInstanceId.HasValue
-                && (origin.Source == BattleEventSource.Skill || origin.Source == BattleEventSource.Summon);
+                && (origin.Source == BattleEventSource.Skill || origin.Source == BattleEventSource.Trap || origin.Source == BattleEventSource.Summon);
         }
 
         private static bool IsAllyPoisonGrant(BattleContext ctx)
         {
             var origin = ctx.CurrentOrigin;
             if (origin == null) return false;
-            if (origin.Source == BattleEventSource.Skill || origin.Source == BattleEventSource.Summon) return true;
+            if (origin.Source == BattleEventSource.Skill || origin.Source == BattleEventSource.Trap || origin.Source == BattleEventSource.Summon) return true;
             if (origin.Actor == null || origin.Actor.Team != TeamType.Player) return false;
             return origin.Source == BattleEventSource.Trigger || origin.Source == BattleEventSource.DirectAttack;
         }

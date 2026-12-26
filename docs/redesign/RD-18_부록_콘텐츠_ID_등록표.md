@@ -204,6 +204,23 @@ IMP-038의 복합 효과는 `EFF.NEC.BLOOD_MARK`, `EFF.ELE.IMBUE`, `EFF.BEA.SEED
 | `CUR_004` | 피의 대가 | CUR | Curse | 0 | `EFF.CUR_004` | 이벤트 | RD-15 R4-C |
 | `CUR_005` | 망각 | CUR | Curse | 1 | `EFF.CUR_005` | 이벤트 | RD-15 R4-C |
 
+### 1.1 함정 카드 10종 (IMP-093, 상세 설계 DR-04)
+
+카드 합계는 182 + 10 = **192종**(Monster 90, Skill 97, Curse 5), `EffectDef`는 195 + 10 = **205행**이다. 비용과 효과 수치는 모두 PROVISIONAL이며 MS-08에서 확정한다.
+
+| 정식 ID | 이름 | 클래스 | 구분 | 비용 | 참조 | 획득 풀 | 근거 |
+|---|---|---|---|---:|---|---|---|
+| `RD15_C_COM_TR01` | 가시 덫 | COM | Skill | 1 | `EFF.COM.TR01` | 공통 보스·상점 | 상세 설계 §6.3.3 (IMP-093, 수치 PROVISIONAL) |
+| `RD15_C_COM_TR02` | 버팀목 장치 | COM | Skill | 1 | `EFF.COM.TR02` | 공통 보스·상점 | 상세 설계 §6.3.3 (IMP-093, 수치 PROVISIONAL) |
+| `RD15_C_COM_TR03` | 경보 종 | COM | Skill | 1 | `EFF.COM.TR03` | 공통 보스·상점 | 상세 설계 §6.3.3 (IMP-093, 수치 PROVISIONAL) |
+| `RD15_C_COM_TR04` | 연막 통 | COM | Skill | 1 | `EFF.COM.TR04` | 공통 보스·상점 | 상세 설계 §6.3.3 (IMP-093, 수치 PROVISIONAL) |
+| `RD15_C_BEA_TR01` | 곰덫 | BEA | Skill | 2 | `EFF.BEA.TR01` | 클래스 보상 | 상세 설계 §6.3.3 (IMP-093, 수치 PROVISIONAL) |
+| `RD15_C_BEA_TR02` | 독침 함정 | BEA | Skill | 1 | `EFF.BEA.TR02` | 클래스 보상 | 상세 설계 §6.3.3 (IMP-093, 수치 PROVISIONAL) |
+| `RD15_C_BEA_TR03` | 몰이 그물 | BEA | Skill | 2 | `EFF.BEA.TR03` | 클래스 보상 | 상세 설계 §6.3.3 (IMP-093, 수치 PROVISIONAL) |
+| `RD15_C_BEA_TR04` | 피 냄새 | BEA | Skill | 1 | `EFF.BEA.TR04` | 클래스 보상 | 상세 설계 §6.3.3 (IMP-093, 수치 PROVISIONAL) |
+| `RD15_C_BEA_TR05` | 역습 신호 | BEA | Skill | 1 | `EFF.BEA.TR05` | 클래스 보상 | 상세 설계 §6.3.3 (IMP-093, 수치 PROVISIONAL) |
+| `RD15_C_BEA_TR06` | 추적 표식 | BEA | Skill | 1 | `EFF.BEA.TR06` | 클래스 보상 | 상세 설계 §6.3.3 (IMP-093, 수치 PROVISIONAL) |
+
 ## 2. 아군 몬스터 100종
 
 일반 소환은 카드 사용으로 내는 정의다. 토큰은 효과 생성, 진화 전용은 진화로만 생긴다. 부활 아님은 토큰·융합 결과·진화 전용이다.

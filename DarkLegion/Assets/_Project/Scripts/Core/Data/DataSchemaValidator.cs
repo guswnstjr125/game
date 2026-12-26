@@ -195,13 +195,15 @@ namespace DarkLegion.Core
                 CompositeEffectSchema.ValidateOfficialHolCardContract(kv.Key, kv.Value, errors);
                 CompositeEffectSchema.ValidateCardKindContract(kv.Key, kv.Value, commonOfficial, errors);
                 CompositeEffectSchema.ValidateOfficialCommonCardContract(kv.Key, kv.Value, commonOfficial, errors);
+                TrapDataSchema.ValidateCard(kv.Key, kv.Value, errors);
                 string cardClass = kv.Value.TryGetRaw("classId", out object rawCardClass) ? rawCardClass as string : null;
                 if (cardClass == "COM" || cardClass == "CUR")
                     foreach (var (field, effectId) in CardEffectRefs(kv.Value))
                         CompositeEffectSchema.ValidateCommonCardCapabilities(kv.Key, field, effectId,
                             effectRowsForCards.TryGetValue(effectId, out DataRow effectRow) ? effectRow : null, errors);
             }
-            // RD-18 §11 (IMP-039E FIX-01): curseCardId 대상은 저주 카드여야 한다. RD-12·RD-15 R4-C (FIX-03): 카드 풀 저주 금지·POOL.COMMON 23종
+            TrapDataSchema.ValidateReferences(table => indexedTables[table], errors);
+            // RD-18 §11 (IMP-039E FIX-01): curseCardId 대상은 저주 카드여야 한다. RD-12·RD-15 R4-C (FIX-03): 카드 풀 저주 금지·POOL.COMMON 27종
             DataRow LoadedCard(string cardId) => indexedTables[SchemaTableNames.CardDef].TryGetValue(cardId, out DataRow c) ? c : null;
             foreach (string curseTable in new[] { SchemaTableNames.EffectDef, SchemaTableNames.BossPatternDef, SchemaTableNames.EnemyDef })
                 foreach (var kv in indexedTables[curseTable])
@@ -416,6 +418,8 @@ namespace DarkLegion.Core
                 CompositeEffectSchema.ValidateOfficialHolEffectContract(id, row, errors);
                 // RD-18 §6.10 (IMP-039E FIX-04·08·D-1~3): 공식 공용·저주 효과 21종 고정 검증 (단일·복합)
                 CompositeEffectSchema.ValidateOfficialCommonEffectContract(id, row, errors);
+                // DR-03 (IMP-093): 함정 효과 10종과 함정 전용 대상
+                TrapDataSchema.ValidateEffect(id, row, errors);
                 if (row.Str("kind") == "Composite") continue;
                 ValidateLimitFields(SchemaTableNames.EffectDef, id, row, errors);
                 MonsterTraitSchema.ValidateEffectFields(id, row, errors);
@@ -1245,6 +1249,10 @@ namespace DarkLegion.Core
             CheckCount(SchemaTableNames.CardDef, "kind=Monster", CountKind(tableKinds[SchemaTableNames.CardDef], "Monster"), SchemaInvariants.MonsterCardCount, errors);
             CheckCount(SchemaTableNames.CardDef, "kind=Skill", CountKind(tableKinds[SchemaTableNames.CardDef], "Skill"), SchemaInvariants.SkillCardCount, errors);
             CheckCount(SchemaTableNames.CardDef, "kind=Curse", CountKind(tableKinds[SchemaTableNames.CardDef], "Curse"), SchemaInvariants.CurseCardCount, errors);
+
+            // DR-04: 카드 수에서 짐작하지 않고 고유 효과 ID 수를 따로 센다 (공식 전체 카탈로그만)
+            if (options.Context == CatalogValidationContext.Official)
+                CheckCount(SchemaTableNames.EffectDef, "total", indexedTables[SchemaTableNames.EffectDef].Count, SchemaInvariants.TotalEffectCount, errors);
 
             CheckCount(SchemaTableNames.AllyMonsterDef, "total", indexedTables[SchemaTableNames.AllyMonsterDef].Count, SchemaInvariants.AllyMonsterCount, errors);
 

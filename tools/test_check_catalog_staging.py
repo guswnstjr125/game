@@ -173,7 +173,7 @@ class CompositeEffectTests(unittest.TestCase):
         report = staging.validate_workbooks([workbook])
         self.assertTrue(report['ok'], report['errors'])
         self.assertEqual(len(report['pending_external_references']), 9)
-        self.assertEqual(len(staging.load_official_registry()), 561)  # 548 + §3.1 EFF.ENE 6 + §3.2 BP.BOSS 5 + EFF.BOSS 2
+        self.assertEqual(len(staging.load_official_registry()), 561 + 20)  # IMP-093: 함정 카드 10 + 효과 10, 548 + §3.1 EFF.ENE 6 + §3.2 BP.BOSS 5 + EFF.BOSS 2
 
     def test_start_skill_effects_match_rd15(self):
         workbook = ROOT / "DarkLegion" / "CatalogStaging" / "classes.xlsx"

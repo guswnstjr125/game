@@ -47,6 +47,15 @@ namespace DarkLegion.Core
                 Error("branches", "비어 있지 않은 분기 배열이 필요합니다.");
                 return refs;
             }
+            if (family == TrapDataSchema.Family)
+            {
+                // 묶음의 모양은 TrapDataSchema.ValidateEffect가 맡고, 여기서는 상태 참조만 넘긴다.
+                if (!TrapDataSchema.IsTrapEffect(row)) Error("triggerEvent", "TrapTriggered 묶음은 함정 발동 조건이 필요합니다 (DR-03).");
+                foreach (var (step, path) in StepsOf(branches))
+                    if (Value(step, "statusId") is string status && !string.IsNullOrWhiteSpace(status))
+                        refs.Add((path + ".statusId", status, StaticContentKind.Status));
+                return refs;
+            }
             if (OfficialFusionRecipes.ContainsKey(id) && family != "F10")
                 Error("branches", "공식 융합 스킬은 F10 융합 레시피 선택이어야 합니다 (FIX-02).");
             if (OfficialBeaShapes.TryGetValue(id, out var beaShape) && (family != beaShape.family || BeaShapeSignature(family, branches) != beaShape.signature))
@@ -182,6 +191,8 @@ namespace DarkLegion.Core
             ["RevivedAllyBundle"] = "F21",
             // RD-18 §6.10 (IMP-039E 사용자 A안 승인 D-2): 공용 스킬 전용 F22 버린 더미 공용 비몬스터 스킬 회수 (EFF.COM.G23 전용)
             ["SelectedDiscardCommonSkill"] = "F22",
+            // 상세 설계 §6.3.6·§8.2 DR-03 (IMP-093): 함정 전용 F23 두 단계 묶음 (delayed 카드 전용)
+            [TrapDataSchema.BranchTarget] = TrapDataSchema.Family,
         };
         private static readonly string[] LockedCounts = { "One", "TwoOrMore" };
         private static readonly string[] TokenSlots = { "FirstEmpty", "SacrificeReserved" };
@@ -353,6 +364,7 @@ namespace DarkLegion.Core
             ["F15"] = new[] { "triggerEvent", "targetScope", "entityCombatLimit", "successRule" },
             ["F18"] = new[] { "triggerEvent", "targetScope", "entityCombatLimit", "successRule", "limitShareKey" },
             ["F21"] = new[] { "triggerEvent", "targetScope", "originalCardCombatLimit", "successRule" },
+            [TrapDataSchema.Family] = new[] { "triggerEvent", "targetScope" },
         };
 
         private sealed class MonsterFamilyShape
@@ -498,7 +510,7 @@ namespace DarkLegion.Core
 
         private static bool IsSkillOnlyFamily(string family) =>
             family == "F7" || family == "F10" || family == "F11" || family == "F12" || family == "F13"
-            || family == "F16" || family == "F17" || family == "F19" || family == "F20" || family == "F22";
+            || family == "F16" || family == "F17" || family == "F19" || family == "F20" || family == "F22" || family == TrapDataSchema.Family;
 
         // FIX-02: 공식 융합 스킬의 레시피 목록 (RD-15 R3-C 기믹 스킬, RD-18 부록 §6). 추가·누락·대체·순서 변경을 거부한다.
         private static readonly Dictionary<string, string[]> OfficialFusionRecipes = new Dictionary<string, string[]>(StringComparer.Ordinal)
@@ -1552,9 +1564,10 @@ namespace DarkLegion.Core
                 ["CUR_005"] = ("망각", "Curse", "CUR", 1, "EFF.CUR_005", true, false),
             };
 
-        /// <summary>RD-12·RD-15 R4-A·R4-B: POOL.COMMON 공식 23종 (공통 몬스터 7 + 공통 획득 스킬 16).</summary>
+        /// <summary>RD-12·RD-15 R4-A·R4-B: POOL.COMMON 공식 27종 (공통 몬스터 7 + 공통 획득 스킬 16 + 공용 함정 4, DR-04).</summary>
         internal static readonly string[] OfficialCommonPool =
-            OfficialCommonCards.Where(kv => kv.Value.classId == "COM").Select(kv => kv.Key).ToArray();
+            OfficialCommonCards.Where(kv => kv.Value.classId == "COM").Select(kv => kv.Key)
+                .Concat(TrapDataSchema.OfficialCards.Where(kv => kv.Value.classId == "COM").Select(kv => kv.Key)).ToArray();
 
         // 공식 단일 효과 15종 (id·displayName을 뺀 전체 필드, 정렬 JSON). 사용 불가 저주 2종은 OnDraw, 사용 가능 3종은 CardPlayConfirmed (D-3).
         private static readonly Dictionary<string, string> OfficialCommonSingleEffects = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -1607,7 +1620,7 @@ namespace DarkLegion.Core
         /// <summary>RD-18 §6.10 (IMP-039E FIX-04·08·D-1~3): 공식 공용·저주 효과 21종 고정 검증 (단일·복합). staging·전체 카탈로그 공통.</summary>
         internal static void ValidateOfficialCommonEffectContract(string id, DataRow row, List<DataValidationError> errors)
         {
-            if (row == null || CommonEffectCardClass(id) == null) return;
+            if (row == null || CommonEffectCardClass(id) == null || TrapDataSchema.IsTrapEffectId(id)) return;
             void Err(string field, string msg) => errors.Add(new DataValidationError(
                 SchemaTableNames.EffectDef, id, field, SchemaErrorKind.RuleInvariantViolation, "", msg));
             string label = $"공식 공용·저주 효과 '{id}'";
@@ -1781,7 +1794,7 @@ namespace DarkLegion.Core
                 $"'{target}'는 저주 카드(kind Curse·classId CUR)여야 합니다 (RD-18 §11, FIX-01)."));
         }
 
-        /// <summary>RD-12·RD-15 R4-C (IMP-039E FIX-03): 카드 풀에 저주 금지, POOL.COMMON은 공식 23종과 정확히 일치.</summary>
+        /// <summary>RD-12·RD-15 R4-C (IMP-039E FIX-03): 카드 풀에 저주 금지, POOL.COMMON은 공식 27종과 정확히 일치.</summary>
         internal static void ValidateCommonPoolRules(string poolId, DataRow row, Func<string, DataRow> loadedCard, List<DataValidationError> errors)
         {
             if (row == null || row.Str("kind") != "Card" || !row.TryGetRaw("entries", out object raw) || !(raw is IReadOnlyList<object> entries)) return;
@@ -1797,7 +1810,16 @@ namespace DarkLegion.Core
             var actual = entries.OfType<string>().ToList();
             if (actual.Count != OfficialCommonPool.Length || !new HashSet<string>(actual, StringComparer.Ordinal).SetEquals(OfficialCommonPool))
                 errors.Add(new DataValidationError(SchemaTableNames.PoolDef, poolId, "entries", SchemaErrorKind.RuleInvariantViolation, "",
-                    "공식 공통 획득 카드 23종과 일치해야 합니다 (RD-12, RD-15 R4-A·R4-B, FIX-03)."));
+                    "공식 공통 획득 카드 27종과 일치해야 합니다 (RD-12, RD-15 R4-A·R4-B, FIX-03, DR-04)."));
+        }
+
+        private static IEnumerable<(IReadOnlyDictionary<string, object> step, string path)> StepsOf(IReadOnlyList<object> branches)
+        {
+            for (int i = 0; i < branches.Count; i++)
+                if (branches[i] is IReadOnlyDictionary<string, object> branch && Value(branch, "steps") is IReadOnlyList<object> steps)
+                    for (int j = 0; j < steps.Count; j++)
+                        if (steps[j] is IReadOnlyDictionary<string, object> step)
+                            yield return (step, $"branches[{i}].steps[{j}]");
         }
 
         private static bool HasFields(IReadOnlyDictionary<string, object> obj, params string[] fields) =>

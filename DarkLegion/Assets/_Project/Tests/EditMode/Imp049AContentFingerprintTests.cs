@@ -251,7 +251,7 @@ namespace DarkLegion.Tests.EditMode
                 Assert.AreNotEqual(_official.ContentFingerprint, FingerprintWith(table,
                     rows => EditRow(rows, 0, r => r["id"] = (string)r["id"] + "X")), table + " 변경이 지문에 들어간다");
             }
-            Assert.AreEqual(644, total, "16개 논리 테이블 644행 전체");
+            Assert.AreEqual(664, total, "16개 논리 테이블 664행 전체");
         }
 
         [Test]

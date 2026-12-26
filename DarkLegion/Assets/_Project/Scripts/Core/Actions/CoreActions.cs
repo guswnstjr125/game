@@ -366,7 +366,9 @@ namespace DarkLegion.Core
                         DeathKind.Damage,
                         damageGroupId,
                         isExecute: IsExecute,
-                        statusTickAttribution: IsStatusTick && DotType.HasValue ? StatusTickAttribution : StatusDamageAttribution.None);
+                        // 함정은 처치자 개체가 없는 플레이어 스킬 피해다 (RD-13 U13-7).
+                        statusTickAttribution: IsStatusTick && DotType.HasValue ? StatusTickAttribution
+                            : EventSource == BattleEventSource.Trap ? StatusDamageAttribution.Player : StatusDamageAttribution.None);
                 }
 
                 if (attackerWillDie)
@@ -379,6 +381,9 @@ namespace DarkLegion.Core
                         damageGroupId,
                         isExecute: false);
                 }
+
+                if (Target is RuntimePlayer && LastDealt > 0 && !DotType.HasValue)
+                    context.Traps.OnPlayerHpLost(Source, b1EventSeq ?? bundleCause);
             }
             finally
             {
@@ -524,6 +529,7 @@ namespace DarkLegion.Core
                     killerDiedInSameBundle,
                     c => EnqueueLegacyKillEffects(c, DeathRecord, Unit, effectiveKiller, killerDiedInSameBundle),
                     c => MonsterEffects.EnqueueLegacyDeathEffects(c, DeathRecord, Unit));
+                if (!IsSacrifice && Unit is RuntimeMonster && Unit.Team == TeamType.Player) context.Traps.OnAllyDied(effectiveKiller);
             }
             finally
             {

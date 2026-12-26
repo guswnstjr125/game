@@ -29,7 +29,7 @@ class RequiredKeysTest(unittest.TestCase):
 
     def test_counts_by_group(self):
         got = collections.Counter(group for group, _, _ in self.keys.values())
-        self.assertEqual(got["카드"], 182)
+        self.assertEqual(got["카드"], 192)
         self.assertEqual(got["적"], 25)
         self.assertEqual(got["보스 단계"], 50)
         self.assertEqual(got["유물"], 12)

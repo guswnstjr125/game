@@ -212,14 +212,14 @@ namespace DarkLegion.Tests.EditMode
 
             var all = AllSheets();
             Assert.AreEqual(17, all.Count); // IMP-041A: enemies.xlsx, IMP-041B: bosses.xlsx, IMP-041C: encounters.xlsx, IMP-043B: run-events.xlsx 추가
-            Assert.AreEqual(528 + 26 + 12 + 25 + 53, all.Values.Sum(wb => wb.Values.Sum(rows => rows.Count))); // IMP-043B: EventDef 8 + MapSlotTemplate 45
+            Assert.AreEqual(528 + 26 + 12 + 25 + 53 + 20, all.Values.Sum(wb => wb.Values.Sum(rows => rows.Count))); // IMP-043B: EventDef 8 + MapSlotTemplate 45
             int Count(string table) => all.Values.Sum(wb => wb.TryGetValue(table, out var rows) ? rows.Count : 0);
-            Assert.AreEqual((25, 195, 182, 100, 16),
+            Assert.AreEqual((25, 205, 192, 100, 16),
                 (Count(EneT), Count(EffT), Count(SchemaTableNames.CardDef), Count(SchemaTableNames.AllyMonsterDef), Count(SchemaTableNames.PoolDef)));
             var full = ValidateDocs(all);
             Assert.IsTrue(full.IsValid, Dump(full.Errors));
             Assert.AreEqual(0, full.PendingExternalReferences.Count);
-            Assert.AreEqual(847 + 11 + 8 + 9 + 8 + 66 + 49 + 6, full.ResolvedInternalReferenceCount); // IMP-041C: 인카운터 원소 66, IMP-043B: run-events 참조 49, FIX-QA-05 (#379): NodeBuff poolId 3·effectId 3 +6
+            Assert.AreEqual(847 + 11 + 8 + 9 + 8 + 66 + 49 + 6 + 30, full.ResolvedInternalReferenceCount); // IMP-041C: 인카운터 원소 66, IMP-043B: run-events 참조 49, FIX-QA-05 (#379): NodeBuff poolId 3·effectId 3 +6
         }
 
         [Test]
@@ -233,7 +233,7 @@ namespace DarkLegion.Tests.EditMode
             var res = ValidateDocs(all);
             Assert.IsTrue(res.IsValid, Dump(res.Errors));
             Assert.AreEqual(0, res.PendingExternalReferences.Count);
-            Assert.AreEqual(847 + 6, res.ResolvedInternalReferenceCount); // FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 +6
+            Assert.AreEqual(847 + 6 + 30, res.ResolvedInternalReferenceCount); // FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 +6
         }
 
         // ---------- F02~F14·F17 거부 사례 (Python REJECTIONS와 같은 표) ----------
@@ -473,7 +473,7 @@ namespace DarkLegion.Tests.EditMode
 
         private static SchemaValidationResult ValidateFull(Dictionary<string, List<DataRow>> tables, SchemaValidationOptions options = null)
         {
-            var sheets = tables.Select(kv => new DataSheet(kv.Key, "test", kv.Value)).ToArray();
+            var sheets = DataSchemaValidationTests.Sheets(tables);
             return DataSchemaValidator.Validate(new GameData(sheets), options);
         }
 

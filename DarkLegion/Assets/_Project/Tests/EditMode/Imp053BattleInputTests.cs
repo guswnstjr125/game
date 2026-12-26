@@ -230,7 +230,8 @@ namespace DarkLegion.Tests.EditMode
             [6] = "G03 G07 G08 G18 NEC_SK03 NEC_SK05 NEC_SK06 NEC_GK02 ELE_SK06 BEA_SK03 BEA_SK07 BEA_GK04 BEA_GK05 HOL_SK01 HOL_SK04 HOL_SK05",
             [7] = "ELE_GK06", [8] = "G22", [9] = "G23 NEC_SK07 BEA_GK08 ELE_GK05", [10] = "HOL_RK01 HOL_RK02 HOL_RK03 HOL_RK04",
             [11] = "NEC_GK08", [12] = "NEC_GK01 NEC_GK03 NEC_GK04 NEC_GK07", [13] = "NEC_GK05", [14] = "NEC_GK06",
-            [15] = "NEC_NM12 NEC_NM13 NEC_TP03", [16] = "ELE_GK01 ELE_GK02 ELE_GK03 ELE_GK04", [18] = "CUR_001 CUR_002 CUR_003 CUR_004 CUR_005"
+            [15] = "NEC_NM12 NEC_NM13 NEC_TP03", [16] = "ELE_GK01 ELE_GK02 ELE_GK03 ELE_GK04", [18] = "CUR_001 CUR_002 CUR_003 CUR_004 CUR_005",
+            [19] = "COM_TR01 COM_TR02 COM_TR03 COM_TR04 BEA_TR01 BEA_TR02 BEA_TR03 BEA_TR04 BEA_TR05 BEA_TR06"
         };
 
         [Test]
@@ -238,7 +239,7 @@ namespace DarkLegion.Tests.EditMode
         {
             var types = Table.SelectMany(p => p.Value.Split(' ').Select(id => (id: id.StartsWith("CUR_") ? id : "RD15_C_" + id, type: p.Key))).ToDictionary(p => p.id, p => p.type);
             var cards = AllCards().ToArray();
-            Assert.AreEqual(182, cards.Length);
+            Assert.AreEqual(192, cards.Length);
             foreach (var card in cards)
                 Assert.AreEqual(types.TryGetValue(card.Id, out int type) ? type : card.Type == CardType.Monster ? 17 : -1, (int)CardInputFlow.TypeOf(card), card.Id);
             Assert.AreEqual(87, cards.Count(c => CardInputFlow.TypeOf(c) == CardInputType.Summon));

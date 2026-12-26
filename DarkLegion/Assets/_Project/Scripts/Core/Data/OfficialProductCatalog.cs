@@ -975,6 +975,10 @@ namespace DarkLegion.Core
                     else
                         throw new OfficialCombatDataException(SchemaTableNames.EffectDef, eid, "id", "IMP-082 효과가 소유자에 연결되지 않았습니다.");
                 }
+                else if (TrapDataSchema.IsTrapEffectId(eid) && boundSkillEffects.TryGetValue(eid, out var trapOwners))
+                {
+                    bindings.Add(new OfficialEffectBinding(eid, kind, "IMP-093", SchemaTableNames.CardDef, trapOwners.Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray()));
+                }
                 else if (OfficialCompositeSkillFamily.AssignedEffectIds.Contains(eid) && boundSkillEffects.TryGetValue(eid, out var s89Owners))
                 {
                     bindings.Add(new OfficialEffectBinding(eid, kind, "IMP-089", SchemaTableNames.CardDef, s89Owners.Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray()));

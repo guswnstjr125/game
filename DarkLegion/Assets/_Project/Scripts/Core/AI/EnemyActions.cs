@@ -493,8 +493,11 @@ namespace DarkLegion.Core
             && CanExecuteMonster(ctx.Allies.FirstOrDefault(a => entry.Intent.TargetId.Equals(a.EntityId)), entry.Def);
 
         private static bool CanExecuteMonster(RuntimeUnit target, EnemyActionDef action) =>
-            target is RuntimeMonster && target.CurrentHP > 0
-            && (long)target.CurrentHP * action.ExecuteThresholdDenominator <= (long)target.MaxHP.FinalValue * action.ExecuteThresholdNumerator;
+            target is RuntimeMonster && MeetsExecution(target.CurrentHP, target.MaxHP.FinalValue, action);
+
+        /// <summary>이 HP가 처형 조건을 채우는지. 함정 예상 조회는 앞 피해를 셈한 HP를 넣는다.</summary>
+        internal static bool MeetsExecution(int hp, int maxHp, EnemyActionDef action) =>
+            hp > 0 && (long)hp * action.ExecuteThresholdDenominator <= (long)maxHp * action.ExecuteThresholdNumerator;
 
         private static void ExecuteCore(BattleContext ctx, RuntimeEnemy self, EnemyActionDef d, RuntimeUnit forced, IntentScope scope)
         {

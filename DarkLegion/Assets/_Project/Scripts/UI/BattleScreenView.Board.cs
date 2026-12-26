@@ -56,6 +56,7 @@ namespace DarkLegion.UI
             DrawAllies(snap);
             DrawEnemies(snap);
             DrawRightEnd(snap);
+            DrawTraps(snap);
             if (_flow != null && snap.Hand.All(c => c.InstanceId != _selectedCard)) ClearSelection();
             DrawHand(snap, open);
             DrawInput(snap, open);
@@ -218,6 +219,63 @@ namespace DarkLegion.UI
             PointAtTarget(box, boss);
         }
 
+        /// <summary>함정 칸. 번호가 발동 순서다. 짧은 글로 조건과 효과를 보이고 전체 문장은 상세에서 읽는다 (DC-UI-BTL-10).</summary>
+        void DrawTraps(BattleScreenSnapshot snap)
+        {
+            UiKit.Clear(_trapRow);
+            for (int i = 0; i < BattleLayout.TrapSlots; i++)
+            {
+                var view = i < snap.Traps.Length ? snap.Traps[i] : null;
+                var box = Spot(_trapRow, "Trap_" + (i + 1), BattleLayout.Trap(i), view == null ? Color.clear : UiKit.Panel);
+                if (view == null)
+                {
+                    box.GetComponent<Image>().raycastTarget = false;
+                    Dashed(box, 224f, 88f);
+                    Line(box, "Empty", "함정 " + (i + 1) + "\n빈 칸", 22, 0f, 76f).color = Quiet;
+                    continue;
+                }
+                UiKit.Frame(box, 224f, 88f, 2f, Quiet);
+                Line(box, "Name", view.Order + "  " + NameOf(view.CardId) + (view.RoundsLeft.HasValue ? "  " + view.RoundsLeft + "라운드" : ""), 22, 28f, 32f, 21);
+                Line(box, "When", TrapWhen(view), 21, 0f, 32f, 21).color = Quiet;
+                Line(box, "Effect", string.Join(" · ", view.Effects.Select(TrapEffect)), 21, -28f, 32f, 21);
+                Action detail = () => ShowDetail(TrapDetail(view));
+                box.gameObject.AddComponent<Clicker>().Right = Inspecting(detail);
+                Tip?.Invoke(box.gameObject, "함정 " + view.Order + " · " + NameOf(view.CardId), TrapBody(view));
+            }
+        }
+
+        string TrapWhen(InstalledTrapView trap)
+        {
+            switch (trap.Condition)
+            {
+                case TrapCondition.EnemyAttack: return "적 직접 공격 시";
+                case TrapCondition.EnemySpecial: return "적 특수 행동 시";
+                case TrapCondition.EnemySpawned: return "적 등장 시";
+                case TrapCondition.AllyLethal: return "아군 치명 피해 시";
+                case TrapCondition.AllyDied: return "아군 사망 시";
+                case TrapCondition.PlayerHpLost: return "내 HP 감소 시";
+                case TrapCondition.EnemyStatusApplied: return "적 " + NameOf(trap.ConditionStatusId) + " 부여 시";
+                default: return "[MISSING:" + trap.Condition + "]";
+            }
+        }
+
+        string TrapEffect(TrapEffectView effect)
+        {
+            switch (effect.Kind)
+            {
+                case TrapStepKind.Damage: return (effect.AllEnemies ? "모든 적 피해 " : "피해 ") + effect.Amount;
+                case TrapStepKind.Shield: return "보호막 " + effect.Amount;
+                case TrapStepKind.Draw: return "드로우 " + effect.Amount;
+                default: return NameOf(effect.StatusId) + " " + effect.Amount;
+            }
+        }
+
+        string TrapBody(InstalledTrapView trap) => Display.CardDescription(trap.CardId)
+            + (trap.RoundsLeft.HasValue ? "\n남은 라운드 " + trap.RoundsLeft + ". 기한이 지나면 발동하지 않고 버린 더미로 갑니다." : "");
+
+        string TrapDetail(InstalledTrapView trap) => "함정 " + trap.Order + " · " + NameOf(trap.CardId) + "\n" + TrapBody(trap)
+            + "\n\n" + Display.OfficialText("keyword.Trap.desc");
+
         void DrawIntent(RectTransform box, SlotView slot, float y, float height)
         {
             Line(box, "Text", slot.ExecuteAuraTurns > 0 ? "처형 오라 " + slot.ExecuteAuraTurns + "턴" : _session.Context.UsesOfficialCombat ? IntentText(slot.IntentInfo) : slot.IntentLabel, 21, y, height, 21);
@@ -256,6 +314,7 @@ namespace DarkLegion.UI
             if (intent == null) yield break;
             if (intent.Blocked) yield return "차단 예정";
             if (intent.ExecuteRisk) yield return "처형 위험!";
+            if (intent.Traps.Length > 0) yield return "발동 함정 " + string.Join("·", intent.Traps);
             if (intent.WillRetarget) yield return "대상 변경 예정";
             if (intent.CanChange) yield return "변경 가능";
         }
@@ -303,11 +362,11 @@ namespace DarkLegion.UI
             return label;
         }
 
-        /// <summary>적이나 예고에 포인터를 올리면 예고 대상까지 선을 잇고 대상을 두른다.</summary>
+        /// <summary>적이나 예고에 포인터를 올리면 예고 대상까지 선을 잇고 대상을 두른다. 발동할 함정도 두른다 (DC-UI-BTL-10).</summary>
         void PointAtTarget(RectTransform from, SlotView slot)
         {
             var intent = slot.IntentInfo;
-            if (intent == null || !intent.TargetsPlayer && intent.TargetUnitId == null && intent.AreaUnitIds.Length == 0) return;
+            if (intent == null || intent.Traps.Length == 0 && !intent.TargetsPlayer && intent.TargetUnitId == null && intent.AreaUnitIds.Length == 0) return;
             var hover = from.gameObject.AddComponent<HoverTip>();
             hover.Show = _ =>
             {
@@ -317,6 +376,7 @@ namespace DarkLegion.UI
                 for (int i = 0; i < snap.Allies.Length; i++)
                     if (snap.Allies[i].Occupied && (snap.Allies[i].UnitId == intent.TargetUnitId || intent.AreaUnitIds.Contains(snap.Allies[i].UnitId)))
                         Link(from, _allyRow.Find("Ally_" + (i + 1)));
+                foreach (int order in intent.Traps) Mark(_trapRow.Find("Trap_" + order), "TrapTarget");
             };
             hover.Hide = _ => { if (_linkRow != null) UiKit.Clear(_linkRow); };
         }
@@ -331,7 +391,15 @@ namespace DarkLegion.UI
             var line = UiKit.Box(_linkRow, "Link", Warn, (a.x + b.x) / 2f, (a.y + b.y) / 2f, Vector2.Distance(a, b), 5f);
             line.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(a.y - b.y, a.x - b.x) * Mathf.Rad2Deg);
             line.GetComponent<Image>().raycastTarget = false;
-            var frame = UiKit.Box(_linkRow, "LinkTarget", Color.clear, b.x - target.rect.width / 2f, b.y, target.rect.width, target.rect.height);
+            Mark(to);
+        }
+
+        void Mark(Transform to, string name = "LinkTarget")
+        {
+            if (to == null) return;
+            var target = (RectTransform)to;
+            Vector2 at = _linkRow.InverseTransformPoint(target.position);
+            var frame = UiKit.Box(_linkRow, name, Color.clear, at.x, at.y, target.rect.width, target.rect.height);
             frame.GetComponent<Image>().raycastTarget = false;
             UiKit.Frame(frame, target.rect.width, target.rect.height, 5f, Warn);
         }
@@ -342,7 +410,8 @@ namespace DarkLegion.UI
             if (intent == null || intent.Action == IntentAction.None) return "";
             string text = "\n\n예고: " + IntentText(intent).Replace("\n", " ");
             if (intent.StatusId != null) text += "\n맞으면 " + Display.StatusName(new StatusView { OfficialId = intent.StatusId }) + " " + intent.StatusAmount;
-            string badges = string.Join(", ", Badges(slot));
+            if (intent.Traps.Length > 0) text += "\n발동할 함정: " + string.Join(", ", intent.Traps.Select(n => n + "번"));
+            string badges = string.Join(", ", Badges(slot).Where(b => !b.StartsWith("발동 함정")));
             if (badges != "") text += "\n" + badges;
             if (intent.Action == IntentAction.Execution) text += "\n대상의 HP가 최대의 절반 이하면 보호막과 방어를 무시하고 쓰러뜨립니다. 아니면 일반 공격입니다.";
             if (intent.Damage > 0) text += "\n예상 피해입니다. 실제 피해는 행동 직전에 정해집니다.";
@@ -540,13 +609,6 @@ namespace DarkLegion.UI
             _intentRow = Group(_board, "Intents", BattleLayout.Intent(0), BattleLayout.Intent(BattleField.EnemySlotCount - 1));
             _bossRow = Group(_board, "RightEnd", BattleLayout.Boss, BattleLayout.Boss);
             _trapRow = Group(_board, "Traps", BattleLayout.Trap(0), BattleLayout.Trap(BattleLayout.TrapSlots - 1));
-            for (int i = 0; i < BattleLayout.TrapSlots; i++)
-            {
-                var trap = Spot(_trapRow, "Trap_" + (i + 1), BattleLayout.Trap(i), Color.clear);
-                trap.GetComponent<Image>().raycastTarget = false;
-                Dashed(trap, 224f, 88f);
-                Line(trap, "Empty", "함정 " + (i + 1) + "\n빈 칸", 22, 0f, 76f).color = Quiet;
-            }
 
             _tutorial = UiProductText.Label(Spot(_board, "GuideLine", BattleLayout.Guide, UiKit.Panel), "", 24, 12f, 4f);
             _resources = UiKit.Shrink(UiProductText.Label(Spot(_board, "Crystal", BattleLayout.Crystal, UiKit.Panel), "", 28, 8f, 4f));

@@ -163,6 +163,7 @@ namespace DarkLegion.Core
             int sacrifice = def.SacrificeMax ?? handler?.SacrificeMax ?? 0;
             if (def.Type == CardType.Curse) return CardInputType.Curse;
             if (def.Type == CardType.Monster) return sacrifice > 0 ? CardInputType.OptionalSacrifice : CardInputType.Summon;
+            if (def.Trap != null) return CardInputType.Trap;
             if (def.IsFusionCard) return CardInputType.Fusion;
             if (def.ImbuesElement) return CardInputType.AllyElement;
             if (handler == null) return def.ActivatesEvolution ? CardInputType.Ally : CardInputType.None;
@@ -212,6 +213,7 @@ namespace DarkLegion.Core
                 case CardInputType.NoTarget:
                 case CardInputType.DrawPileSearch:
                 case CardInputType.Curse:
+                case CardInputType.Trap:
                     break;
                 default:
                     Connected = false;
@@ -301,7 +303,9 @@ namespace DarkLegion.Core
             if (def == null || Type == CardInputType.None || !Connected) return "사용 불가";
             if (def.Type == CardType.Curse && _handler == null) return "사용할 수 없는 저주";
             if (_battle.Player.CurrentCrystal < CardPlayer.ResolveCost(Card)) return "크리스탈 부족";
-            if (_required == 0 && Check(_picks) == PlayResult.Ok) return null;
+            var check = Check(_picks);
+            if (check == PlayResult.TrapZoneFull) return "함정은 " + TrapZone.Limit + "개까지 설치";
+            if (_required == 0 && check == PlayResult.Ok) return null;
             // 희생하지 않아도 되는 몬스터 카드는 희생을 골라도 만석에서 쓸 수 없다 (RD08-S14).
             if (!_battle.Field.AutoAllySlot().HasValue && (def.Type == CardType.Monster || Type == CardInputType.Revive)) return "빈 칸 없음";
             if (_required > 0 && Options().Any(o => o.Valid)) return null;

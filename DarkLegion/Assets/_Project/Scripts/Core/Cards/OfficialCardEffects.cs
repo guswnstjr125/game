@@ -617,6 +617,15 @@ namespace DarkLegion.Core
             if (rest.Count != 1) throw new OfficialCombatDataException(t, id, "effectIds", "실행 효과는 정확히 1개입니다");
             if (sacrificeFirst && kindText != "Skill") throw new OfficialCombatDataException(t, id, "effectIds", "Sacrifice는 스킬 카드만 씁니다");
             var row = lookup(SchemaTableNames.EffectDef, rest[0]) ?? throw new OfficialCombatDataException(t, id, "effectId", $"EffectDef가 없습니다: {rest[0]}");
+            if (card.TryGetRaw("delayed", out object delayed) && delayed is bool isTrap && isTrap)
+            {
+                if (kindText != "Skill" || sacrificeFirst || !TrapDataSchema.IsTrapEffect(row))
+                    throw new OfficialCombatDataException(t, id, "delayed", "함정은 함정 효과 하나를 가진 스킬 카드입니다");
+                var trap = NewDefinition(card, kindText);
+                trap.Trap = TrapDefinition.FromRows(card, row, lookup);
+                trap.Official = new OfficialCard(new ReadOnlyCollection<string>(ids), false, null, new CardHandler(), "IMP-093");
+                return trap;
+            }
             var owner = OfficialCardEffect.Classify(row);
             if (owner == OfficialEffectRuntimeOwner.Imp082Composite)
                 return OfficialCompositeCards.CreateCardDefinition(card, lookup);

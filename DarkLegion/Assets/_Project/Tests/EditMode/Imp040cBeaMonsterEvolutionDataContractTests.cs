@@ -560,7 +560,7 @@ namespace DarkLegion.Tests.EditMode
             // 고정물의 상태 ID는 ST.*이다. 공식 BEA 특성 Poison(STATUS_POISON) 참조를 해소하도록 상태 행을 더한다.
             tables[SchemaTableNames.StatusDef].Add(new DataRow(new Dictionary<string, object>(StringComparer.Ordinal)
                 { ["id"] = "STATUS_POISON", ["displayName"] = "Poison", ["kind"] = "Poison", ["maxStacks"] = 20.0 }));
-            var sheets = tables.Select(kv => new DataSheet(kv.Key, "test", kv.Value)).ToArray();
+            var sheets = DataSchemaValidationTests.Sheets(tables);
             return GameDataLoader.ValidateSchema(new GameData(sheets), SchemaValidationOptions.StructuralOnly);
         }
 
@@ -603,7 +603,7 @@ namespace DarkLegion.Tests.EditMode
             var dict = cards[index].Columns.ToDictionary(col => col, col => { cards[index].TryGetRaw(col, out object v); return v; }, StringComparer.Ordinal);
             dict["monsterId"] = M + "EV01";
             cards[index] = new DataRow(dict);
-            var result = GameDataLoader.ValidateSchema(new GameData(tables.Select(kv => new DataSheet(kv.Key, "test", kv.Value)).ToArray()), SchemaValidationOptions.StructuralOnly);
+            var result = GameDataLoader.ValidateSchema(new GameData(DataSchemaValidationTests.Sheets(tables)), SchemaValidationOptions.StructuralOnly);
             Assert.IsTrue(result.Errors.Any(e => e.Table == SchemaTableNames.CardDef && e.RecordId == "RD15_C_M003" && e.Field == "monsterId"
                                                  && e.ErrorKind == SchemaErrorKind.ReferenceKindMismatch), Dump(result.Errors.Where(IsBeaRelated)));
         }

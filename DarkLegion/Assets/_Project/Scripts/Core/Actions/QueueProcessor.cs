@@ -295,6 +295,27 @@ namespace DarkLegion.Core
             return true;
         }
 
+        /// <summary>
+        /// 큐 밖에서 바로 처리하는 효과 하나(선언형 함정, 상세 설계 §6.3.2). 등록한 트리거와 같은 깊이·실행 예산을 쓴다.
+        /// 여기서 생긴 사망·트리거는 큐에 남아 다음 <see cref="Process()"/>가 처리한다.
+        /// </summary>
+        internal void RunNested(string reason, System.Action body)
+        {
+            int depth = CurrentTriggerDepth + 1;
+            if (depth > BattleLimits.MaxTriggerDepth)
+            {
+                EmergencyCleanup($"trigger depth {depth} > {BattleLimits.MaxTriggerDepth}");
+                return;
+            }
+            if (_processDepth == 0) _executeAttempts = 0; // 큐 밖의 효과도 자기 예산으로 시작한다
+            if (!TryConsumeExecutionBudget(reason)) return;
+            TotalExecuted++;
+            int previous = CurrentTriggerDepth;
+            CurrentTriggerDepth = depth;
+            try { body(); }
+            finally { CurrentTriggerDepth = previous; }
+        }
+
         internal void EmergencyCleanup(string reason)
         {
             if (EmergencyStopped) return; // 비상 중단 진단은 한 번만 남긴다

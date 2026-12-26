@@ -17,12 +17,12 @@ import export_game_data  # noqa: E402
 import official_catalog_excel_check  # noqa: E402
 
 EXPECTED_COUNTS = {
-    "CardDef": 182,
+    "CardDef": 192,
     "AllyMonsterDef": 100,
     "EnemyDef": 25,
     "EncounterDef": 25,
     "BossPatternDef": 5,
-    "EffectDef": 195,
+    "EffectDef": 205,
     "PoolDef": 16,
     "ClassDef": 4,
     "StatusDef": 8,
@@ -45,11 +45,11 @@ class BuildOfficialCatalogTests(unittest.TestCase):
         headers, rows, report = build_official_catalog.collect_staging_tables(staging)
         self.assertEqual(report["errors"], [])
         self.assertEqual(report["pending_external_references"], [])
-        self.assertEqual(report["resolved_internal_references"], 998 + 6)  # FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
+        self.assertEqual(report["resolved_internal_references"], 998 + 6 + 30)  # FIX-QA-05 (#379): statuses-buffs.xlsx NodeBuff poolId 3·effectId 3 내부 해소 +6
         self.assertEqual(len(rows), 16)
         actual_counts = {t: len(rows[t]) for t in export_game_data.CATALOG_TABLES}
         self.assertEqual(actual_counts, EXPECTED_COUNTS)
-        self.assertEqual(sum(actual_counts.values()), 644)
+        self.assertEqual(sum(actual_counts.values()), 664)
 
         # 모든 테이블이 ID 서수(Ordinal) 정렬되어 있는지 확인
         for table, table_rows in rows.items():
@@ -76,7 +76,7 @@ class BuildOfficialCatalogTests(unittest.TestCase):
             doc = json.loads((json_dir / f"{table}.json").read_text(encoding="utf-8"))
             self.assertEqual(len(doc["rows"]), expected, f"{table}.json row count mismatch")
             total += len(doc["rows"])
-        self.assertEqual(total, 644)
+        self.assertEqual(total, 664)
 
     def test_deterministic_rebuild_and_drift_detection(self):
         staging = ROOT / "DarkLegion" / "CatalogStaging"

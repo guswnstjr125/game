@@ -656,6 +656,9 @@ namespace DarkLegion.Core
             }
 
             ValidateCardPermissions(tableRowsById, errors);
+            TrapDataSchema.ValidateReferences(table => tableRowsById.TryGetValue(table, out var stagedRows)
+                ? stagedRows.Select(kv => new KeyValuePair<string, DataRow>(kv.Key, kv.Value.row))
+                : Enumerable.Empty<KeyValuePair<string, DataRow>>(), errors);
             // RD-18 §6.2·§6.4·§6.6 FIX-06: 스킬 전용 복합 효과(F7·F10~F13·F16·F17)는 7개 효과 참조 테이블 전체에서 스킬 카드 effectId 단독만 허용한다.
             foreach (string table in CompositeEffectSchema.AllEffectReferenceTables)
                 if (tableRowsById.TryGetValue(table, out var sourceRows))
@@ -763,6 +766,8 @@ namespace DarkLegion.Core
             CompositeEffectSchema.ValidateOfficialHolEffectContract(id, row, errors);
             // RD-18 §6.10 (IMP-039E FIX-04·08·D-1~3): 공식 공용·저주 효과 21종 고정 검증 (단일·복합)
             CompositeEffectSchema.ValidateOfficialCommonEffectContract(id, row, errors);
+            // DR-03 (IMP-093): 함정 효과 10종과 함정 전용 대상
+            TrapDataSchema.ValidateEffect(id, row, errors);
             foreach (var reference in CompositeEffectSchema.Validate(id, row, errors))
             {
                 CheckReference(domain, SchemaTableNames.EffectDef, id, reference.field, reference.id, reference.kind,
@@ -1287,6 +1292,7 @@ namespace DarkLegion.Core
                 // RD-18 §6.10 (IMP-039E PM-FIX-01): staging은 공식 도메인 문맥이다. 공식 효과 적재 여부와 무관하게 공식 카드 28종 고정과 Curse effectId 필수를 적용한다.
                 CompositeEffectSchema.ValidateCardKindContract(id, row, true, errors);
                 CompositeEffectSchema.ValidateOfficialCommonCardContract(id, row, true, errors);
+                TrapDataSchema.ValidateCard(id, row, errors);
                 var fields = CardEffectFields(row);
                 bool leadsWithSacrifice = fields.Count > 0 && fields[0].id == "Sacrifice";
                 int sacrifices = fields.Count(f => f.id == "Sacrifice");
@@ -1351,7 +1357,7 @@ namespace DarkLegion.Core
         {
             if (!tableRowsById.TryGetValue(SchemaTableNames.PoolDef, out var pools)) return;
             tableRowsById.TryGetValue(SchemaTableNames.CardDef, out var loadedCards);
-            // RD-12·RD-15 R4-C (IMP-039E FIX-03): 카드 풀 저주 금지, POOL.COMMON 공식 23종
+            // RD-12·RD-15 R4-C (IMP-039E FIX-03): 카드 풀 저주 금지, POOL.COMMON 공식 27종
             foreach (var kv in pools)
                 CompositeEffectSchema.ValidateCommonPoolRules(kv.Key, kv.Value.row,
                     entry => loadedCards != null && loadedCards.TryGetValue(entry, out var c) ? c.row : null, errors);
