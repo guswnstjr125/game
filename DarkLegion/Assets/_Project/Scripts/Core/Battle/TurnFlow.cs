@@ -46,7 +46,8 @@ namespace DarkLegion.Core
             ctx.FixIntents();
         }
 
-        public static BattleOutcome EndPlayerTurn(BattleContext ctx)
+        /// <param name="legacyBatch">레거시 방어·일괄 공격을 먼저 실행할지. 공식 화면의 턴 종료는 false다 (DC-BTL-03).</param>
+        public static BattleOutcome EndPlayerTurn(BattleContext ctx, bool legacyBatch = true)
         {
             // AwaitChoice·전투 종료·비상 중단·중간 선택·비 PlayerPhase: 무효 (RD05-R04, SAFE-011-02·03·04)
             if (ctx.BlocksNormalInput || ctx.IsBattleEnded || ctx.IsSessionClosed) return ctx.Outcome;
@@ -59,6 +60,12 @@ namespace DarkLegion.Core
 
             // 레거시 Resolve: 명시 방어만. 미공격 자동 방어 없음 (F23, RD05-R05).
             ctx.State = BattleState.Resolving;
+            if (legacyBatch && ResolveLegacyBatch(ctx) != BattleOutcome.None) return ctx.Outcome;
+            return FinishRound(ctx);
+        }
+
+        static BattleOutcome ResolveLegacyBatch(BattleContext ctx)
+        {
             var order = Enumerable.Range(0, BattleField.AllySlotCount)
                 .Select(i => ctx.Field.At(TeamType.Player, (SlotPosition)i) as RuntimeMonster)
                 .Where(m => m != null && !m.IsDead).ToList();
@@ -84,8 +91,11 @@ namespace DarkLegion.Core
                     if (ctx.EvaluateOutcome() != BattleOutcome.None) return ctx.Outcome;
                 }
             }
-            if (ctx.EvaluateOutcome() != BattleOutcome.None) return ctx.Outcome;
+            return ctx.EvaluateOutcome();
+        }
 
+        static BattleOutcome FinishRound(BattleContext ctx)
+        {
             // 단계 6: 플레이어 턴 종료 (손패) — 라운드 종료와 분리 (TURN-011-05, SAFE-011-09)
             ctx.RunSystemPhase("PlayerTurnEnd", c =>
             {

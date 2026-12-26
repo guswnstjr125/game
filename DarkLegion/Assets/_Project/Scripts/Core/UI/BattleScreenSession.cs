@@ -15,6 +15,7 @@ namespace DarkLegion.Core
         SetAttackTarget,
         Move,
         EndTurn,
+        Attack,
         Inspect,
         ChooseDiscard,
         ChooseReplace
@@ -59,6 +60,7 @@ namespace DarkLegion.Core
                 case BattleScreenInput.ToggleCommand:
                 case BattleScreenInput.SetAttackTarget:
                 case BattleScreenInput.EndTurn:
+                case BattleScreenInput.Attack:
                     return state == BattleState.PlayerPhase || state == BattleState.CommandPhase;
                 case BattleScreenInput.ChooseDiscard:
                     return state == BattleState.WaitingDiscard;
@@ -104,6 +106,10 @@ namespace DarkLegion.Core
         public bool Selectable;
         /// <summary>쓰기 전에 카드 1장을 골라야 한다 (GUI-09). 후보는 <see cref="BattleScreenSession.CardChoices"/>.</summary>
         public CardPick Pick;
+        /// <summary>공식 카드의 입력 유형 (§7.6). 공식 전투가 아니면 None이다.</summary>
+        public CardInputType Input;
+        /// <summary>쓸 수 없는 까닭. 쓸 수 있거나 다른 이유로 잠긴 동안이면 null.</summary>
+        public string BlockedReason;
     }
 
     /// <summary>아군 3칸·적 5칸 (`37` §2.1).</summary>
@@ -211,6 +217,12 @@ namespace DarkLegion.Core
         public int? QueuedEnemyCount;
         /// <summary>지금 예고대로면 플레이어가 받을 예상 피해 합계. 막힐 행동은 뺀다.</summary>
         public int IncomingDamage;
+        /// <summary>지금 공격할 수 있는 아군들의 남은 공격 횟수 합계.</summary>
+        public int AttacksLeft;
+        /// <summary>지금 쓸 수 있는 손패 수.</summary>
+        public int PlayableCards;
+        /// <summary>전체 자동 공격을 시작할 수 없는 까닭. 시작할 수 있으면 None.</summary>
+        public AutoAttackStop AutoAttackBlock;
         /// <summary>유물의 발동 한도 (획득 순), 노드 버프, 층 디버프.</summary>
         public IReadOnlyList<RelicUseView> Relics = new RelicUseView[0];
         public IReadOnlyList<RunBuffView> NodeBuffs = new RunBuffView[0];
@@ -414,7 +426,7 @@ namespace DarkLegion.Core
                         return UiInputState.ChoicePending;
                     case BattleState.PlayerPhase:
                     case BattleState.CommandPhase:
-                        return UiInputState.Ready;
+                        return Context.ActiveChoice != null ? UiInputState.ChoicePending : UiInputState.Ready;
                     default:
                         return UiInputState.Resolving;
                 }
@@ -495,6 +507,9 @@ namespace DarkLegion.Core
             }
             if (!snap.BossBattle) snap.QueuedEnemyCount = Context.EnemyReserveQueueCount;
             snap.IncomingDamage = Context.PreviewIncomingDamage();
+            snap.AttacksLeft = Context.Allies.Where(Context.CanStillAttack).Sum(a => a.RemainingAttacks);
+            snap.PlayableCards = snap.Hand.Count(c => c.Playable);
+            snap.AutoAttackBlock = NextAutoAttack(null).Stop;
             snap.Relics = RunSummaryView.RelicsOf(_run, Context);
             snap.NodeBuffs = RunSummaryView.NodeBuffsOf(_run);
             snap.FloorDebuffs = RunSummaryView.FloorDebuffsOf(_run);
@@ -602,6 +617,56 @@ namespace DarkLegion.Core
             return Commit(() => Context.PlayCard(card, target) == PlayResult.Ok, () => { });
         }
 
+        /// <summary>공식 카드 한 장의 입력을 시작한다. 모으는 동안 전투는 바뀌지 않는다. 지금 쓸 수 없는 카드면 null.</summary>
+        public CardInputFlow BeginCard(int instanceId)
+        {
+            var card = FindHand(instanceId);
+            return card == null || !Context.UsesOfficialCombat || !ViewOf(card).Playable ? null : new CardInputFlow(Context, card);
+        }
+
+        /// <summary>모은 선택으로 카드를 쓴다. 비용과 효과는 여기서 한 번만 처리된다.</summary>
+        public bool TryPlay(CardInputFlow input)
+        {
+            if (input == null || FindHand(input.Card.InstanceId) != input.Card || !input.Ready) return false;
+            bool summon = Context.Cards.Get(input.Card.CardId).Type == CardType.Monster;
+            if (!Allows(summon ? BattleScreenInput.Summon : BattleScreenInput.PlaySkillOrAction) || !TutorialCard(input.Card.CardId)) return false;
+            return Commit(() => Context.PlayCard(input.ToPlay()) == PlayResult.Ok, summon ? AfterSummon : (Action)null);
+        }
+
+        /// <summary>아군 하나로 적 하나를 직접 공격한다 (DC-BTL-01). 거부되면 아무것도 바뀌지 않는다.</summary>
+        public bool TryAttack(string allyId, string enemyId)
+        {
+            var ally = LivingAlly(allyId);
+            var enemy = FindUnit(enemyId) as RuntimeEnemy;
+            return ally != null && enemy != null && Attack(ally, enemy);
+        }
+
+        bool Attack(RuntimeMonster ally, RuntimeEnemy enemy) =>
+            Allows(BattleScreenInput.Attack) && Commit(() => Context.TryAttack(ally, enemy).Accepted, null);
+
+        /// <summary>이 아군이 이 적을 공격하면 어떻게 되는지. 아군이나 적이 없으면 null.</summary>
+        public AttackPreview PreviewAttack(string allyId, string enemyId)
+        {
+            var ally = LivingAlly(allyId);
+            var enemy = FindUnit(enemyId) as RuntimeEnemy;
+            return ally == null || enemy == null ? null : Context.PreviewAttack(ally, enemy);
+        }
+
+        /// <summary>자동 공격의 다음 공격 또는 멈춘 까닭. 아무것도 바꾸지 않는다.</summary>
+        public AutoAttackStep NextAutoAttack(string previousAllyId)
+        {
+            if (IsClosed) return new AutoAttackStep(AutoAttackStop.SessionClosed);
+            if (_faulted || _paused || _busy || TutorialBlocking) return new AutoAttackStep(AutoAttackStop.Busy);
+            return AutoAttackPlanner.Next(Context, FindUnit(previousAllyId) as RuntimeMonster);
+        }
+
+        /// <summary>자동 공격을 한 번 진행한다. 공격 한 번은 개별 공격 한 번과 같은 명령이다.</summary>
+        public AutoAttackStep StepAutoAttack(string previousAllyId)
+        {
+            var step = NextAutoAttack(previousAllyId);
+            return step.Stop != AutoAttackStop.None || Attack(step.Attacker, step.Target) ? step : new AutoAttackStep(AutoAttackStop.Busy);
+        }
+
         /// <summary>공통 희생 Crystal은 없다 (RD08-D06). 기존 화면 호환을 위해 항상 0.</summary>
         public int SacrificeGain(string unitId) => 0;
 
@@ -671,7 +736,8 @@ namespace DarkLegion.Core
             if (!Allows(BattleScreenInput.EndTurn)) return false;
             return Execute(() =>
             {
-                var outcome = Context.EndPlayerTurn();
+                // 공식 전투의 턴 종료는 공격을 만들지 않는다 (DC-BTL-03). 레거시 전투만 방어·일괄 공격을 먼저 실행한다.
+                var outcome = Context.UsesOfficialCombat ? Context.EndPlayerTurnOnly() : Context.EndPlayerTurn();
                 if (outcome == BattleOutcome.None && Context.Outcome == BattleOutcome.None) BeginPlayerTurn();
                 else Settle();
                 return true;
@@ -859,8 +925,21 @@ namespace DarkLegion.Core
                 else if (Allows(BattleScreenInput.PlaySkillOrAction) && TutorialPlay(card.CardId, null))
                     playable = TargetAvailable(target) && (handler == null || handler.Pick == CardPick.None || Candidates(card).Any());
             }
+            string reason = null;
+            var input = CardInputType.None;
+            if (Context.UsesOfficialCombat)
+            {
+                var flow = new CardInputFlow(Context, card);
+                input = flow.Type;
+                bool open = Context.Outcome == BattleOutcome.None && TutorialCard(card.CardId)
+                    && Allows(monster ? BattleScreenInput.Summon : BattleScreenInput.PlaySkillOrAction);
+                if (open) reason = flow.BlockedReason();
+                playable = open && reason == null;
+            }
             return new HandCardView
             {
+                Input = input,
+                BlockedReason = reason,
                 Selectable = Context.Outcome == BattleOutcome.None && Context.State == BattleState.WaitingDiscard,
                 Pick = handler == null ? CardPick.None : handler.Pick,
                 InstanceId = card.InstanceId,

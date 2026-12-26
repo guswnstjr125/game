@@ -994,6 +994,13 @@ namespace DarkLegion.Core
             return BlocksNormalInput ? Outcome : TurnFlow.EndPlayerTurn(this);
         }
 
+        /// <summary>공격을 실행하지 않는 턴 종료 (DC-BTL-03, RD05-R05). 남은 공격과 크리스탈이 있어도 끝난다.</summary>
+        public BattleOutcome EndPlayerTurnOnly()
+        {
+            if (IsReadOnlyCallback) throw new System.InvalidOperationException("cannot end player turn during read-only callback");
+            return BlocksNormalInput ? Outcome : TurnFlow.EndPlayerTurn(this, legacyBatch: false);
+        }
+
         /// <summary>
         /// 시스템 단계 JU. 이미 JU 안이면 본문만 실행하고 결과 코드 정착은 바깥 JU에 맡긴다 (`RD05-R01·R03`).
         /// </summary>

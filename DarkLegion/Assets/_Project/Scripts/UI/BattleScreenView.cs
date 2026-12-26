@@ -198,6 +198,7 @@ namespace DarkLegion.UI
             if (before == 4 || before == 5) _session.AdvanceTipClock(Time.unscaledDeltaTime);
             var keys = Keyboard.current;
             if (keys != null) ReadKeys(keys);
+            RunAutoAttack();
             if (_session.TutorialStep != _shownTip) Refresh();
         }
 
@@ -235,20 +236,17 @@ namespace DarkLegion.UI
                 EndTurn();
                 return;
             }
+            if (ReadOfficialKeys(keys)) return;
             if (!Can(UiInputRequest.KeyDigit)) return;
             var digits = new[]
             {
                 Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5,
                 Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9, Key.Digit0
             };
+            int pressed = Array.FindIndex(digits, d => keys[d].wasPressedThisFrame);
+            if (pressed < 0) return;
             var snapshot = _session.Capture();
-            var hand = snapshot.Hand;
-            for (int i = 0; i < digits.Length && i < hand.Length; i++)
-            {
-                if (!keys[digits[i]].wasPressedThisFrame) continue;
-                ClickCard(hand[i], snapshot.ChoiceRequestId);
-                return;
-            }
+            if (pressed < snapshot.Hand.Length) ClickCard(snapshot.Hand[pressed], snapshot.ChoiceRequestId);
         }
 
         void EndTurn()
@@ -268,6 +266,13 @@ namespace DarkLegion.UI
         public void DropOn(SlotPosition position, bool allySlot, int cardInstance, string unitId)
         {
             if (Blocked() || _modal || _session.Context.Outcome != BattleOutcome.None) return;
+            if (Official)
+            {
+                var snap = _session.Capture();
+                var at = (allySlot ? snap.Allies : snap.Enemies).FirstOrDefault(s => s.Position == position);
+                DropOfficial(at != null && at.Occupied ? at.UnitId : null, allySlot, cardInstance, unitId);
+                return;
+            }
             // 드래그도 선택 → 확정과 같은 길이다 (RD-20 §7.1). 고른 것을 끌면 그 확정이고, 다른 것을 끌면 새 진행 입력이라 선택 중에는 막힌다.
             bool picked = cardInstance >= 0 ? cardInstance == _selectedCard : !string.IsNullOrEmpty(unitId) && unitId == _selectedAlly;
             var request = picked ? UiInputRequest.ConfirmSelection : UiInputRequest.Progress;
@@ -283,6 +288,12 @@ namespace DarkLegion.UI
             }
             ClearSelection();
             Refresh();
+        }
+
+        internal void Drop(SlotDrop slot, int cardInstance, string unitId)
+        {
+            if (Official) DropOfficial(slot.UnitId, slot.AllySlot, cardInstance, unitId);
+            else DropOn(slot.Position, slot.AllySlot, cardInstance, unitId);
         }
 
         void ClickCard(HandCardView card, BattleChoiceId? requestId)
@@ -302,6 +313,11 @@ namespace DarkLegion.UI
                 return;
             }
             if (snap.Choice != BattleChoiceMode.None) return;
+            if (Official)
+            {
+                ClickOfficialCard(card);
+                return;
+            }
             if (!card.Playable)
             {
                 ShowDetail(CardDetail(card));
@@ -461,6 +477,11 @@ namespace DarkLegion.UI
                 return;
             }
             if (snap.Choice != BattleChoiceMode.None) return;
+            if (Official)
+            {
+                ClickOfficialAlly(slot);
+                return;
+            }
             if (_selectedCard >= 0)
             {
                 var card = snap.Hand.FirstOrDefault(c => c.InstanceId == _selectedCard);
@@ -492,6 +513,11 @@ namespace DarkLegion.UI
             if (!slot.Occupied) return;
             var snap = _session.Capture();
             if (snap.Choice != BattleChoiceMode.None) return;
+            if (Official)
+            {
+                ClickOfficialEnemy(slot);
+                return;
+            }
             if (_selectedCard >= 0)
             {
                 var card = snap.Hand.FirstOrDefault(c => c.InstanceId == _selectedCard);
@@ -662,6 +688,8 @@ namespace DarkLegion.UI
                 case "T02": return (RectTransform)_resources.transform.parent;
                 case "T03": return _allyRow;
                 case "T04": return _intentRow;
+                case "T05": return _allyRow;
+                case "T06": return (RectTransform)_autoAttack.transform;
                 case "T07": return (RectTransform)_endTurn.transform;
                 case "T08": return _enemyRow;
                 case "T13": return _bossRow;
@@ -821,6 +849,8 @@ namespace DarkLegion.UI
         {
             _selectedCard = -1;
             _selectedAlly = null;
+            _flow = null;
+            _aim = null;
         }
 
         void ShowModal(string body, Action confirm, string confirmLabel)
@@ -846,6 +876,8 @@ namespace DarkLegion.UI
             ClearReviveTargets();
             _modal = false;
             _picking = false;
+            // 목록에서 고르던 카드는 목록을 닫으면 취소다. 아직 아무것도 쓰지 않았다.
+            if (_flow != null && (_flow.Step == CardInputStep.DiscardCard || _flow.Step == CardInputStep.Token)) ClearSelection();
             if (_modalBackdrop != null) _modalBackdrop.gameObject.SetActive(false);
         }
 
@@ -968,6 +1000,8 @@ namespace DarkLegion.UI
         public BattleScreenView Owner;
         public SlotPosition Position;
         public bool AllySlot;
+        /// <summary>칸에 있는 유닛. 비어 있으면 null. 보스 본체는 칸 번호가 없어 이 값으로만 가린다.</summary>
+        public string UnitId;
     }
 
     sealed class DragSource : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
@@ -990,6 +1024,7 @@ namespace DarkLegion.UI
             image.color = new Color(1f, 1f, 1f, 0.35f);
             image.raycastTarget = false;
             _ghost.position = eventData.position;
+            if (Owner != null) Owner.DragStarted(CardInstance, UnitId);
         }
 
         public void OnDrag(PointerEventData eventData)
@@ -1009,6 +1044,7 @@ namespace DarkLegion.UI
                 _ghost.gameObject.SetActive(false);
                 Destroy(_ghost.gameObject);
             }
+            if (Owner != null) Owner.DragEnded();
             bool moved = _moved;
             _moved = false;
             if (!moved) return;
@@ -1018,7 +1054,7 @@ namespace DarkLegion.UI
             {
                 var slot = hit.gameObject.GetComponentInParent<SlotDrop>();
                 if (slot == null || slot.Owner == null) continue;
-                slot.Owner.DropOn(slot.Position, slot.AllySlot, CardInstance, UnitId);
+                slot.Owner.Drop(slot, CardInstance, UnitId);
                 break;
             }
         }

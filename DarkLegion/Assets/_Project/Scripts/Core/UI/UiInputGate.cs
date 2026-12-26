@@ -428,6 +428,30 @@ namespace DarkLegion.Core
             return true;
         }
 
+        /// <summary>
+        /// 자동 공격의 공격 하나를 실행한다. 중지를 요청했거나 화면·일시정지·오류로 멈춘 동안에는 실행하지 않는다.
+        /// 예외가 나면 다른 명령과 같이 잠금을 유지한 채 그대로 던진다.
+        /// </summary>
+        public bool RunAutoAttackStep(UiInputOwner owner, Func<bool> attack)
+        {
+            if (attack == null) throw new ArgumentNullException(nameof(attack));
+            if (!Owns(owner) || !AutoAttackRunning || AutoAttackStopRequested || Paused || _active || State != UiInputState.Resolving) return false;
+            _active = true;
+            _activeState = UiInputState.Resolving;
+            bool done = false;
+            try
+            {
+                bool ok = attack();
+                done = true;
+                return ok;
+            }
+            finally
+            {
+                _active = false;
+                if (!done) Faulted = true;
+            }
+        }
+
         public void EndAutoAttack(UiInputOwner owner)
         {
             if (!Owns(owner)) return;

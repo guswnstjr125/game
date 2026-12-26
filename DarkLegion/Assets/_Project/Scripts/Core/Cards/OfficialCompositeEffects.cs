@@ -327,6 +327,7 @@ namespace DarkLegion.Core
                 SacrificeMax = sacrificeFirst ? 1 : 0,
                 Pick = effect.Family == OfficialCompositeFamily.F7 ? CardPick.DiscardOriginalMonster : CardPick.None,
                 AcceptsTokenChoices = effect.ChoosesToken,
+                TokenCandidates = effect.ChoosesToken ? effect.TokenCandidates.Select(token => token.Id).ToArray() : null,
                 ReservesSacrificeSummonSlot = effect.UsesSacrificeReservedSlot,
                 Validate = (c, p) => OfficialCompositeRuntime.Validate(c, p, effect),
                 Enqueue = (c, p) => OfficialCompositeRuntime.Enqueue(c, p, effect)

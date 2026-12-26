@@ -70,6 +70,9 @@ namespace DarkLegion.Core
         public IReadOnlyList<RuntimeEnemy> LegalAttackTargets(RuntimeMonster attacker) =>
             Enemies.Where(e => CheckAttack(attacker, e) == AttackRejection.None).ToList();
 
+        /// <summary>대상과 관계없이 지금 직접 공격할 수 있는 아군인지.</summary>
+        internal bool CanStillAttack(RuntimeMonster attacker) => CheckAttacker(attacker) == AttackRejection.None;
+
         private AttackRejection CheckAttacker(RuntimeMonster attacker)
         {
             if (IsSessionClosed || IsBattleEnded || BlocksNormalInput || !IsStableBoundary || !AcceptsCommandInput)

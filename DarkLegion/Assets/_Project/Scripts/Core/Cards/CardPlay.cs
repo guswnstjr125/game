@@ -42,7 +42,13 @@ namespace DarkLegion.Core
         /// <summary>손패의 다른 Monster 카드 (연금술 `NEU_ACT_002`).</summary>
         HandMonster,
         /// <summary>버린 더미의 적격 원본 몬스터 카드 (새벽의 이장 F7, IMP-082). 토큰·소멸·임시·전투 생성·융합 결과 제외.</summary>
-        DiscardOriginalMonster
+        DiscardOriginalMonster,
+        /// <summary>손패의 공통 스킬 1장 (공식 카드의 버리기 단계).</summary>
+        HandCommonSkill,
+        /// <summary>버린 더미의 공통 스킬 1장.</summary>
+        DiscardCommonSkill,
+        /// <summary>버린 더미의 융합 재료 몬스터 카드 1장.</summary>
+        DiscardFusionMaterial
     }
 
     /// <summary>융합 영역 (`RD-09` §3): 전장 2기 또는 만석일 때 손패 2장. 혼합은 없다.</summary>
@@ -112,6 +118,14 @@ namespace DarkLegion.Core
         /// <summary>대상 외의 추가 검사 (고른 카드, 칸 등). null이면 통과.</summary>
         public System.Func<BattleContext, CardPlay, bool> Validate;
         internal bool OpensLegacyChoice;
+        /// <summary>적과 함께 아군 1마리도 고르는 카드 (<see cref="CardPlay.SelectedAttackerOrAlly"/>).</summary>
+        internal bool TakesSecondAlly;
+        /// <summary>아군을 1~2마리 고르는 카드. 둘째는 고르지 않아도 된다.</summary>
+        internal bool SecondAllyOptional;
+        /// <summary>뽑을 더미를 살펴 고르는 카드.</summary>
+        internal bool SearchesDrawPile;
+        /// <summary>고를 수 있는 토큰 정의 ID.</summary>
+        internal IReadOnlyList<string> TokenCandidates;
         internal ClassAbility? RequiredClassAbility;
         /// <summary>희생 수 [최소, 최대] (`RD08-S09`). 최대 0이면 희생 카드가 아니다. 최소 ≥ 1이면 희생 조건(필수)이다.</summary>
         public int SacrificeMin;
@@ -136,14 +150,34 @@ namespace DarkLegion.Core
     {
         internal static int ResolveCost(RuntimeCard card) => System.Math.Max(0, card.Cost);
 
+        /// <summary>지금 이 선택으로 쓸 수 있는지 <see cref="Play"/>와 같은 검사로 본다. 비용·상태·난수·사건을 바꾸지 않는다.</summary>
+        internal static PlayResult Check(BattleContext ctx, CardPlay request) => Validate(ctx, request, out _, out _, out _);
+
         public static PlayResult Play(BattleContext ctx, CardPlay request)
         {
+            var result = Validate(ctx, request, out var play, out var handler, out int cost);
+            if (result != PlayResult.Ok) return result;
+            if (ctx.Events.HasActiveJu)
+                Apply(ctx, play, handler, cost);
+            else
+            {
+                var input = new JudgmentInputRecord("PlayCard", ctx.Player.EntityId, play.Target?.EntityId, play.Card.InstanceId);
+                ctx.ExecuteJudgment(input, battle => Apply(battle, play, handler, cost), JudgmentInputKind.Player);
+            }
+            return PlayResult.Ok;
+        }
+
+        private static PlayResult Validate(BattleContext ctx, CardPlay request, out CardPlay play, out CardHandler handler, out int cost)
+        {
+            play = null;
+            handler = null;
+            cost = 0;
             if (ctx.IsReadOnlyCallback || ctx.BlocksNormalInput || ctx.IsApplyingCardUse || ctx.Queue.IsProcessing
                 || ctx.IsResumingChoice || ctx.HasCardUseInActiveJudgment || ctx.Queue.PendingCount >= BattleLimits.MaxQueueCount
                 || ctx.State != BattleState.PlayerPhase || (!ctx.Events.HasActiveJu && ctx.Queue.HasPendingActions))
                 return PlayResult.InvalidPhase;
             if (request == null) return PlayResult.NotInHand;
-            var play = new CardPlay
+            play = new CardPlay
             {
                 Card = request.Card, Target = request.Target, Position = request.Position,
                 ChosenCard = request.ChosenCard, SelectedAttackerOrAlly = request.SelectedAttackerOrAlly,
@@ -156,10 +190,10 @@ namespace DarkLegion.Core
                 return PlayResult.NotInHand;
             play.Def = ctx.Cards?.Get(play.Card.CardId);
             if (play.Def == null) return PlayResult.UnknownCard;
-            int cost = ResolveCost(play.Card);
+            cost = ResolveCost(play.Card);
             if (play.Def.CostFor(play.Card.Upgraded) < 0 || !ctx.Player.CanPayCrystal(cost)) return PlayResult.NotEnoughCrystal;
 
-            var handler = CardEffects.For(play.Def);
+            handler = CardEffects.For(play.Def);
             if (handler?.RequiredClassAbility is ClassAbility ability && !ClassAbilityRules.Allows(play.Def.Class, ability))
                 return PlayResult.InvalidDefinition;
             if (play.TokenChoices != null && play.TokenChoices.Count > 0 && handler?.AcceptsTokenChoices != true)
@@ -201,13 +235,6 @@ namespace DarkLegion.Core
                     if (!TargetOk(ctx, handler.Target, play.Target) || (handler.Validate != null && !handler.Validate(ctx, play)))
                         return PlayResult.InvalidTarget;
                 }
-            }
-            if (ctx.Events.HasActiveJu)
-                Apply(ctx, play, handler, cost);
-            else
-            {
-                var input = new JudgmentInputRecord("PlayCard", ctx.Player.EntityId, play.Target?.EntityId, play.Card.InstanceId);
-                ctx.ExecuteJudgment(input, battle => Apply(battle, play, handler, cost), JudgmentInputKind.Player);
             }
             return PlayResult.Ok;
         }
