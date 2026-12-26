@@ -25,7 +25,7 @@ namespace DarkLegion.UI
             Row(host, root, "유물", chips, 425f);
             chips.Clear();
             foreach (var buff in run.NodeBuffs)
-                chips.Add(("Buff_" + buff.DefinitionId, host.NameOf(buff.DefinitionId) + "\n남은 전투 노드 " + buff.RemainingNodes, "노드 버프 · " + host.NameOf(buff.DefinitionId), RunLabels.NodeBuff(host, buff)));
+                chips.Add(("Buff_" + buff.DefinitionId, host.NameOf(buff.DefinitionId) + "\n남은 노드 " + buff.RemainingNodes, "노드 버프 · " + host.NameOf(buff.DefinitionId), RunLabels.NodeBuff(host, buff)));
             foreach (var debuff in run.FloorDebuffs)
                 chips.Add(("Debuff_" + debuff.InstanceSequence, host.NameOf(debuff.DefinitionId) + "\n" + debuff.Value, "층 디버프 · " + host.NameOf(debuff.DefinitionId),
                     "수치 " + debuff.Value + ". " + (debuff.Purifiable ? "휴식에서 정화할 수 있습니다." : "정화할 수 없습니다.") + " 다음 층으로 가면 사라집니다."));

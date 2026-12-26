@@ -10,6 +10,7 @@ namespace DarkLegion.Core
                 case RunErrorKind.SaveFailed: return "저장하지 못했습니다";
                 case RunErrorKind.SettlementFailed: return "정산을 마치지 못했습니다";
                 case RunErrorKind.EmergencyStopped: return "전투를 안전하게 멈췄습니다";
+                case RunErrorKind.NodeUnavailable: return "이 칸을 열 수 없습니다";
                 case RunErrorKind.CatalogUnreadable: return "게임 데이터를 읽을 수 없습니다";
                 case RunErrorKind.ProfileUnreadable: return "프로필을 읽을 수 없습니다";
                 default: return "이 런을 이어 할 수 없습니다";
@@ -48,6 +49,8 @@ namespace DarkLegion.Core
                     return "프로필 파일을 읽을 수 없습니다. 새 파일로 덮어쓰지 않고 그대로 보관합니다.";
                 case RunErrorKind.EmergencyStopped:
                     return "오류가 생겨 전투를 멈췄습니다. 패배가 아니며 전투 시작 지점의 저장은 그대로 있습니다.";
+                case RunErrorKind.NodeUnavailable:
+                    return "게임 데이터가 맞지 않습니다. 이 칸은 완료되지 않았고 저장도 바뀌지 않았습니다.";
                 default:
                     return "설치된 게임 데이터 파일을 확인해 주세요. 저장 파일은 건드리지 않았습니다.";
             }

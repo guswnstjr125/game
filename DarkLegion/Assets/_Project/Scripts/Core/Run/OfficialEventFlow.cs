@@ -114,6 +114,10 @@ namespace DarkLegion.Core
     /// <summary>RD-12 §7 공식 이벤트 8종의 Core 계약. 레거시 EventFlow와 분리한다.</summary>
     public static class OfficialEventFlow
     {
+        /// <summary>어둠의 내기에서 이겼을 때 고르는 회복 요청량과 골드 (RD-21 PACKAGE-05).</summary>
+        internal const int WagerHeal = 16;
+        internal const int WagerGold = 20;
+
         public static readonly string[] OfficialIds =
         {
             "EVT_DEVIL_PACT", "EVT_BLOOD_ALTAR", "EVT_CURSED_CHEST", "EVT_SOUL_PRISON",
@@ -504,7 +508,7 @@ namespace DarkLegion.Core
         private static OfficialEventResult ResolveCard(RunState run, GameDataLoadResult data, OfficialEventSession session, OfficialEventRequest request)
         {
             if (!request.SkipCard && !request.CardIndex.HasValue) return Fail("card choice required");
-            var cards = session.BranchRolled && session.BranchCard ? session.Option1Cards : CardsFor(session, session.AwaitOption);
+            var cards = AwaitedCards(session);
             if (!request.SkipCard && (request.CardIndex.Value < 0 || request.CardIndex.Value >= cards.Count)) return Fail("invalid card");
             if (session.BranchRolled && session.BranchCard)
             {
@@ -544,9 +548,9 @@ namespace DarkLegion.Core
             if (!request.IntermediateChoice.HasValue || (request.IntermediateChoice.Value != 0 && request.IntermediateChoice.Value != 1))
                 return Fail("intermediate choice required");
             if (request.IntermediateChoice.Value == 0)
-                run.CurrentHp = Math.Min(run.MaxHp, run.CurrentHp + 16);
+                run.CurrentHp = Math.Min(run.MaxHp, run.CurrentHp + WagerHeal);
             else
-                run.Gold += 20;
+                run.Gold += WagerGold;
             session.AwaitingIntermediate = false;
             session.Resolved = true;
             RunProgression.RecordProductEffectConfirmation(run, session.NodeId, "Event:" + session.NodeId + ":" + session.EventId + ":Opt1", "Event");
@@ -858,7 +862,7 @@ namespace DarkLegion.Core
             }
             if (id == "EVT_DEVIL_PACT" && option == 2)
             {
-                if (data.Cards.Get("CUR_002") == null || data.Cards.Get("CUR_004") == null) { reason = "curse"; return false; }
+                if (!HasCard(run, data, "CUR_002") || !HasCard(run, data, "CUR_004")) { reason = "curse"; return false; }
                 if (string.IsNullOrEmpty(session.DevilRelic) || run.HasRelic(session.DevilRelic)) { reason = "relic"; return false; }
                 return RelicAcquisition.CanAcquireForProductPath(run, session.DevilRelic, RelicAcquireChannel.Event, "Event:" + session.NodeId + ":" + id + ":Relic", out _);
             }
@@ -875,7 +879,7 @@ namespace DarkLegion.Core
             }
             if (id == "EVT_CURSED_CHEST" && option == 1)
             {
-                if (data.Cards.Get("CUR_003") == null || string.IsNullOrEmpty(session.ChestRelic)) { reason = "relic"; return false; }
+                if (!HasCard(run, data, "CUR_003") || string.IsNullOrEmpty(session.ChestRelic)) { reason = "relic"; return false; }
                 return RelicAcquisition.CanAcquireForProductPath(run, session.ChestRelic, RelicAcquireChannel.Event, "Event:" + session.NodeId + ":" + id + ":Auto", out _);
             }
             if (id == "EVT_SOUL_PRISON" && option == 1)
@@ -908,16 +912,20 @@ namespace DarkLegion.Core
             }
             if (id == "EVT_DARK_WAGER" && option == 2)
             {
-                if (cards.Count < 1 || data.Cards.Get("CUR_002") == null) { reason = "cards"; return false; }
+                if (cards.Count < 1 || !HasCard(run, data, "CUR_002")) { reason = "cards"; return false; }
                 return true;
             }
             if (id == "EVT_GRAVE_WHISPER" && option == 1)
             {
-                if (data.Cards.Get("CUR_005") == null || session.Option1Cards.Count < 3) { reason = "cards"; return false; }
+                if (!HasCard(run, data, "CUR_005") || session.Option1Cards.Count < 3) { reason = "cards"; return false; }
                 return true;
             }
             return option == 1 || option == 2;
         }
+
+        /// <summary>공식 런은 공식 카드 카탈로그로 판단한다. 레거시 카드 자료가 없어도 저주 선택지가 막히지 않는다.</summary>
+        private static bool HasCard(RunState run, GameDataLoadResult data, string cardId) =>
+            (run.OfficialCatalog?.Cards ?? data.Cards).Get(cardId) != null;
 
         private static bool NeedsCardBeforeApply(OfficialEventSession session, int option)
         {
@@ -929,17 +937,21 @@ namespace DarkLegion.Core
             return false;
         }
 
+        /// <summary>카드 선택을 기다리는 동안의 후보. 확률 분기로 열린 선택은 항상 첫 후보 목록이다.</summary>
+        internal static List<string> AwaitedCards(OfficialEventSession session) =>
+            session.BranchRolled && session.BranchCard ? new List<string>(session.Option1Cards) : CardsFor(session, session.AwaitOption);
+
         private static List<string> CardsFor(OfficialEventSession session, int option) =>
             new List<string>(option == 2 ? session.Option2Cards : session.Option1Cards);
 
-        private static bool NeedsRemove(OfficialEventSession session, int option)
+        internal static bool NeedsRemove(OfficialEventSession session, int option)
         {
             if (session.EventId == "EVT_BLOOD_ALTAR" && option == 2) return true;
             if (session.EventId == "EVT_FORGOTTEN_SHRINE" && option == 2) return true;
             return false;
         }
 
-        private static bool IsLethal(RunState run, OfficialEventSession session, int option)
+        internal static bool IsLethal(RunState run, OfficialEventSession session, int option)
         {
             if (session.EventId == "EVT_BLOOD_ALTAR" && option == 1 && run.CurrentHp == 8) return true;
             if (session.EventId == "EVT_WANDER_MERCHANT" && option == 2 && run.CurrentHp == 4) return true;

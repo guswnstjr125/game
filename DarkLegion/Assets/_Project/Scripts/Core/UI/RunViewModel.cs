@@ -64,6 +64,8 @@ namespace DarkLegion.Core
         public int Value { get; internal set; }
         /// <summary>노드 버프의 남은 노드 수. 층 디버프는 0.</summary>
         public int RemainingNodes { get; internal set; }
+        /// <summary>이 층의 다음 전투까지 남아 있어 그 전투에 적용된다. 노드 버프만 쓴다.</summary>
+        public bool AppliesNextBattle { get; internal set; }
         /// <summary>정화 대상 지정에 쓰는 번호. 노드 버프는 0.</summary>
         public int InstanceSequence { get; internal set; }
         public bool Purifiable { get; internal set; }
@@ -97,6 +99,19 @@ namespace DarkLegion.Core
         public IReadOnlyList<RunBuffView> NodeBuffs { get; internal set; }
         public IReadOnlyList<RunBuffView> FloorDebuffs { get; internal set; }
 
+        /// <summary>모든 노드가 완료 때 1씩 차감하고 얻은 노드는 빼 준다 (RD-10 B03). 층을 옮기면 사라지므로 이 층만 본다.</summary>
+        static bool AppliesNextBattle(RunState run, RunNodeBuff buff)
+        {
+            foreach (var node in run.Map.Nodes.Where(n => n.Floor == run.Floor && n.Position >= run.Node).OrderBy(n => n.Position))
+            {
+                bool battle = node.Kind == NodeKind.Battle || node.Kind == NodeKind.Elite || node.Kind == NodeKind.Boss;
+                if (!battle || run.HasConfirmedNodeEffect(node.Id) || run.TryGetFixedBattleReward(node.Id, out _)) continue;
+                int passed = node.Position - run.Node - (buff.AcquiredNodeId == run.CurrentNodeId ? 1 : 0);
+                return buff.RemainingNodes > passed;
+            }
+            return false;
+        }
+
         internal static RunSummaryView Of(RunState run, BattleContext battle = null)
         {
             var nodes = run.Map.Nodes;
@@ -124,7 +139,7 @@ namespace DarkLegion.Core
                 Deck = run.Deck.Select(c => new RunCardView { InstanceId = c.InstanceId, CardId = c.CardId }).ToList().AsReadOnly(),
                 Relics = run.Relics.ToList().AsReadOnly(),
                 RelicUses = run.Relics.Select(id => RelicUseView.Of(run, battle, id)).ToList().AsReadOnly(),
-                NodeBuffs = run.NodeBuffs.Select(b => new RunBuffView { DefinitionId = b.DefinitionId, Value = b.Value, RemainingNodes = b.RemainingNodes }).ToList().AsReadOnly(),
+                NodeBuffs = run.NodeBuffs.Select(b => new RunBuffView { DefinitionId = b.DefinitionId, Value = b.Value, RemainingNodes = b.RemainingNodes, AppliesNextBattle = AppliesNextBattle(run, b) }).ToList().AsReadOnly(),
                 FloorDebuffs = run.FloorDebuffs.Select(d => new RunBuffView
                 {
                     DefinitionId = d.DefinitionId, Value = d.Value, InstanceSequence = d.InstanceSequence, Purifiable = d.Purifiable
@@ -148,6 +163,9 @@ namespace DarkLegion.Core
         public bool BattleResumed { get; internal set; }
         /// <summary>특수 전투 승리 뒤 카드 선택을 기다린다. 후보는 <see cref="SpecialCards"/>.</summary>
         public IReadOnlyList<string> SpecialCards { get; internal set; }
+        /// <summary>특수 전투 승리의 골드와 회복 요청량. 실제량은 <see cref="RewardHealActual"/>.</summary>
+        public int SpecialGold { get; internal set; }
+        public int SpecialHeal { get; internal set; }
         public FixedBattleReward Reward { get; internal set; }
         /// <summary>보상을 확정하면 실제로 회복할 HP. 요청량은 <see cref="FixedBattleReward.VictoryHealRequested"/>.</summary>
         public int RewardHealActual { get; internal set; }
@@ -157,6 +175,12 @@ namespace DarkLegion.Core
         public OfficialRestSession Rest { get; internal set; }
         public OfficialEventResult Event { get; internal set; }
         public IReadOnlyList<OfficialEventOptionView> EventOptions { get; internal set; }
+        /// <summary>이벤트 화면의 단계와 선택지. 효과가 확정됐으면 null.</summary>
+        public RunEventView EventScreen { get; internal set; }
+        /// <summary>휴식 회복의 요청량·실제량과 비활성 사유.</summary>
+        public OfficialRestHealPreview RestHeal { get; internal set; }
+        /// <summary>방금 확정한 이벤트·휴식의 결과. 이어하기 뒤에는 남아 있지 않다.</summary>
+        public NodeOutcomeView Outcome { get; internal set; }
         /// <summary>현재 이벤트·휴식의 효과가 확정돼 [계속]만 남았다.</summary>
         public bool NodeEffectConfirmed { get; internal set; }
         /// <summary>직전에 완료한 노드. 층 이동 표시에 쓴다. 다음 명령을 접수하면 비운다.</summary>
