@@ -7,7 +7,6 @@ namespace DarkLegion.Core
         PlayerPhase = 1,
         /// <summary>손패에서 버릴 카드 선택 대기 (기회 포착, D-63).</summary>
         WaitingDiscard = 3,
-        CommandPhase = 4,
         Resolving = 5,
         EnemyPhase = 6,
         TurnEnd = 7,
@@ -1042,7 +1041,7 @@ namespace DarkLegion.Core
             return Ids.ValidateUnitReference(unit, requireTargetable).IsValid;
         }
 
-        bool AcceptsCommandInput => State == BattleState.PlayerPhase || State == BattleState.CommandPhase;
+        bool AcceptsCommandInput => State == BattleState.PlayerPhase;
 
         public System.Collections.Generic.List<RuntimeMonster> Allies { get; } = new System.Collections.Generic.List<RuntimeMonster>();
         public System.Collections.Generic.List<RuntimeEnemy> Enemies { get; } = new System.Collections.Generic.List<RuntimeEnemy>();

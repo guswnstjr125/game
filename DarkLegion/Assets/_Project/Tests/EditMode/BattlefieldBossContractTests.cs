@@ -35,19 +35,19 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void SlotCapacity_Ally4_Enemy4_RejectsFifth_AndExtra2()
+        public void SlotCapacity_Ally4_Enemy4_RejectsFifth_AndOutOfRangeSlot()
         {
             Assert.AreEqual(4, BattleField.AllySlotCount);
             Assert.AreEqual(4, BattleField.EnemySlotCount);
             var ctx = NewBattle();
             for (int i = 0; i < 4; i++) Summon(ctx, Ally("A" + i));
             Assert.AreEqual(SummonResult.RejectedFullField, ctx.Field.TrySummonAlly(Ally("A4"), null, ctx));
-            Assert.AreEqual(SummonResult.InvalidPosition, ctx.Field.TrySummonAlly(Ally("AX"), SlotPosition.Extra2, ctx));
+            Assert.AreEqual(SummonResult.InvalidPosition, ctx.Field.TrySummonAlly(Ally("AX"), (SlotPosition)4, ctx));
 
             for (int i = 0; i < 4; i++)
                 Assert.IsTrue(ctx.Field.PlaceEnemy(Minion("E" + i), null, ctx));
             Assert.IsFalse(ctx.Field.PlaceEnemy(Minion("E4"), null, ctx));
-            Assert.IsFalse(ctx.Field.PlaceEnemy(Minion("EX"), SlotPosition.Extra2, ctx), "Extra2는 용량 밖");
+            Assert.IsFalse(ctx.Field.PlaceEnemy(Minion("EX"), (SlotPosition)4, ctx), "용량 밖 칸은 거부");
             Assert.AreEqual(4, ctx.OccupiedEnemySlotCount);
         }
 

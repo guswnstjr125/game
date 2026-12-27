@@ -108,7 +108,6 @@ namespace DarkLegion.Tests.EditMode
         // ---------- T5-68 ----------
 
         [TestCase(BattleState.Idle)]
-        [TestCase(BattleState.CommandPhase)]
         [TestCase(BattleState.Resolving)]
         [TestCase(BattleState.EnemyPhase)]
         [TestCase(BattleState.TurnEnd)]

@@ -47,7 +47,7 @@ namespace DarkLegion.Core
                     return state == BattleState.PlayerPhase;
                 case BattleScreenInput.EndTurn:
                 case BattleScreenInput.Attack:
-                    return state == BattleState.PlayerPhase || state == BattleState.CommandPhase;
+                    return state == BattleState.PlayerPhase;
                 case BattleScreenInput.ChooseDiscard:
                     return state == BattleState.WaitingDiscard;
                 default:
@@ -110,12 +110,12 @@ namespace DarkLegion.Core
         public string TopStatusTextKey;
     }
 
-    /// <summary>아군 3칸·적 5칸 (`37` §2.1).</summary>
+    /// <summary>공식 아군 4칸·적 4칸 (`RD-04` 4+4+본체).</summary>
     public sealed class SlotView
     {
         public SlotPosition Position;
         public bool Occupied;
-        /// <summary>적 Ex1·Ex2가 비어 있으면 숨긴다.</summary>
+        /// <summary>공식 4번째 적 슬롯(<see cref="SlotPosition.Extra1"/>)이 비어 있으면 숨김 표시용이다.</summary>
         public bool Hidden;
         public string UnitId;
         public string DataId;
@@ -429,7 +429,6 @@ namespace DarkLegion.Core
                     case BattleState.WaitingDiscard:
                         return UiInputState.ChoicePending;
                     case BattleState.PlayerPhase:
-                    case BattleState.CommandPhase:
                         return Context.ActiveChoice != null ? UiInputState.ChoicePending : UiInputState.Ready;
                     default:
                         return UiInputState.Resolving;
@@ -931,7 +930,7 @@ namespace DarkLegion.Core
         SlotView ViewSlot(TeamType team, SlotPosition pos)
         {
             var unit = Context.Field.At(team, pos);
-            bool extra = team == TeamType.Enemy && (pos == SlotPosition.Extra1 || pos == SlotPosition.Extra2);
+            bool extra = team == TeamType.Enemy && pos == SlotPosition.Extra1;
             var view = new SlotView
             {
                 Position = pos,

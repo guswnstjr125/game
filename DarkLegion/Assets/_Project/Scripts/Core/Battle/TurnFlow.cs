@@ -45,7 +45,7 @@ namespace DarkLegion.Core
             // AwaitChoice·전투 종료·비상 중단·중간 선택·비 PlayerPhase: 무효 (RD05-R04, SAFE-011-02·03·04)
             if (ctx.BlocksNormalInput || ctx.IsBattleEnded || ctx.IsSessionClosed) return ctx.Outcome;
             if (ctx.ActiveChoice != null || ctx.State == BattleState.WaitingDiscard) return ctx.Outcome;
-            if (ctx.State != BattleState.PlayerPhase && ctx.State != BattleState.CommandPhase)
+            if (ctx.State != BattleState.PlayerPhase)
                 return ctx.Outcome;
 
             ctx.State = BattleState.Resolving;
