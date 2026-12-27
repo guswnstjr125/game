@@ -250,7 +250,8 @@ namespace DarkLegion.UI
             view.Display = _display;
             view.Tip = Tip;
             view.Attach(battle, _data, null);
-            view.OnBattleFinished = () => _battleFinished = true;
+            // 닫힌 전투의 늦은 완료 통지는 새 전투를 정산하지 않는다 (RD-02 §8).
+            view.OnBattleFinished = () => { if (ReferenceEquals(_battleView, view)) _battleFinished = true; };
             view.OpenPause = OpenPause;
             view.InputBlocked = () => ModalOpen || Shown(_guideRoot) || _escapeFrame == Time.frameCount;
             view.OverlayState = OverlayState;
