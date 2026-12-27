@@ -37,7 +37,7 @@ namespace DarkLegion.Sim
                 }
                 Directory.CreateDirectory(directory);
                 var data = DesignDataFiles.Load();
-                var store = new SaveFileStore(directory);
+                var store = new SimCheckpointStore(directory);
                 var meta = MetaSaveDTO.New();
                 if (options.ClassId != "NEC") meta.UnlockedClasses.Add(options.ClassId);
                 var official = DesignDataFiles.LoadOfficial();
@@ -100,7 +100,7 @@ namespace DarkLegion.Sim
             return r;
         }
 
-        static RunState Advance(SimOptions options, GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, SimReport report, out string status, out string reason)
+        static RunState Advance(SimOptions options, GameDataLoadResult data, SimCheckpointStore store, IBattlePolicy policy, RunState run, SimReport report, out string status, out string reason)
         {
             status = null;
             reason = null;
@@ -130,7 +130,7 @@ namespace DarkLegion.Sim
             return run;
         }
 
-        static RunState Battle(SimOptions options, GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, RunMapSession map, NodeKind kind, SimReport report, out string status, out string reason)
+        static RunState Battle(SimOptions options, GameDataLoadResult data, SimCheckpointStore store, IBattlePolicy policy, RunState run, RunMapSession map, NodeKind kind, SimReport report, out string status, out string reason)
         {
             status = null;
             reason = null;
@@ -143,7 +143,7 @@ namespace DarkLegion.Sim
             return Play(options, data, store, policy, run, map, map.EnterBattle(), kind, report, out status, out reason);
         }
 
-        static RunState Play(SimOptions options, GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, RunMapSession map, BattleScreenSession session, NodeKind kind, SimReport report, out string status, out string reason)
+        static RunState Play(SimOptions options, GameDataLoadResult data, SimCheckpointStore store, IBattlePolicy policy, RunState run, RunMapSession map, BattleScreenSession session, NodeKind kind, SimReport report, out string status, out string reason)
         {
             status = null;
             reason = null;
@@ -305,7 +305,7 @@ namespace DarkLegion.Sim
             return "RulesDefeat";
         }
 
-        static bool ConfirmReward(SaveFileStore store, int floor, int node, int card, int? relic, out RunState run)
+        static bool ConfirmReward(SimCheckpointStore store, int floor, int node, int card, int? relic, out RunState run)
         {
             run = null;
             var pending = store.LoadRun();
@@ -320,13 +320,13 @@ namespace DarkLegion.Sim
             if (!RewardFlow.Confirm(copy, reward, card, relic)) return false;
             RunFlow.CompleteNode(copy);
             if (copy.Outcome == RunOutcome.InProgress) return false;
-            var settlement = MetaProgression.CreateSettlement(copy, MetaSaveDTO.New());
+            var settlement = SimCheckpointStore.CreateTerminalSettlement(copy);
             if (!store.SaveRun(RunSave.CaptureSettlement(copy, settlement))) return false;
             run = copy;
             return true;
         }
 
-        static RunState Event(SimOptions options, GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, SimReport report, out string status, out string reason)
+        static RunState Event(SimOptions options, GameDataLoadResult data, SimCheckpointStore store, IBattlePolicy policy, RunState run, SimReport report, out string status, out string reason)
         {
             bool forced;
             run = MapActions.PlayEvent(options, data, store, policy, run, out forced, out status, out reason);
@@ -357,7 +357,7 @@ namespace DarkLegion.Sim
             return PlaySpecialEventBattle(options, data, store, policy, run, evSession, started.Battle, report, out status, out reason);
         }
 
-        static RunState PlaySpecialEventBattle(SimOptions options, GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, OfficialEventSession evSession, BattleContext battle, SimReport report, out string status, out string reason)
+        static RunState PlaySpecialEventBattle(SimOptions options, GameDataLoadResult data, SimCheckpointStore store, IBattlePolicy policy, RunState run, OfficialEventSession evSession, BattleContext battle, SimReport report, out string status, out string reason)
         {
             status = null;
             reason = null;
@@ -427,12 +427,12 @@ namespace DarkLegion.Sim
             return run;
         }
 
-        static RunState Rest(GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, out string status, out string reason)
+        static RunState Rest(GameDataLoadResult data, SimCheckpointStore store, IBattlePolicy policy, RunState run, out string status, out string reason)
         {
             return MapActions.PlayRest(store, data, policy, run, out status, out reason);
         }
 
-        static RunState Shop(SimOptions options, GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, out string status, out string reason)
+        static RunState Shop(SimOptions options, GameDataLoadResult data, SimCheckpointStore store, IBattlePolicy policy, RunState run, out string status, out string reason)
         {
             return MapActions.PlayShop(options, data, store, policy, run, out status, out reason);
         }

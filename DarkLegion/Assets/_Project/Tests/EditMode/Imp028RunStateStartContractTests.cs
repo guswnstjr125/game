@@ -27,9 +27,14 @@ namespace DarkLegion.Tests.EditMode
 
         private static string Snapshot(RunState run) => SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map));
 
+        private static OfficialProductCatalog Official => OfficialBattleFixture.Catalog;
+
+        private static string MetaSnapshot(MetaSaveDTO meta) =>
+            string.Join("|", string.Join(",", meta.UnlockedClasses), string.Join(",", meta.UnlockedCards), string.Join(",", meta.UnlockedRelics), meta.LastSettledRunId ?? "", meta.Stats?.LastClass ?? "");
+
         private static RunState EndedRun(string runId, MetaSaveDTO meta)
         {
-            var run = ClassSelectionFlow.StartNewRun(runId, 41, "NEC", meta);
+            var run = ClassSelectionFlow.TryStartNewRun(runId, 41, "NEC", RunStartProfile.FromMeta(meta)).Run;
             run.Outcome = RunOutcome.Defeat;
             return run;
         }
@@ -77,7 +82,7 @@ namespace DarkLegion.Tests.EditMode
         public void G02_LockedUnknownOrNeuClass_RejectedWithReasonKey_NoSideEffects(string classId, RunStartStatus expected)
         {
             var meta = MetaWith("NEU"); // NEU 달성 기록은 있으나 MVP 플레이는 불가 (C03)
-            string metaBefore = MetaSaveJson.Write(meta);
+            string metaBefore = MetaSnapshot(meta);
             var profile = RunStartProfile.FromMeta(meta);
 
             Assert.AreEqual(expected, ClassSelectionFlow.CheckStart("RUN-REJECT", classId, profile));
@@ -85,7 +90,7 @@ namespace DarkLegion.Tests.EditMode
 
             Assert.AreEqual(expected, result.Status);
             Assert.IsNull(result.Run, "거부된 요청은 런을 만들지 않는다");
-            Assert.AreEqual(metaBefore, MetaSaveJson.Write(meta), "프로필 변경 0 (LastClass 포함)");
+            Assert.AreEqual(metaBefore, MetaSnapshot(meta), "프로필 변경 0 (LastClass 포함)");
 
             // 거부가 이후 시작에 상태를 남기지 않는다: 같은 입력의 정상 시작은 거부 이력과 무관하게 같다.
             var after = ClassSelectionFlow.TryStartNewRun("RUN-OK", 2802, "NEC", profile).Run;
@@ -118,15 +123,17 @@ namespace DarkLegion.Tests.EditMode
         public void G03_PendingSettlement_BlocksNewRun_KeepsSettlementAndProfileUntouched()
         {
             var files = new MemoryFiles();
-            var store = new SaveFileStore("save", files);
-            var meta = MetaWith("ELE");
-            Assert.IsTrue(store.SaveMeta(meta));
-            var ended = EndedRun("RUN-ENDED", meta);
-            Assert.IsTrue(store.SaveRun(RunSave.CaptureSettlement(ended, store.CreateSettlement(ended))));
+            var official = Official;
+            var runStore = new OfficialRunCheckpointStore("save", files);
+            var profileStore = new OfficialProfileFileStore("save", files);
+            Assert.AreEqual(OfficialProfileStoreStatus.Ok, profileStore.TryCreateNew(out var pState, out _, out _));
+            Assert.AreEqual(OfficialCheckpointStatus.Ok, OfficialRunCheckpointSession.TryStartNew(
+                runStore, official, "RUN-ENDED", 28041L, "NEC", RunStartProfile.FromOfficialState(pState), out var session));
+            Assert.AreEqual(OfficialCheckpointStatus.Ok, session.TryForfeit());
             var before = files.Contents();
             int writes = files.Writes;
 
-            var profile = store.ReadRunStartProfile();
+            var profile = OfficialSettlementRecovery.ReadOfficialRunStartProfile(runStore, profileStore, official);
             Assert.IsTrue(profile.IsAvailable);
             Assert.IsTrue(profile.HasPendingSettlement);
             Assert.AreEqual("RUN-ENDED", profile.PendingSettlementRunId);
@@ -142,20 +149,29 @@ namespace DarkLegion.Tests.EditMode
         public void G03_SettlementAppliedToProfileButRunEndNotRecorded_StillBlocks_ThenAllowsAfterRunEnd()
         {
             var files = new MemoryFiles();
-            var store = new SaveFileStore("save", files);
-            Assert.IsTrue(store.SaveMeta(MetaSaveDTO.New()));
-            var ended = EndedRun("RUN-ENDED", MetaSaveDTO.New());
-            var settlement = store.CreateSettlement(ended);
-            Assert.IsTrue(store.SaveRun(RunSave.CaptureSettlement(ended, settlement)));
-            Assert.IsTrue(store.ApplySettlement(settlement)); // 프로필 반영 완료, 런 종료 기록(슬롯 정리) 전
+            var official = Official;
+            var runStore = new OfficialRunCheckpointStore("save", files);
+            var profileStore = new OfficialProfileFileStore("save", files);
+            Assert.AreEqual(OfficialProfileStoreStatus.Ok, profileStore.TryCreateNew(out var pState, out string pJson, out _));
+            Assert.AreEqual(OfficialCheckpointStatus.Ok, OfficialRunCheckpointSession.TryStartNew(
+                runStore, official, "RUN-ENDED", 28042L, "NEC", RunStartProfile.FromOfficialState(pState), out var session));
+            Assert.AreEqual(OfficialCheckpointStatus.Ok, session.TryForfeit());
 
-            var profile = store.ReadRunStartProfile();
+            // 프로필 반영 완료, 런 종료 기록(슬롯 정리) 전 상태를 공식 경로로 재현
+            Assert.AreEqual(RunSettlementStatus.Pending,
+                RunSettlementFlow.TryBegin(new RunSettlementLedger(), session.Run, session.Run.RunId, out var target));
+            var p = PlayerProfile.FromRestoredState(pState);
+            Assert.IsTrue(p.TryApply(target, out _));
+            Assert.AreEqual(OfficialProfileStoreStatus.Ok, profileStore.TrySave(pJson, p.State, out _, out _));
+
+            var profile = OfficialSettlementRecovery.ReadOfficialRunStartProfile(runStore, profileStore, official);
             Assert.AreEqual("RUN-ENDED", profile.LastSettledRunId);
             Assert.IsTrue(profile.HasPendingSettlement, "RD-19 §3: 프로필 반영 후·런 종료 기록 전도 미완료 정산");
             Assert.AreEqual(RunStartStatus.PendingSettlement, ClassSelectionFlow.CheckStart("RUN-NEW", "NEC", profile));
 
-            store.DeleteSettledRun(); // 기존 경로로 런 종료 기록 완료
-            var cleared = store.ReadRunStartProfile();
+            Assert.AreEqual(OfficialSettlementRecoveryStatus.Settled,
+                OfficialSettlementRecovery.TrySettlePendingFromFiles(runStore, profileStore, official, out _));
+            var cleared = OfficialSettlementRecovery.ReadOfficialRunStartProfile(runStore, profileStore, official);
             Assert.IsFalse(cleared.HasPendingSettlement);
             Assert.AreEqual(RunStartStatus.Started, ClassSelectionFlow.TryStartNewRun("RUN-NEW", 2805, "NEC", cleared).Status);
         }
@@ -164,16 +180,19 @@ namespace DarkLegion.Tests.EditMode
         public void G03_NoSlotOrInProgressSlot_IsNotPendingSettlement()
         {
             var files = new MemoryFiles();
-            var store = new SaveFileStore("save", files);
-            var empty = store.ReadRunStartProfile();
+            var official = Official;
+            var runStore = new OfficialRunCheckpointStore("save", files);
+            var profileStore = new OfficialProfileFileStore("save", files);
+            Assert.AreEqual(OfficialProfileStoreStatus.Ok, profileStore.TryCreateNew(out _, out _, out _));
+            var empty = OfficialSettlementRecovery.ReadOfficialRunStartProfile(runStore, profileStore, official);
             Assert.IsTrue(empty.IsAvailable);
             Assert.IsFalse(empty.HasPendingSettlement);
             Assert.IsNull(empty.ActiveRunId);
-            CollectionAssert.AreEqual(new[] { "NEC" }, MvpClasses.Where(empty.IsClassUnlocked), "메타 파일 없음 = 신규 프로필, NEC만");
+            CollectionAssert.AreEqual(new[] { "NEC" }, MvpClasses.Where(empty.IsClassUnlocked), "신규 프로필은 NEC만");
 
-            var active = ClassSelectionFlow.StartNewRun("RUN-ACTIVE", 2806, "NEC", MetaSaveDTO.New());
-            Assert.IsTrue(store.SaveRun(RunSave.Capture(active, RunSavePhase.Map)));
-            var profile = store.ReadRunStartProfile();
+            Assert.AreEqual(OfficialCheckpointStatus.Ok, OfficialRunCheckpointSession.TryStartNew(
+                runStore, official, "RUN-ACTIVE", 2806, "NEC", empty, out _));
+            var profile = OfficialSettlementRecovery.ReadOfficialRunStartProfile(runStore, profileStore, official);
             Assert.IsFalse(profile.HasPendingSettlement);
             Assert.AreEqual("RUN-ACTIVE", profile.ActiveRunId);
             Assert.AreEqual(RunStartStatus.Started, ClassSelectionFlow.CheckStart("RUN-OTHER", "NEC", profile));
@@ -184,7 +203,7 @@ namespace DarkLegion.Tests.EditMode
         {
             var meta = MetaSaveDTO.New();
             meta.LastSettledRunId = "RUN-SETTLED";
-            var active = ClassSelectionFlow.StartNewRun("RUN-ACTIVE", 2807, "NEC", MetaSaveDTO.New());
+            var active = ClassSelectionFlow.TryStartNewRun("RUN-ACTIVE", 2807, "NEC", RunStartProfile.FromMeta(MetaSaveDTO.New())).Run;
             var profile = RunStartProfile.FromMeta(meta, RunSave.Capture(active, RunSavePhase.Map));
 
             Assert.AreEqual(RunStartStatus.RunIdInUse, ClassSelectionFlow.CheckStart("RUN-ACTIVE", "NEC", profile),
@@ -199,7 +218,7 @@ namespace DarkLegion.Tests.EditMode
         public void G04_TwoRunsFromSameProfile_AreIsolatedFromEachOtherDefinitionsAndProfile()
         {
             var meta = MetaWith("BEA");
-            string metaBefore = MetaSaveJson.Write(meta);
+            string metaBefore = MetaSnapshot(meta);
             var profile = RunStartProfile.FromMeta(meta);
             var a = ClassSelectionFlow.TryStartNewRun("RUN-A", 2808, "BEA", profile).Run;
             var b = ClassSelectionFlow.TryStartNewRun("RUN-B", 2808, "BEA", profile).Run;
@@ -219,14 +238,14 @@ namespace DarkLegion.Tests.EditMode
 
             Assert.AreEqual(bBefore, Snapshot(b), "다른 런 상태 불변");
             CollectionAssert.AreEqual(definitionDeck, ClassSelectionFlow.StartDeck("BEA"), "시작 덱 정의 불변");
-            Assert.AreEqual(metaBefore, MetaSaveJson.Write(meta), "TryStartNewRun은 프로필을 바꾸지 않는다");
+            Assert.AreEqual(metaBefore, MetaSnapshot(meta), "TryStartNewRun은 프로필을 바꾸지 않는다");
             Assert.IsTrue(profile.IsClassUnlocked("BEA"));
         }
 
         // ---------------------------------------------------------------- G05 결정성 및 기존 계약
 
         [Test]
-        public void G05_SameInputs_SameRunState_AndLegacyEntryBuildsTheSameState()
+        public void G05_SameInputs_SameRunState()
         {
             var meta = MetaWith("HOL");
             meta.UnlockedCards.Add("UNL_CARD_RARE_T1");
@@ -235,9 +254,7 @@ namespace DarkLegion.Tests.EditMode
 
             string first = Snapshot(ClassSelectionFlow.TryStartNewRun("RUN-DET", 2809, "HOL", profile).Run);
             string second = Snapshot(ClassSelectionFlow.TryStartNewRun("RUN-DET", 2809, "HOL", profile).Run);
-            string legacy = Snapshot(ClassSelectionFlow.StartNewRun("RUN-DET", 2809, "HOL", meta));
             Assert.AreEqual(first, second, "같은 런 ID·시드·클래스·프로필 → 같은 초기 상태");
-            Assert.AreEqual(first, legacy, "기존 진입점과 같은 초기 상태 (시작 덱·유물·해금 스냅샷·Crystal)");
         }
 
         [Test]
@@ -265,34 +282,50 @@ namespace DarkLegion.Tests.EditMode
         public void G06_ProfileQuery_IsReadOnlySnapshot_DetachedFromLaterProfileChanges()
         {
             var files = new MemoryFiles();
-            var store = new SaveFileStore("save", files);
-            var meta = MetaWith("ELE");
-            meta.UnlockedCards.Add("UNL_CARD_LEG");
-            Assert.IsTrue(store.SaveMeta(meta));
+            var official = Official;
+            var runStore = new OfficialRunCheckpointStore("save", files);
+            var profileStore = new OfficialProfileFileStore("save", files);
+            Assert.AreEqual(OfficialProfileStoreStatus.Ok, profileStore.TryCreateNew(out var pState, out string pJson, out _));
             int writes = files.Writes;
 
-            var profile = store.ReadRunStartProfile();
+            var profile = OfficialSettlementRecovery.ReadOfficialRunStartProfile(runStore, profileStore, official);
             Assert.AreEqual(writes, files.Writes, "조회는 쓰기 0");
             Assert.IsTrue(profile.IsAvailable);
-            CollectionAssert.AreEqual(new[] { "NEC", "ELE" }, MvpClasses.Where(profile.IsClassUnlocked));
+            CollectionAssert.AreEqual(new[] { "NEC" }, MvpClasses.Where(profile.IsClassUnlocked));
 
-            meta.UnlockedClasses.Add("BEA");
-            Assert.IsTrue(store.SaveMeta(meta));
-            Assert.IsFalse(profile.IsClassUnlocked("BEA"), "이미 받은 조회 결과는 이후 프로필 변경과 분리된다");
-            Assert.IsTrue(store.ReadRunStartProfile().IsClassUnlocked("BEA"), "다시 조회하면 현재 상태");
+            // 이후 프로필이 승리 정산으로 ELE를 해금해도 기존 조회 스냅샷은 변하지 않는다
+            var p = PlayerProfile.FromRestoredState(pState);
+            var won = official.TryStartOfficialRun("RUN-UNLOCK-ELE", 28101L, "NEC", profile).Run;
+            for (int i = 0; i < 45; i++)
+            {
+                string nid = won.CurrentNodeId;
+                Assert.IsTrue(RunProgression.TryConfirmNodeEffect(won, won.RunId, nid, "Imp028:" + nid, out _, out _, "Imp028"));
+                Assert.IsTrue(RunProgression.TryCompleteNode(won, won.RunId, nid, out _));
+            }
+            Assert.AreEqual(RunOutcome.Victory, won.Outcome);
+            Assert.AreEqual(RunEndStatus.Confirmed, RunEndFlow.TryConfirmEnd(won, won.RunId, out _));
+            Assert.AreEqual(RunSettlementStatus.Pending,
+                RunSettlementFlow.TryBegin(new RunSettlementLedger(), won, won.RunId, out var target));
+            Assert.IsTrue(p.TryApply(target, out _));
+            Assert.AreEqual(OfficialProfileStoreStatus.Ok, profileStore.TrySave(pJson, p.State, out _, out _));
+
+            Assert.IsFalse(profile.IsClassUnlocked("ELE"), "이미 받은 조회 결과는 이후 프로필 변경과 분리된다");
+            Assert.IsTrue(OfficialSettlementRecovery.ReadOfficialRunStartProfile(runStore, profileStore, official).IsClassUnlocked("ELE"), "다시 조회하면 현재 상태");
         }
 
-        [TestCase("meta")]
+        [TestCase("profile")]
         [TestCase("run")]
         public void G06_UnreadableProfileOrSlot_IsUnavailable_NeverTreatedAsNewProfile(string broken)
         {
             var files = new MemoryFiles();
-            var store = new SaveFileStore("save", files);
-            Assert.IsTrue(store.SaveMeta(MetaWith("ELE")));
-            files.Put(System.IO.Path.Combine("save", broken == "meta" ? SaveFileStore.MetaFileName : SaveFileStore.RunFileName), "{ not json");
+            var official = Official;
+            var runStore = new OfficialRunCheckpointStore("save", files);
+            var profileStore = new OfficialProfileFileStore("save", files);
+            Assert.AreEqual(OfficialProfileStoreStatus.Ok, profileStore.TryCreateNew(out _, out _, out _));
+            files.Put(System.IO.Path.Combine("save", broken == "profile" ? OfficialProfileFileStore.FileName : OfficialRunCheckpointStore.FileName), "{ not json");
             var before = files.Contents();
 
-            var profile = store.ReadRunStartProfile();
+            var profile = OfficialSettlementRecovery.ReadOfficialRunStartProfile(runStore, profileStore, official);
             Assert.IsFalse(profile.IsAvailable, "읽기 실패를 신규 프로필로 대체하지 않는다 (RD-13 C01, T13-01 참고)");
             Assert.IsFalse(profile.IsClassUnlocked("NEC"), "조회 불가 상태에서는 어떤 클래스도 시작 가능으로 보고하지 않는다");
             var result = ClassSelectionFlow.TryStartNewRun("RUN-NEW", 2811, "NEC", profile);
@@ -303,16 +336,17 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void G06_LegacyEntry_RejectsMissingRunIdAndSettledRunIdReuse_WithoutProfileChange()
+        public void G06_TryStartNewRun_RejectsMissingRunIdAndSettledRunIdReuse_WithoutProfileChange()
         {
             var meta = MetaSaveDTO.New();
             meta.LastSettledRunId = "RUN-SETTLED";
-            string before = MetaSaveJson.Write(meta);
+            string before = MetaSnapshot(meta);
+            var profile = RunStartProfile.FromMeta(meta);
 
-            Assert.Throws<ArgumentException>(() => ClassSelectionFlow.StartNewRun(null, 2812, "NEC", meta));
-            Assert.Throws<ArgumentException>(() => ClassSelectionFlow.StartNewRun(" ", 2812, "NEC", meta));
-            Assert.Throws<InvalidOperationException>(() => ClassSelectionFlow.StartNewRun("RUN-SETTLED", 2812, "NEC", meta));
-            Assert.AreEqual(before, MetaSaveJson.Write(meta), "거부 시 LastClass 포함 프로필 변경 0");
+            Assert.AreEqual(RunStartStatus.InvalidRunId, ClassSelectionFlow.TryStartNewRun(null, 2812, "NEC", profile).Status);
+            Assert.AreEqual(RunStartStatus.InvalidRunId, ClassSelectionFlow.TryStartNewRun(" ", 2812, "NEC", profile).Status);
+            Assert.AreEqual(RunStartStatus.RunIdInUse, ClassSelectionFlow.TryStartNewRun("RUN-SETTLED", 2812, "NEC", profile).Status);
+            Assert.AreEqual(before, MetaSnapshot(meta), "거부 시 프로필 변경 0");
         }
 
         [Test]
@@ -340,7 +374,10 @@ namespace DarkLegion.Tests.EditMode
         public void G03_SettlementPendingSlotWithMissingRunId_StillBlocksNewRun(string slotRunId)
         {
             var ended = EndedRun("RUN-ENDED", MetaSaveDTO.New());
-            var slot = RunSave.CaptureSettlement(ended, MetaProgression.CreateSettlement(ended, MetaSaveDTO.New()));
+            var slot = RunSave.CaptureSettlement(ended, new SettlementPendingDTO
+            {
+                RunId = ended.RunId, Outcome = ended.Outcome, ReachedFloor = ended.Floor, ReachedStageIndex = ended.StageIndex, Stats = new MetaStatsDTO()
+            });
             slot.RunId = slotRunId;
             var profile = RunStartProfile.FromMeta(MetaSaveDTO.New(), slot);
 

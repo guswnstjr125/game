@@ -42,10 +42,12 @@ namespace DarkLegion.Tests.PlayMode
             _keyboard = Keyboard.current ?? InputSystem.AddDevice<Keyboard>();
 
             _saveDirectory = System.IO.Path.Combine(Application.temporaryCachePath, Guid.NewGuid().ToString("N"));
-            // 안내 전투의 잠금이 섞이지 않게 안내를 마친 프로필로 시작한다.
-            var meta = MetaSaveDTO.New();
-            meta.TutorialDone = true;
-            Assert.IsTrue(new SaveFileStore(_saveDirectory).SaveMeta(meta));
+            // 안내 전투의 잠금이 섞이지 않게 공식 설정(settings.json)에서 튜토리얼을 끈 상태로 시작한다 (LG-05).
+            Assert.IsTrue(new AppSettingsStore(_saveDirectory).Update(s =>
+            {
+                s.TutorialOffered = true;
+                s.TutorialEnabled = false;
+            }));
             var type = Type.GetType("DarkLegion.UI.RunMapView, Assembly-CSharp");
             Assert.NotNull(type);
             _root = new GameObject("RunMap");
@@ -357,7 +359,8 @@ namespace DarkLegion.Tests.PlayMode
             oldEnd.Invoke();
             Assert.AreEqual(1, oldSession.Context.Turn, "떠난 전투는 진행되지 않는다");
 
-            yield return Press("ContinueGame");
+            yield return Press("NewGame");
+            yield return EnterBattle();
             var battle = Battle();
             Assert.AreNotSame(oldSession, Session(battle));
             oldEnd.Invoke();

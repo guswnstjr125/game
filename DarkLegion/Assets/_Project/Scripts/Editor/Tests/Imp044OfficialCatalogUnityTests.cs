@@ -172,7 +172,8 @@ namespace DarkLegion.Editor.Tests
                 // 신규 런 시작 시도 → 차단되며 저장 파일/런 세션 생성 금지
                 viewType.GetMethod("StartOfficialRunForProduct").Invoke(view, new object[] { "NEC", null });
                 Assert.IsNull(viewType.GetProperty("ActiveMapSession").GetValue(view), "런 시작 차단 확인");
-                Assert.IsFalse(new SaveFileStore(saveDir).HasRunSlot, "잘못된 런 저장 금지");
+                Assert.IsFalse(File.Exists(Path.Combine(saveDir, LegacySaveFiles.RunFileName)), "잘못된 레거시 런 저장 금지");
+                Assert.IsFalse(File.Exists(Path.Combine(saveDir, OfficialRunCheckpointStore.FileName)), "잘못된 공식 런 저장 금지");
             }
             finally
             {
@@ -208,15 +209,16 @@ namespace DarkLegion.Editor.Tests
                 battle.Context.CloseSession();
 
                 // FIX-07: 기존 레거시 저장을 RunMapView.Resume으로 재개 시도 → 차단되고 원본 저장 파일 보존
-                var legacyStore = new SaveFileStore(saveDir);
                 var legacyRun = RunFlow.NewRun("LEGACY-SAVE-01", 99, "NEC", 80, BattleScreenSession.NecStartDeck, new[] { BattleScreenSession.StartRelicId });
                 var legacySave = RunSave.Capture(legacyRun, RunSavePhase.Map);
-                Assert.IsTrue(legacyStore.SaveRun(legacySave));
+                string legacyPath = Path.Combine(saveDir, LegacySaveFiles.RunFileName);
+                string legacyJson = SaveJson.Write(legacySave);
+                File.WriteAllText(legacyPath, legacyJson);
 
                 viewType.GetMethod("ResumeForProduct").Invoke(view, new object[] { legacySave });
                 Assert.IsTrue((bool)viewType.GetProperty("HasInitializationError").GetValue(view), "레거시 저장은 공식 런으로 승격되지 않고 차단되어야 함");
-                Assert.IsTrue(legacyStore.HasRunSlot, "차단 시 원본 저장 파일은 삭제되지 않고 보존되어야 함");
-                Assert.AreEqual("LEGACY-SAVE-01", legacyStore.LoadRun().RunId, "원본 저장 파일 내용 무변경 보존");
+                Assert.IsTrue(File.Exists(legacyPath), "차단 시 원본 저장 파일은 삭제되지 않고 보존되어야 함");
+                Assert.AreEqual(legacyJson, File.ReadAllText(legacyPath), "원본 저장 파일 내용 무변경 보존");
             }
             finally
             {

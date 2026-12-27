@@ -71,7 +71,7 @@ namespace DarkLegion.Tests.PlayMode
         {
             Close();
             // 레거시 화면이 실제로 쓰는 두 파일이다. 다른 이름을 쓰면 이 시험은 아무것도 보지 못한다.
-            string run = Path.Combine(_dir, SaveFileStore.RunFileName), meta = Path.Combine(_dir, SaveFileStore.MetaFileName);
+            string run = Path.Combine(_dir, LegacySaveFiles.RunFileName), meta = Path.Combine(_dir, LegacySaveFiles.MetaFileName);
             File.WriteAllText(run, "legacy-run");
             File.WriteAllText(meta, "legacy-meta");
             yield return Launch();

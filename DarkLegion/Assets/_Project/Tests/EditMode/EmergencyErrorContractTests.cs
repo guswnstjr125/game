@@ -170,8 +170,9 @@ namespace DarkLegion.Tests.EditMode
             var run = TinyRun("CKPT");
             var entry = RunSave.Capture(run, RunSavePhase.BattleEntry);
             var entryJson = SaveJson.Write(entry);
-            var store = new SaveFileStore("imp006-ckpt", new MemoryFiles());
-            Assert.IsTrue(store.SaveRun(entry));
+            var files = new MemoryFiles();
+            string runPath = Path.Combine("imp006-ckpt", LegacySaveFiles.RunFileName);
+            files.WriteAllText(runPath, entryJson);
 
             var ctx = RunBattle.Start(run, data);
             ForceEmergencyByDepth(ctx);
@@ -180,7 +181,7 @@ namespace DarkLegion.Tests.EditMode
 
             // 상위 저장 경로와 동일하게: 비상 중단이면 정산 캡처를 쓰지 않는다.
             Assert.IsFalse(BattleOutcomeClassification.AllowsNormalSettlement(ctx.Outcome));
-            var loaded = store.LoadRun();
+            var loaded = SaveJson.Read(files.ReadAllText(runPath));
             Assert.AreEqual(RunSavePhase.BattleEntry, loaded.Phase);
             Assert.AreEqual(entryJson, SaveJson.Write(loaded), "기존 BattleEntry 체크포인트 보존");
         }
@@ -288,9 +289,10 @@ namespace DarkLegion.Tests.EditMode
             var data = StageOneBattleSim.Loaded();
             var run = TinyRun("T566");
             var entry = RunSave.Capture(run, RunSavePhase.BattleEntry);
-            var store = new SaveFileStore("imp006-t566", new MemoryFiles());
-            Assert.IsTrue(store.SaveRun(entry));
-            string before = SaveJson.Write(store.LoadRun());
+            var files = new MemoryFiles();
+            string runPath = Path.Combine("imp006-t566", LegacySaveFiles.RunFileName);
+            files.WriteAllText(runPath, SaveJson.Write(entry));
+            string before = files.ReadAllText(runPath);
             var metaBefore = run.MetaProgress.Copy();
 
             var ctx = RunBattle.Start(run, data);
@@ -304,7 +306,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(metaBefore.TotalSacrifice, run.MetaProgress.TotalSacrifice);
             Assert.AreEqual(metaBefore.CardsPlayed, run.MetaProgress.CardsPlayed);
             Assert.AreEqual("simulation_error", BattleOutcomeClassification.ForSimulation(ctx.Outcome));
-            Assert.AreEqual(before, SaveJson.Write(store.LoadRun()));
+            Assert.AreEqual(before, files.ReadAllText(runPath));
             Assert.IsFalse(BattleOutcomeClassification.AllowsNormalSettlement(ctx.Outcome));
         }
 
@@ -414,15 +416,12 @@ namespace DarkLegion.Tests.EditMode
                 var data = StageOneBattleSim.Loaded();
                 var run = TinyRun("PHYS");
                 var entry = RunSave.Capture(run, RunSavePhase.BattleEntry);
-                // TutorialCompleted=true인 저장을 LoadRun하면 기존 계약상 메타 정합이 돈다.
-                // 제품 비상 중단 경로는 Reconcile를 호출하지 않으므로, 여기서는 가드+파일 불변만 검증한다.
                 entry.TutorialCompleted = true;
-                var store = new SaveFileStore(dir, new PhysicalSaveFileSystem());
-                Assert.IsTrue(store.SaveRun(entry));
-                Assert.IsTrue(store.SaveMeta(MetaSaveDTO.New()));
+                string runPath = Path.Combine(dir, LegacySaveFiles.RunFileName);
+                string metaPath = Path.Combine(dir, LegacySaveFiles.MetaFileName);
+                File.WriteAllText(runPath, SaveJson.Write(entry));
+                File.WriteAllText(metaPath, "{\"SaveVersion\":1,\"UnlockedClasses\":[\"NEC\"],\"TutorialDone\":false}");
 
-                string runPath = Path.Combine(dir, SaveFileStore.RunFileName);
-                string metaPath = Path.Combine(dir, SaveFileStore.MetaFileName);
                 string runBefore = File.ReadAllText(runPath);
                 string metaBefore = File.ReadAllText(metaPath);
 
@@ -435,23 +434,13 @@ namespace DarkLegion.Tests.EditMode
                 // 제품 SaveBattleOutcome와 동일한 가드 경로 — 비상 중단이면 저장/정합 호출 자체를 하지 않는다.
                 Assert.IsFalse(BattleOutcomePersistence.ShouldOverwriteBattleEntryCheckpoint(ctx.Outcome));
                 Assert.IsFalse(BattleOutcomePersistence.ShouldReconcileTutorialAfterBattle(ctx.Outcome));
-                if (BattleOutcomePersistence.ShouldOverwriteBattleEntryCheckpoint(ctx.Outcome))
-                {
-                    Assert.IsTrue(store.SaveRun(RunSave.CaptureSettlement(run, new SettlementPendingDTO
-                    {
-                        RunId = run.RunId, Outcome = RunOutcome.Defeat,
-                        ReachedFloor = run.Floor, ReachedStageIndex = run.StageIndex
-                    })));
-                }
-                if (BattleOutcomePersistence.ShouldReconcileTutorialAfterBattle(ctx.Outcome))
-                    Assert.IsTrue(store.ReconcileTutorialCompletion(entry));
 
                 Assert.AreEqual(runBefore, File.ReadAllText(runPath), "실제 파일 덮어쓰기 없음");
                 Assert.AreEqual(metaBefore, File.ReadAllText(metaPath), "메타 파일 변경 없음");
                 Assert.IsTrue(File.Exists(runPath));
                 Assert.AreEqual(RunSavePhase.BattleEntry, SaveJson.Read(File.ReadAllText(runPath)).Phase);
                 Assert.AreEqual(RunOutcome.InProgress, run.Outcome);
-                Assert.IsFalse(MetaSaveJson.Read(File.ReadAllText(metaPath)).TutorialDone);
+                StringAssert.Contains("\"TutorialDone\":false", File.ReadAllText(metaPath));
             }
             finally
             {

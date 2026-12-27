@@ -721,28 +721,20 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual((true, 14), (ally.IsDead, enemy.CurrentHP), "독");
         }
 
-        // ---------- 도전과제의 시작 유물 인식 (TP-17) ----------
+        // ---------- 공식 시작 유물 매핑 확인 (TP-17, LG-05: 레거시 MetaProgression.ACH_NO_RELIC_WIN 제거 후 공식 시작 유물 매핑 보존) ----------
 
-        static bool NoRelicWin(string cls, params string[] relics)
+        [TestCase("NEC", "RD17-S01", "RD17-S02")]
+        [TestCase("ELE", "RD17-S02", "RD17-S03")]
+        [TestCase("BEA", "RD17-S03", "RD17-S04")]
+        [TestCase("HOL", "RD17-S04", "RD17-S01")]
+        public void TP17_OfficialStarterRelicMapping_MatchesEachClass(string cls, string starter, string otherStarter)
         {
-            var run = RunFlow.NewRun("RUN-NO-RELIC", 11, cls, 80, new[] { "NEU_MON_001" }, new string[0], mode: RunMode.FiveFloors);
-            run.Relics.AddRange(relics);
-            run.Outcome = RunOutcome.Victory;
-            return MetaProgression.CreateSettlement(run, MetaSaveDTO.New()).NewAchievements.Contains("ACH_NO_RELIC_WIN");
-        }
-
-        [TestCase("NEC", "REL_BLOOD_CHALICE", "RD17-S01", "RD17-S02")]
-        [TestCase("ELE", "REL_CORRUPT_CHALICE", "RD17-S02", "RD17-S03")]
-        [TestCase("BEA", "REL_ABYSS_HEART", "RD17-S03", "RD17-S04")]
-        [TestCase("HOL", "REL_FORBIDDEN_CANDLE", "RD17-S04", "RD17-S01")]
-        public void TP17_NoRelicWin_AddsOnlyTheOfficialStarter(string cls, string legacyStarter, string starter, string otherStarter)
-        {
-            Assert.IsTrue(NoRelicWin(cls, legacyStarter), "기존 시작 유물");
-            Assert.IsTrue(NoRelicWin(cls, legacyStarter, "REL_BOSS_1F", "REL_BOSS_5F"), "기존 보스 유물");
-            Assert.IsTrue(NoRelicWin(cls, starter), "공식 시작 유물");
-            // 나머지는 기준 커밋 bdd9c084와 같다. 공식 보스 유물을 뺄지는 정한 적이 없어 다른 유물로 센다.
-            foreach (var other in new[] { otherStarter, "REL_UNC_001", "RD17-N01", "RD17-B01", "RD17-B02", "RD17-B03", "RD17-B04" })
-                Assert.IsFalse(NoRelicWin(cls, starter, other), other);
+            Assert.AreEqual(starter, RelicIds.StarterForClass(cls), "공식 시작 유물 매핑");
+            Assert.AreNotEqual(otherStarter, RelicIds.StarterForClass(cls), "타 클래스 시작 유물 구분");
+            var allStarters = new[] { "NEC", "ELE", "BEA", "HOL" }.Select(RelicIds.StarterForClass).ToArray();
+            CollectionAssert.Contains(allStarters, starter);
+            foreach (var other in new[] { "REL_UNC_001", "RD17-N01", "RD17-B01", "RD17-B02", "RD17-B03", "RD17-B04" })
+                CollectionAssert.DoesNotContain(allStarters, other, other);
         }
     }
 }

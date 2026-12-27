@@ -6,6 +6,35 @@ using System.Text;
 
 namespace DarkLegion.Core
 {
+    /// <summary>런 중 누계 DTO (LG-05: 레거시 MetaProgression 제거 후 시뮬레이터 내부 체크포인트 및 격리 테스트 호환용 순수 DTO로 보존).</summary>
+    public sealed class RunMetaProgressDTO
+    {
+        public List<int> ClearedFloors = new List<int>();
+        public int TotalSacrifice;
+        public int TotalFusion;
+        public int TotalExecuteKill;
+        public int TotalBurnDamage;
+        public int TotalPoisonDamage;
+        public bool NoAllyDeathThroughFloor2 = true;
+        public bool BossKilledOnFirstTurn;
+        public int CardsPlayed;
+        public int ZeroCostCardsPlayed;
+
+        public RunMetaProgressDTO Copy() => new RunMetaProgressDTO
+        {
+            ClearedFloors = (ClearedFloors ?? new List<int>()).ToList(),
+            TotalSacrifice = TotalSacrifice,
+            TotalFusion = TotalFusion,
+            TotalExecuteKill = TotalExecuteKill,
+            TotalBurnDamage = TotalBurnDamage,
+            TotalPoisonDamage = TotalPoisonDamage,
+            NoAllyDeathThroughFloor2 = NoAllyDeathThroughFloor2,
+            BossKilledOnFirstTurn = BossKilledOnFirstTurn,
+            CardsPlayed = CardsPlayed,
+            ZeroCostCardsPlayed = ZeroCostCardsPlayed
+        };
+    }
+
     /// <summary>런 저장 단계 (`14` §2·§4, D-67). 전투 중 상태는 저장하지 않는다.</summary>
     public enum RunSavePhase
     {

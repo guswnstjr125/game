@@ -335,7 +335,7 @@ namespace DarkLegion.Tests.EditMode
             var data = StageOneBattleSim.Loaded();
             foreach (string classId in new[] { "NEC", "ELE", "BEA", "HOL" })
             {
-                var run = ClassSelectionFlow.StartNewRun("IMP038-HAND-" + classId, 38, classId, meta);
+                var run = ClassSelectionFlow.TryStartNewRun("IMP038-HAND-" + classId, 38, classId, RunStartProfile.FromMeta(meta)).Run;
                 Assert.AreEqual(80, run.CurrentHp);
                 Assert.AreEqual(80, run.MaxHp);
                 Assert.AreEqual(3, run.StartCrystal);

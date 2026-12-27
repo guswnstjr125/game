@@ -77,22 +77,11 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsNull(typeof(RunMapSession).GetMethod("EnterEvent", any));
             Assert.IsNull(typeof(RunMapSession).GetMethod("EnterRest", any));
 
-            foreach (var storeMethod in new[]
-            {
-                "EnterShopAndPersist",
-                "VisitFusionSanctuaryAndPersist",
-                "BuyShopItemAndPersist",
-                "RefreshShopAndPersist",
-                "RemoveShopCardAndPersist",
-                "LeaveShopAndPersist",
-                "UseConsumableAndPersist",
-                "UpdateMapAndPersist"
-            })
-            {
-                Assert.IsNull(typeof(SaveFileStore).GetMethod(storeMethod, any), "LG-04 SaveFileStore 래퍼 잔존: " + storeMethod);
-            }
+            // LG-05에서 제거된 레거시 저장·메타 서비스가 부재임을 함께 확인한다.
+            Assert.IsNull(core.GetType("DarkLegion.Core.SaveFileStore"));
+            Assert.IsNull(core.GetType("DarkLegion.Core.MetaProgression"));
 
-            // 보존되어야 하는 공식·LG-05·#403 경계 타입
+            // 보존되어야 하는 공식·#403·시뮬레이터 내부 경계 타입
             Assert.IsNotNull(typeof(OfficialRunCheckpointSession));
             Assert.IsNotNull(typeof(OfficialEventFlow));
             Assert.IsNotNull(typeof(OfficialShopFlow));
@@ -103,8 +92,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsNotNull(typeof(EventPool));
             Assert.IsNotNull(typeof(ShopCatalog));
             Assert.IsNotNull(typeof(RunSave));
-            Assert.IsNotNull(typeof(SaveFileStore));
-            Assert.IsNotNull(typeof(MetaProgression));
+            Assert.IsNotNull(typeof(LegacySaveFiles));
         }
 
         [Test]

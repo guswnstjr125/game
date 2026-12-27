@@ -482,7 +482,7 @@ namespace DarkLegion.Tests.EditMode
 
         private sealed class NodeQaDriver
         {
-            private readonly SaveFileStore _store;
+            private readonly string _checkpointPath;
             private readonly GameDataLoadResult _data;
             private readonly SimBot _bot = new SimBot();
             private readonly long _seed;
@@ -495,15 +495,18 @@ namespace DarkLegion.Tests.EditMode
             public NodeQaDriver(string directory, GameDataLoadResult data, long seed, string classId = "NEC", MetaSaveDTO meta = null, bool scriptedVictory = false)
             {
                 _scripted = scriptedVictory;
-                _store = new SaveFileStore(directory);
+                System.IO.Directory.CreateDirectory(directory);
+                _checkpointPath = System.IO.Path.Combine(directory, "qa_driver_checkpoint.json");
                 _data = data;
                 _seed = seed;
-                Run = ClassSelectionFlow.StartNewRun("QA-NODES", seed, classId, meta ?? MetaSaveDTO.New());
-                Assert.IsTrue(_store.SaveRun(RunSave.Capture(Run, RunSavePhase.Map)), "F1-N1 Battle: initial save");
+                Run = ClassSelectionFlow.TryStartNewRun("QA-NODES", seed, classId, RunStartProfile.FromMeta(meta ?? MetaSaveDTO.New())).Run;
+                SaveCheckpoint(RunSave.Capture(Run, RunSavePhase.Map));
                 Reload();
             }
 
-            private void Reload() => Run = RunSave.Restore(_store.LoadRun());
+            private void SaveCheckpoint(SaveData save) => System.IO.File.WriteAllText(_checkpointPath, SaveJson.Write(save));
+            private SaveData LoadCheckpoint() => SaveJson.Read(System.IO.File.ReadAllText(_checkpointPath));
+            private void Reload() => Run = RunSave.Restore(LoadCheckpoint());
 
             public void Advance(NodeKind expected, int floor, int node)
             {
@@ -517,7 +520,7 @@ namespace DarkLegion.Tests.EditMode
                     {
                         Assert.IsTrue(map.CanEnter(floor, node), context + " enterable");
                         stage = "battle entry save";
-                        Assert.IsTrue(_store.SaveRun(RunSave.Capture(Run, RunSavePhase.BattleEntry)), context + " " + stage);
+                        SaveCheckpoint(RunSave.Capture(Run, RunSavePhase.BattleEntry));
                         stage = "battle";
                         var battle = map.EnterBattle().Context;
                         int turns = 0;
@@ -548,12 +551,17 @@ namespace DarkLegion.Tests.EditMode
                         int goldBeforeReward = Run.Gold;
                         int deckBeforeReward = Run.Deck.Count;
                         var pending = map.CaptureBattleReward();
-                        Assert.IsTrue(_store.SaveRun(pending), context + " " + stage);
-                        Assert.AreEqual(RunSavePhase.RewardPending, _store.LoadRun().Phase, context + " " + stage);
+                        SaveCheckpoint(pending);
+                        Assert.AreEqual(RunSavePhase.RewardPending, LoadCheckpoint().Phase, context + " " + stage);
                         stage = "reward confirmation";
                         int? relic = result.NeedsRelicChoice ? 0 : (int?)null;
-                        Assert.IsTrue(_store.ConfirmRewardAndPersist(_store.LoadRun(), 0, relic), context + " " + stage);
-                        var rewarded = _store.LoadRun();
+                        var loadedPending = LoadCheckpoint();
+                        var copy = RunSave.Restore(loadedPending);
+                        var reward = RunSave.RestoreReward(loadedPending.Reward);
+                        Assert.IsTrue(RewardFlow.Confirm(copy, reward, 0, relic), context + " " + stage);
+                        Assert.IsTrue(RunProgression.TryCompleteNode(copy, copy.RunId, copy.CurrentNodeId, out _), context + " " + stage);
+                        SaveCheckpoint(RunSave.Capture(copy, RunSavePhase.Map));
+                        var rewarded = LoadCheckpoint();
                         Assert.AreEqual(goldBeforeReward + result.RewardGold, rewarded.Gold, context + " reward gold");
                         Assert.AreEqual(deckBeforeReward + 1, rewarded.Deck.Count, context + " reward card");
                     }
@@ -570,15 +578,18 @@ namespace DarkLegion.Tests.EditMode
                             Choice = new EventChoice(),
                             Result = new EventScreenResult { NodeId = Run.CurrentNodeId, EventId = evId, Option = 3, HpBefore = Run.CurrentHp, HpAfter = Run.CurrentHp, MaxHpBefore = Run.MaxHp, MaxHpAfter = Run.MaxHp, GoldBefore = Run.Gold, GoldAfter = Run.Gold, RunOutcome = Run.Outcome }
                         };
-                        Assert.IsTrue(_store.SaveEventResult(Run, pendingEvt), context + " " + stage);
+                        SaveCheckpoint(RunSave.CaptureEventPending(Run, pendingEvt));
                         stage = "event continue";
-                        Assert.IsTrue(_store.ContinueEventAndPersist(_store.LoadRun()), context + " " + stage);
+                        var copy = RunSave.Restore(LoadCheckpoint());
+                        RunProgression.RecordProductEffectConfirmation(copy, copy.CurrentNodeId, $"Event:{copy.CurrentNodeId}:RestoredResult", "Event");
+                        Assert.IsTrue(RunProgression.TryCompleteNode(copy, copy.RunId, copy.CurrentNodeId, out _), context + " " + stage);
+                        SaveCheckpoint(RunSave.Capture(copy, RunSavePhase.Map));
                     }
                     else if (expected == NodeKind.Sanctuary || expected == NodeKind.Shop)
                     {
                         stage = "node complete save";
                         RunFlow.CompleteNode(Run);
-                        Assert.IsTrue(_store.SaveRun(RunSave.Capture(Run, RunSavePhase.Map)), context + " " + stage);
+                        SaveCheckpoint(RunSave.Capture(Run, RunSavePhase.Map));
                     }
                     else if (expected == NodeKind.Rest)
                     {
@@ -601,10 +612,13 @@ namespace DarkLegion.Tests.EditMode
                             MaxHp = Run.MaxHp
                         };
                         stage = "rest result save";
-                        Assert.IsTrue(_store.SaveRestResult(Run, restResult), context + " " + stage);
-                        Assert.AreEqual(RunSavePhase.RestPending, _store.LoadRun().Phase, context + " " + stage);
+                        SaveCheckpoint(RunSave.CaptureRest(Run, restResult));
+                        Assert.AreEqual(RunSavePhase.RestPending, LoadCheckpoint().Phase, context + " " + stage);
                         stage = "rest continue";
-                        Assert.IsTrue(_store.ContinueRestAndPersist(_store.LoadRun()), context + " " + stage);
+                        var copy = RunSave.Restore(LoadCheckpoint());
+                        RunProgression.RecordProductEffectConfirmation(copy, copy.CurrentNodeId, $"Rest:{copy.CurrentNodeId}:RestoredResult", "Rest");
+                        Assert.IsTrue(RunProgression.TryCompleteNode(copy, copy.RunId, copy.CurrentNodeId, out _), context + " " + stage);
+                        SaveCheckpoint(RunSave.Capture(copy, RunSavePhase.Map));
                     }
                     else Assert.Fail(context + " unsupported node type");
                     stage = "reload";
@@ -614,12 +628,7 @@ namespace DarkLegion.Tests.EditMode
                 }
                 catch (System.Exception ex)
                 {
-#if CHECKPOINT_DIAGNOSTICS
-                    var diagnostic = _store.LastCheckpointDiagnostic;
-                    string detail = diagnostic == null ? "unavailable" : $"code={diagnostic.Code}, stage={diagnostic.Stage}, exception={diagnostic.ExceptionType ?? "none"}";
-#else
                     const string detail = "unavailable";
-#endif
                     Assert.Fail($"{context} stage={stage} diagnostic={detail}: {ex.GetType().Name}: {ex.Message}");
                 }
             }

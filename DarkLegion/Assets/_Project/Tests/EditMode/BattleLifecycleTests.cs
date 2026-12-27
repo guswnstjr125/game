@@ -694,9 +694,8 @@ namespace DarkLegion.Tests.EditMode
             try
             {
                 var emRun = NewCleanRun("IMP009-EM-PROTECT", 9062L);
-                var store = new SaveFileStore(dir, new PhysicalSaveFileSystem());
-                Assert.IsTrue(store.SaveRun(RunSave.Capture(emRun, RunSavePhase.BattleEntry)));
-                string runPath = Path.Combine(dir, SaveFileStore.RunFileName);
+                string runPath = Path.Combine(dir, LegacySaveFiles.RunFileName);
+                File.WriteAllText(runPath, SaveJson.Write(RunSave.Capture(emRun, RunSavePhase.BattleEntry)));
                 string checkpointBefore = File.ReadAllText(runPath);
 
                 var emSession = BattleScreenSession.Start(emRun, data);
@@ -941,9 +940,8 @@ namespace DarkLegion.Tests.EditMode
             try
             {
                 var run = NewCleanRun("IMP009-FIX02", 9111L);
-                var store = new SaveFileStore(dir, new PhysicalSaveFileSystem());
-                Assert.IsTrue(store.SaveRun(RunSave.Capture(run, RunSavePhase.BattleEntry)));
-                string runPath = Path.Combine(dir, SaveFileStore.RunFileName);
+                string runPath = Path.Combine(dir, LegacySaveFiles.RunFileName);
+                File.WriteAllText(runPath, SaveJson.Write(RunSave.Capture(run, RunSavePhase.BattleEntry)));
                 string checkpointBefore = File.ReadAllText(runPath);
 
                 var session = BattleScreenSession.Start(run, data);

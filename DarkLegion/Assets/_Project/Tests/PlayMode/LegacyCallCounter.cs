@@ -21,15 +21,14 @@ namespace DarkLegion.Tests.PlayMode
     {
         const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
-        public static readonly Type[] Services = { typeof(RunFlow), typeof(SaveFileStore), typeof(MetaProgression) };
+        public static readonly Type[] Services = { typeof(RunFlow) };
         static readonly Dictionary<Type, MethodBase[]> Methods = Services.ToDictionary(t => t, MethodsOf);
 
         /// <summary>공식 경로가 쓰지 않아야 하는 레거시 전용 화면·세션과 함수 (#390 "공식 경로의 레거시 호출 0"). 공용 클래스 안의 레거시 분기는 함수로 짚는다.</summary>
         static readonly MethodBase[] LegacyOnly = new[]
             {
                 "DarkLegion.UI.RunMapView, Assembly-CSharp", "DarkLegion.UI.FirstNecBattleStarter, Assembly-CSharp",
-                "DarkLegion.Core.RunMapSession, DarkLegion.Core",
-                "DarkLegion.Core.ClassSelectScreenSession, DarkLegion.Core", "DarkLegion.Core.MetaGrowthScreenSession, DarkLegion.Core"
+                "DarkLegion.Core.RunMapSession, DarkLegion.Core"
             }.SelectMany(name => MethodsOf(Type.GetType(name, true)))
             .Concat(Named(typeof(RunProgression), "CompleteCurrentNodeLegacy"))
             .Concat(Named(typeof(RunBattle), "Start", "StartForced", "StartSpecialEvent", "AddLegacyProgress"))
@@ -155,14 +154,20 @@ namespace DarkLegion.Tests.PlayMode
                 "DarkLegion.UI.CardPickView, Assembly-CSharp"
             })
                 Assert.IsNull(Type.GetType(removed), "LG-04 제거 확인: " + removed);
+            foreach (string removed in new[]
+            {
+                "DarkLegion.Core.SaveFileStore, DarkLegion.Core", "DarkLegion.Core.MetaProgression, DarkLegion.Core",
+                "DarkLegion.Core.MetaGrowthScreenSession, DarkLegion.Core", "DarkLegion.Core.ClassSelectScreenSession, DarkLegion.Core",
+                "DarkLegion.Core.MetaSaveJson, DarkLegion.Core", "DarkLegion.Core.SettlementReceiptDTO, DarkLegion.Core",
+                "DarkLegion.Core.UnsupportedRunSaveVersionException, DarkLegion.Core"
+            })
+                Assert.IsNull(Type.GetType(removed), "LG-05 제거 확인: " + removed);
         }
 
         /// <summary>서비스마다 공개 메서드 하나를 한 번 부른다. 그 메서드는 같은 서비스의 다른 메서드를 부르지 않는다.</summary>
         static void Call(Type service)
         {
             if (service == typeof(RunFlow)) RunFlow.NewRun("C", 1, "NEC", 80, new[] { "NEC_MON_001" }, new string[0]);
-            else if (service == typeof(SaveFileStore)) new SaveFileStore("unused");
-            else if (service == typeof(MetaProgression)) MetaProgression.IsClassUnlocked(null, "ELE");
         }
     }
 }

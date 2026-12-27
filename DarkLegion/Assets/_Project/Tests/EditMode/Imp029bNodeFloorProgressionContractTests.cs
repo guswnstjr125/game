@@ -466,18 +466,15 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual("F2-N7", shopRun.CurrentNodeId);
             Assert.AreEqual(1, shopRun.VisitedNodeIds.Count(id => id == "F2-N6"));
 
-            // 3) SaveFileStore.ConfirmRewardAndPersist: 이전 노드 스테일 보상 체크포인트 재실행 거부
+            // 3) RunProgression.TryCompleteNode: 이전 노드 스테일 보상 재확정 및 중복 완료 거부 (LG-05: 레거시 SaveFileStore 제거 후 공식 노드 진행 경계 검증)
             var storeRun = NewFiveFloorRun("RUN-CHK01-STORE", 2912L);
             var reward1 = RewardFlow.ForBattle(storeRun, NodeKind.Battle, _data);
-            var staleSave = SaveJson.Read(SaveJson.Write(RunSave.CaptureRewardPending(storeRun, reward1)));
-            var store = new SaveFileStore("save", new InMemoryFs());
-            Assert.IsTrue(store.SaveRun(staleSave));
-            Assert.IsTrue(store.ConfirmRewardAndPersist(staleSave, cardIndex: null, relicIndex: null));
-            var afterFirst = store.LoadRun();
-            Assert.AreEqual("F1-N2", afterFirst.Map.CurrentNodeId);
-            // 동일 staleSave 재제출은 실패하고 F1-N2를 건드리지 않는다
-            Assert.IsFalse(store.ConfirmRewardAndPersist(staleSave, cardIndex: null, relicIndex: null));
-            Assert.AreEqual("F1-N2", store.LoadRun().Map.CurrentNodeId);
+            Assert.IsTrue(RewardFlow.Confirm(storeRun, reward1, cardIndex: null, relicIndex: null));
+            Assert.IsTrue(RunProgression.TryCompleteNode(storeRun, storeRun.RunId, "F1-N1", out _));
+            Assert.AreEqual("F1-N2", storeRun.CurrentNodeId);
+            Assert.IsFalse(RewardFlow.Confirm(storeRun, reward1, cardIndex: null, relicIndex: null), "이미 확정된 보상 재확정 거부");
+            Assert.IsFalse(RunProgression.TryCompleteNode(storeRun, storeRun.RunId, "F1-N1", out _), "이전 노드 F1-N1 스테일 완료 재실행 거부");
+            Assert.AreEqual("F1-N2", storeRun.CurrentNodeId);
         }
 
         [Test]
@@ -621,11 +618,9 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void Check04_SaveFileStoreCheckpoints_EventAndRestContinueWorkWithStrictProgression()
+        public void Check04_OfficialFlowProgression_EventAndRestCompleteOnceWithStrictProgression()
         {
-            var store = new SaveFileStore("save", new InMemoryFs());
-
-            // 1) 이벤트 결과 체크포인트 복원 후 ContinueEventAndPersist 1회 진행 및 중복 거부
+            // 1) 공식 이벤트 확정 후 1회 노드 진행 및 중복 완료 거부 (LG-05: 레거시 SaveFileStore.ContinueEventAndPersist 제거 후 공식 경계 검증)
             var evtRun = NewFiveFloorRun("RUN-CHK04-EVT", 2919L);
             int saveEvtPos = Enumerable.Range(1, RunMap.NodesPerFloor).First(p => evtRun.Map.KindAt(1, p) == NodeKind.Event);
             evtRun.StageIndex = saveEvtPos - 1;
@@ -634,33 +629,19 @@ namespace DarkLegion.Tests.EditMode
             evtRun.CurrentHp = 50;
             Assert.IsTrue(OfficialEventFlow.Enter(evtRun, _data, evtRun.RunId, saveEvtNode).Ok);
             Assert.IsTrue(OfficialEventFlow.Select(evtRun, _data, new OfficialEventRequest { RunId = evtRun.RunId, NodeId = saveEvtNode, Option = 1 }).Ok);
-            var evtPending = new EventPendingDTO
-            {
-                NodeId = saveEvtNode,
-                EventId = "EVT_FORGOTTEN_SHRINE",
-                Phase = EventScreenPhase.Result,
-                Outcome = new EventOutcome { NodeId = saveEvtNode, EventId = "EVT_FORGOTTEN_SHRINE", Option = 1, Confirmed = true },
-                Choice = new EventChoice(),
-                Result = new EventScreenResult { NodeId = saveEvtNode, EventId = "EVT_FORGOTTEN_SHRINE", Option = 1, HpBefore = 50, HpAfter = evtRun.CurrentHp, MaxHpBefore = evtRun.MaxHp, MaxHpAfter = evtRun.MaxHp, RunOutcome = RunOutcome.InProgress }
-            };
-            Assert.IsTrue(store.SaveEventResult(evtRun, evtPending));
-            var evtSave = store.LoadRun();
-            Assert.IsTrue(store.ContinueEventAndPersist(evtSave));
-            Assert.AreEqual(RunState.NodeId(1, saveEvtPos + 1), store.LoadRun().Map.CurrentNodeId);
-            Assert.IsFalse(store.ContinueEventAndPersist(evtSave), "스테일 이벤트 체크포인트 재실행 거부");
+            Assert.IsTrue(RunProgression.TryCompleteNode(evtRun, evtRun.RunId, saveEvtNode, out _));
+            Assert.AreEqual(RunState.NodeId(1, saveEvtPos + 1), evtRun.CurrentNodeId);
+            Assert.IsFalse(RunProgression.TryCompleteNode(evtRun, evtRun.RunId, saveEvtNode, out _), "스테일 이벤트 노드 완료 재실행 거부");
 
-            // 2) 휴식 결과 체크포인트 복원 후 ContinueRestAndPersist 1회 진행 및 중복 거부
+            // 2) 공식 휴식 확정 후 1회 노드 진행 및 중복 완료 거부 (LG-05: 레거시 SaveFileStore.ContinueRestAndPersist 제거 후 공식 경계 검증)
             var restRun = NewFiveFloorRun("RUN-CHK04-REST", 2920L);
             restRun.StageIndex = 7; // F1-N8
             restRun.CurrentHp = 50;
             Assert.IsTrue(OfficialRestFlow.TryEnterOrGetSession(restRun, restRun.RunId, "F1-N8", out var saveRestSes, out _));
             Assert.IsTrue(OfficialRestFlow.TryHeal(restRun, restRun.RunId, "F1-N8", saveRestSes.SessionId, out _, out _));
-            var restResult = new RestScreenResult { NodeId = "F1-N8", Healed = true, HpBefore = 50, HpAfter = restRun.CurrentHp, MaxHp = restRun.MaxHp };
-            Assert.IsTrue(store.SaveRestResult(restRun, restResult));
-            var restSave = store.LoadRun();
-            Assert.IsTrue(store.ContinueRestAndPersist(restSave));
-            Assert.AreEqual("F1-N9", store.LoadRun().Map.CurrentNodeId);
-            Assert.IsFalse(store.ContinueRestAndPersist(restSave), "스테일 휴식 체크포인트 재실행 거부");
+            Assert.IsTrue(RunProgression.TryCompleteNode(restRun, restRun.RunId, "F1-N8", out _));
+            Assert.AreEqual("F1-N9", restRun.CurrentNodeId);
+            Assert.IsFalse(RunProgression.TryCompleteNode(restRun, restRun.RunId, "F1-N8", out _), "스테일 휴식 노드 완료 재실행 거부");
         }
 
         private sealed class InMemoryFs : ISaveFileSystem

@@ -111,13 +111,6 @@ namespace DarkLegion.Tests.PlayMode
             StringAssert.DoesNotContain("[MISSING", shown);
         }
 
-        /// <summary>저장된 보상 선택을 내부 ID로 읽는다.</summary>
-        static string SavedPick(SaveFileStore store)
-        {
-            var reward = store.LoadRun().Reward;
-            return reward.SelectedCard < 0 ? null : reward.CardChoices[reward.SelectedCard];
-        }
-
         IEnumerator Press(Func<Button, bool> match, string what)
         {
             var button = Buttons.FirstOrDefault(match);
@@ -291,112 +284,6 @@ namespace DarkLegion.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator NewGame_WithActiveSlot_CancelPreservesAndConfirmReplacesOnce()
-        {
-            var store = new SaveFileStore(_saveDirectory);
-            var previous = store.LoadRun();
-            UnityEngine.Object.Destroy(_root);
-            yield return null;
-            yield return null;
-            yield return OpenTitle();
-
-            yield return Press(b => b.name == "NewGame", "새 게임");
-            StringAssert.Contains("기존 런 포기", AllText());
-            yield return Press(b => b.name == "CancelReplaceRun", "취소");
-            Assert.AreEqual(previous.RunId, store.LoadRun().RunId);
-            Assert.IsTrue(Buttons.Single(b => b.name == "ContinueGame").interactable);
-
-            yield return Press(b => b.name == "NewGame", "새 게임");
-            var confirm = Buttons.Single(b => b.name == "ConfirmReplaceRun");
-            confirm.onClick.Invoke();
-            var savedId = store.LoadRun().RunId;
-            confirm.onClick.Invoke();
-            Assert.AreNotEqual(previous.RunId, savedId);
-            Assert.AreEqual(savedId, store.LoadRun().RunId);
-            Assert.AreEqual("F1-N1", Map.Run.CurrentNodeId);
-            Assert.IsNull(store.LoadMeta().LastSettledRunId);
-        }
-
-        [UnityTest]
-        public IEnumerator Continue_RestartsBattleFromItsEntryCheckpoint()
-        {
-            yield return Press(b => TextOf(b).StartsWith("F1-N1"), "F1-N1");
-            var seed = Map.Run.NodeSeed;
-            UnityEngine.Object.Destroy(_root);
-            yield return null;
-            yield return null;
-            yield return OpenTitle();
-
-            Assert.IsTrue(Buttons.Single(b => b.name == "ContinueGame").interactable);
-            yield return Press(b => b.name == "ContinueGame", "이어하기");
-            Assert.NotNull(BattleView());
-            Assert.AreEqual(seed, Map.Run.NodeSeed);
-            Assert.AreEqual("F1-N1", Map.Run.CurrentNodeId);
-        }
-
-        [UnityTest]
-        public IEnumerator RepeatedNodeAndRewardCallbacks_AdvanceExactlyOneNode()
-        {
-            var store = new SaveFileStore(_saveDirectory);
-            var node = Buttons.Single(b => TextOf(b).StartsWith("F1-N1"));
-            node.onClick.Invoke();
-            var battle = BattleView();
-            node.onClick.Invoke();
-            Assert.AreSame(battle, BattleView());
-            Assert.AreEqual(RunSavePhase.BattleEntry, store.LoadRun().Phase);
-            yield return null;
-
-            yield return EndBattle(BattleOutcome.Victory);
-            var result = Buttons.Single(b => TextOf(b) == "결과 보기");
-            result.onClick.Invoke();
-            result.onClick.Invoke();
-            Assert.AreEqual(RunSavePhase.RewardPending, store.LoadRun().Phase);
-            Assert.AreEqual("F1-N1", store.LoadRun().Map.CurrentNodeId);
-
-            var confirm = Buttons.Single(b => TextOf(b) == "카드 건너뛰고 확정");
-            confirm.onClick.Invoke();
-            confirm.onClick.Invoke();
-            var save = store.LoadRun();
-            Assert.AreEqual(RunSavePhase.Map, save.Phase);
-            Assert.AreEqual("F1-N2", save.Map.CurrentNodeId);
-            CollectionAssert.AreEqual(new[] { "F1-N1" }, save.Map.VisitedNodeIds);
-        }
-
-        [UnityTest]
-        public IEnumerator Continue_RestoresBattleRewardChoiceAndAdvancesOnlyOnce()
-        {
-            var store = new SaveFileStore(_saveDirectory);
-            int goldBefore = Map.Run.Gold;
-            yield return Press(b => TextOf(b).StartsWith("F1-N1"), "F1-N1 전투 진입");
-            yield return EndBattle(BattleOutcome.Victory);
-            yield return Press(b => TextOf(b) == "결과 보기", "전투 보상 열기");
-            var reward = Result;
-            int expectedGold = reward.RewardGold;
-            string expectedCard = reward.CardChoices[1];
-            AssertCardChoicesShowOfficialNamesOnly();
-            var second = CardChoiceButtons()[1];
-            yield return Press(b => b == second, "보상 카드 선택");
-            Assert.AreEqual(RunSavePhase.RewardPending, store.LoadRun().Phase);
-            Assert.AreEqual(expectedCard, SavedPick(store), "고른 카드의 내부 ID가 저장됩니다");
-
-            UnityEngine.Object.Destroy(_root);
-            yield return null;
-            yield return null;
-            yield return OpenTitle();
-            yield return Press(b => b.name == "ContinueGame", "보상 이어하기");
-            Assert.AreEqual((1, goldBefore), (Map.Run.Node, Map.Run.Gold), "복구 전에는 보상 미지급");
-            CollectionAssert.AreEqual(reward.CardChoices, Result.CardChoices, "선택 후보 복구");
-            AssertCardChoicesShowOfficialNamesOnly();
-            Assert.AreEqual(expectedCard, SavedPick(store), "고른 카드 복구");
-            yield return Press(b => TextOf(b).StartsWith("확정: "), "보상 확정");
-
-            Assert.AreEqual((2, expectedGold, 11), (Map.Run.Node, Map.Run.Gold, Map.Run.Deck.Count));
-            Assert.AreEqual(expectedCard, Map.Run.Deck.Last().CardId);
-            Assert.AreEqual(RunSavePhase.Map, store.LoadRun().Phase);
-            Assert.AreEqual(1, store.LoadRun().Map.VisitedNodeIds.Count);
-        }
-
-        [UnityTest]
         public IEnumerator Start_ShowsEighteenNodes_WithFirstNodeCurrent()
         {
             Assert.NotNull(Map, AllText());
@@ -441,7 +328,6 @@ namespace DarkLegion.Tests.PlayMode
             // 두 번째 후보를 고르면 확정 버튼이 그 카드 이름으로 바뀐다
             var second = CardChoiceButtons()[1];
             yield return Press(b => b == second, "두 번째 카드 후보");
-            Assert.AreEqual(result.CardChoices[1], SavedPick(new SaveFileStore(_saveDirectory)), "고른 카드의 내부 ID가 저장됩니다");
             Assert.IsTrue(Buttons.Any(b => TextOf(b).StartsWith("확정: ")));
             Assert.AreEqual(1, Map.Capture().Node, "고르기만 해서는 확정되지 않습니다");
             Assert.AreEqual(0, Map.Capture().Gold);

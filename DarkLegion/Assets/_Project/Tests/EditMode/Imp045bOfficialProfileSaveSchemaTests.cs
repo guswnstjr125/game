@@ -220,30 +220,17 @@ namespace DarkLegion.Tests.EditMode
             AssertRejected(dto, "SaveVersion");
         }
 
+        private const string FrozenLegacyMetaV1Json =
+            "{\"SaveVersion\":1,\"UnlockedClasses\":[\"NEC\"],\"PermanentUnlocks\":[],\"MetaSoul\":0,\"MetaSigil\":0,\"UnlockedCards\":[],\"UnlockedRelics\":[],\"AchievementFlags\":{},\"LastSettledRunId\":\"RUN-LEGACY\",\"LastSettlement\":null,\"TutorialDone\":false,\"Stats\":{\"FloorClearCount\":[0,0,0,0,0],\"TotalSacrifice\":0,\"TotalFusion\":0,\"TotalExecuteKill\":0,\"TotalBurnDamage\":0,\"TotalPoisonDamage\":0,\"ClassWins\":{},\"LastClass\":null}}";
+
         [Test]
         public void B02_LegacyMetaSave_V0V1_AndVersionPatchedLegacy_AreNotOfficialProfiles()
         {
-            var legacy = MetaSaveDTO.New();
-            legacy.UnlockedClasses.Add("NEC");
-            legacy.LastSettledRunId = "RUN-LEGACY";
-            string v1 = MetaSaveJson.Write(legacy);
+            string v1 = FrozenLegacyMetaV1Json;
             AssertJsonRejected(v1, "MetaSave v1");
             AssertJsonRejected(Replace(v1, "\"SaveVersion\":1", "\"SaveVersion\":3"), "MetaSave v1 with version patched to 3");
             AssertJsonRejected(Replace(v1, "\"SaveVersion\":1", "\"SaveVersion\":0"), "MetaSave v0");
             AssertJsonRejected("{\"UnlockedClasses\":[\"NEC\"],\"MetaSoul\":5}", "MetaSave v0 without version");
-        }
-
-        [Test]
-        public void B03_LegacyMetaReader_RejectsOfficialProfile_AndLegacyRoundTripIsUnchanged()
-        {
-            string official = OfficialProfileSave.ToJson(RichDto());
-            Assert.Throws<InvalidOperationException>(() => MetaSaveJson.Read(official), "legacy reader must not accept v2");
-
-            var legacy = MetaSaveDTO.New();
-            legacy.UnlockedClasses.Add("NEC");
-            legacy.MetaSoul = 7;
-            string v1 = MetaSaveJson.Write(legacy);
-            Assert.AreEqual(v1, MetaSaveJson.Write(MetaSaveJson.Read(v1)), "legacy MetaSave v1 keeps working");
         }
 
         // ========== C. 형식 검증 (RD-19 §9, FIX-01) ==========

@@ -9,110 +9,24 @@ namespace DarkLegion.Tests.EditMode
     public sealed class ClassMetaProgressionTests
     {
         [Test]
-        public void FreshMeta_OnlyNecStartsAndUnlockedClassUsesItsCanonicalLoadoutAndSnapshot()
-        {
-            var meta = MetaSaveDTO.New();
-            var options = ClassSelectionFlow.List(meta);
-            Assert.AreEqual(new[] { "NEC", "ELE", "BEA", "HOL", "NEU" }, options.Select(x => x.ClassId).ToArray());
-            Assert.AreEqual(ClassAvailability.Unlocked, options[0].Availability);
-            Assert.AreEqual(ClassAvailability.Locked, options[1].Availability);
-            meta.MetaSoul = 80;
-            Assert.AreEqual(ClassAvailability.Purchasable, ClassSelectionFlow.List(meta)[1].Availability);
-            Assert.AreEqual(ClassAvailability.Locked, options[2].Availability);
-            Assert.AreEqual(0, options[2].Progress);
-            Assert.AreEqual(1, options[2].Target);
-            Assert.Throws<System.InvalidOperationException>(() => ClassSelectionFlow.StartNewRun("LOCKED", 2, "BEA", meta));
-
-            meta.UnlockedClasses.Add("ELE");
-            meta.UnlockedCards.Add("UNL_CARD_RARE_T1");
-            meta.UnlockedCards.Add("UNL_CARD_LEG");
-            meta.UnlockedRelics.Add("UNL_RELIC_BOSS");
-            var run = ClassSelectionFlow.StartNewRun("ELE-RUN", 3, "ELE", meta);
-            CollectionAssert.AreEqual(new[]
-            {
-                "ELE_MON_001", "ELE_MON_002", "ELE_MON_003", "ELE_MON_004", "ELE_SKL_001",
-                "ELE_SKL_002", "ELE_ACT_001", "NEU_MON_003", "NEU_MON_006", "NEU_ACT_001"
-            }, run.Deck.Select(c => c.CardId));
-            CollectionAssert.AreEqual(new[] { "REL_CORRUPT_CHALICE" }, run.Relics);
-            Assert.AreEqual(80, run.MaxHp);
-            Assert.AreEqual(0, run.Gold);
-            Assert.IsTrue(run.RareCardsUnlocked);
-            Assert.IsTrue(run.LegendaryCardsUnlocked);
-            CollectionAssert.AreEqual(new[] { "UNL_RELIC_BOSS" }, run.UnlockedRelicsAtStart);
-            Assert.AreEqual("ELE", meta.Stats.LastClass);
-
-            run.MetaProgress.TotalSacrifice = 12;
-            run.MetaProgress.ZeroCostCardsPlayed = 2;
-            run.MetaProgress.CardsPlayed = 3;
-            var restored = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map))));
-            Assert.AreEqual(3, restored.StartCrystal);
-            Assert.IsTrue(restored.RareCardsUnlocked);
-            Assert.IsTrue(restored.LegendaryCardsUnlocked);
-            CollectionAssert.AreEqual(new[] { "UNL_RELIC_BOSS" }, restored.UnlockedRelicsAtStart);
-            Assert.AreEqual(12, restored.MetaProgress.TotalSacrifice);
-            Assert.AreEqual(2, restored.MetaProgress.ZeroCostCardsPlayed);
-        }
-
-        [Test]
-        public void UnlockPurchase_RequiresProgressAndCannotSpendTwice()
-        {
-            var meta = MetaSaveDTO.New();
-            meta.MetaSoul = 120;
-            Assert.AreEqual(MetaUnlockResult.ConditionNotMet,
-                MetaProgression.PurchaseUnlock(meta, "UNL_CLASS_BEA"));
-            Assert.AreEqual(120, meta.MetaSoul);
-
-            meta.Stats.FloorClearCount[1] = 1;
-            Assert.AreEqual(MetaUnlockResult.Purchased, MetaProgression.PurchaseUnlock(meta, "UNL_CLASS_BEA"));
-            Assert.AreEqual(0, meta.MetaSoul);
-            CollectionAssert.Contains(meta.UnlockedClasses, "BEA");
-            Assert.AreEqual(MetaUnlockResult.AlreadyUnlocked, MetaProgression.PurchaseUnlock(meta, "UNL_CLASS_BEA"));
-            Assert.AreEqual(0, meta.MetaSoul);
-            Assert.AreEqual(MetaUnlockResult.PostMvp, MetaProgression.PurchaseUnlock(meta, "UNL_RELIC_BOSS"));
-            Assert.IsFalse(MetaProgression.GetUnlockProgress(meta, "UNL_RELIC_BOSS").Unlocked);
-
-            meta.MetaSoul = 100;
-            meta.Stats.FloorClearCount[0] = 3;
-            Assert.AreEqual(MetaUnlockResult.Purchased, MetaProgression.PurchaseUnlock(meta, "UNL_CARD_RARE_T1"));
-            Assert.AreEqual(0, meta.MetaSoul);
-            meta.MetaSoul = 220;
-            meta.MetaSigil = 2;
-            meta.Stats.FloorClearCount[3] = 1;
-            Assert.AreEqual(MetaUnlockResult.Purchased, MetaProgression.PurchaseUnlock(meta, "UNL_CARD_LEG"));
-            Assert.AreEqual(0, meta.MetaSoul);
-            Assert.AreEqual(0, meta.MetaSigil);
-
-            var store = new SaveFileStore("meta-purchase", new MemoryFiles());
-            meta.UnlockedClasses.Remove("BEA");
-            meta.MetaSoul = 120;
-            Assert.IsTrue(store.SaveMeta(meta));
-            Assert.AreEqual(MetaUnlockResult.Purchased, store.PurchaseUnlockAndPersist("UNL_CLASS_BEA"));
-            Assert.AreEqual(MetaUnlockResult.AlreadyUnlocked, store.PurchaseUnlockAndPersist("UNL_CLASS_BEA"));
-            Assert.AreEqual(0, store.LoadMeta().MetaSoul);
-        }
-
-        [Test]
         public void ClassSelection_MvpRunsStartAt80AndNeuUnlockRecordDoesNotPermitPlay()
         {
             var meta = MetaSaveDTO.New();
             meta.UnlockedClasses.AddRange(new[] { "ELE", "BEA", "HOL", "NEU" });
+            var profile = RunStartProfile.FromMeta(meta);
             foreach (string classId in new[] { "NEC", "ELE", "BEA", "HOL" })
             {
-                var run = ClassSelectionFlow.StartNewRun("RUN-" + classId, 17, classId, meta);
+                var started = ClassSelectionFlow.TryStartNewRun("RUN-" + classId, 17, classId, profile);
+                Assert.AreEqual(RunStartStatus.Started, started.Status);
+                var run = started.Run;
                 CollectionAssert.AreEqual(ClassSelectionFlow.StartDeck(classId), run.Deck.Select(card => card.CardId));
                 CollectionAssert.AreEqual(new[] { ClassSelectionFlow.StartRelic(classId) }, run.Relics);
                 Assert.AreEqual(80, run.CurrentHp);
                 Assert.AreEqual(80, run.MaxHp);
                 Assert.AreEqual(3, run.StartCrystal);
             }
-            meta.Stats.LastClass = "NEU";
-            Assert.IsTrue(MetaProgression.IsClassUnlocked(meta, "NEU"));
-            var neu = ClassSelectionFlow.List(meta).Single(x => x.ClassId == "NEU");
-            Assert.IsTrue(neu.HasUnlockRecord);
-            Assert.AreEqual(ClassAvailability.Locked, neu.Availability);
-            Assert.Throws<System.InvalidOperationException>(() => ClassSelectionFlow.StartNewRun("NEU", 17, "NEU", meta));
-            Assert.AreEqual("NEU", meta.Stats.LastClass);
-            Assert.AreEqual("NEC", ClassSelectionFlow.LastSelectedClass(meta));
+            Assert.IsTrue(profile.IsClassUnlocked("NEU"));
+            Assert.AreEqual(RunStartStatus.ClassNotPlayable, ClassSelectionFlow.CheckStart("NEU", "NEU", profile));
         }
 
         [TestCase("NEC", ClassAbility.Sacrifice, ClassAbility.Fusion)]
@@ -125,7 +39,7 @@ namespace DarkLegion.Tests.EditMode
             var data = StageOneBattleSim.Loaded();
             var meta = MetaSaveDTO.New();
             meta.UnlockedClasses.Add(classId);
-            var run = ClassSelectionFlow.StartNewRun("CLASS", 19, classId, meta);
+            var run = ClassSelectionFlow.TryStartNewRun("CLASS", 19, classId, RunStartProfile.FromMeta(meta)).Run;
             run.CurrentHp = 73;
             run.StartCrystal = 4; // 레거시 저장에 있을 수 있는 값을 런 상태에 둔다.
             run.Relics.Clear(); // 콘텐츠 효과 없이 기본 Crystal을 확인한다.
@@ -161,37 +75,16 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void ClassInputs_InvalidOrNeuNeverEnterBattleOrChangeSelection()
         {
-            var meta = MetaSaveDTO.New();
-            Assert.Throws<System.ArgumentException>(() => ClassSelectionFlow.StartNewRun("CLASS", 19, null, meta));
-            Assert.Throws<System.ArgumentException>(() => ClassSelectionFlow.StartNewRun("CLASS", 19, "COM", meta));
+            var profile = RunStartProfile.FromMeta(MetaSaveDTO.New());
+            Assert.AreEqual(RunStartStatus.UnknownClass, ClassSelectionFlow.CheckStart("CLASS", null, profile));
+            Assert.AreEqual(RunStartStatus.UnknownClass, ClassSelectionFlow.CheckStart("CLASS", "COM", profile));
             Assert.Throws<System.InvalidOperationException>(() =>
                 RunFlow.NewRun("CLASS", 19, "NEU", 80, System.Array.Empty<string>(), System.Array.Empty<string>()));
             var data = StageOneBattleSim.Loaded();
-            var run = ClassSelectionFlow.StartNewRun("CLASS", 19, "NEC", meta);
+            var run = ClassSelectionFlow.TryStartNewRun("CLASS", 19, "NEC", profile).Run;
             run.StartClass = "NEU";
             Assert.Throws<System.InvalidOperationException>(() => RunBattle.Start(run, data));
             Assert.Throws<System.InvalidOperationException>(() => RunBattle.StartForced(run, data));
-            Assert.AreEqual("NEC", meta.Stats.LastClass);
-        }
-
-        [Test]
-        public void NeuClearCondition_UsesFourNormalClassWinsAndNeverEnablesPlay()
-        {
-            var meta = MetaSaveDTO.New();
-            var wins = meta.Stats.ClassWins;
-            wins["NEC"] = 2;
-            wins["ELE"] = 1;
-            wins["BEA"] = 1;
-            wins["NEU"] = 1;
-            var before = ClassSelectionFlow.List(meta).Single(x => x.ClassId == "NEU");
-            Assert.AreEqual(3, before.Progress);
-            Assert.IsFalse(before.ConditionMet);
-            wins["HOL"] = 1;
-            var after = ClassSelectionFlow.List(meta).Single(x => x.ClassId == "NEU");
-            Assert.AreEqual(4, after.Progress);
-            Assert.IsTrue(after.ConditionMet);
-            Assert.IsFalse(after.HasUnlockRecord);
-            Assert.AreEqual(ClassAvailability.Locked, after.Availability);
         }
 
         [TestCase("NEC", ClassAbility.Sacrifice)]
@@ -224,38 +117,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsEmpty(restored.UnlockedRelicsAtStart);
             Assert.IsEmpty(restored.MetaProgress.ClearedFloors);
             Assert.IsTrue(restored.MetaProgress.NoAllyDeathThroughFloor2);
-        }
-
-        [Test]
-        public void Settlement_AwardsFloorAndFirstClearAchievementOnceAcrossSaveRestore()
-        {
-            var files = new MemoryFiles();
-            var store = new SaveFileStore("meta-settlement", files);
-            var meta = MetaSaveDTO.New();
-            Assert.IsTrue(store.SaveMeta(meta));
-
-            var first = RunWithClear("META-F1-A", 1);
-            first.MetaProgress.TotalSacrifice = 10;
-            var settlement = MetaProgression.CreateSettlement(first, store.LoadMeta());
-            Assert.AreEqual(70, settlement.MetaSoul, "층 클리어 40 + 첫 1층 업적 30");
-            CollectionAssert.AreEqual(new[] { "ACH_CLEAR_F1" }, settlement.NewAchievements);
-            Assert.AreEqual(1, settlement.Stats.FloorClearCount[0]);
-            Assert.AreEqual(10, settlement.Stats.TotalSacrifice);
-            Assert.IsTrue(store.SaveRun(RunSave.Capture(first, RunSavePhase.Map)), "기존 진행 중 런 체크포인트");
-            Assert.IsTrue(store.SettleRunAndPersist(first));
-            Assert.AreEqual(RunSavePhase.SettlementPending, store.LoadRun().Phase);
-            Assert.IsTrue(store.ApplySettlement(SaveJson.Read(SaveJson.Write(store.LoadRun())).Settlement));
-            Assert.IsTrue(store.ApplySettlement(settlement), "재시도는 런 ID로 멱등 처리");
-            Assert.AreEqual(70, store.LoadMeta().MetaSoul);
-            Assert.AreEqual(1, store.LoadMeta().Stats.FloorClearCount[0]);
-
-            var second = RunWithClear("META-F1-B", 1);
-            var secondSettlement = MetaProgression.CreateSettlement(second, store.LoadMeta());
-            Assert.AreEqual(40, secondSettlement.MetaSoul, "첫 클리어 업적은 재지급되지 않는다");
-            Assert.AreEqual(0, secondSettlement.NewAchievements.Count);
-            Assert.IsTrue(store.ApplySettlement(secondSettlement));
-            Assert.AreEqual(110, store.LoadMeta().MetaSoul);
-            Assert.AreEqual(2, store.LoadMeta().Stats.FloorClearCount[0]);
         }
 
         [Test]
@@ -352,11 +213,7 @@ namespace DarkLegion.Tests.EditMode
             ctx.EvaluateOutcome();
             RunBattle.Finish(run, ctx);
             RunLifecycle.Forfeit(run);
-            var meta = MetaSaveDTO.New();
-            meta.Stats.TotalSacrifice = 47;
-            var settlement = MetaProgression.CreateSettlement(run, meta);
-            Assert.AreEqual(copies, settlement.Stats.TotalSacrifice);
-            Assert.That(settlement.NewAchievements, Does.Not.Contain("ACH_SACRIFICE_50"));
+            Assert.AreEqual(copies, run.MetaProgress.TotalSacrifice);
         }
 
         [TestCase(true, 4)]
