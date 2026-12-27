@@ -17,28 +17,13 @@ namespace DarkLegion.Tests.EditMode
         private static RunState NewNecRun(long seed = 1) =>
             RunFlow.NewRun("RUN-TEST", seed, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" });
 
-        // ---------- 템플릿 ----------
-
-        [TestCase(1, 1, NodeKind.Battle)]
-        [TestCase(1, 2, NodeKind.Battle)]
-        [TestCase(1, 3, NodeKind.Event)]
-        [TestCase(1, 4, NodeKind.Battle)]
-        [TestCase(1, 5, NodeKind.Elite)]
-        [TestCase(1, 6, NodeKind.Event)]
-        [TestCase(1, 7, NodeKind.Battle)]
-        [TestCase(1, 8, NodeKind.Rest)]
-        [TestCase(1, 9, NodeKind.Boss)]
-        [TestCase(2, 6, NodeKind.Event)]
-        public void Map_Stage1Template(int floor, int node, NodeKind kind)
-        {
-            Assert.AreEqual(kind, RunMap.KindOf(floor, node, stage1Build: true));
-        }
+        // ---------- 템플릿 (LG-01: 레거시 2층 템플릿 Map_Stage1Template 제거, 5층 단일 템플릿 유지) ----------
 
         [Test]
         public void Map_Stage2_Floor2Node6IsShop_D34()
         {
-            Assert.AreEqual(NodeKind.Shop, RunMap.KindOf(2, 6, stage1Build: false));
-            Assert.AreEqual(NodeKind.Event, RunMap.KindOf(1, 6, stage1Build: false), "1층 노드 6은 항상 이벤트");
+            Assert.AreEqual(NodeKind.Shop, RunMap.KindOf(2, 6));
+            Assert.AreEqual(NodeKind.Event, RunMap.KindOf(1, 6), "1층 노드 6은 항상 이벤트");
         }
 
         [Test]
@@ -49,7 +34,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(NodeKind.Elite, RunMap.Parse("Elite"));
             for (int f = 1; f <= 5; f++)
                 for (int n = 1; n <= 9; n++)
-                    Assert.AreNotEqual(NodeKind.Treasure, RunMap.KindOf(f, n, stage1Build: false), "MVP 템플릿은 Treasure·Mimic을 만들지 않는다");
+                    Assert.AreNotEqual(NodeKind.Treasure, RunMap.KindOf(f, n), "MVP 템플릿은 Treasure·Mimic을 만들지 않는다");
         }
 
         // ---------- 새 런·진행 ----------
@@ -318,19 +303,6 @@ namespace DarkLegion.Tests.EditMode
 
             for (int node = 1; node <= 3; node++) RunFlow.CompleteNode(run);
             Assert.AreEqual(3, run.FusionCharge, "최대 3 (D-03)");
-        }
-
-        [Test]
-        public void Stage1Victory_AfterFloor2Boss_D66()
-        {
-            var run = NewNecRun();
-            for (int i = 0; i < 17; i++) RunFlow.CompleteNode(run);
-            Assert.AreEqual("F2-N9", run.CurrentNodeId);
-            Assert.AreEqual(RunOutcome.InProgress, run.Outcome);
-            RunFlow.CompleteNode(run);
-            Assert.AreEqual(RunOutcome.Victory, run.Outcome);
-            Assert.AreEqual(18, run.VisitedNodeIds.Count);
-            Assert.Throws<System.InvalidOperationException>(() => RunFlow.CompleteNode(run), "끝난 런은 진행하지 않는다");
         }
 
         [Test]
@@ -904,102 +876,6 @@ namespace DarkLegion.Tests.EditMode
             }
             run.NodeEventIds[run.CurrentNodeId] = picked;
             return picked;
-        }
-
-        [Test]
-        public void PROG_01_Stage1Run_18Nodes_Floor2BossVictory_ScriptedVictory()
-        {
-            var run = NewNecRun(seed: 2026);
-            var bot = new SimBot();
-            while (run.Outcome == RunOutcome.InProgress)
-            {
-                var kind = RunMap.KindOf(run.Floor, run.Node, stage1Build: true);
-                if (kind == NodeKind.Battle || kind == NodeKind.Elite || kind == NodeKind.Boss)
-                {
-                    var ctx = RunBattle.Start(run, Loaded);
-                    for (int guard = 0; ctx.Outcome == BattleOutcome.None && guard < 50; guard++)
-                    {
-                        ctx.StartPlayerTurn();
-                        ScriptedVictory(ctx);
-                    }
-                    RunBattle.Finish(run, ctx);
-                    if (run.Outcome != RunOutcome.InProgress) break;
-                    // 보상 (2-2): 첫 카드, 유물 후보가 있으면 첫 유물
-                    var reward = RewardFlow.ForBattle(run, kind, Loaded);
-                    Assert.IsTrue(RewardFlow.Confirm(run, reward, 0, reward.RelicChoices.Count > 0 ? 0 : (int?)null));
-                }
-                else if (kind == NodeKind.Rest)
-                {
-                    // 휴식: 회복할 수 있으면 유효 최대 HP 30% 내림 회복
-                    int heal = OfficialRestFlow.CalculateHealRequest(run.MaxHp);
-                    if (run.CurrentHp < run.MaxHp && heal > 0)
-                        run.CurrentHp = System.Math.Min(run.MaxHp, run.CurrentHp + heal);
-                }
-                else if (kind == NodeKind.Event)
-                {
-                    // 이벤트: 비반복 이벤트 기록 후 떠난다 (옵션 3)
-                    _ = PickFloorEventId(run, Loaded);
-                }
-                RunFlow.CompleteNode(run);
-            }
-            TestContext.Progress.WriteLine($"[PROG-01 scripted] seed 2026: {run.Outcome}, HP {run.CurrentHp}/{run.MaxHp}, nodes {run.VisitedNodeIds.Count}, charge {run.FusionCharge}, gold {run.Gold}, deck {run.Deck.Count}, relics {string.Join(",", run.Relics)}");
-            Assert.AreEqual(RunOutcome.Victory, run.Outcome);
-            Assert.AreEqual(18, run.VisitedNodeIds.Count);
-            Assert.AreEqual("F2-N9", run.VisitedNodeIds.Last());
-            Assert.AreEqual(10 + 12, run.Deck.Count, "전투 노드 12개(일반 8·엘리트 2·보스 2)마다 카드 1장");
-            Assert.AreEqual(4, run.NodeEventIds.Count, "이벤트 노드 4개 (1·2층 노드 3·6)");
-            Assert.AreEqual(4, run.NodeEventIds.Values.Distinct().Count(), "이번 런에서 겹치지 않는다 (D-69)");
-            CollectionAssert.IsSubsetOf(new[] { "REL_BOSS_1F", "REL_BOSS_2F" }, run.Relics);
-            Assert.That(run.Gold, Is.InRange(4 * 5 + 4 * 10 + 15 + 30 + 25 + 50, 4 * 10 + 4 * 20 + 25 + 50 + 40 + 80), "골드 합: 1층 일반 4×5~10, 2층 일반 4×10~20, 엘리트 15~25·30~50, 보스 25~40·50~80");
-        }
-
-        [Test]
-        [Category("LegacyBotRegression")] // IMP-016B 한시 분리: IMP-062(#254)·IMP-064(#256)에서 재검증. 필수 검증에서만 제외, 코드·검증 조건 보존.
-        public void PROG_01_Stage1Run_18Nodes_Floor2BossVictory()
-        {
-            var run = NewNecRun(seed: 2026);
-            var bot = new SimBot();
-            while (run.Outcome == RunOutcome.InProgress)
-            {
-                var kind = RunMap.KindOf(run.Floor, run.Node, stage1Build: true);
-                if (kind == NodeKind.Battle || kind == NodeKind.Elite || kind == NodeKind.Boss)
-                {
-                    var ctx = RunBattle.Start(run, Loaded);
-                    while (ctx.Outcome == BattleOutcome.None)
-                    {
-                        ctx.StartPlayerTurn();
-                        bot.PlayMainPhase(ctx);
-                        ctx.EndPlayerTurn();
-                    }
-                    RunBattle.Finish(run, ctx);
-                    if (run.Outcome != RunOutcome.InProgress) break;
-                    // 보상 (2-2): 첫 카드, 유물 후보가 있으면 첫 유물
-                    var reward = RewardFlow.ForBattle(run, kind, Loaded);
-                    Assert.IsTrue(RewardFlow.Confirm(run, reward, 0, reward.RelicChoices.Count > 0 ? 0 : (int?)null));
-                }
-                else if (kind == NodeKind.Rest)
-                {
-                    // 휴식: 회복할 수 있으면 유효 최대 HP 30% 내림 회복
-                    int heal = OfficialRestFlow.CalculateHealRequest(run.MaxHp);
-                    if (run.CurrentHp < run.MaxHp && heal > 0)
-                        run.CurrentHp = System.Math.Min(run.MaxHp, run.CurrentHp + heal);
-                }
-                else if (kind == NodeKind.Event)
-                {
-                    // 이벤트: 비반복 이벤트 기록 후 떠난다 (옵션 3)
-                    _ = PickFloorEventId(run, Loaded);
-                }
-                RunFlow.CompleteNode(run);
-            }
-            TestContext.Progress.WriteLine($"[PROG-01] seed 2026: {run.Outcome}, HP {run.CurrentHp}/{run.MaxHp}, nodes {run.VisitedNodeIds.Count}, charge {run.FusionCharge}, gold {run.Gold}, deck {run.Deck.Count}, relics {string.Join(",", run.Relics)}");
-            Assert.AreEqual(RunOutcome.Victory, run.Outcome);
-            Assert.AreEqual(18, run.VisitedNodeIds.Count);
-            Assert.AreEqual("F2-N9", run.VisitedNodeIds.Last());
-            Assert.AreEqual(10 + 12, run.Deck.Count, "전투 노드 12개(일반 8·엘리트 2·보스 2)마다 카드 1장");
-            Assert.AreEqual(4, run.NodeEventIds.Count, "이벤트 노드 4개 (1·2층 노드 3·6)");
-            Assert.AreEqual(4, run.NodeEventIds.Values.Distinct().Count(), "이번 런에서 겹치지 않는다 (D-69)");
-            CollectionAssert.IsSubsetOf(new[] { "REL_BOSS_1F", "REL_BOSS_2F" }, run.Relics);
-            Assert.That(run.Gold, Is.InRange(4 * 5 + 4 * 10 + 15 + 30 + 25 + 50, 4 * 10 + 4 * 20 + 25 + 50 + 40 + 80), "골드 합: 1층 일반 4×5~10, 2층 일반 4×10~20, 엘리트 15~25·30~50, 보스 25~40·50~80");
         }
     }
 }

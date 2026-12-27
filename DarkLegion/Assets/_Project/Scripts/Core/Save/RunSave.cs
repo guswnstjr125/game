@@ -48,7 +48,7 @@ namespace DarkLegion.Core
     /// <summary>진행 중 런 (`14` §2, PR #89 1단계 변환). 메타 화폐는 meta.json이다.</summary>
     public sealed class SaveData
     {
-        public int SaveVersion = RunSave.TwoFloorVersion;
+        public int SaveVersion = RunSave.FiveFloorVersion;
         public bool RareCardsUnlocked;
         public bool LegendaryCardsUnlocked;
         public bool FinalJudgmentUsed;
@@ -255,13 +255,12 @@ namespace DarkLegion.Core
     /// <summary>RunState와 SaveData를 맞춘다 (`14` §2 1단계 변환표, D-67).</summary>
     public static class RunSave
     {
-        internal const int TwoFloorVersion = 1;
         internal const int FiveFloorVersion = 2;
         internal const int LegacyMaxFusionCharge = 3;
         internal const int LegacyShopCardSlots = 5;
         internal const int LegacyShopSlotCount = 7;
 
-        internal static bool SupportsVersion(int version) => version == TwoFloorVersion || version == FiveFloorVersion;
+        internal static bool SupportsVersion(int version) => version == FiveFloorVersion;
 
         public static SaveData Capture(RunState run, RunSavePhase phase)
         {
@@ -270,7 +269,7 @@ namespace DarkLegion.Core
                 throw new InvalidOperationException($"phase {phase} is not captured yet");
             return new SaveData
             {
-                SaveVersion = run.Mode == RunMode.FiveFloors ? FiveFloorVersion : TwoFloorVersion,
+                SaveVersion = FiveFloorVersion,
                 RunId = run.RunId,
                 RareCardsUnlocked = run.RareCardsUnlocked,
                 LegendaryCardsUnlocked = run.LegendaryCardsUnlocked,
@@ -409,7 +408,7 @@ namespace DarkLegion.Core
         {
             if (save == null) throw new ArgumentNullException(nameof(save));
             if (!SupportsVersion(save.SaveVersion)) throw new InvalidOperationException($"save version {save.SaveVersion}");
-            var mode = save.SaveVersion == FiveFloorVersion ? RunMode.FiveFloors : RunMode.TwoFloors;
+            const RunMode mode = RunMode.FiveFloors;
             if (save.Phase != RunSavePhase.Map && save.Phase != RunSavePhase.BattleEntry && save.Phase != RunSavePhase.RewardPending && save.Phase != RunSavePhase.RestPending && save.Phase != RunSavePhase.SettlementPending)
                 throw new InvalidOperationException($"phase {save.Phase} is not restored yet");
             if (save.Phase == RunSavePhase.RewardPending && (save.Reward == null || save.Reward.NodeId != save.Map?.CurrentNodeId)) throw new InvalidOperationException("reward pending is invalid");
@@ -422,18 +421,18 @@ namespace DarkLegion.Core
             if (save.Phase != RunSavePhase.RestPending && save.Rest != null) throw new InvalidOperationException("unexpected rest pending body");
             if (save.Phase != RunSavePhase.SettlementPending && save.Settlement != null) throw new InvalidOperationException("unexpected settlement pending body");
             if (save.BattleEntryEvent != null && (save.Phase != RunSavePhase.BattleEntry || save.BattleEntryEvent.Outcome == null || !save.BattleEntryEvent.Outcome.ForcedBattle || save.BattleEntryEvent.Result == null || !save.BattleEntryEvent.Result.ForcedBattle || save.BattleEntryEvent.NodeId != save.Map?.CurrentNodeId)) throw new InvalidOperationException("unexpected battle-entry event");
-            if (save.Floor < 1 || save.Floor > (mode == RunMode.FiveFloors ? 5 : 2) || save.StageIndex < 0 || save.StageIndex > 8)
+            if (save.Floor < 1 || save.Floor > 5 || save.StageIndex < 0 || save.StageIndex > 8)
                 throw new InvalidOperationException($"bad position F{save.Floor} index {save.StageIndex}");
             if (save.Gold < 0 || save.FusionCharge < 0 || save.FusionCharge > LegacyMaxFusionCharge || save.ShopRemovalsUsed < 0 || save.ShopRemovalsUsed > 2)
                 throw new InvalidOperationException("run economy state is invalid");
-            if (mode == RunMode.FiveFloors && (save.StartCrystal < 3 || save.StartCrystal > 4 || save.UnlockedRelicsAtStart == null || save.UnlockedRelicsAtStart.Any(string.IsNullOrEmpty) || save.UnlockedRelicsAtStart.Distinct().Count() != save.UnlockedRelicsAtStart.Count || !ValidMetaProgress(save.MetaProgress)))
+            if (save.StartCrystal < 3 || save.StartCrystal > 4 || save.UnlockedRelicsAtStart == null || save.UnlockedRelicsAtStart.Any(string.IsNullOrEmpty) || save.UnlockedRelicsAtStart.Distinct().Count() != save.UnlockedRelicsAtStart.Count || !ValidMetaProgress(save.MetaProgress))
                 throw new InvalidOperationException("run meta state is invalid");
             if (save.Consumables == null || save.Consumables.Count > 3 || save.Consumables.Any(string.IsNullOrEmpty)) throw new InvalidOperationException("consumables are invalid");
             if (save.Shop != null && (save.Shop.RefreshCount < 0 || save.Shop.PurchasedSlots == null || save.Shop.PurchasedSlots.Any(i => i < 0 || i > 6) || save.Shop.PurchasedSlots.Distinct().Count() != save.Shop.PurchasedSlots.Count)) throw new InvalidOperationException("shop state is invalid");
             string node = RunState.NodeId(save.Floor, save.StageIndex + 1);
             if (save.Shop != null && save.Shop.NodeId != null &&
-                (save.Phase != RunSavePhase.Map || mode != RunMode.FiveFloors || save.Shop.NodeId != node
-                || RunMap.KindOf(save.Floor, save.StageIndex + 1, false) != NodeKind.Shop
+                (save.Phase != RunSavePhase.Map || save.Shop.NodeId != node
+                || RunMap.KindOf(save.Floor, save.StageIndex + 1) != NodeKind.Shop
                 || save.Shop.StockIds == null || save.Shop.StockIds.Count != LegacyShopSlotCount
                 || save.Shop.StockIds.Any(id => id == null)
                 || save.Shop.PurchasedSlots.Any(slot => save.Shop.StockIds[slot].Length == 0)
@@ -459,9 +458,9 @@ namespace DarkLegion.Core
             var run = new RunState(mode)
             {
                 RunId = save.RunId,
-                RareCardsUnlocked = mode == RunMode.FiveFloors && save.RareCardsUnlocked,
-                LegendaryCardsUnlocked = mode == RunMode.FiveFloors && save.LegendaryCardsUnlocked,
-                FinalJudgmentUsed = mode == RunMode.FiveFloors && save.FinalJudgmentUsed,
+                RareCardsUnlocked = save.RareCardsUnlocked,
+                LegendaryCardsUnlocked = save.LegendaryCardsUnlocked,
+                FinalJudgmentUsed = save.FinalJudgmentUsed,
                 RngSeed = save.RngSeed,
                 StartClass = save.StartClass,
                 Floor = save.Floor,
@@ -469,9 +468,9 @@ namespace DarkLegion.Core
                 CurrentHp = save.Player.CurrentHp,
                 MaxHp = save.Player.MaxHp,
                 Gold = save.Gold,
-                StartCrystal = mode == RunMode.FiveFloors ? save.StartCrystal : RuntimePlayer.DefaultMaxCrystal,
-                UnlockedRelicsAtStart = mode == RunMode.FiveFloors ? save.UnlockedRelicsAtStart.ToList() : new List<string>(),
-                MetaProgress = mode == RunMode.FiveFloors ? save.MetaProgress.Copy() : new RunMetaProgressDTO(),
+                StartCrystal = save.StartCrystal,
+                UnlockedRelicsAtStart = save.UnlockedRelicsAtStart.ToList(),
+                MetaProgress = save.MetaProgress.Copy(),
                 FusionCharge = save.FusionCharge,
                 FreeFusionUsed = save.FreeFusionUsed,
                 FreeFusionPending = save.FreeFusionPending,

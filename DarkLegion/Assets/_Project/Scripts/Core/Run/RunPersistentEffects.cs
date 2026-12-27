@@ -572,7 +572,7 @@ namespace DarkLegion.Core
             {
                 if (!OfficialRestFlow.IsOfficialRestNode(run, run.CurrentNodeId)) return false;
             }
-            else if (!run.Stage1Build && RunMap.KindOf(run) != NodeKind.Rest)
+            else if (RunMap.KindOf(run) != NodeKind.Rest)
             {
                 return false;
             }
@@ -614,7 +614,7 @@ namespace DarkLegion.Core
                     return false;
                 }
             }
-            else if (!run.Stage1Build && RunMap.KindOf(run) != NodeKind.Rest)
+            else if (RunMap.KindOf(run) != NodeKind.Rest)
             {
                 result = RestPurifyResult.InvalidTarget;
                 return false;

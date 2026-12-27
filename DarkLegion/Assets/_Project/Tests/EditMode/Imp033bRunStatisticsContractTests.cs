@@ -265,7 +265,7 @@ namespace DarkLegion.Tests.EditMode
         {
             var run = NewRun("RUN-033B-BOSS");
             run.StageIndex = 8;
-            Assert.AreEqual(NodeKind.Boss, RunMap.KindOf(run.Floor, run.Node, false));
+            Assert.AreEqual(NodeKind.Boss, RunMap.KindOf(run.Floor, run.Node));
             var ctx = WinBattleAtCurrentNode(run);
             var bosses = ctx.Graveyard.OfType<RuntimeEnemy>().Where(e => e.IsBoss).ToList();
             Assert.AreEqual(1, bosses.Count);

@@ -67,7 +67,7 @@ namespace DarkLegion.UI
         RectTransform _classRoot;
         RectTransform _classButtons;
         TMP_Text _classInfo;
-        bool _newFive;
+        bool _openClassSelect;
         Button _replaceConfirm;
         bool _startingNew;
         Action _retry;
@@ -263,10 +263,10 @@ namespace DarkLegion.UI
             _continue.interactable = false;
         }
 
-        void StartNew(bool fiveFloors)
+        void StartNew(bool openClassSelect)
         {
             if (!_title.gameObject.activeSelf || _startingNew) return;
-            Command(_gate.Owner, UiInputState.Transitioning, () => ChooseNew(fiveFloors));
+            Command(_gate.Owner, UiInputState.Transitioning, () => ChooseNew(openClassSelect));
         }
 
         void ContinueRun()
@@ -275,9 +275,9 @@ namespace DarkLegion.UI
             _status.text = "레거시 이어하기는 LG-05에서 제거되었습니다.";
         }
 
-        void ChooseNew(bool fiveFloors)
+        void ChooseNew(bool openClassSelect)
         {
-            _newFive = fiveFloors;
+            _openClassSelect = openClassSelect;
             BeginNew(null);
         }
 
@@ -298,10 +298,10 @@ namespace DarkLegion.UI
             });
         }
 
-        /// <summary>2층 모드는 바로 시작하고, 5층 모드는 클래스 선택 화면을 거친다.</summary>
+        /// <summary>LG-01: 레거시 2층 모드 제거. 모든 신규 런은 공식 5층 런으로 시작한다.</summary>
         void BeginNew(SaveData expected)
         {
-            if (!_newFive)
+            if (!_openClassSelect)
             {
                 BeginNewRun(expected, null);
                 return;
@@ -449,10 +449,8 @@ namespace DarkLegion.UI
             foreach (var node in snap.Nodes)
             {
                 float x = (node.Node - 5) * NodeSpacing;
-                // 2층 모드는 기존 배치, 5층 모드는 5줄로 줄인 배치 (45노드).
-                bool five = snap.Floors > 2;
-                float y = five ? 330f - (node.Floor - 1) * 150f : node.Floor == 1 ? 170f : -90f;
-                var box = Box(_nodesRoot, NodeColor(node), NodeWidth, five ? 120f : 130f);
+                float y = 330f - (node.Floor - 1) * 150f;
+                var box = Box(_nodesRoot, NodeColor(node), NodeWidth, 120f);
                 Place(box, x, y);
                 string state = node.State == MapNodeState.Visited ? "완료" : node.State == MapNodeState.Current ? "현재" : "";
                 Label(box, node.Id + "\n" + node.KindLabel + "\n" + state, 22);
@@ -720,12 +718,12 @@ namespace DarkLegion.UI
             _pauseShield.gameObject.SetActive(false);
             _title = Stretch(_canvasGo.transform, "Title");
             Label(_title, "다크 레기온", 44).rectTransform.anchoredPosition = new Vector2(0f, 400f);
-            var newFive = ActionButton(_title, "5층 모드 새 게임", new Vector2(0f, 300f), () => StartNew(true));
+            var newFive = ActionButton(_title, "클래스 선택", new Vector2(0f, 300f), () => StartNew(true));
             newFive.name = "NewGameFive";
             newFive.GetComponent<RectTransform>().sizeDelta = new Vector2(320f, 56f);
-            var newTwo = ActionButton(_title, "2층 모드 새 게임", new Vector2(0f, 210f), () => StartNew(false));
-            newTwo.name = "NewGame";
-            newTwo.GetComponent<RectTransform>().sizeDelta = new Vector2(320f, 56f);
+            var newQuick = ActionButton(_title, "새 게임", new Vector2(0f, 210f), () => StartNew(false));
+            newQuick.name = "NewGame";
+            newQuick.GetComponent<RectTransform>().sizeDelta = new Vector2(320f, 56f);
             _continue = ActionButton(_title, "이어하기", new Vector2(0f, 120f), ContinueRun);
             _continue.name = "ContinueGame";
             ActionButton(_title, "설정", new Vector2(0f, -60f), () => OpenSettings(false));
@@ -742,7 +740,7 @@ namespace DarkLegion.UI
             _classRoot = Stretch(_canvasGo.transform, "ClassSelect");
             var classBack = Box(_classRoot, new Color(0.06f, 0.06f, 0.08f, 1f), 1920f, 1080f);
             Place(classBack, 0f, 0f);
-            Label(_classRoot, "클래스 선택 (5층 모드)", 40).rectTransform.anchoredPosition = new Vector2(0f, 400f);
+            Label(_classRoot, "클래스 선택", 40).rectTransform.anchoredPosition = new Vector2(0f, 400f);
             _classButtons = Stretch(_classRoot, "ClassButtons");
             _classInfo = Label(_classRoot, "", 24);
             _classInfo.rectTransform.anchoredPosition = new Vector2(0f, -250f);

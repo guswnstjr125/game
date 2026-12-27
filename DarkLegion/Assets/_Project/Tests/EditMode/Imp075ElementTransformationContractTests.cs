@@ -524,7 +524,7 @@ namespace DarkLegion.Tests.EditMode
             var data = GameDataLoader.Load(StageOneBattleSim.Data());
             AddTestDefinitions(data.Cards);
             var run = RunFlow.NewRun("IMP075-RUN", 7501L, "ELE", 80, new[] { Seed, Imbue, Seed }, new string[0],
-                tutorialEnabled: false, mode: RunMode.TwoFloors);
+                tutorialEnabled: false, mode: RunMode.FiveFloors);
             var before = run.Deck.Select(c => (c.InstanceId, c.CardId)).ToArray();
 
             var first = RunBattle.Start(run, data);
@@ -542,7 +542,7 @@ namespace DarkLegion.Tests.EditMode
             CollectionAssert.AreEqual(before, run.Deck.Select(c => (c.InstanceId, c.CardId)).ToArray(), "포기 뒤 런 원본 불변");
 
             var run2 = RunFlow.NewRun("IMP075-RUN2", 7502L, "ELE", 80, new[] { Seed, Imbue, Seed }, new string[0],
-                tutorialEnabled: false, mode: RunMode.TwoFloors);
+                tutorialEnabled: false, mode: RunMode.FiveFloors);
             var second = RunBattle.Start(run2, data);
             Assert.IsTrue(second.Player.Deck.DrawPile.Concat(second.Player.Deck.Hand).Where(c => c.OriginalCardId == Seed)
                 .All(c => c.CardId == Seed && !c.HasBattleForm && c.Cost == 1), "새 전투는 원본 형태에서 시작");
@@ -554,7 +554,7 @@ namespace DarkLegion.Tests.EditMode
             var data = GameDataLoader.Load(StageOneBattleSim.Data());
             AddTestDefinitions(data.Cards);
             var run = RunFlow.NewRun("IMP075-NEXT", 7503L, "ELE", 80, new[] { Seed, Imbue }, new string[0],
-                tutorialEnabled: false, mode: RunMode.TwoFloors);
+                tutorialEnabled: false, mode: RunMode.FiveFloors);
             var first = RunBattle.Start(run, data);
             first.StartPlayerTurn();
             var seedCard = first.Player.Deck.Hand.First(c => c.CardId == Seed);

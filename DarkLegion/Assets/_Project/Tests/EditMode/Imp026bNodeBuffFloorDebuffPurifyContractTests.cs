@@ -693,7 +693,7 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void RealRunBattleProductPath_StartForcedRejectsFloorDebuff_EliteBattleSettlesOnce_WrongFloorPurifyRejected()
         {
-            var run = NewRun("REAL-PATH-026B", 2650L, mode: RunMode.TwoFloors);
+            var run = NewRun("REAL-PATH-026B", 2650L, mode: RunMode.FiveFloors);
             Assert.IsTrue(RunPersistentEffects.TryAcquireNodeBuff(run, NodeBuffIds.PlayerShield, FindRngForDuration(2), out var nb, out _));
             RunFlow.CompleteNode(run); // F1-N1 -> F1-N2 (nb 활성)
 

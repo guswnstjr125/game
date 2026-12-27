@@ -44,9 +44,7 @@ namespace DarkLegion.Core
     {
         public static List<CardDefinition> Candidates(CardCatalog cards, RunState run, NodeKind kind)
         {
-            var candidates = Candidates(cards, run.Floor, run.StartClass, kind, run.Stage1Build);
-            if (run.Stage1Build) return candidates;
-
+            var candidates = Candidates(cards, run.Floor, run.StartClass, kind, stage1: false);
             candidates.RemoveAll(c => (c.Rarity == "R" && !run.RareCardsUnlocked)
                 || (c.Rarity == "L" && !run.LegendaryCardsUnlocked)
                 || !CanResolve(c));

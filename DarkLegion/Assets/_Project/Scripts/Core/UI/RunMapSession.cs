@@ -27,7 +27,7 @@ namespace DarkLegion.Core
     {
         public int Floor;
         public int Node;
-        /// <summary>런의 마지막 층 (2층 모드 2, 5층 모드 5).</summary>
+        /// <summary>런의 마지막 층 (공식 5층).</summary>
         public int Floors;
         public int Hp;
         public int MaxHp;
@@ -64,7 +64,7 @@ namespace DarkLegion.Core
     }
 
     /// <summary>
-    /// 18노드 맵 → 전투 → 결과·보상 선택 → 맵 (`37` §1·§2, D-37·D-66·D-67). 규칙은 <see cref="RunFlow"/>·<see cref="RunBattle"/>·
+    /// 45노드 5층 맵 → 전투 → 결과·보상 선택 → 맵 (LG-01: 레거시 2층 모드 제거). 규칙은 <see cref="RunFlow"/>·<see cref="RunBattle"/>·
     /// <see cref="RewardFlow"/>를 그대로 부른다. 승리하면 보상 후보를 보여 주고, <see cref="ConfirmReward"/>가 마지막 확인(D-67)과
     /// 노드 완료를 한 번만 한다. 이벤트와 휴식은 각 화면의 계속 콜백에서 진행한다.
     /// </summary>

@@ -18,7 +18,7 @@ namespace DarkLegion.Tests.EditMode
         private static BattleContext StartRealBattle(string runId, long seed, string dataVersion, IBattleEventSink sink)
         {
             var run = RunFlow.NewRun(runId, seed, "NEC", 80, StageOneBattleSim.NecStartDeck,
-                new[] { "REL_BLOOD_CHALICE" }, tutorialEnabled: false, mode: RunMode.TwoFloors);
+                new[] { "REL_BLOOD_CHALICE" }, tutorialEnabled: false, mode: RunMode.FiveFloors);
             var ctx = RunBattle.Start(run, Data);
             ctx.DataVersion = dataVersion;
             ctx.EventSink = sink;

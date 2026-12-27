@@ -14,10 +14,10 @@ namespace DarkLegion.Tests.EditMode
     {
         private static GameDataLoadResult Data => StageOneBattleSim.Loaded();
 
-        private static RunState Run(long seed = 1, string startClass = "NEC", bool stage1 = true)
+        private static RunState Run(long seed = 1, string startClass = "NEC", bool stage1 = false)
         {
             return RunFlow.NewRun("RUN-R", seed, startClass, 80, StageOneBattleSim.NecStartDeck,
-                new[] { "REL_BLOOD_CHALICE" }, mode: stage1 ? RunMode.TwoFloors : RunMode.FiveFloors);
+                new[] { "REL_BLOOD_CHALICE" }, mode: RunMode.FiveFloors);
         }
 
         [Test]
@@ -292,24 +292,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.Greater(rareRewards, 0);
         }
 
-        [Test]
-        public void PROG_08_RewardsNeverLeaveStage1Pool()
-        {
-            var allowed = new HashSet<string>(Stage1Scope.Cards);
-            int n = 0;
-            for (long seed = 1; n < 10000; seed++)
-            {
-                foreach (var (floor, node, kind) in new[] { (1, 1, NodeKind.Battle), (1, 5, NodeKind.Elite), (1, 9, NodeKind.Boss), (2, 2, NodeKind.Battle), (2, 5, NodeKind.Elite), (2, 9, NodeKind.Boss) })
-                {
-                    var run = Run(seed);
-                    GoTo(run, floor, node);
-                    var r = RewardFlow.ForBattle(run, kind, Data);
-                    foreach (var c in r.CardChoices) Assert.IsTrue(allowed.Contains(c), c);
-                    n++;
-                }
-            }
-        }
-
         // ---------- 전투 보상 ----------
 
         [Test]
@@ -372,21 +354,28 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void Boss_GoldCardAndFixedBossRelic_ThenStage1Victory()
+        public void Boss_GoldCardAndFixedBossRelic_Floor2AdvancesAndFloor5Wins()
         {
             var run = Run(11);
             GoTo(run, 2, 9);
-            var r = RewardFlow.ForBattle(run, NodeKind.Boss, Data);
-            Assert.That(r.Gold, Is.InRange(50, 80));
-            Assert.AreEqual("REL_BOSS_2F", r.AutoRelic, "Boss_List 고정 (D-16)");
-            Assert.IsEmpty(r.RelicChoices);
+            var r2 = RewardFlow.ForBattle(run, NodeKind.Boss, Data);
+            Assert.That(r2.Gold, Is.InRange(50, 80));
+            Assert.AreEqual("REL_BOSS_2F", r2.AutoRelic, "Boss_List 고정 (D-16)");
+            Assert.IsEmpty(r2.RelicChoices);
             int gold = run.Gold;
-            Assert.IsTrue(RewardFlow.Confirm(run, r, cardIndex: null, relicIndex: null), "카드 건너뛰기 (D-37)");
-            Assert.AreEqual(gold + r.Gold, run.Gold);
+            Assert.IsTrue(RewardFlow.Confirm(run, r2, cardIndex: null, relicIndex: null), "카드 건너뛰기 (D-37)");
+            Assert.AreEqual(gold + r2.Gold, run.Gold);
             CollectionAssert.Contains(run.Relics, "REL_BOSS_2F");
             Assert.AreEqual(10, run.Deck.Count, "건너뛰면 카드 없음");
             RunFlow.CompleteNode(run);
-            Assert.AreEqual(RunOutcome.Victory, run.Outcome, "보스 보상 확정 후 승리 (D-66)");
+            Assert.AreEqual((RunOutcome.InProgress, 3, "F3-N1"), (run.Outcome, run.Floor, run.CurrentNodeId), "LG-01: 2층 보스 완료 후 3층 이동");
+
+            GoTo(run, 5, 9);
+            var r5 = RewardFlow.ForBattle(run, NodeKind.Boss, Data);
+            Assert.AreEqual("REL_BOSS_5F", r5.AutoRelic);
+            Assert.IsTrue(RewardFlow.Confirm(run, r5, cardIndex: null, relicIndex: null));
+            RunFlow.CompleteNode(run);
+            Assert.AreEqual(RunOutcome.Victory, run.Outcome, "5층 최종 보스 보상 확정 후 런 승리");
         }
 
         [TestCase(false)]
