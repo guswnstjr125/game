@@ -218,9 +218,9 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(SummonResult.RejectedOccupied,
                 ctx.Field.TrySummonAlly(Ally("DUP"), SlotPosition.Front, ctx));
             Assert.AreEqual(SummonResult.InvalidPosition,
-                ctx.Field.TrySummonAlly(Ally("X"), SlotPosition.Extra2, ctx));
+                ctx.Field.TrySummonAlly(Ally("X"), (SlotPosition)4, ctx));
             Assert.IsFalse(ctx.Field.PlaceEnemy(Minion("E5"), null, ctx));
-            Assert.IsFalse(ctx.Field.PlaceEnemy(Minion("EX"), SlotPosition.Extra2, ctx));
+            Assert.IsFalse(ctx.Field.PlaceEnemy(Minion("EX"), (SlotPosition)4, ctx));
             var existing = ctx.Enemies[0];
             Assert.IsFalse(ctx.Field.PlaceEnemy(existing, null, ctx), "동일 개체 중복 배치 거부");
 

@@ -1,15 +1,14 @@
 namespace DarkLegion.Core
 {
     /// <summary>
-    /// 슬롯 위치. 실제 용량은 아군·적 각 0~3(4칸). <see cref="Extra2"/>는 호환용이며 점유할 수 없다 (`RD-04` RD04-S01·S08, IMP-010).
+    /// 슬롯 위치. 공식 용량은 아군·적 각 0~3(4칸). <see cref="Extra1"/>은 공식 4번째 슬롯이다 (`RD-04` RD04-S01·S08, D13).
     /// </summary>
     public enum SlotPosition
     {
         Front = 0,
         Middle = 1,
         Back = 2,
-        Extra1 = 3,
-        Extra2 = 4
+        Extra1 = 3
     }
 
     /// <summary>아군 소환 요청의 결과 (`09` §3, `RD-04`). 만석 토큰 자동 교체는 하지 않는다 (IMP-010, LG-02).</summary>
@@ -553,7 +552,7 @@ namespace DarkLegion.Core
         }
 
         /// <summary>
-        /// 일반 적·하수인 배치. 독립 보스(<see cref="RuntimeEnemy.IsBoss"/>)는 거부한다. 용량 밖(Extra2)·예약 칸·예산 초과 거부.
+        /// 일반 적·하수인 배치. 독립 보스(<see cref="RuntimeEnemy.IsBoss"/>)는 거부한다. 용량 밖 칸·예약 칸·예산 초과 거부.
         /// 일반·정예 전투에서는 `A + Q ≤ 10` 예산(`RD04-Q10`·`Q12`)을 초과할 수 없다. 보스전 하수인은 예산에서 제외된다.
         /// 지정이 없으면 가장 작은 비예약 빈 칸 (`RD04-S08`).
         /// </summary>

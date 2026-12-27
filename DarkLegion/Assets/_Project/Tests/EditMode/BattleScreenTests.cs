@@ -43,13 +43,11 @@ namespace DarkLegion.Tests.EditMode
         public void PhaseAllows_MainAndCommand_FollowsScreenTable()
         {
             Assert.IsTrue(BattleScreenRules.PhaseAllows(BattleScreenInput.Summon, BattleState.PlayerPhase));
-            Assert.IsFalse(BattleScreenRules.PhaseAllows(BattleScreenInput.Summon, BattleState.CommandPhase));
             Assert.IsFalse(BattleScreenRules.PhaseAllows(BattleScreenInput.Summon, BattleState.EnemyPhase));
             Assert.IsFalse(BattleScreenRules.PhaseAllows(BattleScreenInput.Move, BattleState.TurnEnd));
 
             Assert.IsTrue(BattleScreenRules.PhaseAllows(BattleScreenInput.Attack, BattleState.PlayerPhase));
-            Assert.IsTrue(BattleScreenRules.PhaseAllows(BattleScreenInput.Attack, BattleState.CommandPhase));
-            Assert.IsTrue(BattleScreenRules.PhaseAllows(BattleScreenInput.EndTurn, BattleState.CommandPhase));
+            Assert.IsTrue(BattleScreenRules.PhaseAllows(BattleScreenInput.EndTurn, BattleState.PlayerPhase));
             Assert.IsFalse(BattleScreenRules.PhaseAllows(BattleScreenInput.EndTurn, BattleState.EnemyPhase));
             Assert.IsFalse(BattleScreenRules.PhaseAllows(BattleScreenInput.Attack, BattleState.Resolving));
 
@@ -163,13 +161,12 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void CommandPhase_AllowsEndTurn_NotSummon()
+        public void PlayerPhase_AllowsSummonAndEndTurn()
         {
             var session = Guide(SlotPosition.Front, SlotPosition.Middle);
-            session.Context.State = BattleState.CommandPhase;
-            int crystal = session.Context.Player.CurrentCrystal;
-            Assert.IsFalse(session.TrySummon(session.Context.Player.Deck.Hand[0].InstanceId, SlotPosition.Back));
-            Assert.AreEqual(crystal, session.Context.Player.CurrentCrystal);
+            session.Context.State = BattleState.PlayerPhase;
+            Assert.IsTrue(BattleScreenRules.PhaseAllows(BattleScreenInput.Summon, BattleState.PlayerPhase));
+            Assert.IsTrue(BattleScreenRules.PhaseAllows(BattleScreenInput.EndTurn, BattleState.PlayerPhase));
 
             Assert.IsTrue(session.TryEndTurn());
             // LG-02: 턴 종료는 공격을 만들지 않는다.

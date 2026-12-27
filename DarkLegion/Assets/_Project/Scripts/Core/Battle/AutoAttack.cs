@@ -87,7 +87,7 @@ namespace DarkLegion.Core
             if (battle.IsSessionClosed) return new AutoAttackStep(AutoAttackStop.SessionClosed);
             if (battle.ActiveChoice != null || battle.State == BattleState.WaitingDiscard)
                 return new AutoAttackStep(AutoAttackStop.AwaitChoice);
-            if (battle.State != BattleState.PlayerPhase && battle.State != BattleState.CommandPhase || battle.Events.HasActiveJu)
+            if (battle.State != BattleState.PlayerPhase || battle.Events.HasActiveJu)
                 return new AutoAttackStep(AutoAttackStop.Busy);
 
             // 등장 순서 = 개체 ID 발급 순 (RD06-A04)
