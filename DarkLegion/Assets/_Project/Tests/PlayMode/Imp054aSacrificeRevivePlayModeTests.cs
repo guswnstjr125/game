@@ -159,21 +159,27 @@ namespace DarkLegion.Tests.PlayMode
             Assert.IsNull(Field<CardInputFlow>("_flow"));
         }
 
-        /// <summary>공식 부활 목록이 길어져도 취소 버튼은 스크롤 밖에 있고, 취소는 비용·전장·손패를 바꾸지 않는다.</summary>
+        /// <summary>RD08-R02: 부활 후보가 0이면 공식 부활 카드를 쓸 수 없고 목록도 열리지 않는다.</summary>
+        [UnityTest]
+        public IEnumerator Revive_EmptyCandidates_DoNotOpenTheList()
+        {
+            yield return Open("ENC.F1.N3", "HOL");
+            Assert.AreEqual(0, Ctx.ReviveCandidates().Count);
+            var card = Give("RD15_C_HOL_RK01");
+            Assert.IsNull(Session.BeginCard(card.InstanceId));
+            yield return Click("Card_" + (System.Array.FindIndex(Snap.Hand, c => c.InstanceId == card.InstanceId) + 1));
+            Assert.IsFalse(Exists("CardChoices"));
+            Assert.AreEqual(9, Ctx.Player.CurrentCrystal);
+            Assert.IsNull(Field<CardInputFlow>("_flow"));
+        }
+
+        /// <summary>공식 부활 목록이 길어져도 취소 버튼은 스크롤 밖에 있고, 취소는 비용·전장·손패·버린 더미·소멸·무덤·후보를 바꾸지 않는다.</summary>
         [UnityTest]
         public IEnumerator Revive_CancelStaysOutsideScrollableTargets_AndCancelKeepsState()
         {
             yield return Open("ENC.F1.N3", "HOL");
-            for (int i = 0; i < 7; i++)
-            {
-                var monster = Give("RD15_C_HOL_NM01", 9200 + i);
-                Assert.IsTrue(Session.TryPlay(Session.BeginCard(monster.InstanceId)));
-                Redraw();
-                yield return null;
-                var ally = Ctx.Allies.Single(a => !a.IsDead && a.SourceCard.InstanceId == monster.InstanceId);
-                Kill(ally);
-                yield return null;
-            }
+            var fallen = new System.Collections.Generic.List<RuntimeMonster>();
+            yield return FallHolMinions(7, fallen);
 
             yield return Pick("RD15_C_HOL_RK01");
             var scroll = UnityEngine.Object.FindObjectsByType<ScrollRect>(FindObjectsSortMode.None)
@@ -190,13 +196,72 @@ namespace DarkLegion.Tests.PlayMode
             var alliesBefore = Ctx.Allies.ToArray();
             var handBefore = Ctx.Player.Deck.Hand.ToArray();
             var discardBefore = Ctx.Player.Deck.DiscardPile.ToArray();
+            var exhaustBefore = Ctx.Player.Deck.ExhaustPile.ToArray();
+            var graveyardBefore = Ctx.Graveyard.ToArray();
+            var candidatesBefore = Ctx.ReviveCandidates().ToArray();
             yield return Click("Cancel");
             Assert.IsFalse(Exists("CardChoices"));
             Assert.AreEqual(crystal, Ctx.Player.CurrentCrystal);
             CollectionAssert.AreEqual(alliesBefore, Ctx.Allies);
             CollectionAssert.AreEqual(handBefore, Ctx.Player.Deck.Hand);
             CollectionAssert.AreEqual(discardBefore, Ctx.Player.Deck.DiscardPile);
+            CollectionAssert.AreEqual(exhaustBefore, Ctx.Player.Deck.ExhaustPile);
+            CollectionAssert.AreEqual(graveyardBefore, Ctx.Graveyard);
+            CollectionAssert.AreEqual(candidatesBefore, Ctx.ReviveCandidates());
             Assert.IsNull(Field<CardInputFlow>("_flow"));
+        }
+
+        /// <summary>긴 공식 부활 목록의 마지막 대상은 스크롤로 닿고, 그 대상을 고르면 해당 원본 카드가 최대 HP로 부활한다.</summary>
+        [UnityTest]
+        public IEnumerator Revive_LastScrollableTarget_RevivesThatCardAtMaxHp()
+        {
+            yield return Open("ENC.F1.N3", "HOL");
+            var fallen = new System.Collections.Generic.List<RuntimeMonster>();
+            yield return FallHolMinions(7, fallen);
+            var target = fallen[fallen.Count - 1];
+            var prayer = Give("RD15_C_HOL_RK01");
+            yield return null;
+            yield return Click("Card_" + (System.Array.FindIndex(Snap.Hand, c => c.InstanceId == prayer.InstanceId) + 1));
+
+            var scroll = UnityEngine.Object.FindObjectsByType<ScrollRect>(FindObjectsSortMode.None)
+                .Single(x => x.name == "CardChoices");
+            Assert.AreEqual(7, scroll.content.childCount);
+            var last = scroll.content.GetChild(6).GetComponent<Button>();
+            Assert.AreEqual("CardChoice_" + target.SourceCard.InstanceId, last.name);
+            var stats = MonsterFactory.StatsOf(Ctx.Cards.Get(target.SourceCard.CardId));
+            StringAssert.Contains("HP " + stats.hp + " · ATK " + stats.attack + " · DEF " + stats.defense, TextOf(last.name));
+
+            scroll.verticalNormalizedPosition = 0f;
+            yield return null;
+            var pos = scroll.viewport.InverseTransformPoint(last.transform.position);
+            Assert.IsTrue(scroll.viewport.rect.Contains(new Vector2(pos.x, pos.y)), "마지막 대상은 스크롤 뒤 목록 안에 있다");
+            yield return Click(last.name);
+
+            var revived = Ctx.Allies.Single(a => !a.IsDead && ReferenceEquals(a.SourceCard, target.SourceCard));
+            Assert.AreNotSame(target, revived);
+            Assert.AreNotEqual(target.EntityId, revived.EntityId);
+            Assert.IsTrue(Ctx.Field.PositionOf(revived).HasValue);
+            Assert.AreEqual(CardZone.OnField, target.SourceCard.Zone);
+            Assert.AreEqual((stats.hp, stats.attack), (revived.CurrentHP, revived.Attack.FinalValue));
+            Assert.AreEqual(7, Ctx.Player.CurrentCrystal);
+            CollectionAssert.Contains(Ctx.Player.Deck.ExhaustPile, prayer);
+            CollectionAssert.DoesNotContain(Ctx.ReviveCandidates(), target.SourceCard);
+            Assert.IsFalse(Exists("CardChoices"));
+        }
+
+        IEnumerator FallHolMinions(int count, System.Collections.Generic.List<RuntimeMonster> fallen)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                var monster = Give("RD15_C_HOL_NM01", 9200 + i);
+                Assert.IsTrue(Session.TryPlay(Session.BeginCard(monster.InstanceId)));
+                Redraw();
+                yield return null;
+                var ally = (RuntimeMonster)Ctx.Allies.Single(a => !a.IsDead && a.SourceCard.InstanceId == monster.InstanceId);
+                Kill(ally);
+                yield return null;
+                fallen.Add(ally);
+            }
         }
 
         [UnityTest]
