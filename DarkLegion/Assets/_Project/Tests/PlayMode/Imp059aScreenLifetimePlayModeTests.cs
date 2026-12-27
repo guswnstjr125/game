@@ -5,6 +5,7 @@ using DarkLegion.Core;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 
@@ -118,6 +119,54 @@ namespace DarkLegion.Tests.PlayMode
             }
             yield return Tap(Key.Space);
             Assert.AreEqual(2, Session.Battle.Capture().Turn);
+        }
+
+        /// <summary>실제 마우스 입력으로 누른다. 빈 곳을 누르면 EventSystem이 초점을 푼다.</summary>
+        static IEnumerator ClickAt(Mouse mouse, Vector2 at)
+        {
+            InputSystem.QueueStateEvent(mouse, new MouseState { position = at });
+            yield return null;
+            InputSystem.QueueStateEvent(mouse, new MouseState { position = at }.WithButton(MouseButton.Left));
+            yield return null;
+            InputSystem.QueueStateEvent(mouse, new MouseState { position = at });
+            yield return null;
+            yield return null;
+        }
+
+        /// <summary>SCR-09 키보드 계약: Enter 타이틀, D 덱 (상세 설계서 §7).</summary>
+        [UnityTest]
+        public IEnumerator Result_EnterReturnsToTitle_AfterClickingElsewhere([Values("Empty", "Relic", "Deck")] string clicked)
+        {
+            yield return StartRun();
+            yield return Tap(Key.Escape);
+            yield return Press("OpenForfeit");
+            yield return Press("ConfirmAccept");
+            Assert.AreEqual(RunScreen.Result, View.Screen);
+            int writes = _files.RunWrites;
+            var added = Mouse.current == null ? InputSystem.AddDevice<Mouse>() : null;
+            try
+            {
+                var target = clicked == "Empty" ? (RectTransform)null
+                    : (RectTransform)(clicked == "Deck" ? Named("ResultDeck") : Buttons("Relic_")[0]).transform;
+                yield return ClickAt(Mouse.current, target == null ? new Vector2(Screen.width * 0.02f, Screen.height * 0.02f)
+                    : RectTransformUtility.WorldToScreenPoint(null, target.position));
+                if (clicked == "Deck")
+                {
+                    Assert.Greater(Buttons("Card_").Length, 0, "최종 덱 버튼은 그대로 덱을 연다");
+                    yield return Tap(Key.Escape);
+                    yield return ClickAt(Mouse.current, new Vector2(Screen.width * 0.02f, Screen.height * 0.02f));
+                }
+                Assert.AreEqual(RunScreen.Result, View.Screen);
+                yield return Tap(Key.Enter);
+                Assert.AreEqual(RunScreen.Title, View.Screen, "화면에 적힌 Enter가 타이틀로 보내지 않았다");
+                Assert.IsTrue(Named("NewRun") != null && Named("StartRun") == null, "같은 Enter가 타이틀의 버튼까지 눌렀다");
+                yield return Tap(Key.D);
+                Assert.AreEqual((RunScreen.Title, writes, 1), (View.Screen, _files.RunWrites, View.Title.Profile.ForfeitCount), "정산은 한 번이다");
+            }
+            finally
+            {
+                if (added != null) InputSystem.RemoveDevice(added);
+            }
         }
     }
 }
