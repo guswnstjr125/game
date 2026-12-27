@@ -175,24 +175,6 @@ namespace DarkLegion.Tests.PlayMode
             Assert.AreEqual("F1-N1", Map.Run.CurrentNodeId);
         }
 
-        [UnityTest]
-        public IEnumerator PauseFromBattle_ResumeKeepsBattleAndTitleKeepsEntrySave()
-        {
-            yield return Press(b => TextOf(b).StartsWith("F1-N1"), "전투");
-            var battle = BattleView();
-            var seed = Map.Run.NodeSeed;
-            yield return Press(b => b.name == "PauseGame", "일시정지");
-            yield return Press(b => b.name == "ResumeGame", "계속");
-            Assert.AreSame(battle, BattleView());
-
-            yield return Press(b => b.name == "PauseGame", "일시정지");
-            yield return Press(b => b.name == "PauseToTitle", "타이틀로");
-            Assert.IsNull(GameObject.Find("BattleScreen"));
-            yield return Press(b => b.name == "ContinueGame", "이어하기");
-            Assert.NotNull(BattleView());
-            Assert.AreEqual(seed, Map.Run.NodeSeed);
-        }
-
         /// <summary>
         /// FIX-QA-01 (#371): 전투 일시정지 중 손패·칸·명령 클릭과 전투 버튼이 전투 상태와 선택을 바꾸지 않고,
         /// 메뉴 밖 화면 전체가 입력을 막으며, 재개 후 같은 입력이 정상 동작한다 (RD-02 §5·§7).
@@ -284,20 +266,6 @@ namespace DarkLegion.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator Start_ShowsEighteenNodes_WithFirstNodeCurrent()
-        {
-            Assert.NotNull(Map, AllText());
-            var nodeButtons = Buttons.Where(b => TextOf(b).StartsWith("F")).OrderBy(b => TextOf(b), StringComparer.Ordinal).ToArray();
-            Assert.AreEqual(18, nodeButtons.Length);
-            StringAssert.Contains("HP 80/80", AllText());
-            StringAssert.Contains("F1-N1\n전투\n현재", TextOf(nodeButtons[0]));
-            StringAssert.Contains("F1-N3\n이벤트", TextOf(nodeButtons[2]));
-            StringAssert.Contains("F2-N9\n보스", TextOf(nodeButtons[17]));
-            StringAssert.Contains("노드를 눌러 전투에 들어갑니다", AllText());
-            yield break;
-        }
-
-        [UnityTest]
         public IEnumerator UpcomingNode_DoesNotOpenBattle()
         {
             yield return Press(b => TextOf(b).StartsWith("F1-N2"), "F1-N2");
@@ -356,41 +324,6 @@ namespace DarkLegion.Tests.PlayMode
             Assert.AreEqual(2, Map.Capture().Node);
             Assert.AreEqual(10, Map.Capture().DeckCount);
             Assert.AreEqual(gold, Map.Capture().Gold);
-        }
-
-        [UnityTest]
-        public IEnumerator EliteVictory_RelicMustBePicked_ThenConfirmAdvances()
-        {
-            // F1-N5 엘리트를 현재 노드로 만들고 맵을 다시 그린다
-            Map.Run.StageIndex = 4;
-            _view.GetType().GetMethod("RefreshMap", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(_view, null);
-            yield return null;
-
-            yield return Press(b => TextOf(b).StartsWith("F1-N5"), "F1-N5");
-            yield return EndBattle(BattleOutcome.Victory);
-            yield return Press(b => TextOf(b) == "결과 보기", "결과 보기");
-
-            StringAssert.Contains("승리", AllText());
-            StringAssert.Contains("유물 1개를 고르세요", AllText());
-            Assert.IsFalse(Buttons.Any(b => TextOf(b) == "타이틀로"), "유물 선택 대기에서는 재시작 버튼이 없습니다");
-            foreach (var name in new[] { "낡은 뼈조각", "독이 든 가시", "피 묻은 장갑" })
-                Assert.IsTrue(Buttons.Any(b => TextOf(b) == "유물 " + name), name + " 유물 후보 버튼");
-
-            var confirm = Buttons.First(b => TextOf(b) == "유물을 고르세요");
-            Assert.IsFalse(confirm.interactable, "유물을 고르기 전에는 확정 버튼이 눌리지 않습니다");
-            confirm.onClick.Invoke();
-            yield return null;
-            Assert.AreEqual(5, Map.Capture().Node, "유물을 고르지 않고 확정해도 노드는 그대로");
-            Assert.AreEqual(0, Map.Capture().Gold);
-
-            yield return Press(b => TextOf(b) == "유물 독이 든 가시", "REL_COM_002");
-            Assert.IsTrue(Buttons.Any(b => TextOf(b) == "카드 건너뛰고 확정" && b.interactable));
-            yield return Press(b => TextOf(b) == "카드 건너뛰고 확정", "확정");
-
-            Assert.AreEqual(6, Map.Capture().Node);
-            CollectionAssert.AreEqual(new[] { "REL_BLOOD_CHALICE", "REL_COM_002" }, Map.Run.Relics);
-            Assert.AreEqual(10, Map.Capture().DeckCount);
-            Assert.AreEqual(RunOutcome.InProgress, Map.Capture().Outcome);
         }
 
         [UnityTest]

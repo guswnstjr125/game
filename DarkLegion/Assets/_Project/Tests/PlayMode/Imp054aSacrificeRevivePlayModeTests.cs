@@ -6,6 +6,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 
 namespace DarkLegion.Tests.PlayMode
 {
@@ -155,6 +156,46 @@ namespace DarkLegion.Tests.PlayMode
             yield return Tap(Key.Escape);
             Assert.AreEqual(9, Ctx.Player.CurrentCrystal);
             Assert.IsFalse(Exists("CardChoices"));
+            Assert.IsNull(Field<CardInputFlow>("_flow"));
+        }
+
+        /// <summary>공식 부활 목록이 길어져도 취소 버튼은 스크롤 밖에 있고, 취소는 비용·전장·손패를 바꾸지 않는다.</summary>
+        [UnityTest]
+        public IEnumerator Revive_CancelStaysOutsideScrollableTargets_AndCancelKeepsState()
+        {
+            yield return Open("ENC.F1.N3", "HOL");
+            for (int i = 0; i < 7; i++)
+            {
+                var monster = Give("RD15_C_HOL_NM01", 9200 + i);
+                Assert.IsTrue(Session.TryPlay(Session.BeginCard(monster.InstanceId)));
+                Redraw();
+                yield return null;
+                var ally = Ctx.Allies.Single(a => !a.IsDead && a.SourceCard.InstanceId == monster.InstanceId);
+                Kill(ally);
+                yield return null;
+            }
+
+            yield return Pick("RD15_C_HOL_RK01");
+            var scroll = UnityEngine.Object.FindObjectsByType<ScrollRect>(FindObjectsSortMode.None)
+                .Single(x => x.name == "CardChoices");
+            Assert.NotNull(scroll.viewport.GetComponent<RectMask2D>());
+            Assert.AreEqual(7, scroll.content.childCount);
+            var cancel = UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None)
+                .Single(b => b.name == "Cancel");
+            Assert.IsFalse(cancel.transform.IsChildOf(scroll.transform), "취소는 스크롤 목록 밖에 있다");
+            Assert.Less(((RectTransform)cancel.transform).anchoredPosition.y + 20f,
+                ((RectTransform)scroll.transform).anchoredPosition.y - scroll.viewport.rect.height / 2f);
+
+            int crystal = Ctx.Player.CurrentCrystal;
+            var alliesBefore = Ctx.Allies.ToArray();
+            var handBefore = Ctx.Player.Deck.Hand.ToArray();
+            var discardBefore = Ctx.Player.Deck.DiscardPile.ToArray();
+            yield return Click("Cancel");
+            Assert.IsFalse(Exists("CardChoices"));
+            Assert.AreEqual(crystal, Ctx.Player.CurrentCrystal);
+            CollectionAssert.AreEqual(alliesBefore, Ctx.Allies);
+            CollectionAssert.AreEqual(handBefore, Ctx.Player.Deck.Hand);
+            CollectionAssert.AreEqual(discardBefore, Ctx.Player.Deck.DiscardPile);
             Assert.IsNull(Field<CardInputFlow>("_flow"));
         }
 

@@ -50,6 +50,34 @@ namespace DarkLegion.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator EliteReward_BlocksConfirmUntilCardChosen_ThenGrantsRelicOnceAndAdvances()
+        {
+            yield return StartRun();
+            yield return AdvanceTo(v => v.Screen == RunScreen.Reward && v.Run.NodeKind == NodeKind.Elite);
+            Assert.AreEqual(NodeKind.Elite, View.Run.NodeKind);
+            Assert.IsFalse(string.IsNullOrEmpty(View.Reward.RelicOfferId), "정예 승리 보상은 공식 유물 후보를 만든다");
+            Assert.NotNull(Named("RewardRelic"));
+            Assert.IsFalse(Named("RewardConfirm").interactable, "카드를 고르기 전에는 확정할 수 없다");
+            Named("RewardConfirm").onClick.Invoke();
+            yield return Settle();
+            Assert.AreEqual(RunScreen.Reward, View.Screen, "확정 전에는 보상 화면에 남는다");
+            CollectionAssert.DoesNotContain(View.Run.Relics, View.Reward.RelicOfferId);
+
+            string relic = View.Reward.RelicOfferId;
+            int relicsBefore = View.Run.Relics.Count;
+            int nodeBefore = View.Run.Node;
+            yield return Tap(Key.S);
+            Assert.IsTrue(Named("RewardConfirm").interactable);
+            yield return Press("RewardConfirm");
+            Assert.AreEqual(RunScreen.Map, View.Screen);
+            CollectionAssert.Contains(View.Run.Relics, relic);
+            Assert.AreEqual(relicsBefore + 1, View.Run.Relics.Count);
+            Assert.AreEqual(nodeBefore + 1, View.Run.Node);
+            Assert.IsFalse(Session.ConfirmReward(null), "같은 보상은 다시 확정되지 않는다");
+            Assert.AreEqual(relicsBefore + 1, View.Run.Relics.Count);
+        }
+
+        [UnityTest]
         public IEnumerator Reward_SkipKey_ThenEnter_LeavesTheDeckAlone()
         {
             yield return StartRun();
