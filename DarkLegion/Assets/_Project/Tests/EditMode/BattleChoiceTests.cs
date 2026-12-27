@@ -140,7 +140,7 @@ namespace DarkLegion.Tests.EditMode
             var battle = CreateBattle();
             var replay = CreateBattle();
             var run = RunFlow.NewRun("IMP072-FOREIGN", 42L, "NEC", 80, StageOneBattleSim.NecStartDeck,
-                Array.Empty<string>(), tutorialEnabled: false, mode: RunMode.TwoFloors);
+                Array.Empty<string>(), tutorialEnabled: false, mode: RunMode.FiveFloors);
             var foreign = RunBattle.Start(run, StageOneBattleSim.Loaded());
             OpenChoice(battle, (context, _) => context.RequestChoice<int>(value => value == 2, (_, __) => {}));
             OpenChoice(replay, (_, __) => {});

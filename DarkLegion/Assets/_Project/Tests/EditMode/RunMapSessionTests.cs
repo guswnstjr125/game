@@ -42,11 +42,12 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void NewRun_ShowsEighteenNodes_FirstOneCurrent()
+        public void NewRun_ShowsFortyFiveNodes_FirstOneCurrent()
         {
             var snap = NewMap().Capture();
 
-            Assert.AreEqual(18, snap.Nodes.Length, "2층 × 9노드");
+            Assert.AreEqual(45, snap.Nodes.Length, "5층 × 9노드");
+            Assert.AreEqual(5, snap.Floors);
             Assert.AreEqual(1, snap.Floor);
             Assert.AreEqual(1, snap.Node);
             Assert.AreEqual(80, snap.Hp);
@@ -56,18 +57,10 @@ namespace DarkLegion.Tests.EditMode
             CollectionAssert.AreEqual(new[] { "REL_BLOOD_CHALICE" }, snap.Relics);
             Assert.AreEqual(RunOutcome.InProgress, snap.Outcome);
 
-            // 노드 템플릿: 전투 1·2, 이벤트 3, 전투 4, 엘리트 5, 이벤트 6, 전투 7, 휴식 8, 보스 9 (두 층 같음)
-            var kinds = new[]
-            {
-                NodeKind.Battle, NodeKind.Battle, NodeKind.Event, NodeKind.Battle, NodeKind.Elite,
-                NodeKind.Event, NodeKind.Battle, NodeKind.Rest, NodeKind.Boss
-            };
-            for (int f = 0; f < 2; f++)
-                for (int n = 0; n < 9; n++)
-                    Assert.AreEqual(kinds[n], snap.Nodes[f * 9 + n].Kind, "F" + (f + 1) + "-N" + (n + 1));
-
+            Assert.AreEqual(NodeKind.Event, snap.Nodes[5].Kind, "F1-N6 이벤트");
+            Assert.AreEqual(NodeKind.Shop, snap.Nodes[14].Kind, "F2-N6 상점");
             Assert.AreEqual("F1-N1", snap.Nodes[0].Id);
-            Assert.AreEqual("F2-N9", snap.Nodes[17].Id);
+            Assert.AreEqual("F5-N9", snap.Nodes[44].Id);
             Assert.AreEqual(MapNodeState.Current, snap.Nodes[0].State);
             Assert.IsTrue(snap.Nodes[0].Enterable);
             Assert.IsTrue(snap.Nodes.Skip(1).All(x => x.State == MapNodeState.Upcoming && !x.Enterable));
@@ -260,76 +253,24 @@ namespace DarkLegion.Tests.EditMode
         {
             var map = NewMap();
             map.Run.Floor = 2;
-            map.Run.StageIndex = 8; // F2-N9 보스
-            var result = Win(map);
+            map.Run.StageIndex = 8; // F2-N9 보스: 5층 런에서는 3층으로 진행
+            var f2Result = Win(map);
+            Assert.AreEqual(NodeKind.Boss, f2Result.Kind);
+            Assert.AreEqual(Data.Rewards.BossRelic(2), f2Result.AutoRelic);
+            Assert.IsTrue(map.ConfirmReward(null, null));
+            Assert.AreEqual((RunOutcome.InProgress, 3, 1), (map.Capture().Outcome, map.Capture().Floor, map.Capture().Node), "LG-01: 2층 보스 완료 후 3층 이동");
 
+            map.Run.Floor = 5;
+            map.Run.StageIndex = 8; // F5-N9 최종 보스
+            var result = Win(map);
             Assert.AreEqual(NodeKind.Boss, result.Kind);
             Assert.IsFalse(result.NeedsRelicChoice, "보스 유물은 자동 지급 (D-16)");
             Assert.IsNotNull(result.AutoRelic);
-            Assert.AreEqual(Data.Rewards.BossRelic(2), result.AutoRelic);
+            Assert.AreEqual(Data.Rewards.BossRelic(5), result.AutoRelic);
             Assert.IsTrue(map.ConfirmReward(null, null));
-            Assert.AreEqual(RunOutcome.Victory, map.Capture().Outcome, "D-66: 2층 보스를 잡고 보상을 확정하면 런 승리");
-            CollectionAssert.AreEqual(new[] { "REL_BLOOD_CHALICE", result.AutoRelic }, map.Capture().Relics);
+            Assert.AreEqual(RunOutcome.Victory, map.Capture().Outcome, "5층 최종 보스를 잡고 보상을 확정하면 런 승리");
+            CollectionAssert.Contains(map.Capture().Relics, result.AutoRelic);
             Assert.IsTrue(map.Capture().Nodes.All(x => !x.Enterable));
-        }
-
-        [Test]
-        public void TwoFloorRun_TraversesAllEighteenNodesAndRestoresAfterEveryCompletion()
-        {
-            var map = NewMap();
-            var kinds = new[]
-            {
-                NodeKind.Battle, NodeKind.Battle, NodeKind.Event, NodeKind.Battle, NodeKind.Elite,
-                NodeKind.Event, NodeKind.Battle, NodeKind.Rest, NodeKind.Boss,
-                NodeKind.Battle, NodeKind.Battle, NodeKind.Event, NodeKind.Battle, NodeKind.Elite,
-                NodeKind.Event, NodeKind.Battle, NodeKind.Rest, NodeKind.Boss
-            };
-
-            for (int i = 0; i < kinds.Length; i++)
-            {
-                var current = map.Capture().Nodes.Single(n => n.State == MapNodeState.Current);
-                Assert.AreEqual(kinds[i], current.Kind, current.Id);
-
-                if (RunMapSession.IsBattleKind(current.Kind))
-                {
-                    Assert.IsTrue(current.Enterable, current.Id + " 진입 가능");
-                    var battle = map.EnterBattle();
-                    while (battle.Context.Outcome == BattleOutcome.None)
-                    {
-                        foreach (var enemy in battle.Context.Enemies.Where(e => !e.IsDead).ToArray())
-                            battle.Context.Queue.EnqueueMain(new DamageAction { Target = enemy, BaseDamage = 100000, IsStatusTick = true, IgnoreShield = true });
-                        battle.Context.Queue.Process();
-                        if (battle.Context.Outcome == BattleOutcome.None)
-                        {
-                            if (battle.Context.PendingWaveCount > 0) battle.Context.EndTurn();
-                            else battle.Context.EvaluateOutcome();
-                        }
-                    }
-                    Assert.AreEqual(BattleOutcome.Victory, battle.Context.Outcome, current.Id + " 전투 승리");
-                    var reward = map.Result();
-                    Assert.IsTrue(map.ConfirmReward(reward.CardChoices.Length == 0 ? (int?)null : 0,
-                        reward.NeedsRelicChoice ? (int?)0 : null), current.Id + " 보상 확정");
-                    Assert.IsFalse(map.ConfirmReward(0, reward.NeedsRelicChoice ? (int?)0 : null), current.Id + " 보상 중복 차단");
-                }
-                else
-                {
-                    Assert.IsFalse(current.Enterable, current.Id + " 비전투 노드는 LG-04 제거로 RunMapSession 미진입");
-                    RunFlow.CompleteNode(map.Run);
-                }
-
-                Assert.AreEqual(i + 1, map.Run.VisitedNodeIds.Count, current.Id + " 완료 카운트");
-                if (i < kinds.Length - 1)
-                {
-                    var checkpoint = RunSave.Capture(map.Run, RunSavePhase.Map);
-                    map = new RunMapSession(RunSave.Restore(SaveJson.Read(SaveJson.Write(checkpoint))), Data);
-                    var restored = map.Capture().Nodes.Single(n => n.State == MapNodeState.Current);
-                    Assert.AreEqual(i < 8 ? "F1-N" + (i + 2) : "F2-N" + (i - 7), restored.Id, "복구 후 다음 노드");
-                }
-            }
-
-            Assert.AreEqual((RunOutcome.Victory, 18), (map.Run.Outcome, map.Run.VisitedNodeIds.Count));
-            Assert.AreEqual("F2-N9", map.Run.VisitedNodeIds.Last());
-            Assert.IsTrue(map.Capture().Nodes.All(n => !n.Enterable), "승리 뒤 진행 가능한 노드가 없다");
         }
 
         [Test]

@@ -121,7 +121,7 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void Curses_NotRewardsNotFusionNotUpgrade()
         {
-            Assert.IsFalse(CardPool.Candidates(Data.Cards, 2, "NEC", NodeKind.Battle, stage1: false).Any(c => c.Type == CardType.Curse));
+            Assert.IsFalse(CardPool.Candidates(Data.Cards, 2, "NEC", NodeKind.Battle).Any(c => c.Type == CardType.Curse));
         }
 
         // ---------- 핸들러 등록 ----------

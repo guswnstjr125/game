@@ -17,12 +17,9 @@ namespace DarkLegion.Core
             var run = new RunState(mode) { RunId = runId, RngSeed = rngSeed, StartClass = startClass, MaxHp = maxHp, CurrentHp = maxHp, TutorialEnabled = tutorialEnabled };
             run.SyncMaxHpBaseline();
             run.EnsureIdRegistry();
-            if (!run.Stage1Build)
-            {
-                run.RareCardsUnlocked = unlocks?.UnlockedCards?.Contains("UNL_CARD_RARE_T1") == true;
-                run.LegendaryCardsUnlocked = unlocks?.UnlockedCards?.Contains("UNL_CARD_LEG") == true;
-                run.UnlockedRelicsAtStart = unlocks?.UnlockedRelics == null ? new List<string>() : unlocks.UnlockedRelics.Distinct().OrderBy(id => id, System.StringComparer.Ordinal).ToList();
-            }
+            run.RareCardsUnlocked = unlocks?.UnlockedCards?.Contains("UNL_CARD_RARE_T1") == true;
+            run.LegendaryCardsUnlocked = unlocks?.UnlockedCards?.Contains("UNL_CARD_LEG") == true;
+            run.UnlockedRelicsAtStart = unlocks?.UnlockedRelics == null ? new List<string>() : unlocks.UnlockedRelics.Distinct().OrderBy(id => id, System.StringComparer.Ordinal).ToList();
             foreach (var id in startDeck) run.AddCard(id);
             RelicAcquisition.RegisterStartingRelics(run, startRelics);
             return run;

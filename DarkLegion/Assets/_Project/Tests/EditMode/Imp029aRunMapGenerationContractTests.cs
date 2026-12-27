@@ -221,12 +221,13 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void G05_LegacyStageOneRunsAndNodeExecutionPathAreUnchanged()
+        public void G05_DefaultRunUsesFiveFloorsAndNodeExecutionPathMatches()
         {
-            var legacy = RunFlow.NewRun("RUN-2F", 31, "NEC", 80, ClassSelectionFlow.StartDeck("NEC"), Array.Empty<string>());
-            Assert.IsNull(legacy.Map, "2층 레거시 런에는 5층 맵을 만들지 않는다");
+            var direct = RunFlow.NewRun("RUN-5F-DEF", 31, "NEC", 80, ClassSelectionFlow.StartDeck("NEC"), Array.Empty<string>());
+            Assert.AreEqual(RunMode.FiveFloors, direct.Mode);
+            Assert.AreEqual(5, direct.LastFloor);
             var run = NewRun(31);
-            Assert.AreEqual(RunMap.KindOf(1, 1, false), RunMap.KindOf(run), "노드 실행 조회 경로는 IMP-029B 전까지 기존 그대로");
+            Assert.AreEqual(RunMap.KindOf(1, 1), RunMap.KindOf(run), "노드 실행 조회 경로 일치");
         }
     }
 }

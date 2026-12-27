@@ -14,10 +14,10 @@ namespace DarkLegion.Tests.EditMode
     {
         private static GameDataLoadResult Data => StageOneBattleSim.Loaded();
 
-        private static RunState Run(long seed = 1, string startClass = "NEC", bool stage1 = true)
+        private static RunState Run(long seed = 1, string startClass = "NEC", bool stage1 = false)
         {
             return RunFlow.NewRun("RUN-R", seed, startClass, 80, StageOneBattleSim.NecStartDeck,
-                new[] { "REL_BLOOD_CHALICE" }, mode: stage1 ? RunMode.TwoFloors : RunMode.FiveFloors);
+                new[] { "REL_BLOOD_CHALICE" }, mode: RunMode.FiveFloors);
         }
 
         [Test]
@@ -237,22 +237,23 @@ namespace DarkLegion.Tests.EditMode
         // ---------- 후보 풀 (D-75) ----------
 
         [Test]
-        public void Pool_Stage1_30Cards_15C_14U_1R_NoFusionOnly()
+        public void Pool_FullBuild_ExcludesFusionOnlyAndMatchesFloor1Rarities()
         {
-            var pool = CardPool.Candidates(Data.Cards, 1, "NEC", NodeKind.Battle, stage1: true);
-            Assert.AreEqual(30, pool.Count);
-            Assert.AreEqual((15, 14, 1, 0), (pool.Count(c => c.Rarity == "C"), pool.Count(c => c.Rarity == "U"), pool.Count(c => c.Rarity == "R"), pool.Count(c => c.Rarity == "L")));
-            Assert.IsFalse(pool.Any(c => c.Id == "NEC_MON_013" || c.Id == "NEC_MON_014"), "융합 전용은 드롭 풀에 없다");
-            Assert.AreEqual(30, CardPool.Candidates(Data.Cards, 2, "NEC", NodeKind.Boss, stage1: true).Count, "2층도 32장 제한 안의 30장");
+            var f1Pool = CardPool.Candidates(Data.Cards, 1, "NEC", NodeKind.Battle);
+            Assert.AreEqual(32, f1Pool.Count);
+            Assert.AreEqual((17, 14, 1, 0), (f1Pool.Count(c => c.Rarity == "C"), f1Pool.Count(c => c.Rarity == "U"), f1Pool.Count(c => c.Rarity == "R"), f1Pool.Count(c => c.Rarity == "L")));
+            Assert.IsFalse(f1Pool.Any(c => c.Id == "NEC_MON_013" || c.Id == "NEC_MON_014"), "융합 전용은 1층 일반 드롭 풀에 없다");
+            var f2BossPool = CardPool.Candidates(Data.Cards, 2, "NEC", NodeKind.Boss);
+            Assert.IsFalse(f2BossPool.Any(c => c.Id == "NEC_MON_013" || c.Id == "NEC_MON_014"), "융합 전용은 2층 보스 드롭 풀에도 없다");
         }
 
         [Test]
         public void Pool_FullBuild_NecStart_32Then48_EleStart50()
         {
             // `03` §8: NEC·NEU 시작 1층 32장, 2층 +16. ELE 시작은 ELE 카드 유효 해금층 1 → 1층 50 (D-07·D-17)
-            Assert.AreEqual(32, CardPool.Candidates(Data.Cards, 1, "NEC", NodeKind.Battle, stage1: false).Count);
-            Assert.AreEqual(48, CardPool.Candidates(Data.Cards, 2, "NEC", NodeKind.Battle, stage1: false).Count);
-            Assert.AreEqual(50, CardPool.Candidates(Data.Cards, 1, "ELE", NodeKind.Battle, stage1: false).Count);
+            Assert.AreEqual(32, CardPool.Candidates(Data.Cards, 1, "NEC", NodeKind.Battle).Count);
+            Assert.AreEqual(48, CardPool.Candidates(Data.Cards, 2, "NEC", NodeKind.Battle).Count);
+            Assert.AreEqual(50, CardPool.Candidates(Data.Cards, 1, "ELE", NodeKind.Battle).Count);
         }
 
         // ---------- 3택1 채우기 (D-49·D-75) ----------
@@ -260,7 +261,7 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void Roll_RarityRenormalizedWithoutEmpty_FillsDistinctWithinRoll()
         {
-            var pool = CardPool.Candidates(Data.Cards, 1, "NEC", NodeKind.Battle, stage1: true);
+            var pool = CardPool.Candidates(Data.Cards, 1, "NEC", NodeKind.Battle);
             var row = Data.Rewards.Row(NodeKind.Battle, 1);
             var rolls = new List<string>();
             var rng = new BattleRandom(123);
@@ -290,24 +291,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(0.28 / 0.98, rolls.Count(r => r == "U") / (double)rolls.Count, 0.015);
             Assert.AreEqual(0.10 / 0.98, rolls.Count(r => r == "R") / (double)rolls.Count, 0.015);
             Assert.Greater(rareRewards, 0);
-        }
-
-        [Test]
-        public void PROG_08_RewardsNeverLeaveStage1Pool()
-        {
-            var allowed = new HashSet<string>(Stage1Scope.Cards);
-            int n = 0;
-            for (long seed = 1; n < 10000; seed++)
-            {
-                foreach (var (floor, node, kind) in new[] { (1, 1, NodeKind.Battle), (1, 5, NodeKind.Elite), (1, 9, NodeKind.Boss), (2, 2, NodeKind.Battle), (2, 5, NodeKind.Elite), (2, 9, NodeKind.Boss) })
-                {
-                    var run = Run(seed);
-                    GoTo(run, floor, node);
-                    var r = RewardFlow.ForBattle(run, kind, Data);
-                    foreach (var c in r.CardChoices) Assert.IsTrue(allowed.Contains(c), c);
-                    n++;
-                }
-            }
         }
 
         // ---------- 전투 보상 ----------
@@ -372,21 +355,28 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void Boss_GoldCardAndFixedBossRelic_ThenStage1Victory()
+        public void Boss_GoldCardAndFixedBossRelic_Floor2AdvancesAndFloor5Wins()
         {
             var run = Run(11);
             GoTo(run, 2, 9);
-            var r = RewardFlow.ForBattle(run, NodeKind.Boss, Data);
-            Assert.That(r.Gold, Is.InRange(50, 80));
-            Assert.AreEqual("REL_BOSS_2F", r.AutoRelic, "Boss_List 고정 (D-16)");
-            Assert.IsEmpty(r.RelicChoices);
+            var r2 = RewardFlow.ForBattle(run, NodeKind.Boss, Data);
+            Assert.That(r2.Gold, Is.InRange(50, 80));
+            Assert.AreEqual("REL_BOSS_2F", r2.AutoRelic, "Boss_List 고정 (D-16)");
+            Assert.IsEmpty(r2.RelicChoices);
             int gold = run.Gold;
-            Assert.IsTrue(RewardFlow.Confirm(run, r, cardIndex: null, relicIndex: null), "카드 건너뛰기 (D-37)");
-            Assert.AreEqual(gold + r.Gold, run.Gold);
+            Assert.IsTrue(RewardFlow.Confirm(run, r2, cardIndex: null, relicIndex: null), "카드 건너뛰기 (D-37)");
+            Assert.AreEqual(gold + r2.Gold, run.Gold);
             CollectionAssert.Contains(run.Relics, "REL_BOSS_2F");
             Assert.AreEqual(10, run.Deck.Count, "건너뛰면 카드 없음");
             RunFlow.CompleteNode(run);
-            Assert.AreEqual(RunOutcome.Victory, run.Outcome, "보스 보상 확정 후 승리 (D-66)");
+            Assert.AreEqual((RunOutcome.InProgress, 3, "F3-N1"), (run.Outcome, run.Floor, run.CurrentNodeId), "LG-01: 2층 보스 완료 후 3층 이동");
+
+            GoTo(run, 5, 9);
+            var r5 = RewardFlow.ForBattle(run, NodeKind.Boss, Data);
+            Assert.AreEqual("REL_BOSS_5F", r5.AutoRelic);
+            Assert.IsTrue(RewardFlow.Confirm(run, r5, cardIndex: null, relicIndex: null));
+            RunFlow.CompleteNode(run);
+            Assert.AreEqual(RunOutcome.Victory, run.Outcome, "5층 최종 보스 보상 확정 후 런 승리");
         }
 
         [TestCase(false)]

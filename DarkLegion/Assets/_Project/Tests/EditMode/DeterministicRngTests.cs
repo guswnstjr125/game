@@ -15,11 +15,11 @@ namespace DarkLegion.Tests.EditMode
     {
         private static GameDataLoadResult Data => StageOneBattleSim.Loaded();
 
-        private static RunState NewNecRun(long seed, bool stage1 = true)
+        private static RunState NewNecRun(long seed)
         {
             return RunFlow.NewRun("RUN-RNG", seed, "NEC", 80, StageOneBattleSim.NecStartDeck,
                 new[] { "REL_BLOOD_CHALICE" }, tutorialEnabled: false,
-                mode: stage1 ? RunMode.TwoFloors : RunMode.FiveFloors);
+                mode: RunMode.FiveFloors);
         }
 
         [Test]

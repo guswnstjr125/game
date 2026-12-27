@@ -16,10 +16,10 @@ namespace DarkLegion.Core
         Sanctuary
     }
 
+    /// <summary>런 모드 (LG-01: 레거시 2층 모드 제거, 공식 5층 런 단일화; LG-08 계약에 따라 열거값 번호 1 보존).</summary>
     public enum RunMode
     {
-        TwoFloors,
-        FiveFloors
+        FiveFloors = 1
     }
 
     public enum RunOutcome
@@ -46,9 +46,9 @@ namespace DarkLegion.Core
     /// </summary>
     public sealed class RunState
     {
-        public RunState(RunMode mode = RunMode.TwoFloors)
+        public RunState(RunMode mode = RunMode.FiveFloors)
         {
-            if (mode != RunMode.TwoFloors && mode != RunMode.FiveFloors)
+            if (mode != RunMode.FiveFloors)
                 throw new System.ArgumentOutOfRangeException(nameof(mode));
             Mode = mode;
             _ownedRelicRecordsView = _ownedRelicRecords.AsReadOnly();
@@ -122,10 +122,9 @@ namespace DarkLegion.Core
         public string StartClass;
         public int Floor = 1;
         public int StageIndex;
-        /// <summary>런 승리 판정 층: 1단계 빌드 2 (D-66), 최종 5.</summary>
-        public int LastFloor => Stage1Build ? 2 : 5;
+        /// <summary>런 승리 판정 층: 공식 5층 (DC-RUN-01·06·08).</summary>
+        public int LastFloor => 5;
         public RunMode Mode { get; }
-        public bool Stage1Build => Mode == RunMode.TwoFloors;
         public bool RareCardsUnlocked { get; internal set; }
         public bool LegendaryCardsUnlocked { get; internal set; }
         internal bool FinalJudgmentUsed { get; set; }
@@ -740,14 +739,14 @@ namespace DarkLegion.Core
         }
     }
 
-    /// <summary>층당 9노드 단일 경로 (`03` §2, D-11). 1단계 빌드는 2층 노드 6도 이벤트 (D-34).</summary>
+    /// <summary>층당 9노드 5층 45노드 단일 경로 (DC-RUN-01·08, LG-01).</summary>
     public static class RunMap
     {
         public const int NodesPerFloor = 9;
         /// <summary>융합 충전 +1 노드 (D-03·D-73).</summary>
         public static bool GivesFusionCharge(int node) => node % 3 == 0;
 
-        public static NodeKind KindOf(int floor, int node, bool stage1Build)
+        public static NodeKind KindOf(int floor, int node)
         {
             switch (node)
             {
@@ -757,7 +756,7 @@ namespace DarkLegion.Core
                 case 7: return NodeKind.Battle;
                 case 3: return NodeKind.Event;
                 case 5: return NodeKind.Elite;
-                case 6: return floor == 1 || stage1Build ? NodeKind.Event : NodeKind.Shop;
+                case 6: return floor == 1 ? NodeKind.Event : NodeKind.Shop;
                 case 8: return NodeKind.Rest;
                 case 9: return NodeKind.Boss;
                 default: throw new System.ArgumentOutOfRangeException(nameof(node), "node is 1~9");
@@ -771,22 +770,22 @@ namespace DarkLegion.Core
             return KindOf(run, run.Floor, run.Node);
         }
 
-        /// <summary>특정 런 맵 칸의 종류. 공식 카탈로그가 결합된 런은 공식 45슬롯 맵(`RunMapLayout`)을 권위 기준으로 사용하고, 레거시 런은 기존 고정·성소 규칙을 유지한다.</summary>
+        /// <summary>특정 런 맵 칸의 종류. 공식 카탈로그가 결합된 런은 공식 45슬롯 맵(`RunMapLayout`)을 권위 기준으로 사용하고, 레거시 런은 5층 규칙을 사용한다.</summary>
         public static NodeKind KindOf(RunState run, int floor, int node)
         {
             if (run == null) throw new System.ArgumentNullException(nameof(run));
             if (run.OfficialCatalog != null && run.Map != null)
                 return run.Map.KindAt(floor, node);
-            if (!run.Stage1Build && floor == 3 && node == 3)
+            if (floor == 3 && node == 3)
             {
                 int seed = Seeds.NodeSeed(run.RngSeed, floor, node - 1);
                 return new BattleRandom(seed).Chance(0.5) ? NodeKind.Sanctuary : NodeKind.Event;
             }
-            return KindOf(floor, node, run.Stage1Build);
+            return KindOf(floor, node);
         }
 
         internal static bool IsSanctuaryBranchNode(RunState run) =>
-            run != null && !run.Stage1Build && run.Floor == 3 && run.Node == 3;
+            run != null && run.Floor == 3 && run.Node == 3;
 
         /// <summary>데이터의 노드 종류 문자열. Mimic은 Treasure로 폴백한다 (`25` §4, PROG-04). 모르는 값은 예외.</summary>
         public static NodeKind Parse(string s)
@@ -810,7 +809,7 @@ namespace DarkLegion.Core
     /// <summary>레거시 런 진행: 새 런, 노드 완료(충전·층 이동·승리, D-03·D-66). 공식 경로는 부르지 않는다 (#246). 공용 부분은 <see cref="RunLifecycle"/>에 있다. 레거시 포기와 융합 성소는 LG-04에서 제거되었다.</summary>
     public static class RunFlow
     {
-        public static RunState NewRun(string runId, long rngSeed, string startClass, int maxHp, IEnumerable<string> startDeck, IEnumerable<string> startRelics, bool tutorialEnabled = false, RunMode mode = RunMode.TwoFloors, MetaSaveDTO meta = null)
+        public static RunState NewRun(string runId, long rngSeed, string startClass, int maxHp, IEnumerable<string> startDeck, IEnumerable<string> startRelics, bool tutorialEnabled = false, RunMode mode = RunMode.FiveFloors, MetaSaveDTO meta = null)
         {
             return RunLifecycle.Create(runId, rngSeed, startClass, maxHp, startDeck, startRelics, tutorialEnabled, mode, meta);
         }

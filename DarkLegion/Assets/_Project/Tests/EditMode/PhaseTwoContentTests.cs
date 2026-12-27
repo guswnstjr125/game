@@ -17,7 +17,7 @@ namespace DarkLegion.Tests.EditMode
             // D-37 hand calculation: seed 2 -> NodeSeed 2017, first random 0.11905; seed 1 -> 1056, first random 0.99477.
             Assert.AreEqual(NodeKind.Sanctuary, RunMap.KindOf(sanctuary));
             Assert.AreEqual(NodeKind.Event, RunMap.KindOf(eventRun));
-            Assert.AreEqual(NodeKind.Event, RunMap.KindOf(1, 3, stage1Build: false), "다른 층의 노드 3은 기존 이벤트 유지");
+            Assert.AreEqual(NodeKind.Event, RunMap.KindOf(1, 3), "다른 층의 노드 3은 기존 이벤트 유지");
         }
 
         private static RunState RunAt(long seed, int floor, int node)

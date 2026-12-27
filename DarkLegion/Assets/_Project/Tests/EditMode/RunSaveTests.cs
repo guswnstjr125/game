@@ -318,12 +318,13 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void SaveJson_ReadsExistingVersionOneNumericSeed()
+        public void SaveJson_ReadsExistingVersionOneNumericSeed_AndRestoreRejectsTwoFloorVersion()
         {
-            var run = RunSave.Restore(SaveJson.Read(VersionOneSaveJson(7)));
-
-            Assert.AreEqual(7L, run.RngSeed);
-            Assert.AreEqual("F1-N1", run.CurrentNodeId);
+            var parsed = SaveJson.Read(VersionOneSaveJson(7));
+            Assert.AreEqual(1, parsed.SaveVersion);
+            Assert.AreEqual(7L, parsed.RngSeed);
+            Assert.AreEqual("F1-N1", parsed.Map.CurrentNodeId);
+            Assert.Throws<InvalidOperationException>(() => RunSave.Restore(parsed), "LG-01: 레거시 2층 v1 저장 복원 차단");
         }
 
         [Test]
@@ -464,41 +465,24 @@ namespace DarkLegion.Tests.EditMode
         }
 #endif
 
-        [TestCase(RunMode.TwoFloors)]
-        [TestCase(RunMode.FiveFloors)]
-        public void AshHeart_FloorTwoBossRewardRespectsRunMode(RunMode mode)
+        [Test]
+        public void AshHeart_FloorTwoBossRewardContinuesToFloorThree()
         {
             const string relic = "REL_BOSS_2F";
             var data = StageOneBattleSim.Loaded();
             var run = RunFlow.NewRun("ASH-HEART", 7, "NEC", 80,
-                new[] { "NEC_MON_001", "NEC_MON_001", "HOL_SKL_004" }, Array.Empty<string>(), mode: mode);
+                new[] { "NEC_MON_001", "NEC_MON_001", "HOL_SKL_004" }, Array.Empty<string>(), mode: RunMode.FiveFloors);
             for (int i = 0; i < 17; i++) RunFlow.CompleteNode(run);
             Assert.AreEqual("F2-N9", run.CurrentNodeId);
             var reward = RewardFlow.ForBattle(run, NodeKind.Boss, data);
             Assert.AreEqual(relic, reward.AutoRelic);
 
-            bool endsRun = mode == RunMode.TwoFloors;
             Assert.IsTrue(RewardFlow.Confirm(run, reward, null, null));
             Assert.IsTrue(RunProgression.TryCompleteNode(run, run.RunId, "F2-N9", out _));
-            var settlement = endsRun ? new SettlementPendingDTO
-            {
-                RunId = run.RunId, Outcome = RunOutcome.Victory, ReachedFloor = 2, ReachedStageIndex = 8
-            } : null;
-            var committed = SaveJson.Read(SaveJson.Write(endsRun
-                ? RunSave.CaptureSettlement(run, settlement)
-                : RunSave.Capture(run, RunSavePhase.Map)));
+            Assert.AreEqual(RunOutcome.InProgress, run.Outcome);
+            var committed = SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map)));
             var restored = RunSave.Restore(committed);
             CollectionAssert.AreEqual(new[] { relic }, restored.Relics);
-
-            if (endsRun)
-            {
-                Assert.AreEqual(RunSavePhase.SettlementPending, committed.Phase);
-                Assert.AreEqual(RunOutcome.Victory, restored.Outcome);
-                Assert.AreEqual("F2-N9", restored.CurrentNodeId);
-                CollectionAssert.Contains(Stage1Scope.DisplayOnlyRelics, relic);
-                CollectionAssert.DoesNotContain(Stage1Scope.Relics, relic);
-                return;
-            }
 
             Assert.AreEqual(RunSavePhase.Map, committed.Phase);
             Assert.AreEqual("F3-N1", restored.CurrentNodeId);
@@ -622,8 +606,8 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(11, run.NextCardInstanceId);
             Assert.IsTrue(run.TutorialEnabled);
             Assert.IsFalse(run.TutorialCompleted);
-            Assert.IsTrue(run.Stage1Build);
-            Assert.AreEqual(2, run.LastFloor);
+            Assert.AreEqual(RunMode.FiveFloors, run.Mode);
+            Assert.AreEqual(5, run.LastFloor);
             Assert.AreEqual(RunOutcome.InProgress, run.Outcome);
             CollectionAssert.AreEqual(new[] { "F1-N9", "F2-N8" }, run.VisitedNodeIds);
             Assert.AreEqual("EVT_DARK_BET", run.NodeEventIds["F2-N3"]);

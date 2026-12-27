@@ -765,7 +765,7 @@ namespace DarkLegion.Core
 
         internal static bool IsEventNode(RunState run)
         {
-            if (run.Map != null && !run.Stage1Build)
+            if (run.Map != null)
                 return run.Map.KindAt(run.Floor, run.Node) == NodeKind.Event;
             return RunMap.KindOf(run) == NodeKind.Event;
         }
@@ -832,11 +832,8 @@ namespace DarkLegion.Core
                 int? unlock = card.UnlockFloorIfStartClass.HasValue ? card.UnlockFloorIfStartClass : card.UnlockFloor;
                 if (!unlock.HasValue || unlock.Value > run.Floor) continue;
                 if (!card.DropNormal && card.Type != CardType.Skill) continue;
-                if (!run.Stage1Build)
-                {
-                    if (card.Rarity == "R" && !run.RareCardsUnlocked) continue;
-                    if (card.Rarity == "L" && !run.LegendaryCardsUnlocked) continue;
-                }
+                if (card.Rarity == "R" && !run.RareCardsUnlocked) continue;
+                if (card.Rarity == "L" && !run.LegendaryCardsUnlocked) continue;
                 list.Add(id);
             }
             list.Sort(StringComparer.Ordinal);

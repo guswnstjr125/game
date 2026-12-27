@@ -108,7 +108,7 @@ namespace DarkLegion.Editor
                 string variant = row.Str("Variant");
                 int wave = row.Int("Wave");
                 string label = $"Encounters/F{floor}-N{node}/{variant}/W{wave}/{enemy}";
-                var kind = RunMap.KindOf(floor, node, false);
+                var kind = RunMap.KindOf(floor, node);
                 if ((kind != NodeKind.Battle && kind != NodeKind.Elite && kind != NodeKind.Boss) ||
                     row.Str("NodeType") != kind.ToString())
                     errors.Add($"{label}: NodeType이 맵의 전투 노드 유형과 일치하지 않습니다.");

@@ -39,14 +39,12 @@ namespace DarkLegion.Core
         public string BossRelic(int floor) => _boss.TryGetValue(floor, out var r) ? r : null;
     }
 
-    /// <summary>카드 보상 후보 풀 (D-75): 해금층 ≤ 현재 층(시작 클래스면 IfStartClass) ∧ 그 전투 종류의 DropPool ∧ (1단계면 Stage1CardPool).</summary>
+    /// <summary>카드 보상 후보 풀 (D-75, LG-01): 해금층 ≤ 현재 층(시작 클래스면 IfStartClass) ∧ 그 전투 종류의 DropPool.</summary>
     public static class CardPool
     {
         public static List<CardDefinition> Candidates(CardCatalog cards, RunState run, NodeKind kind)
         {
-            var candidates = Candidates(cards, run.Floor, run.StartClass, kind, run.Stage1Build);
-            if (run.Stage1Build) return candidates;
-
+            var candidates = Candidates(cards, run.Floor, run.StartClass, kind);
             candidates.RemoveAll(c => (c.Rarity == "R" && !run.RareCardsUnlocked)
                 || (c.Rarity == "L" && !run.LegendaryCardsUnlocked)
                 || !CanResolve(c));
@@ -59,9 +57,8 @@ namespace DarkLegion.Core
             || (card.Type == CardType.Monster
                 && (card.OfficialMonsterTraits != null || !card.RequiresMonsterEffectHandler || MonsterEffects.Handles(card.Id)));
 
-        public static List<CardDefinition> Candidates(CardCatalog cards, int floor, string startClass, NodeKind kind, bool stage1)
+        public static List<CardDefinition> Candidates(CardCatalog cards, int floor, string startClass, NodeKind kind)
         {
-            var stage1Set = new HashSet<string>(Stage1Scope.Cards);
             var list = new List<CardDefinition>();
             foreach (var id in cards.Ids)
             {
@@ -71,7 +68,6 @@ namespace DarkLegion.Core
                 if (!unlock.HasValue || unlock.Value > floor) continue;
                 bool drop = kind == NodeKind.Elite ? c.DropElite : kind == NodeKind.Boss ? c.DropBoss : c.DropNormal;
                 if (!drop) continue;
-                if (stage1 && !stage1Set.Contains(id)) continue;
                 list.Add(c);
             }
             return list;

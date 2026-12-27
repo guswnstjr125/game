@@ -257,7 +257,7 @@ namespace DarkLegion.Tests.EditMode
         public void RealCorePath_RunBattleStartRestartMoveReviveSlotReuseCurseAndCrossSessionRejection()
         {
             var run = RunFlow.NewRun("RUN-WIRE", 42L, "NEC", 80, StageOneBattleSim.NecStartDeck,
-                new[] { "REL_BLOOD_CHALICE" }, tutorialEnabled: false, mode: RunMode.TwoFloors);
+                new[] { "REL_BLOOD_CHALICE" }, tutorialEnabled: false, mode: RunMode.FiveFloors);
 
             // 런 시작 덱의 모든 카드가 런 레지스트리에 등록되어 고유 InstanceId를 유지한다
             Assert.IsNotNull(run.IdRegistry);
@@ -379,7 +379,7 @@ namespace DarkLegion.Tests.EditMode
         public void UnregisteredAndEndedSessionEntities_AreRejectedAcrossAllInputs_WithZeroStateMutation()
         {
             var run = RunFlow.NewRun("RUN-UNREG", 99L, "NEC", 80, StageOneBattleSim.NecStartDeck,
-                Array.Empty<string>(), tutorialEnabled: false, mode: RunMode.TwoFloors);
+                Array.Empty<string>(), tutorialEnabled: false, mode: RunMode.FiveFloors);
             var ctx = RunBattle.Start(run, Data);
             ctx.StartPlayerTurn();
 

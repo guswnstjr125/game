@@ -402,18 +402,18 @@ namespace DarkLegion.Tests.EditMode
         // =========================================================================
 
         [Test]
-        public void Compatibility_LegacyTwoFloorRun_AndImp029aMapAndImp030bRelicOwnership_ArePreserved()
+        public void Compatibility_FiveFloorProgression_AndImp029aMapAndImp030bRelicOwnership_ArePreserved()
         {
-            // 1) 레거시 2층 런: F1->F2 이동 후 F2-N9 승리(F3 없음, 회복 없음)
-            var twoFloor = RunFlow.NewRun("RUN-2F", 2908L, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" }, mode: RunMode.TwoFloors);
-            for (int i = 0; i < 8; i++) RunFlow.CompleteNode(twoFloor);
-            twoFloor.CurrentHp = 45;
-            RunFlow.CompleteNode(twoFloor); // F1-N9 -> F2-N1
-            Assert.AreEqual((2, 0, "F2-N1", 80), (twoFloor.Floor, twoFloor.StageIndex, twoFloor.CurrentNodeId, twoFloor.CurrentHp));
-            for (int i = 0; i < 8; i++) RunFlow.CompleteNode(twoFloor);
-            twoFloor.CurrentHp = 33;
-            RunFlow.CompleteNode(twoFloor); // F2-N9 Victory (no heal)
-            Assert.AreEqual((RunOutcome.Victory, 2, 33, 18), (twoFloor.Outcome, twoFloor.Floor, twoFloor.CurrentHp, twoFloor.VisitedNodeIds.Count));
+            // 1) LG-01: 레거시 2층 모드 제거 후 모든 런은 5층 진행(F2-N9 보스 완료 시 승리 종료가 아닌 F3-N1 이동 + 완전 회복)
+            var fiveFloor = RunFlow.NewRun("RUN-5F-STD", 2908L, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" }, mode: RunMode.FiveFloors);
+            for (int i = 0; i < 8; i++) RunFlow.CompleteNode(fiveFloor);
+            fiveFloor.CurrentHp = 45;
+            RunFlow.CompleteNode(fiveFloor); // F1-N9 -> F2-N1
+            Assert.AreEqual((2, 0, "F2-N1", 80), (fiveFloor.Floor, fiveFloor.StageIndex, fiveFloor.CurrentNodeId, fiveFloor.CurrentHp));
+            for (int i = 0; i < 8; i++) RunFlow.CompleteNode(fiveFloor);
+            fiveFloor.CurrentHp = 33;
+            RunFlow.CompleteNode(fiveFloor); // F2-N9 -> F3-N1 (5층 런 중간 전이, 완전 회복)
+            Assert.AreEqual((RunOutcome.InProgress, 3, "F3-N1", 80, 18), (fiveFloor.Outcome, fiveFloor.Floor, fiveFloor.CurrentNodeId, fiveFloor.CurrentHp, fiveFloor.VisitedNodeIds.Count));
 
             // 2) IMP-029A 신규 맵 불변성 + IMP-030B 유물 소유권/지급 키 보존
             var run5 = NewFiveFloorRun("RUN-5F-COMPAT", 2909L);
