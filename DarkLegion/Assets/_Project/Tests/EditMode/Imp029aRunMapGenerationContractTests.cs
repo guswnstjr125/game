@@ -211,19 +211,13 @@ namespace DarkLegion.Tests.EditMode
         {
             var meta = MetaSaveDTO.New();
             meta.UnlockedClasses.Add("HOL");
-            var viaTry = ClassSelectionFlow.TryStartNewRun("RUN-H", 31, "HOL", RunStartProfile.FromMeta(meta)).Run;
-            var viaLegacy = ClassSelectionFlow.StartNewRun("RUN-H", 31, "HOL", meta);
-
-            foreach (var run in new[] { viaTry, viaLegacy })
-            {
-                Assert.IsNotNull(run.Map, "기존 진입점도 같은 시작 경계에서 맵을 만든다");
-                Assert.AreEqual((80, 80, 3), (run.MaxHp, run.CurrentHp, run.StartCrystal));
-                CollectionAssert.AreEqual(ClassSelectionFlow.StartDeck("HOL"), run.Deck.Select(c => c.CardId));
-                Assert.AreEqual((1, 0, RunOutcome.InProgress), (run.Floor, run.StageIndex, run.Outcome));
-            }
-            Assert.AreEqual(SaveJson.Write(RunSave.Capture(viaTry, RunSavePhase.Map)),
-                SaveJson.Write(RunSave.Capture(viaLegacy, RunSavePhase.Map)));
-            Assert.AreEqual(string.Join(",", MidRests(viaTry.Map)), string.Join(",", MidRests(viaLegacy.Map)));
+            var run = ClassSelectionFlow.TryStartNewRun("RUN-H", 31, "HOL", RunStartProfile.FromMeta(meta)).Run;
+            var second = ClassSelectionFlow.TryStartNewRun("RUN-H", 31, "HOL", RunStartProfile.FromMeta(meta)).Run;
+            Assert.IsNotNull(run.Map, "공식 시작 경계에서 맵을 만든다");
+            Assert.AreEqual((80, 80, 3), (run.MaxHp, run.CurrentHp, run.StartCrystal));
+            CollectionAssert.AreEqual(ClassSelectionFlow.StartDeck("HOL"), run.Deck.Select(c => c.CardId));
+            Assert.AreEqual((1, 0, RunOutcome.InProgress), (run.Floor, run.StageIndex, run.Outcome));
+            Assert.AreEqual(string.Join(",", MidRests(run.Map)), string.Join(",", MidRests(second.Map)));
         }
 
         [Test]

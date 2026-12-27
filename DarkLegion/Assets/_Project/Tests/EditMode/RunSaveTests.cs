@@ -67,11 +67,10 @@ namespace DarkLegion.Tests.EditMode
 
             Assert.AreEqual(BattleOutcome.Victory, original.EvaluateOutcome(80, 0));
             RunBattle.Finish(run, original);
-            var pending = RunSave.CaptureRewardPending(run, RewardFlow.ForBattle(run, NodeKind.Battle, data));
-            var store = new SaveFileStore("save", new MemorySaveFileSystem());
-            Assert.IsTrue(store.SaveRun(pending));
-            Assert.IsTrue(store.ConfirmRewardAndPersist(pending, null, null));
-            var restored = RunSave.Restore(store.LoadRun());
+            var reward = RewardFlow.ForBattle(run, NodeKind.Battle, data);
+            Assert.IsTrue(RewardFlow.Confirm(run, reward, null, null));
+            Assert.IsTrue(RunProgression.TryCompleteNode(run, run.RunId, run.CurrentNodeId, out _));
+            var restored = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map))));
             Assert.AreEqual("F4-N2", restored.CurrentNodeId);
             Assert.IsTrue(restored.RelicUsedThisRun["REL_RARE_001"]);
             Assert.IsFalse(KillSummonedMonsterAndCheckRevived(RunBattle.Start(restored, data)));
@@ -108,11 +107,10 @@ namespace DarkLegion.Tests.EditMode
 
             Assert.AreEqual(BattleOutcome.Victory, battle.EvaluateOutcome(80, 0));
             RunBattle.Finish(run, battle);
-            var pending = RunSave.CaptureRewardPending(run, RewardFlow.ForBattle(run, NodeKind.Battle, data));
-            var store = new SaveFileStore("save", new MemorySaveFileSystem());
-            Assert.IsTrue(store.SaveRun(pending));
-            Assert.IsTrue(store.ConfirmRewardAndPersist(pending, null, null));
-            var restored = RunSave.Restore(store.LoadRun());
+            var reward = RewardFlow.ForBattle(run, NodeKind.Battle, data);
+            Assert.IsTrue(RewardFlow.Confirm(run, reward, null, null));
+            Assert.IsTrue(RunProgression.TryCompleteNode(run, run.RunId, run.CurrentNodeId, out _));
+            var restored = RunSave.Restore(SaveJson.Read(SaveJson.Write(RunSave.Capture(run, RunSavePhase.Map))));
             Assert.AreEqual("F4-N2", restored.CurrentNodeId);
             var saved = restored.Deck.Single();
             Assert.IsTrue(saved.FromFusion);
@@ -375,26 +373,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(1, restored.Deck.Count(c => c.Upgraded));
         }
 
-        [Test]
-        public void RestSaveAndContinue_PersistResultThenAdvanceNodeOnce()
-        {
-            var run = RunFlow.NewRun("RUN-REST-STORE", 24, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" });
-            run.StageIndex = 7;
-            run.CurrentHp = 74;
-            var result = new RestScreenResult { NodeId = run.CurrentNodeId, Healed = true, HpBefore = 50, HpAfter = 74, MaxHp = run.MaxHp };
-            var store = new SaveFileStore("save", new MemorySaveFileSystem());
-
-            Assert.IsTrue(store.SaveRestResult(run, result));
-            Assert.AreEqual(RunSavePhase.RestPending, store.LoadRun().Phase);
-            Assert.IsTrue(store.ContinueRestAndPersist(store.LoadRun()));
-            var next = store.LoadRun();
-            var restored = RunSave.Restore(next);
-            Assert.AreEqual(RunSavePhase.Map, next.Phase);
-            Assert.AreEqual("F1-N9", restored.CurrentNodeId);
-            Assert.AreEqual(1, restored.VisitedNodeIds.Count(id => id == "F1-N8"));
-            Assert.AreEqual(result.HpAfter, restored.CurrentHp);
-        }
-
         static string VersionOneSaveJson(long seed) =>
             "{\"SaveVersion\":1,\"RunId\":\"RUN-V1\",\"TutorialEnabled\":false,\"TutorialCompleted\":false,\"Phase\":\"Map\",\"Reward\":null,\"Player\":{\"CurrentHp\":80,\"MaxHp\":80},\"Deck\":[{\"InstanceId\":1,\"CardId\":\"NEC_MON_001\",\"UpgradeLevel\":0,\"FromFusion\":false}],\"NextCardInstanceId\":2,\"Map\":{\"CurrentNodeId\":\"F1-N1\",\"VisitedNodeIds\":[],\"NodeEventIds\":{}},\"Relics\":[],\"RngSeed\":" + seed + ",\"StartClass\":\"NEC\",\"Floor\":1,\"StageIndex\":0,\"Gold\":0,\"FusionCharge\":0}";
 
@@ -422,27 +400,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.Throws<InvalidOperationException>(() => RunSave.Restore(save));
         }
 
-        [Test]
-        public void FiveFloorMapSave_RoundTripsThroughFileStore()
-        {
-            var run = RunFlow.NewRun("RUN-5", 7, "NEC", 80, StageOneBattleSim.NecStartDeck,
-                new[] { "REL_BLOOD_CHALICE" }, mode: RunMode.FiveFloors);
-            for (int i = 0; i < 18; i++) RunFlow.CompleteNode(run);
-
-            var files = new MemorySaveFileSystem();
-            var store = new SaveFileStore("save", files);
-            Assert.IsTrue(store.SaveRun(RunSave.Capture(run, RunSavePhase.Map)));
-            var saved = store.LoadRun();
-            Assert.AreEqual(2, saved.SaveVersion);
-            var restored = RunSave.Restore(saved);
-            Assert.AreEqual((RunMode.FiveFloors, 5, false), (restored.Mode, restored.LastFloor, restored.Stage1Build));
-            Assert.AreEqual(("F3-N1", 18, 3), (restored.CurrentNodeId, restored.VisitedNodeIds.Count, restored.FusionCharge));
-
-            for (int i = 0; i < 27; i++) RunFlow.CompleteNode(restored);
-            Assert.AreEqual(("F5-N9", RunOutcome.Victory, 45),
-                (restored.CurrentNodeId, restored.Outcome, restored.VisitedNodeIds.Count));
-        }
-
         [TestCase(1, 3)]
         [TestCase(2, 6)]
         public void RunSlot_CannotRestoreFloorBeyondItsMode(int version, int invalidFloor)
@@ -458,19 +415,6 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void LegacyV1Slot_RestoresTwoFloorsAndWritesV1Again()
-        {
-            var files = new MemorySaveFileSystem();
-            var store = new SaveFileStore("save", files);
-            files.WriteAllText(System.IO.Path.Combine("save", "save_slot_0.json"), VersionOneSaveJson(7));
-            var restored = RunSave.Restore(store.LoadRun());
-            Assert.AreEqual((RunMode.TwoFloors, 2, true), (restored.Mode, restored.LastFloor, restored.Stage1Build));
-            var save = RunSave.Capture(restored, RunSavePhase.Map);
-            Assert.IsTrue(store.SaveRun(save));
-            Assert.AreEqual(1, store.LoadRun().SaveVersion);
-        }
-
-        [Test]
         public void SaveJson_RejectsCorruptJsonAndUnknownVersion()
         {
             Assert.Throws<FormatException>(() => SaveJson.Read("{broken"));
@@ -478,56 +422,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.Throws<InvalidOperationException>(() => RunSave.Restore(SaveJson.Read(json)));
             string exponentSeed = VersionOneSaveJson(7).Replace("\"RngSeed\":7", "\"RngSeed\":7e0");
             Assert.Throws<InvalidOperationException>(() => RunSave.Restore(SaveJson.Read(exponentSeed)));
-        }
-
-        [Test]
-        public void SaveFileStore_PreservesUnsupportedRunVersion()
-        {
-            string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "IMP046-" + System.Guid.NewGuid().ToString("N"));
-            System.IO.Directory.CreateDirectory(directory);
-            string path = System.IO.Path.Combine(directory, SaveFileStore.RunFileName);
-            try
-            {
-                byte[] original = System.Text.Encoding.UTF8.GetBytes("{\"SaveVersion\":99}\r\n");
-                System.IO.File.WriteAllBytes(path, original);
-                var store = new SaveFileStore(directory);
-
-                var error = Assert.Throws<UnsupportedRunSaveVersionException>(() => store.LoadRun());
-                Assert.AreEqual(99, error.Version);
-                Assert.IsTrue(System.IO.File.Exists(path));
-                CollectionAssert.AreEqual(original, System.IO.File.ReadAllBytes(path));
-            }
-            finally
-            {
-                System.IO.File.Delete(path);
-                System.IO.Directory.Delete(directory);
-            }
-        }
-
-        [Test]
-        public void MetaSaveJson_MigratesLowerVersionAndRejectsHigherVersion()
-        {
-            var migrated = MetaSaveJson.Read("{\"SaveVersion\":0,\"MetaSoul\":5,\"UnlockedClasses\":[\"NEC\"]}");
-            Assert.AreEqual(1, migrated.SaveVersion);
-            Assert.AreEqual(5, migrated.MetaSoul);
-            CollectionAssert.AreEqual(new[] { "NEC" }, migrated.UnlockedClasses);
-            Assert.Throws<InvalidOperationException>(() => MetaSaveJson.Read("{\"SaveVersion\":2}"));
-        }
-
-        [Test]
-        public void SaveFileStore_ReplaceFailurePreservesPreviousValidSlot()
-        {
-            var files = new MemorySaveFileSystem();
-            var store = new SaveFileStore("save", files);
-            var first = RunSave.Capture(RunFlow.NewRun("RUN-OLD", 3, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" }), RunSavePhase.Map);
-            Assert.IsTrue(store.SaveRun(first));
-            var oldJson = files.ReadAllText(System.IO.Path.Combine("save", "save_slot_0.json"));
-            files.FailReplace = true;
-            first.Gold = 27;
-
-            Assert.IsFalse(store.SaveRun(first));
-            Assert.AreEqual(oldJson, files.ReadAllText(System.IO.Path.Combine("save", "save_slot_0.json")));
-            Assert.AreEqual("RUN-OLD", store.LoadRun().RunId);
         }
 
         [Test]
@@ -570,52 +464,6 @@ namespace DarkLegion.Tests.EditMode
         }
 #endif
 
-        [Test]
-        public void RewardConfirmation_RejectsBattleEntryAndStaleRewardAtNextNode()
-        {
-            var run = RunFlow.NewRun("RUN-REWARD-STALE", 22, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" });
-            var store = new SaveFileStore("save", new MemorySaveFileSystem());
-            var entry = RunSave.Capture(run, RunSavePhase.BattleEntry);
-            Assert.IsTrue(store.SaveRun(entry));
-            Assert.IsFalse(store.ConfirmRewardAndPersist(store.LoadRun(), null, null));
-            Assert.AreEqual("F1-N1", RunSave.Restore(store.LoadRun()).CurrentNodeId);
-
-            var reward = new PendingReward { NodeId = "F1-N1", Source = RewardSource.Battle, Gold = 12 };
-            var pending = RunSave.CaptureRewardPending(run, reward);
-            Assert.IsTrue(store.SaveRun(pending));
-            Assert.AreEqual("F1-N1", RunSave.Restore(store.LoadRun()).CurrentNodeId);
-            Assert.IsTrue(store.ConfirmRewardAndPersist(store.LoadRun(), null, null));
-
-            var nextRun = RunSave.Restore(store.LoadRun());
-            Assert.AreEqual("F1-N2", nextRun.CurrentNodeId);
-            Assert.IsTrue(store.SaveRun(RunSave.Capture(nextRun, RunSavePhase.BattleEntry)));
-            Assert.IsFalse(store.ConfirmRewardAndPersist(pending, null, null));
-            var resumed = store.LoadRun();
-            Assert.AreEqual(RunSavePhase.BattleEntry, resumed.Phase);
-            Assert.AreEqual("F1-N2", RunSave.Restore(resumed).CurrentNodeId);
-            Assert.AreEqual(12, RunSave.Restore(resumed).Gold);
-        }
-
-        [Test]
-        public void RewardConfirmation_PersistsPayoutAndNodeAdvanceAsOneRunTransition()
-        {
-            var run = RunFlow.NewRun("RUN-REWARD-STORE", 22, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" });
-            var reward = new PendingReward { NodeId = run.CurrentNodeId, Source = RewardSource.Battle, Gold = 12, CardChoices = { "NEC_MON_004" } };
-            var pending = RunSave.CaptureRewardPending(run, reward);
-            var store = new SaveFileStore("save", new MemorySaveFileSystem());
-
-            Assert.IsTrue(store.SaveRun(pending));
-            Assert.IsTrue(store.ConfirmRewardAndPersist(pending, 0, null));
-            Assert.IsFalse(store.ConfirmRewardAndPersist(pending, null, null));
-            var next = store.LoadRun();
-            var restored = RunSave.Restore(next);
-            Assert.AreEqual(RunSavePhase.Map, next.Phase);
-            Assert.AreEqual("F1-N2", restored.CurrentNodeId);
-            Assert.IsTrue(restored.VisitedNodeIds.Contains("F1-N1"));
-            Assert.AreEqual(12, restored.Gold);
-            Assert.AreEqual(11, restored.Deck.Count);
-        }
-
         [TestCase(RunMode.TwoFloors)]
         [TestCase(RunMode.FiveFloors)]
         public void AshHeart_FloorTwoBossRewardRespectsRunMode(RunMode mode)
@@ -628,17 +476,17 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual("F2-N9", run.CurrentNodeId);
             var reward = RewardFlow.ForBattle(run, NodeKind.Boss, data);
             Assert.AreEqual(relic, reward.AutoRelic);
-            var pending = RunSave.CaptureRewardPending(run, reward);
-            var store = new SaveFileStore("save", new MemorySaveFileSystem());
-            Assert.IsTrue(store.SaveRun(pending));
 
             bool endsRun = mode == RunMode.TwoFloors;
+            Assert.IsTrue(RewardFlow.Confirm(run, reward, null, null));
+            Assert.IsTrue(RunProgression.TryCompleteNode(run, run.RunId, "F2-N9", out _));
             var settlement = endsRun ? new SettlementPendingDTO
             {
                 RunId = run.RunId, Outcome = RunOutcome.Victory, ReachedFloor = 2, ReachedStageIndex = 8
             } : null;
-            Assert.IsTrue(store.ConfirmRewardAndPersist(pending, null, null, settlement));
-            var committed = store.LoadRun();
+            var committed = SaveJson.Read(SaveJson.Write(endsRun
+                ? RunSave.CaptureSettlement(run, settlement)
+                : RunSave.Capture(run, RunSavePhase.Map)));
             var restored = RunSave.Restore(committed);
             CollectionAssert.AreEqual(new[] { relic }, restored.Relics);
 
@@ -702,86 +550,6 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
-        public void RewardConfirmation_WriteFailureLeavesPendingRewardForSafeRetry()
-        {
-            var run = RunFlow.NewRun("RUN-REWARD-FAIL", 23, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" });
-            var pending = RunSave.CaptureRewardPending(run, new PendingReward { NodeId = run.CurrentNodeId, Source = RewardSource.Battle, Gold = 7 });
-            var files = new MemorySaveFileSystem();
-            var store = new SaveFileStore("save", files);
-            Assert.IsTrue(store.SaveRun(pending));
-            string committed = files.ReadAllText(System.IO.Path.Combine("save", "save_slot_0.json"));
-            files.FailReplace = true;
-
-            Assert.IsFalse(store.ConfirmRewardAndPersist(pending, null, null));
-            Assert.AreEqual(committed, files.ReadAllText(System.IO.Path.Combine("save", "save_slot_0.json")));
-            Assert.AreEqual(RunSavePhase.RewardPending, store.LoadRun().Phase);
-        }
-
-        [Test]
-        public void SettlementPending_RoundTripsAndMetaPayoutIsIdempotent()
-        {
-            var run = RunFlow.NewRun("RUN-SETTLE", 10, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" });
-            RunLifecycle.Forfeit(run);
-            var settlement = new SettlementPendingDTO { RunId = run.RunId, Outcome = run.Outcome, ReachedFloor = 1, ReachedStageIndex = 3, MetaSoul = 9, Stats = new MetaStatsDTO { TotalFusion = 2, FloorClearCount = new[] { 1, 0, 0, 0, 0 } }, NewAchievements = { "ACH_TEST" } };
-            var save = SaveJson.Read(SaveJson.Write(RunSave.CaptureSettlement(run, settlement)));
-            Assert.AreEqual(RunOutcome.Forfeit, RunSave.Restore(save).Outcome);
-            var files = new MemorySaveFileSystem();
-            var store = new SaveFileStore("save", files);
-
-            Assert.IsTrue(store.ApplySettlement(save.Settlement));
-            Assert.IsTrue(store.ApplySettlement(save.Settlement));
-            var meta = store.LoadMeta();
-            Assert.AreEqual(9, meta.MetaSoul);
-            Assert.AreEqual(2, meta.Stats.TotalFusion);
-            Assert.AreEqual(1, meta.Stats.FloorClearCount[0]);
-            Assert.IsTrue(meta.AchievementFlags["ACH_TEST"]);
-            Assert.AreEqual("RUN-SETTLE", meta.LastSettledRunId);
-        }
-
-        [Test]
-        public void TutorialCompletion_ReconcilesMetaOnceFromSavedRun()
-        {
-            var run = RunFlow.NewRun("RUN-TUTORIAL-SAVE", 26, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" }, tutorialEnabled: true);
-            run.TutorialCompleted = true;
-            var save = RunSave.Capture(run, RunSavePhase.Map);
-            var store = new SaveFileStore("save", new MemorySaveFileSystem());
-
-            Assert.IsTrue(store.SaveRun(save));
-            Assert.IsTrue(store.LoadRun().TutorialCompleted);
-            Assert.IsTrue(store.LoadRun().TutorialCompleted);
-            Assert.IsTrue(store.LoadMeta().TutorialDone);
-        }
-
-        [Test]
-        public void EventResult_RoundTripsAppliedOutcomeAndContinuesOnce()
-        {
-            var run = RunFlow.NewRun("RUN-EVENT", 11, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" });
-            run.StageIndex = 2;
-            run.CurrentHp = 75;
-            var pending = new EventPendingDTO
-            {
-                NodeId = "F1-N3",
-                EventId = "EVT_FORGOTTEN_SHRINE",
-                Phase = EventScreenPhase.Result,
-                Outcome = new EventOutcome { NodeId = "F1-N3", EventId = "EVT_FORGOTTEN_SHRINE", Option = 1, HpDelta = 15, Confirmed = true },
-                Choice = new EventChoice(),
-                Result = new EventScreenResult { NodeId = "F1-N3", EventId = "EVT_FORGOTTEN_SHRINE", Option = 1, HpBefore = 60, HpAfter = 75, MaxHpBefore = 80, MaxHpAfter = 80, RunOutcome = RunOutcome.InProgress }
-            };
-            var store = new SaveFileStore("save", new MemorySaveFileSystem());
-            Assert.IsTrue(store.SaveEventResult(run, pending));
-            var save = SaveJson.Read(SaveJson.Write(store.LoadRun()));
-            var restoredRun = RunSave.Restore(save);
-            Assert.AreEqual(EventScreenPhase.Result, save.Reward.Event.Phase);
-            Assert.AreEqual(75, save.Reward.Event.Result.HpAfter);
-            Assert.AreEqual(75, restoredRun.CurrentHp);
-            Assert.IsTrue(store.ContinueEventAndPersist(save));
-            Assert.IsFalse(store.ContinueEventAndPersist(save));
-            var after = RunSave.Restore(store.LoadRun());
-            Assert.AreEqual("F1-N4", after.CurrentNodeId);
-            Assert.AreEqual(1, after.VisitedNodeIds.Count(id => id == "F1-N3"));
-        }
-
-        [Test]
         public void EventPicking_RoundTripsPendingDtoLosslessly()
         {
             var run = RunFlow.NewRun("RUN-EVENT-PICK", 12, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" });
@@ -821,80 +589,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(save.BattleEntryEvent.Outcome.ForcedBattle);
             Assert.AreEqual(-12, save.BattleEntryEvent.Outcome.HpDelta);
             Assert.AreEqual(68, save.BattleEntryEvent.Result.HpAfter);
-        }
-
-        [Test]
-        public void EventStore_ContinueAtomicallyPersistsForcedBattleEntry()
-        {
-            var run = RunFlow.NewRun("RUN-FORCED-STORE", 25, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" });
-            run.StageIndex = 2;
-            run.NodeEventIds[run.CurrentNodeId] = "EVT_SOUL_PRISON";
-            var pending = new EventPendingDTO { NodeId = run.CurrentNodeId, EventId = "EVT_SOUL_PRISON", Phase = EventScreenPhase.Result,
-                Outcome = new EventOutcome { NodeId = run.CurrentNodeId, EventId = "EVT_SOUL_PRISON", Option = 1, ForcedBattle = true, Confirmed = true },
-                Choice = new EventChoice(), Result = new EventScreenResult { NodeId = run.CurrentNodeId, EventId = "EVT_SOUL_PRISON", Option = 1, Text = "전투", HpBefore = 80, HpAfter = 80, MaxHpBefore = 80, MaxHpAfter = 80, ForcedBattle = true, RunOutcome = RunOutcome.InProgress } };
-            var store = new SaveFileStore("save", new MemorySaveFileSystem());
-
-            Assert.IsTrue(store.SaveEventResult(run, pending));
-            Assert.IsTrue(store.ContinueEventAndPersist(store.LoadRun()));
-            var save = store.LoadRun();
-            Assert.AreEqual(RunSavePhase.BattleEntry, save.Phase);
-            Assert.IsTrue(save.BattleEntryEvent.Outcome.ForcedBattle);
-            Assert.AreEqual("F1-N3", RunSave.Restore(save).CurrentNodeId);
-        }
-
-        [Test]
-        public void DeleteSettledRun_PreservesSlotUntilMetaPayoutIsCommitted()
-        {
-            var store = new SaveFileStore("save", new MemorySaveFileSystem());
-            Assert.IsFalse(store.HasRunSlot);
-            var run = Floor2BossEntry();
-            RunLifecycle.Forfeit(run);
-            var settlement = new SettlementPendingDTO { RunId = run.RunId, Outcome = run.Outcome };
-            Assert.IsTrue(store.SaveRun(RunSave.CaptureSettlement(run, settlement)));
-            Assert.Throws<InvalidOperationException>(() => store.DeleteSettledRun());
-            Assert.IsTrue(store.HasRunSlot);
-
-            Assert.IsTrue(store.ApplySettlement(settlement));
-            store.DeleteSettledRun();
-            Assert.IsFalse(store.HasRunSlot);
-            Assert.AreEqual(run.RunId, store.LoadMeta().LastSettledRunId);
-        }
-
-        [Test]
-        public void ReplaceActiveRun_PreservesSlotOnFailureAndRejectsRepeatedConfirmation()
-        {
-            var files = new MemorySaveFileSystem();
-            var store = new SaveFileStore("save", files);
-            var previous = RunSave.Capture(Floor2BossEntry(), RunSavePhase.Map);
-            var newRun = RunFlow.NewRun("NEW-RUN", 99, "NEC", 80, StageOneBattleSim.NecStartDeck, Array.Empty<string>());
-            var next = RunSave.Capture(newRun, RunSavePhase.Map);
-            Assert.IsTrue(store.SaveRun(previous));
-            Assert.IsTrue(store.SaveMeta(new MetaSaveDTO { MetaSoul = 17 }));
-            files.FailReplace = true;
-
-            Assert.IsFalse(store.ReplaceActiveRun(previous, next));
-            Assert.AreEqual(previous.RunId, store.LoadRun().RunId);
-            files.FailReplace = false;
-            Assert.IsTrue(store.ReplaceActiveRun(previous, next));
-            Assert.IsFalse(store.ReplaceActiveRun(previous, next));
-            Assert.AreEqual(next.RunId, store.LoadRun().RunId);
-            Assert.AreEqual(17, store.LoadMeta().MetaSoul);
-            Assert.IsNull(store.LoadMeta().LastSettledRunId);
-        }
-
-        private sealed class MemorySaveFileSystem : ISaveFileSystem
-        {
-            readonly System.Collections.Generic.Dictionary<string, string> _files = new System.Collections.Generic.Dictionary<string, string>();
-            public bool FailReplace;
-            public bool FailRead { get; set; }
-            public void CreateDirectory(string path) { }
-            public bool Exists(string path) => _files.ContainsKey(path);
-            public string ReadAllText(string path) => FailRead ? throw new System.IO.IOException("simulated read failure") : _files[path];
-            public void WriteAllText(string path, string contents) => _files[path] = contents;
-            public void Move(string source, string destination) { _files[destination] = _files[source]; _files.Remove(source); }
-            public void Replace(string source, string destination) { if (FailReplace) throw new System.IO.IOException("simulated replace failure"); _files[destination] = _files[source]; _files.Remove(source); }
-            public void Delete(string path) => _files.Remove(path);
-            public string[] GetFiles(string path, string pattern) => _files.Keys.Where(k => k.EndsWith(".tmp", StringComparison.Ordinal)).ToArray();
         }
 
         private static RunState Floor2BossEntry()

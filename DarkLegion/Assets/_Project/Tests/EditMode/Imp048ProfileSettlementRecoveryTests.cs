@@ -484,7 +484,7 @@ namespace DarkLegion.Tests.EditMode
                 OfficialProfileFileStore.ClassifyAndRestore(v2Json, out _, out _));
 
             // 레거시 v1 거부
-            string legacyV1 = MetaSaveJson.Write(MetaSaveDTO.New());
+            string legacyV1 = "{\"SaveVersion\":1,\"UnlockedClasses\":[],\"PermanentUnlocks\":[],\"MetaSoul\":0,\"MetaSigil\":0,\"UnlockedCards\":[],\"UnlockedRelics\":[],\"AchievementFlags\":{},\"LastSettledRunId\":null,\"LastSettlement\":null,\"TutorialDone\":false,\"Stats\":{\"FloorClearCount\":[0,0,0,0,0],\"TotalSacrifice\":0,\"TotalFusion\":0,\"TotalExecuteKill\":0,\"TotalBurnDamage\":0,\"TotalPoisonDamage\":0,\"ClassWins\":{},\"LastClass\":null}}";
             Assert.AreEqual(OfficialProfileStoreStatus.LegacyFormat,
                 OfficialProfileFileStore.ClassifyAndRestore(legacyV1, out _, out _));
 
@@ -669,7 +669,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(v2Raw, File.ReadAllText(profileStore.FilePath));
 
             // F06: 레거시 v1 MetaSave 원문을 expectedJson으로 전달해도 덮어쓰기 거부 및 원문 보존
-            string legacyV1 = MetaSaveJson.Write(MetaSaveDTO.New());
+            string legacyV1 = "{\"SaveVersion\":1,\"UnlockedClasses\":[],\"PermanentUnlocks\":[],\"MetaSoul\":0,\"MetaSigil\":0,\"UnlockedCards\":[],\"UnlockedRelics\":[],\"AchievementFlags\":{},\"LastSettledRunId\":null,\"LastSettlement\":null,\"TutorialDone\":false,\"Stats\":{\"FloorClearCount\":[0,0,0,0,0],\"TotalSacrifice\":0,\"TotalFusion\":0,\"TotalExecuteKill\":0,\"TotalBurnDamage\":0,\"TotalPoisonDamage\":0,\"ClassWins\":{},\"LastClass\":null}}";
             File.WriteAllText(profileStore.FilePath, legacyV1);
             Assert.AreEqual(OfficialProfileStoreStatus.LegacyFormat,
                 profileStore.TrySave(legacyV1, freshState, out _, out var legacyFail));

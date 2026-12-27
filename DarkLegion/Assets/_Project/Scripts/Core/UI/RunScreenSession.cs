@@ -639,7 +639,7 @@ namespace DarkLegion.Core
         {
             try
             {
-                return _files.Exists(Path.Combine(_directory, SaveFileStore.RunFileName)) || _files.Exists(Path.Combine(_directory, SaveFileStore.MetaFileName));
+                return LegacySaveFiles.ExistsIn(_files, _directory);
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException) { return false; }
         }

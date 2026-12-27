@@ -208,7 +208,7 @@ namespace DarkLegion.Core
         public RunResultSnapshot ResultSnapshot => Statistics.ResultSnapshot;
         /// <summary>정상 종료 확정 (IMP-033A, `RD-13` §5 S01). 런당 1회, 확정 전 null.</summary>
         public RunEndConfirmation EndConfirmation { get; internal set; }
-        /// <summary>새 런을 만들 때 `!Meta.TutorialDone` (`14` §2·§3). 1층 노드 1 희생 안내 전투 (D-32·D-76).</summary>
+        /// <summary>런 시작 시 활성화되는 1층 노드 1 안내 전투 플래그 (D-32·D-76). 공식 튜토리얼 권위는 <c>settings.json</c>이다.</summary>
         public bool TutorialEnabled;
         /// <summary>안내 전투의 승리 또는 패배를 기록했다. 앱 종료·포기는 완료가 아니다 (`14` §3).</summary>
         public bool TutorialCompleted;

@@ -90,9 +90,6 @@ namespace DarkLegion.Tests.PlayMode
         [UnityTest]
         public IEnumerator RevivePicker_KeepsCancelOutsideScrollableTargets()
         {
-            var meta = MetaSaveDTO.New();
-            meta.TutorialDone = true;
-            Assert.IsTrue(new SaveFileStore(_saveDirectory).SaveMeta(meta));
             yield return OpenTitle();
             yield return Press(b => b.name == "NewGameFive", "5층 모드");
             yield return Press(b => b.name == "Class_NEC", "강령술사");
@@ -197,65 +194,6 @@ namespace DarkLegion.Tests.PlayMode
                 }
                 yield return null;
             }
-        }
-
-        [UnityTest]
-        public IEnumerator Title_OffersBothModes_AndFiveFloorShowsLockedClassesWithCondition()
-        {
-            yield return OpenTitle();
-            Assert.NotNull(Named("NewGame"), "2층 모드 버튼");
-            Assert.NotNull(Named("NewGameFive"), "5층 모드 버튼");
-            yield return Press(b => b.name == "NewGameFive", "5층 모드");
-            Assert.IsTrue(Active("ClassSelect"));
-            Assert.IsTrue(Named("Class_NEC").interactable);
-            foreach (var locked in new[] { "Class_ELE", "Class_BEA", "Class_HOL", "Class_NEU" })
-                Assert.IsFalse(Named(locked).interactable, locked);
-            StringAssert.Contains("해금 조건: 2층 클리어 0/1", TextOf(Named("Class_BEA")));
-            StringAssert.Contains("영혼 80", TextOf(Named("Class_ELE")));
-
-            yield return Press(b => b.name == "ClassBack", "뒤로");
-            Assert.IsFalse(Active("ClassSelect"));
-            Assert.NotNull(Named("NewGameFive"));
-        }
-
-        [UnityTest]
-        public IEnumerator FiveFloor_NewRunWithUnlockedClass_AppliesLoadoutShows45NodesAndSavesVersionTwo()
-        {
-            var seed = new SaveFileStore(_saveDirectory);
-            var meta = MetaSaveDTO.New();
-            meta.UnlockedClasses.AddRange(new[] { "NEU", "HOL" });
-            Assert.IsTrue(seed.SaveMeta(meta));
-
-            yield return OpenTitle();
-            yield return Press(b => b.name == "NewGameFive", "5층 모드");
-            Assert.IsFalse(Named("Class_NEU").interactable);
-            yield return Press(b => b.name == "Class_HOL", "신성");
-
-            var run = Map.Run;
-            Assert.AreEqual((RunMode.FiveFloors, "HOL", 80, 0), (run.Mode, run.StartClass, run.MaxHp, run.Gold));
-            CollectionAssert.AreEqual(new[] { "REL_FORBIDDEN_CANDLE" }, run.Relics);
-            CollectionAssert.AreEqual(ClassSelectionFlow.StartDeck("HOL"), run.Deck.Select(c => c.CardId).ToArray());
-            Assert.AreEqual(45, Buttons.Count(b => TextOf(b).StartsWith("F") && TextOf(b).Contains("-N")));
-
-            var saved = new SaveFileStore(_saveDirectory).LoadRun();
-            Assert.AreEqual(2, saved.SaveVersion);
-            Assert.AreEqual(RunSavePhase.Map, saved.Phase);
-
-            yield return Press(b => b.name == "PauseGame", "일시정지");
-            yield return Press(b => b.name == "PauseToTitle", "타이틀로");
-            yield return Press(b => b.name == "ContinueGame", "이어하기");
-            Assert.AreEqual((run.RunId, RunMode.FiveFloors, "HOL"), (Map.Run.RunId, Map.Run.Mode, Map.Run.StartClass));
-        }
-
-        [UnityTest]
-        public IEnumerator TwoFloorMode_StillStartsDirectlyAsVersionOneSave()
-        {
-            yield return OpenTitle();
-            yield return Press(b => b.name == "NewGame", "2층 모드");
-            Assert.IsFalse(Active("ClassSelect"));
-            Assert.AreEqual(RunMode.TwoFloors, Map.Run.Mode);
-            Assert.AreEqual(1, new SaveFileStore(_saveDirectory).LoadRun().SaveVersion);
-            Assert.AreEqual(18, Buttons.Count(b => TextOf(b).StartsWith("F") && TextOf(b).Contains("-N")));
         }
     }
 }

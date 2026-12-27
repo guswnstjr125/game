@@ -213,7 +213,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(store.HasCheckpoint);
             Assert.AreEqual(OfficialRunSavePhase.Map, s.Phase);
             Assert.AreEqual(s.SavedJson, FileText(store));
-            Assert.IsFalse(File.Exists(Path.Combine(Path.GetDirectoryName(store.FilePath), SaveFileStore.RunFileName)), "레거시 슬롯을 만들지 않는다 (D-01)");
+            Assert.IsFalse(File.Exists(Path.Combine(Path.GetDirectoryName(store.FilePath), LegacySaveFiles.RunFileName)), "레거시 슬롯을 만들지 않는다 (D-01)");
 
             var resumed = Resume(store);
             Assert.AreEqual(("RUN-047-A", "NEC", RunDifficulty.NormalId, "F1-N1"), (resumed.Run.RunId, resumed.Run.StartClass, resumed.Run.DifficultyId, resumed.Run.CurrentNodeId));
@@ -677,7 +677,7 @@ namespace DarkLegion.Tests.EditMode
             // 정상본으로 되돌리면 그대로 이어한다. 레거시 슬롯은 공식 경로와 무관하다
             File.WriteAllText(store.FilePath, good);
             Assert.AreEqual(s.Run.RunId, Resume(store).Run.RunId);
-            Assert.IsNull(new SaveFileStore(Path.GetDirectoryName(store.FilePath)).LoadRun(), "레거시 로더는 공식 파일을 읽지 않는다");
+            Assert.IsFalse(File.Exists(Path.Combine(Path.GetDirectoryName(store.FilePath), LegacySaveFiles.RunFileName)), "공식 저장은 레거시 슬롯 파일을 만들지 않는다");
         }
 
         private static string UnvalidatedJson(OfficialRunSaveDTO dto) => OfficialRunSave.ToJson(dto); // ToJson은 형식만 쓴다 (검증은 복원 단계)
@@ -704,7 +704,7 @@ namespace DarkLegion.Tests.EditMode
             var store = new OfficialRunCheckpointStore(dir);
             Start(store);
             string mine = Path.Combine(dir, OfficialRunCheckpointStore.FileName + "." + Guid.NewGuid().ToString("N") + ".tmp");
-            string legacy = Path.Combine(dir, SaveFileStore.RunFileName + "." + Guid.NewGuid().ToString("N") + ".tmp");
+            string legacy = Path.Combine(dir, LegacySaveFiles.RunFileName + "." + Guid.NewGuid().ToString("N") + ".tmp");
             File.WriteAllText(mine, "x");
             File.WriteAllText(legacy, "y");
             store.CleanupTemporaryFiles();

@@ -267,8 +267,13 @@ namespace DarkLegion.Tests.EditMode
                 }
             }
             Assert.IsNotNull(run, "F1-N4가 중간 휴식으로 결정되는 시드를 찾아야 한다");
-            run.Floor = 1;
-            run.StageIndex = 3; // F1-N4
+            for (int i = 0; i < 3; i++)
+            {
+                string prev = run.CurrentNodeId;
+                Assert.IsTrue(RunProgression.TryConfirmNodeEffect(run, run.RunId, prev, "FixQa07:" + prev, out _, out _, "FixQa07"));
+                Assert.IsTrue(RunProgression.TryCompleteNode(run, run.RunId, prev, out _));
+            }
+            Assert.AreEqual("F1-N4", run.CurrentNodeId);
             run.CurrentHp = 50; // MaxHp 80, floor(80 * 0.30) = 24 -> 74
 
             Assert.IsTrue(OfficialRestFlow.TryEnterOrGetSession(run, run.RunId, "F1-N4", out var session, out var openSt), openSt.ToString());
@@ -286,20 +291,17 @@ namespace DarkLegion.Tests.EditMode
             string tempDir = Path.Combine(Path.GetTempPath(), "dl_fixqa07_midrest_" + Guid.NewGuid().ToString("N"));
             try
             {
-                var store = new SaveFileStore(tempDir);
-                var restResult = new RestScreenResult { NodeId = "F1-N4", Healed = true, HpBefore = 50, HpAfter = 74, MaxHp = run.MaxHp };
-                Assert.IsTrue(store.SaveRestResult(run, restResult), "RestPending 체크포인트 저장 성공");
-                var restSave = store.LoadRun();
-                Assert.IsTrue(store.ContinueRestAndPersist(restSave), "ContinueRestAndPersist로 F1-N4 노드 완료");
-
-                var nextSave = store.LoadRun();
-                Assert.AreEqual(RunSavePhase.Map, nextSave.Phase);
-                var restored = RunSave.Restore(nextSave);
-                restored.AttachOfficialCatalog(official);
-                Assert.AreEqual(74, restored.CurrentHp);
-                Assert.IsTrue(restored.IsNodeCompleted("F1-N4"));
-                Assert.AreEqual("F1-N5", restored.CurrentNodeId);
-                var mapSession = new RunMapSession(restored, data);
+                var store = new OfficialRunCheckpointStore(tempDir);
+                string mapJson = OfficialRunSave.ToJson(OfficialRunSave.Capture(run, OfficialRunSavePhase.Map));
+                Assert.IsTrue(store.TryReplace(null, mapJson, official, out var diag), "공식 휴식 확정 후 Map 체크포인트 저장 성공: " + (diag?.Code + "@" + diag?.Stage + "/" + diag?.ExceptionType));
+                Assert.AreEqual(OfficialCheckpointStatus.Ok, OfficialRunCheckpointSession.TryResume(store, official, out var resumed, out _, out _));
+                Assert.AreEqual(OfficialRunSavePhase.Map, resumed.Phase);
+                Assert.AreEqual(OfficialCheckpointStatus.Ok, resumed.TryCompleteNode(out _), "공식 TryCompleteNode로 F1-N4 노드 완료");
+                Assert.AreEqual(OfficialRunSavePhase.Map, resumed.Phase);
+                Assert.AreEqual(74, resumed.Run.CurrentHp);
+                Assert.IsTrue(resumed.Run.IsNodeCompleted("F1-N4"));
+                Assert.AreEqual("F1-N5", resumed.Run.CurrentNodeId);
+                var mapSession = new RunMapSession(resumed.Run, data);
                 Assert.IsTrue(mapSession.CanEnter(1, 5), "F1-N4 휴식 완료 후 F1-N5 진입 가능");
             }
             finally
@@ -314,8 +316,13 @@ namespace DarkLegion.Tests.EditMode
             var official = LoadOfficial();
             var data = LoadDesignData();
             var run = official.TryStartOfficialRun("FIXQA07-P8REST", 4401, "NEC", DefaultProfile()).Run;
-            run.Floor = 1;
-            run.StageIndex = 7; // F1-N8 (보스 직전 공식 휴식)
+            for (int i = 0; i < 7; i++)
+            {
+                string prev = run.CurrentNodeId;
+                Assert.IsTrue(RunProgression.TryConfirmNodeEffect(run, run.RunId, prev, "FixQa07:" + prev, out _, out _, "FixQa07"));
+                Assert.IsTrue(RunProgression.TryCompleteNode(run, run.RunId, prev, out _));
+            }
+            Assert.AreEqual("F1-N8", run.CurrentNodeId); // F1-N8 (보스 직전 공식 휴식)
             run.CurrentHp = 50;
 
             Assert.IsTrue(OfficialRestFlow.TryEnterOrGetSession(run, run.RunId, "F1-N8", out var session, out _));
@@ -329,14 +336,14 @@ namespace DarkLegion.Tests.EditMode
             string tempDir = Path.Combine(Path.GetTempPath(), "dl_fixqa07_p8rest_" + Guid.NewGuid().ToString("N"));
             try
             {
-                var store = new SaveFileStore(tempDir);
-                var restResult = new RestScreenResult { NodeId = "F1-N8", Healed = true, HpBefore = 50, HpAfter = 74, MaxHp = run.MaxHp };
-                Assert.IsTrue(store.SaveRestResult(run, restResult));
-                Assert.IsTrue(store.ContinueRestAndPersist(store.LoadRun()));
-                var restored = RunSave.Restore(store.LoadRun());
-                restored.AttachOfficialCatalog(official);
-                Assert.AreEqual("F1-N9", restored.CurrentNodeId);
-                Assert.IsTrue(new RunMapSession(restored, data).CanEnter(1, 9), "F1-N8 휴식 완료 후 보스 노드 F1-N9 진입 가능");
+                var store = new OfficialRunCheckpointStore(tempDir);
+                string mapJson = OfficialRunSave.ToJson(OfficialRunSave.Capture(run, OfficialRunSavePhase.Map));
+                Assert.IsTrue(store.TryReplace(null, mapJson, official, out _));
+                Assert.AreEqual(OfficialCheckpointStatus.Ok, OfficialRunCheckpointSession.TryResume(store, official, out var resumed, out _, out _));
+                Assert.AreEqual(OfficialRunSavePhase.Map, resumed.Phase);
+                Assert.AreEqual(OfficialCheckpointStatus.Ok, resumed.TryCompleteNode(out _));
+                Assert.AreEqual("F1-N9", resumed.Run.CurrentNodeId);
+                Assert.IsTrue(new RunMapSession(resumed.Run, data).CanEnter(1, 9), "F1-N8 휴식 완료 후 보스 노드 F1-N9 진입 가능");
             }
             finally
             {
@@ -472,13 +479,14 @@ namespace DarkLegion.Tests.EditMode
             string tempDir = Path.Combine(Path.GetTempPath(), "dl_fixqa07_shop_" + Guid.NewGuid().ToString("N"));
             try
             {
-                var store = new SaveFileStore(tempDir);
+                var store = new OfficialRunCheckpointStore(tempDir);
                 Assert.IsTrue(OfficialShopFlow.TryEnterOrGetVisit(run, run.RunId, "F2-N6", official.RewardCards, official.Relics, out var visit, out _));
                 Assert.IsNotNull(visit);
-                Assert.IsTrue(store.SaveRun(RunSave.Capture(run, RunSavePhase.Map)));
+                string json = OfficialRunSave.ToJson(OfficialRunSave.Capture(run, OfficialRunSavePhase.ShopOpen));
+                Assert.IsTrue(store.TryReplace(null, json, official, out _));
 
-                var restored = RunSave.Restore(store.LoadRun());
-                restored.AttachOfficialCatalog(official);
+                Assert.AreEqual(OfficialCheckpointStatus.Ok, OfficialRunCheckpointSession.TryResume(store, official, out var resumed, out _, out _));
+                var restored = resumed.Run;
                 var mapSession = new RunMapSession(restored, data);
 
                 Assert.IsNotNull(restored.OfficialCatalog);

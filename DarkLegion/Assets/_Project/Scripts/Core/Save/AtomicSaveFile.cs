@@ -1,8 +1,58 @@
 using System;
 using System.IO;
+using System.Text;
 
 namespace DarkLegion.Core
 {
+    /// <summary>저장 동작을 테스트에서 교체할 수 있게 하는 파일 시스템 표면.</summary>
+    public interface ISaveFileSystem
+    {
+        void CreateDirectory(string path);
+        bool Exists(string path);
+        string ReadAllText(string path);
+        void WriteAllText(string path, string contents);
+        void Move(string source, string destination);
+        void Replace(string source, string destination);
+        void Delete(string path);
+        string[] GetFiles(string path, string pattern);
+    }
+
+    public sealed class PhysicalSaveFileSystem : ISaveFileSystem
+    {
+        public void CreateDirectory(string path) => Directory.CreateDirectory(path);
+        public bool Exists(string path) => File.Exists(path);
+        private static readonly UTF8Encoding SaveEncoding = new UTF8Encoding(false, true);
+
+        public string ReadAllText(string path)
+        {
+            var bytes = File.ReadAllBytes(path);
+            int start = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
+            try { return SaveEncoding.GetString(bytes, start, bytes.Length - start); }
+            catch (DecoderFallbackException ex) { throw new FormatException("invalid UTF-8 in save file", ex); }
+        }
+        public void WriteAllText(string path, string contents) => File.WriteAllText(path, contents, SaveEncoding);
+        public void Move(string source, string destination) => File.Move(source, destination);
+        public void Replace(string source, string destination) => File.Replace(source, destination, null);
+        public void Delete(string path) => File.Delete(path);
+        public string[] GetFiles(string path, string pattern) => Directory.Exists(path) ? Directory.GetFiles(path, pattern) : Array.Empty<string>();
+    }
+
+    /// <summary>
+    /// 레거시 저장 파일 이름과 읽기 전용 존재 감지 (LG-05: 레거시 파일 쓰기·변환·삭제 금지, 존재 안내용 읽기만 유지).
+    /// </summary>
+    public static class LegacySaveFiles
+    {
+        public const string RunFileName = "save_slot_0.json";
+        public const string MetaFileName = "meta.json";
+
+        public static bool ExistsIn(ISaveFileSystem files, string directory)
+        {
+            if (files == null || string.IsNullOrWhiteSpace(directory)) return false;
+            return files.Exists(Path.Combine(directory, RunFileName))
+                || files.Exists(Path.Combine(directory, MetaFileName));
+        }
+    }
+
     /// <summary>저장 실패를 사용자 데이터 없이 분류한 값.</summary>
     public sealed class CheckpointDiagnostic
     {
@@ -12,7 +62,7 @@ namespace DarkLegion.Core
     }
 
     /// <summary>
-    /// 저장 파일 하나를 안전하게 바꾸는 공용 절차. 공식 런·프로필·설정 저장과 레거시 <see cref="SaveFileStore"/>가 함께 쓴다.
+    /// 저장 파일 하나를 안전하게 바꾸는 공용 절차. 공식 런·프로필·설정 저장이 함께 쓴다 (LG-05 보존 기반).
     /// 저장 형식과 파일 이름은 모르며, 레거시 서비스를 부르지 않는다 (#246 완료 조건).
     /// </summary>
     internal static class AtomicSaveFile

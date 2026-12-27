@@ -40,7 +40,7 @@ namespace DarkLegion.Core
     }
 
     /// <summary>
-    /// 공식 런 체크포인트 파일 (IMP-047, D-01). 레거시 <see cref="SaveFileStore.RunFileName"/>과 분리된 한 슬롯이며,
+    /// 공식 런 체크포인트 파일 (IMP-047, D-01). 레거시 <see cref="LegacySaveFiles.RunFileName"/>과 분리된 한 슬롯이며,
     /// <see cref="OfficialRunSave"/> v4 JSON만 읽고 쓴다 (IMP-049A `01` D-103). 이전 공식 런 파일 <see cref="PreviousVersionFileName"/>(v3)은 미지원 저장으로 분류하고 원문을 보존한다 (`01` D-104). 쓰기는 IMP-046 원자적 쓰기(<see cref="AtomicSaveFile.TryWrite"/>)를 그대로 쓴다.
     /// 레거시 파일을 읽거나 변환하지 않고, 손상 파일을 지우거나 초기화하지 않는다 (`RD-19` §9·§10).
     /// </summary>

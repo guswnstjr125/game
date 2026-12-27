@@ -5,10 +5,10 @@ using DarkLegion.Core;
 
 namespace DarkLegion.Tests.EditMode
 {
-    /// <summary>#246 완료 조건: 공식 경로에서 RunFlow·v2 SaveFileStore·MetaProgression 호출 0 (LG-04: EventFlow·ShopFlow·RestFlow·SanctuaryFlow·ConsumableFlow·FusionSystem 제거 확인).</summary>
+    /// <summary>#246 완료 조건: 공식 경로에서 RunFlow 호출 0 (LG-04: EventFlow~FusionSystem 제거, LG-05: SaveFileStore·MetaProgression·MetaGrowthScreenSession·ClassSelectScreenSession·MetaSaveJson·TutorialDone 제거 확인).</summary>
     public sealed class Imp057bForbiddenServiceTests
     {
-        static readonly Type[] Forbidden = { typeof(RunFlow), typeof(SaveFileStore), typeof(MetaProgression) };
+        static readonly Type[] Forbidden = { typeof(RunFlow) };
 
         [Test]
         public void OfficialPath_HasNoCallIntoAnyForbiddenService([ValueSource(nameof(Forbidden))] Type service)
@@ -26,11 +26,20 @@ namespace DarkLegion.Tests.EditMode
         }
 
         [Test]
+        public void Lg05RemovedLegacySaveAndMetaServices_AreAbsentFromCoreAssembly()
+        {
+            var core = typeof(RunFlow).Assembly;
+            foreach (string name in new[] { "SaveFileStore", "MetaProgression", "MetaGrowthScreenSession", "ClassSelectScreenSession", "MetaSaveJson", "SettlementReceiptDTO", "UnsupportedRunSaveVersionException", "MetaUnlockResult", "MetaUnlockProgress", "ClassAvailability", "ClassSelectionOption" })
+                Assert.IsNull(core.GetType("DarkLegion.Core." + name), name + " must be removed in LG-05");
+            Assert.IsNull(typeof(MetaSaveDTO).GetField("TutorialDone"), "MetaSaveDTO.TutorialDone must be removed in LG-05");
+            Assert.IsNull(typeof(MetaSaveDTO).GetField("LastSettlement"), "MetaSaveDTO.LastSettlement must be removed in LG-05");
+        }
+
+        [Test]
         public void TheSameWalk_FindsTheLegacyCalls([ValueSource(nameof(Forbidden))] Type service)
         {
             var legacy = new OfficialCallGraph(typeof(RunFlow).Assembly)
-                .Walk(typeof(RunMapSession), typeof(MetaGrowthScreenSession), typeof(ClassSelectionFlow), typeof(SaveFileStore));
-            if (service == typeof(SaveFileStore)) legacy = new OfficialCallGraph(typeof(RunFlow).Assembly).Walk(typeof(MetaGrowthScreenSession));
+                .Walk(typeof(RunMapSession), typeof(ClassSelectionFlow));
             Assert.IsNotEmpty(legacy.EntriesInto(service));
         }
 

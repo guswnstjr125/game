@@ -23,7 +23,7 @@ namespace DarkLegion.Sim
             return DesignDataFiles.LoadOfficial();
         }
 
-        public static RunState PlayShop(SimOptions options, GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, out string status, out string reason)
+        public static RunState PlayShop(SimOptions options, GameDataLoadResult data, SimCheckpointStore store, IBattlePolicy policy, RunState run, out string status, out string reason)
         {
             status = null;
             reason = null;
@@ -85,7 +85,7 @@ namespace DarkLegion.Sim
             return run;
         }
 
-        public static RunState PlayEvent(SimOptions options, GameDataLoadResult data, SaveFileStore store, IBattlePolicy policy, RunState run, out bool forcedBattle, out string status, out string reason)
+        public static RunState PlayEvent(SimOptions options, GameDataLoadResult data, SimCheckpointStore store, IBattlePolicy policy, RunState run, out bool forcedBattle, out string status, out string reason)
         {
             status = null;
             reason = null;
@@ -179,11 +179,11 @@ namespace DarkLegion.Sim
             return req;
         }
 
-        static bool SaveTerminalEvent(SaveFileStore store, RunState run)
+        static bool SaveTerminalEvent(SimCheckpointStore store, RunState run)
         {
             try
             {
-                var settlement = MetaProgression.CreateSettlement(run, MetaSaveDTO.New());
+                var settlement = SimCheckpointStore.CreateTerminalSettlement(run);
                 return store.SaveRun(RunSave.CaptureSettlement(run, settlement));
             }
             catch (InvalidOperationException)
@@ -196,7 +196,7 @@ namespace DarkLegion.Sim
             }
         }
 
-        public static RunState PlayRest(SaveFileStore store, GameDataLoadResult data, IBattlePolicy policy, RunState run, out string status, out string reason)
+        public static RunState PlayRest(SimCheckpointStore store, GameDataLoadResult data, IBattlePolicy policy, RunState run, out string status, out string reason)
         {
             status = null;
             reason = null;

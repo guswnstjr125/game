@@ -99,7 +99,7 @@ namespace DarkLegion.Sim.Tests
             Assert.AreEqual(10, ClassSelectionFlow.StartDeck(classId).Count);
             var meta = MetaSaveDTO.New();
             if (classId != "NEC") meta.UnlockedClasses.Add(classId);
-            var run = ClassSelectionFlow.StartNewRun("SIM-CLASS", 2026, classId, meta);
+            var run = ClassSelectionFlow.TryStartNewRun("SIM-CLASS", 2026, classId, RunStartProfile.FromMeta(meta)).Run;
             Assert.AreEqual(relic, run.Relics.Single());
             CollectionAssert.AreEqual(ClassSelectionFlow.StartDeck(classId).ToArray(), run.Deck.Select(c => c.CardId).ToArray());
         }
@@ -294,7 +294,7 @@ namespace DarkLegion.Sim.Tests
             var loaded = StageOneBattleSim.Loaded();
             var meta = MetaSaveDTO.New();
             if (classId != "NEC") meta.UnlockedClasses.Add(classId);
-            var run = ClassSelectionFlow.StartNewRun("SIM-POLICY", 2026, classId, meta);
+            var run = ClassSelectionFlow.TryStartNewRun("SIM-POLICY", 2026, classId, RunStartProfile.FromMeta(meta)).Run;
             var ctx = RunBattle.Start(run, loaded);
             var policy = PolicyFactory.Create("common-v1", classId, 2026);
             policy.BeginBattle();
@@ -318,7 +318,7 @@ namespace DarkLegion.Sim.Tests
             var loaded = StageOneBattleSim.Loaded();
             var meta = MetaSaveDTO.New();
             if (classId != "NEC") meta.UnlockedClasses.Add(classId);
-            var run = ClassSelectionFlow.StartNewRun("SIM-REPLAY", 2026, classId, meta);
+            var run = ClassSelectionFlow.TryStartNewRun("SIM-REPLAY", 2026, classId, RunStartProfile.FromMeta(meta)).Run;
             var ctx = RunBattle.Start(run, loaded);
             var policy = PolicyFactory.Create(policyName, classId, 2026);
             policy.BeginBattle();
@@ -835,8 +835,8 @@ namespace DarkLegion.Sim.Tests
             string commonDir = TempDir();
             try
             {
-                var necStore = new SaveFileStore(necDir);
-                var commonStore = new SaveFileStore(commonDir);
+                var necStore = new SimCheckpointStore(necDir);
+                var commonStore = new SimCheckpointStore(commonDir);
                 Assert.IsTrue(necStore.SaveRun(RunSave.Capture(necRun, RunSavePhase.Map)));
                 Assert.IsTrue(commonStore.SaveRun(RunSave.Capture(commonRun, RunSavePhase.Map)));
                 var nec = MapActions.PlayShop(new SimOptions(), data, necStore, PolicyFactory.Create("nec-bot", "NEC", 7), necRun, out string necStatus, out string necReason);
@@ -874,7 +874,7 @@ namespace DarkLegion.Sim.Tests
             string commonDir = TempDir();
             try
             {
-                var commonStore = new SaveFileStore(commonDir);
+                var commonStore = new SimCheckpointStore(commonDir);
                 Assert.IsTrue(commonStore.SaveRun(RunSave.Capture(commonRun, RunSavePhase.Map)));
                 var common = MapActions.PlayShop(new SimOptions(), data, commonStore, PolicyFactory.Create("common-v1", "NEC", 7), commonRun, out string status, out string reason);
                 Assert.IsNull(status, reason);
@@ -903,7 +903,7 @@ namespace DarkLegion.Sim.Tests
             string dir = TempDir();
             try
             {
-                var store = new SaveFileStore(dir);
+                var store = new SimCheckpointStore(dir);
                 Assert.IsTrue(store.SaveRun(RunSave.Capture(run, RunSavePhase.Map)));
                 var after = MapActions.PlayEvent(new SimOptions(), data, store, PolicyFactory.Create("common-v1", "NEC", 1), run, out bool forced, out string status, out string reason);
                 Assert.IsNull(status, reason);
@@ -928,7 +928,7 @@ namespace DarkLegion.Sim.Tests
             string shopDir = TempDir();
             try
             {
-                var shop = new SaveFileStore(shopDir);
+                var shop = new SimCheckpointStore(shopDir);
                 Assert.IsTrue(shop.SaveRun(RunSave.Capture(broke, RunSavePhase.Map)));
                 var left = MapActions.PlayShop(new SimOptions(), data, shop, PolicyFactory.Create("common-v1", "NEC", 7), broke, out string status, out string reason);
                 Assert.IsNull(status, reason);
@@ -960,8 +960,8 @@ namespace DarkLegion.Sim.Tests
             string restDir = TempDir();
             try
             {
-                var necStore = new SaveFileStore(necDir);
-                var commonStore = new SaveFileStore(commonDir);
+                var necStore = new SimCheckpointStore(necDir);
+                var commonStore = new SimCheckpointStore(commonDir);
                 Assert.IsTrue(necStore.SaveRun(RunSave.Capture(necEvent, RunSavePhase.Map)));
                 Assert.IsTrue(commonStore.SaveRun(RunSave.Capture(commonEvent, RunSavePhase.Map)));
                 var necAfter = MapActions.PlayEvent(new SimOptions(), data, necStore, PolicyFactory.Create("nec-bot", "NEC", 1), necEvent, out bool necForced, out string necStatus, out string necReason);
@@ -975,7 +975,7 @@ namespace DarkLegion.Sim.Tests
                 Assert.AreEqual(0, necAfter.Gold);
 
                 var restRun = RestRun();
-                var restStore = new SaveFileStore(restDir);
+                var restStore = new SimCheckpointStore(restDir);
                 var rested = MapActions.PlayRest(restStore, data, PolicyFactory.Create("common-v1", "NEC", 1), restRun, out string restStatus, out string restReason);
                 Assert.IsNull(restStatus, restReason);
                 Assert.AreEqual(80, rested.CurrentHp);

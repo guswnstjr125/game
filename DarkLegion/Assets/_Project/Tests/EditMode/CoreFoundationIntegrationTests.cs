@@ -670,10 +670,9 @@ namespace DarkLegion.Tests.EditMode
                 var recSink = new RecordingBattleEventSink();
                 var depthRep = RunJu1EmergencyScenario("INT008-EM1", 3101L, "depth33", recSink, triggerVictoryBeforeEmergency: true);
 
-                var store = new SaveFileStore(dir, new PhysicalSaveFileSystem());
                 var entrySave = RunSave.Capture(depthRep.Run, RunSavePhase.BattleEntry);
-                Assert.IsTrue(store.SaveRun(entrySave));
-                string runFilePath = Path.Combine(dir, SaveFileStore.RunFileName);
+                string runFilePath = Path.Combine(dir, LegacySaveFiles.RunFileName);
+                File.WriteAllText(runFilePath, SaveJson.Write(entrySave));
                 string checkpointBefore = File.ReadAllText(runFilePath);
 
                 Assert.AreEqual(JudgmentResultCode.EmergencyStopped, depthRep.Batch.ResultCode);
@@ -1109,12 +1108,10 @@ namespace DarkLegion.Tests.EditMode
                 var emRun = NewCleanRun("INT008-PROD-EM", 6103L, tutorialEnabled: true);
                 var entryDto = RunSave.Capture(emRun, RunSavePhase.BattleEntry);
                 entryDto.TutorialCompleted = true;
-                var store = new SaveFileStore(dir, new PhysicalSaveFileSystem());
-                Assert.IsTrue(store.SaveRun(entryDto));
-                Assert.IsTrue(store.SaveMeta(MetaSaveDTO.New()));
-
-                string runPath = Path.Combine(dir, SaveFileStore.RunFileName);
-                string metaPath = Path.Combine(dir, SaveFileStore.MetaFileName);
+                string runPath = Path.Combine(dir, LegacySaveFiles.RunFileName);
+                string metaPath = Path.Combine(dir, LegacySaveFiles.MetaFileName);
+                File.WriteAllText(runPath, SaveJson.Write(entryDto));
+                File.WriteAllText(metaPath, "{\"SaveVersion\":1,\"UnlockedClasses\":[\"NEC\"],\"TutorialDone\":false}");
                 string runBefore = File.ReadAllText(runPath);
                 string metaBefore = File.ReadAllText(metaPath);
 
@@ -1151,18 +1148,8 @@ namespace DarkLegion.Tests.EditMode
 
                 // 제품 저장 가드 경로 확인 및 물리 체크포인트 보존
                 emSession.Settle();
-                if (BattleOutcomePersistence.ShouldOverwriteBattleEntryCheckpoint(emCtx.Outcome))
-                {
-                    store.SaveRun(RunSave.CaptureSettlement(emRun, new SettlementPendingDTO
-                    {
-                        RunId = emRun.RunId,
-                        Outcome = RunOutcome.Defeat,
-                        ReachedFloor = emRun.Floor,
-                        ReachedStageIndex = emRun.StageIndex
-                    }));
-                }
-                if (BattleOutcomePersistence.ShouldReconcileTutorialAfterBattle(emCtx.Outcome))
-                    store.ReconcileTutorialCompletion(entryDto);
+                Assert.IsFalse(BattleOutcomePersistence.ShouldOverwriteBattleEntryCheckpoint(emCtx.Outcome));
+                Assert.IsFalse(BattleOutcomePersistence.ShouldReconcileTutorialAfterBattle(emCtx.Outcome));
 
                 Assert.AreEqual(RunOutcome.InProgress, emRun.Outcome);
                 Assert.IsFalse(emRun.TutorialCompleted);

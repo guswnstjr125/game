@@ -522,7 +522,7 @@ namespace DarkLegion.Tests.EditMode
 
             var meta = MetaSaveDTO.New();
             meta.UnlockedClasses.Add("ELE");
-            var run = ClassSelectionFlow.StartNewRun("CHALICE-SAVE", 3, "ELE", meta);
+            var run = ClassSelectionFlow.TryStartNewRun("CHALICE-SAVE", 3, "ELE", RunStartProfile.FromMeta(meta)).Run;
             var save = RunSave.Capture(run, RunSavePhase.Map);
             string json = SaveJson.Write(save);
             Assert.That(json, Does.Not.Contain("CorruptChaliceBurn"));

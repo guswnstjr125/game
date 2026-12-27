@@ -233,7 +233,7 @@ namespace DarkLegion.Tests.EditMode
         public void LegacySaves_AreReported_NeverReadAndNeverChanged_WhileOfficialRunIsPlayedToSettlement()
         {
             string dir = NewDir();
-            string slot = Path.Combine(dir, SaveFileStore.RunFileName), meta = Path.Combine(dir, SaveFileStore.MetaFileName);
+            string slot = Path.Combine(dir, LegacySaveFiles.RunFileName), meta = Path.Combine(dir, LegacySaveFiles.MetaFileName);
             File.WriteAllText(slot, "legacy-run");
             File.WriteAllText(meta, "legacy-meta");
             var stamp = new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc);

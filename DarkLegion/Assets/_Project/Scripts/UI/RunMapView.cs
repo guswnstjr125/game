@@ -43,7 +43,6 @@ namespace DarkLegion.UI
         UiDisplayText _display;
 
         GameDataLoadResult _loaded;
-        SaveFileStore _store;
         OfficialProductCatalog _official;
         /// <summary>테스트가 공식 카탈로그 경로를 지정할 때 Start 전에 넣는다. null이면 기본 OfficialCatalog.</summary>
         public string OfficialCatalogDirectory;
@@ -61,7 +60,6 @@ namespace DarkLegion.UI
 
         /// <summary>실제 제품 저장 재개 경계(Resume)를 EditMode 통합 테스트가 동일하게 호출할 수 있는 내부 진입점.</summary>
         public void ResumeForProduct(SaveData save) => Attempt(() => Resume(save));
-        SaveData _checkpoint;
         RectTransform _title;
         TMP_Text _status;
         Button _continue;
@@ -69,23 +67,11 @@ namespace DarkLegion.UI
         RectTransform _classRoot;
         RectTransform _classButtons;
         TMP_Text _classInfo;
-        ClassSelectScreenSession _classSession;
-        SaveData _classExpected;
         bool _newFive;
         Button _replaceConfirm;
-        SaveData _replaceExpected;
         bool _startingNew;
         Action _retry;
         public string SaveDirectory { get; set; }
-
-        RectTransform _metaRoot;
-        RectTransform _metaContent;
-        RectTransform _metaConfirmRoot;
-        TMP_Text _metaBalance;
-        TMP_Text _metaNotice;
-        TMP_Text _metaConfirmText;
-        string _metaConfirmUnlockId;
-        bool _showMetaAchievements;
 
         RectTransform _pauseRoot;
         RectTransform _settingsRoot;
@@ -136,14 +122,8 @@ namespace DarkLegion.UI
             _pauseRoot.gameObject.SetActive(false);
             CloseBattle();
             CloseNodeScreen();
-            if (_gate.Owner.Screen != "Title")
-            {
-                Resume(_checkpoint = _store.LoadRun());
-                return;
-            }
             _startingNew = false;
             _replaceDialog.gameObject.SetActive(false);
-            CloseMetaGrowth();
             ShowTitle();
         }
 
@@ -152,9 +132,7 @@ namespace DarkLegion.UI
             if (_pauseDeferred) OpenPause();
             if (Keyboard.current?.escapeKey.wasPressedThisFrame != true || _pauseFrame == Time.frameCount ||
                 _errorRoot == null || _errorRoot.gameObject.activeSelf) return;
-            if (_metaConfirmRoot.gameObject.activeSelf) _metaConfirmRoot.gameObject.SetActive(false);
-            else if (_metaRoot.gameObject.activeSelf) CloseMetaGrowth();
-            else if (_settingsRoot.gameObject.activeSelf) CloseSettings();
+            if (_settingsRoot.gameObject.activeSelf) CloseSettings();
             else if (_creditsRoot.gameObject.activeSelf) CloseCredits();
             else if (_classRoot.gameObject.activeSelf) CloseClassSelect();
             else if (_pauseRoot.gameObject.activeSelf)
@@ -170,7 +148,6 @@ namespace DarkLegion.UI
             _pauseDeferred = false;
             if (_map == null || _map.Run.Outcome != RunOutcome.InProgress || InputBlocked()) return;
             if (_battleGo == null && !_mapRoot.gameObject.activeSelf) return;
-            if (_battleGo != null && _checkpoint.Phase != RunSavePhase.BattleEntry) return;
             var result = _gate.Check(_gate.Owner, UiInputRequest.Pause);
             // 판정 중의 일시정지는 버리지 않고 정착 경계에서 연다 (RD-20 §12.1 상태 6).
             _pauseDeferred = result == UiInputResult.Deferred;
@@ -252,109 +229,11 @@ namespace DarkLegion.UI
             _title.gameObject.SetActive(true);
         }
 
-        void OpenMetaGrowth()
-        {
-            _title.gameObject.SetActive(false);
-            _metaRoot.gameObject.SetActive(true);
-            _showMetaAchievements = false;
-            _metaNotice.text = "";
-            RefreshMetaGrowth();
-        }
-
-        void CloseMetaGrowth()
-        {
-            _metaConfirmUnlockId = null;
-            _metaConfirmRoot.gameObject.SetActive(false);
-            _metaRoot.gameObject.SetActive(false);
-            _title.gameObject.SetActive(true);
-        }
-
-        void RefreshMetaGrowth()
-        {
-            var session = new MetaGrowthScreenSession(_store, _display);
-            _metaBalance.text = "타락의 영혼  " + session.MetaSoul + "      심연 인장  " + session.MetaSigil;
-            for (int i = _metaContent.childCount - 1; i >= 0; i--) Destroy(_metaContent.GetChild(i).gameObject);
-            if (!_showMetaAchievements)
-            {
-                var rows = session.Unlocks();
-                for (int i = 0; i < rows.Count; i++)
-                {
-                    var row = rows[i];
-                    int column = i % 2;
-                    int line = i / 2;
-                    var box = Box(_metaContent, row.Unlocked ? new Color(0.14f, 0.28f, 0.22f, 1f) : new Color(0.15f, 0.17f, 0.22f, 1f), 850f, 158f);
-                    Place(box, column == 0 ? -445f : 445f, 180f - line * 172f);
-                    box.name = "MetaUnlock_" + row.UnlockId;
-                    string cost = row.SigilCost > 0 ? "영혼 " + row.SoulCost + " · 인장 " + row.SigilCost : "영혼 " + row.SoulCost;
-                    string state = row.Unlocked ? "언락됨" : row.PurchaseAvailable ? "구매 가능" : row.ConditionText + " · " + (row.SoulCost > session.MetaSoul || row.SigilCost > session.MetaSigil ? "화폐 부족" : "조건 미충족");
-                    var body = Label(box, row.Name + "\n" + row.Effect + "\n" + cost + "\n" + state, 21);
-                    body.rectTransform.offsetMin = new Vector2(12f, 8f);
-                    body.rectTransform.offsetMax = new Vector2(-195f, -8f);
-                    body.alignment = TextAlignmentOptions.Left;
-                    if (!row.Unlocked)
-                    {
-                        string unlockId = row.UnlockId;
-                        string unlockName = row.Name;
-                        var buy = ActionButton(box, row.PurchaseAvailable ? "언락" : "잠김", new Vector2(315f, -45f), () => OpenMetaConfirmation(unlockId, unlockName, row.SoulCost, row.SigilCost));
-                        buy.name = "MetaBuy_" + unlockId;
-                        buy.interactable = row.PurchaseAvailable;
-                    }
-                }
-            }
-            else
-            {
-                var rows = session.Achievements();
-                for (int i = 0; i < rows.Count; i++)
-                {
-                    var row = rows[i];
-                    int column = i / 6;
-                    int line = i % 6;
-                    var box = Box(_metaContent, row.Achieved ? new Color(0.14f, 0.28f, 0.22f, 1f) : new Color(0.15f, 0.17f, 0.22f, 1f), 850f, 108f);
-                    Place(box, column == 0 ? -445f : 445f, 205f - line * 114f);
-                    box.name = "MetaAchievement_" + row.AchievementId;
-                    string progress = row.Achieved ? "달성" : row.Progress + "/" + row.Target;
-                    string reward = row.SoulReward > 0 ? "영혼 " + row.SoulReward : "";
-                    if (row.SigilReward > 0) reward += (reward.Length > 0 ? " · " : "") + "인장 " + row.SigilReward;
-                    Label(box, row.Name + "  " + progress + "\n" + row.ConditionText + "\n보상: " + reward, 20);
-                }
-            }
-        }
-
-        void SelectMetaTab(bool achievements)
-        {
-            _showMetaAchievements = achievements;
-            _metaNotice.text = "";
-            RefreshMetaGrowth();
-        }
-
-        void OpenMetaConfirmation(string unlockId, string name, int soul, int sigil)
-        {
-            _metaConfirmUnlockId = unlockId;
-            string cost = sigil > 0 ? "영혼 " + soul + "과 인장 " + sigil : "영혼 " + soul;
-            _metaConfirmText.text = cost + "을 사용해 " + name + "을(를) 언락할까요?";
-            _metaConfirmRoot.gameObject.SetActive(true);
-        }
-
-        void ConfirmMetaPurchase()
-        {
-            if (string.IsNullOrEmpty(_metaConfirmUnlockId)) return;
-            Command(_gate.Owner, UiInputState.Saving, () =>
-            {
-                var result = new MetaGrowthScreenSession(_store).Purchase(_metaConfirmUnlockId);
-                _metaConfirmUnlockId = null;
-                _metaConfirmRoot.gameObject.SetActive(false);
-                _metaNotice.text = result == MetaUnlockResult.Purchased ? "언락을 저장했습니다. 다음 런부터 적용됩니다." : "언락하지 못했습니다: " + result;
-                RefreshMetaGrowth();
-            });
-        }
-
         void ReturnToTitle()
         {
             if (!_pauseRoot.gameObject.activeSelf || _errorRoot.gameObject.activeSelf) return;
             Command(_gate.Owner, UiInputState.Saving, () => Attempt(() =>
             {
-                // 전투 도중에는 이미 확정된 진입 저장을 그대로 사용한다 (D-37).
-                if (_battleGo == null) WriteCheckpoint(RunSave.Capture(_map.Run, RunSavePhase.Map));
                 ResumePlay();
                 CloseBattle();
                 ShowTitle();
@@ -382,14 +261,6 @@ namespace DarkLegion.UI
             _mapRoot.gameObject.SetActive(false);
             _status.text = "";
             _continue.interactable = false;
-            _checkpoint = null;
-            try
-            {
-                _checkpoint = _store.LoadRun();
-                if (_checkpoint != null) RunSave.Restore(_checkpoint);
-                _continue.interactable = _checkpoint != null;
-            }
-            catch (Exception ex) { _status.text = "저장을 읽을 수 없습니다. " + ex.Message; }
         }
 
         void StartNew(bool fiveFloors)
@@ -401,45 +272,29 @@ namespace DarkLegion.UI
         void ContinueRun()
         {
             if (!_title.gameObject.activeSelf) return;
-            Command(_gate.Owner, UiInputState.Transitioning, () => Attempt(() => Resume(_checkpoint = _store.LoadRun())));
+            _status.text = "레거시 이어하기는 LG-05에서 제거되었습니다.";
         }
 
         void ChooseNew(bool fiveFloors)
         {
             _newFive = fiveFloors;
-            if (!_store.HasRunSlot)
-            {
-                BeginNew(null);
-                return;
-            }
-
-            if (!_continue.interactable || _checkpoint.Phase == RunSavePhase.SettlementPending)
-            {
-                _status.text = "기존 저장을 확인해 주세요. 정산 대기 중이면 이어하기로 결과를 마쳐 주세요.";
-                return;
-            }
-
-            _replaceExpected = _checkpoint;
-            _replaceConfirm.interactable = true;
-            _title.gameObject.SetActive(false);
-            _replaceDialog.gameObject.SetActive(true);
+            BeginNew(null);
         }
 
         void CancelReplacement()
         {
             if (_startingNew || !_replaceDialog.gameObject.activeSelf) return;
-            _replaceExpected = null;
             _replaceDialog.gameObject.SetActive(false);
             _title.gameObject.SetActive(true);
         }
 
         void ConfirmReplacement()
         {
-            if (_startingNew || !_replaceDialog.gameObject.activeSelf || _replaceExpected == null) return;
+            if (_startingNew || !_replaceDialog.gameObject.activeSelf) return;
             Command(_gate.Owner, UiInputState.Transitioning, () =>
             {
                 _replaceConfirm.interactable = false;
-                BeginNew(_replaceExpected);
+                BeginNew(null);
             });
         }
 
@@ -456,42 +311,39 @@ namespace DarkLegion.UI
 
         void OpenClassSelect(SaveData expected)
         {
-            _classExpected = expected;
             _replaceDialog.gameObject.SetActive(false);
             _title.gameObject.SetActive(false);
-            _classSession = new ClassSelectScreenSession(_store.LoadMeta());
             for (int i = _classButtons.childCount - 1; i >= 0; i--) Destroy(_classButtons.GetChild(i).gameObject);
-            var rows = _classSession.Rows();
-            for (int i = 0; i < rows.Count; i++)
+            string[] classes = { "NEC", "ELE", "BEA", "HOL" };
+            for (int i = 0; i < classes.Length; i++)
             {
-                var row = rows[i];
-                string body = _display.ClassName(row.ClassId, row.Name) + "\n" + (row.Selectable
-                    ? "HP " + row.Hp + "  골드 " + row.Gold + "\n유물 " + NameOf(row.RelicId) + "\n시작 덱 " + row.DeckCount + "장"
-                    : row.UnlockText);
-                var box = Box(_classButtons, row.Selectable ? new Color(0.22f, 0.24f, 0.3f, 1f) : new Color(0.12f, 0.12f, 0.15f, 1f), 340f, 330f);
-                Place(box, -720f + i * 360f, 40f);
-                box.name = "Class_" + row.ClassId;
+                string classId = classes[i];
+                bool selectable = classId == "NEC";
+                string body = _display.ClassName(classId, classId) + "\n" + (selectable
+                    ? "HP " + ClassSelectionFlow.StartHp(classId) + "  골드 " + ClassSelectionFlow.StartGold(classId) + "\n유물 " + NameOf(ClassSelectionFlow.StartRelic(classId)) + "\n시작 덱 " + ClassSelectionFlow.StartDeck(classId).Count + "장"
+                    : "잠김");
+                var box = Box(_classButtons, selectable ? new Color(0.22f, 0.24f, 0.3f, 1f) : new Color(0.12f, 0.12f, 0.15f, 1f), 340f, 330f);
+                Place(box, -540f + i * 360f, 40f);
+                box.name = "Class_" + classId;
                 Label(box, body, 21);
                 var button = box.gameObject.AddComponent<Button>();
                 button.targetGraphic = box.GetComponent<Image>();
-                button.interactable = row.Selectable;
-                string classId = row.ClassId;
+                button.interactable = selectable;
                 button.onClick.AddListener(() => PickClass(classId));
             }
-            _classInfo.text = "보유 영혼 " + _classSession.MetaSoul + "  인장 " + _classSession.MetaSigil + "  ·  잠긴 클래스의 해금 구매는 다음 단계에서 열립니다.";
+            _classInfo.text = "";
             _classRoot.gameObject.SetActive(true);
         }
 
         void PickClass(string classId)
         {
             if (!_classRoot.gameObject.activeSelf || _startingNew || _errorRoot.gameObject.activeSelf) return;
-            Command(_gate.Owner, UiInputState.Transitioning, () => BeginNewRun(_classExpected, classId));
+            Command(_gate.Owner, UiInputState.Transitioning, () => BeginNewRun(null, classId));
         }
 
         void CloseClassSelect()
         {
             if (_startingNew) return;
-            _classExpected = null;
             _classRoot.gameObject.SetActive(false);
             _title.gameObject.SetActive(true);
         }
@@ -499,94 +351,36 @@ namespace DarkLegion.UI
         void BeginNewRun(SaveData expected, string classId)
         {
             _startingNew = true;
-            SaveData next = null;
             Attempt(() =>
             {
-                if (next == null)
-                {
-                    if (_official == null)
-                        throw new InvalidOperationException("공식 카탈로그가 로드되지 않아 새 런을 시작할 수 없습니다.");
-                    var meta = _store.LoadMeta();
-                    string resolvedClass = string.IsNullOrWhiteSpace(classId) ? "NEC" : classId;
-                    // FIX-05: 기존 develop의 튜토리얼 활성화 조건(!meta.TutorialDone && NEC)을 보존한다.
-                    bool tutorialEnabled = !meta.TutorialDone && string.Equals(resolvedClass, "NEC", StringComparison.Ordinal);
-                    var started = _official.TryStartOfficialRun(
-                        Guid.NewGuid().ToString("N"),
-                        DateTime.UtcNow.Ticks,
-                        resolvedClass,
-                        RunStartProfile.FromMeta(meta),
-                        tutorialEnabled: tutorialEnabled);
-                    if (!started.Started || started.Run == null)
-                        throw new InvalidOperationException($"공식 런을 시작할 수 없습니다: {started.Status}");
-                    next = RunSave.Capture(started.Run, RunSavePhase.Map);
-                }
+                if (_official == null)
+                    throw new InvalidOperationException("공식 카탈로그가 로드되지 않아 새 런을 시작할 수 없습니다.");
+                string resolvedClass = string.IsNullOrWhiteSpace(classId) ? "NEC" : classId;
+                var appSettings = new AppSettingsStore(string.IsNullOrWhiteSpace(SaveDirectory)
+                    ? Application.persistentDataPath : SaveDirectory).Current;
+                bool tutorialEnabled = appSettings.TutorialEnabled && string.Equals(resolvedClass, "NEC", StringComparison.Ordinal);
+                var started = _official.TryStartOfficialRun(
+                    Guid.NewGuid().ToString("N"),
+                    DateTime.UtcNow.Ticks,
+                    resolvedClass,
+                    RunStartProfile.FromOfficialState(PlayerProfile.New().State),
+                    tutorialEnabled: tutorialEnabled);
+                if (!started.Started || started.Run == null)
+                    throw new InvalidOperationException($"공식 런을 시작할 수 없습니다: {started.Status}");
 
-                bool saved = expected == null
-                    ? !_store.HasRunSlot && _store.SaveRun(next)
-                    : _store.ReplaceActiveRun(expected, next);
-                if (!saved)
-                    throw new InvalidOperationException("새 게임을 저장하지 못했습니다. 기존 저장을 유지했습니다.");
-
-                _checkpoint = next;
-                _replaceExpected = null;
-                _classExpected = null;
+                _map = new RunMapSession(started.Run, _loaded);
+                _title.gameObject.SetActive(false);
                 _classRoot.gameObject.SetActive(false);
                 _replaceDialog.gameObject.SetActive(false);
+                _resultRoot.gameObject.SetActive(false);
                 _startingNew = false;
-                Attempt(() => Resume(next));
+                RefreshMap();
             });
         }
 
         void Resume(SaveData save)
         {
-            if (save == null) throw new InvalidOperationException("이어할 저장이 없습니다.");
-            if (_official == null) throw new InvalidOperationException("공식 카탈로그가 로드되지 않아 런을 재개할 수 없습니다.");
-            var restored = RunSave.Restore(save);
-            restored.AttachOfficialCatalog(_official);
-            _map = new RunMapSession(restored, _loaded);
-            _title.gameObject.SetActive(false);
-            _classRoot.gameObject.SetActive(false);
-            _resultRoot.gameObject.SetActive(false);
-            switch (save.Phase)
-            {
-                case RunSavePhase.Map:
-                    RefreshMap();
-                    break;
-                case RunSavePhase.BattleEntry:
-                    ShowBattle(save.BattleEntryEvent == null ? _map.EnterBattle() : _map.ResumeForcedBattle());
-                    break;
-                case RunSavePhase.RewardPending:
-                    if (save.Reward.Event != null)
-                        throw new InvalidOperationException("레거시 이벤트 화면은 LG-04에서 제거되었습니다.");
-                    else
-                    {
-                        var r = save.Reward;
-                        ShowResult(new BattleResultView
-                        {
-                            Battle = BattleOutcome.Victory, Run = _map.Run.Outcome,
-                            NodeId = r.NodeId, Kind = r.Source == RewardSource.Boss ? NodeKind.Boss : r.Source == RewardSource.Elite ? NodeKind.Elite : NodeKind.Battle,
-                            HpBefore = _map.Run.CurrentHp, HpAfter = _map.Run.CurrentHp, MaxHp = _map.Run.MaxHp,
-                            RewardGold = r.Gold, CardChoices = r.CardChoices.ToArray(), RelicChoices = r.RelicChoices.ToArray(),
-                            AutoRelic = r.AutoRelic, CanConfirm = true
-                        });
-                        _pickCard = r.SelectedCard < 0 ? (int?)null : r.SelectedCard;
-                        _pickRelic = r.SelectedRelic < 0 ? (int?)null : r.SelectedRelic;
-                        RenderChoices();
-                    }
-                    break;
-                case RunSavePhase.RestPending:
-                    throw new InvalidOperationException("레거시 휴식 화면은 LG-04에서 제거되었습니다.");
-                case RunSavePhase.SettlementPending:
-                    if (!_store.ApplySettlement(save.Settlement)) throw new InvalidOperationException("정산을 저장할 수 없습니다.");
-                    ShowRunEnd();
-                    break;
-            }
-        }
-
-        void WriteCheckpoint(SaveData save)
-        {
-            if (!_store.SaveRun(save)) throw new InvalidOperationException("기존 저장을 유지했습니다.");
-            _checkpoint = save;
+            throw new InvalidOperationException("레거시 저장은 LG-05에서 제거되어 공식 런으로 승격·재개할 수 없습니다.");
         }
 
         void Attempt(Action action)
@@ -620,10 +414,6 @@ namespace DarkLegion.UI
                 _data = BattleScreenView.LoadData();
                 _display = UiProductText.Load(_data, _official);
                 _loaded = GameDataLoader.Load(_data);
-                string directory = SaveDirectory ?? QaSaveDirectory.Resolve(Environment.GetCommandLineArgs())
-                    ?? System.IO.Path.Combine(Application.persistentDataPath, "SaveData");
-                _store = new SaveFileStore(directory);
-                _store.CleanupTemporaryFiles();
                 ShowTitle();
             }
             catch (Exception ex)
@@ -688,7 +478,6 @@ namespace DarkLegion.UI
             if (!_mapRoot.gameObject.activeInHierarchy || InputBlocked() || !node.Enterable || !_map.CanEnter(node.Floor, node.Node)) return;
             Command(owner, UiInputState.Transitioning, () => Attempt(() =>
             {
-                WriteCheckpoint(RunSave.Capture(_map.Run, RunSavePhase.BattleEntry));
                 ShowBattle(_map.EnterBattle());
             }));
         }
@@ -720,25 +509,7 @@ namespace DarkLegion.UI
         void SaveBattleOutcome()
         {
             var result = _map.Result();
-            // IMP-006 FIX-006-01/02: 비상 중단은 저장 덮어쓰기·튜토리얼 메타 정합·자동 복구를 하지 않는다.
-            if (!BattleOutcomePersistence.ShouldOverwriteBattleEntryCheckpoint(result.Battle))
-            {
-                _pauseButton.gameObject.SetActive(false);
-                return;
-            }
-
-            if (_checkpoint.Phase == RunSavePhase.BattleEntry)
-            {
-                var save = result.Battle == BattleOutcome.Victory
-                    ? _map.CaptureBattleReward()
-                    : RunSave.CaptureSettlement(_map.Run, Settlement(_map.Run));
-                WriteCheckpoint(save);
-                _pauseButton.gameObject.SetActive(false);
-            }
-
-            if (BattleOutcomePersistence.ShouldReconcileTutorialAfterBattle(result.Battle)
-                && !_store.ReconcileTutorialCompletion(_checkpoint))
-                throw new InvalidOperationException("안내 전투 완료를 저장하지 못했습니다.");
+            _pauseButton.gameObject.SetActive(false);
         }
 
         void OnBattleDone()
@@ -747,8 +518,6 @@ namespace DarkLegion.UI
             Attempt(() =>
             {
                 var result = _map.Result();
-                // FIX-006-01: EmergencyStopped에서 Resume(BattleEntry)→EnterBattle 자동 복귀를 제거한다.
-                // 전투 화면의 "비상 중단" 표시와 입력 차단을 유지한다 (신규 복구 UX 없음).
                 if (result.Battle == BattleOutcome.EmergencyStopped)
                 {
                     SaveBattleOutcome();
@@ -758,29 +527,8 @@ namespace DarkLegion.UI
                 SaveBattleOutcome();
                 CloseBattle();
                 if (result.Battle == BattleOutcome.Victory) ShowResult(result);
-                else if (BattleOutcomePersistence.ShouldAutoResumeAfterBattle(result.Battle))
-                    Attempt(() => Resume(_checkpoint));
+                else ShowRunEnd();
             });
-        }
-
-        SettlementPendingDTO Settlement(RunState run)
-        {
-            // 5층 런의 정산은 Core 고정 정산을 그대로 쓴다. 2층 런은 기존 Meta_Currency 방식을 유지한다.
-            if (!run.Stage1Build) return _store.CreateSettlement(run);
-            var settlement = new SettlementPendingDTO
-            {
-                RunId = run.RunId, Outcome = run.Outcome,
-                ReachedFloor = run.Floor, ReachedStageIndex = run.StageIndex
-            };
-            for (int floor = 1; floor <= run.Floor; floor++)
-            {
-                if (!run.VisitedNodeIds.Contains(RunState.NodeId(floor, 9))) continue;
-                var row = _data.Rows("Meta_Currency").Single(r => r.Str("Condition") == "ClearFloor" + floor);
-                settlement.ClearedFloors.Add(floor);
-                settlement.MetaSoul += row.Int("META_SOUL");
-                settlement.MetaSigil += row.Int("META_SIGIL");
-            }
-            return settlement;
         }
 
         void ShowResult(BattleResultView result)
@@ -854,9 +602,6 @@ namespace DarkLegion.UI
         {
             Command(owner, UiInputState.RewardProcessing, () => Attempt(() =>
             {
-                var run = RunSave.Restore(_checkpoint);
-                var reward = RunSave.RestoreReward(_checkpoint.Reward);
-                WriteCheckpoint(RunSave.CaptureRewardPending(run, reward, card ?? -1, relic ?? -1));
                 _pickCard = card;
                 _pickRelic = relic;
                 RenderChoices();
@@ -868,12 +613,11 @@ namespace DarkLegion.UI
             if (!_resultRoot.gameObject.activeSelf || _result == null || !_result.CanConfirm || !_confirm.interactable) return;
             Command(_gate.Owner, UiInputState.RewardProcessing, () => Attempt(() =>
             {
-                var run = RunSave.Restore(_checkpoint);
-                RunFlow.CompleteNode(run);
-                var settlement = run.Outcome == RunOutcome.Victory ? Settlement(run) : null;
-                if (!_store.ConfirmRewardAndPersist(_checkpoint, _pickCard, _pickRelic, settlement))
-                    throw new InvalidOperationException("보상 확정을 저장하지 못했습니다.");
-                Attempt(() => Resume(_checkpoint = _store.LoadRun()));
+                if (!_map.ConfirmReward(_pickCard, _pickRelic))
+                    throw new InvalidOperationException("보상 확정을 처리하지 못했습니다.");
+                _resultRoot.gameObject.SetActive(false);
+                if (_map.Run.Outcome == RunOutcome.InProgress) RefreshMap();
+                else ShowRunEnd();
             }));
         }
 
@@ -886,23 +630,6 @@ namespace DarkLegion.UI
             var snap = _map.Capture();
             _resultText.text = (snap.Outcome == RunOutcome.Forfeit ? "런 포기" : snap.Outcome == RunOutcome.Victory ? "런 승리\n" + snap.Floors + "층 보스를 처치했습니다." : "패배 — 런 종료")
                 + "\nHP " + snap.Hp + "/" + snap.MaxHp + "  골드 " + snap.Gold;
-            var meta = _store.LoadMeta();
-            var receipt = meta.LastSettlement;
-            if (receipt != null && _map != null && receipt.RunId == _map.Run.RunId)
-            {
-                _resultText.text += "\n획득 메타 재화: 영혼 +" + receipt.MetaSoul + " · 인장 +" + receipt.MetaSigil;
-                if (receipt.NewAchievements.Count > 0)
-                {
-                    var names = new MetaGrowthScreenSession(_store).Achievements()
-                        .Where(row => receipt.NewAchievements.Contains(row.AchievementId)).Select(row => row.Name);
-                    _resultText.text += "\n새 업적: " + string.Join(", ", names);
-                }
-                _resultText.text += "\n현재 보유: 영혼 " + meta.MetaSoul + " · 인장 " + meta.MetaSigil;
-                _resultText.text += "\n누적 희생 " + meta.Stats.TotalSacrifice + "/50 · 융합 " + meta.Stats.TotalFusion + "/30 · 처형 " + meta.Stats.TotalExecuteKill + "/100";
-                var achievementRows = new MetaGrowthScreenSession(_store).Achievements();
-                _resultText.text += "\n업적 달성 " + achievementRows.Count(row => row.Achieved) + "/" + achievementRows.Count;
-                _resultText.text += " · 층 클리어 " + string.Join(" ", meta.Stats.FloorClearCount.Select((count, index) => "F" + (index + 1) + " " + (count > 0 ? 1 : 0) + "/1"));
-            }
             _result = null;
             RenderChoices();
             _restart.gameObject.SetActive(true);
@@ -913,12 +640,7 @@ namespace DarkLegion.UI
         void OnRestart()
         {
             if (!_resultRoot.gameObject.activeSelf) return;
-            // 정산 저장이 끝난 뒤에만 이 화면이 열리므로 [타이틀로] 조건을 만족한다 (RD-20 §12.1 상태 14).
-            Command(_gate.Owner, UiInputState.Transitioning, () => Attempt(() =>
-            {
-                _store.DeleteSettledRun();
-                ShowTitle();
-            }), UiInputRequest.LeaveScreen, conditionMet: true);
+            Command(_gate.Owner, UiInputState.Transitioning, () => Attempt(ShowTitle), UiInputRequest.LeaveScreen, conditionMet: true);
         }
 
         static Color NodeColor(MapNodeView node)
@@ -1006,7 +728,6 @@ namespace DarkLegion.UI
             newTwo.GetComponent<RectTransform>().sizeDelta = new Vector2(320f, 56f);
             _continue = ActionButton(_title, "이어하기", new Vector2(0f, 120f), ContinueRun);
             _continue.name = "ContinueGame";
-            ActionButton(_title, "메타 성장", new Vector2(0f, 30f), OpenMetaGrowth).name = "OpenMetaGrowth";
             ActionButton(_title, "설정", new Vector2(0f, -60f), () => OpenSettings(false));
             ActionButton(_title, "크레딧", new Vector2(0f, -150f), () =>
             {
@@ -1027,31 +748,6 @@ namespace DarkLegion.UI
             _classInfo.rectTransform.anchoredPosition = new Vector2(0f, -250f);
             ActionButton(_classRoot, "뒤로", new Vector2(0f, -360f), CloseClassSelect).name = "ClassBack";
             _classRoot.gameObject.SetActive(false);
-
-            _metaRoot = Stretch(_canvasGo.transform, "MetaGrowthRoot");
-            var metaBackdrop = _metaRoot.gameObject.AddComponent<Image>();
-            metaBackdrop.color = new Color(0.035f, 0.04f, 0.055f, 0.98f);
-            var metaPanel = Box(_metaRoot, new Color(0.08f, 0.09f, 0.12f, 1f), 1840f, 980f);
-            Place(metaPanel, 0f, 0f);
-            Label(metaPanel, "메타 성장", 38).rectTransform.anchoredPosition = new Vector2(0f, 438f);
-            _metaBalance = Label(metaPanel, "", 25);
-            _metaBalance.rectTransform.anchoredPosition = new Vector2(0f, 385f);
-            ActionButton(metaPanel, "언락", new Vector2(-100f, 330f), () => SelectMetaTab(false)).name = "MetaUnlockTab";
-            ActionButton(metaPanel, "업적", new Vector2(100f, 330f), () => SelectMetaTab(true)).name = "MetaAchievementTab";
-            _metaContent = Stretch(metaPanel, "MetaContent");
-            _metaNotice = Label(metaPanel, "", 20);
-            _metaNotice.rectTransform.anchoredPosition = new Vector2(0f, 285f);
-            ActionButton(metaPanel, "뒤로", new Vector2(760f, -455f), CloseMetaGrowth).name = "MetaBack";
-            _metaRoot.gameObject.SetActive(false);
-
-            _metaConfirmRoot = Stretch(_canvasGo.transform, "MetaConfirmRoot");
-            var metaConfirmPanel = Box(_metaConfirmRoot, new Color(0.08f, 0.09f, 0.12f, 1f), 800f, 360f);
-            Place(metaConfirmPanel, 0f, 0f);
-            _metaConfirmText = Label(metaConfirmPanel, "", 28);
-            _metaConfirmText.rectTransform.anchoredPosition = new Vector2(0f, 55f);
-            ActionButton(metaConfirmPanel, "언락 확인", new Vector2(-170f, -100f), ConfirmMetaPurchase).name = "ConfirmMetaPurchase";
-            ActionButton(metaConfirmPanel, "취소", new Vector2(170f, -100f), () => _metaConfirmRoot.gameObject.SetActive(false)).name = "CancelMetaPurchase";
-            _metaConfirmRoot.gameObject.SetActive(false);
 
             _replaceDialog = Stretch(_canvasGo.transform, "ReplaceRunDialog");
             var replacePanel = Box(_replaceDialog, new Color(0.08f, 0.08f, 0.1f, 1f), 1000f, 420f);
