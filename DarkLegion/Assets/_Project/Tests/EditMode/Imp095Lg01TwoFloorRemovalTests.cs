@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -79,6 +80,7 @@ namespace DarkLegion.Tests.EditMode
             const BindingFlags any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
             Assert.IsNull(typeof(RunState).GetProperty("Stage1Build", any), "Stage1Build 속성 제거");
             Assert.IsNull(typeof(RunMap).GetMethod("KindOf", new[] { typeof(int), typeof(int), typeof(bool) }), "stage1Build 맵 오버로드 제거");
+            Assert.IsNull(typeof(CardPool).GetMethod("Candidates", new[] { typeof(CardCatalog), typeof(int), typeof(string), typeof(NodeKind), typeof(bool) }), "CardPool.Candidates stage1 오버로드 제거 (PM-F02)");
 
             var defaultRun = new RunState();
             Assert.AreEqual(RunMode.FiveFloors, defaultRun.Mode);
@@ -259,6 +261,220 @@ namespace DarkLegion.Tests.EditMode
                 Assert.AreEqual(legacyBefore, FileFingerprint(legacyPath), "레거시 2층 파일 원본 불변");
             }
             finally { DeleteDir(dir); }
+        }
+
+        // PM-F01 (D08): PROG-01 레거시 2층 시험 삭제 후 공식 5층 런(F1-N1..F2-N9 -> F3-N1)에서
+        // 보상 카드 누적 · 이벤트 비반복 · 공식 보스 유물 · 누적 골드 · 2층 종료 계약을 직접 검증한다.
+        // 주의: 전투 승리 판정만 결정적 BattleOutcome.Victory(ScriptedVictory)로 공급하며,
+        // 보상 생성/확정 · 이벤트 진입/확정 · 상점/휴식 · 노드 완료는 모두 현행 공식 API를 사용한다.
+        [Test]
+        public void D08_OfficialFiveFloorRun_ThroughFloor2_PreservesRewardsEventsBossRelicsAndGold()
+        {
+            var profile = PlayerProfile.New();
+            var started = _official.TryStartOfficialRun("LG01-PMF01-NEC", 2026L, "NEC", RunStartProfile.FromProfile(profile));
+            Assert.IsTrue(started.Started, started.Status.ToString());
+            var run = started.Run;
+
+            var necConfig = _official.Classes["NEC"];
+            int startDeckCount = necConfig.StartDeckSize;
+            int startGold = run.Gold;
+            var officialCardSet = new HashSet<string>(_official.OfficialCardIds, StringComparer.Ordinal);
+            var officialEventSet = new HashSet<string>(OfficialEventFlow.OfficialIds, StringComparer.Ordinal);
+
+            Assert.AreEqual(RunMode.FiveFloors, run.Mode);
+            Assert.AreEqual(5, run.LastFloor);
+            Assert.AreEqual(45, run.Map.Nodes.Count, "공식 5층 45노드 맵");
+            Assert.AreEqual(startDeckCount, run.Deck.Count, "공식 시작 덱 수 일치");
+            CollectionAssert.AreEqual(new[] { necConfig.StartRelicId }, run.Relics.ToArray(), "공식 시작 유물 일치");
+            Assert.AreEqual(0, startGold, "공식 시작 골드 0");
+
+            var claimedCards = new List<string>();
+            var visitedEvents = new List<(string nodeId, string eventId)>();
+            var grantedBossRelics = new List<(string nodeId, string relicId)>();
+            var grantedEliteRelics = new List<(string nodeId, string relicId)>();
+            var goldLedger = new List<string>();
+
+            int battleNodes = 0;
+            int expectedBattleGold = 0;
+            int eventGoldDelta = 0;
+            int shopGoldDelta = 0;
+            int expectedEventNodesOnF1F2 = run.Map.Nodes.Count(n => (n.Floor == 1 || n.Floor == 2) && n.Kind == NodeKind.Event);
+            NodeCompletionResult f2BossCompletion = null;
+
+            for (int step = 0; step < 18; step++)
+            {
+                string nid = run.CurrentNodeId;
+                int floor = run.Floor;
+                var kind = run.Map.KindAt(floor, run.Node);
+
+                if (kind == NodeKind.Battle || kind == NodeKind.Elite || kind == NodeKind.Boss)
+                {
+                    battleNodes++;
+                    var rewardKind = kind == NodeKind.Boss
+                        ? BattleRewardKind.Boss
+                        : kind == NodeKind.Elite
+                            ? BattleRewardKind.Elite
+                            : BattleRewardKind.Normal;
+
+                    // 전투 승리만 결정적 ScriptedVictory로 전달하고 보상 생성·확정은 공식 BattleRewards 경로 실행
+                    Assert.IsTrue(
+                        BattleRewards.TryGenerateOrGet(
+                            run, run.RunId, nid, rewardKind, BattleOutcome.Victory,
+                            _official.RewardCards, _official.Relics,
+                            out var offer, out var genStatus),
+                        $"{nid} 공식 보상 생성 실패: {genStatus}");
+                    Assert.AreEqual(BattleRewardStatus.Ok, genStatus);
+
+                    int contractGold = BattleRewardEconomy.GoldFor(rewardKind, floor);
+                    Assert.AreEqual(contractGold, offer.Gold, $"{nid} 골드는 공식 BattleRewardEconomy 표와 일치해야 한다");
+                    Assert.AreEqual(3, offer.CardChoices.Count, $"{nid} 카드 보상 3택1");
+                    Assert.AreEqual(3, offer.CardChoices.Distinct(StringComparer.Ordinal).Count(), $"{nid} 카드 후보 3장은 서로 달라야 한다");
+                    foreach (var cid in offer.CardChoices)
+                        Assert.IsTrue(officialCardSet.Contains(cid), $"{nid} 보상 카드 {cid}는 공식 카탈로그에 속해야 한다");
+
+                    if (kind == NodeKind.Boss)
+                    {
+                        Assert.IsFalse(string.IsNullOrEmpty(offer.RelicOfferId), $"{nid} 1~2층 보스는 공식 보스 유물을 제시해야 한다");
+                        Assert.IsTrue(RelicIds.IsBoss(offer.RelicOfferId), $"{nid} 보스 유물 {offer.RelicOfferId}는 공식 보스 유물 ID여야 한다");
+                        Assert.AreNotEqual("REL_BOSS_1F", offer.RelicOfferId, "레거시 보스 유물 ID 금지");
+                        Assert.AreNotEqual("REL_BOSS_2F", offer.RelicOfferId, "레거시 보스 유물 ID 금지");
+                        Assert.IsFalse(run.Relics.Contains(offer.RelicOfferId), $"{nid} 확정 전에는 보스 유물 미보유");
+                    }
+
+                    int deckBefore = run.Deck.Count;
+                    int goldBefore = run.Gold;
+                    string chosenCard = offer.CardChoices[0];
+
+                    Assert.IsTrue(
+                        BattleRewards.TryConfirm(run, run.RunId, offer, cardIndex: 0, _official.Relics, out var confStatus),
+                        $"{nid} 공식 보상 확정 실패: {confStatus}");
+                    Assert.AreEqual(BattleRewardStatus.Ok, confStatus);
+
+                    // 보상 중복 확정 차단 (이중 지급 금지)
+                    Assert.IsFalse(
+                        BattleRewards.TryConfirm(run, run.RunId, offer, cardIndex: 0, _official.Relics, out var dupStatus),
+                        $"{nid} 보상 중복 확정 차단");
+                    Assert.AreEqual(BattleRewardStatus.RewardAlreadyConfirmed, dupStatus);
+
+                    Assert.AreEqual(deckBefore + 1, run.Deck.Count, $"{nid} 카드 선택 후 덱 +1");
+                    Assert.AreEqual(chosenCard, run.Deck[run.Deck.Count - 1].CardId, $"{nid} 선택한 카드가 덱에 지급");
+                    Assert.AreEqual(goldBefore + contractGold, run.Gold, $"{nid} 골드 누적 일치");
+
+                    claimedCards.Add($"{nid}:{chosenCard}");
+                    expectedBattleGold += contractGold;
+                    goldLedger.Add($"{nid}({rewardKind})=+{contractGold}->{run.Gold}");
+
+                    if (kind == NodeKind.Boss)
+                    {
+                        Assert.IsTrue(run.Relics.Contains(offer.RelicOfferId), $"{nid} 확정 후 공식 보스 유물 보유");
+                        Assert.IsTrue(
+                            run.OwnedRelicRecords.Any(r => r.RelicId == offer.RelicOfferId && r.Source == RelicAcquireChannel.BossReward && r.AcquiredFloor == floor && r.AcquiredNodeId == nid),
+                            $"{nid} 보스 유물 소유권 기록 존재");
+                        grantedBossRelics.Add((nid, offer.RelicOfferId));
+                    }
+                    else if (kind == NodeKind.Elite && !string.IsNullOrEmpty(offer.RelicOfferId))
+                    {
+                        Assert.IsTrue(run.Relics.Contains(offer.RelicOfferId), $"{nid} 정예 유물 보유");
+                        grantedEliteRelics.Add((nid, offer.RelicOfferId));
+                    }
+                }
+                else if (kind == NodeKind.Event)
+                {
+                    int goldBefore = run.Gold;
+                    var entered = OfficialEventFlow.Enter(run, _data, run.RunId, nid);
+                    Assert.IsTrue(entered.Ok, $"{nid} 공식 이벤트 진입 실패: {entered.Reason}");
+                    Assert.IsTrue(officialEventSet.Contains(entered.EventId), $"{nid} 이벤트 {entered.EventId}는 공식 8종 중 하나");
+
+                    // 옵션 3(안전 떠나기)으로 실제 공식 이벤트 확정 경로 실행
+                    var selected = OfficialEventFlow.Select(run, _data, new OfficialEventRequest
+                    {
+                        RunId = run.RunId,
+                        NodeId = nid,
+                        Option = 3
+                    });
+                    Assert.IsTrue(selected.Ok, $"{nid} 공식 이벤트 확정 실패: {selected.Reason}");
+                    Assert.AreEqual(entered.EventId, run.NodeEventIds[nid], $"{nid} 이벤트 ID 런 기록 일치");
+
+                    visitedEvents.Add((nid, entered.EventId));
+                    int delta = run.Gold - goldBefore;
+                    eventGoldDelta += delta;
+                    goldLedger.Add($"{nid}(Event:{entered.EventId})={(delta >= 0 ? "+" : "")}{delta}->{run.Gold}");
+                }
+                else if (kind == NodeKind.Shop)
+                {
+                    int goldBefore = run.Gold;
+                    Assert.IsTrue(
+                        OfficialShopFlow.TryEnterOrGetVisit(run, run.RunId, nid, _official.RewardCards, _official.Relics, out var visit, out var shopStatus),
+                        $"{nid} 공식 상점 진입 실패: {shopStatus}");
+                    Assert.IsTrue(
+                        OfficialShopFlow.TryLeaveShop(run, run.RunId, nid, visit.VisitId, out var leaveStatus),
+                        $"{nid} 공식 상점 퇴장 실패: {leaveStatus}");
+                    int delta = run.Gold - goldBefore;
+                    shopGoldDelta += delta;
+                    goldLedger.Add($"{nid}(Shop)={(delta >= 0 ? "+" : "")}{delta}->{run.Gold}");
+                }
+                else if (kind == NodeKind.Rest)
+                {
+                    Assert.IsTrue(
+                        OfficialRestFlow.TryEnterOrGetSession(run, run.RunId, nid, out var restSession, out var restStatus),
+                        $"{nid} 공식 휴식 진입 실패: {restStatus}");
+                    Assert.IsTrue(
+                        OfficialRestFlow.TryAcquireBuff(run, run.RunId, nid, restSession.SessionId, restSession.BuffCandidates[0].Id, out _, out var buffStatus),
+                        $"{nid} 공식 휴식 버프 선택 실패: {buffStatus}");
+                }
+                else
+                {
+                    Assert.Fail($"예상치 못한 공식 노드 유형: {nid} {kind}");
+                }
+
+                Assert.IsTrue(RunProgression.TryCompleteNode(run, run.RunId, nid, out var comp), $"{nid} 완료 실패: {comp?.Status}");
+                if (nid == "F2-N9") f2BossCompletion = comp;
+            }
+
+            // B. 카드 보상 누적: 1~2층 전투 10회(일반 6 + 정예 2 + 보스 2) 각각 1장 획득
+            Assert.AreEqual(10, battleNodes, "공식 1~2층 전투 노드 = 10개(일반6·정예2·보스2)");
+            Assert.AreEqual(startDeckCount + battleNodes, run.Deck.Count, "전투 10회 카드 보상 누적 일치");
+            Assert.AreEqual(battleNodes, claimedCards.Count);
+
+            // C. 이벤트 비반복: 1~2층 실제 공식 이벤트 노드 전부 비반복
+            Assert.AreEqual(expectedEventNodesOnF1F2, visitedEvents.Count, "1~2층 공식 이벤트 노드 수 일치");
+            Assert.GreaterOrEqual(visitedEvents.Count, 2, "1~2층에 공식 이벤트 2회 이상 발생");
+            Assert.AreEqual(
+                visitedEvents.Count,
+                visitedEvents.Select(e => e.eventId).Distinct(StringComparer.Ordinal).Count(),
+                "동일 런 내 공식 이벤트 비반복 계약 위반");
+
+            // D. 보스 유물: 1층·2층 보스 유물 2종 지급·보유 및 서로 상이
+            Assert.AreEqual(2, grantedBossRelics.Count, "1·2층 보스 유물 2건 지급");
+            Assert.AreEqual(2, grantedBossRelics.Select(r => r.relicId).Distinct(StringComparer.Ordinal).Count(), "1·2층 보스 유물은 서로 중복되지 않는다");
+            foreach (var (_, relicId) in grantedBossRelics)
+            {
+                Assert.IsTrue(RelicIds.IsBoss(relicId));
+                Assert.IsTrue(run.Relics.Contains(relicId));
+            }
+
+            // E. 누적 골드: 공식 BattleRewardEconomy(F1=40G + F2=60G = 100G) + 이벤트/상점 변동 일치
+            int expectedBaselineGold = BattleRewardEconomy.FloorBaselineSupply(1) + BattleRewardEconomy.FloorBaselineSupply(2);
+            Assert.AreEqual(100, expectedBaselineGold, "공식 1~2층 전투 골드 공급 합 = 40 + 60 = 100G");
+            Assert.AreEqual(expectedBaselineGold, expectedBattleGold);
+            Assert.AreEqual(startGold + expectedBattleGold + eventGoldDelta + shopGoldDelta, run.Gold, "최종 골드 = 시작 + 전투 + 이벤트/상점 변동");
+
+            // F. 2층 종료 계약: F2-N9 완료 후 F3-N1 진입, 18노드 완료, InProgress, 최종 승리/정산 차단
+            Assert.IsNotNull(f2BossCompletion);
+            Assert.IsTrue(f2BossCompletion.FloorTransitioned, "F2-N9 완료 시 3층 이동");
+            Assert.IsFalse(f2BossCompletion.RunWon, "F2-N9 완료는 전체 런 승리가 아니다");
+            Assert.AreEqual((3, "F3-N1", 18, RunOutcome.InProgress), (run.Floor, run.CurrentNodeId, run.VisitedNodeIds.Count, run.Outcome));
+            Assert.AreEqual(RunSettlementStatus.RunNotEnded, RunSettlementFlow.TryBegin(new RunSettlementLedger(), run, run.RunId, out _), "2층 완료 시 최종 프로필 정산 불가");
+            Assert.AreEqual(0, profile.VictoryCount, "최종 프로필 승리 정산 미발생");
+
+            TestContext.Progress.WriteLine(
+                $"[PM-F01] startDeck={startDeckCount} endDeck={run.Deck.Count} battles={battleNodes} " +
+                $"cards=[{string.Join(", ", claimedCards)}] " +
+                $"events=[{string.Join(", ", visitedEvents.Select(e => e.nodeId + ":" + e.eventId))}] " +
+                $"bossRelics=[{string.Join(", ", grantedBossRelics.Select(r => r.nodeId + ":" + r.relicId))}] " +
+                $"eliteRelics=[{string.Join(", ", grantedEliteRelics.Select(r => r.nodeId + ":" + r.relicId))}] " +
+                $"gold={run.Gold} (start={startGold}, battle={expectedBattleGold}, eventDelta={eventGoldDelta}, shopDelta={shopGoldDelta}) " +
+                $"next={run.CurrentNodeId} visited={run.VisitedNodeIds.Count} outcome={run.Outcome}");
         }
     }
 }

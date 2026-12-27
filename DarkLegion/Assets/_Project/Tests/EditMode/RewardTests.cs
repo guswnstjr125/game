@@ -237,22 +237,23 @@ namespace DarkLegion.Tests.EditMode
         // ---------- 후보 풀 (D-75) ----------
 
         [Test]
-        public void Pool_Stage1_30Cards_15C_14U_1R_NoFusionOnly()
+        public void Pool_FullBuild_ExcludesFusionOnlyAndMatchesFloor1Rarities()
         {
-            var pool = CardPool.Candidates(Data.Cards, 1, "NEC", NodeKind.Battle, stage1: true);
-            Assert.AreEqual(30, pool.Count);
-            Assert.AreEqual((15, 14, 1, 0), (pool.Count(c => c.Rarity == "C"), pool.Count(c => c.Rarity == "U"), pool.Count(c => c.Rarity == "R"), pool.Count(c => c.Rarity == "L")));
-            Assert.IsFalse(pool.Any(c => c.Id == "NEC_MON_013" || c.Id == "NEC_MON_014"), "융합 전용은 드롭 풀에 없다");
-            Assert.AreEqual(30, CardPool.Candidates(Data.Cards, 2, "NEC", NodeKind.Boss, stage1: true).Count, "2층도 32장 제한 안의 30장");
+            var f1Pool = CardPool.Candidates(Data.Cards, 1, "NEC", NodeKind.Battle);
+            Assert.AreEqual(32, f1Pool.Count);
+            Assert.AreEqual((17, 14, 1, 0), (f1Pool.Count(c => c.Rarity == "C"), f1Pool.Count(c => c.Rarity == "U"), f1Pool.Count(c => c.Rarity == "R"), f1Pool.Count(c => c.Rarity == "L")));
+            Assert.IsFalse(f1Pool.Any(c => c.Id == "NEC_MON_013" || c.Id == "NEC_MON_014"), "융합 전용은 1층 일반 드롭 풀에 없다");
+            var f2BossPool = CardPool.Candidates(Data.Cards, 2, "NEC", NodeKind.Boss);
+            Assert.IsFalse(f2BossPool.Any(c => c.Id == "NEC_MON_013" || c.Id == "NEC_MON_014"), "융합 전용은 2층 보스 드롭 풀에도 없다");
         }
 
         [Test]
         public void Pool_FullBuild_NecStart_32Then48_EleStart50()
         {
             // `03` §8: NEC·NEU 시작 1층 32장, 2층 +16. ELE 시작은 ELE 카드 유효 해금층 1 → 1층 50 (D-07·D-17)
-            Assert.AreEqual(32, CardPool.Candidates(Data.Cards, 1, "NEC", NodeKind.Battle, stage1: false).Count);
-            Assert.AreEqual(48, CardPool.Candidates(Data.Cards, 2, "NEC", NodeKind.Battle, stage1: false).Count);
-            Assert.AreEqual(50, CardPool.Candidates(Data.Cards, 1, "ELE", NodeKind.Battle, stage1: false).Count);
+            Assert.AreEqual(32, CardPool.Candidates(Data.Cards, 1, "NEC", NodeKind.Battle).Count);
+            Assert.AreEqual(48, CardPool.Candidates(Data.Cards, 2, "NEC", NodeKind.Battle).Count);
+            Assert.AreEqual(50, CardPool.Candidates(Data.Cards, 1, "ELE", NodeKind.Battle).Count);
         }
 
         // ---------- 3택1 채우기 (D-49·D-75) ----------
@@ -260,7 +261,7 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void Roll_RarityRenormalizedWithoutEmpty_FillsDistinctWithinRoll()
         {
-            var pool = CardPool.Candidates(Data.Cards, 1, "NEC", NodeKind.Battle, stage1: true);
+            var pool = CardPool.Candidates(Data.Cards, 1, "NEC", NodeKind.Battle);
             var row = Data.Rewards.Row(NodeKind.Battle, 1);
             var rolls = new List<string>();
             var rng = new BattleRandom(123);
