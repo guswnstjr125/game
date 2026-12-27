@@ -721,7 +721,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual((true, 14), (ally.IsDead, enemy.CurrentHP), "독");
         }
 
-        // ---------- 공식 시작 유물 매핑 확인 (TP-17, LG-05: 레거시 MetaProgression.ACH_NO_RELIC_WIN 제거 후 공식 시작 유물 매핑 보존) ----------
+        // ---------- 공식 시작 유물 매핑 및 공식 정산 업적 계약 확인 (TP-17, RD-13 §7 U13-6·T13-30, PM-H03 HOLD) ----------
 
         [TestCase("NEC", "RD17-S01", "RD17-S02")]
         [TestCase("ELE", "RD17-S02", "RD17-S03")]
@@ -735,6 +735,77 @@ namespace DarkLegion.Tests.EditMode
             CollectionAssert.Contains(allStarters, starter);
             foreach (var other in new[] { "REL_UNC_001", "RD17-N01", "RD17-B01", "RD17-B02", "RD17-B03", "RD17-B04" })
                 CollectionAssert.DoesNotContain(allStarters, other, other);
+        }
+
+        static RunSettlementReceipt SettleOfficialVictory(PlayerProfile profile, string cls, string runId, params string[] extraRelics)
+        {
+            var start = Catalog.TryStartOfficialRun(runId, 1701L, cls, RunStartProfile.FromProfile(profile));
+            Assert.IsTrue(start.Started, cls + ": " + start.Status);
+            var run = start.Run;
+            CollectionAssert.AreEqual(new[] { RelicIds.StarterForClass(cls) }, run.Relics.ToArray(), "공식 시작 유물 단일 보유");
+            foreach (var relic in extraRelics) run.Relics.Add(relic);
+            int guard = 0;
+            while (run.Outcome == RunOutcome.InProgress && guard++ < 60)
+            {
+                string nodeId = run.CurrentNodeId;
+                Assert.IsTrue(RunProgression.TryConfirmNodeEffect(run, run.RunId, nodeId, "TP17:" + nodeId, out _, out var st, "TP17"), st.ToString());
+                Assert.IsTrue(RunProgression.TryCompleteNode(run, run.RunId, nodeId, out _));
+            }
+            Assert.AreEqual(RunOutcome.Victory, run.Outcome);
+            Assert.AreEqual(RunEndStatus.Confirmed, RunEndFlow.TryConfirmEnd(run, run.RunId, out var end));
+            var ledger = new RunSettlementLedger();
+            Assert.AreEqual(RunSettlementStatus.Pending, RunSettlementFlow.TryBegin(ledger, run, run.RunId, out _));
+            Assert.AreEqual(RunSettlementStatus.Settled, RunSettlementFlow.TryComplete(ledger, profile, end.SettlementKey, out var receipt));
+            return receipt;
+        }
+
+        static PlayerProfile ProfileUnlockedUpTo(string targetClass)
+        {
+            var profile = PlayerProfile.New();
+            string[] order = { "NEC", "ELE", "BEA", "HOL" };
+            int idx = Array.IndexOf(order, targetClass);
+            for (int i = 0; i < idx; i++)
+                SettleOfficialVictory(profile, order[i], "TP17-PRE-" + order[i]);
+            return profile;
+        }
+
+        /// <summary>
+        /// 현행 공식 업적 계약(`RD-13` §7 U13-6·T13-30, `PlayerProfileState.SupportedAchievementIds`)을
+        /// 공식 시작 유물 4종 및 추가·보스 유물 보유 승리 정산 경로에서 직접 검증한다.
+        /// 공식 지원 업적(`ACH_CLEAR_F1`, `ACH_CLEAR_F5`)만 정상 지급되며, `ACH_NO_RELIC_WIN`은 보류 10종(신규 지급 0)으로 유지되고
+        /// `PM-H03` 공식 보스 유물 제외 정책은 미승인 HOLD 상태를 유지한다.
+        /// </summary>
+        [TestCase("NEC", "RD17-S01", "RD17-S02")]
+        [TestCase("ELE", "RD17-S02", "RD17-S03")]
+        [TestCase("BEA", "RD17-S03", "RD17-S04")]
+        [TestCase("HOL", "RD17-S04", "RD17-S01")]
+        public void TP17_OfficialVictorySettlement_PreservesOfficialStarterAndKeepsHeldNoRelicWinUngranted(
+            string cls, string starter, string otherStarter)
+        {
+            // 1) 공식 시작 유물만 보유한 정상 승리 정산
+            var profile = ProfileUnlockedUpTo(cls);
+            var starterOnlyReceipt = SettleOfficialVictory(profile, cls, "TP17-STARTER-" + cls);
+            Assert.AreEqual(starter, RelicIds.StarterForClass(cls));
+            Assert.IsTrue(profile.HasAchievement("ACH_CLEAR_F1"));
+            Assert.IsTrue(profile.HasAchievement("ACH_CLEAR_F5"));
+            CollectionAssert.AreEqual(new[] { "ACH_CLEAR_F1", "ACH_CLEAR_F5" }, profile.AchievementIds.ToArray());
+            Assert.IsFalse(profile.HasAchievement("ACH_NO_RELIC_WIN"), "RD-13 §7 U13-6 보류 업적 신규 지급 0");
+            CollectionAssert.DoesNotContain(starterOnlyReceipt.NewAchievementIds, "ACH_NO_RELIC_WIN");
+
+            // 2) 타 클래스 시작 유물·일반 유물·공식 보스 유물(PM-H03 HOLD) 추가 보유 승리 정산에서도 동일하게 미지급
+            int seq = 0;
+            foreach (var extra in new[] { otherStarter, "REL_UNC_001", "RD17-N01", "RD17-B01", "RD17-B02", "RD17-B03", "RD17-B04" })
+            {
+                var receipt = SettleOfficialVictory(profile, cls, $"TP17-EXTRA-{cls}-{++seq}", extra);
+                Assert.IsFalse(profile.HasAchievement("ACH_NO_RELIC_WIN"), extra);
+                CollectionAssert.DoesNotContain(receipt.NewAchievementIds, "ACH_NO_RELIC_WIN", extra);
+            }
+
+            // 3) 공식 프로필 v3 직렬화·복원 왕복 후에도 지원 업적 2종만 유지
+            var restored = OfficialProfileSave.Restore(OfficialProfileSave.FromJson(
+                OfficialProfileSave.ToJson(OfficialProfileSave.Capture(profile.State))));
+            CollectionAssert.AreEqual(new[] { "ACH_CLEAR_F1", "ACH_CLEAR_F5" }, restored.AchievementIds.ToArray());
+            Assert.IsFalse(restored.HasAchievement("ACH_NO_RELIC_WIN"));
         }
     }
 }
