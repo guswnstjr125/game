@@ -34,6 +34,11 @@ namespace DarkLegion.Tests.PlayMode
             }
             Assert.IsNull(Named("Node_10"), "한 층만 보인다");
             Assert.IsTrue(HasText("1층 · 죽음의 지하묘지") && HasText("진행 0/45") && HasText("HP 80/80"));
+            StringAssert.Contains("▶ 현재", Named("Node_1").GetComponentInChildren<TMP_Text>().text);
+            foreach (var node in nodes.Where(n => n.Node != 1))
+                StringAssert.Contains("잠김", Named("Node_" + node.Node).GetComponentInChildren<TMP_Text>().text);
+            Assert.AreEqual(0, View.Run.CompletedNodes);
+            Assert.AreEqual(45, View.Run.TotalNodes);
             Assert.AreEqual("Node_1", EventSystem.current.currentSelectedGameObject.name);
         }
 

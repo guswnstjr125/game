@@ -208,6 +208,33 @@ namespace DarkLegion.Tests.PlayMode
             Assert.IsTrue(HasText("전투 시작 지점에서 재개합니다"));
         }
 
+        /// <summary>일시정지 재개는 같은 전투를 유지하고, 타이틀 복귀 뒤 이어하기는 전투 진입 체크포인트에서 다시 시작한다.</summary>
+        [UnityTest]
+        public IEnumerator PauseFromBattle_ResumeKeepsTheSameBattle_AndTitleContinueRestartsFromEntrySave()
+        {
+            yield return EnterBattle();
+            var battle = GameObject.Find("BattleScreen");
+            var before = Session.Battle.Capture();
+            string entrySave = File.ReadAllText(Path.Combine(_dir, OfficialRunCheckpointStore.FileName));
+            yield return Tap(Key.Escape);
+            yield return Press("ResumeGame");
+            Assert.AreSame(battle, GameObject.Find("BattleScreen"));
+            var resumed = Session.Battle.Capture();
+            Assert.AreEqual((before.Turn, before.Hp, before.Hand.Length), (resumed.Turn, resumed.Hp, resumed.Hand.Length));
+
+            yield return Tap(Key.Escape);
+            yield return Press("PauseToTitle");
+            yield return Press("ConfirmAccept");
+            Assert.AreEqual(RunScreen.Title, View.Screen);
+            Assert.IsNull(GameObject.Find("BattleScreen"));
+            Assert.AreEqual(entrySave, File.ReadAllText(Path.Combine(_dir, OfficialRunCheckpointStore.FileName)));
+            yield return Press("ContinueRun");
+            Assert.AreEqual(RunScreen.Battle, View.Screen);
+            Assert.NotNull(GameObject.Find("BattleScreen"));
+            Assert.IsTrue(HasText("전투 시작 지점에서 재개합니다"));
+            Assert.AreEqual(1, Session.Battle.Capture().Turn);
+        }
+
         [UnityTest]
         public IEnumerator Forfeit_SettlesOnce_AndUnlocksTheNextRun()
         {
