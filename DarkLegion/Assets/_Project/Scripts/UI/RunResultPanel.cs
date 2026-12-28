@@ -4,6 +4,7 @@ using System.Linq;
 using DarkLegion.Core;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
@@ -30,6 +31,9 @@ namespace DarkLegion.UI
             RunHud.Row(Host, Root, "유물", run.FinalRelicIds.Select(id =>
                 ("Relic_" + id, Host.NameOf(id), RunLabels.RelicKind(text, id) + " · " + Host.NameOf(id), text.RelicDescription(id))).ToList(), 160f);
 
+            // 유물 칸은 설명만 띄운다. 초점이 그리로 가도 Enter는 화면에 적힌 대로 타이틀이다 (SCR-09).
+            foreach (var relic in Root.GetComponentsInChildren<SubmitButton>()) relic.Submitted = ToTitle;
+
             UiKit.Box(Root, "ResultNewsBack", UiKit.Panel, 0f, -90f, 1500f, 340f);
             var news = receipt.NewUnlockIds.Select(id => id == "NEU" ? Host.ClassName(id) + " " + text.OfficialText("class.CLASS.NEU.achieved") + " — " + text.OfficialText("class.CLASS.NEU.unavailable")
                     : "새 클래스: " + Host.ClassName(id))
@@ -38,7 +42,7 @@ namespace DarkLegion.UI
             UiKit.Shrink(UiKit.Text(Root, "ResultNews", news.Count == 0 ? "없음" : string.Join("\n", news), 28, 0f, -120f, 1400f, 260f));
 
             UiKit.Button(Root, "ResultDeck", "최종 덱 " + run.FinalDeck.Count + " (D)", -200f, -350f, 360f, 68f, OpenDeck, 28);
-            First = UiKit.Button(Root, "ResultToTitle", "타이틀로", 200f, -350f, 360f, 68f, () => Host.Submit(UiInputRequest.Progress, s => s.ReturnToTitle()), 30);
+            First = UiKit.Button(Root, "ResultToTitle", "타이틀로", 200f, -350f, 360f, 68f, ToTitle, 30);
             UiKit.Text(Root, "KeyHint", "Enter 타이틀로 · D 최종 덱", 24, 0f, -470f, 1200f, 40f);
         }
 
@@ -52,6 +56,8 @@ namespace DarkLegion.UI
             }
         }
 
+        void ToTitle() => Host.Submit(UiInputRequest.Progress, s => s.ReturnToTitle());
+
         void OpenDeck()
         {
             var deck = Host.View.Receipt.Snapshot.FinalDeck;
@@ -60,6 +66,8 @@ namespace DarkLegion.UI
 
         internal override void ReadKeys(Keyboard keys)
         {
+            // 빈 곳을 누르면 EventSystem이 초점을 푼다. 되돌려 두어야 Enter가 타이틀로 보낸다 (SCR-09).
+            if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject == null) UiKit.Focus(First);
             if (keys.dKey.wasPressedThisFrame) OpenDeck();
         }
 

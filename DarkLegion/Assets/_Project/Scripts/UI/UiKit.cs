@@ -124,7 +124,8 @@ namespace DarkLegion.UI
             colors.disabledColor = new Color(0.13f, 0.14f, 0.17f, 1f);
             colors.fadeDuration = 0f;
             button.colors = colors;
-            button.onClick.AddListener(() => onClick());
+            // 화면에서 내린 버튼의 늦은 콜백은 다음 화면에 닿지 않는다 (RD-02 §8, RD-11 P02).
+            button.onClick.AddListener(() => { if (button != null && button.isActiveAndEnabled) onClick(); });
             return button;
         }
 
