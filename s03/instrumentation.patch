@@ -1,0 +1,29 @@
+diff --git a/DarkLegion/Assets/_Project/Scripts/UI/RunScreenController.Settings.cs b/DarkLegion/Assets/_Project/Scripts/UI/RunScreenController.Settings.cs
+index 2d0dc741..226d6b17 100644
+--- a/DarkLegion/Assets/_Project/Scripts/UI/RunScreenController.Settings.cs
++++ b/DarkLegion/Assets/_Project/Scripts/UI/RunScreenController.Settings.cs
+@@ -38,6 +38,7 @@ namespace DarkLegion.UI
+             _editor = new SettingsEditor(_settings, AppDisplay ?? new UnityAppDisplay());
+             // 창 크기를 실행 인자로 정했으면 저장된 화면 값으로 덮지 않는다.
+             _editor.ApplySaved(!Environment.GetCommandLineArgs().Contains("-screen-width"));
++            Debug.Log($"[QA-VSYNC] phase=startup pid={System.Diagnostics.Process.GetCurrentProcess().Id} frame={Time.frameCount} requested={_settings.Current.VSync} actual={QualitySettings.vSyncCount}");
+             UiPalette.Mode = _settings.Current.ColorMode;
+         }
+ 
+diff --git a/DarkLegion/Assets/_Project/Scripts/UI/UiPalette.cs b/DarkLegion/Assets/_Project/Scripts/UI/UiPalette.cs
+index 333ef1d8..a5f156dc 100644
+--- a/DarkLegion/Assets/_Project/Scripts/UI/UiPalette.cs
++++ b/DarkLegion/Assets/_Project/Scripts/UI/UiPalette.cs
+@@ -40,7 +40,11 @@ namespace DarkLegion.UI
+             mode == AppScreenMode.FullScreen ? FullScreenMode.ExclusiveFullScreen
+             : mode == AppScreenMode.Window ? FullScreenMode.Windowed : FullScreenMode.FullScreenWindow);
+ 
+-        public void SetVSync(bool on) => QualitySettings.vSyncCount = on ? 1 : 0;
++        public void SetVSync(bool on)
++        {
++            QualitySettings.vSyncCount = on ? 1 : 0;
++            Debug.Log($"[QA-VSYNC] phase=apply pid={System.Diagnostics.Process.GetCurrentProcess().Id} frame={Time.frameCount} requested={on} actual={QualitySettings.vSyncCount}");
++        }
+     }
+ 
+     /// <summary>올리거나 초점이 오면 상세를 보이고 벗어나면 닫는다.</summary>

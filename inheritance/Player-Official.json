@@ -1,0 +1,23 @@
+{
+  "exit": 0,
+  "head": "2135ae273840387fef105f1768c08b74e466c7c4",
+  "dirty": [],
+  "end": "2026-12-29T00:09:57.4587108+09:00",
+  "hashes": [
+    {
+      "Path": "C:\\Users\\[local-user]\\Documents\\DarkLegion\\MS-07-CLOSURE-QA-01-FIX-01\\Player-Official\\DarkLegion.exe",
+      "Hash": "F06DFA52EE526DF882A71502F7868A98FC019F9E9696E4CC6EEA00E964F9F1DF"
+    },
+    {
+      "Path": "C:\\Users\\[local-user]\\Documents\\DarkLegion\\MS-07-CLOSURE-QA-01-FIX-01\\Player-Official\\DarkLegion_Data\\Managed\\Assembly-CSharp.dll",
+      "Hash": "F127996C06C1C82DA8CE1B6506D14D891FF1F05221C9EB43AF07F6B4FDFE9BFA"
+    },
+    {
+      "Path": "C:\\Users\\[local-user]\\Documents\\DarkLegion\\MS-07-CLOSURE-QA-01-FIX-01\\Player-Official\\UnityPlayer.dll",
+      "Hash": "4909F001142F07FC7C9DC94411A168B61D49110CEAC2DAB9116DE08A3D56AD5D"
+    }
+  ],
+  "tree": "fc5386521330b4cdfcd0393ca54318f406945085",
+  "start": "2026-12-29T00:07:26.7331220+09:00",
+  "args": "-batchmode -quit -projectPath C:\\dl-ms07-settings-fix01\\DarkLegion -darkLegionQa -buildTarget Win64 -buildWindows64Player C:\\Users\\[local-user]\\Documents\\DarkLegion\\MS-07-CLOSURE-QA-01-FIX-01\\Player-Official\\DarkLegion.exe -logFile C:\\Users\\[local-user]\\Documents\\DarkLegion\\MS-07-CLOSURE-QA-01-FIX-01\\Player-Official.log"
+}

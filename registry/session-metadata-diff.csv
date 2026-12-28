@@ -1,0 +1,5 @@
+name,type,before,after,status
+unity.player_session_count_h922449978,REG_BINARY,63,68,기존 값 변경
+unity.player_sessionid_h1351336811,REG_BINARY,[세션 식별값 비공개],[세션 식별값 비공개],기존 값 변경
+unity_connect.mega_session_id_h1802243016,REG_BINARY,[세션 식별값 비공개],[세션 식별값 비공개],기존 값 변경
+unity_connect.session_id_h4145606137,REG_BINARY,[세션 식별값 비공개],[세션 식별값 비공개],기존 값 변경

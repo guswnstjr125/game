@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="1" result="Failed(Child)" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-12-28 15:05:32Z" end-time="2026-12-28 15:05:33Z" duration="1.4393615">
+  <test-suite type="TestSuite" id="1249" name="DarkLegion" fullname="DarkLegion" runstate="Runnable" testcasecount="206" result="Failed" site="Child" start-time="2026-12-28 15:05:32Z" end-time="2026-12-28 15:05:33Z" duration="1.439362" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="PlayMode" />
+    </properties>
+    <failure>
+      <message><![CDATA[One or more child tests had errors]]></message>
+    </failure>
+    <test-suite type="Assembly" id="1242" name="DarkLegion.Tests.PlayMode.dll" fullname="C:/dl-ms07-settings-fix01/DarkLegion/Library/ScriptAssemblies/DarkLegion.Tests.PlayMode.dll" runstate="Runnable" testcasecount="206" result="Failed" site="Child" start-time="2026-12-28 15:05:32Z" end-time="2026-12-28 15:05:33Z" duration="1.425062" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="14332" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="PlayMode" />
+        <property name="EditorOnly" value="False" />
+      </properties>
+      <failure>
+        <message><![CDATA[One or more child tests had errors]]></message>
+      </failure>
+      <test-suite type="TestSuite" id="1243" name="DarkLegion" fullname="DarkLegion" runstate="Runnable" testcasecount="206" result="Failed" site="Child" start-time="2026-12-28 15:05:32Z" end-time="2026-12-28 15:05:33Z" duration="1.420988" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <failure>
+          <message><![CDATA[One or more child tests had errors]]></message>
+        </failure>
+        <test-suite type="TestSuite" id="1244" name="Tests" fullname="DarkLegion.Tests" runstate="Runnable" testcasecount="206" result="Failed" site="Child" start-time="2026-12-28 15:05:32Z" end-time="2026-12-28 15:05:33Z" duration="1.417696" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <failure>
+            <message><![CDATA[One or more child tests had errors]]></message>
+          </failure>
+          <test-suite type="TestSuite" id="1245" name="PlayMode" fullname="DarkLegion.Tests.PlayMode" runstate="Runnable" testcasecount="206" result="Failed" site="Child" start-time="2026-12-28 15:05:32Z" end-time="2026-12-28 15:05:33Z" duration="1.412719" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <failure>
+              <message><![CDATA[One or more child tests had errors]]></message>
+            </failure>
+            <test-suite type="TestFixture" id="1044" name="Imp051TitleClassSettingsPlayModeTests" fullname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests" classname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests" runstate="Runnable" testcasecount="14" result="Failed" site="Child" start-time="2026-12-28 15:05:32Z" end-time="2026-12-28 15:05:33Z" duration="1.401491" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0">
+              <properties>
+                <property name="Category" value="IMP_051" />
+              </properties>
+              <failure>
+                <message><![CDATA[One or more child tests had errors]]></message>
+              </failure>
+              <test-case id="1050" name="FirstMap_WithGuidesDisabled_DoesNotOfferOrConsumeGuides" fullname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests.FirstMap_WithGuidesDisabled_DoesNotOfferOrConsumeGuides" methodname="FirstMap_WithGuidesDisabled_DoesNotOfferOrConsumeGuides" classname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests" runstate="Runnable" seed="154481866" result="Failed" start-time="2026-12-28 15:05:32Z" end-time="2026-12-28 15:05:33Z" duration="1.376552" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <failure>
+                  <message><![CDATA[  OFF 상태에서는 최초 자동 제안을 표시하지 않는다
+  Expected: null
+  But was:  <GuideShow (DarkLegion.UI.SubmitButton)>
+]]></message>
+                  <stack-trace><![CDATA[at DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests+<FirstMap_WithGuidesDisabled_DoesNotOfferOrConsumeGuides>d__14.MoveNext () [0x00134] in C:\dl-ms07-settings-fix01\DarkLegion\Assets\_Project\Tests\PlayMode\Imp051TitleClassSettingsPlayModeTests.cs:140
+at UnityEngine.TestTools.TestEnumerator+<Execute>d__7.MoveNext () [0x0004e] in .\Library\PackageCache\com.unity.test-framework@bd7f943e9647\UnityEngine.TestRunner\NUnitExtensions\Attributes\TestEnumerator.cs:44
+]]></stack-trace>
+                </failure>
+                <output><![CDATA[[금지 서비스 호출] 계측 켜짐, 메서드 3개: RunFlow 0 · 레거시 전용 153개: 0
+Saving results to: C:/Users/[local-user]/AppData/LocalLow/DL-MS07-FIX01-Test/DarkLegion\TestResults.xml
+]]></output>
+              </test-case>
+            </test-suite>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

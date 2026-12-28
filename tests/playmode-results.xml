@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="18" result="Passed" total="18" passed="18" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-12-28 15:06:55Z" end-time="2026-12-28 15:07:05Z" duration="9.5629072">
+  <test-suite type="TestSuite" id="1249" name="DarkLegion" fullname="DarkLegion" runstate="Runnable" testcasecount="206" result="Passed" start-time="2026-12-28 15:06:55Z" end-time="2026-12-28 15:07:05Z" duration="9.562907" total="18" passed="18" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="PlayMode" />
+    </properties>
+    <test-suite type="Assembly" id="1242" name="DarkLegion.Tests.PlayMode.dll" fullname="C:/dl-ms07-settings-fix01/DarkLegion/Library/ScriptAssemblies/DarkLegion.Tests.PlayMode.dll" runstate="Runnable" testcasecount="206" result="Passed" start-time="2026-12-28 15:06:55Z" end-time="2026-12-28 15:07:05Z" duration="9.548608" total="18" passed="18" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="11252" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="PlayMode" />
+        <property name="EditorOnly" value="False" />
+      </properties>
+      <test-suite type="TestSuite" id="1243" name="DarkLegion" fullname="DarkLegion" runstate="Runnable" testcasecount="206" result="Passed" start-time="2026-12-28 15:06:55Z" end-time="2026-12-28 15:07:05Z" duration="9.544267" total="18" passed="18" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="1244" name="Tests" fullname="DarkLegion.Tests" runstate="Runnable" testcasecount="206" result="Passed" start-time="2026-12-28 15:06:55Z" end-time="2026-12-28 15:07:05Z" duration="9.540493" total="18" passed="18" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestSuite" id="1245" name="PlayMode" fullname="DarkLegion.Tests.PlayMode" runstate="Runnable" testcasecount="206" result="Passed" start-time="2026-12-28 15:06:55Z" end-time="2026-12-28 15:07:05Z" duration="9.536594" total="18" passed="18" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-suite type="TestFixture" id="1027" name="Imp050bInputGatingPlayModeTests" fullname="DarkLegion.Tests.PlayMode.Imp050bInputGatingPlayModeTests" classname="DarkLegion.Tests.PlayMode.Imp050bInputGatingPlayModeTests" runstate="Runnable" testcasecount="10" result="Passed" start-time="2026-12-28 15:06:55Z" end-time="2026-12-28 15:06:57Z" duration="2.112772" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties>
+                <property name="Category" value="IMP_050B" />
+              </properties>
+              <test-case id="1034" name="F04_F05_F06_LeavingBattle_InvalidatesOldCallbacks_ReentryRunsOnce" fullname="DarkLegion.Tests.PlayMode.Imp050bInputGatingPlayModeTests.F04_F05_F06_LeavingBattle_InvalidatesOldCallbacks_ReentryRunsOnce" methodname="F04_F05_F06_LeavingBattle_InvalidatesOldCallbacks_ReentryRunsOnce" classname="DarkLegion.Tests.PlayMode.Imp050bInputGatingPlayModeTests" runstate="Runnable" seed="525464471" result="Passed" start-time="2026-12-28 15:06:55Z" end-time="2026-12-28 15:06:57Z" duration="2.084087" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="1044" name="Imp051TitleClassSettingsPlayModeTests" fullname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests" classname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests" runstate="Runnable" testcasecount="14" result="Passed" start-time="2026-12-28 15:06:57Z" end-time="2026-12-28 15:07:03Z" duration="5.687052" total="14" passed="14" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties>
+                <property name="Category" value="IMP_051" />
+              </properties>
+              <test-case id="1052" name="BattleGuide_BlocksTheTurn_AndEscapeClosesOnlyTheGuide" fullname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests.BattleGuide_BlocksTheTurn_AndEscapeClosesOnlyTheGuide" methodname="BattleGuide_BlocksTheTurn_AndEscapeClosesOnlyTheGuide" classname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests" runstate="Runnable" seed="584485118" result="Passed" start-time="2026-12-28 15:06:57Z" end-time="2026-12-28 15:06:58Z" duration="0.629265" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[[금지 서비스 호출] 계측 켜짐, 메서드 3개: RunFlow 0 · 레거시 전용 153개: 0
+]]></output>
+              </test-case>
+              <test-case id="1048" name="ClassSelect_ShowsFiveClasses_AndLocksTheUnavailable" fullname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests.ClassSelect_ShowsFiveClasses_AndLocksTheUnavailable" methodname="ClassSelect_ShowsFiveClasses_AndLocksTheUnavailable" classname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests" runstate="Runnable" seed="1676806453" result="Passed" start-time="2026-12-28 15:06:58Z" end-time="2026-12-28 15:06:58Z" duration="0.340961" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[[금지 서비스 호출] 계측 켜짐, 메서드 3개: RunFlow 0 · 레거시 전용 153개: 0
+]]></output>
+              </test-case>
+              <test-case id="1058" name="Credits_OpenAndClose" fullname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests.Credits_OpenAndClose" methodname="Credits_OpenAndClose" classname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests" runstate="Runnable" seed="444827716" result="Passed" start-time="2026-12-28 15:06:58Z" end-time="2026-12-28 15:06:59Z" duration="0.244821" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[[금지 서비스 호출] 계측 켜짐, 메서드 3개: RunFlow 0 · 레거시 전용 153개: 0
+]]></output>
+              </test-case>
+              <test-case id="1053" name="DisableAll_StopsEveryGuide_AndRestartBringsThemBack" fullname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests.DisableAll_StopsEveryGuide_AndRestartBringsThemBack" methodname="DisableAll_StopsEveryGuide_AndRestartBringsThemBack" classname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests" runstate="Runnable" seed="1534420999" result="Passed" start-time="2026-12-28 15:06:59Z" end-time="2026-12-28 15:06:59Z" duration="0.473916" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[[금지 서비스 호출] 계측 켜짐, 메서드 3개: RunFlow 0 · 레거시 전용 153개: 0
+]]></output>
+              </test-case>
+              <test-case id="1049" name="EnterStartsTheRun_AndTheGuideQuestionComesOnce" fullname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests.EnterStartsTheRun_AndTheGuideQuestionComesOnce" methodname="EnterStartsTheRun_AndTheGuideQuestionComesOnce" classname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests" runstate="Runnable" seed="751969952" result="Passed" start-time="2026-12-28 15:06:59Z" end-time="2026-12-28 15:06:59Z" duration="0.349704" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[[금지 서비스 호출] 계측 켜짐, 메서드 3개: RunFlow 0 · 레거시 전용 153개: 0
+]]></output>
+              </test-case>
+              <test-case id="1054" name="EveryGuideText_FitsItsPanel" fullname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests.EveryGuideText_FitsItsPanel" methodname="EveryGuideText_FitsItsPanel" classname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests" runstate="Runnable" seed="714318361" result="Passed" start-time="2026-12-28 15:06:59Z" end-time="2026-12-28 15:07:00Z" duration="0.714940" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[[금지 서비스 호출] 계측 켜짐, 메서드 3개: RunFlow 0 · 레거시 전용 153개: 0
+]]></output>
+              </test-case>
+              <test-case id="1050" name="FirstMap_WithGuidesDisabled_DoesNotOfferOrConsumeGuides" fullname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests.FirstMap_WithGuidesDisabled_DoesNotOfferOrConsumeGuides" methodname="FirstMap_WithGuidesDisabled_DoesNotOfferOrConsumeGuides" classname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests" runstate="Runnable" seed="827971716" result="Passed" start-time="2026-12-28 15:07:00Z" end-time="2026-12-28 15:07:01Z" duration="0.478822" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[[금지 서비스 호출] 계측 켜짐, 메서드 3개: RunFlow 0 · 레거시 전용 153개: 0
+]]></output>
+              </test-case>
+              <test-case id="1056" name="Settings_AQuickEnterTap_AppliesInsteadOfSteppingTheValue" fullname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests.Settings_AQuickEnterTap_AppliesInsteadOfSteppingTheValue" methodname="Settings_AQuickEnterTap_AppliesInsteadOfSteppingTheValue" classname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests" runstate="Runnable" seed="542322145" result="Passed" start-time="2026-12-28 15:07:01Z" end-time="2026-12-28 15:07:01Z" duration="0.201744" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[[금지 서비스 호출] 계측 켜짐, 메서드 3개: RunFlow 0 · 레거시 전용 153개: 0
+]]></output>
+              </test-case>
+              <test-case id="1057" name="Settings_ImmediateItems_AreSaved_AndColorsChangeAtOnce" fullname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests.Settings_ImmediateItems_AreSaved_AndColorsChangeAtOnce" methodname="Settings_ImmediateItems_AreSaved_AndColorsChangeAtOnce" classname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests" runstate="Runnable" seed="1772229229" result="Passed" start-time="2026-12-28 15:07:01Z" end-time="2026-12-28 15:07:01Z" duration="0.316893" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[[금지 서비스 호출] 계측 켜짐, 메서드 3개: RunFlow 0 · 레거시 전용 153개: 0
+]]></output>
+              </test-case>
+              <test-case id="1055" name="Settings_ScreenChange_NeedsConfirmation" fullname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests.Settings_ScreenChange_NeedsConfirmation" methodname="Settings_ScreenChange_NeedsConfirmation" classname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests" runstate="Runnable" seed="1770561921" result="Passed" start-time="2026-12-28 15:07:01Z" end-time="2026-12-28 15:07:02Z" duration="0.463758" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[[금지 서비스 호출] 계측 켜짐, 메서드 3개: RunFlow 0 · 레거시 전용 153개: 0
+]]></output>
+              </test-case>
+              <test-case id="1051" name="SkippingTheGuide_ShowsNothing" fullname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests.SkippingTheGuide_ShowsNothing" methodname="SkippingTheGuide_ShowsNothing" classname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests" runstate="Runnable" seed="1904497467" result="Passed" start-time="2026-12-28 15:07:02Z" end-time="2026-12-28 15:07:02Z" duration="0.391789" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[[금지 서비스 호출] 계측 켜짐, 메서드 3개: RunFlow 0 · 레거시 전용 153개: 0
+]]></output>
+              </test-case>
+              <test-case id="1046" name="Title_WithARunInProgress_BlocksNewRun_AndShowsTheSummaryByName" fullname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests.Title_WithARunInProgress_BlocksNewRun_AndShowsTheSummaryByName" methodname="Title_WithARunInProgress_BlocksNewRun_AndShowsTheSummaryByName" classname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests" runstate="Runnable" seed="1773720929" result="Passed" start-time="2026-12-28 15:07:02Z" end-time="2026-12-28 15:07:02Z" duration="0.520678" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[[금지 서비스 호출] 계측 켜짐, 메서드 3개: RunFlow 0 · 레거시 전용 153개: 0
+]]></output>
+              </test-case>
+              <test-case id="1047" name="Title_WithOnlyALegacySave_KeepsIt_AndAllowsANewRun" fullname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests.Title_WithOnlyALegacySave_KeepsIt_AndAllowsANewRun" methodname="Title_WithOnlyALegacySave_KeepsIt_AndAllowsANewRun" classname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests" runstate="Runnable" seed="246219843" result="Passed" start-time="2026-12-28 15:07:02Z" end-time="2026-12-28 15:07:03Z" duration="0.382999" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[[금지 서비스 호출] 계측 켜짐, 메서드 3개: RunFlow 0 · 레거시 전용 153개: 0
+]]></output>
+              </test-case>
+              <test-case id="1045" name="Title_WithoutASave_OffersNewRunOnly_AndNoTwoFloorButton" fullname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests.Title_WithoutASave_OffersNewRunOnly_AndNoTwoFloorButton" methodname="Title_WithoutASave_OffersNewRunOnly_AndNoTwoFloorButton" classname="DarkLegion.Tests.PlayMode.Imp051TitleClassSettingsPlayModeTests" runstate="Runnable" seed="1778218819" result="Passed" start-time="2026-12-28 15:07:03Z" end-time="2026-12-28 15:07:03Z" duration="0.160616" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[[금지 서비스 호출] 계측 켜짐, 메서드 3개: RunFlow 0 · 레거시 전용 153개: 0
+]]></output>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="1169" name="Imp057bRunScreenPlayModeTests" fullname="DarkLegion.Tests.PlayMode.Imp057bRunScreenPlayModeTests" classname="DarkLegion.Tests.PlayMode.Imp057bRunScreenPlayModeTests" runstate="Runnable" testcasecount="15" result="Passed" start-time="2026-12-28 15:07:03Z" end-time="2026-12-28 15:07:05Z" duration="1.699364" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties>
+                <property name="Category" value="IMP_057B" />
+              </properties>
+              <test-case id="1171" name="NewRun_Battle_Victory_SavesTheReward_AndContinueReturnsThere" fullname="DarkLegion.Tests.PlayMode.Imp057bRunScreenPlayModeTests.NewRun_Battle_Victory_SavesTheReward_AndContinueReturnsThere" methodname="NewRun_Battle_Victory_SavesTheReward_AndContinueReturnsThere" classname="DarkLegion.Tests.PlayMode.Imp057bRunScreenPlayModeTests" runstate="Runnable" seed="1848513679" result="Passed" start-time="2026-12-28 15:07:03Z" end-time="2026-12-28 15:07:04Z" duration="0.646261" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[[금지 서비스 호출] 계측 켜짐, 메서드 3개: RunFlow 0 · 레거시 전용 153개: 0
+]]></output>
+              </test-case>
+              <test-case id="1176" name="Pause_InBattle_BlocksProgress_AndCancelIsTheDefaultConfirmation" fullname="DarkLegion.Tests.PlayMode.Imp057bRunScreenPlayModeTests.Pause_InBattle_BlocksProgress_AndCancelIsTheDefaultConfirmation" methodname="Pause_InBattle_BlocksProgress_AndCancelIsTheDefaultConfirmation" classname="DarkLegion.Tests.PlayMode.Imp057bRunScreenPlayModeTests" runstate="Runnable" seed="1147012530" result="Passed" start-time="2026-12-28 15:07:04Z" end-time="2026-12-28 15:07:04Z" duration="0.506664" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[[금지 서비스 호출] 계측 켜짐, 메서드 3개: RunFlow 0 · 레거시 전용 153개: 0
+]]></output>
+              </test-case>
+              <test-case id="1180" name="PauseFromBattle_ResumeKeepsTheSameBattle_AndTitleContinueRestartsFromEntrySave" fullname="DarkLegion.Tests.PlayMode.Imp057bRunScreenPlayModeTests.PauseFromBattle_ResumeKeepsTheSameBattle_AndTitleContinueRestartsFromEntrySave" methodname="PauseFromBattle_ResumeKeepsTheSameBattle_AndTitleContinueRestartsFromEntrySave" classname="DarkLegion.Tests.PlayMode.Imp057bRunScreenPlayModeTests" runstate="Runnable" seed="416604202" result="Passed" start-time="2026-12-28 15:07:04Z" end-time="2026-12-28 15:07:05Z" duration="0.534852" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[[금지 서비스 호출] 계측 켜짐, 메서드 3개: RunFlow 0 · 레거시 전용 153개: 0
+Saving results to: C:/Users/[local-user]/AppData/LocalLow/DL-MS07-FIX01-Test/DarkLegion\TestResults.xml
+]]></output>
+              </test-case>
+            </test-suite>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

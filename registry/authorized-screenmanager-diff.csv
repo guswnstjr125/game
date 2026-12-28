@@ -1,0 +1,8 @@
+name,type,before,after,status
+Screenmanager Fullscreen mode_h3630240806,REG_DWORD,3,1,기존 값 변경
+Screenmanager Native RefreshRate Denominator_h3121420550,REG_DWORD,1001,1,기존 값 변경
+Screenmanager Native RefreshRate Numerator_h4243137005,REG_DWORD,60000,60,기존 값 변경
+Screenmanager Resolution Height_h2627697771,REG_DWORD,720,1440,기존 값 변경
+Screenmanager Resolution Width_h182942802,REG_DWORD,1280,2560,기존 값 변경
+Screenmanager Window Position X_h4088080503,REG_DWORD,89,0,기존 값 변경
+Screenmanager Window Position Y_h4088080502,REG_DWORD,80,0,기존 값 변경

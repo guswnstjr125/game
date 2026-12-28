@@ -1,0 +1,3 @@
+source,source_sha256,published_path,published_sha256,scope,impact
+FIX-03/before.reg,defe5b0d25b66b0342a0f4223b4d1b01eb914747026980af573ef6c752d644c8,registry/session-metadata-diff.csv,26487f46176bf375f2b0da34fc744d8a6f7862f6caa96d21a01e80f98b565c2f,"세션 식별값·무관한 레지스트리 원문 제외, 화면 값은 별도 CSV","기존 값 존재와 변경 여부, 형식 및 카운터 확인 가능"
+FIX-03/after.reg,ba8f4a92763441104c9508a4b59416c7c9371df09e2f47077d63b2d4d636a586,registry/session-metadata-diff.csv,26487f46176bf375f2b0da34fc744d8a6f7862f6caa96d21a01e80f98b565c2f,"세션 식별값·무관한 레지스트리 원문 제외, 화면 값은 별도 CSV","기존 값 존재와 변경 여부, 형식 및 카운터 확인 가능"

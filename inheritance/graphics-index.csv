@@ -1,0 +1,8 @@
+"화면","원본","SHA256","후보","기능","계승근거","제한"
+"메인","02-main.jpg","66BC3196440786B5D55EB654286F734774387FFF0D95127BB5B2133737A4675D","55d519c4","기존 EXEC-03 PM-original-screens 화면 및 기존 조작 기록","S05 조건식만 제품 변경. 안내 최초 제안 별도","이전 후보의 로컬 캡처. 이번 Windows GUI 아님"
+"클래스 선택","03-class-cards.jpg","6BE2E9B9EAD5805A848E21A062A756D2D57DF470A3E019D3B5DD269A6456900C","55d519c4","기존 EXEC-03 PM-original-screens 화면 및 기존 조작 기록","S05 조건식만 제품 변경. 안내 최초 제안 별도","이전 후보의 로컬 캡처. 이번 Windows GUI 아님"
+"맵","06-S04-map-off.jpg","DF02112E257D14E4911B9CE95811D9DC7BD276A0C0F217FE55FFC886E3A2C3B7","55d519c4","기존 EXEC-03 PM-original-screens 화면 및 기존 조작 기록","S05 조건식만 제품 변경. 안내 최초 제안 별도","이전 후보의 로컬 캡처. 이번 Windows GUI 아님"
+"설정","14-restored-settings.jpg","B3FEFF2BE02DF910D22BA05A786AFE5013EBBC4235E23E08F0F8FEE84A95E5FE","55d519c4","기존 EXEC-03 PM-original-screens 화면 및 기존 조작 기록","S05 조건식만 제품 변경. 안내 최초 제안 별도","이전 후보의 로컬 캡처. 이번 Windows GUI 아님"
+"일반 전투","15-restored-battle.jpg","EC7501B540CE0F70243502F7BF301C54341751257F51F59154661B142309D69E","55d519c4","기존 EXEC-03 PM-original-screens 화면 및 기존 조작 기록","S05 조건식만 제품 변경. 안내 최초 제안 별도","이전 후보의 로컬 캡처. 이번 Windows GUI 아님"
+"카드 보상","16-card-reward-live.jpg","CE2003B1FE6FA045232401FC6DB0F2E89EAFBC3CC53E1D85A3685E3ACB7334B6","55d519c4","기존 EXEC-03 PM-original-screens 화면 및 기존 조작 기록","S05 조건식만 제품 변경. 안내 최초 제안 별도","이전 후보의 로컬 캡처. 이번 Windows GUI 아님"
+"보스","N30-boss.jpg","73E2BF167B76E7F94828F835E37725484D907483B095BEA1BB8345DC63907D05","46c5de69","보스 HP·의도·입력 영역과 실제 진입","BattleScreenView 계열 및 보스 카탈로그 변경 없음. 화면 컨트롤러 등 차이는 남음","이전 후보의 로컬 캡처. 이번 Windows GUI 아님"

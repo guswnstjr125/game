@@ -1,0 +1,27 @@
+{
+  "exit": 0,
+  "head": "2135ae273840387fef105f1768c08b74e466c7c4",
+  "dirty": [
+    " M DarkLegion/Assets/_Project/Scripts/UI/RunScreenController.Settings.cs",
+    " M DarkLegion/Assets/_Project/Scripts/UI/UiPalette.cs",
+    " M DarkLegion/ProjectSettings/GraphicsSettings.asset"
+  ],
+  "end": "2026-12-29T00:10:54.5792406+09:00",
+  "hashes": [
+    {
+      "Path": "C:\\Users\\[local-user]\\Documents\\DarkLegion\\MS-07-CLOSURE-QA-01-FIX-01\\Player-QA-VSync\\DarkLegion.exe",
+      "Hash": "F06DFA52EE526DF882A71502F7868A98FC019F9E9696E4CC6EEA00E964F9F1DF"
+    },
+    {
+      "Path": "C:\\Users\\[local-user]\\Documents\\DarkLegion\\MS-07-CLOSURE-QA-01-FIX-01\\Player-QA-VSync\\DarkLegion_Data\\Managed\\Assembly-CSharp.dll",
+      "Hash": "D5F322F4E0BBD5537553DD3FB41AB615DB7F653D5D9F885E34ECDAE376FB21A2"
+    },
+    {
+      "Path": "C:\\Users\\[local-user]\\Documents\\DarkLegion\\MS-07-CLOSURE-QA-01-FIX-01\\Player-QA-VSync\\UnityPlayer.dll",
+      "Hash": "4909F001142F07FC7C9DC94411A168B61D49110CEAC2DAB9116DE08A3D56AD5D"
+    }
+  ],
+  "tree": "fc5386521330b4cdfcd0393ca54318f406945085",
+  "start": "2026-12-29T00:09:58.5859038+09:00",
+  "args": "-batchmode -quit -projectPath C:\\dl-ms07-settings-fix01\\DarkLegion -darkLegionQa -buildTarget Win64 -buildWindows64Player C:\\Users\\[local-user]\\Documents\\DarkLegion\\MS-07-CLOSURE-QA-01-FIX-01\\Player-QA-VSync\\DarkLegion.exe -logFile C:\\Users\\[local-user]\\Documents\\DarkLegion\\MS-07-CLOSURE-QA-01-FIX-01\\Player-QA-VSync.log"
+}

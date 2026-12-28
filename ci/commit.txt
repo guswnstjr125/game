@@ -1,0 +1,5 @@
+Commit 2135ae273840387fef105f1768c08b74e466c7c4
+Tree fc5386521330b4cdfcd0393ca54318f406945085
+Parent 55d519c451cd7c5af2b53865df2b546e1d63b1dc
+M	DarkLegion/Assets/_Project/Scripts/UI/RunScreenController.Settings.cs
+M	DarkLegion/Assets/_Project/Tests/PlayMode/Imp051TitleClassSettingsPlayModeTests.cs
