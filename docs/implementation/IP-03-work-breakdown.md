@@ -162,23 +162,30 @@ IMP ID는 승인 계획의 고유 키다. 실제 생성 후 별도 등록 대응
 
 ## MS-08 작업 목록
 
+`REVISION-MS08-DOCS-01` 재편으로 MS-08 기존 15개 작업을 유효 대표 7개(권장 실행 순서: `#250 IMP-060` → `#251 IMP-061A` → `#255 IMP-063` → `#395 IMP-099` → `#254 IMP-062` → `#392 IMP-096` → `#256 IMP-064`)로 재편한다. 아래 유효 작업표는 `work-items.json` 활성 항목과 1:1 일치한다.
+
 | ID | 작업명 | Type | Area | 초기 Priority | 초기 Size |
 | --- | --- | --- | --- | --- | --- |
-| IMP-059B | [IMP-059B] 가독성·해상도·오류 통합 QA | test | ui | P1 | M |
 | IMP-060 | [IMP-060] 시뮬레이터 기반 및 공통 정책 | feature | sim/core | P2 | M |
 | IMP-061A | [IMP-061A] BOT-TEMPO 정책 | feature | sim/core | P2 | M |
-| IMP-061B | [IMP-061B] BOT-SURVIVE 정책 | feature | sim/core | P2 | M |
-| IMP-061C | [IMP-061C] BOT-SYNERGY 정책 | feature | sim/core | P2 | M |
-| IMP-062 | [IMP-062] 전체 런 실행 정책 | feature | sim/core | P2 | M |
-| IMP-063 | [IMP-063] 통계·재현성·결과 보고 | feature | sim/core | P2 | M |
-| IMP-064 | [IMP-064] 공식 밸런스 평가 | test | sim/core | P1 | L |
-| IMP-081 | [IMP-081] DL-HBE v1 평가 엔진 | feature | sim/data | P1 | M |
+| IMP-062 | [IMP-062] 전체 런 실행 정책 | feature | sim/run/core | P2 | M |
+| IMP-063 | [IMP-063] 통계·재현성·결과 보고 | feature | sim/core/data | P2 | M |
+| IMP-064 | [IMP-064] 공식 밸런스 평가 | test | sim/core/ui/battle/run/save/data | P1 | L |
 | IMP-096 | [IMP-096] 맵 구성 성립 검사 도구 | feature | run/data | P1 | S |
-| IMP-097 | [IMP-097] Core 회귀 중간 검증(MS-08) | test | core/battle/run/save/data | P1 | M |
-| IMP-098 | [IMP-098] 런 자동화 중간 검증(MS-08) | test | sim/run/core | P1 | M |
-| IMP-099 | [IMP-099] Unity 통합 중간 검증(MS-08) | test | ui/core/data | P1 | M |
-| IMP-100 | [IMP-100] 단일 경로 실플레이 검증(MS-08) | test | ui/battle/run/save | P1 | L |
-| IMP-101 | [IMP-101] 중간 Windows 빌드·실행 검증(MS-08) | test | ui/data/core/save | P1 | M |
+| IMP-099 | [IMP-099] Unity 통합 중간 검증(MS-08) | test | ui/core/battle/run/save/data | P1 | M |
+
+### MS-08 흡수 작업 추적표 (8건 — 이력·HOLD 보존, 유효·완료 집계 제외)
+
+| 흡수 ID | 원래 Issue | 대표 ID | 대표 Issue | 승계 책임 및 보존 사항 |
+| --- | --- | --- | --- | --- |
+| [흡수] IMP-061B | #252 | IMP-061A | #251 | BOT-SURVIVE 독립 정책·휴식 3기능 평가(단일 정책 통합 금지) |
+| [흡수] IMP-061C | #253 | IMP-061A | #251 | BOT-SYNERGY 독립 정책·클래스 공식 명령 평가(단일 정책 통합 금지) |
+| [흡수] IMP-081 | #257 | IMP-063 | #255 | DL-HBE v1 공식 17산식·5Gate 정적 평가(실제 승률과 분리) |
+| [흡수] IMP-059B | #248 | IMP-099 | #395 | 기능 화면 21종 가독성·해상도·설정·RC-UI30·31 공통 대체 계약; 기존 HOLD·RD-20/MS-07 승인 게이트 전부 승계 |
+| [흡수] IMP-097 | #393 | IMP-099 | #395 | 중간 Core 및 데이터 통합 QA; #258 계승 HOLD 전부 승계 |
+| [흡수] IMP-098 | #394 | IMP-062 | #254 | 단일 경로 45노드 전체 런 통합 QA |
+| [흡수] IMP-100 | #396 | IMP-064 | #256 | MS-08 실제 플레이 4런·집중 기능 시나리오·#383/M10/G02~04 재검증 |
+| [흡수] IMP-101 | #397 | IMP-064 | #256 | 중간 Windows Player 빌드·스모크(실제 플레이 선행 실행 순서 명시); 외부 PC·UIA·F035 잔여 책임 보존 |
 
 ## MS-09 작업 목록
 

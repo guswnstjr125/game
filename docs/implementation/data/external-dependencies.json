@@ -97,9 +97,9 @@
     "issue_id": "IMP-058B",
     "blocker": "DESIGN-UI-01"
   },
-  "product_edge_count": 375,
+  "product_edge_count": 366,
   "external_edge_count": 18,
-  "combined_edge_count": 393,
+  "combined_edge_count": 384,
   "gate_changes": [
     {
       "issue_id": "IMP-052A",
@@ -134,7 +134,9 @@
     {
       "issue_id": "IMP-059B",
       "from": "DESIGN-UI-01",
-      "to": "RD-20 개정 승인"
+      "to": "RD-20 개정 승인",
+      "inherited_by": "IMP-099",
+      "note": "REVISION-MS08-DOCS-01에서 IMP-059B(#248)가 IMP-099(#395)로 흡수됨. 기존 RD-20 개정 승인·MS-07 종료 조건 및 HOLD는 IMP-099로 전부 승계한다."
     },
     {
       "issue_id": "IMP-080",

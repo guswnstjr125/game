@@ -8291,7 +8291,7 @@
       "primary_imp_candidate": "IMP-029A",
       "related_imp_candidates": [
         "IMP-068",
-        "IMP-100",
+        "IMP-064",
         "IMP-104"
       ],
       "integration_review_imp": "IMP-069",
@@ -8331,7 +8331,8 @@
         "IMP-029A": [],
         "IMP-068": []
       },
-      "missing_or_conflict": "현재 MVP 범위와 후속부가 공존. RD-22 §3 및 관련 RD 근거 우선."
+      "missing_or_conflict": "현재 MVP 범위와 후속부가 공존. RD-22 §3 및 관련 RD 근거 우선.",
+      "revision_note": "REVISION-MS08-DOCS-01에서 MS-08 실플레이 책임 IMP-100(#396)이 대표 IMP-064(#256)로 흡수 승계됨."
     },
     {
       "id": "RP-06-F85",
@@ -8374,7 +8375,7 @@
       "primary_imp_candidate": "IMP-029A",
       "related_imp_candidates": [
         "IMP-068",
-        "IMP-100",
+        "IMP-064",
         "IMP-104"
       ],
       "integration_review_imp": "IMP-069",
@@ -8414,7 +8415,8 @@
         "IMP-029A": [],
         "IMP-068": []
       },
-      "missing_or_conflict": "현재 MVP 범위와 후속부가 공존. RD-22 §3 및 관련 RD 근거 우선."
+      "missing_or_conflict": "현재 MVP 범위와 후속부가 공존. RD-22 §3 및 관련 RD 근거 우선.",
+      "revision_note": "REVISION-MS08-DOCS-01에서 MS-08 실플레이 책임 IMP-100(#396)이 대표 IMP-064(#256)로 흡수 승계됨."
     },
     {
       "id": "RP-06-F86",
@@ -8457,7 +8459,7 @@
       "primary_imp_candidate": "IMP-029A",
       "related_imp_candidates": [
         "IMP-068",
-        "IMP-100",
+        "IMP-064",
         "IMP-104"
       ],
       "integration_review_imp": "IMP-069",
@@ -8497,7 +8499,8 @@
         "IMP-029A": [],
         "IMP-068": []
       },
-      "missing_or_conflict": "Issue 본문에서 F 번호 단위 승인 배정 미확인. 제시 테스트 참조는 해당 Issue 전체 목록."
+      "missing_or_conflict": "Issue 본문에서 F 번호 단위 승인 배정 미확인. 제시 테스트 참조는 해당 Issue 전체 목록.",
+      "revision_note": "REVISION-MS08-DOCS-01에서 MS-08 실플레이 책임 IMP-100(#396)이 대표 IMP-064(#256)로 흡수 승계됨."
     },
     {
       "id": "RP-06-F87",
@@ -11431,7 +11434,7 @@
       "related_imp_candidates": [
         "IMP-029B",
         "IMP-068",
-        "IMP-100",
+        "IMP-064",
         "IMP-104"
       ],
       "integration_review_imp": "IMP-069",
@@ -11488,7 +11491,8 @@
         "IMP-029B": [],
         "IMP-068": []
       },
-      "missing_or_conflict": "현재 MVP 범위와 후속부가 공존. RD-22 §3 및 관련 RD 근거 우선."
+      "missing_or_conflict": "현재 MVP 범위와 후속부가 공존. RD-22 §3 및 관련 RD 근거 우선.",
+      "revision_note": "REVISION-MS08-DOCS-01에서 MS-08 실플레이 책임 IMP-100(#396)이 대표 IMP-064(#256)로 흡수 승계됨."
     }
   ],
   "excluded_change_candidate": "UI-REV01~12 / DESIGN-UI-01",

@@ -110,76 +110,105 @@ def load_data():
 def validate(data, manifest):
     items = data["work-items.json"]["items"]
     ids = {row["id"]: row for row in items}
-    products = {i for i,row in ids.items() if row["product_issue"]}
+    all_products = {i for i, row in ids.items() if row["product_issue"]}
+    absorbed_products = {i for i in all_products if ids[i].get("status") == "absorbed"}
+    products = all_products - absorbed_products
+    active_ids = products | (set(ids) - all_products)
     counts = manifest["baseline_counts"]
-    require(len(ids) == len(items) and len(products) == counts["product"] and len(ids)-len(products)==counts["design"], "DATA-01~02 작업 ID 및 분류")
-    require(all(re.fullmatch(r"IMP-\d{3}[A-Za-z0-9]*", i) for i in products) and set(ids)-products=={"DESIGN-UI-01"}, "DATA-01~02 ID 형식")
-    require(ids["DESIGN-UI-01"]["milestone"] is None and data["work-items.json"]["max_parallel_implementation"]==counts["parallel"], "별도 설계 및 동시 구현 기준")
+    expected_hist = counts.get("historical_product", counts["product"])
+    expected_abs = counts.get("absorbed_product", 0)
+    require(len(ids) == len(items) and len(all_products) == expected_hist and len(products) == counts["product"] and len(absorbed_products) == expected_abs and len(ids) - len(all_products) == counts["design"], "DATA-01~02 작업 ID 및 분류")
+    require(all(re.fullmatch(r"IMP-\d{3}[A-Za-z0-9]*", i) for i in all_products) and set(ids) - all_products == {"DESIGN-UI-01"}, "DATA-01~02 ID 형식")
+    absorbed_map = manifest.get("absorbed_products", {})
+    require(set(absorbed_map) == absorbed_products, "DATA-01~02 흡수 작업 집합 불일치")
+    for aid, rep in absorbed_map.items():
+        require(ids[aid].get("absorbed_into") == rep and rep in products and ids[aid]["milestone"] == ids[rep]["milestone"], f"DATA-01~02 흡수 매핑 무결성: {aid}->{rep}")
+    require(ids["DESIGN-UI-01"]["milestone"] is None and data["work-items.json"]["max_parallel_implementation"] == counts["parallel"], "별도 설계 및 동시 구현 기준")
     groups = data["milestones.json"]["milestones"]
-    require(len(groups)==len(counts["milestones"]) and Counter(ids[i]["milestone"] for i in products)==counts["milestones"], "DATA-03 Milestone 분포")
-    require(all(set(g["work_items"])=={i for i in products if ids[i]["milestone"]==g["id"]} for g in groups), "DATA-03 Milestone 배정 집합")
-    require(all(x["type"] in {"feature","bug","test","docs","refactor","chore","analysis"} and
+    require(len(groups) == len(counts["milestones"]) and Counter(ids[i]["milestone"] for i in products) == counts["milestones"], "DATA-03 Milestone 분포")
+    require(Counter(ids[i]["milestone"] for i in absorbed_products) == counts.get("absorbed_milestones", {}), "DATA-03 흡수 Milestone 분포")
+    require(all(set(g["work_items"]) == {i for i in products if ids[i]["milestone"] == g["id"]} for g in groups), "DATA-03 Milestone 배정 집합")
+    for g in groups:
+        expected_g_abs = {i for i in absorbed_products if ids[i]["milestone"] == g["id"]}
+        actual_g_abs = {e["id"]: e["absorbed_into"] for e in g.get("absorbed_work_items", [])}
+        require(set(actual_g_abs) == expected_g_abs and all(actual_g_abs[i] == absorbed_map[i] for i in expected_g_abs), f"DATA-03 {g['id']} 흡수 작업 기록")
+    require(all(x["type"] in {"feature", "bug", "test", "docs", "refactor", "chore", "analysis"} and
                 set(x["areas"]) <= set("core battle enemy card monster status run meta data save ui sim".split()) and
-                x["priority"] in {"P0","P1","P2","P3"} and x["size"] in {"S","M","L","XL"} and
-                all(x[k] for k in HEADINGS) and x["ready_check"]==x["id"] for x in items), "DATA-04 메타데이터 및 범위")
-    require(Counter(x["priority"] for x in items)==counts["priority"] and Counter(x["size"] for x in items)==counts["size"], "DATA-04 초기 Priority·Size")
-    require(all(ids[i]["type"]=="feature" for i in manifest["approved_features"]), "DATA-04 승인 유형")
+                x["priority"] in {"P0", "P1", "P2", "P3"} and x["size"] in {"S", "M", "L", "XL"} and
+                all(x[k] for k in HEADINGS) and x["ready_check"] == x["id"] for x in items), "DATA-04 메타데이터 및 범위")
+    active_items = [x for x in items if x["id"] in active_ids]
+    require(Counter(x["priority"] for x in active_items) == counts["priority"] and Counter(x["size"] for x in active_items) == counts["size"], "DATA-04 유효 Priority·Size")
+    if "historical_priority" in counts and "historical_size" in counts:
+        require(Counter(x["priority"] for x in items) == counts["historical_priority"] and Counter(x["size"] for x in items) == counts["historical_size"], "DATA-04 역사 Priority·Size")
+    require(all(ids[i]["type"] == "feature" for i in manifest["approved_features"]), "DATA-04 승인 유형")
     completed = manifest["completed_products"]
-    require(len(completed)==counts["completed"] and all(i in products and ids[i]["milestone"]==m for i,m in completed.items()), "DATA-16 완료 작업 보존")
+    require(len(completed) == counts["completed"] and absorbed_products.isdisjoint(completed) and all(i in products and ids[i]["milestone"] == m for i, m in completed.items()), "DATA-16 완료 작업 보존")
     csv_ids, edges = csv_edges(data["product-dependencies.csv"])
-    require(len(csv_ids)==len(products) and set(csv_ids)==products and len(edges)==counts["product_dependencies"] and all(j in products for _,j in edges), "DATA-05 제품 연결")
+    require(len(csv_ids) == len(products) and set(csv_ids) == products and len(edges) == counts["product_dependencies"] and all(t != j and j in products for t, j in edges), "DATA-05 제품 연결")
     external = data["external-dependencies.json"]
-    ext = {(r["issue_id"],r["blocker"]) for r in external["edges"]}
-    require(len(ext)==len(external["edges"])==counts["external_dependencies"] and ext=={(i,"DESIGN-UI-01") for i in external["reverse_blocks"]} and all(i in products for i,_ in ext), "DATA-06 외부 연결과 역참조")
-    require({i for i,_ in ext}=={i for i in products if ids[i]["milestone"]=="MS-10"}, "DATA-06 MS-10 아트 작업만 외부 차단")
-    require(len(edges|ext)==counts["product_dependencies"]+counts["external_dependencies"], "DATA-07 전체 연결")
-    graph = TopologicalSorter({i:{j for t,j in edges|ext if t==i} for i in ids})
-    require(len(tuple(graph.static_order()))==len(ids), "DATA-07 DAG 또는 누락 참조")
-    require(all(set(g["prerequisite_work_items"])=={p for i,p in edges if i in g["work_items"] and p not in g["work_items"]} for g in groups), "DATA-03 단계별 선행 연결")
-    rp = {r["id"]:r for r in data["rp-traceability.json"]["entries"]}
-    require(len(rp)==len(data["rp-traceability.json"]["entries"])==counts["rp"] and all(r["rd_links"] for r in rp.values()), "DATA-08 RP 근거")
+    ext = {(r["issue_id"], r["blocker"]) for r in external["edges"]}
+    require(len(ext) == len(external["edges"]) == counts["external_dependencies"] and ext == {(i, "DESIGN-UI-01") for i in external["reverse_blocks"]} and all(i in products for i, _ in ext), "DATA-06 외부 연결과 역참조")
+    require(external["product_edge_count"] == counts["product_dependencies"] and external["external_edge_count"] == counts["external_dependencies"] and external["combined_edge_count"] == counts["product_dependencies"] + counts["external_dependencies"], "DATA-06 외부 연결 집계 일치")
+    require({i for i, _ in ext} == {i for i in products if ids[i]["milestone"] == "MS-10"}, "DATA-06 MS-10 아트 작업만 외부 차단")
+    require(len(edges | ext) == counts["product_dependencies"] + counts["external_dependencies"], "DATA-07 전체 연결")
+    graph = TopologicalSorter({i: {j for t, j in edges | ext if t == i} for i in active_ids})
+    require(len(tuple(graph.static_order())) == len(active_ids), "DATA-07 DAG 또는 누락 참조")
+    require(all(set(g["prerequisite_work_items"]) == {p for i, p in edges if i in g["work_items"] and p not in g["work_items"]} for g in groups), "DATA-03 단계별 선행 연결")
+    rp = {r["id"]: r for r in data["rp-traceability.json"]["entries"]}
+    require(len(rp) == len(data["rp-traceability.json"]["entries"]) == counts["rp"] and all(r["rd_links"] for r in rp.values()), "DATA-08 RP 근거")
     for req, links in manifest["approved_rp"].items():
-        require(set(rp[req]["approved_issue_scope"])==set(links) and set(links)<=products, f"DATA-08 {req} 승인 연결")
+        require(set(rp[req]["approved_issue_scope"]) == set(links) and set(links) <= products, f"DATA-08 {req} 승인 연결")
     hist = data["historical-test-mapping.json"]
-    require(hist["status_counts"]==counts["history"] and len(hist["entries"])==counts["history"]["VERIFIED"]+counts["history"]["CANDIDATE"] and len(hist["supplemental_rd04"])==counts["rd04"] and not hist["actual_tests_run"], "DATA-09 역사 테스트 범위")
+    require(hist["status_counts"] == counts["history"] and len(hist["entries"]) == counts["history"]["VERIFIED"] + counts["history"]["CANDIDATE"] and len(hist["supplemental_rd04"]) == counts["rd04"] and not hist["actual_tests_run"], "DATA-09 역사 테스트 범위")
     rc = data["rc-mapping.json"]
     approved_rc = set(manifest.get("approved_rc_contracts", []))
-    require(len({r["group_id"] for r in rc["entries"]})==counts["rc"] and approved_rc <= {r["group_id"] for r in rc["entries"]}, "DATA-10 RC 계약 집합")
+    require(len({r["group_id"] for r in rc["entries"]}) == counts["rc"] and approved_rc <= {r["group_id"] for r in rc["entries"]}, "DATA-10 RC 계약 집합")
     for r in rc["entries"]:
         if r["group_id"] in approved_rc:
-            require(r["mapping_status"]=="CONFIRMED" and r.get("original_contract") is None and bool(r.get("approved_contract")) and bool(r.get("primary_implementation_imp")) and bool(r.get("integration_verification_imp")), f"DATA-10 승인 RC 계약 {r['group_id']}")
+            require(r["mapping_status"] == "CONFIRMED" and r.get("original_contract") is None and bool(r.get("approved_contract")) and r.get("primary_implementation_imp") in products and r.get("integration_verification_imp") in products, f"DATA-10 승인 RC 계약 {r['group_id']}")
+            if r["group_id"] in {"RC-UI30", "RC-UI31"}:
+                require(r["primary_implementation_imp"] == "IMP-099" and r["integration_verification_imp"] == "IMP-099" and r.get("final_integration_verification_imp") == "IMP-067" and r["approved_contract"].get("historical_original_present") is False, f"DATA-10 RC-UI30·31 공통 대체 계약 {r['group_id']}")
         else:
-            require(r["mapping_status"]=="UNRESOLVED", f"DATA-10 미승인 RC 상태 {r['group_id']}")
+            require(r["mapping_status"] == "UNRESOLVED", f"DATA-10 미승인 RC 상태 {r['group_id']}")
+    require("RC-UI30" in ids["IMP-099"]["test_refs"] and "RC-UI31" in ids["IMP-099"]["test_refs"], "DATA-10 IMP-099 RC-UI30·31 승계 참조")
     require("RC-SAVE-16" in ids["IMP-046"]["test_refs"] and "RC-SAVE16" in ids["IMP-049B"]["test_refs"] and not any(t.startswith("RC-PLAN") for x in items for t in x["test_refs"]), "DATA-10 승인된 보류 표기")
     dup = data["duplicate-responsibility.json"]
-    dup_refs = {r["test_ref"]:{a["issue_id"] for a in r["assignments"]} for r in dup["entries"]}
-    require(dup["retained_assignments"]==counts["duplicate_retained"] and len(dup["new_assignments"])==counts["duplicate_new"] and all({i for i,x in ids.items() if t in x["test_refs"]}==owners for t, owners in dup_refs.items()), "DATA-11 중복 책임")
+    dup_refs = {r["test_ref"]: {a["issue_id"] for a in r["assignments"]} for r in dup["entries"]}
+    require(dup["retained_assignments"] == counts["duplicate_retained"] and len(dup["new_assignments"]) == counts["duplicate_new"] and all({i for i, x in ids.items() if t in x["test_refs"]} == owners for t, owners in dup_refs.items()), "DATA-11 중복 책임")
     for t, owners in manifest["approved_t21"].items():
-        require({i for i,x in ids.items() if t in x["test_refs"]}==set(owners), f"DATA-11 {t} 승인 배정")
-    require(all(f"T21-{i:02}" in ids["IMP-064"]["test_refs"] for i in range(1,17)), "DATA-11 IMP-064 회귀 참조")
+        require({i for i, x in ids.items() if t in x["test_refs"]} == set(owners), f"DATA-11 {t} 승인 배정")
+    require(all(f"T21-{i:02}" in ids["IMP-064"]["test_refs"] for i in range(1, 17)), "DATA-11 IMP-064 회귀 참조")
     rules = data["operating-rules.json"]
-    require(len({r["id"] for r in rules["rules"]})==counts["operating_rules"] and rules["official_policy_count"]==counts["pm"], "DATA-12 운영 기준")
+    require(len({r["id"] for r in rules["rules"]}) == counts["operating_rules"] and rules["official_policy_count"] == counts["pm"], "DATA-12 운영 기준")
     pending = data["pending-ready-checks.json"]
-    require({r["issue_id"] for r in pending["issues"]}==set(ids) and pending["ready_issue_count"]==0 and not pending["registration_ready"] and not pending["implementation_ready"], "Ready 전 미해결 추적")
-    require(len(manifest["members"])==manifest["zip_members"]-1 and set(manifest["data_sources"])==set(data), "DATA-14 원본 추적")
-    require(all(digest(canonical_text((DATA/n).read_bytes()))==sha for n,sha in manifest["file_hashes"].items()) and set(manifest["file_hashes"])==set(data), "DATA-15 기준 승인 파일 해시")
+    pending_by_id = {r["issue_id"]: r for r in pending["issues"]}
+    require(set(pending_by_id) == set(ids) and pending["ready_issue_count"] == 0 and not pending["registration_ready"] and not pending["implementation_ready"], "Ready 전 미해결 추적")
+    for aid, rep in absorbed_map.items():
+        require(pending_by_id[aid].get("status") == "ABSORBED" and pending_by_id[aid].get("absorbed_into") == rep, f"Ready 흡수 상태 불일치: {aid}")
+    for pid in products:
+        expected_p = {p for t, p in edges if t == pid}
+        require(set(pending_by_id[pid]["prerequisites"]) == expected_p, f"Ready 선행 동기화 불일치: {pid}")
+    require(len(manifest["members"]) == manifest["zip_members"] - 1 and set(manifest["data_sources"]) == set(data), "DATA-14 원본 추적")
+    require(all(digest(canonical_text((DATA / n).read_bytes())) == sha for n, sha in manifest["file_hashes"].items()) and set(manifest["file_hashes"]) == set(data), "DATA-15 기준 승인 파일 해시")
     docs = manifest["documents"]
-    require({p.name for p in IP.glob("IP-*.md")}==set(docs), "DOC-01 문서 파일 집합")
-    published_ids=set()
-    management=set()
+    require({p.name for p in IP.glob("IP-*.md")} == set(docs), "DOC-01 문서 파일 집합")
+    published_ids = set()
+    management = set()
     for filename, headings in docs.items():
-        body=(IP/filename).read_text(encoding="utf-8")
-        require(re.findall(r"^## (.+)$",body,re.M)==headings, f"DOC-06 {filename} 상위 목차")
-        for target in re.findall(r"\]\(([^)\s]+)\)",body):
-            if not target.startswith(("https://","#")):
-                require((IP/target.split("#")[0]).is_file(), f"DOC-05 {filename}: {target}")
-        published_ids.update(re.findall(r"^\| (IMP-\w+) \|",body,re.M))
-        management.update(re.findall(r"^\| ((?:DOC|DATA|SRC)-\d\d) \|",body,re.M))
-    require(published_ids==products and len(management)==counts["management_rules"], "DATA-13 Markdown 작업·관리 기준 집계")
-    expected_rows={(x["id"],x["title"],x["type"],"/".join(x["areas"]),x["priority"],x["size"]) for x in items if x["id"] in products}
-    table=(IP/"IP-03-work-breakdown.md").read_text(encoding="utf-8")
-    actual_rows={tuple(c.strip() for c in l.split("|")[1:-1]) for l in table.splitlines() if l.startswith("| IMP-")}
-    require(actual_rows==expected_rows, "DATA-13 작업표 값 차이")
+        body = (IP / filename).read_text(encoding="utf-8")
+        require(re.findall(r"^## (.+)$", body, re.M) == headings, f"DOC-06 {filename} 상위 목차")
+        for target in re.findall(r"\]\(([^)\s]+)\)", body):
+            if not target.startswith(("https://", "#")):
+                require((IP / target.split("#")[0]).is_file(), f"DOC-05 {filename}: {target}")
+        published_ids.update(re.findall(r"^\| (IMP-\w+) \|", body, re.M))
+        management.update(re.findall(r"^\| ((?:DOC|DATA|SRC)-\d\d) \|", body, re.M))
+    require(published_ids == products and len(management) == counts["management_rules"], "DATA-13 Markdown 작업·관리 기준 집계")
+    expected_rows = {(x["id"], x["title"], x["type"], "/".join(x["areas"]), x["priority"], x["size"]) for x in items if x["id"] in products}
+    table = (IP / "IP-03-work-breakdown.md").read_text(encoding="utf-8")
+    actual_rows = {tuple(c.strip() for c in l.split("|")[1:-1]) for l in table.splitlines() if l.startswith("| IMP-")}
+    require(actual_rows == expected_rows, "DATA-13 작업표 값 차이")
+    documented_absorbed = set(re.findall(r"^\| \[흡수\] (IMP-\w+) \|", table, re.M))
+    require(documented_absorbed == absorbed_products, "DATA-13 흡수 작업표 추적 누락")
 
 
 def main():
