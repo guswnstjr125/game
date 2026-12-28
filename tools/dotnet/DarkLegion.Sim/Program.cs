@@ -11,6 +11,10 @@ namespace DarkLegion.Sim
                 Console.WriteLine(Help());
                 return 0;
             }
+            if (args.Length > 0 && args[0] == "--official")
+            {
+                return RunOfficialCli(args);
+            }
             string error;
             SimOptions options = SimOptions.Parse(args, out error);
             if (options == null)
@@ -44,6 +48,47 @@ namespace DarkLegion.Sim
                 Console.Error.WriteLine("출력을 쓰지 못했습니다: " + ex.Message);
                 return 3;
             }
+        }
+
+        private static int RunOfficialCli(string[] args)
+        {
+            string classId = "NEC";
+            long seed = 2026L;
+            var scope = OfficialSimScope.SingleBattle;
+            int maxFloor = 1;
+            for (int i = 1; i < args.Length; i++)
+            {
+                if (args[i] == "--class" && i + 1 < args.Length) classId = args[++i];
+                else if (args[i] == "--seed" && i + 1 < args.Length && long.TryParse(args[++i], out long parsedSeed)) seed = parsedSeed;
+                else if (args[i] == "--scope" && i + 1 < args.Length)
+                {
+                    string s = args[++i];
+                    if (s == "battle") scope = OfficialSimScope.SingleBattle;
+                    else if (s == "floor") scope = OfficialSimScope.UpToFloor;
+                    else if (s == "full") scope = OfficialSimScope.FullRun;
+                    else { Console.Error.WriteLine("official scope는 battle|floor|full 중 하나여야 합니다."); return 3; }
+                }
+                else if (args[i] == "--max-floor" && i + 1 < args.Length && int.TryParse(args[++i], out int parsedFloor)) maxFloor = parsedFloor;
+                else { Console.Error.WriteLine("알 수 없거나 값이 누락된 official 옵션: " + args[i]); return 3; }
+            }
+            var sim = new OfficialCoreSimulator();
+            var policy = new MinimalOfficialTestPolicy();
+            var res = sim.Run(new OfficialSimRequest
+            {
+                ClassId = classId,
+                Seed = seed,
+                Scope = scope,
+                MaxFloor = maxFloor
+            }, policy);
+            Console.WriteLine(
+                $"official class={res.ClassId} seed={res.Seed} policy={res.PolicyId} outcome={res.Outcome} "
+                + $"classification={res.Classification} reason={res.EndReason} floor={res.FloorReached} "
+                + $"nodes={res.NodesCompleted} next={res.FinalNodeId} hp={res.FinalHp}/{res.FinalMaxHp} "
+                + $"gold={res.FinalGold} battles={res.Battles.Count} hash={res.FinalStateHash} fp={res.ContentFingerprint}");
+            if (res.Outcome == OfficialSimOutcome.Victory || res.Outcome == OfficialSimOutcome.ScopeCompleted) return 0;
+            if (res.Outcome == OfficialSimOutcome.Defeat || res.Outcome == OfficialSimOutcome.Forfeited) return 1;
+            if (res.Outcome == OfficialSimOutcome.Unfinished) return 2;
+            return 3;
         }
 
         static string Help()
