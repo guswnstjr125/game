@@ -168,5 +168,114 @@ namespace DarkLegion.Tests.PlayMode
                 if (added != null) InputSystem.RemoveDevice(added);
             }
         }
+
+        bool InvokeWantsToQuit()
+        {
+            var method = _controller.GetType().GetMethod("OnWantsToQuit", Hidden);
+            Assert.NotNull(method, "RunScreenController에 OnWantsToQuit 종료 수명주기 처리기가 없다");
+            return (bool)method.Invoke(_controller, null);
+        }
+
+        [UnityTest]
+        public IEnumerator WindowClose_InBattle_DefersQuitOnce_ClosesSession_AndBlocksLateCallbacks()
+        {
+            int quitCalls = 0;
+            Set("QuitApplication", (Action)(() => quitCalls++));
+            yield return EnterBattle();
+            var battleSession = Session.Battle;
+            var oldView = BattleView;
+            var finish = (Action)oldView.GetType().GetField("OnBattleFinished", Hidden).GetValue(oldView);
+            string runId = View.Run.RunId;
+            int writes = _files.RunWrites;
+
+            // 첫 OS 창 닫기(WM_CLOSE): WndProc 밖 다음 Update의 Application.Quit로 넘기며 세션을 정리한다.
+            Assert.IsFalse(InvokeWantsToQuit(), "첫 OS 창 닫기는 다음 프레임 Application.Quit로 한 번 넘겨야 한다");
+            Assert.AreEqual(0, quitCalls, "wantsToQuit 반환 전에는 Application.Quit을 바로 부르지 않아야 한다");
+            Assert.IsTrue(battleSession.IsClosed, "종료 시작 시 활성 전투 세션이 닫혀야 한다");
+
+            // 다음 프레임 전 중복 창 닫기 요청도 WndProc 안에서 바로 종료하지 않고 무시한다.
+            Assert.IsFalse(InvokeWantsToQuit(), "다음 Update 전 중복 WM_CLOSE도 보류되어야 한다");
+
+            // 종료 예약 후 늦은 전투 완료 콜백은 정산·저장을 건드리지 않으며, 다음 Update에서 Application.Quit이 1회 호출된다.
+            finish();
+            yield return Settle();
+            Assert.AreEqual(1, quitCalls, "다음 Update 프레임에서 Application.Quit이 정확히 한 번 호출되어야 한다");
+            Assert.AreEqual(writes, _files.RunWrites, "종료 중 늦은 전투 완료 콜백이 저장을 바꿨다");
+            Assert.IsNull(GameObject.Find("BattleScreen"), "종료 중 새 전투 화면이 열렸다");
+
+            // 메인 루프 Application.Quit 단계의 wantsToQuit는 정상 종료를 허용한다.
+            Assert.IsTrue(InvokeWantsToQuit(), "예약된 메인 루프 종료는 정상 진행되어야 한다");
+            Assert.AreEqual(1, quitCalls, "종료 요청이 중복 호출되지 않아야 한다");
+
+            // 새 컨트롤러로 공식 이어하기 시 동일 런·전투 시작 체크포인트로 복원된다.
+            Close();
+            yield return Launch();
+            Assert.AreEqual(RunScreen.Title, View.Screen);
+            Assert.IsTrue(View.Title.CanContinue);
+            yield return Press("ContinueRun");
+            Assert.AreEqual(RunScreen.Battle, View.Screen);
+            Assert.AreEqual(runId, View.Run.RunId);
+        }
+
+        [UnityTest]
+        public IEnumerator WindowClose_WhileSaving_WaitsForInFlightSave_ThenCompletesQuitOnce()
+        {
+            int quitCalls = 0;
+            Set("QuitApplication", (Action)(() => quitCalls++));
+            yield return StartRun();
+            int writesBefore = _files.RunWrites;
+            _files.DelayMilliseconds = 350;
+
+            Named("Node_1").onClick.Invoke();
+            yield return null;
+            Assert.IsTrue(Get<bool>("Busy"), "지연 저장이 진행 중이어야 한다");
+
+            // 저장 진행 중 창 닫기(중복 포함): 저장이 끝날 때까지 Application.Quit를 보류한다.
+            Assert.IsFalse(InvokeWantsToQuit());
+            Assert.IsFalse(InvokeWantsToQuit());
+            Assert.AreEqual(0, quitCalls, "저장 완료 전에 종료가 호출되면 안 된다");
+
+            yield return Settle();
+            Assert.Greater(_files.RunWrites, writesBefore, "진행 중이던 저장이 완료되어야 한다");
+            Assert.AreEqual(1, quitCalls, "저장 완료 직후 종료가 한 번 호출되어야 한다");
+            Assert.IsNull(GameObject.Find("BattleScreen"), "종료 확정 후 새 전투 화면이 열리면 안 된다");
+            Assert.IsTrue(InvokeWantsToQuit(), "저장 완료 후 예약된 종료는 즉시 허용되어야 한다");
+        }
+
+        [UnityTest]
+        public IEnumerator MenuQuit_WhenIdle_AllowsImmediateQuit_AndIsIdempotent()
+        {
+            int quitCalls = 0;
+            Set("QuitApplication", (Action)(() => quitCalls++));
+            yield return Press("QuitGame");
+            yield return Press("ConfirmAccept");
+            Assert.AreEqual(1, quitCalls, "공식 메뉴 종료는 Application.Quit를 한 번 호출해야 한다");
+            Assert.IsTrue(InvokeWantsToQuit(), "공식 메뉴 종료는 추가 지연 없이 즉시 허용되어야 한다");
+            Assert.AreEqual(1, quitCalls);
+        }
+
+        [UnityTest]
+        public IEnumerator Shutdown_RejectsFurtherCommands_AndCleansUpOnDestroy()
+        {
+            int quitCalls = 0;
+            Set("QuitApplication", (Action)(() => quitCalls++));
+            yield return StartRun();
+            int writes = _files.RunWrites;
+
+            Assert.IsFalse(InvokeWantsToQuit());
+            Assert.AreEqual(0, quitCalls);
+
+            // 종료 상태에서는 추가 진행 입력이 수락되지 않으며, 다음 Update에서 종료가 1회 호출된다.
+            Named("Node_1").onClick.Invoke();
+            yield return Settle();
+            Assert.AreEqual(1, quitCalls);
+            Assert.AreEqual(writes, _files.RunWrites);
+            Assert.IsNull(GameObject.Find("BattleScreen"));
+
+            // 파괴 시 중복 호출·예외 없이 정리된다.
+            Close();
+            yield return null;
+            Assert.IsNull(GameObject.Find("RunScreens"));
+        }
     }
 }

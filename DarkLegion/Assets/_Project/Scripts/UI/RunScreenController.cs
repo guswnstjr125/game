@@ -27,6 +27,8 @@ namespace DarkLegion.UI
         public string OfficialCatalogDirectory { get; set; }
         /// <summary>저장 파일 접근. null이면 실제 디스크다.</summary>
         public ISaveFileSystem Files { get; set; }
+        /// <summary>실제 종료 호출. null이면 Application.Quit을 쓴다. 시험은 Start 전에 바꾼다.</summary>
+        public Action QuitApplication { get; set; }
 
         public RunViewModel View { get; private set; }
         public RunScreenSession Session { get; private set; }
@@ -57,6 +59,8 @@ namespace DarkLegion.UI
         string _shownKey;
         bool _battleFinished;
         bool _pauseDeferred;
+        bool _quitting;
+        bool _allowNativeQuit;
         bool _inactive;
         bool _focused = true;
         int _escapeFrame = -1;
@@ -74,6 +78,8 @@ namespace DarkLegion.UI
 
         void Start()
         {
+            Application.wantsToQuit += OnWantsToQuit;
+            Application.quitting += OnApplicationQuitting;
             Build();
             _gate.Take("Start", RestingState);
             try
@@ -100,6 +106,9 @@ namespace DarkLegion.UI
 
         void OnDestroy()
         {
+            Application.wantsToQuit -= OnWantsToQuit;
+            Application.quitting -= OnApplicationQuitting;
+            _quitting = true;
             _binding.Unbind();
             CloseBattle();
             if (_root != null) Destroy(_root.gameObject);
@@ -116,7 +125,7 @@ namespace DarkLegion.UI
         /// </summary>
         internal bool Submit(UiInputRequest request, Func<RunScreenSession, bool> command, bool conditionMet = false)
         {
-            if (Session == null || Busy || Shown(_guideRoot) || Shown(_offerRoot) || Shown(_cardsRoot) || Shown(_floorRoot)) return false;
+            if (_quitting || Session == null || Busy || Shown(_guideRoot) || Shown(_offerRoot) || Shown(_cardsRoot) || Shown(_floorRoot)) return false;
             return _gate.Submit(_gate.Owner, request, UiInputState.Saving, () => Execute(command), conditionMet) == UiInputResult.Accepted;
         }
 
@@ -144,11 +153,16 @@ namespace DarkLegion.UI
             if (work.IsFaulted)
             {
                 Debug.LogException(work.Exception.GetBaseException(), this);
-                Session.EmergencyStop("RUN_SCREEN_FAULT");
+                if (!_quitting) Session.EmergencyStop("RUN_SCREEN_FAULT");
             }
             else if (Session.LastException != null && Session.Error?.Kind == RunErrorKind.EmergencyStopped)
             {
                 Debug.LogException(Session.LastException, this);
+            }
+            if (_quitting)
+            {
+                CompleteDeferredQuit();
+                return !work.IsFaulted && work.Result;
             }
             Render();
             return !work.IsFaulted && work.Result;
@@ -170,6 +184,7 @@ namespace DarkLegion.UI
 
         void Render()
         {
+            if (_quitting) return;
             if (Error != null)
             {
                 CloseLayers();
@@ -241,6 +256,7 @@ namespace DarkLegion.UI
 
         void OpenBattle(BattleScreenSession battle)
         {
+            if (_quitting) return;
             _shownBattle = battle;
             _battleFinished = false;
             _panel = null;
@@ -283,6 +299,17 @@ namespace DarkLegion.UI
 
         void Update()
         {
+            if (_quitting)
+            {
+                if (Busy)
+                {
+                    if (_work.IsCompleted) CompleteWork();
+                    else ShowSaving();
+                    return;
+                }
+                CompleteDeferredQuit();
+                return;
+            }
             if (Shown((RectTransform)_banner.transform.parent) && Time.unscaledTime >= _bannerUntil) _banner.transform.parent.gameObject.SetActive(false);
             if (Busy)
             {
@@ -480,7 +507,53 @@ namespace DarkLegion.UI
             cancelled?.Invoke();
         }
 
-        internal void AskQuit() => Confirm("게임을 끝낼까요?", "마지막으로 저장한 지점부터 이어 할 수 있습니다.", "게임 종료", Application.Quit);
+        internal void AskQuit() => Confirm("게임을 끝낼까요?", "마지막으로 저장한 지점부터 이어 할 수 있습니다.", "게임 종료", RequestQuit);
+
+        /// <summary>공식 메뉴 종료. 진행 중인 저장이 있으면 끝난 뒤 종료하고 중복 요청은 한 번만 처리한다.</summary>
+        void RequestQuit()
+        {
+            BeginShutdown();
+            if (!Busy) CompleteDeferredQuit();
+        }
+
+        /// <summary>
+        /// OS 창 닫기(WM_CLOSE)를 메인 루프의 정상 Application.Quit 경로로 넘긴다.
+        /// Windows 창 모드+UIA에서 WndProc 내부 동기 PlayerCleanup의 NotifyUIADestroy 재진입(Unity 6000.3.29f1)을 피하고
+        /// 활성 전투 세션과 진행 중인 저장을 안전하게 정리한다.
+        /// wantsToQuit가 false를 반환하면 Unity가 같은 호출 안의 Application.Quit 요청을 취소하므로,
+        /// 다음 Update 프레임에서 Application.Quit을 호출해 메인 루프 종료로 이어간다.
+        /// </summary>
+        bool OnWantsToQuit()
+        {
+            if (_allowNativeQuit)
+            {
+                BeginShutdown();
+                return true;
+            }
+            BeginShutdown();
+            // 비활성 창에 전달된 WM_CLOSE(작업 표시줄 닫기 등)도 다음 Update에서 즉시 종료되도록 보장한다.
+            if (!Application.isEditor) Application.runInBackground = true;
+            return false;
+        }
+
+        void OnApplicationQuitting() => BeginShutdown();
+
+        void BeginShutdown()
+        {
+            if (_quitting) return;
+            _quitting = true;
+            _battleFinished = false;
+            _pauseDeferred = false;
+            _binding.Unbind();
+            CloseBattle();
+        }
+
+        void CompleteDeferredQuit()
+        {
+            if (_allowNativeQuit) return;
+            _allowNativeQuit = true;
+            (QuitApplication ?? Application.Quit)();
+        }
 
         // ===== 오류 (POP-01) =====
 
