@@ -622,6 +622,273 @@ namespace DarkLegion.Sim.Tests
             }
         }
 
+        // ---------- EXEC-03 F07-A~D 집중 부정 시험 (V01~V04) ----------
+
+        private sealed class InspectionTestSubject
+        {
+            private readonly int _intVal;
+            private readonly string _strVal;
+            private readonly List<string> _listVal;
+            private readonly string _nullableRef;
+
+            public InspectionTestSubject(int intVal, string strVal, List<string> listVal, string nullableRef)
+            {
+                _intVal = intVal;
+                _strVal = strVal;
+                _listVal = listVal;
+                _nullableRef = nullableRef;
+            }
+        }
+
+        [Test]
+        public void PM_F07A_RequiredFieldInspection_FailsClosedOnMissingTypeMismatchAndUnexpectedNull_NeverMasksAsDefault()
+        {
+            // 1. 정상 비기본값 조회 성공
+            var populated = new InspectionTestSubject(7, "hello", new List<string> { "x" }, "opt");
+            Assert.AreEqual(7, OfficialStateComparer.ReadRequiredField<int>(populated, "_intVal"));
+            Assert.AreEqual("hello", OfficialStateComparer.ReadRequiredField<string>(populated, "_strVal"));
+            Assert.AreEqual(1, OfficialStateComparer.ReadRequiredField<List<string>>(populated, "_listVal").Count);
+            Assert.AreEqual("opt", OfficialStateComparer.ReadRequiredField<string>(populated, "_nullableRef", allowNullValue: true));
+
+            // 2. 실제 정상 0, 빈 컬렉션, 정상 허용 null 처리 (오거부 0건)
+            var defaults = new InspectionTestSubject(0, "", new List<string>(), null);
+            Assert.AreEqual(0, OfficialStateComparer.ReadRequiredField<int>(defaults, "_intVal"));
+            Assert.IsEmpty(OfficialStateComparer.ReadRequiredField<List<string>>(defaults, "_listVal"));
+            Assert.IsNull(OfficialStateComparer.ReadRequiredField<string>(defaults, "_nullableRef", allowNullValue: true));
+
+            // 실제 Core에서 활성 전투 중 OfficialRelics는 비-null로 실제 플래그가 조회되고, CloseSession() 후에는 정상 null 허용으로 오류 없이 캡처된다.
+            var sim = new OfficialCoreSimulator(Official);
+            var activeRelicA = sim.OpenBattle(new OfficialBattleSimRequest { ClassId = "NEC", EncounterId = "ENC.F1.N1", RunSeed = 910, BattleSeed = 910 });
+            var activeRelicB = sim.OpenBattle(new OfficialBattleSimRequest { ClassId = "NEC", EncounterId = "ENC.F1.N1", RunSeed = 910, BattleSeed = 910 });
+            Assert.IsNotNull(activeRelicA.Context.OfficialRelics);
+            Assert.That(activeRelicA.CaptureBattleStateSnapshot().CanonicalText, Does.Not.Contain("State=NULL"));
+            activeRelicB.Context.OfficialRelics.S01Used = true;
+            var relicDiff = OfficialStateComparer.CompareBattle(activeRelicA.CaptureBattleStateSnapshot(), activeRelicB.CaptureBattleStateSnapshot());
+            Assert.IsFalse(relicDiff.IsEquivalent, "활성 전투 OfficialRelics.S01Used 상태 차이를 실제 검출해야 한다");
+            Assert.IsTrue(relicDiff.Differences.Any(d => d.StartsWith("Relics:", StringComparison.Ordinal)));
+
+            activeRelicA.Context.CloseSession();
+            var closedSnap = activeRelicA.CaptureBattleStateSnapshot();
+            Assert.IsTrue(closedSnap.IsComparable);
+            Assert.That(closedSnap.CanonicalText, Does.Contain("State=NULL"));
+
+            // 3. 존재하지 않는 필수 필드 조회 실패 (기본값 0/false/null로 은폐 금지)
+            var missingEx = Assert.Throws<OfficialStateInspectionException>(() =>
+                OfficialStateComparer.ReadRequiredField<int>(defaults, "_doesNotExist"));
+            Assert.AreEqual(OfficialStateInspectionErrorKind.MissingField, missingEx.ErrorKind);
+
+            // 4. 필수 필드 타입 불일치
+            var mismatchEx1 = Assert.Throws<OfficialStateInspectionException>(() =>
+                OfficialStateComparer.ReadRequiredField<string>(populated, "_intVal"));
+            Assert.AreEqual(OfficialStateInspectionErrorKind.TypeMismatch, mismatchEx1.ErrorKind);
+            var mismatchEx2 = Assert.Throws<OfficialStateInspectionException>(() =>
+                OfficialStateComparer.ReadRequiredField<int>(populated, "_strVal"));
+            Assert.AreEqual(OfficialStateInspectionErrorKind.TypeMismatch, mismatchEx2.ErrorKind);
+
+            // 5. 정상 null 비허용 필수 필드가 null일 때 실패
+            var nullEx = Assert.Throws<OfficialStateInspectionException>(() =>
+                OfficialStateComparer.ReadRequiredField<List<string>>(new InspectionTestSubject(0, "a", null, null), "_listVal", allowNullValue: false));
+            Assert.AreEqual(OfficialStateInspectionErrorKind.UnexpectedNull, nullEx.ErrorKind);
+
+            // 6. 조회 실패 상태와 정상 기본값 상태의 구분 + 실패 상태끼리도 동등성 PASS 절대 금지
+            var normalAdapter = sim.OpenBattle(new OfficialBattleSimRequest { ClassId = "NEC", EncounterId = "ENC.F1.N1", RunSeed = 911, BattleSeed = 911 });
+            var normalSnap = normalAdapter.CaptureBattleStateSnapshot();
+            var failedSnap1 = OfficialBattleStateSnapshot.CreateUncomparableFailure("MISSING_FIELD", "StatusContainer._normalShield");
+            var failedSnap2 = OfficialBattleStateSnapshot.CreateUncomparableFailure("MISSING_FIELD", "StatusContainer._normalShield");
+
+            var failVsNormal = OfficialStateComparer.CompareBattle(failedSnap1, normalSnap);
+            Assert.IsFalse(failVsNormal.IsComparable);
+            Assert.IsFalse(failVsNormal.IsEquivalent, "조회 실패 상태는 정상 기본값 상태와 동등 PASS로 처리될 수 없다");
+            Assert.IsTrue(failVsNormal.Differences.Any(d => d.StartsWith("UncomparableStateA:", StringComparison.Ordinal)));
+
+            var failVsFail = OfficialStateComparer.CompareBattle(failedSnap1, failedSnap2);
+            Assert.IsFalse(failVsFail.IsComparable);
+            Assert.IsFalse(failVsFail.IsEquivalent, "두 스냅샷이 모두 조회 실패여도 동등 PASS로 처리될 수 없다");
+        }
+
+        [Test]
+        public void PM_F07B_ActiveChoiceAndFieldReservations_CompareWaitingDiscardCandidates_BlockGenericChoiceFalsePass_AndDetectReservationKindDiff()
+        {
+            var sim = new OfficialCoreSimulator(Official);
+
+            // 1. 공식 WaitingDiscard: 동일 후보/대기 수일 때 비교 가능·동등 PASS, 후보 또는 PendingDiscards가 다르면 즉시 불일치 검출
+            {
+                var a = sim.OpenBattle(new OfficialBattleSimRequest { ClassId = "NEC", EncounterId = "ENC.F1.N1", RunSeed = 920, BattleSeed = 920 });
+                var b = sim.OpenBattle(new OfficialBattleSimRequest { ClassId = "NEC", EncounterId = "ENC.F1.N1", RunSeed = 920, BattleSeed = 920 });
+                a.Context.ExecuteJudgment(new JudgmentInputRecord("DiscardA"), ctx => ctx.RequestDiscard(1), JudgmentInputKind.Player);
+                b.Context.ExecuteJudgment(new JudgmentInputRecord("DiscardB"), ctx => ctx.RequestDiscard(1), JudgmentInputKind.Player);
+
+                var snapA = a.CaptureBattleStateSnapshot();
+                var snapB = b.CaptureBattleStateSnapshot();
+                Assert.IsTrue(snapA.IsComparable);
+                Assert.IsTrue(snapB.IsComparable);
+                Assert.That(snapA.CanonicalText, Does.Contain("Kind=WaitingDiscard"));
+                Assert.That(snapA.CanonicalText, Does.Contain("Candidates=["));
+                var eq = OfficialStateComparer.CompareBattle(snapA, snapB);
+                Assert.IsTrue(eq.IsEquivalent, string.Join("; ", eq.Differences));
+
+                // PendingDiscards가 다른 WaitingDiscard(1장 vs 2장) 차이 검출
+                var c = sim.OpenBattle(new OfficialBattleSimRequest { ClassId = "NEC", EncounterId = "ENC.F1.N1", RunSeed = 920, BattleSeed = 920 });
+                c.Context.ExecuteJudgment(new JudgmentInputRecord("DiscardC"), ctx => ctx.RequestDiscard(2), JudgmentInputKind.Player);
+                var diffDiscard = OfficialStateComparer.CompareBattle(snapA, c.CaptureBattleStateSnapshot());
+                Assert.IsTrue(diffDiscard.IsComparable);
+                Assert.IsFalse(diffDiscard.IsEquivalent);
+                Assert.IsTrue(diffDiscard.Differences.Any(d => d.StartsWith("Choice:", StringComparison.Ordinal)));
+            }
+
+            // 2. 비-WaitingDiscard 일반 BattleChoiceRequest<T>: 서로 다른 검증/실행 의미를 가진 두 선택이 거짓 PASS 되지 않도록 비교 불가 차단
+            {
+                var a = PrepareTwoAttackerBattle(sim, seed: 921);
+                var b = PrepareTwoAttackerBattle(sim, seed: 921);
+                a.Context.ExecuteJudgment(new JudgmentInputRecord("GenericA"), ctx =>
+                    Assert.IsTrue(ctx.RequestChoice<int>(x => x > 0, (c, v) => c.Player.CurrentCrystal += v)), JudgmentInputKind.Player);
+                b.Context.ExecuteJudgment(new JudgmentInputRecord("GenericB"), ctx =>
+                    Assert.IsTrue(ctx.RequestChoice<int>(x => x < 0, (c, v) => c.Player.CurrentCrystal -= v)), JudgmentInputKind.Player);
+
+                var snapA = a.CaptureBattleStateSnapshot();
+                var snapB = b.CaptureBattleStateSnapshot();
+                Assert.IsFalse(snapA.IsComparable);
+                Assert.IsFalse(snapB.IsComparable);
+                Assert.That(snapA.UncomparableReason, Does.Contain("UNCOMPARABLE_GENERIC_ACTIVE_CHOICE"));
+                var cmp = OfficialStateComparer.CompareBattle(snapA, snapB);
+                Assert.IsFalse(cmp.IsComparable);
+                Assert.IsFalse(cmp.IsEquivalent, "일반 BattleChoiceRequest<T> 델리게이트 의미 차이는 거짓 동등 PASS가 될 수 없다");
+            }
+
+            // 3. 아군 슬롯 예약 종류(Kind)·소유자 차이 및 적 슬롯 예약 순서 차이 검출
+            {
+                var a = sim.OpenBattle(new OfficialBattleSimRequest { ClassId = "NEC", EncounterId = "ENC.F1.N1", RunSeed = 922, BattleSeed = 922 });
+                var b = sim.OpenBattle(new OfficialBattleSimRequest { ClassId = "NEC", EncounterId = "ENC.F1.N1", RunSeed = 922, BattleSeed = 922 });
+                Assert.IsTrue(a.Context.Field.TryReserveAllySlot(a.Context, SlotPosition.Front, AllyReservationKind.NormalSummon, new object(), out _));
+                Assert.IsTrue(b.Context.Field.TryReserveAllySlot(b.Context, SlotPosition.Front, AllyReservationKind.Revive, new object(), out _));
+                var cmpAlly = OfficialStateComparer.CompareBattle(a.CaptureBattleStateSnapshot(), b.CaptureBattleStateSnapshot());
+                Assert.IsFalse(cmpAlly.IsEquivalent, "동일 슬롯이라도 아군 예약 Kind(NormalSummon vs Revive) 차이를 검출해야 한다");
+                Assert.IsTrue(cmpAlly.Differences.Any(d => d.StartsWith("FieldReservations:", StringComparison.Ordinal)));
+
+                var c = sim.OpenBattle(new OfficialBattleSimRequest { ClassId = "NEC", EncounterId = "ENC.F1.N1", RunSeed = 923, BattleSeed = 923 });
+                var d = sim.OpenBattle(new OfficialBattleSimRequest { ClassId = "NEC", EncounterId = "ENC.F1.N1", RunSeed = 923, BattleSeed = 923 });
+                // 빈 적 슬롯 두 개를 서로 다른 해제 순서로 예약
+                var freeSlots = Enum.GetValues(typeof(SlotPosition)).Cast<SlotPosition>()
+                    .Where(pos => c.Context.Field.At(TeamType.Enemy, pos) == null)
+                    .Take(2)
+                    .ToArray();
+                Assert.AreEqual(2, freeSlots.Length);
+                Assert.IsTrue(c.Context.Field.TryReserveEnemySlot(freeSlots[0]));
+                Assert.IsTrue(c.Context.Field.TryReserveEnemySlot(freeSlots[1]));
+                Assert.IsTrue(d.Context.Field.TryReserveEnemySlot(freeSlots[1]));
+                Assert.IsTrue(d.Context.Field.TryReserveEnemySlot(freeSlots[0]));
+                var cmpEnemyOrder = OfficialStateComparer.CompareBattle(c.CaptureBattleStateSnapshot(), d.CaptureBattleStateSnapshot());
+                Assert.IsFalse(cmpEnemyOrder.IsEquivalent, "적 예약 슬롯의 해제 순서 차이를 검출해야 한다");
+                Assert.IsTrue(cmpEnemyOrder.Differences.Any(x => x.StartsWith("FieldReservations:", StringComparison.Ordinal)));
+            }
+        }
+
+        [Test]
+        public void PM_F07C_ExecutionQueueBoundary_EnforcesEmptyQueueAtStableBoundaries_AndBlocksPendingActionFalsePass()
+        {
+            var sim = new OfficialCoreSimulator(Official);
+
+            // 1. 정상 안정 경계(전투 시작·명령 실행·자동 공격·비상 중단)에서는 실행 대기열이 항상 비어 있고 비교 가능하다.
+            var normal = PrepareTwoAttackerBattle(sim, seed: 930);
+            Assert.IsFalse(normal.Context.Queue.HasPendingActions);
+            Assert.IsTrue(normal.CaptureBattleStateSnapshot().IsComparable);
+            normal.RunAutoAttackAll();
+            Assert.IsFalse(normal.Context.Queue.HasPendingActions);
+            Assert.IsTrue(normal.CaptureBattleStateSnapshot().IsComparable);
+
+            var emergency = PrepareTwoAttackerBattle(sim, seed: 930);
+            TriggerCoreEmergencyStop(emergency.Context);
+            Assert.IsFalse(emergency.Context.Queue.HasPendingActions, "EmergencyCleanup은 대기 큐를 모두 비운다");
+            var emSnap = emergency.CaptureBattleStateSnapshot();
+            Assert.IsTrue(emSnap.IsComparable);
+            Assert.IsFalse(OfficialStateComparer.CompareBattle(normal.CaptureBattleStateSnapshot(), emSnap).IsEquivalent, "비상 중단 상태와 정상 상태를 혼동하면 안 된다");
+
+            // 2. 경계 위반(미실행 액션이 큐에 남은 상태): 서로 다른 액션이 대기 중일 때 거짓 동등 PASS 차단
+            var pendingA = sim.OpenBattle(new OfficialBattleSimRequest { ClassId = "NEC", EncounterId = "ENC.F1.N1", RunSeed = 931, BattleSeed = 931 });
+            var pendingB = sim.OpenBattle(new OfficialBattleSimRequest { ClassId = "NEC", EncounterId = "ENC.F1.N1", RunSeed = 931, BattleSeed = 931 });
+            pendingA.Context.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "PendingA", c => c.Player.CurrentCrystal += 1));
+            pendingB.Context.Queue.EnqueueMain(new EffectAction(BattleActionType.Trigger, "PendingB", c => c.Player.CurrentCrystal += 5));
+            Assert.IsTrue(pendingA.Context.Queue.HasPendingActions);
+            Assert.IsTrue(pendingB.Context.Queue.HasPendingActions);
+
+            var snapA = pendingA.CaptureBattleStateSnapshot();
+            var snapB = pendingB.CaptureBattleStateSnapshot();
+            Assert.IsFalse(snapA.IsComparable);
+            Assert.IsFalse(snapB.IsComparable);
+            Assert.That(snapA.UncomparableReason, Does.Contain("UNSTABLE_BOUNDARY_PENDING_QUEUE_ACTIONS"));
+
+            var cmp = OfficialStateComparer.CompareBattle(snapA, snapB);
+            Assert.IsFalse(cmp.IsComparable);
+            Assert.IsFalse(cmp.IsEquivalent, "실행 대기 액션이 남은 비안정 상태는 절대 동등 PASS로 처리될 수 없다");
+        }
+
+        [Test]
+        public void PM_F07D_EnemyReservesAndPendingWaves_DetectFullUnitStateAndFifoOrderDifferences()
+        {
+            var sim = new OfficialCoreSimulator(Official);
+            string reserveEncounterId = Official.MapSlots
+                .Where(s => !string.IsNullOrEmpty(s.EncounterId))
+                .Select(s => s.EncounterId)
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(id => id, StringComparer.Ordinal)
+                .First(id => sim.OpenBattle(new OfficialBattleSimRequest { ClassId = "NEC", EncounterId = id, RunSeed = 940, BattleSeed = 940 }).Context.EnemyReserveQueueCount >= 2);
+
+            var qField = typeof(BattleContext).GetField("_enemyReserveQueue", BindingFlags.Instance | BindingFlags.NonPublic);
+            var wField = typeof(BattleContext).GetField("_pendingWaves", BindingFlags.Instance | BindingFlags.NonPublic);
+
+            // 1. 적 대기열 개체의 동일 DataId·HP·MaxHP·ATK·DEF 하에서 상태이상·플래그·태그 차이 검출
+            {
+                var a = sim.OpenBattle(new OfficialBattleSimRequest { ClassId = "NEC", EncounterId = reserveEncounterId, RunSeed = 940, BattleSeed = 940 });
+                var b = sim.OpenBattle(new OfficialBattleSimRequest { ClassId = "NEC", EncounterId = reserveEncounterId, RunSeed = 940, BattleSeed = 940 });
+                var qB = (Queue<RuntimeEnemy>)qField.GetValue(b.Context);
+                var firstB = qB.Peek();
+                firstB.Statuses.Apply(StatusType.Weak, 2, b.Context);
+                var cmpStatus = OfficialStateComparer.CompareBattle(a.CaptureBattleStateSnapshot(), b.CaptureBattleStateSnapshot());
+                Assert.IsFalse(cmpStatus.IsEquivalent, "적 대기열 개체의 상태이상(Weak) 차이를 검출해야 한다");
+                Assert.IsTrue(cmpStatus.Differences.Any(d => d.StartsWith("EnemyReserves:", StringComparison.Ordinal)));
+
+                var c = sim.OpenBattle(new OfficialBattleSimRequest { ClassId = "NEC", EncounterId = reserveEncounterId, RunSeed = 940, BattleSeed = 940 });
+                var qC = (Queue<RuntimeEnemy>)qField.GetValue(c.Context);
+                qC.Peek().Flags.Untargetable = true;
+                var cmpFlag = OfficialStateComparer.CompareBattle(a.CaptureBattleStateSnapshot(), c.CaptureBattleStateSnapshot());
+                Assert.IsFalse(cmpFlag.IsEquivalent, "적 대기열 개체의 플래그(Untargetable) 차이를 검출해야 한다");
+                Assert.IsTrue(cmpFlag.Differences.Any(d => d.StartsWith("EnemyReserves:", StringComparison.Ordinal)));
+            }
+
+            // 2. 적 대기열 FIFO 순서 차이 검출 (동일 개체 집합, 순서만 반전)
+            {
+                var a = sim.OpenBattle(new OfficialBattleSimRequest { ClassId = "NEC", EncounterId = reserveEncounterId, RunSeed = 941, BattleSeed = 941 });
+                var b = sim.OpenBattle(new OfficialBattleSimRequest { ClassId = "NEC", EncounterId = reserveEncounterId, RunSeed = 941, BattleSeed = 941 });
+                var qB = (Queue<RuntimeEnemy>)qField.GetValue(b.Context);
+                var items = qB.ToArray();
+                Assert.GreaterOrEqual(items.Length, 2);
+                qB.Clear();
+                // 앞 두 개체 순서 반전
+                qB.Enqueue(items[1]);
+                qB.Enqueue(items[0]);
+                for (int i = 2; i < items.Length; i++) qB.Enqueue(items[i]);
+
+                var cmpOrder = OfficialStateComparer.CompareBattle(a.CaptureBattleStateSnapshot(), b.CaptureBattleStateSnapshot());
+                Assert.IsFalse(cmpOrder.IsEquivalent, "적 대기열 FIFO 순서 차이를 검출해야 한다");
+                Assert.IsTrue(cmpOrder.Differences.Any(d => d.StartsWith("EnemyReserves:", StringComparison.Ordinal)));
+            }
+
+            // 3. 적 대기 웨이브(_pendingWaves)의 Defense·상태이상·순서 차이 검출
+            {
+                var a = sim.OpenBattle(new OfficialBattleSimRequest { ClassId = "NEC", EncounterId = "ENC.F1.N1", RunSeed = 942, BattleSeed = 942 });
+                var b = sim.OpenBattle(new OfficialBattleSimRequest { ClassId = "NEC", EncounterId = "ENC.F1.N1", RunSeed = 942, BattleSeed = 942 });
+                var wA = (List<RuntimeEnemy[]>)wField.GetValue(a.Context);
+                var wB = (List<RuntimeEnemy[]>)wField.GetValue(b.Context);
+                var eA = new RuntimeEnemy("W1", "ENM_W", 20, 5, 1, isBoss: false);
+                var eB = new RuntimeEnemy("W1", "ENM_W", 20, 5, 3, isBoss: false); // 동일 UnitId/DataId/HP/ATK, DEF만 다름
+                wA.Add(new[] { eA });
+                wB.Add(new[] { eB });
+                var cmpWaveDef = OfficialStateComparer.CompareBattle(a.CaptureBattleStateSnapshot(), b.CaptureBattleStateSnapshot());
+                Assert.IsFalse(cmpWaveDef.IsEquivalent, "대기 웨이브 적의 Defense 차이를 검출해야 한다");
+                Assert.IsTrue(cmpWaveDef.Differences.Any(d => d.StartsWith("EnemyReserves:", StringComparison.Ordinal)));
+            }
+        }
+
         [TestCase("NEC")]
         [TestCase("ELE")]
         [TestCase("BEA")]
