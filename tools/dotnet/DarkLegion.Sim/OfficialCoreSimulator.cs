@@ -9,7 +9,7 @@ using DarkLegion.Core;
 namespace DarkLegion.Sim
 {
     /// <summary>
-    /// 단일 공식 전투 세션에 대한 단계별 실행 어댑터 (IMP-060).
+    /// 단일 공식 전투 세션에 대한 단계별 실행 어댑터 (IMP-060, PM-F05/F06/F07/F08).
     /// 공식 <see cref="BattleScreenSession"/>·<see cref="CardInputFlow"/>·<see cref="AutoAttackPlanner"/>·<see cref="TrapZone"/>을
     /// 직접 호출하며 Core 규칙을 복제하거나 우회하지 않는다.
     /// </summary>
@@ -78,8 +78,11 @@ namespace DarkLegion.Sim
             OfficialCommandEnumerator.EnumerateBattle(_session, includeForfeit, _lastAutoAttackerId);
 
         /// <summary>
-        /// 현재 합법 명령 집합에 속한 명령만 실행한다.
-        /// 합법 명령 목록에 없거나 Core가 거부하면 상태를 변경하지 않고 <see cref="OfficialSimOutcome.IllegalCommand"/>를 반환한다.
+        /// 현재 공식 Core 상태에서 직접 재열거한 권위 합법 명령 집합과 모든 실행 인자를 완전 대조한 뒤,
+        /// 검증된 정식 명령 객체(<c>canonical</c>)만 실행한다 (PM-F05/PM-F08).
+        /// 외부에서 위조한 <paramref name="legalCommands"/> 목록이나 동일 Key 변조 인자로 검증을 우회할 수 없다.
+        /// 정책의 불법 명령은 <see cref="OfficialSimOutcome.IllegalCommand"/>(상태·RNG 무변경)로,
+        /// 권위 합법 명령을 Core가 예기치 않게 거부한 경우는 <see cref="OfficialSimOutcome.SimulationError"/>로 분류한다.
         /// </summary>
         public OfficialSimOutcome TryExecute(
             OfficialSimCommand command,
@@ -92,23 +95,38 @@ namespace DarkLegion.Sim
                 detail = _session.Faulted ? "BATTLE_COMMAND_FAULT" : "BATTLE_EMERGENCY_STOPPED";
                 return OfficialSimOutcome.SimulationError;
             }
-            if (command == null || legalCommands == null || !legalCommands.Any(c => c.Equals(command)))
+            if (command == null)
             {
-                detail = command == null ? "NullCommand" : "NotInLegalCommands:" + command.Key;
+                detail = "NullCommand";
+                return OfficialSimOutcome.IllegalCommand;
+            }
+
+            // PM-F05: 외부 주입 legalCommands를 신뢰하지 않고, 항상 현재 Core 상태에서 권위 합법 목록을 재열거한다.
+            var authoritative = GetLegalCommands(includeForfeit: true);
+            var canonical = authoritative.FirstOrDefault(c => c.Equals(command));
+            if (canonical == null)
+            {
+                detail = "NotInAuthoritativeLegalCommands:" + command.Key;
+                return OfficialSimOutcome.IllegalCommand;
+            }
+            if (legalCommands != null && !legalCommands.Any(c => c != null && c.Equals(canonical)))
+            {
+                detail = "NotInAllowedLegalCommands:" + canonical.Key;
                 return OfficialSimOutcome.IllegalCommand;
             }
 
             try
             {
-                switch (command.Kind)
+                // PM-F05: 정책이 반환한 command가 아니라 Core에서 열거·검증된 canonical 객체만 실행한다.
+                switch (canonical.Kind)
                 {
                     case OfficialSimCommandKind.PlayCard:
                     {
-                        var flow = OfficialCommandEnumerator.RebuildCardFlow(_session, command);
+                        var flow = OfficialCommandEnumerator.RebuildCardFlow(_session, canonical);
                         if (flow == null || !_session.TryPlay(flow))
                         {
-                            detail = "CoreRejectedPlayCard:" + command.Key;
-                            return OfficialSimOutcome.IllegalCommand;
+                            detail = "CoreRejectedEnumeratedPlayCard:" + canonical.Key;
+                            return OfficialSimOutcome.SimulationError;
                         }
                         _lastAutoAttackerId = null;
                         CommandsExecuted++;
@@ -116,12 +134,12 @@ namespace DarkLegion.Sim
                     }
                     case OfficialSimCommandKind.Attack:
                     {
-                        if (!_session.TryAttack(command.AttackerUnitId, command.TargetUnitId))
+                        if (!_session.TryAttack(canonical.AttackerUnitId, canonical.TargetUnitId))
                         {
-                            detail = "CoreRejectedAttack:" + command.Key;
-                            return OfficialSimOutcome.IllegalCommand;
+                            detail = "CoreRejectedEnumeratedAttack:" + canonical.Key;
+                            return OfficialSimOutcome.SimulationError;
                         }
-                        _lastAutoAttackerId = command.AttackerUnitId;
+                        _lastAutoAttackerId = canonical.AttackerUnitId;
                         CommandsExecuted++;
                         break;
                     }
@@ -131,13 +149,10 @@ namespace DarkLegion.Sim
                         LastAutoAttackStop = step.Stop;
                         if (step.Stop != AutoAttackStop.None)
                         {
-                            if (step.Stop == AutoAttackStop.EmergencyStopped)
-                            {
-                                detail = "AutoAttackEmergencyStopped";
-                                return OfficialSimOutcome.SimulationError;
-                            }
-                            detail = "AutoAttackRejected:" + step.Stop;
-                            return OfficialSimOutcome.IllegalCommand;
+                            detail = step.Stop == AutoAttackStop.EmergencyStopped
+                                ? "AutoAttackEmergencyStopped"
+                                : "CoreRejectedEnumeratedAutoAttackStep:" + step.Stop;
+                            return OfficialSimOutcome.SimulationError;
                         }
                         AutoAttackStepsExecuted++;
                         _lastAutoAttackerId = step.Attacker.UnitId;
@@ -150,8 +165,8 @@ namespace DarkLegion.Sim
                         LastAutoAttackStop = autoRun.StopReason;
                         if (autoRun.ExecutedPairs.Count == 0 && autoRun.StopReason != AutoAttackStop.EmergencyStopped)
                         {
-                            detail = "AutoAttackNoStep:" + autoRun.StopReason;
-                            return OfficialSimOutcome.IllegalCommand;
+                            detail = "CoreRejectedEnumeratedAutoAttackAll:" + autoRun.StopReason;
+                            return OfficialSimOutcome.SimulationError;
                         }
                         CommandsExecuted++;
                         if (autoRun.StopReason == AutoAttackStop.EmergencyStopped)
@@ -170,8 +185,8 @@ namespace DarkLegion.Sim
                     {
                         if (!_session.TryEndTurn())
                         {
-                            detail = "CoreRejectedEndTurn";
-                            return OfficialSimOutcome.IllegalCommand;
+                            detail = "CoreRejectedEnumeratedEndTurn";
+                            return OfficialSimOutcome.SimulationError;
                         }
                         _lastAutoAttackerId = null;
                         CommandsExecuted++;
@@ -179,10 +194,10 @@ namespace DarkLegion.Sim
                     }
                     case OfficialSimCommandKind.ResolveDiscard:
                     {
-                        if (!_session.TryDiscard(command.CardInstanceId))
+                        if (!_session.TryDiscard(canonical.CardInstanceId))
                         {
-                            detail = "CoreRejectedDiscard:" + command.CardInstanceId;
-                            return OfficialSimOutcome.IllegalCommand;
+                            detail = "CoreRejectedEnumeratedDiscard:" + canonical.CardInstanceId;
+                            return OfficialSimOutcome.SimulationError;
                         }
                         _lastAutoAttackerId = null;
                         CommandsExecuted++;
@@ -193,16 +208,16 @@ namespace DarkLegion.Sim
                         var abandon = RunBattle.Forfeit(_run, _session.Context);
                         if (abandon != BattleAbandonStatus.Accepted)
                         {
-                            detail = "CoreRejectedForfeit:" + abandon;
-                            return OfficialSimOutcome.IllegalCommand;
+                            detail = "CoreRejectedEnumeratedForfeit:" + abandon;
+                            return OfficialSimOutcome.SimulationError;
                         }
                         _session.Close();
                         CommandsExecuted++;
                         return OfficialSimOutcome.Forfeited;
                     }
                     default:
-                        detail = "UnsupportedBattleCommand:" + command.Kind;
-                        return OfficialSimOutcome.IllegalCommand;
+                        detail = "UnsupportedBattleCommand:" + canonical.Kind;
+                        return OfficialSimOutcome.SimulationError;
                 }
             }
             catch (Exception ex)
@@ -299,7 +314,11 @@ namespace DarkLegion.Sim
 
         public int CountAllEvents() => _events.SnapshotBatches().Sum(b => b.Events.Count);
 
-        public string ComputeBattleStateHash() => OfficialCoreSimulator.ComputeBattleStateHash(_session.Context);
+        /// <summary>결정적 상태 동등성 비교용 전체 전투 상태 스냅샷을 캡처한다 (PM-F07).</summary>
+        public OfficialBattleStateSnapshot CaptureBattleStateSnapshot() => OfficialStateComparer.CaptureBattle(_session.Context);
+
+        /// <summary>보고·식별용 요약 SHA-256 해시를 반환한다. 전체 상태 동등성 비교는 <see cref="CaptureBattleStateSnapshot"/>과 <see cref="OfficialStateComparer.CompareBattle"/>을 사용한다 (PM-F07).</summary>
+        public string ComputeBattleStateHash() => CaptureBattleStateSnapshot().SummaryHash;
 
         private bool IsEmergencyState() =>
             _session.Faulted || _session.Context.Queue.EmergencyStopped || _session.Context.Outcome == BattleOutcome.EmergencyStopped;
@@ -324,7 +343,7 @@ namespace DarkLegion.Sim
     }
 
     /// <summary>
-    /// Unity 비의존 공식 Core 시뮬레이터 실행 엔진 (IMP-060).
+    /// Unity 비의존 공식 Core 시뮬레이터 실행 엔진 (IMP-060, PM-F05/F06/F07/F08).
     /// 공식 <see cref="OfficialProductCatalog"/>, <see cref="OfficialRunCheckpointSession"/>,
     /// <see cref="BattleScreenSession"/>, <see cref="CardInputFlow"/>, <see cref="AutoAttackPlanner"/>,
     /// <see cref="TrapZone"/>을 재사용하며 별도의 게임 규칙을 복제하지 않는다.
@@ -388,7 +407,7 @@ namespace DarkLegion.Sim
                     out string errorCode);
 
                 var (installed, fired) = adapter.CountTrapEvents();
-                string stateHash = adapter.ComputeBattleStateHash();
+                var battleSnap = adapter.CaptureBattleStateSnapshot();
                 result.Battles.Add(new OfficialSimBattleRecord
                 {
                     EncounterId = request.EncounterId,
@@ -407,7 +426,9 @@ namespace DarkLegion.Sim
                     LastAutoAttackStop = adapter.LastAutoAttackStop,
                     CommandsExecuted = adapter.CommandsExecuted,
                     EventCount = adapter.CountAllEvents(),
-                    FinalStateHash = stateHash,
+                    BattleRngConsumed = adapter.Context.Random.ConsumedCount,
+                    FinalStateHash = battleSnap.SummaryHash,
+                    FinalBattleSnapshot = battleSnap,
                     EndReason = endReason
                 });
 
@@ -423,12 +444,13 @@ namespace DarkLegion.Sim
                 result.FinalGold = adapter.Session.Run.Gold;
                 result.FinalDeckCardIds.AddRange(adapter.Session.Run.Deck.Select(c => c.CardId));
                 result.FinalRelicIds.AddRange(adapter.Session.Run.Relics);
-                result.FinalStateHash = stateHash;
+                result.FinalBattleSnapshot = battleSnap;
+                result.FinalStateHash = battleSnap.SummaryHash;
                 return result;
             }
             catch (Exception ex)
             {
-                return FailWithError(result, "UNHANDLED_EXCEPTION", ex.GetType().Name + ": " + ex.Message, null);
+                return FailWithError(result, "UNHANDLED_EXCEPTION", ex.GetType().Name + ": " + ex.Message, null, OfficialRunSavePhase.Map);
             }
         }
 
@@ -444,9 +466,12 @@ namespace DarkLegion.Sim
             var result = CreateBaseResult(request.ClassId, request.Seed, policySeed, policy, request.Scope, request.MaxFloor);
 
             OfficialRunCheckpointSession checkpoint = null;
+            int pendingEventLethalGen = 0;
+            IReadOnlyList<string> pendingSpecialCards = null;
+            IReadOnlyList<string> pendingEventCardChoices = null;
             try
             {
-                var memFs = new SimMemoryFileSystem();
+                var memFs = request.MemoryFileSystem ?? new SimMemoryFileSystem();
                 var store = new OfficialRunCheckpointStore(VirtualSaveDir, memFs);
                 var eventData = new GameDataLoadResult();
                 var profile = CreateUnlockedProfile(request.ClassId);
@@ -462,32 +487,30 @@ namespace DarkLegion.Sim
                     out checkpoint,
                     eventData);
                 if (startStatus != OfficialCheckpointStatus.Ok || checkpoint == null)
-                    return FailWithError(result, "OFFICIAL_START_FAILED", startStatus.ToString(), null);
+                    return FailWithError(result, CheckpointErrorCode(startStatus, "OFFICIAL_START_FAILED"), startStatus.ToString(), null, OfficialRunSavePhase.Map);
 
                 policy.BeginRun(new OfficialSimRunContext(request.ClassId, request.Seed, policySeed, _catalog.ContentFingerprint, request.Scope, request.MaxFloor));
 
-                IReadOnlyList<string> pendingSpecialCards = null;
                 BattleContext pendingSpecialBattle = null;
-                int pendingEventLethalGen = 0;
                 int totalSteps = 0;
 
                 while (true)
                 {
                     var run = checkpoint.Run;
                     if (run.Outcome == RunOutcome.Victory)
-                        return FinalizeRunResult(result, run, OfficialSimOutcome.Victory, "OfficialRunVictory");
+                        return FinalizeRunResult(result, run, checkpoint.Phase, OfficialSimOutcome.Victory, "OfficialRunVictory", pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
                     if (run.Outcome == RunOutcome.Defeat)
-                        return FinalizeRunResult(result, run, OfficialSimOutcome.Defeat, run.CurrentHp <= 0 ? "HPDepleted" : "RulesDefeat");
+                        return FinalizeRunResult(result, run, checkpoint.Phase, OfficialSimOutcome.Defeat, run.CurrentHp <= 0 ? "HPDepleted" : "RulesDefeat", pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
                     if (run.Outcome == RunOutcome.Forfeit)
-                        return FinalizeRunResult(result, run, OfficialSimOutcome.Forfeited, "Forfeited");
+                        return FinalizeRunResult(result, run, checkpoint.Phase, OfficialSimOutcome.Forfeited, "Forfeited", pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
 
                     if (request.Scope == OfficialSimScope.SingleBattle && result.Battles.Count >= 1 && run.VisitedNodeIds.Count >= 1)
-                        return FinalizeRunResult(result, run, OfficialSimOutcome.ScopeCompleted, "SingleBattleCompleted");
+                        return FinalizeRunResult(result, run, checkpoint.Phase, OfficialSimOutcome.ScopeCompleted, "SingleBattleCompleted", pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
                     if (request.Scope == OfficialSimScope.UpToFloor && run.Floor > request.MaxFloor)
-                        return FinalizeRunResult(result, run, OfficialSimOutcome.ScopeCompleted, "ReachedTargetFloor");
+                        return FinalizeRunResult(result, run, checkpoint.Phase, OfficialSimOutcome.ScopeCompleted, "ReachedTargetFloor", pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
 
                     if (++totalSteps > request.MaxRunCommandsSafetyLimit)
-                        return FinalizeRunResult(result, run, OfficialSimOutcome.Unfinished, "RunCommandSafetyCap");
+                        return FinalizeRunResult(result, run, checkpoint.Phase, OfficialSimOutcome.Unfinished, "RunCommandSafetyCap", pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
 
                     var legalCommands = OfficialCommandEnumerator.EnumerateRun(
                         checkpoint,
@@ -499,52 +522,66 @@ namespace DarkLegion.Sim
                         out var rewardState,
                         out var shopState,
                         out var restState,
-                        out var eventState);
+                        out var eventState,
+                        pendingEventCardChoices);
 
                     if (legalCommands.Count == 0)
-                        return FailWithError(result, "NO_LEGAL_RUN_COMMANDS", "phase=" + phase + " node=" + run.CurrentNodeId, run);
+                        return FailWithError(result, "NO_LEGAL_RUN_COMMANDS", "phase=" + phase + " node=" + run.CurrentNodeId, run, checkpoint.Phase, pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
 
                     var state = CaptureRunState(run, phase, rewardState, shopState, restState, eventState);
                     var chosen = policy.SelectCommand(state, legalCommands);
-                    if (chosen == null || !legalCommands.Any(c => c.Equals(chosen)))
+
+                    // PM-F05: 전체 실행 인자를 완전 대조해 권위 정식 명령(canonical)만 확정하고 실행한다.
+                    var canonical = chosen == null ? null : legalCommands.FirstOrDefault(c => c.Equals(chosen));
+                    if (canonical == null)
                     {
                         result.IllegalCommandAttempts++;
                         return FinalizeRunResult(
                             result,
                             run,
+                            checkpoint.Phase,
                             OfficialSimOutcome.IllegalCommand,
-                            chosen == null ? "NullCommand" : "IllegalRunCommand:" + chosen.Key);
+                            chosen == null ? "NullCommand" : "IllegalRunCommand:" + chosen.Key,
+                            pendingEventLethalGen,
+                            pendingSpecialCards,
+                            pendingEventCardChoices);
                     }
 
-                    if (request.RecordCommandTrace) result.CommandTrace.Add(chosen.Key);
+                    if (request.RecordCommandTrace) result.CommandTrace.Add(canonical.Key);
                     result.CommandsExecuted++;
 
                     var execOutcome = ExecuteRunCommand(
                         checkpoint,
                         eventData,
-                        chosen,
+                        canonical,
                         request,
                         policy,
                         result,
                         ref pendingSpecialCards,
                         ref pendingSpecialBattle,
                         ref pendingEventLethalGen,
+                        ref pendingEventCardChoices,
                         out string stopReason,
                         out string errorCode);
 
                     if (execOutcome == OfficialSimOutcome.SimulationError)
-                        return FailWithError(result, errorCode ?? "RUN_COMMAND_ERROR", stopReason, checkpoint.Run);
+                        return FailWithError(result, errorCode ?? "RUN_COMMAND_ERROR", stopReason, checkpoint.Run, checkpoint.Phase, pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
                     if (execOutcome != OfficialSimOutcome.InProgress)
-                        return FinalizeRunResult(result, checkpoint.Run, execOutcome, stopReason);
+                        return FinalizeRunResult(result, checkpoint.Run, checkpoint.Phase, execOutcome, stopReason, pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
                 }
             }
             catch (Exception ex)
             {
-                return FailWithError(result, "UNHANDLED_EXCEPTION", ex.GetType().Name + ": " + ex.Message, checkpoint?.Run);
+                return FailWithError(result, "UNHANDLED_EXCEPTION", ex.GetType().Name + ": " + ex.Message, checkpoint?.Run, checkpoint?.Phase ?? OfficialRunSavePhase.Map, pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
             }
         }
 
-        private OfficialSimOutcome ExecuteRunCommand(
+        /// <summary>
+        /// 이미 권위 합법 명령 집합과 완전 대조된 정식 명령(<paramref name="command"/>)을 실행한다 (PM-F05/PM-F08).
+        /// 따라서 이 단계에서 공식 Core가 예기치 않게 거부하거나 체크포인트 저장이 실패(<c>SaveBlocked</c>)하면
+        /// 정책 오류(<c>IllegalCommand</c>)나 패배(<c>Defeat</c>)가 아니라 <see cref="OfficialSimOutcome.SimulationError"/>로 분류한다.
+        /// </summary>
+        internal OfficialSimOutcome ExecuteRunCommand(
             OfficialRunCheckpointSession checkpoint,
             GameDataLoadResult eventData,
             OfficialSimCommand command,
@@ -554,6 +591,7 @@ namespace DarkLegion.Sim
             ref IReadOnlyList<string> pendingSpecialCards,
             ref BattleContext pendingSpecialBattle,
             ref int pendingEventLethalGen,
+            ref IReadOnlyList<string> pendingEventCardChoices,
             out string stopReason,
             out string errorCode)
         {
@@ -570,7 +608,7 @@ namespace DarkLegion.Sim
                     var st = checkpoint.TryForfeit();
                     if (st != OfficialCheckpointStatus.Ok)
                     {
-                        errorCode = "FORFEIT_FAILED";
+                        errorCode = CheckpointErrorCode(st, "FORFEIT_FAILED");
                         stopReason = st + ":" + checkpoint.LastActionStatus;
                         return OfficialSimOutcome.SimulationError;
                     }
@@ -594,7 +632,7 @@ namespace DarkLegion.Sim
                         var st = checkpoint.TryEnterEvent(out _);
                         if (st != OfficialCheckpointStatus.Ok)
                         {
-                            errorCode = "ENTER_EVENT_FAILED";
+                            errorCode = CheckpointErrorCode(st, "ENTER_EVENT_FAILED");
                             stopReason = st + ":" + checkpoint.LastActionStatus;
                             return OfficialSimOutcome.SimulationError;
                         }
@@ -605,7 +643,7 @@ namespace DarkLegion.Sim
                         var st = checkpoint.TryEnterShop(out _);
                         if (st != OfficialCheckpointStatus.Ok)
                         {
-                            errorCode = "ENTER_SHOP_FAILED";
+                            errorCode = CheckpointErrorCode(st, "ENTER_SHOP_FAILED");
                             stopReason = st + ":" + checkpoint.LastActionStatus;
                             return OfficialSimOutcome.SimulationError;
                         }
@@ -616,7 +654,7 @@ namespace DarkLegion.Sim
                         var st = checkpoint.TryEnterRest(out _);
                         if (st != OfficialCheckpointStatus.Ok)
                         {
-                            errorCode = "ENTER_REST_FAILED";
+                            errorCode = CheckpointErrorCode(st, "ENTER_REST_FAILED");
                             stopReason = st + ":" + checkpoint.LastActionStatus;
                             return OfficialSimOutcome.SimulationError;
                         }
@@ -634,14 +672,14 @@ namespace DarkLegion.Sim
                     var st = checkpoint.TryConfirmReward(cardIdx);
                     if (st != OfficialCheckpointStatus.Ok)
                     {
-                        result.IllegalCommandAttempts++;
-                        stopReason = "ConfirmRewardRejected:" + st + ":" + checkpoint.LastActionStatus;
-                        return OfficialSimOutcome.IllegalCommand;
+                        errorCode = CheckpointErrorCode(st, "CORE_REJECTED_REWARD_CONFIRM");
+                        stopReason = st + ":" + checkpoint.LastActionStatus;
+                        return OfficialSimOutcome.SimulationError;
                     }
                     var comp = checkpoint.TryCompleteNode(out _);
                     if (comp != OfficialCheckpointStatus.Ok)
                     {
-                        errorCode = "COMPLETE_NODE_FAILED";
+                        errorCode = CheckpointErrorCode(comp, "COMPLETE_NODE_FAILED");
                         stopReason = comp + ":" + checkpoint.LastActionStatus;
                         return OfficialSimOutcome.SimulationError;
                     }
@@ -656,9 +694,9 @@ namespace DarkLegion.Sim
                     var st = checkpoint.TryFinishSpecialEventBattle(pendingSpecialBattle, idx, skip, out _);
                     if (st != OfficialCheckpointStatus.Ok)
                     {
-                        result.IllegalCommandAttempts++;
-                        stopReason = "SpecialRewardRejected:" + st + ":" + checkpoint.LastActionStatus;
-                        return OfficialSimOutcome.IllegalCommand;
+                        errorCode = CheckpointErrorCode(st, "CORE_REJECTED_SPECIAL_REWARD");
+                        stopReason = st + ":" + checkpoint.LastActionStatus;
+                        return OfficialSimOutcome.SimulationError;
                     }
                     pendingSpecialCards = null;
                     pendingSpecialBattle = null;
@@ -670,10 +708,12 @@ namespace DarkLegion.Sim
                     var st = checkpoint.TryCompleteNode(out _);
                     if (st != OfficialCheckpointStatus.Ok)
                     {
-                        errorCode = "COMPLETE_NODE_FAILED";
+                        errorCode = CheckpointErrorCode(st, "COMPLETE_NODE_FAILED");
                         stopReason = st + ":" + checkpoint.LastActionStatus;
                         return OfficialSimOutcome.SimulationError;
                     }
+                    pendingEventLethalGen = 0;
+                    pendingEventCardChoices = null;
                     return OfficialSimOutcome.InProgress;
                 }
 
@@ -682,9 +722,9 @@ namespace DarkLegion.Sim
                     var st = checkpoint.TryBuyShopOffer(command.TargetId, out _);
                     if (st != OfficialCheckpointStatus.Ok)
                     {
-                        result.IllegalCommandAttempts++;
-                        stopReason = "ShopBuyRejected:" + st + ":" + checkpoint.LastActionStatus;
-                        return OfficialSimOutcome.IllegalCommand;
+                        errorCode = CheckpointErrorCode(st, "CORE_REJECTED_SHOP_BUY");
+                        stopReason = st + ":" + checkpoint.LastActionStatus;
+                        return OfficialSimOutcome.SimulationError;
                     }
                     return OfficialSimOutcome.InProgress;
                 }
@@ -694,9 +734,9 @@ namespace DarkLegion.Sim
                     var st = checkpoint.TryRefreshShop(out _);
                     if (st != OfficialCheckpointStatus.Ok)
                     {
-                        result.IllegalCommandAttempts++;
-                        stopReason = "ShopRefreshRejected:" + st + ":" + checkpoint.LastActionStatus;
-                        return OfficialSimOutcome.IllegalCommand;
+                        errorCode = CheckpointErrorCode(st, "CORE_REJECTED_SHOP_REFRESH");
+                        stopReason = st + ":" + checkpoint.LastActionStatus;
+                        return OfficialSimOutcome.SimulationError;
                     }
                     return OfficialSimOutcome.InProgress;
                 }
@@ -704,13 +744,15 @@ namespace DarkLegion.Sim
                 case OfficialSimCommandKind.ShopRemoveCard:
                 {
                     var st = checkpoint.TryRemoveShopCard(command.RemoveCardInstanceId.GetValueOrDefault(), out var rem);
-                    if (st != OfficialCheckpointStatus.Ok && (rem == null || !rem.NeedsLethalConfirmation))
-                    {
-                        result.IllegalCommandAttempts++;
-                        stopReason = "ShopRemoveRejected:" + st + ":" + checkpoint.LastActionStatus;
-                        return OfficialSimOutcome.IllegalCommand;
-                    }
-                    return OfficialSimOutcome.InProgress;
+                    if (st == OfficialCheckpointStatus.Ok)
+                        return OfficialSimOutcome.InProgress;
+                    // 마지막 카드 제거 시 치명 확인 요청은 공식 정상 전이(ActionRejected + NeedsLethalConfirmation)다 (PM-F08).
+                    if (st == OfficialCheckpointStatus.ActionRejected && rem != null && rem.NeedsLethalConfirmation)
+                        return OfficialSimOutcome.InProgress;
+
+                    errorCode = CheckpointErrorCode(st, "CORE_REJECTED_SHOP_REMOVE");
+                    stopReason = st + ":" + checkpoint.LastActionStatus;
+                    return OfficialSimOutcome.SimulationError;
                 }
 
                 case OfficialSimCommandKind.ShopConfirmLethalRemove:
@@ -718,17 +760,27 @@ namespace DarkLegion.Sim
                     var st = checkpoint.TryRemoveShopCard(command.RemoveCardInstanceId.GetValueOrDefault(), out _, confirmLethalRemoval: true, confirmationGeneration: command.Generation);
                     if (st != OfficialCheckpointStatus.Ok)
                     {
-                        result.IllegalCommandAttempts++;
-                        stopReason = "ShopConfirmLethalRejected:" + st + ":" + checkpoint.LastActionStatus;
-                        return OfficialSimOutcome.IllegalCommand;
+                        errorCode = CheckpointErrorCode(st, "CORE_REJECTED_SHOP_CONFIRM_LETHAL");
+                        stopReason = st + ":" + checkpoint.LastActionStatus;
+                        return OfficialSimOutcome.SimulationError;
                     }
                     return OfficialSimOutcome.InProgress;
                 }
 
                 case OfficialSimCommandKind.ShopCancelLethalRemove:
                 {
-                    checkpoint.TryCancelShopRemoval();
-                    return OfficialSimOutcome.InProgress;
+                    // PM-F08: OfficialRunCheckpointSession.TryCancelShopRemoval()은 정상 취소 시
+                    // 저장하지 않고 ActionRejected + LastActionStatus=="Cancelled"를 반환한다.
+                    // SaveBlocked/NotPlayable/NoPendingConfirmation/ShopNotOpen 등 그 외 모든 결과는 SimulationError다.
+                    var st = checkpoint.TryCancelShopRemoval();
+                    if (st == OfficialCheckpointStatus.ActionRejected
+                        && string.Equals(checkpoint.LastActionStatus, OfficialShopStatus.Cancelled.ToString(), StringComparison.Ordinal))
+                    {
+                        return OfficialSimOutcome.InProgress;
+                    }
+                    errorCode = CheckpointErrorCode(st, "SHOP_CANCEL_REMOVAL_FAILED");
+                    stopReason = st + ":" + checkpoint.LastActionStatus;
+                    return OfficialSimOutcome.SimulationError;
                 }
 
                 case OfficialSimCommandKind.ShopLeave:
@@ -736,14 +788,14 @@ namespace DarkLegion.Sim
                     var st = checkpoint.TryLeaveShop();
                     if (st != OfficialCheckpointStatus.Ok)
                     {
-                        errorCode = "SHOP_LEAVE_FAILED";
+                        errorCode = CheckpointErrorCode(st, "SHOP_LEAVE_FAILED");
                         stopReason = st + ":" + checkpoint.LastActionStatus;
                         return OfficialSimOutcome.SimulationError;
                     }
                     var comp = checkpoint.TryCompleteNode(out _);
                     if (comp != OfficialCheckpointStatus.Ok)
                     {
-                        errorCode = "COMPLETE_NODE_FAILED";
+                        errorCode = CheckpointErrorCode(comp, "COMPLETE_NODE_FAILED");
                         stopReason = comp + ":" + checkpoint.LastActionStatus;
                         return OfficialSimOutcome.SimulationError;
                     }
@@ -755,9 +807,9 @@ namespace DarkLegion.Sim
                     var st = checkpoint.TryRestHeal(out _);
                     if (st != OfficialCheckpointStatus.Ok)
                     {
-                        result.IllegalCommandAttempts++;
-                        stopReason = "RestHealRejected:" + st + ":" + checkpoint.LastActionStatus;
-                        return OfficialSimOutcome.IllegalCommand;
+                        errorCode = CheckpointErrorCode(st, "CORE_REJECTED_REST_HEAL");
+                        stopReason = st + ":" + checkpoint.LastActionStatus;
+                        return OfficialSimOutcome.SimulationError;
                     }
                     return OfficialSimOutcome.InProgress;
                 }
@@ -767,9 +819,9 @@ namespace DarkLegion.Sim
                     var st = checkpoint.TryRestAcquireBuff(command.TargetId, out _);
                     if (st != OfficialCheckpointStatus.Ok)
                     {
-                        result.IllegalCommandAttempts++;
-                        stopReason = "RestBuffRejected:" + st + ":" + checkpoint.LastActionStatus;
-                        return OfficialSimOutcome.IllegalCommand;
+                        errorCode = CheckpointErrorCode(st, "CORE_REJECTED_REST_BUFF");
+                        stopReason = st + ":" + checkpoint.LastActionStatus;
+                        return OfficialSimOutcome.SimulationError;
                     }
                     return OfficialSimOutcome.InProgress;
                 }
@@ -779,9 +831,9 @@ namespace DarkLegion.Sim
                     var st = checkpoint.TryRestPurifyFloorDebuff(command.ChoiceIndex.GetValueOrDefault(), out _);
                     if (st != OfficialCheckpointStatus.Ok)
                     {
-                        result.IllegalCommandAttempts++;
-                        stopReason = "RestPurifyRejected:" + st + ":" + checkpoint.LastActionStatus;
-                        return OfficialSimOutcome.IllegalCommand;
+                        errorCode = CheckpointErrorCode(st, "CORE_REJECTED_REST_PURIFY");
+                        stopReason = st + ":" + checkpoint.LastActionStatus;
+                        return OfficialSimOutcome.SimulationError;
                     }
                     return OfficialSimOutcome.InProgress;
                 }
@@ -796,17 +848,21 @@ namespace DarkLegion.Sim
                         RemoveInstanceId = command.RemoveCardInstanceId
                     };
                     var st = checkpoint.TrySelectEvent(req, out var evRes);
-                    if (evRes != null && evRes.NeedsLethalConfirm)
+                    if (st == OfficialCheckpointStatus.ActionRejected && evRes != null && evRes.NeedsLethalConfirm)
                     {
                         pendingEventLethalGen = evRes.Generation;
+                        pendingEventCardChoices = null;
                         return OfficialSimOutcome.InProgress;
                     }
                     if (st != OfficialCheckpointStatus.Ok)
                     {
-                        result.IllegalCommandAttempts++;
-                        stopReason = "EventSelectRejected:" + st + ":" + checkpoint.LastActionStatus;
-                        return OfficialSimOutcome.IllegalCommand;
+                        errorCode = CheckpointErrorCode(st, "CORE_REJECTED_EVENT_SELECT");
+                        stopReason = st + ":" + checkpoint.LastActionStatus;
+                        return OfficialSimOutcome.SimulationError;
                     }
+                    pendingEventCardChoices = (evRes != null && evRes.NeedsCardChoice)
+                        ? OfficialSimFreeze.List(evRes.CardChoices)
+                        : null;
                     return OfficialSimOutcome.InProgress;
                 }
 
@@ -821,13 +877,22 @@ namespace DarkLegion.Sim
                         CardIndex = skip ? (int?)null : command.ChoiceIndex,
                         SkipCard = skip
                     };
-                    var st = checkpoint.TrySelectEvent(req, out _);
+                    var st = checkpoint.TrySelectEvent(req, out var evRes);
+                    if (st == OfficialCheckpointStatus.ActionRejected && evRes != null && evRes.NeedsLethalConfirm)
+                    {
+                        pendingEventLethalGen = evRes.Generation;
+                        pendingEventCardChoices = null;
+                        return OfficialSimOutcome.InProgress;
+                    }
                     if (st != OfficialCheckpointStatus.Ok)
                     {
-                        result.IllegalCommandAttempts++;
-                        stopReason = "EventCardRejected:" + st + ":" + checkpoint.LastActionStatus;
-                        return OfficialSimOutcome.IllegalCommand;
+                        errorCode = CheckpointErrorCode(st, "CORE_REJECTED_EVENT_CARD");
+                        stopReason = st + ":" + checkpoint.LastActionStatus;
+                        return OfficialSimOutcome.SimulationError;
                     }
+                    pendingEventCardChoices = (evRes != null && evRes.NeedsCardChoice)
+                        ? OfficialSimFreeze.List(evRes.CardChoices)
+                        : null;
                     return OfficialSimOutcome.InProgress;
                 }
 
@@ -842,9 +907,9 @@ namespace DarkLegion.Sim
                     var st = checkpoint.TrySelectEvent(req, out _);
                     if (st != OfficialCheckpointStatus.Ok)
                     {
-                        result.IllegalCommandAttempts++;
-                        stopReason = "EventIntermediateRejected:" + st + ":" + checkpoint.LastActionStatus;
-                        return OfficialSimOutcome.IllegalCommand;
+                        errorCode = CheckpointErrorCode(st, "CORE_REJECTED_EVENT_INTERMEDIATE");
+                        stopReason = st + ":" + checkpoint.LastActionStatus;
+                        return OfficialSimOutcome.SimulationError;
                     }
                     return OfficialSimOutcome.InProgress;
                 }
@@ -854,26 +919,34 @@ namespace DarkLegion.Sim
                     int gen = command.Generation > 0 ? command.Generation : pendingEventLethalGen;
                     var st = checkpoint.TryConfirmEventLethal(gen, out _);
                     pendingEventLethalGen = 0;
+                    pendingEventCardChoices = null;
                     if (st != OfficialCheckpointStatus.Ok)
                     {
-                        result.IllegalCommandAttempts++;
-                        stopReason = "EventConfirmLethalRejected:" + st + ":" + checkpoint.LastActionStatus;
-                        return OfficialSimOutcome.IllegalCommand;
+                        errorCode = CheckpointErrorCode(st, "CORE_REJECTED_EVENT_CONFIRM_LETHAL");
+                        stopReason = st + ":" + checkpoint.LastActionStatus;
+                        return OfficialSimOutcome.SimulationError;
                     }
                     return OfficialSimOutcome.InProgress;
                 }
 
                 case OfficialSimCommandKind.EventCancelLethal:
                 {
-                    checkpoint.TryCancelEvent(out _);
+                    var st = checkpoint.TryCancelEvent(out _);
                     pendingEventLethalGen = 0;
+                    pendingEventCardChoices = null;
+                    if (st != OfficialCheckpointStatus.Ok)
+                    {
+                        errorCode = CheckpointErrorCode(st, "EVENT_CANCEL_FAILED");
+                        stopReason = st + ":" + checkpoint.LastActionStatus;
+                        return OfficialSimOutcome.SimulationError;
+                    }
                     return OfficialSimOutcome.InProgress;
                 }
 
                 default:
-                    result.IllegalCommandAttempts++;
-                    stopReason = "UnsupportedRunCommand:" + command.Kind;
-                    return OfficialSimOutcome.IllegalCommand;
+                    errorCode = "UNSUPPORTED_RUN_COMMAND";
+                    stopReason = command.Kind.ToString();
+                    return OfficialSimOutcome.SimulationError;
             }
         }
 
@@ -903,7 +976,7 @@ namespace DarkLegion.Sim
                 var st = checkpoint.TryEnterSpecialEventBattle(out var special);
                 if (st != OfficialCheckpointStatus.Ok || special == null || special.Battle == null)
                 {
-                    errorCode = "ENTER_SPECIAL_BATTLE_FAILED";
+                    errorCode = CheckpointErrorCode(st, "ENTER_SPECIAL_BATTLE_FAILED");
                     stopReason = st + ":" + checkpoint.LastActionStatus;
                     return OfficialSimOutcome.SimulationError;
                 }
@@ -915,7 +988,7 @@ namespace DarkLegion.Sim
                 var st = checkpoint.TryEnterBattle(out battle);
                 if (st != OfficialCheckpointStatus.Ok || battle == null)
                 {
-                    errorCode = "ENTER_BATTLE_FAILED";
+                    errorCode = CheckpointErrorCode(st, "ENTER_BATTLE_FAILED");
                     stopReason = st + ":" + checkpoint.LastActionStatus;
                     return OfficialSimOutcome.SimulationError;
                 }
@@ -937,7 +1010,7 @@ namespace DarkLegion.Sim
                 out string battleErrorCode);
 
             var (installed, fired) = adapter.CountTrapEvents();
-            string stateHash = adapter.ComputeBattleStateHash();
+            var battleSnap = adapter.CaptureBattleStateSnapshot();
             var battleRec = new OfficialSimBattleRecord
             {
                 EncounterId = encounterId,
@@ -956,7 +1029,9 @@ namespace DarkLegion.Sim
                 LastAutoAttackStop = adapter.LastAutoAttackStop,
                 CommandsExecuted = adapter.CommandsExecuted,
                 EventCount = adapter.CountAllEvents(),
-                FinalStateHash = stateHash,
+                BattleRngConsumed = battle.Random.ConsumedCount,
+                FinalStateHash = battleSnap.SummaryHash,
+                FinalBattleSnapshot = battleSnap,
                 EndReason = battleEndReason
             };
             result.Battles.Add(battleRec);
@@ -990,21 +1065,26 @@ namespace DarkLegion.Sim
                     var st = checkpoint.TryFinishSpecialEventBattle(battle, null, true, out _);
                     if (st != OfficialCheckpointStatus.Ok)
                     {
-                        errorCode = "FINISH_SPECIAL_DEFEAT_FAILED";
+                        errorCode = CheckpointErrorCode(st, "FINISH_SPECIAL_DEFEAT_FAILED");
                         stopReason = st + ":" + checkpoint.LastActionStatus;
                         return OfficialSimOutcome.SimulationError;
                     }
                     battleRec.HpEnd = checkpoint.Run.CurrentHp;
                     return OfficialSimOutcome.InProgress;
                 }
-                checkpoint.TryFinishSpecialEventBattle(battle, null, false, out var waiting);
-                if (waiting == null || !waiting.NeedsCardChoice)
+                var waitStatus = checkpoint.TryFinishSpecialEventBattle(battle, null, false, out var waiting);
+                if (waitStatus != OfficialCheckpointStatus.ActionRejected
+                    || !string.Equals(checkpoint.LastActionStatus, "CardChoiceRequired", StringComparison.Ordinal)
+                    || waiting == null
+                    || !waiting.NeedsCardChoice
+                    || waiting.CardChoices == null
+                    || waiting.CardChoices.Count == 0)
                 {
-                    errorCode = "SPECIAL_REWARD_UNAVAILABLE";
-                    stopReason = checkpoint.LastActionStatus ?? "NoSpecialReward";
+                    errorCode = CheckpointErrorCode(waitStatus, "SPECIAL_REWARD_UNAVAILABLE");
+                    stopReason = waitStatus + ":" + (checkpoint.LastActionStatus ?? "NoSpecialReward");
                     return OfficialSimOutcome.SimulationError;
                 }
-                pendingSpecialCards = waiting.CardChoices.AsReadOnly();
+                pendingSpecialCards = OfficialSimFreeze.List(waiting.CardChoices);
                 pendingSpecialBattle = battle;
                 return OfficialSimOutcome.InProgress;
             }
@@ -1012,7 +1092,7 @@ namespace DarkLegion.Sim
             var finishStatus = checkpoint.TryFinishBattle(battle, out _);
             if (finishStatus != OfficialCheckpointStatus.Ok)
             {
-                errorCode = "FINISH_BATTLE_FAILED";
+                errorCode = CheckpointErrorCode(finishStatus, "FINISH_BATTLE_FAILED");
                 stopReason = finishStatus + ":" + checkpoint.LastActionStatus;
                 return OfficialSimOutcome.SimulationError;
             }
@@ -1027,7 +1107,7 @@ namespace DarkLegion.Sim
                 var comp = checkpoint.TryCompleteNode(out _);
                 if (comp != OfficialCheckpointStatus.Ok)
                 {
-                    errorCode = "FINAL_BOSS_COMPLETE_FAILED";
+                    errorCode = CheckpointErrorCode(comp, "FINAL_BOSS_COMPLETE_FAILED");
                     stopReason = comp + ":" + checkpoint.LastActionStatus;
                     return OfficialSimOutcome.SimulationError;
                 }
@@ -1086,25 +1166,34 @@ namespace DarkLegion.Sim
                 var legal = adapter.GetLegalCommands(includeForfeit: true);
                 if (legal.Count == 0)
                 {
-                    errorCode = "NO_LEGAL_BATTLE_COMMANDS";
-                    endReason = "state=" + adapter.Context.State + " turn=" + adapter.Context.Turn;
+                    if (adapter.Context.ActiveChoice != null && adapter.Context.State != BattleState.WaitingDiscard)
+                    {
+                        errorCode = "UNSUPPORTED_ACTIVE_CHOICE";
+                        endReason = "choiceSeq=" + adapter.Context.ActiveChoice.Id.Sequence + " state=" + adapter.Context.State;
+                    }
+                    else
+                    {
+                        errorCode = "NO_LEGAL_BATTLE_COMMANDS";
+                        endReason = "state=" + adapter.Context.State + " turn=" + adapter.Context.Turn;
+                    }
                     return OfficialSimOutcome.SimulationError;
                 }
 
                 var state = adapter.CaptureState();
                 var chosen = policy.SelectCommand(state, legal);
-                if (chosen == null || !legal.Any(c => c.Equals(chosen)))
+                var canonical = chosen == null ? null : legal.FirstOrDefault(c => c.Equals(chosen));
+                if (canonical == null)
                 {
                     result.IllegalCommandAttempts++;
                     endReason = chosen == null ? "NullCommand" : "IllegalBattleCommand:" + chosen.Key;
                     return OfficialSimOutcome.IllegalCommand;
                 }
 
-                if (recordTrace) result.CommandTrace.Add(chosen.Key);
+                if (recordTrace) result.CommandTrace.Add(canonical.Key);
                 result.CommandsExecuted++;
                 actionsThisTurn++;
 
-                var stepOutcome = adapter.TryExecute(chosen, legal, out string stepDetail);
+                var stepOutcome = adapter.TryExecute(canonical, legal, out string stepDetail);
                 if (stepOutcome == OfficialSimOutcome.SimulationError)
                 {
                     errorCode = "BATTLE_EXECUTION_ERROR";
@@ -1192,17 +1281,35 @@ namespace DarkLegion.Sim
             };
         }
 
-        private static OfficialSimResult FinalizeRunResult(OfficialSimResult result, RunState run, OfficialSimOutcome outcome, string reason)
+        private static OfficialSimResult FinalizeRunResult(
+            OfficialSimResult result,
+            RunState run,
+            OfficialRunSavePhase savePhase,
+            OfficialSimOutcome outcome,
+            string reason,
+            int pendingEventLethalGen,
+            IReadOnlyList<string> pendingSpecialCards,
+            IReadOnlyList<string> pendingEventCardChoices)
         {
             result.Outcome = outcome;
             result.Classification = ClassificationOf(outcome);
             result.EndReason = reason;
             PopulateRunSummary(result, run);
-            result.FinalStateHash = ComputeRunStateHash(run, outcome, reason);
+            var snapshot = OfficialStateComparer.CaptureRun(run, savePhase, outcome, reason, pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
+            result.FinalRunSnapshot = snapshot;
+            result.FinalStateHash = snapshot.SummaryHash;
             return result;
         }
 
-        private static OfficialSimResult FailWithError(OfficialSimResult result, string errorCode, string detail, RunState run)
+        private static OfficialSimResult FailWithError(
+            OfficialSimResult result,
+            string errorCode,
+            string detail,
+            RunState run,
+            OfficialRunSavePhase savePhase,
+            int pendingEventLethalGen = 0,
+            IReadOnlyList<string> pendingSpecialCards = null,
+            IReadOnlyList<string> pendingEventCardChoices = null)
         {
             result.Outcome = OfficialSimOutcome.SimulationError;
             result.Classification = BattleOutcomeClassification.SimulationError;
@@ -1210,10 +1317,17 @@ namespace DarkLegion.Sim
             result.ErrorDetail = detail;
             result.EndReason = errorCode;
             PopulateRunSummary(result, run);
-            result.FinalStateHash = run == null
-                ? Sha256("ERROR|" + errorCode + "|" + detail)
-                : ComputeRunStateHash(run, OfficialSimOutcome.SimulationError, errorCode);
+            var snapshot = OfficialStateComparer.CaptureRun(run, savePhase, OfficialSimOutcome.SimulationError, errorCode, pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
+            result.FinalRunSnapshot = snapshot;
+            result.FinalStateHash = snapshot.SummaryHash;
             return result;
+        }
+
+        private static string CheckpointErrorCode(OfficialCheckpointStatus status, string fallbackCode)
+        {
+            if (status == OfficialCheckpointStatus.SaveFailed) return "CHECKPOINT_SAVE_FAILED";
+            if (status == OfficialCheckpointStatus.SaveBlocked) return "CHECKPOINT_SAVE_BLOCKED";
+            return fallbackCode;
         }
 
         private static void PopulateRunSummary(OfficialSimResult result, RunState run)
@@ -1237,14 +1351,14 @@ namespace DarkLegion.Sim
 
         public static IReadOnlyList<int> OfficialClearedFloors(RunState run)
         {
-            if (run == null) return Array.Empty<int>();
+            if (run == null) return OfficialSimFreeze.List<int>(null);
             var floors = new List<int>();
             for (int f = 1; f <= 5; f++)
             {
                 if (run.VisitedNodeIds.Contains("F" + f.ToString(CultureInfo.InvariantCulture) + "-N9"))
                     floors.Add(f);
             }
-            return floors.AsReadOnly();
+            return OfficialSimFreeze.List(floors);
         }
 
         public static string ClassificationOf(OfficialSimOutcome outcome)
@@ -1270,71 +1384,13 @@ namespace DarkLegion.Sim
             return BitConverter.ToInt64(hash, 0);
         }
 
-        public static string ComputeBattleStateHash(BattleContext c)
-        {
-            if (c == null) return string.Empty;
-            string Units(IEnumerable<RuntimeUnit> units) => string.Join(",", units.Select(u =>
-                string.Join(":",
-                    u.UnitId,
-                    u.DataId,
-                    u.CurrentHP.ToString(CultureInfo.InvariantCulture),
-                    u.MaxHP.FinalValue.ToString(CultureInfo.InvariantCulture),
-                    u.IsDead ? "1" : "0",
-                    ((u as RuntimeMonster)?.RemainingAttacks ?? 0).ToString(CultureInfo.InvariantCulture),
-                    string.Join("/", Enum.GetValues(typeof(StatusType)).Cast<StatusType>().Select(t => u.Statuses.Stacks(t).ToString(CultureInfo.InvariantCulture))))));
-            string Cards(IEnumerable<RuntimeCard> cards) => string.Join(",", cards.Select(x => x.InstanceId.ToString(CultureInfo.InvariantCulture) + ":" + x.CardId));
-            var deck = c.Player?.Deck;
-            string canonical = string.Join("|",
-                c.Turn.ToString(CultureInfo.InvariantCulture),
-                c.State.ToString(),
-                c.Outcome.ToString(),
-                c.IsAbandoned ? "1" : "0",
-                c.Queue.EmergencyStopped ? "1" : "0",
-                c.Random.ConsumedCount.ToString(CultureInfo.InvariantCulture),
-                (c.Player?.CurrentCrystal ?? 0).ToString(CultureInfo.InvariantCulture),
-                c.Player != null ? Units(new RuntimeUnit[] { c.Player }) : "",
-                Units(c.Allies),
-                Units(c.Enemies),
-                c.EnemyReserveQueueCount.ToString(CultureInfo.InvariantCulture),
-                deck != null ? Cards(deck.Hand) : "",
-                deck != null ? Cards(deck.DrawPile) : "",
-                deck != null ? Cards(deck.DiscardPile) : "",
-                deck != null ? Cards(deck.ExhaustPile) : "",
-                c.Traps != null ? string.Join(",", c.Traps.Installed.Select(t => t.InstallSeq.ToString(CultureInfo.InvariantCulture) + ":" + t.Card.InstanceId.ToString(CultureInfo.InvariantCulture))) : "",
-                string.Join(",", c.Relics.Select(r => r + ":" + (c.OfficialRelics != null && c.OfficialRelics.IsUsed(r) ? "1" : "0"))));
-            return Sha256(canonical);
-        }
+        /// <summary>보고·식별용 전투 요약 해시. 실제 상태 동등성 판정은 <see cref="OfficialStateComparer.CompareBattle"/>을 사용한다 (PM-F07).</summary>
+        public static string ComputeBattleStateHash(BattleContext c) =>
+            OfficialStateComparer.CaptureBattle(c).SummaryHash;
 
-        public static string ComputeRunStateHash(RunState run, OfficialSimOutcome outcome, string reason)
-        {
-            if (run == null) return Sha256("NULL|" + outcome + "|" + reason);
-            string canonical = string.Join("|",
-                run.StartClass,
-                run.RngSeed.ToString(CultureInfo.InvariantCulture),
-                run.ContentFingerprint ?? "",
-                outcome.ToString(),
-                reason ?? "",
-                run.Outcome.ToString(),
-                run.Floor.ToString(CultureInfo.InvariantCulture),
-                run.Node.ToString(CultureInfo.InvariantCulture),
-                run.CurrentNodeId ?? "",
-                run.CurrentHp.ToString(CultureInfo.InvariantCulture),
-                run.MaxHp.ToString(CultureInfo.InvariantCulture),
-                run.Gold.ToString(CultureInfo.InvariantCulture),
-                string.Join(",", run.Deck.Select(c => c.InstanceId.ToString(CultureInfo.InvariantCulture) + ":" + c.CardId)),
-                string.Join(",", run.Relics),
-                string.Join(",", run.VisitedNodeIds),
-                string.Join(",", OfficialClearedFloors(run).Select(f => f.ToString(CultureInfo.InvariantCulture))));
-            return Sha256(canonical);
-        }
-
-        private static string Sha256(string text)
-        {
-            byte[] bytes = SHA256.HashData(Encoding.UTF8.GetBytes(text ?? string.Empty));
-            var sb = new StringBuilder(bytes.Length * 2);
-            for (int i = 0; i < bytes.Length; i++) sb.Append(bytes[i].ToString("x2", CultureInfo.InvariantCulture));
-            return sb.ToString();
-        }
+        /// <summary>보고·식별용 런 요약 해시. 실제 상태 동등성 판정은 <see cref="OfficialStateComparer.CompareRun"/>을 사용한다 (PM-F07).</summary>
+        public static string ComputeRunStateHash(RunState run, OfficialSimOutcome outcome, string reason, OfficialRunSavePhase savePhase = OfficialRunSavePhase.Map) =>
+            OfficialStateComparer.CaptureRun(run, savePhase, outcome, reason).SummaryHash;
 
         private static RunStartProfile CreateUnlockedProfile(string classId)
         {
