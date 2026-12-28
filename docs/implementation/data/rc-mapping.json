@@ -4255,10 +4255,10 @@
     },
     {
       "group_id": "RC-UI30",
-      "mapping_status": "UNRESOLVED",
+      "mapping_status": "CONFIRMED",
       "original_contract": null,
-      "primary_implementation_imp": null,
-      "integration_verification_imp": null,
+      "primary_implementation_imp": "IMP-099",
+      "integration_verification_imp": "IMP-099",
       "related_official_scope": {
         "path": "docs/redesign/RD-20_UI_상세설계.md",
         "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
@@ -4289,14 +4289,102 @@
       ],
       "alternate_spelling_assignments": [],
       "registration_status": "PRESENT",
-      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+      "contract_review": "역사적 번호별 원문 미확보(original_contract: null) 보존. 역사 원문 복원이 아닌 사용자 승인에 따른 공식 공통 대체 계약(REVISION-MS08-DOCS-01)으로 등록함. 기존 책임 출처 IMP-059B(#248)에서 대표 작업 IMP-099(#395)로 승계되며 최종 회귀는 IMP-067(#260)이다. RC-UI30과 RC-UI31은 동일 공통 계약을 공유하며 불필요한 2회 중복 실행을 강제하지 않는다. 실제 검증 실행 결과는 NOT_RUN이다.",
+      "final_integration_verification_imp": "IMP-067",
+      "approved_contract": {
+        "title": "기능 화면 21종 가독성·해상도·입력 차단·설정·저장 오류·복원·대기 적 수 통합 검증 (RC-UI30·31 사용자 승인 공통 대체 계약)",
+        "purpose": "공식 21개 기능 화면이 3종 해상도에서 필수 정보 누락·겹침·색상 단독 구분 없이 읽히고, 14상태 × 6입력 차단·최대 배치·변경 가능 설정 5종 복원 및 16:9 고정 안내·저장 오류 허용 행동/잠금·복원 상태 일치·대기 적 수 Core-화면 일치를 충족하는지 단일 공통 계약으로 검증한다.",
+        "official_basis": [
+          "RD-20 UI 상세설계 (§7.7, §10~§14, §15.1)",
+          "REVISION-DESIGN-01 EXEC-03 §7.7, §14.2, §17 FV-13·FV-16, DH-18",
+          "REVISION-MS08-DESIGN-01 최종 상세 설계 및 RC-UI30·31 공통 대체 계약 사용자 승인 (REVISION-MS08-DOCS-01)",
+          "기존 책임 출처: IMP-059B (#248) → 대표 책임 승계: IMP-099 (#395), 최종 회귀: IMP-067 (#260)"
+        ],
+        "scope": [
+          "공식 21개 기능 화면 전체(타이틀·클래스 선택·런 맵·전투·보상·이벤트·상점·휴식·결과·오버레이·모달·패널 포함)",
+          "해상도 3종: 1280×720, 1920×1080, 3840×2160",
+          "입력 차단 매트릭스: 14상태 × 6입력 차단 및 상태 동기화",
+          "전장·손패·함정 최대 배치: 개체 10, 손패 10, 함정 3 동시 표시 가독성",
+          "설정 계약: 변경 가능한 설정 5종(화면 모드·해상도·VSync·색약 모드·게임 안내) 변경·저장·복원 100% + 고정 안내 1종(16:9 화면 비율 고정 안내; 변경 가능 설정으로 분류 금지)",
+          "저장 오류: 상황별 허용 행동 및 입력 잠금(POP-01·P3 계약)",
+          "복원: 체크포인트·상태 일치 및 중복 처리 방지",
+          "대기 적 수: Core 값과 화면 값 일치, 보스전 미표시, 대기 적 종류·순서 비노출, 값 누락을 정상적인 0으로 처리하는 위반 금지",
+          "접근성: 색상만으로 구분해야 하는 필수 정보 0"
+        ],
+        "exclusions": [
+          "최종 아트 제작 (MS-10)",
+          "신규 출시 패키지 제작 (IMP-070)",
+          "미승인 게임 규칙 변경",
+          "외부 PC 최종 검증의 선행 완료 처리 (IMP-108)"
+        ],
+        "preconditions": [
+          "MS-07 공식 종료 승인 및 MS-08 개발 착수 승인·HOLD 해제(#248·#393·#395 승계 HOLD 포함)",
+          "Unity 6000.3.29f1 및 Windows Player에서 검증 대상 Commit·Tree를 식별할 수 있다"
+        ],
+        "input_conditions": [
+          "1280×720, 1920×1080, 3840×2160 세 해상도에서 공식 21개 기능 화면과 최대 배치(개체 10·손패 10·함정 3)를 연다",
+          "14상태 × 6입력 차단 매트릭스의 허용·차단 입력을 실행한다",
+          "변경 가능한 설정 5종을 변경·저장·재실행 후 복원하고 16:9 고정 안내 표시를 확인한다",
+          "저장 실패·복원 오류·정산 대기 상황에서 허용 버튼·입력 잠금·재시도 중복 방지를 실행한다",
+          "일반·정예·보스 전투에서 대기 적 수 표시와 누락 예외 경계를 확인한다"
+        ],
+        "expected_behavior": [
+          "필수 정보 누락 0, 요소 겹침 0, 색상만으로 구분해야 하는 필수 정보 0",
+          "14상태 × 6입력 차단 위반 0",
+          "복원 불일치 0, 중복 처리 0",
+          "변경 가능한 설정 5종 복원 100%, 16:9 고정 안내 정상 표시",
+          "대기 적 수 Core-화면 불일치 0, 보스전 대기 적 수 표시 위반 0, 대기 적 종류·순서 노출 0, 값 누락을 정상적인 0으로 처리하는 위반 0"
+        ],
+        "exception_and_recovery": [
+          "저장 오류 시 허용된 복구 행동만 활성화되며 미보장 시점 복귀·종료 차단과 입력 잠금을 유지한다",
+          "재시도 및 복원 뒤 비용·보상·정산·난수의 중복 처리가 0이다"
+        ],
+        "verification_environment": {
+          "core_design_ci": "GitHub Actions 필수 CI (Core·Design)",
+          "unity": "Windows 로컬 개발 환경, Unity 6000.3.29f1 및 Windows Player (IP-06 G-3 실행 범위). CI로 대체하지 않는다"
+        },
+        "required_evidence": {
+          "editmode": "14상태 × 6입력 차단, 설정 5종 직렬화·복원, 저장 오류 허용 행동, 대기 적 수 바인딩 및 누락 경계 결과",
+          "playmode": "21개 기능 화면 상태 동기화, 최대 배치(개체 10·손패 10·함정 3), 입력 잠금·복원·중복 방지 결과",
+          "gui": "Unity 6000.3.29f1 및 Windows Player 1280×720·1920×1080·3840×2160 가독성·설정 5종 복원·16:9 고정 안내·저장 오류 화면 증거"
+        },
+        "verification_timing": {
+          "pre_start": "REVISION-MS08-DOCS-01 사용자 승인에 따른 공식 대체 계약 등록 (원문 복원 아님)",
+          "post_implementation": "IMP-099(#395) 선행 통합 기능 QA에서 단일 공통 실행으로 T01·T14·T09·T10·T11·T04 검증",
+          "integration": "IMP-099(#395, MS-08 단계 통합) 및 IMP-067(#260, MS-12 최종 Unity 통합 회귀)"
+        },
+        "verification_methods": [
+          "T01",
+          "T14",
+          "T09",
+          "T10",
+          "T11",
+          "T04"
+        ],
+        "pass_conditions": "필수 정보 누락 0, 요소 겹침 0, 입력 차단 위반 0, 복원 불일치 0, 중복 처리 0, 변경 가능한 설정 5종 복원 100%, 16:9 고정 안내 정상, 색상만으로 구분해야 하는 필수 정보 0, 대기 적 수 불일치 0, 보스전 대기 적 수 표시 위반 0, 대기 적 종류·순서 노출 0, 값 누락을 정상적인 0으로 처리하는 위반 0",
+        "fail_conditions": "위 PASS 조건 중 하나라도 위반하거나, 필수 해상도(720p/1080p/4K)·21개 기능 화면·설정 5종 복원·16:9 고정 안내·저장 오류 잠금·대기 적 수 검증 중 미실행 항목이 존재하거나, RC-UI30·31의 역사적 원문을 복원했다고 허위 기록하는 경우",
+        "responsibility_boundary": [
+          "기존 책임 출처는 IMP-059B(#248)이며 REVISION-MS08-DOCS-01 재편으로 대표 책임 Issue IMP-099(#395)로 승계되었다.",
+          "RC-UI30과 RC-UI31은 동일한 사용자 승인 공통 대체 계약에 연결되며, 동일한 검증을 불필요하게 두 번 중복 실행하지 않는다(단일 통합 실행으로 두 항목의 계약 충족 여부를 함께 판정).",
+          "최종 회귀는 MS-12 IMP-067(#260)이 맡으며, 최종 아트·외부 PC 검증은 IMP-108(MS-12)이 맡는다.",
+          "RC-UI29의 기존 계약과 #247 한정 예외는 변경하지 않는다."
+        ],
+        "undetermined": [
+          "RC-UI30과 RC-UI31의 기존 역사적 번호별 원문은 확보되지 않았다(original_contract: null). 역사적 원문을 복원한 것이 아니라 사용자 승인에 따른 공식 공통 대체 계약임을 명시한다."
+        ],
+        "approval_source": "REVISION-MS08-DESIGN-01 최종 상세 설계 및 RC-UI30·31 공통 대체 계약 사용자 승인 (REVISION-MS08-DOCS-01 EXEC-01)",
+        "historical_original_present": false,
+        "replacement_contract_type": "USER_APPROVED_COMMON_REPLACEMENT_NOT_HISTORICAL_RESTORATION",
+        "shared_execution_group": "RC-UI30_RC-UI31_SINGLE_EXECUTION",
+        "actual_test_status": "NOT_RUN"
+      }
     },
     {
       "group_id": "RC-UI31",
-      "mapping_status": "UNRESOLVED",
+      "mapping_status": "CONFIRMED",
       "original_contract": null,
-      "primary_implementation_imp": null,
-      "integration_verification_imp": null,
+      "primary_implementation_imp": "IMP-099",
+      "integration_verification_imp": "IMP-099",
       "related_official_scope": {
         "path": "docs/redesign/RD-20_UI_상세설계.md",
         "commit_sha": "90243ba86b53cdd157b50371343fd2b3ae1a7031",
@@ -4327,7 +4415,95 @@
       ],
       "alternate_spelling_assignments": [],
       "registration_status": "PRESENT",
-      "contract_review": "등록 범위와 임시 배정 확인. 번호별 승인 원문 미확보."
+      "contract_review": "역사적 번호별 원문 미확보(original_contract: null) 보존. 역사 원문 복원이 아닌 사용자 승인에 따른 공식 공통 대체 계약(REVISION-MS08-DOCS-01)으로 등록함. 기존 책임 출처 IMP-059B(#248)에서 대표 작업 IMP-099(#395)로 승계되며 최종 회귀는 IMP-067(#260)이다. RC-UI30과 RC-UI31은 동일 공통 계약을 공유하며 불필요한 2회 중복 실행을 강제하지 않는다. 실제 검증 실행 결과는 NOT_RUN이다.",
+      "final_integration_verification_imp": "IMP-067",
+      "approved_contract": {
+        "title": "기능 화면 21종 가독성·해상도·입력 차단·설정·저장 오류·복원·대기 적 수 통합 검증 (RC-UI30·31 사용자 승인 공통 대체 계약)",
+        "purpose": "공식 21개 기능 화면이 3종 해상도에서 필수 정보 누락·겹침·색상 단독 구분 없이 읽히고, 14상태 × 6입력 차단·최대 배치·변경 가능 설정 5종 복원 및 16:9 고정 안내·저장 오류 허용 행동/잠금·복원 상태 일치·대기 적 수 Core-화면 일치를 충족하는지 단일 공통 계약으로 검증한다.",
+        "official_basis": [
+          "RD-20 UI 상세설계 (§7.7, §10~§14, §15.1)",
+          "REVISION-DESIGN-01 EXEC-03 §7.7, §14.2, §17 FV-13·FV-16, DH-18",
+          "REVISION-MS08-DESIGN-01 최종 상세 설계 및 RC-UI30·31 공통 대체 계약 사용자 승인 (REVISION-MS08-DOCS-01)",
+          "기존 책임 출처: IMP-059B (#248) → 대표 책임 승계: IMP-099 (#395), 최종 회귀: IMP-067 (#260)"
+        ],
+        "scope": [
+          "공식 21개 기능 화면 전체(타이틀·클래스 선택·런 맵·전투·보상·이벤트·상점·휴식·결과·오버레이·모달·패널 포함)",
+          "해상도 3종: 1280×720, 1920×1080, 3840×2160",
+          "입력 차단 매트릭스: 14상태 × 6입력 차단 및 상태 동기화",
+          "전장·손패·함정 최대 배치: 개체 10, 손패 10, 함정 3 동시 표시 가독성",
+          "설정 계약: 변경 가능한 설정 5종(화면 모드·해상도·VSync·색약 모드·게임 안내) 변경·저장·복원 100% + 고정 안내 1종(16:9 화면 비율 고정 안내; 변경 가능 설정으로 분류 금지)",
+          "저장 오류: 상황별 허용 행동 및 입력 잠금(POP-01·P3 계약)",
+          "복원: 체크포인트·상태 일치 및 중복 처리 방지",
+          "대기 적 수: Core 값과 화면 값 일치, 보스전 미표시, 대기 적 종류·순서 비노출, 값 누락을 정상적인 0으로 처리하는 위반 금지",
+          "접근성: 색상만으로 구분해야 하는 필수 정보 0"
+        ],
+        "exclusions": [
+          "최종 아트 제작 (MS-10)",
+          "신규 출시 패키지 제작 (IMP-070)",
+          "미승인 게임 규칙 변경",
+          "외부 PC 최종 검증의 선행 완료 처리 (IMP-108)"
+        ],
+        "preconditions": [
+          "MS-07 공식 종료 승인 및 MS-08 개발 착수 승인·HOLD 해제(#248·#393·#395 승계 HOLD 포함)",
+          "Unity 6000.3.29f1 및 Windows Player에서 검증 대상 Commit·Tree를 식별할 수 있다"
+        ],
+        "input_conditions": [
+          "1280×720, 1920×1080, 3840×2160 세 해상도에서 공식 21개 기능 화면과 최대 배치(개체 10·손패 10·함정 3)를 연다",
+          "14상태 × 6입력 차단 매트릭스의 허용·차단 입력을 실행한다",
+          "변경 가능한 설정 5종을 변경·저장·재실행 후 복원하고 16:9 고정 안내 표시를 확인한다",
+          "저장 실패·복원 오류·정산 대기 상황에서 허용 버튼·입력 잠금·재시도 중복 방지를 실행한다",
+          "일반·정예·보스 전투에서 대기 적 수 표시와 누락 예외 경계를 확인한다"
+        ],
+        "expected_behavior": [
+          "필수 정보 누락 0, 요소 겹침 0, 색상만으로 구분해야 하는 필수 정보 0",
+          "14상태 × 6입력 차단 위반 0",
+          "복원 불일치 0, 중복 처리 0",
+          "변경 가능한 설정 5종 복원 100%, 16:9 고정 안내 정상 표시",
+          "대기 적 수 Core-화면 불일치 0, 보스전 대기 적 수 표시 위반 0, 대기 적 종류·순서 노출 0, 값 누락을 정상적인 0으로 처리하는 위반 0"
+        ],
+        "exception_and_recovery": [
+          "저장 오류 시 허용된 복구 행동만 활성화되며 미보장 시점 복귀·종료 차단과 입력 잠금을 유지한다",
+          "재시도 및 복원 뒤 비용·보상·정산·난수의 중복 처리가 0이다"
+        ],
+        "verification_environment": {
+          "core_design_ci": "GitHub Actions 필수 CI (Core·Design)",
+          "unity": "Windows 로컬 개발 환경, Unity 6000.3.29f1 및 Windows Player (IP-06 G-3 실행 범위). CI로 대체하지 않는다"
+        },
+        "required_evidence": {
+          "editmode": "14상태 × 6입력 차단, 설정 5종 직렬화·복원, 저장 오류 허용 행동, 대기 적 수 바인딩 및 누락 경계 결과",
+          "playmode": "21개 기능 화면 상태 동기화, 최대 배치(개체 10·손패 10·함정 3), 입력 잠금·복원·중복 방지 결과",
+          "gui": "Unity 6000.3.29f1 및 Windows Player 1280×720·1920×1080·3840×2160 가독성·설정 5종 복원·16:9 고정 안내·저장 오류 화면 증거"
+        },
+        "verification_timing": {
+          "pre_start": "REVISION-MS08-DOCS-01 사용자 승인에 따른 공식 대체 계약 등록 (원문 복원 아님)",
+          "post_implementation": "IMP-099(#395) 선행 통합 기능 QA에서 단일 공통 실행으로 T01·T14·T09·T10·T11·T04 검증",
+          "integration": "IMP-099(#395, MS-08 단계 통합) 및 IMP-067(#260, MS-12 최종 Unity 통합 회귀)"
+        },
+        "verification_methods": [
+          "T01",
+          "T14",
+          "T09",
+          "T10",
+          "T11",
+          "T04"
+        ],
+        "pass_conditions": "필수 정보 누락 0, 요소 겹침 0, 입력 차단 위반 0, 복원 불일치 0, 중복 처리 0, 변경 가능한 설정 5종 복원 100%, 16:9 고정 안내 정상, 색상만으로 구분해야 하는 필수 정보 0, 대기 적 수 불일치 0, 보스전 대기 적 수 표시 위반 0, 대기 적 종류·순서 노출 0, 값 누락을 정상적인 0으로 처리하는 위반 0",
+        "fail_conditions": "위 PASS 조건 중 하나라도 위반하거나, 필수 해상도(720p/1080p/4K)·21개 기능 화면·설정 5종 복원·16:9 고정 안내·저장 오류 잠금·대기 적 수 검증 중 미실행 항목이 존재하거나, RC-UI30·31의 역사적 원문을 복원했다고 허위 기록하는 경우",
+        "responsibility_boundary": [
+          "기존 책임 출처는 IMP-059B(#248)이며 REVISION-MS08-DOCS-01 재편으로 대표 책임 Issue IMP-099(#395)로 승계되었다.",
+          "RC-UI30과 RC-UI31은 동일한 사용자 승인 공통 대체 계약에 연결되며, 동일한 검증을 불필요하게 두 번 중복 실행하지 않는다(단일 통합 실행으로 두 항목의 계약 충족 여부를 함께 판정).",
+          "최종 회귀는 MS-12 IMP-067(#260)이 맡으며, 최종 아트·외부 PC 검증은 IMP-108(MS-12)이 맡는다.",
+          "RC-UI29의 기존 계약과 #247 한정 예외는 변경하지 않는다."
+        ],
+        "undetermined": [
+          "RC-UI30과 RC-UI31의 기존 역사적 번호별 원문은 확보되지 않았다(original_contract: null). 역사적 원문을 복원한 것이 아니라 사용자 승인에 따른 공식 공통 대체 계약임을 명시한다."
+        ],
+        "approval_source": "REVISION-MS08-DESIGN-01 최종 상세 설계 및 RC-UI30·31 공통 대체 계약 사용자 승인 (REVISION-MS08-DOCS-01 EXEC-01)",
+        "historical_original_present": false,
+        "replacement_contract_type": "USER_APPROVED_COMMON_REPLACEMENT_NOT_HISTORICAL_RESTORATION",
+        "shared_execution_group": "RC-UI30_RC-UI31_SINGLE_EXECUTION",
+        "actual_test_status": "NOT_RUN"
+      }
     },
     {
       "group_id": "RC-UI32",
@@ -4444,8 +4620,8 @@
       }
     }
   ],
-  "approved_contracts": 0,
-  "requiring_original_or_approved_redefinition": 54,
+  "approved_contracts": 32,
+  "requiring_original_or_approved_redefinition": 22,
   "provisional_scope": [
     {
       "group": "PLAN",

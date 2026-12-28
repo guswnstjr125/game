@@ -9,10 +9,17 @@
   "implementation_gates": [
     "SETUP-10",
     "사용자 개발 착수 승인",
-    "RD-20 개정 승인: IMP-052A, IMP-052B, IMP-053, IMP-054A, IMP-054B, IMP-059A, IMP-059B"
+    "RD-20 개정 승인: IMP-052A, IMP-052B, IMP-053, IMP-054A, IMP-054B, IMP-059A, IMP-099(구 IMP-059B 승계)",
+    "MS-07 공식 종료 승인 (미승인 상태 유지)",
+    "MS-08 개발 착수 승인 및 기존 HOLD 해제 승인(#248·#393·#395 승계 HOLD 포함)",
+    "MS-08 기초 밸런스 승인(B-14 1단계) 및 MS-09 FV-24 구성 승인",
+    "APV-01 별도 승인 / APV-02 별도 승인",
+    "MS-10 G-4 및 DESIGN-UI-01 시각 설계 승인",
+    "MS-12 G-2 레거시 2단계 제거 승인",
+    "MS-12 최종 밸런스 승인(B-14 2단계) 및 최종 재미 평가 사용자 판단·출시 승인"
   ],
   "global_unassigned_history_count": 188,
-  "rc_contracts_pending": 54,
+  "rc_contracts_pending": 22,
   "issues": [
     {
       "issue_id": "DESIGN-UI-01",
@@ -1715,14 +1722,14 @@
         "RDY-01~14"
       ],
       "prerequisites": [
-        "IMP-088",
         "IMP-039B",
         "IMP-039C",
         "IMP-039D",
         "IMP-039E",
         "IMP-040B",
         "IMP-040C",
-        "IMP-040D"
+        "IMP-040D",
+        "IMP-088"
       ],
       "external_blockers": [],
       "history_refs": [],
@@ -1738,10 +1745,10 @@
         "RDY-01~14"
       ],
       "prerequisites": [
-        "IMP-088",
         "IMP-040A",
         "IMP-040B",
-        "IMP-040E"
+        "IMP-040E",
+        "IMP-088"
       ],
       "external_blockers": [],
       "history_refs": [],
@@ -1757,9 +1764,9 @@
         "RDY-01~14"
       ],
       "prerequisites": [
-        "IMP-090",
         "IMP-040C",
-        "IMP-040D"
+        "IMP-040D",
+        "IMP-090"
       ],
       "external_blockers": [],
       "history_refs": [],
@@ -2539,8 +2546,8 @@
       "prerequisites": [
         "IMP-032B",
         "IMP-055",
-        "IMP-076",
-        "IMP-057B"
+        "IMP-057B",
+        "IMP-076"
       ],
       "external_blockers": [],
       "history_refs": [],
@@ -2646,7 +2653,9 @@
       "rc_pending_unassigned": null,
       "rp_approved_links": [],
       "split_review": false,
-      "status": "PENDING"
+      "status": "ABSORBED",
+      "absorbed_into": "IMP-099",
+      "absorbed_note": "REVISION-MS08-DOCS-01으로 IMP-099(#395)에 책임 승계(기능 화면 QA·RC-UI30·31). 기존 선행·RC·HOLD 기록을 보존하며 제품 개발 완료로 집계하지 않는다."
     },
     {
       "issue_id": "IMP-080",
@@ -2656,8 +2665,8 @@
       "prerequisites": [
         "IMP-050B",
         "IMP-052B",
-        "IMP-071",
         "IMP-053",
+        "IMP-071",
         "IMP-093"
       ],
       "external_blockers": [],
@@ -2720,7 +2729,9 @@
       "rc_pending_unassigned": null,
       "rp_approved_links": [],
       "split_review": false,
-      "status": "PENDING"
+      "status": "ABSORBED",
+      "absorbed_into": "IMP-061A",
+      "absorbed_note": "REVISION-MS08-DOCS-01으로 IMP-061A(#251)에 책임 승계(SURVIVE 정책). 기존 선행·RC·HOLD 기록을 보존하며 제품 개발 완료로 집계하지 않는다."
     },
     {
       "issue_id": "IMP-061C",
@@ -2738,7 +2749,9 @@
       "rc_pending_unassigned": null,
       "rp_approved_links": [],
       "split_review": false,
-      "status": "PENDING"
+      "status": "ABSORBED",
+      "absorbed_into": "IMP-061A",
+      "absorbed_note": "REVISION-MS08-DOCS-01으로 IMP-061A(#251)에 책임 승계(SYNERGY 정책). 기존 선행·RC·HOLD 기록을 보존하며 제품 개발 완료로 집계하지 않는다."
     },
     {
       "issue_id": "IMP-062",
@@ -2748,8 +2761,8 @@
       "prerequisites": [
         "IMP-035",
         "IMP-061A",
-        "IMP-061B",
-        "IMP-061C"
+        "IMP-063",
+        "IMP-099"
       ],
       "external_blockers": [],
       "history_refs": [],
@@ -2765,6 +2778,7 @@
         "RDY-01~14"
       ],
       "prerequisites": [
+        "IMP-036",
         "IMP-060"
       ],
       "external_blockers": [],
@@ -2784,8 +2798,8 @@
         "IMP-044",
         "IMP-062",
         "IMP-063",
-        "IMP-081",
-        "IMP-096"
+        "IMP-096",
+        "IMP-099"
       ],
       "external_blockers": [],
       "history_refs": [
@@ -2810,7 +2824,13 @@
       "rc_pending_unassigned": null,
       "rp_approved_links": [],
       "split_review": true,
-      "status": "PENDING"
+      "status": "PENDING",
+      "internal_execution_order": [
+        "1. 중간 Windows Player 빌드 생성·데이터 무결성·스모크 검증(구 IMP-101)",
+        "2. 공식 시뮬레이터 자동화 기초 밸런스·DL-HBE 대조·대표 전략 측정(IMP-064)",
+        "3. MS-08 실제 플레이 4런(NEC/ELE/BEA/HOL 각 1회) 및 집중 기능 시나리오(구 IMP-100)",
+        "4. MS-08 기초 밸런스 승인(B-14 1단계) 요청 및 MS-09 승계용 FV-24 확정 자료 제출"
+      ]
     },
     {
       "issue_id": "IMP-081",
@@ -2827,7 +2847,9 @@
       "rc_pending_unassigned": null,
       "rp_approved_links": [],
       "split_review": false,
-      "status": "PENDING"
+      "status": "ABSORBED",
+      "absorbed_into": "IMP-063",
+      "absorbed_note": "REVISION-MS08-DOCS-01으로 IMP-063(#255)에 책임 승계(DL-HBE 공식 및 검증). 기존 선행·RC·HOLD 기록을 보존하며 제품 개발 완료로 집계하지 않는다."
     },
     {
       "issue_id": "IMP-065",
@@ -3042,7 +3064,9 @@
       "rc_pending_unassigned": null,
       "rp_approved_links": [],
       "split_review": false,
-      "status": "PENDING"
+      "status": "ABSORBED",
+      "absorbed_into": "IMP-099",
+      "absorbed_note": "REVISION-MS08-DOCS-01으로 IMP-099(#395)에 책임 승계(중간 Core 및 데이터 통합 QA). 기존 선행·RC·HOLD 기록을 보존하며 제품 개발 완료로 집계하지 않는다."
     },
     {
       "issue_id": "IMP-098",
@@ -3060,7 +3084,9 @@
       "rc_pending_unassigned": null,
       "rp_approved_links": [],
       "split_review": false,
-      "status": "PENDING"
+      "status": "ABSORBED",
+      "absorbed_into": "IMP-062",
+      "absorbed_note": "REVISION-MS08-DOCS-01으로 IMP-062(#254)에 책임 승계(단일 경로 전체 런 통합 QA). 기존 선행·RC·HOLD 기록을 보존하며 제품 개발 완료로 집계하지 않는다."
     },
     {
       "issue_id": "IMP-099",
@@ -3068,16 +3094,26 @@
         "RDY-01~14"
       ],
       "prerequisites": [
-        "IMP-059B",
-        "IMP-097"
+        "IMP-035",
+        "IMP-044",
+        "IMP-049B",
+        "IMP-059A"
       ],
       "external_blockers": [],
       "history_refs": [],
-      "rc_refs": [],
+      "rc_refs": [
+        "RC-UI30",
+        "RC-UI31"
+      ],
       "rc_pending_unassigned": null,
       "rp_approved_links": [],
       "split_review": false,
-      "status": "PENDING"
+      "status": "PENDING",
+      "inherited_holds": [
+        "#248 (IMP-059B) 기존 HOLD 및 RD-20 개정 승인·MS-07 종료 조건",
+        "#393 (IMP-097)의 #258 계승 HOLD",
+        "#395 (IMP-099)의 #260 계승 HOLD"
+      ]
     },
     {
       "issue_id": "IMP-100",
@@ -3095,7 +3131,9 @@
       "rc_pending_unassigned": null,
       "rp_approved_links": [],
       "split_review": true,
-      "status": "PENDING"
+      "status": "ABSORBED",
+      "absorbed_into": "IMP-064",
+      "absorbed_note": "REVISION-MS08-DOCS-01으로 IMP-064(#256)에 책임 승계(실제 플레이 및 밸런스 검증). 기존 선행·RC·HOLD 기록을 보존하며 제품 개발 완료로 집계하지 않는다."
     },
     {
       "issue_id": "IMP-101",
@@ -3109,7 +3147,9 @@
       "rc_pending_unassigned": null,
       "rp_approved_links": [],
       "split_review": false,
-      "status": "PENDING"
+      "status": "ABSORBED",
+      "absorbed_into": "IMP-064",
+      "absorbed_note": "REVISION-MS08-DOCS-01으로 IMP-064(#256)에 책임 승계(중간 Windows Player 검증). 기존 선행·RC·HOLD 기록을 보존하며 제품 개발 완료로 집계하지 않는다."
     },
     {
       "issue_id": "IMP-102",
@@ -3137,7 +3177,7 @@
       "prerequisites": [
         "IMP-062",
         "IMP-063",
-        "IMP-097",
+        "IMP-099",
         "IMP-102"
       ],
       "external_blockers": [],
@@ -3271,5 +3311,7 @@
       "split_review": true,
       "status": "PENDING"
     }
-  ]
+  ],
+  "rc_contracts_confirmed": 32,
+  "rc_contracts_total": 54
 }
