@@ -128,6 +128,24 @@ namespace DarkLegion.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator FirstMap_WithGuidesDisabled_DoesNotOfferOrConsumeGuides()
+        {
+            Close();
+            new AppSettingsStore(_dir).Update(s => s.TutorialEnabled = false);
+            yield return Launch();
+            Assert.AreEqual((false, false, 0), (Saved.TutorialEnabled, Saved.TutorialOffered, Saved.TutorialSeen.Count));
+
+            yield return StartRun();
+            Assert.AreEqual(RunScreen.Map, View.Screen);
+            Assert.IsNull(Named("GuideShow"), "OFF 상태에서는 최초 자동 제안을 표시하지 않는다");
+            Assert.IsNull(Get<string>("ShownGuide"));
+            yield return Press("Node_1");
+            Assert.AreEqual(RunScreen.Battle, View.Screen);
+            Assert.IsNull(Get<string>("ShownGuide"));
+            Assert.AreEqual((false, false, 0), (Saved.TutorialEnabled, Saved.TutorialOffered, Saved.TutorialSeen.Count));
+        }
+
+        [UnityTest]
         public IEnumerator SkippingTheGuide_ShowsNothing()
         {
             yield return StartRun();

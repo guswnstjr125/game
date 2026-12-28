@@ -241,7 +241,7 @@ namespace DarkLegion.UI
             if (_offerGuide)
             {
                 _offerGuide = false;
-                if (!_settings.Current.TutorialOffered) { ShowOffer(); return; }
+                if (_settings.Current.TutorialEnabled && !_settings.Current.TutorialOffered) { ShowOffer(); return; }
             }
             if (!_settings.Current.TutorialEnabled || QuietKey() == _quietKey) return;
             string id = GuideFlow.Next(_settings.Current, View, Session.Battle);
