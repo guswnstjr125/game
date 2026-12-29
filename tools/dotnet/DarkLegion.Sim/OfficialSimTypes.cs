@@ -966,6 +966,38 @@ namespace DarkLegion.Sim
         public int MaxActionsPerTurnSafetyLimit { get; set; } = 200;
     }
 
+    /// <summary>
+    /// 자동 공격 1회 호출(<see cref="OfficialSimCommandKind.AutoAttackStep"/> 또는 <see cref="OfficialSimCommandKind.AutoAttackAll"/>)과
+    /// 실제 Core <c>Attack</c> JU 구간 사이의 불변 관측 기록 (IMP-061A EXEC-05 PM-F04-02).
+    /// 요약 수치(<c>AutoAttackSteps</c>, <c>LastAutoAttackStop</c>)를 자기 복사가 아니라 Core <c>EventLog.Batches</c> 및
+    /// <c>ExecutedCommands</c>와 독립 교차 검증할 수 있는 근거로 제공한다.
+    /// </summary>
+    public sealed class OfficialAutoAttackInvocationRecord
+    {
+        public int CommandIndex { get; }
+        public bool IsAutoAll { get; }
+        public int StepCount { get; }
+        public AutoAttackStop StopReason { get; }
+        public int FirstJuSequence { get; }
+        public int LastJuSequence { get; }
+
+        public OfficialAutoAttackInvocationRecord(
+            int commandIndex,
+            bool isAutoAll,
+            int stepCount,
+            AutoAttackStop stopReason,
+            int firstJuSequence,
+            int lastJuSequence)
+        {
+            CommandIndex = commandIndex;
+            IsAutoAll = isAutoAll;
+            StepCount = stepCount;
+            StopReason = stopReason;
+            FirstJuSequence = firstJuSequence;
+            LastJuSequence = lastJuSequence;
+        }
+    }
+
     /// <summary>전투 1건의 공식 실행 기록.</summary>
     public sealed class OfficialSimBattleRecord
     {
@@ -983,11 +1015,15 @@ namespace DarkLegion.Sim
         public int TrapsFired { get; set; }
         public int AutoAttackSteps { get; set; }
         public AutoAttackStop LastAutoAttackStop { get; set; }
+        /// <summary>실제 실행된 자동 공격 호출별 Core Attack JU 구간 관측 기록 (EXEC-05 PM-F04-02).</summary>
+        public List<OfficialAutoAttackInvocationRecord> AutoAttackTrace { get; } = new List<OfficialAutoAttackInvocationRecord>();
         public int CommandsExecuted { get; set; }
         public int EventCount { get; set; }
         /// <summary>실제 발생한 공식 전투 이벤트의 내용·인자·순서 불변 기록 (PM-F01).</summary>
         public OfficialBattleEventLog EventLog { get; set; }
         public long BattleRngConsumed { get; set; }
+        /// <summary>전투 개시 직후(1턴 시작 정착 시점)의 구조화 전투 스냅샷 (EXEC-05 PM-F04-02 HpStart/Floor/Kind 독립 검증용).</summary>
+        public OfficialBattleStateSnapshot InitialBattleSnapshot { get; set; }
         /// <summary>보고·식별용 요약 SHA-256 해시. 실제 상태 동등성 판정은 <see cref="FinalBattleSnapshot"/> 비교를 사용한다 (PM-F07).</summary>
         public string FinalStateHash { get; set; }
         /// <summary>결정적 상태 동등성 비교용 구조화 전투 스냅샷 (PM-F07).</summary>

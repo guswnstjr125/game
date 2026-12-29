@@ -608,8 +608,12 @@ namespace DarkLegion.Core.Tests
                 {
                     "EncounterId", "Floor", "Node", "Kind", "CoreOutcome", "SimOutcome", "Classification",
                     "Turns", "HpStart", "HpEnd", "TrapsInstalled", "TrapsFired", "AutoAttackSteps",
-                    "LastAutoAttackStop", "CommandsExecuted", "EventCount", "EventLog",
-                    "BattleRngConsumed", "FinalStateHash", "FinalBattleSnapshot", "EndReason"
+                    "LastAutoAttackStop", "AutoAttackTrace", "CommandsExecuted", "EventCount", "EventLog",
+                    "BattleRngConsumed", "InitialBattleSnapshot", "FinalStateHash", "FinalBattleSnapshot", "EndReason"
+                },
+                [typeof(OfficialAutoAttackInvocationRecord)] = new[]
+                {
+                    "CommandIndex", "IsAutoAll", "StepCount", "StopReason", "FirstJuSequence", "LastJuSequence"
                 },
                 [typeof(OfficialBoundaryStateRecord)] = new[]
                 {
@@ -679,7 +683,8 @@ namespace DarkLegion.Core.Tests
                 [typeof(OfficialSimValidationResult)] = new[]
                 {
                     "Status", "TerminationKind", "IsValid", "IsNormalExecution", "IsStructurallyValid",
-                    "IsFullRunVictory", "IsRecordingActive", "IsComparable", "Issues"
+                    "IsFullRunVictory", "IsStandaloneBattleVictory", "IsNormalStatsEligible",
+                    "IsRecordingActive", "IsComparable", "Issues"
                 },
                 [typeof(OfficialSimComparisonResult)] = new[]
                 {
@@ -987,8 +992,9 @@ namespace DarkLegion.Core.Tests
             return copy;
         }
 
-        private static OfficialSimBattleRecord CloneBattleRecord(OfficialSimBattleRecord src) =>
-            new OfficialSimBattleRecord
+        private static OfficialSimBattleRecord CloneBattleRecord(OfficialSimBattleRecord src)
+        {
+            var copy = new OfficialSimBattleRecord
             {
                 EncounterId = src.EncounterId,
                 Floor = src.Floor,
@@ -1008,10 +1014,14 @@ namespace DarkLegion.Core.Tests
                 EventCount = src.EventCount,
                 EventLog = src.EventLog,
                 BattleRngConsumed = src.BattleRngConsumed,
+                InitialBattleSnapshot = src.InitialBattleSnapshot,
                 FinalStateHash = src.FinalStateHash,
                 FinalBattleSnapshot = src.FinalBattleSnapshot,
                 EndReason = src.EndReason
             };
+            copy.AutoAttackTrace.AddRange(src.AutoAttackTrace);
+            return copy;
+        }
 
         private static OfficialBoundaryStateRecord WithExecutionOutcome(OfficialBoundaryStateRecord r, OfficialSimOutcome? outcome) =>
             new OfficialBoundaryStateRecord(

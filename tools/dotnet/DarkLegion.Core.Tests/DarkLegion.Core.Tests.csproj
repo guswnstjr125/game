@@ -23,6 +23,7 @@
     <Compile Include="Imp061aStrategyBotTests.cs" />
     <Compile Include="Imp061aExec03IntegrityTests.cs" />
     <Compile Include="Imp061aExec04ValidationIntegrityTests.cs" />
+    <Compile Include="Imp061aExec05SemanticIntegrityTests.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
