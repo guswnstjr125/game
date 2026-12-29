@@ -106,13 +106,17 @@ namespace DarkLegion.Core
                 ApplyBattleStart(ctx);
         }
 
+        /// <summary>관측자 전달용 유물 이름표 (IMP-063 EXEC-03 PM-F01).</summary>
+        private static BattleMeasurementSource Measured(string relicId) =>
+            new BattleMeasurementSource(BattleMeasurementSourceKind.Relic, relicId);
+
         internal static void ApplyBattleStart(BattleContext ctx)
         {
             var state = Active(ctx);
             if (state == null || !Owns(ctx, RelicIds.NormalBoneCharm) || state.N01Used || ctx.Player == null || ctx.Player.IsDead)
                 return;
             int before = ctx.Player.Shield;
-            ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.System },
+            ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.System }, Measured(RelicIds.NormalBoneCharm),
                 () => ctx.Player.Statuses.Apply(StatusType.Shield, 4, ctx));
             if (ctx.Player.Shield - before >= 1) { state.N01Used = true; ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.NormalBoneCharm, ctx.Turn); }
         }
@@ -187,7 +191,7 @@ namespace DarkLegion.Core
             state.ApplyingBonus = true;
             try
             {
-                ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.System },
+                ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.System }, Measured(RelicIds.NormalIronShard),
                     () => chosen.Statuses.Apply(StatusType.Shield, 1, ctx));
             }
             finally
@@ -283,7 +287,7 @@ namespace DarkLegion.Core
             state.ApplyingBonus = true;
             try
             {
-                ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.System },
+                ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.System }, Measured(RelicIds.BossCrownShard),
                     () => player.Statuses.Apply(StatusType.Shield, 4, ctx));
             }
             finally
@@ -508,7 +512,12 @@ namespace DarkLegion.Core
                 int healNeed = System.Math.Max(0, chosen.MaxHP.FinalValue - chosen.CurrentHP);
                 int healRequest = System.Math.Min(scriptureAmount, healNeed);
                 if (healRequest > 0)
-                    actualHealed = ctx.Heal(chosen, healRequest, "Relic:" + RelicIds.StarterScripture);
+                {
+                    var previousMeasured = ctx.CurrentMeasurementSource;
+                    ctx.CurrentMeasurementSource = Measured(RelicIds.StarterScripture);
+                    try { actualHealed = ctx.Heal(chosen, healRequest, "Relic:" + RelicIds.StarterScripture); }
+                    finally { ctx.CurrentMeasurementSource = previousMeasured; }
+                }
                 int overflow = scriptureAmount - actualHealed;
                 if (overflow > 0 && !chosen.IsDead && !chosen.DeathConfirmed && !chosen.Flags.CannotHeal)
                 {
@@ -517,7 +526,7 @@ namespace DarkLegion.Core
                     state.ApplyingBonus = true;
                     try
                     {
-                        ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.System },
+                        ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.System }, Measured(RelicIds.StarterScripture),
                             () => chosen.Statuses.Apply(StatusType.Shield, overflow, ctx));
                     }
                     finally

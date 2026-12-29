@@ -36,7 +36,9 @@ namespace DarkLegion.Core
             MaxHP.BaseValue = maxHp;
             Attack.BaseValue = attack;
             Defense.BaseValue = defense;
+            _measuredHpReason = "DefinitionCap";
             if (CurrentHP > MaxHP.FinalValue) CurrentHP = MaxHP.FinalValue;
+            _measuredHpReason = null;
         }
         public TeamType Team { get; }
         /// <summary>전투 세션 범위의 전장 개체 ID (`RD-03` §4, `RD-04` §4.3). 전투 배치·등록 시 발급된다.</summary>
@@ -48,11 +50,21 @@ namespace DarkLegion.Core
         public RuntimeStat Attack { get; }
         public RuntimeStat Defense { get; }
 
+        /// <summary>측정 관측자가 붙은 전투. 없으면 null이고 아무 일도 하지 않는다 (IMP-063 EXEC-03 PM-F01).</summary>
+        internal BattleContext MeasurementContext { get; set; }
+        private string _measuredHpReason;
+
         private int _currentHp;
         public virtual int CurrentHP
         {
             get => _currentHp;
-            set => _currentHp = value;
+            set
+            {
+                int before = _currentHp;
+                _currentHp = value;
+                if (MeasurementContext != null && before != value)
+                    MeasurementContext.NotifyStateChange(this, BattleStateChangeKind.HpChanged, null, before, value, _measuredHpReason);
+            }
         }
         /// <summary>일반분과 Enemy Phase분의 합 (`01` D-78). 직접 대입은 그 양을 일반분으로 둔다.</summary>
         public int Shield
@@ -127,7 +139,9 @@ namespace DarkLegion.Core
             if (_summonHealthBonus != 0) return;
             _summonHealthBonus = amount;
             MaxHP.AdditiveModifier += amount;
+            _measuredHpReason = "SummonBonus";
             CurrentHP += amount;
+            _measuredHpReason = null;
         }
 
         internal void Revive(int hp, bool clearEffects)
@@ -156,7 +170,9 @@ namespace DarkLegion.Core
             DeathConfirmed = false;
             DeathResolved = false;
             DeathEventSequence = null;
+            _measuredHpReason = "Revive";
             CurrentHP = System.Math.Max(1, System.Math.Min(MaxHP.FinalValue, hp));
+            _measuredHpReason = null;
         }
 
         public override string ToString() => $"{UnitId}({DataId}) HP{CurrentHP}/{MaxHP.FinalValue}";

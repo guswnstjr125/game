@@ -329,8 +329,10 @@ namespace DarkLegion.Core.Tests
             Assert.That(repPaired.RatioCiUpper.HasValue, Is.True);
             Assert.That(repPaired.MeetsRelativeRangePointEstimate, Is.True);
             Assert.That(repPaired.MeetsRatioPointEstimate, Is.True);
-            Assert.That(repPaired.IsOfficialConfidenceIntervalVerdictSatisfied, Is.True);
-            Assert.That(repPaired.Status, Is.EqualTo("OFFICIAL_CRITERIA_MET_WITH_PAIRED_CI"));
+            // EXEC-03 PM-F05: 실행 근거도 1단계 측정도 없는 표본은 구간이 좋아도 공식 최종 판정이 아니다 (EXEC-02의 단언을 강화).
+            Assert.That(repPaired.IsProvisionalCiSatisfied, Is.True);
+            Assert.That(repPaired.IsOfficialConfidenceIntervalVerdictSatisfied, Is.False);
+            Assert.That(repPaired.Status, Is.EqualTo("PROVISIONAL_CI_MET_FINAL_VERDICT_NOT_ALLOWED"));
 
             // 각 클래스별 G2-G0와 G2-G1 모두 실제 Paired SE & 95% CI 산출 확인
             foreach (var c in repPaired.Classes)

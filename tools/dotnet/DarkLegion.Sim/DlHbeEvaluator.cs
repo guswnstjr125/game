@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -14,7 +15,7 @@ namespace DarkLegion.Sim
     /// 모든 전투 성과 벡터, 동일 예산 비교, 시너지 4경로, 4클래스 기믹, 층별/상점 경제는
     /// 실제 Core <see cref="OfficialProductCatalog"/>·<see cref="BattleRewardEconomy"/>·<see cref="DamageCalculator"/>·<see cref="OfficialCoreSimulator"/>에서 산출한다.
     /// </summary>
-    public static class DlHbeEvaluator
+    public static partial class DlHbeEvaluator
     {
         public static readonly IReadOnlyList<DlHbeFormulaMetadata> OfficialFormulaCatalog = Array.AsReadOnly(new[]
         {
@@ -138,7 +139,7 @@ namespace DarkLegion.Sim
                 }
             }
 
-            return new HStat02Result(minOutLocked, minInLocked, rows, realDominance, realF1Dominance, legacyF1E51Dominance);
+            return new HStat02Result(minOutLocked, minInLocked, rows, realDominance, realF1Dominance, legacyF1E51Dominance, FindF1FormulaDominance(catalog));
         }
 
         private static bool StrictlyDominatesAgainstE51(DataRow x, DataRow y)
@@ -264,10 +265,12 @@ namespace DarkLegion.Sim
                     : DlHbeOutcomeRank.Ongoing;
 
             // PM-F06: D_off, K, S_def(생존 아군 잔존 HP+Shield), Alive, L_rm, SR 모두 비침습 Core 텔레메트리에서 직접 취득
-            int dOff = bt != null ? bt.ActualEnemyEffectiveDamage : 0;
-            int kCount = bt != null ? bt.ActualEnemyKills : 0;
-            int sDef = bt != null ? bt.FinalAliveAlliesSDef : 0;
-            int aliveAllies = bt != null ? bt.FinalAliveAlliesCount : 0;
+            // 경계에서 멈춘 전투는 h+1라운드의 턴 시작까지 열려 있다. 그때 생긴 효과를 빼고 h라운드 종료 상태를 쓴다.
+            var boundary = rank == DlHbeOutcomeRank.Ongoing && bt?.LastRoundEnd != null && bt.LastRoundEnd.Round == horizon ? bt.LastRoundEnd : null;
+            int dOff = boundary?.DOff ?? bt?.ActualEnemyEffectiveDamage ?? 0;
+            int kCount = boundary?.Kills ?? bt?.ActualEnemyKills ?? 0;
+            int sDef = boundary?.SDef ?? bt?.FinalAliveAlliesSDef ?? 0;
+            int aliveAllies = boundary?.Alive ?? bt?.FinalAliveAlliesCount ?? 0;
             int lRm = bt != null ? bt.SacrificeCount : 0;
             int sr = bt != null ? bt.PeakAllySlotsOccupied : 0;
 
@@ -287,8 +290,8 @@ namespace DarkLegion.Sim
                 }
             }
 
-            int sPl = Math.Max(0, battle != null ? battle.HpEnd : res.FinalHp);
-            int actualRound = battle != null ? battle.Turns : 0;
+            int sPl = boundary?.PlayerHp ?? Math.Max(0, battle != null ? battle.HpEnd : res.FinalHp);
+            int actualRound = boundary?.Round ?? (battle != null ? battle.Turns : 0);
 
             return new HCombat01HorizonSnapshot(
                 horizon,
@@ -366,22 +369,9 @@ namespace DarkLegion.Sim
                     .Select(r => r.Str("id")).ToArray();
                 int topCount = classCards.Count(id => topSet.Contains(id));
 
-                // 실제 Core 전투 실행(BOT-SYNERGY)으로 클래스 기믹 작동 확인
-                var liveRes = sim.RunBattleWithTelemetry(new OfficialBattleSimRequest
-                {
-                    ClassId = code,
-                    EncounterId = "ENC.F1.N1",
-                    RunSeed = 2026L,
-                    BattleSeed = 2026,
-                    MaxBattleTurnsSafetyLimit = 15
-                }, OfficialStrategyPolicies.CreateSynergy(catalog), out var liveTel);
-
-                var bt = liveTel?.Battles.FirstOrDefault();
-                bool liveOk = liveRes != null && liveRes.Outcome != OfficialSimOutcome.SimulationError
-                    && liveRes.Outcome != OfficialSimOutcome.IllegalCommand && bt != null && bt.Tcr1Input.HasCompleteCounterfactuals;
-                string liveEvidence = liveOk
-                    ? $"CoreBattle(ENC.F1.N1,BOT-SYNERGY):outcome={liveRes.Outcome},DOff={bt.ActualEnemyEffectiveDamage},SDef={bt.FinalAliveAlliesSDef},Alive={bt.FinalAliveAlliesCount},RelicTriggers={bt.RelicTriggerCounts.Values.Sum()}"
-                    : "LIVE_CHECK_FAILED";
+                // 기믹을 실제 Core 전투로 일으켜 결과까지 확인하고, 전제를 뺀 대조 전투에서는 일어나지 않는지 본다.
+                var gimmick = EvaluateClassGimmick(sim, code);
+                var control = EvaluateClassGimmick(sim, code, removePrerequisite: true);
 
                 string summary;
                 switch (code)
@@ -394,7 +384,7 @@ namespace DarkLegion.Sim
 
                 profiles.Add(new HClass01ClassProfile(
                     code, cfg.StartRelicId, cfg.BaseCrystal, cfg.HandLimit, cfg.StartDeckSize,
-                    classCards.Length, topCount, summary, topCount > 0, liveOk, liveEvidence));
+                    classCards.Length, topCount, summary, topCount > 0, gimmick, control));
             }
 
             int fusionCount = catalog.Raw.Schema.RowsOf(SchemaTableNames.FusionRecipeDef).Count();
@@ -599,6 +589,18 @@ namespace DarkLegion.Sim
         }
 
         /// <summary>
+        /// 손실 경계의 정의: 대조군보다 성과가 하나라도 못하거나 자원을 더 쓴 상태 (RD-21 §10). 승패가 더 좋으면 성분과 무관하게 손실이 아니다 (§8.1).
+        /// </summary>
+        internal static bool IsInferiorOrPrepays(DlHbeBudgetCandidate path, DlHbeBudgetCandidate control)
+        {
+            var p = path.Performance;
+            var c = control.Performance;
+            if (p.Res != c.Res) return p.Res < c.Res;
+            return p.DOff < c.DOff || p.K < c.K || p.SDef < c.SDef || p.Alive < c.Alive || p.SPl < c.SPl
+                || path.Resource.CCr > control.Resource.CCr || path.Resource.CCard > control.Resource.CCard;
+        }
+
+        /// <summary>
         /// 공식 allow c vs ban c 다중 경계 Pareto 비교 및 h_loss / h_pay 판정 (RD-21 §10, PM-F07).
         /// 공식 비열세 조건에는 엄격 우위뿐 아니라 동률(동일 벡터 또는 ban 전선에 비지배)도 정확히 포함한다.
         /// </summary>
@@ -633,10 +635,7 @@ namespace DarkLegion.Sim
 
                 bool hasInitialCostOrDip = dominatedByBanAtHorizon || targetOnlyF.Nondominated.Any(tp =>
                     banF.Nondominated.Any(bp =>
-                        tp.Resource.CCr > bp.Resource.CCr
-                        || tp.Resource.CCard > bp.Resource.CCard
-                        || tp.Performance.DOff < bp.Performance.DOff
-                        || tp.Performance.SPl < bp.Performance.SPl));
+                        IsInferiorOrPrepays(tp, bp)));
 
                 // PM-F07: 최초 비열세(동률 포함: allow 전선에 생존하며 ban 전선의 어떤 항목에도 지배당하지 않고 최소 1개 항목에 우위 또는 동률)
                 bool achievesNonInferiorOrSuperior = targetPaths.Any(tp =>
@@ -687,51 +686,43 @@ namespace DarkLegion.Sim
             string targetCardId = initPlayable.Length > 0 ? initPlayable[0].CardId : simulator.Catalog.Classes[classId].StartDeckCardIds[0];
 
             var candidates = new List<DlHbeBudgetCandidate>();
-            int[] horizons = { 1, 3, 5 };
+            int[] horizons = HCombat01Result.OfficialHorizons;
             foreach (int h in horizons)
             {
-                // Allow 경로: 타깃 카드를 우선 허용하는 합법 정책 (예산 내)
-                candidates.Add(RunBudgetCorePath(
-                    simulator, classId, encounterId, runSeed, battleSeed, h, crystalBudget,
-                    pathId: $"core_allow_{targetCardId}_h{h}",
-                    containsTargetCard: true,
-                    targetCardId: targetCardId,
-                    banTargetCard: false,
-                    preferTargetCard: true));
-
-                // Ban 경로 1: 타깃 카드 사용 금지 (다른 합법 카드 + 공격)
-                candidates.Add(RunBudgetCorePath(
-                    simulator, classId, encounterId, runSeed, battleSeed, h, crystalBudget,
-                    pathId: $"core_ban_{targetCardId}_h{h}",
-                    containsTargetCard: false,
-                    targetCardId: targetCardId,
-                    banTargetCard: true,
-                    preferTargetCard: false));
-
-                // Ban 경로 2: 0 Crystal 패스 대조군 (초기 턴 즉시 종료)
-                candidates.Add(RunBudgetCorePath(
-                    simulator, classId, encounterId, runSeed, battleSeed, h, maxCrystalTurn1: 0,
-                    pathId: $"core_pass_0cr_h{h}",
-                    containsTargetCard: false,
-                    targetCardId: targetCardId,
-                    banTargetCard: true,
-                    preferTargetCard: false));
+                foreach (BudgetPathKind kind in Enum.GetValues(typeof(BudgetPathKind)))
+                    candidates.Add(RunBudgetCorePath(simulator, classId, encounterId, runSeed, battleSeed, h, crystalBudget, targetCardId, kind));
             }
 
             return EvaluateHBudget01(
                 targetCardId, crystalBudget, candidates,
                 isExhaustiveSearch: false,
-                completenessDisclosure: $"Real Core BattleContext allow/ban evaluation for {targetCardId} on {classId}/{encounterId} (seed={battleSeed}, budget={crystalBudget}); bounded representative paths.",
+                completenessDisclosure: string.Format(CultureInfo.InvariantCulture,
+                    "Real Core allow/ban paths for {0} on {1}/{2} (seed={3}); cumulative Crystal over the whole horizon <= {4}; {5} bounded candidate paths per horizon, NOT an exhaustive search.",
+                    targetCardId, classId, encounterId, battleSeed, crystalBudget, Enum.GetValues(typeof(BudgetPathKind)).Length),
                 horizons: horizons,
                 evaluatedViaRealCorePaths: true);
         }
 
-        private static DlHbeBudgetCandidate RunBudgetCorePath(
-            OfficialCoreSimulator sim, string classId, string encounterId, long runSeed, int battleSeed,
-            int horizon, int maxCrystalTurn1, string pathId, bool containsTargetCard,
-            string targetCardId, bool banTargetCard, bool preferTargetCard)
+        /// <summary>같은 예산 안에서 실제로 돌려 볼 대표 경로. 전체 행동 트리가 아니다.</summary>
+        internal enum BudgetPathKind
         {
-            var policy = new ConstrainedBudgetCorePolicy(targetCardId, banTargetCard, preferTargetCard, maxCrystalTurn1);
+            /// <summary>타깃을 먼저 쓰고 남은 예산을 다른 카드에 쓴다.</summary>
+            TargetFirst = 0,
+            /// <summary>타깃 카드만 쓴다.</summary>
+            TargetOnly = 1,
+            /// <summary>타깃을 금지하고 싼 카드부터 쓴다.</summary>
+            BanCheapestFirst = 2,
+            /// <summary>타깃을 금지하고 비싼 카드부터 쓴다.</summary>
+            BanDearestFirst = 3,
+            /// <summary>카드를 쓰지 않는다.</summary>
+            Pass = 4
+        }
+
+        internal static DlHbeBudgetCandidate RunBudgetCorePath(
+            OfficialCoreSimulator sim, string classId, string encounterId, long runSeed, int battleSeed,
+            int horizon, int crystalBudget, string targetCardId, BudgetPathKind kind)
+        {
+            var policy = new BudgetPathPolicy(targetCardId, kind, crystalBudget);
             var res = sim.RunBattleWithTelemetry(new OfficialBattleSimRequest
             {
                 ClassId = classId,
@@ -742,74 +733,62 @@ namespace DarkLegion.Sim
                 MaxActionsPerTurnSafetyLimit = 100
             }, policy, out var tel);
 
+            // 자원은 정책이 센 값이 아니라 Core가 남긴 지불·사용 사건의 경계까지 누적이다 (RD-21 §7 R*_h).
             var snap = ExtractCombatHorizonSnapshot(horizon, res, tel?.Battles.FirstOrDefault(), isFrozenCandidate: false);
-            bool actuallyPlayedTarget = res.CommandExecutions.Any(ce => ce.Command != null && ce.Command.Kind == OfficialSimCommandKind.PlayCard && ce.Command.CardId == targetCardId);
             return new DlHbeBudgetCandidate(
-                pathId, horizon,
+                string.Format(CultureInfo.InvariantCulture, "core_{0}_{1}_h{2}", kind, targetCardId, horizon), horizon,
                 isLegalPath: res.Outcome != OfficialSimOutcome.IllegalCommand && res.Outcome != OfficialSimOutcome.SimulationError,
-                containsTargetCard: containsTargetCard && actuallyPlayedTarget,
+                containsTargetCard: res.CommandExecutions.Any(ce => ce.Command != null && ce.Command.Kind == OfficialSimCommandKind.PlayCard && ce.Command.CardId == targetCardId),
                 performance: snap.Performance,
-                resource: new DlHbeResourceVector(policy.Turn1CrystalSpent, snap.Resource.CCard),
+                resource: snap.Resource,
                 auxiliary: snap.Auxiliary,
-                slotPlacementSignature: policy.SlotSignature);
+                slotPlacementSignature: policy.SlotSignature,
+                initialStateHash: res.Battles.FirstOrDefault()?.InitialBattleSnapshot?.SummaryHash);
         }
 
-        private sealed class ConstrainedBudgetCorePolicy : IOfficialSimulationPolicy
+        /// <summary>전투 시작부터 경계까지의 누적 Crystal이 예산을 넘지 않게만 카드를 쓴다.</summary>
+        private sealed class BudgetPathPolicy : IOfficialSimulationPolicy
         {
             private readonly string _targetCardId;
-            private readonly bool _banTarget;
-            private readonly bool _preferTarget;
-            private readonly int _turn1CrystalBudget;
-            public int Turn1CrystalSpent { get; private set; }
+            private readonly BudgetPathKind _kind;
+            private readonly int _budget;
+            private int _spent;
             public string SlotSignature { get; private set; } = string.Empty;
 
             public string PolicyId => "dlhbe-budget-path";
-            public string PolicyVersion => "1.0";
+            public string PolicyVersion => "2.0";
 
-            public ConstrainedBudgetCorePolicy(string targetCardId, bool banTarget, bool preferTarget, int turn1CrystalBudget)
+            public BudgetPathPolicy(string targetCardId, BudgetPathKind kind, int budget)
             {
                 _targetCardId = targetCardId;
-                _banTarget = banTarget;
-                _preferTarget = preferTarget;
-                _turn1CrystalBudget = turn1CrystalBudget;
+                _kind = kind;
+                _budget = budget;
             }
 
             public void BeginRun(OfficialSimRunContext context) { }
-            public void BeginBattle(OfficialSimBattleContext context) { Turn1CrystalSpent = 0; SlotSignature = string.Empty; }
+            public void BeginBattle(OfficialSimBattleContext context) { _spent = 0; SlotSignature = string.Empty; }
 
             public OfficialSimCommand SelectCommand(OfficialSimState state, IReadOnlyList<OfficialSimCommand> legalCommands)
             {
-                var nonForfeit = legalCommands.Where(c => c.Kind != OfficialSimCommandKind.Forfeit).ToArray();
-                int turn = state.Battle != null ? state.Battle.Turn : 1;
-
-                var cardCmds = nonForfeit.Where(c => c.Kind == OfficialSimCommandKind.PlayCard).ToArray();
-                if (cardCmds.Length > 0 && state.Battle != null)
+                var legal = legalCommands.Where(c => c.Kind != OfficialSimCommandKind.Forfeit).ToArray();
+                if (state.Battle != null && _kind != BudgetPathKind.Pass)
                 {
-                    var candidates = cardCmds.Where(c =>
+                    var plays = legal.Where(c => c.Kind == OfficialSimCommandKind.PlayCard)
+                        .Select(c => (Command: c, Cost: state.Battle.Hand.First(h => h.InstanceId == c.CardInstanceId).Cost, IsTarget: string.Equals(c.CardId, _targetCardId, StringComparison.Ordinal)))
+                        .Where(x => _spent + x.Cost <= _budget && (_kind == BudgetPathKind.TargetFirst || x.IsTarget == (_kind == BudgetPathKind.TargetOnly)))
+                        .OrderBy(x => _kind == BudgetPathKind.TargetFirst && !x.IsTarget)
+                        .ThenBy(x => _kind == BudgetPathKind.BanDearestFirst ? -x.Cost : x.Cost)
+                        .ThenBy(x => x.Command.Key, StringComparer.Ordinal)
+                        .ToArray();
+                    if (plays.Length > 0)
                     {
-                        if (_banTarget && string.Equals(c.CardId, _targetCardId, StringComparison.Ordinal)) return false;
-                        var hc = state.Battle.Hand.FirstOrDefault(h => h.InstanceId == c.CardInstanceId);
-                        int cost = hc != null ? hc.Cost : 0;
-                        if (turn == 1 && Turn1CrystalSpent + cost > _turn1CrystalBudget) return false;
-                        return true;
-                    }).ToArray();
-
-                    if (candidates.Length > 0)
-                    {
-                        OfficialSimCommand chosen = null;
-                        if (_preferTarget)
-                            chosen = candidates.FirstOrDefault(c => string.Equals(c.CardId, _targetCardId, StringComparison.Ordinal));
-                        chosen = chosen ?? candidates.OrderBy(c => c.Key, StringComparer.Ordinal).First();
-                        var hc = state.Battle.Hand.FirstOrDefault(h => h.InstanceId == chosen.CardInstanceId);
-                        if (turn == 1 && hc != null) Turn1CrystalSpent += hc.Cost;
-                        SlotSignature += (SlotSignature.Length > 0 ? ">" : "") + chosen.CardId;
-                        return chosen;
+                        _spent += plays[0].Cost;
+                        SlotSignature += (SlotSignature.Length > 0 ? ">" : "") + plays[0].Command.CardId;
+                        return plays[0].Command;
                     }
                 }
-
-                var autoAtk = nonForfeit.FirstOrDefault(c => c.Kind == OfficialSimCommandKind.AutoAttackAll || c.Kind == OfficialSimCommandKind.Attack);
-                if (autoAtk != null) return autoAtk;
-                return nonForfeit.FirstOrDefault(c => c.Kind == OfficialSimCommandKind.EndTurn) ?? nonForfeit[0];
+                return legal.FirstOrDefault(c => c.Kind == OfficialSimCommandKind.AutoAttackAll || c.Kind == OfficialSimCommandKind.Attack)
+                    ?? legal.FirstOrDefault(c => c.Kind == OfficialSimCommandKind.EndTurn) ?? legal[0];
             }
         }
 
@@ -852,7 +831,8 @@ namespace DarkLegion.Sim
             string encounterId = "ENC.F1.N1",
             int crystalBudget = 3,
             long runSeed = 2026L,
-            int battleSeed = 2026)
+            int battleSeed = 2026,
+            int horizon = 1)
         {
             if (simulator == null) throw new ArgumentNullException(nameof(simulator));
             var probe = simulator.OpenBattle(new OfficialBattleSimRequest { ClassId = classId, EncounterId = encounterId, RunSeed = runSeed, BattleSeed = battleSeed });
@@ -862,31 +842,29 @@ namespace DarkLegion.Sim
                 .OrderBy(h => h.Cost).ThenBy(h => h.InstanceId)
                 .ToArray();
 
-            // 동일 예산(<= crystalBudget) 내에 2장 모두 사용 가능한 실제 공식 카드 쌍 선정
-            OfficialSimHandCardView cardA = null, cardB = null;
-            for (int i = 0; i < playableHand.Length && cardA == null; i++)
-            {
-                for (int j = i + 1; j < playableHand.Length; j++)
-                {
-                    if (playableHand[i].Cost + playableHand[j].Cost <= crystalBudget)
-                    {
-                        cardA = playableHand[i];
-                        cardB = playableHand[j];
-                        break;
-                    }
-                }
-            }
+            // 예산 안에서 둘 다 쓸 수 있는 실제 손패 쌍. 서로 다른 카드를 먼저 고르고, 없으면 같은 카드 두 장을 쓴다.
+            var pair = (from i in Enumerable.Range(0, playableHand.Length)
+                        from j in Enumerable.Range(i + 1, playableHand.Length - i - 1)
+                        where playableHand[i].Cost + playableHand[j].Cost <= crystalBudget
+                        orderby playableHand[i].CardId == playableHand[j].CardId, i, j
+                        select new { A = playableHand[i], B = playableHand[j] }).FirstOrDefault();
+            OfficialSimHandCardView cardA = pair?.A, cardB = pair?.B;
             if (cardA == null || cardB == null)
             {
-                return new HSynergy01Result("NONE", "NONE", 1, crystalBudget, false, "NO_LEGAL_PAIR_WITHIN_BUDGET_IN_INITIAL_HAND", null, null, null, null, null, null, null, "UNDEFINED", true);
+                return new HSynergy01Result("NONE", "NONE", horizon, crystalBudget, false, "NO_LEGAL_PAIR_WITHIN_BUDGET_IN_INITIAL_HAND", null, null, null, null, null, null, null, "UNDEFINED", true);
             }
 
-            var pEmpty = RunExactCardSetCorePath(simulator, classId, encounterId, runSeed, battleSeed, 1, Array.Empty<int>(), "core_empty");
-            var pA = RunExactCardSetCorePath(simulator, classId, encounterId, runSeed, battleSeed, 1, new[] { cardA.InstanceId }, "core_A");
-            var pB = RunExactCardSetCorePath(simulator, classId, encounterId, runSeed, battleSeed, 1, new[] { cardB.InstanceId }, "core_B");
-            var pAB = RunExactCardSetCorePath(simulator, classId, encounterId, runSeed, battleSeed, 1, new[] { cardA.InstanceId, cardB.InstanceId }, "core_AB");
+            var pEmpty = RunExactCardSetCorePath(simulator, classId, encounterId, runSeed, battleSeed, horizon, Array.Empty<int>(), "core_empty");
+            var pA = RunExactCardSetCorePath(simulator, classId, encounterId, runSeed, battleSeed, horizon, new[] { cardA.InstanceId }, "core_A");
+            var pB = RunExactCardSetCorePath(simulator, classId, encounterId, runSeed, battleSeed, horizon, new[] { cardB.InstanceId }, "core_B");
+            var pAB = RunExactCardSetCorePath(simulator, classId, encounterId, runSeed, battleSeed, horizon, new[] { cardA.InstanceId, cardB.InstanceId }, "core_AB");
 
-            return EvaluateHSynergy01(cardA.CardId, cardB.CardId, 1, crystalBudget, pEmpty, pA, pB, pAB, evaluatedViaRealCorePaths: true);
+            // 네 경로의 차분은 출발 상태가 같을 때만 뜻이 있다.
+            string start = pEmpty.InitialStateHash;
+            if (string.IsNullOrEmpty(start) || new[] { pA, pB, pAB }.Any(p => p.InitialStateHash != start))
+                return new HSynergy01Result(cardA.CardId, cardB.CardId, horizon, crystalBudget, false, "INITIAL_STATE_MISMATCH_AMONG_4_PATHS", null, null, null, null, null, null, null, "UNDEFINED", true);
+
+            return EvaluateHSynergy01(cardA.CardId, cardB.CardId, horizon, crystalBudget, pEmpty, pA, pB, pAB, evaluatedViaRealCorePaths: true);
         }
 
         private static DlHbeBudgetCandidate RunExactCardSetCorePath(
@@ -911,22 +889,22 @@ namespace DarkLegion.Sim
                 isLegalPath: allPlayed && res.Outcome != OfficialSimOutcome.IllegalCommand && res.Outcome != OfficialSimOutcome.SimulationError,
                 containsTargetCard: targetInstanceIds.Length > 0,
                 performance: snap.Performance,
-                resource: new DlHbeResourceVector(policy.CrystalSpent, snap.Resource.CCard),
-                auxiliary: snap.Auxiliary);
+                resource: snap.Resource,
+                auxiliary: snap.Auxiliary,
+                initialStateHash: res.Battles.FirstOrDefault()?.InitialBattleSnapshot?.SummaryHash);
         }
 
         private sealed class ExactCardSetTurn1Policy : IOfficialSimulationPolicy
         {
             private readonly int[] _sequence;
             private int _nextIdx;
-            public int CrystalSpent { get; private set; }
             public bool PlayedAllRequested => _nextIdx >= _sequence.Length;
             public string PolicyId => "dlhbe-synergy-exact";
             public string PolicyVersion => "1.0";
 
             public ExactCardSetTurn1Policy(int[] sequence) => _sequence = sequence ?? Array.Empty<int>();
             public void BeginRun(OfficialSimRunContext context) { }
-            public void BeginBattle(OfficialSimBattleContext context) { _nextIdx = 0; CrystalSpent = 0; }
+            public void BeginBattle(OfficialSimBattleContext context) { _nextIdx = 0; }
 
             public OfficialSimCommand SelectCommand(OfficialSimState state, IReadOnlyList<OfficialSimCommand> legalCommands)
             {
@@ -937,8 +915,6 @@ namespace DarkLegion.Sim
                     var cmd = nonForfeit.FirstOrDefault(c => c.Kind == OfficialSimCommandKind.PlayCard && c.CardInstanceId == targetInst);
                     if (cmd != null)
                     {
-                        var hc = state.Battle.Hand.FirstOrDefault(h => h.InstanceId == targetInst);
-                        if (hc != null) CrystalSpent += hc.Cost;
                         _nextIdx++;
                         return cmd;
                     }
@@ -949,7 +925,7 @@ namespace DarkLegion.Sim
 
         // ---------- Gate 3: H-SYNERGY-02 ----------
 
-        public static HSynergy02Result EvaluateHSynergy02(OfficialProductCatalog catalog)
+        public static HSynergy02Result EvaluateHSynergy02(OfficialProductCatalog catalog, OfficialCoreSimulator simulator = null)
         {
             if (catalog == null) throw new ArgumentNullException(nameof(catalog));
             var effs = catalog.Raw.Schema.RowsOf(SchemaTableNames.EffectDef)
@@ -968,12 +944,11 @@ namespace DarkLegion.Sim
                 string id = c.Str("id");
                 int cost = c.Int("cost");
                 bool exhaust = c.Bool("exhaust");
-                string effId = c.Str("effectId");
-                effs.TryGetValue(effId ?? "", out var eff);
+                var cardEffects = EffectIdsOf(c).Where(effs.ContainsKey).Select(i => effs[i]).ToArray();
 
                 bool isCostZero = cost == 0 && c.Str("kind") != "Curse";
-                bool hasDraw = EffectMentionsKind(eff, "Draw");
-                bool hasCrystal = EffectMentionsKind(eff, "CrystalGain") || EffectMentionsKind(eff, "CrystalRefund");
+                bool hasDraw = cardEffects.Any(e => EffectMentionsKind(e, "Draw"));
+                bool hasCrystal = cardEffects.Any(e => EffectMentionsKind(e, "CrystalGain") || EffectMentionsKind(e, "CrystalRefund"));
 
                 if (isCostZero) costZero.Add(id);
                 if (hasDraw) drawPos.Add(id);
@@ -985,7 +960,10 @@ namespace DarkLegion.Sim
             foreach (var kv in catalog.Classes)
                 if (kv.Value.HandLimit != 10) violations.Add($"CLASS_HAND_LIMIT_MISMATCH:{kv.Key}={kv.Value.HandLimit}");
 
-            return new HSynergy02Result(cards.Length, costZero, drawPos, crystalPos, loopRisk, violations);
+            var caps = ObserveRuntimeCaps(simulator ?? new OfficialCoreSimulator(catalog));
+            violations.AddRange(FindCapViolations(caps));
+
+            return new HSynergy02Result(cards.Length, costZero, drawPos, crystalPos, loopRisk, violations, caps);
         }
 
         private static bool EffectMentionsKind(DataRow eff, string kindName)
@@ -1005,7 +983,7 @@ namespace DarkLegion.Sim
             {
                 foreach (var kv in roDict)
                 {
-                    if ((string.Equals(kv.Key, "kind", StringComparison.Ordinal) || string.Equals(kv.Key, "effectKind", StringComparison.Ordinal))
+                    if ((kv.Key == "kind" || kv.Key == "effectKind" || kv.Key == "op")
                         && kv.Value is string ks && string.Equals(ks, kindName, StringComparison.Ordinal))
                         return true;
                     if (ObjectTreeContainsKind(kv.Value, kindName)) return true;
@@ -1016,7 +994,7 @@ namespace DarkLegion.Sim
             {
                 foreach (var kv in dict)
                 {
-                    if ((string.Equals(kv.Key, "kind", StringComparison.Ordinal) || string.Equals(kv.Key, "effectKind", StringComparison.Ordinal))
+                    if ((kv.Key == "kind" || kv.Key == "effectKind" || kv.Key == "op")
                         && kv.Value is string ks && string.Equals(ks, kindName, StringComparison.Ordinal))
                         return true;
                     if (ObjectTreeContainsKind(kv.Value, kindName)) return true;
@@ -1029,93 +1007,6 @@ namespace DarkLegion.Sim
                     if (ObjectTreeContainsKind(item, kindName)) return true;
             }
             return false;
-        }
-
-        // ---------- Gate 4: H-RELIC-01 (PM-F08 적격성 + 획득 층별 잔여 전투 계산) ----------
-
-        public static HRelic01Result EvaluateHRelic01(OfficialProductCatalog catalog, int acquisitionFloor = 1)
-        {
-            if (catalog == null) throw new ArgumentNullException(nameof(catalog));
-            int acqFloor = Math.Max(1, Math.Min(5, acquisitionFloor));
-            var effs = catalog.Raw.Schema.RowsOf(SchemaTableNames.EffectDef)
-                .ToDictionary(r => r.Str("id"), StringComparer.Ordinal);
-            var cards = catalog.Raw.Schema.RowsOf(SchemaTableNames.CardDef).ToArray();
-            var monstersById = catalog.Raw.Schema.RowsOf(SchemaTableNames.AllyMonsterDef)
-                .ToDictionary(r => r.Str("id"), StringComparer.Ordinal);
-            var enemies = catalog.Combat.Enemies;
-
-            // PM-F08: RD17-N05(철 파편) 적격 카드 선스캔 (RD-21 §14: 스킬 + 함정 TR02 + 몬스터 OnSummon Shield, TurnStart 패시브 제외)
-            int n05EligibleCards = 0;
-            foreach (var c in cards)
-            {
-                string kind = c.Str("kind");
-                if (kind == "Curse") continue;
-                if (kind == "Skill")
-                {
-                    string eid = c.Str("effectId");
-                    if (!string.IsNullOrEmpty(eid) && effs.TryGetValue(eid, out var ef) && EffectMentionsKind(ef, "Shield"))
-                        n05EligibleCards++;
-                }
-                else if (kind == "Monster")
-                {
-                    string mid = c.Str("monsterId");
-                    if (!string.IsNullOrEmpty(mid) && monstersById.TryGetValue(mid, out var mRow))
-                    {
-                        string meid = mRow.Str("effectId");
-                        if (!string.IsNullOrEmpty(meid) && effs.TryGetValue(meid, out var mef)
-                            && EffectMentionsKind(mef, "Shield")
-                            && !string.Equals(mef.Str("triggerEvent"), "TurnStart", StringComparison.Ordinal))
-                        {
-                            n05EligibleCards++;
-                        }
-                    }
-                }
-            }
-
-            int poisonEnemies = enemies.Count(e => e.AttackEffect != null && e.AttackEffect.Status == StatusType.Poison);
-            int cur001Enemies = enemies.Count(e => e.Curse != null && e.Curse.CardId == "CUR_001")
-                + catalog.Combat.BossPatterns.Count(bp => bp.Steps.Any(s => s.Curse != null && s.Curse.CardId == "CUR_001"));
-            int aoeEnemies = catalog.Combat.BossPatterns.Count(bp => bp.Phase2AreaDamage > 0 || bp.Steps.Any(s => s.AreaDamage > 0));
-
-            // 45노드 맵 기준 획득 층 이후 잔여 전투 수 (층당 5전투, 보스 유물은 해당 층 보스 이후이므로 다음 층부터)
-            int remainingCombatsFromStartOfFloor = catalog.MapSlots.Count(s => s.Floor >= acqFloor && (s.Kind == "Battle" || s.Kind == "Elite" || s.Kind == "Boss"));
-            int remainingCombatsAfterFloorBoss = catalog.MapSlots.Count(s => s.Floor > acqFloor && (s.Kind == "Battle" || s.Kind == "Elite" || s.Kind == "Boss"));
-
-            var entries = new List<HRelic01Entry>();
-            foreach (var r in catalog.Raw.Schema.RowsOf(SchemaTableNames.RelicDef).OrderBy(x => x.Str("id"), StringComparer.Ordinal))
-            {
-                string id = r.Str("id"), kind = r.Str("kind"), limitScope = r.Str("limitScope");
-                int limitCount = r.Int("limitCount");
-                string effId = r.Str("effectId");
-                effs.TryGetValue(effId ?? "", out var ef);
-                string trigger = ef != null ? ef.Str("triggerEvent") : string.Empty;
-                string effKind = ef != null ? ef.Str("kind") : string.Empty;
-                int amount = ef != null ? ef.Int("amount") : 0;
-                if (amount == 0) amount = 1;
-
-                var floors = ReadIntList(r, "eligibleFloors");
-                int eligibleCards = id == "RD17-N05" ? n05EligibleCards : cards.Length;
-                int eligibleEnemies = id == "RD17-B02" ? poisonEnemies
-                    : id == "RD17-B03" ? cur001Enemies
-                    : id == "RD17-B04" ? aoeEnemies
-                    : enemies.Count;
-
-                int combats = kind == "Starter" ? 25
-                    : kind == "Boss" ? remainingCombatsAfterFloorBoss
-                    : remainingCombatsFromStartOfFloor;
-                int minTriggersPerCombat = (id == "RD17-B02" || id == "RD17-B03" || id == "RD17-B04") ? 0 : 1;
-                int maxTriggersPerCombat = string.Equals(limitScope, "Round", StringComparison.Ordinal) ? 5 : Math.Max(1, limitCount);
-
-                entries.Add(new HRelic01Entry(
-                    id, kind, floors, limitScope, limitCount, trigger, effKind, amount,
-                    eligibleCards, eligibleEnemies, acqFloor, combats,
-                    combats * minTriggersPerCombat * amount, combats * maxTriggersPerCombat * amount));
-            }
-
-            bool deltaZeroContract = catalog.Raw.Schema.RowsOf(SchemaTableNames.RelicDef)
-                .All(r => !string.IsNullOrEmpty(r.Str("successRule")) || r.Str("kind") == "Normal" || r.Str("kind") == "Boss" || r.Str("kind") == "Starter");
-
-            return new HRelic01Result(cards.Length, enemies.Count, true, deltaZeroContract, entries);
         }
 
         // ---------- Gate 4: H-BUFF-01 ----------
@@ -1241,7 +1132,7 @@ namespace DarkLegion.Sim
         public static HEcon01TransitionResult EvaluateHEcon01(
             int goldBefore, int goldIn, int goldOut, int hpBefore, int maxHp, int healRequested,
             int shopCardsCount, int shopRelicsCount, int shopBuffsCount, int shopRemovesCount,
-            OfficialProductCatalog catalog = null)
+            OfficialProductCatalog catalog = null, int floor = 2, int deckSize = 10)
         {
             int goldAfter = goldBefore + goldIn - goldOut;
             var (actualHeal, _) = ComputeActualHeal(hpBefore, maxHp, healRequested);
@@ -1275,7 +1166,10 @@ namespace DarkLegion.Sim
 
             return new HEcon01TransitionResult(
                 goldBefore, goldIn, goldOut, goldAfter, hpBefore, maxHp, healRequested, actualHeal, hpAfter,
-                shopTotalCost, total45Gold, arrivals);
+                shopTotalCost, total45Gold, arrivals,
+                catalog != null ? EvaluateRestOptions(catalog, floor, hpBefore, maxHp) : null,
+                catalog != null ? EvaluateEventOutcomes(catalog, floor, goldBefore, hpBefore, maxHp, deckSize) : null,
+                catalog != null ? FindDominatedEventOptions(EvaluateEventOutcomes(catalog, floor, goldBefore, hpBefore, maxHp, deckSize)) : null);
         }
 
         // ---------- Gate 5: H-RUN-01 & Legacy B/E/P Reference ----------
@@ -1345,14 +1239,14 @@ namespace DarkLegion.Sim
             var class01 = EvaluateHClass01(catalog, sim);
             var enemy01 = EvaluateHEnemy01(catalog, stat01);
             var boss01 = EvaluateHBoss01(catalog);
-            var enc01 = EvaluateHEncounter01(catalog);
+            var enc01 = EvaluateHEncounter01(catalog).WithLiveRuns(RunAllEncountersInCore(sim));
 
             // PM-F07: SAMPLE_CARD/수동 숫자 제거 -> 실제 Core BattleContext 경로 실행
             var budget01 = EvaluateHBudget01FromCore(sim, "NEC", "ENC.F1.N1", 3, 2026L, 2026);
-            var syn01 = EvaluateHSynergy01FromCore(sim, "NEC", "ENC.F1.N1", 3, 2026L, 2026);
-            var syn02 = EvaluateHSynergy02(catalog);
+            var syn01 = EvaluateHSynergy01FromCore(sim, "NEC", "ENC.F1.N1", 3, 2026L, 2026, horizon: 3);
+            var syn02 = EvaluateHSynergy02(catalog, sim);
 
-            var relic01 = EvaluateHRelic01(catalog, acquisitionFloor: 1);
+            var relic01 = EvaluateHRelic01(catalog, acquisitionFloor: 1, simulator: sim);
             var buff01 = EvaluateHBuff01(catalog);
             var curse01 = EvaluateHCurse01(catalog);
             var floor01 = EvaluateHFloor01(catalog, enc01);
@@ -1361,10 +1255,10 @@ namespace DarkLegion.Sim
 
             var gates = new[]
             {
-                new DlHbeGateSummary(DlHbeGateId.G1, new[] { "H-STAT-01", "H-STAT-02" }, DlHbeGateExecutionStatus.Implemented, DlHbeGateExecutionStatus.StaticEvaluationCompleted, "100 allies x 25 real enemies = 2,500 pairs + E51 F-1 reference evaluated."),
-                new DlHbeGateSummary(DlHbeGateId.G2, new[] { "H-COMBAT-01", "H-EFFECT-01", "H-CLASS-01", "H-ENEMY-01", "H-BOSS-01", "H-ENCOUNTER-01" }, DlHbeGateExecutionStatus.Implemented, DlHbeGateExecutionStatus.StaticEvaluationCompleted, "Core BattleContext/Observer P*(D_off,K,S_def,Alive,S_pl), 4-class live gimmicks, 25 enemies, 5 bosses, 25 encounters evaluated."),
-                new DlHbeGateSummary(DlHbeGateId.G3, new[] { "H-BUDGET-01", "H-SYNERGY-01", "H-SYNERGY-02" }, DlHbeGateExecutionStatus.Implemented, DlHbeGateExecutionStatus.StaticEvaluationCompleted, "Real Core allow/ban 7D Pareto, real Core 4-path synergy, 192-card loop/cap audit evaluated."),
-                new DlHbeGateSummary(DlHbeGateId.G4, new[] { "H-RELIC-01", "H-BUFF-01", "H-CURSE-01", "H-FLOOR-01", "H-ECON-01" }, DlHbeGateExecutionStatus.Implemented, DlHbeGateExecutionStatus.StaticEvaluationCompleted, "16 relics, 3 node buffs x 45 nodes, 5 curses lifecycle, 5-floor E3 + BattleRewardEconomy (40..400G, P6 88..376G) evaluated."),
+                new DlHbeGateSummary(DlHbeGateId.G1, new[] { "H-STAT-01", "H-STAT-02" }, DlHbeGateExecutionStatus.Implemented, DlHbeGateExecutionStatus.StaticEvaluationCompleted, "100 allies x 25 real enemies = 2,500 pairs evaluated; RD-15 F-1 (E51/E73/E143) dominance is a historical reference only."),
+                new DlHbeGateSummary(DlHbeGateId.G2, new[] { "H-COMBAT-01", "H-EFFECT-01", "H-CLASS-01", "H-ENEMY-01", "H-BOSS-01", "H-ENCOUNTER-01" }, DlHbeGateExecutionStatus.Implemented, DlHbeGateExecutionStatus.StaticEvaluationCompleted, "Core BattleContext/Observer P*(D_off,K,S_def,Alive,S_pl), 4-class gimmicks occurred in Core with negative controls, 25 enemies, 5 bosses, 25 encounters each run once in Core."),
+                new DlHbeGateSummary(DlHbeGateId.G3, new[] { "H-BUDGET-01", "H-SYNERGY-01", "H-SYNERGY-02" }, DlHbeGateExecutionStatus.Implemented, DlHbeGateExecutionStatus.StaticEvaluationCompleted, "Bounded (non-exhaustive) real Core allow/ban paths at h=1/3/5/10 under a cumulative budget, 4-path synergy from one initial state, 192-card loop scan and 10 runtime caps pushed past their limits."),
+                new DlHbeGateSummary(DlHbeGateId.G4, new[] { "H-RELIC-01", "H-BUFF-01", "H-CURSE-01", "H-FLOOR-01", "H-ECON-01" }, DlHbeGateExecutionStatus.Implemented, DlHbeGateExecutionStatus.StaticEvaluationCompleted, "16 relics, 3 node buffs x 45 nodes, 5 curses lifecycle, 5-floor E3 + BattleRewardEconomy (40..400G, P6 88..376G), rest options and 8 events evaluated."),
                 new DlHbeGateSummary(DlHbeGateId.G5, new[] { "H-RUN-01" }, DlHbeGateExecutionStatus.Implemented, run01.Gate5Status, run01.StatusNote)
             };
 
@@ -1642,6 +1536,18 @@ namespace DarkLegion.Sim
                     w.WriteEndObject();
 
                     w.WriteEndObject(); // formulas
+
+                    // 산식별 상태와 내부 결과 전체. 위 요약과 같은 객체에서 나온다.
+                    w.WritePropertyName("formulaStatuses");
+                    DlHbeCanonicalJson.Write(w, DescribeFormulaStatuses(report));
+                    w.WritePropertyName("formulaDetails");
+                    w.WriteStartObject();
+                    foreach (var (id, detail) in FormulaResults(report))
+                    {
+                        w.WritePropertyName(id);
+                        DlHbeCanonicalJson.Write(w, detail);
+                    }
+                    w.WriteEndObject();
                     w.WriteEndObject();
                 }
                 return Encoding.UTF8.GetString(ms.ToArray());

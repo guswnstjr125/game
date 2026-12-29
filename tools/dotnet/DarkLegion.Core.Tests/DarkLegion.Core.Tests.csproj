@@ -37,6 +37,9 @@
     <Compile Include="Imp063StatisticsAndConsumerTests.cs" />
     <Compile Include="Imp063DlHbeAndIntegrationTests.cs" />
     <Compile Include="Imp063Exec02PmDefectRegressionTests.cs" />
+    <Compile Include="Imp063Exec03AttributionTests.cs" />
+    <Compile Include="Imp063Exec03StatisticsTests.cs" />
+    <Compile Include="Imp063Exec03DlHbeTests.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />

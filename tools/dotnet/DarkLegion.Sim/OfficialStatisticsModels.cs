@@ -781,6 +781,21 @@ namespace DarkLegion.Sim
         public bool G2Won { get; }
         public double? G0Rounds { get; }
         public double? G2Rounds { get; }
+        /// <summary>각 군의 실제 실행 근거. 없으면 이 쌍은 점추정에만 쓰고 최종 판정에는 쓰지 못한다 (EXEC-03 PM-F05).</summary>
+        public StartingRelicArmEvidence G0Evidence { get; }
+        public StartingRelicArmEvidence G1Evidence { get; }
+        public StartingRelicArmEvidence G2Evidence { get; }
+
+        /// <summary>실제 실행 3건에서 관측을 만든다. 승패와 라운드를 손으로 적지 않는다.</summary>
+        public static StartingRelicPairedSeedObservation FromRuns(OfficialValidatedRunInput g0, OfficialValidatedRunInput g1, OfficialValidatedRunInput g2)
+        {
+            var e0 = StartingRelicArmEvidence.From(g0);
+            var e1 = StartingRelicArmEvidence.From(g1);
+            var e2 = StartingRelicArmEvidence.From(g2);
+            if (e0 == null || e1 == null || e2 == null) throw new ArgumentException("three executed runs are required");
+            return new StartingRelicPairedSeedObservation(e2.Seed, e2.ClassId, e2.PolicyId, e2.ContentFingerprint, e0.Won, e1.Won, e2.Won,
+                g0.Result.Battles.Sum(b => b.Turns), g2.Result.Battles.Sum(b => b.Turns), e0, e1, e2);
+        }
 
         public StartingRelicPairedSeedObservation(
             long seed,
@@ -791,8 +806,14 @@ namespace DarkLegion.Sim
             bool g1Won,
             bool g2Won,
             double? g0Rounds = null,
-            double? g2Rounds = null)
+            double? g2Rounds = null,
+            StartingRelicArmEvidence g0Evidence = null,
+            StartingRelicArmEvidence g1Evidence = null,
+            StartingRelicArmEvidence g2Evidence = null)
         {
+            G0Evidence = g0Evidence;
+            G1Evidence = g1Evidence;
+            G2Evidence = g2Evidence;
             Seed = seed;
             ClassId = classId ?? string.Empty;
             PolicyId = policyId ?? string.Empty;
@@ -924,7 +945,11 @@ namespace DarkLegion.Sim
         public bool MeetsRelativeRangePointEstimate { get; }
         public bool MeetsRatioPointEstimate { get; }
         public bool MeetsBothPointEstimateCriteria => HasExact4OfficialClasses && MeetsRelativeRangePointEstimate && MeetsRatioPointEstimate;
+        /// <summary>지금 표본의 95% 구간이 두 조건 안에 드는지. 최종 판정이 아니다.</summary>
+        public bool IsProvisionalCiSatisfied { get; }
+        /// <summary>공식 최종 판정. <see cref="FinalVerdictBlockers"/>가 하나라도 있으면 false다.</summary>
         public bool IsOfficialConfidenceIntervalVerdictSatisfied { get; }
+        public IReadOnlyList<string> FinalVerdictBlockers { get; }
         public string Status { get; }
         public string SampleContractNote => "Official recommendation: 4 classes x 3 policies x 5,000 runs = 60,000 runs; 2-stage paired measurement for CI verdict (RD-21 §20.2, FIX-B10/16/18).";
         public IReadOnlyList<string> Notes { get; }
@@ -944,8 +969,12 @@ namespace DarkLegion.Sim
             bool meetsRatioPointEstimate,
             bool isOfficialConfidenceIntervalVerdictSatisfied,
             string status,
-            IEnumerable<string> notes)
+            IEnumerable<string> notes,
+            bool isProvisionalCiSatisfied = false,
+            IEnumerable<string> finalVerdictBlockers = null)
         {
+            IsProvisionalCiSatisfied = isProvisionalCiSatisfied;
+            FinalVerdictBlockers = OfficialSimFreeze.List(finalVerdictBlockers);
             Classes = OfficialSimFreeze.List(classes);
             HasExact4OfficialClasses = hasExact4OfficialClasses;
             IsPairedExperiment = isPairedExperiment;
@@ -1102,11 +1131,21 @@ namespace DarkLegion.Sim
         public int OwnedRuns { get; }
         public int OwnedWins { get; }
         public int ActualTriggerCount { get; }
+        /// <summary>획득한 뒤의 전투 수 (EXEC-03 PM-F04 A).</summary>
         public int BattlesWithOwnership { get; }
-        public double? TriggerRatePerOwnedBattle => BattlesWithOwnership > 0 ? (double)ActualTriggerCount / BattlesWithOwnership : (double?)null;
+        /// <summary>나중에 얻은 런에서 획득하기 전의 전투 수. 발동률에 넣지 않는다.</summary>
+        public int PreAcquisitionBattles { get; }
+        /// <summary>발동 조건이 실제로 생긴 기회 수. 단위는 <see cref="OpportunityUnit"/>.</summary>
+        public int OpportunityBattles { get; }
+        public int TriggeredBattles { get; }
+        public string OpportunityUnit { get; }
+        /// <summary>보유했지만 발동 조건이 한 번도 생기지 않은 전투 수.</summary>
+        public int UntriggerableBattles => OpportunityUnit == "Battle" ? BattlesWithOwnership - OpportunityBattles : 0;
+        public double? TriggerRate => OpportunityBattles > 0 ? (double)TriggeredBattles / OpportunityBattles : (double?)null;
         public double? OwnedWinRate => OwnedRuns > 0 ? (double)OwnedWins / OwnedRuns : (double?)null;
 
-        public RelicStatEntry(string relicId, string tierKind, int ownedRuns, int ownedWins, int actualTriggerCount, int battlesWithOwnership)
+        public RelicStatEntry(string relicId, string tierKind, int ownedRuns, int ownedWins, int actualTriggerCount, int battlesWithOwnership,
+            int preAcquisitionBattles, int opportunityBattles, int triggeredBattles, string opportunityUnit)
         {
             RelicId = relicId;
             TierKind = tierKind;
@@ -1114,6 +1153,28 @@ namespace DarkLegion.Sim
             OwnedWins = ownedWins;
             ActualTriggerCount = actualTriggerCount;
             BattlesWithOwnership = battlesWithOwnership;
+            PreAcquisitionBattles = preAcquisitionBattles;
+            OpportunityBattles = opportunityBattles;
+            TriggeredBattles = triggeredBattles;
+            OpportunityUnit = opportunityUnit;
+        }
+    }
+
+    /// <summary>전장 전체의 함정 설치 한도(3) 도달 (EXEC-03 PM-F04 C). 함정별 값은 <see cref="TrapStatEntry.CapReachedRounds"/>.</summary>
+    public sealed class TrapFieldSummary
+    {
+        public int BattlesObserved { get; }
+        public int BattlesWithTraps { get; }
+        public int RoundsObserved { get; }
+        public int CapReachedRounds { get; }
+        public double? CapReachedRoundRate => RoundsObserved > 0 ? (double)CapReachedRounds / RoundsObserved : (double?)null;
+
+        public TrapFieldSummary(int battlesObserved, int battlesWithTraps, int roundsObserved, int capReachedRounds)
+        {
+            BattlesObserved = battlesObserved;
+            BattlesWithTraps = battlesWithTraps;
+            RoundsObserved = roundsObserved;
+            CapReachedRounds = capReachedRounds;
         }
     }
 
@@ -1177,34 +1238,35 @@ namespace DarkLegion.Sim
         public string Code { get; }
         public string Name { get; }
         public string OfficialSection { get; }
+        /// <summary>항목을 이루는 값들. 분자·분모·출처·미측정 이유는 값마다 따로 있다 (EXEC-03 PM-F04).</summary>
+        public IReadOnlyList<Rd21Measurement> Measurements { get; }
+        /// <summary>실제로 잰 값이 하나라도 있을 때만 Computed다.</summary>
         public OfficialMetricStatus Status { get; }
-        public int EligibleDenominator { get; }
+        public long EligibleDenominator => Measurements[0].Denominator ?? 0L;
+        /// <summary>오류·무효·시험 대조군이라 모든 항목에서 뺀 런 수.</summary>
         public int IneligibleSampleCount { get; }
-        public double? PrimaryNumericValue { get; }
-        public string ValueSummary { get; }
+        public double? PrimaryNumericValue => Measurements[0].Value;
+        /// <summary>공식 표본과 판정 기준이 모두 있어 결과를 판정에 쓸 수 있는지.</summary>
+        public bool IsJudgeable { get; }
+        public string JudgementNote { get; }
         public string DownstreamResponsibility { get; }
 
         public Rd21MeasurementItemStatus(
-            int number,
-            string code,
-            string name,
-            string officialSection,
-            OfficialMetricStatus status,
-            int eligibleDenominator,
-            int ineligibleSampleCount,
-            double? primaryNumericValue,
-            string valueSummary,
-            string downstreamResponsibility)
+            int number, string code, string name, string officialSection, IEnumerable<Rd21Measurement> measurements,
+            int ineligibleSampleCount, bool isJudgeable, string judgementNote, string downstreamResponsibility)
         {
             Number = number;
             Code = code;
             Name = name;
             OfficialSection = officialSection;
-            Status = status;
-            EligibleDenominator = eligibleDenominator;
+            Measurements = OfficialSimFreeze.List(measurements);
+            if (Measurements.Count == 0) throw new ArgumentException("at least one measurement is required", nameof(measurements));
+            Status = Measurements.Any(m => m.Status == OfficialMetricStatus.InvalidMeasurement) ? OfficialMetricStatus.InvalidMeasurement
+                : Measurements.Any(m => m.Status == OfficialMetricStatus.Computed) ? OfficialMetricStatus.Computed
+                : OfficialMetricStatus.Unmeasured;
             IneligibleSampleCount = ineligibleSampleCount;
-            PrimaryNumericValue = primaryNumericValue;
-            ValueSummary = valueSummary ?? string.Empty;
+            IsJudgeable = isJudgeable && Status == OfficialMetricStatus.Computed;
+            JudgementNote = judgementNote ?? string.Empty;
             DownstreamResponsibility = downstreamResponsibility ?? string.Empty;
         }
     }
@@ -1240,6 +1302,8 @@ namespace DarkLegion.Sim
         public bool RequireOfficialNaturalBotOnly { get; set; } = true;
         public IReadOnlyList<StartingRelicClassObservation> StartingRelicObservations { get; set; }
         public IReadOnlyList<StartingRelicPairedSeedObservation> StartingRelicPairedObservations { get; set; }
+        public IReadOnlyList<StartingRelicPairedSeedObservation> StartingRelicStage1Observations { get; set; }
+        public StartingRelicStage2Plan StartingRelicStage2Plan { get; set; }
         public IReadOnlyList<CrnComparisonReport> CrnComparisons { get; set; }
         public IReadOnlyList<OfficialHumanPlayObservation> HumanPlayObservations { get; set; }
         public string ReproductionRecipe { get; set; } = string.Empty;
@@ -1248,7 +1312,7 @@ namespace DarkLegion.Sim
     /// <summary>공식 통계·재현성·다차원 집계 최종 보고 (IMP-063 §24, PM-F03~F05, PM-F09).</summary>
     public sealed class OfficialStatisticsReport
     {
-        public const string CurrentSchemaVersion = "imp063-stats-report-v2";
+        public const string CurrentSchemaVersion = "imp063-stats-report-v3";
 
         public string RequestId { get; }
         public string SchemaVersion => CurrentSchemaVersion;
@@ -1287,7 +1351,13 @@ namespace DarkLegion.Sim
         public int LongBattlesR20PlusCount { get; }
         public int TotalBattlesObserved { get; }
         public double? LongBattlesR20PlusRate => TotalBattlesObserved > 0 ? (double)LongBattlesR20PlusCount / TotalBattlesObserved : (double?)null;
-        public bool LongBattleR20PlusAlert => LongBattlesR20PlusRate.HasValue && LongBattlesR20PlusRate.Value > 0.001;
+        /// <summary>20라운드를 넘기고도 끝나지 않은 전투. 0.1% 초과 경보는 이 값에만 건다 (RD-21 §20.3 ⑫). 끝난 장기전은 통계일 뿐이다.</summary>
+        public int UnfinishedR20PlusCount { get; }
+        public double? UnfinishedR20PlusRate => TotalBattlesObserved > 0 ? (double)UnfinishedR20PlusCount / TotalBattlesObserved : (double?)null;
+        public bool UnfinishedR20PlusAlert => UnfinishedR20PlusRate.HasValue && UnfinishedR20PlusRate.Value > 0.001;
+        /// <summary>공식 60,000런 표본의 칸별 판정 (EXEC-03 PM-F03).</summary>
+        public OfficialSampleReport SampleEligibility { get; }
+        public TrapFieldSummary TrapField { get; }
         public string ReproductionRecipe { get; }
         public IReadOnlyList<string> LegacyCardIdRejections { get; }
         public OfficialReportNonDeterministicMetadata NonDeterministicMetadata { get; }
@@ -1325,8 +1395,14 @@ namespace DarkLegion.Sim
             int totalBattlesObserved,
             string reproductionRecipe,
             IEnumerable<string> legacyCardIdRejections,
-            OfficialReportNonDeterministicMetadata nonDeterministicMetadata)
+            OfficialReportNonDeterministicMetadata nonDeterministicMetadata,
+            int unfinishedR20PlusCount,
+            OfficialSampleReport sampleEligibility,
+            TrapFieldSummary trapField)
         {
+            UnfinishedR20PlusCount = unfinishedR20PlusCount;
+            SampleEligibility = sampleEligibility;
+            TrapField = trapField;
             RequestId = requestId ?? string.Empty;
             ProductCommit = productCommit ?? string.Empty;
             ContentFingerprint = contentFingerprint ?? string.Empty;

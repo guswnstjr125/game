@@ -849,7 +849,13 @@ namespace DarkLegion.Core
                 ctx.RecordDiagnostic($"TraitSkipped:{trait.EffectId}:LimitReached", owner);
                 return;
             }
-            if (resolve(ctx)) Consume(ctx, owner, trait);
+            var previousMeasured = ctx.CurrentMeasurementSource;
+            ctx.CurrentMeasurementSource = BattleMeasurementSource.OfUnit(owner); // 관측 이름표만 바꾼다. 사건 출처(CurrentOrigin)는 그대로다.
+            try
+            {
+                if (resolve(ctx)) Consume(ctx, owner, trait);
+            }
+            finally { ctx.CurrentMeasurementSource = previousMeasured; }
         }
 
         internal static bool Available(BattleContext ctx, RuntimeMonster owner, OfficialMonsterTrait trait)

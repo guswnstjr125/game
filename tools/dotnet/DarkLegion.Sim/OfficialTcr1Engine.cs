@@ -121,6 +121,9 @@ namespace DarkLegion.Sim
         public string SourceId { get; }
         public bool IsFifoStatusTick { get; }
         public string StatusKind { get; }
+        public int Turn { get; }
+        /// <summary>전투 안의 관측 순번 (여러 함정이 한 사건에 반응해도 실제 처리 순서를 남긴다).</summary>
+        public int Sequence { get; }
 
         public Tcr1DamageRecord(
             Tcr1Category category,
@@ -128,14 +131,79 @@ namespace DarkLegion.Sim
             int enemyShieldBroken,
             string sourceId = null,
             bool isFifoStatusTick = false,
-            string statusKind = null)
+            string statusKind = null,
+            int turn = 0,
+            int sequence = 0)
         {
+            Turn = turn;
+            Sequence = sequence;
             Category = category;
             EnemyHpLost = enemyHpLost;
             EnemyShieldBroken = enemyShieldBroken;
             SourceId = sourceId ?? string.Empty;
             IsFifoStatusTick = isFifoStatusTick;
             StatusKind = statusKind ?? string.Empty;
+        }
+    }
+
+    /// <summary>한 보호 단계(Weak·추가 DEF·고정 감소·Shield)를 원천별로 나눈 몫 1건 (EXEC-03 PM-F01).</summary>
+    public sealed class Tcr1Allocation
+    {
+        public Tcr1Category Category { get; }
+        public int Amount { get; }
+        public string SourceId { get; }
+
+        public Tcr1Allocation(Tcr1Category category, int amount, string sourceId)
+        {
+            Category = category;
+            Amount = amount;
+            SourceId = sourceId ?? string.Empty;
+        }
+    }
+
+    /// <summary>
+    /// 피해 측정값이 아니라 유닛의 HP·Shield 저장소에서 직접 센 전이 합계 (EXEC-03 PM-F01 독립 검산 기준).
+    /// </summary>
+    public sealed class Tcr1StateTransitionTotals
+    {
+        public int EnemyHpLost { get; }
+        public int EnemyShieldAbsorbed { get; }
+        public int AllyMonsterHpLost { get; }
+        public int PlayerHpLost { get; }
+        public int FriendlyShieldAbsorbed { get; }
+        public int FriendlyHealed { get; }
+
+        public Tcr1StateTransitionTotals(int enemyHpLost, int enemyShieldAbsorbed, int allyMonsterHpLost, int playerHpLost, int friendlyShieldAbsorbed, int friendlyHealed)
+        {
+            EnemyHpLost = enemyHpLost;
+            EnemyShieldAbsorbed = enemyShieldAbsorbed;
+            AllyMonsterHpLost = allyMonsterHpLost;
+            PlayerHpLost = playerHpLost;
+            FriendlyShieldAbsorbed = friendlyShieldAbsorbed;
+            FriendlyHealed = friendlyHealed;
+        }
+    }
+
+    /// <summary>이 관측이 어느 런의 어느 전투 기록인지 (EXEC-03 PM-F01). 다른 런의 전투 기록을 걸러 낸다.</summary>
+    public sealed class Tcr1BattleIdentity
+    {
+        public string ClassId { get; }
+        public long RunSeed { get; }
+        public int BattleIndex { get; }
+        public string EncounterId { get; }
+        public int EventCount { get; }
+        public long BattleRngConsumed { get; }
+        public string FinalStateHash { get; }
+
+        public Tcr1BattleIdentity(string classId, long runSeed, int battleIndex, string encounterId, int eventCount, long battleRngConsumed, string finalStateHash)
+        {
+            ClassId = classId ?? string.Empty;
+            RunSeed = runSeed;
+            BattleIndex = battleIndex;
+            EncounterId = encounterId ?? string.Empty;
+            EventCount = eventCount;
+            BattleRngConsumed = battleRngConsumed;
+            FinalStateHash = finalStateHash ?? string.Empty;
         }
     }
 
@@ -175,6 +243,16 @@ namespace DarkLegion.Sim
         public Tcr1Category FixedRedCategory { get; }
         public Tcr1Category ShieldCategory { get; }
         public Tcr1Category BodyCategory { get; }
+        /// <summary>단계별 원천 몫. null이면 단계의 단일 범주를 쓴다. 있으면 합이 그 단계의 몫과 같아야 한다 (검산 ②).</summary>
+        public IReadOnlyList<Tcr1Allocation> WeakAllocations { get; }
+        public IReadOnlyList<Tcr1Allocation> DefAllocations { get; }
+        public IReadOnlyList<Tcr1Allocation> FixedRedAllocations { get; }
+        public IReadOnlyList<Tcr1Allocation> ShieldAllocations { get; }
+        /// <summary>몸으로 받은 피해를 소환 몫으로 세는지 (적의 공격과 상태만).</summary>
+        public bool CountsBodyDamage { get; }
+        public string SourceEnemyId { get; }
+        public int Turn { get; }
+        public int Sequence { get; }
 
         public Tcr1EnemyAttackRecord(
             int v0,
@@ -192,8 +270,24 @@ namespace DarkLegion.Sim
             Tcr1Category defCategory = Tcr1Category.Magic,
             Tcr1Category fixedRedCategory = Tcr1Category.Other,
             Tcr1Category shieldCategory = Tcr1Category.Magic,
-            Tcr1Category bodyCategory = Tcr1Category.Summon)
+            Tcr1Category bodyCategory = Tcr1Category.Summon,
+            IEnumerable<Tcr1Allocation> weakAllocations = null,
+            IEnumerable<Tcr1Allocation> defAllocations = null,
+            IEnumerable<Tcr1Allocation> fixedRedAllocations = null,
+            IEnumerable<Tcr1Allocation> shieldAllocations = null,
+            bool countsBodyDamage = true,
+            string sourceEnemyId = null,
+            int turn = 0,
+            int sequence = 0)
         {
+            WeakAllocations = weakAllocations == null ? null : OfficialSimFreeze.List(weakAllocations);
+            DefAllocations = defAllocations == null ? null : OfficialSimFreeze.List(defAllocations);
+            FixedRedAllocations = fixedRedAllocations == null ? null : OfficialSimFreeze.List(fixedRedAllocations);
+            ShieldAllocations = shieldAllocations == null ? null : OfficialSimFreeze.List(shieldAllocations);
+            CountsBodyDamage = countsBodyDamage;
+            SourceEnemyId = sourceEnemyId ?? string.Empty;
+            Turn = turn;
+            Sequence = sequence;
             V0 = v0;
             V1 = v1;
             V2 = v2;
@@ -247,6 +341,13 @@ namespace DarkLegion.Sim
         /// </summary>
         public bool HasCompleteCounterfactuals { get; }
         public Tcr1BattleStrategyContext StrategyContext { get; }
+        /// <summary>상태 저장소에서 센 독립 합계. 공식 관측 경로는 반드시 채운다.</summary>
+        public Tcr1StateTransitionTotals StateTransitions { get; }
+        public Tcr1BattleIdentity Identity { get; }
+        public bool IsBossBattle { get; }
+        public bool? BattleWon { get; }
+        /// <summary>관측자가 찾은 불완전 사유 (원천 불명, 짝 없는 HP 변화, 식 재현 실패 등). 하나라도 있으면 무효다.</summary>
+        public IReadOnlyList<string> ObservationIssues { get; }
 
         public Tcr1BattleInput(
             int battleIndex,
@@ -260,8 +361,18 @@ namespace DarkLegion.Sim
             bool hasMissingSource = false,
             bool hasCompleteCounterfactuals = true,
             IEnumerable<Tcr1HealRecord> healRecords = null,
-            Tcr1BattleStrategyContext strategyContext = null)
+            Tcr1BattleStrategyContext strategyContext = null,
+            Tcr1StateTransitionTotals stateTransitions = null,
+            Tcr1BattleIdentity identity = null,
+            bool isBossBattle = false,
+            bool? battleWon = null,
+            IEnumerable<string> observationIssues = null)
         {
+            StateTransitions = stateTransitions;
+            Identity = identity;
+            IsBossBattle = isBossBattle;
+            BattleWon = battleWon;
+            ObservationIssues = OfficialSimFreeze.List(observationIssues);
             BattleIndex = battleIndex;
             EncounterId = encounterId ?? string.Empty;
             TotalEnemyLostHp = totalEnemyLostHp;
@@ -290,6 +401,9 @@ namespace DarkLegion.Sim
         public bool IndependentCrossCheckPassed { get; }
         public bool HasCompleteCounterfactuals { get; }
         public Tcr1BattleSegmentKind SegmentKind { get; }
+        public bool IsBossBattle { get; }
+        public bool? BattleWon { get; }
+        public int Floor { get; }
         public bool IsValid => HasCompleteCounterfactuals && CheckEquation1Passed && CheckEquation2Passed && IndependentCrossCheckPassed && Issues.Count == 0;
         public Tcr1ReferenceMetrics ReferenceMetrics { get; }
         public IReadOnlyList<string> Issues { get; }
@@ -306,8 +420,14 @@ namespace DarkLegion.Sim
             Tcr1ReferenceMetrics referenceMetrics,
             IEnumerable<string> issues,
             bool hasCompleteCounterfactuals = true,
-            Tcr1BattleSegmentKind segmentKind = Tcr1BattleSegmentKind.Standard)
+            Tcr1BattleSegmentKind segmentKind = Tcr1BattleSegmentKind.Standard,
+            bool isBossBattle = false,
+            bool? battleWon = null,
+            int floor = 0)
         {
+            IsBossBattle = isBossBattle;
+            BattleWon = battleWon;
+            Floor = floor;
             BattleIndex = battleIndex;
             EncounterId = encounterId ?? string.Empty;
             DamageByCategory = damageByCategory;
@@ -320,6 +440,29 @@ namespace DarkLegion.Sim
             SegmentKind = segmentKind;
             ReferenceMetrics = referenceMetrics ?? new Tcr1ReferenceMetrics();
             Issues = OfficialSimFreeze.List(issues);
+        }
+    }
+
+    /// <summary>한 런의 같은 구간(순수·이행·일반)에 속한 전투들의 실제 결과 (EXEC-03 PM-F02).</summary>
+    public sealed class Tcr1SegmentSummary
+    {
+        public Tcr1BattleSegmentKind Kind { get; }
+        public int BattleCount { get; }
+        public int BattlesWon { get; }
+        public int BossBattleCount { get; }
+        public int BossBattlesWon { get; }
+        public IReadOnlyDictionary<Tcr1Category, long> ContributionByCategory { get; }
+
+        public Tcr1SegmentSummary(Tcr1BattleSegmentKind kind, IReadOnlyList<Tcr1BattleEvaluation> battles)
+        {
+            Kind = kind;
+            BattleCount = battles.Count;
+            BattlesWon = battles.Count(b => b.BattleWon == true);
+            BossBattleCount = battles.Count(b => b.IsBossBattle);
+            BossBattlesWon = battles.Count(b => b.IsBossBattle && b.BattleWon == true);
+            var map = new Dictionary<Tcr1Category, long>();
+            foreach (Tcr1Category c in Enum.GetValues(typeof(Tcr1Category))) map[c] = battles.Sum(b => b.TotalByCategory[c]);
+            ContributionByCategory = new ReadOnlyDictionary<Tcr1Category, long>(map);
         }
     }
 
@@ -351,6 +494,13 @@ namespace DarkLegion.Sim
         public int VulnerableAmplificationReference { get; }
         public IReadOnlyList<Tcr1BattleEvaluation> Battles { get; }
         public IReadOnlyList<string> Issues { get; }
+        /// <summary>보스전만 더한 범주별 기여 (§6.4.5 "보스전 값은 따로 한 번 더 적는다"). 런 합계에 이미 들어 있으므로 더하지 않는다.</summary>
+        public IReadOnlyDictionary<Tcr1Category, long> BossContributionByCategory { get; }
+        public int BossBattleCount { get; }
+        /// <summary>순수 전략이 만들어진 전투 순번(0부터). 그 뒤 모든 전투가 같은 순수 구간이어야 한다. 만들어지지 않았으면 null.</summary>
+        public int? StrategyFormationBattleIndex { get; }
+        public int? StrategyFormationFloor { get; }
+        public IReadOnlyList<Tcr1SegmentSummary> Segments { get; }
 
         public Tcr1RunEvaluation(
             IReadOnlyDictionary<Tcr1Category, long> damageByCategory,
@@ -374,8 +524,18 @@ namespace DarkLegion.Sim
             int cancelledExpectedDamageReference,
             int vulnerableAmplificationReference,
             IEnumerable<Tcr1BattleEvaluation> battles,
-            IEnumerable<string> issues)
+            IEnumerable<string> issues,
+            int? strategyFormationBattleIndex = null)
         {
+            var list = (battles ?? Array.Empty<Tcr1BattleEvaluation>()).ToArray();
+            battles = list;
+            var boss = new Tcr1SegmentSummary(Tcr1BattleSegmentKind.Standard, list.Where(b => b.IsBossBattle).ToArray());
+            BossContributionByCategory = boss.ContributionByCategory;
+            BossBattleCount = boss.BattleCount;
+            StrategyFormationBattleIndex = strategyFormationBattleIndex;
+            StrategyFormationFloor = strategyFormationBattleIndex.HasValue ? list[strategyFormationBattleIndex.Value].Floor : (int?)null;
+            Segments = OfficialSimFreeze.List(list.GroupBy(b => b.SegmentKind).OrderBy(g => (int)g.Key)
+                .Select(g => new Tcr1SegmentSummary(g.Key, g.ToArray())));
             DamageByCategory = damageByCategory;
             ProtectionByCategory = protectionByCategory;
             TotalByCategory = totalByCategory;
@@ -408,46 +568,89 @@ namespace DarkLegion.Sim
         public int EvaluatedRuns { get; }
         public int ValidRuns { get; }
         public int InvalidatedRuns { get; }
-        public int UnclassifiableRuns { get; }
+        /// <summary>계산은 됐지만 공식 통계 입력이 아니어서 집계에서 뺀 런.</summary>
+        public int ExcludedRuns { get; }
+        public int UnclassifiableRuns => Strategies.Single(s => s.Strategy == Tcr1StrategyClass.Unclassifiable).TotalRuns;
         public int TotalTransitionBattles { get; }
         public int TotalPureTrapBattles { get; }
         public int TotalPureMagicBattles { get; }
         public int TotalCancelledAttacksReference { get; }
         public int TotalCancelledExpectedDamageReference { get; }
         public int TotalVulnerableAmplificationReference { get; }
+        /// <summary>전략별 표본. 한 런은 한 전략에만 들어간다 (EXEC-03 PM-F02).</summary>
+        public IReadOnlyList<Tcr1StrategyReport> Strategies { get; }
+        /// <summary>포기하지 않은 적격 전체 런만 센 전략별 수.</summary>
         public IReadOnlyDictionary<Tcr1StrategyClass, int> StrategyCounts { get; }
         public IReadOnlyDictionary<Tcr1StrategyClass, int> StrategyWins { get; }
         public IReadOnlyDictionary<Tcr1Category, long> TotalContributionByCategory { get; }
+        /// <summary>보스전만 더한 값. <see cref="TotalContributionByCategory"/>에 이미 들어 있다.</summary>
+        public IReadOnlyDictionary<Tcr1Category, long> BossContributionByCategory { get; }
         public bool AnyCheckMismatch => InvalidatedRuns > 0;
 
-        public Tcr1AggregateSummary(
-            int evaluatedRuns,
-            int validRuns,
-            int invalidatedRuns,
-            int unclassifiableRuns,
-            int totalTransitionBattles,
-            int totalPureTrapBattles,
-            int totalPureMagicBattles,
-            int totalCancelledAttacksReference,
-            int totalCancelledExpectedDamageReference,
-            int totalVulnerableAmplificationReference,
-            IReadOnlyDictionary<Tcr1StrategyClass, int> strategyCounts,
-            IReadOnlyDictionary<Tcr1StrategyClass, int> strategyWins,
-            IReadOnlyDictionary<Tcr1Category, long> totalContributionByCategory)
+        public Tcr1AggregateSummary(int evaluatedRuns, int validRuns, int invalidatedRuns, int excludedRuns,
+            IEnumerable<Tcr1StrategyReport> strategies, IReadOnlyList<Tcr1RunEvaluation> runs)
         {
             EvaluatedRuns = evaluatedRuns;
             ValidRuns = validRuns;
             InvalidatedRuns = invalidatedRuns;
-            UnclassifiableRuns = unclassifiableRuns;
-            TotalTransitionBattles = totalTransitionBattles;
-            TotalPureTrapBattles = totalPureTrapBattles;
-            TotalPureMagicBattles = totalPureMagicBattles;
-            TotalCancelledAttacksReference = totalCancelledAttacksReference;
-            TotalCancelledExpectedDamageReference = totalCancelledExpectedDamageReference;
-            TotalVulnerableAmplificationReference = totalVulnerableAmplificationReference;
-            StrategyCounts = strategyCounts;
-            StrategyWins = strategyWins;
-            TotalContributionByCategory = totalContributionByCategory;
+            ExcludedRuns = excludedRuns;
+            Strategies = OfficialSimFreeze.List(strategies);
+            StrategyCounts = new ReadOnlyDictionary<Tcr1StrategyClass, int>(Strategies.ToDictionary(s => s.Strategy, s => s.EligibleFullRuns));
+            StrategyWins = new ReadOnlyDictionary<Tcr1StrategyClass, int>(Strategies.ToDictionary(s => s.Strategy, s => s.Wins));
+            TotalTransitionBattles = runs.Sum(r => r.TransitionBattleCount);
+            TotalPureTrapBattles = runs.Sum(r => r.PureTrapBattleCount);
+            TotalPureMagicBattles = runs.Sum(r => r.PureMagicBattleCount);
+            TotalCancelledAttacksReference = runs.Sum(r => r.CancelledAttacksReference);
+            TotalCancelledExpectedDamageReference = runs.Sum(r => r.CancelledExpectedDamageReference);
+            TotalVulnerableAmplificationReference = runs.Sum(r => r.VulnerableAmplificationReference);
+            TotalContributionByCategory = SumOf(runs, r => r.TotalByCategory);
+            BossContributionByCategory = SumOf(runs, r => r.BossContributionByCategory);
+        }
+
+        internal static IReadOnlyDictionary<Tcr1Category, long> SumOf(IReadOnlyList<Tcr1RunEvaluation> runs, Func<Tcr1RunEvaluation, IReadOnlyDictionary<Tcr1Category, long>> of)
+        {
+            var map = new Dictionary<Tcr1Category, long>();
+            foreach (Tcr1Category c in Enum.GetValues(typeof(Tcr1Category))) map[c] = runs.Sum(r => of(r)[c]);
+            return new ReadOnlyDictionary<Tcr1Category, long>(map);
+        }
+    }
+
+    /// <summary>전략 하나의 표본과 결과 (EXEC-03 PM-F02). 포기한 런과 범위 제한 런은 승률·형성·구간 어디에도 섞지 않는다.</summary>
+    public sealed class Tcr1StrategyReport
+    {
+        public Tcr1StrategyClass Strategy { get; }
+        public int EligibleFullRuns { get; }
+        public int Wins { get; }
+        public int Forfeits { get; }
+        public int ScopedOrStandaloneRuns { get; }
+        public int TotalRuns => EligibleFullRuns + Forfeits + ScopedOrStandaloneRuns;
+        /// <summary>순수 전략이 실제로 만들어진 적격 런과 만들어지지 않은 적격 런.</summary>
+        public int FormedRuns { get; }
+        public int UnformedRuns => EligibleFullRuns - FormedRuns;
+        /// <summary>순수 구간이 시작된 전투 순번(1부터)의 평균과 가장 이른 층.</summary>
+        public double? MeanFormationBattle { get; }
+        public int? EarliestFormationFloor { get; }
+        public IReadOnlyList<Tcr1SegmentSummary> Segments { get; }
+        public int BossBattles { get; }
+        public IReadOnlyDictionary<Tcr1Category, long> ContributionByCategory { get; }
+        public IReadOnlyDictionary<Tcr1Category, long> BossContributionByCategory { get; }
+
+        public Tcr1StrategyReport(Tcr1StrategyClass strategy, int eligibleFullRuns, int wins, int forfeits, int scopedOrStandaloneRuns, IReadOnlyList<Tcr1RunEvaluation> eligibleRuns)
+        {
+            Strategy = strategy;
+            EligibleFullRuns = eligibleFullRuns;
+            Wins = wins;
+            Forfeits = forfeits;
+            ScopedOrStandaloneRuns = scopedOrStandaloneRuns;
+            var formed = eligibleRuns.Where(r => r.StrategyFormationBattleIndex.HasValue).ToArray();
+            FormedRuns = formed.Length;
+            MeanFormationBattle = formed.Length > 0 ? formed.Average(r => r.StrategyFormationBattleIndex.Value + 1) : (double?)null;
+            EarliestFormationFloor = formed.Length > 0 ? formed.Min(r => r.StrategyFormationFloor) : null;
+            Segments = OfficialSimFreeze.List(eligibleRuns.SelectMany(r => r.Battles).GroupBy(b => b.SegmentKind).OrderBy(g => (int)g.Key)
+                .Select(g => new Tcr1SegmentSummary(g.Key, g.ToArray())));
+            BossBattles = eligibleRuns.Sum(r => r.BossBattleCount);
+            ContributionByCategory = Tcr1AggregateSummary.SumOf(eligibleRuns, r => r.TotalByCategory);
+            BossContributionByCategory = Tcr1AggregateSummary.SumOf(eligibleRuns, r => r.BossContributionByCategory);
         }
     }
 
@@ -475,6 +678,8 @@ namespace DarkLegion.Sim
                 issues.Add("TCR1_EMERGENCY_STOP_RUN_INVALID");
             if (input.HasMissingSource)
                 issues.Add("TCR1_MISSING_SOURCE_ATTRIBUTION");
+            foreach (string oi in input.ObservationIssues)
+                issues.Add("TCR1_OBSERVATION_INCOMPLETE:" + oi);
 
             var damage = CreateZeroMap();
             var protection = CreateZeroMap();
@@ -569,11 +774,16 @@ namespace DarkLegion.Sim
                     continue;
                 }
 
-                protection[atk.WeakCategory] += weakShare;
-                protection[atk.DefCategory] += defShare;
-                protection[atk.FixedRedCategory] += fixedRedShare;
-                protection[atk.ShieldCategory] += shieldAbsorb;
-                if (atk.TargetIsAllyMonster)
+                bool allocated = AddShare(protection, atk.WeakAllocations, atk.WeakCategory, weakShare)
+                    & AddShare(protection, atk.DefAllocations, atk.DefCategory, defShare)
+                    & AddShare(protection, atk.FixedRedAllocations, atk.FixedRedCategory, fixedRedShare)
+                    & AddShare(protection, atk.ShieldAllocations, atk.ShieldCategory, shieldAbsorb);
+                if (!allocated)
+                {
+                    check2 = false;
+                    issues.Add($"TCR1_CHECK2_ALLOCATION_MISMATCH_AT_{i}(w={weakShare},d={defShare},f={fixedRedShare},sh={shieldAbsorb})");
+                }
+                if (atk.TargetIsAllyMonster && atk.CountsBodyDamage)
                     protection[atk.BodyCategory] += lostHp;
             }
 
@@ -592,7 +802,9 @@ namespace DarkLegion.Sim
             foreach (var c in AllCategories)
                 total[c] = damage[c] + protection[c];
 
+            VerifyStateTransitions(input, issues);
             var segmentKind = ClassifyBattleSegment(input.StrategyContext, damage, protection);
+            int battleFloor = input.StrategyContext != null ? input.StrategyContext.Floor : 0;
 
             var primary = new Tcr1BattleEvaluation(
                 input.BattleIndex,
@@ -606,7 +818,10 @@ namespace DarkLegion.Sim
                 input.ReferenceMetrics,
                 issues,
                 hasCompleteCounterfactuals: input.HasCompleteCounterfactuals,
-                segmentKind: segmentKind);
+                segmentKind: segmentKind,
+                isBossBattle: input.IsBossBattle,
+                battleWon: input.BattleWon,
+                floor: battleFloor);
 
             bool crossOk = VerifyBattleIndependently(input, primary, out var crossIssues);
             if (!crossOk)
@@ -624,10 +839,81 @@ namespace DarkLegion.Sim
                     input.ReferenceMetrics,
                     issues,
                     hasCompleteCounterfactuals: input.HasCompleteCounterfactuals,
-                    segmentKind: segmentKind);
+                    segmentKind: segmentKind,
+                    isBossBattle: input.IsBossBattle,
+                    battleWon: input.BattleWon,
+                    floor: battleFloor);
             }
 
             return primary;
+        }
+
+        private static bool AddShare(Dictionary<Tcr1Category, long> map, IReadOnlyList<Tcr1Allocation> allocations, Tcr1Category single, int share)
+        {
+            if (allocations == null)
+            {
+                map[single] += share;
+                return true;
+            }
+            long sum = 0;
+            bool ok = true;
+            foreach (var a in allocations)
+            {
+                if (a == null || a.Amount < 0 || string.IsNullOrWhiteSpace(a.SourceId)) { ok = false; continue; }
+                map[a.Category] += a.Amount;
+                sum += a.Amount;
+            }
+            return ok && sum == share;
+        }
+
+        /// <summary>
+        /// 귀속 기록을 HP·Shield 저장소의 실제 전이 합계와 맞춰 본다 (EXEC-03 PM-F01). 두 값은 서로 다른 관측 경로에서 온다.
+        /// </summary>
+        private static void VerifyStateTransitions(Tcr1BattleInput input, List<string> issues)
+        {
+            var st = input.StateTransitions;
+            if (st == null) return;
+            void Same(string name, long attributed, long actual)
+            {
+                if (attributed != actual) issues.Add($"TCR1_STATE_TRANSITION_MISMATCH_{name}(attributed={attributed},actual={actual})");
+            }
+            var hits = input.EnemyAttackRecords.Where(a => a != null && !a.CancelledBeforeExecution).ToArray();
+            long Lost(Tcr1EnemyAttackRecord a) => Math.Max(0, a.PreHp) - Math.Max(0, a.PostHp);
+            Same("ENEMY_HP", input.DamageRecords.Where(r => r != null).Sum(r => (long)r.EnemyHpLost), st.EnemyHpLost);
+            Same("ENEMY_SHIELD", input.DamageRecords.Where(r => r != null).Sum(r => (long)r.EnemyShieldBroken), st.EnemyShieldAbsorbed);
+            Same("ALLY_HP", hits.Where(a => a.TargetIsAllyMonster).Sum(Lost), st.AllyMonsterHpLost);
+            Same("PLAYER_HP", hits.Where(a => !a.TargetIsAllyMonster).Sum(Lost), st.PlayerHpLost);
+            Same("FRIENDLY_SHIELD", hits.Sum(a => (long)a.PreShield - a.PostShield), st.FriendlyShieldAbsorbed);
+            Same("HEAL", input.HealRecords.Where(h => h != null).Sum(h => (long)h.ActualHeal), st.FriendlyHealed);
+        }
+
+        /// <summary>
+        /// 텔레메트리가 이 실행 결과의 전투들에서 나온 것인지 확인한다 (EXEC-03 PM-F01). 전투 수·순번·인카운터·사건 수·난수 소비·
+        /// 최종 상태 해시가 모두 같아야 한다. 다른 런의 전투 기록을 섞으면 사유를 돌려준다.
+        /// </summary>
+        public static IReadOnlyList<string> VerifyRunBinding(OfficialSimResult result, OfficialRunTelemetry telemetry)
+        {
+            var issues = new List<string>();
+            if (result == null || telemetry == null)
+            {
+                issues.Add("TCR1_TELEMETRY_OR_RESULT_MISSING");
+                return issues;
+            }
+            if (telemetry.Battles.Count != result.Battles.Count)
+                issues.Add($"TCR1_BATTLE_COUNT_MISMATCH(observed={telemetry.Battles.Count},recorded={result.Battles.Count})");
+            for (int i = 0; i < Math.Min(telemetry.Battles.Count, result.Battles.Count); i++)
+            {
+                var id = telemetry.Battles[i]?.Tcr1Input?.Identity;
+                var rec = result.Battles[i];
+                if (id == null) { issues.Add($"TCR1_BATTLE_IDENTITY_MISSING_AT_{i}"); continue; }
+                if (telemetry.Battles[i].Tcr1Input.StateTransitions == null) issues.Add($"TCR1_STATE_TRANSITIONS_MISSING_AT_{i}");
+                if (id.BattleIndex != i || id.RunSeed != result.Seed || !string.Equals(id.ClassId, result.ClassId, StringComparison.Ordinal)
+                    || !string.Equals(id.EncounterId, rec.EncounterId, StringComparison.Ordinal)
+                    || id.EventCount != rec.EventCount || id.BattleRngConsumed != rec.BattleRngConsumed
+                    || !string.Equals(id.FinalStateHash, rec.FinalStateHash ?? string.Empty, StringComparison.Ordinal))
+                    issues.Add($"TCR1_BATTLE_IDENTITY_MISMATCH_AT_{i}(observed={id.ClassId}/{id.RunSeed}/{id.BattleIndex}/{id.EncounterId},recorded={result.ClassId}/{result.Seed}/{i}/{rec.EncounterId})");
+            }
+            return issues;
         }
 
         /// <summary>독립 검산 경로: 원시 입력에서 별도 누적·항등식 검증으로 범주별 D/P/C 및 검산식 ①·②를 독립 재확인한다.</summary>
@@ -714,11 +1000,23 @@ namespace DarkLegion.Sim
                     continue;
                 }
 
-                indP[(int)a.WeakCategory] += (c0 - c1);
-                indP[(int)a.DefCategory] += (c1 - c2);
-                indP[(int)a.FixedRedCategory] += (c2 - c3);
-                indP[(int)a.ShieldCategory] += dSh;
-                if (a.TargetIsAllyMonster)
+                long[] stage = { c0 - c1, c1 - c2, c2 - c3, dSh };
+                var parts = new[] { a.WeakAllocations, a.DefAllocations, a.FixedRedAllocations, a.ShieldAllocations };
+                var fallback = new[] { a.WeakCategory, a.DefCategory, a.FixedRedCategory, a.ShieldCategory };
+                for (int s = 0; s < 4; s++)
+                {
+                    if (parts[s] == null) { indP[(int)fallback[s]] += stage[s]; continue; }
+                    long left = stage[s];
+                    for (int k = 0; k < parts[s].Count; k++)
+                    {
+                        var p = parts[s][k];
+                        if (p == null || p.Amount < 0 || string.IsNullOrWhiteSpace(p.SourceId)) { indCheck2 = false; continue; }
+                        indP[(int)p.Category] += p.Amount;
+                        left -= p.Amount;
+                    }
+                    if (left != 0) indCheck2 = false;
+                }
+                if (a.TargetIsAllyMonster && a.CountsBodyDamage)
                     indP[(int)a.BodyCategory] += dHp;
             }
 
@@ -868,6 +1166,7 @@ namespace DarkLegion.Sim
 
             bool isValid = allComplete && allCheck1 && allCheck2 && allCross && issues.Count == 0;
             Tcr1StrategyClass strategyClass = ClassifyRunStrategy(runT, grandTotal, battleEvals, runStrategyContext);
+            int? formation = FindPureFormation(battleEvals, runStrategyContext);
             double? pureRatio = battleEvals.Count > 0 ? (double)(pureTrapCount + pureMagicCount) / battleEvals.Count : (double?)null;
 
             return new Tcr1RunEvaluation(
@@ -892,12 +1191,34 @@ namespace DarkLegion.Sim
                 cancelledDmgRef,
                 vulnRef,
                 battleEvals,
-                issues);
+                issues,
+                formation);
         }
 
         /// <summary>
+        /// 순수 구간이 시작된 전투 순번 (EXEC-03 PM-F02). 끝까지 이어지는 같은 종류의 순수 전투 구간의 첫 전투다.
+        /// 그 앞 전투는 이행 구간이고, 뒤에 순수가 아닌 전투가 하나라도 있으면 만들어지지 않은 것으로 본다.
+        /// </summary>
+        public static int? FindPureFormation(IReadOnlyList<Tcr1BattleEvaluation> battles, Tcr1RunStrategyContext runContext)
+        {
+            if (battles == null || battles.Count == 0 || runContext == null) return null;
+            var kind = battles[battles.Count - 1].SegmentKind;
+            if (kind != Tcr1BattleSegmentKind.PureTrap && kind != Tcr1BattleSegmentKind.PureMagic) return null;
+            if (kind == Tcr1BattleSegmentKind.PureTrap && !AcquiredOnlyPureTrapCards(runContext)) return null;
+            int first = battles.Count - 1;
+            while (first > 0 && battles[first - 1].SegmentKind == kind) first--;
+            return first;
+        }
+
+        private static bool AcquiredOnlyPureTrapCards(Tcr1RunStrategyContext runContext) =>
+            runContext.NewlyAcquiredMonsterCount == 0
+            && runContext.NewlyAcquiredDirectDamageSkillCount == 0
+            && !runContext.HasDisallowedSkillForPureTrap;
+
+        /// <summary>
         /// 공식 전략 분류 우선순위 (REVISION-DESIGN-01 EXEC-03 §6.4.2, §6.4.5, §6.4.6):
-        /// ① PureTrap: 모든 전투가 순수 함정 구간 충족 &amp; 신규 획득 몬스터 0 &amp; 신규 직접피해 스킬 0 &amp; 비허용 보조 스킬 없음.
+        /// ① PureTrap: 신규 획득 몬스터 0 &amp; 신규 직접피해 스킬 0 &amp; 비허용 보조 스킬 없음 &amp; 시작 덱 카드가 빠진 뒤 끝까지 순수 함정 구간.
+        ///    앞의 이행 구간은 따로 표시하고 순수 구간의 결과만 순수 함정으로 집계한다 (§6.4.2, <see cref="Tcr1RunEvaluation.Segments"/>).
         /// ② PureMagic: 모든 전투가 순수 마법 구간 충족 (전투 시작 덱 몬스터 0·함정 0·전장 소환 0·소환 기여 0·함정 기여 0).
         /// ③ 엄격 최댓값(정수 비교): TrapFocused / MagicFocused / SummonFocused.
         /// ④ Hybrid: 최댓값 동률 또는 Other가 최대.
@@ -916,11 +1237,9 @@ namespace DarkLegion.Sim
             // ① 순수 함정: 실제 전투별 순수 함정 조건 + 런 획득 조건 모두 충족 시에만 인정
             if (battles != null && battles.Count > 0 && runContext != null)
             {
-                bool allBattlesPureTrap = battles.All(b => b.SegmentKind == Tcr1BattleSegmentKind.PureTrap);
-                bool runAcquisitionPureTrap = runContext.NewlyAcquiredMonsterCount == 0
-                    && runContext.NewlyAcquiredDirectDamageSkillCount == 0
-                    && !runContext.HasDisallowedSkillForPureTrap;
-                if (allBattlesPureTrap && runAcquisitionPureTrap)
+                int? formation = FindPureFormation(battles, runContext);
+                if (formation.HasValue
+                    && battles[formation.Value].SegmentKind == Tcr1BattleSegmentKind.PureTrap)
                     return Tcr1StrategyClass.PureTrap;
 
                 // ② 순수 마법: 런의 모든 전투가 §6.4.6 순수 마법 조건(시작 덱 몬스터 0·함정 0·소환 0·소환/함정 기여 0) 충족 시에만 인정

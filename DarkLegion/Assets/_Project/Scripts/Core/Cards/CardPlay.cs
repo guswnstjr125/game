@@ -269,7 +269,9 @@ namespace DarkLegion.Core
             ctx.Events.PushCause(sequence);
             try
             {
-                ctx.RunWithOrigin(new StatusOrigin { Source = source, CardInstanceId = card.InstanceId }, () =>
+                var measured = new BattleMeasurementSource(
+                    isMonster ? BattleMeasurementSourceKind.AllyMonster : BattleMeasurementSourceKind.SkillCard, play.Def.Id);
+                ctx.RunWithOrigin(new StatusOrigin { Source = source, CardInstanceId = card.InstanceId }, measured, () =>
                 {
                     if (!ctx.Player.TrySpendCrystal(cost, (before, after) => ctx.RecordCardCost(card, before, after)))
                         throw new System.InvalidOperationException("validated card cost could not be paid");

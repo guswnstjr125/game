@@ -306,6 +306,7 @@ namespace DarkLegion.Core
             try
             {
                 _ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.Trap, CardInstanceId = trap.Card.InstanceId },
+                    new BattleMeasurementSource(BattleMeasurementSourceKind.TrapCard, trap.Definition.CardId),
                     () => RunSteps(trap.Definition, cause));
                 OfficialRelicEffects.FlushShieldGrants(_ctx);
                 OfficialRelicEffects.FlushAllyHeals(_ctx);

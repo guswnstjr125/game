@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
 using DarkLegion.Core;
 
 namespace DarkLegion.Sim
@@ -200,6 +201,8 @@ namespace DarkLegion.Sim
         public IReadOnlyList<HStat02DominanceAnomaly> RealFloor1EnemyDominance { get; }
         /// <summary>공식 RD-21 §6·§11 레거시 F-1 참고선(가상 적 E51: ATK 5, DEF 1) 기준 지배 목록.</summary>
         public IReadOnlyList<HStat02DominanceAnomaly> LegacyF1ReferenceDominance { get; }
+        /// <summary>RD-15 F-1 식(B·N·L × E51·E73·E143) 지배 쌍 전체. 과거 참고선이며 Gate 판정에 쓰지 않는다 (RD-21 §6).</summary>
+        public IReadOnlyList<HStat02F1DominancePair> F1FormulaDominance { get; }
 
         public HStat02Result(
             int minDamage1OutLockedPairs,
@@ -207,7 +210,8 @@ namespace DarkLegion.Sim
             IEnumerable<HStat02PairSensitivity> rows,
             IEnumerable<HStat02DominanceAnomaly> realEnemyDominanceAnomalies,
             IEnumerable<HStat02DominanceAnomaly> realFloor1EnemyDominance,
-            IEnumerable<HStat02DominanceAnomaly> legacyF1ReferenceDominance)
+            IEnumerable<HStat02DominanceAnomaly> legacyF1ReferenceDominance,
+            IEnumerable<HStat02F1DominancePair> f1FormulaDominance = null)
         {
             MinDamage1OutLockedPairs = minDamage1OutLockedPairs;
             MinDamage1InLockedPairs = minDamage1InLockedPairs;
@@ -215,6 +219,7 @@ namespace DarkLegion.Sim
             RealEnemyDominanceAnomalies = OfficialSimFreeze.List(realEnemyDominanceAnomalies);
             RealFloor1EnemyDominance = OfficialSimFreeze.List(realFloor1EnemyDominance);
             LegacyF1ReferenceDominance = OfficialSimFreeze.List(legacyF1ReferenceDominance);
+            F1FormulaDominance = OfficialSimFreeze.List(f1FormulaDominance);
         }
     }
 
@@ -363,14 +368,21 @@ namespace DarkLegion.Sim
         public int OfficialTopCardCount { get; }
         public string GimmickContractSummary { get; }
         public bool TopC2ContractVerified { get; }
-        /// <summary>실제 Core 전투 실행으로 검증된 클래스 기믹 전이 요약 (PM-F06).</summary>
-        public bool CoreLiveGimmickVerified { get; }
-        public string CoreLiveGimmickEvidence { get; }
+        /// <summary>기믹을 일으킨 실제 Core 전투와 전제를 뺀 대조 전투 (PM-F06).</summary>
+        public HClass01GimmickEvidence Gimmick { get; }
+        public HClass01GimmickEvidence GimmickNegativeControl { get; }
+        /// <summary>전투가 오류 없이 끝났는가. 기믹이 확인됐다는 뜻이 아니다.</summary>
+        public bool CoreBattleRanWithoutError => Gimmick != null && Gimmick.RanWithoutError;
+        /// <summary>기믹이 실제로 일어나 결과가 맞고, 전제가 없는 전투에서는 일어나지 않았는가.</summary>
+        public bool CoreLiveGimmickVerified => Gimmick != null && Gimmick.Verified && GimmickNegativeControl != null
+            && GimmickNegativeControl.RanWithoutError && !GimmickNegativeControl.Occurred;
+        public string CoreLiveGimmickEvidence => Gimmick == null ? string.Empty
+            : Gimmick.Summary + ";negativeControlOccurred=" + (GimmickNegativeControl == null ? "NOT_RUN" : GimmickNegativeControl.Occurred.ToString());
 
         public HClass01ClassProfile(
             string classId, string startRelicId, int baseCrystal, int handLimit, int startDeckSize,
             int officialClassCardCount, int officialTopCardCount, string gimmickContractSummary,
-            bool topC2ContractVerified, bool coreLiveGimmickVerified = false, string coreLiveGimmickEvidence = null)
+            bool topC2ContractVerified, HClass01GimmickEvidence gimmick = null, HClass01GimmickEvidence gimmickNegativeControl = null)
         {
             ClassId = classId;
             StartRelicId = startRelicId;
@@ -381,8 +393,8 @@ namespace DarkLegion.Sim
             OfficialTopCardCount = officialTopCardCount;
             GimmickContractSummary = gimmickContractSummary;
             TopC2ContractVerified = topC2ContractVerified;
-            CoreLiveGimmickVerified = coreLiveGimmickVerified;
-            CoreLiveGimmickEvidence = coreLiveGimmickEvidence ?? string.Empty;
+            Gimmick = gimmick;
+            GimmickNegativeControl = gimmickNegativeControl;
         }
     }
 
@@ -585,12 +597,17 @@ namespace DarkLegion.Sim
     {
         public string FormulaId => "H-ENCOUNTER-01";
         public IReadOnlyList<HEncounter01Row> Encounters { get; }
+        /// <summary>편성별 실제 Core 전투 1회 (PM-F06). 돌리지 않았으면 비어 있다.</summary>
+        public IReadOnlyList<HEncounter01LiveRun> LiveRuns { get; }
         public string R10StallWatchNote => "R10 stall watch is a diagnostic monitor only; it is never implemented as a product turn cap or forced defeat.";
 
-        public HEncounter01Result(IEnumerable<HEncounter01Row> encounters)
+        public HEncounter01Result(IEnumerable<HEncounter01Row> encounters, IEnumerable<HEncounter01LiveRun> liveRuns = null)
         {
             Encounters = OfficialSimFreeze.List(encounters);
+            LiveRuns = OfficialSimFreeze.List(liveRuns);
         }
+
+        public HEncounter01Result WithLiveRuns(IEnumerable<HEncounter01LiveRun> liveRuns) => new HEncounter01Result(Encounters, liveRuns);
     }
 
     // ---------- Gate 3: H-BUDGET-01, H-SYNERGY-01, H-SYNERGY-02 ----------
@@ -605,11 +622,13 @@ namespace DarkLegion.Sim
         public DlHbePerformanceVector Performance { get; }
         public DlHbeResourceVector Resource { get; }
         public DlHbeAuxiliaryMetrics Auxiliary { get; }
+        /// <summary>실제 Core 경로의 전투 시작 상태 지문. 손으로 넣은 후보는 빈 값.</summary>
+        public string InitialStateHash { get; }
 
         public DlHbeBudgetCandidate(
             string pathId, int horizon, bool isLegalPath, bool containsTargetCard,
             DlHbePerformanceVector performance, DlHbeResourceVector resource,
-            DlHbeAuxiliaryMetrics auxiliary = null, string slotPlacementSignature = null)
+            DlHbeAuxiliaryMetrics auxiliary = null, string slotPlacementSignature = null, string initialStateHash = null)
         {
             PathId = pathId ?? string.Empty;
             Horizon = horizon;
@@ -619,6 +638,7 @@ namespace DarkLegion.Sim
             Resource = resource ?? throw new ArgumentNullException(nameof(resource));
             Auxiliary = auxiliary ?? new DlHbeAuxiliaryMetrics(0, 0, 0, 0, 0);
             SlotPlacementSignature = slotPlacementSignature ?? string.Empty;
+            InitialStateHash = initialStateHash ?? string.Empty;
         }
     }
 
@@ -736,17 +756,23 @@ namespace DarkLegion.Sim
         public IReadOnlyList<string> CrystalGainPositiveCards { get; }
         public IReadOnlyList<string> StaticLoopRiskCandidates { get; }
         public IReadOnlyList<string> RuntimeCapViolations { get; }
-        public int OfficialHandLimit => 10;
-        public int OfficialShieldCap => 99;
-        public int OfficialBurnCap => 20;
-        public int OfficialPoisonCap => 20;
-        public int OfficialFieldSlotCap => 4;
-        public bool StarterRelicSelfRecursionBlocked => true;
+        /// <summary>실제 Core를 상한보다 많이 밀어 본 관측 전체. 아래 값은 여기서 나온다.</summary>
+        public IReadOnlyList<HSynergy02CapObservation> CapObservations { get; }
+        public int? OfficialHandLimit => ObservedCap(DlHbeEvaluator.CapHand);
+        public int? OfficialShieldCap => ObservedCap(DlHbeEvaluator.CapShield);
+        public int? OfficialBurnCap => ObservedCap(DlHbeEvaluator.CapBurn);
+        public int? OfficialPoisonCap => ObservedCap(DlHbeEvaluator.CapPoison);
+        public int? OfficialFieldSlotCap => ObservedCap(DlHbeEvaluator.CapFieldSlots);
+        public bool StarterRelicSelfRecursionBlocked => CapObservations.Any(o => o.CapId == DlHbeEvaluator.CapStarterRelic)
+            && DlHbeEvaluator.FindCapViolations(CapObservations.Where(o => o.CapId == DlHbeEvaluator.CapStarterRelic)).Count == 0;
+
+        /// <summary>Core가 실제로 멈춘 값. 관측하지 않았으면 null.</summary>
+        private int? ObservedCap(string capId) => CapObservations.FirstOrDefault(o => o.CapId == capId)?.ObservedMaximum;
 
         public HSynergy02Result(
             int scannedCardCount, IEnumerable<string> costZeroCards, IEnumerable<string> drawPositiveCards,
             IEnumerable<string> crystalGainPositiveCards, IEnumerable<string> staticLoopRiskCandidates,
-            IEnumerable<string> runtimeCapViolations)
+            IEnumerable<string> runtimeCapViolations, IEnumerable<HSynergy02CapObservation> capObservations = null)
         {
             ScannedCardCount = scannedCardCount;
             CostZeroCards = OfficialSimFreeze.List(costZeroCards);
@@ -754,69 +780,11 @@ namespace DarkLegion.Sim
             CrystalGainPositiveCards = OfficialSimFreeze.List(crystalGainPositiveCards);
             StaticLoopRiskCandidates = OfficialSimFreeze.List(staticLoopRiskCandidates);
             RuntimeCapViolations = OfficialSimFreeze.List(runtimeCapViolations);
+            CapObservations = OfficialSimFreeze.List(capObservations);
         }
     }
 
     // ---------- Gate 4: H-RELIC-01, H-BUFF-01, H-CURSE-01, H-FLOOR-01, H-ECON-01 ----------
-
-    public sealed class HRelic01Entry
-    {
-        public string RelicId { get; }
-        public string PoolKind { get; }
-        public IReadOnlyList<int> EligibleFloors { get; }
-        public string LimitScope { get; }
-        public int LimitCount { get; }
-        public string TriggerEvent { get; }
-        public string EffectKind { get; }
-        public int EffectAmount { get; }
-        public int EligibleOfficialCardCount { get; }
-        public int EligibleOfficialEnemyCount { get; }
-        public int AcquisitionFloor { get; }
-        public int DefaultCombatsRemaining { get; }
-        public int HorizonMinTotal { get; }
-        public int HorizonMaxTotal { get; }
-
-        public HRelic01Entry(
-            string relicId, string poolKind, IEnumerable<int> eligibleFloors, string limitScope, int limitCount,
-            string triggerEvent, string effectKind, int effectAmount, int eligibleOfficialCardCount,
-            int eligibleOfficialEnemyCount, int acquisitionFloor, int defaultCombatsRemaining, int horizonMinTotal, int horizonMaxTotal)
-        {
-            RelicId = relicId;
-            PoolKind = poolKind;
-            EligibleFloors = OfficialSimFreeze.List(eligibleFloors);
-            LimitScope = limitScope ?? string.Empty;
-            LimitCount = limitCount;
-            TriggerEvent = triggerEvent ?? string.Empty;
-            EffectKind = effectKind ?? string.Empty;
-            EffectAmount = effectAmount;
-            EligibleOfficialCardCount = eligibleOfficialCardCount;
-            EligibleOfficialEnemyCount = eligibleOfficialEnemyCount;
-            AcquisitionFloor = acquisitionFloor;
-            DefaultCombatsRemaining = defaultCombatsRemaining;
-            HorizonMinTotal = horizonMinTotal;
-            HorizonMaxTotal = horizonMaxTotal;
-        }
-    }
-
-    public sealed class HRelic01Result
-    {
-        public string FormulaId => "H-RELIC-01";
-        public int RelicCount => Relics.Count;
-        public int ScannedCardCount { get; }
-        public int ScannedEnemyCount { get; }
-        public bool Nbp4OrderVerified { get; }
-        public bool DeltaZeroLimitNonConsumptionVerified { get; }
-        public IReadOnlyList<HRelic01Entry> Relics { get; }
-
-        public HRelic01Result(int scannedCardCount, int scannedEnemyCount, bool nbp4OrderVerified, bool deltaZeroLimitNonConsumptionVerified, IEnumerable<HRelic01Entry> relics)
-        {
-            ScannedCardCount = scannedCardCount;
-            ScannedEnemyCount = scannedEnemyCount;
-            Nbp4OrderVerified = nbp4OrderVerified;
-            DeltaZeroLimitNonConsumptionVerified = deltaZeroLimitNonConsumptionVerified;
-            Relics = OfficialSimFreeze.List(relics);
-        }
-    }
 
     public sealed class HBuff01NodeExposure
     {
@@ -1000,13 +968,21 @@ namespace DarkLegion.Sim
         public bool IsShopBudgetLegal => ShopTotalCost <= GoldBefore;
         public int Total45NodeConfirmedBattleGold { get; }
         public IReadOnlyList<HEcon01ShopArrivalCheck> OfficialShopArrivals { get; }
+        /// <summary>휴식 선택지별 전이 (회복·버프·정화). 카탈로그 없이 부르면 비어 있다.</summary>
+        public IReadOnlyList<HEcon01RestOption> RestOptions { get; }
+        /// <summary>이벤트 8종 × 선택지 × 분기 결과별 전이.</summary>
+        public IReadOnlyList<HEcon01EventOutcome> EventOutcomes { get; }
+        /// <summary>같은 이벤트 안에서 다른 선택지에 지배당하는 선택지.</summary>
+        public IReadOnlyList<HEcon01EventDominance> EventDominance { get; }
         public string NoGoldHpExchangeRateNote => "Gold and HP are never combined using an arbitrary exchange rate (RD-21 §16, IMP-063 §21).";
 
         public HEcon01TransitionResult(
             int goldBefore, int goldIn, int goldOut, int goldAfter,
             int hpBefore, int maxHp, int healRequested, int actualHeal, int hpAfter, int shopTotalCost,
             int total45NodeConfirmedBattleGold = 400,
-            IEnumerable<HEcon01ShopArrivalCheck> officialShopArrivals = null)
+            IEnumerable<HEcon01ShopArrivalCheck> officialShopArrivals = null,
+            IEnumerable<HEcon01RestOption> restOptions = null, IEnumerable<HEcon01EventOutcome> eventOutcomes = null,
+            IEnumerable<HEcon01EventDominance> eventDominance = null)
         {
             GoldBefore = goldBefore;
             GoldIn = goldIn;
@@ -1020,6 +996,9 @@ namespace DarkLegion.Sim
             ShopTotalCost = shopTotalCost;
             Total45NodeConfirmedBattleGold = total45NodeConfirmedBattleGold;
             OfficialShopArrivals = OfficialSimFreeze.List(officialShopArrivals);
+            RestOptions = OfficialSimFreeze.List(restOptions);
+            EventOutcomes = OfficialSimFreeze.List(eventOutcomes);
+            EventDominance = OfficialSimFreeze.List(eventDominance);
         }
     }
 
@@ -1092,7 +1071,7 @@ namespace DarkLegion.Sim
     /// <summary>DL-HBE v1 공식 17산식·5Gate 통합 정적 평가 보고.</summary>
     public sealed class DlHbeFullEvaluationReport
     {
-        public const string CurrentSchemaVersion = "imp063-dlhbe-v1-report-v2";
+        public const string CurrentSchemaVersion = "imp063-dlhbe-v1-report-v3";
 
         public string SchemaVersion => CurrentSchemaVersion;
         public string ContentFingerprint { get; }

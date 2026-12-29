@@ -114,6 +114,9 @@ namespace DarkLegion.Core
         }
 
         /// <summary>활성 JU 안에 사건 1건을 기록한다. 잘못된 원인 순번이나 타 세션 개체 참조는 거부한다.</summary>
+        /// <summary>기록이 끝난 사건 알림. 측정 관측자가 붙은 전투만 쓴다 (IMP-063 EXEC-03).</summary>
+        internal Action<BattleEventRecord> EventRecorded { get; set; }
+
         public BattleEventRecord RecordEvent(
             BattleEventStage stage,
             BattleEventKind kind,
@@ -409,6 +412,7 @@ namespace DarkLegion.Core
             _recordedSequences.Add(seq);
             _activeJuEventRoots[seq] = rootSeq;
             _activeJuEvents.Add(record);
+            EventRecorded?.Invoke(record);
             return record;
         }
 

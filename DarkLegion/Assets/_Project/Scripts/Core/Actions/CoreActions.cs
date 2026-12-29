@@ -321,7 +321,10 @@ namespace DarkLegion.Core
                         postHp: Target.CurrentHP,
                         preShield: preShieldB1,
                         postShield: Target.Shield,
-                        calculatedDamage: d1));
+                        calculatedDamage: d1,
+                        sourceEntitySequence: Source?.EntityId?.Sequence,
+                        targetEntitySequence: Target.EntityId?.Sequence,
+                        effectSource: context.MeasuredDamageSource(Source, EventSource, AttributionCardId)));
                 }
                 bool targetWillDie = !targetWasConfirmedBefore && Target.CurrentHP <= 0;
 
@@ -388,7 +391,10 @@ namespace DarkLegion.Core
                             postHp: Source.CurrentHP,
                             preShield: preShieldB2,
                             postShield: Source.Shield,
-                            calculatedDamage: d2));
+                            calculatedDamage: d2,
+                            sourceEntitySequence: Target.EntityId?.Sequence,
+                            targetEntitySequence: Source.EntityId?.Sequence,
+                            effectSource: context.MeasuredDamageSource(Target, BattleEventSource.Counter, null)));
                     }
                     attackerWillDie = !sourceWasConfirmedBefore && Source.CurrentHP <= 0;
                     if (context.Events.HasActiveJu)

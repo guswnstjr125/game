@@ -287,7 +287,10 @@ namespace DarkLegion.Core
             _statusSuccesses.TryGetValue(effect.EffectId, out int successes);
             if (effect.CombatSuccessLimit > 0 && successes >= effect.CombatSuccessLimit) return;
             int before = target.Statuses.Stacks(effect.Status);
-            target.Statuses.Apply(effect.Status, effect.Amount, battle, StatusSource.Of(actor, effect.EffectId));
+            var previousMeasured = battle.CurrentMeasurementSource;
+            battle.CurrentMeasurementSource = BattleMeasurementSource.OfUnit(actor); // 관측 이름표만 바꾼다. 사건 출처와 규칙은 그대로다.
+            try { target.Statuses.Apply(effect.Status, effect.Amount, battle, StatusSource.Of(actor, effect.EffectId)); }
+            finally { battle.CurrentMeasurementSource = previousMeasured; }
             if (effect.RequiresActualDurationIncrease && target.Statuses.Stacks(effect.Status) <= before) return;
             _statusSuccesses[effect.EffectId] = successes + 1;
 

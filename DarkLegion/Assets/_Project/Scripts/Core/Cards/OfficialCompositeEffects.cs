@@ -669,6 +669,7 @@ namespace DarkLegion.Core
             })
             {
                 CauseEventSequence = cause,
+                MeasurementSource = BattleMeasurementSource.OfUnit(owner),
                 QualificationSource = owner,
                 ExecutionQualification = x => !owner.IsDead && Equals(ownerId, owner.EntityId)
             });

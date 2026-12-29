@@ -304,7 +304,10 @@ namespace DarkLegion.Core
                         postHp: target.CurrentHP,
                         preShield: preShieldGrp,
                         postShield: target.Shield,
-                        calculatedDamage: damage));
+                        calculatedDamage: damage,
+                        sourceEntitySequence: hit.Source?.EntityId?.Sequence,
+                        targetEntitySequence: target.EntityId?.Sequence,
+                        effectSource: context.MeasuredDamageSource(hit.Source, hit.EventSource, hit.AttributionCardId)));
                 }
                 if (target is RuntimeEnemy trapEnemy && dealt > 0 && hit.EventSource == BattleEventSource.Trap
                     && !hit.IsStatusTick && !hit.IsReflect

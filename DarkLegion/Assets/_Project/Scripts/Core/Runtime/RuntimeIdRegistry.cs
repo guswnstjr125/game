@@ -320,6 +320,8 @@ namespace DarkLegion.Core
         public bool IsActive { get; private set; } = true;
         public int NextEntitySequence { get; private set; } = 1;
         public int NextBattleCardSequence { get; private set; } = 1;
+        /// <summary>새 개체 ID 발급 알림. 측정 관측자가 붙은 전투만 쓴다 (IMP-063 EXEC-03 PM-F01).</summary>
+        internal Action<RuntimeUnit> UnitRegistered { get; set; }
 
         public BattleIdRegistry(BattleSessionId sessionId)
         {
@@ -386,6 +388,7 @@ namespace DarkLegion.Core
             if (unit != null)
             {
                 unit.EntityId = id;
+                UnitRegistered?.Invoke(unit);
             }
             return id;
         }

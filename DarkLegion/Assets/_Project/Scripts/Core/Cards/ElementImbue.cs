@@ -90,6 +90,7 @@ namespace DarkLegion.Core
             var (attack, defense, shield) = ElementRules.EnhancementOf(Element);
             m.Attack.AdditiveModifier += attack;
             m.Defense.AdditiveModifier += defense;
+            if (defense != 0) m.MeasurementContext?.NotifyStateChange(m, BattleStateChangeKind.PermanentDefenseGained, null, 0, defense, "ElementImbue:" + Element);
             if (shield > 0) m.Statuses.Apply(StatusType.Shield, shield, context);
             m.ElementEnhancement = Element;
             Record(context, BattleEventKind.ElementEnhanced, m, Element.ToString());

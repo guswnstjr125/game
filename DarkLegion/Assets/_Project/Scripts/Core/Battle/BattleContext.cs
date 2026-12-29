@@ -43,7 +43,57 @@ namespace DarkLegion.Core
             set => Events.Sink = value;
         }
         /// <summary>비침습적 측정 관측자 (IMP-063 §6.4). 기본 null이며 제품 동작·RNG·저장 DTO를 변경하지 않는다.</summary>
-        public IBattleMeasurementObserver MeasurementObserver { get; set; }
+        public IBattleMeasurementObserver MeasurementObserver
+        {
+            get => _measurementObserver;
+            set
+            {
+                _measurementObserver = value;
+                Ids.UnitRegistered = value == null ? (System.Action<RuntimeUnit>)null : BeginMeasuring;
+                Events.EventRecorded = value == null ? (System.Action<BattleEventRecord>)null : e => _measurementObserver?.OnEventRecorded(e, Turn);
+                foreach (var unit in Allies) BindMeasurement(unit);
+                foreach (var unit in Enemies) BindMeasurement(unit);
+                if (Player != null) BindMeasurement(Player);
+            }
+        }
+        private IBattleMeasurementObserver _measurementObserver;
+
+        private void BindMeasurement(RuntimeUnit unit)
+        {
+            if (_measurementObserver == null) unit.MeasurementContext = null;
+            else if (unit.EntityId.HasValue) BeginMeasuring(unit);
+        }
+
+        /// <summary>이 개체의 상태 전이를 관측자에게 알리기 시작한다. 새 개체 ID를 받으면 다시 부른다. 게임 상태는 바꾸지 않는다.</summary>
+        private void BeginMeasuring(RuntimeUnit unit)
+        {
+            if (_measurementObserver == null || unit == null || !unit.EntityId.HasValue) return;
+            unit.MeasurementContext = this;
+            NotifyStateChange(unit, BattleStateChangeKind.UnitObserved, null, 0, unit.CurrentHP, "Observed");
+        }
+
+        /// <summary>실행 중인 효과의 측정용 원천. 관측자 전달에만 쓰고 규칙·사건·난수는 읽지 않는다 (IMP-063 EXEC-03 PM-F01).</summary>
+        internal BattleMeasurementSource CurrentMeasurementSource { get; set; }
+
+        internal void NotifyStateChange(RuntimeUnit unit, BattleStateChangeKind kind, StatusType? status, int before, int after, string reason,
+            int bonusAmount = 0, BattleMeasurementSource bonusSource = default(BattleMeasurementSource))
+        {
+            var observer = _measurementObserver;
+            if (observer == null || unit == null || !unit.EntityId.HasValue) return;
+            observer.OnStateChanged(new BattleStateChange(
+                Turn, kind, unit.EntityId.Value.Sequence, unit.DataId, unit is RuntimePlayer, unit is RuntimeEnemy,
+                status, before, after, unit.Statuses.NormalShield, unit.Statuses.EnemyPhaseShield, reason,
+                CurrentMeasurementSource, bonusAmount, bonusSource));
+        }
+
+        /// <summary>피해의 측정용 원천: 함정 → 피해를 낸 개체 → 실행 중인 효과 순으로 정한다.</summary>
+        internal BattleMeasurementSource MeasuredDamageSource(RuntimeUnit source, BattleEventSource? eventSource, string attributionCardId)
+        {
+            if (eventSource == BattleEventSource.Trap)
+                return new BattleMeasurementSource(BattleMeasurementSourceKind.TrapCard, attributionCardId ?? CurrentMeasurementSource.SourceId);
+            var unit = BattleMeasurementSource.OfUnit(source);
+            return unit.IsKnown ? unit : CurrentMeasurementSource;
+        }
         internal bool IsDeliveringEvents => Events != null && Events.IsDeliveringToSink;
         internal bool IsReadOnlyCallback => IsDeliveringEvents || IsValidatingChoice;
         public BattleState State { get; set; } = BattleState.Idle;
@@ -104,6 +154,7 @@ namespace DarkLegion.Core
         internal void AttachIdRegistry(BattleIdRegistry registry)
         {
             Ids = registry ?? throw new System.ArgumentNullException(nameof(registry));
+            if (_measurementObserver != null) Ids.UnitRegistered = BeginMeasuring;
             Events.RebindSession(Ids.SessionId);
             if (_player != null)
             {
@@ -632,6 +683,7 @@ namespace DarkLegion.Core
                 if (debuff.EffectKind == FloorDebuffEffectKind.BattleStartPlayerVulnerable && debuff.Value > 0)
                 {
                     RunWithOrigin(new StatusOrigin { Source = BattleEventSource.System },
+                        new BattleMeasurementSource(BattleMeasurementSourceKind.FloorDebuff, debuff.DefinitionId),
                         () => Player.Statuses.Apply(StatusType.Vulnerable, debuff.Value, this));
                 }
             }
@@ -642,6 +694,7 @@ namespace DarkLegion.Core
                 {
                     int before = Player.Shield;
                     RunWithOrigin(new StatusOrigin { Source = BattleEventSource.System },
+                        new BattleMeasurementSource(BattleMeasurementSourceKind.NodeBuff, buff.DefinitionId),
                         () => Player.Statuses.Apply(StatusType.Shield, buff.Value, this));
                     RecordNodeBuffApplied(buff, Player.EntityId, Player.Shield - before, Player.Shield);
                 }
@@ -1427,7 +1480,8 @@ namespace DarkLegion.Core
             if (actual > 0 && MeasurementObserver != null)
             {
                 MeasurementObserver.OnHealApplied(new BattleHealMeasurement(
-                    Turn, unit.Team, unit is RuntimePlayer, actual, overflow, source));
+                    Turn, unit.Team, unit is RuntimePlayer, actual, overflow, source,
+                    unit.EntityId?.Sequence, CurrentMeasurementSource));
             }
             if (actual > 0 && unit is RuntimeMonster healedAlly && healedAlly.Team == TeamType.Player && !healedAlly.IsDead)
             {
@@ -2216,12 +2270,24 @@ namespace DarkLegion.Core
         /// <summary>실행 중인 효과의 출처 (<see cref="StatusOrigin"/>).</summary>
         internal StatusOrigin CurrentOrigin { get; set; }
 
-        internal void RunWithOrigin(StatusOrigin origin, System.Action body)
+        internal void RunWithOrigin(StatusOrigin origin, System.Action body) =>
+            RunWithOrigin(origin, origin?.Source == BattleEventSource.EnemyAction
+                ? new BattleMeasurementSource(BattleMeasurementSourceKind.Enemy, origin.Actor?.DataId, origin.Actor?.EntityId?.Sequence)
+                : CurrentMeasurementSource, body);
+
+        /// <summary><paramref name="measured"/>는 관측자에게만 전달하는 이름표다. 사건 출처와 규칙은 <paramref name="origin"/>만 쓴다.</summary>
+        internal void RunWithOrigin(StatusOrigin origin, BattleMeasurementSource measured, System.Action body)
         {
             var previous = CurrentOrigin;
+            var previousMeasured = CurrentMeasurementSource;
             CurrentOrigin = origin;
+            CurrentMeasurementSource = measured;
             try { body(); }
-            finally { CurrentOrigin = previous; }
+            finally
+            {
+                CurrentOrigin = previous;
+                CurrentMeasurementSource = previousMeasured;
+            }
         }
 
         /// <summary>

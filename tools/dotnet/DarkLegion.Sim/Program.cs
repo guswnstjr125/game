@@ -17,7 +17,7 @@ namespace DarkLegion.Sim
             }
             if (args.Length > 0 && args[0] == "--imp063-report")
             {
-                return RunImp063ReportCli(args);
+                return Imp063ReportCli.Run(args, Console.Out, Console.Error);
             }
             string error;
             SimOptions options = SimOptions.Parse(args, out error);
@@ -104,85 +104,6 @@ namespace DarkLegion.Sim
             if (res.Outcome == OfficialSimOutcome.Defeat || res.Outcome == OfficialSimOutcome.Forfeited) return 1;
             if (res.Outcome == OfficialSimOutcome.Unfinished) return 2;
             return 3;
-        }
-
-        private static int RunImp063ReportCli(string[] args)
-        {
-            string mode = "dlhbe";
-            string outputPath = null;
-            long seedStart = 2026L;
-            int seedCount = 1;
-            int maxFloor = 1;
-            var scope = OfficialSimScope.UpToFloor;
-
-            for (int i = 1; i < args.Length; i++)
-            {
-                if (args[i] == "--mode" && i + 1 < args.Length) mode = args[++i];
-                else if (args[i] == "--output" && i + 1 < args.Length) outputPath = args[++i];
-                else if (args[i] == "--seed" && i + 1 < args.Length && long.TryParse(args[++i], out long s)) seedStart = s;
-                else if (args[i] == "--count" && i + 1 < args.Length && int.TryParse(args[++i], out int c) && c >= 1) seedCount = c;
-                else if (args[i] == "--max-floor" && i + 1 < args.Length && int.TryParse(args[++i], out int mf) && mf >= 1 && mf <= 5) maxFloor = mf;
-                else if (args[i] == "--scope" && i + 1 < args.Length)
-                {
-                    string sc = args[++i];
-                    if (sc == "battle") scope = OfficialSimScope.SingleBattle;
-                    else if (sc == "floor") scope = OfficialSimScope.UpToFloor;
-                    else if (sc == "full") scope = OfficialSimScope.FullRun;
-                    else { Console.Error.WriteLine("imp063-report scope는 battle|floor|full 중 하나여야 합니다."); return 3; }
-                }
-                else { Console.Error.WriteLine("알 수 없거나 값이 누락된 imp063-report 옵션: " + args[i]); return 3; }
-            }
-
-            var sim = new OfficialCoreSimulator();
-            string json;
-            int exitCode = 0;
-            if (mode == "dlhbe")
-            {
-                var dlReport = DlHbeEvaluator.EvaluateAllStaticGates(sim.Catalog, sim);
-                json = DlHbeEvaluator.ToCanonicalJson(dlReport);
-            }
-            else if (mode == "stats")
-            {
-                var seeds = new long[seedCount];
-                for (int i = 0; i < seedCount; i++) seeds[i] = seedStart + i;
-                var plan = OfficialSeedPlan.CreateGrid(
-                    "cli-imp063-stats",
-                    new[] { "NEC", "ELE", "BEA", "HOL" },
-                    new[] { OfficialStrategyPolicyIds.Tempo, OfficialStrategyPolicyIds.Survive, OfficialStrategyPolicyIds.Synergy },
-                    seeds,
-                    scope,
-                    maxFloor,
-                    OfficialSeedSetKind.TestOnly,
-                    isOfficialSeedSet: false,
-                    note: "CLI test seed execution (not official 60,000-run balance measurement)");
-                var runs = OfficialStatisticsRunner.ExecuteSeedPlan(plan, sim);
-                var report = OfficialStatisticsEngine.Evaluate(new OfficialStatisticsEvaluationRequest
-                {
-                    RequestId = "cli-imp063-stats",
-                    Catalog = sim.Catalog,
-                    SeedPlan = plan,
-                    Inputs = runs,
-                    ReproductionRecipe = $"dotnet run --project tools/dotnet/DarkLegion.Sim -- --imp063-report --mode stats --seed {seedStart} --count {seedCount} --scope {scope} --max-floor {maxFloor}"
-                });
-                json = OfficialStatisticsEngine.ToCanonicalJson(report, includeNonDeterministicMetadata: false);
-                if (!report.Population.IsMeasurementValid) exitCode = 2;
-            }
-            else
-            {
-                Console.Error.WriteLine("imp063-report --mode 는 dlhbe|stats 중 하나여야 합니다.");
-                return 3;
-            }
-
-            if (!string.IsNullOrWhiteSpace(outputPath))
-            {
-                System.IO.File.WriteAllText(outputPath, json, new System.Text.UTF8Encoding(false));
-                Console.WriteLine($"imp063-report mode={mode} valid={(exitCode == 0)} written={outputPath} bytes={json.Length}");
-            }
-            else
-            {
-                Console.WriteLine(json);
-            }
-            return exitCode;
         }
 
         static string Help()

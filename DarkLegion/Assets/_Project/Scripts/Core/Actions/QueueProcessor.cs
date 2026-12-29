@@ -104,6 +104,7 @@ namespace DarkLegion.Core
         {
             if (EmergencyStopped || _context.BlocksNormalInput) return false;
             if (action.Origin == null) action.Origin = _context.CurrentOrigin;
+            if (!action.MeasurementSource.IsKnown) action.MeasurementSource = _context.CurrentMeasurementSource;
             if (action is DamageAction hit && action.Origin?.CardInstanceId.HasValue == true)
                 hit.CardTargetId ??= hit.Target?.EntityId;
             if (inheritCause && _context.Events.HasActiveJu && !action.CauseEventSequence.HasValue && _context.Events.CurrentCauseSequence.HasValue)
@@ -276,15 +277,18 @@ namespace DarkLegion.Core
             }
             int previousDepth = CurrentTriggerDepth;
             var previousOrigin = _context.CurrentOrigin;
+            var previousMeasured = _context.CurrentMeasurementSource;
             CurrentTriggerDepth = entry.Depth;
             try
             {
                 _context.CurrentOrigin = action.Origin ?? previousOrigin;
+                if (action.MeasurementSource.IsKnown) _context.CurrentMeasurementSource = action.MeasurementSource;
                 action.Execute(_context);
             }
             finally
             {
                 _context.CurrentOrigin = previousOrigin;
+                _context.CurrentMeasurementSource = previousMeasured;
                 CurrentTriggerDepth = previousDepth;
                 if (pushedSeq.HasValue) _context.Events.PopCause(pushedSeq.Value);
             }
