@@ -20,6 +20,7 @@
     <Compile Include="../DarkLegion.Sim/*.cs" Exclude="../DarkLegion.Sim/Program.cs" />
     <Compile Include="SimPolicyTests.cs" />
     <Compile Include="Imp060OfficialSimulatorTests.cs" />
+    <Compile Include="Imp061aStrategyBotTests.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
