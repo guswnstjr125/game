@@ -114,7 +114,7 @@ namespace DarkLegion.Core
             int before = ctx.Player.Shield;
             ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.System },
                 () => ctx.Player.Statuses.Apply(StatusType.Shield, 4, ctx));
-            if (ctx.Player.Shield - before >= 1) state.N01Used = true;
+            if (ctx.Player.Shield - before >= 1) { state.N01Used = true; ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.NormalBoneCharm, ctx.Turn); }
         }
 
         internal static void OnRoundStart(BattleContext ctx)
@@ -194,7 +194,7 @@ namespace DarkLegion.Core
             {
                 state.ApplyingBonus = false;
             }
-            if (chosen.Shield - before >= 1) state.N05Used = true;
+            if (chosen.Shield - before >= 1) { state.N05Used = true; ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.NormalIronShard, ctx.Turn); }
         }
 
         internal static int AdjustPoisonGrant(BattleContext ctx, RuntimeUnit target, int amount)
@@ -207,6 +207,7 @@ namespace DarkLegion.Core
             int withBonus = System.Math.Min(StatusContainer.MaxDotStacks, oldStacks + amount + 1);
             if (withBonus <= withoutBonus) return amount;
             state.N06Used = true;
+            ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.NormalPoisonVial, ctx.Turn);
             return amount + 1;
         }
 
@@ -219,7 +220,7 @@ namespace DarkLegion.Core
             return baseDamage + 1;
         }
 
-        internal static int AdjustOutgoingBaseDamage(BattleContext ctx, DamageGroupHit hit, int baseDamage)
+        internal static int AdjustOutgoingBaseDamage(BattleContext ctx, DamageGroupHit hit, int baseDamage, bool applying = true)
         {
             var state = Active(ctx);
             if (state == null || hit == null || state.N04Used || !Owns(ctx, RelicIds.NormalThornRing)) return baseDamage;
@@ -228,7 +229,7 @@ namespace DarkLegion.Core
                 return baseDamage;
             if (!(hit.Source is RuntimeMonster ally) || ally.Team != TeamType.Player) return baseDamage;
             if (hit.Target == null || hit.Target.IsDead) return baseDamage;
-            state.PendingN04 = true;
+            if (applying) state.PendingN04 = true;
             return baseDamage + 1;
         }
 
@@ -245,12 +246,12 @@ namespace DarkLegion.Core
         internal static bool SpendsLimitedReduction(BattleContext ctx, DamageAction action) =>
             AdjustIncomingFlatReduction(ctx, action, 0, applying: false) > 0;
 
-        internal static int AdjustIncomingFlatReduction(BattleContext ctx, DamageGroupHit hit, int reduction)
+        internal static int AdjustIncomingFlatReduction(BattleContext ctx, DamageGroupHit hit, int reduction, bool applying = true)
         {
             var state = Active(ctx);
             if (state == null || hit == null || state.B01Used || !Owns(ctx, RelicIds.BossGraveKey)) return reduction;
             if (!IsIncomingGroupHit(ctx, hit)) return reduction;
-            state.PendingB01 = true;
+            if (applying) state.PendingB01 = true;
             return reduction + 1;
         }
 
@@ -262,11 +263,13 @@ namespace DarkLegion.Core
             {
                 state.N04Used = true;
                 state.PendingN04 = false;
+                ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.NormalThornRing, ctx.Turn);
             }
             if (state.PendingB01)
             {
                 state.B01Used = true;
                 state.PendingB01 = false;
+                ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.BossGraveKey, ctx.Turn);
             }
         }
 
@@ -287,7 +290,7 @@ namespace DarkLegion.Core
             {
                 state.ApplyingBonus = false;
             }
-            if (player.Shield - before >= 1) state.B04Used = true;
+            if (player.Shield - before >= 1) { state.B04Used = true; ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.BossCrownShard, ctx.Turn); }
         }
 
         internal static void BeforePoisonTicks(BattleContext ctx)
@@ -318,7 +321,7 @@ namespace DarkLegion.Core
                 chosen.Statuses.Remove(StatusType.Poison);
                 chosen.Statuses.Apply(StatusType.Poison, before - 1, ctx);
             }
-            if (chosen.Statuses.Stacks(StatusType.Poison) == before - 1) state.B02Used = true;
+            if (chosen.Statuses.Stacks(StatusType.Poison) == before - 1) { state.B02Used = true; ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.BossAntidoteMoss, ctx.Turn); }
         }
 
         internal static void OnDamageDeath(BattleContext ctx, RuntimeUnit unit, DeathKind kind)
@@ -331,7 +334,7 @@ namespace DarkLegion.Core
             if (ctx.Player.Deck.Hand.Count >= RuntimeDeck.HandLimit) return;
             int before = ctx.Player.Deck.Hand.Count;
             var drawn = ctx.Player.Deck.Draw(1);
-            if (drawn.Count > 0 && ctx.Player.Deck.Hand.Count > before) state.N07Used = true;
+            if (drawn.Count > 0 && ctx.Player.Deck.Hand.Count > before) { state.N07Used = true; ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.NormalAshPouch, ctx.Turn); }
         }
 
         // ---------- 시작 유물 4종 (RD17-S01~S04, D-113~D-117) ----------
@@ -374,6 +377,7 @@ namespace DarkLegion.Core
             if (state == null || !state.S01DiscountReserved || state.S01Used) return;
             state.S01DiscountReserved = false;
             state.S01Used = true;
+            ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.StarterCrown, ctx.Turn);
             RecordStarter(ctx, RelicIds.StarterCrown, -1);
         }
 
@@ -390,6 +394,7 @@ namespace DarkLegion.Core
                 return;
             ctx.Player.NextTurnCrystal += 1;
             state.S02Used = true;
+            ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.StarterCore, ctx.Turn);
             RecordStarter(ctx, RelicIds.StarterCore, 1);
         }
 
@@ -414,6 +419,7 @@ namespace DarkLegion.Core
             {
                 drawn[0].CombatCostDiscount += 1;
                 state.S03Used = true;
+                ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.StarterToken, ctx.Turn);
                 RecordStarter(ctx, RelicIds.StarterToken, drawn[0].Cost > 0 ? -1 : 0);
             }
         }
@@ -528,6 +534,7 @@ namespace DarkLegion.Core
             if (actualHealed + shieldGained >= 1)
             {
                 state.S04Used = true;
+                ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.StarterScripture, ctx.Turn);
                 RecordStarter(ctx, RelicIds.StarterScripture, actualHealed + shieldGained);
             }
         }
@@ -551,7 +558,7 @@ namespace DarkLegion.Core
             if (card == null || card.CardId != "CUR_001" || !card.BattleCardId.HasValue || card.IsFromRunDeck) return;
             if (ctx.Player?.Deck == null || card.Zone != CardZone.DiscardPile) return;
             ctx.Player.Deck.ExhaustFromDiscard(card);
-            if (card.Zone == CardZone.ExhaustPile) state.B03Used = true;
+            if (card.Zone == CardZone.ExhaustPile) { state.B03Used = true; ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.BossSealPouch, ctx.Turn); }
         }
 
         internal static bool ShopSealMakesRefreshFree(RunState run)
@@ -578,6 +585,7 @@ namespace DarkLegion.Core
             if (state.N02Used || cost <= 0) return;
             ctx.Player.CurrentCrystal += 1;
             state.N02Used = true;
+            ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.NormalDrySpring, ctx.Turn);
         }
 
         /// <summary>드로우 기록이 지금 쓰는 카드를 출처·원인으로 남기도록 함께 담아 둔다.</summary>
@@ -601,7 +609,7 @@ namespace DarkLegion.Core
             if (ctx.Player.Deck.Hand.Count >= RuntimeDeck.HandLimit) return;
             int before = ctx.Player.Deck.Hand.Count;
             var drawn = ctx.Player.Deck.Draw(1);
-            if (drawn.Count > 0 && ctx.Player.Deck.Hand.Count > before) state.N03Used = true;
+            if (drawn.Count > 0 && ctx.Player.Deck.Hand.Count > before) { state.N03Used = true; ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.NormalOldMap, ctx.Turn); }
         }
 
         private static bool IsCardShieldSource(BattleContext ctx)

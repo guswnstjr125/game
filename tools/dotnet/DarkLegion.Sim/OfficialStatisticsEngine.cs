@@ -12,25 +12,15 @@ using DarkLegion.Core;
 namespace DarkLegion.Sim
 {
     /// <summary>
-    /// IMP-063 공식 통계·재현성·검증 소비·다차원 집계·보고 엔진.
-    /// <list type="bullet">
-    /// <item>IMP-061A L01~L03 소비자 계약 강제 (<see cref="OfficialStateComparer.ValidateSimResult"/> + <see cref="OfficialStateComparer.ValidateSimResultAgainstRequest"/> 이중 검증).</item>
-    /// <item>7종 <see cref="OfficialSimUsageKind"/> 및 16종 모집단/분모 완전 공개, 오류율 &gt; 0 또는 TCR-1 검산 불일치 시 공식 측정 무효화.</item>
-    /// <item>고정 시드·홀드아웃, CRN 대응 비교, Wilson 95%, 카드 ΔWinRate, Entropy/HHI, TCR-1, 시작 유물 기여도, 다차원 집계 및 결정적 JSON 보고.</item>
-    /// </list>
+    /// IMP-063 공식 통계·재현성·검증 소비·다차원 집계·결정적 보고 엔진 (EXEC-02 PM-F01~F05, PM-F09 반영).
     /// </summary>
     public static class OfficialStatisticsEngine
     {
         private static readonly string[] OfficialClasses = { "BEA", "ELE", "HOL", "NEC" };
+        private static readonly HashSet<string> OfficialClassSet = new HashSet<string>(OfficialClasses, StringComparer.Ordinal);
 
         // ---------- 1. IMP-061A L01~L03 소비자 검증 ----------
 
-        /// <summary>
-        /// 단일 실행 입력을 IMP-061A L01~L03 소비자 계약에 따라 검증한다.
-        /// 일반 검증(<see cref="OfficialStateComparer.ValidateSimResult"/>)과
-        /// 원본 요청 대조(<see cref="OfficialStateComparer.ValidateSimResultAgainstRequest"/>)를 모두 수행하며,
-        /// 어느 한쪽이라도 실패하면 공식 통계 입력에서 제외한다(<see cref="OfficialSimUsageKind.Rejected"/>).
-        /// </summary>
         public static OfficialConsumerValidationReport ValidateInput(
             OfficialValidatedRunInput input,
             bool requireBoundaryStates = false)
@@ -53,7 +43,6 @@ namespace DarkLegion.Sim
             if (input.Catalog == null)
                 rejections.Add("MISSING_OFFICIAL_CATALOG_L01");
 
-            // 1) 일반 구조·의미 검증 (정상 실행 기준 + 진단 분류 확인용)
             var generalStrict = OfficialStateComparer.ValidateSimResult(
                 input.Result,
                 requireBoundaryStates: requireBoundaryStates,
@@ -64,7 +53,6 @@ namespace DarkLegion.Sim
                 requireBoundaryStates: requireBoundaryStates,
                 allowErrorOrIllegalTermination: true);
 
-            // 2) 원본 요청 대조 (절대 Result 요약값으로 요청을 재구성하지 않는다)
             OfficialRecordValidationResult requestCheck = null;
             if (input.HasOriginalRequest && input.Policy != null && input.Catalog != null)
             {
@@ -89,20 +77,11 @@ namespace DarkLegion.Sim
             }
 
             bool requestValid = requestCheck != null && requestCheck.IsValid;
-
-            // 오류/불법 명령 진단 결과인지 구조 검증으로 판별하되, 요청 대조가 실패하면 무조건 Rejected
             if (!requestValid)
             {
                 return new OfficialConsumerValidationReport(
-                    input.HasOriginalRequest,
-                    generalStrict,
-                    requestCheck,
-                    OfficialSimUsageKind.Rejected,
-                    isAcceptedForOfficialStats: false,
-                    isFullRunEligible: false,
-                    isFullRunVictory: false,
-                    isStandaloneBattleVictory: false,
-                    rejectionReasons: rejections);
+                    input.HasOriginalRequest, generalStrict, requestCheck,
+                    OfficialSimUsageKind.Rejected, false, false, false, false, rejections);
             }
 
             if (generalStrict.IsNormalStatsEligible && generalStrict.UsageKind != OfficialSimUsageKind.Rejected)
@@ -120,7 +99,6 @@ namespace DarkLegion.Sim
                     rejectionReasons: Array.Empty<string>());
             }
 
-            // 정상 실행이 아니지만 구조적으로 유효한 오류/불법 명령 진단인 경우 정확히 분류
             if (generalDiag != null
                 && generalDiag.IsStructurallyValid
                 && (generalDiag.UsageKind == OfficialSimUsageKind.ErrorDiagnostic
@@ -129,15 +107,7 @@ namespace DarkLegion.Sim
                 if (rejections.Count == 0)
                     rejections.Add("NON_NORMAL_DIAGNOSTIC:" + generalDiag.UsageKind);
                 return new OfficialConsumerValidationReport(
-                    hasOriginalRequest: true,
-                    generalValidation: generalStrict,
-                    requestValidation: requestCheck,
-                    effectiveUsageKind: generalDiag.UsageKind,
-                    isAcceptedForOfficialStats: false,
-                    isFullRunEligible: false,
-                    isFullRunVictory: false,
-                    isStandaloneBattleVictory: false,
-                    rejectionReasons: rejections);
+                    true, generalStrict, requestCheck, generalDiag.UsageKind, false, false, false, false, rejections);
             }
 
             if (rejections.Count == 0 && generalStrict != null)
@@ -149,23 +119,11 @@ namespace DarkLegion.Sim
                 rejections.Add("REJECTED_UNCLASSIFIED");
 
             return new OfficialConsumerValidationReport(
-                hasOriginalRequest: true,
-                generalValidation: generalStrict,
-                requestValidation: requestCheck,
-                effectiveUsageKind: OfficialSimUsageKind.Rejected,
-                isAcceptedForOfficialStats: false,
-                isFullRunEligible: false,
-                isFullRunVictory: false,
-                isStandaloneBattleVictory: false,
-                rejectionReasons: rejections);
+                true, generalStrict, requestCheck, OfficialSimUsageKind.Rejected, false, false, false, false, rejections);
         }
 
         // ---------- 2. Wilson 95% 신뢰구간 ----------
 
-        /// <summary>
-        /// 공식 Wilson score 95% 신뢰구간 계산 (IMP-063 §10, z = 1.959963984540054).
-        /// Wald 정규 근사를 사용하지 않으며, n=0·음수·wins&gt;n은 계산 불가로 반환한다.
-        /// </summary>
         public static WilsonInterval ComputeWilson95(int wins, int trials, double z = WilsonInterval.Z95)
         {
             if (trials <= 0)
@@ -191,12 +149,8 @@ namespace DarkLegion.Sim
             return new WilsonInterval(wins, trials, z, true, null, p, center, halfWidth, lower, upper);
         }
 
-        // ---------- 3. CRN 쌍대 비교 ----------
+        // ---------- 3. CRN 쌍대 비교 (PM-F03 설정 드리프트·정책 버전/시드 검증 강화) ----------
 
-        /// <summary>
-        /// 원시 쌍대 관측값 목록에 대한 공식 CRN 통계 계산 (RD-21 §20.2, H-RUN-01, IMP-063 §9).
-        /// 표본 표준편차는 n-1 분모, SE는 n&gt;=2에서만 계산한다.
-        /// </summary>
         public static CrnComparisonReport ComputeCrnFromPairs(
             string metricName,
             string sampleUnit,
@@ -224,10 +178,7 @@ namespace DarkLegion.Sim
                 return new CrnComparisonReport(
                     metricName, sampleUnit, groupALabel, groupBLabel, intendedDeltaDescription,
                     0, missingPairs, duplicatePairs, ineligibleResults, settingDriftCount,
-                    isMeanComputable: false, isSeComputable: false,
-                    meanDifference: null, sampleStdDev: null, standardError: null,
-                    uncomputableReason: "ZERO_VALID_PAIRS",
-                    pairs: ordered, diagnostics: diagnostics);
+                    false, false, null, null, null, "ZERO_VALID_PAIRS", ordered, diagnostics);
             }
 
             double sum = 0.0;
@@ -241,10 +192,7 @@ namespace DarkLegion.Sim
                 return new CrnComparisonReport(
                     metricName, sampleUnit, groupALabel, groupBLabel, intendedDeltaDescription,
                     n, missingPairs, duplicatePairs, ineligibleResults, settingDriftCount,
-                    isMeanComputable: true, isSeComputable: false,
-                    meanDifference: mean, sampleStdDev: null, standardError: null,
-                    uncomputableReason: "INSUFFICIENT_PAIRS_FOR_SE_N_LT_2",
-                    pairs: ordered, diagnostics: diagnostics);
+                    true, false, mean, null, null, "INSUFFICIENT_PAIRS_FOR_SE_N_LT_2", ordered, diagnostics);
             }
 
             double sqSum = 0.0;
@@ -259,17 +207,9 @@ namespace DarkLegion.Sim
             return new CrnComparisonReport(
                 metricName, sampleUnit, groupALabel, groupBLabel, intendedDeltaDescription,
                 n, missingPairs, duplicatePairs, ineligibleResults, settingDriftCount,
-                isMeanComputable: true, isSeComputable: true,
-                meanDifference: mean, sampleStdDev: sampleStdDev, standardError: se,
-                uncomputableReason: null,
-                pairs: ordered, diagnostics: diagnostics);
+                true, true, mean, sampleStdDev, se, null, ordered, diagnostics);
         }
 
-        /// <summary>
-        /// 두 비교군 A/B의 <see cref="OfficialValidatedRunInput"/> 목록을 L01~L03 검증 후
-        /// 동일 (Seed, ClassId, PolicyId)로 대응시켜 CRN 쌍대 비교를 수행한다.
-        /// 의도된 비교 요인 외의 설정(Scope, MaxFloor, ContentFingerprint, SafetyLimit 등) 불일치는 비교 불가로 분리한다.
-        /// </summary>
         public static CrnComparisonReport CompareCrnInputs(
             string metricName,
             string sampleUnit,
@@ -281,7 +221,9 @@ namespace DarkLegion.Sim
             Func<OfficialValidatedRunInput, OfficialConsumerValidationReport, double?> metricSelector,
             bool requireSamePolicyId = true,
             bool requireSameContentFingerprint = true,
-            bool requireBoundaryStates = false)
+            bool requireBoundaryStates = false,
+            bool requireSamePolicyVersionAndSeed = true,
+            bool rejectFixtureMixing = true)
         {
             if (metricSelector == null) throw new ArgumentNullException(nameof(metricSelector));
 
@@ -310,15 +252,26 @@ namespace DarkLegion.Sim
                     continue;
                 }
 
-                // 의도되지 않은 설정 차이(Scope, MaxFloor, 안전 한도, 콘텐츠 지문 등) 검출
+                if (rejectFixtureMixing && itemA.Input.SourceKind != itemB.Input.SourceKind)
+                {
+                    settingDrift++;
+                    diagnostics.Add($"SOURCE_KIND_MISMATCH:{key}:{itemA.Input.SourceKind}_vs_{itemB.Input.SourceKind}");
+                    continue;
+                }
+
                 var sA = itemA.Input.Result.AppliedSettings;
                 var sB = itemB.Input.Result.AppliedSettings;
+                bool policyDrift = requireSamePolicyId && requireSamePolicyVersionAndSeed
+                    && (!string.Equals(sA.PolicyVersion, sB.PolicyVersion, StringComparison.Ordinal)
+                        || sA.AppliedPolicySeed != sB.AppliedPolicySeed);
+
                 if (sA.Scope != sB.Scope
                     || sA.MaxFloor != sB.MaxFloor
                     || sA.IsStandaloneBattle != sB.IsStandaloneBattle
                     || sA.BattleTurnLimit != sB.BattleTurnLimit
                     || sA.ActionsPerTurnLimit != sB.ActionsPerTurnLimit
                     || sA.RunCommandLimit != sB.RunCommandLimit
+                    || policyDrift
                     || (requireSameContentFingerprint && !string.Equals(sA.ContentFingerprint, sB.ContentFingerprint, StringComparison.Ordinal)))
                 {
                     settingDrift++;
@@ -344,17 +297,8 @@ namespace DarkLegion.Sim
             }
 
             return ComputeCrnFromPairs(
-                metricName,
-                sampleUnit,
-                groupALabel,
-                groupBLabel,
-                intendedDeltaDescription,
-                pairs,
-                missingPairs: missing,
-                duplicatePairs: duplicates,
-                ineligibleResults: ineligible,
-                settingDriftCount: settingDrift,
-                extraDiagnostics: diagnostics);
+                metricName, sampleUnit, groupALabel, groupBLabel, intendedDeltaDescription,
+                pairs, missing, duplicates, ineligible, settingDrift, diagnostics);
         }
 
         private sealed class IndexedCrnItem
@@ -384,9 +328,7 @@ namespace DarkLegion.Sim
                     continue;
                 }
                 var s = input.Result.AppliedSettings;
-                string key = includePolicyInKey
-                    ? $"{s.ClassId}|{s.PolicyId}|{s.Seed}"
-                    : $"{s.ClassId}|{s.Seed}";
+                string key = includePolicyInKey ? $"{s.ClassId}|{s.PolicyId}|{s.Seed}" : $"{s.ClassId}|{s.Seed}";
                 if (map.ContainsKey(key) || duplicateKeys.Contains(key))
                 {
                     duplicates++;
@@ -402,10 +344,6 @@ namespace DarkLegion.Sim
 
         // ---------- 4. Entropy 및 HHI ----------
 
-        /// <summary>
-        /// 정규화 Shannon Entropy (<c>H_norm = -sum(p_i * ln(p_i)) / ln(K)</c>) 및 HHI (<c>sum(p_i^2)</c>) 계산 (RD-21 §20.2, IMP-063 §12).
-        /// 범주 순서를 정렬하여 순서 무관 결정성을 보장하며, K&lt;=1 또는 관측 0은 계산 불가로 반환한다.
-        /// </summary>
         public static DiversityMetrics ComputeDiversity(
             IReadOnlyDictionary<string, int> categoryCounts,
             int unclassifiedCount = 0,
@@ -417,11 +355,7 @@ namespace DarkLegion.Sim
                 foreach (var kv in categoryCounts)
                 {
                     if (kv.Value < 0)
-                    {
-                        return new DiversityMetrics(
-                            scopeLabel, categoryCounts.Count, 0, unclassifiedCount, null,
-                            false, false, null, null, "NEGATIVE_CATEGORY_COUNT:" + kv.Key, null);
-                    }
+                        return new DiversityMetrics(scopeLabel, categoryCounts.Count, 0, unclassifiedCount, null, false, false, null, null, "NEGATIVE_CATEGORY_COUNT:" + kv.Key, null);
                     sorted[kv.Key ?? string.Empty] = kv.Value;
                 }
             }
@@ -446,71 +380,241 @@ namespace DarkLegion.Sim
                 probs[kv.Key] = p;
                 probSum += p;
                 hhi += p * p;
-                if (p > 0.0)
-                    shannon -= p * Math.Log(p);
+                if (p > 0.0) shannon -= p * Math.Log(p);
             }
 
             if (k == 1)
             {
-                return new DiversityMetrics(
-                    scopeLabel, k, total, unclassifiedCount, probSum,
-                    isEntropyComputable: false,
-                    isHhiComputable: true,
-                    normalizedEntropy: null,
-                    hhi: hhi,
-                    uncomputableReason: "SINGLE_CATEGORY_K_EQ_1_LN_K_ZERO",
-                    categoryProbabilities: probs);
+                return new DiversityMetrics(scopeLabel, k, total, unclassifiedCount, probSum, false, true, null, hhi, "SINGLE_CATEGORY_K_EQ_1_LN_K_ZERO", probs);
             }
 
             double hNorm = shannon / Math.Log(k);
-            // 부동소수점 반올림 경계 [0, 1] 보정 (음의 -0.0 제거)
             if (hNorm < 0.0 && hNorm > -1e-12) hNorm = 0.0;
             if (hNorm > 1.0 && hNorm < 1.0 + 1e-12) hNorm = 1.0;
 
-            return new DiversityMetrics(
-                scopeLabel, k, total, unclassifiedCount, probSum,
-                isEntropyComputable: true,
-                isHhiComputable: true,
-                normalizedEntropy: hNorm,
-                hhi: hhi,
-                uncomputableReason: null,
-                categoryProbabilities: probs);
+            return new DiversityMetrics(scopeLabel, k, total, unclassifiedCount, probSum, true, true, hNorm, hhi, null, probs);
         }
 
-        // ---------- 5. 시작 유물 기여도 (G0/G1/G2) ----------
+        // ---------- 5. 시작 유물 기여도 G0/G1/G2 (PM-F05 공식 4클래스 검증 + 실제 대응 CI 산출) ----------
 
         /// <summary>
-        /// 시작 유물 기여도 공식 산식 평가 (RD-21 §20.2, UD-02 A, UD-03 B, FIX-B10/16/18, IMP-063 §16).
-        /// 두 판정 조건(모든 클래스 Relative 90~110% 및 Ratio &lt;= 1.22)을 독립 평가하며,
-        /// DeltaW_c &lt;= 0이 하나라도 있으면 비율을 정상 양수로 처리하지 않고 이상/계산 불가로 분류한다.
+        /// 동일 시드 대응 관측으로부터 시작 유물 G0/G1/G2 기여도와 실제 95% 대응 신뢰구간을 계산한다 (PM-F05).
+        /// 외부 신뢰구간 불리언 플래그를 신뢰하지 않으며, 공식 4클래스(BEA/ELE/HOL/NEC)·중복/미대응/지문 불일치를 엄격 검증한다.
         /// </summary>
+        public static StartingRelicContributionReport EvaluateStartingRelicPaired(
+            IEnumerable<StartingRelicPairedSeedObservation> pairedObservations)
+        {
+            var obs = (pairedObservations ?? Array.Empty<StartingRelicPairedSeedObservation>()).Where(o => o != null).ToArray();
+            if (obs.Length == 0)
+            {
+                return new StartingRelicContributionReport(
+                    Array.Empty<StartingRelicClassResult>(), false, true, 0,
+                    null, null, null, null, false, false, false, false, false,
+                    "UNMEASURED_PENDING_G0_G1_G2_EXPERIMENT",
+                    new[] { "No paired G0/G1/G2 observations supplied." });
+            }
+
+            var notes = new List<string>();
+            var distinctFingerprints = obs.Select(o => o.ContentFingerprint).Where(f => !string.IsNullOrEmpty(f)).Distinct(StringComparer.Ordinal).ToArray();
+            bool fpConsistent = distinctFingerprints.Length <= 1;
+            if (!fpConsistent)
+                notes.Add("INCONSISTENT_CONTENT_FINGERPRINTS_IN_PAIRED_EXPERIMENT");
+
+            var seenKeys = new HashSet<string>(StringComparer.Ordinal);
+            int dupCount = 0;
+            var validRows = new List<StartingRelicPairedSeedObservation>();
+            foreach (var row in obs)
+            {
+                if (!OfficialClassSet.Contains(row.ClassId))
+                {
+                    notes.Add("NON_OFFICIAL_CLASS:" + row.ClassId);
+                    continue;
+                }
+                string k = $"{row.ClassId}|{row.PolicyId}|{row.Seed}";
+                if (!seenKeys.Add(k))
+                {
+                    dupCount++;
+                    notes.Add("DUPLICATE_PAIRED_SEED:" + k);
+                    continue;
+                }
+                validRows.Add(row);
+            }
+
+            var byClass = validRows.GroupBy(r => r.ClassId, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
+            bool hasExact4 = OfficialClasses.All(c => byClass.ContainsKey(c) && byClass[c].Length > 0)
+                && byClass.Keys.All(OfficialClassSet.Contains);
+            if (!hasExact4)
+                notes.Add("MISSING_ONE_OR_MORE_OFFICIAL_4_CLASSES");
+
+            // 각 클래스별 대응 차분(G2-G0, G2-G1) 평균·SE·95% CI 산출
+            var classTemp = new List<(
+                string ClassId, WilsonInterval W0, WilsonInterval W1, WilsonInterval W2,
+                double D20, decimal ExactD20, double? Se20, double? Ci20Lo, double? Ci20Hi,
+                double D21, double? Se21, double? Ci21Lo, double? Ci21Hi, double? RoundRed)>();
+
+            bool hasNonPositive = false;
+            bool allSeComputable = hasExact4;
+
+            foreach (string cls in OfficialClasses)
+            {
+                if (!byClass.TryGetValue(cls, out var rows) || rows.Length == 0) continue;
+                int n = rows.Length;
+                int w0 = rows.Count(r => r.G0Won);
+                int w1 = rows.Count(r => r.G1Won);
+                int w2 = rows.Count(r => r.G2Won);
+                var wi0 = ComputeWilson95(w0, n);
+                var wi1 = ComputeWilson95(w1, n);
+                var wi2 = ComputeWilson95(w2, n);
+
+                decimal exactD20 = ((decimal)w2 / n) - ((decimal)w0 / n);
+                double d20 = (double)exactD20;
+                double d21 = ((double)w2 / n) - ((double)w1 / n);
+                if (exactD20 <= 0m) hasNonPositive = true;
+
+                double? se20 = null, ci20Lo = null, ci20Hi = null;
+                double? se21 = null, ci21Lo = null, ci21Hi = null;
+                if (n >= 2)
+                {
+                    se20 = PairedBinarySe(rows.Select(r => (r.G2Won ? 1.0 : 0.0) - (r.G0Won ? 1.0 : 0.0)).ToArray(), d20);
+                    ci20Lo = d20 - WilsonInterval.Z95 * se20.Value;
+                    ci20Hi = d20 + WilsonInterval.Z95 * se20.Value;
+
+                    se21 = PairedBinarySe(rows.Select(r => (r.G2Won ? 1.0 : 0.0) - (r.G1Won ? 1.0 : 0.0)).ToArray(), d21);
+                    ci21Lo = d21 - WilsonInterval.Z95 * se21.Value;
+                    ci21Hi = d21 + WilsonInterval.Z95 * se21.Value;
+                }
+                else
+                {
+                    allSeComputable = false;
+                }
+
+                var roundPairs = rows.Where(r => r.G0Rounds.HasValue && r.G2Rounds.HasValue).ToArray();
+                double? roundRed = roundPairs.Length > 0 ? roundPairs.Average(r => r.G0Rounds.Value - r.G2Rounds.Value) : (double?)null;
+
+                classTemp.Add((cls, wi0, wi1, wi2, d20, exactD20, se20, ci20Lo, ci20Hi, d21, se21, ci21Lo, ci21Hi, roundRed));
+            }
+
+            decimal? exactMean = classTemp.Count > 0 ? classTemp.Sum(t => t.ExactD20) / classTemp.Count : (decimal?)null;
+            double? meanDeltaW = exactMean.HasValue ? (double)exactMean.Value : (double?)null;
+            bool meanPos = exactMean.HasValue && exactMean.Value > 0m;
+
+            var classResults = new List<StartingRelicClassResult>(classTemp.Count);
+            foreach (var t in classTemp)
+            {
+                double? rel = null, relLo = null, relHi = null;
+                bool meetsRelPt = false, meetsRelCi = false;
+                if (meanPos && !hasNonPositive)
+                {
+                    decimal exactRel = 100m * t.ExactD20 / exactMean.Value;
+                    rel = (double)exactRel;
+                    meetsRelPt = exactRel >= 90m && exactRel <= 110m;
+
+                    if (t.Ci20Lo.HasValue && t.Ci20Hi.HasValue && meanDeltaW.Value > 0.0)
+                    {
+                        relLo = 100.0 * t.Ci20Lo.Value / meanDeltaW.Value;
+                        relHi = 100.0 * t.Ci20Hi.Value / meanDeltaW.Value;
+                        meetsRelCi = relLo.Value >= 90.0 && relHi.Value <= 110.0;
+                    }
+                }
+                classResults.Add(new StartingRelicClassResult(
+                    t.ClassId, t.W0, t.W1, t.W2, t.D20, t.D21, rel, t.RoundRed,
+                    meetsRelative90To110Override: meetsRelPt,
+                    deltaWG2MinusG0Se: t.Se20, deltaWG2MinusG0CiLower: t.Ci20Lo, deltaWG2MinusG0CiUpper: t.Ci20Hi,
+                    deltaWG2MinusG1Se: t.Se21, deltaWG2MinusG1CiLower: t.Ci21Lo, deltaWG2MinusG1CiUpper: t.Ci21Hi,
+                    relativeCiLower: relLo, relativeCiUpper: relHi, meetsRelative90To110WithCi: meetsRelCi));
+            }
+
+            bool ratioComputable = hasExact4 && !hasNonPositive && classTemp.Count == 4;
+            double? ratio = null, ratioLo = null, ratioHi = null;
+            bool meetsRatioPt = false, meetsRatioCi = false;
+
+            if (ratioComputable)
+            {
+                var maxItem = classTemp.OrderByDescending(t => t.ExactD20).First();
+                var minItem = classTemp.OrderBy(t => t.ExactD20).First();
+                decimal exactRatio = maxItem.ExactD20 / minItem.ExactD20;
+                ratio = (double)exactRatio;
+                meetsRatioPt = exactRatio <= 1.22m;
+
+                if (allSeComputable && maxItem.Se20.HasValue && minItem.Se20.HasValue && minItem.D20 > 0.0 && maxItem.D20 > 0.0)
+                {
+                    // Delta method for ratio R = A/B (independent classes): Var(R) = R^2 * ((SE_A/A)^2 + (SE_B/B)^2)
+                    double relVar = Math.Pow(maxItem.Se20.Value / maxItem.D20, 2) + Math.Pow(minItem.Se20.Value / minItem.D20, 2);
+                    double ratioSe = ratio.Value * Math.Sqrt(relVar);
+                    ratioLo = Math.Max(1.0, ratio.Value - WilsonInterval.Z95 * ratioSe);
+                    ratioHi = ratio.Value + WilsonInterval.Z95 * ratioSe;
+                    meetsRatioCi = ratioHi.Value <= 1.22;
+                }
+            }
+            else if (hasNonPositive)
+            {
+                notes.Add("ABNORMAL_NON_POSITIVE_DELTA_W_DETECTED");
+            }
+
+            bool meetsRelAll = ratioComputable && classResults.All(r => r.MeetsRelative90To110);
+            bool meetsCiVerdict = fpConsistent && dupCount == 0 && hasExact4 && allSeComputable
+                && meetsRelAll && meetsRatioPt
+                && classResults.All(r => r.MeetsRelative90To110WithCi)
+                && meetsRatioCi;
+
+            string status;
+            if (!fpConsistent || dupCount > 0) status = "INVALID_PAIRED_EXPERIMENT_CONDITIONS";
+            else if (!hasExact4) status = "INCOMPLETE_OR_INVALID_CLASS_SET";
+            else if (hasNonPositive) status = "ABNORMAL_NON_POSITIVE_DELTA_W";
+            else if (meetsCiVerdict) status = "OFFICIAL_CRITERIA_MET_WITH_PAIRED_CI";
+            else if (meetsRelAll && meetsRatioPt) status = "POINT_ESTIMATE_MET_CI_NOT_YET_SATISFIED";
+            else status = "POINT_ESTIMATE_NOT_MET";
+
+            return new StartingRelicContributionReport(
+                classResults, hasExact4, isPairedExperiment: true, pairedSeedCount: validRows.Count,
+                meanDeltaW, ratio, ratioLo, ratioHi,
+                hasNonPositive, ratioComputable, meetsRelAll, meetsRatioPt, meetsCiVerdict, status, notes);
+        }
+
+        /// <summary>클래스 요약 관측 기반 점추정 평가 (PM-F05: 공식 4클래스 중복·누락·비공식 검증, 요약 입력만으로 CI 합격 불가).</summary>
         public static StartingRelicContributionReport EvaluateStartingRelicContribution(
             IEnumerable<StartingRelicClassObservation> observations)
         {
-            var obsList = (observations ?? Array.Empty<StartingRelicClassObservation>())
-                .Where(o => o != null)
-                .OrderBy(o => o.ClassId, StringComparer.Ordinal)
-                .ToArray();
-
+            var obsList = (observations ?? Array.Empty<StartingRelicClassObservation>()).Where(o => o != null).ToArray();
             var notes = new List<string>();
             if (obsList.Length == 0)
             {
                 return new StartingRelicContributionReport(
-                    Array.Empty<StartingRelicClassResult>(),
-                    null, null, false, false, false, false, false,
+                    Array.Empty<StartingRelicClassResult>(), false, false, 0,
+                    null, null, null, null, false, false, false, false, false,
                     "UNMEASURED_PENDING_G0_G1_G2_EXPERIMENT",
                     new[] { "No G0/G1/G2 starting relic observations supplied; official measurement pending downstream execution." });
             }
 
-            if (obsList.Length != 4)
-                notes.Add($"EXPECTED_4_CLASSES_OBSERVED_{obsList.Length}");
+            var seenClasses = new HashSet<string>(StringComparer.Ordinal);
+            bool hasDuplicateClass = false;
+            bool hasNonOfficialClass = false;
+            foreach (var o in obsList)
+            {
+                if (!OfficialClassSet.Contains(o.ClassId))
+                {
+                    hasNonOfficialClass = true;
+                    notes.Add("NON_OFFICIAL_CLASS:" + o.ClassId);
+                }
+                if (!seenClasses.Add(o.ClassId))
+                {
+                    hasDuplicateClass = true;
+                    notes.Add("DUPLICATE_CLASS:" + o.ClassId);
+                }
+            }
 
+            bool hasExact4 = !hasDuplicateClass && !hasNonOfficialClass
+                && seenClasses.Count == 4 && OfficialClasses.All(seenClasses.Contains);
+            if (!hasExact4)
+                notes.Add("INVALID_CLASS_SET_REQUIRES_EXACT_BEA_ELE_HOL_NEC");
+
+            var ordered = obsList.OrderBy(o => o.ClassId, StringComparer.Ordinal).ToArray();
             var temp = new List<(StartingRelicClassObservation Obs, WilsonInterval W0, WilsonInterval W1, WilsonInterval W2, double? Delta20, double? Delta21, decimal? ExactDelta20)>();
             bool allDeltasComputable = true;
             bool hasNonPositive = false;
-            bool allCiVerified = obsList.Length == 4;
 
-            foreach (var o in obsList)
+            foreach (var o in ordered)
             {
                 var w0 = ComputeWilson95(o.WinsG0, o.TrialsG0);
                 var w1 = ComputeWilson95(o.WinsG1, o.TrialsG1);
@@ -522,18 +626,13 @@ namespace DarkLegion.Sim
                     : (decimal?)null;
                 if (!d20.HasValue || !exactD20.HasValue) allDeltasComputable = false;
                 else if (exactD20.Value <= 0m) hasNonPositive = true;
-                if (!o.ConfidenceIntervalVerified) allCiVerified = false;
                 temp.Add((o, w0, w1, w2, d20, d21, exactD20));
             }
 
-            double? meanDeltaW = allDeltasComputable && temp.Count > 0
-                ? temp.Sum(t => t.Delta20.Value) / temp.Count
-                : (double?)null;
-            decimal? exactMeanDeltaW = allDeltasComputable && temp.Count > 0
-                ? temp.Sum(t => t.ExactDelta20.Value) / temp.Count
-                : (decimal?)null;
-
+            double? meanDeltaW = allDeltasComputable && hasExact4 ? temp.Sum(t => t.Delta20.Value) / 4.0 : (double?)null;
+            decimal? exactMeanDeltaW = allDeltasComputable && hasExact4 ? temp.Sum(t => t.ExactDelta20.Value) / 4m : (decimal?)null;
             bool meanPositive = exactMeanDeltaW.HasValue && exactMeanDeltaW.Value > 0m;
+
             var results = new List<StartingRelicClassResult>(temp.Count);
             foreach (var t in temp)
             {
@@ -549,7 +648,7 @@ namespace DarkLegion.Sim
                     t.Obs.ClassId, t.W0, t.W1, t.W2, t.Delta20, t.Delta21, rel, t.Obs.AuxiliaryRoundReductionG2VsG0, meetsRelClass));
             }
 
-            bool isRatioComputable = allDeltasComputable && !hasNonPositive && temp.Count > 0;
+            bool isRatioComputable = allDeltasComputable && hasExact4 && !hasNonPositive;
             double? ratio = null;
             bool meetsRatio = false;
             if (isRatioComputable)
@@ -558,50 +657,43 @@ namespace DarkLegion.Sim
                 decimal minD = temp.Min(t => t.ExactDelta20.Value);
                 decimal exactRatio = maxD / minD;
                 ratio = (double)exactRatio;
-                meetsRatio = results.Count == 4 && exactRatio <= 1.22m;
+                meetsRatio = exactRatio <= 1.22m;
             }
             else if (hasNonPositive)
             {
-                notes.Add("ABNORMAL_NON_POSITIVE_DELTA_W_DETECTED: ratio and positive relative check invalidated.");
+                notes.Add("ABNORMAL_NON_POSITIVE_DELTA_W_DETECTED");
             }
 
-            bool meetsRel = isRatioComputable
-                && results.Count == 4
-                && results.All(r => r.MeetsRelative90To110);
+            bool meetsRel = isRatioComputable && results.All(r => r.MeetsRelative90To110);
+            notes.Add("SUMMARY_ONLY_INPUT_NO_PAIRED_CI: Official CI verdict requires paired per-seed G0/G1/G2 observations.");
 
             string status;
-            if (!allDeltasComputable)
-                status = "UNCOMPUTABLE_MISSING_DENOMINATOR";
-            else if (hasNonPositive)
-                status = "ABNORMAL_NON_POSITIVE_DELTA_W";
-            else if (results.Count != 4)
-                status = "INCOMPLETE_CLASS_COVERAGE";
-            else if (meetsRel && meetsRatio && allCiVerified)
-                status = "OFFICIAL_CRITERIA_MET_WITH_CI";
-            else if (meetsRel && meetsRatio)
-                status = "POINT_ESTIMATE_MET_CI_VERIFICATION_PENDING";
-            else
-                status = "POINT_ESTIMATE_NOT_MET";
+            if (!hasExact4) status = "INVALID_CLASS_SET";
+            else if (!allDeltasComputable) status = "UNCOMPUTABLE_MISSING_DENOMINATOR";
+            else if (hasNonPositive) status = "ABNORMAL_NON_POSITIVE_DELTA_W";
+            else if (meetsRel && meetsRatio) status = "POINT_ESTIMATE_MET_CI_VERIFICATION_PENDING";
+            else status = "POINT_ESTIMATE_NOT_MET";
 
             return new StartingRelicContributionReport(
-                results,
-                meanDeltaW,
-                ratio,
-                hasNonPositive,
-                isRatioComputable,
-                meetsRel,
-                meetsRatio,
-                isOfficialConfidenceIntervalVerdictSatisfied: meetsRel && meetsRatio && allCiVerified,
-                status: status,
-                notes: notes);
+                results, hasExact4, isPairedExperiment: false, pairedSeedCount: 0,
+                meanDeltaW, ratio, null, null, hasNonPositive, isRatioComputable, meetsRel, meetsRatio,
+                isOfficialConfidenceIntervalVerdictSatisfied: false,
+                status: status, notes: notes);
+        }
+
+        private static double PairedBinarySe(double[] diffs, double mean)
+        {
+            double sq = 0.0;
+            for (int i = 0; i < diffs.Length; i++)
+            {
+                double d = diffs[i] - mean;
+                sq += d * d;
+            }
+            return Math.Sqrt(sq / (diffs.Length - 1)) / Math.Sqrt(diffs.Length);
         }
 
         // ---------- 6. 전체 통계·다차원 집계·보고 엔진 ----------
 
-        /// <summary>
-        /// 실행 입력 집합을 L01~L03 소비자 검증 → 시드 계획 대조 → 분모/오류율 판정 →
-        /// 카드/전략/TCR-1/함정/유물/층/보스/시간 다차원 집계 → 결정적 보고로 통합 산출한다.
-        /// </summary>
         public static OfficialStatisticsReport Evaluate(OfficialStatisticsEvaluationRequest request)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
@@ -616,7 +708,6 @@ namespace DarkLegion.Sim
                 .ToArray();
             var officialTrapIdSet = new HashSet<string>(officialTrapCards.Select(c => c.Id), StringComparer.Ordinal);
 
-            // 입력 순서 무관 결정성: 정렬 가능한 기준 키로 정규화 정렬
             var rawInputs = (request.Inputs ?? Array.Empty<OfficialValidatedRunInput>()).ToArray();
             var orderedInputs = rawInputs
                 .Select((inp, idx) => new { Input = inp, Key = BuildDeterministicSortKey(inp), OriginalIndex = idx })
@@ -628,9 +719,10 @@ namespace DarkLegion.Sim
             int requestedRuns = request.SeedPlan != null ? request.SeedPlan.Entries.Count : orderedInputs.Length;
             int executedRuns = orderedInputs.Length;
 
-            // 시드 계획 대비 누락·중복 검출
+            // PM-F03: 시드 계획 대비 누락·중복·미계획(Unplanned) 추가 실행 검출
             int missingResults = 0;
             int duplicateResults = 0;
+            int unplannedResults = 0;
             var invalidationReasons = new List<string>();
             if (request.SeedPlan != null)
             {
@@ -640,13 +732,23 @@ namespace DarkLegion.Sim
                         invalidationReasons.Add("SEED_PLAN_EXPLORE_HOLDOUT_OVERLAP:" + string.Join(",", request.SeedPlan.OverlappingExploreHoldoutSeeds));
                     if (request.SeedPlan.DuplicateEntryKeys.Count > 0)
                         invalidationReasons.Add("SEED_PLAN_DUPLICATE_ENTRIES:" + request.SeedPlan.DuplicateEntryKeys.Count);
+                    if (request.SeedPlan.OutOfRangeOfficialSeeds.Count > 0)
+                        invalidationReasons.Add("SEED_PLAN_OUT_OF_RANGE:" + string.Join(",", request.SeedPlan.OutOfRangeOfficialSeeds));
+                    if (request.SeedPlan.InvalidClassOrPolicyEntries.Count > 0)
+                        invalidationReasons.Add("SEED_PLAN_INVALID_CLASS_OR_POLICY:" + string.Join(",", request.SeedPlan.InvalidClassOrPolicyEntries));
                 }
 
+                var plannedKeys = new HashSet<string>(request.SeedPlan.Entries.Select(e => e.CanonicalKey), StringComparer.Ordinal);
                 var observedKeyCounts = new Dictionary<string, int>(StringComparer.Ordinal);
                 foreach (var inp in orderedInputs)
                 {
                     string k = BuildSeedPlanMatchKey(inp);
-                    if (k == null) continue;
+                    if (k == null) { unplannedResults++; continue; }
+                    if (!plannedKeys.Contains(k))
+                    {
+                        unplannedResults++;
+                        continue;
+                    }
                     observedKeyCounts[k] = observedKeyCounts.TryGetValue(k, out int c) ? c + 1 : 1;
                 }
 
@@ -660,7 +762,6 @@ namespace DarkLegion.Sim
             }
             else
             {
-                // 시드 계획이 없을 때도 동일 (ComparisonGroup|Class|Policy|Seed|Scope|MaxFloor|SeedSetKind) 중복 검출
                 var seen = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var inp in orderedInputs)
                 {
@@ -670,30 +771,21 @@ namespace DarkLegion.Sim
                 }
             }
 
-            if (missingResults > 0)
-                invalidationReasons.Add($"MISSING_RESULTS_COUNT:{missingResults}");
-            if (duplicateResults > 0)
-                invalidationReasons.Add($"DUPLICATE_RESULTS_COUNT:{duplicateResults}");
+            if (missingResults > 0) invalidationReasons.Add($"MISSING_RESULTS_COUNT:{missingResults}");
+            if (duplicateResults > 0) invalidationReasons.Add($"DUPLICATE_RESULTS_COUNT:{duplicateResults}");
+            if (unplannedResults > 0) invalidationReasons.Add($"UNPLANNED_EXTRA_RESULTS_COUNT:{unplannedResults}");
 
             var validations = new List<OfficialConsumerValidationReport>(orderedInputs.Length);
             var processed = new List<ProcessedRunRecord>(orderedInputs.Length);
             var legacyCardRejections = new SortedSet<string>(StringComparer.Ordinal);
 
-            int validResults = 0;
-            int eligibleFullRuns = 0;
-            int wins = 0;
-            int defeats = 0;
-            int forfeits = 0;
-            int scopedRuns = 0;
-            int standaloneBattles = 0;
-            int technicalIncompletions = 0;
-            int errors = 0;
-            int illegalCommands = 0;
-            int rejected = 0;
-            int tcr1Invalidated = 0;
-            int naturalBotRuns = 0;
-            int preparedFixtureRuns = 0;
-            bool includesHuman = false;
+            int validResults = 0, eligibleFullRuns = 0, fullRun45Completed = 0;
+            int wins = 0, defeats = 0, forfeits = 0, scopedRuns = 0, standaloneBattles = 0, technicalIncompletions = 0;
+            int errors = 0, illegalCommands = 0, rejected = 0, tcr1Invalidated = 0, fixtureExcluded = 0;
+            int naturalBotRuns = 0, preparedFixtureRuns = 0;
+            int longBattlesR20Plus = 0, totalBattlesObserved = 0;
+
+            bool requireNaturalOnly = request.RequireOfficialNaturalBotOnly || (request.SeedPlan != null && request.SeedPlan.IsOfficialValidationPlan);
 
             foreach (var inp in orderedInputs)
             {
@@ -701,32 +793,37 @@ namespace DarkLegion.Sim
                 {
                     if (inp.SourceKind == OfficialRunSourceKind.NaturalBotSimulation) naturalBotRuns++;
                     else if (inp.SourceKind == OfficialRunSourceKind.PreparedTestFixture) preparedFixtureRuns++;
-                    else if (inp.SourceKind == OfficialRunSourceKind.HumanPlay) includesHuman = true;
                 }
 
                 var val = ValidateInput(inp, request.RequireBoundaryStates);
                 validations.Add(val);
 
-                // TCR-1 평가 (명시적 TCR-1 입력이 있으면 전체 검산, 없으면 이벤트 로그 기반 귀속 확인)
+                // PM-F03: 공식 자연 봇 측정에 Fixture 혼입 차단
+                if (requireNaturalOnly && inp != null && inp.SourceKind == OfficialRunSourceKind.PreparedTestFixture)
+                {
+                    fixtureExcluded++;
+                    processed.Add(new ProcessedRunRecord { Input = inp, Validation = val, IsFixtureExcluded = true });
+                    continue;
+                }
+
+                // PM-F01: 완전한 TCR-1 반사실/귀속 검증 (불완전 이벤트 로그 단독 경로는 무효화)
                 Tcr1RunEvaluation tcr1 = null;
                 bool tcr1Mismatch = false;
                 if (inp != null && inp.Tcr1BattleInputs != null && inp.Tcr1BattleInputs.Count > 0)
                 {
-                    tcr1 = OfficialTcr1Engine.EvaluateRun(inp.Tcr1BattleInputs);
+                    tcr1 = OfficialTcr1Engine.EvaluateRun(inp.Tcr1BattleInputs, inp.RunStrategyContext);
                     if (!tcr1.IsValid)
                         tcr1Mismatch = true;
                 }
                 else if (val.IsAcceptedForOfficialStats && inp.Result != null && inp.Result.Battles.Count > 0)
                 {
-                    tcr1 = OfficialTcr1Engine.ExtractEventLogAttribution(inp.Result, catalog, out _);
-                    if (!tcr1.IsValid)
+                    // 관측자(반사실 v0..v3) 없이 이벤트 로그만 있는 경우: HasCompleteCounterfactuals=false -> 공식 TCR-1 무효화 (PM-F01)
+                    tcr1 = OfficialTcr1Engine.ExtractEventLogAttribution(inp.Result, catalog, out bool hasFull);
+                    if (!hasFull || !tcr1.IsValid)
                         tcr1Mismatch = true;
                 }
 
-                // 배타적 최종 분류 확정
-                OfficialSimUsageKind finalCategory = val.EffectiveUsageKind;
                 bool isTcr1InvalidatedRun = false;
-
                 if (tcr1Mismatch)
                 {
                     tcr1Invalidated++;
@@ -734,11 +831,12 @@ namespace DarkLegion.Sim
                 }
                 else
                 {
-                    switch (finalCategory)
+                    switch (val.EffectiveUsageKind)
                     {
                         case OfficialSimUsageKind.FullRun:
                             validResults++;
                             eligibleFullRuns++;
+                            if (inp.Result.NodesCompleted >= 45) fullRun45Completed++;
                             if (val.IsFullRunVictory) wins++;
                             else if (inp.Result.Outcome == OfficialSimOutcome.Forfeited) forfeits++;
                             else defeats++;
@@ -767,9 +865,16 @@ namespace DarkLegion.Sim
                     }
                 }
 
-                // 레거시 카드 혼입 검사 (공식 192카드 외 ID 검출)
                 if (inp != null && inp.Result != null)
                 {
+                    if (val.IsAcceptedForOfficialStats && !isTcr1InvalidatedRun)
+                    {
+                        foreach (var b in inp.Result.Battles)
+                        {
+                            totalBattlesObserved++;
+                            if (b.Turns >= 20) longBattlesR20Plus++;
+                        }
+                    }
                     foreach (string cid in inp.Result.FinalDeckCardIds)
                     {
                         if (!string.IsNullOrEmpty(cid) && !officialCardSet.Contains(cid))
@@ -791,84 +896,94 @@ namespace DarkLegion.Sim
                 });
             }
 
-            if (tcr1Invalidated > 0)
-                invalidationReasons.Add($"TCR1_CHECK_MISMATCH_INVALIDATED_RUNS:{tcr1Invalidated}");
-            if (errors > 0)
-                invalidationReasons.Add($"ERROR_DIAGNOSTIC_RUNS:{errors}");
-            if (illegalCommands > 0)
-                invalidationReasons.Add($"ILLEGAL_COMMAND_RUNS:{illegalCommands}");
-            if (rejected > 0)
-                invalidationReasons.Add($"REJECTED_RUNS:{rejected}");
-            if (legacyCardRejections.Count > 0)
-                invalidationReasons.Add($"LEGACY_CARD_ID_DETECTED:{legacyCardRejections.Count}");
+            if (tcr1Invalidated > 0) invalidationReasons.Add($"TCR1_INVALIDATED_RUNS:{tcr1Invalidated}");
+            if (fixtureExcluded > 0) invalidationReasons.Add($"FIXTURE_CONTAMINATION_EXCLUDED:{fixtureExcluded}");
+            if (errors > 0) invalidationReasons.Add($"ERROR_DIAGNOSTIC_RUNS:{errors}");
+            if (illegalCommands > 0) invalidationReasons.Add($"ILLEGAL_COMMAND_RUNS:{illegalCommands}");
+            if (rejected > 0) invalidationReasons.Add($"REJECTED_RUNS:{rejected}");
+            if (legacyCardRejections.Count > 0) invalidationReasons.Add($"LEGACY_CARD_ID_DETECTED:{legacyCardRejections.Count}");
 
-            int totalErrorsAndInvalid = errors + illegalCommands + rejected + tcr1Invalidated;
+            int totalErrorsAndInvalid = errors + illegalCommands + rejected + tcr1Invalidated + fixtureExcluded;
             bool isMeasurementValid = executedRuns > 0
                 && totalErrorsAndInvalid == 0
                 && missingResults == 0
                 && duplicateResults == 0
+                && unplannedResults == 0
                 && legacyCardRejections.Count == 0
                 && (request.SeedPlan == null || request.SeedPlan.IsValid);
 
             var perMetricDenoms = new Dictionary<string, int>(StringComparer.Ordinal)
             {
                 ["FullRunWinRate"] = eligibleFullRuns,
+                ["FullRun45NodeCompletionRate"] = eligibleFullRuns,
                 ["ValidResults"] = validResults,
                 ["ExecutedRuns"] = executedRuns,
                 ["RequestedRuns"] = requestedRuns,
                 ["ScopedRuns"] = scopedRuns,
                 ["StandaloneBattles"] = standaloneBattles,
                 ["TechnicalIncompletions"] = technicalIncompletions,
-                ["Tcr1ValidRuns"] = processed.Count(p => p.Tcr1 != null && p.Tcr1.IsValid && p.Validation.IsAcceptedForOfficialStats)
+                ["UnplannedResults"] = unplannedResults,
+                ["FixtureExcludedRuns"] = fixtureExcluded,
+                ["TotalBattlesObserved"] = totalBattlesObserved,
+                ["Tcr1ValidRuns"] = processed.Count(p => p.Tcr1 != null && p.Tcr1.IsValid && p.Validation.IsAcceptedForOfficialStats && !p.IsFixtureExcluded)
             };
 
             var population = new OfficialPopulationSummary(
-                requestedRuns, executedRuns, validResults, eligibleFullRuns,
-                wins, defeats, forfeits, scopedRuns, standaloneBattles,
-                technicalIncompletions, errors, illegalCommands, rejected,
-                missingResults, duplicateResults, tcr1Invalidated,
-                perMetricDenoms, isMeasurementValid, invalidationReasons);
+                requestedRuns, executedRuns, validResults, eligibleFullRuns, fullRun45Completed,
+                wins, defeats, forfeits, scopedRuns, standaloneBattles, technicalIncompletions,
+                errors, illegalCommands, rejected, missingResults, duplicateResults, unplannedResults,
+                fixtureExcluded, tcr1Invalidated, perMetricDenoms, isMeasurementValid, invalidationReasons);
 
             var overallWinRate = ComputeWilson95(wins, eligibleFullRuns);
 
-            // 다차원 집계: 클래스, 정책, 클래스×정책, 범위, 종료유형
             var byClass = BuildSlices("Class", processed, p => p.ClassKey);
             var byPolicy = BuildSlices("Policy", processed, p => p.PolicyKey);
             var byClassPolicy = BuildSlices("ClassPolicy", processed, p => $"{p.ClassKey}|{p.PolicyKey}");
             var byScope = BuildSlices("Scope", processed, p => p.ScopeKey);
             var byTermination = BuildSlices("TerminationKind", processed, p => p.TerminationKey);
 
-            // 정상 수용 런 기반 층/보스/카드/유물/함정/TCR-1/시간 집계
-            var accepted = processed.Where(p => p.Validation.IsAcceptedForOfficialStats && !p.IsTcr1Invalidated).ToArray();
+            var accepted = processed.Where(p => p.Validation.IsAcceptedForOfficialStats && !p.IsTcr1Invalidated && !p.IsFixtureExcluded).ToArray();
             var acceptedFullRuns = accepted.Where(p => p.Validation.IsFullRunEligible).ToArray();
+            var humanObs = (request.HumanPlayObservations ?? Array.Empty<OfficialHumanPlayObservation>()).Where(h => h != null).ToArray();
 
             var byFloor = BuildFloorSlices(accepted);
             var byBoss = BuildBossSlices(accepted, catalog);
             var byCard = BuildCardStats(accepted, acceptedFullRuns, officialCardSet);
-            var byRelic = BuildRelicStats(acceptedFullRuns, catalog);
+            var byRelic = BuildRelicStats(accepted, acceptedFullRuns, catalog);
             var byTrap = BuildTrapStats(accepted, acceptedFullRuns, officialTrapCards, officialTrapIdSet);
             var tcr1Summary = BuildTcr1Summary(processed);
-            var timingSummary = BuildTimingSummary(accepted);
+            var timingSummary = BuildTimingSummary(accepted, humanObs);
 
-            // 카드 선택 다양성 vs 전략 다양성 분리 계산
             var cardPickCounts = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var c in byCard)
-            {
-                if (c.PickedCount > 0)
-                    cardPickCounts[c.CardId] = c.PickedCount;
-            }
-            var cardDiversity = ComputeDiversity(cardPickCounts, unclassifiedCount: 0, scopeLabel: "CardSelectionDiversity");
+                if (c.PickedCount > 0) cardPickCounts[c.CardId] = c.PickedCount;
+            var cardDiversity = ComputeDiversity(cardPickCounts, 0, "CardSelectionDiversity");
 
             var strategyCountsForDiv = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var kv in tcr1Summary.StrategyCounts)
-            {
-                if (kv.Key != Tcr1StrategyClass.Unclassifiable && kv.Value > 0)
-                    strategyCountsForDiv[kv.Key.ToString()] = kv.Value;
-            }
-            var strategyDiversity = ComputeDiversity(strategyCountsForDiv, tcr1Summary.UnclassifiableRuns, scopeLabel: "StrategyDiversity");
+                if (kv.Key != Tcr1StrategyClass.Unclassifiable && kv.Value > 0) strategyCountsForDiv[kv.Key.ToString()] = kv.Value;
+            var strategyDiversity = ComputeDiversity(strategyCountsForDiv, tcr1Summary.UnclassifiableRuns, "StrategyDiversity");
 
-            var startingRelicReport = EvaluateStartingRelicContribution(request.StartingRelicObservations);
-            var rd21Items = BuildRd21Items16(population, overallWinRate, byFloor, byBoss, accepted, strategyDiversity, startingRelicReport);
+            var startingRelicReport = (request.StartingRelicPairedObservations != null && request.StartingRelicPairedObservations.Count > 0)
+                ? EvaluateStartingRelicPaired(request.StartingRelicPairedObservations)
+                : EvaluateStartingRelicContribution(request.StartingRelicObservations);
+
+            // PM-F03: 공식 대규모 측정 완료 여부는 호출자 플래그가 아니라 실제 적격 근거에서만 도출
+            bool coversAll4Classes = OfficialClasses.All(cls => acceptedFullRuns.Any(p => p.ClassKey == cls));
+            bool coversAll3Policies = OfficialStrategyPolicyIds.All.All(pol => acceptedFullRuns.Any(p => p.PolicyKey == pol));
+            bool derivedOfficialLargeScale = isMeasurementValid
+                && preparedFixtureRuns == 0
+                && request.SeedPlan != null
+                && request.SeedPlan.IsOfficialValidationPlan
+                && request.SeedPlan.HoldoutSeeds.Count > 0
+                && coversAll4Classes
+                && coversAll3Policies
+                && eligibleFullRuns >= StartingRelicContributionReport.RecommendedOfficialFullRuns;
+
+            bool includesHuman = humanObs.Length > 0 || accepted.Any(p => p.Input.SourceKind == OfficialRunSourceKind.HumanPlay);
+            var rd21Items = BuildRd21Items16(
+                population, overallWinRate, byClass, byFloor, byBoss, byCard, byRelic,
+                accepted, strategyDiversity, startingRelicReport, longBattlesR20Plus, totalBattlesObserved, humanObs);
 
             sw.Stop();
             var nonDetMeta = new OfficialReportNonDeterministicMetadata(
@@ -884,36 +999,25 @@ namespace DarkLegion.Sim
                 population,
                 overallWinRate,
                 validations,
-                byClass,
-                byPolicy,
-                byClassPolicy,
-                byScope,
-                byTermination,
-                byFloor,
-                byBoss,
-                byCard,
-                byRelic,
-                byTrap,
-                tcr1Summary,
-                cardDiversity,
-                strategyDiversity,
-                startingRelicReport,
+                byClass, byPolicy, byClassPolicy, byScope, byTermination,
+                byFloor, byBoss, byCard, byRelic, byTrap,
+                tcr1Summary, cardDiversity, strategyDiversity, startingRelicReport,
+                request.CrnComparisons ?? Array.Empty<CrnComparisonReport>(),
                 rd21Items,
-                request.IsOfficialLargeScaleMeasurement,
+                derivedOfficialLargeScale,
                 includesHuman,
+                humanObs.Length,
                 naturalBotRuns,
                 preparedFixtureRuns,
+                longBattlesR20Plus,
+                totalBattlesObserved,
                 request.ReproductionRecipe,
                 legacyCardRejections,
                 nonDetMeta);
         }
 
-        // ---------- 7. 결정적 JSON 보고 직렬화 ----------
+        // ---------- 7. PM-F09 전체 결정적 JSON 보고 직렬화 ----------
 
-        /// <summary>
-        /// 동일 입력 및 권위 결과에 대해 항상 바이트 단위로 동일한 결정적 JSON 보고를 생성한다 (IMP-063 §24).
-        /// 비결정적 시간 메타데이터는 <paramref name="includeNonDeterministicMetadata"/>=true일 때만 별도 섹션에 포함한다.
-        /// </summary>
         public static string ToCanonicalJson(OfficialStatisticsReport report, bool includeNonDeterministicMetadata = false)
         {
             if (report == null) throw new ArgumentNullException(nameof(report));
@@ -929,16 +1033,45 @@ namespace DarkLegion.Sim
                     w.WriteBoolean("isStaticEvaluation", report.IsStaticEvaluation);
                     w.WriteBoolean("isOfficialLargeScaleMeasurement", report.IsOfficialLargeScaleMeasurement);
                     w.WriteBoolean("includesHumanPlaytest", report.IncludesHumanPlaytest);
+                    w.WriteNumber("humanPlayObservationCount", report.HumanPlayObservationCount);
                     w.WriteNumber("naturalBotRunCount", report.NaturalBotRunCount);
                     w.WriteNumber("preparedFixtureRunCount", report.PreparedFixtureRunCount);
+                    w.WriteNumber("longBattlesR20PlusCount", report.LongBattlesR20PlusCount);
+                    w.WriteNumber("totalBattlesObserved", report.TotalBattlesObserved);
+                    WriteNullableDouble(w, "longBattlesR20PlusRate", report.LongBattlesR20PlusRate);
+                    w.WriteBoolean("longBattleR20PlusAlert", report.LongBattleR20PlusAlert);
                     w.WriteString("reproductionRecipe", report.ReproductionRecipe);
 
+                    // 시드 계획
+                    w.WritePropertyName("seedPlan");
+                    if (report.SeedPlan == null)
+                    {
+                        w.WriteNullValue();
+                    }
+                    else
+                    {
+                        w.WriteStartObject();
+                        w.WriteString("planId", report.SeedPlan.PlanId);
+                        w.WriteBoolean("isOfficialValidationPlan", report.SeedPlan.IsOfficialValidationPlan);
+                        w.WriteBoolean("isValid", report.SeedPlan.IsValid);
+                        w.WriteNumber("entryCount", report.SeedPlan.Entries.Count);
+                        w.WriteNumber("exploreSeedCount", report.SeedPlan.ExploreSeeds.Count);
+                        w.WriteNumber("holdoutSeedCount", report.SeedPlan.HoldoutSeeds.Count);
+                        w.WriteNumber("overlapCount", report.SeedPlan.OverlappingExploreHoldoutSeeds.Count);
+                        w.WriteNumber("duplicateEntryCount", report.SeedPlan.DuplicateEntryKeys.Count);
+                        w.WriteNumber("outOfRangeOfficialSeedCount", report.SeedPlan.OutOfRangeOfficialSeeds.Count);
+                        w.WriteEndObject();
+                    }
+
+                    // 모집단·분모 전체
                     w.WritePropertyName("population");
                     w.WriteStartObject();
                     w.WriteNumber("requestedRuns", report.Population.RequestedRuns);
                     w.WriteNumber("executedRuns", report.Population.ExecutedRuns);
                     w.WriteNumber("validResults", report.Population.ValidResults);
                     w.WriteNumber("eligibleFullRuns", report.Population.EligibleFullRuns);
+                    w.WriteNumber("fullRun45NodeCompletedRuns", report.Population.FullRun45NodeCompletedRuns);
+                    WriteNullableDouble(w, "fullRun45NodeCompletionRate", report.Population.FullRun45NodeCompletionRate);
                     w.WriteNumber("wins", report.Population.Wins);
                     w.WriteNumber("defeats", report.Population.Defeats);
                     w.WriteNumber("forfeits", report.Population.Forfeits);
@@ -950,6 +1083,8 @@ namespace DarkLegion.Sim
                     w.WriteNumber("rejected", report.Population.Rejected);
                     w.WriteNumber("missingResults", report.Population.MissingResults);
                     w.WriteNumber("duplicateResults", report.Population.DuplicateResults);
+                    w.WriteNumber("unplannedResults", report.Population.UnplannedResults);
+                    w.WriteNumber("fixtureExcludedRuns", report.Population.FixtureExcludedRuns);
                     w.WriteNumber("tcr1InvalidatedRuns", report.Population.Tcr1InvalidatedRuns);
                     w.WriteNumber("mutuallyExclusiveTotal", report.Population.MutuallyExclusiveClassificationTotal);
                     WriteNullableDouble(w, "errorRate", report.Population.ErrorRate);
@@ -969,6 +1104,101 @@ namespace DarkLegion.Sim
                     WriteSliceArray(w, "byScope", report.ByScope);
                     WriteSliceArray(w, "byTerminationKind", report.ByTerminationKind);
 
+                    // 층별
+                    w.WritePropertyName("byFloor");
+                    w.WriteStartArray();
+                    foreach (var f in report.ByFloor)
+                    {
+                        w.WriteStartObject();
+                        w.WriteNumber("floor", f.Floor);
+                        w.WriteNumber("reachedRuns", f.ReachedRuns);
+                        w.WriteNumber("clearedRuns", f.ClearedRuns);
+                        w.WriteNumber("defeatedOnFloorRuns", f.DefeatedOnFloorRuns);
+                        w.WriteNumber("totalBattles", f.TotalBattles);
+                        w.WriteNumber("battleWins", f.BattleWins);
+                        WriteNullableDouble(w, "reachRate", f.ReachRate);
+                        WriteNullableDouble(w, "survivalRate", f.SurvivalRate);
+                        w.WriteEndObject();
+                    }
+                    w.WriteEndArray();
+
+                    // 보스별
+                    w.WritePropertyName("byBoss");
+                    w.WriteStartArray();
+                    foreach (var b in report.ByBoss)
+                    {
+                        w.WriteStartObject();
+                        w.WriteString("encounterId", b.EncounterId);
+                        w.WriteNumber("floor", b.Floor);
+                        w.WriteNumber("encounters", b.Encounters);
+                        w.WriteNumber("wins", b.Wins);
+                        w.WriteNumber("failures", b.Failures);
+                        w.WriteNumber("unfinished", b.Unfinished);
+                        WriteNullableDouble(w, "failureRate", b.FailureRate);
+                        w.WriteEndObject();
+                    }
+                    w.WriteEndArray();
+
+                    // 카드별 ΔWinRate
+                    w.WritePropertyName("byCard");
+                    w.WriteStartArray();
+                    foreach (var c in report.ByCard)
+                    {
+                        w.WriteStartObject();
+                        w.WriteString("cardId", c.CardId);
+                        w.WriteNumber("offeredCount", c.OfferedCount);
+                        w.WriteNumber("eligibleOfferCount", c.EligibleOfferCount);
+                        w.WriteNumber("pickedCount", c.PickedCount);
+                        w.WriteNumber("acquiredCount", c.AcquiredCount);
+                        w.WriteNumber("ownedRunCount", c.OwnedRunCount);
+                        w.WriteNumber("notOwnedRunCount", c.NotOwnedRunCount);
+                        w.WriteNumber("playedCount", c.PlayedCount);
+                        WriteNullableDouble(w, "pickRate", c.PickRate);
+                        WriteNullableDouble(w, "observationalDeltaWinRate", c.ObservationalDeltaWinRate);
+                        w.WriteString("inferenceKind", c.InferenceKind);
+                        w.WriteEndObject();
+                    }
+                    w.WriteEndArray();
+
+                    // 유물 16종 (보유 + 실제 발동)
+                    w.WritePropertyName("byRelic");
+                    w.WriteStartArray();
+                    foreach (var r in report.ByRelic)
+                    {
+                        w.WriteStartObject();
+                        w.WriteString("relicId", r.RelicId);
+                        w.WriteString("tierKind", r.TierKind);
+                        w.WriteNumber("ownedRuns", r.OwnedRuns);
+                        w.WriteNumber("actualTriggerCount", r.ActualTriggerCount);
+                        w.WriteNumber("battlesWithOwnership", r.BattlesWithOwnership);
+                        WriteNullableDouble(w, "triggerRatePerOwnedBattle", r.TriggerRatePerOwnedBattle);
+                        WriteNullableDouble(w, "ownedWinRate", r.OwnedWinRate);
+                        w.WriteEndObject();
+                    }
+                    w.WriteEndArray();
+
+                    // 함정 10종
+                    w.WritePropertyName("byTrap");
+                    w.WriteStartArray();
+                    foreach (var t in report.ByTrap)
+                    {
+                        w.WriteStartObject();
+                        w.WriteString("cardId", t.CardId);
+                        w.WriteString("classId", t.ClassId);
+                        w.WriteNumber("acquiredCount", t.AcquiredCount);
+                        w.WriteNumber("installedCount", t.InstalledCount);
+                        w.WriteNumber("firedCount", t.FiredCount);
+                        w.WriteNumber("unfiredCount", t.UnfiredCount);
+                        w.WriteNumber("expiredCount", t.ExpiredCount);
+                        WriteNullableDouble(w, "fireRate", t.FireRate);
+                        WriteNullableDouble(w, "meanRoundsToFire", t.MeanRoundsToFire);
+                        w.WriteNumber("capReachedRounds", t.CapReachedRounds);
+                        w.WriteNumber("strategyContributionHpUnits", t.StrategyContributionHpUnits);
+                        w.WriteEndObject();
+                    }
+                    w.WriteEndArray();
+
+                    // TCR-1 상세
                     w.WritePropertyName("tcr1Summary");
                     w.WriteStartObject();
                     w.WriteString("formulaId", report.Tcr1Summary.FormulaId);
@@ -976,24 +1206,102 @@ namespace DarkLegion.Sim
                     w.WriteNumber("validRuns", report.Tcr1Summary.ValidRuns);
                     w.WriteNumber("invalidatedRuns", report.Tcr1Summary.InvalidatedRuns);
                     w.WriteNumber("unclassifiableRuns", report.Tcr1Summary.UnclassifiableRuns);
+                    w.WriteNumber("totalTransitionBattles", report.Tcr1Summary.TotalTransitionBattles);
+                    w.WriteNumber("totalPureTrapBattles", report.Tcr1Summary.TotalPureTrapBattles);
+                    w.WriteNumber("totalPureMagicBattles", report.Tcr1Summary.TotalPureMagicBattles);
+                    w.WriteNumber("cancelledAttacksReference", report.Tcr1Summary.TotalCancelledAttacksReference);
+                    w.WriteNumber("cancelledExpectedDamageReference", report.Tcr1Summary.TotalCancelledExpectedDamageReference);
+                    w.WriteNumber("vulnerableAmplificationReference", report.Tcr1Summary.TotalVulnerableAmplificationReference);
                     w.WriteBoolean("anyCheckMismatch", report.Tcr1Summary.AnyCheckMismatch);
+                    w.WritePropertyName("contributionByCategory");
+                    w.WriteStartObject();
+                    foreach (var kv in report.Tcr1Summary.TotalContributionByCategory.OrderBy(k => k.Key.ToString(), StringComparer.Ordinal))
+                        w.WriteNumber(kv.Key.ToString(), kv.Value);
+                    w.WriteEndObject();
+                    w.WritePropertyName("strategyCounts");
+                    w.WriteStartObject();
+                    foreach (var kv in report.Tcr1Summary.StrategyCounts.OrderBy(k => k.Key.ToString(), StringComparer.Ordinal))
+                        w.WriteNumber(kv.Key.ToString(), kv.Value);
+                    w.WriteEndObject();
                     w.WriteEndObject();
 
                     w.WritePropertyName("strategyDiversity");
                     WriteDiversity(w, report.StrategyDiversity);
-
                     w.WritePropertyName("cardSelectionDiversity");
                     WriteDiversity(w, report.CardSelectionDiversity);
 
+                    // CRN 비교 상세
+                    w.WritePropertyName("crnComparisons");
+                    w.WriteStartArray();
+                    foreach (var crn in report.CrnComparisons)
+                    {
+                        w.WriteStartObject();
+                        w.WriteString("metricName", crn.MetricName);
+                        w.WriteString("groupA", crn.GroupALabel);
+                        w.WriteString("groupB", crn.GroupBLabel);
+                        w.WriteNumber("validPairCount", crn.ValidPairCount);
+                        w.WriteNumber("missingPairCount", crn.MissingPairCount);
+                        w.WriteNumber("duplicatePairCount", crn.DuplicatePairCount);
+                        w.WriteNumber("settingDriftCount", crn.UncomparableSettingDriftCount);
+                        WriteNullableDouble(w, "meanDifference", crn.MeanDifference);
+                        WriteNullableDouble(w, "sampleStdDev", crn.SampleStdDev);
+                        WriteNullableDouble(w, "standardError", crn.StandardError);
+                        w.WriteEndObject();
+                    }
+                    w.WriteEndArray();
+
+                    // 시작 유물 G0/G1/G2 상세
                     w.WritePropertyName("startingRelicReport");
                     w.WriteStartObject();
                     w.WriteString("status", report.StartingRelicReport.Status);
+                    w.WriteBoolean("hasExact4OfficialClasses", report.StartingRelicReport.HasExact4OfficialClasses);
+                    w.WriteBoolean("isPairedExperiment", report.StartingRelicReport.IsPairedExperiment);
+                    w.WriteNumber("pairedSeedCount", report.StartingRelicReport.PairedSeedCount);
                     WriteNullableDouble(w, "meanDeltaW", report.StartingRelicReport.MeanDeltaW);
                     WriteNullableDouble(w, "ratioMaxOverMin", report.StartingRelicReport.RatioMaxOverMin);
+                    WriteNullableDouble(w, "ratioCiLower", report.StartingRelicReport.RatioCiLower);
+                    WriteNullableDouble(w, "ratioCiUpper", report.StartingRelicReport.RatioCiUpper);
                     w.WriteBoolean("meetsRelativeRangePointEstimate", report.StartingRelicReport.MeetsRelativeRangePointEstimate);
                     w.WriteBoolean("meetsRatioPointEstimate", report.StartingRelicReport.MeetsRatioPointEstimate);
                     w.WriteBoolean("isOfficialConfidenceIntervalVerdictSatisfied", report.StartingRelicReport.IsOfficialConfidenceIntervalVerdictSatisfied);
+                    w.WritePropertyName("classes");
+                    w.WriteStartArray();
+                    foreach (var sc in report.StartingRelicReport.Classes)
+                    {
+                        w.WriteStartObject();
+                        w.WriteString("classId", sc.ClassId);
+                        WriteNullableDouble(w, "deltaWG2MinusG0", sc.DeltaWG2MinusG0);
+                        WriteNullableDouble(w, "deltaWG2MinusG0CiLower", sc.DeltaWG2MinusG0CiLower);
+                        WriteNullableDouble(w, "deltaWG2MinusG0CiUpper", sc.DeltaWG2MinusG0CiUpper);
+                        WriteNullableDouble(w, "deltaWG2MinusG1", sc.DeltaWG2MinusG1);
+                        WriteNullableDouble(w, "deltaWG2MinusG1CiLower", sc.DeltaWG2MinusG1CiLower);
+                        WriteNullableDouble(w, "deltaWG2MinusG1CiUpper", sc.DeltaWG2MinusG1CiUpper);
+                        WriteNullableDouble(w, "relativePercent", sc.RelativePercent);
+                        WriteNullableDouble(w, "auxiliaryRoundReductionG2VsG0", sc.AuxiliaryRoundReductionG2VsG0);
+                        w.WriteEndObject();
+                    }
+                    w.WriteEndArray();
                     w.WriteEndObject();
+
+                    // RD-21 공식 16종
+                    w.WritePropertyName("rd21Items16");
+                    w.WriteStartArray();
+                    foreach (var item in report.Rd21Items16)
+                    {
+                        w.WriteStartObject();
+                        w.WriteNumber("number", item.Number);
+                        w.WriteString("code", item.Code);
+                        w.WriteString("name", item.Name);
+                        w.WriteString("officialSection", item.OfficialSection);
+                        w.WriteString("status", item.Status.ToString());
+                        w.WriteNumber("eligibleDenominator", item.EligibleDenominator);
+                        w.WriteNumber("ineligibleSampleCount", item.IneligibleSampleCount);
+                        WriteNullableDouble(w, "primaryNumericValue", item.PrimaryNumericValue);
+                        w.WriteString("valueSummary", item.ValueSummary);
+                        w.WriteString("downstreamResponsibility", item.DownstreamResponsibility);
+                        w.WriteEndObject();
+                    }
+                    w.WriteEndArray();
 
                     if (includeNonDeterministicMetadata && report.NonDeterministicMetadata != null)
                     {
@@ -1018,6 +1326,7 @@ namespace DarkLegion.Sim
             public OfficialConsumerValidationReport Validation;
             public Tcr1RunEvaluation Tcr1;
             public bool IsTcr1Invalidated;
+            public bool IsFixtureExcluded;
 
             public string ClassKey => Input?.Result?.AppliedSettings?.ClassId ?? Input?.Result?.ClassId ?? Input?.RunRequest?.ClassId ?? Input?.BattleRequest?.ClassId ?? "UNKNOWN";
             public string PolicyKey => Input?.Result?.AppliedSettings?.PolicyId ?? Input?.Result?.PolicyId ?? Input?.Policy?.PolicyId ?? "UNKNOWN";
@@ -1038,9 +1347,7 @@ namespace DarkLegion.Sim
             long seed = s?.Seed ?? inp.RunRequest?.Seed ?? inp.BattleRequest?.RunSeed ?? 0L;
             int scope = s != null ? (int)s.Scope : (inp.RunRequest != null ? (int)inp.RunRequest.Scope : 0);
             int mf = s?.MaxFloor ?? inp.RunRequest?.MaxFloor ?? 1;
-            return string.Format(
-                CultureInfo.InvariantCulture,
-                "{0}|{1}|{2}|{3:D20}|{4}|{5}|{6}|{7}",
+            return string.Format(CultureInfo.InvariantCulture, "{0}|{1}|{2}|{3:D20}|{4}|{5}|{6}|{7}",
                 inp.ComparisonGroup, cls, pol, seed, scope, mf, (int)inp.SeedSetKind, inp.RunTag);
         }
 
@@ -1049,54 +1356,34 @@ namespace DarkLegion.Sim
             if (inp == null) return null;
             if (inp.RunRequest != null)
             {
-                return string.Format(
-                    CultureInfo.InvariantCulture,
-                    "{0}|{1}|{2}|{3}|{4}|{5}|{6}",
-                    inp.ComparisonGroup,
-                    inp.RunRequest.ClassId ?? "",
-                    inp.Policy?.PolicyId ?? "",
-                    inp.RunRequest.Seed,
-                    (int)inp.RunRequest.Scope,
-                    inp.RunRequest.MaxFloor,
-                    (int)inp.SeedSetKind);
+                return string.Format(CultureInfo.InvariantCulture, "{0}|{1}|{2}|{3}|{4}|{5}|{6}",
+                    inp.ComparisonGroup, inp.RunRequest.ClassId ?? "", inp.Policy?.PolicyId ?? "",
+                    inp.RunRequest.Seed, (int)inp.RunRequest.Scope, inp.RunRequest.MaxFloor, (int)inp.SeedSetKind);
             }
             if (inp.BattleRequest != null)
             {
-                return string.Format(
-                    CultureInfo.InvariantCulture,
-                    "{0}|{1}|{2}|{3}|{4}|{5}|{6}",
-                    inp.ComparisonGroup,
-                    inp.BattleRequest.ClassId ?? "",
-                    inp.Policy?.PolicyId ?? "",
-                    inp.BattleRequest.RunSeed,
-                    (int)OfficialSimScope.SingleBattle,
-                    1,
-                    (int)inp.SeedSetKind);
+                return string.Format(CultureInfo.InvariantCulture, "{0}|{1}|{2}|{3}|{4}|{5}|{6}",
+                    inp.ComparisonGroup, inp.BattleRequest.ClassId ?? "", inp.Policy?.PolicyId ?? "",
+                    inp.BattleRequest.RunSeed, (int)OfficialSimScope.SingleBattle, 1, (int)inp.SeedSetKind);
             }
             return null;
         }
 
         private static IReadOnlyList<MultiDimensionalStatSlice> BuildSlices(
-            string dimension,
-            List<ProcessedRunRecord> records,
-            Func<ProcessedRunRecord, string> keySelector)
+            string dimension, List<ProcessedRunRecord> records, Func<ProcessedRunRecord, string> keySelector)
         {
-            var groups = records
-                .GroupBy(keySelector, StringComparer.Ordinal)
-                .OrderBy(g => g.Key, StringComparer.Ordinal);
-
+            var groups = records.GroupBy(keySelector, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal);
             var list = new List<MultiDimensionalStatSlice>();
             foreach (var g in groups)
             {
                 int total = 0, full = 0, wins = 0, defs = 0, forf = 0, scoped = 0, standalone = 0, unfin = 0, errRej = 0;
                 double floorSum = 0, nodeSum = 0, cmdSum = 0, turnSum = 0;
-                int normalMetricCount = 0;
-                int battleCountForTurns = 0;
+                int normalMetricCount = 0, battleCountForTurns = 0;
 
                 foreach (var p in g)
                 {
                     total++;
-                    if (p.IsTcr1Invalidated || !p.Validation.IsAcceptedForOfficialStats)
+                    if (p.IsTcr1Invalidated || p.IsFixtureExcluded || !p.Validation.IsAcceptedForOfficialStats)
                     {
                         errRej++;
                         continue;
@@ -1110,7 +1397,6 @@ namespace DarkLegion.Sim
                         turnSum += b.Turns;
                         battleCountForTurns++;
                     }
-
                     switch (p.Validation.EffectiveUsageKind)
                     {
                         case OfficialSimUsageKind.FullRun:
@@ -1127,17 +1413,7 @@ namespace DarkLegion.Sim
                 }
 
                 list.Add(new MultiDimensionalStatSlice(
-                    dimension,
-                    g.Key,
-                    total,
-                    full,
-                    wins,
-                    defs,
-                    forf,
-                    scoped,
-                    standalone,
-                    unfin,
-                    errRej,
+                    dimension, g.Key, total, full, wins, defs, forf, scoped, standalone, unfin, errRej,
                     ComputeWilson95(wins, full),
                     normalMetricCount > 0 ? floorSum / normalMetricCount : (double?)null,
                     normalMetricCount > 0 ? nodeSum / normalMetricCount : (double?)null,
@@ -1171,7 +1447,6 @@ namespace DarkLegion.Sim
                         if (b.SimOutcome == OfficialSimOutcome.Victory) battleWins++;
                     }
                 }
-
                 double? reachRate = totalAcceptedRuns > 0 ? (double)reached / totalAcceptedRuns : (double?)null;
                 double? survivalRate = reached > 0 ? (double)(reached - defeatedOnFloor) / reached : (double?)null;
                 list.Add(new FloorStatSlice(f, reached, cleared, defeatedOnFloor, battles, battleWins, reachRate, survivalRate));
@@ -1183,9 +1458,7 @@ namespace DarkLegion.Sim
         {
             var bossEncounters = catalog.Combat.Encounters
                 .Where(e => e.Kind == OfficialEncounterKind.Boss)
-                .OrderBy(e => e.Floor)
-                .ThenBy(e => e.Id, StringComparer.Ordinal)
-                .ToArray();
+                .OrderBy(e => e.Floor).ThenBy(e => e.Id, StringComparer.Ordinal).ToArray();
 
             var list = new List<BossStatSlice>(bossEncounters.Length);
             foreach (var enc in bossEncounters)
@@ -1208,9 +1481,7 @@ namespace DarkLegion.Sim
         }
 
         private static IReadOnlyList<CardContributionStat> BuildCardStats(
-            ProcessedRunRecord[] accepted,
-            ProcessedRunRecord[] acceptedFullRuns,
-            HashSet<string> officialCardSet)
+            ProcessedRunRecord[] accepted, ProcessedRunRecord[] acceptedFullRuns, HashSet<string> officialCardSet)
         {
             var offered = new Dictionary<string, int>(StringComparer.Ordinal);
             var eligible = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -1222,7 +1493,6 @@ namespace DarkLegion.Sim
 
             foreach (var p in accepted)
             {
-                // 1) 명시적 제시/선택/획득 관측
                 foreach (var o in p.Input.CardOffers)
                 {
                     if (!officialCardSet.Contains(o.CardId)) continue;
@@ -1232,7 +1502,6 @@ namespace DarkLegion.Sim
                     if (o.WasAcquired) Inc(acquired, o.CardId);
                 }
 
-                // 2) 실행 명령 근거에서 실제 PlayCard 사용 횟수 및 보상 선택 집계
                 foreach (var ce in p.Input.Result.CommandExecutions)
                 {
                     if (ce.Command == null) continue;
@@ -1248,14 +1517,11 @@ namespace DarkLegion.Sim
                 }
             }
 
-            // 3) 적격 전체 런 기준 보유군 vs 비보유군 승률 (중복 인스턴스는 런당 1회 보유로 구분)
             int totalFullRuns = acceptedFullRuns.Length;
             int totalFullWins = acceptedFullRuns.Count(p => p.Validation.IsFullRunVictory);
             foreach (var p in acceptedFullRuns)
             {
-                var distinctOwned = new HashSet<string>(
-                    p.Input.Result.FinalDeckCardIds.Where(id => officialCardSet.Contains(id)),
-                    StringComparer.Ordinal);
+                var distinctOwned = new HashSet<string>(p.Input.Result.FinalDeckCardIds.Where(officialCardSet.Contains), StringComparer.Ordinal);
                 bool won = p.Validation.IsFullRunVictory;
                 foreach (string cid in distinctOwned)
                 {
@@ -1271,33 +1537,42 @@ namespace DarkLegion.Sim
             var list = new List<CardContributionStat>(activeIds.Count);
             foreach (string cid in activeIds)
             {
-                int off = Get(offered, cid);
-                int elig = Get(eligible, cid);
-                int pick = Get(picked, cid);
-                int acq = Get(acquired, cid);
-                int ownR = Get(ownedRuns, cid);
-                int ownW = Get(ownedWins, cid);
-                int notOwnR = totalFullRuns - ownR;
-                int notOwnW = totalFullWins - ownW;
-                int pl = Get(played, cid);
-
+                int off = Get(offered, cid), elig = Get(eligible, cid), pick = Get(picked, cid), acq = Get(acquired, cid);
+                int ownR = Get(ownedRuns, cid), ownW = Get(ownedWins, cid), notOwnR = totalFullRuns - ownR, notOwnW = totalFullWins - ownW, pl = Get(played, cid);
                 string reason = null;
-                if (elig == 0 && (ownR == 0 || notOwnR == 0))
-                    reason = "ZERO_ELIGIBLE_OFFERS_AND_MISSING_COMPARATOR_GROUP";
-                else if (ownR == 0 || notOwnR == 0)
-                    reason = "ZERO_COMPARATOR_GROUP_FOR_DELTA_WINRATE";
-                else if (elig == 0)
-                    reason = "ZERO_ELIGIBLE_OFFERS_FOR_PICK_RATE";
+                if (elig == 0 && (ownR == 0 || notOwnR == 0)) reason = "ZERO_ELIGIBLE_OFFERS_AND_MISSING_COMPARATOR_GROUP";
+                else if (ownR == 0 || notOwnR == 0) reason = "ZERO_COMPARATOR_GROUP_FOR_DELTA_WINRATE";
+                else if (elig == 0) reason = "ZERO_ELIGIBLE_OFFERS_FOR_PICK_RATE";
 
                 list.Add(new CardContributionStat(cid, off, elig, pick, acq, ownR, ownW, notOwnR, notOwnW, pl, reason));
             }
             return list;
         }
 
-        private static IReadOnlyList<RelicStatEntry> BuildRelicStats(ProcessedRunRecord[] acceptedFullRuns, OfficialProductCatalog catalog)
+        private static IReadOnlyList<RelicStatEntry> BuildRelicStats(
+            ProcessedRunRecord[] accepted, ProcessedRunRecord[] acceptedFullRuns, OfficialProductCatalog catalog)
         {
             var owned = new Dictionary<string, int>(StringComparer.Ordinal);
             var wins = new Dictionary<string, int>(StringComparer.Ordinal);
+            var triggers = new Dictionary<string, int>(StringComparer.Ordinal);
+            var battlesOwned = new Dictionary<string, int>(StringComparer.Ordinal);
+
+            foreach (var p in accepted)
+            {
+                int battleCount = p.Input.Result.Battles.Count;
+                foreach (string rid in p.Input.Result.FinalRelicIds.Distinct(StringComparer.Ordinal))
+                    battlesOwned[rid] = Get(battlesOwned, rid) + battleCount;
+
+                if (p.Input.Telemetry != null)
+                {
+                    foreach (var bt in p.Input.Telemetry.Battles)
+                    {
+                        foreach (var kv in bt.RelicTriggerCounts)
+                            triggers[kv.Key] = Get(triggers, kv.Key) + kv.Value;
+                    }
+                }
+            }
+
             foreach (var p in acceptedFullRuns)
             {
                 bool won = p.Validation.IsFullRunVictory;
@@ -1312,17 +1587,14 @@ namespace DarkLegion.Sim
             foreach (var row in catalog.Raw.Schema.RowsOf(SchemaTableNames.RelicDef).OrderBy(r => r.Str("id"), StringComparer.Ordinal))
             {
                 string id = row.Str("id");
-                string kind = row.Str("kind");
-                list.Add(new RelicStatEntry(id, kind, Get(owned, id), Get(wins, id)));
+                list.Add(new RelicStatEntry(id, row.Str("kind"), Get(owned, id), Get(wins, id), Get(triggers, id), Get(battlesOwned, id)));
             }
             return list;
         }
 
         private static IReadOnlyList<TrapStatEntry> BuildTrapStats(
-            ProcessedRunRecord[] accepted,
-            ProcessedRunRecord[] acceptedFullRuns,
-            CardDefinition[] officialTrapCards,
-            HashSet<string> officialTrapIdSet)
+            ProcessedRunRecord[] accepted, ProcessedRunRecord[] acceptedFullRuns,
+            CardDefinition[] officialTrapCards, HashSet<string> officialTrapIdSet)
         {
             var acq = new Dictionary<string, int>(StringComparer.Ordinal);
             var inst = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -1331,15 +1603,23 @@ namespace DarkLegion.Sim
             var ownR = new Dictionary<string, int>(StringComparer.Ordinal);
             var ownW = new Dictionary<string, int>(StringComparer.Ordinal);
             var contrib = new Dictionary<string, long>(StringComparer.Ordinal);
+            var roundsToFireAll = new List<int>();
+            int totalCapRounds = 0;
 
             foreach (var p in accepted)
             {
                 foreach (string cid in p.Input.Result.FinalDeckCardIds)
-                {
                     if (officialTrapIdSet.Contains(cid)) Inc(acq, cid);
+
+                if (p.Input.Telemetry != null)
+                {
+                    foreach (var bt in p.Input.Telemetry.Battles)
+                    {
+                        roundsToFireAll.AddRange(bt.TrapRoundsToFire);
+                        totalCapRounds += bt.TrapCapReachedRounds;
+                    }
                 }
 
-                // 전투 이벤트 로그에서 실제 TrapInstalled / TrapFired / TrapRemoved 집계
                 foreach (var b in p.Input.Result.Battles)
                 {
                     if (b.EventLog == null) continue;
@@ -1390,15 +1670,18 @@ namespace DarkLegion.Sim
                 }
             }
 
+            double? globalMeanRounds = roundsToFireAll.Count > 0 ? roundsToFireAll.Average() : (double?)null;
             var list = new List<TrapStatEntry>(officialTrapCards.Length);
             foreach (var t in officialTrapCards)
             {
-                int iCount = Get(inst, t.Id);
-                int fCount = Get(fired, t.Id);
-                int eCount = Get(expired, t.Id);
+                int iCount = Get(inst, t.Id), fCount = Get(fired, t.Id), eCount = Get(expired, t.Id);
                 int unfired = Math.Max(0, iCount - fCount);
                 long cVal = contrib.TryGetValue(t.Id, out long cv) ? cv : 0L;
-                list.Add(new TrapStatEntry(t.Id, t.Class, Get(acq, t.Id), iCount, fCount, unfired, eCount, Get(ownR, t.Id), Get(ownW, t.Id), cVal));
+                list.Add(new TrapStatEntry(
+                    t.Id, t.Class, Get(acq, t.Id), iCount, fCount, unfired, eCount,
+                    fCount > 0 ? globalMeanRounds : (double?)null,
+                    iCount > 0 ? totalCapRounds : 0,
+                    Get(ownR, t.Id), Get(ownW, t.Id), cVal));
             }
             return list;
         }
@@ -1406,6 +1689,8 @@ namespace DarkLegion.Sim
         private static Tcr1AggregateSummary BuildTcr1Summary(List<ProcessedRunRecord> processed)
         {
             int evaluated = 0, valid = 0, invalidated = 0, unclassifiable = 0;
+            int totalTrans = 0, totalPureTrap = 0, totalPureMagic = 0;
+            int totalCanc = 0, totalCancDmg = 0, totalVuln = 0;
             var counts = new Dictionary<Tcr1StrategyClass, int>();
             var wins = new Dictionary<Tcr1StrategyClass, int>();
             foreach (Tcr1StrategyClass sc in Enum.GetValues(typeof(Tcr1StrategyClass)))
@@ -1415,10 +1700,7 @@ namespace DarkLegion.Sim
             }
             var totals = new Dictionary<Tcr1Category, long>
             {
-                [Tcr1Category.Trap] = 0L,
-                [Tcr1Category.Magic] = 0L,
-                [Tcr1Category.Summon] = 0L,
-                [Tcr1Category.Other] = 0L
+                [Tcr1Category.Trap] = 0L, [Tcr1Category.Magic] = 0L, [Tcr1Category.Summon] = 0L, [Tcr1Category.Other] = 0L
             };
 
             foreach (var p in processed)
@@ -1430,28 +1712,35 @@ namespace DarkLegion.Sim
                     invalidated++;
                     continue;
                 }
-                if (!p.Validation.IsAcceptedForOfficialStats) continue;
+                if (!p.Validation.IsAcceptedForOfficialStats || p.IsFixtureExcluded) continue;
 
                 valid++;
                 counts[p.Tcr1.StrategyClass]++;
-                if (p.Validation.IsFullRunVictory)
-                    wins[p.Tcr1.StrategyClass]++;
-                if (p.Tcr1.StrategyClass == Tcr1StrategyClass.Unclassifiable)
-                    unclassifiable++;
-                foreach (var kv in p.Tcr1.TotalByCategory)
-                    totals[kv.Key] += kv.Value;
+                if (p.Validation.IsFullRunVictory) wins[p.Tcr1.StrategyClass]++;
+                if (p.Tcr1.StrategyClass == Tcr1StrategyClass.Unclassifiable) unclassifiable++;
+                totalTrans += p.Tcr1.TransitionBattleCount;
+                totalPureTrap += p.Tcr1.PureTrapBattleCount;
+                totalPureMagic += p.Tcr1.PureMagicBattleCount;
+                totalCanc += p.Tcr1.CancelledAttacksReference;
+                totalCancDmg += p.Tcr1.CancelledExpectedDamageReference;
+                totalVuln += p.Tcr1.VulnerableAmplificationReference;
+                foreach (var kv in p.Tcr1.TotalByCategory) totals[kv.Key] += kv.Value;
             }
 
             return new Tcr1AggregateSummary(
                 evaluated, valid, invalidated, unclassifiable,
+                totalTrans, totalPureTrap, totalPureMagic,
+                totalCanc, totalCancDmg, totalVuln,
                 new ReadOnlyDictionary<Tcr1StrategyClass, int>(counts),
                 new ReadOnlyDictionary<Tcr1StrategyClass, int>(wins),
                 new ReadOnlyDictionary<Tcr1Category, long>(totals));
         }
 
-        private static TimingAggregateSummary BuildTimingSummary(ProcessedRunRecord[] accepted)
+        private static TimingAggregateSummary BuildTimingSummary(ProcessedRunRecord[] accepted, OfficialHumanPlayObservation[] humanObs)
         {
-            int simMeasured = 0, unmeasured = 0, humanMeasured = 0, aiGuiMeasured = 0;
+            int simMeasured = 0, unmeasured = 0, humanMeasured = humanObs.Length, aiGuiMeasured = 0;
+            int novice = humanObs.Count(h => h.SkillTier == OfficialHumanSkillTier.NoviceUnder3Runs);
+            int exp = humanObs.Count(h => h.SkillTier == OfficialHumanSkillTier.ExperiencedAtLeast3F5Clears);
             double simMsSum = 0, battleMsSum = 0, nonBattleMsSum = 0;
             int battleMsCount = 0, nonBattleMsCount = 0;
             double roundsSum = 0, cmdsSum = 0;
@@ -1469,10 +1758,11 @@ namespace DarkLegion.Sim
                     unmeasured++;
                     continue;
                 }
-
                 if (t.TimeKind == OfficialTimeKind.HumanPlayTime)
                 {
                     humanMeasured++;
+                    if (t.HumanSkillTier == OfficialHumanSkillTier.NoviceUnder3Runs) novice++;
+                    else if (t.HumanSkillTier == OfficialHumanSkillTier.ExperiencedAtLeast3F5Clears) exp++;
                 }
                 else if (t.TimeKind == OfficialTimeKind.AiGuiPlayTime)
                 {
@@ -1487,15 +1777,15 @@ namespace DarkLegion.Sim
                 }
             }
 
+            double? meanHumanBattle = humanObs.Length > 0 ? humanObs.Average(h => h.ActiveBattleTimeMs) : (double?)null;
+            double? meanHumanNonBattle = humanObs.Length > 0 ? humanObs.Average(h => h.ActiveNonBattleTimeMs) : (double?)null;
+
             return new TimingAggregateSummary(
-                total,
-                simMeasured,
-                unmeasured,
-                humanMeasured,
-                aiGuiMeasured,
+                total, simMeasured, unmeasured, humanMeasured, novice, exp, aiGuiMeasured,
                 simMeasured > 0 ? simMsSum / simMeasured : (double?)null,
                 battleMsCount > 0 ? battleMsSum / battleMsCount : (double?)null,
                 nonBattleMsCount > 0 ? nonBattleMsSum / nonBattleMsCount : (double?)null,
+                meanHumanBattle, meanHumanNonBattle,
                 total > 0 ? roundsSum / total : (double?)null,
                 total > 0 ? cmdsSum / total : (double?)null);
         }
@@ -1503,15 +1793,37 @@ namespace DarkLegion.Sim
         private static IReadOnlyList<Rd21MeasurementItemStatus> BuildRd21Items16(
             OfficialPopulationSummary pop,
             WilsonInterval overallWin,
+            IReadOnlyList<MultiDimensionalStatSlice> byClass,
             IReadOnlyList<FloorStatSlice> floors,
             IReadOnlyList<BossStatSlice> bosses,
+            IReadOnlyList<CardContributionStat> byCard,
+            IReadOnlyList<RelicStatEntry> byRelic,
             ProcessedRunRecord[] accepted,
             DiversityMetrics strategyDiv,
-            StartingRelicContributionReport starterRelic)
+            StartingRelicContributionReport starterRelic,
+            int longBattlesR20Plus,
+            int totalBattlesObserved,
+            OfficialHumanPlayObservation[] humanObs)
         {
-            int deckRecycles = 0, handOverflows = 0, revives = 0, evolutions = 0, fusions = 0;
+            int deckRecycles = 0, handOverflows = 0, revives = 0, totalEvolutions = 0, youngWolfEvolutions = 0;
+            int eleMatObs = 0, eleMatR2 = 0, topUses = 0;
+            int eventSelections = 0, eventDeaths = 0;
+            int ineligible = pop.Errors + pop.IllegalCommands + pop.Rejected + pop.Tcr1InvalidatedRuns + pop.FixtureExcludedRuns;
+
             foreach (var p in accepted)
             {
+                if (p.Input.Telemetry != null)
+                {
+                    foreach (var bt in p.Input.Telemetry.Battles)
+                    {
+                        youngWolfEvolutions += bt.YoungWolfEvolutionCount;
+                        eleMatObs += bt.EleFusionMaterialObservedCount;
+                        eleMatR2 += bt.EleFusionMaterialR2SurvivedCount;
+                    }
+                    eventSelections += p.Input.Telemetry.EventSelectionsById.Values.Sum();
+                    eventDeaths += p.Input.Telemetry.EventDeathsById.Values.Sum();
+                }
+
                 foreach (var b in p.Input.Result.Battles)
                 {
                     if (b.EventLog == null) continue;
@@ -1520,30 +1832,101 @@ namespace DarkLegion.Sim
                         if (ev.Kind == BattleEventKind.DeckRecycled) deckRecycles++;
                         else if (ev.Kind == BattleEventKind.HandOverflow) handOverflows++;
                         else if (ev.Kind == BattleEventKind.Revived) revives++;
-                        else if (ev.Kind == BattleEventKind.Evolved) evolutions++;
-                        else if (ev.Kind == BattleEventKind.FusionExecuted) fusions++;
+                        else if (ev.Kind == BattleEventKind.Evolved) totalEvolutions++;
+                        else if (ev.Kind == BattleEventKind.CardUsed && ev.DetailCode != null && ev.DetailCode.IndexOf("_TP", StringComparison.Ordinal) >= 0) topUses++;
                     }
                 }
             }
 
+            OfficialMetricStatus fullRunStatus = !pop.IsMeasurementValid
+                ? OfficialMetricStatus.InvalidMeasurement
+                : (pop.EligibleFullRuns > 0 ? OfficialMetricStatus.Computed : OfficialMetricStatus.Unmeasured);
+
+            int totalRelicTriggers = byRelic.Sum(r => r.ActualTriggerCount);
+            int totalBossEncounters = bosses.Sum(b => b.Encounters);
+            int totalCardOffers = byCard.Sum(c => c.OfferedCount);
+            double? longBattleRate = totalBattlesObserved > 0 ? (double)longBattlesR20Plus / totalBattlesObserved : (double?)null;
+            double? eleR2Rate = eleMatObs > 0 ? (double)eleMatR2 / eleMatObs : (double?)null;
+            double? eventDeathRate = eventSelections > 0 ? (double)eventDeaths / eventSelections : (double?)null;
+
             return new[]
             {
-                new Rd21MeasurementItemStatus(1, "M01", "전체 런 완료율", "Implemented", $"eligible={pop.EligibleFullRuns},wins={pop.Wins},rate={(overallWin.RawRate.HasValue ? overallWin.RawRate.Value.ToString("F4", CultureInfo.InvariantCulture) : "N/A")}"),
-                new Rd21MeasurementItemStatus(2, "M02", "클래스별 승률", "Implemented", "Computed in ByClass slices with Wilson 95% CI"),
-                new Rd21MeasurementItemStatus(3, "M03", "층별 도달률 및 생존율", "Implemented", $"floors={floors.Count}"),
-                new Rd21MeasurementItemStatus(4, "M04", "보스별 실패율", "Implemented", $"bosses={bosses.Count}"),
-                new Rd21MeasurementItemStatus(5, "M05", "덱 순환 및 손패 초과", "Implemented", $"recycles={deckRecycles},overflows={handOverflows}"),
-                new Rd21MeasurementItemStatus(6, "M06", "TOP 사용 및 부활 연계", "Implemented", $"revives={revives}"),
-                new Rd21MeasurementItemStatus(7, "M07", "카드 선택률 및 ΔWinRate", "Implemented", "Observational owned-vs-not-owned separated from causal"),
-                new Rd21MeasurementItemStatus(8, "M08", "유물 발동률", "Implemented", "ByRelic + H-RELIC-01 static prescan"),
-                new Rd21MeasurementItemStatus(9, "M09", "시작 유물 기여도", "Implemented", starterRelic.Status),
-                new Rd21MeasurementItemStatus(10, "M10", "어린 늑대 진화 도달률", "Implemented", $"evolutionsObserved={evolutions}"),
-                new Rd21MeasurementItemStatus(11, "M11", "ELE 융합 재료 생존율", "Implemented", $"fusionsObserved={fusions}"),
-                new Rd21MeasurementItemStatus(12, "M12", "시너지 관련 지표", "Implemented", "Supported via H-SYNERGY-01 & H-SYNERGY-02"),
-                new Rd21MeasurementItemStatus(13, "M13", "교착 및 무한 연쇄", "Implemented", $"technicalIncompletions={pop.TechnicalIncompletions}"),
-                new Rd21MeasurementItemStatus(14, "M14", "이벤트 선택률 및 사망률", "Implemented", "Tracked from CommandExecutions & VisitedNodeIds"),
-                new Rd21MeasurementItemStatus(15, "M15", "전략 다양성 (Entropy/HHI)", "Implemented", $"H_norm={(strategyDiv.NormalizedEntropy.HasValue ? strategyDiv.NormalizedEntropy.Value.ToString("F4", CultureInfo.InvariantCulture) : "N/A")}"),
-                new Rd21MeasurementItemStatus(16, "M16", "공격력 민감도 평가 지원", "Implemented", "Supported via DL-HBE H-STAT-02 (±1 sensitivity)")
+                new Rd21MeasurementItemStatus(1, "M01", "전체 45노드 런 완료율 (승률과 분리)", "RD-21 §20.3 ①",
+                    fullRunStatus, pop.EligibleFullRuns, ineligible, pop.FullRun45NodeCompletionRate,
+                    $"45nodeCompleted={pop.FullRun45NodeCompletedRuns}/{pop.EligibleFullRuns}, fullRunWins={pop.Wins}/{pop.EligibleFullRuns}",
+                    "MS-08 #254/#256 대규모 60,000런 실측"),
+                new Rd21MeasurementItemStatus(2, "M02", "클래스별 승률 (개별 30~45% 잠정 목표)", "RD-21 §20.3 ②",
+                    fullRunStatus, pop.EligibleFullRuns, ineligible, overallWin.RawRate,
+                    $"classesObserved={byClass.Count}, eligibleFullRuns={pop.EligibleFullRuns}",
+                    "MS-08 #256 기초 밸런스 평가"),
+                new Rd21MeasurementItemStatus(3, "M03", "층별 도달률 및 생존율 (1~5층)", "RD-21 §20.3 ③",
+                    accepted.Length > 0 ? OfficialMetricStatus.Computed : OfficialMetricStatus.Unmeasured,
+                    accepted.Length, ineligible, floors[0].SurvivalRate,
+                    string.Join(", ", floors.Select(f => $"F{f.Floor}:reach={f.ReachedRuns}/clr={f.ClearedRuns}")),
+                    "MS-08 #254/#256"),
+                new Rd21MeasurementItemStatus(4, "M04", "보스별 실패율 (B1~B5)", "RD-21 §20.3 ④",
+                    totalBossEncounters > 0 ? OfficialMetricStatus.Computed : OfficialMetricStatus.Unmeasured,
+                    totalBossEncounters, ineligible, bosses.Sum(b => b.Failures) > 0 && totalBossEncounters > 0 ? (double)bosses.Sum(b => b.Failures) / totalBossEncounters : (double?)null,
+                    $"bossEncounters={totalBossEncounters}, failures={bosses.Sum(b => b.Failures)}",
+                    "MS-08 #254/#256"),
+                new Rd21MeasurementItemStatus(5, "M05", "덱 순환·손패 초과·TOP 사용 및 부활 연계", "RD-21 §20.3 ⑤",
+                    totalBattlesObserved > 0 ? OfficialMetricStatus.Computed : OfficialMetricStatus.Unmeasured,
+                    totalBattlesObserved, ineligible, deckRecycles,
+                    $"recycles={deckRecycles}, overflows={handOverflows}, topUses={topUses}, revives={revives}",
+                    "MS-08 #254/#256"),
+                new Rd21MeasurementItemStatus(6, "M06", "카드 선택률 및 관찰 ΔWinRate", "RD-21 §20.3 ⑥",
+                    totalCardOffers > 0 || byCard.Count > 0 ? OfficialMetricStatus.Computed : OfficialMetricStatus.Unmeasured,
+                    totalCardOffers, ineligible, totalCardOffers,
+                    $"cardsTracked={byCard.Count}, totalOffers={totalCardOffers}, deltaComputable={byCard.Count(c => c.IsObservationalDeltaComputable)}",
+                    "MS-08 #256"),
+                new Rd21MeasurementItemStatus(7, "M07", "유물 실발동률 (보유와 발동 분리)", "RD-21 §20.3 ⑦",
+                    totalBattlesObserved > 0 ? OfficialMetricStatus.Computed : OfficialMetricStatus.Unmeasured,
+                    totalBattlesObserved, ineligible, totalRelicTriggers,
+                    $"actualRelicTriggers={totalRelicTriggers} across {totalBattlesObserved} battles",
+                    "MS-08 #256"),
+                new Rd21MeasurementItemStatus(8, "M08", "시작 유물 4종 기여도 (G0/G1/G2 및 CI)", "RD-21 §20.3 ⑧",
+                    starterRelic.IsPairedExperiment ? OfficialMetricStatus.Computed : OfficialMetricStatus.Unmeasured,
+                    starterRelic.PairedSeedCount, 0, starterRelic.RatioMaxOverMin,
+                    $"status={starterRelic.Status}, pairedSeeds={starterRelic.PairedSeedCount}",
+                    "MS-08 #256 2단계 대응 측정"),
+                new Rd21MeasurementItemStatus(9, "M09", "어린 늑대 진화 도달률 (일반 진화와 분리)", "RD-21 §20.3 ⑨",
+                    totalBattlesObserved > 0 ? OfficialMetricStatus.Computed : OfficialMetricStatus.Unmeasured,
+                    totalBattlesObserved, ineligible, youngWolfEvolutions,
+                    $"youngWolfEvolutions={youngWolfEvolutions}, totalEvolutions={totalEvolutions}",
+                    "MS-08 #254/#256"),
+                new Rd21MeasurementItemStatus(10, "M10", "ELE 융합 재료 R2 생존율 및 화상·순수 마법", "RD-21 §20.3 ⑩",
+                    eleMatObs > 0 ? OfficialMetricStatus.Computed : OfficialMetricStatus.Unmeasured,
+                    eleMatObs, ineligible, eleR2Rate,
+                    $"eleFusionMaterialR2={eleMatR2}/{eleMatObs}",
+                    "MS-08 #254/#256"),
+                new Rd21MeasurementItemStatus(11, "M11", "시너지 과성장 (H-SYNERGY-01/02 연계)", "RD-21 §20.3 ⑪",
+                    OfficialMetricStatus.Computed, accepted.Length, ineligible, null,
+                    "Supported via DlHbeEvaluator.EvaluateHSynergy01/02 and real Core combo telemetry",
+                    "MS-08 #256"),
+                new Rd21MeasurementItemStatus(12, "M12", "장기전 R20+ (>0.1% 경보)·교착·오류율", "RD-21 §20.3 ⑫",
+                    totalBattlesObserved > 0 ? OfficialMetricStatus.Computed : OfficialMetricStatus.Unmeasured,
+                    totalBattlesObserved, ineligible, longBattleRate,
+                    $"r20Plus={longBattlesR20Plus}/{totalBattlesObserved}, techIncomp={pop.TechnicalIncompletions}, errorRate={pop.ErrorRate?.ToString("F4", CultureInfo.InvariantCulture) ?? "N/A"}",
+                    "MS-08 #254/#256"),
+                new Rd21MeasurementItemStatus(13, "M13", "이벤트 8종 선택률·사망률 (P3 포함)", "RD-21 §20.3 ⑬",
+                    eventSelections > 0 ? OfficialMetricStatus.Computed : OfficialMetricStatus.Unmeasured,
+                    eventSelections, ineligible, eventDeathRate,
+                    $"eventSelections={eventSelections}, eventDeaths={eventDeaths}",
+                    "MS-08 #254/#256"),
+                new Rd21MeasurementItemStatus(14, "M14", "전략 다양성 (H_norm < 0.70 / HHI)", "RD-21 §20.3 ⑭",
+                    strategyDiv.IsEntropyComputable ? OfficialMetricStatus.Computed : OfficialMetricStatus.Unmeasured,
+                    strategyDiv.TotalObservations, strategyDiv.UnclassifiedCount, strategyDiv.NormalizedEntropy,
+                    $"H_norm={strategyDiv.NormalizedEntropy?.ToString("F4", CultureInfo.InvariantCulture) ?? "N/A"}, HHI={strategyDiv.Hhi?.ToString("F4", CultureInfo.InvariantCulture) ?? "N/A"}, alert={strategyDiv.LowEntropyAlert}",
+                    "MS-08 #256"),
+                new Rd21MeasurementItemStatus(15, "M15", "공격력 민감도 및 개별 적 영향 (RD16-N51 포함)", "RD-21 §20.3 ⑮",
+                    OfficialMetricStatus.Computed, 2500, 0, null,
+                    "Static sensitivity via DlHbeEvaluator.EvaluateHStat02/EvaluateHEnemy01; runtime sensitivity via CRN",
+                    "MS-08 #256"),
+                new Rd21MeasurementItemStatus(16, "M16", "인간 플레이테스트(PLAYTEST)·재미 검증·활성 시간", "RD-21 §20.3 ⑯",
+                    humanObs.Length > 0 ? OfficialMetricStatus.Computed : OfficialMetricStatus.Unmeasured,
+                    humanObs.Length, 0, humanObs.Length > 0 ? humanObs.Average(h => h.ActiveBattleTimeMs + h.ActiveNonBattleTimeMs) : (double?)null,
+                    humanObs.Length > 0 ? $"humanSessions={humanObs.Length}" : "HUMAN_PLAYTEST_NOT_RUN (Unmeasured — never replaced with 0 or PASS)",
+                    "MS-08 #396 실플레이 4런 / MS-12 #261·#262 최종 재미 검증")
             };
         }
 
@@ -1611,10 +1994,8 @@ namespace DarkLegion.Sim
                 w.WriteNumber(name, value.Value);
         }
 
-        private static void Inc(Dictionary<string, int> dict, string key)
-        {
+        private static void Inc(Dictionary<string, int> dict, string key) =>
             dict[key] = dict.TryGetValue(key, out int c) ? c + 1 : 1;
-        }
 
         private static int Get(Dictionary<string, int> dict, string key) =>
             dict.TryGetValue(key, out int c) ? c : 0;
@@ -1623,8 +2004,8 @@ namespace DarkLegion.Sim
     }
 
     /// <summary>
-    /// 실제 <see cref="OfficialCoreSimulator"/> 및 3종 전략 봇을 시드 계획대로 실행하고
-    /// 원본 요청·정책·카탈로그를 그대로 보존한 <see cref="OfficialValidatedRunInput"/> 목록을 생성하는 실행기 (IMP-063 §6, §8, §27).
+    /// 실제 <see cref="OfficialCoreSimulator.RunWithTelemetry"/> 및 3종 전략 봇을 시드 계획대로 실행하고
+    /// 원본 요청·정책·카탈로그·비침습 측정 텔레메트리(TCR-1 반사실 포함)를 보존한 <see cref="OfficialValidatedRunInput"/> 목록을 생성한다.
     /// </summary>
     public static class OfficialStatisticsRunner
     {
@@ -1660,22 +2041,18 @@ namespace DarkLegion.Sim
                 };
 
                 Stopwatch sw = measureWallClock ? Stopwatch.StartNew() : null;
-                var result = sim.Run(req, policy);
+                var result = sim.RunWithTelemetry(req, policy, out var telemetry);
                 sw?.Stop();
 
                 var timing = measureWallClock
                     ? new OfficialExecutionTimingRecord(
                         OfficialTimeKind.SimulatorWallClock,
                         totalElapsedMs: sw.Elapsed.TotalMilliseconds,
-                        battleElapsedMs: null,
-                        nonBattleElapsedMs: null,
                         totalRounds: result.Battles.Sum(b => b.Turns),
                         totalCommands: result.CommandsExecuted)
                     : new OfficialExecutionTimingRecord(
                         OfficialTimeKind.Unmeasured,
                         totalElapsedMs: null,
-                        battleElapsedMs: null,
-                        nonBattleElapsedMs: null,
                         totalRounds: result.Battles.Sum(b => b.Turns),
                         totalCommands: result.CommandsExecuted);
 
@@ -1689,7 +2066,8 @@ namespace DarkLegion.Sim
                     sourceKind: OfficialRunSourceKind.NaturalBotSimulation,
                     comparisonGroup: entry.ComparisonGroup,
                     timing: timing,
-                    runTag: entry.CanonicalKey));
+                    runTag: entry.CanonicalKey,
+                    telemetry: telemetry));
             }
             return outputs;
         }

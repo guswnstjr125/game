@@ -191,13 +191,24 @@ namespace DarkLegion.Core.Tests
             Assert.That(f1p6.ExpectedCombats, Is.EqualTo(1.05).Within(1e-12));
             Assert.That(f1p8.ExpectedCombats, Is.EqualTo(1.00).Within(1e-12));
 
-            // H-CURSE-01: 5종 저주 CUR_001~005
+            // H-CURSE-01: 5종 저주 CUR_001(전투 생성·자동 소멸) vs CUR_002~005(런 덱 편입·상점 30G 제거)
             var cur01 = DlHbeEvaluator.EvaluateHCurse01(_catalog, referenceDeckSize: 10, drawsPerCombat: 15);
             Assert.That(cur01.Curses.Count, Is.EqualTo(5));
-            Assert.That(cur01.Curses.All(c => c.HandTax.Value == 0.1 && c.ShopRemovalGoldCost == 30 && !c.RestPurifyAllowed), Is.True);
+            Assert.That(cur01.Curses.All(c => c.HandTax.Value == 0.1 && !c.RestPurifyAllowed), Is.True);
+            var cur001 = cur01.Curses.Single(c => c.CurseId == "CUR_001");
+            Assert.That(cur001.LifecycleKind, Is.EqualTo(HCurseLifecycleKind.BattleGeneratedAutoRemoved));
+            Assert.That(cur001.EntersPermanentRunDeck, Is.False);
+            Assert.That(cur001.AutoRemovedAtBattleEnd, Is.True);
+            Assert.That(cur001.ShopRemovalGoldCost, Is.Null);
+            Assert.That(cur001.Playable, Is.True);
+            foreach (var permCurse in cur01.Curses.Where(c => c.CurseId != "CUR_001"))
+            {
+                Assert.That(permCurse.LifecycleKind, Is.EqualTo(HCurseLifecycleKind.RunDeckPermanentUntilRemoved));
+                Assert.That(permCurse.EntersPermanentRunDeck, Is.True);
+                Assert.That(permCurse.ShopRemovalGoldCost, Is.EqualTo(30));
+            }
             Assert.That(cur01.Curses.Single(c => c.CurseId == "CUR_002").Playable, Is.False);
             Assert.That(cur01.Curses.Single(c => c.CurseId == "CUR_004").Playable, Is.False);
-            Assert.That(cur01.Curses.Single(c => c.CurseId == "CUR_001").Playable, Is.True);
 
             // H-FLOOR-01: 현행 E3 5층 보스 HP {28, 35, 40, 46, 55}
             var fl01 = DlHbeEvaluator.EvaluateHFloor01(_catalog);
@@ -315,17 +326,16 @@ namespace DarkLegion.Core.Tests
                 RequestId = "v14-real-a",
                 Catalog = _catalog,
                 SeedPlan = plan,
-                Inputs = runInputsA,
-                IsOfficialLargeScaleMeasurement = false
+                Inputs = runInputsA
             });
             var reportB = OfficialStatisticsEngine.Evaluate(new OfficialStatisticsEvaluationRequest
             {
                 RequestId = "v14-real-a",
                 Catalog = _catalog,
                 SeedPlan = plan,
-                Inputs = runInputsB,
-                IsOfficialLargeScaleMeasurement = false
+                Inputs = runInputsB
             });
+            Assert.That(reportA.IsOfficialLargeScaleMeasurement, Is.False, "소규모 시험 실행은 자동 파생 규칙상 공식 대규모 측정이 될 수 없다");
 
             // 모든 24실행이 L01~L03 유효성 통과, 오류/거부/불법/누락/중복 0
             Assert.That(reportA.Population.ExecutedRuns, Is.EqualTo(24));
@@ -368,7 +378,7 @@ namespace DarkLegion.Core.Tests
             Assert.That(crnAB.MissingPairCount, Is.EqualTo(0));
             Assert.That(crnAB.IsSeComputable, Is.True);
 
-            // 전체 런 대조군(Imp061aFullRunFixture)은 PreparedTestFixture로 명시 분리
+            // 전체 런 대조군(Imp061aFullRunFixture)은 PreparedTestFixture로 명시 분리되며 공식 자연 봇 측정에서는 자동 제외된다 (PM-F03)
             var fixtureRes = Imp061aFullRunFixture.Victory(_sim, _catalog, 2026L);
             Assert.That(fixtureRes.Outcome, Is.EqualTo(OfficialSimOutcome.Victory));
             var fixtureWrapper = new OfficialValidatedRunInput(
@@ -385,16 +395,22 @@ namespace DarkLegion.Core.Tests
                 Catalog = _catalog,
                 Inputs = new[] { fixtureWrapper }
             });
-            Assert.That(fixtureReport.Population.EligibleFullRuns, Is.EqualTo(1));
-            Assert.That(fixtureReport.Population.Wins, Is.EqualTo(1));
+            Assert.That(fixtureReport.Population.FixtureExcludedRuns, Is.EqualTo(1));
+            Assert.That(fixtureReport.Population.EligibleFullRuns, Is.EqualTo(0), "공식 자연 봇 전용 집계에서 Fixture 승리를 전체 런 분모에 혼입 금지");
+            Assert.That(fixtureReport.Population.Wins, Is.EqualTo(0));
+            Assert.That(fixtureReport.Population.IsMeasurementValid, Is.False);
             Assert.That(fixtureReport.PreparedFixtureRunCount, Is.EqualTo(1));
             Assert.That(fixtureReport.NaturalBotRunCount, Is.EqualTo(0));
             Assert.That(fixtureReport.IsOfficialLargeScaleMeasurement, Is.False);
 
-            // Gate 5 브리지 연결 시에도 공식 측정 대기 상태 유지
-            var g5 = DlHbeEvaluator.EvaluateHRun01(fixtureReport, crnAB);
-            Assert.That(g5.Gate5Status, Is.EqualTo(DlHbeGateExecutionStatus.OfficialMeasurementPending));
-            Assert.That(g5.OfficialFullScaleMeasurementCompleted, Is.False);
+            // Gate 5 브리지 연결: 정상 자연 봇 소규모 보고는 OfficialMeasurementPending, Fixture 혼입 무효 보고는 UncomputableOrFailed
+            var g5ValidSmall = DlHbeEvaluator.EvaluateHRun01(reportA, crnAB);
+            Assert.That(g5ValidSmall.Gate5Status, Is.EqualTo(DlHbeGateExecutionStatus.OfficialMeasurementPending));
+            Assert.That(g5ValidSmall.OfficialFullScaleMeasurementCompleted, Is.False);
+
+            var g5InvalidFixture = DlHbeEvaluator.EvaluateHRun01(fixtureReport, crnAB);
+            Assert.That(g5InvalidFixture.Gate5Status, Is.EqualTo(DlHbeGateExecutionStatus.UncomputableOrFailed));
+            Assert.That(g5InvalidFixture.OfficialFullScaleMeasurementCompleted, Is.False);
         }
 
         // ---------- V15: 공식 데이터·지문 보호 계약 ----------
@@ -428,22 +444,22 @@ namespace DarkLegion.Core.Tests
 
             // Fault 2: 기술적 미완료를 패배로 오집계 -> 실제 엔진은 Defeats=0, TechnicalIncompletions=1로 분리
             var capReq = new OfficialSimRequest { ClassId = "NEC", Seed = 2026L, Scope = OfficialSimScope.FullRun, MaxFloor = 5, MaxRunCommandsSafetyLimit = 1 };
-            var capRes = _sim.Run(capReq, policy);
+            var capRes = _sim.RunWithTelemetry(capReq, policy, out var capTel);
             var rep2 = OfficialStatisticsEngine.Evaluate(new OfficialStatisticsEvaluationRequest
             {
                 Catalog = _catalog,
-                Inputs = new[] { new OfficialValidatedRunInput(capRes, capReq, policy, _catalog) }
+                Inputs = new[] { new OfficialValidatedRunInput(capRes, capReq, policy, _catalog, telemetry: capTel) }
             });
             Assert.That(rep2.Population.TechnicalIncompletions, Is.EqualTo(1));
             Assert.That(rep2.Population.Defeats, Is.EqualTo(0));
 
             // Fault 3: 단독 전투 승리를 전체 런 승리로 오집계 -> 실제 엔진은 StandaloneBattles=1, Wins=0
             var bReq = new OfficialBattleSimRequest { ClassId = "NEC", EncounterId = "ENC.F1.N1", RunSeed = 2026L, BattleSeed = 2026 };
-            var bRes = _sim.RunBattle(bReq, policy);
+            var bRes = _sim.RunBattleWithTelemetry(bReq, policy, out var bTel);
             var rep3 = OfficialStatisticsEngine.Evaluate(new OfficialStatisticsEvaluationRequest
             {
                 Catalog = _catalog,
-                Inputs = new[] { new OfficialValidatedRunInput(bRes, bReq, policy, _catalog) }
+                Inputs = new[] { new OfficialValidatedRunInput(bRes, bReq, policy, _catalog, telemetry: bTel) }
             });
             Assert.That(rep3.Population.StandaloneBattles, Is.EqualTo(1));
             Assert.That(rep3.Population.EligibleFullRuns, Is.EqualTo(0));

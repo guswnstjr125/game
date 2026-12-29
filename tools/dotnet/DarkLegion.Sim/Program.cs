@@ -135,6 +135,7 @@ namespace DarkLegion.Sim
 
             var sim = new OfficialCoreSimulator();
             string json;
+            int exitCode = 0;
             if (mode == "dlhbe")
             {
                 var dlReport = DlHbeEvaluator.EvaluateAllStaticGates(sim.Catalog, sim);
@@ -164,6 +165,7 @@ namespace DarkLegion.Sim
                     ReproductionRecipe = $"dotnet run --project tools/dotnet/DarkLegion.Sim -- --imp063-report --mode stats --seed {seedStart} --count {seedCount} --scope {scope} --max-floor {maxFloor}"
                 });
                 json = OfficialStatisticsEngine.ToCanonicalJson(report, includeNonDeterministicMetadata: false);
+                if (!report.Population.IsMeasurementValid) exitCode = 2;
             }
             else
             {
@@ -174,13 +176,13 @@ namespace DarkLegion.Sim
             if (!string.IsNullOrWhiteSpace(outputPath))
             {
                 System.IO.File.WriteAllText(outputPath, json, new System.Text.UTF8Encoding(false));
-                Console.WriteLine($"imp063-report mode={mode} written={outputPath} bytes={json.Length}");
+                Console.WriteLine($"imp063-report mode={mode} valid={(exitCode == 0)} written={outputPath} bytes={json.Length}");
             }
             else
             {
                 Console.WriteLine(json);
             }
-            return 0;
+            return exitCode;
         }
 
         static string Help()

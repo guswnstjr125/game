@@ -42,6 +42,8 @@ namespace DarkLegion.Core
             get => Events.Sink;
             set => Events.Sink = value;
         }
+        /// <summary>비침습적 측정 관측자 (IMP-063 §6.4). 기본 null이며 제품 동작·RNG·저장 DTO를 변경하지 않는다.</summary>
+        public IBattleMeasurementObserver MeasurementObserver { get; set; }
         internal bool IsDeliveringEvents => Events != null && Events.IsDeliveringToSink;
         internal bool IsReadOnlyCallback => IsDeliveringEvents || IsValidatingChoice;
         public BattleState State { get; set; } = BattleState.Idle;
@@ -1421,6 +1423,11 @@ namespace DarkLegion.Core
                     BattleEventSource.Heal, cause, targetEntityId: unit.EntityId, deltaValue: actual, afterValue: after,
                     detailCode: $"Requested={amount};Actual={actual};Overflow={overflow}" + (blocked ? ";CannotHeal" : "")
                         + (string.IsNullOrEmpty(source) ? "" : ";Source=" + source)).Sequence;
+            }
+            if (actual > 0 && MeasurementObserver != null)
+            {
+                MeasurementObserver.OnHealApplied(new BattleHealMeasurement(
+                    Turn, unit.Team, unit is RuntimePlayer, actual, overflow, source));
             }
             if (actual > 0 && unit is RuntimeMonster healedAlly && healedAlly.Team == TeamType.Player && !healedAlly.IsDead)
             {

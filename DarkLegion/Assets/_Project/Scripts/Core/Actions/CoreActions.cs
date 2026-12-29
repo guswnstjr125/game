@@ -222,6 +222,8 @@ namespace DarkLegion.Core
             if (isDirectAttack && Source != null && Source.IsDead)
             {
                 context.RecordDiagnostic("Cancelled:DeadAttacker", Source, CauseEventSequence);
+                if (IsEnemyAttack && Source is RuntimeEnemy deadEnemy)
+                    context.MeasurementObserver?.OnEnemyActionCancelled(deadEnemy.DataId, BaseDamage, "Cancelled:DeadAttacker", context.Turn);
                 return;
             }
 
@@ -256,6 +258,23 @@ namespace DarkLegion.Core
                     context.PendingDeathCrownDamage = 0;
                 }
 
+                int preHpB1 = Target.CurrentHP;
+                int preShieldB1 = Target.Shield;
+                int b1BaseDef = Target is RuntimePlayer ? 0 : Target.Defense.FinalValue;
+                int b1ExtraDef = Target is RuntimePlayer ? 0 : Target.Statuses.TimedDefenseBonus;
+                int b1FlatRed = 0;
+                double b1Mult = Multiplier == 0 ? 1 : Multiplier;
+                bool b1Weak = !IgnoreAttackerWeak && Source != null && !(Source is RuntimePlayer) && Source.Statuses.Has(StatusType.Weak);
+                bool b1Vuln = Target.Statuses.Has(StatusType.Vulnerable);
+                int b1EffectiveBase = baseDamage;
+                if (context.MeasurementObserver != null && !SetHpToZero && !IsReflect && !IsStatusTick)
+                {
+                    if (context.IsAbyssHeartEmpowered(Source) && IsAttack) b1Mult *= 1.5;
+                    b1EffectiveBase = OfficialRelicEffects.AdjustOutgoingBaseDamage(context, this, baseDamage, applying: false);
+                    b1FlatRed = MonsterEffects.DamageReductionFor(context, Target);
+                    b1FlatRed = OfficialRelicEffects.AdjustIncomingFlatReduction(context, this, b1FlatRed, applying: false);
+                }
+
                 int d1 = SetHpToZero ? System.Math.Max(0, Target.CurrentHP) : CalculateDamageCore(context, baseDamage, true);
                 int d2 = isDirectAttack ? CalculateCounterDamage(context) : 0;
 
@@ -269,6 +288,41 @@ namespace DarkLegion.Core
                     IgnoreShield || SetHpToZero, IsStatusTick, DotType, IsEnemyAttack, AttributionCardId);
                 Applied = true;
                 OfficialRelicEffects.ConsumeAppliedDamageLimits(context);
+                if (context.MeasurementObserver != null)
+                {
+                    context.MeasurementObserver.OnDamageApplied(new BattleDamageMeasurement(
+                        turn: context.Turn,
+                        sourceTeam: Source == null ? (TeamType?)null : Source.Team,
+                        targetTeam: Target.Team,
+                        targetIsPlayer: Target is RuntimePlayer,
+                        targetIsEnemy: Target is RuntimeEnemy,
+                        targetIsAllyMonster: Target is RuntimeMonster && Target.Team == TeamType.Player,
+                        eventSource: ResolveEventSource(bundleCause),
+                        attributionCardId: AttributionCardId,
+                        baseDamage: b1EffectiveBase,
+                        multiplier: b1Mult,
+                        isCritical: IsCritical,
+                        attackerWeak: b1Weak,
+                        targetBaseDef: b1BaseDef,
+                        targetExtraDef: b1ExtraDef,
+                        targetVulnerable: b1Vuln,
+                        ignoreDefense: IgnoreDefense,
+                        penetrationRate: PenetrationRate,
+                        flatReduction: b1FlatRed,
+                        isStatusTick: IsStatusTick,
+                        dotType: DotType,
+                        isEnemyAttack: IsEnemyAttack,
+                        isCounter: IsCounter,
+                        isReflect: IsReflect,
+                        isArea: IsArea,
+                        isExecution: SetHpToZero,
+                        ignoreShield: IgnoreShield || SetHpToZero,
+                        preHp: preHpB1,
+                        postHp: Target.CurrentHP,
+                        preShield: preShieldB1,
+                        postShield: Target.Shield,
+                        calculatedDamage: d1));
+                }
                 bool targetWillDie = !targetWasConfirmedBefore && Target.CurrentHP <= 0;
 
                 int? b1EventSeq = null;
@@ -292,10 +346,50 @@ namespace DarkLegion.Core
                 int? b2EventSeq = null;
                 if (d2 > 0)
                 {
+                    int preHpB2 = Source.CurrentHP;
+                    int preShieldB2 = Source.Shield;
+                    int b2BaseDef = Source is RuntimePlayer ? 0 : Source.Defense.FinalValue;
+                    int b2ExtraDef = Source is RuntimePlayer ? 0 : Source.Statuses.TimedDefenseBonus;
                     // B1이 대상 HP를 0으로 만들어도 이미 확정된 B2는 그대로 적용한다 (`RD05-C05`, `T5-12`).
                     LastCounterDealt = ApplyDamageToUnit(
                         context, Target, Source, d2,
                         ignoreShield: false, isStatusTick: false, dotType: null, isEnemyAttack: false, attributionCardId: null);
+                    if (context.MeasurementObserver != null)
+                    {
+                        int counterAtk = Target is RuntimeMonster counterAlly ? context.EffectiveAttack(counterAlly) : Target.Attack.FinalValue;
+                        context.MeasurementObserver.OnDamageApplied(new BattleDamageMeasurement(
+                            turn: context.Turn,
+                            sourceTeam: Target.Team,
+                            targetTeam: Source.Team,
+                            targetIsPlayer: Source is RuntimePlayer,
+                            targetIsEnemy: Source is RuntimeEnemy,
+                            targetIsAllyMonster: Source is RuntimeMonster && Source.Team == TeamType.Player,
+                            eventSource: BattleEventSource.Counter,
+                            attributionCardId: null,
+                            baseDamage: counterAtk,
+                            multiplier: 1.0,
+                            isCritical: false,
+                            attackerWeak: Target.Statuses.Has(StatusType.Weak),
+                            targetBaseDef: b2BaseDef,
+                            targetExtraDef: b2ExtraDef,
+                            targetVulnerable: Source.Statuses.Has(StatusType.Vulnerable),
+                            ignoreDefense: false,
+                            penetrationRate: 0f,
+                            flatReduction: MonsterEffects.DamageReductionFor(context, Source),
+                            isStatusTick: false,
+                            dotType: null,
+                            isEnemyAttack: false,
+                            isCounter: true,
+                            isReflect: false,
+                            isArea: false,
+                            isExecution: false,
+                            ignoreShield: false,
+                            preHp: preHpB2,
+                            postHp: Source.CurrentHP,
+                            preShield: preShieldB2,
+                            postShield: Source.Shield,
+                            calculatedDamage: d2));
+                    }
                     attackerWillDie = !sourceWasConfirmedBefore && Source.CurrentHP <= 0;
                     if (context.Events.HasActiveJu)
                     {

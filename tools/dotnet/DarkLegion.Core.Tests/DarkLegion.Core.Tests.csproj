@@ -36,6 +36,7 @@
     <Compile Include="Imp061aExec06LedgerRuleTests.cs" />
     <Compile Include="Imp063StatisticsAndConsumerTests.cs" />
     <Compile Include="Imp063DlHbeAndIntegrationTests.cs" />
+    <Compile Include="Imp063Exec02PmDefectRegressionTests.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />

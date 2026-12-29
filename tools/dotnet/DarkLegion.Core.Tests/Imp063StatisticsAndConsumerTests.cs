@@ -112,18 +112,18 @@ namespace DarkLegion.Core.Tests
 
             // 1. StandaloneBattle 승리 (절대 전체 런 승률 분모에 들어가면 안 됨)
             var bReq = new OfficialBattleSimRequest { ClassId = "NEC", EncounterId = "ENC.F1.N1", RunSeed = 2026L, BattleSeed = 2026 };
-            var bRes = _sim.RunBattle(bReq, tempo);
-            var standaloneInput = new OfficialValidatedRunInput(bRes, bReq, tempo, _catalog);
+            var bRes = _sim.RunBattleWithTelemetry(bReq, tempo, out var bTel);
+            var standaloneInput = new OfficialValidatedRunInput(bRes, bReq, tempo, _catalog, telemetry: bTel);
 
             // 2. ScopedRun (단일 전투 범위 런)
             var sReq = new OfficialSimRequest { ClassId = "ELE", Seed = 2026L, Scope = OfficialSimScope.SingleBattle, MaxFloor = 1 };
-            var sRes = _sim.Run(sReq, tempo);
-            var scopedInput = new OfficialValidatedRunInput(sRes, sReq, tempo, _catalog);
+            var sRes = _sim.RunWithTelemetry(sReq, tempo, out var sTel);
+            var scopedInput = new OfficialValidatedRunInput(sRes, sReq, tempo, _catalog, telemetry: sTel);
 
             // 3. TechnicalIncompletion (안전 한도 도달 -> 패배로 분류 금지)
             var uReq = new OfficialSimRequest { ClassId = "BEA", Seed = 2026L, Scope = OfficialSimScope.FullRun, MaxFloor = 5, MaxRunCommandsSafetyLimit = 1 };
-            var uRes = _sim.Run(uReq, tempo);
-            var techInput = new OfficialValidatedRunInput(uRes, uReq, tempo, _catalog);
+            var uRes = _sim.RunWithTelemetry(uReq, tempo, out var uTel);
+            var techInput = new OfficialValidatedRunInput(uRes, uReq, tempo, _catalog, telemetry: uTel);
 
             // 4. Rejected (원본 요청 누락)
             var rejInput = new OfficialValidatedRunInput(sRes, (OfficialSimRequest)null, tempo, _catalog);
@@ -288,7 +288,7 @@ namespace DarkLegion.Core.Tests
         {
             var policy = OfficialStrategyPolicies.CreateTempo(_catalog);
             var req = new OfficialSimRequest { ClassId = "NEC", Seed = 2026L, Scope = OfficialSimScope.SingleBattle, MaxFloor = 1 };
-            var res = _sim.Run(req, policy);
+            var res = _sim.RunWithTelemetry(req, policy, out var tel);
 
             string officialCardA = _catalog.OfficialCardIds[0];
             string officialCardB = _catalog.OfficialCardIds[1];
@@ -305,7 +305,7 @@ namespace DarkLegion.Core.Tests
             {
                 RequestId = "v06-cards",
                 Catalog = _catalog,
-                Inputs = new[] { new OfficialValidatedRunInput(res, req, policy, _catalog, cardOffers: offers) }
+                Inputs = new[] { new OfficialValidatedRunInput(res, req, policy, _catalog, cardOffers: offers, telemetry: tel) }
             });
 
             var statA = report.ByCard.Single(c => c.CardId == officialCardA);
@@ -414,9 +414,19 @@ namespace DarkLegion.Core.Tests
             Assert.That(runEval.CancelledAttacksReference, Is.EqualTo(2));
             Assert.That(runEval.VulnerableAmplificationReference, Is.EqualTo(4));
 
-            // 2. 전략 분류 우선순위 전체 검증 (PureTrap, PureMagic, Hybrid(동률/Other), Unclassifiable)
-            Assert.That(OfficialTcr1Engine.ClassifyRunStrategy(new Dictionary<Tcr1Category, long> { [Tcr1Category.Trap] = 70, [Tcr1Category.Magic] = 15, [Tcr1Category.Summon] = 15, [Tcr1Category.Other] = 0 }, 100), Is.EqualTo(Tcr1StrategyClass.PureTrap));
-            Assert.That(OfficialTcr1Engine.ClassifyRunStrategy(new Dictionary<Tcr1Category, long> { [Tcr1Category.Trap] = 10, [Tcr1Category.Magic] = 75, [Tcr1Category.Summon] = 15, [Tcr1Category.Other] = 0 }, 100), Is.EqualTo(Tcr1StrategyClass.PureMagic));
+            // 2. 전략 분류 우선순위 전체 검증 (PM-F02: 비공식 70%/15% 제거 -> 공식 덱·소환·기여 조건 기반 PureTrap/PureMagic + Focused/Hybrid/Unclassifiable)
+            Assert.That(OfficialTcr1Engine.ClassifyRunStrategy(new Dictionary<Tcr1Category, long> { [Tcr1Category.Trap] = 70, [Tcr1Category.Magic] = 15, [Tcr1Category.Summon] = 15, [Tcr1Category.Other] = 0 }, 100), Is.EqualTo(Tcr1StrategyClass.TrapFocused), "비공식 70%/15% 규칙으로 PureTrap 분류 금지");
+            Assert.That(OfficialTcr1Engine.ClassifyRunStrategy(new Dictionary<Tcr1Category, long> { [Tcr1Category.Trap] = 10, [Tcr1Category.Magic] = 75, [Tcr1Category.Summon] = 15, [Tcr1Category.Other] = 0 }, 100), Is.EqualTo(Tcr1StrategyClass.MagicFocused), "비공식 70%/15% 규칙으로 PureMagic 분류 금지");
+            var pureTrapBattleCtx = new Tcr1BattleStrategyContext(0, 1, startDeckMonsterCount: 0, startDeckTrapCount: 3, startDeckDirectDamageSkillCount: 0, alliesOrTokensSummonedCount: 0, pursuingPureTrap: true);
+            var pureTrapRun = OfficialTcr1Engine.EvaluateRun(
+                new[] { new Tcr1BattleInput(0, "ENC.F1.N1", 20, 0, new[] { new Tcr1DamageRecord(Tcr1Category.Trap, 20, 0, "RD15_C_BEA_TR01") }, Array.Empty<Tcr1EnemyAttackRecord>(), strategyContext: pureTrapBattleCtx) },
+                new Tcr1RunStrategyContext(newlyAcquiredMonsterCount: 0, newlyAcquiredDirectDamageSkillCount: 0, hasDisallowedSkillForPureTrap: false, endDeckMonsterCount: 0, endDeckTotalCount: 8, battleContexts: new[] { pureTrapBattleCtx }));
+            Assert.That(pureTrapRun.StrategyClass, Is.EqualTo(Tcr1StrategyClass.PureTrap));
+            var pureMagicBattleCtx = new Tcr1BattleStrategyContext(0, 1, startDeckMonsterCount: 0, startDeckTrapCount: 0, startDeckDirectDamageSkillCount: 4, alliesOrTokensSummonedCount: 0, pursuingPureMagic: true);
+            var pureMagicRun = OfficialTcr1Engine.EvaluateRun(
+                new[] { new Tcr1BattleInput(0, "ENC.F1.N1", 20, 0, new[] { new Tcr1DamageRecord(Tcr1Category.Magic, 20, 0, "RD15_C_ELE_SK01") }, Array.Empty<Tcr1EnemyAttackRecord>(), strategyContext: pureMagicBattleCtx) },
+                new Tcr1RunStrategyContext(newlyAcquiredMonsterCount: 0, newlyAcquiredDirectDamageSkillCount: 3, hasDisallowedSkillForPureTrap: false, endDeckMonsterCount: 0, endDeckTotalCount: 8, battleContexts: new[] { pureMagicBattleCtx }));
+            Assert.That(pureMagicRun.StrategyClass, Is.EqualTo(Tcr1StrategyClass.PureMagic));
             Assert.That(OfficialTcr1Engine.ClassifyRunStrategy(new Dictionary<Tcr1Category, long> { [Tcr1Category.Trap] = 50, [Tcr1Category.Magic] = 50, [Tcr1Category.Summon] = 0, [Tcr1Category.Other] = 0 }, 100), Is.EqualTo(Tcr1StrategyClass.Hybrid));
             Assert.That(OfficialTcr1Engine.ClassifyRunStrategy(new Dictionary<Tcr1Category, long> { [Tcr1Category.Trap] = 10, [Tcr1Category.Magic] = 10, [Tcr1Category.Summon] = 10, [Tcr1Category.Other] = 70 }, 100), Is.EqualTo(Tcr1StrategyClass.Hybrid));
             Assert.That(OfficialTcr1Engine.ClassifyRunStrategy(new Dictionary<Tcr1Category, long> { [Tcr1Category.Trap] = 0, [Tcr1Category.Magic] = 0, [Tcr1Category.Summon] = 0, [Tcr1Category.Other] = 0 }, 0), Is.EqualTo(Tcr1StrategyClass.Unclassifiable));
@@ -460,11 +470,11 @@ namespace DarkLegion.Core.Tests
             var policy = OfficialStrategyPolicies.CreateTempo(_catalog);
             var req1 = new OfficialSimRequest { ClassId = "NEC", Seed = 2026L, Scope = OfficialSimScope.SingleBattle, MaxFloor = 1 };
             var req2 = new OfficialSimRequest { ClassId = "BEA", Seed = 2026L, Scope = OfficialSimScope.SingleBattle, MaxFloor = 1 };
-            var r1 = _sim.Run(req1, policy);
-            var r2 = _sim.Run(req2, policy);
+            var r1 = _sim.RunWithTelemetry(req1, policy, out var tel1);
+            var r2 = _sim.RunWithTelemetry(req2, policy, out var tel2);
 
-            var in1 = new OfficialValidatedRunInput(r1, req1, policy, _catalog, timing: new OfficialExecutionTimingRecord(OfficialTimeKind.Unmeasured));
-            var in2 = new OfficialValidatedRunInput(r2, req2, policy, _catalog, timing: new OfficialExecutionTimingRecord(OfficialTimeKind.SimulatorWallClock, totalElapsedMs: 12.5));
+            var in1 = new OfficialValidatedRunInput(r1, req1, policy, _catalog, timing: new OfficialExecutionTimingRecord(OfficialTimeKind.Unmeasured), telemetry: tel1);
+            var in2 = new OfficialValidatedRunInput(r2, req2, policy, _catalog, timing: new OfficialExecutionTimingRecord(OfficialTimeKind.SimulatorWallClock, totalElapsedMs: 12.5), telemetry: tel2);
 
             var rep = OfficialStatisticsEngine.Evaluate(new OfficialStatisticsEvaluationRequest
             {
