@@ -62,6 +62,9 @@ namespace DarkLegion.Core.Tests
             Reject(run, "OpenedBattleIndexMismatch", x => EditCommand(x, enter, ("OpenedBattleIndex", 1)));
             Reject(run, "EncounterIdMismatchOpenedBattle", x => EditCommand(x, enter, ("OpenedEncounterId", "ENC.F1.N9")));
             Reject(run, "CommandMismatchCommandTrace", x => x.CommandTrace[inBattle - 1] = "battle:other");
+            // 경계 검증기에도 같은 이름의 진단이 있으므로 관측을 끈 기록에서 명령 실행 기록의 규칙만 확인한다.
+            Reject(run, "]CommandMismatchExecutedCommands:record=", x => x.ExecutedCommands[inBattle - 1] = x.ExecutedCommands[enter - 1]);
+            Reject(run, "]MissingExecutionOutcome", x => EditCommand(x, inBattle, ("ExecutionOutcome", null)));
             Reject(run, "UnknownExecutionOutcome", x => EditCommand(x, inBattle, ("ExecutionOutcome", (OfficialSimOutcome)99)));
             int manual = run.CommandExecutions.First(x => x.Command.Kind == OfficialSimCommandKind.Attack).CommandIndex;
             Reject(run, "NonAutoCommandCarriesAutoAttackSteps", x => EditCommand(x, manual, ("AutoAttackSteps", 1)));
