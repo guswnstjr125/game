@@ -50,7 +50,7 @@ namespace DarkLegion.Sim
             {
                 _events = new RecordingBattleEventSink();
                 var existingSink = _session.Context.EventSink;
-                _session.Context.EventSink = existingSink == null
+                _session.Context.EventSink = (existingSink == null || ReferenceEquals(existingSink, NullBattleEventSink.Instance))
                     ? (IBattleEventSink)_events
                     : new FanoutEventSink(existingSink, _events);
             }
@@ -61,7 +61,7 @@ namespace DarkLegion.Sim
             if (battle == null) throw new ArgumentNullException(nameof(battle));
             var sink = new RecordingBattleEventSink();
             var existingSink = battle.EventSink;
-            battle.EventSink = existingSink == null
+            battle.EventSink = (existingSink == null || ReferenceEquals(existingSink, NullBattleEventSink.Instance))
                 ? (IBattleEventSink)sink
                 : new FanoutEventSink(existingSink, sink);
             return sink;

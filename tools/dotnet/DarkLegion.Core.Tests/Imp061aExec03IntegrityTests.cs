@@ -58,47 +58,47 @@ namespace DarkLegion.Core.Tests
             // N01: 양측 RunInitial 동일 누락 (+ 순번 재부여)
             {
                 var dropped = Renumber(run.BoundaryStates.Where(r => r.BoundaryKind != OfficialBoundaryKind.RunInitial));
-                AssertBothSidesRejected("R01_N01_MissingRunInitial", dropped, run.CommandsExecuted, run.Battles.Count, run.ExecutedCommands, isStandalone: false);
+                AssertBothSidesRejected("R01_N01_MissingRunInitial", dropped, run.CommandsExecuted, run.Battles.Count, run.ExecutedCommands, isStandalone: false, expectedIssueSubstring: "MissingRunInitial");
             }
 
             // N02: 양측 RunFinal 동일 누락 (+ 순번 재부여)
             {
                 var dropped = Renumber(run.BoundaryStates.Where(r => r.BoundaryKind != OfficialBoundaryKind.RunFinal));
-                AssertBothSidesRejected("R01_N02_MissingRunFinal", dropped, run.CommandsExecuted, run.Battles.Count, run.ExecutedCommands, isStandalone: false);
+                AssertBothSidesRejected("R01_N02_MissingRunFinal", dropped, run.CommandsExecuted, run.Battles.Count, run.ExecutedCommands, isStandalone: false, expectedIssueSubstring: "MissingRunFinal");
             }
 
             // N03: 양측 특정 전투(battle#1)의 BattleInitial 동일 누락 (+ 순번 재부여)
             {
                 var dropped = Renumber(run.BoundaryStates.Where(r => !(r.BoundaryKind == OfficialBoundaryKind.BattleInitial && r.BattleIndex == 1)));
-                AssertBothSidesRejected("R01_N03_MissingBattleInitial", dropped, run.CommandsExecuted, run.Battles.Count, run.ExecutedCommands, isStandalone: false);
+                AssertBothSidesRejected("R01_N03_MissingBattleInitial", dropped, run.CommandsExecuted, run.Battles.Count, run.ExecutedCommands, isStandalone: false, expectedIssueSubstring: "OutsideActiveBattle");
             }
 
             // N04: 양측 특정 전투(battle#0)의 BattleFinal 동일 누락 (+ 순번 재부여)
             {
                 var dropped = Renumber(run.BoundaryStates.Where(r => !(r.BoundaryKind == OfficialBoundaryKind.BattleFinal && r.BattleIndex == 0)));
-                AssertBothSidesRejected("R01_N04_MissingBattleFinal", dropped, run.CommandsExecuted, run.Battles.Count, run.ExecutedCommands, isStandalone: false);
+                AssertBothSidesRejected("R01_N04_MissingBattleFinal", dropped, run.CommandsExecuted, run.Battles.Count, run.ExecutedCommands, isStandalone: false, expectedIssueSubstring: "UnclosedBattle");
             }
 
             // N05: 양측 동일 명령의 Before 누락 (런 명령 & 전투 명령, 순번 재부여)
             {
                 int runBeforeIdx = run.BoundaryStates.FindIndex(r => r.BoundaryKind == OfficialBoundaryKind.BeforeRunCommand);
                 var dropRunBefore = Renumber(run.BoundaryStates.Where((_, i) => i != runBeforeIdx));
-                AssertBothSidesRejected("R01_N05a_MissingBeforeRunCommand", dropRunBefore, run.CommandsExecuted, run.Battles.Count, run.ExecutedCommands, isStandalone: false);
+                AssertBothSidesRejected("R01_N05a_MissingBeforeRunCommand", dropRunBefore, run.CommandsExecuted, run.Battles.Count, run.ExecutedCommands, isStandalone: false, expectedIssueSubstring: "AfterRunCommandWithoutMatchingBefore");
 
                 int battleBeforeIdx = run.BoundaryStates.FindIndex(r => r.BoundaryKind == OfficialBoundaryKind.BeforeBattleCommand);
                 var dropBattleBefore = Renumber(run.BoundaryStates.Where((_, i) => i != battleBeforeIdx));
-                AssertBothSidesRejected("R01_N05b_MissingBeforeBattleCommand", dropBattleBefore, run.CommandsExecuted, run.Battles.Count, run.ExecutedCommands, isStandalone: false);
+                AssertBothSidesRejected("R01_N05b_MissingBeforeBattleCommand", dropBattleBefore, run.CommandsExecuted, run.Battles.Count, run.ExecutedCommands, isStandalone: false, expectedIssueSubstring: "AfterBattleCommandWithoutMatchingBefore");
             }
 
             // N06: 양측 동일 명령의 After 누락 (런 명령 & 전투 명령, 순번 재부여)
             {
                 int runAfterIdx = run.BoundaryStates.FindIndex(r => r.BoundaryKind == OfficialBoundaryKind.AfterRunCommand);
                 var dropRunAfter = Renumber(run.BoundaryStates.Where((_, i) => i != runAfterIdx));
-                AssertBothSidesRejected("R01_N06a_MissingAfterRunCommand", dropRunAfter, run.CommandsExecuted, run.Battles.Count, run.ExecutedCommands, isStandalone: false);
+                AssertBothSidesRejected("R01_N06a_MissingAfterRunCommand", dropRunAfter, run.CommandsExecuted, run.Battles.Count, run.ExecutedCommands, isStandalone: false, expectedIssueSubstring: "UnclosedBeforeRunCommand");
 
                 int battleAfterIdx = run.BoundaryStates.FindIndex(r => r.BoundaryKind == OfficialBoundaryKind.AfterBattleCommand);
                 var dropBattleAfter = Renumber(run.BoundaryStates.Where((_, i) => i != battleAfterIdx));
-                AssertBothSidesRejected("R01_N06b_MissingAfterBattleCommand", dropBattleAfter, run.CommandsExecuted, run.Battles.Count, run.ExecutedCommands, isStandalone: false);
+                AssertBothSidesRejected("R01_N06b_MissingAfterBattleCommand", dropBattleAfter, run.CommandsExecuted, run.Battles.Count, run.ExecutedCommands, isStandalone: false, expectedIssueSubstring: "UnclosedBeforeBattleCommand");
             }
 
             // N07: 필수 경계 전체가 비어 있는 기록
@@ -865,8 +865,12 @@ namespace DarkLegion.Core.Tests
                 Assert.That(illRun.Outcome, Is.EqualTo(OfficialSimOutcome.IllegalCommand));
                 Assert.That(illRun.IllegalCommandAttempts, Is.EqualTo(1));
                 Assert.That(OfficialStateComparer.ValidateSimResult(illRun, requireBoundaryStates: true).Status, Is.EqualTo(OfficialRecordValidationStatus.IllegalCommandTermination));
-                // 불법 명령 기록 자체의 경계 구조는 균형 유지 (allowErrorOrIllegalTermination=true 확인)
-                Assert.That(OfficialStateComparer.ValidateSimResult(illRun, requireBoundaryStates: true, allowErrorOrIllegalTermination: true).IsValid, Is.True);
+                // 불법 명령 기록 자체의 경계 구조는 진단 검증 시 균형 유지 (PM-F03-03: IsValid는 항상 false, IsStructurallyValid만 true!)
+                var diagVal = OfficialStateComparer.ValidateSimResult(illRun, requireBoundaryStates: true, allowErrorOrIllegalTermination: true);
+                Assert.That(diagVal.Status, Is.EqualTo(OfficialRecordValidationStatus.IllegalCommandTermination));
+                Assert.That(diagVal.IsValid, Is.False);
+                Assert.That(diagVal.IsNormalExecution, Is.False);
+                Assert.That(diagVal.IsStructurallyValid, Is.True, string.Join("; ", diagVal.Issues));
             }
 
             // 8. 실제 시뮬레이션 오류 분류 (CHECKPOINT_SAVE_FAILED)
@@ -1093,7 +1097,8 @@ namespace DarkLegion.Core.Tests
             int expectedCommands,
             int expectedBattles,
             IReadOnlyList<OfficialSimCommand> expectedExecutedCommands,
-            bool isStandalone)
+            bool isStandalone,
+            string expectedIssueSubstring = null)
         {
             var val = OfficialStateComparer.ValidateBoundaryTrace(
                 corrupted,
@@ -1102,6 +1107,11 @@ namespace DarkLegion.Core.Tests
                 expectedExecutedCommands: expectedExecutedCommands,
                 isStandaloneBattle: isStandalone);
             Assert.That(val.IsValid, Is.False, $"{label}: ValidateBoundaryTrace must reject corrupted trace");
+            if (!string.IsNullOrEmpty(expectedIssueSubstring))
+            {
+                Assert.That(val.Issues.Any(x => x.Contains(expectedIssueSubstring)), Is.True,
+                    $"{label}: expected diagnostic containing '{expectedIssueSubstring}', actual=[{string.Join("; ", val.Issues)}]");
+            }
 
             var cmpBoth = OfficialStateComparer.CompareBoundaryStates(
                 corrupted,

@@ -1246,7 +1246,8 @@ namespace DarkLegion.Sim
             IReadOnlyList<OfficialSimBattleRecord> expectedBattleRecords = null,
             OfficialRunStateSnapshot expectedFinalRunSnapshot = null,
             OfficialBattleStateSnapshot expectedFinalBattleSnapshot = null,
-            bool? isStandaloneBattle = null)
+            bool? isStandaloneBattle = null,
+            OfficialSimOutcome? expectedFinalOutcome = null)
         {
             var issues = new List<string>();
             if (trace == null)
@@ -1329,12 +1330,14 @@ namespace DarkLegion.Sim
             int nextExpectedBattleIdx = 0;
             var battleCommandCounts = new List<int>();
             var battleFinalSnapshots = new List<OfficialBattleStateSnapshot>();
+            var battleFinalOutcomes = new List<OfficialSimOutcome?>();
             var battleEncounterIds = new List<string>();
             var battleNodeIds = new List<string>();
 
             OfficialRunStateSnapshot lastStableRunSnap = null;
             OfficialBattleStateSnapshot lastStableBattleSnap = null;
             OfficialRunStateSnapshot runFinalSnap = null;
+            OfficialSimOutcome? runFinalOutcome = null;
 
             for (int i = 0; i < trace.Count; i++)
             {
@@ -1356,6 +1359,8 @@ namespace DarkLegion.Sim
                             AddBounded(issues, maxIssues, $"Boundary[{i}]:RunInitialCommandIndexMustBe0(actual={r.CommandIndex})");
                         if (r.Command != null)
                             AddBounded(issues, maxIssues, $"Boundary[{i}]:RunInitialMustNotCarryCommand");
+                        if (r.ExecutionOutcome.HasValue)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:RunInitialMustNotCarryExecutionOutcome(actual={r.ExecutionOutcome.Value})");
                         if (r.RunSnapshot == null || r.BattleSnapshot != null)
                             AddBounded(issues, maxIssues, $"Boundary[{i}]:RunInitialRequiresRunSnapshotOnly");
                         if (r.BattleIndex != -1 || !string.IsNullOrEmpty(r.EncounterId))
@@ -1387,6 +1392,8 @@ namespace DarkLegion.Sim
                             AddBounded(issues, maxIssues, $"Boundary[{i}]:BeforeRunCommandInvalidBattleAffiliation");
                         if (r.Command == null)
                             AddBounded(issues, maxIssues, $"Boundary[{i}]:BeforeRunCommandMissingCommand");
+                        if (r.ExecutionOutcome.HasValue)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:BeforeRunCommandMustNotCarryExecutionOutcome(actual={r.ExecutionOutcome.Value})");
 
                         if (r.CommandIndex != nextExpectedCmdIdx)
                             AddBounded(issues, maxIssues, $"Boundary[{i}]:BeforeRunCommandIndexMismatch(expected={nextExpectedCmdIdx},actual={r.CommandIndex})");
@@ -1423,6 +1430,15 @@ namespace DarkLegion.Sim
                         }
                         if (r.RunSnapshot == null || r.BattleSnapshot != null)
                             AddBounded(issues, maxIssues, $"Boundary[{i}]:AfterRunCommandRequiresRunSnapshotOnly");
+                        if (!r.ExecutionOutcome.HasValue)
+                        {
+                            missingRequired = true;
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:AfterRunCommandMissingExecutionOutcome(cmd#{r.CommandIndex})");
+                        }
+                        else if (r.RunSnapshot != null)
+                        {
+                            CheckRunExecutionOutcomeMatchesSnapshot(r.ExecutionOutcome.Value, r.RunSnapshot, $"Boundary[{i}](AfterRunCommand,cmd#{r.CommandIndex})", issues, maxIssues);
+                        }
                         if (r.BattleIndex != -1 || !string.IsNullOrEmpty(r.EncounterId))
                             AddBounded(issues, maxIssues, $"Boundary[{i}]:AfterRunCommandInvalidBattleAffiliation");
 
@@ -1460,6 +1476,8 @@ namespace DarkLegion.Sim
                         }
                         if (r.Command != null)
                             AddBounded(issues, maxIssues, $"Boundary[{i}]:BattleInitialMustNotCarryCommand");
+                        if (r.ExecutionOutcome.HasValue)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:BattleInitialMustNotCarryExecutionOutcome(actual={r.ExecutionOutcome.Value})");
                         if (r.BattleSnapshot == null || r.RunSnapshot != null)
                             AddBounded(issues, maxIssues, $"Boundary[{i}]:BattleInitialRequiresBattleSnapshotOnly");
                         if (r.BattleIndex != nextExpectedBattleIdx)
@@ -1501,6 +1519,8 @@ namespace DarkLegion.Sim
                             AddBounded(issues, maxIssues, $"Boundary[{i}]:BeforeBattleCommandRequiresBattleSnapshotOnly");
                         if (r.Command == null)
                             AddBounded(issues, maxIssues, $"Boundary[{i}]:BeforeBattleCommandMissingCommand");
+                        if (r.ExecutionOutcome.HasValue)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:BeforeBattleCommandMustNotCarryExecutionOutcome(actual={r.ExecutionOutcome.Value})");
 
                         if (r.CommandIndex != nextExpectedCmdIdx)
                             AddBounded(issues, maxIssues, $"Boundary[{i}]:BeforeBattleCommandIndexMismatch(expected={nextExpectedCmdIdx},actual={r.CommandIndex})");
@@ -1547,6 +1567,15 @@ namespace DarkLegion.Sim
                         }
                         if (r.BattleSnapshot == null || r.RunSnapshot != null)
                             AddBounded(issues, maxIssues, $"Boundary[{i}]:AfterBattleCommandRequiresBattleSnapshotOnly");
+                        if (!r.ExecutionOutcome.HasValue)
+                        {
+                            missingRequired = true;
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:AfterBattleCommandMissingExecutionOutcome(cmd#{r.CommandIndex})");
+                        }
+                        else if (r.BattleSnapshot != null)
+                        {
+                            CheckBattleExecutionOutcomeMatchesSnapshot(r.ExecutionOutcome.Value, r.BattleSnapshot, $"Boundary[{i}](AfterBattleCommand,cmd#{r.CommandIndex})", issues, maxIssues);
+                        }
 
                         if (activeBeforeBattleSnap != null && r.BattleSnapshot != null)
                             CheckBattleMonotonicity(activeBeforeBattleSnap, r.BattleSnapshot, $"Boundary[{i}](AfterBattleCommand,cmd#{r.CommandIndex})", issues, maxIssues);
@@ -1577,6 +1606,15 @@ namespace DarkLegion.Sim
                             AddBounded(issues, maxIssues, $"Boundary[{i}]:BattleFinalMustNotCarryCommand");
                         if (r.BattleSnapshot == null || r.RunSnapshot != null)
                             AddBounded(issues, maxIssues, $"Boundary[{i}]:BattleFinalRequiresBattleSnapshotOnly");
+                        if (!r.ExecutionOutcome.HasValue)
+                        {
+                            missingRequired = true;
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:BattleFinalMissingExecutionOutcome(battle#{r.BattleIndex})");
+                        }
+                        else if (r.BattleSnapshot != null)
+                        {
+                            CheckBattleExecutionOutcomeMatchesSnapshot(r.ExecutionOutcome.Value, r.BattleSnapshot, $"Boundary[{i}](BattleFinal,battle#{r.BattleIndex})", issues, maxIssues);
+                        }
                         if (r.CommandIndex != nextExpectedCmdIdx - 1)
                             AddBounded(issues, maxIssues, $"Boundary[{i}]:BattleFinalCommandIndexMismatch(expected={nextExpectedCmdIdx - 1},actual={r.CommandIndex})");
 
@@ -1591,6 +1629,7 @@ namespace DarkLegion.Sim
                         {
                             battleCommandCounts.Add(activeBattleCmdCount);
                             battleFinalSnapshots.Add(r.BattleSnapshot);
+                            battleFinalOutcomes.Add(r.ExecutionOutcome);
                             battleEncounterIds.Add(r.EncounterId);
                             battleNodeIds.Add(r.NodeId);
                         }
@@ -1621,6 +1660,15 @@ namespace DarkLegion.Sim
                             AddBounded(issues, maxIssues, $"Boundary[{i}]:RunFinalMustNotCarryCommand");
                         if (r.RunSnapshot == null || r.BattleSnapshot != null)
                             AddBounded(issues, maxIssues, $"Boundary[{i}]:RunFinalRequiresRunSnapshotOnly");
+                        if (!r.ExecutionOutcome.HasValue)
+                        {
+                            missingRequired = true;
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:RunFinalMissingExecutionOutcome");
+                        }
+                        else if (r.RunSnapshot != null)
+                        {
+                            CheckRunExecutionOutcomeMatchesSnapshot(r.ExecutionOutcome.Value, r.RunSnapshot, $"Boundary[{i}](RunFinal)", issues, maxIssues);
+                        }
                         if (r.Phase != OfficialSimPhase.Terminal)
                             AddBounded(issues, maxIssues, $"Boundary[{i}]:RunFinalPhaseMustBeTerminal(actual={r.Phase})");
                         if (r.BattleIndex != -1 || !string.IsNullOrEmpty(r.EncounterId))
@@ -1633,6 +1681,7 @@ namespace DarkLegion.Sim
 
                         runEnded = true;
                         runFinalSnap = r.RunSnapshot;
+                        runFinalOutcome = r.ExecutionOutcome;
                         lastStableRunSnap = r.RunSnapshot;
                         break;
                     }
@@ -1667,11 +1716,16 @@ namespace DarkLegion.Sim
                     missingRequired = true;
                     AddBounded(issues, maxIssues, $"StandaloneBattleFinalCountMismatch:actual={battleFinalSnapshots.Count}");
                 }
-                else if (expectedFinalBattleSnapshot != null)
+                else
                 {
-                    var cmpFinal = CompareBattle(battleFinalSnapshots[0], expectedFinalBattleSnapshot);
-                    if (!cmpFinal.IsEquivalent)
-                        AddBounded(issues, maxIssues, $"BattleFinalSnapshotMismatchResult:{string.Join(" | ", cmpFinal.Differences.Take(2))}");
+                    if (expectedFinalBattleSnapshot != null)
+                    {
+                        var cmpFinal = CompareBattle(battleFinalSnapshots[0], expectedFinalBattleSnapshot);
+                        if (!cmpFinal.IsEquivalent)
+                            AddBounded(issues, maxIssues, $"BattleFinalSnapshotMismatchResult:{string.Join(" | ", cmpFinal.Differences.Take(2))}");
+                    }
+                    if (expectedFinalOutcome.HasValue && battleFinalOutcomes[0].HasValue && battleFinalOutcomes[0].Value != expectedFinalOutcome.Value)
+                        AddBounded(issues, maxIssues, $"BattleFinalExecutionOutcomeMismatchResult:boundary={battleFinalOutcomes[0].Value},result={expectedFinalOutcome.Value}");
                 }
             }
             else
@@ -1686,11 +1740,16 @@ namespace DarkLegion.Sim
                     missingRequired = true;
                     AddBounded(issues, maxIssues, "MissingRunFinal");
                 }
-                else if (expectedFinalRunSnapshot != null && runFinalSnap != null)
+                else
                 {
-                    var cmpFinal = CompareRun(runFinalSnap, expectedFinalRunSnapshot);
-                    if (!cmpFinal.IsEquivalent)
-                        AddBounded(issues, maxIssues, $"RunFinalSnapshotMismatchResult:{string.Join(" | ", cmpFinal.Differences.Take(2))}");
+                    if (expectedFinalRunSnapshot != null && runFinalSnap != null)
+                    {
+                        var cmpFinal = CompareRun(runFinalSnap, expectedFinalRunSnapshot);
+                        if (!cmpFinal.IsEquivalent)
+                            AddBounded(issues, maxIssues, $"RunFinalSnapshotMismatchResult:{string.Join(" | ", cmpFinal.Differences.Take(2))}");
+                    }
+                    if (expectedFinalOutcome.HasValue && runFinalOutcome.HasValue && runFinalOutcome.Value != expectedFinalOutcome.Value)
+                        AddBounded(issues, maxIssues, $"RunFinalExecutionOutcomeMismatchResult:boundary={runFinalOutcome.Value},result={expectedFinalOutcome.Value}");
                 }
             }
 
@@ -1733,6 +1792,8 @@ namespace DarkLegion.Sim
                         AddBounded(issues, maxIssues, $"Battle[{b}].NodeIdMismatchRecord:boundary={battleNodeIds[b]},expected={expectedNodeId}");
                     if (battleCommandCounts[b] != rec.CommandsExecuted)
                         AddBounded(issues, maxIssues, $"Battle[{b}].CommandCountMismatchRecord:boundary={battleCommandCounts[b]},record={rec.CommandsExecuted}");
+                    if (battleFinalOutcomes[b].HasValue && battleFinalOutcomes[b].Value != rec.SimOutcome)
+                        AddBounded(issues, maxIssues, $"Battle[{b}].ExecutionOutcomeMismatchRecord:boundary={battleFinalOutcomes[b].Value},record={rec.SimOutcome}");
                     if (rec.FinalBattleSnapshot != null)
                     {
                         var cmpB = CompareBattle(battleFinalSnapshots[b], rec.FinalBattleSnapshot);
@@ -1816,6 +1877,89 @@ namespace DarkLegion.Sim
             }
         }
 
+        private static void CheckRunExecutionOutcomeMatchesSnapshot(
+            OfficialSimOutcome executionOutcome,
+            OfficialRunStateSnapshot snapshot,
+            string label,
+            List<string> issues,
+            int maxIssues)
+        {
+            string snapOutcome = FindSectionValue(snapshot.Sections, "SimOutcome");
+            if (!string.Equals(snapOutcome, executionOutcome.ToString(), StringComparison.Ordinal))
+            {
+                AddBounded(issues, maxIssues, $"{label}:ExecutionOutcomeMismatchRunSnapshot(boundary={executionOutcome},snapshot={snapOutcome})");
+            }
+        }
+
+        private static void CheckBattleExecutionOutcomeMatchesSnapshot(
+            OfficialSimOutcome executionOutcome,
+            OfficialBattleStateSnapshot snapshot,
+            string label,
+            List<string> issues,
+            int maxIssues)
+        {
+            if (executionOutcome == OfficialSimOutcome.ScopeCompleted)
+            {
+                AddBounded(issues, maxIssues, $"{label}:ScopeCompletedInvalidInBattleBoundary");
+                return;
+            }
+            string outcomeToken = ExtractBattleSectionToken(snapshot.Sections, "Meta", "Outcome=");
+            string abandonedToken = ExtractBattleSectionToken(snapshot.Sections, "Meta", "Abandoned=");
+            string emergencyToken = ExtractBattleSectionToken(snapshot.Sections, "Meta", "Emergency=");
+            string stateToken = ExtractBattleSectionToken(snapshot.Sections, "Meta", "State=");
+            string choiceActiveToken = ExtractBattleSectionToken(snapshot.Sections, "Choice", "Active=");
+
+            bool abandoned = string.Equals(abandonedToken, "1", StringComparison.Ordinal);
+            bool emergency = string.Equals(emergencyToken, "1", StringComparison.Ordinal);
+
+            switch (executionOutcome)
+            {
+                case OfficialSimOutcome.Victory:
+                    if (!string.Equals(outcomeToken, "Victory", StringComparison.Ordinal) || abandoned || emergency)
+                        AddBounded(issues, maxIssues, $"{label}:ExecutionOutcomeVictoryMismatchBattleSnapshot(Outcome={outcomeToken},Abandoned={abandonedToken},Emergency={emergencyToken})");
+                    break;
+                case OfficialSimOutcome.Defeat:
+                    if (!string.Equals(outcomeToken, "Defeat", StringComparison.Ordinal) || abandoned || emergency)
+                        AddBounded(issues, maxIssues, $"{label}:ExecutionOutcomeDefeatMismatchBattleSnapshot(Outcome={outcomeToken},Abandoned={abandonedToken},Emergency={emergencyToken})");
+                    break;
+                case OfficialSimOutcome.Forfeited:
+                    if (!abandoned)
+                        AddBounded(issues, maxIssues, $"{label}:ExecutionOutcomeForfeitedMismatchBattleSnapshot(Abandoned={abandonedToken})");
+                    break;
+                case OfficialSimOutcome.InProgress:
+                    if (!string.Equals(outcomeToken, "None", StringComparison.Ordinal) || abandoned || emergency)
+                        AddBounded(issues, maxIssues, $"{label}:ExecutionOutcomeInProgressMismatchBattleSnapshot(Outcome={outcomeToken},Abandoned={abandonedToken},Emergency={emergencyToken})");
+                    break;
+                case OfficialSimOutcome.AwaitingChoice:
+                    bool isWaiting = string.Equals(stateToken, "WaitingDiscard", StringComparison.Ordinal)
+                        || string.Equals(choiceActiveToken, "1", StringComparison.Ordinal);
+                    if (!string.Equals(outcomeToken, "None", StringComparison.Ordinal) || abandoned || emergency || !isWaiting)
+                        AddBounded(issues, maxIssues, $"{label}:ExecutionOutcomeAwaitingChoiceMismatchBattleSnapshot(Outcome={outcomeToken},State={stateToken},ChoiceActive={choiceActiveToken})");
+                    break;
+                case OfficialSimOutcome.Unfinished:
+                case OfficialSimOutcome.IllegalCommand:
+                    if (!string.Equals(outcomeToken, "None", StringComparison.Ordinal) || abandoned || emergency)
+                        AddBounded(issues, maxIssues, $"{label}:ExecutionOutcome{executionOutcome}MismatchBattleSnapshot(Outcome={outcomeToken},Abandoned={abandonedToken},Emergency={emergencyToken})");
+                    break;
+                case OfficialSimOutcome.SimulationError:
+                    break;
+            }
+        }
+
+        private static string ExtractBattleSectionToken(
+            IReadOnlyList<KeyValuePair<string, string>> sections,
+            string sectionKey,
+            string tokenPrefix)
+        {
+            string raw = FindSectionValue(sections, sectionKey);
+            if (string.IsNullOrEmpty(raw)) return string.Empty;
+            int idx = raw.IndexOf(tokenPrefix, StringComparison.Ordinal);
+            if (idx < 0) return string.Empty;
+            int start = idx + tokenPrefix.Length;
+            int end = raw.IndexOf(';', start);
+            return end >= 0 ? raw.Substring(start, end - start) : raw.Substring(start);
+        }
+
         private static string FindSectionValue(IReadOnlyList<KeyValuePair<string, string>> sections, string key)
         {
             if (sections == null) return string.Empty;
@@ -1834,13 +1978,8 @@ namespace DarkLegion.Sim
             out long value)
         {
             value = 0;
-            string raw = FindSectionValue(sections, sectionKey);
-            if (string.IsNullOrEmpty(raw)) return false;
-            int idx = raw.IndexOf(tokenPrefix, StringComparison.Ordinal);
-            if (idx < 0) return false;
-            int start = idx + tokenPrefix.Length;
-            int end = raw.IndexOf(';', start);
-            string sub = end >= 0 ? raw.Substring(start, end - start) : raw.Substring(start);
+            string sub = ExtractBattleSectionToken(sections, sectionKey, tokenPrefix);
+            if (string.IsNullOrEmpty(sub)) return false;
             return long.TryParse(sub, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
         }
 
@@ -1853,7 +1992,9 @@ namespace DarkLegion.Sim
             int expectedBattlesB = -1,
             IReadOnlyList<OfficialSimCommand> expectedExecutedCommandsA = null,
             IReadOnlyList<OfficialSimCommand> expectedExecutedCommandsB = null,
-            bool? isStandaloneBattle = null)
+            bool? isStandaloneBattle = null,
+            OfficialSimOutcome? expectedFinalOutcomeA = null,
+            OfficialSimOutcome? expectedFinalOutcomeB = null)
         {
             var diffs = new List<string>();
             if (a == null || b == null)
@@ -1874,9 +2015,9 @@ namespace DarkLegion.Sim
                 return new OfficialBoundaryTraceComparisonResult(false, false, a.Count, b.Count, uncompA, uncompB, diffs);
             }
 
-            // 계층 A: 양측 각 경계 기록에 대해 독립 수명주기·완전성·순서·연속성 검증 수행 (양측 동일 누락/중복/변조 검출)
-            var valA = ValidateBoundaryTrace(a, expectedCommandsA, expectedBattlesA, expectedExecutedCommandsA, isStandaloneBattle: isStandaloneBattle);
-            var valB = ValidateBoundaryTrace(b, expectedCommandsB, expectedBattlesB, expectedExecutedCommandsB, isStandaloneBattle: isStandaloneBattle);
+            // 계층 A: 양측 각 경계 기록에 대해 독립 수명주기·완전성·순서·연속성·ExecutionOutcome 검증 수행
+            var valA = ValidateBoundaryTrace(a, expectedCommandsA, expectedBattlesA, expectedExecutedCommandsA, isStandaloneBattle: isStandaloneBattle, expectedFinalOutcome: expectedFinalOutcomeA);
+            var valB = ValidateBoundaryTrace(b, expectedCommandsB, expectedBattlesB, expectedExecutedCommandsB, isStandaloneBattle: isStandaloneBattle, expectedFinalOutcome: expectedFinalOutcomeB);
             if (!valA.IsComparable || !valB.IsComparable)
             {
                 foreach (var issue in valA.Issues) AddBounded(diffs, 64, "InvalidBoundaryA:" + issue);
@@ -1953,9 +2094,30 @@ namespace DarkLegion.Sim
             return new OfficialBoundaryTraceComparisonResult(true, diffs.Count == 0, a.Count, b.Count, uncompA, uncompB, diffs);
         }
 
+        /// <summary>공식 <see cref="OfficialSimOutcome"/> 값을 계층 A/C 종료 범주로 분류한다 (PM-F03-02).</summary>
+        public static OfficialSimTerminationKind ClassifyTermination(OfficialSimOutcome outcome)
+        {
+            if (!Enum.IsDefined(typeof(OfficialSimOutcome), outcome)) return OfficialSimTerminationKind.Unknown;
+            switch (outcome)
+            {
+                case OfficialSimOutcome.Victory: return OfficialSimTerminationKind.NormalVictory;
+                case OfficialSimOutcome.Defeat: return OfficialSimTerminationKind.NormalDefeat;
+                case OfficialSimOutcome.Forfeited: return OfficialSimTerminationKind.NormalForfeit;
+                case OfficialSimOutcome.ScopeCompleted: return OfficialSimTerminationKind.NormalScopeCompleted;
+                case OfficialSimOutcome.Unfinished: return OfficialSimTerminationKind.NormalUnfinished;
+                case OfficialSimOutcome.InProgress:
+                case OfficialSimOutcome.AwaitingChoice: return OfficialSimTerminationKind.NonTerminal;
+                case OfficialSimOutcome.IllegalCommand: return OfficialSimTerminationKind.IllegalCommand;
+                case OfficialSimOutcome.SimulationError: return OfficialSimTerminationKind.SimulationError;
+                default: return OfficialSimTerminationKind.Unknown;
+            }
+        }
+
         /// <summary>
-        /// 단일 <see cref="OfficialSimResult"/> 전체의 독립 유효성 검증 (계층 A, EXEC-03 R01~R05, R10).
-        /// 정상 실행·오류 실행·불법 명령·기록 비활성·필수 기록 누락·구조 오류·비교 불가능 상태를 엄격히 구분한다.
+        /// 단일 <see cref="OfficialSimResult"/> 전체의 독립 유효성 검증 (계층 A, EXEC-03 R01~R05 + EXEC-04 PM-F03-01~05).
+        /// 정상 종료·비종료(InProgress/AwaitingChoice)·오류 실행·불법 명령·기록 비활성·필수 기록 누락·구조 오류·비교 불가능 상태를 엄격히 구분한다.
+        /// <paramref name="allowErrorOrIllegalTermination"/>가 true이더라도 오류·불법 명령 결과의 <see cref="OfficialSimValidationResult.Status"/>와
+        /// <see cref="OfficialSimValidationResult.IsValid"/>는 절대 정상 Valid로 변환되지 않으며, 구조적 진단 유효성(<see cref="OfficialSimValidationResult.IsStructurallyValid"/>)만 별도 판정한다.
         /// </summary>
         public static OfficialSimValidationResult ValidateSimResult(
             OfficialSimResult result,
@@ -1966,7 +2128,9 @@ namespace DarkLegion.Sim
             {
                 return new OfficialSimValidationResult(
                     OfficialRecordValidationStatus.MissingRequiredRecord,
+                    terminationKind: OfficialSimTerminationKind.Unknown,
                     isNormalExecution: false,
+                    isStructurallyValid: false,
                     isRecordingActive: false,
                     isComparable: false,
                     issues: new[] { "SimResultNull" });
@@ -1975,28 +2139,100 @@ namespace DarkLegion.Sim
             var issues = new List<string>();
             const int maxIssues = 64;
 
-            bool isErrorOutcome = result.Outcome == OfficialSimOutcome.SimulationError;
-            bool isIllegalOutcome = result.Outcome == OfficialSimOutcome.IllegalCommand || result.IllegalCommandAttempts > 0;
-            bool isNormalExecution = !isErrorOutcome && !isIllegalOutcome
-                && (result.Outcome == OfficialSimOutcome.Victory
-                    || result.Outcome == OfficialSimOutcome.Defeat
-                    || result.Outcome == OfficialSimOutcome.Forfeited
-                    || result.Outcome == OfficialSimOutcome.ScopeCompleted
-                    || result.Outcome == OfficialSimOutcome.Unfinished);
+            var termKind = ClassifyTermination(result.Outcome);
+            if (termKind == OfficialSimTerminationKind.Unknown)
+            {
+                AddBounded(issues, maxIssues, $"UnknownOutcome:{(int)result.Outcome}");
+                return new OfficialSimValidationResult(
+                    OfficialRecordValidationStatus.UncomparableState,
+                    termKind,
+                    isNormalExecution: false,
+                    isStructurallyValid: false,
+                    isRecordingActive: result.BoundaryStatesRecorded,
+                    isComparable: false,
+                    issues: issues);
+            }
+            if (!Enum.IsDefined(typeof(OfficialSimScope), result.Scope))
+            {
+                AddBounded(issues, maxIssues, $"UnknownScope:{(int)result.Scope}");
+                return new OfficialSimValidationResult(
+                    OfficialRecordValidationStatus.UncomparableState,
+                    termKind,
+                    isNormalExecution: false,
+                    isStructurallyValid: false,
+                    isRecordingActive: result.BoundaryStatesRecorded,
+                    isComparable: false,
+                    issues: issues);
+            }
 
+            bool isErrorOutcome = termKind == OfficialSimTerminationKind.SimulationError;
+            bool isIllegalOutcome = termKind == OfficialSimTerminationKind.IllegalCommand || result.IllegalCommandAttempts > 0;
+            bool isNonTerminal = termKind == OfficialSimTerminationKind.NonTerminal;
+            bool isNormalExecution = !isErrorOutcome && !isIllegalOutcome && !isNonTerminal;
+
+            // PM-F03-02: InProgress / AwaitingChoice 비종료 상태는 절대 정상 Valid가 될 수 없다.
+            if (isNonTerminal)
+            {
+                AddBounded(issues, maxIssues, $"NonTerminalOutcome:{result.Outcome}");
+                return new OfficialSimValidationResult(
+                    OfficialRecordValidationStatus.NonTerminalOutcome,
+                    termKind,
+                    isNormalExecution: false,
+                    isStructurallyValid: false,
+                    isRecordingActive: result.BoundaryStatesRecorded,
+                    isComparable: false,
+                    issues: issues);
+            }
+
+            // 실행 식별 정보 및 범위·일관성 검증 (PM-F03-01 / PM-F03-02 / PM-F03-04)
             if (string.IsNullOrWhiteSpace(result.ClassId)) AddBounded(issues, maxIssues, "MissingClassId");
             if (string.IsNullOrWhiteSpace(result.PolicyId)) AddBounded(issues, maxIssues, "MissingPolicyId");
             if (string.IsNullOrWhiteSpace(result.PolicyVersion)) AddBounded(issues, maxIssues, "MissingPolicyVersion");
             if (string.IsNullOrWhiteSpace(result.ContentFingerprint)) AddBounded(issues, maxIssues, "MissingContentFingerprint");
-            if (!Enum.IsDefined(typeof(OfficialSimScope), result.Scope)) AddBounded(issues, maxIssues, "UnknownScope");
-            if (!Enum.IsDefined(typeof(OfficialSimOutcome), result.Outcome)) AddBounded(issues, maxIssues, "UnknownOutcome");
+            if (result.MaxFloor < 1 || result.MaxFloor > 5) AddBounded(issues, maxIssues, $"InvalidMaxFloor:{result.MaxFloor}");
+            if (result.IsStandaloneBattle && result.Scope != OfficialSimScope.SingleBattle)
+                AddBounded(issues, maxIssues, $"StandaloneBattleScopeMismatch:{result.Scope}");
+            if (result.CommandsExecuted < 0) AddBounded(issues, maxIssues, $"NegativeCommandsExecuted:{result.CommandsExecuted}");
+            if (result.IllegalCommandAttempts < 0) AddBounded(issues, maxIssues, $"NegativeIllegalCommandAttempts:{result.IllegalCommandAttempts}");
+            if (result.NodesCompleted < 0) AddBounded(issues, maxIssues, $"NegativeNodesCompleted:{result.NodesCompleted}");
+            if (result.FloorReached < 0 || result.FloorReached > 5) AddBounded(issues, maxIssues, $"InvalidFloorReached:{result.FloorReached}");
+            if (result.FinalMaxHp < 0) AddBounded(issues, maxIssues, $"NegativeFinalMaxHp:{result.FinalMaxHp}");
+            if (result.FinalGold < 0) AddBounded(issues, maxIssues, $"NegativeFinalGold:{result.FinalGold}");
 
+            // 결과 분류·종료 사유·오류 정보 일관성 검증 (PM-F03-02)
+            string expectedClassification = OfficialCoreSimulator.ClassificationOf(result.Outcome);
+            if (!string.Equals(result.Classification, expectedClassification, StringComparison.Ordinal))
+                AddBounded(issues, maxIssues, $"ClassificationMismatchOutcome:expected={expectedClassification},actual={result.Classification ?? "<null>"}");
+            if (string.IsNullOrWhiteSpace(result.EndReason))
+                AddBounded(issues, maxIssues, "MissingEndReason");
+            if (isErrorOutcome)
+            {
+                if (string.IsNullOrWhiteSpace(result.ErrorCode))
+                    AddBounded(issues, maxIssues, "SimulationErrorMissingErrorCode");
+                if (!string.Equals(result.Classification, BattleOutcomeClassification.SimulationError, StringComparison.Ordinal))
+                    AddBounded(issues, maxIssues, $"SimulationErrorClassificationMismatch:{result.Classification ?? "<null>"}");
+            }
+            else if (isNormalExecution)
+            {
+                if (!string.IsNullOrEmpty(result.ErrorCode))
+                    AddBounded(issues, maxIssues, $"NormalOutcomeCarriesErrorCode:{result.ErrorCode}");
+                if (result.IllegalCommandAttempts != 0)
+                    AddBounded(issues, maxIssues, $"NormalOutcomeHasIllegalCommandAttempts:{result.IllegalCommandAttempts}");
+            }
+            if (result.Outcome == OfficialSimOutcome.IllegalCommand && result.IllegalCommandAttempts <= 0)
+                AddBounded(issues, maxIssues, "IllegalCommandOutcomeWithZeroAttempts");
+            if (result.Outcome != OfficialSimOutcome.IllegalCommand && !isErrorOutcome && result.IllegalCommandAttempts > 0)
+                AddBounded(issues, maxIssues, $"NonIllegalOutcomeWithIllegalAttempts:outcome={result.Outcome},attempts={result.IllegalCommandAttempts}");
+
+            // 일반 모드에서는 오류·불법 명령 종료를 즉시 실행 오류/불법 명령 상태로 차단한다 (PM-F03-03).
             if (isErrorOutcome && !allowErrorOrIllegalTermination)
             {
                 AddBounded(issues, maxIssues, $"ExecutionError:{result.ErrorCode ?? "UNKNOWN"}:{result.ErrorDetail ?? result.EndReason ?? ""}");
                 return new OfficialSimValidationResult(
                     OfficialRecordValidationStatus.ExecutionError,
+                    termKind,
                     isNormalExecution: false,
+                    isStructurallyValid: false,
                     isRecordingActive: result.BoundaryStatesRecorded,
                     isComparable: false,
                     issues: issues);
@@ -2006,27 +2242,62 @@ namespace DarkLegion.Sim
                 AddBounded(issues, maxIssues, $"IllegalCommandTermination:attempts={result.IllegalCommandAttempts},reason={result.EndReason ?? ""}");
                 return new OfficialSimValidationResult(
                     OfficialRecordValidationStatus.IllegalCommandTermination,
+                    termKind,
                     isNormalExecution: false,
+                    isStructurallyValid: false,
                     isRecordingActive: result.BoundaryStatesRecorded,
                     isComparable: false,
                     issues: issues);
             }
 
+            // 컬렉션 null 원소 안전 검사 (PM-F03-04)
+            for (int i = 0; i < result.FinalDeckCardIds.Count; i++)
+                if (string.IsNullOrWhiteSpace(result.FinalDeckCardIds[i])) AddBounded(issues, maxIssues, $"FinalDeckCardIds[{i}]NullOrEmpty");
+            for (int i = 0; i < result.FinalRelicIds.Count; i++)
+                if (string.IsNullOrWhiteSpace(result.FinalRelicIds[i])) AddBounded(issues, maxIssues, $"FinalRelicIds[{i}]NullOrEmpty");
+            for (int i = 0; i < result.VisitedNodeIds.Count; i++)
+                if (string.IsNullOrWhiteSpace(result.VisitedNodeIds[i])) AddBounded(issues, maxIssues, $"VisitedNodeIds[{i}]NullOrEmpty");
+            for (int i = 0; i < result.ClearedFloors.Count; i++)
+                if (result.ClearedFloors[i] < 1 || result.ClearedFloors[i] > 5) AddBounded(issues, maxIssues, $"ClearedFloors[{i}]OutOfRange:{result.ClearedFloors[i]}");
+            if (!result.IsStandaloneBattle && !isErrorOutcome && result.VisitedNodeIds.Count != result.NodesCompleted)
+                AddBounded(issues, maxIssues, $"NodesCompletedMismatchVisitedNodes:NodesCompleted={result.NodesCompleted},Visited={result.VisitedNodeIds.Count}");
+
+            // 최종 스냅샷 필수성·비교 가능성·파생 해시 일관성 검사 (PM-F03-04 / §14.3)
             if (result.IsStandaloneBattle)
             {
                 if (result.FinalBattleSnapshot == null)
-                    return new OfficialSimValidationResult(OfficialRecordValidationStatus.MissingRequiredRecord, isNormalExecution, result.BoundaryStatesRecorded, false, issues.Concat(new[] { "MissingFinalBattleSnapshot" }));
+                    return new OfficialSimValidationResult(OfficialRecordValidationStatus.MissingRequiredRecord, termKind, isNormalExecution, false, result.BoundaryStatesRecorded, false, issues.Concat(new[] { "MissingFinalBattleSnapshot" }));
                 if (!result.FinalBattleSnapshot.IsComparable)
-                    return new OfficialSimValidationResult(OfficialRecordValidationStatus.UncomparableState, isNormalExecution, result.BoundaryStatesRecorded, false, issues.Concat(new[] { "UncomparableFinalBattleSnapshot:" + result.FinalBattleSnapshot.UncomparableReason }));
+                    return new OfficialSimValidationResult(OfficialRecordValidationStatus.UncomparableState, termKind, isNormalExecution, false, result.BoundaryStatesRecorded, false, issues.Concat(new[] { "UncomparableFinalBattleSnapshot:" + result.FinalBattleSnapshot.UncomparableReason }));
+                if (!string.Equals(result.FinalStateHash, result.FinalBattleSnapshot.SummaryHash, StringComparison.Ordinal))
+                    AddBounded(issues, maxIssues, $"FinalStateHashMismatchBattleSnapshot:hash={result.FinalStateHash},snap={result.FinalBattleSnapshot.SummaryHash}");
             }
             else
             {
                 if (result.FinalRunSnapshot == null)
-                    return new OfficialSimValidationResult(OfficialRecordValidationStatus.MissingRequiredRecord, isNormalExecution, result.BoundaryStatesRecorded, false, issues.Concat(new[] { "MissingFinalRunSnapshot" }));
+                    return new OfficialSimValidationResult(OfficialRecordValidationStatus.MissingRequiredRecord, termKind, isNormalExecution, false, result.BoundaryStatesRecorded, false, issues.Concat(new[] { "MissingFinalRunSnapshot" }));
                 if (!result.FinalRunSnapshot.IsComparable)
-                    return new OfficialSimValidationResult(OfficialRecordValidationStatus.UncomparableState, isNormalExecution, result.BoundaryStatesRecorded, false, issues.Concat(new[] { "UncomparableFinalRunSnapshot:" + result.FinalRunSnapshot.UncomparableReason }));
+                    return new OfficialSimValidationResult(OfficialRecordValidationStatus.UncomparableState, termKind, isNormalExecution, false, result.BoundaryStatesRecorded, false, issues.Concat(new[] { "UncomparableFinalRunSnapshot:" + result.FinalRunSnapshot.UncomparableReason }));
+                if (!string.Equals(result.FinalStateHash, result.FinalRunSnapshot.SummaryHash, StringComparison.Ordinal))
+                    AddBounded(issues, maxIssues, $"FinalStateHashMismatchRunSnapshot:hash={result.FinalStateHash},snap={result.FinalRunSnapshot.SummaryHash}");
+                CheckRunExecutionOutcomeMatchesSnapshot(result.Outcome, result.FinalRunSnapshot, "FinalRunSnapshot", issues, maxIssues);
             }
 
+            // 명령 목록 null·개수·키 일치 검사 (PM-F03-04)
+            for (int i = 0; i < result.ExecutedCommands.Count; i++)
+            {
+                if (result.ExecutedCommands[i] == null)
+                {
+                    return new OfficialSimValidationResult(
+                        OfficialRecordValidationStatus.MissingRequiredRecord,
+                        termKind,
+                        isNormalExecution,
+                        isStructurallyValid: false,
+                        isRecordingActive: result.BoundaryStatesRecorded,
+                        isComparable: false,
+                        issues: issues.Concat(new[] { $"ExecutedCommands[{i}]Null" }));
+                }
+            }
             if ((result.BoundaryStatesRecorded || result.CommandTrace.Count > 0 || result.ExecutedCommands.Count > 0)
                 && result.ExecutedCommands.Count != result.CommandsExecuted)
             {
@@ -2042,28 +2313,60 @@ namespace DarkLegion.Sim
                 {
                     for (int i = 0; i < result.CommandTrace.Count; i++)
                     {
-                        if (!string.Equals(result.CommandTrace[i], result.ExecutedCommands[i]?.Key, StringComparison.Ordinal))
-                            AddBounded(issues, maxIssues, $"CommandTraceKeyMismatch[{i}]:trace={result.CommandTrace[i]},executed={result.ExecutedCommands[i]?.Key ?? "<null>"}");
+                        if (result.CommandTrace[i] == null || !string.Equals(result.CommandTrace[i], result.ExecutedCommands[i]?.Key, StringComparison.Ordinal))
+                            AddBounded(issues, maxIssues, $"CommandTraceKeyMismatch[{i}]:trace={result.CommandTrace[i] ?? "<null>"},executed={result.ExecutedCommands[i]?.Key ?? "<null>"}");
                     }
                 }
             }
+
+            // 전투 레코드 전수 검증 + null 전투 레코드 즉시 비교 불가 차단 (PM-F03-04!)
+            if (result.IsStandaloneBattle && !isErrorOutcome && result.Battles.Count != 1)
+                AddBounded(issues, maxIssues, $"StandaloneBattleRecordCountInvalid:{result.Battles.Count}");
 
             for (int b = 0; b < result.Battles.Count; b++)
             {
                 var battle = result.Battles[b];
                 if (battle == null)
                 {
-                    AddBounded(issues, maxIssues, $"Battle[{b}]Null");
-                    continue;
+                    return new OfficialSimValidationResult(
+                        OfficialRecordValidationStatus.MissingRequiredRecord,
+                        termKind,
+                        isNormalExecution,
+                        isStructurallyValid: false,
+                        isRecordingActive: result.BoundaryStatesRecorded,
+                        isComparable: false,
+                        issues: issues.Concat(new[] { $"Battle[{b}]Null" }));
                 }
+                if (string.IsNullOrWhiteSpace(battle.EncounterId)) AddBounded(issues, maxIssues, $"Battle[{b}]MissingEncounterId");
+                if (battle.Floor < 1 || battle.Floor > 5) AddBounded(issues, maxIssues, $"Battle[{b}]InvalidFloor:{battle.Floor}");
+                if (battle.Node < 1 || battle.Node > 9) AddBounded(issues, maxIssues, $"Battle[{b}]InvalidNode:{battle.Node}");
+                if (!Enum.IsDefined(typeof(NodeKind), battle.Kind)) AddBounded(issues, maxIssues, $"Battle[{b}]UnknownNodeKind:{(int)battle.Kind}");
+                if (!Enum.IsDefined(typeof(BattleOutcome), battle.CoreOutcome)) AddBounded(issues, maxIssues, $"Battle[{b}]UnknownCoreOutcome:{(int)battle.CoreOutcome}");
+                if (!Enum.IsDefined(typeof(OfficialSimOutcome), battle.SimOutcome)) AddBounded(issues, maxIssues, $"Battle[{b}]UnknownSimOutcome:{(int)battle.SimOutcome}");
+                else
+                {
+                    string expectedBattleClass = OfficialCoreSimulator.ClassificationOf(battle.SimOutcome);
+                    if (!string.Equals(battle.Classification, expectedBattleClass, StringComparison.Ordinal))
+                        AddBounded(issues, maxIssues, $"Battle[{b}]ClassificationMismatch:expected={expectedBattleClass},actual={battle.Classification ?? "<null>"}");
+                }
+                if (!Enum.IsDefined(typeof(AutoAttackStop), battle.LastAutoAttackStop)) AddBounded(issues, maxIssues, $"Battle[{b}]UnknownLastAutoAttackStop:{(int)battle.LastAutoAttackStop}");
+                if (battle.Turns < 0) AddBounded(issues, maxIssues, $"Battle[{b}]NegativeTurns:{battle.Turns}");
+                if (battle.HpStart < 0) AddBounded(issues, maxIssues, $"Battle[{b}]NegativeHpStart:{battle.HpStart}");
+                if (battle.TrapsInstalled < 0 || battle.TrapsFired < 0) AddBounded(issues, maxIssues, $"Battle[{b}]NegativeTrapCount");
+                if (battle.AutoAttackSteps < 0) AddBounded(issues, maxIssues, $"Battle[{b}]NegativeAutoAttackSteps");
+                if (battle.CommandsExecuted < 0) AddBounded(issues, maxIssues, $"Battle[{b}]NegativeCommandsExecuted");
+                if (battle.BattleRngConsumed < 0) AddBounded(issues, maxIssues, $"Battle[{b}]NegativeBattleRngConsumed");
+
                 if (battle.FinalBattleSnapshot == null)
                 {
-                    return new OfficialSimValidationResult(OfficialRecordValidationStatus.MissingRequiredRecord, isNormalExecution, result.BoundaryStatesRecorded, false, issues.Concat(new[] { $"Battle[{b}]MissingFinalBattleSnapshot" }));
+                    return new OfficialSimValidationResult(OfficialRecordValidationStatus.MissingRequiredRecord, termKind, isNormalExecution, false, result.BoundaryStatesRecorded, false, issues.Concat(new[] { $"Battle[{b}]MissingFinalBattleSnapshot" }));
                 }
                 if (!battle.FinalBattleSnapshot.IsComparable)
                 {
-                    return new OfficialSimValidationResult(OfficialRecordValidationStatus.UncomparableState, isNormalExecution, result.BoundaryStatesRecorded, false, issues.Concat(new[] { $"Battle[{b}]UncomparableFinalSnapshot:" + battle.FinalBattleSnapshot.UncomparableReason }));
+                    return new OfficialSimValidationResult(OfficialRecordValidationStatus.UncomparableState, termKind, isNormalExecution, false, result.BoundaryStatesRecorded, false, issues.Concat(new[] { $"Battle[{b}]UncomparableFinalSnapshot:" + battle.FinalBattleSnapshot.UncomparableReason }));
                 }
+                if (!string.Equals(battle.FinalStateHash, battle.FinalBattleSnapshot.SummaryHash, StringComparison.Ordinal))
+                    AddBounded(issues, maxIssues, $"Battle[{b}]FinalStateHashMismatchSnapshot:hash={battle.FinalStateHash},snap={battle.FinalBattleSnapshot.SummaryHash}");
 
                 var evVal = ValidateEventLog(
                     battle.EventLog,
@@ -2075,8 +2378,10 @@ namespace DarkLegion.Sim
                 {
                     return new OfficialSimValidationResult(
                         evVal.Status,
+                        termKind,
                         isNormalExecution,
-                        result.BoundaryStatesRecorded,
+                        isStructurallyValid: false,
+                        isRecordingActive: result.BoundaryStatesRecorded,
                         isComparable: false,
                         issues: issues.Concat(evVal.Issues.Select(x => $"Battle[{b}].EventLog:{x}")));
                 }
@@ -2091,19 +2396,14 @@ namespace DarkLegion.Sim
                 if (result.BoundaryStates.Count > 0)
                 {
                     AddBounded(issues, maxIssues, $"BoundaryStatesPresentWhileRecordingDisabled:count={result.BoundaryStates.Count}");
-                    return new OfficialSimValidationResult(OfficialRecordValidationStatus.InvalidStructure, isNormalExecution, false, false, issues);
+                    return new OfficialSimValidationResult(OfficialRecordValidationStatus.InvalidStructure, termKind, isNormalExecution, false, false, false, issues);
                 }
                 if (requireBoundaryStates)
                 {
                     AddBounded(issues, maxIssues, "BoundaryRecordingDisabled");
-                    return new OfficialSimValidationResult(OfficialRecordValidationStatus.RecordingDisabled, isNormalExecution, false, false, issues);
+                    return new OfficialSimValidationResult(OfficialRecordValidationStatus.RecordingDisabled, termKind, isNormalExecution, false, false, false, issues);
                 }
-                return new OfficialSimValidationResult(
-                    issues.Count == 0 ? OfficialRecordValidationStatus.Valid : OfficialRecordValidationStatus.InvalidStructure,
-                    isNormalExecution,
-                    isRecordingActive: false,
-                    isComparable: true,
-                    issues: issues);
+                return FinalizeValidationOutcome(termKind, isNormalExecution, isErrorOutcome, isIllegalOutcome, isRecordingActive: false, boundaryStatus: OfficialRecordValidationStatus.Valid, issues: issues);
             }
 
             var bVal = ValidateBoundaryTrace(
@@ -2114,31 +2414,87 @@ namespace DarkLegion.Sim
                 expectedBattleRecords: result.Battles,
                 expectedFinalRunSnapshot: result.IsStandaloneBattle ? null : result.FinalRunSnapshot,
                 expectedFinalBattleSnapshot: result.IsStandaloneBattle ? result.FinalBattleSnapshot : null,
-                isStandaloneBattle: result.IsStandaloneBattle);
+                isStandaloneBattle: result.IsStandaloneBattle,
+                expectedFinalOutcome: result.Outcome);
 
             foreach (var issue in bVal.Issues)
                 AddBounded(issues, maxIssues, "Boundary:" + issue);
 
             if (!bVal.IsComparable)
             {
-                return new OfficialSimValidationResult(bVal.Status, isNormalExecution, true, false, issues);
-            }
-            if (bVal.Status != OfficialRecordValidationStatus.Valid)
-            {
-                return new OfficialSimValidationResult(bVal.Status, isNormalExecution, true, true, issues);
+                return new OfficialSimValidationResult(bVal.Status, termKind, isNormalExecution, false, true, false, issues);
             }
 
+            return FinalizeValidationOutcome(termKind, isNormalExecution, isErrorOutcome, isIllegalOutcome, isRecordingActive: true, boundaryStatus: bVal.Status, issues: issues);
+        }
+
+        private static OfficialSimValidationResult FinalizeValidationOutcome(
+            OfficialSimTerminationKind termKind,
+            bool isNormalExecution,
+            bool isErrorOutcome,
+            bool isIllegalOutcome,
+            bool isRecordingActive,
+            OfficialRecordValidationStatus boundaryStatus,
+            List<string> issues)
+        {
+            bool structurallyValid = boundaryStatus == OfficialRecordValidationStatus.Valid && issues.Count == 0;
+            // PM-F03-03: 오류·불법 명령 종료는 진단 모드에서도 절대 Status=Valid로 변환하지 않는다!
+            if (isErrorOutcome)
+            {
+                var errStatus = structurallyValid ? OfficialRecordValidationStatus.ExecutionError
+                    : (boundaryStatus != OfficialRecordValidationStatus.Valid ? boundaryStatus : OfficialRecordValidationStatus.InvalidStructure);
+                return new OfficialSimValidationResult(
+                    errStatus,
+                    termKind,
+                    isNormalExecution: false,
+                    isStructurallyValid: structurallyValid,
+                    isRecordingActive: isRecordingActive,
+                    isComparable: structurallyValid,
+                    issues: issues);
+            }
+            if (isIllegalOutcome)
+            {
+                var illStatus = structurallyValid ? OfficialRecordValidationStatus.IllegalCommandTermination
+                    : (boundaryStatus != OfficialRecordValidationStatus.Valid ? boundaryStatus : OfficialRecordValidationStatus.InvalidStructure);
+                return new OfficialSimValidationResult(
+                    illStatus,
+                    termKind,
+                    isNormalExecution: false,
+                    isStructurallyValid: structurallyValid,
+                    isRecordingActive: isRecordingActive,
+                    isComparable: structurallyValid,
+                    issues: issues);
+            }
+            if (!structurallyValid)
+            {
+                var failStatus = boundaryStatus != OfficialRecordValidationStatus.Valid
+                    ? boundaryStatus
+                    : OfficialRecordValidationStatus.InvalidStructure;
+                return new OfficialSimValidationResult(
+                    failStatus,
+                    termKind,
+                    isNormalExecution: isNormalExecution,
+                    isStructurallyValid: false,
+                    isRecordingActive: isRecordingActive,
+                    isComparable: true,
+                    issues: issues);
+            }
             return new OfficialSimValidationResult(
-                issues.Count == 0 ? OfficialRecordValidationStatus.Valid : OfficialRecordValidationStatus.InvalidStructure,
-                isNormalExecution,
-                isRecordingActive: true,
+                OfficialRecordValidationStatus.Valid,
+                termKind,
+                isNormalExecution: true,
+                isStructurallyValid: true,
+                isRecordingActive: isRecordingActive,
                 isComparable: true,
                 issues: issues);
         }
 
         /// <summary>
-        /// 두 <see cref="OfficialSimResult"/>에 대해 계층 A(독립 단일 실행 유효성)와 계층 B(결정적 일치)를 통합 검증한다 (EXEC-03 R01~R10).
-        /// 한쪽이라도 유효성 검증을 통과하지 못하거나 오류·불법 명령·비교 불가·기록 비활성 상태이면 절대 PASS(<see cref="OfficialSimComparisonResult.IsEquivalent"/>=true)를 반환하지 않는다.
+        /// 두 <see cref="OfficialSimResult"/>에 대해 계층 A(독립 단일 실행 유효성)와 계층 B(결정적 일치)를 통합 검증한다 (EXEC-03 R01~R10 + EXEC-04 PM-F03-01~05).
+        /// 정상 재현성 모드(<see cref="OfficialSimComparisonMode.NormalReproducibility"/>)에서는 한쪽이라도 오류·불법 명령·비종료·비교 불가·구조 오류·기록 비활성 상태이면
+        /// 절대 PASS(<see cref="OfficialSimComparisonResult.IsEquivalent"/> / <see cref="OfficialSimComparisonResult.IsNormalReproducibilityPass"/>)를 반환하지 않는다.
+        /// 오류·불법 명령의 진단 비교는 <see cref="CompareSimResultsForDiagnostics"/>를 사용하며, 진단 동등성(<see cref="OfficialSimComparisonResult.IsDiagnosticEquivalent"/>)은
+        /// 정상 재현성 PASS와 엄격히 분리된다.
         /// </summary>
         public static OfficialSimComparisonResult CompareSimResults(
             OfficialSimResult a,
@@ -2146,31 +2502,71 @@ namespace DarkLegion.Sim
             bool requireBoundaryStates = true,
             bool allowErrorOrIllegalTermination = false)
         {
-            var valA = ValidateSimResult(a, requireBoundaryStates, allowErrorOrIllegalTermination);
-            var valB = ValidateSimResult(b, requireBoundaryStates, allowErrorOrIllegalTermination);
+            var mode = allowErrorOrIllegalTermination
+                ? OfficialSimComparisonMode.Diagnostic
+                : OfficialSimComparisonMode.NormalReproducibility;
+            return CompareSimResultsCore(a, b, requireBoundaryStates, mode);
+        }
+
+        /// <summary>오류·불법 명령 실행 기록의 진단 목적 비교 전용 진입점 (PM-F03-03). 정상 재현성 PASS는 항상 false다.</summary>
+        public static OfficialSimComparisonResult CompareSimResultsForDiagnostics(
+            OfficialSimResult a,
+            OfficialSimResult b,
+            bool requireBoundaryStates = true)
+        {
+            return CompareSimResultsCore(a, b, requireBoundaryStates, OfficialSimComparisonMode.Diagnostic);
+        }
+
+        private static OfficialSimComparisonResult CompareSimResultsCore(
+            OfficialSimResult a,
+            OfficialSimResult b,
+            bool requireBoundaryStates,
+            OfficialSimComparisonMode mode)
+        {
+            bool diagnosticMode = mode == OfficialSimComparisonMode.Diagnostic;
+            var valA = ValidateSimResult(a, requireBoundaryStates, allowErrorOrIllegalTermination: diagnosticMode);
+            var valB = ValidateSimResult(b, requireBoundaryStates, allowErrorOrIllegalTermination: diagnosticMode);
             var diffs = new List<string>();
             const int maxDiffs = 64;
 
             if (!valA.IsValid)
-                foreach (var issue in valA.Issues) AddBounded(diffs, maxDiffs, $"RunA[{valA.Status}]:{issue}");
-            if (!valB.IsValid)
-                foreach (var issue in valB.Issues) AddBounded(diffs, maxDiffs, $"RunB[{valB.Status}]:{issue}");
-
-            if (!valA.IsComparable || !valB.IsComparable || a == null || b == null)
             {
-                return new OfficialSimComparisonResult(false, false, valA, valB, diffs);
+                if (valA.Issues.Count > 0)
+                    foreach (var issue in valA.Issues) AddBounded(diffs, maxDiffs, $"RunA[{valA.Status}]:{issue}");
+                else if (!diagnosticMode)
+                    AddBounded(diffs, maxDiffs, $"RunA[{valA.Status}]:NotEligibleForNormalReproducibility");
+            }
+            if (!valB.IsValid)
+            {
+                if (valB.Issues.Count > 0)
+                    foreach (var issue in valB.Issues) AddBounded(diffs, maxDiffs, $"RunB[{valB.Status}]:{issue}");
+                else if (!diagnosticMode)
+                    AddBounded(diffs, maxDiffs, $"RunB[{valB.Status}]:NotEligibleForNormalReproducibility");
             }
 
+            // PM-F03-04: 비교 불가·null·구조 손상 입력 시 안전하게 조기 종료하여 null 역참조 예외 0건을 보장한다.
+            if (!valA.IsComparable || !valB.IsComparable || a == null || b == null)
+            {
+                return new OfficialSimComparisonResult(mode, false, false, false, valA, valB, diffs);
+            }
+
+            // PM-F03-01: 전체 실행 식별 정보 비교 (PolicyVersion, ContentFingerprint, PolicySeed 포함!)
             if (a.IsStandaloneBattle != b.IsStandaloneBattle) AddBounded(diffs, maxDiffs, $"IsStandaloneBattle: a={a.IsStandaloneBattle} vs b={b.IsStandaloneBattle}");
             if (!string.Equals(a.ClassId, b.ClassId, StringComparison.Ordinal)) AddBounded(diffs, maxDiffs, $"ClassId: a={a.ClassId} vs b={b.ClassId}");
             if (a.Seed != b.Seed) AddBounded(diffs, maxDiffs, $"Seed: a={a.Seed} vs b={b.Seed}");
+            if (a.PolicySeed != b.PolicySeed) AddBounded(diffs, maxDiffs, $"PolicySeed: a={a.PolicySeed} vs b={b.PolicySeed}");
             if (!string.Equals(a.PolicyId, b.PolicyId, StringComparison.Ordinal)) AddBounded(diffs, maxDiffs, $"PolicyId: a={a.PolicyId} vs b={b.PolicyId}");
+            if (!string.Equals(a.PolicyVersion, b.PolicyVersion, StringComparison.Ordinal)) AddBounded(diffs, maxDiffs, $"PolicyVersion: a={a.PolicyVersion} vs b={b.PolicyVersion}");
+            if (!string.Equals(a.ContentFingerprint, b.ContentFingerprint, StringComparison.Ordinal)) AddBounded(diffs, maxDiffs, $"ContentFingerprint: a={a.ContentFingerprint} vs b={b.ContentFingerprint}");
             if (a.Scope != b.Scope) AddBounded(diffs, maxDiffs, $"Scope: a={a.Scope} vs b={b.Scope}");
             if (a.MaxFloor != b.MaxFloor) AddBounded(diffs, maxDiffs, $"MaxFloor: a={a.MaxFloor} vs b={b.MaxFloor}");
+
+            // 결과 분류·요약·진단 정보 전체 비교 (EXEC04-D01)
             if (a.Outcome != b.Outcome) AddBounded(diffs, maxDiffs, $"Outcome: a={a.Outcome} vs b={b.Outcome}");
             if (!string.Equals(a.Classification, b.Classification, StringComparison.Ordinal)) AddBounded(diffs, maxDiffs, $"Classification: a={a.Classification} vs b={b.Classification}");
             if (!string.Equals(a.EndReason, b.EndReason, StringComparison.Ordinal)) AddBounded(diffs, maxDiffs, $"EndReason: a={a.EndReason} vs b={b.EndReason}");
             if (!string.Equals(a.ErrorCode, b.ErrorCode, StringComparison.Ordinal)) AddBounded(diffs, maxDiffs, $"ErrorCode: a={a.ErrorCode} vs b={b.ErrorCode}");
+            if (!string.Equals(a.ErrorDetail, b.ErrorDetail, StringComparison.Ordinal)) AddBounded(diffs, maxDiffs, $"ErrorDetail: a={a.ErrorDetail} vs b={b.ErrorDetail}");
             if (a.FloorReached != b.FloorReached) AddBounded(diffs, maxDiffs, $"FloorReached: a={a.FloorReached} vs b={b.FloorReached}");
             if (a.NodesCompleted != b.NodesCompleted) AddBounded(diffs, maxDiffs, $"NodesCompleted: a={a.NodesCompleted} vs b={b.NodesCompleted}");
             if (!string.Equals(a.FinalNodeId, b.FinalNodeId, StringComparison.Ordinal)) AddBounded(diffs, maxDiffs, $"FinalNodeId: a={a.FinalNodeId} vs b={b.FinalNodeId}");
@@ -2179,6 +2575,15 @@ namespace DarkLegion.Sim
             if (a.FinalGold != b.FinalGold) AddBounded(diffs, maxDiffs, $"FinalGold: a={a.FinalGold} vs b={b.FinalGold}");
             if (a.CommandsExecuted != b.CommandsExecuted) AddBounded(diffs, maxDiffs, $"CommandsExecuted: a={a.CommandsExecuted} vs b={b.CommandsExecuted}");
             if (a.IllegalCommandAttempts != b.IllegalCommandAttempts) AddBounded(diffs, maxDiffs, $"IllegalCommandAttempts: a={a.IllegalCommandAttempts} vs b={b.IllegalCommandAttempts}");
+            if (!string.Equals(a.FinalStateHash, b.FinalStateHash, StringComparison.Ordinal)) AddBounded(diffs, maxDiffs, $"FinalStateHash: a={a.FinalStateHash} vs b={b.FinalStateHash}");
+            if (requireBoundaryStates && a.BoundaryStatesRecorded != b.BoundaryStatesRecorded)
+                AddBounded(diffs, maxDiffs, $"BoundaryStatesRecorded: a={a.BoundaryStatesRecorded} vs b={b.BoundaryStatesRecorded}");
+
+            CompareStringSequence(diffs, maxDiffs, "FinalDeckCardIds", a.FinalDeckCardIds, b.FinalDeckCardIds);
+            CompareStringSequence(diffs, maxDiffs, "FinalRelicIds", a.FinalRelicIds, b.FinalRelicIds);
+            CompareStringSequence(diffs, maxDiffs, "VisitedNodeIds", a.VisitedNodeIds, b.VisitedNodeIds);
+            CompareIntSequence(diffs, maxDiffs, "ClearedFloors", a.ClearedFloors, b.ClearedFloors);
+            CompareStringSequence(diffs, maxDiffs, "CommandTrace", a.CommandTrace, b.CommandTrace);
 
             if (a.ExecutedCommands.Count != b.ExecutedCommands.Count)
             {
@@ -2193,16 +2598,16 @@ namespace DarkLegion.Sim
                 }
             }
 
-            if (a.IsStandaloneBattle)
+            if (a.IsStandaloneBattle && b.IsStandaloneBattle)
             {
                 var fb = CompareBattle(a.FinalBattleSnapshot, b.FinalBattleSnapshot);
-                if (!fb.IsComparable) return new OfficialSimComparisonResult(false, false, valA, valB, diffs.Concat(fb.Differences));
+                if (!fb.IsComparable) return new OfficialSimComparisonResult(mode, false, false, false, valA, valB, diffs.Concat(fb.Differences));
                 if (!fb.IsEquivalent) AddBounded(diffs, maxDiffs, "FinalBattleSnapshot:" + string.Join(" | ", fb.Differences.Take(4)));
             }
-            else
+            else if (!a.IsStandaloneBattle && !b.IsStandaloneBattle)
             {
                 var fr = CompareRun(a.FinalRunSnapshot, b.FinalRunSnapshot);
-                if (!fr.IsComparable) return new OfficialSimComparisonResult(false, false, valA, valB, diffs.Concat(fr.Differences));
+                if (!fr.IsComparable) return new OfficialSimComparisonResult(mode, false, false, false, valA, valB, diffs.Concat(fr.Differences));
                 if (!fr.IsEquivalent) AddBounded(diffs, maxDiffs, "FinalRunSnapshot:" + string.Join(" | ", fr.Differences.Take(4)));
             }
 
@@ -2216,19 +2621,37 @@ namespace DarkLegion.Sim
                 {
                     var ba = a.Battles[i];
                     var bb = b.Battles[i];
+                    if (ba == null || bb == null)
+                    {
+                        AddBounded(diffs, maxDiffs, $"Battle[{i}]Null: a={(ba == null ? "NULL" : "OK")}, b={(bb == null ? "NULL" : "OK")}");
+                        return new OfficialSimComparisonResult(mode, false, false, false, valA, valB, diffs);
+                    }
                     if (!string.Equals(ba.EncounterId, bb.EncounterId, StringComparison.Ordinal)) AddBounded(diffs, maxDiffs, $"Battle[{i}].EncounterId: a={ba.EncounterId} vs b={bb.EncounterId}");
+                    if (ba.Floor != bb.Floor) AddBounded(diffs, maxDiffs, $"Battle[{i}].Floor: a={ba.Floor} vs b={bb.Floor}");
+                    if (ba.Node != bb.Node) AddBounded(diffs, maxDiffs, $"Battle[{i}].Node: a={ba.Node} vs b={bb.Node}");
+                    if (ba.Kind != bb.Kind) AddBounded(diffs, maxDiffs, $"Battle[{i}].Kind: a={ba.Kind} vs b={bb.Kind}");
                     if (ba.CoreOutcome != bb.CoreOutcome) AddBounded(diffs, maxDiffs, $"Battle[{i}].CoreOutcome: a={ba.CoreOutcome} vs b={bb.CoreOutcome}");
                     if (ba.SimOutcome != bb.SimOutcome) AddBounded(diffs, maxDiffs, $"Battle[{i}].SimOutcome: a={ba.SimOutcome} vs b={bb.SimOutcome}");
+                    if (!string.Equals(ba.Classification, bb.Classification, StringComparison.Ordinal)) AddBounded(diffs, maxDiffs, $"Battle[{i}].Classification: a={ba.Classification} vs b={bb.Classification}");
                     if (ba.Turns != bb.Turns) AddBounded(diffs, maxDiffs, $"Battle[{i}].Turns: a={ba.Turns} vs b={bb.Turns}");
+                    if (ba.HpStart != bb.HpStart) AddBounded(diffs, maxDiffs, $"Battle[{i}].HpStart: a={ba.HpStart} vs b={bb.HpStart}");
+                    if (ba.HpEnd != bb.HpEnd) AddBounded(diffs, maxDiffs, $"Battle[{i}].HpEnd: a={ba.HpEnd} vs b={bb.HpEnd}");
+                    if (ba.TrapsInstalled != bb.TrapsInstalled) AddBounded(diffs, maxDiffs, $"Battle[{i}].TrapsInstalled: a={ba.TrapsInstalled} vs b={bb.TrapsInstalled}");
+                    if (ba.TrapsFired != bb.TrapsFired) AddBounded(diffs, maxDiffs, $"Battle[{i}].TrapsFired: a={ba.TrapsFired} vs b={bb.TrapsFired}");
+                    if (ba.AutoAttackSteps != bb.AutoAttackSteps) AddBounded(diffs, maxDiffs, $"Battle[{i}].AutoAttackSteps: a={ba.AutoAttackSteps} vs b={bb.AutoAttackSteps}");
+                    if (ba.LastAutoAttackStop != bb.LastAutoAttackStop) AddBounded(diffs, maxDiffs, $"Battle[{i}].LastAutoAttackStop: a={ba.LastAutoAttackStop} vs b={bb.LastAutoAttackStop}");
                     if (ba.CommandsExecuted != bb.CommandsExecuted) AddBounded(diffs, maxDiffs, $"Battle[{i}].CommandsExecuted: a={ba.CommandsExecuted} vs b={bb.CommandsExecuted}");
+                    if (ba.EventCount != bb.EventCount) AddBounded(diffs, maxDiffs, $"Battle[{i}].EventCount: a={ba.EventCount} vs b={bb.EventCount}");
                     if (ba.BattleRngConsumed != bb.BattleRngConsumed) AddBounded(diffs, maxDiffs, $"Battle[{i}].BattleRngConsumed: a={ba.BattleRngConsumed} vs b={bb.BattleRngConsumed}");
+                    if (!string.Equals(ba.FinalStateHash, bb.FinalStateHash, StringComparison.Ordinal)) AddBounded(diffs, maxDiffs, $"Battle[{i}].FinalStateHash: a={ba.FinalStateHash} vs b={bb.FinalStateHash}");
+                    if (!string.Equals(ba.EndReason, bb.EndReason, StringComparison.Ordinal)) AddBounded(diffs, maxDiffs, $"Battle[{i}].EndReason: a={ba.EndReason} vs b={bb.EndReason}");
 
                     var evCmp = CompareEventLogs(ba.EventLog, bb.EventLog);
-                    if (!evCmp.IsComparable) return new OfficialSimComparisonResult(false, false, valA, valB, diffs.Concat(evCmp.Differences.Select(d => $"Battle[{i}].{d}")));
+                    if (!evCmp.IsComparable) return new OfficialSimComparisonResult(mode, false, false, false, valA, valB, diffs.Concat(evCmp.Differences.Select(d => $"Battle[{i}].{d}")));
                     if (!evCmp.IsEquivalent) AddBounded(diffs, maxDiffs, $"Battle[{i}].EventLog:" + string.Join(" | ", evCmp.Differences.Take(4)));
 
                     var snapCmp = CompareBattle(ba.FinalBattleSnapshot, bb.FinalBattleSnapshot);
-                    if (!snapCmp.IsComparable) return new OfficialSimComparisonResult(false, false, valA, valB, diffs.Concat(snapCmp.Differences.Select(d => $"Battle[{i}].{d}")));
+                    if (!snapCmp.IsComparable) return new OfficialSimComparisonResult(mode, false, false, false, valA, valB, diffs.Concat(snapCmp.Differences.Select(d => $"Battle[{i}].{d}")));
                     if (!snapCmp.IsEquivalent) AddBounded(diffs, maxDiffs, $"Battle[{i}].FinalBattleSnapshot:" + string.Join(" | ", snapCmp.Differences.Take(4)));
                 }
             }
@@ -2244,16 +2667,54 @@ namespace DarkLegion.Sim
                     b.Battles.Count,
                     a.ExecutedCommands,
                     b.ExecutedCommands,
-                    a.IsStandaloneBattle);
-                if (!bCmp.IsComparable) return new OfficialSimComparisonResult(false, false, valA, valB, diffs.Concat(bCmp.Differences));
+                    a.IsStandaloneBattle,
+                    a.Outcome,
+                    b.Outcome);
+                if (!bCmp.IsComparable) return new OfficialSimComparisonResult(mode, false, false, false, valA, valB, diffs.Concat(bCmp.Differences));
                 if (!bCmp.IsEquivalent)
                 {
                     foreach (var d in bCmp.Differences) AddBounded(diffs, maxDiffs, d);
                 }
             }
 
-            bool allValid = valA.IsValid && valB.IsValid;
-            return new OfficialSimComparisonResult(true, allValid && diffs.Count == 0, valA, valB, diffs);
+            // PM-F03-03: 정상 재현성 PASS와 진단 동등성을 엄격히 분리한다.
+            bool bothNormalValid = valA.IsValid && valB.IsValid;
+            bool bothStructurallyValid = valA.IsStructurallyValid && valB.IsStructurallyValid;
+            bool normalPass = !diagnosticMode && bothNormalValid && diffs.Count == 0;
+            bool diagnosticEq = bothStructurallyValid && diffs.Count == 0;
+            return new OfficialSimComparisonResult(mode, true, normalPass, diagnosticEq, valA, valB, diffs);
+        }
+
+        private static void CompareStringSequence(List<string> diffs, int maxDiffs, string fieldName, IReadOnlyList<string> a, IReadOnlyList<string> b)
+        {
+            int countA = a?.Count ?? 0;
+            int countB = b?.Count ?? 0;
+            if (countA != countB)
+            {
+                AddBounded(diffs, maxDiffs, $"{fieldName}.Count: a={countA} vs b={countB}");
+                return;
+            }
+            for (int i = 0; i < countA; i++)
+            {
+                if (!string.Equals(a[i], b[i], StringComparison.Ordinal))
+                    AddBounded(diffs, maxDiffs, $"{fieldName}[{i}]: a={a[i] ?? "<null>"} vs b={b[i] ?? "<null>"}");
+            }
+        }
+
+        private static void CompareIntSequence(List<string> diffs, int maxDiffs, string fieldName, IReadOnlyList<int> a, IReadOnlyList<int> b)
+        {
+            int countA = a?.Count ?? 0;
+            int countB = b?.Count ?? 0;
+            if (countA != countB)
+            {
+                AddBounded(diffs, maxDiffs, $"{fieldName}.Count: a={countA} vs b={countB}");
+                return;
+            }
+            for (int i = 0; i < countA; i++)
+            {
+                if (a[i] != b[i])
+                    AddBounded(diffs, maxDiffs, $"{fieldName}[{i}]: a={a[i]} vs b={b[i]}");
+            }
         }
 
         private static int CountAndRecordUncomparable(IReadOnlyList<OfficialBoundaryStateRecord> list, string side, List<string> diffs)
@@ -2287,7 +2748,7 @@ namespace DarkLegion.Sim
         }
     }
 
-    /// <summary>단일 실행 관측 기록의 독립 유효성 검증 상태 분류 (EXEC-03 R01~R05, R10).</summary>
+    /// <summary>단일 실행 관측 기록의 독립 유효성 검증 상태 분류 (EXEC-03 R01~R05 / EXEC-04 PM-F03-02~04).</summary>
     public enum OfficialRecordValidationStatus
     {
         Valid = 0,
@@ -2296,7 +2757,29 @@ namespace DarkLegion.Sim
         InvalidStructure = 3,
         UncomparableState = 4,
         ExecutionError = 5,
-        IllegalCommandTermination = 6
+        IllegalCommandTermination = 6,
+        NonTerminalOutcome = 7
+    }
+
+    /// <summary>공식 실행 종료 범주 분류 (PM-F03-02, 계층 A/C 활용 적격성 구분용).</summary>
+    public enum OfficialSimTerminationKind
+    {
+        NormalVictory = 0,
+        NormalDefeat = 1,
+        NormalForfeit = 2,
+        NormalScopeCompleted = 3,
+        NormalUnfinished = 4,
+        NonTerminal = 5,
+        IllegalCommand = 6,
+        SimulationError = 7,
+        Unknown = 8
+    }
+
+    /// <summary>시뮬레이션 결과 비교 모드 (PM-F03-03: 정상 재현성 vs 오류 진단 분리).</summary>
+    public enum OfficialSimComparisonMode
+    {
+        NormalReproducibility = 0,
+        Diagnostic = 1
     }
 
     /// <summary>단일 이벤트 로그 또는 경계 기록의 독립 유효성 검증 결과 (EXEC-03 계층 A).</summary>
@@ -2318,49 +2801,72 @@ namespace DarkLegion.Sim
         }
     }
 
-    /// <summary>단일 <see cref="OfficialSimResult"/> 전체의 독립 유효성 검증 결과 (EXEC-03 R01~R05, R10).</summary>
+    /// <summary>
+    /// 단일 <see cref="OfficialSimResult"/> 전체의 독립 유효성 검증 결과 (계층 A/C, EXEC-03 + EXEC-04 PM-F03-02~04).
+    /// <see cref="IsValid"/>는 정상 종료 실행의 구조적 유효성이 모두 충족될 때만 true이며,
+    /// 오류·불법 명령·비종료 상태는 절대 true가 되지 않는다.
+    /// <see cref="IsStructurallyValid"/>는 진단 목적의 구조적 완전성을 별도 보고한다.
+    /// </summary>
     public sealed class OfficialSimValidationResult
     {
         public OfficialRecordValidationStatus Status { get; }
-        public bool IsValid => Status == OfficialRecordValidationStatus.Valid;
+        public OfficialSimTerminationKind TerminationKind { get; }
+        public bool IsValid => Status == OfficialRecordValidationStatus.Valid && IsNormalExecution;
         public bool IsNormalExecution { get; }
+        public bool IsStructurallyValid { get; }
+        public bool IsFullRunVictory => TerminationKind == OfficialSimTerminationKind.NormalVictory;
         public bool IsRecordingActive { get; }
         public bool IsComparable { get; }
         public IReadOnlyList<string> Issues { get; }
 
         public OfficialSimValidationResult(
             OfficialRecordValidationStatus status,
+            OfficialSimTerminationKind terminationKind,
             bool isNormalExecution,
+            bool isStructurallyValid,
             bool isRecordingActive,
             bool isComparable,
             IEnumerable<string> issues)
         {
             Status = status;
+            TerminationKind = terminationKind;
             IsNormalExecution = isNormalExecution;
+            IsStructurallyValid = isStructurallyValid;
             IsRecordingActive = isRecordingActive;
             IsComparable = isComparable;
             Issues = OfficialSimFreeze.List(issues);
         }
     }
 
-    /// <summary>두 <see cref="OfficialSimResult"/>의 계층 A(독립 유효성) + 계층 B(결정적 일치) 통합 비교 결과 (EXEC-03).</summary>
+    /// <summary>
+    /// 두 <see cref="OfficialSimResult"/>의 계층 A(독립 유효성) + 계층 B(결정적 일치) + 계층 C(진단 분리) 통합 비교 결과 (EXEC-03 + EXEC-04 PM-F03-03).
+    /// <see cref="IsEquivalent"/> 및 <see cref="IsNormalReproducibilityPass"/>는 정상 재현성 모드에서 양측이 정상 유효 실행이고
+    /// 불일치가 0건일 때만 true다. 오류·불법 명령의 진단 비교 동등성은 <see cref="IsDiagnosticEquivalent"/>로만 보고한다.
+    /// </summary>
     public sealed class OfficialSimComparisonResult
     {
+        public OfficialSimComparisonMode Mode { get; }
         public bool IsComparable { get; }
-        public bool IsEquivalent { get; }
+        public bool IsNormalReproducibilityPass { get; }
+        public bool IsDiagnosticEquivalent { get; }
+        public bool IsEquivalent => IsNormalReproducibilityPass;
         public OfficialSimValidationResult ValidationA { get; }
         public OfficialSimValidationResult ValidationB { get; }
         public IReadOnlyList<string> Differences { get; }
 
         public OfficialSimComparisonResult(
+            OfficialSimComparisonMode mode,
             bool isComparable,
-            bool isEquivalent,
+            bool isNormalReproducibilityPass,
+            bool isDiagnosticEquivalent,
             OfficialSimValidationResult validationA,
             OfficialSimValidationResult validationB,
             IEnumerable<string> differences)
         {
+            Mode = mode;
             IsComparable = isComparable;
-            IsEquivalent = isComparable && isEquivalent;
+            IsNormalReproducibilityPass = isComparable && mode == OfficialSimComparisonMode.NormalReproducibility && isNormalReproducibilityPass;
+            IsDiagnosticEquivalent = isComparable && isDiagnosticEquivalent;
             ValidationA = validationA;
             ValidationB = validationB;
             Differences = OfficialSimFreeze.List(differences);
