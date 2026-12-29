@@ -22,6 +22,9 @@ namespace DarkLegion.Sim
         private readonly string _encounterId;
         private readonly string _contentFingerprint;
         private readonly RecordingBattleEventSink _events;
+        private readonly Func<(BattleAbandonStatus Status, string ErrorCode, string Detail)> _forfeitHandler;
+        private readonly List<OfficialAutoAttackInvocationRecord> _autoAttackTrace = new List<OfficialAutoAttackInvocationRecord>();
+        private readonly int _autoAttackStepLimit;
         private string _lastAutoAttackerId;
 
         public BattleScreenSession Session => _session;
@@ -29,19 +32,57 @@ namespace DarkLegion.Sim
         public RecordingBattleEventSink Events => _events;
         public int AutoAttackStepsExecuted { get; private set; }
         public AutoAttackStop LastAutoAttackStop { get; private set; } = AutoAttackStop.None;
+        public IReadOnlyList<OfficialAutoAttackInvocationRecord> AutoAttackTrace => _autoAttackTrace;
         public int CommandsExecuted { get; private set; }
 
-        public OfficialBattleSessionAdapter(RunState run, BattleScreenSession session, string encounterId, string contentFingerprint)
+        public OfficialBattleSessionAdapter(
+            RunState run,
+            BattleScreenSession session,
+            string encounterId,
+            string contentFingerprint,
+            RecordingBattleEventSink preAttachedSink = null)
+            : this(run, session, encounterId, contentFingerprint, preAttachedSink, forfeitHandler: null)
         {
+        }
+
+        internal OfficialBattleSessionAdapter(
+            RunState run,
+            BattleScreenSession session,
+            string encounterId,
+            string contentFingerprint,
+            RecordingBattleEventSink preAttachedSink,
+            Func<(BattleAbandonStatus Status, string ErrorCode, string Detail)> forfeitHandler,
+            int autoAttackStepLimit = AutoAttackStepSafetyLimit)
+        {
+            _autoAttackStepLimit = autoAttackStepLimit;
             _run = run ?? throw new ArgumentNullException(nameof(run));
             _session = session ?? throw new ArgumentNullException(nameof(session));
             _encounterId = encounterId ?? string.Empty;
             _contentFingerprint = contentFingerprint ?? string.Empty;
-            _events = new RecordingBattleEventSink();
-            var existingSink = _session.Context.EventSink;
-            _session.Context.EventSink = existingSink == null
-                ? (IBattleEventSink)_events
-                : new FanoutEventSink(existingSink, _events);
+            _forfeitHandler = forfeitHandler;
+            if (preAttachedSink != null)
+            {
+                _events = preAttachedSink;
+            }
+            else
+            {
+                _events = new RecordingBattleEventSink();
+                var existingSink = _session.Context.EventSink;
+                _session.Context.EventSink = (existingSink == null || ReferenceEquals(existingSink, NullBattleEventSink.Instance))
+                    ? (IBattleEventSink)_events
+                    : new FanoutEventSink(existingSink, _events);
+            }
+        }
+
+        internal static RecordingBattleEventSink AttachPreOpenEventSink(BattleContext battle)
+        {
+            if (battle == null) throw new ArgumentNullException(nameof(battle));
+            var sink = new RecordingBattleEventSink();
+            var existingSink = battle.EventSink;
+            battle.EventSink = (existingSink == null || ReferenceEquals(existingSink, NullBattleEventSink.Instance))
+                ? (IBattleEventSink)sink
+                : new FanoutEventSink(existingSink, sink);
+            return sink;
         }
 
         public OfficialSimState CaptureState()
@@ -87,6 +128,13 @@ namespace DarkLegion.Sim
         public OfficialSimOutcome TryExecute(
             OfficialSimCommand command,
             IReadOnlyList<OfficialSimCommand> legalCommands,
+            out string detail) =>
+            TryExecute(command, legalCommands, commandIndex: 0, out detail);
+
+        internal OfficialSimOutcome TryExecute(
+            OfficialSimCommand command,
+            IReadOnlyList<OfficialSimCommand> legalCommands,
+            int commandIndex,
             out string detail)
         {
             detail = null;
@@ -145,25 +193,51 @@ namespace DarkLegion.Sim
                     }
                     case OfficialSimCommandKind.AutoAttackStep:
                     {
+                        int firstJu = _session.Context.Events.NextJuSequence;
                         var step = _session.StepAutoAttack(_lastAutoAttackerId);
+                        int lastJu = _session.Context.Events.NextJuSequence - 1;
                         LastAutoAttackStop = step.Stop;
                         if (step.Stop != AutoAttackStop.None)
                         {
+                            _autoAttackTrace.Add(new OfficialAutoAttackInvocationRecord(
+                                commandIndex: commandIndex,
+                                isAutoAll: false,
+                                stepCount: 0,
+                                stopReason: step.Stop,
+                                firstJuSequence: 0,
+                                lastJuSequence: 0));
                             detail = step.Stop == AutoAttackStop.EmergencyStopped
                                 ? "AutoAttackEmergencyStopped"
                                 : "CoreRejectedEnumeratedAutoAttackStep:" + step.Stop;
                             return OfficialSimOutcome.SimulationError;
                         }
                         AutoAttackStepsExecuted++;
+                        _autoAttackTrace.Add(new OfficialAutoAttackInvocationRecord(
+                            commandIndex: commandIndex,
+                            isAutoAll: false,
+                            stepCount: 1,
+                            stopReason: AutoAttackStop.None,
+                            firstJuSequence: firstJu,
+                            lastJuSequence: lastJu));
                         _lastAutoAttackerId = step.Attacker.UnitId;
                         CommandsExecuted++;
                         break;
                     }
                     case OfficialSimCommandKind.AutoAttackAll:
                     {
+                        int firstJu = _session.Context.Events.NextJuSequence;
                         var autoRun = RunAutoAttackAll();
+                        int lastJu = _session.Context.Events.NextJuSequence - 1;
                         LastAutoAttackStop = autoRun.StopReason;
-                        if (autoRun.ExecutedPairs.Count == 0 && autoRun.StopReason != AutoAttackStop.EmergencyStopped)
+                        int stepCount = autoRun.ExecutedPairs.Count;
+                        _autoAttackTrace.Add(new OfficialAutoAttackInvocationRecord(
+                            commandIndex: commandIndex,
+                            isAutoAll: true,
+                            stepCount: stepCount,
+                            stopReason: autoRun.StopReason,
+                            firstJuSequence: stepCount > 0 ? firstJu : 0,
+                            lastJuSequence: stepCount > 0 ? lastJu : 0));
+                        if (stepCount == 0 && autoRun.StopReason != AutoAttackStop.EmergencyStopped)
                         {
                             detail = "CoreRejectedEnumeratedAutoAttackAll:" + autoRun.StopReason;
                             return OfficialSimOutcome.SimulationError;
@@ -205,11 +279,25 @@ namespace DarkLegion.Sim
                     }
                     case OfficialSimCommandKind.Forfeit:
                     {
-                        var abandon = RunBattle.Forfeit(_run, _session.Context);
-                        if (abandon != BattleAbandonStatus.Accepted)
+                        if (_forfeitHandler != null)
                         {
-                            detail = "CoreRejectedEnumeratedForfeit:" + abandon;
-                            return OfficialSimOutcome.SimulationError;
+                            var res = _forfeitHandler();
+                            if (res.Status != BattleAbandonStatus.Accepted)
+                            {
+                                detail = !string.IsNullOrEmpty(res.ErrorCode)
+                                    ? res.ErrorCode + ":" + (res.Detail ?? res.Status.ToString())
+                                    : "CoreRejectedEnumeratedForfeit:" + res.Status;
+                                return OfficialSimOutcome.SimulationError;
+                            }
+                        }
+                        else
+                        {
+                            var abandon = RunBattle.Forfeit(_run, _session.Context);
+                            if (abandon != BattleAbandonStatus.Accepted)
+                            {
+                                detail = "CoreRejectedEnumeratedForfeit:" + abandon;
+                                return OfficialSimOutcome.SimulationError;
+                            }
                         }
                         _session.Close();
                         CommandsExecuted++;
@@ -247,10 +335,13 @@ namespace DarkLegion.Sim
                     result.StopReason = AutoAttackStop.StopRequested;
                     break;
                 }
-                if (guard >= AutoAttackStepSafetyLimit)
+                if (guard >= _autoAttackStepLimit)
                 {
-                    result.StopReason = AutoAttackStop.StopRequested;
-                    result.HitSafetyCap = true;
+                    // EXEC06-D02: 마지막 단계로 전투가 끝났거나 공격할 것이 없으면 그 공식 정지 사유가 먼저다.
+                    // 한도 종료는 다음 공격이 실제로 남아 있을 때만 성립한다.
+                    var pending = _session.NextAutoAttack(previous);
+                    result.HitSafetyCap = pending.Stop == AutoAttackStop.None;
+                    result.StopReason = result.HitSafetyCap ? AutoAttackStop.StopRequested : pending.Stop;
                     break;
                 }
                 var step = _session.StepAutoAttack(previous);
@@ -314,6 +405,18 @@ namespace DarkLegion.Sim
 
         public int CountAllEvents() => _events.SnapshotBatches().Sum(b => b.Events.Count);
 
+        /// <summary>
+        /// 전투 중 실제 발생한 공식 이벤트·배치 전체의 내용·인자·순서 불변 기록을 캡처하고
+        /// Core <see cref="JudgmentRecorder"/>의 독립 카운터와 교차 검증한다 (PM-F01 / EXEC-03 R04, 부작용 0).
+        /// </summary>
+        public OfficialBattleEventLog CaptureEventLog() =>
+            OfficialBattleEventLog.FromSink(
+                _events,
+                expectedCoreJuCount: _session.Context.Events.NextJuSequence - 1,
+                expectedCoreEventCount: _session.Context.Events.NextEventSequence - 1,
+                hasActiveJu: _session.Context.Events.HasActiveJu,
+                sinkException: _session.Context.Events.LastSinkException);
+
         /// <summary>결정적 상태 동등성 비교용 전체 전투 상태 스냅샷을 캡처한다 (PM-F07).</summary>
         public OfficialBattleStateSnapshot CaptureBattleStateSnapshot() => OfficialStateComparer.CaptureBattle(_session.Context);
 
@@ -355,6 +458,9 @@ namespace DarkLegion.Sim
 
         public OfficialProductCatalog Catalog => _catalog;
 
+        /// <summary>전체 자동 공격 1회의 기술적 단계 한도. 제품 값은 <see cref="OfficialBattleSessionAdapter.AutoAttackStepSafetyLimit"/>이며 시험만 줄인다.</summary>
+        internal int AutoAttackStepLimit { get; set; } = OfficialBattleSessionAdapter.AutoAttackStepSafetyLimit;
+
         public OfficialCoreSimulator(OfficialProductCatalog catalog = null)
         {
             _catalog = catalog ?? DesignDataFiles.LoadOfficial();
@@ -364,15 +470,28 @@ namespace DarkLegion.Sim
         public OfficialBattleSessionAdapter OpenBattle(OfficialBattleSimRequest request)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
-            var profile = CreateUnlockedProfile(request.ClassId);
-            string runId = "SIM-BTL-" + request.ClassId + "-" + request.RunSeed.ToString(CultureInfo.InvariantCulture);
-            var started = _catalog.TryStartOfficialRun(runId, request.RunSeed, request.ClassId, profile, tutorialEnabled: false);
+            return OpenBattle(request.ClassId, request.EncounterId, request.RunSeed, request.BattleSeed);
+        }
+
+        private OfficialBattleSessionAdapter OpenBattle(string classId, string encounterId, long runSeed, int battleSeed)
+        {
+            var profile = CreateUnlockedProfile(classId);
+            string runId = StandaloneRunId(classId, runSeed);
+            var started = _catalog.TryStartOfficialRun(runId, runSeed, classId, profile, tutorialEnabled: false);
             if (!started.Started || started.Run == null)
                 throw new InvalidOperationException("공식 런 시작 실패: " + started.Status);
-            var battle = DarkLegion.Core.RunBattle.StartOfficial(started.Run, _catalog, request.EncounterId, request.BattleSeed);
+            var battle = DarkLegion.Core.RunBattle.StartOfficial(started.Run, _catalog, encounterId, battleSeed);
+            // EXEC-03 R04-D03: BattleScreenSession.Open 내부 BeginPlayerTurn()(JU#1) 이벤트 유실을 방지하기 위해 Open 직전에 Sink를 부착한다.
+            var preSink = OfficialBattleSessionAdapter.AttachPreOpenEventSink(battle);
             var session = BattleScreenSession.Open(started.Run, battle);
-            return new OfficialBattleSessionAdapter(started.Run, session, request.EncounterId, _catalog.ContentFingerprint);
+            return new OfficialBattleSessionAdapter(started.Run, session, encounterId, _catalog.ContentFingerprint, preSink, forfeitHandler: null, autoAttackStepLimit: AutoAttackStepLimit);
         }
+
+        internal static string StandaloneRunId(string classId, long seed) =>
+            "SIM-BTL-" + classId + "-" + seed.ToString(CultureInfo.InvariantCulture);
+
+        internal static string FullRunId(string classId, long seed) =>
+            "SIM-RUN-" + classId + "-" + seed.ToString(CultureInfo.InvariantCulture);
 
         /// <summary>공식 단일 인카운터 전투를 정책으로 실행한다.</summary>
         public OfficialSimResult RunBattle(OfficialBattleSimRequest request, IOfficialSimulationPolicy policy)
@@ -380,37 +499,66 @@ namespace DarkLegion.Sim
             if (request == null) throw new ArgumentNullException(nameof(request));
             if (policy == null) throw new ArgumentNullException(nameof(policy));
 
-            long policySeed = request.PolicySeed ?? DerivePolicySeed(request.RunSeed, request.ClassId, policy.PolicyId);
-            var result = CreateBaseResult(
-                request.ClassId,
-                request.RunSeed,
-                policySeed,
-                policy,
-                OfficialSimScope.SingleBattle,
-                maxFloor: 1);
+            // EXEC-06 PM-F05-01: 요청은 여기서 한 번만 읽고, 이후 실행은 불변 적용 설정만 사용한다.
+            var settings = OfficialAppliedExecutionSettings.ForBattle(request, policy, _catalog.ContentFingerprint, AutoAttackStepLimit);
+            var result = CreateBaseResult(settings);
 
+            OfficialBattleSessionAdapter adapter = null;
             try
             {
-                policy.BeginRun(new OfficialSimRunContext(request.ClassId, request.RunSeed, policySeed, _catalog.ContentFingerprint, OfficialSimScope.SingleBattle, 1));
-                var adapter = OpenBattle(request);
+                policy.BeginRun(new OfficialSimRunContext(settings.ClassId, settings.Seed, settings.AppliedPolicySeed, settings.ContentFingerprint, settings.Scope, settings.MaxFloor));
+                adapter = OpenBattle(settings.ClassId, settings.EncounterId, settings.Seed, settings.BattleSeed.Value);
                 int hpStart = adapter.Context.Player.CurrentHP;
-                policy.BeginBattle(new OfficialSimBattleContext(request.EncounterId, adapter.Context.BattleFloor, 1, adapter.Context.BattleNodeKind, request.BattleSeed));
+                var initialBattleSnap = adapter.CaptureBattleStateSnapshot();
+                policy.BeginBattle(new OfficialSimBattleContext(settings.EncounterId, adapter.Context.BattleFloor, 1, adapter.Context.BattleNodeKind, settings.BattleSeed.Value));
 
-                var battleOutcome = DriveBattleLoop(
+                if (settings.RecordBoundaryStates)
+                {
+                    AppendBattleBoundary(
+                        result,
+                        commandIndex: 0,
+                        command: null,
+                        phase: adapter.CaptureState().Phase,
+                        nodeId: "F" + adapter.Context.BattleFloor.ToString(CultureInfo.InvariantCulture) + "-N1",
+                        encounterId: settings.EncounterId,
+                        battleIndex: 0,
+                        kind: OfficialBoundaryKind.BattleInitial,
+                        snapshot: initialBattleSnap,
+                        executionOutcome: null);
+                }
+
+                var termination = DriveBattleLoop(
                     adapter,
                     policy,
-                    request.MaxBattleTurnsSafetyLimit,
-                    request.MaxActionsPerTurnSafetyLimit,
-                    request.RecordCommandTrace,
+                    settings,
+                    battleIndex: 0,
+                    nodeId: "F" + adapter.Context.BattleFloor.ToString(CultureInfo.InvariantCulture) + "-N1",
+                    encounterId: settings.EncounterId,
                     result,
-                    out string endReason,
                     out string errorCode);
+                var battleOutcome = termination.Outcome;
+                string endReason = termination.Reason;
 
                 var (installed, fired) = adapter.CountTrapEvents();
                 var battleSnap = adapter.CaptureBattleStateSnapshot();
-                result.Battles.Add(new OfficialSimBattleRecord
+                var eventLog = adapter.CaptureEventLog();
+                if (settings.RecordBoundaryStates)
                 {
-                    EncounterId = request.EncounterId,
+                    AppendBattleBoundary(
+                        result,
+                        commandIndex: result.CommandsExecuted,
+                        command: null,
+                        phase: adapter.CaptureState().Phase,
+                        nodeId: "F" + adapter.Context.BattleFloor.ToString(CultureInfo.InvariantCulture) + "-N1",
+                        encounterId: settings.EncounterId,
+                        battleIndex: 0,
+                        kind: OfficialBoundaryKind.BattleFinal,
+                        snapshot: battleSnap,
+                        executionOutcome: battleOutcome);
+                }
+                var battleRecord = new OfficialSimBattleRecord
+                {
+                    EncounterId = settings.EncounterId,
                     Floor = adapter.Context.BattleFloor,
                     Node = 1,
                     Kind = adapter.Context.BattleNodeKind,
@@ -424,17 +572,23 @@ namespace DarkLegion.Sim
                     TrapsFired = fired,
                     AutoAttackSteps = adapter.AutoAttackStepsExecuted,
                     LastAutoAttackStop = adapter.LastAutoAttackStop,
-                    CommandsExecuted = adapter.CommandsExecuted,
-                    EventCount = adapter.CountAllEvents(),
+                    CommandsExecuted = CountBattleCommands(result, 0),
+                    EventCount = eventLog.Events.Count,
+                    EventLog = eventLog,
                     BattleRngConsumed = adapter.Context.Random.ConsumedCount,
+                    InitialBattleSnapshot = initialBattleSnap,
                     FinalStateHash = battleSnap.SummaryHash,
                     FinalBattleSnapshot = battleSnap,
-                    EndReason = endReason
-                });
+                    EndReason = endReason,
+                    Termination = termination
+                };
+                battleRecord.AutoAttackTrace.AddRange(adapter.AutoAttackTrace);
+                result.Battles.Add(battleRecord);
 
                 result.Outcome = battleOutcome;
                 result.Classification = ClassificationOf(battleOutcome);
                 result.EndReason = endReason;
+                result.Termination = termination;
                 result.ErrorCode = errorCode;
                 result.FloorReached = adapter.Context.BattleFloor;
                 result.NodesCompleted = battleOutcome == OfficialSimOutcome.Victory ? 1 : 0;
@@ -444,13 +598,22 @@ namespace DarkLegion.Sim
                 result.FinalGold = adapter.Session.Run.Gold;
                 result.FinalDeckCardIds.AddRange(adapter.Session.Run.Deck.Select(c => c.CardId));
                 result.FinalRelicIds.AddRange(adapter.Session.Run.Relics);
+                result.FinalRunSnapshot = OfficialStateComparer.CaptureRun(
+                    adapter.Session.Run,
+                    OfficialRunSavePhase.BattleEntry,
+                    battleOutcome,
+                    endReason);
                 result.FinalBattleSnapshot = battleSnap;
                 result.FinalStateHash = battleSnap.SummaryHash;
                 return result;
             }
+            catch (OfficialStateInspectionException ex)
+            {
+                return FailStandaloneBattleWithError(result, "STATE_INSPECTION_FAILED", ex.ErrorKind + ":" + ex.MemberLabel + ": " + ex.Message, adapter);
+            }
             catch (Exception ex)
             {
-                return FailWithError(result, "UNHANDLED_EXCEPTION", ex.GetType().Name + ": " + ex.Message, null, OfficialRunSavePhase.Map);
+                return FailStandaloneBattleWithError(result, "UNHANDLED_EXCEPTION", ex.GetType().Name + ": " + ex.Message, adapter);
             }
         }
 
@@ -462,34 +625,74 @@ namespace DarkLegion.Sim
             if (request.MaxFloor < 1 || request.MaxFloor > 5)
                 throw new ArgumentOutOfRangeException(nameof(request), "MaxFloor must be 1..5");
 
-            long policySeed = request.PolicySeed ?? DerivePolicySeed(request.Seed, request.ClassId, policy.PolicyId);
-            var result = CreateBaseResult(request.ClassId, request.Seed, policySeed, policy, request.Scope, request.MaxFloor);
+            // EXEC-06 PM-F05-01: 요청은 여기서 한 번만 읽고, 이후 실행은 불변 적용 설정만 사용한다.
+            var settings = OfficialAppliedExecutionSettings.ForRun(request, policy, _catalog.ContentFingerprint, AutoAttackStepLimit);
+            var result = CreateBaseResult(settings);
 
-            OfficialRunCheckpointSession checkpoint = null;
-            int pendingEventLethalGen = 0;
-            IReadOnlyList<string> pendingSpecialCards = null;
-            IReadOnlyList<string> pendingEventCardChoices = null;
+            OfficialRunCheckpointSession checkpoint;
+            GameDataLoadResult eventData;
             try
             {
                 var memFs = request.MemoryFileSystem ?? new SimMemoryFileSystem();
                 var store = new OfficialRunCheckpointStore(VirtualSaveDir, memFs);
-                var eventData = new GameDataLoadResult();
-                var profile = CreateUnlockedProfile(request.ClassId);
-                string runId = "SIM-RUN-" + request.ClassId + "-" + request.Seed.ToString(CultureInfo.InvariantCulture);
+                eventData = new GameDataLoadResult();
+                var profile = CreateUnlockedProfile(settings.ClassId);
+                string runId = FullRunId(settings.ClassId, settings.Seed);
 
                 var startStatus = OfficialRunCheckpointSession.TryStartNew(
                     store,
                     _catalog,
                     runId,
-                    request.Seed,
-                    request.ClassId,
+                    settings.Seed,
+                    settings.ClassId,
                     profile,
                     out checkpoint,
                     eventData);
                 if (startStatus != OfficialCheckpointStatus.Ok || checkpoint == null)
                     return FailWithError(result, CheckpointErrorCode(startStatus, "OFFICIAL_START_FAILED"), startStatus.ToString(), null, OfficialRunSavePhase.Map);
+            }
+            catch (Exception ex)
+            {
+                return FailWithError(result, "UNHANDLED_EXCEPTION", ex.GetType().Name + ": " + ex.Message, null, OfficialRunSavePhase.Map);
+            }
+            return DriveRun(checkpoint, eventData, request, settings, policy, result);
+        }
 
-                policy.BeginRun(new OfficialSimRunContext(request.ClassId, request.Seed, policySeed, _catalog.ContentFingerprint, request.Scope, request.MaxFloor));
+        /// <summary>
+        /// 이미 시작된 공식 체크포인트 세션을 끝까지 실행한다. <see cref="Run"/>의 본체이며,
+        /// 시험이 시작 상태만 준비한 세션으로 같은 실행 경로를 검증할 수 있도록 internal로 둔다.
+        /// </summary>
+        internal OfficialSimResult DriveRun(
+            OfficialRunCheckpointSession checkpoint,
+            GameDataLoadResult eventData,
+            OfficialSimRequest request,
+            OfficialAppliedExecutionSettings settings,
+            IOfficialSimulationPolicy policy,
+            OfficialSimResult result)
+        {
+            int pendingEventLethalGen = 0;
+            IReadOnlyList<string> pendingSpecialCards = null;
+            IReadOnlyList<string> pendingEventCardChoices = null;
+            try
+            {
+                policy.BeginRun(new OfficialSimRunContext(settings.ClassId, settings.Seed, settings.AppliedPolicySeed, settings.ContentFingerprint, settings.Scope, settings.MaxFloor));
+
+                if (settings.RecordBoundaryStates)
+                {
+                    AppendRunBoundary(
+                        result,
+                        commandIndex: 0,
+                        command: null,
+                        phase: OfficialSimPhase.Map,
+                        run: checkpoint.Run,
+                        savePhase: checkpoint.Phase,
+                        outcome: OfficialSimOutcome.InProgress,
+                        reason: "RunInitial",
+                        pendingEventLethalGen: pendingEventLethalGen,
+                        pendingSpecialCards: pendingSpecialCards,
+                        pendingEventCardChoices: pendingEventCardChoices,
+                        kind: OfficialBoundaryKind.RunInitial);
+                }
 
                 BattleContext pendingSpecialBattle = null;
                 int totalSteps = 0;
@@ -504,13 +707,25 @@ namespace DarkLegion.Sim
                     if (run.Outcome == RunOutcome.Forfeit)
                         return FinalizeRunResult(result, run, checkpoint.Phase, OfficialSimOutcome.Forfeited, "Forfeited", pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
 
-                    if (request.Scope == OfficialSimScope.SingleBattle && result.Battles.Count >= 1 && run.VisitedNodeIds.Count >= 1)
+                    if (settings.Scope == OfficialSimScope.SingleBattle && result.Battles.Count >= 1 && run.VisitedNodeIds.Count >= 1)
                         return FinalizeRunResult(result, run, checkpoint.Phase, OfficialSimOutcome.ScopeCompleted, "SingleBattleCompleted", pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
-                    if (request.Scope == OfficialSimScope.UpToFloor && run.Floor > request.MaxFloor)
+                    if (settings.Scope == OfficialSimScope.UpToFloor && run.Floor > settings.MaxFloor)
                         return FinalizeRunResult(result, run, checkpoint.Phase, OfficialSimOutcome.ScopeCompleted, "ReachedTargetFloor", pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
 
-                    if (++totalSteps > request.MaxRunCommandsSafetyLimit)
-                        return FinalizeRunResult(result, run, checkpoint.Phase, OfficialSimOutcome.Unfinished, "RunCommandSafetyCap", pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
+                    int runCommandLimit = settings.RunCommandLimit.Value;
+                    if (++totalSteps > runCommandLimit)
+                    {
+                        var capEvidence = new OfficialTerminationEvidence(
+                            OfficialSimOutcome.Unfinished,
+                            OfficialTerminationEvidence.CapReason(OfficialSafetyCapKind.RunCommands, runCommandLimit),
+                            OfficialSafetyCapKind.RunCommands,
+                            runCommandLimit,
+                            totalSteps,
+                            result.CommandsExecuted,
+                            originBattleIndex: -1,
+                            turn: null);
+                        return FinalizeRunResult(result, run, checkpoint.Phase, capEvidence, pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
+                    }
 
                     var legalCommands = OfficialCommandEnumerator.EnumerateRun(
                         checkpoint,
@@ -547,8 +762,32 @@ namespace DarkLegion.Sim
                             pendingEventCardChoices);
                     }
 
-                    if (request.RecordCommandTrace) result.CommandTrace.Add(canonical.Key);
-                    result.CommandsExecuted++;
+                    int runCmdIndex = ++result.CommandsExecuted;
+                    if (settings.RecordCommandTrace)
+                        result.CommandTrace.Add(canonical.Key);
+                    if (settings.RecordCommandTrace || settings.RecordBoundaryStates)
+                        result.ExecutedCommands.Add(canonical);
+                    string runCmdNodeId = run.CurrentNodeId;
+                    int runCmdSlot = result.CommandExecutions.Count;
+                    int battlesBefore = result.Battles.Count;
+                    result.CommandExecutions.Add(OfficialCommandExecutionRecord.StartedRunCommand(runCmdIndex, canonical, runCmdNodeId));
+                    if (settings.RecordBoundaryStates)
+                    {
+                        AppendRunBoundary(
+                            result,
+                            commandIndex: runCmdIndex,
+                            command: canonical,
+                            phase: phase,
+                            run: run,
+                            savePhase: checkpoint.Phase,
+                            outcome: OfficialSimOutcome.InProgress,
+                            reason: "Before:" + canonical.Key,
+                            pendingEventLethalGen: pendingEventLethalGen,
+                            pendingSpecialCards: pendingSpecialCards,
+                            pendingEventCardChoices: pendingEventCardChoices,
+                            kind: OfficialBoundaryKind.BeforeRunCommand,
+                            executionOutcome: null);
+                    }
 
                     var execOutcome = ExecuteRunCommand(
                         checkpoint,
@@ -564,11 +803,79 @@ namespace DarkLegion.Sim
                         out string stopReason,
                         out string errorCode);
 
+                    // EXEC05-D04: 명령 실행 결과로 공식 RunState.Outcome이 이미 종료 상태로 전이된 경우
+                    // AfterRunCommand 경계와 RunFinal이 권위 RunOutcome과 불일치(InProgress 잔류)하지 않도록 즉시 동기화한다.
+                    if (execOutcome == OfficialSimOutcome.InProgress && checkpoint.Run.Outcome != RunOutcome.InProgress)
+                    {
+                        switch (checkpoint.Run.Outcome)
+                        {
+                            case RunOutcome.Victory:
+                                execOutcome = OfficialSimOutcome.Victory;
+                                stopReason = "OfficialRunVictory";
+                                break;
+                            case RunOutcome.Defeat:
+                                execOutcome = OfficialSimOutcome.Defeat;
+                                stopReason = checkpoint.Run.CurrentHp <= 0 ? "HPDepleted" : "RulesDefeat";
+                                break;
+                            case RunOutcome.Forfeit:
+                                execOutcome = OfficialSimOutcome.Forfeited;
+                                stopReason = "Forfeited";
+                                break;
+                        }
+                    }
+
+                    bool openedBattle = result.Battles.Count > battlesBefore;
+                    result.CommandExecutions[runCmdSlot] = new OfficialCommandExecutionRecord(
+                        commandIndex: runCmdIndex,
+                        command: canonical,
+                        battleIndex: -1,
+                        sessionSequence: 0,
+                        nodeId: runCmdNodeId,
+                        turn: 0,
+                        actionOrdinal: 0,
+                        firstJuSequence: 0,
+                        lastJuSequence: 0,
+                        autoAttackSteps: 0,
+                        autoAttackBlockAfter: null,
+                        executionOutcome: execOutcome,
+                        openedBattleIndex: openedBattle ? battlesBefore : -1,
+                        openedEncounterId: openedBattle ? result.Battles[battlesBefore].EncounterId : null);
+
+                    if (settings.RecordBoundaryStates)
+                    {
+                        var postPhase = InferPostRunPhase(checkpoint, pendingSpecialCards, pendingEventLethalGen, pendingEventCardChoices);
+                        AppendRunBoundary(
+                            result,
+                            commandIndex: runCmdIndex,
+                            command: canonical,
+                            phase: postPhase,
+                            run: checkpoint.Run,
+                            savePhase: checkpoint.Phase,
+                            outcome: execOutcome,
+                            reason: stopReason ?? ("After:" + canonical.Key),
+                            pendingEventLethalGen: pendingEventLethalGen,
+                            pendingSpecialCards: pendingSpecialCards,
+                            pendingEventCardChoices: pendingEventCardChoices,
+                            kind: OfficialBoundaryKind.AfterRunCommand,
+                            executionOutcome: execOutcome);
+                    }
+
                     if (execOutcome == OfficialSimOutcome.SimulationError)
                         return FailWithError(result, errorCode ?? "RUN_COMMAND_ERROR", stopReason, checkpoint.Run, checkpoint.Phase, pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
                     if (execOutcome != OfficialSimOutcome.InProgress)
+                    {
+                        // 전투 안에서 확정된 미완료·불법 명령은 그 전투의 종료 근거를 그대로 런 종료 근거로 쓴다.
+                        var battleEvidence = openedBattle ? result.Battles[battlesBefore].Termination : null;
+                        if (battleEvidence != null && battleEvidence.Outcome == execOutcome
+                            && (execOutcome == OfficialSimOutcome.Unfinished || execOutcome == OfficialSimOutcome.IllegalCommand))
+                            return FinalizeRunResult(result, checkpoint.Run, checkpoint.Phase, battleEvidence, pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
                         return FinalizeRunResult(result, checkpoint.Run, checkpoint.Phase, execOutcome, stopReason, pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
+                    }
                 }
+            }
+            catch (OfficialStateInspectionException ex)
+            {
+                return FailWithError(result, "STATE_INSPECTION_FAILED", ex.ErrorKind + ":" + ex.MemberLabel + ": " + ex.Message, checkpoint?.Run, checkpoint?.Phase ?? OfficialRunSavePhase.Map, pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
             }
             catch (Exception ex)
             {
@@ -963,6 +1270,8 @@ namespace DarkLegion.Sim
         {
             stopReason = null;
             errorCode = null;
+            var settings = result.AppliedSettings
+                ?? OfficialAppliedExecutionSettings.ForRun(request, policy, _catalog.ContentFingerprint, AutoAttackStepLimit);
             var run = checkpoint.Run;
             int floor = run.Floor;
             int node = run.Node;
@@ -995,22 +1304,73 @@ namespace DarkLegion.Sim
                 encounterId = _catalog.EncounterIdAt(floor, node);
             }
 
+            // EXEC-03 R04-D03: BattleScreenSession.Open 내부 BeginPlayerTurn()(JU#1) 이벤트 유실을 방지하기 위해 Open 직전에 Sink를 부착한다.
+            var preSink = OfficialBattleSessionAdapter.AttachPreOpenEventSink(battle);
             var session = BattleScreenSession.Open(run, battle);
-            var adapter = new OfficialBattleSessionAdapter(run, session, encounterId, _catalog.ContentFingerprint);
+            // EXEC05-D01: 런 내부 전투 포기는 checkpoint.TryForfeit()를 경유해 SettlementPending 및 Settlement 확정을 공식 계약대로 기록한다.
+            var adapter = new OfficialBattleSessionAdapter(
+                run,
+                session,
+                encounterId,
+                _catalog.ContentFingerprint,
+                preSink,
+                forfeitHandler: () =>
+                {
+                    var st = checkpoint.TryForfeit();
+                    if (st == OfficialCheckpointStatus.Ok)
+                        return (BattleAbandonStatus.Accepted, null, null);
+                    return (BattleAbandonStatus.NotAllowedState, CheckpointErrorCode(st, "FORFEIT_FAILED"), st + ":" + checkpoint.LastActionStatus);
+                },
+                autoAttackStepLimit: settings.AutoAttackStepLimit);
+            var initialBattleSnap = adapter.CaptureBattleStateSnapshot();
+            int battleIndex = result.Battles.Count;
+            string battleNodeId = run.CurrentNodeId;
             policy.BeginBattle(new OfficialSimBattleContext(encounterId, floor, node, kind, (int)run.NodeSeed));
 
-            var battleOutcome = DriveBattleLoop(
+            if (settings.RecordBoundaryStates)
+            {
+                AppendBattleBoundary(
+                    result,
+                    commandIndex: result.CommandsExecuted,
+                    command: null,
+                    phase: adapter.CaptureState().Phase,
+                    nodeId: battleNodeId,
+                    encounterId: encounterId,
+                    battleIndex: battleIndex,
+                    kind: OfficialBoundaryKind.BattleInitial,
+                    snapshot: initialBattleSnap,
+                    executionOutcome: null);
+            }
+
+            var termination = DriveBattleLoop(
                 adapter,
                 policy,
-                request.MaxBattleTurnsSafetyLimit,
-                request.MaxActionsPerTurnSafetyLimit,
-                request.RecordCommandTrace,
+                settings,
+                battleIndex,
+                battleNodeId,
+                encounterId,
                 result,
-                out string battleEndReason,
                 out string battleErrorCode);
+            var battleOutcome = termination.Outcome;
+            string battleEndReason = termination.Reason;
 
             var (installed, fired) = adapter.CountTrapEvents();
             var battleSnap = adapter.CaptureBattleStateSnapshot();
+            var eventLog = adapter.CaptureEventLog();
+            if (settings.RecordBoundaryStates)
+            {
+                AppendBattleBoundary(
+                    result,
+                    commandIndex: result.CommandsExecuted,
+                    command: null,
+                    phase: adapter.CaptureState().Phase,
+                    nodeId: battleNodeId,
+                    encounterId: encounterId,
+                    battleIndex: battleIndex,
+                    kind: OfficialBoundaryKind.BattleFinal,
+                    snapshot: battleSnap,
+                    executionOutcome: battleOutcome);
+            }
             var battleRec = new OfficialSimBattleRecord
             {
                 EncounterId = encounterId,
@@ -1027,13 +1387,17 @@ namespace DarkLegion.Sim
                 TrapsFired = fired,
                 AutoAttackSteps = adapter.AutoAttackStepsExecuted,
                 LastAutoAttackStop = adapter.LastAutoAttackStop,
-                CommandsExecuted = adapter.CommandsExecuted,
-                EventCount = adapter.CountAllEvents(),
+                CommandsExecuted = CountBattleCommands(result, battleIndex),
+                EventCount = eventLog.Events.Count,
+                EventLog = eventLog,
                 BattleRngConsumed = battle.Random.ConsumedCount,
+                InitialBattleSnapshot = initialBattleSnap,
                 FinalStateHash = battleSnap.SummaryHash,
                 FinalBattleSnapshot = battleSnap,
-                EndReason = battleEndReason
+                EndReason = battleEndReason,
+                Termination = termination
             };
+            battleRec.AutoAttackTrace.AddRange(adapter.AutoAttackTrace);
             result.Battles.Add(battleRec);
 
             if (battleOutcome == OfficialSimOutcome.SimulationError)
@@ -1115,18 +1479,26 @@ namespace DarkLegion.Sim
             return OfficialSimOutcome.InProgress;
         }
 
-        private static OfficialSimOutcome DriveBattleLoop(
+        private static OfficialTerminationEvidence DriveBattleLoop(
             OfficialBattleSessionAdapter adapter,
             IOfficialSimulationPolicy policy,
-            int maxTurnsSafety,
-            int maxActionsPerTurnSafety,
-            bool recordTrace,
+            OfficialAppliedExecutionSettings settings,
+            int battleIndex,
+            string nodeId,
+            string encounterId,
             OfficialSimResult result,
-            out string endReason,
             out string errorCode)
         {
-            endReason = null;
             errorCode = null;
+            bool recordTrace = settings.RecordCommandTrace;
+            bool recordBoundaryStates = settings.RecordBoundaryStates;
+
+            // 종료를 판정한 지점에서 그때의 값으로 근거를 만든다. 결과 요약에서 되돌려 복사하지 않는다 (PM-F05-01).
+            OfficialTerminationEvidence End(OfficialSimOutcome outcome, string reason) =>
+                new OfficialTerminationEvidence(outcome, reason, OfficialSafetyCapKind.None, null, null, result.CommandsExecuted, battleIndex, adapter.Context.Turn);
+            OfficialTerminationEvidence EndByCap(OfficialSafetyCapKind kind, int limit, int counter) =>
+                new OfficialTerminationEvidence(OfficialSimOutcome.Unfinished, OfficialTerminationEvidence.CapReason(kind, limit), kind, limit, counter, result.CommandsExecuted, battleIndex, adapter.Context.Turn);
+
             int currentTurn = adapter.Context.Turn;
             int actionsThisTurn = 0;
 
@@ -1136,32 +1508,24 @@ namespace DarkLegion.Sim
                 if (pre == OfficialSimOutcome.SimulationError)
                 {
                     errorCode = "BATTLE_EMERGENCY_STOPPED";
-                    endReason = preDetail;
-                    return OfficialSimOutcome.SimulationError;
+                    return End(OfficialSimOutcome.SimulationError, preDetail);
                 }
                 if (pre == OfficialSimOutcome.Victory || pre == OfficialSimOutcome.Defeat || pre == OfficialSimOutcome.Forfeited)
                 {
-                    endReason = pre == OfficialSimOutcome.Defeat
+                    return End(pre, pre == OfficialSimOutcome.Defeat
                         ? (adapter.Context.Player.CurrentHP <= 0 ? "HPDepleted" : "RulesDefeat")
-                        : pre.ToString();
-                    return pre;
+                        : (pre == OfficialSimOutcome.Victory ? "BattleVictory" : "Forfeited"));
                 }
 
-                if (adapter.Context.Turn > maxTurnsSafety)
-                {
-                    endReason = "TurnSafetyCap:" + maxTurnsSafety.ToString(CultureInfo.InvariantCulture);
-                    return OfficialSimOutcome.Unfinished;
-                }
+                if (adapter.Context.Turn > settings.BattleTurnLimit)
+                    return EndByCap(OfficialSafetyCapKind.BattleTurn, settings.BattleTurnLimit, adapter.Context.Turn);
                 if (adapter.Context.Turn != currentTurn)
                 {
                     currentTurn = adapter.Context.Turn;
                     actionsThisTurn = 0;
                 }
-                if (actionsThisTurn >= maxActionsPerTurnSafety)
-                {
-                    endReason = "ActionSafetyCap:" + maxActionsPerTurnSafety.ToString(CultureInfo.InvariantCulture);
-                    return OfficialSimOutcome.Unfinished;
-                }
+                if (actionsThisTurn >= settings.ActionsPerTurnLimit)
+                    return EndByCap(OfficialSafetyCapKind.ActionsPerTurn, settings.ActionsPerTurnLimit, actionsThisTurn);
 
                 var legal = adapter.GetLegalCommands(includeForfeit: true);
                 if (legal.Count == 0)
@@ -1169,14 +1533,10 @@ namespace DarkLegion.Sim
                     if (adapter.Context.ActiveChoice != null && adapter.Context.State != BattleState.WaitingDiscard)
                     {
                         errorCode = "UNSUPPORTED_ACTIVE_CHOICE";
-                        endReason = "choiceSeq=" + adapter.Context.ActiveChoice.Id.Sequence + " state=" + adapter.Context.State;
+                        return End(OfficialSimOutcome.SimulationError, "choiceSeq=" + adapter.Context.ActiveChoice.Id.Sequence + " state=" + adapter.Context.State);
                     }
-                    else
-                    {
-                        errorCode = "NO_LEGAL_BATTLE_COMMANDS";
-                        endReason = "state=" + adapter.Context.State + " turn=" + adapter.Context.Turn;
-                    }
-                    return OfficialSimOutcome.SimulationError;
+                    errorCode = "NO_LEGAL_BATTLE_COMMANDS";
+                    return End(OfficialSimOutcome.SimulationError, "state=" + adapter.Context.State + " turn=" + adapter.Context.Turn);
                 }
 
                 var state = adapter.CaptureState();
@@ -1185,45 +1545,95 @@ namespace DarkLegion.Sim
                 if (canonical == null)
                 {
                     result.IllegalCommandAttempts++;
-                    endReason = chosen == null ? "NullCommand" : "IllegalBattleCommand:" + chosen.Key;
-                    return OfficialSimOutcome.IllegalCommand;
+                    return End(OfficialSimOutcome.IllegalCommand, chosen == null ? "NullCommand" : "IllegalBattleCommand:" + chosen.Key);
                 }
 
-                if (recordTrace) result.CommandTrace.Add(canonical.Key);
-                result.CommandsExecuted++;
+                int battleCmdIndex = ++result.CommandsExecuted;
+                if (recordTrace)
+                    result.CommandTrace.Add(canonical.Key);
+                if (recordTrace || recordBoundaryStates)
+                    result.ExecutedCommands.Add(canonical);
+                if (recordBoundaryStates)
+                {
+                    AppendBattleBoundary(
+                        result,
+                        commandIndex: battleCmdIndex,
+                        command: canonical,
+                        phase: state.Phase,
+                        nodeId: nodeId,
+                        encounterId: encounterId,
+                        battleIndex: battleIndex,
+                        kind: OfficialBoundaryKind.BeforeBattleCommand,
+                        snapshot: adapter.CaptureBattleStateSnapshot(),
+                        executionOutcome: null);
+                }
                 actionsThisTurn++;
 
-                var stepOutcome = adapter.TryExecute(canonical, legal, out string stepDetail);
+                int turnBefore = adapter.Context.Turn;
+                int stepsBefore = adapter.AutoAttackStepsExecuted;
+                int nextJuBefore = adapter.Context.Events.NextJuSequence;
+                int sessionSequence = adapter.Context.SessionId.SessionSequence;
+
+                var stepOutcome = adapter.TryExecute(canonical, legal, battleCmdIndex, out string stepDetail);
+
+                int nextJuAfter = adapter.Context.Events.NextJuSequence;
+                int stepsTaken = adapter.AutoAttackStepsExecuted - stepsBefore;
+                result.CommandExecutions.Add(new OfficialCommandExecutionRecord(
+                    commandIndex: battleCmdIndex,
+                    command: canonical,
+                    battleIndex: battleIndex,
+                    sessionSequence: sessionSequence,
+                    nodeId: nodeId,
+                    turn: turnBefore,
+                    actionOrdinal: actionsThisTurn,
+                    firstJuSequence: nextJuAfter > nextJuBefore ? nextJuBefore : 0,
+                    lastJuSequence: nextJuAfter > nextJuBefore ? nextJuAfter - 1 : 0,
+                    autoAttackSteps: stepsTaken,
+                    autoAttackBlockAfter: adapter.Session.NextAutoAttack(null).Stop,
+                    executionOutcome: stepOutcome));
+                if (recordBoundaryStates)
+                {
+                    AppendBattleBoundary(
+                        result,
+                        commandIndex: battleCmdIndex,
+                        command: canonical,
+                        phase: adapter.CaptureState().Phase,
+                        nodeId: nodeId,
+                        encounterId: encounterId,
+                        battleIndex: battleIndex,
+                        kind: OfficialBoundaryKind.AfterBattleCommand,
+                        snapshot: adapter.CaptureBattleStateSnapshot(),
+                        executionOutcome: stepOutcome);
+                }
                 if (stepOutcome == OfficialSimOutcome.SimulationError)
                 {
                     errorCode = "BATTLE_EXECUTION_ERROR";
-                    endReason = stepDetail;
-                    return OfficialSimOutcome.SimulationError;
+                    return End(OfficialSimOutcome.SimulationError, stepDetail);
                 }
                 if (stepOutcome == OfficialSimOutcome.IllegalCommand)
                 {
                     result.IllegalCommandAttempts++;
-                    endReason = stepDetail;
-                    return OfficialSimOutcome.IllegalCommand;
+                    return End(OfficialSimOutcome.IllegalCommand, stepDetail);
                 }
                 if (stepOutcome == OfficialSimOutcome.Unfinished)
-                {
-                    endReason = stepDetail;
-                    return OfficialSimOutcome.Unfinished;
-                }
+                    return EndByCap(OfficialSafetyCapKind.AutoAttackSteps, settings.AutoAttackStepLimit, stepsTaken);
                 if (stepOutcome == OfficialSimOutcome.Forfeited)
-                {
-                    endReason = "Forfeited";
-                    return OfficialSimOutcome.Forfeited;
-                }
+                    return End(OfficialSimOutcome.Forfeited, "Forfeited");
                 if (stepOutcome == OfficialSimOutcome.Victory || stepOutcome == OfficialSimOutcome.Defeat)
                 {
-                    endReason = stepOutcome == OfficialSimOutcome.Defeat
+                    return End(stepOutcome, stepOutcome == OfficialSimOutcome.Defeat
                         ? (adapter.Context.Player.CurrentHP <= 0 ? "HPDepleted" : "RulesDefeat")
-                        : "BattleVictory";
-                    return stepOutcome;
+                        : "BattleVictory");
                 }
             }
+        }
+
+        /// <summary>실행 루프가 그 전투에서 실제로 내린 명령 수. 실행기가 거부한 마지막 명령도 센다 (EXEC06-D03).</summary>
+        private static int CountBattleCommands(OfficialSimResult result, int battleIndex)
+        {
+            int count = 0;
+            for (int i = result.CommandExecutions.Count - 1; i >= 0 && result.CommandExecutions[i].BattleIndex == battleIndex; i--) count++;
+            return count;
         }
 
         private OfficialSimState CaptureRunState(
@@ -1258,24 +1668,21 @@ namespace DarkLegion.Sim
                 ev: ev);
         }
 
-        private OfficialSimResult CreateBaseResult(
-            string classId,
-            long seed,
-            long policySeed,
-            IOfficialSimulationPolicy policy,
-            OfficialSimScope scope,
-            int maxFloor)
+        internal static OfficialSimResult CreateBaseResult(OfficialAppliedExecutionSettings settings)
         {
             return new OfficialSimResult
             {
-                ClassId = classId,
-                Seed = seed,
-                PolicySeed = policySeed,
-                PolicyId = policy.PolicyId,
-                PolicyVersion = policy.PolicyVersion,
-                ContentFingerprint = _catalog.ContentFingerprint,
-                Scope = scope,
-                MaxFloor = maxFloor,
+                AppliedSettings = settings,
+                ClassId = settings.ClassId,
+                Seed = settings.Seed,
+                PolicySeed = settings.AppliedPolicySeed,
+                PolicyId = settings.PolicyId,
+                PolicyVersion = settings.PolicyVersion,
+                ContentFingerprint = settings.ContentFingerprint,
+                Scope = settings.Scope,
+                MaxFloor = settings.MaxFloor,
+                IsStandaloneBattle = settings.IsStandaloneBattle,
+                BoundaryStatesRecorded = settings.RecordBoundaryStates,
                 Outcome = OfficialSimOutcome.InProgress,
                 Classification = "InProgress"
             };
@@ -1289,8 +1696,28 @@ namespace DarkLegion.Sim
             string reason,
             int pendingEventLethalGen,
             IReadOnlyList<string> pendingSpecialCards,
+            IReadOnlyList<string> pendingEventCardChoices) =>
+            FinalizeRunResult(
+                result,
+                run,
+                savePhase,
+                new OfficialTerminationEvidence(outcome, reason, OfficialSafetyCapKind.None, null, null, result.CommandsExecuted, originBattleIndex: -1, turn: null),
+                pendingEventLethalGen,
+                pendingSpecialCards,
+                pendingEventCardChoices);
+
+        private static OfficialSimResult FinalizeRunResult(
+            OfficialSimResult result,
+            RunState run,
+            OfficialRunSavePhase savePhase,
+            OfficialTerminationEvidence termination,
+            int pendingEventLethalGen,
+            IReadOnlyList<string> pendingSpecialCards,
             IReadOnlyList<string> pendingEventCardChoices)
         {
+            var outcome = termination.Outcome;
+            string reason = termination.Reason;
+            result.Termination = termination;
             result.Outcome = outcome;
             result.Classification = ClassificationOf(outcome);
             result.EndReason = reason;
@@ -1298,6 +1725,62 @@ namespace DarkLegion.Sim
             var snapshot = OfficialStateComparer.CaptureRun(run, savePhase, outcome, reason, pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
             result.FinalRunSnapshot = snapshot;
             result.FinalStateHash = snapshot.SummaryHash;
+            if (result.BoundaryStatesRecorded)
+            {
+                result.BoundaryStates.Add(new OfficialBoundaryStateRecord(
+                    sequence: result.BoundaryStates.Count,
+                    commandIndex: result.CommandsExecuted,
+                    command: null,
+                    phase: OfficialSimPhase.Terminal,
+                    nodeId: run?.CurrentNodeId ?? string.Empty,
+                    encounterId: string.Empty,
+                    battleIndex: -1,
+                    boundaryKind: OfficialBoundaryKind.RunFinal,
+                    runSnapshot: snapshot,
+                    executionOutcome: outcome));
+            }
+            return result;
+        }
+
+        private static OfficialSimResult FailStandaloneBattleWithError(
+            OfficialSimResult result,
+            string errorCode,
+            string detail,
+            OfficialBattleSessionAdapter adapter)
+        {
+            result.Outcome = OfficialSimOutcome.SimulationError;
+            result.Classification = BattleOutcomeClassification.SimulationError;
+            result.ErrorCode = errorCode;
+            result.ErrorDetail = detail;
+            result.EndReason = errorCode;
+            result.Termination = new OfficialTerminationEvidence(OfficialSimOutcome.SimulationError, errorCode, OfficialSafetyCapKind.None, null, null, result.CommandsExecuted, originBattleIndex: -1, turn: null);
+            OfficialBattleStateSnapshot snap = null;
+            if (adapter != null)
+            {
+                try { snap = adapter.CaptureBattleStateSnapshot(); }
+                catch (OfficialStateInspectionException ex)
+                {
+                    snap = OfficialBattleStateSnapshot.CreateUncomparableFailure("STATE_INSPECTION_FAILED", ex.Message);
+                }
+                try
+                {
+                    result.FinalRunSnapshot = OfficialStateComparer.CaptureRun(
+                        adapter.Session.Run,
+                        OfficialRunSavePhase.BattleEntry,
+                        OfficialSimOutcome.SimulationError,
+                        errorCode);
+                }
+                catch (OfficialStateInspectionException ex)
+                {
+                    result.FinalRunSnapshot = OfficialRunStateSnapshot.CreateUncomparableFailure("STATE_INSPECTION_FAILED", ex.Message);
+                }
+            }
+            else
+            {
+                snap = OfficialBattleStateSnapshot.CreateUncomparableFailure(errorCode, detail);
+            }
+            result.FinalBattleSnapshot = snap;
+            result.FinalStateHash = snap.SummaryHash;
             return result;
         }
 
@@ -1316,11 +1799,110 @@ namespace DarkLegion.Sim
             result.ErrorCode = errorCode;
             result.ErrorDetail = detail;
             result.EndReason = errorCode;
+            result.Termination = new OfficialTerminationEvidence(OfficialSimOutcome.SimulationError, errorCode, OfficialSafetyCapKind.None, null, null, result.CommandsExecuted, originBattleIndex: -1, turn: null);
             PopulateRunSummary(result, run);
-            var snapshot = OfficialStateComparer.CaptureRun(run, savePhase, OfficialSimOutcome.SimulationError, errorCode, pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
+            OfficialRunStateSnapshot snapshot;
+            try
+            {
+                snapshot = OfficialStateComparer.CaptureRun(run, savePhase, OfficialSimOutcome.SimulationError, errorCode, pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
+            }
+            catch (OfficialStateInspectionException ex)
+            {
+                snapshot = OfficialRunStateSnapshot.CreateUncomparableFailure("STATE_INSPECTION_FAILED", ex.Message);
+            }
             result.FinalRunSnapshot = snapshot;
             result.FinalStateHash = snapshot.SummaryHash;
+            if (result.BoundaryStatesRecorded && run != null)
+            {
+                result.BoundaryStates.Add(new OfficialBoundaryStateRecord(
+                    sequence: result.BoundaryStates.Count,
+                    commandIndex: result.CommandsExecuted,
+                    command: null,
+                    phase: OfficialSimPhase.Terminal,
+                    nodeId: run.CurrentNodeId ?? string.Empty,
+                    encounterId: string.Empty,
+                    battleIndex: -1,
+                    boundaryKind: OfficialBoundaryKind.RunFinal,
+                    runSnapshot: snapshot,
+                    executionOutcome: OfficialSimOutcome.SimulationError));
+            }
             return result;
+        }
+
+        private static void AppendRunBoundary(
+            OfficialSimResult result,
+            int commandIndex,
+            OfficialSimCommand command,
+            OfficialSimPhase phase,
+            RunState run,
+            OfficialRunSavePhase savePhase,
+            OfficialSimOutcome outcome,
+            string reason,
+            int pendingEventLethalGen,
+            IReadOnlyList<string> pendingSpecialCards,
+            IReadOnlyList<string> pendingEventCardChoices,
+            OfficialBoundaryKind kind,
+            OfficialSimOutcome? executionOutcome = null)
+        {
+            var snap = OfficialStateComparer.CaptureRun(run, savePhase, outcome, reason, pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
+            result.BoundaryStates.Add(new OfficialBoundaryStateRecord(
+                sequence: result.BoundaryStates.Count,
+                commandIndex: commandIndex,
+                command: command,
+                phase: phase,
+                nodeId: run?.CurrentNodeId ?? string.Empty,
+                encounterId: string.Empty,
+                battleIndex: -1,
+                boundaryKind: kind,
+                runSnapshot: snap,
+                executionOutcome: executionOutcome));
+        }
+
+        private static void AppendBattleBoundary(
+            OfficialSimResult result,
+            int commandIndex,
+            OfficialSimCommand command,
+            OfficialSimPhase phase,
+            string nodeId,
+            string encounterId,
+            int battleIndex,
+            OfficialBoundaryKind kind,
+            OfficialBattleStateSnapshot snapshot,
+            OfficialSimOutcome? executionOutcome = null)
+        {
+            result.BoundaryStates.Add(new OfficialBoundaryStateRecord(
+                sequence: result.BoundaryStates.Count,
+                commandIndex: commandIndex,
+                command: command,
+                phase: phase,
+                nodeId: nodeId,
+                encounterId: encounterId,
+                battleIndex: battleIndex,
+                boundaryKind: kind,
+                battleSnapshot: snapshot,
+                executionOutcome: executionOutcome));
+        }
+
+        private static OfficialSimPhase InferPostRunPhase(
+            OfficialRunCheckpointSession checkpoint,
+            IReadOnlyList<string> pendingSpecialCards,
+            int pendingEventLethalGen,
+            IReadOnlyList<string> pendingEventCardChoices)
+        {
+            var run = checkpoint?.Run;
+            if (run == null || run.Outcome != RunOutcome.InProgress || !checkpoint.IsPlayable)
+                return OfficialSimPhase.Terminal;
+            if (pendingSpecialCards != null) return OfficialSimPhase.EventSpecialBattleReward;
+            if (checkpoint.TryGetRevealedReward(out var offer) && !offer.Confirmed) return OfficialSimPhase.BattleReward;
+            if (checkpoint.Phase == OfficialRunSavePhase.ShopOpen) return OfficialSimPhase.Shop;
+            if (checkpoint.Phase == OfficialRunSavePhase.RestPending) return OfficialSimPhase.Rest;
+            if (checkpoint.Phase == OfficialRunSavePhase.EventPending)
+            {
+                if (pendingEventLethalGen > 0) return OfficialSimPhase.EventLethalConfirm;
+                if (pendingEventCardChoices != null && pendingEventCardChoices.Count > 0) return OfficialSimPhase.EventCardChoice;
+                return OfficialSimPhase.Event;
+            }
+            return OfficialSimPhase.Map;
         }
 
         private static string CheckpointErrorCode(OfficialCheckpointStatus status, string fallbackCode)

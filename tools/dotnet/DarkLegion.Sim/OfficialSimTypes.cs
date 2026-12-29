@@ -931,6 +931,11 @@ namespace DarkLegion.Sim
         public int MaxFloor { get; set; } = 5;
         public bool RecordCommandTrace { get; set; } = true;
         /// <summary>
+        /// 공식 명령 실행 경계별 중간 상태 스냅샷 기록 여부 (IMP-061A EXEC-02 PM-F02).
+        /// 활성화 여부는 게임 실행 결과·RNG·정책 선택에 일절 영향을 주지 않는다.
+        /// </summary>
+        public bool RecordBoundaryStates { get; set; } = false;
+        /// <summary>
         /// 기술적 무한 루프 방지용 전투 턴 안전 제한 (공식 게임 규칙의 턴 상한이 아니다).
         /// 도달 시 패배가 아니라 <see cref="OfficialSimOutcome.Unfinished"/>로 분류한다.
         /// </summary>
@@ -955,8 +960,42 @@ namespace DarkLegion.Sim
         public int BattleSeed { get; set; } = 2026;
         public long? PolicySeed { get; set; }
         public bool RecordCommandTrace { get; set; } = true;
+        /// <summary>공식 명령 실행 경계별 중간 상태 스냅샷 기록 여부 (PM-F02).</summary>
+        public bool RecordBoundaryStates { get; set; } = false;
         public int MaxBattleTurnsSafetyLimit { get; set; } = 200;
         public int MaxActionsPerTurnSafetyLimit { get; set; } = 200;
+    }
+
+    /// <summary>
+    /// 자동 공격 1회 호출(<see cref="OfficialSimCommandKind.AutoAttackStep"/> 또는 <see cref="OfficialSimCommandKind.AutoAttackAll"/>)과
+    /// 실제 Core <c>Attack</c> JU 구간 사이의 불변 관측 기록 (IMP-061A EXEC-05 PM-F04-02).
+    /// 요약 수치(<c>AutoAttackSteps</c>, <c>LastAutoAttackStop</c>)를 자기 복사가 아니라 Core <c>EventLog.Batches</c> 및
+    /// <c>ExecutedCommands</c>와 독립 교차 검증할 수 있는 근거로 제공한다.
+    /// </summary>
+    public sealed class OfficialAutoAttackInvocationRecord
+    {
+        public int CommandIndex { get; }
+        public bool IsAutoAll { get; }
+        public int StepCount { get; }
+        public AutoAttackStop StopReason { get; }
+        public int FirstJuSequence { get; }
+        public int LastJuSequence { get; }
+
+        public OfficialAutoAttackInvocationRecord(
+            int commandIndex,
+            bool isAutoAll,
+            int stepCount,
+            AutoAttackStop stopReason,
+            int firstJuSequence,
+            int lastJuSequence)
+        {
+            CommandIndex = commandIndex;
+            IsAutoAll = isAutoAll;
+            StepCount = stepCount;
+            StopReason = stopReason;
+            FirstJuSequence = firstJuSequence;
+            LastJuSequence = lastJuSequence;
+        }
     }
 
     /// <summary>전투 1건의 공식 실행 기록.</summary>
@@ -976,14 +1015,22 @@ namespace DarkLegion.Sim
         public int TrapsFired { get; set; }
         public int AutoAttackSteps { get; set; }
         public AutoAttackStop LastAutoAttackStop { get; set; }
+        /// <summary>실제 실행된 자동 공격 호출별 Core Attack JU 구간 관측 기록 (EXEC-05 PM-F04-02).</summary>
+        public List<OfficialAutoAttackInvocationRecord> AutoAttackTrace { get; } = new List<OfficialAutoAttackInvocationRecord>();
         public int CommandsExecuted { get; set; }
         public int EventCount { get; set; }
+        /// <summary>실제 발생한 공식 전투 이벤트의 내용·인자·순서 불변 기록 (PM-F01).</summary>
+        public OfficialBattleEventLog EventLog { get; set; }
         public long BattleRngConsumed { get; set; }
+        /// <summary>전투 개시 직후(1턴 시작 정착 시점)의 구조화 전투 스냅샷 (EXEC-05 PM-F04-02 HpStart/Floor/Kind 독립 검증용).</summary>
+        public OfficialBattleStateSnapshot InitialBattleSnapshot { get; set; }
         /// <summary>보고·식별용 요약 SHA-256 해시. 실제 상태 동등성 판정은 <see cref="FinalBattleSnapshot"/> 비교를 사용한다 (PM-F07).</summary>
         public string FinalStateHash { get; set; }
         /// <summary>결정적 상태 동등성 비교용 구조화 전투 스냅샷 (PM-F07).</summary>
         public OfficialBattleStateSnapshot FinalBattleSnapshot { get; set; }
         public string EndReason { get; set; }
+        /// <summary>이 전투가 끝난다고 판정한 지점의 불변 근거 (EXEC-06 PM-F05-01).</summary>
+        public OfficialTerminationEvidence Termination { get; set; }
     }
 
     /// <summary>공식 시뮬레이션 실행 결과 및 재현 근거.</summary>
@@ -997,6 +1044,8 @@ namespace DarkLegion.Sim
         public string ContentFingerprint { get; set; }
         public OfficialSimScope Scope { get; set; }
         public int MaxFloor { get; set; }
+        /// <summary>단독 전투(<see cref="OfficialCoreSimulator.RunBattle"/>) 실행 여부 (EXEC-03 R01 수명주기 구분용).</summary>
+        public bool IsStandaloneBattle { get; set; }
         public OfficialSimOutcome Outcome { get; set; }
         /// <summary>
         /// <see cref="BattleOutcomeClassification"/> 계약 문자열.
@@ -1026,6 +1075,405 @@ namespace DarkLegion.Sim
         public List<int> ClearedFloors { get; } = new List<int>();
         public List<OfficialSimBattleRecord> Battles { get; } = new List<OfficialSimBattleRecord>();
         public List<string> CommandTrace { get; } = new List<string>();
+        /// <summary>실행된 공식 명령 전체 인자 불변 기록 (PM-F02 명령-상태 대응 검증용).</summary>
+        public List<OfficialSimCommand> ExecutedCommands { get; } = new List<OfficialSimCommand>();
+        /// <summary>공식 명령 실행 경계별 중간 상태 스냅샷 기록 (PM-F02).</summary>
+        public List<OfficialBoundaryStateRecord> BoundaryStates { get; } = new List<OfficialBoundaryStateRecord>();
+        public bool BoundaryStatesRecorded { get; set; }
+        /// <summary>실행을 시작할 때 요청에서 복사한 실제 적용 설정 (EXEC-06 PM-F05-01).</summary>
+        public OfficialAppliedExecutionSettings AppliedSettings { get; set; }
+        /// <summary>실행이 끝난다고 판정한 지점의 불변 근거 (EXEC-06 PM-F05-01).</summary>
+        public OfficialTerminationEvidence Termination { get; set; }
+        /// <summary>실제 실행한 모든 명령의 실행 근거. 관측 설정과 무관하게 명령 순서대로 기록한다 (EXEC-06 PM-F05-02).</summary>
+        public List<OfficialCommandExecutionRecord> CommandExecutions { get; } = new List<OfficialCommandExecutionRecord>();
+    }
+
+    /// <summary>
+    /// 닫힌 공식 <see cref="JudgmentEventBatch"/> 1건의 불변 배치 경계·메타데이터 관측 기록 (IMP-061A EXEC-03 R04).
+    /// 단순 평탄화로 실행 경계(JU 입력·RNG 소비 범위·정착 결과·이벤트 구간)를 유실하지 않는다.
+    /// </summary>
+    public sealed class OfficialBattleEventBatchRecord
+    {
+        public int BatchIndex { get; }
+        public string RunId { get; }
+        public int SessionSequence { get; }
+        public int BattleSeed { get; }
+        public int JuSequence { get; }
+        public string InputActionKind { get; }
+        public int? InputActorEntitySequence { get; }
+        public int? InputTargetEntitySequence { get; }
+        public int? InputCardInstanceId { get; }
+        public string DataVersion { get; }
+        public long RngConsumedStart { get; }
+        public long RngConsumedEnd { get; }
+        public long RngConsumedDelta => RngConsumedEnd - RngConsumedStart;
+        public JudgmentResultCode ResultCode { get; }
+        public int EventStartIndex { get; }
+        public int EventCount { get; }
+
+        public OfficialBattleEventBatchRecord(
+            int batchIndex,
+            string runId,
+            int sessionSequence,
+            int battleSeed,
+            int juSequence,
+            string inputActionKind,
+            int? inputActorEntitySequence,
+            int? inputTargetEntitySequence,
+            int? inputCardInstanceId,
+            string dataVersion,
+            long rngConsumedStart,
+            long rngConsumedEnd,
+            JudgmentResultCode resultCode,
+            int eventStartIndex,
+            int eventCount)
+        {
+            BatchIndex = batchIndex;
+            RunId = runId ?? string.Empty;
+            SessionSequence = sessionSequence;
+            BattleSeed = battleSeed;
+            JuSequence = juSequence;
+            InputActionKind = inputActionKind ?? string.Empty;
+            InputActorEntitySequence = inputActorEntitySequence;
+            InputTargetEntitySequence = inputTargetEntitySequence;
+            InputCardInstanceId = inputCardInstanceId;
+            DataVersion = dataVersion ?? string.Empty;
+            RngConsumedStart = rngConsumedStart;
+            RngConsumedEnd = rngConsumedEnd;
+            ResultCode = resultCode;
+            EventStartIndex = eventStartIndex;
+            EventCount = eventCount;
+        }
+
+        public static OfficialBattleEventBatchRecord FromCore(int batchIndex, int eventStartIndex, JudgmentEventBatch batch)
+        {
+            if (batch == null) throw new ArgumentNullException(nameof(batch));
+            return new OfficialBattleEventBatchRecord(
+                batchIndex: batchIndex,
+                runId: batch.RunId.Value,
+                sessionSequence: batch.SessionId.SessionSequence,
+                battleSeed: batch.BattleSeed,
+                juSequence: batch.JuId.Sequence,
+                inputActionKind: batch.Input != null ? batch.Input.ActionKind : string.Empty,
+                inputActorEntitySequence: batch.Input != null && batch.Input.ActorEntityId.HasValue ? batch.Input.ActorEntityId.Value.Sequence : (int?)null,
+                inputTargetEntitySequence: batch.Input != null && batch.Input.TargetEntityId.HasValue ? batch.Input.TargetEntityId.Value.Sequence : (int?)null,
+                inputCardInstanceId: batch.Input != null ? batch.Input.CardInstanceId : (int?)null,
+                dataVersion: batch.DataVersion,
+                rngConsumedStart: batch.RngConsumedStart,
+                rngConsumedEnd: batch.RngConsumedEnd,
+                resultCode: batch.ResultCode,
+                eventStartIndex: eventStartIndex,
+                eventCount: batch.Events != null ? batch.Events.Count : 0);
+        }
+    }
+
+    /// <summary>
+    /// 실제 발생한 공식 <see cref="BattleEventRecord"/> 1건의 불변 관측 기록 (IMP-061A EXEC-02 PM-F01 / EXEC-03 R04).
+    /// 객체 주소·시스템 시각·프로세스 ID 등 비의미적 환경 값을 담지 않으며,
+    /// 공식 이벤트의 모든 의미 있는 식별자·대상·출처·수치·코드·순서 및 소속 배치 인덱스를 그대로 보존한다.
+    /// </summary>
+    public sealed class OfficialBattleEventEntry
+    {
+        public int EventIndex { get; }
+        public int BatchIndex { get; }
+        public string RunId { get; }
+        public int SessionSequence { get; }
+        public int JuSequence { get; }
+        public int Sequence { get; }
+        public int? CauseSequence { get; }
+        public int RootSequence { get; }
+        public BattleEventStage Stage { get; }
+        public BattleEventKind Kind { get; }
+        public BattleEventSource Source { get; }
+        public int? ActorEntitySequence { get; }
+        public int? TargetEntitySequence { get; }
+        public int? CardInstanceId { get; }
+        public int? DeltaValue { get; }
+        public int? AfterValue { get; }
+        public string DetailCode { get; }
+        public string IntentId { get; }
+        public string ResolutionReason { get; }
+        public int? RemainingReserve { get; }
+
+        public OfficialBattleEventEntry(
+            int eventIndex,
+            string runId,
+            int sessionSequence,
+            int juSequence,
+            int sequence,
+            int? causeSequence,
+            int rootSequence,
+            BattleEventStage stage,
+            BattleEventKind kind,
+            BattleEventSource source,
+            int? actorEntitySequence,
+            int? targetEntitySequence,
+            int? cardInstanceId,
+            int? deltaValue,
+            int? afterValue,
+            string detailCode,
+            string intentId,
+            string resolutionReason,
+            int? remainingReserve,
+            int batchIndex = 0)
+        {
+            EventIndex = eventIndex;
+            BatchIndex = batchIndex;
+            RunId = runId ?? string.Empty;
+            SessionSequence = sessionSequence;
+            JuSequence = juSequence;
+            Sequence = sequence;
+            CauseSequence = causeSequence;
+            RootSequence = rootSequence;
+            Stage = stage;
+            Kind = kind;
+            Source = source;
+            ActorEntitySequence = actorEntitySequence;
+            TargetEntitySequence = targetEntitySequence;
+            CardInstanceId = cardInstanceId;
+            DeltaValue = deltaValue;
+            AfterValue = afterValue;
+            DetailCode = detailCode ?? string.Empty;
+            IntentId = intentId;
+            ResolutionReason = resolutionReason;
+            RemainingReserve = remainingReserve;
+        }
+
+        public static OfficialBattleEventEntry FromCore(int eventIndex, BattleEventRecord record, int batchIndex = 0)
+        {
+            if (record == null) throw new ArgumentNullException(nameof(record));
+            return new OfficialBattleEventEntry(
+                eventIndex: eventIndex,
+                runId: record.RunId.Value,
+                sessionSequence: record.SessionId.SessionSequence,
+                juSequence: record.JuId.Sequence,
+                sequence: record.Sequence,
+                causeSequence: record.CauseSequence,
+                rootSequence: record.RootSequence,
+                stage: record.Stage,
+                kind: record.Kind,
+                source: record.Source,
+                actorEntitySequence: record.ActorEntityId.HasValue ? record.ActorEntityId.Value.Sequence : (int?)null,
+                targetEntitySequence: record.TargetEntityId.HasValue ? record.TargetEntityId.Value.Sequence : (int?)null,
+                cardInstanceId: record.CardInstanceId,
+                deltaValue: record.DeltaValue,
+                afterValue: record.AfterValue,
+                detailCode: record.DetailCode,
+                intentId: record.IntentId,
+                resolutionReason: record.ResolutionReason,
+                remainingReserve: record.RemainingReserve,
+                batchIndex: batchIndex);
+        }
+    }
+
+    /// <summary>전투 1건에서 실제 발생한 공식 이벤트·배치 목록의 불변 순서 보존 관측 기록 (PM-F01 / EXEC-03 R04).</summary>
+    public sealed class OfficialBattleEventLog
+    {
+        public IReadOnlyList<OfficialBattleEventEntry> Events { get; }
+        public IReadOnlyList<OfficialBattleEventBatchRecord> Batches { get; }
+        public int BatchCount { get; }
+        public int SourceBatchCount { get; }
+        public int SourceEventCount { get; }
+        public bool HasBatchMetadata { get; }
+        public bool IsComparable { get; }
+        public string UncomparableReason { get; }
+        /// <summary>
+        /// Core Sink에서 옮겨 적은 시점의 이벤트·배치 전체 내용 지문 (EXEC-06 PM-F05-03).
+        /// 대상·수치·상세 코드처럼 결과 안에 두 번째 원본이 없는 값이 기록 뒤에 바뀌었는지 확인한다. Core에서 만들지 않은 기록이면 null이다.
+        /// </summary>
+        public string SourceContentHash { get; }
+
+        public OfficialBattleEventLog(
+            IEnumerable<OfficialBattleEventEntry> events,
+            int batchCount,
+            bool isComparable = true,
+            string uncomparableReason = null)
+        {
+            Events = OfficialSimFreeze.List(events);
+            Batches = Array.AsReadOnly(Array.Empty<OfficialBattleEventBatchRecord>());
+            BatchCount = batchCount;
+            SourceBatchCount = batchCount;
+            SourceEventCount = Events.Count;
+            HasBatchMetadata = false;
+            IsComparable = isComparable;
+            UncomparableReason = uncomparableReason;
+        }
+
+        public OfficialBattleEventLog(
+            IEnumerable<OfficialBattleEventEntry> events,
+            IEnumerable<OfficialBattleEventBatchRecord> batches,
+            int sourceBatchCount,
+            int sourceEventCount,
+            bool isComparable = true,
+            string uncomparableReason = null,
+            string sourceContentHash = null)
+        {
+            SourceContentHash = sourceContentHash;
+            Events = OfficialSimFreeze.List(events);
+            Batches = OfficialSimFreeze.List(batches);
+            BatchCount = Batches.Count;
+            SourceBatchCount = sourceBatchCount;
+            SourceEventCount = sourceEventCount;
+            HasBatchMetadata = true;
+            IsComparable = isComparable;
+            UncomparableReason = uncomparableReason;
+        }
+
+        public static OfficialBattleEventLog FromSink(
+            RecordingBattleEventSink sink,
+            int? expectedCoreJuCount = null,
+            int? expectedCoreEventCount = null,
+            bool hasActiveJu = false,
+            Exception sinkException = null)
+        {
+            if (sink == null)
+                return new OfficialBattleEventLog(
+                    Array.Empty<OfficialBattleEventEntry>(),
+                    Array.Empty<OfficialBattleEventBatchRecord>(),
+                    expectedCoreJuCount ?? 0,
+                    expectedCoreEventCount ?? 0,
+                    isComparable: false,
+                    uncomparableReason: "EVENT_SINK_NULL");
+
+            var batches = sink.SnapshotBatches();
+            var batchRecords = new List<OfficialBattleEventBatchRecord>(batches.Count);
+            var list = new List<OfficialBattleEventEntry>();
+            int index = 0;
+
+            if (sinkException != null)
+                return new OfficialBattleEventLog(list, batchRecords, expectedCoreJuCount ?? batches.Count, expectedCoreEventCount ?? 0, isComparable: false, uncomparableReason: "SINK_DELIVERY_EXCEPTION:" + sinkException.GetType().Name);
+            if (hasActiveJu)
+                return new OfficialBattleEventLog(list, batchRecords, expectedCoreJuCount ?? batches.Count, expectedCoreEventCount ?? 0, isComparable: false, uncomparableReason: "UNSETTLED_ACTIVE_JU");
+
+            for (int b = 0; b < batches.Count; b++)
+            {
+                var batch = batches[b];
+                if (batch == null)
+                    return new OfficialBattleEventLog(list, batchRecords, expectedCoreJuCount ?? batches.Count, expectedCoreEventCount ?? index, isComparable: false, uncomparableReason: $"EVENT_BATCH_NULL_AT_{b}");
+                if (batch.Events == null)
+                    return new OfficialBattleEventLog(list, batchRecords, expectedCoreJuCount ?? batches.Count, expectedCoreEventCount ?? index, isComparable: false, uncomparableReason: $"EVENT_BATCH_LIST_NULL_AT_{b}");
+                if (!Enum.IsDefined(typeof(JudgmentResultCode), batch.ResultCode))
+                    return new OfficialBattleEventLog(list, batchRecords, expectedCoreJuCount ?? batches.Count, expectedCoreEventCount ?? index, isComparable: false, uncomparableReason: $"UNKNOWN_BATCH_RESULT_CODE_{(int)batch.ResultCode}_AT_{b}");
+
+                int startIndex = index;
+                for (int e = 0; e < batch.Events.Count; e++)
+                {
+                    var rec = batch.Events[e];
+                    if (rec == null)
+                        return new OfficialBattleEventLog(list, batchRecords, expectedCoreJuCount ?? batches.Count, expectedCoreEventCount ?? index, isComparable: false, uncomparableReason: $"EVENT_RECORD_NULL_AT_{index}");
+                    if (!Enum.IsDefined(typeof(BattleEventKind), rec.Kind))
+                        return new OfficialBattleEventLog(list, batchRecords, expectedCoreJuCount ?? batches.Count, expectedCoreEventCount ?? index, isComparable: false, uncomparableReason: $"UNKNOWN_EVENT_KIND_{(int)rec.Kind}_AT_{index}");
+                    if (!Enum.IsDefined(typeof(BattleEventStage), rec.Stage))
+                        return new OfficialBattleEventLog(list, batchRecords, expectedCoreJuCount ?? batches.Count, expectedCoreEventCount ?? index, isComparable: false, uncomparableReason: $"UNKNOWN_EVENT_STAGE_{(int)rec.Stage}_AT_{index}");
+                    if (!Enum.IsDefined(typeof(BattleEventSource), rec.Source))
+                        return new OfficialBattleEventLog(list, batchRecords, expectedCoreJuCount ?? batches.Count, expectedCoreEventCount ?? index, isComparable: false, uncomparableReason: $"UNKNOWN_EVENT_SOURCE_{(int)rec.Source}_AT_{index}");
+
+                    list.Add(OfficialBattleEventEntry.FromCore(index, rec, batchIndex: b));
+                    index++;
+                }
+
+                batchRecords.Add(OfficialBattleEventBatchRecord.FromCore(b, startIndex, batch));
+            }
+
+            int srcBatchCount = expectedCoreJuCount ?? batches.Count;
+            int srcEventCount = expectedCoreEventCount ?? list.Count;
+
+            if (expectedCoreJuCount.HasValue && batchRecords.Count != expectedCoreJuCount.Value)
+                return new OfficialBattleEventLog(list, batchRecords, srcBatchCount, srcEventCount, isComparable: false, uncomparableReason: $"BATCH_COUNT_MISMATCH_VS_CORE(captured={batchRecords.Count},core={expectedCoreJuCount.Value})");
+            if (expectedCoreEventCount.HasValue && list.Count != expectedCoreEventCount.Value)
+                return new OfficialBattleEventLog(list, batchRecords, srcBatchCount, srcEventCount, isComparable: false, uncomparableReason: $"EVENT_COUNT_MISMATCH_VS_CORE(captured={list.Count},core={expectedCoreEventCount.Value})");
+
+            return new OfficialBattleEventLog(list, batchRecords, srcBatchCount, srcEventCount, isComparable: true, sourceContentHash: OfficialStateComparer.ComputeEventLogContentHash(list, batchRecords));
+        }
+    }
+
+    /// <summary>공식 명령 실행 경계 종류 (PM-F02).</summary>
+    public enum OfficialBoundaryKind
+    {
+        RunInitial = 0,
+        BeforeRunCommand = 1,
+        AfterRunCommand = 2,
+        BattleInitial = 3,
+        BeforeBattleCommand = 4,
+        AfterBattleCommand = 5,
+        BattleFinal = 6,
+        RunFinal = 7
+    }
+
+    /// <summary>
+    /// 공식 명령 실행 경계 1건의 불변 상태 관측 기록 (IMP-061A EXEC-02 PM-F02).
+    /// 런타임 Core 객체 참조를 보관하지 않고 <see cref="OfficialStateComparer"/>가 캡처한 불변 스냅샷만 보관한다.
+    /// </summary>
+    public sealed class OfficialBoundaryStateRecord
+    {
+        public int Sequence { get; }
+        public int CommandIndex { get; }
+        public OfficialSimCommand Command { get; }
+        public OfficialSimPhase Phase { get; }
+        public string NodeId { get; }
+        public string EncounterId { get; }
+        public int BattleIndex { get; }
+        public OfficialBoundaryKind BoundaryKind { get; }
+        /// <summary>실행 후 경계(<c>After*</c>, <c>BattleFinal</c>, <c>RunFinal</c>)에서의 공식 실행 결과 분류 (EXEC-03 R03).</summary>
+        public OfficialSimOutcome? ExecutionOutcome { get; }
+        public OfficialRunStateSnapshot RunSnapshot { get; }
+        public OfficialBattleStateSnapshot BattleSnapshot { get; }
+        public bool IsComparable { get; }
+        public string UncomparableReason { get; }
+
+        public OfficialBoundaryStateRecord(
+            int sequence,
+            int commandIndex,
+            OfficialSimCommand command,
+            OfficialSimPhase phase,
+            string nodeId,
+            string encounterId,
+            int battleIndex,
+            OfficialBoundaryKind boundaryKind,
+            OfficialRunStateSnapshot runSnapshot = null,
+            OfficialBattleStateSnapshot battleSnapshot = null,
+            bool? isComparableOverride = null,
+            string uncomparableReasonOverride = null,
+            OfficialSimOutcome? executionOutcome = null)
+        {
+            Sequence = sequence;
+            CommandIndex = commandIndex;
+            Command = command;
+            Phase = phase;
+            NodeId = nodeId ?? string.Empty;
+            EncounterId = encounterId ?? string.Empty;
+            BattleIndex = battleIndex;
+            BoundaryKind = boundaryKind;
+            ExecutionOutcome = executionOutcome;
+            RunSnapshot = runSnapshot;
+            BattleSnapshot = battleSnapshot;
+
+            if (isComparableOverride.HasValue)
+            {
+                IsComparable = isComparableOverride.Value;
+                UncomparableReason = uncomparableReasonOverride;
+            }
+            else if (runSnapshot != null && battleSnapshot != null)
+            {
+                IsComparable = false;
+                UncomparableReason = "AMBIGUOUS_DUAL_SNAPSHOT";
+            }
+            else if (runSnapshot != null)
+            {
+                IsComparable = runSnapshot.IsComparable;
+                UncomparableReason = runSnapshot.UncomparableReason;
+            }
+            else if (battleSnapshot != null)
+            {
+                IsComparable = battleSnapshot.IsComparable;
+                UncomparableReason = battleSnapshot.UncomparableReason;
+            }
+            else
+            {
+                IsComparable = false;
+                UncomparableReason = uncomparableReasonOverride ?? "MISSING_SNAPSHOT";
+            }
+        }
     }
 
     /// <summary>자동 공격 1회 실행 결과 (FV-01 수동 재현 검증용).</summary>

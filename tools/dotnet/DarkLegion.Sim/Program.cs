@@ -56,6 +56,7 @@ namespace DarkLegion.Sim
             long seed = 2026L;
             var scope = OfficialSimScope.SingleBattle;
             int maxFloor = 1;
+            string policyId = "test-minimal-deterministic";
             for (int i = 1; i < args.Length; i++)
             {
                 if (args[i] == "--class" && i + 1 < args.Length) classId = args[++i];
@@ -69,10 +70,20 @@ namespace DarkLegion.Sim
                     else { Console.Error.WriteLine("official scope는 battle|floor|full 중 하나여야 합니다."); return 3; }
                 }
                 else if (args[i] == "--max-floor" && i + 1 < args.Length && int.TryParse(args[++i], out int parsedFloor)) maxFloor = parsedFloor;
+                else if (args[i] == "--policy" && i + 1 < args.Length) policyId = args[++i];
                 else { Console.Error.WriteLine("알 수 없거나 값이 누락된 official 옵션: " + args[i]); return 3; }
             }
             var sim = new OfficialCoreSimulator();
-            var policy = new MinimalOfficialTestPolicy();
+            IOfficialSimulationPolicy policy;
+            try
+            {
+                policy = OfficialStrategyPolicies.Create(policyId, sim.Catalog);
+            }
+            catch (ArgumentException ex)
+            {
+                Console.Error.WriteLine(ex.Message);
+                return 3;
+            }
             var res = sim.Run(new OfficialSimRequest
             {
                 ClassId = classId,
@@ -81,10 +92,10 @@ namespace DarkLegion.Sim
                 MaxFloor = maxFloor
             }, policy);
             Console.WriteLine(
-                $"official class={res.ClassId} seed={res.Seed} policy={res.PolicyId} outcome={res.Outcome} "
+                $"official class={res.ClassId} seed={res.Seed} policy={res.PolicyId} policy_ver={res.PolicyVersion} outcome={res.Outcome} "
                 + $"classification={res.Classification} reason={res.EndReason} floor={res.FloorReached} "
                 + $"nodes={res.NodesCompleted} next={res.FinalNodeId} hp={res.FinalHp}/{res.FinalMaxHp} "
-                + $"gold={res.FinalGold} battles={res.Battles.Count} hash={res.FinalStateHash} fp={res.ContentFingerprint}");
+                + $"gold={res.FinalGold} battles={res.Battles.Count} illegal={res.IllegalCommandAttempts} hash={res.FinalStateHash} fp={res.ContentFingerprint}");
             if (res.Outcome == OfficialSimOutcome.Victory || res.Outcome == OfficialSimOutcome.ScopeCompleted) return 0;
             if (res.Outcome == OfficialSimOutcome.Defeat || res.Outcome == OfficialSimOutcome.Forfeited) return 1;
             if (res.Outcome == OfficialSimOutcome.Unfinished) return 2;
