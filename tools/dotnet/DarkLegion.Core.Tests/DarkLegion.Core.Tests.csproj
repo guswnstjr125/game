@@ -21,6 +21,7 @@
     <Compile Include="SimPolicyTests.cs" />
     <Compile Include="Imp060OfficialSimulatorTests.cs" />
     <Compile Include="Imp061aStrategyBotTests.cs" />
+    <Compile Include="Imp061aExec03IntegrityTests.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />

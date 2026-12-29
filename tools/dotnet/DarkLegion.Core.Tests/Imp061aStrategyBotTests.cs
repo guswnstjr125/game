@@ -1276,10 +1276,22 @@ namespace DarkLegion.Core.Tests
             Assert.That(b.FinalStateHash, Is.EqualTo(a.FinalStateHash), label + " FinalStateHash");
             Assert.That(b.Battles.Count, Is.EqualTo(a.Battles.Count), label + " Battles.Count");
 
+            // PM-F02 / EXEC-03 R01~R05: 계층 A(단일 실행 독립 유효성) + 계층 B(결정적 일치) 통합 검증
+            var fullCmp = OfficialStateComparer.CompareSimResults(a, b, requireBoundaryStates: true);
+            Assert.That(fullCmp.ValidationA.IsValid, Is.True, label + " LayerA(a): " + string.Join("; ", fullCmp.ValidationA.Issues));
+            Assert.That(fullCmp.ValidationB.IsValid, Is.True, label + " LayerA(b): " + string.Join("; ", fullCmp.ValidationB.Issues));
+            Assert.That(fullCmp.IsComparable, Is.True, label + " SimComparison uncomparable: " + string.Join("; ", fullCmp.Differences));
+            Assert.That(fullCmp.IsEquivalent, Is.True, label + " SimComparison diff: " + string.Join("; ", fullCmp.Differences));
+
             // PM-F02: 공식 명령 실행 경계별 중간 상태 및 명령 대응 완전 비교
             Assert.That(a.BoundaryStatesRecorded, Is.True, label + " BoundaryStatesRecorded(a)");
             Assert.That(b.BoundaryStatesRecorded, Is.True, label + " BoundaryStatesRecorded(b)");
-            var boundaryCmp = OfficialStateComparer.CompareBoundaryStates(a.BoundaryStates, b.BoundaryStates, a.CommandsExecuted, b.CommandsExecuted);
+            var boundaryCmp = OfficialStateComparer.CompareBoundaryStates(
+                a.BoundaryStates, b.BoundaryStates,
+                a.CommandsExecuted, b.CommandsExecuted,
+                a.Battles.Count, b.Battles.Count,
+                a.ExecutedCommands, b.ExecutedCommands,
+                a.IsStandaloneBattle);
             Assert.That(boundaryCmp.IsComparable, Is.True, label + " Boundary uncomparable: " + string.Join("; ", boundaryCmp.Differences));
             Assert.That(boundaryCmp.IsEquivalent, Is.True, label + " Boundary diff: " + string.Join("; ", boundaryCmp.Differences));
 

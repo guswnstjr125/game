@@ -31,17 +31,40 @@ namespace DarkLegion.Sim
         public AutoAttackStop LastAutoAttackStop { get; private set; } = AutoAttackStop.None;
         public int CommandsExecuted { get; private set; }
 
-        public OfficialBattleSessionAdapter(RunState run, BattleScreenSession session, string encounterId, string contentFingerprint)
+        public OfficialBattleSessionAdapter(
+            RunState run,
+            BattleScreenSession session,
+            string encounterId,
+            string contentFingerprint,
+            RecordingBattleEventSink preAttachedSink = null)
         {
             _run = run ?? throw new ArgumentNullException(nameof(run));
             _session = session ?? throw new ArgumentNullException(nameof(session));
             _encounterId = encounterId ?? string.Empty;
             _contentFingerprint = contentFingerprint ?? string.Empty;
-            _events = new RecordingBattleEventSink();
-            var existingSink = _session.Context.EventSink;
-            _session.Context.EventSink = existingSink == null
-                ? (IBattleEventSink)_events
-                : new FanoutEventSink(existingSink, _events);
+            if (preAttachedSink != null)
+            {
+                _events = preAttachedSink;
+            }
+            else
+            {
+                _events = new RecordingBattleEventSink();
+                var existingSink = _session.Context.EventSink;
+                _session.Context.EventSink = existingSink == null
+                    ? (IBattleEventSink)_events
+                    : new FanoutEventSink(existingSink, _events);
+            }
+        }
+
+        internal static RecordingBattleEventSink AttachPreOpenEventSink(BattleContext battle)
+        {
+            if (battle == null) throw new ArgumentNullException(nameof(battle));
+            var sink = new RecordingBattleEventSink();
+            var existingSink = battle.EventSink;
+            battle.EventSink = existingSink == null
+                ? (IBattleEventSink)sink
+                : new FanoutEventSink(existingSink, sink);
+            return sink;
         }
 
         public OfficialSimState CaptureState()
@@ -314,8 +337,17 @@ namespace DarkLegion.Sim
 
         public int CountAllEvents() => _events.SnapshotBatches().Sum(b => b.Events.Count);
 
-        /// <summary>전투 중 실제 발생한 공식 이벤트 전체의 내용·인자·순서 불변 기록을 캡처한다 (PM-F01, 부작용 0).</summary>
-        public OfficialBattleEventLog CaptureEventLog() => OfficialBattleEventLog.FromSink(_events);
+        /// <summary>
+        /// 전투 중 실제 발생한 공식 이벤트·배치 전체의 내용·인자·순서 불변 기록을 캡처하고
+        /// Core <see cref="JudgmentRecorder"/>의 독립 카운터와 교차 검증한다 (PM-F01 / EXEC-03 R04, 부작용 0).
+        /// </summary>
+        public OfficialBattleEventLog CaptureEventLog() =>
+            OfficialBattleEventLog.FromSink(
+                _events,
+                expectedCoreJuCount: _session.Context.Events.NextJuSequence - 1,
+                expectedCoreEventCount: _session.Context.Events.NextEventSequence - 1,
+                hasActiveJu: _session.Context.Events.HasActiveJu,
+                sinkException: _session.Context.Events.LastSinkException);
 
         /// <summary>결정적 상태 동등성 비교용 전체 전투 상태 스냅샷을 캡처한다 (PM-F07).</summary>
         public OfficialBattleStateSnapshot CaptureBattleStateSnapshot() => OfficialStateComparer.CaptureBattle(_session.Context);
@@ -373,8 +405,10 @@ namespace DarkLegion.Sim
             if (!started.Started || started.Run == null)
                 throw new InvalidOperationException("공식 런 시작 실패: " + started.Status);
             var battle = DarkLegion.Core.RunBattle.StartOfficial(started.Run, _catalog, request.EncounterId, request.BattleSeed);
+            // EXEC-03 R04-D03: BattleScreenSession.Open 내부 BeginPlayerTurn()(JU#1) 이벤트 유실을 방지하기 위해 Open 직전에 Sink를 부착한다.
+            var preSink = OfficialBattleSessionAdapter.AttachPreOpenEventSink(battle);
             var session = BattleScreenSession.Open(started.Run, battle);
-            return new OfficialBattleSessionAdapter(started.Run, session, request.EncounterId, _catalog.ContentFingerprint);
+            return new OfficialBattleSessionAdapter(started.Run, session, request.EncounterId, _catalog.ContentFingerprint, preSink);
         }
 
         /// <summary>공식 단일 인카운터 전투를 정책으로 실행한다.</summary>
@@ -391,12 +425,14 @@ namespace DarkLegion.Sim
                 policy,
                 OfficialSimScope.SingleBattle,
                 maxFloor: 1);
+            result.IsStandaloneBattle = true;
+            result.BoundaryStatesRecorded = request.RecordBoundaryStates;
 
+            OfficialBattleSessionAdapter adapter = null;
             try
             {
-                result.BoundaryStatesRecorded = request.RecordBoundaryStates;
                 policy.BeginRun(new OfficialSimRunContext(request.ClassId, request.RunSeed, policySeed, _catalog.ContentFingerprint, OfficialSimScope.SingleBattle, 1));
-                var adapter = OpenBattle(request);
+                adapter = OpenBattle(request);
                 int hpStart = adapter.Context.Player.CurrentHP;
                 policy.BeginBattle(new OfficialSimBattleContext(request.EncounterId, adapter.Context.BattleFloor, 1, adapter.Context.BattleNodeKind, request.BattleSeed));
 
@@ -411,7 +447,8 @@ namespace DarkLegion.Sim
                         encounterId: request.EncounterId,
                         battleIndex: 0,
                         kind: OfficialBoundaryKind.BattleInitial,
-                        snapshot: adapter.CaptureBattleStateSnapshot());
+                        snapshot: adapter.CaptureBattleStateSnapshot(),
+                        executionOutcome: null);
                 }
 
                 var battleOutcome = DriveBattleLoop(
@@ -442,7 +479,8 @@ namespace DarkLegion.Sim
                         encounterId: request.EncounterId,
                         battleIndex: 0,
                         kind: OfficialBoundaryKind.BattleFinal,
-                        snapshot: battleSnap);
+                        snapshot: battleSnap,
+                        executionOutcome: battleOutcome);
                 }
                 result.Battles.Add(new OfficialSimBattleRecord
                 {
@@ -485,9 +523,13 @@ namespace DarkLegion.Sim
                 result.FinalStateHash = battleSnap.SummaryHash;
                 return result;
             }
+            catch (OfficialStateInspectionException ex)
+            {
+                return FailStandaloneBattleWithError(result, "STATE_INSPECTION_FAILED", ex.ErrorKind + ":" + ex.MemberLabel + ": " + ex.Message, adapter);
+            }
             catch (Exception ex)
             {
-                return FailWithError(result, "UNHANDLED_EXCEPTION", ex.GetType().Name + ": " + ex.Message, null, OfficialRunSavePhase.Map);
+                return FailStandaloneBattleWithError(result, "UNHANDLED_EXCEPTION", ex.GetType().Name + ": " + ex.Message, adapter);
             }
         }
 
@@ -604,10 +646,9 @@ namespace DarkLegion.Sim
 
                     int runCmdIndex = ++result.CommandsExecuted;
                     if (request.RecordCommandTrace)
-                    {
                         result.CommandTrace.Add(canonical.Key);
+                    if (request.RecordCommandTrace || request.RecordBoundaryStates)
                         result.ExecutedCommands.Add(canonical);
-                    }
                     if (request.RecordBoundaryStates)
                     {
                         AppendRunBoundary(
@@ -622,7 +663,8 @@ namespace DarkLegion.Sim
                             pendingEventLethalGen: pendingEventLethalGen,
                             pendingSpecialCards: pendingSpecialCards,
                             pendingEventCardChoices: pendingEventCardChoices,
-                            kind: OfficialBoundaryKind.BeforeRunCommand);
+                            kind: OfficialBoundaryKind.BeforeRunCommand,
+                            executionOutcome: null);
                     }
 
                     var execOutcome = ExecuteRunCommand(
@@ -654,7 +696,8 @@ namespace DarkLegion.Sim
                             pendingEventLethalGen: pendingEventLethalGen,
                             pendingSpecialCards: pendingSpecialCards,
                             pendingEventCardChoices: pendingEventCardChoices,
-                            kind: OfficialBoundaryKind.AfterRunCommand);
+                            kind: OfficialBoundaryKind.AfterRunCommand,
+                            executionOutcome: execOutcome);
                     }
 
                     if (execOutcome == OfficialSimOutcome.SimulationError)
@@ -662,6 +705,10 @@ namespace DarkLegion.Sim
                     if (execOutcome != OfficialSimOutcome.InProgress)
                         return FinalizeRunResult(result, checkpoint.Run, checkpoint.Phase, execOutcome, stopReason, pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
                 }
+            }
+            catch (OfficialStateInspectionException ex)
+            {
+                return FailWithError(result, "STATE_INSPECTION_FAILED", ex.ErrorKind + ":" + ex.MemberLabel + ": " + ex.Message, checkpoint?.Run, checkpoint?.Phase ?? OfficialRunSavePhase.Map, pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
             }
             catch (Exception ex)
             {
@@ -1088,8 +1135,10 @@ namespace DarkLegion.Sim
                 encounterId = _catalog.EncounterIdAt(floor, node);
             }
 
+            // EXEC-03 R04-D03: BattleScreenSession.Open 내부 BeginPlayerTurn()(JU#1) 이벤트 유실을 방지하기 위해 Open 직전에 Sink를 부착한다.
+            var preSink = OfficialBattleSessionAdapter.AttachPreOpenEventSink(battle);
             var session = BattleScreenSession.Open(run, battle);
-            var adapter = new OfficialBattleSessionAdapter(run, session, encounterId, _catalog.ContentFingerprint);
+            var adapter = new OfficialBattleSessionAdapter(run, session, encounterId, _catalog.ContentFingerprint, preSink);
             int battleIndex = result.Battles.Count;
             string battleNodeId = run.CurrentNodeId;
             policy.BeginBattle(new OfficialSimBattleContext(encounterId, floor, node, kind, (int)run.NodeSeed));
@@ -1105,7 +1154,8 @@ namespace DarkLegion.Sim
                     encounterId: encounterId,
                     battleIndex: battleIndex,
                     kind: OfficialBoundaryKind.BattleInitial,
-                    snapshot: adapter.CaptureBattleStateSnapshot());
+                    snapshot: adapter.CaptureBattleStateSnapshot(),
+                    executionOutcome: null);
             }
 
             var battleOutcome = DriveBattleLoop(
@@ -1136,7 +1186,8 @@ namespace DarkLegion.Sim
                     encounterId: encounterId,
                     battleIndex: battleIndex,
                     kind: OfficialBoundaryKind.BattleFinal,
-                    snapshot: battleSnap);
+                    snapshot: battleSnap,
+                    executionOutcome: battleOutcome);
             }
             var battleRec = new OfficialSimBattleRecord
             {
@@ -1323,10 +1374,9 @@ namespace DarkLegion.Sim
 
                 int battleCmdIndex = ++result.CommandsExecuted;
                 if (recordTrace)
-                {
                     result.CommandTrace.Add(canonical.Key);
+                if (recordTrace || recordBoundaryStates)
                     result.ExecutedCommands.Add(canonical);
-                }
                 if (recordBoundaryStates)
                 {
                     AppendBattleBoundary(
@@ -1338,7 +1388,8 @@ namespace DarkLegion.Sim
                         encounterId: encounterId,
                         battleIndex: battleIndex,
                         kind: OfficialBoundaryKind.BeforeBattleCommand,
-                        snapshot: adapter.CaptureBattleStateSnapshot());
+                        snapshot: adapter.CaptureBattleStateSnapshot(),
+                        executionOutcome: null);
                 }
                 actionsThisTurn++;
 
@@ -1354,7 +1405,8 @@ namespace DarkLegion.Sim
                         encounterId: encounterId,
                         battleIndex: battleIndex,
                         kind: OfficialBoundaryKind.AfterBattleCommand,
-                        snapshot: adapter.CaptureBattleStateSnapshot());
+                        snapshot: adapter.CaptureBattleStateSnapshot(),
+                        executionOutcome: stepOutcome);
                 }
                 if (stepOutcome == OfficialSimOutcome.SimulationError)
                 {
@@ -1471,8 +1523,38 @@ namespace DarkLegion.Sim
                     encounterId: string.Empty,
                     battleIndex: -1,
                     boundaryKind: OfficialBoundaryKind.RunFinal,
-                    runSnapshot: snapshot));
+                    runSnapshot: snapshot,
+                    executionOutcome: outcome));
             }
+            return result;
+        }
+
+        private static OfficialSimResult FailStandaloneBattleWithError(
+            OfficialSimResult result,
+            string errorCode,
+            string detail,
+            OfficialBattleSessionAdapter adapter)
+        {
+            result.Outcome = OfficialSimOutcome.SimulationError;
+            result.Classification = BattleOutcomeClassification.SimulationError;
+            result.ErrorCode = errorCode;
+            result.ErrorDetail = detail;
+            result.EndReason = errorCode;
+            OfficialBattleStateSnapshot snap = null;
+            if (adapter != null)
+            {
+                try { snap = adapter.CaptureBattleStateSnapshot(); }
+                catch (OfficialStateInspectionException ex)
+                {
+                    snap = OfficialBattleStateSnapshot.CreateUncomparableFailure("STATE_INSPECTION_FAILED", ex.Message);
+                }
+            }
+            else
+            {
+                snap = OfficialBattleStateSnapshot.CreateUncomparableFailure(errorCode, detail);
+            }
+            result.FinalBattleSnapshot = snap;
+            result.FinalStateHash = snap.SummaryHash;
             return result;
         }
 
@@ -1492,21 +1574,30 @@ namespace DarkLegion.Sim
             result.ErrorDetail = detail;
             result.EndReason = errorCode;
             PopulateRunSummary(result, run);
-            var snapshot = OfficialStateComparer.CaptureRun(run, savePhase, OfficialSimOutcome.SimulationError, errorCode, pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
+            OfficialRunStateSnapshot snapshot;
+            try
+            {
+                snapshot = OfficialStateComparer.CaptureRun(run, savePhase, OfficialSimOutcome.SimulationError, errorCode, pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
+            }
+            catch (OfficialStateInspectionException ex)
+            {
+                snapshot = OfficialRunStateSnapshot.CreateUncomparableFailure("STATE_INSPECTION_FAILED", ex.Message);
+            }
             result.FinalRunSnapshot = snapshot;
             result.FinalStateHash = snapshot.SummaryHash;
-            if (result.BoundaryStatesRecorded)
+            if (result.BoundaryStatesRecorded && run != null)
             {
                 result.BoundaryStates.Add(new OfficialBoundaryStateRecord(
                     sequence: result.BoundaryStates.Count,
                     commandIndex: result.CommandsExecuted,
                     command: null,
                     phase: OfficialSimPhase.Terminal,
-                    nodeId: run?.CurrentNodeId ?? string.Empty,
+                    nodeId: run.CurrentNodeId ?? string.Empty,
                     encounterId: string.Empty,
                     battleIndex: -1,
                     boundaryKind: OfficialBoundaryKind.RunFinal,
-                    runSnapshot: snapshot));
+                    runSnapshot: snapshot,
+                    executionOutcome: OfficialSimOutcome.SimulationError));
             }
             return result;
         }
@@ -1523,7 +1614,8 @@ namespace DarkLegion.Sim
             int pendingEventLethalGen,
             IReadOnlyList<string> pendingSpecialCards,
             IReadOnlyList<string> pendingEventCardChoices,
-            OfficialBoundaryKind kind)
+            OfficialBoundaryKind kind,
+            OfficialSimOutcome? executionOutcome = null)
         {
             var snap = OfficialStateComparer.CaptureRun(run, savePhase, outcome, reason, pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
             result.BoundaryStates.Add(new OfficialBoundaryStateRecord(
@@ -1535,7 +1627,8 @@ namespace DarkLegion.Sim
                 encounterId: string.Empty,
                 battleIndex: -1,
                 boundaryKind: kind,
-                runSnapshot: snap));
+                runSnapshot: snap,
+                executionOutcome: executionOutcome));
         }
 
         private static void AppendBattleBoundary(
@@ -1547,7 +1640,8 @@ namespace DarkLegion.Sim
             string encounterId,
             int battleIndex,
             OfficialBoundaryKind kind,
-            OfficialBattleStateSnapshot snapshot)
+            OfficialBattleStateSnapshot snapshot,
+            OfficialSimOutcome? executionOutcome = null)
         {
             result.BoundaryStates.Add(new OfficialBoundaryStateRecord(
                 sequence: result.BoundaryStates.Count,
@@ -1558,7 +1652,8 @@ namespace DarkLegion.Sim
                 encounterId: encounterId,
                 battleIndex: battleIndex,
                 boundaryKind: kind,
-                battleSnapshot: snapshot));
+                battleSnapshot: snapshot,
+                executionOutcome: executionOutcome));
         }
 
         private static OfficialSimPhase InferPostRunPhase(

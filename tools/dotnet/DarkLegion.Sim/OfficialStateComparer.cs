@@ -145,6 +145,22 @@ namespace DarkLegion.Sim
             IsComparable = isComparable;
             UncomparableReason = uncomparableReason;
         }
+
+        internal static OfficialRunStateSnapshot CreateUncomparableFailure(string reason, string detail)
+        {
+            var sections = new[]
+            {
+                new KeyValuePair<string, string>("InspectionError", (reason ?? "INSPECTION_FAILED") + ":" + (detail ?? ""))
+            };
+            string canonical = "InspectionError=" + sections[0].Value;
+            return new OfficialRunStateSnapshot(
+                sections,
+                string.Empty,
+                canonical,
+                OfficialStateComparer.ComputeSha256(canonical),
+                isComparable: false,
+                uncomparableReason: reason ?? "INSPECTION_FAILED");
+        }
     }
 
     /// <summary>
@@ -330,7 +346,12 @@ namespace DarkLegion.Sim
             if (ctx == null)
             {
                 var empty = new[] { new KeyValuePair<string, string>("Battle", "NULL") };
-                return new OfficialBattleStateSnapshot(empty, "Battle=NULL", ComputeSha256("Battle=NULL"), isComparable: true);
+                return new OfficialBattleStateSnapshot(
+                    empty,
+                    "Battle=NULL",
+                    ComputeSha256("Battle=NULL"),
+                    isComparable: false,
+                    uncomparableReason: "BATTLE_CONTEXT_NULL");
             }
 
             var uncomparableReasons = new List<string>();
@@ -473,16 +494,20 @@ namespace DarkLegion.Sim
         /// </summary>
         public static OfficialStateComparisonResult CompareBattle(OfficialBattleStateSnapshot a, OfficialBattleStateSnapshot b)
         {
-            if (a == null && b == null) return new OfficialStateComparisonResult(true, Array.Empty<string>(), string.Empty, string.Empty);
-            if (a == null || b == null) return new OfficialStateComparisonResult(false, new[] { "SnapshotNullMismatch" }, a?.SummaryHash, b?.SummaryHash);
+            if (a == null && b == null)
+                return new OfficialStateComparisonResult(false, new[] { "SnapshotNullBoth" }, string.Empty, string.Empty, isComparable: false);
+            if (a == null || b == null)
+                return new OfficialStateComparisonResult(false, new[] { a == null ? "SnapshotNullA" : "SnapshotNullB" }, a?.SummaryHash, b?.SummaryHash, isComparable: false);
             return CompareSections(a.Sections, b.Sections, a.SummaryHash, b.SummaryHash, a.IsComparable, a.UncomparableReason, b.IsComparable, b.UncomparableReason);
         }
 
         /// <summary>두 런 스냅샷의 모든 섹션을 구조적으로 비교하여 불일치 항목 전체를 반환한다.</summary>
         public static OfficialStateComparisonResult CompareRun(OfficialRunStateSnapshot a, OfficialRunStateSnapshot b)
         {
-            if (a == null && b == null) return new OfficialStateComparisonResult(true, Array.Empty<string>(), string.Empty, string.Empty);
-            if (a == null || b == null) return new OfficialStateComparisonResult(false, new[] { "SnapshotNullMismatch" }, a?.SummaryHash, b?.SummaryHash);
+            if (a == null && b == null)
+                return new OfficialStateComparisonResult(false, new[] { "SnapshotNullBoth" }, string.Empty, string.Empty, isComparable: false);
+            if (a == null || b == null)
+                return new OfficialStateComparisonResult(false, new[] { a == null ? "SnapshotNullA" : "SnapshotNullB" }, a?.SummaryHash, b?.SummaryHash, isComparable: false);
             return CompareSections(a.Sections, b.Sections, a.SummaryHash, b.SummaryHash, a.IsComparable, a.UncomparableReason, b.IsComparable, b.UncomparableReason);
         }
 
@@ -874,7 +899,177 @@ namespace DarkLegion.Sim
             return sb.ToString();
         }
 
-        // ---------- IMP-061A EXEC-02 PM-F01: 실제 공식 이벤트 내용·인자·순서 비교 ----------
+        // ---------- IMP-061A EXEC-02 PM-F01 / EXEC-03 R04: 실제 공식 이벤트·배치 완전성 검증 및 비교 ----------
+
+        /// <summary>
+        /// 단일 전투 이벤트 로그의 독립 유효성 검증 (계층 A, EXEC-03 R04).
+        /// 양측 동일 누락·중복·배치 경계 변조·원본 대비 불일치·미정의 Enum·수집 실패를 독립적으로 검출한다.
+        /// </summary>
+        public static OfficialRecordValidationResult ValidateEventLog(
+            OfficialBattleEventLog log,
+            RecordingBattleEventSink expectedSink = null,
+            bool requireBatchMetadata = true,
+            bool requireNonEmpty = false,
+            long? expectedFinalRngConsumed = null)
+        {
+            var issues = new List<string>();
+            if (log == null)
+                return new OfficialRecordValidationResult(OfficialRecordValidationStatus.MissingRequiredRecord, false, new[] { "EventLogNull" });
+            if (!log.IsComparable)
+                return new OfficialRecordValidationResult(OfficialRecordValidationStatus.UncomparableState, false, new[] { "EventLogUncomparable:" + (log.UncomparableReason ?? "UNKNOWN") });
+
+            if (requireNonEmpty && (log.Events.Count == 0 || log.BatchCount == 0))
+                return new OfficialRecordValidationResult(OfficialRecordValidationStatus.MissingRequiredRecord, false, new[] { $"EventLogUnexpectedlyEmpty(batches={log.BatchCount},events={log.Events.Count})" });
+
+            if (requireBatchMetadata && !log.HasBatchMetadata)
+                return new OfficialRecordValidationResult(OfficialRecordValidationStatus.InvalidStructure, false, new[] { "EventLogMissingBatchMetadata" });
+
+            bool uncomparable = false;
+            const int maxIssues = 64;
+
+            if (log.BatchCount < 0)
+                AddBounded(issues, maxIssues, $"NegativeBatchCount:{log.BatchCount}");
+            if (log.BatchCount != log.SourceBatchCount)
+                AddBounded(issues, maxIssues, $"SourceBatchCountMismatch:recorded={log.BatchCount},source={log.SourceBatchCount}");
+            if (log.Events.Count != log.SourceEventCount)
+                AddBounded(issues, maxIssues, $"SourceEventCountMismatch:recorded={log.Events.Count},source={log.SourceEventCount}");
+
+            int[] eventToBatch = null;
+            if (log.HasBatchMetadata)
+            {
+                if (log.Batches.Count != log.BatchCount)
+                    AddBounded(issues, maxIssues, $"BatchListCountMismatch:Batches={log.Batches.Count},BatchCount={log.BatchCount}");
+
+                eventToBatch = new int[log.Events.Count];
+                for (int i = 0; i < eventToBatch.Length; i++) eventToBatch[i] = -1;
+
+                int expectedStart = 0;
+                long prevRngEnd = 0;
+                for (int b = 0; b < log.Batches.Count; b++)
+                {
+                    var batch = log.Batches[b];
+                    if (batch == null)
+                    {
+                        uncomparable = true;
+                        AddBounded(issues, maxIssues, $"Batch[{b}]Null");
+                        continue;
+                    }
+                    if (batch.BatchIndex != b)
+                        AddBounded(issues, maxIssues, $"Batch[{b}].BatchIndexMismatch:{batch.BatchIndex}");
+                    if (!Enum.IsDefined(typeof(JudgmentResultCode), batch.ResultCode))
+                    {
+                        uncomparable = true;
+                        AddBounded(issues, maxIssues, $"Batch[{b}].UnknownResultCode:{(int)batch.ResultCode}");
+                    }
+                    if (batch.JuSequence != b + 1)
+                        AddBounded(issues, maxIssues, $"Batch[{b}].JuSequenceNonContiguous:expected={b + 1},actual={batch.JuSequence}");
+                    if (batch.EventStartIndex != expectedStart)
+                        AddBounded(issues, maxIssues, $"Batch[{b}].EventStartIndexMismatch:expected={expectedStart},actual={batch.EventStartIndex}");
+                    if (batch.EventCount < 2)
+                        AddBounded(issues, maxIssues, $"Batch[{b}].EventCountTooSmall:{batch.EventCount}");
+                    if (batch.RngConsumedStart < 0 || batch.RngConsumedEnd < batch.RngConsumedStart)
+                        AddBounded(issues, maxIssues, $"Batch[{b}].InvalidRngRange:{batch.RngConsumedStart}..{batch.RngConsumedEnd}");
+                    if (b > 0 && batch.RngConsumedStart < prevRngEnd)
+                        AddBounded(issues, maxIssues, $"Batch[{b}].RngRegressed:{batch.RngConsumedStart}<{prevRngEnd}");
+                    prevRngEnd = batch.RngConsumedEnd;
+
+                    if (batch.EventStartIndex >= 0 && batch.EventCount >= 0 && batch.EventStartIndex + batch.EventCount <= log.Events.Count)
+                    {
+                        for (int k = 0; k < batch.EventCount; k++)
+                            eventToBatch[batch.EventStartIndex + k] = b;
+
+                        if (batch.EventCount >= 1)
+                        {
+                            var firstEv = log.Events[batch.EventStartIndex];
+                            var lastEv = log.Events[batch.EventStartIndex + batch.EventCount - 1];
+                            if (firstEv == null || firstEv.Kind != BattleEventKind.JuStarted)
+                                AddBounded(issues, maxIssues, $"Batch[{b}].MissingJuStartedAtFirstEvent");
+                            if (lastEv == null || lastEv.Kind != BattleEventKind.Settled)
+                                AddBounded(issues, maxIssues, $"Batch[{b}].MissingSettledAtLastEvent");
+                        }
+                    }
+                    else
+                    {
+                        AddBounded(issues, maxIssues, $"Batch[{b}].EventRangeOutOfBounds:start={batch.EventStartIndex},count={batch.EventCount},total={log.Events.Count}");
+                    }
+                    expectedStart += Math.Max(0, batch.EventCount);
+                }
+
+                if (expectedStart != log.Events.Count)
+                    AddBounded(issues, maxIssues, $"BatchEventCountSumMismatch:sum={expectedStart},events={log.Events.Count}");
+                if (expectedFinalRngConsumed.HasValue && log.Batches.Count > 0 && prevRngEnd > expectedFinalRngConsumed.Value)
+                    AddBounded(issues, maxIssues, $"BatchRngExceedsFinalRng:batchEnd={prevRngEnd},final={expectedFinalRngConsumed.Value}");
+            }
+
+            for (int i = 0; i < log.Events.Count; i++)
+            {
+                var ev = log.Events[i];
+                if (ev == null)
+                {
+                    uncomparable = true;
+                    AddBounded(issues, maxIssues, $"Event[{i}]Null");
+                    continue;
+                }
+                if (!Enum.IsDefined(typeof(BattleEventKind), ev.Kind)
+                    || !Enum.IsDefined(typeof(BattleEventStage), ev.Stage)
+                    || !Enum.IsDefined(typeof(BattleEventSource), ev.Source))
+                {
+                    uncomparable = true;
+                    AddBounded(issues, maxIssues, $"Event[{i}]UnknownEnum:kind={(int)ev.Kind},stage={(int)ev.Stage},source={(int)ev.Source}");
+                }
+                if (ev.EventIndex != i)
+                    AddBounded(issues, maxIssues, $"Event[{i}].EventIndexMismatch:{ev.EventIndex}");
+
+                if (log.HasBatchMetadata)
+                {
+                    if (ev.Sequence != i + 1)
+                        AddBounded(issues, maxIssues, $"Event[{i}].SequenceNonContiguous:expected={i + 1},actual={ev.Sequence}");
+                    int ownerBatchIdx = eventToBatch[i];
+                    if (ownerBatchIdx < 0 || ownerBatchIdx >= log.Batches.Count)
+                    {
+                        AddBounded(issues, maxIssues, $"Event[{i}].OrphanEventNotCoveredByBatch");
+                    }
+                    else
+                    {
+                        var ownerBatch = log.Batches[ownerBatchIdx];
+                        if (ev.BatchIndex != ownerBatchIdx)
+                            AddBounded(issues, maxIssues, $"Event[{i}].BatchIndexMismatch:expected={ownerBatchIdx},actual={ev.BatchIndex}");
+                        if (ownerBatch != null)
+                        {
+                            if (ev.JuSequence != ownerBatch.JuSequence)
+                                AddBounded(issues, maxIssues, $"Event[{i}].JuSequenceMismatchBatch:ev={ev.JuSequence},batch={ownerBatch.JuSequence}");
+                            if (ev.SessionSequence != ownerBatch.SessionSequence)
+                                AddBounded(issues, maxIssues, $"Event[{i}].SessionSequenceMismatchBatch:ev={ev.SessionSequence},batch={ownerBatch.SessionSequence}");
+                            if (!string.Equals(ev.RunId, ownerBatch.RunId, StringComparison.Ordinal))
+                                AddBounded(issues, maxIssues, $"Event[{i}].RunIdMismatchBatch:ev={ev.RunId},batch={ownerBatch.RunId}");
+                        }
+                    }
+                }
+            }
+
+            if (expectedSink != null)
+            {
+                var sourceLog = OfficialBattleEventLog.FromSink(expectedSink);
+                if (!sourceLog.IsComparable)
+                {
+                    uncomparable = true;
+                    AddBounded(issues, maxIssues, "ExpectedSinkUncomparable:" + (sourceLog.UncomparableReason ?? "UNKNOWN"));
+                }
+                else
+                {
+                    var sinkCmp = CompareEventLogsRaw(sourceLog, log);
+                    if (!sinkCmp.IsComparable) uncomparable = true;
+                    foreach (var d in sinkCmp.Differences)
+                        AddBounded(issues, maxIssues, "SourceMismatch:" + d);
+                }
+            }
+
+            if (uncomparable)
+                return new OfficialRecordValidationResult(OfficialRecordValidationStatus.UncomparableState, false, issues);
+            if (issues.Count > 0)
+                return new OfficialRecordValidationResult(OfficialRecordValidationStatus.InvalidStructure, true, issues);
+            return new OfficialRecordValidationResult(OfficialRecordValidationStatus.Valid, true, Array.Empty<string>());
+        }
 
         public static OfficialEventLogComparisonResult CompareEventLogs(OfficialBattleEventLog a, OfficialBattleEventLog b)
         {
@@ -890,15 +1085,80 @@ namespace DarkLegion.Sim
                 return new OfficialEventLogComparisonResult(false, false, a.Events.Count, b.Events.Count, diffs);
             }
 
+            // 계층 A: 양측 각 이벤트 로그의 독립 유효성 검증 (양측 동일 누락·중복·배치 변조 검출)
+            var valA = ValidateEventLog(a, expectedSink: null, requireBatchMetadata: a.HasBatchMetadata, requireNonEmpty: false);
+            var valB = ValidateEventLog(b, expectedSink: null, requireBatchMetadata: b.HasBatchMetadata, requireNonEmpty: false);
+            if (!valA.IsComparable || !valB.IsComparable)
+            {
+                foreach (var issue in valA.Issues) AddBounded(diffs, 64, "InvalidEventLogA:" + issue);
+                foreach (var issue in valB.Issues) AddBounded(diffs, 64, "InvalidEventLogB:" + issue);
+                return new OfficialEventLogComparisonResult(false, false, a.Events.Count, b.Events.Count, diffs);
+            }
+            foreach (var issue in valA.Issues) AddBounded(diffs, 64, "InvalidEventLogA:" + issue);
+            foreach (var issue in valB.Issues) AddBounded(diffs, 64, "InvalidEventLogB:" + issue);
+
+            // 계층 B: 두 로그의 배치·이벤트 전체 필드 및 순서 비교
+            var raw = CompareEventLogsRaw(a, b);
+            if (!raw.IsComparable)
+            {
+                foreach (var d in raw.Differences) AddBounded(diffs, 64, d);
+                return new OfficialEventLogComparisonResult(false, false, a.Events.Count, b.Events.Count, diffs);
+            }
+            foreach (var d in raw.Differences) AddBounded(diffs, 64, d);
+
+            return new OfficialEventLogComparisonResult(true, diffs.Count == 0, a.Events.Count, b.Events.Count, diffs);
+        }
+
+        private static OfficialEventLogComparisonResult CompareEventLogsRaw(OfficialBattleEventLog a, OfficialBattleEventLog b)
+        {
+            var diffs = new List<string>();
+            if (a.HasBatchMetadata != b.HasBatchMetadata)
+                diffs.Add($"EventHasBatchMetadata: a={a.HasBatchMetadata} vs b={b.HasBatchMetadata}");
             if (a.BatchCount != b.BatchCount)
                 diffs.Add($"EventBatchCount: a={a.BatchCount} vs b={b.BatchCount}");
+            if (a.SourceBatchCount != b.SourceBatchCount)
+                diffs.Add($"EventSourceBatchCount: a={a.SourceBatchCount} vs b={b.SourceBatchCount}");
+            if (a.SourceEventCount != b.SourceEventCount)
+                diffs.Add($"EventSourceEventCount: a={a.SourceEventCount} vs b={b.SourceEventCount}");
             if (a.Events.Count != b.Events.Count)
                 diffs.Add($"EventCount: a={a.Events.Count} vs b={b.Events.Count}");
 
-            int min = Math.Min(a.Events.Count, b.Events.Count);
             const int maxRecordedDiffs = 64;
             int totalFieldDiffs = 0;
 
+            if (a.HasBatchMetadata || b.HasBatchMetadata)
+            {
+                if (a.Batches.Count != b.Batches.Count)
+                    diffs.Add($"EventBatchRecordsCount: a={a.Batches.Count} vs b={b.Batches.Count}");
+                int minB = Math.Min(a.Batches.Count, b.Batches.Count);
+                for (int i = 0; i < minB; i++)
+                {
+                    var ba = a.Batches[i];
+                    var bb = b.Batches[i];
+                    if (ba == null || bb == null)
+                    {
+                        diffs.Add($"Batch[{i}]Null: a={(ba == null ? "NULL" : "OK")}, b={(bb == null ? "NULL" : "OK")}");
+                        return new OfficialEventLogComparisonResult(false, false, a.Events.Count, b.Events.Count, diffs);
+                    }
+                    CompareNamedField(diffs, ref totalFieldDiffs, maxRecordedDiffs, $"Batch[{i}].BatchIndex", Inv(ba.BatchIndex), Inv(bb.BatchIndex));
+                    CompareNamedField(diffs, ref totalFieldDiffs, maxRecordedDiffs, $"Batch[{i}].RunId", ba.RunId, bb.RunId);
+                    CompareNamedField(diffs, ref totalFieldDiffs, maxRecordedDiffs, $"Batch[{i}].SessionSequence", Inv(ba.SessionSequence), Inv(bb.SessionSequence));
+                    CompareNamedField(diffs, ref totalFieldDiffs, maxRecordedDiffs, $"Batch[{i}].BattleSeed", Inv(ba.BattleSeed), Inv(bb.BattleSeed));
+                    CompareNamedField(diffs, ref totalFieldDiffs, maxRecordedDiffs, $"Batch[{i}].JuSequence", Inv(ba.JuSequence), Inv(bb.JuSequence));
+                    CompareNamedField(diffs, ref totalFieldDiffs, maxRecordedDiffs, $"Batch[{i}].InputActionKind", ba.InputActionKind, bb.InputActionKind);
+                    CompareNamedField(diffs, ref totalFieldDiffs, maxRecordedDiffs, $"Batch[{i}].InputActorEntitySequence", NullableInv(ba.InputActorEntitySequence), NullableInv(bb.InputActorEntitySequence));
+                    CompareNamedField(diffs, ref totalFieldDiffs, maxRecordedDiffs, $"Batch[{i}].InputTargetEntitySequence", NullableInv(ba.InputTargetEntitySequence), NullableInv(bb.InputTargetEntitySequence));
+                    CompareNamedField(diffs, ref totalFieldDiffs, maxRecordedDiffs, $"Batch[{i}].InputCardInstanceId", NullableInv(ba.InputCardInstanceId), NullableInv(bb.InputCardInstanceId));
+                    CompareNamedField(diffs, ref totalFieldDiffs, maxRecordedDiffs, $"Batch[{i}].DataVersion", ba.DataVersion, bb.DataVersion);
+                    CompareNamedField(diffs, ref totalFieldDiffs, maxRecordedDiffs, $"Batch[{i}].RngConsumedStart", Inv(ba.RngConsumedStart), Inv(bb.RngConsumedStart));
+                    CompareNamedField(diffs, ref totalFieldDiffs, maxRecordedDiffs, $"Batch[{i}].RngConsumedEnd", Inv(ba.RngConsumedEnd), Inv(bb.RngConsumedEnd));
+                    CompareNamedField(diffs, ref totalFieldDiffs, maxRecordedDiffs, $"Batch[{i}].ResultCode", ba.ResultCode.ToString(), bb.ResultCode.ToString());
+                    CompareNamedField(diffs, ref totalFieldDiffs, maxRecordedDiffs, $"Batch[{i}].EventStartIndex", Inv(ba.EventStartIndex), Inv(bb.EventStartIndex));
+                    CompareNamedField(diffs, ref totalFieldDiffs, maxRecordedDiffs, $"Batch[{i}].EventCount", Inv(ba.EventCount), Inv(bb.EventCount));
+                }
+            }
+
+            int min = Math.Min(a.Events.Count, b.Events.Count);
             for (int i = 0; i < min; i++)
             {
                 var ea = a.Events[i];
@@ -916,6 +1176,7 @@ namespace DarkLegion.Sim
                     return new OfficialEventLogComparisonResult(false, false, a.Events.Count, b.Events.Count, diffs);
                 }
 
+                CompareEventField(diffs, ref totalFieldDiffs, maxRecordedDiffs, i, "BatchIndex", Inv(ea.BatchIndex), Inv(eb.BatchIndex));
                 CompareEventField(diffs, ref totalFieldDiffs, maxRecordedDiffs, i, "Kind", ea.Kind.ToString(), eb.Kind.ToString());
                 CompareEventField(diffs, ref totalFieldDiffs, maxRecordedDiffs, i, "Stage", ea.Stage.ToString(), eb.Stage.ToString());
                 CompareEventField(diffs, ref totalFieldDiffs, maxRecordedDiffs, i, "Source", ea.Source.ToString(), eb.Source.ToString());
@@ -942,6 +1203,20 @@ namespace DarkLegion.Sim
             return new OfficialEventLogComparisonResult(true, diffs.Count == 0, a.Events.Count, b.Events.Count, diffs);
         }
 
+        private static void CompareNamedField(
+            List<string> diffs,
+            ref int totalDiffs,
+            int maxRecorded,
+            string label,
+            string valA,
+            string valB)
+        {
+            if (string.Equals(valA, valB, StringComparison.Ordinal)) return;
+            totalDiffs++;
+            if (diffs.Count < maxRecorded)
+                diffs.Add($"{label}: a={valA} vs b={valB}");
+        }
+
         private static void CompareEventField(
             List<string> diffs,
             ref int totalDiffs,
@@ -951,21 +1226,634 @@ namespace DarkLegion.Sim
             string valA,
             string valB)
         {
-            if (string.Equals(valA, valB, StringComparison.Ordinal)) return;
-            totalDiffs++;
-            if (diffs.Count < maxRecorded)
-                diffs.Add($"Event[{index}].{field}: a={valA} vs b={valB}");
+            CompareNamedField(diffs, ref totalDiffs, maxRecorded, $"Event[{index}].{field}", valA, valB);
         }
 
         private static string NullableInv(int? v) => v.HasValue ? Inv(v.Value) : "<null>";
 
-        // ---------- IMP-061A EXEC-02 PM-F02: 공식 명령 실행 경계별 중간 상태 비교 ----------
+        // ---------- IMP-061A EXEC-02 PM-F02 / EXEC-03 R01~R03, R05: 경계 수명주기 상태기계 검증 및 비교 ----------
+
+        /// <summary>
+        /// 단일 실행의 공식 명령 경계 기록을 결정적 푸시다운 수명주기 상태기계로 독립 검증한다 (계층 A, EXEC-03 R01~R03, R05).
+        /// 초기·최종 경계 필수 존재, 전투별 초기·최종 경계, 중복·역순·인덱스 건너뛰기·잘못된 중첩·소속 오류·
+        /// 명령 전체 인자 대응·인접 경계 상태 연속성(<c>Initial==Before[first]</c>, <c>After[i]==Before[i+1]</c>, <c>After[last]==Final</c>)을 검증한다.
+        /// </summary>
+        public static OfficialRecordValidationResult ValidateBoundaryTrace(
+            IReadOnlyList<OfficialBoundaryStateRecord> trace,
+            int expectedCommands = -1,
+            int expectedBattles = -1,
+            IReadOnlyList<OfficialSimCommand> expectedExecutedCommands = null,
+            IReadOnlyList<OfficialSimBattleRecord> expectedBattleRecords = null,
+            OfficialRunStateSnapshot expectedFinalRunSnapshot = null,
+            OfficialBattleStateSnapshot expectedFinalBattleSnapshot = null,
+            bool? isStandaloneBattle = null)
+        {
+            var issues = new List<string>();
+            if (trace == null)
+                return new OfficialRecordValidationResult(OfficialRecordValidationStatus.MissingRequiredRecord, false, new[] { "BoundaryTraceNull" });
+            if (trace.Count == 0)
+                return new OfficialRecordValidationResult(OfficialRecordValidationStatus.MissingRequiredRecord, false, new[] { "BoundaryTraceEmpty" });
+
+            const int maxIssues = 64;
+            bool uncomparable = false;
+            bool missingRequired = false;
+
+            for (int i = 0; i < trace.Count; i++)
+            {
+                var r = trace[i];
+                if (r == null)
+                {
+                    uncomparable = true;
+                    AddBounded(issues, maxIssues, $"Boundary[{i}]:NULL_RECORD");
+                    continue;
+                }
+                if (!Enum.IsDefined(typeof(OfficialBoundaryKind), r.BoundaryKind))
+                {
+                    uncomparable = true;
+                    AddBounded(issues, maxIssues, $"Boundary[{i}]:UNKNOWN_BOUNDARY_KIND({(int)r.BoundaryKind})");
+                }
+                if (!Enum.IsDefined(typeof(OfficialSimPhase), r.Phase))
+                {
+                    uncomparable = true;
+                    AddBounded(issues, maxIssues, $"Boundary[{i}]:UNKNOWN_PHASE({(int)r.Phase})");
+                }
+                if (r.ExecutionOutcome.HasValue && !Enum.IsDefined(typeof(OfficialSimOutcome), r.ExecutionOutcome.Value))
+                {
+                    uncomparable = true;
+                    AddBounded(issues, maxIssues, $"Boundary[{i}]:UNKNOWN_EXECUTION_OUTCOME({(int)r.ExecutionOutcome.Value})");
+                }
+                if (!r.IsComparable || (r.RunSnapshot == null && r.BattleSnapshot == null) || (r.RunSnapshot != null && r.BattleSnapshot != null))
+                {
+                    uncomparable = true;
+                    AddBounded(issues, maxIssues, $"Boundary[{i}]({r.BoundaryKind},cmd#{r.CommandIndex}):UNCOMPARABLE({r.UncomparableReason ?? "INVALID_SNAPSHOT"})");
+                }
+            }
+            if (uncomparable)
+                return new OfficialRecordValidationResult(OfficialRecordValidationStatus.UncomparableState, false, issues);
+
+            bool standaloneMode;
+            if (isStandaloneBattle.HasValue)
+            {
+                standaloneMode = isStandaloneBattle.Value;
+            }
+            else if (trace[0].BoundaryKind == OfficialBoundaryKind.BattleInitial)
+            {
+                standaloneMode = true;
+            }
+            else if (trace[0].BoundaryKind == OfficialBoundaryKind.RunInitial)
+            {
+                standaloneMode = false;
+            }
+            else
+            {
+                missingRequired = true;
+                standaloneMode = trace[0].BattleSnapshot != null && trace[0].RunSnapshot == null;
+                AddBounded(issues, maxIssues, $"MissingInitialLifecycleBoundary:first={trace[0].BoundaryKind}");
+            }
+
+            bool runStarted = false;
+            bool runEnded = false;
+            int? activeRunCmdIdx = null;
+            OfficialSimCommand activeRunCmd = null;
+            bool battleOpenedInCurrentRunCmd = false;
+
+            int? activeBattleIdx = null;
+            string activeEncounterId = null;
+            string activeBattleNodeId = null;
+            int activeBattleCmdCount = 0;
+            int? activeBattleCmdIdx = null;
+            OfficialSimCommand activeBattleCmd = null;
+            OfficialBattleStateSnapshot activeBeforeBattleSnap = null;
+
+            int nextExpectedCmdIdx = 1;
+            int nextExpectedBattleIdx = 0;
+            var battleCommandCounts = new List<int>();
+            var battleFinalSnapshots = new List<OfficialBattleStateSnapshot>();
+            var battleEncounterIds = new List<string>();
+            var battleNodeIds = new List<string>();
+
+            OfficialRunStateSnapshot lastStableRunSnap = null;
+            OfficialBattleStateSnapshot lastStableBattleSnap = null;
+            OfficialRunStateSnapshot runFinalSnap = null;
+
+            for (int i = 0; i < trace.Count; i++)
+            {
+                var r = trace[i];
+                if (r.Sequence != i)
+                    AddBounded(issues, maxIssues, $"Boundary[{i}].SequenceMismatch:expected={i},actual={r.Sequence}");
+
+                switch (r.BoundaryKind)
+                {
+                    case OfficialBoundaryKind.RunInitial:
+                    {
+                        if (standaloneMode)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:UnexpectedRunInitialInStandaloneBattle");
+                        if (runStarted)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:DuplicateRunInitial");
+                        if (i != 0)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:RunInitialMustBeFirstRecord");
+                        if (r.CommandIndex != 0)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:RunInitialCommandIndexMustBe0(actual={r.CommandIndex})");
+                        if (r.Command != null)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:RunInitialMustNotCarryCommand");
+                        if (r.RunSnapshot == null || r.BattleSnapshot != null)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:RunInitialRequiresRunSnapshotOnly");
+                        if (r.BattleIndex != -1 || !string.IsNullOrEmpty(r.EncounterId))
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:RunInitialInvalidBattleAffiliation(battleIndex={r.BattleIndex},enc={r.EncounterId})");
+
+                        runStarted = true;
+                        lastStableRunSnap = r.RunSnapshot;
+                        break;
+                    }
+
+                    case OfficialBoundaryKind.BeforeRunCommand:
+                    {
+                        if (standaloneMode)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:UnexpectedBeforeRunCommandInStandaloneBattle");
+                        if (!runStarted)
+                        {
+                            missingRequired = true;
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:BeforeRunCommandWithoutRunInitial");
+                        }
+                        if (runEnded)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:BeforeRunCommandAfterRunFinal");
+                        if (activeRunCmdIdx.HasValue)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:DuplicateOrUnclosedBeforeRunCommand(prev=cmd#{activeRunCmdIdx.Value},curr=cmd#{r.CommandIndex})");
+                        if (activeBattleIdx.HasValue)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:BeforeRunCommandInsideActiveBattle(battle#{activeBattleIdx.Value})");
+                        if (r.RunSnapshot == null || r.BattleSnapshot != null)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:BeforeRunCommandRequiresRunSnapshotOnly");
+                        if (r.BattleIndex != -1 || !string.IsNullOrEmpty(r.EncounterId))
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:BeforeRunCommandInvalidBattleAffiliation");
+                        if (r.Command == null)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:BeforeRunCommandMissingCommand");
+
+                        if (r.CommandIndex != nextExpectedCmdIdx)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:BeforeRunCommandIndexMismatch(expected={nextExpectedCmdIdx},actual={r.CommandIndex})");
+                        CheckExpectedExecutedCommand(expectedExecutedCommands, r.CommandIndex, r.Command, i, issues, maxIssues);
+
+                        if (lastStableRunSnap != null && r.RunSnapshot != null)
+                            CheckRunContinuity(lastStableRunSnap, r.RunSnapshot, $"Boundary[{i}](BeforeRunCommand,cmd#{r.CommandIndex})", issues, maxIssues);
+
+                        activeRunCmdIdx = r.CommandIndex;
+                        activeRunCmd = r.Command;
+                        battleOpenedInCurrentRunCmd = false;
+                        nextExpectedCmdIdx++;
+                        break;
+                    }
+
+                    case OfficialBoundaryKind.AfterRunCommand:
+                    {
+                        if (standaloneMode)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:UnexpectedAfterRunCommandInStandaloneBattle");
+                        if (runEnded)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:AfterRunCommandAfterRunFinal");
+                        if (activeBattleIdx.HasValue)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:AfterRunCommandWithUnclosedBattle(battle#{activeBattleIdx.Value})");
+                        if (!activeRunCmdIdx.HasValue)
+                        {
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:AfterRunCommandWithoutMatchingBefore(cmd#{r.CommandIndex})");
+                        }
+                        else
+                        {
+                            if (r.CommandIndex != activeRunCmdIdx.Value)
+                                AddBounded(issues, maxIssues, $"Boundary[{i}]:AfterRunCommandIndexMismatch(expected={activeRunCmdIdx.Value},actual={r.CommandIndex})");
+                            if (r.Command == null || !r.Command.Equals(activeRunCmd))
+                                AddBounded(issues, maxIssues, $"Boundary[{i}]:AfterRunCommandMismatchBeforeCommand(before={activeRunCmd?.Key ?? "<null>"},after={r.Command?.Key ?? "<null>"})");
+                        }
+                        if (r.RunSnapshot == null || r.BattleSnapshot != null)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:AfterRunCommandRequiresRunSnapshotOnly");
+                        if (r.BattleIndex != -1 || !string.IsNullOrEmpty(r.EncounterId))
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:AfterRunCommandInvalidBattleAffiliation");
+
+                        activeRunCmdIdx = null;
+                        activeRunCmd = null;
+                        battleOpenedInCurrentRunCmd = false;
+                        lastStableRunSnap = r.RunSnapshot;
+                        break;
+                    }
+
+                    case OfficialBoundaryKind.BattleInitial:
+                    {
+                        if (activeBattleIdx.HasValue)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:DuplicateOrNestedBattleInitial(active={activeBattleIdx.Value},new={r.BattleIndex})");
+                        if (standaloneMode)
+                        {
+                            if (nextExpectedBattleIdx > 0)
+                                AddBounded(issues, maxIssues, $"Boundary[{i}]:DuplicateBattleInitialInStandaloneBattle");
+                            if (i != 0)
+                                AddBounded(issues, maxIssues, $"Boundary[{i}]:StandaloneBattleInitialMustBeFirstRecord");
+                            if (r.CommandIndex != 0)
+                                AddBounded(issues, maxIssues, $"Boundary[{i}]:StandaloneBattleInitialCommandIndexMustBe0(actual={r.CommandIndex})");
+                        }
+                        else
+                        {
+                            if (!runStarted || runEnded)
+                                AddBounded(issues, maxIssues, $"Boundary[{i}]:BattleInitialOutsideActiveRun");
+                            if (!activeRunCmdIdx.HasValue || activeRunCmd == null || activeRunCmd.Kind != OfficialSimCommandKind.EnterNode)
+                                AddBounded(issues, maxIssues, $"Boundary[{i}]:BattleInitialMustBeInsideEnterNodeCommand(activeCmd={activeRunCmd?.Kind.ToString() ?? "NONE"})");
+                            if (battleOpenedInCurrentRunCmd)
+                                AddBounded(issues, maxIssues, $"Boundary[{i}]:MultipleBattlesInsideSingleEnterNode");
+                            if (r.CommandIndex != nextExpectedCmdIdx - 1)
+                                AddBounded(issues, maxIssues, $"Boundary[{i}]:BattleInitialCommandIndexMismatch(expected={nextExpectedCmdIdx - 1},actual={r.CommandIndex})");
+                            battleOpenedInCurrentRunCmd = true;
+                        }
+                        if (r.Command != null)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:BattleInitialMustNotCarryCommand");
+                        if (r.BattleSnapshot == null || r.RunSnapshot != null)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:BattleInitialRequiresBattleSnapshotOnly");
+                        if (r.BattleIndex != nextExpectedBattleIdx)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:BattleIndexMismatch(expected={nextExpectedBattleIdx},actual={r.BattleIndex})");
+                        if (string.IsNullOrEmpty(r.EncounterId))
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:BattleInitialMissingEncounterId");
+
+                        activeBattleIdx = r.BattleIndex;
+                        activeEncounterId = r.EncounterId;
+                        activeBattleNodeId = r.NodeId;
+                        activeBattleCmdCount = 0;
+                        activeBattleCmdIdx = null;
+                        activeBattleCmd = null;
+                        activeBeforeBattleSnap = null;
+                        lastStableBattleSnap = r.BattleSnapshot;
+                        nextExpectedBattleIdx++;
+                        break;
+                    }
+
+                    case OfficialBoundaryKind.BeforeBattleCommand:
+                    {
+                        if (!activeBattleIdx.HasValue)
+                        {
+                            missingRequired = true;
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:BeforeBattleCommandOutsideActiveBattle(cmd#{r.CommandIndex},battle#{r.BattleIndex})");
+                        }
+                        else
+                        {
+                            if (r.BattleIndex != activeBattleIdx.Value)
+                                AddBounded(issues, maxIssues, $"Boundary[{i}]:BeforeBattleCommandWrongBattleIndex(expected={activeBattleIdx.Value},actual={r.BattleIndex})");
+                            if (!string.Equals(r.EncounterId, activeEncounterId, StringComparison.Ordinal))
+                                AddBounded(issues, maxIssues, $"Boundary[{i}]:BeforeBattleCommandWrongEncounterId(expected={activeEncounterId},actual={r.EncounterId})");
+                            if (!string.Equals(r.NodeId, activeBattleNodeId, StringComparison.Ordinal))
+                                AddBounded(issues, maxIssues, $"Boundary[{i}]:BeforeBattleCommandWrongNodeId(expected={activeBattleNodeId},actual={r.NodeId})");
+                        }
+                        if (activeBattleCmdIdx.HasValue)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:DuplicateOrUnclosedBeforeBattleCommand(prev=cmd#{activeBattleCmdIdx.Value},curr=cmd#{r.CommandIndex})");
+                        if (r.BattleSnapshot == null || r.RunSnapshot != null)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:BeforeBattleCommandRequiresBattleSnapshotOnly");
+                        if (r.Command == null)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:BeforeBattleCommandMissingCommand");
+
+                        if (r.CommandIndex != nextExpectedCmdIdx)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:BeforeBattleCommandIndexMismatch(expected={nextExpectedCmdIdx},actual={r.CommandIndex})");
+                        CheckExpectedExecutedCommand(expectedExecutedCommands, r.CommandIndex, r.Command, i, issues, maxIssues);
+
+                        if (lastStableBattleSnap != null && r.BattleSnapshot != null)
+                        {
+                            var cont = CompareBattle(lastStableBattleSnap, r.BattleSnapshot);
+                            if (!cont.IsEquivalent)
+                                AddBounded(issues, maxIssues, $"Boundary[{i}](BeforeBattleCommand,cmd#{r.CommandIndex}):BattleStateContinuityBreak({string.Join(" | ", cont.Differences.Take(2))})");
+                        }
+
+                        activeBattleCmdIdx = r.CommandIndex;
+                        activeBattleCmd = r.Command;
+                        activeBeforeBattleSnap = r.BattleSnapshot;
+                        activeBattleCmdCount++;
+                        nextExpectedCmdIdx++;
+                        break;
+                    }
+
+                    case OfficialBoundaryKind.AfterBattleCommand:
+                    {
+                        if (!activeBattleIdx.HasValue)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:AfterBattleCommandOutsideActiveBattle(cmd#{r.CommandIndex})");
+                        else
+                        {
+                            if (r.BattleIndex != activeBattleIdx.Value)
+                                AddBounded(issues, maxIssues, $"Boundary[{i}]:AfterBattleCommandWrongBattleIndex(expected={activeBattleIdx.Value},actual={r.BattleIndex})");
+                            if (!string.Equals(r.EncounterId, activeEncounterId, StringComparison.Ordinal))
+                                AddBounded(issues, maxIssues, $"Boundary[{i}]:AfterBattleCommandWrongEncounterId(expected={activeEncounterId},actual={r.EncounterId})");
+                            if (!string.Equals(r.NodeId, activeBattleNodeId, StringComparison.Ordinal))
+                                AddBounded(issues, maxIssues, $"Boundary[{i}]:AfterBattleCommandWrongNodeId(expected={activeBattleNodeId},actual={r.NodeId})");
+                        }
+                        if (!activeBattleCmdIdx.HasValue)
+                        {
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:AfterBattleCommandWithoutMatchingBefore(cmd#{r.CommandIndex})");
+                        }
+                        else
+                        {
+                            if (r.CommandIndex != activeBattleCmdIdx.Value)
+                                AddBounded(issues, maxIssues, $"Boundary[{i}]:AfterBattleCommandIndexMismatch(expected={activeBattleCmdIdx.Value},actual={r.CommandIndex})");
+                            if (r.Command == null || !r.Command.Equals(activeBattleCmd))
+                                AddBounded(issues, maxIssues, $"Boundary[{i}]:AfterBattleCommandMismatchBeforeCommand(before={activeBattleCmd?.Key ?? "<null>"},after={r.Command?.Key ?? "<null>"})");
+                        }
+                        if (r.BattleSnapshot == null || r.RunSnapshot != null)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:AfterBattleCommandRequiresBattleSnapshotOnly");
+
+                        if (activeBeforeBattleSnap != null && r.BattleSnapshot != null)
+                            CheckBattleMonotonicity(activeBeforeBattleSnap, r.BattleSnapshot, $"Boundary[{i}](AfterBattleCommand,cmd#{r.CommandIndex})", issues, maxIssues);
+
+                        activeBattleCmdIdx = null;
+                        activeBattleCmd = null;
+                        activeBeforeBattleSnap = null;
+                        lastStableBattleSnap = r.BattleSnapshot;
+                        break;
+                    }
+
+                    case OfficialBoundaryKind.BattleFinal:
+                    {
+                        if (!activeBattleIdx.HasValue)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:BattleFinalWithoutMatchingBattleInitial(battle#{r.BattleIndex})");
+                        else
+                        {
+                            if (r.BattleIndex != activeBattleIdx.Value)
+                                AddBounded(issues, maxIssues, $"Boundary[{i}]:BattleFinalWrongBattleIndex(expected={activeBattleIdx.Value},actual={r.BattleIndex})");
+                            if (!string.Equals(r.EncounterId, activeEncounterId, StringComparison.Ordinal))
+                                AddBounded(issues, maxIssues, $"Boundary[{i}]:BattleFinalWrongEncounterId(expected={activeEncounterId},actual={r.EncounterId})");
+                            if (!string.Equals(r.NodeId, activeBattleNodeId, StringComparison.Ordinal))
+                                AddBounded(issues, maxIssues, $"Boundary[{i}]:BattleFinalWrongNodeId(expected={activeBattleNodeId},actual={r.NodeId})");
+                        }
+                        if (activeBattleCmdIdx.HasValue)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:BattleFinalWithUnclosedBattleCommand(cmd#{activeBattleCmdIdx.Value})");
+                        if (r.Command != null)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:BattleFinalMustNotCarryCommand");
+                        if (r.BattleSnapshot == null || r.RunSnapshot != null)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:BattleFinalRequiresBattleSnapshotOnly");
+                        if (r.CommandIndex != nextExpectedCmdIdx - 1)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:BattleFinalCommandIndexMismatch(expected={nextExpectedCmdIdx - 1},actual={r.CommandIndex})");
+
+                        if (lastStableBattleSnap != null && r.BattleSnapshot != null)
+                        {
+                            var cont = CompareBattle(lastStableBattleSnap, r.BattleSnapshot);
+                            if (!cont.IsEquivalent)
+                                AddBounded(issues, maxIssues, $"Boundary[{i}](BattleFinal,battle#{r.BattleIndex}):BattleFinalContinuityBreak({string.Join(" | ", cont.Differences.Take(2))})");
+                        }
+
+                        if (activeBattleIdx.HasValue)
+                        {
+                            battleCommandCounts.Add(activeBattleCmdCount);
+                            battleFinalSnapshots.Add(r.BattleSnapshot);
+                            battleEncounterIds.Add(r.EncounterId);
+                            battleNodeIds.Add(r.NodeId);
+                        }
+                        activeBattleIdx = null;
+                        activeEncounterId = null;
+                        activeBattleNodeId = null;
+                        activeBattleCmdCount = 0;
+                        lastStableBattleSnap = null;
+                        break;
+                    }
+
+                    case OfficialBoundaryKind.RunFinal:
+                    {
+                        if (standaloneMode)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:UnexpectedRunFinalInStandaloneBattle");
+                        if (!runStarted)
+                        {
+                            missingRequired = true;
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:RunFinalWithoutRunInitial");
+                        }
+                        if (runEnded)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:DuplicateRunFinal");
+                        if (activeRunCmdIdx.HasValue)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:RunFinalWithUnclosedRunCommand(cmd#{activeRunCmdIdx.Value})");
+                        if (activeBattleIdx.HasValue)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:RunFinalWithUnclosedBattle(battle#{activeBattleIdx.Value})");
+                        if (r.Command != null)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:RunFinalMustNotCarryCommand");
+                        if (r.RunSnapshot == null || r.BattleSnapshot != null)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:RunFinalRequiresRunSnapshotOnly");
+                        if (r.Phase != OfficialSimPhase.Terminal)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:RunFinalPhaseMustBeTerminal(actual={r.Phase})");
+                        if (r.BattleIndex != -1 || !string.IsNullOrEmpty(r.EncounterId))
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:RunFinalInvalidBattleAffiliation");
+                        if (r.CommandIndex != nextExpectedCmdIdx - 1)
+                            AddBounded(issues, maxIssues, $"Boundary[{i}]:RunFinalCommandIndexMismatch(expected={nextExpectedCmdIdx - 1},actual={r.CommandIndex})");
+
+                        if (lastStableRunSnap != null && r.RunSnapshot != null)
+                            CheckRunContinuity(lastStableRunSnap, r.RunSnapshot, $"Boundary[{i}](RunFinal)", issues, maxIssues);
+
+                        runEnded = true;
+                        runFinalSnap = r.RunSnapshot;
+                        lastStableRunSnap = r.RunSnapshot;
+                        break;
+                    }
+                }
+            }
+
+            // 종료 시점 완전성 검사 (R01)
+            if (activeBattleCmdIdx.HasValue)
+            {
+                missingRequired = true;
+                AddBounded(issues, maxIssues, $"MissingAfterBattleCommand:cmd#{activeBattleCmdIdx.Value}");
+            }
+            if (activeBattleIdx.HasValue)
+            {
+                missingRequired = true;
+                AddBounded(issues, maxIssues, $"MissingBattleFinal:battle#{activeBattleIdx.Value}");
+            }
+            if (activeRunCmdIdx.HasValue)
+            {
+                missingRequired = true;
+                AddBounded(issues, maxIssues, $"MissingAfterRunCommand:cmd#{activeRunCmdIdx.Value}");
+            }
+            if (standaloneMode)
+            {
+                if (nextExpectedBattleIdx == 0)
+                {
+                    missingRequired = true;
+                    AddBounded(issues, maxIssues, "MissingBattleInitial");
+                }
+                if (battleFinalSnapshots.Count != 1)
+                {
+                    missingRequired = true;
+                    AddBounded(issues, maxIssues, $"StandaloneBattleFinalCountMismatch:actual={battleFinalSnapshots.Count}");
+                }
+                else if (expectedFinalBattleSnapshot != null)
+                {
+                    var cmpFinal = CompareBattle(battleFinalSnapshots[0], expectedFinalBattleSnapshot);
+                    if (!cmpFinal.IsEquivalent)
+                        AddBounded(issues, maxIssues, $"BattleFinalSnapshotMismatchResult:{string.Join(" | ", cmpFinal.Differences.Take(2))}");
+                }
+            }
+            else
+            {
+                if (!runStarted)
+                {
+                    missingRequired = true;
+                    AddBounded(issues, maxIssues, "MissingRunInitial");
+                }
+                if (!runEnded)
+                {
+                    missingRequired = true;
+                    AddBounded(issues, maxIssues, "MissingRunFinal");
+                }
+                else if (expectedFinalRunSnapshot != null && runFinalSnap != null)
+                {
+                    var cmpFinal = CompareRun(runFinalSnap, expectedFinalRunSnapshot);
+                    if (!cmpFinal.IsEquivalent)
+                        AddBounded(issues, maxIssues, $"RunFinalSnapshotMismatchResult:{string.Join(" | ", cmpFinal.Differences.Take(2))}");
+                }
+            }
+
+            int observedCommands = nextExpectedCmdIdx - 1;
+            if (expectedCommands >= 0 && observedCommands != expectedCommands)
+            {
+                missingRequired = true;
+                AddBounded(issues, maxIssues, $"ObservedCommandCountMismatch:observed={observedCommands},expected={expectedCommands}");
+            }
+            if (expectedExecutedCommands != null && expectedExecutedCommands.Count != observedCommands)
+            {
+                missingRequired = true;
+                AddBounded(issues, maxIssues, $"ExecutedCommandsCountMismatch:executed={expectedExecutedCommands.Count},observed={observedCommands}");
+            }
+            if (expectedBattles >= 0 && nextExpectedBattleIdx != expectedBattles)
+            {
+                missingRequired = true;
+                AddBounded(issues, maxIssues, $"ObservedBattleCountMismatch:observed={nextExpectedBattleIdx},expected={expectedBattles}");
+            }
+            if (expectedBattleRecords != null)
+            {
+                if (battleFinalSnapshots.Count != expectedBattleRecords.Count)
+                {
+                    missingRequired = true;
+                    AddBounded(issues, maxIssues, $"ClosedBattleCountMismatch:closed={battleFinalSnapshots.Count},records={expectedBattleRecords.Count}");
+                }
+                int minB = Math.Min(battleFinalSnapshots.Count, expectedBattleRecords.Count);
+                for (int b = 0; b < minB; b++)
+                {
+                    var rec = expectedBattleRecords[b];
+                    if (rec == null)
+                    {
+                        AddBounded(issues, maxIssues, $"ExpectedBattleRecord[{b}]Null");
+                        continue;
+                    }
+                    if (!string.Equals(battleEncounterIds[b], rec.EncounterId, StringComparison.Ordinal))
+                        AddBounded(issues, maxIssues, $"Battle[{b}].EncounterIdMismatchRecord:boundary={battleEncounterIds[b]},record={rec.EncounterId}");
+                    string expectedNodeId = "F" + Inv(rec.Floor) + "-N" + Inv(rec.Node);
+                    if (!string.Equals(battleNodeIds[b], expectedNodeId, StringComparison.Ordinal))
+                        AddBounded(issues, maxIssues, $"Battle[{b}].NodeIdMismatchRecord:boundary={battleNodeIds[b]},expected={expectedNodeId}");
+                    if (battleCommandCounts[b] != rec.CommandsExecuted)
+                        AddBounded(issues, maxIssues, $"Battle[{b}].CommandCountMismatchRecord:boundary={battleCommandCounts[b]},record={rec.CommandsExecuted}");
+                    if (rec.FinalBattleSnapshot != null)
+                    {
+                        var cmpB = CompareBattle(battleFinalSnapshots[b], rec.FinalBattleSnapshot);
+                        if (!cmpB.IsEquivalent)
+                            AddBounded(issues, maxIssues, $"Battle[{b}].FinalSnapshotMismatchRecord:{string.Join(" | ", cmpB.Differences.Take(2))}");
+                    }
+                }
+            }
+
+            if (issues.Count > 0)
+            {
+                var status = missingRequired
+                    ? OfficialRecordValidationStatus.MissingRequiredRecord
+                    : OfficialRecordValidationStatus.InvalidStructure;
+                return new OfficialRecordValidationResult(status, true, issues);
+            }
+            return new OfficialRecordValidationResult(OfficialRecordValidationStatus.Valid, true, Array.Empty<string>());
+        }
+
+        private static void CheckExpectedExecutedCommand(
+            IReadOnlyList<OfficialSimCommand> expectedExecutedCommands,
+            int commandIndex,
+            OfficialSimCommand boundaryCmd,
+            int boundaryPos,
+            List<string> issues,
+            int maxIssues)
+        {
+            if (expectedExecutedCommands == null) return;
+            if (commandIndex < 1 || commandIndex > expectedExecutedCommands.Count)
+            {
+                AddBounded(issues, maxIssues, $"Boundary[{boundaryPos}]:CommandIndexOutOfExecutedRange(cmd#{commandIndex},executed={expectedExecutedCommands.Count})");
+                return;
+            }
+            var expectedCmd = expectedExecutedCommands[commandIndex - 1];
+            if (expectedCmd == null || boundaryCmd == null || !expectedCmd.Equals(boundaryCmd))
+            {
+                AddBounded(issues, maxIssues, $"Boundary[{boundaryPos}]:CommandMismatchExecutedCommands(cmd#{commandIndex},boundary={boundaryCmd?.Key ?? "<null>"},executed={expectedCmd?.Key ?? "<null>"})");
+            }
+        }
+
+        private static void CheckRunContinuity(
+            OfficialRunStateSnapshot prev,
+            OfficialRunStateSnapshot next,
+            string label,
+            List<string> issues,
+            int maxIssues)
+        {
+            if (!string.Equals(prev.OfficialSaveJson, next.OfficialSaveJson, StringComparison.Ordinal))
+            {
+                AddBounded(issues, maxIssues, $"{label}:RunStateContinuityBreak(OfficialRunSaveV4JsonChangedBetweenCommands)");
+                return;
+            }
+            string[] invariantKeys = { "SavePhase", "PendingShopLethal", "PendingEventLethalGen", "PendingEventCardChoices", "PendingSpecialCards" };
+            foreach (string key in invariantKeys)
+            {
+                string valPrev = FindSectionValue(prev.Sections, key);
+                string valNext = FindSectionValue(next.Sections, key);
+                if (!string.Equals(valPrev, valNext, StringComparison.Ordinal))
+                    AddBounded(issues, maxIssues, $"{label}:RunStateContinuityBreak({key}:prev={valPrev},next={valNext})");
+            }
+        }
+
+        private static void CheckBattleMonotonicity(
+            OfficialBattleStateSnapshot before,
+            OfficialBattleStateSnapshot after,
+            string label,
+            List<string> issues,
+            int maxIssues)
+        {
+            if (TryParseBattleSectionLong(before.Sections, "Rng", "Consumed=", out long rngBefore)
+                && TryParseBattleSectionLong(after.Sections, "Rng", "Consumed=", out long rngAfter)
+                && rngAfter < rngBefore)
+            {
+                AddBounded(issues, maxIssues, $"{label}:BattleRngRegressed(before={rngBefore},after={rngAfter})");
+            }
+            if (TryParseBattleSectionLong(before.Sections, "Meta", "Turn=", out long turnBefore)
+                && TryParseBattleSectionLong(after.Sections, "Meta", "Turn=", out long turnAfter)
+                && turnAfter < turnBefore)
+            {
+                AddBounded(issues, maxIssues, $"{label}:BattleTurnRegressed(before={turnBefore},after={turnAfter})");
+            }
+        }
+
+        private static string FindSectionValue(IReadOnlyList<KeyValuePair<string, string>> sections, string key)
+        {
+            if (sections == null) return string.Empty;
+            for (int i = 0; i < sections.Count; i++)
+            {
+                if (string.Equals(sections[i].Key, key, StringComparison.Ordinal))
+                    return sections[i].Value ?? string.Empty;
+            }
+            return string.Empty;
+        }
+
+        private static bool TryParseBattleSectionLong(
+            IReadOnlyList<KeyValuePair<string, string>> sections,
+            string sectionKey,
+            string tokenPrefix,
+            out long value)
+        {
+            value = 0;
+            string raw = FindSectionValue(sections, sectionKey);
+            if (string.IsNullOrEmpty(raw)) return false;
+            int idx = raw.IndexOf(tokenPrefix, StringComparison.Ordinal);
+            if (idx < 0) return false;
+            int start = idx + tokenPrefix.Length;
+            int end = raw.IndexOf(';', start);
+            string sub = end >= 0 ? raw.Substring(start, end - start) : raw.Substring(start);
+            return long.TryParse(sub, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+        }
 
         public static OfficialBoundaryTraceComparisonResult CompareBoundaryStates(
             IReadOnlyList<OfficialBoundaryStateRecord> a,
             IReadOnlyList<OfficialBoundaryStateRecord> b,
             int expectedCommandsA = -1,
-            int expectedCommandsB = -1)
+            int expectedCommandsB = -1,
+            int expectedBattlesA = -1,
+            int expectedBattlesB = -1,
+            IReadOnlyList<OfficialSimCommand> expectedExecutedCommandsA = null,
+            IReadOnlyList<OfficialSimCommand> expectedExecutedCommandsB = null,
+            bool? isStandaloneBattle = null)
         {
             var diffs = new List<string>();
             if (a == null || b == null)
@@ -986,14 +1874,24 @@ namespace DarkLegion.Sim
                 return new OfficialBoundaryTraceComparisonResult(false, false, a.Count, b.Count, uncompA, uncompB, diffs);
             }
 
-            if (expectedCommandsA >= 0) ValidateBoundaryCoverage(a, "a", expectedCommandsA, diffs);
-            if (expectedCommandsB >= 0) ValidateBoundaryCoverage(b, "b", expectedCommandsB, diffs);
+            // 계층 A: 양측 각 경계 기록에 대해 독립 수명주기·완전성·순서·연속성 검증 수행 (양측 동일 누락/중복/변조 검출)
+            var valA = ValidateBoundaryTrace(a, expectedCommandsA, expectedBattlesA, expectedExecutedCommandsA, isStandaloneBattle: isStandaloneBattle);
+            var valB = ValidateBoundaryTrace(b, expectedCommandsB, expectedBattlesB, expectedExecutedCommandsB, isStandaloneBattle: isStandaloneBattle);
+            if (!valA.IsComparable || !valB.IsComparable)
+            {
+                foreach (var issue in valA.Issues) AddBounded(diffs, 64, "InvalidBoundaryA:" + issue);
+                foreach (var issue in valB.Issues) AddBounded(diffs, 64, "InvalidBoundaryB:" + issue);
+                return new OfficialBoundaryTraceComparisonResult(false, false, a.Count, b.Count, valA.IsComparable ? uncompA : uncompA + 1, valB.IsComparable ? uncompB : uncompB + 1, diffs);
+            }
+
+            const int maxRecordedDiffs = 64;
+            foreach (var issue in valA.Issues) AddBounded(diffs, maxRecordedDiffs, "InvalidBoundaryA:" + issue);
+            foreach (var issue in valB.Issues) AddBounded(diffs, maxRecordedDiffs, "InvalidBoundaryB:" + issue);
 
             if (a.Count != b.Count)
-                diffs.Add($"BoundaryCount: a={a.Count} vs b={b.Count}");
+                AddBounded(diffs, maxRecordedDiffs, $"BoundaryCount: a={a.Count} vs b={b.Count}");
 
             int min = Math.Min(a.Count, b.Count);
-            const int maxRecordedDiffs = 64;
             for (int i = 0; i < min; i++)
             {
                 var ra = a[i];
@@ -1005,6 +1903,8 @@ namespace DarkLegion.Sim
                     AddBounded(diffs, maxRecordedDiffs, $"Boundary[{i}].CommandIndex: a={ra.CommandIndex} vs b={rb.CommandIndex}");
                 if (ra.BoundaryKind != rb.BoundaryKind)
                     AddBounded(diffs, maxRecordedDiffs, $"Boundary[{i}].BoundaryKind: a={ra.BoundaryKind} vs b={rb.BoundaryKind}");
+                if (ra.ExecutionOutcome != rb.ExecutionOutcome)
+                    AddBounded(diffs, maxRecordedDiffs, $"Boundary[{i}].ExecutionOutcome: a={(ra.ExecutionOutcome?.ToString() ?? "<null>")} vs b={(rb.ExecutionOutcome?.ToString() ?? "<null>")}");
                 if (ra.Phase != rb.Phase)
                     AddBounded(diffs, maxRecordedDiffs, $"Boundary[{i}].Phase: a={ra.Phase} vs b={rb.Phase}");
                 if (!string.Equals(ra.NodeId, rb.NodeId, StringComparison.Ordinal))
@@ -1053,6 +1953,309 @@ namespace DarkLegion.Sim
             return new OfficialBoundaryTraceComparisonResult(true, diffs.Count == 0, a.Count, b.Count, uncompA, uncompB, diffs);
         }
 
+        /// <summary>
+        /// 단일 <see cref="OfficialSimResult"/> 전체의 독립 유효성 검증 (계층 A, EXEC-03 R01~R05, R10).
+        /// 정상 실행·오류 실행·불법 명령·기록 비활성·필수 기록 누락·구조 오류·비교 불가능 상태를 엄격히 구분한다.
+        /// </summary>
+        public static OfficialSimValidationResult ValidateSimResult(
+            OfficialSimResult result,
+            bool requireBoundaryStates = true,
+            bool allowErrorOrIllegalTermination = false)
+        {
+            if (result == null)
+            {
+                return new OfficialSimValidationResult(
+                    OfficialRecordValidationStatus.MissingRequiredRecord,
+                    isNormalExecution: false,
+                    isRecordingActive: false,
+                    isComparable: false,
+                    issues: new[] { "SimResultNull" });
+            }
+
+            var issues = new List<string>();
+            const int maxIssues = 64;
+
+            bool isErrorOutcome = result.Outcome == OfficialSimOutcome.SimulationError;
+            bool isIllegalOutcome = result.Outcome == OfficialSimOutcome.IllegalCommand || result.IllegalCommandAttempts > 0;
+            bool isNormalExecution = !isErrorOutcome && !isIllegalOutcome
+                && (result.Outcome == OfficialSimOutcome.Victory
+                    || result.Outcome == OfficialSimOutcome.Defeat
+                    || result.Outcome == OfficialSimOutcome.Forfeited
+                    || result.Outcome == OfficialSimOutcome.ScopeCompleted
+                    || result.Outcome == OfficialSimOutcome.Unfinished);
+
+            if (string.IsNullOrWhiteSpace(result.ClassId)) AddBounded(issues, maxIssues, "MissingClassId");
+            if (string.IsNullOrWhiteSpace(result.PolicyId)) AddBounded(issues, maxIssues, "MissingPolicyId");
+            if (string.IsNullOrWhiteSpace(result.PolicyVersion)) AddBounded(issues, maxIssues, "MissingPolicyVersion");
+            if (string.IsNullOrWhiteSpace(result.ContentFingerprint)) AddBounded(issues, maxIssues, "MissingContentFingerprint");
+            if (!Enum.IsDefined(typeof(OfficialSimScope), result.Scope)) AddBounded(issues, maxIssues, "UnknownScope");
+            if (!Enum.IsDefined(typeof(OfficialSimOutcome), result.Outcome)) AddBounded(issues, maxIssues, "UnknownOutcome");
+
+            if (isErrorOutcome && !allowErrorOrIllegalTermination)
+            {
+                AddBounded(issues, maxIssues, $"ExecutionError:{result.ErrorCode ?? "UNKNOWN"}:{result.ErrorDetail ?? result.EndReason ?? ""}");
+                return new OfficialSimValidationResult(
+                    OfficialRecordValidationStatus.ExecutionError,
+                    isNormalExecution: false,
+                    isRecordingActive: result.BoundaryStatesRecorded,
+                    isComparable: false,
+                    issues: issues);
+            }
+            if (isIllegalOutcome && !allowErrorOrIllegalTermination)
+            {
+                AddBounded(issues, maxIssues, $"IllegalCommandTermination:attempts={result.IllegalCommandAttempts},reason={result.EndReason ?? ""}");
+                return new OfficialSimValidationResult(
+                    OfficialRecordValidationStatus.IllegalCommandTermination,
+                    isNormalExecution: false,
+                    isRecordingActive: result.BoundaryStatesRecorded,
+                    isComparable: false,
+                    issues: issues);
+            }
+
+            if (result.IsStandaloneBattle)
+            {
+                if (result.FinalBattleSnapshot == null)
+                    return new OfficialSimValidationResult(OfficialRecordValidationStatus.MissingRequiredRecord, isNormalExecution, result.BoundaryStatesRecorded, false, issues.Concat(new[] { "MissingFinalBattleSnapshot" }));
+                if (!result.FinalBattleSnapshot.IsComparable)
+                    return new OfficialSimValidationResult(OfficialRecordValidationStatus.UncomparableState, isNormalExecution, result.BoundaryStatesRecorded, false, issues.Concat(new[] { "UncomparableFinalBattleSnapshot:" + result.FinalBattleSnapshot.UncomparableReason }));
+            }
+            else
+            {
+                if (result.FinalRunSnapshot == null)
+                    return new OfficialSimValidationResult(OfficialRecordValidationStatus.MissingRequiredRecord, isNormalExecution, result.BoundaryStatesRecorded, false, issues.Concat(new[] { "MissingFinalRunSnapshot" }));
+                if (!result.FinalRunSnapshot.IsComparable)
+                    return new OfficialSimValidationResult(OfficialRecordValidationStatus.UncomparableState, isNormalExecution, result.BoundaryStatesRecorded, false, issues.Concat(new[] { "UncomparableFinalRunSnapshot:" + result.FinalRunSnapshot.UncomparableReason }));
+            }
+
+            if ((result.BoundaryStatesRecorded || result.CommandTrace.Count > 0 || result.ExecutedCommands.Count > 0)
+                && result.ExecutedCommands.Count != result.CommandsExecuted)
+            {
+                AddBounded(issues, maxIssues, $"ExecutedCommandsCountMismatch:executed={result.ExecutedCommands.Count},CommandsExecuted={result.CommandsExecuted}");
+            }
+            if (result.CommandTrace.Count > 0)
+            {
+                if (result.CommandTrace.Count != result.ExecutedCommands.Count)
+                {
+                    AddBounded(issues, maxIssues, $"CommandTraceCountMismatch:trace={result.CommandTrace.Count},executed={result.ExecutedCommands.Count}");
+                }
+                else
+                {
+                    for (int i = 0; i < result.CommandTrace.Count; i++)
+                    {
+                        if (!string.Equals(result.CommandTrace[i], result.ExecutedCommands[i]?.Key, StringComparison.Ordinal))
+                            AddBounded(issues, maxIssues, $"CommandTraceKeyMismatch[{i}]:trace={result.CommandTrace[i]},executed={result.ExecutedCommands[i]?.Key ?? "<null>"}");
+                    }
+                }
+            }
+
+            for (int b = 0; b < result.Battles.Count; b++)
+            {
+                var battle = result.Battles[b];
+                if (battle == null)
+                {
+                    AddBounded(issues, maxIssues, $"Battle[{b}]Null");
+                    continue;
+                }
+                if (battle.FinalBattleSnapshot == null)
+                {
+                    return new OfficialSimValidationResult(OfficialRecordValidationStatus.MissingRequiredRecord, isNormalExecution, result.BoundaryStatesRecorded, false, issues.Concat(new[] { $"Battle[{b}]MissingFinalBattleSnapshot" }));
+                }
+                if (!battle.FinalBattleSnapshot.IsComparable)
+                {
+                    return new OfficialSimValidationResult(OfficialRecordValidationStatus.UncomparableState, isNormalExecution, result.BoundaryStatesRecorded, false, issues.Concat(new[] { $"Battle[{b}]UncomparableFinalSnapshot:" + battle.FinalBattleSnapshot.UncomparableReason }));
+                }
+
+                var evVal = ValidateEventLog(
+                    battle.EventLog,
+                    expectedSink: null,
+                    requireBatchMetadata: true,
+                    requireNonEmpty: true,
+                    expectedFinalRngConsumed: battle.BattleRngConsumed);
+                if (!evVal.IsComparable)
+                {
+                    return new OfficialSimValidationResult(
+                        evVal.Status,
+                        isNormalExecution,
+                        result.BoundaryStatesRecorded,
+                        isComparable: false,
+                        issues: issues.Concat(evVal.Issues.Select(x => $"Battle[{b}].EventLog:{x}")));
+                }
+                foreach (var issue in evVal.Issues)
+                    AddBounded(issues, maxIssues, $"Battle[{b}].EventLog:{issue}");
+                if (battle.EventLog != null && battle.EventCount != battle.EventLog.Events.Count)
+                    AddBounded(issues, maxIssues, $"Battle[{b}].EventCountMismatch:EventCount={battle.EventCount},Log={battle.EventLog.Events.Count}");
+            }
+
+            if (!result.BoundaryStatesRecorded)
+            {
+                if (result.BoundaryStates.Count > 0)
+                {
+                    AddBounded(issues, maxIssues, $"BoundaryStatesPresentWhileRecordingDisabled:count={result.BoundaryStates.Count}");
+                    return new OfficialSimValidationResult(OfficialRecordValidationStatus.InvalidStructure, isNormalExecution, false, false, issues);
+                }
+                if (requireBoundaryStates)
+                {
+                    AddBounded(issues, maxIssues, "BoundaryRecordingDisabled");
+                    return new OfficialSimValidationResult(OfficialRecordValidationStatus.RecordingDisabled, isNormalExecution, false, false, issues);
+                }
+                return new OfficialSimValidationResult(
+                    issues.Count == 0 ? OfficialRecordValidationStatus.Valid : OfficialRecordValidationStatus.InvalidStructure,
+                    isNormalExecution,
+                    isRecordingActive: false,
+                    isComparable: true,
+                    issues: issues);
+            }
+
+            var bVal = ValidateBoundaryTrace(
+                result.BoundaryStates,
+                expectedCommands: result.CommandsExecuted,
+                expectedBattles: result.Battles.Count,
+                expectedExecutedCommands: result.ExecutedCommands,
+                expectedBattleRecords: result.Battles,
+                expectedFinalRunSnapshot: result.IsStandaloneBattle ? null : result.FinalRunSnapshot,
+                expectedFinalBattleSnapshot: result.IsStandaloneBattle ? result.FinalBattleSnapshot : null,
+                isStandaloneBattle: result.IsStandaloneBattle);
+
+            foreach (var issue in bVal.Issues)
+                AddBounded(issues, maxIssues, "Boundary:" + issue);
+
+            if (!bVal.IsComparable)
+            {
+                return new OfficialSimValidationResult(bVal.Status, isNormalExecution, true, false, issues);
+            }
+            if (bVal.Status != OfficialRecordValidationStatus.Valid)
+            {
+                return new OfficialSimValidationResult(bVal.Status, isNormalExecution, true, true, issues);
+            }
+
+            return new OfficialSimValidationResult(
+                issues.Count == 0 ? OfficialRecordValidationStatus.Valid : OfficialRecordValidationStatus.InvalidStructure,
+                isNormalExecution,
+                isRecordingActive: true,
+                isComparable: true,
+                issues: issues);
+        }
+
+        /// <summary>
+        /// 두 <see cref="OfficialSimResult"/>에 대해 계층 A(독립 단일 실행 유효성)와 계층 B(결정적 일치)를 통합 검증한다 (EXEC-03 R01~R10).
+        /// 한쪽이라도 유효성 검증을 통과하지 못하거나 오류·불법 명령·비교 불가·기록 비활성 상태이면 절대 PASS(<see cref="OfficialSimComparisonResult.IsEquivalent"/>=true)를 반환하지 않는다.
+        /// </summary>
+        public static OfficialSimComparisonResult CompareSimResults(
+            OfficialSimResult a,
+            OfficialSimResult b,
+            bool requireBoundaryStates = true,
+            bool allowErrorOrIllegalTermination = false)
+        {
+            var valA = ValidateSimResult(a, requireBoundaryStates, allowErrorOrIllegalTermination);
+            var valB = ValidateSimResult(b, requireBoundaryStates, allowErrorOrIllegalTermination);
+            var diffs = new List<string>();
+            const int maxDiffs = 64;
+
+            if (!valA.IsValid)
+                foreach (var issue in valA.Issues) AddBounded(diffs, maxDiffs, $"RunA[{valA.Status}]:{issue}");
+            if (!valB.IsValid)
+                foreach (var issue in valB.Issues) AddBounded(diffs, maxDiffs, $"RunB[{valB.Status}]:{issue}");
+
+            if (!valA.IsComparable || !valB.IsComparable || a == null || b == null)
+            {
+                return new OfficialSimComparisonResult(false, false, valA, valB, diffs);
+            }
+
+            if (a.IsStandaloneBattle != b.IsStandaloneBattle) AddBounded(diffs, maxDiffs, $"IsStandaloneBattle: a={a.IsStandaloneBattle} vs b={b.IsStandaloneBattle}");
+            if (!string.Equals(a.ClassId, b.ClassId, StringComparison.Ordinal)) AddBounded(diffs, maxDiffs, $"ClassId: a={a.ClassId} vs b={b.ClassId}");
+            if (a.Seed != b.Seed) AddBounded(diffs, maxDiffs, $"Seed: a={a.Seed} vs b={b.Seed}");
+            if (!string.Equals(a.PolicyId, b.PolicyId, StringComparison.Ordinal)) AddBounded(diffs, maxDiffs, $"PolicyId: a={a.PolicyId} vs b={b.PolicyId}");
+            if (a.Scope != b.Scope) AddBounded(diffs, maxDiffs, $"Scope: a={a.Scope} vs b={b.Scope}");
+            if (a.MaxFloor != b.MaxFloor) AddBounded(diffs, maxDiffs, $"MaxFloor: a={a.MaxFloor} vs b={b.MaxFloor}");
+            if (a.Outcome != b.Outcome) AddBounded(diffs, maxDiffs, $"Outcome: a={a.Outcome} vs b={b.Outcome}");
+            if (!string.Equals(a.Classification, b.Classification, StringComparison.Ordinal)) AddBounded(diffs, maxDiffs, $"Classification: a={a.Classification} vs b={b.Classification}");
+            if (!string.Equals(a.EndReason, b.EndReason, StringComparison.Ordinal)) AddBounded(diffs, maxDiffs, $"EndReason: a={a.EndReason} vs b={b.EndReason}");
+            if (!string.Equals(a.ErrorCode, b.ErrorCode, StringComparison.Ordinal)) AddBounded(diffs, maxDiffs, $"ErrorCode: a={a.ErrorCode} vs b={b.ErrorCode}");
+            if (a.FloorReached != b.FloorReached) AddBounded(diffs, maxDiffs, $"FloorReached: a={a.FloorReached} vs b={b.FloorReached}");
+            if (a.NodesCompleted != b.NodesCompleted) AddBounded(diffs, maxDiffs, $"NodesCompleted: a={a.NodesCompleted} vs b={b.NodesCompleted}");
+            if (!string.Equals(a.FinalNodeId, b.FinalNodeId, StringComparison.Ordinal)) AddBounded(diffs, maxDiffs, $"FinalNodeId: a={a.FinalNodeId} vs b={b.FinalNodeId}");
+            if (a.FinalHp != b.FinalHp) AddBounded(diffs, maxDiffs, $"FinalHp: a={a.FinalHp} vs b={b.FinalHp}");
+            if (a.FinalMaxHp != b.FinalMaxHp) AddBounded(diffs, maxDiffs, $"FinalMaxHp: a={a.FinalMaxHp} vs b={b.FinalMaxHp}");
+            if (a.FinalGold != b.FinalGold) AddBounded(diffs, maxDiffs, $"FinalGold: a={a.FinalGold} vs b={b.FinalGold}");
+            if (a.CommandsExecuted != b.CommandsExecuted) AddBounded(diffs, maxDiffs, $"CommandsExecuted: a={a.CommandsExecuted} vs b={b.CommandsExecuted}");
+            if (a.IllegalCommandAttempts != b.IllegalCommandAttempts) AddBounded(diffs, maxDiffs, $"IllegalCommandAttempts: a={a.IllegalCommandAttempts} vs b={b.IllegalCommandAttempts}");
+
+            if (a.ExecutedCommands.Count != b.ExecutedCommands.Count)
+            {
+                AddBounded(diffs, maxDiffs, $"ExecutedCommands.Count: a={a.ExecutedCommands.Count} vs b={b.ExecutedCommands.Count}");
+            }
+            else
+            {
+                for (int i = 0; i < a.ExecutedCommands.Count; i++)
+                {
+                    if (!Equals(a.ExecutedCommands[i], b.ExecutedCommands[i]))
+                        AddBounded(diffs, maxDiffs, $"ExecutedCommands[{i}]: a={a.ExecutedCommands[i]?.Key ?? "<null>"} vs b={b.ExecutedCommands[i]?.Key ?? "<null>"}");
+                }
+            }
+
+            if (a.IsStandaloneBattle)
+            {
+                var fb = CompareBattle(a.FinalBattleSnapshot, b.FinalBattleSnapshot);
+                if (!fb.IsComparable) return new OfficialSimComparisonResult(false, false, valA, valB, diffs.Concat(fb.Differences));
+                if (!fb.IsEquivalent) AddBounded(diffs, maxDiffs, "FinalBattleSnapshot:" + string.Join(" | ", fb.Differences.Take(4)));
+            }
+            else
+            {
+                var fr = CompareRun(a.FinalRunSnapshot, b.FinalRunSnapshot);
+                if (!fr.IsComparable) return new OfficialSimComparisonResult(false, false, valA, valB, diffs.Concat(fr.Differences));
+                if (!fr.IsEquivalent) AddBounded(diffs, maxDiffs, "FinalRunSnapshot:" + string.Join(" | ", fr.Differences.Take(4)));
+            }
+
+            if (a.Battles.Count != b.Battles.Count)
+            {
+                AddBounded(diffs, maxDiffs, $"Battles.Count: a={a.Battles.Count} vs b={b.Battles.Count}");
+            }
+            else
+            {
+                for (int i = 0; i < a.Battles.Count; i++)
+                {
+                    var ba = a.Battles[i];
+                    var bb = b.Battles[i];
+                    if (!string.Equals(ba.EncounterId, bb.EncounterId, StringComparison.Ordinal)) AddBounded(diffs, maxDiffs, $"Battle[{i}].EncounterId: a={ba.EncounterId} vs b={bb.EncounterId}");
+                    if (ba.CoreOutcome != bb.CoreOutcome) AddBounded(diffs, maxDiffs, $"Battle[{i}].CoreOutcome: a={ba.CoreOutcome} vs b={bb.CoreOutcome}");
+                    if (ba.SimOutcome != bb.SimOutcome) AddBounded(diffs, maxDiffs, $"Battle[{i}].SimOutcome: a={ba.SimOutcome} vs b={bb.SimOutcome}");
+                    if (ba.Turns != bb.Turns) AddBounded(diffs, maxDiffs, $"Battle[{i}].Turns: a={ba.Turns} vs b={bb.Turns}");
+                    if (ba.CommandsExecuted != bb.CommandsExecuted) AddBounded(diffs, maxDiffs, $"Battle[{i}].CommandsExecuted: a={ba.CommandsExecuted} vs b={bb.CommandsExecuted}");
+                    if (ba.BattleRngConsumed != bb.BattleRngConsumed) AddBounded(diffs, maxDiffs, $"Battle[{i}].BattleRngConsumed: a={ba.BattleRngConsumed} vs b={bb.BattleRngConsumed}");
+
+                    var evCmp = CompareEventLogs(ba.EventLog, bb.EventLog);
+                    if (!evCmp.IsComparable) return new OfficialSimComparisonResult(false, false, valA, valB, diffs.Concat(evCmp.Differences.Select(d => $"Battle[{i}].{d}")));
+                    if (!evCmp.IsEquivalent) AddBounded(diffs, maxDiffs, $"Battle[{i}].EventLog:" + string.Join(" | ", evCmp.Differences.Take(4)));
+
+                    var snapCmp = CompareBattle(ba.FinalBattleSnapshot, bb.FinalBattleSnapshot);
+                    if (!snapCmp.IsComparable) return new OfficialSimComparisonResult(false, false, valA, valB, diffs.Concat(snapCmp.Differences.Select(d => $"Battle[{i}].{d}")));
+                    if (!snapCmp.IsEquivalent) AddBounded(diffs, maxDiffs, $"Battle[{i}].FinalBattleSnapshot:" + string.Join(" | ", snapCmp.Differences.Take(4)));
+                }
+            }
+
+            if (requireBoundaryStates)
+            {
+                var bCmp = CompareBoundaryStates(
+                    a.BoundaryStates,
+                    b.BoundaryStates,
+                    a.CommandsExecuted,
+                    b.CommandsExecuted,
+                    a.Battles.Count,
+                    b.Battles.Count,
+                    a.ExecutedCommands,
+                    b.ExecutedCommands,
+                    a.IsStandaloneBattle);
+                if (!bCmp.IsComparable) return new OfficialSimComparisonResult(false, false, valA, valB, diffs.Concat(bCmp.Differences));
+                if (!bCmp.IsEquivalent)
+                {
+                    foreach (var d in bCmp.Differences) AddBounded(diffs, maxDiffs, d);
+                }
+            }
+
+            bool allValid = valA.IsValid && valB.IsValid;
+            return new OfficialSimComparisonResult(true, allValid && diffs.Count == 0, valA, valB, diffs);
+        }
+
         private static int CountAndRecordUncomparable(IReadOnlyList<OfficialBoundaryStateRecord> list, string side, List<string> diffs)
         {
             int count = 0;
@@ -1064,7 +2267,12 @@ namespace DarkLegion.Sim
                     count++;
                     AddBounded(diffs, 64, $"BoundaryUncomparable[{side}][{i}]: NULL_RECORD");
                 }
-                else if (!r.IsComparable || (r.RunSnapshot == null && r.BattleSnapshot == null))
+                else if (!Enum.IsDefined(typeof(OfficialBoundaryKind), r.BoundaryKind))
+                {
+                    count++;
+                    AddBounded(diffs, 64, $"BoundaryUncomparable[{side}][{i}]: UNKNOWN_BOUNDARY_KIND({(int)r.BoundaryKind})");
+                }
+                else if (!r.IsComparable || (r.RunSnapshot == null && r.BattleSnapshot == null) || (r.RunSnapshot != null && r.BattleSnapshot != null))
                 {
                     count++;
                     AddBounded(diffs, 64, $"BoundaryUncomparable[{side}][{i}]({r.BoundaryKind},cmd#{r.CommandIndex}): {r.UncomparableReason ?? "UNCOMPARABLE"}");
@@ -1073,31 +2281,89 @@ namespace DarkLegion.Sim
             return count;
         }
 
-        private static void ValidateBoundaryCoverage(IReadOnlyList<OfficialBoundaryStateRecord> list, string side, int expectedCommands, List<string> diffs)
-        {
-            var beforeSeen = new HashSet<int>();
-            var afterSeen = new HashSet<int>();
-            for (int i = 0; i < list.Count; i++)
-            {
-                var r = list[i];
-                if (r == null) continue;
-                if (r.BoundaryKind == OfficialBoundaryKind.BeforeRunCommand || r.BoundaryKind == OfficialBoundaryKind.BeforeBattleCommand)
-                    beforeSeen.Add(r.CommandIndex);
-                else if (r.BoundaryKind == OfficialBoundaryKind.AfterRunCommand || r.BoundaryKind == OfficialBoundaryKind.AfterBattleCommand)
-                    afterSeen.Add(r.CommandIndex);
-            }
-            for (int cmd = 1; cmd <= expectedCommands; cmd++)
-            {
-                if (!beforeSeen.Contains(cmd))
-                    AddBounded(diffs, 64, $"MissingBeforeBoundary[{side}]: cmd#{cmd}");
-                if (!afterSeen.Contains(cmd))
-                    AddBounded(diffs, 64, $"MissingAfterBoundary[{side}]: cmd#{cmd}");
-            }
-        }
-
         private static void AddBounded(List<string> diffs, int max, string message)
         {
             if (diffs.Count < max) diffs.Add(message);
+        }
+    }
+
+    /// <summary>단일 실행 관측 기록의 독립 유효성 검증 상태 분류 (EXEC-03 R01~R05, R10).</summary>
+    public enum OfficialRecordValidationStatus
+    {
+        Valid = 0,
+        RecordingDisabled = 1,
+        MissingRequiredRecord = 2,
+        InvalidStructure = 3,
+        UncomparableState = 4,
+        ExecutionError = 5,
+        IllegalCommandTermination = 6
+    }
+
+    /// <summary>단일 이벤트 로그 또는 경계 기록의 독립 유효성 검증 결과 (EXEC-03 계층 A).</summary>
+    public sealed class OfficialRecordValidationResult
+    {
+        public OfficialRecordValidationStatus Status { get; }
+        public bool IsValid => Status == OfficialRecordValidationStatus.Valid;
+        public bool IsComparable { get; }
+        public IReadOnlyList<string> Issues { get; }
+
+        public OfficialRecordValidationResult(
+            OfficialRecordValidationStatus status,
+            bool isComparable,
+            IEnumerable<string> issues)
+        {
+            Status = status;
+            IsComparable = isComparable;
+            Issues = OfficialSimFreeze.List(issues);
+        }
+    }
+
+    /// <summary>단일 <see cref="OfficialSimResult"/> 전체의 독립 유효성 검증 결과 (EXEC-03 R01~R05, R10).</summary>
+    public sealed class OfficialSimValidationResult
+    {
+        public OfficialRecordValidationStatus Status { get; }
+        public bool IsValid => Status == OfficialRecordValidationStatus.Valid;
+        public bool IsNormalExecution { get; }
+        public bool IsRecordingActive { get; }
+        public bool IsComparable { get; }
+        public IReadOnlyList<string> Issues { get; }
+
+        public OfficialSimValidationResult(
+            OfficialRecordValidationStatus status,
+            bool isNormalExecution,
+            bool isRecordingActive,
+            bool isComparable,
+            IEnumerable<string> issues)
+        {
+            Status = status;
+            IsNormalExecution = isNormalExecution;
+            IsRecordingActive = isRecordingActive;
+            IsComparable = isComparable;
+            Issues = OfficialSimFreeze.List(issues);
+        }
+    }
+
+    /// <summary>두 <see cref="OfficialSimResult"/>의 계층 A(독립 유효성) + 계층 B(결정적 일치) 통합 비교 결과 (EXEC-03).</summary>
+    public sealed class OfficialSimComparisonResult
+    {
+        public bool IsComparable { get; }
+        public bool IsEquivalent { get; }
+        public OfficialSimValidationResult ValidationA { get; }
+        public OfficialSimValidationResult ValidationB { get; }
+        public IReadOnlyList<string> Differences { get; }
+
+        public OfficialSimComparisonResult(
+            bool isComparable,
+            bool isEquivalent,
+            OfficialSimValidationResult validationA,
+            OfficialSimValidationResult validationB,
+            IEnumerable<string> differences)
+        {
+            IsComparable = isComparable;
+            IsEquivalent = isComparable && isEquivalent;
+            ValidationA = validationA;
+            ValidationB = validationB;
+            Differences = OfficialSimFreeze.List(differences);
         }
     }
 
