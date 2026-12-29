@@ -602,14 +602,16 @@ namespace DarkLegion.Core.Tests
                     "FinalHp", "FinalMaxHp", "FinalGold", "CommandsExecuted", "IllegalCommandAttempts",
                     "FinalStateHash", "FinalRunSnapshot", "FinalBattleSnapshot",
                     "FinalDeckCardIds", "FinalRelicIds", "VisitedNodeIds", "ClearedFloors",
-                    "Battles", "CommandTrace", "ExecutedCommands", "BoundaryStates", "BoundaryStatesRecorded"
+                    "Battles", "CommandTrace", "ExecutedCommands", "BoundaryStates", "BoundaryStatesRecorded",
+                    "AppliedSettings", "Termination", "CommandExecutions" // EXEC-06
                 },
                 [typeof(OfficialSimBattleRecord)] = new[]
                 {
                     "EncounterId", "Floor", "Node", "Kind", "CoreOutcome", "SimOutcome", "Classification",
                     "Turns", "HpStart", "HpEnd", "TrapsInstalled", "TrapsFired", "AutoAttackSteps",
                     "LastAutoAttackStop", "AutoAttackTrace", "CommandsExecuted", "EventCount", "EventLog",
-                    "BattleRngConsumed", "InitialBattleSnapshot", "FinalStateHash", "FinalBattleSnapshot", "EndReason"
+                    "BattleRngConsumed", "InitialBattleSnapshot", "FinalStateHash", "FinalBattleSnapshot", "EndReason",
+                    "Termination" // EXEC-06
                 },
                 [typeof(OfficialAutoAttackInvocationRecord)] = new[]
                 {
@@ -624,7 +626,7 @@ namespace DarkLegion.Core.Tests
                 [typeof(OfficialBattleEventLog)] = new[]
                 {
                     "Events", "Batches", "BatchCount", "SourceBatchCount", "SourceEventCount",
-                    "HasBatchMetadata", "IsComparable", "UncomparableReason"
+                    "HasBatchMetadata", "IsComparable", "UncomparableReason", "SourceContentHash" // EXEC-06
                 },
                 [typeof(OfficialBattleEventBatchRecord)] = new[]
                 {
@@ -684,7 +686,7 @@ namespace DarkLegion.Core.Tests
                 {
                     "Status", "TerminationKind", "IsValid", "IsNormalExecution", "IsStructurallyValid",
                     "IsFullRunVictory", "IsStandaloneBattleVictory", "IsNormalStatsEligible",
-                    "IsRecordingActive", "IsComparable", "Issues"
+                    "IsRecordingActive", "IsComparable", "Issues", "UsageKind" // EXEC-06
                 },
                 [typeof(OfficialSimComparisonResult)] = new[]
                 {
@@ -979,7 +981,9 @@ namespace DarkLegion.Core.Tests
                 FinalStateHash = src.FinalStateHash,
                 FinalRunSnapshot = src.FinalRunSnapshot,
                 FinalBattleSnapshot = src.FinalBattleSnapshot,
-                BoundaryStatesRecorded = src.BoundaryStatesRecorded
+                BoundaryStatesRecorded = src.BoundaryStatesRecorded,
+                AppliedSettings = src.AppliedSettings,
+                Termination = src.Termination
             };
             copy.FinalDeckCardIds.AddRange(src.FinalDeckCardIds);
             copy.FinalRelicIds.AddRange(src.FinalRelicIds);
@@ -989,6 +993,7 @@ namespace DarkLegion.Core.Tests
             copy.CommandTrace.AddRange(src.CommandTrace);
             copy.ExecutedCommands.AddRange(src.ExecutedCommands);
             copy.BoundaryStates.AddRange(src.BoundaryStates);
+            copy.CommandExecutions.AddRange(src.CommandExecutions);
             return copy;
         }
 
@@ -1017,7 +1022,8 @@ namespace DarkLegion.Core.Tests
                 InitialBattleSnapshot = src.InitialBattleSnapshot,
                 FinalStateHash = src.FinalStateHash,
                 FinalBattleSnapshot = src.FinalBattleSnapshot,
-                EndReason = src.EndReason
+                EndReason = src.EndReason,
+                Termination = src.Termination
             };
             copy.AutoAttackTrace.AddRange(src.AutoAttackTrace);
             return copy;

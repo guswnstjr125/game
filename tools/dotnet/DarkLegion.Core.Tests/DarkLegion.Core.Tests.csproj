@@ -24,6 +24,16 @@
     <Compile Include="Imp061aExec03IntegrityTests.cs" />
     <Compile Include="Imp061aExec04ValidationIntegrityTests.cs" />
     <Compile Include="Imp061aExec05SemanticIntegrityTests.cs" />
+    <Compile Include="Imp061aFullRunFixture.cs" />
+    <Compile Include="Imp061aExec06ExecutionProvenanceTests.cs" />
+    <Compile Include="Imp061aExec06SafetyCapTests.cs" />
+    <Compile Include="Imp061aExec06AutoAttackTests.cs" />
+    <Compile Include="Imp061aRecordForge.cs" />
+    <Compile Include="Imp061aFieldSweep.cs" />
+    <Compile Include="Imp061aPublicFieldContract.cs" />
+    <Compile Include="Imp061aExec06FieldContractTests.cs" />
+    <Compile Include="Imp061aExec06RelatedAuditTests.cs" />
+    <Compile Include="Imp061aExec06LedgerRuleTests.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />

@@ -932,6 +932,34 @@ namespace DarkLegion.Sim
         /// 단일 전투 이벤트 로그의 독립 유효성 검증 (계층 A, EXEC-03 R04).
         /// 양측 동일 누락·중복·배치 경계 변조·원본 대비 불일치·미정의 Enum·수집 실패를 독립적으로 검출한다.
         /// </summary>
+        /// <summary>이벤트·배치의 모든 저장 필드를 순서대로 이은 내용 지문.</summary>
+        internal static string ComputeEventLogContentHash(IReadOnlyList<OfficialBattleEventEntry> events, IReadOnlyList<OfficialBattleEventBatchRecord> batches)
+        {
+            var sb = new StringBuilder(events.Count * 96 + batches.Count * 128);
+            void I(long value) => sb.Append(value.ToString(CultureInfo.InvariantCulture)).Append('|');
+            void N(int? value) { if (value.HasValue) I(value.Value); else sb.Append("~|"); }
+            // 길이를 앞에 적어 구분자가 들어간 문자열끼리 섞이지 않게 한다.
+            void S(string value) { if (value == null) sb.Append("~|"); else sb.Append(value.Length).Append(':').Append(value).Append('|'); }
+            foreach (var b in batches)
+            {
+                if (b == null) { sb.Append("null\n"); continue; }
+                I(b.BatchIndex); S(b.RunId); I(b.SessionSequence); I(b.BattleSeed); I(b.JuSequence); S(b.InputActionKind);
+                N(b.InputActorEntitySequence); N(b.InputTargetEntitySequence); N(b.InputCardInstanceId); S(b.DataVersion);
+                I(b.RngConsumedStart); I(b.RngConsumedEnd); I((int)b.ResultCode); I(b.EventStartIndex); I(b.EventCount);
+                sb.Append('\n');
+            }
+            foreach (var e in events)
+            {
+                if (e == null) { sb.Append("null\n"); continue; }
+                I(e.EventIndex); I(e.BatchIndex); S(e.RunId); I(e.SessionSequence); I(e.JuSequence); I(e.Sequence);
+                N(e.CauseSequence); I(e.RootSequence); I((int)e.Stage); I((int)e.Kind); I((int)e.Source);
+                N(e.ActorEntitySequence); N(e.TargetEntitySequence); N(e.CardInstanceId); N(e.DeltaValue); N(e.AfterValue);
+                S(e.DetailCode); S(e.IntentId); S(e.ResolutionReason); N(e.RemainingReserve);
+                sb.Append('\n');
+            }
+            return ComputeSha256(sb.ToString());
+        }
+
         public static OfficialRecordValidationResult ValidateEventLog(
             OfficialBattleEventLog log,
             RecordingBattleEventSink expectedSink = null,
@@ -953,6 +981,16 @@ namespace DarkLegion.Sim
 
             bool uncomparable = false;
             const int maxIssues = 64;
+
+            if (log.UncomparableReason != null)
+                AddBounded(issues, maxIssues, $"ComparableLogCarriesUncomparableReason:{log.UncomparableReason}");
+            if (log.HasBatchMetadata)
+            {
+                if (log.SourceContentHash == null)
+                    AddBounded(issues, maxIssues, "MissingSourceContentHash");
+                else if (!string.Equals(log.SourceContentHash, ComputeEventLogContentHash(log.Events, log.Batches), StringComparison.Ordinal))
+                    AddBounded(issues, maxIssues, "SourceContentHashMismatch");
+            }
 
             if (log.BatchCount < 0)
                 AddBounded(issues, maxIssues, $"NegativeBatchCount:{log.BatchCount}");
@@ -998,6 +1036,10 @@ namespace DarkLegion.Sim
                         AddBounded(issues, maxIssues, $"Batch[{b}].InvalidRngRange:{batch.RngConsumedStart}..{batch.RngConsumedEnd}");
                     if (b > 0 && batch.RngConsumedStart < prevRngEnd)
                         AddBounded(issues, maxIssues, $"Batch[{b}].RngRegressed:{batch.RngConsumedStart}<{prevRngEnd}");
+                    if (b > 0 && batch.RngConsumedStart > prevRngEnd)
+                        AddBounded(issues, maxIssues, $"Batch[{b}].RngConsumedOutsideJudgment:{prevRngEnd}..{batch.RngConsumedStart}");
+                    if (log.Batches[0] != null && !string.Equals(batch.DataVersion, log.Batches[0].DataVersion, StringComparison.Ordinal))
+                        AddBounded(issues, maxIssues, $"Batch[{b}].DataVersionInconsistent:{batch.DataVersion}");
                     prevRngEnd = batch.RngConsumedEnd;
 
                     if (batch.EventStartIndex >= 0 && batch.EventCount >= 0 && batch.EventStartIndex + batch.EventCount <= log.Events.Count)
@@ -1043,6 +1085,28 @@ namespace DarkLegion.Sim
                 {
                     uncomparable = true;
                     AddBounded(issues, maxIssues, $"Event[{i}]UnknownEnum:kind={(int)ev.Kind},stage={(int)ev.Stage},source={(int)ev.Source}");
+                }
+                // 공식 인과 규칙(RD01-J05): 원인은 같은 JU의 앞선 이벤트이고 뿌리를 물려주며, 원인이 없으면 자신이 뿌리다.
+                if (log.HasBatchMetadata)
+                {
+                    if (ev.CauseSequence.HasValue)
+                    {
+                        int causeIndex = ev.CauseSequence.Value - 1;
+                        var cause = causeIndex >= 0 && causeIndex < i ? log.Events[causeIndex] : null;
+                        if (cause == null || cause.JuSequence != ev.JuSequence)
+                            AddBounded(issues, maxIssues, $"Event[{i}].InvalidCause:{ev.CauseSequence.Value}");
+                        else if (cause.RootSequence != ev.RootSequence)
+                            AddBounded(issues, maxIssues, $"Event[{i}].RootMismatchCause:root={ev.RootSequence},cause={cause.RootSequence}");
+                    }
+                    else
+                    {
+                        if (ev.Stage == BattleEventStage.Derived)
+                            AddBounded(issues, maxIssues, $"Event[{i}].DerivedWithoutCause");
+                        if (ev.RootSequence != ev.Sequence)
+                            AddBounded(issues, maxIssues, $"Event[{i}].RootMismatchSelf:{ev.RootSequence}");
+                    }
+                    if ((ev.Stage == BattleEventStage.Settled) != (ev.Kind == BattleEventKind.Settled))
+                        AddBounded(issues, maxIssues, $"Event[{i}].SettledStageMismatchKind:stage={ev.Stage},kind={ev.Kind}");
                 }
                 if (ev.EventIndex != i)
                     AddBounded(issues, maxIssues, $"Event[{i}].EventIndexMismatch:{ev.EventIndex}");
@@ -2080,6 +2144,12 @@ namespace DarkLegion.Sim
             }
         }
 
+        internal static string BattleToken(OfficialBattleStateSnapshot snapshot, string section, string tokenPrefix) =>
+            snapshot == null ? string.Empty : ExtractBattleSectionToken(snapshot.Sections, section, tokenPrefix);
+
+        internal static string RunSection(OfficialRunStateSnapshot snapshot, string key) =>
+            snapshot == null ? string.Empty : FindSectionValue(snapshot.Sections, key);
+
         private static string ExtractBattleSectionToken(
             IReadOnlyList<KeyValuePair<string, string>> sections,
             string sectionKey,
@@ -2413,6 +2483,7 @@ namespace DarkLegion.Sim
             bool verifiedFullRunVictory = false;
             bool verifiedStandaloneBattleVictory = false;
             OfficialRunSaveDTO parsedRunDto = null;
+            OfficialRunSaveDTO parsedStandaloneDto = null;
             int? standaloneSnapPlayerHp = null;
 
             if (result.IsStandaloneBattle)
@@ -2476,6 +2547,7 @@ namespace DarkLegion.Sim
                         ValidateRunSnapshotIntegrity(result.FinalRunSnapshot, "StandaloneRunSnapshot", issues, maxIssues);
                         if (result.FinalRunSnapshot.TryGetParsedSaveDto(out var stDto, out var stErr))
                         {
+                            parsedStandaloneDto = stDto;
                             ValidateStandaloneRunSummaryAgainstSave(result, stDto, issues, maxIssues);
                         }
                         else
@@ -2707,6 +2779,10 @@ namespace DarkLegion.Sim
                     AddBounded(issues, maxIssues, $"BattleAutoAttackTraceCountMismatchExecutedCommands:trace={totalAutoAttackInvocations},executed={executedAutoCmds}");
             }
 
+            // EXEC-06 PM-F05-01/02: 적용 설정·명령 실행 기록·종료 근거를 요약·Core JU·공식 저장과 대조한다. 관측 설정과 무관하게 수행한다.
+            OfficialExecutionProvenanceValidator.Validate(result, result.IsStandaloneBattle ? parsedStandaloneDto : parsedRunDto, issues, maxIssues);
+            var usageKind = UsageKindOf(result);
+
             if (!result.BoundaryStatesRecorded)
             {
                 if (result.BoundaryStates.Count > 0)
@@ -2719,7 +2795,7 @@ namespace DarkLegion.Sim
                     AddBounded(issues, maxIssues, "BoundaryRecordingDisabled");
                     return new OfficialSimValidationResult(OfficialRecordValidationStatus.RecordingDisabled, termKind, isNormalExecution, false, false, false, issues, false, false);
                 }
-                return FinalizeValidationOutcome(termKind, isNormalExecution, isErrorOutcome, isIllegalOutcome, isRecordingActive: false, boundaryStatus: OfficialRecordValidationStatus.Valid, verifiedFullRunVictory: verifiedFullRunVictory, verifiedStandaloneBattleVictory: verifiedStandaloneBattleVictory, issues: issues);
+                return FinalizeValidationOutcome(termKind, isNormalExecution, isErrorOutcome, isIllegalOutcome, isRecordingActive: false, boundaryStatus: OfficialRecordValidationStatus.Valid, verifiedFullRunVictory: verifiedFullRunVictory, verifiedStandaloneBattleVictory: verifiedStandaloneBattleVictory, usageKind: usageKind, issues: issues);
             }
 
             var bVal = ValidateBoundaryTrace(
@@ -2741,7 +2817,7 @@ namespace DarkLegion.Sim
                 return new OfficialSimValidationResult(bVal.Status, termKind, isNormalExecution, false, true, false, issues, false, false);
             }
 
-            return FinalizeValidationOutcome(termKind, isNormalExecution, isErrorOutcome, isIllegalOutcome, isRecordingActive: true, boundaryStatus: bVal.Status, verifiedFullRunVictory: verifiedFullRunVictory, verifiedStandaloneBattleVictory: verifiedStandaloneBattleVictory, issues: issues);
+            return FinalizeValidationOutcome(termKind, isNormalExecution, isErrorOutcome, isIllegalOutcome, isRecordingActive: true, boundaryStatus: bVal.Status, verifiedFullRunVictory: verifiedFullRunVictory, verifiedStandaloneBattleVictory: verifiedStandaloneBattleVictory, usageKind: usageKind, issues: issues);
         }
 
         private static OfficialSimValidationResult FinalizeValidationOutcome(
@@ -2753,6 +2829,7 @@ namespace DarkLegion.Sim
             OfficialRecordValidationStatus boundaryStatus,
             bool verifiedFullRunVictory,
             bool verifiedStandaloneBattleVictory,
+            OfficialSimUsageKind usageKind,
             List<string> issues)
         {
             bool structurallyValid = boundaryStatus == OfficialRecordValidationStatus.Valid && issues.Count == 0;
@@ -2770,7 +2847,8 @@ namespace DarkLegion.Sim
                     isComparable: structurallyValid,
                     issues: issues,
                     isFullRunVictory: false,
-                    isStandaloneBattleVictory: false);
+                    isStandaloneBattleVictory: false,
+                    usageKind: usageKind);
             }
             if (isIllegalOutcome)
             {
@@ -2785,7 +2863,8 @@ namespace DarkLegion.Sim
                     isComparable: structurallyValid,
                     issues: issues,
                     isFullRunVictory: false,
-                    isStandaloneBattleVictory: false);
+                    isStandaloneBattleVictory: false,
+                    usageKind: usageKind);
             }
             if (!structurallyValid)
             {
@@ -2813,7 +2892,67 @@ namespace DarkLegion.Sim
                 isComparable: true,
                 issues: issues,
                 isFullRunVictory: verifiedFullRunVictory,
-                isStandaloneBattleVictory: verifiedStandaloneBattleVictory);
+                isStandaloneBattleVictory: verifiedStandaloneBattleVictory,
+                usageKind: usageKind);
+        }
+
+        /// <summary>검증을 통과한 결과를 후속 소비자가 어떤 용도로 쓸 수 있는지 분류한다 (EXEC-06 §22). 통과하지 못하면 항상 Rejected다.</summary>
+        private static OfficialSimUsageKind UsageKindOf(OfficialSimResult result)
+        {
+            switch (result.Outcome)
+            {
+                case OfficialSimOutcome.SimulationError: return OfficialSimUsageKind.ErrorDiagnostic;
+                case OfficialSimOutcome.IllegalCommand: return OfficialSimUsageKind.IllegalCommandDiagnostic;
+                case OfficialSimOutcome.Unfinished: return OfficialSimUsageKind.TechnicalIncompletion;
+                case OfficialSimOutcome.Victory:
+                case OfficialSimOutcome.Defeat:
+                case OfficialSimOutcome.Forfeited:
+                case OfficialSimOutcome.ScopeCompleted:
+                    if (result.IsStandaloneBattle) return OfficialSimUsageKind.StandaloneBattle;
+                    return result.Scope == OfficialSimScope.FullRun ? OfficialSimUsageKind.FullRun : OfficialSimUsageKind.ScopedRun;
+                default: return OfficialSimUsageKind.Rejected;
+            }
+        }
+
+        /// <summary>
+        /// 결과의 적용 설정을 호출자가 가진 원본 런 요청·정책·공식 카탈로그와 대조한다 (EXEC-06 PM-F05-01).
+        /// 도달하지 않은 한도·정책 버전처럼 결과 안에 다른 권위 원본이 없는 값은 이 대조로만 확인할 수 있다.
+        /// </summary>
+        public static OfficialRecordValidationResult ValidateSimResultAgainstRequest(
+            OfficialSimResult result,
+            OfficialSimRequest request,
+            IOfficialSimulationPolicy policy,
+            OfficialProductCatalog catalog)
+        {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            if (policy == null) throw new ArgumentNullException(nameof(policy));
+            if (catalog == null) throw new ArgumentNullException(nameof(catalog));
+            return ValidateOrigin(result, OfficialAppliedExecutionSettings.ForRun(request, policy, catalog.ContentFingerprint, OfficialBattleSessionAdapter.AutoAttackStepSafetyLimit), catalog);
+        }
+
+        /// <summary>결과의 적용 설정을 원본 단독 전투 요청·정책·공식 카탈로그와 대조한다 (EXEC-06 PM-F05-01).</summary>
+        public static OfficialRecordValidationResult ValidateSimResultAgainstRequest(
+            OfficialSimResult result,
+            OfficialBattleSimRequest request,
+            IOfficialSimulationPolicy policy,
+            OfficialProductCatalog catalog)
+        {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            if (policy == null) throw new ArgumentNullException(nameof(policy));
+            if (catalog == null) throw new ArgumentNullException(nameof(catalog));
+            return ValidateOrigin(result, OfficialAppliedExecutionSettings.ForBattle(request, policy, catalog.ContentFingerprint, OfficialBattleSessionAdapter.AutoAttackStepSafetyLimit), catalog);
+        }
+
+        private static OfficialRecordValidationResult ValidateOrigin(OfficialSimResult result, OfficialAppliedExecutionSettings expected, OfficialProductCatalog catalog)
+        {
+            if (result == null)
+                return new OfficialRecordValidationResult(OfficialRecordValidationStatus.MissingRequiredRecord, false, new[] { "SimResultNull" });
+            var issues = new List<string>();
+            OfficialExecutionProvenanceValidator.ValidateOrigin(result, expected, catalog, issues);
+            return new OfficialRecordValidationResult(
+                issues.Count == 0 ? OfficialRecordValidationStatus.Valid : OfficialRecordValidationStatus.InvalidStructure,
+                isComparable: result.AppliedSettings != null,
+                issues: issues);
         }
 
         // ---------- EXEC-05 PM-F04-01/02/03 권위 원본 대조 및 종료 사유 의미 정합성 검증기 ----------
@@ -2832,6 +2971,8 @@ namespace DarkLegion.Sim
             List<string> issues,
             int maxIssues)
         {
+            if (snap.UncomparableReason != null)
+                AddBounded(issues, maxIssues, $"{label}:ComparableSnapshotCarriesUncomparableReason:{snap.UncomparableReason}");
             string expectedCanonical = string.Join("\n", snap.Sections.Select(kv => kv.Key + "=" + kv.Value));
             if (!string.Equals(snap.CanonicalText, expectedCanonical, StringComparison.Ordinal))
                 AddBounded(issues, maxIssues, $"{label}:CanonicalTextMismatchSections");
@@ -2849,6 +2990,8 @@ namespace DarkLegion.Sim
             List<string> issues,
             int maxIssues)
         {
+            if (snap.UncomparableReason != null)
+                AddBounded(issues, maxIssues, $"{label}:ComparableSnapshotCarriesUncomparableReason:{snap.UncomparableReason}");
             string expectedCanonical = string.Join("\n", snap.Sections.Select(kv => kv.Key + "=" + kv.Value));
             if (!string.Equals(snap.CanonicalText, expectedCanonical, StringComparison.Ordinal))
                 AddBounded(issues, maxIssues, $"{label}:CanonicalTextMismatchSections");
@@ -3572,6 +3715,12 @@ namespace DarkLegion.Sim
             if (requireBoundaryStates && a.BoundaryStatesRecorded != b.BoundaryStatesRecorded)
                 AddBounded(diffs, maxDiffs, $"BoundaryStatesRecorded: a={a.BoundaryStatesRecorded} vs b={b.BoundaryStatesRecorded}");
 
+            // EXEC-06 PM-F05-01/02: 실제 적용 설정·종료 근거·명령 실행 기록의 결정적 비교. 관측 플래그는 경계 비교를 요구할 때만 비교한다.
+            void ProvenanceDiff(string d) => AddBounded(diffs, maxDiffs, d);
+            OfficialExecutionProvenanceValidator.CompareSettings(a.AppliedSettings, b.AppliedSettings, requireBoundaryStates, ProvenanceDiff);
+            OfficialExecutionProvenanceValidator.CompareTermination("Termination", a.Termination, b.Termination, ProvenanceDiff);
+            OfficialExecutionProvenanceValidator.CompareCommandExecutions(a.CommandExecutions, b.CommandExecutions, ProvenanceDiff);
+
             CompareStringSequence(diffs, maxDiffs, "FinalDeckCardIds", a.FinalDeckCardIds, b.FinalDeckCardIds);
             CompareStringSequence(diffs, maxDiffs, "FinalRelicIds", a.FinalRelicIds, b.FinalRelicIds);
             CompareStringSequence(diffs, maxDiffs, "VisitedNodeIds", a.VisitedNodeIds, b.VisitedNodeIds);
@@ -3644,6 +3793,7 @@ namespace DarkLegion.Sim
                     if (ba.BattleRngConsumed != bb.BattleRngConsumed) AddBounded(diffs, maxDiffs, $"Battle[{i}].BattleRngConsumed: a={ba.BattleRngConsumed} vs b={bb.BattleRngConsumed}");
                     if (!string.Equals(ba.FinalStateHash, bb.FinalStateHash, StringComparison.Ordinal)) AddBounded(diffs, maxDiffs, $"Battle[{i}].FinalStateHash: a={ba.FinalStateHash} vs b={bb.FinalStateHash}");
                     if (!string.Equals(ba.EndReason, bb.EndReason, StringComparison.Ordinal)) AddBounded(diffs, maxDiffs, $"Battle[{i}].EndReason: a={ba.EndReason} vs b={bb.EndReason}");
+                    OfficialExecutionProvenanceValidator.CompareTermination($"Battle[{i}].Termination", ba.Termination, bb.Termination, ProvenanceDiff);
 
                     var evCmp = CompareEventLogs(ba.EventLog, bb.EventLog);
                     if (!evCmp.IsComparable) return new OfficialSimComparisonResult(mode, false, false, false, valA, valB, diffs.Concat(evCmp.Differences.Select(d => $"Battle[{i}].{d}")));
@@ -3808,6 +3958,28 @@ namespace DarkLegion.Sim
         Unknown = 8
     }
 
+    /// <summary>
+    /// 검증을 통과한 결과의 후속 활용 용도 (EXEC-06 §22). 서로 겹치지 않으며, 검증에 실패한 결과는 항상 <see cref="Rejected"/>다.
+    /// 집계 규칙이 아니라 용도 구분만 제공한다.
+    /// </summary>
+    public enum OfficialSimUsageKind
+    {
+        /// <summary>검증 실패·기록 누락·관측 요구 미충족. 어떤 통계에도 쓸 수 없다.</summary>
+        Rejected = 0,
+        /// <summary>전체 런 범위로 실행해 승리·패배·기권으로 끝난 결과. 전체 런 승률의 유일한 입력이다.</summary>
+        FullRun = 1,
+        /// <summary>제한 범위(한 전투·지정 층까지) 런이 정상으로 끝난 결과. 전체 런 승률에 넣지 않는다.</summary>
+        ScopedRun = 2,
+        /// <summary>단독 전투 결과. 전체 런 승률에 넣지 않는다.</summary>
+        StandaloneBattle = 3,
+        /// <summary>안전 한도로 멈춘 기술적 미완료. 정상 완료가 아니며 미완료 분석에만 쓴다.</summary>
+        TechnicalIncompletion = 4,
+        /// <summary>실행 오류 진단용 결과.</summary>
+        ErrorDiagnostic = 5,
+        /// <summary>불법 명령 진단용 결과.</summary>
+        IllegalCommandDiagnostic = 6
+    }
+
     /// <summary>시뮬레이션 결과 비교 모드 (PM-F03-03: 정상 재현성 vs 오류 진단 분리).</summary>
     public enum OfficialSimComparisonMode
     {
@@ -3840,7 +4012,8 @@ namespace DarkLegion.Sim
     /// 오류·불법 명령·비종료 상태·권위 원본 불일치는 절대 true가 되지 않는다.
     /// <see cref="IsFullRunVictory"/>는 전체 런 공식 최종 승리(<c>F5-N9</c> 완료 + <c>SettlementPending</c> + 정상 유효)일 때만 true이며,
     /// 단독 전투 승리는 <see cref="IsStandaloneBattleVictory"/>로 엄격히 분리된다.
-    /// <see cref="IsNormalStatsEligible"/>은 후속 MS-08 통계 분모·분자 적격성을 명시한다.
+    /// <see cref="IsNormalStatsEligible"/>은 정상 유효 결과라는 필요조건만 뜻한다. 기술적 미완료와 단독 전투도 참이므로,
+    /// 어떤 통계에 넣을지는 반드시 <see cref="UsageKind"/>로 구분한다 (EXEC-06 §22).
     /// </summary>
     public sealed class OfficialSimValidationResult
     {
@@ -3852,6 +4025,8 @@ namespace DarkLegion.Sim
         public bool IsFullRunVictory { get; }
         public bool IsStandaloneBattleVictory { get; }
         public bool IsNormalStatsEligible => IsValid && IsNormalExecution && IsStructurallyValid;
+        /// <summary>검증을 통과한 결과의 활용 용도. 통과하지 못하면 <see cref="OfficialSimUsageKind.Rejected"/>.</summary>
+        public OfficialSimUsageKind UsageKind { get; }
         public bool IsRecordingActive { get; }
         public bool IsComparable { get; }
         public IReadOnlyList<string> Issues { get; }
@@ -3865,7 +4040,8 @@ namespace DarkLegion.Sim
             bool isComparable,
             IEnumerable<string> issues,
             bool isFullRunVictory = false,
-            bool isStandaloneBattleVictory = false)
+            bool isStandaloneBattleVictory = false,
+            OfficialSimUsageKind usageKind = OfficialSimUsageKind.Rejected)
         {
             Status = status;
             TerminationKind = terminationKind;
@@ -3874,6 +4050,7 @@ namespace DarkLegion.Sim
             IsRecordingActive = isRecordingActive;
             IsComparable = isComparable;
             Issues = OfficialSimFreeze.List(issues);
+            UsageKind = isStructurallyValid ? usageKind : OfficialSimUsageKind.Rejected;
             bool normalValid = status == OfficialRecordValidationStatus.Valid && isNormalExecution && isStructurallyValid;
             IsFullRunVictory = normalValid && terminationKind == OfficialSimTerminationKind.NormalVictory && isFullRunVictory && !isStandaloneBattleVictory;
             IsStandaloneBattleVictory = normalValid && terminationKind == OfficialSimTerminationKind.NormalVictory && isStandaloneBattleVictory && !isFullRunVictory;

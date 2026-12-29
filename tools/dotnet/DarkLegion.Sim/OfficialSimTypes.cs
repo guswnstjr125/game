@@ -1029,6 +1029,8 @@ namespace DarkLegion.Sim
         /// <summary>결정적 상태 동등성 비교용 구조화 전투 스냅샷 (PM-F07).</summary>
         public OfficialBattleStateSnapshot FinalBattleSnapshot { get; set; }
         public string EndReason { get; set; }
+        /// <summary>이 전투가 끝난다고 판정한 지점의 불변 근거 (EXEC-06 PM-F05-01).</summary>
+        public OfficialTerminationEvidence Termination { get; set; }
     }
 
     /// <summary>공식 시뮬레이션 실행 결과 및 재현 근거.</summary>
@@ -1078,6 +1080,12 @@ namespace DarkLegion.Sim
         /// <summary>공식 명령 실행 경계별 중간 상태 스냅샷 기록 (PM-F02).</summary>
         public List<OfficialBoundaryStateRecord> BoundaryStates { get; } = new List<OfficialBoundaryStateRecord>();
         public bool BoundaryStatesRecorded { get; set; }
+        /// <summary>실행을 시작할 때 요청에서 복사한 실제 적용 설정 (EXEC-06 PM-F05-01).</summary>
+        public OfficialAppliedExecutionSettings AppliedSettings { get; set; }
+        /// <summary>실행이 끝난다고 판정한 지점의 불변 근거 (EXEC-06 PM-F05-01).</summary>
+        public OfficialTerminationEvidence Termination { get; set; }
+        /// <summary>실제 실행한 모든 명령의 실행 근거. 관측 설정과 무관하게 명령 순서대로 기록한다 (EXEC-06 PM-F05-02).</summary>
+        public List<OfficialCommandExecutionRecord> CommandExecutions { get; } = new List<OfficialCommandExecutionRecord>();
     }
 
     /// <summary>
@@ -1269,6 +1277,11 @@ namespace DarkLegion.Sim
         public bool HasBatchMetadata { get; }
         public bool IsComparable { get; }
         public string UncomparableReason { get; }
+        /// <summary>
+        /// Core Sink에서 옮겨 적은 시점의 이벤트·배치 전체 내용 지문 (EXEC-06 PM-F05-03).
+        /// 대상·수치·상세 코드처럼 결과 안에 두 번째 원본이 없는 값이 기록 뒤에 바뀌었는지 확인한다. Core에서 만들지 않은 기록이면 null이다.
+        /// </summary>
+        public string SourceContentHash { get; }
 
         public OfficialBattleEventLog(
             IEnumerable<OfficialBattleEventEntry> events,
@@ -1292,8 +1305,10 @@ namespace DarkLegion.Sim
             int sourceBatchCount,
             int sourceEventCount,
             bool isComparable = true,
-            string uncomparableReason = null)
+            string uncomparableReason = null,
+            string sourceContentHash = null)
         {
+            SourceContentHash = sourceContentHash;
             Events = OfficialSimFreeze.List(events);
             Batches = OfficialSimFreeze.List(batches);
             BatchCount = Batches.Count;
@@ -1368,7 +1383,7 @@ namespace DarkLegion.Sim
             if (expectedCoreEventCount.HasValue && list.Count != expectedCoreEventCount.Value)
                 return new OfficialBattleEventLog(list, batchRecords, srcBatchCount, srcEventCount, isComparable: false, uncomparableReason: $"EVENT_COUNT_MISMATCH_VS_CORE(captured={list.Count},core={expectedCoreEventCount.Value})");
 
-            return new OfficialBattleEventLog(list, batchRecords, srcBatchCount, srcEventCount, isComparable: true);
+            return new OfficialBattleEventLog(list, batchRecords, srcBatchCount, srcEventCount, isComparable: true, sourceContentHash: OfficialStateComparer.ComputeEventLogContentHash(list, batchRecords));
         }
     }
 

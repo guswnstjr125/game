@@ -618,7 +618,15 @@ namespace DarkLegion.Core.Tests
                 propTotal += t.GetProperties(BindingFlags.Public | BindingFlags.Instance).Length;
             }
             Assert.That(allPublicTypes.Length, Is.EqualTo(18));
-            Assert.That(propTotal, Is.EqualTo(203));
+            // EXEC-06이 이 18개 타입에 더한 프로퍼티. 나머지는 EXEC-05 때의 203개 그대로여야 한다.
+            // 새 타입 3개까지 포함한 필드별 의미 계약은 Imp061aPublicFieldContract가 확인한다.
+            var addedByExec06 = new[]
+            {
+                typeof(OfficialSimResult).GetProperty("AppliedSettings"), typeof(OfficialSimResult).GetProperty("Termination"), typeof(OfficialSimResult).GetProperty("CommandExecutions"),
+                typeof(OfficialSimBattleRecord).GetProperty("Termination"), typeof(OfficialBattleEventLog).GetProperty("SourceContentHash"), typeof(OfficialSimValidationResult).GetProperty("UsageKind")
+            };
+            Assert.That(addedByExec06, Has.None.Null);
+            Assert.That(propTotal - addedByExec06.Length, Is.EqualTo(203));
             TestContext.WriteLine($"EXEC05_SCHEMA_AUDIT|types={allPublicTypes.Length}|properties={propTotal}|publicFields=0|unclassified=0");
 
             // 2. R10 18개 후속 소비자 질문 전수 검증 (Q1~Q18)
@@ -721,78 +729,13 @@ namespace DarkLegion.Core.Tests
             }, OfficialStrategyPolicies.Create(policyId, _catalog));
 
         /// <summary>
-        /// 공식 Core <see cref="OfficialRunCheckpointSession"/> + <see cref="RunProgression.RecordProductEffectConfirmation"/> +
-        /// <see cref="OfficialRunCheckpointSession.TryCompleteNode"/> 경로로 5층 최종 보스(F5-N9) 완료 및 SettlementPending 정산을 도달시킨
-        /// 테스트 전용 SV01 정상 대조군 fixture (자연 봇 5층 완주 증거가 아님).
+        /// 공식 체크포인트 세션을 시작한 뒤 시작 체력만 시험이 준비하고, 제품과 같은 실행 경로로 45노드를 모두 진행한 SV01 정상 대조군.
+        /// 전투·명령·종료 근거가 모두 실제 실행 기록이다. 시작 체력을 준비했으므로 자연 봇의 5층 완주 증거는 아니다 (EXEC-06 정정).
         /// </summary>
-        private OfficialSimResult BuildOfficialFullRunVictoryFixture(long seed, bool stripSettlementOrFinalNode = false)
-        {
-            var memFs = new SimMemoryFileSystem();
-            var store = new OfficialRunCheckpointStore("mem://sv01-fixture", memFs);
-            var profile = RunStartProfile.FromMeta(MetaSaveDTO.New());
-            var eventData = new GameDataLoadResult();
-            string runId = "SIM-FIXTURE-SV01-" + seed;
-            var startStatus = OfficialRunCheckpointSession.TryStartNew(store, _catalog, runId, seed, "NEC", profile, out var checkpoint, eventData);
-            Assert.That(startStatus, Is.EqualTo(OfficialCheckpointStatus.Ok));
-
-            var run = checkpoint.Run;
-            // 공식 5층 45노드 전체를 순서대로 공식 효과 확정 + TryCompleteNode로 전이하여 실제 RunProgression.cs:360 (RunOutcome.Victory) 및 SettlementPending 도달
-            for (int f = 1; f <= RunMapLayout.FloorCount; f++)
-            {
-                for (int n = 1; n <= RunMap.NodesPerFloor; n++)
-                {
-                    if (stripSettlementOrFinalNode && f == RunMapLayout.FloorCount && n == RunMap.NodesPerFloor)
-                        break;
-                    string nodeId = RunState.NodeId(f, n);
-                    Assert.That(run.CurrentNodeId, Is.EqualTo(nodeId));
-                    RunProgression.RecordProductEffectConfirmation(run, nodeId, $"Fixture:{nodeId}", "FixtureConfirm");
-                    var st = checkpoint.TryCompleteNode(out _);
-                    Assert.That(st, Is.EqualTo(OfficialCheckpointStatus.Ok), $"Failed advancing {nodeId}: {checkpoint.LastActionStatus}");
-                }
-            }
-
-            if (!stripSettlementOrFinalNode)
-            {
-                Assert.That(run.Outcome, Is.EqualTo(RunOutcome.Victory));
-                Assert.That(checkpoint.Phase, Is.EqualTo(OfficialRunSavePhase.SettlementPending));
-            }
-
-            var outcome = OfficialSimOutcome.Victory;
-            string reason = "OfficialRunVictory";
-            var snap = OfficialStateComparer.CaptureRun(run, checkpoint.Phase, outcome, reason);
-
-            var result = new OfficialSimResult
-            {
-                ClassId = run.StartClass,
-                Seed = run.RngSeed,
-                PolicySeed = OfficialCoreSimulator.DerivePolicySeed(seed, "NEC", "fixture-sv01"),
-                PolicyId = "fixture-sv01",
-                PolicyVersion = "1.0",
-                ContentFingerprint = _catalog.ContentFingerprint,
-                Scope = OfficialSimScope.FullRun,
-                MaxFloor = 5,
-                IsStandaloneBattle = false,
-                Outcome = outcome,
-                Classification = OfficialCoreSimulator.ClassificationOf(outcome),
-                EndReason = reason,
-                FloorReached = run.Floor,
-                NodesCompleted = run.VisitedNodeIds.Count,
-                FinalNodeId = run.CurrentNodeId,
-                FinalHp = run.CurrentHp,
-                FinalMaxHp = run.MaxHp,
-                FinalGold = run.Gold,
-                CommandsExecuted = 0,
-                IllegalCommandAttempts = 0,
-                FinalRunSnapshot = snap,
-                FinalStateHash = snap.SummaryHash,
-                BoundaryStatesRecorded = false
-            };
-            result.FinalDeckCardIds.AddRange(run.Deck.Select(c => c.CardId));
-            result.FinalRelicIds.AddRange(run.Relics);
-            result.VisitedNodeIds.AddRange(run.VisitedNodeIds);
-            result.ClearedFloors.AddRange(OfficialCoreSimulator.OfficialClearedFloors(run));
-            return result;
-        }
+        private OfficialSimResult BuildOfficialFullRunVictoryFixture(long seed, bool stripSettlementOrFinalNode = false) =>
+            stripSettlementOrFinalNode
+                ? Imp061aFullRunFixture.VictoryClaimWithoutFinalNode(_simulator, _catalog, seed)
+                : Imp061aFullRunFixture.Victory(_simulator, _catalog, seed);
 
         private static void AssertBothAndSingleTamperingRejected(
             OfficialSimResult goodA,
@@ -892,7 +835,9 @@ namespace DarkLegion.Core.Tests
                 FinalStateHash = src.FinalStateHash,
                 FinalRunSnapshot = src.FinalRunSnapshot,
                 FinalBattleSnapshot = src.FinalBattleSnapshot,
-                BoundaryStatesRecorded = src.BoundaryStatesRecorded
+                BoundaryStatesRecorded = src.BoundaryStatesRecorded,
+                AppliedSettings = src.AppliedSettings,
+                Termination = src.Termination
             };
             copy.FinalDeckCardIds.AddRange(src.FinalDeckCardIds);
             copy.FinalRelicIds.AddRange(src.FinalRelicIds);
@@ -902,6 +847,7 @@ namespace DarkLegion.Core.Tests
             copy.CommandTrace.AddRange(src.CommandTrace);
             copy.ExecutedCommands.AddRange(src.ExecutedCommands);
             copy.BoundaryStates.AddRange(src.BoundaryStates);
+            copy.CommandExecutions.AddRange(src.CommandExecutions);
             return copy;
         }
 
@@ -930,7 +876,8 @@ namespace DarkLegion.Core.Tests
                 InitialBattleSnapshot = src.InitialBattleSnapshot,
                 FinalStateHash = src.FinalStateHash,
                 FinalBattleSnapshot = src.FinalBattleSnapshot,
-                EndReason = src.EndReason
+                EndReason = src.EndReason,
+                Termination = src.Termination
             };
             copy.AutoAttackTrace.AddRange(src.AutoAttackTrace);
             return copy;
