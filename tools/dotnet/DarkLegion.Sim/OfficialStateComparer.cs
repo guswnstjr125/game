@@ -873,5 +873,285 @@ namespace DarkLegion.Sim
             for (int i = 0; i < bytes.Length; i++) sb.Append(bytes[i].ToString("x2", CultureInfo.InvariantCulture));
             return sb.ToString();
         }
+
+        // ---------- IMP-061A EXEC-02 PM-F01: 실제 공식 이벤트 내용·인자·순서 비교 ----------
+
+        public static OfficialEventLogComparisonResult CompareEventLogs(OfficialBattleEventLog a, OfficialBattleEventLog b)
+        {
+            var diffs = new List<string>();
+            if (a == null || b == null)
+            {
+                diffs.Add($"EventLogMissing: a={(a == null ? "NULL" : "OK")}, b={(b == null ? "NULL" : "OK")}");
+                return new OfficialEventLogComparisonResult(false, false, a?.Events.Count ?? -1, b?.Events.Count ?? -1, diffs);
+            }
+            if (!a.IsComparable || !b.IsComparable)
+            {
+                diffs.Add($"EventLogUncomparable: a=({a.IsComparable}:{a.UncomparableReason ?? "-"}), b=({b.IsComparable}:{b.UncomparableReason ?? "-"})");
+                return new OfficialEventLogComparisonResult(false, false, a.Events.Count, b.Events.Count, diffs);
+            }
+
+            if (a.BatchCount != b.BatchCount)
+                diffs.Add($"EventBatchCount: a={a.BatchCount} vs b={b.BatchCount}");
+            if (a.Events.Count != b.Events.Count)
+                diffs.Add($"EventCount: a={a.Events.Count} vs b={b.Events.Count}");
+
+            int min = Math.Min(a.Events.Count, b.Events.Count);
+            const int maxRecordedDiffs = 64;
+            int totalFieldDiffs = 0;
+
+            for (int i = 0; i < min; i++)
+            {
+                var ea = a.Events[i];
+                var eb = b.Events[i];
+                if (ea == null || eb == null)
+                {
+                    diffs.Add($"Event[{i}]Null: a={(ea == null ? "NULL" : "OK")}, b={(eb == null ? "NULL" : "OK")}");
+                    return new OfficialEventLogComparisonResult(false, false, a.Events.Count, b.Events.Count, diffs);
+                }
+                if (!Enum.IsDefined(typeof(BattleEventKind), ea.Kind) || !Enum.IsDefined(typeof(BattleEventKind), eb.Kind)
+                    || !Enum.IsDefined(typeof(BattleEventStage), ea.Stage) || !Enum.IsDefined(typeof(BattleEventStage), eb.Stage)
+                    || !Enum.IsDefined(typeof(BattleEventSource), ea.Source) || !Enum.IsDefined(typeof(BattleEventSource), eb.Source))
+                {
+                    diffs.Add($"Event[{i}]UnknownEnum: a=({(int)ea.Kind}/{(int)ea.Stage}/{(int)ea.Source}), b=({(int)eb.Kind}/{(int)eb.Stage}/{(int)eb.Source})");
+                    return new OfficialEventLogComparisonResult(false, false, a.Events.Count, b.Events.Count, diffs);
+                }
+
+                CompareEventField(diffs, ref totalFieldDiffs, maxRecordedDiffs, i, "Kind", ea.Kind.ToString(), eb.Kind.ToString());
+                CompareEventField(diffs, ref totalFieldDiffs, maxRecordedDiffs, i, "Stage", ea.Stage.ToString(), eb.Stage.ToString());
+                CompareEventField(diffs, ref totalFieldDiffs, maxRecordedDiffs, i, "Source", ea.Source.ToString(), eb.Source.ToString());
+                CompareEventField(diffs, ref totalFieldDiffs, maxRecordedDiffs, i, "RunId", ea.RunId, eb.RunId);
+                CompareEventField(diffs, ref totalFieldDiffs, maxRecordedDiffs, i, "SessionSequence", Inv(ea.SessionSequence), Inv(eb.SessionSequence));
+                CompareEventField(diffs, ref totalFieldDiffs, maxRecordedDiffs, i, "JuSequence", Inv(ea.JuSequence), Inv(eb.JuSequence));
+                CompareEventField(diffs, ref totalFieldDiffs, maxRecordedDiffs, i, "Sequence", Inv(ea.Sequence), Inv(eb.Sequence));
+                CompareEventField(diffs, ref totalFieldDiffs, maxRecordedDiffs, i, "CauseSequence", NullableInv(ea.CauseSequence), NullableInv(eb.CauseSequence));
+                CompareEventField(diffs, ref totalFieldDiffs, maxRecordedDiffs, i, "RootSequence", Inv(ea.RootSequence), Inv(eb.RootSequence));
+                CompareEventField(diffs, ref totalFieldDiffs, maxRecordedDiffs, i, "ActorEntitySequence", NullableInv(ea.ActorEntitySequence), NullableInv(eb.ActorEntitySequence));
+                CompareEventField(diffs, ref totalFieldDiffs, maxRecordedDiffs, i, "TargetEntitySequence", NullableInv(ea.TargetEntitySequence), NullableInv(eb.TargetEntitySequence));
+                CompareEventField(diffs, ref totalFieldDiffs, maxRecordedDiffs, i, "CardInstanceId", NullableInv(ea.CardInstanceId), NullableInv(eb.CardInstanceId));
+                CompareEventField(diffs, ref totalFieldDiffs, maxRecordedDiffs, i, "DeltaValue", NullableInv(ea.DeltaValue), NullableInv(eb.DeltaValue));
+                CompareEventField(diffs, ref totalFieldDiffs, maxRecordedDiffs, i, "AfterValue", NullableInv(ea.AfterValue), NullableInv(eb.AfterValue));
+                CompareEventField(diffs, ref totalFieldDiffs, maxRecordedDiffs, i, "RemainingReserve", NullableInv(ea.RemainingReserve), NullableInv(eb.RemainingReserve));
+                CompareEventField(diffs, ref totalFieldDiffs, maxRecordedDiffs, i, "DetailCode", ea.DetailCode ?? string.Empty, eb.DetailCode ?? string.Empty);
+                CompareEventField(diffs, ref totalFieldDiffs, maxRecordedDiffs, i, "IntentId", ea.IntentId ?? "<null>", eb.IntentId ?? "<null>");
+                CompareEventField(diffs, ref totalFieldDiffs, maxRecordedDiffs, i, "ResolutionReason", ea.ResolutionReason ?? "<null>", eb.ResolutionReason ?? "<null>");
+            }
+
+            if (totalFieldDiffs > maxRecordedDiffs)
+                diffs.Add($"AdditionalEventFieldDiffsOmitted={totalFieldDiffs - maxRecordedDiffs}");
+
+            return new OfficialEventLogComparisonResult(true, diffs.Count == 0, a.Events.Count, b.Events.Count, diffs);
+        }
+
+        private static void CompareEventField(
+            List<string> diffs,
+            ref int totalDiffs,
+            int maxRecorded,
+            int index,
+            string field,
+            string valA,
+            string valB)
+        {
+            if (string.Equals(valA, valB, StringComparison.Ordinal)) return;
+            totalDiffs++;
+            if (diffs.Count < maxRecorded)
+                diffs.Add($"Event[{index}].{field}: a={valA} vs b={valB}");
+        }
+
+        private static string NullableInv(int? v) => v.HasValue ? Inv(v.Value) : "<null>";
+
+        // ---------- IMP-061A EXEC-02 PM-F02: 공식 명령 실행 경계별 중간 상태 비교 ----------
+
+        public static OfficialBoundaryTraceComparisonResult CompareBoundaryStates(
+            IReadOnlyList<OfficialBoundaryStateRecord> a,
+            IReadOnlyList<OfficialBoundaryStateRecord> b,
+            int expectedCommandsA = -1,
+            int expectedCommandsB = -1)
+        {
+            var diffs = new List<string>();
+            if (a == null || b == null)
+            {
+                diffs.Add($"BoundaryTraceMissing: a={(a == null ? "NULL" : "OK")}, b={(b == null ? "NULL" : "OK")}");
+                return new OfficialBoundaryTraceComparisonResult(false, false, a?.Count ?? -1, b?.Count ?? -1, 0, 0, diffs);
+            }
+            if (a.Count == 0 || b.Count == 0)
+            {
+                diffs.Add($"BoundaryTraceEmpty: a={a.Count}, b={b.Count}");
+                return new OfficialBoundaryTraceComparisonResult(false, false, a.Count, b.Count, 0, 0, diffs);
+            }
+
+            int uncompA = CountAndRecordUncomparable(a, "a", diffs);
+            int uncompB = CountAndRecordUncomparable(b, "b", diffs);
+            if (uncompA > 0 || uncompB > 0)
+            {
+                return new OfficialBoundaryTraceComparisonResult(false, false, a.Count, b.Count, uncompA, uncompB, diffs);
+            }
+
+            if (expectedCommandsA >= 0) ValidateBoundaryCoverage(a, "a", expectedCommandsA, diffs);
+            if (expectedCommandsB >= 0) ValidateBoundaryCoverage(b, "b", expectedCommandsB, diffs);
+
+            if (a.Count != b.Count)
+                diffs.Add($"BoundaryCount: a={a.Count} vs b={b.Count}");
+
+            int min = Math.Min(a.Count, b.Count);
+            const int maxRecordedDiffs = 64;
+            for (int i = 0; i < min; i++)
+            {
+                var ra = a[i];
+                var rb = b[i];
+
+                if (ra.Sequence != i || rb.Sequence != i)
+                    AddBounded(diffs, maxRecordedDiffs, $"Boundary[{i}].Sequence: expected={i}, a={ra.Sequence}, b={rb.Sequence}");
+                if (ra.CommandIndex != rb.CommandIndex)
+                    AddBounded(diffs, maxRecordedDiffs, $"Boundary[{i}].CommandIndex: a={ra.CommandIndex} vs b={rb.CommandIndex}");
+                if (ra.BoundaryKind != rb.BoundaryKind)
+                    AddBounded(diffs, maxRecordedDiffs, $"Boundary[{i}].BoundaryKind: a={ra.BoundaryKind} vs b={rb.BoundaryKind}");
+                if (ra.Phase != rb.Phase)
+                    AddBounded(diffs, maxRecordedDiffs, $"Boundary[{i}].Phase: a={ra.Phase} vs b={rb.Phase}");
+                if (!string.Equals(ra.NodeId, rb.NodeId, StringComparison.Ordinal))
+                    AddBounded(diffs, maxRecordedDiffs, $"Boundary[{i}].NodeId: a={ra.NodeId} vs b={rb.NodeId}");
+                if (!string.Equals(ra.EncounterId, rb.EncounterId, StringComparison.Ordinal))
+                    AddBounded(diffs, maxRecordedDiffs, $"Boundary[{i}].EncounterId: a={ra.EncounterId} vs b={rb.EncounterId}");
+                if (ra.BattleIndex != rb.BattleIndex)
+                    AddBounded(diffs, maxRecordedDiffs, $"Boundary[{i}].BattleIndex: a={ra.BattleIndex} vs b={rb.BattleIndex}");
+
+                bool cmdEqual = ra.Command == null ? rb.Command == null : ra.Command.Equals(rb.Command);
+                if (!cmdEqual)
+                    AddBounded(diffs, maxRecordedDiffs, $"Boundary[{i}].Command: a={(ra.Command?.Key ?? "<null>")} vs b={(rb.Command?.Key ?? "<null>")}");
+
+                bool aIsRun = ra.RunSnapshot != null;
+                bool bIsRun = rb.RunSnapshot != null;
+                if (aIsRun != bIsRun)
+                {
+                    AddBounded(diffs, maxRecordedDiffs, $"Boundary[{i}].SnapshotType: a={(aIsRun ? "Run" : "Battle")} vs b={(bIsRun ? "Run" : "Battle")}");
+                    continue;
+                }
+
+                if (aIsRun)
+                {
+                    var cmp = CompareRun(ra.RunSnapshot, rb.RunSnapshot);
+                    if (!cmp.IsComparable)
+                    {
+                        AddBounded(diffs, maxRecordedDiffs, $"Boundary[{i}].RunUncomparable: {string.Join("; ", cmp.Differences)}");
+                        return new OfficialBoundaryTraceComparisonResult(false, false, a.Count, b.Count, uncompA + 1, uncompB, diffs);
+                    }
+                    if (!cmp.IsEquivalent)
+                        AddBounded(diffs, maxRecordedDiffs, $"Boundary[{i}]({ra.BoundaryKind},cmd#{ra.CommandIndex},{ra.Command?.Key ?? "-"}).RunStateDiff: {string.Join(" | ", cmp.Differences.Take(4))}");
+                }
+                else
+                {
+                    var cmp = CompareBattle(ra.BattleSnapshot, rb.BattleSnapshot);
+                    if (!cmp.IsComparable)
+                    {
+                        AddBounded(diffs, maxRecordedDiffs, $"Boundary[{i}].BattleUncomparable: {string.Join("; ", cmp.Differences)}");
+                        return new OfficialBoundaryTraceComparisonResult(false, false, a.Count, b.Count, uncompA + 1, uncompB, diffs);
+                    }
+                    if (!cmp.IsEquivalent)
+                        AddBounded(diffs, maxRecordedDiffs, $"Boundary[{i}]({ra.BoundaryKind},cmd#{ra.CommandIndex},{ra.Command?.Key ?? "-"}).BattleStateDiff: {string.Join(" | ", cmp.Differences.Take(4))}");
+                }
+            }
+
+            return new OfficialBoundaryTraceComparisonResult(true, diffs.Count == 0, a.Count, b.Count, uncompA, uncompB, diffs);
+        }
+
+        private static int CountAndRecordUncomparable(IReadOnlyList<OfficialBoundaryStateRecord> list, string side, List<string> diffs)
+        {
+            int count = 0;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var r = list[i];
+                if (r == null)
+                {
+                    count++;
+                    AddBounded(diffs, 64, $"BoundaryUncomparable[{side}][{i}]: NULL_RECORD");
+                }
+                else if (!r.IsComparable || (r.RunSnapshot == null && r.BattleSnapshot == null))
+                {
+                    count++;
+                    AddBounded(diffs, 64, $"BoundaryUncomparable[{side}][{i}]({r.BoundaryKind},cmd#{r.CommandIndex}): {r.UncomparableReason ?? "UNCOMPARABLE"}");
+                }
+            }
+            return count;
+        }
+
+        private static void ValidateBoundaryCoverage(IReadOnlyList<OfficialBoundaryStateRecord> list, string side, int expectedCommands, List<string> diffs)
+        {
+            var beforeSeen = new HashSet<int>();
+            var afterSeen = new HashSet<int>();
+            for (int i = 0; i < list.Count; i++)
+            {
+                var r = list[i];
+                if (r == null) continue;
+                if (r.BoundaryKind == OfficialBoundaryKind.BeforeRunCommand || r.BoundaryKind == OfficialBoundaryKind.BeforeBattleCommand)
+                    beforeSeen.Add(r.CommandIndex);
+                else if (r.BoundaryKind == OfficialBoundaryKind.AfterRunCommand || r.BoundaryKind == OfficialBoundaryKind.AfterBattleCommand)
+                    afterSeen.Add(r.CommandIndex);
+            }
+            for (int cmd = 1; cmd <= expectedCommands; cmd++)
+            {
+                if (!beforeSeen.Contains(cmd))
+                    AddBounded(diffs, 64, $"MissingBeforeBoundary[{side}]: cmd#{cmd}");
+                if (!afterSeen.Contains(cmd))
+                    AddBounded(diffs, 64, $"MissingAfterBoundary[{side}]: cmd#{cmd}");
+            }
+        }
+
+        private static void AddBounded(List<string> diffs, int max, string message)
+        {
+            if (diffs.Count < max) diffs.Add(message);
+        }
+    }
+
+    /// <summary>PM-F01 이벤트 내용·인자·순서 비교 결과.</summary>
+    public sealed class OfficialEventLogComparisonResult
+    {
+        public bool IsComparable { get; }
+        public bool IsEquivalent { get; }
+        public int EventCountA { get; }
+        public int EventCountB { get; }
+        public IReadOnlyList<string> Differences { get; }
+
+        public OfficialEventLogComparisonResult(
+            bool isComparable,
+            bool isEquivalent,
+            int eventCountA,
+            int eventCountB,
+            IEnumerable<string> differences)
+        {
+            IsComparable = isComparable;
+            IsEquivalent = isComparable && isEquivalent;
+            EventCountA = eventCountA;
+            EventCountB = eventCountB;
+            Differences = OfficialSimFreeze.List(differences);
+        }
+    }
+
+    /// <summary>PM-F02 공식 명령 실행 경계별 중간 상태 비교 결과.</summary>
+    public sealed class OfficialBoundaryTraceComparisonResult
+    {
+        public bool IsComparable { get; }
+        public bool IsEquivalent { get; }
+        public int CountA { get; }
+        public int CountB { get; }
+        public int UncomparableCountA { get; }
+        public int UncomparableCountB { get; }
+        public IReadOnlyList<string> Differences { get; }
+
+        public OfficialBoundaryTraceComparisonResult(
+            bool isComparable,
+            bool isEquivalent,
+            int countA,
+            int countB,
+            int uncomparableCountA,
+            int uncomparableCountB,
+            IEnumerable<string> differences)
+        {
+            IsComparable = isComparable;
+            IsEquivalent = isComparable && isEquivalent;
+            CountA = countA;
+            CountB = countB;
+            UncomparableCountA = uncomparableCountA;
+            UncomparableCountB = uncomparableCountB;
+            Differences = OfficialSimFreeze.List(differences);
+        }
     }
 }

@@ -931,6 +931,11 @@ namespace DarkLegion.Sim
         public int MaxFloor { get; set; } = 5;
         public bool RecordCommandTrace { get; set; } = true;
         /// <summary>
+        /// 공식 명령 실행 경계별 중간 상태 스냅샷 기록 여부 (IMP-061A EXEC-02 PM-F02).
+        /// 활성화 여부는 게임 실행 결과·RNG·정책 선택에 일절 영향을 주지 않는다.
+        /// </summary>
+        public bool RecordBoundaryStates { get; set; } = false;
+        /// <summary>
         /// 기술적 무한 루프 방지용 전투 턴 안전 제한 (공식 게임 규칙의 턴 상한이 아니다).
         /// 도달 시 패배가 아니라 <see cref="OfficialSimOutcome.Unfinished"/>로 분류한다.
         /// </summary>
@@ -955,6 +960,8 @@ namespace DarkLegion.Sim
         public int BattleSeed { get; set; } = 2026;
         public long? PolicySeed { get; set; }
         public bool RecordCommandTrace { get; set; } = true;
+        /// <summary>공식 명령 실행 경계별 중간 상태 스냅샷 기록 여부 (PM-F02).</summary>
+        public bool RecordBoundaryStates { get; set; } = false;
         public int MaxBattleTurnsSafetyLimit { get; set; } = 200;
         public int MaxActionsPerTurnSafetyLimit { get; set; } = 200;
     }
@@ -978,6 +985,8 @@ namespace DarkLegion.Sim
         public AutoAttackStop LastAutoAttackStop { get; set; }
         public int CommandsExecuted { get; set; }
         public int EventCount { get; set; }
+        /// <summary>실제 발생한 공식 전투 이벤트의 내용·인자·순서 불변 기록 (PM-F01).</summary>
+        public OfficialBattleEventLog EventLog { get; set; }
         public long BattleRngConsumed { get; set; }
         /// <summary>보고·식별용 요약 SHA-256 해시. 실제 상태 동등성 판정은 <see cref="FinalBattleSnapshot"/> 비교를 사용한다 (PM-F07).</summary>
         public string FinalStateHash { get; set; }
@@ -1026,6 +1035,247 @@ namespace DarkLegion.Sim
         public List<int> ClearedFloors { get; } = new List<int>();
         public List<OfficialSimBattleRecord> Battles { get; } = new List<OfficialSimBattleRecord>();
         public List<string> CommandTrace { get; } = new List<string>();
+        /// <summary>실행된 공식 명령 전체 인자 불변 기록 (PM-F02 명령-상태 대응 검증용).</summary>
+        public List<OfficialSimCommand> ExecutedCommands { get; } = new List<OfficialSimCommand>();
+        /// <summary>공식 명령 실행 경계별 중간 상태 스냅샷 기록 (PM-F02).</summary>
+        public List<OfficialBoundaryStateRecord> BoundaryStates { get; } = new List<OfficialBoundaryStateRecord>();
+        public bool BoundaryStatesRecorded { get; set; }
+    }
+
+    /// <summary>
+    /// 실제 발생한 공식 <see cref="BattleEventRecord"/> 1건의 불변 관측 기록 (IMP-061A EXEC-02 PM-F01).
+    /// 객체 주소·시스템 시각·프로세스 ID 등 비의미적 환경 값을 담지 않으며,
+    /// 공식 이벤트의 모든 의미 있는 식별자·대상·출처·수치·코드·순서를 그대로 보존한다.
+    /// </summary>
+    public sealed class OfficialBattleEventEntry
+    {
+        public int EventIndex { get; }
+        public string RunId { get; }
+        public int SessionSequence { get; }
+        public int JuSequence { get; }
+        public int Sequence { get; }
+        public int? CauseSequence { get; }
+        public int RootSequence { get; }
+        public BattleEventStage Stage { get; }
+        public BattleEventKind Kind { get; }
+        public BattleEventSource Source { get; }
+        public int? ActorEntitySequence { get; }
+        public int? TargetEntitySequence { get; }
+        public int? CardInstanceId { get; }
+        public int? DeltaValue { get; }
+        public int? AfterValue { get; }
+        public string DetailCode { get; }
+        public string IntentId { get; }
+        public string ResolutionReason { get; }
+        public int? RemainingReserve { get; }
+
+        public OfficialBattleEventEntry(
+            int eventIndex,
+            string runId,
+            int sessionSequence,
+            int juSequence,
+            int sequence,
+            int? causeSequence,
+            int rootSequence,
+            BattleEventStage stage,
+            BattleEventKind kind,
+            BattleEventSource source,
+            int? actorEntitySequence,
+            int? targetEntitySequence,
+            int? cardInstanceId,
+            int? deltaValue,
+            int? afterValue,
+            string detailCode,
+            string intentId,
+            string resolutionReason,
+            int? remainingReserve)
+        {
+            EventIndex = eventIndex;
+            RunId = runId ?? string.Empty;
+            SessionSequence = sessionSequence;
+            JuSequence = juSequence;
+            Sequence = sequence;
+            CauseSequence = causeSequence;
+            RootSequence = rootSequence;
+            Stage = stage;
+            Kind = kind;
+            Source = source;
+            ActorEntitySequence = actorEntitySequence;
+            TargetEntitySequence = targetEntitySequence;
+            CardInstanceId = cardInstanceId;
+            DeltaValue = deltaValue;
+            AfterValue = afterValue;
+            DetailCode = detailCode ?? string.Empty;
+            IntentId = intentId;
+            ResolutionReason = resolutionReason;
+            RemainingReserve = remainingReserve;
+        }
+
+        public static OfficialBattleEventEntry FromCore(int eventIndex, BattleEventRecord record)
+        {
+            if (record == null) throw new ArgumentNullException(nameof(record));
+            return new OfficialBattleEventEntry(
+                eventIndex: eventIndex,
+                runId: record.RunId.Value,
+                sessionSequence: record.SessionId.SessionSequence,
+                juSequence: record.JuId.Sequence,
+                sequence: record.Sequence,
+                causeSequence: record.CauseSequence,
+                rootSequence: record.RootSequence,
+                stage: record.Stage,
+                kind: record.Kind,
+                source: record.Source,
+                actorEntitySequence: record.ActorEntityId.HasValue ? record.ActorEntityId.Value.Sequence : (int?)null,
+                targetEntitySequence: record.TargetEntityId.HasValue ? record.TargetEntityId.Value.Sequence : (int?)null,
+                cardInstanceId: record.CardInstanceId,
+                deltaValue: record.DeltaValue,
+                afterValue: record.AfterValue,
+                detailCode: record.DetailCode,
+                intentId: record.IntentId,
+                resolutionReason: record.ResolutionReason,
+                remainingReserve: record.RemainingReserve);
+        }
+    }
+
+    /// <summary>전투 1건에서 실제 발생한 공식 이벤트 목록의 불변 순서 보존 관측 기록 (PM-F01).</summary>
+    public sealed class OfficialBattleEventLog
+    {
+        public IReadOnlyList<OfficialBattleEventEntry> Events { get; }
+        public int BatchCount { get; }
+        public bool IsComparable { get; }
+        public string UncomparableReason { get; }
+
+        public OfficialBattleEventLog(
+            IEnumerable<OfficialBattleEventEntry> events,
+            int batchCount,
+            bool isComparable = true,
+            string uncomparableReason = null)
+        {
+            Events = OfficialSimFreeze.List(events);
+            BatchCount = batchCount;
+            IsComparable = isComparable;
+            UncomparableReason = uncomparableReason;
+        }
+
+        public static OfficialBattleEventLog FromSink(RecordingBattleEventSink sink)
+        {
+            if (sink == null)
+                return new OfficialBattleEventLog(Array.Empty<OfficialBattleEventEntry>(), 0, isComparable: false, uncomparableReason: "EVENT_SINK_NULL");
+
+            var batches = sink.SnapshotBatches();
+            var list = new List<OfficialBattleEventEntry>();
+            int index = 0;
+            for (int b = 0; b < batches.Count; b++)
+            {
+                var batch = batches[b];
+                if (batch == null)
+                    return new OfficialBattleEventLog(list, batches.Count, isComparable: false, uncomparableReason: $"EVENT_BATCH_NULL_AT_{b}");
+                if (batch.Events == null)
+                    return new OfficialBattleEventLog(list, batches.Count, isComparable: false, uncomparableReason: $"EVENT_BATCH_LIST_NULL_AT_{b}");
+
+                for (int e = 0; e < batch.Events.Count; e++)
+                {
+                    var rec = batch.Events[e];
+                    if (rec == null)
+                        return new OfficialBattleEventLog(list, batches.Count, isComparable: false, uncomparableReason: $"EVENT_RECORD_NULL_AT_{index}");
+                    if (!Enum.IsDefined(typeof(BattleEventKind), rec.Kind))
+                        return new OfficialBattleEventLog(list, batches.Count, isComparable: false, uncomparableReason: $"UNKNOWN_EVENT_KIND_{(int)rec.Kind}_AT_{index}");
+                    if (!Enum.IsDefined(typeof(BattleEventStage), rec.Stage))
+                        return new OfficialBattleEventLog(list, batches.Count, isComparable: false, uncomparableReason: $"UNKNOWN_EVENT_STAGE_{(int)rec.Stage}_AT_{index}");
+                    if (!Enum.IsDefined(typeof(BattleEventSource), rec.Source))
+                        return new OfficialBattleEventLog(list, batches.Count, isComparable: false, uncomparableReason: $"UNKNOWN_EVENT_SOURCE_{(int)rec.Source}_AT_{index}");
+
+                    list.Add(OfficialBattleEventEntry.FromCore(index, rec));
+                    index++;
+                }
+            }
+            return new OfficialBattleEventLog(list, batches.Count, isComparable: true);
+        }
+    }
+
+    /// <summary>공식 명령 실행 경계 종류 (PM-F02).</summary>
+    public enum OfficialBoundaryKind
+    {
+        RunInitial = 0,
+        BeforeRunCommand = 1,
+        AfterRunCommand = 2,
+        BattleInitial = 3,
+        BeforeBattleCommand = 4,
+        AfterBattleCommand = 5,
+        BattleFinal = 6,
+        RunFinal = 7
+    }
+
+    /// <summary>
+    /// 공식 명령 실행 경계 1건의 불변 상태 관측 기록 (IMP-061A EXEC-02 PM-F02).
+    /// 런타임 Core 객체 참조를 보관하지 않고 <see cref="OfficialStateComparer"/>가 캡처한 불변 스냅샷만 보관한다.
+    /// </summary>
+    public sealed class OfficialBoundaryStateRecord
+    {
+        public int Sequence { get; }
+        public int CommandIndex { get; }
+        public OfficialSimCommand Command { get; }
+        public OfficialSimPhase Phase { get; }
+        public string NodeId { get; }
+        public string EncounterId { get; }
+        public int BattleIndex { get; }
+        public OfficialBoundaryKind BoundaryKind { get; }
+        public OfficialRunStateSnapshot RunSnapshot { get; }
+        public OfficialBattleStateSnapshot BattleSnapshot { get; }
+        public bool IsComparable { get; }
+        public string UncomparableReason { get; }
+
+        public OfficialBoundaryStateRecord(
+            int sequence,
+            int commandIndex,
+            OfficialSimCommand command,
+            OfficialSimPhase phase,
+            string nodeId,
+            string encounterId,
+            int battleIndex,
+            OfficialBoundaryKind boundaryKind,
+            OfficialRunStateSnapshot runSnapshot = null,
+            OfficialBattleStateSnapshot battleSnapshot = null,
+            bool? isComparableOverride = null,
+            string uncomparableReasonOverride = null)
+        {
+            Sequence = sequence;
+            CommandIndex = commandIndex;
+            Command = command;
+            Phase = phase;
+            NodeId = nodeId ?? string.Empty;
+            EncounterId = encounterId ?? string.Empty;
+            BattleIndex = battleIndex;
+            BoundaryKind = boundaryKind;
+            RunSnapshot = runSnapshot;
+            BattleSnapshot = battleSnapshot;
+
+            if (isComparableOverride.HasValue)
+            {
+                IsComparable = isComparableOverride.Value;
+                UncomparableReason = uncomparableReasonOverride;
+            }
+            else if (runSnapshot != null && battleSnapshot != null)
+            {
+                IsComparable = false;
+                UncomparableReason = "AMBIGUOUS_DUAL_SNAPSHOT";
+            }
+            else if (runSnapshot != null)
+            {
+                IsComparable = runSnapshot.IsComparable;
+                UncomparableReason = runSnapshot.UncomparableReason;
+            }
+            else if (battleSnapshot != null)
+            {
+                IsComparable = battleSnapshot.IsComparable;
+                UncomparableReason = battleSnapshot.UncomparableReason;
+            }
+            else
+            {
+                IsComparable = false;
+                UncomparableReason = uncomparableReasonOverride ?? "MISSING_SNAPSHOT";
+            }
+        }
     }
 
     /// <summary>자동 공격 1회 실행 결과 (FV-01 수동 재현 검증용).</summary>

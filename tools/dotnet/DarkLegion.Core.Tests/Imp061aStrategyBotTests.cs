@@ -50,8 +50,8 @@ namespace DarkLegion.Core.Tests
             Assert.That(tempoA.GetType(), Is.Not.EqualTo(synergyA.GetType()));
             Assert.That(OfficialStrategyPolicies.Create(OfficialStrategyPolicyIds.Tempo, _catalog), Is.Not.SameAs(tempoA));
 
-            // 실행 순서 A: TEMPO -> SURVIVE -> SYNERGY
-            var req = new OfficialSimRequest { ClassId = "ELE", Seed = 2026L, Scope = OfficialSimScope.UpToFloor, MaxFloor = 1 };
+            // 실행 순서 A: TEMPO -> SURVIVE -> SYNERGY (중간 상태 및 이벤트 완전 비교 포함)
+            var req = new OfficialSimRequest { ClassId = "ELE", Seed = 2026L, Scope = OfficialSimScope.UpToFloor, MaxFloor = 1, RecordBoundaryStates = true };
             var rTempo1 = _simulator.Run(req, tempoA);
             var rSurvive1 = _simulator.Run(req, surviveA);
             var rSynergy1 = _simulator.Run(req, synergyA);
@@ -659,7 +659,8 @@ namespace DarkLegion.Core.Tests
                             Seed = seed,
                             Scope = OfficialSimScope.UpToFloor,
                             MaxFloor = 1,
-                            RecordCommandTrace = true
+                            RecordCommandTrace = true,
+                            RecordBoundaryStates = true
                         };
 
                         var runA = _simulator.Run(req, OfficialStrategyPolicies.Create(policyId, _catalog));
@@ -678,6 +679,11 @@ namespace DarkLegion.Core.Tests
                         Assert.That(runA.Outcome, Is.Not.EqualTo(OfficialSimOutcome.Unfinished), $"{label}: {runA.EndReason}");
 
                         AssertRunIdentical(runA, runB, label);
+
+                        int totalEvents = runA.Battles.Sum(b => b.EventLog.Events.Count);
+                        long totalRng = runA.Battles.Sum(b => b.BattleRngConsumed);
+                        TestContext.WriteLine(
+                            $"V11_ROW|{cls}|{policyId}|{seed}|2|{runA.CommandsExecuted}|{totalEvents}|{runA.BoundaryStates.Count}|{totalRng}|{runA.Outcome}|{runA.IllegalCommandAttempts}|0");
                     }
                 }
             }
@@ -799,6 +805,376 @@ namespace DarkLegion.Core.Tests
         }
 
         // =========================================================================
+        // PM-F01 부정·정상 시험 (F01-N01~N04, F01-P01) — 실제 V11 비교기 직접 호출
+        // =========================================================================
+
+        [Test]
+        public void F01_N01_SameEventCountDifferentKind_DetectedAsMismatch()
+        {
+            var e0 = MakeEventEntry(0, BattleEventKind.DamageApplied, deltaValue: 3, afterValue: 5, detailCode: "D1");
+            var e1 = MakeEventEntry(1, BattleEventKind.StatusChanged, deltaValue: 4, afterValue: 4, detailCode: "Shield#1");
+            var e1DiffKind = MakeEventEntry(1, BattleEventKind.Healed, deltaValue: 4, afterValue: 4, detailCode: "Shield#1");
+
+            var logA = new OfficialBattleEventLog(new[] { e0, e1 }, batchCount: 1);
+            var logB = new OfficialBattleEventLog(new[] { e0, e1DiffKind }, batchCount: 1);
+
+            // 기존 개수 비교는 동일(2 == 2)하지만, 수정된 CompareEventLogs는 종류 불일치를 검출한다.
+            Assert.That(logA.Events.Count, Is.EqualTo(logB.Events.Count));
+            var cmp = OfficialStateComparer.CompareEventLogs(logA, logB);
+            Assert.That(cmp.IsComparable, Is.True);
+            Assert.That(cmp.IsEquivalent, Is.False);
+            Assert.That(cmp.Differences.Any(d => d.Contains("Event[1].Kind")), Is.True, string.Join("; ", cmp.Differences));
+        }
+
+        [Test]
+        public void F01_N02_SameEventKindDifferentMeaningfulArgs_DetectedAsMismatch()
+        {
+            var baseEvent = MakeEventEntry(0, BattleEventKind.DamageApplied, targetSeq: 2, deltaValue: 3, afterValue: 5, detailCode: "Direct", resolutionReason: null);
+            var diffDelta = MakeEventEntry(0, BattleEventKind.DamageApplied, targetSeq: 2, deltaValue: 4, afterValue: 4, detailCode: "Direct", resolutionReason: null);
+            var diffTarget = MakeEventEntry(0, BattleEventKind.DamageApplied, targetSeq: 3, deltaValue: 3, afterValue: 5, detailCode: "Direct", resolutionReason: null);
+            var diffDetail = MakeEventEntry(0, BattleEventKind.DamageApplied, targetSeq: 2, deltaValue: 3, afterValue: 5, detailCode: "Skill", resolutionReason: null);
+
+            var cmpDelta = OfficialStateComparer.CompareEventLogs(new OfficialBattleEventLog(new[] { baseEvent }, 1), new OfficialBattleEventLog(new[] { diffDelta }, 1));
+            Assert.That(cmpDelta.IsComparable, Is.True);
+            Assert.That(cmpDelta.IsEquivalent, Is.False);
+            Assert.That(cmpDelta.Differences.Any(d => d.Contains("DeltaValue")), Is.True);
+
+            var cmpTarget = OfficialStateComparer.CompareEventLogs(new OfficialBattleEventLog(new[] { baseEvent }, 1), new OfficialBattleEventLog(new[] { diffTarget }, 1));
+            Assert.That(cmpTarget.IsEquivalent, Is.False);
+            Assert.That(cmpTarget.Differences.Any(d => d.Contains("TargetEntitySequence")), Is.True);
+
+            var cmpDetail = OfficialStateComparer.CompareEventLogs(new OfficialBattleEventLog(new[] { baseEvent }, 1), new OfficialBattleEventLog(new[] { diffDetail }, 1));
+            Assert.That(cmpDetail.IsEquivalent, Is.False);
+            Assert.That(cmpDetail.Differences.Any(d => d.Contains("DetailCode")), Is.True);
+        }
+
+        [Test]
+        public void F01_N03_SameEventContentsDifferentOrder_DetectedAsMismatch()
+        {
+            var first = MakeEventEntry(0, BattleEventKind.CardUsed, seq: 1, cardInstanceId: 101, detailCode: "C1");
+            var second = MakeEventEntry(1, BattleEventKind.DamageApplied, seq: 2, deltaValue: 3, afterValue: 5, detailCode: "D1");
+            // 내용·개수는 같으나 발생 순서만 뒤바꾼 로그
+            var swapped0 = MakeEventEntry(0, BattleEventKind.DamageApplied, seq: 1, deltaValue: 3, afterValue: 5, detailCode: "D1");
+            var swapped1 = MakeEventEntry(1, BattleEventKind.CardUsed, seq: 2, cardInstanceId: 101, detailCode: "C1");
+
+            var logA = new OfficialBattleEventLog(new[] { first, second }, batchCount: 1);
+            var logB = new OfficialBattleEventLog(new[] { swapped0, swapped1 }, batchCount: 1);
+
+            Assert.That(logA.Events.Count, Is.EqualTo(logB.Events.Count));
+            var cmp = OfficialStateComparer.CompareEventLogs(logA, logB);
+            Assert.That(cmp.IsComparable, Is.True);
+            Assert.That(cmp.IsEquivalent, Is.False);
+            Assert.That(cmp.Differences.Any(d => d.Contains("Event[0].Kind")), Is.True);
+        }
+
+        [Test]
+        public void F01_N04_MissingOrUncomparableEventLog_CannotPassAsEquivalent()
+        {
+            var validLog = new OfficialBattleEventLog(new[] { MakeEventEntry(0, BattleEventKind.JuStarted) }, 1);
+            var uncompA = new OfficialBattleEventLog(Array.Empty<OfficialBattleEventEntry>(), 0, isComparable: false, uncomparableReason: "EVENT_SINK_NULL");
+            var uncompB = new OfficialBattleEventLog(Array.Empty<OfficialBattleEventEntry>(), 0, isComparable: false, uncomparableReason: "EVENT_SINK_NULL");
+            var unknownEnumLog = new OfficialBattleEventLog(new[] { MakeEventEntry(0, (BattleEventKind)9999) }, 1);
+
+            var cmpNull = OfficialStateComparer.CompareEventLogs(validLog, null);
+            Assert.That(cmpNull.IsComparable, Is.False);
+            Assert.That(cmpNull.IsEquivalent, Is.False);
+
+            // 두 쪽 모두 비교 불가여도 절대 PASS(IsEquivalent=true) 처리하지 않는다.
+            var cmpBothUncomp = OfficialStateComparer.CompareEventLogs(uncompA, uncompB);
+            Assert.That(cmpBothUncomp.IsComparable, Is.False);
+            Assert.That(cmpBothUncomp.IsEquivalent, Is.False);
+
+            // 알 수 없는 이벤트 종류는 조용히 생략하지 않고 비교 불가로 차단한다.
+            var cmpUnknown = OfficialStateComparer.CompareEventLogs(unknownEnumLog, unknownEnumLog);
+            Assert.That(cmpUnknown.IsComparable, Is.False);
+            Assert.That(cmpUnknown.IsEquivalent, Is.False);
+        }
+
+        [Test]
+        public void F01_P01_IdenticalRealBattleEventLogs_MatchedAsEquivalent()
+        {
+            var req = new OfficialBattleSimRequest { ClassId = "NEC", EncounterId = "ENC.F1.N1", RunSeed = 2026L, BattleSeed = 2026 };
+            var resA = _simulator.RunBattle(req, OfficialStrategyPolicies.CreateTempo(_catalog));
+            var resB = _simulator.RunBattle(req, OfficialStrategyPolicies.CreateTempo(_catalog));
+
+            Assert.That(resA.Battles.Count, Is.EqualTo(1));
+            Assert.That(resA.Battles[0].EventLog, Is.Not.Null);
+            Assert.That(resA.Battles[0].EventLog.Events.Count, Is.GreaterThan(0));
+
+            var cmp = OfficialStateComparer.CompareEventLogs(resA.Battles[0].EventLog, resB.Battles[0].EventLog);
+            Assert.That(cmp.IsComparable, Is.True);
+            Assert.That(cmp.IsEquivalent, Is.True, string.Join("; ", cmp.Differences));
+            Assert.That(cmp.EventCountA, Is.EqualTo(resA.Battles[0].EventCount));
+        }
+
+        // =========================================================================
+        // PM-F02 부정·정상 시험 (F02-N01~N05, F02-P01~P02) — 실제 V11 비교기 직접 호출
+        // =========================================================================
+
+        [Test]
+        public void F02_N01_SameFinalStateDifferentIntermediateState_DetectedAsMismatch()
+        {
+            var req = new OfficialBattleSimRequest
+            {
+                ClassId = "NEC",
+                EncounterId = "ENC.F1.N1",
+                RunSeed = 2026L,
+                BattleSeed = 2026,
+                RecordBoundaryStates = true
+            };
+            var resA = _simulator.RunBattle(req, OfficialStrategyPolicies.CreateTempo(_catalog));
+            var resB = _simulator.RunBattle(req, OfficialStrategyPolicies.CreateTempo(_catalog));
+
+            // 최종 전투 상태는 100% 동일하지만, 중간 경계 스냅샷 1개만 다른 시점의 스냅샷으로 치환
+            Assert.That(OfficialStateComparer.CompareBattle(resA.FinalBattleSnapshot, resB.FinalBattleSnapshot).IsEquivalent, Is.True);
+            int midIdx = resB.BoundaryStates.FindIndex(r => r.BoundaryKind == OfficialBoundaryKind.AfterBattleCommand);
+            Assert.That(midIdx, Is.GreaterThan(0));
+
+            var mutated = resB.BoundaryStates.ToList();
+            var orig = mutated[midIdx];
+            mutated[midIdx] = new OfficialBoundaryStateRecord(
+                orig.Sequence, orig.CommandIndex, orig.Command, orig.Phase, orig.NodeId, orig.EncounterId, orig.BattleIndex, orig.BoundaryKind,
+                battleSnapshot: resB.BoundaryStates[0].BattleSnapshot); // 초기 상태 스냅샷으로 대체 -> 최종 상태는 동일, 중간 상태만 상이
+
+            var cmp = OfficialStateComparer.CompareBoundaryStates(resA.BoundaryStates, mutated, resA.CommandsExecuted, resB.CommandsExecuted);
+            Assert.That(cmp.IsComparable, Is.True);
+            Assert.That(cmp.IsEquivalent, Is.False);
+            Assert.That(cmp.Differences.Any(d => d.Contains($"Boundary[{midIdx}]") && d.Contains("BattleStateDiff")), Is.True, string.Join("; ", cmp.Differences));
+        }
+
+        [Test]
+        public void F02_N02_SameCommandDifferentBoundaryState_DetectedAsMismatch()
+        {
+            var req = new OfficialBattleSimRequest
+            {
+                ClassId = "HOL",
+                EncounterId = "ENC.F1.N1",
+                RunSeed = 2026L,
+                BattleSeed = 2026,
+                RecordBoundaryStates = true
+            };
+            var resA = _simulator.RunBattle(req, OfficialStrategyPolicies.CreateSurvive(_catalog));
+            var resB = _simulator.RunBattle(req, OfficialStrategyPolicies.CreateSurvive(_catalog));
+
+            int targetIdx = resB.BoundaryStates.FindIndex(r => r.BoundaryKind == OfficialBoundaryKind.BeforeBattleCommand && r.CommandIndex >= 2);
+            Assert.That(targetIdx, Is.GreaterThan(0));
+
+            var mutated = resB.BoundaryStates.ToList();
+            var orig = mutated[targetIdx];
+            // 명령은 100% 동일하지만 해당 경계의 전투 스냅샷만 다른 시점의 스냅샷으로 치환
+            mutated[targetIdx] = new OfficialBoundaryStateRecord(
+                orig.Sequence, orig.CommandIndex, orig.Command, orig.Phase, orig.NodeId, orig.EncounterId, orig.BattleIndex, orig.BoundaryKind,
+                battleSnapshot: resB.FinalBattleSnapshot);
+
+            var cmp = OfficialStateComparer.CompareBoundaryStates(resA.BoundaryStates, mutated, resA.CommandsExecuted, resB.CommandsExecuted);
+            Assert.That(cmp.IsComparable, Is.True);
+            Assert.That(cmp.IsEquivalent, Is.False);
+            Assert.That(cmp.Differences.Any(d => d.Contains($"cmd#{orig.CommandIndex}")), Is.True, string.Join("; ", cmp.Differences));
+        }
+
+        [Test]
+        public void F02_N03_MissingIntermediateBoundaryRecord_DetectedAsMismatch()
+        {
+            var req = new OfficialBattleSimRequest
+            {
+                ClassId = "BEA",
+                EncounterId = "ENC.F1.N1",
+                RunSeed = 2026L,
+                BattleSeed = 2026,
+                RecordBoundaryStates = true
+            };
+            var resA = _simulator.RunBattle(req, OfficialStrategyPolicies.CreateSynergy(_catalog));
+            var resB = _simulator.RunBattle(req, OfficialStrategyPolicies.CreateSynergy(_catalog));
+
+            int dropIdx = resB.BoundaryStates.FindIndex(r => r.BoundaryKind == OfficialBoundaryKind.AfterBattleCommand);
+            Assert.That(dropIdx, Is.GreaterThan(0));
+            var truncated = resB.BoundaryStates.Where((_, idx) => idx != dropIdx).ToList();
+
+            var cmp = OfficialStateComparer.CompareBoundaryStates(resA.BoundaryStates, truncated, resA.CommandsExecuted, resB.CommandsExecuted);
+            Assert.That(cmp.IsEquivalent, Is.False);
+            Assert.That(cmp.Differences.Any(d => d.Contains("MissingAfterBoundary") || d.Contains("BoundaryCount")), Is.True, string.Join("; ", cmp.Differences));
+
+            // 빈 기록 또는 null 기록도 비교 불가/불일치로 차단한다.
+            var cmpEmpty = OfficialStateComparer.CompareBoundaryStates(resA.BoundaryStates, Array.Empty<OfficialBoundaryStateRecord>(), resA.CommandsExecuted, resB.CommandsExecuted);
+            Assert.That(cmpEmpty.IsComparable, Is.False);
+            Assert.That(cmpEmpty.IsEquivalent, Is.False);
+        }
+
+        [Test]
+        public void F02_N04_ReorderedBoundaryOrCommandCorrespondenceMismatch_DetectedAsMismatch()
+        {
+            var req = new OfficialBattleSimRequest
+            {
+                ClassId = "ELE",
+                EncounterId = "ENC.F1.N1",
+                RunSeed = 2026L,
+                BattleSeed = 2026,
+                RecordBoundaryStates = true
+            };
+            var resA = _simulator.RunBattle(req, OfficialStrategyPolicies.CreateTempo(_catalog));
+            var resB = _simulator.RunBattle(req, OfficialStrategyPolicies.CreateTempo(_catalog));
+
+            // (1) 관측 경계 순서 변경 검출
+            var swapped = resB.BoundaryStates.ToList();
+            var tmp = swapped[1];
+            swapped[1] = swapped[2];
+            swapped[2] = tmp;
+            var cmpSwap = OfficialStateComparer.CompareBoundaryStates(resA.BoundaryStates, swapped, resA.CommandsExecuted, resB.CommandsExecuted);
+            Assert.That(cmpSwap.IsEquivalent, Is.False);
+            Assert.That(cmpSwap.Differences.Any(d => d.Contains("Sequence") || d.Contains("BoundaryKind")), Is.True);
+
+            // (2) 동일 Key지만 명령 인자(CardInstanceId/Generation)가 다른 명령 대응 불일치 검출
+            int cmdIdx = resB.BoundaryStates.FindIndex(r => r.Command != null);
+            var orig = resB.BoundaryStates[cmdIdx];
+            var forgedCmd = new OfficialSimCommand(
+                orig.Command.Kind,
+                orig.Command.Key,
+                cardInstanceId: orig.Command.CardInstanceId + 999,
+                cardId: orig.Command.CardId,
+                cardInputType: orig.Command.CardInputType,
+                pickKeys: orig.Command.PickKeys,
+                attackerUnitId: orig.Command.AttackerUnitId,
+                targetUnitId: orig.Command.TargetUnitId,
+                choiceIndex: orig.Command.ChoiceIndex,
+                targetId: orig.Command.TargetId,
+                removeCardInstanceId: orig.Command.RemoveCardInstanceId,
+                generation: orig.Command.Generation + 1);
+            var badCmdList = resB.BoundaryStates.ToList();
+            badCmdList[cmdIdx] = new OfficialBoundaryStateRecord(
+                orig.Sequence, orig.CommandIndex, forgedCmd, orig.Phase, orig.NodeId, orig.EncounterId, orig.BattleIndex, orig.BoundaryKind,
+                orig.RunSnapshot, orig.BattleSnapshot);
+            var cmpCmd = OfficialStateComparer.CompareBoundaryStates(resA.BoundaryStates, badCmdList, resA.CommandsExecuted, resB.CommandsExecuted);
+            Assert.That(cmpCmd.IsEquivalent, Is.False);
+            Assert.That(cmpCmd.Differences.Any(d => d.Contains("Command")), Is.True, string.Join("; ", cmpCmd.Differences));
+        }
+
+        [Test]
+        public void F02_N05_UncomparableBoundaryState_CannotPassEvenWhenBothSidesUncomparable()
+        {
+            var uncompSnap = OfficialBattleStateSnapshot.CreateUncomparableFailure("UNSTABLE_BOUNDARY_PENDING_QUEUE_ACTIONS", "Main=1");
+            var rec = new OfficialBoundaryStateRecord(
+                0, 0, null, OfficialSimPhase.Battle, "F1-N1", "ENC.F1.N1", 0,
+                OfficialBoundaryKind.BattleInitial, battleSnapshot: uncompSnap);
+
+            Assert.That(rec.IsComparable, Is.False);
+            var cmp = OfficialStateComparer.CompareBoundaryStates(new[] { rec }, new[] { rec });
+            Assert.That(cmp.IsComparable, Is.False);
+            Assert.That(cmp.IsEquivalent, Is.False);
+            Assert.That(cmp.UncomparableCountA, Is.EqualTo(1));
+            Assert.That(cmp.UncomparableCountB, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void F02_P01_IdenticalRealRunBoundaryStatesAndObservationInvariance()
+        {
+            // 관측 기능 활성화 여부(RecordBoundaryStates=false vs true)가 게임 실행 결과·명령·이벤트·RNG를 일절 변경하지 않음을 확인 (§8)
+            var reqOff = new OfficialSimRequest
+            {
+                ClassId = "NEC",
+                Seed = 2026L,
+                Scope = OfficialSimScope.UpToFloor,
+                MaxFloor = 1,
+                RecordCommandTrace = true,
+                RecordBoundaryStates = false
+            };
+            var reqOn = new OfficialSimRequest
+            {
+                ClassId = "NEC",
+                Seed = 2026L,
+                Scope = OfficialSimScope.UpToFloor,
+                MaxFloor = 1,
+                RecordCommandTrace = true,
+                RecordBoundaryStates = true
+            };
+
+            var runOff = _simulator.Run(reqOff, OfficialStrategyPolicies.CreateTempo(_catalog));
+            var runOnA = _simulator.Run(reqOn, OfficialStrategyPolicies.CreateTempo(_catalog));
+            var runOnB = _simulator.Run(reqOn, OfficialStrategyPolicies.CreateTempo(_catalog));
+
+            Assert.That(runOff.BoundaryStatesRecorded, Is.False);
+            Assert.That(runOff.BoundaryStates.Count, Is.EqualTo(0));
+            Assert.That(runOnA.BoundaryStatesRecorded, Is.True);
+            Assert.That(runOnA.BoundaryStates.Count, Is.GreaterThan(runOnA.CommandsExecuted * 2));
+
+            // 관측 비활성 vs 활성 실행 결과 완전 일치 확인
+            Assert.That(runOnA.Outcome, Is.EqualTo(runOff.Outcome));
+            Assert.That(runOnA.CommandTrace, Is.EqualTo(runOff.CommandTrace));
+            Assert.That(runOnA.ExecutedCommands, Is.EqualTo(runOff.ExecutedCommands));
+            Assert.That(OfficialStateComparer.CompareRun(runOff.FinalRunSnapshot, runOnA.FinalRunSnapshot).IsEquivalent, Is.True);
+            for (int i = 0; i < runOff.Battles.Count; i++)
+            {
+                Assert.That(runOnA.Battles[i].BattleRngConsumed, Is.EqualTo(runOff.Battles[i].BattleRngConsumed));
+                Assert.That(OfficialStateComparer.CompareEventLogs(runOff.Battles[i].EventLog, runOnA.Battles[i].EventLog).IsEquivalent, Is.True);
+            }
+
+            // 활성 두 실행 간 경계 상태 완전 일치
+            var bCmp = OfficialStateComparer.CompareBoundaryStates(runOnA.BoundaryStates, runOnB.BoundaryStates, runOnA.CommandsExecuted, runOnB.CommandsExecuted);
+            Assert.That(bCmp.IsComparable, Is.True);
+            Assert.That(bCmp.IsEquivalent, Is.True, string.Join("; ", bCmp.Differences));
+        }
+
+        [Test]
+        public void F02_P02_SubsequentExecutionDoesNotMutatePriorBoundarySnapshots()
+        {
+            var adapter = _simulator.OpenBattle(new OfficialBattleSimRequest
+            {
+                ClassId = "NEC",
+                EncounterId = "ENC.F1.N1",
+                RunSeed = 2026L,
+                BattleSeed = 2026
+            });
+            var snapBefore = adapter.CaptureBattleStateSnapshot();
+            string canonicalBefore = snapBefore.CanonicalText;
+            string hashBefore = snapBefore.SummaryHash;
+
+            // 후속 명령을 실행해 Core 전투 상태를 실제로 변경
+            var policy = OfficialStrategyPolicies.CreateTempo(_catalog);
+            for (int step = 0; step < 3 && adapter.Context.Outcome == BattleOutcome.None; step++)
+            {
+                var legal = adapter.GetLegalCommands();
+                var chosen = policy.SelectCommand(adapter.CaptureState(), legal);
+                adapter.TryExecute(chosen, legal, out _);
+            }
+
+            var snapAfter = adapter.CaptureBattleStateSnapshot();
+            Assert.That(OfficialStateComparer.CompareBattle(snapBefore, snapAfter).IsEquivalent, Is.False, "후속 실행으로 실제 전투 상태가 변해야 검증이 유효하다.");
+            // 과거 캡처한 스냅샷은 후속 실행에 의해 단 1바이트도 변경되지 않아야 한다.
+            Assert.That(snapBefore.CanonicalText, Is.EqualTo(canonicalBefore));
+            Assert.That(snapBefore.SummaryHash, Is.EqualTo(hashBefore));
+        }
+
+        private static OfficialBattleEventEntry MakeEventEntry(
+            int eventIndex,
+            BattleEventKind kind,
+            int seq = 1,
+            int? targetSeq = null,
+            int? cardInstanceId = null,
+            int? deltaValue = null,
+            int? afterValue = null,
+            string detailCode = "",
+            string resolutionReason = null) =>
+            new OfficialBattleEventEntry(
+                eventIndex: eventIndex,
+                runId: "SIM-TEST-RUN",
+                sessionSequence: 1,
+                juSequence: 1,
+                sequence: seq,
+                causeSequence: null,
+                rootSequence: 1,
+                stage: BattleEventStage.Primary,
+                kind: kind,
+                source: BattleEventSource.Skill,
+                actorEntitySequence: 1,
+                targetEntitySequence: targetSeq,
+                cardInstanceId: cardInstanceId,
+                deltaValue: deltaValue,
+                afterValue: afterValue,
+                detailCode: detailCode,
+                intentId: null,
+                resolutionReason: resolutionReason,
+                remainingReserve: null);
+
+        // =========================================================================
         // 격리 단위 시험용 내부 헬퍼 (공식 Core API만 사용)
         // =========================================================================
 
@@ -896,17 +1272,33 @@ namespace DarkLegion.Core.Tests
             Assert.That(b.FinalGold, Is.EqualTo(a.FinalGold), label + " FinalGold");
             Assert.That(b.CommandsExecuted, Is.EqualTo(a.CommandsExecuted), label + " CommandsExecuted");
             Assert.That(b.CommandTrace, Is.EqualTo(a.CommandTrace), label + " CommandTrace");
+            Assert.That(b.ExecutedCommands, Is.EqualTo(a.ExecutedCommands), label + " ExecutedCommands (full args)");
             Assert.That(b.FinalStateHash, Is.EqualTo(a.FinalStateHash), label + " FinalStateHash");
             Assert.That(b.Battles.Count, Is.EqualTo(a.Battles.Count), label + " Battles.Count");
 
+            // PM-F02: 공식 명령 실행 경계별 중간 상태 및 명령 대응 완전 비교
+            Assert.That(a.BoundaryStatesRecorded, Is.True, label + " BoundaryStatesRecorded(a)");
+            Assert.That(b.BoundaryStatesRecorded, Is.True, label + " BoundaryStatesRecorded(b)");
+            var boundaryCmp = OfficialStateComparer.CompareBoundaryStates(a.BoundaryStates, b.BoundaryStates, a.CommandsExecuted, b.CommandsExecuted);
+            Assert.That(boundaryCmp.IsComparable, Is.True, label + " Boundary uncomparable: " + string.Join("; ", boundaryCmp.Differences));
+            Assert.That(boundaryCmp.IsEquivalent, Is.True, label + " Boundary diff: " + string.Join("; ", boundaryCmp.Differences));
+
             var runDiff = OfficialStateComparer.CompareRun(a.FinalRunSnapshot, b.FinalRunSnapshot);
+            Assert.That(runDiff.IsComparable, Is.True, label + " RunSnapshot uncomparable");
             Assert.That(runDiff.IsEquivalent, Is.True, label + " RunSnapshot diff: " + string.Join("; ", runDiff.Differences));
 
             for (int i = 0; i < a.Battles.Count; i++)
             {
                 Assert.That(b.Battles[i].EventCount, Is.EqualTo(a.Battles[i].EventCount), $"{label} battle[{i}] EventCount");
+                // PM-F01: 실제 이벤트 내용·인자·순서 완전 비교
+                var evCmp = OfficialStateComparer.CompareEventLogs(a.Battles[i].EventLog, b.Battles[i].EventLog);
+                Assert.That(evCmp.IsComparable, Is.True, $"{label} battle[{i}] EventLog uncomparable: " + string.Join("; ", evCmp.Differences));
+                Assert.That(evCmp.IsEquivalent, Is.True, $"{label} battle[{i}] EventLog diff: " + string.Join("; ", evCmp.Differences));
+                Assert.That(a.Battles[i].EventLog.Events.Count, Is.EqualTo(a.Battles[i].EventCount), $"{label} battle[{i}] EventLog count sync");
+
                 Assert.That(b.Battles[i].BattleRngConsumed, Is.EqualTo(a.Battles[i].BattleRngConsumed), $"{label} battle[{i}] BattleRngConsumed");
                 var bDiff = OfficialStateComparer.CompareBattle(a.Battles[i].FinalBattleSnapshot, b.Battles[i].FinalBattleSnapshot);
+                Assert.That(bDiff.IsComparable, Is.True, $"{label} battle[{i}] snapshot uncomparable");
                 Assert.That(bDiff.IsEquivalent, Is.True, $"{label} battle[{i}] snapshot diff: " + string.Join("; ", bDiff.Differences));
             }
         }
