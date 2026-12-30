@@ -90,6 +90,7 @@ namespace DarkLegion.UI
 
         void Choose(int choice)
         {
+            if (_host.GuideOpen) return;
             _choice = choice;
             _host.Redraw();
         }
@@ -217,7 +218,7 @@ namespace DarkLegion.UI
 
         void Choose(ShopSlotView slot)
         {
-            if (slot.State != ShopSlotState.OnSale) return;
+            if (Host.GuideOpen || slot.State != ShopSlotState.OnSale) return;
             _offer = slot.OfferId;
             Host.Redraw();
         }
@@ -237,7 +238,7 @@ namespace DarkLegion.UI
         /// <summary>런 덱의 모든 카드가 후보다 (RD-12 §6.2). 화면이 후보를 걸러 만들지 않는다.</summary>
         void OpenRemoval()
         {
-            if (!_shop.CanRemove) return;
+            if (Host.GuideOpen || !_shop.CanRemove) return;
             Host.OpenCards("제거할 카드 1장 고르기 · " + _shop.RemovalPrice + " 골드", _run.Deck.Select(c => new CardListItem { Key = c.InstanceId, CardId = c.CardId }).ToList(), new CardListPick
             {
                 Accept = "제거",
@@ -247,6 +248,7 @@ namespace DarkLegion.UI
 
         void Leave()
         {
+            if (Host.GuideOpen) return;
             if (!_shop.CanStillBuy) { Go(); return; }
             Host.Confirm("상점 나가기", "아직 살 수 있는 상품이 있습니다.\n나가면 이 상점으로 돌아올 수 없습니다.", "나가기", Go);
         }

@@ -23,11 +23,16 @@ namespace DarkLegion.Tests.PlayMode
     {
         readonly List<string> _problems = new List<string>();
 
-        void Audit(string screen) => _problems.AddRange(Imp099ScreenAudit.Run(screen));
+        void Audit(string screen, Imp099Expect expect) => _problems.AddRange(Imp099ScreenAudit.Run(screen, expect));
         void Report() => Assert.IsTrue(_problems.Count == 0, _problems.Count + "건\n" + string.Join("\n", _problems));
 
         [SetUp]
         public void Forget() => _problems.Clear();
+
+        const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+        UiDisplayText Display => (UiDisplayText)ControllerType.GetProperty("Display", Any).GetValue(_controller);
+        OfficialProductCatalog Official => (OfficialProductCatalog)ControllerType.GetProperty("Official", Any).GetValue(_controller);
+        Imp099ScreenContract Must => new Imp099ScreenContract(Display, Official);
 
         static void Enter(GameObject target) => ExecuteEvents.Execute(target, new PointerEventData(EventSystem.current), ExecuteEvents.pointerEnterHandler);
         static void Exit(GameObject target) => ExecuteEvents.Execute(target, new PointerEventData(EventSystem.current), ExecuteEvents.pointerExitHandler);
@@ -35,20 +40,17 @@ namespace DarkLegion.Tests.PlayMode
         /// <summary>이름이 가장 긴 공식 카드로 덱을 채운다.</summary>
         void LongDeck()
         {
-            const BindingFlags any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
-            var display = (UiDisplayText)ControllerType.GetProperty("Display", any).GetValue(_controller);
-            var official = (OfficialProductCatalog)ControllerType.GetProperty("Official", any).GetValue(_controller);
-            foreach (var card in official.RewardCards.All.OrderByDescending(c => display.NameOf(c.Id).Length).ThenBy(c => c.Id).Take(15)) Run.AddCard(card.Id);
+            foreach (var card in Official.RewardCards.All.OrderByDescending(c => Display.NameOf(c.Id).Length).ThenBy(c => c.Id).Take(15)) Run.AddCard(card.Id);
         }
 
         [UnityTest]
         public IEnumerator Scr01_Scr02_Pnl01()
         {
-            Audit("SCR-01 타이틀");
+            Audit("SCR-01 타이틀", Must.Title(View.Title));
             yield return Press("OpenProfile");
-            for (int tab = 0; tab < 4; tab++)
+            for (int tab = 0; tab < 3; tab++)
             {
-                Audit("PNL-01 프로필 탭 " + tab);
+                Audit("PNL-01 프로필 탭 " + tab, Must.Profile(View.Title, tab));
                 yield return Tap(Key.Tab);
             }
             yield return Press("ProfileClose");
@@ -56,7 +58,7 @@ namespace DarkLegion.Tests.PlayMode
             foreach (string id in new[] { "NEC", "ELE", "BEA", "HOL", "NEU" })
             {
                 yield return Press("Class_" + id);
-                Audit("SCR-02 클래스 " + id);
+                Audit("SCR-02 클래스 " + id, Must.Classes(id, View.Title.Profile));
             }
             yield return Press("Class_NEC");
             yield return Press("StartRun");
@@ -64,7 +66,7 @@ namespace DarkLegion.Tests.PlayMode
             yield return Press("PauseToTitle");
             yield return Press("ConfirmAccept");
             Assert.AreEqual(RunScreen.Title, View.Screen);
-            Audit("SCR-01 타이틀 (이어하기 있음)");
+            Audit("SCR-01 타이틀 (이어하기 있음)", Must.Title(View.Title));
             Report();
         }
 
@@ -76,11 +78,11 @@ namespace DarkLegion.Tests.PlayMode
             Assert.IsTrue(RunPersistentEffects.TryAcquireFloorDebuffFromEvent(Run, SchemaInvariants.CrusadePressureId, "QA", out _, out _));
             Redraw();
             yield return null;
-            Audit("SCR-03 맵 (유물 13)");
+            Audit("SCR-03 맵 (유물 13)", Must.Map(View.Run));
             foreach (var chip in Buttons("Relic_").Concat(Buttons("Debuff_")))
             {
                 Enter(chip.gameObject);
-                Audit("TIP-01 " + chip.name);
+                Audit("TIP-01 " + chip.name, chip.name[0] == 'R' ? Must.RelicTip(chip.name.Substring(6)) : Must.DebuffTip(View.Run.FloorDebuffs.Single(d => "Debuff_" + d.InstanceSequence == chip.name)));
                 Exit(chip.gameObject);
             }
             Run.Relics.RemoveAll(Imp109BattleDisplayPlayModeTests.NormalAndBoss.Contains);
@@ -90,7 +92,8 @@ namespace DarkLegion.Tests.PlayMode
             Redraw();
             yield return null;
             Assert.NotNull(GameObject.Find("FloorMove"));
-            Audit("OVL-01 층 이동");
+            Assert.AreEqual((1, 2), (View.LeftFloor.Floor, View.Run.Floor));
+            Audit("OVL-01 층 이동", Must.FloorMove(View.LeftFloor, View.Run));
             Report();
         }
 
@@ -106,19 +109,22 @@ namespace DarkLegion.Tests.PlayMode
             })
             {
                 yield return AdvanceTo(stop);
-                Audit("SCR-05 보상 " + name);
+                Audit("SCR-05 보상 " + name, Must.Reward(View, 0));
                 yield return Tap(Key.Digit2);
-                Audit("SCR-05 보상 " + name + " 선택");
+                Audit("SCR-05 보상 " + name + " 선택", Must.Reward(View, 2));
             }
             LongDeck();
             Redraw();
             yield return Tap(Key.D);
             Assert.NotNull(Named("CardsClose"));
-            Audit("POP-02 런 덱");
+            Audit("POP-02 런 덱 (초점 상세 뜸)", Must.Cards("런 덱", View.Run.Deck, tipped: true));
+            Exit(EventSystem.current.currentSelectedGameObject);
+            Assert.IsFalse(HasTip);
+            Audit("POP-02 런 덱", Must.Cards("런 덱 " + View.Run.Deck.Count, View.Run.Deck));
             foreach (var card in Buttons("Card_").Take(5))
             {
                 Enter(card.gameObject);
-                Audit("TIP-01 " + card.name);
+                Audit("TIP-01 " + card.name, Must.CardTip(View.Run.Deck.Single(c => "Card_" + c.InstanceId == card.name).CardId));
                 Exit(card.gameObject);
             }
             Report();
@@ -137,19 +143,27 @@ namespace DarkLegion.Tests.PlayMode
             Run.CurrentHp = 40;
             Redraw();
             yield return Press("Node_" + View.Run.Node);
-            Audit("SCR-06 " + id);
+            Audit("SCR-06 " + id, Step());
             yield return Tap(Key.Digit1);
-            Audit("SCR-06 " + id + " 선택");
+            Audit("SCR-06 " + id + " 선택", Step(1));
             yield return Tap(Key.Enter);
-            Audit("SCR-06 " + id + " 다음 단계");
+            Audit("SCR-06 " + id + " 다음 단계", Step());
             for (int guard = 0; guard < 6 && !View.NodeEffectConfirmed; guard++)
             {
-                if (View.Screen == RunScreen.Battle) { KillEnemies(); yield return Settle(); Audit("SCR-06 " + id + " 특수 전투 승리"); }
+                if (View.Screen == RunScreen.Battle) { KillEnemies(); yield return Settle(); Audit("SCR-06 " + id + " 특수 전투 승리", Step()); }
                 yield return Tap(Key.Digit1);
                 yield return Tap(Key.Enter);
             }
-            Audit("SCR-06 " + id + " 결과");
+            Audit("SCR-06 " + id + " 결과", Must.Event(View, 0));
             Report();
+        }
+
+        /// <summary>이벤트의 지금 단계: 선택지·카드·상금, 카드 바치기 창, 치명 확인 창, 특수 전투.</summary>
+        Imp099Expect Step(int choice = 0)
+        {
+            if (Named("ConfirmAccept") != null) return Imp099ScreenContract.Confirm("정말 선택할까요?", "패배합니다", "선택 확정");
+            if (Named("CardsAccept") != null) return Must.Cards("바칠 카드 1장 고르기", View.Run.Deck, "제거");
+            return View.Screen == RunScreen.Battle ? Must.Battle(Session.Battle.Capture()) : Must.Event(View, choice);
         }
 
         [UnityTest]
@@ -161,15 +175,16 @@ namespace DarkLegion.Tests.PlayMode
             Run.Gold = 999;
             Redraw();
             yield return null;
-            Audit("SCR-07 상점");
+            Audit("SCR-07 상점", Must.Shop(View, 0));
             for (int i = 1; i <= 5; i++)
             {
                 yield return Tap(Key.Digit1 + (i - 1));
-                Audit("SCR-07 상점 상품 " + i);
+                Audit("SCR-07 상점 상품 " + i, Must.Shop(View, i));
             }
             yield return Tap(Key.X);
             Assert.AreEqual((true, "취소", "제거"), (Named("CardsClose").interactable, Label("CardsClose"), Label("CardsAccept")));
-            Audit("POP-02 카드 제거");
+            foreach (var card in Buttons("Card_")) Exit(card.gameObject);
+            Audit("POP-02 카드 제거", Must.Cards("제거할 카드 1장 고르기 · 30 골드", View.Run.Deck, "제거"));
             // 설명은 카드 칸이 아니라 짧은 상세에 있다. 넘겨야 보이는 줄까지 확인한다.
             var cards = Buttons("Card_");
             foreach (var card in cards)
@@ -179,16 +194,20 @@ namespace DarkLegion.Tests.PlayMode
                 Exit(card.gameObject);
             }
             cards[0].onClick.Invoke();
-            Audit("POP-02 카드 제거 고름");
+            var removed = View.Run.Deck.Single(c => "Card_" + c.InstanceId == cards[0].name);
+            foreach (var card in Buttons("Card_")) Exit(card.gameObject);
+            Assert.IsFalse(HasTip);
+            Audit("POP-02 카드 제거 고름", Must.Cards("제거할 카드 1장 고르기 · 30 골드", View.Run.Deck, "제거", removed.InstanceId));
             Enter(Named(cards[0].name).gameObject);
-            Audit("TIP-01 제거 카드");
+            Audit("TIP-01 제거 카드", Must.CardTip(removed.CardId));
             yield return Press("CardsClose");
             yield return Press("ShopLeave");
             Assert.NotNull(Named("ConfirmCancel"), "살 수 있는 상품이 남으면 묻는다");
-            Audit("POP-03-C 나가기 확인");
+            Audit("POP-03-C 나가기 확인", Imp099ScreenContract.Confirm("상점 나가기", "돌아올 수 없습니다", "나가기"));
             Report();
         }
 
+        static bool HasTip => GameObject.Find("Tip") != null;
         static string Text(string name) => UnityEngine.Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).First(t => t.name == name).text;
         static string Label(string button) => Named(button).GetComponentInChildren<TMP_Text>().text;
 
@@ -201,13 +220,15 @@ namespace DarkLegion.Tests.PlayMode
             Assert.IsTrue(RunPersistentEffects.TryAcquireFloorDebuffFromEvent(Run, SchemaInvariants.CrusadePressureId, "QA", out _, out _));
             Redraw();
             yield return Press("Node_" + View.Run.Node);
-            Audit("SCR-08 휴식");
+            Audit("SCR-08 휴식", Must.Rest(View, 0, 0));
             yield return Tap(Key.Digit2);
+            Audit("SCR-08 휴식 선택", Must.Rest(View, 0, 2));
             yield return Tap(Key.Enter);
-            Audit("SCR-08 휴식 버프");
+            Audit("SCR-08 휴식 버프", Must.Rest(View, 2, 0));
             yield return Tap(Key.Digit1);
+            Audit("SCR-08 휴식 버프 선택", Must.Rest(View, 2, 1));
             yield return Tap(Key.Enter);
-            Audit("SCR-08 휴식 결과");
+            Audit("SCR-08 휴식 결과", Must.Rest(View, 0, 0));
             Report();
         }
 
@@ -219,34 +240,36 @@ namespace DarkLegion.Tests.PlayMode
             Named("StartRun").onClick.Invoke();
             yield return null;
             Assert.IsTrue(HasText("저장 중"));
-            Audit("OVL-03 저장 중");
+            Audit("OVL-03 저장 중", Imp099ScreenContract.Saving("저장 중"));
             _files.DelayMilliseconds = 0;
             yield return Settle();
 
             yield return Tap(Key.Escape);
-            Audit("POP-03-P 일시정지");
+            Audit("POP-03-P 일시정지", Must.Pause(View.Run));
             yield return Press("PauseSettings");
-            Audit("POP-03-S 설정");
+            Audit("POP-03-S 설정", Must.Settings(new AppSettingsStore(_dir).Current, (_display.MonitorWidth, _display.MonitorHeight)));
             yield return Press("SettingsClose");
             yield return Press("OpenForfeit");
-            Audit("POP-03-C 포기 확인");
+            Audit("POP-03-C 포기 확인", Imp099ScreenContract.Confirm("런을 포기할까요?", "되돌릴 수 없습니다", "런 포기"));
             _files.DelayMilliseconds = 700;
             Named("ConfirmAccept").onClick.Invoke();
             bool settling = false;
             while (Get<bool>("Busy"))
             {
-                if (!settling && HasText("정산하는 중")) { settling = true; Audit("OVL-02 정산 중"); }
+                if (!settling && HasText("정산하는 중")) { settling = true; Audit("OVL-02 정산 중", Imp099ScreenContract.Saving(Display.OfficialText("ui.save.settling"))); }
                 yield return null;
             }
             _files.DelayMilliseconds = 0;
             yield return Settle();
             Assert.IsTrue(settling);
             Assert.AreEqual(RunScreen.Result, View.Screen);
-            Audit("SCR-09 결과 포기");
+            Assert.AreEqual(RunOutcome.Forfeit, View.Receipt.Snapshot.Outcome);
+            Audit("SCR-09 결과 포기", Must.Result(View));
             yield return Press("ResultToTitle");
             yield return StartRun();
             yield return AdvanceTo(v => v.Screen == RunScreen.Result);
-            Audit("SCR-09 결과 승리");
+            Assert.AreEqual(RunOutcome.Victory, View.Receipt.Snapshot.Outcome);
+            Audit("SCR-09 결과 승리", Must.Result(View));
             Report();
         }
 
@@ -257,24 +280,25 @@ namespace DarkLegion.Tests.PlayMode
             yield return StartRun();
             _files.Fail = true;
             yield return Press("Node_1");
-            Audit("POP-01 진입 저장 실패");
+            Audit("POP-01 진입 저장 실패", Imp099ScreenContract.Error(View.Error, "RetrySave", "ErrorToTitle", "ErrorQuit"));
             yield return Press("RetrySave");
-            Audit("POP-01 재시도 실패");
+            Assert.AreEqual(1, View.Error.FailedRetries);
+            Audit("POP-01 재시도 실패", Imp099ScreenContract.Error(View.Error, "RetrySave", "ErrorToTitle", "ErrorQuit"));
             _files.Fail = false;
             yield return Press("RetrySave");
             _files.Fail = true;
             KillEnemies();
             yield return Settle();
             Assert.IsTrue(Named("RetrySave") != null && Named("ErrorQuit") == null);
-            Audit("POP-01 보상 저장 실패");
+            Audit("POP-01 보상 저장 실패", Imp099ScreenContract.Error(View.Error, "RetrySave"));
             _files.Fail = false;
             yield return Press("RetrySave");
             Close();
             File.WriteAllText(Path.Combine(_dir, OfficialRunCheckpointStore.FileName), "{broken");
             yield return Launch();
-            Audit("SCR-01 손상된 저장");
+            Audit("SCR-01 손상된 저장", Must.Title(View.Title));
             yield return Press("SaveProblem");
-            Audit("POP-01 손상된 저장");
+            Audit("POP-01 손상된 저장", Imp099ScreenContract.Error(View.Error, "ErrorToTitle", "ErrorQuit"));
             Report();
         }
 
@@ -290,19 +314,19 @@ namespace DarkLegion.Tests.PlayMode
             foreach (string id in GuideFlow.Ids)
             {
                 yield return Press("Guide_" + id);
-                Audit("OVL-04 다시 보기 " + id);
+                Audit("OVL-04 다시 보기 " + id, Must.GuideList(id));
             }
             yield return Press("GuideListClose");
             yield return Press("NewRun");
             yield return Press("StartRun");
-            Audit("OVL-04 최초 제안");
+            Audit("OVL-04 최초 제안", Must.Offer());
             yield return Press("GuideShow");
             var show = ControllerType.GetMethod("ShowGuide", Hidden);
             foreach (string id in GuideFlow.Ids)
             {
                 show.Invoke(_controller, new object[] { id });
                 yield return null;
-                Audit("OVL-04 안내 " + id);
+                Audit("OVL-04 안내 " + id, Must.Guide(id));
             }
             Report();
         }
@@ -314,11 +338,13 @@ namespace DarkLegion.Tests.PlayMode
     {
         readonly List<string> _problems = new List<string>();
 
-        void Audit(string screen) => _problems.AddRange(Imp099ScreenAudit.Run(screen));
+        void Audit(string screen, Imp099Expect expect) => _problems.AddRange(Imp099ScreenAudit.Run(screen, expect));
         void Report() => Assert.IsTrue(_problems.Count == 0, _problems.Count + "건\n" + string.Join("\n", _problems));
 
         [SetUp]
         public void Forget() => _problems.Clear();
+
+        Imp099ScreenContract Must => new Imp099ScreenContract(Field<UiDisplayText>("Display"), Catalog);
 
         static readonly string[] LongHand =
         {
@@ -357,7 +383,17 @@ namespace DarkLegion.Tests.PlayMode
             }
             Redraw();
             yield return null;
-            Audit("SCR-04 " + encounter + " 최대 배치");
+            Audit("SCR-04 " + encounter + " 최대 배치", Must.Battle(Snap));
+            // 칸에서 말줄임한 상태까지 우클릭 상세에 모두 있다.
+            for (int i = 1; i <= 4; i++)
+            {
+                yield return Click("Enemy_" + i, PointerEventData.InputButton.Right);
+                Audit("TIP-01 " + encounter + " 적 상세 " + i, Must.UnitDetail(Snap.Enemies[i - 1]));
+                yield return Tap(Key.Escape);
+            }
+            yield return Click("Boss", PointerEventData.InputButton.Right);
+            Audit("TIP-01 " + encounter + " 보스 상세", Must.UnitDetail(Snap.Boss));
+            yield return Tap(Key.Escape);
             Report();
         }
 
@@ -366,7 +402,7 @@ namespace DarkLegion.Tests.PlayMode
         {
             yield return Fill("ENC.F2.N3", "NEC");
             Assert.IsTrue(Exists("Reserve"));
-            Audit("SCR-04 일반전 최대 배치");
+            Audit("SCR-04 일반전 최대 배치", Must.Battle(Snap));
             // 두 줄로 나뉜 능력치도 DEF 값까지 보인다. 나머지 설명만 말줄임이다.
             foreach (int i in new[] { 2, 4, 8 }) StringAssert.IsMatch(@"DEF \d", TextOf("Card_" + i), LongHand[i - 1]);
             for (int i = 1; i <= 10; i++)
@@ -374,25 +410,32 @@ namespace DarkLegion.Tests.PlayMode
                 var card = Rect("Card_" + i).gameObject;
                 ExecuteEvents.ExecuteHierarchy(card, new PointerEventData(EventSystem.current), ExecuteEvents.pointerEnterHandler);
                 Assert.IsTrue(Exists("HandZoom"));
-                Audit("SCR-04 손패 확대 " + LongHand[i - 1]);
+                Audit("SCR-04 손패 확대 " + LongHand[i - 1], Must.Battle(Snap, false, i));
                 ExecuteEvents.ExecuteHierarchy(card, new PointerEventData(EventSystem.current), ExecuteEvents.pointerExitHandler);
                 yield return null;
             }
-            foreach (string name in new[] { "Card_1", "Card_2", "Ally_1", "Enemy_1", "Trap_1" })
+            // 손패에서 말줄임한 설명은 상세에서 끝까지 읽는다 (§7.7).
+            for (int i = 1; i <= 10; i++)
+            {
+                yield return Click("Card_" + i, PointerEventData.InputButton.Right);
+                Audit("TIP-01 전투 상세 " + LongHand[i - 1], Must.CardDetail(LongHand[i - 1]));
+                yield return Tap(Key.Escape);
+            }
+            foreach (var (name, detail) in new[] { ("Ally_1", Must.UnitDetail(Snap.Allies[0])), ("Enemy_1", Must.UnitDetail(Snap.Enemies[0])), ("Trap_1", Imp099ScreenContract.Modal(false, "함정 1")) })
             {
                 yield return Click(name, PointerEventData.InputButton.Right);
-                Audit("TIP-01 전투 상세 " + name);
+                Audit("TIP-01 전투 상세 " + name, detail);
                 yield return Tap(Key.Escape);
             }
             foreach (string pile in new[] { "Pile_덱", "Pile_버림", "Pile_소멸" })
             {
                 yield return Click(pile);
-                Audit("POP-02 " + pile);
+                Audit("POP-02 " + pile, Imp099ScreenContract.Modal(false, pile == "Pile_버림" ? "버린 더미" : pile.Substring(5)));
                 yield return Tap(Key.Escape);
             }
             yield return Tap(Key.L);
             Assert.IsTrue(Exists("BattleLog"));
-            Audit("PNL-02 전투 기록");
+            Audit("PNL-02 전투 기록", Must.Battle(Snap).Text("LogTitle", "전투 기록").Text("LogPosition", "/ " + Session.Log.Lines.Count).Button("CloseLog", true, "닫기 (L)").Text("LogLine_1"));
             Report();
         }
 
@@ -403,19 +446,19 @@ namespace DarkLegion.Tests.PlayMode
             yield return OpenWith("ELE", "RD15_C_ELE_NM10", "RD15_C_ELE_NM09");
             yield return Pick("RD15_C_ELE_GK04");
             Assert.IsTrue(Exists("CardChoice_FUS.ELE.01"));
-            Audit("SCR-04 융합 레시피");
+            Audit("SCR-04 융합 레시피", Imp099ScreenContract.Modal(true, "레시피를 고르세요", "비용 " + Catalog.Cards.Get("RD15_C_ELE_GK04").Cost).Button("CardChoice_FUS.ELE.01", true, "HP", "ATK", "DEF", "재료"));
             yield return Click("CardChoice_FUS.ELE.01");
             yield return Click("Ally_1");
             yield return Click("Ally_2");
             StringAssert.Contains("적을 고르세요", TextOf("GuideLine"));
-            Audit("SCR-04 융합 대상");
+            Audit("SCR-04 융합 대상", Must.Battle(Snap, true).Text("GuideLine", "적을 고르세요").Button("ConfirmPick", false).Button("CancelPick"));
 
             CloseBattle();
             yield return OpenWith("ELE", "RD15_C_ELE_SM01");
             yield return Pick("RD15_C_ELE_SS01");
             yield return Click("Ally_1");
             Assert.IsTrue(Exists("CardChoice_Water"));
-            Audit("SCR-04 원소");
+            Audit("SCR-04 원소", Imp099ScreenContract.Modal(true, "원소를 고르세요").Text("CardChoice_Fire", "불").Text("CardChoice_Water", "물").Text("CardChoice_Wind", "바람").Text("CardChoice_Earth", "땅"));
 
             CloseBattle();
             yield return OpenWith("HOL", "RD15_C_HOL_NM01", "RD15_C_HOL_NM01");
@@ -426,13 +469,13 @@ namespace DarkLegion.Tests.PlayMode
             yield return null;
             yield return Pick("RD15_C_HOL_RK01");
             Assert.IsTrue(Exists("CardChoice_" + dead.SourceCard.InstanceId));
-            Audit("SCR-04 부활");
+            Audit("SCR-04 부활", Imp099ScreenContract.Modal(true, "부활할 몬스터를 고르세요").Button("CardChoice_" + dead.SourceCard.InstanceId, true, "HP " + Catalog.Cards.Get("RD15_C_HOL_NM01").Hp, "ATK " + Catalog.Cards.Get("RD15_C_HOL_NM01").Atk));
 
             CloseBattle();
             yield return OpenWith("NEC", "RD15_C_NEC_NM01", "RD15_C_NEC_NM01");
             yield return Pick("RD15_C_NEC_GK01");
             StringAssert.Contains("희생할 아군", TextOf("GuideLine"));
-            Audit("SCR-04 희생 대상");
+            Audit("SCR-04 희생 대상", Must.Battle(Snap, true).Text("GuideLine", "희생할 아군").Button("CancelPick"));
             Report();
         }
 
@@ -451,13 +494,13 @@ namespace DarkLegion.Tests.PlayMode
                 Give("RD15_C_NEC_NM15", 9009); // HP 한 자리와 DEF
                 yield return Pick("RD15_C_G22");
                 Assert.AreEqual(CardInputStep.HandCard, Field<CardInputFlow>("_flow").Step);
-                Audit("SCR-04 손패 고르기 " + mode);
+                Audit("SCR-04 손패 고르기 " + mode, Must.Battle(Snap, true).Text("GuideLine", "손패에서 버릴 공통 스킬").Text("Arrow", "▼"));
 
                 CloseBattle();
                 yield return OpenWith("NEC", "RD15_C_NEC_NM01");
                 yield return Pick("RD15_C_NEC_NM01");
                 Assert.AreEqual(9001, Field<int>("_selectedCard"));
-                Audit("SCR-04 소환 자리 " + mode);
+                Audit("SCR-04 소환 자리 " + mode, Must.Battle(Snap, true).Text("Reserved", "예약").Framed("SummonSlot").Button("ConfirmPick").Button("CancelPick"));
 
                 CloseBattle();
                 yield return OpenWith("NEC", "RD15_C_NEC_NM01");
@@ -466,7 +509,7 @@ namespace DarkLegion.Tests.PlayMode
                 yield return null;
                 yield return Click("Ally_1");
                 Assert.IsNotNull(Field<string>("_selectedAlly"));
-                Audit("SCR-04 공격 대상 " + mode);
+                Audit("SCR-04 공격 대상 " + mode, Must.Battle(Snap, true).Text("GuideLine", "공격할 적을 고르세요").Framed("Target").Text("Arrow", "▲"));
 
                 // 가장 긴 까닭("이 카드의 조건에 맞지 않는 아군입니다")이 아군 칸에 뜬다.
                 CloseBattle();
@@ -476,7 +519,10 @@ namespace DarkLegion.Tests.PlayMode
                 Assert.IsTrue(Session.TryPlay(mark));
                 yield return Pick("RD15_C_NEC_SS01");
                 Assert.AreEqual(1, Field<CardInputFlow>("_flow").Options().Count(o => !o.Valid));
-                Audit("SCR-04 아군 대상 " + mode);
+                Assert.IsTrue(Exists("Shade"), "고를 수 없는 칸은 어둡다");
+                Audit("SCR-04 아군 대상 " + mode, Must.Battle(Snap, true).Framed("Target").Text("ReasonStrip", "고를 수 없음", "이 카드의 조건에 맞지 않는 아군입니다"));
+                yield return Tap(Key.Escape);
+                Assert.IsFalse(Exists("Shade"), "선택을 풀면 함께 사라진다");
                 Report();
             }
             finally { palette.SetValue(null, AppColorMode.Off); }

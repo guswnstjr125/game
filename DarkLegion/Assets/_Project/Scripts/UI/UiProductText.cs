@@ -44,7 +44,7 @@ namespace DarkLegion.UI
             internal KeyNumbers(TMP_Text label) => _label = label;
 
             public string PreprocessText(string text) => !_label.enableAutoSizing && _label.fontSize >= UiKeyNumbers.MinimumSize
-                ? text.IndexOf('<') < 0 ? text : "<noparse>" + text + "</noparse>"
+                ? UiKeyNumbers.Plain(text)
                 : UiKeyNumbers.Mark(text);
         }
     }

@@ -31,6 +31,8 @@ namespace DarkLegion.UI
         string _readingGuide;
 
         public string ShownGuide => Shown(_guideRoot) ? _guideId : null;
+        /// <summary>안내가 떠 있으면 아래 화면은 조회만 받는다. 고르기와 확인 창도 열지 않는다 (DC-CLS-06 입력).</summary>
+        internal bool GuideOpen => Shown(_guideRoot);
 
         void OpenSettingsFile(string directory)
         {

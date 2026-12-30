@@ -28,6 +28,7 @@ namespace DarkLegion.Tests.PlayMode
         {
             readonly PhysicalSaveFileSystem _p = new PhysicalSaveFileSystem();
             public volatile bool Fail;
+            public volatile bool FailProfile;
             public volatile int DelayMilliseconds;
             public int RunWrites;
 
@@ -42,6 +43,7 @@ namespace DarkLegion.Tests.PlayMode
                     if (DelayMilliseconds > 0) Thread.Sleep(DelayMilliseconds);
                     if (Fail) throw new IOException("injected");
                 }
+                if (FailProfile && Path.GetFileName(path).StartsWith(OfficialProfileFileStore.FileName, StringComparison.Ordinal)) throw new IOException("injected");
                 _p.WriteAllText(path, contents);
             }
             public void Move(string source, string destination) => _p.Move(source, destination);

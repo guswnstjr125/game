@@ -21,6 +21,11 @@ namespace DarkLegion.Tests.EditMode
         [TestCase("대상의 ATK +2. DEF 무시.", "대상의 ATK +2. DEF 무시.")]
         [TestCase("융합: 레시피를 고르세요. (비용 2)\n재료", "융합: 레시피를 고르세요. (비용 {2})\n재료")]
         [TestCase("해골 · 최대 HP 8 · 부활 HP 3", "해골 · 최대 HP {8} · 부활 HP {3}")]
+        [TestCase("HP +24\n요청량 24 (최대 HP의 30%)", "HP {+24}\n요청량 24 (최대 HP의 30%)")]
+        [TestCase("HP +16 (최대 16)", "HP {+16} (최대 16)")]
+        [TestCase("최대 HP −8\nHP -10", "최대 HP {−8}\nHP {-10}")]
+        [TestCase("ATK +1\nDEF +1", "ATK {+1}\nDEF +1")]
+        [TestCase("다른 아군 전체의 HP +2, ATK +1과 보호막 2.", "다른 아군 전체의 HP +2, ATK +1과 보호막 2.")]
         [TestCase("", "")]
         [TestCase(null, null)]
         public void Mark_EnlargesOnlyTheStatNumbers(string text, string expected)
@@ -33,6 +38,8 @@ namespace DarkLegion.Tests.EditMode
         public void Mark_KeepsAngleBracketsAsText()
         {
             Assert.AreEqual("<noparse><저주이름> 추가</noparse>", UiKeyNumbers.Mark("<저주이름> 추가"));
+            Assert.AreEqual("<noparse><</noparse><noparse>/noparse><size=99>HP </noparse><size=28>5</size><noparse></noparse>", UiKeyNumbers.Mark("</noparse><size=99>HP 5"), "원래 글이 표식을 끝내지 못한다");
+            Assert.AreEqual("<noparse><</noparse><noparse>/NoParse>글</noparse>", UiKeyNumbers.Plain("</NoParse>글"));
             Assert.AreEqual("턴 3", UiKeyNumbers.Mark("턴 3"), "고칠 것이 없으면 그대로 둔다");
         }
 

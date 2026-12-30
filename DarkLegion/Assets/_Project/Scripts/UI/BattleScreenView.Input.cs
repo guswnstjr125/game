@@ -25,6 +25,7 @@ namespace DarkLegion.UI
         /// <summary>다음에 그릴 때 한 번만 보이는 안내 문장.</summary>
         string _notice;
         RectTransform _aimRow;
+        readonly List<GameObject> _shades = new List<GameObject>();
         RectTransform _previewRow;
         RectTransform _zoomRow;
         Button _autoAttack;
@@ -59,7 +60,7 @@ namespace DarkLegion.UI
 
         void DrawInput(BattleScreenSnapshot snap, bool open)
         {
-            UiKit.Clear(_aimRow);
+            ClearAims();
             UiKit.Clear(_previewRow);
             UiKit.Clear(_zoomRow);
             _hovered = null;
@@ -278,7 +279,12 @@ namespace DarkLegion.UI
                 }
                 else if (flow == null || flow.Picks.All(p => p.Key != pair.Key))
                 {
-                    var shade = Over(box, "NoTarget", new Color(0f, 0f, 0f, 0.72f));
+                    // 글자 뒤의 바탕만 어둡게 한다. 글자까지 덮으면 이름·HP·ATK의 대비가 2:1로 떨어진다 (RD-20 §13).
+                    var dark = UiKit.Box(box, "Shade", new Color(0f, 0f, 0f, 0.72f), 0f, 0f, box.rect.width, box.rect.height);
+                    dark.GetComponent<Image>().raycastTarget = false;
+                    dark.SetAsFirstSibling();
+                    _shades.Add(dark.gameObject);
+                    var shade = Over(box, "NoTarget", Color.clear);
                     var reason = UiKit.Text(shade, "Reason", (unit.box != null ? "고를 수 없음\n" : "") + pair.Value, 21, 0f, 0f, box.rect.width - 12f, 160f);
                     reason.lineSpacing = -30f;
                     // 칸과 손패의 HP·ATK 줄 아래에만 불투명한 띠를 놓는다. 까닭이 길어도 그 줄을 넘지 않는다 (RD-20 §13). 자리가 좁은 손패는 까닭만 적는다.
@@ -290,6 +296,18 @@ namespace DarkLegion.UI
                     reason.rectTransform.sizeDelta = new Vector2(box.rect.width - 12f, high);
                 }
             }
+        }
+
+        void ClearAims()
+        {
+            UiKit.Clear(_aimRow);
+            foreach (var shade in _shades)
+            {
+                if (shade == null) continue;
+                shade.SetActive(false);
+                Destroy(shade);
+            }
+            _shades.Clear();
         }
 
         /// <summary>칸 위에 겹치는 표시. 클릭은 아래 칸이 받는다.</summary>
@@ -628,7 +646,7 @@ namespace DarkLegion.UI
         {
             if (!Official || Blocked() || _modal) return;
             UiKit.Clear(_zoomRow);
-            UiKit.Clear(_aimRow);
+            ClearAims();
             var snap = _session.Capture();
             if (cardInstance < 0)
             {
@@ -644,7 +662,7 @@ namespace DarkLegion.UI
         internal void DragEnded()
         {
             if (!Official) return;
-            UiKit.Clear(_aimRow);
+            ClearAims();
             if (_session.Capture().Choice == BattleChoiceMode.None) DrawAims(_session.Capture());
         }
 
