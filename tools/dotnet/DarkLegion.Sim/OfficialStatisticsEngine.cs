@@ -171,7 +171,10 @@ namespace DarkLegion.Sim
                 .ThenBy(p => p.Seed)
                 .ToArray();
 
-            var diagnostics = new List<string>(extraDiagnostics ?? Array.Empty<string>());
+            // EXEC-05 수정군 D: 입력 순서에 무관한 결정적 진단을 위해 서수 정렬(중복 건수 보존).
+            var diagnostics = (extraDiagnostics ?? Array.Empty<string>())
+                .OrderBy(d => d, StringComparer.Ordinal)
+                .ToList();
             int n = ordered.Length;
             if (n == 0)
             {
@@ -189,6 +192,7 @@ namespace DarkLegion.Sim
             if (n < 2)
             {
                 diagnostics.Add("SE_REQUIRES_AT_LEAST_2_PAIRS");
+                diagnostics.Sort(StringComparer.Ordinal);
                 return new CrnComparisonReport(
                     metricName, sampleUnit, groupALabel, groupBLabel, intendedDeltaDescription,
                     n, missingPairs, duplicatePairs, ineligibleResults, settingDriftCount,
@@ -330,20 +334,24 @@ namespace DarkLegion.Sim
         {
             var map = new Dictionary<string, IndexedCrnItem>(StringComparer.Ordinal);
             var duplicateKeys = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var input in (inputs ?? Array.Empty<OfficialValidatedRunInput>()))
+            // EXEC-05 수정군 D: 입력 순서에 무관한 결정적 인덱싱 및 진단 생성.
+            var sortedInputs = (inputs ?? Array.Empty<OfficialValidatedRunInput>())
+                .OrderBy(BuildDeterministicSortKey, StringComparer.Ordinal)
+                .ToArray();
+            foreach (var input in sortedInputs)
             {
                 var val = ValidateInput(input, requireBoundaryStates);
                 if (!val.IsAcceptedForOfficialStats)
                 {
                     ineligible++;
-                    diagnostics.Add($"INELIGIBLE_{sideLabel}:{string.Join(",", val.RejectionReasons)}");
+                    diagnostics.Add($"INELIGIBLE_{sideLabel}:{string.Join(",", val.RejectionReasons.OrderBy(r => r, StringComparer.Ordinal))}");
                     continue;
                 }
-                // EXEC-04 PM-F03-R: TCR-1 무효 또는 전략/텔레메트리 바인딩 불일치 런은 CRN 비교에서 제외한다.
+                // EXEC-04 PM-F03-R & EXEC-05 수정군 A: TCR-1 무효 또는 관측/전략 바인딩 불일치 런은 CRN 비교에서 제외한다.
                 if (!IsRunTcr1ValidAndBound(input, input.Catalog, out _, out var tcrIssues))
                 {
                     ineligible++;
-                    diagnostics.Add($"INELIGIBLE_{sideLabel}:TCR1_INVALID:{string.Join(",", tcrIssues)}");
+                    diagnostics.Add($"INELIGIBLE_{sideLabel}:TCR1_INVALID:{string.Join(",", tcrIssues.OrderBy(r => r, StringComparer.Ordinal))}");
                     continue;
                 }
                 var s = input.Result.AppliedSettings;
@@ -1359,8 +1367,14 @@ namespace DarkLegion.Sim
             long seed = s?.Seed ?? inp.RunRequest?.Seed ?? inp.BattleRequest?.RunSeed ?? 0L;
             int scope = s != null ? (int)s.Scope : (inp.RunRequest != null ? (int)inp.RunRequest.Scope : 0);
             int mf = s?.MaxFloor ?? inp.RunRequest?.MaxFloor ?? 1;
-            return string.Format(CultureInfo.InvariantCulture, "{0}|{1}|{2}|{3:D20}|{4}|{5}|{6}|{7}",
-                inp.ComparisonGroup, cls, pol, seed, scope, mf, (int)inp.SeedSetKind, inp.RunTag);
+            int outcome = inp.Result != null ? (int)inp.Result.Outcome : -1;
+            string hash = inp.Result?.FinalStateHash ?? "";
+            string err = inp.Result?.ErrorCode ?? "";
+            int hasReq = inp.HasOriginalRequest ? 1 : 0;
+            int hasTel = inp.Telemetry != null ? 1 : 0;
+            return string.Format(CultureInfo.InvariantCulture, "{0}|{1}|{2}|{3:D20}|{4}|{5}|{6}|{7}|{8}|{9}|{10}|{11}|{12}|{13}",
+                inp.ComparisonGroup, cls, pol, seed, scope, mf, (int)inp.SeedSetKind, inp.RunTag,
+                (int)inp.SourceKind, outcome, hasReq, hasTel, err, hash);
         }
 
         private static string BuildSeedPlanMatchKey(OfficialValidatedRunInput inp)
@@ -1492,7 +1506,7 @@ namespace DarkLegion.Sim
             return list;
         }
 
-        /// <summary>단일 런 입력의 TCR-1 반사실·귀속·전투/전략 컨텍스트 바인딩 전체 적격성 검증 (EXEC-04 PM-F01-R/F03-R/F05-R).</summary>
+        /// <summary>단일 런 입력의 TCR-1 반사실·귀속·관측 무결성·전투/전략 컨텍스트 바인딩 전체 적격성 검증 (EXEC-04 PM-F01-R/F03-R/F05-R, EXEC-05 수정군 A).</summary>
         internal static bool IsRunTcr1ValidAndBound(
             OfficialValidatedRunInput inp,
             OfficialProductCatalog catalog,
@@ -1507,6 +1521,7 @@ namespace DarkLegion.Sim
                 issues = OfficialSimFreeze.List(err);
                 return false;
             }
+            var effectiveCatalog = catalog ?? inp.Catalog;
 
             if (inp.Tcr1BattleInputs != null && inp.Tcr1BattleInputs.Count > 0)
             {
@@ -1516,19 +1531,23 @@ namespace DarkLegion.Sim
                 if (runBind.Count > 0) err.AddRange(runBind);
                 if (inp.Telemetry != null && !inp.Tcr1BattleInputs.SequenceEqual(inp.Telemetry.Battles.Select(b => b.Tcr1Input)))
                     err.Add("TCR1_BATTLE_INPUTS_DIFFER_FROM_TELEMETRY");
-                var stratBind = OfficialTcr1Engine.VerifyRunStrategyBinding(inp.Result, inp.Telemetry, inp.RunStrategyContext);
+                var telIntegrity = OfficialTcr1Engine.VerifyRunTelemetryIntegrity(inp.Result, inp.Telemetry, effectiveCatalog);
+                if (telIntegrity.Count > 0) err.AddRange(telIntegrity);
+                var stratBind = OfficialTcr1Engine.VerifyRunStrategyBinding(inp.Result, inp.Telemetry, inp.RunStrategyContext, effectiveCatalog);
                 if (stratBind.Count > 0) err.AddRange(stratBind);
             }
             else if (inp.Result != null && inp.Result.Battles.Count > 0)
             {
-                tcr1 = OfficialTcr1Engine.ExtractEventLogAttribution(inp.Result, catalog ?? inp.Catalog, out bool hasFull);
+                tcr1 = OfficialTcr1Engine.ExtractEventLogAttribution(inp.Result, effectiveCatalog, out bool hasFull);
                 if (!hasFull || !tcr1.IsValid)
                     err.Add("TCR1_MISSING_TELEMETRY_COUNTERFACTUALS");
             }
             else
             {
-                // 전투가 0건인 런이라도 별도 변조된 RunStrategyContext가 붙었으면 차단한다.
-                var stratBind = OfficialTcr1Engine.VerifyRunStrategyBinding(inp.Result, inp.Telemetry, inp.RunStrategyContext);
+                // 전투가 0건인 런이라도 모순된 텔레메트리나 변조된 RunStrategyContext가 붙었으면 차단한다.
+                var telIntegrity = OfficialTcr1Engine.VerifyRunTelemetryIntegrity(inp.Result, inp.Telemetry, effectiveCatalog);
+                if (telIntegrity.Count > 0) err.AddRange(telIntegrity);
+                var stratBind = OfficialTcr1Engine.VerifyRunStrategyBinding(inp.Result, inp.Telemetry, inp.RunStrategyContext, effectiveCatalog);
                 if (stratBind.Count > 0) err.AddRange(stratBind);
             }
 
@@ -1536,7 +1555,7 @@ namespace DarkLegion.Sim
             return err.Count == 0;
         }
 
-        private static IReadOnlyList<CardContributionStat> BuildCardStats(
+        internal static IReadOnlyList<CardContributionStat> BuildCardStats(
             ProcessedRunRecord[] accepted, ProcessedRunRecord[] acceptedFullRuns, HashSet<string> officialCardSet)
         {
             var offered = new Dictionary<string, int>(StringComparer.Ordinal);

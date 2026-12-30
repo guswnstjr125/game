@@ -120,7 +120,7 @@ namespace DarkLegion.Sim
                 {
                     case "H-STAT-01": return (data, true, r.HStat01.PairCount);
                     case "H-STAT-02": return (data, true, r.HStat02.EvaluatedRowCount);
-                    case "H-COMBAT-01": return (core, true, r.HCombat01.Horizons.Count);
+                    case "H-COMBAT-01": return (core, r.HCombat01.AllHorizonsValid, r.HCombat01.Horizons.Count(h => h.IsValidEvaluation));
                     case "H-EFFECT-01": return (data, true, 9);
                     case "H-CLASS-01": return (core, r.HClass01.Classes.All(c => c.CoreLiveGimmickVerified), r.HClass01.Classes.Count);
                     case "H-ENEMY-01": return (data, true, r.HEnemy01.Enemies.Count);

@@ -950,13 +950,21 @@ namespace DarkLegion.Sim
         }
 
         /// <summary>
-        /// 별도로 전달된 <see cref="Tcr1RunStrategyContext"/>가 실제 관측 텔레메트리 및 런 결과와 일치하는지 검증한다 (EXEC-04 PM-F01-R).
-        /// 다른 런의 전략 컨텍스트를 붙이거나 전략 수치를 변조한 경우 사유를 반환한다.
+        /// 별도로 전달된 <see cref="Tcr1RunStrategyContext"/>와 텔레메트리 내부 전략 컨텍스트가
+        /// 실제 런 결과(<see cref="OfficialSimResult"/>)·전투 관측·카드 획득 장부와 일치하는지 검증한다 (EXEC-04 PM-F01-R, EXEC-05 수정군 A).
+        /// 동일 객체 참조(<see cref="object.ReferenceEquals"/>)라도 권위 실행 기록과의 정합 검증을 생략하지 않는다.
         /// </summary>
         public static IReadOnlyList<string> VerifyRunStrategyBinding(
             OfficialSimResult result,
             OfficialRunTelemetry telemetry,
             Tcr1RunStrategyContext suppliedContext)
+            => VerifyRunStrategyBinding(result, telemetry, suppliedContext, null);
+
+        public static IReadOnlyList<string> VerifyRunStrategyBinding(
+            OfficialSimResult result,
+            OfficialRunTelemetry telemetry,
+            Tcr1RunStrategyContext suppliedContext,
+            OfficialProductCatalog catalog)
         {
             var issues = new List<string>();
             if (telemetry == null)
@@ -972,8 +980,64 @@ namespace DarkLegion.Sim
                     issues.Add("TCR1_OBSERVED_STRATEGY_CONTEXT_MISSING");
                 return issues;
             }
-            if (result != null && observed.EndDeckTotalCount != result.FinalDeckCardIds.Count)
-                issues.Add($"TCR1_OBSERVED_END_DECK_TOTAL_MISMATCH(observed={observed.EndDeckTotalCount},recorded={result.FinalDeckCardIds.Count})");
+
+            // EXEC-05 수정군 A: 동일 객체 참조 여부와 무관하게 observed 자체를 권위 결과·전투·획득 장부와 먼저 대조한다.
+            if (result != null)
+            {
+                if (observed.EndDeckTotalCount != result.FinalDeckCardIds.Count)
+                    issues.Add($"TCR1_OBSERVED_END_DECK_TOTAL_MISMATCH(observed={observed.EndDeckTotalCount},recorded={result.FinalDeckCardIds.Count})");
+                if (observed.EndDeckMonsterCount < 0 || observed.EndDeckMonsterCount > observed.EndDeckTotalCount)
+                    issues.Add($"TCR1_OBSERVED_END_DECK_MONSTER_OUT_OF_RANGE(monsters={observed.EndDeckMonsterCount},total={observed.EndDeckTotalCount})");
+                if (catalog != null)
+                {
+                    int actualEndMonsters = result.FinalDeckCardIds.Count(cid => catalog.Cards.Get(cid)?.Type == CardType.Monster);
+                    if (observed.EndDeckMonsterCount != actualEndMonsters)
+                        issues.Add($"TCR1_OBSERVED_END_DECK_MONSTER_MISMATCH(observed={observed.EndDeckMonsterCount},recorded={actualEndMonsters})");
+                }
+            }
+
+            if (observed.BattleContexts.Count != telemetry.Battles.Count)
+            {
+                issues.Add($"TCR1_OBSERVED_BATTLE_CONTEXT_COUNT_MISMATCH(observed={observed.BattleContexts.Count},battles={telemetry.Battles.Count})");
+            }
+            else
+            {
+                for (int i = 0; i < telemetry.Battles.Count; i++)
+                {
+                    var ob = observed.BattleContexts[i];
+                    var bt = telemetry.Battles[i]?.Tcr1Input?.StrategyContext;
+                    if (ob == null || bt == null || !BattleStrategyContextsEqual(ob, bt))
+                        issues.Add($"TCR1_OBSERVED_BATTLE_CONTEXT_MISMATCH_AT_{i}");
+                    if (result != null && i < result.Battles.Count && ob != null && ob.Floor != result.Battles[i].Floor)
+                        issues.Add($"TCR1_OBSERVED_BATTLE_FLOOR_MISMATCH_AT_{i}(observed={ob.Floor},recorded={result.Battles[i].Floor})");
+                }
+            }
+
+            if (catalog != null)
+            {
+                var trapIds = OfficialBattleMeasurementCollector.BuildTrapCardIds(catalog);
+                var directDamageSkillIds = OfficialBattleMeasurementCollector.BuildDirectDamageSkillIds(catalog);
+                int expMonsters = 0, expDirectSkills = 0;
+                bool expDisallowed = false;
+                foreach (var acq in telemetry.CardAcquisitions)
+                {
+                    var def = catalog.Cards.Get(acq.CardId);
+                    if (def == null) continue;
+                    if (def.Type == CardType.Monster) expMonsters++;
+                    else if (!trapIds.Contains(acq.CardId) && def.Type == CardType.Skill)
+                    {
+                        if (directDamageSkillIds.Contains(acq.CardId)) expDirectSkills++;
+                        if (!Tcr1RunStrategyContext.OfficialPureTrapAllowedSupportSkillIds.Contains(acq.CardId)) expDisallowed = true;
+                    }
+                }
+                if (observed.NewlyAcquiredMonsterCount != expMonsters
+                    || observed.NewlyAcquiredDirectDamageSkillCount != expDirectSkills
+                    || observed.HasDisallowedSkillForPureTrap != expDisallowed)
+                {
+                    issues.Add($"TCR1_OBSERVED_ACQUISITION_TALLY_MISMATCH(observed={observed.NewlyAcquiredMonsterCount}/{observed.NewlyAcquiredDirectDamageSkillCount}/{observed.HasDisallowedSkillForPureTrap},actual={expMonsters}/{expDirectSkills}/{expDisallowed})");
+                }
+            }
+
             if (suppliedContext == null || ReferenceEquals(suppliedContext, observed))
                 return issues;
 
@@ -991,20 +1055,197 @@ namespace DarkLegion.Sim
             {
                 var a = suppliedContext.BattleContexts[i];
                 var b = observed.BattleContexts[i];
-                if (a == null || b == null
-                    || a.BattleIndex != b.BattleIndex
-                    || a.Floor != b.Floor
-                    || a.StartDeckMonsterCount != b.StartDeckMonsterCount
-                    || a.StartDeckTrapCount != b.StartDeckTrapCount
-                    || a.StartDeckDirectDamageSkillCount != b.StartDeckDirectDamageSkillCount
-                    || a.AlliesOrTokensSummonedCount != b.AlliesOrTokensSummonedCount
-                    || a.PursuingPureTrap != b.PursuingPureTrap
-                    || a.PursuingPureMagic != b.PursuingPureMagic)
-                {
+                if (a == null || b == null || !BattleStrategyContextsEqual(a, b))
                     issues.Add($"TCR1_BATTLE_STRATEGY_CONTEXT_MISMATCH_AT_{i}");
-                }
             }
             return issues;
+        }
+
+        private static bool BattleStrategyContextsEqual(Tcr1BattleStrategyContext a, Tcr1BattleStrategyContext b) =>
+            a.BattleIndex == b.BattleIndex
+            && a.Floor == b.Floor
+            && a.StartDeckMonsterCount == b.StartDeckMonsterCount
+            && a.StartDeckTrapCount == b.StartDeckTrapCount
+            && a.StartDeckDirectDamageSkillCount == b.StartDeckDirectDamageSkillCount
+            && a.AlliesOrTokensSummonedCount == b.AlliesOrTokensSummonedCount
+            && a.PursuingPureTrap == b.PursuingPureTrap
+            && a.PursuingPureMagic == b.PursuingPureMagic;
+
+        /// <summary>
+        /// 관측 텔레메트리 전체(카드 획득·제거·방문 노드·실행 명령·최종 덱·시작 유물·이벤트)가
+        /// 권위 실행 결과(<see cref="OfficialSimResult"/>)와 모순되지 않는지 검증한다 (EXEC-05 수정군 A).
+        /// </summary>
+        public static IReadOnlyList<string> VerifyRunTelemetryIntegrity(
+            OfficialSimResult result,
+            OfficialRunTelemetry telemetry,
+            OfficialProductCatalog catalog = null)
+        {
+            var issues = new List<string>();
+            if (result == null || telemetry == null)
+                return issues;
+
+            var reachableNodes = new HashSet<string>(result.VisitedNodeIds ?? Enumerable.Empty<string>(), StringComparer.Ordinal);
+            var commandsByNode = new Dictionary<string, HashSet<OfficialSimCommandKind>>(StringComparer.Ordinal);
+            foreach (var b in result.Battles)
+            {
+                if (b.Floor > 0 && b.Node > 0)
+                    reachableNodes.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "F{0}-N{1}", b.Floor, b.Node));
+            }
+            foreach (var ce in result.CommandExecutions)
+            {
+                if (!string.IsNullOrEmpty(ce.NodeId))
+                {
+                    reachableNodes.Add(ce.NodeId);
+                    if (ce.Command != null)
+                    {
+                        if (!commandsByNode.TryGetValue(ce.NodeId, out var set))
+                        {
+                            set = new HashSet<OfficialSimCommandKind>();
+                            commandsByNode[ce.NodeId] = set;
+                        }
+                        set.Add(ce.Command.Kind);
+                    }
+                }
+            }
+
+            if (result.IsStandaloneBattle)
+            {
+                if (telemetry.CardAcquisitions.Count > 0 || telemetry.CardRemovals.Count > 0)
+                    issues.Add("TELEMETRY_STANDALONE_BATTLE_HAS_RUN_DECK_MUTATIONS");
+            }
+            else
+            {
+                foreach (var acq in telemetry.CardAcquisitions)
+                {
+                    if (!TryParseFloorFromNodeId(acq.NodeId, out int floor) || floor < 1 || floor > result.FloorReached)
+                    {
+                        issues.Add($"TELEMETRY_ACQUISITION_UNREACHED_FLOOR:{acq.NodeId}:{acq.CardId}");
+                        continue;
+                    }
+                    if (!reachableNodes.Contains(acq.NodeId))
+                    {
+                        issues.Add($"TELEMETRY_ACQUISITION_UNVISITED_NODE:{acq.NodeId}:{acq.CardId}");
+                        continue;
+                    }
+                    if (result.CommandExecutions.Count > 0 && !RouteMatchesExecutedCommands(acq.Route, isRemoval: false, commandsByNode, acq.NodeId))
+                        issues.Add($"TELEMETRY_ACQUISITION_ROUTE_CONTRADICTS_COMMANDS:{acq.Route}:{acq.NodeId}:{acq.CardId}");
+                }
+
+                foreach (var rem in telemetry.CardRemovals)
+                {
+                    if (!TryParseFloorFromNodeId(rem.NodeId, out int floor) || floor < 1 || floor > result.FloorReached)
+                    {
+                        issues.Add($"TELEMETRY_REMOVAL_UNREACHED_FLOOR:{rem.NodeId}:{rem.CardId}");
+                        continue;
+                    }
+                    if (!reachableNodes.Contains(rem.NodeId))
+                    {
+                        issues.Add($"TELEMETRY_REMOVAL_UNVISITED_NODE:{rem.NodeId}:{rem.CardId}");
+                        continue;
+                    }
+                    if (result.CommandExecutions.Count > 0 && !RouteMatchesExecutedCommands(rem.Route, isRemoval: true, commandsByNode, rem.NodeId))
+                        issues.Add($"TELEMETRY_REMOVAL_ROUTE_CONTRADICTS_COMMANDS:{rem.Route}:{rem.NodeId}:{rem.CardId}");
+                }
+
+                foreach (var ev in telemetry.Events)
+                {
+                    if (!TryParseFloorFromNodeId(ev.NodeId, out int floor) || floor < 1 || floor > result.FloorReached || !reachableNodes.Contains(ev.NodeId))
+                        issues.Add($"TELEMETRY_EVENT_UNVISITED_NODE:{ev.NodeId}:{ev.EventId}");
+                }
+
+                // 덱 크기 산술 불변식: 시작 덱 + 획득 - 제거 == 최종 덱
+                if (catalog != null && !string.IsNullOrEmpty(result.ClassId) && catalog.Classes.TryGetValue(result.ClassId, out var clsCfg))
+                {
+                    int expectedDeckCount = clsCfg.StartDeckSize + telemetry.CardAcquisitions.Count - telemetry.CardRemovals.Count;
+                    if (expectedDeckCount != result.FinalDeckCardIds.Count)
+                        issues.Add($"TELEMETRY_DECK_DELTA_MISMATCH(start={clsCfg.StartDeckSize},acq={telemetry.CardAcquisitions.Count},rem={telemetry.CardRemovals.Count},recorded={result.FinalDeckCardIds.Count})");
+                }
+
+                // 미제거 획득 카드는 최종 덱에 남아 있어야 한다.
+                if (telemetry.CardAcquisitions.Count > 0)
+                {
+                    var removedIds = new HashSet<int>(telemetry.CardRemovals.Select(r => r.InstanceId));
+                    foreach (var grp in telemetry.CardAcquisitions.Where(a => !removedIds.Contains(a.InstanceId)).GroupBy(a => a.CardId, StringComparer.Ordinal))
+                    {
+                        int finalCount = result.FinalDeckCardIds.Count(c => string.Equals(c, grp.Key, StringComparison.Ordinal));
+                        if (finalCount < grp.Count())
+                            issues.Add($"TELEMETRY_UNREMOVED_ACQUISITION_MISSING_FROM_FINAL_DECK:{grp.Key}(expected>={grp.Count()},recorded={finalCount})");
+                    }
+                }
+            }
+
+            // 시작 유물 관측과 권위 실행 결과(FinalRelicIds · 첫 전투 RelicIdsAtStart) 대조
+            if (telemetry.HasObservedStartingRelics)
+            {
+                var finalRelicSet = new HashSet<string>(result.FinalRelicIds ?? Enumerable.Empty<string>(), StringComparer.Ordinal);
+                var startRelicSet = new HashSet<string>(telemetry.StartingRelicIds, StringComparer.Ordinal);
+                foreach (string sr in startRelicSet)
+                {
+                    if (!finalRelicSet.Contains(sr))
+                        issues.Add($"TELEMETRY_STARTING_RELIC_MISSING_FROM_FINAL_RELICS:{sr}");
+                }
+
+                if (telemetry.Battles.Count > 0 && telemetry.Battles[0] != null)
+                {
+                    var b0Set = new HashSet<string>(telemetry.Battles[0].RelicIdsAtStart ?? Enumerable.Empty<string>(), StringComparer.Ordinal);
+                    foreach (string sr in startRelicSet)
+                    {
+                        if (!b0Set.Contains(sr))
+                            issues.Add($"TELEMETRY_STARTING_RELIC_MISSING_AT_FIRST_BATTLE:{sr}");
+                    }
+                    foreach (string br in b0Set)
+                    {
+                        if (!finalRelicSet.Contains(br))
+                            issues.Add($"TELEMETRY_FIRST_BATTLE_RELIC_MISSING_FROM_FINAL_RELICS:{br}");
+                    }
+
+                    // 첫 전투가 F1-N1이거나 단독 전투이면 전투 전 유물 획득 기회가 없으므로 시작 유물 집합이 첫 전투 시작 유물과 정확히 일치해야 한다.
+                    bool firstBattleBeforeAnyRelicNode = result.IsStandaloneBattle
+                        || (result.Battles.Count > 0 && result.Battles[0].Floor == 1 && result.Battles[0].Node == 1);
+                    if (firstBattleBeforeAnyRelicNode && !startRelicSet.SetEquals(b0Set))
+                        issues.Add($"TELEMETRY_STARTING_RELIC_MISMATCH_WITH_FIRST_BATTLE(observed=[{string.Join(",", startRelicSet.OrderBy(x => x, StringComparer.Ordinal))}],firstBattle=[{string.Join(",", b0Set.OrderBy(x => x, StringComparer.Ordinal))}])");
+                }
+                else if (!result.IsStandaloneBattle && result.VisitedNodeIds.Count == 0 && !startRelicSet.SetEquals(finalRelicSet))
+                {
+                    issues.Add("TELEMETRY_STARTING_RELIC_MISMATCH_WITH_UNVISITED_RUN_FINAL_RELICS");
+                }
+            }
+
+            return issues;
+        }
+
+        private static bool TryParseFloorFromNodeId(string nodeId, out int floor)
+        {
+            floor = 0;
+            if (string.IsNullOrEmpty(nodeId) || nodeId[0] != 'F') return false;
+            int dash = nodeId.IndexOf('-');
+            if (dash <= 1) return false;
+            return int.TryParse(nodeId.Substring(1, dash - 1), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out floor);
+        }
+
+        private static bool RouteMatchesExecutedCommands(
+            string route,
+            bool isRemoval,
+            Dictionary<string, HashSet<OfficialSimCommandKind>> commandsByNode,
+            string nodeId)
+        {
+            if (!commandsByNode.TryGetValue(nodeId, out var kinds)) return false;
+            if (string.Equals(route, "Shop", StringComparison.Ordinal))
+            {
+                return isRemoval
+                    ? (kinds.Contains(OfficialSimCommandKind.ShopRemoveCard) || kinds.Contains(OfficialSimCommandKind.ShopConfirmLethalRemove))
+                    : kinds.Contains(OfficialSimCommandKind.ShopBuyOffer);
+            }
+            if (string.Equals(route, "BattleReward", StringComparison.Ordinal))
+                return !isRemoval && kinds.Contains(OfficialSimCommandKind.ConfirmRewardCard);
+            if (string.Equals(route, "SpecialEventReward", StringComparison.Ordinal))
+                return !isRemoval && kinds.Contains(OfficialSimCommandKind.ConfirmSpecialRewardCard);
+            if (string.Equals(route, "Event", StringComparison.Ordinal))
+                return kinds.Contains(OfficialSimCommandKind.EventSelectOption)
+                    || kinds.Contains(OfficialSimCommandKind.EventChooseCard)
+                    || kinds.Contains(OfficialSimCommandKind.EventIntermediateChoice)
+                    || kinds.Contains(OfficialSimCommandKind.EventConfirmLethal);
+            return true;
         }
 
         /// <summary>독립 검산 경로: 원시 입력에서 별도 누적·항등식 검증으로 범주별 D/P/C 및 검산식 ①·②를 독립 재확인한다.</summary>

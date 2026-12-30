@@ -187,7 +187,8 @@ namespace DarkLegion.Sim
             string encounterId,
             IOfficialSimulationPolicy policy,
             long runSeed = 2026L,
-            int battleSeed = 2026)
+            int battleSeed = 2026,
+            int maxActionsPerTurnSafetyLimit = 200)
         {
             if (simulator == null) throw new ArgumentNullException(nameof(simulator));
             if (policy == null) throw new ArgumentNullException(nameof(policy));
@@ -201,7 +202,7 @@ namespace DarkLegion.Sim
                 RecordCommandTrace = true,
                 RecordBoundaryStates = false,
                 MaxBattleTurnsSafetyLimit = 10,
-                MaxActionsPerTurnSafetyLimit = 200
+                MaxActionsPerTurnSafetyLimit = maxActionsPerTurnSafetyLimit
             }, policy, out var telemetry10);
 
             var fullBattle = fullUpTo10.Battles.FirstOrDefault();
@@ -215,11 +216,14 @@ namespace DarkLegion.Sim
 
             foreach (int h in HCombat01Result.OfficialHorizons)
             {
-                if (endedWithin10 && terminalRound <= h && frozenTerminal != null)
+                // EXEC-05 수정군 C: 정상 유효 조기 승리/패배 스냅샷만 후속 경계에 동결 복제한다. 오류/무효 상태는 절대 정상 조기 종료로 복제하지 않는다.
+                if (endedWithin10 && terminalRound <= h && frozenTerminal != null && frozenTerminal.IsValidEvaluation)
                 {
                     snapshots.Add(new HCombat01HorizonSnapshot(
                         h, frozenFromEarlyExit: true, actualTerminalRound: terminalRound,
-                        frozenTerminal.Performance, frozenTerminal.Resource, frozenTerminal.Auxiliary));
+                        frozenTerminal.Performance, frozenTerminal.Resource, frozenTerminal.Auxiliary,
+                        executionStatus: frozenTerminal.ExecutionStatus,
+                        errorDetail: frozenTerminal.ErrorDetail));
                     continue;
                 }
 
@@ -241,14 +245,18 @@ namespace DarkLegion.Sim
                         RecordCommandTrace = true,
                         RecordBoundaryStates = false,
                         MaxBattleTurnsSafetyLimit = h,
-                        MaxActionsPerTurnSafetyLimit = 200
+                        MaxActionsPerTurnSafetyLimit = maxActionsPerTurnSafetyLimit
                     }, policy, out tel);
                 }
 
                 var snap = ExtractCombatHorizonSnapshot(h, res, tel?.Battles.FirstOrDefault(), endedWithin10 && terminalRound <= h);
                 snapshots.Add(snap);
-                if (endedWithin10 && terminalRound <= h && frozenTerminal == null)
+                if (endedWithin10 && terminalRound <= h && frozenTerminal == null
+                    && snap.IsValidEvaluation
+                    && (snap.Performance.Res == DlHbeOutcomeRank.Win || snap.Performance.Res == DlHbeOutcomeRank.Loss))
+                {
                     frozenTerminal = snap;
+                }
             }
 
             return new HCombat01Result(classId, encounterId, policy.PolicyId, battleSeed, snapshots);
@@ -258,8 +266,11 @@ namespace DarkLegion.Sim
             int horizon, OfficialSimResult res, OfficialBattleTelemetry bt, bool isFrozenCandidate)
         {
             var battle = res.Battles.FirstOrDefault();
+            var term = battle?.Termination ?? res.Termination;
 
-            // EXEC-04 PM-F06-R: 실행 오류·불법 명령·관측 불완전을 정상 ONGOING으로 변환하지 않고 명시적 오류 상태로 분리한다.
+            // EXEC-04 PM-F06-R & EXEC-05 수정군 C:
+            // 불법 명령·실행 오류·관측 불완전·기술적 안전 상한 중단(행동 수/자동 공격/런 명령 한도)·정확한 h라운드 경계 관측 부재를
+            // 정상 ONGOING 평가와 엄격히 분리해 모두 Invalid로 처리한다.
             DlHbeHorizonExecutionStatus execStatus = DlHbeHorizonExecutionStatus.Normal;
             string errorDetail = string.Empty;
             DlHbeOutcomeRank rank;
@@ -280,6 +291,7 @@ namespace DarkLegion.Sim
             {
                 execStatus = DlHbeHorizonExecutionStatus.IncompleteObservation;
                 errorDetail = bt == null ? "TELEMETRY_MISSING" : string.Join(";", bt.Tcr1Input?.ObservationIssues ?? Array.Empty<string>());
+                if (string.IsNullOrEmpty(errorDetail)) errorDetail = "INCOMPLETE_OBSERVATION";
                 rank = DlHbeOutcomeRank.Invalid;
             }
             else if (res.Outcome == OfficialSimOutcome.Victory)
@@ -290,9 +302,37 @@ namespace DarkLegion.Sim
             {
                 rank = DlHbeOutcomeRank.Loss;
             }
+            else if (res.Outcome == OfficialSimOutcome.Unfinished)
+            {
+                if (term != null && term.CapKind != OfficialSafetyCapKind.BattleTurn)
+                {
+                    execStatus = DlHbeHorizonExecutionStatus.TechnicalSafetyCapAbort;
+                    errorDetail = string.Format(CultureInfo.InvariantCulture, "TECHNICAL_SAFETY_CAP_ABORT:{0}:{1}", term.CapKind, term.Reason ?? res.EndReason ?? string.Empty);
+                    rank = DlHbeOutcomeRank.Invalid;
+                }
+                else if (term != null && term.AppliedLimit.HasValue && term.AppliedLimit.Value != horizon)
+                {
+                    execStatus = DlHbeHorizonExecutionStatus.TechnicalSafetyCapAbort;
+                    errorDetail = string.Format(CultureInfo.InvariantCulture, "BATTLE_TURN_LIMIT_MISMATCH:limit={0},horizon={1}", term.AppliedLimit.Value, horizon);
+                    rank = DlHbeOutcomeRank.Invalid;
+                }
+                else if (bt.LastRoundEnd == null || bt.LastRoundEnd.Round != horizon)
+                {
+                    execStatus = DlHbeHorizonExecutionStatus.MissingHorizonBoundary;
+                    errorDetail = string.Format(CultureInfo.InvariantCulture, "MISSING_EXACT_HORIZON_BOUNDARY:expected={0},observed={1}",
+                        horizon, bt.LastRoundEnd != null ? bt.LastRoundEnd.Round.ToString(CultureInfo.InvariantCulture) : "null");
+                    rank = DlHbeOutcomeRank.Invalid;
+                }
+                else
+                {
+                    rank = DlHbeOutcomeRank.Ongoing;
+                }
+            }
             else
             {
-                rank = DlHbeOutcomeRank.Ongoing;
+                execStatus = DlHbeHorizonExecutionStatus.IncompleteObservation;
+                errorDetail = "UNEXPECTED_OUTCOME_FOR_HORIZON:" + res.Outcome;
+                rank = DlHbeOutcomeRank.Invalid;
             }
 
             // PM-F06 / EXEC-04 PM-F06-R: 경계 h에서 멈춘 전투는 h+1라운드 시작 효과를 성과·자원·참고 지표 전부에서 배제한다.
@@ -1026,7 +1066,7 @@ namespace DarkLegion.Sim
             bool allPlayed = policy.PlayedAllRequested;
             return new DlHbeBudgetCandidate(
                 pathId, horizon,
-                isLegalPath: allPlayed && res.Outcome != OfficialSimOutcome.IllegalCommand && res.Outcome != OfficialSimOutcome.SimulationError,
+                isLegalPath: allPlayed && snap.IsValidEvaluation && res.Outcome != OfficialSimOutcome.IllegalCommand && res.Outcome != OfficialSimOutcome.SimulationError,
                 containsTargetCard: targetInstanceIds.Length > 0,
                 performance: snap.Performance,
                 resource: snap.Resource,
@@ -1466,13 +1506,14 @@ namespace DarkLegion.Sim
                     w.WriteNumber("legacyF1E51ReferenceDominance", report.HStat02.LegacyF1ReferenceDominance.Count);
                     w.WriteEndObject();
 
-                    // 3. H-COMBAT-01
+                    // 3. H-COMBAT-01 (EXEC-05 수정군 D: 실행 적격 상태·오류 사유·공식 보조 벡터 포함)
                     w.WritePropertyName("H-COMBAT-01");
                     w.WriteStartObject();
                     w.WriteString("classId", report.HCombat01.ClassId);
                     w.WriteString("encounterId", report.HCombat01.EncounterId);
                     w.WriteString("policyId", report.HCombat01.PolicyId);
                     w.WriteNumber("battleSeed", report.HCombat01.BattleSeed);
+                    w.WriteBoolean("allHorizonsValid", report.HCombat01.AllHorizonsValid);
                     w.WritePropertyName("horizons");
                     w.WriteStartArray();
                     foreach (var hs in report.HCombat01.Horizons)
@@ -1481,6 +1522,9 @@ namespace DarkLegion.Sim
                         w.WriteNumber("horizon", hs.Horizon);
                         w.WriteBoolean("frozenFromEarlyExit", hs.FrozenFromEarlyExit);
                         w.WriteNumber("actualTerminalRound", hs.ActualTerminalRound);
+                        w.WriteString("executionStatus", hs.ExecutionStatus.ToString());
+                        w.WriteBoolean("isValidEvaluation", hs.IsValidEvaluation);
+                        w.WriteString("errorDetail", hs.ErrorDetail ?? string.Empty);
                         w.WriteString("res", hs.Performance.Res.ToString());
                         w.WriteNumber("dOff", hs.Performance.DOff);
                         w.WriteNumber("k", hs.Performance.K);
@@ -1489,6 +1533,11 @@ namespace DarkLegion.Sim
                         w.WriteNumber("sPl", hs.Performance.SPl);
                         w.WriteNumber("cCr", hs.Resource.CCr);
                         w.WriteNumber("cCard", hs.Resource.CCard);
+                        w.WriteNumber("cEx", hs.Auxiliary.CEx);
+                        w.WriteNumber("lRm", hs.Auxiliary.LRm);
+                        w.WriteNumber("sR", hs.Auxiliary.SR);
+                        w.WriteNumber("sB", hs.Auxiliary.SB);
+                        w.WriteNumber("rEnd", hs.Auxiliary.REnd);
                         w.WriteEndObject();
                     }
                     w.WriteEndArray();
@@ -1581,6 +1630,7 @@ namespace DarkLegion.Sim
                     w.WriteString("cardB", report.HSynergy01.CardB);
                     w.WriteBoolean("evaluatedViaRealCorePaths", report.HSynergy01.EvaluatedViaRealCorePaths);
                     w.WriteBoolean("isDefined", report.HSynergy01.IsDefined);
+                    if (report.HSynergy01.UndefinedReason != null) w.WriteString("undefinedReason", report.HSynergy01.UndefinedReason); else w.WriteNull("undefinedReason");
                     w.WriteString("outcomeRankTuple", report.HSynergy01.OutcomeRankTuple);
                     if (report.HSynergy01.InteractionDOff.HasValue) w.WriteNumber("interactionDOff", report.HSynergy01.InteractionDOff.Value); else w.WriteNull("interactionDOff");
                     if (report.HSynergy01.InteractionSDef.HasValue) w.WriteNumber("interactionSDef", report.HSynergy01.InteractionSDef.Value); else w.WriteNull("interactionSDef");

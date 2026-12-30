@@ -246,17 +246,14 @@ namespace DarkLegion.Core.Tests
         [Test]
         public void F04R_SeparatesOfferUnpickedShopEventAcquisitionsRemovedAfterAcquisitionAndTrapAcquisition()
         {
-            var policy = OfficialStrategyPolicies.CreateTempo(_catalog);
-            var req = new OfficialSimRequest { ClassId = "BEA", Seed = 2026L, Scope = OfficialSimScope.SingleBattle, MaxFloor = 1 };
-            var res = _sim.RunWithTelemetry(req, policy, out var tel);
-
+            // EXEC-05 수정군 A (A09): 합성 산식 검증은 실제 공식 런 평가(Engine.Evaluate)와 경계를 분리해
+            // BuildCardStats / BuildTrapStats 직접 집계 경계에서 검증한다.
             const string unpickedCard = "RD15_C_BEA_SK01";
             const string eventCard = "RD15_C_BEA_SK02";
             var offers = new[]
             {
                 new OfficialCardOfferObservation(unpickedCard, wasEligible: true, wasPicked: false, wasAcquired: false, "BattleReward")
             };
-            // 상점에서 BellTrap 획득 후 제거, 이벤트에서 eventCard 획득 후 유지
             var acqs = new[]
             {
                 new OfficialCardAcquisition(90001, BellTrap, "Shop", "F2-N6", 1),
@@ -266,25 +263,35 @@ namespace DarkLegion.Core.Tests
             {
                 new OfficialCardRemoval(90001, BellTrap, "Shop", "F3-N6")
             };
-            var customTel = new OfficialRunTelemetry(tel.Battles, tel.RunStrategyContext, offers, acqs, tel.Events, tel.NodeBuffs,
-                tel.ShopSealOpportunities, tel.ShopSealTriggers, tel.StartingRelicIds, removals);
-            var inp = new OfficialValidatedRunInput(res, req, policy, _catalog, telemetry: customTel);
-            var report = Engine.Evaluate(new OfficialStatisticsEvaluationRequest { RequestId = "f04r-full", Catalog = _catalog, Inputs = new[] { inp } });
+            var synthResult = new OfficialSimResult { ClassId = "BEA", Outcome = OfficialSimOutcome.Victory };
+            synthResult.FinalDeckCardIds.Add(eventCard);
+            var synthTel = new OfficialRunTelemetry(Array.Empty<OfficialBattleTelemetry>(), null, offers, acqs,
+                startingRelicIds: Array.Empty<string>(), cardRemovals: removals);
+            var synthRec = new Engine.ProcessedRunRecord
+            {
+                Input = new OfficialValidatedRunInput(synthResult, (OfficialSimRequest)null, null, _catalog,
+                    sourceKind: OfficialRunSourceKind.PreparedTestFixture, cardOffers: offers, telemetry: synthTel),
+                Validation = new OfficialConsumerValidationReport(true, null, null, OfficialSimUsageKind.FullRun, true, true, true, false, null)
+            };
+            var officialCards = new HashSet<string>(_catalog.OfficialCardIds, StringComparer.Ordinal);
+            var officialTraps = _catalog.OfficialCardIds.Select(id => _catalog.Cards.Get(id)).Where(c => c != null && c.Trap != null).ToArray();
+            var byCard = Engine.BuildCardStats(new[] { synthRec }, new[] { synthRec }, officialCards);
+            var byTrap = Engine.BuildTrapStats(new[] { synthRec }, new[] { synthRec }, officialTraps);
 
             // 제시 후 미선택: Offered=1, Eligible=1, Picked=0, Acquired=0, PickRate=0.0
-            var unpickedStat = report.ByCard.Single(c => c.CardId == unpickedCard);
+            var unpickedStat = byCard.Single(c => c.CardId == unpickedCard);
             Assert.That((unpickedStat.OfferedCount, unpickedStat.EligibleOfferCount, unpickedStat.PickedCount, unpickedStat.AcquiredCount), Is.EqualTo((1, 1, 0, 0)));
             Assert.That(unpickedStat.PickRate.Value, Is.EqualTo(0.0).Within(1e-12));
 
             // 상점에서 획득 후 제거된 BellTrap: AcquiredCount=1, ShopAcquiredCount=1, RemovedAfterAcquisitionCount=1, EndDeckCopyCount=0
-            var bellCard = report.ByCard.Single(c => c.CardId == BellTrap);
+            var bellCard = byCard.Single(c => c.CardId == BellTrap);
             Assert.That((bellCard.AcquiredCount, bellCard.ShopAcquiredCount, bellCard.RemovedAfterAcquisitionCount, bellCard.EndDeckCopyCount), Is.EqualTo((1, 1, 1, 0)));
-            var bellTrap = report.ByTrap.Single(t => t.CardId == BellTrap);
+            var bellTrap = byTrap.Single(t => t.CardId == BellTrap);
             Assert.That((bellTrap.AcquiredCount, bellTrap.RemovedAfterAcquisitionCount, bellTrap.EndDeckCopyCount), Is.EqualTo((1, 1, 0)),
                 "함정 획득 수는 종료 덱 보유 수(0)가 아니라 실제 획득 장부(1)여야 한다");
 
             // 이벤트에서 획득한 카드: AcquiredCount=1, EventAcquiredCount=1
-            var eventStat = report.ByCard.Single(c => c.CardId == eventCard);
+            var eventStat = byCard.Single(c => c.CardId == eventCard);
             Assert.That((eventStat.AcquiredCount, eventStat.EventAcquiredCount, eventStat.ShopAcquiredCount), Is.EqualTo((1, 1, 0)));
         }
 

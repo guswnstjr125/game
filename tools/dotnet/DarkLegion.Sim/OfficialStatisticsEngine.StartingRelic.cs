@@ -51,7 +51,8 @@ namespace DarkLegion.Sim
             bool tcr1Valid = OfficialStatisticsEngine.IsRunTcr1ValidAndBound(run, run.Catalog, out _, out _);
             bool bound = run.Telemetry != null
                 && OfficialTcr1Engine.VerifyRunBinding(run.Result, run.Telemetry).Count == 0
-                && OfficialTcr1Engine.VerifyRunStrategyBinding(run.Result, run.Telemetry, run.RunStrategyContext).Count == 0
+                && OfficialTcr1Engine.VerifyRunTelemetryIntegrity(run.Result, run.Telemetry, run.Catalog).Count == 0
+                && OfficialTcr1Engine.VerifyRunStrategyBinding(run.Result, run.Telemetry, run.RunStrategyContext, run.Catalog).Count == 0
                 && run.Telemetry.HasObservedStartingRelics;
             return new StartingRelicArmEvidence(s.ClassId, s.PolicyId, s.PolicyVersion, s.AppliedPolicySeed, s.Seed, OfficialSampleFact.SettingsKeyOf(s),
                 s.ContentFingerprint, run.SourceKind, run.SeedSetKind, validation.IsAcceptedForOfficialStats && validation.IsFullRunEligible,
