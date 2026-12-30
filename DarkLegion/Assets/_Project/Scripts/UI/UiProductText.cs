@@ -12,7 +12,7 @@ namespace DarkLegion.UI
         internal static UiDisplayText Load(GameData data, OfficialProductCatalog official = null) => new UiDisplayText(
             (official ?? OfficialCatalogRuntimeLoader.LoadRequired(null)).Raw.Schema, data, Debug.LogWarning, OfficialTextRuntimeLoader.Shared);
 
-        /// <summary>부모를 채우는 표시용 글자. 클릭은 아래 버튼·칸이 받는다. 저장 경로나 &lt;저주이름&gt; 같은 문구가 있어 태그와 역슬래시를 해석하지 않는다.</summary>
+        /// <summary>부모를 채우는 표시용 글자. 클릭은 아래 버튼·칸이 받는다. 저장 경로나 &lt;저주이름&gt; 같은 문구가 있어 글 속의 태그와 역슬래시를 해석하지 않는다. 핵심 수치는 28보다 작아지지 않는다 (RD-20 §13).</summary>
         internal static TMP_Text Label(Transform parent, string text, int size, float padX, float padY)
         {
             var go = new GameObject("Label", typeof(RectTransform));
@@ -29,11 +29,23 @@ namespace DarkLegion.UI
             label.alignment = TextAlignmentOptions.Center;
             label.textWrappingMode = TextWrappingModes.Normal;
             label.overflowMode = TextOverflowModes.Overflow;
-            label.richText = false;
+            label.richText = true;
+            label.textPreprocessor = new KeyNumbers(label);
             label.parseCtrlCharacters = false;
             label.raycastTarget = false;
             label.text = text;
             return label;
+        }
+
+        /// <summary>글자를 줄이는 칸에서도 핵심 수치는 28로 남긴다. <c>text</c>에는 원래 글이 그대로 있다.</summary>
+        sealed class KeyNumbers : ITextPreprocessor
+        {
+            readonly TMP_Text _label;
+            internal KeyNumbers(TMP_Text label) => _label = label;
+
+            public string PreprocessText(string text) => !_label.enableAutoSizing && _label.fontSize >= UiKeyNumbers.MinimumSize
+                ? text.IndexOf('<') < 0 ? text : "<noparse>" + text + "</noparse>"
+                : UiKeyNumbers.Mark(text);
         }
     }
 }

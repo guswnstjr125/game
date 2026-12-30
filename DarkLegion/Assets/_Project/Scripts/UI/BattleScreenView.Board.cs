@@ -20,6 +20,21 @@ namespace DarkLegion.UI
         static readonly Color EnemyBack = new Color(0.24f, 0.13f, 0.14f, 1f);
         static readonly Color SelectableColor = new Color(0.5f, 0.28f, 0.08f, 1f);
         static readonly Color Quiet = new Color(0.62f, 0.65f, 0.72f, 1f);
+        /// <summary>버튼 색 위의 보조 글자. 대비 4.5:1을 넘긴다 (RD-20 §13).</summary>
+        static readonly Color KeyHint = new Color(0.76f, 0.79f, 0.86f, 1f);
+
+        /// <summary>칸 위 보조 글자의 색. 고르거나 가리킨 칸처럼 바탕이 밝아 대비 4.5:1이 안 되면 흰색을 쓴다 (RD-20 §13).</summary>
+        static Color On(RectTransform box, Color tint)
+        {
+            float text = Luminance(tint), back = Luminance(box.GetComponent<Image>().color);
+            return text + 0.05f >= 4.5f * (back + 0.05f) ? tint : Color.white;
+        }
+
+        static float Luminance(Color color)
+        {
+            var c = color.linear;
+            return (0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b) * color.a;
+        }
 
         RectTransform _board;
         RectTransform _playerRow;
@@ -137,10 +152,10 @@ namespace DarkLegion.UI
             var evolution = slot.Evolution;
             if (evolution == null)
             {
-                if (slot.FusionResult) Line(box, "Growth", "융합 결과", 21, -121f, 32f).color = UiKit.Focused;
+                if (slot.FusionResult) Line(box, "Growth", "융합 결과", 21, -121f, 32f).color = On(box, UiKit.Focused);
                 return;
             }
-            Line(box, "Growth", evolution.NeedsSeed ? "씨앗 필요" : "진화 " + evolution.Progress + "/" + evolution.Required, 21, -107f, 32f).color = evolution.NeedsSeed ? Warn : UiKit.Focused;
+            Line(box, "Growth", evolution.NeedsSeed ? "씨앗 필요" : "진화 " + evolution.Progress + "/" + evolution.Required, 21, -107f, 32f).color = On(box, evolution.NeedsSeed ? Warn : UiKit.Focused);
             Cut(Line(box, "NextForm", "→ " + NameOf(evolution.Next[0]) + (evolution.Next.Count > 1 ? " 외" : ""), 21, -134f, 32f));
         }
 
@@ -202,7 +217,7 @@ namespace DarkLegion.UI
             var info = boss.BossInfo;
             if (info != null && info.PhaseHp > 0 && info.Phase < info.PhaseCount)
                 UiKit.Box(box, "PhaseMark", Color.white, 176f * info.PhaseHp / boss.MaxHp - 88f, 18f, 3f, 18f).GetComponent<Image>().raycastTarget = false;
-            Line(box, "Stats", "ATK " + boss.Atk + "  DEF " + boss.Def, 22, -8f, 34f);
+            Line(box, "Stats", "ATK " + boss.Atk + "  DEF " + boss.Def, 22, -8f, 42f);
             Line(box, "Shield", boss.Shield > 0 ? "보호막 " + boss.Shield : "", 21, -38f, 32f);
             Line(box, "Statuses", StatusText(boss.Statuses), 21, -68f, 34f, 21);
             Line(box, "BossInfo", BossText(info), 21, -142f, 114f, 21).lineSpacing = -20f;
@@ -351,7 +366,7 @@ namespace DarkLegion.UI
         static TMP_Text Corner(RectTransform box, string text, Color color)
         {
             var label = UiKit.Text(box, "Corner", text, 21, 16f, 132f, 126f, 34f, TextAlignmentOptions.MidlineRight);
-            label.color = color;
+            label.color = On(box, color);
             return label;
         }
 
@@ -428,17 +443,17 @@ namespace DarkLegion.UI
         {
             var box = Spot(row, name, area, slot.Occupied || color != AllyBack && color != EnemyBack ? color : Color.clear);
             var number = UiKit.Text(box, "Number", (index + 1).ToString(), 21, -66f, 132f, 30f, 34f);
-            number.color = Quiet;
+            number.color = On(box, Quiet);
             if (!slot.Occupied)
             {
                 Dashed(box, area.Width, area.Height);
-                Line(box, "Empty", "빈 칸", 24, 0f, 40f).color = Quiet;
+                Line(box, "Empty", "빈 칸", 24, 0f, 40f).color = On(box, Quiet);
                 return box;
             }
             Line(box, "Name", NameOf(slot.DataId), 24, 84f, 72f, 21);
-            Line(box, "Hp", "HP " + slot.Hp + "/" + slot.MaxHp, 26, 32f, 40f, 21);
+            Line(box, "Hp", "HP " + slot.Hp + "/" + slot.MaxHp, 28, 33f, 42f, 21);
             Bar(box, 148f, 9f, slot.Hp, slot.MaxHp);
-            Line(box, "Stats", "ATK " + slot.Atk + " DEF " + slot.Def, 22, -13f, 34f, 21);
+            Line(box, "Stats", "ATK " + slot.Atk + " DEF " + slot.Def, 22, -15f, 42f, 21);
             Line(box, "Shield", slot.Shield > 0 ? "보호막 " + slot.Shield : "", 21, -44f, 32f);
             Line(box, "Statuses", StatusText(slot.Statuses), 21, -80f, 40f, 21);
             return box;
@@ -609,7 +624,7 @@ namespace DarkLegion.UI
             _stopAutoAttack = Control(Spot(_board, "AutoAttackArea", BattleLayout.AutoAttack, Color.clear), "StopAutoAttack", "자동 공격 중지", 0f, 216f, () => _gate.RequestAutoAttackStop(_owner));
             _stopAutoAttack.gameObject.SetActive(false);
             _endTurn = Control(Spot(_board, "EndTurnArea", BattleLayout.EndTurn, Color.clear), "EndTurn", "턴 종료", 0f, 216f, EndTurn);
-            UiKit.Text(_endTurn.transform, "Key", "Space", 21, 72f, 0f, 68f, 32f).color = Quiet;
+            UiKit.Text(_endTurn.transform, "Key", "Space", 21, 72f, 0f, 68f, 32f).color = KeyHint;
 
             _handRow = Group(_board, "Hand", BattleLayout.Hand(0, BattleLayout.HandLimit), BattleLayout.Hand(BattleLayout.HandLimit - 1, BattleLayout.HandLimit));
 

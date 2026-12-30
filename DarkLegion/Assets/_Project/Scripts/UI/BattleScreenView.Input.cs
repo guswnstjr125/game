@@ -355,12 +355,12 @@ namespace DarkLegion.UI
         void DrawOfficialCard(RectTransform box, HandCardView card, int index, int count, bool open)
         {
             bool candidate = PicksHand;
-            Line(box, "Cost", "[" + (index < 9 ? index + 1 : 0) + "]  비용 " + card.Cost + (card.IsDiscounted ? " (-" + (card.BaseCost - card.Cost) + ")" : ""), 24, 102f, 36f);
+            Line(box, "Cost", "[" + (index < 9 ? index + 1 : 0) + "]  비용 " + card.Cost + (card.IsDiscounted ? " (-" + (card.BaseCost - card.Cost) + ")" : ""), 24, 102f, 42f);
             Line(box, "Name", NameOf(card.CardId), 24, 54f, 66f, 21);
-            Line(box, "Kind", RunLabels.CardKind(card.Type, card.Input == CardInputType.Trap), 21, 6f, 32f).color = card.Input == CardInputType.Trap ? Warn : Quiet;
-            Cut(UiKit.Text(box, "Effect", CardBrief(card), 21, 0f, -42f, 164f, 66f));
+            Line(box, "Kind", RunLabels.CardKind(card.Type, card.Input == CardInputType.Trap), 21, 6f, 32f).color = On(box, card.Input == CardInputType.Trap ? Warn : Quiet);
+            Cut(UiKit.Text(box, "Effect", CardBrief(card), 21, 0f, -46f, 164f, 74f));
             string state = card.Selectable ? "버리기 선택" : card.Playable ? InputHint(card.Input) : BlockedText(card) ?? "사용 불가";
-            Line(box, "State", state, 21, -101f, 34f, 21).color = card.Playable || card.Selectable ? Usable : Warn;
+            Line(box, "State", state, 21, -101f, 34f, 21).color = On(box, card.Playable || card.Selectable ? Usable : Warn);
             if (card.Playable && open && !candidate && card.InstanceId != _selectedCard) UiKit.Frame(box, 176f, 248f, 3f, Usable);
 
             var hover = box.gameObject.AddComponent<HoverTip>();
@@ -417,9 +417,9 @@ namespace DarkLegion.UI
             box.GetComponent<Image>().raycastTarget = false;
             UiKit.Frame(box, area.Width, area.Height, 4f, card.Playable ? Usable : Quiet);
             string discount = card.IsDiscounted ? " " + Display.OfficialText("ui.card.discount", ("amount", card.BaseCost - card.Cost)) : "";
-            Line(box, "Cost", "비용 " + card.Cost + discount + "  " + RunLabels.CardKind(card.Type, card.Input == CardInputType.Trap), 24, 145f, 36f, 21);
+            Line(box, "Cost", "비용 " + card.Cost + discount + "  " + RunLabels.CardKind(card.Type, card.Input == CardInputType.Trap), 24, 145f, 42f, 21);
             Line(box, "Name", NameOf(card.CardId), 26, 104f, 44f, 21);
-            Cut(UiKit.Text(box, "Effect", CardBrief(card), 21, 0f, -16f, 222f, 192f));
+            Cut(UiKit.Text(box, "Effect", CardBrief(card), 21, 0f, -20f, 222f, 202f));
             string blocked = BlockedText(card);
             Line(box, "State", blocked ?? "오른쪽 클릭: 상세", 21, -140f, 34f, 21).color = blocked == null ? Quiet : Warn;
         }
@@ -500,7 +500,7 @@ namespace DarkLegion.UI
             bool all = flow.Step == CardInputStep.Element || flow.Step == CardInputStep.Recipe;
             bool more = flow.Step == CardInputStep.Recipe;
             ShowPicker(heading, "CardChoices", flow.Options().Where(o => all || o.Valid).Select(o => new PickerItem("CardChoice_" + o.Key, ChoiceText(o),
-                () => flow.Pick(o.Key) && (more || _session.TryPlay(flow)), o.Valid, more)).ToArray(), more ? 84f : 56f);
+                () => flow.Pick(o.Key) && (more || _session.TryPlay(flow)), o.Valid, more)).ToArray(), more ? 94f : 64f);
             var first = _reviveScroll.GetComponentsInChildren<Button>().FirstOrDefault(b => b.interactable);
             if (first != null) UiKit.Focus(first);
         }
