@@ -40,9 +40,10 @@ namespace DarkLegion.Sim
         private readonly OfficialSimResult _result;
         private readonly OfficialProductCatalog _catalog;
         private readonly OfficialRunSaveDTO _save;
+        private readonly OfficialCommandExecutionRecord[] _commands;
         private readonly List<string> _authorityIssues = new List<string>();
         private readonly List<ExpectedGain> _gains = new List<ExpectedGain>();
-        private readonly Dictionary<int, (string route, string node)> _removalCommands = new Dictionary<int, (string, string)>();
+        private readonly Dictionary<int, int> _removalCommands = new Dictionary<int, int>();
         private readonly List<CardChange> _acquisitions = new List<CardChange>();
         private readonly List<CardChange> _removals = new List<CardChange>();
         private readonly List<(string card, bool picked, string context)> _offers = new List<(string, bool, string)>();
@@ -55,6 +56,7 @@ namespace DarkLegion.Sim
             _result = result;
             _catalog = catalog;
             _save = save;
+            _commands = result.CommandExecutions.Where(c => c != null && c.BattleIndex < 0 && c.Command != null).ToArray();
             WalkRunCommands();
             ResolveCards();
         }
@@ -96,24 +98,24 @@ namespace DarkLegion.Sim
 
         private void WalkRunCommands()
         {
-            var commands = _result.CommandExecutions.Where(c => c != null && c.BattleIndex < 0 && c.Command != null).ToArray();
-            for (int i = 0; i < commands.Length;)
+            for (int i = 0; i < _commands.Length;)
             {
-                string node = commands[i].NodeId;
+                string node = _commands[i].NodeId;
                 int end = i;
-                while (end < commands.Length && commands[end].NodeId == node) end++;
-                WalkNode(node, commands.Skip(i).Take(end - i).Select(c => c.Command).ToArray(), isLastNode: end == commands.Length);
+                while (end < _commands.Length && _commands[end].NodeId == node) end++;
+                WalkNode(node, i, _commands.Skip(i).Take(end - i).Select(c => c.Command).ToArray(), isLastNode: end == _commands.Length);
                 i = end;
             }
         }
 
-        private void WalkNode(string node, OfficialSimCommand[] commands, bool isLastNode)
+        private void WalkNode(string node, int start, OfficialSimCommand[] commands, bool isLastNode)
         {
             var session = _save.EventSessions.SingleOrDefault(s => s.NodeId == node);
             if (session != null) WalkEvent(session, commands, isLastNode);
             int? requested = null;
-            foreach (var command in commands)
+            for (int i = 0; i < commands.Length; i++)
             {
+                var command = commands[i];
                 switch (command.Kind)
                 {
                     case OfficialSimCommandKind.ConfirmRewardCard:
@@ -142,7 +144,7 @@ namespace DarkLegion.Sim
                     case OfficialSimCommandKind.EventSelectOption:
                         // 실제로 없어졌는지는 카드 번호 기록이 정하고, 여기서는 원인이 될 수 있는 명령만 남긴다. 치명 확인을 취소하면 원인이 아니다.
                         requested = command.RemoveCardInstanceId;
-                        if (requested.HasValue) _removalCommands[requested.Value] = (OfficialCardRoutes.Of(command.Kind), node);
+                        if (requested.HasValue) _removalCommands[requested.Value] = start + i;
                         break;
                     case OfficialSimCommandKind.ShopCancelLethalRemove:
                     case OfficialSimCommandKind.EventCancelLethal:
@@ -236,43 +238,73 @@ namespace DarkLegion.Sim
             kind >= OfficialSimCommandKind.EventSelectOption && kind <= OfficialSimCommandKind.EventCancelLethal;
 
         /// <summary>
-        /// 공식 카드 번호 기록은 발급 순서이자 획득 순서다. 시작 덱 뒤에 발급된 번호를 명령 순서로 만든 획득 목록과 하나씩 맞춘다.
-        /// 폐기된 번호는 실제로 덱에서 없어진 카드이며, 그 카드를 지목한 제거 명령이 있어야 한다.
+        /// 카드의 획득·보유·제거를 실행 순서대로 하나씩 확정한다. 어느 명령이 어느 번호를 만들었는지는 실행 기록의 <see cref="OfficialCommandExecutionRecord.LastCardSequence"/>가,
+        /// 그 번호가 어느 카드이고 지금 폐기됐는지는 공식 저장의 카드 번호 기록이 정한다. 얻은 노드에서 만든 번호만 그 노드의 획득이 되므로,
+        /// 다음 전투 전에 없어진 카드도 획득으로 남고 뒤 노드에서 얻은 같은 카드가 앞 노드의 획득으로 바뀌지 않는다.
+        /// 폐기됐다는 사실이나 제거 명령만으로는 획득을 인정하지 않는다.
         /// </summary>
         private void ResolveCards()
         {
             var cards = _save.IdRegistry.Records.Where(r => r.Kind == RunInstanceKind.Card).OrderBy(r => r.Sequence).ToArray();
             int starting = _catalog.Classes.TryGetValue(_result.ClassId ?? string.Empty, out var cls) ? cls.StartDeckSize : 0;
-            var gained = new Queue<OfficialRunInstanceRecordDTO>(cards.Skip(starting));
-            foreach (var gain in _gains)
+            // 카드가 덱에 들어온 명령의 위치. 시작 덱은 첫 명령보다 앞이다.
+            var issuedAt = cards.Take(starting).ToDictionary(c => c.Sequence, c => -1);
+            var issued = new Queue<OfficialRunInstanceRecordDTO>(cards.Skip(starting));
+            int last = starting > 0 && cards.Length > 0 ? cards[Math.Min(starting, cards.Length) - 1].Sequence : 0;
+            int nextGain = 0;
+            for (int i = 0; i < _commands.Length;)
             {
-                var next = gained.Count > 0 ? gained.Peek() : null;
-                if (gain.Optional && (next == null || !gain.Matches(next.DefinitionId) || !WasInDeckAfter(gain.NodeId, next.Sequence))) continue;
-                if (next == null || !gain.Matches(next.DefinitionId))
+                string node = _commands[i].NodeId;
+                var here = new Queue<OfficialRunInstanceRecordDTO>();
+                for (; i < _commands.Length && _commands[i].NodeId == node; i++)
                 {
-                    _authorityIssues.Add($"AUTHORITY_CARD_GAIN_NOT_IN_REGISTRY:{gain.Route}:{gain.NodeId}:{gain.Description}");
-                    return;
+                    int now = _commands[i].LastCardSequence ?? last;
+                    if (now < last) _authorityIssues.Add($"AUTHORITY_CARD_SEQUENCE_REVERSED:{node}:{last}:{now}");
+                    last = Math.Max(last, now);
+                    for (; issued.Count > 0 && issued.Peek().Sequence <= last; here.Enqueue(issued.Dequeue())) issuedAt[issued.Peek().Sequence] = i;
                 }
-                gained.Dequeue();
-                _acquisitions.Add(new CardChange(next.Sequence, next.DefinitionId, gain.Route, gain.NodeId));
+                for (; nextGain < _gains.Count && _gains[nextGain].NodeId == node; nextGain++)
+                {
+                    var gain = _gains[nextGain];
+                    var card = here.Count > 0 ? here.Peek() : null;
+                    if (card != null && gain.Matches(card.DefinitionId) && OfficialCardRoutes.Of(_commands[issuedAt[card.Sequence]].Command.Kind) == gain.Route)
+                        _acquisitions.Add(new CardChange(here.Dequeue().Sequence, card.DefinitionId, gain.Route, node));
+                    else if (!gain.Optional)
+                        _authorityIssues.Add($"AUTHORITY_CARD_GAIN_NOT_IN_REGISTRY:{gain.Route}:{gain.NodeId}:{gain.Description}");
+                }
+                foreach (var extra in here) _authorityIssues.Add($"AUTHORITY_CARD_WITHOUT_COMMAND:{extra.Sequence}:{extra.DefinitionId}@{node}");
             }
-            foreach (var extra in gained) _authorityIssues.Add($"AUTHORITY_CARD_WITHOUT_COMMAND:{extra.Sequence}:{extra.DefinitionId}");
+            foreach (var extra in issued) _authorityIssues.Add($"AUTHORITY_CARD_WITHOUT_COMMAND:{extra.Sequence}:{extra.DefinitionId}");
+
+            var removedAt = new Dictionary<int, int>();
             foreach (var gone in cards.Where(c => c.Retired))
             {
-                if (_removalCommands.TryGetValue(gone.Sequence, out var cause)) _removals.Add(new CardChange(gone.Sequence, gone.DefinitionId, cause.route, cause.node));
-                else _authorityIssues.Add($"AUTHORITY_CARD_REMOVED_WITHOUT_COMMAND:{gone.Sequence}:{gone.DefinitionId}");
+                if (!_removalCommands.TryGetValue(gone.Sequence, out int at)) { _authorityIssues.Add($"AUTHORITY_CARD_REMOVED_WITHOUT_COMMAND:{gone.Sequence}:{gone.DefinitionId}"); continue; }
+                if (!issuedAt.TryGetValue(gone.Sequence, out int gainedAt) || at <= gainedAt) { _authorityIssues.Add($"AUTHORITY_CARD_REMOVED_BEFORE_GAIN:{gone.Sequence}:{gone.DefinitionId}@{_commands[at].NodeId}"); continue; }
+                removedAt[gone.Sequence] = at;
+                _removals.Add(new CardChange(gone.Sequence, gone.DefinitionId, OfficialCardRoutes.Of(_commands[at].Command.Kind), _commands[at].NodeId));
             }
+            VerifyBattleDecks(cards, issuedAt, removedAt);
         }
 
-        /// <summary>이 노드 다음에 처음 시작한 전투의 덱에 그 카드가 있었는가. 다음 전투가 없으면 뒤의 획득과 헷갈릴 일이 없어 참으로 본다.</summary>
-        private bool WasInDeckAfter(string node, int instanceId)
+        /// <summary>전투를 연 명령 시점에 갖고 있어야 할 런 카드가 그 전투의 시작 덱과 같은지 본다. 전투 안에서만 만든 카드는 번호 기록에 없으므로 대상이 아니다.</summary>
+        private void VerifyBattleDecks(OfficialRunInstanceRecordDTO[] cards, IReadOnlyDictionary<int, int> issuedAt, IReadOnlyDictionary<int, int> removedAt)
         {
-            int at = PositionOf(node);
-            var next = _result.Battles.FirstOrDefault(b => b != null && b.Floor * 100 + b.Node > at);
-            if (next?.InitialBattleSnapshot == null) return true;
-            string prefix = instanceId.ToString(CultureInfo.InvariantCulture) + ":";
-            return next.InitialBattleSnapshot.Sections.Where(s => s.Key.StartsWith("Deck.", StringComparison.Ordinal))
-                .SelectMany(s => s.Value.Split('|')).Any(c => c.StartsWith(prefix, StringComparison.Ordinal));
+            for (int i = 0; i < _commands.Length; i++)
+            {
+                int battle = _commands[i].OpenedBattleIndex;
+                var snapshot = battle >= 0 && battle < _result.Battles.Count ? _result.Battles[battle]?.InitialBattleSnapshot : null;
+                if (snapshot == null) continue;
+                var deck = new HashSet<string>(snapshot.Sections.Where(s => s.Key.StartsWith("Deck.", StringComparison.Ordinal))
+                    .SelectMany(s => s.Value.Split('|')).Select(c => string.Join(":", c.Split(':').Take(2))), StringComparer.Ordinal);
+                foreach (var card in cards)
+                {
+                    bool held = issuedAt.TryGetValue(card.Sequence, out int from) && from < i && !(removedAt.TryGetValue(card.Sequence, out int to) && to < i);
+                    if (held == deck.Contains(card.Sequence.ToString(CultureInfo.InvariantCulture) + ":" + card.DefinitionId)) continue;
+                    _authorityIssues.Add($"AUTHORITY_BATTLE_DECK_CONTRADICTS_LIFECYCLE_AT_{battle}:{card.Sequence}:{card.DefinitionId}(held={held})");
+                    break;
+                }
+            }
         }
 
         private static int PositionOf(string node) =>

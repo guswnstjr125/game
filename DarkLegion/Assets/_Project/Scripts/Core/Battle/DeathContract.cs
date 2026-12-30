@@ -201,11 +201,7 @@ namespace DarkLegion.Core
             if (hits.Count == 0) return;
             for (int i = 0; i < hits.Count; i++)
             {
-                if (hits[i] != null && hits[i].IsArea)
-                {
-                    OfficialRelicEffects.BeforeAreaDamage(context);
-                    break;
-                }
+                if (hits[i] != null && hits[i].IsArea) OfficialRelicEffects.BeforeEnemyAreaDamage(context, hits[i].Source, hits[i].Target);
             }
 
             int groupId = context.NextDamageGroupId();

@@ -225,7 +225,6 @@ namespace DarkLegion.Core.Tests
                 {
                     battle.ExecuteJudgment(new JudgmentInputRecord("EnemyAoE_" + i), c =>
                     {
-                        OfficialRelicEffects.BeforeAreaDamage(c);
                         c.Queue.EnqueueMain(new DamageAction { Source = enemy, Target = c.Player, BaseDamage = 3, IsArea = true, EventSource = BattleEventSource.EnemyAction });
                         c.Queue.Process();
                     });

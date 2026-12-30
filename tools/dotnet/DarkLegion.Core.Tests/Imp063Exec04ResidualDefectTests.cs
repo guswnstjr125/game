@@ -302,6 +302,9 @@ namespace DarkLegion.Core.Tests
             var battle = new BattleContext(93) { DataVersion = "RD18-V1.0", Cards = _catalog.Cards, EnemyKits = new EnemyKitCatalog() };
             battle.Player = new RuntimePlayer("P", 80, new RuntimeDeck(Array.Empty<RuntimeCard>(), battle.Random));
             battle.EventSink = new RecordingBattleEventSink();
+            battle.Relics.Add(RelicIds.BossCrownShard);
+            battle.Relics.Add(RelicIds.BossAntidoteMoss);
+            OfficialRelicEffects.Attach(battle);
             var collector = new OfficialBattleMeasurementCollector(_catalog, 0, 1, "TEST", Array.Empty<string>(), new[] { RelicIds.BossCrownShard, RelicIds.BossAntidoteMoss }, battle);
             battle.MeasurementObserver = collector;
 
@@ -323,6 +326,7 @@ namespace DarkLegion.Core.Tests
 
             var telUntrig = collector.FinalizeBattle(battle, new OfficialSimBattleRecord { EncounterId = "TEST", Kind = NodeKind.Battle, CoreOutcome = BattleOutcome.Victory }, "ELE", 1L);
             Assert.That(telUntrig.RelicOpportunityIds, Does.Not.Contain(RelicIds.BossCrownShard), "아군 광역 피해는 B04 발동 기회가 아니다");
+            Assert.That((battle.OfficialRelics.B04Used, battle.Player.Shield, telUntrig.RelicTriggerCounts.ContainsKey(RelicIds.BossCrownShard)), Is.EqualTo((false, 0, false)), "보유해도 아군 광역에는 발동하지 않는다");
             Assert.That(telUntrig.RelicOpportunityIds, Does.Not.Contain(RelicIds.BossAntidoteMoss), "Poison 틱이 일어나지 않은 전투는 B02 발동 기회가 아니다");
 
             // 2. 적 광역 피해가 실제로 플레이어 측에 들어오면 B04 발동 기회로 집계되고 보유 시 실제 발동된다
@@ -338,7 +342,6 @@ namespace DarkLegion.Core.Tests
 
             battleTrig.ExecuteJudgment(new JudgmentInputRecord("EnemyAoE"), c =>
             {
-                OfficialRelicEffects.BeforeAreaDamage(c);
                 c.Queue.EnqueueMain(new DamageAction { Source = enemyAoe, Target = c.Player, BaseDamage = 4, IsArea = true, EventSource = BattleEventSource.EnemyAction });
                 c.Queue.Process();
             });

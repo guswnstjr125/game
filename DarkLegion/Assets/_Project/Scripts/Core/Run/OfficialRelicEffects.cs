@@ -296,12 +296,16 @@ namespace DarkLegion.Core
             }
         }
 
-        internal static void BeforeAreaDamage(BattleContext ctx)
+        /// <summary>
+        /// 왕관 파편 B04 (`RD-17` §5·§8 `BeforeEnemyAreaDamage`·`EnemyAreaDamageAlivePlayer`): 적의 광역 피해가 살아 있는 플레이어에게 실제로 들어가기 직전에만 판정한다.
+        /// 아군의 광역(스킬·함정·몬스터 능력), 플레이어가 대상이 아니거나 무적·대상 지정 불가라 피해가 무효인 광역은 기회도 발동도 아니다.
+        /// </summary>
+        internal static void BeforeEnemyAreaDamage(BattleContext ctx, RuntimeUnit source, RuntimeUnit target)
         {
+            if (source == null || source.Team != TeamType.Enemy || !(target is RuntimePlayer player) || player != ctx?.Player) return;
             var state = Active(ctx);
             if (state == null || state.B04Used || !Owns(ctx, RelicIds.BossCrownShard)) return;
-            var player = ctx.Player;
-            if (player == null || player.IsDead || player.CurrentHP <= 0) return;
+            if (player.CurrentHP <= 0 || player.DeathConfirmed || !player.IsTargetable || player.Flags.Invincible) return;
             int before = player.Shield;
             if (before < StatusContainer.MaxShield) NoteOpportunity(ctx, RelicIds.BossCrownShard);
             state.ApplyingBonus = true;

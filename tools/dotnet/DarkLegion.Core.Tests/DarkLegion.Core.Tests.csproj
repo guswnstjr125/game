@@ -43,6 +43,7 @@
     <Compile Include="Imp063Exec04ResidualDefectTests.cs" />
     <Compile Include="Imp063Exec05RootCauseTests.cs" />
     <Compile Include="Imp063Exec06RootCauseTests.cs" />
+    <Compile Include="Imp063Exec07RootCauseTests.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />

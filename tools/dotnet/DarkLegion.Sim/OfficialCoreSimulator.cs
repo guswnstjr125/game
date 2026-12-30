@@ -917,7 +917,8 @@ namespace DarkLegion.Sim
                         autoAttackBlockAfter: null,
                         executionOutcome: execOutcome,
                         openedBattleIndex: openedBattle ? battlesBefore : -1,
-                        openedEncounterId: openedBattle ? result.Battles[battlesBefore].EncounterId : null);
+                        openedEncounterId: openedBattle ? result.Battles[battlesBefore].EncounterId : null,
+                        lastCardSequence: LastRunCardSequence(checkpoint.Run));
 
                     if (settings.RecordBoundaryStates)
                     {
@@ -1744,6 +1745,10 @@ namespace DarkLegion.Sim
                 }
             }
         }
+
+        /// <summary>런에 등록된 마지막 카드 번호. 전투 안에서만 쓰는 임시 카드 번호는 등록되지 않으므로 세지 않는다.</summary>
+        private static int LastRunCardSequence(RunState run) =>
+            (run.IdRegistry == null ? Enumerable.Empty<int>() : run.IdRegistry.SnapshotRecords().Where(r => r.Id.Kind == RunInstanceKind.Card).Select(r => r.Id.Sequence)).DefaultIfEmpty(0).Max();
 
         /// <summary>실행 루프가 그 전투에서 실제로 내린 명령 수. 실행기가 거부한 마지막 명령도 센다 (EXEC06-D03).</summary>
         private static int CountBattleCommands(OfficialSimResult result, int battleIndex)

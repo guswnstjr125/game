@@ -216,7 +216,7 @@ namespace DarkLegion.Core
                 context.RecordDiagnostic("DamageNegated:Invincible", Target, CauseEventSequence);
                 return;
             }
-            if (IsArea) OfficialRelicEffects.BeforeAreaDamage(context);
+            if (IsArea) OfficialRelicEffects.BeforeEnemyAreaDamage(context, Source, Target);
 
             bool isDirectAttack = IsDirectAttack && !IsStatusTick && !IsCounter && !IsReflect && !IsArea && !IsExecute;
             if (isDirectAttack && Source != null && Source.IsDead)
