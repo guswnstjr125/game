@@ -328,6 +328,11 @@ namespace DarkLegion.Sim
                 if (!battleError)
                 {
                     // 적 턴 도중 끝난 전투는 다음 턴을 열지 않으므로 마지막 EndTurn이 턴을 올리지 않는다.
+                    // 다음 턴을 여는 처리 중에 끝났으면(드로우한 저주 피해 등) 그 턴은 이미 열렸다. 첫 처리 단위는 1턴을 연 것이다.
+                    if (batches != null && batches.Count > 1 && batches[batches.Count - 1]?.InputActionKind == "PlayerTurnStart"
+                        && cmds.Count > 0 && cmds[cmds.Count - 1].Command.Kind == OfficialSimCommandKind.EndTurn
+                        && cmds[cmds.Count - 1].ExecutionOutcome.HasValue && IsBattleTerminal(cmds[cmds.Count - 1].ExecutionOutcome.Value))
+                        expectedTurn++;
                     if (battle.Turns != expectedTurn)
                         c.Add($"{p}TurnsMismatchEndTurnHistory:record={battle.Turns},expected={expectedTurn}");
                 }

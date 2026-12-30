@@ -350,8 +350,6 @@ namespace DarkLegion.Sim
         private int _lastTrapRound;
         private bool _hasMissingSource;
         private bool _hasEmergency;
-        private bool _boneCharmOpportunity;
-        private int _crownShardCappedJu = -1;
 
         public OfficialBattleMeasurementCollector(
             OfficialProductCatalog catalog,
@@ -561,8 +559,6 @@ namespace DarkLegion.Sim
                 {
                     DataId = c.UnitDataId, IsPlayer = c.UnitIsPlayer, IsEnemy = c.UnitIsEnemy, Hp = c.After, FirstRound = Math.Max(1, c.Turn)
                 };
-                if (c.UnitIsPlayer && c.After > 0 && (c.NormalShieldAfter + c.EnemyPhaseShieldAfter) < StatusContainer.MaxShield)
-                    _boneCharmOpportunity = true;
                 // 관측 전에 있던 Shield는 원천을 모른다. 실제로 흡수에 쓰이면 그때 불완전으로 드러난다.
                 Add(fresh.NormalShield, default(BattleMeasurementSource), c.NormalShieldAfter);
                 Add(fresh.EnemyPhaseShield, default(BattleMeasurementSource), c.EnemyPhaseShieldAfter);
@@ -634,14 +630,6 @@ namespace DarkLegion.Sim
             {
                 bool enemyPhase = c.EnemyPhaseShieldAfter > Sum(unit.EnemyPhaseShield);
                 Add(enemyPhase ? unit.EnemyPhaseShield : unit.NormalShield, c.Source, delta);
-                // EXEC-04/EXEC-05 수정군 B: 철 파편(RD17-N05)은 카드(스킬·함정·소환) 원천의 생존 아군/플레이어 Shield 부여이며 상한(99) 미만일 때만 발동 적격이다.
-                bool cardShieldOrigin = _battle?.CurrentOrigin != null
-                    && _battle.CurrentOrigin.CardInstanceId.HasValue
-                    && (_battle.CurrentOrigin.Source == BattleEventSource.Skill
-                        || _battle.CurrentOrigin.Source == BattleEventSource.Trap
-                        || _battle.CurrentOrigin.Source == BattleEventSource.Summon);
-                if (!unit.IsEnemy && unit.Hp > 0 && cardShieldOrigin && c.After < StatusContainer.MaxShield)
-                    _relicOpportunities.Add(RelicIds.NormalIronShard);
             }
             else
             {
@@ -672,15 +660,6 @@ namespace DarkLegion.Sim
             {
                 Add(list, c.Source, delta - c.BonusAmount);
                 Add(list, c.BonusSource, c.BonusAmount);
-                if (c.Status == StatusType.Poison)
-                {
-                    // EXEC-04/EXEC-05 수정군 B: 독병(RD17-N06)은 생존 대상에 대한 아군 원천 Poison 부여이며 상한(20) 미만(또는 실제 보너스 적용)일 때만 발동 적격이다.
-                    if (unit.Hp > 0
-                        && (c.Source.Kind == BattleMeasurementSourceKind.SkillCard || c.Source.Kind == BattleMeasurementSourceKind.TrapCard
-                            || c.Source.Kind == BattleMeasurementSourceKind.AllyMonster)
-                        && (c.BonusAmount > 0 || c.After < StatusContainer.MaxDotStacks))
-                        _relicOpportunities.Add(RelicIds.NormalPoisonVial);
-                }
             }
             else Take(list, -delta, remove: true); // Burn 감소·소모와 기간 만료는 먼저 부여된 것부터 뺀다
             if (Sum(list) != c.After) Issue($"STATUS_LEDGER_MISMATCH:{unit.DataId}:{c.Status}");
@@ -707,70 +686,13 @@ namespace DarkLegion.Sim
             target.PendingAbsorbed = 0;
             target.PendingAbsorb.Clear();
 
-            // EXEC-04/EXEC-05 수정군 B: 왕관 파편(RD17-B04)은 적의 광역 피해 직전 플레이어가 생존해 있고 Shield < 99(실제 Shield 증가 >= 1)일 때만 발동 기회다.
-            if (m.IsArea && !m.TargetIsEnemy && m.SourceTeam == TeamType.Enemy)
-            {
-                int currentJu = _battle?.Events != null ? _battle.Events.NextJuSequence : -1;
-                bool playerAlive = _battle?.Player != null
-                    ? (!_battle.Player.IsDead && _battle.Player.CurrentHP > 0)
-                    : (!target.IsPlayer || m.PreHp > 0);
-                int playerPreShield;
-                if (target.IsPlayer)
-                {
-                    playerPreShield = m.PreShield;
-                    if (playerPreShield >= StatusContainer.MaxShield && !_relicTriggers.ContainsKey(RelicIds.BossCrownShard))
-                        _crownShardCappedJu = currentJu;
-                }
-                else if (currentJu >= 0 && _crownShardCappedJu == currentJu)
-                {
-                    playerPreShield = StatusContainer.MaxShield;
-                }
-                else
-                {
-                    var playerLedger = _units.Values.FirstOrDefault(u => u.IsPlayer);
-                    playerPreShield = playerLedger != null
-                        ? Sum(playerLedger.NormalShield) + Sum(playerLedger.EnemyPhaseShield)
-                        : (_battle?.Player?.Shield ?? StatusContainer.MaxShield);
-                }
-                if (playerAlive && playerPreShield < StatusContainer.MaxShield)
-                    _relicOpportunities.Add(RelicIds.BossCrownShard);
-            }
-            // 해독 이끼(RD17-B02)는 생존 아군에 실제 Poison 틱이 돌아올 때(또는 실제 발동 시) 기회다.
-            if (m.IsStatusTick && m.DotType == StatusType.Poison && m.TargetIsAllyMonster) _relicOpportunities.Add(RelicIds.BossAntidoteMoss);
             if (m.TargetIsEnemy) RecordEnemyDamage(m, target, lost, absorbed);
             else RecordFriendlyDamage(m, target, lost, absorbed, absorb);
             SampleAllies();
         }
 
-        private bool CanDrawFromDeck() =>
-            _battle?.Player?.Deck != null
-            && !_battle.Player.IsDead
-            && _battle.Player.Deck.Hand.Count < RuntimeDeck.HandLimit
-            && (_battle.Player.Deck.DrawPile.Count + _battle.Player.Deck.DiscardPile.Count) > 0;
-
-        private bool IsVictoryConfirmedNow()
-        {
-            if (_battle == null) return false;
-            bool bossDead = _battle.Enemies.Any(e => e != null && e.IsBoss && (e.IsDead || e.DeathConfirmed))
-                || _battle.Graveyard.Any(u => u is RuntimeEnemy ge && ge.IsBoss);
-            if (bossDead) return true;
-            bool anyLivingEnemy = _battle.Enemies.Any(e => e != null && !e.IsDead && !e.DeathConfirmed);
-            return !anyLivingEnemy && !_battle.HasPendingEnemies && _battle.Field.ReservedEnemySlotCount == 0;
-        }
-
         private void RecordEnemyDamage(in BattleDamageMeasurement m, UnitLedger target, int lost, int broken)
         {
-            if (m.EventSource == BattleEventSource.DirectAttack && !m.IsCounter && !m.IsReflect && !m.IsArea && !m.IsStatusTick && !m.IsExecution
-                && m.EffectSource.Kind == BattleMeasurementSourceKind.AllyMonster)
-                _relicOpportunities.Add(RelicIds.NormalThornRing);
-            if (lost > 0 && !m.IsStatusTick && !m.IsReflect
-                && (m.EventSource == BattleEventSource.DirectAttack
-                    || (m.EffectSource.Kind == BattleMeasurementSourceKind.TrapCard && OfficialRelicEffects.IsApprovedDirectDamageTrap(m.EffectSource.SourceId)))
-                && (m.PostHp <= 0 || 3L * m.PostHp <= MaxHpOf(m.TargetEntitySequence))
-                && !IsVictoryConfirmedNow()
-                && CanDrawFromDeck())
-                _relicOpportunities.Add(RelicIds.StarterToken);
-
             if (lost > 0 || broken > 0)
             {
                 if (m.IsStatusTick && m.DotType.HasValue)
@@ -811,13 +733,6 @@ namespace DarkLegion.Sim
             if (m.PostHp <= 0 && hp > 0) _lethal[m.TargetEntitySequence.Value] = (category, sourceId); // 마지막 몫이 처치 원천
         }
 
-        private int MaxHpOf(int? sequence)
-        {
-            if (_battle == null || !sequence.HasValue) return 0;
-            var enemy = _battle.Enemies.FirstOrDefault(e => e?.EntityId != null && e.EntityId.Value.Sequence == sequence.Value);
-            return enemy == null ? 0 : enemy.MaxHP.FinalValue;
-        }
-
         private static int Formula(in BattleDamageMeasurement m, bool weak, int defense, bool vulnerable, int flat) =>
             DamageCalculator.AttackDamage(new DamageRequest
             {
@@ -838,7 +753,6 @@ namespace DarkLegion.Sim
             bool body = m.TargetIsAllyMonster && (enemyHit || m.IsStatusTick);
             string attackerId = m.SourceEntitySequence.HasValue && _units.TryGetValue(m.SourceEntitySequence.Value, out var attacker) ? attacker.DataId : string.Empty;
             bool formula = enemyHit && !m.IsStatusTick && !m.IsReflect && !m.IsExecution;
-            if (formula && !m.IsCounter) _relicOpportunities.Add(RelicIds.BossGraveKey);
 
             int v0, v1, v2, v3 = m.CalculatedDamage;
             Tcr1Allocation[] weak = Array.Empty<Tcr1Allocation>(), fixedRed = Array.Empty<Tcr1Allocation>();
@@ -907,12 +821,6 @@ namespace DarkLegion.Sim
                 sequence: ++_sequence));
         }
 
-        private bool HasEligibleScriptureEffectTarget() =>
-            _battle != null && !_battle.IsBattleEnded
-            && _battle.Allies.Any(a => a != null && !a.IsDead && !a.DeathConfirmed && !a.Flags.CannotHeal
-                && _battle.Field.PositionOf(a).HasValue
-                && (a.CurrentHP < a.MaxHP.FinalValue || a.Shield < StatusContainer.MaxShield));
-
         public void OnHealApplied(in BattleHealMeasurement m)
         {
             var target = Unit(m.TargetEntitySequence);
@@ -920,8 +828,6 @@ namespace DarkLegion.Sim
             if (target.PendingHeal != m.ActualHeal) Issue($"HEAL_TRANSITION_MISMATCH:{target.DataId}(heal={m.ActualHeal},observed={target.PendingHeal})");
             target.PendingHeal = 0;
             if (target.IsEnemy) return;
-            if (!target.IsPlayer && m.ActualHeal > 0 && HasEligibleScriptureEffectTarget())
-                _relicOpportunities.Add(RelicIds.StarterScripture);
             if (m.ActualHeal <= 0) return;
             _healRecords.Add(new Tcr1HealRecord(Resolve(m.EffectSource, "Heal", out string id), m.ActualHeal, id));
         }
@@ -930,8 +836,12 @@ namespace DarkLegion.Sim
         {
             if (string.IsNullOrEmpty(relicId)) return;
             _relicTriggers[relicId] = _relicTriggers.TryGetValue(relicId, out int c) ? c + 1 : 1;
-            _relicOpportunities.Add(relicId);
+            // 발동을 기회로 고쳐 세지 않는다. 기회 없이 발동했다면 Core의 알림이 빠진 것이다.
+            if (!_relicOpportunities.Contains(relicId)) Issue("RELIC_TRIGGER_WITHOUT_OPPORTUNITY:" + relicId);
         }
+
+        /// <summary>발동 기회는 Core가 판정한 것만 센다. 사건·상태에서 다시 추정하지 않는다 (EXEC-06 PM-R02).</summary>
+        public void OnRelicOpportunity(string relicId, int turn) => _relicOpportunities.Add(relicId);
 
         public void OnEnemyActionCancelled(string enemyId, int expectedDamage, string reason, int turn)
         {
@@ -950,10 +860,7 @@ namespace DarkLegion.Sim
             {
                 case BattleEventKind.EmergencyStopped: _hasEmergency = true; break;
                 case BattleEventKind.UnitDied: OnUnitDied(e, round); break;
-                case BattleEventKind.CardUsed:
-                    _liveCCard++;
-                    if (CanDrawFromDeck()) _relicOpportunities.Add(RelicIds.NormalOldMap);
-                    break;
+                case BattleEventKind.CardUsed: _liveCCard++; break;
                 case BattleEventKind.CardMoved:
                     if (e.DetailCode != null && e.DetailCode.IndexOf("Exhaust", StringComparison.OrdinalIgnoreCase) >= 0) _liveCEx++;
                     break;
@@ -961,36 +868,17 @@ namespace DarkLegion.Sim
                     _liveSb++;
                     break;
                 case BattleEventKind.CrystalChanged:
-                    if (e.DeltaValue.HasValue && e.DeltaValue.Value < 0)
-                    {
-                        _liveCCr += Math.Abs(e.DeltaValue.Value);
-                        if ((e.Source == BattleEventSource.Skill || e.Source == BattleEventSource.Summon || e.Source == BattleEventSource.Trap)
-                            && (_battle?.Player == null || !_battle.Player.IsDead))
-                            _relicOpportunities.Add(RelicIds.NormalDrySpring);
-                    }
-                    break;
-                case BattleEventKind.CardCreated:
-                    if (e.DetailCode != null && e.DetailCode.Contains("CUR_001")) _relicOpportunities.Add(RelicIds.BossSealPouch);
+                    if (e.DeltaValue.HasValue && e.DeltaValue.Value < 0) _liveCCr += Math.Abs(e.DeltaValue.Value);
                     break;
                 case BattleEventKind.Sacrificed:
                     _gimmicks.Sacrifices++;
-                    _relicOpportunities.Add(RelicIds.StarterCrown);
                     Leave(e.TargetEntityId, round);
                     break;
                 case BattleEventKind.FusionMaterialRemoved: Leave(e.TargetEntityId, round); break;
                 case BattleEventKind.FusionExecuted: _gimmicks.Fusions++; break;
-                case BattleEventKind.FusionResultCreated:
-                    _gimmicks.FusionResults++;
-                    if (_battle?.Player == null || !_battle.Player.IsDead) _relicOpportunities.Add(RelicIds.StarterCore);
-                    break;
-                case BattleEventKind.ElementTransformed:
-                    _gimmicks.ElementTransforms++;
-                    if (_battle?.Player == null || !_battle.Player.IsDead) _relicOpportunities.Add(RelicIds.StarterCore);
-                    break;
-                case BattleEventKind.Revived:
-                    _gimmicks.Revives++;
-                    if (HasEligibleScriptureEffectTarget()) _relicOpportunities.Add(RelicIds.StarterScripture);
-                    break;
+                case BattleEventKind.FusionResultCreated: _gimmicks.FusionResults++; break;
+                case BattleEventKind.ElementTransformed: _gimmicks.ElementTransforms++; break;
+                case BattleEventKind.Revived: _gimmicks.Revives++; break;
                 case BattleEventKind.Evolved:
                     _gimmicks.Evolutions++;
                     if (e.DetailCode == YoungWolfId + ">" + ForestWolfId) _forestWolves++;
@@ -1027,18 +915,7 @@ namespace DarkLegion.Sim
                 return;
             }
             if (!unit.DeadRound.HasValue) unit.DeadRound = round;
-            if (!unit.IsEnemy)
-            {
-                // EXEC-05 수정군 B: 플레이어 사망은 아군 몬스터 사망 유물(S01·N07) 발동 기회가 아니다.
-                if (!unit.IsPlayer)
-                {
-                    _relicOpportunities.Add(RelicIds.StarterCrown);
-                    if (e.Source != BattleEventSource.Sacrifice && CanDrawFromDeck())
-                        _relicOpportunities.Add(RelicIds.NormalAshPouch);
-                }
-                return;
-            }
-            if (!_killedEnemies.Add(sequence)) return;
+            if (!unit.IsEnemy || !_killedEnemies.Add(sequence)) return;
             bool known = _lethal.TryGetValue(sequence, out var lethal);
             _kills.Add(new OfficialEnemyKillObservation(sequence, unit.DataId, round, known ? lethal.category : (Tcr1Category?)null, known ? lethal.sourceId : null));
         }
@@ -1172,9 +1049,7 @@ namespace DarkLegion.Sim
                 PeakAllySlotsOccupied = Math.Max(_peakAllies, alive),
                 RelicIdsAtStart = _relicIds,
                 RelicTriggerCounts = new Dictionary<string, int>(_relicTriggers, StringComparer.Ordinal),
-                RelicOpportunityIds = OfficialSimFreeze.List(
-                    (_boneCharmOpportunity ? _relicOpportunities.Concat(new[] { RelicIds.NormalBoneCharm }) : _relicOpportunities)
-                    .Distinct(StringComparer.Ordinal)),
+                RelicOpportunityIds = OfficialSimFreeze.List(_relicOpportunities),
                 Traps = OfficialSimFreeze.List(_traps),
                 TrapCapReachedRounds = _capRounds.Count,
                 YoungWolfFieldedCount = allies.Count(u => u.DataId == YoungWolfId),
@@ -1269,20 +1144,7 @@ namespace DarkLegion.Sim
             _baselineTaken = true;
         }
 
-        internal static string RouteOf(OfficialSimCommandKind? command)
-        {
-            switch (command)
-            {
-                case OfficialSimCommandKind.ConfirmRewardCard: return "BattleReward";
-                case OfficialSimCommandKind.ConfirmSpecialRewardCard: return "SpecialEventReward";
-                case OfficialSimCommandKind.ShopBuyOffer: return "Shop";
-                case OfficialSimCommandKind.EventSelectOption:
-                case OfficialSimCommandKind.EventChooseCard:
-                case OfficialSimCommandKind.EventIntermediateChoice:
-                case OfficialSimCommandKind.EventConfirmLethal: return "Event";
-                default: return "Other:" + (command.HasValue ? command.Value.ToString() : "None");
-            }
-        }
+        internal static string RouteOf(OfficialSimCommandKind? command) => OfficialCardRoutes.Of(command);
 
         /// <summary>노드 ID("F{층}-N{번호}")의 층 안 번호. 형식이 다르면 0.</summary>
         internal static int NodeNumber(string nodeId)

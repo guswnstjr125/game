@@ -1252,7 +1252,8 @@ namespace DarkLegion.Sim
                         RemoveInstanceId = command.RemoveCardInstanceId
                     };
                     var st = checkpoint.TrySelectEvent(req, out var evRes);
-                    if (st == OfficialCheckpointStatus.ActionRejected && evRes != null && evRes.NeedsLethalConfirm)
+                    // 치명 확인 요청은 선택이 아니라 대기다. Core는 이것을 Ok와 함께 돌려주므로 상태값이 아니라 요청 여부로 가른다 (EXEC-06 PM-R01).
+                    if (evRes != null && evRes.NeedsLethalConfirm)
                     {
                         _activeCollector?.NoteLethalOption(nodeId, req.Option);
                         pendingEventLethalGen = evRes.Generation;
@@ -1285,7 +1286,7 @@ namespace DarkLegion.Sim
                         SkipCard = skip
                     };
                     var st = checkpoint.TrySelectEvent(req, out var evRes);
-                    if (st == OfficialCheckpointStatus.ActionRejected && evRes != null && evRes.NeedsLethalConfirm)
+                    if (evRes != null && evRes.NeedsLethalConfirm)
                     {
                         pendingEventLethalGen = evRes.Generation;
                         pendingEventCardChoices = null;

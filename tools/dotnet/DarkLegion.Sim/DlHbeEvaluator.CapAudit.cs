@@ -188,6 +188,7 @@ namespace DarkLegion.Sim
             public void OnDamageApplied(in BattleDamageMeasurement measurement) { }
             public void OnHealApplied(in BattleHealMeasurement measurement) { }
             public void OnRelicTriggered(string relicId, int turn) => Relics.Add(relicId);
+            public void OnRelicOpportunity(string relicId, int turn) { }
             public void OnStateChanged(in BattleStateChange c)
             {
                 if (c.Kind == BattleStateChangeKind.StatusChanged && c.UnitIsPlayer && c.After > c.Before) PlayerGrants.Add(c.Source.Kind);

@@ -308,7 +308,18 @@ namespace DarkLegion.Core.Tests
                 Inputs = new[] { new OfficialValidatedRunInput(res, req, policy, _catalog, cardOffers: offers, telemetry: tel) }
             });
 
-            var statA = report.ByCard.Single(c => c.CardId == officialCardA);
+            // EXEC-06 PM-R01: 이 제시 목록은 실제 런에서 나온 것이 아니다. 공식 통계는 그 런을 받지 않고, 산식은 집계 경계에서 따로 확인한다.
+            Assert.That(report.Population.Tcr1InvalidatedRuns, Is.EqualTo(1));
+            Assert.That(report.ByCard, Is.Empty);
+            var record = new OfficialStatisticsEngine.ProcessedRunRecord
+            {
+                Input = new OfficialValidatedRunInput(res, req, policy, _catalog, sourceKind: OfficialRunSourceKind.PreparedTestFixture, cardOffers: offers, telemetry: tel),
+                Validation = new OfficialConsumerValidationReport(true, null, null, OfficialSimUsageKind.ScopedRun, true, false, false, false, null)
+            };
+            var byCard = OfficialStatisticsEngine.BuildCardStats(new[] { record }, Array.Empty<OfficialStatisticsEngine.ProcessedRunRecord>(),
+                new HashSet<string>(_catalog.OfficialCardIds, StringComparer.Ordinal));
+
+            var statA = byCard.Single(c => c.CardId == officialCardA);
             Assert.That(statA.OfferedCount, Is.EqualTo(2));
             Assert.That(statA.EligibleOfferCount, Is.EqualTo(2));
             Assert.That(statA.PickedCount, Is.EqualTo(1));
@@ -316,14 +327,14 @@ namespace DarkLegion.Core.Tests
             Assert.That(statA.IsObservationalDeltaComputable, Is.False, "비교군(전체 런) 0이면 계산 불가");
             Assert.That(statA.InferenceKind, Does.Contain("Observational"));
 
-            var statB = report.ByCard.Single(c => c.CardId == officialCardB);
+            var statB = byCard.Single(c => c.CardId == officialCardB);
             Assert.That(statB.EligibleOfferCount, Is.EqualTo(0));
             Assert.That(statB.IsPickRateComputable, Is.False, "선택 기회 0은 선택 실패가 아니라 계산 불가");
 
             // 레거시 카드 ID 혼입 검출
             Assert.That(report.LegacyCardIdRejections, Has.Some.Contains("LEGACY_CARD_999"));
             Assert.That(report.Population.IsMeasurementValid, Is.False);
-            Assert.That(report.ByCard.Any(c => c.CardId == "LEGACY_CARD_999"), Is.False);
+            Assert.That(byCard.Any(c => c.CardId == "LEGACY_CARD_999"), Is.False);
         }
 
         // ---------- V07: Entropy 및 HHI ----------

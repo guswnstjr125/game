@@ -253,6 +253,11 @@ namespace DarkLegion.Core
         void OnDamageApplied(in BattleDamageMeasurement measurement);
         void OnHealApplied(in BattleHealMeasurement measurement);
         void OnRelicTriggered(string relicId, int turn);
+        /// <summary>
+        /// Core가 유물의 조건·한도·대상·적용 가능성을 모두 확인하고 효과를 넣기 직전 (IMP-063 EXEC-06 PM-R02).
+        /// 관측자가 사건으로 다시 추정하지 않도록 판정한 곳에서 알린다. 실제 발동은 <see cref="OnRelicTriggered"/>가 따로 알린다.
+        /// </summary>
+        void OnRelicOpportunity(string relicId, int turn);
         /// <summary>유닛 HP·Shield·상태·DEF의 실제 전이 (IMP-063 EXEC-03 PM-F01).</summary>
         void OnStateChanged(in BattleStateChange change);
         /// <summary>전투 사건이 기록된 시점의 라운드. 사건 기록에는 라운드 칸이 없다 (IMP-063 EXEC-03 PM-F04).</summary>

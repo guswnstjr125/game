@@ -49,11 +49,8 @@ namespace DarkLegion.Sim
             var s = run.Result?.AppliedSettings;
             if (s == null) return null;
             bool tcr1Valid = OfficialStatisticsEngine.IsRunTcr1ValidAndBound(run, run.Catalog, out _, out _);
-            bool bound = run.Telemetry != null
-                && OfficialTcr1Engine.VerifyRunBinding(run.Result, run.Telemetry).Count == 0
-                && OfficialTcr1Engine.VerifyRunTelemetryIntegrity(run.Result, run.Telemetry, run.Catalog).Count == 0
-                && OfficialTcr1Engine.VerifyRunStrategyBinding(run.Result, run.Telemetry, run.RunStrategyContext, run.Catalog).Count == 0
-                && run.Telemetry.HasObservedStartingRelics;
+            // 결속·무결성·전략 검증은 위 호출 하나에 모두 들어 있다. 하나라도 어긋난 런의 시작 유물은 근거로 쓰지 않는다.
+            bool bound = tcr1Valid && run.Telemetry != null && run.Telemetry.HasObservedStartingRelics;
             return new StartingRelicArmEvidence(s.ClassId, s.PolicyId, s.PolicyVersion, s.AppliedPolicySeed, s.Seed, OfficialSampleFact.SettingsKeyOf(s),
                 s.ContentFingerprint, run.SourceKind, run.SeedSetKind, validation.IsAcceptedForOfficialStats && validation.IsFullRunEligible,
                 validation.IsFullRunVictory, bound ? run.Telemetry.StartingRelicIds : null, isTcr1Valid: tcr1Valid);

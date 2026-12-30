@@ -3266,8 +3266,7 @@ namespace DarkLegion.Sim
                     if (!isStandaloneBattle && battle.EventLog != null && battle.EventLog.Batches.Count > 0)
                     {
                         // RunNodeBattle은 Open(JU#1) 직전 run.CurrentHp를 기록하므로 JU#1 중 플레이어 HP 변화가 있으면 보정해 대조한다.
-                        int ju1Delta = ComputeJu1PlayerHpDelta(battle.EventLog);
-                        expectedInitHp = initHp - ju1Delta;
+                        expectedInitHp = initHp - ComputeJu1PlayerHpDelta(battle.EventLog, initSnap, initHp);
                     }
                     if (battle.HpStart != expectedInitHp)
                         AddBounded(issues, maxIssues, $"{prefix}HpStartMismatchInitialSnapshot:record={battle.HpStart},expected={expectedInitHp}");
@@ -3374,20 +3373,34 @@ namespace DarkLegion.Sim
             ValidateBattleEndReasonSemantics(battle, snapPlayerHp, prefix, issues, maxIssues);
         }
 
-        private static int ComputeJu1PlayerHpDelta(OfficialBattleEventLog log)
+        /// <summary>
+        /// 첫 처리 단위에서 생긴 플레이어 HP 변화. 공식 전투는 적이 먼저 번호를 받으므로 플레이어 번호는 1이 아니다.
+        /// 시작 상태의 적이 아닌 대상만 세고, 마지막 기록의 HP가 시작 상태와 맞지 않으면 플레이어의 기록이 아니므로 보정하지 않는다.
+        /// DeltaValue는 피해가 음수, 회복이 양수다.
+        /// </summary>
+        private static int ComputeJu1PlayerHpDelta(OfficialBattleEventLog log, OfficialBattleStateSnapshot initial, int initialHp)
         {
             if (log == null || log.Batches.Count == 0 || log.Batches[0] == null) return 0;
+            string enemyText = initial.Sections.Where(s => s.Key == "Enemies").Select(s => s.Value).FirstOrDefault() ?? "";
+            var enemies = new HashSet<int>();
+            foreach (string enemy in enemyText.Split('|'))
+            {
+                string id = enemy.Split(';')[0];
+                if (int.TryParse(id.Substring(id.LastIndexOf(':') + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out int sequence)) enemies.Add(sequence);
+            }
             var b0 = log.Batches[0];
             int delta = 0;
+            int? lastHp = null;
             int end = Math.Min(log.Events.Count, b0.EventStartIndex + b0.EventCount);
             for (int i = Math.Max(0, b0.EventStartIndex); i < end; i++)
             {
                 var ev = log.Events[i];
-                if (ev == null || ev.TargetEntitySequence != 1 || !ev.DeltaValue.HasValue) continue;
-                if (ev.Kind == BattleEventKind.DamageApplied) delta -= ev.DeltaValue.Value;
-                else if (ev.Kind == BattleEventKind.Healed) delta += ev.DeltaValue.Value;
+                if (ev == null || !ev.TargetEntitySequence.HasValue || enemies.Contains(ev.TargetEntitySequence.Value) || !ev.DeltaValue.HasValue) continue;
+                if (ev.Kind != BattleEventKind.DamageApplied && ev.Kind != BattleEventKind.Healed) continue;
+                delta += ev.DeltaValue.Value;
+                lastHp = ev.AfterValue;
             }
-            return delta;
+            return lastHp == initialHp ? delta : 0;
         }
 
         private static bool IsReservedNormalEndReason(string reason)

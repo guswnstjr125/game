@@ -498,6 +498,7 @@ namespace DarkLegion.Core.Tests
             }
             public void OnHealApplied(in BattleHealMeasurement m) => _inner.OnHealApplied(m);
             public void OnRelicTriggered(string relicId, int turn) => _inner.OnRelicTriggered(relicId, turn);
+            public void OnRelicOpportunity(string relicId, int turn) => _inner.OnRelicOpportunity(relicId, turn);
             public void OnEnemyActionCancelled(string enemyId, int expectedDamage, string reason, int turn) => _inner.OnEnemyActionCancelled(enemyId, expectedDamage, reason, turn);
             public void OnStateChanged(in BattleStateChange c) => _inner.OnStateChanged(c);
             public void OnEventRecorded(BattleEventRecord e, int turn) => _inner.OnEventRecorded(e, turn);

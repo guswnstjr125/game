@@ -1523,18 +1523,11 @@ namespace DarkLegion.Sim
             }
             var effectiveCatalog = catalog ?? inp.Catalog;
 
-            if (inp.Tcr1BattleInputs != null && inp.Tcr1BattleInputs.Count > 0)
+            bool hasInputs = inp.Tcr1BattleInputs != null && inp.Tcr1BattleInputs.Count > 0;
+            if (hasInputs)
             {
                 tcr1 = OfficialTcr1Engine.EvaluateRun(inp.Tcr1BattleInputs, inp.RunStrategyContext);
                 if (!tcr1.IsValid) err.AddRange(tcr1.Issues);
-                var runBind = OfficialTcr1Engine.VerifyRunBinding(inp.Result, inp.Telemetry);
-                if (runBind.Count > 0) err.AddRange(runBind);
-                if (inp.Telemetry != null && !inp.Tcr1BattleInputs.SequenceEqual(inp.Telemetry.Battles.Select(b => b.Tcr1Input)))
-                    err.Add("TCR1_BATTLE_INPUTS_DIFFER_FROM_TELEMETRY");
-                var telIntegrity = OfficialTcr1Engine.VerifyRunTelemetryIntegrity(inp.Result, inp.Telemetry, effectiveCatalog);
-                if (telIntegrity.Count > 0) err.AddRange(telIntegrity);
-                var stratBind = OfficialTcr1Engine.VerifyRunStrategyBinding(inp.Result, inp.Telemetry, inp.RunStrategyContext, effectiveCatalog);
-                if (stratBind.Count > 0) err.AddRange(stratBind);
             }
             else if (inp.Result != null && inp.Result.Battles.Count > 0)
             {
@@ -1542,14 +1535,13 @@ namespace DarkLegion.Sim
                 if (!hasFull || !tcr1.IsValid)
                     err.Add("TCR1_MISSING_TELEMETRY_COUNTERFACTUALS");
             }
-            else
-            {
-                // 전투가 0건인 런이라도 모순된 텔레메트리나 변조된 RunStrategyContext가 붙었으면 차단한다.
-                var telIntegrity = OfficialTcr1Engine.VerifyRunTelemetryIntegrity(inp.Result, inp.Telemetry, effectiveCatalog);
-                if (telIntegrity.Count > 0) err.AddRange(telIntegrity);
-                var stratBind = OfficialTcr1Engine.VerifyRunStrategyBinding(inp.Result, inp.Telemetry, inp.RunStrategyContext, effectiveCatalog);
-                if (stratBind.Count > 0) err.AddRange(stratBind);
-            }
+
+            // EXEC-06 PM-R01: TCR-1 입력이 비었거나 전투가 0건이어도 붙어 있는 관측은 모두 권위 기록과 대조한다.
+            if (hasInputs || inp.Telemetry != null) err.AddRange(OfficialTcr1Engine.VerifyRunBinding(inp.Result, inp.Telemetry));
+            if (inp.Telemetry != null && !(inp.Tcr1BattleInputs ?? Array.Empty<Tcr1BattleInput>()).SequenceEqual(inp.Telemetry.Battles.Select(b => b.Tcr1Input)))
+                err.Add("TCR1_BATTLE_INPUTS_DIFFER_FROM_TELEMETRY");
+            err.AddRange(OfficialRunObservationLedger.Verify(inp.Result, inp.Telemetry, inp.CardOffers, effectiveCatalog));
+            err.AddRange(OfficialTcr1Engine.VerifyRunStrategyBinding(inp.Result, inp.Telemetry, inp.RunStrategyContext, effectiveCatalog));
 
             issues = OfficialSimFreeze.List(err);
             return err.Count == 0;
