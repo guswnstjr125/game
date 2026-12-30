@@ -25,6 +25,9 @@ namespace DarkLegion.Tests.PlayMode
         static readonly Regex KeyNumber = new Regex(
             @"HP (?<n>\d+/\d+)|HP (?<n>\d+)(?= +(ATK|·)|$)|ATK (?<n>\d+)(?= *(DEF|· *DEF|$))|(?<=^(\[\d\] *|(몬스터|스킬|액션)( · 함정)? · )?|\()비용 (?<n>\d+)", RegexOptions.Multiline);
 
+        /// <summary>능력치 이름과 그 값. 다른 줄로 갈라지면 읽을 수 없다.</summary>
+        static readonly Regex StatPair = new Regex(@"(HP|ATK|DEF|비용)\s+\d+");
+
         /// <summary>환경 변수로 폴더를 주면 그림도 남긴다. 눈으로 볼 때만 쓴다.</summary>
         static readonly string Captures = Environment.GetEnvironmentVariable("DARKLEGION_QA_CAPTURE");
 
@@ -104,10 +107,29 @@ namespace DarkLegion.Tests.PlayMode
                             yield return "버튼 겹침 " + button.name + " / " + other.name;
                 }
             }
+            foreach (string problem in HiddenNumbers(texts.Select(t => t.label), camera)) yield return problem;
             for (int a = 0; a < texts.Count; a++)
                 for (int b = a + 1; b < texts.Count; b++)
                     if (texts[a].canvas == texts[b].canvas && Overlap(texts[a].rect, texts[b].rect) > 2f * unit && !Covered(texts[a].label, texts[b].label, camera))
                         yield return "글자 겹침 " + Path(texts[a].label) + " \"" + texts[a].label.text + "\" / " + Path(texts[b].label) + " \"" + texts[b].label.text + "\"";
+        }
+
+        /// <summary>고를 수 없는 까닭을 적은 띠가 같은 칸의 핵심 수치를 가리는지 본다 (RD-20 §13).</summary>
+        static IEnumerable<string> HiddenNumbers(IEnumerable<TMP_Text> labels, Camera camera)
+        {
+            var strips = UnityEngine.Object.FindObjectsByType<Image>(FindObjectsSortMode.None).Where(i => i.name == "ReasonStrip").Select(i => Bounds(i.rectTransform, camera)).ToArray();
+            foreach (var label in strips.Length == 0 ? Enumerable.Empty<TMP_Text>() : labels)
+            {
+                var info = label.textInfo;
+                string drawn = new string(info.characterInfo.Take(info.characterCount).Select(c => c.character).ToArray());
+                foreach (Match match in KeyNumber.Matches(drawn))
+                {
+                    var letters = info.characterInfo.Skip(match.Index).Take(match.Length).Where(c => c.isVisible).ToArray();
+                    Vector2 low = camera.WorldToScreenPoint(label.transform.TransformPoint(new Vector3(letters.Min(c => c.bottomLeft.x), letters.Min(c => c.bottomLeft.y))));
+                    Vector2 high = camera.WorldToScreenPoint(label.transform.TransformPoint(new Vector3(letters.Max(c => c.topRight.x), letters.Max(c => c.topRight.y))));
+                    if (strips.Any(s => Overlap(s, Rect.MinMaxRect(low.x, low.y, high.x, high.y)) > 1f)) yield return "핵심 수치 가림 [" + match.Value + "] " + Path(label);
+                }
+            }
         }
 
         /// <summary>목록에서 넘겨야 보이는 버튼은 지금 화면의 대상이 아니다.</summary>
@@ -140,6 +162,9 @@ namespace DarkLegion.Tests.PlayMode
                 if (smallest < 27.95f) yield return "핵심 수치 크기 " + smallest.ToString("0.#") + " < 28 [" + match.Value + "]";
                 if (letters.Any(c => !c.isVisible)) yield return "핵심 수치 잘림 [" + match.Value + "]";
             }
+            foreach (Match match in StatPair.Matches(drawn))
+                if (info.characterInfo[match.Index].lineNumber != info.characterInfo[match.Index + match.Length - 1].lineNumber)
+                    yield return "능력치 줄 갈라짐 [" + match.Value + "]";
         }
 
         static IEnumerable<Graphic> Visible(Canvas canvas) => canvas.GetComponentsInChildren<Graphic>().Where(g => g.isActiveAndEnabled && g.canvasRenderer.GetAlpha() > 0f);

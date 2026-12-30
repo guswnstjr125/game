@@ -279,9 +279,11 @@ namespace DarkLegion.UI
                 else if (flow == null || flow.Picks.All(p => p.Key != pair.Key))
                 {
                     var shade = Over(box, "NoTarget", new Color(0f, 0f, 0f, 0.72f));
-                    var reason = UiKit.Text(shade, "Reason", "고를 수 없음\n" + pair.Value, 21, 0f, 0f, box.rect.width - 12f, 160f);
-                    // 칸의 HP·ATK와 겹치지 않게 칸 아래쪽의 불투명한 띠에 놓는다.
-                    float high = Mathf.Min(reason.GetPreferredValues(reason.text, box.rect.width - 12f, 0f).y + 8f, box.rect.height);
+                    var reason = UiKit.Text(shade, "Reason", (unit.box != null ? "고를 수 없음\n" : "") + pair.Value, 21, 0f, 0f, box.rect.width - 12f, 160f);
+                    reason.lineSpacing = -30f;
+                    // 칸과 손패의 HP·ATK 줄 아래에만 불투명한 띠를 놓는다. 까닭이 길어도 그 줄을 넘지 않는다 (RD-20 §13). 자리가 좁은 손패는 까닭만 적는다.
+                    float room = box.rect.height / 2f - (unit.box != null ? 32f : 48f);
+                    float high = Mathf.Min(reason.GetPreferredValues(reason.text, box.rect.width - 12f, 0f).y + 8f, room);
                     var strip = UiKit.Box(shade, "ReasonStrip", UiKit.Back, 0f, (high - box.rect.height) / 2f, box.rect.width, high);
                     strip.GetComponent<Image>().raycastTarget = false;
                     reason.rectTransform.SetParent(strip, false);
@@ -357,8 +359,9 @@ namespace DarkLegion.UI
             bool candidate = PicksHand;
             Line(box, "Cost", "[" + (index < 9 ? index + 1 : 0) + "]  비용 " + card.Cost + (card.IsDiscounted ? " (-" + (card.BaseCost - card.Cost) + ")" : ""), 24, 102f, 42f);
             Line(box, "Name", NameOf(card.CardId), 24, 54f, 66f, 21);
-            Line(box, "Kind", RunLabels.CardKind(card.Type, card.Input == CardInputType.Trap), 21, 6f, 32f).color = On(box, card.Input == CardInputType.Trap ? Warn : Quiet);
-            Cut(UiKit.Text(box, "Effect", CardBrief(card), 21, 0f, -46f, 164f, 74f));
+            int defense = card.Type == CardType.Monster ? MonsterFactory.StatsOf(_session.Context.Cards.Get(card.CardId)).defense : 0;
+            Line(box, "Kind", RunLabels.CardKind(card.Type, card.Input == CardInputType.Trap) + (defense > 0 ? " · DEF " + defense : ""), 21, 6f, 32f).color = On(box, card.Input == CardInputType.Trap ? Warn : Quiet);
+            Cut(UiKit.Text(box, "Effect", CardBrief(card, false), 21, 0f, -46f, 164f, 74f));
             string state = card.Selectable ? "버리기 선택" : card.Playable ? InputHint(card.Input) : BlockedText(card) ?? "사용 불가";
             Line(box, "State", state, 21, -101f, 34f, 21).color = On(box, card.Playable || card.Selectable ? Usable : Warn);
             if (card.Playable && open && !candidate && card.InstanceId != _selectedCard) UiKit.Frame(box, 176f, 248f, 3f, Usable);
@@ -376,13 +379,16 @@ namespace DarkLegion.UI
         /// <summary>지금 손패의 카드도 고를 수 있는 단계인지.</summary>
         bool PicksHand => _flow != null && (_flow.Step == CardInputStep.HandCard || _flow.Step == CardInputStep.Material);
 
-        /// <summary>카드 표면의 효과. 몬스터는 능력치가 먼저다. 다 들어가지 않으면 확대와 상세에서 읽는다.</summary>
-        string CardBrief(HandCardView card)
+        /// <summary>
+        /// 카드 표면의 효과. 몬스터는 능력치가 먼저다. 다 들어가지 않으면 확대와 상세에서 읽는다.
+        /// 폭이 좁은 손패 칸은 DEF를 종류 줄에 보인다. 숫자 28인 HP·ATK와 한 줄에 두면 줄이 갈라진다.
+        /// </summary>
+        string CardBrief(HandCardView card, bool withDefense = true)
         {
             string text = Display.CardDescription(card.CardId);
             if (card.Type != CardType.Monster) return text;
             var (hp, attack, defense) = MonsterFactory.StatsOf(_session.Context.Cards.Get(card.CardId));
-            return "HP " + hp + "  ATK " + attack + (defense > 0 ? "  DEF " + defense : "") + "\n" + text;
+            return "HP " + hp + "  ATK " + attack + (withDefense && defense > 0 ? "  DEF " + defense : "") + "\n" + text;
         }
 
         static string InputHint(CardInputType type)

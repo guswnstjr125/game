@@ -446,6 +446,9 @@ namespace DarkLegion.Tests.PlayMode
             {
                 yield return OpenWith("NEC", "RD15_C_NEC_NM01", "RD15_C_NEC_NM01");
                 Give("RD15_C_G07", 9005);
+                Give("RD15_C_NEC_SM01", 9006);
+                Give("RD15_C_NEC_TP03", 9008); // HP 두 자리와 DEF
+                Give("RD15_C_NEC_NM15", 9009); // HP 한 자리와 DEF
                 yield return Pick("RD15_C_G22");
                 Assert.AreEqual(CardInputStep.HandCard, Field<CardInputFlow>("_flow").Step);
                 Audit("SCR-04 손패 고르기 " + mode);
@@ -464,6 +467,16 @@ namespace DarkLegion.Tests.PlayMode
                 yield return Click("Ally_1");
                 Assert.IsNotNull(Field<string>("_selectedAlly"));
                 Audit("SCR-04 공격 대상 " + mode);
+
+                // 가장 긴 까닭("이 카드의 조건에 맞지 않는 아군입니다")이 아군 칸에 뜬다.
+                CloseBattle();
+                yield return OpenWith("NEC", "RD15_C_NEC_SM01", "RD15_C_NEC_SM01");
+                var mark = Session.BeginCard(Give("RD15_C_NEC_SS01", 9007).InstanceId);
+                Assert.IsTrue(mark.Pick(mark.Options().First(o => o.Valid).Key));
+                Assert.IsTrue(Session.TryPlay(mark));
+                yield return Pick("RD15_C_NEC_SS01");
+                Assert.AreEqual(1, Field<CardInputFlow>("_flow").Options().Count(o => !o.Valid));
+                Audit("SCR-04 아군 대상 " + mode);
                 Report();
             }
             finally { palette.SetValue(null, AppColorMode.Off); }
