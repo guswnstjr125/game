@@ -201,11 +201,7 @@ namespace DarkLegion.Core
             if (hits.Count == 0) return;
             for (int i = 0; i < hits.Count; i++)
             {
-                if (hits[i] != null && hits[i].IsArea)
-                {
-                    OfficialRelicEffects.BeforeAreaDamage(context);
-                    break;
-                }
+                if (hits[i] != null && hits[i].IsArea) OfficialRelicEffects.BeforeEnemyAreaDamage(context, hits[i].Source, hits[i].Target);
             }
 
             int groupId = context.NextDamageGroupId();
@@ -246,11 +242,69 @@ namespace DarkLegion.Core
                     context.PendingDeathCrownDamage = 0;
                 }
 
+                int preHpGrp = target.CurrentHP;
+                int preShieldGrp = target.Shield;
+                int grpBaseDef = target is RuntimePlayer ? 0 : target.Defense.FinalValue;
+                int grpExtraDef = target is RuntimePlayer ? 0 : target.Statuses.TimedDefenseBonus;
+                int grpFlatRed = 0;
+                double grpMult = hit.Multiplier == 0 ? 1 : hit.Multiplier;
+                int grpBaseDmg = effectiveBaseDamage;
+                if (context.MeasurementObserver != null && !hit.IsReflect && !hit.IsStatusTick)
+                {
+                    if (context.IsAbyssHeartEmpowered(hit.Source) && hit.IsAttack) grpMult *= 1.5;
+                    grpBaseDmg = OfficialRelicEffects.AdjustOutgoingBaseDamage(context, hit, effectiveBaseDamage, applying: false);
+                    grpFlatRed = MonsterEffects.DamageReductionFor(context, target);
+                    grpFlatRed = OfficialRelicEffects.AdjustIncomingFlatReduction(context, hit, grpFlatRed, applying: false);
+                }
+
                 int damage = DamageAction.CalculateGroupHitDamage(context, hit, effectiveBaseDamage);
                 int dealt = DamageAction.ApplyDamageToUnit(
                     context, hit.Source, target, damage,
                     hit.IgnoreShield, hit.IsStatusTick, hit.DotType, hit.IsEnemyAttack, hit.AttributionCardId);
                 OfficialRelicEffects.ConsumeAppliedDamageLimits(context);
+                if (context.MeasurementObserver != null)
+                {
+                    var obsSource = hit.EventSource
+                        ?? (hit.IsReflect ? BattleEventSource.Reflect
+                            : hit.IsStatusTick ? BattleEventSource.StatusTick
+                            : hit.IsArea ? BattleEventSource.Area
+                            : bundleCause.HasValue ? BattleEventSource.Trigger : BattleEventSource.Skill);
+                    context.MeasurementObserver.OnDamageApplied(new BattleDamageMeasurement(
+                        turn: context.Turn,
+                        sourceTeam: hit.Source == null ? (TeamType?)null : hit.Source.Team,
+                        targetTeam: target.Team,
+                        targetIsPlayer: target is RuntimePlayer,
+                        targetIsEnemy: target is RuntimeEnemy,
+                        targetIsAllyMonster: target is RuntimeMonster && target.Team == TeamType.Player,
+                        eventSource: obsSource,
+                        attributionCardId: hit.AttributionCardId,
+                        baseDamage: grpBaseDmg,
+                        multiplier: grpMult,
+                        isCritical: hit.IsCritical,
+                        attackerWeak: !hit.IgnoreAttackerWeak && hit.Source != null && !(hit.Source is RuntimePlayer) && hit.Source.Statuses.Has(StatusType.Weak),
+                        targetBaseDef: grpBaseDef,
+                        targetExtraDef: grpExtraDef,
+                        targetVulnerable: target.Statuses.Has(StatusType.Vulnerable),
+                        ignoreDefense: hit.IgnoreDefense,
+                        penetrationRate: hit.PenetrationRate,
+                        flatReduction: grpFlatRed,
+                        isStatusTick: hit.IsStatusTick,
+                        dotType: hit.DotType,
+                        isEnemyAttack: hit.IsEnemyAttack,
+                        isCounter: false,
+                        isReflect: hit.IsReflect,
+                        isArea: hit.IsArea,
+                        isExecution: false,
+                        ignoreShield: hit.IgnoreShield,
+                        preHp: preHpGrp,
+                        postHp: target.CurrentHP,
+                        preShield: preShieldGrp,
+                        postShield: target.Shield,
+                        calculatedDamage: damage,
+                        sourceEntitySequence: hit.Source?.EntityId?.Sequence,
+                        targetEntitySequence: target.EntityId?.Sequence,
+                        effectSource: context.MeasuredDamageSource(hit.Source, hit.EventSource, hit.AttributionCardId)));
+                }
                 if (target is RuntimeEnemy trapEnemy && dealt > 0 && hit.EventSource == BattleEventSource.Trap
                     && !hit.IsStatusTick && !hit.IsReflect
                     && OfficialRelicEffects.IsApprovedDirectDamageTrap(hit.AttributionCardId))

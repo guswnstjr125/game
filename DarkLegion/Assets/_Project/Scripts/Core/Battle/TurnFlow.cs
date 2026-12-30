@@ -177,12 +177,14 @@ namespace DarkLegion.Core
             c.Events.PushCause(ev.Sequence);
             try
             {
+                int declaredDamage = c.MeasurementObserver == null ? 0 : DeclaredDamage(c, enemy, d, target, intent.Scope);
                 c.Traps.OpenDeclarationWindow(enemy, d, target, intent.Scope);
                 if (enemy.IsDead || c.Queue.EmergencyStopped)
                 {
                     // 함정이 행동한 적을 쓰러뜨렸다: 선언한 행동의 효과를 실행하지 않는다 (상세 설계 §6.3.2 1-3, RD05-X11).
                     if (enemy.IsDead) entry.Status = IntentExecutionStatus.ActorDied;
                     c.RecordDiagnostic($"Cancelled:EnemyAction:{d.ActionId}", enemy);
+                    if (enemy.IsDead) c.MeasurementObserver?.OnEnemyActionCancelled(enemy.DataId, declaredDamage, "Cancelled:EnemyAction:" + d.ActionId, c.Turn);
                 }
                 else if (c.OfficialCombat == null)
                     EnemyAi.Execute(c, enemy, d, target, intent.Scope);
@@ -193,6 +195,14 @@ namespace DarkLegion.Core
             finally { c.Events.PopCause(ev.Sequence); }
             c.EvaluateOutcome();
             return true;
+        }
+
+        /// <summary>선언한 순간의 예상 피해 합 (REVISION-DESIGN-01 §6.4.5 취소 참고값). 예고와 같은 조회라 상태·난수·사건을 바꾸지 않는다.</summary>
+        private static int DeclaredDamage(BattleContext c, RuntimeEnemy enemy, EnemyActionDef d, RuntimeUnit target, IntentScope scope)
+        {
+            var hits = new List<IntentExpectedHit>();
+            EnemyAi.Preview(c, enemy, d, target?.EntityId, scope, hits, new List<BattleEntityId>(), out _);
+            return hits.Sum(h => h.Damage);
         }
 
         /// <summary>아군 공격의 기본 대상: Taunt 적, 없으면 적 앞줄, 없으면 독립 보스 (D-27, IMP-010).</summary>

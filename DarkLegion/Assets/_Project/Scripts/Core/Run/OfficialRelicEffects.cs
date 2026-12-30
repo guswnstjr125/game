@@ -106,15 +106,24 @@ namespace DarkLegion.Core
                 ApplyBattleStart(ctx);
         }
 
+        /// <summary>관측자 전달용 유물 이름표 (IMP-063 EXEC-03 PM-F01).</summary>
+        private static BattleMeasurementSource Measured(string relicId) =>
+            new BattleMeasurementSource(BattleMeasurementSourceKind.Relic, relicId);
+
+        /// <summary>효과를 넣기 직전에 관측자에게만 알린다. 판정·대상·난수·상태에는 쓰지 않는다 (IMP-063 EXEC-06 PM-R02).</summary>
+        private static void NoteOpportunity(BattleContext ctx, string relicId) =>
+            ctx.MeasurementObserver?.OnRelicOpportunity(relicId, ctx.Turn);
+
         internal static void ApplyBattleStart(BattleContext ctx)
         {
             var state = Active(ctx);
             if (state == null || !Owns(ctx, RelicIds.NormalBoneCharm) || state.N01Used || ctx.Player == null || ctx.Player.IsDead)
                 return;
             int before = ctx.Player.Shield;
-            ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.System },
+            if (before < StatusContainer.MaxShield) NoteOpportunity(ctx, RelicIds.NormalBoneCharm);
+            ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.System }, Measured(RelicIds.NormalBoneCharm),
                 () => ctx.Player.Statuses.Apply(StatusType.Shield, 4, ctx));
-            if (ctx.Player.Shield - before >= 1) state.N01Used = true;
+            if (ctx.Player.Shield - before >= 1) { state.N01Used = true; ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.NormalBoneCharm, ctx.Turn); }
         }
 
         internal static void OnRoundStart(BattleContext ctx)
@@ -183,18 +192,19 @@ namespace DarkLegion.Core
             }
             if (chosen == null) return;
 
+            NoteOpportunity(ctx, RelicIds.NormalIronShard); // 고른 대상은 상한 미만이다
             int before = chosen.Shield;
             state.ApplyingBonus = true;
             try
             {
-                ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.System },
+                ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.System }, Measured(RelicIds.NormalIronShard),
                     () => chosen.Statuses.Apply(StatusType.Shield, 1, ctx));
             }
             finally
             {
                 state.ApplyingBonus = false;
             }
-            if (chosen.Shield - before >= 1) state.N05Used = true;
+            if (chosen.Shield - before >= 1) { state.N05Used = true; ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.NormalIronShard, ctx.Turn); }
         }
 
         internal static int AdjustPoisonGrant(BattleContext ctx, RuntimeUnit target, int amount)
@@ -206,7 +216,9 @@ namespace DarkLegion.Core
             int withoutBonus = System.Math.Min(StatusContainer.MaxDotStacks, oldStacks + amount);
             int withBonus = System.Math.Min(StatusContainer.MaxDotStacks, oldStacks + amount + 1);
             if (withBonus <= withoutBonus) return amount;
+            NoteOpportunity(ctx, RelicIds.NormalPoisonVial);
             state.N06Used = true;
+            ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.NormalPoisonVial, ctx.Turn);
             return amount + 1;
         }
 
@@ -215,11 +227,11 @@ namespace DarkLegion.Core
             var state = Active(ctx);
             if (state == null || action == null || state.N04Used || !Owns(ctx, RelicIds.NormalThornRing)) return baseDamage;
             if (!IsAllyDirectAttack(action)) return baseDamage;
-            if (applying) state.PendingN04 = true;
+            if (applying) ArmThornRing(ctx, state);
             return baseDamage + 1;
         }
 
-        internal static int AdjustOutgoingBaseDamage(BattleContext ctx, DamageGroupHit hit, int baseDamage)
+        internal static int AdjustOutgoingBaseDamage(BattleContext ctx, DamageGroupHit hit, int baseDamage, bool applying = true)
         {
             var state = Active(ctx);
             if (state == null || hit == null || state.N04Used || !Owns(ctx, RelicIds.NormalThornRing)) return baseDamage;
@@ -228,7 +240,7 @@ namespace DarkLegion.Core
                 return baseDamage;
             if (!(hit.Source is RuntimeMonster ally) || ally.Team != TeamType.Player) return baseDamage;
             if (hit.Target == null || hit.Target.IsDead) return baseDamage;
-            state.PendingN04 = true;
+            if (applying) ArmThornRing(ctx, state);
             return baseDamage + 1;
         }
 
@@ -237,7 +249,7 @@ namespace DarkLegion.Core
             var state = Active(ctx);
             if (state == null || action == null || state.B01Used || !Owns(ctx, RelicIds.BossGraveKey)) return reduction;
             if (!IsIncomingFormulaHit(ctx, action)) return reduction;
-            if (applying) state.PendingB01 = true;
+            if (applying) ArmGraveKey(ctx, state);
             return reduction + 1;
         }
 
@@ -245,13 +257,25 @@ namespace DarkLegion.Core
         internal static bool SpendsLimitedReduction(BattleContext ctx, DamageAction action) =>
             AdjustIncomingFlatReduction(ctx, action, 0, applying: false) > 0;
 
-        internal static int AdjustIncomingFlatReduction(BattleContext ctx, DamageGroupHit hit, int reduction)
+        internal static int AdjustIncomingFlatReduction(BattleContext ctx, DamageGroupHit hit, int reduction, bool applying = true)
         {
             var state = Active(ctx);
             if (state == null || hit == null || state.B01Used || !Owns(ctx, RelicIds.BossGraveKey)) return reduction;
             if (!IsIncomingGroupHit(ctx, hit)) return reduction;
-            state.PendingB01 = true;
+            if (applying) ArmGraveKey(ctx, state);
             return reduction + 1;
+        }
+
+        private static void ArmThornRing(BattleContext ctx, OfficialRelicState state)
+        {
+            state.PendingN04 = true;
+            NoteOpportunity(ctx, RelicIds.NormalThornRing);
+        }
+
+        private static void ArmGraveKey(BattleContext ctx, OfficialRelicState state)
+        {
+            state.PendingB01 = true;
+            NoteOpportunity(ctx, RelicIds.BossGraveKey);
         }
 
         internal static void ConsumeAppliedDamageLimits(BattleContext ctx)
@@ -262,32 +286,39 @@ namespace DarkLegion.Core
             {
                 state.N04Used = true;
                 state.PendingN04 = false;
+                ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.NormalThornRing, ctx.Turn);
             }
             if (state.PendingB01)
             {
                 state.B01Used = true;
                 state.PendingB01 = false;
+                ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.BossGraveKey, ctx.Turn);
             }
         }
 
-        internal static void BeforeAreaDamage(BattleContext ctx)
+        /// <summary>
+        /// 왕관 파편 B04 (`RD-17` §5·§8 `BeforeEnemyAreaDamage`·`EnemyAreaDamageAlivePlayer`): 적의 광역 피해가 살아 있는 플레이어에게 실제로 들어가기 직전에만 판정한다.
+        /// 아군의 광역(스킬·함정·몬스터 능력), 플레이어가 대상이 아니거나 무적·대상 지정 불가라 피해가 무효인 광역은 기회도 발동도 아니다.
+        /// </summary>
+        internal static void BeforeEnemyAreaDamage(BattleContext ctx, RuntimeUnit source, RuntimeUnit target)
         {
+            if (source == null || source.Team != TeamType.Enemy || !(target is RuntimePlayer player) || player != ctx?.Player) return;
             var state = Active(ctx);
             if (state == null || state.B04Used || !Owns(ctx, RelicIds.BossCrownShard)) return;
-            var player = ctx.Player;
-            if (player == null || player.IsDead || player.CurrentHP <= 0) return;
+            if (player.CurrentHP <= 0 || player.DeathConfirmed || !player.IsTargetable || player.Flags.Invincible) return;
             int before = player.Shield;
+            if (before < StatusContainer.MaxShield) NoteOpportunity(ctx, RelicIds.BossCrownShard);
             state.ApplyingBonus = true;
             try
             {
-                ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.System },
+                ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.System }, Measured(RelicIds.BossCrownShard),
                     () => player.Statuses.Apply(StatusType.Shield, 4, ctx));
             }
             finally
             {
                 state.ApplyingBonus = false;
             }
-            if (player.Shield - before >= 1) state.B04Used = true;
+            if (player.Shield - before >= 1) { state.B04Used = true; ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.BossCrownShard, ctx.Turn); }
         }
 
         internal static void BeforePoisonTicks(BattleContext ctx)
@@ -311,6 +342,7 @@ namespace DarkLegion.Core
                 }
             }
             if (chosen == null) return;
+            NoteOpportunity(ctx, RelicIds.BossAntidoteMoss);
             int before = chosen.Statuses.Stacks(StatusType.Poison);
             if (before <= 1) chosen.Statuses.Remove(StatusType.Poison);
             else
@@ -318,7 +350,7 @@ namespace DarkLegion.Core
                 chosen.Statuses.Remove(StatusType.Poison);
                 chosen.Statuses.Apply(StatusType.Poison, before - 1, ctx);
             }
-            if (chosen.Statuses.Stacks(StatusType.Poison) == before - 1) state.B02Used = true;
+            if (chosen.Statuses.Stacks(StatusType.Poison) == before - 1) { state.B02Used = true; ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.BossAntidoteMoss, ctx.Turn); }
         }
 
         internal static void OnDamageDeath(BattleContext ctx, RuntimeUnit unit, DeathKind kind)
@@ -329,9 +361,10 @@ namespace DarkLegion.Core
             if (kind != DeathKind.Damage || !(unit is RuntimeMonster) || unit.Team != TeamType.Player) return;
             if (ctx.Player?.Deck == null) return;
             if (ctx.Player.Deck.Hand.Count >= RuntimeDeck.HandLimit) return;
+            if (ctx.Player.Deck.CanDrawToHand) NoteOpportunity(ctx, RelicIds.NormalAshPouch);
             int before = ctx.Player.Deck.Hand.Count;
             var drawn = ctx.Player.Deck.Draw(1);
-            if (drawn.Count > 0 && ctx.Player.Deck.Hand.Count > before) state.N07Used = true;
+            if (drawn.Count > 0 && ctx.Player.Deck.Hand.Count > before) { state.N07Used = true; ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.NormalAshPouch, ctx.Turn); }
         }
 
         // ---------- 시작 유물 4종 (RD17-S01~S04, D-113~D-117) ----------
@@ -353,6 +386,7 @@ namespace DarkLegion.Core
             if (kind != DeathKind.Damage && kind != DeathKind.Sacrifice) return;
             if (!(unit is RuntimeMonster) || unit.Team != TeamType.Player) return;
             state.S01DiscountReserved = true;
+            NoteOpportunity(ctx, RelicIds.StarterCrown); // 예약이 기회다. 발동은 유료 소환이 성공할 때다.
         }
 
         /// <summary>NEC 망자의 왕관 할인 예약이 지금 이 카드에 적용되는지 (조회 전용, 비용 1 이상 몬스터 카드).</summary>
@@ -374,6 +408,7 @@ namespace DarkLegion.Core
             if (state == null || !state.S01DiscountReserved || state.S01Used) return;
             state.S01DiscountReserved = false;
             state.S01Used = true;
+            ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.StarterCrown, ctx.Turn);
             RecordStarter(ctx, RelicIds.StarterCrown, -1);
         }
 
@@ -388,8 +423,10 @@ namespace DarkLegion.Core
             var state = Active(ctx);
             if (state == null || state.S02Used || !Owns(ctx, RelicIds.StarterCore) || ctx.Player == null || ctx.Player.IsDead)
                 return;
+            NoteOpportunity(ctx, RelicIds.StarterCore);
             ctx.Player.NextTurnCrystal += 1;
             state.S02Used = true;
+            ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.StarterCore, ctx.Turn);
             RecordStarter(ctx, RelicIds.StarterCore, 1);
         }
 
@@ -408,12 +445,14 @@ namespace DarkLegion.Core
             if (IsVictoryAlreadyConfirmed(ctx)) return;
             if (ctx.Player.Deck.Hand.Count >= RuntimeDeck.HandLimit) return;
 
+            if (ctx.Player.Deck.CanDrawToHand) NoteOpportunity(ctx, RelicIds.StarterToken);
             int before = ctx.Player.Deck.Hand.Count;
             var drawn = ctx.Player.Deck.Draw(1);
             if (drawn.Count > 0 && ctx.Player.Deck.Hand.Count > before)
             {
                 drawn[0].CombatCostDiscount += 1;
                 state.S03Used = true;
+                ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.StarterToken, ctx.Turn);
                 RecordStarter(ctx, RelicIds.StarterToken, drawn[0].Cost > 0 ? -1 : 0);
             }
         }
@@ -496,13 +535,21 @@ namespace DarkLegion.Core
             const int scriptureAmount = 4;
             int actualHealed = 0;
             int shieldGained = 0;
+            // 고른 대상에게 실제로 들어갈 자리가 있을 때만 기회다. 고르지 않은 아군의 여유는 보지 않는다.
+            if (chosen.CurrentHP < chosen.MaxHP.FinalValue || chosen.Shield < StatusContainer.MaxShield)
+                NoteOpportunity(ctx, RelicIds.StarterScripture);
             state.ApplyingS04 = true;
             try
             {
                 int healNeed = System.Math.Max(0, chosen.MaxHP.FinalValue - chosen.CurrentHP);
                 int healRequest = System.Math.Min(scriptureAmount, healNeed);
                 if (healRequest > 0)
-                    actualHealed = ctx.Heal(chosen, healRequest, "Relic:" + RelicIds.StarterScripture);
+                {
+                    var previousMeasured = ctx.CurrentMeasurementSource;
+                    ctx.CurrentMeasurementSource = Measured(RelicIds.StarterScripture);
+                    try { actualHealed = ctx.Heal(chosen, healRequest, "Relic:" + RelicIds.StarterScripture); }
+                    finally { ctx.CurrentMeasurementSource = previousMeasured; }
+                }
                 int overflow = scriptureAmount - actualHealed;
                 if (overflow > 0 && !chosen.IsDead && !chosen.DeathConfirmed && !chosen.Flags.CannotHeal)
                 {
@@ -511,7 +558,7 @@ namespace DarkLegion.Core
                     state.ApplyingBonus = true;
                     try
                     {
-                        ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.System },
+                        ctx.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.System }, Measured(RelicIds.StarterScripture),
                             () => chosen.Statuses.Apply(StatusType.Shield, overflow, ctx));
                     }
                     finally
@@ -528,6 +575,7 @@ namespace DarkLegion.Core
             if (actualHealed + shieldGained >= 1)
             {
                 state.S04Used = true;
+                ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.StarterScripture, ctx.Turn);
                 RecordStarter(ctx, RelicIds.StarterScripture, actualHealed + shieldGained);
             }
         }
@@ -550,8 +598,9 @@ namespace DarkLegion.Core
             if (state == null || state.B03Used || !Owns(ctx, RelicIds.BossSealPouch)) return;
             if (card == null || card.CardId != "CUR_001" || !card.BattleCardId.HasValue || card.IsFromRunDeck) return;
             if (ctx.Player?.Deck == null || card.Zone != CardZone.DiscardPile) return;
+            NoteOpportunity(ctx, RelicIds.BossSealPouch);
             ctx.Player.Deck.ExhaustFromDiscard(card);
-            if (card.Zone == CardZone.ExhaustPile) state.B03Used = true;
+            if (card.Zone == CardZone.ExhaustPile) { state.B03Used = true; ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.BossSealPouch, ctx.Turn); }
         }
 
         internal static bool ShopSealMakesRefreshFree(RunState run)
@@ -576,8 +625,10 @@ namespace DarkLegion.Core
         private static void TryDrySpring(BattleContext ctx, OfficialRelicState state, int cost)
         {
             if (state.N02Used || cost <= 0) return;
+            NoteOpportunity(ctx, RelicIds.NormalDrySpring);
             ctx.Player.CurrentCrystal += 1;
             state.N02Used = true;
+            ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.NormalDrySpring, ctx.Turn);
         }
 
         /// <summary>드로우 기록이 지금 쓰는 카드를 출처·원인으로 남기도록 함께 담아 둔다.</summary>
@@ -599,9 +650,10 @@ namespace DarkLegion.Core
         {
             if (state.N03Used || ctx.Player.Deck == null) return;
             if (ctx.Player.Deck.Hand.Count >= RuntimeDeck.HandLimit) return;
+            if (ctx.Player.Deck.CanDrawToHand) NoteOpportunity(ctx, RelicIds.NormalOldMap);
             int before = ctx.Player.Deck.Hand.Count;
             var drawn = ctx.Player.Deck.Draw(1);
-            if (drawn.Count > 0 && ctx.Player.Deck.Hand.Count > before) state.N03Used = true;
+            if (drawn.Count > 0 && ctx.Player.Deck.Hand.Count > before) { state.N03Used = true; ctx.MeasurementObserver?.OnRelicTriggered(RelicIds.NormalOldMap, ctx.Turn); }
         }
 
         private static bool IsCardShieldSource(BattleContext ctx)

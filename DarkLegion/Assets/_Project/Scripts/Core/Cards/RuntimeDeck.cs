@@ -233,6 +233,9 @@ namespace DarkLegion.Core
 
         internal bool HasHandSpace => _hand.Count < HandLimit;
 
+        /// <summary>지금 1장을 뽑으면 손패에 들어오는지. <see cref="Draw(int)"/>와 같은 조건을 보는 조회 전용이다.</summary>
+        internal bool CanDrawToHand => HasHandSpace && (_draw.Count > 0 || _discard.Exists(c => !c.TopDirectUsedInBattle));
+
         /// <summary>드로우로 손패에 들어온 카드. 손패 10장이라 버린 더미로 간 카드는 알리지 않는다.</summary>
         public event System.Action<RuntimeCard> DrawnToHand;
 

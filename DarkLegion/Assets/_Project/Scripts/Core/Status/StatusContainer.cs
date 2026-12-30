@@ -43,6 +43,7 @@ namespace DarkLegion.Core
         private readonly Dictionary<StatusType, DotAttributionLedger> _dotAttribution = new Dictionary<StatusType, DotAttributionLedger>();
         private StatusSource _pendingDotSource;
         private int _lastDotRecordOrder;
+        private int _measuredPoisonBonus; // 관측자 전달용: 이번 Poison 부여에 RD17-N06이 더한 양
 
         private sealed class TimedAttackBuff
         {
@@ -65,6 +66,10 @@ namespace DarkLegion.Core
         }
 
         public bool Has(StatusType type) => Stacks(type) > 0;
+
+        /// <summary>Shield 두 구획의 현재 양 (조회 전용, IMP-063 EXEC-03 PM-F01).</summary>
+        internal int NormalShield => _normalShield;
+        internal int EnemyPhaseShield => _enemyPhaseShield;
 
         /// <summary>직접 공격 자격. Bind·Stun이 막는다. 반격은 이 값을 보지 않는다 (`RD-10` A01).</summary>
         public bool CanDirectAttack => !Has(StatusType.Bind) && !Has(StatusType.Stun);
@@ -115,6 +120,7 @@ namespace DarkLegion.Core
             };
             _defenseBuffs.Add(buff);
             Notify($"DefBuff:{definitionId}#{buff.Key}", "Grant", amount, TimedDefenseBonus, false);
+            _owner.MeasurementContext?.NotifyStateChange(_owner, BattleStateChangeKind.TimedDefenseGained, null, 0, amount, definitionId);
             return true;
         }
 
@@ -162,12 +168,19 @@ namespace DarkLegion.Core
                 case StatusType.Burn:
                 case StatusType.Poison:
                     int oldStacks = Stacks(type);
+                    int requested = amount;
                     if (type == StatusType.Poison && context != null)
                         amount = OfficialRelicEffects.AdjustPoisonGrant(context, _owner, amount);
+                    // 상한 20에 걸린 스택에는 이름표가 없다. 유물 몫은 실제로 늘어난 스택 가운데 요청분을 넘은 것뿐이다.
+                    _measuredPoisonBonus = System.Math.Max(0, System.Math.Min(MaxDotStacks, oldStacks + amount) - oldStacks - requested);
                     _values[type] = System.Math.Min(MaxDotStacks, oldStacks + amount);
                     _pendingDotSource = source;
                     try { Changed(type, before, before == 0 ? "New" : "Stack"); }
-                    finally { _pendingDotSource = StatusSource.Unattributed; }
+                    finally
+                    {
+                        _pendingDotSource = StatusSource.Unattributed;
+                        _measuredPoisonBonus = 0;
+                    }
                     if (type == StatusType.Burn && _owner is RuntimeEnemy && _values[type] > oldStacks && context != null)
                         MonsterEffects.OnEnemyBurnApplied(context);
                     if (_values[type] > oldStacks) NoteTrapCondition(type, context);
@@ -265,6 +278,7 @@ namespace DarkLegion.Core
                 {
                     _defenseBuffs.RemoveAt(i);
                     Notify($"DefBuff:{buff.DefinitionId}#{buff.Key}", "Expire", -buff.Amount, TimedDefenseBonus, false);
+                    _owner.MeasurementContext?.NotifyStateChange(_owner, BattleStateChangeKind.TimedDefenseExpired, null, buff.Amount, 0, buff.DefinitionId);
                 }
             }
             foreach (var type in Durations)
@@ -277,6 +291,7 @@ namespace DarkLegion.Core
         /// <summary>전투 종료: Poison을 포함해 전부 지운다 (D-08).</summary>
         internal void ClearAll()
         {
+            _owner.MeasurementContext?.NotifyStateChange(_owner, BattleStateChangeKind.StatusesCleared, null, _owner.Shield, 0, "ClearAll");
             _values.Clear();
             _skipNextExpiry.Clear();
             _lifetimes.Clear();
@@ -298,7 +313,11 @@ namespace DarkLegion.Core
             _enemyPhaseShield = 0;
             WriteShield();
             // 합계는 그대로지만 구획이 바뀐다 (`RD-10` T02, RD-19 Shield 두 구획). 변화량 0, 구획은 상세 코드에 남긴다.
-            if (moved > 0) Notify($"Shield#{LifetimeKey(StatusType.Shield)}", "Promote", 0, _owner.Shield, true);
+            if (moved > 0)
+            {
+                Notify($"Shield#{LifetimeKey(StatusType.Shield)}", "Promote", 0, _owner.Shield, true);
+                Measure(StatusType.Shield, _owner.Shield, _owner.Shield, "Promote");
+            }
         }
 
         /// <summary>
@@ -333,7 +352,9 @@ namespace DarkLegion.Core
         {
             _normalShield = value;
             _enemyPhaseShield = 0;
+            int before = _owner.Shield;
             _owner.SetShieldAmount(value);
+            if (before != value) Measure(StatusType.Shield, before, value, "Adopt");
         }
 
         private void WriteShield()
@@ -362,7 +383,20 @@ namespace DarkLegion.Core
             int shownKey = key;
             if (after > 0 && key == 0) _lifetimes[type] = shownKey = ++_lastLifetime;
             else if (after == 0) _lifetimes.Remove(type);
-            if (after != before) Notify($"{type}#{shownKey}", reason, after - before, after, type == StatusType.Shield);
+            if (after != before)
+            {
+                Notify($"{type}#{shownKey}", reason, after - before, after, type == StatusType.Shield);
+                Measure(type, before, after, reason);
+            }
+        }
+
+        /// <summary>실제로 일어난 변화를 관측자에게 알린다. 관측자가 없으면 아무 일도 하지 않는다 (IMP-063 EXEC-03 PM-F01).</summary>
+        private void Measure(StatusType type, int before, int after, string reason)
+        {
+            _owner.MeasurementContext?.NotifyStateChange(_owner, BattleStateChangeKind.StatusChanged, type, before, after, reason,
+                _measuredPoisonBonus, _measuredPoisonBonus > 0
+                    ? new BattleMeasurementSource(BattleMeasurementSourceKind.Relic, RelicIds.NormalPoisonVial)
+                    : default(BattleMeasurementSource));
         }
 
         /// <summary>Burn·Poison의 실제 증감만 따라간다. 늘어난 양은 이번 부여 측, 0이 되면 수명과 함께 기록을 비운다.</summary>

@@ -455,6 +455,10 @@ namespace DarkLegion.Sim
     {
         private const string VirtualSaveDir = "mem://official-sim";
         private readonly OfficialProductCatalog _catalog;
+        private OfficialRunTelemetryCollector _activeCollector;
+        private OfficialBattleMeasurementCollector _lastStandaloneBattleCollector;
+        private Action<RunState> _scenarioSetup;
+        private IBattleMeasurementObserver _scenarioObserver;
 
         public OfficialProductCatalog Catalog => _catalog;
 
@@ -480,7 +484,14 @@ namespace DarkLegion.Sim
             var started = _catalog.TryStartOfficialRun(runId, runSeed, classId, profile, tutorialEnabled: false);
             if (!started.Started || started.Run == null)
                 throw new InvalidOperationException("공식 런 시작 실패: " + started.Status);
+            _scenarioSetup?.Invoke(started.Run);
             var battle = DarkLegion.Core.RunBattle.StartOfficial(started.Run, _catalog, encounterId, battleSeed);
+            if (_scenarioObserver != null) battle.MeasurementObserver = _scenarioObserver;
+            if (_activeCollector != null)
+            {
+                _lastStandaloneBattleCollector = _activeCollector.BeginBattle(
+                    battle, 0, battle.BattleFloor, encounterId, started.Run.Deck.Select(c => c.CardId), started.Run.Relics);
+            }
             // EXEC-03 R04-D03: BattleScreenSession.Open 내부 BeginPlayerTurn()(JU#1) 이벤트 유실을 방지하기 위해 Open 직전에 Sink를 부착한다.
             var preSink = OfficialBattleSessionAdapter.AttachPreOpenEventSink(battle);
             var session = BattleScreenSession.Open(started.Run, battle);
@@ -492,6 +503,49 @@ namespace DarkLegion.Sim
 
         internal static string FullRunId(string classId, long seed) =>
             "SIM-RUN-" + classId + "-" + seed.ToString(CultureInfo.InvariantCulture);
+
+        /// <summary>공식 단일 인카운터 전투를 실행하면서 비침습 측정 텔레메트리(TCR-1 반사실·유물 발동·S_def 등)를 함께 수집한다 (IMP-063 EXEC-02).</summary>
+        public OfficialSimResult RunBattleWithTelemetry(
+            OfficialBattleSimRequest request,
+            IOfficialSimulationPolicy policy,
+            out OfficialRunTelemetry telemetry)
+        {
+            var collector = new OfficialRunTelemetryCollector(_catalog);
+            _activeCollector = collector;
+            _lastStandaloneBattleCollector = null;
+            try
+            {
+                var res = RunBattle(request, policy);
+                telemetry = collector.Build(res);
+                return res;
+            }
+            finally
+            {
+                _activeCollector = null;
+                _lastStandaloneBattleCollector = null;
+            }
+        }
+
+        /// <summary>
+        /// 전투 시작 전의 런(덱·유물·노드 버프·층 디버프)만 시나리오대로 갖춘 뒤 공식 Core 전투를 그대로 실행한다 (IMP-063 EXEC-03 PM-F06·F08).
+        /// 전투 규칙과 판정은 건드리지 않는다. 결과는 기믹·한도 감사용이며 밸런스 표본이 아니다.
+        /// </summary>
+        internal OfficialSimResult RunScenarioBattle(
+            OfficialBattleSimRequest request, IOfficialSimulationPolicy policy, Action<RunState> scenarioSetup, out OfficialRunTelemetry telemetry)
+        {
+            _scenarioSetup = scenarioSetup ?? throw new ArgumentNullException(nameof(scenarioSetup));
+            try { return RunBattleWithTelemetry(request, policy, out telemetry); }
+            finally { _scenarioSetup = null; }
+        }
+
+        /// <summary>시나리오대로 갖춘 런으로 공식 전투를 열기만 한다. 관측자는 첫 플레이어 턴 전에 붙어 전투 시작 효과를 본다 (PM-F08).</summary>
+        internal OfficialBattleSessionAdapter OpenScenarioBattle(OfficialBattleSimRequest request, Action<RunState> scenarioSetup, IBattleMeasurementObserver observer)
+        {
+            _scenarioSetup = scenarioSetup ?? throw new ArgumentNullException(nameof(scenarioSetup));
+            _scenarioObserver = observer;
+            try { return OpenBattle(request); }
+            finally { _scenarioSetup = null; _scenarioObserver = null; }
+        }
 
         /// <summary>공식 단일 인카운터 전투를 정책으로 실행한다.</summary>
         public OfficialSimResult RunBattle(OfficialBattleSimRequest request, IOfficialSimulationPolicy policy)
@@ -584,6 +638,8 @@ namespace DarkLegion.Sim
                 };
                 battleRecord.AutoAttackTrace.AddRange(adapter.AutoAttackTrace);
                 result.Battles.Add(battleRecord);
+                if (_activeCollector != null && _lastStandaloneBattleCollector != null)
+                    _activeCollector.EndBattle(_lastStandaloneBattleCollector, adapter.Context, battleRecord, settings.ClassId, settings.Seed);
 
                 result.Outcome = battleOutcome;
                 result.Classification = ClassificationOf(battleOutcome);
@@ -614,6 +670,26 @@ namespace DarkLegion.Sim
             catch (Exception ex)
             {
                 return FailStandaloneBattleWithError(result, "UNHANDLED_EXCEPTION", ex.GetType().Name + ": " + ex.Message, adapter);
+            }
+        }
+
+        /// <summary>공식 5층 45노드 런을 실행하면서 비침습 측정 텔레메트리(TCR-1 반사실·카드 제시·유물 발동·S_def 등)를 함께 수집한다 (IMP-063 EXEC-02).</summary>
+        public OfficialSimResult RunWithTelemetry(
+            OfficialSimRequest request,
+            IOfficialSimulationPolicy policy,
+            out OfficialRunTelemetry telemetry)
+        {
+            var collector = new OfficialRunTelemetryCollector(_catalog);
+            _activeCollector = collector;
+            try
+            {
+                var res = Run(request, policy);
+                telemetry = collector.Build(res);
+                return res;
+            }
+            finally
+            {
+                _activeCollector = null;
             }
         }
 
@@ -696,6 +772,7 @@ namespace DarkLegion.Sim
 
                 BattleContext pendingSpecialBattle = null;
                 int totalSteps = 0;
+                _activeCollector?.ObserveRun(checkpoint.Run, null, checkpoint.Run.CurrentNodeId);
 
                 while (true)
                 {
@@ -802,6 +879,7 @@ namespace DarkLegion.Sim
                         ref pendingEventCardChoices,
                         out string stopReason,
                         out string errorCode);
+                    _activeCollector?.ObserveRun(checkpoint.Run, canonical.Kind, runCmdNodeId);
 
                     // EXEC05-D04: 명령 실행 결과로 공식 RunState.Outcome이 이미 종료 상태로 전이된 경우
                     // AfterRunCommand 경계와 RunFinal이 권위 RunOutcome과 불일치(InProgress 잔류)하지 않도록 즉시 동기화한다.
@@ -839,7 +917,8 @@ namespace DarkLegion.Sim
                         autoAttackBlockAfter: null,
                         executionOutcome: execOutcome,
                         openedBattleIndex: openedBattle ? battlesBefore : -1,
-                        openedEncounterId: openedBattle ? result.Battles[battlesBefore].EncounterId : null);
+                        openedEncounterId: openedBattle ? result.Battles[battlesBefore].EncounterId : null,
+                        lastCardSequence: LastRunCardSequence(checkpoint.Run));
 
                     if (settings.RecordBoundaryStates)
                     {
@@ -936,13 +1015,14 @@ namespace DarkLegion.Sim
                         {
                             return RunNodeBattle(checkpoint, isSpecialEventBattle: true, request, policy, result, ref pendingSpecialCards, ref pendingSpecialBattle, out stopReason, out errorCode);
                         }
-                        var st = checkpoint.TryEnterEvent(out _);
+                        var st = checkpoint.TryEnterEvent(out var entered);
                         if (st != OfficialCheckpointStatus.Ok)
                         {
                             errorCode = CheckpointErrorCode(st, "ENTER_EVENT_FAILED");
                             stopReason = st + ":" + checkpoint.LastActionStatus;
                             return OfficialSimOutcome.SimulationError;
                         }
+                        _activeCollector?.RecordEventOpportunity(entered?.EventId, nodeId);
                         return OfficialSimOutcome.InProgress;
                     }
                     if (kind == NodeKind.Shop)
@@ -975,7 +1055,13 @@ namespace DarkLegion.Sim
                 case OfficialSimCommandKind.ConfirmRewardCard:
                 case OfficialSimCommandKind.SkipRewardCard:
                 {
+                    string[] preRewardChoices = (_activeCollector != null && checkpoint.TryGetRevealedReward(out var preReward) && preReward.CardChoices != null)
+                        ? preReward.CardChoices.ToArray()
+                        : null;
                     int? cardIdx = command.Kind == OfficialSimCommandKind.ConfirmRewardCard ? command.ChoiceIndex : null;
+                    string pickedCardId = (preRewardChoices != null && cardIdx.HasValue && cardIdx.Value >= 0 && cardIdx.Value < preRewardChoices.Length)
+                        ? preRewardChoices[cardIdx.Value]
+                        : null;
                     var st = checkpoint.TryConfirmReward(cardIdx);
                     if (st != OfficialCheckpointStatus.Ok)
                     {
@@ -983,6 +1069,8 @@ namespace DarkLegion.Sim
                         stopReason = st + ":" + checkpoint.LastActionStatus;
                         return OfficialSimOutcome.SimulationError;
                     }
+                    if (_activeCollector != null && preRewardChoices != null)
+                        _activeCollector.RecordOffers(preRewardChoices, pickedCardId, "BattleReward");
                     var comp = checkpoint.TryCompleteNode(out _);
                     if (comp != OfficialCheckpointStatus.Ok)
                     {
@@ -1004,6 +1092,13 @@ namespace DarkLegion.Sim
                         errorCode = CheckpointErrorCode(st, "CORE_REJECTED_SPECIAL_REWARD");
                         stopReason = st + ":" + checkpoint.LastActionStatus;
                         return OfficialSimOutcome.SimulationError;
+                    }
+                    if (_activeCollector != null && pendingSpecialCards != null && pendingSpecialCards.Count > 0)
+                    {
+                        string pickedSpecial = (!skip && idx.HasValue && idx.Value >= 0 && idx.Value < pendingSpecialCards.Count)
+                            ? pendingSpecialCards[idx.Value]
+                            : null;
+                        _activeCollector.RecordOffers(pendingSpecialCards, pickedSpecial, "SpecialEventReward");
                     }
                     pendingSpecialCards = null;
                     pendingSpecialBattle = null;
@@ -1038,6 +1133,8 @@ namespace DarkLegion.Sim
 
                 case OfficialSimCommandKind.ShopRefresh:
                 {
+                    bool sealOwned = run.Relics.Contains(RelicIds.NormalShopSeal);
+                    bool sealFree = OfficialRelicEffects.ShopSealMakesRefreshFree(run);
                     var st = checkpoint.TryRefreshShop(out _);
                     if (st != OfficialCheckpointStatus.Ok)
                     {
@@ -1045,6 +1142,7 @@ namespace DarkLegion.Sim
                         stopReason = st + ":" + checkpoint.LastActionStatus;
                         return OfficialSimOutcome.SimulationError;
                     }
+                    _activeCollector?.RecordShopRefresh(sealOwned, sealFree);
                     return OfficialSimOutcome.InProgress;
                 }
 
@@ -1155,8 +1253,10 @@ namespace DarkLegion.Sim
                         RemoveInstanceId = command.RemoveCardInstanceId
                     };
                     var st = checkpoint.TrySelectEvent(req, out var evRes);
-                    if (st == OfficialCheckpointStatus.ActionRejected && evRes != null && evRes.NeedsLethalConfirm)
+                    // 치명 확인 요청은 선택이 아니라 대기다. Core는 이것을 Ok와 함께 돌려주므로 상태값이 아니라 요청 여부로 가른다 (EXEC-06 PM-R01).
+                    if (evRes != null && evRes.NeedsLethalConfirm)
                     {
+                        _activeCollector?.NoteLethalOption(nodeId, req.Option);
                         pendingEventLethalGen = evRes.Generation;
                         pendingEventCardChoices = null;
                         return OfficialSimOutcome.InProgress;
@@ -1167,6 +1267,8 @@ namespace DarkLegion.Sim
                         stopReason = st + ":" + checkpoint.LastActionStatus;
                         return OfficialSimOutcome.SimulationError;
                     }
+                    if (_activeCollector != null && evRes != null)
+                        _activeCollector.RecordEventSelection(evRes.EventId, nodeId, req.Option);
                     pendingEventCardChoices = (evRes != null && evRes.NeedsCardChoice)
                         ? OfficialSimFreeze.List(evRes.CardChoices)
                         : null;
@@ -1185,7 +1287,7 @@ namespace DarkLegion.Sim
                         SkipCard = skip
                     };
                     var st = checkpoint.TrySelectEvent(req, out var evRes);
-                    if (st == OfficialCheckpointStatus.ActionRejected && evRes != null && evRes.NeedsLethalConfirm)
+                    if (evRes != null && evRes.NeedsLethalConfirm)
                     {
                         pendingEventLethalGen = evRes.Generation;
                         pendingEventCardChoices = null;
@@ -1196,6 +1298,13 @@ namespace DarkLegion.Sim
                         errorCode = CheckpointErrorCode(st, "CORE_REJECTED_EVENT_CARD");
                         stopReason = st + ":" + checkpoint.LastActionStatus;
                         return OfficialSimOutcome.SimulationError;
+                    }
+                    if (_activeCollector != null && evRes != null)
+                    {
+                        if (pendingEventCardChoices != null)
+                            _activeCollector.RecordOffers(pendingEventCardChoices,
+                                !skip && command.ChoiceIndex.HasValue && command.ChoiceIndex.Value >= 0 && command.ChoiceIndex.Value < pendingEventCardChoices.Count
+                                    ? pendingEventCardChoices[command.ChoiceIndex.Value] : null, "Event");
                     }
                     pendingEventCardChoices = (evRes != null && evRes.NeedsCardChoice)
                         ? OfficialSimFreeze.List(evRes.CardChoices)
@@ -1233,6 +1342,7 @@ namespace DarkLegion.Sim
                         stopReason = st + ":" + checkpoint.LastActionStatus;
                         return OfficialSimOutcome.SimulationError;
                     }
+                    _activeCollector?.ConfirmLethalOption(nodeId);
                     return OfficialSimOutcome.InProgress;
                 }
 
@@ -1304,6 +1414,12 @@ namespace DarkLegion.Sim
                 encounterId = _catalog.EncounterIdAt(floor, node);
             }
 
+            OfficialBattleMeasurementCollector battleCollector = null;
+            if (_activeCollector != null)
+            {
+                battleCollector = _activeCollector.BeginBattle(
+                    battle, result.Battles.Count, floor, encounterId, run.Deck.Select(c => c.CardId), run.Relics);
+            }
             // EXEC-03 R04-D03: BattleScreenSession.Open 내부 BeginPlayerTurn()(JU#1) 이벤트 유실을 방지하기 위해 Open 직전에 Sink를 부착한다.
             var preSink = OfficialBattleSessionAdapter.AttachPreOpenEventSink(battle);
             var session = BattleScreenSession.Open(run, battle);
@@ -1399,6 +1515,8 @@ namespace DarkLegion.Sim
             };
             battleRec.AutoAttackTrace.AddRange(adapter.AutoAttackTrace);
             result.Battles.Add(battleRec);
+            if (_activeCollector != null && battleCollector != null)
+                _activeCollector.EndBattle(battleCollector, battle, battleRec, settings.ClassId, settings.Seed);
 
             if (battleOutcome == OfficialSimOutcome.SimulationError)
             {
@@ -1627,6 +1745,10 @@ namespace DarkLegion.Sim
                 }
             }
         }
+
+        /// <summary>런에 등록된 마지막 카드 번호. 전투 안에서만 쓰는 임시 카드 번호는 등록되지 않으므로 세지 않는다.</summary>
+        private static int LastRunCardSequence(RunState run) =>
+            (run.IdRegistry == null ? Enumerable.Empty<int>() : run.IdRegistry.SnapshotRecords().Where(r => r.Id.Kind == RunInstanceKind.Card).Select(r => r.Id.Sequence)).DefaultIfEmpty(0).Max();
 
         /// <summary>실행 루프가 그 전투에서 실제로 내린 명령 수. 실행기가 거부한 마지막 명령도 센다 (EXEC06-D03).</summary>
         private static int CountBattleCommands(OfficialSimResult result, int battleIndex)

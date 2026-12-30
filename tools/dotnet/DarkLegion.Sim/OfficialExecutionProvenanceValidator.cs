@@ -20,6 +20,7 @@ namespace DarkLegion.Sim
             var ctx = new Context(result, save, issues, maxIssues);
             ValidateSettings(ctx);
             ValidateCommandLedger(ctx);
+            ValidateCardSequences(ctx);
             ValidateBattleOwnership(ctx);
             ValidateAutoAttackInvocations(ctx);
             ValidateTermination(ctx);
@@ -254,6 +255,33 @@ namespace DarkLegion.Sim
             }
         }
 
+        /// <summary>런 명령이 적은 마지막 카드 번호는 줄지 않고, 카드를 줄 수 있는 명령에서만 늘며, 공식 저장의 카드 번호 기록에서 시작 덱으로 시작해 마지막 카드로 끝난다.</summary>
+        private static void ValidateCardSequences(Context c)
+        {
+            foreach (var rec in c.ByBattle.SelectMany(b => b))
+                if (rec.LastCardSequence.HasValue) c.Add($"CommandExecution[{rec.CommandIndex - 1}]CardSequenceOnBattleCommand:{rec.LastCardSequence}");
+            if (c.IsError || c.Save?.IdRegistry?.Records == null || c.RunCommands.Count == 0) return;
+            var cards = new HashSet<int>(c.Save.IdRegistry.Records.Where(r => r.Kind == RunInstanceKind.Card).Select(r => r.Sequence));
+            int? last = null;
+            // 첫 명령은 첫 전투로 들어가는 이동이라 카드를 주지 않는다. 그 전투의 시작 덱이 곧 시작 덱이다.
+            var firstDeck = c.RunCommands[0].OpenedBattleIndex == 0 ? c.Result.Battles.FirstOrDefault()?.InitialBattleSnapshot : null;
+            if (firstDeck != null)
+                last = firstDeck.Sections.Where(s => s.Key.StartsWith("Deck.", StringComparison.Ordinal)).SelectMany(s => s.Value.Split('|'))
+                    .Select(x => int.TryParse(x.Split(':')[0], NumberStyles.None, CultureInfo.InvariantCulture, out int id) && cards.Contains(id) ? id : 0).DefaultIfEmpty(0).Max();
+            foreach (var rec in c.RunCommands)
+            {
+                string at = $"CommandExecution[{rec.CommandIndex - 1}]";
+                if (!rec.LastCardSequence.HasValue) { c.Add($"{at}CardSequenceMissing"); continue; }
+                int now = rec.LastCardSequence.Value;
+                if (!cards.Contains(now)) c.Add($"{at}CardSequenceNotInSave:{now}");
+                if (last.HasValue && now < last.Value) c.Add($"{at}CardSequenceReversed:{last}->{now}");
+                if (last.HasValue && now > last.Value && OfficialCardRoutes.Of(rec.Command.Kind).StartsWith("Other:", StringComparison.Ordinal))
+                    c.Add($"{at}CardSequenceIssuedByOtherCommand:{rec.Command.Kind}:{last}->{now}");
+                last = now;
+            }
+            if (cards.Count > 0 && last.HasValue && last.Value != cards.Max()) c.Add($"CardSequenceMismatchSave:lastCommand={last},save={cards.Max()}");
+        }
+
         private static bool IsBattleOnly(OfficialSimCommandKind kind) =>
             kind == OfficialSimCommandKind.PlayCard
             || kind == OfficialSimCommandKind.Attack
@@ -328,6 +356,11 @@ namespace DarkLegion.Sim
                 if (!battleError)
                 {
                     // 적 턴 도중 끝난 전투는 다음 턴을 열지 않으므로 마지막 EndTurn이 턴을 올리지 않는다.
+                    // 다음 턴을 여는 처리 중에 끝났으면(드로우한 저주 피해 등) 그 턴은 이미 열렸다. 첫 처리 단위는 1턴을 연 것이다.
+                    if (batches != null && batches.Count > 1 && batches[batches.Count - 1]?.InputActionKind == "PlayerTurnStart"
+                        && cmds.Count > 0 && cmds[cmds.Count - 1].Command.Kind == OfficialSimCommandKind.EndTurn
+                        && cmds[cmds.Count - 1].ExecutionOutcome.HasValue && IsBattleTerminal(cmds[cmds.Count - 1].ExecutionOutcome.Value))
+                        expectedTurn++;
                     if (battle.Turns != expectedTurn)
                         c.Add($"{p}TurnsMismatchEndTurnHistory:record={battle.Turns},expected={expectedTurn}");
                 }
@@ -1082,6 +1115,7 @@ namespace DarkLegion.Sim
                 if (x.AutoAttackSteps != y.AutoAttackSteps) D("AutoAttackSteps", x.AutoAttackSteps, y.AutoAttackSteps);
                 if (x.AutoAttackBlockAfter != y.AutoAttackBlockAfter) D("AutoAttackBlockAfter", x.AutoAttackBlockAfter, y.AutoAttackBlockAfter);
                 if (x.ExecutionOutcome != y.ExecutionOutcome) D("ExecutionOutcome", x.ExecutionOutcome, y.ExecutionOutcome);
+                if (x.LastCardSequence != y.LastCardSequence) D("LastCardSequence", x.LastCardSequence, y.LastCardSequence);
                 if (x.OpenedBattleIndex != y.OpenedBattleIndex) D("OpenedBattleIndex", x.OpenedBattleIndex, y.OpenedBattleIndex);
                 if (!string.Equals(x.OpenedEncounterId, y.OpenedEncounterId, StringComparison.Ordinal)) D("OpenedEncounterId", x.OpenedEncounterId, y.OpenedEncounterId);
             }

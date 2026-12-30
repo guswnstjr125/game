@@ -146,7 +146,8 @@ AutoAttackSteps|원본|성공한 자동 공격 단계|실행기 카운터, Attac
 AutoAttackBlockAfter|원본|실행 직후 Core의 자동 공격 답|Core NextAutoAttack|런 명령은 null|P:CoreAutoAttackBlock:공격 뒤가 아닌 명령에서는 값이 쓰이지 않고 결과 안에 두 번째 근거도 없다. 전체 자동 공격의 정지 사유와 모순되는 값은 모두 거부한다
 ExecutionOutcome|원본|실행기가 돌려준 결과|실행기 반환값, 경계 기록|예외로 끝난 오류 실행만 null|S:CoreAutoAttackBlockContradictsOutcome
 OpenedBattleIndex|원본|이 명령이 연 전투|전투 기록 추가 여부|열지 않으면 -1|S:OpenedBattle
-OpenedEncounterId|원본|연 전투의 편성|전투 진입 시 확정한 편성|열지 않으면 null|S:OpenedBattle"),
+OpenedEncounterId|원본|연 전투의 편성|전투 진입 시 확정한 편성|열지 않으면 null|S:OpenedBattle
+LastCardSequence|원본|런에 등록된 마지막 카드 번호|RunState IdRegistry, 저장의 카드 번호 기록|전투 명령·끝나지 못한 명령은 null|S:CardSequence"),
 
             T<OfficialAutoAttackInvocationRecord>("자동 공격 명령이 끝난 직후 실행기가 만든다", "전투 기록이 소유, 불변", "자동 공격 분석", @"
 CommandIndex|원본|호출한 명령|명령 실행 기록|그 전투의 자동 공격 명령만|S:InvocationMissing

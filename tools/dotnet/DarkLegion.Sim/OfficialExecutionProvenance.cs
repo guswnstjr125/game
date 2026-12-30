@@ -266,6 +266,8 @@ namespace DarkLegion.Sim
         public int OpenedBattleIndex { get; }
         /// <summary>이 런 명령이 연 전투의 공식 인카운터. 전투를 열지 않았으면 null.</summary>
         public string OpenedEncounterId { get; }
+        /// <summary>이 런 명령이 끝난 직후 런에 등록된 마지막 카드 번호. 앞 명령의 값보다 크면 그 사이 번호가 이 명령이 만든 카드다. 전투 명령이거나 끝나지 못한 명령이면 null.</summary>
+        public int? LastCardSequence { get; }
 
         public OfficialCommandExecutionRecord(
             int commandIndex,
@@ -281,7 +283,8 @@ namespace DarkLegion.Sim
             AutoAttackStop? autoAttackBlockAfter,
             OfficialSimOutcome? executionOutcome,
             int openedBattleIndex = -1,
-            string openedEncounterId = null)
+            string openedEncounterId = null,
+            int? lastCardSequence = null)
         {
             CommandIndex = commandIndex;
             Command = command;
@@ -297,6 +300,7 @@ namespace DarkLegion.Sim
             ExecutionOutcome = executionOutcome;
             OpenedBattleIndex = openedBattleIndex;
             OpenedEncounterId = openedEncounterId;
+            LastCardSequence = lastCardSequence;
         }
 
         internal static OfficialCommandExecutionRecord StartedRunCommand(int commandIndex, OfficialSimCommand command, string nodeId) =>

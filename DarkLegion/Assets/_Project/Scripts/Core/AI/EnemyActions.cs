@@ -543,7 +543,7 @@ namespace DarkLegion.Core
                 case "AoE+SelfDeath":
                     // FIX-014-01: 적·보스 광역 공격을 단일 피해 묶음(DamageGroupAction)으로 실행 (`RD05-W01~W06`·`X05`).
                     if (scope == IntentScope.PlayerOnly)
-                        Hit(ctx, self, ctx.Player, d.Value, isDirectAttack: false, eventSource: BattleEventSource.Area);
+                        Hit(ctx, self, ctx.Player, d.Value, isDirectAttack: false, eventSource: BattleEventSource.Area).IsArea = true;
                     else
                         ctx.Queue.EnqueueMain(DamageGroupAction.CreateArea(
                             source: self,

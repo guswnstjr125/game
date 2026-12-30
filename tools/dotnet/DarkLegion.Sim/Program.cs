@@ -15,6 +15,10 @@ namespace DarkLegion.Sim
             {
                 return RunOfficialCli(args);
             }
+            if (args.Length > 0 && args[0] == "--imp063-report")
+            {
+                return Imp063ReportCli.Run(args, Console.Out, Console.Error);
+            }
             string error;
             SimOptions options = SimOptions.Parse(args, out error);
             if (options == null)

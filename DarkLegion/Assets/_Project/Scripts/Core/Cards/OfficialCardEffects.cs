@@ -1139,7 +1139,11 @@ namespace DarkLegion.Core
                         else ctx.TryApplyTimedAttackBuff(m, effect.EffectId, step.Amount, Rounds(step.Duration));
                         break;
                     case "DefAdd":
-                        if (step.Duration == OfficialF1Duration.EntityOrBattleEnd) m.Defense.AdditiveModifier += step.Amount;
+                        if (step.Duration == OfficialF1Duration.EntityOrBattleEnd)
+                        {
+                            m.Defense.AdditiveModifier += step.Amount;
+                            m.MeasurementContext?.NotifyStateChange(m, BattleStateChangeKind.PermanentDefenseGained, null, 0, step.Amount, effect.EffectId);
+                        }
                         else ctx.TryApplyTimedDefenseBuff(m, effect.EffectId, step.Amount, Rounds(step.Duration));
                         break;
                     case "MaxHpAdd":
