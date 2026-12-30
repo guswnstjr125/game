@@ -336,9 +336,33 @@ namespace DarkLegion.Sim
                         foreach (var part in new[] { a.WeakAllocations, a.DefAllocations, a.FixedRedAllocations, a.ShieldAllocations })
                             if (part != null) contribution += part.Where(s => s.Category == Tcr1Category.Trap && s.SourceId == card.Id).Sum(s => (long)s.Amount);
                 }
+                int realAcquiredCount = 0;
+                int endDeckCopies = 0;
+                int removedAfterAcq = 0;
+                foreach (var p in accepted)
+                {
+                    int endCopies = p.Input.Result.FinalDeckCardIds.Count(c => c == card.Id);
+                    endDeckCopies += endCopies;
+                    var tel = p.Input.Telemetry;
+                    if (tel != null)
+                    {
+                        var acqs = tel.CardAcquisitions.Where(a => a.CardId == card.Id).ToArray();
+                        realAcquiredCount += acqs.Length;
+                        if (acqs.Length > 0)
+                        {
+                            var removedIds = new HashSet<int>(tel.CardRemovals.Select(rm => rm.InstanceId));
+                            int removedExplicit = acqs.Count(a => removedIds.Contains(a.InstanceId));
+                            removedAfterAcq += removedExplicit > 0 ? removedExplicit : Math.Max(0, acqs.Length - endCopies);
+                        }
+                    }
+                    else
+                    {
+                        realAcquiredCount += endCopies;
+                    }
+                }
                 list.Add(new TrapStatEntry(
                     card.Id, card.Class,
-                    accepted.Sum(p => p.Input.Result.FinalDeckCardIds.Count(c => c == card.Id)),
+                    realAcquiredCount,
                     own.Length, rounds.Length,
                     own.Count(t => !t.FiredRound.HasValue),
                     own.Count(t => t.RemovalReason == "Expired"),
@@ -346,7 +370,9 @@ namespace DarkLegion.Sim
                     own.Sum(t => t.CapReachedRounds),
                     acceptedFullRuns.Count(p => p.Input.Result.FinalDeckCardIds.Contains(card.Id)),
                     acceptedFullRuns.Count(p => p.Validation.IsFullRunVictory && p.Input.Result.FinalDeckCardIds.Contains(card.Id)),
-                    contribution));
+                    contribution,
+                    endDeckCopyCount: endDeckCopies,
+                    removedAfterAcquisitionCount: removedAfterAcq));
             }
             return list;
         }

@@ -254,28 +254,65 @@ namespace DarkLegion.Sim
             return new HCombat01Result(classId, encounterId, policy.PolicyId, battleSeed, snapshots);
         }
 
-        private static HCombat01HorizonSnapshot ExtractCombatHorizonSnapshot(
+        internal static HCombat01HorizonSnapshot ExtractCombatHorizonSnapshot(
             int horizon, OfficialSimResult res, OfficialBattleTelemetry bt, bool isFrozenCandidate)
         {
             var battle = res.Battles.FirstOrDefault();
-            DlHbeOutcomeRank rank = res.Outcome == OfficialSimOutcome.Victory
-                ? DlHbeOutcomeRank.Win
-                : (res.Outcome == OfficialSimOutcome.Defeat || res.Outcome == OfficialSimOutcome.Forfeited)
-                    ? DlHbeOutcomeRank.Loss
-                    : DlHbeOutcomeRank.Ongoing;
 
-            // PM-F06: D_off, K, S_def(생존 아군 잔존 HP+Shield), Alive, L_rm, SR 모두 비침습 Core 텔레메트리에서 직접 취득
-            // 경계에서 멈춘 전투는 h+1라운드의 턴 시작까지 열려 있다. 그때 생긴 효과를 빼고 h라운드 종료 상태를 쓴다.
+            // EXEC-04 PM-F06-R: 실행 오류·불법 명령·관측 불완전을 정상 ONGOING으로 변환하지 않고 명시적 오류 상태로 분리한다.
+            DlHbeHorizonExecutionStatus execStatus = DlHbeHorizonExecutionStatus.Normal;
+            string errorDetail = string.Empty;
+            DlHbeOutcomeRank rank;
+
+            if (res.Outcome == OfficialSimOutcome.IllegalCommand || res.IllegalCommandAttempts > 0)
+            {
+                execStatus = DlHbeHorizonExecutionStatus.IllegalCommand;
+                errorDetail = res.ErrorDetail ?? res.EndReason ?? "ILLEGAL_COMMAND";
+                rank = DlHbeOutcomeRank.Invalid;
+            }
+            else if (res.Outcome == OfficialSimOutcome.SimulationError)
+            {
+                execStatus = DlHbeHorizonExecutionStatus.SimulationError;
+                errorDetail = res.ErrorDetail ?? res.EndReason ?? "SIMULATION_ERROR";
+                rank = DlHbeOutcomeRank.Invalid;
+            }
+            else if (bt == null || bt.Tcr1Input == null || !bt.Tcr1Input.HasCompleteCounterfactuals || bt.Tcr1Input.HasEmergencyStop)
+            {
+                execStatus = DlHbeHorizonExecutionStatus.IncompleteObservation;
+                errorDetail = bt == null ? "TELEMETRY_MISSING" : string.Join(";", bt.Tcr1Input?.ObservationIssues ?? Array.Empty<string>());
+                rank = DlHbeOutcomeRank.Invalid;
+            }
+            else if (res.Outcome == OfficialSimOutcome.Victory)
+            {
+                rank = DlHbeOutcomeRank.Win;
+            }
+            else if (res.Outcome == OfficialSimOutcome.Defeat || res.Outcome == OfficialSimOutcome.Forfeited)
+            {
+                rank = DlHbeOutcomeRank.Loss;
+            }
+            else
+            {
+                rank = DlHbeOutcomeRank.Ongoing;
+            }
+
+            // PM-F06 / EXEC-04 PM-F06-R: 경계 h에서 멈춘 전투는 h+1라운드 시작 효과를 성과·자원·참고 지표 전부에서 배제한다.
             var boundary = rank == DlHbeOutcomeRank.Ongoing && bt?.LastRoundEnd != null && bt.LastRoundEnd.Round == horizon ? bt.LastRoundEnd : null;
             int dOff = boundary?.DOff ?? bt?.ActualEnemyEffectiveDamage ?? 0;
             int kCount = boundary?.Kills ?? bt?.ActualEnemyKills ?? 0;
             int sDef = boundary?.SDef ?? bt?.FinalAliveAlliesSDef ?? 0;
             int aliveAllies = boundary?.Alive ?? bt?.FinalAliveAlliesCount ?? 0;
-            int lRm = bt != null ? bt.SacrificeCount : 0;
-            int sr = bt != null ? bt.PeakAllySlotsOccupied : 0;
+            int lRm = boundary?.Sacrifices ?? (bt != null ? bt.SacrificeCount : 0);
+            int sr = boundary?.PeakAllies ?? (bt != null ? bt.PeakAllySlotsOccupied : 0);
 
             int cCr = 0, cCard = 0, cEx = 0, sb = 0;
-            if (battle != null && battle.EventLog != null)
+            if (boundary != null)
+            {
+                cCr = boundary.CCr;
+                cCard = boundary.CCard;
+                cEx = boundary.CEx;
+                sb = boundary.Sb;
+            }
+            else if (battle != null && battle.EventLog != null)
             {
                 foreach (var ev in battle.EventLog.Events)
                 {
@@ -295,11 +332,13 @@ namespace DarkLegion.Sim
 
             return new HCombat01HorizonSnapshot(
                 horizon,
-                frozenFromEarlyExit: isFrozenCandidate && actualRound < horizon,
+                frozenFromEarlyExit: execStatus == DlHbeHorizonExecutionStatus.Normal && isFrozenCandidate && actualRound < horizon,
                 actualTerminalRound: actualRound,
                 new DlHbePerformanceVector(rank, dOff, kCount, sDef, aliveAllies, sPl),
                 new DlHbeResourceVector(cCr, cCard),
-                new DlHbeAuxiliaryMetrics(cEx, lRm, sr, sb, actualRound));
+                new DlHbeAuxiliaryMetrics(cEx, lRm, sr, sb, actualRound),
+                executionStatus: execStatus,
+                errorDetail: errorDetail);
         }
 
         // ---------- Gate 2: H-EFFECT-01 ----------
@@ -553,7 +592,7 @@ namespace DarkLegion.Sim
             bool isExhaustiveOverAllLegalPaths, string searchCompletenessNote = null)
         {
             var all = (candidates ?? Array.Empty<DlHbeBudgetCandidate>()).Where(c => c != null && c.Horizon == horizon).ToArray();
-            var eligible = all.Where(c => c.IsLegalPath && c.Resource.CCr >= 0 && c.Resource.CCr <= crystalBudget).ToArray();
+            var eligible = all.Where(c => c.IsLegalPath && c.Performance.Res != DlHbeOutcomeRank.Invalid && c.Resource.CCr >= 0 && c.Resource.CCr <= crystalBudget).ToArray();
             int excluded = all.Length - eligible.Length;
 
             var nondom = new List<DlHbeBudgetCandidate>();
@@ -737,13 +776,104 @@ namespace DarkLegion.Sim
             var snap = ExtractCombatHorizonSnapshot(horizon, res, tel?.Battles.FirstOrDefault(), isFrozenCandidate: false);
             return new DlHbeBudgetCandidate(
                 string.Format(CultureInfo.InvariantCulture, "core_{0}_{1}_h{2}", kind, targetCardId, horizon), horizon,
-                isLegalPath: res.Outcome != OfficialSimOutcome.IllegalCommand && res.Outcome != OfficialSimOutcome.SimulationError,
+                isLegalPath: snap.IsValidEvaluation && res.Outcome != OfficialSimOutcome.IllegalCommand && res.Outcome != OfficialSimOutcome.SimulationError,
                 containsTargetCard: res.CommandExecutions.Any(ce => ce.Command != null && ce.Command.Kind == OfficialSimCommandKind.PlayCard && ce.Command.CardId == targetCardId),
                 performance: snap.Performance,
                 resource: snap.Resource,
                 auxiliary: snap.Auxiliary,
                 slotPlacementSignature: policy.SlotSignature,
                 initialStateHash: res.Battles.FirstOrDefault()?.InitialBattleSnapshot?.SummaryHash);
+        }
+
+        /// <summary>카드 사용·공격 명령에서 카드 ID와 실제 착지 슬롯·대상 선택(PickKeys/TargetUnitId/TargetId)을 모두 보존한 배치 서명 토큰을 만든다 (EXEC-04 PM-F07-R).</summary>
+        internal static string FormatPlacementToken(OfficialSimState state, OfficialSimCommand cmd)
+        {
+            if (cmd == null) return string.Empty;
+            if (cmd.Kind == OfficialSimCommandKind.Attack)
+                return string.Format(CultureInfo.InvariantCulture, "ATK:{0}->{1}", cmd.AttackerUnitId ?? "?", cmd.TargetUnitId ?? "?");
+            string card = cmd.CardId ?? string.Empty;
+            if (cmd.PickKeys != null && cmd.PickKeys.Count > 0)
+                return string.Format(CultureInfo.InvariantCulture, "{0}@{1}", card, string.Join(",", cmd.PickKeys));
+            if (cmd.CardInputType == CardInputType.Summon && state?.Battle?.Allies != null)
+            {
+                var freeSlot = state.Battle.Allies.FirstOrDefault(a => !a.Occupied);
+                if (freeSlot != null)
+                    return string.Format(CultureInfo.InvariantCulture, "{0}@Slot:{1}", card, freeSlot.Position);
+            }
+            if (!string.IsNullOrEmpty(cmd.TargetUnitId))
+                return string.Format(CultureInfo.InvariantCulture, "{0}@{1}", card, cmd.TargetUnitId);
+            if (!string.IsNullOrEmpty(cmd.TargetId))
+                return string.Format(CultureInfo.InvariantCulture, "{0}@{1}", card, cmd.TargetId);
+            return string.Format(CultureInfo.InvariantCulture, "{0}@{1}", card, cmd.CardInputType);
+        }
+
+        /// <summary>동일 카드 순서로 서로 다른 슬롯/대상 배치 경로를 실행해 경로 서명과 성과 차이를 비교한다 (EXEC-04 PM-F07-R).</summary>
+        internal static DlHbeBudgetCandidate RunTargetedCorePath(
+            OfficialCoreSimulator sim, string classId, string encounterId, long runSeed, int battleSeed,
+            int horizon, int crystalBudget, string targetCardId, string pathId,
+            Func<OfficialSimState, IReadOnlyList<OfficialSimCommand>, OfficialSimCommand> playChooser)
+        {
+            var policy = new TargetedBudgetPathPolicy(crystalBudget, playChooser);
+            var res = sim.RunBattleWithTelemetry(new OfficialBattleSimRequest
+            {
+                ClassId = classId,
+                EncounterId = encounterId,
+                RunSeed = runSeed,
+                BattleSeed = battleSeed,
+                MaxBattleTurnsSafetyLimit = horizon,
+                MaxActionsPerTurnSafetyLimit = 100
+            }, policy, out var tel);
+            var snap = ExtractCombatHorizonSnapshot(horizon, res, tel?.Battles.FirstOrDefault(), isFrozenCandidate: false);
+            return new DlHbeBudgetCandidate(
+                pathId, horizon,
+                isLegalPath: snap.IsValidEvaluation && res.Outcome != OfficialSimOutcome.IllegalCommand && res.Outcome != OfficialSimOutcome.SimulationError,
+                containsTargetCard: res.CommandExecutions.Any(ce => ce.Command != null && ce.Command.Kind == OfficialSimCommandKind.PlayCard && ce.Command.CardId == targetCardId),
+                performance: snap.Performance,
+                resource: snap.Resource,
+                auxiliary: snap.Auxiliary,
+                slotPlacementSignature: policy.SlotSignature,
+                initialStateHash: res.Battles.FirstOrDefault()?.InitialBattleSnapshot?.SummaryHash);
+        }
+
+        private sealed class TargetedBudgetPathPolicy : IOfficialSimulationPolicy
+        {
+            private readonly int _budget;
+            private readonly Func<OfficialSimState, IReadOnlyList<OfficialSimCommand>, OfficialSimCommand> _chooser;
+            private int _spent;
+            public string SlotSignature { get; private set; } = string.Empty;
+            public string PolicyId => "dlhbe-targeted-path";
+            public string PolicyVersion => "1.0";
+
+            public TargetedBudgetPathPolicy(int budget, Func<OfficialSimState, IReadOnlyList<OfficialSimCommand>, OfficialSimCommand> chooser)
+            {
+                _budget = budget;
+                _chooser = chooser;
+            }
+
+            public void BeginRun(OfficialSimRunContext context) { }
+            public void BeginBattle(OfficialSimBattleContext context) { _spent = 0; SlotSignature = string.Empty; }
+
+            public OfficialSimCommand SelectCommand(OfficialSimState state, IReadOnlyList<OfficialSimCommand> legalCommands)
+            {
+                var legal = legalCommands.Where(c => c.Kind != OfficialSimCommandKind.Forfeit).ToArray();
+                if (state.Battle != null && _chooser != null)
+                {
+                    var affordablePlays = legal.Where(c => c.Kind == OfficialSimCommandKind.PlayCard
+                        && _spent + state.Battle.Hand.First(h => h.InstanceId == c.CardInstanceId).Cost <= _budget).ToArray();
+                    if (affordablePlays.Length > 0)
+                    {
+                        var picked = _chooser(state, affordablePlays);
+                        if (picked != null && affordablePlays.Any(c => c.Equals(picked)))
+                        {
+                            _spent += state.Battle.Hand.First(h => h.InstanceId == picked.CardInstanceId).Cost;
+                            SlotSignature += (SlotSignature.Length > 0 ? ">" : "") + FormatPlacementToken(state, picked);
+                            return picked;
+                        }
+                    }
+                }
+                return legal.FirstOrDefault(c => c.Kind == OfficialSimCommandKind.AutoAttackAll || c.Kind == OfficialSimCommandKind.Attack)
+                    ?? legal.FirstOrDefault(c => c.Kind == OfficialSimCommandKind.EndTurn) ?? legal[0];
+            }
         }
 
         /// <summary>전투 시작부터 경계까지의 누적 Crystal이 예산을 넘지 않게만 카드를 쓴다.</summary>
@@ -783,7 +913,7 @@ namespace DarkLegion.Sim
                     if (plays.Length > 0)
                     {
                         _spent += plays[0].Cost;
-                        SlotSignature += (SlotSignature.Length > 0 ? ">" : "") + plays[0].Command.CardId;
+                        SlotSignature += (SlotSignature.Length > 0 ? ">" : "") + FormatPlacementToken(state, plays[0].Command);
                         return plays[0].Command;
                     }
                 }
@@ -802,12 +932,22 @@ namespace DarkLegion.Sim
                 return new HSynergy01Result(cardA, cardB, horizon, crystalBudget, false, "MISSING_ONE_OR_MORE_OF_4_PATHS", null, null, null, null, null, null, null, "UNDEFINED", evaluatedViaRealCorePaths);
 
             string tuple = $"({pathEmpty.Performance.Res},{pathA.Performance.Res},{pathB.Performance.Res},{pathAB.Performance.Res})";
-            if (!pathEmpty.IsLegalPath || !pathA.IsLegalPath || !pathB.IsLegalPath || !pathAB.IsLegalPath)
+            if (!pathEmpty.IsLegalPath || !pathA.IsLegalPath || !pathB.IsLegalPath || !pathAB.IsLegalPath
+                || pathEmpty.Performance.Res == DlHbeOutcomeRank.Invalid || pathA.Performance.Res == DlHbeOutcomeRank.Invalid
+                || pathB.Performance.Res == DlHbeOutcomeRank.Invalid || pathAB.Performance.Res == DlHbeOutcomeRank.Invalid)
                 return new HSynergy01Result(cardA, cardB, horizon, crystalBudget, false, "ILLEGAL_PATH_AMONG_4_PATHS", null, null, null, null, null, null, null, tuple, evaluatedViaRealCorePaths);
             if (pathEmpty.Resource.CCr > crystalBudget || pathA.Resource.CCr > crystalBudget || pathB.Resource.CCr > crystalBudget || pathAB.Resource.CCr > crystalBudget)
                 return new HSynergy01Result(cardA, cardB, horizon, crystalBudget, false, "BUDGET_EXCEEDED_AMONG_4_PATHS", null, null, null, null, null, null, null, tuple, evaluatedViaRealCorePaths);
             if (pathEmpty.Horizon != horizon || pathA.Horizon != horizon || pathB.Horizon != horizon || pathAB.Horizon != horizon)
                 return new HSynergy01Result(cardA, cardB, horizon, crystalBudget, false, "HORIZON_MISMATCH_AMONG_4_PATHS", null, null, null, null, null, null, null, tuple, evaluatedViaRealCorePaths);
+
+            // EXEC-04 PM-F07-R: 초기 상태 해시가 하나라도 존재하거나 실제 Core 경로이면 네 경로 모두 동일 초기 상태여야 한다.
+            var hashes = new[] { pathEmpty.InitialStateHash, pathA.InitialStateHash, pathB.InitialStateHash, pathAB.InitialStateHash };
+            if (evaluatedViaRealCorePaths || hashes.Any(h => !string.IsNullOrEmpty(h)))
+            {
+                if (hashes.Any(string.IsNullOrEmpty) || hashes.Distinct(StringComparer.Ordinal).Count() != 1)
+                    return new HSynergy01Result(cardA, cardB, horizon, crystalBudget, false, "INITIAL_STATE_MISMATCH_AMONG_4_PATHS", null, null, null, null, null, null, null, tuple, evaluatedViaRealCorePaths);
+            }
 
             return new HSynergy01Result(
                 cardA, cardB, horizon, crystalBudget, true, null,

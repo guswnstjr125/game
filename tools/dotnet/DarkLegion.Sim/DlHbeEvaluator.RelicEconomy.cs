@@ -672,14 +672,15 @@ namespace DarkLegion.Sim
         }
 
         /// <summary>
-        /// 같은 이벤트에서 모든 결과가 다른 선택지의 모든 결과보다 낫지 않은 선택지를 찾는다. 카드 제거는 이득인지 손해인지 덱에 달려 있어 같을 때만 비교한다.
-        /// 특수 전투가 걸린 결과는 전투 손실을 재지 않았으므로 비교하지 않는다.
+        /// 같은 이벤트에서 현재 층에 실제 제공되고 선택 가능한 선택지들 가운데, 모든 결과가 다른 선택지의 모든 결과보다 낫지 않은 선택지를 찾는다 (EXEC-04 PM-F08-R).
+        /// 현재 층에 제공되지 않는 선택지(OfferedOnFloor=false)는 지배 비교에서 제외한다.
+        /// 카드 제거는 이득인지 손해인지 덱에 달려 있어 같을 때만 비교하며, 특수 전투가 걸린 결과는 전투 손실을 재지 않았으므로 비교하지 않는다.
         /// </summary>
         public static IReadOnlyList<HEcon01EventDominance> FindDominatedEventOptions(IEnumerable<HEcon01EventOutcome> outcomes)
         {
             int[] Vector(HEcon01EventOutcome o) => new[] { o.Lethal ? 0 : 1, o.GoldAfter, o.HpAfter, o.MaxHpAfter, o.ClassCardsGained, o.RelicsGained, o.NodeBuffsGained, -o.CursesAdded.Count };
             var list = new List<HEcon01EventDominance>();
-            foreach (var ev in (outcomes ?? throw new ArgumentNullException(nameof(outcomes))).Where(o => o.Enabled).GroupBy(o => o.EventId).OrderBy(g => g.Key, StringComparer.Ordinal))
+            foreach (var ev in (outcomes ?? throw new ArgumentNullException(nameof(outcomes))).Where(o => o.OfferedOnFloor && o.Enabled).GroupBy(o => o.EventId).OrderBy(g => g.Key, StringComparer.Ordinal))
             {
                 var options = ev.GroupBy(o => o.Option).OrderBy(g => g.Key).ToArray();
                 foreach (var low in options)

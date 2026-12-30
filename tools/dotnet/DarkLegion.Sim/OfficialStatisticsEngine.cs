@@ -57,8 +57,8 @@ namespace DarkLegion.Sim
             if (input.HasOriginalRequest && input.Policy != null && input.Catalog != null)
             {
                 requestCheck = input.RunRequest != null
-                    ? OfficialStateComparer.ValidateSimResultAgainstRequest(input.Result, input.RunRequest, input.Policy, input.Catalog)
-                    : OfficialStateComparer.ValidateSimResultAgainstRequest(input.Result, input.BattleRequest, input.Policy, input.Catalog);
+                    ? OfficialStateComparer.ValidateSimResultAgainstRequest(input.Result, input.RunRequest, input.Policy, input.Catalog, input.ExpectedAutoAttackStepLimit)
+                    : OfficialStateComparer.ValidateSimResultAgainstRequest(input.Result, input.BattleRequest, input.Policy, input.Catalog, input.ExpectedAutoAttackStepLimit);
 
                 if (!requestCheck.IsValid)
                 {
@@ -259,6 +259,14 @@ namespace DarkLegion.Sim
                     continue;
                 }
 
+                // EXEC-04 PM-F03-R: 동일 숫자 시드여도 시드 집합 종류(Explore vs Holdout 등)가 다르면 비교 불가
+                if (itemA.Input.SeedSetKind != itemB.Input.SeedSetKind)
+                {
+                    settingDrift++;
+                    diagnostics.Add($"SEED_SET_KIND_MISMATCH:{key}:{itemA.Input.SeedSetKind}_vs_{itemB.Input.SeedSetKind}");
+                    continue;
+                }
+
                 var sA = itemA.Input.Result.AppliedSettings;
                 var sB = itemB.Input.Result.AppliedSettings;
                 bool policyDrift = requireSamePolicyId && requireSamePolicyVersionAndSeed
@@ -271,11 +279,15 @@ namespace DarkLegion.Sim
                     || sA.BattleTurnLimit != sB.BattleTurnLimit
                     || sA.ActionsPerTurnLimit != sB.ActionsPerTurnLimit
                     || sA.RunCommandLimit != sB.RunCommandLimit
+                    || sA.AutoAttackStepLimit != sB.AutoAttackStepLimit
                     || policyDrift
                     || (requireSameContentFingerprint && !string.Equals(sA.ContentFingerprint, sB.ContentFingerprint, StringComparison.Ordinal)))
                 {
                     settingDrift++;
-                    diagnostics.Add($"UNINTENDED_SETTING_DRIFT:{key}");
+                    string detail = sA.AutoAttackStepLimit != sB.AutoAttackStepLimit
+                        ? $"AUTO_ATTACK_STEP_LIMIT_MISMATCH:{sA.AutoAttackStepLimit}_vs_{sB.AutoAttackStepLimit}"
+                        : "SETTINGS_MISMATCH";
+                    diagnostics.Add($"UNINTENDED_SETTING_DRIFT:{key}:{detail}");
                     continue;
                 }
 
@@ -325,6 +337,13 @@ namespace DarkLegion.Sim
                 {
                     ineligible++;
                     diagnostics.Add($"INELIGIBLE_{sideLabel}:{string.Join(",", val.RejectionReasons)}");
+                    continue;
+                }
+                // EXEC-04 PM-F03-R: TCR-1 무효 또는 전략/텔레메트리 바인딩 불일치 런은 CRN 비교에서 제외한다.
+                if (!IsRunTcr1ValidAndBound(input, input.Catalog, out _, out var tcrIssues))
+                {
+                    ineligible++;
+                    diagnostics.Add($"INELIGIBLE_{sideLabel}:TCR1_INVALID:{string.Join(",", tcrIssues)}");
                     continue;
                 }
                 var s = input.Result.AppliedSettings;
@@ -630,23 +649,12 @@ namespace DarkLegion.Sim
                     continue;
                 }
 
-                // PM-F01: 완전한 TCR-1 반사실/귀속 검증 (불완전 이벤트 로그 단독 경로는 무효화)
+                // PM-F01 / EXEC-04 PM-F01-R: L01 소비자 검증을 통과했거나 명시적 TCR-1 입력이 있는 런에 대해 TCR-1·바인딩 검증 수행
                 Tcr1RunEvaluation tcr1 = null;
                 bool tcr1Mismatch = false;
-                if (inp != null && inp.Tcr1BattleInputs != null && inp.Tcr1BattleInputs.Count > 0)
+                if (val.IsAcceptedForOfficialStats || (inp != null && inp.Tcr1BattleInputs != null && inp.Tcr1BattleInputs.Count > 0))
                 {
-                    tcr1 = OfficialTcr1Engine.EvaluateRun(inp.Tcr1BattleInputs, inp.RunStrategyContext);
-                    // EXEC-03 PM-F01: 텔레메트리가 바로 이 실행의 전투들에서 나왔을 때만 귀속을 인정한다.
-                    if (!tcr1.IsValid || OfficialTcr1Engine.VerifyRunBinding(inp.Result, inp.Telemetry).Count > 0
-                        || !inp.Tcr1BattleInputs.SequenceEqual(inp.Telemetry.Battles.Select(b => b.Tcr1Input)))
-                        tcr1Mismatch = true;
-                }
-                else if (val.IsAcceptedForOfficialStats && inp.Result != null && inp.Result.Battles.Count > 0)
-                {
-                    // 관측자(반사실 v0..v3) 없이 이벤트 로그만 있는 경우: HasCompleteCounterfactuals=false -> 공식 TCR-1 무효화 (PM-F01)
-                    tcr1 = OfficialTcr1Engine.ExtractEventLogAttribution(inp.Result, catalog, out bool hasFull);
-                    if (!hasFull || !tcr1.IsValid)
-                        tcr1Mismatch = true;
+                    tcr1Mismatch = !IsRunTcr1ValidAndBound(inp, catalog, out tcr1, out _);
                 }
 
                 bool isTcr1InvalidatedRun = false;
@@ -959,6 +967,12 @@ namespace DarkLegion.Sim
                     w.WriteStartArray();
                     foreach (string r in report.Population.MeasurementInvalidationReasons) w.WriteStringValue(r);
                     w.WriteEndArray();
+                    w.WritePropertyName("perMetricDenominators");
+                    w.WriteStartObject();
+                    foreach (var kv in report.Population.PerMetricDenominators.OrderBy(k => k.Key, StringComparer.Ordinal))
+                        w.WriteNumber(kv.Key, kv.Value);
+                    w.WriteEndObject();
+                    WriteStrings(w, "legacyCardIdRejections", report.LegacyCardIdRejections);
                     w.WriteEndObject();
 
                     w.WritePropertyName("overallFullRunWinRate");
@@ -1005,7 +1019,7 @@ namespace DarkLegion.Sim
                     }
                     w.WriteEndArray();
 
-                    // 카드별 ΔWinRate
+                    // 카드별 ΔWinRate + 경로별 획득·제거·종료 보유 (EXEC-04 PM-F04-R / PM-F09-R)
                     w.WritePropertyName("byCard");
                     w.WriteStartArray();
                     foreach (var c in report.ByCard)
@@ -1016,17 +1030,32 @@ namespace DarkLegion.Sim
                         w.WriteNumber("eligibleOfferCount", c.EligibleOfferCount);
                         w.WriteNumber("pickedCount", c.PickedCount);
                         w.WriteNumber("acquiredCount", c.AcquiredCount);
+                        w.WriteNumber("rewardAcquiredCount", c.RewardAcquiredCount);
+                        w.WriteNumber("shopAcquiredCount", c.ShopAcquiredCount);
+                        w.WriteNumber("eventAcquiredCount", c.EventAcquiredCount);
+                        w.WriteNumber("removedAfterAcquisitionCount", c.RemovedAfterAcquisitionCount);
+                        w.WriteNumber("endDeckCopyCount", c.EndDeckCopyCount);
+                        w.WriteNumber("everAcquiredRunCount", c.EverAcquiredRunCount);
+                        w.WriteNumber("everAcquiredWinCount", c.EverAcquiredWinCount);
                         w.WriteNumber("ownedRunCount", c.OwnedRunCount);
+                        w.WriteNumber("ownedWinCount", c.OwnedWinCount);
                         w.WriteNumber("notOwnedRunCount", c.NotOwnedRunCount);
+                        w.WriteNumber("notOwnedWinCount", c.NotOwnedWinCount);
                         w.WriteNumber("playedCount", c.PlayedCount);
                         WriteNullableDouble(w, "pickRate", c.PickRate);
+                        WriteNullableDouble(w, "playRatePerOwnedRun", c.PlayRatePerOwnedRun);
+                        WriteNullableDouble(w, "ownedWinRate", c.OwnedWinRate);
+                        WriteNullableDouble(w, "notOwnedWinRate", c.NotOwnedWinRate);
+                        WriteNullableDouble(w, "everAcquiredWinRate", c.EverAcquiredWinRate);
                         WriteNullableDouble(w, "observationalDeltaWinRate", c.ObservationalDeltaWinRate);
                         w.WriteString("inferenceKind", c.InferenceKind);
+                        if (c.UncomputableReason != null) w.WriteString("uncomputableReason", c.UncomputableReason);
+                        else w.WriteNull("uncomputableReason");
                         w.WriteEndObject();
                     }
                     w.WriteEndArray();
 
-                    // 유물 16종 (보유 + 실제 발동)
+                    // 유물 16종 (보유 + 실제 발동 + 승리 분자)
                     w.WritePropertyName("byRelic");
                     w.WriteStartArray();
                     foreach (var r in report.ByRelic)
@@ -1035,6 +1064,7 @@ namespace DarkLegion.Sim
                         w.WriteString("relicId", r.RelicId);
                         w.WriteString("tierKind", r.TierKind);
                         w.WriteNumber("ownedRuns", r.OwnedRuns);
+                        w.WriteNumber("ownedWins", r.OwnedWins);
                         w.WriteNumber("actualTriggerCount", r.ActualTriggerCount);
                         w.WriteString("opportunityUnit", r.OpportunityUnit);
                         w.WriteNumber("battlesWithOwnership", r.BattlesWithOwnership);
@@ -1048,7 +1078,7 @@ namespace DarkLegion.Sim
                     }
                     w.WriteEndArray();
 
-                    // 함정 10종
+                    // 함정 10종 (실제 획득·제거·종료 보유 분리)
                     w.WritePropertyName("byTrap");
                     w.WriteStartArray();
                     foreach (var t in report.ByTrap)
@@ -1057,6 +1087,8 @@ namespace DarkLegion.Sim
                         w.WriteString("cardId", t.CardId);
                         w.WriteString("classId", t.ClassId);
                         w.WriteNumber("acquiredCount", t.AcquiredCount);
+                        w.WriteNumber("endDeckCopyCount", t.EndDeckCopyCount);
+                        w.WriteNumber("removedAfterAcquisitionCount", t.RemovedAfterAcquisitionCount);
                         w.WriteNumber("installedCount", t.InstalledCount);
                         w.WriteNumber("firedCount", t.FiredCount);
                         w.WriteNumber("unfiredCount", t.UnfiredCount);
@@ -1064,6 +1096,9 @@ namespace DarkLegion.Sim
                         WriteNullableDouble(w, "fireRate", t.FireRate);
                         WriteNullableDouble(w, "meanRoundsToFire", t.MeanRoundsToFire);
                         w.WriteNumber("capReachedRounds", t.CapReachedRounds);
+                        w.WriteNumber("ownedRuns", t.OwnedRuns);
+                        w.WriteNumber("ownedWins", t.OwnedWins);
+                        WriteNullableDouble(w, "ownedWinRate", t.OwnedWinRate);
                         w.WriteNumber("strategyContributionHpUnits", t.StrategyContributionHpUnits);
                         w.WriteEndObject();
                     }
@@ -1112,7 +1147,13 @@ namespace DarkLegion.Sim
                         WriteNullableDouble(w, "meanFormationBattle", s.MeanFormationBattle);
                         WriteNullableDouble(w, "earliestFormationFloor", s.EarliestFormationFloor);
                         w.WriteNumber("bossBattles", s.BossBattles);
+                        w.WriteNumber("transitionBattleCount", s.TransitionBattleCount);
+                        w.WriteNumber("postFormationPureBattleCount", s.PostFormationPureBattleCount);
                         WriteCategories(w, "contributionByCategory", s.ContributionByCategory);
+                        WriteCategories(w, "fullRunContributionByCategory", s.FullRunContributionByCategory);
+                        WriteCategories(w, "transitionContributionByCategory", s.TransitionContributionByCategory);
+                        WriteCategories(w, "postFormationPureContributionByCategory", s.PostFormationPureContributionByCategory);
+                        WriteCategories(w, "postFormationPureBossContributionByCategory", s.PostFormationPureBossContributionByCategory);
                         WriteCategories(w, "bossContributionByCategory", s.BossContributionByCategory);
                         w.WritePropertyName("segments");
                         w.WriteStartArray();
@@ -1143,22 +1184,44 @@ namespace DarkLegion.Sim
                     w.WritePropertyName("cardSelectionDiversity");
                     WriteDiversity(w, report.CardSelectionDiversity);
 
-                    // CRN 비교 상세
+                    // CRN 비교 상세 (EXEC-04 PM-F09-R: 개별 대응 쌍·부적격 건수·진단 사유 포함)
                     w.WritePropertyName("crnComparisons");
                     w.WriteStartArray();
                     foreach (var crn in report.CrnComparisons)
                     {
                         w.WriteStartObject();
                         w.WriteString("metricName", crn.MetricName);
+                        w.WriteString("sampleUnit", crn.SampleUnit);
                         w.WriteString("groupA", crn.GroupALabel);
                         w.WriteString("groupB", crn.GroupBLabel);
+                        w.WriteString("intendedDeltaDescription", crn.IntendedDeltaDescription);
                         w.WriteNumber("validPairCount", crn.ValidPairCount);
                         w.WriteNumber("missingPairCount", crn.MissingPairCount);
                         w.WriteNumber("duplicatePairCount", crn.DuplicatePairCount);
+                        w.WriteNumber("ineligibleResultCount", crn.IneligibleResultCount);
                         w.WriteNumber("settingDriftCount", crn.UncomparableSettingDriftCount);
+                        w.WriteBoolean("isMeanComputable", crn.IsMeanComputable);
+                        w.WriteBoolean("isSeComputable", crn.IsSeComputable);
                         WriteNullableDouble(w, "meanDifference", crn.MeanDifference);
                         WriteNullableDouble(w, "sampleStdDev", crn.SampleStdDev);
                         WriteNullableDouble(w, "standardError", crn.StandardError);
+                        if (crn.UncomputableReason != null) w.WriteString("uncomputableReason", crn.UncomputableReason);
+                        else w.WriteNull("uncomputableReason");
+                        WriteStrings(w, "diagnostics", crn.Diagnostics);
+                        w.WritePropertyName("pairs");
+                        w.WriteStartArray();
+                        foreach (var pair in crn.Pairs)
+                        {
+                            w.WriteStartObject();
+                            w.WriteNumber("seed", pair.Seed);
+                            w.WriteString("classId", pair.ClassId);
+                            w.WriteString("policyId", pair.PolicyId);
+                            w.WriteNumber("valueA", pair.ValueA);
+                            w.WriteNumber("valueB", pair.ValueB);
+                            w.WriteNumber("difference", pair.Difference);
+                            w.WriteEndObject();
+                        }
+                        w.WriteEndArray();
                         w.WriteEndObject();
                     }
                     w.WriteEndArray();
@@ -1188,6 +1251,9 @@ namespace DarkLegion.Sim
                         w.WriteStartObject();
                         w.WriteString("classId", sc.ClassId);
                         w.WriteNumber("pairs", sc.WilsonG2.Trials);
+                        w.WriteNumber("trialsG0", sc.WilsonG0.Trials);
+                        w.WriteNumber("trialsG1", sc.WilsonG1.Trials);
+                        w.WriteNumber("trialsG2", sc.WilsonG2.Trials);
                         w.WriteNumber("winsG0", sc.WilsonG0.Wins);
                         w.WriteNumber("winsG1", sc.WilsonG1.Wins);
                         w.WriteNumber("winsG2", sc.WilsonG2.Wins);
@@ -1426,6 +1492,50 @@ namespace DarkLegion.Sim
             return list;
         }
 
+        /// <summary>단일 런 입력의 TCR-1 반사실·귀속·전투/전략 컨텍스트 바인딩 전체 적격성 검증 (EXEC-04 PM-F01-R/F03-R/F05-R).</summary>
+        internal static bool IsRunTcr1ValidAndBound(
+            OfficialValidatedRunInput inp,
+            OfficialProductCatalog catalog,
+            out Tcr1RunEvaluation tcr1,
+            out IReadOnlyList<string> issues)
+        {
+            var err = new List<string>();
+            tcr1 = null;
+            if (inp == null)
+            {
+                err.Add("NULL_RUN_INPUT");
+                issues = OfficialSimFreeze.List(err);
+                return false;
+            }
+
+            if (inp.Tcr1BattleInputs != null && inp.Tcr1BattleInputs.Count > 0)
+            {
+                tcr1 = OfficialTcr1Engine.EvaluateRun(inp.Tcr1BattleInputs, inp.RunStrategyContext);
+                if (!tcr1.IsValid) err.AddRange(tcr1.Issues);
+                var runBind = OfficialTcr1Engine.VerifyRunBinding(inp.Result, inp.Telemetry);
+                if (runBind.Count > 0) err.AddRange(runBind);
+                if (inp.Telemetry != null && !inp.Tcr1BattleInputs.SequenceEqual(inp.Telemetry.Battles.Select(b => b.Tcr1Input)))
+                    err.Add("TCR1_BATTLE_INPUTS_DIFFER_FROM_TELEMETRY");
+                var stratBind = OfficialTcr1Engine.VerifyRunStrategyBinding(inp.Result, inp.Telemetry, inp.RunStrategyContext);
+                if (stratBind.Count > 0) err.AddRange(stratBind);
+            }
+            else if (inp.Result != null && inp.Result.Battles.Count > 0)
+            {
+                tcr1 = OfficialTcr1Engine.ExtractEventLogAttribution(inp.Result, catalog ?? inp.Catalog, out bool hasFull);
+                if (!hasFull || !tcr1.IsValid)
+                    err.Add("TCR1_MISSING_TELEMETRY_COUNTERFACTUALS");
+            }
+            else
+            {
+                // 전투가 0건인 런이라도 별도 변조된 RunStrategyContext가 붙었으면 차단한다.
+                var stratBind = OfficialTcr1Engine.VerifyRunStrategyBinding(inp.Result, inp.Telemetry, inp.RunStrategyContext);
+                if (stratBind.Count > 0) err.AddRange(stratBind);
+            }
+
+            issues = OfficialSimFreeze.List(err);
+            return err.Count == 0;
+        }
+
         private static IReadOnlyList<CardContributionStat> BuildCardStats(
             ProcessedRunRecord[] accepted, ProcessedRunRecord[] acceptedFullRuns, HashSet<string> officialCardSet)
         {
@@ -1433,19 +1543,58 @@ namespace DarkLegion.Sim
             var eligible = new Dictionary<string, int>(StringComparer.Ordinal);
             var picked = new Dictionary<string, int>(StringComparer.Ordinal);
             var acquired = new Dictionary<string, int>(StringComparer.Ordinal);
+            var rewardAcq = new Dictionary<string, int>(StringComparer.Ordinal);
+            var shopAcq = new Dictionary<string, int>(StringComparer.Ordinal);
+            var eventAcq = new Dictionary<string, int>(StringComparer.Ordinal);
+            var removedAfterAcq = new Dictionary<string, int>(StringComparer.Ordinal);
+            var endCopies = new Dictionary<string, int>(StringComparer.Ordinal);
+            var everAcqRuns = new Dictionary<string, int>(StringComparer.Ordinal);
+            var everAcqWins = new Dictionary<string, int>(StringComparer.Ordinal);
             var played = new Dictionary<string, int>(StringComparer.Ordinal);
             var ownedRuns = new Dictionary<string, int>(StringComparer.Ordinal);
             var ownedWins = new Dictionary<string, int>(StringComparer.Ordinal);
 
             foreach (var p in accepted)
             {
+                var tel = p.Input.Telemetry;
                 foreach (var o in p.Input.CardOffers)
                 {
                     if (!officialCardSet.Contains(o.CardId)) continue;
                     Inc(offered, o.CardId);
                     if (o.WasEligible) Inc(eligible, o.CardId);
                     if (o.WasPicked) Inc(picked, o.CardId);
-                    if (o.WasAcquired) Inc(acquired, o.CardId);
+                    if (tel == null && o.WasAcquired) Inc(acquired, o.CardId);
+                }
+
+                // EXEC-04 PM-F04-R: 실제 카드 획득은 제시 기록이 아니라 런 덱 실제 획득 장부(CardAcquisitions)에서 경로별로 센다.
+                if (tel != null)
+                {
+                    var removedIds = new HashSet<int>(tel.CardRemovals.Select(r => r.InstanceId));
+                    var acqCountInRun = new Dictionary<string, int>(StringComparer.Ordinal);
+                    var explicitRemInRun = new Dictionary<string, int>(StringComparer.Ordinal);
+                    foreach (var a in tel.CardAcquisitions)
+                    {
+                        if (!officialCardSet.Contains(a.CardId)) continue;
+                        Inc(acquired, a.CardId);
+                        Inc(acqCountInRun, a.CardId);
+                        if (string.Equals(a.Route, "Shop", StringComparison.Ordinal)) Inc(shopAcq, a.CardId);
+                        else if (string.Equals(a.Route, "Event", StringComparison.Ordinal) || string.Equals(a.Route, "SpecialEventReward", StringComparison.Ordinal)) Inc(eventAcq, a.CardId);
+                        else if (string.Equals(a.Route, "BattleReward", StringComparison.Ordinal)) Inc(rewardAcq, a.CardId);
+                        if (removedIds.Contains(a.InstanceId)) Inc(explicitRemInRun, a.CardId);
+                    }
+                    foreach (var kv in acqCountInRun)
+                    {
+                        int expRem = Get(explicitRemInRun, kv.Key);
+                        int finalCnt = p.Input.Result.FinalDeckCardIds.Count(c => c == kv.Key);
+                        int removed = expRem > 0 ? expRem : Math.Max(0, kv.Value - finalCnt);
+                        if (removed > 0)
+                            removedAfterAcq[kv.Key] = Get(removedAfterAcq, kv.Key) + removed;
+                    }
+                }
+
+                foreach (string cid in p.Input.Result.FinalDeckCardIds)
+                {
+                    if (officialCardSet.Contains(cid)) Inc(endCopies, cid);
                 }
 
                 foreach (var ce in p.Input.Result.CommandExecutions)
@@ -1455,7 +1604,7 @@ namespace DarkLegion.Sim
                         Inc(played, ce.Command.CardId);
                     else if ((ce.Command.Kind == OfficialSimCommandKind.ConfirmRewardCard || ce.Command.Kind == OfficialSimCommandKind.ConfirmSpecialRewardCard)
                         && !string.IsNullOrEmpty(ce.Command.TargetId) && officialCardSet.Contains(ce.Command.TargetId)
-                        && p.Input.CardOffers.Count == 0)
+                        && p.Input.CardOffers.Count == 0 && tel == null)
                     {
                         Inc(picked, ce.Command.TargetId);
                         Inc(acquired, ce.Command.TargetId);
@@ -1474,10 +1623,19 @@ namespace DarkLegion.Sim
                     Inc(ownedRuns, cid);
                     if (won) Inc(ownedWins, cid);
                 }
+                if (p.Input.Telemetry != null)
+                {
+                    var distinctAcq = new HashSet<string>(p.Input.Telemetry.CardAcquisitions.Select(a => a.CardId).Where(officialCardSet.Contains), StringComparer.Ordinal);
+                    foreach (string cid in distinctAcq)
+                    {
+                        Inc(everAcqRuns, cid);
+                        if (won) Inc(everAcqWins, cid);
+                    }
+                }
             }
 
             var activeIds = new SortedSet<string>(StringComparer.Ordinal);
-            foreach (var d in new[] { offered, eligible, picked, acquired, played, ownedRuns })
+            foreach (var d in new[] { offered, eligible, picked, acquired, played, ownedRuns, endCopies, everAcqRuns })
                 foreach (string k in d.Keys) activeIds.Add(k);
 
             var list = new List<CardContributionStat>(activeIds.Count);
@@ -1490,7 +1648,15 @@ namespace DarkLegion.Sim
                 else if (ownR == 0 || notOwnR == 0) reason = "ZERO_COMPARATOR_GROUP_FOR_DELTA_WINRATE";
                 else if (elig == 0) reason = "ZERO_ELIGIBLE_OFFERS_FOR_PICK_RATE";
 
-                list.Add(new CardContributionStat(cid, off, elig, pick, acq, ownR, ownW, notOwnR, notOwnW, pl, reason));
+                list.Add(new CardContributionStat(
+                    cid, off, elig, pick, acq, ownR, ownW, notOwnR, notOwnW, pl, reason,
+                    rewardAcquiredCount: Get(rewardAcq, cid),
+                    shopAcquiredCount: Get(shopAcq, cid),
+                    eventAcquiredCount: Get(eventAcq, cid),
+                    removedAfterAcquisitionCount: Get(removedAfterAcq, cid),
+                    endDeckCopyCount: Get(endCopies, cid),
+                    everAcquiredRunCount: Get(everAcqRuns, cid),
+                    everAcquiredWinCount: Get(everAcqWins, cid)));
             }
             return list;
         }

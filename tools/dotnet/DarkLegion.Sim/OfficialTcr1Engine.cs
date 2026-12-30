@@ -500,6 +500,13 @@ namespace DarkLegion.Sim
         /// <summary>순수 전략이 만들어진 전투 순번(0부터). 그 뒤 모든 전투가 같은 순수 구간이어야 한다. 만들어지지 않았으면 null.</summary>
         public int? StrategyFormationBattleIndex { get; }
         public int? StrategyFormationFloor { get; }
+        /// <summary>이행 구간(순수 성립 이전 전투)만의 범주별 기여 (EXEC-04 PM-F02-R).</summary>
+        public IReadOnlyDictionary<Tcr1Category, long> TransitionContributionByCategory { get; }
+        /// <summary>순수 성립 이후 구간만의 범주별 기여 (이행 구간 제외, EXEC-04 PM-F02-R).</summary>
+        public IReadOnlyDictionary<Tcr1Category, long> PostFormationPureContributionByCategory { get; }
+        /// <summary>순수 성립 이후 구간의 보스전만의 범주별 기여 (EXEC-04 PM-F02-R).</summary>
+        public IReadOnlyDictionary<Tcr1Category, long> PostFormationPureBossContributionByCategory { get; }
+        public int PostFormationPureBattleCount { get; }
         public IReadOnlyList<Tcr1SegmentSummary> Segments { get; }
 
         public Tcr1RunEvaluation(
@@ -534,6 +541,16 @@ namespace DarkLegion.Sim
             BossBattleCount = boss.BattleCount;
             StrategyFormationBattleIndex = strategyFormationBattleIndex;
             StrategyFormationFloor = strategyFormationBattleIndex.HasValue ? list[strategyFormationBattleIndex.Value].Floor : (int?)null;
+            var postPureBattles = strategyFormationBattleIndex.HasValue
+                ? list.Skip(strategyFormationBattleIndex.Value).ToArray()
+                : Array.Empty<Tcr1BattleEvaluation>();
+            var transitionBattles = strategyFormationBattleIndex.HasValue
+                ? list.Take(strategyFormationBattleIndex.Value).ToArray()
+                : list.Where(b => b.SegmentKind == Tcr1BattleSegmentKind.TransitionToPureTrap || b.SegmentKind == Tcr1BattleSegmentKind.TransitionToPureMagic).ToArray();
+            TransitionContributionByCategory = new Tcr1SegmentSummary(Tcr1BattleSegmentKind.TransitionToPureTrap, transitionBattles).ContributionByCategory;
+            PostFormationPureContributionByCategory = new Tcr1SegmentSummary(Tcr1BattleSegmentKind.PureTrap, postPureBattles).ContributionByCategory;
+            PostFormationPureBossContributionByCategory = new Tcr1SegmentSummary(Tcr1BattleSegmentKind.PureTrap, postPureBattles.Where(b => b.IsBossBattle).ToArray()).ContributionByCategory;
+            PostFormationPureBattleCount = postPureBattles.Length;
             Segments = OfficialSimFreeze.List(list.GroupBy(b => b.SegmentKind).OrderBy(g => (int)g.Key)
                 .Select(g => new Tcr1SegmentSummary(g.Key, g.ToArray())));
             DamageByCategory = damageByCategory;
@@ -632,7 +649,18 @@ namespace DarkLegion.Sim
         public int? EarliestFormationFloor { get; }
         public IReadOnlyList<Tcr1SegmentSummary> Segments { get; }
         public int BossBattles { get; }
+        /// <summary>런 전체 범주별 기여(이행+순수 포함). 하위 호환 별칭으로 <see cref="FullRunContributionByCategory"/>와 같다.</summary>
         public IReadOnlyDictionary<Tcr1Category, long> ContributionByCategory { get; }
+        /// <summary>런 전체 범주별 기여(이행 구간 포함, EXEC-04 PM-F02-R).</summary>
+        public IReadOnlyDictionary<Tcr1Category, long> FullRunContributionByCategory => ContributionByCategory;
+        /// <summary>이행 구간(순수 성립 이전 전투)만의 범주별 기여 (EXEC-04 PM-F02-R).</summary>
+        public IReadOnlyDictionary<Tcr1Category, long> TransitionContributionByCategory { get; }
+        /// <summary>순수 성립 이후 구간만의 범주별 기여 (이행 구간 제외, EXEC-04 PM-F02-R).</summary>
+        public IReadOnlyDictionary<Tcr1Category, long> PostFormationPureContributionByCategory { get; }
+        /// <summary>순수 성립 이후 구간의 보스전 범주별 기여 (EXEC-04 PM-F02-R).</summary>
+        public IReadOnlyDictionary<Tcr1Category, long> PostFormationPureBossContributionByCategory { get; }
+        public int TransitionBattleCount { get; }
+        public int PostFormationPureBattleCount { get; }
         public IReadOnlyDictionary<Tcr1Category, long> BossContributionByCategory { get; }
 
         public Tcr1StrategyReport(Tcr1StrategyClass strategy, int eligibleFullRuns, int wins, int forfeits, int scopedOrStandaloneRuns, IReadOnlyList<Tcr1RunEvaluation> eligibleRuns)
@@ -650,6 +678,11 @@ namespace DarkLegion.Sim
                 .Select(g => new Tcr1SegmentSummary(g.Key, g.ToArray())));
             BossBattles = eligibleRuns.Sum(r => r.BossBattleCount);
             ContributionByCategory = Tcr1AggregateSummary.SumOf(eligibleRuns, r => r.TotalByCategory);
+            TransitionContributionByCategory = Tcr1AggregateSummary.SumOf(eligibleRuns, r => r.TransitionContributionByCategory);
+            PostFormationPureContributionByCategory = Tcr1AggregateSummary.SumOf(eligibleRuns, r => r.PostFormationPureContributionByCategory);
+            PostFormationPureBossContributionByCategory = Tcr1AggregateSummary.SumOf(eligibleRuns, r => r.PostFormationPureBossContributionByCategory);
+            TransitionBattleCount = eligibleRuns.Sum(r => r.StrategyFormationBattleIndex.HasValue ? r.StrategyFormationBattleIndex.Value : r.TransitionBattleCount);
+            PostFormationPureBattleCount = eligibleRuns.Sum(r => r.PostFormationPureBattleCount);
             BossContributionByCategory = Tcr1AggregateSummary.SumOf(eligibleRuns, r => r.BossContributionByCategory);
         }
     }
@@ -912,6 +945,64 @@ namespace DarkLegion.Sim
                     || id.EventCount != rec.EventCount || id.BattleRngConsumed != rec.BattleRngConsumed
                     || !string.Equals(id.FinalStateHash, rec.FinalStateHash ?? string.Empty, StringComparison.Ordinal))
                     issues.Add($"TCR1_BATTLE_IDENTITY_MISMATCH_AT_{i}(observed={id.ClassId}/{id.RunSeed}/{id.BattleIndex}/{id.EncounterId},recorded={result.ClassId}/{result.Seed}/{i}/{rec.EncounterId})");
+            }
+            return issues;
+        }
+
+        /// <summary>
+        /// 별도로 전달된 <see cref="Tcr1RunStrategyContext"/>가 실제 관측 텔레메트리 및 런 결과와 일치하는지 검증한다 (EXEC-04 PM-F01-R).
+        /// 다른 런의 전략 컨텍스트를 붙이거나 전략 수치를 변조한 경우 사유를 반환한다.
+        /// </summary>
+        public static IReadOnlyList<string> VerifyRunStrategyBinding(
+            OfficialSimResult result,
+            OfficialRunTelemetry telemetry,
+            Tcr1RunStrategyContext suppliedContext)
+        {
+            var issues = new List<string>();
+            if (telemetry == null)
+            {
+                if (suppliedContext != null)
+                    issues.Add("TCR1_STRATEGY_CONTEXT_WITHOUT_TELEMETRY");
+                return issues;
+            }
+            var observed = telemetry.RunStrategyContext;
+            if (observed == null)
+            {
+                if (suppliedContext != null)
+                    issues.Add("TCR1_OBSERVED_STRATEGY_CONTEXT_MISSING");
+                return issues;
+            }
+            if (result != null && observed.EndDeckTotalCount != result.FinalDeckCardIds.Count)
+                issues.Add($"TCR1_OBSERVED_END_DECK_TOTAL_MISMATCH(observed={observed.EndDeckTotalCount},recorded={result.FinalDeckCardIds.Count})");
+            if (suppliedContext == null || ReferenceEquals(suppliedContext, observed))
+                return issues;
+
+            if (suppliedContext.NewlyAcquiredMonsterCount != observed.NewlyAcquiredMonsterCount
+                || suppliedContext.NewlyAcquiredDirectDamageSkillCount != observed.NewlyAcquiredDirectDamageSkillCount
+                || suppliedContext.HasDisallowedSkillForPureTrap != observed.HasDisallowedSkillForPureTrap
+                || suppliedContext.EndDeckMonsterCount != observed.EndDeckMonsterCount
+                || suppliedContext.EndDeckTotalCount != observed.EndDeckTotalCount
+                || suppliedContext.BattleContexts.Count != observed.BattleContexts.Count)
+            {
+                issues.Add("TCR1_RUN_STRATEGY_CONTEXT_MISMATCH");
+                return issues;
+            }
+            for (int i = 0; i < observed.BattleContexts.Count; i++)
+            {
+                var a = suppliedContext.BattleContexts[i];
+                var b = observed.BattleContexts[i];
+                if (a == null || b == null
+                    || a.BattleIndex != b.BattleIndex
+                    || a.Floor != b.Floor
+                    || a.StartDeckMonsterCount != b.StartDeckMonsterCount
+                    || a.StartDeckTrapCount != b.StartDeckTrapCount
+                    || a.StartDeckDirectDamageSkillCount != b.StartDeckDirectDamageSkillCount
+                    || a.AlliesOrTokensSummonedCount != b.AlliesOrTokensSummonedCount
+                    || a.PursuingPureTrap != b.PursuingPureTrap
+                    || a.PursuingPureMagic != b.PursuingPureMagic)
+                {
+                    issues.Add($"TCR1_BATTLE_STRATEGY_CONTEXT_MISMATCH_AT_{i}");
+                }
             }
             return issues;
         }

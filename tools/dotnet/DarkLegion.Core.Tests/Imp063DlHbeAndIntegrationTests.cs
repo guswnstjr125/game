@@ -473,10 +473,12 @@ namespace DarkLegion.Core.Tests
             // Fault 5: CRN 대응 순서/시드 오류 시 미대응 누락 쌍 검출
             var reqSeed1 = new OfficialSimRequest { ClassId = "NEC", Seed = 101L, Scope = OfficialSimScope.SingleBattle, MaxFloor = 1 };
             var reqSeed2 = new OfficialSimRequest { ClassId = "NEC", Seed = 102L, Scope = OfficialSimScope.SingleBattle, MaxFloor = 1 };
+            var resSeed1 = _sim.RunWithTelemetry(reqSeed1, policy, out var telSeed1);
+            var resSeed2 = _sim.RunWithTelemetry(reqSeed2, policy, out var telSeed2);
             var crnMismatch = OfficialStatisticsEngine.CompareCrnInputs(
                 "FinalHp", "ScopedRun", "A", "B", "Wrong seed pairing",
-                new[] { new OfficialValidatedRunInput(_sim.Run(reqSeed1, policy), reqSeed1, policy, _catalog) },
-                new[] { new OfficialValidatedRunInput(_sim.Run(reqSeed2, policy), reqSeed2, policy, _catalog) },
+                new[] { new OfficialValidatedRunInput(resSeed1, reqSeed1, policy, _catalog, telemetry: telSeed1) },
+                new[] { new OfficialValidatedRunInput(resSeed2, reqSeed2, policy, _catalog, telemetry: telSeed2) },
                 (i, v) => i.Result.FinalHp);
             Assert.That(crnMismatch.ValidPairCount, Is.EqualTo(0));
             Assert.That(crnMismatch.MissingPairCount, Is.EqualTo(2));

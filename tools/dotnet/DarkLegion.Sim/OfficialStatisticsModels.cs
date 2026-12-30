@@ -329,6 +329,7 @@ namespace DarkLegion.Sim
         public IReadOnlyList<Tcr1BattleInput> Tcr1BattleInputs { get; }
         public Tcr1RunStrategyContext RunStrategyContext { get; }
         public OfficialRunTelemetry Telemetry { get; }
+        public int ExpectedAutoAttackStepLimit { get; }
 
         public bool HasOriginalRequest => RunRequest != null || BattleRequest != null;
 
@@ -346,7 +347,8 @@ namespace DarkLegion.Sim
             IEnumerable<Tcr1BattleInput> tcr1BattleInputs = null,
             string runTag = null,
             OfficialRunTelemetry telemetry = null,
-            Tcr1RunStrategyContext runStrategyContext = null)
+            Tcr1RunStrategyContext runStrategyContext = null,
+            int? expectedAutoAttackStepLimit = null)
         {
             Result = result;
             RunRequest = runRequest;
@@ -364,6 +366,7 @@ namespace DarkLegion.Sim
                 tcr1BattleInputs ?? (telemetry != null ? telemetry.Battles.Select(b => b.Tcr1Input) : null));
             RunStrategyContext = runStrategyContext ?? telemetry?.RunStrategyContext;
             RunTag = runTag ?? string.Empty;
+            ExpectedAutoAttackStepLimit = expectedAutoAttackStepLimit ?? OfficialBattleSessionAdapter.AutoAttackStepSafetyLimit;
         }
 
         public OfficialValidatedRunInput(
@@ -380,7 +383,8 @@ namespace DarkLegion.Sim
             IEnumerable<Tcr1BattleInput> tcr1BattleInputs = null,
             string runTag = null,
             OfficialRunTelemetry telemetry = null,
-            Tcr1RunStrategyContext runStrategyContext = null)
+            Tcr1RunStrategyContext runStrategyContext = null,
+            int? expectedAutoAttackStepLimit = null)
         {
             Result = result;
             RunRequest = null;
@@ -398,6 +402,7 @@ namespace DarkLegion.Sim
                 tcr1BattleInputs ?? (telemetry != null ? telemetry.Battles.Select(b => b.Tcr1Input) : null));
             RunStrategyContext = runStrategyContext ?? telemetry?.RunStrategyContext;
             RunTag = runTag ?? string.Empty;
+            ExpectedAutoAttackStepLimit = expectedAutoAttackStepLimit ?? OfficialBattleSessionAdapter.AutoAttackStepSafetyLimit;
         }
     }
 
@@ -664,7 +669,7 @@ namespace DarkLegion.Sim
         }
     }
 
-    /// <summary>공식 카드별 선택·사용 및 관찰 기반 ΔWinRate 통계 (IMP-063 §11, PM-F04).</summary>
+    /// <summary>공식 카드별 제시·선택·실제 획득(경로별/제거 포함)·사용 및 관찰 기반 ΔWinRate 통계 (IMP-063 §11, PM-F04-R).</summary>
     public sealed class CardContributionStat
     {
         public string CardId { get; }
@@ -672,6 +677,13 @@ namespace DarkLegion.Sim
         public int EligibleOfferCount { get; }
         public int PickedCount { get; }
         public int AcquiredCount { get; }
+        public int RewardAcquiredCount { get; }
+        public int ShopAcquiredCount { get; }
+        public int EventAcquiredCount { get; }
+        public int RemovedAfterAcquisitionCount { get; }
+        public int EndDeckCopyCount { get; }
+        public int EverAcquiredRunCount { get; }
+        public int EverAcquiredWinCount { get; }
         public int OwnedRunCount { get; }
         public int OwnedWinCount { get; }
         public int NotOwnedRunCount { get; }
@@ -683,6 +695,7 @@ namespace DarkLegion.Sim
         public double? PlayRatePerOwnedRun => OwnedRunCount > 0 ? (double)PlayedCount / OwnedRunCount : (double?)null;
         public double? OwnedWinRate => OwnedRunCount > 0 ? (double)OwnedWinCount / OwnedRunCount : (double?)null;
         public double? NotOwnedWinRate => NotOwnedRunCount > 0 ? (double)NotOwnedWinCount / NotOwnedRunCount : (double?)null;
+        public double? EverAcquiredWinRate => EverAcquiredRunCount > 0 ? (double)EverAcquiredWinCount / EverAcquiredRunCount : (double?)null;
         public bool IsObservationalDeltaComputable => OwnedRunCount > 0 && NotOwnedRunCount > 0;
         public double? ObservationalDeltaWinRate =>
             IsObservationalDeltaComputable ? OwnedWinRate.Value - NotOwnedWinRate.Value : (double?)null;
@@ -700,13 +713,27 @@ namespace DarkLegion.Sim
             int notOwnedRunCount,
             int notOwnedWinCount,
             int playedCount,
-            string uncomputableReason)
+            string uncomputableReason,
+            int rewardAcquiredCount = 0,
+            int shopAcquiredCount = 0,
+            int eventAcquiredCount = 0,
+            int removedAfterAcquisitionCount = 0,
+            int endDeckCopyCount = 0,
+            int everAcquiredRunCount = 0,
+            int everAcquiredWinCount = 0)
         {
             CardId = cardId ?? string.Empty;
             OfferedCount = offeredCount;
             EligibleOfferCount = eligibleOfferCount;
             PickedCount = pickedCount;
             AcquiredCount = acquiredCount;
+            RewardAcquiredCount = rewardAcquiredCount;
+            ShopAcquiredCount = shopAcquiredCount;
+            EventAcquiredCount = eventAcquiredCount;
+            RemovedAfterAcquisitionCount = removedAfterAcquisitionCount;
+            EndDeckCopyCount = endDeckCopyCount;
+            EverAcquiredRunCount = everAcquiredRunCount;
+            EverAcquiredWinCount = everAcquiredWinCount;
             OwnedRunCount = ownedRunCount;
             OwnedWinCount = ownedWinCount;
             NotOwnedRunCount = notOwnedRunCount;
@@ -1085,12 +1112,14 @@ namespace DarkLegion.Sim
         }
     }
 
-    /// <summary>공식 함정 10종별 집계 + 발동 소요 라운드·한도 도달·미발동 (IMP-063 §15.2, PM-F04).</summary>
+    /// <summary>공식 함정 10종별 집계 + 실제 획득·제거·종료 보유·발동 소요 라운드·한도 도달·미발동 (IMP-063 §15.2, PM-F04-R).</summary>
     public sealed class TrapStatEntry
     {
         public string CardId { get; }
         public string ClassId { get; }
         public int AcquiredCount { get; }
+        public int EndDeckCopyCount { get; }
+        public int RemovedAfterAcquisitionCount { get; }
         public int InstalledCount { get; }
         public int FiredCount { get; }
         public int UnfiredCount { get; }
@@ -1106,11 +1135,14 @@ namespace DarkLegion.Sim
         public TrapStatEntry(
             string cardId, string classId, int acquiredCount, int installedCount, int firedCount, int unfiredCount,
             int expiredCount, double? meanRoundsToFire, int capReachedRounds,
-            int ownedRuns, int ownedWins, long strategyContributionHpUnits)
+            int ownedRuns, int ownedWins, long strategyContributionHpUnits,
+            int endDeckCopyCount = 0, int removedAfterAcquisitionCount = 0)
         {
             CardId = cardId;
             ClassId = classId;
             AcquiredCount = acquiredCount;
+            EndDeckCopyCount = endDeckCopyCount;
+            RemovedAfterAcquisitionCount = removedAfterAcquisitionCount;
             InstalledCount = installedCount;
             FiredCount = firedCount;
             UnfiredCount = unfiredCount;

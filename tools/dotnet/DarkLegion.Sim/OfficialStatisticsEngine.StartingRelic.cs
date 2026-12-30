@@ -18,13 +18,14 @@ namespace DarkLegion.Sim
         public OfficialRunSourceKind SourceKind { get; }
         public OfficialSeedSetKind SeedSetKind { get; }
         public bool IsAcceptedFullRun { get; }
+        public bool IsTcr1Valid { get; }
         public bool Won { get; }
-        /// <summary>런을 시작할 때 실제로 가진 유물. 텔레메트리가 없으면 null이고 근거로 쓸 수 없다.</summary>
+        /// <summary>런을 시작할 때 실제로 가진 유물. 텔레메트리가 없거나 시작 유물 관측이 누락되면 null이고 근거로 쓸 수 없다 (EXEC-04 PM-F05-R).</summary>
         public IReadOnlyList<string> StartingRelicIds { get; }
 
         internal StartingRelicArmEvidence(string classId, string policyId, string policyVersion, long appliedPolicySeed, long seed, string settingsKey,
             string contentFingerprint, OfficialRunSourceKind sourceKind, OfficialSeedSetKind seedSetKind, bool isAcceptedFullRun, bool won,
-            IEnumerable<string> startingRelicIds)
+            IEnumerable<string> startingRelicIds, bool isTcr1Valid = true)
         {
             ClassId = classId ?? string.Empty;
             PolicyId = policyId ?? string.Empty;
@@ -36,6 +37,7 @@ namespace DarkLegion.Sim
             SourceKind = sourceKind;
             SeedSetKind = seedSetKind;
             IsAcceptedFullRun = isAcceptedFullRun;
+            IsTcr1Valid = isTcr1Valid;
             Won = won;
             StartingRelicIds = startingRelicIds == null ? null : OfficialSimFreeze.List(startingRelicIds);
         }
@@ -46,10 +48,14 @@ namespace DarkLegion.Sim
             var validation = OfficialStatisticsEngine.ValidateInput(run);
             var s = run.Result?.AppliedSettings;
             if (s == null) return null;
-            bool bound = run.Telemetry != null && OfficialTcr1Engine.VerifyRunBinding(run.Result, run.Telemetry).Count == 0;
+            bool tcr1Valid = OfficialStatisticsEngine.IsRunTcr1ValidAndBound(run, run.Catalog, out _, out _);
+            bool bound = run.Telemetry != null
+                && OfficialTcr1Engine.VerifyRunBinding(run.Result, run.Telemetry).Count == 0
+                && OfficialTcr1Engine.VerifyRunStrategyBinding(run.Result, run.Telemetry, run.RunStrategyContext).Count == 0
+                && run.Telemetry.HasObservedStartingRelics;
             return new StartingRelicArmEvidence(s.ClassId, s.PolicyId, s.PolicyVersion, s.AppliedPolicySeed, s.Seed, OfficialSampleFact.SettingsKeyOf(s),
                 s.ContentFingerprint, run.SourceKind, run.SeedSetKind, validation.IsAcceptedForOfficialStats && validation.IsFullRunEligible,
-                validation.IsFullRunVictory, bound ? run.Telemetry.StartingRelicIds : null);
+                validation.IsFullRunVictory, bound ? run.Telemetry.StartingRelicIds : null, isTcr1Valid: tcr1Valid);
         }
     }
 
@@ -92,13 +98,19 @@ namespace DarkLegion.Sim
             {
                 if (e == null) { issues.Add(name + "_RUN_EVIDENCE_MISSING"); continue; }
                 if (!e.IsAcceptedFullRun) issues.Add(name + "_NOT_AN_ACCEPTED_FULL_RUN");
+                if (!e.IsTcr1Valid) issues.Add(name + "_TCR1_INVALID");
                 if (e.SourceKind != OfficialRunSourceKind.NaturalBotSimulation) issues.Add(name + "_NOT_A_NATURAL_BOT_RUN");
                 if (e.ClassId != row.ClassId || e.PolicyId != row.PolicyId || e.Seed != row.Seed) issues.Add(name + "_BELONGS_TO_ANOTHER_PAIR");
                 if (e.ContentFingerprint != row.ContentFingerprint) issues.Add(name + "_FINGERPRINT_MISMATCH");
                 if (e.Won != won) issues.Add(name + "_OUTCOME_DIFFERS_FROM_RUN");
-                bool relicOk = e.StartingRelicIds != null && (name == "G0" ? e.StartingRelicIds.Count == 0
+                if (e.StartingRelicIds == null)
+                {
+                    issues.Add(name + "_STARTING_RELIC_OBSERVATION_MISSING");
+                    continue;
+                }
+                bool relicOk = name == "G0" ? e.StartingRelicIds.Count == 0
                     : name == "G1" ? e.StartingRelicIds.Count == 1 && NormalRelics.Contains(e.StartingRelicIds[0])
-                    : StarterByClass.TryGetValue(row.ClassId, out string starter) && e.StartingRelicIds.SequenceEqual(new[] { starter }));
+                    : StarterByClass.TryGetValue(row.ClassId, out string starter) && e.StartingRelicIds.SequenceEqual(new[] { starter });
                 if (!relicOk) issues.Add(name + "_STARTING_RELIC_MISMATCH");
             }
             var present = arms.Where(a => a.Item2 != null).Select(a => a.Item2).ToArray();
@@ -264,6 +276,14 @@ namespace DarkLegion.Sim
             else
             {
                 Evidence("STAGE1", stage1);
+                var s1Seen = new HashSet<string>(StringComparer.Ordinal);
+                int s1Dup = 0;
+                foreach (var r in stage1)
+                {
+                    if (!OfficialClassSet.Contains(r.ClassId)) blockers.Add("STAGE1_NON_OFFICIAL_CLASS:" + r.ClassId);
+                    if (!s1Seen.Add($"{r.ClassId}|{PairKey(r)}")) s1Dup++;
+                }
+                if (s1Dup > 0) blockers.Add($"STAGE1_DUPLICATE_PAIRS:{s1Dup}");
                 foreach (string cls in OfficialClasses)
                     foreach (string pol in OfficialStrategyPolicyIds.All)
                     {

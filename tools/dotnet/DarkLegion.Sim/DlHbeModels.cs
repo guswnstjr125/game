@@ -27,12 +27,22 @@ namespace DarkLegion.Sim
         UncomputableOrFailed = 5
     }
 
-    /// <summary>H-BUDGET-01 승패 우선 등급 (WIN &gt; ONGOING &gt; LOSS).</summary>
+    /// <summary>H-BUDGET-01 승패 우선 등급 (WIN &gt; ONGOING &gt; LOSS; 오류·불법·관측 불완전은 Invalid로 정상 ONGOING과 분리).</summary>
     public enum DlHbeOutcomeRank
     {
+        Invalid = -1,
         Loss = 0,
         Ongoing = 1,
         Win = 2
+    }
+
+    /// <summary>H-COMBAT-01 경계 스냅샷의 실행 적격성 구분 (EXEC-04 PM-F06-R).</summary>
+    public enum DlHbeHorizonExecutionStatus
+    {
+        Normal = 0,
+        SimulationError = 1,
+        IllegalCommand = 2,
+        IncompleteObservation = 3
     }
 
     /// <summary>H-BUDGET-01 투자 회수 판정 상태 (미회수와 미관측 구분).</summary>
@@ -282,17 +292,24 @@ namespace DarkLegion.Sim
         public int Horizon { get; }
         public bool FrozenFromEarlyExit { get; }
         public int ActualTerminalRound { get; }
+        public DlHbeHorizonExecutionStatus ExecutionStatus { get; }
+        public bool IsValidEvaluation => ExecutionStatus == DlHbeHorizonExecutionStatus.Normal && Performance.Res != DlHbeOutcomeRank.Invalid;
+        public string ErrorDetail { get; }
         public DlHbePerformanceVector Performance { get; }
         public DlHbeResourceVector Resource { get; }
         public DlHbeAuxiliaryMetrics Auxiliary { get; }
 
         public HCombat01HorizonSnapshot(
             int horizon, bool frozenFromEarlyExit, int actualTerminalRound,
-            DlHbePerformanceVector performance, DlHbeResourceVector resource, DlHbeAuxiliaryMetrics auxiliary)
+            DlHbePerformanceVector performance, DlHbeResourceVector resource, DlHbeAuxiliaryMetrics auxiliary,
+            DlHbeHorizonExecutionStatus executionStatus = DlHbeHorizonExecutionStatus.Normal,
+            string errorDetail = null)
         {
             Horizon = horizon;
             FrozenFromEarlyExit = frozenFromEarlyExit;
             ActualTerminalRound = actualTerminalRound;
+            ExecutionStatus = executionStatus;
+            ErrorDetail = errorDetail ?? string.Empty;
             Performance = performance;
             Resource = resource;
             Auxiliary = auxiliary;
@@ -308,6 +325,7 @@ namespace DarkLegion.Sim
         public string PolicyId { get; }
         public int BattleSeed { get; }
         public bool ReusedOfficialCoreBattleContext => true;
+        public bool AllHorizonsValid => Horizons.Count > 0 && Horizons.All(h => h.IsValidEvaluation);
         public IReadOnlyList<HCombat01HorizonSnapshot> Horizons { get; }
 
         public HCombat01Result(string classId, string encounterId, string policyId, int battleSeed, IEnumerable<HCombat01HorizonSnapshot> horizons)

@@ -2923,11 +2923,23 @@ namespace DarkLegion.Sim
             OfficialSimRequest request,
             IOfficialSimulationPolicy policy,
             OfficialProductCatalog catalog)
+            => ValidateSimResultAgainstRequest(result, request, policy, catalog, null);
+
+        /// <summary>
+        /// 결과의 적용 설정을 호출자가 가진 원본 런 요청·정책·공식 카탈로그·자동 공격 안전 상한과 대조한다 (EXEC-04 PM-F03-R).
+        /// </summary>
+        public static OfficialRecordValidationResult ValidateSimResultAgainstRequest(
+            OfficialSimResult result,
+            OfficialSimRequest request,
+            IOfficialSimulationPolicy policy,
+            OfficialProductCatalog catalog,
+            int? expectedAutoAttackStepLimit)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
             if (policy == null) throw new ArgumentNullException(nameof(policy));
             if (catalog == null) throw new ArgumentNullException(nameof(catalog));
-            return ValidateOrigin(result, OfficialAppliedExecutionSettings.ForRun(request, policy, catalog.ContentFingerprint, OfficialBattleSessionAdapter.AutoAttackStepSafetyLimit), catalog);
+            int limit = expectedAutoAttackStepLimit ?? OfficialBattleSessionAdapter.AutoAttackStepSafetyLimit;
+            return ValidateOrigin(result, OfficialAppliedExecutionSettings.ForRun(request, policy, catalog.ContentFingerprint, limit), catalog);
         }
 
         /// <summary>결과의 적용 설정을 원본 단독 전투 요청·정책·공식 카탈로그와 대조한다 (EXEC-06 PM-F05-01).</summary>
@@ -2936,11 +2948,21 @@ namespace DarkLegion.Sim
             OfficialBattleSimRequest request,
             IOfficialSimulationPolicy policy,
             OfficialProductCatalog catalog)
+            => ValidateSimResultAgainstRequest(result, request, policy, catalog, null);
+
+        /// <summary>결과의 적용 설정을 원본 단독 전투 요청·정책·공식 카탈로그·자동 공격 안전 상한과 대조한다 (EXEC-04 PM-F03-R).</summary>
+        public static OfficialRecordValidationResult ValidateSimResultAgainstRequest(
+            OfficialSimResult result,
+            OfficialBattleSimRequest request,
+            IOfficialSimulationPolicy policy,
+            OfficialProductCatalog catalog,
+            int? expectedAutoAttackStepLimit)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
             if (policy == null) throw new ArgumentNullException(nameof(policy));
             if (catalog == null) throw new ArgumentNullException(nameof(catalog));
-            return ValidateOrigin(result, OfficialAppliedExecutionSettings.ForBattle(request, policy, catalog.ContentFingerprint, OfficialBattleSessionAdapter.AutoAttackStepSafetyLimit), catalog);
+            int limit = expectedAutoAttackStepLimit ?? OfficialBattleSessionAdapter.AutoAttackStepSafetyLimit;
+            return ValidateOrigin(result, OfficialAppliedExecutionSettings.ForBattle(request, policy, catalog.ContentFingerprint, limit), catalog);
         }
 
         private static OfficialRecordValidationResult ValidateOrigin(OfficialSimResult result, OfficialAppliedExecutionSettings expected, OfficialProductCatalog catalog)
