@@ -420,6 +420,14 @@ namespace DarkLegion.Tests.PlayMode
                         if (_labels[a].Glyphs.Any(x => x.Readable && x.Now && _labels[b].Glyphs.Any(y => y.Readable && y.Now && Overlap(x.Rect, y.Rect) > 2f * _unit)))
                             _problems.Add("글자 겹침 " + _labels[a].Name + " / " + _labels[b].Name);
                     }
+                // 어둡게만 덮은 뒤 화면의 글자는 여전히 비친다. 그 위에 판 없이 글자를 놓으면 두 글이 겹쳐 보인다.
+                foreach (var layer in _layers.Take(_from).Where(l => l.Graphic is TMP_Text && l.Painted && !string.IsNullOrWhiteSpace(((TMP_Text)l.Graphic).text)))
+                {
+                    var behind = Read(layer);
+                    foreach (var label in _labels.Where(l => Overlap(l.Rect, behind.Rect) > 2f * _unit))
+                        if (behind.Glyphs.Any(x => x.Readable && x.Now && label.Glyphs.Any(y => y.Readable && y.Now && Overlap(x.Rect, y.Rect) > 2f * _unit)))
+                            _problems.Add("뒤 글자와 겹침 " + label.Name + " / " + behind.Name);
+                }
             }
 
             // ===== 누르는 자리 =====

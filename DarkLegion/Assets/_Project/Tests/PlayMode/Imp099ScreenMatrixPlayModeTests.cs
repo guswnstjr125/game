@@ -273,6 +273,44 @@ namespace DarkLegion.Tests.PlayMode
             Report();
         }
 
+        /// <summary>저장·정산 알림은 어느 화면 위에 떠도 읽힌다. 뒤 화면의 글자가 가운데 있는 맵과 타이틀에서 본다.</summary>
+        [UnityTest]
+        public IEnumerator Ovl02_Ovl03_OverMapAndTitle()
+        {
+            yield return StartRun();
+            yield return AuditNotice("Node_1", "OVL-03 맵 위 저장 중", "저장 중");
+            Assert.AreEqual(RunScreen.Battle, View.Screen);
+            yield return Tap(Key.Escape);
+            yield return Press("OpenForfeit");
+            _files.FailProfile = true;
+            yield return Press("ConfirmAccept");
+            _files.FailProfile = false;
+            yield return Press("ErrorToTitle");
+            if (Named("ConfirmAccept") != null) yield return Press("ConfirmAccept");
+            Assert.IsTrue(View.Title.CanResumeSettlement);
+            Audit("SCR-01 정산 대기", Must.Title(View.Title));
+            yield return AuditNotice("ContinueRun", "OVL-02 타이틀 위 정산 중", Display.OfficialText("ui.save.settling"));
+            Assert.AreEqual(RunScreen.Result, View.Screen);
+            Assert.AreEqual(RunOutcome.Forfeit, View.Receipt.Snapshot.Outcome);
+            Report();
+        }
+
+        /// <summary>저장을 늦춰 놓고 단추를 눌러, 알림이 떠 있는 동안의 화면을 잰다.</summary>
+        IEnumerator AuditNotice(string button, string screen, string text)
+        {
+            _files.DelayMilliseconds = 700;
+            Named(button).onClick.Invoke();
+            bool seen = false;
+            while (Get<bool>("Busy"))
+            {
+                if (!seen && HasText(text)) { seen = true; Audit(screen, Imp099ScreenContract.Saving(text)); }
+                yield return null;
+            }
+            _files.DelayMilliseconds = 0;
+            yield return Settle();
+            Assert.IsTrue(seen, screen);
+        }
+
         /// <summary>저장 실패 7지점의 버튼과 차단 사유 전부 (RD-20 §11.2).</summary>
         [UnityTest]
         public IEnumerator Pop01()

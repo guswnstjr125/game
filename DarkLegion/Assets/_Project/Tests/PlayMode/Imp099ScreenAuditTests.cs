@@ -250,6 +250,15 @@ namespace DarkLegion.Tests.PlayMode
         }
 
         [Test]
+        public void TextOverDimmedTextBehind()
+        {
+            Label(_root, "Menu", "설정");
+            var dim = Box(Root("DialogFixture", 90).transform, "Dim", new Color(0f, 0f, 0f, 0.6f), 0f, 0f, 1920f, 1080f);
+            Label(dim, "Notice", "저장 중");
+            Found("뒤 글자와 겹침 Dim/Notice");
+        }
+
+        [Test]
         public void TextOverlapsAcrossCanvases()
         {
             Label(_root, "Hp", "HP 73/80");

@@ -37,10 +37,10 @@ namespace DarkLegion.Tests.PlayMode
             public string ReadAllText(string path) => _p.ReadAllText(path);
             public void WriteAllText(string path, string contents)
             {
+                if (DelayMilliseconds > 0) Thread.Sleep(DelayMilliseconds);
                 if (Path.GetFileName(path).StartsWith(OfficialRunCheckpointStore.FileName, StringComparison.Ordinal))
                 {
                     RunWrites++;
-                    if (DelayMilliseconds > 0) Thread.Sleep(DelayMilliseconds);
                     if (Fail) throw new IOException("injected");
                 }
                 if (FailProfile && Path.GetFileName(path).StartsWith(OfficialProfileFileStore.FileName, StringComparison.Ordinal)) throw new IOException("injected");

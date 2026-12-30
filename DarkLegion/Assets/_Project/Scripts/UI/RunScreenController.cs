@@ -636,7 +636,8 @@ namespace DarkLegion.UI
             _pauseRoot = Layer("Pause", 70, new Color(0f, 0f, 0f, 0.6f));
             BuildSettingsLayers();
             _savingRoot = Layer("Saving", 90, new Color(0f, 0f, 0f, 0.6f));
-            _savingText = UiKit.Text(_savingRoot, "SavingText", "", 40, 0f, 0f, 1200f, 80f);
+            // 뒤 화면의 글자가 비쳐 겹치지 않게 판 위에 쓴다.
+            _savingText = UiKit.Text(UiKit.Box(_savingRoot, "SavingPanel", UiKit.Panel, 0f, 0f, 1000f, 140f), "SavingText", "", 40, 0f, 0f, 960f, 80f);
             _errorRoot = Layer("Error", 100, new Color(0f, 0f, 0f, 0.9f));
             _confirmRoot = Layer("Confirm", 110, new Color(0f, 0f, 0f, 0.6f));
         }
