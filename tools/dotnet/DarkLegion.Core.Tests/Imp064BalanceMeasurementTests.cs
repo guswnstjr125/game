@@ -190,5 +190,25 @@ namespace DarkLegion.Core.Tests
             var rows = BalanceSyntheticBattles.Run(new OfficialCoreSimulator(), "D-NEC-1", "ENC.F1.N1", OfficialStrategyPolicyIds.Tempo, 1);
             Assert.That(rows.Single().Errors, Does.Contain("ALLY_FIELDED").And.Contain("SUMMON_CONTRIBUTION"));
         }
+
+        [Test]
+        public void SyntheticFile_FromAnotherBaseline_IsRefused_NotSkipped()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "imp064-syn-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var simulator = new OfficialCoreSimulator();
+                var cell = ("D-MAG-HOL", "ENC.F1.B1", OfficialStrategyPolicyIds.Tempo);
+                BalanceSyntheticBattles.RunAndStore(simulator, cell, 1, dir, "aaa");
+                string file = Directory.GetFiles(dir).Single();
+                byte[] before = File.ReadAllBytes(file);
+
+                Assert.DoesNotThrow(() => BalanceSyntheticBattles.RunAndStore(simulator, cell, 1, dir, "aaa"));
+                Assert.Throws<InvalidDataException>(() => BalanceSyntheticBattles.RunAndStore(simulator, cell, 1, dir, "bbb"));
+                Assert.That(File.ReadAllBytes(file), Is.EqualTo(before));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
     }
 }

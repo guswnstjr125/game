@@ -354,6 +354,8 @@ namespace DarkLegion.Sim
                 return BitConverter.ToString(sha.ComputeHash(file)).Replace("-", string.Empty).ToLowerInvariant();
         });
 
+        internal static string AssemblyHash => AssemblySha256.Value;
+
         private static BalanceRunRow Row(BalanceArm arm, OfficialStatisticsEngine.ProcessedRunRecord run,
             (GoldLedger Gold, IReadOnlyList<OfficialBattleProgressRecord> Progress, double Ms) extra)
         {

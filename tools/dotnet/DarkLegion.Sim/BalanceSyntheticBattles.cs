@@ -82,9 +82,15 @@ namespace DarkLegion.Sim
         public static void RunAndStore(OfficialCoreSimulator simulator, (string Deck, string Encounter, string Policy) cell, int seeds, string directory, string commit)
         {
             string path = Path.Combine(directory, $"synthetic-{cell.Deck}-{cell.Encounter}-{cell.Policy}-{seeds}.jsonl.gz");
-            if (File.Exists(path)) return;
+            string assembly = BalanceMeasurement.AssemblyHash, fingerprint = simulator.Catalog.ContentFingerprint;
+            if (File.Exists(path))
+            {
+                var old = JsonDocument.Parse(BalanceShardFile.ReadLines(path)[0]).RootElement;
+                if (old.GetProperty("commit").GetString() == commit && old.GetProperty("assemblySha256").GetString() == assembly && old.GetProperty("contentFingerprint").GetString() == fingerprint) return;
+                throw new InvalidDataException("다른 기준으로 잰 합성 전투가 있다: " + path);
+            }
             var rows = Run(simulator, cell.Deck, cell.Encounter, cell.Policy, seeds).Select(r => JsonSerializer.Serialize(r)).ToArray();
-            string header = JsonSerializer.Serialize(new { commit, contentFingerprint = simulator.Catalog.ContentFingerprint, runs = rows.Length, rowsSha256 = BalanceShardFile.HashOf(rows) });
+            string header = JsonSerializer.Serialize(new { commit, assemblySha256 = assembly, contentFingerprint = fingerprint, runs = rows.Length, rowsSha256 = BalanceShardFile.HashOf(rows) });
             BalanceShardFile.WriteLines(path, new[] { header }.Concat(rows));
         }
     }
