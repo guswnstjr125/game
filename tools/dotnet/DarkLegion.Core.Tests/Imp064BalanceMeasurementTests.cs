@@ -115,6 +115,17 @@ namespace DarkLegion.Core.Tests
         }
 
         [Test]
+        public void Check_ReportsTheSameRunMeasuredInTwoShards()
+        {
+            BalanceMeasurement.RunShard(Shard(), _dir, Commit);
+            BalanceMeasurement.RunShard(Shard(1_000_001L, 1, "NEC", "HOL"), _dir, Commit);
+            var check = BalanceMeasurement.Check(_dir, BalanceArms.Official);
+
+            Assert.That(check.Rows, Is.EqualTo(3));
+            Assert.That(check.DuplicateRunKeys, Is.EqualTo(new[] { OfficialCoreSimulator.FullRunId("NEC", 1_000_001L) + "/" + OfficialStrategyPolicyIds.Survive }));
+        }
+
+        [Test]
         public void OfficialPlan_CoversEveryCellAndSeedExactlyOnce()
         {
             var seen = new HashSet<string>();
