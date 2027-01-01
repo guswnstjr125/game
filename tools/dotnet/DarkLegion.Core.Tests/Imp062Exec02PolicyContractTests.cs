@@ -160,8 +160,9 @@ namespace DarkLegion.Core.Tests
         [Test]
         public void Sacrifice_OfAToken_StaysImmediate()
         {
-            var t = Nec(out _, out _, allyHp: 10);
+            var t = Nec(out _, out var enemy, allyHp: 10);
             var token = t.Token("RD15_M_NEC_TK01");
+            enemy.Attack.BaseValue = 1; // 토큰도 안전하게 공격할 수 있는 상황이어야 한다
             t.Hand(Extraction);
             var chosen = t.Choose();
             Assert.That((chosen.Kind, chosen.CardId), Is.EqualTo((OfficialSimCommandKind.PlayCard, Extraction)));
