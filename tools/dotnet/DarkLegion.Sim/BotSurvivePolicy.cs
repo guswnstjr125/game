@@ -16,6 +16,9 @@ namespace DarkLegion.Sim
 
         public BotSurvivePolicy(OfficialProductCatalog catalog = null) : base(catalog) { }
 
+        /// <summary>1.1: 자동 공격에도 개별 공격과 같은 아군 보호를 적용한다 (IMP-062 FIX-01).</summary>
+        public override string PolicyVersion => "1.1";
+
         protected override (long Score, int Tier) EvaluateCommand(
             OfficialSimState state,
             OfficialBattleObservation obs,
@@ -85,7 +88,7 @@ namespace DarkLegion.Sim
 
                 case OfficialSimCommandKind.AutoAttackStep:
                 case OfficialSimCommandKind.AutoAttackAll:
-                    return (100L, 1);
+                    return (CapByOwnAttacks(obs, cmd, 100L, (a, t, hp) => EvaluateAttack(a, t, hp).Score), 1);
 
                 case OfficialSimCommandKind.Attack:
                     return EvaluateAttack(obs, cmd);
@@ -105,13 +108,16 @@ namespace DarkLegion.Sim
             {
                 return (180L, 2);
             }
+            return EvaluateAttack(attacker, target, OfficialBattleObservation.EffectiveHp(attacker));
+        }
 
+        private static (long Score, int Tier) EvaluateAttack(OfficialSimSlotView attacker, OfficialSimSlotView target, int attackerEffHp)
+        {
             int dmg = OfficialBattleObservation.EstimateAttackDamage(attacker, target);
             int targetEffHp = OfficialBattleObservation.EffectiveHp(target);
             bool lethal = dmg >= targetEffHp;
             int enemyThreat = OfficialBattleObservation.EstimateEnemyVisibleThreat(target);
             int counter = lethal ? 0 : OfficialBattleObservation.EstimateCounterDamage(target, attacker);
-            int attackerEffHp = OfficialBattleObservation.EffectiveHp(attacker);
             bool attackerDies = !lethal && counter >= attackerEffHp;
 
             // 생존 정책: 위험 적(처형 예고·다회공격·고피해)을 제거하면 피해가 0이 되므로 높게 평가하되,

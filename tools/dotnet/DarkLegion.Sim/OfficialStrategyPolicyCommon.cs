@@ -982,6 +982,35 @@ namespace DarkLegion.Sim
             return cmd.Generation < best.Generation;
         }
 
+        /// <summary>
+        /// 자동 공격은 개별 공격을 대신 내려 줄 뿐이므로(RD05-R13~R17), 그 안에서 실제로 나갈 공격보다 높게 평가하지 않는다 (IMP-062 FIX-01).
+        /// 한 단계 자동 공격은 명령에 적힌 공격자와 대상 그대로 본다. 전체 자동 공격은 중간에 다시 고를 수 없으므로
+        /// 공격할 수 있는 모든 아군이 모든 적에게 남은 횟수만큼 이어 공격하고 반격을 맞는 경우 가운데 가장 낮은 값을 쓴다.
+        /// </summary>
+        /// <param name="attack">그 정책 자신의 개별 공격 평가. 셋째 인자는 반격을 맞기 직전의 공격자 유효 체력이다.</param>
+        protected static long CapByOwnAttacks(OfficialBattleObservation obs, OfficialSimCommand cmd, long cap,
+            Func<OfficialSimSlotView, OfficialSimSlotView, int, long> attack)
+        {
+            if (cmd.Kind == OfficialSimCommandKind.AutoAttackStep
+                && obs.AlliesById.TryGetValue(cmd.AttackerUnitId ?? string.Empty, out var attacker)
+                && obs.EnemiesById.TryGetValue(cmd.TargetUnitId ?? string.Empty, out var target))
+            {
+                return Math.Min(cap, attack(attacker, target, OfficialBattleObservation.EffectiveHp(attacker)));
+            }
+
+            long worst = cap;
+            foreach (var ally in obs.LivingAllies)
+            {
+                if (ally.Readiness != AttackReadiness.Ready) continue;
+                foreach (var enemy in obs.VisibleEnemies)
+                {
+                    int earlierCounters = Math.Max(0, ally.AttacksLeft - 1) * OfficialBattleObservation.EstimateCounterDamage(enemy, ally);
+                    worst = Math.Min(worst, attack(ally, enemy, OfficialBattleObservation.EffectiveHp(ally) - earlierCounters));
+                }
+            }
+            return worst;
+        }
+
         protected static string LookupCardIdByInstance(OfficialSimState state, int instanceId)
         {
             if (state?.Deck != null)

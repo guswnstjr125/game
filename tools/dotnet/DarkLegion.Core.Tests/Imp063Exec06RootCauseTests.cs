@@ -641,6 +641,29 @@ namespace DarkLegion.Core.Tests
             }
         }
 
+        /// <summary>
+        /// 턴을 넘기기 전에 남은 공격을 모두 내보내는 시험용 전투. 공식 생존 정책은 죽을 아군을 내보내지 않으므로(IMP-062 FIX-01)
+        /// 아래 두 드문 경로가 그 정책으로는 나오지 않는다. 정책이 아니라 통계 검사를 시험하는 표본이라 같은 시드의 같은 경로를 이렇게 지나간다.
+        /// </summary>
+        private sealed class SpendsEveryAttack : IOfficialSimulationPolicy
+        {
+            private readonly IOfficialSimulationPolicy _inner;
+            public SpendsEveryAttack(IOfficialSimulationPolicy inner) => _inner = inner;
+            public string PolicyId => _inner.PolicyId;
+            public string PolicyVersion => _inner.PolicyVersion;
+            public void BeginRun(OfficialSimRunContext context) => _inner.BeginRun(context);
+            public void BeginBattle(OfficialSimBattleContext context) => _inner.BeginBattle(context);
+
+            public OfficialSimCommand SelectCommand(OfficialSimState state, IReadOnlyList<OfficialSimCommand> legal)
+            {
+                var chosen = _inner.SelectCommand(state, legal);
+                return chosen.Kind == OfficialSimCommandKind.EndTurn ? legal.FirstOrDefault(c => c.Kind == OfficialSimCommandKind.AutoAttackStep) ?? chosen : chosen;
+            }
+        }
+
+        private Sample VariedSpendingEveryAttack(string classId, long seed, int pick) =>
+            Run(classId, seed, new VariedNodeChoices(new SpendsEveryAttack(OfficialStrategyPolicies.CreateSurvive(_catalog)), pick));
+
         private Sample Varied(string classId, long seed, int pick)
         {
             return Run(classId, seed, new VariedNodeChoices(OfficialStrategyPolicies.CreateSurvive(_catalog), pick));
@@ -659,7 +682,7 @@ namespace DarkLegion.Core.Tests
         [Test]
         public void R01_06_CancelledLethalEvent_IsNotASelectedOption()
         {
-            var s = Varied("BEA", 3247L, 190);
+            var s = VariedSpendingEveryAttack("BEA", 3247L, 190);
             var cancel = s.Result.CommandExecutions.Single(c => c.Command.Kind == OfficialSimCommandKind.EventCancelLethal);
             var requested = s.Result.CommandExecutions.Last(c => c.BattleIndex < 0 && c.NodeId == cancel.NodeId && c.CommandIndex < cancel.CommandIndex);
             Assert.That(requested.Command.ChoiceIndex, Is.EqualTo(1), "전제: 1번을 골라 치명 확인까지 갔다가 취소했다");
@@ -687,7 +710,7 @@ namespace DarkLegion.Core.Tests
         [Test]
         public void R01_06_DeathWhileTheNextTurnOpens_DoesNotExcludeANormalRun()
         {
-            var s = Varied("ELE", 3148L, 193);
+            var s = VariedSpendingEveryAttack("ELE", 3148L, 193);
             var last = s.Result.Battles.Last();
             Assert.That(last.CoreOutcome, Is.EqualTo(BattleOutcome.Defeat));
             Assert.That(last.EventLog.Batches.Last().InputActionKind, Is.EqualTo("PlayerTurnStart"), "전제: 새 턴을 여는 중에 졌다");

@@ -453,12 +453,16 @@ namespace DarkLegion.Sim
     /// </summary>
     public sealed class OfficialCoreSimulator
     {
-        private const string VirtualSaveDir = "mem://official-sim";
+        internal const string VirtualSaveDir = "mem://official-sim";
         private readonly OfficialProductCatalog _catalog;
         private OfficialRunTelemetryCollector _activeCollector;
         private OfficialBattleMeasurementCollector _lastStandaloneBattleCollector;
         private Action<RunState> _scenarioSetup;
         private IBattleMeasurementObserver _scenarioObserver;
+        private OfficialBattleProgressMonitor _progress;
+        private OfficialRunResumeProbe _resumeProbe;
+        /// <summary>저장에서 이어 갈 수 없어 그 런의 복원 검증을 멈췄다. 제품 오류가 아니라 검증 실행의 종료 이유다.</summary>
+        internal const string ResumeVerificationFailed = "RESUME_VERIFICATION_FAILED";
 
         public OfficialProductCatalog Catalog => _catalog;
 
@@ -589,6 +593,7 @@ namespace DarkLegion.Sim
                     nodeId: "F" + adapter.Context.BattleFloor.ToString(CultureInfo.InvariantCulture) + "-N1",
                     encounterId: settings.EncounterId,
                     result,
+                    _progress,
                     out string errorCode);
                 var battleOutcome = termination.Outcome;
                 string endReason = termination.Reason;
@@ -693,6 +698,41 @@ namespace DarkLegion.Sim
             }
         }
 
+        /// <summary>
+        /// 공식 전체 런을 실행하면서 전투 길이와 상태 반복을 함께 관측한다 (IMP-062 W16). 관측은 결과·난수·해시를 바꾸지 않는다.
+        /// <paramref name="resumeProbe"/>를 주면 모든 명령 경계에서 저장 파일로만 다시 이어 간다 (FV-16). 저장 규칙은 그대로 쓴다.
+        /// </summary>
+        internal OfficialSimResult RunWithProgress(
+            OfficialSimRequest request,
+            IOfficialSimulationPolicy policy,
+            out OfficialRunTelemetry telemetry,
+            out IReadOnlyList<OfficialBattleProgressRecord> progress,
+            OfficialRunResumeProbe resumeProbe = null)
+        {
+            var monitor = new OfficialBattleProgressMonitor();
+            _progress = monitor;
+            _resumeProbe = resumeProbe;
+            try
+            {
+                var result = RunWithTelemetry(request, policy, out telemetry);
+                progress = OfficialSimFreeze.List(monitor.Battles);
+                return result;
+            }
+            finally
+            {
+                _progress = null;
+                _resumeProbe = null;
+            }
+        }
+
+        /// <summary>단일 전투를 주어진 관측기로 지켜본다. 경계·반례 시험용이다.</summary>
+        internal OfficialSimResult RunBattleWithProgress(OfficialBattleSimRequest request, IOfficialSimulationPolicy policy, OfficialBattleProgressMonitor monitor)
+        {
+            _progress = monitor ?? throw new ArgumentNullException(nameof(monitor));
+            try { return RunBattle(request, policy); }
+            finally { _progress = null; }
+        }
+
         /// <summary>공식 5층 45노드 런(또는 지정 범위)을 인메모리 공식 체크포인트 세션과 정책으로 실행한다.</summary>
         public OfficialSimResult Run(OfficialSimRequest request, IOfficialSimulationPolicy policy)
         {
@@ -726,6 +766,7 @@ namespace DarkLegion.Sim
                     eventData);
                 if (startStatus != OfficialCheckpointStatus.Ok || checkpoint == null)
                     return FailWithError(result, CheckpointErrorCode(startStatus, "OFFICIAL_START_FAILED"), startStatus.ToString(), null, OfficialRunSavePhase.Map);
+                _resumeProbe?.Attach(memFs, _catalog, eventData);
             }
             catch (Exception ex)
             {
@@ -776,6 +817,17 @@ namespace DarkLegion.Sim
 
                 while (true)
                 {
+                    if (_resumeProbe != null)
+                    {
+                        // 저장되지 않는 확인 대기(치명 선택·특수 전투 보상)는 저장 경계가 아니므로 이어 가지 않는다.
+                        bool atSavedBoundary = pendingEventLethalGen == 0 && pendingSpecialBattle == null;
+                        if (atSavedBoundary && _resumeProbe.TryResumeAtBoundary(checkpoint, out var resumed))
+                        {
+                            checkpoint = resumed;
+                            pendingEventCardChoices = null;
+                        }
+                        if (_resumeProbe.Failure != null) return FailWithError(result, ResumeVerificationFailed, _resumeProbe.Failure, checkpoint.Run, checkpoint.Phase, pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
+                    }
                     var run = checkpoint.Run;
                     if (run.Outcome == RunOutcome.Victory)
                         return FinalizeRunResult(result, run, checkpoint.Phase, OfficialSimOutcome.Victory, "OfficialRunVictory", pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
@@ -879,6 +931,11 @@ namespace DarkLegion.Sim
                         ref pendingEventCardChoices,
                         out string stopReason,
                         out string errorCode);
+                    if (_resumeProbe != null)
+                    {
+                        checkpoint = _resumeProbe.TakeReplacement(checkpoint);
+                        if (_resumeProbe.Failure != null) return FailWithError(result, ResumeVerificationFailed, _resumeProbe.Failure, checkpoint.Run, checkpoint.Phase, pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
+                    }
                     _activeCollector?.ObserveRun(checkpoint.Run, canonical.Kind, runCmdNodeId);
 
                     // EXEC05-D04: 명령 실행 결과로 공식 RunState.Outcome이 이미 종료 상태로 전이된 경우
@@ -1414,6 +1471,19 @@ namespace DarkLegion.Sim
                 encounterId = _catalog.EncounterIdAt(floor, node);
             }
 
+            if (_resumeProbe != null)
+            {
+                // 전투 도중에 끄고 다시 켠 경우: 진입 저장에서 새 세션으로 같은 전투를 처음부터 다시 연다.
+                checkpoint = _resumeProbe.InterruptBattle(checkpoint, battle, isSpecialEventBattle, out battle);
+                if (_resumeProbe.Failure != null)
+                {
+                    errorCode = ResumeVerificationFailed;
+                    stopReason = _resumeProbe.Failure;
+                    return OfficialSimOutcome.SimulationError;
+                }
+                run = checkpoint.Run;
+            }
+
             OfficialBattleMeasurementCollector battleCollector = null;
             if (_activeCollector != null)
             {
@@ -1466,6 +1536,7 @@ namespace DarkLegion.Sim
                 battleNodeId,
                 encounterId,
                 result,
+                _progress,
                 out string battleErrorCode);
             var battleOutcome = termination.Outcome;
             string battleEndReason = termination.Reason;
@@ -1605,6 +1676,24 @@ namespace DarkLegion.Sim
             string nodeId,
             string encounterId,
             OfficialSimResult result,
+            OfficialBattleProgressMonitor progress,
+            out string errorCode)
+        {
+            progress?.BeginBattle();
+            var evidence = DriveBattleCommands(adapter, policy, settings, battleIndex, nodeId, encounterId, result, progress, out errorCode);
+            progress?.EndBattle(battleIndex, nodeId, encounterId, adapter.Context.Turn, evidence.Outcome);
+            return evidence;
+        }
+
+        private static OfficialTerminationEvidence DriveBattleCommands(
+            OfficialBattleSessionAdapter adapter,
+            IOfficialSimulationPolicy policy,
+            OfficialAppliedExecutionSettings settings,
+            int battleIndex,
+            string nodeId,
+            string encounterId,
+            OfficialSimResult result,
+            OfficialBattleProgressMonitor progress,
             out string errorCode)
         {
             errorCode = null;
@@ -1657,9 +1746,11 @@ namespace DarkLegion.Sim
                     return End(OfficialSimOutcome.SimulationError, "state=" + adapter.Context.State + " turn=" + adapter.Context.Turn);
                 }
 
+                progress?.BeforeDecision(adapter.Context, actionsThisTurn);
                 var state = adapter.CaptureState();
                 var chosen = policy.SelectCommand(state, legal);
                 var canonical = chosen == null ? null : legal.FirstOrDefault(c => c.Equals(chosen));
+                progress?.AfterDecision(policy.PolicyId, state, legal, canonical);
                 if (canonical == null)
                 {
                     result.IllegalCommandAttempts++;
