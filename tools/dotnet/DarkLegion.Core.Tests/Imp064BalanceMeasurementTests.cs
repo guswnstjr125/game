@@ -1,0 +1,129 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using DarkLegion.Core;
+using DarkLegion.Sim;
+using NUnit.Framework;
+
+namespace DarkLegion.Core.Tests
+{
+    /// <summary>공식 60,000런을 묶음으로 나눠 재고, 멈춘 곳부터 이어 가고, 다시 읽어 표본 자격을 판정하는 도구 (IMP-064).</summary>
+    [TestFixture]
+    public sealed class Imp064BalanceMeasurementTests
+    {
+        private const string Commit = "d553dcb3ff5ad344b038091d6c3c6809a7a6edf0";
+        private string _dir;
+
+        [SetUp] public void SetUp() { _dir = Path.Combine(Path.GetTempPath(), "imp064-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(_dir); }
+        [TearDown] public void TearDown() => Directory.Delete(_dir, true);
+
+        private static BalanceShard Shard(long start = 1_000_001L, int count = 1, params string[] classes) =>
+            new BalanceShard(BalanceArms.Official, start, count, classes.Length == 0 ? new[] { "NEC" } : classes, new[] { OfficialStrategyPolicyIds.Survive });
+
+        private BalanceShardFile Measure(BalanceShard shard, string commit = Commit)
+        {
+            BalanceMeasurement.RunShard(shard, _dir, commit);
+            return BalanceShardFile.Read(BalanceShardFile.PathOf(_dir, shard));
+        }
+
+        [Test]
+        public void MeasuredRun_IsTheSameRunAsTheUnobservedOne()
+        {
+            var row = Measure(Shard()).Rows.Single();
+            var plain = new OfficialCoreSimulator().Run(new OfficialSimRequest { ClassId = "NEC", Seed = 1_000_001L },
+                OfficialStrategyPolicies.Create(OfficialStrategyPolicyIds.Survive, DesignDataFiles.LoadOfficial()));
+
+            Assert.That(row.FinalStateHash, Is.EqualTo(plain.FinalStateHash));
+            Assert.That(row.CommandTraceHash, Is.EqualTo(OfficialStateComparer.ComputeSha256(string.Join("\n", plain.CommandTrace))));
+            Assert.That(row.Outcome, Is.EqualTo(plain.Outcome.ToString()));
+            Assert.That(row.FinalGold, Is.EqualTo(plain.FinalGold));
+            Assert.That(row.Battles.Count, Is.EqualTo(plain.Battles.Count));
+        }
+
+        [Test]
+        public void GoldLedger_AddsUpToTheFinalGold()
+        {
+            var row = Measure(Shard()).Rows.Single();
+            Assert.That(row.GoldMoves, Is.Not.Empty);
+            Assert.That(row.StartGold + row.GoldMoves.Sum(m => m.Amount), Is.EqualTo(row.FinalGold));
+        }
+
+        [Test]
+        public void StoredRows_GiveTheSameSampleFactsAsTheRunItself()
+        {
+            var file = Measure(Shard(1_000_001L, 2, "NEC", "HOL"));
+            var facts = file.Rows.Select(r => r.ToSampleFact()).ToArray();
+
+            Assert.That(facts.Select(f => f.ClassId + f.Seed), Is.EquivalentTo(new[] { "NEC1000001", "NEC1000002", "HOL1000001", "HOL1000002" }));
+            Assert.That(facts.All(f => f.IsAcceptedFullRun && !f.IsTcr1Invalid && f.UsageLimitViolations.Count == 0), Is.True);
+            Assert.That(facts.All(f => f.SeedSetKind == OfficialSeedSetKind.Holdout && f.SourceKind == OfficialRunSourceKind.NaturalBotSimulation), Is.True);
+            Assert.That(facts.Select(f => f.SettingsKey).Distinct().Single(), Does.Contain("maxFloor=5"));
+            Assert.That(facts.Select(f => f.ContentFingerprint).Distinct().Single(), Is.EqualTo(DesignDataFiles.LoadOfficial().ContentFingerprint));
+        }
+
+        [Test]
+        public void FinishedShard_IsNotRunAgain_AndAnUnfinishedOneIs()
+        {
+            var shard = Shard();
+            Assert.That(BalanceMeasurement.RunShard(shard, _dir, Commit), Is.EqualTo(BalanceShardStatus.Measured));
+            Assert.That(BalanceMeasurement.RunShard(shard, _dir, Commit), Is.EqualTo(BalanceShardStatus.AlreadyComplete));
+
+            string path = BalanceShardFile.PathOf(_dir, shard);
+            File.Move(path, path + ".tmp"); // 쓰다가 멈춘 묶음은 임시 이름으로만 남는다.
+            Assert.That(BalanceMeasurement.RunShard(shard, _dir, Commit), Is.EqualTo(BalanceShardStatus.Measured));
+        }
+
+        [Test]
+        public void ShardFromAnotherBaseline_StopsInsteadOfMixing()
+        {
+            var shard = Shard();
+            BalanceMeasurement.RunShard(shard, _dir, "another-commit");
+            var ex = Assert.Throws<InvalidDataException>(() => BalanceMeasurement.RunShard(shard, _dir, Commit));
+            Assert.That(ex.Message, Does.Contain("another-commit"));
+        }
+
+        [Test]
+        public void DamagedShard_IsRejected()
+        {
+            var shard = Shard();
+            BalanceMeasurement.RunShard(shard, _dir, Commit);
+            string path = BalanceShardFile.PathOf(_dir, shard);
+            var lines = BalanceShardFile.ReadLines(path).ToList();
+            lines.RemoveAt(1);
+            BalanceShardFile.WriteLines(path, lines);
+            Assert.Throws<InvalidDataException>(() => BalanceShardFile.Read(path));
+        }
+
+        [Test]
+        public void OfficialArm_RefusesSeedsOutsideTheHoldoutRange()
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => BalanceMeasurement.RunShard(Shard(1L), _dir, Commit));
+            Assert.Throws<ArgumentOutOfRangeException>(() => BalanceMeasurement.RunShard(Shard(1_005_000L, 2), _dir, Commit));
+        }
+
+        [Test]
+        public void Check_ReportsEveryShortCell_AndNeverCallsAPartialSampleOfficial()
+        {
+            BalanceMeasurement.RunShard(Shard(), _dir, Commit);
+            var check = BalanceMeasurement.Check(_dir, BalanceArms.Official);
+
+            Assert.That(check.Rows, Is.EqualTo(1));
+            Assert.That(check.Sample.IsSatisfied, Is.False);
+            Assert.That(check.Sample.BlockingReasons.Count(r => r.StartsWith("CELL_SHORT:", StringComparison.Ordinal)), Is.EqualTo(12));
+            Assert.That(check.Commits, Is.EqualTo(new[] { Commit }));
+        }
+
+        [Test]
+        public void OfficialPlan_CoversEveryCellAndSeedExactlyOnce()
+        {
+            var seen = new HashSet<string>();
+            foreach (var shard in BalanceMeasurement.PlanOfficial(7))
+                foreach (string cls in shard.ClassIds)
+                    foreach (string pol in shard.PolicyIds)
+                        for (long s = shard.SeedStart; s < shard.SeedStart + shard.SeedCount; s++)
+                            Assert.That(seen.Add(cls + pol + s), Is.True);
+            Assert.That(seen.Count, Is.EqualTo(60_000));
+        }
+    }
+}

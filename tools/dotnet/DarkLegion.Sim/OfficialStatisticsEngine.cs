@@ -739,6 +739,7 @@ namespace DarkLegion.Sim
                 });
             }
 
+            if (request.RunProcessed != null) foreach (var p in processed) request.RunProcessed(p);
             if (tcr1Invalidated > 0) invalidationReasons.Add($"TCR1_INVALIDATED_RUNS:{tcr1Invalidated}");
             if (fixtureExcluded > 0) invalidationReasons.Add($"FIXTURE_CONTAMINATION_EXCLUDED:{fixtureExcluded}");
             if (errors > 0) invalidationReasons.Add($"ERROR_DIAGNOSTIC_RUNS:{errors}");

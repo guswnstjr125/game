@@ -1339,6 +1339,8 @@ namespace DarkLegion.Sim
         public IReadOnlyList<CrnComparisonReport> CrnComparisons { get; set; }
         public IReadOnlyList<OfficialHumanPlayObservation> HumanPlayObservations { get; set; }
         public string ReproductionRecipe { get; set; } = string.Empty;
+        /// <summary>런마다 판정이 끝난 직후 부른다. 대량 측정이 같은 판정을 두 번 하지 않고 런별 기록을 남기는 데 쓴다 (IMP-064).</summary>
+        internal Action<OfficialStatisticsEngine.ProcessedRunRecord> RunProcessed { get; set; }
     }
 
     /// <summary>공식 통계·재현성·다차원 집계 최종 보고 (IMP-063 §24, PM-F03~F05, PM-F09).</summary>
