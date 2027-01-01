@@ -183,5 +183,12 @@ namespace DarkLegion.Core.Tests
         [Test]
         public void SyntheticPlan_HasTwentyPureMagicCombinations() =>
             Assert.That(BalanceSyntheticBattles.Plan().Where(c => c.Deck != BalanceSyntheticBattles.PureTrapDeck).Select(c => c.Deck + c.Encounter).Distinct().Count(), Is.EqualTo(20));
+
+        [Test]
+        public void SyntheticBattle_CountsAnImpureDeckAsAnError()
+        {
+            var rows = BalanceSyntheticBattles.Run(new OfficialCoreSimulator(), "D-NEC-1", "ENC.F1.N1", OfficialStrategyPolicyIds.Tempo, 1);
+            Assert.That(rows.Single().Errors, Does.Contain("ALLY_FIELDED").And.Contain("SUMMON_CONTRIBUTION"));
+        }
     }
 }
