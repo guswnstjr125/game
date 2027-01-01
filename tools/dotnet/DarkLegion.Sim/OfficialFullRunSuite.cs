@@ -32,11 +32,16 @@ namespace DarkLegion.Sim
         public IReadOnlyList<int> ClearedFloors { get; internal set; }
         /// <summary>이 런의 45칸 지도와, 그중 실제로 마친 칸.</summary>
         public IReadOnlyList<(int Floor, int Position, NodeKind Kind, bool Completed)> Nodes { get; internal set; }
+        /// <summary>실제로 마친 칸의 ID를 마친 순서대로.</summary>
+        public IReadOnlyList<string> VisitedNodeIds { get; internal set; }
+        /// <summary>지도·완료 순서·전투가 45칸 공식 슬롯 계약과 다른 점. 비어 있어야 한다.</summary>
+        public IReadOnlyList<string> SlotIssues { get; internal set; } = Array.Empty<string>();
         public IReadOnlyDictionary<OfficialSimCommandKind, int> RunCommands { get; internal set; }
         public string CommandTraceHash { get; internal set; }
         public string EventLedgerHash { get; internal set; }
         public string FinalStateHash { get; internal set; }
         public IReadOnlyList<OfficialBattleProgressRecord> Battles { get; internal set; }
+        public OfficialPolicyConduct Conduct { get; internal set; }
         /// <summary>원본 요청 대조와 일반 검증을 통과해 통계 표본이 될 수 있는 전체 런인지.</summary>
         public bool IsAcceptedFullRun { get; internal set; }
         public bool IsTcr1Valid { get; internal set; }
@@ -47,7 +52,7 @@ namespace DarkLegion.Sim
         public OfficialFullRunResumeRecord Resume { get; internal set; }
 
         /// <summary>45칸을 서로 다른 칸으로 모두 마치고 공식 승리로 끝난 런. 일찍 끝난 런은 완주가 아니다.</summary>
-        public bool IsNaturalCompletion => Outcome == OfficialSimOutcome.Victory && NodesCompleted == OfficialFullRunSuite.NodesPerRun && Nodes.Count(n => n.Completed) == OfficialFullRunSuite.NodesPerRun;
+        public bool IsNaturalCompletion => Outcome == OfficialSimOutcome.Victory && NodesCompleted == OfficialFullRunSuite.NodesPerRun && Nodes.Count(n => n.Completed) == OfficialFullRunSuite.NodesPerRun && SlotIssues.Count == 0;
         public bool IsNormalEnd => Outcome == OfficialSimOutcome.Victory || Outcome == OfficialSimOutcome.Defeat || Outcome == OfficialSimOutcome.Forfeited;
 
         /// <summary>같은 요청을 다시 실행했을 때 같아야 하는 값 전체.</summary>
@@ -66,7 +71,9 @@ namespace DarkLegion.Sim
         public int InterruptedBattles { get; internal set; }
         public int InterruptedSpecialBattles { get; internal set; }
         public IReadOnlyList<string> Differences { get; internal set; }
-        public bool IsIdentical => Differences.Count == 0;
+        /// <summary>복원하지 못해 검증을 멈춘 경계와 원인. null이 아니면 이 런의 복원 검증은 끝나지 않았다.</summary>
+        public string StoppedAt { get; internal set; }
+        public bool IsIdentical => StoppedAt == null && Differences.Count == 0;
     }
 
     /// <summary>한 층에서 한 종류의 칸이 지도에 몇 번 있었고 몇 번 마쳤는지.</summary>
@@ -101,6 +108,29 @@ namespace DarkLegion.Sim
         public int LongBattleCount => AllBattles.Count(x => x.Battle.IsLongBattle);
         public int ExactRepeatBattleCount => AllBattles.Count(x => x.Battle.ExactRepeatCount > 0);
         public int UnobservedBattleCount => AllBattles.Count(x => !x.Battle.IsFullyObserved);
+        /// <summary>상태를 읽다가 실패한 전투. 한 번도 관측하지 못한 전투까지 합친 수는 <see cref="UnobservedBattleCount"/>다.</summary>
+        public int ObservationFailureCount => AllBattles.Count(x => x.Battle.ObservationFailure.Length > 0);
+        public int EligibleRunCount => Runs.Count(r => r.IsAcceptedFullRun && r.IsTcr1Valid);
+        public int SettlementMismatchCount => Runs.Count(r => !r.Settlement.IsConsistent);
+        public int SlotMismatchCount => Runs.Count(r => r.SlotIssues.Count > 0);
+        /// <summary>복원 검증을 한 런. 이 수가 전체 런보다 적으면 나머지는 확인하지 않은 것이다.</summary>
+        public int ResumeCheckedCount => Runs.Count(r => r.Resume != null);
+        public int ResumeMismatchCount => Runs.Count(r => r.Resume != null && r.Resume.StoppedAt == null && !r.Resume.IsIdentical);
+        public int ResumeStoppedCount => Runs.Count(r => r.Resume?.StoppedAt != null);
+        public int AutoAttackBypassCount => Runs.Sum(r => r.Conduct.AutoAttackBypasses);
+
+        /// <summary>한 줄 요약. 기술 실패·검증 실패·미완료·밸런스 관측을 서로 다른 이름으로 적는다.</summary>
+        public string ToSummary()
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            return string.Format(inv, "imp062-fullrun runs={0} victory={1} defeat={2} forfeit={3} natural45={4}", Runs.Count, Count(OfficialSimOutcome.Victory), Count(OfficialSimOutcome.Defeat), Count(OfficialSimOutcome.Forfeited), Runs.Count(r => r.IsNaturalCompletion))
+                + string.Format(inv, " | errors={0} illegal={1}", Count(OfficialSimOutcome.SimulationError), Count(OfficialSimOutcome.IllegalCommand))
+                + string.Format(inv, " | unfinished={0} unfinishedRatio={1:P2}", UnfinishedCount, UnfinishedRatio)
+                + string.Format(inv, " | observationFailures={0} unobservedBattles={1}", ObservationFailureCount, UnobservedBattleCount)
+                + string.Format(inv, " | resumeChecked={0} resumeMismatches={1} resumeStopped={2} settlementMismatches={3} slotMismatches={4}", ResumeCheckedCount, ResumeMismatchCount, ResumeStoppedCount, SettlementMismatchCount, SlotMismatchCount)
+                + string.Format(inv, " | long={0} exactRepeat={1} autoAttackBypasses={2}", LongBattleCount, ExactRepeatBattleCount, AutoAttackBypassCount)
+                + string.Format(inv, " | eligibleRuns={0} officialSample=no(TestOnly) failures={1}", EligibleRunCount, Failures.Count);
+        }
 
         public IReadOnlyList<OfficialNodeCoverage> Coverage => Runs.SelectMany(r => r.Nodes).GroupBy(n => (n.Floor, n.Kind)).OrderBy(g => g.Key.Floor).ThenBy(g => g.Key.Kind)
             .Select(g => new OfficialNodeCoverage { Floor = g.Key.Floor, Kind = g.Key.Kind, OnMap = g.Count(), Completed = g.Count(n => n.Completed) }).ToArray();
@@ -117,9 +147,11 @@ namespace DarkLegion.Sim
                     if (r.Outcome == OfficialSimOutcome.SimulationError || r.Outcome == OfficialSimOutcome.IllegalCommand) list.Add(id + ": " + r.Outcome + " " + r.ErrorCode + " " + r.ErrorDetail + " " + r.EndReason);
                     if (r.IsNormalEnd && !r.IsAcceptedFullRun) list.Add(id + ": 통계 표본 거부 " + string.Join(",", r.RejectionReasons));
                     if (r.IsNormalEnd && !r.IsTcr1Valid) list.Add(id + ": TCR-1 무효");
+                    if (r.SlotIssues.Count > 0) list.Add(id + ": 슬롯 계약 " + string.Join(", ", r.SlotIssues));
                     if (r.UsageLimitViolations.Count > 0) list.Add(id + ": " + string.Join(",", r.UsageLimitViolations));
                     if (!r.Settlement.IsConsistent) list.Add(id + ": 정산 " + string.Join(",", r.Settlement.Issues));
-                    if (r.Resume != null && !r.Resume.IsIdentical) list.Add(id + ": 복원 " + string.Join(",", r.Resume.Differences));
+                    if (r.Resume?.StoppedAt != null) list.Add(id + ": 복원 검증 중단 " + r.Resume.StoppedAt);
+                    else if (r.Resume != null && !r.Resume.IsIdentical) list.Add(id + ": 복원 " + string.Join(",", r.Resume.Differences));
                     foreach (var b in r.Battles.Where(x => !x.IsFullyObserved)) list.Add(id + "/" + b.NodeId + ": 상태 관측 실패 " + b.ObservationFailure);
                 }
                 return list;
@@ -145,13 +177,21 @@ namespace DarkLegion.Sim
                     unfinished = UnfinishedCount,
                     unfinishedRatio = UnfinishedRatio,
                     naturalCompletions = Runs.Count(r => r.IsNaturalCompletion),
-                    acceptedFullRuns = Runs.Count(r => r.IsAcceptedFullRun && r.IsTcr1Valid),
+                    acceptedFullRuns = EligibleRunCount,
+                    officialMeasurementSample = false,
                     battles = AllBattles.Count(),
                     longBattles = LongBattleCount,
                     maxRounds = AllBattles.Select(x => x.Battle.Rounds).DefaultIfEmpty(0).Max(),
                     battlesWithExactRepeat = ExactRepeatBattleCount,
                     battlesWithBoardOnlyRepeat = AllBattles.Count(x => x.Battle.BoardOnlyRepeatCount > 0),
-                    unobservedBattles = UnobservedBattleCount
+                    unobservedBattles = UnobservedBattleCount,
+                    observationFailures = ObservationFailureCount,
+                    resumeChecked = ResumeCheckedCount,
+                    resumeMismatches = ResumeMismatchCount,
+                    resumeStopped = ResumeStoppedCount,
+                    settlementMismatches = SettlementMismatchCount,
+                    slotMismatches = SlotMismatchCount,
+                    autoAttackBypasses = AutoAttackBypassCount
                 },
                 combos = Runs.GroupBy(r => (r.ClassId, r.PolicyId)).Select(g => new
                 {
@@ -163,6 +203,7 @@ namespace DarkLegion.Sim
                     maxNodes = g.Max(r => r.NodesCompleted),
                     defeats = g.Count(r => r.Outcome == OfficialSimOutcome.Defeat),
                     unfinished = g.Count(r => r.Outcome == OfficialSimOutcome.Unfinished),
+                    conduct = OfficialFullRunSuite.Total(g.Select(r => r.Conduct)),
                     errors = g.Count(r => r.Outcome == OfficialSimOutcome.SimulationError || r.Outcome == OfficialSimOutcome.IllegalCommand)
                 }),
                 roundHistogram = AllBattles.GroupBy(x => x.Battle.Rounds).OrderBy(g => g.Key).Select(g => new { rounds = g.Key, battles = g.Count() }),
@@ -178,10 +219,10 @@ namespace DarkLegion.Sim
                 runs = Runs.Select(r => new
                 {
                     runId = r.RunId, classId = r.ClassId, policyId = r.PolicyId, policyVersion = r.PolicyVersion, seed = r.Seed, policySeed = r.PolicySeed,
-                    outcome = r.Outcome.ToString(), endReason = r.EndReason, errorCode = r.ErrorCode, cap = r.CapKind.ToString(), nodesCompleted = r.NodesCompleted, finalNode = r.FinalNodeId, naturalCompletion = r.IsNaturalCompletion,
+                    outcome = r.Outcome.ToString(), endReason = r.EndReason, errorCode = r.ErrorCode, cap = r.CapKind.ToString(), nodesCompleted = r.NodesCompleted, finalNode = r.FinalNodeId, naturalCompletion = r.IsNaturalCompletion, conduct = r.Conduct,
                     commandTraceHash = r.CommandTraceHash, eventLedgerHash = r.EventLedgerHash, finalStateHash = r.FinalStateHash,
                     eligible = r.IsAcceptedFullRun && r.IsTcr1Valid, settled = r.Settlement.Settled, settlementIssues = r.Settlement.Issues,
-                    resume = r.Resume == null ? null : new { identical = r.Resume.IsIdentical, battles = r.Resume.InterruptedBattles, specialBattles = r.Resume.InterruptedSpecialBattles, phases = r.Resume.ResumesByPhase.ToDictionary(p => p.Key.ToString(), p => p.Value), differences = r.Resume.Differences }
+                    resume = r.Resume == null ? null : new { identical = r.Resume.IsIdentical, stoppedAt = r.Resume.StoppedAt, battles = r.Resume.InterruptedBattles, specialBattles = r.Resume.InterruptedSpecialBattles, phases = r.Resume.ResumesByPhase.ToDictionary(p => p.Key.ToString(), p => p.Value), differences = r.Resume.Differences }
                 }),
                 failures = Failures
             };
@@ -224,7 +265,7 @@ namespace DarkLegion.Sim
         }
 
         internal static OfficialFullRunRecord RunOne(OfficialCoreSimulator simulator, string classId, string policyId, long seed, bool verifyResume, out OfficialValidatedRunInput input,
-            Action<OfficialSimRequest> configure = null, IOfficialSimulationPolicy policy = null)
+            Action<OfficialSimRequest> configure = null, IOfficialSimulationPolicy policy = null, Action<OfficialRunResumeProbe> configureProbe = null)
         {
             var request = Request(classId, seed, out var files);
             configure?.Invoke(request);
@@ -232,7 +273,7 @@ namespace DarkLegion.Sim
             var result = simulator.RunWithProgress(request, policy, out var telemetry, out var progress);
             input = new OfficialValidatedRunInput(result, request, policy, simulator.Catalog, OfficialSeedSetKind.TestOnly, telemetry: telemetry);
             var record = Describe(simulator.Catalog, input, progress, files);
-            if (verifyResume) record.Resume = CompareWithResumed(simulator, policy, result, configure, classId, seed);
+            if (verifyResume) record.Resume = CompareWithResumed(simulator, policy, result, configure, classId, seed, configureProbe);
             return record;
         }
 
@@ -247,6 +288,10 @@ namespace DarkLegion.Sim
             var result = input.Result;
             var validation = OfficialStatisticsEngine.ValidateInput(input);
             bool tcr1 = validation.IsAcceptedForOfficialStats && OfficialStatisticsEngine.IsRunTcr1ValidAndBound(input, catalog, out _, out _);
+            var nodes = NodesOf(catalog, files, result);
+            var slots = new List<string>(OfficialRunSlotContract.CheckMap(catalog.MapSlots, nodes.Select(n => new OfficialRunSlot(n.Floor, n.Position, n.Kind))));
+            slots.AddRange(OfficialRunSlotContract.CheckVisits(result.VisitedNodeIds.ToArray(), result.Outcome == OfficialSimOutcome.Victory));
+            slots.AddRange(OfficialRunSlotContract.CheckBattles(result.VisitedNodeIds, progress.Select(b => (b.NodeId, b.EncounterId))));
             return new OfficialFullRunRecord
             {
                 ClassId = result.ClassId,
@@ -263,12 +308,15 @@ namespace DarkLegion.Sim
                 NodesCompleted = result.NodesCompleted,
                 FinalNodeId = result.FinalNodeId,
                 ClearedFloors = result.ClearedFloors.ToArray(),
-                Nodes = NodesOf(catalog, files, result),
+                Nodes = nodes,
+                VisitedNodeIds = result.VisitedNodeIds.ToArray(),
+                SlotIssues = slots,
                 RunCommands = result.CommandExecutions.Where(c => c.BattleIndex < 0).GroupBy(c => c.Command.Kind).ToDictionary(g => g.Key, g => g.Count()),
                 CommandTraceHash = OfficialStateComparer.ComputeSha256(string.Join("\n", result.CommandTrace)),
                 EventLedgerHash = EventLedgerHash(result),
                 FinalStateHash = result.FinalStateHash,
                 Battles = progress,
+                Conduct = Total(progress.Select(b => b.Conduct)),
                 IsAcceptedFullRun = validation.IsAcceptedForOfficialStats && validation.IsFullRunEligible,
                 IsTcr1Valid = tcr1,
                 RejectionReasons = validation.RejectionReasons,
@@ -278,10 +326,17 @@ namespace DarkLegion.Sim
             };
         }
 
+        internal static OfficialPolicyConduct Total(IEnumerable<OfficialPolicyConduct> parts)
+        {
+            var total = new OfficialPolicyConduct();
+            foreach (var p in parts) total.Add(p);
+            return total;
+        }
+
         private static string EventLedgerHash(OfficialSimResult result) =>
             OfficialStateComparer.ComputeSha256(string.Join("\n", result.Battles.Select(b => b.EventLog?.SourceContentHash ?? "missing")));
 
-        private static IReadOnlyList<(int, int, NodeKind, bool)> NodesOf(OfficialProductCatalog catalog, SimMemoryFileSystem files, OfficialSimResult result)
+        private static IReadOnlyList<(int Floor, int Position, NodeKind Kind, bool Completed)> NodesOf(OfficialProductCatalog catalog, SimMemoryFileSystem files, OfficialSimResult result)
         {
             var store = new OfficialRunCheckpointStore(OfficialCoreSimulator.VirtualSaveDir, files);
             if (store.TryLoad(catalog, out var dto, out _, out _) != OfficialCheckpointStatus.Ok || !OfficialRunSave.TryRestore(dto, catalog, out var run, out _)) return Array.Empty<(int, int, NodeKind, bool)>();
@@ -289,13 +344,17 @@ namespace DarkLegion.Sim
             return run.Map.Nodes.Select(n => (n.Floor, n.Position, n.Kind, done.Contains(n.Id))).ToArray();
         }
 
-        private static OfficialFullRunResumeRecord CompareWithResumed(OfficialCoreSimulator simulator, IOfficialSimulationPolicy policy, OfficialSimResult original, Action<OfficialSimRequest> configure, string classId, long seed)
+        private static OfficialFullRunResumeRecord CompareWithResumed(OfficialCoreSimulator simulator, IOfficialSimulationPolicy policy, OfficialSimResult original, Action<OfficialSimRequest> configure, string classId, long seed, Action<OfficialRunResumeProbe> configureProbe)
         {
             var request = Request(classId, seed, out _);
             configure?.Invoke(request);
             var probe = new OfficialRunResumeProbe();
+            configureProbe?.Invoke(probe);
             var resumed = simulator.RunWithProgress(request, policy, out _, out _, probe);
             var diff = new List<string>(probe.Mismatches);
+            // 도중에 멈춘 런을 끝까지 간 원본과 비교하면 뜻 없는 차이만 쌓인다. 멈춘 경계와 원인만 남긴다.
+            if (probe.Failure != null)
+                return new OfficialFullRunResumeRecord { ResumesByPhase = probe.ResumesByPhase, InterruptedBattles = probe.InterruptedBattles, InterruptedSpecialBattles = probe.InterruptedSpecialBattles, Differences = diff, StoppedAt = probe.Failure };
             void Same(string name, object a, object b) { if (!Equals(a, b)) diff.Add(name + ": " + a + " -> " + b); }
             Same("outcome", original.Outcome, resumed.Outcome);
             Same("endReason", original.EndReason, resumed.EndReason);

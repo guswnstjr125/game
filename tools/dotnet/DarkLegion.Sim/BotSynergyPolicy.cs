@@ -20,6 +20,9 @@ namespace DarkLegion.Sim
 
         public BotSynergyPolicy(OfficialProductCatalog catalog = null) : base(catalog) { }
 
+        /// <summary>1.1: 자동 공격에도 보호를 적용하고, 안전한 공격을 희생보다 먼저 한다 (IMP-062 FIX-01·02).</summary>
+        public override string PolicyVersion => "1.1";
+
         protected override (long Score, int Tier) EvaluateCommand(
             OfficialSimState state,
             OfficialBattleObservation obs,
@@ -38,7 +41,7 @@ namespace DarkLegion.Sim
                     return EvaluateDiscardChoice(state, cmd);
 
                 case OfficialSimPhase.Battle:
-                    return EvaluateBattleCommand(state, obs, cmd);
+                    return EvaluateBattleCommand(state, obs, legalCommands, cmd);
 
                 case OfficialSimPhase.BattleReward:
                 case OfficialSimPhase.EventSpecialBattleReward:
@@ -76,6 +79,7 @@ namespace DarkLegion.Sim
         private (long Score, int Tier) EvaluateBattleCommand(
             OfficialSimState state,
             OfficialBattleObservation obs,
+            IReadOnlyList<OfficialSimCommand> legalCommands,
             OfficialSimCommand cmd)
         {
             if (obs == null)
@@ -88,10 +92,10 @@ namespace DarkLegion.Sim
 
                 case OfficialSimCommandKind.AutoAttackStep:
                 case OfficialSimCommandKind.AutoAttackAll:
-                    return (110L, 1);
+                    return (CapByOwnAttacks(obs, cmd, 110L, (a, t, hp) => EvaluateSynergyAttack(state, a, t, hp).Score), 1);
 
                 case OfficialSimCommandKind.Attack:
-                    return EvaluateSynergyAttack(state, obs, cmd);
+                    return EvaluateSynergyAttack(state, obs, legalCommands, cmd);
 
                 case OfficialSimCommandKind.PlayCard:
                     return EvaluatePlayCard(state, obs, cmd);
@@ -104,6 +108,7 @@ namespace DarkLegion.Sim
         private (long Score, int Tier) EvaluateSynergyAttack(
             OfficialSimState state,
             OfficialBattleObservation obs,
+            IReadOnlyList<OfficialSimCommand> legalCommands,
             OfficialSimCommand cmd)
         {
             if (!obs.AlliesById.TryGetValue(cmd.AttackerUnitId ?? string.Empty, out var attacker)
@@ -112,11 +117,56 @@ namespace DarkLegion.Sim
                 return (180L, 2);
             }
 
+            var own = EvaluateSynergyAttack(state, attacker, target, OfficialBattleObservation.EffectiveHp(attacker));
+            return string.Equals(state.ClassId, "NEC", StringComparison.Ordinal)
+                ? (Math.Max(own.Score, AttackBeforeSacrificeScore(state, obs, legalCommands, attacker, target, own.Score)), own.Tier)
+                : own;
+        }
+
+        /// <summary>
+        /// NEC: 희생할 비토큰 아군이 안전하게 공격할 수 있으면 그 공격을 희생 바로 앞에 둔다 (IMP-062 FIX-02).
+        /// 공격은 크리스탈도 카드도 쓰지 않으므로 희생 효과는 그대로 얻고, 희생 자체의 평가와 다른 카드와의 순서는 바뀌지 않는다.
+        /// 토큰, 이미 공격했거나 공격할 수 없는 아군, 반격으로 죽을 아군에게는 적용하지 않아 바로 희생한다.
+        /// </summary>
+        private long AttackBeforeSacrificeScore(
+            OfficialSimState state, OfficialBattleObservation obs, IReadOnlyList<OfficialSimCommand> legalCommands,
+            OfficialSimSlotView attacker, OfficialSimSlotView target, long ownScore)
+        {
+            if (Knowledge.GetMonster(attacker.DataId)?.IsToken ?? false) return long.MinValue;
+            if (DiesToCounter(attacker, target, OfficialBattleObservation.EffectiveHp(attacker))) return long.MinValue;
+
+            long sacrifice = long.MinValue;
+            foreach (var other in legalCommands)
+            {
+                if (other.Kind == OfficialSimCommandKind.Attack && string.Equals(other.AttackerUnitId, attacker.UnitId, StringComparison.Ordinal)
+                    && obs.EnemiesById.TryGetValue(other.TargetUnitId ?? string.Empty, out var otherTarget)
+                    && !DiesToCounter(attacker, otherTarget, OfficialBattleObservation.EffectiveHp(attacker))
+                    && EvaluateSynergyAttack(state, attacker, otherTarget, OfficialBattleObservation.EffectiveHp(attacker)).Score > ownScore)
+                {
+                    return long.MinValue; // 이 아군에게 더 나은 안전한 대상이 있으면 그 공격을 앞에 둔다.
+                }
+                if (other.Kind == OfficialSimCommandKind.PlayCard && IsSacrificeInput(other) && other.PickKeys.Contains(attacker.UnitId))
+                    sacrifice = Math.Max(sacrifice, EvaluatePlayCard(state, obs, other).Score);
+            }
+            return sacrifice == long.MinValue ? long.MinValue : sacrifice + 1L;
+        }
+
+        private static bool IsSacrificeInput(OfficialSimCommand cmd) =>
+            cmd.CardInputType == CardInputType.Sacrifice
+            || cmd.CardInputType == CardInputType.SacrificeEnemy
+            || cmd.CardInputType == CardInputType.SacrificeReserve
+            || (cmd.CardInputType == CardInputType.OptionalSacrifice && cmd.PickKeys.Count > 0);
+
+        private static bool DiesToCounter(OfficialSimSlotView attacker, OfficialSimSlotView target, int attackerEffHp) =>
+            OfficialBattleObservation.EstimateAttackDamage(attacker, target) < OfficialBattleObservation.EffectiveHp(target)
+            && OfficialBattleObservation.EstimateCounterDamage(target, attacker) >= attackerEffHp;
+
+        private (long Score, int Tier) EvaluateSynergyAttack(OfficialSimState state, OfficialSimSlotView attacker, OfficialSimSlotView target, int attackerEffHp)
+        {
             int dmg = OfficialBattleObservation.EstimateAttackDamage(attacker, target);
             int targetEffHp = OfficialBattleObservation.EffectiveHp(target);
             bool lethal = dmg >= targetEffHp;
-            int counter = lethal ? 0 : OfficialBattleObservation.EstimateCounterDamage(target, attacker);
-            bool attackerDies = !lethal && counter >= OfficialBattleObservation.EffectiveHp(attacker);
+            bool attackerDies = DiesToCounter(attacker, target, attackerEffHp);
 
             long score = 520L + dmg * 45L;
             if (lethal) score += 1350L;
@@ -213,12 +263,7 @@ namespace DarkLegion.Sim
             OfficialPublicCardInfo info, int cost, int denom)
         {
             // 1. 공식 희생 명령 (Sacrifice / SacrificeEnemy / SacrificeReserve / OptionalSacrifice with sacrifice picks)
-            bool hasSacrificeInput = cmd.CardInputType == CardInputType.Sacrifice
-                || cmd.CardInputType == CardInputType.SacrificeEnemy
-                || cmd.CardInputType == CardInputType.SacrificeReserve
-                || (cmd.CardInputType == CardInputType.OptionalSacrifice && cmd.PickKeys.Count > 0);
-
-            if (hasSacrificeInput)
+            if (IsSacrificeInput(cmd))
             {
                 var sacrificeAllies = new List<OfficialSimSlotView>();
                 foreach (string pk in cmd.PickKeys)

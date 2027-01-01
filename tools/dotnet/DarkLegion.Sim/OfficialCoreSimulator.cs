@@ -461,6 +461,8 @@ namespace DarkLegion.Sim
         private IBattleMeasurementObserver _scenarioObserver;
         private OfficialBattleProgressMonitor _progress;
         private OfficialRunResumeProbe _resumeProbe;
+        /// <summary>저장에서 이어 갈 수 없어 그 런의 복원 검증을 멈췄다. 제품 오류가 아니라 검증 실행의 종료 이유다.</summary>
+        internal const string ResumeVerificationFailed = "RESUME_VERIFICATION_FAILED";
 
         public OfficialProductCatalog Catalog => _catalog;
 
@@ -824,6 +826,7 @@ namespace DarkLegion.Sim
                             checkpoint = resumed;
                             pendingEventCardChoices = null;
                         }
+                        if (_resumeProbe.Failure != null) return FailWithError(result, ResumeVerificationFailed, _resumeProbe.Failure, checkpoint.Run, checkpoint.Phase, pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
                     }
                     var run = checkpoint.Run;
                     if (run.Outcome == RunOutcome.Victory)
@@ -928,7 +931,11 @@ namespace DarkLegion.Sim
                         ref pendingEventCardChoices,
                         out string stopReason,
                         out string errorCode);
-                    if (_resumeProbe != null) checkpoint = _resumeProbe.TakeReplacement(checkpoint);
+                    if (_resumeProbe != null)
+                    {
+                        checkpoint = _resumeProbe.TakeReplacement(checkpoint);
+                        if (_resumeProbe.Failure != null) return FailWithError(result, ResumeVerificationFailed, _resumeProbe.Failure, checkpoint.Run, checkpoint.Phase, pendingEventLethalGen, pendingSpecialCards, pendingEventCardChoices);
+                    }
                     _activeCollector?.ObserveRun(checkpoint.Run, canonical.Kind, runCmdNodeId);
 
                     // EXEC05-D04: 명령 실행 결과로 공식 RunState.Outcome이 이미 종료 상태로 전이된 경우
@@ -1468,6 +1475,12 @@ namespace DarkLegion.Sim
             {
                 // 전투 도중에 끄고 다시 켠 경우: 진입 저장에서 새 세션으로 같은 전투를 처음부터 다시 연다.
                 checkpoint = _resumeProbe.InterruptBattle(checkpoint, battle, isSpecialEventBattle, out battle);
+                if (_resumeProbe.Failure != null)
+                {
+                    errorCode = ResumeVerificationFailed;
+                    stopReason = _resumeProbe.Failure;
+                    return OfficialSimOutcome.SimulationError;
+                }
                 run = checkpoint.Run;
             }
 
@@ -1737,6 +1750,7 @@ namespace DarkLegion.Sim
                 var state = adapter.CaptureState();
                 var chosen = policy.SelectCommand(state, legal);
                 var canonical = chosen == null ? null : legal.FirstOrDefault(c => c.Equals(chosen));
+                progress?.AfterDecision(policy.PolicyId, state, legal, canonical);
                 if (canonical == null)
                 {
                     result.IllegalCommandAttempts++;

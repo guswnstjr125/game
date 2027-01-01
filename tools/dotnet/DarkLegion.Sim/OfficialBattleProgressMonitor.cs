@@ -64,10 +64,12 @@ namespace DarkLegion.Sim
         public IReadOnlyList<OfficialStateRepeatRecord> Repeats { get; }
         /// <summary>상태를 읽지 못한 이유. 비어 있지 않으면 "반복 없음"이라고 말할 수 없다.</summary>
         public string ObservationFailure { get; }
+        /// <summary>이 전투에서 정책이 보호 조건을 지켰는지.</summary>
+        public OfficialPolicyConduct Conduct { get; }
         public bool IsFullyObserved => ObservationFailure.Length == 0 && ObservationCount > 0;
 
         internal OfficialBattleProgressRecord(int battleIndex, string nodeId, string encounterId, int rounds, OfficialSimOutcome outcome, int observationCount,
-            int exactRepeatCount, int boardOnlyRepeatCount, IEnumerable<OfficialStateRepeatRecord> repeats, string observationFailure)
+            int exactRepeatCount, int boardOnlyRepeatCount, IEnumerable<OfficialStateRepeatRecord> repeats, string observationFailure, OfficialPolicyConduct conduct = null)
         {
             BattleIndex = battleIndex;
             NodeId = nodeId ?? string.Empty;
@@ -79,6 +81,7 @@ namespace DarkLegion.Sim
             BoardOnlyRepeatCount = boardOnlyRepeatCount;
             Repeats = OfficialSimFreeze.List(repeats);
             ObservationFailure = observationFailure ?? string.Empty;
+            Conduct = conduct ?? new OfficialPolicyConduct();
         }
     }
 
@@ -104,6 +107,7 @@ namespace DarkLegion.Sim
         private int _exactRepeats;
         private int _boardRepeats;
         private string _failure;
+        private OfficialPolicyConduct _conduct = new OfficialPolicyConduct();
 
         public OfficialBattleProgressMonitor() : this(OfficialBattleStateSignature.Capture) { }
 
@@ -119,7 +123,12 @@ namespace DarkLegion.Sim
             _repeats = new List<OfficialStateRepeatRecord>();
             _observations = _exactRepeats = _boardRepeats = 0;
             _failure = null;
+            _conduct = new OfficialPolicyConduct();
         }
+
+        /// <summary>정책이 고른 직후, 실행하기 전에 부른다.</summary>
+        internal void AfterDecision(string policyId, OfficialSimState state, IReadOnlyList<OfficialSimCommand> legal, OfficialSimCommand chosen) =>
+            _conduct.Observe(policyId, state, legal, chosen, OfficialPublicCatalogKnowledge.Default);
 
         /// <summary>정책이 고르기 직전에 부른다.</summary>
         internal void BeforeDecision(BattleContext battle, int actionsTaken)
@@ -158,6 +167,6 @@ namespace DarkLegion.Sim
         }
 
         internal void EndBattle(int battleIndex, string nodeId, string encounterId, int rounds, OfficialSimOutcome outcome) =>
-            _battles.Add(new OfficialBattleProgressRecord(battleIndex, nodeId, encounterId, rounds, outcome, _observations, _exactRepeats, _boardRepeats, _repeats, _failure));
+            _battles.Add(new OfficialBattleProgressRecord(battleIndex, nodeId, encounterId, rounds, outcome, _observations, _exactRepeats, _boardRepeats, _repeats, _failure, _conduct));
     }
 }

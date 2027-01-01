@@ -8,7 +8,7 @@ namespace DarkLegion.Sim
 {
     /// <summary>
     /// `--imp062-fullrun` 명령. 4클래스 × 3정책 45칸 전체 런을 실행해 커버리지·종료 분류·장기 전투·반복 상태·저장·정산을 한 보고서로 낸다.
-    /// 종료 코드: 0 정상, 2 실행·검증 실패, 3 옵션 오류. 정상 패배와 장기 전투는 실패가 아니다.
+    /// 종료 코드: 0 정상, 2 실행·검증 실패, 3 옵션 오류. 정상 패배·장기 전투·미완료는 관측 결과이며 요약에 따로 적는다.
     /// </summary>
     public static class Imp062FullRunCli
     {
@@ -35,14 +35,17 @@ namespace DarkLegion.Sim
 
             var report = OfficialFullRunSuite.Execute(seed, count, parallel, verifyResume, classIds: classes, policyIds: policies);
             string json = report.ToJson();
-            if (string.IsNullOrWhiteSpace(path)) output.WriteLine(json);
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                output.WriteLine(json);
+                error.WriteLine(report.ToSummary()); // 표준 출력은 JSON 그대로 둔다.
+            }
             else
             {
                 File.WriteAllText(path, json, new UTF8Encoding(false));
-                output.WriteLine(string.Format(inv, "imp062-fullrun runs={0} victory={1} defeat={2} forfeit={3} errors={4} unfinished={5} natural45={6} long={7} exactRepeat={8} failures={9} written={10}",
-                    report.Runs.Count, report.Count(OfficialSimOutcome.Victory), report.Count(OfficialSimOutcome.Defeat), report.Count(OfficialSimOutcome.Forfeited), report.ErrorCount,
-                    report.UnfinishedCount, report.Runs.Count(r => r.IsNaturalCompletion), report.LongBattleCount, report.ExactRepeatBattleCount, report.Failures.Count, path));
+                output.WriteLine(report.ToSummary() + " written=" + path);
             }
+            foreach (string failure in report.Failures) error.WriteLine("실패 " + failure);
             return report.Failures.Count == 0 ? 0 : 2;
         }
     }

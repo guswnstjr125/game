@@ -69,17 +69,115 @@ namespace DarkLegion.Core.Tests
         public void EveryFloorAndNodeKindOnTheMap_IsCompleted_AndEveryRunCommandIsUsed()
         {
             var report = Completions.Value;
-            Assert.That(report.Coverage.Where(c => c.Completed == 0), Is.Empty);
-            foreach (int floor in Enumerable.Range(1, 5))
+            Assert.That(OfficialRunSlotContract.CheckTemplate(Catalog.MapSlots), Is.Empty);
+            foreach (var r in Combos.Value.Runs.Concat(report.Runs)) Assert.That(r.SlotIssues, Is.Empty, r.RunId + "/" + r.PolicyId);
+            foreach (var r in report.Runs)
             {
-                var kinds = report.Coverage.Where(c => c.Floor == floor).Select(c => c.Kind).ToArray();
-                Assert.That(kinds, Is.SupersetOf(new[] { NodeKind.Battle, NodeKind.Elite, NodeKind.Boss, NodeKind.Event, NodeKind.Rest }), "층 " + floor);
+                Assert.That(r.VisitedNodeIds, Is.EqualTo(Enumerable.Range(1, 5).SelectMany(f => Enumerable.Range(1, 9).Select(p => "F" + f + "-N" + p))), r.RunId);
+                Assert.That(r.Nodes.Where(n => n.Kind == NodeKind.Shop).Select(n => (n.Floor, n.Position)), Is.EqualTo(new[] { (2, 6), (3, 6), (4, 6), (5, 6) }), r.RunId + ": 상점은 2~5층 6번에만 있다");
+                Assert.That(r.Battles.Where(b => b.NodeId.EndsWith("-N9", StringComparison.Ordinal)).Select(b => b.EncounterId), Is.EqualTo(Enumerable.Range(1, 5).Select(f => "ENC.F" + f + ".B1")), r.RunId + ": 층마다 공식 보스");
             }
-            var slots = Catalog.MapSlots.Select(s => s.Kind).Distinct().Count();
-            Assert.That(report.Coverage.Select(c => c.Kind).Distinct().Count(), Is.GreaterThanOrEqualTo(Math.Min(slots, 6)));
-            var used = new HashSet<OfficialSimCommandKind>(Combos.Value.Runs.Concat(report.Runs).SelectMany(r => r.RunCommands.Keys));
-            TestContext.WriteLine("런 명령: " + string.Join(",", used.OrderBy(k => k)));
-            Assert.That(used.Count, Is.GreaterThanOrEqualTo(8));
+            var official = Combos.Value.Runs.Concat(report.Runs).ToArray();
+            TestContext.WriteLine("공식 정책 런 명령: " + Text(official));
+            Assert.That(MissingCommands(OfficialRunCommands, official), Is.Empty);
+            foreach (var r in official) Assert.That(r.PolicyId, Does.StartWith("BOT-"), "시험용 정책의 표본을 섞지 않는다");
+        }
+
+        // ---------- FIX-03 슬롯 반례 ----------
+
+        public enum SlotDamage { NoShopsOnFloors3To5, NoShopOnFloor4, ShopMovedToSlot4, NodeMissing, NodeDuplicated, BossMissing, KindsSwappedKeeping45, ShopOnFloor1, TwoMidRests, TemplateAndMapBothLoseAShop }
+
+        [Test]
+        public void SlotContract_RejectsEveryDamagedMap([Values] SlotDamage damage)
+        {
+            var map = Completions.Value.Runs[0].Nodes.Select(n => new OfficialRunSlot(n.Floor, n.Position, n.Kind)).ToList();
+            var template = Catalog.MapSlots.ToList();
+            Assert.That(OfficialRunSlotContract.CheckMap(template, map), Is.Empty, "대조군");
+            int At(int f, int p) => map.FindIndex(n => n.Floor == f && n.Position == p);
+            void Set(int f, int p, NodeKind kind) => map[At(f, p)] = new OfficialRunSlot(f, p, kind);
+            int count = 45;
+            switch (damage)
+            {
+                case SlotDamage.NoShopsOnFloors3To5: foreach (int f in new[] { 3, 4, 5 }) Set(f, 6, NodeKind.Event); break;
+                case SlotDamage.NoShopOnFloor4: Set(4, 6, NodeKind.Event); break;
+                case SlotDamage.ShopMovedToSlot4: { var old = map[At(3, 4)].Kind; Set(3, 4, NodeKind.Shop); Set(3, 6, old); break; }
+                case SlotDamage.NodeMissing: map.RemoveAt(At(2, 7)); count = 44; break;
+                case SlotDamage.NodeDuplicated: map.Add(map[At(2, 7)]); count = 46; break;
+                case SlotDamage.BossMissing: Set(5, 9, NodeKind.Battle); break;
+                case SlotDamage.KindsSwappedKeeping45: Set(1, 1, NodeKind.Elite); Set(1, 5, NodeKind.Battle); break;
+                case SlotDamage.ShopOnFloor1: Set(1, 6, NodeKind.Shop); break;
+                case SlotDamage.TwoMidRests: Set(2, 3, NodeKind.Rest); Set(2, 4, NodeKind.Rest); break;
+                case SlotDamage.TemplateAndMapBothLoseAShop:
+                    Set(4, 6, NodeKind.Event);
+                    template[template.FindIndex(s => s.Floor == 4 && s.Position == 6)] = new OfficialMapSlotDef("NODE.F4.P6", 4, 6, "Event", null);
+                    break;
+            }
+            Assert.That(map.Count, Is.EqualTo(count));
+            var issues = OfficialRunSlotContract.CheckMap(template, map);
+            TestContext.WriteLine(string.Join("\n", issues));
+            Assert.That(issues, Is.Not.Empty);
+        }
+
+        [Test]
+        public void SlotContract_RejectsWrongVisitsAndBattles()
+        {
+            var run = Completions.Value.Runs[0];
+            var visits = run.VisitedNodeIds.ToList();
+            var fights = run.Battles.Select(b => (b.NodeId, b.EncounterId)).ToList();
+            Assert.That(OfficialRunSlotContract.CheckVisits(visits, true).Concat(OfficialRunSlotContract.CheckBattles(visits, fights)), Is.Empty, "대조군");
+            List<string> Visits(Action<List<string>> damage) { var copy = visits.ToList(); damage(copy); return copy; }
+            Assert.Multiple(() =>
+            {
+                Assert.That(OfficialRunSlotContract.CheckVisits(Visits(v => v.RemoveAt(15)), true), Is.Not.Empty, "한 칸 빠짐");
+                Assert.That(OfficialRunSlotContract.CheckVisits(Visits(v => v[15] = v[14]), true), Is.Not.Empty, "한 칸 중복, 합계 45");
+                Assert.That(OfficialRunSlotContract.CheckVisits(Visits(v => (v[3], v[4]) = (v[4], v[3])), true), Is.Not.Empty, "순서 바뀜");
+                Assert.That(OfficialRunSlotContract.CheckVisits(Visits(v => v.RemoveAt(44)), true), Is.Not.Empty, "마지막 보스 없이 완주");
+                Assert.That(OfficialRunSlotContract.CheckVisits(visits.Take(20).ToArray(), false), Is.Empty, "도중에 끝난 런은 앞부분만 있으면 된다");
+                Assert.That(OfficialRunSlotContract.CheckBattles(visits, fights.Where(b => b.EncounterId != "ENC.F3.B1")), Is.Not.Empty, "3층 보스를 치르지 않음");
+                Assert.That(OfficialRunSlotContract.CheckBattles(visits, fights.Select(b => b.EncounterId == "ENC.F2.B1" ? (b.NodeId, "ENC.F1.B1") : b)), Is.Not.Empty, "다른 층의 보스");
+            });
+        }
+
+        // ---------- FIX-04 필수 명령 ----------
+
+        /// <summary>전체 런을 공식 정책으로 진행하면 반드시 나와야 하는 런 명령. 종류 수가 아니라 이름으로 확인한다.</summary>
+        private static readonly OfficialSimCommandKind[] OfficialRunCommands =
+        {
+            OfficialSimCommandKind.EnterNode, OfficialSimCommandKind.CompleteNode, OfficialSimCommandKind.ConfirmRewardCard, OfficialSimCommandKind.SkipRewardCard,
+            OfficialSimCommandKind.ShopBuyOffer, OfficialSimCommandKind.ShopRefresh, OfficialSimCommandKind.ShopLeave,
+            OfficialSimCommandKind.RestHeal, OfficialSimCommandKind.RestAcquireBuff,
+            OfficialSimCommandKind.EventSelectOption, OfficialSimCommandKind.EventChooseCard, OfficialSimCommandKind.ConfirmSpecialRewardCard
+        };
+
+        /// <summary>공식 정책이 잘 고르지 않거나 조건이 맞아야 나오는 명령. 시험용 정책의 별도 표본으로만 확인한다.</summary>
+        private static readonly OfficialSimCommandKind[] ConditionalRunCommands =
+        {
+            OfficialSimCommandKind.ShopRemoveCard, OfficialSimCommandKind.RestPurifyDebuff, OfficialSimCommandKind.EventSkipCard,
+            OfficialSimCommandKind.EventIntermediateChoice, OfficialSimCommandKind.SkipSpecialRewardCard
+        };
+
+        private static IReadOnlyList<OfficialSimCommandKind> MissingCommands(IEnumerable<OfficialSimCommandKind> required, IEnumerable<OfficialFullRunRecord> runs)
+        {
+            var used = new HashSet<OfficialSimCommandKind>(runs.SelectMany(r => r.RunCommands).Where(p => p.Value > 0).Select(p => p.Key));
+            return required.Where(k => !used.Contains(k)).ToArray();
+        }
+
+        private static string Text(IEnumerable<OfficialFullRunRecord> runs) =>
+            string.Join(", ", runs.SelectMany(r => r.RunCommands).GroupBy(p => p.Key).OrderBy(g => g.Key).Select(g => g.Key + "=" + g.Sum(p => p.Value)));
+
+        private static OfficialFullRunRecord[] Without(IEnumerable<OfficialFullRunRecord> runs, params OfficialSimCommandKind[] removed) =>
+            runs.Select(r => new OfficialFullRunRecord { RunCommands = r.RunCommands.Where(p => !removed.Contains(p.Key)).ToDictionary(p => p.Key, p => p.Value) }).ToArray();
+
+        [Test]
+        public void RequiredCommands_AreCheckedByName_NotByCount()
+        {
+            var official = Combos.Value.Runs.Concat(Completions.Value.Runs).ToArray();
+            foreach (var kind in OfficialRunCommands)
+                Assert.That(MissingCommands(OfficialRunCommands, Without(official, kind)), Is.EqualTo(new[] { kind }));
+            // 이전 검사는 종류가 여덟 개 이상이기만 하면 통과했다. 구매와 휴식 회복이 모두 사라져도 드러나지 않았다.
+            var damaged = Without(official, OfficialSimCommandKind.ShopBuyOffer, OfficialSimCommandKind.RestHeal);
+            Assert.That(damaged.SelectMany(r => r.RunCommands.Keys).Distinct().Count(), Is.GreaterThanOrEqualTo(8), "이전 기준은 통과한다");
+            Assert.That(MissingCommands(OfficialRunCommands, damaged), Is.EquivalentTo(new[] { OfficialSimCommandKind.ShopBuyOffer, OfficialSimCommandKind.RestHeal }));
         }
 
         // ---------- V03·V09 종료 분류 ----------
@@ -164,18 +262,18 @@ namespace DarkLegion.Core.Tests
         {
             var runs = Enumerable.Range(1, 12).AsParallel().AsOrdered().WithDegreeOfParallelism(Workers)
                 .Select(i => OfficialFullRunSuite.RunOne(new OfficialCoreSimulator(Catalog), OfficialFullRunSuite.ClassIds[i % 4], "test", i, true, out _, policy: new VariedRunChoicePolicy())).ToArray();
-            var used = runs.SelectMany(r => r.RunCommands).GroupBy(p => p.Key).ToDictionary(g => g.Key, g => g.Sum(p => p.Value));
-            TestContext.WriteLine(string.Join(", ", used.OrderBy(p => p.Key).Select(p => p.Key + "=" + p.Value)));
+            runs = runs.Concat(Enumerable.Range(1, 4).AsParallel().AsOrdered().WithDegreeOfParallelism(Workers)
+                .Select(i => OfficialFullRunSuite.RunOne(new OfficialCoreSimulator(Catalog), OfficialFullRunSuite.ClassIds[i % 4], "test", i, true, out _, policy: new FirstEventOptionPolicy()))).ToArray();
+            TestContext.WriteLine("시험용 정책 런 명령: " + Text(runs));
             foreach (var r in runs)
             {
                 Assert.That(r.IsNormalEnd, Is.True, r.RunId + " " + r.Outcome + " " + r.ErrorCode + " " + r.EndReason);
                 Assert.That(r.Resume.Differences, Is.Empty, r.RunId);
                 Assert.That(r.Settlement.Issues, Is.Empty, r.RunId);
             }
-            Assert.That(used.Keys, Is.SupersetOf(new[]
-            {
-                OfficialSimCommandKind.ShopBuyOffer, OfficialSimCommandKind.ShopRemoveCard, OfficialSimCommandKind.ShopRefresh, OfficialSimCommandKind.ShopLeave, OfficialSimCommandKind.SkipRewardCard
-            }));
+            Assert.That(MissingCommands(ConditionalRunCommands, runs), Is.Empty);
+            foreach (var kind in ConditionalRunCommands)
+                Assert.That(MissingCommands(ConditionalRunCommands, Without(runs, kind)), Is.EqualTo(new[] { kind }));
         }
 
         [Test]
@@ -192,6 +290,105 @@ namespace DarkLegion.Core.Tests
             files.WriteAllText(store.FilePath, json.Replace("\"Gold\":" + session.Run.Gold, "\"Gold\":" + (session.Run.Gold + 1)));
             probe.TryResumeAtBoundary(session, out _);
             Assert.That(probe.Mismatches, Is.Not.Empty);
+        }
+
+        // ---------- FIX-06 복원 비교와 복원 실패 ----------
+
+        public enum BattleDamage { None, PlayerShield, PlayerCrystal, EnemyStatus, EnemyShield, PlayerStatus, DrawOrder, CardInstance }
+
+        /// <summary>다시 연 전투의 값 하나만 바꿔도 그 이름으로 드러나야 한다. 이전 비교는 보호막·크리스탈·적 상태를 보지 않았다.</summary>
+        [Test]
+        public void ReopenedBattle_IsComparedValueByValue([Values] BattleDamage damage)
+        {
+            int opened = 0;
+            void Damage(BattleContext battle)
+            {
+                if (++opened != 2) return;
+                switch (damage)
+                {
+                    case BattleDamage.PlayerShield: battle.Player.Shield += 1; break;
+                    case BattleDamage.PlayerCrystal: battle.Player.CurrentCrystal += 1; break;
+                    case BattleDamage.EnemyStatus: battle.Enemies[0].Statuses.Apply(StatusType.Poison, 1, battle); break;
+                    case BattleDamage.EnemyShield: battle.Enemies[0].Shield += 1; break;
+                    case BattleDamage.PlayerStatus: battle.Player.Statuses.Apply(StatusType.Weak, 1, battle); break;
+                    case BattleDamage.DrawOrder: { var draw = DrawPile(battle); (draw[0], draw[^1]) = (draw[^1], draw[0]); break; }
+                    case BattleDamage.CardInstance: { var draw = DrawPile(battle); draw[0] = Catalog.Cards.Get(draw[0].CardId).CreateCard(987654); break; }
+                }
+            }
+            string expected = damage switch
+            {
+                BattleDamage.PlayerShield => "player.shield ", BattleDamage.PlayerCrystal => "player.crystal ", BattleDamage.EnemyStatus => "enemies.statuses ", BattleDamage.EnemyShield => "enemies ",
+                BattleDamage.PlayerStatus => "player.statuses ", _ => "draw "
+            };
+            var run = Damaged(p => p.AfterReentry = Damage);
+            if (damage == BattleDamage.None) { Assert.That(run.Resume.IsIdentical, Is.True, string.Join("\n", run.Resume.Differences)); return; }
+            TestContext.WriteLine(run.Resume.Differences[0]);
+            Assert.That(run.Resume.Differences.Any(d => d.Contains("battle start differs: " + expected)), Is.True, string.Join("\n", run.Resume.Differences));
+            Assert.That(run.Resume.StoppedAt, Is.Null, "복원은 됐으므로 중단이 아니라 불일치다");
+            Assert.That(new OfficialFullRunReport { Runs = new[] { run } }.Failures, Is.Not.Empty);
+        }
+
+        /// <summary>맵 경계와 전투 도중 각각에서 저장을 읽을 수 없게 하면, 메모리에 남은 세션으로 이어 가지 않고 그 런의 검증만 멈춘다.</summary>
+        [TestCase(OfficialRunSavePhase.Map)]
+        [TestCase(OfficialRunSavePhase.BattleEntry)]
+        [TestCase(OfficialRunSavePhase.RewardPending)]
+        public void FailedResume_StopsOnlyThatRunsVerification(OfficialRunSavePhase phase)
+        {
+            int hits = 0, afterFailure = 0;
+            bool failed = false;
+            var run = Damaged(p => p.BeforeResume = (files, path, at) =>
+            {
+                if (failed) afterFailure++;
+                if (at != phase || ++hits != 2) return;
+                failed = true;
+                files.WriteAllText(path, files.ReadAllText(path).Substring(1));
+            });
+            TestContext.WriteLine(run.Resume.StoppedAt);
+            Assert.That(failed, Is.True, "전제");
+            Assert.That(afterFailure, Is.Zero, "실패한 뒤에는 한 번도 더 이어 가지 않는다");
+            Assert.That(run.Resume.StoppedAt, Does.Contain("/" + phase + ": ").And.Contain("resume "), "경계와 원인");
+            Assert.That(run.Resume.IsIdentical, Is.False);
+            Assert.That(run.IsNormalEnd, Is.True, "끄지 않은 원본 런의 결과는 그대로다");
+
+            var other = One("NEC", OfficialStrategyPolicyIds.Synergy, 2026L, out _);
+            var report = new OfficialFullRunReport { Runs = new[] { run, other } };
+            Assert.That((report.ResumeStoppedCount, report.ResumeMismatchCount, report.ResumeCheckedCount, report.ErrorCount), Is.EqualTo((1, 0, 1, 0)));
+            Assert.That(report.Failures.Single(), Does.Contain("복원 검증 중단"));
+        }
+
+        [Test]
+        public void FailedResume_IsNeverAnOfficialEnd()
+        {
+            var probe = new OfficialRunResumeProbe { BeforeResume = (files, path, at) => { if (at == OfficialRunSavePhase.BattleEntry) files.Delete(path); } };
+            var policy = OfficialStrategyPolicies.Create(OfficialStrategyPolicyIds.Synergy, Catalog);
+            var result = new OfficialCoreSimulator(Catalog).RunWithProgress(new OfficialSimRequest { ClassId = "NEC", Seed = 2026L, MemoryFileSystem = new SimMemoryFileSystem() }, policy, out _, out var progress, probe);
+            Assert.That((result.Outcome, result.ErrorCode), Is.EqualTo((OfficialSimOutcome.SimulationError, OfficialCoreSimulator.ResumeVerificationFailed)));
+            Assert.That(result.ErrorDetail, Is.EqualTo(probe.Failure));
+            Assert.That((result.Battles.Count, progress.Count), Is.EqualTo((0, 0)), "닫힌 전투를 이어서 싸우지 않는다");
+        }
+
+        private static OfficialFullRunRecord Damaged(Action<OfficialRunResumeProbe> probe) =>
+            OfficialFullRunSuite.RunOne(new OfficialCoreSimulator(Catalog), "NEC", OfficialStrategyPolicyIds.Synergy, 2026L, true, out _, configureProbe: probe);
+
+        private static List<RuntimeCard> DrawPile(BattleContext battle) =>
+            (List<RuntimeCard>)typeof(RuntimeDeck).GetField("_draw", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(battle.Player.Deck);
+
+        // ---------- FIX-06 요약 ----------
+
+        [Test]
+        public void Summary_SeparatesUnfinishedObservationVerificationAndErrors()
+        {
+            var ok = One("NEC", OfficialStrategyPolicyIds.Synergy, 2026L, out _);
+            var capped = One("NEC", OfficialStrategyPolicyIds.Tempo, 4L, out _, r => r.MaxBattleTurnsSafetyLimit = 2);
+            var illegal = One("NEC", "test", 2026L, out _, policy: new ScriptedEndPolicy(_ => null));
+            var stopped = Damaged(p => p.BeforeResume = (files, path, at) => { if (at == OfficialRunSavePhase.BattleEntry) files.Delete(path); });
+            var blind = One("NEC", OfficialStrategyPolicyIds.Synergy, 2026L, out _);
+            blind.Battles = new[] { new OfficialBattleProgressRecord(0, "F1-N1", "ENC.F1.N1", 1, OfficialSimOutcome.Defeat, 0, 0, 0, null, "boom") };
+            string text = new OfficialFullRunReport { Runs = new[] { ok, capped, illegal, stopped, blind } }.ToSummary();
+            TestContext.WriteLine(text);
+            foreach (string part in new[] { "runs=5 ", "defeat=3 ", "errors=0 illegal=1 ", "unfinished=1 unfinishedRatio=20.00", "observationFailures=1 unobservedBattles=1 ", "resumeChecked=1 resumeMismatches=0 resumeStopped=1 settlementMismatches=0 ", "officialSample=no(TestOnly) failures=3" })
+                Assert.That(text, Does.Contain(part));
+            Assert.That(new OfficialFullRunReport { Runs = new[] { capped } }.Failures, Is.Empty, "미완료만으로는 도구 실패가 아니다. 요약에 따로 적는다");
         }
 
         // ---------- V05 재현성 ----------
@@ -252,6 +449,14 @@ namespace DarkLegion.Core.Tests
             var output = new StringWriter();
             Assert.That(Imp062FullRunCli.Run(new[] { "--imp062-fullrun", "--seed", "2026", "--class", "NEC", "--policy", "BOT-SYNERGY" }, output, TextWriter.Null), Is.Zero);
             Assert.That(output.ToString(), Does.Contain("SIM-RUN-NEC-2026"));
+            string file = Path.Combine(TestContext.CurrentContext.WorkDirectory, "imp062-cli-" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                var summary = new StringWriter();
+                Assert.That(Imp062FullRunCli.Run(new[] { "--imp062-fullrun", "--seed", "2026", "--class", "NEC", "--policy", "BOT-SYNERGY", "--output", file }, summary, TextWriter.Null), Is.Zero);
+                Assert.That(summary.ToString(), Does.Contain("unfinished=0 unfinishedRatio=0.00").And.Contain("resumeChecked=0 ").And.Contain("eligibleRuns=1 "));
+            }
+            finally { File.Delete(file); }
             foreach (var bad in new[] { new[] { "--count", "0" }, new[] { "--class", "NEU" }, new[] { "--policy", "random" }, new[] { "--hp", "999" } })
                 Assert.That(Imp062FullRunCli.Run(new[] { "--imp062-fullrun" }.Concat(bad).ToArray(), TextWriter.Null, TextWriter.Null), Is.EqualTo(3), string.Join(" ", bad));
         }
@@ -271,6 +476,12 @@ namespace DarkLegion.Core.Tests
             var result = new OfficialCoreSimulator(Catalog).Run(request, OfficialStrategyPolicies.Create(OfficialStrategyPolicyIds.Survive, Catalog));
             Assert.That((result.Outcome, result.NodesCompleted, result.FinalNodeId), Is.EqualTo((OfficialSimOutcome.ScopeCompleted, 9 * floor, "F" + (floor + 1) + "-N1")), result.EndReason);
             Assert.That(result.Battles.All(b => b.CoreOutcome == BattleOutcome.Victory), Is.True);
+            // 1층 공식 경제: 일반 8G 세 번 + 정예 16G = 40G (RD-12 §5). 1층에는 상점이 없다.
+            if (floor == 1)
+            {
+                Assert.That(result.Battles.Select(b => b.EncounterId), Is.EqualTo(new[] { "ENC.F1.N1", "ENC.F1.N2", "ENC.F1.E1", "ENC.F1.N3", "ENC.F1.B1" }), "골드를 주는 전투가 정확히 네 번이고 보스까지 마쳤다");
+                Assert.That(result.FinalGold, Is.EqualTo(40));
+            }
         }
 
         [TestCase(OfficialStrategyPolicyIds.Tempo)]
@@ -310,6 +521,25 @@ namespace DarkLegion.Core.Tests
                 _step++;
                 var group = kinds[_step * 7 / 3 % kinds.Length].ToArray();
                 return group[_step * 5 % group.Length];
+            }
+        }
+
+        /// <summary>이벤트마다 첫 선택지를 골라 내기·특수 전투까지 가고, 특수 전투 보상은 건너뛴다. 나머지는 공식 정책이 한다.</summary>
+        private sealed class FirstEventOptionPolicy : IOfficialSimulationPolicy
+        {
+            private readonly IOfficialSimulationPolicy _inner = OfficialStrategyPolicies.Create(OfficialStrategyPolicyIds.Tempo, Catalog);
+            private bool _cancelled;
+            public string PolicyId => "test-first-event-option";
+            public string PolicyVersion => "1.0";
+            public void BeginRun(OfficialSimRunContext context) { _cancelled = false; _inner.BeginRun(context); }
+            public void BeginBattle(OfficialSimBattleContext context) => _inner.BeginBattle(context);
+
+            public OfficialSimCommand SelectCommand(OfficialSimState state, IReadOnlyList<OfficialSimCommand> legal)
+            {
+                OfficialSimCommand Of(OfficialSimCommandKind kind) => legal.FirstOrDefault(c => c.Kind == kind);
+                if (Of(OfficialSimCommandKind.EventCancelLethal) is { } cancel) { _cancelled = true; return cancel; }
+                if (_cancelled) { _cancelled = false; return _inner.SelectCommand(state, legal); }
+                return Of(OfficialSimCommandKind.SkipSpecialRewardCard) ?? Of(OfficialSimCommandKind.EventSelectOption) ?? _inner.SelectCommand(state, legal);
             }
         }
 
