@@ -23,6 +23,11 @@ namespace DarkLegion.Sim
             {
                 return Imp062FullRunCli.Run(args, Console.Out, Console.Error);
             }
+            if (args.Length > 0 && args[0] == "--imp096-mapcheck")
+            {
+                Console.OutputEncoding = new System.Text.UTF8Encoding(false);
+                return Imp096MapCheckCli.Run(args, Console.Out, Console.Error);
+            }
             string error;
             SimOptions options = SimOptions.Parse(args, out error);
             if (options == null)
@@ -115,6 +120,7 @@ namespace DarkLegion.Sim
             return "DarkLegion.Sim — 헤드리스 시뮬레이터\n"
                 + "dotnet run --project tools/dotnet/DarkLegion.Sim -- --class NEC --seed 2026 --scope battle --output <파일>\n"
                 + "dotnet run --project tools/dotnet/DarkLegion.Sim -- --class ALL --seed 2026 --count 10 --scope floor --max-floor 1 --output <파일> --csv <파일>\n"
+                + "dotnet run --project tools/dotnet/DarkLegion.Sim -- --imp096-mapcheck [--composition <후보 JSON>] [--output <파일>]   맵 구성 성립 검사\n"
                 + "--class NEC|ELE|BEA|HOL|ALL   필수. ALL은 네 클래스가 같은 시드 목록을 순서대로 돈다\n"
                 + "--scope battle|floor          필수. battle은 첫 전투와 보상, floor는 요청 층까지\n"
                 + "--seed <정수>                 시작 시드. 기본 2026. count만큼 연속 정수\n"
