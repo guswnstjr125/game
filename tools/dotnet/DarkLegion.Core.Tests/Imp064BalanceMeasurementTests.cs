@@ -125,6 +125,35 @@ namespace DarkLegion.Core.Tests
             Assert.That(check.DuplicateRunKeys, Is.EqualTo(new[] { OfficialCoreSimulator.FullRunId("NEC", 1_000_001L) + "/" + OfficialStrategyPolicyIds.Survive }));
         }
 
+        /// <summary>RD-21 T21-06 (E3): 세 몬스터는 HP 6으로 나와 ATK 4 독이끼의 첫 공격을 HP 2로 버틴다.</summary>
+        [TestCase("ELE", "RD15_C_ELE_NM02", 4)]
+        [TestCase("BEA", "RD15_C_BEA_NM02", 4)]
+        [TestCase("HOL", "RD15_C_HOL_NM01", 3)]
+        public void T21_06_SixHpMonster_SurvivesTheFirstAtk4Hit(string cls, string card, int attack)
+        {
+            var simulator = new OfficialCoreSimulator();
+            var adapter = simulator.OpenScenarioBattle(new OfficialBattleSimRequest { ClassId = cls, EncounterId = "ENC.F2.N1", RunSeed = 1, BattleSeed = 1 },
+                run => { DlHbeEvaluator.ReplaceDeck(run, Enumerable.Repeat(card, 10).ToArray()); BalanceArms.ReplaceStartingRelics(run, null); }, null);
+            var battle = adapter.Context;
+
+            Assert.That(battle.PlayCard(battle.Player.Deck.Hand[0], null, SlotPosition.Front), Is.EqualTo(PlayResult.Ok));
+            var ally = battle.Field.At(TeamType.Player, SlotPosition.Front);
+            Assert.That((ally.MaxHP.FinalValue, ally.CurrentHP, ally.Attack.FinalValue, ally.Defense.FinalValue), Is.EqualTo((6, 6, attack, 0)));
+            Assert.That(battle.Field.At(TeamType.Enemy, SlotPosition.Front).Attack.FinalValue, Is.EqualTo(4));
+
+            // 1턴 의도는 소환 전에 정해져 플레이어를 때린다. 2턴 공격이 첫 피격이고, 독이끼의 독 1은 피격 뒤에 따로 깎인다.
+            battle.EndPlayerTurn();
+            Assert.That(ally.CurrentHP, Is.EqualTo(6));
+            battle.StartPlayerTurn();
+            battle.EndPlayerTurn();
+            var hit = adapter.Events.SnapshotBatches().SelectMany(b => b.Events).First(e => e.Kind == BattleEventKind.DamageApplied && e.TargetEntityId.Equals(ally.EntityId));
+            Assert.That((hit.DeltaValue, hit.AfterValue), Is.EqualTo((-4, 2)));
+            Assert.That(ally.IsDead, Is.False);
+            battle.StartPlayerTurn();
+            battle.EndPlayerTurn();
+            Assert.That(ally.IsDead, Is.True);
+        }
+
         [Test]
         public void OfficialPlan_CoversEveryCellAndSeedExactlyOnce()
         {
