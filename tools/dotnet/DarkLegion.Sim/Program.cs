@@ -25,6 +25,7 @@ namespace DarkLegion.Sim
             }
             if (args.Length > 0 && args[0] == "--imp096-mapcheck")
             {
+                Console.OutputEncoding = new System.Text.UTF8Encoding(false);
                 return Imp096MapCheckCli.Run(args, Console.Out, Console.Error);
             }
             string error;
