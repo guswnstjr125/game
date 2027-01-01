@@ -49,6 +49,7 @@
     <Compile Include="Imp062FullRunIntegrationTests.cs" />
     <Compile Include="Imp062BattleProgressTests.cs" />
     <Compile Include="Imp062Exec02PolicyContractTests.cs" />
+    <Compile Include="Imp096MapCompositionTests.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
