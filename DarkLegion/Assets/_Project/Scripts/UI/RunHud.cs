@@ -28,19 +28,22 @@ namespace DarkLegion.UI
             chips.Clear();
             foreach (var buff in run.NodeBuffs)
                 chips.Add(("Buff_" + buff.DefinitionId, host.NameOf(buff.DefinitionId) + "\n남은 노드 " + buff.RemainingNodes, "노드 버프 · " + host.NameOf(buff.DefinitionId), RunLabels.NodeBuff(host, buff)));
-            Row(host, root, "노드 버프", chips, 350f, -945f, 205f);
+            Row(host, root, "노드 버프", chips, 350f, -945f, 205f, "ui.zone.node_buffs");
             chips.Clear();
             foreach (var debuff in run.FloorDebuffs)
                 chips.Add(("Debuff_" + debuff.InstanceSequence, host.NameOf(debuff.DefinitionId) + "\n" + debuff.Value, "층 디버프 · " + host.NameOf(debuff.DefinitionId),
                     "수치 " + debuff.Value + ". " + (debuff.Purifiable ? "휴식에서 정화할 수 있습니다." : "정화할 수 없습니다.") + " 다음 층으로 가면 사라집니다."));
-            Row(host, root, "층 디버프", chips, 350f, 225f, 945f);
+            Row(host, root, "층 디버프", chips, 350f, 225f, 945f, "ui.zone.floor_debuffs");
         }
 
         /// <summary>한 구역: 이름표와 칩. 칩은 이름과 수치가 다 보이는 너비를 지키고, 넘치면 획득 순서 그대로 가로로 넘긴다 (RD-20 §10.1·§13).</summary>
-        internal static void Row(RunScreenController host, Transform root, string label, List<HudChip> chips, float y, float left = -945f, float right = 945f)
+        /// <param name="key">이름표의 공식 문구 키. 없으면 <paramref name="label"/>을 그대로 보인다.</param>
+        internal static void Row(RunScreenController host, Transform root, string label, List<HudChip> chips, float y, float left = -945f, float right = 945f, string key = null)
         {
             const float labelWidth = 140f;
-            UiKit.Text(root, "Hud" + label, label + (chips.Count == 0 ? " 없음" : ""), 24, left + (chips.Count == 0 ? 100f : labelWidth / 2f), y, chips.Count == 0 ? 200f : labelWidth, 64f, TextAlignmentOptions.MidlineLeft);
+            string shown = key == null ? label : host.Display.OfficialText(key);
+            if (chips.Count == 0) shown = host.Display.OfficialText("ui.zone.none", ("zone", shown));
+            UiKit.Text(root, "Hud" + label, shown, 24, left + (chips.Count == 0 ? 100f : labelWidth / 2f), y, chips.Count == 0 ? 200f : labelWidth, 64f, TextAlignmentOptions.MidlineLeft);
             if (chips.Count == 0) return;
             float width = right - left - labelWidth, even = Mathf.Min(230f, width / chips.Count);
             var widths = chips.Select(c => Mathf.Max(ChipNeed(root, c.Text) + 8f, even)).ToArray();

@@ -339,7 +339,7 @@ namespace DarkLegion.Tests.EditMode
                 repoDir = Directory.GetParent(repoDir)?.FullName;
             var officialTexts = OfficialTextCatalog.Parse(File.ReadAllText(Path.Combine(repoDir, "DarkLegion", OfficialTextCatalog.RelativePath)));
             Assert.IsEmpty(officialTexts.Errors);
-            Assert.AreEqual(679, officialTexts.Keys.Count);
+            Assert.AreEqual(737, officialTexts.Keys.Count); // 679 + IMP-099 EXEC-04 F02의 화면 문구 58
 
             // LG-05 보존용 v2 DTO + LG-03 4개 Legacy* 필드 원문 왕복 확인
             var legacyRun = RunFlow.NewRun("LG04-V2-PRESERVE", 40801L, "NEC", 80, StageOneBattleSim.NecStartDeck, new[] { "REL_BLOOD_CHALICE" }, mode: RunMode.FiveFloors);

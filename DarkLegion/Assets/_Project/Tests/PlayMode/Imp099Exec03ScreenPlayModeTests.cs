@@ -274,23 +274,30 @@ namespace DarkLegion.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator U05_EveryOfficialLimitedTrait_FitsTheTipAndHasWords()
+        public IEnumerator U05_EveryOfficialLimitedTrait_SaysItsConditionTargetEffectAndUnit()
         {
             yield return Open("ENC.F1.N3");
-            var view = _view.GetType();
-            var list = view.GetMethod("LimitList", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            var list = _view.GetType().GetMethod("LimitList", Hidden);
             var limitsOf = typeof(BattleContext).Assembly.GetType("DarkLegion.Core.OfficialMonsterTraitRuntime").GetMethod("LimitsOf", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
-            int limited = 0;
-            foreach (string card in Catalog.MonsterIdToRuntimeCardId.Values)
+            var seen = new List<string>();
+            // 카드로 나오는 몬스터 전부와, 카드가 없는 역병 해골 토큰.
+            foreach (string card in Catalog.MonsterIdToRuntimeCardId.Values.Distinct().Append("RD15_M_NEC_TK03"))
             {
-                var m = MonsterFactory.FromCard(Ctx, Ctx.Cards.Get(card), null);
+                var m = card == "RD15_M_NEC_TK03" ? Token(card) : MonsterFactory.FromCard(Ctx, Ctx.Cards.Get(card), null);
                 var slot = new SlotView { TraitLimits = (IReadOnlyList<TraitLimitView>)limitsOf.Invoke(null, new object[] { Ctx, m }) };
-                string text = (string)list.Invoke(null, new object[] { slot });
-                StringAssert.DoesNotContain("[MISSING", text, card);
-                Assert.AreEqual(slot.TraitLimits.Count, text == "" ? 0 : text.Split('\n').Length, card);
-                if (slot.TraitLimits.Count > 0) limited++;
+                string text = (string)list.Invoke(_view, new object[] { slot });
+                TestContext.WriteLine(card + "\n" + text);
+                Assert.AreEqual(string.Join("\n", slot.TraitLimits.Select(Imp099ScreenContract.LimitLine)), text, card);
+                seen.AddRange(slot.TraitLimits.Select(l => l.EffectId));
             }
-            Assert.Greater(limited, 30);
+            CollectionAssert.AreEquivalent(Imp099ScreenContract.TraitWords.Keys, seen.Distinct(), "표에 있는 특성이 모두, 그것만 보인다");
+        }
+
+        RuntimeMonster Token(string id)
+        {
+            Func<string, string, DataRow> row = (table, rowId) => Catalog.Raw.Schema.RowsOf(table).Single(r => r.Str("id") == rowId);
+            var token = OfficialTokenDefinition.FromRow(row(SchemaTableNames.AllyMonsterDef, id), row);
+            return (RuntimeMonster)typeof(OfficialTokenDefinition).GetMethod("Create", Hidden).Invoke(token, new object[] { Ctx });
         }
 
         [UnityTest]

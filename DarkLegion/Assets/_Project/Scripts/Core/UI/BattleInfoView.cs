@@ -176,6 +176,12 @@ namespace DarkLegion.Core
         public string EffectId;
         public OfficialTraitTrigger Trigger;
         public OfficialTraitKind Kind;
+        /// <summary>효과를 받는 쪽.</summary>
+        public OfficialTraitScope Target;
+        /// <summary>상태를 거는 특성이면 그 상태.</summary>
+        public StatusType? Status;
+        /// <summary>다른 아군의 죽음 가운데 토큰만 세는 특성.</summary>
+        public bool TokenOnly;
         public TraitLimitScope Scope;
         public int Remaining;
         public int Max;

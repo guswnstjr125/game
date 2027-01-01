@@ -63,7 +63,10 @@ namespace DarkLegion.Tests.PlayMode
         internal readonly List<string> Emphasised = new List<string>();
         internal readonly List<(string name, string[] all, int least)> Counted = new List<(string, string[], int)>();
         internal readonly List<(string name, string[] chips)> Rows = new List<(string, string[])>();
+        internal readonly List<(string[] names, string pattern, int times)> Exact = new List<(string[], string, int)>();
         internal string[] Linked;
+        internal string LinkedFrom;
+        internal string[] Trapped;
 
         /// <summary>눈에 보이면 안 되는 글.</summary>
         internal Imp099Expect Never(string name, params string[] parts) { Banned.Add((name, parts)); return this; }
@@ -71,14 +74,33 @@ namespace DarkLegion.Tests.PlayMode
         /// <summary>↑·↓가 붙은 수치는 기호와 함께 색으로도 구분해야 한다 (RD-20 §6.2).</summary>
         internal Imp099Expect Emphasis(string name) { Emphasised.Add(name); return this; }
 
-        /// <summary><paramref name="all"/> 가운데 <paramref name="least"/>개 이상이 보이고, 못 보인 수가 정확히 +N으로 보여야 한다 (RD-20 §13).</summary>
-        internal Imp099Expect Rest(string name, string[] all, int least) { Counted.Add((name, all, least)); return this; }
+        /// <summary><paramref name="all"/> 가운데 정확히 <paramref name="limit"/>개(모자라면 전부)가 한 번씩 보이고, 못 보인 수가 정확히 +N으로 보여야 한다 (RD-20 §13).</summary>
+        internal Imp099Expect Rest(string name, string[] all, int limit) { Counted.Add((name, all, limit)); return this; }
+
+        /// <summary>띄어쓰기를 뺀 글에서 이 꼴이 정확히 몇 번 보이는지 센다. 하나가 여러 몫을 대신하거나 겹쳐 보이면 걸린다.</summary>
+        internal Imp099Expect Times(string[] names, string pattern, int times) { Exact.Add((names, pattern, times)); return this; }
+
+        /// <summary>적힌 글이 저마다 적힌 횟수만큼만 보여야 한다. 같은 글을 두 번 적으면 두 번 보여야 한다.</summary>
+        internal Imp099Expect Once(string[] names, params string[] parts)
+        {
+            foreach (var part in parts.GroupBy(p => p)) Times(names, Literal(part.Key), part.Count());
+            return this;
+        }
+
+        internal static string Literal(string part)
+        {
+            string text = Regex.Replace(part, @"\s+", "");
+            return (char.IsDigit(text[0]) ? @"(?<!\d)" : "") + Regex.Escape(text) + (char.IsDigit(text[text.Length - 1]) ? @"(?!\d)" : "");
+        }
 
         /// <summary>이 줄에는 이 칸들만 이 순서로 있고, 창 밖의 칸은 휠로 실제로 닿아야 한다 (RD-20 §10.1·§13).</summary>
         internal Imp099Expect Row(string name, params string[] chips) { Rows.Add((name, chips)); return this; }
 
-        /// <summary>연결선이 정확히 이 칸들을 가리켜야 한다. 비우면 선이 없어야 한다 (RD-20 §9.1).</summary>
-        internal Imp099Expect Links(params string[] targets) { Linked = targets; return this; }
+        /// <summary><paramref name="from"/>에서 정확히 이 칸들까지 선이 이어지고, 그 칸들에 저마다 테두리가 있어야 한다. 비우면 둘 다 없어야 한다 (RD-20 §9.1).</summary>
+        internal Imp099Expect Links(string from, params string[] targets) { LinkedFrom = from; Linked = targets; return this; }
+
+        /// <summary>발동할 함정 칸에만 표시가 있어야 한다.</summary>
+        internal Imp099Expect Traps(params string[] traps) { Trapped = traps; return this; }
 
         /// <summary>아래를 가리거나 막도록 설계된 물건 (짧은 상세, 확대한 손패, 안내 창).</summary>
         internal Imp099Expect Over(params string[] names) { Overlays.AddRange(names); return this; }
@@ -577,25 +599,80 @@ namespace DarkLegion.Tests.PlayMode
                             while (letter >= 0 && char.IsDigit(label.Glyphs[letter].Letter)) letter--;
                             if (letter < 0 || digit == letter || Same(label.Glyphs[letter].Color, label.Glyphs[i].Color) || Same(label.Glyphs[letter].Color, label.Glyphs[digit].Color)) _problems.Add("보정 강조 없음 " + label.Name);
                         }
-                foreach (var (name, all, least) in _expect.Counted)
+                foreach (var (name, all, limit) in _expect.Counted)
                 {
                     var labels = Labels(name);
                     string read = Read(labels);
-                    int shown = all.Count(part => Contains(read, Spaces.Replace(part, "")));
-                    var more = Regex.Match(read, @"\+(\d+)");
-                    if (shown < Mathf.Min(least, all.Length)) _problems.Add("보이는 상태 " + shown + "/" + all.Length + " " + name + " [" + read.Trim().Replace("\n", "/") + "]");
-                    if ((more.Success ? int.Parse(more.Groups[1].Value) : 0) != all.Length - shown) _problems.Add("+N이 실제와 다름 " + name + " 나머지 " + (all.Length - shown) + " [" + read.Trim().Replace("\n", "/") + "]");
+                    var times = all.Select(part => Regex.Matches(read, Imp099Expect.Literal(part)).Count).ToArray();
+                    int shown = times.Count(t => t > 0), more = Regex.Matches(read, @"\+(\d+)").Cast<Match>().Sum(m => int.Parse(m.Groups[1].Value));
+                    if (times.Any(t => t > 1)) _problems.Add("겹쳐 보이는 상태 " + name + " [" + read.Trim().Replace("\n", "/") + "]");
+                    if (shown != Mathf.Min(limit, all.Length)) _problems.Add("보이는 상태 " + shown + "/" + all.Length + " " + name + " [" + read.Trim().Replace("\n", "/") + "]");
+                    if (more != all.Length - shown) _problems.Add("+N이 실제와 다름 " + name + " 나머지 " + (all.Length - shown) + " [" + read.Trim().Replace("\n", "/") + "]");
                     if (labels.Any(l => l.Readable.Contains('…'))) _problems.Add("상태 말줄임 " + name);
                 }
+                foreach (var (names, pattern, times) in _expect.Exact)
+                {
+                    string read = Read(names.SelectMany(Labels).Distinct().ToArray());
+                    int seen = Regex.Matches(read, pattern).Count;
+                    if (seen != times) _problems.Add("보이는 횟수 " + seen + "/" + times + " " + string.Join("+", names) + " [" + pattern + "] 보이는 글 [" + read.Trim().Replace("\n", "/") + "]");
+                }
+                CheckStatSums();
+                CheckFrames("TrapTarget", _expect.Trapped, "함정 표시 없음 ", "발동하지 않는 함정의 표시");
+                CheckFrames("LinkTarget", _expect.Linked, "대상 테두리 없음 ", "대상이 아닌 곳의 테두리");
+                CheckLines();
+            }
+
+            static readonly Regex StatLine = new Regex(@"(ATK|DEF)(\d+)([↑↓]?)\(기본(\d+)((?:,[^()]*?[+−]\d+)+)\)");
+
+            /// <summary>보정 내역이 보이는 모든 곳: 기본값과 보정의 합이 보이는 값이고, 화살표가 그 방향이다.</summary>
+            void CheckStatSums()
+            {
+                foreach (var label in _labels)
+                    foreach (Match m in StatLine.Matches(label.Readable))
+                    {
+                        int value = int.Parse(m.Groups[2].Value), from = int.Parse(m.Groups[4].Value);
+                        int sum = from + Regex.Matches(m.Groups[5].Value, @"([+−])(\d+)(?=,|$)").Cast<Match>().Sum(p => (p.Groups[1].Value == "+" ? 1 : -1) * int.Parse(p.Groups[2].Value));
+                        if (sum != value) _problems.Add("보정의 합이 값과 다름 " + label.Name + " [" + m.Value + "]");
+                        if (m.Groups[3].Value != (value > from ? "↑" : value < from ? "↓" : "")) _problems.Add("보정 방향이 값과 다름 " + label.Name + " [" + m.Value + "]");
+                    }
+            }
+
+            Layer Slot(string name) => _layers.FirstOrDefault(l => l.Graphic.name == name);
+
+            void CheckFrames(string mark, string[] wanted, string missing, string extra)
+            {
+                if (wanted == null) return;
+                var frames = _layers.Skip(_from).Where(l => l.Graphic.name == mark && _layers.Any(p => p.Painted && p.Graphic.transform.IsChildOf(l.Graphic.transform))).Select(l => l.Full.center).ToList();
+                foreach (string name in wanted)
+                {
+                    var slot = Slot(name);
+                    int at = slot == null ? -1 : frames.FindIndex(f => slot.Full.Contains(f));
+                    if (at < 0) _problems.Add(missing + name); else frames.RemoveAt(at);
+                }
+                if (frames.Count > 0) _problems.Add(extra);
+            }
+
+            /// <summary>선은 테두리와 따로 센다. 한 끝은 예고한 칸에, 다른 끝은 대상 칸에 닿아야 한다.</summary>
+            void CheckLines()
+            {
                 if (_expect.Linked == null) return;
-                var ends = _layers.Skip(_from).Where(l => l.Graphic.name == "LinkTarget" && _layers.Any(p => p.Painted && p.Graphic.transform.IsChildOf(l.Graphic.transform))).Select(l => l.Full.center).ToList();
+                var lines = _layers.Skip(_from).Where(l => l.Graphic.name == "Link" && l.Painted).Select(l => Ends(l.Graphic.rectTransform)).ToList();
+                var from = Slot(_expect.LinkedFrom);
+                bool On(Layer slot, Vector2 end) => slot != null && end.x >= slot.Full.xMin - 4f && end.x <= slot.Full.xMax + 4f && end.y >= slot.Full.yMin - 4f && end.y <= slot.Full.yMax + 4f;
                 foreach (string name in _expect.Linked)
                 {
-                    var slot = _layers.FirstOrDefault(l => l.Graphic.name == name);
-                    int at = slot == null ? -1 : ends.FindIndex(e => slot.Full.Contains(e));
-                    if (at < 0) _problems.Add("연결선 없음 " + name); else ends.RemoveAt(at);
+                    var slot = Slot(name);
+                    int at = lines.FindIndex(l => On(from, l.a) && On(slot, l.b) || On(from, l.b) && On(slot, l.a));
+                    if (at < 0) _problems.Add("연결선 없음 " + _expect.LinkedFrom + " → " + name); else lines.RemoveAt(at);
                 }
-                if (ends.Count > 0 || _expect.Linked.Length == 0 && _layers.Any(l => l.Graphic.name == "Link" && l.Painted)) _problems.Add("대상이 아닌 곳을 잇는 연결선");
+                if (lines.Count > 0) _problems.Add("대상이 아닌 곳을 잇는 연결선");
+            }
+
+            (Vector2 a, Vector2 b) Ends(RectTransform line)
+            {
+                var c = new Vector3[4];
+                line.GetWorldCorners(c);
+                return (Point((c[0] + c[1]) / 2f), Point((c[2] + c[3]) / 2f));
             }
 
             static bool Same(Color a, Color b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) < 0.1f;

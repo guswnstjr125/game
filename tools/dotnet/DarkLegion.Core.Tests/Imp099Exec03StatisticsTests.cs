@@ -19,6 +19,12 @@ namespace DarkLegion.Core.Tests
         private const string Vial = "RD17-N06";
         private static OfficialProductCatalog _catalog;
 
+        /// <summary>RD-15 몬스터 표의 ATK. 실제로 줄어든 HP에서 기대값을 만들지 않는다 (EXEC-04 F07).</summary>
+        private static readonly Dictionary<string, int> OfficialAtk = new Dictionary<string, int>
+        {
+            ["RD15_C_NEC_NM06"] = 3, ["RD15_C_NEC_NM07"] = 4, ["RD15_C_BEA_NM05"] = 3
+        };
+
         [OneTimeSetUp]
         public void Load() => _catalog = DesignDataFiles.LoadOfficial();
 
@@ -45,9 +51,8 @@ namespace DarkLegion.Core.Tests
             {
                 battle.StartPlayerTurn();
                 ally.SpawnRound = 0;
-                int before = enemy.CurrentHP;
                 Assert.That(battle.TryAttack(ally, enemy).Accepted, Is.True);
-                hits += before - enemy.CurrentHP;
+                hits += OfficialAtk[cardId]; // 적 DEF 0, 보정 없음: 한 번에 공식 ATK만큼
                 battle.EndPlayerTurn();
             }
             var telemetry = collector.FinalizeBattle(battle, new OfficialSimBattleRecord { EncounterId = "TEST", Kind = NodeKind.Battle, CoreOutcome = BattleOutcome.Victory }, "NEC", 1L);
@@ -113,7 +118,7 @@ namespace DarkLegion.Core.Tests
             var policy = OfficialStrategyPolicies.CreateTempo(_catalog);
             string Run(out IReadOnlyList<OfficialBattleTelemetry> battles)
             {
-                var request = new OfficialSimRequest { ClassId = "NEC", Seed = 20270101L, Scope = OfficialSimScope.SingleBattle, MaxFloor = 1 };
+                var request = new OfficialSimRequest { ClassId = "NEC", Seed = 20270101L, Scope = OfficialSimScope.UpToFloor, MaxFloor = 1 };
                 var result = sim.RunWithTelemetry(request, policy, out var telemetry);
                 var input = new OfficialValidatedRunInput(result, request, policy, _catalog, telemetry: telemetry);
                 var report = OfficialStatisticsEngine.Evaluate(new OfficialStatisticsEvaluationRequest { Catalog = _catalog, Inputs = new[] { input } });
@@ -123,6 +128,7 @@ namespace DarkLegion.Core.Tests
             }
             string first = Run(out var a);
             Assert.That(Run(out _), Is.EqualTo(first));
+            Assert.That(a.Sum(b => b.RelicTriggerCounts.Values.Sum()), Is.GreaterThan(0), "발동이 하나도 없으면 아래 비교는 뜻이 없다");
             foreach (var battle in a)
                 foreach (var pair in battle.RelicTriggerCounts)
                     Assert.That(battle.RelicOpportunityIds, Does.Contain(pair.Key), pair.Key);

@@ -101,6 +101,25 @@ CONTRACT_KEYS = (
         "ui.battle.crystal_reserved", "ui.card.discount",
         "ui.relic.starter", "ui.relic.normal", "ui.relic.boss", "ui.relic.starter_tag", "ui.relic.starter_locked",
         "log.relic.RD17-S01", "log.relic.RD17-S02", "log.relic.RD17-S03", "log.relic.RD17-S04"]),
+    ("예고 조건·능력치 내역·상태 기간·특성 한도·층 이동", "RD-20 §6.2·§9.1·§10·§13", "#395", [
+        "ui.intent.retarget", "ui.intent.blocked", "ui.intent.execute_risk", "ui.intent.traps",
+        "ui.intent.can_change", "ui.stat.breakdown", "ui.stat.base", "ui.stat.combat", "ui.stat.timed",
+        "ui.stat.source", "ui.stat.position", "ui.stat.relic", "ui.status.rounds", "ui.status.standing",
+        "ui.status.decays", "ui.status.stays", "ui.status.more", "ui.limit.header", "ui.limit.line",
+        "ui.limit.line_to", "ui.limit.scope.Round", "ui.limit.scope.Entity", "ui.limit.scope.OriginalCard",
+        "ui.limit.when.OnSummon", "ui.limit.when.OnSummonOrSelfRevived", "ui.limit.when.OnSelfRevived",
+        "ui.limit.when.AfterDirectAttack", "ui.limit.when.AfterDirectAttackReceived", "ui.limit.when.OnKill",
+        "ui.limit.when.PlayerTurnStart", "ui.limit.when.OtherAllyDied", "ui.limit.when.OtherTokenDied",
+        "ui.limit.when.OtherAllySacrificed", "ui.limit.when.OtherAllyEvolved",
+        "ui.limit.when.OtherAllyRevived", "ui.limit.when.OtherAllyActualHealed",
+        "ui.limit.when.FusionResultPlaced", "ui.limit.effect.Damage", "ui.limit.effect.CreateToken",
+        "ui.limit.effect.AllyAtkAdd", "ui.limit.effect.ExtraAttack", "ui.limit.effect.Heal",
+        "ui.limit.effect.EvolutionOrRevivalBundle", "ui.limit.target.DirectAttackTarget",
+        "ui.limit.target.DirectAttacker", "ui.limit.target.AllEnemyMonsters",
+        "ui.limit.target.EarliestLivingEnemy", "ui.limit.target.EarliestOtherLivingAlly",
+        "ui.limit.target.MostDamagedOtherHealableAllyTieByOrder", "ui.limit.target.OtherLivingAllyMonsters",
+        "ui.limit.target.EvolvedAlly", "ui.limit.target.RevivedAlly", "ui.limit.target.PlacedFusionResult",
+        "ui.zone.node_buffs", "ui.zone.floor_debuffs", "ui.zone.none", "ui.floor.moved", "ui.floor.hp"]),
 )
 
 

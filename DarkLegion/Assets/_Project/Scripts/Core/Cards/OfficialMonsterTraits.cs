@@ -790,7 +790,8 @@ namespace DarkLegion.Core
                     var captured = trait;
                     if (!Available(ctx, victim, captured)) continue;
                     Enqueue(ctx, victim, Action(ctx, victim, captured, y =>
-                        IsLiveEnemy(y, enemy, enemyId, captured.EffectId) && ApplyStatus(y, victim, captured, enemy, captured.Amount)), cause);
+                        IsLiveEnemy(y, enemy, enemyId, captured.EffectId) && ApplyStatus(y, victim, captured, enemy, captured.Amount)), cause,
+                        OwnOrigin(victim)); // 지금 출처는 때린 적이다. 이 효과의 원천은 맞은 몬스터다.
                 }
             }
         }
@@ -850,11 +851,12 @@ namespace DarkLegion.Core
         }
 
         /// <summary>직접 등록 액션: 출처가 같은 개체로 살아 있어야 실행한다 (TriggerBus를 거치지 않는 시점 훅).</summary>
-        private static void Enqueue(BattleContext ctx, RuntimeMonster owner, BattleAction action, int? cause)
+        private static void Enqueue(BattleContext ctx, RuntimeMonster owner, BattleAction action, int? cause, StatusOrigin origin = null)
         {
             if (action == null) return;
             var ownerId = owner.EntityId;
             action.CauseEventSequence = cause;
+            action.Origin = origin;
             action.QualificationSource = owner;
             action.ExecutionQualification = x => !owner.IsDead && Equals(ownerId, owner.EntityId);
             ctx.Queue.EnqueueTrigger(action);
@@ -869,13 +871,22 @@ namespace DarkLegion.Core
                 return;
             }
             var previousMeasured = ctx.CurrentMeasurementSource;
-            ctx.CurrentMeasurementSource = BattleMeasurementSource.OfUnit(owner); // 관측 이름표만 바꾼다. 사건 출처(CurrentOrigin)는 그대로다.
+            ctx.CurrentMeasurementSource = BattleMeasurementSource.OfUnit(owner); // 관측 이름표만 바꾼다.
+            // 카드처럼 이미 아는 출처는 그대로 둔다. 아무도 밝히지 않았을 때만 이 몬스터가 원천이다 (RD-10 §10).
+            var previousOrigin = ctx.CurrentOrigin;
+            if (previousOrigin == null) ctx.CurrentOrigin = OwnOrigin(owner);
             try
             {
                 if (resolve(ctx)) Consume(ctx, owner, trait);
             }
-            finally { ctx.CurrentMeasurementSource = previousMeasured; }
+            finally
+            {
+                ctx.CurrentMeasurementSource = previousMeasured;
+                ctx.CurrentOrigin = previousOrigin;
+            }
         }
+
+        private static StatusOrigin OwnOrigin(RuntimeMonster owner) => new StatusOrigin { Source = BattleEventSource.Trigger, Actor = owner };
 
         internal static bool Available(BattleContext ctx, RuntimeMonster owner, OfficialMonsterTrait trait)
         {
@@ -894,9 +905,13 @@ namespace DarkLegion.Core
         internal static List<TraitLimitView> LimitsOf(BattleContext ctx, RuntimeMonster owner)
         {
             var limits = new List<TraitLimitView>();
-            void Add(string effectId, OfficialTraitTrigger trigger, OfficialTraitKind kind, TraitLimitScope scope, int max, int used)
+            void Add(TraitLimitView trait, TraitLimitScope scope, int max, int used)
             {
-                if (max > 0) limits.Add(new TraitLimitView { EffectId = effectId, Trigger = trigger, Kind = kind, Scope = scope, Max = max, Remaining = Math.Max(0, max - used) });
+                if (max > 0) limits.Add(new TraitLimitView
+                {
+                    EffectId = trait.EffectId, Trigger = trait.Trigger, Kind = trait.Kind, Target = trait.Target, Status = trait.Status, TokenOnly = trait.TokenOnly,
+                    Scope = scope, Max = max, Remaining = Math.Max(0, max - used)
+                });
             }
             // 직접 공격 후 특성의 라운드 성공은 개체에 따로 센다 (EnqueueAfterDirectAttackTrait).
             int attacks = owner.OfficialTraitRound == ctx.Turn ? owner.OfficialTraitRoundSuccesses : 0;
@@ -904,7 +919,7 @@ namespace DarkLegion.Core
             if (state == null)
             {
                 var attack = owner.OfficialAttackTrait;
-                if (attack != null) Add(attack.EffectId, OfficialTraitTrigger.AfterDirectAttack, OfficialTraitKind.ApplyStatus, TraitLimitScope.Round, attack.RoundLimit, attacks);
+                if (attack != null) Add(Attack(attack), TraitLimitScope.Round, attack.RoundLimit, attacks);
                 return limits;
             }
             foreach (var trait in state.Bundle.Traits)
@@ -913,11 +928,20 @@ namespace DarkLegion.Core
                 var c = state.Count(trait.CountKey);
                 int card = 0;
                 if (trait.OriginalCardCombatLimit > 0) ctx.MonsterTraitLedger.OriginalCard.TryGetValue(OriginalCardKey(owner, trait), out card);
-                Add(trait.EffectId, trait.Trigger, trait.Kind, TraitLimitScope.Round, trait.RoundLimit, trait.AttackTrait != null ? attacks : c.Round == ctx.Turn ? c.RoundCount : 0);
-                Add(trait.EffectId, trait.Trigger, trait.Kind, TraitLimitScope.Entity, trait.EntityCombatLimit, c.CombatCount);
-                Add(trait.EffectId, trait.Trigger, trait.Kind, TraitLimitScope.OriginalCard, trait.OriginalCardCombatLimit, card);
+                var shown = trait.AttackTrait != null ? Attack(trait.AttackTrait) : new TraitLimitView
+                {
+                    EffectId = trait.EffectId, Trigger = trait.Trigger, Kind = trait.Kind, Target = trait.Scope, Status = trait.Status, TokenOnly = trait.Filter == OfficialTraitFilter.TokenOnly
+                };
+                Add(shown, TraitLimitScope.Round, trait.RoundLimit, trait.AttackTrait != null ? attacks : c.Round == ctx.Turn ? c.RoundCount : 0);
+                Add(shown, TraitLimitScope.Entity, trait.EntityCombatLimit, c.CombatCount);
+                Add(shown, TraitLimitScope.OriginalCard, trait.OriginalCardCombatLimit, card);
             }
             return limits;
+
+            TraitLimitView Attack(OfficialAllyAttackTrait attack) => new TraitLimitView
+            {
+                EffectId = attack.EffectId, Trigger = OfficialTraitTrigger.AfterDirectAttack, Kind = OfficialTraitKind.ApplyStatus, Target = OfficialTraitScope.DirectAttackTarget, Status = attack.Status
+            };
         }
 
         private static void Consume(BattleContext ctx, RuntimeMonster owner, OfficialMonsterTrait trait)

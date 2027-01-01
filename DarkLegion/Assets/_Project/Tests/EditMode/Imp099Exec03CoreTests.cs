@@ -12,127 +12,8 @@ namespace DarkLegion.Tests.EditMode
     /// 기대값은 `RD-15` 원소 부여·몬스터 표, `RD-17` §4 N06의 숫자를 손으로 적은 것이다.
     /// </summary>
     [Category("IMP_099")]
-    public sealed class Imp099Exec03CoreTests
+    public sealed class Imp099Exec03CoreTests : Imp099CoreBattle
     {
-        private const string Seedling = "RD15_C_ELE_SM01", Imbue = "RD15_C_ELE_SS01", BloodMark = "RD15_C_NEC_SS01";
-        private const string Fire = "RD15_C_ELE_NM05", Water = "RD15_C_ELE_NM06", Wind = "RD15_C_ELE_NM07", Earth = "RD15_C_ELE_NM04";
-        private const string PlagueRat = "RD15_C_NEC_NM06", RottenKnight = "RD15_C_NEC_NM07", Viper = "RD15_C_BEA_NM05", VenomSpider = "RD15_M_BEA_EV03", PlagueSkeleton = "RD15_M_NEC_TK03";
-
-        private static OfficialProductCatalog Catalog => OfficialBattleFixture.Catalog;
-
-        private BattleContext _ctx;
-        private RecordingSink _sink;
-        private readonly List<string> _dirs = new List<string>();
-
-        [SetUp]
-        public void SetUp() => NewBattle();
-
-        [TearDown]
-        public void CleanDirectories()
-        {
-            foreach (var d in _dirs) if (Directory.Exists(d)) Directory.Delete(d, true);
-            _dirs.Clear();
-        }
-
-        // ---------- 도우미 ----------
-
-        private void NewBattle(params string[] relics)
-        {
-            _ctx = new BattleContext(9903) { Cards = Catalog.Cards, Fusion = Catalog.Fusion, Evolution = Catalog.Evolutions, EnemyKits = new EnemyKitCatalog() };
-            _ctx.Player = new RuntimePlayer("P", 80, new RuntimeDeck(new RuntimeCard[0], _ctx.Random));
-            foreach (var id in relics) _ctx.Relics.Add(id);
-            OfficialRelicEffects.Attach(_ctx);
-            _ctx.BeginTurn();
-            _ctx.Player.ResetCrystalForTurn();
-            _sink = new RecordingSink();
-            _ctx.Events.Sink = _sink;
-        }
-
-        private sealed class RecordingSink : IBattleEventSink
-        {
-            public readonly List<JudgmentEventBatch> Batches = new List<JudgmentEventBatch>();
-            public void OnJudgmentSettled(JudgmentEventBatch batch) => Batches.Add(batch);
-        }
-
-        private RuntimeEnemy Enemy(string name = "E1", SlotPosition pos = SlotPosition.Front, int hp = 500, int atk = 0, string kit = "ENE_TEST")
-        {
-            var enemy = new RuntimeEnemy(name, kit, hp, atk, 0, false);
-            Assert.IsTrue(_ctx.Field.PlaceEnemy(enemy, pos, _ctx));
-            return enemy;
-        }
-
-        private RuntimeCard InHand(string cardId)
-        {
-            var card = _ctx.Cards.Get(cardId).CreateCard(_ctx.Player.Deck.NextInstanceId());
-            card.IsFromRunDeck = true;
-            Assert.IsTrue(_ctx.Player.Deck.AddToHand(card), cardId);
-            return card;
-        }
-
-        private PlayResult Play(CardPlay play)
-        {
-            _ctx.Player.CurrentCrystal = play.Card.Cost;
-            return _ctx.PlayCard(play);
-        }
-
-        private RuntimeMonster Summon(string cardId, RuntimeUnit target = null) => SummonCard(InHand(cardId), target);
-
-        private RuntimeMonster SummonCard(RuntimeCard card, RuntimeUnit target = null)
-        {
-            var play = new CardPlay { Card = card, Target = target };
-            Assert.AreEqual(PlayResult.Ok, Play(play), card.CardId);
-            return _ctx.Allies.Single(a => ReferenceEquals(a.SourceCard, card));
-        }
-
-        /// <summary>진화형·토큰처럼 카드로 직접 낼 수 없는 개체를 공식 정의로 배치한다.</summary>
-        private RuntimeMonster Place(string monsterId)
-        {
-            RuntimeMonster m;
-            if (monsterId == PlagueSkeleton)
-                m = OfficialTokenDefinition.FromRow(Imp088OfficialData.Row(SchemaTableNames.AllyMonsterDef, monsterId), Imp088OfficialData.Row).Create(_ctx);
-            else
-                m = MonsterFactory.FromCard(_ctx, _ctx.Cards.Get(Catalog.MonsterIdToRuntimeCardId[monsterId]), null);
-            var free = new[] { SlotPosition.Front, SlotPosition.Middle, SlotPosition.Back, SlotPosition.Extra1 }.First(p => _ctx.Field.At(TeamType.Player, p) == null);
-            Assert.AreEqual(SummonResult.Placed, _ctx.Field.TrySummonAlly(m, free, _ctx));
-            _ctx.Queue.Process();
-            return m;
-        }
-
-        private RuntimeMonster Attacker(string id) => id.StartsWith("RD15_M_", StringComparison.Ordinal) ? Place(id) : Summon(id);
-
-        private PlayResult ImbueOn(RuntimeMonster target, ElementKind element) => Play(new CardPlay { Card = InHand(Imbue), Target = target, Element = element });
-
-        private RuntimeMonster Transformed(ElementKind element)
-        {
-            var m = Summon(Seedling);
-            Assert.AreEqual(PlayResult.Ok, ImbueOn(m, element));
-            return m;
-        }
-
-        private void NextRound()
-        {
-            _ctx.EndTurn();
-            _ctx.BeginTurn();
-            _ctx.Player.ResetCrystalForTurn();
-        }
-
-        private void Attack(RuntimeMonster ally, RuntimeEnemy enemy)
-        {
-            if (ally.RemainingAttacks < 1) ally.BonusAttacksThisTurn++;
-            Assert.IsTrue(_ctx.TryAttack(ally, enemy).Accepted, ally.DataId + " 공격");
-        }
-
-        private void Judge(Action<BattleContext> body) => _ctx.ExecuteJudgment(new JudgmentInputRecord("Test"), body, JudgmentInputKind.System);
-
-        private void Kill(RuntimeUnit unit) =>
-            Judge(c => c.Queue.EnqueueMain(new DamageAction { Source = c.Player, Target = unit, BaseDamage = 9999, IgnoreDefense = true, IgnoreShield = true }));
-
-        private static int Burn(RuntimeUnit u) => u.Statuses.Stacks(StatusType.Burn);
-        private static int Poison(RuntimeUnit u) => u.Statuses.Stacks(StatusType.Poison);
-        private static int Weak(RuntimeUnit u) => u.Statuses.Stacks(StatusType.Weak);
-
-        private bool VialUsed => _ctx.OfficialRelics.N06Used;
-
         // ================= E-01 원소 변환 뒤 특성 =================
 
         [TestCase(false)]
@@ -299,13 +180,6 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(OfficialCheckpointStatus.Ok, resumed.TryEnterBattle(out var restored));
             Assert.AreNotSame(original, restored);
             Assert.AreEqual(first, ReplayTransformScript(restored));
-        }
-
-        private string NewDir()
-        {
-            string d = Path.Combine(Path.GetTempPath(), "dl-imp099-x3-" + Guid.NewGuid().ToString("N"));
-            _dirs.Add(d);
-            return d;
         }
 
         /// <summary>시작 덱의 최하급 정령을 내고 불로 바꾼 뒤, 살아 있는 동안 턴마다 첫 적을 공격한다. 모든 상태를 글로 남긴다.</summary>
@@ -665,11 +539,6 @@ namespace DarkLegion.Tests.EditMode
             CollectionAssert.AreEqual(OfficialLimits.OrderBy(l => l.id, StringComparer.Ordinal).Select(l => l.id + " " + l.round + " " + l.entity + " " + l.card),
                 seen.Select(l => l.Key + " " + l.Value.round + " " + l.Value.entity + " " + l.Value.card));
         }
-
-        /// <summary>턴 시작 특성까지 도는 진짜 턴 넘김.</summary>
-        private void NextTurn() { _ctx.EndTurn(); _ctx.StartPlayerTurn(); }
-
-        private string Limits(RuntimeMonster m) => string.Join(" ", OfficialMonsterTraitRuntime.LimitsOf(_ctx, m).Select(l => l.Scope + ":" + l.Remaining + "/" + l.Max));
 
         [TestCase(Viper)]
         [TestCase(PlagueSkeleton)]

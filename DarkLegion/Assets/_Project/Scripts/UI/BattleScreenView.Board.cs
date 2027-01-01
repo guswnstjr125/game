@@ -87,7 +87,7 @@ namespace DarkLegion.UI
             Line(box, "Incoming", snap.IncomingDamage > 0 ? "예상 피해 " + snap.IncomingDamage : "", 24, -160f, 38f).color = Warn;
             if (snap.IncomingDamage > 0) Tip?.Invoke(box.gameObject, "예상 피해 " + snap.IncomingDamage, "지금 예고대로면 받을 피해의 합계입니다. 보호막이 먼저 막습니다. 상태나 대상이 바뀌면 달라집니다."
                 + (snap.PlayerStatuses.Length == 0 ? "" : "\n" + StatusList(snap.PlayerStatuses)));
-            else if (snap.PlayerStatuses.Length > 0) Tip?.Invoke(box.gameObject, "플레이어", StatusList(snap.PlayerStatuses));
+            else if (snap.PlayerStatuses.Length > 0) Tip?.Invoke(box.gameObject, Display.OfficialText("log.player"), StatusList(snap.PlayerStatuses));
         }
 
         /// <summary>런에서 이어지는 효과 한 줄: 유물(획득 순과 발동 한도), 노드 버프, 층 디버프 (DC-UI-BTL-16).</summary>
@@ -118,7 +118,7 @@ namespace DarkLegion.UI
             float debuffs = Mathf.Min(RunHud.ZoneNeed(_effectRow, chips[2]), 420f), buffs = Mathf.Min(RunHud.ZoneNeed(_effectRow, chips[1]), 560f);
             float relics = 1888f - (debuffs > 0f ? debuffs + 12f : 0f) - (buffs > 0f ? buffs + 12f : 0f);
             float left = -944f;
-            foreach (var (zone, label, list, width) in new[] { ("RelicZone", "", chips[0], relics), ("BuffZone", "노드 버프", chips[1], buffs), ("DebuffZone", "층 디버프", chips[2], debuffs) })
+            foreach (var (zone, label, list, width) in new[] { ("RelicZone", "", chips[0], relics), ("BuffZone", Display.OfficialText("ui.zone.node_buffs"), chips[1], buffs), ("DebuffZone", Display.OfficialText("ui.zone.floor_debuffs"), chips[2], debuffs) })
             {
                 if (list.Count == 0 && zone != "RelicZone") continue;
                 DrawZone(zone, label, list, left, width);
@@ -203,9 +203,9 @@ namespace DarkLegion.UI
                 Connect(box, slot, false, () => ClickEnemy(slot));
                 if (!slot.Occupied) continue;
                 if (snap.BossBattle) Corner(box, "하수인", Quiet).name = "Minion";
-                Line(box, "Badge", Badge(slot), 21, -130f, 34f).color = Warn;
                 var intent = Spot(_intentRow, "Intent_" + (i + 1), BattleLayout.Intent(i), Color.clear);
                 DrawIntent(intent, slot, 6f, 64f);
+                DrawBadges(box, -130f, intent, 54f, slot);
                 PointAtTarget(box, slot);
                 PointAtTarget(intent, slot);
             }
@@ -231,8 +231,9 @@ namespace DarkLegion.UI
                 return;
             }
             UiKit.Frame(box, 200f, 400f, 3f, new Color(0.75f, 0.35f, 0.3f, 1f));
-            DrawIntent(UiKit.Box(box, "BossIntent", Color.clear, 0f, 162f, 188f, 66f), boss, 0f, 64f);
-            Line(box, "Badge", Badge(boss), 21, 114f, 32f).color = Warn;
+            var intent = UiKit.Box(box, "BossIntent", Color.clear, 0f, 162f, 188f, 66f);
+            DrawIntent(intent, boss, 0f, 64f);
+            DrawBadges(box, 114f, intent, 58f, boss);
             Line(box, "Name", NameOf(boss.DataId), 26, 82f, 40f, 21);
             Line(box, "Hp", "HP " + boss.Hp + "/" + boss.MaxHp, 28, 44f, 42f);
             Bar(box, 176f, 18f, boss.Hp, boss.MaxHp);
@@ -336,19 +337,26 @@ namespace DarkLegion.UI
 
         string TargetName(IntentView intent) => intent.TargetsPlayer ? "플레이어" : intent.TargetDataId == null ? "대상 없음" : NameOf(intent.TargetDataId);
 
-        /// <summary>예고에 붙는 조건. 여러 개면 먼저 알아야 할 것 하나를 칸에 보이고 나머지는 상세에 모두 보인다.</summary>
-        static string Badge(SlotView slot) => Badges(slot).FirstOrDefault() ?? "";
+        /// <summary>예고에 붙는 조건을 모두 그린다. 첫째는 칸 안에, 나머지는 예고 위로 한 줄씩 쌓는다. 서로 가리거나 줄이지 않는다 (RD-20 §9.1).</summary>
+        void DrawBadges(RectTransform box, float y, RectTransform intent, float above, SlotView slot)
+        {
+            // 대상을 다시 고른다는 말에는 바뀔 수 있다는 뜻이 들어 있다.
+            string redundant = slot.IntentInfo != null && slot.IntentInfo.WillRetarget ? Display.OfficialText("ui.intent.can_change") : null;
+            var badges = Badges(slot).Where(b => b != redundant).ToArray();
+            Line(box, "Badge", badges.FirstOrDefault() ?? "", 21, y, 32f).color = Warn;
+            for (int i = 1; i < badges.Length; i++) Line(intent, "Badge_" + (i + 1), badges[i], 21, above + 30f * (i - 1), 32f).color = Warn;
+        }
 
-        static IEnumerable<string> Badges(SlotView slot)
+        /// <summary>예고에 붙는 조건 전부, 먼저 알아야 할 것부터. 대상 변경은 대상 이름을 뺀 까닭이라 가장 앞이다.</summary>
+        IEnumerable<string> Badges(SlotView slot, bool traps = true)
         {
             var intent = slot.IntentInfo;
             if (intent == null) yield break;
-            if (intent.Blocked) yield return "차단 예정";
-            if (intent.ExecuteRisk) yield return "처형 위험!";
-            // 대상 이름을 뺀 까닭이므로 함정보다 먼저 보인다. 함정은 가리키면 함정 칸에도 표시된다.
-            if (intent.WillRetarget) yield return "대상 변경 예정";
-            if (intent.Traps.Length > 0) yield return "발동 함정 " + string.Join("·", intent.Traps);
-            if (intent.CanChange) yield return "변경 가능";
+            if (intent.WillRetarget) yield return Display.OfficialText("ui.intent.retarget");
+            if (intent.Blocked) yield return Display.OfficialText("ui.intent.blocked");
+            if (intent.ExecuteRisk) yield return Display.OfficialText("ui.intent.execute_risk");
+            if (traps && intent.Traps.Length > 0) yield return Display.OfficialText("ui.intent.traps", ("orders", string.Join("·", intent.Traps)));
+            if (intent.CanChange) yield return Display.OfficialText("ui.intent.can_change");
         }
 
         static string ReadyText(SlotView slot)
@@ -447,7 +455,7 @@ namespace DarkLegion.UI
             string text = "\n\n예고: " + IntentText(intent).Replace("\n", " ");
             if (intent.StatusId != null) text += "\n맞으면 " + Display.StatusName(new StatusView { OfficialId = intent.StatusId }) + " " + intent.StatusAmount;
             if (intent.Traps.Length > 0) text += "\n발동할 함정: " + string.Join(", ", intent.Traps.Select(n => n + "번"));
-            string badges = string.Join(", ", Badges(slot).Where(b => !b.StartsWith("발동 함정")));
+            string badges = string.Join(", ", Badges(slot, traps: false));
             if (badges != "") text += "\n" + badges;
             if (intent.Action == IntentAction.Execution) text += "\n대상의 HP가 최대의 절반 이하면 보호막과 방어를 무시하고 쓰러뜨립니다. 아니면 일반 공격입니다.";
             if (intent.Damage > 0) text += "\n예상 피해입니다. 실제 피해는 행동 직전에 정해집니다.";
@@ -567,30 +575,31 @@ namespace DarkLegion.UI
         /// <summary>기본값과 달라진 능력치의 내역. 달라진 것이 없으면 빈 글.</summary>
         string StatList(SlotView slot)
         {
-            string Of(string name, int value, IReadOnlyList<StatPartView> parts) => parts.Count < 2 ? "" : name + " " + value + Arrow(parts) + " (" + string.Join(", ", parts.Select(PartText)) + ")";
+            string Of(string name, int value, IReadOnlyList<StatPartView> parts) => parts.Count < 2 ? ""
+                : Display.OfficialText("ui.stat.breakdown", ("stat", name), ("value", value + Arrow(parts)), ("parts", string.Join(", ", parts.Select(PartText))));
             return string.Join("\n", new[] { Of("ATK", slot.Atk, slot.AtkParts), Of("DEF", slot.Def, slot.DefParts) }.Where(t => t != ""));
         }
 
         string PartText(StatPartView part)
         {
-            string amount = " " + (part.Amount < 0 ? "−" + -part.Amount : (part.Kind == StatPartKind.Base ? "" : "+") + part.Amount);
+            string amount = part.Amount < 0 ? "−" + -part.Amount : (part.Kind == StatPartKind.Base ? "" : "+") + part.Amount;
             switch (part.Kind)
             {
-                case StatPartKind.Base: return "기본" + amount;
-                case StatPartKind.Combat: return "이번 전투" + amount;
-                case StatPartKind.Timed: return part.Rounds + "라운드 효과" + amount;
-                case StatPartKind.NodeBuff: return NameOf(part.DefinitionId) + amount;
-                case StatPartKind.Position: return "앞자리" + amount;
-                default: return "유물" + amount;
+                case StatPartKind.Base: return Display.OfficialText("ui.stat.base", ("amount", amount));
+                case StatPartKind.Combat: return Display.OfficialText("ui.stat.combat", ("amount", amount));
+                case StatPartKind.Timed: return Display.OfficialText("ui.stat.timed", ("rounds", part.Rounds), ("amount", amount));
+                case StatPartKind.NodeBuff: return Display.OfficialText("ui.stat.source", ("name", NameOf(part.DefinitionId)), ("amount", amount));
+                case StatPartKind.Position: return Display.OfficialText("ui.stat.position", ("amount", amount));
+                default: return Display.OfficialText("ui.stat.relic", ("amount", amount));
             }
         }
 
         string StatusText(StatusView status) => Display.StatusName(status) + (status.Amount > 0 ? status.Amount.ToString() : "");
 
         /// <summary>모든 상태의 이름과 수치, 남은 기간.</summary>
-        string StatusList(StatusView[] statuses) => string.Join(", ", statuses.Select(s => s.InRounds ? Display.StatusName(s) + " " + s.Amount + "라운드"
-            : s.Amount == 0 ? Display.StatusName(s) + " (전장에 있는 동안)"
-            : Display.StatusName(s) + " " + s.Amount + (s.OfficialId == StatusView.OfficialIdOf(StatusType.Burn) ? " (라운드마다 1 감소)" : " (줄지 않음)")));
+        string StatusList(StatusView[] statuses) => string.Join(", ", statuses.Select(s => s.InRounds ? Display.OfficialText("ui.status.rounds", ("status", Display.StatusName(s)), ("rounds", s.Amount))
+            : s.Amount == 0 ? Display.OfficialText("ui.status.standing", ("status", Display.StatusName(s)))
+            : Display.OfficialText(s.OfficialId == StatusView.OfficialIdOf(StatusType.Burn) ? "ui.status.decays" : "ui.status.stays", ("status", Display.StatusName(s)), ("amount", s.Amount))));
 
         void DrawStatuses(RectTransform box, StatusView[] statuses, int size, float y, float height)
         {
@@ -599,7 +608,7 @@ namespace DarkLegion.UI
             label.lineSpacing = -28f;
             // 이름이 긴 도발을 앞에 둔다. 짧은 상태와 한 줄에 놓여야 넷이 두 줄에 들어간다.
             var shown = statuses.OrderBy(s => s.Amount > 0).Take(StatusLimit).Select(StatusText).ToArray();
-            label.text = StatusLines(label, shown, statuses.Length > StatusLimit ? "+" + (statuses.Length - StatusLimit) : "");
+            label.text = StatusLines(label, shown, statuses.Length > StatusLimit ? Display.OfficialText("ui.status.more", ("count", statuses.Length - StatusLimit)) : "");
         }
 
         /// <summary>한 줄에 다 들어가면 한 줄, 아니면 두 줄로 나눈다. 순서를 지키는 나눔을 먼저 고른다.</summary>
@@ -618,54 +627,38 @@ namespace DarkLegion.UI
             return splits.FirstOrDefault(t => t.Split('\n').All(Fits)) ?? splits[0];
         }
 
-        static string TriggerText(OfficialTraitTrigger trigger)
+        /// <summary>한도가 있는 특성의 남은 횟수 / 최대 횟수. 언제, 누구에게, 무엇을 하는지와 세는 단위(라운드·개체·원본 카드)를 함께 적는다.</summary>
+        string LimitList(SlotView slot) => string.Join("\n", slot.TraitLimits.Select(l =>
         {
-            switch (trigger)
+            var args = new List<(string, object)>
             {
-                case OfficialTraitTrigger.OnSummon: return "소환 시";
-                case OfficialTraitTrigger.OnSummonOrSelfRevived: return "소환·부활 시";
-                case OfficialTraitTrigger.OnSelfRevived: return "자신이 부활하면";
-                case OfficialTraitTrigger.AfterDirectAttack: return "직접 공격 후";
-                case OfficialTraitTrigger.AfterDirectAttackReceived: return "직접 공격을 받은 뒤";
-                case OfficialTraitTrigger.OnKill: return "처치 시";
-                case OfficialTraitTrigger.PlayerTurnStart: return "턴 시작 시";
-                case OfficialTraitTrigger.OtherAllyDied: return "다른 아군 사망 시";
-                case OfficialTraitTrigger.OtherAllySacrificed: return "다른 아군 희생 시";
-                case OfficialTraitTrigger.OtherAllyEvolved: return "다른 아군 진화 시";
-                case OfficialTraitTrigger.OtherAllyRevived: return "다른 아군 부활 시";
-                case OfficialTraitTrigger.OtherAllyActualHealed: return "다른 아군 회복 시";
-                case OfficialTraitTrigger.FusionResultPlaced: return "융합 결과 배치 시";
-                default: return "[MISSING:" + trigger + "]";
+                ("trigger", Display.OfficialText("ui.limit.when." + (l.TokenOnly ? "OtherTokenDied" : l.Trigger.ToString()))), ("effect", EffectText(l)),
+                ("scope", Display.OfficialText("ui.limit.scope." + l.Scope)), ("remaining", l.Remaining), ("max", l.Max)
+            };
+            // 자신에게 하는 일과 빈 칸에 만드는 토큰은 받는 쪽을 적지 않는다.
+            if (l.Target == OfficialTraitScope.Self || l.Target == OfficialTraitScope.FirstEmptyAllySlot) return Display.OfficialText("ui.limit.line", args.ToArray());
+            args.Add(("target", Display.OfficialText("ui.limit.target." + l.Target)));
+            return Display.OfficialText("ui.limit.line_to", args.ToArray());
+        }));
+
+        /// <summary>이미 있는 공식 상태 이름을 먼저 쓴다.</summary>
+        string EffectText(TraitLimitView limit)
+        {
+            switch (limit.Kind)
+            {
+                case OfficialTraitKind.Shield: return Display.OfficialText("status." + StatusView.OfficialIdOf(StatusType.Shield) + ".name");
+                case OfficialTraitKind.ApplyStatus: return Display.OfficialText("status." + StatusView.OfficialIdOf(limit.Status.Value) + ".name");
+                case OfficialTraitKind.FusionResultBundle: return Display.OfficialText("ui.limit.effect." + OfficialTraitKind.EvolutionOrRevivalBundle);
+                default: return Display.OfficialText("ui.limit.effect." + limit.Kind);
             }
         }
-
-        static string KindText(OfficialTraitKind kind)
-        {
-            switch (kind)
-            {
-                case OfficialTraitKind.Shield: return "보호막";
-                case OfficialTraitKind.ApplyStatus: return "상태 부여";
-                case OfficialTraitKind.Damage: return "피해";
-                case OfficialTraitKind.CreateToken: return "토큰 생성";
-                case OfficialTraitKind.AllyAtkAdd: return "ATK 증가";
-                case OfficialTraitKind.ExtraAttack: return "추가 공격";
-                case OfficialTraitKind.Heal: return "회복";
-                case OfficialTraitKind.FusionResultBundle:
-                case OfficialTraitKind.EvolutionOrRevivalBundle: return "아군 강화";
-                default: return "[MISSING:" + kind + "]";
-            }
-        }
-
-        /// <summary>한도가 있는 특성의 남은 횟수 / 최대 횟수. 개체 한도와 원본 카드 한도를 구분한다.</summary>
-        static string LimitList(SlotView slot) => string.Join("\n", slot.TraitLimits.Select(l => TriggerText(l.Trigger) + " " + KindText(l.Kind) + ": "
-            + (l.Scope == TraitLimitScope.Round ? "이번 라운드" : l.Scope == TraitLimitScope.Entity ? "이 개체, 전투당" : "이 카드, 전투당") + " " + l.Remaining + "/" + l.Max));
 
         /// <summary>칸에 올리면 뜨는 짧은 상세: 보정 내역, 상태 전체, 특성 한도. 보일 것이 없으면 빈 글.</summary>
         string UnitTip(SlotView slot) => string.Join("\n", new[] { StatList(slot), StatusList(slot.Statuses), LimitList(slot) }.Where(t => t != ""));
 
         string UnitDetail(SlotView slot) => NameOf(slot.DataId) + "\nHP " + slot.Hp + "/" + slot.MaxHp
             + "   ATK " + slot.Atk + Arrow(slot.AtkParts) + "   DEF " + slot.Def + Arrow(slot.DefParts) + "   보호막 " + slot.Shield
-            + string.Concat(new[] { StatList(slot), StatusList(slot.Statuses), slot.TraitLimits.Count == 0 ? "" : "남은 횟수 / 최대 횟수\n" + LimitList(slot) }.Where(t => t != "").Select(t => "\n" + t))
+            + string.Concat(new[] { StatList(slot), StatusList(slot.Statuses), slot.TraitLimits.Count == 0 ? "" : Display.OfficialText("ui.limit.header") + "\n" + LimitList(slot) }.Where(t => t != "").Select(t => "\n" + t))
             + (slot.IntentInfo == null ? ReadyDetail(slot) + GrowthDetail(slot) : IntentDetail(slot) + BossDetail(slot.BossInfo));
 
         // ===== 조립 =====

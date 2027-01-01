@@ -387,6 +387,7 @@ namespace DarkLegion.Tests.PlayMode
                 Unit(e, "Enemy_" + (i + 1), snap.Enemies[i], aiming, false);
                 if (!snap.Enemies[i].Occupied) continue;
                 Intent(e, "Intent_" + (i + 1), snap.Enemies[i]);
+                if (!aiming) Notices(e, "Enemy_" + (i + 1), "Intent_" + (i + 1), snap.Enemies[i].IntentInfo);
                 if (snap.BossBattle) e.Text("Enemy_" + (i + 1), "하수인");
             }
             if (snap.BossBattle)
@@ -394,6 +395,7 @@ namespace DarkLegion.Tests.PlayMode
                 e.Absent("Reserve");
                 Unit(e, "Boss", snap.Boss, aiming, true);
                 Intent(e, "BossIntent", snap.Boss);
+                if (!aiming) Notices(e, "Boss", "BossIntent", snap.Boss.IntentInfo);
                 if (!aiming) e.Text("BossInfo", "행동 " + snap.Boss.BossInfo.Step + "단계");
                 if (!aiming && snap.Boss.BossInfo.PhaseCount > 1) e.Text("BossInfo", "페이즈 " + snap.Boss.BossInfo.Phase + "/" + snap.Boss.BossInfo.PhaseCount);
             }
@@ -440,44 +442,140 @@ namespace DarkLegion.Tests.PlayMode
             if (slot.Evolution != null) e.Text(name, slot.Evolution.NeedsSeed ? "씨앗 필요" : "진화 " + slot.Evolution.Progress + "/" + slot.Evolution.Required);
         }
 
-        /// <summary>한 칸에 늘 보이는 상태의 수 (RD-20 §13: 4~5개).</summary>
+        /// <summary>한 칸에 늘 보이는 상태의 수. 공식 범위는 4~5개(RD-20 §13), 제품은 4개로 정했다.</summary>
         const int StatusesShown = 4;
 
         void Statuses(Imp099Expect e, string name, StatusView[] statuses)
         {
-            if (statuses.Length > 0) e.Rest(name + "/Statuses", statuses.Select(Status).ToArray(), StatusesShown);
+            if (statuses.Length > 0) e.Rest(name + "/Statuses", statuses.Select(Status).ToArray(), StatusesShown); else e.Times(new[] { name + "/Statuses" }, ".", 0);
         }
 
-        /// <summary>보정 내역, 상태 전체와 기간, 특성의 남은 횟수.</summary>
-        string[] Facts(SlotView slot)
+        /// <summary>한도가 있는 공식 특성 44종이 화면에 적혀야 하는 말. `RD-15`의 조건·대상·효과를 손으로 옮겼다. 제품의 문구 키를 거치지 않는다.</summary>
+        internal static readonly Dictionary<string, string> TraitWords = new Dictionary<string, string>
         {
-            var parts = new List<string>();
-            foreach (var (stat, value, list) in new[] { ("ATK ", slot.Atk, slot.AtkParts), ("DEF ", slot.Def, slot.DefParts) })
+            ["EFF.MON.BEA.EV02"] = "처치 시 ATK 증가",
+            ["EFF.MON.BEA.EV03"] = "직접 공격 후 맞은 적에게 중독",
+            ["EFF.MON.BEA.EV04"] = "처치 시 추가 공격",
+            ["EFF.MON.BEA.EV05"] = "다른 아군 진화 시 진화한 아군에게 강화",
+            ["EFF.MON.BEA.EV06"] = "턴 시작 시 보호막",
+            ["EFF.MON.BEA.EV07.A"] = "처치 시 ATK 증가",
+            ["EFF.MON.BEA.EV07.B"] = "처치 시 추가 공격",
+            ["EFF.MON.BEA.NM05"] = "직접 공격 후 맞은 적에게 중독",
+            ["EFF.MON.BEA.NM07"] = "처치 시 보호막",
+            ["EFF.MON.BEA.NM09"] = "처치 시 ATK 증가",
+            ["EFF.MON.BEA.NM14"] = "다른 아군 진화 시 진화한 아군에게 보호막",
+            ["EFF.MON.BEA.TP01"] = "다른 아군 진화 시 진화한 아군에게 강화",
+            ["EFF.MON.BEA.TP02"] = "턴 시작 시 보호막",
+            ["EFF.MON.BEA.TP03.A"] = "처치 시 ATK 증가",
+            ["EFF.MON.BEA.TP03.B"] = "처치 시 추가 공격",
+            ["EFF.MON.COM.G26"] = "턴 시작 시 먼저 나온 다른 아군에게 보호막",
+            ["EFF.MON.ELE.FS01.B"] = "직접 공격 후 맞은 적에게 화상",
+            ["EFF.MON.ELE.FS03"] = "처치 시 추가 공격",
+            ["EFF.MON.ELE.FS04"] = "직접 공격을 받은 뒤 공격한 적에게 화상",
+            ["EFF.MON.ELE.FS05"] = "턴 시작 시 보호막",
+            ["EFF.MON.ELE.NM08"] = "직접 공격 후 맞은 적에게 화상",
+            ["EFF.MON.ELE.NM15"] = "융합 결과 배치 시 융합 결과에게 보호막",
+            ["EFF.MON.ELE.TP01.B"] = "융합 결과 배치 시 모든 적 몬스터에게 화상",
+            ["EFF.MON.ELE.TP02.A"] = "직접 공격을 받은 뒤 공격한 적에게 화상",
+            ["EFF.MON.ELE.TP02.B"] = "턴 시작 시 보호막",
+            ["EFF.MON.ELE.TP03.B"] = "융합 결과 배치 시 융합 결과에게 강화",
+            ["EFF.MON.HOL.NM07"] = "턴 시작 시 가장 많이 다친 다른 아군에게 회복",
+            ["EFF.MON.HOL.NM12"] = "다른 아군 부활 시 부활한 아군에게 보호막",
+            ["EFF.MON.HOL.NM13"] = "다른 아군 부활 시 먼저 나온 적에게 피해",
+            ["EFF.MON.HOL.TP01.A"] = "자신이 부활하면 다른 모든 아군에게 회복",
+            ["EFF.MON.HOL.TP01.B"] = "다른 아군 부활 시 부활한 아군에게 강화",
+            ["EFF.MON.HOL.TP02.A"] = "소환 시 다른 모든 아군에게 회복",
+            ["EFF.MON.HOL.TP02.B"] = "턴 시작 시 가장 많이 다친 다른 아군에게 회복",
+            ["EFF.MON.HOL.TP03.A"] = "소환·부활 시 보호막",
+            ["EFF.MON.HOL.TP03.B"] = "다른 아군 회복 시 보호막",
+            ["EFF.MON.NEC.NM06"] = "직접 공격 후 맞은 적에게 중독",
+            ["EFF.MON.NEC.NM07"] = "직접 공격 후 맞은 적에게 중독",
+            ["EFF.MON.NEC.NM09"] = "다른 아군 사망 시 보호막",
+            ["EFF.MON.NEC.NM11"] = "다른 아군 사망 시 ATK 증가",
+            ["EFF.MON.NEC.NM15"] = "다른 아군 토큰 사망 시 ATK 증가",
+            ["EFF.MON.NEC.TK03"] = "직접 공격 후 맞은 적에게 중독",
+            ["EFF.MON.NEC.TP01.B"] = "다른 아군 희생 시 모든 적 몬스터에게 중독",
+            ["EFF.MON.NEC.TP02.B"] = "턴 시작 시 토큰 생성",
+            ["EFF.MON.NEC.TP03.B"] = "다른 아군 희생 시 ATK 증가"
+        };
+
+        internal static string LimitLine(TraitLimitView l) => (TraitWords.TryGetValue(l.EffectId, out var words) ? words : "계약에 없는 특성 " + l.EffectId) + ": "
+            + (l.Scope == TraitLimitScope.Round ? "이번 라운드 " : l.Scope == TraitLimitScope.Entity ? "이 개체, 전투당 " : "이 카드, 전투당 ") + l.Remaining + "/" + l.Max;
+
+        /// <summary>보정 내역 한 줄. 출처와 수치를 저마다 적으므로 하나가 빠지거나 겹치거나 바뀌면 줄이 달라진다.</summary>
+        string StatLine(string stat, int value, IReadOnlyList<StatPartView> parts)
+        {
+            string From(StatPartView part)
             {
-                if (list.Count < 2) continue;
-                parts.Add(stat + value + (value > list[0].Amount ? "↑" : value < list[0].Amount ? "↓" : "") + " (기본 " + list[0].Amount);
-                foreach (var part in list.Skip(1)) parts.Add((part.Amount > 0 ? "+" : "−") + Math.Abs(part.Amount));
+                switch (part.Kind)
+                {
+                    case StatPartKind.Combat: return "이번 전투";
+                    case StatPartKind.Timed: return part.Rounds + "라운드 효과";
+                    case StatPartKind.NodeBuff: return Name(part.DefinitionId);
+                    case StatPartKind.Position: return "앞자리";
+                    case StatPartKind.Relic: return "유물";
+                    default: throw new ArgumentOutOfRangeException();
+                }
             }
-            parts.AddRange(slot.Statuses.Select(s => Status(s) + (s.InRounds ? "라운드" : "")));
-            parts.AddRange(slot.TraitLimits.Select(l => (l.Scope == TraitLimitScope.Round ? "이번 라운드 " : l.Scope == TraitLimitScope.Entity ? "이 개체, 전투당 " : "이 카드, 전투당 ") + l.Remaining + "/" + l.Max));
-            return parts.ToArray();
+            string arrow = value > parts[0].Amount ? "↑" : value < parts[0].Amount ? "↓" : "";
+            return stat + " " + value + arrow + " (기본 " + parts[0].Amount + string.Concat(parts.Skip(1).Select(p => ", " + From(p) + " " + (p.Amount > 0 ? "+" : "−") + Math.Abs(p.Amount))) + ")";
         }
+
+        string StatusLine(StatusView status)
+        {
+            string name = _text.StatusName(status);
+            if (status.InRounds) return name + " " + status.Amount + "라운드";
+            if (status.Amount == 0) return name + " (전장에 있는 동안)";
+            return name + " " + status.Amount + (name == "화상" ? " (라운드마다 1 감소)" : " (줄지 않음)");
+        }
+
+        /// <summary>보정 내역, 상태 전체와 기간, 특성의 조건·대상·효과와 남은 횟수. 저마다 정확히 한 번씩, 그 밖의 것은 없어야 한다.</summary>
+        internal Imp099Expect Facts(Imp099Expect e, string at, SlotView slot)
+        {
+            var box = new[] { at };
+            foreach (var (stat, value, parts) in new[] { ("ATK", slot.Atk, slot.AtkParts), ("DEF", slot.Def, slot.DefParts) })
+            {
+                if (parts.Count > 1) e.Once(box, StatLine(stat, value, parts));
+                e.Times(box, stat + @"\d+[↑↓]?\(기본", parts.Count > 1 ? 1 : 0);
+            }
+            StatusFacts(e, at, slot.Statuses);
+            return LimitFacts(e, at, slot.TraitLimits);
+        }
+
+        internal Imp099Expect StatusFacts(Imp099Expect e, string at, StatusView[] statuses) => e.Once(new[] { at }, statuses.Select(StatusLine).ToArray())
+            .Times(new[] { at }, @"(?:화상|중독|약화|취약|도발|속박|기절)(?:\d+라운드|\d+\(라운드마다1감소\)|\d+\(줄지않음\)|\(전장에있는동안\))", statuses.Length);
+
+        internal static Imp099Expect LimitFacts(Imp099Expect e, string at, IReadOnlyList<TraitLimitView> limits) => e.Once(new[] { at }, limits.Select(LimitLine).ToArray())
+            .Times(new[] { at }, @"(?:이번라운드|이개체,전투당|이카드,전투당)\d+/\d+", limits.Count);
 
         /// <summary>전투 칸에 올리면 뜨는 짧은 상세.</summary>
-        internal Imp099Expect UnitTip(SlotView slot) => Tip(Name(slot.DataId), Facts(slot));
+        internal Imp099Expect UnitTip(SlotView slot) => Facts(Tip(Name(slot.DataId)), "TipBody", slot);
+
+        /// <summary>플레이어 칸의 짧은 상세: 상태 전부.</summary>
+        internal Imp099Expect PlayerTip(StatusView[] statuses) => StatusFacts(Tip("플레이어"), "TipBody", statuses);
 
         string Status(StatusView status) => _text.StatusName(status) + (status.Amount > 0 ? status.Amount.ToString() : "");
 
         /// <summary>유닛 상세: 능력치와 칸에서 말줄임한 상태 전부.</summary>
-        internal Imp099Expect UnitDetail(SlotView slot) => Modal(false, new[] { Name(slot.DataId), "HP " + slot.Hp + "/" + slot.MaxHp, "ATK " + slot.Atk, "DEF " + slot.Def }.Concat(Facts(slot)).Concat(slot.TraitLimits.Count > 0 ? new[] { "남은 횟수 / 최대 횟수" } : new string[0]).ToArray());
+        internal Imp099Expect UnitDetail(SlotView slot) => Facts(Modal(false, new[] { Name(slot.DataId), "HP " + slot.Hp + "/" + slot.MaxHp, "ATK " + slot.Atk, "DEF " + slot.Def }.Concat(slot.TraitLimits.Count > 0 ? new[] { "남은 횟수 / 최대 횟수" } : new string[0]).ToArray()), "Modal", slot);
+
+        /// <summary>예고에 붙는 조건. 저마다 따로, 있으면 한 번 보이고 없으면 안 보인다 (RD-20 §9.1).</summary>
+        internal static Imp099Expect Notices(Imp099Expect e, string slotName, string intentName, IntentView intent)
+        {
+            var at = new[] { slotName, intentName };
+            e.Times(at, "대상변경예정", intent.WillRetarget ? 1 : 0).Times(at, "차단예정", intent.Blocked ? 1 : 0).Times(at, "처형위험!", intent.ExecuteRisk ? 1 : 0)
+                .Times(at, "변경가능", intent.CanChange && !intent.WillRetarget ? 1 : 0).Times(at, "발동함정", intent.Traps.Length > 0 ? 1 : 0);
+            return intent.Traps.Length > 0 ? e.Once(at, "발동 함정 " + string.Join("·", intent.Traps)) : e;
+        }
 
         /// <summary>행동 예고의 종류와 수치 (DC-UI-BTL-05·06).</summary>
         void Intent(Imp099Expect e, string name, SlotView slot)
         {
             var intent = slot.IntentInfo;
             if (slot.ExecuteAuraTurns > 0) { e.Text(name, "처형 오라 " + slot.ExecuteAuraTurns); return; }
-            if (intent.WillRetarget) e.Never(name, "→");
-            else if (intent.Action == IntentAction.Attack || intent.Action == IntentAction.Execution) e.Text(name, "→");
+            string target = intent.TargetsPlayer ? "플레이어" : intent.TargetDataId == null ? null : Name(intent.TargetDataId);
+            if (intent.WillRetarget) { e.Never(name, "→"); if (target != null) e.Never(name, target); }
+            else if (target != null && (intent.Action == IntentAction.Attack || intent.Action == IntentAction.Execution)) e.Once(new[] { name }, "→ " + target).Times(new[] { name }, "→", 1);
             string hits = (intent.DamageKnown ? intent.Damage.ToString() : "") + (intent.Repeat > 1 ? "×" + intent.Repeat : "");
             switch (intent.Action)
             {
@@ -497,9 +595,10 @@ namespace DarkLegion.Tests.PlayMode
         /// <summary>적에 올렸을 때의 예고와 연결선. 선은 빈 칸 위를 지나갈 수 있다.</summary>
         internal Imp099Expect IntentLinks(BattleScreenSnapshot snap, int enemy, params string[] targets)
         {
-            var e = new Imp099Expect().Over("Links").Links(targets);
+            var intent = snap.Enemies[enemy - 1].IntentInfo;
+            var e = new Imp099Expect().Over("Links").Links("Enemy_" + enemy, targets).Traps(intent.Traps.Select(t => "Trap_" + t).ToArray());
             Intent(e, "Intent_" + enemy, snap.Enemies[enemy - 1]);
-            if (snap.Enemies[enemy - 1].IntentInfo.WillRetarget) e.Text("Enemy_" + enemy, "대상 변경 예정");
+            Notices(e, "Enemy_" + enemy, "Intent_" + enemy, intent);
             return e;
         }
 

@@ -534,46 +534,124 @@ namespace DarkLegion.Tests.PlayMode
             Found("상태 말줄임 Statuses", SixStatuses);
         }
 
-        [TestCase("화상1 중독2 약화3 취약4 +2")]
-        [TestCase("화상1 중독2 약화3 취약4 속박5 +1")]
-        [TestCase("화상1 중독2 약화3 취약4 속박5 기절6")]
-        public void Statuses_ExactRest_Passes(string text)
+        [Test]
+        public void Statuses_ExactRest_Passes()
         {
-            Label(_root, "Statuses", text);
+            Label(_root, "Statuses", "화상1 중독2 약화3 취약4 +2");
             Passes(SixStatuses);
         }
 
-        void Slots(params string[] linked)
+        static Imp099Expect Statuses(int count) => new Imp099Expect().Rest("Statuses", Six.Take(count).ToArray(), 4);
+
+        [TestCase(1, "화상1")]
+        [TestCase(4, "화상1 중독2 약화3 취약4")]
+        [TestCase(5, "화상1 중독2 약화3 취약4 +1")]
+        public void Statuses_Boundary_Passes(int count, string text)
+        {
+            Label(_root, "Statuses", text);
+            Passes(Statuses(count));
+        }
+
+        [TestCase(6, "화상1 중독2 약화3 취약4 속박5 기절6", "보이는 상태 6/6 Statuses")]
+        [TestCase(6, "화상1 중독2 약화3 취약4 속박5 +1", "보이는 상태 5/6 Statuses")]
+        [TestCase(5, "화상1 중독2 약화3 취약4 속박5", "보이는 상태 5/5 Statuses")]
+        [TestCase(4, "화상1 중독2 약화3 +1", "보이는 상태 3/4 Statuses")]
+        [TestCase(4, "화상1 중독2 약화3 취약4 +1", "+N이 실제와 다름 Statuses 나머지 0")]
+        [TestCase(6, "화상1 중독2 약화3 취약4 취약4 +2", "겹쳐 보이는 상태 Statuses")]
+        [TestCase(6, "화상1 중독2 약화3 취약4 +1 +1", "보이는 횟수")]
+        public void Statuses_OutsideThePolicy_AreFound(int count, string text, string problem)
+        {
+            Label(_root, "Statuses", text);
+            Found(problem, Statuses(count).Times(new[] { "Statuses" }, @"\+\d+", Mathf.Min(1, Mathf.Max(0, count - 4))));
+        }
+
+        /// <summary>예고한 적 오른쪽, 플레이어와 아군 왼쪽. 선은 제품처럼 적의 왼쪽 끝에서 대상의 오른쪽 끝까지 긋는다.</summary>
+        void Slots(string[] lined, string[] framed)
         {
             Box(_root, "Player", Dark, -400f, 0f, 200f, 200f);
             Box(_root, "Ally_1", Dark, 0f, 0f, 200f, 200f);
-            foreach (string name in linked)
+            Box(_root, "Enemy_1", Dark, 400f, 0f, 200f, 200f);
+            foreach (string name in lined)
             {
-                Box(_root, "Link", Color.white, 0f, 200f, 100f, 6f);
-                Box(_root, "LinkTarget", Color.white, name == "Player" ? -400f : 0f, 0f, 20f, 20f);
+                float right = name == "Player" ? -300f : 100f;
+                Box(_root, "Link", Color.white, (300f + right) / 2f, 0f, 300f - right, 6f);
             }
+            foreach (string name in framed) Box(_root, "LinkTarget", Color.white, name == "Player" ? -400f : 0f, 0f, 20f, 20f);
+        }
+
+        void Slots(params string[] linked) => Slots(linked, linked);
+        static Imp099Expect LinksTo(params string[] targets) => new Imp099Expect().Links("Enemy_1", targets);
+
+        [Test]
+        public void Link_FrameWithoutTheLine_IsFound()
+        {
+            Slots(new string[0], new[] { "Ally_1" });
+            Found("연결선 없음 Enemy_1 → Ally_1", LinksTo("Ally_1"));
+        }
+
+        [Test]
+        public void Link_LineWithoutTheFrame_IsFound()
+        {
+            Slots(new[] { "Ally_1" }, new string[0]);
+            Found("대상 테두리 없음 Ally_1", LinksTo("Ally_1"));
+        }
+
+        [Test]
+        public void Link_LineToAnotherSlot_IsFound()
+        {
+            Slots(new[] { "Player" }, new[] { "Ally_1" });
+            Found("연결선 없음 Enemy_1 → Ally_1", LinksTo("Ally_1"));
+            Found("대상이 아닌 곳을 잇는 연결선", LinksTo("Ally_1"));
+        }
+
+        [Test]
+        public void Link_FromAnotherSlot_IsFound()
+        {
+            Slots(new string[0], new[] { "Player" });
+            Box(_root, "Link", Color.white, -200f, 0f, 200f, 6f);
+            Found("연결선 없음 Enemy_1 → Player", LinksTo("Player"));
+        }
+
+        [Test]
+        public void Link_StaleLineOrFrame_IsFoundSeparately()
+        {
+            Slots(new[] { "Ally_1" }, new string[0]);
+            Found("대상이 아닌 곳을 잇는 연결선", LinksTo());
+            Box(_root, "LinkTarget", Color.white, -400f, 0f, 20f, 20f);
+            Found("대상이 아닌 곳의 테두리", LinksTo());
+        }
+
+        [Test]
+        public void TrapMark_MissingOrExtra_IsFound()
+        {
+            Box(_root, "Trap_1", Dark, -200f, 0f, 200f, 200f);
+            Box(_root, "Trap_2", Dark, 200f, 0f, 200f, 200f);
+            Found("함정 표시 없음 Trap_1", new Imp099Expect().Traps("Trap_1"));
+            Box(_root, "TrapTarget", Color.white, 200f, 0f, 20f, 20f);
+            Found("발동하지 않는 함정의 표시", new Imp099Expect().Traps());
+            Passes(new Imp099Expect().Traps("Trap_2"));
         }
 
         [Test]
         public void Link_ToAnInvalidTarget_IsFound()
         {
             Slots("Ally_1");
-            Found("대상이 아닌 곳을 잇는 연결선", new Imp099Expect().Links());
+            Found("대상이 아닌 곳을 잇는 연결선", LinksTo());
         }
 
         [Test]
         public void Link_ToTheWrongTarget_IsFoundBothWays()
         {
             Slots("Player");
-            Found("연결선 없음 Ally_1", new Imp099Expect().Links("Ally_1"));
-            Found("대상이 아닌 곳을 잇는 연결선", new Imp099Expect().Links("Ally_1"));
+            Found("연결선 없음 Enemy_1 → Ally_1", LinksTo("Ally_1"));
+            Found("대상이 아닌 곳을 잇는 연결선", LinksTo("Ally_1"));
         }
 
         [Test]
         public void Link_Missing_IsFound()
         {
             Slots();
-            Found("연결선 없음 Player", new Imp099Expect().Links("Player"));
+            Found("연결선 없음 Enemy_1 → Player", LinksTo("Player"));
         }
 
         [Test]
@@ -587,14 +665,14 @@ namespace DarkLegion.Tests.PlayMode
         public void Links_ToExactlyTheTargets_Pass()
         {
             Slots("Player", "Ally_1");
-            Passes(new Imp099Expect().Links("Player", "Ally_1"));
+            Passes(LinksTo("Player", "Ally_1"));
         }
 
         [Test]
         public void Links_None_Passes()
         {
             Slots();
-            Passes(new Imp099Expect().Links());
+            Passes(LinksTo());
         }
 
         /// <summary>넓이 400의 줄에 160짜리 칸 넷.</summary>
@@ -707,6 +785,132 @@ namespace DarkLegion.Tests.PlayMode
             Label(_root, "FloorMoveTitle", "1층 완료 → 2층 · 타락한 숲", 28f, 0f, 0f, 900f);
             Label(_root, "FloorMoveHp", "HP 23/80 → 47/80", 28f, 0f, -200f, 900f);
             Passes(new Imp099Expect().Text("TipBody", "이 카드, 전투당 1/2").Text("FloorMoveTitle", "1층 완료 → 2층", "타락한 숲").Text("FloorMoveHp", "HP 23/80 → 47/80"));
+        }
+
+        // ===== EXEC-04: 상세 글의 출처·수치·항목 수 =====
+
+        void Tip(string text) => Label(_root, "TipBody", text, 28f, 0f, 0f, 1500f, 400f);
+
+        static StatPartView Part(StatPartKind kind, int amount, int? rounds = null) => new StatPartView { Kind = kind, Amount = amount, Rounds = rounds };
+
+        static Imp099Expect Stats(int atk, params StatPartView[] parts) =>
+            new Imp099ScreenContract(null, null).Facts(new Imp099Expect(), "TipBody", new SlotView { Atk = atk, AtkParts = parts, DefParts = new[] { Part(StatPartKind.Base, 2) }, Def = 2 });
+
+        /// <summary>기본 4, 서로 다른 출처의 +1 둘, 2라운드 −2.</summary>
+        static Imp099Expect MixedStat => Stats(4, Part(StatPartKind.Base, 4), Part(StatPartKind.Combat, 1), Part(StatPartKind.Relic, 1), Part(StatPartKind.Timed, -2, 2));
+
+        [Test]
+        public void StatSources_Exact_Pass()
+        {
+            Tip("ATK 4 (기본 4, 이번 전투 +1, 유물 +1, 2라운드 효과 −2)");
+            Passes(MixedStat);
+        }
+
+        [TestCase("ATK 4", TestName = "내역 전체가 없음")]
+        [TestCase("ATK 4 (기본 4, +1, 유물 +1, 2라운드 효과 −2)", TestName = "출처가 없음")]
+        [TestCase("ATK 4 (기본 4, 앞자리 +1, 유물 +1, 2라운드 효과 −2)", TestName = "출처만 틀림")]
+        [TestCase("ATK 4 (기본 4, 이번 전투 +1, 2라운드 효과 −2)", TestName = "같은 +1 둘 중 하나가 없음")]
+        [TestCase("ATK 4 (기본 4, 이번 전투 +1, 이번 전투 +1, 유물 +1, 2라운드 효과 −2)", TestName = "같은 항목이 겹침")]
+        [TestCase("ATK 4 (기본 4, 이번 전투 +2, 유물 +1, 2라운드 효과 −2)", TestName = "수치가 틀림")]
+        [TestCase("ATK 4 (기본 4, 이번 전투 +1, 유물 +1, 3라운드 효과 −2)", TestName = "기간이 틀림")]
+        [TestCase("ATK 5 (기본 4, 이번 전투 +1, 유물 +1, 2라운드 효과 −2)", TestName = "합계가 틀림")]
+        [TestCase("ATK 4↑ (기본 4, 이번 전투 +1, 유물 +1, 2라운드 효과 −2)", TestName = "화살표가 틀림")]
+        [TestCase("ATK 4 (기본 4, 이번 전투 +1, 유물 +1, 2라운드 효과 −2)\nATK 4 (기본 4, 이번 전투 +1, 유물 +1, 2라운드 효과 −2)", TestName = "내역이 두 번")]
+        public void StatSources_Wrong_AreFound(string text)
+        {
+            Tip(text);
+            Found("보이는 횟수", MixedStat);
+        }
+
+        [Test]
+        public void StatSources_ShownWithoutAnyChange_AreFound()
+        {
+            Tip("ATK 4 (기본 4)");
+            Found("보이는 횟수 1/0", Stats(4, Part(StatPartKind.Base, 4)));
+        }
+
+        /// <summary>기대값을 주지 않은 화면에서도 내역의 합과 방향은 늘 본다.</summary>
+        [TestCase("ATK 9↑ (기본 4, 이번 전투 +1, 유물 +1)", "보정의 합이 값과 다름")]
+        [TestCase("DEF 3↑ (기본 4, 이번 전투 −1)", "보정 방향이 값과 다름")]
+        [TestCase("ATK 4↓ (기본 4, 이번 전투 −1, 유물 +1)", "보정 방향이 값과 다름")]
+        public void StatSum_ThatDoesNotAddUp_IsFoundAnywhere(string text, string problem)
+        {
+            Tip(text);
+            Found(problem);
+        }
+
+        // ===== EXEC-04: 특성 한도의 조건·대상·효과·단위 =====
+
+        static TraitLimitView Limit(string id, TraitLimitScope scope, int remaining, int max) => new TraitLimitView { EffectId = "EFF.MON." + id, Scope = scope, Remaining = remaining, Max = max };
+        static Imp099Expect Limits(params TraitLimitView[] limits) => Imp099ScreenContract.LimitFacts(new Imp099Expect(), "TipBody", limits);
+        static Imp099Expect BurnBack => Limits(Limit("ELE.TP02.A", TraitLimitScope.Round, 1, 2), Limit("ELE.TP02.A", TraitLimitScope.OriginalCard, 2, 3));
+        const string BurnBackText = "직접 공격을 받은 뒤 공격한 적에게 화상: 이번 라운드 1/2\n직접 공격을 받은 뒤 공격한 적에게 화상: 이 카드, 전투당 2/3";
+
+        [Test]
+        public void TraitLine_BothUnits_Pass()
+        {
+            Tip(BurnBackText);
+            Passes(BurnBack);
+        }
+
+        [TestCase("직접 공격을 받은 뒤", "직접 공격 후", TestName = "한도: 조건이 틀림")]
+        [TestCase("화상", "중독", TestName = "한도: 효과가 틀림")]
+        [TestCase("공격한 적에게", "모든 적 몬스터에게", TestName = "한도: 대상이 틀림")]
+        [TestCase("공격한 적에게 ", "", TestName = "한도: 대상이 없음")]
+        [TestCase("이 카드, 전투당", "이 개체, 전투당", TestName = "한도: 개체와 원본 카드를 뒤바꿈")]
+        [TestCase("1/2", "0/2", TestName = "한도: 남은 횟수가 틀림")]
+        [TestCase("2/3", "2/2", TestName = "한도: 최대 횟수가 틀림")]
+        [TestCase("직접 공격을 받은 뒤 공격한 적에게 화상: 이 카드", "[MISSING:ui.limit.line_to]: 이 카드", TestName = "한도: 문구 키가 틀림")]
+        [TestCase("\n직접 공격을 받은 뒤 공격한 적에게 화상: 이 카드, 전투당 2/3", "", TestName = "한도: 한 줄이 없음")]
+        [TestCase("전투당 2/3", "전투당 2/3\n처치 시 보호막: 이번 라운드 1/1", TestName = "한도: 없는 특성이 더 보임")]
+        public void TraitLine_Wrong_IsFound(string right, string wrong)
+        {
+            StringAssert.Contains(right, BurnBackText);
+            Tip(BurnBackText.Replace(right, wrong));
+            Found("보이는 횟수", BurnBack);
+        }
+
+        // ===== EXEC-04: 상태 상세와 겹친 예고 =====
+
+        static Imp099Expect StatusDetail => new Imp099ScreenContract(null, null).StatusFacts(new Imp099Expect(), "TipBody", new StatusView[0])
+            .Once(new[] { "TipBody" }, "속박 2라운드", "중독 3 (줄지 않음)");
+
+        [TestCase("속박 2라운드", TestName = "상태 상세: 하나가 없음")]
+        [TestCase("속박 2라운드, 중독 3 (줄지 않음), 중독 3 (줄지 않음)", TestName = "상태 상세: 겹침")]
+        [TestCase("속박 2라운드, 중독 4 (줄지 않음)", TestName = "상태 상세: 수치가 틀림")]
+        [TestCase("속박 1라운드, 중독 3 (줄지 않음)", TestName = "상태 상세: 기간이 틀림")]
+        public void StatusDetail_Wrong_IsFound(string text)
+        {
+            Tip(text);
+            Found("보이는 횟수", StatusDetail);
+        }
+
+        [Test]
+        public void StatusDetail_ThatShouldNotBeThere_IsFound()
+        {
+            Tip("화상 2 (라운드마다 1 감소), 도발 (전장에 있는 동안)");
+            Found("보이는 횟수 2/0", new Imp099ScreenContract(null, null).StatusFacts(new Imp099Expect(), "TipBody", new StatusView[0]));
+        }
+
+        static Imp099Expect BothNotices => Imp099ScreenContract.Notices(new Imp099Expect(), "Enemy_1", "Intent_1", new IntentView { Blocked = true, WillRetarget = true, CanChange = true, Traps = new[] { 1, 3 } });
+
+        [Test]
+        public void Notices_BothAndTheTrap_Pass()
+        {
+            Label(_root, "Enemy_1", "대상 변경 예정", 28f, 0f, 200f);
+            Label(_root, "Intent_1", "공격 5\n차단 예정\n발동 함정 1·3", 28f, 0f, 0f, 600f, 200f);
+            Passes(BothNotices);
+        }
+
+        [TestCase("차단 예정\n발동 함정 1·3", "보이는 횟수 0/1 Enemy_1+Intent_1 [대상변경예정]")]
+        [TestCase("대상 변경 예정\n발동 함정 1·3", "보이는 횟수 0/1 Enemy_1+Intent_1 [차단예정]")]
+        [TestCase("대상 변경 예정\n차단 예정", "보이는 횟수 0/1 Enemy_1+Intent_1 [발동함정]")]
+        [TestCase("대상 변경 예정\n차단 예정\n발동 함정 1", "보이는 횟수 0/1 Enemy_1+Intent_1 [발동함정1·3(?!")]
+        [TestCase("대상 변경 예정\n차단 예정\n발동 함정 1·3\n변경 가능", "보이는 횟수 1/0 Enemy_1+Intent_1 [변경가능]")]
+        public void Notices_OneMissing_IsFound(string text, string problem)
+        {
+            Label(_root, "Intent_1", text, 28f, 0f, 0f, 600f, 300f);
+            Found(problem, BothNotices);
         }
     }
 }
