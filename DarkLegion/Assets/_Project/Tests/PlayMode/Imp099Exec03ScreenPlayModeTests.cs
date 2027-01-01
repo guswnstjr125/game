@@ -375,5 +375,34 @@ namespace DarkLegion.Tests.PlayMode
             Assert.Greater(View.Run.Hp, 23, "전제: 회복이 있다");
             AssertTextFits();
         }
+
+        /// <summary>
+        /// 이전 층에만 걸린 최대 HP 변화(`RD-11` F02)는 층을 옮길 때 사라진다: 떠난 층은 바뀐 최대 HP, 새 층은 본래 최대 HP를 보인다.
+        /// 영구 변화 −8(악마 계약 사건)은 그대로 이어진다. 기본 80 → 72, 임시 +15면 87 → 72, 임시 −10이면 62 → 72.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator U07_FloorMove_ShowsADifferentMaxHp_BeforeAndAfter([Values(15, -10)] int temporary)
+        {
+            yield return StartRun();
+            for (int guard = 0; guard < 40 && !(View.Run.Node == 9 && View.Screen == RunScreen.Reward); guard++) Advance();
+            Assert.AreEqual(80, Run.MaxHp, "전제: 기본 최대 HP");
+            RunProgression.ApplyPermanentMaxHpDelta(Run, -8);
+            Assert.IsTrue(RunProgression.TryAddTemporaryMaxHpModifier(Run, "TEST:FLOOR1", temporary, out var added));
+            Assert.AreEqual((72, 72 + temporary), (added.MaxHpBefore, added.MaxHpAfter));
+            Run.CurrentHp = 23;
+            Redraw();
+            yield return null;
+            Assert.IsTrue(Session.ConfirmReward(null));
+            Redraw();
+            yield return null;
+            var move = View.Completion;
+            Assert.AreEqual((1, 2, 23, 72 + temporary, 72, 72),
+                (move.CompletedFloor, move.NextFloor, move.CurrentHpBefore, move.MaxHpBefore, move.CurrentHpAfter, move.MaxHpAfter), "실제 층 이동 결과");
+            string all = string.Join("\n", Find("FloorMove").GetComponentsInChildren<TMP_Text>().Select(t => t.text));
+            StringAssert.Contains("1층 완료 → 2층 · 타락한 숲", all);
+            StringAssert.Contains(temporary > 0 ? "HP 23/87 → 72/72" : "HP 23/62 → 72/72", all);
+            Assert.AreEqual((2, 72, 72), (View.Run.Floor, View.Run.Hp, View.Run.MaxHp), "새 층의 실제 상태");
+            AssertTextFits();
+        }
     }
 }

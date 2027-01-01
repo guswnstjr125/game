@@ -270,31 +270,194 @@ namespace DarkLegion.Core.Tests
             Assert.That(Judge(s, o), Has.Some.Contains(Broken[name].Caught), name);
         }
 
-        /// <summary>F11: 불 정령의 화상도 소환 몫이다. 소환한 개체와 변환한 개체가 같다.</summary>
-        [Test]
-        public void FireSpiritBurn_BelongsToTheSummonCategory()
+        // ---------- EXEC-05 FIX-02A: 불 정령 두 경로·사망 화상·반응 보호막 ----------
+
+        private const string Fire = "RD15_M_ELE_NM05", Slime = "RD15_M_ELE_NM09", Bearer = "RD15_M_NEC_NM09", Shard = "RD17-N05";
+
+        private sealed class Scene
         {
-            const string fire = "RD15_M_ELE_NM05"; // ATK 3, 직접 공격마다 화상 1
+            public BattleContext Battle;
+            public OfficialBattleMeasurementCollector Collector;
+            public RecordingBattleEventSink Sink = new RecordingBattleEventSink();
+
+            public RuntimeCard Card(string id)
+            {
+                var card = _catalog.Cards.Get(id).CreateCard(Battle.Player.Deck.NextInstanceId());
+                card.IsFromRunDeck = true;
+                Assert.That(Battle.Player.Deck.AddToHand(card), Is.True);
+                return card;
+            }
+
+            public void Play(CardPlay play)
+            {
+                Battle.Player.CurrentCrystal = play.Card.Cost;
+                Assert.That(Battle.PlayCard(play), Is.EqualTo(PlayResult.Ok), play.Card.CardId);
+            }
+
+            /// <summary>진짜 카드로 소환하고 소환한 라운드를 지난 것으로 둔다.</summary>
+            public RuntimeMonster Summon(string cardId)
+            {
+                var card = Card(cardId);
+                Play(new CardPlay { Card = card });
+                var m = Battle.Allies.Single(a => ReferenceEquals(a.SourceCard, card));
+                m.SpawnRound = 0;
+                return m;
+            }
+
+            public RuntimeEnemy Enemy(int hp, SlotPosition at = SlotPosition.Front)
+            {
+                var e = new RuntimeEnemy("E" + at, "IDLE", hp, 0, 0, false);
+                Assert.That(Battle.Field.PlaceEnemy(e, at, Battle), Is.True);
+                return e;
+            }
+
+            /// <summary>적의 직접 공격 1회. 원천은 그 적의 행동이다.</summary>
+            public void EnemyHits(RuntimeEnemy enemy, RuntimeMonster target, int damage) =>
+                Battle.ExecuteJudgment(new JudgmentInputRecord("Test"), c => c.RunWithOrigin(new StatusOrigin { Source = BattleEventSource.EnemyAction, Actor = enemy },
+                    () => c.Queue.EnqueueMain(new DamageAction { Source = enemy, Target = target, BaseDamage = damage, IsDirectAttack = true, EventSource = BattleEventSource.EnemyAction })), JudgmentInputKind.System);
+
+            /// <summary>이 대상이 얻은 상태 사건: 종류·증가량·원천·행위자·카드.</summary>
+            public List<(string Status, int Delta, BattleEventSource Source, BattleEntityId? Actor, int? Card)> Gains(RuntimeUnit target) =>
+                Sink.SnapshotAllEvents().Where(e => e.Kind == BattleEventKind.StatusChanged && e.DeltaValue > 0 && Equals(e.TargetEntityId, target.EntityId))
+                    .Select(e => (e.DetailCode.Split('#')[0], e.DeltaValue.Value, e.Source, e.ActorEntityId, e.CardInstanceId)).ToList();
+
+            public (Tcr1BattleInput Input, int Hbe, Dictionary<string, int> Triggers, string[] Opportunities, Tcr1BattleEvaluation Tcr) Finish()
+            {
+                var t = Collector.FinalizeBattle(Battle, new OfficialSimBattleRecord { EncounterId = "TEST", Kind = NodeKind.Battle, CoreOutcome = BattleOutcome.Victory }, "ELE", 1L);
+                var e = OfficialTcr1Engine.EvaluateBattle(t.Tcr1Input);
+                Assert.That(e.IsValid, Is.True, string.Join(",", e.Issues));
+                return (t.Tcr1Input, t.ActualEnemyEffectiveDamage, t.RelicTriggerCounts.ToDictionary(p => p.Key, p => p.Value), t.RelicOpportunityIds.ToArray(), e);
+            }
+        }
+
+        private static Scene Open(params string[] relics)
+        {
             var battle = new BattleContext(99) { DataVersion = "RD18-V1.0", Cards = _catalog.Cards, EnemyKits = new EnemyKitCatalog() };
             battle.EnemyKits.Add("IDLE", new EnemyActionDef { ActionId = "BUFF", ActionType = "Buff", Status = "ATK_UP", Value = 1, Duration = 1 });
             battle.Player = new RuntimePlayer("P", 80, new RuntimeDeck(new RuntimeCard[0], battle.Random));
-            battle.EventSink = new RecordingBattleEventSink();
-            var collector = new OfficialBattleMeasurementCollector(_catalog, 0, 1, "TEST", Array.Empty<string>(), new string[0], battle);
-            battle.MeasurementObserver = collector;
-            var ally = MonsterFactory.FromCard(battle, _catalog.Cards.Get(_catalog.MonsterIdToRuntimeCardId[fire]), null);
-            Assert.That(battle.Field.TrySummonAlly(ally, SlotPosition.Middle, battle), Is.EqualTo(SummonResult.Placed));
-            battle.Queue.Process();
-            var enemy = new RuntimeEnemy("E", "IDLE", 300, 0, 0, false);
-            battle.Field.PlaceEnemy(enemy, SlotPosition.Front, battle);
+            var scene = new Scene { Battle = battle };
+            battle.EventSink = scene.Sink;
+            foreach (string id in relics) battle.Relics.Add(id);
+            OfficialRelicEffects.Attach(battle);
+            battle.MeasurementObserver = scene.Collector = new OfficialBattleMeasurementCollector(_catalog, 0, 1, "TEST", Array.Empty<string>(), relics, battle);
             battle.StartPlayerTurn();
-            ally.SpawnRound = 0;
-            Assert.That(battle.TryAttack(ally, enemy).Accepted, Is.True);
-            battle.EndPlayerTurn();
-            var t = collector.FinalizeBattle(battle, new OfficialSimBattleRecord { EncounterId = "TEST", Kind = NodeKind.Battle, CoreOutcome = BattleOutcome.Victory }, "ELE", 1L);
-            var e = OfficialTcr1Engine.EvaluateBattle(t.Tcr1Input);
-            Assert.That(e.IsValid, Is.True);
-            Assert.That(t.Tcr1Input.DamageRecords.Select(r => (r.Category, r.EnemyHpLost, r.IsFifoStatusTick)), Is.EqualTo(new[] { (Tcr1Category.Summon, 3, false), (Tcr1Category.Summon, 1, true) }));
-            Assert.That(t.ActualEnemyEffectiveDamage, Is.EqualTo(4));
+            return scene;
+        }
+
+        private static RuntimeMonster FireSpirit(Scene scene, bool transformed)
+        {
+            if (!transformed) return scene.Summon(_catalog.MonsterIdToRuntimeCardId[Fire]);
+            var seedling = scene.Summon(_catalog.MonsterIdToRuntimeCardId["RD15_M_ELE_SM01"]);
+            var before = seedling.EntityId;
+            scene.Play(new CardPlay { Card = scene.Card("RD15_C_ELE_SS01"), Target = seedling, Element = ElementKind.Fire });
+            Assert.That(_catalog.MonsterIdToRuntimeCardId[Fire], Is.EqualTo(seedling.DataId), "전제: 불 정령으로 변환됐다");
+            Assert.That(seedling.EntityId, Is.Not.Null);
+            Assert.That(seedling.EntityId.Value.Sequence, Is.EqualTo(before.Value.Sequence), "같은 전장 개체다");
+            return seedling;
+        }
+
+        private static string Kind(Tcr1DamageRecord r) => r.Category + " " + (r.EnemyHpLost + r.EnemyShieldBroken) + (r.IsFifoStatusTick ? " " + r.StatusKind : " 공격");
+
+        /// <summary>
+        /// F11: 불 정령의 화상도 소환 몫이다. 직접 소환한 개체와 기본 정령을 변환한 개체가 같다.
+        /// 같은 적을 쥐 떼(ATK 3, 중독 1)도 때리고 독안개 병(+1)을 가진다: 유물 몫은 중독 1뿐이고 화상에는 붙지 않는다.
+        /// 손 계산: 공격 3 + 3, 화상 틱 1, 중독 틱 1 + 유물 1 → 소환 8 · 기타 1 · 유효 피해 9.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void FireSpiritBurn_BelongsToTheSummonCategory(bool transformed)
+        {
+            Assert.That((Row(SchemaTableNames.AllyMonsterDef, Fire).Int("atk"), Row(SchemaTableNames.EffectDef, "EFF.MON.ELE.NM05").Int("amount")), Is.EqualTo((3, 1)), "공식 수치");
+            var scene = Open(Vial);
+            var fire = FireSpirit(scene, transformed);
+            var rat = scene.Summon(_catalog.MonsterIdToRuntimeCardId[Rat]);
+            var enemy = scene.Enemy(300);
+            Assert.That(scene.Battle.TryAttack(fire, enemy).Accepted, Is.True);
+            Assert.That(scene.Gains(enemy), Is.EqualTo(new[] { ("Burn", 1, BattleEventSource.Trigger, fire.EntityId, (int?)null) }), "화상 사건 하나");
+            Assert.That(scene.Battle.OfficialRelics.N06Used, Is.False, "화상은 독안개 병을 쓰지 않는다");
+            Assert.That(scene.Battle.TryAttack(rat, enemy).Accepted, Is.True);
+            scene.Battle.EndPlayerTurn();
+            Assert.That(scene.Gains(enemy).Count(g => g.Status == "Burn"), Is.EqualTo(1), "화상 사건이 더 없다");
+            Assert.That(scene.Gains(enemy).Where(g => g.Status == "Poison").Sum(g => g.Delta), Is.EqualTo(2));
+
+            var t = scene.Finish();
+            Assert.That(t.Input.DamageRecords.Where(r => !r.IsFifoStatusTick).Select(Kind), Is.EqualTo(new[] { "Summon 3 공격", "Summon 3 공격" }));
+            Assert.That(t.Input.DamageRecords.Where(r => r.IsFifoStatusTick).Select(Kind), Is.EquivalentTo(new[] { "Summon 1 Burn", "Summon 1 Poison", "Other 1 Poison" }));
+            Assert.That(t.Input.DamageRecords.Single(r => r.StatusKind == "Burn").SourceId, Does.Contain("ELE_NM05"));
+            Assert.That(t.Input.DamageRecords.Single(r => r.Category == Tcr1Category.Other).SourceId, Does.Contain(Vial));
+            Assert.That(new[] { Tcr1Category.Summon, Tcr1Category.Other, Tcr1Category.Magic, Tcr1Category.Trap }.Select(c => t.Tcr.DamageByCategory[c]), Is.EqualTo(new long[] { 8, 1, 0, 0 }));
+            Assert.That(t.Hbe, Is.EqualTo(9));
+            Assert.That(t.Triggers, Is.EquivalentTo(new Dictionary<string, int> { [Vial] = 1 }));
+        }
+
+        /// <summary>화상 틱이 마지막 1을 깎아 처치해도 정령의 몫이고, 처치는 한 번이다.</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void FireSpiritBurnKill_IsCountedOnce_ForTheSpirit(bool transformed)
+        {
+            var scene = Open();
+            var fire = FireSpirit(scene, transformed);
+            var enemy = scene.Enemy(4);
+            scene.Enemy(300, SlotPosition.Middle);
+            Assert.That(scene.Battle.TryAttack(fire, enemy).Accepted, Is.True);
+            Assert.That(enemy.CurrentHP, Is.EqualTo(1));
+            scene.Battle.EndPlayerTurn();
+            Assert.That(enemy.IsDead, Is.True);
+            Assert.That(scene.Battle.PendingRunKills.Count, Is.EqualTo(1));
+            var t = scene.Finish();
+            Assert.That(t.Input.DamageRecords.Select(Kind), Is.EqualTo(new[] { "Summon 3 공격", "Summon 1 Burn" }));
+            Assert.That(t.Input.DamageRecords.Last().SourceId, Does.Contain("ELE_NM05"));
+            Assert.That(t.Hbe, Is.EqualTo(4));
+        }
+
+        /// <summary>용암 슬라임: 적에게 죽으며 건 화상 2. HP 4인 적이 반격 2(슬라임 ATK)와 첫 틱 2로 죽고, 둘 다 슬라임의 소환 몫이다.</summary>
+        [Test]
+        public void DeathBurn_BelongsToTheDeadSlime_NotToItsKiller()
+        {
+            Assert.That(Row(SchemaTableNames.EffectDef, "EFF.MON.ELE.NM09").Int("amount"), Is.EqualTo(2), "공식 수치");
+            var scene = Open(Vial);
+            var slime = scene.Summon(_catalog.MonsterIdToRuntimeCardId[Slime]);
+            var id = slime.EntityId;
+            var enemy = scene.Enemy(4);
+            scene.Enemy(300, SlotPosition.Middle);
+            scene.EnemyHits(enemy, slime, 99);
+            Assert.That((slime.IsDead, enemy.CurrentHP), Is.EqualTo((true, 2)), "반격 2");
+            Assert.That(scene.Gains(enemy), Is.EqualTo(new[] { ("Burn", 2, BattleEventSource.Trigger, id, (int?)null) }));
+            scene.Battle.EndPlayerTurn();
+            Assert.That(enemy.IsDead, Is.True);
+            Assert.That(scene.Battle.PendingRunKills.Count, Is.EqualTo(1));
+            var t = scene.Finish();
+            Assert.That(t.Input.DamageRecords.Select(Kind), Is.EqualTo(new[] { "Summon 2 공격", "Summon 2 Burn" }));
+            Assert.That(t.Input.DamageRecords.Select(r => r.SourceId), Has.All.Contains("ELE_NM09"));
+            Assert.That((t.Tcr.DamageByCategory[Tcr1Category.Summon], t.Hbe, t.Triggers.Count), Is.EqualTo((4L, 4, 0)));
+        }
+
+        /// <summary>
+        /// 장례 운반자: 영혼 추출 카드로 다른 아군을 희생해도 반응 보호막 2는 카드 몫이 아니다.
+        /// 철 파편은 발동도 기회도 없고, 뒤이은 엄폐(보호막 카드)에서 처음 발동한다.
+        /// </summary>
+        [Test]
+        public void DeathReactionShield_IsNotACardShield_InTheStatisticsEither()
+        {
+            Assert.That((Row(SchemaTableNames.EffectDef, "EFF.MON.NEC.NM09").Int("amount"), Row(SchemaTableNames.AllyMonsterDef, Bearer).Int("def")), Is.EqualTo((2, 1)), "공식 수치");
+            foreach (bool cover in new[] { false, true })
+            {
+                var scene = Open(Shard);
+                var bearer = scene.Summon(_catalog.MonsterIdToRuntimeCardId[Bearer]);
+                var victim = scene.Summon(_catalog.MonsterIdToRuntimeCardId[Plain]);
+                var enemy = scene.Enemy(300);
+                scene.Play(new CardPlay { Card = scene.Card("RD15_C_NEC_GK01"), Target = victim, Sacrifices = new[] { victim } });
+                Assert.That(scene.Gains(bearer), Is.EqualTo(new[] { ("Shield", 2, BattleEventSource.Trigger, bearer.EntityId, (int?)null) }));
+                // 적 공격 3 − 방어 1 = 2를 보호막이 모두 막는다.
+                scene.EnemyHits(enemy, bearer, 3);
+                Assert.That((bearer.Shield, bearer.CurrentHP), Is.EqualTo((0, 9)));
+                if (cover) scene.Play(new CardPlay { Card = scene.Card("RD15_C_COM_SS02"), Target = bearer });
+                var t = scene.Finish();
+                Assert.That(t.Triggers.TryGetValue(Shard, out int n) ? n : 0, Is.EqualTo(cover ? 1 : 0), "철 파편 발동");
+                Assert.That(t.Opportunities.Contains(Shard), Is.EqualTo(cover), "철 파편 기회");
+                var hit = t.Input.EnemyAttackRecords.Single();
+                Assert.That(hit.ShieldAllocations.Select(a => (a.Category, a.Amount)), Is.EqualTo(new[] { (Tcr1Category.Summon, 2) }), "막은 2는 소환 몫");
+            }
         }
     }
 }

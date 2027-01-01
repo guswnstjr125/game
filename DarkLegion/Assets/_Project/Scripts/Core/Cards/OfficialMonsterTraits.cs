@@ -688,16 +688,16 @@ namespace DarkLegion.Core
                     break;
                 case OfficialTraitTrigger.OnDeath:
                     ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, m,
-                        (x, info) => Action(x, m, captured, y => ResolveOnDeath(y, m, captured), ownerMustLive: false));
+                        (x, info) => Reaction(x, m, captured, y => ResolveOnDeath(y, m, captured), ownerMustLive: false));
                     break;
                 case OfficialTraitTrigger.OtherAllyDied:
                     ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Other, m,
                         (x, info) => IsOtherAlly(m, info.Subject) && (captured.Filter != OfficialTraitFilter.TokenOnly || ((RuntimeMonster)info.Subject).IsToken)
-                            ? Action(x, m, captured, y => ResolveSelf(y, m, captured)) : null);
+                            ? Reaction(x, m, captured, y => ResolveSelf(y, m, captured)) : null);
                     break;
                 case OfficialTraitTrigger.OtherAllySacrificed:
                     ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Other, m,
-                        (x, info) => info.IsSacrifice && IsOtherAlly(m, info.Subject) ? Action(x, m, captured, y => ResolveSacrificed(y, m, captured)) : null);
+                        (x, info) => info.IsSacrifice && IsOtherAlly(m, info.Subject) ? Reaction(x, m, captured, y => ResolveSacrificed(y, m, captured)) : null);
                     break;
                 case OfficialTraitTrigger.OnKill:
                     ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Kill, m,
@@ -709,7 +709,7 @@ namespace DarkLegion.Core
                     {
                         if (!(info.Subject is RuntimeMonster result) || ReferenceEquals(result, m) || !result.IsFusionResult || !result.EntityId.HasValue) return null;
                         var resultId = result.EntityId.Value;
-                        return Action(x, m, captured, y => ResolveFusionPlaced(y, m, captured, result, resultId));
+                        return Reaction(x, m, captured, y => ResolveFusionPlaced(y, m, captured, result, resultId));
                     });
                     break;
                 // AfterDirectAttack(TK03 형태)·OnAttack·AfterDirectAttackReceived: DamageAction 직접 공격 B1 (OnDirectAttack).
@@ -726,7 +726,7 @@ namespace DarkLegion.Core
                     || !(self ? ReferenceEquals(subject, owner) : IsOtherAlly(owner, subject)))
                     return null;
                 var subjectId = subject.EntityId.Value;
-                return Action(battle, owner, trait, current =>
+                return Reaction(battle, owner, trait, current =>
                     subject.EntityId.Equals(subjectId) && IsLiveFieldAlly(current, subject)
                     && ResolveReaction(current, owner, trait, subject, subjectId));
             });
@@ -850,6 +850,18 @@ namespace DarkLegion.Core
             });
         }
 
+        /// <summary>
+        /// 전장 반응(사망·다른 아군 사망·희생·진화·융합 배치·부활·회복). 그 일을 일으킨 카드·적·유물이 아니라 반응한 몬스터가 원천이다
+        /// (`RD-10` §10, `RD-21` §17.2). 소환 시 특성과 카드의 희생 후속은 카드가 원천이므로 <see cref="Action"/>을 쓴다.
+        /// </summary>
+        private static BattleAction Reaction(BattleContext ctx, RuntimeMonster owner, OfficialMonsterTrait trait, Func<BattleContext, bool> resolve,
+            bool ownerMustLive = true)
+        {
+            var action = Action(ctx, owner, trait, resolve, ownerMustLive);
+            if (action != null) action.Origin = OwnOrigin(owner);
+            return action;
+        }
+
         /// <summary>직접 등록 액션: 출처가 같은 개체로 살아 있어야 실행한다 (TriggerBus를 거치지 않는 시점 훅).</summary>
         private static void Enqueue(BattleContext ctx, RuntimeMonster owner, BattleAction action, int? cause, StatusOrigin origin = null)
         {
@@ -872,7 +884,8 @@ namespace DarkLegion.Core
             }
             var previousMeasured = ctx.CurrentMeasurementSource;
             ctx.CurrentMeasurementSource = BattleMeasurementSource.OfUnit(owner); // 관측 이름표만 바꾼다.
-            // 카드처럼 이미 아는 출처는 그대로 둔다. 아무도 밝히지 않았을 때만 이 몬스터가 원천이다 (RD-10 §10).
+            // 소환 시 특성처럼 카드가 원천이면 그대로 둔다. 전장 반응은 등록할 때 이미 자기 원천을 밝힌다 (Reaction).
+            // 아무도 밝히지 않았을 때는 이 몬스터가 원천이다 (RD-10 §10).
             var previousOrigin = ctx.CurrentOrigin;
             if (previousOrigin == null) ctx.CurrentOrigin = OwnOrigin(owner);
             try

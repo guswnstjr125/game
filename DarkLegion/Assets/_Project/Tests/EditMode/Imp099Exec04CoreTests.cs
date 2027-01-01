@@ -8,7 +8,7 @@ namespace DarkLegion.Tests.EditMode
 {
     /// <summary>
     /// IMP-099 EXEC-04 F11. 몬스터 특성이 건 상태의 사건에는 그 몬스터가 원천으로 남는다 (`RD-10` §10: 상태 사건은 원천 키를 기록한다).
-    /// 카드가 일으킨 특성은 그 카드의 출처(`RD-17` N05 대상)를 그대로 쓴다.
+    /// 소환 시 특성은 그 카드의 출처(`RD-17` N05 대상)를 그대로 쓴다. 전장 반응의 원천은 `Imp099Exec05TraitOriginTests`가 본다.
     /// </summary>
     [Category("IMP_099")]
     public sealed class Imp099Exec04CoreTests : Imp099CoreBattle
