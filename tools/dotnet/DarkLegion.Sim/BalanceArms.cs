@@ -66,7 +66,7 @@ namespace DarkLegion.Sim
         /// <summary>
         /// 공식 정책의 카드 획득 선택만 목표 덱에 맞춘다. 전투·휴식·경로 판단은 공식 정책 그대로다.
         /// 목표에서 아직 모자란 카드가 나오면 목록 순서로 고르고, 없으면 공식 정책을 따른다.
-        /// 몬스터를 늘리지 않는 덱은 공식 정책이 몬스터를 고를 때 건너뛰고, 제거할 때 시작 덱의 몬스터를 먼저 뺀다.
+        /// 몬스터를 늘리지 않는 덱은 공식 정책이 몬스터를 고를 때 건너뛰고, 상점에서는 구매보다 시작 덱의 몬스터 제거를 먼저 한다.
         /// </summary>
         private sealed class DeckPriorityPolicy : IOfficialSimulationPolicy
         {
@@ -91,7 +91,7 @@ namespace DarkLegion.Sim
             }
 
             public string PolicyId => _inner.PolicyId;
-            public string PolicyVersion => _inner.PolicyVersion + "+" + _deckId;
+            public string PolicyVersion => _inner.PolicyVersion + "+" + _deckId + (_noMonsters ? ".r2" : string.Empty);
             public void BeginRun(OfficialSimRunContext context) { _start = null; _inner.BeginRun(context); }
             public void BeginBattle(OfficialSimBattleContext context) => _inner.BeginBattle(context);
 
@@ -102,6 +102,14 @@ namespace DarkLegion.Sim
                 var have = Count(state.Deck.Select(c => c.CardId));
                 int Missing(string card) => _target.TryGetValue(card ?? string.Empty, out int want) ? want - (Of(have, card) - Of(_start, card)) : 0;
 
+                // 상점에서 다른 것을 먼저 사면 제거할 골드가 남지 않는다. 몬스터를 줄여 가는 덱은 제거부터 한다.
+                if (_noMonsters)
+                {
+                    var removal = legal.Where(c => c.Kind == OfficialSimCommandKind.ShopRemoveCard && Refused(c.CardId))
+                        .OrderBy(c => _knowledge.GetCard(c.CardId).Type == CardType.Monster ? 0 : 1).FirstOrDefault();
+                    if (removal != null) return removal;
+                }
+
                 var wanted = legal.Where(c => Adds(c.Kind) && Missing(c.CardId) > 0).OrderBy(c => Array.IndexOf(_order, c.CardId)).FirstOrDefault();
                 if (wanted != null) return wanted;
 
@@ -111,9 +119,6 @@ namespace DarkLegion.Sim
                     return legal.FirstOrDefault(c => c.Kind == OfficialSimCommandKind.SkipRewardCard || c.Kind == OfficialSimCommandKind.SkipSpecialRewardCard
                         || c.Kind == OfficialSimCommandKind.EventSkipCard || c.Kind == OfficialSimCommandKind.ShopLeave) ?? chosen;
                 if (!_noMonsters) return chosen;
-                // 상점 제거는 층마다 한 번뿐이라, 떠나기 전에 시작 덱의 몬스터를 먼저 뺀다.
-                if (chosen.Kind == OfficialSimCommandKind.ShopLeave || chosen.Kind == OfficialSimCommandKind.ShopRemoveCard)
-                    return legal.FirstOrDefault(c => c.Kind == OfficialSimCommandKind.ShopRemoveCard && Refused(c.CardId)) ?? chosen;
                 if (chosen.RemoveCardInstanceId.HasValue && chosen.Kind == OfficialSimCommandKind.EventSelectOption)
                     return legal.FirstOrDefault(c => c.Kind == chosen.Kind && c.ChoiceIndex == chosen.ChoiceIndex && Refused(c.CardId)) ?? chosen;
                 return chosen;

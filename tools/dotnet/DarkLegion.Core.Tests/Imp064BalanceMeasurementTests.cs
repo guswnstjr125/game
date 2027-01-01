@@ -135,7 +135,7 @@ namespace DarkLegion.Core.Tests
             var added = row.Acquired.Select(a => a.Split('|')[1]).ToArray();
 
             Assert.That(row.SeedSetKind, Is.EqualTo(nameof(OfficialSeedSetKind.Explore)));
-            Assert.That(row.PolicyVersion, Does.EndWith("+D-MAG-NEC"));
+            Assert.That(row.PolicyVersion, Does.EndWith("+D-MAG-NEC.r2"));
             Assert.That(row.Accepted, Is.True, string.Join(",", row.RejectionReasons));
             Assert.That(added, Has.Some.Matches<string>(c => BalanceArms.DeckCards("D-MAG-NEC").Contains(c)));
             Assert.That(added.Where(c => knowledge.GetCard(c).Type == CardType.Monster), Is.Empty);
@@ -209,6 +209,18 @@ namespace DarkLegion.Core.Tests
                 Assert.That(File.ReadAllBytes(file), Is.EqualTo(before));
             }
             finally { Directory.Delete(dir, true); }
+        }
+
+        [Test]
+        public void MagicDeck_SpendsItsShopGoldOnRemovingMonstersFirst()
+        {
+            var rows = Measure(new BalanceShard(BalanceArms.Find("D-MAG-NEC"), 1, 4, new[] { "NEC" }, new[] { OfficialStrategyPolicyIds.Survive })).Rows;
+            var knowledge = OfficialPublicCatalogKnowledge.Default;
+            var firstPurchases = rows.SelectMany(r => r.GoldMoves.Where(m => m.NodeKind == "Shop").GroupBy(m => m.Floor).Select(g => g.First())).Where(m => m.Before >= 30).ToArray();
+
+            Assert.That(firstPurchases.Length, Is.GreaterThan(0), "제거할 돈이 있던 상점이 없으면 시험이 아니다");
+            Assert.That(firstPurchases.Select(m => m.Cause), Is.All.EqualTo(nameof(OfficialSimCommandKind.ShopRemoveCard)));
+            Assert.That(rows.SelectMany(r => r.Removed).Where(x => x.StartsWith("Shop|")).Select(x => knowledge.GetCard(x.Split('|')[1]).Type), Is.All.EqualTo(CardType.Monster));
         }
     }
 }
