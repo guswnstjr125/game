@@ -44,7 +44,7 @@ namespace DarkLegion.Sim
         public IReadOnlyList<int> Positions { get; }
         /// <summary>MAP-E04에서만 "A" 또는 "B".</summary>
         public string Bundle { get; }
-        /// <summary>MAP-E04에서만. 조합을 막는 규칙. 항목 하나하나가 그것만 없어도 조합이 생기는 규칙이며, "MR-1+MR-3"은 둘이 함께 막는다는 뜻이다.</summary>
+        /// <summary>MAP-E04에서만. 조합을 막는 규칙. 그 규칙 하나만 없어도 조합이 생기는 것을 모두 적는다.</summary>
         public IReadOnlyList<string> Rules { get; }
         public string Reason { get; }
         public bool IsError => Code != MapCompositionCheck.W01;
@@ -268,21 +268,12 @@ namespace DarkLegion.Sim
 
         private static readonly string[] None = Array.Empty<string>();
 
-        /// <summary>조합이 0인 까닭. 가장 적은 규칙을 뺐을 때 조합이 생기는 경우를 모두 적는다. 다 빼도 0이면 배열이 하나뿐인 것이다(MR-4).</summary>
+        /// <summary>조합이 0인 까닭. 그 규칙 하나만 없어도 조합이 생기는 규칙을 모두 적는다. 한 종류뿐인 묶음은 배열이 하나라 나눌 수 없다(MR-4).</summary>
         private static IReadOnlyList<string> BlockingRules(IReadOnlyList<string> bundle, bool isLast, bool otherHasRest)
         {
-            var bySize = new[]
-            {
-                new[] { new[] { Mr1 }, new[] { Mr2 }, new[] { Mr3 } },
-                new[] { new[] { Mr1, Mr2 }, new[] { Mr1, Mr3 }, new[] { Mr2, Mr3 } },
-                new[] { new[] { Mr1, Mr2, Mr3 } }
-            };
-            foreach (var sets in bySize)
-            {
-                var blocking = sets.Where(waived => !Combinations(bundle, isLast, otherHasRest, waived).IsZero).Select(waived => string.Join("+", waived)).ToArray();
-                if (blocking.Length > 0) return blocking;
-            }
-            return new[] { Mr4 };
+            if (bundle.Distinct().Count() < 2) return new[] { Mr4 };
+            var alone = new[] { Mr1, Mr2, Mr3 }.Where(rule => !Combinations(bundle, isLast, otherHasRest, new[] { rule }).IsZero).ToArray();
+            return alone.Length > 0 ? alone : new[] { Mr1, Mr2, Mr3 };
         }
 
         /// <summary>

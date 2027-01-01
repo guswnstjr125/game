@@ -160,6 +160,7 @@ namespace DarkLegion.Core.Tests
         [TestCase("BBBSEVRX", "A", "MR-2", TestName = "E04_BattlesMustComeBeforeTheShop")]
         [TestCase("BBBBESVRX", "A", "MR-4", TestName = "E04_OneKindCannotSplit")]
         [TestCase("BSEVRRRX", "B", "MR-4", TestName = "E04_OnlyRests")]
+        [TestCase("BBVSVBERRRX", "B", "MR-1,MR-3", TestName = "E04_TwoRestsInTheLastBundle")] // 휴식-일반-휴식-정예, 휴식-정예-휴식-일반뿐
         [TestCase("BBSBEVRX", "A", "MR-1,MR-2", TestName = "E04_ListsEveryRuleThatAloneWouldUnblock")] // 일반-상점-일반, 일반-일반-상점 모두 일반으로 시작
         public void E04_NamesTheBundleAndTheRule(string kinds, string bundle, string rules)
         {
@@ -167,6 +168,18 @@ namespace DarkLegion.Core.Tests
             Assert.That(r.Floors, Has.Count.EqualTo(5), "전제: 다섯 층을 판정했다");
             Assert.That(r.Findings.Where(f => f.Code == "MAP-E04").Select(f => f.Bundle + ":" + string.Join(",", f.Rules)),
                 Is.EqualTo(bundle.Length == 0 ? Array.Empty<string>() : new[] { bundle + ":" + rules }));
+        }
+
+        /// <summary>
+        /// 두 묶음에 모두 휴식이 있으면 A의 끝에도 휴식을 두지 않는다(MR-3). A = {일반, 휴식, 이벤트}의 허용 순열은
+        /// 일반-휴식-이벤트, 휴식-일반-이벤트, 휴식-이벤트-일반, 이벤트-휴식-일반이라 2갈래 1·2+1·1+2·1 = 5, 3갈래 1·2·1 = 2, 합 7이다. B = {정예, 휴식, 일반}은 공표값 7이다.
+        /// </summary>
+        [Test]
+        public void RestInBothBundles_KeepsRestAwayFromTheEndOfBundleA()
+        {
+            var r = Check(Run(first: "BBRVERBRX"));
+            Assert.That(r.Floors[0].Layouts.Select(l => ((int)l.CombinationsA, (int)l.CombinationsB)), Is.EqualTo(new[] { (7, 7) }));
+            Assert.That(Codes(r), Is.Empty);
         }
 
         /// <summary>한 갈래 안에서 휴식이 이어지지 않는다(MR-3): {휴식, 이벤트, 휴식}은 휴식-이벤트-휴식 하나뿐이다.</summary>
