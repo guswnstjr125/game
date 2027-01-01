@@ -123,6 +123,11 @@ namespace DarkLegion.Core
         public int MaxHp;
         public int Atk;
         public int Def;
+        /// <summary>유효 ATK·DEF의 내역. 첫 값이 정의의 기본값이고, 모두 더하면 <see cref="Atk"/>·<see cref="Def"/>다 (`RD-20` §6.2).</summary>
+        public IReadOnlyList<StatPartView> AtkParts = new StatPartView[0];
+        public IReadOnlyList<StatPartView> DefParts = new StatPartView[0];
+        /// <summary>한도가 있는 특성의 남은 횟수. 한도가 없으면 비어 있다.</summary>
+        public IReadOnlyList<TraitLimitView> TraitLimits = new TraitLimitView[0];
         public int Shield;
         public IntentKind Intent;
         public string IntentLabel;
@@ -162,6 +167,8 @@ namespace DarkLegion.Core
         public string TextKey;
         public string Name;
         public int Amount;
+        /// <summary><see cref="Amount"/>가 남은 라운드인지. 화상·중독은 수치(스택)다.</summary>
+        public bool InRounds;
 
         /// <summary>공식 데이터의 도발은 방어형뿐이다 (<c>taunt = Defensive</c>).</summary>
         public const string TauntTextKey = "keyword.TauntDefensive.name";
@@ -947,11 +954,14 @@ namespace DarkLegion.Core
             view.Hp = unit.CurrentHP;
             view.MaxHp = unit.MaxHP.FinalValue;
             view.Def = unit.EffectiveDefense;
+            view.AtkParts = Context.AttackParts(unit);
+            view.DefParts = BattleContext.DefenseParts(unit);
             view.Shield = unit.Shield;
             view.Statuses = StatusesOf(unit);
             if (unit is RuntimeMonster monster)
             {
                 view.Atk = Context.EffectiveAttack(monster);
+                view.TraitLimits = OfficialMonsterTraitRuntime.LimitsOf(Context, monster);
                 view.AttacksLeft = monster.RemainingAttacks;
                 view.FusionResult = monster.IsFusionResult;
                 view.Element = monster.ElementEnhancement;
@@ -1015,7 +1025,7 @@ namespace DarkLegion.Core
                     continue;
                 }
                 int amount = unit.Statuses.Stacks(type);
-                if (amount > 0) list.Add(new StatusView { OfficialId = StatusView.OfficialIdOf(type), Name = type.ToString(), Amount = amount });
+                if (amount > 0) list.Add(new StatusView { OfficialId = StatusView.OfficialIdOf(type), Name = type.ToString(), Amount = amount, InRounds = type != StatusType.Burn && type != StatusType.Poison });
             }
             return list.ToArray();
         }

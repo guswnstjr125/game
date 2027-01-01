@@ -266,7 +266,7 @@ namespace DarkLegion.UI
 
         void Choose(int number)
         {
-            if (!Tiles()[number - 1].open) return;
+            if (Host.GuideOpen || !Tiles()[number - 1].open) return;
             _choice = number;
             Host.Redraw();
         }
@@ -286,6 +286,7 @@ namespace DarkLegion.UI
 
         void Open(int page)
         {
+            if (Host.GuideOpen) return;
             _page = page;
             _choice = 0;
             Host.Redraw();

@@ -4455,6 +4455,27 @@
       "numeral_ok": true
     },
     {
+      "args": [
+        "hp=@이동 전 HP",
+        "max=@이동 전 최대 HP",
+        "hp_after=@이동 뒤 HP",
+        "max_after=@이동 뒤 최대 HP"
+      ],
+      "key": "ui.floor.hp",
+      "ko": "HP {hp}/{max} → {hp_after}/{max_after}",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §10.1"
+    },
+    {
+      "args": [
+        "completed=@끝낸 층 번호",
+        "next=@다음 층 번호",
+        "name=@다음 층 이름"
+      ],
+      "key": "ui.floor.moved",
+      "ko": "{completed}층 완료 → {next}층 · {name}",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §10.1"
+    },
+    {
       "key": "ui.guide.ask",
       "ko": "안내를 볼까요?"
     },
@@ -4477,6 +4498,229 @@
     {
       "key": "ui.guide.skip",
       "ko": "건너뛰기"
+    },
+    {
+      "key": "ui.intent.blocked",
+      "ko": "차단 예정",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §9.1"
+    },
+    {
+      "key": "ui.intent.can_change",
+      "ko": "변경 가능",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §9.1"
+    },
+    {
+      "key": "ui.intent.execute_risk",
+      "ko": "처형 위험!",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §9.1"
+    },
+    {
+      "key": "ui.intent.retarget",
+      "ko": "대상 변경 예정",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §9.1"
+    },
+    {
+      "args": [
+        "orders=@발동할 함정의 설치 순서 번호"
+      ],
+      "key": "ui.intent.traps",
+      "ko": "발동 함정 {orders}",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §9.1"
+    },
+    {
+      "key": "ui.limit.effect.AllyAtkAdd",
+      "ko": "ATK 증가",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.effect.CreateToken",
+      "ko": "토큰 생성",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.effect.Damage",
+      "ko": "피해",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.effect.EvolutionOrRevivalBundle",
+      "ko": "강화",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.effect.ExtraAttack",
+      "ko": "추가 공격",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.effect.Heal",
+      "ko": "회복",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.header",
+      "ko": "남은 횟수 / 최대 횟수",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2"
+    },
+    {
+      "args": [
+        "trigger=@발동 조건",
+        "effect=@효과 종류",
+        "scope=@한도를 세는 단위",
+        "remaining=@남은 횟수",
+        "max=@최대 횟수"
+      ],
+      "key": "ui.limit.line",
+      "ko": "{trigger} {effect}: {scope} {remaining}/{max}",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2"
+    },
+    {
+      "args": [
+        "trigger=@발동 조건",
+        "target=@효과를 받는 쪽",
+        "effect=@효과 종류",
+        "scope=@한도를 세는 단위",
+        "remaining=@남은 횟수",
+        "max=@최대 횟수"
+      ],
+      "key": "ui.limit.line_to",
+      "ko": "{trigger} {target} {effect}: {scope} {remaining}/{max}",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2"
+    },
+    {
+      "key": "ui.limit.scope.Entity",
+      "ko": "이 개체, 전투당",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2"
+    },
+    {
+      "key": "ui.limit.scope.OriginalCard",
+      "ko": "이 카드, 전투당",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2"
+    },
+    {
+      "key": "ui.limit.scope.Round",
+      "ko": "이번 라운드",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2"
+    },
+    {
+      "key": "ui.limit.target.AllEnemyMonsters",
+      "ko": "모든 적 몬스터에게",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.target.DirectAttackTarget",
+      "ko": "맞은 적에게",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.target.DirectAttacker",
+      "ko": "공격한 적에게",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.target.EarliestLivingEnemy",
+      "ko": "먼저 나온 적에게",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.target.EarliestOtherLivingAlly",
+      "ko": "먼저 나온 다른 아군에게",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.target.EvolvedAlly",
+      "ko": "진화한 아군에게",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.target.MostDamagedOtherHealableAllyTieByOrder",
+      "ko": "가장 많이 다친 다른 아군에게",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.target.OtherLivingAllyMonsters",
+      "ko": "다른 모든 아군에게",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.target.PlacedFusionResult",
+      "ko": "융합 결과에게",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.target.RevivedAlly",
+      "ko": "부활한 아군에게",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.when.AfterDirectAttack",
+      "ko": "직접 공격 후",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.when.AfterDirectAttackReceived",
+      "ko": "직접 공격을 받은 뒤",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.when.FusionResultPlaced",
+      "ko": "융합 결과 배치 시",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.when.OnKill",
+      "ko": "처치 시",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.when.OnSelfRevived",
+      "ko": "자신이 부활하면",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.when.OnSummon",
+      "ko": "소환 시",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.when.OnSummonOrSelfRevived",
+      "ko": "소환·부활 시",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.when.OtherAllyActualHealed",
+      "ko": "다른 아군 회복 시",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.when.OtherAllyDied",
+      "ko": "다른 아군 사망 시",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.when.OtherAllyEvolved",
+      "ko": "다른 아군 진화 시",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.when.OtherAllyRevived",
+      "ko": "다른 아군 부활 시",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.when.OtherAllySacrificed",
+      "ko": "다른 아군 희생 시",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.when.OtherTokenDied",
+      "ko": "다른 아군 토큰 사망 시",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
+    },
+    {
+      "key": "ui.limit.when.PlayerTurnStart",
+      "ko": "턴 시작 시",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2, RD-15"
     },
     {
       "key": "ui.lock.await_choice",
@@ -4552,6 +4796,110 @@
       "ko": "런 결과를 정산하는 중..."
     },
     {
+      "args": [
+        "amount=@정의의 기본값"
+      ],
+      "key": "ui.stat.base",
+      "ko": "기본 {amount}",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2"
+    },
+    {
+      "args": [
+        "stat=@능력치 이름",
+        "value=@유효 수치와 증감 기호",
+        "parts=@기본값과 보정 내역"
+      ],
+      "key": "ui.stat.breakdown",
+      "ko": "{stat} {value} ({parts})",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2"
+    },
+    {
+      "args": [
+        "amount=@부호 있는 증감"
+      ],
+      "key": "ui.stat.combat",
+      "ko": "이번 전투 {amount}",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2"
+    },
+    {
+      "args": [
+        "amount=@부호 있는 증감"
+      ],
+      "key": "ui.stat.position",
+      "ko": "앞자리 {amount}",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2"
+    },
+    {
+      "args": [
+        "amount=@부호 있는 증감"
+      ],
+      "key": "ui.stat.relic",
+      "ko": "유물 {amount}",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2"
+    },
+    {
+      "args": [
+        "name=@출처 이름",
+        "amount=@부호 있는 증감"
+      ],
+      "key": "ui.stat.source",
+      "ko": "{name} {amount}",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2"
+    },
+    {
+      "args": [
+        "rounds=@남은 라운드",
+        "amount=@부호 있는 증감"
+      ],
+      "key": "ui.stat.timed",
+      "ko": "{rounds}라운드 효과 {amount}",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2"
+    },
+    {
+      "args": [
+        "status=@상태 이름",
+        "amount=@수치"
+      ],
+      "key": "ui.status.decays",
+      "ko": "{status} {amount} (라운드마다 1 감소)",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2·§13. 감소량 1은 RD-10 화상의 고정 규칙이다",
+      "numeral_ok": true
+    },
+    {
+      "args": [
+        "count=@칸에 못 보인 상태 수"
+      ],
+      "key": "ui.status.more",
+      "ko": "+{count}",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §13"
+    },
+    {
+      "args": [
+        "status=@상태 이름",
+        "rounds=@남은 라운드"
+      ],
+      "key": "ui.status.rounds",
+      "ko": "{status} {rounds}라운드",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2·§13"
+    },
+    {
+      "args": [
+        "status=@상태 이름"
+      ],
+      "key": "ui.status.standing",
+      "ko": "{status} (전장에 있는 동안)",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2·§13"
+    },
+    {
+      "args": [
+        "status=@상태 이름",
+        "amount=@수치"
+      ],
+      "key": "ui.status.stays",
+      "ko": "{status} {amount} (줄지 않음)",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §6.2·§13"
+    },
+    {
       "key": "ui.title.legacy_save",
       "ko": "이전 버전 저장은 그대로 보관되며 읽지 않습니다"
     },
@@ -4562,6 +4910,24 @@
     {
       "key": "ui.title.run_in_progress",
       "ko": "진행 중인 런이 있습니다. 이어하기 후 일시정지 메뉴에서 포기할 수 있습니다"
+    },
+    {
+      "key": "ui.zone.floor_debuffs",
+      "ko": "층 디버프",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §10.1"
+    },
+    {
+      "key": "ui.zone.node_buffs",
+      "ko": "노드 버프",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §10.1"
+    },
+    {
+      "args": [
+        "zone=@구역 이름"
+      ],
+      "key": "ui.zone.none",
+      "ko": "{zone} 없음",
+      "note": "IMP-099 EXEC-04 F02, RD-20 §10.1"
     },
     {
       "key": "world.background",

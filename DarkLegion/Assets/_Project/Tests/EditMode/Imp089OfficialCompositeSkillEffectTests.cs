@@ -484,6 +484,36 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(50, boss.CurrentHP, "독립 보스 본체는 적 몬스터 집합 밖");
         }
 
+        /// <summary>QA-03b (#258 → #395): 실제 공식 인카운터의 대기열 충원과 SK05 후속 광역의 결합. 1단계 뒤에 나온 적은 2단계 피해를 받지 않는다.</summary>
+        [TestCase(false, 1)]
+        [TestCase(true, 2)]
+        public void Qa03b_ElementSk05_FollowUpSkipsEnemiesReinforcedFromTheQueue(bool followUpKillsToo, int reinforced)
+        {
+            var session = OfficialBattleFixture.Open("ENC.F2.N3", "ELE");
+            var ctx = session.Context;
+            var sink = new RecordingSink();
+            ctx.Events.Sink = sink;
+            Assert.AreEqual(2, ctx.EnemyReserveQueueCount, "전제: 대기 적 2");
+            var before = ctx.Enemies.ToList();
+            Assert.AreEqual(2, before.Count, "전제: 지정 대상 하나와 생존자 하나");
+            var target = before[0];
+            target.CurrentHP = 1;
+            if (followUpKillsToo) before[1].CurrentHP = 1;
+            var card = OfficialBattleFixture.Give(session, "RD15_C_ELE_SK05");
+
+            Assert.AreEqual(PlayResult.Ok, ctx.PlayCard(card, target));
+
+            var joined = ctx.Enemies.Except(before).ToList();
+            Assert.AreEqual(reinforced, joined.Count, "비운 칸마다 하나씩 충원");
+            Assert.AreEqual(2 - reinforced, ctx.EnemyReserveQueueCount);
+            var events = sink.Batches.SelectMany(b => b.Events).ToList();
+            var damaged = events.Where(e => e.Kind == BattleEventKind.DamageApplied).ToList();
+            CollectionAssert.AreEquivalent(before.Select(e => e.EntityId), damaged.Select(d => d.TargetEntityId), "처음부터 있던 적만 한 번씩 맞는다");
+            foreach (var enemy in joined) Assert.AreEqual(enemy.MaxHP.FinalValue, enemy.CurrentHP, "충원된 적은 피해가 없다");
+            int firstJoin = events.FindIndex(e => (e.DetailCode ?? "").StartsWith("Reinforce:", StringComparison.Ordinal));
+            Assert.Greater(firstJoin, events.IndexOf(damaged.Last()), "충원은 후속 광역까지 끝난 뒤");
+        }
+
         [Test]
         public void Test03_ElementSk05_SurvivedNoFollowUp_ShieldAbsorbedCountsAsSurvived()
         {

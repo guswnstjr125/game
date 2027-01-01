@@ -406,13 +406,13 @@ namespace DarkLegion.UI
         /// 스크롤 목록 선택 창 (부활 대상·카드 선택 공용). 항목을 누르면 한 번만 실행하고 닫는다.
         /// 확인 버튼은 숨기고 아래 [취소]만 둔다.
         /// </summary>
-        void ShowPicker(string headingText, string name, PickerItem[] items, float row = 56f)
+        void ShowPicker(string headingText, string name, PickerItem[] items, float row = 64f)
         {
             ClearReviveTargets();
             ShowModal("", CloseModal, "취소");
             _picking = true;
             _modalRoot.Find("Confirm").gameObject.SetActive(false);
-            var heading = Box(_modalRoot, Color.clear, 860, headingText.Contains("\n") ? 84 : 44);
+            var heading = Box(_modalRoot, Color.clear, 860, headingText.Contains("\n") ? 88 : 44);
             heading.GetComponent<Image>().raycastTarget = false;
             Place(heading, 0f, 232f);
             Label(heading, headingText, 22);

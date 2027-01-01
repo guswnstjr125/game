@@ -28,7 +28,7 @@ namespace DarkLegion.UI
             UiKit.Shrink(UiKit.Text(Root, "ResultBosses", "쓰러뜨린 보스: " + (run.BossKills.Count == 0 ? "없음"
                 : string.Join(", ", run.BossKills.Select(b => b.Floor + "층 " + Host.NameOf(b.BossDefinitionId)))), 26, 0f, 245f, 1760f, 76f));
 
-            RunHud.Row(Host, Root, "유물", run.FinalRelicIds.Select(id =>
+            RunHud.Row(Host, Root, "유물", run.FinalRelicIds.Select(id => (HudChip)
                 ("Relic_" + id, Host.NameOf(id), RunLabels.RelicKind(text, id) + " · " + Host.NameOf(id), text.RelicDescription(id))).ToList(), 160f);
 
             // 유물 칸은 설명만 띄운다. 초점이 그리로 가도 Enter는 화면에 적힌 대로 타이틀이다 (SCR-09).

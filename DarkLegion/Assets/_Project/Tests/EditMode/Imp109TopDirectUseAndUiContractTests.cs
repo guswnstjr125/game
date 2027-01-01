@@ -355,16 +355,16 @@ namespace DarkLegion.Tests.EditMode
         }
 
         // =====================================================================
-        // TP-16 & TP-26: 화면 스냅샷·TOP 문구 3종·OfficialText 679키·[MISSING] 0건
+        // TP-16 & TP-26: 화면 스냅샷·TOP 문구 3종·OfficialText 737키·[MISSING] 0건
         // =====================================================================
 
         [Test]
-        public void TP16_TP26_UiSnapshotTopKeys_RelicHud_OfficialText679_NoMissing()
+        public void TP16_TP26_UiSnapshotTopKeys_RelicHud_OfficialText737_NoMissing()
         {
-            // 1) OfficialText 679키(기존 668 + D-120의 화면 문구 11) 및 TOP 카드 설명 12개에 "(부활 가능)" 미포함 확인
+            // 1) OfficialText 737키(기존 668 + D-120의 화면 문구 11 + IMP-099 EXEC-04의 화면 문구 58) 및 TOP 카드 설명 12개에 "(부활 가능)" 미포함 확인
             string textPath = Path.Combine(_repoRoot, "DarkLegion", "OfficialText", "official_text_ko.json");
             var texts = OfficialTextCatalog.Parse(File.ReadAllText(textPath));
-            Assert.AreEqual(679, texts.Keys.Count, "OfficialText 679키");
+            Assert.AreEqual(737, texts.Keys.Count, "OfficialText 737키");
             Assert.IsEmpty(texts.Errors);
             foreach (var key in new[] { "ui.card.top_used_revivable", "ui.card.top_used_non_revivable", "ui.card.top_already_used",
                 "relic.RD17-S01.desc", "relic.RD17-S02.desc", "relic.RD17-S03.desc", "relic.RD17-S04.desc" })

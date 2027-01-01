@@ -127,6 +127,66 @@ namespace DarkLegion.Core
         }
     }
 
+    /// <summary>능력치가 정의의 기본값과 달라진 까닭 (`RD-20` §6.2).</summary>
+    public enum StatPartKind
+    {
+        Base,
+        /// <summary>이번 전투에서 쌓인 증감. 사망 또는 전투 종료까지 남는다.</summary>
+        Combat,
+        /// <summary>남은 라운드가 있는 효과.</summary>
+        Timed,
+        NodeBuff,
+        Relic,
+        Position
+    }
+
+    /// <summary>유효 능력치를 이루는 값 하나. 화면은 더하거나 나누지 않고 그대로 보인다.</summary>
+    public sealed class StatPartView
+    {
+        public StatPartKind Kind;
+        public int Amount;
+        /// <summary>출처의 정의 ID. 모르면 null.</summary>
+        public string DefinitionId;
+        /// <summary>남은 라운드. 기한이 없으면 null.</summary>
+        public int? Rounds;
+
+        internal static List<StatPartView> Of(RuntimeStat stat)
+        {
+            var parts = new List<StatPartView> { new StatPartView { Kind = StatPartKind.Base, Amount = stat.BaseValue } };
+            int combat = stat.FinalValue - stat.BaseValue;
+            if (combat != 0) parts.Add(new StatPartView { Kind = StatPartKind.Combat, Amount = combat });
+            return parts;
+        }
+    }
+
+    /// <summary>특성 한도를 세는 단위 (`RD-15` 몬스터 표). 개체 한도와 원본 카드 한도는 다르다.</summary>
+    public enum TraitLimitScope
+    {
+        /// <summary>개체별, 라운드마다 다시 찬다.</summary>
+        Round,
+        /// <summary>개체별 전투 한도. 새로 소환된 개체는 처음부터 센다.</summary>
+        Entity,
+        /// <summary>원본 카드별 전투 한도. 재소환·부활해도 이어진다.</summary>
+        OriginalCard
+    }
+
+    /// <summary>한도가 있는 특성 하나의 남은 횟수 (`RD-20` §6.2 "남은 횟수 / 최대 횟수").</summary>
+    public sealed class TraitLimitView
+    {
+        public string EffectId;
+        public OfficialTraitTrigger Trigger;
+        public OfficialTraitKind Kind;
+        /// <summary>효과를 받는 쪽.</summary>
+        public OfficialTraitScope Target;
+        /// <summary>상태를 거는 특성이면 그 상태.</summary>
+        public StatusType? Status;
+        /// <summary>다른 아군의 죽음 가운데 토큰만 세는 특성.</summary>
+        public bool TokenOnly;
+        public TraitLimitScope Scope;
+        public int Remaining;
+        public int Max;
+    }
+
     /// <summary>설치한 함정 하나 (DC-UI-BTL-10). 순서가 곧 발동 순서다.</summary>
     public sealed class InstalledTrapView
     {

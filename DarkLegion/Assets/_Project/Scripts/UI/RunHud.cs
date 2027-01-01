@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using DarkLegion.Core;
 using TMPro;
 using UnityEngine;
@@ -16,46 +17,60 @@ namespace DarkLegion.UI
             UiKit.Button(root, "OpenDeck", "런 덱 " + run.Deck.Count + " (D)", 660f, 500f, 230f, 60f, host.OpenDeck);
             UiKit.Button(root, "OpenPause", "≡", 870f, 500f, 80f, 60f, host.OpenPause, 32);
 
-            var chips = new List<(string name, string text, string title, string body)>();
+            var chips = new List<HudChip>();
             foreach (var use in run.RelicUses)
             {
                 string name = host.NameOf(use.RelicId), limit = RunLabels.RelicLimit(use);
                 string prefix = use.IsStarter ? host.Display.OfficialText("ui.relic.starter_tag") + " " : "";
                 chips.Add(("Relic_" + use.RelicId, prefix + name + "\n" + limit, RunLabels.RelicKind(host.Display, use.RelicId) + " · " + name, RunLabels.RelicTip(host.Display, use)));
             }
-            Row(host, root, "유물", chips, 425f, run.RelicUses.Count > 0 && run.RelicUses[0].IsStarter);
+            Row(host, root, "유물", chips, 425f);
             chips.Clear();
             foreach (var buff in run.NodeBuffs)
                 chips.Add(("Buff_" + buff.DefinitionId, host.NameOf(buff.DefinitionId) + "\n남은 노드 " + buff.RemainingNodes, "노드 버프 · " + host.NameOf(buff.DefinitionId), RunLabels.NodeBuff(host, buff)));
+            Row(host, root, "노드 버프", chips, 350f, -945f, 205f, "ui.zone.node_buffs");
+            chips.Clear();
             foreach (var debuff in run.FloorDebuffs)
                 chips.Add(("Debuff_" + debuff.InstanceSequence, host.NameOf(debuff.DefinitionId) + "\n" + debuff.Value, "층 디버프 · " + host.NameOf(debuff.DefinitionId),
                     "수치 " + debuff.Value + ". " + (debuff.Purifiable ? "휴식에서 정화할 수 있습니다." : "정화할 수 없습니다.") + " 다음 층으로 가면 사라집니다."));
-            Row(host, root, "효과", chips, 350f);
+            Row(host, root, "층 디버프", chips, 350f, 225f, 945f, "ui.zone.floor_debuffs");
         }
 
-        internal static void Row(RunScreenController host, Transform root, string label, List<(string name, string text, string title, string body)> chips, float y, bool hasStarter = false)
+        /// <summary>한 구역: 이름표와 칩. 칩은 이름과 수치가 다 보이는 너비를 지키고, 넘치면 획득 순서 그대로 가로로 넘긴다 (RD-20 §10.1·§13).</summary>
+        /// <param name="key">이름표의 공식 문구 키. 없으면 <paramref name="label"/>을 그대로 보인다.</param>
+        internal static void Row(RunScreenController host, Transform root, string label, List<HudChip> chips, float y, float left = -945f, float right = 945f, string key = null)
         {
-            UiKit.Text(root, "Hud" + label, label + (chips.Count == 0 ? " 없음" : ""), 24, -880f, y, 130f, 64f, TextAlignmentOptions.MidlineLeft);
-            const float starterWidth = 254f;
-            float regular = Mathf.Min(230f, (1740f - (hasStarter ? starterWidth : 0f)) / Mathf.Max(1, chips.Count - (hasStarter ? 1 : 0)));
-            float left = -805f;
-            for (int i = 0; i < chips.Count; i++)
-            {
-                var chip = chips[i];
-                float width = hasStarter && i == 0 ? starterWidth : regular;
-                float x = left + width / 2f;
-                // 유물 13개까지 두 줄의 이름과 한도를 유지한다. 좁을 때는 글자 대신 여백을 줄인다.
-                bool compact = hasStarter && width < 155f;
-                var box = UiKit.Button(root, chip.name, chip.text, x, y, width - (compact ? 4f : 8f), 72f, () => { }, 21);
-                if (compact)
-                {
-                    var rect = box.GetComponentInChildren<TMP_Text>().rectTransform;
-                    rect.offsetMin = new Vector2(0f, 4f);
-                    rect.offsetMax = new Vector2(0f, -4f);
-                }
-                host.Tip(box.gameObject, chip.title, chip.body);
-                left += width;
-            }
+            const float labelWidth = 140f;
+            string shown = key == null ? label : host.Display.OfficialText(key);
+            if (chips.Count == 0) shown = host.Display.OfficialText("ui.zone.none", ("zone", shown));
+            UiKit.Text(root, "Hud" + label, shown, 24, left + (chips.Count == 0 ? 100f : labelWidth / 2f), y, chips.Count == 0 ? 200f : labelWidth, 64f, TextAlignmentOptions.MidlineLeft);
+            if (chips.Count == 0) return;
+            float width = right - left - labelWidth, even = Mathf.Min(230f, width / chips.Count);
+            var widths = chips.Select(c => Mathf.Max(ChipNeed(root, c.Text) + 8f, even)).ToArray();
+            var row = UiKit.ScrollRow(root, "Row" + label, right - width / 2f, y, width, 72f, widths.Sum());
+            for (int i = 0; i < chips.Count; i++) host.Tip(row.AddButton(chips[i].Name, chips[i].Text, widths[i], 72f, 21).gameObject, chips[i].Title, chips[i].Body);
+            row.Done();
         }
+
+        internal const float ZoneLabel = 100f;
+
+        /// <summary>글이 줄바꿈 없이 다 보이는 칩 너비 (칩 사이 간격 포함).</summary>
+        internal static float ChipNeed(Transform parent, string text)
+        {
+            var ruler = UiKit.Text(parent, "Ruler", "", 21, 0f, 0f, 1872f, 80f);
+            float need = ruler.GetPreferredValues(text).x + 24f;
+            Object.DestroyImmediate(ruler.gameObject);
+            return need;
+        }
+
+        internal static float ZoneNeed(Transform parent, List<HudChip> chips) => chips.Count == 0 ? 0f : ZoneLabel + chips.Sum(c => ChipNeed(parent, c.Text)) + 1f;
+    }
+
+    /// <summary>유물·노드 버프·층 디버프 한 칸: 물건 이름, 칸의 글, 짧은 상세.</summary>
+    readonly struct HudChip
+    {
+        internal readonly string Name, Text, Title, Body;
+        HudChip(string name, string text, string title, string body) { Name = name; Text = text; Title = title; Body = body; }
+        public static implicit operator HudChip((string name, string text, string title, string body) chip) => new HudChip(chip.name, chip.text, chip.title, chip.body);
     }
 }

@@ -20,6 +20,21 @@ namespace DarkLegion.UI
         static readonly Color EnemyBack = new Color(0.24f, 0.13f, 0.14f, 1f);
         static readonly Color SelectableColor = new Color(0.5f, 0.28f, 0.08f, 1f);
         static readonly Color Quiet = new Color(0.62f, 0.65f, 0.72f, 1f);
+        /// <summary>버튼 색 위의 보조 글자. 대비 4.5:1을 넘긴다 (RD-20 §13).</summary>
+        static readonly Color KeyHint = new Color(0.76f, 0.79f, 0.86f, 1f);
+
+        /// <summary>칸 위 보조 글자의 색. 고르거나 가리킨 칸처럼 바탕이 밝아 대비 4.5:1이 안 되면 흰색을 쓴다 (RD-20 §13).</summary>
+        static Color On(RectTransform box, Color tint)
+        {
+            float text = Luminance(tint), back = Luminance(box.GetComponent<Image>().color);
+            return text + 0.05f >= 4.5f * (back + 0.05f) ? tint : Color.white;
+        }
+
+        static float Luminance(Color color)
+        {
+            var c = color.linear;
+            return (0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b) * color.a;
+        }
 
         RectTransform _board;
         RectTransform _playerRow;
@@ -68,9 +83,11 @@ namespace DarkLegion.UI
             Line(box, "Hp", "HP " + snap.Hp + "/" + snap.MaxHp, 30, 110f, 46f);
             Bar(box, 176f, 78f, snap.Hp, snap.MaxHp);
             Line(box, "Shield", snap.PlayerShield > 0 ? "보호막 " + snap.PlayerShield : "", 24, 45f, 36f);
-            Line(box, "Statuses", StatusText(snap.PlayerStatuses), 24, -50f, 130f, 21);
+            DrawStatuses(box, snap.PlayerStatuses, 24, -50f, 130f);
             Line(box, "Incoming", snap.IncomingDamage > 0 ? "예상 피해 " + snap.IncomingDamage : "", 24, -160f, 38f).color = Warn;
-            if (snap.IncomingDamage > 0) Tip?.Invoke(box.gameObject, "예상 피해 " + snap.IncomingDamage, "지금 예고대로면 받을 피해의 합계입니다. 보호막이 먼저 막습니다. 상태나 대상이 바뀌면 달라집니다.");
+            if (snap.IncomingDamage > 0) Tip?.Invoke(box.gameObject, "예상 피해 " + snap.IncomingDamage, "지금 예고대로면 받을 피해의 합계입니다. 보호막이 먼저 막습니다. 상태나 대상이 바뀌면 달라집니다."
+                + (snap.PlayerStatuses.Length == 0 ? "" : "\n" + StatusList(snap.PlayerStatuses)));
+            else if (snap.PlayerStatuses.Length > 0) Tip?.Invoke(box.gameObject, Display.OfficialText("log.player"), StatusList(snap.PlayerStatuses));
         }
 
         /// <summary>런에서 이어지는 효과 한 줄: 유물(획득 순과 발동 한도), 노드 버프, 층 디버프 (DC-UI-BTL-16).</summary>
@@ -78,42 +95,62 @@ namespace DarkLegion.UI
         {
             UiKit.Clear(_effectRow);
             if (!_session.Context.UsesOfficialCombat) return;
-            var chips = new List<(string name, string text, string title, string body)>();
+            var chips = new[] { new List<HudChip>(), new List<HudChip>(), new List<HudChip>() };
             foreach (var use in snap.Relics)
             {
                 string name = NameOf(use.RelicId), limit = RunLabels.RelicLimit(use);
                 string prefix = use.IsStarter ? Display.OfficialText("ui.relic.starter_tag") + " " : "";
-                chips.Add(("Relic_" + use.RelicId, prefix + name + (limit == "" ? "" : use.Used ? " 0/1" : " 1/1"), RunLabels.RelicKind(Display, use.RelicId) + " · " + name, RunLabels.RelicTip(Display, use)));
+                chips[0].Add(("Relic_" + use.RelicId, prefix + name + (limit == "" ? "" : use.Used ? " 0/1" : " 1/1"), RunLabels.RelicKind(Display, use.RelicId) + " · " + name, RunLabels.RelicTip(Display, use)));
             }
             foreach (var buff in snap.NodeBuffs)
             {
                 string name = NameOf(buff.DefinitionId);
-                chips.Add(("Buff_" + buff.DefinitionId, buff.RemainingNodes + "노드 " + name, "노드 버프 · " + name, Display.OfficialText("nodebuff." + buff.DefinitionId + ".desc", ("value", buff.Value))
+                chips[1].Add(("Buff_" + buff.DefinitionId, buff.RemainingNodes + "노드 " + name, "노드 버프 · " + name, Display.OfficialText("nodebuff." + buff.DefinitionId + ".desc", ("value", buff.Value))
                     + "\n남은 노드 " + buff.RemainingNodes + " (칸을 끝낼 때마다 1 감소). 다음 층으로 가면 사라집니다."));
             }
             foreach (var debuff in snap.FloorDebuffs)
             {
                 string name = NameOf(debuff.DefinitionId);
-                chips.Add(("Debuff_" + debuff.InstanceSequence, name + " " + debuff.Value, "층 디버프 · " + name, "수치 " + debuff.Value + ". "
+                chips[2].Add(("Debuff_" + debuff.InstanceSequence, name + " " + debuff.Value, "층 디버프 · " + name, "수치 " + debuff.Value + ". "
                     + (debuff.Purifiable ? "휴식에서 정화할 수 있습니다." : "정화할 수 없습니다.") + " 다음 층으로 가면 사라집니다."));
             }
-            // 글이 다 보이는 너비를 먼저 주고 남는 자리를 똑같이 나눈다. 시작 유물까지 13개여도 이름과 한도가 보인다. 그래도 모자라면 말줄임한다 (§7.7).
-            var ruler = UiKit.Text(_effectRow, "Ruler", "", 21, 0f, 0f, 1872f, 40f);
-            var needs = chips.Select(c => ruler.GetPreferredValues(c.text).x + 17f).ToArray();
-            DestroyImmediate(ruler.gameObject);
-            float sum = needs.Sum(), scale = Mathf.Min(1f, 1872f / Mathf.Max(1f, sum)), spare = Mathf.Max(0f, 1872f - sum) / Mathf.Max(1, chips.Count);
-            float left = -936f;
-            for (int i = 0; i < chips.Count; i++)
+            // 버프와 디버프는 유물과 섞지 않고, 필요한 만큼만(상한까지) 차지한다.
+            float debuffs = Mathf.Min(RunHud.ZoneNeed(_effectRow, chips[2]), 420f), buffs = Mathf.Min(RunHud.ZoneNeed(_effectRow, chips[1]), 560f);
+            float relics = 1888f - (debuffs > 0f ? debuffs + 12f : 0f) - (buffs > 0f ? buffs + 12f : 0f);
+            float left = -944f;
+            foreach (var (zone, label, list, width) in new[] { ("RelicZone", "", chips[0], relics), ("BuffZone", Display.OfficialText("ui.zone.node_buffs"), chips[1], buffs), ("DebuffZone", Display.OfficialText("ui.zone.floor_debuffs"), chips[2], debuffs) })
             {
-                var chip = chips[i];
-                float width = Mathf.Min(needs[i] * scale + spare, Mathf.Max(250f, needs[i]));
-                float x = left + width / 2f;
-                var box = UiKit.Box(_effectRow, chip.name, chip.name[0] == 'D' ? EnemyBack : UiKit.Panel, x, 0f, width - Mathf.Min(8f, 4f + spare), 40f);
-                Line(box, "Text", chip.text, 22, 0f, 34f, 21);
-                Tip?.Invoke(box.gameObject, chip.title, chip.body);
-                left += width;
+                if (list.Count == 0 && zone != "RelicZone") continue;
+                DrawZone(zone, label, list, left, width);
+                left += width + 12f;
             }
         }
+
+        /// <summary>효과 줄의 구역 하나. 칩은 글이 다 보이는 너비를 지키고, 넘치면 순서대로 가로로 넘긴다 (RD-20 §13).</summary>
+        void DrawZone(string zone, string label, List<HudChip> chips, float left, float width)
+        {
+            if (label != "")
+            {
+                UiKit.Text(_effectRow, zone + "Label", label, 21, left + RunHud.ZoneLabel / 2f, 0f, RunHud.ZoneLabel, 40f, TextAlignmentOptions.MidlineLeft).color = Quiet;
+                left += RunHud.ZoneLabel;
+                width -= RunHud.ZoneLabel;
+            }
+            var needs = chips.Select(c => RunHud.ChipNeed(_effectRow, c.Text)).ToArray();
+            float sum = needs.Sum(), spare = Mathf.Max(0f, width - sum) / Mathf.Max(1, chips.Count);
+            var widths = needs.Select(n => Mathf.Max(n, Mathf.Min(n + spare, 250f))).ToArray();
+            _zoneAt.TryGetValue(zone, out float at);
+            var row = UiKit.ScrollRow(_effectRow, zone, left + width / 2f, 0f, width, 44f, widths.Sum(), at);
+            for (int i = 0; i < chips.Count; i++)
+            {
+                var box = row.Add(chips[i].Name, zone == "DebuffZone" ? EnemyBack : UiKit.Panel, widths[i], 40f);
+                Line(box, "Text", chips[i].Text, 22, 0f, 34f, 21);
+                Tip?.Invoke(box.gameObject, chips[i].Title, chips[i].Body);
+            }
+            row.Done(offset => _zoneAt[zone] = offset);
+        }
+
+        /// <summary>구역마다 넘겨 둔 자리. 다시 그려도 보던 곳에 머문다.</summary>
+        readonly Dictionary<string, float> _zoneAt = new Dictionary<string, float>();
 
         void DrawAllies(BattleScreenSnapshot snap)
         {
@@ -137,10 +174,10 @@ namespace DarkLegion.UI
             var evolution = slot.Evolution;
             if (evolution == null)
             {
-                if (slot.FusionResult) Line(box, "Growth", "융합 결과", 21, -121f, 32f).color = UiKit.Focused;
+                if (slot.FusionResult) Line(box, "Growth", "융합 결과", 21, -121f, 32f).color = On(box, UiKit.Focused);
                 return;
             }
-            Line(box, "Growth", evolution.NeedsSeed ? "씨앗 필요" : "진화 " + evolution.Progress + "/" + evolution.Required, 21, -107f, 32f).color = evolution.NeedsSeed ? Warn : UiKit.Focused;
+            Line(box, "Growth", evolution.NeedsSeed ? "씨앗 필요" : "진화 " + evolution.Progress + "/" + evolution.Required, 21, -111f, 32f).color = On(box, evolution.NeedsSeed ? Warn : UiKit.Focused);
             Cut(Line(box, "NextForm", "→ " + NameOf(evolution.Next[0]) + (evolution.Next.Count > 1 ? " 외" : ""), 21, -134f, 32f));
         }
 
@@ -166,9 +203,9 @@ namespace DarkLegion.UI
                 Connect(box, slot, false, () => ClickEnemy(slot));
                 if (!slot.Occupied) continue;
                 if (snap.BossBattle) Corner(box, "하수인", Quiet).name = "Minion";
-                Line(box, "Badge", Badge(slot), 21, -130f, 34f).color = Warn;
                 var intent = Spot(_intentRow, "Intent_" + (i + 1), BattleLayout.Intent(i), Color.clear);
                 DrawIntent(intent, slot, 6f, 64f);
+                DrawBadges(box, -130f, intent, 54f, slot);
                 PointAtTarget(box, slot);
                 PointAtTarget(intent, slot);
             }
@@ -194,18 +231,19 @@ namespace DarkLegion.UI
                 return;
             }
             UiKit.Frame(box, 200f, 400f, 3f, new Color(0.75f, 0.35f, 0.3f, 1f));
-            DrawIntent(UiKit.Box(box, "BossIntent", Color.clear, 0f, 162f, 188f, 66f), boss, 0f, 64f);
-            Line(box, "Badge", Badge(boss), 21, 114f, 32f).color = Warn;
+            var intent = UiKit.Box(box, "BossIntent", Color.clear, 0f, 162f, 188f, 66f);
+            DrawIntent(intent, boss, 0f, 64f);
+            DrawBadges(box, 114f, intent, 58f, boss);
             Line(box, "Name", NameOf(boss.DataId), 26, 82f, 40f, 21);
             Line(box, "Hp", "HP " + boss.Hp + "/" + boss.MaxHp, 28, 44f, 42f);
             Bar(box, 176f, 18f, boss.Hp, boss.MaxHp);
             var info = boss.BossInfo;
             if (info != null && info.PhaseHp > 0 && info.Phase < info.PhaseCount)
                 UiKit.Box(box, "PhaseMark", Color.white, 176f * info.PhaseHp / boss.MaxHp - 88f, 18f, 3f, 18f).GetComponent<Image>().raycastTarget = false;
-            Line(box, "Stats", "ATK " + boss.Atk + "  DEF " + boss.Def, 22, -8f, 34f);
-            Line(box, "Shield", boss.Shield > 0 ? "보호막 " + boss.Shield : "", 21, -38f, 32f);
-            Line(box, "Statuses", StatusText(boss.Statuses), 21, -68f, 34f, 21);
-            Line(box, "BossInfo", BossText(info), 21, -142f, 114f, 21).lineSpacing = -20f;
+            DrawStats(box, boss, -8f);
+            Line(box, "Shield", boss.Shield > 0 ? "보호막 " + boss.Shield : "", 21, -34f, 32f);
+            DrawStatuses(box, boss.Statuses, 21, -70f, 60f);
+            Line(box, "BossInfo", BossText(info), 21, -147f, 106f, 21).lineSpacing = -28f;
             Connect(box, boss, false, () => ClickEnemy(boss));
             PointAtTarget(box, boss);
         }
@@ -279,7 +317,8 @@ namespace DarkLegion.UI
         {
             // 대상을 다시 고를 예고는 피해가 아직 없다. 0으로 채우지 않는다 (RD-20 §9.1 P2-5).
             string hits = (intent.DamageKnown ? intent.Damage.ToString() : "") + (intent.Repeat > 1 ? "×" + intent.Repeat : "");
-            string target = intent.WillRetarget && intent.TargetDataId == null && !intent.TargetsPlayer ? "" : "\n→ " + TargetName(intent);
+            // 예고한 대상이 무효면 그 대상을 가리키지 않는다. 새 대상은 실행 직전에 정해진다.
+            string target = intent.WillRetarget ? "" : "\n→ " + TargetName(intent);
             switch (intent.Action)
             {
                 case IntentAction.Waiting: return "이번 라운드\n행동 없음";
@@ -298,18 +337,26 @@ namespace DarkLegion.UI
 
         string TargetName(IntentView intent) => intent.TargetsPlayer ? "플레이어" : intent.TargetDataId == null ? "대상 없음" : NameOf(intent.TargetDataId);
 
-        /// <summary>예고에 붙는 조건. 여러 개면 먼저 알아야 할 것 하나를 칸에 보이고 나머지는 상세에 모두 보인다.</summary>
-        static string Badge(SlotView slot) => Badges(slot).FirstOrDefault() ?? "";
+        /// <summary>예고에 붙는 조건을 모두 그린다. 첫째는 칸 안에, 나머지는 예고 위로 한 줄씩 쌓는다. 서로 가리거나 줄이지 않는다 (RD-20 §9.1).</summary>
+        void DrawBadges(RectTransform box, float y, RectTransform intent, float above, SlotView slot)
+        {
+            // 대상을 다시 고른다는 말에는 바뀔 수 있다는 뜻이 들어 있다.
+            string redundant = slot.IntentInfo != null && slot.IntentInfo.WillRetarget ? Display.OfficialText("ui.intent.can_change") : null;
+            var badges = Badges(slot).Where(b => b != redundant).ToArray();
+            Line(box, "Badge", badges.FirstOrDefault() ?? "", 21, y, 32f).color = Warn;
+            for (int i = 1; i < badges.Length; i++) Line(intent, "Badge_" + (i + 1), badges[i], 21, above + 30f * (i - 1), 32f).color = Warn;
+        }
 
-        static IEnumerable<string> Badges(SlotView slot)
+        /// <summary>예고에 붙는 조건 전부, 먼저 알아야 할 것부터. 대상 변경은 대상 이름을 뺀 까닭이라 가장 앞이다.</summary>
+        IEnumerable<string> Badges(SlotView slot, bool traps = true)
         {
             var intent = slot.IntentInfo;
             if (intent == null) yield break;
-            if (intent.Blocked) yield return "차단 예정";
-            if (intent.ExecuteRisk) yield return "처형 위험!";
-            if (intent.Traps.Length > 0) yield return "발동 함정 " + string.Join("·", intent.Traps);
-            if (intent.WillRetarget) yield return "대상 변경 예정";
-            if (intent.CanChange) yield return "변경 가능";
+            if (intent.WillRetarget) yield return Display.OfficialText("ui.intent.retarget");
+            if (intent.Blocked) yield return Display.OfficialText("ui.intent.blocked");
+            if (intent.ExecuteRisk) yield return Display.OfficialText("ui.intent.execute_risk");
+            if (traps && intent.Traps.Length > 0) yield return Display.OfficialText("ui.intent.traps", ("orders", string.Join("·", intent.Traps)));
+            if (intent.CanChange) yield return Display.OfficialText("ui.intent.can_change");
         }
 
         static string ReadyText(SlotView slot)
@@ -351,7 +398,7 @@ namespace DarkLegion.UI
         static TMP_Text Corner(RectTransform box, string text, Color color)
         {
             var label = UiKit.Text(box, "Corner", text, 21, 16f, 132f, 126f, 34f, TextAlignmentOptions.MidlineRight);
-            label.color = color;
+            label.color = On(box, color);
             return label;
         }
 
@@ -359,15 +406,19 @@ namespace DarkLegion.UI
         void PointAtTarget(RectTransform from, SlotView slot)
         {
             var intent = slot.IntentInfo;
-            if (intent == null || intent.Traps.Length == 0 && !intent.TargetsPlayer && intent.TargetUnitId == null && intent.AreaUnitIds.Length == 0) return;
+            if (intent == null) return;
+            // 무효가 된 대상은 살아 있어도(도발 등) 잇지 않는다. 대상을 다시 고르면 새 예고로 다시 그린다.
+            bool player = intent.TargetsPlayer && !intent.WillRetarget;
+            string ally = intent.WillRetarget ? null : intent.TargetUnitId;
+            if (intent.Traps.Length == 0 && !player && ally == null && intent.AreaUnitIds.Length == 0) return;
             var hover = from.gameObject.AddComponent<HoverTip>();
             hover.Show = _ =>
             {
                 UiKit.Clear(_linkRow);
                 var snap = _session.Capture();
-                if (intent.TargetsPlayer) Link(from, _playerRow.Find("Player"));
+                if (player) Link(from, _playerRow.Find("Player"));
                 for (int i = 0; i < snap.Allies.Length; i++)
-                    if (snap.Allies[i].Occupied && (snap.Allies[i].UnitId == intent.TargetUnitId || intent.AreaUnitIds.Contains(snap.Allies[i].UnitId)))
+                    if (snap.Allies[i].Occupied && (snap.Allies[i].UnitId == ally || intent.AreaUnitIds.Contains(snap.Allies[i].UnitId)))
                         Link(from, _allyRow.Find("Ally_" + (i + 1)));
                 foreach (int order in intent.Traps) Mark(_trapRow.Find("Trap_" + order), "TrapTarget");
             };
@@ -404,7 +455,7 @@ namespace DarkLegion.UI
             string text = "\n\n예고: " + IntentText(intent).Replace("\n", " ");
             if (intent.StatusId != null) text += "\n맞으면 " + Display.StatusName(new StatusView { OfficialId = intent.StatusId }) + " " + intent.StatusAmount;
             if (intent.Traps.Length > 0) text += "\n발동할 함정: " + string.Join(", ", intent.Traps.Select(n => n + "번"));
-            string badges = string.Join(", ", Badges(slot).Where(b => !b.StartsWith("발동 함정")));
+            string badges = string.Join(", ", Badges(slot, traps: false));
             if (badges != "") text += "\n" + badges;
             if (intent.Action == IntentAction.Execution) text += "\n대상의 HP가 최대의 절반 이하면 보호막과 방어를 무시하고 쓰러뜨립니다. 아니면 일반 공격입니다.";
             if (intent.Damage > 0) text += "\n예상 피해입니다. 실제 피해는 행동 직전에 정해집니다.";
@@ -428,19 +479,19 @@ namespace DarkLegion.UI
         {
             var box = Spot(row, name, area, slot.Occupied || color != AllyBack && color != EnemyBack ? color : Color.clear);
             var number = UiKit.Text(box, "Number", (index + 1).ToString(), 21, -66f, 132f, 30f, 34f);
-            number.color = Quiet;
+            number.color = On(box, Quiet);
             if (!slot.Occupied)
             {
                 Dashed(box, area.Width, area.Height);
-                Line(box, "Empty", "빈 칸", 24, 0f, 40f).color = Quiet;
+                Line(box, "Empty", "빈 칸", 24, 0f, 40f).color = On(box, Quiet);
                 return box;
             }
             Line(box, "Name", NameOf(slot.DataId), 24, 84f, 72f, 21);
-            Line(box, "Hp", "HP " + slot.Hp + "/" + slot.MaxHp, 26, 32f, 40f, 21);
+            Line(box, "Hp", "HP " + slot.Hp + "/" + slot.MaxHp, 28, 33f, 42f, 21);
             Bar(box, 148f, 9f, slot.Hp, slot.MaxHp);
-            Line(box, "Stats", "ATK " + slot.Atk + " DEF " + slot.Def, 22, -13f, 34f, 21);
-            Line(box, "Shield", slot.Shield > 0 ? "보호막 " + slot.Shield : "", 21, -44f, 32f);
-            Line(box, "Statuses", StatusText(slot.Statuses), 21, -80f, 40f, 21);
+            DrawStats(box, slot, -15f);
+            Line(box, "Shield", slot.Shield > 0 ? "보호막 " + slot.Shield : "", 21, -40f, 32f);
+            DrawStatuses(box, slot.Statuses, 21, -75f, 60f);
             return box;
         }
 
@@ -495,11 +546,119 @@ namespace DarkLegion.UI
             return UiKit.Card;
         }
 
-        string StatusText(StatusView[] statuses) => string.Join("  ", statuses.Select(s => Display.StatusName(s) + (s.Amount > 0 ? s.Amount.ToString() : "")));
+        // ===== 능력치 보정·상태·한도 (RD-20 §6.2·§13) =====
+
+        /// <summary>한 칸에 늘 보이는 상태의 수. 넘치면 +N으로 줄이고 전체는 올려 보거나 우클릭 상세에서 읽는다.</summary>
+        const int StatusLimit = 4;
+
+        static readonly Color Raised = new Color(0.60f, 0.95f, 0.65f, 1f);
+        static readonly Color Lowered = new Color(1f, 0.66f, 0.58f, 1f);
+
+        /// <summary>기본값보다 크면 ↑, 작으면 ↓. 같으면 없다.</summary>
+        static string Arrow(IReadOnlyList<StatPartView> parts)
+        {
+            int change = parts.Skip(1).Sum(p => p.Amount);
+            return change > 0 ? "↑" : change < 0 ? "↓" : "";
+        }
+
+        static void DrawStats(RectTransform box, SlotView slot, float y)
+        {
+            var label = Line(box, "Stats", "ATK " + slot.Atk + Arrow(slot.AtkParts) + " DEF " + slot.Def + Arrow(slot.DefParts), 22, y, 42f, 21);
+            label.rectTransform.sizeDelta = new Vector2(box.sizeDelta.x - 4f, 42f);
+            UiProductText.ColorArrows(label, On(box, Raised), On(box, Lowered));
+            if (label.GetPreferredValues(label.text, float.PositiveInfinity, float.PositiveInfinity).x > label.rectTransform.sizeDelta.x) label.characterSpacing = Tight;
+        }
+
+        /// <summary>한 줄이 칸보다 조금 길 때 글자를 줄이는 대신 좁히는 자간 (1/100 em).</summary>
+        const float Tight = -6f;
+
+        /// <summary>기본값과 달라진 능력치의 내역. 달라진 것이 없으면 빈 글.</summary>
+        string StatList(SlotView slot)
+        {
+            string Of(string name, int value, IReadOnlyList<StatPartView> parts) => parts.Count < 2 ? ""
+                : Display.OfficialText("ui.stat.breakdown", ("stat", name), ("value", value + Arrow(parts)), ("parts", string.Join(", ", parts.Select(PartText))));
+            return string.Join("\n", new[] { Of("ATK", slot.Atk, slot.AtkParts), Of("DEF", slot.Def, slot.DefParts) }.Where(t => t != ""));
+        }
+
+        string PartText(StatPartView part)
+        {
+            string amount = part.Amount < 0 ? "−" + -part.Amount : (part.Kind == StatPartKind.Base ? "" : "+") + part.Amount;
+            switch (part.Kind)
+            {
+                case StatPartKind.Base: return Display.OfficialText("ui.stat.base", ("amount", amount));
+                case StatPartKind.Combat: return Display.OfficialText("ui.stat.combat", ("amount", amount));
+                case StatPartKind.Timed: return Display.OfficialText("ui.stat.timed", ("rounds", part.Rounds), ("amount", amount));
+                case StatPartKind.NodeBuff: return Display.OfficialText("ui.stat.source", ("name", NameOf(part.DefinitionId)), ("amount", amount));
+                case StatPartKind.Position: return Display.OfficialText("ui.stat.position", ("amount", amount));
+                default: return Display.OfficialText("ui.stat.relic", ("amount", amount));
+            }
+        }
+
+        string StatusText(StatusView status) => Display.StatusName(status) + (status.Amount > 0 ? status.Amount.ToString() : "");
+
+        /// <summary>모든 상태의 이름과 수치, 남은 기간.</summary>
+        string StatusList(StatusView[] statuses) => string.Join(", ", statuses.Select(s => s.InRounds ? Display.OfficialText("ui.status.rounds", ("status", Display.StatusName(s)), ("rounds", s.Amount))
+            : s.Amount == 0 ? Display.OfficialText("ui.status.standing", ("status", Display.StatusName(s)))
+            : Display.OfficialText(s.OfficialId == StatusView.OfficialIdOf(StatusType.Burn) ? "ui.status.decays" : "ui.status.stays", ("status", Display.StatusName(s)), ("amount", s.Amount))));
+
+        void DrawStatuses(RectTransform box, StatusView[] statuses, int size, float y, float height)
+        {
+            var label = Line(box, "Statuses", "", size, y, height, 21);
+            label.rectTransform.sizeDelta = new Vector2(box.sizeDelta.x - 4f, height);
+            label.lineSpacing = -28f;
+            // 이름이 긴 도발을 앞에 둔다. 짧은 상태와 한 줄에 놓여야 넷이 두 줄에 들어간다.
+            var shown = statuses.OrderBy(s => s.Amount > 0).Take(StatusLimit).Select(StatusText).ToArray();
+            label.text = StatusLines(label, shown, statuses.Length > StatusLimit ? Display.OfficialText("ui.status.more", ("count", statuses.Length - StatusLimit)) : "");
+        }
+
+        /// <summary>한 줄에 다 들어가면 한 줄, 아니면 두 줄로 나눈다. 순서를 지키는 나눔을 먼저 고른다.</summary>
+        static string StatusLines(TMP_Text label, string[] shown, string more)
+        {
+            float room = label.rectTransform.sizeDelta.x;
+            bool Fits(string line) => label.GetPreferredValues(line, float.PositiveInfinity, float.PositiveInfinity).x <= room;
+            string Row(IEnumerable<string> items) => string.Join(" ", items.Where(t => t != ""));
+            string all = Row(shown.Append(more));
+            if (shown.Length < 2 || Fits(all)) return all;
+            string Split(int first) => Row(shown.Where((_, i) => (first >> i & 1) == 1)) + "\n" + Row(shown.Where((_, i) => (first >> i & 1) == 0).Append(more));
+            var splits = Enumerable.Range(1, (1 << shown.Length) - 2).Where(m => (m & 1) == 1).OrderBy(m => (m & (m + 1)) == 0 ? 0 : 1).ThenByDescending(m => m).Select(Split).ToArray();
+            string fit = splits.FirstOrDefault(t => t.Split('\n').All(Fits));
+            if (fit != null) return fit;
+            label.characterSpacing = Tight;
+            return splits.FirstOrDefault(t => t.Split('\n').All(Fits)) ?? splits[0];
+        }
+
+        /// <summary>한도가 있는 특성의 남은 횟수 / 최대 횟수. 언제, 누구에게, 무엇을 하는지와 세는 단위(라운드·개체·원본 카드)를 함께 적는다.</summary>
+        string LimitList(SlotView slot) => string.Join("\n", slot.TraitLimits.Select(l =>
+        {
+            var args = new List<(string, object)>
+            {
+                ("trigger", Display.OfficialText("ui.limit.when." + (l.TokenOnly ? "OtherTokenDied" : l.Trigger.ToString()))), ("effect", EffectText(l)),
+                ("scope", Display.OfficialText("ui.limit.scope." + l.Scope)), ("remaining", l.Remaining), ("max", l.Max)
+            };
+            // 자신에게 하는 일과 빈 칸에 만드는 토큰은 받는 쪽을 적지 않는다.
+            if (l.Target == OfficialTraitScope.Self || l.Target == OfficialTraitScope.FirstEmptyAllySlot) return Display.OfficialText("ui.limit.line", args.ToArray());
+            args.Add(("target", Display.OfficialText("ui.limit.target." + l.Target)));
+            return Display.OfficialText("ui.limit.line_to", args.ToArray());
+        }));
+
+        /// <summary>이미 있는 공식 상태 이름을 먼저 쓴다.</summary>
+        string EffectText(TraitLimitView limit)
+        {
+            switch (limit.Kind)
+            {
+                case OfficialTraitKind.Shield: return Display.OfficialText("status." + StatusView.OfficialIdOf(StatusType.Shield) + ".name");
+                case OfficialTraitKind.ApplyStatus: return Display.OfficialText("status." + StatusView.OfficialIdOf(limit.Status.Value) + ".name");
+                case OfficialTraitKind.FusionResultBundle: return Display.OfficialText("ui.limit.effect." + OfficialTraitKind.EvolutionOrRevivalBundle);
+                default: return Display.OfficialText("ui.limit.effect." + limit.Kind);
+            }
+        }
+
+        /// <summary>칸에 올리면 뜨는 짧은 상세: 보정 내역, 상태 전체, 특성 한도. 보일 것이 없으면 빈 글.</summary>
+        string UnitTip(SlotView slot) => string.Join("\n", new[] { StatList(slot), StatusList(slot.Statuses), LimitList(slot) }.Where(t => t != ""));
 
         string UnitDetail(SlotView slot) => NameOf(slot.DataId) + "\nHP " + slot.Hp + "/" + slot.MaxHp
-            + "   ATK " + slot.Atk + "   DEF " + slot.Def + "   보호막 " + slot.Shield
-            + (slot.Statuses.Length == 0 ? "" : "\n" + StatusText(slot.Statuses))
+            + "   ATK " + slot.Atk + Arrow(slot.AtkParts) + "   DEF " + slot.Def + Arrow(slot.DefParts) + "   보호막 " + slot.Shield
+            + string.Concat(new[] { StatList(slot), StatusList(slot.Statuses), slot.TraitLimits.Count == 0 ? "" : Display.OfficialText("ui.limit.header") + "\n" + LimitList(slot) }.Where(t => t != "").Select(t => "\n" + t))
             + (slot.IntentInfo == null ? ReadyDetail(slot) + GrowthDetail(slot) : IntentDetail(slot) + BossDetail(slot.BossInfo));
 
         // ===== 조립 =====
@@ -609,7 +768,7 @@ namespace DarkLegion.UI
             _stopAutoAttack = Control(Spot(_board, "AutoAttackArea", BattleLayout.AutoAttack, Color.clear), "StopAutoAttack", "자동 공격 중지", 0f, 216f, () => _gate.RequestAutoAttackStop(_owner));
             _stopAutoAttack.gameObject.SetActive(false);
             _endTurn = Control(Spot(_board, "EndTurnArea", BattleLayout.EndTurn, Color.clear), "EndTurn", "턴 종료", 0f, 216f, EndTurn);
-            UiKit.Text(_endTurn.transform, "Key", "Space", 21, 72f, 0f, 68f, 32f).color = Quiet;
+            UiKit.Text(_endTurn.transform, "Key", "Space", 21, 72f, 0f, 68f, 32f).color = KeyHint;
 
             _handRow = Group(_board, "Hand", BattleLayout.Hand(0, BattleLayout.HandLimit), BattleLayout.Hand(BattleLayout.HandLimit - 1, BattleLayout.HandLimit));
 

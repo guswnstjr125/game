@@ -558,7 +558,7 @@ namespace DarkLegion.Core
     }
 
     /// <summary>
-    /// 공식 몬스터 특성 실행 (RT90-02~05). 등록은 개체 배치 때 1회(<see cref="OnPlaced"/>), 실행은 Trigger 큐 액션이며
+    /// 공식 몬스터 특성 실행 (RT90-02~05). 등록은 개체 배치 때 1회(<see cref="OnPlaced"/>)와 정의가 바뀔 때, 실행은 Trigger 큐 액션이며
     /// 실행 직전에 출처·대상·한도를 다시 확인한다. 한도는 실제 성공 때만 소비한다. 구독 해제는 기존 사망·퇴역 경로만 한다.
     /// </summary>
     internal static class OfficialMonsterTraitRuntime
@@ -581,9 +581,28 @@ namespace DarkLegion.Core
 
         internal static void OnEvolved(BattleContext ctx, RuntimeMonster monster, CardDefinition definition)
         {
+            if (Rebind(monster, definition)) OnPlaced(ctx, monster);
+        }
+
+        /// <summary>
+        /// 원소 변환 (`RD-15` 원소 부여): 새 정의의 특성으로 바꾸되 소환이 아니므로 소환 시 특성은 발동도 등록도 하지 않는다.
+        /// 공격·피격·턴 시작 특성은 묶음에서 읽히고, 그 밖의 반응 특성은 여기서 등록한다. 이전 정의의 구독은 부르는 쪽이 먼저 해제한다.
+        /// </summary>
+        internal static void OnTransformed(BattleContext ctx, RuntimeMonster monster, CardDefinition definition)
+        {
+            if (!Rebind(monster, definition) || !monster.EntityId.HasValue) return;
+            var state = monster.OfficialTraitState;
+            state.AttachedEntityId = monster.EntityId;
+            foreach (var trait in state.Bundle.Traits)
+                if (trait.Trigger != OfficialTraitTrigger.OnSummon) Attach(ctx, monster, trait);
+        }
+
+        /// <summary>개체의 특성 묶음·선언·공격 특성을 새 정의로 바꾼다. 특성을 다시 등록해야 하면 true.</summary>
+        private static bool Rebind(RuntimeMonster monster, CardDefinition definition)
+        {
             var next = definition.OfficialMonsterTraits;
             var state = monster.OfficialTraitState;
-            if (state == null && next == null) return;
+            if (state == null && next == null) return false;
             monster.OfficialDeclaredTraits.Clear();
             monster.OfficialAttackTrait = null;
             monster.OfficialTraitRound = 0;
@@ -591,7 +610,7 @@ namespace DarkLegion.Core
             if (next == null)
             {
                 monster.OfficialTraitState = null;
-                return;
+                return false;
             }
             if (state == null)
             {
@@ -606,7 +625,7 @@ namespace DarkLegion.Core
                 OfficialCardRuntime.DeclareMonsterTraits(monster, next.Traits.Select(x => x.EffectId));
                 monster.OfficialAttackTrait = next.AttackTrait;
             }
-            OnPlaced(ctx, monster);
+            return true;
         }
 
         internal static bool IsSelectableAlly(BattleContext ctx, RuntimeMonster ally, OfficialTraitPreselection selection) =>
@@ -669,16 +688,16 @@ namespace DarkLegion.Core
                     break;
                 case OfficialTraitTrigger.OnDeath:
                     ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Death, m,
-                        (x, info) => Action(x, m, captured, y => ResolveOnDeath(y, m, captured), ownerMustLive: false));
+                        (x, info) => Reaction(x, m, captured, y => ResolveOnDeath(y, m, captured), ownerMustLive: false));
                     break;
                 case OfficialTraitTrigger.OtherAllyDied:
                     ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Other, m,
                         (x, info) => IsOtherAlly(m, info.Subject) && (captured.Filter != OfficialTraitFilter.TokenOnly || ((RuntimeMonster)info.Subject).IsToken)
-                            ? Action(x, m, captured, y => ResolveSelf(y, m, captured)) : null);
+                            ? Reaction(x, m, captured, y => ResolveSelf(y, m, captured)) : null);
                     break;
                 case OfficialTraitTrigger.OtherAllySacrificed:
                     ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Other, m,
-                        (x, info) => info.IsSacrifice && IsOtherAlly(m, info.Subject) ? Action(x, m, captured, y => ResolveSacrificed(y, m, captured)) : null);
+                        (x, info) => info.IsSacrifice && IsOtherAlly(m, info.Subject) ? Reaction(x, m, captured, y => ResolveSacrificed(y, m, captured)) : null);
                     break;
                 case OfficialTraitTrigger.OnKill:
                     ctx.Triggers.Register(TriggerEventKind.UnitDied, TriggerEffectClass.Kill, m,
@@ -690,7 +709,7 @@ namespace DarkLegion.Core
                     {
                         if (!(info.Subject is RuntimeMonster result) || ReferenceEquals(result, m) || !result.IsFusionResult || !result.EntityId.HasValue) return null;
                         var resultId = result.EntityId.Value;
-                        return Action(x, m, captured, y => ResolveFusionPlaced(y, m, captured, result, resultId));
+                        return Reaction(x, m, captured, y => ResolveFusionPlaced(y, m, captured, result, resultId));
                     });
                     break;
                 // AfterDirectAttack(TK03 형태)·OnAttack·AfterDirectAttackReceived: DamageAction 직접 공격 B1 (OnDirectAttack).
@@ -707,7 +726,7 @@ namespace DarkLegion.Core
                     || !(self ? ReferenceEquals(subject, owner) : IsOtherAlly(owner, subject)))
                     return null;
                 var subjectId = subject.EntityId.Value;
-                return Action(battle, owner, trait, current =>
+                return Reaction(battle, owner, trait, current =>
                     subject.EntityId.Equals(subjectId) && IsLiveFieldAlly(current, subject)
                     && ResolveReaction(current, owner, trait, subject, subjectId));
             });
@@ -771,7 +790,8 @@ namespace DarkLegion.Core
                     var captured = trait;
                     if (!Available(ctx, victim, captured)) continue;
                     Enqueue(ctx, victim, Action(ctx, victim, captured, y =>
-                        IsLiveEnemy(y, enemy, enemyId, captured.EffectId) && ApplyStatus(y, victim, captured, enemy, captured.Amount)), cause);
+                        IsLiveEnemy(y, enemy, enemyId, captured.EffectId) && ApplyStatus(y, victim, captured, enemy, captured.Amount)), cause,
+                        OwnOrigin(victim)); // 지금 출처는 때린 적이다. 이 효과의 원천은 맞은 몬스터다.
                 }
             }
         }
@@ -830,12 +850,25 @@ namespace DarkLegion.Core
             });
         }
 
+        /// <summary>
+        /// 전장 반응(사망·다른 아군 사망·희생·진화·융합 배치·부활·회복). 그 일을 일으킨 카드·적·유물이 아니라 반응한 몬스터가 원천이다
+        /// (`RD-10` §10, `RD-21` §17.2). 소환 시 특성과 카드의 희생 후속은 카드가 원천이므로 <see cref="Action"/>을 쓴다.
+        /// </summary>
+        private static BattleAction Reaction(BattleContext ctx, RuntimeMonster owner, OfficialMonsterTrait trait, Func<BattleContext, bool> resolve,
+            bool ownerMustLive = true)
+        {
+            var action = Action(ctx, owner, trait, resolve, ownerMustLive);
+            if (action != null) action.Origin = OwnOrigin(owner);
+            return action;
+        }
+
         /// <summary>직접 등록 액션: 출처가 같은 개체로 살아 있어야 실행한다 (TriggerBus를 거치지 않는 시점 훅).</summary>
-        private static void Enqueue(BattleContext ctx, RuntimeMonster owner, BattleAction action, int? cause)
+        private static void Enqueue(BattleContext ctx, RuntimeMonster owner, BattleAction action, int? cause, StatusOrigin origin = null)
         {
             if (action == null) return;
             var ownerId = owner.EntityId;
             action.CauseEventSequence = cause;
+            action.Origin = origin;
             action.QualificationSource = owner;
             action.ExecutionQualification = x => !owner.IsDead && Equals(ownerId, owner.EntityId);
             ctx.Queue.EnqueueTrigger(action);
@@ -850,13 +883,23 @@ namespace DarkLegion.Core
                 return;
             }
             var previousMeasured = ctx.CurrentMeasurementSource;
-            ctx.CurrentMeasurementSource = BattleMeasurementSource.OfUnit(owner); // 관측 이름표만 바꾼다. 사건 출처(CurrentOrigin)는 그대로다.
+            ctx.CurrentMeasurementSource = BattleMeasurementSource.OfUnit(owner); // 관측 이름표만 바꾼다.
+            // 소환 시 특성처럼 카드가 원천이면 그대로 둔다. 전장 반응은 등록할 때 이미 자기 원천을 밝힌다 (Reaction).
+            // 아무도 밝히지 않았을 때는 이 몬스터가 원천이다 (RD-10 §10).
+            var previousOrigin = ctx.CurrentOrigin;
+            if (previousOrigin == null) ctx.CurrentOrigin = OwnOrigin(owner);
             try
             {
                 if (resolve(ctx)) Consume(ctx, owner, trait);
             }
-            finally { ctx.CurrentMeasurementSource = previousMeasured; }
+            finally
+            {
+                ctx.CurrentMeasurementSource = previousMeasured;
+                ctx.CurrentOrigin = previousOrigin;
+            }
         }
+
+        private static StatusOrigin OwnOrigin(RuntimeMonster owner) => new StatusOrigin { Source = BattleEventSource.Trigger, Actor = owner };
 
         internal static bool Available(BattleContext ctx, RuntimeMonster owner, OfficialMonsterTrait trait)
         {
@@ -869,6 +912,49 @@ namespace DarkLegion.Core
                 && ctx.MonsterTraitLedger.OriginalCard.TryGetValue(OriginalCardKey(owner, trait), out int used) && used >= trait.OriginalCardCombatLimit)
                 return false;
             return true;
+        }
+
+        /// <summary>한도가 있는 특성의 남은 횟수. <see cref="Available"/>이 보는 값과 같은 기록을 읽기만 한다.</summary>
+        internal static List<TraitLimitView> LimitsOf(BattleContext ctx, RuntimeMonster owner)
+        {
+            var limits = new List<TraitLimitView>();
+            void Add(TraitLimitView trait, TraitLimitScope scope, int max, int used)
+            {
+                if (max > 0) limits.Add(new TraitLimitView
+                {
+                    EffectId = trait.EffectId, Trigger = trait.Trigger, Kind = trait.Kind, Target = trait.Target, Status = trait.Status, TokenOnly = trait.TokenOnly,
+                    Scope = scope, Max = max, Remaining = Math.Max(0, max - used)
+                });
+            }
+            // 직접 공격 후 특성의 라운드 성공은 개체에 따로 센다 (EnqueueAfterDirectAttackTrait).
+            int attacks = owner.OfficialTraitRound == ctx.Turn ? owner.OfficialTraitRoundSuccesses : 0;
+            var state = owner.OfficialTraitState;
+            if (state == null)
+            {
+                var attack = owner.OfficialAttackTrait;
+                if (attack != null) Add(Attack(attack), TraitLimitScope.Round, attack.RoundLimit, attacks);
+                return limits;
+            }
+            foreach (var trait in state.Bundle.Traits)
+            {
+                if (!trait.HasLimit) continue;
+                var c = state.Count(trait.CountKey);
+                int card = 0;
+                if (trait.OriginalCardCombatLimit > 0) ctx.MonsterTraitLedger.OriginalCard.TryGetValue(OriginalCardKey(owner, trait), out card);
+                var shown = trait.AttackTrait != null ? Attack(trait.AttackTrait) : new TraitLimitView
+                {
+                    EffectId = trait.EffectId, Trigger = trait.Trigger, Kind = trait.Kind, Target = trait.Scope, Status = trait.Status, TokenOnly = trait.Filter == OfficialTraitFilter.TokenOnly
+                };
+                Add(shown, TraitLimitScope.Round, trait.RoundLimit, trait.AttackTrait != null ? attacks : c.Round == ctx.Turn ? c.RoundCount : 0);
+                Add(shown, TraitLimitScope.Entity, trait.EntityCombatLimit, c.CombatCount);
+                Add(shown, TraitLimitScope.OriginalCard, trait.OriginalCardCombatLimit, card);
+            }
+            return limits;
+
+            TraitLimitView Attack(OfficialAllyAttackTrait attack) => new TraitLimitView
+            {
+                EffectId = attack.EffectId, Trigger = OfficialTraitTrigger.AfterDirectAttack, Kind = OfficialTraitKind.ApplyStatus, Target = OfficialTraitScope.DirectAttackTarget, Status = attack.Status
+            };
         }
 
         private static void Consume(BattleContext ctx, RuntimeMonster owner, OfficialMonsterTrait trait)

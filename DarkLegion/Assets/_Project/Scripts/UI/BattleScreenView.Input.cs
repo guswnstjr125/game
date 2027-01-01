@@ -25,6 +25,7 @@ namespace DarkLegion.UI
         /// <summary>다음에 그릴 때 한 번만 보이는 안내 문장.</summary>
         string _notice;
         RectTransform _aimRow;
+        readonly List<GameObject> _shades = new List<GameObject>();
         RectTransform _previewRow;
         RectTransform _zoomRow;
         Button _autoAttack;
@@ -59,7 +60,7 @@ namespace DarkLegion.UI
 
         void DrawInput(BattleScreenSnapshot snap, bool open)
         {
-            UiKit.Clear(_aimRow);
+            ClearAims();
             UiKit.Clear(_previewRow);
             UiKit.Clear(_zoomRow);
             _hovered = null;
@@ -278,16 +279,35 @@ namespace DarkLegion.UI
                 }
                 else if (flow == null || flow.Picks.All(p => p.Key != pair.Key))
                 {
-                    var shade = Over(box, "NoTarget", new Color(0f, 0f, 0f, 0.72f));
-                    var reason = UiKit.Text(shade, "Reason", "고를 수 없음\n" + pair.Value, 21, 0f, 0f, box.rect.width - 12f, 160f);
-                    // 칸의 HP·ATK와 겹치지 않게 칸 아래쪽의 불투명한 띠에 놓는다.
-                    float high = Mathf.Min(reason.GetPreferredValues(reason.text, box.rect.width - 12f, 0f).y + 8f, box.rect.height);
+                    // 글자 뒤의 바탕만 어둡게 한다. 글자까지 덮으면 이름·HP·ATK의 대비가 2:1로 떨어진다 (RD-20 §13).
+                    var dark = UiKit.Box(box, "Shade", new Color(0f, 0f, 0f, 0.72f), 0f, 0f, box.rect.width, box.rect.height);
+                    dark.GetComponent<Image>().raycastTarget = false;
+                    dark.SetAsFirstSibling();
+                    _shades.Add(dark.gameObject);
+                    var shade = Over(box, "NoTarget", Color.clear);
+                    var reason = UiKit.Text(shade, "Reason", (unit.box != null ? "고를 수 없음\n" : "") + pair.Value, 21, 0f, 0f, box.rect.width - 12f, 160f);
+                    reason.lineSpacing = -30f;
+                    // 칸과 손패의 HP·ATK 줄 아래에만 불투명한 띠를 놓는다. 까닭이 길어도 그 줄을 넘지 않는다 (RD-20 §13). 자리가 좁은 손패는 까닭만 적는다.
+                    float room = box.rect.height / 2f - (unit.box != null ? 32f : 48f);
+                    float high = Mathf.Min(reason.GetPreferredValues(reason.text, box.rect.width - 12f, 0f).y + 8f, room);
                     var strip = UiKit.Box(shade, "ReasonStrip", UiKit.Back, 0f, (high - box.rect.height) / 2f, box.rect.width, high);
                     strip.GetComponent<Image>().raycastTarget = false;
                     reason.rectTransform.SetParent(strip, false);
                     reason.rectTransform.sizeDelta = new Vector2(box.rect.width - 12f, high);
                 }
             }
+        }
+
+        void ClearAims()
+        {
+            UiKit.Clear(_aimRow);
+            foreach (var shade in _shades)
+            {
+                if (shade == null) continue;
+                shade.SetActive(false);
+                Destroy(shade);
+            }
+            _shades.Clear();
         }
 
         /// <summary>칸 위에 겹치는 표시. 클릭은 아래 칸이 받는다.</summary>
@@ -341,6 +361,11 @@ namespace DarkLegion.UI
                 if (ally && _flow != null) ShowHeal(slot, box);
             };
             hover.Hide = _ => Leave(detail, _previewRow);
+            // 카드나 아군을 고른 동안에는 예상 결과가 같은 자리에 뜬다.
+            string body = HasSelection ? "" : UnitTip(slot);
+            if (body == "" || Tip == null) return;
+            Tip(box.gameObject, NameOf(slot.DataId), body);
+            foreach (var tip in box.GetComponents<HoverTip>()) tip.Below = true;
         }
 
         void Leave(Action detail, RectTransform row)
@@ -355,12 +380,13 @@ namespace DarkLegion.UI
         void DrawOfficialCard(RectTransform box, HandCardView card, int index, int count, bool open)
         {
             bool candidate = PicksHand;
-            Line(box, "Cost", "[" + (index < 9 ? index + 1 : 0) + "]  비용 " + card.Cost + (card.IsDiscounted ? " (-" + (card.BaseCost - card.Cost) + ")" : ""), 24, 102f, 36f);
+            Line(box, "Cost", "[" + (index < 9 ? index + 1 : 0) + "]  비용 " + card.Cost + (card.IsDiscounted ? " (-" + (card.BaseCost - card.Cost) + ")" : ""), 24, 102f, 42f);
             Line(box, "Name", NameOf(card.CardId), 24, 54f, 66f, 21);
-            Line(box, "Kind", RunLabels.CardKind(card.Type, card.Input == CardInputType.Trap), 21, 6f, 32f).color = card.Input == CardInputType.Trap ? Warn : Quiet;
-            Cut(UiKit.Text(box, "Effect", CardBrief(card), 21, 0f, -42f, 164f, 66f));
+            int defense = card.Type == CardType.Monster ? MonsterFactory.StatsOf(_session.Context.Cards.Get(card.CardId)).defense : 0;
+            Line(box, "Kind", RunLabels.CardKind(card.Type, card.Input == CardInputType.Trap) + (defense > 0 ? " · DEF " + defense : ""), 21, 6f, 32f).color = On(box, card.Input == CardInputType.Trap ? Warn : Quiet);
+            Cut(UiKit.Text(box, "Effect", CardBrief(card, false), 21, 0f, -46f, 164f, 74f));
             string state = card.Selectable ? "버리기 선택" : card.Playable ? InputHint(card.Input) : BlockedText(card) ?? "사용 불가";
-            Line(box, "State", state, 21, -101f, 34f, 21).color = card.Playable || card.Selectable ? Usable : Warn;
+            Line(box, "State", state, 21, -101f, 34f, 21).color = On(box, card.Playable || card.Selectable ? Usable : Warn);
             if (card.Playable && open && !candidate && card.InstanceId != _selectedCard) UiKit.Frame(box, 176f, 248f, 3f, Usable);
 
             var hover = box.gameObject.AddComponent<HoverTip>();
@@ -376,13 +402,16 @@ namespace DarkLegion.UI
         /// <summary>지금 손패의 카드도 고를 수 있는 단계인지.</summary>
         bool PicksHand => _flow != null && (_flow.Step == CardInputStep.HandCard || _flow.Step == CardInputStep.Material);
 
-        /// <summary>카드 표면의 효과. 몬스터는 능력치가 먼저다. 다 들어가지 않으면 확대와 상세에서 읽는다.</summary>
-        string CardBrief(HandCardView card)
+        /// <summary>
+        /// 카드 표면의 효과. 몬스터는 능력치가 먼저다. 다 들어가지 않으면 확대와 상세에서 읽는다.
+        /// 폭이 좁은 손패 칸은 DEF를 종류 줄에 보인다. 숫자 28인 HP·ATK와 한 줄에 두면 줄이 갈라진다.
+        /// </summary>
+        string CardBrief(HandCardView card, bool withDefense = true)
         {
             string text = Display.CardDescription(card.CardId);
             if (card.Type != CardType.Monster) return text;
             var (hp, attack, defense) = MonsterFactory.StatsOf(_session.Context.Cards.Get(card.CardId));
-            return "HP " + hp + "  ATK " + attack + (defense > 0 ? "  DEF " + defense : "") + "\n" + text;
+            return "HP " + hp + "  ATK " + attack + (withDefense && defense > 0 ? "  DEF " + defense : "") + "\n" + text;
         }
 
         static string InputHint(CardInputType type)
@@ -417,9 +446,9 @@ namespace DarkLegion.UI
             box.GetComponent<Image>().raycastTarget = false;
             UiKit.Frame(box, area.Width, area.Height, 4f, card.Playable ? Usable : Quiet);
             string discount = card.IsDiscounted ? " " + Display.OfficialText("ui.card.discount", ("amount", card.BaseCost - card.Cost)) : "";
-            Line(box, "Cost", "비용 " + card.Cost + discount + "  " + RunLabels.CardKind(card.Type, card.Input == CardInputType.Trap), 24, 145f, 36f, 21);
+            Line(box, "Cost", "비용 " + card.Cost + discount + "  " + RunLabels.CardKind(card.Type, card.Input == CardInputType.Trap), 24, 145f, 42f, 21);
             Line(box, "Name", NameOf(card.CardId), 26, 104f, 44f, 21);
-            Cut(UiKit.Text(box, "Effect", CardBrief(card), 21, 0f, -16f, 222f, 192f));
+            Cut(UiKit.Text(box, "Effect", CardBrief(card), 21, 0f, -20f, 222f, 202f));
             string blocked = BlockedText(card);
             Line(box, "State", blocked ?? "오른쪽 클릭: 상세", 21, -140f, 34f, 21).color = blocked == null ? Quiet : Warn;
         }
@@ -500,7 +529,7 @@ namespace DarkLegion.UI
             bool all = flow.Step == CardInputStep.Element || flow.Step == CardInputStep.Recipe;
             bool more = flow.Step == CardInputStep.Recipe;
             ShowPicker(heading, "CardChoices", flow.Options().Where(o => all || o.Valid).Select(o => new PickerItem("CardChoice_" + o.Key, ChoiceText(o),
-                () => flow.Pick(o.Key) && (more || _session.TryPlay(flow)), o.Valid, more)).ToArray(), more ? 84f : 56f);
+                () => flow.Pick(o.Key) && (more || _session.TryPlay(flow)), o.Valid, more)).ToArray(), more ? 94f : 64f);
             var first = _reviveScroll.GetComponentsInChildren<Button>().FirstOrDefault(b => b.interactable);
             if (first != null) UiKit.Focus(first);
         }
@@ -622,7 +651,7 @@ namespace DarkLegion.UI
         {
             if (!Official || Blocked() || _modal) return;
             UiKit.Clear(_zoomRow);
-            UiKit.Clear(_aimRow);
+            ClearAims();
             var snap = _session.Capture();
             if (cardInstance < 0)
             {
@@ -638,7 +667,7 @@ namespace DarkLegion.UI
         internal void DragEnded()
         {
             if (!Official) return;
-            UiKit.Clear(_aimRow);
+            ClearAims();
             if (_session.Capture().Choice == BattleChoiceMode.None) DrawAims(_session.Capture());
         }
 

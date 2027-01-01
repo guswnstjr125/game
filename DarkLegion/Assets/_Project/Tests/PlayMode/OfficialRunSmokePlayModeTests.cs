@@ -18,7 +18,7 @@ namespace DarkLegion.Tests.PlayMode
     /// 레거시 제거(IMP-095·IMP-107) 뒤에도 이 시험을 그대로 다시 돌린다.
     /// </summary>
     [Category("W08")]
-    public sealed class OfficialRunSmokePlayModeTests : RunScreenPlayModeBase
+    public sealed partial class OfficialRunSmokePlayModeTests : RunScreenPlayModeBase
     {
         /// <summary>공식 경로에 나오면 안 되는 레거시 화면.</summary>
         static readonly string[] LegacyViews = { "RunMapView", "ShopScreenView", "EventScreenView", "RestScreenView" };
@@ -52,8 +52,14 @@ namespace DarkLegion.Tests.PlayMode
         static RectTransform Find(string name) =>
             UnityEngine.Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None).FirstOrDefault(r => r.name == name);
 
-        /// <summary>이름이 붙은 자리의 한가운데를 누른다. 다른 것이 가리면 실패한다.</summary>
         IEnumerator Click(string name)
+        {
+            yield return BeforeInput(name);
+            yield return Point(name);
+        }
+
+        /// <summary>이름이 붙은 자리의 한가운데를 누른다. 다른 것이 가리면 실패한다.</summary>
+        IEnumerator Point(string name)
         {
             var rect = Find(name);
             Assert.NotNull(rect, name + " 없음 · " + Where());
@@ -118,10 +124,10 @@ namespace DarkLegion.Tests.PlayMode
             return id.EndsWith("04", StringComparison.Ordinal) || id.EndsWith("02", StringComparison.Ordinal) ? 8 : 6;
         }
 
-        static int? RewardPick(IReadOnlyList<string> options, bool optional)
+        int? RewardPick(IReadOnlyList<string> options, bool optional)
         {
-            int i = Enumerable.Range(0, options.Count).OrderByDescending(k => Preference(options[k])).First();
-            return optional && Preference(options[i]) == 0 ? (int?)null : i;
+            int i = Enumerable.Range(0, options.Count).OrderByDescending(k => Preference(options[k]) + Wanted(options[k])).First();
+            return optional && Preference(options[i]) + Wanted(options[i]) == 0 ? (int?)null : i;
         }
 
         bool FocusBoss => !_idle && _starter == "RD17-S01";
@@ -263,8 +269,8 @@ namespace DarkLegion.Tests.PlayMode
                     break;
                 case RunScreen.Shop:
                     var slot = View.ShopSlots.Slots
-                        .Where(s => s.CanBuy && (!FocusBoss || s.Kind != OfficialShopItemKind.Card || Preference(s.DefinitionId) > 0))
-                        .OrderByDescending(s => FocusBoss && s.Kind == OfficialShopItemKind.Relic ? 15 : Preference(s.DefinitionId))
+                        .Where(s => s.CanBuy && (!FocusBoss || s.Kind != OfficialShopItemKind.Card || Preference(s.DefinitionId) + (s.Kind == OfficialShopItemKind.Card ? Wanted(s.DefinitionId) : 0) > 0))
+                        .OrderByDescending(s => FocusBoss && s.Kind == OfficialShopItemKind.Relic ? 15 : Preference(s.DefinitionId) + (s.Kind == OfficialShopItemKind.Card ? Wanted(s.DefinitionId) : 0))
                         .FirstOrDefault();
                     if (slot != null)
                     {

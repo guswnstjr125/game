@@ -86,6 +86,38 @@ namespace DarkLegion.UI
             return content;
         }
 
+        /// <summary>
+        /// 가로로 넘기는 한 줄 (RD-20 §13 유물 바). 내용이 창보다 넓을 때만 넘긴다: 휠(아래로 굴리면 다음), 끌기, 초점 이동.
+        /// 남은 것이 있는 쪽 끝에 화살표를 보인다.
+        /// </summary>
+        internal static ChipRow ScrollRow(Transform parent, string name, float x, float y, float width, float height, float contentWidth, float at = 0f)
+        {
+            bool over = contentWidth > width + 0.5f;
+            float window = over ? width - 2f * ChipRow.Edge : width;
+            var view = Box(parent, name, Color.clear, x, y, window, height);
+            view.GetComponent<Image>().raycastTarget = over;
+            view.gameObject.AddComponent<RectMask2D>();
+            var content = new GameObject("Content", typeof(RectTransform)).GetComponent<RectTransform>();
+            content.SetParent(view, false);
+            content.anchorMin = content.anchorMax = content.pivot = new Vector2(0f, 0.5f);
+            content.sizeDelta = new Vector2(Mathf.Max(window, contentWidth), height);
+            var scroll = view.gameObject.AddComponent<ScrollRect>();
+            scroll.content = content;
+            scroll.viewport = view;
+            scroll.vertical = false;
+            scroll.horizontal = over;
+            scroll.inertia = false;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = -60f;
+            content.anchoredPosition = new Vector2(Mathf.Clamp(at, window - content.sizeDelta.x, 0f), 0f);
+            var row = view.gameObject.AddComponent<ChipRow>();
+            row.Scroll = scroll;
+            if (!over) return row;
+            row.Before = Text(parent, name + "Before", "◀", 21, x - width / 2f + ChipRow.Edge / 2f, y, ChipRow.Edge, 34f).gameObject;
+            row.After = Text(parent, name + "After", "▶", 21, x + width / 2f - ChipRow.Edge / 2f, y, ChipRow.Edge, 34f).gameObject;
+            return row;
+        }
+
         internal static TMP_Text Text(Transform parent, string name, string text, int size, float x, float y, float width, float height,
             TextAlignmentOptions alignment = TextAlignmentOptions.Center)
         {
@@ -199,6 +231,72 @@ namespace DarkLegion.UI
             var now = EventSystem.current == null ? null : EventSystem.current.currentSelectedGameObject;
             int at = Array.FindIndex(all, s => s.gameObject == now);
             Focus(all[at < 0 ? 0 : (at + (backwards ? all.Length - 1 : 1)) % all.Length]);
+        }
+    }
+
+    /// <summary><see cref="UiKit.ScrollRow"/>가 만든 한 줄. 왼쪽부터 순서대로 놓는다.</summary>
+    sealed class ChipRow : MonoBehaviour
+    {
+        internal const float Edge = 26f;
+        const float Gap = 6f;
+        internal ScrollRect Scroll;
+        internal GameObject Before, After;
+        float _used;
+
+        internal RectTransform Add(string name, Color color, float width, float height) => UiKit.Box(Scroll.content, name, color, Next(width), 0f, width - Gap, height);
+
+        internal Button AddButton(string name, string text, float width, float height, int size)
+        {
+            var button = UiKit.Button(Scroll.content, name, text, Next(width), 0f, width - Gap, height, () => { }, size);
+            button.gameObject.AddComponent<RevealOnSelect>().Row = this;
+            return button;
+        }
+
+        float Next(float width)
+        {
+            float x = _used + width / 2f - Scroll.content.sizeDelta.x / 2f;
+            _used += width;
+            return x;
+        }
+
+        /// <summary>다 놓은 뒤에 부른다. 넘길 때마다 자리를 알려 준다.</summary>
+        internal void Done(Action<float> moved = null)
+        {
+            Scroll.onValueChanged.AddListener(_ =>
+            {
+                ShowEdges();
+                moved?.Invoke(Scroll.content.anchoredPosition.x);
+            });
+            ShowEdges();
+        }
+
+        void ShowEdges()
+        {
+            float at = Scroll.content.anchoredPosition.x;
+            if (Before != null) Before.SetActive(at < -1f);
+            if (After != null) After.SetActive(at + Scroll.content.sizeDelta.x > ((RectTransform)transform).sizeDelta.x + 1f);
+        }
+
+        /// <summary>칸이 창 안에 다 들어오게 넘긴다.</summary>
+        internal void Reveal(RectTransform chip)
+        {
+            if (!Scroll.horizontal) return;
+            float window = ((RectTransform)transform).sizeDelta.x, at = Scroll.content.anchoredPosition.x;
+            float left = chip.anchoredPosition.x + Scroll.content.sizeDelta.x / 2f - chip.sizeDelta.x / 2f, right = left + chip.sizeDelta.x;
+            if (left + at < 0f) at = -left;
+            else if (right + at > window) at = window - right;
+            Scroll.content.anchoredPosition = new Vector2(at, 0f);
+            ShowEdges();
+        }
+    }
+
+    /// <summary>키보드 초점이 온 칸을 창 안으로 들인다. 올려 보기만 한 칸은 움직이지 않는다.</summary>
+    sealed class RevealOnSelect : MonoBehaviour, ISelectHandler
+    {
+        internal ChipRow Row;
+        public void OnSelect(BaseEventData eventData)
+        {
+            if (!(eventData is PointerEventData)) Row.Reveal((RectTransform)transform);
         }
     }
 }

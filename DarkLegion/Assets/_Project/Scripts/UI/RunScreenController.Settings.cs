@@ -31,6 +31,8 @@ namespace DarkLegion.UI
         string _readingGuide;
 
         public string ShownGuide => Shown(_guideRoot) ? _guideId : null;
+        /// <summary>안내가 떠 있으면 아래 화면은 조회만 받는다. 고르기와 확인 창도 열지 않는다 (DC-CLS-06 입력).</summary>
+        internal bool GuideOpen => Shown(_guideRoot);
 
         void OpenSettingsFile(string directory)
         {
@@ -324,7 +326,7 @@ namespace DarkLegion.UI
                 float bodyHeight = Mathf.Max(named ? 110f : 160f, text.preferredHeight + 6f);
                 float height = bodyHeight + (named ? 80f : 30f);
                 float y = at.y + half + height / 2f + 10f;
-                if (y + height / 2f > 535f) y = Mathf.Max(at.y - half - height / 2f - 10f, -535f + height / 2f);
+                if (owner.Below || y + height / 2f > 535f) y = Mathf.Max(at.y - half - height / 2f - 10f, -535f + height / 2f);
                 var box = UiKit.Box(_tipRoot, "Tip", UiKit.Card, Mathf.Clamp(at.x, -955f + width / 2f, 955f - width / 2f), y, width, height);
                 box.GetComponent<Image>().raycastTarget = false;
                 UiKit.Frame(box, width, height, 2f, UiKit.Accent);

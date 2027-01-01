@@ -113,6 +113,8 @@ namespace DarkLegion.Tests.PlayMode
             // 화면 뒤의 세션을 직접 진행해 1층 보스 보상 직전에서 화면으로 돌아온다.
             for (int guard = 0; guard < 40 && !(View.Run.Node == 9 && View.Screen == RunScreen.Reward); guard++) Advance();
             Assert.AreEqual((1, 9, RunScreen.Reward), (View.Run.Floor, View.Run.Node, View.Screen));
+            // 아홉 칸을 한 프레임에 진행한 시간이 층 이동 표시 시간(2.5초)에 들어가지 않게 프레임을 넘긴다.
+            yield return null;
             Assert.IsTrue(Session.ConfirmReward(null));
             Redraw();
             yield return null;
