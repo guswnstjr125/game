@@ -746,6 +746,30 @@ namespace DarkLegion.Core
             foreach (var bonus in AttackBonuses) atk += bonus(this, m);
             return atk;
         }
+
+        /// <summary>유효 공격력의 내역 (`RD-20` §6.2). 더하면 아군은 <see cref="EffectiveAttack"/>, 적은 공격에 쓰는 ATK와 같다. 읽기만 한다.</summary>
+        internal System.Collections.Generic.List<StatPartView> AttackParts(RuntimeUnit unit)
+        {
+            var parts = StatPartView.Of(unit.Attack);
+            if (!(unit is RuntimeMonster m)) return parts;
+            m.Statuses.AddTimedParts(parts, attack: true);
+            if (!m.IsDead && Allies.Contains(m))
+                foreach (var buff in _activeBattleNodeBuffs)
+                    if (buff.EffectKind == NodeBuffEffectKind.AllyAttackBonus && buff.Value > 0)
+                        parts.Add(new StatPartView { Kind = StatPartKind.NodeBuff, Amount = buff.Value, DefinitionId = buff.DefinitionId });
+            foreach (var bonus in AttackBonuses)
+                if (bonus(this, m) is int amount && amount != 0) parts.Add(new StatPartView { Kind = StatPartKind.Relic, Amount = amount });
+            return parts;
+        }
+
+        /// <summary>유효 방어의 내역. 더하면 <see cref="RuntimeUnit.EffectiveDefense"/>와 같다.</summary>
+        internal static System.Collections.Generic.List<StatPartView> DefenseParts(RuntimeUnit unit)
+        {
+            var parts = StatPartView.Of(unit.Defense);
+            if (unit.PositionDefBonus != 0) parts.Add(new StatPartView { Kind = StatPartKind.Position, Amount = unit.PositionDefBonus });
+            unit.Statuses.AddTimedParts(parts, attack: false);
+            return parts;
+        }
         public BattleField Field { get; } = new BattleField();
         /// <summary>플레이어의 함정 설치 영역 (DC-TRP-02).</summary>
         public TrapZone Traps { get; }

@@ -197,6 +197,7 @@ namespace DarkLegion.Tests.PlayMode
         static (string Title, string Body) TipOf(string name)
         {
             var target = Named(name).gameObject;
+            ScreenWheel.Reveal((RectTransform)target.transform);
             var corners = new Vector3[4];
             ((RectTransform)target.transform).GetWorldCorners(corners);
             var mouse = new PointerEventData(EventSystem.current) { position = (corners[0] + corners[2]) / 2f };

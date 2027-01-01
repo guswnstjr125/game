@@ -454,5 +454,259 @@ namespace DarkLegion.Tests.PlayMode
             AddButton(Box(dim, "Dialog", Dark, 0f, 0f, 600f, 300f), "Accept");
             Passes(new Imp099Expect().Button("Accept"));
         }
+
+        // ===== EXEC-03: 보정·대상·상태 +N·줄·한도·층 이동 =====
+
+        /// <summary>수치와 기호에 색을 준 능력치 줄. 색이 null이면 강조하지 않는다.</summary>
+        TMP_Text Stats(string text, string mark = null)
+        {
+            var label = Label(Rect(_root, "Ally_1", 0f, 0f, 300f, 100f), "Stats", text, 28f, 0f, 0f, 296f);
+            if (mark == null) return label;
+            label.richText = true;
+            label.text = text.Replace(mark, "<color=#99F2A6>" + mark + "</color>");
+            return label;
+        }
+
+        [Test]
+        public void Stat_WithoutItsArrow_IsFound_EvenWhenColoured()
+        {
+            Stats("ATK 5 DEF 2", "5");
+            Found("필수 표시 없음 Ally_1/Stats [ATK 5↑]", new Imp099Expect().Text("Ally_1/Stats", "ATK 5↑"));
+        }
+
+        [Test]
+        public void Stat_WithTheWrongArrow_OrOneAtTheBaseValue_IsFound()
+        {
+            Stats("ATK 5↑ DEF 2", "5↑");
+            Found("없어야 하는 표시 Ally_1/Stats [ATK 5↑]", new Imp099Expect().Never("Ally_1/Stats", "ATK 5↑"));
+        }
+
+        [Test]
+        public void Stat_ArrowWithoutColour_IsFound()
+        {
+            Stats("ATK 5↑ DEF 2");
+            Found("보정 강조 없음", new Imp099Expect().Emphasis("Ally_1/Stats"));
+        }
+
+        [Test]
+        public void Stat_SmallNumberNextToTheArrow_IsFound()
+        {
+            Label(_root, "Stats", "ATK 5↓ DEF 2", 22f);
+            Found("핵심 수치 크기 22 < 28 [ATK 5]");
+        }
+
+        [Test]
+        public void Stat_ArrowLostToTheEllipsis_IsFound()
+        {
+            var label = Label(WithDetail(Rect(_root, "Unit", 0f, 0f, 200f, 100f)), "Stats", "DEF 24↑ 보호막 많음", 28f, 0f, 0f, 118f);
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.overflowMode = TextOverflowModes.Ellipsis;
+            Found("말줄임으로 잃은 수치 [DEF 24↑]");
+        }
+
+        [Test]
+        public void Stat_ColouredArrow_Passes()
+        {
+            Stats("ATK 5↑ DEF 2", "5↑");
+            Passes(new Imp099Expect().Text("Ally_1/Stats", "ATK 5↑", "DEF 2").Never("Ally_1/Stats", "ATK 5↓", "DEF 2↑", "DEF 2↓").Emphasis("Ally_1/Stats"));
+        }
+
+        static readonly string[] Six = { "화상1", "중독2", "약화3", "취약4", "속박5", "기절6" };
+        Imp099Expect SixStatuses => new Imp099Expect().Rest("Statuses", Six, 4);
+
+        [TestCase("화상1 중독2 약화3 취약4", "+N이 실제와 다름 Statuses 나머지 2")]
+        [TestCase("화상1 중독2 약화3 취약4 +1", "+N이 실제와 다름 Statuses 나머지 2")]
+        [TestCase("화상1 중독2 약화3 취약4 +20", "+N이 실제와 다름 Statuses 나머지 2")]
+        [TestCase("화상1 +5", "보이는 상태 1/6 Statuses")]
+        [TestCase("화상1 중독2 약화3 취약4 속박5 기절6 +1", "+N이 실제와 다름 Statuses 나머지 0")]
+        public void Statuses_WrongRest_IsFound(string text, string problem)
+        {
+            Label(_root, "Statuses", text);
+            Found(problem, SixStatuses);
+        }
+
+        [Test]
+        public void Statuses_LostToTheEllipsis_AreFound()
+        {
+            var label = Label(WithDetail(Rect(_root, "Unit", 0f, 0f, 300f, 100f)), "Statuses", string.Join(" ", Six), 28f, 0f, 0f, 300f);
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.overflowMode = TextOverflowModes.Ellipsis;
+            Found("상태 말줄임 Statuses", SixStatuses);
+        }
+
+        [TestCase("화상1 중독2 약화3 취약4 +2")]
+        [TestCase("화상1 중독2 약화3 취약4 속박5 +1")]
+        [TestCase("화상1 중독2 약화3 취약4 속박5 기절6")]
+        public void Statuses_ExactRest_Passes(string text)
+        {
+            Label(_root, "Statuses", text);
+            Passes(SixStatuses);
+        }
+
+        void Slots(params string[] linked)
+        {
+            Box(_root, "Player", Dark, -400f, 0f, 200f, 200f);
+            Box(_root, "Ally_1", Dark, 0f, 0f, 200f, 200f);
+            foreach (string name in linked)
+            {
+                Box(_root, "Link", Color.white, 0f, 200f, 100f, 6f);
+                Box(_root, "LinkTarget", Color.white, name == "Player" ? -400f : 0f, 0f, 20f, 20f);
+            }
+        }
+
+        [Test]
+        public void Link_ToAnInvalidTarget_IsFound()
+        {
+            Slots("Ally_1");
+            Found("대상이 아닌 곳을 잇는 연결선", new Imp099Expect().Links());
+        }
+
+        [Test]
+        public void Link_ToTheWrongTarget_IsFoundBothWays()
+        {
+            Slots("Player");
+            Found("연결선 없음 Ally_1", new Imp099Expect().Links("Ally_1"));
+            Found("대상이 아닌 곳을 잇는 연결선", new Imp099Expect().Links("Ally_1"));
+        }
+
+        [Test]
+        public void Link_Missing_IsFound()
+        {
+            Slots();
+            Found("연결선 없음 Player", new Imp099Expect().Links("Player"));
+        }
+
+        [Test]
+        public void Intent_NamingAnInvalidTarget_IsFound()
+        {
+            Label(_root, "Intent_1", "공격\n→ 해골 병사");
+            Found("없어야 하는 표시 Intent_1 [→]", new Imp099Expect().Never("Intent_1", "→"));
+        }
+
+        [Test]
+        public void Links_ToExactlyTheTargets_Pass()
+        {
+            Slots("Player", "Ally_1");
+            Passes(new Imp099Expect().Links("Player", "Ally_1"));
+        }
+
+        [Test]
+        public void Links_None_Passes()
+        {
+            Slots();
+            Passes(new Imp099Expect().Links());
+        }
+
+        /// <summary>넓이 400의 줄에 160짜리 칸 넷.</summary>
+        ScrollRect Row(bool scrolls = true, bool receives = true, string last = "넷 1/1", float lastWidth = 150f)
+        {
+            var view = Box(_root, "RelicZone", receives ? Dark : Color.clear, 0f, 0f, 400f, 60f);
+            view.GetComponent<Image>().raycastTarget = receives;
+            view.gameObject.AddComponent<RectMask2D>();
+            var content = Rect(view, "Content", 120f, 0f, 640f, 60f);
+            string[] texts = { "하나", "둘", "셋", last };
+            for (int i = 0; i < 4; i++)
+            {
+                var chip = Box(content, "Relic_" + (i + 1), new Color(0.2f, 0.2f, 0.3f, 1f), -240f + 160f * i, 0f, 150f, 50f);
+                chip.GetComponent<Image>().raycastTarget = receives;
+                var text = Label(chip, "Text", texts[i], 24f, 0f, 0f, i == 3 ? lastWidth : 150f, 46f);
+                text.textWrappingMode = TextWrappingModes.NoWrap;
+                text.overflowMode = TextOverflowModes.Ellipsis;
+                WithDetail(chip);
+            }
+            var scroll = view.gameObject.AddComponent<ScrollRect>();
+            scroll.content = content;
+            scroll.viewport = view;
+            scroll.vertical = false;
+            scroll.horizontal = scrolls;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = -60f;
+            return scroll;
+        }
+
+        static readonly string[] Four = { "Relic_1", "Relic_2", "Relic_3", "Relic_4" };
+
+        [Test]
+        public void Row_WhoseScrollRectDoesNotScroll_IsFound()
+        {
+            Row(scrolls: false);
+            Found("넘겨도 닿지 않는 칸 RelicZone/Relic_4", new Imp099Expect().Row("RelicZone", Four));
+        }
+
+        [Test]
+        public void Row_ThatNeverReceivesTheWheel_IsFound()
+        {
+            Row(receives: false);
+            Found("넘겨도 닿지 않는 칸 RelicZone/Relic_4", new Imp099Expect().Row("RelicZone", Four));
+        }
+
+        [Test]
+        public void Row_CoveredByAnotherPanel_IsFound()
+        {
+            Row();
+            Box(_root, "Cover", Color.clear, 0f, 0f, 400f, 60f);
+            Found("넘겨도 닿지 않는 칸 RelicZone/Relic_4", new Imp099Expect().Row("RelicZone", Four));
+        }
+
+        [Test]
+        public void Row_ChipUnderAPanel_IsFound()
+        {
+            Row();
+            Box(_root, "Cover", Color.clear, 180f, 0f, 60f, 60f);
+            Box(_root, "Cover2", Color.clear, -120f, 0f, 60f, 60f);
+            Found("마우스가 닿지 않는 칸 RelicZone/", new Imp099Expect().Row("RelicZone", Four));
+        }
+
+        [Test]
+        public void Row_WrongOrder_MissingChip_OrAnotherZonesChip_IsFound()
+        {
+            Row();
+            foreach (var chips in new[] { new[] { "Relic_2", "Relic_1", "Relic_3", "Relic_4" }, Four.Append("Relic_5").ToArray(), Four.Take(3).ToArray() })
+                Found("줄의 칸이나 순서가 다름 RelicZone", new Imp099Expect().Row("RelicZone", chips));
+            Found("줄 없음 BuffZone", new Imp099Expect().Row("BuffZone", "Buff_1"));
+        }
+
+        [Test]
+        public void Row_LosingItsCountToTheEllipsis_IsFound()
+        {
+            Row(last: "이름이 아주 긴 유물 0/1");
+            Found("줄의 글 말줄임", new Imp099Expect().Row("RelicZone", Four));
+        }
+
+        [Test]
+        public void Row_ReachedByTheWheel_Passes_AndGoesBack()
+        {
+            var scroll = Row();
+            float at = scroll.content.anchoredPosition.x;
+            Passes(new Imp099Expect().Row("RelicZone", Four).Text("Relic_4", "1/1"));
+            Assert.AreEqual(at, scroll.content.anchoredPosition.x, 0.01f);
+        }
+
+        [TestCase("턴 시작 시 보호막", "이 카드, 전투당 1/2")]
+        [TestCase("턴 시작 시 보호막: 이 개체, 전투당 1/2", "이 카드, 전투당 1/2")]
+        [TestCase("턴 시작 시 보호막: 이 카드, 전투당 2/2", "이 카드, 전투당 1/2")]
+        public void TraitLimit_Missing_Confused_OrStale_IsFound(string text, string wanted)
+        {
+            Label(_root, "TipBody", text, 28f, 0f, 0f, 900f);
+            Found("필수 표시 없음 TipBody [" + wanted + "]", new Imp099Expect().Text("TipBody", wanted));
+        }
+
+        [TestCase("FloorMoveTitle", "2층 · 타락한 숲", "1층 완료 → 2층")]
+        [TestCase("FloorMoveHp", "HP 23 → 47", "HP 23/80 → 47/80")]
+        [TestCase("FloorMoveHp", "HP 23/80 → 47/88", "HP 23/80 → 47/80")]
+        public void FloorMove_WithoutTheLeftFloor_OrTheMaximum_IsFound(string name, string text, string wanted)
+        {
+            Label(_root, name, text, 28f, 0f, 0f, 900f);
+            Found("필수 표시 없음 " + name + " [" + wanted + "]", new Imp099Expect().Text(name, wanted));
+        }
+
+        [Test]
+        public void TraitLimitAndFloorMove_Complete_Pass()
+        {
+            Label(_root, "TipBody", "턴 시작 시 보호막: 이 카드, 전투당 1/2", 28f, 0f, 200f, 900f);
+            Label(_root, "FloorMoveTitle", "1층 완료 → 2층 · 타락한 숲", 28f, 0f, 0f, 900f);
+            Label(_root, "FloorMoveHp", "HP 23/80 → 47/80", 28f, 0f, -200f, 900f);
+            Passes(new Imp099Expect().Text("TipBody", "이 카드, 전투당 1/2").Text("FloorMoveTitle", "1층 완료 → 2층", "타락한 숲").Text("FloorMoveHp", "HP 23/80 → 47/80"));
+        }
     }
 }

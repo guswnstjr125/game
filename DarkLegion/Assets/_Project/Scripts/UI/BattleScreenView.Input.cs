@@ -361,6 +361,11 @@ namespace DarkLegion.UI
                 if (ally && _flow != null) ShowHeal(slot, box);
             };
             hover.Hide = _ => Leave(detail, _previewRow);
+            // 카드나 아군을 고른 동안에는 예상 결과가 같은 자리에 뜬다.
+            string body = HasSelection ? "" : UnitTip(slot);
+            if (body == "" || Tip == null) return;
+            Tip(box.gameObject, NameOf(slot.DataId), body);
+            foreach (var tip in box.GetComponents<HoverTip>()) tip.Below = true;
         }
 
         void Leave(Action detail, RectTransform row)

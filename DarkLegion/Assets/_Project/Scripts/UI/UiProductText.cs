@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using DarkLegion.Core;
 using DarkLegion.Data;
 using TMPro;
@@ -35,6 +36,27 @@ namespace DarkLegion.UI
             label.raycastTarget = false;
             label.text = text;
             return label;
+        }
+
+        /// <summary>능력치 줄의 값과 ↑·↓에 색을 준다. 기호는 글자로 남으므로 색만으로 알리지 않는다 (RD-20 §6.2).</summary>
+        internal static void ColorArrows(TMP_Text label, Color up, Color down) => label.textPreprocessor = new StatMarks(up, down);
+
+        sealed class StatMarks : ITextPreprocessor
+        {
+            static readonly Regex Stat = new Regex(@"(ATK|DEF) (\d+)([↑↓]?)");
+            readonly string _up, _down;
+            internal StatMarks(Color up, Color down)
+            {
+                _up = "<color=#" + ColorUtility.ToHtmlStringRGB(up) + ">";
+                _down = "<color=#" + ColorUtility.ToHtmlStringRGB(down) + ">";
+            }
+
+            // 화살표 글자는 폭이 넓어 앞뒤를 당겨야 두 자리 ATK까지 한 줄에 든다.
+            public string PreprocessText(string text) => Stat.Replace(text, m =>
+            {
+                string number = m.Groups[1].Value == "ATK" ? "<size=" + UiKeyNumbers.MinimumSize + ">" + m.Groups[2].Value + "</size>" : m.Groups[2].Value, arrow = m.Groups[3].Value;
+                return m.Groups[1].Value + " " + (arrow == "" ? number : (arrow == "↑" ? _up : _down) + number + "<space=-0.2em>" + arrow + "<space=-0.2em></color>");
+            });
         }
 
         /// <summary>글자를 줄이는 칸에서도 핵심 수치는 28로 남긴다. <c>text</c>에는 원래 글이 그대로 있다.</summary>

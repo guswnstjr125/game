@@ -558,7 +558,7 @@ namespace DarkLegion.Core
     }
 
     /// <summary>
-    /// 공식 몬스터 특성 실행 (RT90-02~05). 등록은 개체 배치 때 1회(<see cref="OnPlaced"/>), 실행은 Trigger 큐 액션이며
+    /// 공식 몬스터 특성 실행 (RT90-02~05). 등록은 개체 배치 때 1회(<see cref="OnPlaced"/>)와 정의가 바뀔 때, 실행은 Trigger 큐 액션이며
     /// 실행 직전에 출처·대상·한도를 다시 확인한다. 한도는 실제 성공 때만 소비한다. 구독 해제는 기존 사망·퇴역 경로만 한다.
     /// </summary>
     internal static class OfficialMonsterTraitRuntime
@@ -581,9 +581,28 @@ namespace DarkLegion.Core
 
         internal static void OnEvolved(BattleContext ctx, RuntimeMonster monster, CardDefinition definition)
         {
+            if (Rebind(monster, definition)) OnPlaced(ctx, monster);
+        }
+
+        /// <summary>
+        /// 원소 변환 (`RD-15` 원소 부여): 새 정의의 특성으로 바꾸되 소환이 아니므로 소환 시 특성은 발동도 등록도 하지 않는다.
+        /// 공격·피격·턴 시작 특성은 묶음에서 읽히고, 그 밖의 반응 특성은 여기서 등록한다. 이전 정의의 구독은 부르는 쪽이 먼저 해제한다.
+        /// </summary>
+        internal static void OnTransformed(BattleContext ctx, RuntimeMonster monster, CardDefinition definition)
+        {
+            if (!Rebind(monster, definition) || !monster.EntityId.HasValue) return;
+            var state = monster.OfficialTraitState;
+            state.AttachedEntityId = monster.EntityId;
+            foreach (var trait in state.Bundle.Traits)
+                if (trait.Trigger != OfficialTraitTrigger.OnSummon) Attach(ctx, monster, trait);
+        }
+
+        /// <summary>개체의 특성 묶음·선언·공격 특성을 새 정의로 바꾼다. 특성을 다시 등록해야 하면 true.</summary>
+        private static bool Rebind(RuntimeMonster monster, CardDefinition definition)
+        {
             var next = definition.OfficialMonsterTraits;
             var state = monster.OfficialTraitState;
-            if (state == null && next == null) return;
+            if (state == null && next == null) return false;
             monster.OfficialDeclaredTraits.Clear();
             monster.OfficialAttackTrait = null;
             monster.OfficialTraitRound = 0;
@@ -591,7 +610,7 @@ namespace DarkLegion.Core
             if (next == null)
             {
                 monster.OfficialTraitState = null;
-                return;
+                return false;
             }
             if (state == null)
             {
@@ -606,7 +625,7 @@ namespace DarkLegion.Core
                 OfficialCardRuntime.DeclareMonsterTraits(monster, next.Traits.Select(x => x.EffectId));
                 monster.OfficialAttackTrait = next.AttackTrait;
             }
-            OnPlaced(ctx, monster);
+            return true;
         }
 
         internal static bool IsSelectableAlly(BattleContext ctx, RuntimeMonster ally, OfficialTraitPreselection selection) =>
@@ -869,6 +888,36 @@ namespace DarkLegion.Core
                 && ctx.MonsterTraitLedger.OriginalCard.TryGetValue(OriginalCardKey(owner, trait), out int used) && used >= trait.OriginalCardCombatLimit)
                 return false;
             return true;
+        }
+
+        /// <summary>한도가 있는 특성의 남은 횟수. <see cref="Available"/>이 보는 값과 같은 기록을 읽기만 한다.</summary>
+        internal static List<TraitLimitView> LimitsOf(BattleContext ctx, RuntimeMonster owner)
+        {
+            var limits = new List<TraitLimitView>();
+            void Add(string effectId, OfficialTraitTrigger trigger, OfficialTraitKind kind, TraitLimitScope scope, int max, int used)
+            {
+                if (max > 0) limits.Add(new TraitLimitView { EffectId = effectId, Trigger = trigger, Kind = kind, Scope = scope, Max = max, Remaining = Math.Max(0, max - used) });
+            }
+            // 직접 공격 후 특성의 라운드 성공은 개체에 따로 센다 (EnqueueAfterDirectAttackTrait).
+            int attacks = owner.OfficialTraitRound == ctx.Turn ? owner.OfficialTraitRoundSuccesses : 0;
+            var state = owner.OfficialTraitState;
+            if (state == null)
+            {
+                var attack = owner.OfficialAttackTrait;
+                if (attack != null) Add(attack.EffectId, OfficialTraitTrigger.AfterDirectAttack, OfficialTraitKind.ApplyStatus, TraitLimitScope.Round, attack.RoundLimit, attacks);
+                return limits;
+            }
+            foreach (var trait in state.Bundle.Traits)
+            {
+                if (!trait.HasLimit) continue;
+                var c = state.Count(trait.CountKey);
+                int card = 0;
+                if (trait.OriginalCardCombatLimit > 0) ctx.MonsterTraitLedger.OriginalCard.TryGetValue(OriginalCardKey(owner, trait), out card);
+                Add(trait.EffectId, trait.Trigger, trait.Kind, TraitLimitScope.Round, trait.RoundLimit, trait.AttackTrait != null ? attacks : c.Round == ctx.Turn ? c.RoundCount : 0);
+                Add(trait.EffectId, trait.Trigger, trait.Kind, TraitLimitScope.Entity, trait.EntityCombatLimit, c.CombatCount);
+                Add(trait.EffectId, trait.Trigger, trait.Kind, TraitLimitScope.OriginalCard, trait.OriginalCardCombatLimit, card);
+            }
+            return limits;
         }
 
         private static void Consume(BattleContext ctx, RuntimeMonster owner, OfficialMonsterTrait trait)

@@ -65,7 +65,7 @@ namespace DarkLegion.Core
 
         /// <summary>
         /// 단일 개체 변환 (`RD-15` 원소 부여·변환·성장 공통 처리): 같은 전장 개체 ID·슬롯·등장 순서·상태·Shield·강화·공격 기록을 유지하고
-        /// 새 정의 기본값을 적용한다(현재 HP = min(기존, 새 최대)). 소환 특성은 다시 발동하지 않는다. 이전 정의의 구독은 해제한다(RD-10 S03).
+        /// 새 정의 기본값을 적용한다(현재 HP = min(기존, 새 최대)). 소환 특성은 다시 발동하지 않는다. 이전 정의의 구독은 해제하고(RD-10 S03) 새 정의의 나머지 특성을 연결한다.
         /// 연결 카드 인스턴스에 현재 하급 형태를 보존한다(`RD-07` A-08): 사망 뒤 그 형태로 순환하고 실제 재소환 비용은 형태의 비용이다.
         /// </summary>
         private void Transform(BattleContext context, RuntimeMonster m, CardDefinition form)
@@ -78,6 +78,7 @@ namespace DarkLegion.Core
             var registry = context.Ids.EvolveEntity(m.EntityId.Value, m.StaticDefinitionId);
             if (!registry.IsValid) throw new System.InvalidOperationException("transforming entity is not registered: " + registry.Reason);
             context.Triggers.ReleaseSource(m, livingOnly: false, definitionId: from);
+            OfficialMonsterTraitRuntime.OnTransformed(context, m, form);
             m.ElementTransformedRound = context.Turn;
             m.SourceCard?.SetBattleForm(form.Id, form.Cost);
             Record(context, BattleEventKind.ElementTransformed, m, $"{from}>{form.Id}:{Element}");

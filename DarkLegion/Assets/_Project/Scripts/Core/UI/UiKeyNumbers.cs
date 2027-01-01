@@ -11,7 +11,7 @@ namespace DarkLegion.Core
         public const int MinimumSize = 28;
 
         static readonly Regex Pattern = new Regex(
-            @"(?<=HP )(\d+/\d+|[+\-−]?\d+(?= +(ATK|·|\(최대)|\r?$))|(?<=ATK )[+\-−]?\d+(?= *(· *)?(DEF|\r?$))|(?<=(^|\] *|· |\()비용 )\d+",
+            @"(?<=HP )(\d+/\d+|[+\-−]?\d+(?= +(ATK|·|\(최대)|\r?$))|(?<=ATK )[+\-−]?\d+(?=[↑↓]? *(· *)?(DEF|\r?$|\(기본))|(?<=(^|\] *|· |\()비용 )\d+",
             RegexOptions.Multiline | RegexOptions.CultureInvariant);
 
         /// <summary>표식 없이 글자 그대로 보이는 글.</summary>

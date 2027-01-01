@@ -326,7 +326,7 @@ namespace DarkLegion.UI
                 float bodyHeight = Mathf.Max(named ? 110f : 160f, text.preferredHeight + 6f);
                 float height = bodyHeight + (named ? 80f : 30f);
                 float y = at.y + half + height / 2f + 10f;
-                if (y + height / 2f > 535f) y = Mathf.Max(at.y - half - height / 2f - 10f, -535f + height / 2f);
+                if (owner.Below || y + height / 2f > 535f) y = Mathf.Max(at.y - half - height / 2f - 10f, -535f + height / 2f);
                 var box = UiKit.Box(_tipRoot, "Tip", UiKit.Card, Mathf.Clamp(at.x, -955f + width / 2f, 955f - width / 2f), y, width, height);
                 box.GetComponent<Image>().raycastTarget = false;
                 UiKit.Frame(box, width, height, 2f, UiKit.Accent);

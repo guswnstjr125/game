@@ -171,9 +171,9 @@ namespace DarkLegion.UI
             if (move == null || !move.FloorTransitioned || View.LeftFloor == null || View.Screen != RunScreen.Map) return;
             var left = View.LeftFloor;
             UiKit.Clear(_floorRoot);
-            UiKit.Text(_floorRoot, "FloorMoveTitle", move.NextFloor + "층 · " + FloorName(move.NextFloor), 54, 0f, 130f, 1500f, 90f);
+            UiKit.Text(_floorRoot, "FloorMoveTitle", move.CompletedFloor + "층 완료 → " + move.NextFloor + "층 · " + FloorName(move.NextFloor), 54, 0f, 130f, 1500f, 90f);
             UiKit.Text(_floorRoot, "FloorMoveIntro", _display.OfficialText("floor." + move.NextFloor + ".intro"), 28, 0f, 40f, 1500f, 60f);
-            UiKit.Text(_floorRoot, "FloorMoveHp", "HP " + left.Hp + " → " + View.Run.Hp, 34, 0f, -50f, 1500f, 60f);
+            UiKit.Text(_floorRoot, "FloorMoveHp", "HP " + move.CurrentHpBefore + "/" + move.MaxHpBefore + " → " + move.CurrentHpAfter + "/" + move.MaxHpAfter, 34, 0f, -50f, 1500f, 60f);
             int buffs = left.NodeBuffs.Count, debuffs = left.FloorDebuffs.Count;
             UiKit.Text(_floorRoot, "FloorMoveEffects", buffs + debuffs == 0 ? "사라진 버프와 디버프가 없습니다" : "노드 버프 " + buffs + "개, 층 디버프 " + debuffs + "개가 사라졌습니다",
                 28, 0f, -115f, 1500f, 50f);

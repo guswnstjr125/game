@@ -59,6 +59,27 @@ namespace DarkLegion.Tests.PlayMode
         /// <summary>고른 상태를 색 말고 테두리로도 보여야 한다.</summary>
         internal Imp099Expect Framed(string name) { Marked.Add(name); return this; }
 
+        internal readonly List<(string name, string[] parts)> Banned = new List<(string, string[])>();
+        internal readonly List<string> Emphasised = new List<string>();
+        internal readonly List<(string name, string[] all, int least)> Counted = new List<(string, string[], int)>();
+        internal readonly List<(string name, string[] chips)> Rows = new List<(string, string[])>();
+        internal string[] Linked;
+
+        /// <summary>눈에 보이면 안 되는 글.</summary>
+        internal Imp099Expect Never(string name, params string[] parts) { Banned.Add((name, parts)); return this; }
+
+        /// <summary>↑·↓가 붙은 수치는 기호와 함께 색으로도 구분해야 한다 (RD-20 §6.2).</summary>
+        internal Imp099Expect Emphasis(string name) { Emphasised.Add(name); return this; }
+
+        /// <summary><paramref name="all"/> 가운데 <paramref name="least"/>개 이상이 보이고, 못 보인 수가 정확히 +N으로 보여야 한다 (RD-20 §13).</summary>
+        internal Imp099Expect Rest(string name, string[] all, int least) { Counted.Add((name, all, least)); return this; }
+
+        /// <summary>이 줄에는 이 칸들만 이 순서로 있고, 창 밖의 칸은 휠로 실제로 닿아야 한다 (RD-20 §10.1·§13).</summary>
+        internal Imp099Expect Row(string name, params string[] chips) { Rows.Add((name, chips)); return this; }
+
+        /// <summary>연결선이 정확히 이 칸들을 가리켜야 한다. 비우면 선이 없어야 한다 (RD-20 §9.1).</summary>
+        internal Imp099Expect Links(params string[] targets) { Linked = targets; return this; }
+
         /// <summary>아래를 가리거나 막도록 설계된 물건 (짧은 상세, 확대한 손패, 안내 창).</summary>
         internal Imp099Expect Over(params string[] names) { Overlays.AddRange(names); return this; }
     }
@@ -80,10 +101,10 @@ namespace DarkLegion.Tests.PlayMode
         /// "HP 8 이상 필요"처럼 문장 속에 나오는 수는 본문이다.
         /// </summary>
         static readonly Regex KeyNumber = new Regex(
-            @"(?<=^ *|  |· |\] *|\(|\d |최대 |부활 )(?:HP|ATK|비용) (?<n>" + Amount + @")(?= *$|  | *·| *\)| (?:HP|ATK|DEF|비용) | *\((?:[+\-−]\d|최대)| 할인)", RegexOptions.Multiline);
+            @"(?<=^ *|  |· |\] *|\(|\d |최대 |부활 )(?:HP|ATK|비용) (?<n>" + Amount + @")(?=[↑↓]?(?: *$|  | *·| *\)| (?:HP|ATK|DEF|비용) | *\((?:[+\-−]\d|최대|기본)| 할인))", RegexOptions.Multiline);
 
         /// <summary>능력치 이름과 값. 말줄임으로 잃으면 안 되고, 다른 줄로 갈라지면 읽을 수 없다.</summary>
-        static readonly Regex StatPair = new Regex(@"(?:HP|ATK|DEF|비용) +" + Amount);
+        static readonly Regex StatPair = new Regex(@"(?:HP|ATK|DEF|비용) +" + Amount + "[↑↓]?");
 
         static readonly char[] Signs = { '+', '-', '−' };
 
@@ -282,6 +303,8 @@ namespace DarkLegion.Tests.PlayMode
                 FindTargets();
                 CheckTargets();
                 CheckExpected();
+                CheckContracts();
+                CheckRows();
                 return _problems;
             }
 
@@ -533,6 +556,86 @@ namespace DarkLegion.Tests.PlayMode
                     }
                     if (item.Size > 0f && under.Any(l => (l.Text.enableAutoSizing ? l.Text.fontSizeMax : l.Text.fontSize) < item.Size - 0.05f)) _problems.Add("본문 크기 < " + item.Size + " " + item.Name);
                 }
+            }
+
+            Label[] Labels(string name) => _labels.Where(l => Under(l.Text.transform, name)).ToArray();
+            static string Read(Label[] labels) => string.Concat(labels.Select(l => l.Readable + "\n"));
+
+            void CheckContracts()
+            {
+                foreach (var (name, parts) in _expect.Banned)
+                {
+                    string read = Read(Labels(name));
+                    foreach (string part in parts) if (Contains(read, Spaces.Replace(part, ""))) _problems.Add("없어야 하는 표시 " + name + " [" + part + "] 보이는 글 [" + read.Trim().Replace("\n", "/") + "]");
+                }
+                foreach (string name in _expect.Emphasised)
+                    foreach (var label in Labels(name))
+                        for (int i = 0; i < label.Glyphs.Length; i++)
+                        {
+                            if (label.Glyphs[i].Letter != '↑' && label.Glyphs[i].Letter != '↓') continue;
+                            int digit = i - 1, letter = i - 1;
+                            while (letter >= 0 && char.IsDigit(label.Glyphs[letter].Letter)) letter--;
+                            if (letter < 0 || digit == letter || Same(label.Glyphs[letter].Color, label.Glyphs[i].Color) || Same(label.Glyphs[letter].Color, label.Glyphs[digit].Color)) _problems.Add("보정 강조 없음 " + label.Name);
+                        }
+                foreach (var (name, all, least) in _expect.Counted)
+                {
+                    var labels = Labels(name);
+                    string read = Read(labels);
+                    int shown = all.Count(part => Contains(read, Spaces.Replace(part, "")));
+                    var more = Regex.Match(read, @"\+(\d+)");
+                    if (shown < Mathf.Min(least, all.Length)) _problems.Add("보이는 상태 " + shown + "/" + all.Length + " " + name + " [" + read.Trim().Replace("\n", "/") + "]");
+                    if ((more.Success ? int.Parse(more.Groups[1].Value) : 0) != all.Length - shown) _problems.Add("+N이 실제와 다름 " + name + " 나머지 " + (all.Length - shown) + " [" + read.Trim().Replace("\n", "/") + "]");
+                    if (labels.Any(l => l.Readable.Contains('…'))) _problems.Add("상태 말줄임 " + name);
+                }
+                if (_expect.Linked == null) return;
+                var ends = _layers.Skip(_from).Where(l => l.Graphic.name == "LinkTarget" && _layers.Any(p => p.Painted && p.Graphic.transform.IsChildOf(l.Graphic.transform))).Select(l => l.Full.center).ToList();
+                foreach (string name in _expect.Linked)
+                {
+                    var slot = _layers.FirstOrDefault(l => l.Graphic.name == name);
+                    int at = slot == null ? -1 : ends.FindIndex(e => slot.Full.Contains(e));
+                    if (at < 0) _problems.Add("연결선 없음 " + name); else ends.RemoveAt(at);
+                }
+                if (ends.Count > 0 || _expect.Linked.Length == 0 && _layers.Any(l => l.Graphic.name == "Link" && l.Painted)) _problems.Add("대상이 아닌 곳을 잇는 연결선");
+            }
+
+            static bool Same(Color a, Color b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) < 0.1f;
+
+            /// <summary>칸이 적힌 순서대로 있고, 하나씩 휠로 넘겨 창 안에 다 들어오며, 그 자리에서 마우스가 그 칸에 닿는지 본다. 끝나면 제자리로 돌린다.</summary>
+            void CheckRows()
+            {
+                foreach (var (name, chips) in _expect.Rows)
+                {
+                    var view = _layers.Skip(_from).Select(l => l.Graphic.transform).FirstOrDefault(t => Named(t, name)) as RectTransform;
+                    if (view == null) { _problems.Add("줄 없음 " + name); continue; }
+                    var scroll = view.GetComponent<ScrollRect>();
+                    var found = (scroll == null || scroll.content == null ? view : scroll.content).Cast<Transform>().Where(t => t.gameObject.activeInHierarchy).OrderBy(t => Bounds((RectTransform)t).xMin).ToArray();
+                    if (!found.Select(t => t.name).SequenceEqual(chips)) { _problems.Add("줄의 칸이나 순서가 다름 " + name + " [" + string.Join(",", found.Select(t => t.name)) + "]"); continue; }
+                    foreach (var label in Labels(name)) if (label.Glyphs.Any(g => g.Letter == '…') || label.Text.isTextTruncated) _problems.Add("줄의 글 말줄임 " + label.Name);
+                    var start = scroll == null || scroll.content == null ? Vector2.zero : scroll.content.anchoredPosition;
+                    foreach (RectTransform chip in found)
+                    {
+                        bool Inside() { var c = Bounds(chip); var w = Bounds(view); return c.xMin >= w.xMin - 1f && c.xMax <= w.xMax + 1f; }
+                        for (int turn = 0; turn < 80 && !Inside(); turn++)
+                        {
+                            var wheel = ExecuteEvents.GetEventHandler<IScrollHandler>(HitNow(Bounds(view).center));
+                            if (scroll == null || wheel != scroll.gameObject) break;
+                            scroll.OnScroll(new PointerEventData(EventSystem.current) { scrollDelta = new Vector2(0f, Bounds(chip).center.x > Bounds(view).center.x ? -1f : 1f) });
+                            Canvas.ForceUpdateCanvases();
+                        }
+                        if (!Inside()) { _problems.Add("넘겨도 닿지 않는 칸 " + name + "/" + chip.name); continue; }
+                        var over = HitNow(Bounds(chip).center);
+                        if (over == null || !over.transform.IsChildOf(chip)) _problems.Add("마우스가 닿지 않는 칸 " + name + "/" + chip.name);
+                    }
+                    if (scroll != null && scroll.content != null) { scroll.content.anchoredPosition = start; Canvas.ForceUpdateCanvases(); }
+                }
+            }
+
+            /// <summary>목록을 넘긴 뒤 지금 자리에서 맨 위에 있는, 포인터를 받는 물건.</summary>
+            GameObject HitNow(Vector2 at)
+            {
+                for (int i = _layers.Count - 1; i >= 0; i--)
+                    if (_layers[i].Graphic.raycastTarget && Bounds(_layers[i].Graphic.rectTransform).Contains(at) && _layers[i].Graphic.Raycast(at, _camera)) return _layers[i].Graphic.gameObject;
+                return null;
             }
 
             /// <summary>숫자로 끝나는 기대값은 더 긴 수의 앞부분과 같다고 보지 않는다 (HP 8과 HP 80).</summary>

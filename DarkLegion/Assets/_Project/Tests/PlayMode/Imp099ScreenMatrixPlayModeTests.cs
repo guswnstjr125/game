@@ -81,6 +81,7 @@ namespace DarkLegion.Tests.PlayMode
             Audit("SCR-03 맵 (유물 13)", Must.Map(View.Run));
             foreach (var chip in Buttons("Relic_").Concat(Buttons("Debuff_")))
             {
+                ScreenWheel.Reveal((RectTransform)chip.transform);
                 Enter(chip.gameObject);
                 Audit("TIP-01 " + chip.name, chip.name[0] == 'R' ? Must.RelicTip(chip.name.Substring(6)) : Must.DebuffTip(View.Run.FloorDebuffs.Single(d => "Debuff_" + d.InstanceSequence == chip.name)));
                 Exit(chip.gameObject);
@@ -94,6 +95,34 @@ namespace DarkLegion.Tests.PlayMode
             Assert.NotNull(GameObject.Find("FloorMove"));
             Assert.AreEqual((1, 2), (View.LeftFloor.Floor, View.Run.Floor));
             Audit("OVL-01 층 이동", Must.FloorMove(View.LeftFloor, View.Run));
+            Report();
+        }
+
+        /// <summary>전투 칸의 짧은 상세: 보정 내역, 상태 7종, 특성 한도 (RD-20 §6.2·§13). 위의 예고를 가리지 않는다.</summary>
+        [UnityTest]
+        public IEnumerator Scr04_Tip01_Units()
+        {
+            yield return EnterBattle();
+            var ctx = Session.Battle.Context;
+            ctx.Player.CurrentCrystal = 9;
+            var card = ctx.Cards.Get("RD15_C_G26").CreateCard(9001);
+            Assert.IsTrue(ctx.Player.Deck.AddToHand(card));
+            Assert.AreEqual(PlayResult.Ok, CardPlayer.Play(ctx, new CardPlay { Card = card, Position = SlotPosition.Front }));
+            Assert.IsTrue(ctx.TryApplyTimedAttackBuff(ctx.Allies[0], "EFF.QA", 3, 2));
+            foreach (var unit in new RuntimeUnit[] { ctx.Player, ctx.Allies[0], ctx.Enemies[0] })
+                foreach (var type in new[] { StatusType.Burn, StatusType.Poison, StatusType.Weak, StatusType.Vulnerable, StatusType.Taunt, StatusType.Bind, StatusType.Stun }) unit.Statuses.Apply(type, 12, ctx);
+            var view = GameObject.Find("BattleScreen").GetComponent("BattleScreenView");
+            view.GetType().GetMethod("Refresh", Hidden).Invoke(view, null);
+            yield return null;
+            var snap = Session.Battle.Capture();
+            Audit("SCR-04 상태 7종", Must.Battle(snap));
+            foreach (var (name, slot) in new[] { ("Ally_1", snap.Allies[0]), ("Enemy_1", snap.Enemies[0]) })
+            {
+                var box = GameObject.Find(name);
+                Enter(box);
+                Audit("TIP-01 전투 칸 " + name, Must.UnitTip(slot).Text("Intent_1", "공격"));
+                Exit(box);
+            }
             Report();
         }
 
@@ -432,6 +461,49 @@ namespace DarkLegion.Tests.PlayMode
             yield return Click("Boss", PointerEventData.InputButton.Right);
             Audit("TIP-01 " + encounter + " 보스 상세", Must.UnitDetail(Snap.Boss));
             yield return Tap(Key.Escape);
+            Report();
+        }
+
+        /// <summary>유물 13개와 노드 버프 3종, 층 디버프가 한 줄에 있는 가장 붐비는 효과 줄 (RD-20 §10.1·§13).</summary>
+        [UnityTest]
+        public IEnumerator Scr04_ThirteenRelics_Buffs_AndDebuff()
+        {
+            yield return Fill("ENC.F2.N3", "NEC");
+            var run = Session.Run;
+            run.Relics.AddRange(Imp109BattleDisplayPlayModeTests.NormalAndBoss);
+            foreach (string id in new[] { "NB.ALLY_ATK", "NB.PLAYER_SHIELD", "NB.FIRST_CRYSTAL" }) Assert.IsTrue(RunPersistentEffects.TryAcquireNodeBuff(run, id, new BattleRandom(3), out _, out _), id);
+            Assert.IsTrue(RunPersistentEffects.TryAcquireFloorDebuffFromEvent(run, SchemaInvariants.CrusadePressureId, "QA", out _, out _));
+            run.StageIndex++;
+            Ctx.AttachRunPersistentEffects(run);
+            Redraw();
+            yield return null;
+            Assert.AreEqual((13, 3, 1), (Snap.Relics.Count(), Snap.NodeBuffs.Count(), Snap.FloorDebuffs.Count()));
+            Audit("SCR-04 유물 13·버프 3·디버프 1", Must.Battle(Snap));
+            Report();
+        }
+
+        /// <summary>예고 대상과 연결선: 유효, 살아 있는 무효(도발), 다시 고른 뒤 (RD-20 §9.1).</summary>
+        [UnityTest]
+        public IEnumerator Scr04_IntentLinks()
+        {
+            yield return OpenWith("NEC", "RD15_C_NEC_NM01", "RD15_C_NEC_NM01");
+            foreach (string step in new[] { "유효", "무효", "다시 고름" })
+            {
+                if (step == "무효") Ctx.Allies[1].Statuses.Apply(StatusType.Taunt, 1, Ctx);
+                else
+                {
+                    foreach (var unit in Ctx.Allies.Cast<RuntimeUnit>().Append(Ctx.Player).ToArray()) unit.Statuses.Apply(StatusType.Shield, 99, Ctx);
+                    Assert.IsTrue(Session.TryEndTurn());
+                }
+                Redraw();
+                yield return null;
+                var intent = Snap.Enemies[0].IntentInfo;
+                Assert.AreEqual((step == "무효", step == "다시 고름" ? Ctx.Allies[1].UnitId : Ctx.Allies[0].UnitId), (intent.WillRetarget, intent.TargetUnitId), step);
+                var box = Rect("Enemy_1").gameObject;
+                ExecuteEvents.Execute(box, new PointerEventData(EventSystem.current), ExecuteEvents.pointerEnterHandler);
+                Audit("SCR-04 예고 " + step, Must.IntentLinks(Snap, 1, step == "무효" ? new string[0] : new[] { step == "유효" ? "Ally_1" : "Ally_2" }));
+                ExecuteEvents.Execute(box, new PointerEventData(EventSystem.current), ExecuteEvents.pointerExitHandler);
+            }
             Report();
         }
 

@@ -669,6 +669,8 @@ namespace DarkLegion.Core
             })
             {
                 CauseEventSequence = cause,
+                // 이 몬스터가 거는 상태다. 출처가 없으면 아군 부여로 보지 않아 RD17-N06이 빠진다.
+                Origin = new StatusOrigin { Source = BattleEventSource.Trigger, Actor = owner },
                 MeasurementSource = BattleMeasurementSource.OfUnit(owner),
                 QualificationSource = owner,
                 ExecutionQualification = x => !owner.IsDead && Equals(ownerId, owner.EntityId)

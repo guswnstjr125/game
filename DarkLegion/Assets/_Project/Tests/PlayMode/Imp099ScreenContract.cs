@@ -123,8 +123,10 @@ namespace DarkLegion.Tests.PlayMode
             }
             foreach (var buff in run.NodeBuffs) e.Text("Buff_" + buff.DefinitionId, Name(buff.DefinitionId), "남은 노드 " + buff.RemainingNodes);
             foreach (var debuff in run.FloorDebuffs) e.Text("Debuff_" + debuff.InstanceSequence, Name(debuff.DefinitionId), debuff.Value.ToString());
-            if (run.RelicUses.Count == 0) e.Text("Hud유물", "유물 없음");
-            if (run.NodeBuffs.Count + run.FloorDebuffs.Count == 0) e.Text("Hud효과", "효과 없음");
+            // 세 구역은 섞이지 않고, 칸은 얻은 순서이며, 넘치면 넘겨서 모두 닿는다 (RD-20 §10.1·§13).
+            foreach (var (label, chips) in new[] { ("유물", run.RelicUses.Select(r => "Relic_" + r.RelicId)), ("노드 버프", run.NodeBuffs.Select(b => "Buff_" + b.DefinitionId)), ("층 디버프", run.FloorDebuffs.Select(d => "Debuff_" + d.InstanceSequence)) })
+                if (chips.Any()) e.Text("Hud" + label, label).Never("Hud" + label, "없음").Row("Row" + label, chips.ToArray());
+                else e.Text("Hud" + label, label + " 없음").Absent("Row" + label);
             return e;
         }
 
@@ -142,8 +144,8 @@ namespace DarkLegion.Tests.PlayMode
         }
 
         internal Imp099Expect FloorMove(RunSummaryView left, RunSummaryView run) => new Imp099Expect()
-            .Text("FloorMoveTitle", run.Floor + "층", Text("floor." + run.Floor + ".name")).Body("FloorMoveIntro", Text("floor." + run.Floor + ".intro"))
-            .Text("FloorMoveHp", "HP " + left.Hp + " → " + run.Hp)
+            .Text("FloorMoveTitle", left.Floor + "층 완료 → " + run.Floor + "층", Text("floor." + run.Floor + ".name")).Body("FloorMoveIntro", Text("floor." + run.Floor + ".intro"))
+            .Text("FloorMoveHp", "HP " + left.Hp + "/" + left.MaxHp + " → " + run.Hp + "/" + run.MaxHp)
             .Body("FloorMoveEffects", left.NodeBuffs.Count + left.FloorDebuffs.Count == 0 ? "사라진 버프와 디버프가 없습니다" : "노드 버프 " + left.NodeBuffs.Count + "개, 층 디버프 " + left.FloorDebuffs.Count + "개");
 
         /// <param name="choice">고른 번호(1부터). 고르지 않았으면 0.</param>
@@ -375,6 +377,10 @@ namespace DarkLegion.Tests.PlayMode
             foreach (var use in snap.Relics) e.Text("Relic_" + use.RelicId, Name(use.RelicId), use.Scope == RelicLimitScope.Round || use.Scope == RelicLimitScope.Battle || use.Scope == RelicLimitScope.ShopVisit ? use.Used ? "0/1" : "1/1" : Name(use.RelicId));
             foreach (var buff in snap.NodeBuffs) e.Text("Buff_" + buff.DefinitionId, Name(buff.DefinitionId), buff.RemainingNodes + "노드");
             foreach (var debuff in snap.FloorDebuffs) e.Text("Debuff_" + debuff.InstanceSequence, Name(debuff.DefinitionId), debuff.Value.ToString());
+            e.Row("RelicZone", snap.Relics.Select(r => "Relic_" + r.RelicId).ToArray());
+            if (snap.NodeBuffs.Any()) e.Text("BuffZoneLabel", "노드 버프").Row("BuffZone", snap.NodeBuffs.Select(b => "Buff_" + b.DefinitionId).ToArray()); else e.Absent("BuffZone");
+            if (snap.FloorDebuffs.Any()) e.Text("DebuffZoneLabel", "층 디버프").Row("DebuffZone", snap.FloorDebuffs.Select(d => "Debuff_" + d.InstanceSequence).ToArray()); else e.Absent("DebuffZone");
+            Statuses(e, "Player", snap.PlayerStatuses);
             for (int i = 0; i < snap.Allies.Length; i++) Unit(e, "Ally_" + (i + 1), snap.Allies[i], aiming, false);
             for (int i = 0; i < snap.Enemies.Length; i++)
             {
@@ -420,23 +426,58 @@ namespace DarkLegion.Tests.PlayMode
             if (aiming) return;
             e.Text(name, Name(slot.DataId));
             if (slot.Shield > 0) e.Text(name, "보호막 " + slot.Shield);
-            // 상태가 많으면 말줄임이고 전체는 우클릭 상세에 있다 (RD-20 §13). 맨 앞 상태는 칸에서 읽힌다.
-            foreach (var status in slot.Statuses.Take(1)) e.Text(name + "/Statuses", Status(status));
+            Statuses(e, name, slot.Statuses);
+            // 기본값과 다르면 ↑·↓와 색을 함께, 같으면 아무것도 없다 (RD-20 §6.2).
+            foreach (var (stat, value, change) in new[] { ("ATK ", slot.Atk, slot.Atk - slot.AtkParts[0].Amount), ("DEF ", slot.Def, slot.Def - slot.DefParts[0].Amount) })
+            {
+                string arrow = change > 0 ? "↑" : change < 0 ? "↓" : "";
+                if (arrow != "") e.Text(name + "/Stats", stat + value + arrow);
+                e.Never(name + "/Stats", new[] { "↑", "↓" }.Where(a => a != arrow).Select(a => stat + value + a).ToArray());
+            }
+            e.Emphasis(name + "/Stats");
             if (slot.Readiness == AttackReadiness.Ready && name.StartsWith("Ally", StringComparison.Ordinal)) e.Text(name, "공격 " + slot.AttacksLeft + "회");
             if (slot.Readiness == AttackReadiness.Waiting && name.StartsWith("Ally", StringComparison.Ordinal)) e.Text(name, "다음 라운드");
             if (slot.Evolution != null) e.Text(name, slot.Evolution.NeedsSeed ? "씨앗 필요" : "진화 " + slot.Evolution.Progress + "/" + slot.Evolution.Required);
         }
 
+        /// <summary>한 칸에 늘 보이는 상태의 수 (RD-20 §13: 4~5개).</summary>
+        const int StatusesShown = 4;
+
+        void Statuses(Imp099Expect e, string name, StatusView[] statuses)
+        {
+            if (statuses.Length > 0) e.Rest(name + "/Statuses", statuses.Select(Status).ToArray(), StatusesShown);
+        }
+
+        /// <summary>보정 내역, 상태 전체와 기간, 특성의 남은 횟수.</summary>
+        string[] Facts(SlotView slot)
+        {
+            var parts = new List<string>();
+            foreach (var (stat, value, list) in new[] { ("ATK ", slot.Atk, slot.AtkParts), ("DEF ", slot.Def, slot.DefParts) })
+            {
+                if (list.Count < 2) continue;
+                parts.Add(stat + value + (value > list[0].Amount ? "↑" : value < list[0].Amount ? "↓" : "") + " (기본 " + list[0].Amount);
+                foreach (var part in list.Skip(1)) parts.Add((part.Amount > 0 ? "+" : "−") + Math.Abs(part.Amount));
+            }
+            parts.AddRange(slot.Statuses.Select(s => Status(s) + (s.InRounds ? "라운드" : "")));
+            parts.AddRange(slot.TraitLimits.Select(l => (l.Scope == TraitLimitScope.Round ? "이번 라운드 " : l.Scope == TraitLimitScope.Entity ? "이 개체, 전투당 " : "이 카드, 전투당 ") + l.Remaining + "/" + l.Max));
+            return parts.ToArray();
+        }
+
+        /// <summary>전투 칸에 올리면 뜨는 짧은 상세.</summary>
+        internal Imp099Expect UnitTip(SlotView slot) => Tip(Name(slot.DataId), Facts(slot));
+
         string Status(StatusView status) => _text.StatusName(status) + (status.Amount > 0 ? status.Amount.ToString() : "");
 
         /// <summary>유닛 상세: 능력치와 칸에서 말줄임한 상태 전부.</summary>
-        internal Imp099Expect UnitDetail(SlotView slot) => Modal(false, new[] { Name(slot.DataId), "HP " + slot.Hp + "/" + slot.MaxHp, "ATK " + slot.Atk, "DEF " + slot.Def }.Concat(slot.Statuses.Select(Status)).ToArray());
+        internal Imp099Expect UnitDetail(SlotView slot) => Modal(false, new[] { Name(slot.DataId), "HP " + slot.Hp + "/" + slot.MaxHp, "ATK " + slot.Atk, "DEF " + slot.Def }.Concat(Facts(slot)).Concat(slot.TraitLimits.Count > 0 ? new[] { "남은 횟수 / 최대 횟수" } : new string[0]).ToArray());
 
         /// <summary>행동 예고의 종류와 수치 (DC-UI-BTL-05·06).</summary>
         void Intent(Imp099Expect e, string name, SlotView slot)
         {
             var intent = slot.IntentInfo;
             if (slot.ExecuteAuraTurns > 0) { e.Text(name, "처형 오라 " + slot.ExecuteAuraTurns); return; }
+            if (intent.WillRetarget) e.Never(name, "→");
+            else if (intent.Action == IntentAction.Attack || intent.Action == IntentAction.Execution) e.Text(name, "→");
             string hits = (intent.DamageKnown ? intent.Damage.ToString() : "") + (intent.Repeat > 1 ? "×" + intent.Repeat : "");
             switch (intent.Action)
             {
@@ -451,6 +492,15 @@ namespace DarkLegion.Tests.PlayMode
                 case IntentAction.Special: e.Text(name, "특수"); break;
                 case IntentAction.Disabled: e.Text(name, "행동 불가"); break;
             }
+        }
+
+        /// <summary>적에 올렸을 때의 예고와 연결선. 선은 빈 칸 위를 지나갈 수 있다.</summary>
+        internal Imp099Expect IntentLinks(BattleScreenSnapshot snap, int enemy, params string[] targets)
+        {
+            var e = new Imp099Expect().Over("Links").Links(targets);
+            Intent(e, "Intent_" + enemy, snap.Enemies[enemy - 1]);
+            if (snap.Enemies[enemy - 1].IntentInfo.WillRetarget) e.Text("Enemy_" + enemy, "대상 변경 예정");
+            return e;
         }
 
         void Hand(Imp099Expect e, string name, HandCardView card)

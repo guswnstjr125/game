@@ -48,6 +48,8 @@ namespace DarkLegion.UI
     {
         internal Action<HoverTip> Show;
         internal Action<HoverTip> Hide;
+        /// <summary>상세를 아래에 띄운다. 위에 읽어야 할 것(적의 예고)이 있는 자리에 쓴다.</summary>
+        internal bool Below;
 
         public void OnPointerEnter(PointerEventData eventData) => Show?.Invoke(this);
         public void OnPointerExit(PointerEventData eventData) => Hide?.Invoke(this);

@@ -102,6 +102,13 @@ namespace DarkLegion.Core
             }
         }
 
+        /// <summary>기간형 버프를 능력치 내역에 하나씩 더한다. 조회만 한다.</summary>
+        internal void AddTimedParts(List<StatPartView> parts, bool attack)
+        {
+            foreach (var buff in attack ? _attackBuffs : _defenseBuffs)
+                parts.Add(new StatPartView { Kind = StatPartKind.Timed, Amount = buff.Amount, DefinitionId = buff.DefinitionId, Rounds = buff.Rounds });
+        }
+
         /// <summary>같은 정의의 기간형 ATK 버프가 걸려 있는지 (`ActiveSameDefinition`). 조회만 한다.</summary>
         internal bool HasTimedAttackBuff(string definitionId) => _attackBuffs.Exists(b => b.DefinitionId == definitionId);
 
