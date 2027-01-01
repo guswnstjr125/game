@@ -125,5 +125,63 @@ namespace DarkLegion.Core.Tests
                             Assert.That(seen.Add(cls + pol + s), Is.True);
             Assert.That(seen.Count, Is.EqualTo(60_000));
         }
+
+        [Test]
+        public void StrategyDeck_PicksItsTargetCards_AndNeverAddsAMonsterWhenItIsAMagicDeck()
+        {
+            var arm = BalanceArms.Find("D-MAG-NEC");
+            var row = Measure(new BalanceShard(arm, 1, 2, new[] { "NEC" }, new[] { OfficialStrategyPolicyIds.Survive })).Rows.First();
+            var knowledge = OfficialPublicCatalogKnowledge.Default;
+            var added = row.Acquired.Select(a => a.Split('|')[1]).ToArray();
+
+            Assert.That(row.SeedSetKind, Is.EqualTo(nameof(OfficialSeedSetKind.Explore)));
+            Assert.That(row.PolicyVersion, Does.EndWith("+D-MAG-NEC"));
+            Assert.That(row.Accepted, Is.True, string.Join(",", row.RejectionReasons));
+            Assert.That(added, Has.Some.Matches<string>(c => BalanceArms.DeckCards("D-MAG-NEC").Contains(c)));
+            Assert.That(added.Where(c => knowledge.GetCard(c).Type == CardType.Monster), Is.Empty);
+        }
+
+        [Test]
+        public void EveryStrategyDeck_ListsOnlyOfficialCardsOfItsClass()
+        {
+            var knowledge = OfficialPublicCatalogKnowledge.Default;
+            foreach (string deck in BalanceArms.DeckIds)
+                foreach (string card in BalanceArms.DeckCards(deck))
+                    Assert.That(knowledge.GetCard(card), Is.Not.Null, deck + " " + card);
+            Assert.That(BalanceArms.DeckIds.Count, Is.EqualTo(15));
+            Assert.That(BalanceArms.DeckCards("D-ELE-2").Count, Is.EqualTo(11));
+            Assert.That(BalanceArms.DeckCards("D-PTR-BEA").Count, Is.EqualTo(14));
+        }
+
+        [TestCase("G0", 0)]
+        [TestCase("G1", 1)]
+        public void StartingRelicArm_ChangesOnlyTheStartingRelic(string id, int count)
+        {
+            var row = Measure(new BalanceShard(BalanceArms.Find(id), 1_000_001L, 1, new[] { "BEA" }, new[] { OfficialStrategyPolicyIds.Tempo })).Rows.Single();
+            Assert.That(row.Accepted, Is.True, string.Join(",", row.RejectionReasons));
+            Assert.That(row.Tcr1Invalid, Is.False);
+            Assert.That(row.StartRelics.Length, Is.EqualTo(count));
+            Assert.That(row.StartRelics, Has.None.EqualTo(RelicIds.StarterToken));
+            Assert.That(row.FinalRelics, Has.None.EqualTo(RelicIds.StarterToken));
+            Assert.That(row.PolicyVersion, Is.EqualTo("1.0"));
+        }
+
+        [Test]
+        public void OnlyTheOfficialArm_IsAnOfficialSample() =>
+            Assert.That(BalanceArms.All.Where(a => a.IsOfficialSample).Select(a => a.Id), Is.EqualTo(new[] { "official" }));
+
+        [TestCase("D-MAG-HOL", "ENC.F1.B1")]
+        [TestCase("D-PTR-BEA", "ENC.F1.N1")]
+        public void SyntheticBattle_StartsPure_AndFieldsNoAlly(string deck, string encounter)
+        {
+            var rows = BalanceSyntheticBattles.Run(new OfficialCoreSimulator(), deck, encounter, OfficialStrategyPolicyIds.Survive, 3);
+            Assert.That(rows.SelectMany(r => r.Errors), Is.Empty);
+            Assert.That(rows.All(r => r.Damage.Sum() > 0), Is.True, "아무것도 하지 않은 전투는 측정이 아니다");
+            Assert.That(rows.All(r => deck == "D-PTR-BEA" ? r.Damage[0] > 0 : r.Damage[1] == r.Damage.Sum()), Is.True);
+        }
+
+        [Test]
+        public void SyntheticPlan_HasTwentyPureMagicCombinations() =>
+            Assert.That(BalanceSyntheticBattles.Plan().Where(c => c.Deck != BalanceSyntheticBattles.PureTrapDeck).Select(c => c.Deck + c.Encounter).Distinct().Count(), Is.EqualTo(20));
     }
 }

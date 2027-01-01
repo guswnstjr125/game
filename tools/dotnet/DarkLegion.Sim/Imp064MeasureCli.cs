@@ -19,7 +19,8 @@ namespace DarkLegion.Sim
         {
             var inv = CultureInfo.InvariantCulture;
             string mode = args.Length > 1 ? args[1] : null, directory = null, commit = null, path = null;
-            int worker = 0, workers = 1, seedsPerShard = 5, maxShards = int.MaxValue;
+            int worker = 0, workers = 1, seedsPerShard = 5, maxShards = int.MaxValue, seeds = 1000;
+            var arms = new[] { BalanceArms.Official };
             for (int i = 2; i < args.Length; i += 2)
             {
                 string value = i + 1 < args.Length ? args[i + 1] : null;
@@ -27,15 +28,17 @@ namespace DarkLegion.Sim
                 if (args[i] == "--dir" && value != null) directory = value;
                 else if (args[i] == "--commit" && value != null) commit = value;
                 else if (args[i] == "--output" && value != null) path = value;
+                else if (args[i] == "--arm" && value != null && value.Split(',').All(a => BalanceArms.Find(a) != null)) arms = value.Split(',').Select(BalanceArms.Find).ToArray();
+                else if (args[i] == "--seeds" && number && n >= 1) seeds = n;
                 else if (args[i] == "--worker" && number) worker = n;
                 else if (args[i] == "--workers" && number && n >= 1) workers = n;
                 else if (args[i] == "--seeds-per-shard" && number && n >= 1) seedsPerShard = n;
                 else if (args[i] == "--max-shards" && number) maxShards = n;
                 else { error.WriteLine("알 수 없거나 값이 잘못된 imp064-measure 옵션: " + args[i]); return 3; }
             }
-            if ((mode != "run" && mode != "check") || directory == null || (mode == "run" && commit == null) || worker >= workers)
+            if ((mode != "run" && mode != "check" && mode != "synthetic") || directory == null || (mode != "check" && commit == null) || worker >= workers)
             {
-                error.WriteLine("사용: --imp064-measure run --dir <폴더> --commit <기준 커밋> [--worker i --workers n] [--seeds-per-shard n] [--max-shards n] | check --dir <폴더> [--output <파일>]");
+                error.WriteLine("사용: --imp064-measure run|synthetic --dir <폴더> --commit <기준 커밋> [--arm <측정군,...> --seeds n] [--worker i --workers n] [--seeds-per-shard n] [--max-shards n] | check --dir <폴더> [--arm <측정군>] [--output <파일>]");
                 return 3;
             }
 
@@ -45,7 +48,7 @@ namespace DarkLegion.Sim
                 int measured = 0;
                 try
                 {
-                    foreach (var shard in BalanceMeasurement.PlanOfficial(seedsPerShard).Where((s, i) => i % workers == worker))
+                    foreach (var shard in arms.SelectMany(a => BalanceMeasurement.PlanArm(a, seeds, seedsPerShard)).Where((s, i) => i % workers == worker))
                     {
                         if (measured >= maxShards) break;
                         if (BalanceMeasurement.RunShard(shard, directory, commit) == BalanceShardStatus.AlreadyComplete) continue;
@@ -58,7 +61,16 @@ namespace DarkLegion.Sim
                 return 0;
             }
 
-            var check = BalanceMeasurement.Check(directory, BalanceArms.Official);
+            if (mode == "synthetic")
+            {
+                Directory.CreateDirectory(directory);
+                var simulator = new OfficialCoreSimulator();
+                foreach (var cell in BalanceSyntheticBattles.Plan().Where((c, i) => i % workers == worker)) BalanceSyntheticBattles.RunAndStore(simulator, cell, seeds, directory, commit);
+                output.WriteLine("worker " + worker.ToString(inv) + " done");
+                return 0;
+            }
+
+            var check = BalanceMeasurement.Check(directory, arms[0]);
             string json = JsonSerializer.Serialize(new
             {
                 shards = check.Shards, rows = check.Rows, commits = check.Commits, assemblies = check.Assemblies, duplicateRunKeys = check.DuplicateRunKeys,

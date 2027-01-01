@@ -36,12 +36,6 @@ namespace DarkLegion.Sim
         }
     }
 
-    public static class BalanceArms
-    {
-        /// <summary>공식 60,000런: 공식 데이터·공식 정책·확인용 시드 1,000,001~1,005,000 (RD-21 §20.2, 상세 설계 §6.4.4).</summary>
-        public static readonly BalanceArm Official = new BalanceArm("official", OfficialSeedSetKind.Holdout, isOfficialSample: true);
-    }
-
     /// <summary>한 번에 재고 한 파일로 남기는 시드 묶음.</summary>
     public sealed class BalanceShard
     {
@@ -246,6 +240,14 @@ namespace DarkLegion.Sim
             var classes = (classIds ?? OfficialFullRunSuite.ClassIds).ToArray();
             for (int done = 0; done < seedCount; done += seedsPerShard)
                 yield return new BalanceShard(arm, seedStart + done, Math.Min(seedsPerShard, seedCount - done), classes, OfficialStrategyPolicyIds.All);
+        }
+
+        /// <summary>측정군의 정해진 시드 범위. 공식 표본은 항상 5,000개이고, 비교군은 같은 확인용 시드, 전략 덱은 튠 시드를 앞에서부터 쓴다.</summary>
+        public static IEnumerable<BalanceShard> PlanArm(BalanceArm arm, int seedCount, int seedsPerShard)
+        {
+            if (arm.IsOfficialSample) return PlanOfficial(seedsPerShard);
+            long start = arm.SeedSetKind == OfficialSeedSetKind.Holdout ? OfficialSeedPlan.OfficialReferenceHoldoutSeedStart : 1;
+            return Plan(arm, start, seedCount, seedsPerShard, BalanceArms.DeckIds.Contains(arm.Id) ? new[] { BalanceArms.DeckClass(arm.Id) } : null);
         }
 
         public static BalanceShardStatus RunShard(BalanceShard shard, string directory, string commit, OfficialProductCatalog catalog = null)
