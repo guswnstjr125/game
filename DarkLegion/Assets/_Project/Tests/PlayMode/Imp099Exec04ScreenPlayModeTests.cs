@@ -389,5 +389,25 @@ namespace DarkLegion.Tests.PlayMode
             Assert.AreEqual((before.Crystal, before.Hand.Length, before.Turn), (Snap.Crystal, Snap.Hand.Length, Snap.Turn));
             CollectionAssert.AreEqual(before.Allies.Select(a => a.UnitId), Snap.Allies.Select(a => a.UnitId));
         }
+
+        /// <summary>쓸 수 없는 저주는 까닭을 보이고, 눌러도 아무것도 바뀌지 않는다 (RD-15 §22).</summary>
+        [UnityTest]
+        public IEnumerator UnusableCurse_SaysSo_AndChangesNothing([Values("CUR_002", "CUR_004")] string curse)
+        {
+            yield return Open("ENC.F1.N3");
+            foreach (var card in Ctx.Player.Deck.Hand.ToArray()) Ctx.Player.Deck.DiscardFromHand(card);
+            Give(curse, 9001);
+            Ctx.Player.CurrentCrystal = 9;
+            Redraw();
+            yield return null;
+            var before = Snap;
+            Assert.AreEqual(1, before.Hand.Length, "전제");
+            int hp = Ctx.Player.CurrentHP;
+            StringAssert.Contains("사용할 수 없는 저주", TextOf("Card_1"));
+            yield return Click("Card_1");
+            yield return Tap(UnityEngine.InputSystem.Key.Enter);
+            Assert.AreEqual((before.Crystal, 1, before.Turn), (Snap.Crystal, Snap.Hand.Length, Snap.Turn));
+            Assert.AreEqual(hp, Ctx.Player.CurrentHP);
+        }
     }
 }
