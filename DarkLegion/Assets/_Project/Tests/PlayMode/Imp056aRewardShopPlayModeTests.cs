@@ -139,12 +139,21 @@ namespace DarkLegion.Tests.PlayMode
         {
             yield return OpenShop();
             var deck = View.Run.Deck;
+            Assert.IsTrue(HasText("남은 횟수 2/2"));
             yield return Tap(Key.X);
             CollectionAssert.AreEquivalent(deck.Select(c => "Card_" + c.InstanceId), Buttons("Card_").Select(b => b.name));
             AssertTextFits();
             Named("Card_" + deck[0].InstanceId).onClick.Invoke();
             yield return Tap(Key.Enter);
             Assert.AreEqual(deck.Count - 1, View.Run.Deck.Count);
+            Assert.IsTrue(Named("ShopRemove").interactable, "방문당 2회 한도이므로 1회 제거 후 1회 남는다");
+            Assert.IsTrue(HasText("남은 횟수 1/2"));
+            AssertTextFits();
+
+            yield return Tap(Key.X);
+            Named("Card_" + View.Run.Deck[0].InstanceId).onClick.Invoke();
+            yield return Tap(Key.Enter);
+            Assert.AreEqual(deck.Count - 2, View.Run.Deck.Count);
             Assert.IsFalse(Named("ShopRemove").interactable);
             yield return Tap(Key.X);
             Assert.IsNull(Named("CardsClose"), "한도를 쓴 뒤에는 열리지 않는다");
