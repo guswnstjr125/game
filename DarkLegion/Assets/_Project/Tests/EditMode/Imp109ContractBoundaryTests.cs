@@ -103,7 +103,7 @@ namespace DarkLegion.Tests.EditMode
 
         static int Discounts(RuntimeDeck deck) => deck.Hand.Concat(deck.DrawPile).Concat(deck.DiscardPile).Concat(deck.ExhaustPile).Sum(c => c.CombatCostDiscount);
 
-        /// <summary>BEA 전투 하나와 최대 HP 24인 적. 1/3은 8이다.</summary>
+        /// <summary>BEA 전투 하나와 최대 HP 22인 적. 1/3은 7이다.</summary>
         static (BattleScreenSession Session, RuntimeEnemy Enemy, RuntimeMonster Ally) Hunt(int hp)
         {
             var s = Open("BEA", "ENC.F3.E1");
@@ -111,7 +111,7 @@ namespace DarkLegion.Tests.EditMode
             ally.MaxHP.BaseValue = 100;
             ally.CurrentHP = 100;
             var enemy = s.Context.Enemies.Single(e => e.DataId == "RD16-L3");
-            Assert.AreEqual(24, enemy.MaxHP.FinalValue);
+            Assert.AreEqual(22, enemy.MaxHP.FinalValue);
             enemy.CurrentHP = hp;
             return (s, enemy, ally);
         }
@@ -334,7 +334,7 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void TP22_PoisonBurnAndSkillCard_DoNotTrigger_ThenADirectHitDoes()
         {
-            var (s, enemy, ally) = Hunt(9);
+            var (s, enemy, ally) = Hunt(8);
             var ctx = s.Context;
             Judge(ctx, c =>
             {
@@ -343,16 +343,16 @@ namespace DarkLegion.Tests.EditMode
             });
             ally.AttacksConsumedThisTurn += ally.RemainingAttacks;
             ctx.EndPlayerTurn();
-            Assert.LessOrEqual(enemy.CurrentHP, 8, "지속 피해로 1/3 이하가 됐다");
+            Assert.LessOrEqual(enemy.CurrentHP, 7, "지속 피해로 1/3 이하가 됐다");
             Assert.Greater(enemy.CurrentHP, 0);
             Assert.AreEqual((false, 0), (ctx.OfficialRelics.IsUsed(RelicIds.StarterToken), Discounts(ctx.Player.Deck)), "독과 화상");
 
             ctx.StartPlayerTurn();
             enemy.Statuses.Remove(StatusType.Poison);
             enemy.Statuses.Remove(StatusType.Burn);
-            enemy.CurrentHP = 9;
+            enemy.CurrentHP = 8;
             Assert.AreEqual(PlayResult.Ok, Play(s, Give(s, "BEA_SK01"), enemy));
-            Assert.Less(enemy.CurrentHP, 9);
+            Assert.Less(enemy.CurrentHP, 8);
             Assert.AreEqual((false, 0), (ctx.OfficialRelics.IsUsed(RelicIds.StarterToken), Discounts(ctx.Player.Deck)), "스킬 카드 피해");
 
             Hit(ctx, ally, enemy, 1);

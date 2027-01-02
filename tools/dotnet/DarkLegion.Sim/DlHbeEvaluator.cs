@@ -1270,7 +1270,7 @@ namespace DarkLegion.Sim
             for (int f = 1; f <= 5; f++)
             {
                 var floorEncs = enc01.Encounters.Where(e => e.Floor == f).ToArray();
-                // RD-21 §16: 층별 평균 편성 HP = 초기 배치 + 대기열 HP 합계 평균 (20.4 / 42.6 / 59.2 / 70.6 / 84.0)
+                // RD-21 §16: 층별 평균 편성 HP = 초기 배치 + 대기열 HP 합계 평균 (20.4 / 42.6 / 57.4 / 70.6 / 84.0)
                 double meanHp = floorEncs.Average(e => (double)e.TotalHpBasePlusQueue);
                 double meanDpt = floorEncs.Average(e => (double)e.InitDpt);
 

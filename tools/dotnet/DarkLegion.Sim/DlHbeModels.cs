@@ -899,7 +899,7 @@ namespace DarkLegion.Sim
     public sealed class HFloor01Row
     {
         public int Floor { get; }
-        /// <summary>층 5개 편성(N1·N2·N3·E1·B1) 초기+대기열 HP 평균 (E3: 20.4 / 42.6 / 59.2 / 70.6 / 84.0).</summary>
+        /// <summary>층 5개 편성(N1·N2·N3·E1·B1) 초기+대기열 HP 평균 (20.4 / 42.6 / 57.4 / 70.6 / 84.0).</summary>
         public double MeanEncounterHp { get; }
         /// <summary>층 5개 편성 초기 배치 DPT 평균 (E3: 3.8 / 10.8 / 14.6 / 17.0 / 15.6).</summary>
         public double MeanInitDpt { get; }

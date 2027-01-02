@@ -86,7 +86,7 @@
       "def": 1,
       "displayName": "성소 심부름꾼",
       "floor": 3,
-      "hp": 24,
+      "hp": 22,
       "id": "RD16-L3",
       "kind": "Elite",
       "summonCombatLimit": 1,
@@ -212,7 +212,7 @@
       "displayName": "속박 수도사",
       "effectId": "EFF.ENE.N32",
       "floor": 3,
-      "hp": 19,
+      "hp": 18,
       "id": "RD16-N32",
       "kind": "Normal"
     },
@@ -224,7 +224,7 @@
       "displayName": "저주 종",
       "fieldConcurrentLimit": 1,
       "floor": 3,
-      "hp": 14,
+      "hp": 13,
       "id": "RD16-N33",
       "kind": "Normal"
     },

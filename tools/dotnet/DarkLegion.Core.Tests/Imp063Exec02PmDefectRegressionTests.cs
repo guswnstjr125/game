@@ -16,7 +16,7 @@ namespace DarkLegion.Core.Tests
     [Category("IMP_063_EXEC02")]
     public sealed class Imp063Exec02PmDefectRegressionTests
     {
-        private const string ExpectedFingerprint = "8a57833b3a778e0e0dae8c2154ee8242ef5b986c3cfb4110d301829e83af863f";
+        private const string ExpectedFingerprint = "9dfbde9774018daee13fb9d773f5867767b78cabb5d9079d86b2ec2d10d20b9b";
 
         private OfficialProductCatalog _catalog;
         private OfficialCoreSimulator _sim;
@@ -427,7 +427,7 @@ namespace DarkLegion.Core.Tests
             Assert.That(fl01.Floors.Select(f => f.ShopArrivalGoldP6).ToArray(), Is.EqualTo(new int?[] { null, 88, 164, 260, 376 }));
             Assert.That(fl01.Floors.Select(f => f.BossHp).ToArray(), Is.EqualTo(new[] { 28, 35, 40, 46, 55 }));
 
-            double[] expMeanHp = { 20.4, 42.6, 59.2, 70.6, 84.0 };
+            double[] expMeanHp = { 20.4, 42.6, 57.4, 70.6, 84.0 };
             double[] expMeanDpt = { 3.8, 10.8, 14.6, 17.0, 15.6 };
             for (int i = 0; i < 5; i++)
             {
