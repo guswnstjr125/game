@@ -252,6 +252,26 @@ namespace DarkLegion.Core.Tests
         }
 
         [Test]
+        public void CheckCli_DamagedShard_ReturnsTwo_AndKeepsTheFile()
+        {
+            var shard = Shard();
+            BalanceMeasurement.RunShard(shard, _dir, Commit);
+            string path = BalanceShardFile.PathOf(_dir, shard);
+            var lines = BalanceShardFile.ReadLines(path).ToList();
+            lines.RemoveAt(1);
+            BalanceShardFile.WriteLines(path, lines);
+            byte[] before = File.ReadAllBytes(path);
+            var output = new StringWriter();
+            var error = new StringWriter();
+
+            int code = Imp064MeasureCli.Run(new[] { "--imp064-measure", "check", "--dir", _dir }, output, error);
+
+            Assert.That(code, Is.EqualTo(2));
+            Assert.That(error.ToString(), Does.Contain("묶음 내용이 머리말과 다르다"));
+            Assert.That(File.ReadAllBytes(path), Is.EqualTo(before));
+        }
+
+        [Test]
         public void SyntheticCli_FromAnotherBaseline_ReturnsTwo_AndKeepsTheFile()
         {
             string dir = Path.Combine(Path.GetTempPath(), "imp064-syn-cli-" + Guid.NewGuid().ToString("N"));

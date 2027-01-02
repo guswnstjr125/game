@@ -9,7 +9,7 @@ using System.Text.Json;
 namespace DarkLegion.Sim
 {
     /// <summary>
-    /// `--imp064-measure run|check` 명령. run은 묶음을 재어 파일로 남기고 이미 끝난 묶음은 건너뛴다. check는 남긴 기록 전체로 공식 표본 자격을 판정한다.
+    /// `--imp064-measure run|synthetic|check` 명령. run은 묶음을 재어 파일로 남기고 이미 끝난 묶음은 건너뛴다. check는 남긴 기록 전체로 공식 표본 자격을 판정한다. 기준이 다른 묶음·합성 전투와 손상된 기록은 종료 코드 2로 거부한다.
     /// 여러 프로세스로 나눌 때는 모두 같은 옵션에 --worker 번호만 다르게 준다.
     /// 종료 코드: 0 정상, 2 표본 자격 미충족 또는 기준이 다른 묶음, 3 옵션 오류.
     /// </summary>
@@ -74,7 +74,9 @@ namespace DarkLegion.Sim
                 return 0;
             }
 
-            var check = BalanceMeasurement.Check(directory, arms[0]);
+            BalanceCheck check;
+            try { check = BalanceMeasurement.Check(directory, arms[0]); }
+            catch (InvalidDataException ex) { error.WriteLine(ex.Message); return 2; }
             string json = JsonSerializer.Serialize(new
             {
                 shards = check.Shards, rows = check.Rows, commits = check.Commits, assemblies = check.Assemblies, duplicateRunKeys = check.DuplicateRunKeys,
