@@ -21,11 +21,11 @@ namespace DarkLegion.Core.Tests
         private static readonly Lazy<OfficialFullRunReport> Combos = new Lazy<OfficialFullRunReport>(() =>
             OfficialFullRunSuite.Execute(2026L, 1, Workers, verifyResume: true, catalog: Catalog, keepInputs: true));
 
-        /// <summary>체력·승패를 건드리지 않고 공식 정책이 스스로 45칸을 마친 시드. 클래스마다 하나다.</summary>
+        /// <summary>체력·승패를 건드리지 않고 공식 정책이 스스로 45칸을 마친 시드. 클래스마다 하나다. BAL-01·02 뒤 ELE 190·HOL 210은 더 이상 완주하지 않아 같은 정책의 다음 완주 시드로 바꿨다.</summary>
         private static readonly (string ClassId, string PolicyId, long Seed)[] CompletionSeeds =
         {
             ("NEC", OfficialStrategyPolicyIds.Tempo, 4L),
-            ("ELE", OfficialStrategyPolicyIds.Tempo, 190L), ("BEA", OfficialStrategyPolicyIds.Survive, 20L), ("HOL", OfficialStrategyPolicyIds.Tempo, 210L)
+            ("ELE", OfficialStrategyPolicyIds.Tempo, 191L), ("BEA", OfficialStrategyPolicyIds.Survive, 20L), ("HOL", OfficialStrategyPolicyIds.Tempo, 285L)
         };
 
         private static readonly Lazy<OfficialFullRunReport> Completions = new Lazy<OfficialFullRunReport>(() =>
