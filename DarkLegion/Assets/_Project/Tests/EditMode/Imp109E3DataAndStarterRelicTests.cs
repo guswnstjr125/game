@@ -419,12 +419,13 @@ namespace DarkLegion.Tests.EditMode
         /// 공식 JSON 16종의 내용 전체를 판본 지문 하나로 고정한다 (`RD-19` §10).
         /// 데이터를 바꾸기로 결정했으면 그 승인 근거를 여기에 적고 값을 새로 넣는다. 지문이 바뀌면 그 전에 저장한 런은 이어할 수 없다.
         /// IMP-064 EXEC-03 BAL-01: 3층 HP L3 22 · N32 18 · N33 13.
+        /// IMP-064 EXEC-03 BAL-02: NEC_SK08·ELE_SK05·HOL_SK03 비용 1, BEA_SK01 피해 6.
         /// </summary>
         [Test]
         public void TP29_OfficialCatalog_IsExactlyTheApprovedContent()
         {
             Assert.AreEqual(672, SchemaTableNames.All.Sum(t => _catalog.Raw.Schema.RowsOf(t).Count));
-            Assert.AreEqual("9dfbde9774018daee13fb9d773f5867767b78cabb5d9079d86b2ec2d10d20b9b", _catalog.ContentFingerprint);
+            Assert.AreEqual("fd181d9bdb3b74f484e44b53bf1b7a75fc44229db3be73a92ce3638597d5884b", _catalog.ContentFingerprint);
         }
 
         // =====================================================================

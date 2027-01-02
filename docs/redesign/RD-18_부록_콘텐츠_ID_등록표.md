@@ -5,6 +5,7 @@
 > 2026-12-12 · IMP-043A BLOCKED 해소 사용자 A안 승인(A-03~A-05): §5.1에 공식 유물 12종 `EffectDef` ID(`EFF.RELIC.N01`~`B04`), `kind`/`applicationMode` 및 보스 층별 자격(`eligibleFloors`)을 등록했다.
 > **BALANCE-REVISION-01 개정 (`UD-01 A`·`UD-02 A`·`UD-03 B`·`UD-04 A`):** §2 아군 9종(11필드), §3 적 20종(39필드), §4 보스 편성 3개(`ENC.F3~F5.B1`), §5·§5.1 시작 유물 4종(`RD17-S01~S04`, `EFF.RELIC.S01~S04`, `PD-REV-01 A` 정식 확정)을 IMP-109(#424)에서 공식 Excel·JSON·검증기에 반영했다(등록표 589 ID).
 > **IMP-064 EXEC-03 BAL-01 (2027-01-02, 사용자 승인):** §3 `RD16-L3` HP 22, `RD16-N32` HP 18, `RD16-N33` HP 13. ID 수량은 바꾸지 않았다.
+> **IMP-064 EXEC-03 BAL-02 (2027-01-02, 사용자 승인):** §1 `RD15_C_NEC_SK08`·`RD15_C_ELE_SK05`·`RD15_C_HOL_SK03` 비용 1. `RD15_C_G02` 비용 2 유지. ID 수량은 바꾸지 않았다.
 
 이 표의 ID는 정의 식별자다. 배열 순서나 표시 이름이 아니다.
 
@@ -59,7 +60,7 @@ IMP-038의 복합 효과는 `EFF.NEC.BLOOD_MARK`, `EFF.ELE.IMBUE`, `EFF.BEA.SEED
 | `RD15_C_NEC_SK05` | 어둠의 탐색 | NEC | Skill | 1 | `EFF.NEC.SK05` | 클래스 보상 | RD-15 R3-B |
 | `RD15_C_NEC_SK06` | 석관 봉쇄 | NEC | Skill | 2 | `EFF.NEC.SK06` | 클래스 보상 | RD-15 R3-B |
 | `RD15_C_NEC_SK07` | 새벽의 이장 | NEC | Skill | 1 | `EFF.NEC.SK07` | 클래스 보상 | RD-15 R3-B |
-| `RD15_C_NEC_SK08` | 무덤의 투창 | NEC | Skill | 2 | `EFF.NEC.SK08` | 클래스 보상 | RD-15 R3-B |
+| `RD15_C_NEC_SK08` | 무덤의 투창 | NEC | Skill | 1 | `EFF.NEC.SK08` | 클래스 보상 | RD-15 R3-B |
 | `RD15_C_NEC_GK01` | 영혼 추출 | NEC | Skill | 1 | `EFF.NEC.GK01` | 클래스 보상 | RD-15 R3-B |
 | `RD15_C_NEC_GK02` | 망자의 군대 | NEC | Skill | 2 | `EFF.NEC.GK02` | 클래스 보상 | RD-15 R3-B |
 | `RD15_C_NEC_GK03` | 죽음의 소용돌이 | NEC | Skill | 2 | `EFF.NEC.GK03` | 클래스 보상 | RD-15 R3-B |
@@ -97,7 +98,7 @@ IMP-038의 복합 효과는 `EFF.NEC.BLOOD_MARK`, `EFF.ELE.IMBUE`, `EFF.BEA.SEED
 | `RD15_C_ELE_SK02` | 화염 장벽 | ELE | Skill | 1 | `EFF.ELE.SK02` | 클래스 보상 | RD-15 R3-C |
 | `RD15_C_ELE_SK03` | 열기 흡수 | ELE | Skill | 1 | `EFF.ELE.SK03` | 클래스 보상 | RD-15 R3-C |
 | `RD15_C_ELE_SK04` | 폭발적 성장 | ELE | Skill | 1 | `EFF.ELE.SK04` | 클래스 보상 | RD-15 R3-C |
-| `RD15_C_ELE_SK05` | 연쇄 폭발 | ELE | Skill | 2 | `EFF.ELE.SK05` | 클래스 보상 | RD-15 R3-C |
+| `RD15_C_ELE_SK05` | 연쇄 폭발 | ELE | Skill | 1 | `EFF.ELE.SK05` | 클래스 보상 | RD-15 R3-C |
 | `RD15_C_ELE_SK06` | 화염 폭풍 | ELE | Skill | 2 | `EFF.ELE.SK06` | 클래스 보상 | RD-15 R3-C |
 | `RD15_C_ELE_SK07` | 열막 제거 | ELE | Skill | 1 | `EFF.ELE.SK07` | 클래스 보상 | RD-15 R3-C |
 | `RD15_C_ELE_SK08` | 가마 수습 | ELE | Skill | 1 | `EFF.ELE.SK08` | 클래스 보상 | RD-15 R3-C |
@@ -163,7 +164,7 @@ IMP-038의 복합 효과는 `EFF.NEC.BLOOD_MARK`, `EFF.ELE.IMBUE`, `EFF.BEA.SEED
 | `RD15_C_HOL_TP03` | 성역 기사 | HOL | Monster | 3 | `RD15_M_HOL_TP03` | 3층 TOP | RD-15 R3-E |
 | `RD15_C_HOL_SK01` | 빛의 장막 | HOL | Skill | 1 | `EFF.HOL.SK01` | 클래스 보상 | RD-15 R3-E |
 | `RD15_C_HOL_SK02` | 징벌의 십자가 | HOL | Skill | 2 | `EFF.HOL.SK02` | 클래스 보상 | RD-15 R3-E |
-| `RD15_C_HOL_SK03` | 심판의 일격 | HOL | Skill | 2 | `EFF.HOL.SK03` | 클래스 보상 | RD-15 R3-E |
+| `RD15_C_HOL_SK03` | 심판의 일격 | HOL | Skill | 1 | `EFF.HOL.SK03` | 클래스 보상 | RD-15 R3-E |
 | `RD15_C_HOL_SK04` | 최후의 심판 | HOL | Skill | 3 | `EFF.HOL.SK04` | 클래스 보상 | RD-15 R3-E |
 | `RD15_C_HOL_SK05` | 신의 가호 | HOL | Skill | 3 | `EFF.HOL.SK05` | 클래스 보상 | RD-15 R3-E |
 | `RD15_C_HOL_SK06` | 성수 봉함 | HOL | Skill | 1 | `EFF.HOL.SK06` | 클래스 보상 | RD-15 R3-E |

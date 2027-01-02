@@ -33,7 +33,7 @@ APPENDIX = ROOT / "docs" / "redesign" / "RD-18_부록_콘텐츠_ID_등록표.md"
 EXHAUST_CODES = {"GK01", "GK08"}
 
 SINGLE_EFFECTS = {
-    "EFF.BEA.SK01": ("Damage", 4, "CardPlayConfirmed", "EnemyOne", "SkillDamageFormula", None),
+    "EFF.BEA.SK01": ("Damage", 6, "CardPlayConfirmed", "EnemyOne", "SkillDamageFormula", None),
     "EFF.BEA.SK03": ("ApplyStatus", 1, "CardPlayConfirmed", "AllEnemyMonsters", None, "STATUS_WEAK"),
     "EFF.BEA.SK05": ("Shield", 5, "CardPlayConfirmed", "AllyOne", "ShieldAbsorbAndExpire", None),
     "EFF.BEA.SK06": ("ApplyStatus", 2, "CardPlayConfirmed", "EnemyOne", None, "STATUS_POISON"),

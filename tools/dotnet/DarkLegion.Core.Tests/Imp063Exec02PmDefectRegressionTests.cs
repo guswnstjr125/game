@@ -16,7 +16,7 @@ namespace DarkLegion.Core.Tests
     [Category("IMP_063_EXEC02")]
     public sealed class Imp063Exec02PmDefectRegressionTests
     {
-        private const string ExpectedFingerprint = "9dfbde9774018daee13fb9d773f5867767b78cabb5d9079d86b2ec2d10d20b9b";
+        private const string ExpectedFingerprint = "fd181d9bdb3b74f484e44b53bf1b7a75fc44229db3be73a92ce3638597d5884b";
 
         private OfficialProductCatalog _catalog;
         private OfficialCoreSimulator _sim;

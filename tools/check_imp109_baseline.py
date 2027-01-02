@@ -4,12 +4,13 @@
     python tools/check_imp109_baseline.py
 
 결과와 종료 코드:
-  PASS (0)     승인 목록의 60필드와 새 행 8개만 바뀌었다
+  PASS (0)     승인 목록의 필드와 새 행 8개만 바뀌었다
   FAIL (1)     목록에 없는 변경이 있거나, 승인한 변경이 빠졌거나 값이 다르다
   NOT RUN (2)  기준 커밋을 읽지 못해 견주지 못했다. 통과가 아니다. 다른 커밋으로 대신하지 않는다
 
 IMP-109의 완료 증거를 만드는 검사라서 시험 묶음(test_*.py)에 넣지 않는다.
-IMP-064 EXEC-03에서 승인한 3층 HP(N32 18, N33 13, L3 22)는 이 목록의 현재 승인값으로 반영한다.
+IMP-064 EXEC-03에서 승인한 3층 HP(N32 18, N33 13, L3 22)와 BAL-02 카드 값
+(NEC_SK08·ELE_SK05·HOL_SK03 비용 1, BEA_SK01 피해 6)은 이 목록의 현재 승인값으로 반영한다.
 그 뒤에도 데이터를 지키는 검사(TP-29 B)는 Git 이력 없이 도는 Core 시험의 콘텐츠 지문이다.
 """
 from __future__ import annotations
@@ -68,6 +69,12 @@ APPROVED = {
         "EFF.MON.HOL.TP03.A": {"amount": (5, 3)},
         "EFF.MON.NEC.TP01.A": {"amount": (2, 1)},
         "EFF.NEC.BLOOD_MARK": {"branches.0.steps.0.followUp.amount": (5, 2)},
+        "EFF.BEA.SK01": {"amount": (4, 6)},
+    },
+    "CardDef": {
+        "RD15_C_NEC_SK08": {"cost": (2, 1)},
+        "RD15_C_ELE_SK05": {"cost": (2, 1)},
+        "RD15_C_HOL_SK03": {"cost": (2, 1)},
     },
     "ClassDef": {
         "CLASS.NEC": {"startRelicId": (ABSENT, "RD17-S01")},

@@ -512,7 +512,7 @@ namespace DarkLegion.Core.Tests
             Assert.That(root.GetProperty("verdict").GetString(), Is.EqualTo("VIABLE"));
             Assert.That(root.GetProperty("mapErrorCount").GetInt32(), Is.Zero);
             Assert.That(root.GetProperty("mapWarningCount").GetInt32(), Is.Zero);
-            Assert.That(root.GetProperty("contentFingerprint").GetString(), Is.EqualTo("9dfbde9774018daee13fb9d773f5867767b78cabb5d9079d86b2ec2d10d20b9b"));
+            Assert.That(root.GetProperty("contentFingerprint").GetString(), Is.EqualTo("fd181d9bdb3b74f484e44b53bf1b7a75fc44229db3be73a92ce3638597d5884b"));
             Assert.That(root.GetProperty("fv24Approval").GetString(), Is.EqualTo("NOT_DECIDED_HERE"));
             var floors = root.GetProperty("floors").EnumerateArray().ToArray();
             Assert.That(floors.Select(f => f.GetProperty("layoutCount").GetInt32()), Is.EqualTo(new[] { 414, 40, 40, 40, 40 }));
