@@ -85,8 +85,8 @@
     "duplicate-responsibility.json": "d3c8fe93aeaf8d0953cf2dba7bbb97f270df6c4946d94fdfec601eeb19b9834a",
     "operating-rules.json": "8c065d6ca03b0ca27f3f5f1b7c6f3f2dc6acbe80a858ffbffcd67e31d435ee0d",
     "pending-ready-checks.json": "64b5b4c99b00b62d589f63187fc6c85365d9cfdf45c072d0758be816c452c737",
-    "work-items.json": "c51c17ed1039f14b75d93a6709c6d29a9718e9566378e863538fc8e2b44a572e",
-    "milestones.json": "8fbc6d4324974903bb34839428925a49f0d63180195e4559861cd7c7b06037e3"
+    "work-items.json": "2245a304b2cbe0d8dffbbc93c7ccc8ef6d12043402866ba7f7bd1e5d5d4e20ca",
+    "milestones.json": "5b4a2e644633702ac9f46d2bd464c1ee5d1fd0468d3aab0007e4b1149957707b"
   },
   "approval_refs": [
     "SETUP-07B §3 사용자 재전달 및 A안 승인",
