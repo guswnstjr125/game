@@ -252,6 +252,30 @@ namespace DarkLegion.Core.Tests
         }
 
         [Test]
+        public void SyntheticCli_FromAnotherBaseline_ReturnsTwo_AndKeepsTheFile()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "imp064-syn-cli-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            var output = new StringWriter();
+            var error = new StringWriter();
+            try
+            {
+                var simulator = new OfficialCoreSimulator();
+                var cell = BalanceSyntheticBattles.Plan().First();
+                BalanceSyntheticBattles.RunAndStore(simulator, cell, 1, dir, "aaa");
+                string file = Directory.GetFiles(dir).Single();
+                byte[] before = File.ReadAllBytes(file);
+
+                int code = Imp064MeasureCli.Run(new[] { "--imp064-measure", "synthetic", "--dir", dir, "--commit", "bbb", "--seeds", "1", "--workers", "1" }, output, error);
+
+                Assert.That(code, Is.EqualTo(2));
+                Assert.That(error.ToString(), Does.Contain("다른 기준으로 잰 합성 전투가 있다"));
+                Assert.That(File.ReadAllBytes(file), Is.EqualTo(before));
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        [Test]
         public void MagicDeck_SpendsItsShopGoldOnRemovingMonstersFirst()
         {
             var rows = Measure(new BalanceShard(BalanceArms.Find("D-MAG-NEC"), 1, 4, new[] { "NEC" }, new[] { OfficialStrategyPolicyIds.Survive })).Rows;

@@ -65,7 +65,11 @@ namespace DarkLegion.Sim
             {
                 Directory.CreateDirectory(directory);
                 var simulator = new OfficialCoreSimulator();
-                foreach (var cell in BalanceSyntheticBattles.Plan().Where((c, i) => i % workers == worker)) BalanceSyntheticBattles.RunAndStore(simulator, cell, seeds, directory, commit);
+                try
+                {
+                    foreach (var cell in BalanceSyntheticBattles.Plan().Where((c, i) => i % workers == worker)) BalanceSyntheticBattles.RunAndStore(simulator, cell, seeds, directory, commit);
+                }
+                catch (InvalidDataException ex) { error.WriteLine(ex.Message); return 2; }
                 output.WriteLine("worker " + worker.ToString(inv) + " done");
                 return 0;
             }
