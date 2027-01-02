@@ -204,7 +204,7 @@
       "kind": "Composite"
     },
     {
-      "amount": 4,
+      "amount": 5,
       "applicationMode": "Grant",
       "displayName": "물어뜯기",
       "id": "EFF.BEA.SK01",
@@ -321,7 +321,7 @@
       "kind": "Composite"
     },
     {
-      "amount": 9,
+      "amount": 11,
       "applicationMode": "Grant",
       "displayName": "곰덫",
       "id": "EFF.BEA.TR01",

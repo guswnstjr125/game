@@ -726,7 +726,7 @@
     },
     {
       "classId": "CLASS.ELE",
-      "cost": 2,
+      "cost": 1,
       "displayName": "연쇄 폭발",
       "effectId": "EFF.ELE.SK05",
       "id": "RD15_C_ELE_SK05",
@@ -1188,7 +1188,7 @@
     },
     {
       "classId": "CLASS.HOL",
-      "cost": 2,
+      "cost": 1,
       "displayName": "심판의 일격",
       "effectId": "EFF.HOL.SK03",
       "id": "RD15_C_HOL_SK03",
@@ -1549,7 +1549,7 @@
     },
     {
       "classId": "CLASS.NEC",
-      "cost": 2,
+      "cost": 1,
       "displayName": "무덤의 투창",
       "effectId": "EFF.NEC.SK08",
       "id": "RD15_C_NEC_SK08",

@@ -20,8 +20,8 @@ namespace DarkLegion.Sim
 
         public BotSynergyPolicy(OfficialProductCatalog catalog = null) : base(catalog) { }
 
-        /// <summary>1.1: 자동 공격에도 보호를 적용하고, 안전한 공격을 희생보다 먼저 한다 (IMP-062 FIX-01·02).</summary>
-        public override string PolicyVersion => "1.1";
+        /// <summary>1.2: NEC 과희생 방지 및 공통 상점 비저주 카드 제거 합리성 반영 (IMP-064 BAL-05).</summary>
+        public override string PolicyVersion => "1.2";
 
         protected override (long Score, int Tier) EvaluateCommand(
             OfficialSimState state,
@@ -180,11 +180,14 @@ namespace DarkLegion.Sim
                 score -= 750L;
 
             // NEC: 독 특성 아군은 독 미보유 생존 적을 우선 타격해 독 시너지를 확장한다.
+            // 비토큰·비사망연계 아군이 처치 없이 반격으로 즉시 자멸해 전열을 비우는 비합리적 공격은 억제한다 (BAL-05).
             if (string.Equals(state.ClassId, "NEC", StringComparison.Ordinal))
             {
                 var mInfo = Knowledge.GetMonster(attacker.DataId);
                 if (mInfo != null && mInfo.Traits.AppliesPoison && !lethal && !OfficialBattleObservation.HasStatus(target, "POISON"))
                     score += 220L;
+                if (attackerDies && !(mInfo?.IsToken ?? false) && !(mInfo?.Traits.HasDeathOrSacrificeSynergy ?? false))
+                    score -= 680L;
             }
 
             return (score, lethal ? 7 : 4);
@@ -274,6 +277,123 @@ namespace DarkLegion.Sim
 
                 if (sacrificeAllies.Count > 0)
                 {
+                    int incomingEnemyAtk = 0;
+                    foreach (var e in obs.VisibleEnemies)
+                    {
+                        if (e.IntentInfo != null && e.IntentInfo.Blocked) continue;
+                        int rep = Math.Max(1, e.IntentInfo?.Repeat ?? 1);
+                        int dmg = (e.IntentInfo != null && e.IntentInfo.DamageKnown)
+                            ? Math.Max(0, e.IntentInfo.Damage) * rep
+                            : Math.Max(0, e.Atk) * rep;
+                        incomingEnemyAtk += dmg;
+                    }
+
+                    int remainingAllies = obs.LivingAllies.Count - sacrificeAllies.Count;
+                    int boardHpBefore = 0;
+                    foreach (var a in obs.LivingAllies)
+                        boardHpBefore += OfficialBattleObservation.EffectiveHp(a) + Math.Max(0, a.Def);
+                    int sacrificedHp = 0;
+                    foreach (var a in sacrificeAllies)
+                        sacrificedHp += OfficialBattleObservation.EffectiveHp(a) + Math.Max(0, a.Def);
+                    int addedBodyHp = info.Type == CardType.Monster ? (info.Hp + info.Def)
+                        : (info.CreatesToken ? 6 : 0);
+                    int boardHpAfter = Math.Max(0, boardHpBefore - sacrificedHp + addedBodyHp);
+                    int excessThreatBefore = Math.Max(0, incomingEnemyAtk - boardHpBefore);
+                    int excessThreatAfter = Math.Max(0, incomingEnemyAtk - boardHpAfter);
+
+                    bool refillsBoard = cmd.CardInputType == CardInputType.SacrificeReserve
+                        || info.CreatesToken
+                        || info.Type == CardType.Monster;
+                    bool leavesBoardEmpty = remainingAllies <= 0 && !refillsBoard;
+
+                    int crystalAfter = obs.Battle.Crystal - cost + (info.Effects.GainsCrystal ? 1 : 0);
+                    bool canRefillFromHand = false;
+                    int handRefillHp = 0;
+                    foreach (var hc in obs.Battle.Hand)
+                    {
+                        if (hc.InstanceId == cmd.CardInstanceId) continue;
+                        var hInfo = Knowledge.GetCard(hc.CardId);
+                        if (hInfo != null && (hInfo.Type == CardType.Monster || hInfo.CreatesToken) && !hInfo.IsSacrifice && hc.Cost <= crystalAfter)
+                        {
+                            canRefillFromHand = true;
+                            handRefillHp = Math.Max(handRefillHp, hInfo.Type == CardType.Monster ? (hInfo.Hp + hInfo.Def) : 6);
+                        }
+                    }
+
+                    bool killsTarget = false;
+                    bool clearsAllEnemies = false;
+                    if (info.Effects.DealsDamage)
+                    {
+                        if (info.Effects.IsAreaDamage)
+                        {
+                            int aliveAfter = 0;
+                            foreach (var e in obs.VisibleEnemies)
+                            {
+                                int est = Math.Max(1, info.Effects.DamageAmount - e.Def);
+                                if (est >= OfficialBattleObservation.EffectiveHp(e)) killsTarget = true;
+                                else aliveAfter++;
+                            }
+                            clearsAllEnemies = aliveAfter == 0 && obs.VisibleEnemies.Count > 0;
+                        }
+                        else
+                        {
+                            var enemyTarget = ResolveEnemyPick(obs, cmd);
+                            if (enemyTarget != null)
+                            {
+                                int estDmg = Math.Max(1, info.Effects.DamageAmount - enemyTarget.Def);
+                                killsTarget = estDmg >= OfficialBattleObservation.EffectiveHp(enemyTarget);
+                                clearsAllEnemies = killsTarget && obs.VisibleEnemies.Count <= 1;
+                            }
+                        }
+                    }
+
+                    int playerEffHp = obs.Battle.PlayerHp + obs.Battle.PlayerShield;
+                    bool onlyTokens = sacrificeAllies.All(a => Knowledge.GetMonster(a.DataId)?.IsToken ?? false);
+                    bool onlyLowHpOrToken = sacrificeAllies.All(a =>
+                        (Knowledge.GetMonster(a.DataId)?.IsToken ?? false)
+                        || a.Hp <= 3
+                        || (Knowledge.GetMonster(a.DataId)?.Traits.HasDeathOrSacrificeSynergy ?? false));
+                    bool exposesPlayerToThreat = leavesBoardEmpty && !canRefillFromHand && !clearsAllEnemies && incomingEnemyAtk > 0;
+
+                    // 1) 전열 공백으로 예고 피해가 플레이어에게 직격하는 비리필 과희생은 EndTurn(0) 아래로 즉시 억제 (BAL-05).
+                    if (exposesPlayerToThreat)
+                    {
+                        if (incomingEnemyAtk >= playerEffHp
+                            || playerEffHp <= Math.Max(32, obs.Battle.PlayerMaxHp * 50 / 100)
+                            || incomingEnemyAtk >= 6
+                            || !onlyTokens)
+                        {
+                            return (-150L, 1);
+                        }
+                    }
+
+                    // 2) 희생 후 남은 전열(+리필)이 예고 피해를 막지 못해 플레이어 직격 피해가 늘어나는 과희생 억제 (BAL-05).
+                    int boardHpWithRefill = boardHpAfter + (refillsBoard ? 0 : handRefillHp);
+                    int excessAfterRefill = Math.Max(0, incomingEnemyAtk - boardHpWithRefill);
+                    if (!clearsAllEnemies && !onlyTokens && excessThreatAfter > excessThreatBefore)
+                    {
+                        if (excessAfterRefill >= playerEffHp
+                            || (excessAfterRefill > excessThreatBefore && !killsTarget && !refillsBoard))
+                        {
+                            return (-120L, 1);
+                        }
+                    }
+
+                    // 3) 남은 크리스탈이 0인데 드로우 전용 희생으로 전열을 비우는 비합리적 소비 억제.
+                    if (info.Effects.DrawsCards && !info.Effects.GainsCrystal && !info.Effects.DealsDamage
+                        && info.Type != CardType.Monster && crystalAfter <= 0
+                        && (!onlyTokens || remainingAllies <= 0 || boardHpAfter < incomingEnemyAtk))
+                    {
+                        return (-90L, 1);
+                    }
+
+                    // 4) 건강한 비토큰·비사망연계 아군을 희생한 뒤 남은 전열이 예고 피해를 견디지 못하는 과희생 억제.
+                    if (!onlyLowHpOrToken && !refillsBoard && !killsTarget
+                        && (remainingAllies <= 0 || boardHpAfter < incomingEnemyAtk))
+                    {
+                        return (-80L, 1);
+                    }
+
                     long targetQuality = 0;
                     bool sacrificesHighValueCore = false;
                     foreach (var ally in sacrificeAllies)
@@ -283,27 +403,24 @@ namespace DarkLegion.Sim
                         bool hasDeathSynergy = mInfo != null && mInfo.Traits.HasDeathOrSacrificeSynergy;
                         if (isToken) targetQuality += 460L;
                         else if (hasDeathSynergy) targetQuality += 320L;
-                        else if (ally.Hp <= 4 || ally.Atk <= 2) targetQuality += 220L;
+                        else if (ally.Hp <= 3) targetQuality += 260L;
+                        else if (ally.Atk <= 2 && remainingAllies >= 2 && boardHpAfter >= incomingEnemyAtk) targetQuality += 80L;
                         else
                         {
-                            targetQuality -= ally.Atk * 65L + ally.Hp * 18L;
-                            if (ally.Atk >= 5 && ally.Hp >= 10) sacrificesHighValueCore = true;
+                            targetQuality -= ally.Atk * 75L + ally.Hp * 35L;
+                            if (ally.Atk >= 4 && ally.Hp >= 8) sacrificesHighValueCore = true;
                         }
                     }
 
-                    // 보드에 토큰 또는 희생 친화 대상이 있거나, 희생 카드의 기대 효과가 높을 때 강하게 우선한다.
-                    // 단, 슬롯을 다시 채우지 않는 카드가 비토큰 마지막 아군을 희생해 전장을 완전히 비우는 비합리적 자멸은 억제한다.
-                    bool emptiesBoardWithoutRefill = obs.LivingAllies.Count <= sacrificeAllies.Count
-                        && cmd.CardInputType != CardInputType.SacrificeReserve
-                        && !info.CreatesToken
-                        && info.Type != CardType.Monster;
-                    bool onlyTokens = sacrificeAllies.All(a => Knowledge.GetMonster(a.DataId)?.IsToken ?? false);
-                    long baseVal = (sacrificesHighValueCore && obs.LivingAllies.Count <= 1) || (emptiesBoardWithoutRefill && !onlyTokens)
-                        ? 420L
-                        : 1520L;
+                    bool keepsFrontline = remainingAllies >= 1 || refillsBoard || canRefillFromHand || clearsAllEnemies;
+                    if ((sacrificesHighValueCore && !killsTarget && !refillsBoard) || !keepsFrontline)
+                        return (-60L, 1);
+
+                    long baseVal = onlyLowHpOrToken || refillsBoard || killsTarget ? 1480L : 860L;
+                    if (killsTarget) baseVal += 320L;
                     if (cmd.CardInputType == CardInputType.SacrificeEnemy) baseVal += 160L;
                     if (cmd.CardInputType == CardInputType.SacrificeReserve) baseVal += 180L;
-                    if (info.Effects.GainsCrystal || info.Effects.DrawsCards) baseVal += 200L;
+                    if (info.Effects.GainsCrystal || info.Effects.DrawsCards) baseVal += 140L;
                     return (baseVal + targetQuality - cost * 70L, 10);
                 }
             }
@@ -324,11 +441,13 @@ namespace DarkLegion.Sim
             }
 
             // 3. 피의 의식(DeathTrait) / 독(Poison) / 버린 더미 회수
+            // 전열이 비어 있거나 1기뿐일 때는 몬스터 전개를 우선하고, 전열이 확보됐거나 곧 전사할 아군에게 부여한다.
             if (info.Effects.HasDeathOrSacrificeSynergy)
             {
                 var ally = ResolveAllyPick(obs, cmd);
-                long s = 1320L + (ally != null && ally.Hp <= 8 ? 220L : 80L) - cost * 60L;
-                return (s, 9);
+                bool fragileOrMulti = obs.LivingAllies.Count >= 2 || (ally != null && ally.Hp <= 4);
+                long s = fragileOrMulti ? 1020L : 640L;
+                return (s - cost * 60L, fragileOrMulti ? 8 : 5);
             }
             if (info.Effects.AppliesPoison || (info.Type == CardType.Monster && info.MonsterTraits.AppliesPoison))
             {
@@ -573,10 +692,41 @@ namespace DarkLegion.Sim
 
             if (string.Equals(cls, "NEC", StringComparison.Ordinal))
             {
-                if (info.IsSacrifice) score += 480L;
-                if (info.CreatesToken) score += 460L;
+                int denom = Math.Max(1, info.Cost);
+                if (info.Type == CardType.Monster)
+                    score += (info.Atk * 115L + info.Hp * 28L + info.Def * 55L) / denom;
+                else if (info.Effects.DealsDamage)
+                    score += (info.Effects.DamageAmount * 95L) / denom + (info.Effects.IsAreaDamage ? 140L : 0L);
+
+                if (info.CreatesToken) score += 420L;
                 if (info.Effects.AppliesPoison || info.MonsterTraits.AppliesPoison) score += 340L;
-                if (info.Effects.HasDeathOrSacrificeSynergy || info.MonsterTraits.HasDeathOrSacrificeSynergy) score += 360L;
+                if (info.MonsterTraits.HasDeathOrSacrificeSynergy) score += 360L;
+
+                // 비몬스터 희생·피의 의식 주문은 덱 과포화(전열·화력 고갈)를 막기 위해 보유량에 따라 체감 평가한다 (BAL-05).
+                int copies = CountCardInDeck(state, cardId);
+                if (info.IsSacrifice)
+                {
+                    if (info.Type == CardType.Monster)
+                        score += 320L;
+                    else
+                    {
+                        int nonMonsterSacCount = 0;
+                        if (state?.Deck != null)
+                        {
+                            for (int i = 0; i < state.Deck.Count; i++)
+                            {
+                                var di = Knowledge.GetCard(state.Deck[i].CardId);
+                                if (di != null && di.IsSacrifice && di.Type != CardType.Monster) nonMonsterSacCount++;
+                            }
+                        }
+                        score += nonMonsterSacCount < 3 ? 360L : (nonMonsterSacCount < 5 ? 120L : -120L);
+                        score -= copies * 180L;
+                    }
+                }
+                if (info.Effects.HasDeathOrSacrificeSynergy && info.Type != CardType.Monster)
+                {
+                    score += copies == 0 ? 220L : -160L * copies;
+                }
             }
             else if (string.Equals(cls, "ELE", StringComparison.Ordinal))
             {
@@ -614,7 +764,7 @@ namespace DarkLegion.Sim
             {
                 var info = Knowledge.GetCard(cmd.CardId);
                 if (info != null && info.IsCurse) return (1150L, 9);
-                return (200L, 2);
+                return EvaluateNonCurseShopRemoval(state, cmd, ScoreCardForSynergyDeck);
             }
 
             if (cmd.Kind == OfficialSimCommandKind.ShopBuyOffer && state.Shop != null)

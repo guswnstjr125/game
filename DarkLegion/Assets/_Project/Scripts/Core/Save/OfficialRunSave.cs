@@ -1610,14 +1610,26 @@ namespace DarkLegion.Core
                 rewards.Add(fixedReward);
             }
 
+            var confirmedShopTxSet = new HashSet<string>(dto.ConfirmedShopTransactionKeys, StringComparer.Ordinal);
             var shopVisits = new List<OfficialShopVisit>(dto.ShopVisits.Count);
             foreach (var v in dto.ShopVisits)
             {
+                int restoredRemovals = 0;
+                for (int k = 1; k <= OfficialShopPrices.MaxRemovalsPerVisit; k++)
+                {
+                    if (confirmedShopTxSet.Contains(OfficialShopFlow.RemovalTransactionKey(v.VisitId, k)))
+                        restoredRemovals++;
+                }
+                if (v.RemovalUsed && restoredRemovals < OfficialShopPrices.MaxRemovalsPerVisit)
+                    restoredRemovals = OfficialShopPrices.MaxRemovalsPerVisit;
+                bool restoredRemovalUsed = v.RemovalUsed || restoredRemovals >= OfficialShopPrices.MaxRemovalsPerVisit;
+
                 var visit = new OfficialShopVisit(v.VisitId, dto.RunId, v.Floor, v.NodeId)
                 {
                     Generation = v.Generation,
                     RefreshCount = v.RefreshCount,
-                    RemovalUsed = v.RemovalUsed,
+                    RemovalCount = restoredRemovals,
+                    RemovalUsed = restoredRemovalUsed,
                     Closed = v.Closed,
                     RelicSlotStatus = v.RelicSlotStatus,
                     NextBuffDurationSalt = v.NextBuffDurationSalt,

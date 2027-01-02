@@ -635,7 +635,7 @@ namespace DarkLegion.Core
                 ["RD15_C_HOL_TP03"] = ("성역 기사", "Monster", 3, "RD15_M_HOL_TP03", false),
                 ["RD15_C_HOL_SK01"] = ("빛의 장막", "Skill", 1, "EFF.HOL.SK01", false),
                 ["RD15_C_HOL_SK02"] = ("징벌의 십자가", "Skill", 2, "EFF.HOL.SK02", false),
-                ["RD15_C_HOL_SK03"] = ("심판의 일격", "Skill", 2, "EFF.HOL.SK03", false),
+                ["RD15_C_HOL_SK03"] = ("심판의 일격", "Skill", 1, "EFF.HOL.SK03", false),
                 ["RD15_C_HOL_SK04"] = ("최후의 심판", "Skill", 3, "EFF.HOL.SK04", true),
                 ["RD15_C_HOL_SK05"] = ("신의 가호", "Skill", 3, "EFF.HOL.SK05", true),
                 ["RD15_C_HOL_SK06"] = ("성수 봉함", "Skill", 1, "EFF.HOL.SK06", false),

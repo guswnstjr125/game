@@ -20,7 +20,7 @@ namespace DarkLegion.Core.Tests
     [Category("IMP_061A_EXEC03")]
     public sealed class Imp061aExec03IntegrityTests
     {
-        private const string ExpectedOfficialFingerprint = "8a57833b3a778e0e0dae8c2154ee8242ef5b986c3cfb4110d301829e83af863f";
+        private const string ExpectedOfficialFingerprint = "e6f0945dc151cd5fa0f573ec0f21f76afeb0a9e63f49aebebca2f0c01e78fef4";
         private static readonly string[] AllClasses = { "NEC", "ELE", "BEA", "HOL" };
         private static readonly long[] FixedSeeds = { 2026L, 2027L, 2028L };
 

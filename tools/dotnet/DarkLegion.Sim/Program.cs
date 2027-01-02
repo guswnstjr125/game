@@ -23,6 +23,11 @@ namespace DarkLegion.Sim
             {
                 return Imp062FullRunCli.Run(args, Console.Out, Console.Error);
             }
+            if (args.Length > 0 && args[0] == "--imp064-measure")
+            {
+                Console.OutputEncoding = new System.Text.UTF8Encoding(false);
+                return Imp064MeasureCli.Run(args, Console.Out, Console.Error);
+            }
             if (args.Length > 0 && args[0] == "--imp096-mapcheck")
             {
                 Console.OutputEncoding = new System.Text.UTF8Encoding(false);

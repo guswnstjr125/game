@@ -66,9 +66,12 @@ namespace DarkLegion.Core
     {
         public IReadOnlyList<ShopSlotView> Slots { get; private set; }
         public int RemovalPrice => OfficialShopPrices.CardRemoval;
+        public int RemovalLimit => OfficialShopPrices.MaxRemovalsPerVisit;
+        public int RemovalsUsedCount { get; private set; }
+        public int RemovalsRemaining => System.Math.Max(0, RemovalLimit - RemovalsUsedCount);
         public bool RemovalUsed { get; private set; }
         public bool CanAffordRemoval { get; private set; }
-        public bool CanRemove => !RemovalUsed && CanAffordRemoval;
+        public bool CanRemove => !RemovalUsed && RemovalsRemaining > 0 && CanAffordRemoval;
         /// <summary>상점 인장이 있을 때만 새로고침을 보인다.</summary>
         public bool HasSeal { get; private set; }
         public bool RefreshUsed { get; private set; }
@@ -79,7 +82,8 @@ namespace DarkLegion.Core
         internal static RunShopView Of(RunState run, OfficialShopVisit visit) => new RunShopView
         {
             Slots = Enumerable.Range(0, OfficialShopPrices.TotalSlotCount).Select(slot => SlotOf(run, visit, slot)).ToList().AsReadOnly(),
-            RemovalUsed = visit.RemovalUsed,
+            RemovalsUsedCount = visit.RemovalCount,
+            RemovalUsed = visit.RemovalUsed || visit.RemovalCount >= OfficialShopPrices.MaxRemovalsPerVisit,
             CanAffordRemoval = run.Gold >= OfficialShopPrices.CardRemoval,
             HasSeal = run.HasRelic(RelicIds.NormalShopSeal),
             RefreshUsed = !OfficialRelicEffects.ShopSealMakesRefreshFree(run)

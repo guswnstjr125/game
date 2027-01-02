@@ -11,7 +11,7 @@ namespace DarkLegion.Core.Tests
     [Category("IMP_063")]
     public sealed class Imp063DlHbeAndIntegrationTests
     {
-        private const string ExpectedFingerprint = "8a57833b3a778e0e0dae8c2154ee8242ef5b986c3cfb4110d301829e83af863f";
+        private const string ExpectedFingerprint = "e6f0945dc151cd5fa0f573ec0f21f76afeb0a9e63f49aebebca2f0c01e78fef4";
 
         private OfficialProductCatalog _catalog;
         private OfficialCoreSimulator _sim;
@@ -210,9 +210,9 @@ namespace DarkLegion.Core.Tests
             Assert.That(cur01.Curses.Single(c => c.CurseId == "CUR_002").Playable, Is.False);
             Assert.That(cur01.Curses.Single(c => c.CurseId == "CUR_004").Playable, Is.False);
 
-            // H-FLOOR-01: 현행 E3 5층 보스 HP {28, 35, 40, 46, 55}
+            // H-FLOOR-01: 현행 EXEC-04 5층 보스 HP {28, 35, 40, 42, 55}
             var fl01 = DlHbeEvaluator.EvaluateHFloor01(_catalog);
-            Assert.That(fl01.Floors.Select(f => f.BossHp).ToArray(), Is.EqualTo(new[] { 28, 35, 40, 46, 55 }));
+            Assert.That(fl01.Floors.Select(f => f.BossHp).ToArray(), Is.EqualTo(new[] { 28, 35, 40, 42, 55 }));
 
             // H-ECON-01: G' = G + in - out >= 0, H' 상한, 상점 예산 35+60+25+30 = 150
             var ecLegal = DlHbeEvaluator.EvaluateHEcon01(150, 20, 150, 70, 80, 15, 1, 1, 1, 1);

@@ -15,8 +15,8 @@ namespace DarkLegion.Tests.EditMode
     [Category("IMP_099")]
     public sealed class Imp099Exec04TextTests
     {
-        /// <summary>문구를 더하기 전(HEAD de4e2381)에 만든 QA 저장 15개에 들어 있는 지문.</summary>
-        private const string FingerprintBeforeTheTexts = "8a57833b3a778e0e0dae8c2154ee8242ef5b986c3cfb4110d301829e83af863f";
+        /// <summary>현재 공식 콘텐츠 지문. 문구 표는 지문에 들어가지 않는다. IMP-064 BAL-02 뒤 값.</summary>
+        private const string FingerprintBeforeTheTexts = "e6f0945dc151cd5fa0f573ec0f21f76afeb0a9e63f49aebebca2f0c01e78fef4";
 
         private static string _root;
         private static OfficialTextCatalog _texts;

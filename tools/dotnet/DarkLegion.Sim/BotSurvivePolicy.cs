@@ -16,8 +16,8 @@ namespace DarkLegion.Sim
 
         public BotSurvivePolicy(OfficialProductCatalog catalog = null) : base(catalog) { }
 
-        /// <summary>1.1: 자동 공격에도 개별 공격과 같은 아군 보호를 적용한다 (IMP-062 FIX-01).</summary>
-        public override string PolicyVersion => "1.1";
+        /// <summary>1.2: 공통 상점 비저주 카드 제거 합리성 반영 (IMP-064 BAL-05).</summary>
+        public override string PolicyVersion => "1.2";
 
         protected override (long Score, int Tier) EvaluateCommand(
             OfficialSimState state,
@@ -384,7 +384,7 @@ namespace DarkLegion.Sim
             {
                 var info = Knowledge.GetCard(cmd.CardId);
                 if (info != null && info.IsCurse) return (1200L, 10); // 저주 제거 최우선
-                return (180L, 2);
+                return EvaluateNonCurseShopRemoval(state, cmd, ScoreCardForSurviveDeck);
             }
 
             if (cmd.Kind == OfficialSimCommandKind.ShopBuyOffer && state.Shop != null)

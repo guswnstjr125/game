@@ -436,19 +436,28 @@ namespace DarkLegion.Tests.EditMode
                 r2 = r3;
             }
 
-            // 공식 카드 제거 거래: 비용·덱·완료 키 보존
+            // 공식 카드 제거 거래: 1/2회 복원 시 잔여 1회 보존, 2/2회 후 3회차 거부(Run v4 DTO 무변경, BAL-04)
             Assert.GreaterOrEqual(r2.Run.Gold, OfficialShopPrices.CardRemoval, "제거 비용 보유");
             {
                 int deck = r2.Run.Deck.Count;
                 int gold = r2.Run.Gold;
                 int target = r2.Run.Deck.Last().InstanceId;
-                Ok(r2.TryRemoveShopCard(target, out _), r2, "remove");
+                Ok(r2.TryRemoveShopCard(target, out _), r2, "remove1");
                 var r4 = Resume(store);
                 Assert.AreEqual((deck - 1, r2.Run.Gold), (r4.Run.Deck.Count, r4.Run.Gold));
                 Assert.Less(r4.Run.Gold, gold);
                 Assert.IsFalse(r4.Run.Deck.Any(c => c.InstanceId == target));
-                Assert.AreEqual(OfficialCheckpointStatus.ActionRejected, r4.TryRemoveShopCard(r4.Run.Deck.First().InstanceId, out _), "방문당 제거 1회");
-                r2 = r4;
+                Assert.IsTrue(r4.Run.TryGetOfficialShopVisit(node, out var v4));
+                Assert.AreEqual((1, 1, false), (v4.RemovalCount, v4.RemovalsRemaining, v4.RemovalUsed), "1/2회 제거 복원 시 잔여 1회 보존");
+                if (r4.Run.Gold < OfficialShopPrices.CardRemoval) r4.Run.Gold = OfficialShopPrices.CardRemoval;
+                int target2 = r4.Run.Deck.First().InstanceId;
+                Ok(r4.TryRemoveShopCard(target2, out _), r4, "remove2");
+                var r5 = Resume(store);
+                Assert.IsTrue(r5.Run.TryGetOfficialShopVisit(node, out var v5));
+                Assert.AreEqual((2, 0, true), (v5.RemovalCount, v5.RemovalsRemaining, v5.RemovalUsed), "2/2회 제거 복원 시 한도 소진 보존");
+                if (r5.Run.Gold < OfficialShopPrices.CardRemoval) r5.Run.Gold = OfficialShopPrices.CardRemoval;
+                Assert.AreEqual(OfficialCheckpointStatus.ActionRejected, r5.TryRemoveShopCard(r5.Run.Deck.First().InstanceId, out _), "방문당 제거 2회 한도 초과 거부");
+                r2 = r5;
             }
 
             Ok(r2.TryLeaveShop(), r2, "leave");

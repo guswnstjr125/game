@@ -16,7 +16,7 @@ namespace DarkLegion.Core.Tests
     [Category("IMP_063_EXEC02")]
     public sealed class Imp063Exec02PmDefectRegressionTests
     {
-        private const string ExpectedFingerprint = "8a57833b3a778e0e0dae8c2154ee8242ef5b986c3cfb4110d301829e83af863f";
+        private const string ExpectedFingerprint = "e6f0945dc151cd5fa0f573ec0f21f76afeb0a9e63f49aebebca2f0c01e78fef4";
 
         private OfficialProductCatalog _catalog;
         private OfficialCoreSimulator _sim;
@@ -425,9 +425,9 @@ namespace DarkLegion.Core.Tests
             Assert.That(fl01.Floors.Select(f => f.FloorConfirmedBattleGold).ToArray(), Is.EqualTo(new[] { 40, 60, 80, 100, 120 }));
             Assert.That(fl01.Floors.Select(f => f.CumulativeGoldEstimate).ToArray(), Is.EqualTo(new[] { 40, 100, 180, 280, 400 }));
             Assert.That(fl01.Floors.Select(f => f.ShopArrivalGoldP6).ToArray(), Is.EqualTo(new int?[] { null, 88, 164, 260, 376 }));
-            Assert.That(fl01.Floors.Select(f => f.BossHp).ToArray(), Is.EqualTo(new[] { 28, 35, 40, 46, 55 }));
+            Assert.That(fl01.Floors.Select(f => f.BossHp).ToArray(), Is.EqualTo(new[] { 28, 35, 40, 42, 55 }));
 
-            double[] expMeanHp = { 20.4, 42.6, 59.2, 70.6, 84.0 };
+            double[] expMeanHp = { 20.4, 42.6, 57.4, 64.8, 84.0 };
             double[] expMeanDpt = { 3.8, 10.8, 14.6, 17.0, 15.6 };
             for (int i = 0; i < 5; i++)
             {

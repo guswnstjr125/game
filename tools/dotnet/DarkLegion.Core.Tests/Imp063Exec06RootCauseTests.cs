@@ -682,7 +682,7 @@ namespace DarkLegion.Core.Tests
         [Test]
         public void R01_06_CancelledLethalEvent_IsNotASelectedOption()
         {
-            var s = VariedSpendingEveryAttack("BEA", 3247L, 190);
+            var s = VariedSpendingEveryAttack("BEA", 3456L, 190);
             var cancel = s.Result.CommandExecutions.Single(c => c.Command.Kind == OfficialSimCommandKind.EventCancelLethal);
             var requested = s.Result.CommandExecutions.Last(c => c.BattleIndex < 0 && c.NodeId == cancel.NodeId && c.CommandIndex < cancel.CommandIndex);
             Assert.That(requested.Command.ChoiceIndex, Is.EqualTo(1), "전제: 1번을 골라 치명 확인까지 갔다가 취소했다");

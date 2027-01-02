@@ -23,7 +23,7 @@ namespace DarkLegion.Tests.EditMode
             ("RD15_C_COM_TR02", "버팀목 장치", 1, "TrapAllyLethal", "TriggerTarget", "Shield 7"),
             ("RD15_C_COM_TR03", "경보 종", 1, "TrapEnemySpawned", "TriggerActor", "Damage 3, ApplyStatus 1 STATUS_VULNERABLE"),
             ("RD15_C_COM_TR04", "연막 통", 1, "TrapEnemySpecial", "TriggerActor", "ApplyStatus 2 STATUS_WEAK"),
-            ("RD15_C_BEA_TR01", "곰덫", 2, "TrapEnemyAttack", "TriggerActor", "Damage 9"),
+            ("RD15_C_BEA_TR01", "곰덫", 2, "TrapEnemyAttack", "TriggerActor", "Damage 11"),
             ("RD15_C_BEA_TR02", "독침 함정", 1, "TrapEnemyAttack", "TriggerActor", "ApplyStatus 3 STATUS_POISON"),
             ("RD15_C_BEA_TR03", "몰이 그물", 2, "TrapEnemySpecial", "AllEnemyMonsters", "Damage 4"),
             ("RD15_C_BEA_TR04", "피 냄새", 1, "TrapAllyDied", "Player", "Draw 2"),

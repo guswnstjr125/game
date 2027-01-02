@@ -458,6 +458,8 @@ namespace DarkLegion.Sim
         private OfficialRunTelemetryCollector _activeCollector;
         private OfficialBattleMeasurementCollector _lastStandaloneBattleCollector;
         private Action<RunState> _scenarioSetup;
+        /// <summary>공식 런을 시작한 직후, 첫 명령 전에 한 번 부른다. 시작 유물 비교군(G0·G1)에만 쓰며 null이면 공식 시작 그대로다 (IMP-064).</summary>
+        internal Action<OfficialRunCheckpointSession> RunStartSetup { get; set; }
         private IBattleMeasurementObserver _scenarioObserver;
         private OfficialBattleProgressMonitor _progress;
         private OfficialRunResumeProbe _resumeProbe;
@@ -766,6 +768,7 @@ namespace DarkLegion.Sim
                     eventData);
                 if (startStatus != OfficialCheckpointStatus.Ok || checkpoint == null)
                     return FailWithError(result, CheckpointErrorCode(startStatus, "OFFICIAL_START_FAILED"), startStatus.ToString(), null, OfficialRunSavePhase.Map);
+                RunStartSetup?.Invoke(checkpoint);
                 _resumeProbe?.Attach(memFs, _catalog, eventData);
             }
             catch (Exception ex)

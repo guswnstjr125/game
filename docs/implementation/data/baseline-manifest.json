@@ -84,9 +84,9 @@
     "rc-mapping.json": "1ecb750e20d8594daa3b973dc63106bafdeb82ce1e3b4863bbf3ab10bf4d8c84",
     "duplicate-responsibility.json": "d3c8fe93aeaf8d0953cf2dba7bbb97f270df6c4946d94fdfec601eeb19b9834a",
     "operating-rules.json": "8c065d6ca03b0ca27f3f5f1b7c6f3f2dc6acbe80a858ffbffcd67e31d435ee0d",
-    "pending-ready-checks.json": "d2e1f6c0d0b713c0b74d31e974e34596e85944ffcbe40ac17eb78c8d496e8efe",
-    "work-items.json": "d1af5695bf55d7f46c814854b22a2053ed36df7b0f0b5edd77cccca98b76d79c",
-    "milestones.json": "9433fdb96ff3ef4f54622c950ef5fffeb24515b4c2f9fea7cc0e8507b90007dd"
+    "pending-ready-checks.json": "64b5b4c99b00b62d589f63187fc6c85365d9cfdf45c072d0758be816c452c737",
+    "work-items.json": "2245a304b2cbe0d8dffbbc93c7ccc8ef6d12043402866ba7f7bd1e5d5d4e20ca",
+    "milestones.json": "5b4a2e644633702ac9f46d2bd464c1ee5d1fd0468d3aab0007e4b1149957707b"
   },
   "approval_refs": [
     "SETUP-07B §3 사용자 재전달 및 A안 승인",

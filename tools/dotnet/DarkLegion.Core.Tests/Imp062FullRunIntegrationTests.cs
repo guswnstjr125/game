@@ -18,14 +18,15 @@ namespace DarkLegion.Core.Tests
         private static readonly OfficialProductCatalog Catalog = DesignDataFiles.LoadOfficial();
         private static int Workers => Math.Max(1, Math.Min(4, Environment.ProcessorCount));
 
+        private const long CombosSeed = 7L;
         private static readonly Lazy<OfficialFullRunReport> Combos = new Lazy<OfficialFullRunReport>(() =>
-            OfficialFullRunSuite.Execute(2026L, 1, Workers, verifyResume: true, catalog: Catalog, keepInputs: true));
+            OfficialFullRunSuite.Execute(CombosSeed, 1, Workers, verifyResume: true, catalog: Catalog, keepInputs: true));
 
-        /// <summary>체력·승패를 건드리지 않고 공식 정책이 스스로 45칸을 마친 시드. 클래스마다 하나다.</summary>
+        /// <summary>체력·승패를 건드리지 않고 공식 정책이 스스로 45칸을 마친 시드. 클래스마다 하나다. EXEC-04(BAL-04·05·4층 HP) 뒤 ELE 191·HOL 285는 44칸 종료라 완주 시드 ELE 4·HOL 67로 바꿨다.</summary>
         private static readonly (string ClassId, string PolicyId, long Seed)[] CompletionSeeds =
         {
             ("NEC", OfficialStrategyPolicyIds.Tempo, 4L),
-            ("ELE", OfficialStrategyPolicyIds.Tempo, 190L), ("BEA", OfficialStrategyPolicyIds.Survive, 20L), ("HOL", OfficialStrategyPolicyIds.Tempo, 210L)
+            ("ELE", OfficialStrategyPolicyIds.Tempo, 4L), ("BEA", OfficialStrategyPolicyIds.Survive, 20L), ("HOL", OfficialStrategyPolicyIds.Survive, 67L)
         };
 
         private static readonly Lazy<OfficialFullRunReport> Completions = new Lazy<OfficialFullRunReport>(() =>
@@ -396,10 +397,10 @@ namespace DarkLegion.Core.Tests
         [Test]
         public void SameSeedAndPolicy_ReproduceEveryHash_RegardlessOfParallelism()
         {
-            var again = OfficialFullRunSuite.Execute(2026L, 1, parallelism: Math.Max(1, Workers - 1), catalog: Catalog, keepInputs: false);
+            var again = OfficialFullRunSuite.Execute(CombosSeed, 1, parallelism: Math.Max(1, Workers - 1), catalog: Catalog, keepInputs: false);
             Assert.That(again.Runs.Select(r => r.ReproductionKey), Is.EqualTo(Combos.Value.Runs.Select(r => r.ReproductionKey)));
             Assert.That(again.Runs.Select(r => r.ReproductionKey), Is.Unique);
-            Assert.That(again.Runs.All(r => r.RunId == "SIM-RUN-" + r.ClassId + "-2026" && r.PolicyVersion.Length > 0), Is.True);
+            Assert.That(again.Runs.All(r => r.RunId == "SIM-RUN-" + r.ClassId + "-" + CombosSeed && r.PolicyVersion.Length > 0), Is.True);
         }
 
         [Test]

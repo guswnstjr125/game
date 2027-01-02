@@ -111,8 +111,8 @@ namespace DarkLegion.Tests.EditMode
             {
                 ("RD16-N11", 8, 2, 0), ("RD16-N12", 10, 3, 0), ("RD16-N13", 8, 2, 1), ("RD16-L1", 16, 3, 1), ("RD16-B1", 28, 3, 1),
                 ("RD16-N21", 14, 4, 0), ("RD16-N22", 16, 7, 1), ("RD16-N23", 19, 8, 0), ("RD16-L2", 27, 4, 0), ("RD16-B2", 35, 8, 1),
-                ("RD16-N31", 17, 4, 0), ("RD16-N32", 19, 7, 1), ("RD16-N33", 14, 8, 0), ("RD16-L3", 24, 7, 1), ("RD16-B3", 40, 9, 1),
-                ("RD16-N41", 20, 8, 1), ("RD16-N42", 18, 4, 0), ("RD16-N43", 23, 10, 0), ("RD16-L4", 30, 9, 1), ("RD16-B4", 46, 10, 1),
+                ("RD16-N31", 17, 4, 0), ("RD16-N32", 18, 7, 1), ("RD16-N33", 13, 8, 0), ("RD16-L3", 22, 7, 1), ("RD16-B3", 40, 9, 1),
+                ("RD16-N41", 18, 8, 1), ("RD16-N42", 17, 4, 0), ("RD16-N43", 21, 10, 0), ("RD16-L4", 27, 9, 1), ("RD16-B4", 42, 10, 1),
                 ("RD16-N51", 23, 7, 1), ("RD16-N52", 20, 8, 0), ("RD16-N53", 27, 4, 1), ("RD16-L5", 32, 4, 1), ("RD16-B5", 55, 10, 1),
             };
             foreach (var (id, hp, atk, def) in expectedEnemies)
@@ -416,14 +416,16 @@ namespace DarkLegion.Tests.EditMode
         // =====================================================================
 
         /// <summary>
-        /// 공식 JSON 16종의 내용 전체를 판본 지문 하나로 고정한다 (`RD-19` §10, `01` D-112~D-114).
-        /// 데이터를 바꾸기로 결정했으면 그 D 번호를 여기에 적고 값을 새로 넣는다. 지문이 바뀌면 그 전에 저장한 런은 이어할 수 없다.
+        /// 공식 JSON 16종의 내용 전체를 판본 지문 하나로 고정한다 (`RD-19` §10).
+        /// 데이터를 바꾸기로 결정했으면 그 승인 근거를 여기에 적고 값을 새로 넣는다. 지문이 바뀌면 그 전에 저장한 런은 이어할 수 없다.
+        /// IMP-064 EXEC-03 BAL-01: 3층 HP L3 22 · N32 18 · N33 13.
+        /// IMP-064 EXEC-03 BAL-02: NEC_SK08·ELE_SK05·HOL_SK03 비용 1, BEA_SK01 피해 6.
         /// </summary>
         [Test]
         public void TP29_OfficialCatalog_IsExactlyTheApprovedContent()
         {
             Assert.AreEqual(672, SchemaTableNames.All.Sum(t => _catalog.Raw.Schema.RowsOf(t).Count));
-            Assert.AreEqual("8a57833b3a778e0e0dae8c2154ee8242ef5b986c3cfb4110d301829e83af863f", _catalog.ContentFingerprint);
+            Assert.AreEqual("e6f0945dc151cd5fa0f573ec0f21f76afeb0a9e63f49aebebca2f0c01e78fef4", _catalog.ContentFingerprint);
         }
 
         // =====================================================================
@@ -549,12 +551,12 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void TP22_Token_OneThirdIntegerBoundary_DirectTrap6_DiscountInstanceLifecycle()
         {
-            // 1) 정수 1/3 경계: ENC.F3.E1의 RD16-L3(MaxHP 24) -> 9 미발동 / 8 발동; ENC.F4.N1의 RD16-N41(MaxHP 20) -> 7 미발동 / 6 발동
+            // 1) 정수 1/3 경계: ENC.F3.E1의 RD16-L3(MaxHP 22) -> 8 미발동 / 7 발동; ENC.F4.N1의 RD16-N41(MaxHP 20) -> 7 미발동 / 6 발동
             var ctx = OpenBattle("BEA", "ENC.F3.E1", 221);
             var ally = PlaceAlly(ctx, "RD15_C_BEA_SM01", SlotPosition.Front);
             ally.MaxHP.BaseValue = 100; ally.CurrentHP = 100; // 반격에 죽지 않도록 테스트 아군 HP 확보
             var enemy = ctx.Enemies.Single(e => e.DataId == "RD16-L3");
-            Assert.AreEqual(24, enemy.MaxHP.FinalValue);
+            Assert.AreEqual(22, enemy.MaxHP.FinalValue);
             int hand0 = ctx.Player.Deck.Hand.Count;
             // Shield에만 피해 -> 미발동
             enemy.Statuses.Apply(StatusType.Shield, 20, ctx);
@@ -565,33 +567,33 @@ namespace DarkLegion.Tests.EditMode
             // 반격 / 독 / 화상은 미발동
             DealDirectDamage(ctx, ally, enemy, 18, direct: false, counter: true);
             Assert.AreEqual(hand0, ctx.Player.Deck.Hand.Count, "반격 피해 미발동");
-            enemy.CurrentHP = 24;
+            enemy.CurrentHP = 22;
 
-            // 24 -> 9 (3*9=27 > 24) 미발동
-            DealDirectDamage(ctx, ally, enemy, 15, direct: true);
-            Assert.AreEqual(9, enemy.CurrentHP);
-            Assert.AreEqual(hand0, ctx.Player.Deck.Hand.Count, "9/24 미발동");
-
-            // 9 -> 8 (3*8=24 <= 24) 발동!
-            DealDirectDamage(ctx, ally, enemy, 1, direct: true);
+            // 22 -> 8 (3*8=24 > 22) 미발동
+            DealDirectDamage(ctx, ally, enemy, 14, direct: true);
             Assert.AreEqual(8, enemy.CurrentHP);
-            Assert.AreEqual(hand0 + 1, ctx.Player.Deck.Hand.Count, "8/24 발동");
+            Assert.AreEqual(hand0, ctx.Player.Deck.Hand.Count, "8/22 미발동");
+
+            // 8 -> 7 (3*7=21 <= 22) 발동!
+            DealDirectDamage(ctx, ally, enemy, 1, direct: true);
+            Assert.AreEqual(7, enemy.CurrentHP);
+            Assert.AreEqual(hand0 + 1, ctx.Player.Deck.Hand.Count, "7/22 발동");
             var discounted = ctx.Player.Deck.Hand[ctx.Player.Deck.Hand.Count - 1];
             Assert.AreEqual(1, discounted.CombatCostDiscount, "뽑힌 개체만 할인 1");
 
-            // MaxHP 20 경계 (RD16-N41): 7 미발동 / 6 발동 (3*7=21 > 20, 3*6=18 <= 20)
+            // MaxHP 18 경계 (RD16-N41, EXEC-04 4층 HP): 7 미발동 / 6 발동 (3*7=21 > 18, 3*6=18 <= 18)
             var ctx20 = OpenBattle("BEA", "ENC.F4.N1", 224);
             var ally20 = PlaceAlly(ctx20, "RD15_C_BEA_SM01", SlotPosition.Front);
             ally20.MaxHP.BaseValue = 100; ally20.CurrentHP = 100;
             var enemy20 = ctx20.Enemies.Single(e => e.DataId == "RD16-N41");
-            Assert.AreEqual(20, enemy20.MaxHP.FinalValue);
+            Assert.AreEqual(18, enemy20.MaxHP.FinalValue);
             int h20 = ctx20.Player.Deck.Hand.Count;
-            DealDirectDamage(ctx20, ally20, enemy20, 13, direct: true); // 20 -> 7
+            DealDirectDamage(ctx20, ally20, enemy20, 11, direct: true); // 18 -> 7
             Assert.AreEqual(7, enemy20.CurrentHP);
-            Assert.AreEqual(h20, ctx20.Player.Deck.Hand.Count, "7/20 미발동");
+            Assert.AreEqual(h20, ctx20.Player.Deck.Hand.Count, "7/18 미발동");
             DealDirectDamage(ctx20, ally20, enemy20, 1, direct: true); // 7 -> 6
             Assert.AreEqual(6, enemy20.CurrentHP);
-            Assert.AreEqual(h20 + 1, ctx20.Player.Deck.Hand.Count, "6/20 발동");
+            Assert.AreEqual(h20 + 1, ctx20.Player.Deck.Hand.Count, "6/18 발동");
 
             // 같은 CardId의 다른 카드는 할인 없음
             var twin = GiveHand(ctx, discounted.CardId);

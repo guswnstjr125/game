@@ -17,7 +17,7 @@ namespace DarkLegion.Tests.EditMode
     public sealed class Imp095Lg04LegacyRunRemovalTests
     {
         private const string OfficialContentFingerprint =
-            "8a57833b3a778e0e0dae8c2154ee8242ef5b986c3cfb4110d301829e83af863f";
+            "e6f0945dc151cd5fa0f573ec0f21f76afeb0a9e63f49aebebca2f0c01e78fef4";
 
         private OfficialProductCatalog _official;
         private GameDataLoadResult _data;
@@ -163,7 +163,7 @@ namespace DarkLegion.Tests.EditMode
                 Assert.AreEqual(OfficialCheckpointStatus.Ok,
                     OfficialRunCheckpointSession.TryStartNew(store, _official, "LG04-SHOP", 40402L, "NEC", RunStartProfile.FromMeta(MetaSaveDTO.New()), out var session, _data));
 
-                // 2층 상점 F2-N6으로 이동해 일반 제거(30G, 방문당 1회) 확인
+                // 2층 상점 F2-N6으로 이동해 일반 제거(30G, 방문당 2회 한도, BAL-04) 확인
                 session.Run.Floor = 2;
                 session.Run.StageIndex = 5;
                 session.Run.Gold = 100;
@@ -175,7 +175,9 @@ namespace DarkLegion.Tests.EditMode
                 Assert.AreEqual(deckBefore - 1, session.Run.Deck.Count);
                 Assert.IsFalse(remRes.DefeatedByEmptyDeck);
 
-                // 동일 방문 2회차 제거 차단
+                // 동일 방문 2회차 제거 허용 후 3회차 제거 차단
+                Assert.AreEqual(OfficialCheckpointStatus.Ok, session.TryRemoveShopCard(session.Run.Deck[0].InstanceId, out _));
+                Assert.AreEqual(40, session.Run.Gold);
                 Assert.AreEqual(OfficialCheckpointStatus.ActionRejected,
                     session.TryRemoveShopCard(session.Run.Deck[0].InstanceId, out _));
                 Assert.AreEqual(OfficialCheckpointStatus.Ok, session.TryLeaveShop());

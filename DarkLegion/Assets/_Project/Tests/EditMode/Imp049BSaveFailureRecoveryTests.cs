@@ -573,7 +573,12 @@ namespace DarkLegion.Tests.EditMode
             var r2 = Reopen(dir);
             Assert.AreEqual((before.gold - OfficialShopPrices.CardRemoval, before.deck - 1), (r2.Run.Gold, r2.Run.Deck.Count), "제거·비용 1회");
             Assert.IsFalse(r2.Run.Deck.Any(c => c.InstanceId == target));
-            Assert.AreEqual(OfficialCheckpointStatus.ActionRejected, r2.TryRemoveShopCard(r2.Run.Deck.First().InstanceId, out _), "방문당 제거 1회");
+            Assert.IsTrue(r2.Run.TryGetOfficialShopVisit(node, out var v2));
+            Assert.AreEqual(1, v2.RemovalCount, "재시도 후 제거 횟수 1/2 보존");
+            if (r2.Run.Gold < OfficialShopPrices.CardRemoval) r2.Run.Gold = OfficialShopPrices.CardRemoval;
+            Ok(r2.TryRemoveShopCard(r2.Run.Deck.First().InstanceId, out _), r2, "remove 2nd");
+            if (r2.Run.Gold < OfficialShopPrices.CardRemoval) r2.Run.Gold = OfficialShopPrices.CardRemoval;
+            Assert.AreEqual(OfficialCheckpointStatus.ActionRejected, r2.TryRemoveShopCard(r2.Run.Deck.First().InstanceId, out _), "방문당 제거 2회 한도 초과 거부");
             AssertRecaptureEqualsFile(dir);
         }
 

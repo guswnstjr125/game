@@ -358,23 +358,31 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(29, run.Gold);
             Assert.AreEqual(deckBefore, run.Deck.Count);
 
-            // 4) 동명 카드 중 dupA만 제거(30G) -> dupB 보존, 방문당 1회 소비
+            // 4) 동명 카드 중 dupA만 제거(30G) -> dupB 보존, 1/2회 소비(아직 1회 잔여)
             run.Gold = 100;
             Assert.IsTrue(OfficialShopFlow.TryRemoveCard(run, run.RunId, "F4-N6", visit.VisitId, dupA.InstanceId, out var remRes, out var remOk));
             Assert.AreEqual(OfficialShopStatus.Ok, remOk);
             Assert.AreEqual(70, run.Gold);
             Assert.AreEqual(30, remRes.GoldSpent);
-            Assert.IsTrue(visit.RemovalUsed);
+            Assert.AreEqual(1, visit.RemovalCount);
+            Assert.AreEqual(1, visit.RemovalsRemaining);
+            Assert.IsFalse(visit.RemovalUsed);
             Assert.IsFalse(run.Deck.Any(c => c.InstanceId == dupA.InstanceId));
             Assert.IsTrue(run.Deck.Any(c => c.InstanceId == dupB.InstanceId), "동명 카드의 다른 인스턴스는 유지");
 
-            // 5) 동일 방문 2회차 제거 거부 (갱신 후에도 방문당 1회 제한 유지)
+            // 5) 동일 방문 2회차 제거 성공(30G, 방문 한도 2회 도달) 후 3회차 제거 거부 (갱신 후에도 한도 유지)
             if (!run.HasRelic(RelicIds.NormalShopSeal))
                 Assert.IsTrue(run.TryAcquireRelic(RelicIds.NormalShopSeal, RelicAcquireChannel.Event, out _, out _, "TEST:N08-REM"));
             Assert.IsTrue(OfficialShopFlow.TryRefresh(run, run.RunId, "F4-N6", visit.VisitId, visit.Generation, _cards, _relics, out _, out _));
-            Assert.IsFalse(OfficialShopFlow.TryRemoveCard(run, run.RunId, "F4-N6", visit.VisitId, dupB.InstanceId, out _, out var limSt));
+            Assert.IsTrue(OfficialShopFlow.TryRemoveCard(run, run.RunId, "F4-N6", visit.VisitId, dupB.InstanceId, out var remRes2, out var remOk2));
+            Assert.AreEqual(OfficialShopStatus.Ok, remOk2);
+            Assert.AreEqual(40, run.Gold);
+            Assert.AreEqual(30, remRes2.GoldSpent);
+            Assert.AreEqual(2, visit.RemovalCount);
+            Assert.IsTrue(visit.RemovalUsed);
+            Assert.IsFalse(OfficialShopFlow.TryRemoveCard(run, run.RunId, "F4-N6", visit.VisitId, run.Deck[0].InstanceId, out _, out var limSt));
             Assert.AreEqual(OfficialShopStatus.RemovalLimitReached, limSt);
-            Assert.AreEqual(70, run.Gold);
+            Assert.AreEqual(40, run.Gold);
 
             // 6) 5층 새 상점에서 TOP 카드 제거 가능하며, 제거 후에도 HasClaimedTopReward 유지 (재획득 금지 보존)
             Assert.IsTrue(OfficialShopFlow.TryLeaveShop(run, run.RunId, "F4-N6", visit.VisitId, out _));
@@ -436,7 +444,7 @@ namespace DarkLegion.Tests.EditMode
             Assert.IsTrue(finalRem.DefeatedByEmptyDeck);
             Assert.AreEqual(70, run.Gold, "확정된 30G 비용은 롤백하지 않는다 (RD-12 §6.4)");
             Assert.AreEqual(0, run.Deck.Count);
-            Assert.IsTrue(visit.RemovalUsed);
+            Assert.AreEqual(1, visit.RemovalCount);
             Assert.AreEqual(RunOutcome.Defeat, run.Outcome);
             Assert.IsFalse(string.IsNullOrEmpty(run.EmptyDeckDefeatCauseKey));
 

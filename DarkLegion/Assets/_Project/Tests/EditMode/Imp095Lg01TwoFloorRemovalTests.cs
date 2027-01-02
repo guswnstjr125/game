@@ -17,7 +17,7 @@ namespace DarkLegion.Tests.EditMode
     public sealed class Imp095Lg01TwoFloorRemovalTests
     {
         private const string OfficialContentFingerprint =
-            "8a57833b3a778e0e0dae8c2154ee8242ef5b986c3cfb4110d301829e83af863f";
+            "e6f0945dc151cd5fa0f573ec0f21f76afeb0a9e63f49aebebca2f0c01e78fef4";
 
         private OfficialProductCatalog _official;
         private GameDataLoadResult _data;

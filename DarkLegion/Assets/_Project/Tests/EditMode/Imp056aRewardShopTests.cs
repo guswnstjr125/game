@@ -104,12 +104,20 @@ namespace DarkLegion.Tests.EditMode
             var s = Shop(PlainSeed.Value, 2);
             var before = Runs.View(s).Run;
             Assert.IsTrue(Runs.View(s).ShopSlots.CanRemove);
+            Assert.AreEqual(2, Runs.View(s).ShopSlots.RemovalsRemaining);
             Assert.IsTrue(s.RemoveShopCard(before.Deck[0].InstanceId));
-            var after = Runs.View(s);
-            Assert.AreEqual((before.Gold - 30, before.Deck.Count - 1), (after.Run.Gold, after.Run.Deck.Count));
-            Assert.IsTrue(after.ShopSlots.RemovalUsed);
-            Assert.IsFalse(after.ShopSlots.CanRemove);
-            Assert.IsFalse(s.RemoveShopCard(after.Run.Deck[0].InstanceId));
+            var after1 = Runs.View(s);
+            Assert.AreEqual((before.Gold - 30, before.Deck.Count - 1), (after1.Run.Gold, after1.Run.Deck.Count));
+            Assert.IsFalse(after1.ShopSlots.RemovalUsed);
+            Assert.AreEqual(1, after1.ShopSlots.RemovalsRemaining);
+            Assert.IsTrue(after1.ShopSlots.CanRemove);
+            Assert.IsTrue(s.RemoveShopCard(after1.Run.Deck[0].InstanceId));
+            var after2 = Runs.View(s);
+            Assert.AreEqual((before.Gold - 60, before.Deck.Count - 2), (after2.Run.Gold, after2.Run.Deck.Count));
+            Assert.IsTrue(after2.ShopSlots.RemovalUsed);
+            Assert.AreEqual(0, after2.ShopSlots.RemovalsRemaining);
+            Assert.IsFalse(after2.ShopSlots.CanRemove);
+            Assert.IsFalse(s.RemoveShopCard(after2.Run.Deck[0].InstanceId));
             Assert.AreEqual("RemovalLimitReached", Runs.View(s).RejectedReason);
         }
 
