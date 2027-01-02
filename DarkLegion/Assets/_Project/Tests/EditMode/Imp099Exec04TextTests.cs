@@ -16,7 +16,7 @@ namespace DarkLegion.Tests.EditMode
     public sealed class Imp099Exec04TextTests
     {
         /// <summary>현재 공식 콘텐츠 지문. 문구 표는 지문에 들어가지 않는다. IMP-064 BAL-02 뒤 값.</summary>
-        private const string FingerprintBeforeTheTexts = "fd181d9bdb3b74f484e44b53bf1b7a75fc44229db3be73a92ce3638597d5884b";
+        private const string FingerprintBeforeTheTexts = "e6f0945dc151cd5fa0f573ec0f21f76afeb0a9e63f49aebebca2f0c01e78fef4";
 
         private static string _root;
         private static OfficialTextCatalog _texts;

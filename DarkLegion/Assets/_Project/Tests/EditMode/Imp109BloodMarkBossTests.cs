@@ -76,7 +76,7 @@ namespace DarkLegion.Tests.EditMode
         [TestCase("ENC.F1.B1", 28 - 1 - 2)]
         [TestCase("ENC.F2.B1", 35 - 1 - 2)]
         [TestCase("ENC.F3.B1", 40 - 1 - 2)]
-        [TestCase("ENC.F4.B1", 46 - 1 - 2)]
+        [TestCase("ENC.F4.B1", 42 - 1 - 2)]
         [TestCase("ENC.F5.B1", 55 - 1 - 2)]
         public void R01_DeathByTheBossCounterattack_DealsTwoToTheBoss(string encounter, int expected)
         {

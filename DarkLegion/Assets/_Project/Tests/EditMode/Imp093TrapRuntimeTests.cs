@@ -449,7 +449,7 @@ namespace DarkLegion.Tests.EditMode
             Install(BearTrap);
             _ctx.EndPlayerTurn();
             CollectionAssert.AreEqual(new[] { Thorn, Brace, BearTrap }, Fired());
-            Assert.AreEqual(66, e.CurrentHP);
+            Assert.AreEqual(64, e.CurrentHP);
             Assert.AreEqual(7, ally.CurrentHP);
         }
 
@@ -748,7 +748,7 @@ namespace DarkLegion.Tests.EditMode
 
         [TestCase(Thorn, 5)]
         [TestCase(Bell, 3)]
-        [TestCase(BearTrap, 9)]
+        [TestCase(BearTrap, 11)]
         [TestCase(Net, 4)]
         [TestCase(Riposte, 6)]
         [TestCase(Marker, 5)]
@@ -763,7 +763,7 @@ namespace DarkLegion.Tests.EditMode
 
         [TestCase(Thorn, 5)]
         [TestCase(Bell, 3)]
-        [TestCase(BearTrap, 9)]
+        [TestCase(BearTrap, 11)]
         [TestCase(Net, 4)]
         [TestCase(Riposte, 6)]
         [TestCase(Marker, 5)]

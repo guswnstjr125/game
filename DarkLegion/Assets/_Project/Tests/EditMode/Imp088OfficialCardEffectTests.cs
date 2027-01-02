@@ -308,7 +308,7 @@ namespace DarkLegion.Tests.EditMode
                 ("EFF.ELE.SK02", OfficialEffectKind.Shield, OfficialTargetScope.AllyOne, 5, OfficialEffectTrigger.CardPlayConfirmed),
                 ("EFF.ELE.SK06", OfficialEffectKind.ApplyStatus, OfficialTargetScope.AllEnemyMonsters, 2, OfficialEffectTrigger.CardPlayConfirmed),
                 ("EFF.ELE.GK07", OfficialEffectKind.Shield, OfficialTargetScope.SelectedLivingAllyFusionResult, 7, OfficialEffectTrigger.CardPlayConfirmed),
-                ("EFF.BEA.SK01", OfficialEffectKind.Damage, OfficialTargetScope.EnemyOne, 6, OfficialEffectTrigger.CardPlayConfirmed),
+                ("EFF.BEA.SK01", OfficialEffectKind.Damage, OfficialTargetScope.EnemyOne, 5, OfficialEffectTrigger.CardPlayConfirmed),
                 ("EFF.BEA.SK03", OfficialEffectKind.ApplyStatus, OfficialTargetScope.AllEnemyMonsters, 1, OfficialEffectTrigger.CardPlayConfirmed),
                 ("EFF.BEA.SK05", OfficialEffectKind.Shield, OfficialTargetScope.AllyOne, 5, OfficialEffectTrigger.CardPlayConfirmed),
                 ("EFF.BEA.SK06", OfficialEffectKind.ApplyStatus, OfficialTargetScope.EnemyOne, 2, OfficialEffectTrigger.CardPlayConfirmed),

@@ -14,6 +14,9 @@ namespace DarkLegion.Sim
     {
         public override string PolicyId => OfficialStrategyPolicyIds.Tempo;
 
+        /// <summary>1.1: 공통 상점 비저주 카드 제거 합리성 반영 (IMP-064 BAL-05).</summary>
+        public override string PolicyVersion => "1.1";
+
         public BotTempoPolicy(OfficialProductCatalog catalog = null) : base(catalog) { }
 
         protected override (long Score, int Tier) EvaluateCommand(
@@ -410,7 +413,7 @@ namespace DarkLegion.Sim
             {
                 var info = Knowledge.GetCard(cmd.CardId);
                 if (info != null && info.IsCurse) return (1100L, 9);
-                return (200L, 2);
+                return EvaluateNonCurseShopRemoval(state, cmd, ScoreCardForTempoDeck);
             }
 
             if (cmd.Kind == OfficialSimCommandKind.ShopBuyOffer && state.Shop != null)

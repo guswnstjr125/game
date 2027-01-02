@@ -19,7 +19,7 @@ namespace DarkLegion.Core.Tests
     [Category("IMP_061A_EXEC05")]
     public sealed class Imp061aExec05SemanticIntegrityTests
     {
-        private const string ExpectedOfficialFingerprint = "fd181d9bdb3b74f484e44b53bf1b7a75fc44229db3be73a92ce3638597d5884b";
+        private const string ExpectedOfficialFingerprint = "e6f0945dc151cd5fa0f573ec0f21f76afeb0a9e63f49aebebca2f0c01e78fef4";
 
         private OfficialProductCatalog _catalog;
         private OfficialCoreSimulator _simulator;

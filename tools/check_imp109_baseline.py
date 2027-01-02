@@ -10,7 +10,8 @@
 
 IMP-109의 완료 증거를 만드는 검사라서 시험 묶음(test_*.py)에 넣지 않는다.
 IMP-064 EXEC-03에서 승인한 3층 HP(N32 18, N33 13, L3 22)와 BAL-02 카드 값
-(NEC_SK08·ELE_SK05·HOL_SK03 비용 1, BEA_SK01 피해 6)은 이 목록의 현재 승인값으로 반영한다.
+(NEC_SK08·ELE_SK05·HOL_SK03 비용 1, EXEC-04 정정 BEA_SK01 피해 5), EXEC-04 4층 HP
+(N41 18, N42 17, N43 21, L4 27, B4 42) 및 BAL-06(BEA_TR01 피해 11)은 이 목록의 현재 승인값으로 반영한다.
 그 뒤에도 데이터를 지키는 검사(TP-29 B)는 Git 이력 없이 도는 Core 시험의 콘텐츠 지문이다.
 """
 from __future__ import annotations
@@ -38,11 +39,11 @@ APPROVED = {
         "RD16-N33": {"hp": (12, 13), "atk": (4, 8)},
         "RD16-L3": {"hp": (20, 22), "atk": (4, 7)},
         "RD16-B3": {"hp": (36, 40), "atk": (4, 9)},
-        "RD16-N41": {"hp": (16, 20), "atk": (4, 8)},
-        "RD16-N42": {"hp": (14, 18), "atk": (3, 4)},
-        "RD16-N43": {"hp": (18, 23), "atk": (5, 10)},
-        "RD16-L4": {"hp": (24, 30), "atk": (4, 9)},
-        "RD16-B4": {"hp": (42, 46), "atk": (4, 10)},
+        "RD16-N41": {"hp": (16, 18), "atk": (4, 8)},
+        "RD16-N42": {"hp": (14, 17), "atk": (3, 4)},
+        "RD16-N43": {"hp": (18, 21), "atk": (5, 10)},
+        "RD16-L4": {"hp": (24, 27), "atk": (4, 9)},
+        "RD16-B4": {"atk": (4, 10)},
         "RD16-N51": {"hp": (18, 23), "atk": (4, 7)},
         "RD16-N52": {"hp": (16, 20), "atk": (5, 8)},
         "RD16-N53": {"hp": (22, 27)},
@@ -69,7 +70,8 @@ APPROVED = {
         "EFF.MON.HOL.TP03.A": {"amount": (5, 3)},
         "EFF.MON.NEC.TP01.A": {"amount": (2, 1)},
         "EFF.NEC.BLOOD_MARK": {"branches.0.steps.0.followUp.amount": (5, 2)},
-        "EFF.BEA.SK01": {"amount": (4, 6)},
+        "EFF.BEA.SK01": {"amount": (4, 5)},
+        "EFF.BEA.TR01": {"amount": (9, 11)},
     },
     "CardDef": {
         "RD15_C_NEC_SK08": {"cost": (2, 1)},

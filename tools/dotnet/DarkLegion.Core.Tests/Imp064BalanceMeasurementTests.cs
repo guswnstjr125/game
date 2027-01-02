@@ -203,7 +203,7 @@ namespace DarkLegion.Core.Tests
             Assert.That(row.StartRelics.Length, Is.EqualTo(count));
             Assert.That(row.StartRelics, Has.None.EqualTo(RelicIds.StarterToken));
             Assert.That(row.FinalRelics, Has.None.EqualTo(RelicIds.StarterToken));
-            Assert.That(row.PolicyVersion, Is.EqualTo("1.0"));
+            Assert.That(row.PolicyVersion, Is.EqualTo("1.1"));
         }
 
         [Test]

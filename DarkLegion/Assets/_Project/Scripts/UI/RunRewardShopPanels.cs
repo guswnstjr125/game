@@ -164,7 +164,7 @@ namespace DarkLegion.UI
 
             var buy = UiKit.Button(Root, "ShopBuy", selected == null ? "상품을 고르세요" : "구매  " + selected.Price + " 골드", -660f, -300f, 400f, 72f, Buy, 28);
             buy.interactable = selected != null && selected.CanBuy;
-            var remove = UiKit.Button(Root, "ShopRemove", "카드 제거 (X)  " + _shop.RemovalPrice + " 골드\n" + (_shop.RemovalUsed ? "이번 방문에서 사용함" : !_shop.CanAffordRemoval ? "골드 부족" : "남은 횟수 1"),
+            var remove = UiKit.Button(Root, "ShopRemove", "카드 제거 (X)  " + _shop.RemovalPrice + " 골드\n" + (_shop.RemovalUsed ? "이번 방문에서 사용함" : !_shop.CanAffordRemoval ? "골드 부족" : "남은 횟수 " + _shop.RemovalsRemaining + (_shop.RemovalLimit > 1 ? "/" + _shop.RemovalLimit : "")),
                 -220f, -300f, 400f, 84f, OpenRemoval, 26);
             remove.interactable = _shop.CanRemove;
             if (_shop.HasSeal)
@@ -281,7 +281,7 @@ namespace DarkLegion.UI
                 case "NeedsLethalConfirmation": return null;
                 case "InsufficientGold": return "골드가 부족합니다.";
                 case "OfferAlreadySold": return "이미 산 상품입니다.";
-                case "RemovalLimitReached": return "카드 제거는 방문마다 한 번입니다.";
+                case "RemovalLimitReached": return OfficialShopPrices.MaxRemovalsPerVisit <= 1 ? "카드 제거는 방문마다 한 번입니다." : "카드 제거는 방문마다 " + OfficialShopPrices.MaxRemovalsPerVisit + "회까지입니다.";
                 case "RefreshLimitReached": return "새로고침은 방문마다 한 번입니다.";
                 case "NoRefreshCandidates": return "새로 진열할 상품이 없습니다.";
                 default: return "지금은 할 수 없습니다. (" + code + ")";

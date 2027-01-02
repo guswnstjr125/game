@@ -16,7 +16,7 @@ namespace DarkLegion.Tests.EditMode
     public sealed class Imp095Lg05LegacySaveMetaRemovalTests
     {
         private const string OfficialContentFingerprint =
-            "fd181d9bdb3b74f484e44b53bf1b7a75fc44229db3be73a92ce3638597d5884b";
+            "e6f0945dc151cd5fa0f573ec0f21f76afeb0a9e63f49aebebca2f0c01e78fef4";
 
         private const string FrozenLegacyRunV2Json =
             "{\"SaveVersion\":2,\"RareCardsUnlocked\":false,\"LegendaryCardsUnlocked\":false,\"FinalJudgmentUsed\":false,\"RunId\":\"LEGACY-V2-01\",\"TutorialEnabled\":false,\"TutorialCompleted\":true,\"Phase\":\"Map\",\"Reward\":null,\"Player\":{\"CurrentHp\":80,\"MaxHp\":80},\"Deck\":[{\"InstanceId\":1,\"CardId\":\"NEC_MON_001\",\"UpgradeLevel\":0,\"FromFusion\":false}],\"NextCardInstanceId\":2,\"Map\":{\"CurrentNodeId\":\"F1-N1\",\"VisitedNodeIds\":[],\"NodeEventIds\":{}},\"Relics\":[],\"RngSeed\":77,\"StartClass\":\"NEC\",\"Floor\":1,\"StageIndex\":0,\"Gold\":0,\"FusionCharge\":0}";

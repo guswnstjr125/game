@@ -25,7 +25,7 @@ SPEC = {
     "COM_TR03": ("경보 종", 1, "TrapEnemySpawned", "TriggerActor", "Composite",
                  [("Damage", 3, None), ("ApplyStatus", 1, "STATUS_VULNERABLE")], None),
     "COM_TR04": ("연막 통", 1, "TrapEnemySpecial", "TriggerActor", "ApplyStatus", 2, "STATUS_WEAK"),
-    "BEA_TR01": ("곰덫", 2, "TrapEnemyAttack", "TriggerActor", "Damage", 9, None),
+    "BEA_TR01": ("곰덫", 2, "TrapEnemyAttack", "TriggerActor", "Damage", 11, None),
     "BEA_TR02": ("독침 함정", 1, "TrapEnemyAttack", "TriggerActor", "ApplyStatus", 3, "STATUS_POISON"),
     "BEA_TR03": ("몰이 그물", 2, "TrapEnemySpecial", "AllEnemyMonsters", "Damage", 4, None),
     "BEA_TR04": ("피 냄새", 1, "TrapAllyDied", "Player", "Draw", 2, None),

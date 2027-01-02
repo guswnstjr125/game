@@ -50,6 +50,7 @@ namespace DarkLegion.Core
         public const int Relic = 60;
         public const int NodeBuff = 25;
         public const int CardRemoval = 30;
+        public const int MaxRemovalsPerVisit = 2;
         public const int ShopSealRefresh = 0;
         public const int CardSlotCount = 3;
         public const int RelicSlotIndex = 3;
@@ -91,6 +92,8 @@ namespace DarkLegion.Core
         public string NodeId { get; }
         public int Generation { get; internal set; }
         public int RefreshCount { get; internal set; }
+        public int RemovalCount { get; internal set; }
+        public int RemovalsRemaining => Math.Max(0, OfficialShopPrices.MaxRemovalsPerVisit - RemovalCount);
         public bool RemovalUsed { get; internal set; }
         public bool Closed { get; internal set; }
         public RelicAcquireStatus RelicSlotStatus { get; internal set; }
@@ -203,6 +206,22 @@ namespace DarkLegion.Core
             NodeBuffDefinition.OfficialFirstCrystal,
             NodeBuffDefinition.OfficialPlayerShield
         });
+
+        public static string RemovalTransactionKey(string visitId, int removalIndex) =>
+            removalIndex <= 1
+                ? $"ShopRemove:{visitId}"
+                : $"ShopRemove:{visitId}:{removalIndex}";
+
+        public static bool CanRemoveCard(RunState run, OfficialShopVisit visit, string nodeId)
+        {
+            if (run == null || visit == null || visit.Closed || string.IsNullOrEmpty(nodeId)) return false;
+            if (visit.RemovalUsed || visit.RemovalCount >= OfficialShopPrices.MaxRemovalsPerVisit || run.HasUsedShopRemovalOnNode(nodeId))
+                return false;
+            int nextIndex = visit.RemovalCount + 1;
+            if (run.HasConfirmedShopTransaction(RemovalTransactionKey(visit.VisitId, nextIndex)))
+                return false;
+            return run.Gold >= OfficialShopPrices.CardRemoval && run.Deck.Count > 0;
+        }
 
         /// <summary>공식 5층 확정 맵 기준 상점 노드(2~5층 `NodeKind.Shop`) 여부를 판정한다 (`RD-11`, `RD-12` §5·§6.1).</summary>
         public static bool IsOfficialShopNode(RunState run, string expectedNodeId)
@@ -555,7 +574,7 @@ namespace DarkLegion.Core
         }
 
         /// <summary>
-        /// 상점 영구 카드 제거 (30G, 방문당 성공 1회; `RD-12` §6.2·§6.4).
+        /// 상점 영구 카드 제거 (30G, 방문당 성공 2회; `RD-12` §6.2·§6.4).
         /// 마지막 영구 런 카드 제거는 2단계 확인(`NeedsLethalConfirmation` → 유효 `confirmationGeneration`)을 요구하며,
         /// 확정 직후 런 덱 0장이면 비용·제거를 보존한 채 즉시 공식 패배(`RunOutcome.Defeat`)를 확정한다.
         /// </summary>
@@ -581,13 +600,16 @@ namespace DarkLegion.Core
                 status = OfficialShopStatus.Cancelled;
                 return false;
             }
-            if (visit.RemovalUsed || run.HasUsedShopRemovalOnNode(expectedNodeId))
+            if (visit.RemovalUsed
+                || visit.RemovalCount >= OfficialShopPrices.MaxRemovalsPerVisit
+                || run.HasUsedShopRemovalOnNode(expectedNodeId))
             {
                 status = OfficialShopStatus.RemovalLimitReached;
                 return false;
             }
 
-            string txKey = $"ShopRemove:{visit.VisitId}";
+            int nextRemovalIndex = visit.RemovalCount + 1;
+            string txKey = RemovalTransactionKey(visit.VisitId, nextRemovalIndex);
             if (run.HasConfirmedShopTransaction(txKey))
             {
                 status = OfficialShopStatus.RemovalLimitReached;
@@ -650,9 +672,12 @@ namespace DarkLegion.Core
             }
 
             run.Gold -= OfficialShopPrices.CardRemoval;
-            visit.RemovalUsed = true;
+            visit.RemovalCount = nextRemovalIndex;
+            bool limitReached = visit.RemovalCount >= OfficialShopPrices.MaxRemovalsPerVisit;
+            visit.RemovalUsed = limitReached;
             visit.ClearPendingRemoval();
-            run.MarkShopRemovalUsedOnNode(expectedNodeId);
+            if (limitReached)
+                run.MarkShopRemovalUsedOnNode(expectedNodeId);
             run.MarkShopTransactionConfirmed(txKey);
 
             bool defeated = run.Deck.Count == 0;

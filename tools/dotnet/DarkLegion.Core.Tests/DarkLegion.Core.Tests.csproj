@@ -51,6 +51,7 @@
     <Compile Include="Imp062Exec02PolicyContractTests.cs" />
     <Compile Include="Imp096MapCompositionTests.cs" />
     <Compile Include="Imp064BalanceMeasurementTests.cs" />
+    <Compile Include="Imp064Exec04BalancePolicyTests.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />

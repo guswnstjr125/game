@@ -1065,5 +1065,59 @@ namespace DarkLegion.Sim
                 return Math.Max(0, hc.Cost);
             return info != null ? Math.Max(0, info.Cost) : 1;
         }
+
+        /// <summary>
+        /// 공통 상점 비저주 카드 제거 합리성 평가 (IMP-064 BAL-05).
+        /// 덱 크기·최소 몬스터 보호·TOP 보호·기회비용(유물·핵심 버프·우수 카드 &gt; 비저주 제거 &gt; 상점 이탈)을 유지하며
+        /// 각 정책 자신의 카드 평가 함수로 현재 덱 평균보다 뚜렷하게 약한 비저주 카드를 압축 대상으로 선택한다.
+        /// </summary>
+        protected (long Score, int Tier) EvaluateNonCurseShopRemoval(
+            OfficialSimState state,
+            OfficialSimCommand cmd,
+            Func<OfficialSimState, string, long> deckCardScorer,
+            int minDeckSize = 13,
+            int minMonsters = 5)
+        {
+            if (state?.Deck == null || state.Deck.Count < minDeckSize || cmd == null || string.IsNullOrEmpty(cmd.CardId))
+                return (190L, 2);
+
+            var info = Knowledge.GetCard(cmd.CardId);
+            if (info == null || info.IsCurse || info.IsTopCard)
+                return (190L, 2);
+
+            long Intrinsic(string cid) => deckCardScorer(state, cid) + CountCardInDeck(state, cid) * 55L;
+
+            int monsterCount = 0;
+            long sumKeep = 0;
+            int nonCurseCount = 0;
+            for (int i = 0; i < state.Deck.Count; i++)
+            {
+                var di = Knowledge.GetCard(state.Deck[i].CardId);
+                if (di == null || di.IsCurse) continue;
+                if (di.Type == CardType.Monster) monsterCount++;
+                sumKeep += Intrinsic(state.Deck[i].CardId);
+                nonCurseCount++;
+            }
+
+            if (info.Type == CardType.Monster && monsterCount <= minMonsters)
+                return (190L, 2);
+            if (nonCurseCount < minDeckSize)
+                return (190L, 2);
+
+            long keepValue = Intrinsic(cmd.CardId);
+            long avgKeep = sumKeep / nonCurseCount;
+            long deficit = avgKeep - keepValue;
+            bool isBasicCommonSkill = string.Equals(cmd.CardId, "RD15_C_COM_SS01", StringComparison.Ordinal)
+                || string.Equals(cmd.CardId, "RD15_C_COM_SS02", StringComparison.Ordinal)
+                || string.Equals(cmd.CardId, "RD15_C_COM_SS03", StringComparison.Ordinal);
+
+            if (deficit < 120L && keepValue > 420L && !(isBasicCommonSkill && deficit >= 60L))
+                return (190L, 2);
+
+            long bonus = (isBasicCommonSkill ? 120L : 0L) + Math.Max(0L, state.Deck.Count - minDeckSize) * 12L;
+            long score = 430L + Math.Max(0L, deficit) / 3L + bonus;
+            if (score > 650L) score = 650L;
+            return (score, 6);
+        }
     }
 }

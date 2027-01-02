@@ -552,12 +552,8 @@ namespace DarkLegion.Sim
             return hasCardWork || hasRelicWork || hasBuffWork;
         }
 
-        private static bool CanRemoveShopCard(RunState run, OfficialShopVisit visit, string nodeId)
-        {
-            if (visit.RemovalUsed || run.HasUsedShopRemovalOnNode(nodeId)) return false;
-            if (run.HasConfirmedShopTransaction("ShopRemove:" + visit.VisitId)) return false;
-            return run.Gold >= OfficialShopPrices.CardRemoval && run.Deck.Count > 0;
-        }
+        private static bool CanRemoveShopCard(RunState run, OfficialShopVisit visit, string nodeId) =>
+            OfficialShopFlow.CanRemoveCard(run, visit, nodeId);
 
         private static OfficialEventSessionDTO FindSavedEventSession(RunState run, OfficialRunSavePhase phase, string nodeId)
         {

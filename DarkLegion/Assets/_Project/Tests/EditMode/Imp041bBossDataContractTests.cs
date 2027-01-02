@@ -116,7 +116,7 @@ namespace DarkLegion.Tests.EditMode
                     BossEnemy("RD16-B1", "묘지 파수꾼", 1, 28, 3, 1),
                     BossEnemy("RD16-B2", "독림의 어미", 2, 35, 8, 1),
                     BossEnemy("RD16-B3", "성소의 저주술사", 3, 40, 9, 1),
-                    BossEnemy("RD16-B4", "타락한 심판관", 4, 46, 10, 1),
+                    BossEnemy("RD16-B4", "타락한 심판관", 4, 42, 10, 1),
                     BossEnemy("RD16-B5", "심연의 왕", 5, 55, 10, 1),
                 },
                 [PatT] = new List<Dictionary<string, object>>

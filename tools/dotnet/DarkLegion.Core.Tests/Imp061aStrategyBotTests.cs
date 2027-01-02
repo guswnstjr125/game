@@ -16,7 +16,7 @@ namespace DarkLegion.Core.Tests
     [Category("IMP_061A")]
     public sealed class Imp061aStrategyBotTests
     {
-        private const string ExpectedOfficialFingerprint = "fd181d9bdb3b74f484e44b53bf1b7a75fc44229db3be73a92ce3638597d5884b";
+        private const string ExpectedOfficialFingerprint = "e6f0945dc151cd5fa0f573ec0f21f76afeb0a9e63f49aebebca2f0c01e78fef4";
         private const string OfficialCrusadePressureId = "FD.CRUSADE_PRESSURE";
         private static readonly string[] AllClasses = { "NEC", "ELE", "BEA", "HOL" };
         private static readonly long[] ReproSeeds = { 2026L, 2027L, 2028L };

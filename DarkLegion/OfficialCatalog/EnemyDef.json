@@ -32,7 +32,7 @@
       "def": 1,
       "displayName": "타락한 심판관",
       "floor": 4,
-      "hp": 46,
+      "hp": 42,
       "id": "RD16-B4",
       "kind": "Boss"
     },
@@ -101,7 +101,7 @@
       "displayName": "타락 집행관",
       "effectId": "EFF.ENE.L4",
       "floor": 4,
-      "hp": 30,
+      "hp": 27,
       "id": "RD16-L4",
       "kind": "Elite",
       "summonCombatLimit": 1,
@@ -235,7 +235,7 @@
       "def": 1,
       "displayName": "타락 기사",
       "floor": 4,
-      "hp": 20,
+      "hp": 18,
       "id": "RD16-N41",
       "kind": "Normal"
     },
@@ -247,7 +247,7 @@
       "displayName": "사슬 사제",
       "effectId": "EFF.ENE.N42",
       "floor": 4,
-      "hp": 18,
+      "hp": 17,
       "id": "RD16-N42",
       "kind": "Normal"
     },
@@ -259,7 +259,7 @@
       "def": 0,
       "displayName": "성전 파수",
       "floor": 4,
-      "hp": 23,
+      "hp": 21,
       "id": "RD16-N43",
       "kind": "Normal"
     },

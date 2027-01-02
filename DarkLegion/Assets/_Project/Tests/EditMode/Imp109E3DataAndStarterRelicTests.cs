@@ -112,7 +112,7 @@ namespace DarkLegion.Tests.EditMode
                 ("RD16-N11", 8, 2, 0), ("RD16-N12", 10, 3, 0), ("RD16-N13", 8, 2, 1), ("RD16-L1", 16, 3, 1), ("RD16-B1", 28, 3, 1),
                 ("RD16-N21", 14, 4, 0), ("RD16-N22", 16, 7, 1), ("RD16-N23", 19, 8, 0), ("RD16-L2", 27, 4, 0), ("RD16-B2", 35, 8, 1),
                 ("RD16-N31", 17, 4, 0), ("RD16-N32", 18, 7, 1), ("RD16-N33", 13, 8, 0), ("RD16-L3", 22, 7, 1), ("RD16-B3", 40, 9, 1),
-                ("RD16-N41", 20, 8, 1), ("RD16-N42", 18, 4, 0), ("RD16-N43", 23, 10, 0), ("RD16-L4", 30, 9, 1), ("RD16-B4", 46, 10, 1),
+                ("RD16-N41", 18, 8, 1), ("RD16-N42", 17, 4, 0), ("RD16-N43", 21, 10, 0), ("RD16-L4", 27, 9, 1), ("RD16-B4", 42, 10, 1),
                 ("RD16-N51", 23, 7, 1), ("RD16-N52", 20, 8, 0), ("RD16-N53", 27, 4, 1), ("RD16-L5", 32, 4, 1), ("RD16-B5", 55, 10, 1),
             };
             foreach (var (id, hp, atk, def) in expectedEnemies)
@@ -425,7 +425,7 @@ namespace DarkLegion.Tests.EditMode
         public void TP29_OfficialCatalog_IsExactlyTheApprovedContent()
         {
             Assert.AreEqual(672, SchemaTableNames.All.Sum(t => _catalog.Raw.Schema.RowsOf(t).Count));
-            Assert.AreEqual("fd181d9bdb3b74f484e44b53bf1b7a75fc44229db3be73a92ce3638597d5884b", _catalog.ContentFingerprint);
+            Assert.AreEqual("e6f0945dc151cd5fa0f573ec0f21f76afeb0a9e63f49aebebca2f0c01e78fef4", _catalog.ContentFingerprint);
         }
 
         // =====================================================================
@@ -581,19 +581,19 @@ namespace DarkLegion.Tests.EditMode
             var discounted = ctx.Player.Deck.Hand[ctx.Player.Deck.Hand.Count - 1];
             Assert.AreEqual(1, discounted.CombatCostDiscount, "뽑힌 개체만 할인 1");
 
-            // MaxHP 20 경계 (RD16-N41): 7 미발동 / 6 발동 (3*7=21 > 20, 3*6=18 <= 20)
+            // MaxHP 18 경계 (RD16-N41, EXEC-04 4층 HP): 7 미발동 / 6 발동 (3*7=21 > 18, 3*6=18 <= 18)
             var ctx20 = OpenBattle("BEA", "ENC.F4.N1", 224);
             var ally20 = PlaceAlly(ctx20, "RD15_C_BEA_SM01", SlotPosition.Front);
             ally20.MaxHP.BaseValue = 100; ally20.CurrentHP = 100;
             var enemy20 = ctx20.Enemies.Single(e => e.DataId == "RD16-N41");
-            Assert.AreEqual(20, enemy20.MaxHP.FinalValue);
+            Assert.AreEqual(18, enemy20.MaxHP.FinalValue);
             int h20 = ctx20.Player.Deck.Hand.Count;
-            DealDirectDamage(ctx20, ally20, enemy20, 13, direct: true); // 20 -> 7
+            DealDirectDamage(ctx20, ally20, enemy20, 11, direct: true); // 18 -> 7
             Assert.AreEqual(7, enemy20.CurrentHP);
-            Assert.AreEqual(h20, ctx20.Player.Deck.Hand.Count, "7/20 미발동");
+            Assert.AreEqual(h20, ctx20.Player.Deck.Hand.Count, "7/18 미발동");
             DealDirectDamage(ctx20, ally20, enemy20, 1, direct: true); // 7 -> 6
             Assert.AreEqual(6, enemy20.CurrentHP);
-            Assert.AreEqual(h20 + 1, ctx20.Player.Deck.Hand.Count, "6/20 발동");
+            Assert.AreEqual(h20 + 1, ctx20.Player.Deck.Hand.Count, "6/18 발동");
 
             // 같은 CardId의 다른 카드는 할인 없음
             var twin = GiveHand(ctx, discounted.CardId);

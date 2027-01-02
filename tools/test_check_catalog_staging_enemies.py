@@ -44,9 +44,9 @@ OFFICIAL_ENEMIES = [
     _enemy("RD16-N31", "성소 망령", "Normal", 3, 17, 4, 0, effectId="EFF.ENE.N31"),
     _enemy("RD16-N32", "속박 수도사", "Normal", 3, 18, 7, 1, effectId="EFF.ENE.N32"),
     _enemy("RD16-N33", "저주 종", "Normal", 3, 13, 8, 0, fieldConcurrentLimit=1),
-    _enemy("RD16-N41", "타락 기사", "Normal", 4, 20, 8, 1),
-    _enemy("RD16-N42", "사슬 사제", "Normal", 4, 18, 4, 0, effectId="EFF.ENE.N42"),
-    _enemy("RD16-N43", "성전 파수", "Normal", 4, 23, 10, 0, combatSpawnLimit=1),
+    _enemy("RD16-N41", "타락 기사", "Normal", 4, 18, 8, 1),
+    _enemy("RD16-N42", "사슬 사제", "Normal", 4, 17, 4, 0, effectId="EFF.ENE.N42"),
+    _enemy("RD16-N43", "성전 파수", "Normal", 4, 21, 10, 0, combatSpawnLimit=1),
     _enemy("RD16-N51", "심연 감시", "Normal", 5, 23, 7, 1),
     _enemy("RD16-N52", "공허 발톱", "Normal", 5, 20, 8, 0, combatSpawnLimit=1),
     _enemy("RD16-N53", "절망 신도", "Normal", 5, 27, 4, 1),
@@ -54,7 +54,7 @@ OFFICIAL_ENEMIES = [
     _enemy("RD16-L2", "독림 추적자", "Elite", 2, 27, 4, 0, 2, effectId="EFF.ENE.L2", summonEnemyId="RD16-N21", **SUMMON),
     _enemy("RD16-L3", "성소 심부름꾼", "Elite", 3, 22, 7, 1, summonEnemyId="RD16-N33", **SUMMON,
            curseEffectId="CreateBattleCurse", curseCardId="CUR_001", curseCount=1, curseActionStep=2),
-    _enemy("RD16-L4", "타락 집행관", "Elite", 4, 30, 9, 1, effectId="EFF.ENE.L4", summonEnemyId="RD16-N42", **SUMMON),
+    _enemy("RD16-L4", "타락 집행관", "Elite", 4, 27, 9, 1, effectId="EFF.ENE.L4", summonEnemyId="RD16-N42", **SUMMON),
     _enemy("RD16-L5", "심연 사냥꾼", "Elite", 5, 32, 4, 1, 2, summonEnemyId="RD16-N51", **SUMMON),
 ]
 

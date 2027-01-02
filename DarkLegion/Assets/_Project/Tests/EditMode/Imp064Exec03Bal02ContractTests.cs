@@ -38,8 +38,9 @@ namespace DarkLegion.Tests.EditMode
 
             Assert.AreEqual(6, Amount("EFF.NEC.SK08"));
             Assert.AreEqual(7, Amount("EFF.HOL.SK03"));
-            Assert.AreEqual(6, Amount("EFF.BEA.SK01"));
+            Assert.AreEqual(5, Amount("EFF.BEA.SK01"));
             Assert.AreEqual(5, Amount("EFF.COM.G02"));
+            Assert.AreEqual(6, Amount("EFF.BEA.TR05"));
 
             var ele = Effect("EFF.ELE.SK05");
             ele.TryGetRaw("branches", out object branchesRaw);
@@ -55,16 +56,17 @@ namespace DarkLegion.Tests.EditMode
         [Test]
         public void CrystalOneEfficiency_UsesHandCalculatedRatios()
         {
-            // Crystal 1당 기본 피해. G02는 공용 비용 2·피해 5라 2.5다.
+            // Crystal 1당 기본 피해. G02는 공용 비용 2·피해 5라 2.5다. BEA_SK01(5) < BEA_TR05(지연 함정 6) 지연 프리미엄 유지.
             Assert.AreEqual(6.0, Amount("EFF.NEC.SK08") / (double)Cost("RD15_C_NEC_SK08"), 0.0001);
             Assert.AreEqual(6.0, 6 / (double)Cost("RD15_C_ELE_SK05"), 0.0001);
             Assert.AreEqual(7.0, Amount("EFF.HOL.SK03") / (double)Cost("RD15_C_HOL_SK03"), 0.0001);
-            Assert.AreEqual(6.0, Amount("EFF.BEA.SK01") / (double)Cost("RD15_C_BEA_SK01"), 0.0001);
+            Assert.AreEqual(5.0, Amount("EFF.BEA.SK01") / (double)Cost("RD15_C_BEA_SK01"), 0.0001);
+            Assert.AreEqual(6.0, Amount("EFF.BEA.TR05") / (double)Cost("RD15_C_BEA_TR05"), 0.0001);
             Assert.AreEqual(2.5, Amount("EFF.COM.G02") / (double)Cost("RD15_C_G02"), 0.0001);
         }
 
         [Test]
-        public void Bite_DealsSix_AgainstFloorOneSkeleton()
+        public void Bite_DealsFive_AgainstFloorOneSkeleton()
         {
             var session = OfficialBattleFixture.Open("ENC.F1.N1", "BEA");
             var enemy = session.Context.Enemies[0];
@@ -74,7 +76,7 @@ namespace DarkLegion.Tests.EditMode
             var card = OfficialBattleFixture.Give(session, "RD15_C_BEA_SK01");
             Assert.AreEqual(1, card.Cost);
             Assert.AreEqual(PlayResult.Ok, session.Context.PlayCard(card, enemy));
-            Assert.AreEqual(2, enemy.CurrentHP, "8 − 6");
+            Assert.AreEqual(3, enemy.CurrentHP, "8 − 5");
         }
 
         [Test]
@@ -93,6 +95,24 @@ namespace DarkLegion.Tests.EditMode
             Assert.AreEqual(PlayResult.Ok, session.Context.PlayCard(card, target));
             Assert.AreEqual(8, target.CurrentHP, "14 − 6, 처치 아님");
             Assert.AreEqual(otherHp, other.CurrentHP, "처치하지 않으면 후속 광역 없음");
+        }
+
+        [Test]
+        public void ChainExplosion_CostsOne_OnKill_DealsThreeSplashToRemainingEnemyWithoutRecursion()
+        {
+            var session = OfficialBattleFixture.Open("ENC.F2.N2", "ELE");
+            Assert.AreEqual(2, session.Context.Enemies.Count, "전제: 적 2기 (N21 DEF 0, N22 DEF 1)");
+            var target = session.Context.Enemies[0];
+            var other = session.Context.Enemies[1];
+            Assert.AreEqual(0, target.EffectiveDefense, "전제: RD16-N21 실효 DEF 0");
+            Assert.AreEqual(1, other.EffectiveDefense, "전제: RD16-N22 실효 DEF 1");
+            target.CurrentHP = 6;
+            other.CurrentHP = 10;
+            var card = OfficialBattleFixture.Give(session, "RD15_C_ELE_SK05");
+            Assert.AreEqual(1, card.Cost);
+            Assert.AreEqual(PlayResult.Ok, session.Context.PlayCard(card, target));
+            Assert.AreEqual(0, target.CurrentHP, "6 − 6 처치");
+            Assert.AreEqual(8, other.CurrentHP, "처치 시 잔여 적 10 − (3 − DEF 1) = 8, 광역 1회 (재귀 없음)");
         }
 
         private static void AssertCard(string id, int cost)

@@ -46,7 +46,7 @@ namespace DarkLegion.Tests.EditMode
         private static readonly Dictionary<string, (string kind, int amount, string trigger, string scope, string filter, string status)> Singles =
             new Dictionary<string, (string, int, string, string, string, string)>(StringComparer.Ordinal)
             {
-                ["EFF.BEA.SK01"] = ("Damage", 6, "CardPlayConfirmed", "EnemyOne", "SkillDamageFormula", null),
+                ["EFF.BEA.SK01"] = ("Damage", 5, "CardPlayConfirmed", "EnemyOne", "SkillDamageFormula", null),
                 ["EFF.BEA.SK03"] = ("ApplyStatus", 1, "CardPlayConfirmed", "AllEnemyMonsters", null, "STATUS_WEAK"),
                 ["EFF.BEA.SK05"] = ("Shield", 5, "CardPlayConfirmed", "AllyOne", "ShieldAbsorbAndExpire", null),
                 ["EFF.BEA.SK06"] = ("ApplyStatus", 2, "CardPlayConfirmed", "EnemyOne", null, "STATUS_POISON"),
